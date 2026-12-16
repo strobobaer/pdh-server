@@ -188,6 +188,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 </div>
 
 <template id="dw-watch-opts"><option value="">{{t "Erste verfügbare"}}</option>{{range .WatchBoards}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</template>
+<template id="dw-prj-opts"><option value="mine">{{t "Meine Projekte"}}</option>{{range .ProjectOpts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</template>
 <template id="dw-tpl">{{template "dw-card" gridCard}}</template>
 
 <script src="{{vendorURL "sortablejs/Sortable.min.js"}}"></script>
@@ -246,6 +247,12 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     el.querySelectorAll('[data-cfg-kind]').forEach(x => x.style.display = x.dataset.cfgKind === kind ? '' : 'none');
     const sel = el.querySelector('select[data-cfg="board"]'), opts = document.getElementById('dw-watch-opts');
     if(kind === 'watch' && sel && opts && !sel.options.length){ sel.innerHTML = opts.innerHTML; sel.value = sel.dataset.val || ''; }
+    const psel = el.querySelector('select[data-cfg="scope"]'), popts = document.getElementById('dw-prj-opts');
+    if(kind === 'mstl' && psel && popts && !psel.options.length){
+      psel.innerHTML = popts.innerHTML;
+      const chosen = (psel.dataset.val || '').split(',');
+      [...psel.options].forEach(o => { o.selected = chosen.includes(o.value); });
+    }
     if(kind === 'docs' && window.pdhDocPicker) pdhDocPicker(el.querySelector('[data-cfg-kind="docs"] .dp'));
   }
   window.dwAddFromCatalog = function(item){
@@ -335,7 +342,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       el.querySelectorAll('[data-cfg]').forEach(f => {
         const box = f.closest('[data-cfg-kind]');
         if(box && box.style.display === 'none') return; // gehoert zu einer anderen Widget-Art
-        if(f.value.trim() !== '') cfg[f.dataset.cfg] = f.value;
+        const val = f.multiple ? [...f.selectedOptions].map(o => o.value).join(',') : f.value;
+        if(val.trim() !== '') cfg[f.dataset.cfg] = val;
       });
       return {id: el.dataset.id, type: el.dataset.type, size: +el.dataset.size,
               col: +el.dataset.col || 0, row: +el.dataset.row || 0,
@@ -572,6 +580,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>{{t "Übersicht"}}</label><select class="form-input" data-cfg="board" data-val="{{with .Config}}{{index . "board"}}{{end}}"></select>
       <label>{{t "Anzeigen"}}</label><select class="form-input" data-cfg="only"><option value="">{{t "Alle Anlagen"}}</option><option value="1"{{with .Config}}{{if eq (index . "only") "1"}} selected{{end}}{{end}}>{{t "Nur Auffälliges"}}</option></select>
     </div>
+    <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-scope-{{.ID}}">{{t "Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)"}}</label>
+      <select id="dw-scope-{{.ID}}" class="form-input" multiple size="5" data-cfg="scope" data-val="{{with .Config}}{{index . "scope"}}{{end}}"></select>
+      {{$mo := "6"}}{{with .Config}}{{with index . "months"}}{{$mo = .}}{{end}}{{end}}
+      <label for="dw-months-{{.ID}}">{{t "Zeitraum"}}</label>
+      <select id="dw-months-{{.ID}}" class="form-input" data-cfg="months"><option value="3"{{if eq $mo "3"}} selected{{end}}>{{t "3 Monate voraus"}}</option><option value="6"{{if eq $mo "6"}} selected{{end}}>{{t "6 Monate voraus"}}</option><option value="12"{{if eq $mo "12"}} selected{{end}}>{{t "12 Monate voraus"}}</option></select>
+    </div>
     {{$docs := ""}}{{$ev := ""}}{{$hg := ""}}{{with .Config}}{{$docs = index . "docs"}}{{$ev = index . "every"}}{{$hg = index . "height"}}{{end}}
     <div data-cfg-kind="docs">{{template "doc-picker" (dict "Cfg" true "IDs" $docs "Every" $ev "Height" $hg "HeightDefault" 320 "Class" "" "EveryClass" "" "HeightClass" "")}}</div>
     <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden>{{with .Config}}{{index . "note"}}{{end}}</textarea></div>
@@ -669,6 +684,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <a class="dw-more" href="/planner?tab=shifts">{{t "Zum Schichtplan"}} →</a>{{else}}<div class="dw-empty">{{t "Keine Kolleginnen und Kollegen in deiner Abteilung."}}</div>{{end}}
 {{else if eq .Def.Type "my_shifts"}}
   <div class="dw-shifts">{{range .Data}}<div class="d{{if .Today}} today{{end}}"><div>{{.Day}} {{.Date}}</div><div class="sh" {{if .Color}}style="color:{{css .Color}}"{{end}} title="{{.Name}}">{{if .Short}}{{.Short}}{{else}}–{{end}}</div><div class="tm">{{if .Time}}{{.Time}}{{else}}{{t "frei"}}{{end}}</div></div>{{end}}</div>
+{{else if eq .Def.Type "project_timeline"}}{{template "dw-project-timeline" .Data}}
 {{else if hasPrefix .Def.Type "cockpit_"}}{{template "cockpit-body" .}}
 {{end}}
 {{end}}

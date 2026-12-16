@@ -1804,3 +1804,23 @@
 <figcaption>Oben der Tag, darunter deine Einträge und die freien Bereiche. Ein Tipp auf einen freien Bereich setzt Von und Bis genau darauf. Dann wählen, woran du gearbeitet hast, und buchen.</figcaption>
 </figure>
 {{end}}
+{{/* Meilensteine im Projekt und Widget „Projekt-Zeitstrahl“ */}}
+{{define "hb-fig-milestones"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 170" role="img" aria-label="Zeitstrahl mit Projektbalken, Meilensteinen als Raute und Linie für heute">
+  <rect class="win" x="1" y="1" width="638" height="168" rx="8"/>
+  <g font-size="9" class="t-m"><text x="150" y="20">Jan 27</text><text x="270" y="20">Feb</text><text x="390" y="20">Mär</text><text x="510" y="20">Apr</text></g>
+  <line x1="330" y1="26" x2="330" y2="150" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="334" y="36" font-size="9" class="t-b">heute</text>
+  <text x="14" y="62" font-size="10" class="t-b">Neue Presse</text>
+  <rect class="bg" x="150" y="52" width="400" height="14" rx="4"/>
+  <g stroke="currentColor" stroke-width="1" fill="none"><path d="M200 59 l8 -8 l8 8 l-8 8 z"/><path d="M300 59 l8 -8 l8 8 l-8 8 z"/><path d="M420 59 l8 -8 l8 8 l-8 8 z"/></g>
+  <text x="188" y="86" font-size="8.5" class="t-m">Planung ✓</text><text x="288" y="86" font-size="8.5" class="t-m">Bau – in Gefahr</text><text x="408" y="86" font-size="8.5" class="t-m">Abnahme</text>
+  <text x="14" y="122" font-size="10" class="t-b">Neue Halle</text>
+  <rect class="bg" x="230" y="112" width="300" height="14" rx="4"/>
+  <g stroke="currentColor" stroke-width="1" fill="none"><path d="M260 119 l8 -8 l8 8 l-8 8 z"/><path d="M480 119 l8 -8 l8 8 l-8 8 z"/></g>
+  <text x="14" y="158" font-size="9" class="t-m">Antippen oder mit Tab und Enter: Termine, Status, Verantwortliche</text>
+</svg>
+<figcaption>Das Widget <b>Projekt-Zeitstrahl</b>: Balken = Projektzeitraum, Raute = Meilenstein (Farbe zeigt den Status), gestrichelte Linie = heute. Dieselben Meilensteine stehen im Reiter <b>Meilensteine</b> des Projekts.</figcaption>
+</figure>
+{{end}}

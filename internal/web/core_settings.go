@@ -102,6 +102,7 @@ type CoreSettingsPageData struct {
 	Widgets       []DashboardWidgetView
 	WidgetCatalog []WidgetCatalogGroup
 	WatchBoards   []watchBoard // bleibt leer – das Cockpit hat kein Widget „Anlagen-Schnellübersicht“
+	ProjectOpts   []UserOption // bleibt leer – das Cockpit hat kein Widget „Projekt-Zeitstrahl“
 	WidgetBase    string       // cockpitBoard.Base
 }
 
