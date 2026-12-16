@@ -4532,5 +4532,10 @@
  "Höchstzahl erreicht": "Numărul maxim a fost atins",
  "Weitere Person hinzufügen …": "Adaugă încă o persoană …",
  "Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.": "Responsabilul păstrează imaginea de ansamblu, persoanele atribuite fac munca. Prima persoană este principală.",
- "Keine Gruppe": "Fără grup"
+ "Keine Gruppe": "Fără grup",
+ "<b>Warten</b> speichert ebenfalls alles und setzt den Vorgang auf „Wartet“ mit Wiedervorlage.": "<b>Așteptare</b> salvează de asemenea totul și trece înregistrarea la „În așteptare” cu dată de reluare.",
+ "Warten speichern": "Salvează și așteaptă",
+ "Bitte ein Datum für die Wiedervorlage ab heute wählen.": "Alegeți o dată de reluare începând de azi.",
+ "Arbeitsschritt gespeichert.": "Pasul de lucru a fost salvat.",
+ "Gespeichert, aber die Wiedervorlage wurde nicht geändert: %s": "Salvat, dar data de reluare nu a fost modificată: %s"
 }

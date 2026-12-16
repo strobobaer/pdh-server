@@ -93,6 +93,11 @@ type completionInfo struct {
 	CanReserve   bool   `json:"can_reserve"`
 	CanRemove    bool   `json:"can_remove"`
 	MaterialNote string `json:"material_note,omitempty"`
+	// „Warten“ im Assistenten (completion_wait.go): Recht und bisherige Wiedervorlage
+	CanWait    bool   `json:"can_wait"`
+	Waiting    bool   `json:"waiting,omitempty"`
+	WaitUntil  string `json:"wait_until,omitempty"`
+	WaitReason string `json:"wait_reason,omitempty"`
 }
 
 // completionRecordBooked: auf dem Vorgang insgesamt erfasste Zeit (alle Personen).
@@ -243,6 +248,9 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if info.Target == "" {
+		h.completionWaitInfo(r, k, id, &info)
+	}
 	mat := h.materialView(r, k.Type, id)
 	info.CanReserve, info.CanRemove, info.MaterialNote = mat.Reserve, mat.Remove, mat.Note
 	if k.Type == "maintenance" && h.maint != nil {
@@ -304,7 +312,9 @@ type completionRequest struct {
 	// work.board_move). „done“ = abschließen wie „Fertig“, eine offene Spalte
 	// = nach Zeit, Mitwirkenden und Kommentar dorthin verschieben. Leer = wie bisher.
 	Target string `json:"target"`
-	// Target „Wartet“: Wiedervorlage (Pflicht) und Wartegrund
+	// Wait: „Warten“ statt fertig melden – speichert wie „geht noch weiter“, Status „Wartet“
+	Wait bool `json:"wait"`
+	// Wait bzw. Target „Wartet“: Wiedervorlage (Pflicht) und Wartegrund
 	WaitUntil  string `json:"wait_until"`
 	WaitReason string `json:"wait_reason"`
 	// Auftrag aus einer Prüfpflicht: Ergebnis ("ok" / "defects") und Notiz zum Nachweis
@@ -405,7 +415,8 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	lang := ctxLang(ctx)
 	var in completionRequest
 	var status string             // gelesener Status des Vorgangs
-	moved := false                // Board: schon in die Ziel-Spalte verschoben (vor dem Buchen)
+	moved := false                // Board/„Warten“: Status schon geändert (vor dem Buchen)
+	var moveTo string             // Status, auf den vor dem Buchen gewechselt wird
 	var booking completionBooking // in dieser Anfrage gebuchte Zeit (für die Rücknahme)
 	fail := func(code int, err error) {
 		// Speichern gescheitert: in dieser Anfrage gebuchte Zeit zurücknehmen, damit
@@ -414,7 +425,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		if moved {
 			// Buchen gescheitert: Verschieben zurücknehmen (bedingt – nur wenn der
 			// Vorgang noch in der Ziel-Spalte steht)
-			if rerr := h.workSetStatusFrom(context.WithoutCancel(ctx), k.Type, id, in.Target, status, u.ID, "Verschieben zurückgenommen (Speichern fehlgeschlagen)"); rerr != nil {
+			if rerr := h.workSetStatusFrom(context.WithoutCancel(ctx), k.Type, id, moveTo, status, u.ID, "Statuswechsel zurückgenommen (Speichern fehlgeschlagen)"); rerr != nil {
 				componentLog("arbeitsbereich").Warn().Err(rerr).Str("art", k.Type).Str("id", id).Msg("assistent: verschieben zurücknehmen")
 			}
 			moved = false
@@ -450,8 +461,20 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	moveTo = in.Target
+	if in.Wait {
+		if in.Target != "" || !waitKinds[k.Type] {
+			fail(http.StatusBadRequest, uiError("ungültige Daten"))
+			return
+		}
+		if !h.completionMayWait(r, k, id) {
+			fail(http.StatusForbidden, uiError("Keine Berechtigung, diesen Vorgang zu bearbeiten."))
+			return
+		}
+		in.Finish = false // nichts wird abgeschlossen
+	}
 	var wait waitSpec
-	if in.Target == waitStatus {
+	if in.Wait || in.Target == waitStatus {
 		var werr error
 		if wait, werr = parseWait(in.WaitUntil, in.WaitReason, true, time.Now()); werr != nil {
 			fail(http.StatusBadRequest, werr)
@@ -494,6 +517,20 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	if in.Target != "" && !in.Finish && status == in.Target {
 		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "error": tr(lang, "Der Vorgang steht schon in „%s“.", tr(lang, targetDE))})
 		return
+	}
+	if in.Wait {
+		rec, err := h.workMoveLoad(ctx, workKinds[k.Type], id)
+		if err != nil {
+			fail(http.StatusNotFound, uiError("Vorgang nicht gefunden"))
+			return
+		}
+		if rec.Upcoming {
+			fail(http.StatusConflict, uiError("Anstehende Wartungen lassen sich nicht verschieben."))
+			return
+		}
+		if status != waitStatus {
+			moveTo = waitStatus
+		}
 	}
 	parts, err := h.completionPendingParts(ctx, k, id)
 	if err != nil {
@@ -599,11 +636,11 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// ── Board: erst bedingt verschieben, dann buchen ──
+	// ── Board und „Warten“: erst bedingt den Status wechseln, dann buchen ──
 	// Hat inzwischen jemand anderes den Status geändert, wird nichts gebucht.
 	// Scheitert das Buchen danach, nimmt fail() das Verschieben zurück.
-	if !in.Finish && in.Target != "" {
-		if err := h.completionSetStatus(ctx, k, id, status, in.Target, u.ID); err != nil {
+	if !in.Finish && moveTo != "" {
+		if err := h.completionSetStatus(ctx, k, id, status, moveTo, u.ID); err != nil {
 			code := http.StatusInternalServerError
 			if errors.Is(err, errCompletionStatusChanged) {
 				code = http.StatusConflict
@@ -612,7 +649,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		moved = true
-		if in.Target == waitStatus {
+		if moveTo == waitStatus {
 			if err := h.setWait(ctx, k.Type, id, wait, u.ID); err != nil {
 				fail(http.StatusInternalServerError, err)
 				return
@@ -696,11 +733,28 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			me, k.Label, title, start.Local().Format("02.01. 15:04"), end.Local().Format("15:04"), durationText(sessionMin)))
 	}
 
+	if in.Wait {
+		moved = false // Zeit und Kommentar gespeichert: nichts mehr zurücknehmen
+		if moveTo == "" { // wartet schon: nur Termin und Grund („Weiter warten“)
+			if err := h.setWait(ctx, k.Type, id, wait, u.ID); err != nil {
+				completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false,
+					"warning": tr(lang, "Gespeichert, aber die Wiedervorlage wurde nicht geändert: %s", h.closeErrText(r, err))})
+				return
+			}
+		}
+		h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeitsschritt erfasst (wartet)", u.ID)
+		if !h.terminalCompletionNote(r, k, id, waitStatus) && boardCompleteFrom(ctx) {
+			h.logBoardWait(context.WithoutCancel(ctx), k.Type, id, in.Comment, u.ID, wait.Until)
+		}
+		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "status": waitStatus,
+			"message": withNote(tr(lang, "Arbeitsschritt gespeichert.") + " " + tr(lang, "Wartet – Wiedervorlage am %s.", wait.Until.Format("02.01.2006")))})
+		return
+	}
 	if moved {
 		// Board: verschoben (oben, bedingt), Zeit, Mitwirkende und Kommentar gespeichert
 		moved = false
 		h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeitsschritt erfasst, auf dem Board nach „"+targetDE+"“ verschoben", u.ID)
-		h.terminalCompletionNote(r, k, id, false)
+		h.terminalCompletionNote(r, k, id, "in_progress")
 		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "moved": true, "status": in.Target,
 			"message": withNote(tr(lang, "Nach „%s“ verschoben.", tr(lang, targetDE)))})
 		return
@@ -708,7 +762,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	if !in.Finish {
 		_, _ = h.completionInProgress(ctx, k, id)
 		h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeitsschritt erfasst (geht noch weiter)", u.ID)
-		h.terminalCompletionNote(r, k, id, false)
+		h.terminalCompletionNote(r, k, id, "in_progress")
 		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "message": withNote(tr(lang, "Arbeitsschritt gespeichert – der Vorgang bleibt in Bearbeitung."))})
 		return
 	}
@@ -717,7 +771,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "warning": tr(lang, "Gespeichert, aber noch nicht abgeschlossen: %s", h.closeErrText(r, err))})
 		return
 	}
-	if boardCompleteFrom(ctx) && !h.terminalCompletionNote(r, k, id, true) {
+	if boardCompleteFrom(ctx) && !h.terminalCompletionNote(r, k, id, "resolved") {
 		h.logBoardCompletion(context.WithoutCancel(ctx), k.Type, id, in.Comment, u.ID)
 	}
 	msg := tr(lang, "%s abgeschlossen.", tr(lang, k.Label))
