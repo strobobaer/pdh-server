@@ -727,8 +727,12 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	}
 	infraPaths := infraPathByID(nodes)
 
-	if q.Get("export") == "csv" {
+	switch q.Get("export") {
+	case "csv":
 		h.timeCSV(w, r, f, infraPaths)
+		return
+	case "monat":
+		h.timeMonthCSV(w, r, f)
 		return
 	}
 
@@ -877,6 +881,9 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	}
 	exportURL := listURL("/time", q, map[string]string{"export": "csv"})
 	d.Tools = listToolsFor(&d.BaseData, "/time", q, d.Grouped, f.tab != "vergessen", exportURL, info)
+	if f.tab == "" {
+		d.Tools.MonthURL = listURL("/time", q, map[string]string{"export": "monat"})
+	}
 
 	// „Einträge heute“: eigene Buchungen von heute – unabhängig von Zeitraum, Reiter und Filter
 	_ = h.db.QueryRow(ctx, `SELECT COUNT(*) FROM time_entries WHERE user_id = $1::uuid AND started_at >= $2 AND started_at < $3`,

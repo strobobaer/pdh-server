@@ -233,7 +233,8 @@ type listTools struct {
 	ExportURL         string
 	GroupOn, GroupOff string // Adressen „Gruppieren: Infrastruktur / keine“ ("" = keine Gruppierung)
 	Grouped           bool
-	Buttons           bool // Tasten auf der Seite (klassischer Rahmen)
+	Buttons           bool   // Tasten auf der Seite (klassischer Rahmen)
+	MonthURL          string // Zeitbuchungen: Monatsauswertung (CSV), leer = keine
 }
 
 func listToolsFor(b *BaseData, base string, q url.Values, grouped, groupable bool, exportURL, info string) listTools {

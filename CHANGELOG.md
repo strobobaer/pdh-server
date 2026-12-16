@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.209] – 2026-12-16
+
+### Neu
+- **Zeiterfassung:** **Monatsauswertung (CSV)** neben dem bisherigen Export – Stunden je Mitarbeiter und Kostenstelle je Monat, mit Summe je Mitarbeiter und Gesamtsumme, mit denselben Filtern und derselben Sicht wie die Liste.
+
 ## [0.82.205] – 2026-12-16
 
 ### Neu
