@@ -1,13 +1,13 @@
 package tickets
 
 import (
-	"pdh/internal/core/assignees"
-	"pdh/internal/core/rowtag"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
+	"pdh/internal/core/rowtag"
 	"strings"
 	"time"
 
@@ -46,23 +46,23 @@ const (
 
 // Ticket - Hauptmodell
 type Ticket struct {
-	ID               string     `json:"id"`
-	Title            string     `json:"title"`
-	Description      string     `json:"description"`
-	Priority         Priority   `json:"priority"`
-	Status           Status     `json:"status"`
-	AssignedTo       *string    `json:"assigned_to,omitempty"`
+	ID               string             `json:"id"`
+	Title            string             `json:"title"`
+	Description      string             `json:"description"`
+	Priority         Priority           `json:"priority"`
+	Status           Status             `json:"status"`
+	AssignedTo       *string            `json:"assigned_to,omitempty"`
 	Assignees        []assignees.Person `json:"assignees,omitempty"` // nur beim Lesen befüllt
-	ResponsibleTo    *string    `json:"responsible_to,omitempty"`
-	CreatedBy        string     `json:"created_by"`
-	InfrastructureID *string    `json:"infrastructure_id,omitempty"`
-	RecordImageID    *string    `json:"record_image_attachment_id,omitempty"`
-	Tags             []string   `json:"tags"`
-	DueDate          *time.Time `json:"due_date,omitempty"`
-	ResolvedAt       *time.Time `json:"resolved_at,omitempty"`
-	ArchivedAt       *time.Time `json:"archived_at,omitempty"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	ResponsibleTo    *string            `json:"responsible_to,omitempty"`
+	CreatedBy        string             `json:"created_by"`
+	InfrastructureID *string            `json:"infrastructure_id,omitempty"`
+	RecordImageID    *string            `json:"record_image_attachment_id,omitempty"`
+	Tags             []string           `json:"tags"`
+	DueDate          *time.Time         `json:"due_date,omitempty"`
+	ResolvedAt       *time.Time         `json:"resolved_at,omitempty"`
+	ArchivedAt       *time.Time         `json:"archived_at,omitempty"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
 
 	// Kostenstelle (eigenständig, unabhängig von der Infrastruktur)
 	CostCenterID     *string `json:"cost_center_id,omitempty"`
@@ -98,12 +98,12 @@ type Comment struct {
 
 // CreateInput
 type CreateInput struct {
-	Title            string     `json:"title"`
-	Description      string     `json:"description"`
-	Priority         Priority   `json:"priority"`
-	AssignedTo       *string    `json:"assigned_to,omitempty"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Priority    Priority `json:"priority"`
+	AssignedTo  *string  `json:"assigned_to,omitempty"`
 	// Assignees: alle Zuständigen (die erste ist Hauptzuständiger); ersetzt dann assigned_to.
-	Assignees []string `json:"assignees,omitempty"`
+	Assignees        []string   `json:"assignees,omitempty"`
 	ResponsibleTo    *string    `json:"responsible_to,omitempty"`
 	InfrastructureID *string    `json:"infrastructure_id,omitempty"`
 	Tags             []string   `json:"tags"`
@@ -326,6 +326,7 @@ func (r *Repository) AddActionDirect(ctx context.Context, ticketID, description,
 		ticketID, description, userID, rowtag.Origin(ctx))
 	return err
 }
+
 // UpdateCostCenter setzt/ändert die Kostenstelle eines bestehenden Tickets.
 func (r *Repository) UpdateCostCenter(ctx context.Context, id string, costCenterID *string) error {
 	_, err := r.db.Exec(ctx,
@@ -457,13 +458,20 @@ func (s *Service) Create(ctx context.Context, in *CreateInput, createdBy string)
 		}
 	}
 	t := s.newTicket(ctx, in, createdBy)
-	if err := s.repo.Create(ctx, t); err != nil {
-		return t, err
-	}
 	if len(ids) > 1 {
-		if _, err := assignees.Save(ctx, s.repo.db, assignees.Ticket, t.ID, ids, createdBy); err != nil {
-			return t, err
+		// Vorgang und Liste in einer Transaktion: bei einem Fehler bleibt nichts Halbes zurück,
+		// das beim erneuten Senden doppelt angelegt würde.
+		if err := pgx.BeginFunc(ctx, s.repo.db, func(tx pgx.Tx) error {
+			if err := s.repo.CreateTx(ctx, tx, t); err != nil {
+				return err
+			}
+			_, err := assignees.Set(ctx, tx, assignees.Ticket, t.ID, ids, createdBy)
+			return err
+		}); err != nil {
+			return nil, err
 		}
+	} else if err := s.repo.Create(ctx, t); err != nil {
+		return t, err
 	}
 	s.AfterCreate(t)
 	return t, nil

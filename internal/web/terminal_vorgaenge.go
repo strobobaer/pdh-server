@@ -21,6 +21,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -30,6 +31,7 @@ import (
 	"github.com/google/uuid"
 
 	"pdh/internal/core/actionnote"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/users"
 )
 
@@ -622,7 +624,8 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 		vorgFail(w, r, http.StatusBadRequest, "Zu viele Personen gewählt")
 		return
 	}
-	// die Kartenperson steht vorn: sie ist bei Störung/Ticket die zugewiesene Person
+	// die Kartenperson steht vorn: ohne bisherige Zuständige wird sie hauptzuständig (bei der
+	// Wartung ist sie die zugewiesene Person)
 	if c.Act.Card != nil {
 		for i, pe := range chosen {
 			if pe.ID == c.Act.Card.ID && i > 0 {
@@ -638,39 +641,35 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer tx.Rollback(ctx)
-	var tag int64
 	terminalOnceWriting(ctx) // ab hier wird geschrieben (Assistent: Kennung bleibt bei einer Panik offen)
-	if k.Type == "task" {
-		t, err := tx.Exec(ctx, `UPDATE tasks SET status = 'in_progress', updated_at = NOW() WHERE id = $1::uuid AND status IN (`+k.Active+`)`, c.Item.ID)
-		if err != nil {
-			componentLog("terminal").Error().Err(err).Msg("vorgang starten")
-			vorgBack(w, r, "err")
-			return
-		}
-		tag = t.RowsAffected()
-		for _, id := range ids {
-			if _, err := tx.Exec(ctx, `INSERT INTO task_assignees (task_id, user_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, c.Item.ID, id); err != nil {
-				componentLog("terminal").Error().Err(err).Msg("aufgabe zuweisen")
-				vorgBack(w, r, "err")
-				return
-			}
-		}
-	} else {
-		started := ""
-		if k.Type == vorgMaintKind.Type {
-			started = ", started_at = COALESCE(started_at, NOW())"
-		}
-		t, err := tx.Exec(ctx, `UPDATE `+k.Table+` SET assigned_to = $1::uuid, status = 'in_progress'`+started+`, updated_at = NOW() WHERE id = $2::uuid AND status::text IN (`+k.Active+`)`, ids[0], c.Item.ID)
-		if err != nil {
-			componentLog("terminal").Error().Err(err).Msg("vorgang starten")
-			vorgBack(w, r, "err")
-			return
-		}
-		tag = t.RowsAffected()
+	set, args := "status = 'in_progress'", []any{c.Item.ID}
+	if k.Type == vorgMaintKind.Type {
+		set, args = "assigned_to = $2::uuid, status = 'in_progress', started_at = COALESCE(started_at, NOW())", append(args, ids[0])
 	}
-	if tag != 1 {
+	t, err := tx.Exec(ctx, `UPDATE `+k.Table+` SET `+set+`, updated_at = NOW() WHERE id = $1::uuid AND status::text IN (`+k.Active+`)`, args...)
+	if err != nil {
+		componentLog("terminal").Error().Err(err).Msg("vorgang starten")
+		vorgBack(w, r, "err")
+		return
+	}
+	if t.RowsAffected() != 1 {
 		vorgBack(w, r, "gone")
 		return
+	}
+	// Aufgabe, Ticket, Störung: die gewählten Personen kommen dazu, die bisherige Hauptperson
+	// und die übrigen Zuständigen bleiben (Verlauf und Höchstzahl wie im PDH).
+	var change assignees.Change
+	if assignees.Supported(k.Type) {
+		change, err = assignees.Add(ctx, tx, k.Type, c.Item.ID, ids, c.actorID())
+		if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
+			vorgFail(w, r, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err != nil {
+			componentLog("terminal").Error().Err(err).Msg("vorgang zuweisen")
+			vorgBack(w, r, "err")
+			return
+		}
 	}
 	var dropped []string
 	drows, err := tx.Query(ctx, `DELETE FROM terminal_vorgang_people WHERE ref_type = $1 AND ref_id = $2::uuid AND NOT (user_id = ANY($3::uuid[])) RETURNING user_id::text`, k.Type, c.Item.ID, ids)
@@ -697,6 +696,7 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 		vorgBack(w, r, "err")
 		return
 	}
+	assignees.Notify(ctx, k.Type, c.Item.ID, change, c.actorID())
 	old := map[string]string{"open": "open", "wait": "pending"}[c.Item.Group]
 	msg := "Am Terminal gestartet: " + c.note(vorgNames(chosen))
 	if len(dropped) > 0 { // früher am Terminal gewählte Personen, die jetzt nicht mehr dabei sind

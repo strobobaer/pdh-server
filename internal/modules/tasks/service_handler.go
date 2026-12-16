@@ -71,13 +71,7 @@ func (s *Service) Update(ctx context.Context, id string, in *UpdateTaskInput) er
 	if in.AssignedToIDs == nil {
 		in.AssignedToIDs = in.Assignees
 	}
-	if err := s.repo.Update(ctx, id, in); err != nil {
-		return err
-	}
-	if in.AssignedToIDs != nil {
-		return s.repo.SetAssignees(ctx, id, in.AssignedToIDs)
-	}
-	return nil
+	return s.repo.Update(ctx, id, in)
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {

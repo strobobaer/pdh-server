@@ -22,6 +22,8 @@ im Kapitel „Versionen & Updates“ an.
 
 - Alle zuständigen Personen sehen den Vorgang unter „meine“, bekommen die Hinweise und sind beim Fertigstellen als Mitwirkende vorausgewählt.
 - Wer aus den Zuständigen herausgenommen wird, bekommt einen Hinweis.
+- „Annehmen“ im Leitstand und aus der Benachrichtigung macht die annehmende Person hauptzuständig; die bisherige bleibt zuständig und bekommt einen Hinweis.
+- „Starten“ am Anlagenterminal trägt alle gewählten Personen als zuständig ein; die bisherige Hauptperson bleibt.
 
 ## [0.82.199] – 2026-12-16
 

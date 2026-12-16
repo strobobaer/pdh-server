@@ -198,7 +198,7 @@
     get: ids,
     people: people,
     // Liste der Gewählten setzen: [{id, name}]
-    set: function (root, next) { init(root); $('[data-asg-search]', root).value = ''; write(root, next.slice(0, max(root))); close(root); },
+    set: function (root, next) { init(root); $('[data-asg-search]', root).value = ''; write(root, next); close(root); },
     add: function (root, id) { init(root); add(root, id); },
     // Auswahlmöglichkeiten neu füllen: [{id, name, other}]
     source: function (root, persons) {

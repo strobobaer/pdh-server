@@ -1,7 +1,6 @@
 package web
 
 import (
-	"pdh/internal/core/assignees"
 	"archive/zip"
 	"context"
 	"encoding/csv"
@@ -15,10 +14,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"pdh/internal/core/assignees"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -551,6 +551,9 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 			continue // Testkopie: das Testsystem behält seine Server-Einstellungen
 		}
 		if !have[t.Name] {
+			if t.Name == "task_assignees" && have["record_assignees"] {
+				continue // seit Migration 349 eine Sicht; die Daten übernimmt restoreLegacyAssignees
+			}
 			notes = append(notes, "Tabelle "+t.Name+" gibt es nicht mehr – übersprungen")
 			continue
 		}

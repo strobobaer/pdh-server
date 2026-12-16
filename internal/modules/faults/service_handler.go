@@ -1,13 +1,13 @@
 package faults
 
 import (
-	"pdh/internal/core/assignees"
-	"pdh/internal/core/feedtext"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
+	"pdh/internal/core/feedtext"
 	"sort"
 	"strings"
 	"time"
@@ -85,13 +85,20 @@ func (s *Service) Create(ctx context.Context, in *CreateFaultInput, userID strin
 		}
 	}
 	f := s.newFault(ctx, in, userID)
-	if err := s.repo.Create(ctx, f); err != nil {
-		return f, err
-	}
 	if len(ids) > 1 {
-		if _, err := assignees.Save(ctx, s.repo.db, assignees.Fault, f.ID, ids, userID); err != nil {
-			return f, err
+		// Vorgang und Liste in einer Transaktion: bei einem Fehler bleibt nichts Halbes zurück,
+		// das beim erneuten Senden doppelt angelegt würde.
+		if err := pgx.BeginFunc(ctx, s.repo.db, func(tx pgx.Tx) error {
+			if err := s.repo.CreateTx(ctx, tx, f); err != nil {
+				return err
+			}
+			_, err := assignees.Set(ctx, tx, assignees.Fault, f.ID, ids, userID)
+			return err
+		}); err != nil {
+			return nil, err
 		}
+	} else if err := s.repo.Create(ctx, f); err != nil {
+		return f, err
 	}
 	s.AfterCreate(f)
 	return f, nil

@@ -1,0 +1,132 @@
+//go:build integration
+
+// Nachträge aus der Prüfung zu den mehreren Zuständigen: Mit-Zuständige, Archiv, Anlage im
+// Bau und „Annehmen“.
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"pdh/internal/core/assignees"
+	"pdh/internal/modules/faults"
+	"pdh/internal/modules/tasks"
+	"pdh/internal/modules/tickets"
+)
+
+// Wer mit-zuständig ist, darf wie die bisher eine zugewiesene Person Zuständige ändern.
+func TestAssigneesCoPersonMayChange(t *testing.T) {
+	e := newAsgEnv(t)
+	tid := e.ticket(e.anna, "", "")
+	_, err := assignees.Save(e.ctx, e.pool, "ticket", tid, []string{e.anna, e.bert}, e.other)
+	e.must(err)
+	if w := e.save(e.bert, tid, people(e.anna, e.bert, e.clara)); w.Code != http.StatusOK {
+		t.Fatalf("mit-zuständig: %d %s", w.Code, w.Body)
+	}
+	if got := e.list(tid); got != e.anna+","+e.bert+","+e.clara {
+		t.Fatalf("Liste %q", got)
+	}
+}
+
+// Archivierte Vorgänge und Anlagen im Bau sperren auch die Zuständigen.
+func TestAssigneesArchiveAndConstruction(t *testing.T) {
+	e := newAsgEnv(t)
+	tid := e.ticket(e.anna, "", "")
+	e.exec(`UPDATE tickets SET status = 'closed', archived_at = NOW() WHERE id = $1::uuid`, tid)
+	old := e.srv
+	e.srv = e.h.ArchivedWriteGuard(old)
+	if w := e.save(e.anna, tid, people(e.bert)); w.Code != http.StatusLocked {
+		t.Errorf("archiviert: %d %s", w.Code, w.Body)
+	}
+	e.srv = old
+	if got := e.list(tid); got != e.anna {
+		t.Errorf("archiviert geändert: %q", got)
+	}
+
+	infra := e.infra("AsgBau ", "", "")
+	proj := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Asg Bau "+e.sfx, e.other)
+	bau := e.ticket("", "", infra)
+	e.grant(e.clara, "tickets.edit", "", true)
+	e.exec(`UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = NOW() WHERE id = $2::uuid`, proj, infra)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, infra)
+		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE id = $1::uuid`, proj)
+	})
+	e.warm()
+	if w := e.save(e.clara, bau, people(e.bert)); w.Code != http.StatusForbidden && w.Code != http.StatusNotFound {
+		t.Errorf("Anlage im Bau: %d %s", w.Code, w.Body)
+	}
+	if got := e.list(bau); got != "" {
+		t.Errorf("im Bau geändert: %q", got)
+	}
+}
+
+// „Annehmen“: die annehmende Person wird hauptzuständig, die bisherige bleibt und wird
+// benachrichtigt.
+func TestAssigneesAcceptKeepsFormerMain(t *testing.T) {
+	e := newAsgEnv(t)
+	tid := e.ticket(e.anna, "", "")
+	ok, err := e.h.acceptRecord(e.ctx, "ticket", tid, "tickets", "('open','in_progress','pending')", e.bert, e.bert)
+	e.must(err)
+	if !ok || e.list(tid) != e.bert+","+e.anna || e.column(tid) != e.bert {
+		t.Fatalf("angenommen: %v %q", ok, e.list(tid))
+	}
+	got := e.id(`SELECT COALESCE(string_agg(m.body, ' | '), '') FROM chat_messages m
+		JOIN chat_members p ON p.conversation_id = m.conversation_id AND p.user_id = $1::uuid`, e.anna)
+	if !strings.Contains(got, "hauptzuständig ist jetzt") {
+		t.Errorf("Hinweis an die bisherige Hauptperson: %q", got)
+	}
+}
+
+// Anlegen und Ändern über die Dienste der Schnittstelle (Ticket, Störung, Aufgabe): alle
+// Zuständigen in Reihenfolge; über der Höchstzahl entsteht nichts.
+func TestAssigneesModuleCreate(t *testing.T) {
+	e := newAsgEnv(t)
+	want := e.anna + "," + e.bert
+	list := func(refType, id string) string {
+		ids, err := assignees.List(e.ctx, e.pool, refType, id)
+		e.must(err)
+		return strings.Join(ids, ",")
+	}
+	title := "Zuständige " + e.sfx
+
+	ts := tickets.NewService(tickets.NewRepository(e.pool))
+	tk, err := ts.Create(e.ctx, &tickets.CreateInput{Title: title, Priority: "medium", Assignees: []string{e.anna, e.bert}}, e.other)
+	e.must(err)
+	if got := list(assignees.Ticket, tk.ID); got != want || e.column(tk.ID) != e.anna {
+		t.Errorf("Ticket: %q", got)
+	}
+	fs := faults.NewService(faults.NewRepository(e.pool), nil)
+	f, err := fs.Create(e.ctx, &faults.CreateFaultInput{Title: title, Severity: "medium", Assignees: []string{e.anna, e.bert}}, e.other)
+	e.must(err)
+	if got := list(assignees.Fault, f.ID); got != want {
+		t.Errorf("Störung: %q", got)
+	}
+	ks := tasks.NewService(tasks.NewRepository(e.pool))
+	task, err := ks.Create(e.ctx, &tasks.CreateTaskInput{Title: title, Assignees: []string{e.anna, e.bert}}, e.other)
+	e.must(err)
+	if got := list(assignees.Task, task.ID); got != want {
+		t.Errorf("Aufgabe: %q", got)
+	}
+	e.must(ks.Update(e.ctx, task.ID, &tasks.UpdateTaskInput{Assignees: []string{e.clara}}))
+	if got := list(assignees.Task, task.ID); got != e.clara {
+		t.Errorf("Aufgabe geändert: %q", got)
+	}
+
+	before := e.id(`SELECT COUNT(*)::text FROM tickets WHERE title = $1`, title)
+	var many []string
+	for i := 0; i <= assignees.Max; i++ {
+		many = append(many, e.user(fmt.Sprintf("asgm%d", i), "viewer", false))
+	}
+	if _, err := ts.Create(e.ctx, &tickets.CreateInput{Title: title, Priority: "medium", Assignees: many}, e.other); !errors.Is(err, assignees.ErrTooMany) {
+		t.Errorf("über der Höchstzahl: %v", err)
+	}
+	if after := e.id(`SELECT COUNT(*)::text FROM tickets WHERE title = $1`, title); after != before {
+		t.Errorf("trotz Ablehnung angelegt: %s -> %s", before, after)
+	}
+}

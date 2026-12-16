@@ -1158,14 +1158,18 @@ func (m *mover) carry(ctx context.Context) error {
 			level, levelLabel = "severity", "Schwere"
 		}
 		var lvl, assigned, responsible, assignedName, responsibleName, group, cc, asset string
+		var assignedCount int
 		var due *time.Time
 		if err := m.tx.QueryRow(ctx, `SELECT o.`+level+`::text, o.due_date, COALESCE(o.assigned_to::text, ''), COALESCE(o.responsible_to::text, ''),
-				`+userName("o.assigned_to")+`, `+userName("o.responsible_to")+`,
+				COALESCE((SELECT string_agg(COALESCE(NULLIF(trim(u.first_name || ' ' || u.last_name), ''), u.username), ', ' ORDER BY ra.position, ra.created_at, ra.user_id)
+					FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = $2 AND ra.ref_id = o.id), `+userName("o.assigned_to")+`),
+				(SELECT count(*) FROM record_assignees ra WHERE ra.ref_type = $2 AND ra.ref_id = o.id),
+				`+userName("o.responsible_to")+`,
 				COALESCE((SELECT name FROM user_groups WHERE id = o.assigned_group_id), ''),
 				COALESCE((SELECT trim(number || ' ' || name) FROM cost_centers WHERE id = o.cost_center_id), ''),
 				COALESCE((SELECT name FROM it_assets WHERE id = o.it_asset_id), '')
-			FROM `+from+`s o WHERE o.id = $1::uuid`, m.s.id).
-			Scan(&lvl, &due, &assigned, &responsible, &assignedName, &responsibleName, &group, &cc, &asset); err != nil {
+			FROM `+from+`s o WHERE o.id = $1::uuid`, m.s.id, from).
+			Scan(&lvl, &due, &assigned, &responsible, &assignedName, &assignedCount, &responsibleName, &group, &cc, &asset); err != nil {
 			return fmt.Errorf("umwandeln: angaben lesen: %w", err)
 		}
 		if l := levelLabels[lvl]; l != "" {
@@ -1178,6 +1182,9 @@ func (m *mover) carry(ctx context.Context) error {
 			if err := m.exec(ctx, `UPDATE setup_times SET assigned_to = COALESCE($2::uuid, assigned_to), responsible_to = COALESCE($3::uuid, responsible_to)
 				WHERE id = $1::uuid`, m.newID, nilIfEmpty(assigned), nilIfEmpty(responsible)); err != nil {
 				return err
+			}
+			if assignedCount > 1 { // die Zielart hat nur eine zuständige Person: alle Namen vermerken
+				add("Zuständig", assignedName)
 			}
 		} else {
 			add("Zuständig", assignedName)

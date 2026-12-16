@@ -150,18 +150,20 @@ func (h *Handler) applyGlobalBoardAction(r *http.Request, in GlobalBoardActionIn
 		if in.Type == "maintenance" {
 			return h.maint.Accept(ctx, in.ID, in.AssignedTo)
 		}
-		var query string
+		var table, open string
 		switch in.Type {
 		case "fault":
-			query = `UPDATE faults SET assigned_to=$1::uuid,status='in_progress',updated_at=NOW() WHERE id=$2::uuid AND status IN ('detected','analyzing','in_progress','pending')`
+			table, open = "faults", "('detected','analyzing','in_progress','pending')"
 		case "ticket":
-			query = `UPDATE tickets SET assigned_to=$1::uuid,status='in_progress',updated_at=NOW() WHERE id=$2::uuid AND status IN ('open','in_progress','pending')`
+			table, open = "tickets", "('open','in_progress','pending')"
+		default:
+			return fmt.Errorf("Unbekannte Vorgangsart")
 		}
-		result, err := h.db.Exec(ctx, query, in.AssignedTo, in.ID)
+		ok, err := h.acceptRecord(ctx, in.Type, in.ID, table, open, in.AssignedTo, actorID)
 		if err != nil {
 			return err
 		}
-		if result.RowsAffected() != 1 {
+		if !ok {
 			return fmt.Errorf("Der Vorgang wurde zwischenzeitlich geändert")
 		}
 	case "wait":

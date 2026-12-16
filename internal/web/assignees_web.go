@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"pdh/internal/core/assignees"
@@ -16,8 +17,61 @@ import (
 
 // notifyUnassigned: Hinweis an Personen, die nicht mehr zuständig sind (auch über die
 // Schnittstelle, assignees.SetRemovedHook). Neue Personen meldet die Änderungswarteschlange.
+// Den Titel bekommt nur, wer den Vorgang (noch) sehen darf.
 func (h *Handler) notifyUnassigned(ctx context.Context, refType, id string, removed []string, _ string) {
-	h.systemNotify(ctx, removed, fmt.Sprintf("Du bist nicht mehr zuständig: %s „%s“.", recordModules[refType].Label, h.recordTitle(ctx, refType, id)))
+	for _, uid := range removed {
+		h.systemNotify(ctx, []string{uid}, fmt.Sprintf("Du bist nicht mehr zuständig: %s.", h.recordNameFor(ctx, uid, refType, id)))
+	}
+}
+
+// recordNameFor: „Art „Titel““ für eine Benachrichtigung; ohne Sicht auf den Vorgang (Abteilung,
+// Anlage im Bau, oder bei einem Lesefehler) nur die Art.
+func (h *Handler) recordNameFor(ctx context.Context, uid, refType, id string) string {
+	label := recordModules[refType].Label
+	var role string
+	if h.db == nil || h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
+		return label
+	}
+	scope, err := h.deptScopeForErr(ctx, uid, role)
+	if err != nil || !h.recordInScope(ctx, scope, refType, id) {
+		return label
+	}
+	title := h.recordTitle(ctx, refType, id)
+	if title == "" {
+		return label
+	}
+	return label + " „" + title + "“"
+}
+
+// acceptRecord („Annehmen“ im Leitstand und aus der Push-Benachrichtigung): in Arbeit setzen
+// und die annehmende Person hauptzuständig machen; die bisherige Hauptperson bleibt
+// zuständig und wird benachrichtigt. false = nicht mehr offen.
+func (h *Handler) acceptRecord(ctx context.Context, refType, id, table, open, user, actor string) (bool, error) {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	t, err := tx.Exec(ctx, `UPDATE `+table+` SET status = 'in_progress', updated_at = NOW() WHERE id = $1::uuid AND status IN `+open, id)
+	if err != nil || t.RowsAffected() != 1 {
+		return false, err
+	}
+	change, err := assignees.Promote(ctx, tx, refType, id, user, actor)
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	assignees.Notify(ctx, refType, id, change, actor)
+	if len(change.Before) > 0 && len(change.After) > 1 {
+		old := change.Before[0]
+		if old != change.After[0] && old != actor && slices.Contains(change.After, old) {
+			h.systemNotify(ctx, []string{old}, fmt.Sprintf("%s wurde angenommen: hauptzuständig ist jetzt %s, du bleibst zuständig.",
+				h.recordNameFor(ctx, old, refType, id), assigneeNames(h.assigneesOf(ctx, refType, id)[:1])))
+		}
+	}
+	return true, nil
 }
 
 // assigneesOf: Zuständige eines Vorgangs in Reihenfolge (erste = hauptzuständig).

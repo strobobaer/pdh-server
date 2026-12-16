@@ -138,9 +138,6 @@ func Set(ctx context.Context, tx pgx.Tx, refType, id string, ids []string, actor
 		return ch, ErrUnknownRef
 	}
 	ids = Normalize(ids)
-	if len(ids) > Max {
-		return ch, ErrTooMany
-	}
 	var locked string
 	if err := tx.QueryRow(ctx, `SELECT id::text FROM `+table+` WHERE id = $1::uuid FOR UPDATE`, id).Scan(&locked); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -162,6 +159,11 @@ func Set(ctx context.Context, tx pgx.Tx, refType, id string, ids []string, actor
 		if !was[n] {
 			fresh = append(fresh, n)
 		}
+	}
+	// Höchstzahl nur, wenn jemand neu dazukommt: eine längere Liste aus dem Bestand darf
+	// umsortiert, gekürzt und unverändert gespeichert werden.
+	if len(ids) > Max && len(fresh) > 0 {
+		return ch, ErrTooMany
 	}
 	if len(fresh) > 0 {
 		var active int
@@ -211,6 +213,53 @@ func Set(ctx context.Context, tx pgx.Tx, refType, id string, ids []string, actor
 		}
 	}
 	return ch, nil
+}
+
+// Add nimmt Personen zusätzlich auf: die bisherige Liste und der Hauptzuständige bleiben,
+// neue kommen in der angegebenen Reihenfolge ans Ende.
+func Add(ctx context.Context, tx pgx.Tx, refType, id string, users []string, actor string) (Change, error) {
+	before, err := lockedList(ctx, tx, refType, id)
+	if err != nil {
+		return Change{}, err
+	}
+	return Set(ctx, tx, refType, id, append(before, users...), actor)
+}
+
+// Promote macht eine Person zur hauptzuständigen („Annehmen“): alle anderen rücken nach
+// hinten. Ist die Liste schon voll und die Person neu, fällt die bisherige Hauptperson und
+// was über die Höchstzahl hinausgeht heraus (steht dann in Change.Removed).
+func Promote(ctx context.Context, tx pgx.Tx, refType, id, user, actor string) (Change, error) {
+	before, err := lockedList(ctx, tx, refType, id)
+	if err != nil {
+		return Change{}, err
+	}
+	user = strings.ToLower(strings.TrimSpace(user))
+	rest := make([]string, 0, len(before))
+	for _, b := range before {
+		if b != user {
+			rest = append(rest, b)
+		}
+	}
+	if len(rest) == len(before) && len(before) >= Max {
+		rest = rest[1:Max]
+	}
+	return Set(ctx, tx, refType, id, append([]string{user}, rest...), actor)
+}
+
+// lockedList sperrt die Zeile des Vorgangs und liest die Liste darunter.
+func lockedList(ctx context.Context, tx pgx.Tx, refType, id string) ([]string, error) {
+	table, ok := tables[refType]
+	if !ok {
+		return nil, ErrUnknownRef
+	}
+	var locked string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM `+table+` WHERE id = $1::uuid FOR UPDATE`, id).Scan(&locked); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return List(ctx, tx, refType, id)
 }
 
 // Pool: Datenbank, die eine Transaktion beginnen kann.

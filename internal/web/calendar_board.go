@@ -794,10 +794,10 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 // Chips für Vorlagen: Tooltip enthält Konflikt
 func (c calCell) Busy() bool { return c.Absence != nil || c.Shift != nil || len(c.Items) > 0 }
 
-// calPeople: zugewiesene Person, sonst die verantwortliche (Tickets, Störungen, Wartungen).
-// calAssignees: wie calPeople, mit allen Zuständigen (Tickets, Störungen, Aufgaben).
+// calAssignees: alle Zuständigen (Tickets, Störungen, Aufgaben), sonst die verantwortliche Person.
 func calAssignees(refType string) string {
 	return `COALESCE(NULLIF(ARRAY(SELECT ra.user_id::text FROM record_assignees ra WHERE ra.ref_type = '` + refType + `' AND ra.ref_id = t.id), '{}'), ARRAY_REMOVE(ARRAY[t.responsible_to::text], NULL))`
 }
 
+// calPeople: zugewiesene Person, sonst die verantwortliche (Wartungen).
 const calPeople = `COALESCE(NULLIF(ARRAY_REMOVE(ARRAY[t.assigned_to::text], NULL), '{}'), ARRAY_REMOVE(ARRAY[t.responsible_to::text], NULL))`
