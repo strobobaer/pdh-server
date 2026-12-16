@@ -38,6 +38,16 @@ var dutyKinds = []struct{ Key, Label, Icon string }{
 	{"task", "Zusatzaufgabe", "ti-list-check"},
 }
 
+// personPhones: Mobil und Festnetz mit Durchwahl; dieselbe Nummer steht nur einmal da.
+func personPhones(mobile, phone, internal, companyPhone string) (string, string) {
+	mobile = strings.TrimSpace(mobile)
+	landline := contactPhone(phone, internal, companyPhone)
+	if landline == mobile {
+		landline = ""
+	}
+	return mobile, landline
+}
+
 func dutyKindLabel(k string) string {
 	for _, d := range dutyKinds {
 		if d.Key == k {
@@ -181,7 +191,8 @@ func (h *Handler) fillDutyWeek(r *http.Request, d *PlannerData, start time.Time)
 	for _, u := range d.Users {
 		inList[u.ID] = true
 	}
-	rows, err := h.db.Query(ctx, `SELECT a.duty_type_id::text, a.user_id::text, a.date::text, a.note, TRIM(u.first_name || ' ' || u.last_name), `+userPhoneSQL+`
+	rows, err := h.db.Query(ctx, `SELECT a.duty_type_id::text, a.user_id::text, a.date::text, a.note, TRIM(u.first_name || ' ' || u.last_name), `+userPhoneSQL+`,
+			COALESCE(u.phone_mobile, ''), COALESCE(u.phone, ''), COALESCE(u.phone_internal, '')
 		FROM duty_assignments a JOIN users u ON u.id = a.user_id
 		WHERE a.date BETWEEN $1 AND $2 ORDER BY u.last_name, u.first_name`, start, start.AddDate(0, 0, 6))
 	if err != nil {
@@ -190,10 +201,11 @@ func (h *Handler) fillDutyWeek(r *http.Request, d *PlannerData, start time.Time)
 		return
 	}
 	defer rows.Close()
+	companyPhone := h.company(ctx).Phone
 	for rows.Next() {
 		var tid, uid, date, note, name string
-		var phone string
-		if rows.Scan(&tid, &uid, &date, &note, &name, &phone) != nil {
+		var phone, mobile, base, internal string
+		if rows.Scan(&tid, &uid, &date, &note, &name, &phone, &mobile, &base, &internal) != nil {
 			continue
 		}
 		i, ok := idx[tid]
@@ -208,6 +220,7 @@ func (h *Handler) fillDutyWeek(r *http.Request, d *PlannerData, start time.Time)
 		p := plannerPerson{ID: uid, Name: name, Short: nameInitials(name), Note: note}
 		if d.DutyRows[i].Type.ShowPhone {
 			p.Phone = phone
+			p.Mobile, p.Landline = personPhones(mobile, base, internal, companyPhone)
 		}
 		c.People = append(c.People, p)
 	}

@@ -73,7 +73,6 @@ func (h *Handler) freeDays(ctx context.Context, from, to time.Time) map[string]s
 type plannerDay struct {
 	Date, Label, Short, Holiday string
 	Weekend, Today              bool
-	Phones                      []string // Nummern der Bereitschaft des Tages (Kopfzeile)
 }
 
 type plannerShift struct {
@@ -85,7 +84,9 @@ type plannerPerson struct {
 	ID, Name, Short string
 	Draft           bool   // aus einem unveröffentlichten Plan
 	Note            string // Notiz an der Zuweisung
-	Phone           string // Sonderdienst mit „Telefon anzeigen“
+	Phone           string // eine Nummer (Widget); Sonderdienst nur mit „Telefon anzeigen“
+	Mobile          string // Mobil, sichtbar wie Phone
+	Landline        string // Festnetz bzw. Firmennummer mit Durchwahl
 	Away            string // an dem Tag abwesend („Urlaub“ oder „abwesend“)
 	External        bool   // freier Eintrag ohne Benutzerkonto (planner_external.go)
 	CanEdit         bool   // freier Eintrag: darf entfernt und gezogen werden
@@ -484,7 +485,6 @@ func (h *Handler) fillShiftWeek(r *http.Request, d *PlannerData) {
 	h.fillDutyWeek(r, d, start)
 	h.fillExternalWeek(r, d, start)
 	h.fillAwayWeek(r, d, start, filtered, inList)
-	fillDayPhones(d)
 }
 
 // absenceReason: darf die angemeldete Person den Grund einer Abwesenheit von

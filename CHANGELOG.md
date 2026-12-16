@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.211] – 2026-12-16
+
+### Geändert
+
+- Im Schichtplan und im PDF stehen die Nummern der Bereitschaft jetzt unter dem Namen statt beim Datum: Mobil und Festnetz mit Durchwahl.
+- Die Zeilen der Bereitschaftsdienste sind doppelt so hoch, lange Namen werden dort umgebrochen.
+- Bei externen Einträgen im Schichtplan lässt sich zusätzlich zur Mobilnummer eine Festnetznummer eintragen.
+
 ## [0.82.210] – 2026-12-16
 
 ### Geändert
