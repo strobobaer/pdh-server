@@ -283,6 +283,6 @@ web/templates/sync_imports_profile.gohtml|1|ti-alert-triangle"></i> {{t "Das Pro
 web/templates/widgets/sync_purge.gohtml|1|ti-alert-triangle"></i> <span>{{.Err}}</span></div>|Fehlerhinweis, Zustand; keine Vorgangsart
 internal/web/milestones.go|1|ti-alert-triangle"|Zustand „Verpasst“ eines Meilensteins; keine Vorgangsart
 web/templates/widgets/project_milestones.gohtml|1|ti-alert-triangle{{end}}|Warnhinweis einer Meldung; keine Vorgangsart
-internal/web/ssh_cloudflare_web.go|1|ti-alert-triangle", "Der sshd nimmt Kennwörter an|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
-internal/web/ssh_cloudflare_web.go|1|ti-alert-triangle", "Der sshd erlaubt die Anmeldung als root|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+internal/web/ssh_cloudflare_web.go|1|ti-alert-triangle", tr(lang, "Der sshd nimmt Kennwörter an|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+internal/web/ssh_cloudflare_web.go|1|ti-alert-triangle", tr(lang, "Der sshd erlaubt die Anmeldung|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/ssh_card.gohtml|1|ti-alert-triangle{{else}}ti-info-circle{{end}}|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
