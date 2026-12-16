@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,21 +79,36 @@ func TestShiftPDFRightsIntegration(t *testing.T) {
 		}
 		return d
 	}
-	// Name (ohne Kennung) → Tag:Kürzel; fremde Testdaten bleiben außen vor
+	// Name (ohne Kennung) → Tag:Schicht-Anfang bzw. Tag:Hinweis der Zeile „Abwesend“
 	cells := func(d *shiftPDFDoc) map[string]string {
-		out := map[string]string{}
-		for _, g := range d.Groups {
-			for _, r := range g.Rows {
-				var parts []string
-				for _, day := range d.Days {
-					for _, en := range r.Cells[day.Date.Format(dayISO)] {
-						parts = append(parts, day.Date.Format("02")+":"+en.Code)
+		byName := map[string][]string{}
+		for _, w := range d.Weeks {
+			add := func(row shiftPDFRow, away bool) {
+				for i, c := range row.Cells {
+					for _, p := range c.People {
+						if !strings.HasSuffix(p.Name, e.sfx) {
+							continue
+						}
+						code := row.Title[:1]
+						if away {
+							code = p.Note
+						}
+						k := strings.TrimSuffix(strings.TrimPrefix(p.Name, "Vor "), e.sfx)
+						byName[k] = append(byName[k], w.Days[i].Date.Format("02")+":"+code)
 					}
 				}
-				if strings.HasSuffix(r.Name, e.sfx) {
-					out[strings.TrimSuffix(strings.TrimPrefix(r.Name, "Vor "), e.sfx)] = strings.Join(parts, " ")
-				}
 			}
+			for _, row := range w.Shifts {
+				add(row, false)
+			}
+			if w.Away != nil {
+				add(*w.Away, true)
+			}
+		}
+		out := map[string]string{}
+		for k, v := range byName {
+			slices.Sort(v)
+			out[k] = strings.Join(v, " ")
 		}
 		return out
 	}
@@ -108,10 +124,10 @@ func TestShiftPDFRightsIntegration(t *testing.T) {
 	}
 
 	q := "from=2026-12-16&model=" + modelID
-	// Recht nur in Abteilung A: nur A, eigener Grund sichtbar, fremder nicht, Entwurf nicht
-	check("Abteilung A", cells(load(viewerA, q)), map[string]string{"Seher": "14:F 17:Kr", "Ștefan": "14:F 17:abw"})
+	// Recht nur in Abteilung A: nur A, Entwurf nicht; der Grund heißt für alle „abwesend“
+	check("Abteilung A", cells(load(viewerA, q)), map[string]string{"Seher": "14:F 17:abwesend", "Ștefan": "14:F 17:abwesend"})
 	// Recht überall: auch B und Personen ohne Abteilung
-	check("überall", cells(load(all, q)), map[string]string{"Seher": "14:F 17:abw", "Ștefan": "14:F 17:abw", "Beta": "14:F 17:abw", "Ohnedept": "14:F"})
+	check("überall", cells(load(all, q)), map[string]string{"Seher": "14:F 17:abwesend", "Ștefan": "14:F 17:abwesend", "Beta": "14:F 17:abwesend", "Ohnedept": "14:F"})
 
 	for query, want := range map[string]int{
 		q: 200, q + "&dept=" + dA: 200, q + "&dept=" + dB: 403,
@@ -130,28 +146,47 @@ func TestShiftPDFRightsIntegration(t *testing.T) {
 	if rec.Header().Get("Content-Type") != "application/pdf" || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), "attachment") {
 		t.Errorf("Kopfzeilen: %v", rec.Header())
 	}
-	// Filter Abteilung: keine Zwischenzeile
-	if d := load(all, q+"&dept="+dB); len(d.Groups) != 1 || d.Groups[0].Title != "" || d.Dept == "" {
-		t.Errorf("Abteilungsfilter: %+v", d.Groups)
+	// Filter Abteilung: Kopfzeile nennt sie, niemand aus anderen Abteilungen
+	if d := load(all, q+"&dept="+dB); len(d.Title) != 1 || d.Title[0] != "SpB"+e.sfx {
+		t.Errorf("Abteilungsfilter: %v", d.Title)
+	} else {
+		check("nur B", cells(d), map[string]string{"Beta": "14:F 17:abwesend"})
 	}
-	// Schichtplan: nur die dort Eingeteilten
-	if got := cells(load(all, q+"&plan="+planB)); len(got) != 1 || got["Beta"] == "" {
+	// Schichtplan: nur die dort Eingeteilten in den Schichten (Abwesende bleiben)
+	if got := cells(load(all, q+"&plan="+planB)); got["Beta"] != "14:F 17:abwesend" || got["Ștefan"] != "17:abwesend" || got["Ohnedept"] != "" {
 		t.Errorf("Planfilter: %v", got)
 	}
-	// „Abwesenheitsgrund aller sehen“ nur in Abteilung A
-	e.grant(all, "absences.view_all", dA, true)
+	// auch „Abwesenheitsgrund aller sehen“ ändert den Ausdruck nicht
+	e.grant(all, "absences.view_all", "", true)
 	e.warm()
-	check("Grund nur A", cells(load(all, q)), map[string]string{"Seher": "14:F 17:Kr", "Ștefan": "14:F 17:Kr", "Beta": "14:F 17:abw", "Ohnedept": "14:F"})
+	check("mit Grund-Recht", cells(load(all, q+"&dept="+dB)), map[string]string{"Beta": "14:F 17:abwesend"})
+	// Verantwortliche: nur sichtbare Personen, dazu Freitext; die Wahl wird je Abteilung gemerkt
+	d := load(viewerA, q+"&dept="+dA+"&respsel=1&resp="+a+"&resp="+b+"&resp_text=Elektro+Huber")
+	if got := strings.Join(d.Responsible, "|"); got != "Vor Ștefan"+e.sfx+"|Elektro Huber" {
+		t.Errorf("Verantwortliche: %q", got)
+	}
+	if got := strings.Join(load(viewerA, q+"&dept="+dA).Responsible, "|"); got != "Vor Ștefan"+e.sfx+"|Elektro Huber" {
+		t.Errorf("gemerkt: %q", got)
+	}
+	pd := PlannerData{DeptIDs: []string{dA}}
+	h.shiftPDFResponsible(withUser(httptest.NewRequest("GET", "/planner", nil), &users.User{ID: viewerA, Role: users.Role(role)}), &pd)
+	if !pd.PDF.Resp[a] || pd.PDF.Resp[b] || pd.PDF.RespText != "Elektro Huber" {
+		t.Errorf("Vorbelegung: %v %q", pd.PDF.Resp, pd.PDF.RespText)
+	}
+	if got := load(viewerA, q+"&dept="+dA+"&respsel=1").Responsible; len(got) != 0 || len(load(viewerA, q+"&dept="+dA).Responsible) != 0 {
+		t.Errorf("abgewählt: %v", got)
+	}
+	e.exec(`DELETE FROM app_settings WHERE key LIKE 'user:' || $1 || ':%'`, viewerA)
 	// Planende sehen Entwürfe
 	e.grant(all, "shifts.edit", "", true)
 	e.warm()
-	d := load(all, q+"&dept="+dA)
-	if !d.HasDraft || cells(d)["Ștefan"] != "14:F 15:F 17:Kr" {
+	d = load(all, q+"&dept="+dA)
+	if !d.HasDraft || cells(d)["Ștefan"] != "14:F 15:F 17:abwesend" {
 		t.Errorf("Entwurf für Planende: %v", cells(d))
 	}
 	// Inhalt des PDF (ohne pdftotext wird ab hier übersprungen)
 	text := strings.Join(shiftPDFPages(t, rec.Body.Bytes()), "")
-	if !strings.Contains(text, "Ștefan"+e.sfx) || strings.Contains(text, "Beta"+e.sfx) || strings.Contains(text, "Ohnedept") || !strings.Contains(text, "Kr = Krank") {
+	if !strings.Contains(text, "Vor Ștefan") || strings.Contains(text, "Vor Beta") || strings.Contains(text, "Ohnedept") || strings.Contains(text, "Krank") {
 		t.Errorf("PDF-Inhalt:\n%s", text)
 	}
 }

@@ -1,9 +1,9 @@
 package web
 
-// Zeichnen des Schichtplan-PDF (Daten: shift_pdf.go). Querformat A4 oder A3, Schriften wie beim
-// Inventurprotokoll (Go-Schriften, auch ș, ğ und Kyrillisch). Jede Person ist eine Zeile: Passt sie
-// nicht mehr auf die Seite, beginnt sie auf der nächsten – Kopf, Tageszeile und Legende stehen auf
-// jeder Seite.
+// Zeichnen des Schichtplan-PDF (Daten: shift_pdf.go): das Raster wie im Planer, eine Woche je Seite im
+// Querformat A4 oder A3, Schriften wie beim Inventurprotokoll (auch ș, ğ und Kyrillisch).
+// Passt eine Woche nicht, werden zuerst Schrift und Zeilen kleiner, dann stehen zwei Namen
+// nebeneinander; erst danach gibt es eine Folgeseite mit wiederholtem Kopf.
 
 import (
 	"strconv"
@@ -12,15 +12,13 @@ import (
 )
 
 const (
-	sfMargin    = stMargin
-	sfNameA4    = 46.0
-	sfNameA3    = 55.0
-	sfMaxDaysA4 = 35 // fünf Wochen je Tabelle
-	sfMaxDaysA3 = 56 // acht Wochen
-	sfEntry     = 3.9
-	sfEntryTime = 6.6
-	sfGroupH    = 5.6
-	sfHeadH     = 12.6
+	sfMargin   = stMargin
+	sfLabelA4  = 40.0
+	sfLabelA3  = 52.0
+	sfHeadH    = 9.4
+	sfSepH     = 4.8
+	sfMinScale = 0.72
+	sfFooterH  = 9.0
 )
 
 type sfColor struct{ r, g, b int }
@@ -41,20 +39,20 @@ func (c sfColor) light(f float64) sfColor {
 	return sfColor{m(c.r), m(c.g), m(c.b)}
 }
 
-type sfLegendItem struct {
-	text  string
-	color string // "" = ohne Farbfeld
-	x     float64
-	line  int
-}
-
 type shiftSheet struct {
 	*stPDF
 	d     *shiftPDFDoc
-	name  float64 // Breite der Namensspalte
+	week  *shiftPDFWeek
+	label float64 // Breite der ersten Spalte
 	col   float64 // Breite eines Tages
-	days  []shiftPDFDay
-	times bool // Uhrzeit unter dem Kürzel
+	scale float64 // Verkleinerung von Schrift und Zeilen
+	cols  int     // Namen nebeneinander je Feld
+}
+
+// sfPart: Zwischenzeile (title) oder Zeile des Rasters.
+type sfPart struct {
+	title string
+	row   *shiftPDFRow
 }
 
 // fit: Text auf die Breite kürzen.
@@ -64,418 +62,561 @@ func (s *shiftSheet) fit(text string, width float64) string {
 		return text
 	}
 	r := []rune(text)
-	for len(r) > 1 && s.GetStringWidth(string(r)) > width {
+	for len(r) > 1 && s.GetStringWidth(string(r)+"…") > width {
 		r = r[:len(r)-1]
 	}
-	return string(r)
+	return string(r) + "…"
 }
 
-// legendLayout verteilt die Legende auf Zeilen; die Höhe steht vor dem ersten Blatt fest.
-func (s *shiftSheet) legendLayout() ([]sfLegendItem, int) {
-	lang := s.d.Lang
-	var items []sfLegendItem
-	for _, l := range s.d.Shifts {
-		items = append(items, sfLegendItem{text: l.Code + " = " + l.Text, color: l.Color})
+// fontS: Schrift im Maßstab der Seite.
+func (s *shiftSheet) fontS(style string, size float64) { s.font(style, size*s.scale) }
+
+// text: eine Zeile in einem Kasten ohne Innenabstand.
+func (s *shiftSheet) text(x, y, w, h float64, text, align string) {
+	s.SetCellMargin(0)
+	s.SetXY(x, y)
+	s.CellFormat(w, h, s.fit(text, w), "", 0, align, false, 0, "")
+	s.SetCellMargin(1)
+}
+
+func (s *shiftSheet) parts(w *shiftPDFWeek) []sfPart {
+	var out []sfPart
+	for i := range w.Shifts {
+		out = append(out, sfPart{row: &w.Shifts[i]})
 	}
-	for _, l := range s.d.Duties {
-		items = append(items, sfLegendItem{text: l.Code + " = " + l.Text, color: l.Color})
-	}
-	for _, l := range s.d.Absences {
-		items = append(items, sfLegendItem{text: l.Code + " = " + l.Text, color: "#94A3B8"})
-	}
-	if s.d.HasPending {
-		items = append(items, sfLegendItem{text: "? = " + tr(lang, "beantragt, noch nicht genehmigt")})
-	}
-	if s.d.HasDraft {
-		items = append(items, sfLegendItem{text: "* = " + tr(lang, "Entwurf, noch nicht veröffentlicht")})
-	}
-	var holidays []string
-	for _, day := range s.d.Days {
-		if day.Holiday != "" {
-			holidays = append(holidays, day.Date.Format("02.01.")+" "+day.Holiday)
+	if len(w.Duties) > 0 {
+		out = append(out, sfPart{title: tr(s.d.Lang, "Sonderdienste, Bereitschaft & Zusatzaufgaben")})
+		for i := range w.Duties {
+			out = append(out, sfPart{row: &w.Duties[i]})
 		}
 	}
-	if len(holidays) > 0 {
-		items = append(items, sfLegendItem{text: tr(lang, "Feiertage") + ": " + strings.Join(holidays, ", ")})
+	if w.Away != nil {
+		out = append(out, sfPart{row: w.Away})
 	}
-	s.font("", 7.5)
-	x, line := 0.0, 0
-	var out []sfLegendItem
-	for _, it := range items {
-		sw := 0.0
-		if it.color != "" {
-			sw = 4.5
+	return out
+}
+
+// shortName: „V. Nachname“ für zwei Namen nebeneinander.
+func shortName(name string) string {
+	first, rest, ok := strings.Cut(name, " ")
+	if r := []rune(first); ok && len(r) > 1 {
+		return string(r[0]) + ". " + rest
+	}
+	return name
+}
+
+// chipLines: weitere Zeilen eines Namensfelds (extern, Grund der Abwesenheit, Telefon).
+func (s *shiftSheet) chipLines(c shiftPDFChip) []string {
+	var out []string
+	if c.External {
+		out = append(out, tr(s.d.Lang, "extern"))
+	}
+	if c.Note != "" {
+		n := c.Note
+		if c.Pending {
+			n += "?"
 		}
-		for _, part := range s.lines(it.text, s.w-sw) { // sehr lange Einträge umbrechen
-			w := s.GetStringWidth(part) + sw + 5
-			if x > 0 && x+w > s.w {
-				x, line = 0, line+1
+		out = append(out, n)
+	}
+	if c.Phone != "" {
+		out = append(out, "Tel. "+c.Phone)
+	}
+	return out
+}
+
+func (s *shiftSheet) chipH(c shiftPDFChip) float64 {
+	return (3.9 + 2.7*float64(len(s.chipLines(c)))) * s.scale
+}
+
+// colsFor: ein einzelner Name bekommt immer die ganze Breite.
+func (s *shiftSheet) colsFor(cell shiftPDFCell) int {
+	if len(cell.People) <= 1 {
+		return 1
+	}
+	return s.cols
+}
+
+// cellH: Höhe der Namen eines Felds (bei zwei Spalten je Reihe der höhere).
+func (s *shiftSheet) cellH(cell shiftPDFCell) float64 {
+	sum, cols := 0.0, s.colsFor(cell)
+	for i := 0; i < len(cell.People); i += cols {
+		h := 0.0
+		for _, c := range cell.People[i:min(i+cols, len(cell.People))] {
+			h = max(h, s.chipH(c))
+		}
+		sum += h + 0.5*s.scale
+	}
+	return sum
+}
+
+func (s *shiftSheet) rowH(row *shiftPDFRow) float64 {
+	h := 9.0 * s.scale // Name und Zeit in der ersten Spalte
+	for _, cell := range row.Cells {
+		n := s.cellH(cell) + 1.2*s.scale
+		if row.MinStaff > 0 {
+			n += 3.2 * s.scale
+		}
+		h = max(h, n)
+	}
+	return h
+}
+
+func (s *shiftSheet) partH(p sfPart) float64 {
+	if p.row == nil {
+		return sfSepH * s.scale
+	}
+	return s.rowH(p.row)
+}
+
+// layout: größte Darstellung, bei der die Woche auf eine Seite passt. false = Folgeseiten nötig.
+func (s *shiftSheet) layout(parts []sfPart, avail float64) bool {
+	for _, cols := range []int{1, 2} {
+		for scale := 1.0; scale >= sfMinScale-0.001; scale -= 0.04 {
+			s.cols, s.scale = cols, scale
+			sum := s.headH()
+			for _, p := range parts {
+				sum += s.partH(p)
 			}
-			out = append(out, sfLegendItem{text: part, color: it.color, x: x, line: line})
-			x += w
-			it.color = "" // Farbfeld nur vor der ersten Zeile
-			sw = 0
+			if sum <= avail {
+				return true
+			}
 		}
 	}
-	if len(out) == 0 {
-		return nil, 0
+	s.cols, s.scale = 2, 0.84
+	return false
+}
+
+// split: eine Zeile, die höher als eine Seite ist, in Stücke teilen.
+func (s *shiftSheet) split(row *shiftPDFRow, avail float64) []*shiftPDFRow {
+	if s.rowH(row) <= avail {
+		return []*shiftPDFRow{row}
 	}
-	return out, line + 1
+	per := max(1, int((avail-6*s.scale)/(9.8*s.scale))) * s.cols
+	var out []*shiftPDFRow
+	for at := 0; ; at += per {
+		part := *row
+		more := false
+		for i := range part.Cells {
+			list := row.Cells[i].People
+			part.Cells[i].People = list[min(at, len(list)):min(at+per, len(list))]
+			more = more || len(list) > at+per
+		}
+		out = append(out, &part)
+		if !more {
+			return out
+		}
+		part.MinStaff = 0
+	}
 }
 
 func renderShiftPDF(d *shiftPDFDoc) ([]byte, error) {
-	size, name, maxDays := "A4", sfNameA4, sfMaxDaysA4
+	size, label := "A4", sfLabelA4
 	if d.A3 {
-		size, name, maxDays = "A3", sfNameA3, sfMaxDaysA3
+		size, label = "A3", sfLabelA3
 	}
-	lang := d.Lang
-	s := &shiftSheet{stPDF: newSTPDFSize("L", size, d.Stamp, 10), d: d, name: name}
-	legend, legendLines := s.legendLayout()
-	legendH := float64(legendLines) * 4.2
-	s.bottom = s.h - sfMargin - 5 - legendH - 1
+	s := &shiftSheet{stPDF: newSTPDFSize("L", size, d.Stamp, sfFooterH), d: d, label: label, scale: 1, cols: 1}
+	s.col = (s.w - s.label) / 7
+	s.bottom = s.h - sfMargin - sfFooterH
 
 	logoW, logoH := 0.0, 0.0
 	if d.Logo != "" {
 		if w, h := imageSize(d.Logo); w > 0 && h > 0 {
-			logoH = 12
+			logoH = 10
 			logoW = float64(w) * logoH / float64(h)
-			if logoW > 45 {
-				logoW, logoH = 45, 45*float64(h)/float64(w)
+			if logoW > 40 {
+				logoW, logoH = 40, 40*float64(h)/float64(w)
 			}
 		}
 	}
+	s.SetHeaderFunc(func() { s.header(&logoW, &logoH) })
+	s.SetFooterFunc(s.footer)
 
-	info := []string{}
-	add := func(label, v string) {
-		if v != "" {
-			info = append(info, tr(lang, label)+": "+v)
-		}
-	}
-	dept := d.Dept
-	if dept == "" {
-		dept = tr(lang, "Alle Abteilungen")
-	}
-	add("Abteilung", dept)
-	add("Gruppe", d.Group)
-	plan := d.Plan
-	if plan == "" {
-		plan = tr(lang, "Alle Pläne")
-	}
-	add("Plan", plan)
-	add("Schichtmodell", d.Model)
-	from, to := d.Days[0].Date, d.Days[len(d.Days)-1].Date
-	_, w1 := from.ISOWeek()
-	_, w2 := to.ISOWeek()
-	week := tr(lang, "KW") + " " + strconv.Itoa(w1)
-	if w2 != w1 {
-		week += "–" + strconv.Itoa(w2)
-	}
-	add("Zeitraum", from.Format("02.01.2006")+" – "+to.Format("02.01.2006")+" ("+week+")")
-
-	s.SetHeaderFunc(func() {
-		s.SetTextColor(20, 20, 20)
-		top := sfMargin
-		if logoH > 0 && !pdfImage(s.Fpdf, d.Logo, sfMargin, top, logoW, logoH) {
-			logoW, logoH = 0, 0
-		}
-		s.font("B", 14)
-		s.SetXY(sfMargin, top)
-		s.CellFormat(s.w, 6.5, stPDFText(tr(lang, "Schichtplan")), "", 1, "R", false, 0, "")
-		s.font("", 8)
-		s.SetTextColor(90, 90, 90)
-		for _, l := range []string{d.Company, d.Address} {
-			if l != "" {
-				s.SetX(sfMargin)
-				s.CellFormat(s.w, 3.8, stPDFText(l), "", 1, "R", false, 0, "")
-			}
-		}
-		y := max(s.GetY(), top+logoH, top+9) + 1.5
-		s.SetDrawColor(190, 190, 190)
-		s.SetLineWidth(0.2)
-		s.Line(sfMargin, y, sfMargin+s.w, y)
-		y += 1.2
-		s.SetTextColor(20, 20, 20)
-		s.font("B", 9)
-		for _, l := range s.lines(strings.Join(info, "  ·  "), s.w) {
-			s.SetXY(sfMargin, y)
-			s.CellFormat(s.w, 4.4, l, "", 0, "L", false, 0, "")
-			y += 4.4
-		}
-		s.font("", 7.5)
-		s.SetTextColor(110, 110, 110)
-		stand := tr(lang, "Stand") + ": " + d.Stamp.In(workLocation).Format("02.01.2006 15:04")
-		if d.By != "" {
-			stand += " · " + d.By
-		}
-		s.SetXY(sfMargin, y)
-		s.CellFormat(s.w, 3.8, stPDFText(stand), "", 0, "L", false, 0, "")
-		s.SetTextColor(20, 20, 20)
-		s.SetXY(sfMargin, y+5)
-		if len(s.days) > 0 {
-			s.dayHead()
-		}
-	})
-	s.SetFooterFunc(func() {
-		y := s.bottom + 1.5
-		for _, it := range legend {
-			x, ly := sfMargin+it.x, y+float64(it.line)*4.2
-			if it.color != "" {
-				c := sfParse(it.color).light(0.55)
-				s.SetFillColor(c.r, c.g, c.b)
-				s.SetDrawColor(130, 130, 130)
-				s.Rect(x, ly+0.7, 3.2, 2.8, "FD")
-				x += 4.5
-			}
-			s.font("", 7.5)
-			s.SetTextColor(40, 40, 40)
-			s.SetXY(x, ly)
-			s.CellFormat(s.GetStringWidth(it.text)+1, 4.2, it.text, "", 0, "L", false, 0, "")
-		}
-		s.font("", 7)
-		s.SetTextColor(110, 110, 110)
-		s.SetXY(sfMargin, s.h-sfMargin+1)
-		left := d.Legal
-		if left == "" {
-			left = d.Company
-		}
-		s.CellFormat(s.w-35, 4, s.fit(left, s.w-37), "", 0, "L", false, 0, "")
-		s.SetXY(sfMargin+s.w-35, s.h-sfMargin+1)
-		s.CellFormat(35, 4, stPDFText(tr(lang, "Seite %d von %s", s.PageNo(), "{nb}")), "", 0, "R", false, 0, "")
-		s.SetTextColor(20, 20, 20)
-	})
-
-	for at := 0; at < len(d.Days); at += maxDays {
-		s.days = d.Days[at:min(at+maxDays, len(d.Days))]
-		s.col = (s.w - s.name) / float64(len(s.days))
-		s.times = s.col >= 18
+	for i := range d.Weeks {
+		s.week = &d.Weeks[i]
+		s.scale, s.cols = 1, 1
 		s.AddPage()
-		s.table()
-	}
-	if len(d.Phones) > 0 {
-		s.phones()
+		top := s.GetY()
+		parts := s.parts(s.week)
+		if len(parts) == 0 {
+			s.font("", 10)
+			s.SetXY(sfMargin, top+4)
+			s.CellFormat(s.w, 6, stPDFText(tr(d.Lang, "Keine Einteilungen in diesem Zeitraum.")), "", 1, "L", false, 0, "")
+			continue
+		}
+		onePage := s.layout(parts, s.bottom-top)
+		s.tableHead()
+		start := s.GetY()
+		for j, p := range parts {
+			if p.row == nil {
+				// eine Zwischenzeile nie allein am Seitenende
+				next := sfSepH * s.scale
+				if j+1 < len(parts) {
+					next += min(s.partH(parts[j+1]), 30)
+				}
+				if !onePage && s.GetY() > start && s.GetY()+next > s.bottom {
+					s.newTablePage()
+					start = s.GetY()
+				}
+				s.separator(p.title)
+				continue
+			}
+			rows := []*shiftPDFRow{p.row}
+			if !onePage {
+				rows = s.split(p.row, s.bottom-top-s.headH()-sfSepH)
+			}
+			for _, row := range rows {
+				h := s.rowH(row)
+				if !onePage && s.GetY() > start && s.GetY()+h > s.bottom {
+					s.newTablePage()
+					start = s.GetY()
+				}
+				s.row(row, h)
+			}
+		}
 	}
 	return s.bytes()
 }
 
-// dayHead: Tageszeile der Tabelle (Wochentag, Datum, Kalenderwoche am Montag).
-func (s *shiftSheet) dayHead() {
+func (s *shiftSheet) newTablePage() {
+	s.AddPage()
+	s.tableHead()
+}
+
+// titleText: „Schichtplan – Abteilungen“, lange Listen als „A, B +3“.
+func (s *shiftSheet) titleText(width float64) string {
+	base := tr(s.d.Lang, "Schichtplan")
+	names := s.d.Title
+	if len(names) == 0 {
+		return base
+	}
+	for n := len(names); n > 0; n-- {
+		t := base + " – " + strings.Join(names[:n], ", ")
+		if n < len(names) {
+			t += " +" + strconv.Itoa(len(names)-n)
+		}
+		if s.GetStringWidth(stPDFText(t)) <= width {
+			return t
+		}
+	}
+	return base + " – " + names[0]
+}
+
+func (s *shiftSheet) header(logoW, logoH *float64) {
+	lang := s.d.Lang
+	d := s.d
+	x, top := sfMargin, sfMargin
+	if *logoH > 0 {
+		if pdfImage(s.Fpdf, d.Logo, x, top, *logoW, *logoH) {
+			x += *logoW + 3
+		} else {
+			*logoW, *logoH = 0, 0
+		}
+	}
+	const right = 70.0
+	s.SetTextColor(100, 100, 100)
+	s.font("", 7.5)
+	for i, l := range []string{d.Company, d.Address} {
+		s.text(sfMargin+s.w-right, top+float64(i)*3.5, right, 3.5, l, "R")
+	}
+	wide := s.w - (x - sfMargin) - right - 3
+	s.SetTextColor(20, 20, 20)
+	s.font("B", 14)
+	s.text(x, top, wide, 6, s.titleText(wide), "L")
+
+	first, last := s.week.Days[0].Date, s.week.Days[6].Date
+	_, wk := first.ISOWeek()
+	info := []string{tr(lang, "KW") + " " + strconv.Itoa(wk) + " · " + first.Format("02.01.") + " – " + last.Format("02.01.2006")}
+	for _, f := range [][2]string{{"Gruppe", d.Group}, {"Plan", d.Plan}, {"Schichtmodell", d.Model}} {
+		if f[1] != "" {
+			info = append(info, tr(lang, f[0])+": "+f[1])
+		}
+	}
+	s.font("B", 9)
+	s.text(x, top+6.2, wide, 4.2, strings.Join(info, "  ·  "), "L")
+	stand := tr(lang, "Stand") + ": " + d.Stamp.In(workLocation).Format("02.01.2006 15:04")
+	if d.By != "" {
+		stand += " · " + d.By
+	}
+	s.font("", 7.5)
+	s.SetTextColor(100, 100, 100)
+	s.text(sfMargin+s.w-right, top+7, right, 3.5, stand, "R")
+	s.SetTextColor(20, 20, 20)
+	y := max(top+11.4, top+*logoH+1)
+	if len(d.Responsible) > 0 {
+		s.font("B", 9.5)
+		for _, l := range s.lines(tr(lang, "Verantwortlich")+": "+strings.Join(d.Responsible, ", "), s.w) {
+			s.text(sfMargin, y, s.w, 4.4, l, "L")
+			y += 4.4
+		}
+		y += 0.4
+	}
+	s.SetXY(sfMargin, y)
+}
+
+func (s *shiftSheet) footer() {
+	lang := s.d.Lang
+	y := s.bottom + 1.5
+	x := sfMargin
+	s.font("", 7)
+	s.SetTextColor(60, 60, 60)
+	item := func(text string, swatch func(x, y float64)) {
+		if swatch != nil {
+			swatch(x, y+0.5)
+			x += 4.4
+		}
+		w := s.GetStringWidth(stPDFText(text)) + 1
+		s.text(x, y, min(w, sfMargin+s.w-x), 3.6, text, "L")
+		x += w + 4
+	}
+	item(tr(lang, "Mindestbesetzung unterschritten"), func(x, y float64) {
+		s.SetDrawColor(220, 60, 40)
+		s.SetLineWidth(0.5)
+		s.Rect(x, y, 3, 2.6, "D")
+		s.SetLineWidth(0.2)
+	})
+	item(tr(lang, "Urlaub"), func(x, y float64) {
+		c := sfParse(shiftPDFAbsenceColor["vacation"]).light(0.65)
+		s.SetFillColor(c.r, c.g, c.b)
+		s.SetDrawColor(130, 130, 130)
+		s.Rect(x, y, 3, 2.6, "FD")
+		s.hatch(x, y, 3, 2.6)
+	})
+	if s.d.HasExternal {
+		item(tr(lang, "extern = ohne Benutzerkonto"), nil)
+	}
+	if s.d.HasPhones {
+		item(tr(lang, "Nummer beim Datum = Bereitschaft"), nil)
+	}
+	if s.d.HasPending {
+		item("? = "+tr(lang, "beantragt, noch nicht genehmigt"), nil)
+	}
+	if s.d.HasDraft {
+		item("* = "+tr(lang, "Entwurf, noch nicht veröffentlicht"), nil)
+	}
+	s.SetTextColor(110, 110, 110)
+	left := s.d.Legal
+	if left == "" {
+		left = s.d.Company
+	}
+	s.text(sfMargin, y+4.6, s.w-35, 3.6, left, "L")
+	s.text(sfMargin+s.w-35, y+4.6, 35, 3.6, tr(lang, "Seite %d von %s", s.PageNo(), "{nb}"), "R")
+	s.SetTextColor(20, 20, 20)
+}
+
+// dayFill: Hintergrund eines Tages (Feiertag, Wochenende bzw. außerhalb des Zeitraums, sonst Grundfarbe).
+func (s *shiftSheet) dayFill(day shiftPDFDay, base int) {
+	switch wd := day.Date.Weekday(); {
+	case day.Outside:
+		s.SetFillColor(214, 214, 214)
+	case day.Holiday != "":
+		s.SetFillColor(250, 232, 232)
+	case wd == time.Saturday || wd == time.Sunday:
+		s.SetFillColor(232, 233, 235)
+	default:
+		s.SetFillColor(base, base, base)
+	}
+}
+
+// sfDayHead: Datum eines Tages mit den Nummern der Bereitschaft – die erste daneben, wenn sie
+// Platz hat, alle weiteren darunter.
+func (s *shiftSheet) sfDayHead(day shiftPDFDay) (beside string, below []string) {
+	s.font("B", 9.5)
+	free := s.col - 1.6 - s.GetStringWidth(day.Date.Format("02.01."))
+	s.font("", 7.5)
+	for i, p := range day.Phones {
+		if i == 0 && s.GetStringWidth(stPDFText(p))+1.6 <= free {
+			beside = p
+			continue
+		}
+		below = append(below, s.lines(p, s.col-1)...)
+	}
+	return beside, below
+}
+
+// headH: Höhe der Kopfzeile der Tabelle für die laufende Woche.
+func (s *shiftSheet) headH() float64 {
+	n := 0
+	for _, day := range s.week.Days {
+		_, below := s.sfDayHead(day)
+		n = max(n, len(below))
+	}
+	return sfHeadH + 3.2*float64(n)
+}
+
+// tableHead: „Schicht“ und die Tage (Wochentag über dem Datum).
+func (s *shiftSheet) tableHead() {
 	lang := s.d.Lang
 	y := s.GetY()
-	s.SetDrawColor(150, 150, 150)
+	height := s.headH()
+	s.SetDrawColor(190, 190, 190)
 	s.SetLineWidth(0.2)
-	s.SetFillColor(238, 241, 245)
-	s.Rect(sfMargin, y, s.name, sfHeadH, "FD")
+	s.SetFillColor(243, 243, 243)
+	s.Rect(sfMargin, y, s.label, height, "FD")
 	s.font("B", 8.5)
-	s.SetXY(sfMargin, y+4.2)
-	s.CellFormat(s.name, 4.2, stPDFText(tr(lang, "Mitarbeiter")), "", 0, "L", false, 0, "")
-	x := sfMargin + s.name
-	size := 8.0
-	if s.col < 11 {
-		size = 6.5
-	}
-	for _, day := range s.days {
-		s.dayFill(day, 238, 241, 245)
-		s.Rect(x, y, s.col, sfHeadH, "FD")
-		s.font("", size)
-		s.SetXY(x, y+0.6)
-		s.CellFormat(s.col, 3.6, s.fit(shortWeekday(lang, day.Date.Weekday()), s.col-0.4), "", 0, "C", false, 0, "")
-		s.font("B", size)
-		s.SetXY(x, y+4.2)
-		label := day.Date.Format("02.01.")
-		if s.col < 8.5 {
-			label = day.Date.Format("2.")
+	s.text(sfMargin+2, y+1.2, s.label-3, 4, tr(lang, "Schicht"), "L")
+	x := sfMargin + s.label
+	for _, day := range s.week.Days {
+		s.dayFill(day, 243)
+		s.Rect(x, y, s.col, height, "FD")
+		s.font("", 7.5)
+		top := shortWeekday(lang, day.Date.Weekday())
+		if day.Holiday != "" {
+			top += " · " + day.Holiday
 		}
-		s.CellFormat(s.col, 3.8, label, "", 0, "C", false, 0, "")
-		s.font("", 6)
-		s.SetTextColor(100, 100, 100)
-		s.SetXY(x, y+8.3)
-		switch {
-		case day.Holiday != "" && s.col >= 18:
-			s.CellFormat(s.col, 3.4, s.fit(day.Holiday, s.col-0.6), "", 0, "C", false, 0, "")
-		case day.Date.Weekday() == time.Monday || day.Date.Equal(s.days[0].Date):
-			_, wk := day.Date.ISOWeek()
-			kw := tr(lang, "KW") + " " + strconv.Itoa(wk)
-			if s.col < 9 {
-				kw = strconv.Itoa(wk)
-			}
-			s.CellFormat(s.col, 3.4, s.fit(kw, s.col-0.2), "", 0, "C", false, 0, "")
+		s.text(x+0.5, y+0.8, s.col-1, 3.4, top, "C")
+		beside, below := s.sfDayHead(day)
+		date := day.Date.Format("02.01.")
+		s.font("B", 9.5)
+		if beside == "" {
+			s.text(x+0.5, y+4.4, s.col-1, 4.2, date, "C")
+		} else {
+			dw := s.GetStringWidth(date) + 0.4
+			s.font("", 7.5)
+			pw := s.GetStringWidth(stPDFText(beside)) + 0.4
+			at := x + (s.col-dw-pw-1.2)/2
+			s.font("B", 9.5)
+			s.text(at, y+4.4, dw, 4.2, date, "L")
+			s.font("", 7.5)
+			s.text(at+dw+1.2, y+4.6, pw, 4, beside, "L")
 		}
-		s.SetTextColor(20, 20, 20)
-		x += s.col
-	}
-	s.weekLines(y, sfHeadH)
-	s.SetXY(sfMargin, y+sfHeadH)
-}
-
-// dayFill: Hintergrund eines Tages (Feiertag, Wochenende, sonst die genannte Farbe).
-func (s *shiftSheet) dayFill(day shiftPDFDay, r, g, b int) {
-	switch wd := day.Date.Weekday(); {
-	case day.Holiday != "":
-		s.SetFillColor(250, 228, 228)
-	case wd == time.Saturday || wd == time.Sunday:
-		s.SetFillColor(222, 226, 232)
-	default:
-		s.SetFillColor(r, g, b)
-	}
-}
-
-// weekLines: kräftigere Linie vor jedem Montag.
-func (s *shiftSheet) weekLines(y, h float64) {
-	s.SetDrawColor(80, 80, 80)
-	s.SetLineWidth(0.45)
-	for i, day := range s.days {
-		if i > 0 && day.Date.Weekday() == time.Monday {
-			x := sfMargin + s.name + float64(i)*s.col
-			s.Line(x, y, x, y+h)
-		}
-	}
-	s.SetLineWidth(0.2)
-}
-
-func (s *shiftSheet) groupRow(title string) {
-	y := s.GetY()
-	s.SetFillColor(250, 246, 232)
-	s.SetDrawColor(150, 150, 150)
-	s.Rect(sfMargin, y, s.w, sfGroupH, "FD")
-	s.font("B", 8.5)
-	s.SetXY(sfMargin, y)
-	s.CellFormat(s.w, sfGroupH, s.fit(title, s.w-3), "", 0, "L", false, 0, "")
-	s.SetXY(sfMargin, y+sfGroupH)
-}
-
-func (s *shiftSheet) entryHeight(e shiftPDFEntry) float64 {
-	if s.times && e.Kind == shiftPDFShift {
-		return sfEntryTime
-	}
-	return sfEntry
-}
-
-// rowHeight: Höhe einer Person – Name (auch zweizeilig) und das vollste Tagesfeld.
-func (s *shiftSheet) rowHeight(row shiftPDFRow) (float64, []string) {
-	s.font("B", 8)
-	name := s.lines(row.Name, s.name)
-	h := float64(len(name))*3.8 + 1.4
-	for _, day := range s.days {
-		sum := 1.0
-		for _, e := range row.Cells[day.Date.Format(dayISO)] {
-			sum += s.entryHeight(e)
-		}
-		h = max(h, sum)
-	}
-	return max(h, 6.2), name
-}
-
-func (s *shiftSheet) table() {
-	if len(s.d.Groups) == 0 {
-		s.font("", 10)
-		s.SetXY(sfMargin, s.GetY()+4)
-		s.CellFormat(s.w, 6, stPDFText(tr(s.d.Lang, "Keine Einteilungen in diesem Zeitraum.")), "", 1, "L", false, 0, "")
-		return
-	}
-	for _, g := range s.d.Groups {
-		for i, row := range g.Rows {
-			h, name := s.rowHeight(row)
-			head := 0.0
-			if i == 0 && g.Title != "" {
-				head = sfGroupH
-			}
-			title := g.Title
-			if s.GetY()+head+h > s.bottom {
-				s.AddPage()
-				if i > 0 && title != "" {
-					title += " " + tr(s.d.Lang, "(Fortsetzung)")
-					head = sfGroupH
-				}
-			}
-			if head > 0 {
-				s.groupRow(title)
-			}
-			s.row(row, name, h)
-		}
-	}
-}
-
-func (s *shiftSheet) row(row shiftPDFRow, name []string, h float64) {
-	y := s.GetY()
-	s.SetDrawColor(170, 170, 170)
-	s.Rect(sfMargin, y, s.name, h, "D")
-	s.font("B", 8)
-	for i, l := range name {
-		s.SetXY(sfMargin, y+0.7+float64(i)*3.8)
-		s.CellFormat(s.name, 3.8, l, "", 0, "L", false, 0, "")
-	}
-	x := sfMargin + s.name
-	size := 7.5
-	if s.col < 9 {
-		size = 6.2
-	}
-	for _, day := range s.days {
-		s.dayFill(day, 255, 255, 255)
-		s.SetDrawColor(170, 170, 170)
-		s.Rect(x, y, s.col, h, "FD")
-		ey := y + 0.5
-		for _, e := range row.Cells[day.Date.Format(dayISO)] {
-			eh := s.entryHeight(e)
-			c := sfColor{226, 232, 240}
-			if e.Color != "" {
-				c = sfParse(e.Color).light(0.6)
-			}
-			s.SetFillColor(c.r, c.g, c.b)
-			s.SetDrawColor(120, 120, 120)
-			style := "F"
-			if e.Draft || e.Pending {
-				style = "FD"
-				s.SetDashPattern([]float64{0.8, 0.6}, 0)
-			}
-			s.Rect(x+0.4, ey, s.col-0.8, eh-0.4, style)
-			s.SetDashPattern([]float64{}, 0)
-			code := e.Code
-			if e.Draft {
-				code += "*"
-			}
-			if e.Pending {
-				code += "?"
-			}
-			s.font("B", size)
-			s.SetCellMargin(0)
-			s.SetXY(x+0.5, ey)
-			s.CellFormat(s.col-1, sfEntry-0.4, s.fit(code, s.col-1.2), "", 0, "C", false, 0, "")
-			if s.times && e.Time != "" {
-				s.font("", 6.2)
-				s.SetXY(x+0.5, ey+3)
-				s.CellFormat(s.col-1, 3, s.fit(e.Time, s.col-1.2), "", 0, "C", false, 0, "")
-			}
-			s.SetCellMargin(1)
-			ey += eh
+		s.font("", 7.5)
+		for i, l := range below {
+			s.text(x+0.5, y+8.6+3.2*float64(i), s.col-1, 3.2, l, "C")
 		}
 		x += s.col
 	}
-	s.weekLines(y, h)
+	s.SetXY(sfMargin, y+height)
+}
+
+func (s *shiftSheet) separator(title string) {
+	y, h := s.GetY(), sfSepH*s.scale
+	s.SetFillColor(236, 236, 236)
+	s.SetDrawColor(190, 190, 190)
+	s.Rect(sfMargin, y, s.w, h, "FD")
+	s.fontS("B", 8)
+	s.text(sfMargin+2, y, s.w-3, h, title, "L")
 	s.SetXY(sfMargin, y+h)
 }
 
-// phones: Telefonnummern der Sonderdienste (nur Dienstarten mit „Telefon anzeigen“).
-func (s *shiftSheet) phones() {
-	lang := s.d.Lang
-	s.days = nil // keine Tageszeile auf Folgeseiten
-	heading := func() {
-		s.SetXY(sfMargin, s.GetY()+3)
-		s.font("B", 9.5)
-		s.CellFormat(s.w, 5.5, stPDFText(tr(lang, "Erreichbarkeit der Sonderdienste")), "B", 1, "L", false, 0, "")
+// bar: Fläche mit farbigem Balken links.
+func (s *shiftSheet) bar(x, y, w, h float64, color sfColor) {
+	s.SetFillColor(color.r, color.g, color.b)
+	s.Rect(x, y, w, h, "F")
+}
+
+func (s *shiftSheet) chip(c shiftPDFChip, x, y, w float64, color string, short bool) {
+	if c.Color != "" {
+		color = c.Color
 	}
-	if s.GetY()+16 > s.bottom {
-		s.AddPage()
+	base := sfParse(color)
+	h := s.chipH(c)
+	fill := base.light(0.76)
+	if c.Hatch {
+		fill = sfParse(shiftPDFAbsenceColor["vacation"]).light(0.72)
 	}
-	heading()
-	for _, p := range s.d.Phones {
-		if s.GetY()+4.6 > s.bottom {
-			s.AddPage()
-			heading()
+	s.SetFillColor(fill.r, fill.g, fill.b)
+	s.Rect(x, y, w, h, "F")
+	if c.Hatch { // nur am rechten Rand, damit die Schrift frei bleibt
+		s.hatch(x+w-6*s.scale, y, 6*s.scale, h)
+	}
+	if c.External { // freier Eintrag: weiß mit Rahmen statt Farbfläche
+		s.SetFillColor(255, 255, 255)
+		s.SetDrawColor(base.r, base.g, base.b)
+		s.Rect(x, y, w, h, "FD")
+	}
+	if c.Draft || c.Pending {
+		s.SetDrawColor(90, 90, 90)
+		s.SetDashPattern([]float64{0.8, 0.6}, 0)
+		s.Rect(x, y, w, h, "D")
+		s.SetDashPattern([]float64{}, 0)
+	}
+	s.bar(x, y, 0.9, h, base)
+	name := c.Name
+	if short {
+		name = shortName(name)
+	}
+	if c.Draft {
+		name += " *"
+	}
+	s.fontS("", 8)
+	free := w - 2
+	if c.Hatch {
+		free -= 5 * s.scale // Schraffur freihalten
+	}
+	s.text(x+1.6, y+0.3*s.scale, free, 3.3*s.scale, name, "L")
+	s.fontS("", 6.8)
+	for i, l := range s.chipLines(c) {
+		s.text(x+1.6, y+(3.5+2.7*float64(i))*s.scale, w-2, 2.8*s.scale, l, "L")
+	}
+}
+
+func (s *shiftSheet) row(row *shiftPDFRow, h float64) {
+	y := s.GetY()
+	color := sfParse(row.Color)
+	s.SetDrawColor(190, 190, 190)
+	s.SetFillColor(250, 250, 250)
+	s.Rect(sfMargin, y, s.label, h, "FD")
+	s.bar(sfMargin, y, 1.2, h, color)
+	s.fontS("B", 8.5)
+	ty := y + 0.8*s.scale
+	title := s.lines(row.Title, s.label-3)
+	if len(title) > 2 || (len(title) == 2 && h < 11*s.scale) {
+		title = []string{row.Title}
+	}
+	for _, l := range title {
+		s.text(sfMargin+2.4, ty, s.label-3, 3.6*s.scale, l, "L")
+		ty += 3.6 * s.scale
+	}
+	s.fontS("", 6.8)
+	s.SetTextColor(90, 90, 90)
+	s.text(sfMargin+2.4, ty, s.label-3, 3.2*s.scale, row.Sub, "L")
+	s.SetTextColor(20, 20, 20)
+
+	x := sfMargin + s.label
+	for i, cell := range row.Cells {
+		day := s.week.Days[i]
+		s.dayFill(day, 255)
+		s.SetDrawColor(190, 190, 190)
+		s.Rect(x, y, s.col, h, "FD")
+		cy := y + 0.7*s.scale
+		cols := s.colsFor(cell)
+		cw := (s.col - 1.4 - 0.6*float64(cols-1)) / float64(cols)
+		for at := 0; at < len(cell.People); at += cols {
+			lineH := 0.0
+			for k, c := range cell.People[at:min(at+cols, len(cell.People))] {
+				s.chip(c, x+0.7+float64(k)*(cw+0.6), cy, cw, row.Color, cols > 1)
+				lineH = max(lineH, s.chipH(c))
+			}
+			cy += lineH + 0.5*s.scale
 		}
-		s.font("", 8.5)
-		s.SetX(sfMargin)
-		s.CellFormat(70, 4.6, s.fit(p.Duty, 68), "", 0, "L", false, 0, "")
-		s.CellFormat(80, 4.6, s.fit(p.Name, 78), "", 0, "L", false, 0, "")
-		s.CellFormat(60, 4.6, s.fit(p.Phone, 58), "", 1, "L", false, 0, "")
+		if row.MinStaff > 0 && !day.Outside {
+			s.fontS("", 6.8)
+			if cell.Under {
+				s.fontS("B", 6.8)
+				s.SetTextColor(200, 40, 20)
+			}
+			s.text(x+1.2, y+h-3.4*s.scale, s.col-2, 3*s.scale, strconv.Itoa(len(cell.People))+"/"+strconv.Itoa(row.MinStaff), "L")
+			s.SetTextColor(20, 20, 20)
+		}
+		if cell.Under && !day.Outside {
+			s.SetDrawColor(225, 70, 45)
+			s.SetLineWidth(0.5)
+			s.Rect(x+0.35, y+0.35, s.col-0.7, h-0.7, "D")
+			s.SetLineWidth(0.2)
+		}
+		x += s.col
 	}
+	s.SetXY(sfMargin, y+h)
+}
+
+// hatch: dünne schräge Linien – Urlaub bleibt auch im Schwarzweißdruck von den Schichten unterscheidbar.
+func (s *shiftSheet) hatch(x, y, w, h float64) {
+	s.ClipRect(x, y, w, h, false)
+	s.SetDrawColor(90, 90, 90)
+	s.SetLineWidth(0.1)
+	for at := x - h; at < x+w; at += 1.6 {
+		s.Line(at, y+h, at+h, y)
+	}
+	s.ClipEnd()
+	s.SetLineWidth(0.2)
 }

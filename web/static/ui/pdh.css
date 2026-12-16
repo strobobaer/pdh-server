@@ -1377,3 +1377,22 @@ li.wt-leaf.is-done:not(.on) > .wt-row,
 .pl-pdf-dlg label{display:block;margin-bottom:var(--sp-2)}
 .pl-pdf-dlg .form-input{display:block;width:100%;margin-top:var(--sp-1)}
 .pl-pdf-foot{display:flex;gap:var(--sp-2);justify-content:flex-end;margin-top:var(--sp-3)}
+.pl-pdf-depts{border:0;padding:0;margin:0 0 var(--sp-2);max-height:30dvh;overflow:auto}
+.pl-pdf-depts label,.pl-depts-list label{display:flex;gap:var(--sp-2);align-items:center;margin-bottom:var(--sp-1)}
+/* Abteilungswahl im Schichtplan */
+.pl-depts{position:relative}
+.pl-depts summary{display:flex;gap:var(--sp-2);align-items:center;cursor:pointer;width:auto;max-width:260px;list-style:none}
+.pl-depts summary::-webkit-details-marker{display:none}
+.pl-depts summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-depts-list{position:absolute;right:0;z-index:20;min-width:220px;max-height:50dvh;overflow:auto;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-card);padding:var(--sp-3)}
+@media (max-width:600px){.pl-depts-list{right:auto;left:0}}
+/* Urlaub & Abwesenheit im Schichtplan: Farbe plus Text, beantragt gestrichelt */
+.pl-abs{display:block;font-size:var(--fs-sm);padding:var(--sp-1) var(--sp-2);margin-bottom:var(--sp-1);border-radius:var(--r-s);border:1px solid var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-abs small{display:block;font-weight:700}
+.pl-abs.pending{border-style:dashed}
+.pl-abs-vacation{background:var(--ok-soft);border-color:var(--ok)}
+.pl-abs-sick{background:var(--err-soft);border-color:var(--err)}
+.pl-abs-training{background:var(--info-soft);border-color:var(--info)}
+.pl-away-tag{display:block;font-weight:700}
+.pl-grid .pl-away-head{border-left-color:var(--ok)}
+.pl-grid td.pl-away-cell{height:auto}

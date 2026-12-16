@@ -19,13 +19,13 @@
   <tbody>
   {{range $row := .Rows}}
   <tr><th class="sg-h" style="--sc:{{css $row.Shift.Color}}"><b>{{$row.Shift.Name}}</b><small>{{$row.Shift.Time}}</small></th>
-    {{range $ci, $c := $row.Cells}}{{$d := index $.Days $ci}}<td class="sg-c{{if $d.Weekend}} we{{end}}{{if $d.Holiday}} hol{{end}}{{if $c.Under}} under{{end}}" style="--sc:{{css $row.Shift.Color}}">{{range $c.People}}<span class="sg-chip" title="{{.Name}}">{{.Name}}</span>{{end}}{{if $row.Shift.MinStaff}}<span class="sg-n{{if $c.Under}} bad{{end}}">{{len $c.People}}/{{$row.Shift.MinStaff}}</span>{{end}}</td>{{end}}
+    {{range $ci, $c := $row.Cells}}{{$d := index $.Days $ci}}<td class="sg-c{{if $d.Weekend}} we{{end}}{{if $d.Holiday}} hol{{end}}{{if $c.Under}} under{{end}}" style="--sc:{{css $row.Shift.Color}}">{{range $c.People}}<span class="sg-chip{{if .External}} ext{{end}}" title="{{.Name}}">{{.Name}}{{if .External}}<small>extern</small>{{end}}</span>{{end}}{{if $row.Shift.MinStaff}}<span class="sg-n{{if $c.Under}} bad{{end}}">{{len $c.People}}/{{$row.Shift.MinStaff}}</span>{{end}}</td>{{end}}
   </tr>
   {{end}}
   {{if .DutyRows}}<tr class="sg-sep"><th colspan="8"><i class="ti ti-star"></i> Sonderdienste &amp; Bereitschaft</th></tr>{{end}}
   {{range $row := .DutyRows}}
   <tr><th class="sg-h" style="--sc:{{css $row.Type.Color}}"><b><i class="ti {{$row.Type.Icon}}"></i> {{$row.Type.Name}}</b><small>{{$row.Type.KindLabel}}</small></th>
-    {{range $ci, $c := $row.Cells}}{{$d := index $.Days $ci}}<td class="sg-c{{if $d.Weekend}} we{{end}}{{if $d.Holiday}} hol{{end}}{{if $c.Under}} under{{end}}" style="--sc:{{css $row.Type.Color}}">{{range $c.People}}<span class="sg-chip" title="{{.Name}}{{if .Phone}} · {{.Phone}}{{end}}">{{.Name}}{{if .Phone}}<small><i class="ti ti-phone"></i> {{.Phone}}</small>{{end}}</span>{{end}}</td>{{end}}
+    {{range $ci, $c := $row.Cells}}{{$d := index $.Days $ci}}<td class="sg-c{{if $d.Weekend}} we{{end}}{{if $d.Holiday}} hol{{end}}{{if $c.Under}} under{{end}}" style="--sc:{{css $row.Type.Color}}">{{range $c.People}}<span class="sg-chip{{if .External}} ext{{end}}" title="{{.Name}}{{if .Phone}} · {{.Phone}}{{end}}">{{.Name}}{{if .External}}<small>extern</small>{{end}}{{if .Phone}}<small><i class="ti ti-phone"></i> {{.Phone}}</small>{{end}}</span>{{end}}</td>{{end}}
   </tr>
   {{end}}
   </tbody>
@@ -61,6 +61,7 @@
 /* Namensfelder doppelt so groß wie im Planer, damit sie am Hallenbildschirm lesbar sind */
 .sg-chip{display:block;font-size:23px;font-weight:600;line-height:1.25;padding:5px 10px;margin-bottom:5px;border-radius:9px;background:color-mix(in srgb,var(--sc) 20%,transparent);border-left:5px solid var(--sc);white-space:nowrap}
 .sg-chip small{display:block;font-size:17px;font-weight:400;color:var(--muted);white-space:nowrap}
+.sg-chip.ext{background:var(--bg2);border:1px solid var(--sc);border-left:5px double var(--sc)}
 .sg-n{font-size:13px;color:var(--muted)}
 .sg-n.bad{color:var(--red,#ef4444);font-weight:700}
 .sg-sep th{background:var(--bg3,var(--bg2));text-align:left;padding:5px 8px;font-size:12px}

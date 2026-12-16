@@ -1019,6 +1019,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/planner/grid/move", h.PlannerGridMoveWeb) // Eintrag ziehen: verschieben/kopieren (planner_duties.go)
 	r.Post("/planner/grid/fill", h.PlannerGridFillWeb) // Eintrag am Rand über weitere Tage ziehen
 	r.Post("/planner/duties/cell", h.PlannerDutyCellWeb)
+	r.Post("/planner/externals", h.PlannerExternalSaveWeb) // freie Einträge (planner_external.go)
+	r.Post("/planner/externals/delete", h.PlannerExternalDeleteWeb)
+	r.Post("/planner/externals/move", h.PlannerExternalMoveWeb)
+	r.Post("/planner/externals/fill", h.PlannerExternalFillWeb)
 	r.Post("/planner/absences/{id}/extend", h.PlannerAbsenceExtendWeb) // im Kalender am Rand ziehen
 	r.Post("/calendar/move", h.CalendarMoveWeb)                        // Fälligkeit im Kalender verschieben
 	r.Post("/planner/duty-types/{id}", h.PlannerDutyTypeSaveWeb)

@@ -27,6 +27,7 @@
  
 .sg-chip{display:block;font-size:23px;font-weight:600;line-height:1.25;padding:5px 10px;margin-bottom:5px;border-radius:9px;background:color-mix(in srgb,var(--sc) 20%,transparent);border-left:5px solid var(--sc);white-space:nowrap}
 .sg-chip small{display:block;font-size:17px;font-weight:400;color:var(--muted);white-space:nowrap}
+.sg-chip.ext{background:var(--bg2);border:1px solid var(--sc);border-left:5px double var(--sc)}
 .sg-n{font-size:13px;color:var(--muted)}
 .sg-n.bad{color:var(--red,#ef4444);font-weight:700}
 .sg-sep th{background:var(--bg3,var(--bg2));text-align:left;padding:5px 8px;font-size:12px}
@@ -692,6 +693,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
  
 .sg-chip{display:block;font-size:23px;font-weight:600;line-height:1.25;padding:5px 10px;margin-bottom:5px;border-radius:9px;background:color-mix(in srgb,var(--sc) 20%,transparent);border-left:5px solid var(--sc);white-space:nowrap}
 .sg-chip small{display:block;font-size:17px;font-weight:400;color:var(--muted);white-space:nowrap}
+.sg-chip.ext{background:var(--bg2);border:1px solid var(--sc);border-left:5px double var(--sc)}
 .sg-n{font-size:13px;color:var(--muted)}
 .sg-n.bad{color:var(--red,#ef4444);font-weight:700}
 .sg-sep th{background:var(--bg3,var(--bg2));text-align:left;padding:5px 8px;font-size:12px}

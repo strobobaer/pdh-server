@@ -1,21 +1,20 @@
 package web
 
-// Schichtplan als PDF (0.82.205): GET /planner/pdf – Personen untereinander, Tage nebeneinander,
-// mit Schichten, Sonderdiensten und Abwesenheiten. Daten und Rechte stehen hier, gezeichnet wird in
-// shift_pdf_render.go.
+// Schichtplan als PDF (0.82.205): GET /planner/pdf – sieht aus wie das Raster im Planer (Schichten,
+// Sonderdienste, Abwesend), eine Woche je Seite im Querformat. Die Daten kommen aus
+// derselben Funktion wie die Planer-Seite (fillShiftWeek), gezeichnet wird in shift_pdf_render.go.
 //
-// Rechte: shifts.view. Anders als die Planer-Seite hält das PDF die Abteilungsebene des Rechts ein:
-// gedruckt werden nur Personen aus Abteilungen, in denen die Person das Recht hat (ohne Abteilung nur,
-// wenn es überall gilt). Abwesenheitsgründe wie im Planer: nur mit „Abwesenheitsgrund aller sehen“ bzw.
-// „genehmigen“ (in der Abteilung der betroffenen Person) und für sich selbst, sonst „abwesend“.
-// Entwürfe wie im Planer nur für Planende. Notizen der Einteilung werden nicht gedruckt.
+// Rechte: shifts.view mit Abteilungsebene; gedruckt werden nur Personen aus erlaubten Abteilungen.
+// Abwesenheiten, Entwürfe und Telefonnummern wie im Planer. Notizen der Einteilung werden nicht gedruckt.
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"mime"
 	"net/http"
-	"sort"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,60 +27,64 @@ const (
 
 // shiftPDFQuery: geprüfte Angaben der Anfrage.
 type shiftPDFQuery struct {
-	From, To                 time.Time
-	Dept, Group, Plan, Model string // "" = alle
-	A3                       bool
+	From, To           time.Time
+	Depts              []string // leer = alle erlaubten
+	Group, Plan, Model string   // "" = alle
+	Resp               []string // Verantwortliche über der Tabelle
+	RespText           string   // Freitext dazu (z. B. externe Firma)
+	RespSel            bool     // im PDF-Fenster gewählt (auch „niemand“)
+	A3                 bool
 }
 
 type shiftPDFDay struct {
 	Date    time.Time
 	Holiday string
+	Outside bool // Monatsausdruck: Tag außerhalb des Monats
+	Phones  []string
 }
 
-type shiftPDFKind int
-
-const (
-	shiftPDFShift shiftPDFKind = iota
-	shiftPDFDuty
-	shiftPDFAbsence
-)
-
-// shiftPDFEntry: ein Eintrag in einem Tagesfeld.
-type shiftPDFEntry struct {
-	Kind           shiftPDFKind
-	Code, Time     string // Kürzel und Uhrzeit („06–14“)
-	Color          string
+// shiftPDFChip: ein Name in einem Feld.
+type shiftPDFChip struct {
+	Name, Phone    string
+	Note           string // „Urlaub“, „abwesend“ …
+	Color          string // nur in der Zeile „Abwesend“
 	Draft, Pending bool
+	External       bool // ohne Benutzerkonto
+	Hatch          bool // Urlaub: schraffiert, auch in Schwarzweiß erkennbar
+}
+
+type shiftPDFCell struct {
+	People []shiftPDFChip
+	Under  bool
 }
 
 type shiftPDFRow struct {
-	Name  string
-	Cells map[string][]shiftPDFEntry // Tag (ISO) → Einträge
+	Title, Sub, Color string
+	MinStaff          int
+	Cells             [7]shiftPDFCell
 }
 
-type shiftPDFGroup struct {
-	Title string // Abteilung; leer = keine Zwischenzeile
-	Rows  []shiftPDFRow
+type shiftPDFWeek struct {
+	Days           [7]shiftPDFDay
+	Shifts, Duties []shiftPDFRow
+	Away           *shiftPDFRow // nil = in der Woche niemand abwesend
 }
-
-type shiftPDFLegend struct{ Code, Text, Color string }
-
-type shiftPDFPhone struct{ Duty, Name, Phone string }
 
 // shiftPDFDoc: alles, was auf dem Ausdruck steht.
 type shiftPDFDoc struct {
-	Lang                     string
-	A3                       bool
-	Dept, Group, Plan, Model string // Namen für den Kopf
-	Days                     []shiftPDFDay
-	Groups                   []shiftPDFGroup
-	Shifts, Duties, Absences []shiftPDFLegend
-	Phones                   []shiftPDFPhone
-	HasDraft, HasPending     bool
-	Stamp                    time.Time
-	Company, Address, Legal  string
-	Logo                     string
-	By                       string
+	Lang                    string
+	A3                      bool
+	Dept                    string   // gewählte Abteilungen (Dateiname)
+	Title                   []string // Abteilungen für die Kopfzeile
+	Group, Plan, Model      string   // Namen für den Kopf
+	Responsible             []string
+	Weeks                   []shiftPDFWeek
+	HasDraft, HasPending    bool
+	HasExternal, HasPhones  bool
+	Stamp                   time.Time
+	Company, Address, Legal string
+	Logo                    string
+	By                      string
 }
 
 // shiftPDFDepts: Abteilungen, in denen die Person shifts.view hat (all = überall).
@@ -115,6 +118,10 @@ func (h *Handler) shiftPDFDepts(ctx context.Context, uid, role string) (all bool
 type shiftPDFChoices struct {
 	All          bool // Recht gilt überall
 	Depts, Plans []partnerOption
+	People       []partnerOption // wählbare Verantwortliche
+	Resp         map[string]bool // vorbelegt für die gewählten Abteilungen
+	RespByDept   string          // gemerkte Wahl je Abteilungsauswahl (JSON)
+	RespText     string
 }
 
 // shiftPDFChoicesFor: nur Abteilungen mit Recht und Pläne mit Einteilungen in diesem Bereich
@@ -141,7 +148,64 @@ func (h *Handler) shiftPDFChoicesFor(r *http.Request) shiftPDFChoices {
 		  AND EXISTS (SELECT 1 FROM shift_assignments sa JOIN users u ON u.id = sa.user_id
 		       WHERE sa.plan_id = p.id AND ($1::boolean OR u.department_id = ANY($2::uuid[])))
 		ORDER BY p.start_date DESC, lower(p.name) LIMIT 100`, all, depts, h.canShiftPlan(r))
+	out.People = h.simpleOptions(ctx, `SELECT id::text, TRIM(first_name || ' ' || last_name) FROM users
+		WHERE active AND NOT is_system_user AND NOT is_bot AND id <> $3::uuid AND ($1::boolean OR department_id = ANY($2::uuid[]))
+		ORDER BY lower(last_name), lower(first_name)`, all, depts, pdhSystemUserID)
 	return out
+}
+
+const (
+	shiftPDFRespPref = "planner_resp"
+	shiftPDFRespMark = "t:" // Freitext in der gemerkten Wahl
+	shiftPDFRespMax  = 200
+)
+
+// shiftPDFRespSplit: gemerkte Wahl in Personen und Freitext.
+func shiftPDFRespSplit(list []string) (ids []string, text string) {
+	for _, v := range list {
+		if t, ok := strings.CutPrefix(v, shiftPDFRespMark); ok {
+			text = t
+		} else if bareUUIDRe.MatchString(v) {
+			ids = append(ids, v)
+		}
+	}
+	return ids, text
+}
+
+// shiftPDFRespKey: eine gemerkte Wahl je Abteilungsauswahl.
+func shiftPDFRespKey(depts []string) string {
+	k := slices.Clone(depts)
+	slices.Sort(k)
+	return strings.Join(k, ",")
+}
+
+func (h *Handler) shiftPDFRespSaved(ctx context.Context, uid string) map[string][]string {
+	out := map[string][]string{}
+	if v := h.userPref(ctx, uid, shiftPDFRespPref); v != "" {
+		if err := json.Unmarshal([]byte(v), &out); err != nil {
+			return map[string][]string{}
+		}
+	}
+	return out
+}
+
+// shiftPDFResponsible: Vorbelegung im PDF-Fenster passend zur Abteilungswahl der Seite.
+func (h *Handler) shiftPDFResponsible(r *http.Request, d *PlannerData) {
+	u := getUser(r)
+	if u == nil || h.db == nil {
+		return
+	}
+	saved := h.shiftPDFRespSaved(r.Context(), u.ID)
+	d.PDF.Resp = map[string]bool{}
+	ids, text := shiftPDFRespSplit(saved[shiftPDFRespKey(d.DeptIDs)])
+	for _, id := range ids {
+		d.PDF.Resp[id] = true
+	}
+	d.PDF.RespText = text
+	b, err := json.Marshal(saved)
+	if err == nil {
+		d.PDF.RespByDept = string(b)
+	}
 }
 
 // shiftPDFRange: Zeitraum aus Beginn und Umfang („1“ … „8“ Wochen ab Montag oder „month“).
@@ -177,12 +241,36 @@ func shiftPDFParse(r *http.Request) (q shiftPDFQuery, ok bool) {
 	for _, f := range []struct {
 		dst *string
 		key string
-	}{{&q.Dept, "dept"}, {&q.Group, "group"}, {&q.Plan, "plan"}, {&q.Model, "model"}} {
+	}{{&q.Group, "group"}, {&q.Plan, "plan"}, {&q.Model, "model"}} {
 		s := strings.ToLower(strings.TrimSpace(v.Get(f.key)))
 		if s != "" && !bareUUIDRe.MatchString(s) {
 			return q, false
 		}
 		*f.dst = s
+	}
+	seen := map[string]bool{}
+	for _, s := range v["dept"] {
+		s = strings.ToLower(strings.TrimSpace(s))
+		if s == "" || seen[s] {
+			continue
+		}
+		if !bareUUIDRe.MatchString(s) || len(q.Depts) >= 200 {
+			return q, false
+		}
+		seen[s] = true
+		q.Depts = append(q.Depts, s)
+	}
+	q.RespSel = v.Get("respsel") != ""
+	q.RespText = plannerExtClean(v.Get("resp_text"), shiftPDFRespMax)
+	for _, s := range v["resp"] {
+		s = strings.ToLower(strings.TrimSpace(s))
+		if s == "" || slices.Contains(q.Resp, s) {
+			continue
+		}
+		if !bareUUIDRe.MatchString(s) || len(q.Resp) >= 10 {
+			return q, false
+		}
+		q.Resp = append(q.Resp, s)
 	}
 	switch v.Get("format") {
 	case "", "a4":
@@ -199,7 +287,7 @@ var (
 	errShiftPDFNotFound  = errors.New("Abteilung, Plan oder Auswahl nicht gefunden.")
 )
 
-// PlannerShiftPDF: GET /planner/pdf?from=&span=&dept=&group=&plan=&model=&format=a4|a3
+// PlannerShiftPDF: GET /planner/pdf?from=&span=&dept=(mehrfach)&group=&plan=&model=&resp=(mehrfach)&format=a4|a3
 func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	u := getUser(r)
@@ -242,14 +330,8 @@ func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-// shiftPDFPerson: eine Person mit ihren Einträgen (Sortierung: Abteilung, Nachname, Vorname).
-type shiftPDFPerson struct {
-	id, name, dept, deptName, sort string
-	planned                        bool // hat eine Einteilung, die zum Filter passt
-	row                            shiftPDFRow
-}
-
-var shiftPDFAbsenceCode = map[string]string{"vacation": "Url", "sick": "Kr", "training": "Schul", "other": "Sonst"}
+// Urlaub wie im Teamkalender des Planers, alle anderen Gründe einheitlich grau („abwesend“).
+var shiftPDFAbsenceColor = map[string]string{"vacation": "#10B981", "other": "#94A3B8"}
 
 // loadShiftPDF lädt den Ausdruck im Rahmen der Rechte der angemeldeten Person.
 func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, error) {
@@ -287,12 +369,26 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 		}
 		return s, rows.Err()
 	}
-	if q.Dept != "" {
-		if d.Dept, err = lookup(`SELECT name FROM departments WHERE id = $1::uuid`, q.Dept); err != nil {
+	var deptNames []string
+	for _, id := range q.Depts {
+		name, err := lookup(`SELECT name FROM departments WHERE id = $1::uuid`, id)
+		if err != nil {
 			return nil, err
 		}
-		if !all && !h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), shiftPDFPerm, []string{q.Dept}) {
+		if !all && !h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), shiftPDFPerm, []string{id}) {
 			return nil, errShiftPDFForbidden
+		}
+		deptNames = append(deptNames, name)
+	}
+	d.Dept = strings.Join(deptNames, ", ")
+	switch {
+	case len(q.Depts) > 0:
+		d.Title = deptNames
+	case all:
+		d.Title = []string{tr(lang, "Alle Abteilungen")}
+	default:
+		for _, o := range h.simpleOptions(ctx, `SELECT id::text, name FROM departments WHERE id = ANY($1::uuid[]) ORDER BY name`, depts) {
+			d.Title = append(d.Title, o.Label)
 		}
 	}
 	if q.Group != "" {
@@ -315,225 +411,59 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 		}
 	}
 
-	free := h.freeDays(ctx, q.From, q.To)
-	for t := q.From; !t.After(q.To); t = t.AddDate(0, 0, 1) {
-		d.Days = append(d.Days, shiftPDFDay{Date: t, Holiday: free[t.Format(dayISO)]})
+	restrict, allowed := false, map[string]bool{}
+	if len(q.Depts) > 0 {
+		restrict = true
+		for _, id := range q.Depts {
+			allowed[id] = true
+		}
+	} else if !all {
+		restrict = true
+		for _, id := range depts {
+			allowed[id] = true
+		}
 	}
-
-	// Personen im Bereich (Rechte, Abteilung, Gruppe)
-	people := map[string]*shiftPDFPerson{}
-	rows, err := h.db.Query(ctx, `SELECT u.id::text, TRIM(u.first_name || ' ' || u.last_name),
-			COALESCE(u.department_id::text, ''), COALESCE(dp.name, ''), lower(u.last_name || ' ' || u.first_name)
-		FROM users u LEFT JOIN departments dp ON dp.id = u.department_id
-		WHERE u.id <> $1::uuid AND NOT u.is_system_user AND NOT u.is_bot
-		  AND ($2::boolean OR u.department_id = ANY($3::uuid[]))
-		  AND ($4::text = '' OR u.department_id = NULLIF($4::text, '')::uuid)
-		  AND ($5::text = '' OR EXISTS (SELECT 1 FROM user_group_members gm WHERE gm.user_id = u.id AND gm.group_id = NULLIF($5::text, '')::uuid))`,
-		pdhSystemUserID, all, depts, q.Dept, q.Group)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		p := &shiftPDFPerson{row: shiftPDFRow{Cells: map[string][]shiftPDFEntry{}}}
-		if err := rows.Scan(&p.id, &p.name, &p.dept, &p.deptName, &p.sort); err != nil {
-			rows.Close()
+	for monday := mondayOf(q.From); !monday.After(q.To); monday = monday.AddDate(0, 0, 7) {
+		week, err := h.shiftPDFWeekData(r, q, d, monday, planner, restrict, allowed)
+		if err != nil {
 			return nil, err
 		}
-		p.row.Name = p.name
-		people[p.id] = p
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	ids := make([]string, 0, len(people))
-	for id := range people {
-		ids = append(ids, id)
+		d.Weeks = append(d.Weeks, week)
 	}
 
-	used := map[string]bool{}
-	legend := func(list *[]shiftPDFLegend, l shiftPDFLegend) {
-		k := l.Code + "\x00" + l.Text + "\x00" + l.Color
-		if !used[k] {
-			used[k] = true
-			*list = append(*list, l)
+	// Verantwortliche: nur Personen, die die angemeldete Person sehen darf
+	resp, text := q.Resp, q.RespText
+	saved := h.shiftPDFRespSaved(ctx, u.ID)
+	key := shiftPDFRespKey(q.Depts)
+	if !q.RespSel && len(resp) == 0 && text == "" {
+		resp, text = shiftPDFRespSplit(saved[key])
+	}
+	var kept []string
+	if len(resp) > 0 {
+		for _, o := range h.simpleOptions(ctx, `SELECT id::text, TRIM(first_name || ' ' || last_name) FROM users
+			WHERE id = ANY($1::uuid[]) AND active AND NOT is_system_user AND NOT is_bot AND ($2::boolean OR department_id = ANY($3::uuid[]))
+			ORDER BY lower(last_name), lower(first_name)`, resp, all, depts) {
+			kept = append(kept, o.Value)
+			d.Responsible = append(d.Responsible, o.Label)
 		}
 	}
-
-	// Schichten
-	rows, err = h.db.Query(ctx, `SELECT sa.user_id::text, sa.date::text, sd.name, sd.short_name, sd.color,
-			to_char(sd.start_time, 'HH24:MI'), to_char(sd.end_time, 'HH24:MI'), COALESCE(sp.status = 'draft', false)
-		FROM shift_assignments sa
-		JOIN shift_definitions sd ON sd.id = sa.shift_id
-		LEFT JOIN shift_plans sp ON sp.id = sa.plan_id
-		WHERE sa.date BETWEEN $1::date AND $2::date AND sa.user_id = ANY($3::uuid[])
-		  AND ($4::boolean OR sa.plan_id IS NULL OR sp.status = 'published')
-		  AND ($5::text = '' OR sa.plan_id = NULLIF($5::text, '')::uuid)
-		  AND ($6::text = '' OR sd.model_id = NULLIF($6::text, '')::uuid)
-		ORDER BY sd.sort_order, sd.start_time, sd.name`, q.From, q.To, ids, planner, q.Plan, q.Model)
-	if err != nil {
-		return nil, err
+	if text != "" {
+		d.Responsible = append(d.Responsible, text)
 	}
-	for rows.Next() {
-		var uid, day, name, short, color, from, to string
-		var draft bool
-		if err := rows.Scan(&uid, &day, &name, &short, &color, &from, &to, &draft); err != nil {
-			rows.Close()
-			return nil, err
+	if q.RespSel {
+		if text != "" {
+			kept = append(kept, shiftPDFRespMark+text)
 		}
-		p := people[uid]
-		if p == nil {
-			continue
+		if len(kept) == 0 {
+			delete(saved, key)
+		} else if _, ok := saved[key]; ok || len(saved) < 50 {
+			saved[key] = kept
 		}
-		p.planned = true
-		d.HasDraft = d.HasDraft || draft
-		p.row.Cells[day] = append(p.row.Cells[day], shiftPDFEntry{Kind: shiftPDFShift, Code: short,
-			Time: strings.TrimSuffix(from, ":00") + "–" + strings.TrimSuffix(to, ":00"), Color: color, Draft: draft})
-		legend(&d.Shifts, shiftPDFLegend{Code: short, Text: name + " " + from + "–" + to, Color: color})
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	// Mit Plan oder Schichtmodell: nur Personen, die dort eingeteilt sind.
-	if q.Plan != "" || q.Model != "" {
-		ids = ids[:0]
-		for id, p := range people {
-			if !p.planned {
-				delete(people, id)
-				continue
-			}
-			ids = append(ids, id)
+		if b, err := json.Marshal(saved); err == nil {
+			h.setUserPref(ctx, u.ID, shiftPDFRespPref, string(b))
 		}
 	}
 
-	// Sonderdienste
-	rows, err = h.db.Query(ctx, `SELECT a.user_id::text, a.date::text, t.name, t.short_name, t.color,
-			CASE WHEN t.show_phone THEN `+userPhoneSQL+` ELSE '' END
-		FROM duty_assignments a JOIN duty_types t ON t.id = a.duty_type_id JOIN users u ON u.id = a.user_id
-		WHERE t.active AND a.date BETWEEN $1::date AND $2::date AND a.user_id = ANY($3::uuid[])
-		ORDER BY t.sort_order, lower(t.name), lower(u.last_name), lower(u.first_name)`, q.From, q.To, ids)
-	if err != nil {
-		return nil, err
-	}
-	phones := map[shiftPDFPhone]bool{}
-	for rows.Next() {
-		var uid, day, name, short, color, phone string
-		if err := rows.Scan(&uid, &day, &name, &short, &color, &phone); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		p := people[uid]
-		if p == nil {
-			continue
-		}
-		if short = strings.TrimSpace(short); short == "" {
-			short = string([]rune(name)[:min(3, len([]rune(name)))])
-		}
-		if !hexColorRe.MatchString(color) {
-			color = "#F59E0B"
-		}
-		p.row.Cells[day] = append(p.row.Cells[day], shiftPDFEntry{Kind: shiftPDFDuty, Code: short, Color: color})
-		legend(&d.Duties, shiftPDFLegend{Code: short, Text: name, Color: color})
-		if ph := (shiftPDFPhone{Duty: name, Name: p.name, Phone: phone}); phone != "" && !phones[ph] {
-			phones[ph] = true
-			d.Phones = append(d.Phones, ph)
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	// Abwesenheiten
-	cache := map[string]bool{}
-	viewAll := func(dept string) bool {
-		if v, ok := cache[dept]; ok {
-			return v
-		}
-		var list []string
-		if dept != "" {
-			list = []string{dept}
-		}
-		v := h.canAbsenceViewAll(r) && (h.hasPermIn(r, "absences.view_all", list) || h.hasPermIn(r, "absences.approve", list))
-		cache[dept] = v
-		return v
-	}
-	rows, err = h.db.Query(ctx, `SELECT user_id::text, type::text, status::text, start_date::text, end_date::text FROM absences
-		WHERE status IN ('approved', 'pending') AND start_date <= $2::date AND end_date >= $1::date AND user_id = ANY($3::uuid[])
-		ORDER BY start_date, id`, q.From, q.To, ids)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var uid, typ, status, a, b string
-		if err := rows.Scan(&uid, &typ, &status, &a, &b); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		p := people[uid]
-		if p == nil {
-			continue
-		}
-		code, text := tr(lang, "abw"), tr(lang, "abwesend")
-		if uid == u.ID || viewAll(p.dept) {
-			if c, ok := shiftPDFAbsenceCode[typ]; ok {
-				code, text = tr(lang, c), tr(lang, absenceTypeLabels[typ])
-			}
-		}
-		pending := status == "pending"
-		d.HasPending = d.HasPending || pending
-		legend(&d.Absences, shiftPDFLegend{Code: code, Text: text})
-		for _, day := range d.Days {
-			if k := day.Date.Format(dayISO); k >= a && k <= b {
-				p.row.Cells[k] = append(p.row.Cells[k], shiftPDFEntry{Kind: shiftPDFAbsence, Code: code, Pending: pending})
-			}
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	// Zeilen: nur Personen mit Einträgen, je Abteilung (bei einer gewählten Abteilung ohne Zwischenzeile)
-	var list []*shiftPDFPerson
-	for _, p := range people {
-		if len(p.row.Cells) > 0 {
-			list = append(list, p)
-		}
-	}
-	noDept := tr(lang, "Ohne Abteilung")
-	sort.Slice(list, func(i, j int) bool {
-		a, b := list[i], list[j]
-		if (a.dept == "") != (b.dept == "") {
-			return b.dept == ""
-		}
-		if x, y := strings.ToLower(a.deptName), strings.ToLower(b.deptName); x != y {
-			return x < y
-		}
-		if a.dept != b.dept {
-			return a.dept < b.dept
-		}
-		if a.sort != b.sort {
-			return a.sort < b.sort
-		}
-		return a.id < b.id
-	})
-	last := "\x00"
-	for _, p := range list {
-		if p.dept != last {
-			last = p.dept
-			g := shiftPDFGroup{}
-			if q.Dept == "" {
-				if g.Title = p.deptName; g.Title == "" {
-					g.Title = noDept
-				}
-			}
-			d.Groups = append(d.Groups, g)
-		}
-		g := &d.Groups[len(d.Groups)-1]
-		g.Rows = append(g.Rows, p.row)
-	}
 	d.Company = h.branding().AppName
 	if cp := h.company(ctx); cp.Name != "" {
 		d.Company, d.Address, d.Legal = cp.Name, companyAddressLine(cp), companyLegalLine(cp)
@@ -541,4 +471,98 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 	d.Logo = h.exportLogoFile()
 	_ = h.db.QueryRow(ctx, `SELECT TRIM(first_name || ' ' || last_name) FROM users WHERE id = $1::uuid`, u.ID).Scan(&d.By)
 	return d, nil
+}
+
+// shiftPDFWeekData: eine Woche mit den Daten der Planer-Seite.
+func (h *Handler) shiftPDFWeekData(r *http.Request, q shiftPDFQuery, d *shiftPDFDoc, monday time.Time, planner, restrict bool, allowed map[string]bool) (shiftPDFWeek, error) {
+	var out shiftPDFWeek
+	lang := d.Lang
+	r2 := r.Clone(r.Context())
+	r2.URL.RawQuery = url.Values{"week": {monday.Format(dayISO)}, "group": {q.Group}}.Encode()
+	pd := PlannerData{CanPlan: planner, restrict: restrict, allowed: allowed, print: &plannerPrint{Model: q.Model, Plan: q.Plan}}
+	h.fillShiftWeek(r2, &pd)
+	if pd.Error != "" {
+		return out, errors.New(pd.Error)
+	}
+	if err := r.Context().Err(); err != nil {
+		return out, err
+	}
+	var inside [7]bool
+	for i, day := range pd.Days {
+		t := monday.AddDate(0, 0, i)
+		inside[i] = !t.Before(q.From) && !t.After(q.To)
+		out.Days[i] = shiftPDFDay{Date: t, Holiday: day.Holiday, Outside: !inside[i]}
+		if inside[i] {
+			out.Days[i].Phones = day.Phones
+			d.HasPhones = d.HasPhones || len(day.Phones) > 0
+		}
+	}
+	d.HasDraft = d.HasDraft || pd.DraftCount > 0
+
+	// Bereitschaft: die Nummer steht beim Datum, nicht noch einmal im Feld
+	cells := func(row *shiftPDFRow, list []plannerCell, noPhone bool) (used bool) {
+		for i, c := range list {
+			if !inside[i] {
+				continue
+			}
+			row.Cells[i].Under = c.Under
+			for _, p := range c.People {
+				chip := shiftPDFChip{Name: p.Name, Phone: p.Phone, Draft: p.Draft, External: p.External}
+				if noPhone {
+					chip.Phone = ""
+				}
+				d.HasExternal = d.HasExternal || p.External
+				if p.Away != "" {
+					chip.Note = tr(lang, p.Away)
+					chip.Hatch = p.Away == absenceTypeLabels["vacation"]
+				}
+				row.Cells[i].People = append(row.Cells[i].People, chip)
+				used = true
+			}
+		}
+		return used
+	}
+	for _, pr := range pd.Rows {
+		s := pr.Shift
+		sub := s.Short + " · " + s.Time
+		if s.MinStaff > 0 {
+			sub += " · " + tr(lang, "min.") + " " + strconv.Itoa(s.MinStaff)
+		}
+		row := shiftPDFRow{Title: s.Name, Sub: sub, Color: s.Color, MinStaff: s.MinStaff}
+		// bei „alle Modelle“ nur Schichten, in denen jemand steht
+		if cells(&row, pr.Cells, false) || q.Model != "" {
+			out.Shifts = append(out.Shifts, row)
+		}
+	}
+	for _, pr := range pd.DutyRows {
+		t := pr.Type
+		sub := tr(lang, t.KindLabel())
+		if t.MinStaff > 0 {
+			sub += " · " + tr(lang, "min.") + " " + strconv.Itoa(t.MinStaff)
+		}
+		row := shiftPDFRow{Title: t.Name, Sub: sub, Color: t.Color, MinStaff: t.MinStaff}
+		cells(&row, pr.Cells, t.Kind == "standby")
+		out.Duties = append(out.Duties, row)
+	}
+	for i, list := range pd.Away {
+		if !inside[i] {
+			continue
+		}
+		for _, a := range list {
+			if out.Away == nil {
+				out.Away = &shiftPDFRow{Title: tr(lang, "Abwesend"), Sub: tr(lang, "auch ohne Einteilung"), Color: shiftPDFAbsenceColor["other"]}
+			}
+			color := shiftPDFAbsenceColor[a.Type]
+			if color == "" {
+				color = shiftPDFAbsenceColor["other"]
+			}
+			note := tr(lang, a.Label)
+			if a.Half {
+				note += " ½"
+			}
+			d.HasPending = d.HasPending || a.Pending
+			out.Away.Cells[i].People = append(out.Away.Cells[i].People, shiftPDFChip{Name: a.Name, Note: note, Color: color, Pending: a.Pending, Hatch: a.Type == "vacation"})
+		}
+	}
+	return out, nil
 }

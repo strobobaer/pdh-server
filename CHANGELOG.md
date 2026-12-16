@@ -10,6 +10,31 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.209] – 2026-12-16
+
+### Neu
+
+- Im Schichtplan wählst du oben eine oder mehrere Abteilungen; PDH merkt sich die Wahl und kreuzt sie auch beim PDF an.
+- Unter den Schichten zeigt der Schichtplan die Zeile „Abwesend“ mit „Urlaub“ oder „abwesend“, auch für Personen ohne Einteilung; Eingeteilte, die fehlen, sind am Namen gekennzeichnet.
+- In jedes Feld des Schichtplans lassen sich Externe ohne Benutzerkonto eintragen (Name oder Firma, Telefon); sie zählen zur Mindestbesetzung.
+- Neben dem Datum stehen im Schichtplan und im PDF die Telefonnummern der Bereitschaft des Tages.
+- Im PDF-Fenster wählst du die Verantwortlichen, die über der Tabelle stehen – Personen oder freier Text.
+
+### Geändert
+
+- Das Schichtplan-PDF sieht aus wie der Plan am Bildschirm, mit den Abteilungen in der Überschrift und einer Seite je Woche; Urlaub ist grün und schraffiert und damit auch im Schwarzweißdruck erkennbar.
+- Alle Gründe einer Abwesenheit außer Urlaub heißen im Schichtplan und im PDF für alle „abwesend“.
+
+### Behoben
+
+- Beim Besetzen eines Feldes werden ausgeblendete Personen (andere Abteilung oder Gruppe) nicht mehr aus der Schicht oder dem Dienst entfernt.
+- Wer Urlaub und keine Einteilung hat, fehlt nicht mehr im PDF, wenn ein Schichtmodell oder Plan gewählt ist.
+
+### Sicherheit
+
+- Der Schichtplan und das Startseiten-Widget „Schichtplan“ zeigen nur noch Personen (samt Telefonnummern) aus Abteilungen, für die du den Planer ansehen darfst.
+- Externe Einträge darf nur anlegen und ändern, wer in ihrer Abteilung Schichten planen darf.
+
 ## [0.82.208] – 2026-12-16
 
 ### Neu

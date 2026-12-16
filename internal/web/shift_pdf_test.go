@@ -38,109 +38,112 @@ func shiftPDFPages(t *testing.T, data []byte) []string {
 	return pages
 }
 
-// shiftPDFSample: Beispieldaten mit rumänischen, türkischen und mazedonischen Namen.
-func shiftPDFSample(persons, days int, a3 bool) *shiftPDFDoc {
+// shiftPDFSample: Beispielwochen wie im Planer – 3 Schichten, 5 Dienste, Abwesende und externe
+// Einträge; Namen auch rumänisch, türkisch und mazedonisch.
+func shiftPDFSample(persons, weeks int, a3 bool) *shiftPDFDoc {
 	start := time.Date(2026, 12, 21, 0, 0, 0, 0, time.Local) // Montag, mit Weihnachten
-	d := &shiftPDFDoc{Lang: "de", A3: a3, Model: "3-Schicht", Stamp: start,
+	d := &shiftPDFDoc{Lang: "de", A3: a3, Title: []string{"Instandhaltung", "Producție Üretim"}, Stamp: start,
 		Company: "Muster Werke GmbH", Address: "Industriestraße 5 · 86150 Augsburg", Legal: "Muster Werke GmbH · HRB 1", By: "Jürgen Öz",
-		Shifts: []shiftPDFLegend{{"F", "Frühschicht 06:00–14:00", "#3B82F6"}, {"S", "Spätschicht 14:00–22:00", "#F59E0B"}, {"N", "Nachtschicht 22:00–06:00", "#8B5CF6"}},
-		Duties: []shiftPDFLegend{{"RB", "Rufbereitschaft", "#EF4444"}}, Absences: []shiftPDFLegend{{Code: "Url", Text: "Urlaub"}, {Code: "abw", Text: "abwesend"}},
-		Phones: []shiftPDFPhone{{"Rufbereitschaft", "Ștefan Țurcanu", "+49 170 1234567"}}, HasDraft: true, HasPending: true}
-	for i := 0; i < days; i++ {
-		day := shiftPDFDay{Date: start.AddDate(0, 0, i)}
-		if day.Date.Month() == 12 && day.Date.Day() == 25 {
-			day.Holiday = "1. Weihnachtstag"
+		Responsible: []string{"Gül Şahin-Yıldız", "Elektro Huber GmbH"}, HasDraft: true, HasPending: true, HasExternal: true, HasPhones: true}
+	first := []string{"Ștefan", "Gül", "Ѓорѓи", "Jürgen", "Maximiliane"}
+	last := []string{"Țurcanu", "Şahin-Yıldız", "Ќосевски", "Weißmüller", "Lichtenberg"}
+	name := func(i int) string { return fmt.Sprintf("%s P%03d %s", first[i%5], i, last[i%5]) }
+	for w := 0; w < weeks; w++ {
+		var week shiftPDFWeek
+		for i := range week.Days {
+			day := shiftPDFDay{Date: start.AddDate(0, 0, 7*w+i), Phones: []string{"0170 1234567"}}
+			if i == 2 {
+				day.Phones = []string{"0170 1234567", "+49 821 90 55 123-45"}
+			}
+			if day.Date.Month() == 12 && day.Date.Day() == 25 {
+				day.Holiday = "1. Weihnachtstag"
+			}
+			week.Days[i] = day
 		}
-		d.Days = append(d.Days, day)
-	}
-	names := []string{"Ștefan Țurcanu", "Gül Şahin-Yıldız", "Ѓорѓи Ќосевски", "Jürgen Weißmüller", "Maximiliane Alexandra Freifrau von und zu Hohenstein-Lichtenberg"}
-	shifts := []struct{ c, t, col string }{{"F", "06–14", "#3B82F6"}, {"S", "14–22", "#F59E0B"}, {"N", "22–06", "#8B5CF6"}}
-	for g := 0; g < 2; g++ {
-		group := shiftPDFGroup{Title: []string{"Instandhaltung", "Producție Üretim"}[g]}
-		for i := g; i < persons; i += 2 {
-			row := shiftPDFRow{Name: fmt.Sprintf("P%03d %s", i, names[i%len(names)]), Cells: map[string][]shiftPDFEntry{}}
-			for j, day := range d.Days {
-				k := day.Date.Format(dayISO)
-				if wd := day.Date.Weekday(); wd == time.Saturday || wd == time.Sunday {
-					continue
-				}
-				s := shifts[(i+j/7)%3]
-				row.Cells[k] = []shiftPDFEntry{{Kind: shiftPDFShift, Code: s.c, Time: s.t, Color: s.col, Draft: j > 9}}
-				if i%7 == 0 && j < 7 {
-					row.Cells[k] = append(row.Cells[k], shiftPDFEntry{Kind: shiftPDFDuty, Code: "RB", Color: "#EF4444"})
-				}
-				if i%9 == 3 && j >= 2 && j <= 4 {
-					row.Cells[k] = []shiftPDFEntry{{Kind: shiftPDFAbsence, Code: "Url", Pending: i%2 == 0}}
+		shifts := []shiftPDFRow{
+			{Title: "Frühschicht", Sub: "F · 06:00–14:00 · min. 3", Color: "#3B82F6", MinStaff: 3},
+			{Title: "Spätschicht", Sub: "S · 14:00–22:00 · min. 3", Color: "#F59E0B", MinStaff: 3},
+			{Title: "Nachtschicht", Sub: "N · 22:00–06:00 · min. 1", Color: "#8B5CF6", MinStaff: 1},
+		}
+		for p := 0; p < persons; p++ {
+			for i := 0; i < 5; i++ {
+				c := &shifts[(p+w)%3].Cells[i]
+				c.People = append(c.People, shiftPDFChip{Name: name(p), Draft: w > 0 && p%11 == 0})
+			}
+		}
+		for i := 0; i < 5; i++ {
+			shifts[0].Cells[i].People = append(shifts[0].Cells[i].People, shiftPDFChip{Name: "Montage Kovač", Phone: "0821 55510", External: true})
+		}
+		shifts[2].Cells[6].Under = true
+		week.Shifts = shifts
+		for n, t := range []string{"Rufbereitschaft", "Winterdienst", "Brandschutz", "Ersthelfer", "Rundgang"} {
+			row := shiftPDFRow{Title: t, Sub: []string{"Bereitschaft", "Besondere Tätigkeit", "Zusatzaufgabe"}[n%3], Color: "#EF4444"}
+			for i := range row.Cells {
+				if n == 0 || i < 5 && (i+n)%3 == 0 {
+					row.Cells[i].People = []shiftPDFChip{{Name: name((n + i) % persons)}}
 				}
 			}
-			group.Rows = append(group.Rows, row)
+			week.Duties = append(week.Duties, row)
 		}
-		d.Groups = append(d.Groups, group)
+		away := &shiftPDFRow{Title: "Abwesend", Sub: "auch ohne Einteilung", Color: shiftPDFAbsenceColor["other"]}
+		away.Cells[0].People = []shiftPDFChip{{Name: name(persons), Note: "Urlaub", Color: shiftPDFAbsenceColor["vacation"], Hatch: true}}
+		away.Cells[1].People = []shiftPDFChip{{Name: name(persons + 1), Note: "abwesend", Color: shiftPDFAbsenceColor["other"], Pending: true}}
+		week.Away = away
+		d.Weeks = append(d.Weeks, week)
 	}
 	return d
 }
 
+func shiftPDFRender(t *testing.T, name string, d *shiftPDFDoc) (data []byte, pages int) {
+	t.Helper()
+	data, err := renderShiftPDF(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dir := os.Getenv("PDH_PDF_SAMPLE_DIR"); dir != "" {
+		if err := os.WriteFile(filepath.Join(dir, "schichtplan-"+name+".pdf"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pages, err = api.PageCount(context.Background(), bytes.NewReader(data), model.NewDefaultConfiguration())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data, pages
+}
+
+// Eine Woche ist eine Seite; nur wenn sie auch verkleinert nicht passt, gibt es Folgeseiten.
 func TestShiftPDFPagination(t *testing.T) {
 	for _, c := range []struct {
-		name          string
-		persons, days int
-		a3            bool
-	}{{"woche-a4", 12, 7, false}, {"vier-wochen-a4", 90, 28, false}, {"monat-a3", 90, 31, true}, {"acht-wochen-a4", 40, 56, false}, {"zwei-wochen-a4", 30, 14, false}, {"acht-wochen-a3", 40, 56, true}} {
+		name           string
+		persons, weeks int
+		a3             bool
+		pages          int // 0 = Folgeseiten erwartet
+	}{{"woche", 9, 1, false, 1}, {"woche-40-personen", 40, 1, false, 1}, {"vier-wochen", 9, 4, false, 4}, {"acht-wochen-a3", 40, 8, true, 8}, {"sehr-viele", 150, 1, false, 0}} {
 		t.Run(c.name, func(t *testing.T) {
-			data, err := renderShiftPDF(shiftPDFSample(c.persons, c.days, c.a3))
-			if err != nil {
-				t.Fatal(err)
+			data, pages := shiftPDFRender(t, c.name, shiftPDFSample(c.persons, c.weeks, c.a3))
+			if c.pages > 0 && pages != c.pages || c.pages == 0 && pages < 2 {
+				t.Fatalf("%d Seiten, erwartet %d", pages, c.pages)
 			}
-			if dir := os.Getenv("PDH_PDF_SAMPLE_DIR"); dir != "" {
-				if err := os.WriteFile(filepath.Join(dir, "schichtplan-"+c.name+".pdf"), data, 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			pages := shiftPDFPages(t, data)
-			blocks := 1
-			if !c.a3 && c.days > sfMaxDaysA4 {
-				blocks = 2
-			}
-			seen := map[string]int{}
-			for i, p := range pages {
-				for _, want := range []string{"Schichtplan", "Muster Werke GmbH", "Stand: 21.12.2026", "F = Frühschicht", "Url = Urlaub", fmt.Sprintf("Seite %d von %d", i+1, len(pages))} {
-					if !strings.Contains(p, want) {
-						t.Errorf("Seite %d: %q fehlt", i+1, want)
-					}
-				}
-				if strings.Contains(p, "P0") && !strings.Contains(p, "Mitarbeiter") {
-					t.Errorf("Seite %d: Tabellenkopf fehlt", i+1)
-				}
-				for n := 0; n < c.persons; n++ {
-					key := fmt.Sprintf("P%03d", n)
-					if k := strings.Count(p, key); k > 1 {
-						t.Errorf("Seite %d: %s %d-mal", i+1, key, k)
-					} else if k == 1 {
-						seen[key]++
-					}
-				}
-			}
-			for n := 0; n < c.persons; n++ {
-				if key := fmt.Sprintf("P%03d", n); seen[key] != blocks {
-					t.Errorf("%s auf %d Seiten, erwartet %d", key, seen[key], blocks)
-				}
-			}
-			all := strings.Join(pages, "")
-			for _, want := range []string{"Ștefan", "Şahin-Yıldız", "Ќосевски", "Weißmüller", "Lichtenberg", "Producție Üretim", "1. Weihnachtstag", "+49 170 1234567"} {
-				if !strings.Contains(all, want) {
+			text := strings.Join(shiftPDFPages(t, data), "")
+			for _, want := range []string{"Schichtplan – Instandhaltung", "Muster Werke GmbH", "Verantwortlich: Gül", "Elektro Huber GmbH", "Frühschicht",
+				"Rufbereitschaft", "Abwesend", "extern = ohne Benutzerkonto", "0170 1234567", "+49 821 90 55 123-45", "Stand: 21.12.2026"} {
+				if !strings.Contains(text, want) {
 					t.Errorf("%q fehlt im Text", want)
 				}
 			}
-			if c.persons > 60 && (len(pages) < 3 || !strings.Contains(all, "(Fortsetzung)")) {
-				t.Errorf("Umbruch erwartet, %d Seiten", len(pages))
+			for n := 0; n < c.persons; n++ {
+				if !strings.Contains(text, fmt.Sprintf("P%03d", n)) {
+					t.Fatalf("P%03d fehlt", n)
+				}
 			}
 		})
 	}
 }
 
 func TestShiftPDFEmptyAndRange(t *testing.T) {
-	d := shiftPDFSample(0, 7, false)
-	d.Groups, d.Phones = nil, nil
+	d := shiftPDFSample(1, 1, false)
+	d.Weeks[0].Shifts, d.Weeks[0].Duties, d.Weeks[0].Away = nil, nil, nil
 	data, err := renderShiftPDF(d)
 	if err != nil {
 		t.Fatal(err)
