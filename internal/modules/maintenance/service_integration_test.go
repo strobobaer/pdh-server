@@ -121,7 +121,7 @@ func TestServiceFlowIntegration(t *testing.T) {
 	}
 
 	// Warten → wartet; Annehmen → in Arbeit; Ueberspringen → neuer Auftrag
-	must(svc.Wait(ctx, next.ID, time.Now().AddDate(0, 0, 2)))
+	must(svc.Wait(ctx, next.ID))
 	if x, _ := svc.GetTaskByID(ctx, next.ID); x.Status != TaskPending {
 		t.Fatalf("warten: %s", x.Status)
 	}
