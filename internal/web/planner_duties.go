@@ -185,6 +185,8 @@ func (h *Handler) fillDutyWeek(r *http.Request, d *PlannerData, start time.Time)
 		FROM duty_assignments a JOIN users u ON u.id = a.user_id
 		WHERE a.date BETWEEN $1 AND $2 ORDER BY u.last_name, u.first_name`, start, start.AddDate(0, 0, 6))
 	if err != nil {
+		componentLog("planer").Warn().Err(err).Msg("sonderdienste laden")
+		d.Error = friendlyDBError(err)
 		return
 	}
 	defer rows.Close()
@@ -483,7 +485,8 @@ func (h *Handler) PlannerDutyTypeDeleteWeb(w http.ResponseWriter, r *http.Reques
 	}
 	id := chi.URLParam(r, "id")
 	ctx := r.Context()
-	tag, err := h.db.Exec(ctx, `DELETE FROM duty_types t WHERE t.id = $1::uuid AND NOT EXISTS (SELECT 1 FROM duty_assignments a WHERE a.duty_type_id = t.id)`, id)
+	tag, err := h.db.Exec(ctx, `DELETE FROM duty_types t WHERE t.id = $1::uuid AND NOT EXISTS (SELECT 1 FROM duty_assignments a WHERE a.duty_type_id = t.id)
+		AND NOT EXISTS (SELECT 1 FROM plan_externals e WHERE e.duty_type_id = t.id)`, id)
 	msg := "Dienstart gelöscht"
 	if err == nil && tag.RowsAffected() == 0 {
 		_, err = h.db.Exec(ctx, `UPDATE duty_types SET active = false WHERE id = $1::uuid`, id)

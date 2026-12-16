@@ -4542,5 +4542,20 @@
  "Abwesend": "Absent",
  "auch ohne Einteilung": "also without assignment",
  "(halber Tag)": "(half day)",
- "(beantragt)": "(requested)"
+ "(beantragt)": "(requested)",
+ "Mindestbesetzung unterschritten": "Below minimum staffing",
+ "Nummer beim Datum = Bereitschaft": "Number next to the date = on-call duty",
+ "Schicht": "Shift",
+ "Sonderdienste, Bereitschaft & Zusatzaufgaben": "Special duties, on-call and extra tasks",
+ "extern = ohne Benutzerkonto": "external = without user account",
+ "min.": "min.",
+ "Verantwortlich (steht über der Tabelle)": "Responsible (shown above the table)",
+ "Weitere Verantwortliche (Freitext)": "Other responsible persons (free text)",
+ "Extern / ohne Benutzerkonto": "External / without user account",
+ "Extern hinzufügen": "Add external",
+ "Name oder Firma": "Name or company",
+ "Telefon (freiwillig)": "Phone (optional)",
+ "Bereitschaft": "On-call duty",
+ "Besondere Tätigkeit": "Special activity",
+ "Zusatzaufgabe": "Extra task"
 }

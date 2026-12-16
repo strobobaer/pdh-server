@@ -102,13 +102,33 @@ func TestPlannerDeptAndVacationIntegration(t *testing.T) {
 		d.Tab = "shifts"
 		return d
 	}())
-	for _, want := range []string{"Urlaub &amp; Abwesenheit", "pl-abs-vacation", `name="dept" value="` + dA + `"`, "pl-chip away"} {
+	for _, want := range []string{"Abwesend", "pl-abs-vacation", `name="dept" value="` + dA + `"`, "pl-chip away"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("Seite enthält %q nicht", want)
 		}
 	}
 	if strings.Contains(html, "Beta"+e.sfx) {
 		t.Error("Seite zeigt eine Person aus B")
+	}
+
+	// Leitstand der Abteilung A als Gast und Startseiten-Widget: nie Personen aus B
+	slug := "pld" + e.sfx
+	e.exec(`INSERT INTO leitstaende (slug, name, department_id, active) VALUES ($1, $1, $2::uuid, true)`, slug, dA)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM leitstaende WHERE slug = $1`, slug) })
+	hw := &Handler{db: e.pool, rbac: e.rb, jwtSecret: "test-geheim", tmpl: loadTestTemplates(t)}
+	grid := func(label string, rec *httptest.ResponseRecorder) {
+		body := rec.Body.String()
+		if rec.Code != 200 || !strings.Contains(body, "Seher"+e.sfx) || strings.Contains(body, "Beta"+e.sfx) {
+			t.Errorf("%s: %d, Seher %v, Beta %v", label, rec.Code, strings.Contains(body, "Seher"+e.sfx), strings.Contains(body, "Beta"+e.sfx))
+		}
+	}
+	for _, extra := range []string{"", "&dept=" + dB} {
+		rec := httptest.NewRecorder()
+		hw.ShiftGridBoardWeb(rec, httptest.NewRequest("GET", "/global/shiftplan?b="+slug+"&week=2026-12-14&model="+modelID+extra, nil))
+		grid("Leitstand"+extra, rec)
+		rec = httptest.NewRecorder()
+		hw.ShiftGridWeb(rec, withUser(httptest.NewRequest("GET", "/planner/grid-view?week=2026-12-14&model="+modelID+extra, nil), me))
+		grid("Widget"+extra, rec)
 	}
 
 	// Besetzen: die ausgeblendete Person aus B bleibt
@@ -140,8 +160,16 @@ func TestPlannerDeptAndVacationIntegration(t *testing.T) {
 		t.Errorf("„alle“ nicht gemerkt: %v", d.DeptIDs)
 	}
 
+	// mit „Abwesenheitsgrund sehen“: Auswahlfenster nennt ihn, Zeile und Namen bleiben „abwesend“
+	e.grant(viewer, "absences.view_all", dA, true)
+	e.warm()
+	if d := load("&deptsel=1&dept=" + dA); d.DayInfo["2026-12-14"].Absent[sick] != "Krank" || !strings.Contains(away(d), "Krank=abwesend") {
+		t.Errorf("Grund: Auswahl %q, Zeile %q", d.DayInfo["2026-12-14"].Absent[sick], away(d))
+	}
+	load("&deptsel=1")
+
 	// PDF: Urlaub ohne Einteilung bleibt trotz Schichtmodell, mehrere Abteilungen
-	pdf := func(query string) map[string]shiftPDFEntry {
+	pdf := func(query string) map[string]shiftPDFChip {
 		t.Helper()
 		r := withUser(httptest.NewRequest("GET", "/planner/pdf?from=2026-12-14&model="+modelID+query, nil), me)
 		q, ok := shiftPDFParse(r)
@@ -152,18 +180,17 @@ func TestPlannerDeptAndVacationIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", query, err)
 		}
-		out := map[string]shiftPDFEntry{}
-		for _, g := range d.Groups {
-			for _, row := range g.Rows {
-				for _, en := range row.Cells["2026-12-15"] {
-					out[strip(row.Name)] = en
-				}
+		out := map[string]shiftPDFChip{}
+		if len(d.Weeks) == 1 && d.Weeks[0].Away != nil {
+			for _, c := range d.Weeks[0].Away.Cells[1].People { // Dienstag, 15.12.
+				out[strip(c.Name)] = c
 			}
 		}
 		return out
 	}
 	got := pdf("&dept=" + dA + "&dept=" + dB)
-	if len(got) != 3 || got["Urlauber"].Full != "Urlaub ½" || !got["Urlauber"].Hatch || got["Urlauber"].Color != shiftPDFAbsenceColor["vacation"] || got["Beta"].Full != "Urlaub" {
+	if len(got) != 4 || got["Urlauber"].Note != "Urlaub ½" || !got["Urlauber"].Hatch || got["Urlauber"].Color != shiftPDFAbsenceColor["vacation"] ||
+		got["Krank"].Note != "abwesend" || got["Krank"].Hatch || got["Krank"].Color != shiftPDFAbsenceColor["other"] || got["Beta"].Note != "Urlaub" {
 		t.Errorf("PDF A+B: %+v", got)
 	}
 	if got := pdf("&dept=" + dB); len(got) != 1 {

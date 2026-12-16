@@ -4542,5 +4542,20 @@
  "Abwesend": "Absenți",
  "auch ohne Einteilung": "și fără repartizare",
  "(halber Tag)": "(jumătate de zi)",
- "(beantragt)": "(solicitat)"
+ "(beantragt)": "(solicitat)",
+ "Mindestbesetzung unterschritten": "Sub necesarul minim de personal",
+ "Nummer beim Datum = Bereitschaft": "Numărul de lângă dată = serviciu de permanență",
+ "Schicht": "Tură",
+ "Sonderdienste, Bereitschaft & Zusatzaufgaben": "Servicii speciale, permanență și sarcini suplimentare",
+ "extern = ohne Benutzerkonto": "extern = fără cont de utilizator",
+ "min.": "min.",
+ "Verantwortlich (steht über der Tabelle)": "Responsabil (deasupra tabelului)",
+ "Weitere Verantwortliche (Freitext)": "Alți responsabili (text liber)",
+ "Extern / ohne Benutzerkonto": "Extern / fără cont de utilizator",
+ "Extern hinzufügen": "Adaugă extern",
+ "Name oder Firma": "Nume sau firmă",
+ "Telefon (freiwillig)": "Telefon (opțional)",
+ "Bereitschaft": "Permanență",
+ "Besondere Tätigkeit": "Activitate specială",
+ "Zusatzaufgabe": "Sarcină suplimentară"
 }

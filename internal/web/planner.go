@@ -73,6 +73,7 @@ func (h *Handler) freeDays(ctx context.Context, from, to time.Time) map[string]s
 type plannerDay struct {
 	Date, Label, Short, Holiday string
 	Weekend, Today              bool
+	Phones                      []string // Nummern der Bereitschaft des Tages (Kopfzeile)
 }
 
 type plannerShift struct {
@@ -85,12 +86,14 @@ type plannerPerson struct {
 	Draft           bool   // aus einem unveröffentlichten Plan
 	Note            string // Notiz an der Zuweisung
 	Phone           string // Sonderdienst mit „Telefon anzeigen“
-	Away            string // an dem Tag abwesend („Urlaub“, …)
+	Away            string // an dem Tag abwesend („Urlaub“ oder „abwesend“)
+	External        bool   // freier Eintrag ohne Benutzerkonto (planner_external.go)
+	CanEdit         bool   // freier Eintrag: darf entfernt und gezogen werden
 }
 
-// plannerAway: eine Abwesenheit in der Zeile „Urlaub & Abwesenheit“.
+// plannerAway: eine Abwesenheit in der Zeile „Abwesend“.
 type plannerAway struct {
-	Name, Label, Type string // Type leer = Grund nicht sichtbar
+	Name, Label, Type string // Type nur „vacation“; alle anderen Gründe heißen „abwesend“
 	Pending, Half     bool
 }
 
@@ -207,6 +210,13 @@ type PlannerData struct {
 	CanMaintView   bool
 
 	// Schichtplan
+	publicView bool // Leitstand: keine Nummern ohne „Telefon anzeigen“
+	Externals  []plannerExternal
+	ExtKnown   []plannerExtKnown
+	ExtDepts   []partnerOption
+	ExtAll     bool
+	ExtDept    string
+
 	Week, PrevWeek, NextWeek, ThisWeek string
 	WeekLabel                          string
 	Days                               []plannerDay
@@ -223,6 +233,7 @@ type PlannerData struct {
 	Away                               [][]plannerAway // je Tag; nil = in der Woche niemand abwesend
 	restrict                           bool            // nur die Abteilungen in allowed
 	allowed                            map[string]bool
+	print                              *plannerPrint // gesetzt: Woche für das PDF (shift_pdf.go)
 	DraftCount                         int
 	DutyRows                           []plannerDutyRow // Sonderdienste (planner_duties.go)
 	CanDuties                          bool
@@ -233,6 +244,9 @@ type PlannerData struct {
 	Maint *maintTabData
 	Setup *setupTabData
 }
+
+// plannerPrint: Auswahl des PDF. Model "" = alle aktiven Modelle, Plan "" = alle.
+type plannerPrint struct{ Model, Plan string }
 
 // PlannerPage: GET /planner?tab=shifts|absences|maintenance|models|settings
 func (h *Handler) PlannerPage(w http.ResponseWriter, r *http.Request) {
@@ -263,7 +277,9 @@ func (h *Handler) PlannerPage(w http.ResponseWriter, r *http.Request) {
 	case "shifts":
 		d.PDF = h.shiftPDFChoicesFor(r)
 		h.plannerDeptScope(r, &d)
+		h.shiftPDFResponsible(r, &d)
 		h.fillShiftWeek(r, &d)
+		h.plannerExternalChoices(r, &d)
 	case "absences":
 		d.Abs = h.absenceTab(r)
 	case "maintenance":
@@ -283,11 +299,7 @@ func (h *Handler) plannerDeptScope(r *http.Request, d *PlannerData) {
 		return
 	}
 	ctx := r.Context()
-	all, ids, err := h.shiftPDFDepts(ctx, u.ID, string(u.Role))
-	if err != nil {
-		componentLog("planer").Warn().Err(err).Msg("abteilungen fuer den planer")
-		all, ids = false, nil // lieber nichts zeigen als zu viel
-	}
+	h.plannerRightsLimit(r, d)
 	q := r.URL.Query()
 	want := q["dept"]
 	chosen := q.Get("deptsel") != ""
@@ -311,14 +323,29 @@ func (h *Handler) plannerDeptScope(r *http.Request, d *PlannerData) {
 	if chosen {
 		h.setUserPref(ctx, u.ID, "planner_depts", strings.Join(d.DeptIDs, ","))
 	}
-	switch {
-	case len(d.DeptIDs) > 0:
+	if len(d.DeptIDs) > 0 {
 		d.restrict, d.allowed = true, d.DeptSel
-	case !all:
-		d.restrict, d.allowed = true, map[string]bool{}
-		for _, id := range ids {
-			d.allowed[id] = true
-		}
+	}
+}
+
+// plannerRightsLimit: begrenzt die Daten auf die Abteilungen, in denen die
+// angemeldete Person shifts.view hat (Planer-Seite und Startseiten-Widget).
+func (h *Handler) plannerRightsLimit(r *http.Request, d *PlannerData) {
+	u := getUser(r)
+	if h.rbac == nil || u == nil {
+		return
+	}
+	all, ids, err := h.shiftPDFDepts(r.Context(), u.ID, string(u.Role))
+	if err != nil {
+		componentLog("planer").Warn().Err(err).Msg("abteilungen fuer den planer")
+		all, ids = false, nil // lieber nichts zeigen als zu viel
+	}
+	if all {
+		return
+	}
+	d.restrict, d.allowed = true, map[string]bool{}
+	for _, id := range ids {
+		d.allowed[id] = true
 	}
 }
 
@@ -348,7 +375,9 @@ func (h *Handler) fillShiftWeek(r *http.Request, d *PlannerData) {
 
 	d.Models = h.plannerModels(ctx, false)
 	d.ModelID = q.Get("model")
-	if d.ModelID == "" {
+	if d.print != nil {
+		d.ModelID = d.print.Model
+	} else if d.ModelID == "" {
 		d.ModelID = h.userPref(ctx, getUser(r).ID, "planner_model")
 	}
 	found := false
@@ -357,10 +386,10 @@ func (h *Handler) fillShiftWeek(r *http.Request, d *PlannerData) {
 			found = true
 		}
 	}
-	if !found && len(d.Models) > 0 {
+	if !found && len(d.Models) > 0 && d.print == nil {
 		d.ModelID = d.Models[0].ID
 	}
-	if q.Get("model") != "" && found {
+	if d.print == nil && q.Get("model") != "" && found {
 		h.setUserPref(ctx, getUser(r).ID, "planner_model", d.ModelID)
 	}
 	d.Group = q.Get("group")
@@ -382,7 +411,18 @@ func (h *Handler) fillShiftWeek(r *http.Request, d *PlannerData) {
 	}
 	filtered := d.plannerFiltered()
 
-	shifts := h.plannerShifts(ctx, d.ModelID)
+	var shifts []plannerShift
+	planFilter := ""
+	if d.print != nil {
+		planFilter = d.print.Plan
+	}
+	if d.print != nil && d.ModelID == "" {
+		for _, m := range d.Models {
+			shifts = append(shifts, h.plannerShifts(ctx, m.ID)...)
+		}
+	} else {
+		shifts = h.plannerShifts(ctx, d.ModelID)
+	}
 	idx := map[string]int{}
 	for i, s := range shifts {
 		idx[s.ID] = i
@@ -402,7 +442,8 @@ func (h *Handler) fillShiftWeek(r *http.Request, d *PlannerData) {
 		JOIN users u ON u.id = sa.user_id
 		LEFT JOIN shift_plans sp ON sp.id = sa.plan_id
 		WHERE sa.date BETWEEN $1 AND $2 AND ($3 OR sa.plan_id IS NULL OR sp.status = 'published')
-		ORDER BY u.last_name, u.first_name`, start, end, d.CanPlan)
+		  AND ($4::text = '' OR sa.plan_id = NULLIF($4::text, '')::uuid)
+		ORDER BY u.last_name, u.first_name`, start, end, d.CanPlan, planFilter)
 	if err != nil {
 		d.Error = friendlyDBError(err)
 	} else {
@@ -441,7 +482,9 @@ func (h *Handler) fillShiftWeek(r *http.Request, d *PlannerData) {
 		}
 	}
 	h.fillDutyWeek(r, d, start)
+	h.fillExternalWeek(r, d, start)
 	h.fillAwayWeek(r, d, start, filtered, inList)
+	fillDayPhones(d)
 }
 
 // absenceReason: darf die angemeldete Person den Grund einer Abwesenheit von
@@ -463,8 +506,9 @@ func (h *Handler) absenceReason(r *http.Request) func(dept string) bool {
 	}
 }
 
-// fillAwayWeek: Abwesenheiten der Woche (genehmigt und beantragt). Urlaub heißt
-// im Schichtplan für alle „Urlaub“, andere Gründe nur mit Recht, sonst „abwesend“.
+// fillAwayWeek: Abwesenheiten der Woche (genehmigt und beantragt). In der Zeile „Abwesend“ und an
+// den Namen steht für alle nur „Urlaub“ oder „abwesend“; den Grund zeigt allein das Auswahlfenster
+// Personen mit Recht (und der Person selbst).
 func (h *Handler) fillAwayWeek(r *http.Request, d *PlannerData, start time.Time, filtered bool, inList map[string]bool) {
 	ctx := r.Context()
 	me := ""
@@ -494,10 +538,13 @@ func (h *Handler) fillAwayWeek(r *http.Request, d *PlannerData, start time.Time,
 			continue
 		}
 		e := plannerAway{Label: "abwesend", Pending: st == "pending"}
-		if typ == "vacation" || uid == me || allowed(deptOf[uid]) {
+		if typ == "vacation" {
 			e.Label, e.Type = absenceTypeLabels[typ], typ
 		}
 		label := e.Label
+		if typ != "vacation" && (uid == me || allowed(deptOf[uid])) {
+			label = absenceTypeLabels[typ]
+		}
 		if e.Pending {
 			label += " (beantragt)"
 		}
@@ -520,7 +567,7 @@ func (h *Handler) fillAwayWeek(r *http.Request, d *PlannerData, start time.Time,
 		d.Error = friendlyDBError(err)
 	}
 
-	// Zeile „Urlaub & Abwesenheit“: auch Personen ohne Einteilung, in der Reihenfolge der Namen
+	// Zeile „Abwesend“: auch Personen ohne Einteilung, in der Reihenfolge der Namen
 	for _, u := range d.Users {
 		days := away[u.ID]
 		if days == nil {
@@ -698,6 +745,10 @@ func (h *Handler) PlannerCopyWeekWeb(w http.ResponseWriter, r *http.Request) {
 		                  AND sa.date + 7 BETWEEN a.start_date AND a.end_date)
 		ON CONFLICT (user_id, date) DO NOTHING`, start, model, nullID(getUser(r).ID))
 	if err != nil {
+		http.Redirect(w, r, back+"&err="+url.QueryEscape(friendlyDBError(err)), http.StatusSeeOther)
+		return
+	}
+	if err := h.copyExternalsWeek(r, model, start); err != nil {
 		http.Redirect(w, r, back+"&err="+url.QueryEscape(friendlyDBError(err)), http.StatusSeeOther)
 		return
 	}
