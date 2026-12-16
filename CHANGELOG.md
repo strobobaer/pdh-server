@@ -23,6 +23,13 @@ im Kapitel „Versionen & Updates“ an.
 - Neue Adressen und ein Zugang ohne Frist verlangen dein Kennwort.
 - Unter „DNS, Proxy und Tunnel-Ziele“ lässt sich kein SSH-Ziel ohne Cloudflare Access mehr anlegen; vorhandene werden gemeldet.
 - Hinweis: Über den Tunnel sieht der sshd nur 127.0.0.1 – fail2ban nützt hier nichts, die Herkunft steht im Protokoll von Cloudflare Access.
+## [0.82.201] – 2026-12-16
+
+### Neu
+- Den Schichtplan gibt es als PDF im Querformat A4 oder A3: für eine bis acht Wochen oder einen Monat, je Abteilung, Schichtmodell oder Schichtplan, mit Firmenbriefkopf, Stand und Legende (Planer → Schichtplan → PDF).
+
+### Sicherheit
+- Das PDF enthält nur die Abteilungen, für die man den Planer ansehen darf; Abwesenheitsgründe nur nach den vorhandenen Regeln.
 
 ## [0.82.200] – 2026-12-16
 
