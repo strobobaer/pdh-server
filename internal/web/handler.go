@@ -261,6 +261,7 @@ type DashboardData struct {
 	Widgets       []DashboardWidgetView // persoenliche Widgets (dashboard_widgets.go)
 	WidgetCatalog []WidgetCatalogGroup
 	WatchBoards   []watchBoard // Auswahl im Widget „Anlagen-Schnellübersicht“
+	ProjectOpts   []UserOption // Auswahl im Widget „Projekt-Zeitstrahl“ (project_timeline.go)
 	WidgetBase    string       // Grundadresse eines anderen Boards (widget_board.go); leer = Startseite
 }
 
@@ -966,6 +967,14 @@ func (h *Handler) Routes() chi.Router {
 	// Mitgliederliste der Projekte (project_members.go)
 	r.Post("/projects/{id}/members", h.ProjectMemberAddWeb)
 	r.Post("/projects/{id}/members/{uid}/delete", h.ProjectMemberRemoveWeb)
+	// Meilensteine der Projekte (milestones.go)
+	r.Get("/projects/{id}/milestones", h.MilestonesPaneWeb)
+	r.Get("/projects/{id}/milestones/{mid}/brief", h.MilestoneBriefWeb)
+	r.Post("/projects/{id}/milestones", h.MilestoneCreateWeb)
+	r.Post("/projects/{id}/milestones/{mid}", h.MilestoneUpdateWeb)
+	r.Post("/projects/{id}/milestones/{mid}/status", h.MilestoneStatusWeb)
+	r.Post("/projects/{id}/milestones/{mid}/move", h.MilestoneMoveWeb)
+	r.Post("/projects/{id}/milestones/{mid}/delete", h.MilestoneDeleteWeb)
 	// Planer: Schichtplan, Urlaub & Abwesenheit, Wartungsplanung, Modelle & Vorlagen (planner*.go)
 	r.Get("/planner", h.PlannerPage)
 	r.Get("/calendar", h.CalendarPage) // Kalender-Dashboard (calendar_board.go)
@@ -2539,6 +2548,7 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 	if h.canViewInfra(r) {
 		data.WatchBoards = h.watchBoards(ctx, u.ID, h.canManageWatch(r))
 	}
+	data.ProjectOpts = h.timelineProjectOptions(r)
 
 	// Rechte Seitenleiste: neue offene Tickets
 	if tl, err := h.tickets.List(ctx, ""); err == nil {

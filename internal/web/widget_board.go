@@ -94,6 +94,13 @@ func sanitizeWidgetsFor(wb widgetBoard, in []WidgetInstance) ([]WidgetInstance, 
 			if a := strings.TrimSpace(w.Config["area"]); quickAreaKnown(a) {
 				cfg["area"] = a
 			}
+		case "mstl":
+			if sc := timelineScope(w.Config["scope"]); sc != "" {
+				cfg["scope"] = sc
+			}
+			if m := w.Config["months"]; m == "3" || m == "6" || m == "12" {
+				cfg["months"] = m
+			}
 		case "watch":
 			if b := strings.TrimSpace(w.Config["board"]); b != "" && len(b) <= 40 && strings.Trim(b, "0123456789abcdef-") == "" {
 				cfg["board"] = b
