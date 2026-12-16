@@ -92,6 +92,23 @@ senden, während 202 produktiv läuft.
    wiederherstellen. **Erst wieder auf den externen Switch, wenn Abgleich,
    Mail und Cloudflare aus sind.**
 
+## Stichtag: alte Zeitbuchungen weglassen
+
+Nach **jedem** Zurückspielen der Sicherung (Probelauf und Umschalten) auf der
+neuen VM einmal ausführen. Vorgänge samt Meldungen, Ursachen und Lösungen
+bleiben vollständig, auch die aus dem Fremdsystem. Nur die Zeitbuchungen und
+Terminal-Arbeitszeiten vor dem 10.12.2026 werden entfernt und vorher als CSV
+unter `/var/backups/pdh-stichtag` gesichert.
+
+```bash
+sudo bash /opt/pdh-server/scripts/pdh-zeiten-stichtag.sh 2026-12-10
+sudo bash /opt/pdh-server/scripts/pdh-zeiten-stichtag.sh 2026-12-10 --loeschen
+```
+
+Erwartet: Die erste Zeile zählt nur. Die zweite fragt nach `LOESCHEN` und meldet
+am Ende „0 Zeitbuchungen, 0 Terminal-Arbeitszeiten“ vor dem Stichtag. 202 bleibt
+unverändert; dort liegen die alten Zeiten weiter (Aufbewahrung beachten).
+
 ## 6. Umschalten (Dienstag)
 
 1. Ankündigen, dass ab Uhrzeit X nicht mehr in 202 gearbeitet wird.

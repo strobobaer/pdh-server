@@ -66,3 +66,25 @@ func TestErstinstallationScript(t *testing.T) {
 		t.Errorf("Antwortdatei ausgeführt: %v\n%s", err, out)
 	}
 }
+
+// Stichtag-Skript: Syntax und Ablehnung falscher Angaben, ohne Datenbank.
+func TestZeitenStichtagScriptArgs(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash fehlt")
+	}
+	abs, err := filepath.Abs("../../scripts/pdh-zeiten-stichtag.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.ToSlash(abs)
+	if out, err := exec.Command(bash, "-n", script).CombinedOutput(); err != nil {
+		t.Fatalf("Syntax: %v\n%s", err, out)
+	}
+	for _, args := range [][]string{{}, {"10.12.2026"}, {"2026-13-40"}, {"2026-12-10", "--alles"}} {
+		out, err := exec.Command(bash, append([]string{script}, args...)...).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "Fehler:") {
+			t.Errorf("Angaben %v nicht abgelehnt: %s", args, out)
+		}
+	}
+}
