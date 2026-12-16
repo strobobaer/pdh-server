@@ -47,7 +47,7 @@
       <dt>{{t "Datei"}}</dt><dd>{{if .HaveProgram}}{{if .Program.Signed}}<i class="ti ti-shield-check" aria-hidden="true"></i> {{t "signiert"}}{{if not .Program.Timestamped}} · {{t "ohne Zeitstempel"}}{{end}}{{else}}<i class="ti ti-shield-x" aria-hidden="true"></i> {{t "nicht signiert"}}{{end}}{{else}}{{t "keine"}}{{end}}</dd>
       {{if .HaveProgram}}<dt>SHA-256</dt><dd class="sw-mono">{{.Program.SHA256}}</dd>{{end}}
     </dl>
-    {{if .Sign.Missing}}<p class="sw-note" role="status"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Sign.Missing}}
+    {{if .Sign.Missing}}<p class="sw-note" role="status"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Sign.Missing}}
       {{if and .Sign.HaveBuild .Sign.HaveCert (not .Sign.HaveTool)}}{{t "Auf dem Server als Administrator einrichten:"}} <code>{{.ToolInstall}}</code>{{end}}
       {{if not .Sign.HaveCert}}{{t "Erstellen unter Core-Einstellungen › Zertifikate (Karte Code-Signatur)."}}{{end}}</p>
     {{else if not .Sign.Current}}<p class="sw-note">{{t "Die Programmdatei ist noch nicht mit dem aktuellen Zertifikat signiert. Das PDH signiert nachts; mit dem Knopf sofort."}}</p>{{end}}

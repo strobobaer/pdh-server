@@ -59,7 +59,7 @@
   <div class="rec-f"><div class="rec-l">{{t "Fingerabdruck (Windows)"}}</div><div class="rec-v" style="font-family:monospace;font-size:var(--fs-xs);word-break:break-all">{{.CodeSignSHA1}}</div></div>
   <div class="rec-f"><div class="rec-l">SHA-256</div><div class="rec-v" style="font-family:monospace;font-size:var(--fs-xs);word-break:break-all">{{.CodeSignSHA256}}</div></div>
   {{else}}<p class="rec-sub" style="margin:0">{{t "Noch kein Zertifikat – die Programmdatei bleibt unsigniert: Windows warnt beim ersten Start, und PCs aktualisieren sich nicht von selbst."}}</p>{{end}}
-  {{if not .CodeSignTool}}<p class="rec-sub" style="margin:var(--sp-2) 0 0"><i class="ti ti-alert-triangle"></i> {{t "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:"}} <code>{{.CodeSignToolInstall}}</code></p>{{end}}
+  {{if not .CodeSignTool}}<p class="rec-sub" style="margin:var(--sp-2) 0 0"><i class="ti ti-alert-circle"></i> {{t "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:"}} <code>{{.CodeSignToolInstall}}</code></p>{{end}}
   {{if not .CodeSignMirror}}
   <form method="post" action="/core/settings/pki/codesign" style="margin-top:var(--sp-3);display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center"{{if .CodeSign}} onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren."}}"{{end}}>
     {{if .CodeSign}}<input type="hidden" name="confirm" value="1">
