@@ -163,8 +163,8 @@ type workCard struct {
 	// Wartet (wait.go): Zeile „Wiedervorlage 23.12.“ bzw. „ohne Wiedervorlage“, Termin erreicht
 	WaitText, WaitReason string
 	WaitDue              bool
-	CreatedAgo                                                                    string
-	Origin                                                                        string // Herkunft (Tickets, Störungen; record_origin.go)
+	CreatedAgo           string
+	Origin               string // Herkunft (Tickets, Störungen; record_origin.go)
 	// Board per Ziehen (work_move.go): Movable = Karte lässt sich ziehen,
 	// MoveDirect = ohne Abfrage verschieben (Recht work.board_move am Vorgang).
 	// Movable ohne MoveDirect: eigener Vorgang, der Assistent fragt nach.
