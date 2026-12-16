@@ -764,7 +764,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		Task:     v,
 		Users:    h.assigneeOptions(ctx),
 	}
-	steps, _ := h.maint.Steps(ctx, id)
+	steps, _ := h.maint.Steps(h.stepContext(r), id)
 	maintNeutralSteps(steps, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 	for _, s := range steps {
 		if len(data.StepGroups) == 0 || data.StepGroups[len(data.StepGroups)-1].Name != s.GroupName() {

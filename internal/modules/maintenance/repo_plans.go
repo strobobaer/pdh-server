@@ -208,8 +208,13 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 		next = d
 	}
 	iv, days := LegacyInterval(in.IntervalUnit, in.IntervalCount)
+	tx, err := r.db.Begin(ctx) // Plan und Zählerangaben gemeinsam – sonst bliebe ein Zeitplan zurück
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
 	var id string
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO maintenance_plans (name, description, type, infrastructure_id, interval_type, interval_days,
 			interval_unit, interval_count, schedule_mode, lead_workdays, estimated_min, priority,
 			assigned_to, responsible_to, assigned_group_id, cost_center_id, active, next_due_at, created_by, is_round)
@@ -224,10 +229,12 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 		return "", err
 	}
 	if in.CounterFieldID != "" {
-		if err := setCounterTx(ctx, r.db, id, in); err != nil {
-			_, _ = r.db.Exec(ctx, `DELETE FROM maintenance_plans WHERE id = $1::uuid`, id)
+		if err := setCounterTx(ctx, tx, id, in); err != nil {
 			return "", err
 		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
 	}
 	return id, r.SetPlanChecklists(ctx, id, in.Checklists)
 }

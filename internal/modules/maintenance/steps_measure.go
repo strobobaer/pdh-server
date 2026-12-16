@@ -257,6 +257,48 @@ func stepMeasure(ctx context.Context, q readings.Querier, stepID string) (*readi
 	return &c, nil
 }
 
+// PrevHidden: Darf die Person den Vorwert der Anlage nicht sehen? station = Station eines Rundgangs.
+type PrevHidden func(infraID string, station bool) bool
+
+type prevHiddenKey struct{}
+
+// WithPrevHidden: Punkte, die in diesem Kontext gelesen werden, kommen ohne verborgene Vorwerte.
+func WithPrevHidden(ctx context.Context, f PrevHidden) context.Context {
+	return context.WithValue(ctx, prevHiddenKey{}, f)
+}
+
+func prevHidden(ctx context.Context, infraID string, station bool) bool {
+	f, _ := ctx.Value(prevHiddenKey{}).(PrevHidden)
+	return f != nil && f(infraID, station)
+}
+
+// hidePrev nimmt den Vorwert auch aus den Rückfragen („kleiner als der letzte Stand …“).
+func hidePrev(ctx context.Context, err error, taskID string, q readings.Querier) error {
+	var lower *readings.LowerError
+	var rise *readings.RiseError
+	var infra string
+	switch {
+	case errors.As(err, &lower):
+		infra = lower.InfraID
+	case errors.As(err, &rise):
+		infra = rise.InfraID
+	default:
+		return err
+	}
+	var station bool
+	if e := q.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text,'') <> $2 FROM maintenance_tasks WHERE id = $1::uuid`,
+		taskID, infra).Scan(&station); e != nil {
+		return e
+	}
+	if !prevHidden(ctx, infra, station) {
+		return err
+	}
+	if lower != nil {
+		return &readings.LowerError{InfraID: infra, Msg: "Der Wert ist kleiner als der letzte Stand. Zähler getauscht oder zurückgesetzt?"}
+	}
+	return &readings.RiseError{InfraID: infra, Msg: "Der Anstieg ist ungewöhnlich hoch. Trotzdem speichern?"}
+}
+
 // decorateMeasures ergänzt Messpunkte um Art, Auswahl, Grenzen und Vorwert.
 func decorateMeasures(ctx context.Context, q readings.Querier, taskID string, steps []*TaskStep) error {
 	if len(steps) == 0 {
@@ -332,6 +374,9 @@ func decorateMeasures(ctx context.Context, q readings.Querier, taskID string, st
 		stepRow := ""
 		if uuidRe.MatchString(s.ID) {
 			stepRow = s.ID
+		}
+		if prevHidden(ctx, s.MeasureInfraID, s.StationInfraID != "") {
+			continue
 		}
 		last, err := readings.Last(ctx, q, s.MeasureInfraID, s.MeasureFieldID, stepRow)
 		if err != nil {

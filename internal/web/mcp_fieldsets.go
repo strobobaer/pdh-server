@@ -634,8 +634,11 @@ func (h *Handler) mcpFieldsetValuesSet(r *http.Request, raw json.RawMessage) (st
 		}
 		if measure && c.new != "" { // Messgröße: über den Verlauf, sonst entstünden Lücken
 			value := c.new
-			if c.f.Type == "checkbox" {
+			switch c.f.Type {
+			case "checkbox":
 				value = "Ja"
+			case "number":
+				value = strings.Replace(value, ".", ",", 1)
 			}
 			var rid string
 			rid, err = readings.Write(ctx, tx, readings.Entry{InfraID: c.infra, FieldID: c.f.ID, Value: value, By: u.ID, Source: "manual"})

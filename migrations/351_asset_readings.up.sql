@@ -65,6 +65,16 @@ CREATE INDEX IF NOT EXISTS idx_asset_readings_series ON asset_readings (infrastr
 CREATE UNIQUE INDEX IF NOT EXISTS idx_asset_readings_step ON asset_readings (step_id) WHERE step_id IS NOT NULL AND voided_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_asset_readings_task ON asset_readings (task_id) WHERE task_id IS NOT NULL;
 
+-- Was ein Eintrag an den Ausgangswerten der Zählerpläne geändert hat (zum Zurücknehmen beim Storno).
+CREATE TABLE IF NOT EXISTS asset_reading_shifts (
+    reading_id uuid NOT NULL REFERENCES asset_readings(id) ON DELETE CASCADE,
+    plan_id    uuid NOT NULL REFERENCES maintenance_plans(id) ON DELETE CASCADE,
+    old_base   double precision,
+    new_base   double precision,
+    shift      double precision NOT NULL DEFAULT 0,
+    PRIMARY KEY (reading_id, plan_id)
+);
+
 -- Automatische Tickets bei Grenzverletzung: höchstens ein offenes je Anlage und Messgröße.
 CREATE TABLE IF NOT EXISTS asset_reading_tickets (
     ticket_id         uuid PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE,

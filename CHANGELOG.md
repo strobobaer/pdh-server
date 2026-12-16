@@ -21,9 +21,10 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Ein Zählerstand kann nicht kleiner werden; nach einem Zählertausch wird er ausdrücklich und mit Grund zurückgesetzt. Die Art eines Feldes mit Messwerten lässt sich nicht mehr ändern.
+- Eingaben wie „1.234“ sind mehrdeutig und werden nicht angenommen; schreib „1234“ oder „1,234“.
 
 ### Sicherheit
-- Neues Recht **Anlagenwerte eintragen und Zähler zurücksetzen**; wer Anlagen oder Wartungen bearbeiten bzw. abschließen darf, hat es von Anfang an.
+- Neues Recht **Anlagenwerte eintragen und Zähler zurücksetzen**; wer Anlagen oder Wartungen bearbeiten bzw. abschließen darf, hat es von Anfang an. Ohne dieses Recht (oder „Infrastruktur bearbeiten“) lässt sich auch im Wartungsauftrag kein Zählertausch speichern oder zurücknehmen.
 
 ## [0.82.200] – 2026-12-16
 

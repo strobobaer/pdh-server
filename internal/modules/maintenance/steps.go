@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -748,7 +747,13 @@ type StepSave struct {
 	MeterReset  bool
 	Note        string
 	ConfirmRise bool
+	// MayReset: Darf die Person an dieser Anlage einen Zähler tauschen oder zurücksetzen (bzw. einen
+	// Tausch zurücknehmen)? nil = nein.
+	MayReset func(infraID string) bool
 }
+
+// ErrMeterReset: Zählertausch ohne Recht an der Anlage (→ 403).
+var ErrMeterReset = errors.New("Den Zählertausch darf nur eintragen oder zurücknehmen, wer an dieser Anlage Anlagenwerte eintragen oder die Anlage bearbeiten darf.")
 
 // StepConflict: der Punkt wurde inzwischen mit einem anderen Wert gespeichert.
 type StepConflict struct {
@@ -901,8 +906,9 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	}
 	var inRange *bool
 	if typ == "number" && value != "" {
-		if _, ok := ParseMeasure(value); !ok {
-			return nil, inputErr(fmt.Sprintf("%q ist keine Zahl", value))
+		// gespeicherter Wert unverändert: gilt (auch ein alter, heute mehrdeutiger)
+		if _, ok := ParseMeasure(value); !ok && value != cur {
+			return nil, inputErr(readings.NumberError(value))
 		}
 		inRange = MeasureInRange(value, min, max)
 	}
@@ -926,6 +932,14 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	}
 	readingID := ""
 	if measure != nil {
+		wasReset := false
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asset_readings WHERE step_id = $1::uuid AND voided_at IS NULL AND meter_reset)`,
+			id).Scan(&wasReset); err != nil {
+			return nil, err
+		}
+		if (wasReset || in.MeterReset && measure.Kind == readings.KindCounter) && (in.MayReset == nil || !in.MayReset(measure.InfraID)) {
+			return nil, ErrMeterReset
+		}
 		readingID, err = readings.Write(ctx, tx, readings.Entry{InfraID: measure.InfraID, FieldID: measure.FieldID, Value: value,
 			By: in.UserID, Source: "maintenance", TaskID: in.TaskID, StepID: id, Note: in.Note, Reset: in.MeterReset,
 			ConfirmRise: in.ConfirmRise})
@@ -934,6 +948,7 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 			return nil, inputErr(ie.Msg)
 		}
 		if err != nil {
+			err = hidePrev(ctx, err, in.TaskID, tx)
 			return nil, err
 		}
 		if value != "" {
@@ -959,6 +974,16 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 		s.ReadingID = readingID
 	}
 	return s, err
+}
+
+// ClearVoidedStepTx leert den Punkt eines offenen Auftrags, dessen Messwert am Anlagenstamm ungültig
+// gesetzt wurde. Vorher LockTask (Reihenfolge: Auftrag, dann Messgröße).
+func ClearVoidedStepTx(ctx context.Context, tx pgx.Tx, taskID, stepID, userID string) error {
+	_, err := tx.Exec(ctx, `UPDATE maintenance_task_steps s SET value = '', done = false, in_range = NULL, checked_by = NULL,
+			checked_at = NULL, updated_by = NULLIF($3, '')::uuid, version = version + 1, updated_at = NOW()
+		FROM maintenance_tasks t WHERE t.id = s.task_id AND s.id = $2::uuid AND s.task_id = $1::uuid
+			AND t.status::text NOT IN ('done', 'skipped') AND t.archived_at IS NULL`, taskID, stepID, userID)
+	return err
 }
 
 // stepTx: ein gespeicherter Punkt des Auftrags, gelesen in tx (mit Bildern).
@@ -1067,15 +1092,8 @@ func (r *Repository) StepSummaries(ctx context.Context, taskIDs []string) (map[s
 	return out, rows.Err()
 }
 
-// ParseMeasure liest einen Messwert; Komma und Punkt sind als Dezimaltrenner erlaubt.
-func ParseMeasure(v string) (float64, bool) {
-	v = strings.TrimSpace(strings.ReplaceAll(v, ",", "."))
-	if v == "" {
-		return 0, false
-	}
-	f, err := strconv.ParseFloat(v, 64)
-	return f, err == nil
-}
+// ParseMeasure liest einen Messwert – dieselbe Lesart wie am Anlagenstamm (readings.ParseNumber).
+func ParseMeasure(v string) (float64, bool) { return readings.ParseNumber(v) }
 
 // MeasureInRange: nil, wenn weder Min noch Max gesetzt sind oder der Wert keine Zahl ist.
 func MeasureInRange(value string, min, max *float64) *bool {

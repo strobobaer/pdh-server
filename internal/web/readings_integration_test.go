@@ -317,7 +317,11 @@ func TestReadingCompletionStepAsks(t *testing.T) {
 	if c != http.StatusConflict || !strings.Contains(b, `"ask":"lower"`) {
 		t.Fatalf("Rückfrage Zähler: %d %s", c, b)
 	}
-	c, b = post(worker, `{"value":"5","version":0,"reset":true,"note":"getauscht"}`)
+	if c, b = post(worker, `{"value":"5","version":0,"reset":true,"note":"getauscht"}`); c != http.StatusForbidden {
+		t.Fatalf("Zählertausch ohne Recht: %d %s", c, b)
+	}
+	techie := e.person("rt", "maintenance.edit", "maintenance.view", "infrastructure.view", "infrastructure.readings")
+	c, b = post(techie, `{"value":"5","version":0,"reset":true,"note":"getauscht"}`)
 	if c != http.StatusOK {
 		t.Fatalf("Zählertausch: %d %s", c, b)
 	}

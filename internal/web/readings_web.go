@@ -19,6 +19,7 @@ import (
 
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/core/readings"
+	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/tickets"
 )
 
@@ -36,6 +37,55 @@ func (h *Handler) mayEnterReadings(r *http.Request, infraID string) bool {
 func (h *Handler) maySeeReadings(r *http.Request, infraID string) bool {
 	return bareUUIDRe.MatchString(infraID) && h.canViewInfra(r) && h.hasPermRec(r, "infrastructure.view", "infrastructure", infraID) &&
 		!h.constructionSight(r).Locked(strings.ToLower(infraID)) // auch /maintenance/measure-fields?infra=
+}
+
+// prevHidden: Vorwerte verbergen – gesperrte Anlagen (Bau) immer, Stationen eines Rundgangs auch dann,
+// wenn die Abteilung der Person sie nicht zeigt.
+func (h *Handler) prevHidden(r *http.Request) maintenance.PrevHidden {
+	cs, scope := h.constructionSight(r), h.requestScope(r)
+	seen := map[string]bool{}
+	return func(infraID string, station bool) bool {
+		infraID = strings.ToLower(infraID)
+		if cs.Locked(infraID) {
+			return true
+		}
+		if !station {
+			return false
+		}
+		if v, ok := seen[infraID]; ok {
+			return !v
+		}
+		cond, args := sightInfraCond(scope, "i", 1)
+		visible := cond == ""
+		if !visible {
+			err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM infrastructure i WHERE i.id = $1::uuid AND `+cond+`)`,
+				append([]any{infraID}, args...)...).Scan(&visible)
+			if err != nil {
+				componentLog("anlagenwerte").Error().Err(err).Msg("sicht auf die station")
+				visible = false
+			}
+		}
+		seen[infraID] = visible
+		return !visible
+	}
+}
+
+// stepContext: Kontext zum Lesen und Speichern der Prüfpunkte.
+func (h *Handler) stepContext(r *http.Request) context.Context {
+	return maintenance.WithPrevHidden(r.Context(), h.prevHidden(r))
+}
+
+func (h *Handler) mayResetMeter(r *http.Request) func(string) bool {
+	return func(infraID string) bool { return h.mayEnterReadings(r, infraID) }
+}
+
+// MeasureAccess: dieselben Regeln für die Schnittstelle /api/v1/maintenance.
+func (h *Handler) MeasureAccess(r *http.Request) (context.Context, func(string) bool) {
+	req, code, _ := h.apiReq(r, apiNoPerm)
+	if code != 0 {
+		return maintenance.WithPrevHidden(r.Context(), func(string, bool) bool { return true }), nil
+	}
+	return h.stepContext(req), h.mayResetMeter(req)
 }
 
 // infraReadingsTab: Die Anlage hat Messgrößen (Reiter „Messwerte“).
@@ -240,6 +290,17 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 		d.Groups = h.activeGroups(ctx)
 	}
 	uid := getUser(r).ID
+	// Titel und Link eines Auftrags nur mit Sicht auf die Wartung
+	scope, taskSeen := h.requestScope(r), map[string]bool{}
+	mayTask := h.hasPerm(r, "maintenance.view")
+	seeTask := func(id string) bool {
+		v, ok := taskSeen[id]
+		if !ok {
+			v = mayTask && h.recordInScope(ctx, scope, "maintenance", id)
+			taskSeen[id] = v
+		}
+		return v
+	}
 	for _, c := range cfgs {
 		if !c.Active && !d.CanCfg {
 			continue
@@ -257,6 +318,9 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 			x := rs[i]
 			row := readingRow{Reading: x, When: x.MeasuredAt.In(time.Local).Format("02.01.2006 15:04"), Val: readingValue(x),
 				Initial: x.Source == "initial", CanVoid: !x.Voided && (d.CanCfg || d.CanEnter && x.By == uid)}
+			if row.TaskID != "" && !seeTask(row.TaskID) {
+				row.TaskID, row.TaskTitle = "", ""
+			}
 			if x.Diff != nil && (c.Kind == readings.KindCounter || c.Kind == readings.KindMeasure) {
 				row.Delta = readings.Format(*x.Diff)
 				if *x.Diff > 0 {
@@ -465,18 +529,36 @@ func (h *Handler) InfraReadingVoidWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderInfraReadings(w, r, id, "", "Bitte einen Grund angeben (höchstens 300 Zeichen).", nil)
 		return
 	}
-	tx, err := h.db.Begin(ctx)
-	if err == nil {
-		defer tx.Rollback(ctx)
-		if err = readings.Void(ctx, tx, rid, uid, reason); err == nil {
-			err = tx.Commit(ctx)
-		}
-	}
-	if err != nil {
+	if err := h.voidReading(ctx, *x, uid, reason); err != nil {
 		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
 		return
 	}
+	h.afterReading(context.WithoutCancel(ctx), rid, uid)
 	h.renderInfraReadings(w, r, id, "Eintrag ungültig gesetzt.", "", nil)
+}
+
+// voidReading setzt einen Eintrag ungültig und leert den zugehörigen Punkt eines offenen Auftrags.
+func (h *Handler) voidReading(ctx context.Context, x readings.Reading, uid, reason string) error {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	clear := x.TaskID != "" && x.StepID != ""
+	if clear {
+		if err := maintenance.LockTask(ctx, tx, x.TaskID); err != nil {
+			return err
+		}
+	}
+	if err := readings.Void(ctx, tx, x.ID, uid, reason); err != nil {
+		return err
+	}
+	if clear {
+		if err := maintenance.ClearVoidedStepTx(ctx, tx, x.TaskID, x.StepID, uid); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // formNum: leeres Feld = NULL.
@@ -487,7 +569,7 @@ func formNum(r *http.Request, key string) (*float64, error) {
 	}
 	v, ok := readings.ParseNumber(s)
 	if !ok {
-		return nil, fmt.Errorf("„%s“ ist keine Zahl", s)
+		return nil, errors.New(readings.NumberError(s))
 	}
 	return &v, nil
 }
@@ -756,7 +838,7 @@ func (h *Handler) afterReading(ctx context.Context, readingID, actorID string) {
 	}
 	log := componentLog("anlagenwerte")
 	x, err := readings.ByID(ctx, h.db, readingID)
-	if err != nil || x == nil || x.Voided {
+	if err != nil || x == nil {
 		if err != nil {
 			log.Error().Err(err).Msg("wert lesen")
 		}
@@ -767,7 +849,7 @@ func (h *Handler) afterReading(ctx context.Context, readingID, actorID string) {
 		log.Error().Err(err).Msg("messgröße lesen")
 		return
 	}
-	if x.Out() && c.Ticket {
+	if !x.Voided && x.Out() && c.Ticket {
 		if err := h.readingTicket(ctx, c, *x); err != nil {
 			log.Error().Err(err).Str("anlage", x.InfraID).Msg("ticket zum messwert nicht angelegt")
 		}

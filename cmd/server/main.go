@@ -340,6 +340,7 @@ func main() {
 	ticketHandler.PendingPartAllowed = webHandler.MaterialAllowed("ticket")
 	taskHandler.PendingPartAllowed = webHandler.MaterialAllowed("task")
 	maintHandler.PendingPartAllowed = webHandler.MaterialAllowed("maintenance")
+	maintHandler.MeasureAccess = webHandler.MeasureAccess
 	taskHandler.ProjectAllowed = webHandler.MayLinkProject                                           // Aufgabe nur mit einem Projekt verknüpfen, das man sehen darf
 	webHandler.SetMirror(web.MirrorInfo{On: mirrorOn, Restricted: restricted, Reason: mirrorReason}) // vor Routes(), danach unveränderlich
 	webHandler.GuardAPI(userHandler, infraHandler, timeHandler, attachHandler)                       // Schnittstelle: Benutzer, Anlagen, fremde Zeiten und Anhänge wie in der Oberfläche (api_guard.go)

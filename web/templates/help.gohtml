@@ -970,7 +970,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Hat die Anlage <a href="#hb-infra-werte">Messgrößen</a>, hängt PDH die <b>fälligen</b> von selbst an jeden offenen Wartungsauftrag – unter der Überschrift <b>Anlagenwerte</b>, beim Rundgang je Station.</li>
       <li>Im Fertigstellen-Assistenten steht beim Punkt der <b>letzte Wert</b> mit Datum und Person. Beim Eingeben siehst du den <b>Unterschied</b>.</li>
-      <li>Ist ein Zählerstand <b>kleiner</b> als zuletzt, fragt PDH nach. Wurde der Zähler getauscht oder zurückgesetzt, trag den Grund ein und tippe <b>Als Zählertausch speichern</b>. Sonst den Wert berichtigen.</li>
+      <li>Ist ein Zählerstand <b>kleiner</b> als zuletzt, fragt PDH nach. Wurde der Zähler getauscht oder zurückgesetzt, trag den Grund ein und tippe <b>Als Zählertausch speichern</b>. Sonst den Wert berichtigen. Den Tausch speichern oder zurücknehmen darf nur, wer an der Anlage <b>Anlagenwerte eintragen und Zähler zurücksetzen</b> oder <b>Infrastruktur bearbeiten</b> darf.</li>
       <li>Steigt ein Zähler ungewöhnlich schnell, fragt PDH einmal nach: <b>Trotzdem speichern</b>.</li>
       <li>Punkte mit ✱ sind Pflicht – ohne sie lässt sich der Auftrag nicht fertigmelden.</li>
       <li>Liegt ein Wert außerhalb der Grenzen, wird er rot markiert. Ist <b>Ticket erzeugen</b> eingestellt, legt PDH selbst ein Ticket für die Instandhaltung an. Solange es offen ist, entsteht für diese Anlage und Messgröße kein zweites – ein neuer Wert kommt als Kommentar dazu.</li>
@@ -1101,8 +1101,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Den Reiter <b>Messwerte</b> öffnen. Er erscheint, wenn für die Anlage Messgrößen eingerichtet sind (siehe <a href="#fieldsets">Feldsätze</a>).</li>
       <li>Je Messgröße siehst du den letzten Wert, wann die nächste Abfrage kommt, und ab zwei Werten ein <b>Diagramm</b>. Gestrichelte Linien sind die Grenzen.</li>
-      <li>Von Hand eintragen (z. B. eine Tankung oder den Betriebsstundenstand): Wert, Zeitpunkt, bei Bedarf Vermerk, dann <b>Wert eintragen</b>. Dafür brauchst du das Recht <b>Anlagenwerte eintragen und Zähler zurücksetzen</b> oder <b>Infrastruktur bearbeiten</b>.</li>
-      <li><b>Verlauf</b> zeigt alle Werte mit Differenz und Herkunft. Einen falschen Eintrag löschst du nicht, sondern setzt ihn mit einem Grund <b>ungültig</b>. <b>CSV</b> lädt alle Werte herunter.</li>
+      <li>Von Hand eintragen (z. B. eine Tankung oder den Betriebsstundenstand): Wert, Zeitpunkt, bei Bedarf Vermerk, dann <b>Wert eintragen</b>. Schreib „1234“ oder „1,234“ – „1.234“ ist mehrdeutig und wird nicht angenommen. Dafür brauchst du das Recht <b>Anlagenwerte eintragen und Zähler zurücksetzen</b> oder <b>Infrastruktur bearbeiten</b>.</li>
+      <li><b>Verlauf</b> zeigt alle Werte mit Differenz und Herkunft. Einen falschen Eintrag löschst du nicht, sondern setzt ihn mit einem Grund <b>ungültig</b>. Gehört er zu einem offenen Wartungsauftrag, ist der Punkt danach wieder offen. Einen Zählertausch, auf dem spätere Stände aufbauen, setzt du erst nach diesen ungültig. <b>CSV</b> lädt alle Werte herunter.</li>
       <li><b>Angaben an dieser Anlage</b> (nur mit „Infrastruktur bearbeiten“): Grenzen, Zyklus, Pflicht und Ticket abweichend von der Vorgabe einstellen oder die Abfrage abschalten.</li>
     </ol>
     {{template "hb-fig-readings"}}</div>

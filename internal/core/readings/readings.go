@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,12 +53,12 @@ func (e *InputError) Error() string { return e.Msg }
 func inputf(format string, args ...any) error { return &InputError{Msg: fmt.Sprintf(format, args...)} }
 
 // LowerError: Zählerstand kleiner als der Vorwert – nur als Zählertausch/Rücksetzen speichern.
-type LowerError struct{ Msg string }
+type LowerError struct{ Msg, InfraID string }
 
 func (e *LowerError) Error() string { return e.Msg }
 
 // RiseError: Anstieg über dem Höchstwert – nach Rückfrage speichern.
-type RiseError struct{ Msg string }
+type RiseError struct{ Msg, InfraID string }
 
 func (e *RiseError) Error() string { return e.Msg }
 
@@ -141,11 +142,42 @@ func Format(v float64) string {
 	return strings.Replace(strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64), ".", ",", 1)
 }
 
-// ParseNumber: „1.234,5“, „1234.5“.
+var (
+	germanRe    = regexp.MustCompile(`^-?\d{1,3}(\.\d{3})+,\d*$`)
+	groupedRe   = regexp.MustCompile(`^-?[1-9]\d{0,2}(\.\d{3}){2,}$`)
+	ambiguousRe = regexp.MustCompile(`^-?[1-9]\d{0,2}\.\d{3}$`)
+)
+
+func compact(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), " ", "") }
+
+// Ambiguous: „1.234“ kann 1234 oder 1,234 heißen und wird deshalb nicht angenommen.
+func Ambiguous(s string) bool { return ambiguousRe.MatchString(compact(s)) }
+
+// NumberError: Meldung zu einer Eingabe, die ParseNumber ablehnt.
+func NumberError(s string) string {
+	s = compact(s)
+	if Ambiguous(s) {
+		return fmt.Sprintf("„%s“ ist mehrdeutig – bitte %s oder %s schreiben", s,
+			strings.Replace(s, ".", "", 1), strings.Replace(s, ".", ",", 1))
+	}
+	return fmt.Sprintf("%q ist keine Zahl", s)
+}
+
+// ParseNumber liest eine eingetippte Zahl: „1.234,5“, „1234,5“, „1234.5“, „1.234.567“; „1.234“ nicht.
 func ParseNumber(s string) (float64, bool) {
-	s = strings.ReplaceAll(strings.TrimSpace(s), " ", "")
-	if strings.Contains(s, ",") {
+	s = compact(s)
+	switch {
+	case strings.Contains(s, ",") && strings.Contains(s, "."):
+		if !germanRe.MatchString(s) {
+			return 0, false
+		}
 		s = strings.ReplaceAll(strings.ReplaceAll(s, ".", ""), ",", ".")
+	case strings.Contains(s, ","):
+		s = strings.Replace(s, ",", ".", 1)
+	case groupedRe.MatchString(s):
+		s = strings.ReplaceAll(s, ".", "")
+	case ambiguousRe.MatchString(s):
+		return 0, false
 	}
 	n, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
@@ -403,7 +435,7 @@ func normalize(c Config, raw string) (value string, num *float64, err error) {
 	if c.Numeric() {
 		n, ok := ParseNumber(v)
 		if !ok {
-			return "", nil, inputf("%s: keine gültige Zahl", c.Name)
+			return "", nil, inputf("%s: %s", c.Name, NumberError(v))
 		}
 		if (c.Kind == KindCounter || c.Kind == KindConsumption) && n < 0 {
 			return "", nil, inputf("%s: darf nicht negativ sein", c.Name)
@@ -451,7 +483,7 @@ func withUnit(v float64, unit string) string { return strings.TrimSpace(Format(v
 
 // Write speichert einen Wert in der Transaktion des Aufrufers und führt den aktuellen Wert im Feldsatz
 // nach. Ein leerer Wert setzt den Eintrag des Punkts (StepID) ungültig. Liefert die Kennung des
-// Eintrags, wenn etwas Neues oder Geändertes gespeichert wurde (sonst "").
+// Eintrags, wenn etwas Neues, Geändertes oder ungültig Gesetztes gespeichert wurde (sonst "").
 func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 	if err := Lock(ctx, tx, e.InfraID, e.FieldID); err != nil {
 		return "", err
@@ -471,7 +503,10 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 		if oldID == "" {
 			return "", nil
 		}
-		return "", voidTx(ctx, tx, oldID, e.InfraID, e.FieldID, e.By, "Punkt zurückgesetzt")
+		if err := voidTx(ctx, tx, oldID, e.InfraID, e.FieldID, e.By, "Punkt zurückgesetzt"); err != nil {
+			return "", err
+		}
+		return oldID, nil
 	}
 	c, err := Get(ctx, tx, e.InfraID, e.FieldID)
 	if err != nil {
@@ -506,13 +541,13 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 		case err == nil:
 			prevNum = &pn
 			if !reset && *num < pn {
-				return "", &LowerError{Msg: fmt.Sprintf("%s: %s ist kleiner als der letzte Stand %s. Zähler getauscht oder zurückgesetzt?",
+				return "", &LowerError{InfraID: e.InfraID, Msg: fmt.Sprintf("%s: %s ist kleiner als der letzte Stand %s. Zähler getauscht oder zurückgesetzt?",
 					c.Name, withUnit(*num, c.Unit), withUnit(pn, c.Unit))}
 			}
 			if !reset && !e.ConfirmRise && c.MaxRise != nil {
 				days := math.Max(1, math.Ceil(at.Sub(pAt).Hours()/24))
 				if *num-pn > *c.MaxRise*days {
-					return "", &RiseError{Msg: fmt.Sprintf("%s: Anstieg um %s in %s Tagen ist ungewöhnlich hoch. Trotzdem speichern?",
+					return "", &RiseError{InfraID: e.InfraID, Msg: fmt.Sprintf("%s: Anstieg um %s in %s Tagen ist ungewöhnlich hoch. Trotzdem speichern?",
 						c.Name, withUnit(*num-pn, c.Unit), Format(days))}
 				}
 			}
@@ -551,36 +586,76 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 			return "", err
 		}
 	}
-	if c.Kind == KindCounter && num != nil {
-		if err := planBaseTx(ctx, tx, e.InfraID, e.FieldID, *num, reset, prevNum, oldNum, oldReset); err != nil {
+	if c.Numeric() {
+		if err := planBaseTx(ctx, tx, e.InfraID, e.FieldID, id, num, reset, prevNum, oldID != "" && oldReset); err != nil {
 			return "", err
 		}
 	}
 	return id, syncCurrent(ctx, tx, e.InfraID, e.FieldID, e.By)
 }
 
-// planBaseTx führt die Ausgangswerte der Zählerpläne nach: Beim Zählertausch bleibt der schon
-// gelaufene Anteil erhalten; „ab Wert“-Pläne werden wieder scharf, sobald der Wert darunter liegt.
-func planBaseTx(ctx context.Context, tx pgx.Tx, infraID, fieldID string, num float64, reset bool, prev, oldNum *float64, oldReset bool) error {
-	var shift *float64
-	switch {
-	case reset && oldReset && oldNum != nil:
-		d := num - *oldNum
-		shift = &d
-	case reset && prev != nil:
-		d := num - *prev
-		shift = &d
+// Zählerpläne: Jede Änderung eines Ausgangswerts durch einen Eintrag steht in asset_reading_shifts und
+// wird zurückgenommen, wenn der Eintrag ungültig oder berichtigt wird. Abschluss eines Auftrags und
+// eine Änderung am Plan setzen den Ausgangswert neu und verwerfen diese Vermerke.
+
+// revertShiftsTx nimmt die Wirkung eines Eintrags auf die Zählerpläne zurück; liefert die Pläne.
+func revertShiftsTx(ctx context.Context, tx pgx.Tx, readingID string) ([]string, error) {
+	if _, err := tx.Exec(ctx, `UPDATE maintenance_plans p SET counter_base = CASE
+			WHEN p.counter_base IS NOT DISTINCT FROM s.new_base THEN s.old_base
+			WHEN p.counter_mode = 'every' THEN p.counter_base - s.shift
+			ELSE p.counter_base END
+		FROM asset_reading_shifts s WHERE s.plan_id = p.id AND s.reading_id = $1::uuid`, readingID); err != nil {
+		return nil, err
 	}
-	if shift != nil {
-		if _, err := tx.Exec(ctx, `UPDATE maintenance_plans SET counter_base = counter_base + $3
-			WHERE infrastructure_id = $1::uuid AND counter_field_id = $2::uuid AND counter_mode = 'every' AND counter_base IS NOT NULL`,
-			infraID, fieldID, *shift); err != nil {
+	rows, err := tx.Query(ctx, `DELETE FROM asset_reading_shifts WHERE reading_id = $1::uuid RETURNING plan_id::text`, readingID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// planBaseTx: Beim Zählertausch bleibt der schon gelaufene Anteil erhalten. wasReset: Der Eintrag war
+// schon ein Tausch – dann trifft die Berichtigung nur die Pläne, die der Tausch damals verschoben hat.
+func planBaseTx(ctx context.Context, tx pgx.Tx, infraID, fieldID, readingID string, num *float64, reset bool, prev *float64, wasReset bool) error {
+	had, err := revertShiftsTx(ctx, tx, readingID)
+	if err != nil {
+		return err
+	}
+	if reset && num != nil && prev != nil {
+		var only []string // nil = alle
+		if wasReset {
+			only = append([]string{}, had...)
+		}
+		// Ohne Ausgangswert gilt der erste Stand des Zählers; er wird hier festgeschrieben.
+		if _, err := tx.Exec(ctx, `WITH x AS (SELECT p.id, p.counter_base AS old_base, COALESCE(p.counter_base,
+					(SELECT r.value_num FROM asset_readings r WHERE r.infrastructure_id = $1::uuid AND r.field_id = $2::uuid
+						AND r.voided_at IS NULL AND r.value_num IS NOT NULL AND r.id <> $4::uuid
+						ORDER BY r.measured_at, r.entered_at LIMIT 1)) + $3::float8 AS new_base
+				FROM maintenance_plans p WHERE p.infrastructure_id = $1::uuid AND p.counter_field_id = $2::uuid
+					AND p.counter_mode = 'every' AND ($5::text[] IS NULL OR p.id::text = ANY($5::text[]))),
+			u AS (UPDATE maintenance_plans p SET counter_base = x.new_base FROM x WHERE p.id = x.id AND x.new_base IS NOT NULL)
+			INSERT INTO asset_reading_shifts (reading_id, plan_id, old_base, new_base, shift)
+			SELECT $4::uuid, x.id, x.old_base, x.new_base, $3::float8 FROM x WHERE x.new_base IS NOT NULL`,
+			infraID, fieldID, *num-*prev, readingID, only); err != nil {
 			return err
 		}
 	}
-	_, err := tx.Exec(ctx, `UPDATE maintenance_plans SET counter_base = $3
-		WHERE infrastructure_id = $1::uuid AND counter_field_id = $2::uuid AND counter_mode = 'reach' AND $3 < counter_every`,
-		infraID, fieldID, num)
+	return rearmTx(ctx, tx, infraID, fieldID)
+}
+
+// rearmTx: „ab Wert“-Pläne werden wieder scharf, sobald der jüngste gültige Wert darunter liegt – ein
+// rückdatierter Wert allein genügt nicht.
+func rearmTx(ctx context.Context, tx pgx.Tx, infraID, fieldID string) error {
+	_, err := tx.Exec(ctx, `WITH last AS (SELECT id, value_num FROM asset_readings WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid
+				AND voided_at IS NULL AND value_num IS NOT NULL ORDER BY measured_at DESC, entered_at DESC LIMIT 1),
+		x AS (SELECT p.id, p.counter_base AS old_base, l.id AS reading_id, l.value_num AS new_base
+			FROM maintenance_plans p, last l WHERE p.infrastructure_id = $1::uuid AND p.counter_field_id = $2::uuid
+				AND p.counter_mode = 'reach' AND p.counter_base >= p.counter_every AND l.value_num < p.counter_every),
+		u AS (UPDATE maintenance_plans p SET counter_base = x.new_base FROM x WHERE p.id = x.id)
+		INSERT INTO asset_reading_shifts (reading_id, plan_id, old_base, new_base, shift)
+		SELECT x.reading_id, x.id, x.old_base, x.new_base, 0 FROM x
+		ON CONFLICT (reading_id, plan_id) DO UPDATE SET old_base = EXCLUDED.old_base, new_base = EXCLUDED.new_base, shift = 0`,
+		infraID, fieldID)
 	return err
 }
 
@@ -601,8 +676,29 @@ func Void(ctx context.Context, tx pgx.Tx, id, by, reason string) error {
 }
 
 func voidTx(ctx context.Context, tx pgx.Tx, id, infraID, fieldID, by, reason string) error {
+	// Ein Tausch lässt sich nicht zurücknehmen, solange spätere Stände auf ihm aufbauen.
+	var builtOn bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asset_readings r
+		CROSS JOIN LATERAL (SELECT value_num FROM asset_readings WHERE infrastructure_id = r.infrastructure_id AND field_id = r.field_id
+			AND voided_at IS NULL AND value_num IS NOT NULL AND (measured_at, entered_at) < (r.measured_at, r.entered_at)
+			ORDER BY measured_at DESC, entered_at DESC LIMIT 1) p
+		CROSS JOIN LATERAL (SELECT value_num, meter_reset FROM asset_readings WHERE infrastructure_id = r.infrastructure_id AND field_id = r.field_id
+			AND voided_at IS NULL AND value_num IS NOT NULL AND (measured_at, entered_at) > (r.measured_at, r.entered_at)
+			ORDER BY measured_at, entered_at LIMIT 1) n
+		WHERE r.id = $1::uuid AND r.meter_reset AND NOT n.meter_reset AND n.value_num < p.value_num)`, id).Scan(&builtOn); err != nil {
+		return err
+	}
+	if builtOn {
+		return inputf("Spätere Stände bauen auf diesem Zählertausch auf. Bitte zuerst diese ungültig setzen.")
+	}
 	if _, err := tx.Exec(ctx, `UPDATE asset_readings SET voided_at = now(), voided_by = NULLIF($2, '')::uuid, void_reason = $3
 		WHERE id = $1::uuid AND voided_at IS NULL`, id, by, reason); err != nil {
+		return err
+	}
+	if _, err := revertShiftsTx(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := rearmTx(ctx, tx, infraID, fieldID); err != nil {
 		return err
 	}
 	return syncCurrent(ctx, tx, infraID, fieldID, by)

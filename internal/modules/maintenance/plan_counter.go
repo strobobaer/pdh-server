@@ -3,6 +3,7 @@ package maintenance
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"pdh/internal/core/readings"
@@ -57,6 +58,9 @@ func (p *MaintenancePlan) CounterDueAt() *float64 {
 // setCounterTx speichert die Zählerangaben eines Plans.
 func setCounterTx(ctx context.Context, q readings.Querier, planID string, in *PlanInput) error {
 	if in.CounterFieldID == "" {
+		if _, err := q.Exec(ctx, `DELETE FROM asset_reading_shifts WHERE plan_id = $1::uuid`, planID); err != nil {
+			return err
+		}
 		_, err := q.Exec(ctx, `UPDATE maintenance_plans SET counter_field_id = NULL, counter_mode = 'every', counter_every = NULL,
 			counter_base = NULL, next_due_at = CASE WHEN next_due_at > '9000-01-01' THEN CURRENT_DATE ELSE next_due_at END
 			WHERE id = $1::uuid`, planID)
@@ -72,16 +76,21 @@ func setCounterTx(ctx context.Context, q readings.Querier, planID string, in *Pl
 	if !c.Numeric() || (c.Kind != readings.KindCounter && (in.CounterMode != CounterReach || c.Kind != readings.KindMeasure)) {
 		return inputErr("Bitte einen Zählerstand wählen (bei „ab Wert“ auch einen Messwert)")
 	}
+	var oldField, oldMode string
+	var oldBase *float64
+	if err := q.QueryRow(ctx, `SELECT COALESCE(counter_field_id::text,''), counter_mode, counter_base FROM maintenance_plans WHERE id = $1::uuid`,
+		planID).Scan(&oldField, &oldMode, &oldBase); err != nil {
+		return err
+	}
+	same := strings.EqualFold(oldField, in.CounterFieldID) && oldMode == in.CounterMode
 	base := in.CounterBase
-	if base == nil {
-		var oldField, oldMode string
-		var oldBase *float64
-		if err := q.QueryRow(ctx, `SELECT COALESCE(counter_field_id::text,''), counter_mode, counter_base FROM maintenance_plans WHERE id = $1::uuid`,
-			planID).Scan(&oldField, &oldMode, &oldBase); err != nil {
+	if base == nil && same {
+		base = oldBase
+	}
+	// Ein neu gesetzter Ausgangswert gilt für sich: frühere Verschiebungen nicht mehr zurücknehmen.
+	if !same || (in.CounterBase != nil && (oldBase == nil || *oldBase != *in.CounterBase)) {
+		if _, err := q.Exec(ctx, `DELETE FROM asset_reading_shifts WHERE plan_id = $1::uuid`, planID); err != nil {
 			return err
-		}
-		if oldField == in.CounterFieldID && oldMode == in.CounterMode {
-			base = oldBase
 		}
 	}
 	if base == nil && in.CounterMode == CounterEvery {
@@ -137,6 +146,9 @@ func (r *Repository) scheduleCounter(ctx context.Context, planID, userID string,
 			last_executed_at = CASE WHEN $2 THEN NOW() ELSE mp.last_executed_at END
 		WHERE mp.id = $1::uuid AND mp.active AND mp.counter_field_id IS NOT NULL`, planID, executed)
 	if err != nil || tag.RowsAffected() == 0 {
+		return false, err
+	}
+	if _, err := r.db.Exec(ctx, `DELETE FROM asset_reading_shifts WHERE plan_id = $1::uuid`, planID); err != nil {
 		return false, err
 	}
 	_, err = r.ensureTaskForPlan(ctx, planID, userID, time.Now())

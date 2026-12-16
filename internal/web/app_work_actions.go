@@ -294,14 +294,17 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 			if h.maint == nil {
 				return errNoService
 			}
-			_, err := h.maint.SaveStepWith(ctx, maintenance.StepSave{TaskID: id, StepRef: stepID, Value: in.Value, Done: in.Done,
-				UserID: uid, Version: in.Version, MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm})
+			_, err := h.maint.SaveStepWith(maintenance.WithPrevHidden(ctx, h.prevHidden(r)), maintenance.StepSave{TaskID: id, StepRef: stepID, Value: in.Value, Done: in.Done,
+				UserID: uid, Version: in.Version, MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm,
+				MayReset: h.mayResetMeter(r)})
 			if errors.Is(err, maintenance.ErrStepNotFound) {
 				return appNotFoundErr{}
 			}
 			var lower *readings.LowerError
 			var rise *readings.RiseError
 			switch {
+			case errors.Is(err, maintenance.ErrMeterReset):
+				return appInputErr{err.Error()}
 			case errors.As(err, &lower):
 				return appInputErr{lower.Msg}
 			case errors.As(err, &rise):

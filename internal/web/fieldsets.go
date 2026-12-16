@@ -451,8 +451,15 @@ func (h *Handler) RecordFieldsSaveWeb(w http.ResponseWriter, r *http.Request) {
 	for _, c := range changes {
 		if measures[c.f.ID] && c.new != "" {
 			value := c.new
-			if c.f.Type == "checkbox" {
+			switch c.f.Type {
+			case "checkbox":
 				value = "Ja"
+			case "number":
+				if readings.Ambiguous(posted[c.f.ID]) {
+					h.renderRecordFields(w, r, m, id, match, true, "", errors.New(c.f.Name+": "+readings.NumberError(posted[c.f.ID])), posted)
+					return
+				}
+				value = strings.Replace(value, ".", ",", 1)
 			}
 			if err := h.writeReading(ctx, readings.Entry{InfraID: id, FieldID: c.f.ID, Value: value, By: u.ID, Source: "manual"}); err != nil {
 				msg := readingErrText(err)

@@ -91,7 +91,7 @@
         <td>{{.When}}</td>
         <td class="{{if .Out}}out{{end}}">{{.Val}}</td>
         <td>{{.Delta}}</td>
-        <td>{{if .ByName}}{{.ByName}} · {{end}}{{if .TaskID}}<a href="/maintenance/tasks/{{.TaskID}}">{{if .TaskTitle}}{{.TaskTitle}}{{else}}Wartung{{end}}</a>{{else if .Initial}}Bestand{{else}}von Hand{{end}}{{if .Reset}} · Zähler zurückgesetzt{{end}}{{if .Note}}<div class="ar-meta">{{.Note}}</div>{{end}}{{if .Voided}}<div class="ar-meta">ungültig: {{.VoidReason}}</div>{{end}}</td>
+        <td>{{if .ByName}}{{.ByName}} · {{end}}{{if .TaskID}}<a href="/maintenance/tasks/{{.TaskID}}">{{if .TaskTitle}}{{.TaskTitle}}{{else}}Wartung{{end}}</a>{{else if .Initial}}Bestand{{else if eq .Source "maintenance"}}Wartung{{else}}von Hand{{end}}{{if .Reset}} · Zähler zurückgesetzt{{end}}{{if .Note}}<div class="ar-meta">{{.Note}}</div>{{end}}{{if .Voided}}<div class="ar-meta">ungültig: {{.VoidReason}}</div>{{end}}</td>
         <td>{{if .CanVoid}}
           <details><summary>Ungültig</summary>
             <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/readings/{{.ID}}/void" hx-target="#ar-root" hx-swap="outerHTML">

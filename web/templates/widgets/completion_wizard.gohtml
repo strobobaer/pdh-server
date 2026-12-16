@@ -571,7 +571,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         if(d && d.ask){ c.ask = {kind: d.ask, text: d.error || '', value: c.value}; return c.ask.text; }
       }
       const json = await window.pdhMaterial.json(res, matT);
-      c.ask = null; c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
+      c.ask = null; c.reset = false; c.sure = false; c.note = ''; c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
       if(json.data && json.data.id) c.id = json.data.id; // Vorschau-Kennung → gespeicherte Kennung
       if(json.data && json.data.version != null) c.version = json.data.version;
       return '';
