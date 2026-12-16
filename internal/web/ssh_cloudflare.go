@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"net/mail"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"pdh/internal/ha"
 	"pdh/internal/integrations/cloudflare"
 
 	"github.com/jackc/pgx/v5"
@@ -411,6 +413,70 @@ func sshSessionFor(d time.Duration) string {
 // sshTokenRightsHint: was dem API-Token fehlt, wenn Cloudflare Access ablehnt.
 func sshTokenRightsHint(lang string) string {
 	return tr(lang, "Dem API-Token fehlen die Rechte für Cloudflare Access. Im Cloudflare-Dashboard unter „Mein Profil › API-Tokens“ (oder „Konto › Konto-API-Tokens“) den Token bearbeiten und ergänzen: Konto › Zero Trust › Zugriff: Apps und Richtlinien › Bearbeiten (Edit). Wer Access lieber selbst im Dashboard einrichtet, trägt den Namen dieser Anwendung unten ein – dann genügt „Lesen“.")
+}
+
+// sshCheckMissing: ein Satz, warum die zusätzliche Prüfung in cloudflared nicht eingerichtet werden kann.
+// "" = nichts fehlt. app darf nil sein (die Anwendung gibt es noch nicht).
+func sshCheckMissing(lang string, terr error, app *cloudflare.AccessApp) string {
+	switch {
+	case errors.Is(terr, cloudflare.ErrAuth):
+		return tr(lang, "Die zusätzliche Prüfung am Server fehlt: Dem API-Token fehlt das Recht „Konto › Zugriff: Organisationen, Identitätsanbieter und Gruppen › Lesen“ (Access: Organizations, Identity Providers, and Groups Read); nach dem Ergänzen aus- und neu freischalten.")
+	case terr != nil:
+		return tr(lang, "Die zusätzliche Prüfung am Server fehlt: Der Team-Name ließ sich bei Cloudflare nicht lesen (%s).", terr.Error())
+	case app != nil && app.AUD == "":
+		return tr(lang, "Die zusätzliche Prüfung am Server fehlt: Cloudflare liefert für die Access-Anwendung keine Kennung (AUD).")
+	}
+	return ""
+}
+
+// sshCheckLine: Zustandszeile zur Prüfung in cloudflared. rule ist das Ziel des offenen Zugangs (nil = zu).
+func sshCheckLine(lang, team string, terr error, app *cloudflare.AccessApp, rule *cloudflare.Ingress) sshLine {
+	missing := sshCheckMissing(lang, terr, app)
+	if rule == nil {
+		if missing != "" {
+			return sshLine{"warn", "ti-shield", missing}
+		}
+		return sshLine{"info", "ti-shield", tr(lang, "Beim Freischalten prüft auch cloudflared auf diesem Server die Access-Anmeldung.")}
+	}
+	got := rule.Access()
+	if !got.Required || got.TeamName == "" || len(got.AudTag) == 0 {
+		if missing == "" {
+			missing = tr(lang, "Die zusätzliche Prüfung am Server fehlt bei diesem Zugang – aus- und neu freischalten richtet sie ein.")
+		}
+		return sshLine{"warn", "ti-shield", missing}
+	}
+	if (team != "" && got.TeamName != team) || (app != nil && app.AUD != "" && !slices.Contains(got.AudTag, app.AUD)) {
+		return sshLine{"err", "ti-shield-x", tr(lang, "Die Prüfung am Server passt nicht mehr zur Access-Anwendung, Anmeldungen werden abgewiesen – bitte aus- und neu freischalten.")}
+	}
+	return sshLine{"ok", "ti-shield-check", tr(lang, "cloudflared auf diesem Server prüft die Access-Anmeldung zusätzlich selbst.")}
+}
+
+// sshCluster: gilt dieser Server für den SSH-Zugang als Verbund? Ein eingerichtetes pdh-ha in der Betriebsart
+// „einzel“ ist ein Einzelserver. Gibt es node.json, aber keinen lesbaren Stand, gilt er vorsorglich als
+// Verbund; unread nennt dann den Grund. Die Wartungssperre nutzt weiter maintCluster().
+func (h *Handler) sshCluster(ctx context.Context) (cluster bool, unread string) {
+	if !h.maintCluster() {
+		return false, ""
+	}
+	lang := ctxLang(ctx)
+	ctx, cancel := context.WithTimeout(ctx, haTimeout)
+	defer cancel()
+	st, err := h.netHAState(ctx)
+	switch {
+	case errors.Is(err, errNetNoHA):
+		return true, tr(lang, "der Dienst pdh-ha läuft nicht")
+	case err != nil:
+		return true, err.Error()
+	case st.Error != "":
+		return true, st.Error
+	case st.Mode == "":
+		return true, tr(lang, "keine Betriebsart gemeldet")
+	}
+	return st.Mode != string(ha.Single), ""
+}
+
+func sshClusterUnreadText(lang, why string) string {
+	return tr(lang, "Der Stand des Ausfallschutzes (pdh-ha) ist nicht lesbar (%s); deshalb gilt dieser Server vorsorglich als Verbund, und dort kommt der SSH-Zugang erst mit einer späteren Version.", why)
 }
 
 // ── Tunnel-Ziele ────────────────────────────────────────────────────────────

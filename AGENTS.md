@@ -2988,8 +2988,10 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     (Bereitschaftsnummern unter dem Namen, Mobil/Festnetz mit Durchwahl, Migration 353, Branch
     `feature/schichtplan-rufnummern`) ist auf `main`. 10.10.0.202 spielt der
     Anwender selbst ein. Offen:
-    - SSH über Cloudflare: keine Probe am echten Konto (`originRequest.access` nicht gesetzt,
-      braucht neuen Update-Agent).
+    - SSH über Cloudflare: keine Probe am echten Konto (seit 0.82.214 setzt das PDH
+      `originRequest.access`; prüfen: Anmeldung mit `cloudflared access ssh` klappt, Team-Name und
+      AUD werden mit den echten Token-Rechten gelesen). Die Karte braucht den Update-Agenten ab
+      0.82.202 (`/v1/ssh/status`); für die Access-Prüfung selbst ist kein neuer Agent nötig.
     - Browserprüfung 205–209 ohne Funktionsfehler; Kleinigkeiten: Urlaub am Leitstand nicht
       gekennzeichnet, lange Namen im A4-PDF abgeschnitten, Urlaubsmarke am Bildschirm orange, im PDF
       grün. Nicht geprüft: Ticket bei Grenzwert, Terminal „Fertig melden“.

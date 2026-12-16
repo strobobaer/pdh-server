@@ -29,6 +29,9 @@ type sshFakeCF struct {
 	calls    []string
 	fail     map[string]bool // „PUT tunnel“, „POST dns“, „POST app“, „DELETE app“ …
 	authApps bool            // Access-Wege lehnen den Token ab (403)
+	authOrg  bool            // nur der Team-Name ist nicht lesbar (403)
+	authDom  string          // auth_domain der Organisation (leer = firma.cloudflareaccess.com)
+	noAUD    bool            // neue Anwendungen ohne AUD
 	nextID   int
 	hook     func(key string)                // bei jedem schreibenden Aufruf und „GET apps“
 	tunnels  map[string][]cloudflare.Ingress // weitere Tunnel; alle anderen gibt es nicht (404)
@@ -65,6 +68,12 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 		}
 		key := ""
 		switch {
+		case p == "/accounts/acc1/access/organizations" && r.Method == http.MethodGet:
+			if f.authOrg {
+				deny(w, 403, "Authentication error")
+				return
+			}
+			ok(w, map[string]string{"auth_domain": firstNonEmpty(f.authDom, "firma.cloudflareaccess.com")})
 		case p == "/zones":
 			ok(w, []cloudflare.Zone{{ID: "z1", Name: "firma.de"}})
 		case p == "/zones/z1/dns_records" && r.Method == http.MethodGet:
@@ -142,6 +151,9 @@ func (f *sshFakeCF) handler(t *testing.T) http.Handler {
 			_ = json.Unmarshal(body, &a)
 			f.nextID++
 			a.ID = "app" + strconv.Itoa(f.nextID)
+			if !f.noAUD {
+				a.AUD = "aud-" + a.ID
+			}
 			f.apps = append(f.apps, a)
 			ok(w, a)
 		case strings.HasPrefix(p, "/accounts/acc1/access/apps/") && strings.HasSuffix(p, "/policies") && r.Method == http.MethodGet:
@@ -544,7 +556,7 @@ func TestSSHRefusedAtMirrorClusterAndMaintenance(t *testing.T) {
 		t.Errorf("Karte am Spiegel:\n%s", out)
 	}
 	h.SetMirror(MirrorInfo{})
-	h.mlock.cluster = func() bool { return true }
+	sshHAMode(h, "duo", nil)
 	out = sshPost(h, h.SSHCardWeb, "/admin/server-config/ssh/card", url.Values{})
 	if !strings.Contains(out, "data-ssh-state=\"verbund\"") || !strings.Contains(out, "späteren Version") || strings.Contains(out, "data-ssh-form") {
 		t.Errorf("Karte im Verbund:\n%s", out)

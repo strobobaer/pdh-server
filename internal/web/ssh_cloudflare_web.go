@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"pdh/internal/integrations/cloudflare"
 )
 
 // Karte „SSH-Zugang über Cloudflare“ im Reiter „Cloudflare-Tunnel“ (Vorlage widgets/ssh_card.gohtml, Skript
@@ -95,6 +97,7 @@ type sshView struct {
 	Lang                        string
 	CanView, CanAct             bool
 	Mirror, Cluster             bool
+	HAUnread                    string // Verbund nur vorsorglich: warum der pdh-ha-Stand nicht lesbar ist
 	Notice, NoticeKind          string
 	State, StateText, StateKind string
 	Locks                       []string
@@ -159,8 +162,9 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 	sv := h.sshLoad(ctx)
 	now := h.sshNow()
 	v.Open, v.Active, v.Leftover, v.Unlimited, v.Expired = sv.Open(), sv.Active(), sv.Leftover(), sv.Unlimited(), sv.Expired(now)
-	cluster := h.maintCluster()
-	if !v.Mirror && v.Active && (v.Leftover || v.Expired || cluster) {
+	cluster, unread := h.sshCluster(ctx)
+	v.HAUnread = unread
+	if !v.Mirror && v.Active && (v.Leftover || v.Expired || (cluster && unread == "")) {
 		h.sshKick()
 	}
 	v.Host, v.Emails, v.OwnApp = sv.Host, sv.Emails, sv.OwnApp
@@ -265,8 +269,24 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 		default:
 			line("info", "ti-shield", tr(lang, "Noch keine Access-Anwendung für %s – das PDH legt sie beim Freischalten an (nur für die eingetragenen E-Mail-Adressen).", v.Host))
 		}
+		cfg, cerr := a.client.TunnelConfig(cctx, a.account, a.tunnel)
+		// Zusätzliche Prüfung in cloudflared: was steht wirklich im Tunnel, und ginge es überhaupt?
+		if !info.Unreadable() {
+			var rule *cloudflare.Ingress
+			if v.Open && !v.Leftover && cerr == nil {
+				for i := range cfg.Ingress {
+					if sshOursRule(cfg.Ingress[i], v.Host) {
+						rule = &cfg.Ingress[i]
+					}
+				}
+			}
+			if !v.Active || rule != nil {
+				team, terr := a.client.AccessTeamName(cctx, a.account)
+				v.Lines = append(v.Lines, sshCheckLine(lang, team, terr, info.App, rule))
+			}
+		}
 		// SSH-Ziele, die nicht über diese Karte laufen
-		if cfg, err := a.client.TunnelConfig(cctx, a.account, a.tunnel); err == nil {
+		if cerr == nil {
 			for _, x := range h.sshForeignRules(cctx, a, cfg.Ingress) {
 				line("err", "ti-alert-octagon", tr(lang, "Im Tunnel gibt es ein SSH-Ziel für %s ohne Cloudflare Access. Bitte unter „DNS, Proxy und Tunnel-Ziele“ entfernen.", x))
 			}
@@ -318,6 +338,14 @@ func (e sshErrText) Error() string { return string(e) }
 func sshStateText(v *sshView) string {
 	switch v.State {
 	case "verbund":
+		if v.HAUnread != "" {
+			v.StateKind = "info"
+			if v.Active {
+				v.StateKind = "warn"
+				return tr(v.Lang, "Der SSH-Zugang ist noch offen. Der Stand des Ausfallschutzes (pdh-ha) ist nicht lesbar (%s); bleibt das so, wird er automatisch beendet – oder jetzt „Ausschalten“.", v.HAUnread)
+			}
+			return sshClusterUnreadText(v.Lang, v.HAUnread)
+		}
 		if v.Active {
 			v.StateKind = "warn"
 			return tr(v.Lang, "Der SSH-Zugang ist noch offen, im Verbund ist er nicht vorgesehen. Er wird automatisch beendet – oder jetzt „Ausschalten“.")
@@ -480,7 +508,7 @@ func (h *Handler) SSHCheckWeb(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) sshSaveInputs(ctx context.Context, host, emails, own string) {
 	sshMu.Lock()
 	defer sshMu.Unlock()
-	if h.sshLoad(ctx).Active() || h.maintCluster() {
+	if cluster, _ := h.sshCluster(ctx); cluster || h.sshLoad(ctx).Active() {
 		return
 	}
 	if host = strings.TrimSpace(host); host != "" {
