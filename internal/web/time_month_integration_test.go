@@ -1,7 +1,7 @@
 //go:build integration
 
 // Monatsauswertung der Zeitbuchungen: Sicht wie die Liste, nur zählende Buchungen, Kostenstelle
-// (Buchung → Tätigkeit → Anlage), Monat des Beginns in Ortszeit, Summen.
+// (Buchung → Tätigkeit → Anlage samt übergeordneter), Monat des Beginns in Ortszeit, Summen.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run TestTimeMonth ./internal/web/
 package web
 
@@ -63,7 +63,7 @@ func TestTimeMonthExport(t *testing.T) {
 	entry(owner, "2025-04-02 08:00", 20, plant, act, "", false)       // Tätigkeit vor Anlage
 	entry(owner, "2025-04-03 08:00", 20, plant, "", "", false)        // Anlage
 	entry(owner, "2025-04-04 08:00", 20, plant, "", "", false)
-	entry(owner, "2025-04-07 08:00", 20, child, "", "", false) // übergeordnete Anlage zählt nicht
+	entry(owner, "2025-04-07 08:00", 20, child, "", "", false) // Kostenstelle der übergeordneten Anlage
 	entry(owner, "2025-04-08 08:00", 90, plant, "", "", true)  // unbestätigt
 	entry(other, "2025-04-02 08:00", 30, plant, "", "", false)
 
@@ -94,8 +94,7 @@ func TestTimeMonthExport(t *testing.T) {
 		"2025-03;Anna #;0042#;001#;Direkt;1,00",
 		"2025-03;Anna #;0042#;;Summe;1,00",
 		"2025-04;Anna #;0042#;002#;Tätigkeit;0,33",
-		"2025-04;Anna #;0042#;003#;Anlage;0,67",
-		"2025-04;Anna #;0042#;;ohne Kostenstelle;0,33",
+		"2025-04;Anna #;0042#;003#;Anlage;1,00",
 		"2025-04;Anna #;0042#;;Summe;1,33",
 	}
 	check("eigene", export(owner, ""), append(append([]string(nil), anna...), ";Gesamtsumme;;;;2,33")...)
@@ -105,5 +104,5 @@ func TestTimeMonthExport(t *testing.T) {
 	// nach Personen gefiltert, damit fremde Buchungen aus anderen Tests nicht mitzählen
 	check("alle: Anna", export(boss, "person="+owner+"&tab=unbestaetigt"), append(append([]string(nil), anna...), ";Gesamtsumme;;;;2,33")...)
 	check("Filter Kostenstelle", export(boss, "person="+owner+"&kostenstelle="+ccInfra),
-		"2025-04;Anna #;0042#;003#;Anlage;0,67", "2025-04;Anna #;0042#;;Summe;0,67", ";Gesamtsumme;;;;0,67")
+		"2025-04;Anna #;0042#;003#;Anlage;1,00", "2025-04;Anna #;0042#;;Summe;1,00", ";Gesamtsumme;;;;1,00")
 }

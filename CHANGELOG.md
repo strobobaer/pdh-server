@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.210] – 2026-12-16
+
+### Geändert
+
+- Die Kostenstelle einer Zeitbuchung sucht PDH jetzt auch beim Vorgang und bei dessen Anlage, bei Anlagen auch bei der übergeordneten; Filter, Monatsauswertung, Kostenstellen-Dashboard und Grafana rechnen gleich, auch für ältere Buchungen.
+
 ## [0.82.209] – 2026-12-16
 
 ### Neu
