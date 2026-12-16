@@ -23,6 +23,21 @@ im Kapitel „Versionen & Updates“ an.
 - Wartende Vorgänge gelten nirgends mehr als überfällig; in Kalender, Planer und Terminal-Plan stehen sie am Tag der Wiedervorlage.
 - „Warten“ am Leitstand ändert die Fälligkeit nicht mehr, sondern setzt die Wiedervorlage.
 
+## [0.82.201] – 2026-12-16
+
+### Neu
+- Den Schichtplan gibt es als PDF im Querformat A4 oder A3: für eine bis acht Wochen oder einen Monat, je Abteilung, Schichtmodell oder Schichtplan, mit Firmenbriefkopf, Stand und Legende (Planer → Schichtplan → PDF).
+
+### Sicherheit
+- Das PDF enthält nur die Abteilungen, für die man den Planer ansehen darf; Abwesenheitsgründe nur nach den vorhandenen Regeln.
+
+## [0.82.200] – 2026-12-16
+
+### Neu
+- Projekte haben einen Reiter **Meilensteine**: mit Phase, geplantem Termin, Prognose, Verantwortlichen und Status (offen, in Gefahr, erreicht, entfällt). Ein überfälliger, nicht erreichter Meilenstein gilt von selbst als „verpasst“; die Änderungen stehen in der Historie.
+- Die Übersicht des Projekts zeigt die Karte **Nächster Meilenstein**; im Menüband steht die Taste „Neuer Meilenstein“, und Strg+K findet Meilensteine.
+- Neues Startseiten-Widget **Projekt-Zeitstrahl**: ein oder mehrere Projekte als Zeitstrahl mit Projektbalken, Meilensteinen als Raute in Statusfarbe und der Linie für heute. Antippen oder Enter zeigt Termine, Status und Verantwortliche; es erscheinen nur Projekte, die du sehen darfst.
+
 ## [0.82.199] – 2026-12-16
 
 ### Geändert

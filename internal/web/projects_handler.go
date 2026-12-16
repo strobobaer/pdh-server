@@ -301,6 +301,11 @@ type ProjectDetailData struct {
 	CanManageMembers bool
 	// Construction: Anlagen im Bau des Projekts (Karte nur, wenn es welche gibt)
 	Construction []projectConstruction
+	// MS: Meilensteine (milestones.go) – Zähler am Reiter und Karte „Nächster Meilenstein“
+	MS       milestoneSummary
+	MSNext   milestoneView
+	MSHasNxt bool
+	MSLoaded bool
 }
 
 func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
@@ -340,6 +345,13 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 	views := []ProjectView{data.Project}
 	h.projectTaskStats(ctx, cs, views)
 	data.Project = views[0]
+	if ms, err := h.milestonesOf(ctx, cs, id); err == nil {
+		data.MS, data.MSLoaded = summarizeMilestones(ms), true
+		if data.MS.Next != nil {
+			data.MSNext, data.MSHasNxt = *data.MS.Next, true
+			data.MSNext.DeltaText = msDelta(data.MSNext.Delta, data.Lang)
+		}
+	}
 	groups := []projectTaskGroup{
 		{Key: "overdue", Label: "Überfällig", Icon: "ti-alert-triangle"},
 		{Key: "in_progress", Label: "In Arbeit", Icon: "ti-tool"},

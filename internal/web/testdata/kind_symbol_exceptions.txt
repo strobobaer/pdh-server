@@ -281,3 +281,5 @@ web/templates/widgets/completion_wizard.gohtml|1|ti-alert-triangle"></i> ' + es|
 web/templates/sync_imports.gohtml|1|ti-alert-triangle"></i> {{t "Profil gelöscht"}}</div>{{end}|Hinweis, Profil gibt es nicht mehr, keine Vorgangsart
 web/templates/sync_imports_profile.gohtml|1|ti-alert-triangle"></i> {{t "Das Profil gibt es nicht mehr. |Hinweis, Profil gibt es nicht mehr, keine Vorgangsart
 web/templates/widgets/sync_purge.gohtml|1|ti-alert-triangle"></i> <span>{{.Err}}</span></div>|Fehlerhinweis, Zustand; keine Vorgangsart
+internal/web/milestones.go|1|ti-alert-triangle"|Zustand „Verpasst“ eines Meilensteins; keine Vorgangsart
+web/templates/widgets/project_milestones.gohtml|1|ti-alert-triangle{{end}}|Warnhinweis einer Meldung; keine Vorgangsart

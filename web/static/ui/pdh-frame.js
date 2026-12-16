@@ -163,6 +163,8 @@
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
     'list-print': function () { window.print(); },
+    // Schichtplan als PDF: Auswahlfenster der Planerseite
+    'planner-pdf': function () { var d = document.getElementById('pl-pdf'); if (d && d.showModal && !d.open) d.showModal(); },
     // Protokolle (pdh-protocol.js): Drucken, Freigeben, Senden der Auswahl
     'proto-bulk': function (arg) { if (window.pdhProtocol) window.pdhProtocol.bulk(arg); },
     // Material buchen (pdh-book.js)

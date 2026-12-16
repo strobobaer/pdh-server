@@ -135,6 +135,7 @@ var paletteRecordKinds = []struct{ Kind, Table, Label, Href string }{
 	{"maintenance", "maintenance_tasks", "Wartung", "/maintenance/tasks/"},
 	{"project", "projects", "Projekt", "/projects/"},
 	{"kvp", "kvp_ideas", "KVP", "/kvp/"},
+	{"milestone", "project_milestones", "Meilenstein", "/projects/"}, // ID = Projekt?tab=milestones (paletteMilestones)
 }
 
 // paletteRecords: Vorgänge, Projekte und Vorschläge, deren Titel q enthält – offene bzw.
@@ -158,6 +159,10 @@ func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 	for _, k := range paletteRecordKinds {
 		if k.Kind == "project" || k.Kind == "kvp" {
 			lists = append(lists, h.paletteViewRecords(r, k.Kind, k.Table, pat))
+			continue
+		}
+		if k.Kind == "milestone" {
+			lists = append(lists, h.paletteMilestones(r, pat))
 			continue
 		}
 		// Die Abteilungsbegrenzung gilt schon in der Abfrage (wie die App-Listen):
@@ -242,6 +247,44 @@ func (h *Handler) paletteViewRecords(r *http.Request, kind, table, pat string) [
 	return out
 }
 
+// paletteMilestones: Meilensteine, deren Name q enthält – nur die Projekte, die die Person sehen darf
+// (dieselbe Regel wie die Projektliste); Treffer „Name · Projekt“. Ein Fehler heißt keine Treffer.
+func (h *Handler) paletteMilestones(r *http.Request, pat string) []paletteRecord {
+	all, visible, _, err := h.viewIDs(r, "project")
+	if err != nil {
+		componentLog("system").Warn().Err(err).Str("art", "milestone").Msg("strg+k sicht")
+		return nil
+	}
+	args := []any{pat}
+	cond := ""
+	if !all {
+		cond, args = " AND m.project_id = ANY($2::uuid[])", append(args, visible)
+	}
+	cond += h.scopeAllowedIDs(r, "project").SQL("m.project_id::text", &args)
+	rows, err := h.db.Query(r.Context(), `SELECT m.project_id::text, m.name, p.name, m.status,
+		to_char(m.planned_date, 'YYYY-MM-DD'), COALESCE(to_char(m.forecast_date, 'YYYY-MM-DD'), ''), COALESCE(to_char(m.reached_date, 'YYYY-MM-DD'), '')
+		FROM project_milestones m JOIN projects p ON p.id = m.project_id
+		WHERE m.name ILIKE $1`+cond+` ORDER BY (m.reached_date IS NULL) DESC, m.planned_date LIMIT 10`, args...)
+	if err != nil {
+		componentLog("system").Warn().Err(err).Str("art", "milestone").Msg("strg+k meilensteine")
+		return nil
+	}
+	defer rows.Close()
+	today := msToday()
+	var out []paletteRecord
+	for rows.Next() {
+		var pid, name, pname, stored, planned, forecast, reached string
+		if rows.Scan(&pid, &name, &pname, &stored, &planned, &forecast, &reached) != nil {
+			continue
+		}
+		if len(out) < paletteRecordMax && h.canViewRec(r, "project", pid) {
+			out = append(out, paletteRecord{Kind: "milestone", ID: pid + "?tab=milestones", Title: name + " · " + pname,
+				Status: milestoneState(stored, planned, forecast, reached, today)})
+		}
+	}
+	return out
+}
+
 // paletteStatus: Status als Wort je Art (Projekte und KVP haben eigene Stände).
 func paletteStatus(kind, s string) string {
 	switch kind {
@@ -249,6 +292,9 @@ func paletteStatus(kind, s string) string {
 		return projectStatusLabel(s)
 	case "kvp":
 		return kvpStatus(s).Label
+	case "milestone":
+		l, _, _ := msStateLabel(s)
+		return l
 	}
 	return statusWordFor(s)
 }
