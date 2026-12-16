@@ -926,8 +926,8 @@ func (h *Handler) terminalViaNote(r *http.Request) string {
 }
 
 // terminalCompletionNote: schreibt den Schritt des Abschluss-Assistenten, der mit dem Token eines Terminals
-// läuft, in den Verlauf (Personen, Terminal, Herkunft). true = Token stammt vom Terminal.
-func (h *Handler) terminalCompletionNote(r *http.Request, k completionKind, id string, closed bool) bool {
+// läuft, in den Verlauf (Personen, Terminal, Herkunft). newV = Status danach. true = Token stammt vom Terminal.
+func (h *Handler) terminalCompletionNote(r *http.Request, k completionKind, id, newV string) bool {
 	c := h.boardCompleteClaims(r)
 	via, _ := c["tv"].(string)
 	if c == nil || (via != vorgViaGewaehlt && via != vorgViaKarte) {
@@ -953,9 +953,11 @@ func (h *Handler) terminalCompletionNote(r *http.Request, k completionKind, id s
 		names, _ = h.queryStrings(ctx, `SELECT TRIM(first_name || ' ' || last_name) FROM users WHERE id = ANY($1::uuid[]) ORDER BY 1`, people)
 	}
 	msg := "Am Terminal abgeschlossen (Abschluss-Assistent)"
-	newV := "resolved"
-	if !closed {
-		msg, newV = "Am Terminal: Arbeitsschritt erfasst (geht noch weiter)", "in_progress"
+	switch newV {
+	case "in_progress":
+		msg = "Am Terminal: Arbeitsschritt erfasst (geht noch weiter)"
+	case waitStatus:
+		msg = "Am Terminal: Arbeitsschritt erfasst (wartet)"
 	}
 	if len(names) > 0 {
 		msg += ": " + strings.Join(names, ", ")
