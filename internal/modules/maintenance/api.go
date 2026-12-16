@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/internal/core/readings"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
@@ -90,6 +91,12 @@ func fail(w http.ResponseWriter, err error) {
 	var conflict *StepConflict
 	if errors.As(err, &conflict) {
 		WriteStepConflict(w, conflict.Error(), conflict)
+		return
+	}
+	var lower *readings.LowerError
+	var rise *readings.RiseError
+	if errors.As(err, &lower) || errors.As(err, &rise) {
+		response.Error(w, http.StatusConflict, err.Error())
 		return
 	}
 	if IsInputError(err) {
@@ -302,13 +309,17 @@ func (h *Handler) SaveStep(w http.ResponseWriter, r *http.Request) {
 		Value   string `json:"value"`
 		Done    bool   `json:"done"`
 		Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht; fehlt er, wird ohne Prüfung gespeichert
+		Reset   bool   `json:"reset"`   // Anlagenwerte: Zähler getauscht/zurückgesetzt, Grund in note
+		Note    string `json:"note"`
+		Confirm bool   `json:"confirm"` // ungewöhnlicher Anstieg bestätigt
 	}
 	if !decode(r, &in) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
 	s, err := h.svc.SaveStepWith(r.Context(), StepSave{TaskID: chi.URLParam(r, "id"), StepRef: chi.URLParam(r, "stepID"),
-		Value: in.Value, Done: in.Done, UserID: uid(r), Version: in.Version})
+		Value: in.Value, Done: in.Done, UserID: uid(r), Version: in.Version,
+		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm})
 	if err != nil {
 		fail(w, err)
 		return

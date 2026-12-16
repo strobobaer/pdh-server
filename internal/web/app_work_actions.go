@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/tickets"
 )
@@ -273,7 +274,7 @@ func (h *Handler) AppWorkCommentAPI(w http.ResponseWriter, r *http.Request) {
 // löst sie auf: unbekannt/fremd → 404, Punkt inzwischen entfallen → 409 (neu laden).
 func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 	stepID := chi.URLParam(r, "stepID")
-	if _, _, isRef := maintenance.ParseStepRef(stepID); !isRef && !bareUUIDRe.MatchString(stepID) {
+	if !maintenance.IsPreviewRef(stepID) && !bareUUIDRe.MatchString(stepID) {
 		appJSONErr(w, http.StatusNotFound, "app_not_found", "app_not_found")
 		return
 	}
@@ -283,6 +284,9 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 				Value   string `json:"value"`
 				Done    bool   `json:"done"`
 				Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht (fehlt bei älteren Apps)
+				Reset   bool   `json:"reset"`   // Anlagenwerte: Zähler getauscht/zurückgesetzt, Grund in note
+				Note    string `json:"note"`
+				Confirm bool   `json:"confirm"` // ungewöhnlicher Anstieg bestätigt
 			}
 			if err := appDecode(body, &in); err != nil {
 				return err
@@ -291,9 +295,17 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 				return errNoService
 			}
 			_, err := h.maint.SaveStepWith(ctx, maintenance.StepSave{TaskID: id, StepRef: stepID, Value: in.Value, Done: in.Done,
-				UserID: uid, Version: in.Version})
+				UserID: uid, Version: in.Version, MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm})
 			if errors.Is(err, maintenance.ErrStepNotFound) {
 				return appNotFoundErr{}
+			}
+			var lower *readings.LowerError
+			var rise *readings.RiseError
+			switch {
+			case errors.As(err, &lower):
+				return appInputErr{lower.Msg}
+			case errors.As(err, &rise):
+				return appInputErr{rise.Msg}
 			}
 			return err
 		})

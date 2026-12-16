@@ -1,0 +1,146 @@
+{{/* Reiter „Messwerte“ der Anlage: GET /infrastructure/{id}/readings (Daten: infraReadingsData). */}}
+{{define "infra-readings"}}
+<style>
+.ar-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:var(--sp-3);align-items:start}
+.ar-card{border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);padding:var(--sp-3);min-width:0}
+.ar-head{display:flex;gap:var(--sp-2);align-items:baseline;flex-wrap:wrap}
+.ar-head h4{margin:0;font-size:var(--fs-md);flex:1;min-width:0}
+.ar-val{font-size:var(--fs-xl);font-weight:600;margin:var(--sp-2) 0 0}
+.ar-val.out{color:var(--err)}
+.ar-meta{font-size:var(--fs-sm);color:var(--muted)}
+.ar-chart{width:100%;height:auto;margin:var(--sp-2) 0;border:1px solid var(--border);border-radius:var(--r-s);color:var(--accent)}
+.ar-chart .lim{stroke:var(--err);stroke-dasharray:6 4;stroke-width:1}
+.ar-tablewrap{overflow-x:auto}
+.ar-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.ar-table td,.ar-table th{padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.ar-table tr.void td{text-decoration:line-through;color:var(--muted)}
+.ar-table td.out{color:var(--err);font-weight:600}
+.ar-form{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:end;margin-top:var(--sp-2)}
+.ar-form .form-group{margin:0;min-width:0}
+.ar-card summary{cursor:pointer;font-size:var(--fs-sm);color:var(--accent);margin-top:var(--sp-2)}
+.ar-note{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);margin-bottom:var(--sp-3);font-size:var(--fs-sm)}
+.ar-note.ok{background:var(--ok-soft);color:var(--ok)}
+.ar-note.bad{background:var(--err-soft);color:var(--err)}
+.ar-note.ask{background:var(--warn-soft)}
+</style>
+{{$d := .}}
+<div id="ar-root">
+{{if .Message}}<div class="ar-note ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.Message}}</div>{{end}}
+{{if .Error}}<div class="ar-note bad" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Error}}</div>{{end}}
+{{with .Confirm}}
+<form class="ar-note ask" role="alert" hx-post="/infrastructure/{{$d.InfraID}}/readings" hx-target="#ar-root" hx-swap="outerHTML">
+  <p>{{.Text}}</p>
+  <input type="hidden" name="field" value="{{.FieldID}}"><input type="hidden" name="value" value="{{.Value}}"><input type="hidden" name="at" value="{{.At}}">
+  {{if .Lower}}
+  <input type="hidden" name="reset" value="1">
+  <div class="ar-form">
+    <div class="form-group"><label class="form-label">Grund (z. B. Zähler getauscht)</label><input name="note" class="form-input" maxlength="500" value="{{.Note}}" required></div>
+    <button type="submit" class="btn btn-small btn-primary">Zähler getauscht oder zurückgesetzt</button>
+  </div>
+  {{else}}
+  <input type="hidden" name="confirm" value="1"><input type="hidden" name="note" value="{{.Note}}">
+  <button type="submit" class="btn btn-small btn-primary">Trotzdem speichern</button>
+  {{end}}
+</form>
+{{end}}
+<div class="ar-grid">
+{{range .Cards}}
+{{$c := .}}
+<section class="ar-card" aria-label="{{.Name}}">
+  <div class="ar-head">
+    <h4>{{.Name}}</h4>
+    {{if not .Active}}<span class="badge b-gray">abgeschaltet</span>{{else if .Due}}<span class="badge b-amber">fällig</span>{{end}}
+    {{if .Required}}<span class="badge b-gray">Pflicht</span>{{end}}
+  </div>
+  <div class="ar-meta">{{.CycleSummary}}{{if .Limit}} · {{.Limit}}{{end}}{{if .Ticket}} · Ticket bei Grenzverletzung{{end}}</div>
+  {{with .Last}}
+  <div class="ar-val {{if .Out}}out{{end}}">{{.Val}}{{if .Out}} <i class="ti ti-alert-triangle" title="außerhalb der Grenzen"></i>{{end}}</div>
+  <div class="ar-meta">{{.When}}{{if .ByName}} · {{.ByName}}{{end}}</div>
+  {{else}}<div class="ar-val">–</div><div class="ar-meta">Noch kein Wert erfasst.</div>{{end}}
+  {{if .Next}}<div class="ar-meta">Nächste Abfrage: {{.Next}}</div>{{end}}
+  {{with .Chart}}
+  <svg class="ar-chart" viewBox="0 0 600 160" role="img" aria-label="Verlauf {{$c.Name}} von {{.From}} bis {{.To}}, {{.Low}} bis {{.High}}">
+    {{if .MaxY}}<line class="lim" x1="0" x2="600" y1="{{.MaxY}}" y2="{{.MaxY}}"/>{{end}}
+    {{if .MinY}}<line class="lim" x1="0" x2="600" y1="{{.MinY}}" y2="{{.MinY}}"/>{{end}}
+    <polyline points="{{.Line}}" fill="none" stroke="currentColor" stroke-width="2"/>
+    {{range .Dots}}<circle cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="4" fill="{{if .Out}}var(--err){{else}}currentColor{{end}}"><title>{{.Title}}</title></circle>{{end}}
+    <text x="4" y="12" font-size="11" fill="var(--muted)">{{.High}}</text>
+    <text x="4" y="156" font-size="11" fill="var(--muted)">{{.Low}}</text>
+  </svg>
+  <div class="ar-meta">{{.From}} bis {{.To}}</div>
+  {{end}}
+  {{if and $d.CanEnter .Active}}
+  <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/readings" hx-target="#ar-root" hx-swap="outerHTML">
+    <input type="hidden" name="field" value="{{.FieldID}}">
+    <div class="form-group"><label class="form-label" for="ar-v-{{.FieldID}}">Wert{{if .Unit}} ({{.Unit}}){{end}}</label>
+      {{if .Choices}}<select id="ar-v-{{.FieldID}}" name="value" class="form-input" required><option value="">–</option>{{range .Choices}}<option value="{{.}}">{{.}}</option>{{end}}</select>
+      {{else}}<input id="ar-v-{{.FieldID}}" name="value" class="form-input" {{if .Numeric}}inputmode="decimal"{{end}} autocomplete="off" required>{{end}}</div>
+    <div class="form-group"><label class="form-label" for="ar-t-{{.FieldID}}">Zeitpunkt</label><input id="ar-t-{{.FieldID}}" type="datetime-local" name="at" class="form-input" value="{{$d.Today}}" max="{{$d.Today}}"></div>
+    <div class="form-group"><label class="form-label" for="ar-n-{{.FieldID}}">Vermerk</label><input id="ar-n-{{.FieldID}}" name="note" class="form-input" maxlength="500"></div>
+    <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> Wert eintragen</button>
+  </form>
+  {{end}}
+  {{if .Rows}}
+  <details>
+    <summary>Verlauf ({{.Total}})</summary>
+    <div class="ar-tablewrap"><table class="ar-table">
+      <thead><tr><th>Zeit</th><th>Wert</th><th>Differenz</th><th>Person / Quelle</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+      <tr class="{{if .Voided}}void{{end}}">
+        <td>{{.When}}</td>
+        <td class="{{if .Out}}out{{end}}">{{.Val}}</td>
+        <td>{{.Delta}}</td>
+        <td>{{.ByName}}{{if .TaskID}} · <a href="/maintenance/tasks/{{.TaskID}}">{{if .TaskTitle}}{{.TaskTitle}}{{else}}Wartung{{end}}</a>{{else if .Initial}} · Bestand{{else}} · von Hand{{end}}{{if .Reset}} · Zähler zurückgesetzt{{end}}{{if .Note}}<div class="ar-meta">{{.Note}}</div>{{end}}{{if .Voided}}<div class="ar-meta">ungültig: {{.VoidReason}}</div>{{end}}</td>
+        <td>{{if .CanVoid}}
+          <details><summary>Ungültig</summary>
+            <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/readings/{{.ID}}/void" hx-target="#ar-root" hx-swap="outerHTML">
+              <input name="reason" class="form-input" maxlength="300" required placeholder="Grund" aria-label="Grund">
+              <button type="submit" class="btn btn-small">Ungültig setzen</button>
+            </form>
+          </details>{{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table></div>
+    <p><a class="btn btn-small" href="/infrastructure/{{$d.InfraID}}/readings/csv?field={{.FieldID}}"><i class="ti ti-download" aria-hidden="true"></i> CSV (alle Werte)</a></p>
+  </details>
+  {{end}}
+  {{if $d.CanCfg}}
+  {{$o := .Override}}
+  <details>
+    <summary>Angaben an dieser Anlage</summary>
+    <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/measures/{{.FieldID}}" hx-target="#ar-root" hx-swap="outerHTML">
+      <label class="ar-meta"><input type="checkbox" name="active" value="1" {{if $o.Active}}checked{{end}}> an dieser Anlage abfragen</label>
+      {{if .Numeric}}
+      <div class="form-group"><label class="form-label">Min</label><input name="min" class="form-input" inputmode="decimal" value="{{$o.Min}}" placeholder="Vorgabe"></div>
+      <div class="form-group"><label class="form-label">Max</label><input name="max" class="form-input" inputmode="decimal" value="{{$o.Max}}" placeholder="Vorgabe"></div>
+      {{end}}
+      <div class="form-group"><label class="form-label">Zyklus</label><select name="cycle_type" class="form-input">
+        <option value="">Vorgabe</option>
+        <option value="each" {{if eq $o.CycleType "each"}}selected{{end}}>bei jeder Wartung</option>
+        <option value="time" {{if eq $o.CycleType "time"}}selected{{end}}>Zeitintervall</option>
+        <option value="counter" {{if eq $o.CycleType "counter"}}selected{{end}}>nach Zähler</option></select></div>
+      <div class="form-group"><label class="form-label">Alle</label><input name="cycle_count" class="form-input" inputmode="decimal" value="{{$o.CycleCount}}" size="6"></div>
+      <div class="form-group"><label class="form-label">Einheit (Zeit)</label><select name="cycle_unit" class="form-input">
+        <option value="day" {{if eq $o.CycleUnit "day"}}selected{{end}}>Tage</option><option value="week" {{if eq $o.CycleUnit "week"}}selected{{end}}>Wochen</option>
+        <option value="month" {{if or (eq $o.CycleUnit "month") (eq $o.CycleUnit "")}}selected{{end}}>Monate</option><option value="year" {{if eq $o.CycleUnit "year"}}selected{{end}}>Jahre</option></select></div>
+      <div class="form-group"><label class="form-label">Zähler</label><select name="cycle_field" class="form-input"><option value="">–</option>
+        {{range $d.Counters}}{{if ne .FieldID $c.FieldID}}<option value="{{.FieldID}}" {{if eq .FieldID $o.CycleField}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select></div>
+      <div class="form-group"><label class="form-label">Pflicht</label><select name="required" class="form-input">
+        <option value="">Vorgabe</option><option value="1" {{if eq $o.Required "1"}}selected{{end}}>ja</option><option value="0" {{if eq $o.Required "0"}}selected{{end}}>nein</option></select></div>
+      <div class="form-group"><label class="form-label">Ticket erzeugen</label><select name="ticket" class="form-input">
+        <option value="">Vorgabe</option><option value="1" {{if eq $o.Ticket "1"}}selected{{end}}>ja</option><option value="0" {{if eq $o.Ticket "0"}}selected{{end}}>nein</option></select></div>
+      <div class="form-group"><label class="form-label">Gruppe fürs Ticket</label><select name="group" class="form-input"><option value="">Vorgabe</option>
+        {{range $d.Groups}}<option value="{{.ID}}" {{if eq .ID $o.Grp}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+      <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Speichern</button>
+    </form>
+  </details>
+  {{end}}
+</section>
+{{else}}
+<p class="ar-meta">An dieser Anlage gibt es keine Messgrößen.</p>
+{{end}}
+</div>
+</div>
+{{end}}

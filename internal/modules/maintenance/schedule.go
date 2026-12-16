@@ -138,6 +138,9 @@ func (r *Repository) ScheduleNext(ctx context.Context, taskID, userID string, ex
 	if planID == nil || reopened {
 		return nil, nil
 	}
+	if isCounter, err := r.scheduleCounter(ctx, *planID, userID, executed); isCounter || err != nil {
+		return nil, err
+	}
 	var unit, mode string
 	var count int
 	var active bool
@@ -199,8 +202,20 @@ func (r *Repository) nextCandidate(ctx context.Context, q querier, planID string
 		return nil, nil, err
 	}
 	c.CalcDay, c.Day = dayStart(next), dayStart(next)
+	counter, due, err := counterDue(ctx, q, planID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if counter { // zählerbasiert: fällig heute, sobald der Zähler es sagt – sonst kein Termin
+		if !due {
+			return nil, nil, pgx.ErrNoRows
+		}
+		today := dayStart(time.Now())
+		c.CalcDay, c.Day = today, today
+		return c, lead, nil
+	}
 	var v candidate
-	err := q.QueryRow(ctx, `SELECT id::text, calc_day, day, assigned_to::text, assigned_group_id::text, date_manual, staff_manual
+	err = q.QueryRow(ctx, `SELECT id::text, calc_day, day, assigned_to::text, assigned_group_id::text, date_manual, staff_manual
 		FROM maintenance_visits WHERE plan_id = $1::uuid AND state = 'planned' ORDER BY day, calc_day LIMIT 1`, planID).
 		Scan(&v.VisitID, &v.CalcDay, &v.Day, &v.AssignedTo, &v.GroupID, &v.DateManual, &v.StaffManual)
 	if err == nil {
