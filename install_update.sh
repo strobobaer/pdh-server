@@ -71,14 +71,34 @@ git_as_checkout_owner() {
     fi
 }
 
+# Befehl mit den Rechten des Checkout-Besitzers (als root nur, wenn der Checkout root gehoert). Fuer jedes Schreiben
+# des Updates in den Checkout (bin/): Der Besitzer kann dort Dateien durch symbolische Links ersetzen - schriebe root
+# hinein, koennte so jede Datei des Systems ueberschrieben werden; mit seinen eigenen Rechten trifft es nur ihn selbst.
+as_checkout_owner() {
+    if (( EUID == 0 && repo_uid != 0 )); then
+        setpriv --reuid "$repo_uid" --regid "$repo_gid" --clear-groups -- "$@"
+    else
+        "$@"
+    fi
+}
+
 # Bildschirmschoner fuer Windows: gebauten Stand festhalten (SHA-256, Commit, Pfad). Das PDH signiert nur einen Bau,
 # der hier steht; Datei und Ordner gehoeren root und sind nur fuer root beschreibbar - der PDH-Dienst kann sie nicht
-# aendern. Den Pfad liest das PDH fest aus /var/lib/pdh-build (PDH_SCHONER_RECORD nur fuer Tests).
-schoner_record_file="${PDH_SCHONER_RECORD:-/var/lib/pdh-build/bildschirmschoner.txt}"
+# aendern. Den Pfad liest das PDH fest aus /var/lib/pdh-build. PDH_SCHONER_RECORD gilt nur ohne root (Tests): als
+# root schreibt das Update nie an einen Pfad aus der Umgebung.
+if (( EUID == 0 )); then
+    schoner_record_file=/var/lib/pdh-build/bildschirmschoner.txt
+else
+    schoner_record_file="${PDH_SCHONER_RECORD:-/var/lib/pdh-build/bildschirmschoner.txt}"
+fi
 schoner_record() {
     local sha="$1" commit="$2" file="$3" dir
     dir="$(dirname "$schoner_record_file")"
     if (( EUID == 0 )); then
+        if [[ -L "$dir" ]]; then
+            echo "WARNUNG: $dir ist ein symbolischer Link - der Bildschirmschoner wird nicht festgehalten." >&2
+            return 0
+        fi
         install -d -m 0755 -o root -g root "$dir"
     elif [[ -n "${PDH_SCHONER_RECORD:-}" ]]; then
         mkdir -p "$dir"
@@ -258,14 +278,19 @@ else
         } || { clients_ok=0; echo "WARNUNG: Der Daten-Client konnte nicht gebaut werden (Go-Bau fehlgeschlagen) - das PDH wird trotzdem aktualisiert, der Daten-Client bleibt auf dem bisherigen Stand." >&2; }
         # Bildschirmschoner fuer Windows (.scr): eigener Schalter, damit ein Fehler hier den Daten-Client nicht verwirft.
         # Ausgeliefert wird nur der Bau ohne Laborschalter. Signiert wird spaeter vom PDH selbst (Code-Signatur) - aber
-        # nur genau dieser Bau: Er entsteht in einem Ordner, der nur dem Update (root) gehoert, dort wird sein SHA-256
-        # bestimmt und nach dem Einsetzen mit Commit und Pfad festgehalten (schoner_record).
+        # nur genau dieser Bau: Der Quelltext kommt per git archive genau aus dem Commit $target (nicht aus dem
+        # Arbeitsordner, den der Dienstbenutzer aendern kann) in einen Ordner, der nur dem Update gehoert (fester Ort
+        # unter /tmp mit Sticky-Bit, nicht $TMPDIR); dort wird gebaut und der SHA-256 bestimmt. In bin/ schreibt nur
+        # der Checkout-Besitzer (as_checkout_owner). Nach dem Einsetzen wird alles mit Commit und Pfad festgehalten.
         schoner_ok=1
         schoner_sha=""
-        schoner_tmp="$(mktemp -d)"
-        if (cd "$repo_dir" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -H windowsgui" -o "$schoner_tmp/pdh-bildschirmschoner.scr" ./cmd/pdh-schoner) \
+        schoner_tmp="$(mktemp -d /tmp/pdh-schoner-bau.XXXXXX)"
+        if mkdir "$schoner_tmp/src" \
+            && git_as_checkout_owner archive --format=tar "$target" | tar -x --no-same-owner --no-same-permissions -C "$schoner_tmp/src" \
+            && (cd "$schoner_tmp/src" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -H windowsgui" -o "$schoner_tmp/pdh-bildschirmschoner.scr" ./cmd/pdh-schoner) \
             && schoner_sha="$(sha256sum "$schoner_tmp/pdh-bildschirmschoner.scr" | cut -d' ' -f1)" \
-            && cp "$schoner_tmp/pdh-bildschirmschoner.scr" "$bin_dir/pdh-bildschirmschoner.scr.neu"; then
+            && as_checkout_owner rm -f "$bin_dir/pdh-bildschirmschoner.scr.neu" \
+            && as_checkout_owner sh -c 'umask 022 && cat > "$1"' _ "$bin_dir/pdh-bildschirmschoner.scr.neu" < "$schoner_tmp/pdh-bildschirmschoner.scr"; then
             :
         else
             schoner_ok=0; echo "WARNUNG: Der Bildschirmschoner fuer Windows konnte nicht gebaut werden (Go-Bau fehlgeschlagen) - das PDH wird trotzdem aktualisiert, der Bildschirmschoner bleibt auf dem bisherigen Stand." >&2
@@ -282,8 +307,11 @@ else
             mv -f "$bin_dir/pdh-data-client-windows-amd64.exe.neu" "$bin_dir/pdh-data-client-windows-amd64.exe"
         fi
         if (( schoner_ok )); then
-            mv -f "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh-bildschirmschoner.scr"
-            schoner_record "$schoner_sha" "$target" "$(cd "$bin_dir" && pwd -P)/pdh-bildschirmschoner.scr"
+            if as_checkout_owner mv -f "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh-bildschirmschoner.scr"; then
+                schoner_record "$schoner_sha" "$target" "$(cd "$bin_dir" && pwd -P)/pdh-bildschirmschoner.scr"
+            else
+                echo "WARNUNG: Der Bildschirmschoner fuer Windows konnte nicht eingesetzt werden - er bleibt auf dem bisherigen Stand." >&2
+            fi
         fi
         printf '%s\n' "$target" > "$bin_dir/.built-commit"
     fi

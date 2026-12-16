@@ -557,14 +557,30 @@ func TestInstallScriptBuildsDataClient(t *testing.T) {
 func TestInstallScriptBuildsScreensaver(t *testing.T) {
 	s := readRepoFile(t, "../../install_update.sh")
 	for _, want := range []string{"./cmd/pdh-schoner", "-H windowsgui", "pdh-bildschirmschoner.scr.neu", "schoner_ok=1",
-		`schoner_ok=0; echo "WARNUNG: Der Bildschirmschoner`, `if (( schoner_ok )); then`, `schoner_tmp="$(mktemp -d)"`,
+		`schoner_ok=0; echo "WARNUNG: Der Bildschirmschoner`, `if (( schoner_ok )); then`,
+		`schoner_tmp="$(mktemp -d /tmp/pdh-schoner-bau.XXXXXX)"`,
+		`git_as_checkout_owner archive --format=tar "$target" | tar -x --no-same-owner --no-same-permissions -C "$schoner_tmp/src"`,
+		`(cd "$schoner_tmp/src" && CGO_ENABLED=0 GOOS=windows`,
 		`-o "$schoner_tmp/pdh-bildschirmschoner.scr"`, `sha256sum "$schoner_tmp/pdh-bildschirmschoner.scr"`,
-		`mv -f "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh-bildschirmschoner.scr"`,
+		`as_checkout_owner rm -f "$bin_dir/pdh-bildschirmschoner.scr.neu"`,
+		`as_checkout_owner sh -c 'umask 022 && cat > "$1"' _ "$bin_dir/pdh-bildschirmschoner.scr.neu" < "$schoner_tmp/pdh-bildschirmschoner.scr"`,
+		`as_checkout_owner mv -f "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh-bildschirmschoner.scr"`,
 		`schoner_record "$schoner_sha" "$target"`, "/var/lib/pdh-build/bildschirmschoner.txt",
-		`install -d -m 0755 -o root -g root "$dir"`} {
-		if !strings.Contains(s, want) {
+		"    schoner_record_file=/var/lib/pdh-build/bildschirmschoner.txt\n",
+		`install -d -m 0755 -o root -g root "$dir"`, `if [[ -L "$dir" ]]; then`} {
+		if !strings.Contains(strings.ReplaceAll(s, "\r\n", "\n"), want) {
 			t.Errorf("install_update.sh enthält %q nicht", want)
 		}
+	}
+	// N1/N2: kein Schreiben als root in den Checkout und kein Bau aus dem Arbeitsordner.
+	for _, bad := range []string{`cp "$schoner_tmp/pdh-bildschirmschoner.scr"`, `(cd "$repo_dir" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -H windowsgui"`,
+		`schoner_tmp="$(mktemp -d)"`, `PDH_SCHONER_RECORD:-/var/lib/pdh-build/bildschirmschoner.txt}"` + "\nschoner_record() {"} {
+		if strings.Contains(strings.ReplaceAll(s, "\r\n", "\n"), bad) {
+			t.Errorf("install_update.sh enthält noch %q", bad)
+		}
+	}
+	if i := strings.Index(s, "\nas_checkout_owner() {"); i < 0 || !strings.Contains(s[i:i+strings.Index(s[i:], "\n}")],`setpriv --reuid "$repo_uid" --regid "$repo_gid" --clear-groups -- "$@"`) {
+		t.Error("as_checkout_owner wechselt als root nicht per setpriv auf den Checkout-Besitzer")
 	}
 	if strings.Contains(s, "schonerlabor") {
 		t.Error("install_update.sh baut den Laborschalter mit")
@@ -605,13 +621,35 @@ func TestInstallScriptRecordsScreensaverBuild(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "VERSION"), []byte("0.0.1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	goStub := "#!/usr/bin/env bash\necho \"go $*\" >> \"$PDH_TEST_LOG\"\n" +
+	goStub := "#!/usr/bin/env bash\necho \"go $* @ $PWD\" >> \"$PDH_TEST_LOG\"\n" +
+		"case \"$*\" in *./cmd/pdh-schoner*) [ -f cmd/pdh-schoner/aus-dem-commit ] || { echo 'kein Commit-Stand' >&2; exit 1; };; esac\n" +
 		"if [ \"$1\" = env ]; then echo go1.27.0; exit 0; fi\n" +
 		"o=''; p=''; for a in \"$@\"; do [ \"$p\" = -o ] && o=\"$a\"; p=\"$a\"; done\n" +
 		"[ -n \"$o\" ] && printf 'MZ-%s' \"$*\" > \"$o\"\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(e.dir, "stubs", "go"), []byte(goStub), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Der Bau muss aus dem per git archive entpackten Commit kommen, nicht aus dem Arbeitsordner (N2).
+	gitRun := func(args ...string) {
+		c := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false"}, args...)...)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(repo, "cmd", "pdh-schoner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "cmd", "pdh-schoner", "aus-dem-commit"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun("add", "-A")
+	gitRun("commit", "-q", "-m", "schoner")
+	// N1: liegt an Stelle der .neu ein Link auf eine fremde Datei, darf diese nicht überschrieben werden.
+	victim := filepath.Join(e.dir, "fremde-datei")
+	if err := os.WriteFile(victim, []byte("unberuehrt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	linked := os.Symlink(victim, filepath.Join(repo, "bin", "pdh-bildschirmschoner.scr.neu")) == nil
 	head := e.head(t)
 	e.env = `PDH_HA_BIN="$PWD/gibt-es-nicht" PDH_SCHONER_RECORD="$PWD/record/bildschirmschoner.txt"`
 	log, out, code := e.run(t, "0", "--rollback", head, "--no-restart")
@@ -632,13 +670,30 @@ func TestInstallScriptRecordsScreensaverBuild(t *testing.T) {
 		!strings.Contains(r, "/bin/pdh-bildschirmschoner.scr\n") {
 		t.Fatalf("festgehaltener Bau stimmt nicht:\n%s", r)
 	}
+	built := false
 	for _, line := range strings.Split(log, "\n") {
-		if strings.Contains(line, "./cmd/pdh-schoner") && strings.Contains(line, "-o bin/") {
-			t.Errorf("Bildschirmschoner direkt im Arbeitsordner gebaut: %s", line)
+		if !strings.Contains(line, "./cmd/pdh-schoner") {
+			continue
+		}
+		built = true
+		if strings.Contains(line, "-o bin/") || !strings.Contains(line, "pdh-schoner-bau.") || !strings.HasSuffix(strings.TrimSpace(line), "/src") {
+			t.Errorf("Bildschirmschoner nicht im entpackten Commit gebaut: %s", line)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(repo, "bin", "pdh-bildschirmschoner.scr.neu")); err == nil {
+	if !built {
+		t.Errorf("Bildschirmschoner nicht gebaut:\n%s", log)
+	}
+	if _, err := os.Lstat(filepath.Join(repo, "bin", "pdh-bildschirmschoner.scr.neu")); err == nil {
 		t.Error(".scr.neu liegt noch herum")
+	}
+	if fi, err := os.Lstat(filepath.Join(repo, "bin", "pdh-bildschirmschoner.scr")); err != nil || !fi.Mode().IsRegular() {
+		t.Errorf("eingesetzte Datei ist keine reguläre Datei: %v", err)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "unberuehrt" {
+		t.Errorf("Datei hinter dem Link wurde überschrieben (Link angelegt: %v): %q", linked, b)
+	}
+	if !linked {
+		t.Log("symbolischer Link nicht anlegbar - Link-Fall hier nur über die Skriptprüfung abgedeckt")
 	}
 }
 

@@ -3019,8 +3019,10 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     Image-Bau, root gehörend) – **das erste Update auf 0.82.215 läuft noch mit dem alten Skript**, die Seite meldet
     bis zum nächsten Update „nicht vom Update festgehalten“. Schlüssel in `code_sign_keys` (für Grafana gesperrt),
     nur Stammzertifikat (kein TrustedPublisher), Befehle nur über https mit Prüfung von Fingerabdruck,
-    Verwendung und Unterzeichner; Testkopie entfernt Code-Signatur und sperrt PCs. K5 bleibt (Entscheidung des
-    Anwenders).
+    Verwendung und Unterzeichner; Testkopie entfernt Code-Signatur und sperrt PCs. Gebaut wird der festgehaltene
+    Commit aus `git archive` in einem Ordner, der nur root gehört; in `bin/` schreibt das Skript nur mit den
+    Rechten des Checkout-Besitzers. K5 aus der Sicherheitsprüfung ist unverändert – die Entscheidung des Anwenders
+    steht noch aus.
 
 ## Sprache
 
