@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"pdh/internal/core/assignees"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,7 +58,7 @@ func (k workKind) src() string {
 
 var workKinds = map[string]workKind{
 	"ticket": {Key: "ticket", Module: "ticket", Table: "tickets", Base: "/tickets", Detail: "/tickets/", Page: "tickets",
-		Title: "Tickets", Context: "Kritische Tickets", Label: "Ticket", Plural: "Tickets", Items: "Tickets", Icon: "ti-ticket",
+		Title: "Tickets", Context: "Kritische Tickets", Label: "Ticket", Plural: "Tickets", Items: "Tickets",
 		DoLabel: "Abschließen", DoIcon: "ti-circle-check", PrioExpr: "r.priority::text",
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysTicket, BrokerColumn: "broker_tickets",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
@@ -72,7 +73,7 @@ var workKinds = map[string]workKind{
 			"<b>Abschließen über den Assistenten:</b> Lösung, Zeit, Material und wer dabei war.",
 		}},
 	"fault": {Key: "fault", Module: "fault", Table: "faults", Base: "/faults", Detail: "/faults/", Page: "faults",
-		Title: "Störungen", Context: "Copilot-Analysen", Label: "Störung", Plural: "Störungen", Items: "Störungen", Icon: "ti-alert-triangle",
+		Title: "Störungen", Context: "Copilot-Analysen", Label: "Störung", Plural: "Störungen", Items: "Störungen",
 		DoLabel: "Beheben", DoIcon: "ti-tool", PrioExpr: "r.severity::text",
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysFault, BrokerColumn: "broker_faults",
 		OpenStatuses: []string{"detected", "analyzing", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
@@ -87,7 +88,7 @@ var workKinds = map[string]workKind{
 			"<b>Wiederkehrende Störungen</b> werden zum KVP-Vorschlag oder zum Wartungsplan.",
 		}},
 	"task": {Key: "task", Module: "task", Table: "tasks", Base: "/tasks", Detail: "/tasks/", Page: "tasks",
-		Title: "Aufgaben", Context: "Aufgaben", Label: "Aufgabe", Plural: "Aufgaben", Items: "Aufgaben", Icon: "ti-list-check",
+		Title: "Aufgaben", Context: "Aufgaben", Label: "Aufgabe", Plural: "Aufgaben", Items: "Aufgaben",
 		DoLabel: "Erledigen", DoIcon: "ti-circle-check", PrioExpr: "r.priority::text",
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysTask, BrokerColumn: "broker_tasks",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
@@ -101,7 +102,7 @@ var workKinds = map[string]workKind{
 			"<b>Erledigen über den Assistenten:</b> Was wurde gemacht, wie lange, wer war dabei.",
 		}},
 	"maintenance": {Key: "maintenance", Module: "maintenance_task", Table: "maintenance_tasks", Base: "/maintenance", Detail: "/maintenance/tasks/", Page: "maintenance",
-		Title: "Wartung", Context: "Anstehend", Label: "Wartung", Plural: "Wartungen", Items: "Aufträge", Icon: "ti-tool",
+		Title: "Wartung", Context: "Anstehend", Label: "Wartung", Plural: "Wartungen", Items: "Aufträge",
 		DoLabel: "Durchführen", DoIcon: "ti-player-play", PrioExpr: "r.priority::text",
 		ClosedExpr: "COALESCE(r.completed_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysMaintenance, BrokerColumn: "broker_maintenance",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"done"},
@@ -118,14 +119,14 @@ var workKinds = map[string]workKind{
 	// Rüstzeiten (internal/modules/ruesten): ohne Priorität, Termin, Broker und Abschluss-Assistent;
 	// beendet wird mit einem Knopf (DoPath), der Titel entsteht aus Nummer und Tastenname.
 	"setup": {Key: "setup", Module: "setup", Table: "setup_times", Base: "/setup", Detail: "/setup/", Page: "setup",
-		Title: "Rüstzeiten", Context: "Laufende Rüstzeiten", Label: "Rüstzeit", Plural: "Rüstzeiten", Items: "Rüstzeiten", Icon: "ti-arrows-exchange-2",
+		Title: "Rüstzeiten", Context: "Laufende Rüstzeiten", Label: "Rüstzeit", Plural: "Rüstzeiten", Items: "Rüstzeiten",
 		DoLabel: "Beenden", DoIcon: "ti-player-stop", DoPath: "/setup/{id}/finish-web", PrioExpr: `''`,
 		NoPrio: true, NoDue: true, NoBroker: true, NoCompletion: true,
 		TitleExpr: `'RZ-' || lpad(r.number::text, greatest(4, length(r.number::text)), '0') || ' · ' || COALESCE(NULLIF(r.button_name, ''), (SELECT sr.name FROM setup_reasons sr WHERE sr.id = r.reason_id), '')`, DescExpr: `r.note`, DueExpr: `NULL::timestamptz`,
 		GroupExpr: `NULL::uuid`, ResolutionExpr: `''`, RootCauseExpr: `''`,
 		ClosedExpr:   "r.ended_at",
 		OpenStatuses: []string{"running"}, DoneStatuses: []string{"done", "fault"},
-		Flow: []workStatus{{"running", "Rüsten", "ti-arrows-exchange-2", "läuft"}},
+		Flow: []workStatus{{"running", "Rüsten", "", "läuft"}},
 		Rules: []template.HTML{
 			"Fertig drücken, sobald die Anlage wieder produziert.",
 			"Den richtigen Grund wählen – er zählt für die Auswertung.",
@@ -160,12 +161,21 @@ type workCard struct {
 	Due, Status, StatusLabel, StatusClass                                         string
 	Priority, PriorityLabel, PriorityClass, PriorityDot, Who                      string
 	Overdue, DueNow, Unassigned, New, Mine, Upcoming                              bool // DueNow: faellig bis heute
-	CreatedAgo                                                                    string
-	Origin                                                                        string // Herkunft (Tickets, Störungen; record_origin.go)
+	// Wartet (wait.go): Zeile „Wiedervorlage 23.12.“ bzw. „ohne Wiedervorlage“, Termin erreicht
+	WaitText, WaitReason string
+	WaitDue              bool
+	CreatedAgo           string
+	Origin               string // Herkunft (Tickets, Störungen; record_origin.go)
 	// Board per Ziehen (work_move.go): Movable = Karte lässt sich ziehen,
 	// MoveDirect = ohne Abfrage verschieben (Recht work.board_move am Vorgang).
 	// Movable ohne MoveDirect: eigener Vorgang, der Assistent fragt nach.
 	Movable, MoveDirect bool
+	Last                *workLast // neueste Mitteilung oder Maßnahme (work_last.go)
+	// Done: gelöst bzw. erledigt – grün hinterlegt, ohne Aktionen für Offene, zählt
+	// nicht als offen. Closed, Resolution, RootCause: „Erledigt“ und „Archiv“.
+	Done                          bool
+	Closed, Resolution, RootCause string
+	Recent                        bool // gerade gelöst, in der offenen Ansicht (workSolved)
 }
 
 type workChip struct {
@@ -204,17 +214,13 @@ type workCol struct {
 
 type workLink struct{ Key, Href, Icon, Label string }
 
-type workArchiveRow struct {
-	ID, Title, InfraName, ProjectName, Status, StatusLabel, StatusClass string
-	Closed, Who, Resolution, RootCause, Priority, PriorityClass         string
-}
-
 type workArchive struct {
 	Q, Infra, From, To string
 	Total, Page, Pages int
 	PrevURL, NextURL   string
 	Filtered           bool
-	Rows               []workArchiveRow
+	Rows               []workCard  // dieselbe Zeile wie in der offenen Liste (wa-row)
+	Groups             []workGroup // nach Anlage gruppiert (?group=infra)
 }
 
 // workArea: alles, was die Reiter brauchen (auch in maintenance.gohtml eingebettet).
@@ -260,6 +266,9 @@ type workArea struct {
 	// (attachWorkTree) sie ohne zweiten Datenbankzugriff nutzt.
 	open  []workCard
 	nodes []InfraNodeView
+	// solved: gerade gelöste (workSolved), einmal je Anfrage.
+	solved       []workCard
+	solvedLoaded bool
 	// Zahlen der Chips „Erledigt“ und „Archiv“ (workCountClosed); ohne Zählung -1.
 	doneN, archivedN int
 	closedCounted    bool
@@ -343,7 +352,7 @@ func (h *Handler) WorkBoardPage(w http.ResponseWriter, r *http.Request, kindKey 
 	d.Area = h.buildWorkAreaFrame(r, k, "", d.BaseData.NewFrame)
 	d.NoNew = k.Key == setupRef && !h.setupCan(r, permSetupEdit, "")
 	if k.Key == "task" {
-		d.Area.Extra = []workLink{{"projects", "/projects", "ti-timeline", "Projekte"}}
+		d.Area.Extra = []workLink{{"projects", "/projects", recordIcon("project"), "Projekte"}}
 	}
 	if d.BaseData.NewFrame && workExportWanted(r, &d.Area) { // Liste als CSV (Menüband „Liste“, nur neuer Rahmen)
 		writeWorkCSV(w, k, d.Area.Items)
@@ -386,7 +395,7 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 		a.Dash = h.workDashboard(ctx, r, k, open, &a)
 	case "items":
 		// Baum einmal laden: er filtert (mit Unteranlagen) und wird links angezeigt
-		tree := h.infraTreeViews(ctx)
+		tree := h.infraTreeFor(r)
 		a.nodes = tree
 		a.InfraSet = infraSubtreeIDs(tree, a.Infra)
 		a.InfraLabel = workInfraLabel(tree, a.Infra, a.InfraOptions)
@@ -399,8 +408,20 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 			}
 		} else {
 			a.Items = a.filterItems(open)
+			counts := infraCounts(a.Items) // vor dem Anhängen: Gelöstes zählt nicht mit
+			if showsSolved(a.Chip) {
+				a.Items = append(a.Items, a.filterItems(h.workSolved(r, &a))...)
+			}
 			applyInfraPaths(a.Items, tree) // Anlagenpfad fuer die Zeile (5.3)
-			a.InfraTree = infraTreeRows(tree, infraCounts(a.Items), a.Infra)
+			ids := make([]string, len(a.Items))
+			for i := range a.Items {
+				ids[i] = a.Items[i].ID
+			}
+			last := h.workLastEntries(r, k, ids) // eine Abfrage für alle Zeilen
+			for i := range a.Items {
+				a.Items[i].Last = last[a.Items[i].ID]
+			}
+			a.InfraTree = infraTreeRows(tree, counts, a.Infra)
 			for i := range a.InfraTree { // Adresse je Anlage (Vorlage braucht keine Methoden)
 				a.InfraTree[i].URL = a.infraURL(a.InfraTree[i].ID)
 			}
@@ -409,7 +430,7 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 			}
 		}
 	case "board":
-		tree := h.infraTreeViews(ctx)
+		tree := h.infraTreeFor(r)
 		a.InfraSet = infraSubtreeIDs(tree, a.Infra)
 		a.InfraLabel = workInfraLabel(tree, a.Infra, a.InfraOptions)
 		a.buildBoard(open)
@@ -422,7 +443,7 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 		if !k.NoBroker {
 			a.Brokers = strings.Join(h.chatNames(ctx, h.brokerIDsByColumn(ctx, k.BrokerColumn)), ", ")
 		}
-		a.CanSettings = h.canManageRoles(r)
+		a.CanSettings = h.coreMay(r, permManageRoles) // Fristen und Archiv gelten firmenweit (wie Core-Einstellungen)
 		if !k.NoArchive() {
 			a.ArchiveDays = h.archiveDays(ctx, k.Module)
 		}
@@ -452,13 +473,6 @@ func (h *Handler) workBaseSQL(k workKind) string {
 	upcoming := `false`
 	switch k.Key {
 	case "task":
-		// Aufgaben haben keine Spalte assigned_to (migrations/062), sondern task_assignees
-		userJoin = `NULL::uuid`
-		unassigned = group + ` IS NULL AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id)`
-		mine = `(r.responsible_to = $1::uuid OR ` + group + ` IN ` + myGroupIDs +
-			` OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id AND ta.user_id = $1::uuid)`
-		who = `COALESCE(NULLIF((SELECT string_agg(TRIM(au.first_name || ' ' || au.last_name), ', ' ORDER BY au.last_name)
-		          FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = r.id), ''), g.name, '')`
 		project = `COALESCE(r.project_id::text, ''), COALESCE(p.name, '')`
 		joins = ` LEFT JOIN projects p ON p.id = r.project_id`
 	case "setup":
@@ -470,13 +484,22 @@ func (h *Handler) workBaseSQL(k workKind) string {
 		upcoming = `(r.status = 'open' AND r.due_date::date > CURRENT_DATE + 7
 		   AND COALESCE(r.upcoming_from, r.due_date::date) > CURRENT_DATE)`
 	}
+	// Tickets, Störungen, Aufgaben: auch weitere Zuständige (record_assignees); erste Person, weitere als „+n“
+	if assignees.Supported(k.Key) {
+		mine += ` OR ` + assignees.Cond(k.Key, "r", "$1::uuid")
+		who = `COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), '') || ` + assigneeMoreSQL(k.Key, "r") + `, g.name, '')`
+	}
 	mine += `)`
+	wait := `NULL::date, ''`
+	if waitKinds[k.Key] {
+		wait = `r.wait_until, COALESCE(r.wait_reason, '')`
+	}
 	// „meine“ und „noch nicht im Vorlauf“ mit COALESCE: bei leeren Spalten
 	// (z. B. ohne Verantwortlichen oder Termin) ergibt der Vergleich NULL, die
 	// Zeile liesse sich nicht lesen und der Vorgang fehlte in der Liste
 	return fmt.Sprintf(`
 		SELECT r.id::text, %s, COALESCE(%s, ''), r.status::text, %s, %s,
-		       COALESCE(r.infrastructure_id::text, ''), COALESCE(i.name, ''), %s, COALESCE(%s, false), (%s), %s, r.created_at, COALESCE(%s, false)
+		       COALESCE(r.infrastructure_id::text, ''), COALESCE(i.name, ''), %s, COALESCE(%s, false), (%s), %s, r.created_at, COALESCE(%s, false), `+wait+`
 		  FROM %s r
 		  LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		  LEFT JOIN users u ON u.id = %s
@@ -526,7 +549,7 @@ func workClosedWhere(k workKind, archived bool) string {
 // „ AND …“ (Alias r), Werte an args angehängt – damit Zählung, Seiten und LIMIT nur
 // Sichtbares erfassen.
 func (h *Handler) workVisibleCond(r *http.Request, k workKind, args *[]any) string {
-	cond := workScopeCond(h.scopeAllowedIDs(r, k.Module), args)
+	cond := h.scopeAllowedIDs(r, k.Module).SQL("r.id::text", args)
 	if tags := h.categoryFilterIDs(r, k.Module); tags != nil {
 		cond += workScopeCond(tags, args)
 	}
@@ -571,7 +594,8 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 	}
 	ctx := r.Context()
 	args := []any{nullID(getUser(r).ID)}
-	var tagIDs, scopeIDs map[string]bool
+	var tagIDs map[string]bool
+	var scopeIDs *idSight
 	if closed {
 		where += h.workVisibleCond(r, k, &args)
 	}
@@ -592,51 +616,119 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 	var out []workCard
 	for rows.Next() {
 		var c workCard
-		var due *time.Time
+		var due, waitUntil *time.Time
 		var created time.Time
 		if err := rows.Scan(&c.ID, &c.Title, &c.Description, &c.Status, &c.Priority, &due, &c.InfraID, &c.InfraName, &c.Who, &c.Mine, &c.Unassigned,
-			&c.ProjectID, &c.ProjectName, &created, &c.Upcoming); err != nil {
+			&c.ProjectID, &c.ProjectName, &created, &c.Upcoming, &waitUntil, &c.WaitReason); err != nil {
 			componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Msg("vorgang lesen")
 			continue
 		}
-		if tagIDs != nil && !tagIDs[c.ID] || scopeIDs != nil && !scopeIDs[c.ID] {
+		if tagIDs != nil && !tagIDs[c.ID] || !scopeIDs.OK(c.ID) {
 			continue
 		}
 		if due != nil {
 			dl := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, time.Local)
 			c.Due = dl.Format("02.01.2006")
-			c.Overdue = !closed && dl.Before(today)
-			c.DueNow = !closed && !dl.After(today)
+			c.Overdue = !closed && c.Status != waitStatus && dl.Before(today)
+			c.DueNow = !closed && c.Status != waitStatus && !dl.After(today)
+			// Aufgaben mit Termin nach dieser Woche stehen nicht in der offenen Liste,
+			// sondern hinter dem Filter „Später fällig“ (wie die geplante Wartung).
+			if k.Key == "task" && !closed && dl.After(taskWeekEnd(today)) {
+				c.Upcoming = true
+			}
+		}
+		if !closed {
+			c.WaitText, c.WaitDue = waitLine(ctxLang(ctx), c.Status, waitUntil, now)
 		}
 		c.New = !closed && (c.Status == "detected" || (c.Status == "open" && c.Unassigned))
 		c.StatusLabel, c.StatusClass = k.statusText(c.Status), statusClass(c.Status)
 		if k.Key == "maintenance" && c.Status == "open" {
 			c.StatusLabel = "Anstehend"
 		}
-		if !k.NoPrio {
-			c.PriorityLabel, c.PriorityDot = severityWord(c.Priority), priorityDot(c.Priority)
-			if k.Key == "fault" {
-				c.PriorityClass = severityClass(c.Priority)
-			} else {
-				c.PriorityClass = priorityClass(c.Priority)
-			}
-		}
+		c.setPriority(k)
 		c.CreatedAgo = timeAgo(created)
+		c.Done = closed && c.Status != "skipped"
 		out = append(out, c)
 	}
-	if k.Key == "ticket" || k.Key == "fault" {
-		ids := make([]string, len(out))
-		for i := range out {
-			ids[i] = out[i].ID
-		}
-		u := getUser(r)
-		texts := h.originTexts(ctx, k.Key, ids, h.syncProfileVisible(ctx, u.ID, string(u.Role)))
-		for i := range out {
-			out[i].Origin = texts[out[i].ID]
-		}
-	}
+	h.workOriginTexts(r, k, out)
 	return out
 }
+
+// taskWeekEnd: Sonntag der Woche von day (Woche ab Montag).
+func taskWeekEnd(day time.Time) time.Time {
+	wd := int(day.Weekday()) // So = 0
+	if wd == 0 {
+		wd = 7
+	}
+	return day.AddDate(0, 0, 7-wd)
+}
+
+// taskIsLater: Termin liegt nach Sonntag der laufenden Woche (Aufgaben, die noch nicht anstehen).
+func taskIsLater(due, now time.Time) bool {
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+	dl := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, time.Local)
+	return dl.After(taskWeekEnd(today))
+}
+
+// urgency: Überfälliges vor fälliger Wiedervorlage vor dem Rest.
+func (c workCard) urgency() int {
+	switch {
+	case c.Overdue:
+		return 0
+	case c.WaitDue:
+		return 1
+	}
+	return 2
+}
+
+// setPriority: Beschriftung und Farben aus dem Prioritätswert (Priority).
+func (c *workCard) setPriority(k workKind) {
+	if k.NoPrio {
+		c.Priority = ""
+		return
+	}
+	c.PriorityLabel, c.PriorityDot = severityWord(c.Priority), priorityDot(c.Priority)
+	if k.Key == "fault" {
+		c.PriorityClass = severityClass(c.Priority)
+	} else {
+		c.PriorityClass = priorityClass(c.Priority)
+	}
+}
+
+// workOriginTexts: Herkunft (Tickets, Störungen) für alle Karten in einer Abfrage.
+func (h *Handler) workOriginTexts(r *http.Request, k workKind, cards []workCard) {
+	if k.Key != "ticket" && k.Key != "fault" || len(cards) == 0 {
+		return
+	}
+	ids := make([]string, len(cards))
+	for i := range cards {
+		ids[i] = cards[i].ID
+	}
+	u := getUser(r)
+	texts := h.originTexts(r.Context(), k.Key, ids, h.syncProfileVisible(r.Context(), u.ID, string(u.Role)))
+	for i := range cards {
+		cards[i].Origin = texts[cards[i].ID]
+	}
+}
+
+// workSolved: gerade gelöste Tickets und Störungen (letzte 24 Stunden, nicht
+// archiviert). Sie stehen zusätzlich in der offenen Liste und im Baum, zählen aber
+// nirgends als offen. Je Anfrage einmal geladen.
+func (h *Handler) workSolved(r *http.Request, a *workArea) []workCard {
+	k := a.Kind
+	if k.Key != "ticket" && k.Key != "fault" || a.solvedLoaded {
+		return a.solved
+	}
+	a.solvedLoaded = true
+	a.solved = h.workCards(r, k, "r.archived_at IS NULL AND "+solvedRecentCond("r."), "r.resolved_at DESC", true)
+	for i := range a.solved {
+		a.solved[i].Recent = true
+	}
+	return a.solved
+}
+
+// showsSolved: nur „Alle offenen“ und „Meine“ zeigen auch gerade Gelöstes.
+func showsSolved(chip string) bool { return chip == "" || chip == "open" || chip == "mine" }
 
 func (a *workArea) countOpen(open []workCard) {
 	for _, c := range open {
@@ -672,6 +764,8 @@ func chipMatch(chip string, c workCard) bool {
 		return c.Overdue
 	case "due":
 		return c.DueNow
+	case "waitdue":
+		return c.WaitDue
 	case "noproject":
 		return c.ProjectID == ""
 	}
@@ -714,13 +808,17 @@ func (a *workArea) buildChips(open []workCard) {
 		add("free", "Ohne Zuweisung", "ti-inbox", count("free"))
 	}
 	for _, s := range a.Kind.Flow {
-		add("s:"+s.Key, s.Label, s.Icon, count("s:"+s.Key))
+		add("s:"+s.Key, s.Label, flowIcon(a.Kind, s), count("s:"+s.Key))
 	}
 	if !a.Kind.NoDue {
 		add("overdue", "Überfällig", "ti-alarm", count("overdue"))
 	}
+	if waitKinds[a.Kind.Key] {
+		add("waitdue", "Wiedervorlage fällig", "ti-hourglass", count("waitdue"))
+	}
 	if a.Kind.Key == "task" {
 		add("noproject", "Ohne Projekt", "ti-folder-off", count("noproject"))
+		add("planned", "Später fällig", "ti-calendar-time", count("planned"))
 	}
 	if a.Kind.Key == "maintenance" {
 		add("due", "Fällig", "ti-calendar-due", count("due")) // wie die Dashboard-Kachel „Wartung fällig“
@@ -829,6 +927,7 @@ const workBoardColLimit = 60
 func (a *workArea) buildBoard(open []workCard) {
 	for _, s := range a.Kind.Flow {
 		col := workCol{workStatus: s}
+		col.Icon = flowIcon(a.Kind, s)
 		for _, c := range open {
 			if c.Status != s.Key || c.Upcoming || !a.passes(c) {
 				continue
@@ -837,8 +936,8 @@ func (a *workArea) buildBoard(open []workCard) {
 		}
 		// Ueberfaelliges, dann Wichtigstes zuerst, sonst nach Termin (bereits sortiert)
 		sort.SliceStable(col.Cards, func(i, j int) bool {
-			if col.Cards[i].Overdue != col.Cards[j].Overdue {
-				return col.Cards[i].Overdue
+			if a, b := col.Cards[i].urgency(), col.Cards[j].urgency(); a != b {
+				return a < b
 			}
 			return prioRank(col.Cards[i].Priority) < prioRank(col.Cards[j].Priority)
 		})
@@ -879,7 +978,8 @@ func (h *Handler) workBoardMoveFlags(r *http.Request, a *workArea) {
 	}
 	a.CanMoveAll = some
 	a.MoveLimited = some && !all
-	var depts map[string][]string
+	// Abteilung und Bau-Sperre je Karte wie der Server (recordPermBatch = recordPermFor)
+	var check func(id, perm string) bool
 	batch := false
 	if some && !all {
 		var ids []string
@@ -890,7 +990,7 @@ func (h *Handler) workBoardMoveFlags(r *http.Request, a *workArea) {
 				}
 			}
 		}
-		depts, batch = h.recordDepartmentsBatch(r.Context(), a.Kind.Module, ids)
+		check, batch = h.recordPermBatch(r.Context(), u.ID, string(u.Role), a.Kind.Module, ids)
 	}
 	for ci := range a.Board {
 		for i := range a.Board[ci].Cards {
@@ -903,8 +1003,7 @@ func (h *Handler) workBoardMoveFlags(r *http.Request, a *workArea) {
 			case all:
 				c.MoveDirect = true
 			case batch:
-				d := depts[c.ID]
-				c.MoveDirect = h.hasPermIn(r, permWorkBoardMove, d) && h.hasPermIn(r, ck.EditPerm, d)
+				c.MoveDirect = check(c.ID, permWorkBoardMove) && check(c.ID, ck.EditPerm)
 			default: // Rückfall: je Karte
 				c.MoveDirect = h.hasPermRec(r, permWorkBoardMove, a.Kind.Module, c.ID) && h.hasPermRec(r, ck.EditPerm, a.Kind.Module, c.ID)
 			}
@@ -913,24 +1012,18 @@ func (h *Handler) workBoardMoveFlags(r *http.Request, a *workArea) {
 	}
 }
 
-// workScopeCond: Abteilungs-Sichtbarkeit als SQL-Bedingung (IDs als Parameter).
+// workScopeCond: eine Menge sichtbarer Kennungen (z. B. Kategorie ?tag=) als SQL-Bedingung
+// (IDs als Parameter); die Sicht selbst kommt als idSight (scopeAllowedIDs(…).SQL).
 func workScopeCond(scope map[string]bool, args *[]any) string {
 	if scope == nil {
 		return ""
 	}
-	ids := make([]string, 0, len(scope))
-	for id, ok := range scope {
-		if ok {
-			ids = append(ids, id)
-		}
-	}
-	*args = append(*args, ids)
-	return fmt.Sprintf(" AND r.id::text = ANY($%d::text[])", len(*args))
+	return (&idSight{allow: scope}).SQL("r.id::text", args)
 }
 
 func (h *Handler) workRecentDone(ctx context.Context, r *http.Request, k workKind) []workCard {
 	var args []any
-	cond := workScopeCond(h.scopeAllowedIDs(r, k.Module), &args)
+	cond := h.scopeAllowedIDs(r, k.Module).SQL("r.id::text", &args)
 	rows, err := h.db.Query(ctx, `SELECT r.id::text, `+exprOr(k.TitleExpr, `r.title`)+`, COALESCE(i.name, ''), r.status::text, to_char(`+k.ClosedExpr+`, 'DD.MM.')
 		FROM `+k.src()+` r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		WHERE r.status::text IN ('`+strings.Join(k.DoneStatuses, "','")+`') AND `+k.ClosedExpr+` >= NOW() - INTERVAL '7 days'`+cond+`
@@ -968,7 +1061,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 	inYear := k.ClosedExpr + " >= $1 AND " + k.ClosedExpr + " < $2"
 	scope := h.scopeAllowedIDs(r, k.Module)
 	args := []any{from, to}
-	cond := workScopeCond(scope, &args)
+	cond := scope.SQL("r.id::text", &args)
 
 	var created, finished, onTime, withDue int
 	var avgDays float64
@@ -1045,13 +1138,13 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 		d.Funnel = append(d.Funnel, workBar{"Geplant (vor dem Vorlauf)", "ti-calendar-time", "b-gray", a.chipURL("planned"), planned, pct(planned, top)})
 	}
 	for _, s := range k.Flow {
-		d.Funnel = append(d.Funnel, workBar{s.Label, s.Icon, statusClass(s.Key), a.chipURL("s:" + s.Key), counts[s.Key], pct(counts[s.Key], top)})
+		d.Funnel = append(d.Funnel, workBar{s.Label, flowIcon(k, s), statusClass(s.Key), a.chipURL("s:" + s.Key), counts[s.Key], pct(counts[s.Key], top)})
 	}
 	d.Funnel = append(d.Funnel, workBar{"Erledigt " + year, "ti-circle-check", "b-green", doneURL, finished, pct(finished, top)})
 
 	// letzte 12 Monate: angelegt / erledigt
 	var margs []any
-	mcond := workScopeCond(scope, &margs)
+	mcond := scope.SQL("r.id::text", &margs)
 	if rows, err := h.db.Query(ctx, `SELECT EXTRACT(MONTH FROM m)::int,
 		(SELECT COUNT(*) FROM `+k.src()+` r WHERE date_trunc('month', r.created_at) = m`+mcond+`)::int,
 		(SELECT COUNT(*) FROM `+k.src()+` r WHERE `+done+` AND date_trunc('month', `+k.ClosedExpr+`) = m`+mcond+`)::int
@@ -1148,7 +1241,7 @@ func (h *Handler) WorkSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -1216,7 +1309,7 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 	group := exprOr(k.GroupExpr, "r.assigned_group_id")
 	a := &area.Archive
 	a.Q, a.Infra, a.From, a.To = strings.TrimSpace(q.Get("q")), q.Get("infra"), q.Get("from"), q.Get("to")
-	a.Filtered = a.Q != "" || a.Infra != "" || a.From != "" || a.To != "" || area.Project != ""
+	a.Filtered = a.Q != "" || a.Infra != "" || a.From != "" || a.To != "" || area.Project != "" || area.Prio != ""
 	a.Page, _ = strconv.Atoi(q.Get("page"))
 	if a.Page < 1 {
 		a.Page = 1
@@ -1250,6 +1343,9 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 	if area.Project != "" && k.Key == "task" {
 		where = append(where, "r.project_id::text = "+arg(area.Project))
 	}
+	if area.Prio != "" && !k.NoPrio {
+		where = append(where, k.PrioExpr+" = "+arg(area.Prio))
+	}
 	closed := k.ClosedExpr
 	if _, err := time.Parse("2006-01-02", a.From); err == nil {
 		where = append(where, closed+" >= "+arg(a.From)+"::date")
@@ -1262,18 +1358,18 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 	joins := ``
 	who := `COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), g.name, '')`
 	userJoin := `r.assigned_to`
+	if assignees.Supported(k.Key) { // erste Person, weitere als „+n“
+		who = `COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), '') || ` + assigneeMoreSQL(k.Key, "r") + `, g.name, '')`
+	}
 	if k.Key == "task" {
 		project, joins = `COALESCE(p.name, '')`, ` LEFT JOIN projects p ON p.id = r.project_id`
-		userJoin = `NULL::uuid` // Aufgaben: task_assignees statt assigned_to
-		who = `COALESCE((SELECT string_agg(TRIM(au.first_name || ' ' || au.last_name), ', ' ORDER BY au.last_name)
-		          FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = r.id), g.name, '')`
 	}
 	from := ` FROM ` + k.src() + ` r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id` + joins
 	_ = h.db.QueryRow(ctx, `SELECT COUNT(*)`+from+cond, args...).Scan(&a.Total)
 	rows, err := h.db.Query(ctx, `
 		SELECT r.id::text, `+title+`, COALESCE(i.name, ''), `+project+`, r.status::text, `+k.PrioExpr+`,
 		       to_char(`+closed+`, 'DD.MM.YYYY'), COALESCE(`+resolution+`, ''), COALESCE(`+rootCause+`, ''),
-		       `+who+from+`
+		       `+who+`, COALESCE(`+desc+`,''), COALESCE(r.infrastructure_id::text,''), r.created_at`+from+`
 		  LEFT JOIN users u ON u.id = `+userJoin+`
 		  LEFT JOIN user_groups g ON g.id = `+group+cond+`
 		 ORDER BY `+closed+` DESC LIMIT `+strconv.Itoa(workArchivePageSize)+` OFFSET `+strconv.Itoa((a.Page-1)*workArchivePageSize), args...)
@@ -1283,35 +1379,61 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var x workArchiveRow
-		if rows.Scan(&x.ID, &x.Title, &x.InfraName, &x.ProjectName, &x.Status, &x.Priority, &x.Closed, &x.Resolution, &x.RootCause, &x.Who) != nil {
+		var x workCard
+		var created time.Time
+		if err := rows.Scan(&x.ID, &x.Title, &x.InfraName, &x.ProjectName, &x.Status, &x.Priority, &x.Closed, &x.Resolution, &x.RootCause, &x.Who,
+			&x.Description, &x.InfraID, &created); err != nil {
+			componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Msg("archivzeile lesen")
 			continue
 		}
 		x.StatusLabel, x.StatusClass = k.statusText(x.Status), statusClass(x.Status)
-		if k.NoPrio {
-			x.Priority = ""
-		} else {
-			if k.Key == "fault" {
-				x.PriorityClass = severityClass(x.Priority)
-			} else {
-				x.PriorityClass = priorityClass(x.Priority)
-			}
-			x.Priority = severityWord(x.Priority)
-		}
+		x.setPriority(k)
+		x.CreatedAgo = timeAgo(created)
+		x.Done = x.Status != "skipped"
 		a.Rows = append(a.Rows, x)
 	}
+	h.workOriginTexts(r, k, a.Rows)
+	applyInfraPaths(a.Rows, area.nodes)
+	ids := make([]string, len(a.Rows))
+	for i := range a.Rows {
+		ids[i] = a.Rows[i].ID
+	}
+	last := h.workLastEntries(r, k, ids)
+	for i := range a.Rows {
+		a.Rows[i].Last = last[a.Rows[i].ID]
+	}
 	a.Pages = (a.Total + workArchivePageSize - 1) / workArchivePageSize
-	page := func(n int) string {
+	// Adresse der Liste mit denselben Filtern
+	filtered := func() url.Values {
 		v := url.Values{}
 		v.Set("tab", "items")
 		v.Set("chip", chip)
-		for _, key := range []string{"q", "infra", "from", "to", "project"} {
+		for _, key := range []string{"q", "prio", "infra", "from", "to", "project"} {
 			if s := q.Get(key); s != "" {
 				v.Set(key, s)
 			}
 		}
+		return v
+	}
+	page := func(n int) string {
+		v := filtered()
+		if area.Group != "" {
+			v.Set("group", area.Group)
+		}
 		v.Set("page", strconv.Itoa(n))
 		return k.Base + "?" + v.Encode()
+	}
+	flat := filtered()
+	area.GroupFlatURL = k.Base + "?" + flat.Encode()
+	flat.Set("group", "infra")
+	area.GroupInfraURL = k.Base + "?" + flat.Encode()
+	if area.Group == "infra" { // wie in der offenen Liste, innerhalb der Anlage nach Abschluss
+		a.Groups = groupRowsByInfra(a.Rows, func(c workCard) (string, string) { return c.InfraID, c.InfraName }, area.nodes)
+		for i := range a.Groups {
+			if a.Groups[i].Key != "" {
+				a.Groups[i].URL = area.infraURL(a.Groups[i].Key)
+			}
+		}
 	}
 	if a.Page > 1 {
 		a.PrevURL = page(a.Page - 1)
@@ -1334,4 +1456,13 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 		rs.Close()
 	}
 	area.InfraOptions = sortedOptions(opts)
+}
+
+// flowIcon: Symbol eines Status. Der einzige Status der Rüstzeit („Rüsten“) ist die Art selbst
+// und folgt dem Symbol aus dem Register; alle anderen Status behalten ihr eigenes.
+func flowIcon(k workKind, s workStatus) string {
+	if k.Module == setupRef && s.Key == "running" {
+		return recordIcon(setupRef)
+	}
+	return s.Icon
 }

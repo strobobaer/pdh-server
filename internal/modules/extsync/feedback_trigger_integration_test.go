@@ -9,6 +9,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/rowtag"
+	"pdh/internal/modules/faults"
+	"pdh/internal/modules/tickets"
 )
 
 // Rückmeldung (0.82.109, Migration 253): Auslöser für Beenden, Wiederöffnen und
@@ -513,5 +517,44 @@ func TestLinkCloseState(t *testing.T) {
 		if !reflect.DeepEqual(got.CloseState, want) {
 			t.Errorf("%s: %+v, erwartet %+v", what, got.CloseState, want)
 		}
+	}
+}
+
+// Gäste-Meldungen über den Link (origin guest_link) gehen nie hinaus – auch nicht als Kopie in
+// einem verknüpften Vorgang, die über AddActionDirect mit der Herkunft des Aufrufers entsteht.
+func TestFeedbackGuestActionsNeverQueued(t *testing.T) {
+	f := newFbFix(t)
+	ctx := context.Background()
+	on := f.prof(&Feedback{Actions: true})
+	for _, k := range fbKinds {
+		if k.actionTable == "" {
+			continue
+		}
+		t.Run(k.ref, func(t *testing.T) {
+			f := &fbFix{storeFixture: f.storeFixture, t: t, infra: f.infra}
+			id := f.record(k, on)
+			gctx := rowtag.WithOrigin(ctx, "guest_link")
+			var err error
+			if k.ref == RefTicket {
+				err = tickets.NewRepository(f.pool).AddActionDirect(gctx, id, "Gast: Hinweis", systemUser)
+			} else {
+				err = faults.NewRepository(f.pool).AddActionDirect(gctx, id, "Gast: Hinweis", systemUser)
+			}
+			must(t, err)
+			var origin string
+			must(t, f.pool.QueryRow(ctx, `SELECT COALESCE(origin, '') FROM `+k.actionTable+` WHERE `+k.actionFK+` = $1::uuid`, id).Scan(&origin))
+			if origin != "guest_link" {
+				t.Errorf("Kopie ohne Herkunft: %q", origin)
+			}
+			f.want(id, "Gast-Maßnahme (Kopie)")
+			// Gegenprobe: dieselbe Maßnahme einer Person geht hinaus.
+			if k.ref == RefTicket {
+				err = tickets.NewRepository(f.pool).AddActionDirect(ctx, id, "Person: Hinweis", systemUser)
+			} else {
+				err = faults.NewRepository(f.pool).AddActionDirect(ctx, id, "Person: Hinweis", systemUser)
+			}
+			must(t, err)
+			f.want(id, "Maßnahme einer Person", KindComment)
+		})
 	}
 }

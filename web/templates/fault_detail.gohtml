@@ -13,13 +13,14 @@
 </div>
 <div id="archive-result" style="margin-bottom:10px"></div>
 {{template "rec-archived" $}}{{template "record-meta-slot" (dict "Module" "fault" "ID" $f.ID)}}
+<div hx-get="/work/fault/{{$f.ID}}/wait" hx-trigger="load" hx-swap="outerHTML"></div>
 {{template "sync-origin" .SyncOrigin}}
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-tool"></i> Maßnahmen & Ersatzteile</a>
   <a class="rec-tab" data-tab="comments" href="?tab=comments"><i class="ti ti-message"></i> Kommentare</a>
-  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit <b>{{len .TimeEntries}}</b></a>
+  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit <b>{{if ge .TimeCount 0}}{{.TimeCount}}{{end}}</b></a>
   <a class="rec-tab" data-tab="copilot" href="?tab=copilot"><i class="ti ti-brain"></i> Copilot</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
@@ -88,12 +89,13 @@
     {{if $f.TicketPending}}<div class="w11-infobar warning">Das Ticket wird angelegt, sobald hier eine Person oder Gruppe zugewiesen ist.</div>{{end}}
     <div class="w11-row" data-save="/records/fault/{{$f.ID}}/people" data-label="Zuständigkeit">
       <i class="ti ti-users w11-row-icon"></i>
-      <div class="w11-row-text"><b>Personen und Gruppe</b><span>Verantwortlich behält den Überblick, Zugewiesen macht die Arbeit.</span></div>
-      <div class="w11-row-ctl">
+      <div class="w11-row-text"><b>Personen und Gruppe</b><span>Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.</span></div>
+      <div data-team-scope class="w11-row-ctl">
         <div class="form-group"><label class="form-label">Verantwortlich</label>
-          <select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $f.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
-        <div class="form-group"><label class="form-label">Zugewiesen</label>
-          <select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $f.AssignedID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+          <select data-team-select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $f.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
+        <div class="form-group"><span class="form-label">Zuständig</span>
+          {{template "assignee-picker" (dict "Name" "assignees" "Users" .Users "Selected" $f.Assigned "Marker" true "Rec" true)}}</div>
+          {{template "team-all"}}
         <div class="form-group"><label class="form-label">Zugewiesene Gruppe</label>
           <select name="assigned_group_id" class="form-input" hx-get="/records/fault/{{$f.ID}}/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select></div>
       </div>
@@ -135,11 +137,7 @@
     </div>
     <div id="time-result"></div>
     <div class="w11-group">Zeiteinträge</div>
-    {{range .TimeEntries}}
-    <div class="w11-row"><i class="ti ti-clock-hour-4 w11-row-icon"></i><div class="w11-row-text"><b>{{if .Description}}{{.Description}}{{else}}Zeiteintrag{{end}}</b><span>{{.UserName}}</span></div><span style="font-size:13px">{{if .DurationMin}}{{.DurationMin}} min{{else}}läuft …{{end}}</span></div>
-    {{else}}
-    <div class="w11-infobar">Noch keine Zeiteinträge.</div>
-    {{end}}
+    <div class="tt-wrap" hx-get="/time/ziel/fault/{{$f.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
   </div>
 </div>
 

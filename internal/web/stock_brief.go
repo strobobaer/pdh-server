@@ -27,6 +27,7 @@ type partBriefData struct {
 	Lang                             string
 	Groups                           []ribbonGroup // Menüband für dieses Teil (Ersatzteil, Reiter)
 	InfraName                        string        // Anlage des Teils
+	LastCounted                      string        // „zuletzt gezählt“ (stock_counted.go)
 }
 
 func (d partBriefData) Language() string { return d.Lang }
@@ -75,6 +76,7 @@ func (h *Handler) PartBrief(w http.ResponseWriter, r *http.Request) {
 			d.Locs[i].Path = tr(lang, d.Locs[i].Path)
 		}
 	}
+	d.LastCounted = h.partsLastCounted(ctx, lang, sc, []string{id})[id]
 	d.Moves = h.partMovements(ctx, h.movesRefSightOrNone(r), id, paths, partBriefMovesMax, listsort.Newest)
 	for i := range d.Moves {
 		d.Moves[i].TypeLabel = tr(lang, d.Moves[i].TypeLabel)

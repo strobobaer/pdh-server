@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/tickets"
 )
@@ -155,11 +156,27 @@ func (h *Handler) appWorkWrite(w http.ResponseWriter, r *http.Request, only, op 
 	h.appWorkRespond(w, r, kind, id, p)
 }
 
-// appWorkRunErr beantwortet einen Fehler beim Schreiben: 404 (Teil fehlt), 422 mit
-// der Meldung des Moduls, sonst 503 (vorübergehend).
+// appWorkRunErr beantwortet einen Fehler beim Schreiben: 404 (Teil fehlt), 409 (Konflikt), 423 (Auftrag
+// inzwischen archiviert), 422 mit der Meldung des Moduls, sonst 503 (vorübergehend).
 func (h *Handler) appWorkRunErr(w http.ResponseWriter, err error, kind, id string) {
 	if errors.As(err, new(appNotFoundErr)) {
 		appJSONErr(w, http.StatusNotFound, "app_not_found", "app_not_found")
+		return
+	}
+	if errors.Is(err, maintenance.ErrStepGone) { // Checkliste geändert: neu laden
+		appJSONErr(w, http.StatusConflict, "app_conflict", maintenance.ErrStepGone.Error())
+		return
+	}
+	// Punkt inzwischen mit anderem Wert gespeichert (Satz mit Name und Uhrzeit) bzw. Auftrag inzwischen
+	// archiviert (sonst sperrt appWorkCan schon vorher) – vor appModuleInput, das einfache Fehler als Eingabe
+	// (422) liest
+	var conflict *maintenance.StepConflict
+	if errors.As(err, &conflict) {
+		appJSONErr(w, http.StatusConflict, "app_conflict", conflict.Error())
+		return
+	}
+	if errors.Is(err, maintenance.ErrTaskArchived) { // wie der Archivschutz der übrigen Wege: 423
+		appJSONErr(w, http.StatusLocked, "app_archived", maintenance.ErrTaskArchived.Error())
 		return
 	}
 	if msg, ok := appModuleInput(err); ok {
@@ -252,18 +269,24 @@ func (h *Handler) AppWorkCommentAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 // AppWorkStepAPI: POST …/steps/{stepID} {"value","done"} – Checklistenpunkt einer
-// Wartung (Prüfungen des Moduls: Zahl, Länge; Abhaken bei „checkbox“).
+// Wartung (Prüfungen des Moduls: Zahl, Länge; Abhaken bei „checkbox“). stepID ist eine
+// gespeicherte Kennung oder die Vorschau-Kennung aus der Einzelansicht (StepRef); der Dienst
+// löst sie auf: unbekannt/fremd → 404, Punkt inzwischen entfallen → 409 (neu laden).
 func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 	stepID := chi.URLParam(r, "stepID")
-	if !bareUUIDRe.MatchString(stepID) {
+	if !maintenance.IsPreviewRef(stepID) && !bareUUIDRe.MatchString(stepID) {
 		appJSONErr(w, http.StatusNotFound, "app_not_found", "app_not_found")
 		return
 	}
 	h.appWorkWrite(w, r, "maintenance", appOpStep, func(p appWorkPerms) bool { return p.Step },
 		func(ctx context.Context, _ completionKind, id, uid string, body []byte) error {
 			var in struct {
-				Value string `json:"value"`
-				Done  bool   `json:"done"`
+				Value   string `json:"value"`
+				Done    bool   `json:"done"`
+				Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht (fehlt bei älteren Apps)
+				Reset   bool   `json:"reset"`   // Anlagenwerte: Zähler getauscht/zurückgesetzt, Grund in note
+				Note    string `json:"note"`
+				Confirm bool   `json:"confirm"` // ungewöhnlicher Anstieg bestätigt
 			}
 			if err := appDecode(body, &in); err != nil {
 				return err
@@ -271,14 +294,22 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 			if h.maint == nil {
 				return errNoService
 			}
-			var known bool
-			if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_task_steps WHERE id = $1::uuid AND task_id = $2::uuid)`, stepID, id).Scan(&known); err != nil {
-				return err
-			}
-			if !known {
+			_, err := h.maint.SaveStepWith(maintenance.WithPrevHidden(ctx, h.prevHidden(r)), maintenance.StepSave{TaskID: id, StepRef: stepID, Value: in.Value, Done: in.Done,
+				UserID: uid, Version: in.Version, MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm,
+				MayReset: h.mayResetMeter(r)})
+			if errors.Is(err, maintenance.ErrStepNotFound) {
 				return appNotFoundErr{}
 			}
-			_, err := h.maint.SaveStep(ctx, id, stepID, in.Value, in.Done, uid)
+			var lower *readings.LowerError
+			var rise *readings.RiseError
+			switch {
+			case errors.Is(err, maintenance.ErrMeterReset):
+				return appInputErr{err.Error()}
+			case errors.As(err, &lower):
+				return appInputErr{lower.Msg}
+			case errors.As(err, &rise):
+				return appInputErr{rise.Msg}
+			}
 			return err
 		})
 }

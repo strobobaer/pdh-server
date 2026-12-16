@@ -365,10 +365,11 @@ func TestGuardTimeStart(t *testing.T) {
 	if w.Code >= 300 || count(g.done["fault"]) != 1 {
 		t.Errorf("Schnittstelle erledigt: %d %s", w.Code, w.Body.String())
 	}
-	// Löschen einer Buchung über die Schnittstelle (ohne Grund) ist gesperrt
+	// Löschen einer Buchung über die Schnittstelle (ohne Grund) ist gesperrt; die Buchung liegt vor
+	// der eben gestarteten Zeit (Zeiten derselben Person dürfen sich nicht überschneiden, Zeit 1)
 	var entry string
 	g.must(g.pool.QueryRow(g.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
-		VALUES ($1::uuid, 'ticket', $2::uuid, now() - interval '1 hour', now(), 60) RETURNING id::text`, g.uid, g.arch["ticket"]).Scan(&entry))
+		VALUES ($1::uuid, 'ticket', $2::uuid, now() - interval '3 hours', now() - interval '2 hours', 60) RETURNING id::text`, g.uid, g.arch["ticket"]).Scan(&entry))
 	g.blocked("DELETE", "/api/v1/time/"+entry, "")
 }
 
@@ -463,8 +464,16 @@ func TestErledigtStillEditable(t *testing.T) {
 	// Zeitbuchung an einem erledigten Vorgang: eigene ohne Grund und ohne „Zeiten aller sehen“
 	g.h.hasPermHook = func(_ *http.Request, p string) bool { return p != "timetracking.view_all" }
 	entry := g.timeEntry("ticket", g.done["ticket"])
+	// im laufenden Monat: ältere eigene Zeiten ändert nur die vorgesetzte Person oder die Verwaltung
+	start := time.Now().In(workLocation).Add(-2 * time.Hour).Truncate(time.Minute)
+	if start.Before(correctMonthStart()) {
+		start = correctMonthStart()
+	}
+	_, err := g.pool.Exec(g.ctx, `UPDATE time_entries SET started_at = $2, ended_at = $3 WHERE id = $1::uuid`, entry, start, start.Add(time.Hour))
+	g.must(err)
+	local := func(t time.Time) string { return t.In(workLocation).Format("2006-01-02T15:04") }
 	w := g.call(g.h.TimeEditWeb, "POST", "/time/"+entry+"/edit-web", map[string]string{"id": entry},
-		url.Values{"started_at": {"2026-11-02T08:00"}, "ended_at": {"2026-11-02T08:45"}}, "")
+		url.Values{"started_at": {local(start)}, "ended_at": {local(start.Add(45 * time.Minute))}}, "")
 	if w.Code != http.StatusOK {
 		t.Errorf("Zeit an erledigtem Vorgang ändern: %d %s", w.Code, w.Body.String())
 	}

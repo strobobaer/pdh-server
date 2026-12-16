@@ -54,9 +54,18 @@ fi
 repo_uid="$(stat -c '%u' "$repo_dir")"
 repo_gid="$(stat -c '%g' "$repo_dir")"
 
+# Persoenlicher Ordner des Checkout-Besitzers: git liest dort seine Einstellungen. Mit dem
+# geerbten HOME=/root meldet git als Nicht-root "konnte nicht auf /root/.config/git/... zugreifen".
+owner_home=""
+if (( EUID == 0 && repo_uid != 0 )); then
+    owner_home="$(getent passwd "$repo_uid" 2>/dev/null | cut -d: -f6 || true)"
+    [[ -d "$owner_home" ]] || owner_home="$repo_dir"
+fi
+
 git_as_checkout_owner() {
     if (( EUID == 0 && repo_uid != 0 )); then
-        setpriv --reuid "$repo_uid" --regid "$repo_gid" --clear-groups -- git -C "$repo_dir" "$@"
+        setpriv --reuid "$repo_uid" --regid "$repo_gid" --clear-groups -- \
+            env HOME="$owner_home" XDG_CONFIG_HOME="$owner_home/.config" git -C "$repo_dir" "$@"
     else
         git -C "$repo_dir" "$@"
     fi

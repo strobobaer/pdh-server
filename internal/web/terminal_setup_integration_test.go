@@ -76,7 +76,7 @@ func TestTerminalSetupInheritedButtons(t *testing.T) {
 	if strings.Contains(page0, "Bitte zuerst anmelden") || !strings.Contains(page0, `action="/terminal/rusten/start"`) || !strings.Contains(page0, `name="name"`) {
 		t.Error("ohne Anmeldung: Bedienung oder Kürzel-Feld fehlt")
 	}
-	if body := do(tu, "GET", "/terminal/neu", nil).Body.String(); !strings.Contains(body, `href="/terminal/rusten"`) || strings.Contains(body, "Bitte zuerst anmelden") {
+	if body := do(tu, "GET", "/terminal/neu", nil).Body.String(); !strings.Contains(body, `href="/terminal/assistent/rusten"`) || strings.Contains(body, "Bitte zuerst anmelden") {
 		t.Error("ohne Anmeldung: Kachel Rüsten nicht aktiv")
 	}
 	do(tu, "POST", "/terminal/rusten/start", url.Values{"button_id": {b.ID}, "name": {"AB"}})
@@ -94,10 +94,12 @@ func TestTerminalSetupInheritedButtons(t *testing.T) {
 	}
 	e.exec(`DELETE FROM setup_times WHERE infrastructure_id = $1::uuid`, plant)
 	e.exec(`INSERT INTO terminal_card_sessions (terminal_user_id, person_id) VALUES ($1::uuid, $2::uuid)`, term, person)
-	e.t.Cleanup(func() { e.pool.Exec(context.Background(), `DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term) })
+	e.t.Cleanup(func() {
+		e.pool.Exec(context.Background(), `DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term)
+	})
 
 	// Neu: Kachel „Rüsten“ unterhalb von Störung/Ticket
-	if body := do(tu, "GET", "/terminal/neu", nil).Body.String(); !strings.Contains(body, `href="/terminal/rusten"`) {
+	if body := do(tu, "GET", "/terminal/neu", nil).Body.String(); !strings.Contains(body, `href="/terminal/assistent/rusten"`) {
 		t.Error("Seite Neu ohne Rüsten-Kachel")
 	}
 	page := do(tu, "GET", "/terminal/rusten", nil).Body.String()

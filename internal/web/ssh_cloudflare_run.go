@@ -1,0 +1,799 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"pdh/internal/integrations/cloudflare"
+)
+
+// SSH-Zugang über Cloudflare: Ein- und Ausschalten, Lauf im Hintergrund, Warnung und Nachrichten.
+
+// sshMu: Einschalten, Ausschalten und der Lauf im Hintergrund laufen nie gleichzeitig.
+// Reihenfolge der Sperren: sshMu vor cfTunnelMu.
+var sshMu sync.Mutex
+
+// cfTunnelMu: jedes Lesen-Ändern-Schreiben der Tunnel-Einstellungen (alle Wege im PDH).
+var cfTunnelMu sync.Mutex
+
+type sshEnableIn struct {
+	Host, Emails, OwnApp, Duration string
+	ConfirmUnlimited               bool
+	// Verify prüft das erneut eingegebene Kennwort (nötig für neue Adressen und „ohne Frist“).
+	Verify func() error
+}
+
+// sshNeedsPassword: neue Adressen, eine andere eigene Anwendung oder ein Zugang ohne Frist.
+func (h *Handler) sshNeedsPassword(ctx context.Context, emails []string, own, dur string) bool {
+	if dur == sshUnlimited || (own != "" && own != h.sshGet(ctx, sshKeyOKOwnApp)) {
+		return true
+	}
+	ok := strings.Split(h.sshGet(ctx, sshKeyOKEmails), ",")
+	for _, e := range emails {
+		if own == "" && !slices.Contains(ok, e) {
+			return true
+		}
+	}
+	return false
+}
+
+// sshEnable schaltet den Zugang frei. Bei einem Fehler macht es die schon erledigten Schritte rückgängig.
+func (h *Handler) sshEnable(ctx context.Context, byID, byName string, in sshEnableIn) (string, error) {
+	sshMu.Lock()
+	defer sshMu.Unlock()
+	lang := ctxLang(ctx)
+	fail := func(s string) (string, error) { return "", errors.New(s) }
+	if h.Mirror().On {
+		return fail(tr(lang, "Am Spiegel lässt sich nichts schalten – bitte am aktiven Server."))
+	}
+	if h.maintCluster() {
+		return fail(tr(lang, "Im Verbund kommt der SSH-Zugang mit einer späteren Version."))
+	}
+	if h.MaintLocked() {
+		return fail(tr(lang, "Während der Wartung lässt sich nichts schalten."))
+	}
+	sv := h.sshLoad(ctx)
+	if sv.Open() && !sv.Pending {
+		return fail(tr(lang, "Der SSH-Zugang ist schon freigeschaltet. Erst ausschalten, dann neu einstellen."))
+	}
+	if sv.Active() { // Reste eines früheren Versuchs zuerst entfernen
+		errs := h.sshTeardown(context.WithoutCancel(ctx), &sv)
+		if len(errs) == 0 {
+			if err := h.sshClearState(context.WithoutCancel(ctx)); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		if len(errs) > 0 {
+			return fail(tr(lang, "Reste eines früheren Versuchs ließen sich nicht entfernen: %s", sshJoin(errs)))
+		}
+	}
+	dur := strings.TrimSpace(in.Duration)
+	if dur == "" {
+		dur = sshDefaultDuration
+	}
+	var d time.Duration
+	found := false
+	for _, x := range sshDurations {
+		if x.Key == dur {
+			d, found = x.D, true
+		}
+	}
+	if !found {
+		return fail(tr(lang, "Dauer: bitte 1, 8 oder 24 Stunden oder „bis ich ausschalte“ wählen."))
+	}
+	if dur == sshUnlimited && !in.ConfirmUnlimited {
+		return fail(tr(lang, "„Bis ich ausschalte“ braucht die zweite Bestätigung: Haken bei „Ja, der Zugang bleibt ohne Frist offen …“ setzen."))
+	}
+
+	st, err := h.sshProbe(ctx)
+	if err != nil {
+		return fail(tr(lang, "sshd-Stand nicht lesbar: %s", err.Error()))
+	}
+	if !st.Available {
+		return fail(sshUnavailableText(lang, st))
+	}
+	if !st.Installed || !st.Active {
+		return fail(tr(lang, "Auf diesem Server läuft kein SSH-Dienst (sshd). Installiere ihn selbst, zum Beispiel mit „sudo apt install openssh-server“ – das PDH installiert nichts."))
+	}
+
+	a, err := h.sshAccess(ctx)
+	if err == nil && a.tunnel == "" {
+		err = errors.New(tr(lang, "Zuerst oben den Tunnel-Token eintragen und speichern"))
+	}
+	var zone *cloudflare.Zone
+	if err == nil {
+		zone, err = a.client.ZoneByName(ctx, a.zone)
+	}
+	if err != nil {
+		return "", err
+	}
+	host, err := sshHostIn(lang, in.Host, zone.Name)
+	if err != nil {
+		return "", err
+	}
+	own := strings.TrimSpace(in.OwnApp)
+	emails, err := sshParseEmails(lang, in.Emails)
+	if err != nil {
+		return "", err
+	}
+	if own == "" && len(emails) == 0 {
+		return fail(tr(lang, "Bitte mindestens eine E-Mail-Adresse eintragen, die sich über Cloudflare Access anmelden darf – oder den Namen einer selbst angelegten Access-Anwendung."))
+	}
+	if h.sshNeedsPassword(ctx, emails, own, dur) {
+		if in.Verify == nil {
+			return fail(tr(lang, "Neue Adressen und ein Zugang ohne Frist brauchen dein Kennwort."))
+		}
+		if err := in.Verify(); err != nil {
+			return "", err
+		}
+	}
+
+	// Vorprüfung: ist der Name frei?
+	cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
+	if err != nil {
+		return "", err
+	}
+	if msg := sshIngressTaken(lang, cfg.Ingress, host); msg != "" {
+		return fail(msg)
+	}
+	records, err := a.client.Records(ctx, zone.ID)
+	if err != nil {
+		return "", err
+	}
+	var dns *cloudflare.Record
+	for i := range records {
+		if cfSameHost(records[i].Name, host) && (records[i].Type == "A" || records[i].Type == "AAAA" || records[i].Type == "CNAME") {
+			dns = &records[i]
+			break
+		}
+	}
+	target := a.tunnel + cfTunnelSuffix
+	if dns != nil && !(dns.Type == "CNAME" && cfSameHost(dns.Content, target) && dns.Comment == sshDNSComment) {
+		return fail(tr(lang, "Für %s gibt es schon einen DNS-Eintrag (%s → %s). Bitte einen anderen Namen wählen.", host, dns.Type, dns.Content))
+	}
+	pre := h.sshReadAccess(ctx, a, host, own)
+	switch {
+	case pre.AuthErr:
+		return fail(sshTokenRightsHint(lang))
+	case pre.Err != "":
+		return fail(tr(lang, "Access: %s", pre.Err))
+	case pre.Conflict != "":
+		return fail(pre.Conflict)
+	case own != "" && !pre.Protects:
+		return fail(tr(lang, "Die Access-Anwendung genügt nicht: %s", pre.Reason))
+	}
+
+	// Ab hier wird geschrieben: vom Aufruf lösen (ein geschlossener Browser darf nichts halb stehen lassen).
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*sshStepTimeout)
+	defer cancel()
+	now := h.sshNow().UTC()
+	ownID := ""
+	if own != "" {
+		ownID = pre.App.ID
+		emails = pre.Emails
+	}
+	if err := h.sshSetAll(ctx,
+		sshKeyHost, host, sshKeyEmails, strings.Join(emails, ", "), sshKeyOwnApp, own,
+		sshKeyMadeHost, host, sshKeyMadeZone, zone.Name, sshKeyMadeAccount, a.account, sshKeyMadeTunnel, a.tunnel,
+		sshKeyMadeOwnApp, own, sshKeyMadeEmails, strings.Join(emails, ", "), sshKeyAppID, ownID,
+		sshKeyBy, byID, sshKeyAt, now.Format(time.RFC3339),
+		sshKeyPending, "1", sshKeyUntil, now.Add(sshPendingFor).Format(time.RFC3339),
+	); err != nil {
+		_ = h.sshClearState(ctx)
+		return fail(tr(lang, "Die Einstellungen ließen sich nicht speichern, bei Cloudflare wurde nichts geändert: %s", err.Error()))
+	}
+
+	undo := func(step string, e error) (string, error) {
+		var errs []error
+		sv, lerr := h.sshLoadE(ctx)
+		if lerr != nil { // der Merker „abgebrochen“ bleibt: der Lauf räumt später auf
+			errs = []error{lerr}
+		} else {
+			errs = h.sshTeardown(ctx, &sv)
+		}
+		msg := step + ": " + e.Error()
+		if len(errs) == 0 {
+			if err := h.sshClearState(ctx); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		if len(errs) > 0 { // der Merker „abgebrochen“ bleibt: der Lauf räumt weiter auf
+			msg += " – " + tr(lang, "beim Zurücknehmen blieb etwas stehen: %s (die Karte zeigt es, „Ausschalten“ räumt auf)", sshJoin(errs))
+		}
+		h.sshRefreshWarn(ctx)
+		h.sshLog(ctx, byName, "Freischalten gescheitert ("+step+")")
+		return fail(msg)
+	}
+
+	// Schritt 1: Access-Anwendung (vor allem anderen: nie ein offenes Ziel ohne Schutz).
+	if own == "" {
+		if err := h.sshCreateAccess(ctx, a, host, emails, d); err != nil {
+			return undo(tr(lang, "Access-Anwendung"), err)
+		}
+	}
+	// Schritt 2: Ziel im Tunnel.
+	if err := h.sshAddIngress(ctx, a, host, "ssh://127.0.0.1:"+strconv.Itoa(st.Port())); err != nil {
+		return undo(tr(lang, "Ziel im Tunnel"), err)
+	}
+	// Schritt 3: DNS-Name.
+	want := cloudflare.Record{Type: "CNAME", Name: host, Content: target, Proxied: true, TTL: 1, Comment: sshDNSComment}
+	if err := h.sshSet(ctx, sshKeyDNS, "1"); err != nil {
+		return undo(tr(lang, "DNS-Name"), err)
+	}
+	if dns == nil {
+		if _, err := a.client.CreateRecord(ctx, zone.ID, want); err != nil {
+			return undo(tr(lang, "DNS-Name"), err)
+		}
+	}
+	// Schluss: Access noch einmal prüfen, erst dann gilt „offen“.
+	info := h.sshReadAccess(ctx, a, host, own)
+	if info.Unreadable() || !info.Protects {
+		why := firstNonEmpty(info.Err, info.Reason, tr(lang, "nicht lesbar"))
+		if info.AuthErr {
+			why = tr(lang, "dem Token fehlen die Access-Rechte")
+		}
+		return undo(tr(lang, "Schlussprüfung der Access-Anwendung"), errors.New(why))
+	}
+
+	until := sshUnlimited
+	if d > 0 {
+		until = h.sshNow().Add(d).UTC().Format(time.RFC3339)
+	}
+	approved := []string{sshKeyOKOwnApp, own}
+	if own == "" {
+		approved = append(approved, sshKeyOKEmails, strings.Join(emails, ","))
+	}
+	if err := h.sshSetAll(ctx, append(approved, sshKeyUntil, until, sshKeyPending, "")...); err != nil {
+		return undo(tr(lang, "Frist speichern"), err)
+	}
+	h.sshUnread = 0
+	h.sshRefreshWarn(ctx)
+	h.sshLog(ctx, byName, "SSH-Zugang über Cloudflare freigeschaltet ("+host+", "+sshDurLabel(defaultLang, dur)+")")
+	h.sshSend(ctx, "**SSH über Cloudflare freigeschaltet** von "+byName+": "+host+", "+sshDurLabel(defaultLang, dur)+". Solange er offen ist, steht eine Warnung in der Statusleiste. Ausschalten: Server-Einstellungen › Cloudflare-Tunnel.")
+	return tr(lang, "SSH-Zugang über Cloudflare freigeschaltet (%s, %s)", host, sshDurLabel(lang, dur)), nil
+}
+
+// sshIngressTaken: Meldung, wenn der Name im Tunnel schon vergeben ist oder eine Platzhalter-Regel ihn abfängt.
+func sshIngressTaken(lang string, list []cloudflare.Ingress, host string) string {
+	for _, x := range list {
+		if x.Hostname != "" && cfSameHost(x.Hostname, host) {
+			return tr(lang, "Im Tunnel gibt es für %s schon ein Ziel (%s). Bitte einen anderen Namen wählen oder das Ziel zuerst entfernen.", host, x.Service)
+		}
+	}
+	if x := cfWildcardRule(list, host); x != nil {
+		return tr(lang, "Im Tunnel fängt die Regel „%s“ (%s) den Namen %s ab. Bitte zuerst entfernen oder einen anderen Namen wählen.", x.Hostname, x.Service, host)
+	}
+	return ""
+}
+
+func (h *Handler) sshAddIngress(ctx context.Context, a *cfAccess, host, service string) error {
+	cfTunnelMu.Lock()
+	defer cfTunnelMu.Unlock()
+	cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
+	if err != nil {
+		return err
+	}
+	if msg := sshIngressTaken(ctxLang(ctx), cfg.Ingress, host); msg != "" {
+		return errors.New(msg)
+	}
+	if err := h.sshSet(ctx, sshKeyIngress, "1"); err != nil { // vorher merken: auch ein Abbruch lässt sich aufräumen
+		return err
+	}
+	cfg.Ingress = cfSetIngress(cfg.Ingress, "", cloudflare.Ingress{Hostname: host, Service: service})
+	return a.client.PutTunnelConfig(ctx, a.account, a.tunnel, cfg)
+}
+
+// sshHostIn: der Name aus dem Eingabefeld (leer = ssh.<Domain>) als voller Name in der Domain.
+func sshHostIn(lang, in, zone string) (string, error) {
+	in = strings.TrimSpace(in)
+	if in == "" {
+		in = "ssh." + zone
+	}
+	if strings.HasPrefix(in, "*") {
+		return "", errors.New(tr(lang, "Name: kein Platzhalter („*“) – bitte einen festen Namen wie ssh.%s", zone))
+	}
+	host, err := cfFullName(in, zone)
+	if err != nil || !cfHostRe.MatchString(host) || host == zone {
+		return "", errors.New(tr(lang, "Name: bitte einen Namen in der Domain eingeben, z. B. ssh.%s", zone))
+	}
+	return host, nil
+}
+
+// sshCreateAccess legt die Access-Anwendung des PDH an (eine vorhandene gleichen Namens wird ersetzt) und prüft sie.
+func (h *Handler) sshCreateAccess(ctx context.Context, a *cfAccess, host string, emails []string, d time.Duration) error {
+	lang := ctxLang(ctx)
+	tokenErr := func(err error) error {
+		if errors.Is(err, cloudflare.ErrAuth) {
+			return errors.New(sshTokenRightsHint(lang))
+		}
+		return err
+	}
+	apps, err := a.client.AccessApps(ctx, a.account)
+	if err != nil {
+		return tokenErr(err)
+	}
+	for _, x := range apps {
+		if dom, p := sshDomainSplit(x.Domain); dom == host && p == "" {
+			if !sshOwnLeftover(x, host) {
+				return errors.New(tr(lang, "Für %s gibt es schon eine Access-Anwendung „%s“. Trage ihren Namen unten bei „Eigene Access-Anwendung“ ein oder wähle einen anderen Namen.", host, x.Name))
+			}
+			if err := a.client.DeleteAccessApp(ctx, a.account, x.ID); err != nil { // Rest eines früheren Laufs
+				return err
+			}
+		}
+	}
+	if err := h.sshSet(ctx, sshKeyAppMade, "1"); err != nil { // vorher: auch ein Abbruch findet sie am Namen
+		return err
+	}
+	app, err := a.client.CreateAccessApp(ctx, a.account, cloudflare.AccessApp{
+		Name: sshAppName(host), Domain: host, Type: "self_hosted", SessionDuration: sshSessionFor(d)})
+	if err != nil {
+		return tokenErr(err)
+	}
+	if err := h.sshSet(ctx, sshKeyAppID, app.ID); err != nil {
+		return err
+	}
+	var inc []cloudflare.AccessRule
+	for _, e := range emails {
+		inc = append(inc, cloudflare.EmailRule(e))
+	}
+	if _, err := a.client.CreateAccessPolicy(ctx, a.account, app.ID, cloudflare.AccessPolicy{Name: "PDH: SSH erlaubt", Decision: "allow", Include: inc}); err != nil {
+		return err
+	}
+	ps, err := a.client.AccessAppPolicies(ctx, a.account, app.ID)
+	if err != nil {
+		return err
+	}
+	if ok, why := sshAccessCheck(lang, app, ps, host); !ok {
+		return errors.New(why)
+	}
+	return nil
+}
+
+func sshJoin(errs []error) string {
+	var p []string
+	for _, e := range errs {
+		p = append(p, e.Error())
+	}
+	return strings.Join(p, "; ")
+}
+
+// ── Ausschalten ─────────────────────────────────────────────────────────────
+
+// sshTeardown nimmt zurück, was das PDH angelegt hat: Ziel im Tunnel, DNS-Name, zuletzt die
+// Access-Anwendung. Es arbeitet nur mit den beim Anlegen gemerkten Werten (nie mit den Eingaben).
+// Jeder gelungene und nachgeprüfte Schritt löscht seinen Merker.
+func (h *Handler) sshTeardown(ctx context.Context, sv *sshSaved) []error {
+	if !sv.Dirty() {
+		return nil
+	}
+	lang := ctxLang(ctx)
+	a, err := h.sshAccess(ctx)
+	if err != nil {
+		return []error{err}
+	}
+	if sv.MadeHost == "" || sv.MadeAccount == "" {
+		return []error{errors.New(tr(lang, "Es ist nicht mehr gespeichert, was angelegt wurde – bitte bei Cloudflare prüfen."))}
+	}
+	if a.account != sv.MadeAccount {
+		return []error{errors.New(tr(lang, "Der Tunnel-Token gehört zu einem anderen Cloudflare-Konto als beim Freischalten. Bitte den früheren Token eintragen und „Ausschalten“."))}
+	}
+	var errs []error
+	step := func(what string, err error) { errs = append(errs, errors.New(what+": "+err.Error())) }
+	done := func(flag *bool, key string) {
+		if err := h.sshSet(ctx, key, ""); err != nil {
+			step(key, err)
+			return
+		}
+		*flag = false
+	}
+	if sv.IngressAdded {
+		if err := h.sshRemoveIngress(ctx, a, *sv); err != nil {
+			step(tr(lang, "Ziel im Tunnel"), err)
+		} else {
+			done(&sv.IngressAdded, sshKeyIngress)
+		}
+	}
+	if sv.DNSAdded {
+		if err := h.sshRemoveDNS(ctx, a, *sv); err != nil {
+			step(tr(lang, "DNS-Name"), err)
+		} else {
+			done(&sv.DNSAdded, sshKeyDNS)
+		}
+	}
+	if !sv.AppMade {
+		return errs // eine selbst angelegte Anwendung bleibt unangetastet
+	}
+	if sv.IngressAdded || sv.DNSAdded {
+		// Erst wenn Ziel und Name wirklich weg sind, darf der Schutz fallen.
+		return append(errs, errors.New(tr(lang, "Access-Anwendung bleibt stehen, bis Ziel und DNS-Name entfernt sind")))
+	}
+	if err := h.sshRemoveApp(ctx, a, *sv); err != nil {
+		step(tr(lang, "Access-Anwendung"), err)
+	} else {
+		done(&sv.AppMade, sshKeyAppMade)
+	}
+	return errs
+}
+
+// sshOursRule: eine SSH-Regel unter dem Namen, den das PDH angelegt hat.
+func sshOursRule(x cloudflare.Ingress, host string) bool {
+	return cfSameHost(x.Hostname, host) && cfIsSSHService(x.Service, map[int]bool{22: true})
+}
+
+func (h *Handler) sshRemoveIngress(ctx context.Context, a *cfAccess, sv sshSaved) error {
+	lang := ctxLang(ctx)
+	if a.tunnel != sv.MadeTunnel {
+		// Ohne den passenden Tunnel-Token gilt das Ziel nur dann als weg, wenn es den Tunnel nicht mehr gibt.
+		if _, err := a.client.TunnelConfig(ctx, a.account, sv.MadeTunnel); errors.Is(err, cloudflare.ErrNotFound) {
+			return nil
+		}
+		if a.tunnel == "" {
+			return errors.New(tr(lang, "Der Tunnel-Token fehlt. Bitte wieder eintragen und „Ausschalten“."))
+		}
+		return errors.New(tr(lang, "Der Tunnel-Token gehört zu einem anderen Tunnel als beim Freischalten. Bitte den früheren Token eintragen und „Ausschalten“."))
+	}
+	cfTunnelMu.Lock()
+	defer cfTunnelMu.Unlock()
+	cfg, err := a.client.TunnelConfig(ctx, a.account, sv.MadeTunnel)
+	if err != nil {
+		return err
+	}
+	var keep []cloudflare.Ingress
+	for _, x := range cfg.Ingress {
+		if !sshOursRule(x, sv.MadeHost) {
+			keep = append(keep, x)
+		}
+	}
+	if len(keep) != len(cfg.Ingress) {
+		cfg.Ingress = keep
+		if err := a.client.PutTunnelConfig(ctx, a.account, sv.MadeTunnel, cfg); err != nil {
+			return err
+		}
+	}
+	after, err := a.client.TunnelConfig(ctx, a.account, sv.MadeTunnel)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(after.Ingress, func(x cloudflare.Ingress) bool { return sshOursRule(x, sv.MadeHost) }) {
+		return errors.New(tr(lang, "das Ziel steht nach dem Entfernen noch da"))
+	}
+	return nil
+}
+
+func (h *Handler) sshRemoveDNS(ctx context.Context, a *cfAccess, sv sshSaved) error {
+	zone, err := a.client.ZoneByName(ctx, sv.MadeZone)
+	if err != nil {
+		return err
+	}
+	target := sv.MadeTunnel + cfTunnelSuffix
+	ours := func(r cloudflare.Record) bool {
+		return r.Type == "CNAME" && cfSameHost(r.Name, sv.MadeHost) && (r.Comment == sshDNSComment || cfSameHost(r.Content, target))
+	}
+	recs, err := a.client.Records(ctx, zone.ID)
+	if err != nil {
+		return err
+	}
+	for _, r := range recs {
+		if ours(r) {
+			if err := a.client.DeleteRecord(ctx, zone.ID, r.ID); err != nil && !errors.Is(err, cloudflare.ErrNotFound) {
+				return err
+			}
+		}
+	}
+	if recs, err = a.client.Records(ctx, zone.ID); err != nil {
+		return err
+	}
+	if slices.ContainsFunc(recs, ours) {
+		return errors.New(tr(ctxLang(ctx), "der Eintrag steht nach dem Entfernen noch da"))
+	}
+	return nil
+}
+
+func (h *Handler) sshRemoveApp(ctx context.Context, a *cfAccess, sv sshSaved) error {
+	ids := []string{sv.AppID}
+	if sv.AppID == "" { // Abbruch direkt nach dem Anlegen: am Namen suchen
+		apps, err := a.client.AccessApps(ctx, sv.MadeAccount)
+		if err != nil {
+			return err
+		}
+		ids = nil
+		for _, x := range apps {
+			if sshOwnLeftover(x, sv.MadeHost) {
+				ids = append(ids, x.ID)
+			}
+		}
+	}
+	for _, id := range ids {
+		if err := a.client.DeleteAccessApp(ctx, sv.MadeAccount, id); err != nil && !errors.Is(err, cloudflare.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
+// sshDisable schaltet den Zugang ab (Knopf „Ausschalten“).
+func (h *Handler) sshDisable(ctx context.Context, byName string) (string, error) {
+	sshMu.Lock()
+	defer sshMu.Unlock()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*sshStepTimeout)
+	defer cancel()
+	return h.sshDisableLocked(ctx, byName, "")
+}
+
+// sshDisableLocked (unter sshMu): why ist leer beim Knopf, sonst der Grund des Laufs.
+func (h *Handler) sshDisableLocked(ctx context.Context, byName, why string) (string, error) {
+	lang := ctxLang(ctx)
+	sv, err := h.sshLoadE(ctx)
+	if err != nil {
+		return "", errors.New(tr(lang, "Der gespeicherte Stand ließ sich nicht lesen, es wurde nichts ausgeschaltet: %s", err.Error()))
+	}
+	if !sv.Active() {
+		return tr(lang, "Der SSH-Zugang war nicht freigeschaltet."), nil
+	}
+	errs := h.sshTeardown(ctx, &sv)
+	if len(errs) == 0 {
+		if err := h.sshClearState(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if len(errs) > 0 {
+		// Wer „Ausschalten“ gedrückt hat, will den Zugang zu: die Frist gilt als abgelaufen, der Lauf wiederholt.
+		if why == "" && sv.Open() {
+			if err := h.sshSet(ctx, sshKeyUntil, h.sshNow().UTC().Format(time.RFC3339)); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		msg := sshJoin(errs)
+		if why == "" {
+			h.sshLog(ctx, byName, "Ausschalten unvollständig: "+msg)
+		} else if h.sshReportDue("aus", msg) {
+			h.sshLog(ctx, byName, "Automatisches Ausschalten ("+why+") unvollständig: "+msg)
+			h.sshSend(ctx, "**SSH über Cloudflare** sollte beendet werden ("+why+"), das gelang nicht ganz: "+msg+". Bitte in den Server-Einstellungen › Cloudflare-Tunnel „Ausschalten“ drücken.")
+		}
+		h.sshRefreshWarn(ctx)
+		return "", errors.New(tr(lang, "Der Zugang ließ sich nicht ganz beenden: %s", msg))
+	}
+	delete(h.sshRep, "aus")
+	h.sshUnread = 0
+	h.sshRefreshWarn(ctx)
+	if h.Mirror().On {
+		return tr(lang, "Bei Cloudflare entfernt. Am Spiegel lässt sich nichts speichern – der aktive Server bringt seinen Stand beim nächsten Lauf in Ordnung."), nil
+	}
+	what := "SSH-Zugang über Cloudflare ausgeschaltet"
+	if why != "" {
+		what = "SSH-Zugang über Cloudflare automatisch beendet (" + why + ")"
+	}
+	h.sshLog(ctx, byName, what)
+	h.sshSend(ctx, "**"+what+"** ("+byName+").")
+	return tr(lang, "SSH-Zugang über Cloudflare ausgeschaltet."), nil
+}
+
+// sshReportDue: nur bei geändertem Fehlertext oder höchstens stündlich protokollieren und melden.
+func (h *Handler) sshReportDue(key, text string) bool {
+	last, ok := h.sshRep[key]
+	now := h.sshNow()
+	if ok && last.Text == text && now.Sub(last.At) < sshReportEvery {
+		return false
+	}
+	if h.sshRep == nil {
+		h.sshRep = map[string]sshReport{}
+	}
+	h.sshRep[key] = sshReport{Text: text, At: now}
+	return true
+}
+
+// ── Warnung, Lauf, Benachrichtigung ────────────────────────────────────────
+
+// sshWarnText: Warnung für die Statusleiste, leer wenn nichts offen ist.
+func sshWarnText(lang string, sv sshSaved, foreign []string, now time.Time) string {
+	var out []string
+	switch {
+	case sv.Leftover():
+		out = append(out, tr(lang, "SSH über Cloudflare: Reste eines Freischaltens – Server-Einstellungen › Cloudflare-Tunnel"))
+	case !sv.Open():
+	case sv.Unlimited():
+		out = append(out, tr(lang, "SSH über Cloudflare offen ohne Frist – Server-Einstellungen › Cloudflare-Tunnel"))
+	case sv.Expired(now):
+		out = append(out, tr(lang, "SSH über Cloudflare ist abgelaufen, aber noch nicht beendet – Server-Einstellungen › Cloudflare-Tunnel"))
+	default:
+		t := sv.UntilTime().Local()
+		day := ""
+		if t.YearDay() != now.Local().YearDay() || t.Year() != now.Local().Year() {
+			day = t.Format("02.01. ")
+		}
+		out = append(out, tr(lang, "SSH über Cloudflare offen bis %s – Server-Einstellungen › Cloudflare-Tunnel", day+t.Format("15:04")))
+	}
+	if len(foreign) > 0 {
+		out = append(out, tr(lang, "SSH-Ziel im Tunnel ohne Cloudflare Access: %s", strings.Join(foreign, ", ")))
+	}
+	return strings.Join(out, " · ")
+}
+
+func (h *Handler) sshForeignGet() []string {
+	f, _ := h.sshForeign.Load().([]string)
+	return f
+}
+
+// sshWarnIn: die Warnung in der Sprache.
+func (h *Handler) sshWarnIn(lang string) string {
+	sv, _ := h.sshWarn.Load().(sshSaved)
+	return sshWarnText(lang, sv, h.sshForeignGet(), h.sshNow())
+}
+
+func (h *Handler) sshWarnGet() string { return h.sshWarnIn(defaultLang) }
+
+// sshRefreshWarn setzt die Warnung aus dem gespeicherten Stand neu.
+func (h *Handler) sshRefreshWarn(ctx context.Context) {
+	h.sshWarn.Store(h.sshLoad(ctx))
+}
+
+// sshRecipients: Administratoren und alle mit dem Recht „SSH-Zugang“ (überall), die die Karte öffnen können.
+func (h *Handler) sshRecipients(ctx context.Context) []string {
+	if h.sshIDsHook != nil {
+		return h.sshIDsHook(ctx)
+	}
+	if h.db == nil || h.rbac == nil {
+		return nil
+	}
+	ids := append(h.adminIDs(ctx), h.usersWithPerm(ctx, permSSH, "")...)
+	var out []string
+	for _, id := range uniqueStrings(ids) {
+		u, err := h.userByID(ctx, id)
+		if err != nil || u == nil {
+			continue
+		}
+		if all, _ := h.rbac.Scope(u.ID, string(u.Role), permSSH); all && h.cfdMayOpenServerConfig(ctx, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func (h *Handler) sshSend(ctx context.Context, body string) {
+	ids := h.sshRecipients(ctx)
+	if h.sshNotifyHook != nil {
+		h.sshNotifyHook(ctx, ids, body)
+		return
+	}
+	h.systemNotify(ctx, ids, body)
+}
+
+func (h *Handler) sshKickChan() chan struct{} {
+	h.sshKickOnce.Do(func() { h.sshKickCh = make(chan struct{}, 1) })
+	return h.sshKickCh
+}
+
+// sshKick stößt den Lauf an, ohne auf ihn zu warten.
+func (h *Handler) sshKick() {
+	select {
+	case h.sshKickChan() <- struct{}{}:
+	default:
+	}
+}
+
+// StartSSHWatch: erster Lauf nach 30 s, dann alle 5 Minuten (und auf Anstoß). Beendet abgelaufene, ungeschützte
+// und abgebrochene Zugänge (auch wenn niemand angemeldet ist und nach einem Neustart des PDH).
+func (h *Handler) StartSSHWatch(ctx context.Context) {
+	h.sshRefreshWarn(ctx)
+	kick := h.sshKickChan()
+	go func() {
+		timer := time.NewTimer(sshWatchFirst)
+		defer timer.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+			case <-kick:
+			}
+			h.sshWatchOnce(ctx)
+			timer.Reset(sshWatchEvery)
+		}
+	}()
+}
+
+// sshWatchOnce: ein Lauf. Am Spiegel wird nichts geändert (nur die Warnung gesetzt); Schließen ist auch in der
+// Wartung erlaubt.
+func (h *Handler) sshWatchOnce(ctx context.Context) {
+	sshMu.Lock()
+	defer sshMu.Unlock()
+	h.sshRefreshWarn(ctx)
+	if h.Mirror().On {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*sshStepTimeout)
+	defer cancel()
+	sv := h.sshLoad(ctx)
+	why := ""
+	switch {
+	case !sv.Active():
+	case sv.Leftover():
+		why = "abgebrochenes Freischalten"
+	case h.maintCluster():
+		why = "im Verbund noch nicht vorgesehen"
+	case sv.Expired(h.sshNow()):
+		why = "Frist abgelaufen"
+	default:
+		why = h.sshRecheck(ctx, sv)
+	}
+	if why != "" {
+		if _, err := h.sshDisableLocked(ctx, "automatisch", why); err != nil {
+			componentLog("ssh").Warn().Err(err).Msg("ssh-zugang nicht beendet")
+		}
+	}
+	h.sshScanForeign(ctx)
+}
+
+// sshRecheck prüft bei offenem Zugang Access erneut. Antwort: Grund zum Schließen oder "".
+func (h *Handler) sshRecheck(ctx context.Context, sv sshSaved) string {
+	a, err := h.sshAccess(ctx)
+	var info sshAccessInfo
+	if err == nil {
+		if a.account != sv.MadeAccount {
+			err = errors.New("anderes Cloudflare-Konto")
+		} else {
+			info = h.sshReadAccess(ctx, a, sv.MadeHost, sv.MadeOwnApp)
+		}
+	}
+	if err != nil || info.Unreadable() {
+		h.sshUnread++
+		msg := info.Err
+		if err != nil {
+			msg = err.Error()
+		}
+		if h.sshUnread >= sshUnreadMax {
+			return "Cloudflare Access ist wiederholt nicht lesbar"
+		}
+		if h.sshReportDue("lesen", msg) {
+			componentLog("ssh").Warn().Str("grund", msg).Msg("cloudflare access nicht lesbar")
+		}
+		return ""
+	}
+	h.sshUnread = 0
+	if !info.Protects {
+		return "Cloudflare Access schützt nicht mehr: " + info.Reason
+	}
+	return ""
+}
+
+// sshForeignRules: SSH-Ziele im Tunnel, die nicht zum offenen Zugang gehören und nicht durch Access geschützt sind.
+func (h *Handler) sshForeignRules(ctx context.Context, a *cfAccess, list []cloudflare.Ingress) []string {
+	ports := h.sshPorts(ctx)
+	managed := h.sshManagedHost(ctx)
+	var out []string
+	for _, x := range list {
+		if x.Hostname == "" || !cfIsSSHService(x.Service, ports) || (managed != "" && cfSameHost(x.Hostname, managed)) {
+			continue
+		}
+		if info := h.sshReadAccess(ctx, a, strings.ToLower(x.Hostname), ""); info.Unreadable() || !info.Protects {
+			out = append(out, x.Hostname)
+		}
+	}
+	return out
+}
+
+// sshScanForeign (unter sshMu) merkt fremde, ungeschützte SSH-Ziele für die Statusleiste und meldet Änderungen.
+func (h *Handler) sshScanForeign(ctx context.Context) {
+	a, err := h.sshAccess(ctx)
+	if err != nil || a.tunnel == "" {
+		return
+	}
+	cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
+	if err != nil {
+		return
+	}
+	found := h.sshForeignRules(ctx, a, cfg.Ingress)
+	old := h.sshForeignGet()
+	h.sshForeign.Store(found)
+	if len(found) > 0 && !slices.Equal(found, old) {
+		msg := "Im Cloudflare-Tunnel gibt es SSH-Ziele ohne Cloudflare Access: " + strings.Join(found, ", ")
+		componentLog("ssh").Warn().Msg(msg)
+		h.sshSend(ctx, "**Achtung:** "+msg+". Bitte in den Server-Einstellungen › Cloudflare-Tunnel entfernen.")
+	}
+}

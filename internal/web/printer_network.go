@@ -391,7 +391,7 @@ func networkTestPDF(printerName, location, url string, config map[string]string)
 
 // labelsPDF: Etiketten wie die Druckansicht – A4-Bogen oder Rolle (eine
 // Seite je Etikett).
-func labelsPDF(items []labelItem, size labelSize, copies, start int, showCat bool, layout *labelLayout) ([]byte, error) {
+func labelsPDF(items []labelItem, size labelSize, copies, start int, showCat bool, layouts labelLayouts) ([]byte, error) {
 	var flat []*labelItem
 	if size.Sheet {
 		for i := 0; i < start; i++ {
@@ -434,8 +434,8 @@ func labelsPDF(items []labelItem, size labelSize, copies, start int, showCat boo
 			x = left + float64(k%size.Cols)*size.W
 			y = size.MarginTop + float64(k/size.Cols)*size.H
 		}
-		if layout != nil && !it.Asset {
-			drawLayoutPDF(p, layout, *it, x, y)
+		if l := layouts.of(*it); l != nil {
+			drawLayoutPDF(p, l, *it, x, y)
 		} else {
 			drawLabelPDF(p, *it, x, y, size, showCat)
 		}
@@ -468,8 +468,13 @@ func drawLabelPDF(p *fpdf.Fpdf, it labelItem, x, y float64, size labelSize, show
 	p.SetFont("Helvetica", "B", fs(9, 11))
 	p.SetXY(tx, y+pad)
 	p.CellFormat(tw, fs(3.6, 4.4), pdfText(p, fitPDF(p, loc, tw)), "B", 1, "L", false, 0, "")
+	nameGap := 0.6
+	if it.HasPath() {
+		drawPathPDF(p, it.pathText(), tx, p.GetY()+0.2, tw, 3, 0)
+		nameGap = 0.2
+	}
 	p.SetFont("Helvetica", "B", fs(7, 8.5))
-	p.SetXY(tx, p.GetY()+0.6)
+	p.SetXY(tx, p.GetY()+nameGap)
 	p.MultiCell(tw, fs(2.8, 3.4), pdfText(p, fitPDF(p, it.Name, tw*1.9)), "", "L", false)
 	if showCat && it.Category != "" && !size.Compact {
 		p.SetFont("Helvetica", "", 5.5)
@@ -483,6 +488,37 @@ func drawLabelPDF(p *fpdf.Fpdf, it labelItem, x, y float64, size labelSize, show
 	p.SetFont("Helvetica", "B", fs(7.5, 9))
 	p.SetXY(tx+tw*0.6, by)
 	p.CellFormat(tw*0.4, fs(3.2, 3.8), pdfText(p, fitPDF(p, it.rightText(), tw*0.4)), "", 0, "R", false, 0, "")
+}
+
+// drawPathPDF setzt den ganzen Lagerpfad: erst kleiner, dann in zwei Zeilen.
+// Danach steht p.GetY() unter der letzten Zeile.
+func drawPathPDF(p *fpdf.Fpdf, t string, x, y, w float64, maxLines int, maxH float64) {
+	avail := w - 2*p.GetCellMargin()
+	fits := func(s string) bool { return p.GetStringWidth(pdfText(p, s)) <= avail }
+	size := 5.5
+	p.SetFont("Helvetica", "", size)
+	for size > 4 && !fits(t) {
+		size -= 0.25
+		p.SetFontSize(size)
+	}
+	lines := []string{t}
+	if !fits(t) {
+		for size = 4.5; ; size -= 0.25 {
+			p.SetFontSize(size)
+			lines = pathLines(t, fits)
+			if size <= 3 || len(lines) <= 2 && (maxH == 0 || float64(len(lines))*size*0.3528*1.1 <= maxH) {
+				break
+			}
+		}
+	}
+	lines = capLines(lines, maxLines, fits)
+	lh := size * 0.3528 * 1.1 // pt → mm, Zeilenabstand
+	for _, ln := range lines {
+		p.SetXY(x, y)
+		p.CellFormat(w, lh, pdfText(p, ln), "", 1, "L", false, 0, "")
+		y += lh
+	}
+	p.SetY(y)
 }
 
 // fitPDF kuerzt Text auf die verfuegbare Breite (mit "…" als "...").

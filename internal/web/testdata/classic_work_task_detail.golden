@@ -30,6 +30,7 @@
 
 <div class="rmeta-wrap" id="rmeta-a1" hx-get="/records/meta/task/a1" hx-trigger="load" hx-swap="innerHTML"></div>
 
+<div hx-get="/work/task/a1/wait" hx-trigger="load" hx-swap="outerHTML"></div>
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
@@ -89,14 +90,31 @@
 
 <div class="rec-pane" data-pane="edit">
   <div class="rec-edit">
+    <div class="w11-group">Aufgabe</div>
+    <div class="w11-row" data-save="/api/v1/tasks/a1/edit" data-json data-label="Titel und Beschreibung">
+      <i class="ti ti-pencil w11-row-icon"></i>
+      <div class="w11-row-text"><b>Titel und Beschreibung</b><span>Der Name der Aufgabe und ihr Text.</span></div>
+      <div class="w11-row-ctl" style="display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:min(100%,320px)">
+        <input type="text" name="title" class="form-input" required maxlength="200" aria-label="Titel" value="Kabel ziehen">
+        <textarea name="description" class="form-input" rows="4" aria-label="Beschreibung">Halle 2</textarea>
+      </div>
+    </div>
     <div class="w11-group">Zuständigkeit</div>
-    <div class="w11-row" data-save="/api/v1/tasks/a1/edit" data-json data-label="Zugewiesen">
+    <div class="w11-row" data-save="/api/v1/tasks/a1/edit" data-json data-label="Zuständig">
       <i class="ti ti-users w11-row-icon"></i>
-      <div class="w11-row-text"><b>Zugewiesen</b><span>Wer die Aufgabe macht. Mehrere mit Strg bzw. lange antippen.</span></div>
-      <div class="w11-row-ctl">
-        <select name="assigned_to_ids" class="form-input" multiple size="5" aria-label="Zugewiesen" data-rec-field="assign">
-          <option value="u1" selected>Tim Technik</option>
-        </select>
+      <div class="w11-row-text"><b>Zuständig</b><span>Wer die Aufgabe macht. Die erste Person ist hauptzuständig.</span></div>
+      <div data-team-scope class="w11-row-ctl">
+        <div class="asg" data-asg data-max="10">
+  
+  <select multiple hidden data-asg-value name="assigned_to_ids" aria-hidden="true"></select>
+  <select hidden data-team-select data-asg-source aria-hidden="true"><option value=""></option><option value="u1">Tim Technik</option></select>
+  <ol class="asg-chips" aria-label="Zuständige" aria-live="polite"></ol>
+  <div class="asg-box">
+    <input type="search" class="form-input" data-asg-search data-saver-ignore data-edit-free data-rec-field="assign" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" aria-label="Zuständige Person hinzufügen" placeholder="Person suchen …">
+    <ul class="asg-list" role="listbox" aria-label="Personen" hidden></ul>
+  </div>
+</div>
+        <label class="team-all" data-team-box data-archive-keep hidden><input type="checkbox" data-team-all data-saver-ignore data-edit-free><span>Alle Abteilungen anzeigen</span><small data-team-none hidden>Niemand aus den eingestellten Abteilungen – alle werden gezeigt.</small></label>
       </div>
     </div>
     <div class="w11-row" data-save="/records/task/a1/group" data-label="Gruppe">
@@ -234,9 +252,7 @@
     </div>
     <div id="task-time-result" style="font-size:12px"></div>
     <div class="w11-group">Zeiteinträge</div>
-    
-    <div class="w11-infobar">Noch keine Zeiteinträge.</div>
-    
+    <div class="tt-wrap" hx-get="/time/ziel/task/a1" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
   </div>
 </div>
 
@@ -256,9 +272,9 @@
     <div id="attachments-a1" data-attach-ref="task:a1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
     
 <div style="display:flex;gap:8px;flex-wrap:wrap">
-  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
-  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
-  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
 </div>
 
   </div>

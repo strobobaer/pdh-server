@@ -29,8 +29,10 @@ func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timet
 	u.ReadAllowed, u.RegisterAllowed, u.DeactivateAllowed = h.apiUserRead, h.apiUserRegister, h.apiUserDeactivate
 	u.LoginCheck = h.apiLoginCheck // Anmeldung an der Schnittstelle: dieselbe Prüfung mit Bremse (auth_check.go)
 	u.LoginLog = h.apiLoginLog     // Erfolg und Passwortwechsel ins Anmeldeprotokoll
-	i.ParentAllowed = h.apiInfraParent
+	i.ParentAllowed, i.LockParent = h.apiInfraParent, h.apiInfraLock
+	i.TreeFor = h.InfraAPITree // Anlagen im Bau in der Anlagen-Auswahl (construction_tree.go)
 	t.DeleteOther = h.apiTimeDeleteOther
+	t.DeleteOwnAllowed, t.StartAllowed = h.apiTimeOwnDelete, h.apiTimeStart
 	a.WriteAllowed, a.ListAllowed, a.DeleteAllowed = h.apiAttachmentWrite, h.apiAttachmentList, h.apiAttachmentDelete
 	middleware.SetAccountCheck(h.apiAccount)
 }
@@ -88,8 +90,8 @@ func (h *Handler) apiUserRegister(r *http.Request, in *users.CreateUserInput) (i
 		*s = strings.TrimSpace(*s)
 	}
 	in.Role = users.Role(strings.TrimSpace(string(in.Role)))
-	if in.Username == "" || in.Email == "" || in.FirstName == "" || in.LastName == "" {
-		return http.StatusBadRequest, "vorname, nachname, benutzername und e-mail sind pflichtfelder"
+	if in.Username == "" || in.FirstName == "" || in.LastName == "" {
+		return http.StatusBadRequest, "vorname, nachname und benutzername sind pflichtfelder"
 	}
 	if in.Role == "" {
 		return http.StatusBadRequest, "bitte eine rolle angeben"
@@ -153,6 +155,26 @@ func (h *Handler) apiInfraParent(r *http.Request, parentID string) (int, string)
 	return 0, ""
 }
 
+// apiInfraLock: Bau-Sperre für das Anlegen nehmen und unter der Sperre erneut prüfen (wie InfraCreate,
+// K4) – sonst schaltet jemand das Ziel zwischen Prüfung und Schreiben in den Bau.
+func (h *Handler) apiInfraLock(r *http.Request, parentID string) (func(), int, string) {
+	status := 0
+	release, err := h.infraWriteLock(r, func() error {
+		if code, msg := h.apiInfraParent(r, parentID); code != 0 {
+			status = code
+			return errors.New(msg)
+		}
+		return nil
+	})
+	if err != nil {
+		if status == 0 {
+			status = http.StatusServiceUnavailable
+		}
+		return nil, status, err.Error()
+	}
+	return release, 0, ""
+}
+
 // apiTimeDeleteOther: fremde Zeitbuchung löschen wie TimeDeleteWeb – „Zeiten aller sehen“ in der
 // Abteilung der Buchung, gelöscht nur im geprüften Stand (deleteTimeEntry). Eigene Buchungen löscht das
 // Modul selbst. status 0 = gelöscht.
@@ -175,10 +197,20 @@ func (h *Handler) apiTimeDeleteOther(r *http.Request, id string) (status int, er
 	if !ok {
 		return http.StatusNotFound, timetracking.ErrEntryNotFound
 	}
-	gone, err := deleteTimeEntry(r.Context(), h.db, id, cur, depts, need)
+	// Archiv: Vorgesetzte ohne „Zeiten aller sehen“ löschen dort nur in der Oberfläche (mit Grund)
+	if cur.RefID != "" && zeitTargetKind(cur.RefType) == "" && !h.hasPerm(req, "timetracking.view_all") && h.recordArchived(r.Context(), cur.RefType, cur.RefID) {
+		return http.StatusLocked, errors.New("Archiviert – bitte in der Oberfläche mit Grund löschen.")
+	}
+	var gone bool
+	tw := h.timeWriter()
+	err = tw.InTx(r.Context(), func(tx pgx.Tx) error {
+		var derr error
+		gone, derr = deleteTimeEntry(r.Context(), tw, tx, id, cur, depts, need)
+		return derr
+	})
 	switch {
 	case err != nil:
-		return http.StatusInternalServerError, err
+		return timeWriteStatus(err), err
 	case !gone:
 		return http.StatusConflict, errors.New(errTimeEntryMoved)
 	}
@@ -382,7 +414,8 @@ func (h *Handler) apiAccount(r *http.Request, sub string) (role string, status i
 	e, ok := h.apiAcc.get(sub)
 	if !ok {
 		e = apiAccountEntry{checked: time.Now()}
-		err := h.db.QueryRow(r.Context(), `SELECT role FROM users WHERE id = $1::uuid AND active`, sub).Scan(&e.role)
+		err := h.db.QueryRow(r.Context(), `SELECT role FROM users WHERE id = $1::uuid AND active
+			AND NOT (is_external AND valid_until IS NOT NULL AND valid_until < $2::date)`, sub, users.Today()).Scan(&e.role)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			if !errors.Is(err, context.Canceled) {
 				componentLog("auth").Error().Err(err).Msg("schnittstelle: konto nicht prüfbar")

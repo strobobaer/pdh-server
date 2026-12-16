@@ -149,8 +149,8 @@ func TestPageCommentKeysSammeltEinmal(t *testing.T) {
 // Ohne Kommentartabelle am Profil tut der Lauf nichts (kein Fehler).
 func TestImportCommentsOhneTabelleNichts(t *testing.T) {
 	r := &inboundRun{p: &Profile{KeyColumns: []string{"Nr"}}}
-	if err := r.importComments(context.Background(), nil, nil); err != nil {
-		t.Fatalf("importComments ohne Tabelle: %v", err)
+	if err := r.importAllComments(context.Background(), nil); err != nil {
+		t.Fatalf("importAllComments ohne Tabelle: %v", err)
 	}
 	if r.commentsIn != 0 {
 		t.Errorf("%d Kommentare übernommen, erwartet 0", r.commentsIn)
@@ -161,7 +161,7 @@ func TestImportCommentsOhneTabelleNichts(t *testing.T) {
 func TestImportCommentsNurBeiEinemSchluessel(t *testing.T) {
 	r := &inboundRun{p: &Profile{KeyColumns: []string{"A", "B"},
 		CommentTable: kommentarTabelle()}}
-	if err := r.importComments(context.Background(), nil, nil); err != nil {
-		t.Fatalf("importComments: %v", err)
+	if err := r.importAllComments(context.Background(), nil); err != nil {
+		t.Fatalf("importAllComments: %v", err)
 	}
 }

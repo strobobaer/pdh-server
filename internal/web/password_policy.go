@@ -84,6 +84,9 @@ func (h *Handler) pwChangeUser(r *http.Request) *users.User {
 	if err != nil || !u.Active {
 		return nil
 	}
+	if ok, _ := externalAllows(u, false); !ok {
+		return nil // Zeitarbeitskraft: inzwischen abgelaufen oder nur noch Karte
+	}
 	return u
 }
 
@@ -149,10 +152,10 @@ func (h *Handler) LoginChangePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: pwChangeCookie, Value: "", Path: "/login", MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: u.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "passwort-pflichtwechsel", "", u.ID, name, "")
-	http.Redirect(w, r, d.Next, http.StatusFound)
+	http.Redirect(w, r, h.afterLogin(r.Context(), u.ID, d.Next), http.StatusFound)
 }
 
 // UserRequirePasswordChangeWeb: POST /users/{id}/password-change – Wechsel bei der

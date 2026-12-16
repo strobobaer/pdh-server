@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"regexp"
 	"sort"
 	"strings"
@@ -21,25 +22,29 @@ import (
 // sich daher nie anmelden.
 const pdhSystemUserID = "00000000-0000-4000-8000-00000000d0d1"
 
+// pdhGuestUserID: Benutzer "Gast" (Migration 272) - Autor der Meldungen, die jemand ueber den Link des
+// Leitstands ohne Anmeldung eintraegt.
+const pdhGuestUserID = "00000000-0000-4000-8000-00000000d0d2"
+
 // recordModuleInfo: Anzeigename, Detail-URL und Titel-Ausdruck je Modul.
 type recordModuleInfo struct {
-	Label, Path, Table, TitleExpr, Icon string
+	Label, Path, Table, TitleExpr, Icon string // Icon leer bei Vorgangsarten: ihr Symbol steht im Register (recordModuleIcon)
 }
 
 var recordModules = map[string]recordModuleInfo{
-	"ticket":           {"Ticket", "/tickets/", "tickets", "title", "ti-ticket"},
-	"fault":            {"Störung", "/faults/", "faults", "title", "ti-alert-triangle"},
-	"task":             {"Aufgabe", "/tasks/", "tasks", "title", "ti-checkbox"},
-	"project":          {"Projekt", "/projects/", "projects", "name", "ti-briefcase"},
-	"maintenance_task": {"Wartung", "/maintenance/tasks/", "maintenance_tasks", "title", "ti-tool"},
+	"ticket":           {"Ticket", "/tickets/", "tickets", "title", ""},
+	"fault":            {"Störung", "/faults/", "faults", "title", ""},
+	"task":             {"Aufgabe", "/tasks/", "tasks", "title", ""},
+	"project":          {"Projekt", "/projects/", "projects", "name", ""},
+	"maintenance_task": {"Wartung", "/maintenance/tasks/", "maintenance_tasks", "title", ""},
 	"infrastructure":   {"Anlage", "/infrastructure/", "infrastructure", "name", "ti-building-factory-2"},
 	"part":             {"Ersatzteil", "/inventory/", "spare_parts", "part_number || ' · ' || name", "ti-package"},
 	"storage":          {"Lagerplatz", "/storage/", "storage_nodes", "name", "ti-building-warehouse"},
 	"business_partner": {"Hersteller/Lieferant", "/directory/", "business_partners", "name", "ti-building-store"},
-	"kvp":              {"KVP-Vorschlag", "/kvp/", "kvp_ideas", "'KVP-' || lpad(number::text, greatest(4, length(number::text)), '0') || ' · ' || title", "ti-bulb"},
+	"kvp":              {"KVP-Vorschlag", "/kvp/", "kvp_ideas", "'KVP-' || lpad(number::text, greatest(4, length(number::text)), '0') || ' · ' || title", ""},
 	"setup": {"Rüstzeit", "/setup/", "setup_times", `CASE WHEN kind = 'clean' THEN 'Ordnung & Sauberkeit RZ-' || lpad(number::text, greatest(4, length(number::text)), '0')
 		ELSE 'RZ-' || lpad(number::text, greatest(4, length(number::text)), '0') || ' · ' ||
-		COALESCE(NULLIF(button_name, ''), (SELECT sr.name FROM setup_reasons sr WHERE sr.id = reason_id), '') END`, "ti-arrows-exchange-2"},
+		COALESCE(NULLIF(button_name, ''), (SELECT sr.name FROM setup_reasons sr WHERE sr.id = reason_id), '') END`, ""},
 }
 
 // recordModuleOrder: feste Reihenfolge fuer Uebersichten.
@@ -269,7 +274,7 @@ func (h *Handler) ChangeTrackingMiddleware(next http.Handler) http.Handler {
 					fmt.Fprint(w, `{"data":{"status":"marked_for_deletion","message":"Stammdaten werden nicht direkt gelöscht – der Datensatz wurde zum Löschen vorgemerkt."}}`)
 					return
 				}
-				if !strings.HasPrefix(sub, "comments") && h.recordLocked(r.Context(), module, id) {
+				if !strings.HasPrefix(sub, "comments") && h.recordMasterLocked(r.Context(), module, id) {
 					msg := "Dieser Datensatz ist gesperrt und kann nicht geändert werden. Bitte zuerst entsperren."
 					if r.Header.Get("HX-Request") == "true" || strings.HasPrefix(r.URL.Path, "/api/") {
 						http.Error(w, msg, http.StatusLocked)
@@ -300,7 +305,8 @@ var changeFieldLabels = map[string]string{
 	"archived_at": "Archiv", "resolved_at": "Erledigt", "completed_at": "Abgeschlossen", "started_at": "Begonnen",
 	"type": "Art", "duration_min": "Dauer", "cost_center_id": "Kostenstelle", "no_parts_needed": "Keine Ersatzteile nötig",
 	"linked_fault_id": "Verknüpfte Störung", "linked_ticket_id": "Verknüpftes Ticket", "linked_task_id": "Verknüpfte Aufgabe",
-	"color": "Farbe",
+	"color":      "Farbe",
+	"wait_until": "Wiedervorlage", "wait_reason": "Wartegrund", "wait_notified": "",
 	// Begleitangaben zu archived_at (wer, wann zurückgeholt): keine eigene Zeile
 	"archived_by": "", "unarchived_at": "",
 }
@@ -445,6 +451,9 @@ func (h *Handler) changeRecipients(ctx context.Context, module, rec string) []st
 	switch module {
 	case "ticket", "fault", "maintenance_task":
 		q = fmt.Sprintf(`SELECT unnest(ARRAY[created_by, responsible_to, assigned_to]) FROM %s WHERE id = $1::uuid`, recordModules[module].Table)
+		if assignees.Supported(module) {
+			q += ` UNION SELECT user_id FROM record_assignees WHERE ref_type = '` + module + `' AND ref_id = $1::uuid`
+		}
 	case "task":
 		q = `SELECT unnest(ARRAY[created_by, responsible_to]) FROM tasks WHERE id = $1::uuid
 		     UNION SELECT user_id FROM task_assignees WHERE task_id = $1::uuid`
@@ -472,7 +481,7 @@ func (h *Handler) changeRecipients(ctx context.Context, module, rec string) []st
 			ids = append(ids, id)
 		}
 	}
-	return ids
+	return h.constructionRecipients(ctx, module, rec, ids)
 }
 
 func changeValue(v interface{}) string {
@@ -583,4 +592,13 @@ func truncateRunes(s string, n int) string {
 		return string(r)
 	}
 	return string(r[:n]) + "…"
+}
+
+// recordModuleIcon: Symbol eines Datensatz-Moduls für Listen wie „Bereinigung“. Vorgangsarten
+// haben hier keinen festen Wert, ihr Symbol steht im Register (recordIcon, /admin/icons).
+func recordModuleIcon(module string) string {
+	if mi, ok := recordModules[module]; ok && mi.Icon != "" {
+		return mi.Icon
+	}
+	return recordIcon(module)
 }

@@ -75,7 +75,7 @@
 {{end}}
 
 {{if .Edit}}{{$f := .Form}}
-<form method="post" action="/admin/server-config/ha/mirror" class="vp-form" style="margin-top:10px">
+<form method="post" action="/admin/server-config/ha/mirror" class="vp-form" style="margin-top:10px"{{if $.NewFrame}} data-settings-form="Ausfallschutz: Dateispiegelung"{{end}}>
   <div><label class="form-label"><input type="hidden" name="mirror_on" value="0"><input type="checkbox" name="mirror_on" value="1"{{if $f.On}} checked{{end}}> {{t "Dateien auf den zweiten Server spiegeln"}}</label></div>
   <div><label class="form-label"><input type="hidden" name="mirror_nextcloud" value="0"><input type="checkbox" name="mirror_nextcloud" value="1"{{if $f.Nextcloud}} checked{{end}}> {{t "Nextcloud mitnehmen"}}</label></div>
   <div><label class="form-label">{{t "Abstand des Abgleichs (s)"}}</label><input class="form-input" type="number" name="mirror_every_s" min="30" max="3600" value="{{$f.EveryS}}"></div>
@@ -85,7 +85,7 @@
   <div><label class="form-label">{{t "Bandbreite (KB/s, 0 = unbegrenzt)"}}</label><input class="form-input" type="number" name="mirror_bwlimit_kb" min="0" value="{{$f.BWLimitKB}}"></div>
   <div><label class="form-label">{{t "Nextcloud-Datenordner"}}</label><input class="form-input" name="nc_data_dir" value="{{$f.NCDataDir}}" placeholder="/srv/nextcloud/data" autocomplete="off"></div>
   <div><label class="form-label">{{t "Nextcloud-Programmordner"}}</label><input class="form-input" name="nc_app_dir" value="{{$f.NCAppDir}}" placeholder="/var/www/nextcloud" autocomplete="off"></div>
-  <div><button class="btn btn-primary ha-mirror-save" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button></div>
+  {{if not $.NewFrame}}<div><button class="btn btn-primary ha-mirror-save" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button></div>{{end}}
 </form>
 <p class="vp-hint">{{t "Mit „Nextcloud mitnehmen“ braucht es den Datenordner. Die Frist des letzten Abgleichs sollte 150 s nicht übersteigen."}}</p>
 {{else}}

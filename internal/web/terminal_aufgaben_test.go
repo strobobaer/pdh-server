@@ -381,7 +381,7 @@ func TestWorkKindsLabelled(t *testing.T) {
 
 // Die Folien stehen nicht im Zwischenspeicher des Geräts und entfallen offline wie Website-Folien.
 func TestWorkKindsNotCacheable(t *testing.T) {
-	src := []byte(readStatic(t, "../../web/static/terminal.js"))
+	src := slidePlayerSource(t) // showableIndex im Player, CACHEABLE_KINDS und cachePayload im Terminal
 	kinds := regexp.MustCompile(`var CACHEABLE_KINDS = [^\n]*`).Find(src)
 	if kinds == nil {
 		t.Fatal("CACHEABLE_KINDS nicht gefunden")
@@ -430,7 +430,7 @@ console.log(out.join('\n'));
 // Der Player setzt die Daten nur über textContent bzw. Textknoten ein, prüft Farben und begrenzt Zahlen; er zeigt
 // höchstens 14 Balken je Seite und blättert über einen Zeitgeber, der beim Neuzeichnen abgeräumt wird.
 func TestWorkPlayerSafe(t *testing.T) {
-	js := readStatic(t, "../../web/static/terminal.js")
+	js := string(slidePlayerSource(t))
 	i := strings.Index(js, "var drawTasks = function")
 	j := strings.Index(js, "var draw = function")
 	if i < 0 || j < i {

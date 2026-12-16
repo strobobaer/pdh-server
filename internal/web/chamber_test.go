@@ -10,8 +10,8 @@ func TestChamberTypeAndKinds(t *testing.T) {
 	if !ok || ty.Label != "Trockenkammer" || ty.Icon != "ti-temperature" {
 		t.Errorf("Typ Trockenkammer: %+v %v", ty, ok)
 	}
-	if infraTypeLabels["drying_chamber"] != "Trockenkammer" {
-		t.Error("Bezeichnung fehlt in infraTypeLabels")
+	if infraTypeLabel("drying_chamber") != "Trockenkammer" {
+		t.Error("Bezeichnung fehlt in infraTypes")
 	}
 	want := []string{"motor", "flap_motor", "heating_valve", "heating_pump", "door_roller", "door_seal"}
 	if len(chamberKinds) != len(want) {

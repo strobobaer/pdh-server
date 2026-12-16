@@ -12,10 +12,48 @@
     "isAdmin" .IsAdmin
     "userKey" .UserKey
     "icons" iconMap
+    "kinds" kindsBoot
+    "infraTypes" infraTypeLabelMap
+    "upload" uploadBoot
     "faultID" .FaultID
     "copilotConn" .CopilotConn
     "copilotRef" .CopilotRef
+    "saver" .Saver
     "t" (dict
+      "Haupt" (t "Haupt")
+      "nach vorn" (t "nach vorn")
+      "nach hinten" (t "nach hinten")
+      "entfernen" (t "entfernen")
+      "Höchstzahl erreicht" (t "Höchstzahl erreicht")
+      "Weitere Person hinzufügen …" (t "Weitere Person hinzufügen …")
+      "Person suchen …" (t "Person suchen …")
+      "Niemand gefunden" (t "Niemand gefunden")
+      "Offen" (t "Offen")
+      "Analysiert" (t "Analysiert")
+      "In Arbeit" (t "In Arbeit")
+      "Wartet" (t "Wartet")
+      "Warten" (t "Warten")
+      "Wiedervorlage am" (t "Wiedervorlage am")
+      "Schnellwahl" (t "Schnellwahl")
+      "Morgen" (t "Morgen")
+      "1 Woche" (t "1 Woche")
+      "2 Wochen" (t "2 Wochen")
+      "Worauf wird gewartet? (freiwillig)" (t "Worauf wird gewartet? (freiwillig)")
+      "Keine Verbindung – nicht gespeichert." (t "Keine Verbindung – nicht gespeichert.")
+      "Erledigt" (t "Erledigt")
+      "Geschlossen" (t "Geschlossen")
+      "Erkannt" (t "Erkannt")
+      "In Analyse" (t "In Analyse")
+      "Anstehend" (t "Anstehend")
+      "Niedrig" (t "Niedrig")
+      "Mittel" (t "Mittel")
+      "Hoch" (t "Hoch")
+      "Kritisch" (t "Kritisch")
+      "Kein Termin" (t "Kein Termin")
+      "überfällig" (t "überfällig")
+      "Ersteller" (t "Ersteller")
+      "Zuständig" (t "Zuständig")
+      "Ohne Zuständigen" (t "Ohne Zuständigen")
       " · Doppelklick öffnet" (t " · Doppelklick öffnet")
       "Abbrechen" (t "Abbrechen")
       "Noch nichts geöffnet" (t "Noch nichts geöffnet")
@@ -28,11 +66,20 @@
       "Rüstzeit" (t "Rüstzeit")
       "Projekt" (t "Projekt")
       "KVP" (t "KVP")
+      "KVP-Vorschlag" (t "KVP-Vorschlag")
+      "Stillstand" (t "Stillstand")
       "Absagen" (t "Absagen")
       "Als Firmenvorgabe gespeichert" (t "Als Firmenvorgabe gespeichert")
       "Bereiche ordnen" (t "Bereiche ordnen")
       "Änderungen speichern?" (t "Änderungen speichern?")
       "Verwerfen" (t "Verwerfen")
+      "Keine Änderungen zu speichern." (t "Keine Änderungen zu speichern.")
+      "Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil." (t "Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.")
+      "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?" (t "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?")
+      "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen." (t "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.")
+      "‚%s‘ hat einen eigenen Knopf." (t "‚%s‘ hat einen eigenen Knopf.")
+      "Speichern läuft …" (t "Speichern läuft …")
+      "Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist." (t "Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist.")
       "nicht gespeichert" (t "nicht gespeichert")
       "noch nicht gespeichert." (t "noch nicht gespeichert.")
       "Rückgängig" (t "Rückgängig")
@@ -43,6 +90,9 @@
       "Ohne Bestätigung werden die Eingaben verworfen." (t "Ohne Bestätigung werden die Eingaben verworfen.")
       "Zeit läuft." (t "Zeit läuft.")
       "Zeit stoppen" (t "Zeit stoppen")
+      "Einbauort" (t "Einbauort")
+      "Menge (freiwillig)" (t "Menge (freiwillig)")
+      "Diese Anlage steht schon in der Liste." (t "Diese Anlage steht schon in der Liste.")
       "Bitte neu anmelden" (t "Bitte neu anmelden")
       "Eingabe geändert" (t "Eingabe geändert")
       "Im Browser-Menü „App installieren“ wählen. Das geht nur über HTTPS mit gültigem Zertifikat." (t "Im Browser-Menü „App installieren“ wählen. Das geht nur über HTTPS mit gültigem Zertifikat.")
@@ -77,6 +127,10 @@
       "Alles stimmt. Inventur abschließen?" (t "Alles stimmt. Inventur abschließen?")
       "Bitte eine Menge eingeben (0 = nichts da)" (t "Bitte eine Menge eingeben (0 = nichts da)")
       "Breche ab …" (t "Breche ab …")
+      "Grund (mindestens 10 Zeichen):" (t "Grund (mindestens 10 Zeichen):")
+      "Zum Abbrechen bitte einen Grund angeben (mindestens 10 Zeichen)." (t "Zum Abbrechen bitte einen Grund angeben (mindestens 10 Zeichen).")
+      "Ich habe die von mir eingetragenen Mengen selbst gezählt." (t "Ich habe die von mir eingetragenen Mengen selbst gezählt.")
+      "Deine Zählung ist bestätigt." (t "Deine Zählung ist bestätigt.")
       "Der Lagerort auf dem Etikett gehört nicht zu dieser Inventur. Liegt das Teil wirklich hier, bitte die Teilenummer eingeben." (t "Der Lagerort auf dem Etikett gehört nicht zu dieser Inventur. Liegt das Teil wirklich hier, bitte die Teilenummer eingeben.")
       "Nicht zugeordnet: Das Etikett gehört zu einem anderen Lagerort (%s)." (t "Nicht zugeordnet: Das Etikett gehört zu einem anderen Lagerort (%s).")
       "Ergänzt: %s" (t "Ergänzt: %s")
@@ -109,7 +163,7 @@
       "Bitte mindestens ein Teil hinzufügen" (t "Bitte mindestens ein Teil hinzufügen")
       "Bitte die markierten Positionen prüfen" (t "Bitte die markierten Positionen prüfen")
       "Bitte den Vorgang oder die Anlage wählen" (t "Bitte den Vorgang oder die Anlage wählen")
-      "Buche …" (t "Buche …")
+      "Buche …" (t "Buche …") "– keine –" (t "– keine –") "von %s" (t "von %s") "unbestätigt" (t "unbestätigt") "Diesen Tag anzeigen" (t "Diesen Tag anzeigen") "Zu bestätigen – antippen zum Übernehmen" (t "Zu bestätigen – antippen zum Übernehmen") "offen" (t "offen") "Bestätigen" (t "Bestätigen") "Ablehnen" (t "Ablehnen") "Vorschlag ablehnen? Der Eintrag wird gelöscht – du warst nicht dabei." (t "Vorschlag ablehnen? Der Eintrag wird gelöscht – du warst nicht dabei.") "Vorschlag bestätigt." (t "Vorschlag bestätigt.") "Vorschlag abgelehnt." (t "Vorschlag abgelehnt.")
       "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen." (t "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.")
       "Die erste Buchung wird verworfen, falls sie noch nicht ausgeführt ist. Danach kannst du die Eingaben ändern und neu buchen." (t "Die erste Buchung wird verworfen, falls sie noch nicht ausgeführt ist. Danach kannst du die Eingaben ändern und neu buchen.")
       "Verwerfe die erste Buchung …" (t "Verwerfe die erste Buchung …")
@@ -131,20 +185,69 @@
       "Bisher" (t "Bisher")
       "Neu" (t "Neu")
       "Ziel suchen …" (t "Ziel suchen …")
+      "Neuen Eintrag anlegen" (t "Neuen Eintrag anlegen")
+      "Name des neuen Eintrags" (t "Name des neuen Eintrags")
+      "Bitte einen Namen eingeben" (t "Bitte einen Namen eingeben")
+      "Anlegen" (t "Anlegen")
+      "Nicht angelegt" (t "Nicht angelegt")
       "Nicht verschoben" (t "Nicht verschoben")
       "Verschiebe …" (t "Verschiebe …")
       "Verschoben." (t "Verschoben.")
       "ausgewählt" (t "ausgewählt")
       "Bitte ein Ziel wählen." (t "Bitte ein Ziel wählen.")
       "Keine Verbindung – nicht verschoben." (t "Keine Verbindung – nicht verschoben.")
+      "Der Eintrag ist hier nicht zu sehen." (t "Der Eintrag ist hier nicht zu sehen.")
+      "Dorthin lässt sich nicht verschieben." (t "Dorthin lässt sich nicht verschieben.")
+      "Keine Änderung zu speichern." (t "Keine Änderung zu speichern.")
+      "Keine Änderung zu verwerfen." (t "Keine Änderung zu verwerfen.")
+      "„%s“ kopiert." (t "„%s“ kopiert.")
+      "„%s“ ausgeschnitten." (t "„%s“ ausgeschnitten.")
+      "Zum Löschen vormerken" (t "Zum Löschen vormerken")
+      "Grund für die Löschvormerkung" (t "Grund für die Löschvormerkung")
+      "Vormerken" (t "Vormerken")
+      "Bitte einen Grund eintragen." (t "Bitte einen Grund eintragen.")
+      "Änderungen verwerfen?" (t "Änderungen verwerfen?")
+      "Erst einen Eintrag markieren." (t "Erst einen Eintrag markieren.")
+      "Zum Löschen vorgemerkt." (t "Zum Löschen vorgemerkt.")
       "Ergebnis unklar – der Stand wird neu geladen." (t "Ergebnis unklar – der Stand wird neu geladen.")
       "Der Assistent ist nicht geladen – bitte die Seite neu laden." (t "Der Assistent ist nicht geladen – bitte die Seite neu laden.")
       "Bitte neu anmelden." (t "Bitte neu anmelden.")
       "Gebucht." (t "Gebucht.")
+      "%d h" (t "%d h")
+      "%d min" (t "%d min")
+      "Beschreibung (Pflicht)" (t "Beschreibung (Pflicht)")
+      "Bis liegt vor Von" (t "Bis liegt vor Von")
+      "Bitte beschreiben, woran gearbeitet wurde." (t "Bitte beschreiben, woran gearbeitet wurde.")
+      "Bitte einen Eintrag aus der Liste wählen." (t "Bitte einen Eintrag aus der Liste wählen.")
+      "Buchung zurückgenommen." (t "Buchung zurückgenommen.")
+      "einer Buchung" (t "einer Buchung")
+      "frei" (t "frei")
+      "Frei – antippen zum Übernehmen" (t "Frei – antippen zum Übernehmen")
+      "Für IT-Geräte fehlt dir das Recht." (t "Für IT-Geräte fehlt dir das Recht.")
+      "Gebucht: %s" (t "Gebucht: %s")
+      "Gestern" (t "Gestern")
+      "Heute" (t "Heute")
+      "Kein freier Zeitraum mehr an diesem Tag." (t "Kein freier Zeitraum mehr an diesem Tag.")
+      "Kein Treffer – oben anders suchen oder „Sonstiges“ wählen." (t "Kein Treffer – oben anders suchen oder „Sonstiges“ wählen.")
+      "Keine Einträge an diesem Tag." (t "Keine Einträge an diesem Tag.")
+      "Tag wird geladen" (t "Tag wird geladen")
+      "An diesem Tag ist die Zeit umgestellt – Überschneidungen prüft der Server beim Buchen." (t "An diesem Tag ist die Zeit umgestellt – Überschneidungen prüft der Server beim Buchen.")
+      "läuft" (t "läuft")
+      "Meine offenen Vorgänge" (t "Meine offenen Vorgänge")
+      "Nächste Woche" (t "Nächste Woche")
+      "Nicht gebucht" (t "Nicht gebucht")
+      "Nicht geladen" (t "Nicht geladen")
+      "Notiz (optional)" (t "Notiz (optional)")
+      "seit" (t "seit")
+      "Terminal" (t "Terminal")
+      "Überschneidet sich mit %s. Bitte Zeit anpassen oder einen freien Zeitraum wählen." (t "Überschneidet sich mit %s. Bitte Zeit anpassen oder einen freien Zeitraum wählen.")
+      "Überschneidung" (t "Überschneidung")
+      "Vorige Woche" (t "Vorige Woche")
       "Zeit gestoppt und gebucht." (t "Zeit gestoppt und gebucht.")
       "Als Standard für alle gesetzt." (t "Als Standard für alle gesetzt.")
       "Dieser Leitstand wird der Standard-Leitstand für alle." (t "Dieser Leitstand wird der Standard-Leitstand für alle.")
       "Die jetzige Anordnung wird die Vorgabe der Firma. Wer seine Startseite schon angepasst hat, behält sie, bis er „Auf Vorgabe zurücksetzen“ drückt." (t "Die jetzige Anordnung wird die Vorgabe der Firma. Wer seine Startseite schon angepasst hat, behält sie, bis er „Auf Vorgabe zurücksetzen“ drückt.")
+      "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt." (t "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.")
       "Wie Firmenvorgabe" (t "Wie Firmenvorgabe")
       "Nach oben" (t "Nach oben")
       "Nach unten" (t "Nach unten")
@@ -160,6 +263,7 @@
       "Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden." (t "Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden.")
       "Was möchtest du tun?" (t "Was möchtest du tun?")
       "Keine Treffer" (t "Keine Treffer")
+      "%s – im Bau, kein Zugang" (t "%s – im Bau, kein Zugang")
       "Suchen (Strg+K)" (t "Suchen (Strg+K)")
       "Reiter" (t "Reiter")
       "Diesen Reiter gibt es hier nicht." (t "Diesen Reiter gibt es hier nicht.")
@@ -172,6 +276,14 @@
       "Zurück zur Liste" (t "Zurück zur Liste")
       "Die Kurzansicht konnte nicht geladen werden." (t "Die Kurzansicht konnte nicht geladen werden.")
       "Lädt …" (t "Lädt …")
+      "Die Meldungen konnten nicht geladen werden." (t "Die Meldungen konnten nicht geladen werden.")
+      "Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden." (t "Keine Antwort erhalten – die Meldung ist vielleicht schon gespeichert. Bitte den Stand neu laden.")
+      "Die Meldung wurde nicht gespeichert – bitte gleich noch einmal versuchen." (t "Die Meldung wurde nicht gespeichert – bitte gleich noch einmal versuchen.")
+      "Stand neu laden" (t "Stand neu laden")
+      "Neu" (t "Neu")
+      "Vorgänge gewählt" (t "Vorgänge gewählt")
+      "Öffnen" (t "Öffnen")
+      "Meldungen des Vorgangs" (t "Meldungen des Vorgangs")
       "Keine Meldungen" (t "Keine Meldungen")
       "Update läuft – PDH ist gleich kurz weg" (t "Update läuft – PDH ist gleich kurz weg")
       "Automatische Wartung in %s min" (t "Automatische Wartung in %s min")
@@ -215,6 +327,25 @@
       "Keine Ersatzteile verwendet" (t "Keine Ersatzteile verwendet")
       "Noch keine Ersatzteile reserviert" (t "Noch keine Ersatzteile reserviert")
       "Fehler beim Laden" (t "Fehler beim Laden")
+      "Bildschirmschoner" (t "Bildschirmschoner")
+      "Live-Anzeige nach Neuladen wieder aktiv" (t "Live-Anzeige nach Neuladen wieder aktiv")
+      "PDH nicht erreichbar – gesperrt" (t "PDH nicht erreichbar – gesperrt")
+      "Für diese Anmeldung ist kein Bildschirmschoner möglich. Bitte neu anmelden." (t "Für diese Anmeldung ist kein Bildschirmschoner möglich. Bitte neu anmelden.")
+      "Neu anmelden" (t "Neu anmelden")
+      "Grafana-Folien zeigt der Bildschirmschoner nicht." (t "Grafana-Folien zeigt der Bildschirmschoner nicht.")
+      "Im Bau" (t "Im Bau")
+      "im Bau, kein Zugang" (t "im Bau, kein Zugang")
+      "Datei zu groß (%s MB) – höchstens %s MB je Datei." (t "Datei zu groß (%s MB) – höchstens %s MB je Datei.")
+      "Zusammen zu groß (%s MB) – höchstens %s MB auf einmal." (t "Zusammen zu groß (%s MB) – höchstens %s MB auf einmal.")
+      "Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB." (t "Die Datei ist zu groß für den Server – höchstens %s MB je Datei, zusammen höchstens %s MB.")
+      "Die Datei ist für den Server zu groß. Bitte kleiner speichern oder den Administrator bitten, die Grenze zu erhöhen." (t "Die Datei ist für den Server zu groß. Bitte kleiner speichern oder den Administrator bitten, die Grenze zu erhöhen.")
+      "Die Dateien wurden nicht angehängt, weil du inzwischen in einen anderen Chat gewechselt hast." (t "Die Dateien wurden nicht angehängt, weil du inzwischen in einen anderen Chat gewechselt hast.")
+      "Bereit" (t "Bereit")
+      "Keine Fehler" (t "Keine Fehler")
+      "Bilder werden verkleinert …" (t "Bilder werden verkleinert …")
+      "Bilder verkleinert" (t "Bilder verkleinert")
+      "Nicht hochgeladen, weil zu groß: %s" (t "Nicht hochgeladen, weil zu groß: %s")
+      "Upload fehlgeschlagen" (t "Upload fehlgeschlagen") "Hier nicht abgelegt" (t "Hier nicht abgelegt")
     )}}</script>
 <script>
 window.PDH_BOOT = JSON.parse(document.getElementById('pdh-boot').textContent);
@@ -253,11 +384,12 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
 })();
 </script>
 <script src="{{vendorURL "htmx/htmx.min.js"}}"></script>
+{{/* Bildschirmschoner: im Kopf, damit die Hülle um EventSource auch Ströme der Seiten-Skripte erfasst */}}<script src="{{uiURL "pdh-saver.js"}}"></script>
 {{template "request-once-script"}}
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "tokens.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh.css"}}">
-<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">{{doneTint}}
 <style id="pdh-theme">{{.Brand.ThemeCSS}}</style>
 {{template "timeline-style" .Brand.Timeline}}
 {{with .Look.FontHref}}<link rel="stylesheet" id="pdh-font" href="{{.}}">{{end}}
@@ -436,14 +568,28 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
 </footer>{{end}}
 {{/* Skripte am Seitenende samt Block "scripts" der Seiten */}}
 {{define "ui-scripts"}}<script src="{{uiURL "pdh-app.js"}}"></script>
+<script src="{{uiURL "pdh-image.js"}}"></script>
 <script src="{{uiURL "pdh-viewer.js"}}"></script>
 <script src="{{uiURL "pdh-tree-drag.js"}}"></script>
+<script src="{{uiURL "pdh-select-add.js"}}"></script>
+<script src="{{uiURL "pdh-team.js"}}"></script>
+<script src="{{uiURL "pdh-assignees.js"}}"></script>
+<script src="{{uiURL "pdh-wait.js"}}"></script>
 <script src="{{uiURL "pdh-board.js"}}"></script>
 <script src="{{uiURL "pdh-list.js"}}"></script>
+<script src="{{uiURL "pdh-protocol.js"}}"></script>
 <script src="{{uiURL "pdh-book.js"}}"></script>
 <script src="{{uiURL "pdh-stocktake.js"}}"></script>
+<script src="{{uiURL "pdh-gauges.js"}}"></script>
+<script src="{{uiURL "pdh-lab.js"}}"></script>
+<script src="{{uiURL "pdh-usespart.js"}}"></script>
+<script src="{{uiURL "pdh-usedin.js"}}"></script>
 <script src="{{uiURL "pdh-sync-rules.js"}}"></script>
+<script src="{{uiURL "pdh-cfd.js"}}"></script>
+<script src="{{uiURL "pdh-svu.js"}}"></script>
+<script src="{{uiURL "pdh-ssh.js"}}"></script>
 <script src="{{uiURL "pdh-proposal.js"}}"></script>
+<script src="{{uiURL "pdh-camera.js"}}"></script>
 {{if and .CanChat (ne .Page "chat")}}
 <script src="{{uiURL "pdh-chat-sidebar.js"}}"></script>
 {{end}}
@@ -460,10 +606,12 @@ document.addEventListener('click', function(e){
 </script>
 <script src="{{uiURL "pdh-reservation.js"}}"></script>
 <script src="{{uiURL "pdh-material.js"}}"></script>
+<script src="{{uiURL "pdh-viewport.js"}}"></script>
 {{block "scripts" .}}{{end}}
 <script src="{{uiURL "pdh-live-translate.js"}}"></script>
 
 <script src="{{uiURL "pdh-maint-band.js"}}"></script>
+<script src="{{uiURL "pdh-live.js"}}"></script>
 
 {{if .PushEnabled}}
 <!-- Push-Benachrichtigungen (push.go, /sw.js): Geraet anmelden und „Anlage steht“-Alarm im Vollbild -->

@@ -94,7 +94,6 @@ func (e *arEnv) cleanup() {
 	for _, q := range []string{
 		`DELETE FROM record_history WHERE ref_id IN (SELECT id FROM tasks WHERE created_by = $1::uuid)`,
 		`DELETE FROM task_pending_parts WHERE task_id IN (SELECT id FROM tasks WHERE created_by = $1::uuid)`,
-		`DELETE FROM stock_movements WHERE part_id IN (SELECT id FROM spare_parts WHERE created_by = $1::uuid)`,
 		`DELETE FROM task_actions WHERE task_id IN (SELECT id FROM tasks WHERE created_by = $1::uuid)`,
 		`DELETE FROM tasks WHERE created_by = $1::uuid`,
 		`DELETE FROM spare_part_stock WHERE part_id IN (SELECT id FROM spare_parts WHERE created_by = $1::uuid)`,
@@ -159,7 +158,7 @@ func TestResolveTwiceRefused(t *testing.T) {
 	if ok, err := e.svc.ResolveFrom(e.ctx, id, "resolved", "Dritte", "", e.uid, true); ok || err != nil {
 		t.Fatalf("ResolveFrom auf erledigter Aufgabe: ok=%v err=%v", ok, err)
 	}
-	if err := e.svc.repo.resolveFrom(e.ctx, id, "", "x", "", true); !errors.Is(err, ErrAlreadyClosed) {
+	if err := e.svc.repo.resolveFrom(e.ctx, id, "", "x", "", "", true); !errors.Is(err, ErrAlreadyClosed) {
 		t.Fatalf("bedingtes Abschluss-Update: %v", err)
 	}
 	var moves int

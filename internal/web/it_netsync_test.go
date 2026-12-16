@@ -251,6 +251,10 @@ func newITNetRunEnv(t *testing.T) (*Handler, *pgxpool.Pool, string, *fakeUnifiAP
 	for _, k := range []string{keyITNetUnifiOn, keyITNetLastErr, keyITNetLastRun, keyITNetLastCount} {
 		k, old := k, h.appSetting(ctx, k, "")
 		t.Cleanup(func() { _ = h.setAppSetting(context.Background(), k, old) })
+		// Start ohne Reste: ein früherer Fehlerhinweis in der Datenbank ließe den ersten Lauf als zweiten gelten.
+		if err := h.setAppSetting(ctx, k, ""); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := h.setAppSetting(ctx, keyITNetUnifiOn, "1"); err != nil {
 		t.Fatal(err)

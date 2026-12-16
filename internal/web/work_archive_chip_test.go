@@ -50,7 +50,7 @@ func newChipFx(t *testing.T) *chipFx {
 		t.Helper()
 		resolved := "NULL"
 		if status == "resolved" || status == "closed" {
-			resolved = "now() - interval '1 day'"
+			resolved = "now() - interval '2 days'" // älter als 24 h: nicht mehr in der offenen Liste
 		}
 		tid := id(`INSERT INTO tickets (title, priority, status, created_by, infrastructure_id, resolved_at, archived_at)
 			VALUES ($1 || ' ' || $2::text, 'medium', $3, $4::uuid, $5::uuid, `+resolved+`, `+archived+`) RETURNING id::text`,

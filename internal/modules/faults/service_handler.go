@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
+	"pdh/internal/core/feedtext"
 	"sort"
 	"strings"
 	"time"
@@ -72,8 +74,30 @@ func SetLinker(l *synclink.Linker) {
 }
 
 func (s *Service) Create(ctx context.Context, in *CreateFaultInput, userID string) (*Fault, error) {
+	var ids []string
+	if len(in.Assignees) > 0 {
+		var err error
+		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {
+			return nil, err
+		}
+		if len(ids) > 0 {
+			in.AssignedTo = &ids[0]
+		}
+	}
 	f := s.newFault(ctx, in, userID)
-	if err := s.repo.Create(ctx, f); err != nil {
+	if len(ids) > 1 {
+		// Vorgang und Liste in einer Transaktion: bei einem Fehler bleibt nichts Halbes zurück,
+		// das beim erneuten Senden doppelt angelegt würde.
+		if err := pgx.BeginFunc(ctx, s.repo.db, func(tx pgx.Tx) error {
+			if err := s.repo.CreateTx(ctx, tx, f); err != nil {
+				return err
+			}
+			_, err := assignees.Set(ctx, tx, assignees.Fault, f.ID, ids, userID)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+	} else if err := s.repo.Create(ctx, f); err != nil {
 		return f, err
 	}
 	s.AfterCreate(f)
@@ -133,7 +157,13 @@ func (s *Service) newFault(ctx context.Context, in *CreateFaultInput, userID str
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*Fault, error) {
-	return s.repo.GetByID(ctx, id)
+	f, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return f, err
+	}
+	m, err := assignees.Load(ctx, s.repo.db, assignees.Fault, []string{f.ID})
+	f.Assignees = m[f.ID]
+	return f, err
 }
 
 func (s *Service) List(ctx context.Context, status FaultStatus) ([]*Fault, error) {
@@ -248,8 +278,15 @@ var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu 
 // zusätzlich im Status „from“). Sonst errStatusChanged (from gesetzt) bzw.
 // ErrAlreadyClosed und nichts geschrieben. Archiviert wird nach der Frist im Tageslauf.
 func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	// eine im Lesebereich eingetragene Lösung/Ursache bleibt: Lösung wird angehängt, eine leere
+	// Ursache lässt die eingetragene stehen (die Zeile ist dabei gesperrt)
+	resolution, err := feedtext.ResolutionForClose(ctx, tx, "faults", id, userID, resolution)
+	if err != nil {
+		return err
+	}
 	tag, err := tx.Exec(ctx,
-		`UPDATE faults SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$4,
+		`UPDATE faults SET status='resolved', resolution=$1,
+		root_cause=CASE WHEN btrim($2::text) = '' THEN root_cause ELSE $2::text END, no_parts_needed=$4,
 		resolved_at=NOW(), updated_at=NOW()
 		WHERE id=$3 AND status::text NOT IN ('resolved', 'closed') AND ($5::text = '' OR status::text = $5::text)`,
 		resolution, rootCause, id, noPartsNeeded, from)
@@ -471,7 +508,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	fault, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+		code := http.StatusInternalServerError
+		if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
+			code = http.StatusBadRequest
+		}
+		response.Error(w, code, err.Error())
 		return
 	}
 	response.JSON(w, http.StatusCreated, fault)

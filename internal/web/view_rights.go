@@ -54,8 +54,8 @@ const msgRecordNotVisible = "Keine Berechtigung: Diesen Vorgang darfst du nicht 
 // involvedSource: Tabelle und Beteiligungs-Bedingung eines Typs mit Ansichtsrecht.
 func involvedSource(refType string) (table, cond string, ok bool) {
 	switch refAlias(refType) {
-	case "project":
-		return scopeTables["project"].table, scopeTables["project"].people, true
+	case "project": // samt Mitgliederliste (project_members, nur Sicht), dieselbe Bedingung wie die Abteilungssicht
+		return scopeTables["project"].table, scopeTables["project"].sight(), true
 	case "kvp":
 		return "kvp_ideas", kvpPeopleCond, true
 	case "it_asset": // IT-Assets: Beteiligte (it_perm.go)
@@ -120,6 +120,28 @@ func (h *Handler) viewDepartments(ctx context.Context, refType, id string) ([]st
 	if h.viewDeptErr != nil {
 		return nil, h.viewDeptErr
 	}
+	if q := recordDeptQuery(refAlias(refType)); q != "" && (refAlias(refType) == labOrderRef || refAlias(refType) == labPlanRef) {
+		// Labor: die beim Anlegen festgehaltene Abteilung (dept_ids), nie die der Anlage
+		if h.db == nil {
+			return nil, errViewNoDB
+		}
+		rows, err := h.db.Query(ctx, q, id)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var d string
+			if err := rows.Scan(&d); err != nil {
+				return nil, err
+			}
+			if d != "" {
+				out = append(out, d)
+			}
+		}
+		return out, rows.Err()
+	}
 	src, ok := recordDeptSource[refAlias(refType)]
 	if !ok {
 		// "part" und "storage" stehen seit 0.82.100 nicht in recordDeptSource (eigene Sichten,
@@ -161,6 +183,9 @@ func (h *Handler) allRecordDepartments(ctx context.Context, refType string) (map
 		return nil, h.viewDeptErr
 	}
 	out := map[string][]string{}
+	if a := refAlias(refType); a == labOrderRef || a == labPlanRef { // Labor: Sicht nur über dept_ids (labOrderVisibleSQL)
+		return nil, errViewDeptUnsupported
+	}
 	src, ok := recordDeptSource[refAlias(refType)]
 	if !ok {
 		if refAlias(refType) == "part" || refAlias(refType) == "storage" { // wie viewDepartments
@@ -209,19 +234,30 @@ func (h *Handler) viewMode(r *http.Request, perm string) (all bool, depts []stri
 	return all, depts, true
 }
 
-// canViewRec: darf die angemeldete Person diesen Datensatz sehen? Typen ohne
-// Ansichtsrecht: immer ja. Ohne angemeldeten Benutzer: nein.
+// canViewRec: darf die angemeldete Person diesen Datensatz sehen? Datensätze an einer Anlage im
+// Bau nur für Mitglieder (recordLocked, auch für bisher Beteiligte). Sonst: Typen ohne
+// Ansichtsrecht immer ja; ohne angemeldeten Benutzer nein.
 func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 	refType = refAlias(refType)
 	perm, ok := viewRights[refType]
 	if !ok {
-		return true
+		if !constructionLockable(refType) {
+			return true
+		}
+		uid, role := "", ""
+		if u := getUser(r); u != nil {
+			uid, role = u.ID, string(u.Role)
+		}
+		return !h.recordLocked(r.Context(), uid, role, refType, id)
 	}
 	if !bareUUIDRe.MatchString(id) {
 		return false
 	}
 	u := getUser(r)
 	if u == nil || u.ID == "" {
+		return false
+	}
+	if h.recordLocked(r.Context(), u.ID, string(u.Role), refType, id) {
 		return false
 	}
 	if all, depts, _ := h.viewMode(r, perm); all {
@@ -238,9 +274,9 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 
 // canViewRecAs: wie canViewRec für eine Person, die nicht aus der Web-Anmeldung kommt
 // (Schnittstelle, Absender einer Chat-Nachricht). Nicht ladbare oder deaktivierte Personen
-// sehen nichts. Typen ohne Ansichtsrecht: immer ja.
+// sehen nichts. Typen ohne Ansichtsrecht, die keine Anlage im Bau sperren kann: immer ja.
 func (h *Handler) canViewRecAs(ctx context.Context, uid, refType, id string) bool {
-	if _, ok := viewRights[refAlias(refType)]; !ok {
+	if _, ok := viewRights[refAlias(refType)]; !ok && !constructionLockable(refType) {
 		return true
 	}
 	if uid == "" || (h.users == nil && h.userByIDFn == nil) {

@@ -15,6 +15,8 @@ const TerminalDownloadURL = "https://github.com/strobobaer/hmi-kiosk-pi/releases
 func TemplateFuncs() template.FuncMap {
 	m := template.FuncMap{
 		"appVersion": pdh.Version,
+		// Farbton für Erledigtes im Seitenkopf (done_tint.go)
+		"doneTint": doneTintStyle,
 		// Adresse der Symbol-Stildatei mit Version und Kennung (iconcss.go)
 		"iconCSSHref": iconCSSHref,
 		// Hauptdatei, Nachlade-Skript und Rest-Datei fuer den Seitenkopf (iconcss.go)
@@ -23,15 +25,17 @@ func TemplateFuncs() template.FuncMap {
 		"vendorURL":    vendorURL,
 		"uiURL":        uiURL, // eigene Oberfläche: /vendor/<Version>/ui/<Datei> (ui_assets.go)
 		"css":          templateCSS,
-		"grafanaColor": grafanaColorCSS,  // Kachelfarbe Statistik (grafana.go)
-		"dwBgColors":   dwBgColorList,    // Hintergrund der Startseiten-Kacheln (dashboard_widgets.go)
-		"quickAreas":   quickAreaChoices, // Bereiche für das Widget Schnellstart (quickstart.go)
-		"gridCard":     gridTemplateCard, // leere Kachel für die Rastervorlage (widget_grid.go)
+		"grafanaColor": grafanaColorCSS,   // Kachelfarbe Statistik (grafana.go)
+		"dwBgColors":   dwBgColorList,     // Hintergrund der Startseiten-Kacheln (dashboard_widgets.go)
+		"quickAreas":   quickAreaChoices,  // Bereiche für das Widget Schnellstart (quickstart.go)
+		"gridCard":     gridTemplateCard,  // leere Kachel für die Rastervorlage (widget_grid.go)
 		"obOptions":    obligationOptions, // Auswahllisten der Angaben je Art im Reiter „Prüfungen & Nachweise“
 		"dict":         templateDict,
-		"list":         templateList,
-		"safeJS":       templateJS,
-		"hasPrefix":    strings.HasPrefix,
+		// Typen einer Typgruppe mit Leerzeichen (Anlagen-Picker data-infra-types, infra_type_groups.go)
+		"infraGroupTypes": infraGroupTypes,
+		"list":            templateList,
+		"safeJS":          templateJS,
+		"hasPrefix":       strings.HasPrefix,
 		// Download-Seite der Terminal-Software (Link auf Terminal-Seiten)
 		"terminalDownloadURL": func() string { return TerminalDownloadURL },
 		"join":                strings.Join,
@@ -41,6 +45,15 @@ func TemplateFuncs() template.FuncMap {
 		"icon": iconClass,
 		// alle änderbaren Symbole als Map – für Skripte (window.PDH_ICONS)
 		"iconMap": iconMapAll,
+		// Symbol und Bezeichnung je Vorgangsart – für PDH_BOOT.kinds (record_symbols.go)
+		"kindsBoot": kindsBoot,
+		// Grenzen für das Verkleinern von Fotos vor dem Hochladen – für PDH_BOOT.upload (upload_limits.go)
+		"uploadBoot": uploadBoot,
+		// Symbol einer Vorgangsart (Modul) aus dem Register – für Vorlagen (record_symbols.go)
+		"kindIcon": recordIcon,
+		// Verweis auf einen KVP-Vorschlag mit den Filtern der Liste (kvp_tree.go)
+		"kvpDetailURL": kvpDetailURL,
+		"kvpBriefURL":  kvpBriefURL,
 	}
 	for k, v := range i18nFuncs() { // t, lang, langs (Sprache wird je Ausgabe gebunden)
 		m[k] = v

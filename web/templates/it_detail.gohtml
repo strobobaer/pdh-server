@@ -114,6 +114,12 @@
   </div>
 
   <div>
+    <!-- Gebuchte Zeit: Summe gesamt und Einzelbuchungen (time_target.go) -->
+    <div class="card" id="it-timebook">
+      <div class="card-title"><span><i class="ti ti-clock-hour-4"></i> Gebuchte Zeit</span></div>
+      <div class="tt-wrap tt-card" hx-get="/time/ziel/it/{{.Asset.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div>
+    </div>
+
     <!-- Bearbeiten -->
     <div class="card">
       <div class="card-title">Bearbeiten</div>
@@ -150,8 +156,8 @@
           </div>
         </div>
         <div class="grid2" style="gap:10px">
-          {{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "it-edit-manufacturer-id" "Value" .Asset.ManufacturerID "LegacyValue" .Asset.Manufacturer)}}
-          {{template "directory-picker" (dict "Label" "Lieferant" "TargetID" "it-edit-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" .SupplierID)}}
+          {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Hersteller" "TargetID" "it-edit-manufacturer-id" "Value" .Asset.ManufacturerID "LegacyValue" .Asset.Manufacturer)}}
+          {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant" "TargetID" "it-edit-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" .SupplierID)}}
           <div class="form-group">
             <label class="form-label">Modell</label>
             <input name="model" class="form-input" value="{{.Asset.Model}}">

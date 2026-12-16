@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/internal/core/timecheck"
 )
 
 // Core → Kostenstellen (/core/costcenters): Dashboard (Stunden je Kostenstelle
@@ -93,10 +94,6 @@ func costCenterBack(w http.ResponseWriter, r *http.Request, tab, msg string, err
 	http.Redirect(w, r, "/core/costcenters?"+q.Encode(), http.StatusSeeOther)
 }
 
-// timeCostCenterSQL: Kostenstelle einer Zeitbuchung – direkt, über die
-// Tätigkeit oder über die gebuchte Anlage.
-const timeCostCenterSQL = `COALESCE(te.cost_center_id, a.cost_center_id, i.cost_center_id)`
-
 // CostCentersPage: GET /core/costcenters?tab=&year=
 func (h *Handler) CostCentersPage(w http.ResponseWriter, r *http.Request) {
 	if !h.canManageCostCenters(r) {
@@ -122,7 +119,7 @@ func (h *Handler) CostCentersPage(w http.ResponseWriter, r *http.Request) {
 	}
 	from := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
 	to := from.AddDate(1, 0, 0)
-	rows, err := h.loadCostCenters(ctx, d.ShowInactive, from, to)
+	rows, err := h.loadCostCenters(ctx, h.requestScope(r), d.ShowInactive, from, to)
 	if err != nil {
 		d.Err = friendlyDBError(err)
 	}
@@ -136,18 +133,22 @@ func (h *Handler) CostCentersPage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "core_costcenters", d)
 }
 
-func (h *Handler) loadCostCenters(ctx context.Context, inactive bool, from, to time.Time) ([]ccRow, error) {
+func (h *Handler) loadCostCenters(ctx context.Context, sc *deptScope, inactive bool, from, to time.Time) ([]ccRow, error) {
+	// offene Tickets und Störungen: nur die, die die Person sehen darf (Abteilung, Bau-Sperre)
+	tcond, targs := sightSQL(sc, "ticket", "t", 1)
+	fcond, fargs := sightSQL(sc, "fault", "f", 1+len(targs))
+	args := append(append([]any{inactive}, targs...), fargs...)
 	rows, err := h.db.Query(ctx, `
 		SELECT c.id::text, c.number, c.name, COALESCE(c.description,''), COALESCE(c.parent_id::text,''),
 			COALESCE(c.responsible_id::text,''), COALESCE(NULLIF(TRIM(COALESCE(u.first_name,'')||' '||COALESCE(u.last_name,'')),''), u.username, ''),
 			c.active,
 			(SELECT COUNT(*) FROM cost_activities x WHERE x.cost_center_id = c.id AND x.active),
 			(SELECT COUNT(*) FROM infrastructure i WHERE i.cost_center_id = c.id AND i.active),
-			(SELECT COUNT(*) FROM tickets t WHERE t.cost_center_id = c.id AND t.status::text NOT IN ('resolved','closed'))
-			+ (SELECT COUNT(*) FROM faults f WHERE f.cost_center_id = c.id AND f.status::text NOT IN ('resolved','closed'))
+			(SELECT COUNT(*) FROM tickets t WHERE t.cost_center_id = c.id AND t.status::text NOT IN ('resolved','closed')`+tcond+`)
+			+ (SELECT COUNT(*) FROM faults f WHERE f.cost_center_id = c.id AND f.status::text NOT IN ('resolved','closed')`+fcond+`)
 		FROM cost_centers c LEFT JOIN users u ON u.id = c.responsible_id
 		WHERE $1 OR c.active
-		ORDER BY c.number`, inactive)
+		ORDER BY c.number`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -166,17 +167,14 @@ func (h *Handler) loadCostCenters(ctx context.Context, inactive bool, from, to t
 	trows, err := h.db.Query(ctx, `
 		SELECT `+timeCostCenterSQL+`::text, SUM(COALESCE(te.duration_min,0))::int
 		FROM time_entries te
-		LEFT JOIN cost_activities a ON a.id = te.activity_id
-		LEFT JOIN infrastructure i ON i.id = te.infrastructure_id
 		WHERE te.started_at >= $1 AND te.started_at < $2 AND NOT COALESCE(te.pending,false)
-		  AND `+timeCostCenterSQL+` IS NOT NULL
 		GROUP BY 1`, from, to)
 	if err == nil {
 		for trows.Next() {
-			var id string
+			var id *string // NULL = ohne Kostenstelle
 			var m int
-			if trows.Scan(&id, &m) == nil {
-				mins[id] = m
+			if trows.Scan(&id, &m) == nil && id != nil {
+				mins[*id] = m
 			}
 		}
 		trows.Close()
@@ -259,13 +257,12 @@ func ccBars(items []ccBar, values []int) []ccBar {
 
 func (h *Handler) fillCostDashboard(ctx context.Context, d *CostCentersPageData, from, to time.Time) {
 	var withCC, without int
+	// die Regel nur einmal je Buchung auswerten
 	_ = h.db.QueryRow(ctx, `
-		SELECT COALESCE(SUM(COALESCE(te.duration_min,0)) FILTER (WHERE `+timeCostCenterSQL+` IS NOT NULL),0)::int,
-		       COALESCE(SUM(COALESCE(te.duration_min,0)) FILTER (WHERE `+timeCostCenterSQL+` IS NULL),0)::int
-		FROM time_entries te
-		LEFT JOIN cost_activities a ON a.id = te.activity_id
-		LEFT JOIN infrastructure i ON i.id = te.infrastructure_id
-		WHERE te.started_at >= $1 AND te.started_at < $2 AND NOT COALESCE(te.pending,false)`, from, to).Scan(&withCC, &without)
+		SELECT COALESCE(SUM(x.m) FILTER (WHERE x.cc IS NOT NULL),0)::int,
+		       COALESCE(SUM(x.m) FILTER (WHERE x.cc IS NULL),0)::int
+		FROM (SELECT COALESCE(te.duration_min,0) AS m, `+timeCostCenterSQL+` AS cc FROM time_entries te
+			WHERE te.started_at >= $1 AND te.started_at < $2 AND NOT COALESCE(te.pending,false) OFFSET 0) x`, from, to).Scan(&withCC, &without)
 	costDashboard(d, withCC, without)
 }
 
@@ -488,11 +485,14 @@ func (h *Handler) CostActivityActionWeb(w http.ResponseWriter, r *http.Request) 
 
 // ── Zeiterfassung: Auswahl „Tätigkeit“ ───────────────────────
 
-type activityOption struct{ ID, Label string }
+type activityOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
 
 type activityGroup struct {
-	Label string
-	Items []activityOption
+	Label string           `json:"label"`
+	Items []activityOption `json:"items"`
 }
 
 // activityGroups: aktive Tätigkeiten, zuerst die für alle, dann je Kostenstelle.
@@ -535,12 +535,9 @@ func (h *Handler) setTimeActivity(ctx context.Context, entryID, activityID strin
 }
 
 // setTimeActivityQ: wie setTimeActivity, auch innerhalb einer Transaktion (Terminal).
+// Das SQL liegt bei der Schreibstelle der Zeiterfassung (timecheck.SetActivity).
 func setTimeActivityQ(ctx context.Context, q execQ, entryID, activityID string) error {
-	_, err := q.Exec(ctx, `UPDATE time_entries te SET activity_id = $2::uuid,
-		cost_center_id = COALESCE((SELECT cost_center_id FROM cost_activities WHERE id = $2::uuid),
-		                          (SELECT cost_center_id FROM infrastructure WHERE id = te.infrastructure_id))
-		WHERE te.id = $1::uuid`, entryID, nullIfEmpty(activityID))
-	return err
+	return timecheck.SetActivity(ctx, q, entryID, activityID)
 }
 
 // timeActivityNames: Tätigkeit je Zeitbuchung (für die Liste).

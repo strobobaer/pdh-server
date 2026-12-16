@@ -18,6 +18,7 @@ type createPerson struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	Department string `json:"department"`
+	Other      bool   `json:"other,omitempty"` // nicht zur Instandhaltung (team.go)
 }
 
 type createGroup struct {
@@ -80,6 +81,11 @@ func (h *Handler) CreateOptionsWeb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		rows.Close()
+	}
+	if members, err := h.teamMembers(ctx, h.completionDepartments(ctx)); err == nil {
+		for i := range out.People {
+			out.People[i].Other = !members[out.People[i].ID]
+		}
 	}
 	for _, g := range h.loadGroups(ctx) {
 		out.Groups = append(out.Groups, createGroup{ID: g.ID, Name: g.Name, Department: g.DepartmentName, Members: len(g.MemberNames)})

@@ -87,9 +87,7 @@
 </div>
 {{end}}
 
-{{define "wa-filter"}}
-{{$a := .}}{{$k := .Kind}}
-  {{if not $k.NoPrio}}
+{{define "wa-prio"}}{{$k := .Kind}}{{if not $k.NoPrio}}
   <select name="prio" class="form-input" onchange="this.form.submit()" aria-label="{{if eq $k.Key "fault"}}Schweregrad{{else}}Priorität{{end}}">
     <option value="">{{if eq $k.Key "fault"}}Jeder Schweregrad{{else}}Jede Priorität{{end}}</option>
     <option value="critical" {{if eq .Prio "critical"}}selected{{end}}>kritisch</option>
@@ -97,7 +95,11 @@
     <option value="medium" {{if eq .Prio "medium"}}selected{{end}}>mittel</option>
     <option value="low" {{if eq .Prio "low"}}selected{{end}}>niedrig</option>
   </select>
-  {{end}}
+  {{end}}{{end}}
+
+{{define "wa-filter"}}
+{{$a := .}}{{$k := .Kind}}
+  {{template "wa-prio" .}}
   {{/* Anlage aus dem Infrastruktur-Baum (mit Unteranlagen); Auswahl schickt den Filter ab */}}
   {{if .TreeMode}}<input type="hidden" name="infra" value="{{.Infra}}">{{else}}{{template "infra-tree-picker" (dict "Compact" true "Submit" true "TargetID" (printf "wa-filter-infra-%s" $k.Key) "SelectedLabelID" (printf "wa-filter-infra-%s-label" $k.Key) "Label" (t "Anlage") "Name" "infra" "Value" .Infra "SelectedLabel" .InfraLabel)}}{{end}}
   {{if eq $k.Key "task"}}
@@ -110,35 +112,72 @@
 
 {{/* Eine Zeile der Liste – dieselbe in der flachen Tabelle und in den Gruppen.
      (dict "C" workCard "K" workKind "T" TreeMode) – mit T ohne Vorschau (hx-*) und mit
-     data-col an den abwählbaren Spalten (pdh-list.js). */}}
+     data-col an den abwählbaren Spalten (pdh-list.js). Mit "A" (Erledigt/Archiv) steht
+     statt des Termins, wann abgeschlossen wurde. Erledigtes: Klasse is-done, ohne
+     Aktionen für Offene. */}}
+{{/* Wartet (wait.go): Wiedervorlage bzw. „ohne Wiedervorlage“, ab dem Termin die gelbe Marke */}}{{define "wait-flag"}}{{if .WaitText}}{{if .WaitDue}}<span class="wait-mark"><i class="ti ti-hourglass" aria-hidden="true"></i> {{t "Wiedervorlage fällig"}}</span> {{end}}<span class="wait-note"{{with .WaitReason}} title="{{.}}"{{end}}>{{.WaitText}}</span>{{end}}{{end}}
 {{define "wa-row"}}
-{{$c := .C}}{{$k := .K}}{{$t := .T}}
-{{if $t}}<tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}" data-wa-row="{{$c.ID}}" data-wa-brief="/work/{{$k.Key}}/{{$c.ID}}/brief" data-wa-detail="{{$k.Detail}}{{$c.ID}}" tabindex="0" aria-expanded="false">{{/* Baum-Modus (0.82.99): Klick klappt die Kurzansicht auf (pdh-tree.js), Knöpfe im Menüband */}}{{else}}<tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}" data-rx data-rx-title="{{$c.Title}}" data-rx-desc="{{$c.Description}}"
-    data-rx-view="{{$k.Detail}}{{$c.ID}}" data-rx-edit="{{$k.Detail}}{{$c.ID}}"{{if not $k.NoCompletion}} data-rx-done="{{$k.Key}}:{{$c.ID}}" data-rx-done-label="{{$k.DoLabel}}" data-rx-done-icon="{{$k.DoIcon}}"{{end}}>{{end}}
+{{$c := .C}}{{$k := .K}}{{$t := .T}}{{$arch := .A}}
+{{if $t}}<tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}{{if $c.Done}}{{if or $c.Overdue $c.New}} {{end}}is-done{{end}}" data-wa-row="{{$c.ID}}" data-wa-brief="/work/{{$k.Key}}/{{$c.ID}}/brief" data-wa-detail="{{$k.Detail}}{{$c.ID}}" tabindex="0" aria-expanded="false">{{/* Baum-Modus (0.82.99): Klick klappt die Kurzansicht auf (pdh-tree.js), Knöpfe im Menüband */}}{{else}}<tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}{{if $c.Done}}is-done{{end}}" data-rx data-rx-title="{{$c.Title}}" data-rx-desc="{{$c.Description}}{{with $c.RootCause}}
+Ursache: {{.}}{{end}}{{with $c.Resolution}}
+Lösung: {{.}}{{end}}"
+    data-rx-view="{{$k.Detail}}{{$c.ID}}" data-rx-edit="{{$k.Detail}}{{$c.ID}}"{{if not (or $k.NoCompletion $c.Done $arch)}} data-rx-done="{{$k.Key}}:{{$c.ID}}" data-rx-done-label="{{$k.DoLabel}}" data-rx-done-icon="{{$k.DoIcon}}"{{end}}>{{end}}
   <td><div class="wa-main">
     {{/* Entwurf 11.10: ganz oben Anlage (Infrastruktur) und Prioritaet, darunter Titel und Zeit. */}}
     <div class="rec-sub wa-row-top">{{if not $k.NoPrio}}<span class="act-dot {{$c.PriorityDot}}" title="Prioritaet: {{$c.PriorityLabel}}"></span>{{end}}{{if $c.InfraPath}}<span class="wa-row-infra" title="{{$c.InfraPath}}">{{$c.InfraPath}}</span>{{end}}{{with $c.Origin}} <span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span>{{end}}</div>
-    <div class="wa-title">{{if $t}}<a class="wa-title-link" href="{{$k.Detail}}{{$c.ID}}">{{$c.Title}}</a>{{else}}<a class="wa-title-link" href="{{$k.Detail}}{{$c.ID}}" hx-get="/work/{{$k.Key}}/{{$c.ID}}/peek" hx-target="#wa-peek" hx-swap="innerHTML" hx-push-url="false" title="Vorschau rechts">{{$c.Title}}</a>{{end}}</div>
-    <div class="rec-sub">{{if $c.ProjectName}}<i class="ti ti-timeline"></i> {{$c.ProjectName}} · {{end}}{{$c.CreatedAgo}}</div></div></td>
+    <div class="wa-title">{{if or $t $arch}}<a class="wa-title-link" href="{{$k.Detail}}{{$c.ID}}">{{$c.Title}}</a>{{else}}<a class="wa-title-link" href="{{$k.Detail}}{{$c.ID}}" hx-get="/work/{{$k.Key}}/{{$c.ID}}/peek" hx-target="#wa-peek" hx-swap="innerHTML" hx-push-url="false" title="Vorschau rechts">{{$c.Title}}</a>{{end}}</div>
+    <div class="rec-sub">{{if $c.ProjectName}}<i class="ti {{kindIcon "project"}}"></i> {{$c.ProjectName}} · {{end}}{{$c.CreatedAgo}}</div>{{with $c.RootCause}}<div class="rec-sub wa-last" title="{{.}}"><b>Ursache:</b> {{.}}</div>{{end}}{{with $c.Resolution}}<div class="rec-sub wa-last" title="{{.}}"><b>Lösung:</b> {{.}}</div>{{end}}{{with $c.Last}}<div class="rec-sub wa-last" title="{{.Text}}"><span class="wa-last-meta"><b>{{t .Kind}}</b> · {{.When}} · {{.Who}}:</span> {{.Text}}</div>{{end}}</div></td>
   <td{{if $t}} data-col="who"{{end}} style="font-size:12px">{{if $c.Who}}{{$c.Who}}{{else}}<span style="color:var(--amber)"><i class="ti ti-inbox"></i> niemand</span>{{end}}</td>
   <td{{if $t}} data-col="status"{{end}}><span class="badge {{$c.StatusClass}}">{{$c.StatusLabel}}</span></td>
   {{if not $k.NoPrio}}<td{{if $t}} data-col="prio"{{end}}><span class="badge {{$c.PriorityClass}}">{{$c.PriorityLabel}}</span></td>{{end}}
-  {{if not $k.NoDue}}<td{{if $t}} data-col="due"{{end}} style="font-size:12px;white-space:nowrap">{{if $c.Due}}<span class="{{if $c.Overdue}}mt-red{{end}}">{{$c.Due}}</span>{{else}}<span class="mt-muted">–</span>{{end}}</td>{{end}}
-  {{if $k.DoPath}}<template class="rx-more"><form method="post" action="{{$k.DoURL $c.ID}}"><button type="submit" class="btn btn-small cw-finish"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button></form></template>{{end}}
+  {{if $arch}}<td{{if $t}} data-col="closed"{{end}} style="font-size:12px;white-space:nowrap">{{if $c.Closed}}{{$c.Closed}}{{else}}<span class="mt-muted">–</span>{{end}}</td>{{else if not $k.NoDue}}<td{{if $t}} data-col="due"{{end}} style="font-size:12px;white-space:nowrap">{{if $c.Due}}<span class="{{if $c.Overdue}}mt-red{{end}}">{{$c.Due}}</span>{{else}}<span class="mt-muted">–</span>{{end}}{{if $c.WaitText}}<br>{{template "wait-flag" $c}}{{end}}</td>{{end}}
+  {{if and $k.DoPath (not $c.Done) (not $arch)}}<template class="rx-more"><form method="post" action="{{$k.DoURL $c.ID}}"><button type="submit" class="btn btn-small cw-finish"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button></form></template>{{end}}
 </tr>
 {{end}}
 
-{{define "wa-items"}}
-{{$a := .}}{{$k := .Kind}}
-<script>
+{{define "wa-grp-script"}}<script>
 // Gruppenkopf klappt die Zeilen seiner Gruppe zu (Entwurf 5.3: aufklappbar).
 function waToggleGroup(btn){
   var set = btn.closest('tbody.wa-grp-set'); if(!set) return;
   var closed = set.classList.toggle('wa-closed');
   btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
 }
-</script>
-<div class="wa-split">
+</script>{{end}}
+
+{{define "wa-grp-switch"}}<span class="wa-grp-switch" role="group" aria-label="Gruppieren">
+    <a class="wa-grp-btn{{if not .Group}} on{{end}}" href="{{.GroupFlatURL}}" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
+    <a class="wa-grp-btn{{if eq .Group "infra"}} on{{end}}" href="{{.GroupInfraURL}}" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
+  </span>{{end}}
+
+{{/* Die Tabelle der offenen Liste und von „Erledigt“/„Archiv“.
+     (dict "W" workArea "Items" []workCard "Groups" []workGroup "A" Erledigt/Archiv) */}}
+{{define "wa-table"}}{{$a := .W}}{{$k := $a.Kind}}{{$arch := .A}}{{$nodue := and $k.NoDue (not $arch)}}<table class="wa-table"{{if $a.TreeMode}} data-list-cols="work-{{$k.Key}}"{{end}}>
+    <thead><tr><th>{{$k.Label}}</th><th{{if $a.TreeMode}} data-col="who"{{end}}>Zuständig</th><th{{if $a.TreeMode}} data-col="status"{{end}}>Status</th>{{if not $k.NoPrio}}<th{{if $a.TreeMode}} data-col="prio"{{end}}>{{if eq $k.Key "fault"}}Schweregrad{{else}}Priorität{{end}}</th>{{end}}{{if $arch}}<th{{if $a.TreeMode}} data-col="closed"{{end}}>{{if or (eq $k.Key "ticket") (eq $k.Key "fault")}}Gelöst am{{else}}Erledigt am{{end}}</th>{{else if not $k.NoDue}}<th{{if $a.TreeMode}} data-col="due"{{end}}>Termin</th>{{end}}</tr></thead>
+    {{if .Groups}}
+    {{range .Groups}}
+    {{/* Eine Gruppe je tbody: der Kopf klappt genau ihre Zeilen zu (Entwurf 5.3). */}}
+    <tbody class="wa-grp-set">
+    <tr class="wa-grp"><th colspan="{{if and $k.NoPrio $nodue}}3{{else if or $k.NoPrio $nodue}}4{{else}}5{{end}}" style="padding-left:calc(8px + {{.Pad}}px)">
+      <button type="button" class="wa-grp-toggle" aria-expanded="true" title="Gruppe zu- oder aufklappen" onclick="waToggleGroup(this)"><i class="ti ti-chevron-down"></i></button>
+      <i class="ti {{if .Icon}}{{.Icon}}{{else}}ti-building-factory-2{{end}}"></i> <b>{{.Path}}</b>
+      {{if .URL}}<a class="wa-grp-n" href="{{.URL}}" title="Nur diese Anlage zeigen">{{.Count}} <i class="ti ti-filter"></i></a>{{else}}<span class="wa-grp-n">{{.Count}}</span>{{end}}
+    </th></tr>
+    {{range .Items}}{{template "wa-row" (dict "C" . "K" $k "T" $a.TreeMode "A" $arch)}}{{end}}
+    </tbody>
+    {{end}}
+    {{else}}
+    <tbody>
+    {{range .Items}}{{template "wa-row" (dict "C" . "K" $k "T" $a.TreeMode "A" $arch)}}{{else}}
+    <tr><td colspan="{{if and $k.NoPrio $nodue}}3{{else if or $k.NoPrio $nodue}}4{{else}}5{{end}}" style="text-align:center;color:var(--muted);padding:24px">Keine {{$k.Plural}} für diesen Filter.</td></tr>
+    {{end}}
+    </tbody>
+    {{end}}
+  </table>{{end}}
+
+{{define "wa-items"}}
+{{$a := .}}{{$k := .Kind}}
+{{template "wa-grp-script"}}
+<div class="wa-split{{if and (not .TreeMode) (not .InfraTree)}} wa-notree{{end}}">
 {{if not .TreeMode}}{{if .InfraTree}}<aside class="wa-tree" aria-label="Anlagen">
   <div class="wa-tree-head"><i class="ti ti-building-factory-2"></i> Anlagen</div>
   <a class="wa-tree-row{{if not .Infra}} on{{end}}" href="{{.AllURL}}"><i class="ti ti-list"></i> <span class="n">Alle Anlagen</span></a>
@@ -152,34 +191,10 @@ function waToggleGroup(btn){
   {{if not .TreeMode}}<button class="btn" type="submit" aria-label="Suchen"><i class="ti ti-search"></i></button>{{end}}
   {{if .Filtered}}<a class="btn" href="{{$k.Base}}?tab=items&amp;chip={{.Chip}}"><i class="ti ti-x"></i> Zurücksetzen</a>{{end}}
   {{template "category-filter-slot" (dict "Module" $k.Module)}}
-  <span class="wa-grp-switch" role="group" aria-label="Gruppieren">
-    <a class="wa-grp-btn{{if not .Group}} on{{end}}" href="{{.GroupFlatURL}}" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
-    <a class="wa-grp-btn{{if eq .Group "infra"}} on{{end}}" href="{{.GroupInfraURL}}" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
-  </span>
+  {{template "wa-grp-switch" .}}
 </form>
 <div class="card" style="padding:0;margin-top:8px">
-  <table class="wa-table"{{if .TreeMode}} data-list-cols="work-{{$k.Key}}"{{end}}>
-    <thead><tr><th>{{$k.Label}}</th><th{{if .TreeMode}} data-col="who"{{end}}>Zuständig</th><th{{if .TreeMode}} data-col="status"{{end}}>Status</th>{{if not $k.NoPrio}}<th{{if .TreeMode}} data-col="prio"{{end}}>{{if eq $k.Key "fault"}}Schweregrad{{else}}Priorität{{end}}</th>{{end}}{{if not $k.NoDue}}<th{{if .TreeMode}} data-col="due"{{end}}>Termin</th>{{end}}</tr></thead>
-    {{if .Groups}}
-    {{range .Groups}}
-    {{/* Eine Gruppe je tbody: der Kopf klappt genau ihre Zeilen zu (Entwurf 5.3). */}}
-    <tbody class="wa-grp-set">
-    <tr class="wa-grp"><th colspan="{{if and $k.NoPrio $k.NoDue}}3{{else if or $k.NoPrio $k.NoDue}}4{{else}}5{{end}}" style="padding-left:calc(8px + {{.Pad}}px)">
-      <button type="button" class="wa-grp-toggle" aria-expanded="true" title="Gruppe zu- oder aufklappen" onclick="waToggleGroup(this)"><i class="ti ti-chevron-down"></i></button>
-      <i class="ti {{if .Icon}}{{.Icon}}{{else}}ti-building-factory-2{{end}}"></i> <b>{{.Path}}</b>
-      {{if .URL}}<a class="wa-grp-n" href="{{.URL}}" title="Nur diese Anlage zeigen">{{.Count}} <i class="ti ti-filter"></i></a>{{else}}<span class="wa-grp-n">{{.Count}}</span>{{end}}
-    </th></tr>
-    {{range .Items}}{{template "wa-row" (dict "C" . "K" $k "T" $a.TreeMode)}}{{end}}
-    </tbody>
-    {{end}}
-    {{else}}
-    <tbody>
-    {{range .Items}}{{template "wa-row" (dict "C" . "K" $k "T" $a.TreeMode)}}{{else}}
-    <tr><td colspan="{{if and $k.NoPrio $k.NoDue}}3{{else if or $k.NoPrio $k.NoDue}}4{{else}}5{{end}}" style="text-align:center;color:var(--muted);padding:24px">Keine {{$k.Plural}} für diesen Filter.</td></tr>
-    {{end}}
-    </tbody>
-    {{end}}
-  </table>
+  {{template "wa-table" (dict "W" . "Items" .Items "Groups" .Groups "A" false)}}
 </div>
 </div>
 </div>
@@ -189,37 +204,25 @@ function waToggleGroup(btn){
      Archiv (.Chip "archive": archiviert, nur lesen) – dieselbe Liste, workArchiveRows. */}}
 {{define "wa-archive"}}
 {{$a := .}}{{$k := .Kind}}
-<form class="mt-arch-filter" method="get" action="{{$k.Base}}">
+{{template "wa-grp-script"}}
+<form class="mt-filter" method="get" action="{{$k.Base}}">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="{{.Chip}}">
-  <input type="search" name="q" class="form-input mt-arch-q" value="{{.Archive.Q}}" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  {{if .Group}}<input type="hidden" name="group" value="{{.Group}}">{{end}}
+  <input type="search" name="q" class="form-input wa-q" value="{{.Archive.Q}}" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
+  {{template "wa-prio" .}}
   {{template "infra-tree-picker" (dict "Compact" true "TargetID" (printf "wa-arch-infra-%s" $k.Key) "SelectedLabelID" (printf "wa-arch-infra-%s-label" $k.Key) "Label" (t "Anlage") "Name" "infra" "Value" .Archive.Infra "SelectedLabel" .InfraLabel)}}
   <label class="mt-arch-date">von <input type="date" name="from" class="form-input" value="{{.Archive.From}}"></label>
   <label class="mt-arch-date">bis <input type="date" name="to" class="form-input" value="{{.Archive.To}}"></label>
   {{if .Project}}<input type="hidden" name="project" value="{{.Project}}">{{end}}
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
   {{if .Archive.Filtered}}<a class="btn" href="{{$k.Base}}?tab=items&amp;chip={{.Chip}}"><i class="ti ti-x"></i> Zurücksetzen</a>{{end}}
+  {{template "category-filter-slot" (dict "Module" $k.Module)}}
+  {{template "wa-grp-switch" .}}
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">{{if eq .Chip "done"}}{{t "%d erledigt, noch nicht archiviert" .Archive.Total}}{{else}}{{t "%d archiviert" .Archive.Total}}{{end}}{{if .Archive.Filtered}} (gefiltert){{end}}</p>
+<p class="rec-sub" style="margin:8px 0">{{if eq .Chip "done"}}{{t "%d erledigt, noch nicht archiviert" .Archive.Total}}{{else}}{{t "%d archiviert" .Archive.Total}}{{end}}{{if .Archive.Filtered}} (gefiltert){{end}}</p>
 {{if .Archive.Rows}}
 <div class="card" style="padding:0">
-  {{range .Archive.Rows}}
-  <div class="mt-done">
-    <div class="mt-done-row" data-rx data-rx-title="{{.Title}}" data-rx-view="{{$k.Detail}}{{.ID}}" data-rx-edit="{{$k.Detail}}{{.ID}}">
-      <i class="ti {{if eq .Status "closed"}}ti-lock{{else}}ti-circle-check{{end}}" style="font-size:18px;color:var(--green)"></i>
-      <div class="mt-done-main">
-        <b>{{.Title}}</b>
-        <small>{{if .InfraName}}{{.InfraName}} · {{end}}{{if .ProjectName}}{{.ProjectName}} · {{end}}{{.StatusLabel}} {{.Closed}}{{if .Who}} · <i class="ti ti-user"></i> {{.Who}}{{end}}</small>
-      </div>
-      {{if not $k.NoPrio}}<div class="mt-done-flags"><span class="badge {{.PriorityClass}}">{{.Priority}}</span></div>{{end}}
-    </div>
-    {{if or .Resolution .RootCause}}
-    <details><summary>Lösung &amp; Ursache</summary>
-      {{if .RootCause}}<div class="res"><b>Ursache:</b> {{.RootCause}}</div>{{end}}
-      {{if .Resolution}}<div class="res"><b>Lösung:</b> {{.Resolution}}</div>{{end}}
-    </details>
-    {{end}}
-  </div>
-  {{end}}
+  {{template "wa-table" (dict "W" . "Items" .Archive.Rows "Groups" .Archive.Groups "A" true)}}
 </div>
 {{if gt .Archive.Pages 1}}
 <nav class="mt-arch-pages" aria-label="Seiten">
@@ -266,7 +269,7 @@ function waToggleGroup(btn){
       <a href="{{$k.Detail}}{{.ID}}" class="wa-card-link"{{if .Movable}} draggable="false"{{end}}>
         <div class="rec-sub">{{if not $k.NoPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{if .InfraName}} · {{end}}{{end}}{{.InfraName}}{{with .Origin}} <span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span>{{end}}</div>
         <div class="t">{{.Title}}</div>
-        <div class="rec-sub"><i class="ti ti-user"></i> {{if .Who}}{{.Who}}{{else}}<span style="color:var(--amber)">niemand</span>{{end}}{{if .Due}} · <span {{if .Overdue}}style="color:var(--red)"{{end}}>bis {{.Due}}</span>{{end}}</div>
+        <div class="rec-sub"><i class="ti ti-user"></i> {{if .Who}}{{.Who}}{{else}}<span style="color:var(--amber)">niemand</span>{{end}}{{if .Due}} · <span {{if .Overdue}}style="color:var(--red)"{{end}}>bis {{.Due}}</span>{{end}}</div>{{if .WaitText}}<div class="rec-sub wait-line">{{template "wait-flag" .}}</div>{{end}}
       </a>
       </div>
       {{if $k.DoPath}}<form method="post" action="{{$k.DoURL .ID}}"><button type="submit" class="btn btn-small cw-finish"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button></form>{{else}}<button type="button" class="btn btn-small cw-finish" onclick="pdhComplete('{{$k.Key}}','{{.ID}}')"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button>{{end}}
@@ -278,7 +281,7 @@ function waToggleGroup(btn){
   <div class="col wa-done-col" data-col="done" data-label="Erledigt">
     <div class="ch"><i class="ti ti-circle-check"></i> Erledigt <b class="wa-col-n" data-more="0">{{len .RecentDone}}</b><div class="rec-sub">letzte 7 Tage</div></div>
     {{range .RecentDone}}
-    <a class="kvp-card" href="{{$k.Detail}}{{.ID}}"><div class="t">{{.Title}}</div><div class="rec-sub">{{if .InfraName}}{{.InfraName}} · {{end}}{{.StatusLabel}} {{.Due}}</div></a>
+    <a class="kvp-card is-done" href="{{$k.Detail}}{{.ID}}"><div class="t">{{.Title}}</div><div class="rec-sub">{{if .InfraName}}{{.InfraName}} · {{end}}{{.StatusLabel}} {{.Due}}</div></a>
     {{end}}<div class="rec-sub wa-empty" style="padding:8px"{{if .RecentDone}} hidden{{end}}>–</div>
   </div>
 </div>
@@ -305,7 +308,7 @@ function waToggleGroup(btn){
     </form>
     {{else}}<p style="font-size:13px">Standard-Frist: <b>{{.DueDays}} Tage</b> nach Anlage.</p>
     {{if not $k.NoArchive}}<p style="font-size:13px">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}: <b>{{.ArchiveDays}}</b></p>{{end}}{{end}}
-    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“.{{if not $k.NoArchive}} Erledigte {{$k.Plural}} wandern nach der eingestellten Zahl von Tagen automatisch ins Archiv und lassen sich dort mit dem Recht „aus dem Archiv zurückholen“ wieder öffnen.{{end}}</p>
+    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“. Der Wert gilt für die ganze Firma, darum muss das Recht überall gelten, nicht nur in einer Abteilung.{{if not $k.NoArchive}} Erledigte {{$k.Plural}} wandern nach der eingestellten Zahl von Tagen automatisch ins Archiv und lassen sich dort mit dem Recht „aus dem Archiv zurückholen“ wieder öffnen.{{end}}</p>
     {{end}}
     {{if not $k.NoBroker}}
     <div class="card-title" style="margin-top:14px"><span><i class="ti ti-inbox"></i> Broker für {{$k.Plural}}</span></div>
@@ -430,6 +433,10 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 @media (max-width:600px){.wa-sel{min-width:32px;min-height:32px}.wa-sel input{width:22px;height:22px}.wa-bulk .form-input{max-width:none;flex:1 1 100%}}
 .wa-done-col{opacity:.85}.wa-peek{display:none}
 @media (min-width:1400px){.wa-split{grid-template-columns:230px minmax(0,1fr) 340px}.wa-peek{display:block;position:sticky;top:8px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);padding:14px}}
+/* Ohne Anlagenbaum (kein Vorgang mit Anlage) bekommt die Liste die ganze Breite, nicht die Baumspalte. */
+.wa-split.wa-notree{grid-template-columns:minmax(0,1fr)}
+/* Die Vorschau steht im HTML vor der Liste: ohne order bekäme sie die breite Mitte und die Liste nur 340 px. */
+@media (min-width:1400px){.wa-split>.wa-peek{order:2}.wa-split.wa-notree{grid-template-columns:minmax(0,1fr) 340px}}
 .wa-peek-empty{font-size:12.5px;color:var(--muted);display:flex;gap:8px;align-items:flex-start}
 .wa-peek-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .wa-peek-kind{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted)}
@@ -504,9 +511,9 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
      (dict "Module" "ticket" "ID" …) */}}
 {{define "work-upload-buttons"}}
 <div style="display:flex;gap:8px;flex-wrap:wrap">
-  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
-  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
-  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="{{.Module}}" data-id="{{.ID}}" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
 </div>
 {{end}}
 

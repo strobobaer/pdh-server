@@ -568,6 +568,9 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 	} else {
 		p.CommentRules = nil
 	}
+	if p.CommentTable != nil {
+		p.CommentTable.ReadOnly = !allowWrite // ohne Schreiberlaubnis: nur lesen
+	}
 
 	// Rückmeldung (0.82.109): nur, wenn die Vorlage sie nennt – ältere Vorlagen lassen
 	// sie, wie sie ist. Ohne „Schreiben erlaubt“ wird sie ausgeschaltet übernommen

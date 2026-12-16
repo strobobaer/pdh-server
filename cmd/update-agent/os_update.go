@@ -31,11 +31,12 @@ import (
 
 // Besitzer der gemeinsamen Sperre; die Meldung an den Anwender nennt den Besitzer.
 const (
-	lockOS      = "Betriebssystem-Update"
-	lockOSCheck = "Betriebssystem-Prüfung"
-	lockPDH     = "PDH-Update"
-	lockESPHome = "ESPHome-Einrichtung"
-	lockNet     = "Netzwerk-Änderung"
+	lockOS          = "Betriebssystem-Update"
+	lockOSCheck     = "Betriebssystem-Prüfung"
+	lockPDH         = "PDH-Update"
+	lockESPHome     = "ESPHome-Einrichtung"
+	lockNet         = "Netzwerk-Änderung"
+	lockCloudflared = "cloudflared-Update"
 )
 
 // osActions: einzige Aktionen, die der Agent an das Skript weitergibt.
@@ -188,6 +189,8 @@ func lockBusyMsg(owner string) string {
 		return "Die ESPHome-Einrichtung läuft – bitte danach erneut versuchen"
 	case lockNet:
 		return "Eine Netzwerk-Änderung läuft – bitte danach erneut versuchen"
+	case lockCloudflared:
+		return "Ein cloudflared-Update läuft – bitte danach erneut versuchen"
 	}
 	return "Ein anderer Auftrag läuft – bitte danach erneut versuchen"
 }
@@ -202,10 +205,11 @@ func newLockBusy(owner string) *lockBusyError {
 	return &lockBusyError{Owner: owner, Msg: lockBusyMsg(owner)}
 }
 
-// lockShort: Besitzer, die die Sperre nur kurz halten (Prüfung, ESPHome-Einrichtung, Netz-Änderung) –
+// lockShort: Besitzer, die die Sperre nur kurz halten (Prüfung, ESPHome-Einrichtung, Netz-Änderung,
+// cloudflared-Update) –
 // das Wartungsfenster und das Verbund-Update warten darauf; ein laufender Auftrag dauert zu lange.
 func lockShort(owner string) bool {
-	return owner == "" || owner == lockOSCheck || owner == lockESPHome || owner == lockNet
+	return owner == "" || owner == lockOSCheck || owner == lockESPHome || owner == lockNet || owner == lockCloudflared
 }
 
 // ── Zustand ───────────────────────────────────────────────────────────────
@@ -318,46 +322,9 @@ func (a *updateAgent) osExecUnit(ctx context.Context, action, unit string) ([]by
 	if unit == "" {
 		unit = a.osNewUnit(action)
 	}
-	// Kein „--pipe“: die Ausgabe der Einheit geht in eine Datei, nie über eine Pipe an den Agenten.
-	// So hängt apt nicht am Agenten (Neustart oder Absturz des Agenten kappt keine Pipe, SIGPIPE
-	// trifft apt/dpkg nie) und eine Frist des Aufrufs wird nicht von offenen Pipes aufgehalten.
-	dir := a.osOutDirPath()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("Ausgabeordner %s: %w", dir, err)
-	}
-	_ = os.Chmod(dir, 0o700)
-	a.osCleanOutDir(dir)
-	outFile := a.osOutFile(unit)
-	_ = os.Remove(outFile)
-	cmd := a.osCommand("systemd-run", "--wait", "--collect", "--quiet",
-		"--unit="+unit,
-		"-p", "StandardOutput=append:"+outFile, "-p", "StandardError=inherit",
-		osScriptPath, action)
-	cmd.Stdout, cmd.Stderr = nil, nil
-	cmd.WaitDelay = osWaitDelay
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case err := <-done:
-		return a.osTakeOutput(outFile), err
-	case <-ctx.Done():
-		// nur der systemd-run-Aufruf endet; die Einheit läuft zu Ende (apt nie halb abbrechen)
-		_ = cmd.Process.Kill()
-		select {
-		case <-done:
-		case <-time.After(osWaitDelay + 5*time.Second):
-			// der Aufruf kehrt nicht zurück: nicht darauf warten, die Einheit entscheidet
-		}
-		actx, acancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer acancel()
-		if a.osUnitIsActive(actx, unit) {
-			return osReadTail(outFile), &osUnitRunning{Unit: unit, Action: action} // Datei bleibt: die Einheit schreibt noch
-		}
-		return a.osTakeOutput(outFile), fmt.Errorf("Zeitüberschreitung: %w", ctx.Err())
-	}
+	// Kein „--pipe“, Ausgabe in eine Datei: siehe execUnit (unit_exec.go).
+	return a.execUnit(ctx, unitCall{Unit: unit, OutFile: a.osOutFile(unit), Label: action, Timeout: timeout,
+		Argv: []string{osScriptPath, action}})
 }
 
 const (
@@ -387,22 +354,6 @@ func (a *updateAgent) osTakeOutput(path string) []byte {
 	return b
 }
 
-// osCleanOutDir entfernt alte Ausgabedateien (Reste von Einheiten, die ohne Aufräumen endeten).
-func (a *updateAgent) osCleanOutDir(dir string) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasPrefix(e.Name(), "pdh-os-") || !strings.HasSuffix(e.Name(), ".out") {
-			continue
-		}
-		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > osOutKeepTime {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
-		}
-	}
-}
-
 // osUnitRunning: der Aufruf wurde abgebrochen (Zeit, Abbruch), die Einheit läuft aber noch.
 // Wer die Sperre hält, gibt sie erst frei, wenn die Einheit beendet ist (osWaitUnit).
 type osUnitRunning struct{ Unit, Action string }
@@ -420,19 +371,7 @@ func (a *updateAgent) osUnitIsActive(ctx context.Context, unit string) bool {
 
 // osWaitUnit gibt die Sperre erst frei, wenn die Einheit nicht mehr läuft (im Hintergrund).
 func (a *updateAgent) osWaitUnit(unit string, release func()) {
-	go func() {
-		defer release()
-		for {
-			a.sleepFn()(10 * time.Second)
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			active := a.osUnitIsActive(ctx, unit)
-			cancel()
-			if !active {
-				_ = os.Remove(a.osOutFile(unit))
-				return
-			}
-		}
-	}()
+	a.waitUnit(unit, a.osOutFile(unit), release)
 }
 
 var osExitRe = regexp.MustCompile(`exit status (\d+)`)
@@ -542,7 +481,7 @@ type osStatusResp struct {
 	RebootRequired bool           `json:"reboot_required"`
 	RebootPkgs     []string       `json:"reboot_pkgs"`
 	HeldCount      int            `json:"held_count"`
-	CheckedAt     string         `json:"checked_at"`
+	CheckedAt      string         `json:"checked_at"`
 	WithPDHUpdate  bool           `json:"with_pdh_update"`
 	Job            *ha.UpdateView `json:"job"`
 	LastRun        *osLastRun     `json:"last_run"`

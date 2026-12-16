@@ -117,6 +117,6 @@ func TestTimeActivitySelectRender(t *testing.T) {
 	d := TimePageData{Entries: []TimeEntryView{{ID: "e1", Description: "Rüsten Linie 2", ActivityID: "a1", ActivityName: "Rüsten"}},
 		Activities: []activityGroup{{Label: "Allgemein", Items: []activityOption{{ID: "a1", Label: "Rüsten"}}}}}
 	out := renderPage(t, tp, "timetracking", d)
-	mustContain(t, "Zeiterfassung", out, `id="start-activity-id"`, `id="manual-activity-id"`, `id="edit-activity-id"`, `<optgroup label="Allgemein">`,
+	mustContain(t, "Zeiterfassung", out, `id="start-activity-id"`, `id="ftm-activity"`, `id="edit-activity-id"`, `<optgroup label="Allgemein">`,
 		"teAppendActivity(fd, 'start')", `"e1": "a1"`, "ti-tool")
 }

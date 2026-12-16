@@ -43,7 +43,15 @@ type leisteView struct {
 	NeedWho                  bool // ohne Karte: eine Person wählen
 }
 
-func (v leisteView) Has() bool { return len(v.Groups) > 0 }
+// Has: gibt es etwas Offenes? (gerade Gelöstes zählt nicht)
+func (v leisteView) Has() bool {
+	for _, g := range v.Groups {
+		if len(g.Items) > 0 {
+			return true
+		}
+	}
+	return false
+}
 
 // leisteKinds: Arten der Leiste in Anzeigereihenfolge.
 func leisteKinds() []vorgKind { return []vorgKind{vorgKinds[0], vorgKinds[1], vorgMaintKind} }
@@ -58,7 +66,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
 	}
-	device := h.terminalDeviceSession(r)
+	device := h.terminalScreen(r)
 	b := leisteView{Modus: act.Modus, Notice: vorgNotices[r.URL.Query().Get("n")]}
 	if act.Card != nil {
 		b.LoggedIn, b.Person = true, strings.TrimSpace(act.Card.FirstName+" "+act.Card.LastName)
@@ -81,6 +89,9 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 			continue
 		}
 		g, err := h.vorgLoad(ctx, tree, k)
+		if err == nil {
+			g.Done, err = h.vorgLoadSolved(ctx, tree, k)
+		}
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("art", k.Type).Msg("vorgangsleiste lesen")
 			continue
@@ -97,7 +108,7 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 			}
 		}
 		b.Total += g.Total
-		if len(g.Items) > 0 {
+		if len(g.Items)+len(g.Done) > 0 {
 			b.Groups = append(b.Groups, g)
 		}
 	}
@@ -122,9 +133,10 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 }
 
 // leisteRights: darf der Eintrag bearbeitet bzw. fertig gemeldet werden (Rechte wie bei den Vorgängen)?
+// Fertig melden nimmt der Server nur für laufende Vorgänge an (terminalVorgBeendenCore).
 func (h *Handler) leisteRights(r *http.Request, act vorgActor, readOnly bool, k vorgKind, it *vorgItem) {
 	it.CanAct = !readOnly && h.vorgCan(r, act, k.EditPerm, *it)
-	it.CanDone = it.CanAct && h.vorgCan(r, act, completionKinds[k.Type].DonePerm, *it)
+	it.CanDone = it.CanAct && it.Started() && h.vorgCan(r, act, completionKinds[k.Type].DonePerm, *it)
 }
 
 // leisteSelect lädt den geöffneten Vorgang samt Beschreibung; Fehler setzen nur den Hinweis.
@@ -160,7 +172,7 @@ func (h *Handler) leisteSelect(r *http.Request, p *terminalPage, act vorgActor, 
 		}
 		desc = d
 		if due != nil {
-			it.Due, it.Overdue = deDate(*due), due.Before(localDayStart(time.Now()))
+			it.Due, it.Overdue = deDate(*due), it.Group != "wait" && due.Before(localDayStart(time.Now()))
 		}
 	}
 	return &it, desc, lock
@@ -224,6 +236,10 @@ func (h *Handler) vorgBarActor(ctx context.Context, c *vorgCtx, who string) (*us
 // Hängt eine Maßnahme an den Vorgang (wie der Abschluss-Assistent: completionAddAction) – im Namen der Karten- bzw.
 // der gewählten Person, mit Herkunftsmarke im Text und im Verlauf.
 func (h *Handler) TerminalVorgaengeErgaenzen(w http.ResponseWriter, r *http.Request) {
+	h.vorgJSON(w, r, vorgOnceYes, h.terminalVorgErgaenzenCore)
+}
+
+func (h *Handler) terminalVorgErgaenzenCore(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.vorgGate(w, r, vorgEditPerm)
 	if !ok {
 		return
@@ -239,15 +255,16 @@ func (h *Handler) TerminalVorgaengeErgaenzen(w http.ResponseWriter, r *http.Requ
 	}
 	actor, code, err := h.vorgBarActor(ctx, c, r.FormValue("who"))
 	if err != nil {
-		http.Error(w, err.Error(), code)
+		vorgFail(w, r, code, err.Error())
 		return
 	}
 	k := completionKinds[c.Item.Type]
 	if (k.Type == "maintenance" && h.maint == nil) || k.Type == "" {
-		http.Error(w, "Daten nicht verfügbar", http.StatusInternalServerError)
+		vorgFail(w, r, http.StatusInternalServerError, "Daten nicht verfügbar")
 		return
 	}
 	name := strings.TrimSpace(actor.FirstName + " " + actor.LastName)
+	terminalOnceWriting(ctx) // ab hier wird geschrieben
 	if err := h.completionAddAction(ctx, k, c.Item.ID, text+" ("+vorgViaLabel[c.Act.via()]+")", actor.ID); err != nil {
 		componentLog("terminal").Error().Err(err).Msg("maßnahme ergänzen")
 		vorgBack(w, r, "err")

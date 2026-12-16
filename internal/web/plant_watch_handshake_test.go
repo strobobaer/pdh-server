@@ -60,7 +60,7 @@ func watchCardOf(t *testing.T, body watchCards, id string) watchCard {
 
 func TestWatchHandshakeRows(t *testing.T) {
 	e, b := watchEnv(t)
-	c := watchCardOf(t, e.h.watchBody(context.Background(), b, false, "de"), e.infra)
+	c := watchCardOf(t, e.h.watchBody(context.Background(), b, false, "de", constructionSight{}), e.infra)
 	if len(c.Handshakes) != 2 {
 		t.Fatalf("Handshakes der Karte: %+v, erwartet Gerät und Zuordnung der Unteranlage", c.Handshakes)
 	}
@@ -83,7 +83,7 @@ func TestWatchHandshakeRows(t *testing.T) {
 
 func TestWatchHandshakeCountNeedsESPPDHRight(t *testing.T) {
 	e, b := watchEnv(t)
-	body := e.h.watchBody(context.Background(), b, false, "de")
+	body := e.h.watchBody(context.Background(), b, false, "de", constructionSight{})
 	espCount := func(body watchCards) string {
 		for _, h := range watchCardOf(t, body, e.infra).Handshakes {
 			if h.Label == "ESP-Gerät pw-"+e.sfx {
@@ -123,7 +123,7 @@ func TestWatchSubtrees(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, grand)
 	})
-	m, err := e.h.watchSubtrees(ctx, []string{e.infra, kid})
+	m, err := e.h.watchSubtrees(ctx, []string{e.infra, kid}, constructionSight{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -230,12 +230,16 @@ func groupTaskRows(rows []taskRow, today, to time.Time) *tasksSlideData {
 }
 
 // tasksSlide baut den Inhalt einer Aufgabenfolie für den Terminal-Benutzer uid.
-func (h *Handler) tasksSlide(ctx context.Context, uid, role string, s terminalSlide, now time.Time) (*tasksSlideData, error) {
+// Beim Schoner liefert sie nil, wenn der Umfang leer ist (die Folie entfällt).
+func (h *Handler) tasksSlide(ctx context.Context, v slideViewer, s terminalSlide, now time.Time) (*tasksSlideData, error) {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	to := taskRangeEnd(now, s.TaskRange, s.TaskUntil)
-	sc, err := h.planSlideScope(ctx, uid, role, "tasks.view", s.DepartmentIDs)
+	sc, err := h.planSlideScope(ctx, v, "tasks.view", s.DepartmentIDs)
 	if err != nil {
 		return nil, err
+	}
+	if v.Saver && sc.empty() {
+		return nil, nil
 	}
 	var rows []taskRow
 	var overdueTotal, rangeTotal int
@@ -272,16 +276,19 @@ func (h *Handler) taskRows(ctx context.Context, today, to time.Time, sc planScop
 	if depts == nil {
 		depts = []string{}
 	}
-	const q = `SELECT t.due_date::text, t.title, t.status::text, COALESCE(t.color, ''), COALESCE(i.name, ''),
+	// Wartende stehen am Termin ihrer Wiedervorlage; ohne Termin nach dem Fälligkeitstag nicht mehr.
+	day := sqlPlanDay("t", "t.due_date")
+	q := `SELECT ` + day + `::text, t.title, t.status::text, COALESCE(t.color, ''), COALESCE(i.name, ''),
 			COALESCE((SELECT array_agg(TRIM(u.first_name || ' ' || u.last_name) ORDER BY lower(u.last_name), lower(u.first_name))
 			          FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = t.id), '{}')::text[],
 			COUNT(*) OVER ()
 		FROM tasks t LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 		WHERE t.status::text IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL
-		  AND t.due_date IS NOT NULL AND t.due_date >= $1::date AND t.due_date <= $2::date
+		  AND ` + day + ` IS NOT NULL AND ` + day + ` >= $1::date AND ` + day + ` <= $2::date
+		  AND NOT (t.status::text = 'pending' AND ` + day + ` < CURRENT_DATE)
 		  AND (EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id AND x.department_id = ANY($3::uuid[]))
 		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id)))
-		ORDER BY t.due_date, lower(t.title)
+		ORDER BY ` + day + `, lower(t.title)
 		LIMIT $5`
 	scan := func(lo, hi time.Time, limit int) (int, error) {
 		r, err := h.db.Query(ctx, q, lo, hi, depts, sc.NoDept, limit)
@@ -491,7 +498,8 @@ func projPageSeconds(duration, pages int) int {
 }
 
 // projectsYearSlide baut den Inhalt einer Projektfolie für den Terminal-Benutzer uid.
-func (h *Handler) projectsYearSlide(ctx context.Context, uid, role string, s terminalSlide, now time.Time) (*projectsYearData, error) {
+// Beim Schoner liefert sie nil, wenn der Umfang leer ist (die Folie entfällt).
+func (h *Handler) projectsYearSlide(ctx context.Context, v slideViewer, s terminalSlide, now time.Time) (*projectsYearData, error) {
 	from, to := yearBandBounds(now, s.YearMode)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	out := &projectsYearData{Label: yearModeLabel(now, s.YearMode), From: from.Format(dayISO), To: to.Format(dayISO),
@@ -500,9 +508,12 @@ func (h *Handler) projectsYearSlide(ctx context.Context, uid, role string, s ter
 		v := (float64(dayDiff(from, today)) + 0.5) / float64(dayDiff(from, to)+1) * 100
 		out.Today = &v
 	}
-	sc, err := h.planSlideScope(ctx, uid, role, permProjectsView, s.DepartmentIDs)
+	sc, err := h.planSlideScope(ctx, v, permProjectsView, s.DepartmentIDs)
 	if err != nil {
 		return nil, err
+	}
+	if v.Saver && sc.empty() {
+		return nil, nil
 	}
 	var bars []projBar
 	if !sc.empty() {

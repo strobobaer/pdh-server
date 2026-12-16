@@ -181,6 +181,7 @@
     }
 
     function updateBulk() {
+      if (board.__waReaderSync) board.__waReaderSync(); // Meldungen unter dem Board (setupReader)
       if (!bulk) return;
       var n = selected().length;
       bulk.hidden = n === 0;
@@ -198,12 +199,27 @@
     }
 
     // ein Vorgang: sofort (Recht) oder – eigener Vorgang ohne Recht – über den Assistenten
-    function moveOne(card, status) {
+    // Ziel „Wartet“: erst Wiedervorlage erfragen; abgebrochen kommt die Karte zurück
+    function withWait(status, cards, go) {
+      if (status !== 'pending' || !window.pdhWait) { go(null); return; }
+      setBusy(true);
+      window.pdhWait.ask({}).then(function (w) {
+        setBusy(false);
+        if (w) { go(w); return; }
+        cards.forEach(putBack);
+        recount(board);
+        updateBulk();
+      });
+    }
+
+    function moveOne(card, status, wait) {
       var id = card.getAttribute('data-id');
+      var body = { status: status };
+      if (wait) { body.wait_until = wait.wait_until; body.wait_reason = wait.wait_reason; }
       setBusy(true);
       card.classList.add('wa-moving');
       setStatus('busy', T('Verschiebe …'));
-      settle(post('/work/' + encodeURIComponent(kind) + '/' + encodeURIComponent(id) + '/move', { status: status }), function (j) {
+      settle(post('/work/' + encodeURIComponent(kind) + '/' + encodeURIComponent(id) + '/move', body), function (j) {
         if (j.success && j.needWizard) {
           setStatus('ok', '');
           if (typeof window.pdhComplete !== 'function') {
@@ -213,6 +229,7 @@
           }
           window.pdhComplete(kind, id, status === 'done', {
             target: j.target || status,
+            wait: wait,
             onCancel: function () { putBack(card); recount(board); },
             onDone: function () { location.reload(); }
           });
@@ -240,12 +257,14 @@
     }
 
     // mehrere (nur mit Recht): Ergebnis je Karte; misslungene bleiben bzw. kommen zurück
-    function moveMany(cards, status, dragged) {
+    function moveMany(cards, status, dragged, wait) {
       var ids = cards.map(function (c) { return c.getAttribute('data-id'); });
       setBusy(true);
       cards.forEach(function (c) { c.classList.add('wa-moving'); });
       setStatus('busy', T('Verschiebe …'));
-      settle(post('/work/' + encodeURIComponent(kind) + '/move', { status: status, ids: ids }), function (j) {
+      var body = { status: status, ids: ids };
+      if (wait) { body.wait_until = wait.wait_until; body.wait_reason = wait.wait_reason; }
+      settle(post('/work/' + encodeURIComponent(kind) + '/move', body), function (j) {
         var byID = {};
         (j.results || []).forEach(function (r) { byID[r.id] = r; });
         var fails = [];
@@ -288,10 +307,10 @@
       if (card.classList.contains('wa-selected') && sel.length > 1) {
         // alle ausgewählten mitnehmen
         sel.forEach(function (c) { if (c !== card) remember(c); });
-        moveMany(sel, status, card);
+        withWait(status, sel, function (w) { moveMany(sel, status, card, w); });
         return;
       }
-      moveOne(card, status);
+      withWait(status, [card], function (w) { moveOne(card, status, w); });
     }
 
     function start() {
@@ -333,16 +352,117 @@
         if (!sel.length || busy || reloading) return;
         showMsg(board, '', '');
         sel.forEach(remember);
-        moveMany(sel, status, null);
+        withWait(status, sel, function (w) { moveMany(sel, status, null, w); });
       });
       if (clr) clr.addEventListener('click', clearSel);
     }
+    board.__waBulkSync = updateBulk;
     updateBulk();
     window.pdhLoadSortable(board.getAttribute('data-sortable'), start);
   }
 
+  // Lesebereich unter dem Board (Plan 2026-12-08-vorgang-lesebereich, Aufgabe 6): Klick auf eine
+  // Karte zeigt die Meldungen des Vorgangs (pdh-feed.js, nur im neuen Rahmen geladen – sonst bleibt
+  // alles wie es war). Eine gewählte Karte (Kästchen) hat Vorrang vor der angeklickten; mehrere
+  // gewählte zeigen nur die Zahl. Strg/Umschalt/Mitte und Doppelklick öffnen die Detailseite.
+  function setupReader(board) {
+    if (board.__waReader || !window.pdhFeed) return;
+    board.__waReader = true;
+    var wrap = board.parentNode;
+    var box = document.createElement('section');
+    box.className = 'wa-board-reader';
+    box.setAttribute('aria-live', 'polite');
+    box.setAttribute('aria-label', T('Meldungen des Vorgangs'));
+    box.hidden = true;
+    var bar = document.createElement('div');
+    bar.className = 'wa-board-reader-bar';
+    var info = document.createElement('b');
+    info.className = 'wa-board-reader-n';
+    var open = document.createElement('a');
+    open.className = 'btn btn-small wa-board-reader-open';
+    open.textContent = T('Öffnen');
+    var shut = document.createElement('button');
+    shut.type = 'button';
+    shut.className = 'btn btn-small wa-board-reader-close';
+    shut.textContent = T('Schließen');
+    var host = document.createElement('div');
+    host.setAttribute('data-feed-host', '');
+    bar.appendChild(info); bar.appendChild(open); bar.appendChild(shut);
+    box.appendChild(bar); box.appendChild(host);
+    wrap.appendChild(box);
+    var shown = ''; // Vorgang, dessen Meldungen im Wirt stehen
+
+    function cards(sel) { return Array.prototype.slice.call(board.querySelectorAll(sel)); }
+    // Meldungen gibt es nur für Störung, Ticket, Aufgabe und Wartung mit echter Kennung; Rüstzeiten und
+    // anstehende Wartungen (noch kein Auftrag) navigieren wie gewohnt
+    function readable(card) {
+      return /^(fault|ticket|task|maintenance)$/.test(card.getAttribute('data-kind') || '') && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(card.getAttribute('data-id') || '');
+    }
+    function hide() {
+      shown = '';
+      window.pdhFeed.close(host);
+      box.hidden = true;
+    }
+    function sync() {
+      var all = cards('.wa-card.wa-selected'); // Anzahl aus der ganzen Auswahl, auch nicht lesbare Karten
+      var sel = all.filter(readable);
+      if (all.length > 1) {
+        shown = '';
+        window.pdhFeed.close(host);
+        info.textContent = all.length + ' ' + T('Vorgänge gewählt');
+        open.hidden = true;
+        box.hidden = false;
+        return;
+      }
+      var card = sel[0] || cards('.wa-card.wa-reading').filter(readable)[0];
+      if (!card) { hide(); return; }
+      var id = card.getAttribute('data-id');
+      var link = card.querySelector('.wa-card-link');
+      var title = card.querySelector('.t');
+      info.textContent = title ? title.textContent.trim() : '';
+      open.hidden = !link;
+      if (link) open.setAttribute('href', link.getAttribute('href'));
+      box.hidden = false;
+      if (shown === id) return;
+      shown = id;
+      window.pdhFeed.open(host, card.getAttribute('data-kind'), id);
+    }
+    board.__waReaderSync = sync;
+
+    board.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest('button, input, label, select, form, .wa-sel')) return;
+      var card = t.closest('.wa-card');
+      if (!card || !readable(card)) return; // nicht lesbar: normal navigieren
+      var link = t.closest('a');
+      if (link && (e.ctrlKey || e.metaKey || e.shiftKey || (e.button || 0) !== 0)) return; // neuer Reiter wie gewohnt
+      if (link && !link.classList.contains('wa-card-link')) return;
+      if (link && e.preventDefault) e.preventDefault();
+      cards('.wa-card.wa-reading').forEach(function (c) { if (c !== card) c.classList.remove('wa-reading'); });
+      card.classList.add('wa-reading');
+      sync();
+    });
+    board.addEventListener('dblclick', function (e) {
+      var card = e.target && e.target.closest ? e.target.closest('.wa-card') : null;
+      var link = card ? card.querySelector('.wa-card-link') : null;
+      if (link && link.getAttribute('href')) location.href = link.getAttribute('href');
+    });
+    shut.addEventListener('click', function () {
+      cards('.wa-card.wa-reading').forEach(function (c) { c.classList.remove('wa-reading'); });
+      cards('.wa-card.wa-selected').forEach(function (c) {
+        c.classList.remove('wa-selected');
+        var cb = c.querySelector('.wa-sel-box');
+        if (cb) cb.checked = false;
+      });
+      if (board.__waBulkSync) board.__waBulkSync(); else hide();
+      hide();
+    });
+  }
+
   window.pdhBoardInit = function () {
     document.querySelectorAll('[data-wa-board]').forEach(setup);
+    document.querySelectorAll('.wa-board').forEach(setupReader);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', window.pdhBoardInit);
   else window.pdhBoardInit();

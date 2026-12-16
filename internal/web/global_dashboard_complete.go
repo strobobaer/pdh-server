@@ -121,7 +121,9 @@ func (h *Handler) boardCompleteClaims(r *http.Request) jwt.MapClaims {
 	typ, id, ok := strings.Cut(ref, ":")
 	// der Vorgang selbst und seine Unterpfade (Checklistenpunkte, Fotos)
 	base := "/complete/" + typ + "/" + id
-	if !ok || (r.URL.Path != base && !strings.HasPrefix(r.URL.Path, base+"/steps/")) {
+	// dazu die Meldungen dieses Vorgangs (Lesebereich: lesen, ergänzen, weitere laden)
+	feed := "/work/" + typ + "/" + id + "/feed"
+	if !ok || (r.URL.Path != base && !strings.HasPrefix(r.URL.Path, base+"/steps/") && r.URL.Path != feed) {
 		return nil
 	}
 	// Token eines Terminals (Vorgaenge): nur an dessen Geraetesitzung (und Kartenperson), einmalig

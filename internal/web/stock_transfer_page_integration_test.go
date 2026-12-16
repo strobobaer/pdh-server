@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"pdh/pkg/testdb"
 	"strings"
 	"testing"
 
@@ -283,7 +284,7 @@ func TestStockTransferWebTerminal(t *testing.T) {
 	n2 := e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('UTT Regal 2 '||$1::text, 'regal', $2::uuid) RETURNING id::text`, e.sfx, x.person)
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_ = testdb.PurgeStock(bg, e.pool, testdb.Scope{Parts: []string{part}})
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, part)
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = ANY($1::uuid[])`, []string{n1, n2})

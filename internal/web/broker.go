@@ -63,7 +63,7 @@ func (h *Handler) dispatchToBrokers(ctx context.Context, kind, recordID, title, 
 	if err := h.db.QueryRow(ctx, q, recordID).Scan(&assigned); err != nil || assigned {
 		return ""
 	}
-	brokers := h.brokerIDs(ctx, kind)
+	brokers := h.constructionRecipients(ctx, kind, recordID, h.brokerIDs(ctx, kind))
 	var names []string
 	var body strings.Builder
 	fmt.Fprintf(&body, "🔔 Neue %s ohne Zuweisung – bitte übernehmen oder zuweisen\n**%s**\nPriorität: %s", k.label, title, priorityLabels[priority])

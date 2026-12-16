@@ -27,7 +27,7 @@ func (h *Handler) syncProfileVisible(ctx context.Context, uid, role string) func
 		}
 		v, ok := seen[pid]
 		if !ok {
-			v = h.rbac.HasPermissionInDepartment(uid, role, permSyncView, h.recordDepartments(ctx, syncRef, pid))
+			v = h.recordPermFor(ctx, uid, role, permSyncView, syncRef, pid)
 			seen[pid] = v
 		}
 		return v

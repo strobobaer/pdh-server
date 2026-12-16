@@ -1,0 +1,116 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Support (support.go): Modell, Stufen, Vertrag und Haftungsausschluss, Anfrage und Stand.
+     Nur Farbvariablen. Die Vertragstexte bleiben deutsch. Vorlage Einstellungen. */}}
+<style>
+.sp{display:flex;flex-direction:column;gap:var(--sp-4);max-width:900px}
+.sp .card{margin:0}
+.sp h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.sp h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.sp-note{font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-2) 0 0}
+.sp-list{margin:0;padding-left:var(--sp-4);font-size:var(--fs-sm);line-height:1.6}
+.sp-tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:var(--sp-3);margin-top:var(--sp-3)}
+.sp-tier{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);font-size:var(--fs-sm);display:flex;flex-direction:column;gap:var(--sp-1)}
+.sp-tier.is-current{border-color:var(--accent);background:var(--info-soft)}
+.sp-tier b.sp-price{font-size:var(--fs-lg)}
+.sp-mark{display:flex;gap:var(--sp-1);align-items:center;font-weight:600}
+.sp details summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center;gap:var(--sp-2)}
+.sp-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:var(--sp-2) 0}
+.sp-doc{font-size:var(--fs-sm);line-height:1.55;overflow-wrap:anywhere}
+.sp-doc h3{font-size:var(--fs-lg)}
+.sp-doc h4{font-size:var(--fs-md);margin:var(--sp-4) 0 var(--sp-2)}
+.sp-doc ol{padding-left:var(--sp-6)}
+.sp-tbl{overflow-x:auto}
+.sp-tbl table{border-collapse:collapse;width:100%}
+.sp-tbl th,.sp-tbl td{border:1px solid var(--border);padding:var(--sp-1) var(--sp-2);text-align:left;vertical-align:top;overflow-wrap:normal}
+.sp-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3);margin-top:var(--sp-3)}
+.sp-form label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-sm);min-width:0}
+.sp-form .sp-wide{grid-column:1/-1}
+.sp-form label.sp-check{flex-direction:row;align-items:flex-start;gap:var(--sp-2);min-height:32px}
+.sp-check input{width:20px;height:20px;flex-shrink:0}
+.sp-msg{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);font-size:var(--fs-sm)}
+.sp-msg.ok{background:var(--ok-soft);border-color:var(--ok)}
+.sp-msg.err{background:var(--err-soft);border-color:var(--err)}
+.sp-msg.warn{background:var(--warn-soft);border-color:var(--warn)}
+.sp-req{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2) 0;border-top:1px solid var(--border);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.sp-state{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+@media(max-width:640px){.sp-form{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="sp">
+  <h1><i class="ti ti-lifebuoy"></i> {{t "Support"}}</h1>
+
+  {{if eq .Result "gesendet"}}<div class="sp-msg ok" role="status"><i class="ti ti-circle-check"></i> {{t "Die Anfrage ist verschickt. Der Anbieter meldet sich per E-Mail. Es ist noch kein Vertrag geschlossen."}}</div>{{end}}
+  {{if eq .Result "fehler"}}<div class="sp-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{t "Die Anfrage ist gespeichert, aber nicht verschickt. Bitte selbst schreiben an"}} <a href="{{.Mailto}}">{{.MailTo}}</a></div>{{end}}
+  {{if .Error}}<div class="sp-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{t .Error}} <a href="{{.Mailto}}">{{.MailTo}}</a></div>{{end}}
+
+  <section class="card">
+    <h2>{{t "So ist das geregelt"}}</h2>
+    <ul class="sp-list">
+      <li>{{t "PDH selbst installieren und warten ist kostenlos. Über eine freiwillige Spende freut sich der Anbieter."}}</li>
+      <li>{{t "Kosten entstehen nur mit einem Supportvertrag. Alle Preise netto, die Einführung ist wahlweise."}}</li>
+    </ul>
+    <div class="sp-tiers">
+      {{range .Tiers}}<div class="sp-tier{{if .Current}} is-current{{end}}" id="sp-tier-{{.Key}}">
+        {{if .Current}}<span class="sp-mark"><i class="ti ti-check" aria-hidden="true"></i> {{t "Passt zur heutigen Benutzerzahl"}}</span>{{end}}
+        <b>{{t .Name}}</b><span>{{t .Users}}</span>
+        <b class="sp-price">{{t .Price}}</b><span>{{t "je Monat"}}</span>
+        <span>{{t "Reaktionszeit"}}: {{t .Reaction}}</span>
+        <span>{{t "Einführung, einmalig"}}: {{t .Setup}}</span>
+      </div>{{end}}
+    </div>
+    <p class="sp-note">{{if .UsersKnown}}{{t "Heute aktive Benutzer (ohne System- und Terminalkonten)"}}: <b>{{.Users}}</b>{{else}}{{t "Die Zahl der aktiven Benutzer ist gerade nicht lesbar."}}{{end}}</p>
+  </section>
+
+  {{range .Docs}}<section class="card" id="sp-doc-{{.Key}}">
+    <details>
+      <summary><i class="ti ti-file-text" aria-hidden="true"></i> {{t .Title}} – {{t "lesen"}}</summary>
+      <div class="sp-doc" lang="de">{{.HTML}}</div>
+    </details>
+    <div class="sp-btns">
+      <a class="btn" href="/admin/support/druck/{{.Key}}" target="_blank" rel="noopener"><i class="ti ti-printer"></i> {{t "Drucken"}}</a>
+      <a class="btn" href="/admin/support/pdf/{{.Key}}" download><i class="ti ti-file-type-pdf"></i> PDF</a>
+    </div>
+  </section>{{end}}
+
+  <section class="card" id="sp-anfrage">
+    <h2>{{t "Supportvertrag anfragen"}}</h2>
+    <p class="sp-note">{{t "Das ist eine Anfrage, kein Vertragsschluss."}} {{t "Verschickt werden nur die Angaben aus diesem Formular, die PDH-Version und die Zahl der aktiven Benutzer, an"}} <b>{{.MailTo}}</b>.</p>
+    {{if not .MailReady}}<div class="sp-msg warn" role="status"><i class="ti ti-mail-off"></i> {{t "Es ist kein Mailversand eingerichtet. Bitte selbst schreiben an"}} <a href="{{.Mailto}}">{{.MailTo}}</a></div>{{end}}
+    <form method="post" action="/admin/support/anfrage" class="sp-form" id="sp-form">
+      <label>{{t "Firma"}} *<input class="form-input" name="firma" required maxlength="200" value="{{.Form.Company}}" autocomplete="organization"></label>
+      <label>{{t "Ansprechperson"}} *<input class="form-input" name="person" required maxlength="200" value="{{.Form.Contact}}" autocomplete="name"></label>
+      <label>{{t "E-Mail"}} *<input class="form-input" type="email" name="email" required maxlength="200" value="{{.Form.Email}}" autocomplete="email"></label>
+      <label>{{t "Telefon"}}<input class="form-input" type="tel" name="telefon" maxlength="50" value="{{.Form.Phone}}" autocomplete="tel"></label>
+      <label>{{t "Stufe"}} *<select class="form-input" name="stufe" required>{{$sel := .Form.Tier}}{{range .Tiers}}<option value="{{.Key}}"{{if eq .Key $sel}} selected{{end}}>{{t .Name}} – {{t .Users}}</option>{{end}}</select></label>
+      <label>{{t "Gewünschter Beginn"}}<input class="form-input" type="date" name="beginn" value="{{.Form.Start}}"></label>
+      <label class="sp-wide">{{t "Einführung"}}<select class="form-input" name="einfuehrung"><option value="0">{{t "Nein"}}</option><option value="1"{{if .Form.Onboarding}} selected{{end}}>{{t "Ja"}}</option></select></label>
+      <label class="sp-wide">{{t "Nachricht"}}<textarea class="form-input" name="nachricht" rows="5" maxlength="2000">{{.Form.Message}}</textarea>
+        <span class="sp-note">{{t "Bitte keine Kennwörter und keine Zugangs- oder VPN-Daten eintragen."}}</span></label>
+      <label class="sp-wide sp-check"><input type="checkbox" name="gelesen" value="1" required{{if .Form.ReadTerms}} checked{{end}}><span>{{t "Vertrag und Haftungsausschluss gelesen"}} *</span></label>
+      <label class="sp-wide sp-check"><input type="checkbox" name="vpn" value="1" required{{if .Form.VPN}} checked{{end}}><span>{{t "Den Fernzugriff stellt der Betrieb über VPN bereit."}} *</span></label>
+      <div class="sp-wide sp-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-send"></i> {{t "Anfrage absenden"}}</button></div>
+    </form>
+  </section>
+
+  <section class="card" id="sp-anfragen">
+    <h2>{{t "Bisherige Anfragen"}}</h2>
+    {{range .Requests}}<div class="sp-req">
+      <div class="sp-state"><b>{{.When}}</b>
+        {{if .Sent}}<span class="sp-msg ok"><i class="ti ti-check" aria-hidden="true"></i> {{t "gesendet"}}</span>
+      {{else if .Unknown}}<span class="sp-msg warn"><i class="ti ti-help" aria-hidden="true"></i> {{t "Versandstand unklar"}}</span>
+        {{else}}<span class="sp-msg err"><i class="ti ti-x" aria-hidden="true"></i> {{t "Versand fehlgeschlagen"}}</span>{{end}}
+      </div>
+      <span>{{.Company}}{{if .Contact}} · {{.Contact}}{{end}} · {{t .Tier}}</span>
+      {{if .Unknown}}<span class="sp-note">{{t "Ob die Mail verschickt wurde, ist nicht bekannt. Vor einem erneuten Schreiben beim Anbieter nachfragen:"}} <a href="mailto:{{$.MailTo}}">{{$.MailTo}}</a></span>
+    {{else if not .Sent}}{{if .Error}}<span class="sp-note">{{t .Error}}</span>{{end}}<a href="{{.Mailto}}"><i class="ti ti-mail"></i> {{t "Selbst schreiben an"}} {{$.MailTo}}</a>{{end}}
+    </div>{{else}}<p class="sp-note">{{t "Noch keine Anfrage."}}</p>{{end}}
+  </section>
+</div>
+<script>
+(function(){var f=document.getElementById('sp-form');if(!f)return;
+  // Doppelklick verschickt nicht zweimal
+  f.addEventListener('submit',function(){var b=f.querySelector('button[type=submit]');setTimeout(function(){b.disabled=true},0)});
+  window.addEventListener('pageshow',function(){f.querySelector('button[type=submit]').disabled=false});
+})();
+</script>
+{{end}}

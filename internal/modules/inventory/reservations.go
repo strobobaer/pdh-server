@@ -18,8 +18,9 @@ import (
 // Ein fuer einen Vorgang (Stoerung, Ticket, Aufgabe, Wartung) vorgemerktes
 // Teil wird sofort vom Lagerort abgebucht (Bewegung 'reserve'). Der Bestand
 // zeigt damit nur noch die freie Menge, die reservierte steht in Klammern
-// daneben. Beim Abschluss des Vorgangs wird die Reservierung zum Verbrauch
-// ('out'); nicht benoetigte Mengen werden zurueckgebucht ('unreserve').
+// daneben. Beim Abschluss des Vorgangs kommt zur Reservierung eine bestands-
+// neutrale Folgebuchung 'consume' (Verbrauch); nicht benoetigte Mengen werden
+// zurueckgebucht ('unreserve'). Vorhandene Buchungen werden nie geaendert.
 // Die Rueckbuchung selbst erledigt der Datenbank-Trigger
 // pdh_reservation_return (Migration 090), damit sie auch beim Loeschen des
 // Vorgangs greift.
@@ -101,12 +102,8 @@ func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeI
 		return "", err
 	}
 	// Inventurprüfung in der Transaktion unter der geteilten Inventursperre (vor den Zeilensperren von Teil und Platz)
-	locked, err := lockedTx(ctx, tx, storageNodeID)
-	if err != nil {
+	if err := busyTx(ctx, tx, storageNodeID); err != nil {
 		return "", err
-	}
-	if locked {
-		return "", errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt")
 	}
 
 	id, m, err := reserveTx(ctx, tx, in, userID)
@@ -169,11 +166,13 @@ func (s *Service) ReturnReservation(ctx context.Context, kind, refID, id string,
 	return back, tx.Commit(ctx)
 }
 
-// ConsumeReservations: beim Abschluss des Vorgangs werden alle abgebuchten
-// Reservierungen zum Verbrauch (Bewegung 'reserve' -> 'out', Rueckbuchungen
-// 'unreserve' -> 'in'). Der Bestand aendert sich dabei nicht mehr.
-// Alte, noch nicht abgebuchte Vormerkungen bleiben stehen und werden vom
-// Modul wie bisher gebucht.
+// ConsumeReservations: beim Abschluss des Vorgangs werden alle abgebuchten Reservierungen zum
+// Verbrauch. Die Reservierung bleibt als Bewegung „reserve“ stehen; je Reservierung kommt eine
+// Folgebuchung „consume“ dazu (Menge = reserviert minus zurückgebucht, Bestand vorher = nachher –
+// das Material war schon abgebucht, FE-18, B3). Nichts Vorhandenes wird geändert (festgeschrieben,
+// Migration 282). Die Folgebuchung ändert keinen Bestand und läuft deshalb auch während einer
+// Inventur und bei gesperrten Teilen. Alte, noch nicht abgebuchte Vormerkungen bleiben stehen und
+// werden vom Modul wie bisher gebucht.
 func (s *Service) ConsumeReservations(ctx context.Context, kind, refID string) error {
 	k, err := kindOf(kind)
 	if err != nil {
@@ -184,21 +183,20 @@ func (s *Service) ConsumeReservations(ctx context.Context, kind, refID string) e
 		return err
 	}
 	defer tx.Rollback(ctx)
-	sub := `SELECT id FROM ` + k.table + ` WHERE ` + k.refCol + `=$1::uuid AND reserved`
-	if _, err := tx.Exec(ctx, `UPDATE stock_movements SET type = CASE type WHEN 'reserve' THEN 'out'::stock_movement_type ELSE 'in'::stock_movement_type END,
-			notes = CASE WHEN COALESCE(notes,'') = '' THEN 'aus Reservierung' ELSE notes || ' · aus Reservierung' END
-		WHERE reservation_id IN (`+sub+`) AND type IN ('reserve', 'unreserve')`, refID); err != nil {
+	moves, err := consumeTx(ctx, tx, kind, k, `t.`+k.refCol+`=$1::uuid`, refID)
+	if err != nil {
 		return err
 	}
-	// reserved=false vor dem Loeschen: der Trigger bucht dann nichts zurueck
-	if _, err := tx.Exec(ctx, `UPDATE `+k.table+` SET reserved = false WHERE `+k.refCol+`=$1::uuid AND reserved`, refID); err != nil {
-		return err
-	}
+	// Einträge, die schon früher verbraucht (reserved=false) und noch nicht entfernt wurden
 	if _, err := tx.Exec(ctx, `DELETE FROM `+k.table+` t WHERE t.`+k.refCol+`=$1::uuid AND NOT t.reserved
 			AND EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.reservation_id = t.id)`, refID); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	PublishBooked(moves...)
+	return nil
 }
 
 // ConsumeReservation: eine einzelne Reservierung als verbraucht buchen
@@ -214,24 +212,110 @@ func (s *Service) ConsumeReservation(ctx context.Context, kind, refID, id string
 		return err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `UPDATE `+k.table+` SET reserved = false WHERE id = $1::uuid AND `+k.refCol+` = $2::uuid AND reserved`, id, refID)
+	moves, err := consumeTx(ctx, tx, kind, k, `t.id = $1::uuid AND t.`+k.refCol+` = $2::uuid`, id, refID)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() != 1 {
+	if len(moves) == 0 {
 		return errors.New("Reservierung nicht gefunden")
 	}
-	if _, err := tx.Exec(ctx, `UPDATE stock_movements SET type = CASE type WHEN 'reserve' THEN 'out'::stock_movement_type ELSE 'in'::stock_movement_type END,
-			notes = CASE WHEN COALESCE(notes,'') = '' THEN 'aus Reservierung' ELSE notes || ' · aus Reservierung' END
-		WHERE reservation_id = $1::uuid AND type IN ('reserve', 'unreserve')`, id); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM `+k.table+` WHERE id = $1::uuid`, id); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	PublishBooked(moves...)
+	return nil
 }
 
+// consumeTx verbraucht die abgebuchten Reservierungen (where, Parameter ab $1): je Eintrag eine
+// Bewegung „consume“ mit Bezug auf den Vorgang, dann Eintrag aus der Merkliste entfernen (reserved
+// wird vorher false, damit der Auslöser nichts zurückbucht). Liefert die gebuchten Bewegungen.
+func consumeTx(ctx context.Context, tx pgx.Tx, kind string, k reservationKind, where string, args ...any) ([]*StockMovement, error) {
+	// Erst die Einträge und ihre Teile sperren (Teile in fester Reihenfolge wie bei Mehrfach-
+	// buchungen), dann in einer neuen Anweisung die Mengen lesen: So zählt eine Teil-Rückgabe mit,
+	// auf die gerade gewartet wurde.
+	lockRows, err := tx.Query(ctx, `SELECT t.id::text, t.part_id::text FROM `+k.table+` t WHERE `+where+` AND t.reserved ORDER BY t.id FOR UPDATE`, args...)
+	if err != nil {
+		return nil, err
+	}
+	var ids, partIDs []string
+	for lockRows.Next() {
+		var id, part string
+		if err := lockRows.Scan(&id, &part); err != nil {
+			lockRows.Close()
+			return nil, err
+		}
+		ids, partIDs = append(ids, id), append(partIDs, part)
+	}
+	lockRows.Close()
+	if err := lockRows.Err(); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM spare_parts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, partIDs); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT t.id::text, t.part_id::text, t.storage_node_id::text, t.created_by::text, t.`+k.refCol+`::text,
+			COALESCE((SELECT SUM(CASE sm.type::text WHEN 'reserve' THEN sm.qty WHEN 'unreserve' THEN -sm.qty ELSE 0 END)
+			            FROM stock_movements sm WHERE sm.reservation_id = t.id), t.qty)::float8
+		FROM `+k.table+` t WHERE t.id = ANY($1::uuid[]) AND t.reserved ORDER BY t.id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	type res struct {
+		id, part, node, by, ref string
+		qty                     float64
+	}
+	var list []res
+	for rows.Next() {
+		var x res
+		if err := rows.Scan(&x.id, &x.part, &x.node, &x.by, &x.ref, &x.qty); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		list = append(list, x)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var moves []*StockMovement
+	for _, x := range list {
+		if _, err := tx.Exec(ctx, `UPDATE `+k.table+` SET reserved = false WHERE id = $1::uuid`, x.id); err != nil {
+			return nil, err
+		}
+		if x.qty > 0 && x.node != "" {
+			m := &StockMovement{PartID: x.part, Type: MovementConsume, Qty: x.qty, StorageNodeID: x.node,
+				Reference: "Verbrauch aus Reservierung", CreatedBy: x.by, ReservationID: x.id}
+			setRef(m, kind, x.ref)
+			if err := bookTx(ctx, tx, m); err != nil {
+				return nil, err
+			}
+			moves = append(moves, m)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM `+k.table+` WHERE id = $1::uuid`, x.id); err != nil {
+			return nil, err
+		}
+	}
+	return moves, nil
+}
+
+// setRef trägt den Bezug auf den Vorgang bzw. die Anlage in die Bewegung ein.
+func setRef(m *StockMovement, kind, refID string) {
+	switch kind {
+	case "fault":
+		m.FaultID = refID
+	case "ticket":
+		m.TicketID = refID
+	case "task":
+		m.TaskID = refID
+	case "maintenance_task":
+		m.MaintenanceTaskID = refID
+	case "infrastructure":
+		m.InfrastructureID = refID
+	}
+}
 // Reservations: aktive Reservierungen eines Teils (partID leer: alle).
 func (s *Service) Reservations(ctx context.Context, partID string) ([]*Reservation, error) {
 	var parts []string

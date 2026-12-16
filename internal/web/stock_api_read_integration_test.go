@@ -623,7 +623,7 @@ func TestStockAPIWriteAnswers(t *testing.T) {
 		for uid, named := range map[string]bool{inA: false, all: true} {
 			w := a.apiDo(uid, "DELETE", "/storage/"+shelf, nil)
 			body := w.Body.String()
-			if w.Code != http.StatusConflict || !strings.Contains(body, "läuft eine Inventur") ||
+			if w.Code != http.StatusConflict || !strings.Contains(body, "läuft die Inventur") ||
 				strings.Contains(body, "Geheim") != named || strings.Contains(body, "Lagerort einer anderen Abteilung") == named {
 				t.Errorf("%s: Ort mit Inventur darunter löschen (Name erwartet: %v): HTTP %d %s", name, named, w.Code, body)
 			}
@@ -668,10 +668,10 @@ func TestStockAPIClassicStocktakeWindow(t *testing.T) {
 	}
 	a.want("zählen und zuordnen", uid, "POST", "/"+sid+"/count", counts(c...), 200, "gespeichert")
 	a.want("öffnen", uid, "GET", "/"+sid, nil, 200, "AC-Fund ")
-	a.want("buchen", uid, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+	a.want("buchen", uid, "POST", "/"+sid+"/book", map[string]any{"reason": "Test ohne Bestätigung"}, 200, "gebucht")
 	if a.stockAt(p, shelf) != 3 || a.stockAt(found, bin) != 4 {
 		t.Errorf("Bestände: %v %v", a.stockAt(p, shelf), a.stockAt(found, bin))
 	}
 	sid, _ = a.start(uid, bin, bin)
-	a.want("abbrechen", uid, "POST", "/"+sid+"/cancel", nil, 200, "abgebrochen")
+	a.want("abbrechen", uid, "POST", "/"+sid+"/cancel", map[string]any{"reason": "Test ohne Bestätigung"}, 200, "abgebrochen")
 }

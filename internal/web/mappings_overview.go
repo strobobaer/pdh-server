@@ -68,7 +68,13 @@ type MappingsOverviewPageData struct {
 	ExportMappings []ExportMappingOverviewView
 }
 
-func (h *Handler) allImportMappings(ctx context.Context) ([]ImportMappingOverviewView, error) {
+// Zuordnungen an Anlagen im Bau, die die Person nicht sehen darf (sc), fehlen samt Pfad und Namen
+// (Projektmodus B1); sc = nil: keine Sperre (Hintergrund und Tests).
+func (h *Handler) allImportMappings(ctx context.Context, sc *deptScope) ([]ImportMappingOverviewView, error) {
+	lock, lockArgs := sightLockExpr(sc, "m.infrastructure_id", 0)
+	if lock != "" {
+		lock = " WHERE " + lock
+	}
 	rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE tree AS (
 			SELECT id, name::text AS path FROM infrastructure WHERE parent_id IS NULL
@@ -81,8 +87,7 @@ func (h *Handler) allImportMappings(ctx context.Context) ([]ImportMappingOvervie
 		       COALESCE(`+heartbeatSilentSQL+`, false)
 		FROM import_mappings m
 		JOIN import_export_connections c ON c.id = m.connection_id
-		LEFT JOIN tree t ON t.id = m.infrastructure_id
-		ORDER BY c.name, m.created_at DESC`)
+		LEFT JOIN tree t ON t.id = m.infrastructure_id`+lock+` ORDER BY c.name, m.created_at DESC`, lockArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +125,11 @@ func (h *Handler) allImportMappings(ctx context.Context) ([]ImportMappingOvervie
 	return list, nil
 }
 
-func (h *Handler) allExportMappings(ctx context.Context) ([]ExportMappingOverviewView, error) {
+func (h *Handler) allExportMappings(ctx context.Context, sc *deptScope) ([]ExportMappingOverviewView, error) {
+	lock, lockArgs := sightLockExpr(sc, "im.infrastructure_id", 0)
+	if lock != "" {
+		lock = " WHERE " + lock
+	}
 	rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE tree AS (
 			SELECT id, name::text AS path FROM infrastructure WHERE parent_id IS NULL
@@ -134,8 +143,7 @@ func (h *Handler) allExportMappings(ctx context.Context) ([]ExportMappingOvervie
 		FROM export_mappings e
 		JOIN import_export_connections c ON c.id = e.connection_id
 		JOIN import_mappings im ON im.id = e.import_mapping_id
-		LEFT JOIN tree t ON t.id = im.infrastructure_id
-		ORDER BY c.name, e.created_at DESC`)
+		LEFT JOIN tree t ON t.id = im.infrastructure_id`+lock+` ORDER BY c.name, e.created_at DESC`, lockArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +167,7 @@ func (h *Handler) ImportMappingsOverviewPage(w http.ResponseWriter, r *http.Requ
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	mappings, err := h.allImportMappings(r.Context())
+	mappings, err := h.allImportMappings(r.Context(), h.requestScope(r))
 	if err != nil {
 		http.Error(w, "Zuordnungen konnten nicht geladen werden", http.StatusInternalServerError)
 		return
@@ -177,7 +185,7 @@ func (h *Handler) ExportMappingsOverviewPage(w http.ResponseWriter, r *http.Requ
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	mappings, err := h.allExportMappings(r.Context())
+	mappings, err := h.allExportMappings(r.Context(), h.requestScope(r))
 	if err != nil {
 		http.Error(w, "Zuordnungen konnten nicht geladen werden", http.StatusInternalServerError)
 		return

@@ -1,0 +1,125 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Seite „Tailnet“ (tailnet_page.go): Zustand dieses Servers, Tailnet-Namen, Karten, Terminals.
+     Farben, Abstände und Schriftgrößen nur über Variablen (Fiori und Fluent, hell und dunkel).
+     Sichtbar je Recht: Zustand und Karten mit system.network, Namen ändern mit „Benutzer verwalten“,
+     Terminals mit hmi.manage. Am Spiegel ist alles nur zum Lesen. */}}
+<style>
+.tn-card{margin-bottom:var(--sp-4);min-width:0}
+.tn-card .card-title{flex-wrap:wrap;gap:var(--sp-2)}
+.tn-dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);margin:0;font-size:var(--fs-sm)}
+.tn-dl dt{color:var(--muted)}
+.tn-dl dd{margin:0;min-width:0;overflow-wrap:anywhere}
+@media (max-width:480px){.tn-dl{grid-template-columns:minmax(0,1fr)}.tn-dl dt{margin-top:var(--sp-2)}.tn-dl dt:first-child{margin-top:0}}
+.tn-note{font-size:var(--fs-xs);color:var(--muted);margin:0 0 var(--sp-3);overflow-wrap:anywhere}
+.tn-ok{color:var(--ok)}
+.tn-warn{color:var(--warn)}
+.tn-err{color:var(--err)}
+.tn-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.tn-row .form-input{flex:1 1 260px;min-width:0}
+.tn-sug{font-size:var(--fs-xs);color:var(--muted);margin-top:var(--sp-1);overflow-wrap:anywhere}
+.tn-list{margin:0;padding:0;list-style:none}
+.tn-list li{padding:var(--sp-2) 0;border-top:1px solid var(--border);min-width:0;overflow-wrap:anywhere}
+.tn-list li:first-child{border-top:0}
+.tn-sub{font-size:var(--fs-xs);color:var(--muted)}
+.tn-box{margin-bottom:var(--sp-4)}
+.tn-bullets{margin:0 0 var(--sp-3) var(--sp-4);font-size:var(--fs-sm)}
+</style>
+
+<div class="tn-box">
+  {{template "origin_hint" .Origin}}
+  {{if not .Settings}}<h1 style="font-size:var(--fs-xl);font-weight:600"><i class="ti ti-world-share" aria-hidden="true"></i> {{t "Tailnet"}}</h1>{{end}}
+  <p class="tn-note" style="margin-top:var(--sp-1)">{{t "Alles zum Tailnet an einer Stelle: wie dieser Server im Tailnet steht, unter welchem Namen die Terminals ihn erreichen und welche Terminals über das Tailnet kommen. Das PDH liest hier nur und meldet nichts bei Tailscale an."}} {{t "Das Datennetz (Fremddatenbanken im Werk über das Tailnet) steht unter"}} {{if .CanDataNet}}<a href="/datanet">{{t "Datennetz"}}</a>{{else}}{{t "Datennetz"}}{{end}}.</p>
+</div>
+
+{{if .Mirror}}<div class="card tn-box" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Dies ist der Spiegelserver: Hier ist alles nur zum Lesen. Am aktiven Server ändern."}}</div>{{end}}
+{{if .Notice}}<div class="card tn-box" role="status" style="border-color:var(--ok)"><i class="ti ti-circle-check tn-ok" aria-hidden="true"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div class="card tn-box tn-err" role="alert" style="border-color:var(--err)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
+
+{{if .CanNet}}
+<div class="card tn-card" id="tn-local">
+  <div class="card-title"><span><i class="ti ti-server" aria-hidden="true"></i> {{t "Dieser Server im Tailnet"}}</span></div>
+  {{if not .Local.Readable}}
+  <p class="tn-note {{if ne .Local.Problem 1}}tn-warn{{end}}" style="margin:0">{{if ne .Local.Problem 1}}<i class="ti ti-alert-triangle" aria-hidden="true"></i> {{end}}{{.Local.ProblemText .Lang}}</p>
+  {{template "tn_funnel" .Local}}
+  {{else}}
+  <dl class="tn-dl">
+    <dt>{{t "Zustand"}}</dt><dd>{{if .Local.LoggedIn}}<span class="tn-ok"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.Local.StateText .Lang}}</span>{{else}}<span class="tn-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Local.StateText .Lang}}</span>{{end}}</dd>
+    <dt>{{t "Name im Tailnet"}}</dt><dd>{{if .Local.Name}}{{.Local.Name}}{{else}}–{{end}}</dd>
+    <dt>{{t "Adressen"}}</dt><dd>{{if .Local.Addrs}}{{range $i, $a := .Local.Addrs}}{{if $i}}, {{end}}{{$a}}{{end}}{{else}}–{{end}}</dd>
+    {{if .Local.LoggedIn}}<dt>{{t "https über „tailscale serve“ (Port 443)"}}</dt><dd>{{if not .Local.ServeKnown}}{{t "nicht lesbar"}}{{else if .Local.ServeHTTPS}}<span class="tn-ok">{{t "ja"}}</span>{{else}}<span class="tn-warn">{{t "nein"}}</span>{{end}}</dd>
+    {{if .Local.ServeHTTPS}}{{if .Local.ServeNoEntry}}<dt>{{t "Ziel von „serve“"}}</dt><dd><span class="tn-warn">{{t "kein Serve-Eintrag für diesen Server"}}</span>{{if .Local.ServeOthers}} – {{t "Einträge auf Port 443 haben nur:"}} {{range $i, $h := .Local.ServeOthers}}{{if $i}}, {{end}}{{$h}}{{end}}{{end}}</dd>{{end}}{{end}}
+    {{if .Local.ServeProxy}}<dt>{{t "Ziel von „serve“"}}</dt><dd>{{.Local.ServeProxy}}{{if .Local.ServeToPDH}} <span class="tn-ok">({{t "dieses PDH"}})</span>{{else}} <span class="tn-warn">({{t "nicht dieses PDH"}})</span>{{end}}</dd>{{end}}{{end}}
+  </dl>
+  {{template "tn_funnel" .Local}}
+  {{if and .Local.LoggedIn .Local.ServeKnown (not .Local.ServeHTTPS)}}<p class="tn-note" style="margin:var(--sp-3) 0 0">{{t "Ohne „tailscale serve“ für https erreichen die Terminals den Server nicht über den Tailnet-Namen. Die Einrichtung steht im Handbuch, Kapitel „Tailnet“."}}</p>{{end}}
+  {{if and .Local.LoggedIn .Local.ServeHTTPS (not .Local.ServeToPDH)}}<p class="tn-note tn-warn" style="margin:var(--sp-3) 0 0"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "„tailscale serve“ zeigt nicht auf dieses PDH. Prüfe das Ziel (Handbuch, Kapitel „Tailnet“)."}}</p>{{end}}
+  {{end}}
+</div>
+{{end}}
+
+<div class="card tn-card" id="tn-names">
+  <div class="card-title"><span><i class="ti ti-tag" aria-hidden="true"></i> {{t "Tailnet-Namen der Server"}}</span></div>
+  <p class="tn-note">{{t "Kiosk-Terminals verbinden sich zuerst über das Tailnet und weichen nur bei Netzfehlern auf das Firmennetz aus. Trage je Server den Namen ein, unter dem er im Tailnet erreichbar ist, zum Beispiel https://pdh.mein-netz.ts.net. Ein am Terminal von Hand eingetragener Name hat Vorrang. Leer lassen heißt: kein Tailnet."}}</p>
+  {{if .Servers}}
+  {{if and .CanNames (not .Mirror)}}
+  <form method="POST" action="/core/settings/terminal/tailnet">
+    <input type="hidden" name="back" value="tailnet">
+    {{range .Servers}}<div class="form-group"><label class="form-label" for="tn-{{.Name}}">{{t "Tailnet-Name von"}} „{{.Name}}“{{if .Self}} ({{t "dieser Server"}}){{end}}</label>
+      <div class="tn-row"><input class="form-input" id="tn-{{.Name}}" name="tailnet.{{.Name}}" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://name.mein-netz.ts.net" value="{{.Value}}">
+      {{if and .Self $.CanNet $.Local.SuggestURL (ne .Value $.Local.SuggestURL)}}<button type="button" class="btn btn-small" data-v="{{$.Local.SuggestURL}}" onclick="this.parentNode.querySelector('input').value=this.dataset.v"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "übernehmen"}}</button>{{end}}</div>
+      {{if and .Self $.CanNet $.Local.SuggestURL (ne .Value $.Local.SuggestURL)}}<div class="tn-sug">{{t "Vorschlag aus dem Server:"}} {{$.Local.SuggestURL}} – {{t "gespeichert wird erst mit „Speichern“, ein Eintrag von Hand gilt."}}</div>{{end}}
+    </div>{{end}}
+    <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+  </form>
+  {{else}}
+  <ul class="tn-list">{{range .Servers}}<li><b>{{.Name}}</b>{{if .Self}} ({{t "dieser Server"}}){{end}} – {{if .Value}}{{.Value}}{{else}}{{t "kein Name eingetragen"}}{{end}}</li>{{end}}</ul>
+  <p class="tn-note" style="margin:var(--sp-3) 0 0">{{if .Mirror}}{{t "Am Spiegelserver nur zum Lesen: Am aktiven Server ändern."}}{{else}}{{t "Ändern dürfen nur Benutzer mit dem Recht „Benutzer verwalten“ überall."}}{{end}}</p>
+  {{end}}
+  {{else if .NamesHint}}
+  <p class="tn-note tn-warn" style="margin:0">{{if .NamesHint.IsContradiction}}{{t "Der Server meldet sich als Spiegel, ist aber nicht im Verbund eingerichtet – bitte pdh-ha prüfen."}}{{else}}{{t "Verbundstatus gerade nicht lesbar – die Felder erscheinen, sobald beide Server antworten. Seite in einer Minute neu laden."}}{{end}}</p>
+  {{end}}
+</div>
+
+{{if .CanNet}}
+<div class="card tn-card" id="tn-cards">
+  <div class="card-title"><span><i class="ti ti-id-badge-2" aria-hidden="true"></i> {{t "Anmeldung mit Karte"}}</span></div>
+  <p style="font-size:var(--fs-sm);margin:0 0 var(--sp-2)">{{.CardMode.State}}</p>
+  {{if .CardMode.CanSet}}
+  {{if .CardMode.Other}}<div class="rec-sub tn-warn" role="alert" style="margin-bottom:var(--sp-2)"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{if .CardMode.TailnetOnly}}{{t "Diese Terminals kommen nicht über das Tailnet und können sich deshalb nicht mehr mit Karte anmelden:"}}{{else}}{{t "Diese Terminals kommen nicht über das Tailnet. Mit dem Schalter „Karten nur über das Tailnet“ können sie sich nicht mehr mit Karte anmelden:"}}{{end}}</div>
+  {{if .CanTerms}}<ul class="tn-bullets">{{range .CardMode.Other}}<li><b>{{.Name}}</b> – {{.OriginText $.CardMode.Lang}}{{if .SeenText}} ({{t "zuletzt"}} {{.SeenText}}){{end}}</li>{{end}}</ul>{{end}}{{end}}
+  {{if and .CanTerms .CardMode.Via}}<ul class="tn-bullets">{{range .CardMode.Via}}<li><b>{{.Name}}</b> – {{.OriginText $.CardMode.Lang}} ({{t "zuletzt"}} {{.SeenText}})</li>{{end}}</ul>{{end}}
+  {{if .Mirror}}<div class="rec-sub">{{t "Am Spiegelserver nur zum Lesen: Am aktiven Server ändern."}}</div>
+  {{else if .CardMode.TailnetOnly}}
+  <form method="POST" action="/admin/network/card-mode"><input type="hidden" name="back" value="tailnet"><input type="hidden" name="on" value="0"><button class="btn btn-small" type="submit"><i class="ti ti-power" aria-hidden="true"></i> {{t "Karten wieder wie in den Netzen eingestellt zulassen"}}</button></form>
+  {{else if .CardMode.CanOn}}
+  <form method="POST" action="/admin/network/card-mode" data-confirm="{{t "Karten nur noch über das Tailnet zulassen? Terminals, die nicht über das Tailnet kommen, können sich dann nicht mehr mit Karte anmelden."}}" onsubmit="return confirm(this.dataset.confirm)"><input type="hidden" name="back" value="tailnet"><input type="hidden" name="on" value="1"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-shield-lock" aria-hidden="true"></i> {{t "Karten nur über das Tailnet"}}</button></form>
+  {{else}}
+  <div class="rec-sub">{{.CardMode.Reason}}</div>
+  {{end}}
+  {{else}}
+  <p class="tn-note" style="margin:0">{{t "Den Schalter bedient, wer die Server-Einstellungen bearbeiten darf. Die Netze mit dem Haken „Karten erlaubt“ stehen auf der Seite"}} <a href="/admin/network">{{t "Netzwerk"}}</a>.</p>
+  {{end}}
+</div>
+
+<div class="card tn-card" id="tn-terminals">
+  <div class="card-title"><span><i class="ti ti-device-tablet" aria-hidden="true"></i> {{t "Terminals"}}</span></div>
+  {{if not .CanTerms}}
+  <p class="tn-note" style="margin:0">{{t "Die Liste der Terminals sieht, wer Terminals einrichten darf (Recht „HMI-Verbindungen einrichten“)."}}</p>
+  {{else if .TermErr}}
+  <p class="tn-note tn-warn" style="margin:0">{{t "Die Terminals sind gerade nicht lesbar – bitte später erneut versuchen."}}</p>
+  {{else}}
+  <p class="tn-note">{{t "„Weg“ meldet das Terminal selbst: über das Tailnet oder das Firmennetz (LAN)."}}</p>
+  <ul class="tn-list">
+  {{range .Terminals}}<li>
+    <b>{{.Name}}</b>
+    {{if .Revoked}}<span class="badge" style="background:var(--err)">{{t "Kopplung gesperrt"}}</span>{{else if .Online}}<span class="badge" style="background:var(--ok)">{{t "online"}}</span>{{else}}<span class="badge" style="background:var(--muted)">{{t "offline"}}</span>{{end}}
+    <div class="tn-sub">{{t "Weg"}} {{.Route}} · {{t "zuletzt gemeldet"}} {{.LastSeen}} · <a href="{{.Link}}">{{t "Einstellungen"}}</a></div>
+    {{if .TailnetHint}}<div class="tn-sub tn-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "Seit über 3 Tagen nur über das Firmennetz, obwohl ein Tailnet-Name hinterlegt ist. Am Terminal prüfen, ob Tailscale angemeldet ist."}}</div>{{end}}
+  </li>{{else}}<li class="tn-sub">{{t "Noch kein PDH-Terminal gekoppelt."}}</li>{{end}}
+  </ul>
+  {{end}}
+</div>
+{{end}}
+{{end}}
+{{define "tn_funnel"}}{{if .Funnel}}<p class="tn-note tn-err" role="alert" style="margin:var(--sp-3) 0 0"><i class="ti ti-alert-octagon" aria-hidden="true"></i> {{t "Funnel ist eingeschaltet: Der Server ist öffentlich im Internet erreichbar. Betroffene Ports:"}} {{range $i, $p := .FunnelPorts}}{{if $i}}, {{end}}{{$p}}{{end}}.{{if .FunnelCmdPorts}} {{t "Bitte je Port abschalten:"}} {{range $i, $p := .FunnelCmdPorts}}{{if $i}}; {{end}}<code>tailscale funnel --https={{$p}} off</code>{{end}}.{{range .FunnelPDHPorts}} {{t "Zeigt die Freigabe auf das PDH, entfernt „off“ auch den privaten Zugang der Terminals über diesen Port. Wiederherstellen mit:"}} <code>tailscale serve --bg --https={{.}} http://127.0.0.1:{{$.PDHPort}}</code>.{{end}}{{end}}{{if .FunnelOther}} {{t "Freigaben ansehen mit „tailscale funnel status“ und dort mit denselben Angaben abschalten (Vordergrund-Sitzung: Prozess beenden)."}}{{end}}</p>{{end}}{{end}}

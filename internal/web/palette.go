@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"strconv"
+	"slices"
 	"strings"
 
 	"pdh/internal/core/infrastructure"
@@ -17,6 +18,10 @@ type paletteItem struct {
 	Label string `json:"label"`
 	Href  string `json:"href"`
 	Hint  string `json:"hint,omitempty"`
+	// Badge: Schild hinter dem Treffer („Im Bau“); Locked: gesperrt – der Verweis führt zur
+	// Hinweisseite (Projektmodus, Anlagen im Bau).
+	Badge  string `json:"badge,omitempty"`
+	Locked bool   `json:"locked,omitempty"`
 }
 
 const paletteMax = 20
@@ -34,8 +39,12 @@ var paletteActions = []struct{ Type, Perm, Label string }{
 // paletteAssetMax: höchstens so viele Anlagen je Suche (je Treffer eine Rechteprüfung).
 const paletteAssetMax = 10
 
-// paletteAsset: Anlagen-Treffer, schon nach Recht gefiltert, mit Pfad.
-type paletteAsset struct{ ID, Name, Path string }
+// paletteAsset: Anlagen-Treffer, schon nach Recht gefiltert, mit Pfad. Construction = im Bau
+// (Schild), Locked = für die Person gesperrt (nur der oberste Knoten im Bau, zur Hinweisseite).
+type paletteAsset struct {
+	ID, Name, Path, Type string
+	Construction, Locked bool
+}
 
 // paletteAssets: Treffer der Anlagensuche, die allow (Recht am Datensatz) erlaubt, in
 // der Reihenfolge der Suche, mit Pfad aus paths.
@@ -48,9 +57,42 @@ func paletteAssets(nodes []*infrastructure.Infrastructure, allow func(id string)
 		if n == nil || (allow != nil && !allow(n.ID)) {
 			continue
 		}
-		out = append(out, paletteAsset{ID: n.ID, Name: n.Name, Path: paths[n.ID]})
+		out = append(out, paletteAsset{ID: n.ID, Name: n.Name, Path: paths[n.ID], Type: string(n.Type)})
 	}
 	return out
+}
+
+// paletteAssetsFor: Anlagen-Treffer für q mit Recht am Datensatz und Pfad. Anlagen im Bau
+// (Projektmodus, Sicht aus construction_sight.go): ein gesperrter oberster Knoten im Bau ist ein
+// Treffer mit Schild (Verweis zur Hinweisseite), wenn die Person in seiner Abteilung Anlagen
+// sehen oder bearbeiten darf; gesperrte Anlagen darunter sind keine Treffer.
+func (h *Handler) paletteAssetsFor(r *http.Request, q string) []paletteAsset {
+	q = strings.TrimSpace(q)
+	if len([]rune(q)) < 2 || h.infra == nil {
+		return nil
+	}
+	nodes, _ := h.infra.Search(r.Context(), q)
+	cs := h.constructionSight(r)
+	assets := paletteAssets(nodes, func(id string) bool {
+		if cs.Locked(id) {
+			return h.constructionRootShown(r, cs, id)
+		}
+		// wie canViewInfra, aber mit der Abteilung der Anlage (wie die Rüstzeit-Seite)
+		return h.hasPermRec(r, "infrastructure.view", "infrastructure", id) || h.hasPermRec(r, "infrastructure.edit", "infrastructure", id)
+	}, nil)
+	if len(assets) == 0 {
+		return nil
+	}
+	ids := make([]string, len(assets))
+	for i, a := range assets {
+		ids[i] = a.ID
+	}
+	paths := h.infraPaths(r.Context(), ids)
+	for i := range assets {
+		assets[i].Path = paths[assets[i].ID]
+		assets[i].Locked, assets[i].Construction = constructionNodeState(cs, assets[i].ID)
+	}
+	return assets
 }
 
 // paletteItems: Treffer für q. Unter 2 Zeichen nur Aktionen und Favoriten.
@@ -59,23 +101,55 @@ func paletteAssets(nodes []*infrastructure.Infrastructure, allow func(id string)
 type paletteRecord struct{ Kind, ID, Title, Status string }
 
 // paletteRecordMax: höchstens so viele Vorgänge je Art (je Treffer eine Rechteprüfung).
-const paletteRecordMax = 5
+// paletteRecordTotal: höchstens so viele zusammen, damit in der Liste (paletteMax) noch
+// Platz für Seiten, Teile und Prüfaufträge bleibt.
+const (
+	paletteRecordMax   = 5
+	paletteRecordTotal = 12
+)
+
+// paletteSpread verteilt die Plätze reihum auf die Arten, damit keine Art leer ausgeht;
+// das Ergebnis bleibt nach Arten gruppiert.
+func paletteSpread(lists [][]paletteRecord, total int) []paletteRecord {
+	take := make([]int, len(lists))
+	n := 0
+	for round := 0; round < paletteRecordMax; round++ {
+		for i := range lists {
+			if n < total && round < len(lists[i]) {
+				take[i]++
+				n++
+			}
+		}
+	}
+	var out []paletteRecord
+	for i, l := range lists {
+		out = append(out, l[:take[i]]...)
+	}
+	return out
+}
 
 var paletteRecordKinds = []struct{ Kind, Table, Label, Href string }{
 	{"fault", "faults", "Störung", "/faults/"},
 	{"ticket", "tickets", "Ticket", "/tickets/"},
+	{"task", "tasks", "Aufgabe", "/tasks/"},
+	{"maintenance", "maintenance_tasks", "Wartung", "/maintenance/tasks/"},
+	{"project", "projects", "Projekt", "/projects/"},
+	{"kvp", "kvp_ideas", "KVP", "/kvp/"},
+	{"milestone", "project_milestones", "Meilenstein", "/projects/"}, // ID = Projekt?tab=milestones (paletteMilestones)
 }
 
-// paletteRecords: Störungen und Tickets, deren Titel q enthält – offene zuerst, dann
-// die neuesten; nur, was die Person am Datensatz sehen darf (Ansichtsrecht in der
-// Abteilung des Vorgangs oder beteiligt, wie bei der App).
+// paletteRecords: Vorgänge, Projekte und Vorschläge, deren Titel q enthält – offene bzw.
+// neueste zuerst; nur, was die Person am Datensatz sehen darf (Störung, Ticket, Wartung:
+// Ansichtsrecht in der Abteilung des Vorgangs oder beteiligt, Aufgaben: wie das Menü
+// „Aufgaben“ mit tasks.view bzw. tasks.edit oder beteiligt; Projekte und KVP: wie ihre
+// Listen). Zusammen höchstens paletteRecordTotal.
 func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 	if h.db == nil || len([]rune(q)) < 2 {
 		return nil
 	}
 	ctx := r.Context()
 	u := getUser(r)
-	var out []paletteRecord
+	var lists [][]paletteRecord
 	// LIKE-Platzhalter im Suchtext wörtlich nehmen (Standard-Escape ist der Backslash).
 	pat := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
 	var scope *deptScope
@@ -83,10 +157,18 @@ func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 		scope = h.scopeForUserID(ctx, u.ID)
 	}
 	for _, k := range paletteRecordKinds {
+		if k.Kind == "project" || k.Kind == "kvp" {
+			lists = append(lists, h.paletteViewRecords(r, k.Kind, k.Table, pat))
+			continue
+		}
+		if k.Kind == "milestone" {
+			lists = append(lists, h.paletteMilestones(r, pat))
+			continue
+		}
 		// Die Abteilungsbegrenzung gilt schon in der Abfrage (wie die App-Listen):
 		// gesperrte Vorgänge verdrängen keine sichtbaren, und die Rechteprüfung am
 		// Datensatz läuft nur für wenige Kandidaten.
-		cond, extra := scopeSQL(scope, myWorkKind[k.Kind].scopeRef, "r", 1)
+		cond, extra := sightSQL(scope, myWorkKind[k.Kind].scopeRef, "r", 1)
 		args := append([]any{pat}, extra...)
 		rows, err := h.db.Query(ctx, `SELECT r.id::text, r.title, r.status::text FROM `+k.Table+` r
 			WHERE r.title ILIKE $1`+cond+` ORDER BY (r.archived_at IS NULL) DESC, r.created_at DESC LIMIT 10`, args...)
@@ -103,19 +185,118 @@ func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 			}
 		}
 		rows.Close()
-		n := 0
+		ref := myWorkKind[k.Kind].scopeRef
+		perms := []string{appViewPerm[k.Kind]}
+		if k.Kind == "task" { // appViewPerm leer: hier gilt die Regel des Menüs
+			perms = []string{"tasks.view", "tasks.edit"}
+		}
+		var found []paletteRecord
 		for _, rec := range cand {
-			if n >= paletteRecordMax {
+			if len(found) >= paletteRecordMax {
 				break
 			}
-			ref := myWorkKind[k.Kind].scopeRef
-			if h.hasPermRec(r, appViewPerm[k.Kind], ref, rec.ID) || (u != nil && h.recordInvolved(ctx, u.ID, ref, rec.ID)) {
-				out = append(out, rec)
-				n++
+			ok := slices.ContainsFunc(perms, func(p string) bool { return h.hasPermRec(r, p, ref, rec.ID) })
+			if ok || (u != nil && h.recordInvolved(ctx, u.ID, ref, rec.ID)) {
+				found = append(found, rec)
 			}
+		}
+		lists = append(lists, found)
+	}
+	return paletteSpread(lists, paletteRecordTotal)
+}
+
+// paletteViewRecords: Projekte und KVP-Vorschläge mit den Sichtregeln ihrer Seiten (viewIDs,
+// canViewRec). Ein Fehler heißt keine Treffer.
+func (h *Handler) paletteViewRecords(r *http.Request, kind, table, pat string) []paletteRecord {
+	all, visible, _, err := h.viewIDs(r, kind)
+	if err != nil {
+		componentLog("system").Warn().Err(err).Str("art", kind).Msg("strg+k sicht")
+		return nil
+	}
+	title := "r.title"
+	if kind == "project" {
+		title = "r.name"
+	}
+	args := []any{pat}
+	cond := ""
+	if !all {
+		cond, args = " AND r.id = ANY($2::uuid[])", append(args, visible)
+	}
+	// Abteilung der Rolle und Bau-Sperre wie in der Projektliste (KVP hat keine: leer).
+	cond += h.scopeAllowedIDs(r, kind).SQL("r.id::text", &args)
+	rows, err := h.db.Query(r.Context(), `SELECT r.id::text, `+title+`::text, r.status::text FROM `+table+` r
+		WHERE `+title+` ILIKE $1`+cond+` ORDER BY r.created_at DESC LIMIT 10`, args...)
+	if err != nil {
+		componentLog("system").Warn().Err(err).Str("art", kind).Msg("strg+k vorgänge")
+		return nil
+	}
+	var cand []paletteRecord
+	for rows.Next() {
+		rec := paletteRecord{Kind: kind}
+		if rows.Scan(&rec.ID, &rec.Title, &rec.Status) == nil {
+			cand = append(cand, rec)
+		}
+	}
+	rows.Close()
+	var out []paletteRecord
+	for _, rec := range cand {
+		if len(out) < paletteRecordMax && h.canViewRec(r, kind, rec.ID) {
+			out = append(out, rec)
 		}
 	}
 	return out
+}
+
+// paletteMilestones: Meilensteine, deren Name q enthält – nur die Projekte, die die Person sehen darf
+// (dieselbe Regel wie die Projektliste); Treffer „Name · Projekt“. Ein Fehler heißt keine Treffer.
+func (h *Handler) paletteMilestones(r *http.Request, pat string) []paletteRecord {
+	all, visible, _, err := h.viewIDs(r, "project")
+	if err != nil {
+		componentLog("system").Warn().Err(err).Str("art", "milestone").Msg("strg+k sicht")
+		return nil
+	}
+	args := []any{pat}
+	cond := ""
+	if !all {
+		cond, args = " AND m.project_id = ANY($2::uuid[])", append(args, visible)
+	}
+	cond += h.scopeAllowedIDs(r, "project").SQL("m.project_id::text", &args)
+	rows, err := h.db.Query(r.Context(), `SELECT m.project_id::text, m.name, p.name, m.status,
+		to_char(m.planned_date, 'YYYY-MM-DD'), COALESCE(to_char(m.forecast_date, 'YYYY-MM-DD'), ''), COALESCE(to_char(m.reached_date, 'YYYY-MM-DD'), '')
+		FROM project_milestones m JOIN projects p ON p.id = m.project_id
+		WHERE m.name ILIKE $1`+cond+` ORDER BY (m.reached_date IS NULL) DESC, m.planned_date LIMIT 10`, args...)
+	if err != nil {
+		componentLog("system").Warn().Err(err).Str("art", "milestone").Msg("strg+k meilensteine")
+		return nil
+	}
+	defer rows.Close()
+	today := msToday()
+	var out []paletteRecord
+	for rows.Next() {
+		var pid, name, pname, stored, planned, forecast, reached string
+		if rows.Scan(&pid, &name, &pname, &stored, &planned, &forecast, &reached) != nil {
+			continue
+		}
+		if len(out) < paletteRecordMax && h.canViewRec(r, "project", pid) {
+			out = append(out, paletteRecord{Kind: "milestone", ID: pid + "?tab=milestones", Title: name + " · " + pname,
+				Status: milestoneState(stored, planned, forecast, reached, today)})
+		}
+	}
+	return out
+}
+
+// paletteStatus: Status als Wort je Art (Projekte und KVP haben eigene Stände).
+func paletteStatus(kind, s string) string {
+	switch kind {
+	case "project":
+		return projectStatusLabel(s)
+	case "kvp":
+		return kvpStatus(s).Label
+	case "milestone":
+		l, _, _ := msStateLabel(s)
+		return l
+	}
+	return statusWordFor(s)
 }
 
 func paletteItems(b *BaseData, v areaView, q string, assets []paletteAsset, records ...paletteRecord) []paletteItem {
@@ -154,13 +335,17 @@ func paletteItems(b *BaseData, v areaView, q string, assets []paletteAsset, reco
 			if hint == "" {
 				hint = tr(b.Lang, "Anlage")
 			}
-			push(paletteItem{Kind: "asset", Label: n.Name, Href: "/infrastructure/" + n.ID, Hint: hint})
+			it := paletteItem{Kind: "asset", Label: n.Name, Href: "/infrastructure/" + n.ID, Hint: hint, Locked: n.Locked}
+			if n.Construction {
+				it.Badge = tr(b.Lang, "Im Bau")
+			}
+			push(it)
 		}
 	}
 	for _, rec := range records { // Vorgänge (paletteRecords, schon nach Recht gefiltert)
 		for _, k := range paletteRecordKinds {
 			if k.Kind == rec.Kind {
-				push(paletteItem{Kind: "record", Label: rec.Title, Href: k.Href + rec.ID, Hint: tr(b.Lang, k.Label) + " · " + tr(b.Lang, statusWordFor(rec.Status))})
+				push(paletteItem{Kind: "record", Label: rec.Title, Href: k.Href + rec.ID, Hint: tr(b.Lang, k.Label) + " · " + tr(b.Lang, paletteStatus(rec.Kind, rec.Status))})
 			}
 		}
 	}
@@ -289,8 +474,12 @@ func statusWordFor(s string) string {
 		return "In Arbeit"
 	case "pending":
 		return "Wartet"
-	case "resolved", "closed":
+	case "resolved", "closed", "done", "completed":
 		return "Erledigt"
+	case "cancelled":
+		return "Abgebrochen"
+	case "skipped":
+		return "Übersprungen"
 	}
 	return s
 }
@@ -308,27 +497,40 @@ func (h *Handler) PaletteWeb(w http.ResponseWriter, r *http.Request) {
 	if !b.NewFrame { // Leiste ist nur im neuen Rahmen gefüllt
 		v = buildAreasAssigned(&b, h.areaPrefs(r.Context(), uid), "", h.navAssignment(r.Context()))
 	}
-	var nodes []*infrastructure.Infrastructure
-	if b.CanViewInfra && len([]rune(strings.TrimSpace(q))) >= 2 && h.infra != nil {
-		nodes, _ = h.infra.Search(r.Context(), strings.TrimSpace(q))
-	}
-	assets := paletteAssets(nodes, func(id string) bool {
-		// wie canViewInfra, aber mit der Abteilung der Anlage (wie die Rüstzeit-Seite)
-		return h.hasPermRec(r, "infrastructure.view", "infrastructure", id) || h.hasPermRec(r, "infrastructure.edit", "infrastructure", id)
-	}, nil)
-	if len(assets) > 0 {
-		ids := make([]string, len(assets))
-		for i, a := range assets {
-			ids[i] = a.ID
-		}
-		paths := h.infraPaths(r.Context(), ids)
-		for i := range assets {
-			assets[i].Path = paths[assets[i].ID]
-		}
+	var assets []paletteAsset
+	if b.CanViewInfra {
+		assets = h.paletteAssetsFor(r, q)
 	}
 	items := paletteItems(&b, v, q, assets, h.paletteRecords(r, strings.TrimSpace(q))...)
+	if len(items) < paletteMax && !b.IsSystemUser && !b.areaOff["verwaltung"] { // Einstellseiten, ohne die schon gefundenen Seiten
+		seen := map[string]bool{}
+		for _, it := range items {
+			seen[it.Href] = true
+		}
+		for _, it := range paletteSettings(h.settingsCanFor(r, &b), b.Lang, q, paletteMax-len(items)) {
+			if !seen[it.Href] {
+				items = append(items, it)
+			}
+		}
+	}
 	if len(items) < paletteMax { // Ersatzteile (Entwurf 6.3) hinten anhängen, Grenze paletteMax
 		for _, it := range h.paletteParts(r, q, b.Lang) {
+			if len(items) >= paletteMax {
+				break
+			}
+			items = append(items, it)
+		}
+	}
+	if len(items) < paletteMax { // Prüfaufträge (lab_palette.go)
+		for _, it := range h.paletteLab(r, q, b.Lang) {
+			if len(items) >= paletteMax {
+				break
+			}
+			items = append(items, it)
+		}
+	}
+	if len(items) < paletteMax { // Messmittel (gauges_palette.go)
+		for _, it := range h.paletteGauges(r, q, b.Lang) {
 			if len(items) >= paletteMax {
 				break
 			}

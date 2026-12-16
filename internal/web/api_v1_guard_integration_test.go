@@ -142,9 +142,12 @@ func TestAPIV1TimeDeleteDepartment(t *testing.T) {
 	e.grant(u, "timetracking.view_all", mine, true)
 	tech := e.user("apitech", e.roleTech, false)
 	e.warm()
+	slot := 0 // je Buchung eigene zwei Stunden: Zeiten derselben Person dürfen sich nicht überschneiden (Zeit 1)
 	entry := func(uid, dept, name string) string {
+		slot++
 		return e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, infrastructure_id, target_kind, started_at, ended_at, duration_min)
-			SELECT $1::uuid, 'production', i, i, 'plant', NOW() - interval '1 hour', NOW(), 60 FROM (SELECT $2::uuid) x(i) RETURNING id::text`, uid, e.infra(name, dept, ""))
+			SELECT $1::uuid, 'production', i, i, 'plant', NOW() - $3::int * interval '2 hours', NOW() - $3::int * interval '2 hours' + interval '1 hour', 60 FROM (SELECT $2::uuid) x(i) RETURNING id::text`,
+			uid, e.infra(name, dept, ""), slot)
 	}
 	e.t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE user_id = ANY($1::uuid[])`, []string{worker, u, tech})

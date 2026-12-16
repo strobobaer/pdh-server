@@ -1,0 +1,91 @@
+{{template "base" .}}
+{{define "content"}}
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{t "Protokolle"}}</h1>
+  <div class="proto-actions">
+    {{if .CanCreate}}<a class="btn btn-primary btn-small" href="/protocols/new"><i class="ti ti-file-plus"></i> {{t "Erstellen"}}</a>{{end}}
+    <button type="button" class="btn btn-small" data-proto-act="print" disabled><i class="ti ti-printer"></i> {{t "Drucken"}}</button>
+    <button type="button" class="btn btn-small" data-proto-act="release" disabled><i class="ti ti-check"></i> {{t "Freigeben"}}</button>
+    <button type="button" class="btn btn-small" data-proto-act="send" disabled><i class="ti ti-send"></i> {{t "Senden"}}</button>
+    {{if .CanAdmin}}<a class="btn btn-small" href="/protocols/automatik"><i class="ti ti-bolt"></i> {{t "Automatik"}}</a>
+    <a class="btn btn-small" href="/protocols/zeitplan"><i class="ti ti-calendar-time"></i> {{t "Zeitplan"}}</a>
+    <a class="btn btn-small" href="/protocols/trigger"><i class="ti ti-arrows-split"></i> {{t "Trigger"}}</a>{{end}}
+  </div>
+</div>
+{{end}}
+{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+
+<form class="lb-filter" method="GET" action="/protocols" aria-label="{{t "Filter"}}">
+  <label class="lb-f"><span>{{t "Art"}}</span>
+    <select name="art" class="form-input">
+      <option value="">{{t "Alle"}}</option>
+      <option value="maintenance"{{if eq .Kind "maintenance"}} selected{{end}}>{{t "Wartungsprotokoll"}}</option>
+      <option value="time"{{if eq .Kind "time"}} selected{{end}}>{{t "Zeitprotokoll"}}</option>
+    </select></label>
+  <label class="lb-f"><span>{{t "Stand"}}</span>
+    <select name="stand" class="form-input">
+      <option value="">{{t "Alle"}}</option>
+      <option value="draft"{{if eq .State "draft"}} selected{{end}}>{{t "Entwurf"}}</option>
+      <option value="released"{{if eq .State "released"}} selected{{end}}>{{t "Freigegeben"}}</option>
+      <option value="sent"{{if eq .State "sent"}} selected{{end}}>{{t "Versendet"}}</option>
+    </select></label>
+  <label class="lb-f"><span>{{t "Von"}}</span><input type="date" name="von" value="{{.From}}" class="form-input"></label>
+  <label class="lb-f"><span>{{t "Bis"}}</span><input type="date" name="bis" value="{{.To}}" class="form-input"></label>
+  <label class="lb-f"><span>{{t "Anlage"}}</span>
+    <select name="anlage" class="form-input">
+      <option value="">{{t "Alle"}}</option>
+      {{range .Infras}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select></label>
+  <label class="lb-f"><span>{{t "Person"}}</span>
+    <select name="person" class="form-input">
+      <option value="">{{t "Alle"}}</option>
+      {{range .Persons}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select></label>
+  <div class="lb-btns"><button type="submit" class="btn btn-primary btn-small"><i class="ti ti-filter"></i> {{t "Anwenden"}}</button></div>
+</form>
+
+<form id="proto-form" method="POST" action="/protocols/bulk" data-saver-ignore
+  data-why-none="{{t "Erst in der Liste Protokolle auswählen."}}"
+  data-why-release="{{t "Die Auswahl enthält keinen Entwurf, den du freigeben darfst."}}"
+  data-why-send="{{t "Die Auswahl enthält nichts, was du senden darfst. Gesendet wird nur Freigegebenes."}}"
+  data-confirm-release="{{t "Ausgewählte Protokolle freigeben? Danach sind die PDF unveränderlich."}}">
+  <input type="hidden" name="action" value="">
+  <div class="card" id="proto-recipients" hidden>
+    <h2>{{t "Empfänger"}}</h2>
+    <label>{{t "Benutzer"}}
+      <select name="user" multiple size="6" class="form-input">
+        {{range .Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+      </select></label>
+    <label>{{t "Weitere E-Mail-Adressen"}}<input type="text" name="addresses" class="form-input" placeholder="name@firma.de, …"></label>
+    <button type="button" class="btn btn-primary btn-small" data-proto-act="send" disabled><i class="ti ti-send"></i> {{t "Jetzt senden"}}</button>
+  </div>
+  <div class="card" style="overflow-x:auto">
+    {{if .Rows}}
+    <p class="proto-muted">{{t "Ausgewählt"}}: <span id="proto-count">0</span></p>
+    <table class="proto-table" data-list-cols="protocols">
+      <thead><tr>
+        <th><input type="checkbox" data-proto-all aria-label="{{t "Alle auswählen"}}"></th>
+        <th>{{t "Nummer"}}</th><th data-col="art">{{t "Art"}}</th><th>{{t "Titel"}}</th>
+        <th data-col="stand">{{t "Stand"}}</th><th data-col="zeitraum">{{t "Zeitraum"}}</th>
+        <th data-col="angelegt">{{t "Angelegt"}}</th><th data-col="von">{{t "Angelegt von"}}</th>
+      </tr></thead>
+      <tbody>
+      {{range .Rows}}<tr>
+        <td><input type="checkbox" name="id" value="{{.ID}}" aria-label="{{.Number}}"{{if .CanRelease}} data-release{{end}}{{if .CanSend}} data-send{{end}}></td>
+        <td class="proto-nowrap"><a href="/protocols/{{.ID}}">{{.Number}}</a></td>
+        <td data-col="art">{{.KindLabel}}</td>
+        <td><a href="/protocols/{{.ID}}">{{.Title}}</a>{{if .Note}}<br><span class="proto-muted">{{.Note}}</span>{{end}}</td>
+        <td data-col="stand"><span class="badge {{.StateClass}}">{{.StateLabel}}</span></td>
+        <td data-col="zeitraum" class="proto-nowrap">{{.Period}}</td>
+        <td data-col="angelegt" class="proto-nowrap">{{.Created}}</td>
+        <td data-col="von">{{if .Creator}}{{.Creator}}{{else}}{{t "Selbsttätig"}}{{end}}</td>
+      </tr>{{end}}
+      </tbody>
+    </table>
+    {{if .More}}<p class="proto-muted">{{t "Nur die neuesten Einträge – bitte mit dem Filter eingrenzen."}}</p>{{end}}
+    {{else}}<div class="lb-empty">{{t "Keine Protokolle gefunden."}}</div>{{end}}
+  </div>
+</form>
+{{end}}

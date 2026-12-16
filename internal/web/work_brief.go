@@ -73,7 +73,7 @@ func (h *Handler) WorkBrief(w http.ResponseWriter, r *http.Request) {
 	b := h.baseData(r, k.Page, k.Title, k.Context)
 	d := workBriefData{workPeekData: peek, Lang: b.Lang}
 	d.Desc, d.More = h.workBriefDesc(r.Context(), k, id)
-	d.Actions = h.workBriefActions(r.Context(), k, id)
+	d.Actions = h.workBriefActions(r.Context(), b.Lang, k, id)
 	d.Groups = h.workBriefRibbon(r, &b, k, peek)
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "wa-brief", d)
@@ -122,14 +122,15 @@ func (h *Handler) workBriefDesc(ctx context.Context, k workKind, id string) (str
 }
 
 // workBriefActions: die letzten Maßnahmen (neueste zuerst).
-func (h *Handler) workBriefActions(ctx context.Context, k workKind, id string) []workBriefAction {
+func (h *Handler) workBriefActions(ctx context.Context, lang string, k workKind, id string) []workBriefAction {
 	t, ok := workActionTables[k.Key]
 	if !ok {
 		return nil
 	}
-	rows, err := h.db.Query(ctx, `SELECT a.description, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), ''), a.created_at
+	rows, err := h.db.Query(ctx, `SELECT a.description, CASE WHEN a.origin = 'guest_link' THEN 'Gast (über Link, ohne Anmeldung)' ELSE COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '') END, a.created_at,
+		       COALESCE(a.origin, ''), COALESCE(a.created_by = $3::uuid, false)
 		  FROM `+t[0]+` a LEFT JOIN users u ON u.id = a.created_by
-		 WHERE a.`+t[1]+` = $1::uuid ORDER BY a.created_at DESC LIMIT $2`, id, workBriefActionsMax)
+		 WHERE a.`+t[1]+` = $1::uuid ORDER BY a.created_at DESC LIMIT $2`, id, workBriefActionsMax, pdhSystemUserID)
 	if err != nil {
 		return nil
 	}
@@ -138,7 +139,12 @@ func (h *Handler) workBriefActions(ctx context.Context, k workKind, id string) [
 	for rows.Next() {
 		var a workBriefAction
 		var when time.Time
-		if rows.Scan(&a.Text, &a.Who, &when) == nil {
+		var origin string
+		var system bool
+		if rows.Scan(&a.Text, &a.Who, &when, &origin, &system) == nil {
+			if origin == feedOriginSync {
+				a.Who = syncWho(lang, a.Who, system)
+			}
 			a.When = timeAgo(when)
 			out = append(out, a)
 		}

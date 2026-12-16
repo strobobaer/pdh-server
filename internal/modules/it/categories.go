@@ -115,7 +115,8 @@ func validateCategory(c *Category) error {
 
 func isPgCode(err error, code, constraint string) bool {
 	var pe *pgconn.PgError
-	if !errors.As(err, &pe) || pe.Code != code {
+	// PostgreSQL 18 meldet „noch benutzt“ bei ON DELETE RESTRICT als 23001 statt 23503
+	if !errors.As(err, &pe) || (pe.Code != code && !(code == pgForeignKey && pe.Code == "23001")) {
 		return false
 	}
 	return constraint == "" || pe.ConstraintName == constraint

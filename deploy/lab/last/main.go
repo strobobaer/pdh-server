@@ -48,6 +48,7 @@ func run(args []string, out, errw *os.File) int {
 	outFile := fs.String("out", "", "Ergebnis zusätzlich als Markdown-Datei schreiben")
 	setup := fs.Bool("setup", false, "Testdaten anlegen und beenden")
 	cleanup := fs.Bool("cleanup", false, "alle Testdaten entfernen und beenden")
+	material := fs.Bool("material", false, "Material buchen/reservieren (nur im Labor; mit PDH_LAST_PRODUCTION nie – Lagerbuchungen sind festgeschrieben und lassen sich nicht aufräumen)")
 	var so setupOpts
 	fs.IntVar(&so.Users, "setup-users", 40, "Benutzer last01…lastNN bei -setup")
 	fs.IntVar(&so.Tickets, "tickets", 2000, "Tickets bei -setup")
@@ -64,6 +65,9 @@ func run(args []string, out, errw *os.File) int {
 	}
 
 	if err := forbidden(map[string]string{"-base": *base, "-dsn": *dsn, "-ssh": *sshHost}); err != nil {
+		return fail("%v", err)
+	}
+	if err := materialAllowed(*material); err != nil {
 		return fail("%v", err)
 	}
 	if *dsn == "" {
@@ -134,7 +138,7 @@ func run(args []string, out, errw *os.File) int {
 		len(p.Tickets), len(p.Faults), len(p.Plants), len(p.MTasks), len(p.Setups), p.ButtonID != "", p.EasyTextID != "")
 
 	cfg := config{Base: b, Users: *users, Duration: *duration, Ramp: rampDur, ThinkMin: *thinkMin, ThinkMax: *thinkMax,
-		Timeout: *timeout, Mix: weights, SSE: *sse}
+		Timeout: *timeout, Mix: weights, SSE: *sse, Material: *material}
 	return load(ctx, cfg, p, db, *dsn, *sshHost, *sample, *mix, *outFile, out, errw)
 }
 

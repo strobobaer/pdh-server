@@ -20,8 +20,8 @@ func (h *Handler) AppAssetsAPI(w http.ResponseWriter, r *http.Request) {
 	truncated := false
 	if h.appMayReport(r) {
 		scopeAll, deps := true, []string{}
-		if s := h.requestScope(r); s != nil {
-			scopeAll, deps = false, s.Departments
+		if d := h.requestScope(r).deptList(); d != nil { // Bau-Sperre der App folgt mit B2
+			scopeAll, deps = false, d
 		}
 		rows, err := h.db.Query(r.Context(), `
 			WITH RECURSIVE tree AS (

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -83,6 +84,12 @@ type Handler struct {
 	AssetAllowed func(r *http.Request, infraID string) bool
 	// ClearAllowed: darf die Person die Anlage des Projekts entfernen (nil = keine Prüfung)
 	ClearAllowed func(r *http.Request, id string) bool
+	// PeopleAllowed: darf die Person Leitung und Zuständige dieses Projekts ändern? Wird nur gefragt,
+	// wenn sich die Leitung ändert (nil = keine Prüfung).
+	PeopleAllowed func(r *http.Request, id string) bool
+	// LockPeople: hält die Sperre der Anlagen im Bau, solange Prüfung (PeopleAllowed) und Schreiben
+	// laufen, damit zwischen beiden niemand den Projektmodus einschaltet (nil = ohne Sperre).
+	LockPeople func(ctx context.Context) (release func(), err error)
 }
 
 // assetDenied: neue Anlage angegeben, aber nicht erlaubt?
@@ -178,6 +185,33 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if h.PeopleAllowed != nil && h.LockPeople != nil {
+		release, err := h.LockPeople(r.Context())
+		if err != nil {
+			response.Error(w, 503, "Der Stand der Anlagen im Bau ist gerade nicht erreichbar – bitte gleich noch einmal versuchen.")
+			return
+		}
+		defer release()
+	}
+	// Ändert sich die Leitung (auch durch ein fehlendes Feld – es setzt sie leer), fragt der
+	// Aufrufer nach: Bei Anlagen im Bau ändern sie nur Projektleitung und Sonderrecht.
+	if h.PeopleAllowed != nil {
+		cur, err := h.svc.GetByID(r.Context(), chi.URLParam(r, "id"))
+		if err != nil {
+			response.Error(w, 404, "projekt nicht gefunden")
+			return
+		}
+		norm := func(p *string) string {
+			if p == nil {
+				return ""
+			}
+			return strings.ToLower(strings.TrimSpace(*p))
+		}
+		if norm(cur.ResponsibleTo) != norm(in.ResponsibleTo) && !h.PeopleAllowed(r, chi.URLParam(r, "id")) {
+			response.Error(w, 403, "Bei einem Projekt mit Anlagen im Bau ändern nur die Projektleitung und wer das Sonderrecht „Anlagen im Bau“ hat die Leitung.")
+			return
+		}
+	}
 	// Anlage nur prüfen, wenn sie angegeben ist – ohne Feld bleibt die bisherige.
 	// Neue Anlage nur mit Recht für deren Abteilung; die bisherige bleibt erlaubt.
 	if in.InfrastructureSet {
@@ -212,7 +246,11 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Delete(r.Context(), chi.URLParam(r, "id")); err != nil {
-		response.Error(w, 500, err.Error())
+		if errors.Is(err, ErrHasConstruction) { // Anlagen im Bau (Projektmodus): Projekt bleibt
+			response.Error(w, http.StatusConflict, ErrHasConstruction.Error())
+			return
+		}
+		response.Error(w, 500, database.UserError(err).Error())
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gelöscht"})

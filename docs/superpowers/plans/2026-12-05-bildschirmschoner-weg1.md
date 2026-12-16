@@ -76,7 +76,7 @@ Profils, geschnitten mit `DeptLimit`). Der Player zieht aus `terminal.js` nach `
 
 | Datei | Neu/geändert | Verantwortung |
 |---|---|---|
-| `migrations/256_screensaver.up.sql` | neu | Rechte, Rolle `bildschirmschoner`, Tabellen, Spalte, Vorgabe-Profil |
+| `migrations/261_screensaver.up.sql` | neu | Rechte, Rolle `bildschirmschoner`, Tabellen, Spalte, Vorgabe-Profil |
 | `internal/web/screensaver_profiles.go` | neu | Profile anlegen/ändern/löschen, Schoner-Benutzer und seine Rechte, Schutz gegen Erweitern |
 | `internal/web/slide_viewer.go` | neu | `slideViewer`, Abteilungsgrenze, Betrachter für Terminal und Schoner |
 | `internal/web/terminal_global.go`, `terminal_plan.go`, `terminal_tasks.go`, `terminal_projects_year.go` | geändert | Folien mit `slideViewer` statt `uid, role` |
@@ -101,7 +101,7 @@ Profils, geschnitten mit `DeptLimit`). Der Player zieht aus `terminal.js` nach `
 ### Aufgabe 1: Migration – Rechte, Tabellen, Vorgabe-Profil
 
 **Files:**
-- Create: `migrations/256_screensaver.up.sql`
+- Create: `migrations/261_screensaver.up.sql`
 - Modify: `migrations/checksums.txt`
 - Test: `internal/web/screensaver_migration_integration_test.go`
 
@@ -165,7 +165,7 @@ Erwartet: FAIL (`relation "screensaver_profiles" does not exist`).
 - [ ] **Schritt 3: Migration schreiben**
 
 ```sql
--- 256_screensaver.up.sql (vorläufige Nummer)
+-- 261_screensaver.up.sql (vorläufige Nummer)
 -- Bildschirmschoner Weg 1 (0.82.113): Rechte, Schoner-Profile mit eigenem Systembenutzer,
 -- zugeordnete Browser, Freigabe je Folie (nach dem Update für alle Folien aus).
 
@@ -236,7 +236,7 @@ Prüfsumme in `migrations/checksums.txt` ein).
 
 - [ ] **Schritt 4: Test grün** – Befehl aus Schritt 2, zusätzlich `-run 'TestScreensaverMigration|TestMigrationsFrozen|TestUUIDv7Policy'` mit `./internal/web ./pkg/database`. Erwartet: PASS.
 
-- [ ] **Schritt 5: Commit** – `git add migrations/256_screensaver.up.sql migrations/checksums.txt internal/web/screensaver_migration_integration_test.go` und `git commit -m "Bildschirmschoner: Migration mit Rechten, Profilen und Freigabe je Folie (0.82.113)"`
+- [ ] **Schritt 5: Commit** – `git add migrations/261_screensaver.up.sql migrations/checksums.txt internal/web/screensaver_migration_integration_test.go` und `git commit -m "Bildschirmschoner: Migration mit Rechten, Profilen und Freigabe je Folie (0.82.113)"`
 
 ---
 

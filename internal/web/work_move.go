@@ -27,12 +27,16 @@ import (
 	"hash/fnv"
 	"io"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/timecheck"
+	"pdh/internal/core/waitdate"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/maintenance"
 	"pdh/internal/modules/tasks"
@@ -70,7 +74,8 @@ func workMoveLock(kind, id string) *sync.Mutex {
 // errWorkMoveChanged: der Vorgang hat inzwischen einen anderen Status.
 var errWorkMoveChanged = uiError("Inzwischen geändert – bitte die Seite neu laden.")
 
-// workMoveTimeWarning: verschoben bzw. abgeschlossen, aber die Zeit ließ sich nicht buchen.
+// workMoveTimeWarning: verschoben bzw. abgeschlossen, aber die Zeit ließ sich nicht buchen (echter Fehler – ist
+// nur keine Lücke frei, ist das kein Fehler, sondern ein Hinweis, siehe workMoveOutcome.timeNote).
 // Ein neuer Versuch über das Board bucht nicht mehr (der Vorgang steht schon im Ziel) –
 // deshalb deutlich melden statt still „verschoben“.
 const workMoveTimeWarning = "Verschoben, aber Zeit nicht gebucht – bitte von Hand nachtragen."
@@ -92,6 +97,10 @@ func workMoveTarget(k workKind, target string) bool {
 type workMoveRequest struct {
 	Status string   `json:"status"`
 	IDs    []string `json:"ids"`
+	// nur beim Ziel „Wartet“: Wiedervorlage (Pflicht) und Wartegrund
+	WaitUntil  string `json:"wait_until"`
+	WaitReason string `json:"wait_reason"`
+	wait       waitSpec
 }
 
 func readWorkMoveRequest(w http.ResponseWriter, r *http.Request) (workMoveRequest, error) {
@@ -110,6 +119,7 @@ func readWorkMoveRequest(w http.ResponseWriter, r *http.Request) (workMoveReques
 			return in, err
 		}
 		in.Status = r.PostForm.Get("status")
+		in.WaitUntil, in.WaitReason = r.PostForm.Get("wait_until"), r.PostForm.Get("wait_reason")
 		in.IDs = append(append(in.IDs, r.PostForm["ids"]...), r.PostForm["ids[]"]...)
 	}
 	in.Status = strings.TrimSpace(in.Status)
@@ -124,6 +134,17 @@ func readWorkMoveRequest(w http.ResponseWriter, r *http.Request) (workMoveReques
 	}
 	in.IDs = ids
 	return in, nil
+}
+
+// checkWait prüft die Wiedervorlage beim Ziel „Wartet“; dass sie Pflicht ist, prüft workMoveOne
+// erst beim direkten Verschieben (nach den Rechten; der Assistent fragt sie selbst ab).
+func (in *workMoveRequest) checkWait() error {
+	if in.Status != waitStatus {
+		return nil
+	}
+	var err error
+	in.wait, err = parseWait(in.WaitUntil, in.WaitReason, false, time.Now())
+	return err
 }
 
 // workMoveRecord: Stand eines Vorgangs für das Verschieben.
@@ -155,9 +176,9 @@ func (h *Handler) workMoveMine(ctx context.Context, k workKind, id, uid string) 
 		return false
 	}
 	cond := `r.assigned_to = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs
-	if k.Key == "task" {
+	if assignees.Supported(k.Key) {
 		cond = `r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs +
-			` OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id AND ta.user_id = $1::uuid)`
+			` OR ` + assignees.Cond(k.Key, "r", "$1::uuid")
 	}
 	var mine bool
 	err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+k.Table+` r WHERE r.id = $2::uuid AND (`+cond+`))`, uid, id).Scan(&mine)
@@ -171,12 +192,33 @@ type workMoveOutcome struct {
 	needWizard bool
 	closed     bool
 	noop       bool
-	timeFailed bool // verschoben, aber die Zeit wurde nicht gebucht
+	timeFailed bool   // verschoben, aber die Zeit wurde nicht gebucht (Fehler)
+	timeNote   string // Hinweis zur Zeit: gekürzt, keine Lücke frei, laufende Zeit beendet (kein Fehler)
+	title      string // Titel des Vorgangs (Hinweise der Sammel-Verschiebung)
+}
+
+// workMoveBooked: die Zeit eines Verschiebens – Ergebnis der Schreibstelle oder ihr Fehler (verschoben bzw.
+// abgeschlossen, aber nicht gebucht; protokolliert).
+type workMoveBooked struct {
+	res timecheck.Result
+	err error
+}
+
+// workMoveTimeOutcome trägt die gebuchte Zeit in das Ergebnis ein: Fehler → timeFailed, sonst der Hinweis
+// (Titel beendeter Zeiten nachgelesen, in der Sprache der Anfrage).
+func (h *Handler) workMoveTimeOutcome(ctx context.Context, out workMoveOutcome, bt workMoveBooked) workMoveOutcome {
+	if bt.err != nil {
+		out.timeFailed = true
+		return out
+	}
+	h.timeTitles(ctx, &bt.res)
+	out.timeNote = timeNote(ctxLang(ctx), bt.res)
+	return out
 }
 
 // workMoveOne prüft und verschiebt einen Vorgang. bulk: Sammel-Verschiebung (ohne Recht
 // kein Assistent, sondern ein Fehler je Vorgang).
-func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, bulk bool) workMoveOutcome {
+func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, wait waitSpec, bulk bool) workMoveOutcome {
 	ctx := r.Context()
 	u := getUser(r)
 	if u == nil || u.ID == "" {
@@ -231,7 +273,7 @@ func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, bu
 		return workMoveOutcome{code: http.StatusOK, needWizard: true}
 	}
 	if target == workMoveDone {
-		timeErr, err := h.workMoveFinish(ctx, k, id, rec, u.ID, workMoveActorName(u.FirstName, u.LastName, u.Username))
+		bt, err := h.workMoveFinish(ctx, k, id, rec, u.ID, workMoveActorName(u.FirstName, u.LastName, u.Username))
 		if err != nil {
 			code := http.StatusBadRequest
 			if errors.Is(err, errWorkMoveChanged) {
@@ -239,9 +281,12 @@ func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, bu
 			}
 			return workMoveOutcome{code: code, err: err}
 		}
-		return workMoveOutcome{code: http.StatusOK, closed: true, timeFailed: timeErr != nil}
+		return h.workMoveTimeOutcome(ctx, workMoveOutcome{code: http.StatusOK, closed: true, title: rec.Title}, bt)
 	}
-	timeErr, err := h.workMoveStatus(ctx, k, id, rec, target, u.ID)
+	if target == waitStatus && wait.Until.IsZero() {
+		return workMoveOutcome{code: http.StatusBadRequest, err: uiError(waitdate.ErrRequired.Error())}
+	}
+	bt, err := h.workMoveStatus(ctx, k, id, rec, target, wait, u.ID)
 	if err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, errWorkMoveChanged) {
@@ -249,7 +294,7 @@ func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, bu
 		}
 		return workMoveOutcome{code: code, err: err}
 	}
-	return workMoveOutcome{code: http.StatusOK, timeFailed: timeErr != nil}
+	return h.workMoveTimeOutcome(ctx, workMoveOutcome{code: http.StatusOK, title: rec.Title}, bt)
 }
 
 // workMoveDirect: ohne Abfrage verschieben? work.board_move, Bearbeiten-Recht der Art
@@ -270,33 +315,41 @@ func workMoveActorName(first, last, username string) string {
 }
 
 // workMoveStatus: Wechsel in eine offene Spalte – bedingt auf den alten Status in einem
-// Schritt mit Verlauf und Abgleich verknüpfter Vorgänge (workSetStatusFrom), dazu 1 h Zeit.
-// timeErr: verschoben, aber die Zeit wurde nicht gebucht (protokolliert, der Aufrufer
-// meldet es); err: nicht verschoben.
-func (h *Handler) workMoveStatus(ctx context.Context, k workKind, id string, rec workMoveRecord, target, uid string) (timeErr, err error) {
+// Schritt mit Verlauf und Abgleich verknüpfter Vorgänge (workSetStatusFrom), dazu 1 h Zeit
+// (auf die freie Lücke). Erster Wert: die gebuchte Zeit bzw. ihr Fehler (verschoben, aber
+// nicht gebucht – protokolliert, der Aufrufer meldet es); err: nicht verschoben.
+func (h *Handler) workMoveStatus(ctx context.Context, k workKind, id string, rec workMoveRecord, target string, wait waitSpec, uid string) (workMoveBooked, error) {
 	if err := h.workSetStatusFrom(ctx, k.Key, id, rec.Status, target, uid, "Auf dem Board verschoben"); err != nil {
 		if !errors.Is(err, errWorkMoveChanged) {
 			componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Str("id", id).Msg("board: status")
 		}
-		return nil, err
+		return workMoveBooked{}, err
+	}
+	// Termin vor der Zeit: scheitert er, wird zurückgenommen und nichts gebucht
+	if target == waitStatus {
+		if err := h.setWaitOrRevert(ctx, k.Key, id, rec.Status, wait, uid); err != nil {
+			return workMoveBooked{}, err
+		}
 	}
 	runID, minutes := h.workMovePeekTime(ctx, k, id, uid)
-	return h.workMoveBookTimeLogged(ctx, k, id, rec.Title, uid, runID, minutes), nil
+	res, timeErr := h.workMoveBookTimeLogged(ctx, k, id, rec.Title, uid, runID, minutes)
+	return workMoveBooked{res: res, err: timeErr}, nil
 }
 
 // workMoveBookTimeLogged bucht die Zeit des Verschiebens und protokolliert einen Fehler
 // als ERR (Rückgabe: der Fehler, damit die Antwort ihn meldet – nie still „verschoben“).
-func (h *Handler) workMoveBookTimeLogged(ctx context.Context, k workKind, id, title, uid, runID string, minutes int) error {
-	err := workMoveBookTimeHook(h, ctx, k, id, title, uid, runID, minutes)
+// Keine freie Lücke ist kein Fehler (Result.Skipped, nichts im Protokoll).
+func (h *Handler) workMoveBookTimeLogged(ctx context.Context, k workKind, id, title, uid, runID string, minutes int) (timecheck.Result, error) {
+	res, err := workMoveBookTimeHook(h, ctx, k, id, title, uid, runID, minutes)
 	if err != nil {
 		componentLog("arbeitsbereich").Error().Err(err).Str("art", k.Key).Str("id", id).Str("benutzer", uid).
 			Int("minuten", minutes).Msg("board: verschoben, aber Zeit nicht gebucht")
 	}
-	return err
+	return res, err
 }
 
 // workMoveBookTimeHook: im Test austauschbar (Fehler beim Zeitbuchen nachstellen).
-var workMoveBookTimeHook = func(h *Handler, ctx context.Context, k workKind, id, title, uid, runID string, minutes int) error {
+var workMoveBookTimeHook = func(h *Handler, ctx context.Context, k workKind, id, title, uid, runID string, minutes int) (timecheck.Result, error) {
 	return h.workMoveBookTime(ctx, k, id, title, uid, runID, minutes)
 }
 
@@ -343,24 +396,24 @@ func (h *Handler) workSetStatusFrom(ctx context.Context, kind, id, from, to, uid
 // auch am anderen Server –, gibt es errWorkMoveChanged, und es wird nichts gebucht.
 // Scheitert der Abschluss (z. B. Material nicht buchbar), wird die eben angelegte
 // Maßnahme wieder entfernt – ein neuer Versuch bucht also weder Zeit noch Maßnahme doppelt.
-// timeErr: abgeschlossen, aber die Zeit wurde nicht gebucht (protokolliert, der
-// Aufrufer meldet es).
-func (h *Handler) workMoveFinish(ctx context.Context, k workKind, id string, rec workMoveRecord, uid, name string) (timeErr, err error) {
+// Erster Wert: die gebuchte Zeit bzw. ihr Fehler (abgeschlossen, aber nicht gebucht –
+// protokolliert, der Aufrufer meldet es).
+func (h *Handler) workMoveFinish(ctx context.Context, k workKind, id string, rec workMoveRecord, uid, name string) (workMoveBooked, error) {
 	switch k.Key {
 	case "ticket":
 		// leere Ursache: der Board-Text zählt nicht als Ursache eines Alarm-Tickets
 		if err := h.tickets.RequireRootCause(ctx, id, ""); err != nil {
-			return nil, err
+			return workMoveBooked{}, err
 		}
 	case "maintenance":
 		if err := h.completionChecklistDone(ctx, id); err != nil {
-			return nil, err
+			return workMoveBooked{}, err
 		}
 	}
 	text := "Auf dem Board nach Erledigt verschoben (" + name + ")"
 	actionID, err := h.workMoveAddAction(ctx, k.Key, id, text, uid)
 	if err != nil {
-		return nil, err
+		return workMoveBooked{}, err
 	}
 	runID, minutes := h.workMovePeekTime(ctx, k, id, uid)
 	// vorhandene Lösung und Ursache bleiben (Resolve überschreibt beide)
@@ -396,9 +449,10 @@ func (h *Handler) workMoveFinish(ctx context.Context, k workKind, id string, rec
 				err = errWorkMoveChanged
 			}
 		}
-		return nil, err
+		return workMoveBooked{}, err
 	}
-	return h.workMoveBookTimeLogged(ctx, k, id, rec.Title, uid, runID, minutes), nil
+	res, timeErr := h.workMoveBookTimeLogged(ctx, k, id, rec.Title, uid, runID, minutes)
+	return workMoveBooked{res: res, err: timeErr}, nil
 }
 
 // workMoveAddAction legt die Board-Maßnahme an und liefert ihre ID (zum Zurücknehmen).
@@ -462,17 +516,35 @@ func (h *Handler) workMovePeekTime(ctx context.Context, k workKind, id, uid stri
 	return runID, max(1, int(time.Since(runStart).Minutes()))
 }
 
-// workMoveBookTime: läuft die Uhr (runID), wird sie gestoppt; sonst „minutes“ bis jetzt.
-func (h *Handler) workMoveBookTime(ctx context.Context, k workKind, id, title, uid, runID string, minutes int) error {
+// workMoveBookTime bucht die Zeit des Verschiebens über die Schreibstelle (timecheck): Läuft die Uhr
+// (runID), wird sie beendet (Stopp von Hand: volle Dauer, auf die freie Lücke); sonst „minutes“ bis
+// jetzt, gekürzt auf die freie Lücke (FitGap). Keine Lücke ist kein Fehler (Result.Skipped); hat
+// inzwischen jemand anders die Uhr beendet, wird nichts mehr gebucht (ebenfalls Skipped). Jede
+// Transaktion sperrt zuerst die Person, dann die Zeilen.
+func (h *Handler) workMoveBookTime(ctx context.Context, k workKind, id, title, uid, runID string, minutes int) (timecheck.Result, error) {
 	ck := completionKinds[k.Key]
+	tw := h.timeWriter()
 	end := time.Now()
-	if runID != "" {
-		_, err := h.db.Exec(ctx, `UPDATE time_entries SET ended_at = $1, duration_min = GREATEST(1, EXTRACT(EPOCH FROM ($1 - started_at))::int / 60)
-			WHERE id = $2::uuid AND ended_at IS NULL`, end, runID)
+	var res timecheck.Result
+	err := tw.InTx(ctx, func(tx pgx.Tx) error {
+		var err error
+		if runID != "" {
+			res, err = tw.Stop(ctx, tx, runID, uid, end)
+			if errors.Is(err, timecheck.ErrNotRunning) || errors.Is(err, timecheck.ErrNotFound) {
+				res, err = timecheck.Result{Skipped: true}, nil
+			}
+			return err
+		}
+		start := end.Add(-time.Duration(minutes) * time.Minute)
+		res, err = tw.Create(ctx, tx, timecheck.Entry{UserID: uid, RefType: ck.RefType, RefID: id,
+			Description: ck.Label + ": " + title + " (Board)", StartedAt: start, EndedAt: &end},
+			timecheck.Opts{Mode: timecheck.FitGap, ActorID: uid})
 		return err
+	})
+	if err != nil {
+		return timecheck.Result{}, err
 	}
-	start := end.Add(-time.Duration(minutes) * time.Minute)
-	return h.insertTimeEntry(ctx, uid, ck.RefType, id, ck.Label+": "+title+" (Board)", start, end, "")
+	return res, nil
 }
 
 // workMoveKind: Art aus dem Pfad (nur verschiebbare Arten).
@@ -502,8 +574,12 @@ func (h *Handler) WorkMoveWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "Unbekannte Spalte")
 		return
 	}
+	if err := in.checkWait(); err != nil {
+		fail(http.StatusBadRequest, err.Error())
+		return
+	}
 	id := chi.URLParam(r, "id")
-	res := h.workMoveOne(r, k, id, in.Status, false)
+	res := h.workMoveOne(r, k, id, in.Status, in.wait, false)
 	if res.err != nil {
 		fail(res.code, h.closeErrText(r, res.err))
 		return
@@ -514,6 +590,10 @@ func (h *Handler) WorkMoveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{"success": true, "ok": true, "kind": k.Key, "id": id, "status": in.Status,
 		"closed": res.closed, "unchanged": res.noop, "message": workMoveMessage(lang, k, in.Status)}
+	if res.timeNote != "" {
+		// gekürzt oder keine Lücke frei: verschoben, kein Fehler – der Hinweis gehört zur Meldung
+		out["notice"], out["message"] = res.timeNote, workMoveMessage(lang, k, in.Status)+" "+res.timeNote
+	}
 	if res.timeFailed {
 		// verschoben, aber ohne Zeit: deutlich melden (ein neuer Versuch bucht nicht mehr)
 		warn := tr(lang, workMoveTimeWarning)
@@ -541,6 +621,39 @@ type workMoveResult struct {
 	Error  string `json:"error,omitempty"`
 	// Warning: verschoben, aber die Zeit wurde nicht gebucht
 	Warning string `json:"warning,omitempty"`
+	// Notice: Hinweis zur Zeit (gekürzt, keine Lücke frei) – kein Fehler
+	Notice string `json:"notice,omitempty"`
+}
+
+// workMoveNoticeSummary: Hinweise der Sammel-Verschiebung für die Meldung – ein Hinweis mit dem Titel des
+// Vorgangs, gleiche Hinweise mehrerer Vorgänge zusammengefasst („3 Vorgänge: …“), in der Reihenfolge des
+// ersten Auftretens.
+func workMoveNoticeSummary(lang string, titles, notes []string) string {
+	var order []string
+	count := map[string]int{}
+	first := map[string]string{}
+	for i, n := range notes {
+		if n == "" {
+			continue
+		}
+		if count[n] == 0 {
+			order = append(order, n)
+			first[n] = titles[i]
+		}
+		count[n]++
+	}
+	var out []string
+	for _, n := range order {
+		switch {
+		case count[n] > 1:
+			out = append(out, tr(lang, "%d Vorgänge: %s", count[n], n))
+		case strings.TrimSpace(first[n]) != "":
+			out = append(out, "„"+first[n]+"“: "+n)
+		default:
+			out = append(out, n)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 // WorkMoveBulkWeb: POST /work/{kind}/move – mehrere Vorgänge (nur mit work.board_move;
@@ -576,34 +689,44 @@ func (h *Handler) WorkMoveBulkWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "Zu viele Vorgänge auf einmal.")
 		return
 	}
+	if err := in.checkWait(); err != nil {
+		fail(http.StatusBadRequest, err.Error())
+		return
+	}
 	results := make([]workMoveResult, 0, len(in.IDs))
 	moved, failed, timeFailed := 0, 0, 0
+	var titles, notes []string // Hinweise zur Zeit je Vorgang
 	for _, id := range in.IDs {
 		if r.Context().Err() != nil {
 			results = append(results, workMoveResult{ID: id, Error: tr(lang, "abgebrochen")})
 			failed++
 			continue
 		}
-		res := h.workMoveOne(r, k, id, in.Status, true)
+		res := h.workMoveOne(r, k, id, in.Status, in.wait, true)
 		if res.err != nil {
 			results = append(results, workMoveResult{ID: id, Error: h.closeErrText(r, res.err)})
 			failed++
 			continue
 		}
-		mr := workMoveResult{ID: id, OK: true, Closed: res.closed}
+		mr := workMoveResult{ID: id, OK: true, Closed: res.closed, Notice: res.timeNote}
 		if res.timeFailed {
 			mr.Warning = tr(lang, workMoveTimeWarning)
 			timeFailed++
 		}
+		titles, notes = append(titles, res.title), append(notes, res.timeNote)
 		results = append(results, mr)
 		moved++
 	}
+	msg := workMoveMessage(lang, k, in.Status)
+	if sum := workMoveNoticeSummary(lang, titles, notes); sum != "" {
+		msg += " " + sum
+	}
 	out := map[string]any{"success": failed == 0, "kind": k.Key, "status": in.Status,
-		"moved": moved, "failed": failed, "results": results, "message": workMoveMessage(lang, k, in.Status)}
+		"moved": moved, "failed": failed, "results": results, "message": msg}
 	if timeFailed > 0 {
 		warn := tr(lang, workMoveTimeWarning)
 		out["timeFailed"], out["warning"] = timeFailed, warn
-		out["message"] = workMoveMessage(lang, k, in.Status) + " " + warn
+		out["message"] = msg + " " + warn
 	}
 	completionJSON(w, http.StatusOK, out)
 }

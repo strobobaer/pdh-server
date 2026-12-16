@@ -61,6 +61,10 @@ function lookSet(k, v) { lookDraft[k] = v; lookApply(); }
 function lookStep(d) { lookDraft.scale = Math.max(70, Math.min(160, lookEffective('scale') + d)); lookApply(); }
 function lookRowStep(d) { lookDraft.row = Math.max(70, Math.min(150, lookEffective('row') + d)); lookApply(); }
 function lookReset() { lookDraft.palette = ''; lookDraft.font = ''; lookDraft.style = ''; lookDraft.scale = 0; lookDraft.row = 0; lookApply(); }
+// Bildschirmschoner: eine nicht gespeicherte Vorschau der Darstellung zählt als nicht gespeicherte Arbeit
+(window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function() {
+  return typeof lookDraft === 'object' && !!window.PDH_LOOK_SAVED && ['palette','font','style','scale','row'].some(k => (lookDraft[k] || '') !== (window.PDH_LOOK_SAVED[k] || ''));
+});
 async function lookSave() {
   const msg = document.getElementById('look-msg');
   const body = new URLSearchParams({palette: lookDraft.palette || '', font: lookDraft.font || '', style: lookDraft.style || '', scale: String(lookDraft.scale || 0), row: String(lookDraft.row || 0)});
@@ -251,7 +255,8 @@ document.addEventListener('click', function(e){
   // Tab offen sind, nicht abmelden (admin_tool_activity.go).
   var waitForAdminTools = (PDH_BOOT.isAdmin ? !isOverride : false);
 
-  if(logoutUrl && minutes > 0){
+  // Mit Bildschirmschoner zählt pdh-saver.js den Leerlauf (Wartezeit höchstens so lang wie der Auto-Logout).
+  if(logoutUrl && minutes > 0 && !pdhSaverOn()){
     var idleTimer;
     function idleExpired(){
       if(!waitForAdminTools){ window.location = logoutUrl; return; }
@@ -410,7 +415,7 @@ function bindContextMenu(el, itemsFn){
 const PDH_ICONS = PDH_BOOT.icons;
 function infraIcon(type){return '<i class="ti ' + (PDH_ICONS['infra.' + type] || 'ti-point') + '"></i>'}
 // Typ nur als Symbol im Baum; der Name steht im Tooltip (title) und für Screenreader im aria-label
-const INFRA_TYPE_LABEL = {building:'Gebäude', line:'Linie', plant:'Anlage', device:'Gerät'};
+const INFRA_TYPE_LABEL = PDH_BOOT.infraTypes || {};
 // Versteckte Felder melden eine Änderung nicht von selbst – Formulare mit automatischem
 // Speichern oder eigener Logik hören auf input/change.
 function infraPickerChanged(target){
@@ -545,7 +550,7 @@ window.addEventListener('resize', ()=>document.querySelectorAll('[data-infra-com
 document.addEventListener('change', event => {
   const el=event.target;
   if(!el.matches || !el.matches('input[data-infra-submit]') || !el.form) return;
-  if(el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit();
+  if(el.form.requestSubmit) el.form.requestSubmit(); else if(!window.pdhImage || window.pdhImage.checkForm(el.form)) el.form.submit();
 });
 async function loadInfraPicker(root){
   if(!root) return;
@@ -557,6 +562,7 @@ async function loadInfraPicker(root){
     if(!res.ok || !json.success) throw new Error(json.error || 'Infrastruktur konnte nicht geladen werden');
     root.__infraTree=json.data||[];
     root.__infraCCView=null;
+    root.__infraTypeView=null;
     root.__infraMode=infraPickerSavedMode();
     infraPickerSyncModeButtons(root);
     infraPickerReset(root);
@@ -569,6 +575,11 @@ async function loadInfraPicker(root){
 function infraPickerSavedMode(){try{return localStorage.getItem('pdh.infraPickerMode')==='cc'?'cc':'tree'}catch(e){return 'tree'}}
 function infraPickerSyncModeButtons(root){root.querySelectorAll('[data-infra-mode]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.infraMode===(root.__infraMode||'tree'))))}
 function infraView(root){
+  // data-infra-types (z. B. Fuhrpark): nur Knoten dieser Typen, Vorfahren als Pfad – ohne Kostenstellen-Ansicht
+  if(root.dataset && root.dataset.infraTypes){
+    if(!root.__infraTypeView) root.__infraTypeView=buildInfraTypeView(root.__infraTree||[], root.dataset.infraTypes.split(/\s+/).filter(Boolean));
+    return root.__infraTypeView;
+  }
   if((root.__infraMode||'tree')!=='cc') return root.__infraTree||[];
   if(!root.__infraCCView) root.__infraCCView=buildInfraCCView(root.__infraTree||[]);
   return root.__infraCCView;
@@ -581,6 +592,8 @@ function infraPickerReset(root){
   const focus=(target && target.value) || window.PDH_TERMINAL_INFRA || '';
   const path=focus ? findInfraPath(infraView(root), focus) : null;
   if(path){ path.forEach(id=>root.__infraExpanded.add(id)); root.__infraFocus=focus; }
+  // Typ-Ansicht (Fuhrpark): Pfad-Knoten sind nicht wählbar – aufgeklappt, damit die Treffer gleich sichtbar sind
+  if(root.dataset && root.dataset.infraTypes){ const open=ns=>(ns||[]).forEach(n=>{ if(n.pathOnly){ root.__infraExpanded.add(n.id); open(n.children); } }); open(infraView(root)); }
   infraPickerRender(root);
   if(path) scrollInfraFocus(root);
 }
@@ -595,6 +608,17 @@ function setInfraPickerMode(btn){
   try{localStorage.setItem('pdh.infraPickerMode', root.__infraMode)}catch(e){}
   infraPickerSyncModeButtons(root);
   if(root.__infraTree) infraPickerReset(root);
+}
+// Beschnittener Baum für data-infra-types: Knoten der Typen samt Vorfahren mit passenden Nachkommen; die
+// Vorfahren tragen pathOnly (nur Pfad, nicht wählbar), Äste ohne passenden Knoten fallen weg.
+function buildInfraTypeView(tree, types){
+  const want=new Set(types||[]);
+  const walk=nodes=>(nodes||[]).map(n=>{
+    const children=walk(n.children);
+    if(want.has(n.type)) return {...n, children};
+    return children.length ? {...n, pathOnly:true, children} : null;
+  }).filter(Boolean);
+  return walk(tree);
 }
 // Ansicht „Nach Kostenstelle“: oberste Ebene sind die Kostenstellen. Ohne
 // eigene Kostenstelle gilt die des übergeordneten Knotens; darunter bleibt
@@ -623,7 +647,7 @@ function buildInfraCCView(tree){
 function renderInfraPicker(root, nodes){
   const box=root.querySelector('[data-infra-tree]');
   if(!box) return;
-  if(!nodes.length){box.innerHTML='<div class="infra-picker-empty">Keine Infrastruktur vorhanden</div>'; return}
+  if(!nodes.length){box.innerHTML='<div class="infra-picker-empty">'+escapeHtml(root.dataset.emptyTree||'Keine Infrastruktur vorhanden')+'</div>'; return}
   box.innerHTML=renderInfraNodes(root, nodes, 0);
 }
 function findInfraPath(nodes, id){
@@ -639,6 +663,7 @@ function scrollInfraFocus(root){
   const row=box && box.querySelector('.infra-picker-row.is-focus');
   if(row) box.scrollTop=Math.max(0, row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 40);
 }
+function infraT(s){return typeof window.pdhT==='function'?window.pdhT(s):s}
 function renderInfraNodes(root, nodes, depth){
   const expanded=root.__infraExpanded||new Set();
   const q=(root.querySelector('[data-infra-filter]')?.value||'').toLowerCase().trim();
@@ -651,10 +676,16 @@ function renderInfraNodes(root, nodes, depth){
       ? `<button type="button" class="infra-picker-toggle" aria-label="Ast ein- oder ausklappen" aria-expanded="${open}" onclick="toggleInfraBranch(event,this)" data-infra-toggle="${escapeHtml(n.id)}"><i class="ti ti-chevron-right"></i></button>`
       : `<span class="infra-picker-spacer"></span>`;
     // Kostenstellen-Gruppe: nur auf- und zuklappen, nicht auswählbar
+    // Anlage im Bau (Projektmodus): n.locked = für die Person gesperrt – ausgegraut, nicht wählbar,
+    // ohne Unteranlagen (der Server liefert keine); n.under_construction = im Bau (Schild)
     const label=n.group
       ? `<button type="button" class="infra-picker-group" data-infra-toggle="${escapeHtml(n.id)}" onclick="toggleInfraBranch(event,this)" aria-expanded="${open}"><span class="infra-picker-ic" aria-hidden="true"><i class="ti ${n.none?'ti-circle-dashed':'ti-building-bank'}"></i></span> ${escapeHtml(n.name)}<span class="n">${n.count}</span></button>`
-      : `<button type="button" class="infra-picker-select"${filtering && infraNodeMatches(n, q) ? ' data-infra-hit' : ''} data-infra-id="${escapeHtml(n.id)}" data-infra-name="${escapeHtml(n.name)}" onclick="selectInfra(this)" aria-label="${escapeHtml((INFRA_TYPE_LABEL[n.type]||n.type)+': '+n.name)}"><span class="infra-picker-ic" title="${escapeHtml(INFRA_TYPE_LABEL[n.type]||n.type)}" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`;
-    return `<div class="infra-picker-node" data-infra-node="${escapeHtml(n.id)}" style="--depth:${depth*12}px"><div class="infra-picker-row${root.__infraFocus===n.id?' is-focus':''}">${toggle}${label}</div>${hasChildren?`<div data-infra-children="${escapeHtml(n.id)}" style="display:${open?'block':'none'}">${renderInfraNodes(root, children, depth+1)}</div>`:''}</div>`;
+      : n.pathOnly
+      ? `<span class="infra-picker-path"><span class="infra-picker-ic" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}</span>`
+      : n.locked
+      ? `<button type="button" class="infra-picker-select infra-locked" aria-disabled="true" tabindex="-1" aria-label="${escapeHtml(n.name+' – '+infraT('im Bau, kein Zugang'))}"><span class="infra-picker-ic" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}<span class="im-bau-badge">${escapeHtml(infraT('Im Bau'))}</span>${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`
+      : `<button type="button" class="infra-picker-select"${filtering && infraNodeMatches(n, q) ? ' data-infra-hit' : ''} data-infra-id="${escapeHtml(n.id)}" data-infra-name="${escapeHtml(n.name)}" onclick="selectInfra(this)" aria-label="${escapeHtml((INFRA_TYPE_LABEL[n.type]||n.type)+': '+n.name)}"><span class="infra-picker-ic" title="${escapeHtml(INFRA_TYPE_LABEL[n.type]||n.type)}" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}${n.under_construction?`<span class="im-bau-badge im-bau-member">${escapeHtml(infraT('Im Bau'))}</span>`:''}${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`;
+    return `<div class="infra-picker-node" data-infra-node="${escapeHtml(n.id)}"${n.under_construction?' data-construction':''} style="--depth:${depth*12}px"><div class="infra-picker-row${root.__infraFocus===n.id?' is-focus':''}">${toggle}${label}</div>${hasChildren?`<div data-infra-children="${escapeHtml(n.id)}" style="display:${open?'block':'none'}">${renderInfraNodes(root, children, depth+1)}</div>`:''}</div>`;
   }).join('');
 }
 function toggleInfraBranch(event, btn){
@@ -681,6 +712,24 @@ document.addEventListener('input', event => {
 });
 // Kompakte Picker (data-infra-lazy) laden erst beim Öffnen
 document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('[data-infra-picker]:not([data-infra-lazy])').forEach(loadInfraPicker));
+
+// pdhFormPost: POST ohne Neuladen; abgelaufene Anmeldung und Ablehnung des Servers werden zum Fehler.
+function pdhFormPost(url, fields) {
+  var body = new URLSearchParams();
+  Object.keys(fields || {}).forEach(function (k) { body.append(k, fields[k]); });
+  return fetch(url, { method: 'POST', credentials: 'same-origin', pdhQuiet: true, body: body })
+    .then(function (r) {
+      // abgelaufene Anmeldung: fetch folgt der Weiterleitung (Anmeldung, Leitstand) – kein Erfolg
+      if (r.redirected && window.pdhLoggedOut(r.url)) throw new Error(pdhT('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
+      if (/nicht(%20|\+)gespeichert/.test(r.url)) throw new Error(pdhT('Nicht gespeichert'));
+      var head = r.headers.get('X-PDH-Error');
+      if (r.ok && !head) return r;
+      return r.text().then(function (t) {
+        throw new Error(window.pdhErrText(r.status, r.headers.get('Content-Type'), t, head) || pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', r.status));
+      });
+    });
+}
+window.pdhFormPost = pdhFormPost;
 
 let globalStatusTimer = null;
 let selectedListItem = null;
@@ -795,7 +844,9 @@ function pdhErrText(status, type, text, head) {
   t = t.replace(/\s+/g, ' ').trim();
   if(/^<|^404 page not found|SQLSTATE|^(ERROR|FEHLER):/.test(t)) return '';
   if(t.length > 300) t = t.slice(0, 300) + '…';
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  // Sätze, die pdh-boot (Teil "t") kennt, erscheinen in der Sprache der Oberfläche; alle anderen unverändert.
+  return typeof window.pdhT === 'function' ? window.pdhT(t) : t;
 }
 // pdhLoggedOut: Die Anfrage landete auf der Anmeldung, am Leitstand oder (am Terminal, terminal_pdh.go) auf
 // dessen Startseite – die Anmeldung ist abgelaufen. Auf den Terminalseiten selbst ist /terminal normal.
@@ -811,6 +862,11 @@ function pdhLoggedOut(url) {
 // gelungen ist: Sie sperrt nicht, verschiebt die Probe nicht und wird nicht gemeldet.
 // Rückgabe: true = diese Abmeldung gilt (dann melden).
 let pdhAuthGone = false, pdhReqSeq = 0, pdhGoneSeq = 0, pdhOkSeq = 0, pdhProbeAt = 0;
+// Bildschirmschoner eingeschaltet (pdh-boot saver.on) und pdh-saver.js geladen und gestartet (setzt pdhSaverActive
+// erst am Ende)? Dann zählt es den Leerlauf. Fehlt das Skript oder bricht es ab, bleibt der Auto-Logout an.
+function pdhSaverOn() { return !!(window.PDH_BOOT && PDH_BOOT.saver && PDH_BOOT.saver.on) && typeof window.pdhSaverActive === 'function'; }
+// Der Schoner springt gerade an oder läuft: Die Sitzung ist absichtlich weg – kein „Anmeldung abgelaufen“.
+function pdhSaverQuiet() { return pdhSaverOn() && typeof window.pdhSaverActive === 'function' && window.pdhSaverActive(); }
 function pdhAuthSeen(seq, gone, ok) {
   if(gone) {
     if(seq && seq < pdhOkSeq) return false;
@@ -851,6 +907,25 @@ function pdhShowRefusal(status, type, text, head, mirror) {
   else if(mirror) showGlobalError('Spiegel – nur lesen', why || 'Änderungen bitte am aktiven Server.');
   else if(why) showGlobalError(window.pdhT('Nicht ausgeführt'), why);
   else showGlobalError(window.pdhT('Fehler'), status < 400 ? window.pdhT('Nicht ausgeführt') : window.pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', status));
+}
+// ── Hinweis vom Server (Zeit 1) ──
+// pdhNoticeText: der Hinweis aus der Kopfzeile X-PDH-Notice einer gelungenen Antwort (beendete, vergessene oder
+// gekürzte Zeit) – dieselben Filter wie bei Ablehnungen, '' ohne verwertbaren Text.
+function pdhNoticeText(head) {
+  return head ? pdhErrText(200, '', '', head) : '';
+}
+// pdhRememberNote: Hinweis für die Seite nach einem Neuladen merken – mit Zeitpunkt; der Lesepunkt unten zeigt
+// ihn nur, wenn er höchstens pdhNoteTTL alt ist (folgt kein Neuladen, erscheint er nie später woanders).
+const pdhNoteTTL = 10000;
+function pdhRememberNote(text) {
+  try { window.sessionStorage.setItem('pdh_frame_note', JSON.stringify({ t: Date.now(), m: String(text) })); } catch(e) { /* ohne Speicher nur jetzt */ }
+}
+window.pdhRememberNote = pdhRememberNote;
+// pdhShowNotice: Hinweis in der Statusleiste zeigen und für die Seite nach einem Neuladen merken
+// (dort zeigt ihn der Lesepunkt unten einmal).
+function pdhShowNotice(text) {
+  setGlobalStatus('ok', text, 100, 'Keine Fehler');
+  pdhRememberNote(text);
 }
 function csrfHeaders() {
   const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1] || TOKEN;
@@ -925,7 +1000,7 @@ async function runSelectedItemAction(action) {
     if(action === 'save') {
       const form = resolveTargetElement(item.dataset.saveTarget, item) || resolveTargetElement(item.dataset.editTarget, item)?.querySelector('form');
       if(form && form.requestSubmit) form.requestSubmit();
-      else if(form) form.submit();
+      else if(form) { if(!window.pdhImage || window.pdhImage.checkForm(form)) form.submit(); }
       else setGlobalStatus('warn', 'Kein Formular zum Speichern gefunden', 100, 'Kein Formular');
       return false;
     }
@@ -1110,13 +1185,19 @@ if(pdhNativeFetch) {
       const head = response.headers.get('X-PDH-Error');
       const gone = response.redirected && pdhLoggedOut(response.url);
       const counts = pdhAuthSeen(seq, gone, response.ok);
-      if(gone) { if(counts) pdhShowRefusal(401); /* sonst alt: eine neuere Anfrage ist schon gelungen */ }
-      else if(response.ok && !head) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+      if(gone) { if(counts && !pdhSaverQuiet()) pdhShowRefusal(401); /* sonst alt: eine neuere Anfrage ist schon gelungen */ }
+      else if(response.ok && !head) {
+        const note = pdhNoticeText(response.headers.get('X-PDH-Notice'));
+        if(note) pdhShowNotice(note);
+        else setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+      }
       else {
         // meldet der Aufrufer selbst schneller etwas, bleibt seine Meldung stehen
         const said = pdhStatus.said, type = response.headers.get('content-type');
         pdhReadSome(response).then(text => {
-          if(pdhGone401(response.status, type, text, head) && !pdhAuthSeen(seq, true, false)) return; // alte Abmeldung
+          const gone401 = pdhGone401(response.status, type, text, head);
+          if(gone401 && !pdhAuthSeen(seq, true, false)) return; // alte Abmeldung
+          if(gone401 && pdhSaverQuiet()) return; // Bildschirmschoner: absichtlich abgemeldet
           if(pdhStatus.said === said) pdhShowRefusal(response.status, type, text, head, response.status === 409 && response.headers.get('X-PDH-Spiegel'));
         });
       }
@@ -1160,10 +1241,21 @@ document.body.addEventListener('htmx:afterRequest', (event) => {
   const gone = !!xhr && (pdhLoggedOut(xhr.responseURL) || pdhGone401(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head));
   const counts = !!xhr && pdhAuthSeen(xhr.pdhSeq || 0, gone, xhr.status >= 200 && xhr.status < 400);
   if(gone && !counts) { /* alte Abmeldung: eine neuere Anfrage ist schon gelungen – nichts melden */ }
+  else if(gone && pdhSaverQuiet()) { /* Bildschirmschoner: absichtlich abgemeldet – nichts melden */ }
   else if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
   else if(xhr && pdhLoggedOut(xhr.responseURL)) pdhShowRefusal(401);
-  else if(xhr && (xhr.status >= 400 || head)) pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));
-  else if(!pdhHtmxQuiet(event)) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+  else if(xhr && (xhr.status >= 400 || head)) {
+    pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));
+    // Ablehnung mit X-PDH-Error (unter htmx auch mit 200, damit der Satz im Baustein steht): die
+    // after-request-Handler der Vorlage (hx-on::after-request, z. B. Neuladen) laufen nicht – sonst wäre der
+    // Satz gleich wieder weg. htmx schickt htmx:after-request nur, wenn htmx:afterRequest nicht abgebrochen ist.
+    if(head) event.preventDefault();
+  }
+  else {
+    const note = xhr ? pdhNoticeText(xhr.getResponseHeader('X-PDH-Notice')) : '';
+    if(note) pdhShowNotice(note);
+    else if(!pdhHtmxQuiet(event)) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+  }
 });
 // normale Formulare und Seitenwechsel: Balken läuft, bis die neue Seite da ist
 document.addEventListener('submit', (event) => {
@@ -1174,6 +1266,20 @@ document.addEventListener('submit', (event) => {
   }, 0);
 });
 window.addEventListener('pageshow', (event) => { if(event.persisted) setGlobalStatus('ok', 'Bereit', 0, 'Keine Fehler'); });
+// Hinweis der vorigen Seite (pdhRememberNote, pdh-frame.js vor dem Neuladen): einmal zeigen, dann vergessen –
+// nur wenn er frisch ist (höchstens pdhNoteTTL alt); alte Form ohne Zeitpunkt nie
+try {
+  const pdhNoteRaw = window.sessionStorage.getItem('pdh_frame_note');
+  if(pdhNoteRaw !== null) {
+    window.sessionStorage.removeItem('pdh_frame_note');
+    let pdhNote = '';
+    try {
+      const v = JSON.parse(pdhNoteRaw), age = Date.now() - Number(v && v.t);
+      if(v && typeof v.m === 'string' && age >= 0 && age <= pdhNoteTTL) pdhNote = v.m;
+    } catch(e) { /* kein Zeitpunkt: verfallen */ }
+    if(pdhNote) window.addEventListener('load', () => setGlobalStatus('ok', pdhNote));
+  }
+} catch(e) { /* ohne Speicher kein Hinweis */ }
 document.body.addEventListener('htmx:responseError', (event) => {
   const xhr = event.detail && event.detail.xhr;
   // Nachgeladene Teile, die ohne Recht leise abgelehnt werden (z. B. Historie): Hinweis statt Fehlermeldung
@@ -1578,4 +1684,23 @@ window.pdhLoadSortable = function (url, cb) {
     if (b.hasAttribute('data-open-again')) window.pdhOpenAgain(b.getAttribute('data-open-again'), b);
     else window.pdhReopen(b.getAttribute('data-reopen'));
   });
+})();
+
+// Kategorien (#) ein- und ausblenden (Vorgabe aus, je Browser gemerkt). Die Leisten werden
+// nachgeladen, deshalb nach jedem htmx-Tausch den Zustand der Knöpfe nachführen.
+(function () {
+  var KEY = 'pdh_show_cats';
+  function on() { return document.documentElement.classList.contains('show-cats'); }
+  function mark() {
+    var list = document.querySelectorAll('[data-cat-toggle]');
+    for (var i = 0; i < list.length; i++) list[i].setAttribute('aria-pressed', on() ? 'true' : 'false');
+  }
+  try { if (localStorage.getItem(KEY) === '1') document.documentElement.classList.add('show-cats'); } catch (e) {}
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('[data-cat-toggle]')) return;
+    document.documentElement.classList.toggle('show-cats');
+    try { localStorage.setItem(KEY, on() ? '1' : ''); } catch (err) {}
+    mark();
+  });
+  document.addEventListener('htmx:afterSettle', mark);
 })();

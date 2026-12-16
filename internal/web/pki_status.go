@@ -197,7 +197,7 @@ func pkiEnforceHTML(st pkiEnforceStatus) string {
 func (h *Handler) PKIEnforcementWeb(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	if !h.canPKI(r) && !h.pkiSelfService(r.Context()) {
+	if !h.corePKI(r) && !h.pkiSelfService(r.Context()) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

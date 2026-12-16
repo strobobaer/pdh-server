@@ -64,7 +64,7 @@ func syncFeedbackSuggest(t *extsync.TableInfo, fb *extsync.Feedback) bool {
 // Quelle (table nil: nicht gelesen).
 func syncFeedbackView(p *extsync.Profile, table *extsync.TableInfo, allowWrite bool) *SyncFeedbackView {
 	fv := &SyncFeedbackView{NoSource: table == nil, Active: p.Feedback.Active(),
-		HasComments: p.CommentTable != nil && p.CommentTable.Table != ""}
+		HasComments: p.CommentTable != nil && p.CommentTable.Table != "" && !p.CommentTable.ReadOnly}
 	if p.Feedback != nil {
 		fv.FB, fv.Saved = *p.Feedback.Copy(), true
 	} else {

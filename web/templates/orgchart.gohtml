@@ -19,7 +19,8 @@
 .od-node{display:flex;flex-direction:column;align-items:center}
 .od-box{min-width:170px;border:1px solid var(--border);border-top:3px solid var(--muted);border-radius:10px;background:var(--bg2);padding:10px 14px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .od-box.global{border-top-color:var(--accent)}
-.od-name{font-weight:700;font-size:14px}
+{{if .NewFrame}}.od-box.on{outline:2px solid var(--accent);outline-offset:1px;background:var(--bg3)}
+{{end}}.od-name{font-weight:700;font-size:14px}
 .od-meta{font-size:11px;color:var(--muted);margin-top:3px}
 .od-kids{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;border-top:2px solid var(--border);padding-top:14px;margin-top:0}
 .od-stem{width:2px;height:14px;background:var(--border)}
@@ -28,7 +29,7 @@
 {{end}}
 {{define "content"}}
 <div style="margin-bottom:18px">
-  <h1 style="font-size:19px;font-weight:600">Organigramm</h1>
+  {{if not .NewFrame}}<h1 style="font-size:19px;font-weight:600">Organigramm</h1>{{end}}
   <p style="font-size:12px;color:var(--muted);margin-top:3px">Rollen-Hierarchie mit zugeordneten Benutzern · Karte auf eine andere Rolle ziehen, um sie umzustufen</p>
 </div>
 
@@ -154,7 +155,7 @@ async function orgchartDrop(event, box){
 
 {{define "orgchart-dept"}}
 <div class="od-node">
-  <div class="od-box{{if .IsGlobal}} global{{end}}">
+  <div class="od-box{{if .IsGlobal}} global{{end}}{{if .Sel}} on{{end}}"{{if .Sel}} aria-current="true"{{end}}>
     <div class="od-name">{{.Name}}</div>
     {{if .IsGlobal}}<div style="margin-top:3px"><span class="badge b-blue">übergeordnet</span></div>{{end}}
     <div class="od-meta">{{if .ManagerName}}Leitung: {{.ManagerName}} · {{end}}{{.MemberCount}} Mitarbeitende</div>

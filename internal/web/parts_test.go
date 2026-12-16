@@ -91,7 +91,7 @@ func TestPartPagesRender(t *testing.T) {
 		Tabs: []partCategoryTab{{Key: "Lager", Label: "Lager", Count: 1}, {Key: partNoCategory, Label: "Ohne Kategorie", Count: 1}},
 		Rows: []PartListRow{{ID: "s1", Name: "Kugellager", PartNumber: "4711", SupplierID: "p1", Supplier: "ACME", StatusLabel: "OK"}},
 	})
-	for _, want := range []string{"/inventory/s1", "Ohne Kategorie", `class="active">Lager`, `href="/inventory/book"`, "openStocktakeModal"} {
+	for _, want := range []string{"/inventory/s1", "Ohne Kategorie", `class="active">Lager`, `href="/inventory/book"`, `href="/inventory/stocktake"`} {
 		if !strings.Contains(list, want) {
 			t.Errorf("Liste enthält %q nicht", want)
 		}

@@ -207,7 +207,7 @@ func TestCalcSourceLabel(t *testing.T) {
 	if !found {
 		t.Error("Export-Quellen: „berechnet: A + B“ fehlt")
 	}
-	all, err := e.h.allImportMappings(ctx)
+	all, err := e.h.allImportMappings(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

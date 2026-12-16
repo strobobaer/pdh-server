@@ -187,6 +187,11 @@ func (h *Handler) EasyTextCreateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	r.ParseForm()
 	text, typ, kind, err := readEasyTextForm(r)
+	// gleich zuordnen nur mit Recht an der Anlage (Abteilung und Bau-Sperre) – nicht nur über das
+	// Schreibnetz, das große multipart-Körper nicht liest
+	if assign := r.FormValue("assign"); err == nil && assign != "" && !h.hasPermRec(r, "infrastructure.edit", "infrastructure", assign) {
+		err = errors.New("Keine Berechtigung für diese Anlage")
+	}
 	if err != nil {
 		http.Redirect(w, r, easyTextBack(r, "", err), http.StatusSeeOther)
 		return

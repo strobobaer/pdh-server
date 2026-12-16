@@ -28,7 +28,12 @@
 </script>
 <link rel="stylesheet" href="{{vendorURL "frappe-gantt/frappe-gantt.css"}}">
 {{iconCSSLinks}}
-<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">{{doneTint}}
+<link rel="stylesheet" href="{{uiURL "pdh-tiles.css"}}">
+<script src="{{uiURL "pdh-live.js"}}"></script>
+{{if .Feed}}{{/* Gestaltungswerte vor dem eigenen :root unten, damit dessen Farben gelten; nur --sp-/--fs-/--r-/Statusfarben kommen dazu */}}<link rel="stylesheet" href="{{uiURL "tokens.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">
+<style>#edit-feed{margin:0 0 10px;padding:10px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);min-width:0;overflow-wrap:anywhere}#edit-feed[hidden]{display:none}#edit-feed .wa-feed-text-in{padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}#edit-feed .wa-feed .btn{min-height:32px;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg3);color:var(--text);font:inherit;cursor:pointer}#edit-feed .wa-feed a{color:var(--accent)}#edit-feed .wa-brief-load{color:var(--muted)}</style>{{end}}
 {{template "wizard-styles"}}
 {{template "timeline-style" .Timeline}}
 <style>
@@ -57,6 +62,8 @@
 #crw .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
 #crw .cw-chips button{min-height:40px;font-size:13px}
 #crw .crw-pick label{min-height:44px}
+/* Am Leitstand stehen Annehmen, Fertig und Verwerfen direkt darunter: ohne die Knöpfe des Bausteins */
+#edit-feed .wa-feed-btns{display:none}
 </style>
 <style>
 /* Farben wie im übrigen PDH (Windows-11-Grautöne); das Farbschema aus dem
@@ -252,23 +259,10 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
 .header-button[aria-pressed="false"]{color:var(--muted)}
 /* ── Vorgaenge als Kacheln (touchbar); Groesse (--row-scale) skaliert Kachel und Schrift ── */
 #entries-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(250px * var(--row-scale)),1fr));gap:calc(10px * var(--row-scale));font-size:calc(14px * var(--row-scale))}
-.entry-tile{display:flex;flex-direction:column;gap:.45em;min-height:calc(112px * var(--row-scale));padding:.8em 1em;border:1px solid var(--border);border-left:.45em solid var(--tile-c,var(--border));border-radius:9px;background:var(--surface);color:var(--text);text-align:left;font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .08s,filter .15s}
 .entry-tile.fault{--tile-c:var(--type-fault)}.entry-tile.ticket{--tile-c:var(--type-ticket)}.entry-tile.maintenance{--tile-c:var(--type-maintenance)}.entry-tile.task{--tile-c:var(--type-task)}
-.entry-tile:hover{filter:brightness(1.1)}
-.entry-tile:active{transform:scale(.98)}
-.entry-tile:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .entry-tile.selected{outline:3px solid var(--focus);outline-offset:-1px;background:color-mix(in srgb,var(--surface-2) 80%,var(--focus) 20%)}
-.entry-tile.is-overdue{border-top-color:var(--overdue);border-right-color:var(--overdue);border-bottom-color:var(--overdue)}
-.et-top{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
-.et-top .kind{font-size:.82em;padding:.3em .55em}
-.et-prio{font-size:.82em;color:var(--muted);font-weight:650;white-space:nowrap}
-.et-due{margin-left:auto;font-size:.86em;color:var(--muted);white-space:nowrap}
-.et-due.overdue{color:var(--overdue);font-weight:700}
-.et-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:700;font-size:1.08em;line-height:1.25;overflow-wrap:anywhere}
-.et-meta{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.3em .9em;font-size:.82em;color:var(--muted)}
-.et-meta span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.et-meta .et-unassigned{color:var(--amber);font-weight:650}
-.et-meta .et-status{margin-left:auto;padding:.15em .55em;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--text)}
+/* gerade gelöst (solved_screens.go): grün hinterlegt wie in den Vorgangslisten; die Auswahl behält ihre Farbe */
+.entry-tile.is-done:not(.selected),.ls-li.is-done,#entries-table-body tr.is-done:not(.selected) > td{background:var(--done-tint,color-mix(in srgb,var(--green) 14%,transparent))}
 /* Bearbeitungsfenster unter der Kachelreihe der gewaehlten Kachel */
 #entries-tiles > .entry-detail{grid-column:1/-1;font-size:13px}
 .entry-detail #edit-panel{border:2px solid var(--focus)}
@@ -291,6 +285,9 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
 #action-form label,#create-form label{display:grid;gap:6px;font-size:13px;font-weight:650}
 #action-form input,#action-form textarea,#action-form select,#create-form input,#create-form textarea,#create-form select{width:100%;min-height:48px;padding:10px 11px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
 #action-form textarea,#create-form textarea{min-height:96px;resize:vertical}
+#action-form label.team-all{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:400;min-height:44px}
+#action-form label.team-all[hidden],.team-all [hidden]{display:none}
+#action-form .team-all input{width:22px;min-height:22px;padding:0}
 .required-hint{color:var(--muted);font-weight:400;font-size:12px}
 .form-actions{display:flex;justify-content:flex-end;gap:8px}
 .form-actions .action-button{min-width:110px}
@@ -305,6 +302,8 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
 .create-tile.task{border-color:var(--type-task)}
 .create-tile.maintenance{border-color:var(--type-maintenance)}
 #create-panel{flex:none;border:1px solid var(--border);border-radius:4px;background:var(--surface);padding:16px 18px 18px;display:grid;gap:13px}
+.wait-mark{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--wait-bg);border:1px solid var(--wait-border);color:var(--text);font-weight:700;white-space:nowrap}
+.wait-note{color:var(--muted)}
 .kind{display:inline-flex;padding:5px 7px;border-radius:5px;background:var(--type-fault-bg);color:var(--type-fault-fg);font-weight:700;font-size:12px}
 .kind.ticket{background:var(--type-ticket-bg);color:var(--type-ticket-fg)}.kind.maintenance{background:var(--type-maintenance-bg);color:var(--type-maintenance-fg)}.kind.task{background:var(--type-task-bg);color:var(--type-task-fg)}
 .item-sub{font-size:12px;color:var(--muted);margin-top:5px}
@@ -396,12 +395,12 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
     {{if .CanManageBoards}}{{with .Board}}{{if .ID}}<a class="header-button" href="/leitstaende/{{.ID}}" target="_top" title="Bausteine, Zuordnung und Weiterblättern dieses Leitstands bearbeiten"><span aria-hidden="true">⚙</span> <span class="tb-label">Bearbeiten</span></a>{{end}}{{end}}{{end}}
     {{if .LoggedIn}}
     <a class="header-button" href="/?dash=1" target="_top" title="Zurück zum normalen PDH-Modus"><span aria-hidden="true">↩</span> Zur Startseite</a>
-    {{else}}
+    {{else if not .LoginCorner}}
     <a class="header-button" href="/login" target="_top" title="In den normalen PDH-Modus wechseln"><span aria-hidden="true">↪</span> Anmelden</a>
     {{end}}
   </div>
 </header>
-{{if .LoginCorner}}<a class="gd-login-corner" href="/login?next=/global/" title="Anmelden">Anmelden</a>
+{{if .LoginCorner}}<a class="gd-login-corner" href="/login" title="Anmelden">Anmelden</a>
 <style>.gd-login-corner{position:fixed;left:12px;bottom:12px;z-index:50;padding:8px 14px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-weight:600;text-decoration:none;box-shadow:0 2px 8px var(--border)}</style>{{end}}
 <main>
   <div class="toolbar">
@@ -518,6 +517,7 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
       </div>
       <button type="button" class="header-button" id="edit-close">Schließen</button>
     </div>
+    {{if .Feed}}<section id="edit-feed" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>{{end}}
     <div class="edit-actions" id="edit-action-buttons">
       <button type="button" class="action-button accept" data-action="accept">Annehmen</button>
       <button type="button" class="action-button finish" data-action="done">Fertig</button>
@@ -525,9 +525,12 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
     </div>
     <form id="action-form" class="hidden">
       <p id="dialog-item" class="item-sub" style="margin:0"></p>
-      <label id="worker-field" class="hidden">Zuständiger Mitarbeiter <span class="required-hint">Pflichtfeld · aktuell jeder Mitarbeiter wählbar</span>
-        <select id="assigned-to" name="assigned_to" required><option value="">Mitarbeiter auswählen …</option></select>
-      </label>
+      <div id="worker-field" class="hidden" data-team-scope>
+        <label>Zuständiger Mitarbeiter <span class="required-hint">Pflichtfeld</span>
+          <select data-team-select id="assigned-to" name="assigned_to" required><option value="">Mitarbeiter auswählen …</option></select>
+        </label>
+        {{template "team-all"}}
+      </div>
       <p id="done-hint" class="item-sub hidden" style="margin:0">Auswählen, wer fertig meldet – danach führt der Abschluss-Assistent Schritt für Schritt durch die Fertigmeldung: Material, Zeit, wer dabei war, Kommentar.</p>
       <label id="parts-field" class="hidden" style="display:flex;align-items:center;gap:10px">
         <input id="no-parts" type="checkbox" name="no_parts_needed" style="width:22px;min-height:22px">
@@ -696,8 +699,13 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     if(!select) return;
     const previous = select.value;
     select.replaceChildren(new Option(placeholder, ''));
-    (options || []).forEach(function(opt){ select.add(new Option(opt.name, opt.id)); });
+    (options || []).forEach(function(opt){
+      const o = new Option(opt.name, opt.id);
+      if(opt.other) o.setAttribute('data-other', ''); // nur mit „Alle Abteilungen anzeigen“
+      select.add(o);
+    });
     select.value = previous;
+    if(window.pdhTeam) window.pdhTeam.apply(select);
   }
   function setOptions(options){
     fillSelect(workerSelect, options, 'Mitarbeiter auswählen …');
@@ -719,7 +727,9 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   }
   // Annehmen: wer annimmt, ist vorgeschlagen zuständig
   actorSelect.addEventListener('change', function(){
-    if(current && current.action === 'accept' && !workerSelect.value && actorSelect.value) workerSelect.value = actorSelect.value;
+    if(current && current.action === 'accept' && !workerSelect.value && actorSelect.value){
+      if(window.pdhTeam) window.pdhTeam.set(workerSelect, actorSelect.value); else workerSelect.value = actorSelect.value;
+    }
   });
   function actorPayload(){ return selfActor ? {} : (pickActor ? {user_id: actorSelect.value} : {rfid_uid: rfidInput.value.trim()}); }
 
@@ -918,7 +928,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   const VIEW_FLAGS = [['overdue','Nur überfällig'],['unassigned','Nur ohne Zuständigen']];
   // withUpcoming: Knopf „Geplante Wartungen“ (Folgeauftraege eines Plans, noch nicht faellig)
   function viewFilter(boxId, storageKey, onChange, withUpcoming){
-    const state = {fault:true, ticket:true, maintenance:true, task:true, overdue:false, unassigned:false, upcoming:false};
+    const state = {fault:true, ticket:true, maintenance:true, task:true, overdue:false, unassigned:false, upcoming:false, later:false};
     try{ Object.assign(state, JSON.parse(localStorage.getItem(storageKey) || '{}')); }catch(e){}
     const box = document.getElementById(boxId);
     function chip(key, label, dotClass){
@@ -945,10 +955,12 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     chip('overdue', VIEW_FLAGS[0][1], 'overdue');
     chip('unassigned', VIEW_FLAGS[1][1], '');
     if(withUpcoming && LS_TYPES.indexOf('maintenance') >= 0) chip('upcoming', 'Geplante Wartungen', 'maintenance');
-    // match(typ, ueberfaellig, ohneZustaendigen, geplant)
-    return function(type, overdue, unassigned, upcoming){
+    if(withUpcoming && LS_TYPES.indexOf('task') >= 0) chip('later', 'Später fällig', 'task'); // Aufgaben mit Termin nach dieser Woche
+    // match(typ, ueberfaellig, ohneZustaendigen, geplant, spaeter)
+    return function(type, overdue, unassigned, upcoming, later){
       if(state[type] === false) return false;
       if(upcoming && !state.upcoming) return false;
+      if(later && !state.later) return false;
       if(state.overdue && !overdue) return false;
       if(state.unassigned && !unassigned) return false;
       return true;
@@ -980,7 +992,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.setAttribute('role', 'listitem');
-    tile.className = 'entry-tile ' + item.type_key + (isSelected ? ' selected' : '') + (overdue ? ' is-overdue' : '');
+    tile.className = 'entry-tile ' + item.type_key + (isSelected ? ' selected' : '') + (overdue ? ' is-overdue' : '') + (item.done ? ' is-done' : '');
+    tile.dataset.lsref = item.type_key + ':' + item.id;
     const top = makeEl('span', 'et-top');
     top.appendChild(makeEl('span', 'kind ' + item.type_key, item.type));
     if(item.priority) top.appendChild(makeEl('span', 'et-prio', item.priority, 'ti-flag'));
@@ -990,10 +1003,14 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     tile.appendChild(makeEl('span', 'et-title', item.title));
     const meta = makeEl('span', 'et-meta');
     if(item.creator){ const c = makeEl('span', '', item.creator, 'ti-user'); c.title = 'Ersteller'; meta.appendChild(c); }
-    const a = item.assignee ? makeEl('span', '', item.assignee, 'ti-user-check') : makeEl('span', 'et-unassigned', 'Ohne Zuständigen', 'ti-user-question');
-    a.title = 'Zuständig';
-    meta.appendChild(a);
+    // gerade Gelöstes mahnt keinen Zuständigen an
+    if(item.assignee || !item.done){
+      const a = item.assignee ? makeEl('span', '', item.assignee, 'ti-user-check') : makeEl('span', 'et-unassigned', 'Ohne Zuständigen', 'ti-user-question');
+      a.title = 'Zuständig';
+      meta.appendChild(a);
+    }
     if(item.status) meta.appendChild(makeEl('span', 'et-status', item.status));
+    if(item.wait) meta.appendChild(makeEl('span', item.wait_due ? 'wait-mark' : 'wait-note', item.wait, 'ti-hourglass'));
     tile.appendChild(meta);
     tile.setAttribute('aria-expanded', isSelected ? 'true' : 'false');
     tile.addEventListener('click', function(){ if(itemKey(item) === selectedKey) closeEditPanel(); else selectItem(item); });
@@ -1048,16 +1065,21 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     return td;
   }
 
+  // isOverdue: Termin verstrichen – nie bei gerade Gelöstem
+  function isOverdue(item, todayStr){ return !item.done && item.status_key !== 'pending' && !!(item.due_date && item.due_date < todayStr); }
+  function openItems(list){ return list.filter(function(i){ return !i.done; }); }
+
   function renderEntriesTable(all){
     entriesBody.replaceChildren();
     entriesTiles.replaceChildren();
     const asTiles = entriesView() === 'tiles';
     const todayStr = todayISO();
     const items = all.filter(function(item){
-      return tableMatch(item.type_key, !!(item.due_date && item.due_date < todayStr), !item.assignee, !!item.upcoming);
+      return tableMatch(item.type_key, isOverdue(item, todayStr), !item.done && !item.assignee, !!item.upcoming, !!item.later);
     });
-    document.getElementById('table-count').textContent = items.length === all.length ? '' : (items.length + ' von ' + all.length);
+    document.getElementById('table-count').textContent = openItems(items).length === openItems(all).length ? '' : (openItems(items).length + ' von ' + openItems(all).length);
     const sorted = items.slice().sort(function(a, b){
+      if(!a.done !== !b.done) return a.done ? 1 : -1; // Gelöstes ans Ende
       const da = parseISODate(a.due_date), db = parseISODate(b.due_date);
       if(da && db) return da - db;
       if(da) return -1;
@@ -1073,7 +1095,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       sorted.forEach(function(item, index){
         const isSelected = itemKey(item) === selectedKey;
         if(isSelected) selectedIndex = index;
-        const tile = makeTile(item, isSelected, !!(item.due_date && item.due_date < todayStr));
+        const tile = makeTile(item, isSelected, isOverdue(item, todayStr));
         entriesTiles.appendChild(tile);
         tiles.push(tile);
       });
@@ -1086,12 +1108,14 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
         tiles[rowEnd].after(detail);
         expanded = true;
       }
+      lsMarkNew();
     }
     if(!asTiles) sorted.forEach(function(item, index){
       const tr = document.createElement('tr');
       if(index % 2 === 1) tr.classList.add('alt');
       const isSelected = itemKey(item) === selectedKey;
       if(isSelected) tr.classList.add('selected');
+      if(item.done) tr.classList.add('is-done');
       const kindCell = document.createElement('td');
       const kindSpan = document.createElement('span');
       kindSpan.className = 'kind ' + item.type_key;
@@ -1100,11 +1124,13 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       tr.appendChild(kindCell);
       tr.appendChild(makeCell(item.title));
       tr.appendChild(makeCell(item.priority || '—'));
-      const overdue = item.due_date && item.due_date < todayStr;
+      const overdue = isOverdue(item, todayStr);
       tr.appendChild(makeCell(item.due_date ? fmtDisplayDate(parseISODate(item.due_date)) : '—', overdue ? 'overdue' : ''));
       tr.appendChild(makeCell(item.creator || '—'));
       tr.appendChild(makeCell(item.assignee || '—'));
-      tr.appendChild(makeCell(item.status || '—'));
+      const stCell = makeCell(item.status || '—');
+      if(item.wait) stCell.append(' ', makeEl('span', item.wait_due ? 'wait-mark' : 'wait-note', item.wait));
+      tr.appendChild(stCell);
       tr.setAttribute('aria-expanded', isSelected ? 'true' : 'false');
       tr.addEventListener('click', function(){ if(itemKey(item) === selectedKey) closeEditPanel(); else selectItem(item); });
       entriesBody.appendChild(tr);
@@ -1121,7 +1147,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       }
     });
     entriesWrap.classList.toggle('expanded', expanded);
-    entriesEmpty.textContent = all.length ? 'Keine Vorgänge für die gewählte Anzeige.' : 'Keine offenen Vorgänge vorhanden.';
+    entriesEmpty.textContent = openItems(all).length ? 'Keine Vorgänge für die gewählte Anzeige.' : 'Keine offenen Vorgänge vorhanden.';
     entriesEmpty.classList.toggle('hidden', items.length !== 0);
   }
 
@@ -1168,7 +1194,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       if(db) return 1;
       return 0;
     }).forEach(function(item){
-      const overdue = item.due_date && item.due_date < todayStr;
+      const overdue = isOverdue(item, todayStr);
       const row = document.createElement('div');
       row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid '
         + (overdue ? 'var(--overdue)' : 'var(--border)') + ';border-radius:4px;background:var(--surface)';
@@ -1183,6 +1209,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       if(infraNames[item.infrastructure_id]) metaParts.push(infraNames[item.infrastructure_id]);
       metaParts.push(item.due_date ? ('Fällig ' + fmtDisplayDate(parseISODate(item.due_date))) : 'Kein Termin');
       if(overdue) metaParts.push('Überfällig');
+      if(item.wait) metaParts.push(item.wait);
       metaEl.textContent = metaParts.join(' · ');
       textBox.appendChild(titleEl);
       textBox.appendChild(metaEl);
@@ -1230,6 +1257,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     document.getElementById('edit-kind').className = 'kind ' + item.type_key;
     document.getElementById('edit-title').textContent = item.title;
     const metaParts = [item.status];
+    if(item.wait) metaParts.push(item.wait);
     if(item.priority) metaParts.push('Priorität ' + item.priority);
     if(item.due_date) metaParts.push('Fällig ' + fmtDisplayDate(parseISODate(item.due_date)));
     if(item.assignee) metaParts.push('Zuständig: ' + item.assignee);
@@ -1238,18 +1266,44 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     descriptionEl.textContent = item.description || '';
     descriptionEl.classList.toggle('hidden', !item.description);
     form.classList.add('hidden');
-    editActions.classList.remove('hidden');
+    editActions.classList.toggle('hidden', !!item.done); // gerade Gelöstes: keine Aktionen
     editPanel.classList.remove('hidden');
     editPanel.dataset.itemKey = selectedKey;
     editPanel.dataset.item = JSON.stringify(item);
     renderEntriesTable(latestData.items);
+    syncFeed(item);
     updateDashGanttSelection();
     if(!quiet) editPanel.scrollIntoView({behavior:'smooth', block:'nearest'});
+  }
+
+  // Baustein „Meldungen“ (neuer Rahmen): angemeldet mit der Anmeldung dieser Person, am Wandmonitor
+  // erst nach einer Karte (Kurzsitzung, Token der Fertigmeldung); als Gast über /global/feed.
+  const FEED = {{if .Feed}}true{{else}}false{{end}};
+  const FEED_KINDS = ['fault', 'ticket', 'task', 'maintenance'];
+  const FEED_BOARD = '{{if .Board}}{{.Board.Slug}}{{end}}';
+  let feedSession = null; // {key, token} nach geprüfter Karte
+  function syncFeed(item){
+    if(!FEED || !window.pdhFeed) return;
+    const sess = item && feedSession && feedSession.key === itemKey(item) ? feedSession : null;
+    let host = document.getElementById('edit-feed');
+    // Gäste sehen die Meldungen nur an offenen Vorgängen (feed_guest.go)
+    if(!item || item.upcoming || (item.done && !LOGGED_IN) || FEED_KINDS.indexOf(item.type_key) < 0){
+      if(host){ host.pdhFeedKey = null; window.pdhFeed.close(host); }
+      return;
+    }
+    if(!host) host = window.pdhFeed.ensureHost(editPanel);
+    const key = itemKey(item) + (sess ? '#' + sess.token : '');
+    if(host.pdhFeedKey === key && !host.hidden) return; // Aktualisierung desselben Vorgangs: Eingabe nicht stören
+    host.pdhFeedKey = key;
+    // ohne Anmeldung und ohne Karte: Gastansicht über den Link (Infos und Meldungen, Maßnahme und Kommentar)
+    window.pdhFeed.open(host, item.type_key, item.id, sess ? {token: sess.token} : (LOGGED_IN ? undefined : {guest: true, board: FEED_BOARD}));
   }
 
   function closeEditPanel(){
     selectedKey = null;
     current = null;
+    feedSession = null;
+    syncFeed(null);
     editPanel.classList.add('hidden');
     form.classList.add('hidden');
     editActions.classList.remove('hidden');
@@ -1293,6 +1347,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     form.classList.add('hidden');
     editActions.classList.remove('hidden');
     current = null;
+    feedSession = {key: itemKey(item), token: result.token};
+    syncFeed(item);
     pdhComplete(item.type_key, item.id, function(){ closeEditPanel(); refresh(); }, {token: result.token, who: result.name});
   }
 
@@ -1337,7 +1393,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     setOptions(data.workers || []);
     selfActor = !!data.self;
     setActors(data.actors || []);
-    document.getElementById('item-count').textContent = data.items.length + (data.items.length === 1 ? ' Eintrag' : ' Einträge');
+    const nOpen = openItems(data.items).length;
+    document.getElementById('item-count').textContent = nOpen + (nOpen === 1 ? ' Eintrag' : ' Einträge');
     dashGanttItems = (data.gantt_items || []).map(function(t){
       return {id: t.id, refType: t.is_planned ? 'maintenance' : t.ref_type, name: (t.is_planned ? 'geplant · ' : '') + t.title, start: t.start_iso, end: t.end_iso,
         planned: !!t.is_planned,
@@ -1349,18 +1406,47 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     lsRenderExtras(data.items);
     if(selectedKey){
       const still = data.items.find(function(item){ return itemKey(item) === selectedKey; });
-      // offenes Formular (Kommentar, Karte) beim Aktualisieren stehen lassen
-      if(still && current) editPanel.dataset.item = JSON.stringify(still);
+      // offenes Formular (Kommentar, Karte) beim Aktualisieren stehen lassen – nicht, wenn inzwischen gelöst
+      if(still && current && !still.done) editPanel.dataset.item = JSON.stringify(still);
       else if(still) selectItem(still, true);
       else closeEditPanel();
     }
   }
 
+  // „Neu“ auf den Kacheln (Entwurf Lesebereich, Abschnitt 7): Gäste und Gerätekonten – neuer als 30 Minuten,
+  // ohne Speicher; angemeldete Personen – seit ihrem letzten Öffnen (/work/unseen). Nur im neuen Rahmen.
+  let lsNewSet = {};
+  function lsApplyNew(tiles){
+    tiles.forEach(function(t){
+      const on = !!lsNewSet[t.dataset.lsref] && !t.classList.contains('selected');
+      t.classList.toggle('wa-unseen', on);
+      let m = t.querySelector('.wa-new-mark');
+      if(on && !m){ m = document.createElement('span'); m.className = 'wa-new-mark'; m.textContent = '{{t "Neu"}}'; t.appendChild(m); }
+      else if(!on && m) m.remove();
+    });
+  }
+  function lsMarkNew(){
+    if(!FEED || typeof fetch !== 'function') return;
+    const tiles = Array.prototype.slice.call(document.querySelectorAll('.entry-tile[data-lsref]:not(.is-done)'));
+    lsApplyNew(tiles); // sofort mit dem letzten Stand, dann neu fragen
+    const refs = tiles.map(function(t){ return t.dataset.lsref; }).filter(function(r){ return FEED_KINDS.indexOf(r.split(':')[0]) >= 0; }).slice(0, 200);
+    if(!refs.length) return;
+    const q = refs.map(function(r){ return 'r=' + encodeURIComponent(r); }).join('&');
+    const url = LOGGED_IN ? '/work/unseen?' + q : '/global/unseen?b=' + encodeURIComponent(FEED_BOARD) + '&' + q;
+    fetch(url, {credentials:'same-origin', headers:{'Accept':'application/json'}})
+      .then(function(r){ return r.ok ? r.json() : {'new': []}; })
+      .then(function(j){
+        const set = {};
+        (j['new'] || []).forEach(function(r){ set[r] = true; });
+        lsNewSet = set;
+        lsApplyNew(Array.prototype.slice.call(document.querySelectorAll('.entry-tile[data-lsref]:not(.is-done)')));
+      }).catch(function(){ /* nur Komfort */ });
+  }
   // Bausteine Kennzahlen, Aktuelle Störungen, Fällige Wartung (aus den Vorgängen)
   function lsRenderExtras(items){
     const todayStr = todayISO();
-    const open = items.filter(function(i){ return !i.upcoming; });
-    const over = function(i){ return i.due_date && i.due_date < todayStr; };
+    const open = items.filter(function(i){ return !i.upcoming && !i.later && !i.done; }); // Kennzahlen ohne gerade Gelöstes
+    const over = function(i){ return isOverdue(i, todayStr); };
     document.querySelectorAll('[data-ls-kpis]').forEach(function(box){
       const kinds = [['fault','Störungen'],['ticket','Tickets'],['maintenance','Wartung'],['task','Aufgaben']].filter(function(k){ return LS_TYPES.indexOf(k[0]) >= 0; });
       const tiles = kinds.map(function(k){ return [open.filter(function(i){ return i.type_key === k[0]; }).length, k[1] + ' offen', false]; });
@@ -1375,14 +1461,15 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     });
     document.querySelectorAll('[data-ls-list]').forEach(function(box){
       const kind = box.dataset.lsList;
-      let list = open.filter(function(i){ return i.type_key === kind; });
-      if(kind === 'maintenance') list = list.filter(function(i){ return !i.due_date || i.due_date <= todayStr; });
+      // in der Liste steht gerade Gelöstes hinter den offenen
+      let list = open.concat(items.filter(function(i){ return i.done; })).filter(function(i){ return i.type_key === kind; });
+      if(kind === 'maintenance') list = list.filter(function(i){ return i.status_key === 'pending' ? i.wait_due : (!i.due_date || i.due_date <= todayStr); });
       if(!list.length){ const e = document.createElement('div'); e.className = 'empty'; e.textContent = kind === 'fault' ? 'Keine offenen Störungen.' : 'Keine Wartung fällig.'; box.replaceChildren(e); return; }
       box.replaceChildren.apply(box, list.slice(0, 8).map(function(i){
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'ls-li' + (over(i) ? ' over' : '');
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ls-li' + (over(i) ? ' over' : '') + (i.done ? ' is-done' : '');
         const t = document.createElement('span'); t.className = 't'; t.textContent = i.title;
         const s = document.createElement('span'); s.className = 's';
-        s.textContent = (i.due_date ? (over(i) ? 'überfällig ' : 'fällig ') + i.due_date.split('-').reverse().join('.') : i.status) + (i.assignee ? ' · ' + i.assignee : '');
+        s.textContent = (i.wait ? i.wait : i.due_date && !i.done ? (over(i) ? 'überfällig ' : 'fällig ') + i.due_date.split('-').reverse().join('.') : i.status) + (i.assignee ? ' · ' + i.assignee : '');
         b.append(t, s);
         b.addEventListener('click', function(){ selectItem(i); });
         return b;
@@ -1487,6 +1574,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 
   refresh();
   window.setInterval(function(){ if(editPanel.classList.contains('hidden')) refresh(); }, 30000);
+  // sofort, wenn ein Anlagenstillstand beginnt oder endet (pdh-live.js)
+  if(window.pdhLive) pdhLive.on(function(){ if(!editPanel.classList.contains('hidden')) return false; refresh(); });
 
   // Weiterblättern zum nächsten Leitstand: Bedienung startet die Zeit neu,
   // offene Formulare (Vorgang, Anlegen, Wartungsauswahl) halten an
@@ -1582,6 +1671,9 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 </script>
 {{template "create-wizard" (dict "Board" true)}}
 <script src="{{uiURL "pdh-material.js"}}"></script>
+<script src="{{uiURL "pdh-team.js"}}"></script>
+<script src="{{uiURL "pdh-viewport.js"}}"></script>
+{{if .Feed}}<script src="{{uiURL "pdh-feed.js"}}"></script>{{end}}
 {{template "completion-wizard"}}
 </body>
 </html>

@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"pdh/internal/core/timecheck"
 )
 
 // Zwischen Lesen und Abschluss hat jemand anders den Vorgang abgeschlossen (normaler
@@ -77,13 +79,13 @@ func TestWorkMoveFinishChangedMeanwhile(t *testing.T) {
 func TestWorkMoveTimeFailureReported(t *testing.T) {
 	e := newWorkMoveEnv(t)
 	old := workMoveBookTimeHook
-	workMoveBookTimeHook = func(*Handler, context.Context, workKind, string, string, string, string, int) error {
-		return errors.New("Testsperre Zeit")
+	workMoveBookTimeHook = func(*Handler, context.Context, workKind, string, string, string, string, int) (timecheck.Result, error) {
+		return timecheck.Result{}, errors.New("Testsperre Zeit")
 	}
 	t.Cleanup(func() { workMoveBookTimeHook = old })
 
 	tid := e.ticket("Zeitfehler", "open", "")
-	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending"}`)
+	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending","wait_until":"2099-01-01"}`)
 	if code != 200 || m["ok"] != true || m["timeBooked"] != false || m["warning"] != workMoveTimeWarning || m["message"] != workMoveTimeWarning {
 		t.Fatalf("offene Spalte: %d %v", code, m)
 	}
@@ -98,7 +100,7 @@ func TestWorkMoveTimeFailureReported(t *testing.T) {
 		t.Errorf("Status %q", s)
 	}
 	a, b := e.ticket("Zeit A", "open", ""), e.ticket("Zeit B", "open", "")
-	code, m = e.post(e.bossU, "/work/ticket/move", `{"status":"pending","ids":["`+a+`","`+b+`"]}`)
+	code, m = e.post(e.bossU, "/work/ticket/move", `{"status":"pending","wait_until":"2099-01-01","ids":["`+a+`","`+b+`"]}`)
 	if code != 200 || m["moved"] != float64(2) || m["timeFailed"] != float64(2) || m["warning"] != workMoveTimeWarning {
 		t.Fatalf("Sammel: %d %v", code, m)
 	}
@@ -110,7 +112,7 @@ func TestWorkMoveTimeFailureReported(t *testing.T) {
 	// ohne Fehler: kein Hinweis
 	workMoveBookTimeHook = old
 	c := e.ticket("Zeit ok", "open", "")
-	if code, m := e.post(e.bossU, "/work/ticket/"+c+"/move", `{"status":"pending"}`); code != 200 || m["warning"] != nil {
+	if code, m := e.post(e.bossU, "/work/ticket/"+c+"/move", `{"status":"pending","wait_until":"2099-01-01"}`); code != 200 || m["warning"] != nil {
 		t.Fatalf("ohne Fehler: %d %v", code, m)
 	}
 }

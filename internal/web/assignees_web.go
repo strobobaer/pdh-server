@@ -1,0 +1,145 @@
+package web
+
+// Mehrere Zuständige (0.82.204) in der Oberfläche: Formular „Personen und Gruppe“ an Ticket und
+// Störung. Geschrieben wird nur über internal/core/assignees.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+
+	"pdh/internal/core/assignees"
+	"pdh/pkg/database"
+)
+
+// notifyUnassigned: Hinweis an Personen, die nicht mehr zuständig sind (auch über die
+// Schnittstelle, assignees.SetRemovedHook). Neue Personen meldet die Änderungswarteschlange.
+// Den Titel bekommt nur, wer den Vorgang (noch) sehen darf.
+func (h *Handler) notifyUnassigned(ctx context.Context, refType, id string, removed []string, _ string) {
+	for _, uid := range removed {
+		h.systemNotify(ctx, []string{uid}, fmt.Sprintf("Du bist nicht mehr zuständig: %s.", h.recordNameFor(ctx, uid, refType, id)))
+	}
+}
+
+// recordNameFor: „Art „Titel““ für eine Benachrichtigung; ohne Sicht auf den Vorgang (Abteilung,
+// Anlage im Bau, oder bei einem Lesefehler) nur die Art.
+func (h *Handler) recordNameFor(ctx context.Context, uid, refType, id string) string {
+	label := recordModules[refType].Label
+	var role string
+	if h.db == nil || h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
+		return label
+	}
+	scope, err := h.deptScopeForErr(ctx, uid, role)
+	if err != nil || !h.recordInScope(ctx, scope, refType, id) {
+		return label
+	}
+	title := h.recordTitle(ctx, refType, id)
+	if title == "" {
+		return label
+	}
+	return label + " „" + title + "“"
+}
+
+// acceptRecord („Annehmen“ im Leitstand und aus der Push-Benachrichtigung): in Arbeit setzen
+// und die annehmende Person hauptzuständig machen; die bisherige Hauptperson bleibt
+// zuständig und wird benachrichtigt. false = nicht mehr offen.
+func (h *Handler) acceptRecord(ctx context.Context, refType, id, table, open, user, actor string) (bool, error) {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	t, err := tx.Exec(ctx, `UPDATE `+table+` SET status = 'in_progress', updated_at = NOW() WHERE id = $1::uuid AND status IN `+open, id)
+	if err != nil || t.RowsAffected() != 1 {
+		return false, err
+	}
+	change, err := assignees.Promote(ctx, tx, refType, id, user, actor)
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	assignees.Notify(ctx, refType, id, change, actor)
+	if len(change.Before) > 0 && len(change.After) > 1 {
+		old := change.Before[0]
+		if old != change.After[0] && old != actor && slices.Contains(change.After, old) {
+			// das Lesen nach dem Commit kann fehlschlagen: dann ohne Namen
+			main := "eine andere Person"
+			if list := h.assigneesOf(ctx, refType, id); len(list) > 0 {
+				main = list[0].Name
+			}
+			h.systemNotify(ctx, []string{old}, fmt.Sprintf("%s wurde angenommen: hauptzuständig ist jetzt %s, du bleibst zuständig.",
+				h.recordNameFor(ctx, old, refType, id), main))
+		}
+	}
+	return true, nil
+}
+
+// assigneesOf: Zuständige eines Vorgangs in Reihenfolge (erste = hauptzuständig).
+func (h *Handler) assigneesOf(ctx context.Context, refType, id string) []assignees.Person {
+	if h.db == nil {
+		return nil
+	}
+	all, err := assignees.Load(ctx, h.db, refType, []string{id})
+	if err != nil {
+		componentLog("zustaendige").Warn().Err(err).Str(refType, id).Msg("zuständige lesen")
+	}
+	return all[id]
+}
+
+func assigneeNames(list []assignees.Person) string {
+	names := make([]string, 0, len(list))
+	for _, p := range list {
+		names = append(names, p.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
+// savePeopleWithAssignees speichert Zuständige (Liste) und Verantwortlichen in einer
+// Transaktion. assigned_to führt die Datenbank selbst nach (Position 1). Wer nicht mehr
+// zuständig ist, bekommt einen Hinweis; neue Personen meldet die Änderungswarteschlange.
+// false = schon beantwortet.
+func (h *Handler) savePeopleWithAssignees(w http.ResponseWriter, r *http.Request, refType, id, table string) bool {
+	ctx := r.Context()
+	u := getUser(r)
+	old := h.recordPeople(ctx, refType, id)
+	fail := func(err error) bool {
+		switch {
+		case errors.Is(err, assignees.ErrTooMany), errors.Is(err, assignees.ErrUnknownUser):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case errors.Is(err, assignees.ErrNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+		default:
+			http.Error(w, database.UserError(err).Error(), refusedCode(err, http.StatusInternalServerError))
+		}
+		return false
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	defer tx.Rollback(ctx)
+	change, err := assignees.Set(ctx, tx, refType, id, r.Form["assignees"], u.ID)
+	if err != nil {
+		return fail(err)
+	}
+	_, hasResponsible := r.Form["responsible_to"]
+	responsible := r.FormValue("responsible_to")
+	if hasResponsible && responsible != old.ResponsibleID {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET responsible_to=$1, updated_at=NOW() WHERE id=$2`, table), nullID(responsible), id); err != nil {
+			return fail(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fail(err)
+	}
+	if hasResponsible && responsible != old.ResponsibleID {
+		h.addHistory(ctx, refType, id, "people", "responsible_to", old.ResponsibleID, responsible, "Verantwortlicher Mitarbeiter geändert", u.ID)
+	}
+	assignees.Notify(ctx, refType, id, change, u.ID)
+	return true
+}

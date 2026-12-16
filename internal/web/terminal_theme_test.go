@@ -56,7 +56,11 @@ func TestTerminalTileThemes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	css := cssNoComments.ReplaceAllString(strings.ReplaceAll(string(raw), "\r\n", "\n"), "")
+	slides, err := os.ReadFile("../../web/static/ui/pdh-slides.css") // Jahresband (--tile-yr-…, .g-yr-bar) seit der Auslagerung dort
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := cssNoComments.ReplaceAllString(strings.ReplaceAll(string(raw)+"\n"+string(slides), "\r\n", "\n"), "")
 	dark, light := map[string]map[string]string{}, map[string]map[string]string{}
 	for _, m := range cssBlockRe.FindAllStringSubmatch(css, -1) {
 		sel := strings.TrimSpace(m[1])

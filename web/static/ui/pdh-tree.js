@@ -10,7 +10,8 @@
   var aside = wt.querySelector('.wt-tree');
   var tree = wt.querySelector('.wt-root');
   var kind = (wt.getAttribute('data-wt-kind') || 'x').replace(/[^a-z0-9_-]/gi, '');
-  var KEY_CLOSED = 'pdh_wt_' + kind + '_closed';
+  var KEY_OPEN = 'pdh_wt_' + kind + '_open';
+  var KEY_PAGE = 'pdh_wt_page'; // Baum der vorigen Seite; Seiten ohne Baum leeren ihn (pdh-frame.js)
   var KEY_SCROLL = 'pdh_wt_' + kind + '_scroll';
   var MIN_W = 240, MAX_W = 480;
 
@@ -48,25 +49,43 @@
   function visItems() { return items().filter(visible); }
   function link(li) { return li.querySelector(':scope > a.wt-row, :scope > .wt-row a'); }
 
-  // zugeklappte Knoten je Art; Knoten, die gerade nicht im Baum stehen, bleiben gemerkt
-  function closedList() {
-    try { var a = JSON.parse(get(session(), KEY_CLOSED) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  // Beim Einstieg ist alles zu; gemerkt wird, was geöffnet wurde (je Art, solange man auf der Seite
+  // bleibt). Knoten, die gerade nicht im Baum stehen, bleiben gemerkt.
+  function openList() {
+    try { var a = JSON.parse(get(session(), KEY_OPEN) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
   }
-  function saveClosed() {
+  function saveOpen() {
     var here = {}, now = [];
     items().forEach(function (li) {
       var id = li.getAttribute('data-wt-node');
       if (!id || !expandable(li)) return;
       here[id] = true;
-      if (!isOpen(li)) now.push(id);
+      // beim Filtern zählt der Stand davor, nicht der vom Filter geöffnete
+      var was = li.getAttribute('data-wt-was');
+      if (li.hasAttribute('data-wt-was') ? was === 'true' : isOpen(li)) now.push(id);
     });
-    var keep = closedList().filter(function (id) { return !here[id]; });
-    put(session(), KEY_CLOSED, JSON.stringify(keep.concat(now).slice(-500)));
+    var keep = openList().filter(function (id) { return !here[id]; });
+    put(session(), KEY_OPEN, JSON.stringify(keep.concat(now).slice(-500)));
   }
   function setOpen(li, open) {
     if (!li || !expandable(li)) return;
     li.setAttribute('aria-expanded', open ? 'true' : 'false');
-    saveClosed();
+    if (li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', open ? 'true' : 'false'); // selbst geklickt
+    saveOpen();
+  }
+  // Alle Knoten auf- bzw. zuklappen („Alle aufklappen“/„Alle zuklappen“ im Kopf). Aufklappen und
+  // Zuklappen merken den neuen Stand; der Fokus bleibt im Baum.
+  function setAll(open) {
+    if (!tree) return;
+    items().forEach(function (li) {
+      if (!expandable(li)) return;
+      li.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', open ? 'true' : 'false'); // beim Filtern
+    });
+    saveOpen();
+    var cur = tree.querySelector('[role="treeitem"][tabindex="0"]') || selected();
+    while (cur && !visible(cur)) cur = parentItem(cur);
+    setCurrent(cur || visItems()[0], true);
   }
   function setCurrent(li, focus) {
     items().forEach(function (x) { x.tabIndex = -1; });
@@ -82,12 +101,14 @@
   }
 
   if (tree) {
-    // Zustand anwenden: gemerkte zugeklappt, der Pfad zum gewählten Eintrag immer offen
-    var closed = {};
-    closedList().forEach(function (id) { closed[id] = true; });
+    // Zustand anwenden: alles zu außer dem Gemerkten; der Pfad zum gewählten Eintrag immer offen
+    if (get(session(), KEY_PAGE) !== kind) put(session(), KEY_OPEN, null);
+    put(session(), KEY_PAGE, kind);
+    var opened = {};
+    openList().forEach(function (id) { opened[id] = true; });
     items().forEach(function (li) {
       var id = li.getAttribute('data-wt-node');
-      if (id && closed[id] && expandable(li)) li.setAttribute('aria-expanded', 'false');
+      if (expandable(li)) li.setAttribute('aria-expanded', id && opened[id] ? 'true' : 'false');
     });
     var act = selected();
     for (var p = act && parentItem(act); p; p = parentItem(p)) {
@@ -155,6 +176,10 @@
     }
   }
 
+  arr(wt.querySelectorAll('[data-wt-expand]')).forEach(function (b) {
+    b.addEventListener('click', function () { setAll(b.getAttribute('data-wt-expand') === 'all'); });
+  });
+
   // ── Ansicht-Auswahl und Filter beim Tippen ──────────────
   var chip = wt.querySelector('[data-wt-chip]');
   if (chip) chip.addEventListener('change', function () { if (ownPath(chip.value)) go(chip.value); });
@@ -163,6 +188,8 @@
   // data-wt-filter="nodes" (Lagerorte): nach Knotennamen filtern – ein Knoten bleibt, wenn er
   // selbst oder ein Nachfahre passt; Enter schickt dann nichts ab (alles steht schon im Baum).
   var byNodes = !!filt && filt.getAttribute('data-wt-filter') === 'nodes';
+  // data-wt-filter="local" (Einstellungen): filtert nur im Baum, Enter schickt ebenfalls nichts ab.
+  var localOnly = byNodes || (!!filt && filt.getAttribute('data-wt-filter') === 'local');
   function ownName(li) {
     var n = li.querySelector(':scope > .wt-row .wt-name');
     return n ? n.textContent : '';
@@ -206,7 +233,7 @@
     filt.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && filt.value) { e.preventDefault(); filt.value = ''; applyFilter(); }
       else if (e.key === 'ArrowDown' && tree) { var f = visItems()[0]; if (f) { e.preventDefault(); setCurrent(f, true); } }
-      else if (e.key === 'Enter' && byNodes) e.preventDefault(); // nur im Baum filtern
+      else if (e.key === 'Enter' && localOnly) e.preventDefault(); // nur im Baum filtern
     }); // sonst schickt Enter das Formular ab (Suche auf dem Server)
   }
 
@@ -344,6 +371,9 @@
   // Liste sichtbar? Am Handy zeigt die Baum-Ansicht nur den Baum – dann lädt ein Blatt die
   // Seite mit ?open= (der Server stellt auf die Liste um), statt unsichtbar aufzuklappen.
   function listShown() { return !!(main && main.getClientRects().length); }
+  // „Meldungen des Vorgangs“ (pdh-feed.js): drei Spalten in der aufgeklappten Zeile
+  // (Infos | Meldungen | Verlauf). Die Kurzansicht liefert dann nur noch die Gruppen des Menübands.
+  var FEED_BRIEF = /^\/work\/([a-z_-]+)\/([^/?]+)\/brief/;
   function closeRow() {
     if (!main) return;
     arr(main.querySelectorAll('tr.wa-brief-row')).forEach(function (p) { p.remove(); });
@@ -362,16 +392,19 @@
     seq++;
     if (was) { setOpenParam(''); return; }
     var mine = seq;
+    var fm = FEED_BRIEF.exec(url || ''), feed = !!(fm && window.pdhFeed);
     var panel = document.createElement('tr'), td = document.createElement('td');
+    var wait = document.createElement('div');
     panel.className = 'wa-brief-row';
     td.colSpan = arr(row.cells).reduce(function (n, c) { return n + (c.colSpan || 1); }, 0);
     td.setAttribute('aria-live', 'polite');
-    var wait = document.createElement('div');
+    td.setAttribute('data-feed-host', '');
     wait.className = 'wa-brief-load';
     wait.textContent = T('Lädt …');
     td.appendChild(wait);
     panel.appendChild(td);
     row.after(panel);
+    if (feed) window.pdhFeed.open(td, fm[1], fm[2]);
     row.classList.add('wa-open');
     row.setAttribute('aria-expanded', 'true');
     markLeaf(id);
@@ -389,12 +422,12 @@
       box.innerHTML = html; // vom eigenen Server, mit html/template erzeugt
       var brief = box.querySelector('.wa-brief');
       if (!brief || brief.getAttribute('data-wa-brief-for') !== id) throw new Error('keine Kurzansicht');
-      td.replaceChildren(brief);
+      if (!feed) td.replaceChildren(brief); // mit Lesebereich zeigt pdh-feed.js die Meldungen
       var tpl = brief.querySelector('template.wa-brief-ribbon');
       swapGroups(tpl);
-      if (tpl) tpl.remove();
+      if (tpl && !feed) tpl.remove();
     }).catch(function () {
-      if (mine !== seq) return;
+      if (mine !== seq || feed) return; // der Lesebereich meldet seine Fehler selbst
       wait.textContent = T('Die Kurzansicht konnte nicht geladen werden.');
     });
   }
@@ -458,6 +491,25 @@
       if (mvNode && typeof window.pdhTreeMoveTo === 'function') window.pdhTreeMoveTo(mvNode);
     }
   } catch (e) { /* alte Browser */ }
+  // Einstellungsseiten: ein POST-Formular in der Mitte nimmt den Abschnitt der Adresse mit
+  // (verstecktes Feld „abschnitt“), damit der Server nach dem Speichern auf denselben
+  // Abschnitt zurückführt (coreSettingsBack). Nur bei data-wt-kind="settings"; ein Formular
+  // mit eigenem Feld „abschnitt“ bleibt unberührt.
+  if (kind === 'settings' && main) {
+    main.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (!f || !f.tagName || f.tagName.toLowerCase() !== 'form') return;
+      if (String(f.getAttribute('method') || '').toLowerCase() !== 'post') return;
+      var sec = '';
+      try { sec = new URL(location.href).searchParams.get('abschnitt') || ''; } catch (err) { return; }
+      if (!sec || f.querySelector('input[name="abschnitt"]')) return;
+      var h = document.createElement('input');
+      h.type = 'hidden';
+      h.name = 'abschnitt';
+      h.value = sec;
+      f.appendChild(h);
+    });
+  }
   // Detailseite mit ?print=1 (Drucken aus der Liste): nach dem Laden drucken
   try {
     if (!main || !main.querySelector('tr[data-wa-row]')) {

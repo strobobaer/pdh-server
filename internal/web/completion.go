@@ -8,14 +8,19 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"pdh/internal/core/assignees"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/actionnote"
+	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/attachments"
+	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
 )
 
@@ -54,7 +59,7 @@ type completionColleague struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	Department string `json:"department"`
-	Suggested  bool   `json:"suggested"` // gehoert zu einer eingestellten Abteilung
+	Suggested  bool   `json:"suggested"` // gehört zur Instandhaltung (team.go)
 }
 
 type completionInfo struct {
@@ -69,8 +74,14 @@ type completionInfo struct {
 	SuggestStart               string                `json:"suggest_start"` // YYYY-MM-DDTHH:MM
 	Departments                []string              `json:"departments"`
 	Colleagues                 []completionColleague `json:"colleagues"`
+	// weitere Zuständige (ohne einen selbst): beim Abschließen als Mitwirkende vorbelegt, abwählbar
+	Assigned []string `json:"assigned,omitempty"`
 	// Wartung: faellige Checklistenpunkte – der Assistent fragt sie als Erstes ab
 	Checklist []*maintenance.TaskStep `json:"checklist,omitempty"`
+	// Dienste, auf die Punkte verweisen und die die Person sehen darf (je Dienst-ID)
+	Services map[string]serviceLink `json:"services,omitempty"`
+	// Wartung aus einer Prüfpflicht: Ergebnis abfragen (completion_obligation.go)
+	Obligation *completionObligation `json:"obligation,omitempty"`
 	// Wartung: geplante Dauer laut Plan (Minuten) – Vorschlag im Schritt Zeit
 	DefaultMin int `json:"default_min,omitempty"`
 	// Verschieben auf dem Board (?target=…): Ziel-Spalte und ihr Name
@@ -83,6 +94,11 @@ type completionInfo struct {
 	CanReserve   bool   `json:"can_reserve"`
 	CanRemove    bool   `json:"can_remove"`
 	MaterialNote string `json:"material_note,omitempty"`
+	// „Warten“ im Assistenten (completion_wait.go): Recht und bisherige Wiedervorlage
+	CanWait    bool   `json:"can_wait"`
+	Waiting    bool   `json:"waiting,omitempty"`
+	WaitUntil  string `json:"wait_until,omitempty"`
+	WaitReason string `json:"wait_reason,omitempty"`
 }
 
 // completionRecordBooked: auf dem Vorgang insgesamt erfasste Zeit (alle Personen).
@@ -225,17 +241,44 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	info.SuggestStart = start.Local().Format("2006-01-02T15:04")
 	info.Colleagues = h.completionColleagues(ctx, u.ID, info.Departments)
+	// Vorbelegen nur beim Abschließen: ein Verschieben auf dem Board bucht sonst jedes Mal für alle
+	if assignees.Supported(k.RefType) && (info.Target == "" || info.Target == completionTargetDone) {
+		for _, a := range h.assigneesOf(ctx, k.RefType, id) {
+			if a.ID != u.ID {
+				info.Assigned = append(info.Assigned, a.ID)
+			}
+		}
+	}
+	if info.Target == "" {
+		h.completionWaitInfo(r, k, id, &info)
+	}
 	mat := h.materialView(r, k.Type, id)
 	info.CanReserve, info.CanRemove, info.MaterialNote = mat.Reserve, mat.Remove, mat.Note
 	if k.Type == "maintenance" && h.maint != nil {
 		// Schritte aus den faelligen Checklisten des Plans (zusammengefuehrt)
-		info.Checklist, _ = h.maint.Steps(ctx, id)
+		info.Checklist, _ = h.maint.Steps(h.stepContext(r), id)
+		maintNeutralSteps(info.Checklist, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 		info.DefaultMin = h.maint.Repo().PlannedMinutes(ctx, id)
+		info.Services = h.stepServiceLinks(r, info.Checklist)
+		ob, err := h.completionObligationOf(ctx, id)
+		if err != nil {
+			completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+			return
+		}
+		info.Obligation = ob
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": info})
 }
 
+// completionNotifyShared: Hinweis an die Mitwirkenden eines Fertigstellens (nur Chat-Text mit Titel).
+func (h *Handler) completionNotifyShared(ctx context.Context, k completionKind, id string, shared []string, text string) {
+	if to := h.constructionSeers(ctx, k.RefType, id, shared); len(to) > 0 {
+		h.systemNotify(ctx, to, text)
+	}
+}
+
 func (h *Handler) completionColleagues(ctx context.Context, self string, depts []string) []completionColleague {
+	members, merr := h.teamMembers(ctx, depts)
 	rows, err := h.db.Query(ctx, `
 		SELECT id::text, TRIM(first_name || ' ' || last_name), COALESCE(department, '')
 		FROM users WHERE active AND NOT is_bot AND NOT is_system_user AND id <> $1::uuid
@@ -248,7 +291,8 @@ func (h *Handler) completionColleagues(ctx context.Context, self string, depts [
 	for rows.Next() {
 		var c completionColleague
 		if rows.Scan(&c.ID, &c.Name, &c.Department) == nil {
-			c.Suggested = deptMatches(c.Department, depts)
+			// ohne lesbare Regel niemanden ausblenden
+			c.Suggested = merr != nil || members[c.ID]
 			out = append(out, c)
 		}
 	}
@@ -269,6 +313,14 @@ type completionRequest struct {
 	// work.board_move). „done“ = abschließen wie „Fertig“, eine offene Spalte
 	// = nach Zeit, Mitwirkenden und Kommentar dorthin verschieben. Leer = wie bisher.
 	Target string `json:"target"`
+	// Wait: „Warten“ statt fertig melden – speichert wie „geht noch weiter“, Status „Wartet“
+	Wait bool `json:"wait"`
+	// Wait bzw. Target „Wartet“: Wiedervorlage (Pflicht) und Wartegrund
+	WaitUntil  string `json:"wait_until"`
+	WaitReason string `json:"wait_reason"`
+	// Auftrag aus einer Prüfpflicht: Ergebnis ("ok" / "defects") und Notiz zum Nachweis
+	CheckResult string `json:"check_result"`
+	CheckNote   string `json:"check_note"`
 }
 
 // validateCompletion prueft die Eingaben ohne Datenbank.
@@ -338,7 +390,8 @@ func (h *Handler) completionFinish(ctx context.Context, k completionKind, id str
 	case "task":
 		return h.tasks.Resolve(ctx, id, in.Comment, in.RootCause, uid, in.NoParts)
 	case "maintenance":
-		return h.maint.CompleteTaskValidated(ctx, id, uid, &maintenance.CompleteTaskInput{Notes: in.Comment, DurationMin: sessionMin}, in.NoParts)
+		return h.maint.CompleteTaskValidated(ctx, id, uid, &maintenance.CompleteTaskInput{Notes: in.Comment, DurationMin: sessionMin,
+			CheckResult: in.CheckResult, CheckNote: in.CheckNote}, in.NoParts)
 	}
 	return nil
 }
@@ -362,22 +415,30 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	lang := ctxLang(ctx)
 	var in completionRequest
-	var status string // gelesener Status des Vorgangs
-	moved := false    // Board: schon in die Ziel-Spalte verschoben (vor dem Buchen)
+	var status string             // gelesener Status des Vorgangs
+	moved := false                // Board/„Warten“: Status schon geändert (vor dem Buchen)
+	var moveTo string             // Status, auf den vor dem Buchen gewechselt wird
 	var booking completionBooking // in dieser Anfrage gebuchte Zeit (für die Rücknahme)
 	fail := func(code int, err error) {
 		// Speichern gescheitert: in dieser Anfrage gebuchte Zeit zurücknehmen, damit
 		// ein erneutes Absenden sie nur einmal bucht
-		h.completionUndoBooking(context.WithoutCancel(ctx), &booking, k.Type, id)
+		kept, undoFailed := h.completionUndoBooking(ctx, &booking, k.Type, id) // eigener Kontext: die Anfrage kann abgebrochen sein
 		if moved {
 			// Buchen gescheitert: Verschieben zurücknehmen (bedingt – nur wenn der
 			// Vorgang noch in der Ziel-Spalte steht)
-			if rerr := h.workSetStatusFrom(context.WithoutCancel(ctx), k.Type, id, in.Target, status, u.ID, "Verschieben zurückgenommen (Speichern fehlgeschlagen)"); rerr != nil {
+			if rerr := h.workSetStatusFrom(context.WithoutCancel(ctx), k.Type, id, moveTo, status, u.ID, "Statuswechsel zurückgenommen (Speichern fehlgeschlagen)"); rerr != nil {
 				componentLog("arbeitsbereich").Warn().Err(rerr).Str("art", k.Type).Str("id", id).Msg("assistent: verschieben zurücknehmen")
 			}
 			moved = false
 		}
-		completionJSON(w, code, map[string]any{"success": false, "error": h.closeErrText(r, err)})
+		msg := h.closeErrText(r, err)
+		if len(kept) > 0 {
+			msg += " " + tr(lang, "Nicht zurückgenommen (inzwischen bestätigt oder geändert): Zeit von %s.", strings.Join(kept, ", "))
+		}
+		if undoFailed {
+			msg += " " + tr(lang, "Die gebuchte Zeit konnte nicht zurückgenommen werden – bitte die Zeitbuchungen prüfen.")
+		}
+		completionJSON(w, code, map[string]any{"success": false, "error": msg})
 	}
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
 	if err := json.Unmarshal(body, &in); err != nil {
@@ -398,6 +459,26 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		// sie sich mit einem direkten Aufruf des Assistenten umgehen
 		if !in.Finish && !h.completionMoveAllowed(r, k, id) {
 			fail(http.StatusForbidden, uiError("Du kannst nur Vorgänge verschieben, die dir zugewiesen sind oder die du verantwortest."))
+			return
+		}
+	}
+	moveTo = in.Target
+	if in.Wait {
+		if in.Target != "" || !waitKinds[k.Type] {
+			fail(http.StatusBadRequest, uiError("ungültige Daten"))
+			return
+		}
+		if !h.completionMayWait(r, k, id) {
+			fail(http.StatusForbidden, uiError("Keine Berechtigung, diesen Vorgang zu bearbeiten."))
+			return
+		}
+		in.Finish = false // nichts wird abgeschlossen
+	}
+	var wait waitSpec
+	if in.Wait || in.Target == waitStatus {
+		var werr error
+		if wait, werr = parseWait(in.WaitUntil, in.WaitReason, true, time.Now()); werr != nil {
+			fail(http.StatusBadRequest, werr)
 			return
 		}
 	}
@@ -438,6 +519,20 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "error": tr(lang, "Der Vorgang steht schon in „%s“.", tr(lang, targetDE))})
 		return
 	}
+	if in.Wait {
+		rec, err := h.workMoveLoad(ctx, workKinds[k.Type], id)
+		if err != nil {
+			fail(http.StatusNotFound, uiError("Vorgang nicht gefunden"))
+			return
+		}
+		if rec.Upcoming {
+			fail(http.StatusConflict, uiError("Anstehende Wartungen lassen sich nicht verschieben."))
+			return
+		}
+		if status != waitStatus {
+			moveTo = waitStatus
+		}
+	}
 	parts, err := h.completionPendingParts(ctx, k, id)
 	if err != nil {
 		fail(http.StatusInternalServerError, err)
@@ -459,9 +554,19 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, err)
 		return
 	}
+	var obligation *completionObligation // Auftrag aus einer Prüfpflicht
 	if k.Type == "maintenance" && in.Finish {
 		if err := h.completionChecklistDone(ctx, id); err != nil {
 			fail(http.StatusBadRequest, err)
+			return
+		}
+		// vor dem Buchen: ohne Ergebnis der Prüfung kein Abschluss
+		if obligation, err = h.completionObligationOf(ctx, id); err != nil {
+			fail(http.StatusInternalServerError, err)
+			return
+		}
+		if obligation != nil && !validCheckResult(in.CheckResult) {
+			fail(http.StatusBadRequest, uiError("Bitte das Ergebnis der Prüfung wählen (in Ordnung oder Mängel)."))
 			return
 		}
 	}
@@ -478,11 +583,65 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// ── Board: erst bedingt verschieben, dann buchen ──
+	// ── Zeit planen und vorab prüfen (Zeit 1) ──
+	// Vor dem Verschieben und vor jedem Schreiben: Überschneidet sich die eigene Zeit oder die einer
+	// Kollegin/eines Kollegen mit einer anderen Buchung, kommt der Satz (409) und nichts wird geschrieben.
+	// Ausnahme laufende Uhr: Dort prüft erst die Schreibstelle (gekürzte Strecke), fail() nimmt zurück.
+	tw := h.timeWriter()
+	desc := k.Label + ": " + title
+	viaNote := h.terminalViaNote(r) // am Terminal gewählt, nicht selbst angemeldet (terminal_vorgaenge.go)
+	if viaNote != "" {
+		desc += " – " + viaNote
+	}
+	now := time.Now()
+	var start, end time.Time
+	switch {
+	case runID != "":
+		// Die laufende Uhr endet jetzt, auf die freie Lücke gekürzt – welche Strecke das ist, weiß erst tw.Stop.
+		// Keine Vorprüfung mit runStart–now (die wäre länger als das Gebuchte und lehnte zu Unrecht ab): Die
+		// Mitwirkenden prüft die Schreibstelle beim Anlegen mit der tatsächlich gebuchten Strecke; lehnt sie
+		// ab, nimmt fail() die Uhr (Reopen) und ein Verschieben zurück.
+	case in.Minutes > 0:
+		start = now.Add(-time.Duration(in.Minutes) * time.Minute)
+		if t, e := time.ParseInLocation("2006-01-02T15:04", in.Start, time.Local); e == nil {
+			start = t
+		}
+		end = start.Add(time.Duration(in.Minutes) * time.Minute)
+		// Nachtragen vor dem laufenden Monat (0.82.164): dieselbe Grenze wie bei /time.
+		// Die letzten 24 h bleiben offen (Nachtschicht am Monatsersten).
+		if start.Before(correctMonthStart()) && now.Sub(start) > 24*time.Hour {
+			if h.ownTimeLocked(r, timeEntryCur{UserID: u.ID, RefType: k.RefType, RefID: id}, start) {
+				fail(http.StatusForbidden, uiError(msgOwnTimeMonth))
+				return
+			}
+			for _, c := range colleagues {
+				if !h.mayEditOtherTime(r, timeEntryCur{UserID: c, RefType: k.RefType, RefID: id}) {
+					fail(http.StatusForbidden, uiError(msgOtherTimeMonth))
+					return
+				}
+			}
+		}
+		if err := tw.Check(ctx, h.db, timecheck.Entry{UserID: u.ID, RefType: k.RefType, RefID: id, StartedAt: start, EndedAt: &end},
+			timecheck.Opts{Mode: timecheck.Strict, ActorID: u.ID}); err != nil {
+			fail(timeWriteStatus(err), err)
+			return
+		}
+	}
+	if !start.IsZero() {
+		for _, c := range colleagues {
+			if err := tw.Check(ctx, h.db, timecheck.Entry{UserID: c, RefType: k.RefType, RefID: id, StartedAt: start, EndedAt: &end, Pending: true, PendingFrom: u.ID},
+				timecheck.Opts{Mode: timecheck.Strict, ActorID: u.ID}); err != nil {
+				fail(timeWriteStatus(err), err)
+				return
+			}
+		}
+	}
+
+	// ── Board und „Warten“: erst bedingt den Status wechseln, dann buchen ──
 	// Hat inzwischen jemand anderes den Status geändert, wird nichts gebucht.
 	// Scheitert das Buchen danach, nimmt fail() das Verschieben zurück.
-	if !in.Finish && in.Target != "" {
-		if err := h.completionSetStatus(ctx, k, id, status, in.Target, u.ID); err != nil {
+	if !in.Finish && moveTo != "" {
+		if err := h.completionSetStatus(ctx, k, id, status, moveTo, u.ID); err != nil {
 			code := http.StatusInternalServerError
 			if errors.Is(err, errCompletionStatusChanged) {
 				code = http.StatusConflict
@@ -491,43 +650,47 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		moved = true
+		if moveTo == waitStatus {
+			if err := h.setWait(ctx, k.Type, id, wait, u.ID); err != nil {
+				fail(http.StatusInternalServerError, err)
+				return
+			}
+		}
 	}
 
-	// ── Zeit: laufenden Timer stoppen oder neuen Eintrag anlegen ──
-	var start, end time.Time
-	desc := k.Label + ": " + title
-	viaNote := h.terminalViaNote(r) // am Terminal gewählt, nicht selbst angemeldet (terminal_vorgaenge.go)
-	if viaNote != "" {
-		desc += " – " + viaNote
-	}
+	// ── Zeit: laufenden Timer stoppen oder neuen Eintrag anlegen (über die Schreibstelle) ──
+	// Jede Transaktion sperrt zuerst die Person (timecheck), dann ihre Zeilen – nie umgekehrt.
+	var note string // Hinweis zur eigenen Zeit (gekürzt, nicht gebucht, als Kette beendet)
 	switch {
 	case runID != "":
-		start, end = runStart, time.Now()
-		tag, err := h.db.Exec(ctx, `UPDATE time_entries SET ended_at = $1, duration_min = GREATEST(1, EXTRACT(EPOCH FROM ($1 - started_at))::int / 60)
-			WHERE id = $2::uuid AND ended_at IS NULL`, end, runID)
-		if err != nil {
-			fail(http.StatusInternalServerError, err)
-			return
-		}
-		if tag.RowsAffected() == 0 {
+		var res timecheck.Result
+		err := tw.InTx(ctx, func(tx pgx.Tx) error {
+			var err error
+			res, err = tw.Stop(ctx, tx, runID, u.ID, now) // Stopp von Hand: volle Dauer, auf die freie Lücke
+			return err
+		})
+		if errors.Is(err, timecheck.ErrNotRunning) || errors.Is(err, timecheck.ErrNotFound) {
 			// Die Uhr hat inzwischen jemand anderes gestoppt (zweite Anfrage) – nicht mit
 			// fremdem Stand weiterspeichern.
 			fail(http.StatusConflict, errors.New(tr(lang, "Inzwischen geändert – bitte die Seite neu laden.")))
 			return
 		}
-		booking.stoppedRun, booking.stoppedEnd, booking.stoppedDur = runID, end, runDur
-	case in.Minutes > 0:
-		start = time.Now().Add(-time.Duration(in.Minutes) * time.Minute)
-		if t, e := time.ParseInLocation("2006-01-02T15:04", in.Start, time.Local); e == nil {
-			start = t
-		}
-		end = start.Add(time.Duration(in.Minutes) * time.Minute)
-		eid, err := h.insertTimeEntryID(ctx, u.ID, k.RefType, id, desc, start, end, "")
 		if err != nil {
-			fail(http.StatusInternalServerError, err)
+			fail(timeWriteStatus(err), err)
 			return
 		}
-		booking.entries = append(booking.entries, eid)
+		booking.people = append(booking.people, u.ID)
+		booking.stoppedRun, booking.stoppedEnd, booking.stoppedDur = runID, *res.EndedAt, runDur
+		start, end = res.StartedAt, *res.EndedAt // tatsächlich gebucht – gilt auch für die Mitwirkenden
+		h.timeTitles(ctx, &res)
+		note = timeNote(lang, res)
+	case in.Minutes > 0:
+		eid, bs, be, err := h.insertTimeEntryID(ctx, u.ID, k.RefType, id, desc, start, end, "", u.ID)
+		if err != nil {
+			fail(timeWriteStatus(err), err)
+			return
+		}
+		booking.add(u.ID, eid, false, desc, bs, be) // gespeicherte Werte (Mikrosekunden), nicht die der Eingabe
 	}
 	sessionMin := 0
 	if !start.IsZero() {
@@ -535,15 +698,27 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// ── Mitarbeitende: gleicher Zeitraum, unbestaetigt ──
-	// (Benachrichtigung erst, wenn auch der Kommentar gespeichert ist)
+	// (Benachrichtigung erst, wenn auch der Kommentar gespeichert ist). Blieb von der eigenen Uhr keine Zeit
+	// (schon anders gebucht), gibt es nichts zu teilen.
 	me := strings.TrimSpace(u.FirstName + " " + u.LastName)
-	for _, c := range colleagues {
-		eid, err := h.insertTimeEntryID(ctx, c, k.RefType, id, desc+" (eingetragen von "+me+")", start, end, u.ID)
+	shared := colleagues
+	if start.IsZero() || !end.After(start) {
+		shared = nil
+	}
+	for _, c := range shared {
+		cdesc := desc + " (eingetragen von " + me + ")"
+		eid, bs, be, err := h.insertTimeEntryID(ctx, c, k.RefType, id, cdesc, start, end, u.ID, u.ID)
 		if err != nil {
-			fail(http.StatusInternalServerError, err)
+			fail(timeWriteStatus(err), err)
 			return
 		}
-		booking.entries = append(booking.entries, eid)
+		booking.add(c, eid, true, cdesc, bs, be)
+	}
+	withNote := func(msg string) string {
+		if note == "" {
+			return msg
+		}
+		return msg + " " + note
 	}
 
 	// ── Kommentar als Massnahme ──
@@ -554,25 +729,42 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Zeit, Mitwirkende und Kommentar sind gespeichert – ab hier nichts mehr zurücknehmen
 	booking = completionBooking{}
-	if len(colleagues) > 0 {
-		h.systemNotify(ctx, colleagues, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
+	if len(shared) > 0 {
+		h.completionNotifyShared(ctx, k, id, shared, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
 			me, k.Label, title, start.Local().Format("02.01. 15:04"), end.Local().Format("15:04"), durationText(sessionMin)))
 	}
 
+	if in.Wait {
+		moved = false // Zeit und Kommentar gespeichert: nichts mehr zurücknehmen
+		if moveTo == "" { // wartet schon: nur Termin und Grund („Weiter warten“)
+			if err := h.setWait(ctx, k.Type, id, wait, u.ID); err != nil {
+				completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false,
+					"warning": tr(lang, "Gespeichert, aber die Wiedervorlage wurde nicht geändert: %s", h.closeErrText(r, err))})
+				return
+			}
+		}
+		h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeitsschritt erfasst (wartet)", u.ID)
+		if !h.terminalCompletionNote(r, k, id, waitStatus) && boardCompleteFrom(ctx) {
+			h.logBoardWait(context.WithoutCancel(ctx), k.Type, id, in.Comment, u.ID, wait.Until)
+		}
+		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "status": waitStatus,
+			"message": withNote(tr(lang, "Arbeitsschritt gespeichert.") + " " + tr(lang, "Wartet – Wiedervorlage am %s.", wait.Until.Format("02.01.2006")))})
+		return
+	}
 	if moved {
 		// Board: verschoben (oben, bedingt), Zeit, Mitwirkende und Kommentar gespeichert
 		moved = false
 		h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeitsschritt erfasst, auf dem Board nach „"+targetDE+"“ verschoben", u.ID)
-		h.terminalCompletionNote(r, k, id, false)
+		h.terminalCompletionNote(r, k, id, "in_progress")
 		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "moved": true, "status": in.Target,
-			"message": tr(lang, "Nach „%s“ verschoben.", tr(lang, targetDE))})
+			"message": withNote(tr(lang, "Nach „%s“ verschoben.", tr(lang, targetDE)))})
 		return
 	}
 	if !in.Finish {
 		_, _ = h.completionInProgress(ctx, k, id)
 		h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeitsschritt erfasst (geht noch weiter)", u.ID)
-		h.terminalCompletionNote(r, k, id, false)
-		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "message": tr(lang, "Arbeitsschritt gespeichert – der Vorgang bleibt in Bearbeitung.")})
+		h.terminalCompletionNote(r, k, id, "in_progress")
+		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "message": withNote(tr(lang, "Arbeitsschritt gespeichert – der Vorgang bleibt in Bearbeitung."))})
 		return
 	}
 	if err := h.completionFinish(ctx, k, id, &in, u.ID, sessionMin); err != nil {
@@ -580,7 +772,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "warning": tr(lang, "Gespeichert, aber noch nicht abgeschlossen: %s", h.closeErrText(r, err))})
 		return
 	}
-	if boardCompleteFrom(ctx) && !h.terminalCompletionNote(r, k, id, true) {
+	if boardCompleteFrom(ctx) && !h.terminalCompletionNote(r, k, id, "resolved") {
 		h.logBoardCompletion(context.WithoutCancel(ctx), k.Type, id, in.Comment, u.ID)
 	}
 	msg := tr(lang, "%s abgeschlossen.", tr(lang, k.Label))
@@ -589,7 +781,11 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			msg += " " + nextTermText(lang, next)
 		}
 	}
-	completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": true, "message": msg})
+	out := map[string]any{"success": true, "closed": true, "message": withNote(msg)}
+	if obligation != nil {
+		out["check"] = h.completionCheckFollowUp(r, obligation, in.CheckResult)
+	}
+	completionJSON(w, http.StatusOK, out)
 }
 
 // completionInProgress setzt einen offenen Vorgang auf „in Bearbeitung“
@@ -638,61 +834,144 @@ func (h *Handler) completionValidColleagues(ctx context.Context, ids []string, s
 	return valid, names, nil
 }
 
-func (h *Handler) insertTimeEntry(ctx context.Context, userID, refType, refID, desc string, start, end time.Time, pendingFrom string) error {
-	_, err := h.insertTimeEntryID(ctx, userID, refType, refID, desc, start, end, pendingFrom)
-	return err
-}
-
-// insertTimeEntryID legt einen abgeschlossenen Zeiteintrag an und liefert seine Kennung
-// (der Assistent nimmt ihn zurück, wenn das Speichern danach scheitert).
-func (h *Handler) insertTimeEntryID(ctx context.Context, userID, refType, refID, desc string, start, end time.Time, pendingFrom string) (string, error) {
-	var id string
-	err := h.db.QueryRow(ctx, `
-		INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, pending, pending_from)
-		VALUES (pdh_uuid_v7(), $1::uuid, $2::time_ref_type, $3::uuid, $4, $5, $6, GREATEST(1, $7::int), $8 <> '', NULLIF($8, '')::uuid)
-		RETURNING id::text`,
-		userID, refType, refID, desc, start, end, int(end.Sub(start).Minutes()), pendingFrom).Scan(&id)
-	return id, err
+// insertTimeEntryID legt über die Schreibstelle (timecheck, Strict) einen abgeschlossenen Zeiteintrag an und
+// liefert seine Kennung samt Beginn und Ende, wie die Schreibstelle sie gespeichert hat (Mikrosekunden – der
+// Assistent nimmt die Zeile zurück, wenn das Speichern danach scheitert, und vergleicht mit genau diesen Werten).
+// Überschneidet sich die Zeit mit einer anderen Buchung der Person, kommt die Ablehnung mit dem Satz (actor ≠
+// userID: mit dem Namen).
+func (h *Handler) insertTimeEntryID(ctx context.Context, userID, refType, refID, desc string, start, end time.Time, pendingFrom, actor string) (id string, savedStart, savedEnd time.Time, err error) {
+	tw := h.timeWriter()
+	err = tw.InTx(ctx, func(tx pgx.Tx) error {
+		res, err := tw.Create(ctx, tx, timecheck.Entry{UserID: userID, RefType: refType, RefID: refID, Description: desc,
+			StartedAt: start, EndedAt: &end, Pending: pendingFrom != "", PendingFrom: pendingFrom},
+			timecheck.Opts{Mode: timecheck.Strict, ActorID: actor})
+		if err != nil {
+			return err
+		}
+		id, savedStart = res.ID, res.StartedAt
+		if res.EndedAt != nil {
+			savedEnd = *res.EndedAt
+		}
+		return nil
+	})
+	if err != nil {
+		return "", time.Time{}, time.Time{}, err
+	}
+	return id, savedStart, savedEnd, nil
 }
 
 // completionBooking: Zeit, die der Assistent in einer Anfrage gebucht hat –
 // neue Einträge (eigene und der Mitwirkenden) und ein dabei gestoppter Timer.
 type completionBooking struct {
-	entries    []string
+	entries    []completionEntry
+	people     []string // Personen der Buchungen – die Rücknahme sperrt sie in fester Reihenfolge
 	stoppedRun string
 	stoppedEnd time.Time
 	stoppedDur *int
 }
 
-// completionUndoBooking nimmt die in dieser Anfrage gebuchte Zeit zurück: neue
-// Einträge löschen, den gestoppten Timer wieder laufen lassen (nur wenn sein Ende
-// noch das vom Assistenten gesetzte ist). Danach ist booking leer.
-func (h *Handler) completionUndoBooking(ctx context.Context, b *completionBooking, typ, id string) {
+// completionEntry: eine gebuchte Zeile, wie sie geschrieben wurde (die Rücknahme nimmt nur unveränderte zurück).
+// Eine Tätigkeit setzt der Assistent nie – ist an der Zeile eine gesetzt, gilt sie als geändert.
+type completionEntry struct {
+	id, user   string
+	pending    bool
+	desc       string
+	start, end time.Time
+}
+
+// add merkt eine gebuchte Zeile samt Person, so wie die Schreibstelle sie gespeichert hat.
+func (b *completionBooking) add(user, id string, pending bool, desc string, start, end time.Time) {
+	b.people = append(b.people, user)
+	b.entries = append(b.entries, completionEntry{id: id, user: user, pending: pending, desc: desc, start: start, end: end})
+}
+
+// completionUndoTimeout: Zeitlimit der Rücknahme (eigener Kontext – die Anfrage kann schon abgebrochen sein).
+const completionUndoTimeout = 15 * time.Second
+
+// completionUndoBooking nimmt die in dieser Anfrage gebuchte Zeit über die Schreibstelle zurück: neue
+// Einträge löschen (Delete), den gestoppten Timer wieder laufen lassen (Reopen – nur wenn sein Ende noch
+// das vom Assistenten gesetzte ist). Eine Transaktion: erst alle betroffenen Personen in fester
+// Reihenfolge sperren, dann die Zeilen. Zurückgenommen wird nur eine Zeile, die noch so ist wie gebucht
+// (Beginn, Ende, Beschreibung, keine Tätigkeit, unbestätigt bzw. bestätigt) – hat ein Mitwirkender seine
+// Buchung inzwischen bestätigt oder wurde sie geändert, bleibt sie stehen; die Namen dieser Personen kommen
+// zurück (für den Fehlertext). Läuft mit eigenem, begrenztem Kontext. Fehler werden protokolliert; failed sagt,
+// dass die Rücknahme (ganz oder ein Schritt davon) gescheitert ist – die Antwort sagt es dann. Danach ist
+// booking leer.
+func (h *Handler) completionUndoBooking(ctx context.Context, b *completionBooking, typ, id string) (kept []string, failed bool) {
 	if b == nil || (len(b.entries) == 0 && b.stoppedRun == "") {
-		return
+		return nil, false
 	}
-	if len(b.entries) > 0 {
-		if _, err := h.db.Exec(ctx, `DELETE FROM time_entries WHERE id = ANY($1::uuid[])`, b.entries); err != nil {
-			componentLog("arbeitsbereich").Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: gebuchte zeit zurücknehmen")
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), completionUndoTimeout)
+	defer cancel()
+	lg := componentLog("arbeitsbereich")
+	tw := h.timeWriter()
+	err := tw.InTx(ctx, func(tx pgx.Tx) error {
+		kept, failed = nil, false
+		if err := timeLockPeople(ctx, tx, b.people); err != nil {
+			return err
 		}
-	}
-	if b.stoppedRun != "" {
-		// Datenbank speichert Mikrosekunden: Ende mit 1 ms Spielraum vergleichen
-		if _, err := h.db.Exec(ctx, `UPDATE time_entries SET ended_at = NULL, duration_min = $3
-			WHERE id = $1::uuid AND ended_at IS NOT NULL AND ABS(EXTRACT(EPOCH FROM (ended_at - $2::timestamptz))) < 0.001`,
-			b.stoppedRun, b.stoppedEnd, b.stoppedDur); err != nil {
-			componentLog("arbeitsbereich").Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: timer wieder starten")
+		for _, en := range b.entries {
+			// unter der Sperre der Person: jede Änderung (auch Bestätigen) geht durch dieselbe Sperre
+			var pending, hasActivity bool
+			var st time.Time
+			var et *time.Time
+			var desc string
+			err := tx.QueryRow(ctx, `SELECT pending, started_at, ended_at, COALESCE(description, ''), activity_id IS NOT NULL
+				FROM time_entries WHERE id = $1::uuid`, en.id).Scan(&pending, &st, &et, &desc, &hasActivity)
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if pending != en.pending || !st.Equal(en.start) || et == nil || !et.Equal(en.end) || desc != en.desc || hasActivity {
+				var name string
+				_ = tx.QueryRow(ctx, `SELECT TRIM(first_name || ' ' || last_name) FROM users WHERE id = $1::uuid`, en.user).Scan(&name)
+				if name == "" {
+					name = "?"
+				}
+				if !slices.Contains(kept, name) {
+					kept = append(kept, name)
+				}
+				continue
+			}
+			if _, err := tw.Delete(ctx, tx, en.id, ""); err != nil && !errors.Is(err, timecheck.ErrNotFound) {
+				failed = true
+				lg.Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: gebuchte zeit zurücknehmen")
+			}
 		}
+		if b.stoppedRun != "" {
+			// Datenbank speichert Mikrosekunden: Reopen vergleicht das Ende mit 1 ms Spielraum
+			if err := tw.Reopen(ctx, tx, b.stoppedRun, b.stoppedEnd, b.stoppedDur); err != nil {
+				failed = true
+				lg.Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: timer wieder starten")
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		// nichts zurückgenommen (zurückgerollt): ob Zeilen inzwischen geändert waren, ist dann ohne Belang
+		kept, failed = nil, true
+		lg.Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: gebuchte zeit zurücknehmen")
 	}
 	*b = completionBooking{}
+	return kept, failed
 }
 
 // TimeConfirmWeb: POST /time/{id}/confirm – eigenen unbestaetigten Eintrag bestaetigen.
 func (h *Handler) TimeConfirmWeb(w http.ResponseWriter, r *http.Request) {
-	tag, err := h.db.Exec(r.Context(), `UPDATE time_entries SET pending = false WHERE id = $1::uuid AND user_id = $2::uuid AND pending`,
-		chi.URLParam(r, "id"), getUser(r).ID)
-	if err != nil || tag.RowsAffected() == 0 {
+	// über die Schreibstelle der Zeiterfassung (Zeit 1): nur die eigene, unbestätigte Buchung
+	tw := h.timeWriter()
+	err := tw.InTx(r.Context(), func(tx pgx.Tx) error {
+		return tw.Confirm(r.Context(), tx, chi.URLParam(r, "id"), getUser(r).ID)
+	})
+	if errors.Is(err, timecheck.ErrNotFound) {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "Eintrag nicht gefunden"})
+		return
+	}
+	if err != nil {
+		code, msg := h.timeFail(r, err)
+		completionJSON(w, code, map[string]any{"success": false, "error": msg})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true})
@@ -700,7 +979,7 @@ func (h *Handler) TimeConfirmWeb(w http.ResponseWriter, r *http.Request) {
 
 // CompletionSettingsWeb: POST /core/settings/completion (Abteilungen)
 func (h *Handler) CompletionSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -711,11 +990,11 @@ func (h *Handler) CompletionSettingsWeb(w http.ResponseWriter, r *http.Request) 
 			parts = append(parts, d)
 		}
 	}
-	notice := "Abteilungen für den Abschluss-Assistenten gespeichert."
+	notice := "Abteilungen der Instandhaltung gespeichert."
 	if err := h.setAppSetting(r.Context(), keyCompletionDepartments, strings.Join(parts, ", ")); err != nil {
 		notice = "Fehler: " + err.Error()
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(notice), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=abschluss&notice="+url.QueryEscape(notice)), http.StatusSeeOther)
 }
 
 // completionChecklistDone: vor „Fertig“ muessen alle Pflichtpunkte erfasst
@@ -724,7 +1003,7 @@ func (h *Handler) completionChecklistDone(ctx context.Context, taskID string) er
 	if h.maint == nil {
 		return nil
 	}
-	if _, err := h.maint.Repo().BuildSteps(ctx, taskID, false); err != nil {
+	if err := h.maint.Repo().EnsureSteps(ctx, taskID); err != nil {
 		return err
 	}
 	missing, err := h.maint.Repo().MissingRequired(ctx, taskID)
@@ -750,19 +1029,70 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Value string `json:"value"`
-		Done  bool   `json:"done"`
+		Value   string `json:"value"`
+		Done    bool   `json:"done"`
+		Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht (der Assistent schickt ihn immer mit)
+		// Anlagenwerte: Zähler getauscht/zurückgesetzt (mit Grund), ungewöhnlicher Anstieg bestätigt
+		Reset   bool   `json:"reset"`
+		Note    string `json:"note"`
+		Confirm bool   `json:"confirm"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&in); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, "ungültige Daten")})
 		return
 	}
-	step, err := h.maint.SaveStep(r.Context(), id, chi.URLParam(r, "stepID"), in.Value, in.Done, getUser(r).ID)
-	if err != nil {
+	// stepID: gespeicherte Kennung, Vorschau-Kennung oder Alias (der erste gespeicherte Punkt legt die Liste
+	// an); die Antwort trägt die echte Kennung und die neue Version, der Assistent merkt sich beides
+	step, err := h.maint.SaveStepWith(h.stepContext(r), maintenance.StepSave{TaskID: id, StepRef: chi.URLParam(r, "stepID"),
+		Value: in.Value, Done: in.Done, UserID: getUser(r).ID, Version: in.Version,
+		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm, MayReset: h.mayResetMeter(r),
+		Strict: true}) // ohne Version (vor dem Update geöffnete Seite): Wert einer anderen Person → 409
+	var conflict *maintenance.StepConflict
+	var lower *readings.LowerError
+	var rise *readings.RiseError
+	switch {
+	case errors.Is(err, maintenance.ErrMeterReset):
+		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": tr(lang, maintenance.ErrMeterReset.Error())})
+		return
+	case errors.As(err, &lower): // Zählerstand kleiner: nur als Tausch/Rücksetzen
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "ask": "lower", "error": lower.Msg})
+		return
+	case errors.As(err, &rise):
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "ask": "rise", "error": rise.Msg})
+		return
+	case errors.As(err, &conflict):
+		maintenance.WriteStepConflict(w, stepConflictText(lang, conflict), conflict)
+		return
+	case errors.Is(err, maintenance.ErrStepGone):
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "error": h.closeErrText(r, err)})
+		return
+	case errors.Is(err, maintenance.ErrTaskArchived): // inzwischen archiviert (completionKind prüfte vorher)
+		completionJSON(w, http.StatusLocked, map[string]any{"success": false, "error": tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")})
+		return
+	case err != nil:
+		// Unbekannter Punkt bleibt 400 wie ein Eingabefehler: Der Assistent zeigt beides gleich an.
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": h.closeErrText(r, err)})
 		return
 	}
+	maintNeutralSteps([]*maintenance.TaskStep{step}, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": step})
+}
+
+// stepConflictText: der Satz von maintenance.StepConflict in der Sprache der Person.
+func stepConflictText(lang string, c *maintenance.StepConflict) string {
+	at, v := c.At.In(time.Local).Format("15:04"), c.Value()
+	if c.Current != nil && c.Current.ItemType == "checkbox" && c.Current.Done {
+		v = tr(lang, "erledigt")
+	}
+	switch {
+	case v == "" && c.By != "":
+		return tr(lang, "Inzwischen von %s zurückgesetzt (%s).", c.By, at)
+	case v == "":
+		return tr(lang, "Inzwischen zurückgesetzt (%s).", at)
+	case c.By != "":
+		return tr(lang, "Inzwischen von %s erfasst: %s (%s).", c.By, v, at)
+	}
+	return tr(lang, "Inzwischen erfasst: %s (%s).", v, at)
 }
 
 // CompletionStepPhotoWeb: POST /complete/maintenance/{id}/steps/{stepID}/photo
@@ -773,18 +1103,71 @@ func (h *Handler) CompletionStepPhotoWeb(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	lang := ctxLang(r.Context())
-	stepID := chi.URLParam(r, "stepID")
-	if k.Type != "maintenance" || h.maint == nil || !h.maint.Repo().StepBelongsToTask(r.Context(), id, stepID) {
+	if k.Type != "maintenance" || h.maint == nil {
 		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": tr(lang, "unbekannter Vorgang")})
 		return
 	}
+	// Erst die Datei lesen (ohne Sperre), dann in EINER Transaktion: Sperre des Auftrags, nicht archiviert, Kennung
+	// auflösen (legt bei Bedarf die Liste an), Foto speichern. Scheitert das Foto, rollt auch das Anlegen der
+	// Liste zurück. Ein Foto ändert die Version des Punkts nicht.
+	ctx := r.Context()
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
-	saved, err := attachments.NewService(attachments.NewRepository(h.db)).Upload(r.Context(), maintenance.RefChecklistResultImage, stepID, getUser(r).ID, r)
+	parseErr := r.ParseMultipartForm(32 << 20) // gemeldet erst nach der Prüfung des Punkts (unbekannt → 404)
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
+		completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
 		return
 	}
-	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": saved})
+	defer tx.Rollback(ctx) // nach dem Commit ohne Wirkung
+	xid, err := obligationXID(ctx, tx)
+	if err != nil {
+		completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+		return
+	}
+	stepID, err := h.maint.Repo().PhotoStepTx(ctx, tx, id, chi.URLParam(r, "stepID"))
+	switch {
+	case errors.Is(err, maintenance.ErrStepNotFound):
+		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": tr(lang, "unbekannter Vorgang")})
+		return
+	case errors.Is(err, maintenance.ErrStepGone):
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "error": h.errText(r, err)})
+		return
+	case errors.Is(err, maintenance.ErrTaskArchived):
+		completionJSON(w, http.StatusLocked, map[string]any{"success": false, "error": tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")})
+		return
+	case err != nil:
+		completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+		return
+	case parseErr != nil: // Rollback (defer): die Liste entsteht nicht
+		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, "ungültige Daten")})
+		return
+	}
+	saved, err := attachments.NewService(attachments.NewRepositoryTx(tx)).Upload(ctx, maintenance.RefChecklistResultImage, stepID, getUser(r).ID, r)
+	commitFailed := false
+	if err == nil && len(saved) > 0 {
+		if err = obligationCommit(ctx, tx); err != nil {
+			commitFailed = true
+		}
+	}
+	if err != nil || len(saved) == 0 {
+		// Erst zurückrollen, dann die Dateien dieses Aufrufs entfernen: nie eine Zeile ohne Datei. Nach einem
+		// Fehler des Commits nur entfernen, wenn die Transaktion sicher abgebrochen ist.
+		_ = tx.Rollback(ctx)
+		if commitFailed {
+			h.removeObligationFilesAfterCommitErr(ctx, xid, saved)
+			completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+			return
+		}
+		removeObligationFiles(obligationPaths(saved))
+		if err != nil {
+			componentLog("wartung").Warn().Err(err).Str("auftrag", id).Msg("foto am prüfpunkt: speichern")
+			completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": tr(lang, "Nicht gespeichert – bitte später erneut versuchen.")})
+			return
+		}
+		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, errObligationFileRejected.Error())})
+		return
+	}
+	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": saved, "step_id": stepID})
 }
 
 // canFinish: Abschluss-Recht der Person – oder Fertigmeldung per Karte am
@@ -833,13 +1216,23 @@ func (h *Handler) completionInvolvedErr(r *http.Request, k completionKind, id st
 			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)
 			OR (x.assigned_group_id IS NULL AND NOT EXISTS (SELECT 1 FROM task_assignees a WHERE a.task_id = x.id))))`
 	} else {
+		extra := ""
+		if assignees.Supported(k.RefType) {
+			extra = " OR " + assignees.Cond(k.RefType, "x", "$2::uuid")
+		}
 		q = fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s x WHERE x.id = $1::uuid AND (
-			x.assigned_to = $2::uuid OR x.responsible_to = $2::uuid
+			x.assigned_to = $2::uuid OR x.responsible_to = $2::uuid%s
 			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)
-			OR (x.assigned_to IS NULL AND x.assigned_group_id IS NULL)))`, k.Table)
+			OR (x.assigned_to IS NULL AND x.assigned_group_id IS NULL)))`, k.Table, extra)
 	}
-	err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok)
-	return ok, err
+	if err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok); err != nil || !ok {
+		return ok, err
+	}
+	// an einer Anlage im Bau zählt Beteiligung nur für Mitglieder (recordLocked: Fehler = gesperrt)
+	if h.recordLocked(r.Context(), u.ID, string(u.Role), refAlias(k.RefType), id) {
+		return false, nil
+	}
+	return true, nil
 }
 
 // historyRef: ref_type im Verlauf (Wartungsauftraege stehen unter maintenance_task).

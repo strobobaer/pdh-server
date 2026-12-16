@@ -1,0 +1,286 @@
+// Standardtasten des neuen Rahmens (0.82.145, Entwurf docs/superpowers/specs/2026-12-09-
+// menueband-standard-design.md): Neu (Plus), Speichern, Kopieren, Einfügen, Sammelanlegen,
+// Abbrechen, Ausschneiden, Zum Löschen vormerken – als Gruppe im Band und (bis 1180 px) als
+// Leiste im Formular. Beide zeichnet derselbe Baustein, hier läuft nur das Verhalten.
+//
+// Seiten melden sich mit pdhStd.register({ save, cancel, dirty, newItem, bulk, copyTo, cards }).
+// „cards“: Kennungen der Karten (Neu, Sammelanlegen, Kopieren), die auf der Seite ein- und
+// ausgeblendet werden – offene Karte = geändert; Speichern sendet ihr Formular, Abbrechen
+// blendet sie aus. Die Auswahl kennt der Server (data-std-sel an der Gruppe) oder sie wird im
+// Baum angeklickt ([data-std-pick] an der Wurzel, Knoten [data-tree-node]).
+//
+// Zwischenablage: sessionStorage „pdh.clip“ mit { mode, kind, id, label, parent } – nie Inhalte.
+// Esc leert sie. Der Server vertraut ihr nicht: Rechte, Schleifen und Stand prüft er bei jedem
+// Einfügen neu (Verschieben über dieselbe Route wie das Ziehen, Kopieren über das Formular).
+(function () {
+  'use strict';
+  var T = function (k) { return typeof window.pdhT === 'function' ? window.pdhT(k) : k; };
+  var CLIP = 'pdh.clip';
+  var reg = {};          // Meldungen der Seite
+  var picked = null;     // im Baum angeklickt: { id, name, parent }
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
+  function group() { return $('.ribbon-group[data-std-group]'); }
+  function kind() { var g = group(); return g ? g.getAttribute('data-std-kind') || '' : ''; }
+  function status(kind, msg) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, msg); }
+  function fmt(k, name) { return T(k).replace('%s', name); }
+
+  // ── Auswahl ────────────────────────────────────────────────────
+  function sel() {
+    if (picked) return picked;
+    var g = group();
+    var id = g ? g.getAttribute('data-std-sel') || '' : '';
+    return { id: id, name: g ? g.getAttribute('data-std-name') || '' : '', parent: '', can: g ? g.getAttribute('data-std-can') : null };
+  }
+
+  // Rechte am markierten Eintrag: der Server schreibt sie je Zeile in data-std-can („cut mark into“;
+  // fehlt das Attribut, entscheidet allein der Server). Für die vom Server gewählte Auswahl (Lager)
+  // und für „ganz oben“ steht data-std-into an der Gruppe („cut copy“, „-“ = nirgends; fehlt = unbeschränkt).
+  function words(v) { return String(v || '').split(/\s+/).filter(function (x) { return x && x !== '-'; }); }
+  function mayDo(s, what) { return s.can === null || words(s.can).indexOf(what) >= 0; }
+  function mayInto(s, mode) {          // mode: 'cut' (verschieben) | 'copy' (kopieren)
+    if (s.can !== null) return words(s.can).indexOf('into') >= 0;
+    var g = group(), v = g ? g.getAttribute('data-std-into') : null;
+    return v === null || words(v).indexOf(mode) >= 0;
+  }
+
+  // ── Zwischenablage ─────────────────────────────────────────────
+  var clip = {
+    get: function () {
+      try {
+        var o = JSON.parse(sessionStorage.getItem(CLIP) || 'null');
+        return o && o.id && o.kind && (o.mode === 'copy' || o.mode === 'cut') ? o : null;
+      } catch (e) { return null; }
+    },
+    set: function (mode, k, s) {
+      var o = { mode: mode, kind: k, id: String(s.id), label: String(s.name || ''), parent: String(s.parent || '') };
+      try { sessionStorage.setItem(CLIP, JSON.stringify(o)); } catch (e) { /* ohne Speicher: keine Ablage */ }
+      return o;
+    },
+    clear: function () { try { sessionStorage.removeItem(CLIP); } catch (e) { /* schon leer */ } }
+  };
+
+  function markCut() {
+    $$('.std-cut').forEach(function (n) { n.classList.remove('std-cut'); });
+    var c = clip.get();
+    if (!c || c.mode !== 'cut') return;
+    $$('[data-tree-node],[data-storage-id]').forEach(function (n) {
+      if (n.getAttribute('data-tree-node') === c.id || n.getAttribute('data-storage-id') === c.id) {
+        var row = n.querySelector('[data-tree-row]') || n;
+        row.classList.add('std-cut');
+      }
+    });
+  }
+
+  // ── Zustand der Tasten ─────────────────────────────────────────
+  function dirty() {
+    if (reg.dirty) return !!reg.dirty();
+    if (reg.cards && openCard()) return true;
+    return !!(window.pdhEdit && window.pdhEdit.active && window.pdhEdit.active());
+  }
+  function openCard() {
+    var ids = reg.cards || [];
+    for (var i = 0; i < ids.length; i++) {
+      var c = document.getElementById(ids[i]);
+      if (c && c.style.display !== 'none' && c.offsetParent !== null) return c;
+    }
+    return null;
+  }
+
+  // Taste grau mit Grund bzw. frei – nur Tasten mit data-why-idle (die übrigen entscheidet der Server)
+  function setIdle(el, idle, whyOverride) {
+    var why = whyOverride || el.getAttribute('data-why-idle') || '';
+    if (el.getAttribute('data-title0') === null) el.setAttribute('data-title0', el.getAttribute('title') || '');
+    var label = el.getAttribute('aria-label') || '';
+    if (el.getAttribute('data-label0') === null) el.setAttribute('data-label0', label);
+    if (idle) {
+      el.setAttribute('aria-disabled', 'true'); el.classList.add('off');
+      el.setAttribute('title', why); el.setAttribute('aria-label', el.getAttribute('data-label0') + ' – ' + why);
+    } else {
+      el.removeAttribute('aria-disabled'); el.classList.remove('off');
+      el.setAttribute('title', el.getAttribute('data-title0')); el.setAttribute('aria-label', el.getAttribute('data-label0'));
+    }
+  }
+
+  function refresh() {
+    var s = sel(), c = clip.get(), d = dirty(), k = kind();
+    $$('.ribbon-group[data-std-group] [data-why-idle], .fbar [data-why-idle]').forEach(function (el) {
+      var key = el.getAttribute('data-std'), idle = false, why = '', right = el.getAttribute('data-why-right') || '';
+      switch (key) {
+        case 'save': case 'cancel': idle = !d; break;
+        case 'copy': idle = !s.id; break;
+        case 'cut': case 'mark':
+          idle = !s.id;
+          if (!idle && !mayDo(s, key)) { idle = true; why = right; }
+          break;
+        case 'paste':
+          idle = !c || c.kind !== (el.getAttribute('data-std-clip') || k);
+          if (!idle && !mayInto(s, c.mode)) { idle = true; why = right; }
+          break;
+      }
+      setIdle(el, idle, idle ? why : '');
+    });
+    markCut();
+  }
+
+  // ── Dialog: Grund für die Löschvormerkung ──────────────────────
+  function askReason(name) {
+    return new Promise(function (resolve) {
+      var d = document.createElement('dialog');
+      d.className = 'frame-dialog';
+      d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'std-mark-title');
+      var f = document.createElement('form'); f.method = 'dialog';
+      var h = document.createElement('h3'); h.id = 'std-mark-title'; h.textContent = T('Zum Löschen vormerken');
+      var p = document.createElement('p'); p.textContent = '„' + name + '“';
+      var lab = document.createElement('label'); lab.className = 'form-label'; lab.htmlFor = 'std-mark-reason'; lab.textContent = T('Grund für die Löschvormerkung');
+      var ta = document.createElement('textarea'); ta.id = 'std-mark-reason'; ta.className = 'form-input'; ta.rows = 2; ta.maxLength = 500; ta.required = true;
+      var bar = document.createElement('div'); bar.className = 'frame-dialog-bar';
+      var no = document.createElement('button'); no.type = 'button'; no.className = 'btn'; no.textContent = T('Abbrechen');
+      var ok = document.createElement('button'); ok.type = 'submit'; ok.className = 'btn btn-primary'; ok.textContent = T('Vormerken');
+      no.onclick = function () { d.close('cancel'); };
+      bar.appendChild(no); bar.appendChild(ok);
+      [h, p, lab, ta, bar].forEach(function (x) { f.appendChild(x); });
+      d.appendChild(f); document.body.appendChild(d);
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!ta.value.trim()) { ta.focus(); status('error', T('Bitte einen Grund eintragen.')); return; }
+        d.close('ok');
+      });
+      d.addEventListener('close', function () {
+        var v = d.returnValue === 'ok' ? ta.value.trim() : null;
+        d.remove(); resolve(v);
+      });
+      d.showModal(); ta.focus();
+    });
+  }
+
+  function note(msg) {
+    if (typeof window.pdhRememberNote === 'function') window.pdhRememberNote(msg);
+  }
+
+  // fehlt das Recht am Ziel, sagt die Statusleiste warum (Grund vom Server in data-why-right)
+  function denyInto(s, mode, el) {
+    if (mayInto(s, mode)) return false;
+    status('error', el && el.getAttribute && el.getAttribute('data-why-right') || T('Erst einen Eintrag markieren.'));
+    return true;
+  }
+
+  // ── Behandler ──────────────────────────────────────────────────
+  var run = {
+    'new': function (arg, el) {
+      var a = String(arg || ''), s = sel();
+      if (a === 'call:new' && denyInto(s, 'copy', el)) return;
+      if (a.indexOf('show:') === 0) { window.pdhFrame.run('show', a.slice(5)); return; }
+      if (a.indexOf('create:') === 0 && typeof window.pdhCreate === 'function') { window.pdhCreate(a.slice(7)); return; }
+      if (a === 'call:new' && reg.newItem) { reg.newItem(s.id); return; }
+    },
+    save: function () {
+      if (reg.save) { reg.save(); return; }
+      var card = reg.cards && openCard();
+      if (card) { var f = $('form', card); if (f) { if (f.requestSubmit) f.requestSubmit(); else f.submit(); } return; }
+      if (window.pdhEdit && window.pdhEdit.active && window.pdhEdit.active()) { window.pdhFrame.run('save-edit', ''); return; }
+      status('ok', T('Keine Änderung zu speichern.'));
+    },
+    cancel: function () {
+      if (!dirty()) { status('ok', T('Keine Änderung zu verwerfen.')); return; }
+      var edit = window.pdhEdit && window.pdhEdit.dirty && window.pdhEdit.dirty();
+      if ((reg.cards || edit) && !window.confirm(T('Änderungen verwerfen?'))) return;
+      if (reg.cancel) { reg.cancel(); return; }
+      var card = reg.cards && openCard();
+      if (card) { card.style.display = 'none'; refresh(); return; }
+      window.pdhFrame.run('cancel-edit', '');
+    },
+    copy: function () { mark('copy', T('„%s“ kopiert.')); },
+    cut: function () { mark('cut', T('„%s“ ausgeschnitten.')); },
+    paste: function (arg, el) {
+      var c = clip.get(), s = sel();
+      if (!c || c.kind !== ((el && el.getAttribute('data-std-clip')) || kind())) return;
+      if (c.mode === 'cut') {
+        if (typeof window.pdhTreeDrop !== 'function') return;
+        if (denyInto(s, 'cut', el)) return;
+        // die Ablage bleibt, bis der Server das Verschieben bestätigt hat; bei einem Fehler nennt die Statusleiste den Grund
+        var drop;
+        try { drop = Promise.resolve(window.pdhTreeDrop(c.id, s.id)); } catch (e) { drop = Promise.reject(e); }
+        // nur leeren, wenn die Ablage noch dieselbe ist (inzwischen neu belegt = behalten)
+        drop.then(function (moved) { var cur = clip.get(); if (moved && cur && cur.id === c.id && cur.mode === c.mode) clip.clear(); })
+          .catch(function (err) { status('error', err && err.message ? err.message : String(err)); });
+        return;
+      }
+      if (denyInto(s, 'copy', el)) return;
+      if (reg.copyTo) { reg.copyTo(c, s.id); return; } // Kopieren bleibt in der Ablage (mehrfach einfügbar), Esc leert
+      var a = String(arg || '');
+      if (a.indexOf('url:') === 0) {
+        var q = '?kopieren=' + encodeURIComponent(c.id) + (s.id ? '&ziel=' + encodeURIComponent(s.id) : '');
+        location.href = a.slice(4) + q;
+      }
+    },
+    bulk: function (arg, el) { var s = sel(); if (reg.bulk && !denyInto(s, 'copy', el)) reg.bulk(s.id); },
+    mark: function (arg, el) {
+      var s = sel(), module = String(arg || '');
+      if (!s.id || !module) { status('error', T('Erst einen Eintrag markieren.')); return; }
+      if (!mayDo(s, 'mark')) { status('error', el && el.getAttribute && el.getAttribute('data-why-right') || T('Erst einen Eintrag markieren.')); return; }
+      askReason(s.name || s.id).then(function (reason) {
+        if (reason === null) return;
+        var go = function () {
+          window.pdhFrame.formPost('/records/state/' + encodeURIComponent(module) + '/' + encodeURIComponent(s.id), { action: 'mark', reason: reason })
+            .then(function () { note(T('Zum Löschen vorgemerkt.')); location.reload(); })
+            .catch(function (err) { status('error', err && err.message ? err.message : String(err)); });
+        };
+        if (window.pdhEdit && window.pdhEdit.guard) window.pdhEdit.guard(go); else go();
+      });
+    }
+  };
+
+  function mark(mode, msg) {
+    var s = sel();
+    if (!s.id) { status('error', T('Erst einen Eintrag markieren.')); return; }
+    clip.set(mode, kind(), s);
+    status('ok', fmt(msg, s.name || s.id));
+    refresh();
+  }
+
+  window.pdhStd = {
+    register: function (o) { reg = Object.assign(reg, o || {}); refresh(); },
+    sel: sel,
+    clip: clip,
+    refresh: refresh,
+    run: function (key, arg, el) { if (run[key]) run[key](arg, el); window.setTimeout(refresh, 60); }
+  };
+
+  // ── Auswahl im Baum anklicken ([data-std-pick] an der Wurzel) ──
+  document.addEventListener('click', function (e) {
+    var root = e.target.closest && e.target.closest('[data-std-pick]');
+    if (!root || e.target.closest('a,button,input,select,textarea,label,summary')) return;
+    var node = e.target.closest('[data-tree-node]');
+    if (!node) return;
+    $$('.std-sel').forEach(function (n) { n.classList.remove('std-sel'); });
+    picked = { id: node.getAttribute('data-tree-node'), name: node.getAttribute('data-tree-name') || '', parent: node.getAttribute('data-tree-parent') || '', can: node.getAttribute('data-std-can') };
+    $$('[data-std-pick] [aria-current=true]').forEach(function (n) { n.removeAttribute('aria-current'); });
+    var prow = node.querySelector('[data-tree-row]') || node;   // Zustand auch für Vorlesegeräte
+    prow.setAttribute('aria-current', 'true');
+    prow.classList.add('std-sel');
+    refresh();
+  });
+  // Tastatur: Zeilen der Baumauswahl fokussierbar, Enter/Leertaste wählt aus
+  function makeKeyboard() {
+    $$('[data-std-pick] [data-tree-node]').forEach(function (n) {
+      var row = n.querySelector('[data-tree-row]') || n;
+      if (row.getAttribute('tabindex') === null) { row.setAttribute('tabindex', '0'); row.setAttribute('role', 'button'); }
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-std-pick] [data-tree-row][role=button], [data-std-pick] [data-tree-node][role=button]')) {
+      e.preventDefault(); e.target.click(); return;
+    }
+    if (e.key === 'Escape' && clip.get() && !document.querySelector('dialog[open]')) { clip.clear(); refresh(); }
+  });
+  // Bearbeitung der Seite (pdh-edit.js) beginnt oder endet; Formulare öffnen sich
+  document.addEventListener('pdh:edit', refresh);
+  document.addEventListener('change', refresh);
+  window.addEventListener('storage', refresh);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh); else refresh();
+  // Karten werden mit style.display ein- und ausgeblendet: ein leichter Takt hält die Tasten aktuell
+  window.setInterval(function () { if (document.visibilityState === 'visible') { makeKeyboard(); refresh(); } }, 1000);
+  makeKeyboard();
+})();

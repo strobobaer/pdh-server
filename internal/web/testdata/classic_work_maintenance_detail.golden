@@ -69,8 +69,10 @@
 
 <div class="rmeta-wrap" id="rmeta-m1" hx-get="/records/meta/maintenance_task/m1" hx-trigger="load" hx-swap="innerHTML"></div>
 
+<div hx-get="/work/maintenance/m1/wait" hx-trigger="load" hx-swap="outerHTML"></div>
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
@@ -167,8 +169,8 @@
       <div class="card-title"><i class="ti ti-paperclip"></i> Fotos &amp; Dokumente</div>
       <div id="attachments-m1" data-attach-ref="maintenance_task:m1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <label class="md-upload"><i class="ti ti-photo"></i>Galerie<input type="file" accept="image/*" multiple hidden onchange="uploadFiles(this,'maintenance_task','m1')"></label>
-        <label class="md-upload"><i class="ti ti-camera"></i>Kamera<input type="file" accept="image/*" capture="environment" hidden onchange="uploadFiles(this,'maintenance_task','m1')"></label>
+        <label class="md-upload"><i class="ti ti-photo"></i>Galerie<input type="file" accept="image/*" multiple hidden onchange="uploadFiles(this,'maintenance_task','m1')" data-max-total-mb="60"></label>
+        <label class="md-upload"><i class="ti ti-camera"></i>Kamera<input type="file" accept="image/*" capture="environment" hidden onchange="uploadFiles(this,'maintenance_task','m1')" data-max-total-mb="60"></label>
       </div>
     </div>
   </div>
@@ -183,11 +185,12 @@
       <div class="li"><div class="li-text"><div class="li-sub">Fällig am</div><div class="li-title ">04.10.2026</div></div></div>
       
       <div class="li"><div class="li-text"><div class="li-sub">Angelegt</div><div class="li-title md-muted" style="font-size:12px"></div></div></div>
-      <form hx-post="/records/maintenance_task/m1/people" hx-target="#md-people-result" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+      <form data-team-scope hx-post="/records/maintenance_task/m1/people" hx-target="#md-people-result" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
         <div class="form-group"><label class="form-label">Zugewiesen</label>
-          <select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option><option value="u1" selected>Tim Technik</option></select></div>
+          <select data-team-select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option><option value="u1" selected>Tim Technik</option></select></div>
         <div class="form-group"><label class="form-label">Verantwortlich</label>
-          <select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option><option value="u1" >Tim Technik</option></select></div>
+          <select data-team-select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option><option value="u1" >Tim Technik</option></select></div>
+          <label class="team-all" data-team-box data-archive-keep hidden><input type="checkbox" data-team-all data-saver-ignore data-edit-free><span>Alle Abteilungen anzeigen</span><small data-team-none hidden>Niemand aus den eingestellten Abteilungen – alle werden gezeigt.</small></label>
         <div class="form-group"><label class="form-label">Zugewiesene Gruppe</label>
           <select name="assigned_group_id" class="form-input" hx-get="/records/maintenance_task/m1/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select></div>
         <div id="md-people-result" style="font-size:12px;margin-bottom:8px"></div>
@@ -217,6 +220,8 @@
 </div>
 </div>
 
+
+<div class="rec-pane" data-pane="time"><div class="card"><div class="tt-wrap" hx-get="/time/ziel/maintenance/m1" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div></div></div>
 <div class="rec-pane" data-pane="fields"><div class="card">
 <div id="rf-maintenance_task-m1" hx-get="/records/fields/maintenance_task/m1" hx-trigger="load" hx-swap="innerHTML">
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>

@@ -20,12 +20,21 @@ import (
 // workNewDef: eine Taste der Gruppe „Neu“. b.Work.News[i] (von attachWorkTree) gehört
 // zu workNewDefs[art][i]; fehlt der Eintrag, gilt Perm über b.navCan (leer = jeder
 // Angemeldete, wie im Neu-anlegen-Assistenten).
+// Icon leer = Symbol der Vorgangsart aus dem Register (workNewIcon).
 type workNewDef struct{ Key, Label, Icon, Action, Arg, Href, Perm string }
 
+// workNewIcon: Symbol der Taste – ohne eigenes das der Vorgangsart (recordIcon).
+func workNewIcon(art string, d workNewDef) string {
+	if d.Icon != "" {
+		return d.Icon
+	}
+	return recordIcon(art)
+}
+
 var workNewDefs = map[string][]workNewDef{
-	"fault":  {{"new-fault", "Störung melden", "ti-alert-triangle", "create", "fault", "", ""}},
-	"ticket": {{"new-ticket", "Ticket anlegen", "ti-ticket", "create", "ticket", "", ""}},
-	"task":   {{"new-task", "Aufgabe anlegen", "ti-list-check", "create", "task", "", "tasks.edit"}},
+	"fault":  {{"new-fault", "Störung melden", "", "create", "fault", "", ""}},
+	"ticket": {{"new-ticket", "Ticket anlegen", "", "create", "ticket", "", ""}},
+	"task":   {{"new-task", "Aufgabe anlegen", "", "create", "task", "", "tasks.edit"}},
 	"maintenance": {
 		{"new-maint-task", "Einzelauftrag", "ti-plus", "create", "maintenance", "", "maintenance.edit"},
 		{"new-maint-plan", "Neuer Plan", "ti-calendar-plus", "", "", "/maintenance/plans/new", "maintenance.edit"},
@@ -95,7 +104,7 @@ func workPageActs(b *BaseData) pageActs {
 	// ── Neu ──
 	var news []ribbonItem
 	for i, d := range workNewDefs[k.Key] {
-		it := ribbonItem{Key: d.Key, Label: tr(b.Lang, d.Label), Icon: d.Icon, Action: d.Action, Arg: d.Arg, Href: d.Href}
+		it := ribbonItem{Key: d.Key, Label: tr(b.Lang, d.Label), Icon: workNewIcon(k.Key, d), Action: d.Action, Arg: d.Arg, Href: d.Href}
 		if i < len(w.News) {
 			it = gate(it, w.News[i])
 		} else if d.Perm != "" && (b.navCan == nil || !b.navCan(d.Perm)) {
@@ -225,7 +234,7 @@ func workListOpenItems(b *BaseData, k workKind, id string, items []ribbonItem) [
 			continue
 		}
 		switch it.Key {
-		case "rec-edit", "rec-assign", "rec-status":
+		case "rec-edit", "rec-status":
 			items[i].Action, items[i].Arg = "", ""
 			items[i].Href = workDetailURL(k, id, url.Values{"tab": {"edit"}})
 			items[i].Tip = tr(b.Lang, "Auf der Detailseite im Reiter Bearbeiten")
@@ -286,8 +295,14 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		out = append(out, gate(it, rec.Complete))
 	}
 	out = append(out, gate(ribbonItem{Key: "rec-edit", Label: tr(b.Lang, "Bearbeiten"), Icon: "ti-edit", Action: "rec-edit"}, rec.Edit))
-	if k.Key != setupRef {
-		out = append(out, gate(ribbonItem{Key: "rec-assign", Label: tr(b.Lang, "Zuweisen"), Icon: "ti-user-plus", Action: "rec-focus", Arg: "assign"}, rec.Assign))
+	// „Zuweisen“ steht nur im Band Start (startAssign, ribbon_std.go; Entwurf Standardtasten F4)
+	if waitKinds[k.Key] {
+		it := ribbonItem{Key: "rec-wait", Label: tr(b.Lang, "Warten"), Icon: "ti-hourglass", Action: "rec-wait",
+			Tip: tr(b.Lang, "Warten bzw. weiter warten – mit Wiedervorlage")}
+		if id != "" {
+			it.Arg = k.Key + ":" + id
+		}
+		out = append(out, gate(it, rec.Wait))
 	}
 	switch k.Key {
 	case "ticket":

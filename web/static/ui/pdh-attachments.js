@@ -54,19 +54,31 @@ async function loadAttachmentGallery(refType, refId) {
 async function uploadFiles(input, refType, refId) {
   if(!input.files.length) return;
   const fd = new FormData();
-  for(const f of input.files) fd.append('files', f);
+  const sent = [...input.files]; // die Dateien dieser Anfrage: für die Meldung bei 413, nicht später aus dem Feld gelesen
+  for(const f of sent) fd.append('files', f);
+  // nur wer noch zur jüngsten Auswahl gehört, darf das Feld leeren: pdhGen wechselt schon beim change (pdh-image.js),
+  // pdhUploadGen zählt die Aufrufe (Seiten ohne pdh-image.js)
+  const sel = input.pdhGen, gen = input.pdhUploadGen = (input.pdhUploadGen || 0) + 1;
+  const current = () => input.pdhGen === sel && input.pdhUploadGen === gen;
   try {
     const res = await fetch('/api/v1/attachments/'+refType+'/'+refId, {
       method:'POST',
       headers:{Authorization:'Bearer '+attachmentToken()},
       body:fd
     });
-    const json = await res.json();
+    // bei 413 immer der übersetzte Satz mit den Namen (nginx antwortet mit HTML, der Server nur deutsch)
+    const big = window.pdhImage && res.status === 413 ? pdhImage.failText(413, sent, res) : '';
+    if(big) throw new Error(big);
+    const json = await res.json().catch(() => ({}));
     if(!res.ok || !json.success) throw new Error(json.error || 'Upload fehlgeschlagen');
-    input.value = '';
+    if(current()) input.value = '';
     await loadAttachmentGallery(refType, refId);
+    document.body.dispatchEvent(new CustomEvent('pdh:attachments-changed', {detail:{refType:refType, refId:refId}}));
+    const skipped = window.pdhImage ? pdhImage.skipped(res) : '';
+    if(skipped) showGlobalError(skipped, skipped); // ein Teil der Dateien war zu groß
   } catch(err) {
-    showGlobalError('Upload fehlgeschlagen', err.message || String(err));
+    if(current()) input.value = '';
+    showGlobalError(window.pdhT ? pdhT('Upload fehlgeschlagen') : 'Upload fehlgeschlagen', err.message || String(err));
   }
 }
 async function deleteAttachment(id, refType, refId) {
@@ -75,6 +87,7 @@ async function deleteAttachment(id, refType, refId) {
     const json = await res.json();
     if(!res.ok || !json.success) throw new Error(json.error || 'Loeschen fehlgeschlagen');
     await loadAttachmentGallery(refType, refId);
+    document.body.dispatchEvent(new CustomEvent('pdh:attachments-changed', {detail:{refType:refType, refId:refId}}));
   } catch(err) {
     showGlobalError('Anhang konnte nicht entfernt werden', err.message || String(err));
   }
@@ -159,5 +172,106 @@ function initAttachmentGalleries(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAttachmentGalleries);
 else initAttachmentGalleries();
+// Dateien ziehen und ablegen: die Dateien kommen in das Dateifeld, das beim Ablegeort liegt –
+// danach läuft alles wie beim Auswählen (Verkleinern, Rechte, Hochladen). Auf der ganzen Seite
+// nur für Anhänge (uploadFiles); andere Felder nur in ihrer Karte oder ihrem Formular.
+(function(){
+  const AREA = '.card, form, dialog, .modal, label, .mt-item, .composer';
+  // Fenster über der Seite: ein Ablegen darin landet nie bei der Seite dahinter
+  const isOverlay = el => el.matches('dialog, [role=dialog], [aria-modal=true], .modal') ||
+    (el !== document.body && el !== document.documentElement && getComputedStyle(el).position === 'fixed' && el.offsetWidth >= innerWidth && el.offsetHeight >= innerHeight);
+  const hasFiles = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  const shown = i => !!i.parentElement && i.parentElement.getClientRects().length > 0;
+  const purpose = i => [i.getAttribute('onchange'), i.dataset.mod, i.dataset.id, i.name, i.form ? [...document.forms].indexOf(i.form) : ''].join('|');
+  const isAttach = i => (i.getAttribute('onchange') || '').includes('uploadFiles(');
+  function accepts(input, file){
+    const list = (input.getAttribute('accept') || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+    if(!list.length) return true;
+    const name = file.name.toLowerCase(), type = (file.type || '').toLowerCase();
+    return list.some(a => a[0] === '.' ? name.endsWith(a) : a.endsWith('/*') ? type.startsWith(a.slice(0, -1)) : type === a);
+  }
+  // Zone und Felder zum Ziel: das nächste Element mit Dateifeldern, die alle demselben Zweck dienen.
+  function find(from){
+    for(let el = from; el; el = el.parentElement){
+      if(el.closest && el.closest('[data-no-drop]')) return null;
+      const overlay = isOverlay(el);
+      const near = el !== document.body && el !== document.documentElement && (overlay || !!el.closest(AREA));
+      // data-no-drop am Feld selbst: Leser für Barcodes u. Ä., keine Ablage
+      const inputs = [...el.querySelectorAll('input[type=file]')].filter(i => !i.disabled && !i.hasAttribute('data-no-drop') && shown(i) && (near || isAttach(i)));
+      if(!inputs.length) { if(overlay) return null; continue; }
+      if(new Set(inputs.map(purpose)).size > 1) return null;
+      const use = inputs.filter(i => !i.hasAttribute('capture'));
+      return {zone: el === document.documentElement ? document.body : el, inputs: use.length ? use : inputs};
+    }
+    return null;
+  }
+  let zone = null;
+  function mark(el){
+    if(zone === el) return;
+    if(zone) zone.classList.remove('pdh-drop-over');
+    zone = el;
+    if(zone) zone.classList.add('pdh-drop-over');
+  }
+  const start = e => e.target.nodeType === 1 ? e.target : e.target.parentElement;
+  // Ziehen innerhalb der Seite (z. B. ein Vorschaubild) meldet auch „Files“ – nie erneut hochladen
+  let own = false;
+  document.addEventListener('dragstart', () => { own = true; }, true);
+  document.addEventListener('dragend', () => { own = false; }, true);
+  document.addEventListener('drop', () => { setTimeout(() => { own = false; }); }, true);
+  // abgebrochenes Ziehen ohne dragend (Quelle neu gezeichnet): der nächste Zeigerdruck gibt frei
+  document.addEventListener('pointerdown', () => { own = false; }, true);
+  document.addEventListener('dragover', e => {
+    if(own || e.defaultPrevented || !hasFiles(e)) { mark(null); return; }
+    const hit = find(start(e));
+    // ohne Ziel nicht die Datei anstelle der Seite öffnen, solange es hier Dateifelder gibt
+    if(!hit && !document.querySelector('input[type=file]')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = hit ? 'copy' : 'none';
+    mark(hit ? hit.zone : null);
+  });
+  document.addEventListener('dragleave', e => { if(!e.relatedTarget) mark(null); });
+  document.addEventListener('dragend', () => mark(null));
+  document.addEventListener('drop', e => {
+    mark(null);
+    if(own || e.defaultPrevented || !hasFiles(e)) return;
+    const hit = find(start(e));
+    if(!hit) { if(document.querySelector('input[type=file]')) e.preventDefault(); return; }
+    e.preventDefault();
+    let rest = [...e.dataTransfer.files];
+    hit.inputs.forEach(input => {
+      let take = rest.filter(f => accepts(input, f));
+      if(!input.multiple) take = take.slice(0, 1);
+      if(!take.length) return;
+      const dt = new DataTransfer();
+      take.forEach(f => dt.items.add(f));
+      rest = rest.filter(f => !take.includes(f));
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    if(rest.length) {
+      const head = window.pdhT ? pdhT('Hier nicht abgelegt') : 'Hier nicht abgelegt';
+      showGlobalError(head + ': ' + rest.map(f => f.name).join(', '), head);
+    }
+  });
+})();
 // Druckkopf: Datum beim Drucken eintragen
 window.addEventListener("beforeprint", function(){ document.querySelectorAll("[data-print-date]").forEach(function(el){ el.textContent = new Date().toLocaleString(PDH_LOCALE); }); });
+
+// Dokumente der Anlage als Baum (infra_documents.go): „Weitere laden“ liefert Gruppen je Anlage;
+// steht eine Anlage schon in der Art, wandern die neuen Dateien in die vorhandene Gruppe.
+function pdhMergeDocGroups(root){
+  (root || document).querySelectorAll('.idoc-kind').forEach(kind => {
+    const seen = {};
+    kind.querySelectorAll(':scope > .idoc-group').forEach(g => {
+      const id = g.getAttribute('data-infra');
+      const first = seen[id];
+      if(!first){ seen[id] = g; return; }
+      const dst = first.querySelector('.idoc-files');
+      g.querySelectorAll('.idoc-files > li').forEach(li => dst.appendChild(li));
+      g.remove();
+      const n = first.querySelector('.idoc-n');
+      if(n) n.textContent = '(' + dst.children.length + ')';
+    });
+  });
+}
+document.addEventListener('htmx:afterSettle', () => pdhMergeDocGroups(document));

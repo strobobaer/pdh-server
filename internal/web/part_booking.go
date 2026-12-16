@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"strings"
 	"time"
 
@@ -137,13 +138,16 @@ func (h *Handler) BookingRefsWeb(w http.ResponseWriter, r *http.Request) {
 			state = "(" + state + " OR " + k.Closed + fmt.Sprintf(" >= now() - interval '%d days')", bookReturnDays)
 		}
 		where := state + ` AND ($1 = '%%' OR r.title ILIKE $1 OR COALESCE(i.name, '') ILIKE $1 OR r.id::text = TRIM(BOTH '%' FROM $1))`
-		if s, a := scopeSQL(scope, k.Kind, "r", len(args)); s != "" {
+		if s, a := sightSQL(scope, k.Kind, "r", len(args)); s != "" {
 			where += s
 			args = append(args, a...)
 		}
 		mine := `r.created_by = $2::uuid`
 		if k.Kind != "task" {
 			mine += ` OR r.assigned_to = $2::uuid`
+			if assignees.Supported(k.Kind) {
+				mine += ` OR ` + assignees.Cond(k.Kind, "r", "$2::uuid")
+			}
 		} else {
 			mine += ` OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id AND ta.user_id = $2::uuid)`
 		}

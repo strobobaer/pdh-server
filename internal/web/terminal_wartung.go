@@ -44,9 +44,9 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var person *users.User
-	if h.db != nil && h.terminalDeviceSession(r) { // Kartenrechte nur in der Gerätesitzung
+	if h.db != nil && h.terminalScreen(r) { // Kartenrechte nur am Terminalbildschirm
 		var err error
-		if person, err = h.cardSessionPerson(r.Context(), uid); err != nil {
+		if person, err = h.screenPerson(r, uid); err != nil {
 			componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
 		}
 	}
@@ -90,7 +90,7 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 			if len(m.Items) >= terminalMaintShow {
 				continue
 			}
-			it.Due, it.Overdue = deDate(due), due.Before(today)
+			it.Due, it.Overdue = deDate(due), it.Status != waitStatus && due.Before(today)
 			it.Status = statusLabel(it.Status)
 			it.Path = terminalPlantLabel(tree, infra)
 			m.Items = append(m.Items, it)

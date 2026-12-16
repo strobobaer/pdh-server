@@ -21,6 +21,8 @@ import (
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
+
+	"pdh/internal/core/assignees"
 )
 
 type vgEnv struct {
@@ -325,6 +327,10 @@ func TestVorgaengeWartenBehaeltZuweisung(t *testing.T) {
 	if n := v.e.id(`SELECT COUNT(*)::text FROM terminal_vorgang_people WHERE ref_id = $1::uuid`, v.ticket); n != "2" {
 		t.Errorf("Personen weg: %s", n)
 	}
+	// ohne Auswahl gilt eine Woche (wait.go)
+	if d := v.e.id(`SELECT (wait_until - CURRENT_DATE)::text FROM tickets WHERE id = $1::uuid`, v.ticket); d != "7" {
+		t.Errorf("Wiedervorlage in %s Tagen, erwartet 7", d)
+	}
 	h := v.lastHistory("ticket", v.ticket)
 	if h.Via != vorgViaGewaehlt || h.People != 2 || !strings.Contains(h.Msg, "wartet") {
 		t.Errorf("Verlauf: %+v", h)
@@ -529,7 +535,7 @@ func TestVorgaengeNeustartMeldetEntfernte(t *testing.T) {
 
 func TestVorgaengeSchalterAus(t *testing.T) {
 	v := newVgEnv(t, true)
-	if b := v.req("GET", "/terminal/neu", nil, v.devCookie, nil).Body.String(); !strings.Contains(b, `href="/terminal/vorgaenge"`) {
+	if b := v.req("GET", "/terminal/neu", nil, v.devCookie, nil).Body.String(); !strings.Contains(b, `href="/terminal/assistent/vorgaenge"`) {
 		t.Error("Kachel „Vorgänge“ fehlt bei eingeschaltetem Schalter (Grundwert an)")
 	}
 	if _, err := v.h.setTerminalFunctions(v.e.ctx, v.term, map[string]bool{"vorgaenge": false}); err != nil {
@@ -610,7 +616,9 @@ func TestVorgaengeAuswahlInstandhaltungImmer(t *testing.T) {
 	old, err := v.h.queryStrings(ctx, `SELECT id::text FROM departments WHERE active AND lower(btrim(name)) = 'instandhaltung'`)
 	e.must(err)
 	e.exec(`UPDATE departments SET active = false WHERE id = ANY($1::uuid[])`, old)
-	t.Cleanup(func() { _, _ = e.pool.Exec(ctx, `UPDATE departments SET active = true WHERE id = ANY($1::uuid[])`, old) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(ctx, `UPDATE departments SET active = true WHERE id = ANY($1::uuid[])`, old)
+	})
 
 	pick := func() map[string]bool {
 		ids := map[string]bool{}
@@ -648,5 +656,41 @@ func TestVorgaengeAuswahlInstandhaltungImmer(t *testing.T) {
 	e.exec(`UPDATE users SET active = false WHERE id = $1::uuid`, mp)
 	if ids := pick(); ids[mp] {
 		t.Error("inaktive Person der Instandhaltung in der Auswahl")
+	}
+}
+
+// „Starten“ mit zwei Zuständigen: beide stehen in der Liste (mit Verlauf); eine bisherige
+// Hauptperson bleibt hauptzuständig und zuständig.
+func TestVorgaengeStartenMitZweiZustaendigen(t *testing.T) {
+	v := newVgEnv(t, true)
+	list := func() string {
+		ids, err := assignees.List(v.e.ctx, v.e.pool, assignees.Fault, v.fault)
+		v.e.must(err)
+		return strings.Join(ids, ",")
+	}
+	start := func(people ...string) {
+		t.Helper()
+		if rec := v.post("/terminal/vorgaenge/start", "fault", v.fault, people...); rec.Code != http.StatusSeeOther {
+			t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	start(v.anna, v.berta)
+	if got := list(); got != v.anna+","+v.berta {
+		t.Fatalf("Liste %q", got)
+	}
+	if n := v.e.id(`SELECT COUNT(*)::text FROM record_history WHERE ref_type = 'fault' AND ref_id = $1::uuid AND field_name = 'assignees'`, v.fault); n != "1" {
+		t.Errorf("Verlauf zu den Zuständigen: %s", n)
+	}
+	// bisherige Hauptperson, die am Terminal nicht gewählt wird, bleibt die erste
+	_, err := v.e.pool.Exec(v.e.ctx, `UPDATE faults SET status = 'detected' WHERE id = $1::uuid`, v.fault)
+	v.e.must(err)
+	_, err = assignees.Save(v.e.ctx, v.e.pool, assignees.Fault, v.fault, []string{v.carla}, v.term)
+	v.e.must(err)
+	start(v.anna, v.berta)
+	if got := list(); got != v.carla+","+v.anna+","+v.berta {
+		t.Fatalf("Liste mit bisheriger Hauptperson %q", got)
+	}
+	if got := v.e.id(`SELECT assigned_to::text FROM faults WHERE id = $1::uuid`, v.fault); got != v.carla {
+		t.Errorf("Hauptperson %q", got)
 	}
 }

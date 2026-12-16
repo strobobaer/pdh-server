@@ -240,7 +240,7 @@ func TestBuildObligationKinds(t *testing.T) {
 	kinds := buildObligationKinds(list, func(k string) obligationRights {
 		return obligationRights{View: k != "cybersecurity", Edit: k == "inspection"}
 	})
-	if len(kinds) != 3 || kinds[0].Def.Key != "inspection" || kinds[1].Def.Key != "risk_assessment" || kinds[2].Def.Key != "specification" || len(kinds[2].Items) != 2 {
+	if len(kinds) != 4 || kinds[0].Def.Key != "inspection" || kinds[1].Def.Key != "replacement" || kinds[2].Def.Key != "risk_assessment" || kinds[3].Def.Key != "specification" || len(kinds[3].Items) != 2 {
 		t.Fatalf("Arten: %+v", kinds)
 	}
 	if due, n, hasLog := obligationSummary(kinds); due != 1 || n != 2 || hasLog {

@@ -35,6 +35,16 @@ body{font-family:Arial,Helvetica,sans-serif;background:#e5e7eb;color:#111}
 .label .mf{font-size:{{if .Size.Compact}}6pt{{else}}7pt{{end}};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .label .min{font-size:6.5pt;white-space:nowrap;text-align:right}
 .label .min b{font-size:{{if .Size.Compact}}8pt{{else}}9.5pt{{end}}}
+/* kleines Etikett mit Lagerpfad: Nummer über die ganze Breite, darunter Hersteller und Mindestmenge in einer Zeile */
+.label.has-path .path{margin-top:.3mm}
+.label.has-path .name{flex-shrink:0}
+.label.has-path .row{flex-wrap:wrap;gap:0 2mm;align-items:baseline}
+.label.has-path .pn-block{display:contents}
+.label.has-path .pn{flex-basis:100%}
+.label.has-path .mf{order:1;flex:1;min-width:0}
+.label.has-path .min{order:2}
+.label.has-path .min::before{content:"Min "}
+.label.has-path .k{display:none}
 .label .k{font-size:5pt;color:#555;text-transform:uppercase;letter-spacing:.2px}
 .label .brand{position:absolute;right:1.5mm;top:1.2mm;max-height:3.6mm;max-width:12mm;object-fit:contain}
 .label.has-brand .loc{padding-right:13mm}
@@ -93,12 +103,15 @@ body{font-family:Arial,Helvetica,sans-serif;background:#e5e7eb;color:#111}
     </div>
   </details>
   {{end}}
-  <label>Format <select name="size" onchange="this.form.submit()">{{range .Sizes}}<option value="{{.Key}}" {{if eq .Key $.Size.Key}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  {{range .Choices}}{{$sel := .Selected}}
+  <label>Vorlage{{if gt (len $.Choices) 1}} {{.Label}}{{end}} <select name="{{.Param}}" onchange="this.form.size.value='';this.form.submit()"><option value="">automatisch</option><option value="std" {{if eq $sel "std"}}selected{{end}}>mitgeliefert</option>{{range .Options}}<option value="{{.ID}}" {{if eq .ID $sel}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  {{end}}
+  <label>Format <select name="size" onchange="this.form.submit()">{{if .Choices}}<option value="" {{if not .SizeSel}}selected{{end}}>wie Vorlage{{if not .SizeSel}} ({{.Size.Label}}){{end}}</option>{{end}}{{range .Sizes}}<option value="{{.Key}}" {{if eq .Key $.SizeSel}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
   <label>Kopien <input type="number" name="copies" min="1" max="50" value="{{.Copies}}" onchange="this.form.submit()"></label>
   {{if .Size.Sheet}}<label title="Bereits verbrauchte Felder auf einem angebrochenen Bogen überspringen">Start bei Feld <input type="number" name="start" min="0" max="40" value="{{.Start}}" onchange="this.form.submit()"></label>{{end}}
-  <label>{{if .Assets}}Pfad{{else}}Kategorie{{end}} <select name="cat_line" onchange="this.form.submit()"><option value="1">anzeigen</option><option value="0" {{if not .ShowCat}}selected{{end}}>ausblenden</option></select></label>
+  {{if not .AllDesigned}}<label>{{if .Assets}}Pfad{{else}}Kategorie{{end}} <select name="cat_line" onchange="this.form.submit()"><option value="1">anzeigen</option><option value="0" {{if not .ShowCat}}selected{{end}}>ausblenden</option></select></label>{{end}}
   <span class="muted">{{len .Labels}} Etikett(en){{if gt .Copies 1}} × {{.Copies}}{{end}}{{if .Layout}} · eigenes Layout{{end}}</span>
-  {{if .CanDesign}}<a href="/inventory/labels/designer?size={{.Size.Key}}" target="_blank" rel="noopener" style="font-size:13px">✎ Designer</a>{{end}}
+  {{if .CanDesign}}<a href="{{.DesignURL}}" target="_blank" rel="noopener" style="font-size:13px">✎ Designer</a>{{end}}
   <span style="flex:1"></span>
   <button type="button" onclick="window.print()">🖨 Drucken</button>
   {{if .Printers}}
@@ -118,13 +131,13 @@ body{font-family:Arial,Helvetica,sans-serif;background:#e5e7eb;color:#111}
     {{if and . .Parts}}{{$it := .}}
     <div class="label lx">{{range .Parts}}{{if eq .Kind "qr"}}<div class="lx-f lx-qr" style="{{.Style}}">{{$it.QR}}</div>{{else if eq .Kind "logo"}}<img class="lx-f lx-logo" style="{{.Style}}" src="{{$.Logo}}" alt="">{{else}}<div class="lx-f lx-t" style="{{.Style}}">{{.Text}}</div>{{end}}{{end}}</div>
     {{else if .}}
-    <div class="label{{if and $.Logo (not $.Size.Compact)}} has-brand{{end}}">
+    <div class="label{{if and $.Logo (not $.Size.Compact)}} has-brand{{end}}{{if and $.Size.Compact .HasPath}} has-path{{end}}">
       {{if and $.Logo (not $.Size.Compact)}}<img class="brand" src="{{$.Logo}}" alt="">{{end}}
       <div class="qr">{{.QR}}</div>
       <div class="txt">
         <div>
           <div class="loc">{{if .LocationLeaf}}{{.LocationLeaf}}{{else}}ohne Lagerplatz{{end}}</div>
-          {{if and .Location (ne .Location .LocationLeaf) (not $.Size.Compact)}}<div class="path">{{.Location}}</div>{{end}}
+          {{if and .Location (ne .Location .LocationLeaf) (not (and $.Size.Compact .Asset))}}<div class="path" style="{{.PathStyle $.Size.W $.Size.H}}">{{.PathText}}</div>{{end}}
         </div>
         <div class="name">{{.Name}}</div>
         {{if and $.ShowCat .Category (not $.Size.Compact)}}<div class="cat">{{.Category}}</div>{{end}}

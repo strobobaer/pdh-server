@@ -112,17 +112,22 @@ func (p planScope) empty() bool { return len(p.Depts) == 0 && !p.NoDept }
 
 // planSlideScope bestimmt die Abteilungen einer Folie: Auswahl der Folie (leer = alle) geschnitten mit den
 // Abteilungen des Terminals (leer = keine Grenze bekannt), davon die, in denen der Terminal-Benutzer perm hat.
-func (h *Handler) planSlideScope(ctx context.Context, uid, role, perm string, selected []string) (planScope, error) {
-	if h.rbac == nil || uid == "" {
+// Beim Schoner ersetzt DeptLimit die Abteilungen des Terminals; ohne Grenze gibt es nichts, und „ohne Abteilung“ nie.
+func (h *Handler) planSlideScope(ctx context.Context, v slideViewer, perm string, selected []string) (planScope, error) {
+	uid, role := v.UserID, v.Role
+	if h.rbac == nil || uid == "" || (v.Saver && len(v.DeptLimit) == 0) {
 		return planScope{}, nil
 	}
 	all, err := h.queryStrings(ctx, `SELECT id::text FROM departments WHERE active`)
 	if err != nil {
 		return planScope{}, err
 	}
-	term, err := h.terminalDepartments(ctx, uid)
-	if err != nil {
-		return planScope{}, err
+	term := v.DeptLimit
+	if !v.Saver {
+		var err error
+		if term, err = h.terminalDepartments(ctx, uid); err != nil {
+			return planScope{}, err
+		}
 	}
 	var sc planScope
 	for _, d := range all {
@@ -136,7 +141,7 @@ func (h *Handler) planSlideScope(ctx context.Context, uid, role, perm string, se
 			sc.Depts = append(sc.Depts, d)
 		}
 	}
-	if len(selected) == 0 && len(term) == 0 {
+	if !v.Saver && len(selected) == 0 && len(term) == 0 {
 		// Ohne Abteilung nur, wenn das Recht überall gilt (nicht nur in einzelnen Abteilungen)
 		if all, _ := h.rbac.Scope(uid, role, perm); all {
 			sc.NoDept = true
@@ -148,16 +153,20 @@ func (h *Handler) planSlideScope(ctx context.Context, uid, role, perm string, se
 type planAdder func(day, key, name, color, item string)
 
 // planSlide baut den Inhalt einer Planungsfolie für den Terminal-Benutzer uid.
-func (h *Handler) planSlide(ctx context.Context, uid, role string, s terminalSlide, now time.Time) (*planSlideData, error) {
+// Beim Schoner liefert sie nil, wenn der Umfang leer ist (die Folie entfällt).
+func (h *Handler) planSlide(ctx context.Context, v slideViewer, s terminalSlide, now time.Time) (*planSlideData, error) {
 	from, to := planRangeBounds(now, s.PlanRange, s.PlanDays)
 	pl := &planSlideData{Range: s.PlanRange, Label: planRangeLabel(s.PlanRange, s.PlanDays), From: from.Format(dayISO), To: to.Format(dayISO), Days: []planSlideDay{}}
 	perm := "shifts.view"
 	if s.Kind == slideKindPlanMaint {
 		perm = "maintenance.view"
 	}
-	sc, err := h.planSlideScope(ctx, uid, role, perm, s.DepartmentIDs)
+	sc, err := h.planSlideScope(ctx, v, perm, s.DepartmentIDs)
 	if err != nil {
 		return nil, err
+	}
+	if v.Saver && sc.empty() {
+		return nil, nil
 	}
 	// Schichtplan: nur ein veröffentlichter Plan, der den Zeitraum schneidet; sonst alle (terminal_shiftplan.go)
 	shiftPlan := ""
@@ -317,10 +326,11 @@ func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, de
 	if withOverdue {
 		lower = time.Date(1970, 1, 1, 0, 0, 0, 0, loc)
 	}
-	rows, err := h.db.Query(ctx, `SELECT t.due_date, t.title, i.name
+	rows, err := h.db.Query(ctx, `SELECT t.due_date, t.title, i.name, t.status::text = 'pending', t.wait_until
 		FROM maintenance_tasks t JOIN infrastructure i ON i.id = t.infrastructure_id
 		WHERE t.status::text IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL
-		  AND i.active AND i.hidden_at IS NULL AND t.due_date >= $1 AND t.due_date < $2
+		  AND i.active AND i.hidden_at IS NULL
+		  AND ((t.due_date >= $1 AND t.due_date < $2) OR (t.status::text = 'pending' AND t.wait_until IS NOT NULL))
 		  AND (EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id AND x.department_id = ANY($3::uuid[]))
 		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id)))
 		ORDER BY t.due_date, lower(i.name), lower(t.title)`, lower, to.AddDate(0, 0, 1), depts, noDept)
@@ -331,7 +341,9 @@ func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, de
 	for rows.Next() {
 		var due time.Time
 		var title, infra string
-		if err := rows.Scan(&due, &title, &infra); err != nil {
+		var waiting bool
+		var until *time.Time
+		if err := rows.Scan(&due, &title, &infra, &waiting, &until); err != nil {
 			return err
 		}
 		item := title
@@ -339,6 +351,18 @@ func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, de
 			item += " · " + infra
 		}
 		d := due.In(loc)
+		if waiting { // nie überfällig: am Termin der Wiedervorlage (vergangene unter heute)
+			if until != nil {
+				d = time.Date(until.Year(), until.Month(), until.Day(), 0, 0, 0, 0, loc)
+				if d.Before(today) {
+					d = today
+				}
+			}
+			if !d.Before(from) && d.Before(to.AddDate(0, 0, 1)) {
+				add(d.Format(dayISO), "due", "Wartet", "", item)
+			}
+			continue
+		}
 		if withOverdue && d.Before(today) { // überfällig
 			add(today.Format(dayISO), "overdue", "Überfällig", "#d13438", item+" (fällig "+d.Format("02.01.")+")")
 			continue

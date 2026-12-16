@@ -142,7 +142,7 @@ func TestSetupGateRules(t *testing.T) {
 
 func TestSetupInRecordRegistries(t *testing.T) {
 	mi, ok := recordModules[setupRef]
-	if !ok || mi.Table != "setup_times" || mi.Path != "/setup/" || mi.Icon == "" || !strings.Contains(mi.TitleExpr, "RZ-") {
+	if !ok || mi.Table != "setup_times" || mi.Path != "/setup/" || iconDefault("record.setup") == "" || !strings.Contains(mi.TitleExpr, "RZ-") {
 		t.Errorf("recordModules[setup]: %+v", mi)
 	}
 	found := false
@@ -596,7 +596,7 @@ func TestSetupDeptScope(t *testing.T) {
 		t.Error("Ersteller bleibt beteiligt und sieht die Rüstzeit")
 	}
 	ids := f.h.allowedIDsFor(f.ctx, &deptScope{UserID: other, Departments: []string{dep2}}, setupRef)
-	if ids[e.ID] {
+	if ids.OK(e.ID) {
 		t.Error("Liste: fremde Abteilung darf nicht auftauchen")
 	}
 }

@@ -4,8 +4,8 @@
 const fs = require('fs'), code = fs.readFileSync(process.argv[2], 'utf8');
 const tick = () => new Promise(ok => setImmediate(ok)), settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
 
-function load(path) {
-  const els = {}, on = {}, p = { timers: [], els, next: null, loc: { origin: 'https://pdh.example', href: 'https://pdh.example' + (path || '/storage'), pathname: path || '/storage', reload() { p.reloaded = true; } } };
+function load(path, store) {
+  const els = {}, on = {}, won = {}, p = { timers: [], els, next: null, store: Object.assign({}, store), loc: { origin: 'https://pdh.example', href: 'https://pdh.example' + (path || '/storage'), pathname: path || '/storage', reload() { p.reloaded = true; } } };
   const el = id => els[id] || (els[id] = { id, style: {}, className: '', attrs: {}, kids: [], _t: '',
     setAttribute(k, v) { this.attrs[k] = v; }, appendChild(n) { this.kids.push(n); },
     get textContent() { return this._t + this.kids.map(k => k.textContent).join(' '); }, set textContent(v) { this._t = String(v); this.kids = []; },
@@ -13,7 +13,9 @@ function load(path) {
   const body = { addEventListener: (t, f) => { (on[t] = on[t] || []).push(f); }, tagName: 'BODY' };
   const document = { getElementById: el, body, activeElement: null, documentElement: { classList: { toggle() {} } }, addEventListener: body.addEventListener,
     createTextNode: t => ({ textContent: t }), createElement: () => ({ textContent: '', style: {}, replaceChildren() {} }) };
-  const window = { fetch: () => p.next(), addEventListener() {}, setTimeout: (f, ms) => p.timers.push({ f, ms }), clearTimeout() {}, setInterval: () => 1, clearInterval() {}, pdhT: s => s };
+  const window = { fetch: () => p.next(), addEventListener: (t, f) => { (won[t] = won[t] || []).push(f); }, setTimeout: (f, ms) => p.timers.push({ f, ms }), clearTimeout() {}, setInterval: () => 1, clearInterval() {}, pdhT: s => s,
+    sessionStorage: { getItem: k => (k in p.store ? p.store[k] : null), setItem: (k, v) => { p.store[k] = String(v); }, removeItem: k => { delete p.store[k]; } } };
+  p.fireWin = t => (won[t] || []).forEach(f => f({}));
   const fn = new Function('window', 'document', 'location', 'TextDecoder', 'URL', 'fetch', 'csrfHeaders', 'getSelectedListItem', code + '\nreturn { setGlobalStatus, showGlobalError, pdhLoggedOut, runSelectedItemAction };');
   p.api = fn(window, document, p.loc, TextDecoder, URL, (...a) => window.fetch(...a), () => ({}), () => p.item);
   p.window = window;
@@ -174,6 +176,61 @@ const cases = {
         eq('nach 61 s eine Probe', e.defaultPrevented, false); eq('gleich danach', ask(p, poll('every 30s')), true);
         p.fire('htmx:afterRequest', { xhr: x, elt: poll('every 30s') }); eq('Probe gelingt', ask(p, poll('every 30s')), false);
       } finally { Date.now = real; }
+    }
+  },
+  // Zeit 1: Hinweis des Servers (beendete oder vergessene Zeit) – grün mit dem Satz, gemerkt für die Seite nach
+  // dem Neuladen; Datenbanktext und HTML erscheinen nie
+  'Hinweis aus X-PDH-Notice': async () => {
+    const NOTE = 'Die laufende Zeit „Montage“ wurde beendet.', ok = t => 'ok | ' + t + ' | Keine Fehler | 100%', plain = 'ok | Fertig | Keine Fehler | 100%';
+    const head = t => ({ headers: { 'X-PDH-Notice': encodeURIComponent(t) } });
+    // gemerkt wird der Satz mit Zeitpunkt (JSON {t, m})
+    const memo = p => { const v = p.store.pdh_frame_note; if (v === undefined) return undefined; try { return JSON.parse(v).m; } catch (e) { return 'kein JSON: ' + v; } };
+    for (const [what, r, want, kept] of [
+      ['fetch 204 mit X-PDH-Notice', res(204, null, '', head(NOTE)), ok(NOTE), NOTE],
+      ['fetch 200 mit X-PDH-Notice', res(200, '{}', JS, head(NOTE)), ok(NOTE), NOTE],
+      ['fetch 200 mit Datenbanktext in X-PDH-Notice', res(200, '{}', JS, head(SQL)), plain, undefined],
+      ['fetch 200 mit HTML in X-PDH-Notice', res(200, '{}', JS, head('<b>x</b>')), plain, undefined],
+      ['fetch 200 mit kaputter X-PDH-Notice', res(200, '{}', JS, { headers: { 'X-PDH-Notice': '%E0%A4%A' } }), plain, undefined],
+    ]) { const p = load(); await send(p, r); eq(what, p.see(), want); eq(what + ', gemerkt', memo(p), kept); }
+    for (const [what, x, want, kept] of [
+      ['htmx 200 mit X-PDH-Notice', xhr(200, '<div>', HT, { 'X-PDH-Notice': encodeURIComponent(NOTE) }), ok(NOTE), NOTE],
+      ['htmx 200 mit Datenbanktext in X-PDH-Notice', xhr(200, '<div>', HT, { 'X-PDH-Notice': encodeURIComponent(SQL) }), plain, undefined],
+      ['htmx 409 mit X-PDH-Notice ist eine Ablehnung', xhr(409, 'belegt', TX, { 'X-PDH-Notice': encodeURIComponent(NOTE) }), why('Belegt'), undefined],
+    ]) { const p = load(); htmx(p, x); eq(what, p.see(), want); eq(what + ', gemerkt', memo(p), kept); }
+    // nach dem Neuladen einmal zeigen (beide Rahmen laden pdh-app.js)
+    const p = load('/time', { pdh_frame_note: JSON.stringify({ t: Date.now(), m: NOTE }) }); eq('gelesen und entfernt', p.store.pdh_frame_note, undefined); p.fireWin('load');
+    eq('nach dem Neuladen', p.see().startsWith('ok | ' + NOTE + ' |'), true);
+    const q = load('/time'); q.fireWin('load'); eq('ohne Hinweis keine Meldung', !!q.els['global-status-footer'], false);
+  },
+  // Zeit 1 (Nacharbeit): ein gemerkter Hinweis verfällt nach wenigen Sekunden – folgt kein Neuladen, erscheint
+  // er nie später auf einer anderen Seite
+  'gemerkter Hinweis verfällt': async () => {
+    const NOTE = 'Die laufende Zeit „Montage“ wurde beendet.', real = Date.now;
+    let now = 1e12; Date.now = () => now;
+    try {
+      const p = load(); await send(p, res(200, '{}', JS, { headers: { 'X-PDH-Notice': encodeURIComponent(NOTE) } }));
+      const kept = p.store.pdh_frame_note;
+      now += 3000; const q = load('/time', { pdh_frame_note: kept }); q.fireWin('load');
+      eq('nach 3 s', q.see().startsWith('ok | ' + NOTE + ' |'), true);
+      now += 20000; const r = load('/time', { pdh_frame_note: kept }); r.fireWin('load');
+      eq('nach 23 s nicht mehr', !!r.els['global-status-footer'], false); eq('nach 23 s entfernt', r.store.pdh_frame_note, undefined);
+      const s = load('/time', { pdh_frame_note: NOTE }); s.fireWin('load'); eq('ohne Zeitpunkt nicht', !!s.els['global-status-footer'], false);
+      const f = load('/time', { pdh_frame_note: JSON.stringify({ t: now + 60000, m: NOTE }) }); f.fireWin('load'); eq('Zeitpunkt in der Zukunft nicht', !!f.els['global-status-footer'], false);
+    } finally { Date.now = real; }
+  },
+  // Zeit 1 (Nacharbeit): eine Ablehnung unter htmx (200 oder 4xx mit X-PDH-Error) bleibt stehen – die
+  // after-request-Handler der Vorlage (z. B. „nach 1 s neu laden“) laufen nicht; ein Erfolg lädt wie bisher
+  'htmx: Ablehnung lädt die Seite nicht neu': async () => {
+    const SAY = 'Die Zeit überschneidet sich mit deiner Buchung von Mo 01.12. 10:00 bis 11:00.';
+    for (const [what, x, prevented, want] of [
+      ['200 mit X-PDH-Error', xhr(200, '<div>' + SAY + '</div>', HT, { 'X-PDH-Error': encodeURIComponent(SAY) }), true, why(SAY)],
+      ['409 mit X-PDH-Error', xhr(409, '<div>x</div>', HT, { 'X-PDH-Error': encodeURIComponent('Belegt.') }), true, why('Belegt.')],
+      ['Erfolg', xhr(200, '<div>ok</div>', HT), false, 'ok | Fertig | Keine Fehler | 100%'],
+      ['Erfolg mit Hinweis', xhr(200, '<div>ok</div>', HT, { 'X-PDH-Notice': encodeURIComponent('Die Zeit läuft schon.') }), false, 'ok | Die Zeit läuft schon. | Keine Fehler | 100%'],
+    ]) {
+      const p = load(); p.fire('htmx:beforeRequest', { elt: {}, xhr: x, requestConfig: { verb: 'post' } });
+      const e = p.fire('htmx:afterRequest', { xhr: x, elt: {} });
+      eq(what + ', Vorlage lädt nicht neu', e.defaultPrevented, prevented); eq(what, p.see(), want);
     }
   },
   'Warnung und Fehler füllen den Balken nie': async () => {

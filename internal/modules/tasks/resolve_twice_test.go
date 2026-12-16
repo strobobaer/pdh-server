@@ -66,7 +66,7 @@ func TestResolveNotTwice(t *testing.T) {
 		t.Errorf("Lösung überschrieben: %q", res)
 	}
 	// abschließendes Update allein: auch ohne erwarteten Status nur für offene Aufgaben
-	if err := svc.repo.resolveFrom(ctx, t1, "", "x", "", true); !errors.Is(err, ErrAlreadyClosed) {
+	if err := svc.repo.resolveFrom(ctx, t1, "", "x", "", "", true); !errors.Is(err, ErrAlreadyClosed) {
 		t.Fatalf("bedingtes Abschluss-Update: %v", err)
 	}
 	// direkter Weg über das Repository (0.82.102 c2.1): ebenfalls kein zweiter Abschluss

@@ -604,7 +604,18 @@ func (h *Handler) KanbanPrintPage(w http.ResponseWriter, r *http.Request) {
 		}
 		cards = append(cards, pc)
 	}
-	h.renderPlain(w, "kanban_print", "kanban-print-page", map[string]any{"Loop": k, "Cards": cards, "Logo": h.labelLogo()})
+	data := map[string]any{"Loop": k, "Cards": cards, "Logo": h.labelLogo(), "Card": only,
+		"Design": h.kanbanPrintOptionsFor(r.Context(), r, k, r.URL.Query())}
+	if h.hasPerm(r, "printers.use") {
+		var list []labelPrintOption
+		for _, p := range h.usablePrinters(r.Context()) {
+			if p.Kind == "zebra" || p.Kind == "dymo" {
+				list = append(list, p)
+			}
+		}
+		data["Printers"] = list
+	}
+	h.renderPlain(w, "kanban_print", "kanban-print-page", data)
 }
 
 // renderPlain: Seite ohne PDH-Rahmen (Druckansichten), define = Name des

@@ -58,9 +58,14 @@ func (h *Handler) obligationRightsFn(r *http.Request, infraID string) func(kind 
 	if h.rbac == nil || !h.canViewInfra(r) {
 		return func(string) obligationRights { return obligationRights{} }
 	}
-	depts, err := h.recordDepartmentsErr(r.Context(), "infrastructure", infraID)
+	u := getUser(r)
+	if u == nil {
+		return func(string) obligationRights { return obligationRights{} }
+	}
+	// Abteilung und Bau-Sperre der Anlage einmal (recordPermCheck); ein Lesefehler verweigert alles.
+	check, _, err := h.recordPermCheck(r.Context(), u.ID, string(u.Role), "infrastructure", infraID)
 	return func(kind string) obligationRights {
-		return obligationRightsFrom(func(perm string) bool { return h.hasPermIn(r, perm, depts) }, err, kind)
+		return obligationRightsFrom(check, err, kind)
 	}
 }
 
@@ -311,4 +316,3 @@ func obligationLockErr(kind, status string) error {
 	}
 	return nil
 }
-

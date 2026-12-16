@@ -132,7 +132,8 @@ func (h *Handler) itPermVisibleIDs(r *http.Request) map[string]bool {
 // Abteilungssperre der Rolle, dazu die, an denen sie beteiligt ist; nil = alle. Für Listen, Zähler
 // und Exporte; einmal je Anfrage berechnen und weiterreichen.
 func (h *Handler) itVisibleIDs(r *http.Request) map[string]bool {
-	base, perm := h.scopeAllowedIDs(r, "it_asset"), h.itPermVisibleIDs(r)
+	// IT-Geräte: nur Abteilung, keine Bau-Sperre (constructionExempt) – daher nie nur Ausschlüsse
+	base, perm := h.scopeAllowedIDs(r, "it_asset").allowSet(), h.itPermVisibleIDs(r)
 	if perm == nil {
 		return base
 	}

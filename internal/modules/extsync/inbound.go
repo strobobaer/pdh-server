@@ -911,11 +911,6 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 				break
 			}
 		}
-		// Kommentare dieser Seite (Entwurf 3.7): EINE Abfrage für alle Nummern,
-		// keine je Zeile. Ein Fehler dabei hält den Lauf nicht an.
-		if !r.opt.Dry && r.retro == nil {
-			_ = r.importComments(ctx, f, rows)
-		}
 		// Rückwirkend: schon übernommene Kommentare nach den Regeln neu einordnen.
 		if r.retro != nil {
 			r.retroComments(ctx, f, rows)
@@ -949,6 +944,12 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 			return err
 		}
 		r.setState(c.pos, rowOK)
+	}
+	// Kommentare zu allen verknüpften Vorgängen (auch den eben angelegten).
+	if r.retro == nil {
+		if err := r.importAllComments(ctx, f); err != nil {
+			return err
+		}
 	}
 	if r.commentsIn > 0 {
 		r.hint("comment", fmt.Sprintf("%d Kommentar(e) aus dem Fremdsystem übernommen", r.commentsIn))
@@ -1228,6 +1229,11 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 		} else if err != nil {
 			return err
 		}
+	}
+	// Nach „Importe verwalten“ gelöscht und gesperrt: nie neu anlegen, nie ändern.
+	if link != nil && link.LastError == LinkErrPurged {
+		r.setState(pos, rowOK)
+		return nil
 	}
 	if r.retro != nil {
 		return r.retroRow(ctx, row, c, link, pos)

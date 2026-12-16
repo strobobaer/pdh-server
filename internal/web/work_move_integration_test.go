@@ -100,7 +100,7 @@ func (e *workMoveEnv) minutes(uid, ref, id string) int {
 func TestWorkMoveWithRight(t *testing.T) {
 	e := newWorkMoveEnv(t)
 	tid := e.ticket("Ziehen", "open", "")
-	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending"}`)
+	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending","wait_until":"2099-01-01"}`)
 	if code != 200 || m["ok"] != true {
 		t.Fatalf("verschieben: %d %v", code, m)
 	}
@@ -115,6 +115,10 @@ func TestWorkMoveWithRight(t *testing.T) {
 	if hist == 0 {
 		t.Error("kein Verlaufseintrag")
 	}
+	// Zeit 1: dieselbe Person darf sich nicht überschneiden – die eben gebuchte Stunde liegt auf „jetzt“, die
+	// laufende Uhr seit 10 min läge darin (der Auslöser lehnt das zu Recht ab). Die Stunde wandert auf gestern.
+	e.exec(`UPDATE time_entries SET started_at = started_at - interval '1 day', ended_at = ended_at - interval '1 day'
+		WHERE user_id = $1::uuid AND ref_id = $2::uuid`, e.boss, tid)
 	// laufende Uhr wird gestoppt statt 1 h zusätzlich
 	e.exec(`INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at) VALUES (pdh_uuid_v7(), $1::uuid, 'ticket', $2::uuid, 'Uhr', now() - interval '10 minutes')`, e.boss, tid)
 	// nach Erledigt: Maßnahme, Abschluss
@@ -179,11 +183,11 @@ func TestWorkMoveWithoutRight(t *testing.T) {
 	}
 	// selbst angelegt allein zählt nicht, fremd: abgelehnt
 	foreign := e.ticket("Fremd", "open", e.other)
-	if code, _ := e.post(e.workerU, "/work/ticket/"+foreign+"/move", `{"status":"pending"}`); code != 403 {
+	if code, _ := e.post(e.workerU, "/work/ticket/"+foreign+"/move", `{"status":"pending","wait_until":"2099-01-01"}`); code != 403 {
 		t.Errorf("fremd: %d", code)
 	}
 	// mehrere nur mit Recht
-	if code, _ := e.post(e.workerU, "/work/ticket/move", `{"status":"pending","ids":["`+mine+`"]}`); code != 403 {
+	if code, _ := e.post(e.workerU, "/work/ticket/move", `{"status":"pending","wait_until":"2099-01-01","ids":["`+mine+`"]}`); code != 403 {
 		t.Errorf("Sammel ohne Recht: %d", code)
 	}
 }
@@ -217,7 +221,7 @@ func TestWorkMoveChangedMeanwhile(t *testing.T) {
 	rec, err := e.h.workMoveLoad(e.ctx, k, tid)
 	e.must(err)
 	e.exec(`UPDATE tickets SET status = 'in_progress' WHERE id = $1::uuid`, tid)
-	if _, err := e.h.workMoveStatus(e.ctx, k, tid, rec, "pending", e.boss); err != errWorkMoveChanged {
+	if _, err := e.h.workMoveStatus(e.ctx, k, tid, rec, "pending", waitSpec{}, e.boss); err != errWorkMoveChanged {
 		t.Fatalf("erwartet errWorkMoveChanged, erhalten %v", err)
 	}
 	if s := e.status("tickets", tid); s != "in_progress" {
@@ -228,18 +232,29 @@ func TestWorkMoveChangedMeanwhile(t *testing.T) {
 // Störung, Aufgabe, Wartung: offene Spalte und Erledigt; anstehende Wartung bleibt.
 func TestWorkMoveOtherKinds(t *testing.T) {
 	e := newWorkMoveEnv(t)
+	// Zeit 1: Jedes Verschieben bucht die Stunde vor „jetzt“ auf die freie Lücke. Damit jedes seine volle Stunde
+	// bekommt (die Wartung 2 × 60 = 120), wandert die eben gebuchte Stunde danach um einen Tag mehr zurück –
+	// vorher lagen alle sechs übereinander.
+	shift := 0
+	move := func(path, body string) (int, map[string]any) {
+		code, m := e.post(e.bossU, path, body)
+		shift++
+		e.exec(`UPDATE time_entries SET started_at = started_at - make_interval(days => $2::int), ended_at = ended_at - make_interval(days => $2::int)
+			WHERE user_id = $1::uuid AND ended_at > now() - interval '2 hours'`, e.boss, shift)
+		return code, m
+	}
 	fid := e.id(`INSERT INTO faults (title, description, severity, status, created_by) VALUES ($1, '', 'low', 'detected', $2::uuid) RETURNING id::text`, "S "+e.sfx, e.other)
-	if code, m := e.post(e.bossU, "/work/fault/"+fid+"/move", `{"status":"in_progress"}`); code != 200 {
+	if code, m := move("/work/fault/"+fid+"/move", `{"status":"in_progress"}`); code != 200 {
 		t.Fatalf("Störung: %d %v", code, m)
 	}
-	if code, m := e.post(e.bossU, "/work/fault/"+fid+"/move", `{"status":"done"}`); code != 200 || m["closed"] != true {
+	if code, m := move("/work/fault/"+fid+"/move", `{"status":"done"}`); code != 200 || m["closed"] != true {
 		t.Fatalf("Störung erledigt: %d %v", code, m)
 	}
 	if s := e.status("faults", fid); s != "resolved" {
 		t.Errorf("Störung %q", s)
 	}
 	kid := e.id(`INSERT INTO tasks (title, status, created_by) VALUES ($1, 'open', $2::uuid) RETURNING id::text`, "A "+e.sfx, e.other)
-	if code, m := e.post(e.bossU, "/work/task/"+kid+"/move", `{"status":"done"}`); code != 200 || m["closed"] != true {
+	if code, m := move("/work/task/"+kid+"/move", `{"status":"done"}`); code != 200 || m["closed"] != true {
 		t.Fatalf("Aufgabe: %d %v", code, m)
 	}
 	if s := e.status("tasks", kid); s != "resolved" {
@@ -250,10 +265,10 @@ func TestWorkMoveOtherKinds(t *testing.T) {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_tasks WHERE infrastructure_id = $1::uuid`, infra)
 	})
 	mid := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, priority, status, due_date, created_by) VALUES ($1, $3::uuid, 'low', 'open', now(), $2::uuid) RETURNING id::text`, "W "+e.sfx, e.other, infra)
-	if code, m := e.post(e.bossU, "/work/maintenance/"+mid+"/move", `{"status":"pending"}`); code != 200 {
+	if code, m := move("/work/maintenance/"+mid+"/move", `{"status":"pending","wait_until":"2099-01-01"}`); code != 200 {
 		t.Fatalf("Wartung: %d %v", code, m)
 	}
-	if code, m := e.post(e.bossU, "/work/maintenance/"+mid+"/move", `{"status":"done"}`); code != 200 || m["closed"] != true {
+	if code, m := move("/work/maintenance/"+mid+"/move", `{"status":"done"}`); code != 200 || m["closed"] != true {
 		t.Fatalf("Wartung erledigt: %d %v", code, m)
 	}
 	if s := e.status("maintenance_tasks", mid); s != "done" {
@@ -296,7 +311,7 @@ func TestWorkMoveNeedsCloseRight(t *testing.T) {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM tickets WHERE infrastructure_id = ANY($1::uuid[])`, []string{ia, ib})
 	})
 	// offene Spalte: Bearbeiten reicht
-	if code, m := e.post(mgrU, "/work/ticket/"+inB+"/move", `{"status":"pending"}`); code != 200 || m["ok"] != true {
+	if code, m := e.post(mgrU, "/work/ticket/"+inB+"/move", `{"status":"pending","wait_until":"2099-01-01"}`); code != 200 || m["ok"] != true {
 		t.Fatalf("B nach pending: %d %v", code, m)
 	}
 	// Erledigt in B: kein Abschluss-Recht dort
@@ -348,7 +363,7 @@ func TestWorkMoveBulkNeedsEdit(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM tickets WHERE infrastructure_id = ANY($1::uuid[])`, []string{ia, ib})
 	})
-	code, m := e.post(mgrU, "/work/ticket/move", `{"status":"pending","ids":["`+inA+`","`+inB+`"]}`)
+	code, m := e.post(mgrU, "/work/ticket/move", `{"status":"pending","wait_until":"2099-01-01","ids":["`+inA+`","`+inB+`"]}`)
 	if code != 200 || m["moved"] != float64(1) || m["failed"] != float64(1) {
 		t.Fatalf("Sammel: %d %v", code, m)
 	}
@@ -369,7 +384,7 @@ func TestWorkMoveRightBeforeStatus(t *testing.T) {
 		t.Errorf("fremd und erledigt: %d", code)
 	}
 	same := e.ticket("Gleich", "pending", e.other)
-	if code, _ := e.post(e.workerU, "/work/ticket/"+same+"/move", `{"status":"pending"}`); code != 403 {
+	if code, _ := e.post(e.workerU, "/work/ticket/"+same+"/move", `{"status":"pending","wait_until":"2099-01-01"}`); code != 403 {
 		t.Errorf("fremd, gleiche Spalte: %d", code)
 	}
 }

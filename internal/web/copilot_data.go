@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"strconv"
 	"strings"
 	"time"
@@ -100,7 +101,7 @@ func (d *copilotData) where(k copilotKind, n int) (string, []any) {
 	if k.Archived {
 		w += " AND r.archived_at IS NULL"
 	}
-	s, args := scopeSQL(d.scope, k.ScopeRef, "r", n)
+	s, args := sightSQL(d.scope, k.ScopeRef, "r", n)
 	w += s
 	if k.Key == "project" && !d.projAll {
 		ids := d.projIDs
@@ -177,7 +178,7 @@ func copilotTools() []faults.CopilotTool {
 				"asset":      map[string]any{"type": "string", "description": "Name (oder Teil davon) einer Anlage – Unteranlagen zählen mit"},
 				"since_days": map[string]any{"type": "integer", "description": "nur in den letzten N Tagen angelegt"},
 				"mine":       map[string]any{"type": "boolean", "description": "nur, wo die fragende Person zugewiesen oder verantwortlich ist"},
-				"overdue":    map[string]any{"type": "boolean", "description": "nur überfällige (Fälligkeit überschritten, nicht erledigt)"},
+				"overdue":    map[string]any{"type": "boolean", "description": "nur überfällige (Fälligkeit überschritten, nicht erledigt; wartende zählen nicht)"},
 				"limit":      map[string]any{"type": "integer", "description": "Standard 20, max. 50"},
 			}, Required: []string{"type"}},
 		{Name: "asset_overview", Description: "Überblick über eine Anlage: Pfad, Stammdaten, Unteranlagen, offene Störungen/Tickets/Wartungen, letzte gelöste Störungen mit Lösung, anstehende Wartungen, aktuelle Messwerte aus dem Import und eingebaute Ersatzteile.",
@@ -417,9 +418,9 @@ func (d *copilotData) getRecord(ctx context.Context, typ, id string) (string, er
 		coalesce((SELECT first_name||' '||last_name FROM users WHERE id = r.responsible_to),''),
 		coalesce((SELECT first_name||' '||last_name FROM users WHERE id = r.created_by),''), %s %s
 		FROM %s r WHERE r.id = $1::uuid`, k.TitleCol, prio, assetPathExpr("r.infrastructure_id"), due, extra, k.Table)
-	if k.Key == "task" { // Aufgaben: Zugewiesene stehen in task_assignees
+	if assignees.Supported(k.Key) { // alle Zuständigen, erste Person zuerst
 		q = strings.Replace(q, "(SELECT first_name||' '||last_name FROM users WHERE id = r.assigned_to)",
-			"(SELECT string_agg(u.first_name||' '||u.last_name, ', ') FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = r.id)", 1)
+			"(SELECT string_agg(u.first_name||' '||u.last_name, ', ' ORDER BY ra.position) FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = '"+k.Key+"' AND ra.ref_id = r.id)", 1)
 	}
 	if err := d.h.db.QueryRow(ctx, q, id).Scan(&title, &desc, &status, &pr, &asset, &created, &assigned, &responsible, &creator, &dueS, &res, &cause); err != nil {
 		return "", fmt.Errorf("nicht gefunden: %w", err)
@@ -513,6 +514,9 @@ func (d *copilotData) listRecords(ctx context.Context, typ, status, asset string
 			cond += fmt.Sprintf(" OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id AND ta.user_id = $%d::uuid)", n)
 		} else {
 			cond += fmt.Sprintf(" OR r.assigned_to = $%d::uuid", n)
+			if assignees.Supported(k.Key) {
+				cond += " OR " + assignees.Cond(k.Key, "r", fmt.Sprintf("$%d::uuid", n))
+			}
 		}
 		w += " AND (" + cond + ")"
 	}
@@ -521,7 +525,7 @@ func (d *copilotData) listRecords(ctx context.Context, typ, status, asset string
 		dueCol = "r.end_date"
 	}
 	if overdue {
-		w += " AND " + dueCol + " < CURRENT_DATE AND " + copilotOpenCond
+		w += " AND " + dueCol + " < CURRENT_DATE AND r.status::text <> 'pending' AND " + copilotOpenCond
 	}
 	prio := "''"
 	if k.PrioCol != "" {
@@ -529,18 +533,25 @@ func (d *copilotData) listRecords(ctx context.Context, typ, status, asset string
 	}
 	var total int
 	_ = d.h.db.QueryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s r %s`, k.Table, w), args...).Scan(&total)
-	rows, err := d.h.db.Query(ctx, fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, %s, coalesce(i.name,''), to_char(r.created_at,'DD.MM.YYYY'), coalesce(to_char(%s,'DD.MM.YYYY'),'')
+	waitCol := "''"
+	if waitKinds[k.Key] { // Wartende: Wiedervorlage mitnennen
+		waitCol = "CASE WHEN r.status::text = 'pending' THEN coalesce(to_char(r.wait_until,'DD.MM.YYYY'),'ohne Termin') ELSE '' END"
+	}
+	rows, err := d.h.db.Query(ctx, fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, %s, coalesce(i.name,''), to_char(r.created_at,'DD.MM.YYYY'), coalesce(to_char(%s,'DD.MM.YYYY'),''), `+waitCol+`
 		FROM %s r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id %s ORDER BY r.created_at DESC LIMIT %d`,
 		k.TitleCol, prio, dueCol, k.Table, strings.Replace(w, " WHERE ", " WHERE ", 1), limit), args...)
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
-	type item struct{ ID, Titel, Status, Prioritaet, Anlage, Angelegt, Faellig, URL string }
+	type item struct {
+		ID, Titel, Status, Prioritaet, Anlage, Angelegt, Faellig, URL string
+		Wiedervorlage                                                 string `json:",omitempty"`
+	}
 	var list []item
 	for rows.Next() {
 		var x item
-		if rows.Scan(&x.ID, &x.Titel, &x.Status, &x.Prioritaet, &x.Anlage, &x.Angelegt, &x.Faellig) == nil {
+		if rows.Scan(&x.ID, &x.Titel, &x.Status, &x.Prioritaet, &x.Anlage, &x.Angelegt, &x.Faellig, &x.Wiedervorlage) == nil {
 			x.Status, x.URL = statusLabel(x.Status), k.URL+x.ID
 			list = append(list, x)
 		}
@@ -797,10 +808,11 @@ func (d *copilotData) importValuesFor(ctx context.Context, q string, assetIDs []
 		args = append(args, assetIDs)
 		where += fmt.Sprintf(" AND m.infrastructure_id::text = ANY($%d)", len(args))
 	}
-	// Abteilungssicht wie in den Listen: Werte an Anlagen fremder Abteilungen bleiben verborgen
-	if d.scope != nil {
-		where += " AND " + scopeCond(scopeTable{table: "import_mappings", people: "FALSE"}, "m", len(args)+1, len(args)+2)
-		args = append(args, d.scope.UserID, d.scope.Departments)
+	// Sicht wie in den Listen: Werte an Anlagen fremder Abteilungen und an gesperrten Anlagen im
+	// Bau bleiben verborgen (Import-Zuordnungen haben keine Beteiligten)
+	if cond, a := sightInfraCond(d.scope, "m", len(args)); cond != "" {
+		where += " AND " + cond
+		args = append(args, a...)
 	}
 	limit := 60
 	if d.assetRead != nil {
@@ -867,7 +879,8 @@ func (d *copilotData) dueMaintenance(ctx context.Context, days int, asset string
 		args = append(args, d.assetSubtreeIDs(ctx, asset))
 		w += fmt.Sprintf(" AND r.infrastructure_id::text = ANY($%d)", len(args))
 	}
-	rows, err := d.h.db.Query(ctx, `SELECT r.id::text, r.title, coalesce(i.name,''), to_char(r.due_date,'DD.MM.YYYY'), r.due_date < CURRENT_DATE,
+	rows, err := d.h.db.Query(ctx, `SELECT r.id::text, r.title, coalesce(i.name,''), to_char(r.due_date,'DD.MM.YYYY'), r.due_date < CURRENT_DATE AND r.status::text <> 'pending',
+		CASE WHEN r.status::text = 'pending' THEN coalesce(to_char(r.wait_until,'DD.MM.YYYY'),'ohne Termin') ELSE '' END,
 		coalesce((SELECT first_name||' '||last_name FROM users WHERE id = r.assigned_to),'')
 		FROM maintenance_tasks r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id `+w+` ORDER BY r.due_date LIMIT 40`, args...)
 	if err != nil {
@@ -878,12 +891,13 @@ func (d *copilotData) dueMaintenance(ctx context.Context, days int, asset string
 		Titel, Anlage, Faellig string
 		Ueberfaellig           bool
 		Zugewiesen, URL        string
+		Wiedervorlage          string `json:",omitempty"`
 	}
 	var list []item
 	for rows.Next() {
 		var x item
 		var id string
-		if rows.Scan(&id, &x.Titel, &x.Anlage, &x.Faellig, &x.Ueberfaellig, &x.Zugewiesen) == nil {
+		if rows.Scan(&id, &x.Titel, &x.Anlage, &x.Faellig, &x.Ueberfaellig, &x.Wiedervorlage, &x.Zugewiesen) == nil {
 			x.URL = k.URL + id
 			list = append(list, x)
 		}

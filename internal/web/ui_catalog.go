@@ -45,7 +45,18 @@ type UICatalogData struct {
 	// Startseite je Rolle (dashboard_roles.go).
 	RoleDash    []roleDashRow
 	RoleDashMsg string
-	RoleDashErr bool // Rollen nicht lesbar
+	// Lesebereich (feed_columns.go): Zeilen je Spalte und Meldungen über den Link ohne Anmeldung
+	FeedRows      int
+	FeedRowsAll   []int
+	FeedGuestLink bool
+	FeedCanEdit   bool // Recht überall: die Vorgabe gilt für die ganze Firma
+	FeedSaved     bool
+	RoleDashErr   bool // Rollen nicht lesbar
+	// Farbton für Erledigtes (done_tint.go)
+	DoneTints []doneTintView
+	DoneSaved bool
+	// Bildschirmschoner (screensaver_settings.go); eigener Name, damit BaseData.Saver (pdh-boot) sichtbar bleibt.
+	SaverCard saverCardData
 }
 
 // navAssignViews: Zuordnung für die Anzeige – je Zeile der Name des Eintrags in
@@ -119,5 +130,10 @@ func (h *Handler) UICatalogPage(w http.ResponseWriter, r *http.Request) {
 	d.RoleDash, ok = h.roleDashRows(r.Context())
 	d.RoleDashErr = !ok
 	d.RoleDashMsg = r.URL.Query().Get("rolle")
+	d.FeedRows, d.FeedRowsAll = feedRowsResolve(0, h.feedFirmRows(r.Context())), feedRowsChoices
+	d.FeedGuestLink, d.FeedSaved = h.feedGuestLinkOn(r.Context()), r.URL.Query().Get("saved") == "lesebereich"
+	d.FeedCanEdit = h.hasPermEverywhere(r, permUIDefaults)
+	d.DoneTints, d.DoneSaved = doneTintViews(), r.URL.Query().Get("saved") == "erledigt"
+	d.SaverCard = h.saverCard(r)
 	h.render(w, "ui_catalog", d)
 }

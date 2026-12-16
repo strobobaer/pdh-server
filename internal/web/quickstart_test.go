@@ -262,7 +262,7 @@ func TestQuickstartSaveKeeps(t *testing.T) {
 func TestQuickNewIconsDistinct(t *testing.T) {
 	seen := map[string]string{}
 	for _, a := range paletteActions {
-		ic := quickNewIcons[a.Type]
+		ic := quickNewIcon(a.Type)
 		if ic == "" || ic == "ti-plus" {
 			t.Errorf("Neu-Art %s ohne eigenes Symbol", a.Type)
 		}

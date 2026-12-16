@@ -28,7 +28,7 @@ func (h *Handler) TerminalSensorsJSON(w http.ResponseWriter, r *http.Request) {
 	out := terminalSensors{Devices: []esppdhValuesView{}, Handshakes: []handshakeView{}}
 	ctx := r.Context()
 	if !p.NoInfra && h.db != nil {
-		person, err := h.cardSessionPerson(ctx, h.terminalUserID(r))
+		person, err := h.screenPerson(r, h.terminalUserID(r))
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("kartensitzung lesen")
 		}

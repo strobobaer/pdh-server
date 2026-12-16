@@ -8,6 +8,8 @@
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return [].slice.call((el || document).querySelectorAll(s)); };
   window.pdhFrame = window.pdhFrame || {};
+  // Seite ohne Baum: der nächste Baum gilt wieder als Einstieg und ist zugeklappt (pdh-tree.js)
+  try { if (!$('.wt')) sessionStorage.removeItem('pdh_wt_page'); } catch (e) {}
 
   // ── Bereichsleiste ─────────────────────────────────────────────
   function railToggle(open) {
@@ -99,6 +101,10 @@
       recMark(a ? a.dataset.tab : arg);
     },
     'rec-focus': function (arg) { recFocus(arg); },
+    'rec-wait': function (arg) {
+      var p = splitRef(arg);
+      if (p && window.pdhWait) window.pdhWait.open(p[0], p[1]);
+    },
     'rec-edit': function () {
       if (typeof window.mdToggleEdit === 'function') window.mdToggleEdit();
       else if (typeof window.recTab === 'function') window.recTab('edit');
@@ -116,6 +122,8 @@
     'rec-open-again': function (arg, el) { withGuard(function () { if (typeof window.pdhOpenAgain === 'function') window.pdhOpenAgain(arg, el); }); },
     // Lagerseiten (stock_ribbon.go): Formular per Kennung zeigen, Lagerort verschieben
     'show': function (arg) { showEl(arg); },
+    // Messstellen (plant_tree.go): Knopf in der Zeile der ausgewählten Messstelle drücken
+    'meter-row': function (arg) { if (typeof window.pdhMeter === 'function') window.pdhMeter(arg); },
     'tree-move': function (arg) {
       if (!arg || typeof window.pdhTreeMoveTo !== 'function') return;
       var b = document.createElement('button'); b.setAttribute('data-tree-id', arg); window.pdhTreeMoveTo(b);
@@ -124,20 +132,41 @@
     'rec-time': function (arg) { var p = splitRef(arg); if (p) timePost('/time/start-web', { ref_type: p[0], ref_id: p[1] }, T('Zeit läuft.')); },
     // je Benutzer gespeichert (users.ui_areas), kein Cookie
     'tree-mode': function (arg) { if (arg === 'full' || arg === 'plant') withGuard(function () { save('/account/ui-areas', { tree: arg }, true); }); },
+    // Ziehen im Baum ein/aus (Vorgabe aus); gilt für diese Sitzung, übersteht das Neuladen nach einem Verschieben
+    'tree-edit': function () { treeEdit(!document.documentElement.classList.contains('tree-edit')); },
+    // Zeilen je Spalte im Lesebereich: je Benutzer gespeichert (users.ui_areas), 0 = wie die Firma
+    'feed-rows': function (arg) { var n = parseInt(arg, 10); if ([0, 3, 5, 10, 20].indexOf(n) >= 0) withGuard(function () { save('/account/feed-rows', { rows: n }, true); }); },
     'share-chat': function () { if (typeof window.pdhShareToChat === 'function') window.pdhShareToChat(); },
     'override-login': function () { var m = document.getElementById('override-login-modal'); if (m) m.style.display = 'flex'; },
     'undo': function () { if (window.pdhEdit) window.pdhEdit.undo(); },
     // Band „Speichern“/„Abbrechen“: erst speichern bzw. verwerfen, dann die Seite neu (Bearbeiten endet)
     'save-edit': function () { if (window.pdhEdit) window.pdhEdit.save().then(function (ok) { if (ok) location.reload(); }); },
     'cancel-edit': function () { if (window.pdhEdit) { window.pdhEdit.cancel(); location.reload(); } },
+    // Standardtasten (ribbon_std.go, pdh-std.js): Behandler und Zwischenablage liegen in window.pdhStd
+    'std-new': function (arg, el) { if (window.pdhStd) window.pdhStd.run('new', arg, el); },
+    'std-save': function (arg, el) { if (window.pdhStd) window.pdhStd.run('save', arg, el); },
+    'std-copy': function (arg, el) { if (window.pdhStd) window.pdhStd.run('copy', arg, el); },
+    'std-paste': function (arg, el) { if (window.pdhStd) window.pdhStd.run('paste', arg, el); },
+    'std-bulk': function (arg, el) { if (window.pdhStd) window.pdhStd.run('bulk', arg, el); },
+    'std-cancel': function (arg, el) { if (window.pdhStd) window.pdhStd.run('cancel', arg, el); },
+    'std-cut': function (arg, el) { if (window.pdhStd) window.pdhStd.run('cut', arg, el); },
+    'std-mark': function (arg, el) { if (window.pdhStd) window.pdhStd.run('mark', arg, el); },
     'noop': function () {}, // Platzhalter (z. B. „Noch nichts geöffnet“)
     // Dienst im Mittelrahmen (services.go): Rahmen neu laden bzw. die Adresse in neuem Fenster
     'service-reload': function () { var f = document.getElementById('svc-frame'); if (f) f.src = f.src; },
     'service-open': function () { var f = document.getElementById('svc-frame'); var u = f ? f.dataset.url : ''; if (u) window.open(u, '_blank', 'noopener'); },
     'dash-reset': function () { if (typeof window.dwReset === 'function') window.dwReset(); },
+    // Cockpit der Core-Einstellungen (cockpit.go): das Raster der Seite selbst bearbeiten
+    // (nie auf die Startseite wechseln wie „Startseite anpassen“), Firmenvorgabe mit Rückfrage
+    'grid-edit': function () { if (typeof window.dwEdit === 'function') window.dwEdit(true); },
+    'cockpit-standard': function () { confirmPost('/core/settings/cockpit/default', { action: 'set' }, T('Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
     'list-print': function () { window.print(); },
+    // Schichtplan als PDF: Auswahlfenster der Planerseite
+    'planner-pdf': function () { var d = document.getElementById('pl-pdf'); if (d && d.showModal && !d.open) d.showModal(); },
+    // Protokolle (pdh-protocol.js): Drucken, Freigeben, Senden der Auswahl
+    'proto-bulk': function (arg) { if (window.pdhProtocol) window.pdhProtocol.bulk(arg); },
     // Material buchen (pdh-book.js)
     'book-submit': function () { if (window.pdhBook) window.pdhBook.submit(); },
     'book-cancel': function () { if (window.pdhBook) window.pdhBook.cancel(); },
@@ -149,6 +178,15 @@
     'st-book': function () { if (window.pdhStocktake) window.pdhStocktake.book(); },
     'st-cancel': function () { if (window.pdhStocktake) window.pdhStocktake.cancel(); },
     'st-scan': function () { if (window.pdhStocktake) window.pdhStocktake.scan(); },
+    // Einstellseiten (pdh-settings.js): Abschnitt speichern bzw. verwerfen
+    'settings-save': function () { if (window.pdhSettings) window.pdhSettings.save(); },
+    // Personenseite: das Formular des offenen Reiters absenden, ohne Formular zum Reiter Stammdaten
+    'person-save': function () {
+      var f = document.querySelector('.rec-pane.active form.rec-form');
+      if (f && f.requestSubmit) { f.requestSubmit(); return; }
+      if (ACTIONS['rec-tab']) ACTIONS['rec-tab']('master');
+    },
+    'settings-reset': function () { if (window.pdhSettings) window.pdhSettings.reset(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)
     'time-start': function () {
@@ -156,7 +194,8 @@
       if (txt && txt.trim()) timePost('/time/start-web', { target_kind: 'other', description: txt.trim() }, T('Zeit läuft.'));
     },
     'time-stop': function (arg) { if (arg) timePost('/time/' + encodeURIComponent(arg) + '/stop-web', null, T('Zeit gestoppt und gebucht.')); },
-    'time-manual': function () { var d = document.getElementById('frame-time-manual'); if (d && typeof d.showModal === 'function') d.showModal(); },
+    // Fenster „Zeit manuell erfassen“ (pdh-time-manual.js): Tag, freie Zeiten, Grobauswahl
+    'time-manual': function () { if (window.pdhTimeManual) window.pdhTimeManual.open(); },
     'dash-standard': function () { confirmPost('/core/settings/defaults', { what: 'dashboard', action: 'set' }, T('Die jetzige Anordnung wird die Vorgabe der Firma. Wer seine Startseite schon angepasst hat, behält sie, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     'leit-standard': function (arg) { if (arg) confirmPost('/leitstaende/' + encodeURIComponent(arg) + '/default', {}, T('Dieser Leitstand wird der Standard-Leitstand für alle.'), T('Als Standard für alle gesetzt.')); },
     'toggle-narrow': function () {
@@ -178,39 +217,61 @@
     'palette': function () { if (typeof window.toggleMenu === 'function') window.toggleMenu('user-menu'); },
     'density': function (arg) { if (typeof window.lookSet === 'function') { window.lookSet('row', parseInt(arg, 10)); window.lookSave(); } }
   };
+  // Formular-Eintrag im Band mit Rückfrage (z. B. „Server neu starten“): erst fragen, dann senden
+  window.addEventListener('submit', function (e) {
+    var f = e.target, q = f && f.dataset ? f.dataset.ribbonConfirm : '';
+    if (q && f.classList.contains('ribbon-form') && !window.confirm(q)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  function treeEdit(on) {
+    document.documentElement.classList.toggle('tree-edit', on);
+    $$('[data-ribbon-action="tree-edit"]').forEach(function (b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    try { sessionStorage.setItem('pdh_tree_edit', on ? '1' : ''); } catch (e) {}
+  }
+  // nur auf Seiten mit dem Schalter (sonst gäbe es kein Zurück)
+  function treeEditRestore() {
+    var on = false;
+    try { on = sessionStorage.getItem('pdh_tree_edit') === '1'; } catch (e) {}
+    if (on && $('[data-ribbon-action="tree-edit"]')) treeEdit(true);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', treeEditRestore); else treeEditRestore();
+  // Nur Symbole: auch eine graue Taste nennt beim Darüberfahren ihren Namen, nicht nur den Grund
+  function nameGrey(e) {
+    var b = e.target.closest && e.target.closest('.ribbon:not(.ribbon-text) .ribbon-item[aria-disabled="true"]');
+    var sp = b && $('span', b), name = sp ? sp.textContent.trim() : '';
+    if (name && b.title && b.title.indexOf(name) !== 0) b.title = name + ' – ' + b.title;
+  }
+  document.addEventListener('mouseover', nameGrey);
+  document.addEventListener('focus', nameGrey, true); // Tastatur: Name auch bei Fokus
   window.pdhFrame.run = function (action, arg, el) { var f = ACTIONS[action]; if (f) f(arg, el); };
 
   // Formular-POST (Zeiterfassung, Firmenvorgaben): danach neu laden, Meldung über die Statusleiste
-  function formPost(url, fields) {
-    var body = new URLSearchParams();
-    Object.keys(fields || {}).forEach(function (k) { body.append(k, fields[k]); });
-    return fetch(url, { method: 'POST', credentials: 'same-origin', pdhQuiet: true, body: body })
-      .then(function (r) {
-        // abgelaufene Anmeldung: fetch folgt der Weiterleitung (Anmeldung, Leitstand) – kein Erfolg
-        if (r.redirected && window.pdhLoggedOut(r.url)) throw new Error(T('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
-        if (/nicht(%20|\+)gespeichert/.test(r.url)) throw new Error(T('Nicht gespeichert'));
-        var head = r.headers.get('X-PDH-Error');
-        if (r.ok && !head) return r;
-        return r.text().then(function (t) {
-          throw new Error(window.pdhErrText(r.status, r.headers.get('Content-Type'), t, head) || T('Nicht ausgeführt (Fehler %s)').replace('%s', r.status));
-        });
-      });
-  }
+  var formPost = window.pdhFormPost; // pdh-app.js (auch ohne neuen Rahmen)
   // offene Bearbeitung (pdh-edit.js): vor jeder Aktion, die neu lädt, nachfragen
   function withGuard(fn) { if (window.pdhEdit) window.pdhEdit.guard(fn); else fn(); }
-  function noteAfterReload(msg) { try { sessionStorage.setItem('pdh_frame_note', msg); } catch (e) {} }
+  // gemerkter Hinweis mit Zeitpunkt (pdh-app.js zeigt ihn nach dem Neuladen nur, solange er frisch ist)
+  function noteAfterReload(msg) {
+    if (typeof window.pdhRememberNote === 'function') { window.pdhRememberNote(msg); return; }
+    try { sessionStorage.setItem('pdh_frame_note', JSON.stringify({ t: Date.now(), m: String(msg) })); } catch (e) {}
+  }
   function failed(e) {
     var m = String(e && e.message || e), none = T('Nicht ausgeführt'); // denselben Satz nicht zweimal
     if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', m.indexOf(none) === 0 ? T('Fehler') : none, null, m);
   }
+  // Zeit 1: Hinweis des Servers (X-PDH-Notice, z. B. „Die laufende Zeit … wurde beendet.“) statt der Erfolgsmeldung
   function timePost(url, fields, okMsg) {
-    withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
+    withGuard(function () {
+      formPost(url, fields).then(function (r) {
+        var n = r && r.headers && typeof window.pdhNoticeText === 'function' ? window.pdhNoticeText(r.headers.get('X-PDH-Notice')) : '';
+        noteAfterReload(n || okMsg); location.reload();
+      }).catch(failed);
+    });
   }
   function confirmPost(url, fields, question, okMsg) {
     if (!window.confirm(question)) return;
     withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
   }
   window.pdhFrame.timePost = timePost;
+  window.pdhFrame.formPost = formPost; // Buchen ohne Neuladen (pdh-time-manual.js)
 
   // ── Vorgang im Menüband (0.82.98) ─────────────────────────────
   // splitRef: „<art>:<id>“ (Fertigstellen, Zeit am Vorgang) – null bei falscher Form
@@ -278,47 +339,46 @@
   // ribbonOff: Taste ausgrauen mit Grund (wie .Why aus ribbon.go) – bleibt fokussierbar
   function ribbonOff(b, why) {
     var sp = $('span', b);
+    if (!b.pdhOn) b.pdhOn = { title: b.getAttribute('title'), label: b.getAttribute('aria-label') }; // für ribbonOn
     b.setAttribute('aria-disabled', 'true');
     b.classList.add('off');
     b.title = why;
     b.setAttribute('aria-label', (sp ? sp.textContent : '') + ' – ' + why);
   }
-  // Beim Laden: Reiter bzw. Feld, das es auf dieser Seite nicht gibt, macht die Taste grau.
+  // ribbonOn: nur Tasten, die ribbonOff ausgegraut hat – ein Grund vom Server (fehlendes Recht) bleibt
+  function ribbonOn(b) {
+    var o = b.pdhOn;
+    if (!o) return;
+    b.pdhOn = null;
+    b.removeAttribute('aria-disabled');
+    b.classList.remove('off');
+    if (o.title === null) b.removeAttribute('title'); else b.setAttribute('title', o.title);
+    if (o.label === null) b.removeAttribute('aria-label'); else b.setAttribute('aria-label', o.label);
+  }
+  // Beim Laden und nach jedem Nachladen (htmx, z. B. die Meilensteine): Reiter bzw. Feld, das es auf
+  // dieser Seite nicht gibt, macht die Taste grau; ist es inzwischen da, gilt sie wieder.
   // Nur Reiter der Reiterleiste zählen (.rec-tab[data-tab] steht auch an Verweisen im Inhalt).
   function recCheck() {
     var tabs = $$('.rec-tabs > .rec-tab[data-tab]').map(function (t) { return t.dataset.tab; });
     var fields = $$('[data-rec-field]').map(function (f) { return f.dataset.recField; });
     $$('[data-ribbon-action="rec-tab"]').forEach(function (b) {
       if (tabs.indexOf(b.dataset.ribbonArg || '') < 0) ribbonOff(b, T('Diesen Reiter gibt es hier nicht.'));
+      else ribbonOn(b);
     });
     $$('[data-ribbon-action="rec-focus"]').forEach(function (b) {
       if (fields.indexOf(b.dataset.ribbonArg || '') < 0) ribbonOff(b, T('Diese Funktion gibt es hier nicht.'));
+      else ribbonOn(b);
     });
     var act = $('.rec-tabs > .rec-tab.active[data-tab]');
     recMark(act ? act.dataset.tab : '');
   }
   document.addEventListener('pdh:rectab', function (e) { recMark((e.detail && e.detail.tab) || ''); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', recCheck); else recCheck();
-  try {
-    var note = sessionStorage.getItem('pdh_frame_note');
-    if (note) { sessionStorage.removeItem('pdh_frame_note'); window.addEventListener('load', function () { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('ok', note); }); }
-  } catch (e) {}
+  document.addEventListener('htmx:afterSettle', recCheck);
+  // Die gemerkte Meldung (noteAfterReload) zeigt nach dem Neuladen pdh-app.js (für beide Rahmen).
 
-  // Zeit manuell erfassen (frame-time-manual) und laufende Dauer an „Zeit stoppen“ (Entwurf 11.9).
-  // Die Dauer zählt mit der Serverzeit der Uhr, nicht mit der Uhr des Geräts.
-  document.addEventListener('submit', function (e) {
-    var f = e.target;
-    if (!f.matches || !f.matches('[data-time-manual]')) return;
-    e.preventDefault();
-    var fd = {};
-    new FormData(f).forEach(function (v, k) { fd[k] = v; });
-    timePost('/time/manual-web', fd, T('Gebucht.'));
-  });
-  document.addEventListener('click', function (e) {
-    if (!e.target.closest('[data-time-close]')) return;
-    var d = document.getElementById('frame-time-manual');
-    if (d && d.open) d.close();
-  });
+  // Laufende Dauer an
+  // „Zeit stoppen“ (Entwurf 11.9). Die Dauer zählt mit der Serverzeit der Uhr, nicht mit der Uhr des Geräts.
   (function () {
     var c = document.getElementById('pdh-clock');
     var off = c ? (parseInt(c.dataset.serverMs, 10) || Date.now()) - Date.now() : 0;
@@ -379,13 +439,13 @@
   // Gemerkt im Browser je Person (PDH_BOOT.userKey), höchstens 10, neueste zuerst.
   var OPENED_MAX = 10;
   var OPENED_KINDS = [
-    { re: /^\/faults\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-alert-triangle', label: 'Störung' },
-    { re: /^\/tickets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-ticket', label: 'Ticket' },
-    { re: /^\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-list-check', label: 'Aufgabe' },
-    { re: /^\/maintenance\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-tool', label: 'Wartung' },
-    { re: /^\/setup\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-arrows-exchange-2', label: 'Rüstzeit' },
-    { re: /^\/projects\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-briefcase', label: 'Projekt' },
-    { re: /^\/kvp\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-bulb', label: 'KVP' }
+    { re: /^\/faults\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'fault' },
+    { re: /^\/tickets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'ticket' },
+    { re: /^\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'task' },
+    { re: /^\/maintenance\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'maintenance_task' },
+    { re: /^\/setup\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'setup' },
+    { re: /^\/projects\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'project' },
+    { re: /^\/kvp\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, kind: 'kvp' }
   ];
   function openedKey() { var k = (window.PDH_BOOT || {}).userKey; return k ? 'pdh_opened_' + k : ''; }
   function openedLoad() {
@@ -393,15 +453,21 @@
     try { var v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
   }
   function openedStore(list) { var k = openedKey(); if (k) try { localStorage.setItem(k, JSON.stringify(list.slice(0, OPENED_MAX))); } catch (e) {} }
+  // Symbol und Bezeichnung je Art kommen aus dem Register (PDH_BOOT.kinds, record_symbols.go) – kein Ton (F6)
+  function openedKindInfo(kind) {
+    var k = ((window.PDH_BOOT || {}).kinds || {})[kind && kind.kind] || {};
+    return { icon: k.icon || 'ti-file', label: k.label || '' };
+  }
   function openedKind(path) { for (var i = 0; i < OPENED_KINDS.length; i++) if (OPENED_KINDS[i].re.test(path)) return OPENED_KINDS[i]; return null; }
   (function openedRemember() {
     var path = location.pathname, kind = openedKind(path);
     if (!kind || !openedKey()) return;
     // Titel aus dem Inhalt, nicht aus der Kopfzeile (.ft-title zeigt den Seitentitel)
-    var h1 = document.querySelector('main h1, .content h1') || document.querySelector('h1:not(.ft-title)');
+    var h1 = document.querySelector('.wt-main .wt-dtitle') || // Baum und Detail: Überschrift ist h2
+      document.querySelector('main h1, .content h1') || document.querySelector('h1:not(.ft-title)');
     var title = ((h1 && h1.textContent) || document.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     var list = openedLoad().filter(function (x) { return x && x.h !== path; });
-    list.unshift({ h: path, t: title || T(kind.label), at: Date.now() });
+    list.unshift({ h: path, t: title || T(openedKindInfo(kind).label), at: Date.now() });
     openedStore(list);
   })();
   function openedRender(dd) {
@@ -415,7 +481,7 @@
       m.appendChild(none); return;
     }
     list.forEach(function (x) {
-      var kind = openedKind(x.h) || { icon: 'ti-file', label: '' };
+      var kind = openedKindInfo(openedKind(x.h));
       var row = document.createElement('div'); row.className = 'opened-row';
       var a = document.createElement('a'); a.className = 'ribbon-item'; a.href = x.h; a.setAttribute('role', 'menuitem');
       a.title = T(kind.label) + ': ' + String(x.t || '');
@@ -451,9 +517,12 @@
       palItems.forEach(function (it, i) {
         var li = document.createElement('li');
         li.id = o.id + i; li.setAttribute('role', 'option');
-        li.className = 'fp-item fp-' + it.kind + (i === palSel ? ' on' : '');
+        li.className = 'fp-item fp-' + it.kind + (it.locked ? ' infra-locked' : '') + (i === palSel ? ' on' : '');
         li.setAttribute('aria-selected', i === palSel ? 'true' : 'false');
+        if (it.locked) li.setAttribute('aria-label', T('%s – im Bau, kein Zugang').replace('%s', it.label));
         var l = document.createElement('span'); l.className = 'fp-label'; l.textContent = it.label; li.appendChild(l);
+        // Anlage im Bau: Schild; gesperrt (Nicht-Mitglied) ausgegraut, der Verweis führt zur Hinweisseite
+        if (it.badge) { var b = document.createElement('span'); b.className = 'im-bau-badge' + (it.locked ? '' : ' im-bau-member'); b.textContent = it.badge; li.appendChild(b); }
         if (it.hint) { var h = document.createElement('span'); h.className = 'fp-hint'; h.textContent = it.hint; li.appendChild(h); }
         li.addEventListener('mousedown', function (ev) { ev.preventDefault(); palGo(i); });
         ul.appendChild(li);
@@ -668,6 +737,7 @@
       parts.push(T('Automatische Wartung in %s min').replace('%s', String(min)) + (v.to_version ? ' (' + v.to_version + ')' : ''));
     }
     if (mirrorText) parts.push(mirrorText);
+    if (v.cfd_warn) parts.push(String(v.cfd_warn)); // fertiger Text vom Server (Tunnel gestört), nur als Text
     warn.textContent = parts.join(' · ');
     warn.title = warn.textContent; // gekürzt am schmalen Bildschirm – ganz im Tooltip
     warn.hidden = !parts.length;
@@ -723,6 +793,17 @@
     }
   }
 
+  // Auch die Funktionen unter dem Band schieben sich, wenn sie nicht ganz passen (0.82.128):
+  // Rad, Wischen, Tab-Taste; der Rand läuft aus, solange es dort weitergeht.
+  $$('.ribbon-panel').forEach(function (p) {
+    var edges = function () { tabsEdges(p); };
+    p.addEventListener('scroll', edges, { passive: true });
+    p.addEventListener('wheel', function (e) { if (!e.target.closest || !e.target.closest('.ribbon-menu')) tabsWheel(p, e); }, { passive: false });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(edges).observe(p);
+    if (typeof MutationObserver === 'function') new MutationObserver(edges).observe(p, { childList: true, subtree: true });
+    edges();
+  });
+
   function ribbonSelect(key) {
     $$('[data-ribbon-tab]').forEach(function (t) { t.setAttribute('aria-selected', t.dataset.ribbonTab === key ? 'true' : 'false'); });
     $$('[data-ribbon-panel]').forEach(function (p) { p.hidden = p.dataset.ribbonPanel !== key; });
@@ -758,8 +839,12 @@
     // Abmelden: die Liste der Person im Browser leeren (gemeinsam genutzte Rechner)
     if (t.closest('a[href="/logout"]')) openedStore([]);
     // ausgegraut mit Grund (aria-disabled): nichts ausführen, keinem Verweis folgen
-    var off = t.closest('.ribbon [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]');
-    if (off) { e.preventDefault(); if (!off.closest('.ribbon-menu')) menuClose(null); return; }
+    var off = t.closest('.ribbon [aria-disabled="true"], .fbar [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]');
+    if (off) { e.preventDefault(); if (!off.closest('.ribbon-menu')) menuClose(null);
+      // Handy: Beschriftung ist ausgeblendet - der Grund erscheint in der Statusleiste
+      var why = off.getAttribute('data-why-idle') || (off.getAttribute('title') || '').trim();
+      if (why && off.closest('.fbar') && typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', why);
+      return; }
     if (t.closest('[data-frame-search-toggle]')) { // Handy: die Lupe klappt das Suchfeld auf bzw. zu
       if (rsBox && rsBox.classList.contains('open')) { rsCtl.reset(); rsHide(); rsCollapse(); }
       else searchFocus();

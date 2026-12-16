@@ -1,0 +1,145 @@
+{{/* Server-Einstellungen → Reiter „Cloudflare-Tunnel“: Karte „cloudflared auf diesem Server“ (Daten: cfdView,
+     internal/web/cloudflared_update.go). htmx-Baustein: lädt sich selbst nach (GET …/cloudflared/card), alle 5 s
+     solange ein Auftrag läuft; pdh-cfd.js meldet Fortschritt und Ergebnis in der Statusleiste. Rückfragen stehen
+     in der Karte (details), nicht in hx-confirm. Texte nur deutsch wie der übrige Reiter; Farben nur über die
+     Variablen aus tokens.css (--ok/--warn/--err/--info samt -soft). */}}
+{{define "cloudflared-card"}}
+{{- $k := "warn" -}}
+{{- if eq .State "aktuell"}}{{$k = "ok"}}{{else if or (eq .State "gestoert") (eq .State "gescheitert")}}{{$k = "err"}}{{else if eq .State "laeuft"}}{{$k = "info"}}{{end -}}
+{{- $lk := "ok" -}}
+{{- with .LastRun}}{{if not .OK}}{{if or (eq .Outcome "gestoert") (eq .Outcome "unklar")}}{{$lk = "error"}}{{else}}{{$lk = "warn"}}{{end}}{{end}}{{end -}}
+<div class="card cfd-card" id="cfd-card" tabindex="-1" data-cfd-card data-cfd-state="{{.State}}" data-cfd-text="{{.StateText}}" data-cfd-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
+  data-cfd-label="{{with .Job}}cloudflared: {{.StepText}}{{end}}"
+  {{- if .Notice}} data-cfd-done="{{.Notice}}" data-cfd-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}
+  {{- with .LastRun}} data-cfd-last="{{.Message}}" data-cfd-last-kind="{{$lk}}"{{end}}
+  {{- if .Polling}} data-cfd-poll hx-get="/admin/server-config/cloudflared/card" hx-trigger="every 5s" hx-swap="outerHTML"{{end}}>
+  <style>
+    .cfd-card{margin-top:var(--sp-3)}
+    .cfd-card .cfd-state{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-md);font-weight:600;overflow-wrap:anywhere}
+    .cfd-card .cfd-state{color:var(--text)}
+    .cfd-card .cfd-state i{flex:none;margin-top:2px}
+    .cfd-card .cfd-s-ok{background:var(--ok-soft)}.cfd-card .cfd-s-ok i{color:var(--ok)}
+    .cfd-card .cfd-s-warn{background:var(--warn-soft)}.cfd-card .cfd-s-warn i{color:var(--warn)}
+    .cfd-card .cfd-s-err{background:var(--err-soft)}.cfd-card .cfd-s-err i{color:var(--err)}
+    .cfd-card .cfd-s-info{background:var(--info-soft)}.cfd-card .cfd-s-info i{color:var(--info)}
+    .cfd-card dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);margin:0}
+    .cfd-card dt{color:var(--muted)}
+    .cfd-card dd{margin:0;min-width:0;overflow-wrap:anywhere}
+    .cfd-card .cfd-note{display:flex;gap:var(--sp-2);align-items:flex-start;font-size:var(--fs-sm);margin:var(--sp-3) 0 0;overflow-wrap:anywhere}
+    .cfd-card .cfd-note i{flex:none;margin-top:2px}
+    .cfd-card .cfd-n-warn i,.cfd-card .cfd-warn i{color:var(--warn)}
+    .cfd-card .cfd-n-error i{color:var(--err)}
+    .cfd-card .cfd-n-ok i{color:var(--ok)}
+    .cfd-card .cfd-cmd{display:block;margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s);font-size:var(--fs-sm);overflow-wrap:anywhere;user-select:all}
+    .cfd-card .cfd-acts{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start;margin-top:var(--sp-4)}
+    .cfd-card .cfd-acts form{margin:0}
+    .cfd-card details.cfd-ask{flex:1 1 100%}
+    .cfd-card details.cfd-ask > summary{display:inline-flex;list-style:none;cursor:pointer}
+    .cfd-card details.cfd-ask > summary::-webkit-details-marker{display:none}
+    .cfd-card .cfd-ask-body,.cfd-card .cfd-ask2{margin-top:var(--sp-2);padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);font-size:var(--fs-sm)}
+    .cfd-card .cfd-ask2{border-color:var(--warn)}
+    .cfd-card .cfd-ask-body p,.cfd-card .cfd-ask2 p{margin:0 0 var(--sp-2)}
+    .cfd-card .cfd-ask-btns{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin:0}
+    .cfd-card .cfd-journal{margin-top:var(--sp-3);font-size:var(--fs-xs)}
+    .cfd-card .cfd-journal summary{cursor:pointer;color:var(--accent)}
+    .cfd-card .cfd-journal pre{margin:var(--sp-2) 0 0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s);max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+  </style>
+  <div class="card-title"><span><i class="ti ti-cloud-cog" aria-hidden="true"></i> cloudflared auf diesem Server</span>{{if .Art}}{{if .ArtText}}<span class="sc-sub">{{.ArtText}}</span>{{end}}{{end}}</div>
+
+  <p class="cfd-state cfd-s-{{$k}}"><i class="ti {{if eq $k "ok"}}ti-circle-check{{else if eq $k "err"}}ti-alert-circle{{else if eq $k "info"}}ti-loader-2{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
+
+  {{if .Notice}}<p class="cfd-note cfd-n-{{.NoticeKind}}"><i class="ti {{if eq .NoticeKind "ok"}}ti-circle-check{{else if eq .NoticeKind "error"}}ti-alert-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.Notice}}</span></p>{{end}}
+
+  {{if and (not .Err) (not .Docker)}}
+  <dl>
+    {{if .Installed}}<dt>Installiert</dt><dd>{{.Installed}}</dd>{{end}}
+    {{if .Running}}<dt>Läuft</dt><dd>{{.Running}}{{if .TunnelKnown}}{{if .TunnelReady}} · Tunnel verbunden ({{.Connections}} Verbindungen){{else}} · Tunnel ohne Verbindung{{end}}{{end}}</dd>{{end}}
+    {{if .Latest}}<dt>Neueste</dt><dd>{{.Latest}}{{if .LatestAt}} (veröffentlicht {{.LatestAt}}){{end}}</dd>{{end}}
+    <dt>Geprüft</dt><dd>{{if .CheckedAt}}{{.CheckedAt}}{{else}}Noch nicht geprüft{{end}}</dd>
+    {{if .Previous}}<dt>Vorige Version</dt><dd>{{.Previous}} (Rückfall vorhanden)</dd>{{end}}
+    {{with .LastRun}}<dt>Letzter Lauf</dt><dd>{{.At}}{{if .Message}} – {{.Message}}{{end}}</dd>{{end}}
+  </dl>
+
+  {{with .Job}}<p class="cfd-note"><i class="ti ti-loader-2" aria-hidden="true"></i> <span>{{.StepText}}{{if .To}} · {{if .From}}{{.From}} → {{end}}{{.To}}{{end}}{{if .Since}} · seit {{.Since}}{{end}}</span></p>{{end}}
+
+  {{if .CheckErr}}<p class="cfd-note cfd-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>Die letzte Abfrage bei GitHub ist fehlgeschlagen: {{.CheckErr}}</span></p>{{end}}
+  {{if .RunningDiffers}}<p class="cfd-note cfd-warn"><i class="ti ti-refresh-alert" aria-hidden="true"></i> <span>Der Tunnel läuft noch mit {{.Running}} – installiert ist {{.Installed}}. „Tunnel neu starten“ übernimmt die installierte Version.</span></p>{{end}}
+  {{if and .Held (not .HeldByPDH)}}<p class="cfd-note cfd-warn"><i class="ti ti-lock" aria-hidden="true"></i> <span>cloudflared ist festgehalten (apt-mark hold, von Hand) – vor dem Einspielen fragt das PDH nach.</span></p>{{end}}
+  {{if .HeldByPDH}}<p class="cfd-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>Nach dem Rückfall festgehalten, damit die Paketquelle die gescheiterte Version nicht wieder einspielt.</span></p>{{end}}
+  {{if .NoAutoupdateMissing}}<p class="cfd-note cfd-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>cloudflared startet ohne --no-autoupdate und kann sich selbst aktualisieren.</span></p>{{end}}
+  {{if .TimerCmd}}<p class="cfd-note"><i class="ti ti-terminal-2" aria-hidden="true"></i> <span>Abschalten an der Konsole:</span></p><div class="cfd-cmd"><code>{{.TimerCmd}}</code></div>{{end}}
+  {{if and .ServiceActive (not .TunnelKnown) (not .TunnelAmbiguous)}}<p class="cfd-note cfd-warn"><i class="ti ti-help-circle" aria-hidden="true"></i> <span>Tunnel: Stand nicht lesbar</span></p>{{end}}
+  {{if .TunnelAmbiguous}}<p class="cfd-note cfd-warn"><i class="ti ti-help-circle" aria-hidden="true"></i> <span>Tunnel: Stand nicht eindeutig (mehrere Tunnel auf diesem Server)</span></p>{{end}}
+  {{if and .Broken (ne .State "gestoert")}}<p class="cfd-note cfd-warn"><i class="ti ti-alert-circle" aria-hidden="true"></i> <span>Tunnel gestört – er hat keine Verbindung.</span></p>{{end}}
+  {{if and .Broken .ConsoleCmd}}<p class="cfd-note cfd-warn"><i class="ti ti-terminal-2" aria-hidden="true"></i> <span>Befehl für die Konsole:</span></p><div class="cfd-cmd"><code>{{.ConsoleCmd}}</code></div>{{end}}
+  {{with .Failed}}{{if .Journal}}<details class="cfd-journal"><summary>Protokoll zu {{.Version}}</summary><pre>{{.Journal}}</pre></details>{{end}}{{end}}
+  {{with .LastRun}}{{if and (not .OK) .Journal}}{{if not (and $.Failed (eq $.Failed.Journal .Journal))}}<details class="cfd-journal"><summary>Protokoll des letzten Laufs</summary><pre>{{.Journal}}</pre></details>{{end}}{{end}}{{end}}
+
+  {{if not .CanAct}}
+  <p class="cfd-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{.NoRightHint}}</span></p>
+  {{else}}
+  {{if .Ask}}
+  <div class="cfd-ask2" role="alert">
+    <p><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Ask}}</p>
+    <form class="cfd-ask-btns" hx-post="/admin/server-config/cloudflared/{{.AskAction}}" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="force" value="1"><input type="hidden" name="token" value="{{.AskToken}}">{{if .AskVersion}}<input type="hidden" name="version" value="{{.AskVersion}}">{{end}}
+      <button class="btn btn-primary btn-small" type="submit" data-cfd-id="force">Trotzdem fortfahren</button>
+      <button class="btn btn-small" type="button" hx-post="/admin/server-config/cloudflared/ask-cancel" hx-include="closest form" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="closest form button" data-cfd-id="ask-cancel">Abbrechen</button>
+    </form>
+  </div>
+  {{end}}
+
+  {{with .Job}}{{if and .Abortable $.CanAbort}}
+  <div class="cfd-acts">
+    <form hx-post="/admin/server-config/cloudflared/abort" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn btn-small" type="submit" data-cfd-id="abort"><i class="ti ti-player-stop" aria-hidden="true"></i> Abbrechen</button></form>
+  </div>
+  {{end}}{{end}}
+
+  {{if not .Job}}
+  <div class="cfd-acts">
+    <form hx-post="/admin/server-config/cloudflared/check" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn" type="submit" data-cfd-id="check"><i class="ti ti-refresh" aria-hidden="true"></i> Jetzt prüfen</button></form>
+
+    {{if or (eq .State "neu") (eq .State "gescheitert")}}
+    <details class="cfd-ask"><summary class="btn btn-primary" data-cfd-id="install-open"><i class="ti ti-download" aria-hidden="true"></i>&nbsp;Jetzt aktualisieren</summary>
+      <div class="cfd-ask-body">
+        <p>cloudflared auf {{.Latest}} aktualisieren? Der Tunnel ist dabei einige Sekunden unterbrochen. Wer das PDH gerade über das Internet nutzt, verliert kurz die Verbindung – auch du, wenn du über den Tunnel angemeldet bist. Klappt es nicht, stellt das PDH die vorige Version selbst wieder her.</p>
+        {{if .KarenzText}}<p>{{.KarenzText}}</p>{{end}}
+        <form class="cfd-ask-btns" hx-post="/admin/server-config/cloudflared/install" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="version" value="{{.Latest}}">
+          <button class="btn btn-primary btn-small" type="submit" data-cfd-id="install">Aktualisieren</button>
+          <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
+        </form>
+      </div>
+    </details>
+    {{end}}
+
+    {{if and .Previous (or (eq .State "aktuell") (eq .State "neu") (eq .State "ungeprueft") (eq .State "gescheitert") (eq .State "gestoert"))}}
+    <details class="cfd-ask"><summary class="btn" data-cfd-id="rollback-open"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>&nbsp;Zurück zu {{.Previous}}</summary>
+      <div class="cfd-ask-body">
+        <p>cloudflared auf {{.Previous}} zurücksetzen? Der Tunnel ist dabei einige Sekunden unterbrochen. Wer das PDH gerade über das Internet nutzt, verliert kurz die Verbindung – auch du, wenn du über den Tunnel angemeldet bist. Die zurückgenommene Version spielt das PDH nicht von selbst wieder ein.</p>
+        <form class="cfd-ask-btns" hx-post="/admin/server-config/cloudflared/rollback" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="version" value="{{.Previous}}">
+          <button class="btn btn-primary btn-small" type="submit" data-cfd-id="rollback">Zurücksetzen</button>
+          <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
+        </form>
+      </div>
+    </details>
+    {{end}}
+
+    {{if or (eq .State "aktuell") (eq .State "neu") (eq .State "ungeprueft") (eq .State "gescheitert") (eq .State "gestoert") (and (eq .State "hinweis") .SelfUpdate)}}
+    <details class="cfd-ask"><summary class="btn" data-cfd-id="restart-open"><i class="ti ti-player-play" aria-hidden="true"></i>&nbsp;Tunnel neu starten</summary>
+      <div class="cfd-ask-body">
+        <p>Tunnel jetzt neu starten? Der Tunnel ist dabei einige Sekunden unterbrochen. Wer das PDH gerade über das Internet nutzt, verliert kurz die Verbindung – auch du, wenn du über den Tunnel angemeldet bist.{{if .RunningDiffers}} Danach läuft cloudflared mit {{.Installed}}.{{end}}</p>
+        <form class="cfd-ask-btns" hx-post="/admin/server-config/cloudflared/restart" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <button class="btn btn-primary btn-small" type="submit" data-cfd-id="restart">Neu starten</button>
+          <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
+        </form>
+      </div>
+    </details>
+    {{end}}
+  </div>
+  {{end}}
+  {{end}}
+  {{end}}
+</div>
+{{end}}

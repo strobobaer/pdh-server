@@ -17,7 +17,7 @@ window.pdhTimelineState = function(t){
   if(t.done) return 'done';
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const due = t.end ? new Date(t.end + 'T00:00:00') : null;
-  if(due && !t.provisional){
+  if(due && !t.provisional && t.st !== 'pending' && !t.waiting){ // Wartende sind nie überfällig
     if(due < today) return 'overdue';
     const limit = new Date(today); limit.setDate(limit.getDate() + (window.PDH_TL.dueDays || 0));
     if(due <= limit) return 'due';

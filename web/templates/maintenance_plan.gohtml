@@ -11,7 +11,7 @@
   {{if not .IsNew}}
   <div class="widget-icon-toolbar compact">
     {{if .OpenTask}}<a class="btn" href="/maintenance/tasks/{{.OpenTask.ID}}"><i class="ti ti-clipboard-check"></i> Nächster Auftrag</a>{{end}}
-    {{if and .CanEdit .Plan.Active}}<button type="button" class="btn" hx-post="/maintenance/plans/{{.Plan.ID}}/yearplan" hx-target="#mp-yearplan" title="Plant die Termine der nächsten 12 Monate – für Personalplanung und Kalender"><i class="ti ti-calendar-month"></i> {{if .YearPlanDone}}Jahresplan aktualisieren{{else}}Jahresplan erzeugen{{end}}</button>
+    {{if and .CanEdit .Plan.Active (not .Plan.CounterFieldID)}}<button type="button" class="btn" hx-post="/maintenance/plans/{{.Plan.ID}}/yearplan" hx-target="#mp-yearplan" title="Plant die Termine der nächsten 12 Monate – für Personalplanung und Kalender"><i class="ti ti-calendar-month"></i> {{if .YearPlanDone}}Jahresplan aktualisieren{{else}}Jahresplan erzeugen{{end}}</button>
     <span id="mp-yearplan" class="mp-yearplan">{{if .VisitCount}}{{.VisitCount}} geplante Termine{{end}}</span>{{end}}
     <form method="post" action="/maintenance/plans/{{.Plan.ID}}/duplicate-web" style="display:inline"><button type="submit" class="btn" title="Plan kopieren"><i class="ti ti-copy"></i></button></form>
     <button type="button" class="btn" onclick="mpActive({{if .Plan.Active}}false{{else}}true{{end}})">{{if .Plan.Active}}<i class="ti ti-player-pause"></i> Ruhen lassen{{else}}<i class="ti ti-player-play"></i> Aktivieren{{end}}</button>
@@ -46,6 +46,22 @@
 
   <div class="card">
     <div class="card-title"><i class="ti ti-calendar-repeat"></i> Wann</div>
+    <div class="form-group"><label class="form-label">Fällig</label>
+      <label class="mp-radio"><input type="radio" name="mp-by" value="time" onchange="mpBy()" {{if not .Plan.CounterFieldID}}checked{{end}}> <span><b>nach Zeit</b> – in festen Abständen</span></label>
+      <label class="mp-radio"><input type="radio" name="mp-by" value="counter" onchange="mpBy()" {{if .Plan.CounterFieldID}}checked{{end}}> <span><b>nach Zähler</b> – z. B. alle 500 Betriebsstunden, alle 10 000 m oder ab einem Abnutzungswert</span></label>
+    </div>
+    <div id="mp-by-counter" hidden>
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Messgröße der Anlage</label><select id="mp-cfield" class="form-input" onchange="mpCounterHint()"></select></div>
+        <div class="form-group"><label class="form-label">Art</label><select id="mp-cmode" class="form-input" onchange="mpCounterFields()">
+          <option value="every" {{if ne .Plan.CounterMode "reach"}}selected{{end}}>alle …</option>
+          <option value="reach" {{if eq .Plan.CounterMode "reach"}}selected{{end}}>ab einem Wert</option></select></div>
+        <div class="form-group"><label class="form-label">Wert</label><input id="mp-cevery" class="form-input" inputmode="decimal" value="{{with .Plan.CounterEvery}}{{.}}{{end}}" placeholder="z. B. 500"></div>
+        <div class="form-group" id="mp-cbase-box"><label class="form-label">Gezählt ab Stand (leer = jetziger Stand)</label><input id="mp-cbase" class="form-input" inputmode="decimal" value="{{with .Plan.CounterBase}}{{.}}{{end}}"></div>
+      </div>
+      <p class="hint" id="mp-chint"></p>
+    </div>
+    <div id="mp-by-time">
     <div class="mp-interval">
       <span>alle</span>
       <input id="mp-count" type="number" min="1" max="1000" class="form-input" value="{{.Plan.IntervalCount}}" oninput="mpPreview()">
@@ -65,16 +81,18 @@
       <label class="mp-radio"><input type="radio" name="mp-mode" value="fixed" {{if eq .Plan.ScheduleMode "fixed"}}checked{{end}}> <span><b>fester Rhythmus</b> – Termine bleiben im Takt, egal wann erledigt (z. B. Prüffristen)</span></label>
     </div>
     <div class="mp-preview"><i class="ti ti-calendar-event"></i> <span id="mp-preview"></span></div>
+    </div>
   </div>
 
   <div class="card">
     <div class="card-title"><i class="ti ti-users"></i> Wer</div>
-    <div class="grid2">
+    <div data-team-scope class="grid2">
       <div class="form-group"><label class="form-label">Zugewiesen</label>
-        <select id="mp-assigned" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.AssignedID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+        <select data-team-select id="mp-assigned" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.AssignedID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
       <div class="form-group"><label class="form-label">Gruppe</label><select id="mp-group" class="form-input">{{.GroupOptions}}</select></div>
       <div class="form-group"><label class="form-label">Verantwortlich (bekommt die Rückmeldung)</label>
-        <select id="mp-responsible" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+        <select data-team-select id="mp-responsible" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.ResponsibleID}}selected{{end}}{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select></div>
+        {{template "team-all"}}
       <div class="form-group"><label class="form-label">Geplante Dauer (Minuten)</label><input id="mp-minutes" type="number" min="0" max="10080" step="5" class="form-input" value="{{.Plan.EstimatedMin}}"></div>
     </div>
     {{template "cost-center-picker" (dict "Can" $.CanCostCenters "Label" "Kostenstelle" "TargetID" "mp-cost" "Value" .CostCenterID)}}
@@ -321,6 +339,38 @@ if(MP_ROUND){
     obs.observe(box, {childList: true});
   }
 }
+// Fälligkeit nach Zähler: die Zähler der gewählten Anlage (Verwaltung → Feldsätze, „Messgröße“)
+let mpCounters = [], mpCounterSel = {{.Plan.CounterFieldID}};
+const mpByCounter = () => (document.querySelector('input[name="mp-by"]:checked') || {}).value === 'counter';
+function mpBy(){
+  const c = mpByCounter();
+  document.getElementById('mp-by-counter').hidden = !c;
+  document.getElementById('mp-by-time').hidden = c;
+  if(c) mpCounterLoad();
+}
+async function mpCounterLoad(){
+  const infra = document.getElementById('mp-infra').value, sel = document.getElementById('mp-cfield');
+  mpCounterSel = sel.value || mpCounterSel;
+  mpCounters = [];
+  if(infra){
+    try{ const r = await fetch('/maintenance/measure-fields?infra=' + encodeURIComponent(infra), {credentials: 'same-origin'}); if(r.ok) mpCounters = await r.json(); }catch(e){}
+  }
+  mpCounterFields();
+}
+function mpCounterFields(){
+  const reach = document.getElementById('mp-cmode').value === 'reach', sel = document.getElementById('mp-cfield');
+  mpCounterSel = sel.value || mpCounterSel;
+  const list = mpCounters.filter(c => c.kind === 'counter' || reach);
+  sel.innerHTML = '<option value="">– wählen –</option>' + list.map(c => '<option value="' + mpEsc(c.id) + '"' + (c.id === mpCounterSel ? ' selected' : '') + '>' + mpEsc(c.name + (c.unit ? ' (' + c.unit + ')' : '')) + '</option>').join('');
+  document.getElementById('mp-cbase-box').hidden = reach;
+  mpCounterHint();
+}
+function mpCounterHint(){
+  const c = mpCounters.find(x => x.id === document.getElementById('mp-cfield').value), h = document.getElementById('mp-chint');
+  h.textContent = !mpCounters.length ? 'An dieser Anlage gibt es noch keinen Zähler. Zuerst in den Feldsätzen ein Zahlenfeld als Messgröße einrichten.'
+    : c ? 'Letzter Stand: ' + (c.now ? c.now + ' ' + c.unit : 'noch keiner') + '. Der Auftrag entsteht, sobald der Stand erreicht ist.' : '';
+}
+document.getElementById('mp-infra')?.addEventListener('change', () => { if(mpByCounter()) mpCounterLoad(); });
 async function mpSave(){
   const msg = document.getElementById('mp-msg'), $ = id => document.getElementById(id);
   const body = {
@@ -330,10 +380,20 @@ async function mpSave(){
     lead_workdays: $('mp-lead').value === '' ? null : +$('mp-lead').value, estimated_min: +$('mp-minutes').value || 0, next_due_at: $('mp-next').value,
     assigned_to: $('mp-assigned').value, responsible_to: $('mp-responsible').value, assigned_group_id: $('mp-group').value,
     cost_center_id: $('mp-cost').value,
+    counter_field_id: '', counter_mode: $('mp-cmode').value, counter_every: null, counter_base: null,
     checklists: mpLists.map(c => ({template_id: c.template_id, infrastructure_id: c.infrastructure_id || '', rhythm_unit: c.rhythm_unit, rhythm_count: +c.rhythm_count || 1})),
     is_round: MP_ROUND
   };
   if(!body.infrastructure_id){ msg.innerHTML = '<span style="color:var(--red)">' + (MP_ROUND ? 'Bitte einen Bereich wählen.' : 'Bitte eine Anlage wählen.') + '</span>'; return false; }
+  if(mpByCounter()){
+    const nr = id => { const v = $(id).value.trim().replace(',', '.'); return v === '' ? null : Number(v); };
+    body.counter_field_id = $('mp-cfield').value;
+    body.counter_every = nr('mp-cevery');
+    body.counter_base = body.counter_mode === 'every' ? nr('mp-cbase') : null;
+    if(!body.counter_field_id){ mpMsg('Bitte die Messgröße für die Fälligkeit wählen.'); return false; }
+    if(!(body.counter_every > 0)){ mpMsg('Bitte den Wert für die Fälligkeit eingeben.'); return false; }
+    body.next_due_at = '';
+  }
   if(MP_ROUND && !mpLists.length){ mpMsg('Bitte mindestens eine Station hinzufügen.'); return false; }
   msg.textContent = 'Speichere…';
   try{
@@ -354,6 +414,6 @@ async function mpActive(on){
   }catch(e){ alert(e.message); }
 }
 if(new URLSearchParams(location.search).get('saved')) document.getElementById('mp-msg').innerHTML = '<span style="color:var(--green)"><i class="ti ti-check"></i> Gespeichert – der Auftrag ist angepasst.</span>';
-mpRenderLists(); mpPreview();
+mpRenderLists(); mpPreview(); mpBy();
 </script>
 {{end}}

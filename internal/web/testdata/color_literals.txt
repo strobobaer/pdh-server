@@ -1,6 +1,7 @@
 # Feste Farbwerte je Datei (TestColorLiteralsRatchet). Darf nur sinken; neu schreiben mit
 # PDH_COLOR_BASELINE_UPDATE=1 go test ./internal/web -run TestColorLiteralsRatchet
-web/static/ui/pdh.css 94
+web/static/ui/pdh-slides.css 4
+web/static/ui/pdh.css 93
 web/templates/app_install.gohtml 1
 web/templates/app_setup.gohtml 33
 web/templates/asset_info.gohtml 3
@@ -26,8 +27,8 @@ web/templates/help.gohtml 28
 web/templates/hmi_viewer.gohtml 1
 web/templates/icons.gohtml 2
 web/templates/infra_detail.gohtml 5
-web/templates/infrastructure.gohtml 5
-web/templates/inventory.gohtml 6
+web/templates/infrastructure.gohtml 1
+web/templates/inventory.gohtml 1
 web/templates/inventory_detail.gohtml 6
 web/templates/inventory_scan.gohtml 5
 web/templates/inventory_scan_detail.gohtml 4
@@ -66,11 +67,11 @@ web/templates/statistics.gohtml 5
 web/templates/storage.gohtml 6
 web/templates/sync_profile.gohtml 1
 web/templates/task_detail.gohtml 2
-web/templates/terminal.gohtml 95
+web/templates/terminal.gohtml 82
 web/templates/terminal_device_error.gohtml 16
 web/templates/terminal_slide_form.gohtml 1
 web/templates/terminal_vorgang.gohtml 17
-web/templates/timetracking.gohtml 31
+web/templates/timetracking.gohtml 28
 web/templates/training_session.gohtml 11
 web/templates/trainings.gohtml 11
 web/templates/user_detail.gohtml 6

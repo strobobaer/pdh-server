@@ -88,6 +88,20 @@ func (h *Handler) zeitAssetLookup(ctx context.Context, id string) (name, infra s
 	return name, infra, err == nil
 }
 
+// zeitInfraAllowed: darf die Person Zeit auf diese Anlage buchen? infrastructure.view oder infrastructure.edit für
+// die Anlage (Abteilung und Bau-Sperre, recordPermFor). Unit-Tests mit Rechte-Hook ohne rbac: das globale Recht.
+func (h *Handler) zeitInfraAllowed(r *http.Request, uid, role, id string) bool {
+	if h.rbac == nil {
+		return h.hasPermHook != nil && (h.hasPermHook(r, "infrastructure.view") || h.hasPermHook(r, "infrastructure.edit"))
+	}
+	for _, p := range []string{"infrastructure.view", "infrastructure.edit"} {
+		if h.recordPermFor(r.Context(), uid, role, p, "infrastructure", id) {
+			return true
+		}
+	}
+	return false
+}
+
 // ResolveTimeTarget prüft ein Ziel ohne Vorgang und füllt die Buchung (RefType production, RefID, Beschreibung,
 // Anlage, IT-Asset). uid/role: die buchende Person (Webanmeldung oder Schnittstelle). Rückgabe 0 = in Ordnung.
 func (h *Handler) ResolveTimeTarget(r *http.Request, uid, role string, in *timetracking.CreateEntryInput) (int, string) {
@@ -105,9 +119,16 @@ func (h *Handler) ResolveTimeTarget(r *http.Request, uid, role string, in *timet
 		if in.InfrastructureID == nil || !isUUIDString(*in.InfrastructureID) {
 			return http.StatusBadRequest, "Bitte eine Anlage wählen."
 		}
+		// nur aktive, nicht ausgeblendete Anlagen (wie der Picker); unbekannt und inaktiv heißen gleich
 		var n int
-		if h.db == nil || h.db.QueryRow(ctx, `SELECT COUNT(*) FROM infrastructure WHERE id = $1::uuid`, *in.InfrastructureID).Scan(&n) != nil || n == 0 {
+		if h.db == nil || h.db.QueryRow(ctx, `SELECT COUNT(*) FROM infrastructure WHERE id = $1::uuid AND active AND hidden_at IS NULL`, *in.InfrastructureID).Scan(&n) != nil || n == 0 {
 			return http.StatusNotFound, "Anlage nicht gefunden."
+		}
+		// 0.82.142: Recht an der Anlage (infrastructure.view oder .edit in ihrer Abteilung, samt Bau-Sperre).
+		// Alle Rollen haben infrastructure.view seit Migration 125 – ausgesperrt wird nur, wer das Recht
+		// ausdrücklich nur in anderen Abteilungen hat.
+		if !h.zeitInfraAllowed(r, uid, role, *in.InfrastructureID) {
+			return http.StatusNotFound, "Anlage nicht gefunden." // wie unbekannt/inaktiv: verrät nichts über fremde Anlagen
 		}
 		in.RefID = *in.InfrastructureID
 		in.ITAssetID = nil
@@ -179,9 +200,12 @@ func (h *Handler) TimeITAssets(w http.ResponseWriter, r *http.Request) {
 	if utf8.RuneCountInString(q) > 80 {
 		q = string([]rune(q)[:80])
 	}
-	cond, args := scopeSQL(h.deptScopeFor(r.Context(), u.ID, string(u.Role)), "it_asset", "a", 1)
+	cond, args := sightSQL(h.deptScopeFor(r.Context(), u.ID, string(u.Role)), "it_asset", "a", 1)
 	args = append([]any{"%" + escapeLike(q) + "%"}, args...)
-	rows, err := h.db.Query(r.Context(), `SELECT a.id::text, a.name, COALESCE(i.name, ''), COALESCE((SELECT array_agg(idp.department_id::text) FROM infrastructure_department idp WHERE idp.infrastructure_id = a.infrastructure_id), '{}') FROM it_assets a LEFT JOIN infrastructure i ON i.id = a.infrastructure_id
+	// own: die Suche traf das Gerät selbst (nicht nur den Namen seiner Anlage)
+	rows, err := h.db.Query(r.Context(), `SELECT a.id::text, a.name, COALESCE(a.infrastructure_id::text, ''), COALESCE(i.name, ''),
+		($1 = '%%' OR a.name ILIKE $1 OR COALESCE(a.hostname,'') ILIKE $1 OR COALESCE(a.ip_address,'') ILIKE $1 OR COALESCE(a.serial_no,'') ILIKE $1),
+		COALESCE((SELECT array_agg(idp.department_id::text) FROM infrastructure_department idp WHERE idp.infrastructure_id = a.infrastructure_id), '{}') FROM it_assets a LEFT JOIN infrastructure i ON i.id = a.infrastructure_id
 		WHERE ($1 = '%%' OR a.name ILIKE $1 OR COALESCE(a.hostname,'') ILIKE $1 OR COALESCE(a.ip_address,'') ILIKE $1 OR COALESCE(a.serial_no,'') ILIKE $1 OR COALESCE(i.name,'') ILIKE $1)`+cond+`
 		ORDER BY a.name LIMIT 500`, args...)
 	if err != nil {
@@ -190,13 +214,27 @@ func (h *Handler) TimeITAssets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	// Anlagen im Bau (Festlegung 13): Anlage nur als „… – Im Bau“; ein Treffer allein über den
+	// Namen der Anlage bleibt nur, wenn dieser Name ohnehin in der Anzeige steht (oberster Knoten) –
+	// sonst verriete die Suche, welche Geräte unter einer verborgenen Unteranlage mit diesem Wortteil
+	// hängen, auch wenn das Wort zufällig im sichtbaren Pfad vorkommt (Korrektur A9 K8).
+	infraLabel := h.constructionLabeler(r)
+
 	out := []timeAssetOption{}
 	for rows.Next() {
 		var o timeAssetOption
+		var infraID string
+		var own bool
 		var depts []string
-		if rows.Scan(&o.ID, &o.Title, &o.Infra, &depts) == nil && h.itViewIn(r, u.ID, string(u.Role), depts) && len(out) < 30 {
-			out = append(out, o)
+		if rows.Scan(&o.ID, &o.Title, &infraID, &o.Infra, &own, &depts) != nil || !h.itViewIn(r, u.ID, string(u.Role), depts) || len(out) >= 30 {
+			continue
 		}
+		label, locked := infraLabel(infraID, o.Infra)
+		if locked && !own && (o.Infra == "" || !strings.Contains(strings.ToLower(label), strings.ToLower(o.Infra))) {
+			continue
+		}
+		o.Infra = label
+		out = append(out, o)
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"data": out})
 }
