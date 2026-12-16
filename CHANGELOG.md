@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.206] – 2026-12-16
+
+### Behoben
+
+- Projekte: Die Menüband-Taste „Neuer Meilenstein“ lässt sich wieder benutzen, sobald der Bereich Meilensteine geladen ist.
+- Anlagenterminal: Der Assistent bietet „Fertig melden“ nur noch bei laufenden Vorgängen an – bei wartenden und offenen endete die Taste in der Meldung „Der Vorgang läuft nicht (mehr).“.
+
 ## [0.82.205] – 2026-12-16
 
 ### Neu
