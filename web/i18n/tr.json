@@ -4267,5 +4267,19 @@
  "Übernommen von": "Şundan alındı:",
  "… und %d weitere (sie bleiben in jedem Fall)": "… ve %d tane daha (her durumda kalırlar)",
  "… und %d weitere (siehe Protokoll)": "… ve %d tane daha (bkz. kayıt)",
- "%d weitere Vorgänge, die du nicht sehen darfst (nur die Zahl)": "Görmeye yetkili olmadığınız %d kayıt daha (yalnızca sayı)"
+ "%d weitere Vorgänge, die du nicht sehen darfst (nur die Zahl)": "Görmeye yetkili olmadığınız %d kayıt daha (yalnızca sayı)",
+ "Zuständige": "Görevliler",
+ "Zuständige Person hinzufügen": "Görevli ekle",
+ "Person suchen …": "Kişi ara …",
+ "Personen oder eine ganze Gruppe zuweisen – oder offen lassen, dann verteilt es jemand später.": "Kişilere veya bir gruba atayın – ya da açık bırakın, biri sonra dağıtır.",
+ "Zuständig – die erste Person ist hauptzuständig": "Görevli – ilk kişi ana görevlidir",
+ "Gruppe (optional)": "Grup (isteğe bağlı)",
+ "Haupt": "Ana",
+ "nach vorn": "öne al",
+ "nach hinten": "arkaya al",
+ "entfernen": "kaldır",
+ "Höchstzahl erreicht": "En fazla sayıya ulaşıldı",
+ "Weitere Person hinzufügen …": "Başka kişi ekle …",
+ "Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.": "Sorumlu genel bakışı korur, görevliler işi yapar. İlk kişi ana görevlidir.",
+ "Keine Gruppe": "Grup yok"
 }

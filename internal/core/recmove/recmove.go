@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"pdh/internal/core/assignees"
 	"regexp"
 	"sort"
 	"strings"
@@ -566,6 +567,9 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 			FROM tickets t WHERE t.id = $1::uuid`, s.id, id, status); err != nil {
 			return "", fmt.Errorf("umwandeln: störmeldung anlegen: %w", err)
 		}
+		if err := assignees.Copy(ctx, tx, "ticket", s.id, "fault", id); err != nil {
+			return "", err
+		}
 	case s.kind == KindFault && req.ToKind == KindTicket:
 		status := synclink.FaultToTicketStatus(s.status)
 		if status == "" {
@@ -581,6 +585,9 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 				f.origin, f.origin_label, f.reporter_name
 			FROM faults f WHERE f.id = $1::uuid`, s.id, id, status); err != nil {
 			return "", fmt.Errorf("umwandeln: ticket anlegen: %w", err)
+		}
+		if err := assignees.Copy(ctx, tx, "fault", s.id, "ticket", id); err != nil {
+			return "", err
 		}
 	default: // aus Rüstzeit, Ordnung & Sauberkeit oder Stillstand
 		// Beendet ist, was ein Ende hat – auch eine Rüstzeit im Status „Störung“.

@@ -321,6 +321,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       cur.info = json.data;
     }catch(e){ if(S === cur){ msg('err', e.message); $('cw-sub').textContent = ''; } return; }
     const i = cur.info;
+    cur.pre = cur.pre.concat(i.assigned || []); // Zuständige als Mitwirkende vorbelegen
     $('cw-label').textContent = S.target ? F({{t "Nach „%s“ verschieben"}}, i.target_label || S.target) : F({{t "%s abschließen"}}, i.Label);
     $('cw-sub').textContent = S.who ? F({{t "%s · Fertigmeldung von %s"}}, i.Title, S.who) : i.Title;
     $('cw-cause-box').style.display = i.root_cause ? '' : 'none';

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"pdh/internal/core/assignees"
 	"sort"
 	"strconv"
 	"strings"
@@ -61,7 +62,7 @@ import (
 type BaseData struct {
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
-	labelDesign   bool                   // labels.design überall (Menü 
+	labelDesign   bool                   // labels.design überall (Menü
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
@@ -323,6 +324,7 @@ type FaultView struct {
 }
 
 type TicketView struct {
+	Assigned         []assignees.Person // Zuständige in Reihenfolge (nur Detailseite)
 	ID               string
 	Title            string
 	Description      string
@@ -672,6 +674,7 @@ func NewHandler(
 		importPoll:  scheduler.NewIntervalManager(),
 	}
 	h.stocktakeProtocol = h.storeStocktakeDocument
+	assignees.SetRemovedHook(h.notifyUnassigned)
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
 	// Projektmodus schalten: bis zur Freigabe (B2) nur mit PDH_CONSTRUCTION_PREVIEW=1 (Prüfung am Testverbund)
 	h.constructionSwitch = os.Getenv("PDH_CONSTRUCTION_PREVIEW") == "1"
@@ -1023,7 +1026,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}", h.PlantWatchSaveWeb)
 	r.Post("/plant-watch/{id}/delete", h.PlantWatchDeleteWeb)
 	r.Post("/plant-watch/{id}/toggle", h.PlantWatchToggleWeb)
-	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb) // nOK melden → Ticket (plant_watch_nok.go)
+	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb)                 // nOK melden → Ticket (plant_watch_nok.go)
 	r.Post("/plant-watch/{id}/responsible", h.PlantWatchResponsibleWeb) // „Zuständig“ der Anlage wählen
 	r.Get("/infrastructure/{id}", h.InfraDetail)
 	r.Get("/infrastructure/{id}/brief", h.InfraBrief)      // Kurzansicht der Liste (infra_tree.go)
@@ -2441,15 +2444,31 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	r.ParseForm()
 	u := getUser(r)
+	// Ticket und Störung mit mehreren Zuständigen (assignees_web.go)
+	multi := r.Form.Get("assignees_sent") != "" && assignees.Supported(refType)
 	old := h.recordPeople(r.Context(), refType, id)
 	assigned := r.FormValue("assigned_to")
 	responsible := r.FormValue("responsible_to")
-	_, err := h.db.Exec(r.Context(), fmt.Sprintf(`
+	if multi {
+		if !h.savePeopleWithAssignees(w, r, refType, id, table) {
+			return
+		}
+		assigned, responsible = old.AssignedID, old.ResponsibleID // Historie ist geschrieben
+	} else {
+		// nur Felder ändern, die das Formular schickt: ein fehlendes Feld leert nichts
+		if _, ok := r.Form["assigned_to"]; !ok {
+			assigned = old.AssignedID
+		}
+		if _, ok := r.Form["responsible_to"]; !ok {
+			responsible = old.ResponsibleID
+		}
+		_, err := h.db.Exec(r.Context(), fmt.Sprintf(`
 		UPDATE %s SET assigned_to=$1, responsible_to=$2, updated_at=NOW() WHERE id=$3`, table),
-		nullID(assigned), nullID(responsible), id)
-	if err != nil {
-		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
-		return
+			nullID(assigned), nullID(responsible), id)
+		if err != nil {
+			http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 	if refType == "project" {
 		// Leitung und Zuständige gehören zu den Personen der Anlagen im Bau: Sicht sofort neu
@@ -3473,6 +3492,7 @@ type FaultDetailData struct {
 }
 
 type FaultDetailView struct {
+	Assigned      []assignees.Person // Zuständige in Reihenfolge, erste = hauptzuständig
 	ID            string
 	TicketPending bool // automatisches Ticket wartet auf die Zuweisung (migrations/111)
 	Title         string
@@ -3607,6 +3627,10 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	data.Material = h.materialView(r, "fault", id)
 	h.attachWorkTree(r, &data.BaseData, "fault", workSel{ID: id, InfraID: data.Fault.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Fault.Status], Archived: data.RecArchived}, nil)
+	data.Fault.Assigned = h.assigneesOf(ctx, "fault", id)
+	if len(data.Fault.Assigned) > 1 {
+		data.Fault.AssignedName = assigneeNames(data.Fault.Assigned)
+	}
 	h.render(w, "fault_detail", data)
 }
 
@@ -3755,6 +3779,10 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 	data.Ticket.ResponsibleID = people.ResponsibleID
 	data.Ticket.AssignedName = people.AssignedName
 	data.Ticket.ResponsibleName = people.ResponsibleName
+	data.Ticket.Assigned = h.assigneesOf(ctx, "ticket", id)
+	if len(data.Ticket.Assigned) > 1 {
+		data.Ticket.AssignedName = assigneeNames(data.Ticket.Assigned)
+	}
 	data.Ticket.RecordImageURL = h.recordImageURL(ctx, "ticket", id)
 
 	// nur die Zahl am Reiter; die Liste lädt der Baustein „Kommentare“ (record_comments.go)

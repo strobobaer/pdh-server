@@ -313,6 +313,10 @@ func (h *Handler) vorgFillPeople(ctx context.Context, k vorgKind, items []vorgIt
 		ids[i], idx[it.ID] = it.ID, i
 	}
 	native := `SELECT x.id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM ` + k.Table + ` x JOIN users u ON u.id = x.assigned_to WHERE x.id = ANY($1::uuid[])`
+	if k.Type == "ticket" || k.Type == "fault" {
+		// alle Zuständigen, nicht nur die hauptzuständige Person
+		native = `SELECT a.ref_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM record_assignees a JOIN users u ON u.id = a.user_id WHERE a.ref_type = $2 AND a.ref_id = ANY($1::uuid[])`
+	}
 	if k.Type == "task" {
 		native = `SELECT a.task_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM task_assignees a JOIN users u ON u.id = a.user_id WHERE a.task_id = ANY($1::uuid[])`
 	}

@@ -1,0 +1,16 @@
+{{/* Mehrere Zuständige (0.82.202): Chips und Suche, die erste Person ist hauptzuständig.
+     dict: Name (Feld der versteckten Mehrfachauswahl, leer = nur per Skript lesen),
+     Users (.ID .Name .Other), Selected (.ID .Name in Reihenfolge), Marker (Formular sendet
+     assignees_sent, damit „niemand“ vom fehlenden Feld zu unterscheiden ist), Rec (Ziel der
+     Menüband-Taste „Zuweisen“).
+     Steht in einem Bereich [data-team-scope] mit „team-all“. Skript: web/static/ui/pdh-assignees.js */}}
+{{define "assignee-picker"}}<div class="asg" data-asg data-max="10">
+  {{if .Marker}}<input type="hidden" name="assignees_sent" value="1">{{end}}
+  <select multiple hidden data-asg-value{{if .Name}} name="{{.Name}}"{{end}} aria-hidden="true">{{range .Selected}}<option value="{{.ID}}" selected>{{.Name}}</option>{{end}}</select>
+  <select hidden data-team-select data-asg-source aria-hidden="true"><option value=""></option>{{range .Users}}<option value="{{.ID}}"{{if .Other}} data-other{{end}}>{{.Name}}</option>{{end}}</select>
+  <ol class="asg-chips" aria-label="{{t "Zuständige"}}" aria-live="polite"></ol>
+  <div class="asg-box">
+    <input type="search" class="form-input" data-asg-search data-saver-ignore data-edit-free{{if .Rec}} data-rec-field="assign"{{end}} role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" aria-label="{{t "Zuständige Person hinzufügen"}}" placeholder="{{t "Person suchen …"}}">
+    <ul class="asg-list" role="listbox" aria-label="{{t "Personen"}}" hidden></ul>
+  </div>
+</div>{{end}}

@@ -3,6 +3,8 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"pdh/internal/core/assignees"
+	"pdh/pkg/middleware"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -74,6 +76,7 @@ type CreateTaskInput struct {
 	Description      string   `json:"description"`
 	Priority         Priority `json:"priority"`
 	AssignedToIDs    []string `json:"assigned_to_ids,omitempty"`
+	Assignees        []string `json:"assignees,omitempty"` // wie assigned_to_ids
 	ResponsibleTo    *string  `json:"responsible_to,omitempty"`
 	DueDate          string   `json:"due_date"`
 	StartDate        string   `json:"start_date"`
@@ -95,6 +98,8 @@ type UpdateTaskInput struct {
 	// (Zuweisung unveraendert) - ein leeres, aber nicht-nil Array leert
 	// die Zuweisung bewusst.
 	AssignedToIDs []string `json:"assigned_to_ids"`
+	// Assignees: gleichbedeutend mit assigned_to_ids (wie bei Tickets und Störungen).
+	Assignees []string `json:"assignees,omitempty"`
 	// InfrastructureID: nil = unveraendert, leerer String = Verknuepfung
 	// entfernen (siehe ClearInfrastructure), sonst neue Anlage setzen.
 	InfrastructureID    *string `json:"infrastructure_id,omitempty"`
@@ -123,13 +128,8 @@ func (r *Repository) Create(ctx context.Context, t *Task) error {
 // aufgerufen bei Create (initiale Zuweisung) sowie bei Update, wenn das
 // Formular/JSON explizit ein (auch leeres) assigned_to_ids-Array mitschickt.
 func (r *Repository) SetAssignees(ctx context.Context, taskID string, userIDs []string) error {
-	if _, err := r.db.Exec(ctx, `DELETE FROM task_assignees WHERE task_id=$1`, taskID); err != nil {
-		return err
-	}
-	if len(userIDs) == 0 {
-		return nil
-	}
-	_, err := r.db.Exec(ctx, `INSERT INTO task_assignees (task_id, user_id) SELECT $1, unnest($2::uuid[])`, taskID, userIDs)
+	actor, _ := ctx.Value(middleware.UserIDKey).(string)
+	_, err := assignees.Save(ctx, r.db, assignees.Task, taskID, userIDs, actor)
 	return err
 }
 
@@ -156,7 +156,7 @@ const selectTaskColumns = `
 	COALESCE(ur.first_name || ' ' || ur.last_name, ''),
 	COALESCE(p.name, ''), COALESCE(i.name, ''), COALESCE(t.color, ''),
 	COALESCE((
-		SELECT json_agg(json_build_object('id', au.id::text, 'name', au.first_name || ' ' || au.last_name) ORDER BY au.last_name, au.first_name)
+		SELECT json_agg(json_build_object('id', au.id::text, 'name', au.first_name || ' ' || au.last_name) ORDER BY ta.position, au.last_name)
 		FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = t.id
 	), '[]'::json)`
 

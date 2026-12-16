@@ -323,7 +323,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Art</b> wählen (entfällt, wenn du aus einer Liste startest).</li>
       <li><b>Was?</b> Titel, Beschreibung und Priorität (bei Störungen Schweregrad und Symptome, bei Wartungen die Art). Bei einer Störung zeigt PDH schon beim Tippen <b>ähnliche gelöste Fälle</b> mit ihrer Lösung. Mit <b>Foto aufnehmen</b> oder <b>Bild wählen</b> hängst du bis zu fünf Fotos an – sie stehen danach unter <b>Dokumente</b> am Vorgang (auch im Leitstand).</li>
       <li><b>Wo?</b> die Anlage – sie bestimmt auch, welche Abteilung den Vorgang sieht; bei Wartungsaufträgen Pflicht.</li>
-      <li><b>Wer?</b> eine Person oder eine ganze <b>Gruppe</b> zuweisen, „Ich selbst“ oder offen lassen; optional Verantwortliche/n.</li>
+      <li><b>Wer?</b> Bei Tickets, Störungen und Aufgaben eine oder mehrere <a href="#people">zuständige Personen</a> wählen (die erste ist hauptzuständig) und auf Wunsch eine <b>Gruppe</b>; „Ich selbst“ oder offen lassen geht auch. Bei Wartungen eine Person oder eine Gruppe. Optional Verantwortliche/n.</li>
       <li><b>Wann?</b> Fälligkeit per Schnellwahl (heute, morgen, 3 Tage, 1–2 Wochen, Standardfrist) oder Datum; bei Aufgaben auch der Start.</li>
       <li>Zusammenfassung prüfen – <b>Anlegen</b> öffnet den neuen Vorgang, <b>Anlegen &amp; nächster</b> beginnt gleich den nächsten derselben Art. Am Handy und bei vergrößerter Darstellung bleibt die Knopfleiste einzeilig: <b>Abbrechen</b>, <b>Zurück</b> und <b>Anlegen &amp; nächster</b> erscheinen dann nur als Symbol (Name beim Gedrückthalten), <b>Anlegen</b> bleibt beschriftet. Ist der Assistent höher als der Bildschirm oder die Tastatur offen, scrollst du mit dem Finger.</li>
     </ol></div>
@@ -336,6 +336,26 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Anlegen</b> öffnet die Rüstzeit. Eine laufende Rüstzeit beendest du dort mit <b>Beenden</b>.</li>
     </ol>
     Einen Schritt „Wer?“ gibt es hier nicht: Zugeordnet wird von selbst der Schichtführer im Dienst, verantwortlich ist der Anlagenverantwortliche.</div>
+  <h3 id="people"><i class="ti ti-users-group"></i> Verantwortlich und zuständig</h3>
+  <p>Bei <b>Tickets, Störungen und Aufgaben</b> gibt es <b>eine verantwortliche Person</b> und <b>bis zu zehn zuständige Personen</b>. Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die <b>erste</b> zuständige Person ist hauptzuständig. Alle zuständigen Personen sehen den Vorgang unter „meine“, dürfen ihn bearbeiten wie bisher die eine zugewiesene Person und bekommen die Hinweise.</p>
+  <div class="hb-howto"><b><i class="ti ti-user-plus"></i> So setzt du mehrere Zuständige</b>
+    <ol class="hb-steps">
+      <li>Den Vorgang öffnen (im Menüband <b>Zuweisen</b>) oder beim Anlegen den Schritt <b>Wer?</b> nehmen.</li>
+      <li>Im Feld <b>Zuständige</b> den Namen tippen und die Person antippen. Mit der Tastatur: Pfeiltasten und <b>Enter</b>, <b>Esc</b> schließt die Liste.</li>
+      <li>Jede Person steht als Schild darunter, die erste mit <b>Haupt</b>. Mit den Pfeilen änderst du die Reihenfolge, mit <b>×</b> nimmst du jemanden heraus.</li>
+      <li><b>Speichern</b>. Die Änderung steht in der <b>Historie</b>; wer herausgenommen wurde, bekommt einen Hinweis.</li>
+    </ol>
+    Ändern darf, wer zuweisen darf oder am Vorgang beteiligt ist – dazu gehört die verantwortliche Person.</div>
+  {{template "hb-fig-assignees"}}
+  <ul>
+    <li>In Listen und Kacheln steht die hauptzuständige Person, weitere als <b>+1</b>, <b>+2</b> …</li>
+    <li>Eine <b>Gruppe</b> kann neben Personen eingetragen sein. Sie wird nicht in Einzelpersonen aufgelöst.</li>
+    <li><b>Abschluss-Assistent:</b> Die übrigen Zuständigen sind unter „Wer war dabei?“ vorausgewählt. Nimm heraus, wer nicht dabei war. Wer dort dazukommt, wird nicht zuständig.</li>
+    <li><b>Abgleich:</b> Die Person aus dem Fremdsystem ist die erste. Von Hand ergänzte Personen bleiben beim nächsten Lauf stehen.</li>
+    <li><b>Annehmen</b> (Leitstand, Terminal, App, Benachrichtigung) trägt wie bisher eine Person ein: Sie wird hauptzuständig und ersetzt die bisherige erste Person. Weitere Personen bleiben.</li>
+    <li>Wartung, Rüstzeiten, Projekte und IT-Geräte haben weiter eine zugewiesene Person.</li>
+  </ul>
+
   <h3 id="assignees"><i class="ti ti-users"></i> Wen kann ich auswählen? Instandhaltung zuerst</h3>
   <p>Überall, wo Arbeit zugewiesen wird (<b>Zuständig</b>, <b>Zugewiesen</b>, <b>Verantwortlich</b>, Mitwirkende, <b>Wer war dabei?</b>), stehen zuerst nur die Personen der <b>Instandhaltung</b> zur Wahl.</p>
   <ul>
@@ -694,7 +714,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Angelegt wird weiterhin mit dem <a href="#creation">Erstellungs-Assistenten</a> (<b>Neu</b>), abgeschlossen mit dem <a href="#completion">Abschluss-Assistenten</a>.</p>
   <p>Die <b>Detailseite</b> eines Tickets, einer Störung oder Aufgabe ist aufgebaut wie ein KVP-Vorschlag. In der <b>Übersicht</b> steht oben die Karte <b>Ticket bearbeiten</b> (bei Störungen <b>Störung beheben</b>, bei Aufgaben <b>Aufgabe erledigen</b>). Daneben steht die Karte <b>Details</b> zum Nachlesen. Ist der Vorgang abgeschlossen, zeigt die Karte das an und führt ins Archiv. Alles Änderbare liegt in eigenen Reitern:</p>
   <ul>
-    <li><b>Bearbeiten</b> – Zuständigkeit (Verantwortlich, Zugewiesen, Gruppe), Termin, Anlage und Kostenstelle. Bei Tickets auch der Status, bei Aufgaben die Farbe im Gantt.</li>
+    <li><b>Bearbeiten</b> – <a href="#people">Verantwortlich und Zuständige</a>, Gruppe, Termin, Anlage und Kostenstelle. Bei Tickets auch der Status, bei Aufgaben die Farbe im Gantt.</li>
     <li><b>Maßnahmen &amp; Ersatzteile</b> – festhalten, was gemacht wurde, und Teile <a href="#reservation">reservieren</a>. An erledigten Vorgängen stehen hier die verwendeten Teile.</li>
     <li><b>Zeit</b> – Zeit starten und stoppen, darunter alle Zeiteinträge.</li>
     <li><b>Kommentare</b> (Tickets) – für die Abstimmung im Team.</li>

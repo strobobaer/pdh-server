@@ -27,6 +27,7 @@ import (
 	"hash/fnv"
 	"io"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"strings"
 	"sync"
 	"time"
@@ -158,9 +159,9 @@ func (h *Handler) workMoveMine(ctx context.Context, k workKind, id, uid string) 
 		return false
 	}
 	cond := `r.assigned_to = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs
-	if k.Key == "task" {
+	if assignees.Supported(k.Key) {
 		cond = `r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs +
-			` OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id AND ta.user_id = $1::uuid)`
+			` OR ` + assignees.Cond(k.Key, "r", "$1::uuid")
 	}
 	var mine bool
 	err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+k.Table+` r WHERE r.id = $2::uuid AND (`+cond+`))`, uid, id).Scan(&mine)

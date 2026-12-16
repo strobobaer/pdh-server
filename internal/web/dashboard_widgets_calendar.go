@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"pdh/internal/core/assignees"
 	"sort"
 	"time"
 
@@ -92,8 +93,8 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 	scope := h.scopeForUserID(ctx, uid)
 	type src struct{ kind, ref, perm, table, open, url, mine string }
 	srcs := []src{
-		{"fault", "fault", "faults.view", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", "t.assigned_to = $1::uuid"},
-		{"ticket", "ticket", "tickets.view", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", "t.assigned_to = $1::uuid"},
+		{"fault", "fault", "faults.view", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", "(t.assigned_to = $1::uuid OR " + assignees.Cond(assignees.Fault, "t", "$1::uuid") + ")"},
+		{"ticket", "ticket", "tickets.view", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", "(t.assigned_to = $1::uuid OR " + assignees.Cond(assignees.Ticket, "t", "$1::uuid") + ")"},
 		{"maintenance", "maintenance_task", "maintenance.view", "maintenance_tasks", "t.status::text IN ('open', 'in_progress', 'pending')", "/maintenance/tasks/", "t.assigned_to = $1::uuid"},
 		{"task", "task", "", "tasks", "t.status IN ('open', 'in_progress', 'pending')", "/tasks/",
 			"(EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id = $1::uuid) OR t.responsible_to = $1::uuid)"},

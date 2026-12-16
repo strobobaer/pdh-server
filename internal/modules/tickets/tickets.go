@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/rowtag"
 	"context"
 	"encoding/json"
@@ -51,6 +52,7 @@ type Ticket struct {
 	Priority         Priority   `json:"priority"`
 	Status           Status     `json:"status"`
 	AssignedTo       *string    `json:"assigned_to,omitempty"`
+	Assignees        []assignees.Person `json:"assignees,omitempty"` // nur beim Lesen befüllt
 	ResponsibleTo    *string    `json:"responsible_to,omitempty"`
 	CreatedBy        string     `json:"created_by"`
 	InfrastructureID *string    `json:"infrastructure_id,omitempty"`
@@ -100,6 +102,8 @@ type CreateInput struct {
 	Description      string     `json:"description"`
 	Priority         Priority   `json:"priority"`
 	AssignedTo       *string    `json:"assigned_to,omitempty"`
+	// Assignees: alle Zuständigen (die erste ist Hauptzuständiger); ersetzt dann assigned_to.
+	Assignees []string `json:"assignees,omitempty"`
 	ResponsibleTo    *string    `json:"responsible_to,omitempty"`
 	InfrastructureID *string    `json:"infrastructure_id,omitempty"`
 	Tags             []string   `json:"tags"`
@@ -442,9 +446,24 @@ func notifyTicketLinkerStatus(ctx context.Context, ticketID, status, userID stri
 }
 
 func (s *Service) Create(ctx context.Context, in *CreateInput, createdBy string) (*Ticket, error) {
+	var ids []string
+	if len(in.Assignees) > 0 {
+		var err error
+		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {
+			return nil, err
+		}
+		if len(ids) > 0 {
+			in.AssignedTo = &ids[0]
+		}
+	}
 	t := s.newTicket(ctx, in, createdBy)
 	if err := s.repo.Create(ctx, t); err != nil {
 		return t, err
+	}
+	if len(ids) > 1 {
+		if _, err := assignees.Save(ctx, s.repo.db, assignees.Ticket, t.ID, ids, createdBy); err != nil {
+			return t, err
+		}
 	}
 	s.AfterCreate(t)
 	return t, nil
@@ -539,7 +558,13 @@ func (s *Service) syncTicketToDeckAsync(t *Ticket) {
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*Ticket, error) {
-	return s.repo.GetByID(ctx, id)
+	t, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return t, err
+	}
+	m, err := assignees.Load(ctx, s.repo.db, assignees.Ticket, []string{t.ID})
+	t.Assignees = m[t.ID]
+	return t, err
 }
 
 func (s *Service) List(ctx context.Context, status Status) ([]*Ticket, error) {
@@ -642,7 +667,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	ticket, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+		code := http.StatusInternalServerError
+		if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
+			code = http.StatusBadRequest
+		}
+		response.Error(w, code, err.Error())
 		return
 	}
 	response.JSON(w, http.StatusCreated, ticket)

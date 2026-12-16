@@ -102,7 +102,8 @@ func TestAssignmentNewOffersGroups(t *testing.T) {
 		Users:  []UserOption{{ID: "u1", Name: "Eva"}},
 		Groups: []groupView{{ID: "g1", Name: "Elektro Früh", DepartmentName: "Elektro", MemberNames: []string{"Eva", "Max"}}},
 	})
-	for _, want := range []string{`<optgroup label="Personen">`, `<option value="u1">Eva</option>`, `<optgroup label="Gruppen">`, `value="g:g1"`, "Elektro Früh (Elektro) · 2 Mitglieder"} {
+	// Personen in der Mehrfachauswahl, die Gruppe daneben (0.82.202)
+	for _, want := range []string{`data-asg-source`, `<option value="u1">Eva</option>`, `id="assign-group"`, `<option value="g1">`, "Elektro Früh (Elektro) · 2 Mitglieder"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Neu anlegen enthält %q nicht", want)
 		}

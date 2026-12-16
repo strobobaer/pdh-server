@@ -1,6 +1,7 @@
 package web
 
 import (
+	"pdh/internal/core/assignees"
 	"context"
 	"errors"
 	"fmt"
@@ -341,13 +342,22 @@ func (h *Handler) loadUserPrivate(ctx context.Context, id string) userPrivate {
 
 // userResponsibilityRole: Rolle der Person im Vorgang (Alias der Tabelle).
 func userResponsibilityRole(alias string) string {
-	return `CASE WHEN ` + alias + `.assigned_to = $1::uuid THEN 'Zuständig' WHEN ` + alias + `.responsible_to = $1::uuid THEN 'Verantwortlich' ELSE 'Gruppe' END`
+	return `CASE WHEN ` + alias + `.assigned_to = $1::uuid` + userExtraAssignee(alias) + ` THEN 'Zuständig' WHEN ` + alias + `.responsible_to = $1::uuid THEN 'Verantwortlich' ELSE 'Gruppe' END`
 }
 
 // userResponsibilityWho: Person ist zugewiesen, verantwortlich oder Mitglied
 // der zugewiesenen Gruppe (Zuweisung, Leitstand, Broker).
 func userResponsibilityWho(alias string) string {
-	return `($1::uuid IN (` + alias + `.assigned_to, ` + alias + `.responsible_to) OR ` + alias + `.assigned_group_id IN (SELECT gm.group_id FROM user_group_members gm WHERE gm.user_id = $1::uuid))`
+	return `($1::uuid IN (` + alias + `.assigned_to, ` + alias + `.responsible_to)` + userExtraAssignee(alias) + ` OR ` + alias + `.assigned_group_id IN (SELECT gm.group_id FROM user_group_members gm WHERE gm.user_id = $1::uuid))`
+}
+
+// userExtraAssignee: weitere Zuständige (Alias f = Störung, t = Ticket; andere Arten haben eine Person).
+func userExtraAssignee(alias string) string {
+	ref := map[string]string{"f": assignees.Fault, "t": assignees.Ticket}[alias]
+	if ref == "" {
+		return ""
+	}
+	return ` OR ` + assignees.Cond(ref, alias, "$1::uuid")
 }
 
 // userResponsibilities: offene Vorgaenge, fuer die der Benutzer zustaendig,

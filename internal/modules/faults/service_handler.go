@@ -1,6 +1,7 @@
 package faults
 
 import (
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/feedtext"
 	"context"
 	"encoding/json"
@@ -73,9 +74,24 @@ func SetLinker(l *synclink.Linker) {
 }
 
 func (s *Service) Create(ctx context.Context, in *CreateFaultInput, userID string) (*Fault, error) {
+	var ids []string
+	if len(in.Assignees) > 0 {
+		var err error
+		if ids, err = assignees.Check(ctx, s.repo.db, in.Assignees); err != nil {
+			return nil, err
+		}
+		if len(ids) > 0 {
+			in.AssignedTo = &ids[0]
+		}
+	}
 	f := s.newFault(ctx, in, userID)
 	if err := s.repo.Create(ctx, f); err != nil {
 		return f, err
+	}
+	if len(ids) > 1 {
+		if _, err := assignees.Save(ctx, s.repo.db, assignees.Fault, f.ID, ids, userID); err != nil {
+			return f, err
+		}
 	}
 	s.AfterCreate(f)
 	return f, nil
@@ -134,7 +150,13 @@ func (s *Service) newFault(ctx context.Context, in *CreateFaultInput, userID str
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*Fault, error) {
-	return s.repo.GetByID(ctx, id)
+	f, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return f, err
+	}
+	m, err := assignees.Load(ctx, s.repo.db, assignees.Fault, []string{f.ID})
+	f.Assignees = m[f.ID]
+	return f, err
 }
 
 func (s *Service) List(ctx context.Context, status FaultStatus) ([]*Fault, error) {
@@ -479,7 +501,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	fault, err := h.svc.Create(r.Context(), &in, userID)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+		code := http.StatusInternalServerError
+		if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
+			code = http.StatusBadRequest
+		}
+		response.Error(w, code, err.Error())
 		return
 	}
 	response.JSON(w, http.StatusCreated, fault)

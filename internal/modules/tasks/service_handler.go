@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -23,6 +24,14 @@ func NewService(repo *Repository) *Service {
 }
 
 func (s *Service) Create(ctx context.Context, in *CreateTaskInput, userID string) (*Task, error) {
+	if len(in.AssignedToIDs) == 0 {
+		in.AssignedToIDs = in.Assignees
+	}
+	ids, err := assignees.Check(ctx, s.repo.db, in.AssignedToIDs)
+	if err != nil {
+		return nil, err
+	}
+	in.AssignedToIDs = ids
 	t := &Task{
 		Title: in.Title, Description: in.Description, Priority: in.Priority,
 		AssignedToIDs: in.AssignedToIDs, ResponsibleTo: in.ResponsibleTo, ProjectID: in.ProjectID,
@@ -59,6 +68,9 @@ func (s *Service) List(ctx context.Context, status Status, projectID string, una
 }
 
 func (s *Service) Update(ctx context.Context, id string, in *UpdateTaskInput) error {
+	if in.AssignedToIDs == nil {
+		in.AssignedToIDs = in.Assignees
+	}
 	if err := s.repo.Update(ctx, id, in); err != nil {
 		return err
 	}
@@ -145,7 +157,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	t, err := h.svc.Create(r.Context(), &in, uid(r))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Error(w, assigneeStatus(err), err.Error())
 		return
 	}
 	response.JSON(w, 201, t)
@@ -177,7 +189,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), &in); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Error(w, assigneeStatus(err), err.Error())
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
@@ -316,4 +328,12 @@ func (h *Handler) GetPartsUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, 200, usage)
+}
+
+// assigneeStatus: Eingabefehler der Zuständigen sind 400, sonst 500.
+func assigneeStatus(err error) int {
+	if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
 }

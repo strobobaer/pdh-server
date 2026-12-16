@@ -458,12 +458,11 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 	type src struct{ kind, table, open, url, people string }
 	srcs := []src{
 		{"maintenance", "maintenance_tasks", "t.status::text IN ('open', 'in_progress', 'pending')", "/maintenance/tasks/", calPeople},
-		{"ticket", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", calPeople},
-		{"fault", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", calPeople},
+		{"ticket", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", calAssignees("ticket")},
+		{"fault", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", calAssignees("fault")},
 		{"task", "tasks", "t.status IN ('open', 'in_progress', 'pending')", "/tasks/",
-			// Aufgaben haben mehrere Zuständige (task_assignees, Migration 062 – tasks.assigned_to gibt es
-			// nicht mehr); ohne Zuständige gilt die verantwortliche Person
-			"COALESCE(NULLIF(ARRAY(SELECT ta.user_id::text FROM task_assignees ta WHERE ta.task_id = t.id), '{}'), ARRAY_REMOVE(ARRAY[t.responsible_to::text], NULL))"},
+			// ohne Zuständige gilt die verantwortliche Person
+			calAssignees("task")},
 	}
 	refType := map[string]string{"maintenance": "maintenance_task", "ticket": "ticket", "fault": "fault", "task": "task"}
 	for _, s := range srcs {
@@ -796,4 +795,9 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 func (c calCell) Busy() bool { return c.Absence != nil || c.Shift != nil || len(c.Items) > 0 }
 
 // calPeople: zugewiesene Person, sonst die verantwortliche (Tickets, Störungen, Wartungen).
+// calAssignees: wie calPeople, mit allen Zuständigen (Tickets, Störungen, Aufgaben).
+func calAssignees(refType string) string {
+	return `COALESCE(NULLIF(ARRAY(SELECT ra.user_id::text FROM record_assignees ra WHERE ra.ref_type = '` + refType + `' AND ra.ref_id = t.id), '{}'), ARRAY_REMOVE(ARRAY[t.responsible_to::text], NULL))`
+}
+
 const calPeople = `COALESCE(NULLIF(ARRAY_REMOVE(ARRAY[t.assigned_to::text], NULL), '{}'), ARRAY_REMOVE(ARRAY[t.responsible_to::text], NULL))`

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"strconv"
 	"strings"
 	"time"
@@ -417,9 +418,9 @@ func (d *copilotData) getRecord(ctx context.Context, typ, id string) (string, er
 		coalesce((SELECT first_name||' '||last_name FROM users WHERE id = r.responsible_to),''),
 		coalesce((SELECT first_name||' '||last_name FROM users WHERE id = r.created_by),''), %s %s
 		FROM %s r WHERE r.id = $1::uuid`, k.TitleCol, prio, assetPathExpr("r.infrastructure_id"), due, extra, k.Table)
-	if k.Key == "task" { // Aufgaben: Zugewiesene stehen in task_assignees
+	if assignees.Supported(k.Key) { // alle Zuständigen, erste Person zuerst
 		q = strings.Replace(q, "(SELECT first_name||' '||last_name FROM users WHERE id = r.assigned_to)",
-			"(SELECT string_agg(u.first_name||' '||u.last_name, ', ') FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = r.id)", 1)
+			"(SELECT string_agg(u.first_name||' '||u.last_name, ', ' ORDER BY ra.position) FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = '"+k.Key+"' AND ra.ref_id = r.id)", 1)
 	}
 	if err := d.h.db.QueryRow(ctx, q, id).Scan(&title, &desc, &status, &pr, &asset, &created, &assigned, &responsible, &creator, &dueS, &res, &cause); err != nil {
 		return "", fmt.Errorf("nicht gefunden: %w", err)
@@ -513,6 +514,9 @@ func (d *copilotData) listRecords(ctx context.Context, typ, status, asset string
 			cond += fmt.Sprintf(" OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id AND ta.user_id = $%d::uuid)", n)
 		} else {
 			cond += fmt.Sprintf(" OR r.assigned_to = $%d::uuid", n)
+			if assignees.Supported(k.Key) {
+				cond += " OR " + assignees.Cond(k.Key, "r", fmt.Sprintf("$%d::uuid", n))
+			}
 		}
 		w += " AND (" + cond + ")"
 	}
