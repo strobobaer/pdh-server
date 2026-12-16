@@ -1,4 +1,4 @@
--- 357_milestone_auto.up.sql
+-- 355_milestone_auto.up.sql
 -- Meilensteine Paket 2: „erreicht, sobald alle verknüpften Aufgaben erledigt sind“ (je Meilenstein
 -- auto_from_tasks). Eine Regel in der Datenbank, weil Aufgaben auf vielen Wegen erledigt und wieder
 -- geöffnet werden (Seite, Board, Leitstand, Terminal, App, Verknüpfungen, Tageslauf); sie läuft in

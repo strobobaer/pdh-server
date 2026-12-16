@@ -670,7 +670,7 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, "Das Erreichtdatum ist kein gültiges Datum.", false)
 		return
 	}
-	// Automatik: „erreicht“ setzt und nimmt allein die Datenbank (Migration 357)
+	// Automatik: „erreicht“ setzt und nimmt allein die Datenbank (Migration 355)
 	if m.AutoActive && (act == "reach" || act == "reopen" || (m.State == msReached && (act == "risk" || act == "open"))) {
 		h.msReply(w, r, id, "Dieser Meilenstein wird automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind. Stelle ihn sonst bei den verknüpften Aufgaben auf Handbetrieb um.", false)
 		return
@@ -711,7 +711,7 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if act == "forecast" || act == "risk" || act == "open" {
 		// nur solange offen und ohne Erreichtdatum: ein gleichzeitig von der Datenbank gesetztes
-		// „erreicht“ (Migration 357) darf nicht überschrieben werden. „forecast“ lässt den Status stehen.
+		// „erreicht“ (Migration 355) darf nicht überschrieben werden. „forecast“ lässt den Status stehen.
 		newStatus := status
 		if act == "forecast" {
 			newStatus = ""

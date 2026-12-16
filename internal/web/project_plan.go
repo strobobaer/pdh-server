@@ -12,7 +12,7 @@ import (
 	"pdh/pkg/database"
 )
 
-// Zeitplan am Projekt und Verknüpfung Meilenstein ↔ Aufgaben (Meilensteine Paket 2, Migration 357).
+// Zeitplan am Projekt und Verknüpfung Meilenstein ↔ Aufgaben (Meilensteine Paket 2, Migration 355).
 //
 // Der Zeitplan nutzt die Bausteine des Widgets „Projekt-Zeitstrahl“ (project_timeline.go, pdh-mstl.js):
 // Monatsmarken, Raute in Statusfarbe, Info-Fenster; dazu Aufgabenbalken und die Marke des geplanten

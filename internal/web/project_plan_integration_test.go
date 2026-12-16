@@ -1,6 +1,6 @@
 //go:build integration
 
-// Meilensteine Paket 2: Verknüpfung mit Aufgaben, Automatik in der Datenbank (Migration 357), Zeitplan
+// Meilensteine Paket 2: Verknüpfung mit Aufgaben, Automatik in der Datenbank (Migration 355), Zeitplan
 // und dessen Rechte, Sicht und Bau-Sperre.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run TestMilestoneAuto\|TestProjectPlan ./internal/web/
 package web

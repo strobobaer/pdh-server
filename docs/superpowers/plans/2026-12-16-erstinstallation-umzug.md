@@ -27,15 +27,32 @@ Netzlaufwerk für die Sicherung auf einem anderen Gerät.
 Nextcloud enthält nach Angabe des Anwenders nur Daten aus dem PDH. Sie wird
 **neu eingerichtet, nicht umgezogen**.
 
-**Apps:** Vorher auf 202 die Liste holen und im Assistenten bei
-„Nextcloud-Apps“ eintragen (ohne Angabe nur `calendar contacts deck`):
+**Apps:** Im Assistenten bei „Nextcloud-Apps“ diese Zeile eintragen (Stand
+der Liste von 202 am 16.12.2026, ohne die ohnehin mitgelieferten):
 
-```bash
-sudo -u www-data php /var/www/nextcloud/occ app:list
+```text
+calendar contacts deck pdh admin_audit files_external twofactor_totp twofactor_webauthn admincockpit analytics analytics_sourcepack announcementcenter assistant claudebot collectives cookbook event_update_notification external files_3dmodelviewer files_accesscontrol files_automatedtagging files_confidential files_lock files_retention flow_notifications forms forum groupfolders guests integration_github integration_tmdb interfonts ktec_talkbot learning mail mcp music n8n_sync notes office passwords recognize richdocuments richdocumentscode spreed tables webforms whiteboard workflow_pdf_converter
 ```
 
-Die Einstellungen der Apps (z. B. Microsoft-Anmeldung `user_oidc`, externe
-Speicher) ziehen nicht mit und werden neu eingerichtet.
+- Eine App, die es im App-Store nicht oder noch nicht für diese
+  Nextcloud-Version gibt, wird mit `WARN App '…' could not be installed`
+  übersprungen; die Installation läuft weiter. Diese Zeilen notieren.
+- Bewusst nicht in der Zeile: `files_antivirus` (braucht einen eingerichteten
+  Virenscanner, sonst scheitern Uploads) und `user_saml` (Anmeldung erst
+  einrichten, dann die App). Bei Bedarf später nachholen.
+- In den Apps ist auf 202 noch nichts gespeichert (Angabe des Anwenders vom
+  16.12.2026) – es muss nichts exportiert werden.
+- Die Einstellungen der Apps (z. B. externe Speicher, Office-Server,
+  Gruppenordner) werden neu eingerichtet.
+- Nach der Installation die Adresse der App `pdh` setzen (sonst zeigt sie auf
+  die alte):
+
+  ```bash
+  sudo bash /opt/pdh-server/scripts/configure-pdh-nextcloud-sso.sh --pdh-public-url https://<neue-PDH-Adresse>
+  ```
+
+  Erwartet: am Ende „SSO secret configured for PDH and Nextcloud app“. Nach dem
+  Wiederherstellen und dem Einrichten der neuen Domain ausführen.
 
 ## 3. Installation
 
@@ -138,7 +155,11 @@ Arbeitszeiten beachten).
 4. Prüfliste abhaken.
 5. Auf der VM Cloudflare mit neuem Token und neuer Domain einrichten,
    Adressen und Mail prüfen, Netzlaufwerk und Sicherung einschalten,
-   Abgleich testen und scharf schalten.
+   Abgleich testen und scharf schalten. Danach den SSO-Befehl für die App
+   `pdh` aus Abschnitt 2 ausführen und in Nextcloud die PDH-Seite öffnen (sie
+   sehen nur Mitglieder der Gruppe `pdh`). Meldet das PDH „invalid sso
+   signature“, unter Server-Einstellungen den „SSO-Schlüssel“ prüfen: Ein aus
+   202 mitgebrachter Wert in der Datenbank geht vor.
 6. Nextcloud: neue Einrichtung prüfen; ob Ordner, Kalender und Deck-Karten neu
    entstehen, ist noch offen (das PDH kennt die Kennungen der alten).
 7. Geräte umstellen: PDH-App, Terminals, Nextcloud-Clients, QR-Codes und

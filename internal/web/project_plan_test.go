@@ -35,7 +35,7 @@ func TestPlanWindowAndTaskState(t *testing.T) {
 }
 
 // Das Erreichtdatum setzen nur der Statusweg (milestones.go, von Hand) und die Datenbankregel
-// (Migration 357); die Verknüpfungen schreibt nur project_plan.go.
+// (Migration 355); die Verknüpfungen schreibt nur project_plan.go.
 func TestMilestoneSingleWriter(t *testing.T) {
 	files, err := filepath.Glob("../*/*.go")
 	if err != nil {
