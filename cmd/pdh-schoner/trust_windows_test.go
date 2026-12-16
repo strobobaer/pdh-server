@@ -21,9 +21,11 @@ import (
 // Die Tests prüfen den Widerruf nur aus dem Zwischenspeicher von Windows: keine Verbindung zu anderen Rechnern.
 func offlineTrust(t *testing.T) {
 	t.Helper()
-	old := revocationOnline
+	old, oldDir := revocationOnline, revocationDir
 	revocationOnline = false
-	t.Cleanup(func() { revocationOnline = old })
+	dir := t.TempDir()
+	revocationDir = func() string { return dir }
+	t.Cleanup(func() { revocationOnline, revocationDir = old, oldDir })
 }
 
 // webView2Runtime: msedgewebview2.exe der installierten WebView2-Laufzeit (Pfad und Version aus der Registrierung,
@@ -112,6 +114,17 @@ func TestVerifySameSigner(t *testing.T) {
 	dir := t.TempDir()
 	own := copyTo(t, wv, filepath.Join(dir, "eigen.scr"))
 	cand := copyTo(t, wv, filepath.Join(dir, "eigen.scr.neu"))
+	// Variante A: ohne Online-Prüfung (hier nur Zwischenspeicher) und ohne Vermerk wird nicht eingesetzt, nicht endgültig
+	if err := verifySameSigner(own, cand); !errors.Is(err, errRevocationStale) || isFinal(err) {
+		t.Fatalf("ohne Online-Prüfung des Widerrufs: %v endgültig=%v", err, isFinal(err))
+	}
+	wt0, err := signedBy(wv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := noteRevocationChecked(revocationDir(), wt0, time.Now().Add(-29*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	if err := verifySameSigner(own, cand); err != nil {
 		t.Fatalf("gleicher Unterzeichner: %v", err)
 	}
@@ -257,7 +270,14 @@ func TestStageAndApplySigned(t *testing.T) {
 	if applied, err := applyStaged(target); applied || err == nil || exists(target+newSuffix) {
 		t.Fatalf("unsignierte .neu: %v %v", applied, err)
 	}
-	// richtig: bereitlegen, beim nächsten Start tauschen
+	// richtig: bereitlegen, beim nächsten Start tauschen (Widerruf vor 10 Tagen online geprüft – Variante A)
+	wt, err := signedBy(wv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := noteRevocationChecked(revocationDir(), wt, time.Now().Add(-10*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	if err := stageUpdate(target, bytes.NewReader(data), hex.EncodeToString(sum[:]), int64(len(data)), verify); err != nil {
 		t.Fatal(err)
 	}

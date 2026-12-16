@@ -197,28 +197,34 @@ func (h *heldFile) moveTo(target string, replace bool) error {
 // Signatur ohne Widerruf – ein zurückgezogenes Zertifikat, eine ungültige Kette, eine veränderte Datei, ein
 // Zeitlimit oder jeder andere Fehler nie.
 func signedBy(path string) (thumbprint string, err error) {
+	r, err := signedByResult(path)
+	return r.thumb, err
+}
+
+func signedByResult(path string) (trustResult, error) {
 	h, err := openForCheck(path)
 	if err != nil {
-		return "", err
+		return trustResult{}, err
 	}
 	return trustWithin(h, path, revocationOnline, trustTimeout)
 }
 
 // verifySameSigner: nur, wenn own UND candidate gültig signiert sind und denselben Unterzeichner haben. Eine
-// unsignierte eigene Datei (Entwicklerbau) lässt nie ein Update zu.
+// unsignierte eigene Datei (Entwicklerbau) lässt nie ein Update zu. War der Widerruf nicht prüfbar, entscheidet
+// revocationGate (höchstens 30 Tage alte Online-Prüfung desselben Zertifikats, sonst später erneut).
 func verifySameSigner(own, candidate string) error {
-	o, err := signedBy(own)
+	o, err := signedByResult(own)
 	if err != nil {
 		return fmt.Errorf("eigene Programmdatei: %w", err)
 	}
-	c, err := signedBy(candidate)
+	c, err := signedByResult(candidate)
 	if err != nil {
 		return candidateTrustErr(err)
 	}
-	if o != c {
+	if o.thumb != c.thumb {
 		return final(errors.New("neue Programmdatei von einem anderen Zertifikat signiert"))
 	}
-	return nil
+	return revocationGateFor(o, c)
 }
 
 // candidateTrustErr: Fehler der Signaturprüfung an der NEUEN Datei. Endgültig (vermerkt) nur, was an der Datei selbst
@@ -254,30 +260,44 @@ func verifyHeldSigner(own string, cand *heldFile) error {
 	if err != nil {
 		return candidateTrustErr(err)
 	}
-	if o != c {
+	if o.thumb != c.thumb {
 		return final(errors.New("neue Programmdatei von einem anderen Zertifikat signiert"))
 	}
-	return nil
+	return revocationGateFor(o, c)
+}
+
+// trustResult: Fingerabdruck des Unterzeichners und ob der Widerruf in dieser Prüfung eindeutig online geprüft wurde
+// (nicht nur aus dem Zwischenspeicher, nicht „nicht prüfbar“).
+type trustResult struct {
+	thumb            string
+	revocationOnline bool
+	noRevocationInfo bool
+}
+
+// revocationGateFor: Regel nach der Prüfung beider Dateien mit demselben Unterzeichner.
+func revocationGateFor(o, c trustResult) error {
+	return revocationGate(revocationDir(), c.thumb, o.revocationOnline || c.revocationOnline,
+		o.noRevocationInfo && c.noRevocationInfo, time.Now())
 }
 
 // trustWithin führt trustOf im Hintergrund aus und gibt nach timeout auf (verschließend: kein Ergebnis = ungültig).
 // Das Handle gehört danach der Prüfung, sie schließt es selbst.
-func trustWithin(h *heldFile, path string, online bool, timeout time.Duration) (string, error) {
+func trustWithin(h *heldFile, path string, online bool, timeout time.Duration) (trustResult, error) {
 	type result struct {
-		thumb string
-		err   error
+		r   trustResult
+		err error
 	}
 	ch := make(chan result, 1)
 	go func() {
 		defer h.Close()
-		t, err := trustOf(windows.Handle(h.f.Fd()), path, online)
-		ch <- result{t, err}
+		r, err := trustOf(windows.Handle(h.f.Fd()), path, online)
+		ch <- result{r, err}
 	}()
 	select {
 	case r := <-ch:
-		return r.thumb, r.err
+		return r.r, r.err
 	case <-time.After(timeout):
-		return "", errTrustTimeout
+		return trustResult{}, errTrustTimeout
 	}
 }
 
@@ -321,27 +341,32 @@ func trustError(err error) error {
 
 // trustOf: Widerruf der ganzen Kette (ohne Wurzel); online nur mit online, sonst nur aus dem Zwischenspeicher. Ist
 // der Widerruf nicht prüfbar, ein zweiter Lauf ohne Widerruf (Kette und Signatur weiter voll geprüft).
-func trustOf(h windows.Handle, path string, online bool) (string, error) {
-	thumb, err := verifyTrust(h, path, true, online)
+// revChecked: der Widerruf wurde in diesem Lauf geprüft (nicht „nicht prüfbar“).
+// noRevInfo: das Zertifikat des Unterzeichners nennt weder Sperrliste noch OCSP (selbst ausgestellt, z. B. vom PDH) –
+// für es ist die Widerrufsprüfung nicht anwendbar.
+func trustOf(h windows.Handle, path string, online bool) (r trustResult, err error) {
+	der, err := verifyTrust(h, path, true, online)
+	revChecked := err == nil
 	if err != nil && revocationUnknown(err) {
 		logf("Widerruf des Zertifikats nicht prüfbar – Signatur ohne Widerruf geprüft")
-		thumb, err = verifyTrust(h, path, false, online)
+		der, err = verifyTrust(h, path, false, online)
 	}
 	if err != nil {
-		return "", trustError(err)
+		return trustResult{}, trustError(err)
 	}
-	return thumb, nil
+	return trustResult{thumb: thumbprintOf(der), revocationOnline: revChecked && online,
+		noRevocationInfo: !certHasRevocationInfo(der)}, nil
 }
 
 // verifyTrust: ein Aufruf von WinVerifyTrust über das Handle (die Datei wird nicht erneut über den Pfad geöffnet),
-// Fingerabdruck des Unterzeichners aus den Zustandsdaten, danach immer WTD_STATEACTION_CLOSE.
-func verifyTrust(h windows.Handle, path string, revoke, online bool) (string, error) {
+// Zertifikat des Unterzeichners aus den Zustandsdaten, danach immer WTD_STATEACTION_CLOSE.
+func verifyTrust(h windows.Handle, path string, revoke, online bool) ([]byte, error) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if _, err := windows.Seek(h, 0, 0); err != nil {
-		return "", err
+		return nil, err
 	}
 	fi := &windows.WinTrustFileInfo{FilePath: p, File: h}
 	fi.Size = uint32(unsafe.Sizeof(*fi))
@@ -373,29 +398,39 @@ func verifyTrust(h windows.Handle, path string, revoke, online bool) (string, er
 		runtime.KeepAlive(p)
 	}()
 	if verr != nil {
-		return "", verr
+		return nil, verr
 	}
-	return signerThumbprint(d.StateData)
+	return signerCertDER(d.StateData)
 }
 
 // signerThumbprint: Zertifikat des ersten Unterzeichners aus den Zustandsdaten von WinVerifyTrust
 // (WTHelperProvDataFromStateData → WTHelperGetProvSignerFromChain → WTHelperGetProvCertFromChain, Index 0 =
 // Unterzeichner selbst), SHA-256 über dessen DER-Kodierung.
 func signerThumbprint(state windows.Handle) (string, error) {
+	der, err := signerCertDER(state)
+	if err != nil {
+		return "", err
+	}
+	return thumbprintOf(der), nil
+}
+
+// signerCertDER: Kopie der DER-Kodierung des Unterzeichner-Zertifikats (gültig nur bis WTD_STATEACTION_CLOSE, deshalb
+// kopiert).
+func signerCertDER(state windows.Handle) ([]byte, error) {
 	if state == 0 {
-		return "", errors.New("keine Zustandsdaten der Prüfung")
+		return nil, errors.New("keine Zustandsdaten der Prüfung")
 	}
 	prov, _, _ := procWTHelperProvDataFromState.Call(uintptr(state))
 	if prov == 0 {
-		return "", errors.New("Unterzeichner nicht lesbar")
+		return nil, errors.New("Unterzeichner nicht lesbar")
 	}
 	sgnr, _, _ := procWTHelperGetProvSignerFromChn.Call(prov, 0, 0, 0)
 	if sgnr == 0 {
-		return "", errors.New("Unterzeichner nicht lesbar")
+		return nil, errors.New("Unterzeichner nicht lesbar")
 	}
 	pc, _, _ := procWTHelperGetProvCertFromChain.Call(sgnr, 0)
 	if pc == 0 {
-		return "", errors.New("Zertifikat des Unterzeichners nicht lesbar")
+		return nil, errors.New("Zertifikat des Unterzeichners nicht lesbar")
 	}
 	type provCert struct { // Anfang von CRYPT_PROVIDER_CERT
 		Size uint32
@@ -404,8 +439,12 @@ func signerThumbprint(state windows.Handle) (string, error) {
 	c := *(**provCert)(unsafe.Pointer(&pc))
 	if c.Size < uint32(unsafe.Sizeof(provCert{})) || c.Cert == nil || c.Cert.EncodedCert == nil ||
 		c.Cert.Length == 0 || c.Cert.Length > 1<<20 {
-		return "", errors.New("Zertifikat des Unterzeichners nicht lesbar")
+		return nil, errors.New("Zertifikat des Unterzeichners nicht lesbar")
 	}
-	sum := sha256.Sum256(unsafe.Slice(c.Cert.EncodedCert, c.Cert.Length))
-	return strings.ToUpper(hex.EncodeToString(sum[:])), nil
+	return append([]byte(nil), unsafe.Slice(c.Cert.EncodedCert, c.Cert.Length)...), nil
+}
+
+func thumbprintOf(der []byte) string {
+	sum := sha256.Sum256(der)
+	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
