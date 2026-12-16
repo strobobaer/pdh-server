@@ -53,8 +53,7 @@ var ssoGUIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4
 // ssoProvider ist eine Zeile aus sso_providers (Secret entschlüsselt, bei Entra aus den Server-Einstellungen).
 type ssoProvider struct {
 	ID, Kind, Label, Issuer, TenantGUID, ClientID, ClientSecret, Scopes string
-	EmailMatch, PromptLogin, RPLogout, Enabled                          bool
-	EmailDomains                                                        string
+	PromptLogin, RPLogout, Enabled                                      bool
 	Sort, Rev                                                           int
 	CheckedAt                                                           *time.Time
 	CheckedFP                                                           string
@@ -103,14 +102,14 @@ func (h *Handler) ssoChecked(p ssoProvider) bool {
 	return p.CheckedAt != nil && p.CheckedFP != "" && p.CheckedFP == h.ssoFingerprint(p)
 }
 
-const ssoProviderCols = `id::text, kind, label, issuer, tenant_guid, client_id, client_secret, scopes, email_match,
-	email_domains, prompt_login, rp_logout, enabled, sort, checked_at, checked_fp, rev`
+const ssoProviderCols = `id::text, kind, label, issuer, tenant_guid, client_id, client_secret, scopes,
+	prompt_login, rp_logout, enabled, sort, checked_at, checked_fp, rev`
 
 func (h *Handler) ssoScan(row interface{ Scan(...any) error }) (ssoProvider, error) {
 	var p ssoProvider
 	var secret string
-	if err := row.Scan(&p.ID, &p.Kind, &p.Label, &p.Issuer, &p.TenantGUID, &p.ClientID, &secret, &p.Scopes, &p.EmailMatch,
-		&p.EmailDomains, &p.PromptLogin, &p.RPLogout, &p.Enabled, &p.Sort, &p.CheckedAt, &p.CheckedFP, &p.Rev); err != nil {
+	if err := row.Scan(&p.ID, &p.Kind, &p.Label, &p.Issuer, &p.TenantGUID, &p.ClientID, &secret, &p.Scopes,
+		&p.PromptLogin, &p.RPLogout, &p.Enabled, &p.Sort, &p.CheckedAt, &p.CheckedFP, &p.Rev); err != nil {
 		return p, err
 	}
 	if secret != "" {
@@ -362,8 +361,9 @@ func ssoClient() *http.Client {
 			if len(via) >= 3 {
 				return errors.New("zu viele weiterleitungen")
 			}
-			if len(via) > 0 && via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
-				return errors.New("weiterleitung auf http")
+			// Keine Weiterleitung auf einen anderen Host oder ein anderes Schema (Aussteller, Schlüssel, Token, Graph).
+			if len(via) > 0 && (!strings.EqualFold(req.URL.Host, via[0].URL.Host) || req.URL.Scheme != via[0].URL.Scheme || req.URL.Scheme != "https" && !ssoPrivateHost(req.URL.Hostname())) {
+				return errSSOBlockedTarget
 			}
 			return nil
 		},
@@ -388,16 +388,24 @@ type ssoDiscovery struct {
 
 // ssoFetchError trennt Verbindungsfehler und 5xx (Ausfall des Anbieters) von allem anderen.
 type ssoFetchError struct {
-	Outage bool
+	Outage bool // Verbindungsfehler (zählt für den Ausfall)
+	Status int  // HTTP-Status der Antwort, wenn es eine gab
 	Msg    string
 }
 
 func (e *ssoFetchError) Error() string { return e.Msg }
 
-// ssoIsOutage: Verbindungsfehler oder HTTP 5xx – nur das zählt für den Ausfall (F3).
+// ssoIsOutage: ein Verbindungsfehler – nur das zählt allein für den Ausfall (F3). HTTP 5xx zählt erst, wenn
+// auch der Schlüsselsatz so antwortet (ssoProbe).
 func ssoIsOutage(err error) bool {
 	var fe *ssoFetchError
 	return errors.As(err, &fe) && fe.Outage
+}
+
+// ssoIsUnavailable: für die Meldung an die Person – Verbindungsfehler oder HTTP 5xx.
+func ssoIsUnavailable(err error) bool {
+	var fe *ssoFetchError
+	return errors.As(err, &fe) && (fe.Outage || fe.Status >= 500)
 }
 
 // ssoFetchDiscovery lädt <issuer>/.well-known/openid-configuration.
@@ -414,10 +422,10 @@ func ssoFetchDiscovery(ctx context.Context, issuer string) (*ssoDiscovery, error
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 500 {
-		return nil, &ssoFetchError{Outage: true, Msg: fmt.Sprintf("anbieter meldet http %d", resp.StatusCode)}
+		return nil, &ssoFetchError{Status: resp.StatusCode, Msg: fmt.Sprintf("anbieter meldet http %d", resp.StatusCode)}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, &ssoFetchError{Msg: fmt.Sprintf("discovery liefert http %d", resp.StatusCode)}
+		return nil, &ssoFetchError{Status: resp.StatusCode, Msg: fmt.Sprintf("discovery liefert http %d", resp.StatusCode)}
 	}
 	var d ssoDiscovery
 	if err := json.NewDecoder(resp.Body).Decode(&d); err != nil {
@@ -429,13 +437,11 @@ func ssoFetchDiscovery(ctx context.Context, issuer string) (*ssoDiscovery, error
 	return &d, nil
 }
 
-// ssoNetworkErr: Netz-, DNS-, Verbindungs- oder Zeitfehler (nicht: verbotenes Ziel, Zertifikatsprüfung bleibt Fehler anderer Art).
+// ssoNetworkErr: nur ein echter Verbindungsfehler zählt für den Ausfall – TCP verweigert oder Zeitüberschreitung,
+// DNS-Zeitüberschreitung. Nicht: verbotenes Ziel, Zertifikats- und TLS-Fehler (auch Alarme der Gegenstelle,
+// „remote error“), NXDOMAIN, Weiterleitungs- und Protokollfehler.
 func ssoNetworkErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	// Kein Ausfall: verbotenes Ziel, Zertifikats- und TLS-Fehler, Weiterleitungs- und Protokollfehler.
-	if errors.Is(err, errSSOBlockedTarget) {
+	if err == nil || errors.Is(err, errSSOBlockedTarget) {
 		return false
 	}
 	var cv *tls.CertificateVerificationError
@@ -446,22 +452,23 @@ func ssoNetworkErr(err error) bool {
 	if errors.As(err, &cv) || errors.As(err, &ua) || errors.As(err, &hn) || errors.As(err, &ci) || errors.As(err, &rh) {
 		return false
 	}
-	if errors.Is(err, errSSONoConnect) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) ||
-		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+	if errors.Is(err, errSSONoConnect) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) {
 		return true
 	}
 	var de *net.DNSError
 	if errors.As(err, &de) {
-		return true
+		return de.IsTimeout // NXDOMAIN und „nicht gefunden“ sind kein Ausfall
 	}
 	var op *net.OpError
 	if errors.As(err, &op) {
-		return true
+		if op.Op == "remote error" { // Alarm der Gegenstelle (TLS) – sie antwortet ja
+			return false
+		}
+		return op.Op == "dial" || op.Timeout()
 	}
 	var ne net.Error
 	return errors.As(err, &ne) && ne.Timeout()
 }
-
 var (
 	errSSOBlockedTarget = errors.New("ziel nicht erlaubt")
 	errSSONoConnect     = errors.New("keine verbindung")

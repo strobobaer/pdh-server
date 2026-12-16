@@ -10,8 +10,6 @@ CREATE TABLE IF NOT EXISTS sso_providers (
     client_id      text NOT NULL DEFAULT '',
     client_secret  text NOT NULL DEFAULT '',
     scopes         text NOT NULL DEFAULT 'openid profile email',
-    email_match    boolean NOT NULL DEFAULT false,
-    email_domains  text NOT NULL DEFAULT '',
     prompt_login   boolean NOT NULL DEFAULT true,
     rp_logout      boolean NOT NULL DEFAULT false,
     enabled        boolean NOT NULL DEFAULT false,
@@ -31,13 +29,27 @@ CREATE TABLE IF NOT EXISTS sso_identities (
     issuer         text NOT NULL,
     subject        text NOT NULL,
     user_id        uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    bound_via      text NOT NULL CHECK (bound_via IN ('email','self')),
-    email_at_bind  text NOT NULL DEFAULT '',
+    bound_via      text NOT NULL CHECK (bound_via IN ('expected','self')), -- vorgemerkte Kennung (Administrator) oder selbst verbunden
     display_name   text NOT NULL DEFAULT '',
     created_at     timestamptz NOT NULL DEFAULT now(),
     last_login_at  timestamptz,
     UNIQUE (issuer, subject),
     UNIQUE (provider_id, user_id)
+);
+
+-- Vormerkung: Ein Administrator trägt am Benutzer die erwartete Kennung ein (keine Zuordnung über E-Mail, UPN oder Graph-Mail).
+-- Die erste Anmeldung mit genau dieser Kennung bindet das Konto einmalig; danach gilt nur die feste Bindung (issuer + sub),
+-- die Vormerkung wird gelöscht. Sie gilt nur für den Anbieter, für den sie angelegt wurde.
+CREATE TABLE IF NOT EXISTS sso_expected (
+    id          uuid PRIMARY KEY DEFAULT pdh_uuid_v7(),
+    provider_id uuid NOT NULL REFERENCES sso_providers(id) ON DELETE CASCADE,
+    user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind        text NOT NULL CHECK (kind IN ('oid','upn','sub','email')),
+    value       text NOT NULL CHECK (value <> ''),
+    created_by  uuid REFERENCES users(id) ON DELETE SET NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (provider_id, user_id),
+    UNIQUE (provider_id, kind, value)
 );
 
 -- Verbrauchte Start-Links aus Nextcloud (einmalig je Signatur, bis zum Ablauf).

@@ -4332,16 +4332,22 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if role != currentUser.Role {
-		if all, _ := h.rbac.Scope(currentUser.ID, string(role), permSSO); !all && !h.ssoRightsGuard(w, ctx, currentUser.ID, "") {
-			return // „Nur SSO“: die letzte Ausnahme mit system.sso behält ihre Rechte
-		}
-	}
-
 	oldEmail, wasSystem := currentUser.Email, currentUser.IsSystemUser
 	if (r.FormValue("is_system_user") == "on") != wasSystem && !h.ssoSystemUserMayChange(r) { // schaltet SSO für das Konto ein oder aus (nur bei „Nur SSO“ gesperrt)
 		http.Error(w, "Die Systembenutzer-Eigenschaft ändert nur, wer die Anmeldung per SSO einrichten darf", http.StatusForbidden)
 		return
+	}
+	// „Nur SSO“: Rollen- oder Systembenutzer-Wechsel darf den letzten anmeldbaren Inhaber von system.sso nicht entfernen.
+	if toSystem := r.FormValue("is_system_user") == "on"; role != currentUser.Role || toSystem && !wasSystem {
+		mod := ssoMod{NewRole: map[string]string{currentUser.ID: string(role)}}
+		if toSystem {
+			mod.DropUser = currentUser.ID
+		}
+		release, ok := h.ssoHolderGuard(w, ctx, mod)
+		if !ok {
+			return
+		}
+		defer release()
 	}
 	common(currentUser, managerID)
 	currentUser.Role = role
@@ -4422,10 +4428,11 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung, diesen Benutzer zu deaktivieren", http.StatusForbidden)
 		return
 	}
-	if h.ssoLastExemptHolder(r.Context(), id) { // „Nur SSO“: die letzte Ausnahme mit dem Recht bleibt aktiv
-		http.Error(w, ssoAdminMsgs["lastexempt"], http.StatusConflict)
+	release, ok := h.ssoHolderGuard(w, r.Context(), ssoMod{DropUser: id}) // „Nur SSO“: der letzte anmeldbare Inhaber bleibt
+	if !ok {
 		return
 	}
+	defer release()
 	if err := h.users.Deactivate(r.Context(), id, target.Role); errors.Is(err, users.ErrRoleChanged) {
 		http.Error(w, "Der Benutzer wurde inzwischen geändert. Bitte neu laden.", http.StatusConflict)
 		return
@@ -4462,9 +4469,11 @@ func (h *Handler) UserRoleWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if newRole != u.Role {
-		if all, _ := h.rbac.Scope(u.ID, string(newRole), permSSO); !all && !h.ssoRightsGuard(w, r.Context(), u.ID, "") {
-			return // „Nur SSO“: die letzte Ausnahme mit system.sso behält ihre Rechte
+		release, ok := h.ssoHolderGuard(w, r.Context(), ssoMod{NewRole: map[string]string{u.ID: string(newRole)}})
+		if !ok {
+			return
 		}
+		defer release()
 	}
 	u.Role = newRole
 	h.users.Update(r.Context(), u)
@@ -4697,9 +4706,11 @@ func (h *Handler) RoleDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung, diese Rolle zu löschen", http.StatusForbidden)
 		return
 	}
-	if !h.ssoRightsGuard(w, r.Context(), "", role.Key) { // „Nur SSO“: nicht die Rolle der letzten Ausnahme
+	release, ok := h.ssoHolderGuard(w, r.Context(), ssoMod{RoleKey: role.Key, RoleDropAll: true}) // „Nur SSO“: der letzte anmeldbare Inhaber bleibt
+	if !ok {
 		return
 	}
+	defer release()
 	h.rbac.DeleteRole(r.Context(), id)
 	http.Redirect(w, r, "/admin/roles", http.StatusFound)
 }
@@ -4738,8 +4749,12 @@ func (h *Handler) RoleMatrixWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Du kannst nur Rechte vergeben, die du selbst hast – und nur in deinen Abteilungen", http.StatusForbidden)
 		return
 	}
-	if key == permSSO && (!granted || dept != "") && !h.ssoRightsGuard(w, r.Context(), "", role.Key) {
-		return // „Nur SSO“: der Rolle der letzten Ausnahme bleibt system.sso überall
+	if (key == permSSO || key == "system.admin") && (!granted || dept != "") { // „Nur SSO“: system.sso überall bleibt bei einem anmeldbaren Inhaber
+		release, ok := h.ssoHolderGuard(w, r.Context(), ssoMod{RoleKey: role.Key, RoleDropSSO: key == permSSO, RoleDropAdm: key == "system.admin"})
+		if !ok {
+			return
+		}
+		defer release()
 	}
 	if granted {
 		// Abteilung: "" = in allen Abteilungen

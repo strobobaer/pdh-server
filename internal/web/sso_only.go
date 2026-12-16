@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"strconv"
@@ -58,7 +59,16 @@ func (h *Handler) ssoOnlyFlag(ctx context.Context) bool {
 	if ssoEnvOff() || h.db == nil {
 		return false
 	}
-	return h.appSetting(ctx, ssoSettingOnly, "0") == "1"
+	// Fail-closed: Lässt sich der Schalter nicht lesen (Datenbankfehler), gilt er als AN. Nur „nicht gesetzt“ heißt aus.
+	var v string
+	if err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, ssoSettingOnly).Scan(&v); err != nil {
+		if isNoRows(err) {
+			return false
+		}
+		componentLog("sso").Error().Err(err).Msg("sso: schalter „nur sso“ nicht lesbar – gilt als eingeschaltet")
+		return true
+	}
+	return v == "1"
 }
 
 // ssoOutageEnabled: „Kennwort bei Ausfall des Anbieters öffnen“ (Vorgabe an).
@@ -79,8 +89,10 @@ func (h *Handler) ssoOnly(ctx context.Context) bool {
 	}
 	// Fail-closed: Lese- oder Entschlüsselungsfehler der Anbieter und ein fehlender Anbieter öffnen nie still.
 	// Geöffnet wird nur durch einen echten, vom Prüflauf erkannten Ausfall; sonst helfen die Ausnahmen oder PDH_AUTH_SSO_ONLY=off.
-	if !h.ssoOutageOpen(ctx) && len(h.ssoOffered(ctx)) == 0 {
+	// Ein offener Ausfall-Merker gilt nur, solange noch ein Anbieter angeboten wird; sonst bleibt das Kennwort zu.
+	if len(h.ssoOffered(ctx)) == 0 {
 		componentLog("sso").Error().Msg("sso: „Nur SSO“ ist an, aber kein Anbieter ist nutzbar (nicht lesbar, nicht entschlüsselbar oder abgeschaltet) – Kennwort bleibt gesperrt, nur Ausnahmen kommen herein")
+		return true
 	}
 	return !h.ssoOutageOpen(ctx)
 }
@@ -134,23 +146,58 @@ func (h *Handler) StartSSOWatch(ctx context.Context) {
 	}()
 }
 
-// ssoProbe: ein Abruf der Discovery. nil = erreichbar (auch bei einer Antwort, die kein Ausfall ist).
+// ssoProbe: ein Abruf der Discovery und des Schlüsselsatzes. nil = erreichbar (auch bei einer Antwort, die kein
+// Ausfall ist). Als Ausfall (Outage) gilt nur ein Verbindungsfehler; HTTP 5xx zählt nur, wenn Discovery UND
+// Schlüsselsatz so antworten. Der Token-Endpunkt wird nicht geprüft: ohne Anmeldung ließe sich nur eine ungültige
+// Anfrage an den Anbieter schicken, die dort als Fehlversuch gezählt würde (steht so im Handbuch).
 func (h *Handler) ssoProbe(ctx context.Context, p ssoProvider) error {
 	if h.ssoProbeFn != nil {
 		return h.ssoProbeFn(ctx, p)
 	}
 	pctx, cancel := context.WithTimeout(ctx, ssoHTTPTimeout+2*time.Second)
 	defer cancel()
+	jwks := ""
 	d, err := ssoFetchDiscovery(pctx, p.Issuer)
 	if err != nil {
-		return err
+		var fe *ssoFetchError
+		if !errors.As(err, &fe) || fe.Outage || fe.Status < 500 {
+			return err // Verbindungsfehler: Ausfall; alles andere: kein Ausfall
+		}
+		// Discovery meldet 5xx: nur zusammen mit dem Schlüsselsatz (Adresse aus dem Zwischenspeicher) ein Ausfall.
+		ssoDiscCache.mu.Lock()
+		if e := ssoDiscCache.m[p.ID+"|"+p.Issuer]; e != nil && e.disc != nil {
+			jwks = e.disc.JWKSURI
+		}
+		ssoDiscCache.mu.Unlock()
+		if jwks == "" || !ssoEndpointOK(p.Issuer, jwks) {
+			return err // ohne bekannte Schlüsseladresse bleibt ein einzelnes 5xx ein Hinweis
+		}
+		derr := err
+		if kerr := h.ssoProbeKeys(pctx, p, jwks); kerr != nil {
+			var ke *ssoFetchError
+			if errors.As(kerr, &ke) && (ke.Outage || ke.Status >= 500) {
+				return &ssoFetchError{Outage: true, Status: fe.Status, Msg: "discovery und schlüssel melden einen fehler"}
+			}
+			return kerr
+		}
+		return derr
 	}
-	// Auch die Schlüssel (JWKS) müssen erreichbar sein. Der Token-Endpunkt wird nicht geprüft: ohne Anmeldung
-	// ließe sich nur eine ungültige Anfrage an den Anbieter schicken, die dort als Fehlversuch gezählt würde.
 	if !ssoEndpointOK(p.Issuer, d.JWKSURI) {
 		return &ssoFetchError{Msg: "jwks-adresse nicht erlaubt"}
 	}
-	req, err := http.NewRequestWithContext(pctx, http.MethodGet, d.JWKSURI, nil)
+	if kerr := h.ssoProbeKeys(pctx, p, d.JWKSURI); kerr != nil {
+		var ke *ssoFetchError
+		if errors.As(kerr, &ke) && ke.Status >= 500 && !ke.Outage {
+			return kerr // nur der Schlüsselsatz meldet 5xx, die Discovery antwortet: kein Ausfall
+		}
+		return kerr
+	}
+	return nil
+}
+
+// ssoProbeKeys ruft den Schlüsselsatz ab.
+func (h *Handler) ssoProbeKeys(ctx context.Context, p ssoProvider, jwks string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, jwks, nil)
 	if err != nil {
 		return &ssoFetchError{Msg: "adresse ungültig"}
 	}
@@ -160,11 +207,10 @@ func (h *Handler) ssoProbe(ctx context.Context, p ssoProvider) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 500 {
-		return &ssoFetchError{Outage: true, Msg: "schlüssel: anbieter meldet http " + strconv.Itoa(resp.StatusCode)}
+		return &ssoFetchError{Status: resp.StatusCode, Msg: "schlüssel: anbieter meldet http " + strconv.Itoa(resp.StatusCode)}
 	}
 	return nil
 }
-
 // ssoWatchOnce: ein Durchlauf. Ausfall zählt nur bei Verbindungsfehler oder HTTP 5xx, und nur, wenn
 // alle angebotenen Anbieter betroffen sind; geöffnet wird nach 5 Minuten durchgehend, geschlossen sofort.
 func (h *Handler) ssoWatchOnce(ctx context.Context, now time.Time) {
@@ -197,7 +243,13 @@ func (h *Handler) ssoWatchOnce(ctx context.Context, now time.Time) {
 	}
 	offered := h.ssoOffered(ctx)
 	if len(offered) == 0 {
+		// Kein Anbieter nutzbar (Secret unlesbar, Entra ungeprüft …): ein offener Ausfall-Merker wird zurückgesetzt, das
+		// Kennwort ist dann wieder zu (nur Ausnahmen). Die Verwaltungsseite zeigt dazu einen Hinweis.
 		reset()
+		if open {
+			_ = h.setAppSetting(ctx, ssoSettingOutageOpen, "")
+			componentLog("sso").Warn().Msg("sso: kein anbieter nutzbar – ausfall-merker zurückgesetzt, kennwort-anmeldung wieder geschlossen")
+		}
 		return
 	}
 	down := 0

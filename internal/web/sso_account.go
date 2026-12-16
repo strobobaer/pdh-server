@@ -40,7 +40,7 @@ func (h *Handler) ssoAccountRows(ctx context.Context, uid string) []ssoAccountRo
 		last            *time.Time
 	}
 	binds := map[string]bind{}
-	if rows, err := h.db.Query(ctx, `SELECT provider_id::text, display_name, email_at_bind, bound_via, created_at, last_login_at
+	if rows, err := h.db.Query(ctx, `SELECT provider_id::text, display_name, ''::text, bound_via, created_at, last_login_at
 		FROM sso_identities WHERE user_id = $1::uuid`, uid); err == nil {
 		for rows.Next() {
 			var pid string

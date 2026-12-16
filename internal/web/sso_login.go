@@ -23,6 +23,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/oauth2"
 	"golang.org/x/text/unicode/norm"
 
@@ -261,7 +262,7 @@ func (h *Handler) ssoBegin(w http.ResponseWriter, r *http.Request, providerID, m
 	ent, err := h.ssoEndpoints(ctx, p)
 	if err != nil {
 		componentLog("sso").Warn().Str("anbieter", p.ID).Err(err).Msg("sso: start: discovery")
-		if mode == "login" && ssoIsOutage(err) {
+		if mode == "login" && ssoIsUnavailable(err) {
 			if h.ssoOnly(ctx) || h.ssoOnlyFlag(ctx) {
 				back("gestoert")
 			} else {
@@ -508,7 +509,7 @@ func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
 			fail("spiegel", "erste bindung am spiegel", false, &p, claims)
 			return
 		}
-		if err := h.ssoSaveBinding(ctx, p, claims, user, res.Via, st.Rev); err != nil {
+		if err := h.ssoSaveBinding(ctx, p, claims, user, res.Via, st.Rev, res.ExpectedID); err != nil {
 			why := "bindung nicht gespeichert: " + truncateRunes(database.UserError(err).Error(), 80) // nie der Wortlaut der Datenbank
 			if errors.Is(err, errSSOProviderChanged) {
 				why = "anbieter während der anmeldung geändert"
@@ -651,7 +652,8 @@ func (h *Handler) ssoVerifyIDToken(ctx context.Context, p ssoProvider, ent *ssoC
 type ssoResolution struct {
 	UserID  string
 	NewBind bool
-	Via     string // email | self
+	Via     string // expected | self
+	ExpectedID string // Vormerkung, die diese Bindung verbraucht
 	Code    string // bei Ablehnung: Meldung für die Person
 	Reason  string // bei Ablehnung: Grund fürs Protokoll
 	Count   bool   // zählt als Fehlversuch des Absenders
@@ -679,11 +681,47 @@ func ssoNormEmail(s string) (string, bool) {
 	return strings.ToLower(s), true
 }
 
+// Arten der Vormerkung (sso_expected.kind): Entra – oid oder UPN; sonst sub oder eine vom Anbieter bestätigte E-Mail.
+const (
+	ssoExpOID   = "oid"
+	ssoExpUPN   = "upn"
+	ssoExpSub   = "sub"
+	ssoExpEmail = "email"
+)
+
+// ssoExpectedKinds: erlaubte Arten für diesen Anbieter.
+func ssoExpectedKinds(p ssoProvider) []string {
+	if p.isEntra() {
+		return []string{ssoExpOID, ssoExpUPN}
+	}
+	return []string{ssoExpSub, ssoExpEmail}
+}
+
+// ssoNormExpected bringt eine eingetragene Kennung in die gespeicherte Form; ok=false: unbrauchbar.
+func ssoNormExpected(kind, v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	switch kind {
+	case ssoExpOID:
+		if !ssoGUIDRe.MatchString(v) {
+			return "", false
+		}
+		return strings.ToLower(v), true
+	case ssoExpUPN, ssoExpEmail:
+		return ssoNormEmail(v)
+	case ssoExpSub:
+		if v == "" || len(v) > 255 || strings.ContainsAny(v, " \t\r\n") {
+			return "", false
+		}
+		return v, true
+	}
+	return "", false
+}
+
 func (h *Handler) ssoResolve(ctx context.Context, p ssoProvider, c *ssoClaims, mode, linkUID string) ssoResolution {
 	issuer, subject := ssoBindingKey(p, c)
-	// 1. Bindung vorhanden → dieses Konto.
+	// 1. Bindung vorhanden → dieses Konto. Gesucht wird nur beim angebotenen Anbieter (Anbieter-ID, Aussteller, Kennung).
 	var uid string
-	err := h.db.QueryRow(ctx, `SELECT user_id::text FROM sso_identities WHERE issuer = $1 AND subject = $2`, issuer, subject).Scan(&uid)
+	err := h.db.QueryRow(ctx, `SELECT user_id::text FROM sso_identities WHERE provider_id = $1::uuid AND issuer = $2 AND subject = $3`, p.ID, issuer, subject).Scan(&uid)
 	if err == nil {
 		if mode == "link" {
 			return ssoResolution{Code: "bindung", Reason: "identität schon gebunden", Note: "Diese Identität ist schon mit einem Konto verbunden."}
@@ -705,103 +743,53 @@ func (h *Handler) ssoResolve(ctx context.Context, p ssoProvider, c *ssoClaims, m
 		}
 		return ssoResolution{UserID: linkUID, NewBind: true, Via: "self", Note: "eigene Verbindung"}
 	}
-	// 2. Entra ohne Bindung: Graph-Prüfung.
-	var email string
+	// 2. Keine Bindung: nur eine vom Administrator vorgemerkte Kennung führt zu einem Konto (keine Suche über E-Mail,
+	// UPN oder Graph-Mail). Bei Entra prüft Graph zusätzlich Mitglied, aktiviert, kein Gast.
+	var rows pgx.Rows
 	if p.isEntra() {
 		g, code, why := h.ssoEntraGraph(ctx, c)
 		if code != "" {
 			return ssoResolution{Code: code, Reason: why, Count: code == "nokonto"}
 		}
-		email = g.Mail
-		if _, ok := ssoNormEmail(email); !ok {
-			email = g.UPN
-		}
+		upn, _ := ssoNormEmail(g.UPN)
+		rows, err = h.db.Query(ctx, `SELECT id::text, user_id::text FROM sso_expected
+			WHERE provider_id = $1::uuid AND ((kind = 'oid' AND value = $2) OR (kind = 'upn' AND value = $3 AND $3 <> '')) LIMIT 3`,
+			p.ID, strings.ToLower(c.Oid), upn)
 	} else {
-		// 3. Anderer Anbieter: nur mit eingeschalteter E-Mail-Zuordnung.
-		if !p.EmailMatch {
-			return ssoResolution{Code: "nokonto", Reason: "keine bindung, e-mail-zuordnung aus", Count: true}
+		mail := ""
+		if c.EmailVerified { // nur eine vom Anbieter bestätigte E-Mail zählt
+			mail, _ = ssoNormEmail(c.Email)
 		}
-		if !c.EmailVerified {
-			return ssoResolution{Code: "nokonto", Reason: "e-mail nicht bestätigt", Count: true}
-		}
-		norm, ok := ssoNormEmail(c.Email)
-		if !ok || !ssoDomainAllowed(p.EmailDomains, norm) {
-			return ssoResolution{Code: "nokonto", Reason: "e-mail-domäne nicht erlaubt", Count: true}
-		}
-		if strings.Contains(strings.ToLower(p.Issuer), "accounts.google.com") && !ssoDomainListHas(p.EmailDomains, strings.ToLower(c.Hd)) {
-			return ssoResolution{Code: "nokonto", Reason: "hd nicht erlaubt", Count: true}
-		}
-		email = norm
+		rows, err = h.db.Query(ctx, `SELECT id::text, user_id::text FROM sso_expected
+			WHERE provider_id = $1::uuid AND ((kind = 'sub' AND value = $2) OR (kind = 'email' AND value = $3 AND $3 <> '')) LIMIT 3`,
+			p.ID, c.Subject, mail)
 	}
-	norm, ok := ssoNormEmail(email)
-	if !ok {
-		return ssoResolution{Code: "nokonto", Reason: "keine zuordenbare e-mail", Count: true}
-	}
-	rows, err := h.db.Query(ctx, `SELECT id::text, role FROM users WHERE active AND NOT is_system_user AND lower(trim(email)) = $1 LIMIT 3`, norm)
 	if err != nil {
-		return ssoResolution{Code: "fehler", Reason: "konten nicht lesbar"}
+		return ssoResolution{Code: "fehler", Reason: "vormerkungen nicht lesbar"}
 	}
-	type cand struct{ id, role string }
+	type cand struct{ id, user string }
 	var cands []cand
 	for rows.Next() {
 		var cd cand
-		if rows.Scan(&cd.id, &cd.role) == nil {
+		if rows.Scan(&cd.id, &cd.user) == nil {
 			cands = append(cands, cd)
 		}
 	}
 	rows.Close()
 	if len(cands) != 1 {
-		why := "kein passendes konto"
+		why := "keine vormerkung für diese kennung"
 		if len(cands) > 1 {
-			why = "mehrere konten mit dieser e-mail"
+			why = "mehrere vormerkungen für diese kennung"
 		}
-		return ssoResolution{Code: "nokonto", Reason: why, Count: true}
+		return ssoResolution{Code: "nokonto", Reason: why, Count: true,
+			Note: "Für diese Identität ist keine Kennung vorgemerkt – ein Administrator trägt sie am Benutzer ein, oder die Person verbindet sich unter Mein Konto selbst."}
 	}
-	if h.ssoHighRights(ctx, cands[0].id, cands[0].role) { // 4. nie über E-Mail (FE 10)
-		return ssoResolution{Code: "nokonto", Reason: "konto mit hohen rechten nur über „mit … verbinden“", Count: true,
-			Note: "Konten mit hohen Rechten werden nicht über E-Mail verbunden – bitte unter Mein Konto selbst verbinden."}
-	}
-	var n int // 5. noch keine Bindung an diesen Anbieter
-	_ = h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid AND user_id = $2::uuid`, p.ID, cands[0].id).Scan(&n)
+	var n int // noch keine Bindung dieses Kontos an diesen Anbieter
+	_ = h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid AND user_id = $2::uuid`, p.ID, cands[0].user).Scan(&n)
 	if n > 0 {
 		return ssoResolution{Code: "bindung", Reason: "konto schon an andere identität gebunden", Count: true}
 	}
-	return ssoResolution{UserID: cands[0].id, NewBind: true, Via: "email", Note: "über die E-Mail-Adresse " + norm}
-}
-
-func ssoDomainListHas(list, dom string) bool {
-	dom = strings.ToLower(strings.TrimSpace(dom))
-	if dom == "" {
-		return false
-	}
-	for _, d := range strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' }) {
-		if strings.EqualFold(strings.TrimPrefix(d, "@"), dom) {
-			return true
-		}
-	}
-	return false
-}
-
-// ssoDomainAllowed: die Domäne nach dem letzten @ steht genau in der Liste (kein Endungs-Treffer).
-func ssoDomainAllowed(list, email string) bool {
-	at := strings.LastIndex(email, "@")
-	return at > 0 && ssoDomainListHas(list, email[at+1:])
-}
-
-// ssoHighRights: Administratoren und Inhaber der Rechte zum Verwalten von System, Benutzern und Rollen (überall).
-func (h *Handler) ssoHighRights(ctx context.Context, uid, role string) bool {
-	if role == "admin" {
-		return true
-	}
-	if h.rbac == nil {
-		return false
-	}
-	for _, perm := range []string{"system.sso", "system.manage_roles", "system.manage_users", "system.server_config"} {
-		if all, _ := h.rbac.Scope(uid, role, perm); all {
-			return true
-		}
-	}
-	return false
+	return ssoResolution{UserID: cands[0].user, NewBind: true, Via: "expected", ExpectedID: cands[0].id, Note: "über die vorgemerkte Kennung"}
 }
 
 // ssoGraphUser: die Angaben aus Microsoft Graph, die die Zuordnung braucht.
@@ -869,14 +857,17 @@ func (h *Handler) ssoEntraGraphCheck(ctx context.Context, c *ssoClaims, _ string
 	return code, why
 }
 
-var errSSOProviderChanged = errors.New("anbieter wurde während der anmeldung geändert")
+var (
+	errSSOProviderChanged = errors.New("anbieter wurde während der anmeldung geändert")
+	errSSOExpectedGone    = errors.New("vormerkung nicht mehr vorhanden")
+)
 
 // ssoSaveBinding speichert die Bindung in einer Transaktion mit gesperrter Anbieter-Zeile: Ein Wechsel von
 // Aussteller oder Mandant (rev zählt hoch, die Bindungen werden gelöscht) kann nicht zwischen Prüfung und
-// Schreiben liegen. rev ist der Stand beim Start des Ablaufs.
-func (h *Handler) ssoSaveBinding(ctx context.Context, p ssoProvider, c *ssoClaims, user *users.User, via string, rev int) error {
+// Schreiben liegen. rev ist der Stand beim Start des Ablaufs. expectedID: die Vormerkung, die verbraucht wird
+// (genau eine Zeile, sonst Abbruch – eine Vormerkung gilt einmal); beim Selbst-Verbinden entfällt eine vorhandene.
+func (h *Handler) ssoSaveBinding(ctx context.Context, p ssoProvider, c *ssoClaims, user *users.User, via string, rev int, expectedID string) error {
 	issuer, subject := ssoBindingKey(p, c)
-	mail := strings.TrimSpace(user.Email)
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -889,14 +880,24 @@ func (h *Handler) ssoSaveBinding(ctx context.Context, p ssoProvider, c *ssoClaim
 	if cur != rev {
 		return errSSOProviderChanged
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO sso_identities (provider_id, issuer, subject, user_id, bound_via, email_at_bind, display_name, last_login_at)
-		VALUES ($1::uuid, $2, $3, $4::uuid, $5, $6, $7, now())`, p.ID, issuer, subject, user.ID, via, mail,
+	if expectedID != "" {
+		tag, err := tx.Exec(ctx, `DELETE FROM sso_expected WHERE id = $1::uuid AND provider_id = $2::uuid AND user_id = $3::uuid`, expectedID, p.ID, user.ID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return errSSOExpectedGone
+		}
+	} else if _, err := tx.Exec(ctx, `DELETE FROM sso_expected WHERE provider_id = $1::uuid AND user_id = $2::uuid`, p.ID, user.ID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO sso_identities (provider_id, issuer, subject, user_id, bound_via, display_name, last_login_at)
+		VALUES ($1::uuid, $2, $3, $4::uuid, $5, $6, now())`, p.ID, issuer, subject, user.ID, via,
 		truncateRunes(firstNonEmpty(c.Name, c.Pref), 120)); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
-
 // ── Anmeldung testen (FE 7) ──────────────────────────────────
 
 type ssoTestResult struct {
@@ -973,7 +974,7 @@ func (h *Handler) ssoLinkDone(w http.ResponseWriter, r *http.Request, p ssoProvi
 		fail("nokonto", "konto nicht verbindbar", false, &p, c)
 		return
 	}
-	if err := h.ssoSaveBinding(r.Context(), p, c, user, "self", st.Rev); err != nil {
+	if err := h.ssoSaveBinding(r.Context(), p, c, user, "self", st.Rev, ""); err != nil {
 		fail("bindung", "bindung nicht gespeichert", false, &p, c)
 		return
 	}
