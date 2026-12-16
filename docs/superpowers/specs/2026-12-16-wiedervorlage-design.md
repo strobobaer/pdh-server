@@ -161,7 +161,7 @@ ist.
 
 `internal/web/wait.go` (Route), `perm_gate.go`, `work_move.go`,
 `web/static/ui/pdh-board.js`, `handler.go` und die Detailvorlagen
-(`fault_detail`, `ticket_detail`, `task_detail`, `maintenance_task`),
+(`fault_detail`, `ticket_detail`, `task_detail`, `maintenance_detail`),
 `global_dashboard_actions.go` (Termin in `wait_until` statt `due_date`),
 `terminal_vorgaenge.go`, `terminal_zeit_weiter.go`,
 `web/static/terminal-wizard.js`, `internal/core/synclink`, `recmove`
