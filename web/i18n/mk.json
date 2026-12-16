@@ -4267,5 +4267,21 @@
  "Übernommen von": "Преземено од",
  "… und %d weitere (sie bleiben in jedem Fall)": "… и уште %d (остануваат во секој случај)",
  "… und %d weitere (siehe Protokoll)": "… и уште %d (види дневник)",
- "%d weitere Vorgänge, die du nicht sehen darfst (nur die Zahl)": "%d дополнителни записи што не смееш да ги гледаш (само бројот)"
+ "%d weitere Vorgänge, die du nicht sehen darfst (nur die Zahl)": "%d дополнителни записи што не смееш да ги гледаш (само бројот)",
+ "Wartegrund": "Причина за чекање",
+ "Warten bzw. weiter warten – mit Wiedervorlage": "Чекај или продолжи да чекаш – со повторно следење",
+ "Wartet – Wiedervorlage am %s.": "Чека – повторно следење на %s.",
+ "Weiter warten": "Продолжи да чекаш",
+ "Wiedervorlage %s": "Следење %s",
+ "Wiedervorlage am": "Следење на",
+ "Wiedervorlage fällig": "Доспеано следење",
+ "Worauf wird gewartet? (freiwillig)": "Што се чека? (незадолжително)",
+ "ohne Wiedervorlage": "без датум за следење",
+ "Bitte ein Datum für die Wiedervorlage wählen.": "Изберете датум за следење.",
+ "Das Datum der Wiedervorlage ist ungültig.": "Датумот за следење е неважечки.",
+ "Die Wiedervorlage darf nicht in der Vergangenheit liegen.": "Датумот за следење не смее да биде во минатото.",
+ "Der Wartegrund ist zu lang (höchstens 200 Zeichen).": "Причината е предолга (најмногу 200 знаци).",
+ "1 Woche": "1 недела",
+ "2 Wochen": "2 недели",
+ "Keine Verbindung – nicht gespeichert.": "Нема врска – не е зачувано."
 }

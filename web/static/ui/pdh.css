@@ -1329,3 +1329,24 @@ li.wt-leaf.is-done:not(.on) > .wt-row,
 .proto-cols fieldset{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);min-width:0}
 .proto-preview iframe{width:100%;height:70vh;border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
 @media (max-width:700px){.proto-preview iframe{display:none}}
+
+/* Wiedervorlage bei „Wartet“ (wait.go, pdh-wait.js) */
+.wait-dlg{margin:auto;width:min(420px,calc(100vw - 2 * var(--sp-4)));max-height:calc(100dvh - 2 * var(--sp-4));overflow:auto;padding:var(--sp-4);background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-float)}
+.wait-dlg::backdrop{background:var(--text);opacity:.4}
+.wait-dlg h3{margin:0 0 var(--sp-3);font-size:var(--fs-lg)}
+.wait-field{display:flex;flex-direction:column;gap:var(--sp-1);margin-bottom:var(--sp-3)}
+.wait-field .form-input{width:100%;box-sizing:border-box}
+.wait-quick{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.wait-quick .btn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.wait-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--sp-2);margin-top:var(--sp-4)}
+.wait-box{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
+.wait-box.due{background:var(--warn-soft);border-color:var(--warn)}
+.wait-box .wait-text{flex:1;min-width:12em;overflow-wrap:anywhere}
+.wait-box [data-wait-msg]:empty{display:none}
+.wait-box [data-wait-msg]{width:100%;color:var(--err)}
+.wait-mark{display:inline-flex;align-items:center;gap:var(--sp-1);padding:0 var(--sp-2);border-radius:var(--r-s);background:var(--warn-soft);border:1px solid var(--warn);color:var(--text);font-weight:600;white-space:nowrap}
+.wait-note{color:var(--muted);white-space:nowrap}
+.wait-inline{flex-basis:100%;display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-top:var(--sp-2)}
+.wait-inline[hidden]{display:none}
+.wait-line{display:flex;flex-wrap:wrap;gap:var(--sp-1);align-items:center}
+.wait-line .wait-note,.wa-table .wait-note{white-space:normal}

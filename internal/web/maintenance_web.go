@@ -723,7 +723,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		DueDate: deDate(t.DueDate), DueDateISO: t.DueDate.Local().Format("2006-01-02"), Notes: t.Notes,
 		CreatedAt: t.CreatedAt.Local().Format("02.01.2006 15:04"), GroupName: t.GroupName, IsOpen: t.IsOpen(),
 	}
-	v.Overdue = v.IsOpen && t.DueDate.Before(localDayStart(time.Now()))
+	v.Overdue = v.IsOpen && recordOverdue(string(t.Status), localDate(t.DueDate), time.Now())
 	if t.StartedAt != nil {
 		v.StartedAt = t.StartedAt.Local().Format("02.01.2006 15:04")
 	}

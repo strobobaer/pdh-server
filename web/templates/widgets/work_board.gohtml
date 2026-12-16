@@ -115,6 +115,7 @@
      data-col an den abwählbaren Spalten (pdh-list.js). Mit "A" (Erledigt/Archiv) steht
      statt des Termins, wann abgeschlossen wurde. Erledigtes: Klasse is-done, ohne
      Aktionen für Offene. */}}
+{{/* Wartet (wait.go): Wiedervorlage bzw. „ohne Wiedervorlage“, ab dem Termin die gelbe Marke */}}{{define "wait-flag"}}{{if .WaitText}}{{if .WaitDue}}<span class="wait-mark"><i class="ti ti-hourglass" aria-hidden="true"></i> {{t "Wiedervorlage fällig"}}</span> {{end}}<span class="wait-note"{{with .WaitReason}} title="{{.}}"{{end}}>{{.WaitText}}</span>{{end}}{{end}}
 {{define "wa-row"}}
 {{$c := .C}}{{$k := .K}}{{$t := .T}}{{$arch := .A}}
 {{if $t}}<tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}{{if $c.Done}}{{if or $c.Overdue $c.New}} {{end}}is-done{{end}}" data-wa-row="{{$c.ID}}" data-wa-brief="/work/{{$k.Key}}/{{$c.ID}}/brief" data-wa-detail="{{$k.Detail}}{{$c.ID}}" tabindex="0" aria-expanded="false">{{/* Baum-Modus (0.82.99): Klick klappt die Kurzansicht auf (pdh-tree.js), Knöpfe im Menüband */}}{{else}}<tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}{{if $c.Done}}is-done{{end}}" data-rx data-rx-title="{{$c.Title}}" data-rx-desc="{{$c.Description}}{{with $c.RootCause}}
@@ -129,7 +130,7 @@ Lösung: {{.}}{{end}}"
   <td{{if $t}} data-col="who"{{end}} style="font-size:12px">{{if $c.Who}}{{$c.Who}}{{else}}<span style="color:var(--amber)"><i class="ti ti-inbox"></i> niemand</span>{{end}}</td>
   <td{{if $t}} data-col="status"{{end}}><span class="badge {{$c.StatusClass}}">{{$c.StatusLabel}}</span></td>
   {{if not $k.NoPrio}}<td{{if $t}} data-col="prio"{{end}}><span class="badge {{$c.PriorityClass}}">{{$c.PriorityLabel}}</span></td>{{end}}
-  {{if $arch}}<td{{if $t}} data-col="closed"{{end}} style="font-size:12px;white-space:nowrap">{{if $c.Closed}}{{$c.Closed}}{{else}}<span class="mt-muted">–</span>{{end}}</td>{{else if not $k.NoDue}}<td{{if $t}} data-col="due"{{end}} style="font-size:12px;white-space:nowrap">{{if $c.Due}}<span class="{{if $c.Overdue}}mt-red{{end}}">{{$c.Due}}</span>{{else}}<span class="mt-muted">–</span>{{end}}</td>{{end}}
+  {{if $arch}}<td{{if $t}} data-col="closed"{{end}} style="font-size:12px;white-space:nowrap">{{if $c.Closed}}{{$c.Closed}}{{else}}<span class="mt-muted">–</span>{{end}}</td>{{else if not $k.NoDue}}<td{{if $t}} data-col="due"{{end}} style="font-size:12px;white-space:nowrap">{{if $c.Due}}<span class="{{if $c.Overdue}}mt-red{{end}}">{{$c.Due}}</span>{{else}}<span class="mt-muted">–</span>{{end}}{{if $c.WaitText}}<br>{{template "wait-flag" $c}}{{end}}</td>{{end}}
   {{if and $k.DoPath (not $c.Done) (not $arch)}}<template class="rx-more"><form method="post" action="{{$k.DoURL $c.ID}}"><button type="submit" class="btn btn-small cw-finish"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button></form></template>{{end}}
 </tr>
 {{end}}
@@ -268,7 +269,7 @@ function waToggleGroup(btn){
       <a href="{{$k.Detail}}{{.ID}}" class="wa-card-link"{{if .Movable}} draggable="false"{{end}}>
         <div class="rec-sub">{{if not $k.NoPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{if .InfraName}} · {{end}}{{end}}{{.InfraName}}{{with .Origin}} <span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span>{{end}}</div>
         <div class="t">{{.Title}}</div>
-        <div class="rec-sub"><i class="ti ti-user"></i> {{if .Who}}{{.Who}}{{else}}<span style="color:var(--amber)">niemand</span>{{end}}{{if .Due}} · <span {{if .Overdue}}style="color:var(--red)"{{end}}>bis {{.Due}}</span>{{end}}</div>
+        <div class="rec-sub"><i class="ti ti-user"></i> {{if .Who}}{{.Who}}{{else}}<span style="color:var(--amber)">niemand</span>{{end}}{{if .Due}} · <span {{if .Overdue}}style="color:var(--red)"{{end}}>bis {{.Due}}</span>{{end}}</div>{{if .WaitText}}<div class="rec-sub wait-line">{{template "wait-flag" .}}</div>{{end}}
       </a>
       </div>
       {{if $k.DoPath}}<form method="post" action="{{$k.DoURL .ID}}"><button type="submit" class="btn btn-small cw-finish"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button></form>{{else}}<button type="button" class="btn btn-small cw-finish" onclick="pdhComplete('{{$k.Key}}','{{.ID}}')"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button>{{end}}

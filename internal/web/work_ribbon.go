@@ -296,6 +296,14 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 	}
 	out = append(out, gate(ribbonItem{Key: "rec-edit", Label: tr(b.Lang, "Bearbeiten"), Icon: "ti-edit", Action: "rec-edit"}, rec.Edit))
 	// „Zuweisen“ steht nur im Band Start (startAssign, ribbon_std.go; Entwurf Standardtasten F4)
+	if waitKinds[k.Key] {
+		it := ribbonItem{Key: "rec-wait", Label: tr(b.Lang, "Warten"), Icon: "ti-hourglass", Action: "rec-wait",
+			Tip: tr(b.Lang, "Warten bzw. weiter warten – mit Wiedervorlage")}
+		if id != "" {
+			it.Arg = k.Key + ":" + id
+		}
+		out = append(out, gate(it, rec.Wait))
+	}
 	switch k.Key {
 	case "ticket":
 		out = append(out, gate(ribbonItem{Key: "rec-status", Label: tr(b.Lang, "Status"), Icon: "ti-status-change", Action: "rec-focus", Arg: "status"}, rec.Status))

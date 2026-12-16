@@ -177,7 +177,7 @@ func copilotTools() []faults.CopilotTool {
 				"asset":      map[string]any{"type": "string", "description": "Name (oder Teil davon) einer Anlage – Unteranlagen zählen mit"},
 				"since_days": map[string]any{"type": "integer", "description": "nur in den letzten N Tagen angelegt"},
 				"mine":       map[string]any{"type": "boolean", "description": "nur, wo die fragende Person zugewiesen oder verantwortlich ist"},
-				"overdue":    map[string]any{"type": "boolean", "description": "nur überfällige (Fälligkeit überschritten, nicht erledigt)"},
+				"overdue":    map[string]any{"type": "boolean", "description": "nur überfällige (Fälligkeit überschritten, nicht erledigt; wartende zählen nicht)"},
 				"limit":      map[string]any{"type": "integer", "description": "Standard 20, max. 50"},
 			}, Required: []string{"type"}},
 		{Name: "asset_overview", Description: "Überblick über eine Anlage: Pfad, Stammdaten, Unteranlagen, offene Störungen/Tickets/Wartungen, letzte gelöste Störungen mit Lösung, anstehende Wartungen, aktuelle Messwerte aus dem Import und eingebaute Ersatzteile.",
@@ -521,7 +521,7 @@ func (d *copilotData) listRecords(ctx context.Context, typ, status, asset string
 		dueCol = "r.end_date"
 	}
 	if overdue {
-		w += " AND " + dueCol + " < CURRENT_DATE AND " + copilotOpenCond
+		w += " AND " + dueCol + " < CURRENT_DATE AND r.status::text <> 'pending' AND " + copilotOpenCond
 	}
 	prio := "''"
 	if k.PrioCol != "" {
@@ -529,18 +529,25 @@ func (d *copilotData) listRecords(ctx context.Context, typ, status, asset string
 	}
 	var total int
 	_ = d.h.db.QueryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s r %s`, k.Table, w), args...).Scan(&total)
-	rows, err := d.h.db.Query(ctx, fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, %s, coalesce(i.name,''), to_char(r.created_at,'DD.MM.YYYY'), coalesce(to_char(%s,'DD.MM.YYYY'),'')
+	waitCol := "''"
+	if waitKinds[k.Key] { // Wartende: Wiedervorlage mitnennen
+		waitCol = "CASE WHEN r.status::text = 'pending' THEN coalesce(to_char(r.wait_until,'DD.MM.YYYY'),'ohne Termin') ELSE '' END"
+	}
+	rows, err := d.h.db.Query(ctx, fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, %s, coalesce(i.name,''), to_char(r.created_at,'DD.MM.YYYY'), coalesce(to_char(%s,'DD.MM.YYYY'),''), `+waitCol+`
 		FROM %s r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id %s ORDER BY r.created_at DESC LIMIT %d`,
 		k.TitleCol, prio, dueCol, k.Table, strings.Replace(w, " WHERE ", " WHERE ", 1), limit), args...)
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
-	type item struct{ ID, Titel, Status, Prioritaet, Anlage, Angelegt, Faellig, URL string }
+	type item struct {
+		ID, Titel, Status, Prioritaet, Anlage, Angelegt, Faellig, URL string
+		Wiedervorlage                                                 string `json:",omitempty"`
+	}
 	var list []item
 	for rows.Next() {
 		var x item
-		if rows.Scan(&x.ID, &x.Titel, &x.Status, &x.Prioritaet, &x.Anlage, &x.Angelegt, &x.Faellig) == nil {
+		if rows.Scan(&x.ID, &x.Titel, &x.Status, &x.Prioritaet, &x.Anlage, &x.Angelegt, &x.Faellig, &x.Wiedervorlage) == nil {
 			x.Status, x.URL = statusLabel(x.Status), k.URL+x.ID
 			list = append(list, x)
 		}
@@ -868,7 +875,8 @@ func (d *copilotData) dueMaintenance(ctx context.Context, days int, asset string
 		args = append(args, d.assetSubtreeIDs(ctx, asset))
 		w += fmt.Sprintf(" AND r.infrastructure_id::text = ANY($%d)", len(args))
 	}
-	rows, err := d.h.db.Query(ctx, `SELECT r.id::text, r.title, coalesce(i.name,''), to_char(r.due_date,'DD.MM.YYYY'), r.due_date < CURRENT_DATE,
+	rows, err := d.h.db.Query(ctx, `SELECT r.id::text, r.title, coalesce(i.name,''), to_char(r.due_date,'DD.MM.YYYY'), r.due_date < CURRENT_DATE AND r.status::text <> 'pending',
+		CASE WHEN r.status::text = 'pending' THEN coalesce(to_char(r.wait_until,'DD.MM.YYYY'),'ohne Termin') ELSE '' END,
 		coalesce((SELECT first_name||' '||last_name FROM users WHERE id = r.assigned_to),'')
 		FROM maintenance_tasks r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id `+w+` ORDER BY r.due_date LIMIT 40`, args...)
 	if err != nil {
@@ -879,12 +887,13 @@ func (d *copilotData) dueMaintenance(ctx context.Context, days int, asset string
 		Titel, Anlage, Faellig string
 		Ueberfaellig           bool
 		Zugewiesen, URL        string
+		Wiedervorlage          string `json:",omitempty"`
 	}
 	var list []item
 	for rows.Next() {
 		var x item
 		var id string
-		if rows.Scan(&id, &x.Titel, &x.Anlage, &x.Faellig, &x.Ueberfaellig, &x.Zugewiesen) == nil {
+		if rows.Scan(&id, &x.Titel, &x.Anlage, &x.Faellig, &x.Ueberfaellig, &x.Wiedervorlage, &x.Zugewiesen) == nil {
 			x.URL = k.URL + id
 			list = append(list, x)
 		}

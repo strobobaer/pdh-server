@@ -90,7 +90,7 @@ func (h *Handler) projectTaskStats(ctx context.Context, cs constructionSight, vi
 		SELECT project_id::text, COUNT(*)::int,
 		       COUNT(*) FILTER (WHERE status IN ('resolved','closed') OR archived_at IS NOT NULL)::int,
 		       COUNT(*) FILTER (WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL)::int,
-		       COUNT(*) FILTER (WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL AND due_date < CURRENT_DATE)::int,
+		       COUNT(*) FILTER (WHERE status IN ('open','in_progress') AND archived_at IS NULL AND due_date < CURRENT_DATE)::int,
 		       MIN(due_date) FILTER (WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL)
 		  FROM tasks WHERE project_id::text = ANY($1)`+lock+` GROUP BY project_id`, append([]any{ids}, largs...)...)
 	if err != nil {
@@ -115,7 +115,7 @@ func (h *Handler) projectTaskStats(ctx context.Context, cs constructionSight, vi
 			v.Progress = done * 100 / (done + open)
 		}
 		if next != nil {
-			v.NextDue, v.NextOverdue = next.Format("02.01.2006"), next.Before(today)
+			v.NextDue, v.NextOverdue = next.Format("02.01.2006"), overdue > 0 && next.Before(today) // Wartende sind nie überfällig
 		}
 	}
 }
@@ -353,7 +353,7 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 		key := t.Status
 		if !t.CanResolve {
 			key = "done"
-		} else if t.DueDateISO != "" && t.DueDateISO < today {
+		} else if t.Status != waitStatus && t.DueDateISO != "" && t.DueDateISO < today {
 			key = "overdue"
 		}
 		if i, ok := gi[key]; ok {

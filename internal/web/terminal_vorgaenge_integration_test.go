@@ -325,6 +325,10 @@ func TestVorgaengeWartenBehaeltZuweisung(t *testing.T) {
 	if n := v.e.id(`SELECT COUNT(*)::text FROM terminal_vorgang_people WHERE ref_id = $1::uuid`, v.ticket); n != "2" {
 		t.Errorf("Personen weg: %s", n)
 	}
+	// ohne Auswahl gilt eine Woche (wait.go)
+	if d := v.e.id(`SELECT (wait_until - CURRENT_DATE)::text FROM tickets WHERE id = $1::uuid`, v.ticket); d != "7" {
+		t.Errorf("Wiedervorlage in %s Tagen, erwartet 7", d)
+	}
 	h := v.lastHistory("ticket", v.ticket)
 	if h.Via != vorgViaGewaehlt || h.People != 2 || !strings.Contains(h.Msg, "wartet") {
 		t.Errorf("Verlauf: %+v", h)

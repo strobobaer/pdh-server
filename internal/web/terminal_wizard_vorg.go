@@ -37,6 +37,8 @@ type terminalVorgItemJSON struct {
 	Status  string                   `json:"status"`
 	Due     string                   `json:"due,omitempty"`
 	Overdue bool                     `json:"overdue,omitempty"`
+	Wait    string                   `json:"wait,omitempty"` // „Wiedervorlage …“
+	WaitDue bool                     `json:"waitDue,omitempty"`
 	People  []terminalVorgPersonJSON `json:"people"`
 	Mine    bool                     `json:"mine"`
 	CanAct  bool                     `json:"canAct"`
@@ -131,7 +133,7 @@ func (h *Handler) terminalVorgData(r *http.Request, p terminalPage, uid string, 
 			it := &g.Items[i]
 			h.leisteRights(r, act, d.ReadOnly, k, it)
 			j := terminalVorgItemJSON{Sel: it.Sel(), Type: it.Type, ID: it.ID, Title: it.Title, Path: it.Path, Group: it.Group,
-				Status: it.StatusLabel(), Due: it.Due, Overdue: it.Overdue, People: []terminalVorgPersonJSON{}, CanAct: it.CanAct, CanDone: it.CanDone}
+				Status: it.StatusLabel(), Due: it.Due, Overdue: it.Overdue, Wait: it.Wait, WaitDue: it.WaitDue, People: []terminalVorgPersonJSON{}, CanAct: it.CanAct, CanDone: it.CanDone}
 			for _, pe := range it.People {
 				j.People = append(j.People, terminalVorgPersonJSON{ID: pe.ID, Name: pe.Name})
 				if act.Card != nil && pe.ID == act.Card.ID && it.Group != "open" {

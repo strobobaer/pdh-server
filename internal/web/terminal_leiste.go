@@ -171,7 +171,7 @@ func (h *Handler) leisteSelect(r *http.Request, p *terminalPage, act vorgActor, 
 		}
 		desc = d
 		if due != nil {
-			it.Due, it.Overdue = deDate(*due), due.Before(localDayStart(time.Now()))
+			it.Due, it.Overdue = deDate(*due), it.Group != "wait" && due.Before(localDayStart(time.Now()))
 		}
 	}
 	return &it, desc, lock

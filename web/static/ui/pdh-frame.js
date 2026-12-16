@@ -101,6 +101,10 @@
       recMark(a ? a.dataset.tab : arg);
     },
     'rec-focus': function (arg) { recFocus(arg); },
+    'rec-wait': function (arg) {
+      var p = splitRef(arg);
+      if (p && window.pdhWait) window.pdhWait.open(p[0], p[1]);
+    },
     'rec-edit': function () {
       if (typeof window.mdToggleEdit === 'function') window.mdToggleEdit();
       else if (typeof window.recTab === 'function') window.recTab('edit');

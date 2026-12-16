@@ -30,6 +30,7 @@
 
 <div class="rmeta-wrap" id="rmeta-f1" hx-get="/records/meta/fault/f1" hx-trigger="load" hx-swap="innerHTML"></div>
 
+<div hx-get="/work/fault/f1/wait" hx-trigger="load" hx-swap="outerHTML"></div>
 
 
 

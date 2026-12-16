@@ -326,10 +326,11 @@ func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, de
 	if withOverdue {
 		lower = time.Date(1970, 1, 1, 0, 0, 0, 0, loc)
 	}
-	rows, err := h.db.Query(ctx, `SELECT t.due_date, t.title, i.name
+	rows, err := h.db.Query(ctx, `SELECT t.due_date, t.title, i.name, t.status::text = 'pending', t.wait_until
 		FROM maintenance_tasks t JOIN infrastructure i ON i.id = t.infrastructure_id
 		WHERE t.status::text IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL
-		  AND i.active AND i.hidden_at IS NULL AND t.due_date >= $1 AND t.due_date < $2
+		  AND i.active AND i.hidden_at IS NULL
+		  AND ((t.due_date >= $1 AND t.due_date < $2) OR (t.status::text = 'pending' AND t.wait_until IS NOT NULL))
 		  AND (EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id AND x.department_id = ANY($3::uuid[]))
 		       OR ($4::boolean AND NOT EXISTS (SELECT 1 FROM infrastructure_department x WHERE x.infrastructure_id = t.infrastructure_id)))
 		ORDER BY t.due_date, lower(i.name), lower(t.title)`, lower, to.AddDate(0, 0, 1), depts, noDept)
@@ -340,7 +341,9 @@ func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, de
 	for rows.Next() {
 		var due time.Time
 		var title, infra string
-		if err := rows.Scan(&due, &title, &infra); err != nil {
+		var waiting bool
+		var until *time.Time
+		if err := rows.Scan(&due, &title, &infra, &waiting, &until); err != nil {
 			return err
 		}
 		item := title
@@ -348,6 +351,18 @@ func (h *Handler) planMaintRows(ctx context.Context, from, to, now time.Time, de
 			item += " · " + infra
 		}
 		d := due.In(loc)
+		if waiting { // nie überfällig: am Termin der Wiedervorlage (vergangene unter heute)
+			if until != nil {
+				d = time.Date(until.Year(), until.Month(), until.Day(), 0, 0, 0, 0, loc)
+				if d.Before(today) {
+					d = today
+				}
+			}
+			if !d.Before(from) && d.Before(to.AddDate(0, 0, 1)) {
+				add(d.Format(dayISO), "due", "Wartet", "", item)
+			}
+			continue
+		}
 		if withOverdue && d.Before(today) { // überfällig
 			add(today.Format(dayISO), "overdue", "Überfällig", "#d13438", item+" (fällig "+d.Format("02.01.")+")")
 			continue

@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.203] – 2026-12-16
+
+### Neu
+- Wartende Störungen, Tickets, Aufgaben und Wartungsaufträge bekommen eine Wiedervorlage: ein Datum und auf Wunsch den Wartegrund.
+- Ab dem Termin zeigt das PDH die gelbe Marke „Wiedervorlage fällig“ und schickt den Zuständigen einmal eine Nachricht.
+- Im Arbeitsbereich filtert der Chip „Wiedervorlage fällig“ die Vorgänge, die wieder angepackt werden sollen.
+- Am Anlagenterminal wählst du beim Warten mit einem Tipp morgen, 1 Woche oder 2 Wochen.
+
+### Geändert
+- Beim Setzen auf „Wartet“ ist in Oberfläche und Terminal ein Datum der Wiedervorlage Pflicht (vorbelegt in einer Woche).
+- Wartende Vorgänge gelten nirgends mehr als überfällig; in Kalender, Planer und Terminal-Plan stehen sie am Tag der Wiedervorlage.
+- „Warten“ am Leitstand ändert die Fälligkeit nicht mehr, sondern setzt die Wiedervorlage.
+
 ## [0.82.199] – 2026-12-16
 
 ### Geändert

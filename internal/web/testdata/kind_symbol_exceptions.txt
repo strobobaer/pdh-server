@@ -182,7 +182,7 @@ web/templates/server_config.gohtml|1|ti-timeline"></i> Zeitstrahl</|Zeitstrahl b
 web/templates/task_detail.gohtml|1|ti-tool"></i> Maßnahmen & Ersa|Reiter „Maßnahmen & Ersatzteile“, kein Vorgangsart-Symbol
 web/templates/terminal.gohtml|1|ti-alert-triangle" aria-hidden|Hinweis „Höchstdauer überschritten“ (Zeile 526): reine Warnung, keine Vorgangsart
 web/templates/terminal.gohtml|1|ti-arrows-exchange-2" aria-hid|Material buchen/Umbuchen, keine Vorgangsart
-web/templates/terminal.gohtml|5|ti-player-pause" aria-hidden="|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
+web/templates/terminal.gohtml|3|ti-player-pause" aria-hidden="|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
 web/templates/terminal.gohtml|2|ti-tool" aria-hidden="true"></|„Arbeitet an“ und „Läuft:“ in der Zeitliste zeigen die Tätigkeit des Mitarbeiters, nicht die Art Wartung
 web/templates/terminal_slide_form.gohtml|1|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/terminal_slides.gohtml|1|ti-alert-triangle" style="colo|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart

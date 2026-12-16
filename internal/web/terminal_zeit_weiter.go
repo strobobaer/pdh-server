@@ -436,13 +436,14 @@ func (h *Handler) zeitAskSettle(ctx context.Context, a zeitAsk, it zeitAskItem, 
 	}
 	people := []string{a.From}
 	if wait && !busy && h.zeitMayWait(ctx, from, it) {
-		tag, err := h.db.Exec(ctx, `UPDATE `+k.Table+` t SET status = 'pending', updated_at = NOW()
-			WHERE t.id = $1::uuid AND t.status::text = 'in_progress' AND t.archived_at IS NULL AND NOT `+zeitAskBusySQL, it.ID, it.Type, fresh)
+		until := waitDefault(time.Now()) // niemand wählt hier ein Datum: Wiedervorlage in einer Woche
+		tag, err := h.db.Exec(ctx, `UPDATE `+k.Table+` t SET status = 'pending', wait_until = $4::date, updated_at = NOW()
+			WHERE t.id = $1::uuid AND t.status::text = 'in_progress' AND t.archived_at IS NULL AND NOT `+zeitAskBusySQL, it.ID, it.Type, fresh, until)
 		if err != nil {
 			componentLog("terminal").Warn().Err(err).Msg("vorgang warten (nachfrage)")
 		}
 		if err == nil && tag.RowsAffected() == 1 {
-			h.vorgHistory(ctx, historyRef(it.Type), it.ID, "status", "status", "in_progress", "pending", head+" – auf „wartet“ gesetzt"+tail, by, via, place, people)
+			h.vorgHistory(ctx, historyRef(it.Type), it.ID, "status", "status", "in_progress", "pending", head+" – auf „wartet“ gesetzt, Wiedervorlage "+until.Format("02.01.2006")+tail, by, via, place, people)
 			return zeitSettleWaits
 		}
 		if _, busy, err = state(); err != nil { // nicht gesetzt: hat inzwischen jemand begonnen?

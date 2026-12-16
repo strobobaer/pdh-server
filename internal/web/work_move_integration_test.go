@@ -100,7 +100,7 @@ func (e *workMoveEnv) minutes(uid, ref, id string) int {
 func TestWorkMoveWithRight(t *testing.T) {
 	e := newWorkMoveEnv(t)
 	tid := e.ticket("Ziehen", "open", "")
-	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending"}`)
+	code, m := e.post(e.bossU, "/work/ticket/"+tid+"/move", `{"status":"pending","wait_until":"2099-01-01"}`)
 	if code != 200 || m["ok"] != true {
 		t.Fatalf("verschieben: %d %v", code, m)
 	}
@@ -183,11 +183,11 @@ func TestWorkMoveWithoutRight(t *testing.T) {
 	}
 	// selbst angelegt allein zählt nicht, fremd: abgelehnt
 	foreign := e.ticket("Fremd", "open", e.other)
-	if code, _ := e.post(e.workerU, "/work/ticket/"+foreign+"/move", `{"status":"pending"}`); code != 403 {
+	if code, _ := e.post(e.workerU, "/work/ticket/"+foreign+"/move", `{"status":"pending","wait_until":"2099-01-01"}`); code != 403 {
 		t.Errorf("fremd: %d", code)
 	}
 	// mehrere nur mit Recht
-	if code, _ := e.post(e.workerU, "/work/ticket/move", `{"status":"pending","ids":["`+mine+`"]}`); code != 403 {
+	if code, _ := e.post(e.workerU, "/work/ticket/move", `{"status":"pending","wait_until":"2099-01-01","ids":["`+mine+`"]}`); code != 403 {
 		t.Errorf("Sammel ohne Recht: %d", code)
 	}
 }
@@ -265,7 +265,7 @@ func TestWorkMoveOtherKinds(t *testing.T) {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_tasks WHERE infrastructure_id = $1::uuid`, infra)
 	})
 	mid := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, priority, status, due_date, created_by) VALUES ($1, $3::uuid, 'low', 'open', now(), $2::uuid) RETURNING id::text`, "W "+e.sfx, e.other, infra)
-	if code, m := move("/work/maintenance/"+mid+"/move", `{"status":"pending"}`); code != 200 {
+	if code, m := move("/work/maintenance/"+mid+"/move", `{"status":"pending","wait_until":"2099-01-01"}`); code != 200 {
 		t.Fatalf("Wartung: %d %v", code, m)
 	}
 	if code, m := move("/work/maintenance/"+mid+"/move", `{"status":"done"}`); code != 200 || m["closed"] != true {
@@ -311,7 +311,7 @@ func TestWorkMoveNeedsCloseRight(t *testing.T) {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM tickets WHERE infrastructure_id = ANY($1::uuid[])`, []string{ia, ib})
 	})
 	// offene Spalte: Bearbeiten reicht
-	if code, m := e.post(mgrU, "/work/ticket/"+inB+"/move", `{"status":"pending"}`); code != 200 || m["ok"] != true {
+	if code, m := e.post(mgrU, "/work/ticket/"+inB+"/move", `{"status":"pending","wait_until":"2099-01-01"}`); code != 200 || m["ok"] != true {
 		t.Fatalf("B nach pending: %d %v", code, m)
 	}
 	// Erledigt in B: kein Abschluss-Recht dort
@@ -363,7 +363,7 @@ func TestWorkMoveBulkNeedsEdit(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM tickets WHERE infrastructure_id = ANY($1::uuid[])`, []string{ia, ib})
 	})
-	code, m := e.post(mgrU, "/work/ticket/move", `{"status":"pending","ids":["`+inA+`","`+inB+`"]}`)
+	code, m := e.post(mgrU, "/work/ticket/move", `{"status":"pending","wait_until":"2099-01-01","ids":["`+inA+`","`+inB+`"]}`)
 	if code != 200 || m["moved"] != float64(1) || m["failed"] != float64(1) {
 		t.Fatalf("Sammel: %d %v", code, m)
 	}
@@ -384,7 +384,7 @@ func TestWorkMoveRightBeforeStatus(t *testing.T) {
 		t.Errorf("fremd und erledigt: %d", code)
 	}
 	same := e.ticket("Gleich", "pending", e.other)
-	if code, _ := e.post(e.workerU, "/work/ticket/"+same+"/move", `{"status":"pending"}`); code != 403 {
+	if code, _ := e.post(e.workerU, "/work/ticket/"+same+"/move", `{"status":"pending","wait_until":"2099-01-01"}`); code != 403 {
 		t.Errorf("fremd, gleiche Spalte: %d", code)
 	}
 }

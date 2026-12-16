@@ -109,6 +109,28 @@ func (h *Handler) myOpenWork(ctx context.Context, uid string, kinds []string, li
 	return out, rows.Err()
 }
 
+// appAddWait: wartende Vorgänge tragen „wait_until“ (Datum oder null) – Termin der
+// Wiedervorlage; sie sind nicht überfällig (wait.go).
+func (h *Handler) appAddWait(ctx context.Context, items []map[string]any) {
+	var ids []string
+	for _, it := range items {
+		if it["status"] == waitStatus {
+			id, _ := it["id"].(string)
+			ids = append(ids, id)
+		}
+	}
+	marks := h.waitMarks(ctx, ids)
+	for _, it := range items {
+		id, _ := it["id"].(string)
+		if until, ok := marks[id]; ok {
+			it["wait_until"] = nil
+			if until != nil {
+				it["wait_until"] = until.Format("2006-01-02")
+			}
+		}
+	}
+}
+
 // AppWorkAPI: GET /api/app/v1/work – „Meine Vorgänge“ der App. Arten =
 // allowed_types des Geräts ∩ Ansichtsrecht des Benutzers (wie das Widget).
 func (h *Handler) AppWorkAPI(w http.ResponseWriter, r *http.Request) {
@@ -131,6 +153,7 @@ func (h *Handler) AppWorkAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items := appWorkItems(rows)
+	h.appAddWait(r.Context(), items)
 	terminalJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
@@ -450,6 +473,7 @@ func (h *Handler) appWorkRespondHint(w http.ResponseWriter, r *http.Request, kin
 	if d.Due != "" {
 		out["due"] = d.Due
 	}
+	h.appAddWait(r.Context(), []map[string]any{out})
 	if d.Comments != nil {
 		out["comments"] = d.Comments
 	}

@@ -381,7 +381,7 @@ func loadStatMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "r", 0)
 	// due_date ist ein Zeitpunkt – fällig ist alles bis einschließlich heute (Chip „Fällig“)
 	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE due_date::date < CURRENT_DATE) FROM maintenance_tasks r
-		WHERE status::text IN ('open','in_progress','pending') AND due_date::date <= CURRENT_DATE AND archived_at IS NULL`+cond, args...).Scan(&due, &overdue)
+		WHERE status::text IN ('open','in_progress') AND due_date::date <= CURRENT_DATE AND archived_at IS NULL`+cond, args...).Scan(&due, &overdue)
 	return statData{Value: fmt.Sprint(due), Sub: tr(ctxLang(ctx), "%d überfällig", overdue), Color: "amber", URL: "/maintenance?tab=items&chip=due", Alert: overdue > 0}, err
 }
 
@@ -416,8 +416,9 @@ func loadStatMyTasks(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 	// Nur Aufgaben bis Ende dieser Woche (ohne Termin immer); spätere zählt „später“,
 	// zu sehen unter Aufgaben › Später fällig.
 	weekEnd := `(date_trunc('week', CURRENT_DATE) + interval '6 days')::date`
-	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE t.due_date IS NULL OR t.due_date <= `+weekEnd+`),
-		COUNT(*) FILTER (WHERE t.due_date < CURRENT_DATE), COUNT(*) FILTER (WHERE t.due_date > `+weekEnd+`) FROM tasks t WHERE `+myTasksWhere+cond,
+	day := sqlPlanDay("t", "t.due_date") // Wartende zählen ab ihrer Wiedervorlage und sind nie überfällig
+	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE `+day+` IS NULL OR `+day+` <= `+weekEnd+`),
+		COUNT(*) FILTER (WHERE t.due_date < CURRENT_DATE AND `+sqlNotWaiting("t")+`), COUNT(*) FILTER (WHERE `+day+` > `+weekEnd+`) FROM tasks t WHERE `+myTasksWhere+cond,
 		append([]any{uid}, args...)...).Scan(&open, &overdue, &later)
 	sub := tr(ctxLang(ctx), "%d überfällig", overdue)
 	if later > 0 {
@@ -538,6 +539,13 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 	perm := map[string]string{"ticket": "tickets.view", "fault": "faults.view", "task": "", "maintenance": "maintenance.view", setupRef: permSetupView}
 	var out []listItem
 	today := localDayStart(time.Now())
+	var waiting []string
+	for _, w := range rows {
+		if w.Status == waitStatus {
+			waiting = append(waiting, w.ID)
+		}
+	}
+	marks := h.waitMarks(ctx, waiting)
 	for _, w := range rows {
 		k, id, title, status, due := w.Type, w.ID, w.Title, w.Status, w.Due
 		if !can(perm[k]) {
@@ -556,7 +564,14 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 		if k != setupRef { // Rüstzeiten haben keinen Baustein
 			it.FeedKind, it.FeedID = k, id
 		}
-		if due != nil {
+		if until, ok := marks[id]; ok {
+			var isDue bool
+			it.Badge, isDue = waitBadge(lang, until, time.Now())
+			it.BadgeClass = "b-gray"
+			if isDue {
+				it.BadgeClass = "b-amber"
+			}
+		} else if due != nil {
 			it.Badge = due.Format("02.01.")
 			it.BadgeClass = "b-gray"
 			if due.Before(today) {
@@ -591,6 +606,10 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		}
 		lang := ctxLang(ctx)
 		sub := tr(lang, statusLabel(status)) + " · " + timeAgo(at)
+		if until, ok := h.waitMarks(ctx, []string{id})[id]; ok {
+			text, _ := waitBadge(lang, until, time.Now())
+			sub += " · " + text
+		}
 		sev = tr(lang, severityWord(sev))
 		if infra != "" {
 			sub = infra + " · " + sub
@@ -608,10 +627,10 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "m", 0)
 	rows, err := h.db.Query(ctx, `
-		SELECT m.id::text, m.title, COALESCE(i.name, ''), m.due_date::date
+		SELECT m.id::text, m.title, COALESCE(i.name, ''), m.due_date::date, m.status::text, m.wait_until
 		FROM maintenance_tasks m LEFT JOIN infrastructure i ON i.id = m.infrastructure_id
-		WHERE m.status::text IN ('open','in_progress','pending') AND m.archived_at IS NULL AND m.due_date <= CURRENT_DATE + 7`+cond+`
-		ORDER BY m.due_date LIMIT 6`, args...)
+		WHERE m.status::text IN ('open','in_progress','pending') AND m.archived_at IS NULL AND `+sqlPlanDay("m", "m.due_date::date")+` <= CURRENT_DATE + 7`+cond+`
+		ORDER BY `+sqlPlanDay("m", "m.due_date::date")+` LIMIT 6`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -619,13 +638,19 @@ func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 	var out []listItem
 	today := time.Now().Format("2006-01-02")
 	for rows.Next() {
-		var id, title, infra string
+		var id, title, infra, status string
 		var due time.Time
-		if err := rows.Scan(&id, &title, &infra, &due); err != nil {
+		var until *time.Time
+		if err := rows.Scan(&id, &title, &infra, &due, &status, &until); err != nil {
 			return nil, err
 		}
 		it := listItem{Icon: recordIcon("maintenance_task"), Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray", FeedKind: "maintenance", FeedID: id}
-		if d := due.Format("2006-01-02"); d < today {
+		if d := due.Format("2006-01-02"); status == waitStatus {
+			var isDue bool
+			if it.Badge, isDue = waitBadge(ctxLang(ctx), until, time.Now()); isDue {
+				it.BadgeClass = "b-amber"
+			}
+		} else if d < today {
 			it.Badge, it.BadgeClass = tr(ctxLang(ctx), "überfällig"), "b-red"
 		} else if d == today {
 			it.Badge, it.BadgeClass = tr(ctxLang(ctx), "heute"), "b-amber"

@@ -65,7 +65,7 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	"st-save", "st-book", "st-cancel", "st-scan",
 	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,
 	// Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer
-	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode", "feed-rows",
+	"rec-tab", "rec-focus", "rec-edit", "rec-wait", "complete", "rec-post", "rec-time", "tree-mode", "feed-rows",
 	// Lagerseiten (Baum und Detail Paket 2, stock_ribbon.go): Element zeigen, Lagerort verschieben
 	"show", "tree-move",
 	// Einstellseiten (settings_ribbon.go, pdh-settings.js)

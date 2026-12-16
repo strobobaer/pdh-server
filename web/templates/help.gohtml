@@ -354,13 +354,29 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Zeit:</b> Dauer angeben (Schnellwahl 15 min bis 8 h) – der Beginn rechnet sich rückwirkend aus „jetzt minus Dauer“, du kannst ihn aber ändern. Darunter zeigt der <b>Zeitstrahl</b> des Tages deine belegten Zeiten und die freien Lücken; eine Lücke antippen setzt den Beginn. Eine Überschneidung zeigt der Assistent sofort an, erst mit freier Zeit geht es weiter. Läuft dein Timer für diesen Vorgang, wird er automatisch gestoppt. Hast du schon Zeit erfasst, ist weitere Zeit freiwillig.</li>
       <li><b>Wer war dabei?</b> Mitarbeitende ankreuzen, die mitgearbeitet haben. Zur Wahl steht die <a href="#assignees">Instandhaltung</a>; <b>Alle Abteilungen anzeigen</b> zeigt alle. Wer angekreuzt ist, bleibt auch beim Suchen angekreuzt. Niemand? Einfach weiter.</li>
       <li><b>Kommentar:</b> kurz, was gemacht wurde – erscheint als Maßnahme im Verlauf. Bei Tickets, Störungen und Aufgaben optional die <b>Ursache</b>.</li>
-      <li><b>Fertig</b> macht die Reservierungen zum Verbrauch und schließt ab. <b>Geht noch weiter</b> speichert Zeit, Reservierung und Kommentar – der Vorgang bleibt <i>in Bearbeitung</i>, z. B. bei Schichtende oder wenn Teile fehlen.</li>
+      <li><b>Fertig</b> macht die Reservierungen zum Verbrauch und schließt ab. <b>Geht noch weiter</b> speichert Zeit, Reservierung und Kommentar – der Vorgang bleibt <i>in Bearbeitung</i>, z. B. bei Schichtende. Fehlen Teile oder eine Antwort, stelle ihn auf <a href="#wiedervorlage">Wartet mit Wiedervorlage</a>.</li>
     </ol>
     Die Ausgewählten bekommen denselben Zeitraum als <b style="color:var(--amber)">gelben Eintrag</b> in ihre Zeiterfassung und einen Chat-Hinweis von „Service“. Erst wenn sie ihn mit dem <b style="color:var(--green)">grünen Haken</b> bestätigen, zählt die Zeit (<a href="#time">mehr</a>).</div>
   <ul>
     <li>Bei <b>Wartungen</b> mit Checkliste ist die <b>Checkliste der erste Schritt</b> des Assistenten – Punkt für Punkt mit Foto je Punkt, auch am Leitstand. Beim Abschluss entsteht das Wartungsprotokoll als PDF an Auftrag und Anlage (<a href="#maintenance">mehr</a>).</li>
     <li>Kann der Vorgang nicht geschlossen werden (z. B. fehlt dir die Berechtigung zum Abschließen), wird das Erfasste trotzdem gespeichert und der Grund angezeigt.</li>
     <li><b>Administration:</b> Welche Abteilungen zur Instandhaltung gehören, stellst du in den <b>Core-Einstellungen</b> ein (<a href="#assignees">mehr</a>).</li>
+  </ul>
+  <h3 id="wiedervorlage"><i class="ti ti-hourglass"></i> Warten und Wiedervorlage</h3>
+  <p>Kommst du nicht weiter, etwa weil ein Teil oder eine Antwort fehlt, setzt du den Vorgang auf <b>Wartet</b> und legst fest, wann du wieder daran erinnert werden willst. Das geht bei Störungen, Tickets, Aufgaben und Wartungsaufträgen.</p>
+  <div class="hb-howto"><b><i class="ti ti-hourglass"></i> So stellst du einen Vorgang zurück</b>
+    <ol class="hb-steps">
+      <li><b>Warten</b> antippen (im Menüband oder beim Vorgang) oder die Karte auf dem Board nach <b>Wartet</b> ziehen.</li>
+      <li><b>Wiedervorlage am</b> wählen. Vorgeschlagen ist in einer Woche, mit <b>Morgen</b>, <b>1 Woche</b> und <b>2 Wochen</b> geht es mit einem Tipp. Das Datum ist Pflicht.</li>
+      <li>Auf Wunsch eintragen, worauf gewartet wird. Dann speichern.</li>
+      <li>Dauert es länger, wählst du <b>Weiter warten</b> und ein neues Datum.</li>
+    </ol></div>
+  <ul>
+    <li>Ein wartender Vorgang ist <b>nicht überfällig</b>. Seine Fälligkeit bleibt unverändert und gilt wieder, sobald die Arbeit weitergeht.</li>
+    <li>Ab dem gewählten Tag steht dort die gelbe Marke <b>Wiedervorlage fällig</b>. Zuständige (sonst die verantwortliche Person, sonst die Gruppe) bekommen dazu einmal eine Nachricht im PDH.</li>
+    <li>In Kalender, Planer und am Terminal steht der Vorgang am Tag der Wiedervorlage. Verschiebst du ihn dort, ändert sich die Wiedervorlage, nicht die Fälligkeit.</li>
+    <li>Arbeitest du weiter oder schließt du den Vorgang ab, verschwindet die Wiedervorlage. Im Verlauf bleibt sie nachlesbar.</li>
+    <li>Vorgänge, die ein Abgleich oder eine Schnittstelle auf Wartet setzt, können ohne Datum sein. Dort steht <b>ohne Wiedervorlage</b>.</li>
   </ul>
   {{template "hb-shots" (dict "Ref" (index $s "records") "Can" $can)}}
 </section>
@@ -1502,7 +1518,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-list-details"></i> So arbeitest du an einem Vorgang</b>
     <ol class="hb-steps">
       <li>Vorgang antippen. Unten stehen Anlage, Stand, Fälligkeit und – wenn vorhanden – die Beschreibung.</li>
-      <li>Aktion antippen: <b>Starten</b> (und „Weiter arbeiten“ bei einem wartenden Vorgang), <b>Wartet</b> (geht noch weiter), <b>Fertig melden</b> oder <b>Ergänzen</b> (eine Maßnahme oder einen Hinweis eintragen). Bei Wartungen gibt es zusätzlich <b>Im PDH öffnen</b> (nur mit Karte).</li>
+      <li>Aktion antippen: <b>Starten</b> (und „Weiter arbeiten“ bei einem wartenden Vorgang), <b>Wartet</b> (geht noch weiter; danach <b>morgen</b>, <b>1 Woche</b> oder <b>2 Wochen</b> als <a href="#wiedervorlage">Wiedervorlage</a> antippen), <b>Fertig melden</b> oder <b>Ergänzen</b> (eine Maßnahme oder einen Hinweis eintragen). Bei Wartungen gibt es zusätzlich <b>Im PDH öffnen</b> (nur mit Karte).</li>
       <li>Je nach Aktion fragt der Assistent noch <b>Wer arbeitet daran?</b>, <b>Wer meldet das?</b> (ohne Karte) und den Text.</li>
       <li><b>Fertig melden</b> öffnet den Abschluss-Assistenten des PDH (Material, Zeit, Lösung) in der Größe des Bildschirms. Danach geht es zur Startseite.</li>
     </ol>
@@ -1562,7 +1578,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Die Kachel <b>Vorgänge</b> (Seite <b>Neu</b>, Schalter <b>Vorgänge</b>, Grundwert an) zeigt die offenen <b>Störungen, Tickets und Aufgaben</b> der Anlage des Terminals und ihrer Unteranlagen mit dem Stand <b>Offen</b>, <b>In Arbeit</b> oder <b>Wartet</b>. Aufgaben erscheinen, wenn der Terminal-Benutzer <code>tasks.view</code> hat.</p>
   <ul>
     <li><b>Starten:</b> Einen offenen oder wartenden Vorgang antippen. Im Fenster wählst du die Mitarbeitenden (mehrere möglich) und tippst <b>Starten</b>. Zur Auswahl stehen die Personen der <b>Abteilungen des Terminals</b> und die weiteren Quellen (siehe „Wer am Terminal auswählbar ist“, immer dabei: die Instandhaltung); der Vorgang geht auf „In Arbeit“ und die gewählten Personen werden zugewiesen. Eine per Karte angemeldete Person ist schon angehakt.</li>
-    <li><b>Beenden oder Warten:</b> Einen laufenden Vorgang antippen. <b>Warten (geht noch weiter)</b> setzt ihn auf „Wartet“, die Zuweisung bleibt. <b>Beenden</b> öffnet bei Störungen und Tickets den gewohnten Abschluss-Assistenten (Material, Zeit, Wer war dabei, Kommentar, Fertig oder „geht noch weiter“), bei Aufgaben ist sie danach erledigt.</li>
+    <li><b>Beenden oder Warten:</b> Einen laufenden Vorgang antippen. Bei <b>Warten</b> tippst du <b>Morgen</b>, <b>1 Woche</b> oder <b>2 Wochen</b> an – der Vorgang steht dann auf „Wartet“ mit <a href="#wiedervorlage">Wiedervorlage</a>, die Zuweisung bleibt. <b>Beenden</b> öffnet bei Störungen und Tickets den gewohnten Abschluss-Assistenten (Material, Zeit, Wer war dabei, Kommentar, Fertig oder „geht noch weiter“), bei Aufgaben ist sie danach erledigt.</li>
     <li><b>Karte vorhalten:</b> Auf der Seite <b>Vorgänge</b> zeigt die Karte den Stand der Person: ihre laufenden Vorgänge mit <b>Beenden</b> und <b>Warten</b> gleich zur Hand; sie ist in der Auswahl vorgewählt. (Ist die Vorgangsleiste an, bleibt die Karte auf der Startseite und markiert dort ihre Vorgänge.)</li>
   </ul>
   <h3>Vorgangsleiste auf der Startseite</h3>

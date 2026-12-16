@@ -558,11 +558,11 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 		if _, err := tx.Exec(ctx, `INSERT INTO faults (id, title, description, severity, status, infrastructure_id, assigned_to, created_by,
 				resolution, root_cause, detected_at, resolved_at, created_at, updated_at, cost_center_id, no_parts_needed, linked_task_id,
 				responsible_to, record_image_attachment_id, archived_at, archived_by, due_date, assigned_group_id, it_asset_id, plant_stopped,
-				origin, origin_label, reporter_name)
+				origin, origin_label, reporter_name, wait_until, wait_reason, wait_notified)
 			SELECT $2::uuid, t.title, t.description, t.priority::text::fault_severity, $3::fault_status, t.infrastructure_id, t.assigned_to, t.created_by,
 				t.resolution, t.root_cause, t.created_at, t.resolved_at, t.created_at, t.updated_at, t.cost_center_id, t.no_parts_needed, t.linked_task_id,
 				t.responsible_to, t.record_image_attachment_id, t.archived_at, t.archived_by, t.due_date, t.assigned_group_id, t.it_asset_id, t.plant_stopped,
-				t.origin, t.origin_label, t.reporter_name
+				t.origin, t.origin_label, t.reporter_name, t.wait_until, t.wait_reason, t.wait_notified
 			FROM tickets t WHERE t.id = $1::uuid`, s.id, id, status); err != nil {
 			return "", fmt.Errorf("umwandeln: störmeldung anlegen: %w", err)
 		}
@@ -574,11 +574,11 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 		if _, err := tx.Exec(ctx, `INSERT INTO tickets (id, title, description, priority, status, assigned_to, created_by, infrastructure_id,
 				due_date, resolved_at, created_at, updated_at, cost_center_id, resolution, root_cause, no_parts_needed, linked_task_id,
 				responsible_to, record_image_attachment_id, archived_at, archived_by, assigned_group_id, it_asset_id, plant_stopped,
-				origin, origin_label, reporter_name)
+				origin, origin_label, reporter_name, wait_until, wait_reason, wait_notified)
 			SELECT $2::uuid, f.title, f.description, f.severity::text::ticket_priority, $3::ticket_status, f.assigned_to, f.created_by, f.infrastructure_id,
 				f.due_date, f.resolved_at, f.created_at, f.updated_at, f.cost_center_id, f.resolution, f.root_cause, f.no_parts_needed, f.linked_task_id,
 				f.responsible_to, f.record_image_attachment_id, f.archived_at, f.archived_by, f.assigned_group_id, f.it_asset_id, f.plant_stopped,
-				f.origin, f.origin_label, f.reporter_name
+				f.origin, f.origin_label, f.reporter_name, f.wait_until, f.wait_reason, f.wait_notified
 			FROM faults f WHERE f.id = $1::uuid`, s.id, id, status); err != nil {
 			return "", fmt.Errorf("umwandeln: ticket anlegen: %w", err)
 		}

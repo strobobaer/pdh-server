@@ -82,7 +82,7 @@ func TestCompletionColleagueOverlapWaits(t *testing.T) {
 	at10 := yesterdayAt(10, 0)
 	e.tcBooked(mate, at10, at10.Add(time.Hour))
 	body := map[string]any{"comment": "Auf Teile gewartet", "minutes": 60, "start": at10.Format("2006-01-02T15:04"),
-		"colleagues": []string{mate}, "target": "pending"}
+		"colleagues": []string{mate}, "target": "pending", "wait_until": "2099-01-01"}
 	w := e.call(e.h.CompletionWeb, completionBody(body), "application/json", map[string]string{"type": "ticket", "id": tk})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Bei Kora Kollegin überschneidet sich die Zeit mit einer Buchung von") {
 		t.Fatalf("Kollegin belegt: %d %s, erwartet 409 mit dem Satz", w.Code, w.Body.String())
@@ -223,7 +223,7 @@ func TestCompletionUndoUsesWriter(t *testing.T) {
 		VALUES (pdh_uuid_v7(), $1::uuid, 'ticket', $2::uuid, 'Uhr', NOW() - INTERVAL '20 minutes') RETURNING id::text`, e.uid, tk).Scan(&runID); err != nil {
 		t.Fatal(err)
 	}
-	body := map[string]any{"comment": "Auf Teile gewartet", "colleagues": []string{mate}, "target": "pending"}
+	body := map[string]any{"comment": "Auf Teile gewartet", "colleagues": []string{mate}, "target": "pending", "wait_until": "2099-01-01"}
 	w := e.call(e.h.CompletionWeb, completionBody(body), "application/json", map[string]string{"type": "ticket", "id": tk})
 	if w.Code == http.StatusOK {
 		t.Fatalf("Maßnahme gescheitert, trotzdem 200: %s", w.Body.String())
@@ -410,7 +410,7 @@ func TestCompletionColleagueOverlapRunningClockReopens(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.tcBooked(mate, now.Add(-30*time.Minute), now.Add(-10*time.Minute))
-	body := map[string]any{"comment": "erledigt", "no_parts": true, "target": "pending", "colleagues": []string{mate}}
+	body := map[string]any{"comment": "erledigt", "no_parts": true, "target": "pending", "wait_until": "2099-01-01", "colleagues": []string{mate}}
 	w := e.call(e.h.CompletionWeb, completionBody(body), "application/json", map[string]string{"type": "ticket", "id": tk})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Bei Lea Belegt überschneidet sich die Zeit mit einer Buchung von") {
 		t.Fatalf("Kollegin belegt: %d %s, erwartet 409 mit dem Satz", w.Code, w.Body.String())
