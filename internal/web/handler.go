@@ -32,6 +32,7 @@ import (
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/mqttbroker"
 	"pdh/internal/core/mqttimport"
+	"pdh/internal/schoner"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/core/rbac"
 	"pdh/internal/core/recmove"
@@ -1875,6 +1876,13 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/schoner/entsperren", h.SaverUnlock)
 	r.Get("/schoner/slides.json", h.SaverSlidesJSON)
 	r.Get("/schoner/slides/{id}/image", h.SaverSlideImage)
+	// Windows-Programm (screensaver_pc_api.go, screensaver_pc_program.go): ohne Sitzung, eigene Prüfung über
+	// Verteilcode, Gerätegeheimnis, PC-Ausweis bzw. Einmal-Code
+	r.Post(schoner.PathPair, h.SaverPCPair)
+	r.Post(schoner.PathLogin, h.SaverPCLogin)
+	r.Post(schoner.PathLogout, h.SaverPCLogout)
+	r.Get(schoner.PathProgram, h.SaverPCProgram)
+	r.Get("/schoner/pc/datei/{code}", h.SaverPCDownload)
 	// Gerät zuordnen (screensaver_device.go): hinter der Sitzungsprüfung; POST mit screensaver.assign (gateRules),
 	// der Handler prüft Profil, Abteilung und Herkunft, GET ohne das Recht 403
 	r.Get("/schoner/geraet", h.SaverDevicePage)

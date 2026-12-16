@@ -75,9 +75,11 @@ CREATE TABLE IF NOT EXISTS screensaver_pc_programs (
     uploaded_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Einmal-Codes für den Download der Programmdatei per PowerShell-Befehl: 15 Minuten, genau einmal
+-- Einmal-Codes für den Download der Programmdatei per PowerShell-Befehl: 15 Minuten, genau einmal, nur für die
+-- Datei mit dem SHA-256, den der Befehl prüft (file_sha256)
 CREATE TABLE IF NOT EXISTS screensaver_pc_downloads (
     code_sha256 TEXT PRIMARY KEY,
+    file_sha256 TEXT NOT NULL CHECK (file_sha256 ~ '^[0-9a-f]{64}$'),
     created_by  UUID REFERENCES users(id) ON DELETE SET NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at  TIMESTAMPTZ NOT NULL,

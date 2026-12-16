@@ -200,6 +200,16 @@ func (c *deviceCache) active(ctx context.Context, id, userID string, load func(c
 // activeErr wie active, unterscheidet aber „gesperrt“ (false, nil) von einem
 // Ladefehler (false, err); ein Fehler wird nicht gespeichert.
 func (c *deviceCache) activeErr(ctx context.Context, id, userID string, load func(ctx context.Context, id string) (string, bool, error)) (bool, error) {
+	uid, act, err := c.lookup(ctx, id, load)
+	if err != nil {
+		return false, err
+	}
+	return act && uid == userID, nil
+}
+
+// lookup liefert Benutzer und Zustand des Geräts id (höchstens ttl alt); ein Ladefehler wird nicht gespeichert.
+// Für Geräte, deren Benutzer der Aufrufer nicht kennt (Bildschirmschoner-PCs: der Ausweis nennt nur das Gerät).
+func (c *deviceCache) lookup(ctx context.Context, id string, load func(ctx context.Context, id string) (string, bool, error)) (string, bool, error) {
 	now := c.now()
 	c.mu.Lock()
 	e, ok := c.m[id]
@@ -207,7 +217,7 @@ func (c *deviceCache) activeErr(ctx context.Context, id, userID string, load fun
 	if !ok || now.Sub(e.at) >= c.ttl {
 		uid, act, err := load(ctx, id)
 		if err != nil {
-			return false, err
+			return "", false, err
 		}
 		e = deviceCacheEntry{userID: uid, active: act, at: now}
 		c.mu.Lock()
@@ -217,7 +227,7 @@ func (c *deviceCache) activeErr(ctx context.Context, id, userID string, load fun
 		c.m[id] = e
 		c.mu.Unlock()
 	}
-	return e.active && e.userID == userID, nil
+	return e.userID, e.active, nil
 }
 
 // forget verwirft den gespeicherten Zustand (beim Sperren).

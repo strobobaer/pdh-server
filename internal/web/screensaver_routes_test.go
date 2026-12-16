@@ -19,24 +19,26 @@ import (
 // Start und Entsperren Schreibanfragen an (wie Anmelden/Abmelden), Gerät zuordnen braucht screensaver.assign.
 func TestSaverRoutesWired(t *testing.T) {
 	const id = "01a18200-0000-7000-8000-0000000000ab"
-	for _, p := range []string{"/schoner", "/schoner/slides.json", "/schoner/slides/" + id + "/image", "/schoner/start", "/schoner/entsperren"} {
+	for _, p := range []string{"/schoner", "/schoner/slides.json", "/schoner/slides/" + id + "/image", "/schoner/start", "/schoner/entsperren",
+		"/schoner/pc/koppeln", "/schoner/pc/anmelden", "/schoner/pc/abmelden", "/schoner/pc/programm", "/schoner/pc/datei/ABCD-EFGH"} {
 		if !saverPublicPath(p) {
 			t.Errorf("saverPublicPath(%q) = false", p)
 		}
 	}
 	for _, p := range []string{"/schoner/geraet", "/schonerx", "/schoner/", "/schoner/slides.json/x", "/schoner/start/x",
 		"/schoner/slides//image", "/schoner/slides/" + id + "/image/x", "/schoner/slides/a/b/image", "/schoner/slides/" + id,
-		"/schoner/x", "/Schoner", "/tickets", "/api/v1/schoner", "/schoner/geraet/x"} {
+		"/schoner/x", "/Schoner", "/tickets", "/api/v1/schoner", "/schoner/geraet/x", "/schoner/pc", "/schoner/pc/",
+		"/schoner/pc/x", "/schoner/pc/datei/", "/schoner/pc/datei/a/b", "/schoner/pc/koppeln/x", "/schoner/pc/ws"} {
 		if saverPublicPath(p) {
 			t.Errorf("saverPublicPath(%q) = true", p)
 		}
 	}
-	for _, p := range []string{"/schoner/start", "/schoner/entsperren"} {
+	for _, p := range []string{"/schoner/start", "/schoner/entsperren", "/schoner/pc/anmelden"} {
 		if !mirrorAllowedWrite(p) {
 			t.Errorf("mirrorAllowedWrite(%q) = false", p)
 		}
 	}
-	for _, p := range []string{"/schoner/geraet", "/schoner", "/schoner/slides.json"} {
+	for _, p := range []string{"/schoner/geraet", "/schoner", "/schoner/slides.json", "/schoner/pc/koppeln", "/schoner/pc/abmelden"} {
 		if mirrorAllowedWrite(p) {
 			t.Errorf("mirrorAllowedWrite(%q) = true", p)
 		}
@@ -50,7 +52,9 @@ func TestSaverRoutesWired(t *testing.T) {
 		}
 	}
 	want := map[string]bool{"GET /schoner": false, "POST /schoner/start": false, "POST /schoner/entsperren": false,
-		"GET /schoner/slides.json": false, "GET /schoner/slides/{id}/image": false, "GET /schoner/geraet": false, "POST /schoner/geraet": false}
+		"GET /schoner/slides.json": false, "GET /schoner/slides/{id}/image": false, "GET /schoner/geraet": false, "POST /schoner/geraet": false,
+		"POST /schoner/pc/koppeln": false, "POST /schoner/pc/anmelden": false, "POST /schoner/pc/abmelden": false,
+		"GET /schoner/pc/programm": false, "GET /schoner/pc/datei/{code}": false}
 	if err := chi.Walk((&Handler{}).Routes(), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		if _, ok := want[method+" "+route]; ok {
 			want[method+" "+route] = true
@@ -163,6 +167,76 @@ func TestSaverRoutesOutsideAuth(t *testing.T) {
 	}
 	if w := saverServe(mrt, "GET", "/schoner/slides.json", ""); w.Code != http.StatusUnauthorized {
 		t.Errorf("Spiegel slides.json: %d, want 401", w.Code)
+	}
+	// Windows-Programm am Spiegel: Koppeln und Abmelden 503 „spiegel“ als JSON (409 hieße dort „Code aufgebraucht“)
+	for _, p := range []string{"/schoner/pc/koppeln", "/schoner/pc/abmelden"} {
+		w := saverServe(mrt, "POST", p, "application/json")
+		if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"kind":"spiegel"`) {
+			t.Errorf("Spiegel %s: %d %s, want 503 spiegel", p, w.Code, w.Body)
+		}
+		noCookies("Spiegel "+p, w)
+	}
+}
+
+// Ohne Datenbank: Ablehnungen des Windows-Programms vor jedem Datenbankzugriff – 415 ohne JSON, 400 bei fremden
+// Feldern, 403 „aussen“ von außerhalb, 401 Programmdatei ohne Ausweis, 403 mit dem Ausweis eines Browsers.
+func TestSaverPCRefusalsNoDB(t *testing.T) {
+	h := saverRouteHandler()
+	rt := h.Routes()
+	post := func(path, ct, body, addr string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.RemoteAddr = addr
+		if ct != "" {
+			r.Header.Set("Content-Type", ct)
+		}
+		w := httptest.NewRecorder()
+		rt.ServeHTTP(w, r)
+		if n := len(w.Result().Cookies()); n != 0 {
+			t.Errorf("%s: %d Cookies gesetzt", path, n)
+		}
+		return w
+	}
+	inside := "10.20.30.5:5000"
+	for _, p := range []string{"/schoner/pc/koppeln", "/schoner/pc/anmelden", "/schoner/pc/abmelden"} {
+		if w := post(p, "text/plain", "{}", inside); w.Code != http.StatusUnsupportedMediaType {
+			t.Errorf("%s ohne JSON: %d, want 415", p, w.Code)
+		}
+		if w := post(p, "application/json", `{"fremd":1}`, inside); w.Code != http.StatusBadRequest {
+			t.Errorf("%s fremdes Feld: %d, want 400", p, w.Code)
+		}
+	}
+	if w := post("/schoner/pc/koppeln", "application/json", `{"code":"ABCD-EFGH-JKLM","name":"PC-1"}`, "203.0.113.66:4711"); w.Code != http.StatusForbidden ||
+		!strings.Contains(w.Body.String(), `"kind":"aussen"`) {
+		t.Errorf("koppeln von außen: %d %s", w.Code, w.Body)
+	}
+	if w := post("/schoner/pc/anmelden", "application/json", `{"secret":"x"}`, "203.0.113.66:4711"); w.Code != http.StatusForbidden ||
+		!strings.Contains(w.Body.String(), `"kind":"aussen"`) {
+		t.Errorf("anmelden von außen: %d %s", w.Code, w.Body)
+	}
+	if w := saverServe(rt, "GET", "/schoner/pc/programm", ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("programm ohne Ausweis: %d, want 401", w.Code)
+	}
+	raw, err := h.issueSaverPass(saverPass{Device: "01a18200-0000-7000-8000-0000000000ab", Exp: time.Now().Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := saverServe(rt, "GET", "/schoner/pc/programm", "", &http.Cookie{Name: saverPassCookie, Value: raw}); w.Code != http.StatusForbidden {
+		t.Errorf("programm mit Browser-Ausweis: %d, want 403", w.Code)
+	}
+	if w := saverServe(rt, "GET", "/schoner/pc/datei/ABCDEFGHJKLMNPQRSTUVWXYZ", ""); w.Code != http.StatusForbidden {
+		t.Errorf("Download von außen: %d, want 403", w.Code)
+	}
+}
+
+func TestSaverAllowPrefixes(t *testing.T) {
+	got := saverAllowPrefixes("frame-src 'self' https://grafana.example.com https://intra.example.com:8443 http://alt.example.com https://pdh.example.com data:", "pdh.example.com:443")
+	want := []string{"https://grafana.example.com", "https://intra.example.com:8443"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("saverAllowPrefixes = %v, want %v", got, want)
+	}
+	if got := saverAllowPrefixes("frame-src 'self'", "pdh"); len(got) != 0 {
+		t.Errorf("nur self: %v", got)
 	}
 }
 
