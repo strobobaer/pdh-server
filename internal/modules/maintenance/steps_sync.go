@@ -239,6 +239,14 @@ func wantedSteps(ctx context.Context, tx pgx.Tx, taskID string, lock bool) (sync
 // Der Aufrufer hält LockTask in tx. Der Abgleich ändert weder version noch updated_by – er ist kein
 // Speichern eines Werts.
 func (r *Repository) EnsureStepsTx(ctx context.Context, tx pgx.Tx, taskID string) error {
+	if err := r.ensurePlanStepsTx(ctx, tx, taskID); err != nil {
+		return err
+	}
+	return syncMeasureStepsTx(ctx, tx, taskID)
+}
+
+// ensurePlanStepsTx: der Abgleich der Plan-Checklisten (siehe EnsureStepsTx).
+func (r *Repository) ensurePlanStepsTx(ctx context.Context, tx pgx.Tx, taskID string) error {
 	st, err := wantedSteps(ctx, tx, taskID, false)
 	if err != nil || !st.work() {
 		return err
@@ -430,7 +438,11 @@ func (r *Repository) EnsureSteps(ctx context.Context, taskID string) error {
 	if err != nil {
 		return err
 	}
-	if !st.work() {
+	md, err := measureWork(ctx, tx, taskID)
+	if err != nil {
+		return err
+	}
+	if !st.work() && !md.work() {
 		return tx.Commit(ctx)
 	}
 	if err := LockTask(ctx, tx, taskID); err != nil {

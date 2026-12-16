@@ -87,7 +87,9 @@ func (h *Handler) yearPlanFor(r *http.Request, planIDs []string) (plans, visits,
 		}
 		n, err := h.maint.GenerateYearPlan(r.Context(), id, uid)
 		if err != nil {
-			componentLog("wartung").Warn().Err(err).Str("plan", id).Msg("jahresplan nicht erzeugt")
+			if !maintenance.IsInputError(err) { // zählerbasierte Pläne haben keinen Jahresplan
+				componentLog("wartung").Warn().Err(err).Str("plan", id).Msg("jahresplan nicht erzeugt")
+			}
 			continue
 		}
 		plans++

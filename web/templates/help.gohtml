@@ -1005,6 +1005,24 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Jede Zeile zeigt, wer die Wartung ausgeführt hat, Abweichungen (⚠ außerhalb Min/Max, nicht abgehakt), die Zahl der Fotos und das Protokoll-PDF.</li>
       <li>Auf <i class="ti ti-chevron-right"></i> oder <b>Punkte</b> tippen: Die Checkliste klappt auf – jeder Punkt mit Wert, Vorgabe, wer ihn wann erfasst hat und den Fotos. Bei Rundgängen nach Stationen gegliedert.</li>
     </ol></div>
+  <div class="hb-howto" id="hb-maint-werte"><b><i class="ti ti-chart-line"></i> So erfasst du Anlagenwerte in der Wartung</b>
+    <ol class="hb-steps">
+      <li>Hat die Anlage <a href="#hb-infra-werte">Messgrößen</a>, hängt PDH die <b>fälligen</b> von selbst an jeden offenen Wartungsauftrag – unter der Überschrift <b>Anlagenwerte</b>, beim Rundgang je Station.</li>
+      <li>Im Fertigstellen-Assistenten steht beim Punkt der <b>letzte Wert</b> mit Datum und Person. Beim Eingeben siehst du den <b>Unterschied</b>.</li>
+      <li>Ist ein Zählerstand <b>kleiner</b> als zuletzt, fragt PDH nach. Wurde der Zähler getauscht oder zurückgesetzt, trag den Grund ein und tippe <b>Als Zählertausch speichern</b>. Sonst den Wert berichtigen. Den Tausch speichern oder zurücknehmen darf nur, wer an der Anlage <b>Anlagenwerte eintragen und Zähler zurücksetzen</b> oder <b>Infrastruktur bearbeiten</b> darf.</li>
+      <li>Steigt ein Zähler ungewöhnlich schnell, fragt PDH einmal nach: <b>Trotzdem speichern</b>.</li>
+      <li>Punkte mit ✱ sind Pflicht – ohne sie lässt sich der Auftrag nicht fertigmelden.</li>
+      <li>Liegt ein Wert außerhalb der Grenzen, wird er rot markiert. Ist <b>Ticket erzeugen</b> eingestellt, legt PDH selbst ein Ticket an – für die Gruppe, die an der Messgröße gewählt ist, sonst für die Instandhaltung. Solange es offen ist, entsteht für diese Anlage und Messgröße kein zweites – ein neuer Wert kommt als Kommentar dazu.</li>
+    </ol>
+    <b>Checkliste:</b> Ein Punkt kann auch selbst auf eine Messgröße zeigen (Reiter <b>Checklisten</b> → Punkt bearbeiten → <b>Anlagenstamm: …</b>). Dann fragt PDH den Wert an dieser Stelle ab und hängt ihn nicht zusätzlich an.</div>
+  <div class="hb-howto" id="hb-maint-zaehler"><b><i class="ti ti-gauge"></i> So planst du eine Wartung nach Zähler</b>
+    <ol class="hb-steps">
+      <li>Den Wartungsplan öffnen. Unter <b>Wann</b> bei <b>Fällig</b> <b>nach Zähler</b> wählen.</li>
+      <li>Die <b>Messgröße</b> der Anlage wählen, z. B. Betriebsstunden oder Laufmeter.</li>
+      <li><b>alle …</b>: z. B. alle 500 Betriebsstunden. Gezählt wird ab dem Stand beim Speichern, wenn du keinen anderen einträgst. <b>ab einem Wert</b>: z. B. ab 80 % Abnutzung.</li>
+      <li>Sobald ein neuer Wert die Grenze erreicht, entsteht <b>ein</b> Auftrag, fällig sofort. Nach dem Erledigen zählt PDH ab dem dann gültigen Stand weiter.</li>
+    </ol>
+    Zählerbasierte Pläne haben keinen Jahresplan, weil sich ihr Termin nicht vorhersagen lässt. Die Stände kommen aus der Wartung oder werden an der Anlage von Hand eingetragen.</div>
   <div class="hb-howto"><b><i class="ti ti-route"></i> Kontrollrundgang</b>Ein Kontrollrundgang führt nacheinander über mehrere Anlagen – z. B. der Schichtrundgang durch Halle 2. Jede <b>Station</b> ist eine Anlage mit einer kurzen Checkliste. Termine, Anstehend, Jahresplan, Leitstand, Protokoll-PDF und Rückmeldung laufen wie bei jedem Wartungsplan.
     <ol class="hb-steps">
       <li>Reiter <b>Rundgänge</b> → <b>Neuer Rundgang</b>.</li>
@@ -1118,6 +1136,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Die Nachfrage zeigt den bisherigen und den neuen Ort. Erst <b>Verschieben</b> speichert; Esc oder daneben tippen bricht ab.</li>
     </ol>
     Die Unteranlagen wandern mit; Vorgänge, Wartungspläne, IT-Geräte und Zuordnungen bleiben an der Anlage. Die Verschiebung steht im Verlauf. Gleich danach steht über dem Baum <b>Rückgängig</b>. Verschieben darf, wer Infrastruktur bearbeiten darf – am alten und am neuen Ort; ganz nach oben nur, wer das Recht überall hat. Hat jemand anderes die Anlage inzwischen verschoben, meldet das PDH das, statt still zu überschreiben.</div>
+  <div class="hb-howto" id="hb-infra-werte"><b><i class="ti ti-chart-line"></i> So arbeitest du mit Messwerten an der Anlage</b>
+    <ol class="hb-steps">
+      <li>Den Reiter <b>Messwerte</b> öffnen. Er erscheint, wenn für die Anlage Messgrößen eingerichtet sind (siehe <a href="#fieldsets">Feldsätze</a>).</li>
+      <li>Je Messgröße siehst du den letzten Wert, wann die nächste Abfrage kommt, und ab zwei Werten ein <b>Diagramm</b>. Gestrichelte Linien sind die Grenzen.</li>
+      <li>Von Hand eintragen (z. B. eine Tankung oder den Betriebsstundenstand): Wert, Zeitpunkt, bei Bedarf Vermerk, dann <b>Wert eintragen</b>. Schreib „1234“ oder „1,234“ – „1.234“ ist mehrdeutig und wird nicht angenommen. Dafür brauchst du das Recht <b>Anlagenwerte eintragen und Zähler zurücksetzen</b> oder <b>Infrastruktur bearbeiten</b>.</li>
+      <li><b>Verlauf</b> zeigt alle Werte mit Differenz und Herkunft. Einen falschen Eintrag löschst du nicht, sondern setzt ihn mit einem Grund <b>ungültig</b>. Gehört er zu einem offenen Wartungsauftrag, ist der Punkt danach wieder offen. Einen Zählertausch, auf dem spätere Stände aufbauen, setzt du erst nach diesen ungültig. <b>CSV</b> lädt alle Werte herunter.</li>
+      <li><b>Angaben an dieser Anlage</b> (nur mit „Infrastruktur bearbeiten“): Grenzen, Zyklus, Pflicht und Ticket abweichend von der Vorgabe einstellen oder die Abfrage abschalten.</li>
+    </ol>
+    {{template "hb-fig-readings"}}</div>
   <div class="hb-howto"><b><i class="ti ti-truck"></i> Betriebsmittel im Anlagenbaum</b>Neben Gebäuden, Linien und Anlagen kennt der Baum weitere Typen: <b>Ordner</b> (z. B. „Fuhrpark“ zum Sammeln), <b>Fahrzeug</b>, <b>Anhänger</b>, <b>Druckgerät</b>, <b>Hydraulikaggregat</b>, <b>Schlauchleitung</b>, <b>Gebäudeteil</b> und <b>Gebäudetechnik</b>. Die Feinheiten (Antrieb, Medium, Anschluss …) stehen in mitgelieferten <a href="#fieldsets">Feldsätzen</a>. Alle bleiben im Baum sichtbar und in allen Auswahllisten wählbar. Bei Fahrzeugen, Anhängern, Schläuchen, Gebäudeteilen und Gebäudetechnik fehlen die Reiter Meldetexte, Rüsttasten und Stillstandsgründe.
     <b>So legst du ein Fahrzeug an und ordnest es einer Halle zu</b>
     <ol class="hb-steps">
@@ -1551,7 +1578,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-list-details"></i> So arbeitest du an einem Vorgang</b>
     <ol class="hb-steps">
       <li>Vorgang antippen. Unten stehen Anlage, Stand, Fälligkeit und – wenn vorhanden – die Beschreibung.</li>
-      <li>Aktion antippen: <b>Starten</b> (und „Weiter arbeiten“ bei einem wartenden Vorgang), <b>Wartet</b> (geht noch weiter; danach <b>morgen</b>, <b>1 Woche</b> oder <b>2 Wochen</b> als <a href="#wiedervorlage">Wiedervorlage</a> antippen), <b>Fertig melden</b> oder <b>Ergänzen</b> (eine Maßnahme oder einen Hinweis eintragen). Bei Wartungen gibt es zusätzlich <b>Im PDH öffnen</b> (nur mit Karte).</li>
+      <li>Aktion antippen: <b>Starten</b> (und „Weiter arbeiten“ bei einem wartenden Vorgang), <b>Wartet</b> (geht noch weiter; danach <b>morgen</b>, <b>1 Woche</b> oder <b>2 Wochen</b> als <a href="#wiedervorlage">Wiedervorlage</a> antippen), <b>Fertig melden</b> oder <b>Ergänzen</b> (eine Maßnahme oder einen Hinweis eintragen). Bei Wartungen gibt es zusätzlich <b>Im PDH öffnen</b> (nur mit Karte). Angeboten wird, was zum Status passt: <b>Wartet</b> und <b>Fertig melden</b> nur bei laufenden Vorgängen; einen wartenden Vorgang startest du erst mit „Weiter arbeiten“.</li>
       <li>Je nach Aktion fragt der Assistent noch <b>Wer arbeitet daran?</b>, <b>Wer meldet das?</b> (ohne Karte) und den Text.</li>
       <li><b>Fertig melden</b> öffnet den Abschluss-Assistenten des PDH (Material, Zeit, Lösung) in der Größe des Bildschirms. Danach geht es zur Startseite.</li>
     </ol>
@@ -3024,6 +3051,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Den Namen eintragen und <b>Anlegen</b> klicken. Der Eintrag ist sofort im Feld gewählt und steht danach für alle zur Auswahl.</li>
     </ol>
     <p>Das <b><i class="ti ti-plus"></i></b> siehst du nur mit dem Recht <b>Auswahlwerte in Auswahlfeldern ergänzen</b> (Administration → Rollen &amp; Berechtigungen, Gruppe Stammdaten); es gilt für alle Abteilungen, weil Auswahlwerte für alle gelten. Gibt es den Namen schon (egal ob groß oder klein geschrieben), meldet PDH das und legt nichts doppelt an. Wer und wann ergänzt hat, steht im Verlauf des Feldsatzes.</p></div>
+  <div class="hb-howto" id="hb-felds-messen"><b><i class="ti ti-gauge"></i> So machst du aus einem Feld eine Messgröße</b>
+    <ol class="hb-steps">
+      <li>Ein Feld eines Anlagen-Feldsatzes wählen (Zahl, Auswahl, Ja/Nein oder Text) und <b>In der Wartung abfragen</b> aufklappen.</li>
+      <li>Bei Zahlen die <b>Art</b> wählen: <b>Messwert</b>, <b>Zählerstand</b> (steigt nur, z. B. Betriebsstunden oder Laufmeter) oder <b>Verbrauch</b>. Grenzen <b>Min</b> und <b>Max</b> eintragen; bei Auswahlfeldern die auffälligen Werte.</li>
+      <li>Den <b>Zyklus</b> wählen: bei jeder Wartung, ein <b>Zeitintervall</b> oder <b>nach Zähler</b> (z. B. alle 500 Betriebsstunden).</li>
+      <li><b>Pflicht</b> und <b>Ticket erzeugen</b> nach Bedarf ankreuzen und <b>Messgröße speichern</b>. Schon eingetragene Werte übernimmt PDH als Anfangsstand.</li>
+      <li><b>Gruppe fürs Ticket</b> wählst du an der Messgröße. Ohne Auswahl geht das Ticket an die Instandhaltung: an die <b>Gruppe für automatische Tickets</b> oben auf der Seite, sonst an die Gruppe, deren Name „Instandhaltung“ enthält. Eine abweichende Gruppe an einer Anlage gilt nur, wenn an der Messgröße nichts gewählt ist.</li>
+      <li>Soll eine fällige Messung nicht auf die nächste Wartung warten, hake <b>Fällige Messung löst allein einen Auftrag aus</b> an (nur bei Zeitintervall oder Zählerzyklus; von Haus aus aus). Gibt es in den nächsten 7 Tagen keinen Wartungsauftrag oder Termin, der die Messung mit abfragt, legt PDH selbst einen Auftrag an – höchstens einen offenen je Anlage. PDH prüft das stündlich und nach jedem neuen Wert. Anlagen im Bau ruhen. Je Anlage kannst du das unter <b>Angaben an dieser Anlage</b> ändern (<b>Eigener Auftrag, wenn fällig</b>).</li>
+    </ol>
+    <p>Sobald zu einem Feld Werte vorliegen, lässt sich seine Art nicht mehr ändern.</p></div>
   <h3>Module <i class="ti ti-refresh" title="automatisch aus dem System"></i></h3>
   <ul>{{range .FieldModules}}<li>{{.Label}}{{if .MatchLabel}} – automatisch nach {{.MatchLabel}}{{end}}</li>{{end}}</ul>
   <h3>Feldtypen <i class="ti ti-refresh" title="automatisch aus dem System"></i></h3>

@@ -542,6 +542,7 @@ type InfraDetailData struct {
 	ESPPDHTab        bool                 // Reiter „ESPPDH“: Gerät hier und Recht dafür (infra_esppdh.go)
 	ConstructionCard constructionCard     // Karte „Projektmodus“ im Reiter Stammdaten (construction_switch.go)
 	CompanyTab       bool                 // Reiter „Firma“: oberster Knoten (company_web.go)
+	ReadingsTab      bool                 // Reiter „Messwerte“: Anlage hat Messgrößen (readings_web.go)
 	GaugeTab         bool                 // Reiter „Messmittel“: gauges.view für diese Anlage (gauges_detail.go)
 }
 
@@ -590,6 +591,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.HMI.Kiosk = h.kioskPerm(r, permHMIKiosk, id) // Reiter „HMI“ und Knöpfe: Recht für diese Anlage
 	data.ESPPDHTab = h.infraESPPDHTab(r, id)
 	data.GaugeTab = h.infraGaugeTab(r, id)
+	data.ReadingsTab = h.infraReadingsTab(r, id)
 	data.ConstructionCard = h.constructionCardFor(r, id)
 	data.CompanyTab = companyTabFor(data.Node.ParentID, h.canViewInfra(r))
 	data.Today = time.Now().Format("2006-01-02")
@@ -679,7 +681,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name,
 			Edit: data.CanEditInfra && h.hasPermRec(r, "infrastructure.edit", "infrastructure", id),
 			Tabs: infraDetailTabs(infraTabFlags{Type: data.Node.Type, CanEdit: data.CanEditInfra, HideMachine: data.HideMachineTabs,
-				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Top: data.CompanyTab})}, nodes, id)
+				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Top: data.CompanyTab})}, nodes, id)
 	}
 	t, _ := h.tmpl.Clone()
 	t = bindLang(t, data.Lang)

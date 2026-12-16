@@ -1286,7 +1286,7 @@
     if (!it || !vorg) return [];
     var ro = vorg.readOnly === true, can = !ro && it.canAct, out = [];
     if (it.group === 'work') out.push({ id: 'warten', on: can }); else out.push({ id: 'start', on: can, label: it.group === 'wait' ? 'Weiter arbeiten' : 'Starten' });
-    out.push({ id: 'beenden', on: !ro && it.canDone });
+    if (it.group === 'work') out.push({ id: 'beenden', on: !ro && it.canDone }); // nur Laufendes nimmt der Server an
     out.push({ id: 'ergaenzen', on: can });
     return out;
   };

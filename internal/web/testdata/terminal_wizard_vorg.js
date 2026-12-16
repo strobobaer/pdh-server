@@ -21,11 +21,12 @@ eq('Liste Art', TW.vorgItems(vorg, 'task').map(x => x.sel), ['task:a1']);
 eq('eine Art: alle', TW.vorgItems({ kinds: [vorg.kinds[0]], items: vorg.items }, 'x').length, 3);
 eq('finden', TW.vorgFind(vorg, 'task:a1').id, 'a1');
 eq('nicht gefunden', TW.vorgFind(vorg, 'task:zz'), null);
-eq('Aktionen offen', TW.vorgActs(it({}), vorg).map(a => a.id + (a.on ? '+' : '-')), ['start+', 'beenden+', 'ergaenzen+']);
+eq('Aktionen offen', TW.vorgActs(it({}), vorg).map(a => a.id + (a.on ? '+' : '-')), ['start+', 'ergaenzen+']);
+eq('Aktionen wartend: kein Fertig melden', TW.vorgActs(it({ group: 'wait' }), vorg).map(a => a.id), ['start', 'ergaenzen']);
 eq('Aktionen in Arbeit', TW.vorgActs(it({ group: 'work' }), vorg).map(a => a.id), ['warten', 'beenden', 'ergaenzen']);
 eq('wartend: Weiter arbeiten', TW.vorgActs(it({ group: 'wait' }), vorg)[0].label, 'Weiter arbeiten');
-eq('nur Ansicht: alles aus', TW.vorgActs(it({}), Object.assign({}, vorg, { readOnly: true })).map(a => a.on), [false, false, false]);
-eq('ohne Recht: aus', TW.vorgActs(it({ canAct: false, canDone: false }), vorg).map(a => a.on), [false, false, false]);
+eq('nur Ansicht: alles aus', TW.vorgActs(it({}), Object.assign({}, vorg, { readOnly: true })).map(a => a.on), [false, false]);
+eq('ohne Recht: aus', TW.vorgActs(it({ group: 'work', canAct: false, canDone: false }), vorg).map(a => a.on), [false, false, false]);
 
 for (const fn of ['vorgaenge', 'wartung']) {
   const d = TW.defs[fn];
