@@ -754,7 +754,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         + '<div class="cw-ck-item"><div class="lbl">' + (c.required ? '<span style="color:var(--red)" title="' + {{t "Pflichtpunkt"}} + '">✱</span> ' : '') + esc(c.label) + '</div>'
         + (c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '') + ckSpec(c) + ckPrev(c)
         + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + ckService(c) + '<div class="cw-ck-in">' + input + '</div>'
-        + (c.ask ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-triangle"></i><span>' + esc(c.ask.text) + '</span></p><div>'
+        + (c.ask ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-circle"></i><span>' + esc(c.ask.text) + '</span></p><div>'
           + (c.ask.kind === 'lower' ? '<input class="form-input" id="cw-ck-note" maxlength="300" placeholder="' + {{t "Grund, z. B. Zähler getauscht"}} + '">' : '')
           + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkAsk()">' + (c.ask.kind === 'lower' ? {{t "Als Zählertausch speichern"}} : {{t "Trotzdem speichern"}}) + '</button></div></div>' : '')
         + (c.conflict ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-triangle"></i><span>' + esc(c.conflict.text) + '</span></p><div>'
@@ -773,7 +773,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   async function ckGo(d){
     const ck = S.ck;
     ckRead();
-    if(d < 0){ if(ck.idx > 0){ const c = ck.items[ck.idx]; await ckSave(c); if(c.conflict || c.ask){ show(-1); return; } ck.idx--; show(-1); } return; }
+    if(d < 0){ if(ck.idx > 0){ const c = ck.items[ck.idx]; await ckSave(c); if(c.conflict){ show(-1); return; } if(c.ask){ show(-1); return; } ck.idx--; show(-1); } return; }
     if(ck.idx < ck.items.length){
       const c = ck.items[ck.idx], err = ckError(c);
       if(err){ msg('err', err); return; }
@@ -782,7 +782,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         c.confirmed = c.value;
       }
       const saveErr = await ckSave(c);
-      if(c.conflict || c.ask){ show(-1); return; } // Rückfrage unter dem Punkt – weiter erst nach der Entscheidung
+      if(c.ask){ show(-1); return; }
+    if(c.conflict){ show(-1); return; } // Rückfrage unter dem Punkt – weiter erst nach der Entscheidung
       if(saveErr){ msg('err', saveErr); return; }
       ck.idx++; show(-1); return;
     }

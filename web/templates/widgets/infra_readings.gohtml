@@ -54,7 +54,7 @@
   </div>
   <div class="ar-meta">{{.CycleSummary}}{{if .Limit}} · {{.Limit}}{{end}}{{if .Ticket}} · Ticket bei Grenzverletzung{{end}}</div>
   {{with .Last}}
-  <div class="ar-val {{if .Out}}out{{end}}">{{.Val}}{{if .Out}} <i class="ti ti-alert-triangle" title="außerhalb der Grenzen"></i>{{end}}</div>
+  <div class="ar-val {{if .Out}}out{{end}}">{{.Val}}{{if .Out}} <i class="ti ti-alert-circle" title="außerhalb der Grenzen"></i>{{end}}</div>
   <div class="ar-meta">{{.When}}{{if .ByName}} · {{.ByName}}{{end}}</div>
   {{else}}<div class="ar-val">–</div><div class="ar-meta">Noch kein Wert erfasst.</div>{{end}}
   {{if .Next}}<div class="ar-meta">Nächste Abfrage: {{.Next}}</div>{{end}}
