@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.207] – 2026-12-16
+
+### Neu
+
+- Der Fertigstellen-Assistent hat im letzten Schritt die Taste „Warten“: Zeit, Mitwirkende und Kommentar werden gespeichert, Material und Messwerte bleiben erhalten, und der Vorgang steht mit Wiedervorlage und Wartegrund auf „Wartet“ – bei Störung, Ticket, Aufgabe und Wartungsauftrag, auch am Leitstand und Anlagenterminal.
+
 ## [0.82.206] – 2026-12-16
 
 ### Behoben
