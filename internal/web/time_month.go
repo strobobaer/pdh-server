@@ -12,7 +12,7 @@ import (
 // Monatsauswertung der Zeitbuchungen (GET /time?export=monat): Stunden je Monat, Mitarbeiter und
 // Kostenstelle als CSV. Filter und Sicht sind die der Liste (listWhere); gezählt wird wie in der
 // Summe (timeSums): beendete und bestätigte Buchungen. Die Kostenstelle folgt derselben Regel wie
-// Filter und Kostenstellen-Seite (timeCostCenterSQL). Der Monat ist der des Beginns in Ortszeit.
+// Filter und Kostenstellen-Seite (timeCostCenterSQL, time_costcenter.go). Der Monat ist der des Beginns in Ortszeit.
 
 const timeNoCostCenter = "ohne Kostenstelle"
 

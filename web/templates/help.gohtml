@@ -2623,7 +2623,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Es zählt dasselbe wie in „Zusammen“: laufende und unbestätigte Zeiten nicht. Du siehst nur, was du auch in der Liste siehst.</li>
       <li>Eine Zeit über die Monatsgrenze gehört ganz zu dem Monat, in dem sie <b>begonnen</b> hat.</li>
       <li>Wählst du nur einen Teil eines Monats, enthält die Zeile dieses Monats nur diesen Teil.</li>
-      <li>Die <b>Kostenstelle</b> kommt von der Buchung selbst, sonst von ihrer Tätigkeit, sonst von der gebuchten Anlage (wie beim Filter „Kostenstelle“). Die Kostenstelle eines Vorgangs oder einer übergeordneten Anlage zählt nicht. Ohne Treffer steht <b>ohne Kostenstelle</b>.</li>
+      <li>Die <b>Kostenstelle</b> kommt von der Buchung, sonst von der Tätigkeit, sonst von der gebuchten Anlage, sonst vom Vorgang oder seiner Anlage – bei Anlagen auch von der übergeordneten (<a href="#hb-zeit-kostenstelle">so sucht PDH</a>, gleich wie beim Filter „Kostenstelle“). Ohne Treffer steht <b>ohne Kostenstelle</b>.</li>
       <li>Summen werden aus Minuten gebildet und erst dann gerundet. Sie können deshalb um 0,01 von der Addition der gerundeten Zeilen abweichen.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-alarm-off"></i> So prüfst du vergessene Arbeit vom Terminal</b>
@@ -2654,7 +2654,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Auf der Seite <b>Zeitbuchungen</b> <b>Zeit starten</b> oder <b>Manuell</b> wählen.</li>
       <li>Statt eines Vorgangs <b>Anlage</b>, <b>IT-Asset</b> (im Fenster „Manuell“ heißt der Knopf <b>IT</b>, für Fahrzeuge gibt es dort zusätzlich <b>Fuhrpark</b>) oder <b>Sonstiges</b> antippen.</li>
       <li><b>Anlage:</b> die Anlage im Baum wählen. <b>IT-Asset:</b> im Feld suchen (Name, Hostname, IP, Seriennummer) und das Gerät markieren. <b>Sonstiges:</b> unter <b>Beschreibung</b> kurz eintragen, was du machst – hier ist der Text Pflicht, außer du wählst eine Tätigkeit.</li>
-      <li>Wenn du magst, wählst du noch eine <b>Tätigkeit</b>; dann zählt die Zeit auf deren Kostenstelle, sonst auf die der Anlage.</li>
+      <li>Wenn du magst, wählst du noch eine <b>Tätigkeit</b>; dann zählt die Zeit auf deren Kostenstelle, sonst auf die der Anlage oder einer übergeordneten.</li>
     </ol>
     In Liste, Zeitstrahl und CSV-Export stehen diese Zeiten als „Anlage: …“, „IT-Asset: …“ und „Sonstiges: …“. IT-Assets siehst du nur mit dem Recht <b>IT-Infrastruktur ansehen</b> (und nur die deiner Abteilung); die Anlage eines IT-Assets wird als Ort der Zeit mitgebucht. Auch die REST-Schnittstelle <code>/api/v1/time</code> nimmt dafür die optionalen Felder <code>target_kind</code> (<code>plant</code>, <code>it_asset</code>, <code>other</code>) und <code>it_asset_id</code>; ohne sie verhält sie sich wie bisher.</div>
   <div class="hb-howto"><b><i class="ti ti-edit"></i> So änderst du die Anlage einer Buchung</b>
@@ -2856,7 +2856,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Kostenstelle</b>: leer = die Tätigkeit gilt für alle. Mit Kostenstelle wird jede Zeit mit dieser Tätigkeit dort gebucht.</li>
       <li>Mit <i class="ti ti-chevron-up"></i>/<i class="ti ti-chevron-down"></i> die Reihenfolge in der Zeiterfassung festlegen; <i class="ti ti-eye-off"></i> blendet eine Tätigkeit aus, ohne gebuchte Zeiten zu verlieren.</li>
     </ol></div>
-  <p>Auf welche Kostenstelle eine Zeit zählt: zuerst die der Tätigkeit, sonst die der gebuchten Anlage.</p>
+  <div class="hb-howto" id="hb-zeit-kostenstelle"><b><i class="ti ti-route"></i> Auf welche Kostenstelle eine Zeit zählt</b>
+    PDH sucht der Reihe nach. Der erste Treffer gilt.
+    <ol class="hb-steps">
+      <li>Die Kostenstelle, die an der Zeitbuchung selbst gespeichert ist.</li>
+      <li>Die Kostenstelle der <b>Tätigkeit</b>.</li>
+      <li>Die Kostenstelle der gebuchten <b>Anlage</b>. Hat sie keine, gilt die nächste übergeordnete Anlage mit Kostenstelle.</li>
+      <li>Die Kostenstelle des <b>Vorgangs</b> (Ticket, Störung, Wartungsauftrag, Projekt).</li>
+      <li>Die Kostenstelle der <b>Anlage des Vorgangs</b>, sonst die der nächsten übergeordneten Anlage.</li>
+    </ol>
+    Ohne Treffer zählt die Zeit als <b>ohne Kostenstelle</b>. Aufgaben haben keine eigene Kostenstelle, bei ihnen zählt die Anlage. Bei Projekten zählt nur die Kostenstelle des Projekts, nicht seine Anlage. Die Regel gilt für das Dashboard hier, den Filter „Kostenstelle“, die <b>Monatsauswertung (CSV)</b> und das mitgelieferte Grafana-Dashboard. Sie gilt auch für ältere Buchungen: Änderst du die Kostenstelle an einer Anlage oder einem Vorgang, ändern sich die Auswertungen mit – außer die Kostenstelle ist an der Buchung selbst gespeichert.</div>
   {{template "hb-shots" (dict "Ref" (index $s "costcenters") "Can" $can)}}
 </section>
 

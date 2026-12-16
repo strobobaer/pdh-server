@@ -18,6 +18,12 @@ im Kapitel „Versionen & Updates“ an.
 - Die Zeilen der Bereitschaftsdienste sind doppelt so hoch, lange Namen werden dort umgebrochen.
 - Bei externen Einträgen im Schichtplan lässt sich zusätzlich zur Mobilnummer eine Festnetznummer eintragen.
 
+## [0.82.210] – 2026-12-16
+
+### Geändert
+
+- Die Kostenstelle einer Zeitbuchung sucht PDH jetzt auch beim Vorgang und bei dessen Anlage, bei Anlagen auch bei der übergeordneten; Filter, Monatsauswertung, Kostenstellen-Dashboard und Grafana rechnen gleich, auch für ältere Buchungen.
+
 ## [0.82.209] – 2026-12-16
 
 ### Neu
