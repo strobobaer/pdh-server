@@ -1,7 +1,7 @@
 {{/* Meilensteine eines Projekts (milestones.go): Reiter „Meilensteine“, Fragment GET /projects/{id}/milestones.
      Jede Änderung antwortet mit diesem Fragment samt Meldung (hx-target="#ms-pane"). */}}
 {{define "project-milestones"}}
-<div id="ms-pane" class="ms-pane" data-project="{{.ProjectID}}">
+<div id="ms-pane" class="ms-pane" data-project="{{.ProjectID}}" hx-get="/projects/{{.ProjectID}}/milestones" hx-trigger="ms-plan-changed from:body" hx-swap="outerHTML">
   {{if .Msg}}<div class="ms-msg {{if .MsgOK}}ok{{else}}err{{end}}" role="status"><i class="ti {{if .MsgOK}}ti-check{{else}}ti-alert-triangle{{end}}" aria-hidden="true"></i> {{.Msg}}</div>{{end}}
   {{if .Err}}<p class="ms-empty">{{t "Die Meilensteine ließen sich nicht laden."}}</p>
   {{else}}
@@ -46,7 +46,7 @@
 
 {{define "project-milestone-row"}}{{$m := .M}}{{$p := .P}}
 <li class="ms-item ms-{{$m.State}}">
-  <details class="ms-row">
+  <details class="ms-row"{{if eq $p.OpenID $m.ID}} open{{end}}>
     <summary>
       <span class="ms-dia" aria-hidden="true"></span>
       <span class="ms-main">
@@ -60,13 +60,14 @@
       {{with $m.Description}}<p class="ms-desc">{{.}}</p>{{end}}
       <div id="ms-brief-{{$m.ID}}" hx-get="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/brief" hx-trigger="intersect once" hx-swap="innerHTML"></div>
       {{if $m.CanStatus}}
+      {{if $m.AutoActive}}<p class="ms-auto"><i class="ti ti-checklist" aria-hidden="true"></i> {{t "Wird automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind."}}</p>{{end}}
       <div class="ms-acts" role="group" aria-label="{{t "Status ändern"}}">
         {{if eq $m.State "reached"}}
-        <button type="button" class="btn btn-small" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"reopen"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Wieder öffnen"}}</button>
+        {{if not $m.AutoActive}}<button type="button" class="btn btn-small" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"reopen"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Wieder öffnen"}}</button>{{end}}
         {{else if eq $m.State "dropped"}}
           {{if $p.CanEdit}}<button type="button" class="btn btn-small" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"restore"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{t "Wieder aufnehmen"}}</button>{{end}}
         {{else}}
-        <button type="button" class="btn btn-small btn-primary" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"reach"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Erreicht"}}</button>
+        {{if not $m.AutoActive}}<button type="button" class="btn btn-small btn-primary" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"reach"}' hx-target="#ms-pane" hx-swap="outerHTML"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Erreicht"}}</button>{{end}}
         {{if eq $m.Stored "at_risk"}}
         <button type="button" class="btn btn-small" hx-post="/projects/{{$p.ProjectID}}/milestones/{{$m.ID}}/status" hx-vals='{"act":"open"}' hx-target="#ms-pane" hx-swap="outerHTML">{{t "Nicht mehr in Gefahr"}}</button>
         {{else}}
@@ -113,6 +114,25 @@
 
 {{/* Kurzansicht unter der Zeile: Historie des Meilensteins */}}
 {{define "project-milestone-brief"}}
+{{if .TaskErr}}<p class="ms-empty">{{t "Die Aufgaben ließen sich nicht laden."}}</p>
+{{else}}
+{{if .LinkedN}}<div class="ms-linked"><span class="ms-linked-h">{{t "Verknüpfte Aufgaben"}}</span>
+  <ul>{{range .Tasks}}{{if .Linked}}<li><span class="msp-dot s-{{.Status}}" aria-hidden="true"></span><a href="/tasks/{{.ID}}">{{.Title}}</a> <span class="ms-dates">{{.StatusLabel}}{{if .Range}} · {{.Range}}{{end}}</span></li>{{end}}{{end}}</ul></div>{{end}}
+{{if .CanEdit}}
+<details class="ms-link">
+  <summary>{{t "Aufgaben verknüpfen"}}</summary>
+  <form hx-post="/projects/{{.ProjectID}}/milestones/{{.MID}}/tasks" hx-target="#ms-pane" hx-swap="outerHTML" aria-label="{{t "Aufgaben verknüpfen"}}">
+    {{if .Tasks}}
+    <fieldset class="ms-pick"><legend>{{t "Aufgaben des Projekts"}}</legend>
+      {{range .Tasks}}<label><input type="checkbox" name="task_id" value="{{.ID}}"{{if .Linked}} checked{{end}}> <span>{{.Title}} <span class="ms-dates">{{.StatusLabel}}</span></span></label>{{end}}
+    </fieldset>
+    <label class="ms-check"><input type="checkbox" name="auto" value="1"{{if .Auto}} checked{{end}}> <span>{{t "Automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind (ohne verknüpfte Aufgabe von Hand)"}}</span></label>
+    {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}
+    {{else}}<p class="ms-empty">{{t "Das Projekt hat noch keine Aufgaben."}}</p>{{end}}
+  </form>
+</details>
+{{end}}
+{{end}}
 {{if .History}}<ul class="ms-hist">{{range .History}}<li><span class="ms-hist-at">{{.CreatedAt}}</span> {{.Message}} <span class="ms-hist-by">{{.UserName}}</span></li>{{end}}</ul>
 {{else}}<p class="ms-empty">{{t "Noch keine Änderungen."}}</p>{{end}}
 {{end}}

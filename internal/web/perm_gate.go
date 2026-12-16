@@ -649,7 +649,7 @@ var gateRules = []gateRule{
 	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/infrastructure$`),
 	// Meilensteine (milestones.go): anlegen, ändern, Reihenfolge – projects.edit am Projekt; endgültig löschen nur
 	// projects.admin. Der Status-Weg (…/status) prüft selbst: auch die verantwortliche Person des Meilensteins darf.
-	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/milestones(?:/[0-9a-fA-F-]{36}(?:/move)?)?$`),
+	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/milestones(?:/[0-9a-fA-F-]{36}(?:/move|/tasks)?)?$`),
 	gr(wPost, "projects.admin", "project", false, `^/projects`+gID+`/milestones/[0-9a-fA-F-]{36}/delete$`),
 	// ── IT ──
 	gr(wPost, "it.edit", "", false, `^(?:/api/v1)?/it/?$`),

@@ -108,6 +108,8 @@
     focusPop: function(){ var f = pop && pop.querySelector('button, a'); if(f) f.focus(); }
   };
   ctl = controller(ui);
+  // Zeitplan (pdh-milestones.js): beim Ziehen und vor dem Neuladen das Fenster schließen
+  root.pdhMstlClose = function(){ ctl.outsideClick(); };
 
   document.addEventListener('pointerover', function(e){ var b = mark(e.target); if(b) ctl.pointerOver(b, e.pointerType); });
   document.addEventListener('pointerout', function(e){

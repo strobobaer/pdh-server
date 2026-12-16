@@ -517,6 +517,7 @@ type Handler struct {
 	sshKickOnce   sync.Once                                            // legt sshKickCh an
 	sshKickCh     chan struct{}                                        // Anstoß für den Lauf (GET ändert selbst nichts)
 	sshUnread     int                                                  // Läufe in Folge ohne lesbares Access (nur unter sshMu)
+	sshHAUnread   int                                                  // Läufe in Folge ohne lesbaren pdh-ha-Stand (nur unter sshMu)
 	sshRep        map[string]sshReport                                 // zuletzt gemeldete Fehler (nur unter sshMu)
 	sshGetHook    func(key string) error                               // nur Tests: Lesen scheitern lassen
 	sshSetHook    func(key string) error                               // nur Tests: Speichern scheitern lassen
@@ -1011,6 +1012,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/projects/{id}/milestones/{mid}/status", h.MilestoneStatusWeb)
 	r.Post("/projects/{id}/milestones/{mid}/move", h.MilestoneMoveWeb)
 	r.Post("/projects/{id}/milestones/{mid}/delete", h.MilestoneDeleteWeb)
+	// Zeitplan und verknüpfte Aufgaben (project_plan.go)
+	r.Get("/projects/{id}/plan", h.ProjectPlanWeb)
+	r.Post("/projects/{id}/milestones/{mid}/tasks", h.MilestoneTasksWeb)
 	// Planer: Schichtplan, Urlaub & Abwesenheit, Wartungsplanung, Modelle & Vorlagen (planner*.go)
 	r.Get("/planner", h.PlannerPage)
 	r.Get("/planner/pdf", h.PlannerShiftPDF)

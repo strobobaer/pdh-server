@@ -2988,8 +2988,10 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     (Bereitschaftsnummern unter dem Namen, Mobil/Festnetz mit Durchwahl, Migration 353, Branch
     `feature/schichtplan-rufnummern`) ist auf `main`. 10.10.0.202 spielt der
     Anwender selbst ein. Offen:
-    - SSH über Cloudflare: keine Probe am echten Konto (`originRequest.access` nicht gesetzt,
-      braucht neuen Update-Agent).
+    - SSH über Cloudflare: keine Probe am echten Konto (seit 0.82.214 setzt das PDH
+      `originRequest.access`; prüfen: Anmeldung mit `cloudflared access ssh` klappt, Team-Name und
+      AUD werden mit den echten Token-Rechten gelesen). Die Karte braucht den Update-Agenten ab
+      0.82.202 (`/v1/ssh/status`); für die Access-Prüfung selbst ist kein neuer Agent nötig.
     - Browserprüfung 205–209 ohne Funktionsfehler; Kleinigkeiten: Urlaub am Leitstand nicht
       gekennzeichnet, lange Namen im A4-PDF abgeschnitten, Urlaubsmarke am Bildschirm orange, im PDF
       grün. Nicht geprüft: Ticket bei Grenzwert, Terminal „Fertig melden“.
@@ -3000,21 +3002,32 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     - Tests: rot bzw. wackelig sind `TestUUIDv7Policy`, `TestMirrorTrashEmptyFromPeer`,
       `TestStaticIPResume`, `TestStaticIPNetplanHangs`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
       `TestTerminalPairCode`. Skripttests nur in Git Bash, die übrigen Pakete mit `-p 1`.
-99. **0.82.214 Anmeldung per SSO (OpenID Connect)** (Entwurf
+100. **0.82.217 Anmeldung per SSO (OpenID Connect)** (Entwurf
     `docs/superpowers/specs/2026-12-09-sso-oidc-design.md`, Plan `docs/superpowers/plans/2026-12-09-sso-oidc.md`,
-    Branch `feature/sso-oidc` im Arbeitsordner `D:/pdh-sso`, gebaut als 0.82.143 mit Migration 276, jetzt
-    **Migration 355** `355_sso_oidc`, Recht `system.sso`; lokal, nicht auf `main`): Anbieter Microsoft (Entra, Bindung
+    Branch `feature/sso-oidc` im Arbeitsordner `D:/pdh-sso`, gebaut als 0.82.143 mit Migration 276, dann 355, jetzt
+    **Migration 356** `356_sso_oidc` (355 ist `milestone_auto`), Recht `system.sso`; lokal, nicht auf `main`;
+    Sicherheitsprüfung nach Korrektur freigegeben): Anbieter Microsoft (Entra, Bindung
     tid+oid mit Graph-Prüfung) und weitere OIDC-Anbieter (iss+sub); Seite Verwaltung → Anmeldung per SSO; „Nur SSO“
     zentral in `verifyPassword` (`ssoPasswordRules`; Override gesperrt, Terminal-„PDH öffnen“ nach
     Kennwort-Anmeldung gesperrt, Karte/PIN/Bildschirmsperre frei; „Angemeldet bleiben“ nur für Ausnahmen;
     Zeitarbeitskräfte nach `externalAllows`). Erste Verbindung nie über eine gleiche E-Mail-Adresse, nur selbst unter
     Mein Konto oder über eine **Vormerkung** des Administrators (`sso_expected`, einmalig; Route
-    `/users/{id}/sso/expected`). Schutz vor Aussperren: jede Änderung zählt die danach anmeldbaren Inhaber von
-    `system.sso` (`sso_holders.go`, `ssoMod`, Sperre `pdh_sso_holders`). Ausfall-Wächter `ssoWatchOnce` (nur
+    `/users/{id}/sso/expected`, gilt 30 Tage, Ersteller wird beim Verbrauch auf Recht und Rang geprüft; Rollen- oder
+    Rechtewechsel löscht Vormerkungen, Beförderung löst Bindungen aus Vormerkungen). Verbinden, Lösen, Vormerken und
+    erstes Kennwort nur mit Kennwort oder frischer Sitzung (≤ 10 min, `sso_reauth.go`). Schutz vor Aussperren: bei
+    „Nur SSO“ bleibt immer ein Notzugang (Ausnahme mit Kennwort und `system.sso` überall; `sso_holders.go`,
+    `ssoMod`, Sperre `pdh_sso_holders`). Ausfall-Wächter `ssoWatchOnce` (nur
     Verbindungsfehler/Zeitüberschreitungen, 3× und 5 min). Offen: Entscheidung des Anwenders, ob die Vormerkung
     durch den Administrator so bleiben darf (Entwurf F1 sagte „keine Bindung durch Dritte“); SSH-Bestätigung
     (`sshPasswordCheck`) verlangt auch bei „Nur SSO“ das alte Kennwort; Abnahme mit echtem Entra; Merge,
     Testverbund, 10.10.0.202.
+
+99. **0.82.216 Meilensteine Paket 2** (Branch `feature/meilensteine-2`, lokal; Entwurf
+    `docs/superpowers/specs/2026-12-16-projekt-meilensteine-design.md` Abschnitt 8; Migration 355, kein
+    neues Recht): Reiter „Zeitplan“ am Projekt (`project_plan.go`, Raute ziehen/Pfeiltasten ändert die
+    Prognose) und Verknüpfung Meilenstein ↔ Aufgaben. Die Automatik „erreicht, wenn alle verknüpften
+    Aufgaben erledigt“ liegt allein in der Datenbank (`pdh_milestone_eval` mit Auslösern); Wächter
+    `TestMilestoneSingleWriter`. Offen: Merge, Testverbund, echtes Gerät (Berührung); Paket 3.
 
 ## Sprache
 

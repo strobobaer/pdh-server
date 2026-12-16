@@ -195,7 +195,7 @@ System, Firewall, Datenbank und PDH kommen immer." 20 76 8 "${list[@]}")" || can
     if [[ " $teile " == *" nextcloud "* ]]; then
       ask nextcloud_domain "Adresse der Nextcloud (leer = IP dieses Servers):"
       ask nextcloud_daten "Datenordner der Nextcloud:"
-      ask nextcloud_apps "Nextcloud-Apps (Kennungen, mit Leerzeichen), z. B. calendar contacts deck user_oidc:"
+      ask nextcloud_apps "Nextcloud-Apps (Kennungen, mit Leerzeichen), z. B. calendar contacts deck pdh (pdh = PDH in Nextcloud):"
     fi
     [[ " $teile " != *" pgadmin "* ]] || ask pgadmin_email "E-Mail für die Anmeldung an pgAdmin:"
   elif [[ -z "$CODE" ]] && (( ! PLAN )); then
