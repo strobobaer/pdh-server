@@ -239,7 +239,7 @@ var prevDeviceUUIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-
 
 // movePreviousDevice löscht in der Transaktion der Kopplung den alten Gerätesatz, wenn
 // die freiwillige Angabe previous {"device_id","secret"} passt (Kennung und Geheimnis,
-// gesperrt oder aktiv, beliebiger Benutzer). Fehlt die Angabe, ist sie falsch geformt
+// gesperrt oder aktiv, beliebiger Benutzer; nur Terminals, nie ein Bildschirmschoner-PC). Fehlt die Angabe, ist sie falsch geformt
 // oder passt sie nicht, geschieht nichts, ohne Fehler und ohne Unterschied in der
 // Antwort: Es läuft immer dieselbe Abfolge von Anweisungen und der Hash wird in
 // konstanter Zeit verglichen, damit die Angabe kein Orakel für vorhandene Kennungen ist.
@@ -261,7 +261,7 @@ func movePreviousDevice(ctx context.Context, tx pgx.Tx, raw json.RawMessage) (*p
 	err := tx.QueryRow(ctx, `SELECT d.id::text, d.user_id::text, d.name, d.secret_sha256,
 		COALESCE(u.first_name, ''), COALESCE(u.last_name, ''), COALESCE(u.username, '')
 		FROM terminal_devices d LEFT JOIN users u ON u.id = d.user_id
-		WHERE d.id = $1::uuid FOR UPDATE OF d`, id).Scan(&old.ID, &old.UserID, &old.Name, &stored, &first, &last, &username)
+		WHERE d.id = $1::uuid AND d.client_kind = 'terminal' FOR UPDATE OF d`, id).Scan(&old.ID, &old.UserID, &old.Name, &stored, &first, &last, &username)
 	if errors.Is(err, pgx.ErrNoRows) {
 		found, stored = false, hashDeviceSecret("unbekannt")
 	} else if err != nil {

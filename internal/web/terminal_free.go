@@ -128,7 +128,7 @@ func (h *Handler) isTerminalUser(ctx context.Context, id string) (bool, error) {
 	}
 	var yes bool
 	err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1::uuid AND u.is_system_user
-		AND (u.terminal_infrastructure_id IS NOT NULL OR EXISTS (SELECT 1 FROM terminal_devices d WHERE d.user_id = u.id)))`, id).Scan(&yes)
+		AND (u.terminal_infrastructure_id IS NOT NULL OR EXISTS (SELECT 1 FROM terminal_devices d WHERE d.user_id = u.id AND d.client_kind = 'terminal')))`, id).Scan(&yes)
 	return yes, err
 }
 

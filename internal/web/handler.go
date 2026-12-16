@@ -53,6 +53,7 @@ import (
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
+	"pdh/internal/schoner"
 	"pdh/pkg/config"
 	"pdh/pkg/database"
 )
@@ -1621,6 +1622,15 @@ func (h *Handler) Routes() chi.Router {
 	// Zertifikate für Nextcloud (pki.go, pki_web.go); /pki/ca.crt und /pki/crl.pem sind öffentlich (main.go)
 	r.Get("/core/settings/pki", h.PKIPage)
 	r.Post("/core/settings/pki/issue", h.PKIIssueWeb)
+	r.Post("/core/settings/pki/codesign", h.PKICodeSignWeb) // Code-Signatur des Bildschirmschoners (screensaver_pc_admin.go)
+	// Bildschirmschoner für Windows (screensaver_pc_admin.go, Recht screensaver.windows)
+	r.Get(saverWinPath, h.SaverWindowsPage)
+	r.Get(saverWinPath+"/zertifikat.cer", h.SaverWindowsCert)
+	r.Post(saverWinPath+"/code", h.SaverWindowsCode)
+	r.Post(saverWinPath+"/code/{id}/revoke", h.SaverWindowsCodeRevoke)
+	r.Post(saverWinPath+"/pc/{id}", h.SaverWindowsPC)
+	r.Post(saverWinPath+"/signieren", h.SaverWindowsSign)
+	r.Post(saverWinPath+"/befehl", h.SaverWindowsCommand)
 	r.Post("/core/settings/pki/self-service", h.PKISelfServiceWeb)
 	r.Post("/account/certificates", h.AccountCertificateWeb)
 	r.Get("/account/certificates/enforcement", h.PKIEnforcementWeb) // Anzeige Zertifikatspflicht (nur lesend)
@@ -1879,6 +1889,13 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/schoner/entsperren", h.SaverUnlock)
 	r.Get("/schoner/slides.json", h.SaverSlidesJSON)
 	r.Get("/schoner/slides/{id}/image", h.SaverSlideImage)
+	// Windows-Programm (screensaver_pc_api.go, screensaver_pc_program.go): ohne Sitzung, eigene Prüfung über
+	// Verteilcode, Gerätegeheimnis, PC-Ausweis bzw. Einmal-Code
+	r.Post(schoner.PathPair, h.SaverPCPair)
+	r.Post(schoner.PathLogin, h.SaverPCLogin)
+	r.Post(schoner.PathLogout, h.SaverPCLogout)
+	r.Get(schoner.PathProgram, h.SaverPCProgram)
+	r.Get("/schoner/pc/datei/{code}", h.SaverPCDownload)
 	// Gerät zuordnen (screensaver_device.go): hinter der Sitzungsprüfung; POST mit screensaver.assign (gateRules),
 	// der Handler prüft Profil, Abteilung und Herkunft, GET ohne das Recht 403
 	r.Get("/schoner/geraet", h.SaverDevicePage)

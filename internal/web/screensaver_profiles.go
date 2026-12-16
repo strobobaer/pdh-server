@@ -241,9 +241,27 @@ func (h *Handler) deleteSaverProfile(ctx context.Context, id, by string) error {
 	if _, err := tx.Exec(ctx, `UPDATE screensaver_devices SET profile_id = $2::uuid WHERE profile_id = $1::uuid`, id, def.ID); err != nil {
 		return err
 	}
+	// PCs mit dem Windows-Programm hängen am Systembenutzer des Profils: auf die Vorgabe umhängen (sonst wären sie mit
+	// dem deaktivierten Benutzer still ungültig)
+	var movedPCs []string
+	if old.SystemUserID != "" && def.SystemUserID != "" {
+		rows, err := tx.Query(ctx, `UPDATE terminal_devices SET user_id = $2::uuid
+			WHERE user_id = $1::uuid AND client_kind = 'schoner-pc' RETURNING id::text`, old.SystemUserID, def.SystemUserID)
+		if err != nil {
+			return err
+		}
+		if movedPCs, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM screensaver_profiles WHERE id = $1::uuid`, id); err != nil {
 		return err
 	}
+	defer func() {
+		for _, pc := range movedPCs {
+			saverPCDevices.forget(pc)
+		}
+	}()
 	if old.SystemUserID != "" {
 		if _, err := tx.Exec(ctx, `UPDATE users SET active = false WHERE id = $1::uuid`, old.SystemUserID); err != nil {
 			return err

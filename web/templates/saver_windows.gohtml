@@ -1,0 +1,187 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Bildschirmschoner für Windows (screensaver_pc_admin.go, Daten: SaverWindowsData). Vorlage Einstellungen.
+     Nur Werte aus tokens.css. Verteilcodes und Download-Codes stehen nur in der Antwort, in der sie entstehen;
+     Gerätegeheimnisse und der Schlüssel der Code-Signatur nie. */}}
+<style>
+.sw{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
+.sw h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.sw-note{font-size:var(--fs-sm);color:var(--muted);margin:0;overflow-wrap:anywhere}
+.sw-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2);overflow-wrap:anywhere}
+.sw-msg.ok{border-color:var(--ok)}
+.sw-msg.warn{border-color:var(--warn)}
+.sw-msg.err{border-color:var(--err)}
+.sw-form{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:flex-end}
+.sw-form label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-sm);min-width:0;flex:1 1 160px}
+.sw-form .form-input{width:100%;max-width:100%;box-sizing:border-box}
+.sw-code{font-family:var(--font-mono,monospace);font-size:var(--fs-xl);letter-spacing:.08em;font-weight:600}
+.sw-list{display:flex;flex-direction:column;gap:var(--sp-2)}
+.sw-row{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:center;padding:var(--sp-2) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s);min-width:0}
+.sw-row.off{opacity:.65}
+.sw-row b{overflow-wrap:anywhere}
+.sw-meta{font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
+.sw-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-left:auto;align-items:center}
+.sw-acts form{display:flex;gap:var(--sp-1);align-items:center;margin:0}
+.sw-pre{margin:0;padding:var(--sp-3);background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-s);font-size:var(--fs-sm);white-space:pre-wrap;word-break:break-all;max-height:320px;overflow:auto}
+.sw-kv{display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:var(--sp-1) var(--sp-3);font-size:var(--fs-sm);min-width:0}
+.sw-kv dt{color:var(--muted)}
+.sw-kv dd{margin:0;overflow-wrap:anywhere}
+.sw-mono{font-family:var(--font-mono,monospace);word-break:break-all}
+.sw-steps{margin:0;padding-left:var(--sp-6);font-size:var(--fs-sm);display:flex;flex-direction:column;gap:var(--sp-1)}
+@media (max-width:560px){.sw-kv{grid-template-columns:1fr}.sw-acts{margin-left:0}}
+</style>
+<div class="sw">
+  {{if not .NewFrame}}<h1><i class="ti ti-brand-windows" aria-hidden="true"></i> {{t "Bildschirmschoner für Windows"}}</h1>{{end}}
+  <p class="sw-note"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Ein Windows-PC zeigt als Bildschirmschoner die freigegebenen Folien seines Profils – auch ohne offenes PDH. Gekoppelt wird mit einem Verteilcode; danach meldet sich der PC selbst an."}}</p>
+
+  {{if .Msg}}<div class="sw-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.Msg}}</div>{{end}}
+  {{if .Err}}<div class="sw-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</div>{{end}}
+  {{if .OnMirror}}<div class="sw-msg warn" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Dies ist der Spiegelserver (nur lesen). Codes, Befehle und Änderungen nur am aktiven Server."}}</div>{{end}}
+  {{if not .SaverOn}}<div class="sw-msg warn" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Der Bildschirmschoner ist ausgeschaltet (Verwaltung › Gestaltung). PCs zeigen dann nur Uhr und Logo."}}</div>{{end}}
+  {{if .LoadErr}}<div class="sw-msg warn" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Ein Teil der Seite ist gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>{{end}}
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-file-certificate" aria-hidden="true"></i> {{t "Programmdatei"}}</span></div>
+    <dl class="sw-kv">
+      <dt>{{t "Version"}}</dt><dd>{{.ProgramVersion}}</dd>
+      <dt>{{t "Datei"}}</dt><dd>{{if .HaveProgram}}{{if .Program.Signed}}<i class="ti ti-shield-check" aria-hidden="true"></i> {{t "signiert"}}{{if not .Program.Timestamped}} · {{t "ohne Zeitstempel"}}{{end}}{{else}}<i class="ti ti-shield-x" aria-hidden="true"></i> {{t "nicht signiert"}}{{end}}{{else}}{{t "keine"}}{{end}}</dd>
+      {{if .HaveProgram}}<dt>SHA-256</dt><dd class="sw-mono">{{.Program.SHA256}}</dd>{{end}}
+    </dl>
+    {{if .Sign.Missing}}<p class="sw-note" role="status"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Sign.Missing}}
+      {{if and .Sign.HaveBuild .Sign.HaveCert (not .Sign.HaveTool)}}{{t "Auf dem Server als Administrator einrichten:"}} <code>{{.ToolInstall}}</code>{{end}}
+      {{if not .Sign.HaveCert}}{{t "Erstellen unter Core-Einstellungen › Zertifikate (Karte Code-Signatur)."}}{{end}}</p>
+    {{else if not .Sign.Current}}<p class="sw-note">{{t "Die Programmdatei ist noch nicht mit dem aktuellen Zertifikat signiert. Das PDH signiert nachts; mit dem Knopf sofort."}}</p>{{end}}
+    {{if and .HaveProgram .Program.Signed (not .Program.Timestamped)}}<p class="sw-note">{{t "Ohne Zeitstempel gilt die Signatur nur, solange das Zertifikat gilt. Danach bitte ein neues Zertifikat erstellen und neu installieren."}}</p>{{end}}
+    <div class="sw-acts" style="margin-left:0">
+      {{if and .CanSign (not .OnMirror)}}<form method="post" action="/admin/schoner-windows/signieren"><button class="btn btn-small" type="submit"><i class="ti ti-signature" aria-hidden="true"></i> {{t "Jetzt signieren"}}</button></form>{{end}}
+      {{if .CanCert}}<a class="btn btn-small" href="/core/settings/pki"><i class="ti ti-certificate" aria-hidden="true"></i> {{t "Zertifikate"}}</a>{{end}}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-terminal-2" aria-hidden="true"></i> {{t "Installieren und aktualisieren"}}</span></div>
+    <p class="sw-note">{{t "Der Befehl lädt die Programmdatei vom PDH, vergleicht die Prüfsumme und legt sie nur bei Übereinstimmung für den angemeldeten Benutzer ab (ohne Administratorrechte). Der Download-Code gilt 15 Minuten und genau einmal."}}</p>
+    {{if .Command}}
+    <div class="sw-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{t "Befehl erzeugt – gültig bis %s Uhr. In PowerShell auf dem PC einfügen." .CommandUntil}}{{if .CommandUnsigned}} {{t "Die Datei ist nicht signiert: Windows warnt beim ersten Start, und der PC aktualisiert sich nicht von selbst."}}{{end}}</div>
+    <pre class="sw-pre" id="sw-cmd">{{.Command}}</pre>
+    <div class="sw-acts" style="margin-left:0"><button type="button" class="btn btn-small" data-sw-copy="sw-cmd"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    {{end}}
+    {{if not .Secure}}<p class="sw-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Befehle gibt es nur, wenn diese Seite verschlüsselt (https) aufgerufen wird – sonst könnten sie unterwegs ausgetauscht werden. Bitte das PDH über seine https-Adresse öffnen."}}</p>
+    {{else if not .BaseOK}}<p class="sw-note" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Für den Befehl braucht das PDH eine https-Adresse ohne Leer- und Sonderzeichen (öffentliche Adresse oder Cloudflare-Name in den Server-Einstellungen)."}}</p>
+    {{else if and .HaveProgram (not .OnMirror)}}
+    <form method="post" action="/admin/schoner-windows/befehl" class="sw-form">
+      <label><span>{{t "Art"}}</span>
+        <select class="form-input" name="art"><option value="installieren">{{t "Erstinstallation (öffnet danach die Bildschirmschoner-Einstellungen)"}}</option><option value="aktualisieren">{{t "Aktualisieren"}}</option></select></label>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-terminal-2" aria-hidden="true"></i> {{t "Befehl erzeugen"}}</button>
+    </form>
+    {{end}}
+  </section>
+
+  {{if .CertPresent}}
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-shield-lock" aria-hidden="true"></i> {{t "Dem Zertifikat vertrauen"}}</span>
+      <a class="btn btn-small" href="/admin/schoner-windows/zertifikat.cer"><i class="ti ti-download" aria-hidden="true"></i> {{t "Zertifikat (.cer)"}}</a></div>
+    <dl class="sw-kv">
+      <dt>{{t "Name"}}</dt><dd>{{.CertName}}</dd>
+      <dt>{{t "Gültig bis"}}</dt><dd>{{.CertValid}}</dd>
+      <dt>{{t "Fingerabdruck (Windows)"}}</dt><dd class="sw-mono">{{.CertSHA1}}</dd>
+      <dt>SHA-256</dt><dd class="sw-mono">{{.CertSHA256}}</dd>
+    </dl>
+    <p class="sw-note">{{t "Das Zertifikat hat das PDH selbst erstellt; es taugt nur zum Signieren von Programmen. Wer ihm auf einem PC vertraut, lässt Programme zu, die dieses PDH signiert hat – auch den Bildschirmschoner. Nur auf Firmen-PCs einrichten und den Fingerabdruck mit dieser Seite vergleichen."}}</p>
+    {{if .Secure}}
+    <p class="sw-note"><b>{{t "Für den angemeldeten Benutzer (empfohlen)"}}</b> – {{t "Windows fragt beim Stammzertifikat einmal nach. Der Befehl prüft vorher den Fingerabdruck und dass das Zertifikat nur zum Signieren taugt."}}</p>
+    <pre class="sw-pre" id="sw-trust-user">{{.TrustUser}}</pre>
+    <div class="sw-acts" style="margin-left:0"><button type="button" class="btn btn-small" data-sw-copy="sw-trust-user"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    <details>
+      <summary class="sw-note"><b>{{t "Für alle Benutzer des PCs"}}</b> – {{t "nur bewusst wählen"}}</summary>
+      <p class="sw-note">{{t "Gilt für jeden, der sich an diesem PC anmeldet, und braucht PowerShell als Administrator. Nur nehmen, wenn mehrere Personen den PC nutzen und der Bildschirmschoner für alle laufen soll."}}</p>
+      <pre class="sw-pre" id="sw-trust-machine">{{.TrustMachine}}</pre>
+      <div class="sw-acts" style="margin-left:0"><button type="button" class="btn btn-small" data-sw-copy="sw-trust-machine"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    </details>
+    {{else}}
+    <p class="sw-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Die Befehle zum Vertrauen gibt es nur, wenn diese Seite verschlüsselt (https) aufgerufen wird."}}</p>
+    {{end}}
+    <details>
+    <summary class="sw-note"><b>{{t "Per Gruppenrichtlinie"}}</b> – {{t "für alle Benutzer, nur bewusst wählen"}}</summary>
+    <ol class="sw-steps">
+      <li>{{t "Zertifikat (.cer) herunterladen und den Fingerabdruck (Windows) mit dieser Seite vergleichen."}}</li>
+      <li>{{t "Gruppenrichtlinie bearbeiten: Computerkonfiguration › Richtlinien › Windows-Einstellungen › Sicherheitseinstellungen › Richtlinien für öffentliche Schlüssel."}}</li>
+      <li>{{t "Nur unter „Vertrauenswürdige Stammzertifizierungsstellen“ „Importieren …“ und die Datei wählen – nicht unter „Vertrauenswürdige Herausgeber“."}}</li>
+      <li>{{t "Auf den PCs gpupdate /force ausführen oder bis zur nächsten Aktualisierung warten."}}</li>
+    </ol>
+    </details>
+  </section>
+  {{end}}
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-key" aria-hidden="true"></i> {{t "Verteilcodes"}}</span></div>
+    {{if .NewCode}}
+    <div class="sw-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{t "Verteilcode für „%s“ – für %d PCs, gültig bis %s. Er wird nur jetzt angezeigt." .NewCodeProfile .NewCodeUses .NewCodeUntil}}
+      <div class="sw-code" id="sw-newcode">{{.NewCode}}</div>
+      <button type="button" class="btn btn-small" data-sw-copy="sw-newcode"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    {{end}}
+    {{if .OnMirror}}{{else if not .Inside}}
+    <p class="sw-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Verteilcodes nur aus dem Firmennetz."}}</p>
+    {{else if not .Profiles}}
+    <p class="sw-note" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Für deine Abteilungen gibt es noch kein Profil. Profile legt man unter Verwaltung › Gestaltung in der Karte Bildschirmschoner an."}}</p>
+    {{else}}
+    <form method="post" action="/admin/schoner-windows/code" class="sw-form">
+      <label><span>{{t "Profil"}}</span>
+        <select class="form-input" name="profile_id" required>{{range .Profiles}}<option value="{{.ID}}">{{.Name}}{{if .IsDefault}} · {{t "Vorgabe"}}{{else if .DepartmentName}} · {{.DepartmentName}}{{end}}</option>{{end}}</select></label>
+      <label><span>{{t "Für wie viele PCs"}}</span><input class="form-input" type="number" name="max_uses" min="1" max="50" value="10" required></label>
+      <label><span>{{t "Gültig (Stunden)"}}</span><input class="form-input" type="number" name="hours" min="1" max="24" value="8" required></label>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-key" aria-hidden="true"></i> {{t "Code erzeugen"}}</button>
+    </form>
+    {{end}}
+    {{if .Codes}}
+    <div class="sw-list">
+      {{range .Codes}}
+      <div class="sw-row{{if or .Revoked .Expired}} off{{end}}">
+        <b>{{.ProfileName}}</b>
+        <span class="sw-meta">{{t "%d von %d genutzt" .Uses .MaxUses}} · {{t "bis %s" (.ExpiresAt.Local.Format "02.01.2006 15:04")}} · {{.Status}}</span>
+        {{if and (not .Revoked) (not .Expired) (not $.OnMirror)}}<div class="sw-acts"><form method="post" action="/admin/schoner-windows/code/{{.ID}}/revoke"><button class="btn btn-small" type="submit"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Zurückziehen"}}</button></form></div>{{end}}
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-devices-pc" aria-hidden="true"></i> {{t "Gekoppelte PCs"}} <b>{{len .PCs}}</b></span></div>
+    {{if not .PCs}}<p class="sw-note">{{t "Noch kein PC gekoppelt."}}</p>{{end}}
+    <div class="sw-list">
+      {{range .PCs}}{{$pc := .}}
+      <div class="sw-row{{if .Revoked}} off{{end}}">
+        <i class="ti ti-device-desktop" aria-hidden="true"></i>
+        <b>{{.Name}}</b>
+        <span class="sw-meta">{{.ProfileName}} · {{t "Version"}} {{if .Version}}{{.Version}}{{else}}–{{end}}{{if .Outdated}} · <span class="badge b-orange">{{t "veraltet"}}</span>{{end}}{{if .OS}} · {{.OS}}{{end}} · {{t "zuletzt gesehen"}} {{.LastSeen}}{{if .Revoked}} · <b>{{.ReasonLabel}}</b>{{end}}</span>
+        {{if not $.OnMirror}}
+        <div class="sw-acts">
+          {{if and (not .Revoked) (gt (len $.Profiles) 1)}}
+          <form method="post" action="/admin/schoner-windows/pc/{{.ID}}"><input type="hidden" name="aktion" value="umhaengen">
+            <select class="form-input" name="profile_id" aria-label="{{t "Profil"}}">{{range $.Profiles}}<option value="{{.ID}}"{{if eq .ID $pc.ProfileID}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+            <button class="btn btn-small" type="submit">{{t "Umhängen"}}</button></form>
+          {{end}}
+          {{if ne .Reason "hand"}}<form method="post" action="/admin/schoner-windows/pc/{{.ID}}"><input type="hidden" name="aktion" value="sperren"><button class="btn btn-small" type="submit"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Sperren"}}</button></form>{{end}}
+          <form method="post" action="/admin/schoner-windows/pc/{{.ID}}" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "PC entfernen? Er kann danach mit einem neuen Verteilcode wieder gekoppelt werden."}}"><input type="hidden" name="aktion" value="entfernen"><button class="btn btn-small" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Entfernen"}}</button></form>
+        </div>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+    <p class="sw-note">{{t "Gesperrte PCs zeigen nach spätestens einer Minute nur noch Uhr und Logo. Ein von Hand gesperrter PC koppelt sich nie von selbst neu – auch nicht unter demselben Rechnernamen; erst „Entfernen“ gibt ihn frei. PCs ohne Kontakt seit 180 Tagen sperrt das PDH selbst."}}</p>
+  </section>
+</div>
+<script>
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest('[data-sw-copy]');
+  if (!b) return;
+  var el = document.getElementById(b.getAttribute('data-sw-copy'));
+  if (!el) return;
+  var text = el.textContent || '';
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).catch(function () {}); }
+  var range = document.createRange(); range.selectNodeContents(el);
+  var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+});
+</script>
+{{end}}

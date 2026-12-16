@@ -3002,13 +3002,36 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     - Tests: rot bzw. wackelig sind `TestUUIDv7Policy`, `TestMirrorTrashEmptyFromPeer`,
       `TestStaticIPResume`, `TestStaticIPNetplanHangs`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
       `TestTerminalPairCode`. Skripttests nur in Git Bash, die übrigen Pakete mit `-p 1`.
-
 99. **0.82.216 Meilensteine Paket 2** (Branch `feature/meilensteine-2`, lokal; Entwurf
     `docs/superpowers/specs/2026-12-16-projekt-meilensteine-design.md` Abschnitt 8; Migration 355, kein
     neues Recht): Reiter „Zeitplan“ am Projekt (`project_plan.go`, Raute ziehen/Pfeiltasten ändert die
     Prognose) und Verknüpfung Meilenstein ↔ Aufgaben. Die Automatik „erreicht, wenn alle verknüpften
     Aufgaben erledigt“ liegt allein in der Datenbank (`pdh_milestone_eval` mit Auslösern); Wächter
     `TestMilestoneSingleWriter`. Offen: Merge, Testverbund, echtes Gerät (Berührung); Paket 3.
+
+100. **0.82.217 Bildschirmschoner für Windows (Weg 2)** (16.12.2026; Plan
+    `docs/superpowers/plans/2026-12-05-bildschirmschoner-weg2.md`, Ledger
+    `.superpowers/sdd/2026-12-05-bildschirmschoner-weg2/`; Branch `feature/bildschirmschoner-weg2` im
+    Arbeitsordner `D:\pdh-schoner2`, lokal, nicht gepusht; Migration 356, Recht `screensaver.windows`). Programm
+    `cmd/pdh-schoner` (`.scr`, WebView2), Server: Koppeln mit Verteilcode, Anmelden mit Ausweis-Cookie
+    `pdh_saver`, Abmelden, Programmdatei nur für gekoppelte PCs, Einmal-Download (15 min) für den PowerShell-Befehl,
+    Seite Verwaltung › Bildschirmschoner für Windows (`screensaver_pc_admin.go`). Entscheidungen des Anwenders: kein
+    gekauftes Zertifikat – das PDH erstellt ein eigenes Code-Signatur-Zertifikat (nicht von der PDH-CA, ohne
+    Sperrliste, 10 Jahre; Karte auf der Zertifikatsseite) und signiert serverseitig mit `osslsigncode` (fehlt es,
+    bleibt die Datei unsigniert, die Seite nennt den Befehl; auf systemd-Servern installiert das Update es nicht
+    selbst). Selbst-Update nur bei gleichem Unterzeichner; mit Sperrliste im Zertifikat zusätzlich Widerrufsprüfung
+    in den letzten 30 Tagen (Variante A). Offen: Abnahme an einem echten Windows-PC (Vertrauen, Signaturprüfung von
+    Windows, Selbst-Update, Gruppenrichtlinie, Befehl), Frage an den Anwender: Soll ein von Hand gesperrter PC über
+    denselben Rechnernamen nie mehr von selbst zurückkommen (gebaut: ja, erst „Entfernen“ gibt ihn frei)?
+    Nacharbeit der Sicherheitsprüfung (W1–W3, K1–K4, K6): signiert wird nur der Bau, den `install_update.sh` als
+    root in `/var/lib/pdh-build/bildschirmschoner.txt` festgehalten hat (SHA-256, Commit, Pfad; Docker: beim
+    Image-Bau, root gehörend) – **das erste Update auf 0.82.217 läuft noch mit dem alten Skript**, die Seite meldet
+    bis zum nächsten Update „nicht vom Update festgehalten“. Schlüssel in `code_sign_keys` (für Grafana gesperrt),
+    nur Stammzertifikat (kein TrustedPublisher), Befehle nur über https mit Prüfung von Fingerabdruck,
+    Verwendung und Unterzeichner; Testkopie entfernt Code-Signatur und sperrt PCs. Gebaut wird der festgehaltene
+    Commit aus `git archive` in einem Ordner, der nur root gehört; in `bin/` schreibt das Skript nur mit den
+    Rechten des Checkout-Besitzers. K5 aus der Sicherheitsprüfung ist unverändert – die Entscheidung des Anwenders
+    steht noch aus.
 
 ## Sprache
 

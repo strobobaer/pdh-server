@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -177,6 +178,7 @@ func (h *Handler) archiveTick() (ran bool, err error) {
 			componentLog("archiv").Info().Str("art", kind).Int("anzahl", n).Msg("erledigte vorgänge archiviert")
 		}
 	}
+	h.saverPCNightly(runCtx) // Bildschirmschoner für Windows: alte PCs sperren, Programmdatei signieren
 	return true, err
 }
 
@@ -205,6 +207,26 @@ func (h *Handler) StartArchiveScheduler(ctx context.Context) {
 	if h.db == nil {
 		return
 	}
+	// Bildschirmschoner für Windows: nach einem Update ist die Programmdatei neu gebaut – einmal kurz nach dem Start
+	// signieren, damit PCs nicht bis zur Nacht auf die neue Fassung warten (am Spiegel und in der Wartung nicht).
+	// Vorher Reste früherer Signierläufe (Ordner mit dem Schlüssel, z. B. nach einem Absturz) entfernen.
+	removeStaleSignDirs(os.TempDir())
+	go func() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Minute):
+		}
+		if h.maintSkip("bildschirmschoner signieren") {
+			return
+		}
+		signCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		if _, err := h.ensureSignedPCProgram(signCtx, ""); err != nil &&
+			!errors.Is(err, errPCNoBuild) && !errors.Is(err, errPCNoRecord) && !errors.Is(err, errPCNoCodeSign) && !errors.Is(err, errPCNoTool) {
+			componentLog("schoner").Error().Err(err).Msg("programmdatei nach dem start signieren")
+		}
+	}()
 	go func() {
 		timer := time.NewTimer(time.Until(nextArchiveRun(time.Now())))
 		defer timer.Stop()

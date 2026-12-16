@@ -55,6 +55,13 @@ type PKIPageData struct {
 	NewID                    string
 	PublicBase               string // für die nginx-Anleitung
 	ServerHint               string // Hinweis bei „Server (Nextcloud)“ (Let's Encrypt)
+	// Code-Signatur (Bildschirmschoner für Windows): nur öffentliche Angaben, nie der Schlüssel.
+	CodeSign                     bool
+	CodeSignName, CodeSignValid  string
+	CodeSignSHA1, CodeSignSHA256 string
+	CodeSignTool                 bool
+	CodeSignToolInstall          string
+	CodeSignMirror               bool
 }
 
 // corePKI: Seite „Zertifikate“ der Core-Einstellungen und ihre Schreibwege – firmenweit, deshalb
@@ -168,6 +175,16 @@ func (h *Handler) PKIPage(w http.ResponseWriter, r *http.Request) {
 		componentLog("zertifikate").Warn().Err(lerr).Msg("let's-encrypt-zertifikate lesen")
 	}
 	d.ServerHint = pkiServerHint(os.Getenv("PDH_NEXTCLOUD_BASEURL"), leRows)
+	d.CodeSignMirror = h.Mirror().On
+	if c, ok := h.codeSignCertPublic(ctx); ok && c != nil {
+		d.CodeSign = true
+		d.CodeSignName = c.Subject.CommonName
+		d.CodeSignValid = c.NotAfter.Local().Format("02.01.2006")
+		d.CodeSignSHA1 = certSHA1(c.Raw)
+		d.CodeSignSHA256 = pkiFingerprintRaw(c.Raw)
+	}
+	d.CodeSignTool = codeSignTool() != ""
+	d.CodeSignToolInstall = "sudo apt-get install -y osslsigncode"
 	h.render(w, "pki", d)
 }
 

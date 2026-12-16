@@ -10,6 +10,27 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.217] – 2026-12-16
+
+### Neu
+
+- Bildschirmschoner für Windows: Ein Windows-PC zeigt die freigegebenen Folien seines Profils als echten Bildschirmschoner, auch ohne offenes PDH. Eingerichtet wird er unter Verwaltung › Bildschirmschoner für Windows.
+- Ein PC wird mit einem Verteilcode gekoppelt (für mehrere PCs, höchstens 24 Stunden gültig, nur aus dem Firmennetz erzeugt); danach meldet er sich selbst an.
+- Die Seite erzeugt den fertigen PowerShell-Befehl zum Installieren und Aktualisieren. Er lädt die Programmdatei mit einem Einmal-Code (15 Minuten) vom PDH und installiert sie nur, wenn die Prüfsumme stimmt.
+- Gekoppelte PCs stehen mit Profil, Programmversion und letztem Kontakt in einer Liste und lassen sich umhängen, sperren oder entfernen. PCs ohne Kontakt seit 180 Tagen sperrt das PDH selbst.
+- Das PDH erstellt auf Wunsch ein eigenes Code-Signatur-Zertifikat (Core-Einstellungen › Zertifikate) und signiert die Programmdatei damit. Vertraut ein PC dem Zertifikat, startet der Bildschirmschoner ohne Warnung und aktualisiert sich selbst.
+
+### Sicherheit
+
+- Neues Recht „Bildschirmschoner für Windows einrichten und PCs verwalten“ mit Abteilungsebene; signieren nur mit dem Recht für alle Abteilungen, das Zertifikat nur mit dem Recht für Zertifikate.
+- Der private Schlüssel des Code-Signatur-Zertifikats bleibt verschlüsselt im PDH und lässt sich weder ansehen noch herunterladen. Einen offenen Download der Programmdatei gibt es nicht.
+- Ein von Hand gesperrter PC koppelt sich nie von selbst neu, auch nicht unter demselben Rechnernamen; erst „Entfernen“ gibt ihn frei.
+- Das PDH signiert nur die Programmdatei, die das Update selbst aus dem eingespielten Stand gebaut und mit Prüfsumme und Commit an einer nur für den Administrator des Servers beschreibbaren Stelle festgehalten hat; in den Programmordner schreibt das Update dabei nur mit den Rechten des Dienstbenutzers. Jedes Signieren steht im Server-Protokoll und wird den Berechtigten und den Administratoren gemeldet.
+- Das Zertifikat kommt auf den PCs nur unter „Vertrauenswürdige Stammzertifizierungsstellen“, nicht mehr unter „Vertrauenswürdige Herausgeber“; empfohlen ist der Befehl für den angemeldeten Benutzer, „für alle Benutzer“ und die Gruppenrichtlinie sind bewusst zu wählende Varianten.
+- Befehle zum Installieren und Vertrauen gibt es nur bei verschlüsseltem Aufruf (https). Der Vertrauensbefehl prüft vorher Fingerabdruck, „nur Codesignatur“ und „keine Zertifizierungsstelle“, der Installationsbefehl zusätzlich die Signatur und den erwarteten Unterzeichner.
+- Der Schlüssel der Code-Signatur ist für die Statistik (Grafana) nicht lesbar; Reste abgebrochener Signierläufe löscht das PDH beim Start.
+- Eine Wiederherstellung als Testkopie entfernt Code-Signatur, signierte Programmdatei, Verteil- und Download-Codes und sperrt alle gekoppelten PCs.
+
 ## [0.82.216] – 2026-12-16
 
 ### Neu
