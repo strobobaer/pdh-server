@@ -26,7 +26,9 @@ func TestPCSecretNeverTerminal(t *testing.T) {
 	e.must(err)
 	dev := e.id(`INSERT INTO terminal_devices (user_id, name, secret_sha256, client_kind)
 		VALUES ($1::uuid, 'PC Halle', $2, 'schoner-pc') RETURNING id::text`, p.SystemUserID, hashDeviceSecret(secret))
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM terminal_devices WHERE id = $1::uuid`, dev) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM terminal_devices WHERE id = $1::uuid`, dev)
+	})
 	t.Cleanup(func() { terminalFailLimit = newFailLimiter(5, 5*time.Minute) })
 
 	// Geräteanmeldung des Terminals: kein Token, keine Cookies
