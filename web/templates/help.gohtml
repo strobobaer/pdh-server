@@ -5462,7 +5462,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Für den zweiten Server und den Zeugen vorher im PDH den Beitrittscode erzeugen.</li>
       <li>Am Ende die Schritte unter <b>So geht es weiter</b> abarbeiten.</li>
     </ol>
-    <p>Die Antworten stehen danach in <code>/etc/pdh/erstinstallation.conf</code> – ohne Kennwörter und Codes. Ein Verbund braucht auf allen Servern Ubuntu 24.04 oder neuer; ein einzelner Server geht auch mit Debian 13.</p></div>
+    <p>Die Antworten stehen danach in <code>/etc/pdh/erstinstallation.conf</code> – ohne Kennwörter und Codes. Ein Verbund braucht auf allen Servern Ubuntu 24.04 oder neuer; ein einzelner Server geht auch mit Debian 13.</p>
+    <p>Bei <b>Nextcloud-Apps</b> trägst du die Kennungen ein. Sie werden nur bei einer neu eingerichteten Nextcloud installiert. <code>pdh</code> ist die PDH-Seite in Nextcloud. Ihre Adresse setzt du danach mit <code>sudo bash /opt/pdh-server/scripts/configure-pdh-nextcloud-sso.sh --pdh-public-url https://&lt;deine PDH-Adresse&gt;</code>.</p></div>
   <div class="hb-howto"><b><i class="ti ti-checklist"></i> So prüfst und installierst du alles mit einem Skript</b>
     <p><b>pdh-install.sh</b> (Ordner <code>scripts</code> im Programmordner) prüft einen Server mit Debian 13 oder Ubuntu 24.04 und installiert nach, was fehlt: PDH, Datenbank, Update-Agent, nginx, Firewall, Docker, Grafana, Nextcloud, n8n, pgAdmin, code-server und ESPHome.</p>
     <ol class="hb-steps">
