@@ -32,7 +32,6 @@ import (
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/mqttbroker"
 	"pdh/internal/core/mqttimport"
-	"pdh/internal/schoner"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/core/rbac"
 	"pdh/internal/core/recmove"
@@ -54,6 +53,7 @@ import (
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
+	"pdh/internal/schoner"
 	"pdh/pkg/config"
 	"pdh/pkg/database"
 )
@@ -1064,8 +1064,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb)                 // nOK melden → Ticket (plant_watch_nok.go)
 	r.Post("/plant-watch/{id}/responsible", h.PlantWatchResponsibleWeb) // „Zuständig“ der Anlage wählen
 	r.Get("/infrastructure/{id}", h.InfraDetail)
-	r.Get("/infrastructure/{id}/brief", h.InfraBrief)      // Kurzansicht der Liste (infra_tree.go)
-	r.Get("/infrastructure/{id}/gauges", h.InfraGaugesWeb) // Reiter „Messmittel“ (gauges_detail.go)
+	r.Get("/infrastructure/{id}/brief", h.InfraBrief)          // Kurzansicht der Liste (infra_tree.go)
+	r.Get("/infrastructure/{id}/gauges", h.InfraGaugesWeb)     // Reiter „Messmittel“ (gauges_detail.go)
 	r.Get("/infrastructure/{id}/readings", h.InfraReadingsWeb) // Reiter „Messwerte“ (readings_web.go)
 	r.Get("/infrastructure/{id}/readings/csv", h.InfraReadingsCSV)
 	r.Post("/infrastructure/{id}/readings", h.InfraReadingSaveWeb)
@@ -1618,6 +1618,15 @@ func (h *Handler) Routes() chi.Router {
 	// Zertifikate für Nextcloud (pki.go, pki_web.go); /pki/ca.crt und /pki/crl.pem sind öffentlich (main.go)
 	r.Get("/core/settings/pki", h.PKIPage)
 	r.Post("/core/settings/pki/issue", h.PKIIssueWeb)
+	r.Post("/core/settings/pki/codesign", h.PKICodeSignWeb) // Code-Signatur des Bildschirmschoners (screensaver_pc_admin.go)
+	// Bildschirmschoner für Windows (screensaver_pc_admin.go, Recht screensaver.windows)
+	r.Get(saverWinPath, h.SaverWindowsPage)
+	r.Get(saverWinPath+"/zertifikat.cer", h.SaverWindowsCert)
+	r.Post(saverWinPath+"/code", h.SaverWindowsCode)
+	r.Post(saverWinPath+"/code/{id}/revoke", h.SaverWindowsCodeRevoke)
+	r.Post(saverWinPath+"/pc/{id}", h.SaverWindowsPC)
+	r.Post(saverWinPath+"/signieren", h.SaverWindowsSign)
+	r.Post(saverWinPath+"/befehl", h.SaverWindowsCommand)
 	r.Post("/core/settings/pki/self-service", h.PKISelfServiceWeb)
 	r.Post("/account/certificates", h.AccountCertificateWeb)
 	r.Get("/account/certificates/enforcement", h.PKIEnforcementWeb) // Anzeige Zertifikatspflicht (nur lesend)

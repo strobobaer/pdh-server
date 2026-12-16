@@ -561,6 +561,12 @@ var gateRules = []gateRule{
 	gr(wPost, permSaverRelease, gateEverywhere, false, `^/terminal-slides`+gID+`/schoner$`),
 	// … und den eigenen Browser einem Schoner-Profil zuordnen (Aufgabe 9; Start und Entsperren brauchen kein Recht)
 	gr(wPost, permSaverAssign, "", false, `^/schoner/geraet$`),
+	// Bildschirmschoner für Windows (screensaver_pc_admin.go): Codes und Befehle mit dem Recht in einer Abteilung
+	// (der Handler prüft das Profil), Codes und PCs an der Abteilung ihres Profils, Signieren nur überall
+	gr(wPost, permSaverWindows, "", false, `^/admin/schoner-windows/(?:code|befehl)$`),
+	gr(wPost, permSaverWindows, "screensaver_pc_code", false, `^/admin/schoner-windows/code`+gID+`/revoke$`),
+	gr(wPost, permSaverWindows, "screensaver_pc", false, `^/admin/schoner-windows/pc`+gID+`$`),
+	gr(wPost, permSaverWindows, gateEverywhere, false, `^/admin/schoner-windows/signieren$`),
 	// Karte „Dieser Server“: Adresse fest einstellen, DNS ändern, bestätigen nur mit system.server_config
 	// (der Handler verlangt zusätzlich die Rolle Administrator, canServerConfig)
 	gr(wPost, "system.server_config", "", false, `^/admin/network/server/(?:fix|dns|confirm)$`),

@@ -189,6 +189,7 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("ui-catalog"),
 		navLeaf("ui-layout"),
 		navLeaf("saver-device"),
+		navLeaf("saver-windows"),
 	}},
 }
 

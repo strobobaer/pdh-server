@@ -149,7 +149,9 @@ func TestSaverPCPairLocked(t *testing.T) {
 	var termID string
 	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO terminal_devices (user_id, name, secret_sha256) VALUES ($1::uuid, 'Terminal', $2) RETURNING id::text`,
 		uid, hashDeviceSecret("terminal-geheimnis-"+e.sfx)).Scan(&termID))
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM terminal_devices WHERE id = $1::uuid`, termID) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM terminal_devices WHERE id = $1::uuid`, termID)
+	})
 	if w, _ := pair("PC-C-"+e.sfx, termID, "terminal-geheimnis-"+e.sfx); w.Code != http.StatusOK {
 		t.Fatalf("C: %d", w.Code)
 	}
