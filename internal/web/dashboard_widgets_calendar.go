@@ -104,9 +104,10 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 			continue
 		}
 		sc, sa := sightSQL(scope, s.ref, "t", 2)
-		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, t.due_date FROM `+s.table+` t
-			WHERE `+s.open+` AND t.archived_at IS NULL AND t.due_date IS NOT NULL AND t.due_date::date <= $2 AND `+s.mine+sc+`
-			ORDER BY t.due_date LIMIT 50`, append([]any{uid, to}, sa...)...)
+		day := sqlPlanDay("t", "t.due_date") // Wartende am Termin der Wiedervorlage
+		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, `+day+`, t.status::text = 'pending' FROM `+s.table+` t
+			WHERE `+s.open+` AND t.archived_at IS NULL AND `+day+` IS NOT NULL AND `+day+`::date <= $2 AND `+s.mine+sc+`
+			ORDER BY `+day+` LIMIT 50`, append([]any{uid, to}, sa...)...)
 		if err != nil {
 			componentLog("dashboard").Warn().Err(err).Str("art", s.kind).Msg("kalender-widget")
 			continue
@@ -115,12 +116,15 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		for rs.Next() {
 			var id, title string
 			var due time.Time
-			if rs.Scan(&id, &title, &due) != nil {
+			var waiting bool
+			if rs.Scan(&id, &title, &due, &waiting) != nil {
 				continue
 			}
 			due = due.Local()
 			it := calWidgetItem{Icon: k.Icon(), Color: k.Color, Title: title, Tip: tr(lang, k.Label), URL: s.url + id, sort: 2}
-			if due.Before(today) {
+			if waiting {
+				it.Title, it.Tip = "⌛ "+title, tr(lang, "Wartet")
+			} else if due.Before(today) {
 				it.Title, it.Tip, it.sort = "⚠ "+title, tr(lang, "überfällig seit")+" "+due.Format("02.01."), 1
 			}
 			add(due, it)

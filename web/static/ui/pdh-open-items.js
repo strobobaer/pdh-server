@@ -75,6 +75,7 @@
     a.title = T('Zuständig');
     meta.appendChild(a);
     meta.appendChild(el('span', 'et-status', statusText(t)));
+    if (t.wait) meta.appendChild(el('span', t.waitDue ? 'wait-mark' : 'wait-note', t.wait, 'ti-hourglass'));
     box.appendChild(meta);
     return box;
   }

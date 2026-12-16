@@ -90,7 +90,7 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 			if len(m.Items) >= terminalMaintShow {
 				continue
 			}
-			it.Due, it.Overdue = deDate(due), due.Before(today)
+			it.Due, it.Overdue = deDate(due), it.Status != waitStatus && due.Before(today)
 			it.Status = statusLabel(it.Status)
 			it.Path = terminalPlantLabel(tree, infra)
 			m.Items = append(m.Items, it)

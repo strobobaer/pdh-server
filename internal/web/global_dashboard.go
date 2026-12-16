@@ -38,6 +38,9 @@ type GlobalBoardItem struct {
 	Later bool `json:"later"`
 	// Done: gerade gelöst (solved_screens.go) – markiert, nicht gezählt, ohne Aktionen
 	Done bool `json:"done,omitempty"`
+	// Wait: wartet – „Wiedervorlage …“; WaitDue ab dem Termin
+	Wait    string `json:"wait,omitempty"`
+	WaitDue bool   `json:"wait_due,omitempty"`
 }
 
 type GlobalDashboardData struct {
@@ -473,6 +476,21 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		log.Error().Err(err).Msg("leitstand: /global/data zeilen-iteration fehlgeschlagen")
 		http.Error(w, "Aufgaben konnten nicht gelesen werden", http.StatusInternalServerError)
 		return
+	}
+	var waiting []string
+	for _, it := range data.Items {
+		if it.StatusKey == waitStatus {
+			waiting = append(waiting, it.ID)
+		}
+	}
+	marks := h.waitMarks(ctx, waiting)
+	for i := range data.GanttItems {
+		_, data.GanttItems[i].Waiting = marks[data.GanttItems[i].ID]
+	}
+	for i := range data.Items {
+		if until, ok := marks[data.Items[i].ID]; ok {
+			data.Items[i].Wait, data.Items[i].WaitDue = waitBadge(ctxLang(ctx), until, time.Now())
+		}
 	}
 
 	userRows, err := h.db.Query(ctx, `SELECT id::text, first_name, last_name FROM users WHERE active = true AND is_system_user = false ORDER BY last_name, first_name`)

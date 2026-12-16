@@ -197,7 +197,9 @@ func (h *Handler) appAssetItems(r *http.Request, kind, id string) ([]map[string]
 	if len(rows) > appWorkLimit {
 		rows = rows[:appWorkLimit]
 	}
-	return appWorkItems(rows), nil
+	items := appWorkItems(rows)
+	h.appAddWait(ctx, items)
+	return items, nil
 }
 
 // appWorkItems: Zeilen in der JSON-Form der Liste (AppWorkAPI).

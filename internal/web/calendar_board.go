@@ -475,11 +475,12 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		args := []any{from, to, today}
 		sc, sa := sightSQL(scope, refType[s.kind], "t", len(args))
 		args = append(args, sa...)
-		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, COALESCE(t.due_date, t.created_at), t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, '')
+		day := sqlPlanDay("t", "COALESCE(t.due_date, t.created_at)") // Wartende am Termin der Wiedervorlage
+		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, `+day+`, t.due_date IS NULL, `+s.people+`, COALESCE(g.name, ''), COALESCE(i.name, ''), t.status::text = 'pending', t.status::text = 'pending' AND t.wait_until IS NOT NULL
 			FROM `+s.table+` t LEFT JOIN user_groups g ON g.id = t.assigned_group_id LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 			WHERE `+s.open+` AND t.archived_at IS NULL
-			  AND (COALESCE(t.due_date, t.created_at)::date BETWEEN $1 AND $2
-			       OR (COALESCE(t.due_date, t.created_at)::date < $3::date AND $3::date BETWEEN $1 AND $2))`+sc+`
+			  AND (`+day+`::date BETWEEN $1 AND $2
+			       OR (`+day+`::date < $3::date AND $3::date BETWEEN $1 AND $2))`+sc+`
 			ORDER BY 3 LIMIT 2000`, args...)
 		if err != nil {
 			componentLog("kalender").Warn().Err(err).Str("art", s.kind).Msg("laden")
@@ -489,9 +490,9 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		for rs.Next() {
 			var id, title, group, infra string
 			var due time.Time
-			var noDue bool
+			var noDue, waiting, followUp bool
 			var ppl []string
-			if rs.Scan(&id, &title, &due, &noDue, &ppl, &group, &infra) != nil {
+			if rs.Scan(&id, &title, &due, &noDue, &ppl, &group, &infra, &waiting, &followUp) != nil {
 				continue
 			}
 			if boardIDs != nil && !boardIDs[s.kind][id] {
@@ -500,6 +501,16 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			due = due.Local()
 			tip := calKindByKey(s.kind).Label + ": " + title
 			switch {
+			case waiting: // wartend: nie überfällig, ohne Termin am bisherigen Tag
+				if due.Before(from) {
+					continue
+				}
+				title = "⌛ " + title
+				if followUp {
+					tip += " · wartet (Wiedervorlage)"
+				} else {
+					tip += " · wartet, ohne Wiedervorlage"
+				}
 			case due.Before(today):
 				if noDue {
 					tip += " · ohne Fälligkeit, angelegt am " + due.Format("02.01.2006")
@@ -770,6 +781,14 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if err := h.recordWritable(ctx, m.ref, in.ID); err != nil { // archiviert (archive_guard.go)
 		completionJSON(w, http.StatusLocked, map[string]any{"error": h.archiveBlockMsg(r)})
+		return
+	}
+	if handled, err := h.moveWaitDate(ctx, in.Kind, in.ID, to, u.ID); handled { // wartet: Wiedervorlage verschieben
+		if err != nil {
+			completionJSON(w, http.StatusBadRequest, map[string]any{"error": plainErr(err)})
+			return
+		}
+		completionJSON(w, http.StatusOK, map[string]any{"success": true})
 		return
 	}
 	var old string

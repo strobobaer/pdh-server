@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/rs/zerolog/log"
 )
@@ -110,6 +111,12 @@ func (h *Handler) openItemDetails(ctx context.Context, scope *deptScope, items [
 		return
 	}
 	h.markArchivedDone(ctx, scope, items, ids)
+	marks := h.waitMarks(ctx, ids)
+	for i := range items {
+		if until, ok := marks[items[i].ID]; ok && !items[i].IsPlanned {
+			items[i].Wait, items[i].WaitDue = waitBadge(ctxLang(ctx), until, time.Now())
+		}
+	}
 	rows, err := h.db.Query(ctx, `SELECT item.id, item.ref_type, item.status, COALESCE(item.priority, ''), item.assignee, item.creator
 		FROM (`+boardItemUnion("f.id = ANY($1::uuid[])", "t.id = ANY($1::uuid[])", "m.id = ANY($1::uuid[])", "t.id = ANY($1::uuid[])")+`) item`, ids)
 	if err != nil {

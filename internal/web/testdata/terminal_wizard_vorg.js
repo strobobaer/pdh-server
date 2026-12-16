@@ -32,7 +32,7 @@ for (const fn of ['vorgaenge', 'wartung']) {
   eq(fn + ' angemeldet', !!d, true);
   eq(fn + ' ohne Leseroute', d.read, false);
   const env = (card) => ({ card, pick: '' });
-  eq('Schritte Warten', d.steps({ act: 'warten' }, env(false)), ['vorgang', 'aktion']);
+  eq('Schritte Warten', d.steps({ act: 'warten' }, env(false)), ['vorgang', 'aktion', 'wieder']);
   eq('Schritte Starten (immer Person)', d.steps({ act: 'start' }, env(true)), ['vorgang', 'aktion', 'personen']);
   eq('Schritte Fertig ohne Karte', d.steps({ act: 'beenden' }, env(false)), ['vorgang', 'aktion', 'personen']);
   eq('Schritte Fertig mit Karte', d.steps({ act: 'beenden' }, env(true)), ['vorgang', 'aktion']);
@@ -49,7 +49,7 @@ for (const fn of ['vorgaenge', 'wartung']) {
   eq('Abschlusstaste', [d.finish({ act: 'start' }), d.finish({ act: 'warten' }), d.finish({ act: 'beenden' }), d.finish({ act: 'ergaenzen' })], ['Starten', 'Wartet', 'Fertig melden', 'Ergänzen']);
   const sub = d.submit({ act: 'start', sel: 'fault:f1', ppl: ['p1', 'p2'], person: '' });
   eq('Senden Start', [sub.url, sub.fields], ['/terminal/vorgaenge/start', [['type', 'fault'], ['id', 'f1'], ['people', 'p1'], ['people', 'p2']]]);
-  eq('Senden Warten', d.submit({ act: 'warten', sel: 'task:a1' }).fields, [['type', 'task'], ['id', 'a1']]);
+  eq('Senden Warten', d.submit({ act: 'warten', sel: 'task:a1' }).fields, [['type', 'task'], ['id', 'a1'], ['wait', '1w']]);
   eq('Senden Ergänzen ohne Karte', d.submit({ act: 'ergaenzen', sel: 'ticket:t1', text: ' Teil bestellt ', who: 'p1', person: '' }).fields, [['type', 'ticket'], ['id', 't1'], ['who', 'p1'], ['text', 'Teil bestellt']]);
   eq('Senden Fertig mit Karte: ohne who', d.submit({ act: 'beenden', sel: 'fault:f1', who: 'p1', person: 'Anna' }).fields, [['type', 'fault'], ['id', 'f1']]);
   eq('Kennung wechselt mit Aktion und Vorgang', d.submit({ act: 'warten', sel: 'a:1' }).sig !== d.submit({ act: 'warten', sel: 'a:2' }).sig, true);

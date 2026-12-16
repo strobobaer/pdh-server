@@ -276,7 +276,7 @@ func (h *Handler) assetOpenItems(ctx context.Context, k copilotKind, cond string
 	}
 	scopeCond, scopeArgs := sightSQL(scope, k.ScopeRef, "r", 1)
 	q := fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, %s,
-			COALESCE(to_char(r.due_date, 'DD.MM.YYYY'), ''), COALESCE(r.due_date < NOW(), false),
+			COALESCE(to_char(r.due_date, 'DD.MM.YYYY'), ''), COALESCE(r.due_date < NOW() AND r.status::text <> 'pending', false),
 			COALESCE(r.infrastructure_id::text, ''), COALESCE(i.name, '')
 		FROM %s r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		WHERE %s AND %s AND r.archived_at IS NULL%s

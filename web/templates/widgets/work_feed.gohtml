@@ -15,14 +15,14 @@
     <div class="wa-brief-flags">
       <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
       {{if .HasPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{end}}
-      {{if .Overdue}}<span class="badge b-red"><i class="ti ti-alarm" aria-hidden="true"></i> {{t "überfällig"}}</span>{{end}}
+      {{if .Overdue}}<span class="badge b-red"><i class="ti ti-alarm" aria-hidden="true"></i> {{t "überfällig"}}</span>{{end}}{{if .WaitText}} {{template "wait-flag" .}}{{end}}
       {{if .Archived}}<span class="badge"><i class="ti ti-archive" aria-hidden="true"></i> {{t "archiviert"}}</span>{{end}}
     </div>
     <dl class="w11-props wa-brief-props">
       <dt>{{t "Anlage"}}</dt><dd>{{if .InfraName}}{{.InfraName}}{{else}}<span class="mt-muted">{{t "keine"}}</span>{{end}}</dd>
       <dt>{{t "Zuständig"}}</dt><dd>{{if .Who}}{{.Who}}{{else}}<span class="wa-brief-nobody">{{t "niemand"}}</span>{{end}}</dd>
       <dt>{{t "Gemeldet"}}</dt><dd>{{.Created}}</dd>
-      {{if .HasDue}}<dt>{{t "Termin"}}</dt><dd{{if .Overdue}} class="mt-red"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">{{t "kein Termin"}}</span>{{end}}</dd>{{end}}
+      {{if .HasDue}}<dt>{{t "Termin"}}</dt><dd{{if .Overdue}} class="mt-red"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">{{t "kein Termin"}}</span>{{end}}</dd>{{end}}{{if .WaitReason}}<dt>{{t "Wartegrund"}}</dt><dd>{{.WaitReason}}</dd>{{end}}
     </dl>
     {{if .Desc}}<p class="wa-feed-desc">{{.Desc}}</p>{{else}}<p class="rec-sub wa-feed-desc">{{t "Keine Beschreibung"}}</p>{{end}}
     {{if .Links}}<ul class="wa-feed-list wa-feed-links" aria-label="{{t "Verknüpfungen"}}">{{range .Links}}<li class="wa-feed-item"><span class="wa-tag t-{{.Kind}}">{{template "wa-feed-tag" .Kind}}</span><div class="wa-feed-body">{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span class="wa-feed-text">{{.Text}}</span>{{end}}{{if .Who}}<span class="rec-sub wa-feed-meta">{{.Who}}</span>{{end}}</div></li>{{end}}</ul>{{end}}

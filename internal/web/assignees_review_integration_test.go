@@ -84,6 +84,52 @@ func TestAssigneesAcceptKeepsFormerMain(t *testing.T) {
 	}
 }
 
+// Wiedervorlage fällig: alle Zuständigen bekommen den Hinweis; an einer Anlage im Bau nur,
+// wer den Vorgang sehen darf.
+func TestAssigneesWaitReminder(t *testing.T) {
+	e := newAsgEnv(t)
+	infra := e.infra("AsgWart ", "", "")
+	proj := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Asg Wart "+e.sfx, e.other)
+	e.exec(`INSERT INTO project_members (project_id, user_id) VALUES ($1::uuid, $2::uuid)`, proj, e.anna)
+	ticket := func(title, infraID string) string {
+		id := e.ticket("", "", infraID)
+		e.exec(`UPDATE tickets SET title = $2, status = 'pending', wait_until = CURRENT_DATE - 1 WHERE id = $1::uuid`, id, title+" "+e.sfx)
+		_, err := assignees.Save(e.ctx, e.pool, assignees.Ticket, id, []string{e.anna, e.bert}, e.other)
+		e.must(err)
+		return id
+	}
+	open := ticket("Offen", "")
+	got, err := e.h.waitRecipients(e.ctx, "ticket", open)
+	e.must(err)
+	if len(got) != 2 {
+		t.Fatalf("Empfänger: %v", got)
+	}
+	ticket("Bau", infra)
+	e.exec(`UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = NOW() WHERE id = $2::uuid`, proj, infra)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, infra)
+		_, _ = e.pool.Exec(bg, `DELETE FROM project_members WHERE project_id = $1::uuid`, proj)
+		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE id = $1::uuid`, proj)
+	})
+	e.warm()
+	e.h.waitNotifyDue(e.ctx)
+	msgs := func(uid string) string {
+		return e.id(`SELECT COALESCE(string_agg(m.body, ' | '), '') FROM chat_messages m
+			JOIN chat_members p ON p.conversation_id = m.conversation_id AND p.user_id = $1::uuid
+			WHERE m.body LIKE '%Wiedervorlage fällig%'`, uid)
+	}
+	for _, c := range []struct {
+		name, uid, title string
+		want             bool
+	}{{"anna offen", e.anna, "Offen", true}, {"bert offen", e.bert, "Offen", true},
+		{"anna Bau (Mitglied)", e.anna, "Bau", true}, {"bert Bau", e.bert, "Bau", false}} {
+		if has := strings.Contains(msgs(c.uid), c.title+" "+e.sfx); has != c.want {
+			t.Errorf("%s: Hinweis %v, erwartet %v", c.name, has, c.want)
+		}
+	}
+}
+
 // „Annehmen“ am Leitstand bei Aufgaben: wie bei Ticket und Störung hauptzuständig, mit
 // Verlauf; die bisherige Person bleibt.
 func TestAssigneesBoardAcceptTask(t *testing.T) {

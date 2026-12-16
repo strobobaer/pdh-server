@@ -32,6 +32,7 @@
 
 <div class="rmeta-wrap" id="rmeta-t1" hx-get="/records/meta/ticket/t1" hx-trigger="load" hx-swap="innerHTML"></div>
 
+<div hx-get="/work/ticket/t1/wait" hx-trigger="load" hx-swap="outerHTML"></div>
 
 
 
@@ -99,6 +100,7 @@
       <i class="ti ti-progress w11-row-icon"></i>
       <div class="w11-row-text"><b>Status</b><span>Gelöst und Geschlossen gehen über „Bearbeiten &amp; abschließen“ in der Übersicht.</span></div>
       <div class="w11-row-ctl"><select name="status" class="form-input" aria-label="Status" data-rec-field="status"><option value="open" selected>Offen</option><option value="in_progress" >In Arbeit</option><option value="pending" >Wartet</option></select></div>
+      <div class="wait-inline" data-wait-inline hidden><label class="wait-field"><span>Wiedervorlage am</span><input type="date" name="wait_until" class="form-input" disabled></label><label class="wait-field"><span>Worauf wird gewartet? (freiwillig)</span><input name="wait_reason" maxlength="200" class="form-input" disabled></label></div>
     </div>
     <div class="w11-row" data-save="/records/ticket/t1/people" data-label="Zuständigkeit">
       <i class="ti ti-users w11-row-icon"></i>

@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.202] – 2026-12-16
+## [0.82.204] – 2026-12-16
 
 ### Neu
 
@@ -24,6 +24,33 @@ im Kapitel „Versionen & Updates“ an.
 - Wer aus den Zuständigen herausgenommen wird, bekommt einen Hinweis.
 - „Annehmen“ im Leitstand und aus der Benachrichtigung macht die annehmende Person hauptzuständig; die bisherige bleibt zuständig und bekommt einen Hinweis.
 - „Starten“ am Anlagenterminal trägt alle gewählten Personen als zuständig ein; die bisherige Hauptperson bleibt.
+
+## [0.82.203] – 2026-12-16
+
+### Neu
+- Wartende Störungen, Tickets, Aufgaben und Wartungsaufträge bekommen eine Wiedervorlage: ein Datum und auf Wunsch den Wartegrund.
+- Ab dem Termin zeigt das PDH die gelbe Marke „Wiedervorlage fällig“ und schickt den Zuständigen einmal eine Nachricht.
+- Im Arbeitsbereich filtert der Chip „Wiedervorlage fällig“ die Vorgänge, die wieder angepackt werden sollen.
+- Am Anlagenterminal wählst du beim Warten mit einem Tipp morgen, 1 Woche oder 2 Wochen.
+
+### Geändert
+- Beim Setzen auf „Wartet“ ist in Oberfläche und Terminal ein Datum der Wiedervorlage Pflicht (vorbelegt in einer Woche).
+- Wartende Vorgänge gelten nirgends mehr als überfällig; in Kalender, Planer und Terminal-Plan stehen sie am Tag der Wiedervorlage.
+- „Warten“ am Leitstand ändert die Fälligkeit nicht mehr, sondern setzt die Wiedervorlage.
+
+## [0.82.202] – 2026-12-16
+
+### Neu
+- Server-Einstellungen → Cloudflare-Tunnel: Die Karte „SSH-Zugang über Cloudflare“ schaltet einen SSH-Zugang zu diesem Server für 1, 8 oder 24 Stunden frei (auf Wunsch ohne Frist) und beendet ihn danach selbst. Das PDH legt dafür Tunnel-Ziel, DNS-Name und Cloudflare-Access-Anwendung an und räumt alles beim Ausschalten wieder auf.
+- Die Karte zeigt fertige Zeilen für ssh und ~/.ssh/config (Windows, macOS, Linux) und die Anmeldungen am sshd; während der Zugang offen ist, steht eine Warnung in der Statusleiste und die Berechtigten bekommen eine Nachricht.
+
+### Sicherheit
+- Der SSH-Zugang lässt sich nur freischalten, wenn Cloudflare Access den Namen schützt und nur die eingetragenen E-Mail-Adressen erlaubt. Der sshd wird nie verändert, nur gelesen; ist die Kennwortanmeldung aktiv, warnt die Karte und nennt den Befehl zum Abschalten.
+- Neues Recht „SSH-Zugang über Cloudflare freischalten und beenden“ (nur Administratoren, überall); zusätzlich ist „Cloudflare verwalten“ nötig. Am Spiegel und im Verbund lässt sich nichts freischalten, nur ausschalten.
+- Die Access-Anwendung darf nur einzelne E-Mail-Adressen zulassen; weitere Anwendungen zum selben Namen werden erkannt. Das PDH prüft das laufend und beendet den Zugang, wenn er nicht mehr geschützt ist.
+- Neue Adressen und ein Zugang ohne Frist verlangen dein Kennwort.
+- Unter „DNS, Proxy und Tunnel-Ziele“ lässt sich kein SSH-Ziel ohne Cloudflare Access mehr anlegen; vorhandene werden gemeldet.
+- Hinweis: Über den Tunnel sieht der sshd nur 127.0.0.1 – fail2ban nützt hier nichts, die Herkunft steht im Protokoll von Cloudflare Access.
 
 ## [0.82.201] – 2026-12-16
 

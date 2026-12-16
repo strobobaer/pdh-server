@@ -12,13 +12,13 @@
 <div class="wa-peek-flags">
   <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
   {{if .HasPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{end}}
-  {{if .Overdue}}<span class="badge b-red"><i class="ti ti-alarm"></i> überfällig</span>{{end}}
+  {{if .Overdue}}<span class="badge b-red"><i class="ti ti-alarm"></i> überfällig</span>{{end}}{{if .WaitText}} {{template "wait-flag" .}}{{end}}
 </div>
 <dl class="w11-props wa-peek-props">
   <dt>Anlage</dt><dd>{{if .InfraName}}{{.InfraName}}{{else}}<span class="mt-muted">keine</span>{{end}}</dd>
   <dt>Zuständig</dt><dd>{{if .Who}}{{.Who}}{{else}}<span style="color:var(--amber)">niemand</span>{{end}}</dd>
   <dt>Gemeldet</dt><dd>{{.Created}}</dd>
-  {{if .HasDue}}<dt>Termin</dt><dd{{if .Overdue}} style="color:var(--red);font-weight:600"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">kein Termin</span>{{end}}</dd>{{end}}
+  {{if .HasDue}}<dt>Termin</dt><dd{{if .Overdue}} style="color:var(--red);font-weight:600"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">kein Termin</span>{{end}}</dd>{{end}}{{if .WaitReason}}<dt>Wartegrund</dt><dd>{{.WaitReason}}</dd>{{end}}
 </dl>
 <p class="rec-sub">Bearbeitet wird auf der Detailseite – Kommentare, Zeiten, Material und Verlauf stehen dort.</p>
 <div class="wa-peek-actions">

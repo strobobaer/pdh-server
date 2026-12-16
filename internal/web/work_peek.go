@@ -20,6 +20,8 @@ type workPeekData struct {
 	InfraName, Who, Created, Due           string
 	Overdue, HasPrio, HasDue               bool
 	URL                                    string // Detailseite
+	WaitText, WaitReason                   string // Wartet (wait.go)
+	WaitDue                                bool
 }
 
 // workPeekRow: die Eckdaten eines Vorgangs (Art-unabhaengig, ohne Statusfilter).
@@ -36,16 +38,20 @@ func (h *Handler) workPeekRow(r *http.Request, k workKind, id string) (workPeekD
 	case "setup":
 		userJoin = `COALESCE(r.assigned_to, r.created_by)`
 	}
-	var due *time.Time
+	var due, waitUntil *time.Time
 	var created time.Time
+	wait := `NULL::date, ''`
+	if waitKinds[k.Key] {
+		wait = `r.wait_until, COALESCE(r.wait_reason, '')`
+	}
 	err := h.db.QueryRow(r.Context(), `
 		SELECT r.id::text, COALESCE(`+exprOr(k.TitleExpr, `r.title`)+`, ''), r.status::text,
-		       `+k.PrioExpr+`, `+exprOr(k.DueExpr, `r.due_date`)+`, COALESCE(i.name, ''), `+who+`, r.created_at
+		       `+k.PrioExpr+`, `+exprOr(k.DueExpr, `r.due_date`)+`, COALESCE(i.name, ''), `+who+`, r.created_at, `+wait+`
 		  FROM `+k.Table+` r
 		  LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		  LEFT JOIN users u ON u.id = `+userJoin+`
 		  LEFT JOIN user_groups g ON g.id = `+group+`
-		 WHERE r.id = $1::uuid`, id).Scan(&d.ID, &d.Title, &d.Status, &d.Priority, &due, &d.InfraName, &d.Who, &created)
+		 WHERE r.id = $1::uuid`, id).Scan(&d.ID, &d.Title, &d.Status, &d.Priority, &due, &d.InfraName, &d.Who, &created, &waitUntil, &d.WaitReason)
 	if err != nil {
 		return d, err
 	}
@@ -65,8 +71,9 @@ func (h *Handler) workPeekRow(r *http.Request, k workKind, id string) (workPeekD
 		now := time.Now()
 		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 		dl := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, time.Local)
-		d.Due, d.Overdue = dl.Format("02.01.2006"), dl.Before(today)
+		d.Due, d.Overdue = dl.Format("02.01.2006"), d.Status != waitStatus && dl.Before(today)
 	}
+	d.WaitText, d.WaitDue = waitLine(ctxLang(r.Context()), d.Status, waitUntil, time.Now())
 	d.Created = timeAgo(created)
 	return d, nil
 }

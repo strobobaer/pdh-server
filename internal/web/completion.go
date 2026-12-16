@@ -304,6 +304,9 @@ type completionRequest struct {
 	// work.board_move). „done“ = abschließen wie „Fertig“, eine offene Spalte
 	// = nach Zeit, Mitwirkenden und Kommentar dorthin verschieben. Leer = wie bisher.
 	Target string `json:"target"`
+	// Target „Wartet“: Wiedervorlage (Pflicht) und Wartegrund
+	WaitUntil  string `json:"wait_until"`
+	WaitReason string `json:"wait_reason"`
 	// Auftrag aus einer Prüfpflicht: Ergebnis ("ok" / "defects") und Notiz zum Nachweis
 	CheckResult string `json:"check_result"`
 	CheckNote   string `json:"check_note"`
@@ -444,6 +447,14 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		// sie sich mit einem direkten Aufruf des Assistenten umgehen
 		if !in.Finish && !h.completionMoveAllowed(r, k, id) {
 			fail(http.StatusForbidden, uiError("Du kannst nur Vorgänge verschieben, die dir zugewiesen sind oder die du verantwortest."))
+			return
+		}
+	}
+	var wait waitSpec
+	if in.Target == waitStatus {
+		var werr error
+		if wait, werr = parseWait(in.WaitUntil, in.WaitReason, true, time.Now()); werr != nil {
+			fail(http.StatusBadRequest, werr)
 			return
 		}
 	}
@@ -601,6 +612,12 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		moved = true
+		if in.Target == waitStatus {
+			if err := h.setWait(ctx, k.Type, id, wait, u.ID); err != nil {
+				fail(http.StatusInternalServerError, err)
+				return
+			}
+		}
 	}
 
 	// ── Zeit: laufenden Timer stoppen oder neuen Eintrag anlegen (über die Schreibstelle) ──

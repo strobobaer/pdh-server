@@ -50,7 +50,7 @@ func (e *workMoveEnv) cleanTicket(id string) {
 // das Bearbeiten-Recht allein (damit öffnet der Assistent) reicht nicht.
 func TestCompletionTargetNeedsOwnRecord(t *testing.T) {
 	e := newWorkMoveEnv(t)
-	body := `{"comment":"Auf Teile gewartet","minutes":15,"target":"pending"}`
+	body := `{"comment":"Auf Teile gewartet","minutes":15,"target":"pending","wait_until":"2099-01-01"}`
 
 	foreign := e.ticket("Fremd", "open", e.other)
 	unassigned := e.ticket("Niemand", "open", "")
@@ -100,7 +100,7 @@ func TestCompletionTargetConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			codes[i] = e.complete(e.workerU, "ticket", tk, `{"comment":"Gleichzeitig","minutes":10,"target":"pending"}`)
+			codes[i] = e.complete(e.workerU, "ticket", tk, `{"comment":"Gleichzeitig","minutes":10,"target":"pending","wait_until":"2099-01-01"}`)
 		}(i)
 	}
 	wg.Wait()
@@ -139,7 +139,7 @@ func TestCompletionTargetChangedBooksNothing(t *testing.T) {
 		_, err := e.pool.Exec(e.ctx, `UPDATE tickets SET status = 'pending' WHERE id = $1::uuid`, tk)
 		return err
 	}())
-	if code := e.complete(e.workerU, "ticket", tk, `{"comment":"zu spät","minutes":10,"target":"pending"}`); code != http.StatusConflict {
+	if code := e.complete(e.workerU, "ticket", tk, `{"comment":"zu spät","minutes":10,"target":"pending","wait_until":"2099-01-01"}`); code != http.StatusConflict {
 		t.Fatalf("schon dort: %d, erwartet 409", code)
 	}
 	if m := e.minutes(e.worker, "ticket", tk); m != 0 {

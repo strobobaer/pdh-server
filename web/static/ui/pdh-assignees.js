@@ -1,4 +1,4 @@
-// Mehrere Zuständige (0.82.202): Suche, Namen als Chips, die erste Person ist hauptzuständig.
+// Mehrere Zuständige (0.82.204): Suche, Namen als Chips, die erste Person ist hauptzuständig.
 // Baustein [data-asg] (Vorlage widgets/assignee_picker.gohtml). Gespeichert wird die versteckte
 // Mehrfachauswahl [data-asg-value]: ihre Optionen sind genau die Gewählten, in dieser Reihenfolge.
 // Zur Wahl steht, was die versteckte Liste [data-asg-source] enthält – pdh-team.js nimmt dort

@@ -1,6 +1,6 @@
 package web
 
-// Mehrere Zuständige (0.82.202) in der Oberfläche: Formular „Personen und Gruppe“ an Ticket und
+// Mehrere Zuständige (0.82.204) in der Oberfläche: Formular „Personen und Gruppe“ an Ticket und
 // Störung. Geschrieben wird nur über internal/core/assignees.
 
 import (

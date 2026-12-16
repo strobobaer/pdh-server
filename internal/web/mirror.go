@@ -47,6 +47,7 @@ func mirrorAllowedWrite(path string) bool {
 		"/admin/server-config/esppdh/check", "/admin/server-config/esppdh/rollback", "/admin/server-config/cloudflared/check",
 		"/admin/server-config/services/check", // „Jetzt prüfen“ der Zusatzdienste: fragt nur Registries, schreibt nichts in die Datenbank
 		"/admin/network/server/fix", "/admin/network/server/dns", "/admin/network/server/confirm",
+		"/admin/server-config/ssh/disable", // SSH-Zugang beenden: entfernt nur bei Cloudflare, schreibt am Spiegel nichts
 		"/mcp",                                  // KI-Zugang: nur lesende Werkzeuge (mcp.go), am Spiegel ohne „zuletzt genutzt“
 		"/schoner/start", "/schoner/entsperren": // Bildschirmschoner: wie Abmelden bzw. Anmelden (screensaver.go)
 		return true

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/waitdate"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -205,16 +206,32 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Status Status `json:"status"`
+		// Wiedervorlage bei „pending“, freiwillig
+		WaitUntil  string `json:"wait_until"`
+		WaitReason string `json:"wait_reason"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
 		return
+	}
+	var until time.Time
+	var reason string
+	if in.Status == "pending" {
+		var werr error
+		if until, reason, werr = waitdate.Parse(in.WaitUntil, in.WaitReason, false, time.Now()); werr != nil {
+			response.Error(w, 400, werr.Error())
+			return
+		}
 	}
 	if err := h.svc.UpdateStatus(r.Context(), chi.URLParam(r, "id"), in.Status, uid(r)); errors.Is(err, ErrAlreadyClosed) {
 		response.Fail(w, http.StatusConflict, err)
 		return
 	} else if err != nil {
 		response.Fail(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := waitdate.Set(r.Context(), h.svc.repo.db, "tasks", chi.URLParam(r, "id"), until, reason, uid(r)); err != nil {
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": string(in.Status)})

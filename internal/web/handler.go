@@ -284,6 +284,7 @@ type GanttItem struct {
 	DetailURL       string `json:"detail_url"`
 	DueDateEndpoint string `json:"due_date_endpoint"` // API-Pfad zum Setzen des Fälligkeitsdatums per Drag
 	IsPlanned       bool   `json:"is_planned"`        // geplanter Wartungstermin (noch kein Auftrag), nicht ziehbar
+	Waiting         bool   `json:"waiting,omitempty"` // wartet: nie überfällig (wait.go)
 
 	// Nur für Kacheln und Board der Startseite (openItemDetails); der Leitstand hat eigene Felder.
 	Priority   string `json:"-"`
@@ -291,6 +292,8 @@ type GanttItem struct {
 	Assignee   string `json:"-"`
 	StatusKey  string `json:"-"`
 	StatusText string `json:"-"`
+	Wait       string `json:"-"` // wartet: „Wiedervorlage …“ (Marke)
+	WaitDue    bool   `json:"-"`
 }
 
 type DashStats struct {
@@ -504,6 +507,21 @@ type Handler struct {
 	// Wächter für die Zusatzdienste (service_update_watch.go)
 	svuWarn atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
 	svuOKAt atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
+	// SSH-Zugang über Cloudflare (ssh_cloudflare.go): Warnung der Statusleiste und Nähte für Tests (nil = echt)
+	sshWarn       atomic.Value                                         // sshSaved: Stand für die Warnung der Statusleiste
+	sshForeign    atomic.Value                                         // []string: Namen mit SSH-Ziel im Tunnel ohne Cloudflare Access
+	sshKickOnce   sync.Once                                            // legt sshKickCh an
+	sshKickCh     chan struct{}                                        // Anstoß für den Lauf (GET ändert selbst nichts)
+	sshUnread     int                                                  // Läufe in Folge ohne lesbares Access (nur unter sshMu)
+	sshRep        map[string]sshReport                                 // zuletzt gemeldete Fehler (nur unter sshMu)
+	sshGetHook    func(key string) error                               // nur Tests: Lesen scheitern lassen
+	sshSetHook    func(key string) error                               // nur Tests: Speichern scheitern lassen
+	sshClock      func() time.Time                                     // nur Tests: statt time.Now
+	sshCFHook     func(ctx context.Context) (*cfAccess, error)         // nur Tests: statt cfAccess
+	sshProbeHook  func(ctx context.Context) (*sshdState, error)        // nur Tests: statt Update-Agent
+	sshReachHook  func(ctx context.Context, host string) sshReach      // nur Tests: statt DNS und HTTP
+	sshIDsHook    func(ctx context.Context) []string                   // nur Tests: Empfänger
+	sshNotifyHook func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
@@ -716,6 +734,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/work/{kind}/{id}/feed", h.WorkFeedAdd)    // Meldung ergänzen (work_feed_write.go)
 	r.Post("/work/{kind}/move", h.WorkMoveBulkWeb)     // Board: mehrere verschieben (work_move.go)
 	r.Post("/work/{kind}/{id}/move", h.WorkMoveWeb)    // Board: per Ziehen verschieben (work_move.go)
+	r.Post("/work/{kind}/{id}/wait", h.WorkWaitWeb)    // Warten mit Wiedervorlage (wait.go)
+	r.Get("/work/{kind}/{id}/wait", h.WorkWaitBox)     // Wartet/Wiedervorlage auf der Detailseite
 	r.Get("/account", h.AccountPage)
 	// Profilbilder (avatar.go); "me" = eigenes
 	r.Get("/avatar/{id}", h.AvatarWeb)
@@ -1223,6 +1243,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb) // Rückfrage verwerfen
 	r.Get("/admin/server-config/services/card", h.ServiceUpdateCardWeb)              // Karte „Zusatzdienste und Updates“ (service_update.go)
 	r.Post("/admin/server-config/services/check", h.ServiceUpdateCheckWeb)
+	r.Get("/admin/server-config/ssh/card", h.SSHCardWeb) // Karte „SSH-Zugang über Cloudflare“ (ssh_cloudflare_web.go)
+	r.Post("/admin/server-config/ssh/check", h.SSHCheckWeb)
+	r.Post("/admin/server-config/ssh/enable", h.SSHEnableWeb)
+	r.Post("/admin/server-config/ssh/disable", h.SSHDisableWeb)
 	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)
@@ -3842,12 +3866,34 @@ func (h *Handler) TicketStatusWeb(w http.ResponseWriter, r *http.Request) {
 	status := tickets.Status(r.FormValue("status"))
 	u := getUser(r)
 	w.Header().Set("Content-Type", "text/html")
+	// „Wartet“ nur mit Wiedervorlage
+	var wait waitSpec
+	if string(status) == waitStatus {
+		var werr error
+		if wait, werr = parseWait(r.FormValue("wait_until"), r.FormValue("wait_reason"), true, time.Now()); werr != nil {
+			http.Error(w, tr(ctxLang(r.Context()), werr.Error()), http.StatusBadRequest)
+			return
+		}
+	}
+	var before string
+	if string(status) == waitStatus {
+		if err := h.db.QueryRow(r.Context(), `SELECT status::text FROM tickets WHERE id::text = $1`, id).Scan(&before); err != nil {
+			http.Error(w, tr(ctxLang(r.Context()), "Vorgang nicht gefunden"), http.StatusNotFound)
+			return
+		}
+	}
 	if err := h.tickets.UpdateStatus(r.Context(), id, status, u.ID); err != nil {
 		if writeRootCauseErr(w, err) {
 			return
 		}
 		fmt.Fprintf(w, `<span class="badge b-red" title="%s">Nicht möglich</span>`, esc(err.Error()))
 		return
+	}
+	if string(status) == waitStatus {
+		if err := h.setWaitOrRevert(r.Context(), "ticket", id, before, wait, u.ID); err != nil {
+			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+			return
+		}
 	}
 	fmt.Fprintf(w, `<span class="badge %s">%s</span>`, statusClass(string(status)), statusLabel(string(status)))
 }
