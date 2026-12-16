@@ -4518,5 +4518,19 @@
  "Seite %d von %s": "Page %d of %s",
  "(Fortsetzung)": "(continued)",
  "Keine Einteilungen in diesem Zeitraum.": "No assignments in this period.",
- "Erreichbarkeit der Sonderdienste": "Contact for special duties"
+ "Erreichbarkeit der Sonderdienste": "Contact for special duties",
+ "Zuständige": "Assignees",
+ "Zuständige Person hinzufügen": "Add assignee",
+ "Person suchen …": "Search person …",
+ "Personen oder eine ganze Gruppe zuweisen – oder offen lassen, dann verteilt es jemand später.": "Assign people or a whole group – or leave it open and someone distributes it later.",
+ "Zuständig – die erste Person ist hauptzuständig": "Assigned – the first person is the main assignee",
+ "Gruppe (optional)": "Group (optional)",
+ "Haupt": "Main",
+ "nach vorn": "move up",
+ "nach hinten": "move down",
+ "entfernen": "remove",
+ "Höchstzahl erreicht": "Maximum reached",
+ "Weitere Person hinzufügen …": "Add another person …",
+ "Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.": "The person in charge keeps the overview, assignees do the work. The first person is the main assignee.",
+ "Keine Gruppe": "No group"
 }

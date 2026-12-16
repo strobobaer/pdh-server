@@ -660,11 +660,11 @@ func (h *Handler) PushAlertAcceptWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// zustaendig werden und in Arbeit setzen (wie „Annehmen“ im Leitstand)
-	q := `UPDATE faults SET assigned_to = $1::uuid, status = 'in_progress', updated_at = NOW() WHERE id = $2::uuid AND status IN ` + pushOpenFault
+	table, open := "faults", pushOpenFault
 	if refType == "ticket" {
-		q = `UPDATE tickets SET assigned_to = $1::uuid, status = 'in_progress', updated_at = NOW() WHERE id = $2::uuid AND status IN ` + pushOpenTicket
+		table, open = "tickets", pushOpenTicket
 	}
-	if _, err := h.db.Exec(ctx, q, u.ID, refID); err != nil {
+	if _, err := h.acceptRecord(ctx, refType, refID, table, open, u.ID, u.ID); err != nil {
 		componentLog("push").Error().Err(err).Msg("annehmen")
 	}
 	name := strings.TrimSpace(u.FirstName + " " + u.LastName)

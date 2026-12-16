@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pdh/internal/core/assignees"
 	"strings"
 	"time"
 
@@ -46,12 +47,12 @@ func myOpenWorkSQL(kind, cond string) string {
 	case "ticket":
 		return `SELECT 'ticket', r.id::text, ''::text, r.title::text, r.status::text, r.priority::text` + cols + `, r.due_date::date, r.updated_at
 			FROM tickets r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
-			WHERE (r.assigned_to = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs + `)
+			WHERE (r.assigned_to = $1::uuid OR ` + assignees.Cond(assignees.Ticket, "r", "$1::uuid") + ` OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs + `)
 			  AND r.status IN ('open','in_progress','pending') AND r.archived_at IS NULL` + cond
 	case "fault":
 		return `SELECT 'fault', r.id::text, ''::text, r.title::text, r.status::text, r.severity::text` + cols + `, r.due_date::date, r.updated_at
 			FROM faults r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
-			WHERE (r.assigned_to = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs + `)
+			WHERE (r.assigned_to = $1::uuid OR ` + assignees.Cond(assignees.Fault, "r", "$1::uuid") + ` OR r.responsible_to = $1::uuid OR r.assigned_group_id IN ` + myGroupIDs + `)
 			  AND r.status IN ('detected','analyzing','in_progress','pending') AND r.archived_at IS NULL` + cond
 	case "task":
 		return `SELECT 'task', t.id::text, ''::text, t.title::text, t.status::text, t.priority::text` + cols + `, t.due_date::date, t.updated_at

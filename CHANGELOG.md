@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.204] – 2026-12-16
+
+### Neu
+
+- Tickets, Störungen und Aufgaben können bis zu zehn zuständige Personen haben; die erste ist hauptzuständig, die Verantwortliche bleibt ein eigenes Feld.
+- Beim Anlegen und am Vorgang wählst du die Zuständigen mit einer Suche aus, änderst die Reihenfolge und kannst daneben eine Gruppe eintragen.
+- Listen und Kacheln zeigen die hauptzuständige Person und dahinter „+1“, „+2“ für weitere.
+
+### Geändert
+
+- Alle zuständigen Personen sehen den Vorgang unter „meine“, bekommen die Hinweise und sind beim Fertigstellen als Mitwirkende vorausgewählt.
+- Wer aus den Zuständigen herausgenommen wird, bekommt einen Hinweis.
+- „Annehmen“ im Leitstand und aus der Benachrichtigung macht die annehmende Person hauptzuständig; die bisherige bleibt zuständig und bekommt einen Hinweis.
+- „Starten“ am Anlagenterminal trägt alle gewählten Personen als zuständig ein; die bisherige Hauptperson bleibt.
+
 ## [0.82.203] – 2026-12-16
 
 ### Neu

@@ -121,6 +121,8 @@ var Excluded = map[string]string{
 	"sync_map_entries.target_id":           "Zuordnung auf Stammdaten (Anlage, Grund …)",
 	"infrastructure_responsible.source_id": "Herkunft einer Zuständigkeit (Anlage), kein Vorgang",
 	"terminal_pick_sources.ref_id":         "Gruppe, Abteilung oder Person der Terminal-Auswahl",
+	"record_assignees.ref_id":              "Zuständige: Convert kopiert sie (assignees.Copy), beim Löschen räumt ein Auslöser auf (Migration 349)",
+	"record_assignees.ref_type":            "Zuständige, siehe record_assignees.ref_id",
 	"record_seen.ref_id":                   "Gelesen-Markierung je Benutzer, kein Verweis der beim Verschieben mitziehen muss",
 	"record_seen.ref_type":                 "Gelesen-Markierung je Benutzer, siehe record_seen.ref_id",
 	"sync_purge_items.ref_id":              "Protokoll „Importe löschen“: Kennung eines gelöschten Vorgangs, kein Verweis",

@@ -110,12 +110,21 @@
     
     <div class="w11-row" data-save="/records/fault/f1/people" data-label="Zuständigkeit">
       <i class="ti ti-users w11-row-icon"></i>
-      <div class="w11-row-text"><b>Personen und Gruppe</b><span>Verantwortlich behält den Überblick, Zugewiesen macht die Arbeit.</span></div>
+      <div class="w11-row-text"><b>Personen und Gruppe</b><span>Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.</span></div>
       <div data-team-scope class="w11-row-ctl">
         <div class="form-group"><label class="form-label">Verantwortlich</label>
           <select data-team-select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option><option value="u1" >Tim Technik</option></select></div>
-        <div class="form-group"><label class="form-label">Zugewiesen</label>
-          <select data-team-select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option><option value="u1" selected>Tim Technik</option></select></div>
+        <div class="form-group"><span class="form-label">Zuständig</span>
+          <div class="asg" data-asg data-max="10">
+  <input type="hidden" name="assignees_sent" value="1">
+  <select multiple hidden data-asg-value name="assignees" aria-hidden="true"></select>
+  <select hidden data-team-select data-asg-source aria-hidden="true"><option value=""></option><option value="u1">Tim Technik</option></select>
+  <ol class="asg-chips" aria-label="Zuständige" aria-live="polite"></ol>
+  <div class="asg-box">
+    <input type="search" class="form-input" data-asg-search data-saver-ignore data-edit-free data-rec-field="assign" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" aria-label="Zuständige Person hinzufügen" placeholder="Person suchen …">
+    <ul class="asg-list" role="listbox" aria-label="Personen" hidden></ul>
+  </div>
+</div></div>
           <label class="team-all" data-team-box data-archive-keep hidden><input type="checkbox" data-team-all data-saver-ignore data-edit-free><span>Alle Abteilungen anzeigen</span><small data-team-none hidden>Niemand aus den eingestellten Abteilungen – alle werden gezeigt.</small></label>
         <div class="form-group"><label class="form-label">Zugewiesene Gruppe</label>
           <select name="assigned_group_id" class="form-input" hx-get="/records/fault/f1/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select></div>

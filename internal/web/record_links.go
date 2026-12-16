@@ -171,7 +171,7 @@ type historyRow struct {
 var historyActionLabels = map[string]string{
 	"create": "Angelegt", "created": "Angelegt", "propose": "Zur Freigabe vorgeschlagen", "evaluate": "Bewertet", "approve": "Freigegeben", "reject": "Freigabe zurückgewiesen", "reopen": "Wieder geöffnet", "protocol": "Protokoll erzeugt", "update": "Geändert", "updated": "Geändert",
 	"option_added": "Auswahlwert ergänzt",
-	"checked": "Von Hand geprüft", "accepted": "Vorschlag übernommen", "rejected": "Vorschlag verworfen",
+	"checked":      "Von Hand geprüft", "accepted": "Vorschlag übernommen", "rejected": "Vorschlag verworfen",
 	"status": "Status geändert", "resolved": "Abgeschlossen", "ended": "Beendet", "switched": "Umgestellt",
 	"fault": "Störung", "ticket": "Ticket verknüpft", "people": "Zuständigkeit geändert",
 	"category": "Kategorie geändert", "archive": "Archiviert", "work": "Arbeitsschritt erfasst",
@@ -198,8 +198,8 @@ var historyActionLabels = map[string]string{
 // historyFieldLabels: deutsche Beschriftung technischer Feldnamen. Felder, die schon
 // deutsch geschrieben werden (z. B. „Kanban“), bleiben, wie sie sind.
 var historyFieldLabels = map[string]string{
-	"milestone": "Meilenstein",
-	"time_entry": "Zeitbuchung", "due_date": "Fälligkeitsdatum", "wait_until": "Wiedervorlage", "assigned_to": "Zugewiesener Mitarbeiter", "responsible_to": "Verantwortlicher",
+	"milestone":  "Meilenstein",
+	"time_entry": "Zeitbuchung", "due_date": "Fälligkeitsdatum", "wait_until": "Wiedervorlage", "assigned_to": "Zugewiesener Mitarbeiter", "assignees": "Zuständige", "responsible_to": "Verantwortlicher",
 	"assigned_group_id": "Zugewiesene Gruppe", "title": "Titel", "assessment": "Bewertung", "plan": "Plan",
 	"screensaver_release": "Für den Bildschirmschoner freigegeben", "check_result": "Wirksamkeit", "act": "Ergebnis", "action": "Maßnahme", "file": "Datei",
 	"nextcloud_user_id": "Nextcloud-Konto", "nextcloud_admin": "Nextcloud-Administrator",

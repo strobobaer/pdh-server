@@ -51,6 +51,17 @@ func TestAssignmentTemplatesUseTeamBlock(t *testing.T) {
 		if name == "widgets/team_all.gohtml" { // der Baustein selbst
 			return nil
 		}
+		// die Mehrfachauswahl trägt Filter und Kennzeichen selbst; Bereich und Haken stehen an
+		// jeder Stelle, die sie einbindet
+		picker := strings.Contains(src, `{{template "assignee-picker"`)
+		if name == "widgets/assignee_picker.gohtml" {
+			for _, want := range []string{"data-team-select data-asg-source", "data-other"} {
+				if !strings.Contains(src, want) {
+					t.Errorf("%s: ohne %s", name, want)
+				}
+			}
+			return nil
+		}
 		// eine Auswahl mit gekennzeichneten Fremden braucht den Filter am select
 		for _, sel := range strings.Split(src, "<select")[1:] {
 			inner, _, _ := strings.Cut(sel, "</select>")
@@ -59,11 +70,15 @@ func TestAssignmentTemplatesUseTeamBlock(t *testing.T) {
 				t.Errorf("%s: Auswahl mit data-other ohne data-team-select: <select%.90s", name, tag)
 			}
 		}
-		if !strings.Contains(src, "data-team-select") {
+		if !strings.Contains(src, "data-team-select") && !picker {
 			return nil
 		}
 		found = append(found, name)
-		for _, want := range []string{"data-team-scope", `{{template "team-all"}}`, "data-other"} {
+		wants := []string{"data-team-scope", `{{template "team-all"}}`}
+		if strings.Contains(src, "data-team-select") && !picker {
+			wants = append(wants, "data-other")
+		}
+		for _, want := range wants {
 			if !strings.Contains(src, want) {
 				t.Errorf("%s: Zuweisungsauswahl ohne %s", name, want)
 			}

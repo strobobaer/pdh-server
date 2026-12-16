@@ -133,35 +133,25 @@ func (h *Handler) applyGlobalBoardAction(r *http.Request, in GlobalBoardActionIn
 	ctx := r.Context()
 	switch in.Action {
 	case "accept":
-		if in.Type == "task" {
-			// Aufgaben erlauben mehrere Zugewiesene (task_assignees) -
-			// "Annehmen" fuegt den annehmenden Mitarbeiter hinzu statt eine
-			// bestehende Zuweisung zu ersetzen.
-			result, err := h.db.Exec(ctx, `UPDATE tasks SET status='in_progress',updated_at=NOW() WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, in.ID)
-			if err != nil {
-				return err
-			}
-			if result.RowsAffected() != 1 {
-				return fmt.Errorf("Der Vorgang wurde zwischenzeitlich geändert")
-			}
-			_, err = h.db.Exec(ctx, `INSERT INTO task_assignees (task_id, user_id) VALUES ($1::uuid,$2::uuid) ON CONFLICT DO NOTHING`, in.ID, in.AssignedTo)
-			return err
-		}
 		if in.Type == "maintenance" {
 			return h.maint.Accept(ctx, in.ID, in.AssignedTo)
 		}
-		var query string
+		var table, open string
 		switch in.Type {
 		case "fault":
-			query = `UPDATE faults SET assigned_to=$1::uuid,status='in_progress',updated_at=NOW() WHERE id=$2::uuid AND status IN ('detected','analyzing','in_progress','pending')`
+			table, open = "faults", "('detected','analyzing','in_progress','pending')"
 		case "ticket":
-			query = `UPDATE tickets SET assigned_to=$1::uuid,status='in_progress',updated_at=NOW() WHERE id=$2::uuid AND status IN ('open','in_progress','pending')`
+			table, open = "tickets", "('open','in_progress','pending')"
+		case "task":
+			table, open = "tasks", "('open','in_progress','pending')"
+		default:
+			return fmt.Errorf("Unbekannte Vorgangsart")
 		}
-		result, err := h.db.Exec(ctx, query, in.AssignedTo, in.ID)
+		ok, err := h.acceptRecord(ctx, in.Type, in.ID, table, open, in.AssignedTo, actorID)
 		if err != nil {
 			return err
 		}
-		if result.RowsAffected() != 1 {
+		if !ok {
 			return fmt.Errorf("Der Vorgang wurde zwischenzeitlich geändert")
 		}
 	case "wait":

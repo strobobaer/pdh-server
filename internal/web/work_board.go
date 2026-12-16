@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"pdh/internal/core/assignees"
 	"sort"
 	"strconv"
 	"strings"
@@ -472,13 +473,6 @@ func (h *Handler) workBaseSQL(k workKind) string {
 	upcoming := `false`
 	switch k.Key {
 	case "task":
-		// Aufgaben haben keine Spalte assigned_to (migrations/062), sondern task_assignees
-		userJoin = `NULL::uuid`
-		unassigned = group + ` IS NULL AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id)`
-		mine = `(r.responsible_to = $1::uuid OR ` + group + ` IN ` + myGroupIDs +
-			` OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id AND ta.user_id = $1::uuid)`
-		who = `COALESCE(NULLIF((SELECT string_agg(TRIM(au.first_name || ' ' || au.last_name), ', ' ORDER BY au.last_name)
-		          FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = r.id), ''), g.name, '')`
 		project = `COALESCE(r.project_id::text, ''), COALESCE(p.name, '')`
 		joins = ` LEFT JOIN projects p ON p.id = r.project_id`
 	case "setup":
@@ -489,6 +483,11 @@ func (h *Handler) workBaseSQL(k workKind) string {
 		// wie „Anstehend“ frueher: noch nicht begonnen, Termin nach 7 Tagen und Vorlauf noch nicht erreicht
 		upcoming = `(r.status = 'open' AND r.due_date::date > CURRENT_DATE + 7
 		   AND COALESCE(r.upcoming_from, r.due_date::date) > CURRENT_DATE)`
+	}
+	// Tickets, Störungen, Aufgaben: auch weitere Zuständige (record_assignees); erste Person, weitere als „+n“
+	if assignees.Supported(k.Key) {
+		mine += ` OR ` + assignees.Cond(k.Key, "r", "$1::uuid")
+		who = `COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), '') || ` + assigneeMoreSQL(k.Key, "r") + `, g.name, '')`
 	}
 	mine += `)`
 	wait := `NULL::date, ''`
@@ -1359,11 +1358,11 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool
 	joins := ``
 	who := `COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), g.name, '')`
 	userJoin := `r.assigned_to`
+	if assignees.Supported(k.Key) { // erste Person, weitere als „+n“
+		who = `COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), '') || ` + assigneeMoreSQL(k.Key, "r") + `, g.name, '')`
+	}
 	if k.Key == "task" {
 		project, joins = `COALESCE(p.name, '')`, ` LEFT JOIN projects p ON p.id = r.project_id`
-		userJoin = `NULL::uuid` // Aufgaben: task_assignees statt assigned_to
-		who = `COALESCE((SELECT string_agg(TRIM(au.first_name || ' ' || au.last_name), ', ' ORDER BY au.last_name)
-		          FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = r.id), g.name, '')`
 	}
 	from := ` FROM ` + k.src() + ` r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id` + joins
 	_ = h.db.QueryRow(ctx, `SELECT COUNT(*)`+from+cond, args...).Scan(&a.Total)

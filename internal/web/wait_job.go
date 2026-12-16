@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/assignees"
 )
 
 const (
@@ -47,7 +49,7 @@ func (h *Handler) waitTick(ctx context.Context) {
 	}
 }
 
-// waitRecipients: die Zuständigen (bei Aufgaben alle), sonst die verantwortliche Person, sonst
+// waitRecipients: alle Zuständigen, sonst die verantwortliche Person, sonst
 // die Gruppe – nur aktive Personen. Einzige Stelle für „wen erinnert die Wiedervorlage“.
 func (h *Handler) waitRecipients(ctx context.Context, kind, id string) ([]string, error) {
 	k, ok := workKinds[kind]
@@ -55,8 +57,8 @@ func (h *Handler) waitRecipients(ctx context.Context, kind, id string) ([]string
 		return nil, nil
 	}
 	assigned := `SELECT x.assigned_to FROM ` + k.Table + ` x WHERE x.id = $1::uuid`
-	if kind == "task" {
-		assigned = `SELECT a.user_id FROM task_assignees a WHERE a.task_id = $1::uuid`
+	if assignees.Supported(kind) { // Aufgabe, Ticket, Störung: alle Zuständigen (kind ist eine feste Art)
+		assigned = `SELECT a.user_id FROM record_assignees a WHERE a.ref_type = '` + kind + `' AND a.ref_id = $1::uuid`
 	}
 	for _, who := range []string{
 		assigned,

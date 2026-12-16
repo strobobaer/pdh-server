@@ -3,8 +3,11 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"pdh/internal/core/assignees"
+	"pdh/pkg/middleware"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/pkg/database"
@@ -74,6 +77,7 @@ type CreateTaskInput struct {
 	Description      string   `json:"description"`
 	Priority         Priority `json:"priority"`
 	AssignedToIDs    []string `json:"assigned_to_ids,omitempty"`
+	Assignees        []string `json:"assignees,omitempty"` // wie assigned_to_ids
 	ResponsibleTo    *string  `json:"responsible_to,omitempty"`
 	DueDate          string   `json:"due_date"`
 	StartDate        string   `json:"start_date"`
@@ -95,6 +99,8 @@ type UpdateTaskInput struct {
 	// (Zuweisung unveraendert) - ein leeres, aber nicht-nil Array leert
 	// die Zuweisung bewusst.
 	AssignedToIDs []string `json:"assigned_to_ids"`
+	// Assignees: gleichbedeutend mit assigned_to_ids (wie bei Tickets und Störungen).
+	Assignees []string `json:"assignees,omitempty"`
 	// InfrastructureID: nil = unveraendert, leerer String = Verknuepfung
 	// entfernen (siehe ClearInfrastructure), sonst neue Anlage setzen.
 	InfrastructureID    *string `json:"infrastructure_id,omitempty"`
@@ -106,31 +112,30 @@ type Repository struct{ db *pgxpool.Pool }
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 
 func (r *Repository) Create(ctx context.Context, t *Task) error {
-	if err := r.db.QueryRow(ctx, `
+	// Aufgabe und Zuständige in einer Transaktion (sonst bliebe bei einem Fehler eine Aufgabe
+	// ohne Personen zurück, die beim erneuten Senden doppelt angelegt würde).
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
 		INSERT INTO tasks (id, title, description, priority, responsible_to,
 			due_date, start_date, project_id, infrastructure_id, created_by, color)
 		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10,''))
 		RETURNING id, status, created_at, updated_at`,
-		t.Title, t.Description, t.Priority, t.ResponsibleTo,
-		t.DueDate, t.StartDate, t.ProjectID, t.InfrastructureID, t.CreatedBy, t.Color,
-	).Scan(&t.ID, &t.Status, &t.CreatedAt, &t.UpdatedAt); err != nil {
+			t.Title, t.Description, t.Priority, t.ResponsibleTo,
+			t.DueDate, t.StartDate, t.ProjectID, t.InfrastructureID, t.CreatedBy, t.Color,
+		).Scan(&t.ID, &t.Status, &t.CreatedAt, &t.UpdatedAt); err != nil {
+			return err
+		}
+		_, err := setAssigneesTx(ctx, tx, t.ID, t.AssignedToIDs)
 		return err
-	}
-	return r.SetAssignees(ctx, t.ID, t.AssignedToIDs)
+	})
 }
 
-// SetAssignees ersetzt die komplette Mehrfach-Zuweisung einer Aufgabe -
+// setAssigneesTx ersetzt die komplette Mehrfach-Zuweisung einer Aufgabe -
 // aufgerufen bei Create (initiale Zuweisung) sowie bei Update, wenn das
 // Formular/JSON explizit ein (auch leeres) assigned_to_ids-Array mitschickt.
-func (r *Repository) SetAssignees(ctx context.Context, taskID string, userIDs []string) error {
-	if _, err := r.db.Exec(ctx, `DELETE FROM task_assignees WHERE task_id=$1`, taskID); err != nil {
-		return err
-	}
-	if len(userIDs) == 0 {
-		return nil
-	}
-	_, err := r.db.Exec(ctx, `INSERT INTO task_assignees (task_id, user_id) SELECT $1, unnest($2::uuid[])`, taskID, userIDs)
-	return err
+func setAssigneesTx(ctx context.Context, tx pgx.Tx, taskID string, userIDs []string) (assignees.Change, error) {
+	actor, _ := ctx.Value(middleware.UserIDKey).(string)
+	return assignees.Set(ctx, tx, assignees.Task, taskID, userIDs, actor)
 }
 
 func scanTask(row interface{ Scan(...interface{}) error }) (*Task, error) {
@@ -156,7 +161,7 @@ const selectTaskColumns = `
 	COALESCE(ur.first_name || ' ' || ur.last_name, ''),
 	COALESCE(p.name, ''), COALESCE(i.name, ''), COALESCE(t.color, ''),
 	COALESCE((
-		SELECT json_agg(json_build_object('id', au.id::text, 'name', au.first_name || ' ' || au.last_name) ORDER BY au.last_name, au.first_name)
+		SELECT json_agg(json_build_object('id', au.id::text, 'name', au.first_name || ' ' || au.last_name) ORDER BY ta.position, au.last_name)
 		FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = t.id
 	), '[]'::json)`
 
@@ -221,8 +226,11 @@ func itoa(n int) string {
 	return itoa(n/10) + string(digits[n%10])
 }
 
+// Update ändert die Aufgabe und – wenn mitgeschickt – ihre Zuständigen in einer Transaktion.
 func (r *Repository) Update(ctx context.Context, id string, in *UpdateTaskInput) error {
-	_, err := r.db.Exec(ctx, `
+	var change assignees.Change
+	if err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
 		UPDATE tasks SET
 			title=COALESCE(NULLIF($1,''), title),
 			description=CASE WHEN $1 = '' THEN description ELSE $2 END,
@@ -234,9 +242,22 @@ func (r *Repository) Update(ctx context.Context, id string, in *UpdateTaskInput)
 			color=COALESCE(NULLIF($9,''), color),
 			updated_at=NOW()
 		WHERE id=$7`,
-		in.Title, in.Description, in.Priority, nullDate(in.DueDate), nullDate(in.StartDate), in.ProjectID, id, in.ClearProject, in.Color,
-		in.InfrastructureID, in.ClearInfrastructure)
-	return err
+			in.Title, in.Description, in.Priority, nullDate(in.DueDate), nullDate(in.StartDate), in.ProjectID, id, in.ClearProject, in.Color,
+			in.InfrastructureID, in.ClearInfrastructure); err != nil {
+			return err
+		}
+		if in.AssignedToIDs == nil {
+			return nil
+		}
+		var err error
+		change, err = setAssigneesTx(ctx, tx, id, in.AssignedToIDs)
+		return err
+	}); err != nil {
+		return err
+	}
+	actor, _ := ctx.Value(middleware.UserIDKey).(string)
+	assignees.Notify(ctx, assignees.Task, id, change, actor)
+	return nil
 }
 
 func nullDate(s string) interface{} {

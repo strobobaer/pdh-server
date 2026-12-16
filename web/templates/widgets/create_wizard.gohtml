@@ -147,10 +147,16 @@
       {{else}}
       <div class="cw-pane" data-step="3" id="crw-who-pane" data-team-scope>
         <h3><i class="ti ti-users"></i> {{t "Wer kümmert sich darum?"}}</h3>
-        <p class="hint">{{t "Eine Person oder eine ganze Gruppe zuweisen – oder offen lassen, dann verteilt es jemand später."}}</p>
+        <p class="hint">{{t "Personen oder eine ganze Gruppe zuweisen – oder offen lassen, dann verteilt es jemand später."}}</p>
         <div class="cw-chips" id="crw-who-quick"><button type="button" data-q="me"><i class="ti ti-user"></i> {{t "Ich selbst"}}</button><button type="button" data-q="none">{{t "Niemand (offen)"}}</button></div>
-        <input class="form-input" id="crw-people-q" placeholder="{{t "Name oder Gruppe suchen…"}}" style="margin-bottom:8px" autocomplete="off">
-        <div class="cw-list cw-people crw-pick" id="crw-people"></div>
+        <div id="crw-multi">
+          <div class="form-group"><span class="form-label">{{t "Zuständig – die erste Person ist hauptzuständig"}}</span>{{template "assignee-picker" (dict "Marker" false)}}</div>
+          <div class="form-group"><label class="form-label" for="crw-group">{{t "Gruppe (optional)"}}</label><select class="form-input" id="crw-group"><option value="">{{t "Keine Gruppe"}}</option></select></div>
+        </div>
+        <div id="crw-single">
+          <input class="form-input" id="crw-people-q" placeholder="{{t "Name oder Gruppe suchen…"}}" style="margin-bottom:8px" autocomplete="off">
+          <div class="cw-list cw-people crw-pick" id="crw-people"></div>
+        </div>
         {{template "team-all"}}
         <div class="form-group" style="margin-top:10px"><label class="form-label">{{t "Verantwortlich (optional)"}}</label><select data-team-select class="form-input" id="crw-resp"><option value="">– {{t "niemand"}} –</option></select></div>
       </div>
@@ -227,6 +233,11 @@
   // Angelegt wird ueber POST /setup mit denselben Pruefungen wie /setup/new.
   if(!BOARD) TYPES.setup = {label: {{t "Rüstzeit"}}, icon: '{{kindIcon "setup"}}', api: '/setup', ref: 'setup', url: '/setup/'};
   const isSetup = () => st && st.type === 'setup';
+  // Ticket, Störung und Aufgabe: mehrere Zuständige (pdh-assignees.js); Wartung: eine Person oder Gruppe
+  const isMulti = () => !BOARD && ['ticket', 'fault', 'task'].indexOf(st.type) >= 0;
+  const asg = () => $('crw-multi').querySelector('[data-asg]');
+  const persons = () => isMulti() && window.pdhAssignees ? window.pdhAssignees.get(asg()) : (st.who && !st.who.startsWith('g:') ? [st.who] : []);
+  const groupID = () => isMulti() ? $('crw-group').value : (st.who.startsWith('g:') ? st.who.slice(2) : '');
   // datetime-local im Ortsformat des Browsers (JJJJ-MM-TTThh:mm)
   const localDT = d => { const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
   const fmtDT = v => v ? new Date(v).toLocaleString(LOCALE, {dateStyle: 'medium', timeStyle: 'short'}) : '–';
@@ -254,6 +265,8 @@
     const sel = $('crw-resp');
     opts.people.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name + (p.department ? ' (' + p.department + ')' : ''); if(p.other) o.setAttribute('data-other', ''); sel.appendChild(o); });
     if(window.pdhTeam) window.pdhTeam.apply(sel); // stellt auch den Haken „Alle Abteilungen“ ein
+    if(window.pdhAssignees) window.pdhAssignees.source(asg(), opts.people.map(p => ({id: p.id, name: p.name + (p.department ? ' (' + p.department + ')' : ''), other: p.other})));
+    (opts.groups || []).forEach(g => $('crw-group').appendChild(new Option(g.name + (g.department ? ' (' + g.department + ')' : '') + ' · ' + F({{t "%d Mitglieder"}}, g.members), g.id)));
     return opts;
   }
 
@@ -337,6 +350,8 @@
   }
 
   function renderPeople(){
+    $('crw-multi').style.display = isMulti() ? '' : 'none';
+    $('crw-single').style.display = isMulti() ? 'none' : '';
     const q = $('crw-people-q').value.trim().toLowerCase();
     const box = $('crw-people');
     if(!opts){ optsWait = true; box.textContent = {{t "Lädt…"}}; return; }
@@ -379,6 +394,11 @@
   }
 
   function whoLabel(){
+    if(isMulti()){
+      const names = window.pdhAssignees ? window.pdhAssignees.people(asg()).map(p => p.name) : [], sel = $('crw-group');
+      if(sel.value) names.push(F({{t "Gruppe %s"}}, sel.options[sel.selectedIndex].textContent));
+      return names.join(', ') || {{t "niemand (offen)"}};
+    }
     if(!st.who) return {{t "niemand (offen)"}};
     if(!opts) return st.who;
     if(st.who.startsWith('g:')){ const g = opts.groups.find(x => 'g:' + x.id === st.who); return g ? F({{t "Gruppe %s"}}, g.name) : st.who; }
@@ -587,6 +607,8 @@
       const allBox = $('crw-who-pane').querySelector('[data-team-all]');
       if(allBox && !allBox.disabled) allBox.checked = false;
       if(window.pdhTeam) window.pdhTeam.refresh($('crw-who-pane'));
+      if(window.pdhAssignees) window.pdhAssignees.set(asg(), []);
+      $('crw-group').value = '';
     }
     $('crw-stopped').checked = false;
     if(BOARD){ $('crw-infra-label').textContent = ''; infraOpen = new Set(); infraSrc = null; } // Baum beim naechsten Oeffnen neu aufbauen
@@ -740,8 +762,7 @@
     const t = TYPES[st.type];
     const title = $('crw-title-in').value.trim(), description = $('crw-desc').value.trim();
     const prio = chipVal('crw-prio'), infra = $('crw-infra-id').value, due = $('crw-due').value, resp = $('crw-resp').value;
-    const person = st.who && !st.who.startsWith('g:') ? st.who : '';
-    const group = st.who.startsWith('g:') ? st.who.slice(2) : '';
+    const who = persons(), person = who[0] || '', group = groupID();
     let payload;
     if(st.type === 'ticket') payload = {title, description, priority: prio, tags: []};
     else if(st.type === 'fault') payload = {title, description, severity: prio, symptoms: $('crw-sym').value.split(',').map(s => s.trim()).filter(Boolean)};
@@ -758,8 +779,8 @@
       }catch(e){}
     }
     if(st.type === 'ticket' && due) payload.due_date = due + 'T00:00:00Z';
-    if(st.type === 'task'){ if(person) payload.assigned_to_ids = [person]; if(resp) payload.responsible_to = resp; }
-    else if(st.type !== 'maintenance'){ if(person) payload.assigned_to = person; if(resp) payload.responsible_to = resp; }
+    if(st.type === 'task'){ if(person) payload.assigned_to_ids = who; if(resp) payload.responsible_to = resp; }
+    else if(st.type !== 'maintenance'){ if(person){ payload.assigned_to = person; payload.assignees = who; } if(resp) payload.responsible_to = resp; }
     else if(person) payload.assigned_to = person;
     ['crw-create', 'crw-again'].forEach(id => $(id).disabled = true);
     msg({{t "Lege an …"}});
@@ -831,7 +852,13 @@
     $('crw-people').addEventListener('change', e => { if(e.target.name === 'crw-who') st.who = e.target.value; });
     $('crw-who-quick').addEventListener('click', e => {
       const b = e.target.closest('button'); if(!b) return;
-      st.who = b.dataset.q === 'me' ? (opts && opts.me) || '' : '';
+      const me = b.dataset.q === 'me' ? (opts && opts.me) || '' : '';
+      if(isMulti() && window.pdhAssignees){
+        if(me) window.pdhAssignees.add(asg(), me);
+        else { window.pdhAssignees.set(asg(), []); $('crw-group').value = ''; }
+        return;
+      }
+      st.who = me;
       renderPeople();
     });
   }

@@ -14,10 +14,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"pdh/internal/core/assignees"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -550,6 +551,9 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 			continue // Testkopie: das Testsystem behält seine Server-Einstellungen
 		}
 		if !have[t.Name] {
+			if t.Name == "task_assignees" && have["record_assignees"] {
+				continue // seit Migration 349 eine Sicht; die Daten übernimmt restoreLegacyAssignees
+			}
 			notes = append(notes, "Tabelle "+t.Name+" gibt es nicht mehr – übersprungen")
 			continue
 		}
@@ -610,6 +614,12 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 			return nil, fmt.Errorf("%s: %w", t, err)
 		}
 		total += n
+	}
+	// Sicherung von vor Migration 349: Zuständige aus assigned_to und task_assignees
+	if have["record_assignees"] && !slices.Contains(tables, "record_assignees") && slices.Contains(tables, "tasks") {
+		if err := restoreLegacyAssignees(ctx, tx, zr); err != nil {
+			return nil, fmt.Errorf("zuständige: %w", err)
+		}
 	}
 	if err := ledgerAfterLoad(ctx, tx, tables); err != nil {
 		return nil, fmt.Errorf("lagerbuch: %w", err)
@@ -734,6 +744,31 @@ func copyTableFromZip(ctx context.Context, tx pgx.Tx, zr *zip.Reader, table stri
 		return 0, err
 	}
 	return tag.RowsAffected(), nil
+}
+
+// restoreLegacyAssignees reicht die alte Aufgaben-Zuweisung an die zentrale Schreibstelle weiter.
+func restoreLegacyAssignees(ctx context.Context, tx pgx.Tx, zr *zip.Reader) error {
+	f := zipEntry(zr, "db/task_assignees.csv")
+	if f == nil {
+		return assignees.RestoreLegacy(ctx, tx, nil, nil)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return err
+	}
+	header, err := csv.NewReader(rc).Read()
+	rc.Close()
+	if errors.Is(err, io.EOF) {
+		return assignees.RestoreLegacy(ctx, tx, nil, nil)
+	}
+	if err != nil {
+		return err
+	}
+	if rc, err = f.Open(); err != nil {
+		return err
+	}
+	defer rc.Close()
+	return assignees.RestoreLegacy(ctx, tx, header, rc)
 }
 
 var migrationFileRe = regexp.MustCompile(`^(\d+)_.*\.up\.sql$`)

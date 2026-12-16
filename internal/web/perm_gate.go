@@ -418,7 +418,7 @@ var areaAdminPerm = map[string]string{
 	"ticket": "tickets.admin", "fault": "faults.admin", "maintenance_task": "maintenance.admin", "maintenance": "maintenance.admin",
 	"task": "tasks.admin", "project": "projects.admin", "kvp": "kvp.admin", "infrastructure": "infrastructure.admin", setupRef: permSetupAdmin, meterRef: permEnergyAdmin,
 	"downtime": permDowntimeAdmin, // Stillstände: Importe löschen (Importe verwalten)
-	"part": "inventory.admin", "storage": "inventory.admin", "purchase_order": "procurement.admin", "business_partner": "directory.admin", "it_asset": "it.admin",
+	"part":     "inventory.admin", "storage": "inventory.admin", "purchase_order": "procurement.admin", "business_partner": "directory.admin", "it_asset": "it.admin",
 	"certs":     permCertsAdmin,   // Zertifikate (Let's Encrypt): nur dieses Recht, nicht alle system.*
 	syncRef:     permSyncAdmin,    // Abgleich mit Fremdsystemen: Profile löschen
 	dataNetRef:  permDataNetAdmin, // Datennetz: Clients endgültig entfernen
@@ -761,6 +761,8 @@ var gateRules = []gateRule{
 	gr(wPost, "faults.edit", "fault", true, `^/records/fault`+gID+`/open-again$`),
 	gr(wPost, "tasks.edit", "task", true, `^/records/task`+gID+`/open-again$`),
 	// ── Beteiligte, Gruppe, Archiv an beliebigen Vorgängen ──
+	// Zuständige ändern darf, wer die Art bearbeiten darf, und wer beteiligt ist (Verantwortliche,
+	// Zuständige – auch weitere, wie bisher die eine zugewiesene Person –, Gruppe).
 	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?s:/.*)?$`),
 	// Maßnahmen-Baustein: wie die Schnittstelle …/actions (Bearbeiten des Moduls, Beteiligte dürfen)
 	// ── KI-Zugang: je Art des Vorschlags eine Route mit ihrem Recht – Feldsatz anlegen (mcp_fieldsets.go),

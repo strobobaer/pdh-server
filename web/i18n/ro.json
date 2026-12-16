@@ -4518,5 +4518,19 @@
  "Seite %d von %s": "Pagina %d din %s",
  "(Fortsetzung)": "(continuare)",
  "Keine Einteilungen in diesem Zeitraum.": "Nu există planificări în această perioadă.",
- "Erreichbarkeit der Sonderdienste": "Contactul serviciilor speciale"
+ "Erreichbarkeit der Sonderdienste": "Contactul serviciilor speciale",
+ "Zuständige": "Persoane responsabile de execuție",
+ "Zuständige Person hinzufügen": "Adaugă persoană",
+ "Person suchen …": "Caută persoană …",
+ "Personen oder eine ganze Gruppe zuweisen – oder offen lassen, dann verteilt es jemand später.": "Atribuiți persoane sau un grup întreg – sau lăsați deschis, cineva îl va repartiza mai târziu.",
+ "Zuständig – die erste Person ist hauptzuständig": "Atribuit – prima persoană este responsabilul principal",
+ "Gruppe (optional)": "Grup (opțional)",
+ "Haupt": "Principal",
+ "nach vorn": "mută în față",
+ "nach hinten": "mută în spate",
+ "entfernen": "elimină",
+ "Höchstzahl erreicht": "Numărul maxim a fost atins",
+ "Weitere Person hinzufügen …": "Adaugă încă o persoană …",
+ "Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.": "Responsabilul păstrează imaginea de ansamblu, persoanele atribuite fac munca. Prima persoană este principală.",
+ "Keine Gruppe": "Fără grup"
 }

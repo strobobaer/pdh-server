@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"pdh/internal/core/assignees"
 	"slices"
 	"sort"
 	"strings"
@@ -72,6 +73,8 @@ type completionInfo struct {
 	SuggestStart               string                `json:"suggest_start"` // YYYY-MM-DDTHH:MM
 	Departments                []string              `json:"departments"`
 	Colleagues                 []completionColleague `json:"colleagues"`
+	// weitere Zuständige (ohne einen selbst): beim Abschließen als Mitwirkende vorbelegt, abwählbar
+	Assigned []string `json:"assigned,omitempty"`
 	// Wartung: faellige Checklistenpunkte – der Assistent fragt sie als Erstes ab
 	Checklist []*maintenance.TaskStep `json:"checklist,omitempty"`
 	// Dienste, auf die Punkte verweisen und die die Person sehen darf (je Dienst-ID)
@@ -232,6 +235,14 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	info.SuggestStart = start.Local().Format("2006-01-02T15:04")
 	info.Colleagues = h.completionColleagues(ctx, u.ID, info.Departments)
+	// Vorbelegen nur beim Abschließen: ein Verschieben auf dem Board bucht sonst jedes Mal für alle
+	if assignees.Supported(k.RefType) && (info.Target == "" || info.Target == completionTargetDone) {
+		for _, a := range h.assigneesOf(ctx, k.RefType, id) {
+			if a.ID != u.ID {
+				info.Assigned = append(info.Assigned, a.ID)
+			}
+		}
+	}
 	mat := h.materialView(r, k.Type, id)
 	info.CanReserve, info.CanRemove, info.MaterialNote = mat.Reserve, mat.Remove, mat.Note
 	if k.Type == "maintenance" && h.maint != nil {
@@ -1134,10 +1145,14 @@ func (h *Handler) completionInvolvedErr(r *http.Request, k completionKind, id st
 			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)
 			OR (x.assigned_group_id IS NULL AND NOT EXISTS (SELECT 1 FROM task_assignees a WHERE a.task_id = x.id))))`
 	} else {
+		extra := ""
+		if assignees.Supported(k.RefType) {
+			extra = " OR " + assignees.Cond(k.RefType, "x", "$2::uuid")
+		}
 		q = fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s x WHERE x.id = $1::uuid AND (
-			x.assigned_to = $2::uuid OR x.responsible_to = $2::uuid
+			x.assigned_to = $2::uuid OR x.responsible_to = $2::uuid%s
 			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)
-			OR (x.assigned_to IS NULL AND x.assigned_group_id IS NULL)))`, k.Table)
+			OR (x.assigned_to IS NULL AND x.assigned_group_id IS NULL)))`, k.Table, extra)
 	}
 	if err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok); err != nil || !ok {
 		return ok, err

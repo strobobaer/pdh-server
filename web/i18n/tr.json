@@ -4518,5 +4518,19 @@
  "Seite %d von %s": "Sayfa %d / %s",
  "(Fortsetzung)": "(devamı)",
  "Keine Einteilungen in diesem Zeitraum.": "Bu dönemde planlama yok.",
- "Erreichbarkeit der Sonderdienste": "Özel görevlerin iletişimi"
+ "Erreichbarkeit der Sonderdienste": "Özel görevlerin iletişimi",
+ "Zuständige": "Görevliler",
+ "Zuständige Person hinzufügen": "Görevli ekle",
+ "Person suchen …": "Kişi ara …",
+ "Personen oder eine ganze Gruppe zuweisen – oder offen lassen, dann verteilt es jemand später.": "Kişilere veya bir gruba atayın – ya da açık bırakın, biri sonra dağıtır.",
+ "Zuständig – die erste Person ist hauptzuständig": "Görevli – ilk kişi ana görevlidir",
+ "Gruppe (optional)": "Grup (isteğe bağlı)",
+ "Haupt": "Ana",
+ "nach vorn": "öne al",
+ "nach hinten": "arkaya al",
+ "entfernen": "kaldır",
+ "Höchstzahl erreicht": "En fazla sayıya ulaşıldı",
+ "Weitere Person hinzufügen …": "Başka kişi ekle …",
+ "Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.": "Sorumlu genel bakışı korur, görevliler işi yapar. İlk kişi ana görevlidir.",
+ "Keine Gruppe": "Grup yok"
 }
