@@ -81,4 +81,12 @@ eq('Plan: Zeilen', [TW.planRows(540, 54), TW.planRows(10, 54), TW.planRows(0, 54
 eq('Plan: ein Schritt', TW.defs.schichtplan.steps(), ['plan']);
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1); }
+// Weg: Arbeit beginnen, Mitarbeit B, Zurück, Kommen – die Einzelbuchung gilt A, nie B
+{
+  const s = { wer: 'p1', mit: ['p1', 'p2'], act: 'start' };
+  z.enter.was(s);
+  eq('Zurück nach „was“ setzt die Mitarbeit zurück', s.mit, ['p1']);
+  s.act = 'kommen'; s.mit = ['p2'];
+  eq('Einzelbuchung nimmt immer die gewählte Person', z.submit(s, e1.data).fields, [['kind', 'kommen'], ['who', 'p1']]);
+}
 console.log('ok');

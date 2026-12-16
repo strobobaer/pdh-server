@@ -154,3 +154,81 @@ func TestWizardAnzeigeHMIundPlan(t *testing.T) {
 		t.Error("Zeile der Vorgangsleiste führt nicht in den Assistenten")
 	}
 }
+
+// Lese-Routen ohne Karte und mit eingeschränkten Rechten liefern keine personenbezogenen Daten.
+func TestWizardAnzeigeLeseRoutenRechte(t *testing.T) {
+	z := newZeitEnv(t, true)
+	if _, err := z.h.setTerminalFunctionsDetail(z.e.ctx, z.term, map[string]bool{"hmi": true, "schichtplan": true, "vorgaenge": true}); err != nil {
+		t.Fatal(err)
+	}
+	// Zeiterfassung ohne Karte: nur die Auswahlliste, nichts zu einer Person
+	rec := z.req("GET", "/terminal/assistent/zeit/liste", nil, z.devCookie, nil)
+	var ext map[string]any
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &ext) != nil {
+		t.Fatalf("zeit/liste: %d %s", rec.Code, rec.Body.String())
+	}
+	if ext["personId"] != "" || len(ext["items"].([]any)) != 0 || len(ext["mine"].([]any)) != 0 {
+		t.Errorf("zeit/liste ohne Karte liefert Personendaten: %s", rec.Body.String())
+	}
+	if ppl, _ := ext["people"].([]any); len(ppl) == 0 {
+		t.Errorf("zeit/liste ohne Karte: Auswahlliste fehlt: %s", rec.Body.String())
+	}
+	rec = z.req("GET", "/terminal/assistent/zeit/assets?q=zz", nil, z.devCookie, nil)
+	var as map[string]any
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &as) != nil {
+		t.Fatalf("zeit/assets: %d", rec.Code)
+	}
+	for k := range as {
+		if k != "assets" && k != "more" && k != "q" {
+			t.Errorf("zeit/assets liefert unerwartetes Feld %q", k)
+		}
+	}
+	// Schichtplan ohne shifts.view des Terminal-Benutzers: nichts
+	z.e.grant(z.term, "shifts.view", "", false)
+	rec = z.req("GET", "/terminal/assistent/schichtplan/liste", nil, z.devCookie, nil)
+	if b := rec.Body.String(); strings.Contains(b, `"rows":[{`) || strings.Contains(b, `"depts":[{`) {
+		t.Errorf("Schichtplan ohne shifts.view liefert Daten: %s", b)
+	}
+	// HMI: nur-Karte-HMI ohne Karte und mit entzogenem hmi.view bleibt unsichtbar
+	z.hmi(z.plant, "HMI-K6", "card", "card", true)
+	rec = z.req("GET", "/terminal/assistent/hmi/liste", nil, z.devCookie, nil)
+	if strings.Contains(rec.Body.String(), "HMI-K6") {
+		t.Errorf("Karten-HMI ohne Karte sichtbar: %s", rec.Body.String())
+	}
+	z.hmi(z.plant, "HMI-K6b", "everyone", "never", true)
+	z.e.grant(z.term, "hmi.view", "", false)
+	rec = z.req("GET", "/terminal/assistent/hmi/liste", nil, z.devCookie, nil)
+	if strings.Contains(rec.Body.String(), "HMI-K6") {
+		t.Errorf("HMI ohne hmi.view sichtbar: %s", rec.Body.String())
+	}
+}
+
+// Wartungszeilen der Vorgangsleiste führen nur mit eingeschaltetem „Wartungen“ in den Assistenten, sonst in die alte Info-Seite.
+func TestWizardLeisteWartungNurMitSchalter(t *testing.T) {
+	x := newLsEnv(t, true)
+	body := func() string {
+		return strings.NewReplacer("%3a", ":", "%3A", ":").Replace(x.bar("", x.devCookie))
+	}
+	if _, err := x.h.setTerminalFunctions(x.e.ctx, x.term, map[string]bool{"vorgaenge": true, "wartungen": false}); err != nil {
+		t.Fatal(err)
+	}
+	b := body()
+	if !strings.Contains(b, "LS-Wartung fällig") {
+		t.Fatalf("Wartungszeile fehlt in der Leiste:\n%s", b)
+	}
+	if strings.Contains(b, "/terminal/assistent/wartung") {
+		t.Error("vorgaenge an, wartungen aus: Wartungszeile führt in den ausgeschalteten Assistenten")
+	}
+	if !strings.Contains(b, `href="/terminal/info?sel=maintenance:`+x.maint+`"`) {
+		t.Error("Wartungszeile ohne Schalter führt nicht in die alte Info-Seite")
+	}
+	if !strings.Contains(b, `href="/terminal/assistent/vorgaenge?sel=fault:`+x.fault+`"`) {
+		t.Error("vorgaenge an: Störungszeile führt nicht in den Assistenten")
+	}
+	if _, err := x.h.setTerminalFunctions(x.e.ctx, x.term, map[string]bool{"vorgaenge": true, "wartungen": true}); err != nil {
+		t.Fatal(err)
+	}
+	if b := body(); !strings.Contains(b, `href="/terminal/assistent/wartung?sel=maintenance:`+x.maint+`"`) {
+		t.Error("wartungen an: Wartungszeile führt nicht in den Assistenten")
+	}
+}

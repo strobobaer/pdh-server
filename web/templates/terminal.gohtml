@@ -12,13 +12,13 @@
   <h3><i class="ti {{.Kind.Icon}}" aria-hidden="true"></i> {{.Kind.Plural}} <span class="t-mcount">{{.Total}}</span></h3>
   <ul class="vb-list">
   {{range .Items}}<li class="vb-row {{.Group}}{{if .Mine}} mine{{end}}">
-    <a class="vb-main" href="/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}?sel={{.Sel}}"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .Due}}{{if .Path}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></a>
+    <a class="vb-main" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}"><b>{{.Title}}</b><small>{{if .Path}}{{.Path}}{{end}}{{if .Due}}{{if .Path}} · {{end}}fällig {{.Due}}{{if .Overdue}} (überfällig){{end}}{{end}}{{if .PeopleNames}} · {{.PeopleNames}}{{end}}</small></a>
     <span class="v-st {{.Group}}">{{.StatusLabel}}</span>
     {{if .CanAct}}<div class="vb-act">
-      <a class="t-btn" href="/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
+      <a class="t-btn" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
       {{if .Started}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info"><button type="submit" class="t-btn warn"><i class="ti ti-player-pause" aria-hidden="true"></i> Warten</button></form>
-      {{if .CanDone}}<a class="t-btn ok" href="/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> Fertig melden</a>{{end}}
-      {{else}}<a class="t-btn primary" href="/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
+      {{if .CanDone}}<a class="t-btn ok" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> Fertig melden</a>{{end}}
+      {{else}}<a class="t-btn primary" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
     </div>{{else}}<i class="ti ti-lock" aria-hidden="true"></i>{{end}}
   </li>{{end}}
   {{range .Done}}<li class="vb-row done is-done">
@@ -38,10 +38,10 @@
     {{if $.Bar.Lock}}<div class="t-rznote" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{$.Bar.Lock}}</div>{{end}}
     {{if .CanAct}}
     <div class="l-row">
-      <a class="t-btn{{if eq $.Bar.Act "ergaenzen"}} primary{{end}}" href="/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
+      <a class="t-btn{{if eq $.Bar.Act "ergaenzen"}} primary{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=ergaenzen"><i class="ti ti-message-plus" aria-hidden="true"></i> Ergänzen</a>
       {{if .Started}}<form method="post" action="/terminal/vorgaenge/warten"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/terminal/info"><button type="submit" class="t-btn warn"><i class="ti ti-player-pause" aria-hidden="true"></i> Warten</button></form>
-      {{if .CanDone}}<a class="t-btn ok{{if eq $.Bar.Act "fertig"}} on{{end}}" href="/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> Fertig melden</a>{{end}}
-      {{else}}<a class="t-btn{{if eq $.Bar.Act "start"}} primary{{end}}" href="/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
+      {{if .CanDone}}<a class="t-btn ok{{if eq $.Bar.Act "fertig"}} on{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=fertig"><i class="ti ti-check" aria-hidden="true"></i> Fertig melden</a>{{end}}
+      {{else}}<a class="t-btn{{if eq $.Bar.Act "start"}} primary{{end}}" href="{{if and (eq .Type "maintenance") (not $.Fn.Wartungen)}}/terminal/info{{else}}/terminal/assistent/{{if eq .Type "maintenance"}}wartung{{else}}vorgaenge{{end}}{{end}}?sel={{.Sel}}&amp;act=start"><i class="ti ti-player-play" aria-hidden="true"></i> Starten</a>{{end}}
     </div>
     {{if eq $.Bar.Act "ergaenzen"}}
     <form method="post" action="/terminal/vorgaenge/ergaenzen" class="vb-form">
@@ -445,6 +445,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-pempty{color:var(--muted);margin:0}
 .tw-pdays{display:flex;gap:12px;justify-content:center}
 .tw-pdays .t-btn{min-height:64px}
+.tw-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tw-ptabs{flex-shrink:0;display:flex;flex-wrap:wrap;gap:8px}
 .tw-ptabs .tw-tabs{flex:1 1 auto}
 .tw-ptabs .tw-tab{flex:1 0 auto;text-overflow:clip}

@@ -1307,6 +1307,7 @@
       // aus der Vorgangsleiste: ?sel=<Vorgang>&act=<Aktion> wählt den Vorgang (und die Aktion) vor
       begin: function (s, env) {
         var v = env.data.vorg;
+        if (v && v.miss) s.vMiss = true;
         if (!v || !v.sel) return '';
         var it = TW.vorgFind(v, v.sel);
         if (!it) return '';
@@ -1338,6 +1339,7 @@
           if (tabs.length && !tabs.some(function (t) { return t.id === s.tab; })) s.tab = tabs[0].id;
           u.q(maintenance ? 'Welche Wartung?' : 'Welcher Vorgang?');
           if (u.data.err) u.note(u.data.err);
+          else if (s.vMiss) u.note('Der Vorgang aus der Leiste steht nicht mehr in der Liste. Bitte hier wählen.');
           else if (vorg.readOnly && vorg.why) u.note(vorg.why);
           if (tabs.length) u.tabs(tabs, s.tab, function (id) { s.tab = id; u.redraw(); });
           var items = TW.vorgItems(vorg, s.tab).map(function (it) {
@@ -1345,7 +1347,7 @@
           });
           if (vorg.more && items.length) u.sub('… und ' + vorg.more + ' weitere offene Vorgänge (im PDH)');
           if (!items.length) { u.sub(maintenance ? 'Keine Wartung fällig.' : 'Keine offenen Vorgänge.'); u.nextOff(true); return; }
-          u.grid(items, function (it) { s.sel = it.id; s.act = ''; u.touch(); u.next(); }, 'vorgang:' + (s.tab || ''));
+          u.grid(items, function (it) { s.sel = it.id; s.act = ''; s.vMiss = false; u.touch(); u.next(); }, 'vorgang:' + (s.tab || ''));
         },
         aktion: function (u, s) {
           var vorg = u.data.vorg || {};
@@ -1514,8 +1516,10 @@
     }
     if (s.act !== 'start' && s.act !== 'stop') {
       f.push(['kind', s.act]);
-      who.slice(0, 1).forEach(function (id) { f.push(['who', id]); });
-      return { url: '/terminal/zeit/buchen', fields: f, files: [], sig: 'k|' + s.act + '|' + who.join(',') };
+      // eine Einzelbuchung gilt immer der gewählten Person, nie einer Mitarbeit-Auswahl
+      var one = env.card ? [] : (s.wer ? [s.wer] : who.slice(0, 1));
+      one.forEach(function (id) { f.push(['who', id]); });
+      return { url: '/terminal/zeit/buchen', fields: f, files: [], sig: 'k|' + s.act + '|' + one.join(',') };
     }
     if (s.act === 'stop') {
       who.forEach(function (id) { f.push(['who', id]); });
@@ -1560,13 +1564,13 @@
     },
     // andere Person an der Karte: Daten neu holen (Buchungen, Vorgänge, Nachfrage hängen an der Person)
     onPerson: function (s, u) {
-      s.wer = ''; s.mit = []; s.sel = ''; s.wItem = '';
+      s.wer = ''; s.mit = []; s.sel = ''; s.wItem = ''; s.wSel = ''; s.wWho = ''; s.wAnswer = '';
       if (s.act !== 'weiter') s.act = '';
       if (u) u.fetchJSON(Z_URL + 'liste').then(function (r) {
         if (r && r.status === 200 && r.json) { u.data.ext = r.json; if (!u.s.done && !u.s.sending) u.redraw(); }
       }, function () { /* die alten Daten bleiben */ });
     },
-    enter: { was: function (s) { s.act = ''; }, woran: function (s) { s.ziel = ''; } },
+    enter: { was: function (s) { s.act = ''; s.mit = s.wer ? [s.wer] : []; }, woran: function (s) { s.ziel = ''; } },
     render: {
       karte: function (u, s) {
         var e = zext(u.data);
@@ -1874,13 +1878,16 @@
           var rows = p.rows || [];
           var rpp = rows.length || 1, pages = 1;
           var tbl = u.el('table', 'tw-ptab');
+          var cap = u.el('caption', 'tw-sr', 'Schichtplan ' + (p.deptName || '') + (p.planName ? ' · ' + p.planName : '') + ' ' + (p.week || ''));
+          tbl.appendChild(cap);
           var hr = u.el('tr');
-          hr.appendChild(u.el('th', 'tw-pname', ''));
-          dd.forEach(function (d) { hr.appendChild(u.el('th', 'tw-pday' + (d.today ? ' today' : '') + (d.weekend ? ' wk' : ''), d.short + ' ' + d.label)); });
+          var th0 = u.el('th', 'tw-pname', ''); th0.setAttribute('scope', 'col'); th0.setAttribute('aria-label', 'Person');
+          hr.appendChild(th0);
+          dd.forEach(function (d) { var th = u.el('th', 'tw-pday' + (d.today ? ' today' : '') + (d.weekend ? ' wk' : ''), d.short + ' ' + d.label); th.setAttribute('scope', 'col'); hr.appendChild(th); });
           tbl.appendChild(hr);
           var fill = function () { rows.slice(s.pPage * rpp, s.pPage * rpp + rpp).forEach(function (r) {
             var tr = u.el('tr');
-            tr.appendChild(u.el('th', 'tw-pname', r.name));
+            var rh = u.el('th', 'tw-pname', r.name); rh.setAttribute('scope', 'row'); tr.appendChild(rh);
             dd.forEach(function (d, i) {
               var c = r.cells[d0 + i] || {};
               var td = u.el('td', 'tw-pcell' + (d.today ? ' today' : '') + (c.absent ? ' abs' : ''));

@@ -310,7 +310,10 @@ func (h *Handler) TerminalWizardExt(d terminalWizardDef, read func(h *Handler, r
 	}
 }
 
-// terminalExtActor: Person der Karte für Funktionen ohne Anlagenrecht; die Rechte prüfen Ext und die Schreibwege selbst.
+// terminalExtActor: Person der Karte für Funktionen ohne Anlagenrecht (Zeiterfassung, HMI, Schichtplan).
+// Can=true ist hier Absicht und kein Freibrief: setupActor.Can meint das Recht an der Anlage des Terminals, das diese
+// Funktionen nicht kennen. Sicht und Bearbeiten prüfen jeweils Ext (Abteilung, Personenauswahl, shifts.view, HMI-Rechte)
+// und die Schreibwege selbst; ohne Karte begrenzt sich die Auswahl auf die Personen des Terminals.
 func (h *Handler) terminalExtActor(r *http.Request, uid, infra string) setupActor {
 	a := h.terminalSetupActor(r, uid, infra)
 	a.Can = true
