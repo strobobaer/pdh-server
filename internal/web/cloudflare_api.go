@@ -564,7 +564,7 @@ func (h *Handler) CloudflareTunnelWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	a, err := h.cfAccess(ctx)
+	a, err := h.sshAccess(ctx) // wie cfAccess; in Tests ersetzbar
 	if err == nil && a.tunnel == "" {
 		err = errors.New("Zuerst oben den Tunnel-Token eintragen und speichern")
 	}
@@ -582,67 +582,72 @@ func (h *Handler) CloudflareTunnelWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	old := strings.ToLower(strings.TrimSpace(r.FormValue("old_hostname")))
-	cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
-	if err != nil {
-		h.cfDone(w, r, "Tunnel-Ziel", err)
-		return
-	}
-	records, err := a.client.Records(ctx, zone.ID)
-	if err != nil {
-		h.cfDone(w, r, "Tunnel-Ziel", err)
-		return
-	}
-	target := a.tunnel + cfTunnelSuffix
-	var dns *cloudflare.Record
-	for i := range records {
-		if cfSameHost(records[i].Name, host) && (records[i].Type == "A" || records[i].Type == "AAAA" || records[i].Type == "CNAME") {
-			dns = &records[i]
-			break
+	// Lesen, Ändern und Schreiben der Tunnel-Einstellungen nie gleichzeitig mit einem anderen Weg. Die Sperre
+	// ist vor cfDone wieder frei: ein langsamer Browser hält sonst das Entfernen des SSH-Ziels auf.
+	what, err := func() (string, error) {
+		cfTunnelMu.Lock()
+		defer cfTunnelMu.Unlock()
+		// Das Ziel des SSH-Zugangs gehört der Karte „SSH-Zugang über Cloudflare“ (Frist, Access, Aufräumen).
+		if err := h.sshGuardTunnelEdit(ctx, host, old, r.FormValue("action"), strings.TrimSpace(r.FormValue("service"))); err != nil {
+			return "Tunnel-Ziel", err
 		}
-	}
-	if r.FormValue("action") == "delete" {
-		var keep []cloudflare.Ingress
-		for _, x := range cfg.Ingress {
-			if !cfSameHost(x.Hostname, host) {
-				keep = append(keep, x)
+		cfg, err := a.client.TunnelConfig(ctx, a.account, a.tunnel)
+		if err != nil {
+			return "Tunnel-Ziel", err
+		}
+		records, err := a.client.Records(ctx, zone.ID)
+		if err != nil {
+			return "Tunnel-Ziel", err
+		}
+		target := a.tunnel + cfTunnelSuffix
+		var dns *cloudflare.Record
+		for i := range records {
+			if cfSameHost(records[i].Name, host) && (records[i].Type == "A" || records[i].Type == "AAAA" || records[i].Type == "CNAME") {
+				dns = &records[i]
+				break
 			}
 		}
-		cfg.Ingress = keep
-		err = a.client.PutTunnelConfig(ctx, a.account, a.tunnel, cfg)
-		if err == nil && dns != nil && dns.Type == "CNAME" && cfSameHost(dns.Content, target) {
-			err = a.client.DeleteRecord(ctx, zone.ID, dns.ID)
+		if r.FormValue("action") == "delete" {
+			var keep []cloudflare.Ingress
+			for _, x := range cfg.Ingress {
+				if !cfSameHost(x.Hostname, host) {
+					keep = append(keep, x)
+				}
+			}
+			cfg.Ingress = keep
+			err = a.client.PutTunnelConfig(ctx, a.account, a.tunnel, cfg)
+			if err == nil && dns != nil && dns.Type == "CNAME" && cfSameHost(dns.Content, target) {
+				err = a.client.DeleteRecord(ctx, zone.ID, dns.ID)
+			}
+			return "Tunnel-Ziel " + host + " entfernt", err
 		}
-		h.cfDone(w, r, "Tunnel-Ziel "+host+" entfernt", err)
-		return
-	}
-	service := strings.TrimRight(strings.TrimSpace(r.FormValue("service")), "/")
-	if !cfServiceRe.MatchString(service) {
-		h.cfDone(w, r, "Tunnel-Ziel", errors.New("Ziel: bitte eine Adresse am Server eingeben, z. B. http://localhost:80 oder https://localhost:8090"))
-		return
-	}
-	in := cloudflare.Ingress{Hostname: host, Service: service}
-	if r.FormValue("no_tls_verify") == "on" && strings.HasPrefix(service, "https://") {
-		in.OriginRequest = json.RawMessage(`{"noTLSVerify":true}`)
-	}
-	// Ein DNS-Eintrag, der woanders hin zeigt, wird nur mit ausdrücklichem Haken ersetzt.
-	if dns != nil && !(dns.Type == "CNAME" && cfSameHost(dns.Content, target)) && r.FormValue("replace_dns") != "on" {
-		h.cfDone(w, r, "Tunnel-Ziel", fmt.Errorf("Für %s gibt es schon einen DNS-Eintrag (%s → %s). Mit dem Haken „vorhandenen DNS-Eintrag ersetzen“ noch einmal speichern", host, dns.Type, dns.Content))
-		return
-	}
-	cfg.Ingress = cfKeepStrict(cfSetIngress(cfg.Ingress, old, in), host, h.cfStrictNames(ctx))
-	if err = a.client.PutTunnelConfig(ctx, a.account, a.tunnel, cfg); err != nil {
-		h.cfDone(w, r, "Tunnel-Ziel", err)
-		return
-	}
-	want := cloudflare.Record{Type: "CNAME", Name: host, Content: target, Proxied: true, TTL: 1, Comment: "PDH: Tunnel"}
-	switch {
-	case dns == nil:
-		_, err = a.client.CreateRecord(ctx, zone.ID, want)
-	case dns.Type != "CNAME" || !cfSameHost(dns.Content, target) || !dns.Proxied:
-		err = a.client.UpdateRecord(ctx, zone.ID, dns.ID, want)
-	}
-	if err != nil {
-		err = fmt.Errorf("Ziel im Tunnel gespeichert, aber der DNS-Eintrag nicht: %w", err)
-	}
-	h.cfDone(w, r, "Tunnel-Ziel "+host+" → "+service+" eingerichtet (mit DNS-Eintrag)", err)
+		service := strings.TrimRight(strings.TrimSpace(r.FormValue("service")), "/")
+		if !cfServiceRe.MatchString(service) {
+			return "Tunnel-Ziel", errors.New("Ziel: bitte eine Adresse am Server eingeben, z. B. http://localhost:80 oder https://localhost:8090")
+		}
+		in := cloudflare.Ingress{Hostname: host, Service: service}
+		if r.FormValue("no_tls_verify") == "on" && strings.HasPrefix(service, "https://") {
+			in.OriginRequest = json.RawMessage(`{"noTLSVerify":true}`)
+		}
+		// Ein DNS-Eintrag, der woanders hin zeigt, wird nur mit ausdrücklichem Haken ersetzt.
+		if dns != nil && !(dns.Type == "CNAME" && cfSameHost(dns.Content, target)) && r.FormValue("replace_dns") != "on" {
+			return "Tunnel-Ziel", fmt.Errorf("Für %s gibt es schon einen DNS-Eintrag (%s → %s). Mit dem Haken „vorhandenen DNS-Eintrag ersetzen“ noch einmal speichern", host, dns.Type, dns.Content)
+		}
+		cfg.Ingress = cfKeepStrict(cfSetIngress(cfg.Ingress, old, in), host, h.cfStrictNames(ctx))
+		if err = a.client.PutTunnelConfig(ctx, a.account, a.tunnel, cfg); err != nil {
+			return "Tunnel-Ziel", err
+		}
+		want := cloudflare.Record{Type: "CNAME", Name: host, Content: target, Proxied: true, TTL: 1, Comment: "PDH: Tunnel"}
+		switch {
+		case dns == nil:
+			_, err = a.client.CreateRecord(ctx, zone.ID, want)
+		case dns.Type != "CNAME" || !cfSameHost(dns.Content, target) || !dns.Proxied:
+			err = a.client.UpdateRecord(ctx, zone.ID, dns.ID, want)
+		}
+		if err != nil {
+			err = fmt.Errorf("Ziel im Tunnel gespeichert, aber der DNS-Eintrag nicht: %w", err)
+		}
+		return "Tunnel-Ziel " + host + " → " + service + " eingerichtet (mit DNS-Eintrag)", err
+	}()
+	h.cfDone(w, r, what, err)
 }
