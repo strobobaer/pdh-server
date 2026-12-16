@@ -15,6 +15,7 @@
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   <a class="rec-tab" data-tab="milestones" href="?tab=milestones"><i class="ti ti-diamond"></i> {{t "Meilensteine"}}{{if and .MSLoaded .MS.Total}} <b>{{.MS.Reached}}/{{.MS.Total}}</b>{{end}}</a>
+  <a class="rec-tab" data-tab="plan" href="?tab=plan"><i class="ti ti-chart-bar"></i> {{t "Zeitplan"}}</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
@@ -232,6 +233,10 @@
 <div class="rec-pane" data-pane="milestones">
   <div id="ms-pane" hx-get="/projects/{{.Project.ID}}/milestones" hx-trigger="load" hx-swap="outerHTML"><p class="ms-empty">{{t "Lädt…"}}</p></div>
 </div>
+<div class="rec-pane" data-pane="plan">
+  <div id="ms-plan" hx-get="/projects/{{.Project.ID}}/plan" hx-trigger="intersect once" hx-swap="outerHTML"><p class="ms-empty">{{t "Lädt…"}}</p></div>
+</div>
+<script src="{{uiURL "pdh-mstl.js"}}"></script>
 <script src="{{uiURL "pdh-milestones.js"}}"></script>
 
 <div class="rec-pane" data-pane="fields">

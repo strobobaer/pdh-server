@@ -93,7 +93,11 @@ func TestMilestoneHandlersGuarded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := string(b)
+	plan, err := os.ReadFile("project_plan.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b) + "\n" + string(plan)
 	body := func(name string) string {
 		i := strings.Index(src, "func (h *Handler) "+name+"(")
 		if i < 0 {
@@ -108,6 +112,7 @@ func TestMilestoneHandlersGuarded(t *testing.T) {
 	for name, right := range map[string]string{
 		"MilestoneCreateWeb": "mayEditMilestones(", "MilestoneUpdateWeb": "mayEditMilestones(", "MilestoneMoveWeb": "mayEditMilestones(",
 		"MilestoneStatusWeb": "mayEditMilestones(", "MilestoneDeleteWeb": "mayAdminMilestones(",
+		"MilestoneTasksWeb": "mayEditMilestones(", // project_plan.go
 	} {
 		fb := body(name)
 		if !strings.Contains(fb, "h.msWriteGate(w, r, ") || !strings.Contains(fb, right) {
@@ -124,8 +129,8 @@ func TestMilestoneHandlersGuarded(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes := regexp.MustCompile(`r\.Post\("(/projects/\{id\}/milestones[^"]*)"`).FindAllStringSubmatch(string(h), -1)
-	if len(routes) != 5 {
-		t.Fatalf("%d Schreibrouten der Meilensteine statt 5", len(routes))
+	if len(routes) != 6 {
+		t.Fatalf("%d Schreibrouten der Meilensteine statt 6", len(routes))
 	}
 	for _, m := range routes {
 		path := strings.NewReplacer("{id}", "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "{mid}", "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c").Replace(m[1])

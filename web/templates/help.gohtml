@@ -813,6 +813,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Zeitstrahl auf der Startseite:</b> Unter <b>Startseite anpassen</b> das Widget <b>Projekt-Zeitstrahl</b> hinzufügen und in den Einstellungen die Projekte (oder „Meine Projekte“) und den Zeitraum wählen. Du siehst nur Projekte, die du sehen darfst. Am Handy steht darunter dieselbe Liste.</li>
     </ol></div>
   {{template "hb-fig-milestones"}}
+  <div class="hb-howto"><b><i class="ti ti-chart-bar"></i> So geht's: Aufgaben mit einem Meilenstein verknüpfen</b>
+    <ol class="hb-steps">
+      <li>Im Projekt den Reiter <b>Meilensteine</b> wählen, den Meilenstein aufklappen und <b>Aufgaben verknüpfen</b> öffnen.</li>
+      <li>Die Aufgaben des Projekts anhaken. Der Haken <b>Automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind</b> ist vorgeschlagen; ohne ihn setzt du den Meilenstein weiter von Hand. Dann <b>Speichern</b>.</li>
+      <li>Mit dem Haken wird der Meilenstein von selbst <b>Erreicht</b>, sobald die letzte verknüpfte Aufgabe erledigt ist (Datum = Erledigung dieser Aufgabe). Wird eine davon wieder geöffnet, ist er wieder <b>Offen</b>. Die Tasten „Erreicht“ und „Wieder öffnen“ gibt es dann nicht.</li>
+      <li>Ohne verknüpfte Aufgabe bleibt alles Handbetrieb. Verworfene Aufgaben zählen nicht mit. Wird eine Aufgabe in ein anderes Projekt verschoben, entfällt ihre Verknüpfung.</li>
+      <li>Verknüpfen darf, wer das Projekt bearbeiten darf. Jede Änderung und jedes automatische Erreichen steht in der Historie.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-chart-bar"></i> So geht's: Zeitplan lesen und Prognose verschieben</b>
+    <ol class="hb-steps">
+      <li>Im Projekt den Reiter <b>Zeitplan</b> wählen. Die Balken sind die Aufgaben (Start bis Fälligkeit; mit nur einem Datum ein Tag), die Rauten die Meilensteine am prognostizierten Termin. Der senkrechte Strich daneben ist der geplante Termin, die farbige Linie ist heute. Aufgaben ohne Datum stehen darunter.</li>
+      <li>Am Handy und bei langen Projekten schiebst du den Plan zur Seite; die Namen links bleiben stehen.</li>
+      <li><b>Prognose ändern:</b> die Raute mit der Maus oder dem Finger ziehen und loslassen. Mit der Tastatur die Raute anwählen, mit den Pfeiltasten verschieben (mit Umschalt eine Woche) und <b>Eingabe</b> drücken; <b>Esc</b> verwirft.</li>
+      <li>Verschieben darf, wer das Projekt bearbeiten darf, und die verantwortliche Person. Sonst sagt dir der Plan, warum es nicht geht. Ein erreichter Meilenstein lässt sich nicht verschieben. Der geplante Termin bleibt immer unverändert.</li>
+      <li>Ein Klick oder Tippen auf die Raute zeigt Termine, Status, Verantwortliche und die Zahl der Aufgaben.</li>
+    </ol></div>
+  {{template "hb-fig-plan"}}
   {{template "hb-shots" (dict "Ref" (index $s "tasks") "Can" $can)}}
 </section>
 

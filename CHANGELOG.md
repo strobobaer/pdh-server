@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.216] – 2026-12-16
+
+### Neu
+- Projekte haben den Reiter „Zeitplan“: Aufgaben als Balken, Meilensteine als Raute am prognostizierten Termin mit Marke des geplanten Termins und Linie für heute.
+- Die Raute im Zeitplan lässt sich ziehen oder mit den Pfeiltasten verschieben; das ändert die Prognose (nur wer das Projekt bearbeiten darf, und die verantwortliche Person).
+- Meilensteine lassen sich mit Aufgaben des Projekts verknüpfen; auf Wunsch gilt ein Meilenstein von selbst als erreicht, sobald alle verknüpften Aufgaben erledigt sind, und ist wieder offen, wenn eine davon wieder geöffnet wird.
+
+### Geändert
+- Verworfene Aufgaben zählen bei den Aufgaben eines Meilensteins nicht mehr mit.
+
 ## [0.82.215] – 2026-12-16
 
 ### Behoben

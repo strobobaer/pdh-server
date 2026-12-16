@@ -3003,6 +3003,13 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
       `TestStaticIPResume`, `TestStaticIPNetplanHangs`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
       `TestTerminalPairCode`. Skripttests nur in Git Bash, die übrigen Pakete mit `-p 1`.
 
+99. **0.82.216 Meilensteine Paket 2** (Branch `feature/meilensteine-2`, lokal; Entwurf
+    `docs/superpowers/specs/2026-12-16-projekt-meilensteine-design.md` Abschnitt 8; Migration 355, kein
+    neues Recht): Reiter „Zeitplan“ am Projekt (`project_plan.go`, Raute ziehen/Pfeiltasten ändert die
+    Prognose) und Verknüpfung Meilenstein ↔ Aufgaben. Die Automatik „erreicht, wenn alle verknüpften
+    Aufgaben erledigt“ liegt allein in der Datenbank (`pdh_milestone_eval` mit Auslösern); Wächter
+    `TestMilestoneSingleWriter`. Offen: Merge, Testverbund, echtes Gerät (Berührung); Paket 3.
+
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und
