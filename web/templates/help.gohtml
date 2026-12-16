@@ -1012,6 +1012,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ist ein Zählerstand <b>kleiner</b> als zuletzt, fragt PDH nach. Wurde der Zähler getauscht oder zurückgesetzt, trag den Grund ein und tippe <b>Als Zählertausch speichern</b>. Sonst den Wert berichtigen. Den Tausch speichern oder zurücknehmen darf nur, wer an der Anlage <b>Anlagenwerte eintragen und Zähler zurücksetzen</b> oder <b>Infrastruktur bearbeiten</b> darf.</li>
       <li>Steigt ein Zähler ungewöhnlich schnell, fragt PDH einmal nach: <b>Trotzdem speichern</b>.</li>
       <li>Punkte mit ✱ sind Pflicht – ohne sie lässt sich der Auftrag nicht fertigmelden.</li>
+      <li>Werte, die <a href="#hb-infra-quelle">von selbst aus einer Quelle kommen</a>, fragt der Auftrag nicht ab, solange sie liefert.</li>
+      <li>Darf ein Zähler <a href="#hb-infra-rueckwaerts">rückwärts laufen</a>, wird ein kleinerer Stand ohne Nachfrage angenommen.</li>
       <li>Liegt ein Wert außerhalb der Grenzen, wird er rot markiert. Ist <b>Ticket erzeugen</b> eingestellt, legt PDH selbst ein Ticket an – für die Gruppe, die an der Messgröße gewählt ist, sonst für die Instandhaltung. Solange es offen ist, entsteht für diese Anlage und Messgröße kein zweites – ein neuer Wert kommt als Kommentar dazu.</li>
     </ol>
     <b>Checkliste:</b> Ein Punkt kann auch selbst auf eine Messgröße zeigen (Reiter <b>Checklisten</b> → Punkt bearbeiten → <b>Anlagenstamm: …</b>). Dann fragt PDH den Wert an dieser Stelle ab und hängt ihn nicht zusätzlich an.</div>
@@ -1145,6 +1147,33 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Angaben an dieser Anlage</b> (nur mit „Infrastruktur bearbeiten“): Grenzen, Zyklus, Pflicht und Ticket abweichend von der Vorgabe einstellen oder die Abfrage abschalten.</li>
     </ol>
     {{template "hb-fig-readings"}}</div>
+  <div class="hb-howto" id="hb-infra-quelle"><b><i class="ti ti-plug-connected"></i> So kommen Messwerte von selbst an die Anlage</b>
+    <ol class="hb-steps">
+      <li>Unter <a href="#connections">Verbindungen</a> eine Zuordnung zu dieser Anlage (oder einer Unteranlage) anlegen und prüfen, dass Werte ankommen.</li>
+      <li>An der Anlage im Reiter <b>Messwerte</b> bei der Messgröße <b>Quelle</b> aufklappen und die <b>Zuordnung</b> wählen.</li>
+      <li>Bei Zahlen bei Bedarf <b>Faktor</b> (z. B. 0,000277778 für Sekunden in Stunden) und <b>Versatz</b> (Abgleich mit der Anzeige am Gerät) eintragen. Darunter zeigt die Vorschau z. B. „Quelle 7200 → 2 h“.</li>
+      <li><b>Übernahme</b> wählen: stündlich, <b>täglich</b> (Vorgabe), wöchentlich oder monatlich, dann <b>Quelle speichern</b>.</li>
+    </ol>
+    Dafür brauchst du an der Anlage <b>Infrastruktur bearbeiten</b> und das Recht, Import/Export zu sehen. Wer die Anlage nur ansieht, sieht, dass der Wert aus einer Quelle kommt. Wer sie eingerichtet hat, steht in der Historie der Anlage.
+    <p><b>Wann wird übernommen?</b> Immer der jüngste Wert, höchstens einmal je Abstand (Stunde, Tag, Woche ab Montag, Monat). Ein <b>Zählerstand</b>, Zustand oder Text nur, wenn er sich geändert hat; ein <b>Messwert</b> einmal je Abstand. Wird eine <b>Grenze neu verletzt</b>, sofort – höchstens einmal am Tag; das ersetzt keine Störmeldeanlage. Werte, die älter als sieben Tage sind, lösen kein Ticket aus.</p>
+    <p>Kommen keine neuen Daten, steht an der Messgröße <b>Keine Daten seit …</b> (bei stündlich nach einem Tag, bei täglich nach drei, bei wöchentlich nach 14, bei monatlich nach 62 Tagen). Anlagen im Bau und inaktive Anlagen ruhen; am Spiegel und während der Wartungssperre wird nichts übernommen.</p>
+    <p>Solange die Quelle liefert, fragt der <a href="#hb-maint-werte">Wartungsauftrag</a> diesen Wert nicht ab (außer ein Checklisten-Punkt zeigt darauf). Ist sie still oder wartet ein Prüffall, fragt er wieder.</p>
+    <p>Eine Zuordnung, die als Quelle dient, lässt sich nicht löschen – zuerst die Quelle entfernen (<b>Quelle entfernen</b>).</p></div>
+  <div class="hb-howto" id="hb-infra-prueffall"><b><i class="ti ti-alert-circle"></i> So entscheidest du einen Prüffall</b>
+    <ol class="hb-steps">
+      <li>Passt ein Wert aus der Quelle nicht, speichert PDH ihn <b>nicht</b>. An der Messgröße steht ein <b>Prüffall</b>, und die verantwortliche Person der Anlage bekommt eine Nachricht.</li>
+      <li><b>Kleiner als der letzte Zählerstand:</b> Wurde der Zähler getauscht oder zurückgesetzt, trag den Grund ein und tippe <b>Zähler getauscht oder zurückgesetzt</b>. Sonst <b>Verwerfen</b>.</li>
+      <li><b>Ungewöhnlich hoher Anstieg:</b> <b>Trotzdem übernehmen</b> oder <b>Verwerfen</b>.</li>
+      <li><b>Keine Zahl, mehrdeutig oder negativ:</b> Der Grund steht dabei; <b>Verwerfen</b> und die Zuordnung prüfen.</li>
+    </ol>
+    Bis du entschieden hast, wird für diese Messgröße nichts Neues übernommen. Trägst du inzwischen selbst einen Wert ein, ist der Prüffall erledigt. Entscheiden darf, wer <b>Anlagenwerte eintragen und Zähler zurücksetzen</b> oder <b>Infrastruktur bearbeiten</b> darf.</div>
+  <div class="hb-howto" id="hb-infra-rueckwaerts"><b><i class="ti ti-gauge"></i> Zähler, die rückwärts laufen dürfen</b>Bei manchen Zählern ist ein kleinerer Stand normal (z. B. Laufmeter mit Rückwickeln). Dann <b>Zähler darf rückwärts laufen</b> einschalten – an der Messgröße (<a href="#hb-felds-messen">Feldsätze</a>) oder nur an einer Anlage unter <b>Angaben an dieser Anlage</b>. Von Haus aus ist der Haken aus.
+    <ul>
+      <li>Ein kleinerer Wert wird dann <b>ohne Rückfrage und ohne Tausch</b> angenommen – von Hand, beim Wartungsabschluss, in der App, über die Schnittstelle und aus der Quelle.</li>
+      <li>Gerechnet wird <b>netto</b>: 1000 → 900 → 1300 sind 300 Zuwachs, nicht 400. Ein Plan „alle 500“ wartet also, bis der Stand 500 über dem Ausgangswert liegt.</li>
+      <li>Ein Plan „ab Wert“ wird wieder scharf, sobald der Stand unter den Wert fällt. Je Plan gibt es trotzdem nur einen offenen Auftrag.</li>
+      <li>Wurde der Zähler wirklich getauscht, hake beim Eintragen <b>Zähler wurde getauscht oder zurückgesetzt</b> an und gib den Grund an – sonst zählt der Sprung als Rückwärtslauf.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-truck"></i> Betriebsmittel im Anlagenbaum</b>Neben Gebäuden, Linien und Anlagen kennt der Baum weitere Typen: <b>Ordner</b> (z. B. „Fuhrpark“ zum Sammeln), <b>Fahrzeug</b>, <b>Anhänger</b>, <b>Druckgerät</b>, <b>Hydraulikaggregat</b>, <b>Schlauchleitung</b>, <b>Gebäudeteil</b> und <b>Gebäudetechnik</b>. Die Feinheiten (Antrieb, Medium, Anschluss …) stehen in mitgelieferten <a href="#fieldsets">Feldsätzen</a>. Alle bleiben im Baum sichtbar und in allen Auswahllisten wählbar. Bei Fahrzeugen, Anhängern, Schläuchen, Gebäudeteilen und Gebäudetechnik fehlen die Reiter Meldetexte, Rüsttasten und Stillstandsgründe.
     <b>So legst du ein Fahrzeug an und ordnest es einer Halle zu</b>
     <ol class="hb-steps">
@@ -3092,7 +3121,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto" id="hb-felds-messen"><b><i class="ti ti-gauge"></i> So machst du aus einem Feld eine Messgröße</b>
     <ol class="hb-steps">
       <li>Ein Feld eines Anlagen-Feldsatzes wählen (Zahl, Auswahl, Ja/Nein oder Text) und <b>In der Wartung abfragen</b> aufklappen.</li>
-      <li>Bei Zahlen die <b>Art</b> wählen: <b>Messwert</b>, <b>Zählerstand</b> (steigt nur, z. B. Betriebsstunden oder Laufmeter) oder <b>Verbrauch</b>. Grenzen <b>Min</b> und <b>Max</b> eintragen; bei Auswahlfeldern die auffälligen Werte.</li>
+      <li>Bei Zahlen die <b>Art</b> wählen: <b>Messwert</b>, <b>Zählerstand</b> (steigt, z. B. Betriebsstunden oder Laufmeter; mit <b>Zähler darf rückwärts laufen</b> sind auch <a href="#hb-infra-rueckwaerts">kleinere Stände</a> erlaubt) oder <b>Verbrauch</b>. Grenzen <b>Min</b> und <b>Max</b> eintragen; bei Auswahlfeldern die auffälligen Werte.</li>
       <li>Den <b>Zyklus</b> wählen: bei jeder Wartung, ein <b>Zeitintervall</b> oder <b>nach Zähler</b> (z. B. alle 500 Betriebsstunden).</li>
       <li><b>Pflicht</b> und <b>Ticket erzeugen</b> nach Bedarf ankreuzen und <b>Messgröße speichern</b>. Schon eingetragene Werte übernimmt PDH als Anfangsstand.</li>
       <li><b>Gruppe fürs Ticket</b> wählst du an der Messgröße. Ohne Auswahl geht das Ticket an die Instandhaltung: an die <b>Gruppe für automatische Tickets</b> oben auf der Seite, sonst an die Gruppe, deren Name „Instandhaltung“ enthält. Eine abweichende Gruppe an einer Anlage gilt nur, wenn an der Messgröße nichts gewählt ist.</li>
@@ -4300,7 +4329,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>In der Zeile der Zuordnung auf das Symbol <i class="ti ti-replace"></i> <b>Anlage ändern</b> tippen – auf der Verbindungsseite, in den Vorschauen (Excel/CSV, SQL, Web/REST) oder in der Übersicht aller Zuordnungen; in Vorschau und Übersicht auch per Rechtsklick.</li>
       <li>Im Baum die neue Anlage wählen und <b>Speichern</b> tippen.</li>
     </ol>
-    Quelle, Bezeichnung, letzter Wert und Bezüge in Formeln und Exporten bleiben erhalten – die Zuordnung muss nicht mehr gelöscht und neu angelegt werden. Gibt es dieselbe Quelle an der neuen Anlage schon, meldet PDH das. Berechnete Werte ändert man auf ihrer eigenen Seite.</div>
+    Quelle, Bezeichnung, letzter Wert und Bezüge in Formeln und Exporten bleiben erhalten – die Zuordnung muss nicht mehr gelöscht und neu angelegt werden. Dient eine Zuordnung als <a href="#hb-infra-quelle">Quelle einer Messgröße</a>, lässt sie sich erst löschen, wenn die Quelle dort entfernt ist. Gibt es dieselbe Quelle an der neuen Anlage schon, meldet PDH das. Berechnete Werte ändert man auf ihrer eigenen Seite.</div>
   {{template "hb-fig-zuordnen"}}
   <div class="hb-howto"><b><i class="ti ti-wand"></i> So lässt du Zuordnungen vorschlagen</b>
     <ol class="hb-steps">

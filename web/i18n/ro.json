@@ -4594,5 +4594,19 @@
  "Zähler: größter Anstieg je Tag": "Contor: creșterea maximă pe zi",
  "Zählerstand (nur steigend)": "Indexul contorului (doar crescător)",
  "bei jeder Wartung": "la fiecare mentenanță",
- "nach Zähler": "după contor"
+ "nach Zähler": "după contor",
+ "Zähler darf rückwärts laufen (kleinere Stände ohne Zählertausch annehmen)": "Contorul poate merge înapoi (acceptă valori mai mici fără înlocuirea contorului)",
+ "Zähler darf rückwärts laufen": "Contorul poate merge înapoi",
+ "Faktor": "Factor",
+ "Versatz": "Decalaj",
+ "Übernahme": "Preluare",
+ "stündlich": "orar",
+ "Quelle speichern": "Salvează sursa",
+ "Quelle entfernen": "Elimină sursa",
+ "Bis zur Entscheidung wird nichts Neues übernommen.": "Până la decizie nu se preia nimic nou.",
+ "Zähler getauscht oder zurückgesetzt": "Contor înlocuit sau resetat",
+ "Trotzdem übernehmen": "Preia totuși",
+ "Grund (z. B. Zähler getauscht)": "Motiv (de ex. contor înlocuit)",
+ "Wird in der Wartung nicht abgefragt.": "Nu se cere la întreținere.",
+ "Zähler wurde getauscht oder zurückgesetzt (Grund im Vermerk)": "Contorul a fost înlocuit sau resetat (motivul în notă)"
 }

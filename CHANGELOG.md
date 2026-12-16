@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.212] – 2026-12-16
+
+### Neu
+
+- Messwerte kommen auf Wunsch von selbst an die Anlage: Im Reiter „Messwerte“ wählst du je Messgröße eine Import-Zuordnung als Quelle, mit Faktor, Versatz und Übernahme stündlich, täglich (Vorgabe), wöchentlich oder monatlich.
+- Passt ein Wert aus der Quelle nicht (kleinerer Zählerstand, zu hoher Anstieg, keine Zahl), entsteht ein Prüffall, den du an der Messgröße entscheidest; die verantwortliche Person wird benachrichtigt.
+- Je Messgröße und Anlage gibt es den Haken „Zähler darf rückwärts laufen“: Kleinere Stände werden dann ohne Rückfrage angenommen.
+
+### Geändert
+
+- Werte, die eine Quelle liefert, fragt der Wartungsauftrag nicht mehr ab, solange sie Daten liefert.
+- Eine Zuordnung, die als Quelle einer Messgröße dient, lässt sich erst löschen, wenn die Quelle entfernt ist.
+
 ## [0.82.211] – 2026-12-16
 
 ### Geändert
