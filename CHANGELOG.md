@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.215] – 2026-12-16
+
+### Neu
+
+- Bildschirmschoner für Windows: Ein Windows-PC zeigt die freigegebenen Folien seines Profils als echten Bildschirmschoner, auch ohne offenes PDH. Eingerichtet wird er unter Verwaltung › Bildschirmschoner für Windows.
+- Ein PC wird mit einem Verteilcode gekoppelt (für mehrere PCs, höchstens 24 Stunden gültig, nur aus dem Firmennetz erzeugt); danach meldet er sich selbst an.
+- Die Seite erzeugt den fertigen PowerShell-Befehl zum Installieren und Aktualisieren. Er lädt die Programmdatei mit einem Einmal-Code (15 Minuten) vom PDH und installiert sie nur, wenn die Prüfsumme stimmt.
+- Gekoppelte PCs stehen mit Profil, Programmversion und letztem Kontakt in einer Liste und lassen sich umhängen, sperren oder entfernen. PCs ohne Kontakt seit 180 Tagen sperrt das PDH selbst.
+- Das PDH erstellt auf Wunsch ein eigenes Code-Signatur-Zertifikat (Core-Einstellungen › Zertifikate) und signiert die Programmdatei damit. Vertraut ein PC dem Zertifikat, startet der Bildschirmschoner ohne Warnung und aktualisiert sich selbst.
+
+### Sicherheit
+
+- Neues Recht „Bildschirmschoner für Windows einrichten und PCs verwalten“ mit Abteilungsebene; signieren nur mit dem Recht für alle Abteilungen, das Zertifikat nur mit dem Recht für Zertifikate.
+- Der private Schlüssel des Code-Signatur-Zertifikats bleibt verschlüsselt im PDH und lässt sich weder ansehen noch herunterladen. Einen offenen Download der Programmdatei gibt es nicht.
+- Ein von Hand gesperrter PC koppelt sich nie von selbst neu, auch nicht unter demselben Rechnernamen; erst „Entfernen“ gibt ihn frei.
+
 ## [0.82.213] – 2026-12-16
 
 ### Neu

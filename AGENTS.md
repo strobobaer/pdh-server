@@ -3000,6 +3000,20 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     - Tests: rot bzw. wackelig sind `TestUUIDv7Policy`, `TestMirrorTrashEmptyFromPeer`,
       `TestStaticIPResume`, `TestStaticIPNetplanHangs`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
       `TestTerminalPairCode`. Skripttests nur in Git Bash, die übrigen Pakete mit `-p 1`.
+99. **0.82.215 Bildschirmschoner für Windows (Weg 2)** (16.12.2026; Plan
+    `docs/superpowers/plans/2026-12-05-bildschirmschoner-weg2.md`, Ledger
+    `.superpowers/sdd/2026-12-05-bildschirmschoner-weg2/`; Branch `feature/bildschirmschoner-weg2` im
+    Arbeitsordner `D:\pdh-schoner2`, lokal, nicht gepusht; Migration 356, Recht `screensaver.windows`). Programm
+    `cmd/pdh-schoner` (`.scr`, WebView2), Server: Koppeln mit Verteilcode, Anmelden mit Ausweis-Cookie
+    `pdh_saver`, Abmelden, Programmdatei nur für gekoppelte PCs, Einmal-Download (15 min) für den PowerShell-Befehl,
+    Seite Verwaltung › Bildschirmschoner für Windows (`screensaver_pc_admin.go`). Entscheidungen des Anwenders: kein
+    gekauftes Zertifikat – das PDH erstellt ein eigenes Code-Signatur-Zertifikat (nicht von der PDH-CA, ohne
+    Sperrliste, 10 Jahre; Karte auf der Zertifikatsseite) und signiert serverseitig mit `osslsigncode` (fehlt es,
+    bleibt die Datei unsigniert, die Seite nennt den Befehl; auf systemd-Servern installiert das Update es nicht
+    selbst). Selbst-Update nur bei gleichem Unterzeichner; mit Sperrliste im Zertifikat zusätzlich Widerrufsprüfung
+    in den letzten 30 Tagen (Variante A). Offen: Abnahme an einem echten Windows-PC (Vertrauen, Signaturprüfung von
+    Windows, Selbst-Update, Gruppenrichtlinie, Befehl), Frage an den Anwender: Soll ein von Hand gesperrter PC über
+    denselben Rechnernamen nie mehr von selbst zurückkommen (gebaut: ja, erst „Entfernen“ gibt ihn frei)?
 
 ## Sprache
 
