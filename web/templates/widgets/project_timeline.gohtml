@@ -1,0 +1,38 @@
+{{/* Widget „Projekt-Zeitstrahl“ (project_timeline.go, Skript pdh-mstl.js): Projektbalken, Meilensteine als Raute in
+     Statusfarbe, Linie für heute. Jede Marke ist ein Knopf mit Info-Fenster; darunter steht dieselbe Liste als
+     Rückfall für schmale Bildschirme. */}}
+{{define "dw-project-timeline"}}
+<div class="pms" data-pms data-close="{{t "Schließen"}}" data-tab-hint="{{t "Zum Projekt"}}" data-l-phase="{{t "Phase"}}" data-l-planned="{{t "Geplant"}}" data-l-forecast="{{t "Prognose"}}" data-l-reached="{{t "Erreicht"}}" data-l-resp="{{t "Verantwortlich"}}" data-l-tasks="{{t "Aufgaben"}}" data-l-state="{{t "Status"}}">
+  {{if not .Rows}}<div class="pms-none"><i class="ti ti-diamond" aria-hidden="true"></i> {{t "Keine Projekte zum Anzeigen."}}</div>
+  {{else}}
+  <div class="pms-scroll" tabindex="0" role="region" aria-label="{{t "Zeitstrahl der Projekte, waagrecht verschiebbar"}}">
+    <div class="pms-chart" style="--pms-h:{{.Height}}px">
+      <div class="pms-axis" aria-hidden="true">{{range .Ticks}}<span class="pms-tick" style="left:{{.Pct}}%">{{.Label}}</span>{{end}}</div>
+      {{if .TodayShown}}<span class="pms-today" style="left:{{.TodayPct}}%" data-label="{{t "Heute"}}" aria-hidden="true"></span>{{end}}
+      {{range .Rows}}
+      <div class="pms-row" role="group" aria-label="{{.Name}}">
+        <span class="pms-name"><a href="{{.URL}}">{{.Name}}</a></span>
+        {{if .HasBar}}<span class="pms-bar" style="left:{{.BarLeft}}%;width:{{.BarWidth}}%" title="{{.Name}} · {{.Range}}"></span>{{end}}
+        {{range .Marks}}
+        <button type="button" class="pms-ms s-{{.State}}" style="left:{{.Pct}}%" data-pms-mark aria-haspopup="dialog" aria-expanded="false"
+                aria-label="{{.Name}}: {{.StateLabel}}, {{t "geplant"}} {{.Planned}}"
+                data-name="{{.Name}}" data-phase="{{.Phase}}" data-state="{{.StateLabel}}" data-planned="{{.Planned}}" data-forecast="{{.Forecast}}"
+                data-reached="{{.Reached}}" data-delta="{{.Delta}}" data-resp="{{.Responsible}}" data-tasks="{{.Tasks}}" data-url="{{.URL}}"></button>
+        {{if not .NoLabel}}<span class="pms-lbl" style="left:{{.Pct}}%" aria-hidden="true">{{.Name}}</span>{{end}}
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+  </div>
+  <ul class="pms-list" aria-label="{{t "Meilensteine als Liste"}}">
+    {{range .Rows}}{{$row := .}}{{range .Marks}}<li><span class="ms-dia ms-{{.State}}" aria-hidden="true"></span><a href="{{.URL}}">{{.Name}}</a> <span class="ms-dates">{{$row.Name}} · {{.Planned}}{{if .Forecast}} → {{.Forecast}}{{end}}</span> <span class="badge ms-badge-{{.State}}">{{.StateLabel}}</span></li>{{end}}{{range .Outside}}<li><span class="ms-dia ms-{{.State}}" aria-hidden="true"></span><a href="{{.URL}}">{{.Name}}</a> <span class="ms-dates">{{$row.Name}} · {{.Planned}}</span> <span class="badge ms-badge-{{.State}}">{{.StateLabel}}</span></li>{{end}}{{end}}
+  </ul>
+  <div class="pms-legend" aria-hidden="true">
+    <span><i class="ms-dia ms-open"></i> {{t "Offen"}}</span><span><i class="ms-dia ms-at_risk"></i> {{t "In Gefahr"}}</span>
+    <span><i class="ms-dia ms-missed"></i> {{t "Verpasst"}}</span><span><i class="ms-dia ms-reached"></i> {{t "Erreicht"}}</span>
+    <span>{{t "Balken = Projektzeitraum"}}</span>
+  </div>
+  {{if .Cut}}<p class="pms-none">{{t "Es werden die ersten 12 Projekte gezeigt. Wähle in den Einstellungen bestimmte Projekte."}}</p>{{end}}
+  {{end}}
+</div>
+{{end}}

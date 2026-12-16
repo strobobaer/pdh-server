@@ -48,7 +48,7 @@ type projectFrame struct {
 }
 
 type projectActs struct {
-	Open, Task, Assign, People, Infra workAct
+	Open, Task, Assign, People, Infra, Milestone workAct
 }
 
 // ListURL: Liste mit den bleibenden Filtern.
@@ -188,19 +188,19 @@ func (h *Handler) projectNewAct(r *http.Request, lang string) workAct {
 func (h *Handler) projectActsFor(r *http.Request, lang, id string) projectActs {
 	if id == "" {
 		pick := workAct{Why: tr(lang, "Erst ein Projekt wählen – in der Liste oder links im Baum.")}
-		return projectActs{pick, pick, pick, pick, pick}
+		return projectActs{pick, pick, pick, pick, pick, pick}
 	}
 	noRight := func(perm string) workAct {
 		return workAct{Why: permWhy(lang, h.workPermLabels(r)(perm), false, nil)}
 	}
 	ok := workAct{OK: true}
-	a := projectActs{Open: ok, People: ok, Task: noRight("tasks.edit"), Assign: noRight("projects.edit"), Infra: noRight("projects.edit")}
+	a := projectActs{Open: ok, People: ok, Task: noRight("tasks.edit"), Assign: noRight("projects.edit"), Infra: noRight("projects.edit"), Milestone: noRight("projects.edit")}
 	if gatePermOK("tasks.edit", func(p string) bool { return h.hasPerm(r, p) }) {
 		a.Task = ok
 	}
 	edit := h.hasPermRec(r, "projects.edit", "project", id)
 	if edit {
-		a.Infra = ok
+		a.Infra, a.Milestone = ok, ok
 	}
 	// Beteiligte ändern dürfen wie im Gate auch Verantwortliche, Zugewiesene, Anlegende und Gruppe.
 	u := getUser(r)
@@ -303,7 +303,7 @@ func projectPageActs(b *BaseData) pageActs {
 }
 
 // projectDetailTabs: die Reiter der Detailseite (project_detail.gohtml).
-var projectDetailTabs = []workTab{{"overview", "Übersicht", "ti-layout-dashboard"}, {"fields", "Feldsätze", "ti-forms"},
+var projectDetailTabs = []workTab{{"overview", "Übersicht", "ti-layout-dashboard"}, {"milestones", "Meilensteine", "ti-diamond"}, {"fields", "Feldsätze", "ti-forms"},
 	{"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}}
 
 // projectRecordGroups: die Gruppen zum gewählten Projekt (auch für die Kurzansicht).
@@ -335,6 +335,12 @@ func projectRecordGroups(b *BaseData) []ribbonGroup {
 		item("prj-people", "Beteiligte ändern", "ti-user-check", o.Assign, "#project-people-card", "tab", "overview"),
 		item("prj-members", "Mitglieder", "ti-users", o.People, "#project-members-card", "tab", "overview"),
 		item("prj-infra", "Anlage ändern", "ti-building-factory-2", o.Infra, "#project-infra-card", "tab", "overview"))
+	// Meilensteine (milestones.go): auf der Detailseite fokussiert die Taste das Feld „Name“ des Reiters
+	ms := item("prj-milestone", "Neuer Meilenstein", "ti-diamond", o.Milestone, "", "tab", "milestones")
+	if f.Page == "detail" && o.Milestone.OK {
+		ms.Href, ms.Action, ms.Arg = "", "rec-focus", "ms-new"
+	}
+	acts = append(acts, ms)
 
 	var tabs []ribbonItem
 	for _, t := range projectDetailTabs {

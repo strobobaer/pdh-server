@@ -1,0 +1,735 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/pkg/database"
+)
+
+// Meilensteine in Projekten (Paket 1; Migration 347, Tabelle project_milestones).
+// Entwurf: docs/superpowers/specs/2026-12-16-projekt-meilensteine-design.md.
+//
+// Sicht: wer das Projekt sehen darf (canViewRec „project“ – Ansichtsrecht mit Abteilung, Beteiligung,
+// Sperre der Anlagen im Bau), sieht dessen Meilensteine; eine Regel für Reiter, Karte und Widget.
+// Ändern: projects.edit am Projekt (hasPermRec). Die verantwortliche Person eines Meilensteins darf
+// dessen Status und Prognose selbst setzen, aber nichts sonst. Endgültig löschen nur projects.admin,
+// sonst „Entfällt“ (Status dropped, bleibt in der Historie sichtbar).
+//
+// „Verpasst“ wird nie gespeichert: der wirksame Termin (prognostiziert, sonst geplant) liegt vor heute
+// und nichts ist erreicht. „In Gefahr“: von Hand gesetzt oder Prognose später als geplant.
+
+const (
+	msOpen    = "open"
+	msAtRisk  = "at_risk"
+	msReached = "reached"
+	msMissed  = "missed"
+	msDropped = "dropped"
+
+	msDateLayout = "2006-01-02"
+)
+
+// msNoEdit: Hinweis ohne Recht (Menüband und Meldungen).
+const msNoEdit = "Keine Berechtigung: Meilensteine ändert, wer das Projekt bearbeiten darf."
+
+// milestoneState: Anzeigezustand aus Datum und Speicherstatus. Alle Daten als ISO-Text
+// („2026-12-31“, leer = nicht gesetzt), today ebenso.
+func milestoneState(stored, planned, forecast, reached, today string) string {
+	switch {
+	case stored == msDropped:
+		return msDropped
+	case stored == msReached || reached != "":
+		return msReached
+	}
+	eff := forecast
+	if eff == "" {
+		eff = planned
+	}
+	switch {
+	case eff != "" && eff < today:
+		return msMissed
+	case stored == msAtRisk, forecast != "" && planned != "" && forecast > planned:
+		return msAtRisk
+	}
+	return msOpen
+}
+
+// msDayDiff: Tage von a bis b (ISO-Daten); 0, wenn eines nicht lesbar ist.
+func msDayDiff(a, b string) int {
+	ta, e1 := time.Parse(msDateLayout, a)
+	tb, e2 := time.Parse(msDateLayout, b)
+	if e1 != nil || e2 != nil {
+		return 0
+	}
+	return int(tb.Sub(ta).Hours() / 24)
+}
+
+// msToday: heutiger Ortstag als ISO-Text.
+func msToday() string { return time.Now().In(workLocation).Format(msDateLayout) }
+
+func msStateLabel(state string) (label, class, icon string) {
+	switch state {
+	case msReached:
+		return "Erreicht", "b-green", "ti-circle-check"
+	case msMissed:
+		return "Verpasst", "b-red", "ti-alert-triangle"
+	case msAtRisk:
+		return "In Gefahr", "b-amber", "ti-alert-circle"
+	case msDropped:
+		return "Entfällt", "b-gray", "ti-ban"
+	}
+	return "Offen", "b-blue", "ti-circle"
+}
+
+// milestoneView: ein Meilenstein für Anzeige und Widget.
+type milestoneView struct {
+	ID, ProjectID, ProjectName     string
+	Name, Description, Phase       string
+	Sort                           int
+	PlannedISO, ForecastISO        string
+	ReachedISO                     string
+	Planned, Forecast, Reached     string // 02.01.2006
+	State, StateLabel, StateClass  string
+	StateIcon                      string
+	Delta                          int // prognostiziert − geplant in Tagen
+	DeltaText                      string
+	ResponsibleID, ResponsibleName string
+	TaskTotal, TaskDone            int
+	Auto                           bool
+	CanStatus                      bool // darf die Person Status und Prognose setzen
+	Stored                         string
+	EffectiveISO                   string
+	First, Last                    bool // Reihenfolge: erster/letzter der Liste (Auf-/Ab-Tasten)
+}
+
+func isoToDE(s string) string {
+	if t, err := time.Parse(msDateLayout, s); err == nil {
+		return t.Format("02.01.2006")
+	}
+	return s
+}
+
+const milestoneSelect = `SELECT m.id::text, m.project_id::text, p.name, m.name, m.description, m.phase, m.sort_order,
+	to_char(m.planned_date, 'YYYY-MM-DD'), COALESCE(to_char(m.forecast_date, 'YYYY-MM-DD'), ''),
+	COALESCE(to_char(m.reached_date, 'YYYY-MM-DD'), ''), m.status, m.auto_from_tasks,
+	COALESCE(m.responsible_id::text, ''), COALESCE(NULLIF(btrim(u.first_name || ' ' || u.last_name), ''), '')
+  FROM project_milestones m
+  JOIN projects p ON p.id = m.project_id
+  LEFT JOIN users u ON u.id = m.responsible_id`
+
+type msScanner interface{ Scan(dest ...any) error }
+
+func scanMilestone(rows msScanner, today string) (milestoneView, error) {
+	var m milestoneView
+	err := rows.Scan(&m.ID, &m.ProjectID, &m.ProjectName, &m.Name, &m.Description, &m.Phase, &m.Sort,
+		&m.PlannedISO, &m.ForecastISO, &m.ReachedISO, &m.Stored, &m.Auto, &m.ResponsibleID, &m.ResponsibleName)
+	if err != nil {
+		return m, err
+	}
+	m.fill(today)
+	return m, nil
+}
+
+func (m *milestoneView) fill(today string) {
+	m.State = milestoneState(m.Stored, m.PlannedISO, m.ForecastISO, m.ReachedISO, today)
+	m.StateLabel, m.StateClass, m.StateIcon = msStateLabel(m.State)
+	m.Planned, m.Forecast, m.Reached = isoToDE(m.PlannedISO), isoToDE(m.ForecastISO), isoToDE(m.ReachedISO)
+	m.EffectiveISO = m.ForecastISO
+	if m.EffectiveISO == "" {
+		m.EffectiveISO = m.PlannedISO
+	}
+	if m.ForecastISO != "" {
+		m.Delta = msDayDiff(m.PlannedISO, m.ForecastISO)
+	}
+	if m.State == msReached && m.ReachedISO != "" {
+		m.Delta = msDayDiff(m.PlannedISO, m.ReachedISO)
+	}
+}
+
+// msDelta: „+3 Tage“, „−2 Tage“ oder leer.
+func msDelta(n int, lang string) string {
+	switch {
+	case n == 0:
+		return ""
+	case n == 1 || n == -1:
+		sign := "+"
+		if n < 0 {
+			sign = "−"
+		}
+		return sign + "1 " + tr(lang, "Tag")
+	case n > 0:
+		return "+" + itoa(n) + " " + tr(lang, "Tage")
+	}
+	return "−" + itoa(-n) + " " + tr(lang, "Tage")
+}
+
+// milestonesOf: alle Meilensteine eines Projekts in Reihenfolge. Der Aufrufer hat die Sicht auf das
+// Projekt schon geprüft. Aufgabenzahlen ohne Aufgaben an für die Person gesperrten Anlagen im Bau.
+func (h *Handler) milestonesOf(ctx context.Context, cs constructionSight, projectID string) ([]milestoneView, error) {
+	out, err := h.milestonesIn(ctx, cs, []string{projectID})
+	for i := range out {
+		out[i].First, out[i].Last = i == 0, i == len(out)-1
+	}
+	return out, err
+}
+
+// milestonesIn: die Meilensteine mehrerer Projekte, je Projekt in dessen Reihenfolge. Die Sicht auf die
+// Projekte hat der Aufrufer schon geprüft.
+func (h *Handler) milestonesIn(ctx context.Context, cs constructionSight, projectIDs []string) ([]milestoneView, error) {
+	if h.db == nil || len(projectIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := h.db.Query(ctx, milestoneSelect+` WHERE m.project_id::text = ANY($1) ORDER BY m.project_id, m.sort_order, m.planned_date, m.created_at, m.id`, projectIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	today := msToday()
+	var out []milestoneView
+	for rows.Next() {
+		m, err := scanMilestone(rows, today)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	h.milestoneTaskStats(ctx, cs, out)
+	return out, nil
+}
+
+// milestoneTaskStats: Zahl der verknüpften und erledigten Aufgaben je Meilenstein (ohne Aufgaben an
+// gesperrten Anlagen im Bau); ein Fehler lässt die Zahlen bei 0.
+func (h *Handler) milestoneTaskStats(ctx context.Context, cs constructionSight, ms []milestoneView) {
+	if h.db == nil || len(ms) == 0 {
+		return
+	}
+	ids := make([]string, len(ms))
+	idx := make(map[string]int, len(ms))
+	for i, m := range ms {
+		ids[i], idx[m.ID] = m.ID, i
+	}
+	lock, largs := projectTaskLock(cs, 1)
+	rows, err := h.db.Query(ctx, `SELECT mt.milestone_id::text, COUNT(*)::int,
+		COUNT(*) FILTER (WHERE t.status IN ('resolved','closed') OR t.archived_at IS NOT NULL)::int
+		FROM project_milestone_tasks mt JOIN tasks t ON t.id = mt.task_id
+		WHERE mt.milestone_id::text = ANY($1)`+strings.ReplaceAll(lock, "infrastructure_id", "t.infrastructure_id")+` GROUP BY mt.milestone_id`,
+		append([]any{ids}, largs...)...)
+	if err != nil {
+		componentLog("projekte").Error().Err(err).Msg("aufgaben je meilenstein zählen")
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var total, done int
+		if rows.Scan(&id, &total, &done) == nil {
+			ms[idx[id]].TaskTotal, ms[idx[id]].TaskDone = total, done
+		}
+	}
+}
+
+// ── Rechte ───────────────────────────────────────────────
+
+func (h *Handler) mayEditMilestones(r *http.Request, projectID string) bool {
+	return h.hasPermRec(r, "projects.edit", "project", projectID)
+}
+
+func (h *Handler) mayAdminMilestones(r *http.Request, projectID string) bool {
+	return h.hasPermRec(r, "projects.admin", "project", projectID)
+}
+
+// ── Karte „Nächster Meilenstein“ ─────────────────────────
+
+// milestoneSummary: Zähler für Reiter und Karte der Projektübersicht.
+type milestoneSummary struct {
+	Total, Reached, Missed int
+	Next                   *milestoneView
+}
+
+func summarizeMilestones(ms []milestoneView) milestoneSummary {
+	var s milestoneSummary
+	for i := range ms {
+		m := &ms[i]
+		if m.State == msDropped {
+			continue
+		}
+		s.Total++
+		switch m.State {
+		case msReached:
+			s.Reached++
+			continue
+		case msMissed:
+			s.Missed++
+		}
+		if s.Next == nil || m.EffectiveISO < s.Next.EffectiveISO {
+			s.Next = m
+		}
+	}
+	return s
+}
+
+// ── Seite im Projekt ─────────────────────────────────────
+
+type milestoneGroup struct {
+	Phase string
+	Items []milestoneView
+}
+
+// milestonePane: das Fragment des Reiters „Meilensteine“ (Vorlage project-milestones).
+type milestonePane struct {
+	Lang, ProjectID string
+	Groups          []milestoneGroup
+	Count           int
+	Sum             milestoneSummary
+	CanEdit         bool
+	CanAdmin        bool
+	Users           []UserOption
+	Phases          []string
+	Msg             string
+	MsgOK           bool
+	Err             bool
+	Today           string
+}
+
+func (p milestonePane) Language() string { return p.Lang }
+
+func (h *Handler) milestonePaneFor(r *http.Request, projectID, msg string, ok bool) milestonePane {
+	lang := h.requestLang(r)
+	p := milestonePane{Lang: lang, ProjectID: projectID, Msg: msg, MsgOK: ok, Today: msToday()}
+	ms, err := h.milestonesOf(r.Context(), h.constructionSight(r), projectID)
+	if err != nil {
+		componentLog("projekte").Error().Err(err).Str("projekt", projectID).Msg("meilensteine laden")
+		p.Err = true
+		return p
+	}
+	p.Sum = summarizeMilestones(ms)
+	p.Count = len(ms)
+	u := getUser(r)
+	edit := h.mayEditMilestones(r, projectID)
+	p.CanEdit, p.CanAdmin = edit, h.mayAdminMilestones(r, projectID)
+	seen := map[string]int{}
+	for _, m := range ms {
+		m.DeltaText = msDelta(m.Delta, lang)
+		m.CanStatus = edit || (u != nil && m.ResponsibleID != "" && m.ResponsibleID == u.ID)
+		gi, found := seen[m.Phase]
+		if !found {
+			gi = len(p.Groups)
+			seen[m.Phase] = gi
+			p.Groups = append(p.Groups, milestoneGroup{Phase: m.Phase})
+			if m.Phase != "" {
+				p.Phases = append(p.Phases, m.Phase)
+			}
+		}
+		p.Groups[gi].Items = append(p.Groups[gi].Items, m)
+	}
+	if edit {
+		p.Users = h.assigneeOptions(r.Context())
+	}
+	return p
+}
+
+// MilestonesPaneWeb: GET /projects/{id}/milestones – der Reiter (Fragment).
+func (h *Handler) MilestonesPaneWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !h.msReadGate(w, r, id) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	h.renderFragment(w, "project-milestones", h.milestonePaneFor(r, id, "", false))
+}
+
+// MilestoneBriefWeb: GET /projects/{id}/milestones/{mid}/brief – Kurzansicht unter der Zeile
+// (Beschreibung, Historie).
+func (h *Handler) MilestoneBriefWeb(w http.ResponseWriter, r *http.Request) {
+	id, mid := chi.URLParam(r, "id"), chi.URLParam(r, "mid")
+	if !h.msReadGate(w, r, id) || !bareUUIDRe.MatchString(mid) {
+		if bareUUIDRe.MatchString(id) {
+			http.NotFound(w, r)
+		}
+		return
+	}
+	var owner string
+	if err := h.db.QueryRow(r.Context(), `SELECT project_id::text FROM project_milestones WHERE id = $1::uuid`, mid).Scan(&owner); err != nil || owner != id {
+		http.NotFound(w, r)
+		return
+	}
+	lang := h.requestLang(r)
+	w.Header().Set("Cache-Control", "no-store")
+	h.renderFragment(w, "project-milestone-brief", msBrief{Lang: lang, History: h.queryHistory(r.Context(), "milestone", mid, 12)})
+}
+
+type msBrief struct {
+	Lang    string
+	History []HistoryView
+}
+
+func (b msBrief) Language() string { return b.Lang }
+
+// msReadGate: Sicht auf das Projekt (dieselbe Regel wie die Projektseite).
+func (h *Handler) msReadGate(w http.ResponseWriter, r *http.Request, projectID string) bool {
+	if !bareUUIDRe.MatchString(projectID) || h.db == nil {
+		http.NotFound(w, r)
+		return false
+	}
+	if !h.canViewRec(r, "project", projectID) {
+		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung"), http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+// ── Schreiben ────────────────────────────────────────────
+
+// msWriteGate: Spiegel/Wartung und Sicht auf das Projekt; true = weiter.
+func (h *Handler) msWriteGate(w http.ResponseWriter, r *http.Request, projectID string) bool {
+	if h.mirrorGate(w, r) {
+		return false
+	}
+	if h.Mirror().On {
+		h.mirrorRefuse(w, r)
+		return false
+	}
+	return h.msReadGate(w, r, projectID)
+}
+
+// msReply: die Seite nach einer Änderung (mit Meldung).
+func (h *Handler) msReply(w http.ResponseWriter, r *http.Request, projectID, msg string, ok bool) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Header.Get("HX-Request") != "true" {
+		http.Redirect(w, r, "/projects/"+projectID+"?tab=milestones", http.StatusSeeOther)
+		return
+	}
+	h.renderFragment(w, "project-milestones", h.milestonePaneFor(r, projectID, tr(h.requestLang(r), msg), ok))
+}
+
+// msInput: geprüfte Formularwerte.
+type msInput struct {
+	Name, Description, Phase string
+	Planned, Forecast        string
+	Responsible              string
+}
+
+func parseMsDate(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", true
+	}
+	t, err := time.Parse(msDateLayout, s)
+	if err != nil || t.Year() < 2000 || t.Year() > 2100 {
+		return "", false
+	}
+	return t.Format(msDateLayout), true
+}
+
+func (h *Handler) msParse(r *http.Request) (msInput, string) {
+	_ = r.ParseForm()
+	in := msInput{
+		Name:        strings.TrimSpace(r.FormValue("name")),
+		Description: strings.TrimSpace(r.FormValue("description")),
+		Phase:       strings.TrimSpace(r.FormValue("phase")),
+		Responsible: strings.TrimSpace(r.FormValue("responsible_id")),
+	}
+	switch {
+	case in.Name == "":
+		return in, "Bitte einen Namen eingeben."
+	case len([]rune(in.Name)) > 200:
+		return in, "Der Name ist zu lang (höchstens 200 Zeichen)."
+	case len([]rune(in.Description)) > 4000:
+		return in, "Die Beschreibung ist zu lang."
+	case len([]rune(in.Phase)) > 80:
+		return in, "Die Phase ist zu lang (höchstens 80 Zeichen)."
+	}
+	var ok bool
+	if in.Planned, ok = parseMsDate(r.FormValue("planned_date")); !ok || in.Planned == "" {
+		return in, "Bitte den geplanten Termin als Datum eingeben."
+	}
+	if in.Forecast, ok = parseMsDate(r.FormValue("forecast_date")); !ok {
+		return in, "Der prognostizierte Termin ist kein gültiges Datum."
+	}
+	if in.Responsible != "" && !bareUUIDRe.MatchString(in.Responsible) {
+		return in, "Diese Person gibt es nicht."
+	}
+	return in, ""
+}
+
+// msPersonOK: aktive, echte Person (kein Systembenutzer) als Verantwortliche.
+func (h *Handler) msPersonOK(ctx context.Context, id string) bool {
+	if id == "" {
+		return true
+	}
+	var n int
+	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE id = $1::uuid AND active AND is_system_user = false`, id).Scan(&n)
+	return err == nil && n == 1
+}
+
+func (h *Handler) msHistory(ctx context.Context, projectID, mid, msg, field, oldV, newV, actor string) {
+	h.addHistory(ctx, "milestone", mid, "update", field, oldV, newV, msg, actor)
+	h.addHistory(ctx, "project", projectID, "update", "milestone", oldV, newV, "Meilenstein: "+msg, actor)
+}
+
+// MilestoneCreateWeb: POST /projects/{id}/milestones – neuer Meilenstein am Ende der Liste.
+func (h *Handler) MilestoneCreateWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !h.msWriteGate(w, r, id) {
+		return
+	}
+	if !h.mayEditMilestones(r, id) {
+		h.msReply(w, r, id, msNoEdit, false)
+		return
+	}
+	in, bad := h.msParse(r)
+	if bad != "" {
+		h.msReply(w, r, id, bad, false)
+		return
+	}
+	if !h.msPersonOK(r.Context(), in.Responsible) {
+		h.msReply(w, r, id, "Diese Person kann nicht verantwortlich sein.", false)
+		return
+	}
+	actor := getUser(r).ID
+	var mid string
+	err := h.db.QueryRow(r.Context(), `
+		INSERT INTO project_milestones (project_id, name, description, phase, sort_order, planned_date, forecast_date, responsible_id, created_by)
+		VALUES ($1::uuid, $2, $3, $4,
+		        COALESCE((SELECT MAX(sort_order) + 10 FROM project_milestones WHERE project_id = $1::uuid), 10),
+		        $5::date, NULLIF($6, '')::date, NULLIF($7, '')::uuid, $8::uuid)
+		RETURNING id::text`, id, in.Name, in.Description, in.Phase, in.Planned, in.Forecast, in.Responsible, actor).Scan(&mid)
+	if err != nil {
+		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein anlegen")
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	h.msHistory(r.Context(), id, mid, "Meilenstein „"+in.Name+"“ angelegt (geplant "+isoToDE(in.Planned)+")", "created", "", in.Name, actor)
+	h.msReply(w, r, id, "Meilenstein angelegt.", true)
+}
+
+// msLoad: Meilenstein dieses Projekts (fremde Kennung = nicht gefunden).
+func (h *Handler) msLoad(ctx context.Context, projectID, mid string) (milestoneView, bool) {
+	if !bareUUIDRe.MatchString(mid) {
+		return milestoneView{}, false
+	}
+	m, err := scanMilestone(h.db.QueryRow(ctx, milestoneSelect+` WHERE m.id = $1::uuid AND m.project_id = $2::uuid`, mid, projectID), msToday())
+	return m, err == nil
+}
+
+// MilestoneUpdateWeb: POST /projects/{id}/milestones/{mid} – Stammdaten ändern.
+func (h *Handler) MilestoneUpdateWeb(w http.ResponseWriter, r *http.Request) {
+	id, mid := chi.URLParam(r, "id"), chi.URLParam(r, "mid")
+	if !h.msWriteGate(w, r, id) {
+		return
+	}
+	if !h.mayEditMilestones(r, id) {
+		h.msReply(w, r, id, msNoEdit, false)
+		return
+	}
+	old, found := h.msLoad(r.Context(), id, mid)
+	if !found {
+		h.msReply(w, r, id, "Diesen Meilenstein gibt es nicht mehr.", false)
+		return
+	}
+	in, bad := h.msParse(r)
+	if bad != "" {
+		h.msReply(w, r, id, bad, false)
+		return
+	}
+	if in.Responsible != old.ResponsibleID && !h.msPersonOK(r.Context(), in.Responsible) {
+		h.msReply(w, r, id, "Diese Person kann nicht verantwortlich sein.", false)
+		return
+	}
+	actor := getUser(r).ID
+	if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET name = $3, description = $4, phase = $5,
+			planned_date = $6::date, forecast_date = NULLIF($7, '')::date, responsible_id = NULLIF($8, '')::uuid, updated_at = now()
+		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, in.Name, in.Description, in.Phase, in.Planned, in.Forecast, in.Responsible); err != nil {
+		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein ändern")
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	if in.Name != old.Name {
+		h.msHistory(r.Context(), id, mid, "Name „"+old.Name+"“ → „"+in.Name+"“", "name", old.Name, in.Name, actor)
+	}
+	if in.Planned != old.PlannedISO {
+		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: geplant "+isoToDE(old.PlannedISO)+" → "+isoToDE(in.Planned), "planned", old.PlannedISO, in.Planned, actor)
+	}
+	if in.Forecast != old.ForecastISO {
+		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: Prognose "+dashIfEmpty(isoToDE(old.ForecastISO))+" → "+dashIfEmpty(isoToDE(in.Forecast)), "forecast", old.ForecastISO, in.Forecast, actor)
+	}
+	if in.Responsible != old.ResponsibleID {
+		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: Verantwortliche Person geändert", "responsible", old.ResponsibleID, in.Responsible, actor)
+	}
+	if in.Phase != old.Phase || in.Description != old.Description {
+		h.msHistory(r.Context(), id, mid, "„"+in.Name+"“: Phase oder Beschreibung geändert", "details", old.Phase, in.Phase, actor)
+	}
+	h.msReply(w, r, id, "Gespeichert.", true)
+}
+
+// MilestoneStatusWeb: POST /projects/{id}/milestones/{mid}/status – act = reach | reopen | risk | open |
+// drop | restore; dazu optional forecast_date (Prognose). Mit projects.edit alles, die verantwortliche
+// Person des Meilensteins alles außer „Entfällt“.
+func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
+	id, mid := chi.URLParam(r, "id"), chi.URLParam(r, "mid")
+	if !h.msWriteGate(w, r, id) {
+		return
+	}
+	m, found := h.msLoad(r.Context(), id, mid)
+	if !found {
+		h.msReply(w, r, id, "Diesen Meilenstein gibt es nicht mehr.", false)
+		return
+	}
+	u := getUser(r)
+	edit := h.mayEditMilestones(r, id)
+	responsible := u != nil && m.ResponsibleID != "" && m.ResponsibleID == u.ID
+	if !edit && !responsible {
+		h.msReply(w, r, id, msNoEdit, false)
+		return
+	}
+	_ = r.ParseForm()
+	act := r.FormValue("act")
+	if (act == "drop" || act == "restore") && !edit {
+		h.msReply(w, r, id, "„Entfällt“ setzt, wer das Projekt bearbeiten darf.", false)
+		return
+	}
+	forecast := m.ForecastISO // ohne Feld „forecast_date“ bleibt die Prognose
+	if r.Form.Has("forecast_date") {
+		var ok bool
+		if forecast, ok = parseMsDate(r.FormValue("forecast_date")); !ok {
+			h.msReply(w, r, id, "Der prognostizierte Termin ist kein gültiges Datum.", false)
+			return
+		}
+	}
+	reachedOn, ok := parseMsDate(r.FormValue("reached_date"))
+	if !ok {
+		h.msReply(w, r, id, "Das Erreichtdatum ist kein gültiges Datum.", false)
+		return
+	}
+	today := msToday()
+	if reachedOn == "" {
+		reachedOn = today
+	}
+	var status, msg string
+	reached := "" // neues Erreichtdatum ("" = leeren)
+	switch act {
+	case "reach":
+		if reachedOn > today {
+			h.msReply(w, r, id, "Erreicht kann nur ein Termin bis heute sein.", false)
+			return
+		}
+		status, reached, msg = msReached, reachedOn, "erreicht am "+isoToDE(reachedOn)
+	case "reopen", "restore":
+		status, msg = msOpen, "wieder geöffnet"
+	case "risk":
+		status, msg = msAtRisk, "in Gefahr"
+	case "open":
+		status, msg = msOpen, "offen"
+	case "drop":
+		status, msg = msDropped, "entfällt"
+	case "forecast":
+		status, reached = m.Stored, m.ReachedISO
+		msg = "Prognose " + dashIfEmpty(isoToDE(forecast))
+	default:
+		h.msReply(w, r, id, "Unbekannte Aktion.", false)
+		return
+	}
+	if act == "reach" || act == "drop" {
+		forecast = m.ForecastISO
+	}
+	if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
+			forecast_date = NULLIF($5, '')::date, updated_at = now()
+		WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id, status, reached, forecast); err != nil {
+		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein status")
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: "+msg, "status", m.State, status, u.ID)
+	h.msReply(w, r, id, "Gespeichert.", true)
+}
+
+// MilestoneMoveWeb: POST /projects/{id}/milestones/{mid}/move – dir = up | down (Reihenfolge tauschen).
+func (h *Handler) MilestoneMoveWeb(w http.ResponseWriter, r *http.Request) {
+	id, mid := chi.URLParam(r, "id"), chi.URLParam(r, "mid")
+	if !h.msWriteGate(w, r, id) {
+		return
+	}
+	if !h.mayEditMilestones(r, id) {
+		h.msReply(w, r, id, msNoEdit, false)
+		return
+	}
+	if _, found := h.msLoad(r.Context(), id, mid); !found {
+		h.msReply(w, r, id, "Diesen Meilenstein gibt es nicht mehr.", false)
+		return
+	}
+	_ = r.ParseForm()
+	up := r.FormValue("dir") == "up"
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	// Reihenfolge eindeutig machen (10, 20, 30 …), dann mit dem Nachbarn tauschen
+	if _, err := tx.Exec(r.Context(), `SELECT 1 FROM projects WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `
+		WITH n AS (SELECT id, row_number() OVER (ORDER BY sort_order, planned_date, created_at, id) * 10 AS rn
+		             FROM project_milestones WHERE project_id = $1::uuid)
+		UPDATE project_milestones m SET sort_order = n.rn FROM n WHERE m.id = n.id`, id); err != nil {
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	cmp, ord := ">", "ASC"
+	if up {
+		cmp, ord = "<", "DESC"
+	}
+	var other string
+	var otherSort, mySort int
+	if err := tx.QueryRow(r.Context(), `SELECT sort_order FROM project_milestones WHERE id = $1::uuid`, mid).Scan(&mySort); err != nil {
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	err = tx.QueryRow(r.Context(), `SELECT id::text, sort_order FROM project_milestones
+		WHERE project_id = $1::uuid AND sort_order `+cmp+` $2 ORDER BY sort_order `+ord+` LIMIT 1`, id, mySort).Scan(&other, &otherSort)
+	if err == nil {
+		if _, err = tx.Exec(r.Context(), `UPDATE project_milestones SET sort_order = CASE WHEN id = $1::uuid THEN $3 ELSE $4 END
+			WHERE id IN ($1::uuid, $2::uuid)`, mid, other, otherSort, mySort); err != nil {
+			h.msReply(w, r, id, database.UserError(err).Error(), false)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	h.msReply(w, r, id, "", true)
+}
+
+// MilestoneDeleteWeb: POST /projects/{id}/milestones/{mid}/delete – endgültig nur projects.admin.
+func (h *Handler) MilestoneDeleteWeb(w http.ResponseWriter, r *http.Request) {
+	id, mid := chi.URLParam(r, "id"), chi.URLParam(r, "mid")
+	if !h.msWriteGate(w, r, id) {
+		return
+	}
+	if !h.mayAdminMilestones(r, id) {
+		h.msReply(w, r, id, "Endgültig löschen darf nur der Bereichsadministrator. Setze den Meilenstein sonst auf „Entfällt“.", false)
+		return
+	}
+	m, found := h.msLoad(r.Context(), id, mid)
+	if !found {
+		h.msReply(w, r, id, "Diesen Meilenstein gibt es nicht mehr.", false)
+		return
+	}
+	if _, err := h.db.Exec(r.Context(), `DELETE FROM project_milestones WHERE id = $1::uuid AND project_id = $2::uuid`, mid, id); err != nil {
+		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein löschen")
+		h.msReply(w, r, id, database.UserError(err).Error(), false)
+		return
+	}
+	h.addHistory(r.Context(), "project", id, "update", "milestone", m.Name, "", "Meilenstein „"+m.Name+"“ gelöscht", getUser(r).ID)
+	h.msReply(w, r, id, "Meilenstein gelöscht.", true)
+}
