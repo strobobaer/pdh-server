@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.215] – 2026-12-16
+
+### Behoben
+
+- SSH-Zugang über Cloudflare: Ein Server mit eingerichtetem Ausfallschutz in der Betriebsart „einzel“ gilt jetzt als Einzelserver; die Karte lässt sich nutzen.
+
+### Sicherheit
+
+- SSH-Zugang über Cloudflare: Der Tunnel (cloudflared) auf dem Server prüft die Access-Anmeldung jetzt zusätzlich selbst, bevor er zum SSH-Dienst weiterleitet.
+- Dafür braucht der API-Token das Recht „Zugriff: Organisationen, Identitätsanbieter und Gruppen – Lesen“; fehlt es, lässt sich der Zugang wie bisher freischalten und die Karte weist darauf hin.
+- Ein beim Update schon offener Zugang bleibt unverändert; die zusätzliche Prüfung kommt nach dem Ausschalten und erneuten Freischalten.
+
 ## [0.82.214] – 2026-12-16
 
 ### Neu
