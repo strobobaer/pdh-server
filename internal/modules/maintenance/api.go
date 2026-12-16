@@ -175,9 +175,16 @@ func (h *Handler) UpdatePlan(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	// Fehlt counter_field_id, bleibt ein Zählerplan ein Zählerplan; "" macht ihn bewusst zum Zeitplan.
+	// Mitgeschickte counter_mode/counter_every gelten, nur fehlende kommen vom Plan.
 	if _, sent := keys["counter_field_id"]; !sent {
 		if p, err := h.svc.GetPlan(r.Context(), id); err == nil && p.Counter() {
-			in.CounterFieldID, in.CounterMode, in.CounterEvery = p.CounterFieldID, p.CounterMode, p.CounterEvery
+			in.CounterFieldID = p.CounterFieldID
+			if _, ok := keys["counter_mode"]; !ok {
+				in.CounterMode = p.CounterMode
+			}
+			if _, ok := keys["counter_every"]; !ok {
+				in.CounterEvery = p.CounterEvery
+			}
 		}
 	}
 	if err := h.svc.UpdatePlan(r.Context(), id, &in, uid(r)); err != nil {

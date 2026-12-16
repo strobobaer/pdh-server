@@ -943,12 +943,12 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 		readingID, err = readings.Write(ctx, tx, readings.Entry{InfraID: measure.InfraID, FieldID: measure.FieldID, Value: value,
 			By: in.UserID, Source: "maintenance", TaskID: in.TaskID, StepID: id, Note: in.Note, Reset: in.MeterReset,
 			ConfirmRise: in.ConfirmRise})
-		var ie *readings.InputError
-		if errors.As(err, &ie) {
-			return nil, inputErr(ie.Msg)
-		}
 		if err != nil {
 			err = hidePrev(ctx, err, in.TaskID, tx)
+			var ie *readings.InputError
+			if errors.As(err, &ie) {
+				return nil, inputErr(ie.Msg)
+			}
 			return nil, err
 		}
 		if value != "" {

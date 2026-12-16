@@ -327,6 +327,22 @@ func TestReadingStationUnderConstruction(t *testing.T) {
 	if got := prev(worker); got != "" {
 		t.Errorf("Vorwert der Station im Bau: %q", got)
 	}
+	// auch die Meldung zum später erfassten Stand nennt ihn nicht
+	e.must(e.h.writeReading(e.ctx, readings.Entry{InfraID: station, FieldID: e.hours, Value: "4800", By: e.user, Source: "manual",
+		MeasuredAt: time.Now().Add(time.Hour)}))
+	ref := ""
+	steps, err := e.h.maint.Steps(e.ctx, task)
+	e.must(err)
+	for _, s := range steps {
+		if s.MeasureFieldID == e.hours && s.StationInfraID == station {
+			ref = s.ID
+		}
+	}
+	_, err = e.h.maint.SaveStepWith(e.h.stepContext(e.req("GET", "/x", worker, nil)), maintenance.StepSave{TaskID: task, StepRef: ref,
+		Value: "4900", UserID: worker, ConfirmRise: true})
+	if err == nil || !strings.Contains(err.Error(), "später erfasster Stand") || strings.Contains(err.Error(), "4800") {
+		t.Errorf("Meldung verrät den Stand: %v", err)
+	}
 }
 
 // Schnittstelle: PUT ohne counter_field_id lässt den Zählerplan einen Zählerplan bleiben; ein
@@ -350,6 +366,16 @@ func TestReadingPlanAPIKeepsCounter(t *testing.T) {
 	if n := e.count(`SELECT COUNT(*) FROM maintenance_plans WHERE id = $1::uuid AND counter_field_id = $2::uuid AND counter_every = 100`,
 		plan, e.hours); n != 1 {
 		t.Error("aus dem Zählerplan wurde ein Zeitplan")
+	}
+
+	// mitgeschicktes counter_every ohne counter_field_id gilt
+	body, err = json.Marshal(map[string]any{"name": "neu " + e.sfx, "infrastructure_id": e.asset, "interval_unit": "month", "interval_count": 2, "counter_every": 250})
+	e.must(err)
+	r = httptest.NewRequest("PUT", "/plans/"+plan, strings.NewReader(string(body)))
+	w = httptest.NewRecorder()
+	rt.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), middleware.UserIDKey, e.user)))
+	if n := e.count(`SELECT COUNT(*) FROM maintenance_plans WHERE id = $1::uuid AND counter_field_id = $2::uuid AND counter_every = 250`, plan, e.hours); w.Code != http.StatusOK || n != 1 {
+		t.Errorf("counter_every verworfen: %d %s", w.Code, w.Body.String())
 	}
 
 	every := 10.0

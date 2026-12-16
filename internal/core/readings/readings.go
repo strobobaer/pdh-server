@@ -46,7 +46,11 @@ type Querier interface {
 }
 
 // InputError: Fehler zum Anzeigen (Eingabe).
-type InputError struct{ Msg string }
+type InputError struct {
+	Msg string
+	// InfraID/Hidden: Msg nennt einen Stand dieser Anlage; wer ihn nicht sehen darf, bekommt Hidden.
+	InfraID, Hidden string
+}
 
 func (e *InputError) Error() string { return e.Msg }
 
@@ -563,7 +567,8 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 			return "", err
 		}
 		if err == nil && !nReset && *num > nn {
-			return "", inputf("%s: %s ist größer als ein später erfasster Stand (%s).", c.Name, withUnit(*num, c.Unit), withUnit(nn, c.Unit))
+			return "", &InputError{InfraID: e.InfraID, Hidden: fmt.Sprintf("%s: %s ist größer als ein später erfasster Stand.", c.Name, withUnit(*num, c.Unit)),
+				Msg: fmt.Sprintf("%s: %s ist größer als ein später erfasster Stand (%s).", c.Name, withUnit(*num, c.Unit), withUnit(nn, c.Unit))}
 		}
 	}
 	inRange := InRange(c, value, num)

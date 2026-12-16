@@ -276,8 +276,11 @@ func prevHidden(ctx context.Context, infraID string, station bool) bool {
 func hidePrev(ctx context.Context, err error, taskID string, q readings.Querier) error {
 	var lower *readings.LowerError
 	var rise *readings.RiseError
+	var later *readings.InputError
 	var infra string
 	switch {
+	case errors.As(err, &later) && later.Hidden != "":
+		infra = later.InfraID
 	case errors.As(err, &lower):
 		infra = lower.InfraID
 	case errors.As(err, &rise):
@@ -292,6 +295,9 @@ func hidePrev(ctx context.Context, err error, taskID string, q readings.Querier)
 	}
 	if !prevHidden(ctx, infra, station) {
 		return err
+	}
+	if later != nil {
+		return &readings.InputError{Msg: later.Hidden}
 	}
 	if lower != nil {
 		return &readings.LowerError{InfraID: infra, Msg: "Der Wert ist kleiner als der letzte Stand. Zähler getauscht oder zurückgesetzt?"}
