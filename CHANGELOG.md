@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.213] – 2026-12-16
+
+### Neu
+
+- Erstinstallation mit Dialogen (`scripts/pdh-erstinstallation.sh`): prüft die Voraussetzungen, fragt Rolle und Einstellungen ab und richtet einen einzelnen Server, den ersten oder zweiten Server eines Verbunds oder den Zeugen ein.
+
+### Behoben
+
+- Große Datensicherungen brechen beim Herunter- und Hochladen nicht mehr nach 15 bzw. 120 Sekunden ab.
+
 ## [0.82.212] – 2026-12-16
 
 ### Neu

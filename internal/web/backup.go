@@ -1224,6 +1224,15 @@ func (h *Handler) backupRunFile(ctx context.Context, id string) (string, string,
 	return name, p, err
 }
 
+// noTransferDeadline hebt die Fristen des Servers (15 s Lesen, 120 s
+// Schreiben) für das Übertragen großer Sicherungsdateien auf. Erst nach der
+// Rechteprüfung aufrufen.
+func noTransferDeadline(w http.ResponseWriter) {
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Time{})
+	_ = rc.SetWriteDeadline(time.Time{})
+}
+
 // BackupDownloadWeb: GET /admin/backup/files/{id}
 func (h *Handler) BackupDownloadWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canBackup(r) {
@@ -1235,6 +1244,7 @@ func (h *Handler) BackupDownloadWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	noTransferDeadline(w)
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	http.ServeFile(w, r, p)
@@ -1265,6 +1275,7 @@ func (h *Handler) BackupUploadWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
+	noTransferDeadline(w)
 	err := func() error {
 		mr, err := r.MultipartReader()
 		if err != nil {
