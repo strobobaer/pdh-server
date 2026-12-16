@@ -140,11 +140,35 @@ install_default_apps() {
       warn "--apps: '${app}' is not an app id (lower-case letters, digits, _), skipped."
       continue
     fi
+    if [[ "${app}" == pdh ]]; then
+      install_pdh_app "${dir}" "$(dirname -- "${BASH_SOURCE[0]:-$0}")/../nextcloud-app/pdh"
+      continue
+    fi
     if nc_occ "${dir}" app:install "${app}" || nc_occ "${dir}" app:enable "${app}"; then
       continue
     fi
     warn "App '${app}' could not be installed. Later: sudo -u www-data php ${dir}/occ app:install ${app}"
   done
+}
+
+# Our own app "pdh" is in no app store: copy it from the repository.
+# $1 = Nextcloud dir, $2 = source folder
+install_pdh_app() {
+  local dir="$1" src="$2"
+  if [[ ! -f "${src}/appinfo/info.xml" ]]; then
+    warn "App 'pdh' not found in ${src}, skipped."
+    return 0
+  fi
+  if ! { mkdir -p "${dir}/apps/pdh" && cp -a "${src}/." "${dir}/apps/pdh/" && chown -R www-data:www-data "${dir}/apps/pdh"; }; then
+    warn "App 'pdh' could not be copied to ${dir}/apps/pdh."
+    return 0
+  fi
+  nc_occ "${dir}" app:enable pdh && return 0
+  if nc_occ "${dir}" app:enable --force pdh; then
+    warn "App 'pdh' is not released for this Nextcloud version, enabled anyway. Please check the PDH page in Nextcloud."
+    return 0
+  fi
+  warn "App 'pdh' could not be enabled. Later: sudo -u www-data php ${dir}/occ app:enable pdh"
 }
 
 # occ of the Nextcloud in $1 as www-data.

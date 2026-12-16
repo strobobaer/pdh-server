@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.214] – 2026-12-16
+
+### Neu
+
+- Die Erstinstallation richtet auf Wunsch auch die eigene Nextcloud-App „PDH“ ein: bei „Nextcloud-Apps“ die Kennung `pdh` eintragen.
+
 ## [0.82.213] – 2026-12-16
 
 ### Neu
