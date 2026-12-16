@@ -33,11 +33,11 @@ SRC_DEFAULT="/opt/pdh-setup-src"
 STORE="${PDH_ERST_CONF:-/etc/pdh/erstinstallation.conf}"
 OS_RELEASE="${PDH_OS_RELEASE:-/etc/os-release}"
 OPTIONAL="nginx docker grafana nextcloud n8n pgadmin code-server esphome"
-KEYS="rolle rechnername zeitzone teile pdh_domain nextcloud_domain nextcloud_daten pgadmin_email proxy"
+KEYS="rolle rechnername zeitzone teile pdh_domain nextcloud_domain nextcloud_daten nextcloud_apps pgadmin_email proxy"
 TITLE="PDH – Erstinstallation"
 
 rolle=einzel rechnername="" zeitzone="Europe/Berlin" teile="$OPTIONAL"
-pdh_domain="" nextcloud_domain="" nextcloud_daten="/var/ncdata"
+pdh_domain="" nextcloud_domain="" nextcloud_daten="/var/ncdata" nextcloud_apps="calendar contacts deck"
 pgadmin_email="admin@example.com" proxy=""
 
 ANSWERS="" YES=0 PLAN=0 CHECK_ONLY=0 CODE="${PDH_HA_JOIN:-}"
@@ -78,6 +78,8 @@ validate() {
   [[ -z "$pdh_domain" || "$pdh_domain" =~ ^[A-Za-z0-9.-]+$ ]] || die "Ungültige PDH-Adresse: $pdh_domain"
   [[ -z "$nextcloud_domain" || "$nextcloud_domain" =~ ^[A-Za-z0-9.-]+$ ]] || die "Ungültige Nextcloud-Adresse: $nextcloud_domain"
   [[ "$nextcloud_daten" =~ ^/[^[:space:]\'\"]*$ ]] || die "Der Nextcloud-Datenordner braucht einen Pfad ohne Leerzeichen."
+  nextcloud_apps="${nextcloud_apps//,/ }"
+  for c in $nextcloud_apps; do [[ "$c" =~ ^[a-z0-9_]+$ ]] || die "Ungültige Nextcloud-App: $c (nur die Kennung, z. B. calendar)"; done
   [[ "$pgadmin_email" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || die "Ungültige E-Mail-Adresse: $pgadmin_email"
   [[ -z "$proxy" || "$proxy" =~ ^https?://[^[:space:]\'\"]+$ ]] || die "Ungültiger Proxy (http://…): $proxy"
 }
@@ -193,6 +195,7 @@ System, Firewall, Datenbank und PDH kommen immer." 20 76 8 "${list[@]}")" || can
     if [[ " $teile " == *" nextcloud "* ]]; then
       ask nextcloud_domain "Adresse der Nextcloud (leer = IP dieses Servers):"
       ask nextcloud_daten "Datenordner der Nextcloud:"
+      ask nextcloud_apps "Nextcloud-Apps (Kennungen, mit Leerzeichen), z. B. calendar contacts deck user_oidc:"
     fi
     [[ " $teile " != *" pgadmin "* ]] || ask pgadmin_email "E-Mail für die Anmeldung an pgAdmin:"
   elif [[ -z "$CODE" ]] && (( ! PLAN )); then
@@ -215,6 +218,7 @@ build_command() {
       if [[ " $teile " == *" nextcloud "* ]]; then
         [[ -z "$nextcloud_domain" ]] || CMD+=(--nextcloud-domain "$nextcloud_domain")
         CMD+=(--nextcloud-data "$nextcloud_daten")
+        [[ -z "$nextcloud_apps" ]] || CMD+=(--nextcloud-apps "${nextcloud_apps// /,}")
       fi
       [[ " $teile " != *" pgadmin "* ]] || CMD+=(--pgadmin-email "$pgadmin_email")
       [[ -z "$proxy" ]] || CMD+=(--proxy "$proxy")
@@ -231,7 +235,10 @@ summary() {
   [[ -z "$proxy" ]] || printf 'Proxy:        %s\n' "$(hide_proxy <<<"$proxy")"
   if [[ "$rolle" == einzel || "$rolle" == erster ]]; then
     printf 'Zusätzlich:   %s\nPDH-Adresse:  %s\n' "${teile:-nichts}" "${pdh_domain:-IP-Adresse}"
-    [[ " $teile " != *" nextcloud "* ]] || printf 'Nextcloud:    %s, Daten in %s\n' "${nextcloud_domain:-IP-Adresse}" "$nextcloud_daten"
+    if [[ " $teile " == *" nextcloud "* ]]; then
+      printf 'Nextcloud:    %s, Daten in %s\n' "${nextcloud_domain:-IP-Adresse}" "$nextcloud_daten"
+      printf 'Apps:         %s\n' "${nextcloud_apps:-keine}"
+    fi
   fi
 }
 

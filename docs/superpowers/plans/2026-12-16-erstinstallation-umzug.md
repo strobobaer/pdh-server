@@ -27,6 +27,16 @@ Netzlaufwerk für die Sicherung auf einem anderen Gerät.
 Nextcloud enthält nach Angabe des Anwenders nur Daten aus dem PDH. Sie wird
 **neu eingerichtet, nicht umgezogen**.
 
+**Apps:** Vorher auf 202 die Liste holen und im Assistenten bei
+„Nextcloud-Apps“ eintragen (ohne Angabe nur `calendar contacts deck`):
+
+```bash
+sudo -u www-data php /var/www/nextcloud/occ app:list
+```
+
+Die Einstellungen der Apps (z. B. Microsoft-Anmeldung `user_oidc`, externe
+Speicher) ziehen nicht mit und werden neu eingerichtet.
+
 ## 3. Installation
 
 ```bash
