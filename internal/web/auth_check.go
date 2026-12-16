@@ -170,10 +170,18 @@ func (h *Handler) checkPasswordAt(r *http.Request, identifier, password, method 
 }
 
 // checkCurrentPassword prüft das aktuelle Passwort der angemeldeten Person (Mein Konto). Ein Konto
-// ohne Passwort hat nichts zu prüfen und setzt ein erstes.
+// ohne Passwort hat nichts zu prüfen und setzt ein erstes – aber nur aus einer frischen Sitzung mit Kennwort
+// oder SSO (sso_reauth.go), nie aus Karte, Kurzsitzung, Terminal oder gemerktem Gerät.
 func (h *Handler) checkCurrentPassword(r *http.Request, u *users.User, current string) authOutcome {
-	if u == nil || u.PasswordHash == "" {
+	if u != nil && u.PasswordHash == "" {
+		if !h.freshLogin(r, u) {
+			authLog(r, false, "passwort-aendern", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "erstes kennwort nur aus frischer sitzung")
+			return authOutcome{Origin: h.requestOrigin(r), Kind: authPlace, Msg: msgFreshLogin, Reason: "keine frische sitzung"}
+		}
 		return authOutcome{User: u, Origin: h.requestOrigin(r), OK: true}
+	}
+	if u == nil {
+		return authOutcome{Origin: h.requestOrigin(r), Kind: authBad, Msg: msgAuthBad}
 	}
 	return h.verifyPassword(r, "", current, "passwort-aendern", func(context.Context) *users.User { return u }, nil)
 }

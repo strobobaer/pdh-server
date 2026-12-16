@@ -522,6 +522,7 @@ func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		authLog(r, true, "sso-bindung", ssoLoginLabel(p, claims), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "sso-bindung angelegt ("+res.Via+")")
+		h.ssoNotifyPerson(ctx, user.ID, ssoNoticeBound(p.Label))
 	}
 	if h.mirrorLoginRefused(w, r, user, "sso", ssoLoginLabel(p, claims)) {
 		return
@@ -762,26 +763,28 @@ func (h *Handler) ssoResolve(ctx context.Context, p ssoProvider, c *ssoClaims, m
 			return ssoResolution{Code: code, Reason: why, Count: code == "nokonto"}
 		}
 		upn, _ := ssoNormEmail(g.UPN)
-		rows, err = h.db.Query(ctx, `SELECT id::text, user_id::text FROM sso_expected
-			WHERE provider_id = $1::uuid AND ((kind = 'oid' AND value = $2) OR (kind = 'upn' AND value = $3 AND $3 <> '')) LIMIT 3`,
-			p.ID, strings.ToLower(c.Oid), upn)
+		rows, err = h.db.Query(ctx, `SELECT id::text, user_id::text, coalesce(created_by::text, '') FROM sso_expected
+			WHERE provider_id = $1::uuid AND ((kind = 'oid' AND value = $2) OR (kind = 'upn' AND value = $3 AND $3 <> ''))
+			AND created_at >= now() - $4::interval LIMIT 3`,
+			p.ID, strings.ToLower(c.Oid), upn, ssoExpectedTTLSQL)
 	} else {
 		mail := ""
 		if c.EmailVerified { // nur eine vom Anbieter bestätigte E-Mail zählt
 			mail, _ = ssoNormEmail(c.Email)
 		}
-		rows, err = h.db.Query(ctx, `SELECT id::text, user_id::text FROM sso_expected
-			WHERE provider_id = $1::uuid AND ((kind = 'sub' AND value = $2) OR (kind = 'email' AND value = $3 AND $3 <> '')) LIMIT 3`,
-			p.ID, c.Subject, mail)
+		rows, err = h.db.Query(ctx, `SELECT id::text, user_id::text, coalesce(created_by::text, '') FROM sso_expected
+			WHERE provider_id = $1::uuid AND ((kind = 'sub' AND value = $2) OR (kind = 'email' AND value = $3 AND $3 <> ''))
+			AND created_at >= now() - $4::interval LIMIT 3`,
+			p.ID, c.Subject, mail, ssoExpectedTTLSQL)
 	}
 	if err != nil {
 		return ssoResolution{Code: "fehler", Reason: "vormerkungen nicht lesbar"}
 	}
-	type cand struct{ id, user string }
+	type cand struct{ id, user, by string }
 	var cands []cand
 	for rows.Next() {
 		var cd cand
-		if rows.Scan(&cd.id, &cd.user) == nil {
+		if rows.Scan(&cd.id, &cd.user, &cd.by) == nil {
 			cands = append(cands, cd)
 		}
 	}
@@ -794,8 +797,19 @@ func (h *Handler) ssoResolve(ctx context.Context, p ssoProvider, c *ssoClaims, m
 		return ssoResolution{Code: "nokonto", Reason: why, Count: true,
 			Note: "Für diese Identität ist keine Kennung vorgemerkt – ein Administrator trägt sie am Benutzer ein, oder die Person verbindet sich unter Mein Konto selbst."}
 	}
+	// Beim Verbrauch neu prüfen: Hat die Person, die vorgemerkt hat, noch „Anmeldung per SSO einrichten“ (überall)
+	// und steht sie im Rang noch über dem Konto? Sonst gilt die Vormerkung nicht (und wird entfernt).
+	if why := h.ssoExpectedCreatorProblem(ctx, cands[0].by, cands[0].user); why != "" {
+		if _, err := h.db.Exec(ctx, `DELETE FROM sso_expected WHERE id = $1::uuid`, cands[0].id); err != nil {
+			componentLog("sso").Error().Err(err).Msg("sso: ungültige vormerkung entfernen")
+		}
+		return ssoResolution{Code: "nokonto", Reason: "vormerkung ungültig: " + why, Count: true,
+			Note: "Die Vormerkung gilt nicht mehr (die Person, die sie angelegt hat, darf das nicht mehr). Bitte neu vormerken lassen."}
+	}
 	var n int // noch keine Bindung dieses Kontos an diesen Anbieter
-	_ = h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid AND user_id = $2::uuid`, p.ID, cands[0].user).Scan(&n)
+	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE provider_id = $1::uuid AND user_id = $2::uuid`, p.ID, cands[0].user).Scan(&n); err != nil {
+		return ssoResolution{Code: "fehler", Reason: "bindung nicht lesbar"}
+	}
 	if n > 0 {
 		return ssoResolution{Code: "bindung", Reason: "konto schon an andere identität gebunden", Count: true}
 	}
@@ -990,5 +1004,6 @@ func (h *Handler) ssoLinkDone(w http.ResponseWriter, r *http.Request, p ssoProvi
 		return
 	}
 	authLog(r, true, "sso-bindung", ssoLoginLabel(p, c), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "sso-bindung angelegt (self)")
+	h.ssoNotifyPerson(r.Context(), user.ID, ssoNoticeBound(p.Label))
 	http.Redirect(w, r, "/account?sso=verbunden", http.StatusFound)
 }

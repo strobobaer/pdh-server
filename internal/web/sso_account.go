@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/users"
 )
 
 // ssoAccountRow: eine Zeile der Karte „Anmeldung per SSO“ – ein Anbieter mit oder ohne Bindung der Person.
@@ -74,6 +76,7 @@ func (h *Handler) ssoAccountRows(ctx context.Context, uid string) []ssoAccountRo
 }
 
 // SSOAccountLink: POST /account/sso/link – das eigene Konto mit dem Anbieter verbinden (nur für sich selbst).
+// Nur aus einer frischen Sitzung mit Kennwort oder SSO oder nach erneuter Kennworteingabe (sso_reauth.go).
 func (h *Handler) SSOAccountLink(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	if foreignSite(r) || u == nil || u.ID == "" || u.IsSystemUser {
@@ -85,10 +88,14 @@ func (h *Handler) SSOAccountLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
+	if !h.ssoReauth(r, u) {
+		http.Redirect(w, r, "/account?sso=bestaetigen", http.StatusSeeOther)
+		return
+	}
 	h.ssoBegin(w, r, r.FormValue("provider"), "link", u.ID, "")
 }
 
-// SSOAccountUnlink: POST /account/sso/unlink – die eigene Bindung lösen.
+// SSOAccountUnlink: POST /account/sso/unlink – die eigene Bindung lösen (Bestätigung wie beim Verbinden).
 func (h *Handler) SSOAccountUnlink(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	if foreignSite(r) || u == nil || u.ID == "" {
@@ -100,8 +107,12 @@ func (h *Handler) SSOAccountUnlink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
+	if !h.ssoReauth(r, u) {
+		http.Redirect(w, r, "/account?sso=bestaetigen", http.StatusSeeOther)
+		return
+	}
 	code := "entbunden"
-	switch h.ssoUnbind(r, u.ID, r.FormValue("provider"), u.ID) {
+	switch h.ssoUnbind(r, u.ID, r.FormValue("provider"), u) {
 	case ssoUnbindLast:
 		code = "letzte"
 	case ssoUnbindNone:
@@ -119,7 +130,7 @@ const (
 
 // ssoUnbind löst die Bindung. Unter der Sperre der Inhaber (sso_holders.go) wird vorher geprüft, dass bei „Nur SSO“
 // danach noch jemand mit dem Recht „Anmeldung per SSO einrichten“ hereinkommt.
-func (h *Handler) ssoUnbind(r *http.Request, userID, providerID, actor string) int {
+func (h *Handler) ssoUnbind(r *http.Request, userID, providerID string, actor *users.User) int {
 	if !ssoGUIDRe.MatchString(providerID) {
 		return ssoUnbindNone
 	}
@@ -136,12 +147,22 @@ func (h *Handler) ssoUnbind(r *http.Request, userID, providerID, actor string) i
 	if err != nil || tag.RowsAffected() == 0 {
 		return ssoUnbindNone
 	}
-	authLog(r, true, "sso-bindung", providerID, userID, "", fmt.Sprintf("bindung gelöst durch %s", actor))
+	actorID := ""
+	if actor != nil {
+		actorID = actor.ID
+	}
+	authLog(r, true, "sso-bindung", providerID, userID, "", fmt.Sprintf("bindung gelöst durch %s", actorID))
+	label := providerID
+	if p, err := h.ssoProviderByID(ctx, providerID); err == nil {
+		label = p.Label
+	}
+	h.ssoNotifyPerson(ctx, userID, ssoNoticeUnbound(label, ssoActorName(actor)))
 	return ssoUnbindDone
 }
 
-// SSOUserUnlink: POST /users/{id}/sso/unlink – Bindung einer anderen Person lösen: mit dem Recht „Anmeldung per SSO
-// einrichten“ (überall) oder wer das Konto verwalten darf (Rang über dem Konto, wie mayGrant).
+// SSOUserUnlink: POST /users/{id}/sso/unlink – Bindung lösen. Die eigene: mit Bestätigung wie unter „Mein Konto“.
+// Die einer anderen Person: wer das Konto verwalten darf oder „Anmeldung per SSO einrichten“ (überall) hat – in
+// beiden Fällen nur bei niedrigerem Rang (wie mayManageAccount).
 func (h *Handler) SSOUserUnlink(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	target, err := h.users.GetByID(r.Context(), id)
@@ -150,7 +171,7 @@ func (h *Handler) SSOUserUnlink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _, manage, self := h.userAccess(r, id, string(target.Role))
-	if !self && !manage && !h.ssoAdminAll(r) {
+	if !self && !manage && !(h.ssoAdminAll(r) && h.ssoMayActOn(r, target)) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -159,8 +180,12 @@ func (h *Handler) SSOUserUnlink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
+	if self && !h.ssoReauth(r, target) {
+		http.Redirect(w, r, "/users/"+id+"?msg="+url.QueryEscape(ssoAdminMsgs["reauth"])+"#user-sso", http.StatusSeeOther)
+		return
+	}
 	msg := "Bindung gelöst."
-	switch h.ssoUnbind(r, id, r.FormValue("provider"), getUser(r).ID) {
+	switch h.ssoUnbind(r, id, r.FormValue("provider"), getUser(r)) {
 	case ssoUnbindNone:
 		msg = "Keine Bindung gefunden."
 	case ssoUnbindLast:
@@ -183,8 +208,18 @@ func (h *Handler) ssoUserCard(r *http.Request, d *UserDetailData, u string, mana
 		}
 	}
 	d.SSORows = bound
-	d.SSOCanExempt = h.ssoAdminAll(r)
-	d.SSOCanUnlink = manage || d.SSOCanExempt
+	self := getUser(r).ID == u
+	outranks := self
+	if !self {
+		if t, err := h.userByID(ctx, u); err == nil && t != nil {
+			outranks = h.ssoMayActOn(r, t)
+		}
+	}
+	// Ausnahme setzen und fremde Bindungen lösen nur bei niedrigerem Rang (wie mayManageAccount)
+	d.SSOCanExempt = h.ssoAdminAll(r) && outranks
+	d.SSOCanUnlink = manage || self || d.SSOCanExempt
+	d.SSOSelf = self
+	d.SSOFresh = h.freshLogin(r, getUser(r))
 	d.SSOExempt = h.ssoExempt(ctx, u)
 	d.SSOOnly = h.ssoOnlyFlag(ctx)
 	d.ShowSSO = len(bound) > 0 || d.SSOCanExempt || d.SSOOnly
@@ -220,7 +255,8 @@ func (h *Handler) ssoExpectRows(ctx context.Context, uid string, bound []ssoAcco
 		isBound[b.ProviderID] = true
 	}
 	have := map[string][2]string{}
-	if rows, err := h.db.Query(ctx, `SELECT provider_id::text, kind, value FROM sso_expected WHERE user_id = $1::uuid`, uid); err == nil {
+	if rows, err := h.db.Query(ctx, `SELECT provider_id::text, kind, value FROM sso_expected WHERE user_id = $1::uuid
+		AND created_at >= now() - $2::interval`, uid, ssoExpectedTTLSQL); err == nil {
 		for rows.Next() {
 			var pid, k, v string
 			if rows.Scan(&pid, &k, &v) == nil {
@@ -285,6 +321,16 @@ func (h *Handler) SSOUserExpected(w http.ResponseWriter, r *http.Request) {
 		back("expdel")
 		return
 	}
+	// Eine Vormerkung öffnet einen Anmeldeweg: wie Verbinden nur mit Bestätigung (frische Sitzung oder Kennwort).
+	if !h.ssoReauth(r, getUser(r)) {
+		back("reauth")
+		return
+	}
+	// Abgelaufene Vormerkungen (ssoExpectedTTL) gelten nicht mehr und blockieren keine Kennung.
+	if _, err := h.db.Exec(ctx, `DELETE FROM sso_expected WHERE created_at < now() - $1::interval`, ssoExpectedTTLSQL); err != nil {
+		back("invalid")
+		return
+	}
 	kind := r.FormValue("kind")
 	allowed := false
 	for _, k := range ssoExpectedKinds(p) {
@@ -345,6 +391,8 @@ func (h *Handler) ssoAccountMessage(r *http.Request) string {
 		return "Keine Bindung gefunden."
 	case "letzte":
 		return ssoAdminMsgs["lastexempt"]
+	case "bestaetigen":
+		return ssoAdminMsgs["reauth"]
 	case "":
 		return ""
 	default:

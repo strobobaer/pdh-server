@@ -197,13 +197,33 @@ func TestSSOSystemUserAndLastHolder(t *testing.T) {
 			t.Errorf("%s: Inhaber nicht abgezogen (%d → %d)", name, before, after)
 		}
 	}
-	// Eine Bindung an einen eingeschalteten Anbieter macht ihn auch ohne Ausnahme anmeldbar; fällt der Anbieter weg, nicht mehr.
+	// Eine Bindung an einen angebotenen Anbieter macht ihn auch ohne Ausnahme anmeldbar (Login); fällt der Anbieter
+	// weg, nicht mehr. Als Notzugang (Break) zählt eine Bindung nie – fiele der Anbieter aus, käme niemand mehr hinein.
 	s.exec(`INSERT INTO sso_identities (provider_id, issuer, subject, user_id, bound_via) SELECT id, issuer, 'u-last-'||$2, $1::uuid, 'self' FROM sso_providers WHERE id = $3::uuid`, uid, s.sfx, s.pid)
-	if a, b := s.h.ssoHoldersAfter(s.ctx, ssoMod{NotExempt: uid}), s.h.ssoHoldersAfter(s.ctx, ssoMod{NotExempt: uid, DropProv: s.pid}); a != b+1 {
+	if a, b := s.h.ssoHolderCounts(s.ctx, ssoMod{NotExempt: uid}).Login, s.h.ssoHolderCounts(s.ctx, ssoMod{NotExempt: uid, DropProv: s.pid}).Login; a != b+1 {
 		t.Errorf("Bindung zählt nicht oder fällt mit dem Anbieter nicht weg: %d / %d", a, b)
 	}
-	if a, b := s.h.ssoHoldersAfter(s.ctx, ssoMod{NotExempt: uid}), s.h.ssoHoldersAfter(s.ctx, ssoMod{NotExempt: uid, Unbind: uid, UnbindProv: s.pid}); a != b+1 {
+	if a, b := s.h.ssoHolderCounts(s.ctx, ssoMod{NotExempt: uid}).Login, s.h.ssoHolderCounts(s.ctx, ssoMod{NotExempt: uid, Unbind: uid, UnbindProv: s.pid}).Login; a != b+1 {
 		t.Errorf("Lösen der Bindung nicht abgezogen: %d / %d", a, b)
+	}
+	if a, b := s.h.ssoHoldersAfter(s.ctx, ssoMod{}), s.h.ssoHoldersAfter(s.ctx, ssoMod{NotExempt: uid}); a != b+1 {
+		t.Errorf("Bindung zählt als Notzugang: %d / %d", a, b)
+	}
+	// Ohne Kennwort ist eine Ausnahme kein Notzugang.
+	if a, b := s.h.ssoHoldersAfter(s.ctx, ssoMod{}), func() int {
+		s.exec(`UPDATE users SET password_hash = '' WHERE id = $1::uuid`, uid)
+		defer s.exec(`UPDATE users SET password_hash = 'x' WHERE id = $1::uuid`, uid)
+		return s.h.ssoHoldersAfter(s.ctx, ssoMod{})
+	}(); a != b+1 {
+		t.Errorf("Ausnahme ohne Kennwort zählt als Notzugang: %d / %d", a, b)
+	}
+	// Ein abgeschalteter Anbieter wird nicht angeboten – seine Bindung zählt nicht als anmeldbar.
+	if a, b := s.h.ssoHolderCounts(s.ctx, ssoMod{NotExempt: uid}).Login, func() int {
+		s.exec(`UPDATE sso_providers SET enabled = false WHERE id = $1::uuid`, s.pid)
+		defer s.exec(`UPDATE sso_providers SET enabled = true WHERE id = $1::uuid`, s.pid)
+		return s.h.ssoHolderCounts(s.ctx, ssoMod{NotExempt: uid}).Login
+	}(); a != b+1 {
+		t.Errorf("Bindung an einen nicht angebotenen Anbieter zählt: %d / %d", a, b)
 	}
 	// Bleibt niemand, lehnt der Wächter mit 409 ab – nur prüfbar, wenn das Testkonto der einzige Inhaber ist.
 	if before == 1 {

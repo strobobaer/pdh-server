@@ -114,33 +114,42 @@ func (h *Handler) apiUserRegister(r *http.Request, in *users.CreateUserInput) (i
 }
 
 // apiUserDeactivate: nur mit „Benutzer verwalten“ und nur Konten mit niedrigerem Rang. Die geprüfte
-// Rolle geht mit ins Schreiben (users.ErrRoleChanged).
-func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, int, string) {
+// Rolle geht mit ins Schreiben (users.ErrRoleChanged). Bei Erfolg hält release die Sperre der SSO-Inhaber
+// (sso_holders.go), bis das Deaktivieren geschrieben ist – Prüfung und Änderung unter derselben Sperre.
+func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, func(), int, string) {
 	req, code, msg := h.apiReq(r, apiNoPerm)
 	if code != 0 {
-		return "", code, msg
+		return "", nil, code, msg
 	}
 	if !h.canManageUsers(req) {
-		return "", http.StatusForbidden, apiNoPerm
+		return "", nil, http.StatusForbidden, apiNoPerm
 	}
 	if !bareUUIDRe.MatchString(id) {
-		return "", http.StatusNotFound, "benutzer nicht gefunden"
+		return "", nil, http.StatusNotFound, "benutzer nicht gefunden"
 	}
 	target, err := h.userByID(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", http.StatusNotFound, "benutzer nicht gefunden"
+		return "", nil, http.StatusNotFound, "benutzer nicht gefunden"
 	}
 	if err != nil || target == nil {
 		componentLog("rechte").Error().Err(err).Msg("konto zum deaktivieren laden")
-		return "", http.StatusInternalServerError, "benutzer nicht lesbar"
+		return "", nil, http.StatusInternalServerError, "benutzer nicht lesbar"
 	}
 	if !h.outranksRole(req, string(target.Role)) {
-		return "", http.StatusForbidden, "keine berechtigung, diesen benutzer zu deaktivieren"
+		return "", nil, http.StatusForbidden, "keine berechtigung, diesen benutzer zu deaktivieren"
 	}
-	if !h.ssoHolderAllows(r.Context(), ssoMod{DropUser: id}) { // „Nur SSO“: der letzte anmeldbare Inhaber bleibt aktiv
-		return "", http.StatusConflict, ssoAdminMsgs["lastexempt"]
+	if h.db == nil {
+		return target.Role, func() {}, 0, ""
 	}
-	return target.Role, 0, ""
+	release, err := h.holdSSOHolders(r.Context())
+	if err != nil {
+		return "", nil, http.StatusServiceUnavailable, "bitte noch einmal versuchen"
+	}
+	if !h.ssoHoldersOK(r.Context(), ssoMod{DropUser: id}) { // „Nur SSO“: der letzte Notzugang bleibt aktiv
+		release()
+		return "", nil, http.StatusConflict, ssoAdminMsgs["lastexempt"]
+	}
+	return target.Role, release, 0, ""
 }
 
 // ── Infrastruktur, Zeiten, Anhänge ──

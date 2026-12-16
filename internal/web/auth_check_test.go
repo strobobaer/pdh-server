@@ -336,10 +336,10 @@ func TestCheckCurrentPassword(t *testing.T) {
 	if out := h.checkCurrentPassword(insideReq("10.10.20.5"), u, "falsch"); out.OK || out.Msg != msgAuthBad {
 		t.Fatalf("falsch: %+v", out)
 	}
-	// Konto ohne Passwort: nichts zu prüfen, zählt nicht
+	// Konto ohne Passwort: ein erstes Kennwort nur aus einer frischen Sitzung (sso_reauth.go) – ohne Sitzung abgelehnt
 	none := &users.User{ID: "u-leer"}
-	if out := h.checkCurrentPassword(insideReq("10.10.20.5"), none, ""); !out.OK {
-		t.Fatalf("ohne Passwort: %+v", out)
+	if out := h.checkCurrentPassword(insideReq("10.10.20.5"), none, ""); out.OK || !out.Place() {
+		t.Fatalf("ohne Passwort, ohne frische Sitzung: %+v", out)
 	}
 	for i := 0; i < 5; i++ {
 		h.checkCurrentPassword(outsideReq("203.0.113.7"), u, "falsch")

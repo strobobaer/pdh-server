@@ -1,9 +1,11 @@
 package web
 
-// Schutz vor dem Aussperren bei „Nur SSO“ (Korrekturrunde 2, Muss 2): Jede Änderung, die das Recht system.sso
-// (überall) oder die Anmeldefähigkeit eines Inhabers wegnehmen kann, wird vorher gegen den Stand NACH der Änderung
-// geprüft. Es zählt nicht „genau ein Inhaber“, sondern die Zahl der anmeldbaren Inhaber danach:
-// aktiv, kein Systembenutzer, system.sso überall, und (ausgenommen mit Kennwort-Hash oder per SSO verbunden).
+// Schutz vor dem Aussperren bei „Nur SSO“ (Korrekturrunde 2, Muss 2; Sicherheitsprüfung Punkt 3): Jede Änderung,
+// die das Recht system.sso (überall) oder die Anmeldefähigkeit eines Inhabers wegnehmen kann, wird vorher gegen den
+// Stand NACH der Änderung geprüft. Bei „Nur SSO“ muss danach immer mindestens ein Notzugang bleiben: aktiv, kein
+// Systembenutzer, system.sso überall, Ausnahme von „Nur SSO“ UND ein Kennwort. Eine Bindung allein reicht dafür
+// nicht – fällt der Anbieter aus, käme sonst niemand mehr an die Einstellungen. Als „per SSO anmeldbar“ (Login)
+// zählen nur Bindungen an Anbieter, die wirklich angeboten werden (eingeschaltet, vollständig, geprüft).
 // Prüfung und Änderung laufen unter einer gemeinsamen Sitzungssperre (pg_advisory_lock), damit zwei gleichzeitige
 // Änderungen nicht beide „es bleibt noch einer“ sehen.
 
@@ -61,15 +63,37 @@ func ssoHoldsAll(ovSSO, ovAdm string, roleSSO, roleAdm bool) bool {
 	return false
 }
 
-// ssoHoldersAfter zählt die anmeldbaren Inhaber nach der Änderung mod. Bei einem Lesefehler: -1 (gilt als „keiner“).
+// ssoHolderCount: Inhaber von system.sso (überall) nach einer Änderung.
+type ssoHolderCount struct {
+	Break int // Notzugang: Ausnahme von „Nur SSO“ mit Kennwort
+	Login int // anmeldbar: Notzugang oder an einen angebotenen Anbieter gebunden
+}
+
+// ssoHoldersAfter zählt die Notzugänge nach der Änderung mod. Bei einem Lesefehler: -1 (gilt als „keiner“).
 func (h *Handler) ssoHoldersAfter(ctx context.Context, mod ssoMod) int {
+	return h.ssoHolderCounts(ctx, mod).Break
+}
+
+// ssoHolderCounts zählt Notzugänge und anmeldbare Inhaber nach der Änderung mod. Bei einem Lesefehler: beide -1.
+func (h *Handler) ssoHolderCounts(ctx context.Context, mod ssoMod) ssoHolderCount {
+	fail := ssoHolderCount{Break: -1, Login: -1}
+	// Nur Bindungen an angebotene Anbieter zählen (eingeschaltet, vollständig, bei Microsoft geprüft).
+	var offered []string
+	for _, p := range h.ssoOffered(ctx) {
+		if p.ID != mod.DropProv {
+			offered = append(offered, p.ID)
+		}
+	}
+	if offered == nil {
+		offered = []string{}
+	}
 	type roleHas struct{ sso, adm bool }
 	roles := map[string]roleHas{}
 	rr, err := h.db.Query(ctx, `SELECT r.key, bool_or(p.key = 'system.sso'), bool_or(p.key = 'system.admin')
 		FROM roles r JOIN role_permissions rp ON rp.role_id = r.id AND rp.department_id IS NULL
 		JOIN permissions p ON p.id = rp.permission_id AND p.key IN ('system.sso', 'system.admin') GROUP BY r.key`)
 	if err != nil {
-		return -1
+		return fail
 	}
 	for rr.Next() {
 		var k string
@@ -81,22 +105,22 @@ func (h *Handler) ssoHoldersAfter(ctx context.Context, mod ssoMod) int {
 	rr.Close()
 	rows, err := h.db.Query(ctx, `
 		SELECT u.id::text, u.role, u.sso_password_exempt, coalesce(u.password_hash, '') <> '',
-		       (SELECT count(*) FROM sso_identities si JOIN sso_providers sp ON sp.id = si.provider_id AND sp.enabled WHERE si.user_id = u.id),
-		       (SELECT count(*) FROM sso_identities si JOIN sso_providers sp ON sp.id = si.provider_id AND sp.enabled WHERE si.user_id = u.id AND si.provider_id::text = $1),
+		       (SELECT count(*) FROM sso_identities si WHERE si.user_id = u.id AND si.provider_id::text = ANY($2::text[])),
+		       (SELECT count(*) FROM sso_identities si WHERE si.user_id = u.id AND si.provider_id::text = ANY($2::text[]) AND si.provider_id::text = $1),
 		       coalesce((SELECT CASE WHEN up.granted AND up.department_id IS NULL THEN 'all' WHEN NOT up.granted THEN 'deny' ELSE 'other' END
 		                 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = u.id AND p.key = 'system.sso' LIMIT 1), ''),
 		       coalesce((SELECT CASE WHEN up.granted AND up.department_id IS NULL THEN 'all' ELSE 'other' END
 		                 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = u.id AND p.key = 'system.admin' LIMIT 1), '')
-		FROM users u WHERE u.active AND NOT u.is_system_user`, firstNonEmpty(mod.DropProv, mod.UnbindProv))
+		FROM users u WHERE u.active AND NOT u.is_system_user`, mod.UnbindProv, offered)
 	if err != nil {
-		return -1
+		return fail
 	}
 	defer rows.Close()
-	n := 0
+	var n ssoHolderCount
 	for rows.Next() {
 		var u ssoHolderRow
 		if rows.Scan(&u.ID, &u.Role, &u.Exempt, &u.HasPass, &u.Bindings, &u.BoundToUnbindProv, &u.OvSSO, &u.OvAdm) != nil {
-			return -1
+			return fail
 		}
 		if u.ID == mod.DropUser {
 			continue
@@ -131,25 +155,26 @@ func (h *Handler) ssoHoldersAfter(ctx context.Context, mod ssoMod) int {
 		if !ssoHoldsAll(ovSSO, ovAdm, rh.sso, rh.adm) {
 			continue
 		}
-		exempt, bound := u.Exempt, u.Bindings
+		exempt, bound := u.Exempt, u.Bindings // Bindungen des weggefallenen Anbieters (DropProv) sind schon nicht gezählt
 		if mod.NotExempt == u.ID {
 			exempt = false
 		}
-		if mod.DropProv != "" {
-			bound -= u.BoundToUnbindProv
-		} else if mod.Unbind == u.ID {
+		if mod.Unbind == u.ID {
 			if mod.UnbindProv == "" {
 				bound = 0
 			} else {
 				bound -= u.BoundToUnbindProv
 			}
 		}
+		if exempt && u.HasPass {
+			n.Break++
+		}
 		if (exempt && u.HasPass) || bound > 0 {
-			n++
+			n.Login++
 		}
 	}
 	if rows.Err() != nil {
-		return -1
+		return fail
 	}
 	return n
 }
@@ -227,13 +252,10 @@ func (h *Handler) ssoHolderAdminGuard(w http.ResponseWriter, r *http.Request, mo
 	return release, true
 }
 
-// ssoHolderAllows: wie ssoHolderGuard, aber ohne Antwort und ohne die Sperre zu halten (für Prüfungen vor einer Meldung).
-func (h *Handler) ssoHolderAllows(ctx context.Context, mod ssoMod) bool {
-	return h.db == nil || h.ssoHoldersOK(ctx, mod)
-}
-
-// ssoHoldersOK: „Nur SSO“ aus, oder nach der Änderung bleibt mindestens ein anmeldbarer Inhaber. War vorher schon
-// keiner da, macht die Änderung es nicht schlimmer und wird nicht blockiert (sonst ließe sich nichts mehr ändern).
+// ssoHoldersOK: „Nur SSO“ aus, oder nach der Änderung bleibt mindestens ein Notzugang (Ausnahme mit Kennwort und
+// system.sso überall). War vorher schon keiner da, macht die Änderung es nicht schlimmer und wird nicht blockiert
+// (sonst ließe sich nichts mehr ändern – „Nur SSO“ lässt sich dann aber auch nicht einschalten, CondExempt).
+// Nur unter der Sperre (holdSSOHolders) aufrufen, die bis nach dem Schreiben gehalten wird.
 func (h *Handler) ssoHoldersOK(ctx context.Context, mod ssoMod) bool {
 	if !(h.ssoOnlyFlag(ctx) || mod.ignoreOnlyOn) {
 		return true

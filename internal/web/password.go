@@ -276,7 +276,7 @@ func (h *Handler) AccountPasswordWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if out := h.checkCurrentPassword(r, cur, r.FormValue("current")); !out.OK {
 		// Das Protokoll hat checkPassword geschrieben.
-		if out.Blocked() || out.Down() {
+		if out.Blocked() || out.Down() || out.Place() {
 			fail(out.Text(h.requestLang(r)))
 		} else {
 			fail(users.ErrWrongPassword.Error())

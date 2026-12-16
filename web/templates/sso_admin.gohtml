@@ -85,7 +85,8 @@
         <div class="form-group"><label class="form-label" for="l{{.ID}}">{{t "Name auf dem Knopf"}}</label><input id="l{{.ID}}" class="form-input" name="label" maxlength="40" value="{{.Label}}"></div>
         <div class="form-group"><label class="form-label" for="i{{.ID}}">{{t "Aussteller (Issuer)"}}</label><input id="i{{.ID}}" class="form-input" name="issuer" value="{{.Issuer}}"></div>
         <div class="form-group"><label class="form-label" for="c{{.ID}}">{{t "Client-ID"}}</label><input id="c{{.ID}}" class="form-input" name="client_id" value="{{.ClientID}}" autocomplete="off"></div>
-        <div class="form-group"><label class="form-label" for="s{{.ID}}">{{t "Client-Secret"}}</label><input id="s{{.ID}}" class="form-input" type="password" name="client_secret" autocomplete="new-password" placeholder="{{if .SecretSet}}{{t "gespeichert – leer lassen zum Behalten"}}{{end}}"></div>
+        <div class="form-group"><label class="form-label" for="s{{.ID}}">{{t "Client-Secret"}}</label><input id="s{{.ID}}" class="form-input" type="password" name="client_secret" autocomplete="new-password" placeholder="{{if .SecretSet}}{{t "gespeichert – leer lassen zum Behalten"}}{{end}}">
+          <span class="sso-note">{{t "Ein neues Secret kannst du jederzeit eintragen, der Anbieter bleibt dabei eingeschaltet. Bei einem neuen Aussteller musst du es neu eingeben."}}</span></div>
       </div>
       <div class="sso-row">
         <label class="sso-row"><input type="checkbox" name="prompt_login" {{if .PromptLogin}}checked{{end}}> {{t "Anbieter immer neu anmelden lassen"}}</label>
@@ -139,8 +140,8 @@
     {{if .EnvOff}}<div class="sso-warn">{{t "Durch den Server abgeschaltet (PDH_AUTH_SSO_ONLY=off)."}}</div>{{end}}
     <ul class="sso-cond">
       <li class="{{if .CondOffered}}ok{{else}}bad{{end}}"><i class="ti {{if .CondOffered}}ti-check{{else}}ti-x{{end}}"></i> {{t "Mindestens ein Anbieter ist eingeschaltet und geprüft."}}</li>
-      <li class="{{if .CondSelf}}ok{{else}}bad{{end}}"><i class="ti {{if .CondSelf}}ti-check{{else}}ti-x{{end}}"></i> {{t "Du selbst bist verbunden oder ausgenommen."}}</li>
-      <li class="{{if .CondExempt}}ok{{else}}bad{{end}}"><i class="ti {{if .CondExempt}}ti-check{{else}}ti-x{{end}}"></i> {{t "Mindestens eine ausgenommene Person darf diese Seite bedienen."}}</li>
+      <li class="{{if .CondSelf}}ok{{else}}bad{{end}}"><i class="ti {{if .CondSelf}}ti-check{{else}}ti-x{{end}}"></i> {{t "Du selbst bist mit einem angebotenen Anbieter verbunden oder ausgenommen und hast ein Kennwort."}}</li>
+      <li class="{{if .CondExempt}}ok{{else}}bad{{end}}"><i class="ti {{if .CondExempt}}ti-check{{else}}ti-x{{end}}"></i> {{t "Mindestens eine ausgenommene Person mit Kennwort darf diese Seite bedienen (Notzugang)."}}</li>
     </ul>
     {{if .MaintNotExempt}}<div class="sso-warn"><i class="ti ti-alert-triangle"></i> {{t "Diese Personen dürfen die Wartung abbrechen, sind aber nicht ausgenommen – mit „Nur SSO“ geht das für sie nur mit SSO"}}: {{range $i, $n := .MaintNotExempt}}{{if $i}}, {{end}}{{$n}}{{end}}</div>{{end}}
     <form method="post" action="/admin/sso/only" class="sso-row" style="margin-top:var(--sp-2)">

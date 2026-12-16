@@ -53,7 +53,7 @@ var ssoGUIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4
 // ssoProvider ist eine Zeile aus sso_providers (Secret entschlüsselt, bei Entra aus den Server-Einstellungen).
 type ssoProvider struct {
 	ID, Kind, Label, Issuer, TenantGUID, ClientID, ClientSecret, Scopes string
-	PromptLogin, RPLogout, Enabled                                      bool
+	PromptLogin, Enabled                                                bool
 	Sort, Rev                                                           int
 	CheckedAt                                                           *time.Time
 	CheckedFP                                                           string
@@ -81,10 +81,12 @@ func (h *Handler) ssoEffective(p ssoProvider) ssoProvider {
 	return p
 }
 
-// ssoFingerprint: Fingerabdruck der Werte, die „Prüfen“ geprüft hat.
+// ssoFingerprint: Fingerabdruck der Werte, die „Prüfen“ geprüft hat. Das Client-Secret gehört nicht dazu – „Prüfen“
+// kann es nicht testen, und ein erneuertes Secret soll den Anbieter nicht abschalten (Sicherheitsprüfung Punkt 3).
+// Bei einem Wechsel von Aussteller oder Mandant muss das Secret ohnehin neu eingegeben werden (SSOProviderSave).
 func (h *Handler) ssoFingerprint(p ssoProvider) string {
 	e := h.ssoEffective(p)
-	sum := sha256.Sum256([]byte(strings.Join([]string{e.Kind, e.Issuer, e.TenantGUID, e.ClientID, e.ClientSecret, h.microsoftCfg().TenantID}, "\x00")))
+	sum := sha256.Sum256([]byte(strings.Join([]string{e.Kind, e.Issuer, e.TenantGUID, e.ClientID, h.microsoftCfg().TenantID}, "\x00")))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -103,13 +105,13 @@ func (h *Handler) ssoChecked(p ssoProvider) bool {
 }
 
 const ssoProviderCols = `id::text, kind, label, issuer, tenant_guid, client_id, client_secret, scopes,
-	prompt_login, rp_logout, enabled, sort, checked_at, checked_fp, rev`
+	prompt_login, enabled, sort, checked_at, checked_fp, rev`
 
 func (h *Handler) ssoScan(row interface{ Scan(...any) error }) (ssoProvider, error) {
 	var p ssoProvider
 	var secret string
 	if err := row.Scan(&p.ID, &p.Kind, &p.Label, &p.Issuer, &p.TenantGUID, &p.ClientID, &secret, &p.Scopes,
-		&p.PromptLogin, &p.RPLogout, &p.Enabled, &p.Sort, &p.CheckedAt, &p.CheckedFP, &p.Rev); err != nil {
+		&p.PromptLogin, &p.Enabled, &p.Sort, &p.CheckedAt, &p.CheckedFP, &p.Rev); err != nil {
 		return p, err
 	}
 	if secret != "" {

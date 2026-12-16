@@ -30,7 +30,10 @@ var ssoAdminMsgs = map[string]string{
 	"onlycond":   "„Nur SSO“ lässt sich noch nicht einschalten – siehe die Bedingungen darunter.",
 	"onlyon":     "„Nur SSO“ ist eingeschaltet.",
 	"onlyoff":    "„Nur SSO“ ist ausgeschaltet.",
-	"lastexempt": "Das geht nicht, solange „Nur SSO“ an ist: Danach könnte sich niemand mehr anmelden, der die Anmeldung per SSO einrichten darf.",
+	"lastexempt": "Das geht nicht, solange „Nur SSO“ an ist: Mindestens eine Person, die die Anmeldung per SSO einrichten darf, muss Ausnahme von „Nur SSO“ bleiben und ein Kennwort haben.",
+	"newsecret":  "Der Aussteller hat sich geändert: Bitte das Client-Secret für den neuen Aussteller neu eingeben. Das alte Secret wird nicht weiterverwendet.",
+	"reauth":     "Bitte zur Bestätigung dein Kennwort eingeben – oder dich neu anmelden und es innerhalb von 10 Minuten noch einmal versuchen.",
+	"rank":       "Keine Berechtigung: Das Konto hat einen gleichen oder höheren Rang als deins.",
 	"expected":   "Kennung vorgemerkt. Die erste Anmeldung mit genau dieser Kennung verbindet das Konto.",
 	"expdel":     "Vormerkung entfernt.",
 	"exptaken":   "Diese Kennung ist schon bei einer anderen Person vorgemerkt oder verbunden.",
@@ -79,6 +82,7 @@ type ssoCheckItem struct {
 type ssoUserRow struct {
 	ID, Name, Email string
 	Holder          bool // hat system.sso
+	HasPass         bool // hat ein Kennwort (nur dann ist eine Ausnahme ein Notzugang)
 }
 
 // SSOAdminData: Daten der Seite.
@@ -168,14 +172,23 @@ func (h *Handler) ssoAdminData(r *http.Request) SSOAdminData {
 		}
 	}
 	u := getUser(r)
-	var n int
-	_ = h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE user_id = $1::uuid`, u.ID).Scan(&n)
-	d.CondSelf = n > 0 || exempt[u.ID]
-	for _, e := range d.Exempt {
-		if e.Holder {
-			d.CondExempt = true
+	n := 0 // eigene Bindungen an angebotene Anbieter
+	for _, o := range h.ssoOffered(ctx) {
+		var c int
+		if h.db.QueryRow(ctx, `SELECT count(*) FROM sso_identities WHERE user_id = $1::uuid AND provider_id = $2::uuid`, u.ID, o.ID).Scan(&c) == nil {
+			n += c
 		}
 	}
+	selfPass := false
+	for _, e := range d.Exempt {
+		if e.Holder && e.HasPass {
+			d.CondExempt = true // Notzugang: Ausnahme mit Kennwort und system.sso überall
+		}
+		if e.ID == u.ID && e.HasPass {
+			selfPass = true
+		}
+	}
+	d.CondSelf = n > 0 || selfPass
 	d.Msg = ssoAdminMsgs[r.URL.Query().Get("msg")]
 	if code := r.URL.Query().Get("sso"); code != "" && d.Msg == "" {
 		d.Msg = ssoMessages[code]
@@ -192,7 +205,7 @@ func ssoDeref(v *ssoProviderView) []ssoProviderView {
 
 // ssoUserLists: aktive Personen mit Ausnahme von „Nur SSO“ und Kandidaten für eine neue Ausnahme.
 func (h *Handler) ssoUserLists(ctx context.Context, holders map[string]bool) (exempt, cands []ssoUserRow) {
-	rows, err := h.db.Query(ctx, `SELECT id::text, trim(first_name || ' ' || last_name), email, sso_password_exempt FROM users
+	rows, err := h.db.Query(ctx, `SELECT id::text, trim(first_name || ' ' || last_name), email, sso_password_exempt, coalesce(password_hash, '') <> '' FROM users
 		WHERE active AND NOT is_system_user AND NOT is_bot ORDER BY last_name, first_name LIMIT 1000`)
 	if err != nil {
 		return nil, nil
@@ -201,7 +214,7 @@ func (h *Handler) ssoUserLists(ctx context.Context, holders map[string]bool) (ex
 	for rows.Next() {
 		var u ssoUserRow
 		var ex bool
-		if rows.Scan(&u.ID, &u.Name, &u.Email, &ex) != nil {
+		if rows.Scan(&u.ID, &u.Name, &u.Email, &ex, &u.HasPass) != nil {
 			continue
 		}
 		u.Holder = holders[u.ID]
@@ -264,7 +277,6 @@ func (h *Handler) SSOProviderSave(w http.ResponseWriter, r *http.Request) {
 		cur, have, kind = p, true, p.Kind
 	}
 	enabled := r.FormValue("enabled") == "on"
-	rp := r.FormValue("rp_logout") == "on"
 	uid := getUser(r).ID
 	if kind == ssoKindEntra {
 		if !have {
@@ -273,8 +285,8 @@ func (h *Handler) SSOProviderSave(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !have {
-			err := h.db.QueryRow(ctx, `INSERT INTO sso_providers (kind, label, enabled, rp_logout, updated_by) VALUES ('entra', 'Microsoft', false, $1, $2::uuid)
-				ON CONFLICT (kind) WHERE kind = 'entra' DO UPDATE SET updated_at = now() RETURNING id::text`, rp, uid).Scan(&cur.ID)
+			err := h.db.QueryRow(ctx, `INSERT INTO sso_providers (kind, label, enabled, updated_by) VALUES ('entra', 'Microsoft', false, $1::uuid)
+				ON CONFLICT (kind) WHERE kind = 'entra' DO UPDATE SET updated_at = now() RETURNING id::text`, uid).Scan(&cur.ID)
 			if err != nil {
 				ssoAdminRedirect(w, r, "invalid")
 				return
@@ -296,7 +308,7 @@ func (h *Handler) SSOProviderSave(w http.ResponseWriter, r *http.Request) {
 			}
 			defer release()
 		}
-		_, err := h.db.Exec(ctx, `UPDATE sso_providers SET enabled = $2, rp_logout = $3, updated_at = now(), updated_by = $4::uuid WHERE id = $1::uuid`, cur.ID, enabled, rp, uid)
+		_, err := h.db.Exec(ctx, `UPDATE sso_providers SET enabled = $2, updated_at = now(), updated_by = $3::uuid WHERE id = $1::uuid`, cur.ID, enabled, uid)
 		if err != nil {
 			ssoAdminRedirect(w, r, "invalid")
 			return
@@ -311,26 +323,34 @@ func (h *Handler) SSOProviderSave(w http.ResponseWriter, r *http.Request) {
 	issuer := strings.TrimRight(strings.TrimSpace(r.FormValue("issuer")), "/")
 	clientID := strings.TrimSpace(r.FormValue("client_id"))
 	secret := r.FormValue("client_secret")
-	if !ssoLabelRe.MatchString(label) || ssoCleanBase(issuer) == "" && !ssoIssuerOK(issuer) || clientID == "" || len(clientID) > 200 || len(secret) > 500 {
+	if !ssoLabelRe.MatchString(label) || !ssoIssuerOK(issuer) || clientID == "" || len(clientID) > 200 || len(secret) > 500 {
 		ssoAdminRedirect(w, r, "invalid")
 		return
 	}
 	prompt := r.FormValue("prompt_login") == "on"
-	encSecret := cur.ClientSecret
-	secretChanged := false
+	issuerChanged := have && cur.Issuer != issuer
+	if issuerChanged && secret == "" {
+		// Neuer Aussteller: das alte Secret geht nie an einen anderen Server – es wird geleert und neu verlangt.
+		ssoAdminRedirect(w, r, "newsecret")
+		return
+	}
+	encSecret := ""
 	if secret != "" {
 		enc, err := config.EncryptSecret(secret)
 		if err != nil {
 			ssoAdminRedirect(w, r, "nokey")
 			return
 		}
-		encSecret, secretChanged = enc, true
+		encSecret = enc
 	} else if have {
 		// unverändert: den gespeicherten (verschlüsselten) Wert unangetastet lassen
-		_ = h.db.QueryRow(ctx, `SELECT client_secret FROM sso_providers WHERE id = $1::uuid`, cur.ID).Scan(&encSecret)
+		if err := h.db.QueryRow(ctx, `SELECT client_secret FROM sso_providers WHERE id = $1::uuid`, cur.ID).Scan(&encSecret); err != nil {
+			ssoAdminRedirect(w, r, "invalid")
+			return
+		}
 	}
-	changedIdentity := !have || cur.Issuer != issuer || cur.ClientID != clientID || secretChanged
-	issuerChanged := have && cur.Issuer != issuer
+	// Ein neues Secret allein verlangt kein neues „Prüfen“: Der Anbieter bleibt dabei eingeschaltet.
+	changedIdentity := !have || issuerChanged || cur.ClientID != clientID
 	nBound := 0
 	if enabled && (changedIdentity || !h.ssoChecked(cur)) {
 		ssoAdminRedirect(w, r, "needcheck")
@@ -384,10 +404,10 @@ func (h *Handler) SSOProviderSave(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE sso_providers SET label=$2, issuer=$3, client_id=$4, client_secret=$5,
-			prompt_login=$6, rp_logout=$7, enabled=$8, updated_at=now(), updated_by=$9::uuid,
-			checked_at = CASE WHEN $10 THEN NULL ELSE checked_at END, checked_fp = CASE WHEN $10 THEN '' ELSE checked_fp END,
-			rev = CASE WHEN $11 THEN rev + 1 ELSE rev END
-			WHERE id = $1::uuid`, cur.ID, label, issuer, clientID, encSecret, prompt, rp, enabled, uid, changedIdentity, issuerChanged); err != nil {
+			prompt_login=$6, enabled=$7, updated_at=now(), updated_by=$8::uuid,
+			checked_at = CASE WHEN $9 THEN NULL ELSE checked_at END, checked_fp = CASE WHEN $9 THEN '' ELSE checked_fp END,
+			rev = CASE WHEN $10 THEN rev + 1 ELSE rev END
+			WHERE id = $1::uuid`, cur.ID, label, issuer, clientID, encSecret, prompt, enabled, uid, changedIdentity, issuerChanged); err != nil {
 			ssoAdminRedirect(w, r, "invalid")
 			return
 		}
@@ -399,8 +419,8 @@ func (h *Handler) SSOProviderSave(w http.ResponseWriter, r *http.Request) {
 			authLog(r, true, "sso-einstellung", label, uid, "", fmt.Sprintf("issuer gewechselt: %d verbindungen gelöscht", nBound))
 		}
 	} else {
-		if _, err := h.db.Exec(ctx, `INSERT INTO sso_providers (kind, label, issuer, client_id, client_secret, prompt_login, rp_logout, enabled, updated_by)
-			VALUES ('oidc', $1, $2, $3, $4, $5, $6, false, $7::uuid)`, label, issuer, clientID, encSecret, prompt, rp, uid); err != nil {
+		if _, err := h.db.Exec(ctx, `INSERT INTO sso_providers (kind, label, issuer, client_id, client_secret, prompt_login, enabled, updated_by)
+			VALUES ('oidc', $1, $2, $3, $4, $5, false, $6::uuid)`, label, issuer, clientID, encSecret, prompt, uid); err != nil {
 			ssoAdminRedirect(w, r, "invalid")
 			return
 		}
@@ -569,6 +589,16 @@ func (h *Handler) SSOExemptSave(w http.ResponseWriter, r *http.Request) {
 	on := r.FormValue("on") == "1"
 	if !ssoGUIDRe.MatchString(id) {
 		ssoAdminRedirect(w, r, "invalid")
+		return
+	}
+	// Rang wie mayManageAccount: Ausnahmen nur für das eigene Konto oder Konten mit niedrigerem Rang.
+	target, terr := h.userByID(ctx, id)
+	if terr != nil || target == nil {
+		ssoAdminRedirect(w, r, "invalid")
+		return
+	}
+	if !h.ssoMayActOn(r, target) {
+		ssoAdminRedirect(w, r, "rank")
 		return
 	}
 	release, hok := h.holdSSOHolders(ctx)

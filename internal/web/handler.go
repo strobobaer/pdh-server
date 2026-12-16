@@ -439,6 +439,7 @@ type Handler struct {
 	ssoGraphHook      func(ctx context.Context, oid string) (ssoGraphUser, error) // nur Tests: Microsoft Graph nachgebildet
 	ssoProbeFn        func(ctx context.Context, p ssoProvider) error              // nur Tests: Erreichbarkeit des Anbieters
 	ssoNoticeFn       func(body string)                                           // nur Tests: Meldung bei Ausfall des Anbieters
+	ssoPersonNoticeFn func(uid, body string)                                      // nur Tests: Hinweis an eine Person über ihre Anmeldung
 	dtStamp           liveStamp                                                   // Stillstand-Kennung für das Auffrischen (live_stamp.go)
 	dataNetMu         sync.RWMutex                                                // schützt dataNet und dataNetBridges
 	dataNet           *datanet.Manager
@@ -3356,6 +3357,8 @@ type sessionTok struct {
 	sub, device, scope, problem string
 	tsess, tdev                 string // PDH-Sitzung am Terminal (terminal_pdh.go): Sitzungs-ID und Geräte-ID
 	override                    bool   // Kurzsitzung (Override am Terminal, PDH-Sitzung am Terminal): Claim override
+	boardVisit                  bool   // Kurzsitzung aus dem Leitstand: Claim board_visit
+	amr, sso                    string // Art der Anmeldung (pwd, card, remember, sso) und SSO-Quelle (Anbieter-ID oder „nextcloud“)
 	iat, exp                    int64  // Ausstellung und Ablauf (Unix-Sekunden; 0 = fehlt)
 	err                         error
 }
@@ -3396,6 +3399,9 @@ func (h *Handler) parseSessionToken(raw string) sessionTok {
 	s.tsess, _ = claims["tsess"].(string)
 	s.tdev, _ = claims["tdev"].(string)
 	s.override, _ = claims["override"].(bool)
+	s.boardVisit, _ = claims["board_visit"].(bool)
+	s.amr, _ = claims["amr"].(string)
+	s.sso, _ = claims["sso"].(string)
 	return s
 }
 

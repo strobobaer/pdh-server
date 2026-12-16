@@ -68,6 +68,7 @@ type UserDetailData struct {
 	BaseData
 	SSORows                                                 []ssoAccountRow // Anmeldung per SSO (sso_account.go)
 	SSOCanExempt, SSOCanUnlink, SSOExempt, SSOOnly, ShowSSO bool
+	SSOSelf, SSOFresh                                       bool           // eigenes Konto; Sitzung frisch genug ohne Kennwortabfrage (sso_reauth.go)
 	SSOExpect                                               []ssoExpectRow // Vormerkungen je Anbieter (nur mit system.sso)
 	Tab, Message, Error                                     string
 	User                                                    UserView

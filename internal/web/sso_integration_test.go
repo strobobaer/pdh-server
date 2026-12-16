@@ -114,6 +114,7 @@ type ssoEnv struct {
 	idp *fakeIdP
 	pid string
 	r   http.Handler
+	reg string // Administrator, der in Tests Kennungen vormerkt
 }
 
 func newSSOEnv(t *testing.T) *ssoEnv {
@@ -149,7 +150,10 @@ func newSSOEnv(t *testing.T) *ssoEnv {
 	rt := chi.NewRouter()
 	rt.Get("/login/sso/start", h.SSOStart)
 	rt.Get("/login/sso/callback/{id}", h.SSOCallback)
-	return &ssoEnv{atEnv: e, h: h, idp: idp, pid: pid, r: rt}
+	// Wer Kennungen vormerkt: Administrator mit system.sso (wird beim Verbrauch neu geprüft).
+	reg := e.user("ssoReg", "admin", false)
+	e.must(e.rb.RefreshCache(e.ctx))
+	return &ssoEnv{atEnv: e, h: h, idp: idp, pid: pid, r: rt, reg: reg}
 }
 
 func (s *ssoEnv) get(path string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
@@ -226,7 +230,7 @@ func TestSSOLoginFlow(t *testing.T) {
 	t.Run("Verbindung über vorgemerkte E-Mail, danach über die Kennung", func(t *testing.T) {
 		mail := "anna" + s.sfx + "@firma.test"
 		uid := s.person("ssoAnna", "viewer", mail)
-		s.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value) VALUES ($1::uuid, $2::uuid, 'email', $3)`, s.pid, uid, mail)
+		s.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value, created_by) VALUES ($1::uuid, $2::uuid, 'email', $3, $4::uuid)`, s.pid, uid, mail, s.reg)
 		w := s.login(jwt.MapClaims{"sub": "u-anna-" + s.sfx, "email": mail, "email_verified": true, "name": "Anna"})
 		if !hasSession(w) {
 			t.Fatalf("keine Sitzung: %d %s", w.Code, w.Header().Get("Location"))
@@ -255,7 +259,7 @@ func TestSSOLoginFlow(t *testing.T) {
 	t.Run("unbestätigte E-Mail genügt der Vormerkung nicht", func(t *testing.T) {
 		mail := "bert" + s.sfx + "@firma.test"
 		uid := s.person("ssoBert", "viewer", mail)
-		s.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value) VALUES ($1::uuid, $2::uuid, 'email', $3)`, s.pid, uid, mail)
+		s.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value, created_by) VALUES ($1::uuid, $2::uuid, 'email', $3, $4::uuid)`, s.pid, uid, mail, s.reg)
 		w := s.login(jwt.MapClaims{"sub": "u-bert-" + s.sfx, "email": mail, "email_verified": false})
 		if hasSession(w) {
 			t.Fatal("unbestätigte E-Mail genügt nicht")
@@ -264,7 +268,7 @@ func TestSSOLoginFlow(t *testing.T) {
 
 	t.Run("vorgemerkte Kennung (sub) verbindet einmal", func(t *testing.T) {
 		uid := s.person("ssoCora", "admin", "cora"+s.sfx+"@firma.test")
-		s.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value) VALUES ($1::uuid, $2::uuid, 'sub', $3)`, s.pid, uid, "u-cora-"+s.sfx)
+		s.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value, created_by) VALUES ($1::uuid, $2::uuid, 'sub', $3, $4::uuid)`, s.pid, uid, "u-cora-"+s.sfx, s.reg)
 		if w := s.login(jwt.MapClaims{"sub": "u-cora-fremd-" + s.sfx}); hasSession(w) {
 			t.Fatal("andere Kennung hat sich verbunden")
 		}

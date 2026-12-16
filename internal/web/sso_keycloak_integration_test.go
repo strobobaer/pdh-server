@@ -51,8 +51,11 @@ func TestSSOKeycloakLab(t *testing.T) {
 	annaMail := "anna@firma.test"
 	annaID := e.user("kcAnna", "viewer", false)
 	e.exec(`UPDATE users SET email = $2 WHERE id = $1::uuid`, annaID, annaMail)
-	// Erste Verbindung nur über eine Vormerkung (Korrekturrunde 2), hier die bestätigte E-Mail.
-	e.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value) VALUES ($1::uuid, $2::uuid, 'email', $3)`, pid, annaID, annaMail)
+	// Erste Verbindung nur über eine Vormerkung (Korrekturrunde 2), hier die bestätigte E-Mail. Vorgemerkt von einer
+	// Person mit system.sso und höherem Rang – das wird beim Verbrauch neu geprüft.
+	reg := e.user("kcReg", "admin", false)
+	e.must(e.rb.RefreshCache(e.ctx))
+	e.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value, created_by) VALUES ($1::uuid, $2::uuid, 'email', $3, $4::uuid)`, pid, annaID, annaMail, reg)
 
 	// Discovery und Schlüssel wie bei „Prüfen“.
 	ctx, cancel := context.WithTimeout(e.ctx, 20*time.Second)
@@ -107,7 +110,7 @@ func TestSSOKeycloakLab(t *testing.T) {
 	// Unbestätigte E-Mail (bert): keine Verbindung.
 	bertID := e.user("kcBert", "viewer", false)
 	e.exec(`UPDATE users SET email = 'bert@firma.test' WHERE id = $1::uuid`, bertID)
-	e.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value) VALUES ($1::uuid, $2::uuid, 'email', 'bert@firma.test')`, pid, bertID)
+	e.exec(`INSERT INTO sso_expected (provider_id, user_id, kind, value, created_by) VALUES ($1::uuid, $2::uuid, 'email', 'bert@firma.test', $3::uuid)`, pid, bertID, reg)
 	if w := run("bert", "bert-lab"); hasSession(w) {
 		t.Fatal("unbestätigte E-Mail darf sich nicht verbinden")
 	}

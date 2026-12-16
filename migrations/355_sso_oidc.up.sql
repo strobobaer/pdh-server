@@ -11,7 +11,6 @@ CREATE TABLE IF NOT EXISTS sso_providers (
     client_secret  text NOT NULL DEFAULT '',
     scopes         text NOT NULL DEFAULT 'openid profile email',
     prompt_login   boolean NOT NULL DEFAULT true,
-    rp_logout      boolean NOT NULL DEFAULT false,
     enabled        boolean NOT NULL DEFAULT false,
     sort           int NOT NULL DEFAULT 0,
     checked_at     timestamptz,
@@ -93,3 +92,34 @@ ON CONFLICT DO NOTHING;
 
 -- Damit niemand ausgesperrt wird: aktive Administratoren sind zunächst Ausnahme von „Nur SSO“.
 UPDATE users SET sso_password_exempt = true WHERE active AND role = 'admin';
+
+-- Ändern sich Rolle oder Einzelrechte eines Kontos, verfallen seine Vormerkungen: Sie wurden für den alten Stand
+-- angelegt. Wird ein Konto befördert (Rolle mit höherer Stufe), werden Bindungen gelöst, die über eine Vormerkung
+-- entstanden sind – wer sie angelegt hat, steht vielleicht nicht über dem neuen Rang. Selbst verbundene bleiben.
+CREATE OR REPLACE FUNCTION pdh_sso_user_role_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.role IS DISTINCT FROM OLD.role THEN
+        DELETE FROM sso_expected WHERE user_id = NEW.id;
+        IF coalesce((SELECT level FROM roles WHERE key = NEW.role), 0) > coalesce((SELECT level FROM roles WHERE key = OLD.role), 0) THEN
+            DELETE FROM sso_identities WHERE user_id = NEW.id AND bound_via = 'expected';
+        END IF;
+    END IF;
+    RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS trg_sso_user_role_change ON users;
+CREATE TRIGGER trg_sso_user_role_change AFTER UPDATE OF role ON users
+    FOR EACH ROW EXECUTE FUNCTION pdh_sso_user_role_change();
+
+CREATE OR REPLACE FUNCTION pdh_sso_user_perm_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        DELETE FROM sso_expected WHERE user_id = OLD.user_id;
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+        DELETE FROM sso_expected WHERE user_id = NEW.user_id;
+    END IF;
+    RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS trg_sso_user_perm_change ON user_permissions;
+CREATE TRIGGER trg_sso_user_perm_change AFTER INSERT OR UPDATE OR DELETE ON user_permissions
+    FOR EACH ROW EXECUTE FUNCTION pdh_sso_user_perm_change();

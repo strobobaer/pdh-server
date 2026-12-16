@@ -64,10 +64,11 @@
   <div class="card-title"><i class="ti ti-key"></i> {{t "Anmeldung per SSO"}}</div>
   {{if .SSOMsg}}<p role="status" style="font-size:13px;margin-bottom:8px">{{t .SSOMsg}}</p>{{end}}
   <p style="font-size:13px;color:var(--muted);margin-bottom:8px">{{t "Verbinde dein PDH-Konto einmal mit dem Firmenkonto. Danach meldest du dich mit einem Klick an der Anmeldeseite an."}}</p>
+  {{if not .SSOFresh}}<p style="font-size:13px;color:var(--muted);margin-bottom:8px">{{t "Zum Verbinden oder Lösen gib dein Kennwort ein – oder melde dich neu an und mach es innerhalb von 10 Minuten."}}</p>{{end}}
   {{range .SSORows}}<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0">
     <div style="flex:1 1 220px;min-width:0"><b>{{.Label}}</b>{{if .Bound}}<div style="font-size:13px;color:var(--muted)">{{.Identity}} · {{t "verbunden seit"}} {{.Since}}</div>{{end}}</div>
-    {{if .Bound}}<form method="post" action="/account/sso/unlink" style="margin:0"><input type="hidden" name="provider" value="{{.ProviderID}}"><button class="btn btn-small" type="submit"><i class="ti ti-unlink"></i> {{t "Verbindung lösen"}}</button></form>
-    {{else}}<form method="post" action="/account/sso/link" style="margin:0"><input type="hidden" name="provider" value="{{.ProviderID}}"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-link"></i> {{t "Mit"}} {{.Label}} {{t "verbinden"}}</button></form>{{end}}
+    {{if .Bound}}<form method="post" action="/account/sso/unlink" style="margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="hidden" name="provider" value="{{.ProviderID}}">{{if not $.SSOFresh}}<input class="form-input" type="password" name="reauth_password" aria-label="{{t "Kennwort zur Bestätigung"}}" placeholder="{{t "Kennwort zur Bestätigung"}}" autocomplete="current-password" required style="max-width:200px">{{end}}<button class="btn btn-small" type="submit"><i class="ti ti-unlink"></i> {{t "Verbindung lösen"}}</button></form>
+    {{else}}<form method="post" action="/account/sso/link" style="margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="hidden" name="provider" value="{{.ProviderID}}">{{if not $.SSOFresh}}<input class="form-input" type="password" name="reauth_password" aria-label="{{t "Kennwort zur Bestätigung"}}" placeholder="{{t "Kennwort zur Bestätigung"}}" autocomplete="current-password" required style="max-width:200px">{{end}}<button class="btn btn-small btn-primary" type="submit"><i class="ti ti-link"></i> {{t "Mit"}} {{.Label}} {{t "verbinden"}}</button></form>{{end}}
   </div>{{end}}
 </div>
 {{end}}

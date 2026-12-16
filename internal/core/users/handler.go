@@ -27,8 +27,9 @@ type Handler struct {
 	ReadAllowed func(r *http.Request, id string) (status int, msg string)
 	// RegisterAllowed: Konto anlegen; prüft die Eingabe und bereinigt sie (leere Kartennummer, Leerzeichen).
 	RegisterAllowed func(r *http.Request, in *CreateUserInput) (status int, msg string)
-	// DeactivateAllowed: Konto id deaktivieren; role ist die geprüfte Rolle des Kontos.
-	DeactivateAllowed func(r *http.Request, id string) (role Role, status int, msg string)
+	// DeactivateAllowed: Konto id deaktivieren; role ist die geprüfte Rolle des Kontos. release (bei Erfolg)
+	// gibt eine Sperre frei, unter der Prüfung und Schreiben zusammen laufen; nach dem Schreiben aufrufen.
+	DeactivateAllowed func(r *http.Request, id string) (role Role, release func(), status int, msg string)
 
 	// LoginCheck prüft die Zugangsdaten mit Bremse gegen Raten und stellt das Token aus
 	// (internal/web/auth_check.go, apiLoginCheck). status 0 = angemeldet, sonst Code und Text der
@@ -207,7 +208,10 @@ func (h *Handler) Deactivate(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusForbidden, msgNoPerm)
 		return
 	}
-	role, code, msg := h.DeactivateAllowed(r, id)
+	role, release, code, msg := h.DeactivateAllowed(r, id)
+	if release != nil {
+		defer release()
+	}
 	if code != 0 {
 		response.Error(w, code, msg)
 		return

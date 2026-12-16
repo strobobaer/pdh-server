@@ -35,6 +35,7 @@ var ssoPasswordRules = map[string]bool{
 	"wartung":          true,  // Anmeldung während der Wartung (Inhaber müssen Ausnahme sein, 7.15)
 	"override":         true,  // Override mit Benutzer und Kennwort ergibt ein volles Web-Token – gesperrt (Korrekturrunde 1; Karte bleibt)
 	"passwort-aendern": false, // Mein Konto: Kennwort ändern
+	ssoReauthMethod:    true,  // Bestätigung vor Verbinden/Lösen (sso_reauth.go): bei „Nur SSO“ nur für Ausnahmen
 	saverUnlockMethod:  false, // Bildschirmschoner entsperren (F1)
 }
 
