@@ -63,3 +63,4 @@ gauges_tree.go	kein Vorgang	liest nur die Abteilungskennungen der Anlagen, um fr
 live_stamp.go	kein Vorgang	Merkmal für die Selbstauffrischung: nur eine Prüfsumme über Anzahl und jüngste Zeiten aller Stillstände (ob sich etwas geändert hat) – keine Kennung, kein Titel, kein Anlagenname
 protocol_build.go	kein Vorgang	Protokollierung: Daten eines einzelnen Wartungsauftrags – von Hand erst nach canViewRec und recordInScope (Bau-Sperre), selbsttätig ohne Person; Anzeige nur über protoSight
 stocktake_campaign.go	B2	Lager: Gesamtinventur zeigt Positionen eines Teils nur, wenn die Person die Lagerorte des Teils sehen darf (campaignPartVisible: recordDepartmentsBatch + hasPermIn, wie stocktake_list.go)
+milestones.go	kein Vorgang	Meilensteine: nur Zählung der Aufgaben je Meilenstein, Sperre über projectTaskLock
