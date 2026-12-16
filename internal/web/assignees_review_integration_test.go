@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -80,6 +81,28 @@ func TestAssigneesAcceptKeepsFormerMain(t *testing.T) {
 		JOIN chat_members p ON p.conversation_id = m.conversation_id AND p.user_id = $1::uuid`, e.anna)
 	if !strings.Contains(got, "hauptzuständig ist jetzt") {
 		t.Errorf("Hinweis an die bisherige Hauptperson: %q", got)
+	}
+}
+
+// „Annehmen“ am Leitstand bei Aufgaben: wie bei Ticket und Störung hauptzuständig, mit
+// Verlauf; die bisherige Person bleibt.
+func TestAssigneesBoardAcceptTask(t *testing.T) {
+	e := newAsgEnv(t)
+	task := e.id(`INSERT INTO tasks (title, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Zuständige "+e.sfx, e.other)
+	_, err := assignees.Save(e.ctx, e.pool, assignees.Task, task, []string{e.anna}, e.other)
+	e.must(err)
+	r := httptest.NewRequest("POST", "/", nil)
+	e.must(e.h.applyGlobalBoardAction(r, GlobalBoardActionInput{Action: "accept", Type: "task", ID: task, AssignedTo: e.bert}, e.bert, nil))
+	ids, err := assignees.List(e.ctx, e.pool, assignees.Task, task)
+	e.must(err)
+	if got := strings.Join(ids, ","); got != e.bert+","+e.anna {
+		t.Fatalf("Liste %q", got)
+	}
+	if st := e.id(`SELECT status::text FROM tasks WHERE id = $1::uuid`, task); st != "in_progress" {
+		t.Errorf("Status %s", st)
+	}
+	if n := e.id(`SELECT COUNT(*)::text FROM record_history WHERE ref_type = 'task' AND ref_id = $1::uuid AND field_name = 'assignees' AND created_by = $2::uuid`, task, e.bert); n != "1" {
+		t.Errorf("Verlauf: %s", n)
 	}
 }
 

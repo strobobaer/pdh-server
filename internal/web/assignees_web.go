@@ -67,8 +67,13 @@ func (h *Handler) acceptRecord(ctx context.Context, refType, id, table, open, us
 	if len(change.Before) > 0 && len(change.After) > 1 {
 		old := change.Before[0]
 		if old != change.After[0] && old != actor && slices.Contains(change.After, old) {
+			// das Lesen nach dem Commit kann fehlschlagen: dann ohne Namen
+			main := "eine andere Person"
+			if list := h.assigneesOf(ctx, refType, id); len(list) > 0 {
+				main = list[0].Name
+			}
 			h.systemNotify(ctx, []string{old}, fmt.Sprintf("%s wurde angenommen: hauptzuständig ist jetzt %s, du bleibst zuständig.",
-				h.recordNameFor(ctx, old, refType, id), assigneeNames(h.assigneesOf(ctx, refType, id)[:1])))
+				h.recordNameFor(ctx, old, refType, id), main))
 		}
 	}
 	return true, nil

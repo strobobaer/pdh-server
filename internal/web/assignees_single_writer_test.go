@@ -47,9 +47,8 @@ func TestSingleAssigneeWritersKnown(t *testing.T) {
 			"internal/web/handler.go":               "Personen-Formular ohne Liste (Wartung, Projekt; Ticket/Störung ohne assignees_sent)",
 		},
 		"task_assignees": {
-			"internal/web/app_work_actions.go":         "App „Übernehmen“ (Sicht mit Schreib-Auslöser)",
-			"internal/web/assignment_board.go":         "Zuweisung durch den Broker",
-			"internal/web/global_dashboard_actions.go": "Leitstand „Annehmen“",
+			"internal/web/app_work_actions.go": "App „Übernehmen“ (Sicht mit Schreib-Auslöser)",
+			"internal/web/assignment_board.go": "Zuweisung durch den Broker",
 		},
 	}
 	for what, re := range writers {
