@@ -102,6 +102,14 @@ func recordDeptQuery(refType string) string {
 		// Bildschirmschoner-Profil: eigene Abteilung (ohne Abteilung: leer – Zuordnen verlangt dann das Recht
 		// überall, saverMayAssign)
 		q = `SELECT department_id::text FROM screensaver_profiles WHERE id = $1::uuid AND department_id IS NOT NULL`
+	} else if refType == "screensaver_pc_code" {
+		// Verteilcode des Bildschirmschoners für Windows: Abteilung seines Profils
+		q = `SELECT sp.department_id::text FROM screensaver_pc_codes c JOIN screensaver_profiles sp ON sp.id = c.profile_id
+			WHERE c.id = $1::uuid AND sp.department_id IS NOT NULL`
+	} else if refType == "screensaver_pc" {
+		// PC mit dem Bildschirmschoner: Abteilung des Profils, an dessen Systembenutzer er hängt
+		q = `SELECT sp.department_id::text FROM terminal_devices d JOIN screensaver_profiles sp ON sp.system_user_id = d.user_id
+			WHERE d.id = $1::uuid AND d.client_kind = 'schoner-pc' AND sp.department_id IS NOT NULL`
 	} else if refType == "infrastructure" {
 		q = `SELECT department_id::text FROM infrastructure_department WHERE infrastructure_id = $1::uuid`
 	} else if refType == "storage" {
@@ -555,6 +563,12 @@ var gateRules = []gateRule{
 	gr(wPost, permSaverRelease, gateEverywhere, false, `^/terminal-slides`+gID+`/schoner$`),
 	// … und den eigenen Browser einem Schoner-Profil zuordnen (Aufgabe 9; Start und Entsperren brauchen kein Recht)
 	gr(wPost, permSaverAssign, "", false, `^/schoner/geraet$`),
+	// Bildschirmschoner für Windows (screensaver_pc_admin.go): Codes und Befehle mit dem Recht in einer Abteilung
+	// (der Handler prüft das Profil), Codes und PCs an der Abteilung ihres Profils, Signieren nur überall
+	gr(wPost, permSaverWindows, "", false, `^/admin/schoner-windows/(?:code|befehl)$`),
+	gr(wPost, permSaverWindows, "screensaver_pc_code", false, `^/admin/schoner-windows/code`+gID+`/revoke$`),
+	gr(wPost, permSaverWindows, "screensaver_pc", false, `^/admin/schoner-windows/pc`+gID+`$`),
+	gr(wPost, permSaverWindows, gateEverywhere, false, `^/admin/schoner-windows/signieren$`),
 	// Karte „Dieser Server“: Adresse fest einstellen, DNS ändern, bestätigen nur mit system.server_config
 	// (der Handler verlangt zusätzlich die Rolle Administrator, canServerConfig)
 	gr(wPost, "system.server_config", "", false, `^/admin/network/server/(?:fix|dns|confirm)$`),

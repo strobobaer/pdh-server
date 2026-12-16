@@ -1,5 +1,5 @@
 // Bildschirmschoner (Seite /schoner): Folienschau über den gemeinsamen Player (pdh-slides.js), Aufwecken und
-// Sperrdialog. Zustand nur aus pdh-boot {locked, lockName, lockLeft, pass, layer, wake, card, t}; die Seite liest
+// Sperrdialog. Zustand nur aus pdh-boot {locked, lockName, lockLeft, pass, layer, wake, pc, card, t}; die Seite liest
 // weder Cookies noch den Ausweis. Das Kennwort steht nur im Feld und in der einen Anfrage an /schoner/entsperren –
 // nie im Speicher, in der Konsole, in der Adresse oder in einer Nachricht an die Elternseite; das Feld wird nach
 // jedem Versuch geleert. Nachrichten an die Elternseite (nur als Ebene, /schoner?ebene=1) gehen ausschließlich an
@@ -132,6 +132,7 @@
   var RELOAD_KEY = 'pdh-schoner-neu';
   var layer = boot.layer === true && window.parent !== window;
   var hasPass = boot.pass === true;
+  var isPC = boot.pc === true; // im Windows-Programm (/schoner?pc=1)
   var locked = boot.locked === true;
   var stage = $('g-stage'), idle = $('sv-idle'), statusEl = $('sv-status');
   var player = null, maintSeen = false, retryTimer = null, lockTimer = null, reloadTimer = null, gone = false;
@@ -417,6 +418,11 @@
   var moveFrom = null;
   function onInput(ev) {
     if (gone) return;
+    if (isPC) { // Windows-Programm: Beenden bei einer Eingabe macht das Programm selbst – nie zur Anmeldung
+      if (ev.cancelable) ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
     var info = { type: ev.type, key: ev.key, repeat: ev.repeat };
     if (/move$/.test(ev.type)) {
       var p = ev.touches && ev.touches[0] ? ev.touches[0] : ev, now = Date.now();

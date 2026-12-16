@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDH</title>
+<style>
+html, body { margin: 0; height: 100%; background: #000; color: #c8c8c8; cursor: none; overflow: hidden; user-select: none;
+  font-family: "Segoe UI", system-ui, sans-serif; }
+main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.logo { width: 10vh; height: 10vh; margin-bottom: 3vh; }
+#uhr { font-size: 16vh; font-weight: 300; line-height: 1; color: #e4e4e4; font-variant-numeric: tabular-nums; }
+#datum { font-size: 3vh; margin-top: 2vh; color: #8c8c8c; }
+h1 { font-size: 3.4vh; font-weight: 600; margin: 6vh 0 1.5vh; color: #d2d2d2; }
+p { font-size: 2.6vh; margin: 0; max-width: 70vw; color: #8c8c8c; }
+</style>
+</head>
+<body>
+<main>
+<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="10" fill="none" stroke="#5c5c5c" stroke-width="3"/><text x="32" y="39" text-anchor="middle" font-size="18" font-weight="700" fill="#a0a0a0" font-family="Segoe UI, sans-serif">PDH</text></svg>
+<div id="uhr"></div>
+<div id="datum"></div>
+<h1>{{TITLE}}</h1>
+<p>{{TEXT}}</p>
+</main>
+<script>
+(function () {
+  var sprache = document.documentElement.lang || "de";
+  function zeige() {
+    var d = new Date();
+    document.getElementById("uhr").textContent = d.toLocaleTimeString(sprache, { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("datum").textContent = d.toLocaleDateString(sprache, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  }
+  zeige();
+  setInterval(zeige, 1000);
+})();
+</script>
+</body>
+</html>

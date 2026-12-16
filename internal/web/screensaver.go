@@ -35,6 +35,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/schoner"
 )
 
 const (
@@ -59,16 +61,20 @@ var (
 // saverImagePathRe: Bildweg mit einer Kennung ohne Sonderzeichen (geprüft wird sie im Handler).
 var saverImagePathRe = regexp.MustCompile(`^/schoner/slides/[0-9A-Za-z-]{1,64}/image$`)
 
+// saverPCDownloadPathRe: Download mit Einmal-Code für den PowerShell-Befehl (screensaver_pc_program.go).
+var saverPCDownloadPathRe = regexp.MustCompile(`^/schoner/pc/datei/[A-Za-z0-9-]{1,64}$`)
+
 // saverDeviceSecretRe: Geheimnis im Geräte-Cookie.
 var saverDeviceSecretRe = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 // saverPublicPath: Wege, die authMiddleware ohne Sitzung durchlässt (wie /login). Sie prüfen selbst.
 func saverPublicPath(p string) bool {
 	switch p {
-	case "/schoner", "/schoner/slides.json", "/schoner/start", "/schoner/entsperren":
+	case "/schoner", "/schoner/slides.json", "/schoner/start", "/schoner/entsperren",
+		schoner.PathPair, schoner.PathLogin, schoner.PathLogout, schoner.PathProgram: // Windows-Programm (screensaver_pc_api.go)
 		return true
 	}
-	return saverImagePathRe.MatchString(p)
+	return saverImagePathRe.MatchString(p) || saverPCDownloadPathRe.MatchString(p)
 }
 
 // saverDeviceHash: so steht das Geheimnis eines Geräts in screensaver_devices.secret_hash (SHA-256, hex klein).
@@ -233,6 +239,7 @@ type saverPageData struct {
 	Pass     bool     // gültiger Ausweis und Schoner eingeschaltet: Folienschau aus slides.json
 	Layer    bool     // Ebene über einem PDH-Fenster (/schoner?ebene=1): Ergebnis per postMessage an die Elternseite
 	Wake     bool     // Bildschirm wach halten (Firmeneinstellung, nur mit Folienschau)
+	PC       bool     // im Windows-Programm (/schoner?pc=1): Beenden und Wachhalten macht Windows, kein Aufwecken
 	Lang     string   // Sprache der Seite
 	Card     bool     // Entsperren mit Karte ist an dieser Stelle erlaubt (cardPlaceOK)
 	Brand    Branding // Farbschema, Logo, Name
@@ -281,10 +288,17 @@ func (h *Handler) SaverPage(w http.ResponseWriter, r *http.Request) {
 		d.LockLeft = max(int64(min(time.Until(pass.Exp), saverLockMaxLife)/time.Second), 1)
 		d.Card, _ = h.cardPlaceOK(r)
 	}
+	d.PC = r.URL.Query().Get("pc") == "1" // Windows-Programm: kein Aufwecken, kein Wachhalten (das macht Windows)
+	if ok && strings.HasPrefix(pass.Device, saverPCDevicePrefix) {
+		// Ausweis eines PCs: gilt nur, solange der PC gekoppelt ist (Sperre wirkt nach höchstens 30 s)
+		if _, active, err := h.saverPassProfile(ctx, pass); err != nil || !active {
+			ok = false
+		}
+	}
 	if ok {
 		if s := h.currentSaverSettings(ctx); s.On {
-			d.Pass, d.Wake = true, s.Wake
-			if p, _, err := h.saverProfileForDevice(ctx, pass.Device); err == nil {
+			d.Pass, d.Wake = true, s.Wake && !d.PC
+			if p, active, err := h.saverPassProfile(ctx, pass); err == nil && active {
 				if e, err := h.saverDoc(ctx, p, h.requestOrigin(r).Zone()); err == nil && e.frameCSP != "" {
 					d.FrameCSP = e.frameCSP
 				}
@@ -690,7 +704,11 @@ func (h *Handler) SaverSlidesJSON(w http.ResponseWriter, r *http.Request) {
 		saverFail(w, http.StatusConflict, "Der Bildschirmschoner ist ausgeschaltet.")
 		return
 	}
-	p, _, err := h.saverProfileForDevice(ctx, pass.Device)
+	p, active, err := h.saverPassProfile(ctx, pass)
+	if err == nil && !active { // PC gesperrt oder entfernt
+		saverFail(w, http.StatusUnauthorized, "Kein gültiger Ausweis des Bildschirmschoners.")
+		return
+	}
 	var e saverDocEntry
 	if err == nil {
 		e, err = h.saverDoc(ctx, p, h.requestOrigin(r).Zone())
@@ -717,17 +735,25 @@ func (h *Handler) SaverSlidesJSON(w http.ResponseWriter, r *http.Request) {
 // (sonst 401), sonst 404. Die Freigabe wird bei jedem Abruf in derselben Abfrage geprüft (kein Zwischenspeicher am
 // Server, im Browser nur mit erneuter Nachfrage). Nie ein Cookie, kein Durchgriff auf /uploads.
 func (h *Handler) SaverSlideImage(w http.ResponseWriter, r *http.Request) {
-	_, ok, perr := h.saverPassFrom(r)
+	pass, ok, perr := h.saverPassFrom(r)
 	if perr != nil {
 		componentLog("schoner").Error().Err(perr).Msg("folienbild: ausweis nicht prüfbar")
 		saverFail(w, http.StatusServiceUnavailable, "Die Folien sind gerade nicht erreichbar.")
 		return
 	}
+	ctx := r.Context()
+	if ok && strings.HasPrefix(pass.Device, saverPCDevicePrefix) {
+		_, active, err := h.saverPassProfile(ctx, pass)
+		if err != nil {
+			saverFail(w, http.StatusServiceUnavailable, "Die Folien sind gerade nicht erreichbar.")
+			return
+		}
+		ok = active
+	}
 	if !ok {
 		saverFail(w, http.StatusUnauthorized, "Kein gültiger Ausweis des Bildschirmschoners.")
 		return
 	}
-	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 	if !h.currentSaverSettings(ctx).On || h.db == nil || !slideUUIDRe.MatchString(id) {
 		http.NotFound(w, r)

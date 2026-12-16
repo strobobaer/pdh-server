@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDH</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f3f3; --card: #ffffff; --text: #1b1b1b; --muted: #5f5f5f; --border: #d1d1d1;
+          --accent: #0a5fb4; --accent-text: #ffffff; --warn-bg: #fff4ce; --warn-text: #5c4400; --err: #b3261e; --ok: #0e6b2f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #202020; --card: #2b2b2b; --text: #f0f0f0; --muted: #b5b5b5; --border: #454545;
+            --accent: #4ca0e8; --accent-text: #0b1b2b; --warn-bg: #433519; --warn-text: #f6dfa3; --err: #ff8a80; --ok: #7bd88f; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.4 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); overflow: auto; }
+  main { padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; min-height: 100%; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; }
+  #zustandszeile { color: var(--muted); margin: -6px 0 0; }
+  ul#hinweise { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  ul#hinweise li { background: var(--warn-bg); color: var(--warn-text); border-radius: 4px; padding: 4px 8px; font-size: 13px; }
+  form { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 12px; display: grid;
+         grid-template-columns: 130px 1fr; gap: 8px 10px; align-items: center; }
+  label.feld { color: var(--muted); }
+  input[type=text] { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+                     padding: 4px 8px; width: 100%; min-width: 0; }
+  input[type=text]:focus, button:focus-visible, input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .zeile { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+  .klein { color: var(--muted); font-size: 12px; }
+  .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
+  .knoepfe .rechts { margin-left: auto; }
+  button { font: inherit; padding: 5px 14px; border-radius: 4px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; }
+  button.haupt { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button:disabled { opacity: .5; cursor: default; }
+  [hidden] { display: none !important; }
+  #meldung { min-height: 1.4em; margin: 0; }
+  #meldung.fehler { color: var(--err); }
+  #meldung.gut { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="titel"></h1>
+  <p id="zustandszeile"></p>
+  <ul id="hinweise"></ul>
+  <form id="formular" autocomplete="off" novalidate>
+    <label class="feld" for="server" id="l-server"></label>
+    <input type="text" id="server" maxlength="200" spellcheck="false" inputmode="url" placeholder="https://">
+    <label class="feld" for="code" id="l-code"></label>
+    <input type="text" id="code" maxlength="200" spellcheck="false">
+    <label class="feld" for="name" id="l-name"></label>
+    <input type="text" id="name" maxlength="200" spellcheck="false">
+    <div class="zeile">
+      <input type="checkbox" id="nurHaupt">
+      <label for="nurHaupt" id="l-nurHaupt"></label>
+      <span class="klein" id="vonIT" hidden></span>
+    </div>
+  </form>
+  <div class="knoepfe">
+    <button type="button" class="haupt" id="koppeln"></button>
+    <button type="button" id="ablegen" hidden></button>
+    <button type="button" id="entfernen" class="rechts"></button>
+  </div>
+  <p id="meldung" role="status" aria-live="polite"></p>
+</main>
+<script type="application/json" id="zustand">{{ZUSTAND}}</script>
+<script>
+(function () {
+  "use strict";
+  var el = function (id) { return document.getElementById(id); };
+  var st = {};
+  try { st = JSON.parse(el("zustand").textContent) || {}; } catch (e) { st = {}; }
+  // Texte nur als Text setzen, nie als HTML
+  var setText = function (id, s) { el(id).textContent = typeof s === "string" ? s : ""; };
+  var send = function (o) {
+    try { window.chrome.webview.postMessage(JSON.stringify(o)); } catch (e) {}
+  };
+  var first = true;
+  function render(s) {
+    st = s || {};
+    var t = st.texte || {};
+    setText("titel", t.titel);
+    setText("l-server", t.server);
+    setText("l-code", t.code);
+    setText("l-name", t.name);
+    setText("l-nurHaupt", t.nurHaupt);
+    setText("vonIT", t.vonIT ? "(" + t.vonIT + ")" : "");
+    setText("koppeln", t.koppeln);
+    setText("ablegen", t.ablegen);
+    setText("entfernen", t.entfernen);
+    setText("zustandszeile", st.zustand);
+    var ul = el("hinweise");
+    while (ul.firstChild) { ul.removeChild(ul.firstChild); }
+    (Array.isArray(st.hinweise) ? st.hinweise : []).forEach(function (h) {
+      var li = document.createElement("li");
+      li.textContent = String(h);
+      ul.appendChild(li);
+    });
+    if (first) { // Felder nur beim ersten Zeigen füllen, später nie das Getippte überschreiben
+      el("server").value = st.server || "";
+      el("code").value = st.code || "";
+      el("name").value = st.name || "";
+      first = false;
+    }
+    el("nurHaupt").checked = !!st.nurHaupt;
+    el("nurHaupt").disabled = !!st.nurHauptIT || !!st.beschaeftigt;
+    el("vonIT").hidden = !st.nurHauptIT;
+    el("koppeln").disabled = !!st.gesperrt || !!st.beschaeftigt;
+    el("ablegen").hidden = !st.ablegen;
+    el("ablegen").disabled = !!st.beschaeftigt;
+    el("entfernen").disabled = !!st.beschaeftigt;
+    var m = el("meldung");
+    setText("meldung", st.beschaeftigt ? (t.warten || "") : st.meldung);
+    m.className = st.fehler ? "fehler" : (st.meldung && !st.beschaeftigt ? "gut" : "");
+  }
+  function koppeln() {
+    send({ tat: "koppeln", server: el("server").value, code: el("code").value, name: el("name").value, nurHaupt: el("nurHaupt").checked });
+  }
+  el("koppeln").addEventListener("click", koppeln);
+  el("formular").addEventListener("submit", function (e) { e.preventDefault(); if (!el("koppeln").disabled) { koppeln(); } });
+  el("nurHaupt").addEventListener("change", function () { send({ tat: "speichern", nurHaupt: el("nurHaupt").checked }); });
+  el("ablegen").addEventListener("click", function () { send({ tat: "ablegen" }); });
+  el("entfernen").addEventListener("click", function () { send({ tat: "entfernen" }); });
+  try {
+    window.chrome.webview.addEventListener("message", function (e) {
+      if (e && e.data && typeof e.data === "object") { render(e.data); }
+    });
+  } catch (e) {}
+  render(st);
+  try { el(st.server ? "code" : "server").focus(); } catch (e) {}
+})();
+</script>
+</body>
+</html>

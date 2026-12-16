@@ -49,7 +49,8 @@ func mirrorAllowedWrite(path string) bool {
 		"/admin/network/server/fix", "/admin/network/server/dns", "/admin/network/server/confirm",
 		"/admin/server-config/ssh/disable", // SSH-Zugang beenden: entfernt nur bei Cloudflare, schreibt am Spiegel nichts
 		"/mcp",                                  // KI-Zugang: nur lesende Werkzeuge (mcp.go), am Spiegel ohne „zuletzt genutzt“
-		"/schoner/start", "/schoner/entsperren": // Bildschirmschoner: wie Abmelden bzw. Anmelden (screensaver.go)
+		"/schoner/start", "/schoner/entsperren", // Bildschirmschoner: wie Abmelden bzw. Anmelden (screensaver.go)
+		"/schoner/pc/anmelden": // Bildschirmschoner-PC: Ausweis holen, am Spiegel ohne „zuletzt gesehen“ (screensaver_pc_api.go)
 		return true
 	}
 	return strings.HasPrefix(path, "/admin/server-config/ha/") || mirrorTIACheckRe.MatchString(path)
@@ -95,6 +96,9 @@ func (h *Handler) mirrorRefuse(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, mirrorReadOnlyMsg)
 	case strings.HasPrefix(r.URL.Path, "/api/app/v1"):
 		appJSONErr(w, http.StatusConflict, "app_read_only", mirrorReadOnlyMsg)
+	case strings.HasPrefix(r.URL.Path, "/schoner/pc/"):
+		// Vertrag des Windows-Programms: 409 hieße dort „Verteilcode aufgebraucht“
+		saverPCFail(w, http.StatusServiceUnavailable, "spiegel", msgPCMirror)
 	case strings.HasPrefix(r.URL.Path, "/api/"):
 		response.Error(w, http.StatusConflict, mirrorReadOnlyMsg)
 	default:

@@ -2,7 +2,7 @@
 
 Stand: 09.12.2026, überarbeitet nach drei Prüfungen (Bau, Sicherheit, Betrieb) ·
 Branch `feature/sso-oidc` (Arbeitsordner `D:/pdh-sso`, ab `origin/main` 0.82.136)
-Geplante Version **0.82.143**, Migration **356** (gebaut als 276, dann 355) (höchste auf `origin/main` am 09.12.2026
+Geplante Version **0.82.143**, Migration **357** (gebaut als 276, dann 355 und 356) (höchste auf `origin/main` am 09.12.2026
 nachgelesen: `270_bm_ausgabe`; 271–275 sind reserviert). Erster Bauschritt: `git fetch`,
 `VERSION` und `migrations/` erneut gegen `origin/main` prüfen.
 
@@ -60,7 +60,8 @@ Die automatische Deaktivierung über den Verzeichnisabgleich ist als spätere Er
 - Keine SSO-Anmeldung in der PDH-App und an Anlagenterminals/Kiosk (App-Geräte werden weiter im
   Browser gekoppelt – der Browser darf dafür per SSO angemeldet sein).
 - **Keine Zuordnung einer fremden Identität durch Dritte** (kein „Identität von Hand eintragen“
-  durch Administratoren) – siehe 5 und **(FE 1)**.
+  durch Administratoren) – siehe 5 und **(FE 1)**. Erlaubt bleibt das Vormerken einer erwarteten Kennung
+  (Entscheidung des Anwenders vom 16.12.2026, FE 1).
 
 **Spätere Erweiterungen** (nur genannt): Rollen/Abteilungen aus Entra-Gruppen; automatisches
 Anlegen mit Vorgaberolle; PDH-Konto deaktivieren, wenn der Verzeichnisabgleich
@@ -354,7 +355,7 @@ Weitere Regeln:
 - Bindung lösen: danach greift beim nächsten Login wieder 2./3. bzw. „Mit … verbinden“.
 - Systembenutzer (`is_system_user`) werden nie gebunden und nie per SSO angemeldet.
 
-## 6. Datenmodell (Migration 356 `356_sso_oidc`, gebaut als 276, dann 355)
+## 6. Datenmodell (Migration 357 `357_sso_oidc`, gebaut als 276, dann 355 und 356)
 
 ```sql
 -- Anbieter. kind 'entra' nimmt Tenant/Client-ID/Secret aus den Server-Einstellungen
@@ -680,7 +681,7 @@ die Lücken aus 3.3. Nicht geeignet.
 ## 13. Grobe Bauaufgaben
 
 - **B0** `git fetch`, `VERSION` und `migrations/` gegen `origin/main` prüfen.
-- **B1** Migration 356 + `checksums.txt`; Recht; `users.sso_password_exempt`.
+- **B1** Migration 357 + `checksums.txt`; Recht; `users.sso_password_exempt`.
 - **B2** Abhängigkeiten `go-oidc/v3`, `x/oauth2` direkt, neueste Versionen;
   `THIRD_PARTY_LICENSES.md`.
 - **B3** `internal/web/sso_provider.go`: Anbieter laden (Entra aus `microsoftCfg`, Tenant-GUID,
@@ -767,6 +768,11 @@ eintragen, Anmeldung testen, dann einschalten), auf 10.10.0.202 nur mit Sicherun
 - **FE 1** Keine Bindung durch Dritte: `microsoft_directory_users` ist keine Quelle einer Bindung
   (manuelle Zuordnung ohne Rangprüfung); dafür „Mit … verbinden“ unter Mein Konto
   (`bound_via = 'self'`); `bound_via = 'admin'` entfällt.
+  **Ergänzt (Anwender 16.12.2026: „Ja“):** Das **Vormerken** einer erwarteten Kennung durch Administratoren
+  (`sso_expected`, `bound_via = 'expected'`) bleibt. Es bindet nicht selbst, sondern erst die erste Anmeldung mit
+  genau dieser Kennung; Bedingungen: Recht `system.sso` überall, höherer Rang, Bestätigung mit Kennwort oder frischer
+  Sitzung, 30 Tage gültig, Ersteller wird beim Verbrauch erneut geprüft, Rollen-/Rechtewechsel löscht die Vormerkung,
+  Beförderung löst so entstandene Bindungen.
 - **FE 2** `/sso/nextcloud` wird im selben Paket sicher gemacht (B9) – Sicherheitsfehler, keine
   Wahlfrage; offen bleibt nur F2.
 - **FE 3** „Kennwort vergessen“ bei „Nur SSO“ zeigt einen allgemeinen Hinweis, keine Antwort je Konto.

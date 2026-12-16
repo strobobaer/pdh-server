@@ -49,6 +49,14 @@ var testCopyStatements = []string{
 	`DELETE FROM le_certs`,
 	`UPDATE esppdh_builds SET status = 'canceled' WHERE status IN ('queued', 'running')`,
 	`UPDATE esppdh_ota_runs SET status = 'canceled' WHERE status IN ('queued', 'running')`,
+	// Bildschirmschoner für Windows: Code-Signatur (Schlüssel und Zertifikat) und signierte Dateien entfernen – eine
+	// Testkopie darf nichts signieren, dem die Firmen-PCs vertrauen; Codes weg, gekoppelte PCs gesperrt.
+	`DELETE FROM code_sign_keys`,
+	`DELETE FROM screensaver_pc_programs`,
+	`DELETE FROM screensaver_pc_downloads`,
+	`DELETE FROM screensaver_pc_codes`,
+	`UPDATE terminal_devices SET revoked_reason = CASE WHEN revoked_at IS NULL THEN 'testkopie' ELSE revoked_reason END,
+		revoked_at = COALESCE(revoked_at, NOW()) WHERE client_kind = 'schoner-pc'`,
 	// Zugänge und Schalter in app_settings
 	`DELETE FROM app_settings WHERE key IN ('unifi.url', 'unifi.key', 'unifi.pin', 'unifi.site', 'dr.enabled', 'dr.form', 'dr.drive',
 		'mail_bridge.attached', 'mail_bridge.attached_at', 'datanet.cloud.apitoken')

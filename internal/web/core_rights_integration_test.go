@@ -390,6 +390,7 @@ var coreWriteRoutes = map[string]coreWrite{
 	"POST /core/settings/microsoft/{id}/unassign":   {permManageRoles, "/core/settings/microsoft/00000000-0000-7000-8000-000000000001/unassign", url.Values{}},
 	"POST /core/settings/pki/issue":                 {permManageRoles, "/core/settings/pki/issue", url.Values{}},
 	"POST /core/settings/pki/self-service":          {permManageRoles, "/core/settings/pki/self-service", url.Values{}},
+	"POST /core/settings/pki/codesign":              {permManageRoles, "/core/settings/pki/codesign", url.Values{}},
 	"POST /work/{kind}/settings":                    {permManageRoles, "/work/ticket/settings", url.Values{"due_days": {"12"}, "archive_days": {"13"}}}, // gleiche Fristen wie „Standard-Fälligkeiten“
 }
 

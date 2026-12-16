@@ -107,6 +107,16 @@ var testCopySeed = []string{
 		('00000000-0000-7000-8000-000000000080', '00000000-0000-7000-8000-000000000082', 'queued'),
 		('00000000-0000-7000-8000-000000000081', '00000000-0000-7000-8000-000000000083', 'running')`,
 
+	// Bildschirmschoner für Windows: Code-Signatur, signierte Datei, Codes, ein aktiver und ein von Hand gesperrter PC
+	`INSERT INTO code_sign_keys (id, cert_pem, private_key_enc) VALUES (1, 'zertifikat', 'schluessel')`,
+	`INSERT INTO screensaver_pc_programs (version, sha256, size, data) VALUES ('9.9.9', repeat('c', 64), 2, 'MZ')`,
+	`INSERT INTO screensaver_pc_codes (code_sha256, profile_id, max_uses, expires_at)
+		SELECT repeat('d', 64), id, 5, NOW() + interval '1 hour' FROM screensaver_profiles WHERE is_default`,
+	`INSERT INTO screensaver_pc_downloads (code_sha256, file_sha256, expires_at) VALUES (repeat('e', 64), repeat('c', 64), NOW() + interval '10 minutes')`,
+	`INSERT INTO terminal_devices (user_id, name, secret_sha256, client_kind, revoked_at, revoked_reason) VALUES
+		('00000000-0000-7000-8000-000000000001', 'TK PC aktiv', repeat('f', 64), 'schoner-pc', NULL, NULL),
+		('00000000-0000-7000-8000-000000000001', 'TK PC hand', repeat('0', 64), 'schoner-pc', '2020-01-01', 'hand')`,
+
 	// Zugänge und Schalter in app_settings
 	`INSERT INTO app_settings (key, value)
 		SELECT k, 'geheim' FROM unnest(ARRAY['unifi.url', 'unifi.key', 'unifi.pin', 'unifi.site', 'dr.enabled', 'dr.form', 'dr.drive',
@@ -146,6 +156,11 @@ var testCopyChecks = []struct{ query, copied, normal string }{
 	{`SELECT revoked_at::date::text FROM vpn_peers WHERE name = 'TK alt'`, "2020-01-01", "2020-01-01"},
 	{`SELECT (revoked_at IS NOT NULL)::text FROM datanet_clients WHERE name = 'TK Client'`, "true", "false"},
 	{`SELECT COUNT(*)::text FROM le_certs`, "0", "2"},
+	{`SELECT concat_ws(' ', (SELECT COUNT(*) FROM code_sign_keys), (SELECT COUNT(*) FROM screensaver_pc_programs),
+		(SELECT COUNT(*) FROM screensaver_pc_codes), (SELECT COUNT(*) FROM screensaver_pc_downloads))`, "0 0 0 0", "1 1 1 1"},
+	{`SELECT string_agg(name || ' ' || COALESCE(revoked_reason, '-') || ' ' || (revoked_at IS NOT NULL)::text, ',' ORDER BY name)
+		FROM terminal_devices WHERE client_kind = 'schoner-pc'`, "TK PC aktiv testkopie true,TK PC hand hand true", "TK PC aktiv - false,TK PC hand hand true"},
+	{`SELECT revoked_at::date::text FROM terminal_devices WHERE name = 'TK PC hand'`, "2020-01-01", "2020-01-01"},
 	{`SELECT string_agg(status, ',' ORDER BY id) FROM esppdh_builds`, "canceled,canceled", "queued,running"},
 	{`SELECT string_agg(status, ',' ORDER BY device_id) FROM esppdh_ota_runs`, "canceled,canceled", "queued,running"},
 	{`SELECT COUNT(*)::text FROM app_settings WHERE value = 'geheim' AND key <> 'tk.bleibt'`, "0", "12"},
@@ -159,6 +174,7 @@ var testCopyChecks = []struct{ query, copied, normal string }{
 // Schlüssel geprüft).
 var testCopyMayShrink = map[string]int{
 	"sync_outbox": 1, "push_subscriptions": 1, "microsoft_user_connections": 1, "vpn_peers": 1, "le_certs": 2,
+	"code_sign_keys": 1, "screensaver_pc_programs": 1, "screensaver_pc_codes": 1, "screensaver_pc_downloads": 1,
 }
 
 func TestRestoreAsTestCopy(t *testing.T) {

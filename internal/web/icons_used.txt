@@ -191,6 +191,7 @@ ti-device-mobile-check
 ti-device-tablet
 ti-device-tv
 ti-devices
+ti-devices-pc
 ti-devices-plus
 ti-diamond
 ti-door
