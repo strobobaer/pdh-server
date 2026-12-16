@@ -224,7 +224,7 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		response.Fail(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := waitdate.Set(r.Context(), h.svc.repo.db, "tasks", chi.URLParam(r, "id"), until, reason); err != nil {
+	if err := waitdate.Set(r.Context(), h.svc.repo.db, "tasks", chi.URLParam(r, "id"), until, reason, uid(r)); err != nil {
 		response.Fail(w, 500, err)
 		return
 	}

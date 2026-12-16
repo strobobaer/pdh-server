@@ -57,16 +57,32 @@ type Execer interface {
 }
 
 // Set schreibt die freiwillige Wiedervorlage der Schnittstelle an einen wartenden Vorgang
-// (table: faults, tickets, tasks oder maintenance_tasks – nie aus einer Eingabe).
-func Set(ctx context.Context, db Execer, table, id string, until time.Time, reason string) error {
+// (table: tickets oder tasks – nie aus einer Eingabe). Fehlt ein Feld, bleibt der vorhandene Wert;
+// eine Änderung steht im Verlauf.
+func Set(ctx context.Context, db Execer, table, id string, until time.Time, reason, userID string) error {
 	if until.IsZero() && reason == "" {
 		return nil
+	}
+	ref := map[string]string{"tickets": "ticket", "tasks": "task"}[table]
+	if ref == "" {
+		return errors.New("unbekannte tabelle")
 	}
 	var d any
 	if !until.IsZero() {
 		d = until
 	}
-	_, err := db.Exec(ctx, `UPDATE `+table+` SET wait_until = $2::date, wait_reason = NULLIF($3, ''), updated_at = NOW()
-		WHERE id = $1::uuid AND status::text = 'pending'`, id, d, reason)
+	_, err := db.Exec(ctx, `WITH alt AS (
+			SELECT id, wait_until, wait_reason FROM `+table+` WHERE id = $1::uuid AND status::text = 'pending' AND archived_at IS NULL FOR UPDATE
+		), neu AS (
+			UPDATE `+table+` x SET wait_until = COALESCE($2::date, x.wait_until), wait_reason = COALESCE(NULLIF($3::text, ''), x.wait_reason), updated_at = NOW()
+			FROM alt WHERE x.id = alt.id
+			  AND (COALESCE($2::date, x.wait_until) IS DISTINCT FROM x.wait_until OR COALESCE(NULLIF($3::text, ''), x.wait_reason) IS DISTINCT FROM x.wait_reason)
+			RETURNING x.id, x.wait_until, x.wait_reason
+		)
+		INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, created_by, message)
+		SELECT $4::text, neu.id, 'wait', 'wait_until', COALESCE(to_char(alt.wait_until, 'DD.MM.YYYY'), ''), COALESCE(to_char(neu.wait_until, 'DD.MM.YYYY'), ''),
+		       NULLIF($5::text, '')::uuid,
+		       COALESCE('Wiedervorlage ' || to_char(neu.wait_until, 'DD.MM.YYYY'), 'Wiedervorlage ohne Termin') || COALESCE(' – ' || neu.wait_reason, '')
+		FROM neu JOIN alt ON alt.id = neu.id`, id, d, reason, ref, userID)
 	return err
 }

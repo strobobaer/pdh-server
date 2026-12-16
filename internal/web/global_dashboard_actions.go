@@ -169,11 +169,15 @@ func (h *Handler) applyGlobalBoardAction(r *http.Request, in GlobalBoardActionIn
 		if err := h.setBoardWaiting(r, in.Type, in.ID, actorID, *followUpDate); err != nil {
 			return err
 		}
-		reason := []rune(strings.Join(strings.Fields(in.Comment), " "))
-		if len(reason) > waitReasonMax {
-			reason = reason[:waitReasonMax]
+		spec := waitSpec{Until: *followUpDate, KeepReason: in.autoComment} // „Am Leitstand (…)“ ist kein Wartegrund
+		if !in.autoComment {
+			reason := []rune(strings.Join(strings.Fields(in.Comment), " "))
+			if len(reason) > waitReasonMax {
+				reason = reason[:waitReasonMax]
+			}
+			spec.Reason = string(reason)
 		}
-		return h.setWait(ctx, in.Type, in.ID, waitSpec{Until: *followUpDate, Reason: string(reason)}, actorID)
+		return h.setWait(ctx, in.Type, in.ID, spec, actorID)
 	case "done":
 		switch in.Type {
 		case "fault":

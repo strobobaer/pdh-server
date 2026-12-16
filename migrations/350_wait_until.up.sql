@@ -34,18 +34,34 @@ CREATE INDEX IF NOT EXISTS idx_tasks_wait ON tasks (wait_until) WHERE wait_until
 CREATE INDEX IF NOT EXISTS idx_maintenance_tasks_wait ON maintenance_tasks (wait_until) WHERE wait_until IS NOT NULL;
 
 -- Bestand: wartende Vorgänge, deren letzte Leitstand-Aktion „Warten“ mit Datum war, bekommen
--- dieses Datum als Wiedervorlage (die damals überschriebene Fälligkeit bleibt, wie sie ist).
--- Ohne Änderungshinweise an die Benutzer.
+-- dieses Datum als Wiedervorlage (die damals überschriebene Fälligkeit bleibt, wie sie ist) –
+-- nur, wenn der Status laut Verlauf seit dieser Aktion nicht mehr geändert wurde. Vergangene
+-- Termine gelten als schon gemeldet: kein Nachrichtenschwall nach dem Einspielen, die Marke
+-- „Wiedervorlage fällig“ erscheint trotzdem. Ohne Änderungshinweise an die Benutzer.
 SELECT set_config('pdh.sync_silent', '1', true);
 CREATE TEMP TABLE pdh_wait_backfill ON COMMIT DROP AS
-    SELECT DISTINCT ON (ref_type, ref_id) ref_type, ref_id, action, follow_up_date
-      FROM global_dashboard_actions ORDER BY ref_type, ref_id, created_at DESC;
-UPDATE faults x SET wait_until = b.follow_up_date FROM pdh_wait_backfill b
- WHERE b.ref_type = 'fault' AND b.ref_id = x.id AND b.action = 'wait' AND x.status::text = 'pending' AND x.archived_at IS NULL;
-UPDATE tickets x SET wait_until = b.follow_up_date FROM pdh_wait_backfill b
- WHERE b.ref_type = 'ticket' AND b.ref_id = x.id AND b.action = 'wait' AND x.status::text = 'pending' AND x.archived_at IS NULL;
-UPDATE tasks x SET wait_until = b.follow_up_date FROM pdh_wait_backfill b
- WHERE b.ref_type = 'task' AND b.ref_id = x.id AND b.action = 'wait' AND x.status::text = 'pending' AND x.archived_at IS NULL;
-UPDATE maintenance_tasks x SET wait_until = b.follow_up_date FROM pdh_wait_backfill b
- WHERE b.ref_type = 'maintenance' AND b.ref_id = x.id AND b.action = 'wait' AND x.status::text = 'pending' AND x.archived_at IS NULL;
+    SELECT b.ref_type, b.ref_id, b.follow_up_date FROM (
+        SELECT DISTINCT ON (ref_type, ref_id) ref_type, ref_id, action, follow_up_date, created_at
+          FROM global_dashboard_actions ORDER BY ref_type, ref_id, created_at DESC) b
+     WHERE b.action = 'wait' AND b.follow_up_date IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM record_history h
+         WHERE h.ref_type = CASE b.ref_type WHEN 'maintenance' THEN 'maintenance_task' ELSE b.ref_type END
+           AND h.ref_id = b.ref_id AND h.created_at > b.created_at
+           AND (h.field_name = 'status' OR h.action IN ('status', 'resolved', 'reopen')));
+UPDATE faults x SET wait_until = b.follow_up_date,
+       wait_notified = CASE WHEN b.follow_up_date < CURRENT_DATE THEN b.follow_up_date END
+  FROM pdh_wait_backfill b
+ WHERE b.ref_type = 'fault' AND b.ref_id = x.id AND x.status::text = 'pending' AND x.archived_at IS NULL;
+UPDATE tickets x SET wait_until = b.follow_up_date,
+       wait_notified = CASE WHEN b.follow_up_date < CURRENT_DATE THEN b.follow_up_date END
+  FROM pdh_wait_backfill b
+ WHERE b.ref_type = 'ticket' AND b.ref_id = x.id AND x.status::text = 'pending' AND x.archived_at IS NULL;
+UPDATE tasks x SET wait_until = b.follow_up_date,
+       wait_notified = CASE WHEN b.follow_up_date < CURRENT_DATE THEN b.follow_up_date END
+  FROM pdh_wait_backfill b
+ WHERE b.ref_type = 'task' AND b.ref_id = x.id AND x.status::text = 'pending' AND x.archived_at IS NULL;
+UPDATE maintenance_tasks x SET wait_until = b.follow_up_date,
+       wait_notified = CASE WHEN b.follow_up_date < CURRENT_DATE THEN b.follow_up_date END
+  FROM pdh_wait_backfill b
+ WHERE b.ref_type = 'maintenance' AND b.ref_id = x.id AND x.status::text = 'pending' AND x.archived_at IS NULL;
 SELECT set_config('pdh.sync_silent', '', true);

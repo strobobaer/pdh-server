@@ -42,6 +42,8 @@ var waitLinks = map[string]map[string]string{
 type waitSpec struct {
 	Until  time.Time
 	Reason string
+	// KeepReason: vorhandenen Wartegrund stehen lassen (Leitstand ohne Kommentar)
+	KeepReason bool
 }
 
 // parseWait prüft Datum und Grund (core/waitdate); Fehler als Satz für die Oberfläche.
@@ -72,11 +74,6 @@ func waitIsDue(status string, until *time.Time, now time.Time) bool {
 
 // sqlNotWaiting gehört zu jeder Bedingung „überfällig“ (a = Alias der Vorgangstabelle).
 func sqlNotWaiting(a string) string { return a + `.status::text <> '` + waitStatus + `'` }
-
-// sqlWaitDue: Wiedervorlage fällig.
-func sqlWaitDue(a string) string {
-	return `(` + a + `.status::text = '` + waitStatus + `' AND ` + a + `.wait_until IS NOT NULL AND ` + a + `.wait_until <= CURRENT_DATE)`
-}
 
 // sqlPlanDay: Tag, an dem ein Vorgang in Kalender, Planer und Terminal steht: wartend am
 // Termin der Wiedervorlage (vergangene unter heute), sonst am bisherigen Tag (dueExpr, DATE).
@@ -172,12 +169,17 @@ func (h *Handler) setWait(ctx context.Context, kind, id string, w waitSpec, uid 
 		var old, oldReason string
 		err := h.db.QueryRow(ctx, `SELECT COALESCE(to_char(wait_until, 'DD.MM.YYYY'), ''), COALESCE(wait_reason, '') FROM `+kd.Table+
 			` WHERE id = $1::uuid AND status::text = 'pending' AND archived_at IS NULL`, rid).Scan(&old, &oldReason)
-		if err != nil {
-			return false, nil //nolint:nilerr // wartet nicht (mehr): nichts zu tun
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil // wartet nicht (mehr): nichts zu tun
 		}
-		tag, err := h.db.Exec(ctx, `UPDATE `+kd.Table+` SET wait_until = $2::date, wait_reason = NULLIF($3, ''), updated_at = NOW()
+		if err != nil {
+			return false, err
+		}
+		tag, err := h.db.Exec(ctx, `UPDATE `+kd.Table+` SET wait_until = $2::date,
+			wait_reason = CASE WHEN $4::boolean THEN wait_reason ELSE NULLIF($3, '') END, updated_at = NOW()
 			WHERE id = $1::uuid AND status::text = 'pending' AND archived_at IS NULL
-			  AND (wait_until IS DISTINCT FROM $2::date OR wait_reason IS DISTINCT FROM NULLIF($3, ''))`, rid, until, w.Reason)
+			  AND (wait_until IS DISTINCT FROM $2::date OR (NOT $4::boolean AND wait_reason IS DISTINCT FROM NULLIF($3, '')))`,
+			rid, until, w.Reason, w.KeepReason)
 		if err != nil {
 			return false, err
 		}
@@ -251,7 +253,19 @@ func (h *Handler) putOnWait(ctx context.Context, kind, id, from string, w waitSp
 			return err
 		}
 	}
-	return h.setWait(ctx, kind, id, w, uid)
+	return h.setWaitOrRevert(ctx, kind, id, from, w, uid)
+}
+
+// setWaitOrRevert: Termin nach einem Statuswechsel. Lässt er sich nicht speichern, geht der
+// Vorgang in den Status „from“ zurück – nie bleibt ein neu wartender Vorgang ohne Termin stehen.
+func (h *Handler) setWaitOrRevert(ctx context.Context, kind, id, from string, w waitSpec, uid string) error {
+	err := h.setWait(ctx, kind, id, w, uid)
+	if err != nil && from != waitStatus {
+		if rerr := h.workSetStatusFrom(ctx, kind, id, waitStatus, from, uid, "Wiedervorlage nicht gespeichert – zurückgenommen"); rerr != nil {
+			componentLog("wiedervorlage").Error().Err(rerr).Str("art", kind).Str("id", id).Msg("status nach fehler nicht zurückgenommen")
+		}
+	}
+	return err
 }
 
 // WorkWaitWeb: POST /work/{kind}/{id}/wait – „Warten“ bzw. „Weiter warten“. Recht wie beim

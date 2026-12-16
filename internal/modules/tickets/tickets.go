@@ -686,7 +686,7 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, errStatus(err), err.Error())
 		return
 	}
-	if err := waitdate.Set(r.Context(), h.svc.repo.db, "tickets", id, until, reason); err != nil {
+	if err := waitdate.Set(r.Context(), h.svc.repo.db, "tickets", id, until, reason, userID); err != nil {
 		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}

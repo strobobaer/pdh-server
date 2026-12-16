@@ -3817,6 +3817,13 @@ func (h *Handler) TicketStatusWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var before string
+	if string(status) == waitStatus {
+		if err := h.db.QueryRow(r.Context(), `SELECT status::text FROM tickets WHERE id::text = $1`, id).Scan(&before); err != nil {
+			http.Error(w, tr(ctxLang(r.Context()), "Vorgang nicht gefunden"), http.StatusNotFound)
+			return
+		}
+	}
 	if err := h.tickets.UpdateStatus(r.Context(), id, status, u.ID); err != nil {
 		if writeRootCauseErr(w, err) {
 			return
@@ -3825,8 +3832,8 @@ func (h *Handler) TicketStatusWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if string(status) == waitStatus {
-		if err := h.setWait(r.Context(), "ticket", id, wait, u.ID); err != nil {
-			fmt.Fprintf(w, `<span class="badge b-red" title="%s">Nicht möglich</span>`, esc(h.errText(r, err)))
+		if err := h.setWaitOrRevert(r.Context(), "ticket", id, before, wait, u.ID); err != nil {
+			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
 			return
 		}
 	}

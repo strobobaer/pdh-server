@@ -221,7 +221,7 @@ func TestWorkMoveChangedMeanwhile(t *testing.T) {
 	rec, err := e.h.workMoveLoad(e.ctx, k, tid)
 	e.must(err)
 	e.exec(`UPDATE tickets SET status = 'in_progress' WHERE id = $1::uuid`, tid)
-	if _, err := e.h.workMoveStatus(e.ctx, k, tid, rec, "pending", e.boss); err != errWorkMoveChanged {
+	if _, err := e.h.workMoveStatus(e.ctx, k, tid, rec, "pending", waitSpec{}, e.boss); err != errWorkMoveChanged {
 		t.Fatalf("erwartet errWorkMoveChanged, erhalten %v", err)
 	}
 	if s := e.status("tickets", tid); s != "in_progress" {

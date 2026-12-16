@@ -285,10 +285,7 @@ func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, wa
 	if target == waitStatus && wait.Until.IsZero() {
 		return workMoveOutcome{code: http.StatusBadRequest, err: uiError(waitdate.ErrRequired.Error())}
 	}
-	bt, err := h.workMoveStatus(ctx, k, id, rec, target, u.ID)
-	if err == nil && target == waitStatus {
-		err = h.setWait(ctx, k.Key, id, wait, u.ID)
-	}
+	bt, err := h.workMoveStatus(ctx, k, id, rec, target, wait, u.ID)
 	if err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, errWorkMoveChanged) {
@@ -320,12 +317,18 @@ func workMoveActorName(first, last, username string) string {
 // Schritt mit Verlauf und Abgleich verknüpfter Vorgänge (workSetStatusFrom), dazu 1 h Zeit
 // (auf die freie Lücke). Erster Wert: die gebuchte Zeit bzw. ihr Fehler (verschoben, aber
 // nicht gebucht – protokolliert, der Aufrufer meldet es); err: nicht verschoben.
-func (h *Handler) workMoveStatus(ctx context.Context, k workKind, id string, rec workMoveRecord, target, uid string) (workMoveBooked, error) {
+func (h *Handler) workMoveStatus(ctx context.Context, k workKind, id string, rec workMoveRecord, target string, wait waitSpec, uid string) (workMoveBooked, error) {
 	if err := h.workSetStatusFrom(ctx, k.Key, id, rec.Status, target, uid, "Auf dem Board verschoben"); err != nil {
 		if !errors.Is(err, errWorkMoveChanged) {
 			componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Str("id", id).Msg("board: status")
 		}
 		return workMoveBooked{}, err
+	}
+	// Termin vor der Zeit: scheitert er, wird zurückgenommen und nichts gebucht
+	if target == waitStatus {
+		if err := h.setWaitOrRevert(ctx, k.Key, id, rec.Status, wait, uid); err != nil {
+			return workMoveBooked{}, err
+		}
 	}
 	runID, minutes := h.workMovePeekTime(ctx, k, id, uid)
 	res, timeErr := h.workMoveBookTimeLogged(ctx, k, id, rec.Title, uid, runID, minutes)

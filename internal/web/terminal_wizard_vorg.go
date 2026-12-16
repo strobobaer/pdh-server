@@ -246,13 +246,14 @@ func (h *Handler) TerminalWizardVorgDetail(d terminalWizardDef) http.HandlerFunc
 		}
 		var desc string
 		var due *time.Time
-		if err := h.db.QueryRow(r.Context(), `SELECT COALESCE(description, ''), `+dueSQL+` FROM `+k.Table+` WHERE id = $1::uuid`, it.ID).Scan(&desc, &due); err == nil {
+		var status string
+		if err := h.db.QueryRow(r.Context(), `SELECT COALESCE(description, ''), `+dueSQL+`, status::text FROM `+k.Table+` WHERE id = $1::uuid`, it.ID).Scan(&desc, &due, &status); err == nil {
 			if utf8.RuneCountInString(desc) > 400 {
 				desc = string([]rune(desc)[:400]) + " …"
 			}
 			out["desc"] = desc
 			if due != nil {
-				out["due"], out["overdue"] = deDate(*due), due.Before(localDayStart(time.Now()))
+				out["due"], out["overdue"] = deDate(*due), status != waitStatus && due.Before(localDayStart(time.Now()))
 			}
 		}
 		w.Header().Set("Cache-Control", "no-store")

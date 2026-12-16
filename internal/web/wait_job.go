@@ -115,6 +115,12 @@ func (h *Handler) waitNotifyDue(ctx context.Context) {
 				log.Warn().Err(err).Str("art", kind).Str("id", d.id).Msg("empfänger lesen")
 				continue // nächster Lauf
 			}
+			// Sicht bei Anlagen im Bau vor dem Vormerken: ein Ladefehler verliert keinen Hinweis
+			to, err = h.constructionRecipientsErr(ctx, historyRef(kind), d.id, to)
+			if err != nil {
+				log.Warn().Err(err).Str("art", kind).Str("id", d.id).Msg("empfänger bei anlagen im bau")
+				continue // nächster Lauf
+			}
 			claimed, err := h.waitClaim(ctx, k.Table, d.id)
 			if err != nil {
 				log.Warn().Err(err).Str("art", kind).Str("id", d.id).Msg("hinweis vormerken")
@@ -123,7 +129,6 @@ func (h *Handler) waitNotifyDue(ctx context.Context) {
 			if !claimed {
 				continue
 			}
-			to = h.constructionRecipients(ctx, historyRef(kind), d.id, to)
 			if len(to) == 0 {
 				continue // niemand zugewiesen: nur die Marke
 			}

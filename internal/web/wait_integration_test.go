@@ -179,8 +179,18 @@ func TestWaitQueriesAndCalendarMove(t *testing.T) {
 	if day != waitDay(0) {
 		t.Errorf("Plantag %s, erwartet heute", day)
 	}
-	if count(sqlWaitDue("r")) != "1" {
-		t.Error("Wiedervorlage fällig fehlt")
+	waitDue := 0
+	req := withUser(httptest.NewRequest("GET", "/tickets?chip=waitdue", nil), e.bossU)
+	for _, c := range e.h.workOpenCards(req, workKinds["ticket"]) {
+		if c.ID == tid && chipMatch("waitdue", c) {
+			waitDue++
+		}
+		if c.ID == tid && c.Overdue {
+			t.Error("Wartender ist überfällig")
+		}
+	}
+	if waitDue != 1 {
+		t.Error("Filter Wiedervorlage fällig findet den Vorgang nicht")
 	}
 	// im Kalender verschieben ändert die Wiedervorlage, nicht die Fälligkeit
 	handled, err := e.h.moveWaitDate(e.ctx, "ticket", tid, time.Now().AddDate(0, 0, 3), e.boss)
