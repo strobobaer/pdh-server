@@ -64,7 +64,7 @@
   function mark(t){ return t && t.closest ? t.closest('[data-pms-mark]') : null; }
   function inPop(t){ return !!(pop && t && pop.contains && pop.contains(t)); }
 
-  var ctl;
+  var ctl, quiet = false; // quiet: Fokuswechsel beim Schließen löst nichts aus
   var ui = {
     show: function(btn, focusIn){
       ui.hide(false);
@@ -84,7 +84,7 @@
       row(pop, L.lResp, d.resp); row(pop, L.lTasks, d.tasks);
       if(d.url){ var a = el('a', 'pms-pop-link', L.tabHint || 'Open'); a.href = d.url; pop.appendChild(a); }
       pop.addEventListener('pointerleave', function(e){ ctl.popupLeave(e.pointerType, mark(e.relatedTarget) === cur); });
-      pop.addEventListener('focusout', function(e){ var n = e.relatedTarget; ctl.focusOut(inPop(n) || n === cur); });
+      pop.addEventListener('focusout', function(e){ if(quiet) return; var n = e.relatedTarget; ctl.focusOut(inPop(n) || n === cur); });
       document.body.appendChild(pop);
       cur = btn; btn.setAttribute('aria-expanded', 'true');
       var bb = btn.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
@@ -99,8 +99,11 @@
       var focusInside = inPop(document.activeElement);
       var b = cur, p = pop;
       pop = null; cur = null;
-      if(b){ b.setAttribute('aria-expanded', 'false'); if(restore || focusInside) b.focus(); }
-      p.remove();
+      quiet = true;
+      try {
+        if(b){ b.setAttribute('aria-expanded', 'false'); if(restore || focusInside) b.focus(); }
+        p.remove();
+      } finally { quiet = false; }
     },
     focusPop: function(){ var f = pop && pop.querySelector('button, a'); if(f) f.focus(); }
   };
@@ -117,10 +120,12 @@
     if(pop && !inPop(e.target)) ctl.outsideClick();
   });
   document.addEventListener('focusin', function(e){
+    if(quiet) return;
     var b = mark(e.target);
     if(b) ctl.focusIn(b, !!(b.matches && b.matches(':focus-visible')));
   });
   document.addEventListener('focusout', function(e){
+    if(quiet) return;
     var b = mark(e.target); if(!b) return;
     var n = e.relatedTarget;
     ctl.focusOut(inPop(n) || n === b);
