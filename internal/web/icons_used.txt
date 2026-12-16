@@ -153,6 +153,7 @@ ti-cloud
 ti-cloud-cog
 ti-cloud-download
 ti-cloud-lock
+ti-cloud-off
 ti-cloud-plus
 ti-cloud-upload
 ti-code
@@ -398,13 +399,16 @@ ti-search
 ti-send
 ti-server
 ti-server-2
+ti-server-off
 ti-settings
 ti-share
+ti-shield
 ti-shield-check
 ti-shield-lock
 ti-shield-off
 ti-shield-plus
 ti-shield-question
+ti-shield-x
 ti-shopping-cart
 ti-shopping-cart-check
 ti-signature

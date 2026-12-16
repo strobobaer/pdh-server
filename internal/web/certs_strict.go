@@ -33,7 +33,7 @@ func certStrictIngress(list []cloudflare.Ingress, names []string) []cloudflare.I
 	out := make([]cloudflare.Ingress, len(list))
 	for i, in := range list {
 		out[i] = in
-		if in.Hostname == "" || !certNameIn(names, in.Hostname) {
+		if in.Hostname == "" || !certNameIn(names, in.Hostname) || strings.HasPrefix(in.Service, "ssh://") {
 			continue
 		}
 		o := map[string]json.RawMessage{}
@@ -183,6 +183,8 @@ func certStrictOn(ctx context.Context, d strictDeps) error {
 			return fmt.Errorf("Prüfung auf dem Server für %s gescheitert, bei Cloudflare wurde nichts geändert: %v", n, err)
 		}
 	}
+	cfTunnelMu.Lock() // lesen, ändern und (im Fehlerfall) zurückschreiben am Stück
+	defer cfTunnelMu.Unlock()
 	a, zoneID, cfg, err := d.cfState(ctx)
 	if err != nil {
 		return err
@@ -240,11 +242,14 @@ func certStrictOff(ctx context.Context, d strictDeps) error {
 	if raw == "" || json.Unmarshal([]byte(raw), &before) != nil || before.SSL == "" {
 		return errors.New("Es ist kein früherer Stand gemerkt – es gibt nichts zurückzustellen")
 	}
+	cfTunnelMu.Lock()
+	defer cfTunnelMu.Unlock()
 	a, zoneID, cfg, err := d.cfState(ctx)
 	if err != nil {
 		return err
 	}
-	cfg.Ingress = before.Ingress
+	// SSH-Ziele gehören nicht zum gemerkten Stand: ein inzwischen beendeter Zugang darf nicht zurückkehren.
+	cfg.Ingress = cfRestoreKeepSSH(before.Ingress, cfg.Ingress)
 	if err := a.client.PutTunnelConfig(ctx, a.account, a.tunnel, cfg); err != nil {
 		return d.done(ctx, "", fmt.Errorf("Tunnel-Ziele zurückstellen gescheitert (%v); der gemerkte Stand bleibt erhalten", err))
 	}

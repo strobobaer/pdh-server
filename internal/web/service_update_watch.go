@@ -60,6 +60,9 @@ func (h *Handler) statusWarnFor(r *http.Request) string {
 	if w := h.cfdWarnFor(r); w != "" {
 		parts = append(parts, w)
 	}
+	if w := h.sshWarnFor(r); w != "" {
+		parts = append(parts, w)
+	}
 	if w := h.svuWarnFor(r); w != "" {
 		parts = append(parts, w)
 	}

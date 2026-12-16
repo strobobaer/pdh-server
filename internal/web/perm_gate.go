@@ -520,6 +520,7 @@ var gateRules = []gateRule{
 	// cloudflared auf diesem Server: prüfen, aktualisieren, zurück, neu starten (cloudflared_update.go); die
 	// Prüfung „überall“ und system.server_config macht der Handler
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
+	gr(wPost, permSSH, gateEverywhere, false, `^/admin/server-config/ssh/(?:check|enable|disable)$`), // zusätzlich verlangt der Handler system.cloudflare (ssh_cloudflare_web.go)
 	gr(wPost, permMaintAbort, gateEverywhere, false, `^/admin/server-config/cloudflared/abort$`),
 	// Zusatzdienste (Grafana, code-server, n8n, Ollama …): neue Versionen prüfen (service_update.go)
 	gr(wPost, permServiceUpdate, gateEverywhere, false, `^/admin/server-config/services/check$`),
