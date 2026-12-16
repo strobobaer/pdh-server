@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"pdh/internal/core/assignees"
 	"strings"
 	"time"
 
@@ -402,7 +403,7 @@ func (h *Handler) microsoftCalendarSources(ctx context.Context, userID string, p
 		lk := lock("tk", &args)
 		rows, err := h.db.Query(ctx, `
 			SELECT tk.id::text, tk.title, tk.due_date FROM tickets tk
-			WHERE tk.assigned_to=$1::uuid AND tk.status IN ('open','in_progress','pending') AND tk.due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`+lk, args...)
+			WHERE (tk.assigned_to=$1::uuid OR `+assignees.Cond(assignees.Ticket, "tk", "$1::uuid")+`) AND tk.status IN ('open','in_progress','pending') AND tk.due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`+lk, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -420,7 +421,7 @@ func (h *Handler) microsoftCalendarSources(ctx context.Context, userID string, p
 		lk = lock("fl", &args)
 		rows, err = h.db.Query(ctx, `
 			SELECT fl.id::text, fl.title, fl.due_date FROM faults fl
-			WHERE fl.assigned_to=$1::uuid AND fl.status IN ('detected','analyzing','in_progress','pending') AND fl.due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`+lk, args...)
+			WHERE (fl.assigned_to=$1::uuid OR `+assignees.Cond(assignees.Fault, "fl", "$1::uuid")+`) AND fl.status IN ('detected','analyzing','in_progress','pending') AND fl.due_date BETWEEN NOW()-INTERVAL '30 days' AND NOW()+INTERVAL '365 days'`+lk, args...)
 		if err != nil {
 			return nil, err
 		}

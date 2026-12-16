@@ -62,8 +62,17 @@ zurückgesetzt“ mit Grund; der bis dahin gelaufene Anteil bleibt am Plan erhal
 Werte außerhalb der Grenzen werden gespeichert und rot markiert. Hat die Messgröße den Haken
 „Ticket erzeugen“, legt das PDH selbst ein Ticket an der Anlage an: höchstens ein offenes je
 Anlage und Messgröße (eine weitere Verletzung wird als Kommentar vermerkt), mit Herkunft und
-Verlauf. Gruppe: an der Anlage, sonst an der Messgröße, sonst die Vorgabe unter
-Verwaltung → Feldsätze, sonst eine Gruppe mit „Instandhaltung“ im Namen.
+Verlauf. Gruppe: die an der Messgröße gewählte, nur ohne sie die an der Anlage, sonst die
+Instandhaltung (Vorgabe unter Verwaltung → Feldsätze, sonst eine Gruppe mit „Instandhaltung“ im Namen).
+
+## 5a. Fällige Messung löst allein einen Auftrag aus
+
+Je Messgröße (Vorgabe aus), je Anlage übersteuerbar, nur bei Zeit- oder Zählerzyklus. Stündlich und
+nach jedem neuen Wert: Ist die Messung fällig und fragt sie kein offener Auftrag und kein Plantermin
+der nächsten 7 Tage ab, entsteht ein Wartungsauftrag (Inspektion, fällig heute, Gruppe wie beim
+Ticket). Höchstens ein offener je Anlage. Ein Abschluss ohne Wert zählt wie eine Messung, damit er
+nicht sofort wiederkommt. Am Spiegel und in der Wartungssperre läuft nichts; inaktive Anlagen und
+Anlagen im Bau (auch über eine übergeordnete) ruhen.
 
 ## 6. Anlagenstamm und Rechte
 
@@ -92,3 +101,5 @@ App (Vorwert, Auswahl).
 - F4 (geändert) Bei Grenzverletzung automatisch ein Ticket, je Messgröße einstellbar.
 - F5 Pflicht je Messgröße, Vorgabe nein.
 - F6 Betriebsstunden und Tankungen gehören dazu; ein Speicher.
+- F7 Eine fällige Messung kann allein einen Auftrag auslösen, je Messwert wählbar (Vorgabe aus).
+- F8 Ticket an die Instandhaltung; die Gruppe ist im Messwert-Stamm auswählbar.

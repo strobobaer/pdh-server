@@ -389,3 +389,172 @@ func TestReadingPlanAPIKeepsCounter(t *testing.T) {
 		t.Errorf("Plan trotz Fehler angelegt: %d", n)
 	}
 }
+
+// Zusammenspiel mit mehreren Zuständigen und Wiedervorlage: Das automatische Ticket hat keine Person,
+// ein wartendes Ticket zählt als offen; ein wartender Zählerauftrag bekommt keinen zweiten und der
+// Abschluss räumt die Wiedervorlage weg und schreibt die Basis fort.
+func TestReadingWithWaitAndAssignees(t *testing.T) {
+	e := newReadEnv(t)
+	at := time.Now().AddDate(0, 0, -3)
+	put := func(v string) {
+		at = at.Add(time.Hour)
+		e.must(e.write(e.press, v, at))
+	}
+	put("9")
+	ticket := e.id(`SELECT ticket_id::text FROM asset_reading_tickets WHERE infrastructure_id = $1::uuid`, e.asset)
+	if n := e.count(`SELECT COUNT(*) FROM record_assignees WHERE ref_id = $1::uuid`, ticket); n != 0 {
+		t.Errorf("automatisches Ticket mit Zuständigen: %d", n)
+	}
+	e.exec(`UPDATE tickets SET status = 'pending', wait_until = CURRENT_DATE + 7 WHERE id = $1::uuid`, ticket)
+	put("10")
+	if n := e.count(`SELECT COUNT(*) FROM asset_reading_tickets WHERE infrastructure_id = $1::uuid`, e.asset); n != 1 {
+		t.Errorf("zweites Ticket trotz wartendem: %d", n)
+	}
+
+	e.must(e.write(e.hours, "1000", time.Now().AddDate(0, 0, -30)))
+	plan := e.counterPlan(maintenance.CounterEvery, 100, nil)
+	e.must(e.write(e.hours, "1100", time.Time{}))
+	task := e.id(`SELECT id::text FROM maintenance_tasks WHERE plan_id = $1::uuid`, plan)
+	e.exec(`UPDATE maintenance_tasks SET status = 'pending', wait_until = CURRENT_DATE + 7 WHERE id = $1::uuid`, task)
+	e.must(e.write(e.hours, "1150", time.Time{}))
+	_, err := e.h.maint.EnsureCounterPlans(e.ctx, e.asset, e.hours, e.user)
+	e.must(err)
+	if n := e.count(`SELECT COUNT(*) FROM maintenance_tasks WHERE plan_id = $1::uuid`, plan); n != 1 {
+		t.Fatalf("Aufträge zum wartenden Plan: %d", n)
+	}
+	e.save(task, e.stepRef(task, e.press), "4", false)
+	_, err = e.h.maint.AddAction(e.ctx, task, "erledigt", e.user)
+	e.must(err)
+	e.must(e.h.maint.CompleteTaskValidated(e.ctx, task, e.user, &maintenance.CompleteTaskInput{}, true))
+	if n := e.count(`SELECT COUNT(*) FROM maintenance_tasks WHERE id = $1::uuid AND status::text = 'done' AND wait_until IS NULL`, task); n != 1 {
+		t.Error("Wiedervorlage nach dem Abschluss nicht geräumt")
+	}
+	if !eqNum(e.base(plan), 1150) {
+		t.Errorf("Basis: %v", e.base(plan))
+	}
+}
+
+// Fällige Messung löst allein einen Auftrag aus: höchstens einer je Anlage, nicht bei offenem oder
+// anstehendem Auftrag, nicht im Bau, nicht nach einem Abschluss ohne Wert.
+func TestReadingAutoTask(t *testing.T) {
+	e := newReadEnv(t)
+	ensure := func() string {
+		t.Helper()
+		id, err := e.h.maint.EnsureMeasureTask(e.ctx, e.asset)
+		e.must(err)
+		return id
+	}
+	tasks := func() int {
+		return e.count(`SELECT COUNT(*) FROM maintenance_tasks WHERE infrastructure_id = $1::uuid AND measure_auto IS NOT NULL`, e.asset)
+	}
+	drop := func() { e.exec(`DELETE FROM maintenance_tasks WHERE infrastructure_id = $1::uuid`, e.asset) }
+	e.exec(`UPDATE field_measures SET cycle_type = 'time', cycle_unit = 'month', cycle_count = 1 WHERE field_id = $1::uuid`, e.press)
+	if ensure() != "" {
+		t.Fatal("Auftrag ohne Haken")
+	}
+	e.exec(`UPDATE field_measures SET auto_task = true, cycle_type = 'each' WHERE field_id = $1::uuid`, e.press)
+	if ensure() != "" {
+		t.Fatal("Auftrag bei „bei jeder Wartung“")
+	}
+	e.exec(`UPDATE field_measures SET cycle_type = 'time' WHERE field_id = $1::uuid`, e.press)
+	_, err := maintenance.NewRepository(e.pool).EnsureMeasureTasks(e.ctx, time.Now())
+	e.must(err)
+	ensure()
+	if tasks() != 1 {
+		t.Fatalf("Aufträge: %d", tasks())
+	}
+	task := e.id(`SELECT id::text FROM maintenance_tasks WHERE infrastructure_id = $1::uuid`, e.asset)
+	e.stepRef(task, e.press)
+
+	// abgeschlossen ohne Wert: erst nach dem nächsten Zyklus wieder
+	e.exec(`UPDATE maintenance_tasks SET status = 'done', completed_at = NOW() WHERE id = $1::uuid`, task)
+	if ensure() != "" {
+		t.Fatal("sofort wieder angelegt")
+	}
+	e.exec(`UPDATE maintenance_tasks SET completed_at = NOW() - INTERVAL '40 days' WHERE id = $1::uuid`, task)
+	if ensure() == "" {
+		t.Fatal("nach dem Zyklus kein neuer Auftrag")
+	}
+	drop()
+
+	// offener Auftrag bald fällig deckt ab, ein ferner nicht
+	other := e.task()
+	if ensure() != "" {
+		t.Fatal("Auftrag trotz offenem")
+	}
+	e.exec(`UPDATE maintenance_tasks SET due_date = CURRENT_DATE + 60 WHERE id = $1::uuid`, other)
+	if ensure() == "" {
+		t.Fatal("ferner Auftrag deckt ab")
+	}
+	drop()
+
+	// anstehender Plantermin
+	plan := e.id(`INSERT INTO maintenance_plans (name, infrastructure_id, created_by, next_due_at)
+		VALUES ('P ' || $1::text, $2::uuid, $3::uuid, CURRENT_DATE + 3) RETURNING id::text`, e.sfx, e.asset, e.user)
+	if ensure() != "" {
+		t.Fatal("Auftrag trotz anstehendem Termin")
+	}
+	e.exec(`UPDATE maintenance_plans SET next_due_at = CURRENT_DATE + 60 WHERE id = $1::uuid`, plan)
+
+	// übergeordnete Anlage im Bau
+	parent := e.infra("Halle ", e.dA, "")
+	project := e.id(`INSERT INTO projects (name, created_by) VALUES ('Bau ' || $1::text, $2::uuid) RETURNING id::text`, e.sfx, e.user)
+	e.exec(`UPDATE infrastructure SET parent_id = $2::uuid WHERE id = $1::uuid`, e.asset, parent)
+	e.exec(`UPDATE infrastructure SET construction_project_id = $2::uuid, construction_since = NOW() WHERE id = $1::uuid`, parent, project)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET parent_id = NULL WHERE id = $1::uuid`, e.asset)
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, parent)
+		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE id = $1::uuid`, project)
+	})
+	if ensure() != "" {
+		t.Fatal("Auftrag im Bau")
+	}
+	e.exec(`UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, parent)
+
+	// Abweichung an der Anlage schaltet ab
+	e.exec(`INSERT INTO infra_measures (infrastructure_id, field_id, auto_task) VALUES ($1::uuid, $2::uuid, false)`, e.asset, e.press)
+	if ensure() != "" {
+		t.Fatal("Auftrag trotz Abweichung „nein“")
+	}
+}
+
+// Ticket-Gruppe: Auswahl an der Messgröße, sonst die an der Anlage, sonst die Instandhaltung.
+func TestReadingTicketGroupOrder(t *testing.T) {
+	e := newReadEnv(t)
+	group := func(name string) string {
+		id := e.id(`INSERT INTO user_groups (name) VALUES ($1::text || $2::text) RETURNING id::text`, name, e.sfx)
+		t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM user_groups WHERE id = $1::uuid`, id) })
+		return id
+	}
+	group("Instandhaltung ")
+	atAsset, atField := group("ZZ Anlage "), group("ZZ Feld ")
+	got := func() string {
+		id, err := readings.TicketGroup(e.ctx, e.pool, e.cfg(e.press))
+		e.must(err)
+		return id
+	}
+	if e.count(`SELECT COUNT(*) FROM user_groups WHERE id = NULLIF($1, '')::uuid AND name ILIKE '%instandhalt%'`, got()) != 1 {
+		t.Error("ohne Auswahl nicht die Instandhaltung")
+	}
+	planner := e.person("tg", "infrastructure.view", "infrastructure.edit", "fieldsets.manage")
+	post := func(path, pattern string, fn http.HandlerFunc, v url.Values) {
+		w := e.serve(pattern, fn, e.req("POST", path, planner, v))
+		if w.Code >= 400 {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+	post("/infrastructure/"+e.asset+"/measures/"+e.press, "/infrastructure/{id}/measures/{field}", e.h.InfraMeasureSaveWeb,
+		url.Values{"active": {"1"}, "group": {atAsset}, "auto_task": {"1"}})
+	if got() != atAsset || !e.cfg(e.press).Auto {
+		t.Error("Angaben an der Anlage wirken nicht")
+	}
+	post("/core/fieldsets/fields/"+e.press+"/measure", "/core/fieldsets/fields/{fieldId}/measure", e.h.FieldMeasureSaveWeb,
+		url.Values{"active": {"1"}, "kind": {"measure"}, "cycle_type": {"time"}, "cycle_count": {"1"}, "group": {atField}, "auto_task": {"1"}})
+	if got() != atField {
+		t.Error("die Auswahl an der Messgröße geht nicht vor")
+	}
+	if e.count(`SELECT COUNT(*) FROM field_measures WHERE field_id = $1::uuid AND auto_task AND ticket_group_id = $2::uuid`, e.press, atField) != 1 {
+		t.Error("Messgröße nicht gespeichert")
+	}
+}

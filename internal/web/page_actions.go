@@ -66,6 +66,13 @@ func pageActionsByPage(b *BaseData) pageActs {
 	}
 	can := func(p string) bool { return b.navCan != nil && b.navCan(p) }
 	switch b.Page {
+	case "planner": // Planer (planner.go): nur der Reiter Schichtplan hat die PDF-Taste (shift_pdf.go)
+		if tab := b.reqQuery.Get("tab"); tab != "" && tab != "shifts" {
+			return pageActs{}
+		}
+		pdf := it("planner-pdf", "PDF", "ti-file-type-pdf", "")
+		pdf.Tip = l("Schichtplan als PDF")
+		return pageActs{Band: []ribbonGroup{{Label: l("Schichtplan"), Items: []ribbonItem{pdf}}}}
 	case "infrastructure": // Vorlage Baum: erstes Band der Seite, nur Standardtasten (infra_ribbon.go)
 		return infraPageActs(b)
 	case "dashboard": // Vorlage Cockpit (Entwurf 12.1): bearbeiten, speichern, als Standard

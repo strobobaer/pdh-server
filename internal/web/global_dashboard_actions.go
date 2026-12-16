@@ -133,54 +133,41 @@ func (h *Handler) applyGlobalBoardAction(r *http.Request, in GlobalBoardActionIn
 	ctx := r.Context()
 	switch in.Action {
 	case "accept":
-		if in.Type == "task" {
-			// Aufgaben erlauben mehrere Zugewiesene (task_assignees) -
-			// "Annehmen" fuegt den annehmenden Mitarbeiter hinzu statt eine
-			// bestehende Zuweisung zu ersetzen.
-			result, err := h.db.Exec(ctx, `UPDATE tasks SET status='in_progress',updated_at=NOW() WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, in.ID)
-			if err != nil {
-				return err
-			}
-			if result.RowsAffected() != 1 {
-				return fmt.Errorf("Der Vorgang wurde zwischenzeitlich geändert")
-			}
-			_, err = h.db.Exec(ctx, `INSERT INTO task_assignees (task_id, user_id) VALUES ($1::uuid,$2::uuid) ON CONFLICT DO NOTHING`, in.ID, in.AssignedTo)
-			return err
-		}
 		if in.Type == "maintenance" {
 			return h.maint.Accept(ctx, in.ID, in.AssignedTo)
 		}
-		var query string
+		var table, open string
 		switch in.Type {
 		case "fault":
-			query = `UPDATE faults SET assigned_to=$1::uuid,status='in_progress',updated_at=NOW() WHERE id=$2::uuid AND status IN ('detected','analyzing','in_progress','pending')`
+			table, open = "faults", "('detected','analyzing','in_progress','pending')"
 		case "ticket":
-			query = `UPDATE tickets SET assigned_to=$1::uuid,status='in_progress',updated_at=NOW() WHERE id=$2::uuid AND status IN ('open','in_progress','pending')`
+			table, open = "tickets", "('open','in_progress','pending')"
+		case "task":
+			table, open = "tasks", "('open','in_progress','pending')"
+		default:
+			return fmt.Errorf("Unbekannte Vorgangsart")
 		}
-		result, err := h.db.Exec(ctx, query, in.AssignedTo, in.ID)
+		ok, err := h.acceptRecord(ctx, in.Type, in.ID, table, open, in.AssignedTo, actorID)
 		if err != nil {
 			return err
 		}
-		if result.RowsAffected() != 1 {
+		if !ok {
 			return fmt.Errorf("Der Vorgang wurde zwischenzeitlich geändert")
 		}
 	case "wait":
-		// Wiedervorlage: Termin verschieben und Status „Wartet“ setzen
-		var err error
-		switch in.Type {
-		case "fault":
-			err = h.faults.UpdateDueDate(ctx, in.ID, followUpDate)
-		case "ticket":
-			err = h.tickets.UpdateDueDate(ctx, in.ID, followUpDate)
-		case "maintenance":
-			return h.setBoardWaiting(r, in.Type, in.ID, actorID, *followUpDate)
-		case "task":
-			_, err = h.db.Exec(ctx, `UPDATE tasks SET due_date=$1::date,updated_at=NOW() WHERE id=$2::uuid AND status IN ('open','in_progress','pending')`, followUpDate.Format("2006-01-02"), in.ID)
-		}
-		if err != nil {
+		// „Wartet“ mit Wiedervorlage; die Fälligkeit bleibt, wie sie ist
+		if err := h.setBoardWaiting(r, in.Type, in.ID, actorID, *followUpDate); err != nil {
 			return err
 		}
-		return h.setBoardWaiting(r, in.Type, in.ID, actorID, *followUpDate)
+		spec := waitSpec{Until: *followUpDate, KeepReason: in.autoComment} // „Am Leitstand (…)“ ist kein Wartegrund
+		if !in.autoComment {
+			reason := []rune(strings.Join(strings.Fields(in.Comment), " "))
+			if len(reason) > waitReasonMax {
+				reason = reason[:waitReasonMax]
+			}
+			spec.Reason = string(reason)
+		}
+		return h.setWait(ctx, in.Type, in.ID, spec, actorID)
 	case "done":
 		switch in.Type {
 		case "fault":
@@ -301,7 +288,7 @@ func writeGlobalBoardError(w http.ResponseWriter, status int, message string) {
 // weiter“ oder Starten setzen ihn wieder auf „In Arbeit“.
 func (h *Handler) setBoardWaiting(r *http.Request, refType, id, actorID string, until time.Time) error {
 	if refType == "maintenance" { // Wartung: Termin + Status ueber das Wartungsmodul
-		if err := h.maint.Wait(r.Context(), id, until); err != nil {
+		if err := h.maint.Wait(r.Context(), id); err != nil {
 			return err
 		}
 		h.addHistory(r.Context(), "maintenance_task", id, "status", "status", "", "pending", "Wartet bis "+until.Format("02.01.2006")+" (Leitstand)", actorID)

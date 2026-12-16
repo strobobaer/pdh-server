@@ -21,6 +21,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -30,6 +31,7 @@ import (
 	"github.com/google/uuid"
 
 	"pdh/internal/core/actionnote"
+	"pdh/internal/core/assignees"
 	"pdh/internal/core/users"
 )
 
@@ -83,6 +85,8 @@ type vorgItem struct {
 	Mine, CanAct, CanDone        bool
 	Due                          string // Wartung: fällig am (Anzeige)
 	Overdue                      bool   // Wartung: überfällig
+	Wait                         string // wartet: „Wiedervorlage …“ (Marke)
+	WaitDue                      bool
 	Desc                         string // Beschreibung (nur Vorgangsleiste, Einzelansicht)
 }
 
@@ -302,6 +306,25 @@ func (h *Handler) vorgLoadOne(ctx context.Context, tree terminalPlantTree, typ, 
 	return items[0], true, nil
 }
 
+// vorgFillWait: Wiedervorlage der wartenden Vorgänge; sie sind nie überfällig.
+func (h *Handler) vorgFillWait(ctx context.Context, items []vorgItem) {
+	var ids []string
+	for _, it := range items {
+		if it.Group == "wait" {
+			ids = append(ids, it.ID)
+		}
+	}
+	marks := h.waitMarks(ctx, ids)
+	for i := range items {
+		if until, ok := marks[items[i].ID]; ok {
+			items[i].Wait, items[i].WaitDue = waitBadge(ctxLang(ctx), until, time.Now())
+		}
+		if items[i].Group == "wait" {
+			items[i].Overdue = false
+		}
+	}
+}
+
 // vorgFillPeople: zugewiesene und am Terminal gewählte Personen.
 func (h *Handler) vorgFillPeople(ctx context.Context, k vorgKind, items []vorgItem) error {
 	if len(items) == 0 {
@@ -312,7 +335,12 @@ func (h *Handler) vorgFillPeople(ctx context.Context, k vorgKind, items []vorgIt
 	for i, it := range items {
 		ids[i], idx[it.ID] = it.ID, i
 	}
+	h.vorgFillWait(ctx, items)
 	native := `SELECT x.id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM ` + k.Table + ` x JOIN users u ON u.id = x.assigned_to WHERE x.id = ANY($1::uuid[])`
+	if k.Type == "ticket" || k.Type == "fault" {
+		// alle Zuständigen, nicht nur die hauptzuständige Person
+		native = `SELECT a.ref_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM record_assignees a JOIN users u ON u.id = a.user_id WHERE a.ref_type = $2 AND a.ref_id = ANY($1::uuid[])`
+	}
 	if k.Type == "task" {
 		native = `SELECT a.task_id::text, u.id::text, TRIM(u.first_name || ' ' || u.last_name) FROM task_assignees a JOIN users u ON u.id = a.user_id WHERE a.task_id = ANY($1::uuid[])`
 	}
@@ -618,7 +646,8 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 		vorgFail(w, r, http.StatusBadRequest, "Zu viele Personen gewählt")
 		return
 	}
-	// die Kartenperson steht vorn: sie ist bei Störung/Ticket die zugewiesene Person
+	// die Kartenperson steht vorn: ohne bisherige Zuständige wird sie hauptzuständig (bei der
+	// Wartung ist sie die zugewiesene Person)
 	if c.Act.Card != nil {
 		for i, pe := range chosen {
 			if pe.ID == c.Act.Card.ID && i > 0 {
@@ -634,39 +663,35 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer tx.Rollback(ctx)
-	var tag int64
 	terminalOnceWriting(ctx) // ab hier wird geschrieben (Assistent: Kennung bleibt bei einer Panik offen)
-	if k.Type == "task" {
-		t, err := tx.Exec(ctx, `UPDATE tasks SET status = 'in_progress', updated_at = NOW() WHERE id = $1::uuid AND status IN (`+k.Active+`)`, c.Item.ID)
-		if err != nil {
-			componentLog("terminal").Error().Err(err).Msg("vorgang starten")
-			vorgBack(w, r, "err")
-			return
-		}
-		tag = t.RowsAffected()
-		for _, id := range ids {
-			if _, err := tx.Exec(ctx, `INSERT INTO task_assignees (task_id, user_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, c.Item.ID, id); err != nil {
-				componentLog("terminal").Error().Err(err).Msg("aufgabe zuweisen")
-				vorgBack(w, r, "err")
-				return
-			}
-		}
-	} else {
-		started := ""
-		if k.Type == vorgMaintKind.Type {
-			started = ", started_at = COALESCE(started_at, NOW())"
-		}
-		t, err := tx.Exec(ctx, `UPDATE `+k.Table+` SET assigned_to = $1::uuid, status = 'in_progress'`+started+`, updated_at = NOW() WHERE id = $2::uuid AND status::text IN (`+k.Active+`)`, ids[0], c.Item.ID)
-		if err != nil {
-			componentLog("terminal").Error().Err(err).Msg("vorgang starten")
-			vorgBack(w, r, "err")
-			return
-		}
-		tag = t.RowsAffected()
+	set, args := "status = 'in_progress'", []any{c.Item.ID}
+	if k.Type == vorgMaintKind.Type {
+		set, args = "assigned_to = $2::uuid, status = 'in_progress', started_at = COALESCE(started_at, NOW())", append(args, ids[0])
 	}
-	if tag != 1 {
+	t, err := tx.Exec(ctx, `UPDATE `+k.Table+` SET `+set+`, updated_at = NOW() WHERE id = $1::uuid AND status::text IN (`+k.Active+`)`, args...)
+	if err != nil {
+		componentLog("terminal").Error().Err(err).Msg("vorgang starten")
+		vorgBack(w, r, "err")
+		return
+	}
+	if t.RowsAffected() != 1 {
 		vorgBack(w, r, "gone")
 		return
+	}
+	// Aufgabe, Ticket, Störung: die gewählten Personen kommen dazu, die bisherige Hauptperson
+	// und die übrigen Zuständigen bleiben (Verlauf und Höchstzahl wie im PDH).
+	var change assignees.Change
+	if assignees.Supported(k.Type) {
+		change, err = assignees.Add(ctx, tx, k.Type, c.Item.ID, ids, c.actorID())
+		if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
+			vorgFail(w, r, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err != nil {
+			componentLog("terminal").Error().Err(err).Msg("vorgang zuweisen")
+			vorgBack(w, r, "err")
+			return
+		}
 	}
 	var dropped []string
 	drows, err := tx.Query(ctx, `DELETE FROM terminal_vorgang_people WHERE ref_type = $1 AND ref_id = $2::uuid AND NOT (user_id = ANY($3::uuid[])) RETURNING user_id::text`, k.Type, c.Item.ID, ids)
@@ -693,6 +718,7 @@ func (h *Handler) terminalVorgStartCore(w http.ResponseWriter, r *http.Request) 
 		vorgBack(w, r, "err")
 		return
 	}
+	assignees.Notify(ctx, k.Type, c.Item.ID, change, c.actorID())
 	old := map[string]string{"open": "open", "wait": "pending"}[c.Item.Group]
 	msg := "Am Terminal gestartet: " + c.note(vorgNames(chosen))
 	if len(dropped) > 0 { // früher am Terminal gewählte Personen, die jetzt nicht mehr dabei sind
@@ -726,9 +752,15 @@ func (h *Handler) terminalVorgWartenCore(w http.ResponseWriter, r *http.Request)
 		vorgBack(w, r, "gone")
 		return
 	}
+	// Wiedervorlage mit einem Tipp (morgen, 1 Woche, 2 Wochen); ohne Angabe 1 Woche
+	days, known := waitQuick[r.FormValue("wait")]
+	if !known {
+		days = waitDefaultDays
+	}
+	until := localDate(time.Now()).AddDate(0, 0, days)
 	terminalOnceWriting(r.Context()) // ab hier wird geschrieben
-	changed, err := h.vorgSetWaiting(r.Context(), vorgMustKind(c.Item.Type), c.Item.ID,
-		"Am Terminal auf „wartet“ gesetzt (geht noch weiter): "+c.note(c.Item.PeopleNames()), c.actorID(), c.Act.via(), c.TermName, vorgIDs(c.Item.People))
+	changed, err := h.vorgSetWaiting(r.Context(), vorgMustKind(c.Item.Type), c.Item.ID, until,
+		"Am Terminal auf „wartet“ gesetzt (geht noch weiter), Wiedervorlage "+until.Format("02.01.2006")+": "+c.note(c.Item.PeopleNames()), c.actorID(), c.Act.via(), c.TermName, vorgIDs(c.Item.People))
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("vorgang warten")
 		vorgBack(w, r, "err")
@@ -744,8 +776,8 @@ func (h *Handler) terminalVorgWartenCore(w http.ResponseWriter, r *http.Request)
 // vorgSetWaiting setzt einen Vorgang auf „wartet“ – nur aus „In Arbeit“ – und schreibt den Verlauf mit msg.
 // changed=false: der Vorgang stand nicht (mehr) auf „In Arbeit“, nichts geändert, kein Verlauf. Nimmt keine
 // Personensperre (Taste „Wartet“, Nachfrage „Macht jemand weiter?“ nach dem Commit der Zeit).
-func (h *Handler) vorgSetWaiting(ctx context.Context, k vorgKind, id, msg, by, via, place string, people []string) (bool, error) {
-	tag, err := h.db.Exec(ctx, `UPDATE `+k.Table+` SET status = 'pending', updated_at = NOW() WHERE id = $1::uuid AND status::text = 'in_progress'`, id)
+func (h *Handler) vorgSetWaiting(ctx context.Context, k vorgKind, id string, until time.Time, msg, by, via, place string, people []string) (bool, error) {
+	tag, err := h.db.Exec(ctx, `UPDATE `+k.Table+` SET status = 'pending', wait_until = $2::date, updated_at = NOW() WHERE id = $1::uuid AND status::text = 'in_progress'`, id, until)
 	if err != nil {
 		return false, err
 	}

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"pdh/internal/core/assignees"
 	"sort"
 	"strconv"
 	"strings"
@@ -61,7 +62,7 @@ import (
 type BaseData struct {
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
-	labelDesign   bool                   // labels.design überall (Menü 
+	labelDesign   bool                   // labels.design überall (Menü
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
@@ -283,6 +284,7 @@ type GanttItem struct {
 	DetailURL       string `json:"detail_url"`
 	DueDateEndpoint string `json:"due_date_endpoint"` // API-Pfad zum Setzen des Fälligkeitsdatums per Drag
 	IsPlanned       bool   `json:"is_planned"`        // geplanter Wartungstermin (noch kein Auftrag), nicht ziehbar
+	Waiting         bool   `json:"waiting,omitempty"` // wartet: nie überfällig (wait.go)
 
 	// Nur für Kacheln und Board der Startseite (openItemDetails); der Leitstand hat eigene Felder.
 	Priority   string `json:"-"`
@@ -290,6 +292,8 @@ type GanttItem struct {
 	Assignee   string `json:"-"`
 	StatusKey  string `json:"-"`
 	StatusText string `json:"-"`
+	Wait       string `json:"-"` // wartet: „Wiedervorlage …“ (Marke)
+	WaitDue    bool   `json:"-"`
 }
 
 type DashStats struct {
@@ -324,6 +328,7 @@ type FaultView struct {
 }
 
 type TicketView struct {
+	Assigned         []assignees.Person // Zuständige in Reihenfolge (nur Detailseite)
 	ID               string
 	Title            string
 	Description      string
@@ -502,6 +507,21 @@ type Handler struct {
 	// Wächter für die Zusatzdienste (service_update_watch.go)
 	svuWarn atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
 	svuOKAt atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
+	// SSH-Zugang über Cloudflare (ssh_cloudflare.go): Warnung der Statusleiste und Nähte für Tests (nil = echt)
+	sshWarn       atomic.Value                                         // sshSaved: Stand für die Warnung der Statusleiste
+	sshForeign    atomic.Value                                         // []string: Namen mit SSH-Ziel im Tunnel ohne Cloudflare Access
+	sshKickOnce   sync.Once                                            // legt sshKickCh an
+	sshKickCh     chan struct{}                                        // Anstoß für den Lauf (GET ändert selbst nichts)
+	sshUnread     int                                                  // Läufe in Folge ohne lesbares Access (nur unter sshMu)
+	sshRep        map[string]sshReport                                 // zuletzt gemeldete Fehler (nur unter sshMu)
+	sshGetHook    func(key string) error                               // nur Tests: Lesen scheitern lassen
+	sshSetHook    func(key string) error                               // nur Tests: Speichern scheitern lassen
+	sshClock      func() time.Time                                     // nur Tests: statt time.Now
+	sshCFHook     func(ctx context.Context) (*cfAccess, error)         // nur Tests: statt cfAccess
+	sshProbeHook  func(ctx context.Context) (*sshdState, error)        // nur Tests: statt Update-Agent
+	sshReachHook  func(ctx context.Context, host string) sshReach      // nur Tests: statt DNS und HTTP
+	sshIDsHook    func(ctx context.Context) []string                   // nur Tests: Empfänger
+	sshNotifyHook func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
@@ -673,6 +693,7 @@ func NewHandler(
 		importPoll:  scheduler.NewIntervalManager(),
 	}
 	h.stocktakeProtocol = h.storeStocktakeDocument
+	assignees.SetRemovedHook(h.notifyUnassigned)
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
 	// Projektmodus schalten: bis zur Freigabe (B2) nur mit PDH_CONSTRUCTION_PREVIEW=1 (Prüfung am Testverbund)
 	h.constructionSwitch = os.Getenv("PDH_CONSTRUCTION_PREVIEW") == "1"
@@ -713,6 +734,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/work/{kind}/{id}/feed", h.WorkFeedAdd)    // Meldung ergänzen (work_feed_write.go)
 	r.Post("/work/{kind}/move", h.WorkMoveBulkWeb)     // Board: mehrere verschieben (work_move.go)
 	r.Post("/work/{kind}/{id}/move", h.WorkMoveWeb)    // Board: per Ziehen verschieben (work_move.go)
+	r.Post("/work/{kind}/{id}/wait", h.WorkWaitWeb)    // Warten mit Wiedervorlage (wait.go)
+	r.Get("/work/{kind}/{id}/wait", h.WorkWaitBox)     // Wartet/Wiedervorlage auf der Detailseite
 	r.Get("/account", h.AccountPage)
 	// Profilbilder (avatar.go); "me" = eigenes
 	r.Get("/avatar/{id}", h.AvatarWeb)
@@ -974,6 +997,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/projects/{id}/milestones/{mid}/delete", h.MilestoneDeleteWeb)
 	// Planer: Schichtplan, Urlaub & Abwesenheit, Wartungsplanung, Modelle & Vorlagen (planner*.go)
 	r.Get("/planner", h.PlannerPage)
+	r.Get("/planner/pdf", h.PlannerShiftPDF)
 	r.Get("/calendar", h.CalendarPage) // Kalender-Dashboard (calendar_board.go)
 	// Managementsysteme: gelenkte Dokumente (ms.go)
 	r.Get("/rechtsquellen", h.LegalPage) // Wissen › Rechtsquellen (legal.go)
@@ -1032,7 +1056,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}", h.PlantWatchSaveWeb)
 	r.Post("/plant-watch/{id}/delete", h.PlantWatchDeleteWeb)
 	r.Post("/plant-watch/{id}/toggle", h.PlantWatchToggleWeb)
-	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb) // nOK melden → Ticket (plant_watch_nok.go)
+	r.Post("/plant-watch/{id}/nok", h.PlantWatchNOKWeb)                 // nOK melden → Ticket (plant_watch_nok.go)
 	r.Post("/plant-watch/{id}/responsible", h.PlantWatchResponsibleWeb) // „Zuständig“ der Anlage wählen
 	r.Get("/infrastructure/{id}", h.InfraDetail)
 	r.Get("/infrastructure/{id}/brief", h.InfraBrief)      // Kurzansicht der Liste (infra_tree.go)
@@ -1227,6 +1251,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb) // Rückfrage verwerfen
 	r.Get("/admin/server-config/services/card", h.ServiceUpdateCardWeb)              // Karte „Zusatzdienste und Updates“ (service_update.go)
 	r.Post("/admin/server-config/services/check", h.ServiceUpdateCheckWeb)
+	r.Get("/admin/server-config/ssh/card", h.SSHCardWeb) // Karte „SSH-Zugang über Cloudflare“ (ssh_cloudflare_web.go)
+	r.Post("/admin/server-config/ssh/check", h.SSHCheckWeb)
+	r.Post("/admin/server-config/ssh/enable", h.SSHEnableWeb)
+	r.Post("/admin/server-config/ssh/disable", h.SSHDisableWeb)
 	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)
@@ -2458,15 +2486,31 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	r.ParseForm()
 	u := getUser(r)
+	// Ticket und Störung mit mehreren Zuständigen (assignees_web.go)
+	multi := r.Form.Get("assignees_sent") != "" && assignees.Supported(refType)
 	old := h.recordPeople(r.Context(), refType, id)
 	assigned := r.FormValue("assigned_to")
 	responsible := r.FormValue("responsible_to")
-	_, err := h.db.Exec(r.Context(), fmt.Sprintf(`
+	if multi {
+		if !h.savePeopleWithAssignees(w, r, refType, id, table) {
+			return
+		}
+		assigned, responsible = old.AssignedID, old.ResponsibleID // Historie ist geschrieben
+	} else {
+		// nur Felder ändern, die das Formular schickt: ein fehlendes Feld leert nichts
+		if _, ok := r.Form["assigned_to"]; !ok {
+			assigned = old.AssignedID
+		}
+		if _, ok := r.Form["responsible_to"]; !ok {
+			responsible = old.ResponsibleID
+		}
+		_, err := h.db.Exec(r.Context(), fmt.Sprintf(`
 		UPDATE %s SET assigned_to=$1, responsible_to=$2, updated_at=NOW() WHERE id=$3`, table),
-		nullID(assigned), nullID(responsible), id)
-	if err != nil {
-		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
-		return
+			nullID(assigned), nullID(responsible), id)
+		if err != nil {
+			http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 	if refType == "project" {
 		// Leitung und Zuständige gehören zu den Personen der Anlagen im Bau: Sicht sofort neu
@@ -3491,6 +3535,7 @@ type FaultDetailData struct {
 }
 
 type FaultDetailView struct {
+	Assigned      []assignees.Person // Zuständige in Reihenfolge, erste = hauptzuständig
 	ID            string
 	TicketPending bool // automatisches Ticket wartet auf die Zuweisung (migrations/111)
 	Title         string
@@ -3625,6 +3670,10 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	data.Material = h.materialView(r, "fault", id)
 	h.attachWorkTree(r, &data.BaseData, "fault", workSel{ID: id, InfraID: data.Fault.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Fault.Status], Archived: data.RecArchived}, nil)
+	data.Fault.Assigned = h.assigneesOf(ctx, "fault", id)
+	if len(data.Fault.Assigned) > 1 {
+		data.Fault.AssignedName = assigneeNames(data.Fault.Assigned)
+	}
 	h.render(w, "fault_detail", data)
 }
 
@@ -3773,6 +3822,10 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 	data.Ticket.ResponsibleID = people.ResponsibleID
 	data.Ticket.AssignedName = people.AssignedName
 	data.Ticket.ResponsibleName = people.ResponsibleName
+	data.Ticket.Assigned = h.assigneesOf(ctx, "ticket", id)
+	if len(data.Ticket.Assigned) > 1 {
+		data.Ticket.AssignedName = assigneeNames(data.Ticket.Assigned)
+	}
 	data.Ticket.RecordImageURL = h.recordImageURL(ctx, "ticket", id)
 
 	// nur die Zahl am Reiter; die Liste lädt der Baustein „Kommentare“ (record_comments.go)
@@ -3821,12 +3874,34 @@ func (h *Handler) TicketStatusWeb(w http.ResponseWriter, r *http.Request) {
 	status := tickets.Status(r.FormValue("status"))
 	u := getUser(r)
 	w.Header().Set("Content-Type", "text/html")
+	// „Wartet“ nur mit Wiedervorlage
+	var wait waitSpec
+	if string(status) == waitStatus {
+		var werr error
+		if wait, werr = parseWait(r.FormValue("wait_until"), r.FormValue("wait_reason"), true, time.Now()); werr != nil {
+			http.Error(w, tr(ctxLang(r.Context()), werr.Error()), http.StatusBadRequest)
+			return
+		}
+	}
+	var before string
+	if string(status) == waitStatus {
+		if err := h.db.QueryRow(r.Context(), `SELECT status::text FROM tickets WHERE id::text = $1`, id).Scan(&before); err != nil {
+			http.Error(w, tr(ctxLang(r.Context()), "Vorgang nicht gefunden"), http.StatusNotFound)
+			return
+		}
+	}
 	if err := h.tickets.UpdateStatus(r.Context(), id, status, u.ID); err != nil {
 		if writeRootCauseErr(w, err) {
 			return
 		}
 		fmt.Fprintf(w, `<span class="badge b-red" title="%s">Nicht möglich</span>`, esc(err.Error()))
 		return
+	}
+	if string(status) == waitStatus {
+		if err := h.setWaitOrRevert(r.Context(), "ticket", id, before, wait, u.ID); err != nil {
+			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+			return
+		}
 	}
 	fmt.Fprintf(w, `<span class="badge %s">%s</span>`, statusClass(string(status)), statusLabel(string(status)))
 }

@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"pdh/internal/core/assignees"
 	"regexp"
 	"sort"
 	"strings"
@@ -560,13 +561,16 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 		if _, err := tx.Exec(ctx, `INSERT INTO faults (id, title, description, severity, status, infrastructure_id, assigned_to, created_by,
 				resolution, root_cause, detected_at, resolved_at, created_at, updated_at, cost_center_id, no_parts_needed, linked_task_id,
 				responsible_to, record_image_attachment_id, archived_at, archived_by, due_date, assigned_group_id, it_asset_id, plant_stopped,
-				origin, origin_label, reporter_name)
+				origin, origin_label, reporter_name, wait_until, wait_reason, wait_notified)
 			SELECT $2::uuid, t.title, t.description, t.priority::text::fault_severity, $3::fault_status, t.infrastructure_id, t.assigned_to, t.created_by,
 				t.resolution, t.root_cause, t.created_at, t.resolved_at, t.created_at, t.updated_at, t.cost_center_id, t.no_parts_needed, t.linked_task_id,
 				t.responsible_to, t.record_image_attachment_id, t.archived_at, t.archived_by, t.due_date, t.assigned_group_id, t.it_asset_id, t.plant_stopped,
-				t.origin, t.origin_label, t.reporter_name
+				t.origin, t.origin_label, t.reporter_name, t.wait_until, t.wait_reason, t.wait_notified
 			FROM tickets t WHERE t.id = $1::uuid`, s.id, id, status); err != nil {
 			return "", fmt.Errorf("umwandeln: störmeldung anlegen: %w", err)
+		}
+		if err := assignees.Copy(ctx, tx, "ticket", s.id, "fault", id); err != nil {
+			return "", err
 		}
 	case s.kind == KindFault && req.ToKind == KindTicket:
 		status := synclink.FaultToTicketStatus(s.status)
@@ -576,13 +580,16 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 		if _, err := tx.Exec(ctx, `INSERT INTO tickets (id, title, description, priority, status, assigned_to, created_by, infrastructure_id,
 				due_date, resolved_at, created_at, updated_at, cost_center_id, resolution, root_cause, no_parts_needed, linked_task_id,
 				responsible_to, record_image_attachment_id, archived_at, archived_by, assigned_group_id, it_asset_id, plant_stopped,
-				origin, origin_label, reporter_name)
+				origin, origin_label, reporter_name, wait_until, wait_reason, wait_notified)
 			SELECT $2::uuid, f.title, f.description, f.severity::text::ticket_priority, $3::ticket_status, f.assigned_to, f.created_by, f.infrastructure_id,
 				f.due_date, f.resolved_at, f.created_at, f.updated_at, f.cost_center_id, f.resolution, f.root_cause, f.no_parts_needed, f.linked_task_id,
 				f.responsible_to, f.record_image_attachment_id, f.archived_at, f.archived_by, f.assigned_group_id, f.it_asset_id, f.plant_stopped,
-				f.origin, f.origin_label, f.reporter_name
+				f.origin, f.origin_label, f.reporter_name, f.wait_until, f.wait_reason, f.wait_notified
 			FROM faults f WHERE f.id = $1::uuid`, s.id, id, status); err != nil {
 			return "", fmt.Errorf("umwandeln: ticket anlegen: %w", err)
+		}
+		if err := assignees.Copy(ctx, tx, "fault", s.id, "ticket", id); err != nil {
+			return "", err
 		}
 	default: // aus Rüstzeit, Ordnung & Sauberkeit oder Stillstand
 		// Beendet ist, was ein Ende hat – auch eine Rüstzeit im Status „Störung“.
@@ -1153,14 +1160,18 @@ func (m *mover) carry(ctx context.Context) error {
 			level, levelLabel = "severity", "Schwere"
 		}
 		var lvl, assigned, responsible, assignedName, responsibleName, group, cc, asset string
+		var assignedCount int
 		var due *time.Time
 		if err := m.tx.QueryRow(ctx, `SELECT o.`+level+`::text, o.due_date, COALESCE(o.assigned_to::text, ''), COALESCE(o.responsible_to::text, ''),
-				`+userName("o.assigned_to")+`, `+userName("o.responsible_to")+`,
+				COALESCE((SELECT string_agg(COALESCE(NULLIF(trim(u.first_name || ' ' || u.last_name), ''), u.username), ', ' ORDER BY ra.position, ra.created_at, ra.user_id)
+					FROM record_assignees ra JOIN users u ON u.id = ra.user_id WHERE ra.ref_type = $2 AND ra.ref_id = o.id), `+userName("o.assigned_to")+`),
+				(SELECT count(*) FROM record_assignees ra WHERE ra.ref_type = $2 AND ra.ref_id = o.id),
+				`+userName("o.responsible_to")+`,
 				COALESCE((SELECT name FROM user_groups WHERE id = o.assigned_group_id), ''),
 				COALESCE((SELECT trim(number || ' ' || name) FROM cost_centers WHERE id = o.cost_center_id), ''),
 				COALESCE((SELECT name FROM it_assets WHERE id = o.it_asset_id), '')
-			FROM `+from+`s o WHERE o.id = $1::uuid`, m.s.id).
-			Scan(&lvl, &due, &assigned, &responsible, &assignedName, &responsibleName, &group, &cc, &asset); err != nil {
+			FROM `+from+`s o WHERE o.id = $1::uuid`, m.s.id, from).
+			Scan(&lvl, &due, &assigned, &responsible, &assignedName, &assignedCount, &responsibleName, &group, &cc, &asset); err != nil {
 			return fmt.Errorf("umwandeln: angaben lesen: %w", err)
 		}
 		if l := levelLabels[lvl]; l != "" {
@@ -1173,6 +1184,9 @@ func (m *mover) carry(ctx context.Context) error {
 			if err := m.exec(ctx, `UPDATE setup_times SET assigned_to = COALESCE($2::uuid, assigned_to), responsible_to = COALESCE($3::uuid, responsible_to)
 				WHERE id = $1::uuid`, m.newID, nilIfEmpty(assigned), nilIfEmpty(responsible)); err != nil {
 				return err
+			}
+			if assignedCount > 1 { // die Zielart hat nur eine zuständige Person: alle Namen vermerken
+				add("Zuständig", assignedName)
 			}
 		} else {
 			add("Zuständig", assignedName)

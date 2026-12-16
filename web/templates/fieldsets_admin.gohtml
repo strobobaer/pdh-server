@@ -112,7 +112,8 @@ details.fa-edit summary{cursor:pointer;font-size:12px;color:var(--accent);list-s
             {{$fid := .ID}}{{range $.Measures.Counters}}{{if ne .ID $fid}}<option value="{{.ID}}" {{if eq .ID $fm.CycleField}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select></div>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="required" value="1" {{if $fm.Required}}checked{{end}}> {{t "Pflicht"}}</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="ticket" value="1" {{if $fm.Ticket}}checked{{end}}> {{t "Ticket erzeugen"}}</label>
-          <div class="form-group"><label class="form-label">{{t "Gruppe fürs Ticket"}}</label><select name="group" class="form-input"><option value="">{{t "Vorgabe"}}</option>
+          <label style="display:flex;gap:6px;align-items:center;width:100%"><input type="checkbox" name="auto_task" value="1" {{if $fm.Auto}}checked{{end}}> {{t "Fällige Messung löst allein einen Auftrag aus (nur bei Zeit- oder Zählerzyklus)"}}</label>
+          <div class="form-group"><label class="form-label">{{t "Gruppe fürs Ticket"}}</label><select name="group" class="form-input"><option value="">{{t "Instandhaltung (Vorgabe)"}}</option>
             {{range $.Measures.Groups}}<option value="{{.ID}}" {{if eq .ID $fm.TicketGroupID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
           <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Messgröße speichern"}}</button>
         </form>

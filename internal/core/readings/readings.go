@@ -80,6 +80,7 @@ type Config struct {
 	CycleFieldID, CycleName  string
 	CycleFieldUnit           string
 	Required, Ticket, Active bool
+	Auto                     bool // fällige Messung löst allein einen Auftrag aus
 	TicketGroupID            string
 }
 
@@ -199,7 +200,11 @@ const configSQL = `SELECT i.id::text, i.name, f.id::text, f.name, fs.name, f.fie
 		CASE WHEN o.cycle_type IS NULL THEN m.cycle_count ELSE COALESCE(o.cycle_count, 1) END,
 		COALESCE(cf.id::text, ''), COALESCE(cf.name, ''), COALESCE(cf.unit, ''),
 		COALESCE(o.required, m.required), COALESCE(o.ticket, m.ticket), COALESCE(o.active, true),
-		COALESCE(o.ticket_group_id::text, m.ticket_group_id::text, '')
+		COALESCE(m.ticket_group_id::text, o.ticket_group_id::text, ''), COALESCE(o.auto_task, m.auto_task)` + configFrom + `
+	WHERE i.id = $1::uuid AND ($2 = '' OR f.id::text = $2)`
+
+// configFrom: Anlagen und ihre aktiven Messgrößen (i, f, m, Abweichung o).
+const configFrom = `
 	FROM infrastructure i
 	JOIN field_sets fs ON fs.module = 'infrastructure' AND fs.active
 		AND (fs.auto_match = '*' OR (fs.auto_match <> '' AND lower(fs.auto_match) = lower(i.type::text))
@@ -207,8 +212,7 @@ const configSQL = `SELECT i.id::text, i.name, f.id::text, f.name, fs.name, f.fie
 	JOIN field_defs f ON f.field_set_id = fs.id AND f.active
 	JOIN field_measures m ON m.field_id = f.id AND m.active
 	LEFT JOIN infra_measures o ON o.infrastructure_id = i.id AND o.field_id = f.id
-	LEFT JOIN field_defs cf ON cf.id = CASE WHEN o.cycle_type IS NULL THEN m.cycle_field_id ELSE o.cycle_field_id END
-	WHERE i.id = $1::uuid AND ($2 = '' OR f.id::text = $2)`
+	LEFT JOIN field_defs cf ON cf.id = CASE WHEN o.cycle_type IS NULL THEN m.cycle_field_id ELSE o.cycle_field_id END`
 
 // Configs: Messgrößen der Anlage; all = auch an der Anlage abgeschaltete.
 func Configs(ctx context.Context, q Querier, infraID string, all bool) ([]Config, error) {
@@ -227,7 +231,7 @@ func configs(ctx context.Context, q Querier, infraID, fieldID string, all bool) 
 		var opts, bad string
 		if err := rows.Scan(&c.InfraID, &c.InfraName, &c.FieldID, &c.Name, &c.SetName, &c.FieldType, &c.Unit, &opts,
 			&c.Kind, &c.Min, &c.Max, &c.MaxRise, &bad, &c.CycleType, &c.CycleUnit, &c.CycleCount,
-			&c.CycleFieldID, &c.CycleName, &c.CycleFieldUnit, &c.Required, &c.Ticket, &c.Active, &c.TicketGroupID); err != nil {
+			&c.CycleFieldID, &c.CycleName, &c.CycleFieldUnit, &c.Required, &c.Ticket, &c.Active, &c.TicketGroupID, &c.Auto); err != nil {
 			return nil, err
 		}
 		c.Options, c.Bad = lines(opts), lines(bad)
@@ -242,6 +246,33 @@ func configs(ctx context.Context, q Querier, infraID, fieldID string, all bool) 
 		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
 	})
 	return out, rows.Err()
+}
+
+// AutoAssets: aktive Anlagen mit mindestens einer Messgröße, die allein einen Auftrag auslöst.
+func AutoAssets(ctx context.Context, q Querier) ([]string, error) {
+	rows, err := q.Query(ctx, `SELECT DISTINCT i.id::text`+configFrom+`
+		WHERE i.active AND COALESCE(o.active, true) AND COALESCE(o.auto_task, m.auto_task) ORDER BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// SettingTicketGroup: app_settings-Schlüssel der Vorgabe-Gruppe.
+const SettingTicketGroup = "readings_ticket_group"
+
+// TicketGroup: zuständige Gruppe – die an der Messgröße (bzw. ohne sie die an der Anlage) gewählte,
+// sonst die Vorgabe, sonst eine „Instandhaltung“ (leer = keine).
+func TicketGroup(ctx context.Context, q Querier, c Config) (string, error) {
+	var id string
+	err := q.QueryRow(ctx, `SELECT id::text FROM user_groups g, (SELECT COALESCE((SELECT value FROM app_settings WHERE key = $2), '') AS def) s
+		WHERE g.active AND (g.id::text = $1 OR g.id::text = s.def OR g.name ILIKE '%instandhalt%')
+		ORDER BY CASE WHEN g.id::text = $1 THEN 0 WHEN g.id::text = s.def THEN 1 ELSE 2 END, lower(g.name) LIMIT 1`,
+		c.TicketGroupID, SettingTicketGroup).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }
 
 // ErrNoMeasure: Das Feld ist an dieser Anlage keine (aktive) Messgröße.

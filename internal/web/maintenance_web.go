@@ -224,6 +224,13 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 		var openIDs []string
 		cs := h.constructionSight(r)
 		neutral := tr(h.requestLang(r), constructionNeutralName)
+		var openTasks []string
+		for _, p := range plans {
+			if p.OpenTaskID != "" {
+				openTasks = append(openTasks, p.OpenTaskID)
+			}
+		}
+		waiting := h.waitMarks(ctx, openTasks) // Wartende sind nie überfällig
 		for _, p := range plans {
 			if !planScope.OK(p.ID) {
 				continue
@@ -244,12 +251,13 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 				}
 				names = append(names, name)
 			}
+			_, waits := waiting[p.OpenTaskID]
 			mode := "ab Durchführung"
 			if p.ScheduleMode == maintenance.ScheduleFixed {
 				mode = "fester Rhythmus"
 			}
 			row := maintPlanRow{Plan: p, IntervalLabel: intervalLabel(p.IntervalUnit, p.IntervalCount),
-				ModeLabel: mode, NextDue: deDate(p.NextDueAt), Overdue: p.Active && p.NextDueAt.Before(localDayStart(today)),
+				ModeLabel: mode, NextDue: deDate(p.NextDueAt), Overdue: p.Active && !waits && p.NextDueAt.Before(localDayStart(today)),
 				Checklists: strings.Join(names, " · "), Stations: stations}
 			if p.Counter() {
 				row.IntervalLabel, row.ModeLabel, row.NextDue, row.Overdue = p.CounterText(), "nach Zähler", counterDueText(p), false
@@ -389,6 +397,11 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 	}
 	today := time.Now()
 	todayStart := localDayStart(today)
+	var markIDs []string
+	for _, m := range marks {
+		markIDs = append(markIDs, m.TaskID)
+	}
+	waiting := h.waitMarks(ctx, markIDs)
 	for _, p := range plans {
 		if !scope.OK(p.ID) {
 			continue
@@ -422,7 +435,21 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 				}
 				due := m.Due
 				openDue = &due
-				add(m.Due, yearMark{Kind: kind, TaskID: m.TaskID})
+				day, mark := m.Due, yearMark{Kind: kind, TaskID: m.TaskID}
+				if until, ok := waiting[m.TaskID]; ok {
+					// wartet: nie überfällig; im angezeigten Jahr am Termin der Wiedervorlage
+					mark.Kind, mark.Note = "open", "wartet"
+					if until != nil {
+						mark.Note = "wartet, Wiedervorlage " + until.Format("02.01.2006")
+						if d := *until; d.Year() == data.Year {
+							if d.Before(localDate(today)) {
+								d = localDate(today)
+							}
+							day = time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, time.Local)
+						}
+					}
+				}
+				add(day, mark)
 			}
 		}
 		if p.Counter() { // Zählerstände lassen sich nicht vorhersagen: nur vorhandene Aufträge
@@ -740,7 +767,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		DueDate: deDate(t.DueDate), DueDateISO: t.DueDate.Local().Format("2006-01-02"), Notes: t.Notes,
 		CreatedAt: t.CreatedAt.Local().Format("02.01.2006 15:04"), GroupName: t.GroupName, IsOpen: t.IsOpen(),
 	}
-	v.Overdue = v.IsOpen && t.DueDate.Before(localDayStart(time.Now()))
+	v.Overdue = v.IsOpen && recordOverdue(string(t.Status), localDate(t.DueDate), time.Now())
 	if t.StartedAt != nil {
 		v.StartedAt = t.StartedAt.Local().Format("02.01.2006 15:04")
 	}

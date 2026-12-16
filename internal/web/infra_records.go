@@ -123,7 +123,8 @@ page AS (
 )`, n+1, n+2, n+3, n+4) + `
 SELECT p.kind, p.id, p.title, p.state, p.closed_at, p.at, COALESCE(p.prio, ''),
        COALESCE(CASE WHEN p.kind = 'task' THEN (SELECT string_agg(` + who + `, ', ') FROM task_assignees tas JOIN users u ON u.id = tas.user_id WHERE tas.task_id = p.id::uuid)
-                     WHEN p.who_id IS NOT NULL THEN (SELECT ` + who + ` FROM users u WHERE u.id = p.who_id) END, p.who, ''), p.url
+                     WHEN p.who_id IS NOT NULL THEN (SELECT ` + who + ` FROM users u WHERE u.id = p.who_id)
+                     || COALESCE((SELECT ' +' || (count(*) - 1) FROM record_assignees rx WHERE rx.ref_type = p.kind AND rx.ref_id = p.id::uuid HAVING count(*) > 1), '') END, p.who, ''), p.url
   FROM page p
  ORDER BY p.at DESC, p.kind, p.id`
 }

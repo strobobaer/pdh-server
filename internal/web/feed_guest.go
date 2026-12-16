@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
@@ -180,6 +181,12 @@ func guestShortNames(es []feedEntry) {
 // guestWho: Zuständige im Kopf des Vorgangs. Namen von Personen werden gekürzt, Gruppennamen
 // bleiben (sie werden gegen die Benutzer geprüft, nicht geraten).
 func (h *Handler) guestWho(ctx context.Context, who string) string {
+	// „Anna Berg +2“ (weitere Zuständige): den Namen kürzen, die Zahl behalten
+	if i := strings.LastIndex(who, " +"); i > 0 {
+		if _, err := strconv.Atoi(who[i+2:]); err == nil {
+			return h.guestWho(ctx, who[:i]) + who[i:]
+		}
+	}
 	if strings.TrimSpace(who) == "" || h.db == nil {
 		return who
 	}

@@ -213,11 +213,8 @@ func (s *Service) Accept(ctx context.Context, id, assigneeID string) error {
 	return s.repo.Assign(ctx, id, assigneeID)
 }
 
-// Wait: Wiedervorlage – Termin verschieben, Status „wartet“.
-func (s *Service) Wait(ctx context.Context, id string, until time.Time) error {
-	if err := s.repo.UpdateDueDate(ctx, id, until); err != nil {
-		return err
-	}
+// Wait: Auftrag auf „Wartet“; der Termin bleibt, die Wiedervorlage setzt der Aufrufer.
+func (s *Service) Wait(ctx context.Context, id string) error {
 	return s.repo.SetStatus(ctx, id, TaskPending)
 }
 

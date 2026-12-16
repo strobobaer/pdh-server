@@ -293,7 +293,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       if(S.onCancel){ try{ S.onCancel(); }catch(e){} }
     }
     S = {type, id, step: 0, info: null, parts: [], done: done || null, busy: false, token: opts.token || '', who: opts.who || '', pre: opts.pre || [],
-      target: opts.target || '', onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
+      target: opts.target || '', wait: opts.wait || null, onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
     clearMat();
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
     $('cw-noparts').checked = false; $('cw-comment').value = typeof opts.comment === 'string' ? opts.comment : ''; $('cw-cause').value = '';
@@ -321,6 +321,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       cur.info = json.data;
     }catch(e){ if(S === cur){ msg('err', e.message); $('cw-sub').textContent = ''; } return; }
     const i = cur.info;
+    cur.pre = cur.pre.concat(i.assigned || []); // Zuständige als Mitwirkende vorbelegen
     $('cw-label').textContent = S.target ? F({{t "Nach „%s“ verschieben"}}, i.target_label || S.target) : F({{t "%s abschließen"}}, i.Label);
     $('cw-sub').textContent = S.who ? F({{t "%s · Fertigmeldung von %s"}}, i.Title, S.who) : i.Title;
     $('cw-cause-box').style.display = i.root_cause ? '' : 'none';
@@ -824,6 +825,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     const body = {no_parts: $('cw-noparts').checked, start: $('cw-start').value, minutes: S.info.running_since ? 0 : (+$('cw-min').value || 0),
       colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target,
       check_result: result, check_note: $('cw-check-note').value};
+    if(cur.wait){ body.wait_until = cur.wait.wait_until; body.wait_reason = cur.wait.wait_reason; }
     try{
       const res = await api('/complete/' + cur.type + '/' + cur.id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
       const json = await window.pdhMaterial.json(res, matT);

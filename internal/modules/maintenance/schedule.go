@@ -409,6 +409,10 @@ func (s *Service) StartScheduler(ctx context.Context, skip func() bool) {
 		if n > 0 {
 			log.Info().Str("bereich", "wartung").Int("angelegt", n).Msg("wartungsplaene: naechste auftraege angelegt")
 		}
+		// nach den Plänen: deren Aufträge decken fällige Messungen mit ab
+		if _, err := s.repo.EnsureMeasureTasks(ctx, now); err != nil {
+			log.Warn().Err(err).Str("bereich", "wartung").Msg("aufträge zu fälligen messungen: abgleich fehlgeschlagen")
+		}
 	}
 	go func() {
 		run()

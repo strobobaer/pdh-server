@@ -62,6 +62,7 @@ var dashGanttItems = [
    running: {{if .IsRunning}}true{{else}}false{{end}}, unassigned: {{if .IsUnassigned}}true{{else}}false{{end}},
    upcoming: {{if .IsUpcoming}}true{{else}}false{{end}}, later: {{if .IsLater}}true{{else}}false{{end}},
    color:'{{.Color}}', url:'{{.DetailURL}}', dueEndpoint:'{{.DueDateEndpoint}}',
+   wait:'{{.Wait}}', waitDue: {{if .WaitDue}}true{{else}}false{{end}},
    prio:'{{.Priority}}', creator:'{{.Creator}}', assignee:'{{.Assignee}}', st:'{{.StatusKey}}', stl:'{{.StatusText}}', archived: {{if .Archived}}true{{else}}false{{end}}},
 {{end}}
 ];
@@ -134,7 +135,7 @@ var DV_LABEL = {fault:'Störung', ticket:'Ticket', maintenance:'Wartung', task:'
 // Text des Fertigstellen-Knopfs je Art (wie im Arbeitsbereich)
 var DV_DONE = {fault:'Beheben', ticket:'Abschließen', maintenance:'Durchführen', task:'Erledigen'};
 function dvToday(){ return formatDateISO(new Date()); }
-function dvOverdue(t){ return !t.done && !t.provisional && t.end < dvToday(); }
+function dvOverdue(t){ return !t.done && !t.provisional && t.st !== 'pending' && t.end < dvToday(); }
 function dvFilter(boxId, storageKey, onChange, withLater){
   var state = {fault:true, ticket:true, maintenance:true, task:true, overdue:false, unassigned:false, later:false};
   try{ Object.assign(state, JSON.parse(localStorage.getItem(storageKey) || '{}')); }catch(e){}
@@ -210,7 +211,8 @@ function renderDashTable(){
     td(t.provisional ? '—' : t.end.split('-').reverse().join('.'), dvOverdue(t) ? 'dv-over' : '');
     var stat = document.createElement('td');
     if(window.pdhOpenItems && pdhOpenItems.isNew(t)){ tr.className += ' is-new'; stat.appendChild(pdhOpenItems.badge()); }
-    stat.appendChild(document.createTextNode((t.done ? (t.stl || 'Erledigt') : (t.running ? 'In Arbeit' : 'Offen')) + (t.unassigned && !t.done ? ' · ohne Zuständigen' : '')));
+    stat.appendChild(document.createTextNode((t.done ? (t.stl || 'Erledigt') : (t.st === 'pending' ? t.stl : t.running ? 'In Arbeit' : 'Offen')) + (t.unassigned && !t.done ? ' · ohne Zuständigen' : '')));
+    if(t.wait){ var wm = document.createElement('span'); wm.className = t.waitDue ? 'wait-mark' : 'wait-note'; wm.textContent = t.wait; stat.appendChild(document.createTextNode(' ')); stat.appendChild(wm); }
     tr.appendChild(stat);
     if(t.done) tr.className += ' is-done';
     // einheitlich aufklappbar (base.gohtml, data-rx): Ansehen / Bearbeiten / Fertigstellen

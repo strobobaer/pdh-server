@@ -38,6 +38,9 @@ type GlobalBoardItem struct {
 	Later bool `json:"later"`
 	// Done: gerade gelöst (solved_screens.go) – markiert, nicht gezählt, ohne Aktionen
 	Done bool `json:"done,omitempty"`
+	// Wait: wartet – „Wiedervorlage …“; WaitDue ab dem Termin
+	Wait    string `json:"wait,omitempty"`
+	WaitDue bool   `json:"wait_due,omitempty"`
 }
 
 type GlobalDashboardData struct {
@@ -474,6 +477,21 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Aufgaben konnten nicht gelesen werden", http.StatusInternalServerError)
 		return
 	}
+	var waiting []string
+	for _, it := range data.Items {
+		if it.StatusKey == waitStatus {
+			waiting = append(waiting, it.ID)
+		}
+	}
+	marks := h.waitMarks(ctx, waiting)
+	for i := range data.GanttItems {
+		_, data.GanttItems[i].Waiting = marks[data.GanttItems[i].ID]
+	}
+	for i := range data.Items {
+		if until, ok := marks[data.Items[i].ID]; ok {
+			data.Items[i].Wait, data.Items[i].WaitDue = waitBadge(ctxLang(ctx), until, time.Now())
+		}
+	}
 
 	userRows, err := h.db.Query(ctx, `SELECT id::text, first_name, last_name FROM users WHERE active = true AND is_system_user = false ORDER BY last_name, first_name`)
 	if err != nil {
@@ -568,7 +586,7 @@ func boardItemUnion(faultWhere, ticketWhere, maintWhere, taskWhere string) strin
 	return `
 			SELECT f.id::text AS id, 'fault'::text AS ref_type, f.title, COALESCE(f.description, '') AS description, f.status::text AS status,
 			       f.severity::text AS priority, COALESCE(f.due_date::date::text, '') AS due_date,
-			       COALESCE(u.first_name || ' ' || u.last_name, g.name, '') AS assignee,
+			       COALESCE(u.first_name || ' ' || u.last_name, g.name, '') || ` + assigneeMoreSQL("fault", "f") + ` AS assignee,
 			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = f.created_by), '') AS creator,
 			       f.created_at, '/faults/' || f.id::text AS detail_url, f.infrastructure_id,
 			       f.status::text IN ('resolved', 'closed') AS done
@@ -577,7 +595,7 @@ func boardItemUnion(faultWhere, ticketWhere, maintWhere, taskWhere string) strin
 			UNION ALL
 			SELECT t.id::text, 'ticket', t.title, COALESCE(t.description, ''), t.status::text, t.priority::text,
 			       COALESCE(t.due_date::date::text, ''),
-			       COALESCE(u.first_name || ' ' || u.last_name, g.name, ''),
+			       COALESCE(u.first_name || ' ' || u.last_name, g.name, '') || ` + assigneeMoreSQL("ticket", "t") + `,
 			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = t.created_by), ''),
 			       t.created_at, '/tickets/' || t.id::text, t.infrastructure_id, t.status::text IN ('resolved', 'closed')
 			FROM tickets t LEFT JOIN users u ON u.id = t.assigned_to LEFT JOIN user_groups g ON g.id = t.assigned_group_id
@@ -593,10 +611,8 @@ func boardItemUnion(faultWhere, ticketWhere, maintWhere, taskWhere string) strin
 			UNION ALL
 			SELECT t.id::text, 'task', t.title, COALESCE(t.description, ''), t.status::text, t.priority::text,
 			       COALESCE(t.due_date::text, ''),
-			       COALESCE((
-			           SELECT string_agg(au.first_name || ' ' || au.last_name, ', ' ORDER BY au.last_name, au.first_name)
-			           FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = t.id
-			       ), (SELECT g.name FROM user_groups g WHERE g.id = t.assigned_group_id), ''),
+			       COALESCE((SELECT au.first_name || ' ' || au.last_name FROM users au WHERE au.id = t.assigned_to),
+			           (SELECT g.name FROM user_groups g WHERE g.id = t.assigned_group_id), '') || ` + assigneeMoreSQL("task", "t") + `,
 			       COALESCE((SELECT cu.first_name || ' ' || cu.last_name FROM users cu WHERE cu.id = t.created_by), ''),
 			       t.created_at, '/tasks/' || t.id::text, t.infrastructure_id, false
 			FROM tasks t

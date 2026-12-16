@@ -1,6 +1,6 @@
 //go:build integration
 
-// Anlagenwerte (0.82.204): Plausibilität, Fälligkeit nach Zeit und Zähler, Zählerplan mit genau
+// Anlagenwerte (0.82.205): Plausibilität, Fälligkeit nach Zeit und Zähler, Zählerplan mit genau
 // einem Auftrag, Messpunkte im Wartungsauftrag (Pflicht), automatisches Ticket, Rechte je
 // Abteilung sowie Assistent und App.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run Reading ./internal/web/

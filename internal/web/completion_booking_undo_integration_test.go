@@ -72,7 +72,7 @@ func TestCompletionUndoBookingOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := `{"comment":"Auf Teile gewartet","colleagues":["` + mate + `"],"target":"pending"}`
+	body := `{"comment":"Auf Teile gewartet","colleagues":["` + mate + `"],"target":"pending","wait_until":"2099-01-01"}`
 	post := func() (int, string) {
 		w := e.call(e.h.CompletionWeb, body, "application/json", map[string]string{"type": "ticket", "id": tk})
 		return w.Code, w.Body.String()

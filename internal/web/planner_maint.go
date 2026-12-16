@@ -128,28 +128,35 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 	args := []any{first, end}
 	scope, sargs := sightSQL(h.requestScope(r), "maintenance_task", "t", len(args))
 	args = append(args, sargs...)
+	day := sqlPlanDay("t", "t.due_date") // Wartende am Termin der Wiedervorlage
 	rows, err := h.db.Query(ctx, `
 		SELECT t.id::text, t.title, COALESCE(i.name, ''), COALESCE(t.assigned_to::text, ''), COALESCE(g.name, ''),
-		       COALESCE(p.estimated_min, 0), t.due_date
+		       COALESCE(p.estimated_min, 0), `+day+`, t.status::text = 'pending' 
 		FROM maintenance_tasks t
 		LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 		LEFT JOIN user_groups g ON g.id = t.assigned_group_id
 		LEFT JOIN maintenance_plans p ON p.id = t.plan_id
 		WHERE t.status::text IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL
-		  AND (t.due_date::date BETWEEN $1 AND $2 OR t.due_date::date < CURRENT_DATE)`+scope+`
-		ORDER BY t.due_date, t.title LIMIT 1000`, args...)
+		  AND (`+day+`::date BETWEEN $1 AND $2 OR `+day+`::date < CURRENT_DATE)`+scope+`
+		ORDER BY `+day+`, t.title LIMIT 1000`, args...)
 	if err == nil {
 		for rows.Next() {
 			var it maintItem
 			var due time.Time
-			if rows.Scan(&it.ID, &it.Title, &it.Infra, &it.AssigneeID, &it.Group, &it.Minutes, &due) != nil {
+			var waiting bool
+			if rows.Scan(&it.ID, &it.Title, &it.Infra, &it.AssigneeID, &it.Group, &it.Minutes, &due, &waiting) != nil {
 				continue
 			}
 			it.Kind, it.URL = "maintenance", "/maintenance/tasks/"+it.ID
 			it.Date = due.Local().Format(dayISO)
 			it.Assignee = names[it.AssigneeID]
 			check(&it)
-			if it.Date < today {
+			if waiting {
+				it.Title = "⌛ " + it.Title // wartet: nie überfällig
+				if it.Date < today && due.Before(first) {
+					continue
+				}
+			} else if it.Date < today {
 				it.Overdue = true
 				d.Overdue = append(d.Overdue, it)
 				continue
@@ -264,6 +271,20 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.db.QueryRow(ctx, `SELECT title, to_char(due_date, 'DD.MM.YYYY'), COALESCE(assigned_to::text, '') FROM maintenance_tasks WHERE id = $1::uuid`, id).Scan(&title, &oldDue, &current); err != nil {
 		back("", errors.New("Wartungsauftrag nicht gefunden"))
 		return
+	}
+	// Wartet der Auftrag mit Termin, gilt das Datum des Fensters der Wiedervorlage;
+	// die Fälligkeit bleibt.
+	if handled, werr := h.moveWaitDate(ctx, "maintenance", id, due, getUser(r).ID); handled {
+		if werr != nil {
+			back("", werr)
+			return
+		}
+		if err := h.db.QueryRow(ctx, `SELECT due_date FROM maintenance_tasks WHERE id = $1::uuid`, id).Scan(&due); err != nil {
+			back("", err)
+			return
+		}
+		oldDue = due.Local().Format("02.01.2006")
+		due = due.Local()
 	}
 	// Das Fenster schickt die jetzige Person immer mit: nur eine wirklich
 	// andere Besetzung gilt als „von Hand besetzt“ (sonst käme eine geänderte

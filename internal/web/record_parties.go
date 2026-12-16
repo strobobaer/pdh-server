@@ -11,8 +11,8 @@ import (
 
 // partiesRecord beschreibt, woher die internen Beteiligten eines
 // Datensatztyps stammen. Alle fuenf Typen haben created_by und
-// responsible_to; "Zustaendig" liegt bei Tickets/Stoerungen/Wartungen in
-// assigned_to (ebenso bei Projekten) und bei Aufgaben in task_assignees (mehrere).
+// responsible_to; "Zustaendig" liegt bei Tickets, Stoerungen und Aufgaben in
+// record_assignees (mehrere), bei Wartungen und Projekten in assigned_to.
 type partiesRecord struct {
 	table         string
 	label         string
@@ -22,14 +22,16 @@ type partiesRecord struct {
 
 var partiesRecords = map[string]partiesRecord{
 	"ticket": {table: "tickets", label: "Ticket",
-		assignedExpr: "COALESCE(au.first_name || ' ' || au.last_name, '')", assignedJoins: "LEFT JOIN users au ON au.id = r.assigned_to"},
+		assignedExpr: `COALESCE((SELECT string_agg(tu.first_name || ' ' || tu.last_name, ', ' ORDER BY ra.position)
+			FROM record_assignees ra JOIN users tu ON tu.id = ra.user_id WHERE ra.ref_type = 'ticket' AND ra.ref_id = r.id), '')`},
 	"fault": {table: "faults", label: "Störung",
-		assignedExpr: "COALESCE(au.first_name || ' ' || au.last_name, '')", assignedJoins: "LEFT JOIN users au ON au.id = r.assigned_to"},
+		assignedExpr: `COALESCE((SELECT string_agg(tu.first_name || ' ' || tu.last_name, ', ' ORDER BY ra.position)
+			FROM record_assignees ra JOIN users tu ON tu.id = ra.user_id WHERE ra.ref_type = 'fault' AND ra.ref_id = r.id), '')`},
 	"maintenance_task": {table: "maintenance_tasks", label: "Wartung",
 		assignedExpr: "COALESCE(au.first_name || ' ' || au.last_name, '')", assignedJoins: "LEFT JOIN users au ON au.id = r.assigned_to"},
 	"task": {table: "tasks", label: "Aufgabe",
-		assignedExpr: `COALESCE((SELECT string_agg(tu.first_name || ' ' || tu.last_name, ', ' ORDER BY tu.last_name, tu.first_name)
-			FROM task_assignees ta JOIN users tu ON tu.id = ta.user_id WHERE ta.task_id = r.id), '')`},
+		assignedExpr: `COALESCE((SELECT string_agg(tu.first_name || ' ' || tu.last_name, ', ' ORDER BY ra.position)
+			FROM record_assignees ra JOIN users tu ON tu.id = ra.user_id WHERE ra.ref_type = 'task' AND ra.ref_id = r.id), '')`},
 	"project": {table: "projects", label: "Projekt",
 		assignedExpr: "COALESCE(au.first_name || ' ' || au.last_name, '')", assignedJoins: "LEFT JOIN users au ON au.id = r.assigned_to"},
 }

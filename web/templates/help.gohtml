@@ -323,7 +323,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Art</b> wählen (entfällt, wenn du aus einer Liste startest).</li>
       <li><b>Was?</b> Titel, Beschreibung und Priorität (bei Störungen Schweregrad und Symptome, bei Wartungen die Art). Bei einer Störung zeigt PDH schon beim Tippen <b>ähnliche gelöste Fälle</b> mit ihrer Lösung. Mit <b>Foto aufnehmen</b> oder <b>Bild wählen</b> hängst du bis zu fünf Fotos an – sie stehen danach unter <b>Dokumente</b> am Vorgang (auch im Leitstand).</li>
       <li><b>Wo?</b> die Anlage – sie bestimmt auch, welche Abteilung den Vorgang sieht; bei Wartungsaufträgen Pflicht.</li>
-      <li><b>Wer?</b> eine Person oder eine ganze <b>Gruppe</b> zuweisen, „Ich selbst“ oder offen lassen; optional Verantwortliche/n.</li>
+      <li><b>Wer?</b> Bei Tickets, Störungen und Aufgaben eine oder mehrere <a href="#people">zuständige Personen</a> wählen (die erste ist hauptzuständig) und auf Wunsch eine <b>Gruppe</b>; „Ich selbst“ oder offen lassen geht auch. Bei Wartungen eine Person oder eine Gruppe. Optional Verantwortliche/n.</li>
       <li><b>Wann?</b> Fälligkeit per Schnellwahl (heute, morgen, 3 Tage, 1–2 Wochen, Standardfrist) oder Datum; bei Aufgaben auch der Start.</li>
       <li>Zusammenfassung prüfen – <b>Anlegen</b> öffnet den neuen Vorgang, <b>Anlegen &amp; nächster</b> beginnt gleich den nächsten derselben Art. Am Handy und bei vergrößerter Darstellung bleibt die Knopfleiste einzeilig: <b>Abbrechen</b>, <b>Zurück</b> und <b>Anlegen &amp; nächster</b> erscheinen dann nur als Symbol (Name beim Gedrückthalten), <b>Anlegen</b> bleibt beschriftet. Ist der Assistent höher als der Bildschirm oder die Tastatur offen, scrollst du mit dem Finger.</li>
     </ol></div>
@@ -336,6 +336,28 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Anlegen</b> öffnet die Rüstzeit. Eine laufende Rüstzeit beendest du dort mit <b>Beenden</b>.</li>
     </ol>
     Einen Schritt „Wer?“ gibt es hier nicht: Zugeordnet wird von selbst der Schichtführer im Dienst, verantwortlich ist der Anlagenverantwortliche.</div>
+  <h3 id="people"><i class="ti ti-users-group"></i> Verantwortlich und zuständig</h3>
+  <p>Bei <b>Tickets, Störungen und Aufgaben</b> gibt es <b>eine verantwortliche Person</b> und <b>bis zu zehn zuständige Personen</b>. Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die <b>erste</b> zuständige Person ist hauptzuständig. Alle zuständigen Personen sehen den Vorgang unter „meine“, dürfen ihn bearbeiten wie bisher die eine zugewiesene Person und bekommen die Hinweise.</p>
+  <div class="hb-howto"><b><i class="ti ti-user-plus"></i> So setzt du mehrere Zuständige</b>
+    <ol class="hb-steps">
+      <li>Den Vorgang öffnen (im Menüband <b>Zuweisen</b>) oder beim Anlegen den Schritt <b>Wer?</b> nehmen.</li>
+      <li>Im Feld <b>Zuständige</b> den Namen tippen und die Person antippen. Mit der Tastatur: Pfeiltasten und <b>Enter</b>, <b>Esc</b> schließt die Liste.</li>
+      <li>Jede Person steht als Schild darunter, die erste mit <b>Haupt</b>. Mit den Pfeilen änderst du die Reihenfolge, mit <b>×</b> nimmst du jemanden heraus.</li>
+      <li><b>Speichern</b>. Die Änderung steht in der <b>Historie</b>; wer herausgenommen wurde, bekommt einen Hinweis.</li>
+    </ol>
+    Ändern darf, wer zuweisen darf oder am Vorgang beteiligt ist – dazu gehört die verantwortliche Person.</div>
+  {{template "hb-fig-assignees"}}
+  <ul>
+    <li>In Listen und Kacheln steht die hauptzuständige Person, weitere als <b>+1</b>, <b>+2</b> …</li>
+    <li>Eine <b>Gruppe</b> kann neben Personen eingetragen sein. Sie wird nicht in Einzelpersonen aufgelöst.</li>
+    <li><b>Abschluss-Assistent:</b> Die übrigen Zuständigen sind unter „Wer war dabei?“ vorausgewählt. Nimm heraus, wer nicht dabei war. Wer dort dazukommt, wird nicht zuständig.</li>
+    <li><b>Abgleich:</b> Die Person aus dem Fremdsystem ist die erste. Von Hand ergänzte Personen bleiben beim nächsten Lauf stehen.</li>
+    <li><b>Annehmen</b> (Leitstand, Benachrichtigung): Die annehmende Person wird hauptzuständig. Die bisherige erste Person rückt nach hinten, bleibt zuständig und bekommt einen Hinweis. Sind schon zehn Personen eingetragen, macht die bisherige erste Person Platz. In der App übernimmst du nur freie Vorgänge.</li>
+    <li><b>Starten am Terminal:</b> Die gewählten Personen kommen zu den Zuständigen dazu. Wer schon hauptzuständig ist, bleibt es; ohne bisherige Zuständige ist es die Person mit Karte bzw. die erste gewählte.</li>
+    <li>Über zehn Personen kommt niemand mehr dazu. Eine ältere längere Liste kannst du weiter speichern, umsortieren und kürzen.</li>
+    <li>Wartung, Rüstzeiten, Projekte und IT-Geräte haben weiter eine zugewiesene Person.</li>
+  </ul>
+
   <h3 id="assignees"><i class="ti ti-users"></i> Wen kann ich auswählen? Instandhaltung zuerst</h3>
   <p>Überall, wo Arbeit zugewiesen wird (<b>Zuständig</b>, <b>Zugewiesen</b>, <b>Verantwortlich</b>, Mitwirkende, <b>Wer war dabei?</b>), stehen zuerst nur die Personen der <b>Instandhaltung</b> zur Wahl.</p>
   <ul>
@@ -354,13 +376,29 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Zeit:</b> Dauer angeben (Schnellwahl 15 min bis 8 h) – der Beginn rechnet sich rückwirkend aus „jetzt minus Dauer“, du kannst ihn aber ändern. Darunter zeigt der <b>Zeitstrahl</b> des Tages deine belegten Zeiten und die freien Lücken; eine Lücke antippen setzt den Beginn. Eine Überschneidung zeigt der Assistent sofort an, erst mit freier Zeit geht es weiter. Läuft dein Timer für diesen Vorgang, wird er automatisch gestoppt. Hast du schon Zeit erfasst, ist weitere Zeit freiwillig.</li>
       <li><b>Wer war dabei?</b> Mitarbeitende ankreuzen, die mitgearbeitet haben. Zur Wahl steht die <a href="#assignees">Instandhaltung</a>; <b>Alle Abteilungen anzeigen</b> zeigt alle. Wer angekreuzt ist, bleibt auch beim Suchen angekreuzt. Niemand? Einfach weiter.</li>
       <li><b>Kommentar:</b> kurz, was gemacht wurde – erscheint als Maßnahme im Verlauf. Bei Tickets, Störungen und Aufgaben optional die <b>Ursache</b>.</li>
-      <li><b>Fertig</b> macht die Reservierungen zum Verbrauch und schließt ab. <b>Geht noch weiter</b> speichert Zeit, Reservierung und Kommentar – der Vorgang bleibt <i>in Bearbeitung</i>, z. B. bei Schichtende oder wenn Teile fehlen.</li>
+      <li><b>Fertig</b> macht die Reservierungen zum Verbrauch und schließt ab. <b>Geht noch weiter</b> speichert Zeit, Reservierung und Kommentar – der Vorgang bleibt <i>in Bearbeitung</i>, z. B. bei Schichtende. Fehlen Teile oder eine Antwort, stelle ihn auf <a href="#wiedervorlage">Wartet mit Wiedervorlage</a>.</li>
     </ol>
     Die Ausgewählten bekommen denselben Zeitraum als <b style="color:var(--amber)">gelben Eintrag</b> in ihre Zeiterfassung und einen Chat-Hinweis von „Service“. Erst wenn sie ihn mit dem <b style="color:var(--green)">grünen Haken</b> bestätigen, zählt die Zeit (<a href="#time">mehr</a>).</div>
   <ul>
     <li>Bei <b>Wartungen</b> mit Checkliste ist die <b>Checkliste der erste Schritt</b> des Assistenten – Punkt für Punkt mit Foto je Punkt, auch am Leitstand. Beim Abschluss entsteht das Wartungsprotokoll als PDF an Auftrag und Anlage (<a href="#maintenance">mehr</a>).</li>
     <li>Kann der Vorgang nicht geschlossen werden (z. B. fehlt dir die Berechtigung zum Abschließen), wird das Erfasste trotzdem gespeichert und der Grund angezeigt.</li>
     <li><b>Administration:</b> Welche Abteilungen zur Instandhaltung gehören, stellst du in den <b>Core-Einstellungen</b> ein (<a href="#assignees">mehr</a>).</li>
+  </ul>
+  <h3 id="wiedervorlage"><i class="ti ti-hourglass"></i> Warten und Wiedervorlage</h3>
+  <p>Kommst du nicht weiter, etwa weil ein Teil oder eine Antwort fehlt, setzt du den Vorgang auf <b>Wartet</b> und legst fest, wann du wieder daran erinnert werden willst. Das geht bei Störungen, Tickets, Aufgaben und Wartungsaufträgen.</p>
+  <div class="hb-howto"><b><i class="ti ti-hourglass"></i> So stellst du einen Vorgang zurück</b>
+    <ol class="hb-steps">
+      <li><b>Warten</b> antippen (im Menüband oder beim Vorgang) oder die Karte auf dem Board nach <b>Wartet</b> ziehen.</li>
+      <li><b>Wiedervorlage am</b> wählen. Vorgeschlagen ist in einer Woche, mit <b>Morgen</b>, <b>1 Woche</b> und <b>2 Wochen</b> geht es mit einem Tipp. Das Datum ist Pflicht.</li>
+      <li>Auf Wunsch eintragen, worauf gewartet wird. Dann speichern.</li>
+      <li>Dauert es länger, wählst du <b>Weiter warten</b> und ein neues Datum.</li>
+    </ol></div>
+  <ul>
+    <li>Ein wartender Vorgang ist <b>nicht überfällig</b>. Seine Fälligkeit bleibt unverändert und gilt wieder, sobald die Arbeit weitergeht.</li>
+    <li>Ab dem gewählten Tag steht dort die gelbe Marke <b>Wiedervorlage fällig</b>. Zuständige (sonst die verantwortliche Person, sonst die Gruppe) bekommen dazu einmal eine Nachricht im PDH.</li>
+    <li>In Kalender, Planer und am Terminal steht der Vorgang am Tag der Wiedervorlage. Verschiebst du ihn dort, ändert sich die Wiedervorlage, nicht die Fälligkeit.</li>
+    <li>Arbeitest du weiter oder schließt du den Vorgang ab, verschwindet die Wiedervorlage. Im Verlauf bleibt sie nachlesbar.</li>
+    <li>Vorgänge, die ein Abgleich oder eine Schnittstelle auf Wartet setzt, können ohne Datum sein. Dort steht <b>ohne Wiedervorlage</b>.</li>
   </ul>
   {{template "hb-shots" (dict "Ref" (index $s "records") "Can" $can)}}
 </section>
@@ -694,7 +732,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Angelegt wird weiterhin mit dem <a href="#creation">Erstellungs-Assistenten</a> (<b>Neu</b>), abgeschlossen mit dem <a href="#completion">Abschluss-Assistenten</a>.</p>
   <p>Die <b>Detailseite</b> eines Tickets, einer Störung oder Aufgabe ist aufgebaut wie ein KVP-Vorschlag. In der <b>Übersicht</b> steht oben die Karte <b>Ticket bearbeiten</b> (bei Störungen <b>Störung beheben</b>, bei Aufgaben <b>Aufgabe erledigen</b>). Daneben steht die Karte <b>Details</b> zum Nachlesen. Ist der Vorgang abgeschlossen, zeigt die Karte das an und führt ins Archiv. Alles Änderbare liegt in eigenen Reitern:</p>
   <ul>
-    <li><b>Bearbeiten</b> – Zuständigkeit (Verantwortlich, Zugewiesen, Gruppe), Termin, Anlage und Kostenstelle. Bei Tickets auch der Status, bei Aufgaben die Farbe im Gantt.</li>
+    <li><b>Bearbeiten</b> – <a href="#people">Verantwortlich und Zuständige</a>, Gruppe, Termin, Anlage und Kostenstelle. Bei Tickets auch der Status, bei Aufgaben die Farbe im Gantt.</li>
     <li><b>Maßnahmen &amp; Ersatzteile</b> – festhalten, was gemacht wurde, und Teile <a href="#reservation">reservieren</a>. An erledigten Vorgängen stehen hier die verwendeten Teile.</li>
     <li><b>Zeit</b> – Zeit starten und stoppen, darunter alle Zeiteinträge.</li>
     <li><b>Kommentare</b> (Tickets) – für die Abstimmung im Team.</li>
@@ -973,7 +1011,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Ist ein Zählerstand <b>kleiner</b> als zuletzt, fragt PDH nach. Wurde der Zähler getauscht oder zurückgesetzt, trag den Grund ein und tippe <b>Als Zählertausch speichern</b>. Sonst den Wert berichtigen. Den Tausch speichern oder zurücknehmen darf nur, wer an der Anlage <b>Anlagenwerte eintragen und Zähler zurücksetzen</b> oder <b>Infrastruktur bearbeiten</b> darf.</li>
       <li>Steigt ein Zähler ungewöhnlich schnell, fragt PDH einmal nach: <b>Trotzdem speichern</b>.</li>
       <li>Punkte mit ✱ sind Pflicht – ohne sie lässt sich der Auftrag nicht fertigmelden.</li>
-      <li>Liegt ein Wert außerhalb der Grenzen, wird er rot markiert. Ist <b>Ticket erzeugen</b> eingestellt, legt PDH selbst ein Ticket für die Instandhaltung an. Solange es offen ist, entsteht für diese Anlage und Messgröße kein zweites – ein neuer Wert kommt als Kommentar dazu.</li>
+      <li>Liegt ein Wert außerhalb der Grenzen, wird er rot markiert. Ist <b>Ticket erzeugen</b> eingestellt, legt PDH selbst ein Ticket an – für die Gruppe, die an der Messgröße gewählt ist, sonst für die Instandhaltung. Solange es offen ist, entsteht für diese Anlage und Messgröße kein zweites – ein neuer Wert kommt als Kommentar dazu.</li>
     </ol>
     <b>Checkliste:</b> Ein Punkt kann auch selbst auf eine Messgröße zeigen (Reiter <b>Checklisten</b> → Punkt bearbeiten → <b>Anlagenstamm: …</b>). Dann fragt PDH den Wert an dieser Stelle ab und hängt ihn nicht zusätzlich an.</div>
   <div class="hb-howto" id="hb-maint-zaehler"><b><i class="ti ti-gauge"></i> So planst du eine Wartung nach Zähler</b>
@@ -1539,7 +1577,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-list-details"></i> So arbeitest du an einem Vorgang</b>
     <ol class="hb-steps">
       <li>Vorgang antippen. Unten stehen Anlage, Stand, Fälligkeit und – wenn vorhanden – die Beschreibung.</li>
-      <li>Aktion antippen: <b>Starten</b> (und „Weiter arbeiten“ bei einem wartenden Vorgang), <b>Wartet</b> (geht noch weiter), <b>Fertig melden</b> oder <b>Ergänzen</b> (eine Maßnahme oder einen Hinweis eintragen). Bei Wartungen gibt es zusätzlich <b>Im PDH öffnen</b> (nur mit Karte).</li>
+      <li>Aktion antippen: <b>Starten</b> (und „Weiter arbeiten“ bei einem wartenden Vorgang), <b>Wartet</b> (geht noch weiter; danach <b>morgen</b>, <b>1 Woche</b> oder <b>2 Wochen</b> als <a href="#wiedervorlage">Wiedervorlage</a> antippen), <b>Fertig melden</b> oder <b>Ergänzen</b> (eine Maßnahme oder einen Hinweis eintragen). Bei Wartungen gibt es zusätzlich <b>Im PDH öffnen</b> (nur mit Karte).</li>
       <li>Je nach Aktion fragt der Assistent noch <b>Wer arbeitet daran?</b>, <b>Wer meldet das?</b> (ohne Karte) und den Text.</li>
       <li><b>Fertig melden</b> öffnet den Abschluss-Assistenten des PDH (Material, Zeit, Lösung) in der Größe des Bildschirms. Danach geht es zur Startseite.</li>
     </ol>
@@ -1599,7 +1637,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Die Kachel <b>Vorgänge</b> (Seite <b>Neu</b>, Schalter <b>Vorgänge</b>, Grundwert an) zeigt die offenen <b>Störungen, Tickets und Aufgaben</b> der Anlage des Terminals und ihrer Unteranlagen mit dem Stand <b>Offen</b>, <b>In Arbeit</b> oder <b>Wartet</b>. Aufgaben erscheinen, wenn der Terminal-Benutzer <code>tasks.view</code> hat.</p>
   <ul>
     <li><b>Starten:</b> Einen offenen oder wartenden Vorgang antippen. Im Fenster wählst du die Mitarbeitenden (mehrere möglich) und tippst <b>Starten</b>. Zur Auswahl stehen die Personen der <b>Abteilungen des Terminals</b> und die weiteren Quellen (siehe „Wer am Terminal auswählbar ist“, immer dabei: die Instandhaltung); der Vorgang geht auf „In Arbeit“ und die gewählten Personen werden zugewiesen. Eine per Karte angemeldete Person ist schon angehakt.</li>
-    <li><b>Beenden oder Warten:</b> Einen laufenden Vorgang antippen. <b>Warten (geht noch weiter)</b> setzt ihn auf „Wartet“, die Zuweisung bleibt. <b>Beenden</b> öffnet bei Störungen und Tickets den gewohnten Abschluss-Assistenten (Material, Zeit, Wer war dabei, Kommentar, Fertig oder „geht noch weiter“), bei Aufgaben ist sie danach erledigt.</li>
+    <li><b>Beenden oder Warten:</b> Einen laufenden Vorgang antippen. Bei <b>Warten</b> tippst du <b>Morgen</b>, <b>1 Woche</b> oder <b>2 Wochen</b> an – der Vorgang steht dann auf „Wartet“ mit <a href="#wiedervorlage">Wiedervorlage</a>, die Zuweisung bleibt. <b>Beenden</b> öffnet bei Störungen und Tickets den gewohnten Abschluss-Assistenten (Material, Zeit, Wer war dabei, Kommentar, Fertig oder „geht noch weiter“), bei Aufgaben ist sie danach erledigt.</li>
     <li><b>Karte vorhalten:</b> Auf der Seite <b>Vorgänge</b> zeigt die Karte den Stand der Person: ihre laufenden Vorgänge mit <b>Beenden</b> und <b>Warten</b> gleich zur Hand; sie ist in der Auswahl vorgewählt. (Ist die Vorgangsleiste an, bleibt die Karte auf der Startseite und markiert dort ihre Vorgänge.)</li>
   </ul>
   <h3>Vorgangsleiste auf der Startseite</h3>
@@ -2636,6 +2674,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Über mehrere Tage:</b> den Namen am <b>rechten Rand</b> anfassen und bis zum letzten Tag ziehen – z. B. Montag einteilen und bis Freitag durchziehen; die Person steht dann jeden Tag in dieser Schicht.</li>
     </ol>
     Tage mit genehmigtem Urlaub und Tage, an denen die Person schon eine andere Schicht hat, überspringt PDH und sagt es dir. Unten bei <b>Feldhöhe</b> stellst du ein, wie hoch die Namensfelder sind (Klein bis Sehr groß oder Automatisch) – dein Browser merkt es sich.</div>
+  <div class="hb-howto"><b><i class="ti ti-file-type-pdf"></i> So druckst du den Schichtplan als PDF</b>
+    <ol class="hb-steps">
+      <li>Reiter <b>Schichtplan</b> öffnen und im Menüband (klassisch: oben neben den Filtern) <b>PDF</b> wählen.</li>
+      <li>Ab welchem Tag (die Woche dieses Tages), <b>Zeitraum</b> (1 bis 8 Wochen oder Monat), <b>Abteilung</b>, <b>Schichtmodell</b> und ggf. <b>Schichtplan</b> wählen. Bei vielen Personen <b>A3</b> statt A4 nehmen.</li>
+      <li><b>Herunterladen</b> und die Datei öffnen oder drucken.</li>
+    </ol>
+    Je Person eine Zeile, je Tag eine Spalte, Querformat mit Firmenbriefkopf, Stand und Legende. Kopf, Tageszeile und Legende stehen auf jeder Seite; eine Person wird nie auf zwei Seiten geteilt. <b>*</b> = Entwurf (nur Planende), <b>?</b> = beantragt, noch nicht genehmigt. Du bekommst nur die Abteilungen, für die du den Planer ansehen darfst. Gründe einer Abwesenheit stehen nur bei dir selbst und bei denen, die „Abwesenheitsgrund aller sehen“ (oder genehmigen) dürfen – sonst steht „abwesend“. Telefonnummern stehen nur bei Dienstarten mit <b>Telefon</b>.</div>
   <h3><i class="ti ti-star"></i> Sonderdienste, Bereitschaft &amp; Zusatzaufgaben</h3>
   <p>Unter den Schichten stehen die <b>Sonderdienste</b>, z. B. Rufbereitschaft, Ersthelfer oder eine Zusatzaufgabe. Sie gelten zusätzlich zur Schicht; eine Person kann an einem Tag mehrere haben. Einteilen, Ziehen und Verlängern geht wie bei den Schichten.</p>
   <div class="hb-howto"><b><i class="ti ti-certificate"></i> So legst du eine Dienstart an</b> (Recht „Sonderdienste einteilen“)
@@ -3011,7 +3056,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Bei Zahlen die <b>Art</b> wählen: <b>Messwert</b>, <b>Zählerstand</b> (steigt nur, z. B. Betriebsstunden oder Laufmeter) oder <b>Verbrauch</b>. Grenzen <b>Min</b> und <b>Max</b> eintragen; bei Auswahlfeldern die auffälligen Werte.</li>
       <li>Den <b>Zyklus</b> wählen: bei jeder Wartung, ein <b>Zeitintervall</b> oder <b>nach Zähler</b> (z. B. alle 500 Betriebsstunden).</li>
       <li><b>Pflicht</b> und <b>Ticket erzeugen</b> nach Bedarf ankreuzen und <b>Messgröße speichern</b>. Schon eingetragene Werte übernimmt PDH als Anfangsstand.</li>
-      <li>Oben auf der Seite stellst du die <b>Gruppe für automatische Tickets</b> ein. Ohne Auswahl nimmt PDH die Gruppe, deren Name „Instandhaltung“ enthält.</li>
+      <li><b>Gruppe fürs Ticket</b> wählst du an der Messgröße. Ohne Auswahl geht das Ticket an die Instandhaltung: an die <b>Gruppe für automatische Tickets</b> oben auf der Seite, sonst an die Gruppe, deren Name „Instandhaltung“ enthält. Eine abweichende Gruppe an einer Anlage gilt nur, wenn an der Messgröße nichts gewählt ist.</li>
+      <li>Soll eine fällige Messung nicht auf die nächste Wartung warten, hake <b>Fällige Messung löst allein einen Auftrag aus</b> an (nur bei Zeitintervall oder Zählerzyklus; von Haus aus aus). Gibt es in den nächsten 7 Tagen keinen Wartungsauftrag oder Termin, der die Messung mit abfragt, legt PDH selbst einen Auftrag an – höchstens einen offenen je Anlage. PDH prüft das stündlich und nach jedem neuen Wert. Anlagen im Bau ruhen. Je Anlage kannst du das unter <b>Angaben an dieser Anlage</b> ändern (<b>Eigener Auftrag, wenn fällig</b>).</li>
     </ol>
     <p>Sobald zu einem Feld Werte vorliegen, lässt sich seine Art nicht mehr ändern.</p></div>
   <h3>Module <i class="ti ti-refresh" title="automatisch aus dem System"></i></h3>
@@ -3388,6 +3434,18 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>DNS-Einträge:</b> Einträge der Arten A, AAAA, CNAME und TXT anlegen und löschen. Ein Klick auf <b>an</b>/<b>aus</b> in der Spalte Proxy schaltet um, ob der Name über Cloudflare läuft oder direkt auf den Server zeigt. Namen, die auf den Tunnel zeigen, laufen immer über den Proxy.</li>
     </ol>
     Das PDH ändert bei Cloudflare nichts von selbst – mit einer Ausnahme: Wird ein MQTT-Name scharf oder ändert sich sein WebSocket-Port, schreibt es dessen Tunnel-Zeile selbst (einen fremden DNS-Eintrag ersetzt es nie). Die Ziele im Tunnel heißen <code>127.0.0.1</code> statt <code>localhost</code>, weil <code>localhost</code> am Server oft zuerst die IPv6-Adresse ist. Jede Änderung geht als Nachricht an alle Administratoren und steht im Protokoll. Auch die Meldungen der Karte selbst (z. B. ein fehlendes Recht am Token) stehen im Protokoll, Bereich <b>cloudflare</b>. Die Karte sieht, wer das Recht <b>Cloudflare verwalten (DNS, Proxy, Tunnel)</b> hat. Meldet die Karte „lehnt den API-Token ab“, fehlt dem Token ein Recht oder die Domain. Die Ziele im Tunnel brauchen zusätzlich den Tunnel-Token. Zertifikate von Let's Encrypt holt das PDH ebenfalls über diese Anbindung – siehe <a href="#hb-zertifikate">Zertifikate, Namen im Haus und Full (strict)</a>.</div>
+  <div class="hb-howto" id="hb-ssh-cloudflare"><b><i class="ti ti-terminal-2"></i> So schaltest du den SSH-Zugang über Cloudflare frei</b>
+    Mit dieser Karte erreichst du den Server per SSH von außen, ohne einen Port im Router zu öffnen – nur für kurze Zeit und nur hinter einer Anmeldung bei Cloudflare Access. Sie steht in den Server-Einstellungen im Reiter <b>Cloudflare-Tunnel</b>. Voraussetzungen: ein Einzelserver mit laufendem sshd, ein Cloudflare-Tunnel, den das PDH verwaltet, und die Rechte „SSH-Zugang über Cloudflare freischalten und beenden“ und „Cloudflare verwalten“ (beide überall).
+    <ol class="hb-steps">
+      <li>Im Cloudflare-Dashboard dem API-Token zusätzlich das Recht <b>Konto → Zero Trust → Zugriff: Apps und Richtlinien → Bearbeiten</b> geben. Fehlt es, nennt die Karte das fehlende Recht. Alternativ legst du die Access-Anwendung selbst an und trägst ihren Namen unter <b>Eigene Access-Anwendung</b> ein; das PDH prüft sie dann nur. Die Anwendung muss vom Typ <b>Self-hosted</b> sein, ihre <b>Allow</b>-Richtlinien dürfen nur <b>Emails</b> nennen (keine IP-Adressen, Länder, Domains, Gruppen, „Everyone“ oder Service-Tokens; „Bypass“ ist nicht erlaubt), und keine weitere Access-Anwendung darf denselben Namen lockerer schützen (z. B. mit einem Pfad oder einem Platzhalter).</li>
+      <li>In der Karte <b>Name im Internet</b> (z. B. <code>ssh.firma.de</code>) und die <b>erlaubten E-Mail-Adressen</b> eintragen, die Dauer wählen (1, 8 oder 24 Stunden; „bis ich ausschalte“ verlangt eine zweite Bestätigung) und <b>Prüfen</b> drücken. Der Haken zum Freischalten bleibt gesperrt, solange Access den Namen nicht auf diese Adressen beschränkt.</li>
+      <li>Haken setzen und <b>Freischalten</b> drücken. Das PDH legt Access-Anwendung, Tunnel-Ziel und DNS-Namen an. Geht ein Schritt schief, nimmt es alles Angelegte wieder zurück. Für neue E-Mail-Adressen, eine neue eigene Access-Anwendung und „bis ich ausschalte“ fragt die Karte nach deinem Kennwort.</li>
+      <li>Auf deinem Rechner das Programm <b>cloudflared</b> installieren (Windows <code>winget install Cloudflare.cloudflared</code>, macOS <code>brew install cloudflared</code>) und die angezeigten Zeilen in <code>~/.ssh/config</code> übernehmen. Dann einmal <code>cloudflared access login https://ssh.firma.de</code> und <code>ssh benutzer@ssh.firma.de</code>.</li>
+      <li>Fertig? <b>Ausschalten</b> drücken. Ohne dein Zutun endet der Zugang nach der Frist von selbst; das PDH prüft das alle 5 Minuten. Dabei prüft es auch Access erneut: Schützt die Anwendung nicht mehr oder lässt sie sich dreimal nacheinander nicht lesen, beendet es den Zugang.</li>
+    </ol>
+    Solange der Zugang offen ist, steht eine Warnung in der Statusleiste, und alle Berechtigten bekommen eine Nachricht; Freischalten und Beenden stehen im Verlauf der Karte. Das PDH ändert den sshd nie und speichert keine Zugangsdaten. Nimmt der sshd noch Kennwörter an, warnt die Karte und nennt den Befehl zum Abschalten – lege vorher einen SSH-Schlüssel für dein Konto an. Im Verbund (zwei Server) und am Spiegel lässt sich der Zugang nicht freischalten, nur ausschalten; im Verbund kommt er mit einer späteren Version.
+    <p><b>Was der sshd sieht:</b> Über den Tunnel kommt jede Verbindung von <code>127.0.0.1</code>. <b>fail2ban</b> nützt hier nichts (oder sperrt den Tunnel als Ganzes), das Protokoll des Servers zeigt keine echte Herkunft, und <code>Match</code>-Regeln für 127.0.0.1 gälten für alle aus dem Internet. Wer sich angemeldet hat, zeigt Cloudflare unter <b>Zero Trust → Logs → Access</b>.</p>
+    <p><b>Nur über diese Karte:</b> Unter „DNS, Proxy und Tunnel-Ziele“ lässt sich kein Ziel zum SSH-Dienst anlegen und das Ziel dieser Karte nicht ändern. Gibt es im Tunnel ein SSH-Ziel ohne Access, warnt das PDH.</p></div>
   <div class="hb-howto" id="hb-cloudflare-mtls"><b><i class="ti ti-shield-lock"></i> So behebst du: Nextcloud-App fragt über das Internet nach einem Zertifikat</b>
     <b>Ursache:</b> Bei Cloudflare ist für den Namen der Nextcloud „mTLS“ (Client-Zertifikate) eingeschaltet. Dann verlangt Cloudflare von jedem Gerät ein Zertifikat, das Cloudflare selbst ausgestellt hat. Die Zertifikate des PDH kennt Cloudflare nicht – die App fragt nach einem Zertifikat, das es nicht gibt. Ohne mTLS schützt von außen die Anmeldung; im Firmennetz gilt weiter die Zertifikatspflicht von nginx.
     <ol class="hb-steps">
@@ -3903,8 +3961,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>„Netzlaufwerke in Nextcloud: auch PDH-Daten bearbeiten“</b> (<code>system.nextcloud_drives_write</code>): diese Laufwerke in Nextcloud auch beschreiben.</li>
       <li><b>„Updates der Zusatzdienste sehen (Grafana, code-server, n8n, Ollama …)“</b> (<code>system.service_update</code>): neue Versionen der Dienste auf dem Server prüfen und melden und die fertigen Befehle zum Aktualisieren von Hand sehen (überall vergeben, mit Zugang zu den Server-Einstellungen; <a href="#server">mehr</a>). Rollen mit „Cloudflare verwalten“ haben es durch das Update bekommen.</li>
       <li><b>„Cloudflare verwalten (DNS, Proxy, Tunnel)“</b> (<code>system.cloudflare</code>): DNS-Einträge, Proxy, Verschlüsselung der Domain und Ziele im Tunnel bei Cloudflare ändern (<a href="#hb-cloudflare-api">mehr</a>) und cloudflared auf dem Server aktualisieren (überall vergeben, mit Zugang zu den Server-Einstellungen; <a href="#server">mehr</a>).</li>
+      <li><b>„SSH-Zugang über Cloudflare freischalten und beenden“</b> (<code>system.ssh</code>): den befristeten SSH-Zugang über Cloudflare Access ein- und ausschalten (<a href="#hb-ssh-cloudflare">mehr</a>). Nur Administratoren, überall; geschaltet wird zusätzlich mit „Cloudflare verwalten“. Anderen Rollen gegeben hat dieses Recht keine Wirkung.</li>
     </ul>
-    Alle fünf stehen in der Kategorie „System &amp; Sicherheit“. Mit dem Update bekommen sie die Rollen, die überall die Server-Einstellungen pflegen dürfen – „Updates der Zusatzdienste sehen“ die Rollen mit „Cloudflare verwalten“. Das Kennzeichen <b>Administrator in Nextcloud</b> in der Benutzerkarte setzen nur Administratoren.</div>
+    Alle sechs stehen in der Kategorie „System &amp; Sicherheit“. Mit dem Update bekommen sie die Rollen, die überall die Server-Einstellungen pflegen dürfen – „Updates der Zusatzdienste sehen“ die Rollen mit „Cloudflare verwalten“. Das Kennzeichen <b>Administrator in Nextcloud</b> in der Benutzerkarte setzen nur Administratoren.</div>
   <div class="hb-howto" id="hb-rechte-nachweis"><b><i class="ti ti-clipboard-check"></i> Rechte für Inventur-Nachweise, Storno und Rechtsquellen</b>
     <ul>
       <li><b>Lager: Inventuren, Protokolle, Inventar zum Stichtag und Lagerbuch-Prüfung ansehen</b> (<code>inventory.audit</code>) – für Buchhaltung und Prüfung, ohne Buchen. Das Inventar zum Stichtag zeigt die Lagerorte der Abteilungen, in denen das Recht gilt; das Lagerbuch prüfen darf nur, wer es überall hat. Beim Update bekamen es Rollen mit „Bestandskorrekturen“ oder „Lager: Bereichsadministrator“.</li>

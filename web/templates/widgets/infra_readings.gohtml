@@ -131,7 +131,9 @@
         <option value="">Vorgabe</option><option value="1" {{if eq $o.Required "1"}}selected{{end}}>ja</option><option value="0" {{if eq $o.Required "0"}}selected{{end}}>nein</option></select></div>
       <div class="form-group"><label class="form-label">Ticket erzeugen</label><select name="ticket" class="form-input">
         <option value="">Vorgabe</option><option value="1" {{if eq $o.Ticket "1"}}selected{{end}}>ja</option><option value="0" {{if eq $o.Ticket "0"}}selected{{end}}>nein</option></select></div>
-      <div class="form-group"><label class="form-label">Gruppe fürs Ticket</label><select name="group" class="form-input"><option value="">Vorgabe</option>
+      <div class="form-group"><label class="form-label">Eigener Auftrag, wenn fällig</label><select name="auto_task" class="form-input">
+        <option value="">Vorgabe</option><option value="1" {{if eq $o.Auto "1"}}selected{{end}}>ja</option><option value="0" {{if eq $o.Auto "0"}}selected{{end}}>nein</option></select></div>
+      <div class="form-group" title="Gilt nur, wenn an der Messgröße keine Gruppe gewählt ist"><label class="form-label">Gruppe fürs Ticket</label><select name="group" class="form-input"><option value="">Vorgabe</option>
         {{range $d.Groups}}<option value="{{.ID}}" {{if eq .ID $o.Grp}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
       <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Speichern</button>
     </form>

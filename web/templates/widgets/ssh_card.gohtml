@@ -1,0 +1,113 @@
+{{/* Server-Einstellungen → Reiter „Cloudflare-Tunnel“: Karte „SSH-Zugang über Cloudflare“ (Daten: sshView,
+     internal/web/ssh_cloudflare_web.go). htmx-Baustein (GET …/ssh/card); pdh-ssh.js kopiert die fertigen Zeilen,
+     schaltet „Freischalten“ erst mit dem Haken frei und meldet in der Statusleiste. Das PDH führt hier nie einen
+     Befehl aus und ändert den sshd nie. Farben nur über die Variablen aus tokens.css. */}}
+{{define "ssh-card"}}
+{{- $k := .StateKind -}}
+<div class="card ssh-card" id="ssh-card" tabindex="-1" data-ssh-card data-ssh-state="{{.State}}" data-ssh-text="{{.StateText}}" data-ssh-copied="{{t "Zeilen kopiert."}}" data-ssh-copyfail="{{t "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren."}}"
+  {{- if .Notice}} data-ssh-done="{{.Notice}}" data-ssh-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}>
+  <style>
+    .ssh-card{margin-top:var(--sp-3)}
+    .ssh-card .ssh-state{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-md);font-weight:600;color:var(--text);overflow-wrap:anywhere}
+    .ssh-card .ssh-state i{flex:none;margin-top:2px}
+    .ssh-card .ssh-s-ok{background:var(--ok-soft)}.ssh-card .ssh-s-ok i{color:var(--ok)}
+    .ssh-card .ssh-s-warn{background:var(--warn-soft)}.ssh-card .ssh-s-warn i{color:var(--warn)}
+    .ssh-card .ssh-s-err{background:var(--err-soft)}.ssh-card .ssh-s-err i{color:var(--err)}
+    .ssh-card .ssh-s-info{background:var(--info-soft)}.ssh-card .ssh-s-info i{color:var(--info)}
+    .ssh-card .ssh-note{display:flex;gap:var(--sp-2);align-items:flex-start;font-size:var(--fs-sm);margin:var(--sp-2) 0 0;overflow-wrap:anywhere}
+    .ssh-card .ssh-note i{flex:none;margin-top:2px}
+    .ssh-card .ssh-l-ok i,.ssh-card .ssh-n-ok i{color:var(--ok)}
+    .ssh-card .ssh-l-warn i,.ssh-card .ssh-n-warn i{color:var(--warn)}
+    .ssh-card .ssh-l-err i,.ssh-card .ssh-n-error i{color:var(--err)}
+    .ssh-card .ssh-l-info i{color:var(--info)}
+    .ssh-card .ssh-sec{margin-top:var(--sp-3);padding-top:var(--sp-2);border-top:1px solid var(--border)}
+    .ssh-card .ssh-h{font-size:var(--fs-sm);font-weight:600;margin:0 0 var(--sp-1);overflow-wrap:anywhere}
+    .ssh-card .ssh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-2)}
+    .ssh-card label{display:block;font-size:var(--fs-sm);min-width:0}
+    .ssh-card label>span{display:block;color:var(--muted);margin-bottom:var(--sp-1)}
+    .ssh-card input[type=text],.ssh-card input[type=password],.ssh-card select{width:100%;max-width:100%;box-sizing:border-box}
+    .ssh-card .ssh-chk{display:flex;gap:var(--sp-2);align-items:flex-start;margin-top:var(--sp-2)}
+    .ssh-card .ssh-chk[hidden]{display:none}
+    .ssh-card .ssh-chk input{flex:none;margin-top:3px}
+    .ssh-card .ssh-cmd{display:flex;gap:var(--sp-2);align-items:flex-start;flex-wrap:wrap;margin-top:var(--sp-1)}
+    .ssh-card .ssh-cmd pre{flex:1 1 16rem;min-width:0;margin:0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg2);font-size:var(--fs-sm);white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+    .ssh-card .ssh-top{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-3)}
+    .ssh-card .ssh-top form{margin:0}
+    .ssh-card dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);font-size:var(--fs-sm);margin:var(--sp-2) 0 0}
+    .ssh-card dt{color:var(--muted)}.ssh-card dd{margin:0;min-width:0;overflow-wrap:anywhere}
+    .ssh-card ul.ssh-hist{margin:var(--sp-1) 0 0;padding-left:var(--sp-4);font-size:var(--fs-sm)}
+  </style>
+  <div class="card-title"><span><i class="ti ti-terminal-2" aria-hidden="true"></i> {{t "SSH-Zugang über Cloudflare"}}</span><span class="sc-sub">{{t "nur befristet, nur hinter Cloudflare Access"}}</span></div>
+
+  <p class="ssh-state ssh-s-{{$k}}"><i class="ti {{if eq $k "ok"}}ti-circle-check{{else if eq $k "err"}}ti-alert-circle{{else if eq $k "warn"}}ti-alert-triangle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
+  {{if .Notice}}<p class="ssh-note ssh-n-{{.NoticeKind}}"><i class="ti {{if eq .NoticeKind "ok"}}ti-circle-check{{else if eq .NoticeKind "error"}}ti-alert-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.Notice}}</span></p>{{end}}
+
+  {{if .CanView}}
+  {{range .Lines}}<p class="ssh-note ssh-l-{{.Kind}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}
+  {{if .DisableCmd}}
+  <div class="ssh-sec">
+    <p class="ssh-h">{{t "Kennwortanmeldung abschalten (nur wenn dein Schlüssel schon hinterlegt ist)"}}</p>
+    <div class="ssh-cmd"><pre data-ssh-cmd>{{.DisableCmd}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-disable"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+  </div>
+  {{end}}
+
+  {{if .Active}}
+  <div class="ssh-sec">
+    <dl>
+      <dt>{{t "Name"}}</dt><dd>{{.Host}}</dd>
+      {{if .UntilText}}<dt>{{t "Offen bis"}}</dt><dd>{{.UntilText}}{{if .RemainText}} ({{.RemainText}}){{end}}</dd>{{end}}
+      {{if .ByText}}<dt>{{t "Freigeschaltet von"}}</dt><dd>{{.ByText}}{{if .AtText}}, {{.AtText}}{{end}}</dd>{{end}}
+      {{if .Emails}}<dt>{{t "Zugriff für"}}</dt><dd>{{.Emails}}</dd>{{end}}
+    </dl>
+    {{if .ConnCmd}}
+    <p class="ssh-h" style="margin-top:var(--sp-3)">{{t "So verbindest du dich"}}</p>
+    <div class="ssh-cmd"><pre data-ssh-cmd>{{.ConnCmd}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-conn"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    <p class="ssh-h" style="margin-top:var(--sp-2)">{{t "Eintrag für ~/.ssh/config (Linux, macOS)"}}</p>
+    <div class="ssh-cmd"><pre data-ssh-cmd>{{.ConfigLinux}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-cfg"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    <p class="ssh-h" style="margin-top:var(--sp-2)">{{t "Eintrag für Windows (Datei .ssh/config im Benutzerordner)"}}</p>
+    <div class="ssh-cmd"><pre data-ssh-cmd>{{.ConfigWin}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-cfgw"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    <p class="ssh-h" style="margin-top:var(--sp-2)">{{t "Einmalig anmelden (öffnet den Browser für Cloudflare Access)"}}</p>
+    <div class="ssh-cmd"><pre data-ssh-cmd>{{.LoginCmd}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-login"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    <p class="ssh-note"><i class="ti ti-download" aria-hidden="true"></i> <span>{{th "Der Rechner braucht das Programm „cloudflared“: Windows <code>winget install Cloudflare.cloudflared</code>, macOS <code>brew install cloudflared</code>, Linux das Paket von Cloudflare (.deb oder .rpm). Ersetze „&lt;benutzer&gt;“ durch dein Konto auf dem Server."}}</span></p>
+    {{end}}
+    {{if and .ConnCmd .Journal}}
+    <p class="ssh-h" style="margin-top:var(--sp-2)">{{t "Anmeldungen am sshd (auf dem Server lesen; die Herkunft ist immer 127.0.0.1)"}}</p>
+    <div class="ssh-cmd"><pre data-ssh-cmd>{{.Journal}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-journal"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    {{end}}
+  </div>
+  {{if .CanAct}}
+  <div class="ssh-top">
+    <form hx-post="/admin/server-config/ssh/disable" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn btn-primary" type="submit" data-ssh-id="disable"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Ausschalten"}}</button></form>
+  </div>
+  {{end}}
+  {{else if and .CanAct (not .Mirror) (not .Cluster)}}
+  <form class="ssh-sec" data-ssh-form hx-post="/admin/server-config/ssh/enable" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <p class="ssh-h">{{t "Freischalten"}}</p>
+    <div class="ssh-grid">
+      <label><span>{{t "Name im Internet"}}</span><input class="form-input" type="text" name="host" value="{{.Host}}" autocomplete="off" spellcheck="false"{{if .Zone}} placeholder="ssh.{{.Zone}}"{{end}}></label>
+      <label><span>{{t "Erlaubte E-Mail-Adressen (Komma getrennt)"}}</span><input class="form-input" type="text" name="emails" value="{{.Emails}}" autocomplete="off" spellcheck="false" placeholder="name@firma.de"></label>
+      <label><span>{{t "Offen für"}}</span><select class="form-input" name="duration" data-ssh-dur>{{range .Durations}}<option value="{{.Key}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label><span>{{t "Eigene Access-Anwendung (nur falls du sie selbst angelegt hast)"}}</span><input class="form-input" type="text" name="own_app" value="{{.OwnApp}}" autocomplete="off" spellcheck="false" placeholder="{{t "Name oder Kennung"}}"></label>
+      <label><span>{{t "Dein Kennwort (nötig für neue Adressen und „bis ich ausschalte“)"}}</span><input class="form-input" type="password" name="password" autocomplete="current-password"></label>
+    </div>
+    <label class="ssh-chk" data-ssh-unl hidden><input type="checkbox" name="confirm_unlimited" data-ssh-unl-box><span>{{t "Ja, der Zugang bleibt ohne Frist offen, bis ich ihn selbst ausschalte."}}</span></label>
+    <label class="ssh-chk"><input type="checkbox" name="enable" value="on" data-ssh-on{{if .Locks}} disabled{{end}}><span>{{t "SSH-Zugang freischalten. Cloudflare Access verlangt dann eine Anmeldung, bevor ein Rechner den sshd erreicht."}}</span></label>
+    <div class="ssh-top">
+      <button class="btn btn-primary" type="submit" data-ssh-go data-ssh-id="enable" disabled><i class="ti ti-lock-open" aria-hidden="true"></i> {{t "Freischalten"}}</button>
+      <button class="btn" type="submit" formaction="/admin/server-config/ssh/check" hx-post="/admin/server-config/ssh/check" hx-params="not password" data-ssh-id="check"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Prüfen"}}</button>
+    </div>
+  </form>
+  {{else if not .CanAct}}
+  <p class="ssh-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{t "Schalten darf, wer die Rechte „SSH-Zugang über Cloudflare“ und „Cloudflare verwalten“ überall hat."}}</span></p>
+  {{end}}
+
+  {{if .Checks}}
+  <div class="ssh-sec"><p class="ssh-h">{{t "Ergebnis der Prüfung"}}</p>{{range .Checks}}<p class="ssh-note ssh-l-{{.Kind}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}</div>
+  {{end}}
+
+  {{if .History}}
+  <div class="ssh-sec"><p class="ssh-h">{{t "Verlauf"}}</p><ul class="ssh-hist">{{range .History}}<li>{{.At}} · {{.By}} · {{.What}}</li>{{end}}</ul></div>
+  {{end}}
+  {{end}}
+</div>
+{{end}}

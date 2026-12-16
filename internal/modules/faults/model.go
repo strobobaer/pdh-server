@@ -1,6 +1,10 @@
 package faults
 
-import "time"
+import (
+	"time"
+
+	"pdh/internal/core/assignees"
+)
 
 type Severity string
 type FaultStatus string
@@ -22,28 +26,29 @@ const (
 // Störung
 type Fault struct {
 	// Herkunft (Migration 202, Paket origin): web, easy, terminal, app, sync, alarm, system; "" = unbekannt
-	Origin           string      `json:"origin,omitempty"`
-	OriginLabel      string      `json:"origin_label,omitempty"`
-	ID               string      `json:"id"`
-	Title            string      `json:"title"`
-	Description      string      `json:"description"`
-	Symptoms         []string    `json:"symptoms"`
-	Severity         Severity    `json:"severity"`
-	Status           FaultStatus `json:"status"`
-	InfrastructureID *string     `json:"infrastructure_id,omitempty"`
-	AssignedTo       *string     `json:"assigned_to,omitempty"`
-	ResponsibleTo    *string     `json:"responsible_to,omitempty"`
-	AssignedGroupID  *string     `json:"-"` // nur beim Anlegen geschrieben (insertFault), nicht gelesen
-	CreatedBy        string      `json:"created_by"`
-	RecordImageID    *string     `json:"record_image_attachment_id,omitempty"`
-	Resolution       *string     `json:"resolution,omitempty"`
-	RootCause        *string     `json:"root_cause,omitempty"`
-	DetectedAt       time.Time   `json:"detected_at"`
-	DueDate          *time.Time  `json:"due_date,omitempty"`
-	ResolvedAt       *time.Time  `json:"resolved_at,omitempty"`
-	ArchivedAt       *time.Time  `json:"archived_at,omitempty"`
-	CreatedAt        time.Time   `json:"created_at"`
-	UpdatedAt        time.Time   `json:"updated_at"`
+	Origin           string             `json:"origin,omitempty"`
+	OriginLabel      string             `json:"origin_label,omitempty"`
+	ID               string             `json:"id"`
+	Title            string             `json:"title"`
+	Description      string             `json:"description"`
+	Symptoms         []string           `json:"symptoms"`
+	Severity         Severity           `json:"severity"`
+	Status           FaultStatus        `json:"status"`
+	InfrastructureID *string            `json:"infrastructure_id,omitempty"`
+	AssignedTo       *string            `json:"assigned_to,omitempty"`
+	Assignees        []assignees.Person `json:"assignees,omitempty"` // nur beim Lesen befüllt
+	ResponsibleTo    *string            `json:"responsible_to,omitempty"`
+	AssignedGroupID  *string            `json:"-"` // nur beim Anlegen geschrieben (insertFault), nicht gelesen
+	CreatedBy        string             `json:"created_by"`
+	RecordImageID    *string            `json:"record_image_attachment_id,omitempty"`
+	Resolution       *string            `json:"resolution,omitempty"`
+	RootCause        *string            `json:"root_cause,omitempty"`
+	DetectedAt       time.Time          `json:"detected_at"`
+	DueDate          *time.Time         `json:"due_date,omitempty"`
+	ResolvedAt       *time.Time         `json:"resolved_at,omitempty"`
+	ArchivedAt       *time.Time         `json:"archived_at,omitempty"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
 
 	// Kostenstelle (eigenständig, unabhängig von der Infrastruktur)
 	CostCenterID     *string `json:"cost_center_id,omitempty"`
@@ -105,8 +110,10 @@ type CreateFaultInput struct {
 	Severity         Severity `json:"severity"`
 	InfrastructureID *string  `json:"infrastructure_id,omitempty"`
 	AssignedTo       *string  `json:"assigned_to,omitempty"`
-	ResponsibleTo    *string  `json:"responsible_to,omitempty"`
-	CostCenterID     *string  `json:"cost_center_id,omitempty"`
+	// Assignees: alle Zuständigen (die erste ist Hauptzuständiger); ersetzt dann assigned_to.
+	Assignees     []string `json:"assignees,omitempty"`
+	ResponsibleTo *string  `json:"responsible_to,omitempty"`
+	CostCenterID  *string  `json:"cost_center_id,omitempty"`
 	// AssignedGroupID: zugewiesene Gruppe (nur intern, z. B. Abgleich mit der
 	// Zuständigkeit der Kategorie, 0.82.101) – nicht aus der JSON-Schnittstelle.
 	AssignedGroupID *string `json:"-"`

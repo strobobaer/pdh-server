@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS field_measures (
     required         boolean NOT NULL DEFAULT false,
     ticket           boolean NOT NULL DEFAULT false,
     ticket_group_id  uuid REFERENCES user_groups(id) ON DELETE SET NULL,
+    auto_task        boolean NOT NULL DEFAULT false, -- fällige Messung löst allein einen Auftrag aus
     updated_at       timestamptz NOT NULL DEFAULT now()
 );
 
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS infra_measures (
     required          boolean,
     ticket            boolean,
     ticket_group_id   uuid REFERENCES user_groups(id) ON DELETE SET NULL,
+    auto_task         boolean,
     updated_at        timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (infrastructure_id, field_id)
 );
@@ -90,6 +92,10 @@ ALTER TABLE maintenance_task_steps ADD COLUMN IF NOT EXISTS measure_infra_id uui
 CREATE UNIQUE INDEX IF NOT EXISTS idx_mts_measure ON maintenance_task_steps (task_id, measure_infra_id, measure_field_id)
     WHERE template_id IS NULL AND measure_field_id IS NOT NULL;
 ALTER TABLE maintenance_checklist_template_items ADD COLUMN IF NOT EXISTS measure_field_id uuid REFERENCES field_defs(id) ON DELETE SET NULL;
+
+-- Aufträge, die allein wegen fälliger Messungen entstanden sind: die auslösenden Messgrößen (NULL = sonstige).
+ALTER TABLE maintenance_tasks ADD COLUMN IF NOT EXISTS measure_auto uuid[];
+CREATE INDEX IF NOT EXISTS idx_mtask_measure_auto ON maintenance_tasks (infrastructure_id) WHERE measure_auto IS NOT NULL;
 
 -- Zählerbasierte Wartungspläne. counter_mode: every = alle N seit dem Ausgangswert, reach = ab Wert N.
 ALTER TABLE maintenance_plans ADD COLUMN IF NOT EXISTS counter_field_id uuid REFERENCES field_defs(id) ON DELETE SET NULL;

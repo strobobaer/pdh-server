@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"pdh/internal/core/assignees"
+	"pdh/internal/core/waitdate"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -23,6 +25,14 @@ func NewService(repo *Repository) *Service {
 }
 
 func (s *Service) Create(ctx context.Context, in *CreateTaskInput, userID string) (*Task, error) {
+	if len(in.AssignedToIDs) == 0 {
+		in.AssignedToIDs = in.Assignees
+	}
+	ids, err := assignees.Check(ctx, s.repo.db, in.AssignedToIDs)
+	if err != nil {
+		return nil, err
+	}
+	in.AssignedToIDs = ids
 	t := &Task{
 		Title: in.Title, Description: in.Description, Priority: in.Priority,
 		AssignedToIDs: in.AssignedToIDs, ResponsibleTo: in.ResponsibleTo, ProjectID: in.ProjectID,
@@ -59,13 +69,10 @@ func (s *Service) List(ctx context.Context, status Status, projectID string, una
 }
 
 func (s *Service) Update(ctx context.Context, id string, in *UpdateTaskInput) error {
-	if err := s.repo.Update(ctx, id, in); err != nil {
-		return err
+	if in.AssignedToIDs == nil {
+		in.AssignedToIDs = in.Assignees
 	}
-	if in.AssignedToIDs != nil {
-		return s.repo.SetAssignees(ctx, id, in.AssignedToIDs)
-	}
-	return nil
+	return s.repo.Update(ctx, id, in)
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
@@ -145,7 +152,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	t, err := h.svc.Create(r.Context(), &in, uid(r))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Error(w, assigneeStatus(err), err.Error())
 		return
 	}
 	response.JSON(w, 201, t)
@@ -177,7 +184,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), &in); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Error(w, assigneeStatus(err), err.Error())
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
@@ -199,16 +206,32 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Status Status `json:"status"`
+		// Wiedervorlage bei „pending“, freiwillig
+		WaitUntil  string `json:"wait_until"`
+		WaitReason string `json:"wait_reason"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
 		return
+	}
+	var until time.Time
+	var reason string
+	if in.Status == "pending" {
+		var werr error
+		if until, reason, werr = waitdate.Parse(in.WaitUntil, in.WaitReason, false, time.Now()); werr != nil {
+			response.Error(w, 400, werr.Error())
+			return
+		}
 	}
 	if err := h.svc.UpdateStatus(r.Context(), chi.URLParam(r, "id"), in.Status, uid(r)); errors.Is(err, ErrAlreadyClosed) {
 		response.Fail(w, http.StatusConflict, err)
 		return
 	} else if err != nil {
 		response.Fail(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := waitdate.Set(r.Context(), h.svc.repo.db, "tasks", chi.URLParam(r, "id"), until, reason, uid(r)); err != nil {
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": string(in.Status)})
@@ -316,4 +339,12 @@ func (h *Handler) GetPartsUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, 200, usage)
+}
+
+// assigneeStatus: Eingabefehler der Zuständigen sind 400, sonst 500.
+func assigneeStatus(err error) int {
+	if errors.Is(err, assignees.ErrTooMany) || errors.Is(err, assignees.ErrUnknownUser) {
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
 }
