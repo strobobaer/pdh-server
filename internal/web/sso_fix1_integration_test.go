@@ -168,6 +168,7 @@ func TestSSOSystemUserAndLastHolder(t *testing.T) {
 	}
 	uid := s.person("ssoLast", "admin", "last"+s.sfx+"@firma.test")
 	s.exec(`UPDATE users SET sso_password_exempt = true WHERE id = $1::uuid`, uid)
+	s.must(s.rb.RefreshCache(s.ctx)) // Rechte der Rollen laden (sonst kennt Scope kein system.sso und der Test fiele aus)
 	holders := s.h.ssoHolders(s.ctx)
 	found := false
 	for _, id := range holders {
