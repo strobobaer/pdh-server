@@ -490,7 +490,7 @@ func (h *Handler) saverPCNightly(ctx context.Context) {
 		componentLog("schoner").Info().Int("anzahl", n).Msg("pcs ohne kontakt gesperrt")
 	}
 	if _, err := h.ensureSignedPCProgram(ctx, ""); err != nil &&
-		!errors.Is(err, errPCNoBuild) && !errors.Is(err, errPCNoCodeSign) && !errors.Is(err, errPCNoTool) {
+		!errors.Is(err, errPCNoBuild) && !errors.Is(err, errPCNoRecord) && !errors.Is(err, errPCNoCodeSign) && !errors.Is(err, errPCNoTool) {
 		componentLog("schoner").Error().Err(err).Msg("programmdatei signieren")
 	}
 }

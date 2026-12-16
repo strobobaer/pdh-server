@@ -2,7 +2,8 @@ package web
 
 // Bildschirmschoner Weg 2: die Programmdatei für Windows.
 //
-//   - Der Serverbau legt die unsignierte Datei unter saverPCBuildPath() ab (install_update.sh, Aufgabe 9).
+//   - Das Update baut die unsignierte Datei und hält SHA-256, Commit und Pfad als root fest (install_update.sh,
+//     screensaver_pc_record.go). Signiert und ausgeliefert wird nur genau dieser Bau.
 //   - Das PDH hat ein eigenes Code-Signatur-Zertifikat (Seite „Zertifikate“, Karte „Code-Signatur“): selbst
 //     ausgestellt, nur Verwendung „Codesignatur“, ohne Sperrliste. Bewusst NICHT von der PDH-Zertifizierungsstelle:
 //     die CA hat keine Namens- oder Verwendungsbeschränkung – wer ihr auf einem PC als Stammzertifizierungsstelle
@@ -10,7 +11,7 @@ package web
 //     Codesignatur kann auf dem PC nichts anderes beglaubigen.
 //   - Liegt osslsigncode auf dem Server, signiert das PDH die Datei selbst (Authenticode, SHA-256, Zeitstempel wenn
 //     erreichbar) und legt die signierte Fassung in screensaver_pc_programs ab – nachts und auf Knopfdruck, nie am
-//     Spiegel. Der private Schlüssel liegt verschlüsselt in app_settings, wird nie angezeigt, nie ausgeliefert und nur
+//     Spiegel. Der private Schlüssel liegt verschlüsselt in code_sign_keys (für Grafana nicht lesbar), wird nie angezeigt, nie ausgeliefert und nur
 //     für die Dauer des Signierens in eine Datei mit Rechten 0600 in einem eigenen Ordner geschrieben.
 //   - Gekoppelte PCs holen nur die signierte Fassung (GET /schoner/pc/programm mit PC-Ausweis) und setzen sie nur
 //     ein, wenn Windows der Signatur vertraut und der Unterzeichner derselbe ist wie bei der laufenden Datei.
@@ -48,12 +49,10 @@ import (
 )
 
 const (
-	codeSignSettingCert = "pki.codesign_cert"
-	codeSignSettingKey  = "pki.codesign_key"
-	codeSignYears       = 10
-	pcProgramMaxSize    = 32 << 20
-	pcDownloadTTL       = 15 * time.Minute
-	pcDownloadCodeLen   = 24
+	codeSignYears     = 10
+	pcProgramMaxSize  = 32 << 20
+	pcDownloadTTL     = 15 * time.Minute
+	pcDownloadCodeLen = 24
 )
 
 // osslsigncodeName: Name bzw. Pfad des Signierwerkzeugs (Tests setzen eine Attrappe).
@@ -138,10 +137,22 @@ func certSHA1(der []byte) string {
 	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
 
+// codeSignRead liest Zertifikat und verschlüsselten Schlüssel aus code_sign_keys (eigene Tabelle statt app_settings:
+// die Grafana-Rolle liest app_settings ganz, die Schlüsselspalte von code_sign_keys aber nicht – Migration 356).
+func (h *Handler) codeSignRead(ctx context.Context) (certPEM, keyEnc string, err error) {
+	err = h.db.QueryRow(ctx, `SELECT cert_pem, private_key_enc FROM code_sign_keys WHERE id = 1`).Scan(&certPEM, &keyEnc)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", nil
+	}
+	return certPEM, keyEnc, err
+}
+
 // codeSignLoad: das Zertifikat oder nil (noch keins).
 func (h *Handler) codeSignLoad(ctx context.Context) (*codeSign, error) {
-	certPEM := h.getUpdateSetting(ctx, codeSignSettingCert, "")
-	keyEnc := h.getUpdateSetting(ctx, codeSignSettingKey, "")
+	certPEM, keyEnc, err := h.codeSignRead(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if certPEM == "" || keyEnc == "" {
 		return nil, nil
 	}
@@ -154,7 +165,11 @@ func (h *Handler) codeSignLoad(ctx context.Context) (*codeSign, error) {
 
 // codeSignCertPublic: nur der öffentliche Teil (für Seite und Download), ohne den Schlüssel zu entschlüsseln.
 func (h *Handler) codeSignCertPublic(ctx context.Context) (*x509.Certificate, bool) {
-	b, _ := pem.Decode([]byte(h.getUpdateSetting(ctx, codeSignSettingCert, "")))
+	var certPEM string
+	if err := h.db.QueryRow(ctx, `SELECT cert_pem FROM code_sign_keys WHERE id = 1`).Scan(&certPEM); err != nil {
+		return nil, false
+	}
+	b, _ := pem.Decode([]byte(certPEM))
 	if b == nil {
 		return nil, false
 	}
@@ -177,10 +192,10 @@ func (h *Handler) codeSignCreate(ctx context.Context) (*codeSign, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := h.setUpdateSetting(ctx, codeSignSettingKey, enc); err != nil {
-		return nil, err
-	}
-	if err := h.setUpdateSetting(ctx, codeSignSettingCert, string(certPEM)); err != nil {
+	if _, err := h.db.Exec(ctx, `INSERT INTO code_sign_keys (id, cert_pem, private_key_enc, created_at)
+		VALUES (1, $1, $2, NOW())
+		ON CONFLICT (id) DO UPDATE SET cert_pem = EXCLUDED.cert_pem, private_key_enc = EXCLUDED.private_key_enc,
+		    created_at = EXCLUDED.created_at`, string(certPEM), enc); err != nil {
 		return nil, err
 	}
 	cs, err := parseCodeSign(certPEM, keyPEM)
@@ -199,13 +214,42 @@ var codeSignTool = func() string {
 	return p
 }
 
+// pcSignDirPrefix: Name der Arbeitsordner beim Signieren (darin liegt kurz der Schlüssel).
+const pcSignDirPrefix = "pdh-signatur-"
+
+// removeStaleSignDirs löscht beim Start Arbeitsordner früherer Signierläufe in dir (bleiben nur nach einem Absturz
+// oder hartem Beenden mitten im Signieren liegen). Unter der Signiersperre, damit kein laufender Ordner verschwindet.
+func removeStaleSignDirs(dir string) int {
+	pcSignMu.Lock()
+	defer pcSignMu.Unlock()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range ents {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), pcSignDirPrefix) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			componentLog("schoner").Warn().Err(err).Str("ordner", e.Name()).Msg("alter signierordner nicht entfernt")
+			continue
+		}
+		n++
+	}
+	if n > 0 {
+		componentLog("schoner").Warn().Int("anzahl", n).Msg("alte signierordner entfernt")
+	}
+	return n
+}
+
 // pcSignFile: das Signieren (Tests ersetzen es durch eine Attrappe).
 var pcSignFile = signWithOsslsigncode
 
 // signWithOsslsigncode signiert in (Authenticode, SHA-256). Mit tsa zuerst mit Zeitstempel; scheitert das, ohne.
 // Der Schlüssel liegt nur während des Aufrufs in einer Datei (0600, eigener Ordner 0700), danach wird alles gelöscht.
 func signWithOsslsigncode(ctx context.Context, tool string, cs *codeSign, in []byte, tsa string) (out []byte, timestamped bool, err error) {
-	dir, err := os.MkdirTemp("", "pdh-signatur-")
+	dir, err := os.MkdirTemp("", pcSignDirPrefix)
 	if err != nil {
 		return nil, false, err
 	}
@@ -272,18 +316,54 @@ func lastLines(s string, n int) string {
 	return strings.Join(lines, " | ")
 }
 
-// saverPCBuildPath: unsignierter Serverbau.
-func saverPCBuildPath() string { return filepath.Join(dataNetClientDir(), schoner.FileName) }
+// saverBuild: der unsignierte Serverbau, wie das Update ihn festgehalten hat.
+type saverBuild struct {
+	saverBuildRecord
+	Size int64
+}
 
-// saverPCBuild: SHA-256 und Größe des Serverbaus.
-func saverPCBuild() (sha string, size int64, ok bool) {
-	p := saverPCBuildPath()
-	fi, err := os.Stat(p)
+// saverPCBuildInfo: der festgehaltene Bau, nur wenn die Datei am festgehaltenen Pfad genau den festgehaltenen
+// SHA-256 hat. Fehler: errPCNoRecord, errPCRecordUntrusted, errPCNoBuild, errPCBuildMismatch.
+func saverPCBuildInfo() (saverBuild, error) {
+	rec, err := readSaverBuildRecord()
+	if err != nil {
+		return saverBuild{}, err
+	}
+	fi, err := os.Lstat(rec.Path)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() <= 0 || fi.Size() > pcProgramMaxSize {
+		return saverBuild{}, errPCNoBuild
+	}
+	if sha := dataNetSHA256(rec.Path, fi); sha != rec.SHA256 {
+		componentLog("schoner").Error().Str("datei", rec.Path).Str("erwartet", rec.SHA256).Str("gefunden", sha).
+			Msg("programmdatei weicht vom festgehaltenen bau ab")
+		return saverBuild{}, errPCBuildMismatch
+	}
+	return saverBuild{saverBuildRecord: rec, Size: fi.Size()}, nil
+}
+
+// saverPCBuild: SHA-256 und Größe des festgehaltenen Serverbaus.
+func saverPCBuild() (sha string, size int64, ok bool) {
+	b, err := saverPCBuildInfo()
+	if err != nil {
 		return "", 0, false
 	}
-	sha = dataNetSHA256(p, fi)
-	return sha, fi.Size(), sha != ""
+	return b.SHA256, b.Size, true
+}
+
+// readSaverBuild liest die Datei des festgehaltenen Baus und prüft den Inhalt gegen den festgehaltenen SHA-256.
+func readSaverBuild() (saverBuild, []byte, error) {
+	b, err := saverPCBuildInfo()
+	if err != nil {
+		return b, nil, err
+	}
+	data, err := os.ReadFile(b.Path)
+	if err != nil {
+		return b, nil, err
+	}
+	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != b.SHA256 {
+		return b, nil, errPCBuildMismatch
+	}
+	return b, data, nil
 }
 
 // pcProgram: die Datei, die PCs bekommen.
@@ -341,7 +421,8 @@ type pcSignState struct {
 
 func (h *Handler) pcSignStatus(ctx context.Context) pcSignState {
 	var st pcSignState
-	buildSHA, _, haveBuild := saverPCBuild()
+	build, buildErr := saverPCBuildInfo()
+	buildSHA, haveBuild := build.SHA256, buildErr == nil
 	st.HaveBuild = haveBuild
 	cert, haveCert := h.codeSignCertPublic(ctx)
 	st.HaveCert = haveCert
@@ -352,7 +433,10 @@ func (h *Handler) pcSignStatus(ctx context.Context) pcSignState {
 	}
 	switch {
 	case !haveBuild:
-		st.Missing = errPCNoBuild.Error()
+		st.Missing = buildErr.Error()
+		if !isPCBuildErr(buildErr) {
+			st.Missing = errPCNoBuild.Error()
+		}
 	case !haveCert:
 		st.Missing = errPCNoCodeSign.Error()
 	case !st.HaveTool:
@@ -369,10 +453,15 @@ func (h *Handler) ensureSignedPCProgram(ctx context.Context, by string) (changed
 	}
 	pcSignMu.Lock()
 	defer pcSignMu.Unlock()
-	buildSHA, _, haveBuild := saverPCBuild()
-	if !haveBuild {
-		return false, errPCNoBuild
+	build, err := saverPCBuildInfo()
+	if err != nil {
+		if !isPCBuildErr(err) {
+			componentLog("schoner").Error().Err(err).Msg("festgehaltener bau nicht lesbar")
+			return false, errPCNoBuild
+		}
+		return false, err
 	}
+	buildSHA := build.SHA256
 	cs, err := h.codeSignLoad(ctx)
 	if err != nil {
 		return false, err
@@ -387,11 +476,14 @@ func (h *Handler) ensureSignedPCProgram(ctx context.Context, by string) (changed
 	if s, ok := h.signedPCProgram(ctx); ok && s.BuildSHA256 == buildSHA && s.CertSHA256 == cs.SHA256 {
 		return false, nil
 	}
-	in, err := os.ReadFile(saverPCBuildPath())
+	build2, in, err := readSaverBuild()
 	if err != nil {
-		return false, err
+		if isPCBuildErr(err) {
+			return false, err
+		}
+		return false, errPCNoBuild
 	}
-	if sum := sha256.Sum256(in); hex.EncodeToString(sum[:]) != buildSHA {
+	if build2.SHA256 != buildSHA {
 		return false, errors.New("Serverbau hat sich während des Lesens geändert")
 	}
 	out, ts, err := pcSignFile(ctx, tool, cs, in, codeSignTSA())
@@ -412,8 +504,44 @@ func (h *Handler) ensureSignedPCProgram(ctx context.Context, by string) (changed
 	if _, err := h.db.Exec(ctx, `DELETE FROM screensaver_pc_programs WHERE version <> $1`, schoner.ProgramVersion); err != nil {
 		componentLog("schoner").Warn().Err(err).Msg("alte programmfassungen nicht entfernt")
 	}
-	componentLog("schoner").Info().Str("version", schoner.ProgramVersion).Bool("zeitstempel", ts).Msg("bildschirmschoner signiert")
+	signedSHA := hex.EncodeToString(sum[:])
+	who := by
+	if who == "" {
+		who = "automatisch"
+	}
+	componentLog("schoner").Warn().Str("version", schoner.ProgramVersion).Bool("zeitstempel", ts).
+		Str("bau_sha256", buildSHA).Str("commit", build.Commit).Str("signiert_sha256", signedSHA).
+		Str("zertifikat_sha256", cs.SHA256).Str("durch", who).Msg("bildschirmschoner signiert")
+	h.notifyPCSigned(ctx, by, build, signedSHA, cs.SHA256)
 	return true, nil
+}
+
+// isPCBuildErr: Fehler mit Klartext für die Seite (sonst allgemein „kein Bau“).
+func isPCBuildErr(err error) bool {
+	return errors.Is(err, errPCNoBuild) || errors.Is(err, errPCNoRecord) || errors.Is(err, errPCRecordUntrusted) ||
+		errors.Is(err, errPCBuildMismatch)
+}
+
+// pcSignNotify: Meldung an die Berechtigten (Tests ersetzen sie).
+var pcSignNotify = func(h *Handler, ctx context.Context, ids []string, body string) { h.systemNotify(ctx, ids, body) }
+
+// notifyPCSigned meldet jedes Signieren an alle, die den Bildschirmschoner für Windows verwalten, und an die
+// Administratoren – mit Commit und Prüfwerten, damit ein unerwartetes Signieren auffällt.
+func (h *Handler) notifyPCSigned(ctx context.Context, by string, build saverBuild, signedSHA, certSHA string) {
+	if h.db == nil {
+		return
+	}
+	ids := append(h.usersWithPerm(ctx, permSaverWindows, ""), h.adminIDs(ctx)...)
+	who := "automatisch (Nachtlauf bzw. nach dem Start)"
+	if by != "" {
+		var name string
+		if err := h.db.QueryRow(ctx, `SELECT COALESCE(NULLIF(TRIM(first_name || ' ' || last_name), ''), username) FROM users WHERE id = $1::uuid`, by).Scan(&name); err == nil {
+			who = name
+		}
+	}
+	body := fmt.Sprintf("Bildschirmschoner für Windows neu signiert (Version %s, Commit %s) – von %s.\nSHA-256 des Baus: %s\nSHA-256 der signierten Datei: %s\nZertifikat (SHA-256): %s\nWar das nicht erwartet, bitte sofort unter Verwaltung › Bildschirmschoner (Windows) prüfen.",
+		schoner.ProgramVersion, build.Commit, who, build.SHA256, signedSHA, certSHA)
+	pcSignNotify(h, ctx, ids, body)
 }
 
 // pcProgramBytes: Inhalt der Datei mit diesem SHA-256 (signierte Fassung oder Serverbau); ok = false: keine solche.
@@ -427,11 +555,8 @@ func (h *Handler) pcProgramBytes(ctx context.Context, sha string) ([]byte, bool,
 		return nil, false, err
 	}
 	if buildSHA, _, ok := saverPCBuild(); ok && buildSHA == sha {
-		b, err := os.ReadFile(saverPCBuildPath())
-		if err != nil {
-			return nil, false, err
-		}
-		if s := sha256.Sum256(b); hex.EncodeToString(s[:]) != sha {
+		build, b, err := readSaverBuild()
+		if err != nil || build.SHA256 != sha {
 			return nil, false, nil // inzwischen ein anderer Bau
 		}
 		return b, true, nil
@@ -568,13 +693,45 @@ func (h *Handler) SaverPCDownload(w http.ResponseWriter, r *http.Request) {
 	servePCProgram(w, r, data, fileSHA, time.Time{})
 }
 
-// psQuote: Zeichenkette in einfachen Anführungszeichen für PowerShell (' verdoppelt).
-func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+// psQuote: Zeichenkette in einfachen Anführungszeichen für PowerShell. PowerShell wertet neben ' auch die
+// typografischen einfachen Anführungszeichen ‘ ’ ‚ ‛ als Ende der Zeichenkette – alle werden verdoppelt.
+func psQuote(s string) string {
+	var b strings.Builder
+	b.WriteByte('\'')
+	for _, r := range s {
+		switch r {
+		case '\'', '‘', '’', '‚', '‛':
+			b.WriteRune(r)
+		}
+		b.WriteRune(r)
+	}
+	b.WriteByte('\'')
+	return b.String()
+}
+
+// pcCommandURLOK: Adresse für einen Befehl – nur https und nur druckbare ASCII-Zeichen ohne Leerzeichen (keine
+// Steuerzeichen, keine typografischen Zeichen, die PowerShell anders liest).
+func pcCommandURLOK(u string) bool {
+	if !strings.HasPrefix(u, "https://") || len(u) <= len("https://") || len(u) > 2048 {
+		return false
+	}
+	for i := 0; i < len(u); i++ {
+		if c := u[i]; c < 0x21 || c > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// pcThumbprintRe: Fingerabdruck SHA-1 wie Windows ihn zeigt (40 Hex-Zeichen, groß).
+var pcThumbprintRe = regexp.MustCompile(`^[0-9A-F]{40}$`)
 
 // pcInstallCommand: PowerShell-Befehl für einen PC (ohne Administratorrechte, für den angemeldeten Benutzer): lädt die
-// Datei, vergleicht den SHA-256 und legt sie nur bei Übereinstimmung unter %LOCALAPPDATA%\Programs\PDH ab. first =
+// Datei, vergleicht den SHA-256 und legt sie nur bei Übereinstimmung unter %LOCALAPPDATA%\Programs\PDH ab. thumbprint
+// = Fingerabdruck (SHA-1) des Zertifikats, mit dem die Datei signiert ist: dann prüft der Befehl zusätzlich die
+// Signatur (gültig und genau dieser Unterzeichner); "" = unsignierte Datei, nur die Prüfsumme. first =
 // Erstinstallation: danach öffnet Windows die Bildschirmschoner-Einstellungen mit dem PDH ausgewählt.
-func pcInstallCommand(url, sha string, first bool) string {
+func pcInstallCommand(url, sha, thumbprint string, first bool) string {
 	var b strings.Builder
 	b.WriteString("$ErrorActionPreference = 'Stop'\n")
 	b.WriteString("[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072\n")
@@ -586,6 +743,12 @@ func pcInstallCommand(url, sha string, first bool) string {
 	b.WriteString("$t = \"$z.befehl\"\n")
 	b.WriteString("Invoke-WebRequest -UseBasicParsing -Uri $u -OutFile $t\n")
 	b.WriteString("if ((Get-FileHash -Algorithm SHA256 -LiteralPath $t).Hash -ne $h) { Remove-Item -LiteralPath $t; throw 'Prüfsumme stimmt nicht – Datei verworfen, nichts installiert.' }\n")
+	if thumbprint != "" {
+		b.WriteString("$s = Get-AuthenticodeSignature -LiteralPath $t\n")
+		b.WriteString("if ($s.Status -ne 'Valid' -or $null -eq $s.SignerCertificate -or $s.SignerCertificate.Thumbprint -ne " + psQuote(strings.ToUpper(thumbprint)) + ") { Remove-Item -LiteralPath $t; throw 'Signatur ungültig oder fremder Unterzeichner – Datei verworfen, nichts installiert. Erst dem Zertifikat des PDH vertrauen (Fingerabdruck vergleichen).' }\n")
+	} else {
+		b.WriteString("Write-Host 'Hinweis: Die Datei ist nicht signiert – geprüft wurde nur die Prüfsumme.'\n")
+	}
 	b.WriteString("Move-Item -Force -LiteralPath $t -Destination $z\n")
 	if first {
 		b.WriteString("Start-Process rundll32.exe -ArgumentList ('desk.cpl,InstallScreenSaver ' + $z)\n")
@@ -595,8 +758,15 @@ func pcInstallCommand(url, sha string, first bool) string {
 	return b.String()
 }
 
-// pcTrustCommand: PowerShell-Befehl, der dem Code-Signatur-Zertifikat vertraut – machine = für alle Benutzer
-// (als Administrator), sonst nur für den angemeldeten Benutzer (Windows fragt beim Stammzertifikat nach).
+// pcCodeSignEKU: einzige erlaubte Verwendung des Zertifikats (Codesignatur).
+const pcCodeSignEKU = "1.3.6.1.5.5.7.3.3"
+
+// pcTrustCommand: PowerShell-Befehl, der dem Code-Signatur-Zertifikat als Stammzertifikat vertraut – nur im Speicher
+// „Vertrauenswürdige Stammzertifizierungsstellen“, nie unter „Vertrauenswürdige Herausgeber“ (das Programm prüft den
+// Unterzeichner selbst; ein Herausgeber-Eintrag würde jedes so signierte Skript und jede Installation ohne Nachfrage
+// zulassen). machine = für alle Benutzer (als Administrator, bewusst gewählte Variante), sonst nur für den
+// angemeldeten Benutzer (Windows fragt beim Stammzertifikat nach). Vor dem Import prüft der Befehl den Fingerabdruck
+// und dass das Zertifikat nur „Codesignatur“ erlaubt und keine Zertifizierungsstelle ist – sonst bricht er ab.
 func pcTrustCommand(certDER []byte, machine bool) string {
 	store := "CurrentUser"
 	if machine {
@@ -604,10 +774,17 @@ func pcTrustCommand(certDER []byte, machine bool) string {
 	}
 	var b strings.Builder
 	b.WriteString("$ErrorActionPreference = 'Stop'\n")
+	b.WriteString("$b = [Convert]::FromBase64String(" + psQuote(base64.StdEncoding.EncodeToString(certDER)) + ")\n")
+	b.WriteString("$c = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList (,$b)\n")
+	b.WriteString("if ($c.Thumbprint -ne " + psQuote(certSHA1(certDER)) + ") { throw 'Fingerabdruck stimmt nicht – nichts importiert.' }\n")
+	b.WriteString("$e = @($c.Extensions | Where-Object { $_ -is [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension] } | ForEach-Object { $_.EnhancedKeyUsages } | ForEach-Object { $_.Value })\n")
+	b.WriteString("if ($e.Count -ne 1 -or $e[0] -ne " + psQuote(pcCodeSignEKU) + ") { throw 'Das Zertifikat ist nicht nur für Codesignatur – nichts importiert.' }\n")
+	b.WriteString("$bc = $c.Extensions | Where-Object { $_ -is [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension] }\n")
+	b.WriteString("if ($bc -and $bc.CertificateAuthority) { throw 'Das Zertifikat ist eine Zertifizierungsstelle – nichts importiert.' }\n")
 	b.WriteString("$f = Join-Path $env:TEMP 'pdh-codesignatur.cer'\n")
-	b.WriteString("[IO.File]::WriteAllBytes($f, [Convert]::FromBase64String(" + psQuote(base64.StdEncoding.EncodeToString(certDER)) + "))\n")
+	b.WriteString("[IO.File]::WriteAllBytes($f, $b)\n")
 	b.WriteString("Import-Certificate -FilePath $f -CertStoreLocation Cert:\\" + store + "\\Root | Out-Null\n")
-	b.WriteString("Import-Certificate -FilePath $f -CertStoreLocation Cert:\\" + store + "\\TrustedPublisher | Out-Null\n")
 	b.WriteString("Remove-Item -LiteralPath $f\n")
+	b.WriteString("Write-Host ('Zertifikat importiert: ' + $c.Thumbprint)\n")
 	return b.String()
 }

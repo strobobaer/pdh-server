@@ -25,6 +25,11 @@ im Kapitel „Versionen & Updates“ an.
 - Neues Recht „Bildschirmschoner für Windows einrichten und PCs verwalten“ mit Abteilungsebene; signieren nur mit dem Recht für alle Abteilungen, das Zertifikat nur mit dem Recht für Zertifikate.
 - Der private Schlüssel des Code-Signatur-Zertifikats bleibt verschlüsselt im PDH und lässt sich weder ansehen noch herunterladen. Einen offenen Download der Programmdatei gibt es nicht.
 - Ein von Hand gesperrter PC koppelt sich nie von selbst neu, auch nicht unter demselben Rechnernamen; erst „Entfernen“ gibt ihn frei.
+- Das PDH signiert nur die Programmdatei, die das Update selbst gebaut und mit Prüfsumme und Commit an einer nur für den Administrator des Servers beschreibbaren Stelle festgehalten hat. Jedes Signieren steht im Server-Protokoll und wird den Berechtigten und den Administratoren gemeldet.
+- Das Zertifikat kommt auf den PCs nur unter „Vertrauenswürdige Stammzertifizierungsstellen“, nicht mehr unter „Vertrauenswürdige Herausgeber“; empfohlen ist der Befehl für den angemeldeten Benutzer, „für alle Benutzer“ und die Gruppenrichtlinie sind bewusst zu wählende Varianten.
+- Befehle zum Installieren und Vertrauen gibt es nur bei verschlüsseltem Aufruf (https). Der Vertrauensbefehl prüft vorher Fingerabdruck, „nur Codesignatur“ und „keine Zertifizierungsstelle“, der Installationsbefehl zusätzlich die Signatur und den erwarteten Unterzeichner.
+- Der Schlüssel der Code-Signatur ist für die Statistik (Grafana) nicht lesbar; Reste abgebrochener Signierläufe löscht das PDH beim Start.
+- Eine Wiederherstellung als Testkopie entfernt Code-Signatur, signierte Programmdatei, Verteil- und Download-Codes und sperrt alle gekoppelten PCs.
 
 ## [0.82.213] – 2026-12-16
 

@@ -8,11 +8,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -241,19 +243,35 @@ func TestSaverPCLoginPass(t *testing.T) {
 func TestSaverPCProgram(t *testing.T) {
 	e, h, _, code, admin := saverPCEnv(t, "PCProg", 5)
 	dir := t.TempDir()
+	// Der Ordner der Daten-Clients zählt nie: dort liegt eine andere Datei, signiert wird nur der festgehaltene Bau.
 	t.Setenv("PDH_DATA_CLIENT_DIR", dir)
+	e.must(os.WriteFile(filepath.Join(dir, schoner.FileName), []byte("MZ-fremd"), 0o644))
 	build := append([]byte("MZ"), bytes.Repeat([]byte{0x11}, 4000)...)
-	e.must(os.WriteFile(filepath.Join(dir, schoner.FileName), build, 0o644))
+	buildPath := filepath.Join(dir, "bau", schoner.FileName)
+	e.must(os.MkdirAll(filepath.Dir(buildPath), 0o755))
+	e.must(os.WriteFile(buildPath, build, 0o644))
 	bsum := sha256.Sum256(build)
 	buildSHA := hex.EncodeToString(bsum[:])
+	recPath := filepath.Join(dir, "bildschirmschoner.txt")
+	e.must(os.WriteFile(recPath, []byte("sha256="+buildSHA+"\ncommit=abc1234\ndatei="+buildPath+"\n"), 0o644))
+	oldRec, oldTrust, oldNotify := saverBuildRecordPath, saverRecordTrusted, pcSignNotify
+	t.Cleanup(func() { saverBuildRecordPath, saverRecordTrusted, pcSignNotify = oldRec, oldTrust, oldNotify })
+	saverBuildRecordPath = recPath
+	saverRecordTrusted = func(string) error { return nil }
+	var notes []string
+	var noteIDs []string
+	pcSignNotify = func(_ *Handler, _ context.Context, ids []string, body string) {
+		notes = append(notes, body)
+		noteIDs = append(noteIDs, ids...)
+	}
 	bg := context.Background()
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(bg, `DELETE FROM screensaver_pc_programs`)
-		_, _ = e.pool.Exec(bg, `DELETE FROM app_settings WHERE key IN ('pki.codesign_cert', 'pki.codesign_key')`)
+		_, _ = e.pool.Exec(bg, `DELETE FROM code_sign_keys`)
 		_, _ = e.pool.Exec(bg, `DELETE FROM screensaver_pc_downloads WHERE created_by = $1::uuid`, admin)
 	})
 	_, _ = e.pool.Exec(e.ctx, `DELETE FROM screensaver_pc_programs`)
-	_, _ = e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key IN ('pki.codesign_cert', 'pki.codesign_key')`)
+	_, _ = e.pool.Exec(e.ctx, `DELETE FROM code_sign_keys`)
 	oldTool, oldSign := codeSignTool, pcSignFile
 	t.Cleanup(func() { codeSignTool, pcSignFile = oldTool, oldSign })
 	codeSignTool = func() string { return "" }
@@ -276,8 +294,14 @@ func TestSaverPCProgram(t *testing.T) {
 	if cs.Cert.IsCA || len(cs.Cert.ExtKeyUsage) != 1 || len(cs.Cert.CRLDistributionPoints) != 0 || len(cs.Cert.OCSPServer) != 0 {
 		t.Fatalf("Zertifikat: CA=%v EKU=%v CRL=%v", cs.Cert.IsCA, cs.Cert.ExtKeyUsage, cs.Cert.CRLDistributionPoints)
 	}
-	if v := h.getUpdateSetting(e.ctx, codeSignSettingKey, ""); v == "" || strings.Contains(v, "PRIVATE KEY") {
+	// K3: Schlüssel verschlüsselt in code_sign_keys, nicht in app_settings (die Grafana ganz lesen darf)
+	var keyEnc string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT private_key_enc FROM code_sign_keys WHERE id = 1`).Scan(&keyEnc))
+	if keyEnc == "" || strings.Contains(keyEnc, "PRIVATE KEY") {
 		t.Fatal("Schlüssel nicht verschlüsselt gespeichert")
+	}
+	if n := mustInt(e, `SELECT count(*) FROM app_settings WHERE key LIKE 'pki.codesign%'`); n != 0 {
+		t.Fatal("Code-Signatur liegt in app_settings")
 	}
 	if _, err := h.ensureSignedPCProgram(e.ctx, admin); err != errPCNoTool {
 		t.Fatalf("ohne Werkzeug: %v", err)
@@ -288,6 +312,13 @@ func TestSaverPCProgram(t *testing.T) {
 	}
 	if changed, err := h.ensureSignedPCProgram(e.ctx, admin); err != nil || changed || signed != 1 {
 		t.Fatalf("zweites Mal: %v %v %d", changed, err, signed)
+	}
+	// W2: jedes Signieren wird gemeldet – mit Commit, Prüfwerten und an die Berechtigten
+	if len(notes) != 1 || !strings.Contains(notes[0], "abc1234") || !strings.Contains(notes[0], buildSHA) || !strings.Contains(notes[0], cs.SHA256) {
+		t.Fatalf("Meldung: %q", notes)
+	}
+	if !slices.Contains(noteIDs, admin) {
+		t.Fatalf("Meldung nicht an den Administrator: %v", noteIDs)
 	}
 	p, ok := h.currentPCProgram(e.ctx)
 	if !ok || !p.Signed || p.BuildSHA256 != buildSHA || p.CertSHA256 != cs.SHA256 {
@@ -347,8 +378,25 @@ func TestSaverPCProgram(t *testing.T) {
 	if p2, _ := h.currentPCProgram(e.ctx); p2.CertSHA256 != cs2.SHA256 {
 		t.Fatal("nicht mit dem neuen Zertifikat signiert")
 	}
+	// W2: ausgetauschte Datei am festgehaltenen Pfad → nichts signiert, nichts ausgeliefert
+	e.must(os.WriteFile(buildPath, append(build, 'x'), 0o644))
+	_, _ = e.pool.Exec(e.ctx, `DELETE FROM screensaver_pc_programs`)
+	signedBefore := signed
+	if _, err := h.ensureSignedPCProgram(e.ctx, admin); !errors.Is(err, errPCBuildMismatch) || signed != signedBefore {
+		t.Fatalf("ausgetauschter Bau: %v (signiert %d)", err, signed-signedBefore)
+	}
+	if _, ok := h.currentPCProgram(e.ctx); ok {
+		t.Fatal("ausgetauschter Bau wird angeboten")
+	}
+	// nicht geschützte Angaben → nichts signiert
+	e.must(os.WriteFile(buildPath, build, 0o644))
+	saverRecordTrusted = func(string) error { return errors.New("gehört nicht root") }
+	if _, err := h.ensureSignedPCProgram(e.ctx, admin); !errors.Is(err, errPCRecordUntrusted) || signed != signedBefore {
+		t.Fatalf("ungeschützte Angaben: %v", err)
+	}
+	saverRecordTrusted = func(string) error { return nil }
 	// Befehle: Prüfsumme und Einmal-Code stehen im Befehl, der Schlüssel nie
-	cmd := pcInstallCommand("https://pdh.example.com/schoner/pc/datei/"+dl, p.SHA256, true)
+	cmd := pcInstallCommand("https://pdh.example.com/schoner/pc/datei/"+dl, p.SHA256, cs2.SHA1, true)
 	if !strings.Contains(cmd, strings.ToUpper(p.SHA256)) || !strings.Contains(cmd, "Get-FileHash") || !strings.Contains(cmd, "InstallScreenSaver") {
 		t.Fatalf("Befehl: %s", cmd)
 	}

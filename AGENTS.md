@@ -3014,6 +3014,13 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     in den letzten 30 Tagen (Variante A). Offen: Abnahme an einem echten Windows-PC (Vertrauen, Signaturprüfung von
     Windows, Selbst-Update, Gruppenrichtlinie, Befehl), Frage an den Anwender: Soll ein von Hand gesperrter PC über
     denselben Rechnernamen nie mehr von selbst zurückkommen (gebaut: ja, erst „Entfernen“ gibt ihn frei)?
+    Nacharbeit der Sicherheitsprüfung (W1–W3, K1–K4, K6): signiert wird nur der Bau, den `install_update.sh` als
+    root in `/var/lib/pdh-build/bildschirmschoner.txt` festgehalten hat (SHA-256, Commit, Pfad; Docker: beim
+    Image-Bau, root gehörend) – **das erste Update auf 0.82.215 läuft noch mit dem alten Skript**, die Seite meldet
+    bis zum nächsten Update „nicht vom Update festgehalten“. Schlüssel in `code_sign_keys` (für Grafana gesperrt),
+    nur Stammzertifikat (kein TrustedPublisher), Befehle nur über https mit Prüfung von Fingerabdruck,
+    Verwendung und Unterzeichner; Testkopie entfernt Code-Signatur und sperrt PCs. K5 bleibt (Entscheidung des
+    Anwenders).
 
 ## Sprache
 

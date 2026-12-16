@@ -134,6 +134,29 @@ func TestSaverWindowsRights(t *testing.T) {
 		t.Fatal("PC nach Entfernen noch da")
 	}
 
+	// W3: Befehle nur bei verschlüsseltem Aufruf – ohne https kein Download-Code, nur ein Hinweis
+	dls := func() int { return mustInt(e, `SELECT count(*) FROM screensaver_pc_downloads`) }
+	before := dls()
+	if w := post(meister, h.SaverWindowsCommand, saverWinPath+"/befehl", "art=installieren", "", false); !strings.Contains(note(w), "fehler=nur-https") || dls() != before {
+		t.Fatalf("Befehl über http: %d %q", w.Code, note(w))
+	}
+	{
+		r := httptest.NewRequest("POST", saverWinPath+"/befehl", strings.NewReader("art=installieren"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("X-Forwarded-Proto", "https")
+		r.RemoteAddr = "127.0.0.1:5000"
+		w := httptest.NewRecorder()
+		h.SaverWindowsCommand(w, withUser(r, mustUser(e, h, meister)))
+		if strings.Contains(note(w), "nur-https") {
+			t.Fatalf("Befehl über https (Proxy auf diesem Rechner) abgewiesen: %q", note(w))
+		}
+	}
+	var page SaverWindowsData
+	h.fillSaverWindows(withUser(saverHTTP("GET", saverWinPath, ""), mustUser(e, h, meister)), &page)
+	if page.Secure || page.TrustUser != "" || page.TrustMachine != "" {
+		t.Fatal("Vertrauensbefehle ohne https erzeugt")
+	}
+
 	// Signieren nur mit Recht überall
 	if w := post(meister, h.SaverWindowsSign, saverWinPath+"/signieren", "", "", false); w.Code < 400 && !strings.Contains(note(w), "fehler=") {
 		t.Fatalf("Signieren mit Recht nur in der Abteilung: %d %q", w.Code, note(w))

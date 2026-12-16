@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -555,8 +557,11 @@ func TestInstallScriptBuildsDataClient(t *testing.T) {
 func TestInstallScriptBuildsScreensaver(t *testing.T) {
 	s := readRepoFile(t, "../../install_update.sh")
 	for _, want := range []string{"./cmd/pdh-schoner", "-H windowsgui", "pdh-bildschirmschoner.scr.neu", "schoner_ok=1",
-		`|| { schoner_ok=0;`, "WARNUNG: Der Bildschirmschoner", `if (( schoner_ok )); then`,
-		`mv -f "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh-bildschirmschoner.scr"`} {
+		`schoner_ok=0; echo "WARNUNG: Der Bildschirmschoner`, `if (( schoner_ok )); then`, `schoner_tmp="$(mktemp -d)"`,
+		`-o "$schoner_tmp/pdh-bildschirmschoner.scr"`, `sha256sum "$schoner_tmp/pdh-bildschirmschoner.scr"`,
+		`mv -f "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh-bildschirmschoner.scr"`,
+		`schoner_record "$schoner_sha" "$target"`, "/var/lib/pdh-build/bildschirmschoner.txt",
+		`install -d -m 0755 -o root -g root "$dir"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("install_update.sh enthält %q nicht", want)
 		}
@@ -580,8 +585,60 @@ func TestInstallScriptBuildsScreensaver(t *testing.T) {
 			t.Errorf("%s baut den Bildschirmschoner nicht richtig", f)
 		}
 	}
-	if d := readRepoFile(t, "../../Dockerfile"); !strings.Contains(d, "/out/clients/pdh-bildschirmschoner.scr") {
-		t.Error("Dockerfile legt den Bildschirmschoner nicht nach /out/clients")
+	d := readRepoFile(t, "../../Dockerfile")
+	for _, want := range []string{"/out/pdh-build/pdh-bildschirmschoner.scr", "sha256sum /out/pdh-build/pdh-bildschirmschoner.scr",
+		"${PDH_BUILD_COMMIT}", "/out/pdh-build/bildschirmschoner.txt", "COPY --from=build /out/pdh-build /var/lib/pdh-build\n"} {
+		if !strings.Contains(strings.ReplaceAll(d, "\r\n", "\n"), want) {
+			t.Errorf("Dockerfile: %q fehlt (Bildschirmschoner mit festgehaltenem Bau, root gehörend)", want)
+		}
+	}
+	if strings.Contains(d, "--chown=10001:10001 /out/pdh-build") {
+		t.Error("Dockerfile: der festgehaltene Bau darf nicht dem Dienst gehören")
+	}
+}
+
+// W2: Das Update baut den Bildschirmschoner in einem eigenen Ordner, bestimmt dort den SHA-256 und hält ihn mit
+// Commit und Pfad fest; die festgehaltene Prüfsumme passt zur eingesetzten Datei.
+func TestInstallScriptRecordsScreensaverBuild(t *testing.T) {
+	e := newFinishEnv(t)
+	repo := filepath.Join(e.dir, "repo")
+	if err := os.WriteFile(filepath.Join(repo, "VERSION"), []byte("0.0.1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	goStub := "#!/usr/bin/env bash\necho \"go $*\" >> \"$PDH_TEST_LOG\"\n" +
+		"if [ \"$1\" = env ]; then echo go1.27.0; exit 0; fi\n" +
+		"o=''; p=''; for a in \"$@\"; do [ \"$p\" = -o ] && o=\"$a\"; p=\"$a\"; done\n" +
+		"[ -n \"$o\" ] && printf 'MZ-%s' \"$*\" > \"$o\"\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(e.dir, "stubs", "go"), []byte(goStub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	head := e.head(t)
+	e.env = `PDH_HA_BIN="$PWD/gibt-es-nicht" PDH_SCHONER_RECORD="$PWD/record/bildschirmschoner.txt"`
+	log, out, code := e.run(t, "0", "--rollback", head, "--no-restart")
+	if code != 0 {
+		t.Fatalf("Bau: code %d\n%s\n%s", code, out, log)
+	}
+	scr, err := os.ReadFile(filepath.Join(repo, "bin", "pdh-bildschirmschoner.scr"))
+	if err != nil {
+		t.Fatalf("Bildschirmschoner nicht eingesetzt: %v\n%s", err, out)
+	}
+	rec, err := os.ReadFile(filepath.Join(e.dir, "record", "bildschirmschoner.txt"))
+	if err != nil {
+		t.Fatalf("Bau nicht festgehalten: %v\n%s", err, out)
+	}
+	sum := sha256.Sum256(scr)
+	r := string(rec)
+	if !strings.Contains(r, "sha256="+hex.EncodeToString(sum[:])+"\n") || !strings.Contains(r, "commit="+head+"\n") ||
+		!strings.Contains(r, "/bin/pdh-bildschirmschoner.scr\n") {
+		t.Fatalf("festgehaltener Bau stimmt nicht:\n%s", r)
+	}
+	for _, line := range strings.Split(log, "\n") {
+		if strings.Contains(line, "./cmd/pdh-schoner") && strings.Contains(line, "-o bin/") {
+			t.Errorf("Bildschirmschoner direkt im Arbeitsordner gebaut: %s", line)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(repo, "bin", "pdh-bildschirmschoner.scr.neu")); err == nil {
+		t.Error(".scr.neu liegt noch herum")
 	}
 }
 

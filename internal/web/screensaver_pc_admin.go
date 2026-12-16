@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -40,6 +41,8 @@ func (p saverWinPC) ReasonLabel() string {
 		return "am PC entkoppelt"
 	case "ohne-kontakt":
 		return "180 Tage ohne Kontakt"
+	case "testkopie":
+		return "in der Testkopie gesperrt"
 	}
 	if p.Revoked {
 		return "gesperrt"
@@ -64,6 +67,7 @@ type SaverWindowsData struct {
 	CertPresent                                 bool
 	CertName, CertValid, CertSHA256, CertSHA1   string
 	CanSign, CanCert, Inside, OnMirror, SaverOn bool
+	Secure, BaseOK                              bool // Seite verschlüsselt aufgerufen; Adresse taugt für Befehle
 	Command, CommandUntil                       string
 	CommandFirst, CommandUnsigned               bool
 	TrustUser, TrustMachine                     string
@@ -129,6 +133,21 @@ func (h *Handler) saverWinBase(r *http.Request) string {
 	return base
 }
 
+// saverWinSecure: die Seite kam verschlüsselt an – https am PDH selbst oder an einem Proxy auf diesem Rechner (nginx,
+// Cloudflare-Tunnel), der X-Forwarded-Proto: https setzt. Sonst ließen sich Befehle und Fingerabdruck unterwegs
+// austauschen; Zertifikats- und Installationsbefehle zeigt die Seite dann nicht.
+func saverWinSecure(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback() && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+}
+
 // fillSaverWindows: alles außer Meldungen und frisch erzeugten Codes/Befehlen.
 func (h *Handler) fillSaverWindows(r *http.Request, d *SaverWindowsData) {
 	ctx := r.Context()
@@ -138,6 +157,8 @@ func (h *Handler) fillSaverWindows(r *http.Request, d *SaverWindowsData) {
 	d.CanSign = h.hasPermEverywhere(r, permSaverWindows)
 	d.CanCert = h.corePKI(r)
 	d.BaseURL = h.saverWinBase(r)
+	d.Secure = saverWinSecure(r)
+	d.BaseOK = pcCommandURLOK(d.BaseURL)
 	d.ToolInstall = "sudo apt-get install -y osslsigncode"
 	if h.db == nil {
 		d.LoadErr = true
@@ -170,7 +191,9 @@ func (h *Handler) fillSaverWindows(r *http.Request, d *SaverWindowsData) {
 		d.CertName, d.CertValid = c.Subject.CommonName, c.NotAfter.Local().Format("02.01.2006")
 		d.CertSHA256 = strings.ToUpper(pkiFingerprintRaw(c.Raw))
 		d.CertSHA1 = certSHA1(c.Raw)
-		d.TrustUser, d.TrustMachine = pcTrustCommand(c.Raw, false), pcTrustCommand(c.Raw, true)
+		if d.Secure {
+			d.TrustUser, d.TrustMachine = pcTrustCommand(c.Raw, false), pcTrustCommand(c.Raw, true)
+		}
 	}
 }
 
@@ -200,6 +223,12 @@ var saverWinNotes = map[string]string{
 	"spiegel":        "Dies ist der Spiegelserver (nur lesen). Das geht nur am aktiven Server.",
 	"fehler":         "Das hat nicht geklappt – Einzelheiten im Server-Protokoll.",
 	"kein-bau":       errPCNoBuild.Error(),
+	"kein-eintrag":   errPCNoRecord.Error(),
+	"bau-offen":      errPCRecordUntrusted.Error(),
+	"bau-anders":     errPCBuildMismatch.Error(),
+	"nur-https":      "Befehle gibt es nur, wenn diese Seite verschlüsselt (https) aufgerufen wird.",
+	"adresse":        "Für den Befehl braucht das PDH eine https-Adresse ohne Leer- und Sonderzeichen (öffentliche Adresse oder Cloudflare-Name in den Server-Einstellungen).",
+	"neu-signieren":  "Die Programmdatei ist mit einem anderen als dem aktuellen Zertifikat signiert. Bitte erst „Jetzt signieren“.",
 	"kein-zert":      errPCNoCodeSign.Error(),
 	"kein-werkzeug":  errPCNoTool.Error(),
 	"signieren":      errPCSignFailed.Error(),
@@ -409,6 +438,12 @@ func (h *Handler) SaverWindowsSign(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errPCNoBuild):
 		saverWinBack(w, r, "kein-bau", false)
+	case errors.Is(err, errPCNoRecord):
+		saverWinBack(w, r, "kein-eintrag", false)
+	case errors.Is(err, errPCRecordUntrusted):
+		saverWinBack(w, r, "bau-offen", false)
+	case errors.Is(err, errPCBuildMismatch):
+		saverWinBack(w, r, "bau-anders", false)
 	case errors.Is(err, errPCNoCodeSign):
 		saverWinBack(w, r, "kein-zert", false)
 	case errors.Is(err, errPCNoTool):
@@ -436,11 +471,33 @@ func (h *Handler) SaverWindowsCommand(w http.ResponseWriter, r *http.Request) {
 		saverWinBack(w, r, "spiegel", false)
 		return
 	}
+	if !saverWinSecure(r) {
+		saverWinBack(w, r, "nur-https", false)
+		return
+	}
+	base := h.saverWinBase(r)
+	if !pcCommandURLOK(base) {
+		saverWinBack(w, r, "adresse", false)
+		return
+	}
 	ctx := r.Context()
 	p, ok := h.currentPCProgram(ctx)
 	if !ok {
 		saverWinBack(w, r, "keine-datei", false)
 		return
+	}
+	thumb := ""
+	if p.Signed {
+		c, ok := h.codeSignCertPublic(ctx)
+		var sum [32]byte
+		if ok {
+			sum = sha256.Sum256(c.Raw)
+		}
+		if !ok || hex.EncodeToString(sum[:]) != p.CertSHA256 || !pcThumbprintRe.MatchString(certSHA1(c.Raw)) {
+			saverWinBack(w, r, "neu-signieren", false)
+			return
+		}
+		thumb = certSHA1(c.Raw)
 	}
 	code, err := h.createPCDownload(ctx, p.SHA256, getUser(r).ID)
 	if err != nil {
@@ -450,14 +507,10 @@ func (h *Handler) SaverWindowsCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	d := SaverWindowsData{BaseData: h.baseData(r, "saver-windows", "Bildschirmschoner für Windows", "Bildschirmschoner")}
 	h.fillSaverWindows(r, &d)
-	base := d.BaseURL
-	if base == "" {
-		base = "https://<Adresse des PDH>"
-	}
 	_ = r.ParseForm()
 	d.CommandFirst = r.PostFormValue("art") != "aktualisieren"
 	d.CommandUnsigned = !p.Signed
-	d.Command = pcInstallCommand(base+"/schoner/pc/datei/"+code, p.SHA256, d.CommandFirst)
+	d.Command = pcInstallCommand(base+"/schoner/pc/datei/"+code, p.SHA256, thumb, d.CommandFirst)
 	d.CommandUntil = time.Now().Add(pcDownloadTTL).Local().Format("15:04")
 	w.Header().Set("Cache-Control", "no-store")
 	h.render(w, "saver_windows", d)
@@ -507,7 +560,7 @@ func (h *Handler) PKICodeSignWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	componentLog("zertifikate").Info().Str("benutzer", getUser(r).ID).Bool("erneuert", exists).Msg("code-signatur-zertifikat erstellt")
 	// gleich neu signieren (fehlt etwas, nennt es die Seite des Bildschirmschoners)
-	if _, err := h.ensureSignedPCProgram(ctx, getUser(r).ID); err != nil && !errors.Is(err, errPCNoBuild) &&
+	if _, err := h.ensureSignedPCProgram(ctx, getUser(r).ID); err != nil && !errors.Is(err, errPCNoBuild) && !errors.Is(err, errPCNoRecord) &&
 		!errors.Is(err, errPCNoTool) && !errors.Is(err, errPCNoCodeSign) {
 		componentLog("schoner").Error().Err(err).Msg("nach neuem zertifikat signieren")
 	}

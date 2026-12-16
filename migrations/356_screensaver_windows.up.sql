@@ -38,11 +38,11 @@ ALTER TABLE terminal_devices ADD COLUMN IF NOT EXISTS client_kind TEXT NOT NULL 
 ALTER TABLE terminal_devices DROP CONSTRAINT IF EXISTS terminal_devices_client_kind_check;
 ALTER TABLE terminal_devices ADD CONSTRAINT terminal_devices_client_kind_check CHECK (client_kind IN ('terminal', 'schoner-pc'));
 ALTER TABLE terminal_devices ADD COLUMN IF NOT EXISTS client_os TEXT;
--- Grund einer Sperre, sichtbar in der PC-Liste: von Hand, vom PC selbst, 180 Tage ohne Kontakt
+-- Grund einer Sperre, sichtbar in der PC-Liste: von Hand, vom PC selbst, 180 Tage ohne Kontakt, Testkopie
 ALTER TABLE terminal_devices ADD COLUMN IF NOT EXISTS revoked_reason TEXT;
 ALTER TABLE terminal_devices DROP CONSTRAINT IF EXISTS terminal_devices_revoked_reason_check;
 ALTER TABLE terminal_devices ADD CONSTRAINT terminal_devices_revoked_reason_check
-    CHECK (revoked_reason IS NULL OR revoked_reason IN ('hand', 'selbst', 'ohne-kontakt'));
+    CHECK (revoked_reason IS NULL OR revoked_reason IN ('hand', 'selbst', 'ohne-kontakt', 'testkopie'));
 CREATE INDEX IF NOT EXISTS terminal_devices_kind ON terminal_devices (client_kind);
 
 -- Verteilcodes: höchstens 50 PCs und 24 Stunden; gespeichert wird nur der Hash
@@ -74,6 +74,29 @@ CREATE TABLE IF NOT EXISTS screensaver_pc_programs (
     uploaded_by  UUID REFERENCES users(id) ON DELETE SET NULL,
     uploaded_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Code-Signatur-Zertifikat des PDH (höchstens eins). Eigene Tabelle statt app_settings: Die Spalte private_key_enc
+-- fällt unter die Regel für geheime Spalten (internal/core/grafanadb), Grafana liest sie nie.
+CREATE TABLE IF NOT EXISTS code_sign_keys (
+    id              SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    cert_pem        TEXT NOT NULL,
+    private_key_enc TEXT NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Ein schon in app_settings abgelegtes Zertifikat (Vorabstand) übernehmen und dort entfernen
+INSERT INTO code_sign_keys (id, cert_pem, private_key_enc)
+SELECT 1, c.value, k.value FROM app_settings c JOIN app_settings k ON k.key = 'pki.codesign_key'
+ WHERE c.key = 'pki.codesign_cert' AND c.value <> '' AND k.value <> ''
+ON CONFLICT (id) DO NOTHING;
+DELETE FROM app_settings WHERE key IN ('pki.codesign_cert', 'pki.codesign_key');
+-- Grafana (falls eingerichtet): sofort nur die öffentlichen Spalten – nicht erst beim nächsten Start des PDH
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pdh_grafana') THEN
+        REVOKE ALL ON code_sign_keys FROM pdh_grafana;
+        GRANT SELECT (id, cert_pem, created_at) ON code_sign_keys TO pdh_grafana;
+    END IF;
+END $$;
 
 -- Einmal-Codes für den Download der Programmdatei per PowerShell-Befehl: 15 Minuten, genau einmal, nur für die
 -- Datei mit dem SHA-256, den der Befehl prüft (file_sha256)

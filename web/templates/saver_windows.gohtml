@@ -66,8 +66,9 @@
     <pre class="sw-pre" id="sw-cmd">{{.Command}}</pre>
     <div class="sw-acts" style="margin-left:0"><button type="button" class="btn btn-small" data-sw-copy="sw-cmd"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
     {{end}}
-    {{if not .BaseURL}}<p class="sw-note"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Ohne eingestellte öffentliche Adresse steht im Befehl ein Platzhalter für die Adresse des PDH."}}</p>{{end}}
-    {{if and .HaveProgram (not .OnMirror)}}
+    {{if not .Secure}}<p class="sw-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Befehle gibt es nur, wenn diese Seite verschlüsselt (https) aufgerufen wird – sonst könnten sie unterwegs ausgetauscht werden. Bitte das PDH über seine https-Adresse öffnen."}}</p>
+    {{else if not .BaseOK}}<p class="sw-note" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Für den Befehl braucht das PDH eine https-Adresse ohne Leer- und Sonderzeichen (öffentliche Adresse oder Cloudflare-Name in den Server-Einstellungen)."}}</p>
+    {{else if and .HaveProgram (not .OnMirror)}}
     <form method="post" action="/admin/schoner-windows/befehl" class="sw-form">
       <label><span>{{t "Art"}}</span>
         <select class="form-input" name="art"><option value="installieren">{{t "Erstinstallation (öffnet danach die Bildschirmschoner-Einstellungen)"}}</option><option value="aktualisieren">{{t "Aktualisieren"}}</option></select></label>
@@ -87,19 +88,28 @@
       <dt>SHA-256</dt><dd class="sw-mono">{{.CertSHA256}}</dd>
     </dl>
     <p class="sw-note">{{t "Das Zertifikat hat das PDH selbst erstellt; es taugt nur zum Signieren von Programmen. Wer ihm auf einem PC vertraut, lässt Programme zu, die dieses PDH signiert hat – auch den Bildschirmschoner. Nur auf Firmen-PCs einrichten und den Fingerabdruck mit dieser Seite vergleichen."}}</p>
-    <p class="sw-note"><b>{{t "Für den angemeldeten Benutzer"}}</b> – {{t "Windows fragt beim Stammzertifikat einmal nach."}}</p>
+    {{if .Secure}}
+    <p class="sw-note"><b>{{t "Für den angemeldeten Benutzer (empfohlen)"}}</b> – {{t "Windows fragt beim Stammzertifikat einmal nach. Der Befehl prüft vorher den Fingerabdruck und dass das Zertifikat nur zum Signieren taugt."}}</p>
     <pre class="sw-pre" id="sw-trust-user">{{.TrustUser}}</pre>
     <div class="sw-acts" style="margin-left:0"><button type="button" class="btn btn-small" data-sw-copy="sw-trust-user"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
-    <p class="sw-note"><b>{{t "Für alle Benutzer des PCs"}}</b> – {{t "in PowerShell als Administrator."}}</p>
-    <pre class="sw-pre" id="sw-trust-machine">{{.TrustMachine}}</pre>
-    <div class="sw-acts" style="margin-left:0"><button type="button" class="btn btn-small" data-sw-copy="sw-trust-machine"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
-    <p class="sw-note"><b>{{t "Per Gruppenrichtlinie"}}</b></p>
+    <details>
+      <summary class="sw-note"><b>{{t "Für alle Benutzer des PCs"}}</b> – {{t "nur bewusst wählen"}}</summary>
+      <p class="sw-note">{{t "Gilt für jeden, der sich an diesem PC anmeldet, und braucht PowerShell als Administrator. Nur nehmen, wenn mehrere Personen den PC nutzen und der Bildschirmschoner für alle laufen soll."}}</p>
+      <pre class="sw-pre" id="sw-trust-machine">{{.TrustMachine}}</pre>
+      <div class="sw-acts" style="margin-left:0"><button type="button" class="btn btn-small" data-sw-copy="sw-trust-machine"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    </details>
+    {{else}}
+    <p class="sw-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Die Befehle zum Vertrauen gibt es nur, wenn diese Seite verschlüsselt (https) aufgerufen wird."}}</p>
+    {{end}}
+    <details>
+    <summary class="sw-note"><b>{{t "Per Gruppenrichtlinie"}}</b> – {{t "für alle Benutzer, nur bewusst wählen"}}</summary>
     <ol class="sw-steps">
-      <li>{{t "Zertifikat (.cer) herunterladen."}}</li>
+      <li>{{t "Zertifikat (.cer) herunterladen und den Fingerabdruck (Windows) mit dieser Seite vergleichen."}}</li>
       <li>{{t "Gruppenrichtlinie bearbeiten: Computerkonfiguration › Richtlinien › Windows-Einstellungen › Sicherheitseinstellungen › Richtlinien für öffentliche Schlüssel."}}</li>
-      <li>{{t "Unter „Vertrauenswürdige Stammzertifizierungsstellen“ und unter „Vertrauenswürdige Herausgeber“ je „Importieren …“ und die Datei wählen."}}</li>
+      <li>{{t "Nur unter „Vertrauenswürdige Stammzertifizierungsstellen“ „Importieren …“ und die Datei wählen – nicht unter „Vertrauenswürdige Herausgeber“."}}</li>
       <li>{{t "Auf den PCs gpupdate /force ausführen oder bis zur nächsten Aktualisierung warten."}}</li>
     </ol>
+    </details>
   </section>
   {{end}}
 
