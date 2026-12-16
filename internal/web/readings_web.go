@@ -842,6 +842,12 @@ func (h *Handler) ReadingsGroupSaveWeb(w http.ResponseWriter, r *http.Request) {
 
 // afterReading: Grenzverletzung → Ticket, Zähler → fällige Wartungspläne.
 func (h *Handler) afterReading(ctx context.Context, readingID, actorID string) {
+	h.afterReadingTicket(ctx, readingID, actorID, true)
+}
+
+// afterReadingTicket: wie afterReading; ticket = false, wenn eine Grenzverletzung nichts Neues ist
+// (Werte aus einer Quelle, siehe sourceAlarm).
+func (h *Handler) afterReadingTicket(ctx context.Context, readingID, actorID string, ticket bool) {
 	if readingID == "" {
 		return
 	}
@@ -860,7 +866,7 @@ func (h *Handler) afterReading(ctx context.Context, readingID, actorID string) {
 	}
 	// Nachgelieferte alte Werte aus einer Quelle lösen kein Ticket mehr aus.
 	old := x.Source == "import" && time.Since(x.MeasuredAt) > 7*24*time.Hour
-	if !x.Voided && x.Out() && c.Ticket && !old {
+	if ticket && !x.Voided && x.Out() && c.Ticket && !old {
 		if err := h.readingTicket(ctx, c, *x); err != nil {
 			log.Error().Err(err).Str("anlage", x.InfraID).Msg("ticket zum messwert nicht angelegt")
 		}

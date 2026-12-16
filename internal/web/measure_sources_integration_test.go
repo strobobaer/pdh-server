@@ -87,9 +87,9 @@ func (e *srcEnv) hold(field string) (kind, token string) {
 }
 
 func (e *srcEnv) decide(field, token, action, note string) error {
-	_, id, err := e.h.decideSource(e.ctx, e.asset, field, token, action, note, e.user, e.t0)
+	_, id, alarm, err := e.h.decideSource(e.ctx, e.asset, field, token, action, note, e.user, e.t0)
 	if err == nil {
-		e.h.afterReading(e.ctx, id, e.user)
+		e.h.afterReadingTicket(e.ctx, id, e.user, alarm)
 	}
 	return err
 }
@@ -154,6 +154,39 @@ func TestMeasureSourceLimitTakenAtOnce(t *testing.T) {
 	e.step(e.pressMap, "10", b.Add(4*time.Hour))
 	if got := e.values(e.press); got != "4 9" {
 		t.Errorf("nur einmal am Tag: %q", got)
+	}
+}
+
+// Bleibt der Wert außerhalb, entsteht mit den weiteren Übernahmen weder ein Kommentar noch nach dem
+// Schließen ein neues Ticket; erst wieder, wenn er zwischendurch in Ordnung war, höchstens einmal am Tag.
+func TestMeasureSourceTicketOnlyOnChange(t *testing.T) {
+	e := newSrcEnv(t)
+	e.source(e.press, e.pressMap, "hour", 1, 0)
+	b := e.t0.Add(-8 * time.Hour)
+	tickets := func() int {
+		return e.count(`SELECT COUNT(*) FROM asset_reading_tickets WHERE infrastructure_id = $1::uuid`, e.asset)
+	}
+	comments := func() int {
+		return e.count(`SELECT COUNT(*) FROM ticket_comments WHERE ticket_id IN (SELECT ticket_id FROM asset_reading_tickets
+			WHERE infrastructure_id = $1::uuid) AND text LIKE 'Erneut:%'`, e.asset)
+	}
+	e.step(e.pressMap, "9", b)
+	e.step(e.pressMap, "9", b.Add(time.Hour))
+	e.step(e.pressMap, "9.5", b.Add(2*time.Hour))
+	if e.values(e.press) != "9 9 9.5" || tickets() != 1 || comments() != 0 {
+		t.Fatalf("bleibt außerhalb: %q, %d Tickets, %d Kommentare", e.values(e.press), tickets(), comments())
+	}
+	e.exec(`UPDATE tickets SET status = 'closed' WHERE id IN (SELECT ticket_id FROM asset_reading_tickets WHERE infrastructure_id = $1::uuid)`, e.asset)
+	e.step(e.pressMap, "9", b.Add(3*time.Hour))
+	e.step(e.pressMap, "4", b.Add(4*time.Hour))
+	e.step(e.pressMap, "9", b.Add(5*time.Hour))
+	if tickets() != 1 {
+		t.Errorf("am selben Tag: %d Tickets", tickets())
+	}
+	e.step(e.pressMap, "4", b.AddDate(0, 0, 1))
+	e.step(e.pressMap, "9", b.AddDate(0, 0, 1).Add(time.Hour))
+	if tickets() != 2 {
+		t.Errorf("am nächsten Tag neu außerhalb: %d Tickets", tickets())
 	}
 }
 
@@ -421,6 +454,27 @@ func TestMeasureSourceRestsAndGuards(t *testing.T) {
 	if e.run(e.t0); e.values(e.hours) != "" {
 		t.Error("fremde Zuordnung übernommen")
 	}
+	// Zuordnung an einer Unteranlage, die inaktiv oder im Bau ist
+	sub := e.infra("Motor ", e.dA, e.asset)
+	e.exec(`UPDATE import_mappings SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, e.hoursMap, sub)
+	e.exec(`UPDATE infrastructure SET active = false WHERE id = $1::uuid`, sub)
+	if e.run(e.t0); e.values(e.hours) != "" {
+		t.Error("inaktive Unteranlage übernommen")
+	}
+	e.exec(`UPDATE infrastructure SET active = true, construction_project_id = $2::uuid, construction_since = now() WHERE id = $1::uuid`, sub, project)
+	if e.run(e.t0); e.values(e.hours) != "" {
+		t.Error("Unteranlage im Bau übernommen")
+	}
+	e.deliver(e.hoursMap, "100", time.Now())
+	supplied, err := readings.Supplied(e.ctx, e.pool, e.asset, time.Now())
+	e.must(err)
+	views, err := e.h.infraSources(e.ctx, e.asset, time.Now())
+	e.must(err)
+	if supplied[e.hours] || views[e.hours].Supplying || views[e.hours].Note == "" {
+		t.Errorf("ruhende Unteranlage gilt als Versorgung: %v %+v", supplied, views[e.hours])
+	}
+	e.deliver(e.hoursMap, "100", e.t0)
+	e.exec(`UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, sub)
 	e.exec(`UPDATE import_mappings SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, e.hoursMap, e.asset)
 	if e.run(e.t0); e.values(e.hours) != "100" {
 		t.Errorf("danach: %q", e.values(e.hours))

@@ -129,7 +129,8 @@ func Supplied(ctx context.Context, q Querier, infraID string, now time.Time) (ma
 		WHERE s.infrastructure_id = $1::uuid AND s.hold_kind IS NULL AND m.last_received_at IS NOT NULL
 		  AND COALESCE(m.last_value, '') <> ''
 		  AND `+SourceWithinSQL("m.infrastructure_id", "s.infrastructure_id")+`
-		  AND NOT `+SourceRestingSQL("s.infrastructure_id"), infraID)
+		  AND NOT `+SourceRestingSQL("s.infrastructure_id")+`
+		  AND NOT `+SourceRestingSQL("m.infrastructure_id"), infraID)
 	if err != nil {
 		return nil, err
 	}

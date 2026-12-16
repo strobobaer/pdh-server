@@ -52,6 +52,9 @@ nur eine **Quelle** = eine vorhandene Zuordnung. Energie-Messstellen bleiben unv
 - Wird eine Grenze neu verletzt, wird sofort übernommen (höchstens einmal am Tag), damit Ticket
   und Markierung nicht bis morgen warten. Das ersetzt keine Störmeldeanlage.
 - Kommen keine neuen Daten, wird nichts wiederholt. An der Messgröße steht „Keine Daten seit …“.
+- Ticket oder Kommentar entsteht bei Werten aus der Quelle nur beim Übergang von „in Ordnung“ nach
+  „außerhalb“, höchstens einmal am Tag.
+- Ruht die Anlage der Zuordnung (Unteranlage), liefert sie auch nicht an die übergeordnete.
 - Am Spiegel und in der Wartungssperre läuft nichts. Anlagen im Bau und inaktive Anlagen ruhen.
 - Automatisch versorgte Größen fragt der Wartungsauftrag nicht mehr ab (nur wenn ein
   Checklisten-Punkt gezielt darauf zeigt). Ist die Quelle länger still, wird wieder gefragt.

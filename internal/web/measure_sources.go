@@ -89,7 +89,8 @@ func (h *Handler) runMeasureSources(ctx context.Context, now time.Time) (int, er
 			OR (m.last_received_at > COALESCE(s.checked_at, '-infinity') AND COALESCE(s.alarm_at, '-infinity') < $2::timestamptz
 				AND (COALESCE(o.min_value, fm.min_value) IS NOT NULL OR COALESCE(o.max_value, fm.max_value) IS NOT NULL OR fm.bad_values <> '')))
 		  AND `+readings.SourceWithinSQL("m.infrastructure_id", "s.infrastructure_id")+`
-		  AND NOT `+readings.SourceRestingSQL("s.infrastructure_id"),
+		  AND NOT `+readings.SourceRestingSQL("s.infrastructure_id")+`
+		  AND NOT `+readings.SourceRestingSQL("m.infrastructure_id"),
 		readings.PeriodStart(now, readings.EveryHour), readings.PeriodStart(now, readings.EveryDay),
 		readings.PeriodStart(now, readings.EveryWeek), readings.PeriodStart(now, readings.EveryMonth))
 	if err != nil {
@@ -206,8 +207,7 @@ func (h *Handler) takeSource(ctx context.Context, cand sourceCandidate, now time
 	if last != nil && !at.After(last.MeasuredAt) {
 		return mark(true)
 	}
-	in := readings.InRange(c, value, num)
-	newAlarm := in != nil && !*in && (last == nil || !last.Out()) && (alarm == nil || alarm.Before(readings.PeriodStart(now, readings.EveryDay)))
+	newAlarm := sourceAlarm(c, value, num, last, alarm, now)
 	if !due && !newAlarm {
 		return mark(false)
 	}
@@ -240,8 +240,16 @@ func (h *Handler) takeSource(ctx context.Context, cand sourceCandidate, now time
 	if err := tx.Commit(ctx); err != nil {
 		return false, err
 	}
-	h.afterReading(context.WithoutCancel(ctx), id, "")
+	h.afterReadingTicket(context.WithoutCancel(ctx), id, "", newAlarm)
 	return true, nil
+}
+
+// sourceAlarm: Der Wert liegt neu außerhalb der Grenzen (der Vorwert war in Ordnung), und heute gab es
+// das noch nicht. Nur dann entsteht bei Werten aus der Quelle ein Ticket oder Kommentar – sonst käme mit
+// jeder Übernahme einer.
+func sourceAlarm(c readings.Config, value string, num *float64, last *readings.Reading, alarm *time.Time, now time.Time) bool {
+	in := readings.InRange(c, value, num)
+	return in != nil && !*in && (last == nil || !last.Out()) && (alarm == nil || alarm.Before(readings.PeriodStart(now, readings.EveryDay)))
 }
 
 func sameReading(last *readings.Reading, value string, num *float64) bool {
@@ -369,7 +377,7 @@ func (h *Handler) infraSources(ctx context.Context, infraID string, now time.Tim
 	rows, err := h.db.Query(ctx, `SELECT s.field_id::text, s.mapping_id::text, m.infrastructure_id::text, s.every, s.factor, s.value_offset,
 			m.last_received_at, COALESCE(m.last_value, ''), COALESCE(s.hold_kind, ''), s.hold_value, s.hold_msg, s.hold_at, s.hold_since,
 			`+readings.SourceWithinSQL("m.infrastructure_id", "s.infrastructure_id")+`,
-			`+readings.SourceRestingSQL("s.infrastructure_id")+`
+			`+readings.SourceRestingSQL("s.infrastructure_id")+` OR `+readings.SourceRestingSQL("m.infrastructure_id")+`
 		FROM measure_sources s JOIN import_mappings m ON m.id = s.mapping_id WHERE s.infrastructure_id = $1::uuid`, infraID)
 	if err != nil {
 		return nil, err
@@ -392,7 +400,7 @@ func (h *Handler) infraSources(ctx context.Context, infraID string, now time.Tim
 		}
 		switch {
 		case resting:
-			v.Note = "Die Anlage ist inaktiv oder im Bau – es wird nichts übernommen."
+			v.Note = "Die Anlage (oder die der Zuordnung) ist inaktiv oder im Bau – es wird nichts übernommen."
 		case !within:
 			v.Note = "Die Zuordnung gehört nicht mehr zu dieser Anlage. Bitte eine andere wählen."
 		case received == nil || v.lastRaw == "":
@@ -584,40 +592,41 @@ func (h *Handler) InfraSourceDecideWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderInfraReadings(w, r, id, "", "Der Vermerk darf höchstens 500 Zeichen haben.", nil)
 		return
 	}
-	msg, readingID, err := h.decideSource(r.Context(), id, field, r.FormValue("token"), r.FormValue("action"), note, getUser(r).ID, time.Now())
+	msg, readingID, alarm, err := h.decideSource(r.Context(), id, field, r.FormValue("token"), r.FormValue("action"), note, getUser(r).ID, time.Now())
 	if err != nil {
 		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
 		return
 	}
-	h.afterReading(context.WithoutCancel(r.Context()), readingID, getUser(r).ID)
+	h.afterReadingTicket(context.WithoutCancel(r.Context()), readingID, getUser(r).ID, alarm)
 	h.renderInfraReadings(w, r, id, msg, "", nil)
 }
 
 var errHoldGone = &readings.InputError{Msg: "Dieser Prüffall ist schon erledigt oder hat sich geändert."}
 
-func (h *Handler) decideSource(ctx context.Context, infraID, field, token, action, note, uid string, now time.Time) (msg, readingID string, err error) {
+func (h *Handler) decideSource(ctx context.Context, infraID, field, token, action, note, uid string, now time.Time) (msg, readingID string, newAlarm bool, err error) {
 	since, err := time.Parse(time.RFC3339Nano, token)
 	if err != nil {
-		return "", "", errHoldGone
+		return "", "", false, errHoldGone
 	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	defer tx.Rollback(ctx)
 	if err := readings.Lock(ctx, tx, infraID, field); err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	var kind, value string
 	var at time.Time
-	err = tx.QueryRow(ctx, `SELECT hold_kind, hold_value, hold_at FROM measure_sources
+	var alarm *time.Time
+	err = tx.QueryRow(ctx, `SELECT hold_kind, hold_value, hold_at, alarm_at FROM measure_sources
 		WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid AND hold_kind IS NOT NULL AND hold_since = $3 FOR UPDATE`,
-		infraID, field, since).Scan(&kind, &value, &at)
+		infraID, field, since).Scan(&kind, &value, &at, &alarm)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", errHoldGone
+		return "", "", false, errHoldGone
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	msg = "Prüffall verworfen."
 	switch {
@@ -626,19 +635,32 @@ func (h *Handler) decideSource(ctx context.Context, infraID, field, token, actio
 		e := readings.Entry{InfraID: infraID, FieldID: field, Value: value, MeasuredAt: at, By: uid, Source: "import", Note: note,
 			Reset: action == "reset", ConfirmRise: action == "accept"}
 		if e.Reset && note == "" {
-			return "", "", &readings.InputError{Msg: "Bitte den Grund für den Zählertausch angeben."}
+			return "", "", false, &readings.InputError{Msg: "Bitte den Grund für den Zählertausch angeben."}
+		}
+		c, err := readings.Get(ctx, tx, infraID, field)
+		if err != nil {
+			return "", "", false, err
+		}
+		last, err := readings.Last(ctx, tx, infraID, field, "")
+		if err != nil {
+			return "", "", false, err
 		}
 		if readingID, err = readings.Write(ctx, tx, e); err != nil {
-			return "", "", err
+			return "", "", false, err
 		}
+		var num *float64
+		if n, ok := readings.ParseNumber(value); ok && c.Numeric() {
+			num = &n
+		}
+		newAlarm = sourceAlarm(c, value, num, last, alarm, now)
 		msg = "Wert übernommen."
 	default:
-		return "", "", errHoldGone
+		return "", "", false, errHoldGone
 	}
 	if _, err := tx.Exec(ctx, `UPDATE measure_sources SET hold_kind = NULL, hold_value = '', hold_msg = '', hold_at = NULL, hold_since = NULL,
-			taken_at = $3, seen_at = $4, checked_at = $4, updated_at = now()
-		WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid`, infraID, field, now, at); err != nil {
-		return "", "", err
+			taken_at = $3, seen_at = $4, checked_at = $4, alarm_at = CASE WHEN $5 THEN $3 ELSE alarm_at END, updated_at = now()
+		WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid`, infraID, field, now, at, newAlarm); err != nil {
+		return "", "", false, err
 	}
-	return msg, readingID, tx.Commit(ctx)
+	return msg, readingID, newAlarm, tx.Commit(ctx)
 }
