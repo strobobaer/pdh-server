@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
-# Zeitbuchungen vor einem Stichtag entfernen – gedacht für den Umzug: erst die
-# Datensicherung vollständig zurückspielen, dann dieses Skript einmal ausführen.
-# Vorgänge samt Meldungen, Ursachen und Lösungen bleiben unverändert.
+# Umzug mit Stichtag: erst die Datensicherung vollständig zurückspielen, dann
+# dieses Skript einmal ausführen.
 #
-#   sudo bash pdh-zeiten-stichtag.sh 2026-12-10             nur zählen
-#   sudo bash pdh-zeiten-stichtag.sh 2026-12-10 --loeschen  entfernen (fragt nach)
+#   sudo bash pdh-zeiten-stichtag.sh 2026-12-10                 nur zählen
+#   sudo bash pdh-zeiten-stichtag.sh 2026-12-10 --loeschen      Zeitbuchungen entfernen
+#   sudo bash pdh-zeiten-stichtag.sh 2026-12-10 --abschliessen  offene Vorgänge erledigen
+#   (beide Angaben zusammen sind möglich; vor jeder Änderung wird nachgefragt)
 #
-# Entfernt werden Zeitbuchungen (time_entries) und Terminal-Arbeitszeiten
-# (work_sessions), deren Beginn vor dem Stichtag 0 Uhr (Europe/Berlin) liegt.
-# Vorher werden genau diese Zeilen als CSV gesichert.
+# --loeschen: Zeitbuchungen und Terminal-Arbeitszeiten mit Beginn vor dem
+# Stichtag 0 Uhr (Europe/Berlin) werden entfernt.
+# --abschliessen: offene Störungen, Tickets, Aufgaben, Rüstzeiten und
+# Stillstände von vor dem Stichtag gelten als erledigt, als Benutzer „System“,
+# ohne Zeitbuchung, ohne Benachrichtigung und ohne Rückmeldung ins Fremdsystem.
+# Wartungsaufträge bleiben offen.
+# Die betroffenen Zeilen werden vorher als CSV gesichert.
 # Umgebung: PDH_DB (Datenbankname, Vorgabe pdh),
 #           PDH_STICHTAG_ORDNER (Sicherung, Vorgabe /var/backups/pdh-stichtag).
 set -euo pipefail
@@ -16,14 +21,16 @@ set -euo pipefail
 DB="${PDH_DB:-pdh}"
 ORDNER="${PDH_STICHTAG_ORDNER:-/var/backups/pdh-stichtag}"
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; }
 fehler() { echo "Fehler: $*" >&2; exit 2; }
 
 TAG=""
 LOESCHEN=0
+ABSCHLIESSEN=0
 for a in "$@"; do
     case "$a" in
         --loeschen) LOESCHEN=1 ;;
+        --abschliessen) ABSCHLIESSEN=1 ;;
         -h | --hilfe | --help) usage; exit 0 ;;
         -*) fehler "unbekannte Angabe $a" ;;
         *) [ -z "$TAG" ] || fehler "nur ein Stichtag"; TAG="$a" ;;
@@ -50,39 +57,98 @@ zaehlen() {
         || ' ' || (SELECT count(*) FROM work_sessions WHERE started_at < $GRENZE)"
 }
 
+# Offen und von vor dem Stichtag (Bedingung je Art).
+O_FAULTS="status::text NOT IN ('resolved','closed') AND archived_at IS NULL AND COALESCE(detected_at, created_at) < $GRENZE"
+O_TICKETS="status::text NOT IN ('resolved','closed') AND archived_at IS NULL AND created_at < $GRENZE"
+O_TASKS="status NOT IN ('resolved','closed') AND archived_at IS NULL AND created_at < $GRENZE"
+O_SETUP="ended_at IS NULL AND started_at < $GRENZE"
+O_DOWN="ended_at IS NULL AND started_at < $GRENZE"
+
+vorgaenge() {
+    sql -c "SELECT (SELECT count(*) FROM faults WHERE $O_FAULTS)
+        || ' ' || (SELECT count(*) FROM tickets WHERE $O_TICKETS)
+        || ' ' || (SELECT count(*) FROM tasks WHERE $O_TASKS)
+        || ' ' || (SELECT count(*) FROM setup_times WHERE $O_SETUP)
+        || ' ' || (SELECT count(*) FROM downtimes WHERE $O_DOWN)"
+}
+
 stand="$(zaehlen)"
 read -r ZEITEN ARBEIT <<<"$stand"
+stand="$(vorgaenge)"
+read -r STOER TICK AUFG RUEST STILL <<<"$stand"
 echo "Vor dem $TAG (Datenbank $DB):"
 echo "  Zeitbuchungen:          $ZEITEN"
 echo "  Terminal-Arbeitszeiten: $ARBEIT"
+echo "  Offene Störungen:       $STOER"
+echo "  Offene Tickets:         $TICK"
+echo "  Offene Aufgaben:        $AUFG"
+echo "  Laufende Rüstzeiten:    $RUEST"
+echo "  Laufende Stillstände:   $STILL"
 
-if [ "$LOESCHEN" != 1 ]; then
-    echo "Nichts geändert. Zum Entfernen: dieselbe Zeile mit --loeschen."
+if [ "$LOESCHEN" != 1 ] && [ "$ABSCHLIESSEN" != 1 ]; then
+    echo "Nichts geändert. Zum Ändern: dieselbe Zeile mit --loeschen und/oder --abschliessen."
     exit 0
 fi
-if [ "$ZEITEN" = 0 ] && [ "$ARBEIT" = 0 ]; then
-    echo "Nichts zu entfernen."
+[ "$ZEITEN $ARBEIT" != "0 0" ] || LOESCHEN=0
+[ "$STOER $TICK $AUFG $RUEST $STILL" != "0 0 0 0 0" ] || ABSCHLIESSEN=0
+if [ "$LOESCHEN" != 1 ] && [ "$ABSCHLIESSEN" != 1 ]; then
+    echo "Nichts zu tun."
     exit 0
 fi
 
-read -r -p "Diese Buchungen entfernen? Zum Bestätigen LOESCHEN eingeben: " antwort || antwort=""
-[ "$antwort" = LOESCHEN ] || { echo "Abgebrochen, nichts geändert."; exit 1; }
+[ "$LOESCHEN" != 1 ] || echo "Die Zeitbuchungen werden entfernt."
+[ "$ABSCHLIESSEN" != 1 ] || echo "Die offenen Vorgänge werden als erledigt gemeldet."
+read -r -p "Zum Bestätigen JA eingeben: " antwort || antwort=""
+[ "$antwort" = JA ] || { echo "Abgebrochen, nichts geändert."; exit 1; }
 
-# Erst sichern, dann löschen; ohne vollständige Sicherung wird nichts gelöscht.
+# Erst sichern, dann ändern; ohne vollständige Sicherung wird nichts geändert.
 umask 077
 mkdir -p "$ORDNER"
 STEMPEL="$(date +%Y%m%d-%H%M%S)"
-for t in time_entries work_sessions; do
-    ziel="$ORDNER/$t-vor-$TAG-$STEMPEL.csv"
-    sql -c "COPY (SELECT * FROM $t WHERE started_at < $GRENZE ORDER BY started_at) TO STDOUT WITH (FORMAT csv, HEADER)" >"$ziel"
+sichern() { # Tabelle Bedingung
+    local ziel="$ORDNER/$1-vor-$TAG-$STEMPEL.csv"
+    sql -c "COPY (SELECT * FROM $1 WHERE $2) TO STDOUT WITH (FORMAT csv, HEADER)" >"$ziel"
     echo "Gesichert: $ziel"
-done
+}
 
-sql -c "BEGIN;
+SYSTEM="(SELECT id FROM users WHERE id = '00000000-0000-4000-8000-00000000d0d1')"
+befehl="BEGIN;
+SELECT set_config('pdh.sync_silent', '1', true), set_config('pdh.sync_origin', '1', true);"
+if [ "$LOESCHEN" = 1 ]; then
+    sichern time_entries "started_at < $GRENZE"
+    sichern work_sessions "started_at < $GRENZE"
+    befehl+="
 DELETE FROM work_sessions WHERE started_at < $GRENZE;
-DELETE FROM time_entries WHERE started_at < $GRENZE;
-COMMIT;"
+DELETE FROM time_entries WHERE started_at < $GRENZE;"
+fi
+if [ "$ABSCHLIESSEN" = 1 ]; then
+    # Erst der Verlaufseintrag (solange die Bedingung noch zutrifft), dann der Stand.
+    for art in "fault faults resolved O_FAULTS" "ticket tickets resolved O_TICKETS" \
+        "task tasks resolved O_TASKS" "setup setup_times ended O_SETUP" "downtime downtimes ended O_DOWN"; do
+        read -r ref tabelle aktion name <<<"$art"
+        wo="${!name}"
+        sichern "$tabelle" "$wo"
+        befehl+="
+INSERT INTO record_history (ref_type, ref_id, action, message, created_by)
+SELECT '$ref', id, '$aktion', 'Beim Umzug als erledigt gemeldet (Stichtag $TAG, ohne Zeitbuchung)', $SYSTEM FROM $tabelle WHERE $wo;"
+    done
+    # Laufende Zeiten enden eine Minute nach Beginn, damit keine falschen Dauern entstehen.
+    befehl+="
+UPDATE faults SET status = 'resolved', resolved_at = now(), updated_at = now(), plant_stopped = false,
+    wait_until = NULL, wait_reason = NULL WHERE $O_FAULTS;
+UPDATE tickets SET status = 'resolved', resolved_at = now(), updated_at = now(), plant_stopped = false,
+    wait_until = NULL, wait_reason = NULL WHERE $O_TICKETS;
+UPDATE tasks SET status = 'resolved', resolved_at = now(), updated_at = now(),
+    wait_until = NULL, wait_reason = NULL WHERE $O_TASKS;
+UPDATE setup_times SET status = 'done', ended_at = started_at + interval '1 minute', updated_at = now() WHERE $O_SETUP;
+UPDATE downtimes SET ended_at = started_at + interval '1 minute' WHERE $O_DOWN;"
+fi
+sql -c "$befehl
+COMMIT;" >/dev/null
 
 stand="$(zaehlen)"
 read -r ZEITEN ARBEIT <<<"$stand"
-echo "Fertig. Noch vor dem $TAG: $ZEITEN Zeitbuchungen, $ARBEIT Terminal-Arbeitszeiten."
+stand="$(vorgaenge)"
+read -r STOER TICK AUFG RUEST STILL <<<"$stand"
+echo "Fertig. Noch vor dem $TAG: $ZEITEN Zeitbuchungen, $ARBEIT Terminal-Arbeitszeiten;"
+echo "offen: $STOER Störungen, $TICK Tickets, $AUFG Aufgaben, $RUEST Rüstzeiten, $STILL Stillstände."

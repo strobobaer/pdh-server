@@ -15,7 +15,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 
 - Erstinstallation mit Dialogen (`scripts/pdh-erstinstallation.sh`): prüft die Voraussetzungen, fragt Rolle und Einstellungen ab und richtet einen einzelnen Server, den ersten oder zweiten Server eines Verbunds oder den Zeugen ein.
-- Umzug mit Stichtag (`scripts/pdh-zeiten-stichtag.sh`): entfernt nach dem Zurückspielen die Zeitbuchungen vor einem Datum; Vorgänge samt Meldungen und Ursachen bleiben.
+- Umzug mit Stichtag (`scripts/pdh-zeiten-stichtag.sh`): entfernt nach dem Zurückspielen die Zeitbuchungen vor einem Datum und meldet offene Störungen, Tickets, Aufgaben, Rüstzeiten und Stillstände von davor als erledigt; Vorgänge samt Meldungen und Ursachen bleiben, Wartungsaufträge bleiben offen.
 
 ### Behoben
 
