@@ -223,7 +223,8 @@ else
         # Alles unter .neu-Namen bauen und erst nach dem letzten erfolgreichen Bau
         # umbenennen: scheitert ein Bau, bleibt die laufende Version unberuehrt.
         rm -f "$bin_dir/.built-commit" "$bin_dir/pdh-ha.neu" "$bin_dir/pdh.neu" "$bin_dir/update-agent.neu" \
-            "$bin_dir/pdh-data-client-linux-amd64.neu" "$bin_dir/pdh-data-client-windows-amd64.exe.neu"
+            "$bin_dir/pdh-data-client-linux-amd64.neu" "$bin_dir/pdh-data-client-windows-amd64.exe.neu" \
+            "$bin_dir/pdh-bildschirmschoner.scr.neu"
         (cd "$repo_dir" && go build -buildvcs=false -trimpath -ldflags="-s -w -X main.buildCommit=$target" -o bin/pdh.neu ./cmd/server)
         (cd "$repo_dir" && go build -buildvcs=false -trimpath -ldflags="-s -w" -o bin/update-agent.neu ./cmd/update-agent)
         # Daten-Client fuer Kunden (Linux und Windows), mit Versionsnummer aus VERSION
@@ -234,6 +235,11 @@ else
             (cd "$repo_dir" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -X main.version=$ver" -o bin/pdh-data-client-linux-amd64.neu ./cmd/pdh-data-client) &&
             (cd "$repo_dir" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -X main.version=$ver" -o bin/pdh-data-client-windows-amd64.exe.neu ./cmd/pdh-data-client)
         } || { clients_ok=0; echo "WARNUNG: Der Daten-Client konnte nicht gebaut werden (Go-Bau fehlgeschlagen) - das PDH wird trotzdem aktualisiert, der Daten-Client bleibt auf dem bisherigen Stand." >&2; }
+        # Bildschirmschoner fuer Windows (.scr): eigener Schalter, damit ein Fehler hier den Daten-Client nicht verwirft.
+        # Ausgeliefert wird nur der Bau ohne Laborschalter. Signiert wird spaeter vom PDH selbst (Code-Signatur).
+        schoner_ok=1
+        (cd "$repo_dir" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -H windowsgui" -o bin/pdh-bildschirmschoner.scr.neu ./cmd/pdh-schoner) \
+            || { schoner_ok=0; echo "WARNUNG: Der Bildschirmschoner fuer Windows konnte nicht gebaut werden (Go-Bau fehlgeschlagen) - das PDH wird trotzdem aktualisiert, der Bildschirmschoner bleibt auf dem bisherigen Stand." >&2; }
         # pdh-ha mit bauen (nach bin/pdh-ha.neu), solange noch nichts neu gestartet wird
         if (( no_restart )) && [[ -x "$pdh_ha_bin" ]]; then
             bash "$repo_dir/scripts/install-pdh-ha.sh" "$repo_dir" --build-only
@@ -243,6 +249,9 @@ else
         if (( clients_ok )); then
             mv -f "$bin_dir/pdh-data-client-linux-amd64.neu" "$bin_dir/pdh-data-client-linux-amd64"
             mv -f "$bin_dir/pdh-data-client-windows-amd64.exe.neu" "$bin_dir/pdh-data-client-windows-amd64.exe"
+        fi
+        if (( schoner_ok )); then
+            mv -f "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh-bildschirmschoner.scr"
         fi
         printf '%s\n' "$target" > "$bin_dir/.built-commit"
     fi

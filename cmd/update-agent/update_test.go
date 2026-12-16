@@ -550,6 +550,41 @@ func TestInstallScriptBuildsDataClient(t *testing.T) {
 	}
 }
 
+// Bildschirmschoner für Windows: eigener Schalter, nur der Bau ohne Laborschalter, vor dem Austausch von pdh,
+// Umbenennen nur bei Erfolg; Dockerfile und Makefile bauen ihn ebenfalls.
+func TestInstallScriptBuildsScreensaver(t *testing.T) {
+	s := readRepoFile(t, "../../install_update.sh")
+	for _, want := range []string{"./cmd/pdh-schoner", "-H windowsgui", "pdh-bildschirmschoner.scr.neu", "schoner_ok=1",
+		`|| { schoner_ok=0;`, "WARNUNG: Der Bildschirmschoner", `if (( schoner_ok )); then`,
+		`mv -f "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh-bildschirmschoner.scr"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("install_update.sh enthält %q nicht", want)
+		}
+	}
+	if strings.Contains(s, "schonerlabor") {
+		t.Error("install_update.sh baut den Laborschalter mit")
+	}
+	rm := strings.Index(s, `rm -f "$bin_dir/.built-commit"`)
+	build := strings.Index(s, "./cmd/pdh-schoner")
+	mv := strings.Index(s, `mv -f "$bin_dir/pdh.neu"`)
+	if rm < 0 || build < 0 || mv < 0 || rm > build || build > mv {
+		t.Errorf("Reihenfolge rm (%d) < Bau (%d) < mv pdh.neu (%d) stimmt nicht", rm, build, mv)
+	}
+	if !strings.Contains(s[rm:build], `"$bin_dir/pdh-bildschirmschoner.scr.neu"`) {
+		t.Error("das rm -f am Anfang nennt die .scr.neu nicht")
+	}
+	for _, f := range []string{"../../Dockerfile", "../../Makefile"} {
+		c := readRepoFile(t, f)
+		if !strings.Contains(c, "./cmd/pdh-schoner") || !strings.Contains(c, "-H windowsgui") || !strings.Contains(c, "pdh-bildschirmschoner.scr") ||
+			strings.Contains(c, "schonerlabor") {
+			t.Errorf("%s baut den Bildschirmschoner nicht richtig", f)
+		}
+	}
+	if d := readRepoFile(t, "../../Dockerfile"); !strings.Contains(d, "/out/clients/pdh-bildschirmschoner.scr") {
+		t.Error("Dockerfile legt den Bildschirmschoner nicht nach /out/clients")
+	}
+}
+
 func TestInstallScriptSetsGoEnv(t *testing.T) {
 	s := readRepoFile(t, "../../install_update.sh")
 	drBashSyntax(t, "install_update", s)

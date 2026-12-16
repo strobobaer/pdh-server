@@ -11,7 +11,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.buildCommit=${PDH_B
     && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/update-agent ./cmd/update-agent \
     && mkdir -p /out/clients \
     && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$(tr -d '[:space:]' < VERSION)" -o /out/clients/pdh-data-client-linux-amd64 ./cmd/pdh-data-client \
-    && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$(tr -d '[:space:]' < VERSION)" -o /out/clients/pdh-data-client-windows-amd64.exe ./cmd/pdh-data-client
+    && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$(tr -d '[:space:]' < VERSION)" -o /out/clients/pdh-data-client-windows-amd64.exe ./cmd/pdh-data-client \
+    && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -o /out/clients/pdh-bildschirmschoner.scr ./cmd/pdh-schoner
 
 FROM ubuntu:24.04 AS app
 LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later"
@@ -19,7 +20,7 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later"
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && apt-get install -y --no-install-recommends ca-certificates curl osslsigncode \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 pdh \
     && useradd --system --uid 10001 --gid pdh --home-dir /app --no-create-home pdh \
