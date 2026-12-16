@@ -60,12 +60,27 @@ CREATE TABLE IF NOT EXISTS screensaver_pc_codes (
 );
 CREATE INDEX IF NOT EXISTS idx_screensaver_pc_codes_profile ON screensaver_pc_codes (profile_id);
 
--- Signierte Fassungen des Programms (je Programmversion); die Datei liegt in der Datenbank, damit beide Server sie haben
+-- Vom PDH signierte Fassungen des Programms (je Programmversion); die Datei liegt in der Datenbank, damit beide
+-- Server sie haben. build_sha256 = Serverbau, aus dem signiert wurde; cert_sha256 = Fingerabdruck des
+-- Signaturzertifikats. Passt eins davon nicht mehr, wird neu signiert.
 CREATE TABLE IF NOT EXISTS screensaver_pc_programs (
-    version     TEXT PRIMARY KEY CHECK (version ~ '^[0-9]+\.[0-9]+\.[0-9]+$'),
-    sha256      TEXT NOT NULL,
-    size        BIGINT NOT NULL CHECK (size > 0 AND size <= 33554432),
-    data        BYTEA NOT NULL,
-    uploaded_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    version      TEXT PRIMARY KEY CHECK (version ~ '^[0-9]+\.[0-9]+\.[0-9]+$'),
+    sha256       TEXT NOT NULL,
+    size         BIGINT NOT NULL CHECK (size > 0 AND size <= 33554432),
+    data         BYTEA NOT NULL,
+    build_sha256 TEXT NOT NULL DEFAULT '',
+    cert_sha256  TEXT NOT NULL DEFAULT '',
+    timestamped  BOOLEAN NOT NULL DEFAULT false,
+    uploaded_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+    uploaded_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Einmal-Codes für den Download der Programmdatei per PowerShell-Befehl: 15 Minuten, genau einmal
+CREATE TABLE IF NOT EXISTS screensaver_pc_downloads (
+    code_sha256 TEXT PRIMARY KEY,
+    created_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at  TIMESTAMPTZ NOT NULL,
+    used_at     TIMESTAMPTZ,
+    CHECK (expires_at <= created_at + interval '15 minutes')
 );
