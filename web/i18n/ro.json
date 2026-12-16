@@ -4631,5 +4631,6 @@
  "Der Termin liegt außerhalb des Zeitplans. Ändere ihn im Reiter „Meilensteine“.": "Termenul este în afara planificării. Modificați-l în fila „Jaloane”.",
  "Diese Aufgabe gehört nicht zum Projekt.": "Această sarcină nu aparține proiectului.",
  "Dieser Meilenstein wird automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind. Stelle ihn sonst bei den verknüpften Aufgaben auf Handbetrieb um.": "Acest jalon se atinge automat când toate sarcinile legate sunt terminate. Altfel treceți-l pe manual la sarcinile legate.",
- "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.": "Prognoza poate fi schimbată doar la un jalon deschis."
+ "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.": "Prognoza poate fi schimbată doar la un jalon deschis.",
+ "Das geht nur bei einem offenen Meilenstein.": "Acest lucru este posibil doar la un jalon deschis."
 }

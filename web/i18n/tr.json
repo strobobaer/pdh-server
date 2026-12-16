@@ -4631,5 +4631,6 @@
  "Der Termin liegt außerhalb des Zeitplans. Ändere ihn im Reiter „Meilensteine“.": "Tarih zaman planının dışında. „Kilometre taşları” sekmesinde değiştirin.",
  "Diese Aufgabe gehört nicht zum Projekt.": "Bu görev projeye ait değil.",
  "Dieser Meilenstein wird automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind. Stelle ihn sonst bei den verknüpften Aufgaben auf Handbetrieb um.": "Bu kilometre taşına bağlı tüm görevler tamamlanınca otomatik ulaşılır. Aksi halde bağlı görevler bölümünden elle moda alın.",
- "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.": "Tahmin yalnızca açık bir kilometre taşında değiştirilebilir."
+ "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.": "Tahmin yalnızca açık bir kilometre taşında değiştirilebilir.",
+ "Das geht nur bei einem offenen Meilenstein.": "Bu yalnızca açık bir kilometre taşında yapılabilir."
 }

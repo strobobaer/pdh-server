@@ -292,6 +292,39 @@ func TestMilestoneForecastKeepsReached(t *testing.T) {
 	}
 }
 
+// „In Gefahr“ und „Nicht mehr in Gefahr“ überschreiben ein gleichzeitiges „erreicht“ nicht.
+func TestMilestoneForecastRiskOpenKeepReached(t *testing.T) {
+	p := newMsPlanEnv(t)
+	u := p.user("mprk", "mp2k"+p.sfx, false)
+	p.grant(u, "projects.view", "", true)
+	p.grant(u, "projects.edit", "", true)
+	p.warm()
+	pid := p.project(u, "Wettlauf Status")
+	for _, act := range []string{"risk", "open"} {
+		mid := p.milestone(pid, u, "Abnahme "+act)
+		base := "/projects/" + pid + "/milestones/" + mid + "/status"
+		p.do(p.h, u, http.MethodPost, base, url.Values{"act": {act}})
+		if st, _ := p.state(mid); st != map[string]string{"risk": msAtRisk, "open": msOpen}[act] {
+			t.Errorf("%s bei offenem Meilenstein: Status %q", act, st)
+		}
+		tx, err := p.pool.Begin(p.ctx)
+		p.must(err)
+		defer tx.Rollback(p.ctx)
+		_, err = tx.Exec(p.ctx, `UPDATE project_milestones SET status = 'reached', reached_date = CURRENT_DATE WHERE id = $1::uuid`, mid)
+		p.must(err)
+		done := make(chan string, 1)
+		go func() {
+			done <- p.do(p.h, u, http.MethodPost, base, url.Values{"act": {act}}).Body.String()
+		}()
+		time.Sleep(500 * time.Millisecond)
+		p.must(tx.Commit(p.ctx))
+		if body := <-done; !strings.Contains(body, "nur bei einem offenen Meilenstein") {
+			t.Errorf("%s: keine Ablehnung", act)
+		}
+		p.want(mid, msReached, act+" nach gleichzeitigem Erreichen")
+	}
+}
+
 // Zwei Aufgaben werden gleichzeitig erledigt: die zweite Transaktion wartet auf den Meilenstein und
 // sieht danach die erste.
 func TestMilestoneAutoConcurrent(t *testing.T) {

@@ -4631,5 +4631,6 @@
  "Der Termin liegt außerhalb des Zeitplans. Ändere ihn im Reiter „Meilensteine“.": "Терминот е надвор од временскиот план. Променете го во картичката „Пресвртници“.",
  "Diese Aufgabe gehört nicht zum Projekt.": "Оваа задача не припаѓа на проектот.",
  "Dieser Meilenstein wird automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind. Stelle ihn sonst bei den verknüpften Aufgaben auf Handbetrieb um.": "Оваа пресвртница се постигнува автоматски кога сите поврзани задачи се завршени. Инаку префрлете ја на рачно кај поврзаните задачи.",
- "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.": "Прогнозата може да се менува само кај отворена пресвртница."
+ "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.": "Прогнозата може да се менува само кај отворена пресвртница.",
+ "Das geht nur bei einem offenen Meilenstein.": "Ова е можно само кај отворена пресвртница."
 }

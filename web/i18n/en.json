@@ -4631,5 +4631,6 @@
  "Der Termin liegt außerhalb des Zeitplans. Ändere ihn im Reiter „Meilensteine“.": "The date is outside the schedule. Change it in the “Milestones” tab.",
  "Diese Aufgabe gehört nicht zum Projekt.": "This task does not belong to the project.",
  "Dieser Meilenstein wird automatisch erreicht, wenn alle verknüpften Aufgaben erledigt sind. Stelle ihn sonst bei den verknüpften Aufgaben auf Handbetrieb um.": "This milestone is reached automatically when all linked tasks are done. Otherwise switch it to manual under the linked tasks.",
- "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.": "The forecast can only be changed for an open milestone."
+ "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.": "The forecast can only be changed for an open milestone.",
+ "Das geht nur bei einem offenen Meilenstein.": "This only works for an open milestone."
 }

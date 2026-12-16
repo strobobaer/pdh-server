@@ -709,18 +709,27 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	if act == "reach" || act == "drop" {
 		forecast = m.ForecastISO
 	}
-	if act == "forecast" {
-		// nur die Prognose und nur solange offen: ein gleichzeitig von der Datenbank gesetztes
-		// „erreicht“ (Migration 357) darf nicht überschrieben werden
-		tag, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET forecast_date = NULLIF($3, '')::date, updated_at = now()
-			WHERE id = $1::uuid AND project_id = $2::uuid AND reached_date IS NULL AND status NOT IN ('reached', 'dropped')`, mid, id, forecast)
+	if act == "forecast" || act == "risk" || act == "open" {
+		// nur solange offen und ohne Erreichtdatum: ein gleichzeitig von der Datenbank gesetztes
+		// „erreicht“ (Migration 357) darf nicht überschrieben werden. „forecast“ lässt den Status stehen.
+		newStatus := status
+		if act == "forecast" {
+			newStatus = ""
+		}
+		tag, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = COALESCE(NULLIF($3, ''), status),
+				forecast_date = NULLIF($4, '')::date, updated_at = now()
+			WHERE id = $1::uuid AND project_id = $2::uuid AND reached_date IS NULL AND status NOT IN ('reached', 'dropped')`, mid, id, newStatus, forecast)
 		if err != nil {
-			componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein prognose")
+			componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("meilenstein status")
 			h.msReply(w, r, id, database.UserError(err).Error(), false)
 			return
 		}
 		if tag.RowsAffected() == 0 {
-			h.msReply(w, r, id, "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern.", false)
+			refused := "Das geht nur bei einem offenen Meilenstein."
+			if act == "forecast" {
+				refused = "Die Prognose lässt sich nur bei einem offenen Meilenstein ändern."
+			}
+			h.msReply(w, r, id, refused, false)
 			return
 		}
 	} else if _, err := h.db.Exec(r.Context(), `UPDATE project_milestones SET status = $3, reached_date = NULLIF($4, '')::date,
