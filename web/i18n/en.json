@@ -4532,5 +4532,15 @@
  "Höchstzahl erreicht": "Maximum reached",
  "Weitere Person hinzufügen …": "Add another person …",
  "Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.": "The person in charge keeps the overview, assignees do the work. The first person is the main assignee.",
- "Keine Gruppe": "No group"
+ "Keine Gruppe": "No group",
+ "Abteilungen wählen": "Choose departments",
+ "Alle meine Abteilungen": "All my departments",
+ "Nichts angekreuzt = alle": "Nothing ticked = all",
+ "Nichts angekreuzt = Alle meine Abteilungen": "Nothing ticked = all my departments",
+ "Abteilungen": "Departments",
+ "Urlaub & Abwesenheit": "Vacation & absence",
+ "Abwesend": "Absent",
+ "auch ohne Einteilung": "also without assignment",
+ "(halber Tag)": "(half day)",
+ "(beantragt)": "(requested)"
 }

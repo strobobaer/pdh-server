@@ -10,6 +10,27 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.206] – 2026-12-16
+
+### Neu
+
+- Im Schichtplan wählst du oben eine oder mehrere Abteilungen; PDH merkt sich die Wahl und kreuzt sie auch beim PDF an.
+- Unter den Schichten zeigt der Schichtplan die Zeile „Urlaub & Abwesenheit“, auch für Personen ohne Einteilung; Eingeteilte, die fehlen, sind am Namen gekennzeichnet.
+
+### Geändert
+
+- Im Schichtplan-PDF ist Urlaub grün und schraffiert und damit auch im Schwarzweißdruck erkennbar; über schmalen Spalten steht das Datum mit Monat.
+
+### Behoben
+
+- Beim Besetzen eines Feldes werden ausgeblendete Personen (andere Abteilung oder Gruppe) nicht mehr aus der Schicht oder dem Dienst entfernt.
+- Wer Urlaub und keine Einteilung hat, fehlt nicht mehr im PDF, wenn ein Schichtmodell oder Plan gewählt ist.
+
+### Sicherheit
+
+- Der Schichtplan zeigt nur noch Personen aus Abteilungen, für die du den Planer ansehen darfst.
+- Urlaub wird im Schichtplan und im PDF für alle, die ihn sehen dürfen, als „Urlaub“ bezeichnet; andere Gründe bleiben wie bisher geschützt.
+
 ## [0.82.204] – 2026-12-16
 
 ### Neu

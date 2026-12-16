@@ -4532,5 +4532,15 @@
  "Höchstzahl erreicht": "Numărul maxim a fost atins",
  "Weitere Person hinzufügen …": "Adaugă încă o persoană …",
  "Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.": "Responsabilul păstrează imaginea de ansamblu, persoanele atribuite fac munca. Prima persoană este principală.",
- "Keine Gruppe": "Fără grup"
+ "Keine Gruppe": "Fără grup",
+ "Abteilungen wählen": "Alege departamentele",
+ "Alle meine Abteilungen": "Toate departamentele mele",
+ "Nichts angekreuzt = alle": "Nimic bifat = toate",
+ "Nichts angekreuzt = Alle meine Abteilungen": "Nimic bifat = toate departamentele mele",
+ "Abteilungen": "Departamente",
+ "Urlaub & Abwesenheit": "Concediu și absențe",
+ "Abwesend": "Absenți",
+ "auch ohne Einteilung": "și fără repartizare",
+ "(halber Tag)": "(jumătate de zi)",
+ "(beantragt)": "(solicitat)"
 }

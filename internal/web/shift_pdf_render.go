@@ -44,6 +44,7 @@ func (c sfColor) light(f float64) sfColor {
 type sfLegendItem struct {
 	text  string
 	color string // "" = ohne Farbfeld
+	hatch bool
 	x     float64
 	line  int
 }
@@ -81,7 +82,7 @@ func (s *shiftSheet) legendLayout() ([]sfLegendItem, int) {
 		items = append(items, sfLegendItem{text: l.Code + " = " + l.Text, color: l.Color})
 	}
 	for _, l := range s.d.Absences {
-		items = append(items, sfLegendItem{text: l.Code + " = " + l.Text, color: "#94A3B8"})
+		items = append(items, sfLegendItem{text: l.Code + " = " + l.Text, color: l.Color, hatch: l.Color == shiftPDFAbsenceColor["vacation"]})
 	}
 	if s.d.HasPending {
 		items = append(items, sfLegendItem{text: "? = " + tr(lang, "beantragt, noch nicht genehmigt")})
@@ -111,7 +112,7 @@ func (s *shiftSheet) legendLayout() ([]sfLegendItem, int) {
 			if x > 0 && x+w > s.w {
 				x, line = 0, line+1
 			}
-			out = append(out, sfLegendItem{text: part, color: it.color, x: x, line: line})
+			out = append(out, sfLegendItem{text: part, color: it.color, hatch: it.hatch && it.color != "", x: x, line: line})
 			x += w
 			it.color = "" // Farbfeld nur vor der ersten Zeile
 			sw = 0
@@ -224,6 +225,9 @@ func renderShiftPDF(d *shiftPDFDoc) ([]byte, error) {
 				s.SetFillColor(c.r, c.g, c.b)
 				s.SetDrawColor(130, 130, 130)
 				s.Rect(x, ly+0.7, 3.2, 2.8, "FD")
+				if it.hatch {
+					s.hatch(x, ly+0.7, 3.2, 2.8)
+				}
 				x += 4.5
 			}
 			s.font("", 7.5)
@@ -281,11 +285,19 @@ func (s *shiftSheet) dayHead() {
 		s.CellFormat(s.col, 3.6, s.fit(shortWeekday(lang, day.Date.Weekday()), s.col-0.4), "", 0, "C", false, 0, "")
 		s.font("B", size)
 		s.SetXY(x, y+4.2)
-		label := day.Date.Format("02.01.")
-		if s.col < 8.5 {
+		// Datum mit Monat, notfalls etwas kleiner; nur in ganz schmalen Spalten der Tag allein
+		label, ds := day.Date.Format("02.01."), size
+		s.SetCellMargin(0)
+		for ds > 5.5 && s.GetStringWidth(label) > s.col-0.3 {
+			ds -= 0.25
+			s.font("B", ds)
+		}
+		if s.GetStringWidth(label) > s.col-0.3 {
 			label = day.Date.Format("2.")
+			s.font("B", size)
 		}
 		s.CellFormat(s.col, 3.8, label, "", 0, "C", false, 0, "")
+		s.SetCellMargin(1)
 		s.font("", 6)
 		s.SetTextColor(100, 100, 100)
 		s.SetXY(x, y+8.3)
@@ -427,8 +439,14 @@ func (s *shiftSheet) row(row shiftPDFRow, name []string, h float64) {
 				style = "FD"
 				s.SetDashPattern([]float64{0.8, 0.6}, 0)
 			}
+			if e.Hatch && style == "F" {
+				style = "FD"
+			}
 			s.Rect(x+0.4, ey, s.col-0.8, eh-0.4, style)
 			s.SetDashPattern([]float64{}, 0)
+			if e.Hatch {
+				s.hatch(x+0.4, ey, s.col-0.8, eh-0.4)
+			}
 			code := e.Code
 			if e.Draft {
 				code += "*"
@@ -438,6 +456,15 @@ func (s *shiftSheet) row(row shiftPDFRow, name []string, h float64) {
 			}
 			s.font("B", size)
 			s.SetCellMargin(0)
+			if e.Full != "" {
+				full := e.Full
+				if e.Pending {
+					full += "?"
+				}
+				if s.GetStringWidth(full) <= s.col-1.6 {
+					code = full
+				}
+			}
 			s.SetXY(x+0.5, ey)
 			s.CellFormat(s.col-1, sfEntry-0.4, s.fit(code, s.col-1.2), "", 0, "C", false, 0, "")
 			if s.times && e.Time != "" {
@@ -452,6 +479,18 @@ func (s *shiftSheet) row(row shiftPDFRow, name []string, h float64) {
 	}
 	s.weekLines(y, h)
 	s.SetXY(sfMargin, y+h)
+}
+
+// hatch: dünne schräge Linien – Urlaub bleibt auch im Schwarzweißdruck von den Schichten unterscheidbar.
+func (s *shiftSheet) hatch(x, y, w, h float64) {
+	s.ClipRect(x, y, w, h, false)
+	s.SetDrawColor(110, 110, 110)
+	s.SetLineWidth(0.1)
+	for at := x - h; at < x+w; at += 2.2 {
+		s.Line(at, y+h, at+h, y)
+	}
+	s.ClipEnd()
+	s.SetLineWidth(0.2)
 }
 
 // phones: Telefonnummern der Sonderdienste (nur Dienstarten mit „Telefon anzeigen“).

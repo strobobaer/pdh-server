@@ -4532,5 +4532,15 @@
  "Höchstzahl erreicht": "En fazla sayıya ulaşıldı",
  "Weitere Person hinzufügen …": "Başka kişi ekle …",
  "Verantwortlich behält den Überblick, Zuständige machen die Arbeit. Die erste Person ist hauptzuständig.": "Sorumlu genel bakışı korur, görevliler işi yapar. İlk kişi ana görevlidir.",
- "Keine Gruppe": "Grup yok"
+ "Keine Gruppe": "Grup yok",
+ "Abteilungen wählen": "Bölümleri seç",
+ "Alle meine Abteilungen": "Tüm bölümlerim",
+ "Nichts angekreuzt = alle": "İşaret yoksa = tümü",
+ "Nichts angekreuzt = Alle meine Abteilungen": "İşaret yoksa = tüm bölümlerim",
+ "Abteilungen": "Bölümler",
+ "Urlaub & Abwesenheit": "İzin ve devamsızlık",
+ "Abwesend": "Yok olanlar",
+ "auch ohne Einteilung": "atama olmasa da",
+ "(halber Tag)": "(yarım gün)",
+ "(beantragt)": "(talep edildi)"
 }

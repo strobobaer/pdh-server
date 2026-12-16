@@ -6,8 +6,9 @@ package web
 //
 // Rechte: shifts.view. Anders als die Planer-Seite hält das PDF die Abteilungsebene des Rechts ein:
 // gedruckt werden nur Personen aus Abteilungen, in denen die Person das Recht hat (ohne Abteilung nur,
-// wenn es überall gilt). Abwesenheitsgründe wie im Planer: nur mit „Abwesenheitsgrund aller sehen“ bzw.
-// „genehmigen“ (in der Abteilung der betroffenen Person) und für sich selbst, sonst „abwesend“.
+// wenn es überall gilt). Abwesenheiten wie im Planer: Urlaub heißt für alle „Urlaub“, andere Gründe nur
+// mit „Abwesenheitsgrund aller sehen“ bzw. „genehmigen“ (in der Abteilung der betroffenen Person) und
+// für sich selbst, sonst „abwesend“.
 // Entwürfe wie im Planer nur für Planende. Notizen der Einteilung werden nicht gedruckt.
 
 import (
@@ -28,9 +29,10 @@ const (
 
 // shiftPDFQuery: geprüfte Angaben der Anfrage.
 type shiftPDFQuery struct {
-	From, To                 time.Time
-	Dept, Group, Plan, Model string // "" = alle
-	A3                       bool
+	From, To           time.Time
+	Depts              []string // leer = alle erlaubten
+	Group, Plan, Model string   // "" = alle
+	A3                 bool
 }
 
 type shiftPDFDay struct {
@@ -51,7 +53,9 @@ type shiftPDFEntry struct {
 	Kind           shiftPDFKind
 	Code, Time     string // Kürzel und Uhrzeit („06–14“)
 	Color          string
+	Full           string // ausgeschriebene Bezeichnung, wenn die Spalte breit genug ist
 	Draft, Pending bool
+	Hatch          bool // Urlaub: schraffiert, auch in Schwarzweiß erkennbar
 }
 
 type shiftPDFRow struct {
@@ -177,12 +181,24 @@ func shiftPDFParse(r *http.Request) (q shiftPDFQuery, ok bool) {
 	for _, f := range []struct {
 		dst *string
 		key string
-	}{{&q.Dept, "dept"}, {&q.Group, "group"}, {&q.Plan, "plan"}, {&q.Model, "model"}} {
+	}{{&q.Group, "group"}, {&q.Plan, "plan"}, {&q.Model, "model"}} {
 		s := strings.ToLower(strings.TrimSpace(v.Get(f.key)))
 		if s != "" && !bareUUIDRe.MatchString(s) {
 			return q, false
 		}
 		*f.dst = s
+	}
+	seen := map[string]bool{}
+	for _, s := range v["dept"] {
+		s = strings.ToLower(strings.TrimSpace(s))
+		if s == "" || seen[s] {
+			continue
+		}
+		if !bareUUIDRe.MatchString(s) || len(q.Depts) >= 200 {
+			return q, false
+		}
+		seen[s] = true
+		q.Depts = append(q.Depts, s)
 	}
 	switch v.Get("format") {
 	case "", "a4":
@@ -199,7 +215,7 @@ var (
 	errShiftPDFNotFound  = errors.New("Abteilung, Plan oder Auswahl nicht gefunden.")
 )
 
-// PlannerShiftPDF: GET /planner/pdf?from=&span=&dept=&group=&plan=&model=&format=a4|a3
+// PlannerShiftPDF: GET /planner/pdf?from=&span=&dept=(mehrfach)&group=&plan=&model=&format=a4|a3
 func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	u := getUser(r)
@@ -251,6 +267,9 @@ type shiftPDFPerson struct {
 
 var shiftPDFAbsenceCode = map[string]string{"vacation": "Url", "sick": "Kr", "training": "Schul", "other": "Sonst"}
 
+// Farben wie im Teamkalender des Planers; „other“ auch für Gründe, die nicht sichtbar sind.
+var shiftPDFAbsenceColor = map[string]string{"vacation": "#10B981", "sick": "#EF4444", "training": "#6366F1", "other": "#94A3B8"}
+
 // loadShiftPDF lädt den Ausdruck im Rahmen der Rechte der angemeldeten Person.
 func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, error) {
 	ctx := r.Context()
@@ -287,13 +306,21 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 		}
 		return s, rows.Err()
 	}
-	if q.Dept != "" {
-		if d.Dept, err = lookup(`SELECT name FROM departments WHERE id = $1::uuid`, q.Dept); err != nil {
+	var deptNames []string
+	for _, id := range q.Depts {
+		name, err := lookup(`SELECT name FROM departments WHERE id = $1::uuid`, id)
+		if err != nil {
 			return nil, err
 		}
-		if !all && !h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), shiftPDFPerm, []string{q.Dept}) {
+		if !all && !h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), shiftPDFPerm, []string{id}) {
 			return nil, errShiftPDFForbidden
 		}
+		deptNames = append(deptNames, name)
+	}
+	d.Dept = strings.Join(deptNames, ", ")
+	wanted := q.Depts
+	if wanted == nil {
+		wanted = []string{}
 	}
 	if q.Group != "" {
 		if d.Group, err = lookup(`SELECT name FROM user_groups WHERE id = $1::uuid`, q.Group); err != nil {
@@ -327,9 +354,9 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 		FROM users u LEFT JOIN departments dp ON dp.id = u.department_id
 		WHERE u.id <> $1::uuid AND NOT u.is_system_user AND NOT u.is_bot
 		  AND ($2::boolean OR u.department_id = ANY($3::uuid[]))
-		  AND ($4::text = '' OR u.department_id = NULLIF($4::text, '')::uuid)
+		  AND (cardinality($4::uuid[]) = 0 OR u.department_id = ANY($4::uuid[]))
 		  AND ($5::text = '' OR EXISTS (SELECT 1 FROM user_group_members gm WHERE gm.user_id = u.id AND gm.group_id = NULLIF($5::text, '')::uuid))`,
-		pdhSystemUserID, all, depts, q.Dept, q.Group)
+		pdhSystemUserID, all, depts, wanted, q.Group)
 	if err != nil {
 		return nil, err
 	}
@@ -395,8 +422,32 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// Mit Plan oder Schichtmodell: nur Personen, die dort eingeteilt sind.
+	// Mit Plan oder Schichtmodell: nur Personen, die dort eingeteilt sind – und wer im Zeitraum
+	// Urlaub hat und gar nicht eingeteilt ist (sonst fehlte der Urlaub auf dem Ausdruck).
 	if q.Plan != "" || q.Model != "" {
+		rows, err = h.db.Query(ctx, `SELECT DISTINCT a.user_id::text FROM absences a
+			WHERE a.type = 'vacation' AND a.status IN ('approved', 'pending') AND a.start_date <= $2::date AND a.end_date >= $1::date
+			  AND a.user_id = ANY($3::uuid[])
+			  AND NOT EXISTS (SELECT 1 FROM shift_assignments sa LEFT JOIN shift_plans sp ON sp.id = sa.plan_id
+			       WHERE sa.user_id = a.user_id AND sa.date BETWEEN $1::date AND $2::date
+			         AND ($4::boolean OR sa.plan_id IS NULL OR sp.status = 'published'))`, q.From, q.To, ids, planner)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var uid string
+			if err := rows.Scan(&uid); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if p := people[uid]; p != nil {
+				p.planned = true
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 		ids = ids[:0]
 		for id, p := range people {
 			if !p.planned {
@@ -446,20 +497,8 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 	}
 
 	// Abwesenheiten
-	cache := map[string]bool{}
-	viewAll := func(dept string) bool {
-		if v, ok := cache[dept]; ok {
-			return v
-		}
-		var list []string
-		if dept != "" {
-			list = []string{dept}
-		}
-		v := h.canAbsenceViewAll(r) && (h.hasPermIn(r, "absences.view_all", list) || h.hasPermIn(r, "absences.approve", list))
-		cache[dept] = v
-		return v
-	}
-	rows, err = h.db.Query(ctx, `SELECT user_id::text, type::text, status::text, start_date::text, end_date::text FROM absences
+	allowed := h.absenceReason(r)
+	rows, err = h.db.Query(ctx, `SELECT user_id::text, type::text, status::text, start_date::text, end_date::text, half_start, half_end FROM absences
 		WHERE status IN ('approved', 'pending') AND start_date <= $2::date AND end_date >= $1::date AND user_id = ANY($3::uuid[])
 		ORDER BY start_date, id`, q.From, q.To, ids)
 	if err != nil {
@@ -467,7 +506,8 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 	}
 	for rows.Next() {
 		var uid, typ, status, a, b string
-		if err := rows.Scan(&uid, &typ, &status, &a, &b); err != nil {
+		var halfStart, halfEnd bool
+		if err := rows.Scan(&uid, &typ, &status, &a, &b, &halfStart, &halfEnd); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -475,18 +515,22 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 		if p == nil {
 			continue
 		}
-		code, text := tr(lang, "abw"), tr(lang, "abwesend")
-		if uid == u.ID || viewAll(p.dept) {
+		code, text, color, hatch := tr(lang, "abw"), tr(lang, "abwesend"), shiftPDFAbsenceColor["other"], false
+		if typ == "vacation" || uid == u.ID || allowed(p.dept) {
 			if c, ok := shiftPDFAbsenceCode[typ]; ok {
-				code, text = tr(lang, c), tr(lang, absenceTypeLabels[typ])
+				code, text, color, hatch = tr(lang, c), tr(lang, absenceTypeLabels[typ]), shiftPDFAbsenceColor[typ], typ == "vacation"
 			}
 		}
 		pending := status == "pending"
 		d.HasPending = d.HasPending || pending
-		legend(&d.Absences, shiftPDFLegend{Code: code, Text: text})
+		legend(&d.Absences, shiftPDFLegend{Code: code, Text: text, Color: color})
 		for _, day := range d.Days {
 			if k := day.Date.Format(dayISO); k >= a && k <= b {
-				p.row.Cells[k] = append(p.row.Cells[k], shiftPDFEntry{Kind: shiftPDFAbsence, Code: code, Pending: pending})
+				e := shiftPDFEntry{Kind: shiftPDFAbsence, Code: code, Full: text, Color: color, Hatch: hatch, Pending: pending}
+				if (halfStart && k == a) || (halfEnd && k == b) {
+					e.Code, e.Full = e.Code+" ½", e.Full+" ½"
+				}
+				p.row.Cells[k] = append(p.row.Cells[k], e)
 			}
 		}
 	}
@@ -524,7 +568,7 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 		if p.dept != last {
 			last = p.dept
 			g := shiftPDFGroup{}
-			if q.Dept == "" {
+			if len(q.Depts) != 1 {
 				if g.Title = p.deptName; g.Title == "" {
 					g.Title = noDept
 				}

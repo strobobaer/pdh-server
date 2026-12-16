@@ -195,7 +195,7 @@ func (h *Handler) fillDutyWeek(r *http.Request, d *PlannerData, start time.Time)
 			continue
 		}
 		i, ok := idx[tid]
-		if !ok || ((d.Dept != "" || d.Group != "") && !inList[uid]) {
+		if !ok || (d.plannerFiltered() && !inList[uid]) {
 			continue
 		}
 		col := int(mustDate(date).Sub(start).Hours()/24 + 0.5)
@@ -389,8 +389,8 @@ func (h *Handler) PlannerGridFillWeb(w http.ResponseWriter, r *http.Request) {
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "added": added, "skipped": skipped})
 }
 
-// PlannerDutyCellWeb: POST /planner/duties/cell – JSON {date, duty_id, user_ids[]}
-// setzt die Besetzung eines Dienst-Feldes.
+// PlannerDutyCellWeb: POST /planner/duties/cell – JSON {date, duty_id, user_ids[], before[]}
+// setzt die Besetzung eines Dienst-Feldes („before“ wie bei PlannerCellWeb).
 func (h *Handler) PlannerDutyCellWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.hasPerm(r, permDuties) {
 		completionJSON(w, http.StatusForbidden, map[string]any{"error": "Keine Berechtigung für Sonderdienste."})
@@ -400,6 +400,7 @@ func (h *Handler) PlannerDutyCellWeb(w http.ResponseWriter, r *http.Request) {
 		Date    string   `json:"date"`
 		DutyID  string   `json:"duty_id"`
 		UserIDs []string `json:"user_ids"`
+		Before  []string `json:"before"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "ungültige Daten"})
@@ -419,8 +420,8 @@ func (h *Handler) PlannerDutyCellWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	by := getUser(r).ID
-	if _, err := h.db.Exec(ctx, `DELETE FROM duty_assignments WHERE duty_type_id = $1::uuid AND date = $2::date AND NOT (user_id::text = ANY($3))`,
-		t.ID, day, keys(want)); err != nil {
+	if _, err := h.db.Exec(ctx, `DELETE FROM duty_assignments WHERE duty_type_id = $1::uuid AND date = $2::date AND NOT (user_id::text = ANY($3))
+		AND ($4::boolean OR user_id::text = ANY($5))`, t.ID, day, keys(want), in.Before == nil, in.Before); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": friendlyDBError(err)})
 		return
 	}

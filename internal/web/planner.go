@@ -85,6 +85,13 @@ type plannerPerson struct {
 	Draft           bool   // aus einem unveröffentlichten Plan
 	Note            string // Notiz an der Zuweisung
 	Phone           string // Sonderdienst mit „Telefon anzeigen“
+	Away            string // an dem Tag abwesend („Urlaub“, …)
+}
+
+// plannerAway: eine Abwesenheit in der Zeile „Urlaub & Abwesenheit“.
+type plannerAway struct {
+	Name, Label, Type string // Type leer = Grund nicht sichtbar
+	Pending, Half     bool
 }
 
 type plannerCell struct {
@@ -105,6 +112,7 @@ type plannerModel struct {
 
 type plannerUser struct {
 	ID, Name, Dept string
+	DeptID         string
 }
 
 // plannerDayInfo: wer an einem Tag wo eingeteilt oder abwesend ist (für die Auswahl).
@@ -157,7 +165,7 @@ func (h *Handler) plannerShifts(ctx context.Context, modelID string) []plannerSh
 
 // plannerUsers: aktive Mitarbeiter (optional nach Abteilung / Gruppe gefiltert).
 func (h *Handler) plannerUsers(ctx context.Context, dept, group string) []plannerUser {
-	rows, err := h.db.Query(ctx, `SELECT u.id::text, TRIM(u.first_name || ' ' || u.last_name), COALESCE(d.name, '')
+	rows, err := h.db.Query(ctx, `SELECT u.id::text, TRIM(u.first_name || ' ' || u.last_name), COALESCE(d.name, ''), COALESCE(u.department_id::text, '')
 		FROM users u LEFT JOIN departments d ON d.id = u.department_id
 		WHERE u.active AND u.id <> $3::uuid
 		  AND ($1 = '' OR u.department_id::text = $1)
@@ -171,7 +179,7 @@ func (h *Handler) plannerUsers(ctx context.Context, dept, group string) []planne
 	var out []plannerUser
 	for rows.Next() {
 		var u plannerUser
-		if rows.Scan(&u.ID, &u.Name, &u.Dept) == nil {
+		if rows.Scan(&u.ID, &u.Name, &u.Dept, &u.DeptID) == nil {
 			out = append(out, u)
 		}
 	}
@@ -207,8 +215,14 @@ type PlannerData struct {
 	Rows                               []plannerRow
 	Users                              []plannerUser
 	DayInfo                            map[string]plannerDayInfo
-	Depts, Groups                      []partnerOption
-	Dept, Group                        string
+	Groups                             []partnerOption
+	Group                              string
+	DeptIDs                            []string        // gewählte Abteilungen (leer = alle erlaubten)
+	DeptSel                            map[string]bool // dieselben, für die Häkchen
+	DeptLabel                          string          // Namen der gewählten Abteilungen
+	Away                               [][]plannerAway // je Tag; nil = in der Woche niemand abwesend
+	restrict                           bool            // nur die Abteilungen in allowed
+	allowed                            map[string]bool
 	DraftCount                         int
 	DutyRows                           []plannerDutyRow // Sonderdienste (planner_duties.go)
 	CanDuties                          bool
@@ -247,8 +261,9 @@ func (h *Handler) PlannerPage(w http.ResponseWriter, r *http.Request) {
 	}
 	switch d.Tab {
 	case "shifts":
-		h.fillShiftWeek(r, &d)
 		d.PDF = h.shiftPDFChoicesFor(r)
+		h.plannerDeptScope(r, &d)
+		h.fillShiftWeek(r, &d)
 	case "absences":
 		d.Abs = h.absenceTab(r)
 	case "maintenance":
@@ -258,6 +273,57 @@ func (h *Handler) PlannerPage(w http.ResponseWriter, r *http.Request) {
 	}
 	h.render(w, "planner", d)
 }
+
+// plannerDeptScope: welche Abteilungen die Planer-Seite zeigt. Nur solche, in
+// denen die Person shifts.view hat (wie beim PDF); innerhalb davon nach Wahl.
+// Die Wahl („deptsel“ = Formular abgeschickt) wird je Person gemerkt.
+func (h *Handler) plannerDeptScope(r *http.Request, d *PlannerData) {
+	u := getUser(r)
+	if h.rbac == nil || u == nil {
+		return
+	}
+	ctx := r.Context()
+	all, ids, err := h.shiftPDFDepts(ctx, u.ID, string(u.Role))
+	if err != nil {
+		componentLog("planer").Warn().Err(err).Msg("abteilungen fuer den planer")
+		all, ids = false, nil // lieber nichts zeigen als zu viel
+	}
+	q := r.URL.Query()
+	want := q["dept"]
+	chosen := q.Get("deptsel") != ""
+	if !chosen && len(want) == 0 {
+		want = strings.Split(h.userPref(ctx, u.ID, "planner_depts"), ",")
+	}
+	offered := map[string]string{}
+	for _, o := range d.PDF.Depts {
+		offered[o.Value] = o.Label
+	}
+	d.DeptSel = map[string]bool{}
+	var names []string
+	for _, id := range want {
+		if name, ok := offered[id]; ok && !d.DeptSel[id] {
+			d.DeptSel[id] = true
+			d.DeptIDs = append(d.DeptIDs, id)
+			names = append(names, name)
+		}
+	}
+	d.DeptLabel = strings.Join(names, ", ")
+	if chosen {
+		h.setUserPref(ctx, u.ID, "planner_depts", strings.Join(d.DeptIDs, ","))
+	}
+	switch {
+	case len(d.DeptIDs) > 0:
+		d.restrict, d.allowed = true, d.DeptSel
+	case !all:
+		d.restrict, d.allowed = true, map[string]bool{}
+		for _, id := range ids {
+			d.allowed[id] = true
+		}
+	}
+}
+
+// plannerFiltered: zeigt die Seite nur einen Teil der Personen?
+func (d *PlannerData) plannerFiltered() bool { return d.restrict || d.Group != "" }
 
 func (h *Handler) fillShiftWeek(r *http.Request, d *PlannerData) {
 	ctx := r.Context()
@@ -297,13 +363,24 @@ func (h *Handler) fillShiftWeek(r *http.Request, d *PlannerData) {
 	if q.Get("model") != "" && found {
 		h.setUserPref(ctx, getUser(r).ID, "planner_model", d.ModelID)
 	}
-	d.Dept, d.Group = q.Get("dept"), q.Get("group")
-	d.Depts, d.Groups = h.plannerDeptOptions(ctx), h.plannerGroupOptions(ctx)
-	d.Users = h.plannerUsers(ctx, d.Dept, d.Group)
+	d.Group = q.Get("group")
+	d.Groups = h.plannerGroupOptions(ctx)
+	users := h.plannerUsers(ctx, "", d.Group)
+	if d.restrict {
+		kept := users[:0]
+		for _, u := range users {
+			if d.allowed[u.DeptID] {
+				kept = append(kept, u)
+			}
+		}
+		users = kept
+	}
+	d.Users = users
 	inList := map[string]bool{}
 	for _, u := range d.Users {
 		inList[u.ID] = true
 	}
+	filtered := d.plannerFiltered()
 
 	shifts := h.plannerShifts(ctx, d.ModelID)
 	idx := map[string]int{}
@@ -335,11 +412,14 @@ func (h *Handler) fillShiftWeek(r *http.Request, d *PlannerData) {
 			if rows.Scan(&uid, &sid, &date, &note, &short, &name, &draft) != nil {
 				continue
 			}
+			if filtered && !inList[uid] {
+				continue
+			}
 			if info, ok := d.DayInfo[date]; ok {
 				info.Shift[uid], info.ShiftID[uid] = short, sid
 			}
 			i, ok := idx[sid]
-			if !ok || (len(inList) > 0 && !inList[uid] && (d.Dept != "" || d.Group != "")) {
+			if !ok {
 				continue
 			}
 			col := int(mustDate(date).Sub(start).Hours()/24 + 0.5)
@@ -361,30 +441,119 @@ func (h *Handler) fillShiftWeek(r *http.Request, d *PlannerData) {
 		}
 	}
 	h.fillDutyWeek(r, d, start)
-	// Abwesenheiten der Woche (genehmigt und beantragt)
-	viewAll := d.CanViewAll
-	if arows, err := h.db.Query(ctx, `SELECT user_id::text, type::text, status::text, start_date, end_date FROM absences
-		WHERE status IN ('approved', 'pending') AND start_date <= $2 AND end_date >= $1`, start, end); err == nil {
-		for arows.Next() {
-			var uid, typ, st string
-			var a, b time.Time
-			if arows.Scan(&uid, &typ, &st, &a, &b) != nil {
+	h.fillAwayWeek(r, d, start, filtered, inList)
+}
+
+// absenceReason: darf die angemeldete Person den Grund einer Abwesenheit von
+// Personen der Abteilung sehen? (Urlaub braucht das im Schichtplan nicht.)
+func (h *Handler) absenceReason(r *http.Request) func(dept string) bool {
+	general := h.canAbsenceViewAll(r)
+	cache := map[string]bool{}
+	return func(dept string) bool {
+		if v, ok := cache[dept]; ok {
+			return v
+		}
+		var list []string
+		if dept != "" {
+			list = []string{dept}
+		}
+		v := general && (h.hasPermIn(r, "absences.view_all", list) || h.hasPermIn(r, "absences.approve", list))
+		cache[dept] = v
+		return v
+	}
+}
+
+// fillAwayWeek: Abwesenheiten der Woche (genehmigt und beantragt). Urlaub heißt
+// im Schichtplan für alle „Urlaub“, andere Gründe nur mit Recht, sonst „abwesend“.
+func (h *Handler) fillAwayWeek(r *http.Request, d *PlannerData, start time.Time, filtered bool, inList map[string]bool) {
+	ctx := r.Context()
+	me := ""
+	if u := getUser(r); u != nil {
+		me = u.ID
+	}
+	deptOf := map[string]string{}
+	for _, u := range d.Users {
+		deptOf[u.ID] = u.DeptID
+	}
+	allowed := h.absenceReason(r)
+	away := map[string]*[7]*plannerAway{}
+	rows, err := h.db.Query(ctx, `SELECT user_id::text, type::text, status::text, start_date::text, end_date::text, half_start, half_end FROM absences
+		WHERE status IN ('approved', 'pending') AND start_date <= $2 AND end_date >= $1 ORDER BY (status = 'approved'), start_date`, start, start.AddDate(0, 0, 6))
+	if err != nil {
+		componentLog("planer").Warn().Err(err).Msg("abwesenheiten laden")
+		d.Error = friendlyDBError(err)
+		return
+	}
+	for rows.Next() {
+		var uid, typ, st, a, b string
+		var halfStart, halfEnd bool
+		if rows.Scan(&uid, &typ, &st, &a, &b, &halfStart, &halfEnd) != nil {
+			continue
+		}
+		if filtered && !inList[uid] {
+			continue
+		}
+		e := plannerAway{Label: "abwesend", Pending: st == "pending"}
+		if typ == "vacation" || uid == me || allowed(deptOf[uid]) {
+			e.Label, e.Type = absenceTypeLabels[typ], typ
+		}
+		label := e.Label
+		if e.Pending {
+			label += " (beantragt)"
+		}
+		for col, day := range d.Days {
+			if day.Date < a || day.Date > b {
 				continue
 			}
-			label := "abwesend"
-			if viewAll || uid == getUser(r).ID {
-				label = absenceTypeLabels[typ]
+			c := e
+			c.Half = (halfStart && day.Date == a) || (halfEnd && day.Date == b)
+			if away[uid] == nil {
+				away[uid] = &[7]*plannerAway{}
 			}
-			if st == "pending" {
-				label += " (beantragt)"
-			}
-			for t := a; !t.After(b); t = t.AddDate(0, 0, 1) {
-				if info, ok := d.DayInfo[t.Format(dayISO)]; ok {
-					info.Absent[uid] = label
-				}
+			away[uid][col] = &c
+			d.DayInfo[day.Date].Absent[uid] = label
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		componentLog("planer").Warn().Err(err).Msg("abwesenheiten laden")
+		d.Error = friendlyDBError(err)
+	}
+
+	// Zeile „Urlaub & Abwesenheit“: auch Personen ohne Einteilung, in der Reihenfolge der Namen
+	for _, u := range d.Users {
+		days := away[u.ID]
+		if days == nil {
+			continue
+		}
+		if d.Away == nil {
+			d.Away = make([][]plannerAway, 7)
+		}
+		for col, e := range days {
+			if e != nil {
+				c := *e
+				c.Name = u.Name
+				d.Away[col] = append(d.Away[col], c)
 			}
 		}
-		arows.Close()
+	}
+	// Eingeteilte, die fehlen, an ihrem Namen kennzeichnen
+	mark := func(col int, c *plannerCell) {
+		for i := range c.People {
+			if days := away[c.People[i].ID]; days != nil && days[col] != nil {
+				c.People[i].Away = days[col].Label
+			}
+		}
+	}
+	for i := range d.Rows {
+		for col := range d.Rows[i].Cells {
+			mark(col, &d.Rows[i].Cells[col])
+		}
+	}
+	for i := range d.DutyRows {
+		for col := range d.DutyRows[i].Cells {
+			mark(col, &d.DutyRows[i].Cells[col])
+		}
 	}
 }
 
@@ -429,9 +598,11 @@ func (h *Handler) setUserPref(ctx context.Context, uid, key, value string) {
 	}
 }
 
-// PlannerCellWeb: POST /planner/shifts/cell – JSON {date, shift_id, user_ids[]}
+// PlannerCellWeb: POST /planner/shifts/cell – JSON {date, shift_id, user_ids[], before[]}
 // setzt die Besetzung eines Feldes: Ausgewählte kommen in diese Schicht
 // (wechseln ggf. aus einer anderen), Abgewählte werden aus ihr entfernt.
+// „before“ = was die Seite in dem Feld gezeigt hat: Nur diese können entfernt
+// werden, ausgeblendete Abteilungen und Gruppen bleiben eingeteilt.
 func (h *Handler) PlannerCellWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canShiftPlan(r) {
 		completionJSON(w, http.StatusForbidden, map[string]any{"error": "Keine Berechtigung zum Einteilen."})
@@ -441,6 +612,7 @@ func (h *Handler) PlannerCellWeb(w http.ResponseWriter, r *http.Request) {
 		Date    string   `json:"date"`
 		ShiftID string   `json:"shift_id"`
 		UserIDs []string `json:"user_ids"`
+		Before  []string `json:"before"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "ungültige Daten"})
@@ -466,8 +638,8 @@ func (h *Handler) PlannerCellWeb(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	// bisher in diesem Feld
 	var removed int
-	tag, err := tx.Exec(ctx, `DELETE FROM shift_assignments WHERE date = $1::date AND shift_id = $2::uuid AND NOT (user_id::text = ANY($3))`,
-		in.Date, in.ShiftID, keys(want))
+	tag, err := tx.Exec(ctx, `DELETE FROM shift_assignments WHERE date = $1::date AND shift_id = $2::uuid AND NOT (user_id::text = ANY($3))
+		AND ($4::boolean OR user_id::text = ANY($5))`, in.Date, in.ShiftID, keys(want), in.Before == nil, in.Before)
 	if err == nil {
 		removed = int(tag.RowsAffected())
 		for u := range want {
