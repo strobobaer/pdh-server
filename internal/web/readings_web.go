@@ -34,7 +34,8 @@ func (h *Handler) mayEnterReadings(r *http.Request, infraID string) bool {
 }
 
 func (h *Handler) maySeeReadings(r *http.Request, infraID string) bool {
-	return bareUUIDRe.MatchString(infraID) && h.canViewInfra(r) && h.hasPermRec(r, "infrastructure.view", "infrastructure", infraID)
+	return bareUUIDRe.MatchString(infraID) && h.canViewInfra(r) && h.hasPermRec(r, "infrastructure.view", "infrastructure", infraID) &&
+		!h.constructionSight(r).Locked(strings.ToLower(infraID)) // auch /maintenance/measure-fields?infra=
 }
 
 // infraReadingsTab: Die Anlage hat Messgrößen (Reiter „Messwerte“).
