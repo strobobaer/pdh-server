@@ -13,8 +13,10 @@
       <div class="pms-row" role="group" aria-label="{{.Name}}">
         <span class="pms-name"><a href="{{.URL}}">{{.Name}}</a></span>
         {{if .HasBar}}<span class="pms-bar" style="left:{{.BarLeft}}%;width:{{.BarWidth}}%" title="{{.Name}} · {{.Range}}"></span>{{end}}
+        {{if .Before}}<a class="pms-edge pms-edge-l{{if .MissedBefore}} has-missed{{end}}" href="{{.URL}}?tab=milestones" title="{{t "Meilensteine vor dem gezeigten Zeitraum – als Marken am linken Rand"}}">◄ {{t "%d früher" .Before}}</a>{{end}}
+        {{if .After}}<a class="pms-edge pms-edge-r" href="{{.URL}}?tab=milestones" title="{{t "Meilensteine nach dem gezeigten Zeitraum – als Marken am rechten Rand"}}">{{t "%d später" .After}} ►</a>{{end}}
         {{range .Marks}}
-        <button type="button" class="pms-ms s-{{.State}}" style="left:{{.Pct}}%" data-pms-mark aria-haspopup="dialog" aria-expanded="false"
+        <button type="button" class="pms-ms s-{{.State}}{{if .Edge}} is-edge{{end}}" style="left:{{.Pct}}%" data-pms-mark aria-haspopup="dialog" aria-expanded="false"
                 aria-label="{{.Name}}: {{.StateLabel}}, {{t "geplant"}} {{.Planned}}"
                 data-name="{{.Name}}" data-phase="{{.Phase}}" data-state="{{.StateLabel}}" data-planned="{{.Planned}}" data-forecast="{{.Forecast}}"
                 data-reached="{{.Reached}}" data-delta="{{.Delta}}" data-resp="{{.Responsible}}" data-tasks="{{.Tasks}}" data-url="{{.URL}}"></button>
@@ -25,7 +27,7 @@
     </div>
   </div>
   <ul class="pms-list" aria-label="{{t "Meilensteine als Liste"}}">
-    {{range .Rows}}{{$row := .}}{{range .Marks}}<li><span class="ms-dia ms-{{.State}}" aria-hidden="true"></span><a href="{{.URL}}">{{.Name}}</a> <span class="ms-dates">{{$row.Name}} · {{.Planned}}{{if .Forecast}} → {{.Forecast}}{{end}}</span> <span class="badge ms-badge-{{.State}}">{{.StateLabel}}</span></li>{{end}}{{range .Outside}}<li><span class="ms-dia ms-{{.State}}" aria-hidden="true"></span><a href="{{.URL}}">{{.Name}}</a> <span class="ms-dates">{{$row.Name}} · {{.Planned}}</span> <span class="badge ms-badge-{{.State}}">{{.StateLabel}}</span></li>{{end}}{{end}}
+    {{range .Rows}}{{$row := .}}{{range .Marks}}<li><span class="ms-dia ms-{{.State}}" aria-hidden="true"></span><a href="{{.URL}}">{{.Name}}</a> <span class="ms-dates">{{$row.Name}} · {{.Planned}}{{if .Forecast}} → {{.Forecast}}{{end}}</span> <span class="badge ms-badge-{{.State}}">{{.StateLabel}}</span></li>{{end}}{{end}}
   </ul>
   <div class="pms-legend" aria-hidden="true">
     <span><i class="ms-dia ms-open"></i> {{t "Offen"}}</span><span><i class="ms-dia ms-at_risk"></i> {{t "In Gefahr"}}</span>

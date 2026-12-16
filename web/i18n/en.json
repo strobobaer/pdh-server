@@ -4329,5 +4329,8 @@
  "Sep": "Sep",
  "Okt": "Oct",
  "Nov": "Nov",
- "Dez": "Dec"
+ "Dez": "Dec",
+ "%d früher": "%d earlier",
+ "Meilensteine vor dem gezeigten Zeitraum – als Marken am linken Rand": "Milestones before the period shown – as marks on the left edge",
+ "Meilensteine nach dem gezeigten Zeitraum – als Marken am rechten Rand": "Milestones after the period shown – as marks on the right edge"
 }

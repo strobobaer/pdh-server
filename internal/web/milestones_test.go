@@ -2,6 +2,11 @@ package web
 
 import (
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -64,6 +69,68 @@ func TestMilestoneGateRules(t *testing.T) {
 		_, perm, refType, _, ok := matchGate(http.MethodPost, path)
 		if !ok || perm != want || refType != "project" {
 			t.Errorf("POST %s: Regel gefunden=%v, Recht %q (%s), erwartet %q", path, ok, perm, refType, want)
+		}
+	}
+}
+
+// Ablauf des Info-Fensters (Maus, Tastatur, Berührung) – Logik in pdh-mstl.js, geprüft mit Node.
+func TestMstlScriptBehaviour(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-mstl.js")
+	if out, err := exec.Command(node, filepath.Join("testdata", "mstl_logic.js"), js).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+// Wächter: Jeder Schreibweg der Meilensteine geht durch msWriteGate (Spiegel, Wartung, Sicht) und prüft
+// danach selbst das Bearbeiten-Recht (oder, beim Status, die Verantwortung); jeder Lesweg durch msReadGate.
+// Jede POST-Route unter /milestones hat eine Rechte-Regel oder ist ausdrücklich der Status-Weg.
+func TestMilestoneHandlersGuarded(t *testing.T) {
+	b, err := os.ReadFile("milestones.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	body := func(name string) string {
+		i := strings.Index(src, "func (h *Handler) "+name+"(")
+		if i < 0 {
+			t.Fatalf("%s fehlt", name)
+		}
+		rest := src[i+10:]
+		if j := strings.Index(rest, "\nfunc "); j >= 0 {
+			rest = rest[:j]
+		}
+		return rest
+	}
+	for name, right := range map[string]string{
+		"MilestoneCreateWeb": "mayEditMilestones(", "MilestoneUpdateWeb": "mayEditMilestones(", "MilestoneMoveWeb": "mayEditMilestones(",
+		"MilestoneStatusWeb": "mayEditMilestones(", "MilestoneDeleteWeb": "mayAdminMilestones(",
+	} {
+		fb := body(name)
+		if !strings.Contains(fb, "h.msWriteGate(w, r, ") || !strings.Contains(fb, right) {
+			t.Errorf("%s: ohne msWriteGate oder %s", name, right)
+		}
+	}
+	for _, name := range []string{"MilestonesPaneWeb", "MilestoneBriefWeb"} {
+		if !strings.Contains(body(name), "h.msReadGate(w, r, ") {
+			t.Errorf("%s: ohne msReadGate", name)
+		}
+	}
+	h, err := os.ReadFile("handler.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := regexp.MustCompile(`r\.Post\("(/projects/\{id\}/milestones[^"]*)"`).FindAllStringSubmatch(string(h), -1)
+	if len(routes) != 5 {
+		t.Fatalf("%d Schreibrouten der Meilensteine statt 5", len(routes))
+	}
+	for _, m := range routes {
+		path := strings.NewReplacer("{id}", "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "{mid}", "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c").Replace(m[1])
+		if _, _, _, _, ok := matchGate(http.MethodPost, path); !ok && !strings.HasSuffix(path, "/status") {
+			t.Errorf("POST %s hat keine Rechte-Regel", m[1])
 		}
 	}
 }

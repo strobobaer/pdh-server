@@ -4329,5 +4329,8 @@
  "Sep": "Eyl",
  "Okt": "Eki",
  "Nov": "Kas",
- "Dez": "Ara"
+ "Dez": "Ara",
+ "%d früher": "%d daha erken",
+ "Meilensteine vor dem gezeigten Zeitraum – als Marken am linken Rand": "Gösterilen dönemden önceki kilometre taşları – sol kenarda işaretler olarak",
+ "Meilensteine nach dem gezeigten Zeitraum – als Marken am rechten Rand": "Gösterilen dönemden sonraki kilometre taşları – sağ kenarda işaretler olarak"
 }

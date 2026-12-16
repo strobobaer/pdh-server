@@ -61,6 +61,7 @@ type tlMark struct {
 	Tasks                              string // „4 von 6“
 	Pct                                float64
 	NoLabel                            bool
+	Edge                               string // "l" = vor dem Zeitraum, "r" = nach dem Zeitraum (an den Rand geklemmt)
 	URL                                string
 }
 
@@ -69,7 +70,8 @@ type tlRow struct {
 	HasBar                       bool
 	BarLeft, BarWidth            float64
 	Marks                        []tlMark
-	Outside                      []tlMark // Meilensteine außerhalb des Zeitraums (nur in der Liste)
+	Before, After                int      // Meilensteine vor bzw. nach dem Zeitraum (als Randmarken geklemmt)
+	MissedBefore                 bool     // unter den früheren ist ein verpasster
 }
 
 // timelineView: Daten des Widgets (Vorlage dw-body, Art project_timeline).
@@ -150,7 +152,7 @@ func loadProjectTimeline(h *Handler, ctx context.Context, uid string, inst Widge
 			picked[p] = true
 		}
 	}
-	var projects []ProjectView
+	var cand []ProjectView
 	for _, p := range set.shown {
 		switch {
 		case len(picked) > 0 || mine:
@@ -160,13 +162,10 @@ func loadProjectTimeline(h *Handler, ctx context.Context, uid string, inst Widge
 		case p.Status == "completed":
 			continue // ohne ausdrückliche Wahl nur offene Projekte
 		}
-		if !h.canViewRec(r, "project", p.ID) { // dieselbe Regel wie die Projektseite (auch Bau-Sperre)
-			continue
-		}
-		projects = append(projects, p)
+		cand = append(cand, p)
 	}
 	// nächster Endtermin zuerst, ohne Termin ans Ende
-	slices.SortStableFunc(projects, func(a, b ProjectView) int {
+	slices.SortStableFunc(cand, func(a, b ProjectView) int {
 		if (a.EndDateISO == "") != (b.EndDateISO == "") {
 			if a.EndDateISO == "" {
 				return 1
@@ -175,8 +174,17 @@ func loadProjectTimeline(h *Handler, ctx context.Context, uid string, inst Widge
 		}
 		return strings.Compare(a.EndDateISO, b.EndDateISO)
 	})
-	if len(projects) > timelineMaxProjects {
-		projects, view.Cut = projects[:timelineMaxProjects], true
+	// Sichtprüfung (auch Bau-Sperre) erst nach dem Sortieren und nur, bis das 13. sichtbare Projekt gefunden ist
+	var projects []ProjectView
+	for _, p := range cand {
+		if !h.canViewRec(r, "project", p.ID) { // dieselbe Regel wie die Projektseite
+			continue
+		}
+		if len(projects) == timelineMaxProjects {
+			view.Cut = true
+			break
+		}
+		projects = append(projects, p)
 	}
 	ids := make([]string, len(projects))
 	for i, p := range projects {
@@ -238,17 +246,28 @@ func loadProjectTimeline(h *Handler, ctx context.Context, uid string, inst Widge
 				day = m.ReachedISO
 			}
 			d, ok := parseISODay(day)
-			if !ok || d.Before(from) || !d.Before(to) {
-				row.Outside = append(row.Outside, mk)
-				continue
+			switch {
+			case !ok || d.Before(from): // vor dem Zeitraum: an den linken Rand geklemmt, nie unsichtbar
+				mk.Edge, mk.NoLabel = "l", true
+				mk.Pct = 1 + math.Min(float64(row.Before), 8)*2.5
+				row.Before++
+				row.MissedBefore = row.MissedBefore || m.State == msMissed
+			case !d.Before(to): // nach dem Zeitraum: an den rechten Rand
+				mk.Edge, mk.NoLabel = "r", true
+				mk.Pct = 99 - math.Min(float64(row.After), 8)*2.5
+				row.After++
+			default:
+				mk.Pct = timelinePct(d, from, to)
 			}
-			mk.Pct = timelinePct(d, from, to)
 			row.Marks = append(row.Marks, mk)
 			view.MarkCount++
 		}
 		slices.SortStableFunc(row.Marks, func(a, b tlMark) int { return int(a.Pct*100) - int(b.Pct*100) })
 		lastLabel := -100.0
 		for i := range row.Marks { // Beschriftungen nicht übereinander setzen
+			if row.Marks[i].Edge != "" {
+				continue
+			}
 			if row.Marks[i].Pct-lastLabel < 11 {
 				row.Marks[i].NoLabel = true
 			} else {

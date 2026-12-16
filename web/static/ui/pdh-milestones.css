@@ -50,7 +50,7 @@
 .pms-tick{position:absolute;top:0;transform:translateX(-50%);font-size:var(--fs-xs);color:var(--muted);white-space:nowrap}
 .pms-tick::after{content:"";position:absolute;left:50%;top:18px;height:var(--pms-h,200px);border-left:1px solid var(--border);opacity:.5}
 .pms-row{position:relative;height:56px;margin-top:var(--sp-1)}
-.pms-name{position:absolute;left:0;top:0;font-size:var(--fs-xs);font-weight:600;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;z-index:1}
+.pms-name{position:absolute;left:0;top:0;font-size:var(--fs-xs);font-weight:600;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;z-index:1}
 .pms-name a{color:var(--text);text-decoration:none}
 .pms-name a:hover,.pms-name a:focus-visible{text-decoration:underline}
 .pms-bar{position:absolute;top:22px;height:8px;border-radius:var(--r-s);background:var(--info-soft);border:1px solid var(--info);box-sizing:border-box}
@@ -60,6 +60,16 @@
 .pms-ms.s-at_risk::before{border-color:var(--warn);background:var(--warn-soft)}
 .pms-ms.s-missed::before{border-color:var(--err);background:var(--err-soft)}
 .pms-ms.s-dropped::before{border-style:dashed}
+/* Form zusätzlich zur Farbe: Haken bei erreicht, Ausrufezeichen bei verpasst */
+.pms-ms.s-reached::after,.pms-ms.s-missed::after,.ms-dia.ms-reached::after,.ms-dia.ms-missed::after{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;line-height:1;pointer-events:none}
+.pms-ms.s-reached::after,.ms-dia.ms-reached::after{content:"\2713";color:var(--bg2)}
+.pms-ms.s-missed::after,.ms-dia.ms-missed::after{content:"!";color:var(--err)}
+.ms-dia{position:relative}
+.ms-dia.ms-reached::after,.ms-dia.ms-missed::after{transform:rotate(-45deg);font-size:9px}
+.pms-ms.is-edge{opacity:.9}
+.pms-edge{position:absolute;top:38px;font-size:var(--fs-xs);color:var(--muted);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-s);padding:0 var(--sp-1);white-space:nowrap;cursor:help;z-index:2}
+.pms-edge-l{left:0}.pms-edge-r{right:0}
+.pms-edge.has-missed{color:var(--err);border-color:var(--err)}
 .pms-ms:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-s)}
 .pms-lbl{position:absolute;top:38px;transform:translateX(-50%);font-size:var(--fs-xs);color:var(--muted);white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .pms-today{position:absolute;top:20px;bottom:0;width:0;border-left:2px solid var(--accent);z-index:1;pointer-events:none}
@@ -79,7 +89,7 @@
 .pms-none{color:var(--muted);padding:var(--sp-3);text-align:center}
 /* Handy: Zeitstrahl bleibt verschiebbar, darunter die Liste als lesbarer Rückfall */
 @media (max-width:520px){.pms-list{display:flex}.pms-scroll,.pms-legend{display:none}}
-@media (forced-colors:active){.pms-ms::before,.ms-dia{border-color:CanvasText;background:Canvas}.pms-ms.s-reached::before,.ms-reached .ms-dia{background:Highlight;border-color:Highlight}.pms-bar{border-color:CanvasText;background:transparent}.pms-today{border-color:Highlight}}
+@media (forced-colors:active){.pms-ms::before,.ms-dia{border-color:CanvasText;background:Canvas}.pms-ms.s-reached::before,.ms-reached .ms-dia{background:Highlight;border-color:Highlight}.pms-bar{border-color:CanvasText;background:transparent}.pms-today{border-color:Highlight}.pms-ms.s-reached::after,.ms-dia.ms-reached::after{color:HighlightText}.pms-ms.s-missed::after,.ms-dia.ms-missed::after{color:CanvasText}.pms-edge{border-color:CanvasText}}
 .pms-pop-head{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--sp-2)}
 .pms-pop-x{background:none;border:0;color:var(--muted);font-size:var(--fs-md);cursor:pointer;padding:0 var(--sp-1);line-height:1}
 .pms-pop-row{display:flex;gap:var(--sp-2)}

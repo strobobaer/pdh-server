@@ -4329,5 +4329,8 @@
  "Sep": "сеп",
  "Okt": "окт",
  "Nov": "ное",
- "Dez": "дек"
+ "Dez": "дек",
+ "%d früher": "%d порано",
+ "Meilensteine vor dem gezeigten Zeitraum – als Marken am linken Rand": "Пресвртници пред прикажаниот период – како ознаки на левиот раб",
+ "Meilensteine nach dem gezeigten Zeitraum – als Marken am rechten Rand": "Пресвртници по прикажаниот период – како ознаки на десниот раб"
 }

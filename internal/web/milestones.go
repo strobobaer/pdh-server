@@ -349,10 +349,11 @@ func (h *Handler) MilestonesPaneWeb(w http.ResponseWriter, r *http.Request) {
 // (Beschreibung, Historie).
 func (h *Handler) MilestoneBriefWeb(w http.ResponseWriter, r *http.Request) {
 	id, mid := chi.URLParam(r, "id"), chi.URLParam(r, "mid")
-	if !h.msReadGate(w, r, id) || !bareUUIDRe.MatchString(mid) {
-		if bareUUIDRe.MatchString(id) {
-			http.NotFound(w, r)
-		}
+	if !h.msReadGate(w, r, id) {
+		return
+	}
+	if !bareUUIDRe.MatchString(mid) {
+		http.NotFound(w, r)
 		return
 	}
 	var owner string
@@ -591,6 +592,10 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	act := r.FormValue("act")
+	if m.Stored == msDropped && !edit { // ein entfallener Meilenstein bleibt Sache der Projektbearbeitung
+		h.msReply(w, r, id, "„Entfällt“ setzt, wer das Projekt bearbeiten darf.", false)
+		return
+	}
 	if (act == "drop" || act == "restore") && !edit {
 		h.msReply(w, r, id, "„Entfällt“ setzt, wer das Projekt bearbeiten darf.", false)
 		return
@@ -646,7 +651,7 @@ func (h *Handler) MilestoneStatusWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, database.UserError(err).Error(), false)
 		return
 	}
-	h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: "+msg, "status", m.State, status, u.ID)
+	h.msHistory(r.Context(), id, mid, "„"+m.Name+"“: "+msg, "status", m.Stored, status, u.ID)
 	h.msReply(w, r, id, "Gespeichert.", true)
 }
 
@@ -730,6 +735,7 @@ func (h *Handler) MilestoneDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		h.msReply(w, r, id, database.UserError(err).Error(), false)
 		return
 	}
+	_, _ = h.db.Exec(r.Context(), `DELETE FROM record_history WHERE ref_type = 'milestone' AND ref_id = $1`, mid)
 	h.addHistory(r.Context(), "project", id, "update", "milestone", m.Name, "", "Meilenstein „"+m.Name+"“ gelöscht", getUser(r).ID)
 	h.msReply(w, r, id, "Meilenstein gelöscht.", true)
 }
