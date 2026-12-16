@@ -117,6 +117,36 @@ func TestWizardVorgSeiteListeDetail(t *testing.T) {
 	}
 }
 
+// Angeboten wird nur, was der Server annimmt (0.82.208): „Fertig melden“ nur bei laufenden Vorgängen aller Arten.
+func TestWizardVorgFertigNurLaufend(t *testing.T) {
+	x := newLsEnv(t, true)
+	x.pdhEnv.card(x.card)
+	ids := map[string]string{"fault": x.fault, "ticket": x.ticket, "task": x.task, "maintenance": x.maint}
+	for typ, id := range ids {
+		fn := "vorgaenge"
+		if typ == "maintenance" {
+			fn = "wartung"
+		}
+		k := vorgMustKind(typ)
+		for status, want := range map[string]bool{"pending": false, "open": false, "in_progress": true} {
+			if typ == "fault" && status == "open" {
+				status = "detected"
+			}
+			x.e.exec(`UPDATE `+k.Table+` SET status = '`+status+`' WHERE id = $1::uuid`, id)
+			d := vorgWizData(t, x.req("GET", "/terminal/assistent/"+fn, nil, x.devCookie, nil))
+			it := vorgFind(d.Vorg.Items, id)
+			if it == nil || !it.CanAct || it.CanDone != want {
+				t.Errorf("%s %s: %+v", typ, status, it)
+			}
+			var det map[string]any
+			rec := x.req("GET", "/terminal/assistent/"+fn+"/detail?sel="+typ+":"+id, nil, x.devCookie, nil)
+			if json.Unmarshal(rec.Body.Bytes(), &det) != nil || det["canDone"] != want {
+				t.Errorf("%s %s detail: %d %s", typ, status, rec.Code, rec.Body.String())
+			}
+		}
+	}
+}
+
 func TestWizardVorgSchreibenJSON(t *testing.T) {
 	x := newLsEnv(t, true)
 	post := func(path string, f url.Values) *httptest.ResponseRecorder {

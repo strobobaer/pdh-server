@@ -133,9 +133,10 @@ func (h *Handler) terminalLeisteFill(r *http.Request, p *terminalPage, uid strin
 }
 
 // leisteRights: darf der Eintrag bearbeitet bzw. fertig gemeldet werden (Rechte wie bei den Vorgängen)?
+// Fertig melden nimmt der Server nur für laufende Vorgänge an (terminalVorgBeendenCore).
 func (h *Handler) leisteRights(r *http.Request, act vorgActor, readOnly bool, k vorgKind, it *vorgItem) {
 	it.CanAct = !readOnly && h.vorgCan(r, act, k.EditPerm, *it)
-	it.CanDone = it.CanAct && h.vorgCan(r, act, completionKinds[k.Type].DonePerm, *it)
+	it.CanDone = it.CanAct && it.Started() && h.vorgCan(r, act, completionKinds[k.Type].DonePerm, *it)
 }
 
 // leisteSelect lädt den geöffneten Vorgang samt Beschreibung; Fehler setzen nur den Hinweis.
