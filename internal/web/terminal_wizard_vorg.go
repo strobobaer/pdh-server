@@ -54,6 +54,8 @@ type terminalVorgWizData struct {
 	Person   string                   `json:"person"`
 	More     int                      `json:"more,omitempty"` // nicht gezeigte offene Vorgänge
 	Sel      string                   `json:"sel,omitempty"`  // vorgewählter Vorgang (?sel=art:id)
+	Miss     bool                     `json:"miss,omitempty"` // ?sel= nannte einen Vorgang, der nicht (mehr) in der Liste steht
+	Act      string                   `json:"act,omitempty"`  // vorgewählte Aktion aus der Vorgangsleiste (?act=start|ergaenzen|fertig)
 	PDH      bool                     `json:"pdh,omitempty"`  // „In PDH öffnen“ (nur Wartungen, nur mit Karte)
 }
 
@@ -162,9 +164,13 @@ func (h *Handler) terminalVorgFill(r *http.Request, p terminalPage, uid string, 
 		return
 	}
 	if sel := r.URL.Query().Get("sel"); sel != "" {
+		v.Miss = true
 		for _, it := range v.Items {
 			if it.Sel == sel {
-				v.Sel = sel
+				v.Sel, v.Miss = sel, false
+				if act := r.URL.Query().Get("act"); act == "start" || act == "ergaenzen" || act == "fertig" {
+					v.Act = act
+				}
 			}
 		}
 	}

@@ -108,26 +108,19 @@ func (h *Handler) terminalPlanDepts(ctx context.Context, uid string) ([]terminal
 	return out, rows.Err()
 }
 
-// TerminalSchichtplanPage: GET /terminal/schichtplan[?abt=<Abteilung>][&woche=naechste][&plan=<Plan>|alle]
-func (h *Handler) TerminalSchichtplanPage(w http.ResponseWriter, r *http.Request) {
-	p, uid, ok := h.terminalSetupGate(w, r, "schichtplan")
-	if !ok {
-		return
-	}
+// terminalPlanBuild lädt die Daten der Seite und des Assistenten (?abt, ?woche, ?plan): fremde Abteilung = forbidden,
+// keine Abteilung mit Recht = Denied.
+func (h *Handler) terminalPlanBuild(r *http.Request, uid string) (pl terminalPlan, forbidden bool, err error) {
 	depts, err := h.terminalPlanDepts(r.Context(), uid)
 	if err != nil {
-		componentLog("terminal").Error().Err(err).Msg("schichtplan-abteilungen")
-		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
-		return
+		return pl, false, err
 	}
-	pl := terminalPlan{Next: r.URL.Query().Get("woche") == "naechste"}
+	pl = terminalPlan{Next: r.URL.Query().Get("woche") == "naechste"}
 	pl.PlanReq = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("plan")))
 	pl.DefaultPlan = h.terminalShiftPlan(r.Context(), uid)
 	if len(depts) == 0 {
 		pl.Denied = true
-		p.Plan = pl
-		h.renderTerminal(w, p)
-		return
+		return pl, false, nil
 	}
 	sel := r.URL.Query().Get("abt")
 	if sel == "" {
@@ -141,13 +134,29 @@ func (h *Handler) TerminalSchichtplanPage(w http.ResponseWriter, r *http.Request
 		}
 	}
 	if !found { // fremde Abteilung: nichts ausliefern
-		http.Error(w, "Diese Abteilung gehört nicht zu diesem Terminal.", http.StatusForbidden)
-		return
+		return pl, true, nil
 	}
 	pl.Depts, pl.Dept = depts, sel
 	if err := h.terminalPlanFill(r.Context(), &pl); err != nil {
+		return pl, false, err
+	}
+	return pl, false, nil
+}
+
+// TerminalSchichtplanPage: GET /terminal/schichtplan[?abt=<Abteilung>][&woche=naechste][&plan=<Plan>|alle]
+func (h *Handler) TerminalSchichtplanPage(w http.ResponseWriter, r *http.Request) {
+	p, uid, ok := h.terminalSetupGate(w, r, "schichtplan")
+	if !ok {
+		return
+	}
+	pl, forbidden, err := h.terminalPlanBuild(r, uid)
+	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("schichtplan laden")
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
+	if forbidden {
+		http.Error(w, "Diese Abteilung gehört nicht zu diesem Terminal.", http.StatusForbidden)
 		return
 	}
 	p.Plan = pl

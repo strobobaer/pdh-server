@@ -82,7 +82,7 @@ func TestZeitSchalterStandardAus(t *testing.T) {
 	if rec := z.req("GET", "/terminal/zeit", nil, z.devCookie, nil); rec.Code != 200 {
 		t.Fatalf("eingeschaltet: %d %s", rec.Code, rec.Body.String())
 	}
-	if b := z.req("GET", "/terminal/neu", nil, z.devCookie, nil).Body.String(); !strings.Contains(b, `href="/terminal/zeit"`) {
+	if b := z.req("GET", "/terminal/neu", nil, z.devCookie, nil).Body.String(); !strings.Contains(b, `href="/terminal/assistent/zeit"`) {
 		t.Error("Kachel fehlt")
 	}
 }

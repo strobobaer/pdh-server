@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.199] – 2026-12-16
+
+### Geändert
+- Am Anlagenterminal öffnen die Kacheln Zeiterfassung, HMI und Schichtplan jetzt im Assistenten-Bildschirm: eine Frage je Schritt, große Tasten, kein Scrollen.
+- Die Zeiterfassung am Terminal bucht Kommen, Gehen und Pause mit einem Tipp; die Frage „Macht jemand weiter?“ erscheint im Assistenten.
+- Der Schichtplan am Terminal zeigt Abteilung, Plan und Woche als Reiter ohne Neuladen und blättert nach Personen und Tagen.
+- Die HMI-Ansicht am Terminal schließt mit „Schließen“ zur Startseite.
+- Die Vorgangsleiste auf der Startseite führt Zeilen und Tasten direkt in den Assistenten „Vorgänge“ bzw. „Wartung“ mit gewähltem Vorgang und gewählter Aktion; die alten Seiten bleiben als Rückweg.
+
 ## [0.82.198] – 2026-12-15
 
 ### Geändert
