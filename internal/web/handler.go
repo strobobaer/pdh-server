@@ -1614,6 +1614,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/core/settings/microsoft", h.MicrosoftAdminPage)
 	r.Get("/core/settings/drives", h.DrivesPage)
 	r.Get("/core/costcenters", h.CostCentersPage)
+	r.Get("/admin/stammdaten", h.MasterDataPage)                         // Stammdaten zusammenführen (masterdata_web.go)
+	r.Post("/admin/stammdaten/{art}/zusammenfuehren", h.MasterDataMerge) // Dubletten zusammenführen
+	r.Post("/stammdaten/neu/{art}", h.MasterDataAdd)                     // aus Auswahlfeld und Menüband (pdh-masterdata.js)
 	r.Post("/core/costcenters", h.CostCenterSaveWeb)
 	r.Post("/core/costcenters/activities", h.CostActivitySaveWeb)
 	r.Post("/core/costcenters/activities/{id}", h.CostActivitySaveWeb)

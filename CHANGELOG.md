@@ -10,6 +10,26 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.224] – 2026-12-17
+
+### Neu
+- Neue Seite „Stammdaten zusammenführen“ (Verwaltung): doppelt angelegte Hersteller, Lieferanten oder Kostenstellen werden vorgeschlagen und nach Vorschau und Bestätigung zu einem Eintrag zusammengeführt; alle Anlagen, Ersatzteile, Bestellungen, Vorgänge und Buchungen zeigen danach auf den behaltenen Eintrag, ein Protokoll hält fest, wer wann was zusammengeführt hat.
+- Im Menüband steht auf den Seiten mit solchen Auswahlfeldern die Gruppe „Stammdaten“ mit „Hersteller/Lieferant hinzufügen“ und „Kostenstelle hinzufügen“; ohne das passende Recht sind die Tasten grau und nennen den Grund.
+
+### Geändert
+- Hersteller, Lieferanten und Kostenstellen gibt es nur noch einmal: Der Hersteller an Anlagen, Ersatzteilen und IT-Geräten ist immer ein Eintrag aus „Hersteller & Lieferanten“; frühere Freitexte wurden beim Update einem vorhandenen Eintrag zugeordnet oder als neuer Hersteller angelegt, abweichende alte Texte bleiben gesichert.
+- Benennst du einen Hersteller um, ändert sich der Name an allen Anlagen, Ersatzteilen und IT-Geräten mit.
+- Das „+“ neben den Auswahlfeldern öffnet überall dasselbe Fenster und nimmt einen vorhandenen Eintrag mit gleichem Namen (bei Kostenstellen auch gleicher Nummer), statt eine Dublette anzulegen.
+- Lieferanten-Auswahl in Rahmenverträgen, Bestellungen, Lieferschein-Scans und Kanban sowie die Hersteller-Auswahl am Messmittel nutzen dieselbe Auswahl mit „+“.
+- Alte Freitexte „Kostenstelle“ an Anlagen und externe Firmen an Vorgängen wurden beim Update mit dem passenden Eintrag verknüpft, wenn er eindeutig war.
+
+### Behoben
+- Eine geleerte Hersteller-Auswahl an einer Anlage blieb nicht leer, weil das Formular den alten Freitext mitschickte.
+- Lädt die Liste der Hersteller, Lieferanten oder Kostenstellen nicht (z. B. Netzstörung) oder ist der gewählte Eintrag ausgeschaltet, bleibt die bisherige Wahl beim Speichern erhalten, statt still geleert zu werden.
+
+### Sicherheit
+- Zusammenführen dürfen nur Personen mit „Hersteller & Lieferanten: Bereichsadministrator“ bzw. „Kostenstellen verwalten“ (ersatzweise „Rollen verwalten“), jeweils für alle Abteilungen. Ein zusammengeführter Eintrag lässt sich auf keinem Weg wieder einschalten.
+
 ## [0.82.220] – 2026-12-17
 
 ### Neu

@@ -30,8 +30,7 @@
   <div class="rec-form"><div class="cols">
     <div class="form-group"><label class="form-label">Vertragsnummer *</label><input name="contract_no" class="form-input" maxlength="60" required value="{{$c.No}}"></div>
     <div class="form-group"><label class="form-label">Bezeichnung</label><input name="title" class="form-input" maxlength="200" value="{{$c.Title}}" placeholder="z. B. Normteile 2026"></div>
-    <div class="form-group"><label class="form-label">Lieferant *</label>
-      <select name="supplier_id" class="form-input" required><option value="">– auswählen –</option>{{range .Suppliers}}<option value="{{.Value}}" {{if eq .Value $c.SupplierID}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+    {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant *" "TargetID" "contract-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" $c.SupplierID "SelectedLabel" $c.SupplierName "Empty" "– auswählen –" "Required" true)}}
   </div></div>
   <div class="rec-form"><div class="cols">
     <div class="form-group"><label class="form-label">Gültig ab</label><input type="date" name="valid_from" class="form-input" value="{{$c.FromInput}}"></div>

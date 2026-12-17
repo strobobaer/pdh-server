@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -22,7 +23,53 @@ func pageActions(b *BaseData) pageActs {
 	if b.Settings != nil { // Einstellseiten (settings_ribbon.go): Abschnitt und Seite vor den Gruppen der Seite
 		pa.Band = append(settingsBandGroups(b), pa.Band...)
 	}
+	if g, ok := masterDataGroup(b); ok {
+		pa.Band = append(pa.Band, g)
+	}
 	return pa
+}
+
+// Seiten mit Auswahlfeldern für Hersteller/Lieferanten bzw. Kostenstellen (directory_picker, cost_center_picker).
+var (
+	masterPartnerPages = map[string]bool{"infrastructure": true, "inventory": true, "inventory-scan": true, "it": true, "gauges": true,
+		"directory": true, "procurement": true, "purchase": true, "purchases": true}
+	masterCostPages = map[string]bool{"infrastructure": true, "tickets": true, "faults": true, "maintenance": true, "kvp": true,
+		"users": true, "projects": true, "costcenters": true}
+)
+
+// masterDataGroup: Gruppe „Stammdaten“ im Band der Seite (0.90.0, Anwender 24.11.2026: „Alle Auswahlfelder sollen
+// über einen Menübandeintrag erweitert/gefüllt werden können.“). Die Tasten öffnen das Fenster aus
+// pdh-masterdata.js. Wie überall im Menüband (Baum und Detail, 01.12.2026) stehen sie für alle da und
+// sind ohne Recht grau mit Grund; der Server prüft das Recht ohnehin (perm_gate.go).
+func masterDataGroup(b *BaseData) (ribbonGroup, bool) {
+	if !b.NewFrame || b.IsSystemUser || (!masterPartnerPages[b.Page] && !masterCostPages[b.Page]) {
+		return ribbonGroup{}, false
+	}
+	// Lager: nur Ersatzteil-Liste und -Seite haben Lieferanten-/Herstellerfelder, nicht Lagerorte oder Bewegungen
+	if b.Stock != nil && b.Stock.Page != "parts" && b.Stock.Page != "part" {
+		return ribbonGroup{}, false
+	}
+	l := func(s string) string { return tr(b.Lang, s) }
+	why := func(ok bool, need string) string {
+		if ok {
+			return ""
+		}
+		return fmt.Sprintf(l("Dafür fehlt das Recht ‚%s‘."), l(need))
+	}
+	var items []ribbonItem
+	if masterPartnerPages[b.Page] {
+		items = append(items, ribbonItem{Key: "md-add-partner", Label: l("Hersteller/Lieferant hinzufügen"), Icon: "ti-building-factory-2",
+			Action: "md-add", Arg: "partner", Tip: l("Neuen Hersteller oder Lieferanten anlegen – gibt es ihn schon, wird der vorhandene genommen"),
+			Why: why(needs("directory.edit")(b), "Hersteller & Lieferanten bearbeiten")})
+	}
+	if masterCostPages[b.Page] {
+		items = append(items, ribbonItem{Key: "md-add-cost", Label: l("Kostenstelle hinzufügen"), Icon: "ti-building-bank",
+			Action: "md-add", Arg: "kostenstelle", Tip: l("Neue Kostenstelle anlegen – gibt es sie schon, wird die vorhandene genommen"),
+			Why: why(needs(permCostCenters, "system.manage_roles")(b), "Kostenstellen, Unterstellen & Tätigkeiten verwalten")})
+	}
+	items = append(items, ribbonItem{Key: "md-merge", Label: l("Stammdaten zusammenführen"), Icon: "ti-arrow-merge", Href: "/admin/stammdaten",
+		Why: why(needs(permDirectoryAdmin, permCostCenters, "system.manage_roles")(b), "Hersteller & Lieferanten: Bereichsadministrator")})
+	return ribbonGroup{Label: l("Stammdaten"), Items: items}, true
 }
 
 // pageActionsByPage: die Aktionen der Seite selbst (ohne Einstellbaum).

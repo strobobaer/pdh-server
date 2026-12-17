@@ -110,6 +110,7 @@ var navDefs = []navDef{
 	{navItem{"core", "/core/settings", "ti-settings", "Core-Einstellungen", "core-settings", false}, "admin", func(b *BaseData) bool { return b.CanCoreSettings }},
 	{navItem{"leitstaende", "/leitstaende", "ti-device-tv", "Leitstände", "leitstaende", false}, "admin", func(b *BaseData) bool { return b.CanManageLeitstand }},
 	{navItem{"costcenters", "/core/costcenters", "ti-building-bank", "Kostenstellen", "costcenters", false}, "admin", func(b *BaseData) bool { return b.CanCostCenters }},
+	{navItem{"masterdata", "/admin/stammdaten", "ti-arrow-merge", "Stammdaten zusammenführen", "masterdata", false}, "admin", needs(permDirectoryAdmin, permCostCenters, "system.manage_roles")},
 	{navItem{"icons", "/admin/icons", "ti-icons", "Symbole", "icons", false}, "admin", func(b *BaseData) bool { return b.CanManageRoles }},
 	{navItem{"ui-catalog", "/admin/gestaltung", "ti-palette", "Gestaltung", "ui-catalog", false}, "admin", needs(permUIDefaults)},
 	{navItem{"ui-layout", "/admin/gestaltung/seitenaufbau", "ti-layout", "Seitenaufbau", "ui-layout", false}, "admin", needs(permUIDefaults)},

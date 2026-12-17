@@ -77,7 +77,9 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Messstellen (plant_tree.go): Knopf der ausgewählten Zeile drücken
 	"meter-row",
 	// Protokolle (protocol_pages.go, pdh-protocol.js): Aktion auf die Auswahl der Liste
-	"proto-bulk"}
+	"proto-bulk",
+	// Stammdaten hinzufügen (page_actions.go masterDataGroup, pdh-masterdata.js)
+	"md-add"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {

@@ -710,6 +710,12 @@ var gateRules = []gateRule{
 	// ── Hersteller & Lieferanten über die Schnittstelle ──
 	gr(wPost, "directory.edit", "", false, apiV1+`/directory/?$`),
 	gr(wPost, "directory.edit", "business_partner", false, apiV1+`/directory`+gID+gEnd),
+	// ── Stammdaten (masterdata_web.go): anlegen aus Auswahlfeld/Menüband, Dubletten zusammenführen nur mit
+	// Recht überall (die Einträge haben keine Abteilung) ──
+	gr(wPost, "directory.edit", "", false, `^/stammdaten/neu/partner$`),
+	gr(wPost, permCostCenters, "", false, `^/stammdaten/neu/kostenstelle$`),
+	gr(wPost, permDirectoryAdmin, gateEverywhere, false, `^/admin/stammdaten/partner/zusammenfuehren$`),
+	gr(wPost, permCostCenters, gateEverywhere, false, `^/admin/stammdaten/kostenstelle/zusammenfuehren$`),
 	// ── Benutzer über die Schnittstelle: Rang und Admin-Rolle prüft der Handler (api_guard.go) ──
 	gr(wPost, "system.manage_users", "", false, apiV1+`/users/register$`),
 	gr("DELETE", "system.manage_users", "", false, apiV1+`/users/[^/]+/?$`),

@@ -244,8 +244,7 @@
     {{if .CanPartners}}
     <form class="card" style="margin:0" method="post" action="/inventory/{{$p.ID}}/suppliers">
       <div class="card-title"><span><i class="ti ti-plus"></i> Weiteren Lieferanten zuordnen</span></div>
-      <div class="form-group"><label class="form-label">Lieferant</label>
-        <select name="partner_id" class="form-input" required><option value="">– auswählen –</option>{{range .SupplierOptions}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
+      {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant" "TargetID" "part-add-supplier-id" "Name" "partner_id" "Kind" "supplier" "Empty" "– auswählen –" "Required" true)}}
       <div class="rec-form"><div class="cols">
         <div class="form-group"><label class="form-label">Art.-Nr.</label><input name="supplier_part_no" class="form-input" maxlength="100"></div>
         <div class="form-group"><label class="form-label">EK-Preis (€)</label><input name="supply_price" class="form-input" inputmode="decimal"></div>
@@ -323,8 +322,8 @@
     <div class="rec-form"><div class="cols">
       <div class="form-group"><label class="form-label">Kanban-Lagerplatz (Wareneingang)</label>
         <select name="storage_node_id" class="form-input" required><option value="">– auswählen –</option>{{range .StorageOptions}}<option value="{{.Value}}" {{if and $k (eq .Value $k.StorageID)}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
-      <div class="form-group"><label class="form-label">Lieferant</label>
-        <select name="supplier_id" class="form-input"><option value="">{{if $.MainSupplierID}}– Hauptlieferant –{{else}}– keiner –{{end}}</option>{{range .SupplierOptions}}<option value="{{.Value}}" {{if $k}}{{if eq .Value $k.SupplierID}}selected{{end}}{{else if eq .Value $.MainSupplierID}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      {{$ksup := $.MainSupplierID}}{{if $k}}{{$ksup = $k.SupplierID}}{{end}}
+      {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant" "TargetID" "kanban-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" $ksup "Empty" (or (and $.MainSupplierID "– Hauptlieferant –") "– keiner –"))}}
       <div class="form-group"><label class="form-label">Rahmenvertrag</label>
         <select name="contract_id" class="form-input"><option value="">– ohne –</option>{{range .Contracts}}<option value="{{.ID}}" {{if and $k (eq .ID $k.ContractID)}}selected{{end}}>{{.SupplierName}} · {{.No}}{{if .Title}} · {{.Title}}{{end}}</option>{{end}}</select></div>
     </div></div>

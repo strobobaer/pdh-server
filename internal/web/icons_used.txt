@@ -399,6 +399,7 @@ ti-scale
 ti-scan
 ti-school
 ti-search
+ti-select
 ti-send
 ti-server
 ti-server-2
