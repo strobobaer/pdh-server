@@ -195,7 +195,7 @@ html.pdh-embedded .frame-app{grid-template-columns:minmax(0,1fr)}
 /* Leitstand im Mittelfeld (11.4) */
 .ft-embed{display:block;width:100%;height:calc(100vh / var(--ui-scale, 1) - 210px);min-height:420px;border:0;border-radius:var(--r-m);background:var(--bg2)}
 /* Handy: Benutzerknopf ist der letzte Platz der unteren Leiste (11.2) */
-@media (max-width:360px){.rail:not(.open) .rail-area span{letter-spacing:-.05em}}
+@media (max-width:360px){.rail:not(.open) .rail-area span{letter-spacing:-.05em}.rail:not(.open) .rail-area.on span{letter-spacing:-.08em}}
 @media (max-width:760px){.rail-fill{display:none}.ft-user{position:static;width:auto;flex:1 1 0;border-top:0;padding:0;background:none}}
 /* Statusleiste: „nicht gespeichert“ neben dem Text, Version und Angemeldete in eigener Spalte */
 html.frame-ui .footer-status-left{min-width:0}
