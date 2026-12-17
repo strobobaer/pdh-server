@@ -111,6 +111,13 @@ type updateAgent struct {
 	svcOps    svcOps    // nil = svcShell (Docker, systemd im Host-Namensraum)
 	svcSrc    svcSource // nil = Registries und GitHub
 	svcGoArch string    // "" = runtime.GOARCH
+
+	// Terminal zum Linux-Host (term_*.go): Sitzungen und Nähte, alle leer = Betrieb
+	term      termRuntime
+	termStart func(ctx context.Context, s termSpec) (termProc, error) // nil = termStartSystemd (systemd-run --pty)
+	termUser  func(ctx context.Context) (termAccount, error)          // nil = Benutzer der Einheit pdh
+	termClock func() time.Time                                        // nil = time.Now
+	termTick  time.Duration                                           // 0 = 5 s (Prüftakt der Zeitlimits)
 }
 
 type limitedBuffer struct {
@@ -225,6 +232,10 @@ func main() {
 	agent.cfdRoutes(mux) // cloudflared aktuell halten (cfd_api.go)
 	agent.svcRoutes(mux) // Zusatzdienste: neue Versionen melden (svc_api.go)
 	agent.sshRoutes(mux) // SSH-Zugang über Cloudflare: sshd nur lesen (ssh_api.go)
+	agent.termRoutes(mux) // Terminal zum Linux-Host (term_api.go)
+	if mode == "systemd" {
+		go agent.termCleanup(context.Background()) // Shells eines früheren Agenten beenden
+	}
 
 	server := &http.Server{
 		Addr:              listen,
