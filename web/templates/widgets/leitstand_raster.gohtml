@@ -1,25 +1,29 @@
 {{/*
   Inhalt einer Kachel im Raster-Editor des Leitstands (leitstand_raster.go): kurze Beschreibung
   und – bei Hinweis, Webseite und anderen Leitständen – die Einstellungen des Bausteins. Die Felder
-  tragen data-cfg; der Editor (dw-grid) sammelt sie beim Speichern ein.
+  tragen data-cfg; der Editor (dw-grid) sammelt sie beim Speichern ein. Das versteckte Feld
+  „_lsr“ meldet dem Server, dass der Inhalt geladen war (sonst gelten die gespeicherten Felder).
 */}}
 {{define "ls-raster-body"}}
 {{if .Err}}<div class="dw-none"><i class="ti ti-alert-circle"></i> {{.Err}}</div>
 {{else}}<div class="lsr-body">
   <span class="lsr-desc">{{t .Def.Desc}}</span>
   {{if eq .Def.Config "text"}}
-  <label for="lsr-text-{{.Block.ID}}">{{t "Text"}}</label>
-  <textarea id="lsr-text-{{.Block.ID}}" class="form-input" data-cfg="text" maxlength="1000">{{index .Block.Config "text"}}</textarea>
+  <input type="hidden" data-cfg="_lsr" value="1">
+  <label for="lsr-text-{{.DomID}}">{{t "Text"}}</label>
+  <textarea id="lsr-text-{{.DomID}}" class="form-input" data-cfg="text" maxlength="1000">{{index .Block.Config "text"}}</textarea>
   {{else if eq .Def.Config "url"}}
-  <label for="lsr-url-{{.Block.ID}}">{{t "Adresse (https://… oder /…)"}}</label>
-  <input id="lsr-url-{{.Block.ID}}" class="form-input" data-cfg="url" maxlength="2000" value="{{index .Block.Config "url"}}">
+  <input type="hidden" data-cfg="_lsr" value="1">
+  <label for="lsr-url-{{.DomID}}">{{t "Adresse (https://… oder /…)"}}</label>
+  <input id="lsr-url-{{.DomID}}" class="form-input" data-cfg="url" maxlength="2000" value="{{index .Block.Config "url"}}">
   <div class="lsr-row">
-    <span><label for="lsr-h-{{.Block.ID}}">{{t "Höhe in Pixeln"}}</label><input id="lsr-h-{{.Block.ID}}" class="form-input" type="number" min="150" max="2000" data-cfg="height" value="{{index .Block.Config "height"}}"></span>
-    <span><label for="lsr-r-{{.Block.ID}}">{{t "Neu laden alle … Minuten"}}</label><input id="lsr-r-{{.Block.ID}}" class="form-input" type="number" min="0" max="1440" data-cfg="reload" value="{{index .Block.Config "reload"}}"></span>
+    <span><label for="lsr-h-{{.DomID}}">{{t "Höhe in Pixeln"}}</label><input id="lsr-h-{{.DomID}}" class="form-input" type="number" min="150" max="2000" data-cfg="height" value="{{index .Block.Config "height"}}"></span>
+    <span><label for="lsr-r-{{.DomID}}">{{t "Neu laden alle … Minuten"}}</label><input id="lsr-r-{{.DomID}}" class="form-input" type="number" min="0" max="1440" data-cfg="reload" value="{{index .Block.Config "reload"}}"></span>
   </div>
   {{else if eq .Def.Config "boards"}}
-  <label for="lsr-b-{{.Block.ID}}">{{t "Andere Leitstände (mehrere mit Strg oder Umschalt)"}}</label>
-  <select id="lsr-b-{{.Block.ID}}" class="form-input" multiple size="4" data-cfg="boards">{{range .Boards}}<option value="{{.Slug}}"{{if index $.Chosen .Slug}} selected{{end}}>{{.Name}}</option>{{else}}<option value="" disabled>{{t "Keine anderen Leitstände."}}</option>{{end}}</select>
+  <input type="hidden" data-cfg="_lsr" value="1">
+  <label for="lsr-b-{{.DomID}}">{{t "Andere Leitstände (mehrere mit Strg oder Umschalt)"}}</label>
+  <select id="lsr-b-{{.DomID}}" class="form-input" multiple size="4" data-cfg="boards">{{range .Boards}}<option value="{{.Slug}}"{{if index $.Chosen .Slug}} selected{{end}}>{{.Name}}</option>{{else}}<option value="" disabled>{{t "Keine anderen Leitstände."}}</option>{{end}}</select>
   {{end}}
 </div>{{end}}
 {{end}}

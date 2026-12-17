@@ -176,7 +176,9 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		vt, carried := verwaltungTabs(b, pb)
 		tabs, pageTab = append(tabs, vt...), carried
 	} else {
-		if areaOverviewKnown(b.Rail.Current) { // Übersicht des Bereichs vorn (area_overview.go)
+		// Übersicht des Bereichs vorn (area_overview.go) – wie overviewUserOK nur für angemeldete
+		// Personen, nicht am Terminal des Systembenutzers und nicht in der Kurzsitzung vom Leitstand
+		if areaOverviewKnown(b.Rail.Current) && b.UserName != "" && !b.IsSystemUser && !b.IsBoardVisit {
 			t := ribbonTab{Key: "uebersicht", Label: l("Übersicht"), Href: "/uebersicht/" + b.Rail.Current, Band: true, Page: b.Page == "uebersicht"}
 			if t.Page {
 				t.Groups, t.Selected, pageTab = pageBand, true, true

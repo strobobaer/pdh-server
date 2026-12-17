@@ -6,8 +6,11 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -41,45 +44,122 @@ func sizeOfSpan(span int) int {
 	return min(4, max(1, (span+2)/3))
 }
 
-// layoutBoardBlocks: Lage jedes Bausteins wie layoutWidgets der Startseite – eine gültige, freie
-// Lage bleibt, sonst der erste freie Platz von oben links. Size folgt der Breite.
+// boardMaxRows: Zeilen des Leitstand-Rasters. Anders als die Startseite (40 Zeilen) wächst der
+// Leitstand nach unten: 40 Bausteine mit der größten Höhe untereinander passen immer, so liegt
+// nie ein Baustein über einem anderen (K3).
+const boardMaxRows = gridMaxTiles * gridMaxHeight
+
+// boardCells: belegte Zellen des Leitstand-Rasters.
+type boardCells map[[2]int]bool
+
+func (g boardCells) fits(row, col, span, height int) bool {
+	if row < 1 || col < 1 || span < 1 || height < 1 || col+span-1 > gridCols || row+height-1 > boardMaxRows {
+		return false
+	}
+	for r := row; r < row+height; r++ {
+		for c := col; c < col+span; c++ {
+			if g[[2]int{r, c}] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (g boardCells) take(row, col, span, height int) {
+	for r := row; r < row+height; r++ {
+		for c := col; c < col+span; c++ {
+			g[[2]int{r, c}] = true
+		}
+	}
+}
+
+// freeFrom: der erste freie Platz ab Zeile row, Spalte col (in dieser Zeile), danach in den
+// folgenden Zeilen von links – so liegt ein Baustein nie vor oder über seinem Vorgänger.
+func (g boardCells) freeFrom(row, col, span, height int) (int, int) {
+	for r := max(row, 1); r+height-1 <= boardMaxRows; r++ {
+		start := 1
+		if r == row {
+			start = max(col, 1)
+		}
+		for c := start; c+span-1 <= gridCols; c++ {
+			if g.fits(r, c, span, height) {
+				return r, c
+			}
+		}
+	}
+	return 0, 0
+}
+
+// layoutBoardBlocks: Lage jedes Bausteins. Eine gültige, freie Lage bleibt; ein Baustein ohne
+// Lage (alte Leitstände, neu hinzugefügt, verschoben) kommt in Lesereihenfolge hinter seinen
+// Vorgänger – nie in eine Lücke weiter oben (K2), so bleibt die Reihenfolge der alten Leitstände
+// sichtbar. Size folgt der Breite.
 func layoutBoardBlocks(in []BoardBlock) []BoardBlock {
 	if len(in) == 0 {
 		return in
 	}
-	list := make([]WidgetInstance, len(in))
-	for i, b := range in {
-		list[i] = WidgetInstance{ID: b.ID, Type: b.Type, Size: b.Size, Col: b.Col, Row: b.Row, Span: b.Span, Height: boardBlockHeight(b)}
-	}
-	list = layoutWidgets(list)
 	out := make([]BoardBlock, len(in))
-	for i := range in {
-		out[i] = in[i]
-		out[i].Col, out[i].Row, out[i].Span, out[i].Height = list[i].Col, list[i].Row, list[i].Span, list[i].Height
-		out[i].Size = sizeOfSpan(list[i].Span)
+	g := boardCells{}
+	prevRow, prevEnd := 1, 1
+	for i, b := range in {
+		out[i] = b
+		span := widgetSpan(WidgetInstance{Size: b.Size, Span: b.Span})
+		height := boardBlockHeight(b)
+		row, col := b.Row, b.Col
+		if !g.fits(row, col, span, height) {
+			row, col = g.freeFrom(prevRow, prevEnd, span, height)
+			if row == 0 { // kann bei höchstens 40 Bausteinen nicht vorkommen
+				row, col = g.freeFrom(1, 1, span, height)
+			}
+		}
+		g.take(row, col, span, height)
+		prevRow, prevEnd = row, col+span
+		out[i].Col, out[i].Row, out[i].Span, out[i].Height = col, row, span, height
+		out[i].Size = sizeOfSpan(span)
 	}
 	return out
 }
 
 // keepBoardRaster: Die Verwaltungsseite (/leitstaende/{id}) sendet Bausteine nur mit Reihenfolge
 // und Breite (1–4). Ein Baustein, der schon im Raster lag, behält dort seine Lage und Höhe,
-// solange seine Breite gleich blieb; eine geänderte Breite gilt und er wird neu eingerastet.
+// solange seine Breite gleich blieb und vor ihm nichts umgestellt wurde. Ab dem ersten Baustein,
+// dessen Platz in der Reihenfolge sich geändert hat, gilt die Lage nicht mehr: diese Bausteine
+// werden in der neuen Reihenfolge eingerastet (Ziehen zum Anordnen wirkt).
 func keepBoardRaster(old, sent []BoardBlock) []BoardBlock {
 	byID := map[string]BoardBlock{}
 	for _, b := range old {
 		byID[b.ID] = b
 	}
+	present := map[string]bool{}
+	for _, b := range sent {
+		present[b.ID] = true
+	}
+	var oldOrder []string // alte Reihenfolge der Bausteine, die es weiter gibt
+	for _, b := range old {
+		if present[b.ID] {
+			oldOrder = append(oldOrder, b.ID)
+		}
+	}
 	out := make([]BoardBlock, len(sent))
+	moved, k := false, 0
 	for i, b := range sent {
 		out[i] = b
 		o, ok := byID[b.ID]
-		if !ok || o.Type != b.Type || b.Span != 0 {
+		if !ok || o.Type != b.Type {
 			continue
 		}
-		if b.Size == sizeOfSpan(o.Span) {
+		if !moved && (k >= len(oldOrder) || oldOrder[k] != b.ID) {
+			moved = true
+		}
+		k++
+		if b.Span != 0 {
+			continue
+		}
+		if !moved && b.Size == sizeOfSpan(o.Span) {
 			out[i].Col, out[i].Row, out[i].Span, out[i].Height = o.Col, o.Row, o.Span, o.Height
 		} else {
-			out[i].Height = o.Height
+			out[i].Col, out[i].Row, out[i].Height = 0, 0, o.Height
 		}
 	}
 	return out
@@ -138,7 +218,7 @@ func leitstandPageActs(b *BaseData) pageActs {
 		items = append(items, ribbonItem{Key: "leit-edit", Label: l("Bearbeiten"), Icon: "ti-edit", Href: "/leitstand?bearbeiten=1"})
 		a.Start = []ribbonItem{{Key: "leit-edit", Label: l("Bearbeiten"), Icon: "ti-edit", Href: "/leitstand?bearbeiten=1"}}
 	}
-	if b.CanManageLeitstand && b.LeitstandID != "" {
+	if b.Leit.Raster && b.LeitstandID != "" { // dieselbe Prüfung wie Speichern auf /leitstaende/{id}
 		items = append(items, ribbonItem{Key: "leit-admin", Label: l("Zuordnung"), Icon: "ti-adjustments", Href: "/leitstaende/" + b.LeitstandID,
 			Tip: l("Vorgangsarten, Abteilung, Gruppe und Weiterblättern dieses Leitstands")})
 	}
@@ -154,15 +234,23 @@ func leitstandPageActs(b *BaseData) pageActs {
 }
 
 // canEditLeitstandRaster:„Leitstand verwalten“ in der Abteilung des Leitstands; ohne
-// Abteilung gilt er für alle – dann nur mit dem Recht überall.
+// Abteilung gilt er für alle – dann nur mit dem Recht überall. Gilt für Raster, Zuordnung
+// (/leitstaende/{id}) und Löschen. Nie in der Kurzsitzung vom Leitstand aus (Karte am
+// Bildschirm): die öffnet nur einen Vorgang, verwaltet nichts (wie die Übersicht).
 func (h *Handler) canEditLeitstandRaster(r *http.Request, b *leitstand) bool {
-	if b == nil || b.ID == "" || !h.hasPerm(r, permLeitstand) {
+	if b == nil || b.ID == "" || isBoardVisit(r) || !h.hasPerm(r, permLeitstand) {
 		return false
 	}
-	if b.DepartmentID == "" {
+	return h.canLeitstandDept(r, b.DepartmentID)
+}
+
+// canLeitstandDept: „Leitstand verwalten“ für einen Leitstand dieser Abteilung („“ = für alle,
+// dann nur mit dem Recht überall).
+func (h *Handler) canLeitstandDept(r *http.Request, dept string) bool {
+	if dept == "" {
 		return h.hasPermEverywhere(r, permLeitstand)
 	}
-	return h.hasPermIn(r, permLeitstand, []string{b.DepartmentID})
+	return h.hasPermIn(r, permLeitstand, []string{dept})
 }
 
 const leitRasterCategory = "Bausteine des Leitstands"
@@ -243,6 +331,7 @@ func (h *Handler) leitstandByID(r *http.Request) *leitstand {
 type leitRasterBody struct {
 	Def    boardBlockDef
 	Block  BoardBlock
+	DomID  string       // Kennung der Felder – bei neuen Kacheln eindeutig je Abruf (K7)
 	Boards []*leitstand // Auswahl „Andere Leitstände“
 	Chosen map[string]bool
 	Err    string
@@ -278,7 +367,10 @@ func (h *Handler) LeitstandRasterWidgetWeb(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	d, _ := boardBlockDefFor(blk.Type)
-	body := leitRasterBody{Def: d, Block: *blk, Lang: lang, Chosen: map[string]bool{}}
+	body := leitRasterBody{Def: d, Block: *blk, DomID: blk.ID, Lang: lang, Chosen: map[string]bool{}}
+	if blk.ID == "new" || !leitDomIDRe.MatchString(blk.ID) {
+		body.DomID = "n" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
 	if d.Config == "boards" {
 		for _, o := range h.listLeitstaende(r.Context()) {
 			if o.ID != board.ID && (o.Active || o.IsDefault) {
@@ -293,6 +385,17 @@ func (h *Handler) LeitstandRasterWidgetWeb(w http.ResponseWriter, r *http.Reques
 }
 
 var errLeitRasterNotSaved = errors.New("nicht gespeichert")
+
+// leitDomIDRe: Baustein-Kennungen, die als Teil einer Element-ID taugen.
+var leitDomIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+
+// leitBodyLoaded: Kennzeichen im Kachelinhalt (ls-raster-body). Fehlt es in der gesendeten
+// Einstellung, war der Inhalt beim Speichern nicht geladen (zu früh gespeichert, Abruf
+// gescheitert) – dann gelten die gespeicherten Felder weiter, statt sie mit leer zu überschreiben.
+const leitBodyLoaded = "_lsr"
+
+// leitBodyKeys: Einstellungen, die nur im nachgeladenen Kachelinhalt stehen.
+var leitBodyKeys = map[string][]string{"text": {"text"}, "url": {"url", "height", "reload"}, "boards": {"boards"}}
 
 // LeitstandRasterSaveWeb: POST /leitstaende/{id}/raster/widgets – Zusammenstellung des Rasters
 // (JSON wie die Startseite; {"reset":true} = Aufbau ab Werk).
@@ -312,7 +415,7 @@ func (h *Handler) LeitstandRasterSaveWeb(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, "Ungültige Anfrage.")})
 		return
 	}
-	blocks, err := leitRasterBlocks(req.Reset, req.Widgets)
+	blocks, err := leitRasterBlocks(req.Reset, req.Widgets, board.Blocks)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
 		return
@@ -328,13 +431,18 @@ func (h *Handler) LeitstandRasterSaveWeb(w http.ResponseWriter, r *http.Request)
 }
 
 // leitRasterBlocks: aus den Kacheln des Editors die geprüften Bausteine. Die Breite im Raster ist
-// maßgeblich (der Editor führt Size nicht beim Ziehen der Ecke nach).
-func leitRasterBlocks(reset bool, in []WidgetInstance) ([]BoardBlock, error) {
+// maßgeblich (der Editor führt Size nicht beim Ziehen der Ecke nach). old = gespeicherter Stand:
+// Felder aus dem Kachelinhalt, der beim Speichern nicht geladen war, gelten von dort weiter (W3).
+func leitRasterBlocks(reset bool, in []WidgetInstance, old []BoardBlock) ([]BoardBlock, error) {
 	if reset {
 		return sanitizeBoardBlocks(defaultBoardBlocks()), nil
 	}
 	if len(in) > maxBoardBlocks {
 		return nil, errors.New("höchstens " + itoa(maxBoardBlocks) + " Bausteine")
+	}
+	saved := map[string]BoardBlock{}
+	for _, b := range old {
+		saved[b.ID] = b
 	}
 	blocks := make([]BoardBlock, 0, len(in))
 	for _, x := range in {
@@ -342,7 +450,23 @@ func leitRasterBlocks(reset bool, in []WidgetInstance) ([]BoardBlock, error) {
 		if x.Span >= 1 && x.Span <= gridCols {
 			size = sizeOfSpan(x.Span)
 		}
-		blocks = append(blocks, BoardBlock{ID: x.ID, Type: x.Type, Size: size, Config: x.Config, Col: x.Col, Row: x.Row, Span: x.Span, Height: x.Height})
+		cfg := x.Config
+		if d, ok := boardBlockDefFor(x.Type); ok && x.Config[leitBodyLoaded] == "" {
+			if o, ok := saved[x.ID]; ok && o.Type == x.Type {
+				cfg = map[string]string{}
+				for k, v := range x.Config {
+					cfg[k] = v
+				}
+				for _, k := range leitBodyKeys[d.Config] {
+					if v, ok := o.Config[k]; ok {
+						cfg[k] = v
+					} else {
+						delete(cfg, k)
+					}
+				}
+			}
+		}
+		blocks = append(blocks, BoardBlock{ID: x.ID, Type: x.Type, Size: size, Config: cfg, Col: x.Col, Row: x.Row, Span: x.Span, Height: x.Height})
 	}
 	return sanitizeBoardBlocks(blocks), nil
 }

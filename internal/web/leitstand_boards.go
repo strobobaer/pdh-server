@@ -478,6 +478,10 @@ func (h *Handler) LeitstaendePage(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, "/leitstaende?error="+url.QueryEscape("Leitstand nicht gefunden"), http.StatusSeeOther)
 				return
 			}
+			if !h.canEditLeitstandRaster(r, d.Edit) { // nur in der eigenen Abteilung bzw. mit Recht überall
+				http.Redirect(w, r, "/leitstaende?error="+url.QueryEscape(tr(h.requestLang(r), "Diesen Leitstand darfst du nicht bearbeiten – er gehört zu einer anderen Abteilung oder gilt für alle.")), http.StatusSeeOther)
+				return
+			}
 		}
 		d.Title = "Leitstand bearbeiten"
 		d.BlockDefs = boardBlockDefsIcons()
@@ -507,9 +511,37 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
+	// Abteilung zählt (W1): einen bestehenden Leitstand ändert nur, wer das Recht in dessen
+	// Abteilung hat (ohne Abteilung: überall); die neue Abteilung muss ebenso erlaubt sein.
+	var old *leitstand
+	if id != "new" {
+		if isUUIDString(id) {
+			old = h.leitstandWhere(ctx, "l.id = $1::uuid", id)
+		}
+		if old == nil {
+			http.Error(w, "leitstand nicht gefunden", http.StatusNotFound)
+			return
+		}
+		if !h.canEditLeitstandRaster(r, old) {
+			http.Error(w, "keine berechtigung", http.StatusForbidden)
+			return
+		}
+	}
+	if isBoardVisit(r) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
 	back := "/leitstaende/" + id
 	fail := func(msg string) {
 		http.Redirect(w, r, back+"?error="+url.QueryEscape(msg), http.StatusSeeOther)
+	}
+	if !h.canLeitstandDept(r, strings.TrimSpace(r.FormValue("department_id"))) {
+		if strings.TrimSpace(r.FormValue("department_id")) == "" {
+			fail(tr(h.requestLang(r), "Ein Leitstand ohne Abteilung gilt für alle – dafür brauchst du „Leitstand verwalten“ überall. Bitte eine Abteilung wählen."))
+		} else {
+			fail(tr(h.requestLang(r), "Für diese Abteilung darfst du keinen Leitstand verwalten."))
+		}
+		return
 	}
 	name := strings.TrimSpace(r.FormValue("name"))
 	slug := strings.ToLower(strings.TrimSpace(r.FormValue("slug")))
@@ -538,10 +570,8 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Die Verwaltungsseite kennt nur Reihenfolge und Breite: die Lage aus dem Raster bleibt
-	if id != "new" && isUUIDString(id) {
-		if old := h.leitstandWhere(ctx, "l.id = $1::uuid", id); old != nil {
-			blocks = keepBoardRaster(old.Blocks, blocks)
-		}
+	if old != nil {
+		blocks = keepBoardRaster(old.Blocks, blocks)
 	}
 	blocks = sanitizeBoardBlocks(blocks)
 	blocksJSON, _ := json.Marshal(blocks)
@@ -560,10 +590,8 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 	var grafana []string
 	if h.canStatistics(r) {
 		grafana = h.validGrafanaIDs(r, r.Form["rotate_grafana"])
-	} else if id != "new" {
-		if old := h.leitstandWhere(ctx, "l.id = $1::uuid", id); old != nil {
-			grafana = old.RotateGrafana
-		}
+	} else if old != nil {
+		grafana = old.RotateGrafana
 	}
 	if next == id {
 		next = ""
@@ -604,11 +632,20 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 
 // LeitstandDeleteWeb: POST /leitstaende/{id}/delete (nicht der Standard).
 func (h *Handler) LeitstandDeleteWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageLeitstand(r) {
+	id := chi.URLParam(r, "id")
+	var old *leitstand
+	if isUUIDString(id) {
+		old = h.leitstandWhere(r.Context(), "l.id = $1::uuid", id)
+	}
+	if old == nil {
+		http.Error(w, "leitstand nicht gefunden", http.StatusNotFound)
+		return
+	}
+	if !h.canEditLeitstandRaster(r, old) { // Recht in der Abteilung des Leitstands (W1)
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	tag, err := h.db.Exec(r.Context(), `DELETE FROM leitstaende WHERE id = $1::uuid AND NOT is_default`, chi.URLParam(r, "id"))
+	tag, err := h.db.Exec(r.Context(), `DELETE FROM leitstaende WHERE id = $1::uuid AND NOT is_default`, id)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = errors.New("der Standard-Leitstand lässt sich nicht löschen")
 	}

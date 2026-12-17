@@ -113,6 +113,7 @@ func TestRibbonVerwaltungTabs(t *testing.T) {
 	}
 	b2 := verwBase("tickets", "users", "roles", "core")
 	b2.Rail.Current = "vorgaenge"
+	b2.UserName = "Anna" // angemeldet: die Übersicht des Bereichs steht vorn
 	n, overview := 0, 0
 	for _, tb := range ribbonFor(b2) {
 		if tb.Band {

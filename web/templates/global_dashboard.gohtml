@@ -255,6 +255,8 @@ html[data-entries-view="tiles"] #entries-table,html[data-entries-view="table"] #
 html[data-entries-view="tiles"] #entries-table-wrap{max-height:58vh;border:0;background:none;padding:2px}
 html[data-entries-view="tiles"] #entries-table-wrap.expanded{max-height:none}
 html.timeline-off #timeline-card{display:none}
+/* ohne Zeitstrahl rücken die übrigen Bausteine nach (keine leeren Rasterzeilen an seinem Platz) */
+html.timeline-off #ls-grid > .ls-b{grid-row:auto!important}
 /* ohne Zeitstrahl fuellen die Vorgaenge (Kacheln wie Tabelle) die restliche Hoehe; gescrollt wird darin */
 html.timeline-off #entries-card{flex:1 1 auto;min-height:240px;display:flex;flex-direction:column}
 html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expanded{flex:1 1 auto;min-height:0;max-height:none}

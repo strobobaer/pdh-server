@@ -46,7 +46,7 @@ func TestLeitRasterBlocks(t *testing.T) {
 	got, err := leitRasterBlocks(false, []WidgetInstance{
 		{ID: "x", Type: "hinweis", Size: 4, Col: 4, Row: 2, Span: 3, Height: 2, Config: map[string]string{"text": "Hallo", "bg": "rot"}},
 		{ID: "y", Type: "gibtsnicht", Size: 1},
-	})
+	}, nil)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("%v %+v", err, got)
 	}
@@ -57,12 +57,118 @@ func TestLeitRasterBlocks(t *testing.T) {
 	for i := 0; i <= gridMaxTiles; i++ {
 		many = append(many, WidgetInstance{ID: fmt.Sprint("h", i), Type: "hinweis", Size: 1})
 	}
-	if _, err := leitRasterBlocks(false, many); err == nil || !strings.Contains(err.Error(), "40") {
+	if _, err := leitRasterBlocks(false, many, nil); err == nil || !strings.Contains(err.Error(), "40") {
 		t.Errorf("41 Bausteine angenommen: %v", err)
 	}
-	reset, _ := leitRasterBlocks(true, nil)
+	reset, _ := leitRasterBlocks(true, nil, nil)
 	if len(reset) != 3 || reset[0].Type != "create" || reset[0].Span != 12 {
 		t.Errorf("Werksaufbau: %+v", reset)
+	}
+}
+
+// K2: Ein Baustein ohne Lage kommt hinter seinen Vorgänger – nie in eine Lücke weiter oben,
+// auch wenn er dort hineinpasste (die Reihenfolge alter Leitstände bleibt lesbar).
+func TestLayoutBoardBlocksKeepsReadingOrder(t *testing.T) {
+	got := layoutBoardBlocks([]BoardBlock{
+		{ID: "a", Type: "hinweis", Size: 2},   // Zeile 1, Spalten 1–6, Höhe 2
+		{ID: "b", Type: "vorgaenge", Size: 4}, // passt nicht neben a → Zeile 3
+		{ID: "c", Type: "links", Size: 1},     // passte rechts neben a (Zeile 1) – darf nicht nach oben
+	})
+	if got[1].Row != 3 || got[1].Col != 1 {
+		t.Errorf("b: %+v", got[1])
+	}
+	if got[2].Row < got[1].Row {
+		t.Errorf("c rückt über seinen Vorgänger: %+v", got[2])
+	}
+}
+
+// K3: 40 Bausteine mit voller Breite und größter Höhe überlappen nicht – der Leitstand wächst
+// nach unten statt über den Rand zu stapeln.
+func TestLayoutBoardBlocksFullRasterNoOverlap(t *testing.T) {
+	var in []BoardBlock
+	for i := 0; i < maxBoardBlocks; i++ {
+		in = append(in, BoardBlock{ID: fmt.Sprint("w", i), Type: "webseite", Size: 4, Height: gridMaxHeight})
+	}
+	got := layoutBoardBlocks(in)
+	seen := map[[2]int]string{}
+	for _, b := range got {
+		for r := b.Row; r < b.Row+b.Height; r++ {
+			for c := b.Col; c < b.Col+b.Span; c++ {
+				if o, ok := seen[[2]int{r, c}]; ok {
+					t.Fatalf("%s überlappt %s in Zeile %d", b.ID, o, r)
+				}
+				seen[[2]int{r, c}] = b.ID
+			}
+		}
+	}
+	if last := got[len(got)-1]; last.Row != (maxBoardBlocks-1)*gridMaxHeight+1 {
+		t.Errorf("letzter Baustein: %+v", last)
+	}
+}
+
+// W2: Ziehen zum Anordnen auf der Verwaltungsseite wirkt – ab dem ersten umgestellten Baustein
+// gilt die alte Lage nicht mehr, die Bausteine davor bleiben, wo sie sind.
+func TestKeepBoardRasterReorder(t *testing.T) {
+	old := []BoardBlock{
+		{ID: "a", Type: "create", Size: 4, Col: 1, Row: 1, Span: 12, Height: 1},
+		{ID: "b", Type: "vorgaenge", Size: 4, Col: 1, Row: 2, Span: 12, Height: 4},
+		{ID: "c", Type: "zeitstrahl", Size: 4, Col: 1, Row: 6, Span: 12, Height: 3},
+	}
+	sent := []BoardBlock{{ID: "a", Type: "create", Size: 4}, {ID: "c", Type: "zeitstrahl", Size: 4}, {ID: "b", Type: "vorgaenge", Size: 4}}
+	out := sanitizeBoardBlocks(keepBoardRaster(old, sent))
+	if out[0].Row != 1 {
+		t.Errorf("a verschoben: %+v", out[0])
+	}
+	if out[1].ID != "c" || out[1].Row != 2 || out[1].Height != 3 {
+		t.Errorf("c nicht nach oben gerückt: %+v", out[1])
+	}
+	if out[2].ID != "b" || out[2].Row != 5 {
+		t.Errorf("b nicht hinter c: %+v", out[2])
+	}
+	// gleiche Reihenfolge: alles bleibt
+	same := sanitizeBoardBlocks(keepBoardRaster(old, []BoardBlock{{ID: "a", Type: "create", Size: 4}, {ID: "b", Type: "vorgaenge", Size: 4}, {ID: "c", Type: "zeitstrahl", Size: 4}}))
+	if same[2].Row != 6 || same[1].Row != 2 {
+		t.Errorf("unveränderte Reihenfolge verliert die Lage: %+v", same)
+	}
+}
+
+// W3: Speichern, bevor der Kachelinhalt geladen war (oder nach einem gescheiterten Abruf), lässt
+// Hinweistext, Webseite und andere Leitstände unverändert; mit geladenem Inhalt gilt das Gesendete,
+// auch ein geleertes Feld.
+func TestLeitRasterBlocksKeepsUnloadedSettings(t *testing.T) {
+	old := []BoardBlock{
+		{ID: "h", Type: "hinweis", Size: 2, Config: map[string]string{"text": "Achtung Stapler", "title": "Hinweis"}},
+		{ID: "w", Type: "webseite", Size: 4, Config: map[string]string{"url": "https://example.com/vis", "height": "600", "reload": "5"}},
+		{ID: "l", Type: "links", Size: 1, Config: map[string]string{"boards": "halle-2"}},
+	}
+	notLoaded := []WidgetInstance{
+		{ID: "h", Type: "hinweis", Size: 2, Config: map[string]string{"title": "Hinweis"}},
+		{ID: "w", Type: "webseite", Size: 4},
+		{ID: "l", Type: "links", Size: 1},
+	}
+	got, err := leitRasterBlocks(false, notLoaded, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Config["text"] != "Achtung Stapler" || got[0].Config["title"] != "Hinweis" {
+		t.Errorf("Hinweis verloren: %+v", got[0].Config)
+	}
+	if c := got[1].Config; c["url"] != "https://example.com/vis" || c["height"] != "600" || c["reload"] != "5" {
+		t.Errorf("Webseite verloren: %+v", c)
+	}
+	if got[2].Config["boards"] != "halle-2" {
+		t.Errorf("Andere Leitstände verloren: %+v", got[2].Config)
+	}
+	loaded := []WidgetInstance{
+		{ID: "h", Type: "hinweis", Size: 2, Config: map[string]string{leitBodyLoaded: "1"}}, // Text bewusst geleert
+		{ID: "w", Type: "webseite", Size: 4, Config: map[string]string{leitBodyLoaded: "1", "url": "/planner"}},
+	}
+	got, _ = leitRasterBlocks(false, loaded, old)
+	if got[0].Config["text"] != "" || got[0].Config[leitBodyLoaded] != "" {
+		t.Errorf("geleerter Text nicht übernommen: %+v", got[0].Config)
+	}
+	if c := got[1].Config; c["url"] != "/planner" || c["height"] != "" {
+		t.Errorf("Webseite: %+v", c)
 	}
 }
 

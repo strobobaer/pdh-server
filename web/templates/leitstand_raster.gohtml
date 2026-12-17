@@ -7,15 +7,32 @@
 {{template "dw-grid" .}}
 </div>
 <style>
-.ls-raster-hint{font-size:var(--fs-sm,12px);color:var(--muted);margin:0 0 var(--sp-2,8px)}
-/* Bausteine des Leitstands haben keine Hintergrundfarbe – die Auswahl der Startseite entfällt */
-.ls-raster .dw-bgpick,.ls-raster .dw-cfg > label:nth-of-type(2){display:none}
-.ls-raster .lsr-body{display:flex;flex-direction:column;gap:6px;height:100%}
-.ls-raster .lsr-desc{color:var(--muted);font-size:12px;line-height:1.4}
-.ls-raster .lsr-body label{font-size:11px;color:var(--muted)}
+.ls-raster-hint{font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--sp-2)}
+/* Bausteine des Leitstands haben keine Hintergrundfarbe – die Auswahl der Startseite samt ihrer
+   Beschriftung entfällt (die Beschriftung steht unmittelbar vor der Auswahl) */
+.ls-raster .dw-bgpick,.ls-raster .dw-cfg > label:has(+ .dw-bgpick){display:none}
+.ls-raster .lsr-body{display:flex;flex-direction:column;gap:var(--sp-1);height:100%}
+.ls-raster .lsr-desc{color:var(--muted);font-size:var(--fs-xs);line-height:1.4}
+.ls-raster .lsr-body label{font-size:var(--fs-xs);color:var(--muted)}
 .ls-raster .lsr-body textarea{min-height:70px;font-family:inherit}
-.ls-raster .lsr-row{display:flex;gap:6px;flex-wrap:wrap}
+.ls-raster .lsr-row{display:flex;gap:var(--sp-1);flex-wrap:wrap}
 .ls-raster .lsr-row > *{flex:1 1 120px;min-width:0}
 </style>
-<script>window.addEventListener('load', function () { if (typeof window.dwEdit === 'function') window.dwEdit(true); });</script>
+<script>
+window.addEventListener('load', function () {
+  if (typeof window.dwEdit === 'function') window.dwEdit(true);
+  // „Auf Vorgabe zurücksetzen“ gilt hier nicht nur für eine Person, sondern für jeden Bildschirm
+  // dieses Leitstands – eigene, deutliche Rückfrage statt der Frage der Startseite.
+  var base = {{.WidgetBase}};
+  window.dwReset = async function () {
+    if (!confirm({{t "Aufbau dieses Leitstands auf den Aufbau ab Werk zurücksetzen (Neu anlegen, Vorgänge, Zeitstrahl)? Das gilt sofort für alle Bildschirme dieses Leitstands; Hinweistexte, Webseiten und Dokumente darin gehen verloren."}})) return;
+    try {
+      var r = await fetch(base + '/widgets', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reset: true}), credentials: 'same-origin'});
+      var j = await r.json().catch(function () { return {}; });
+      if (!r.ok || !j.success) throw new Error(j.error || {{t "Nicht gespeichert."}});
+      location.href = '/leitstand';
+    } catch (e) { alert(e.message); }
+  };
+});
+</script>
 {{end}}

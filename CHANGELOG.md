@@ -18,12 +18,14 @@ im Kapitel „Versionen & Updates“ an.
 - Neue Kennzahlen-Widgets: „Messmittel fällig“, „Prüfaufträge offen“, „Prüfpflichten fällig“ und „Bestellungen offen“, jeweils mit „davon überfällig“ und nur mit dem, was du sehen darfst.
 
 ### Behoben
+- Leitstand: „Ziehen zum Anordnen“ unter Verwaltung → Leitstände ändert die Reihenfolge wieder; Hinweistexte, Webseiten und Leitstand-Listen gehen beim Speichern im Raster nicht mehr verloren, wenn ihre Kachel noch nicht geladen war; ausgeblendeter Zeitstrahl lässt keine Lücke mehr.
 - Ein Vorgang mit Ende vor dem Beginn ließ den Zeitstrahl auf Startseite und Leitstand einen Fehler in die Konsole schreiben (Balken mit negativer Breite).
 - Die Ecke „Anmelden“ am Leitstand deckt die Legende des Zeitstrahls nicht mehr ab.
 - Neue Oberfläche: Die Statusleiste zeigt am Handy wieder ihren Text, „Verwaltung“ steht in der Bereichsleiste ungekürzt, und die eingeklappte rechte Leiste wirft bis 1024 px Breite keinen Schatten mehr in den Rand.
 
 ### Sicherheit
 - „Als Standard für alle“ beim Leitstand verlangt jetzt das Recht „Leitstand verwalten“ überall; den Aufbau eines Leitstands ordnen darf nur, wer das Recht in dessen Abteilung hat.
+- Leitstände ändern, zuordnen und löschen darf nur noch, wer „Leitstand verwalten“ in der Abteilung des Leitstands hat; ein Leitstand ohne Abteilung gilt für alle und braucht das Recht überall. Die Kurzsitzung per Karte am Leitstand verwaltet keine Leitstände.
 
 ## [0.82.220] – 2026-12-17
 

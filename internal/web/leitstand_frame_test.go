@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -25,6 +26,11 @@ func TestLeitstandBandActions(t *testing.T) {
 	b.Leit.Firm = false
 	if a := pageActions(b); hasAction(a.Band, "leit-standard") || !hasHref(a.Band, "/leitstand?bearbeiten=1") {
 		t.Errorf("Recht in einer Abteilung: %+v", a.Band)
+	}
+	// Recht irgendwo, aber nicht in der Abteilung dieses Leitstands: keine Zuordnung (W1)
+	b.CanManageLeitstand, b.Leit = true, leitBand{}
+	if a := pageActions(b); hasHref(a.Band, "/leitstaende/lid-1") || hasHref(a.Band, "/leitstand?bearbeiten=1") {
+		t.Errorf("Zuordnung ohne Recht in der Abteilung: %+v", a.Band)
 	}
 	b.CanManageLeitstand, b.Leit = false, leitBand{}
 	if a := pageActions(b); hasAction(a.Band, "leit-standard") || hasHref(a.Band, "/leitstaende/lid-1") ||
@@ -71,6 +77,50 @@ func TestGlobalLoginCorner(t *testing.T) {
 	}
 	if strings.Contains(renderGlobal(t, GlobalDashboardPageData{}), "gd-login-corner") {
 		t.Error("Anmelde-Ecke ohne Vorgabe „neu“")
+	}
+}
+
+// Gast am Wandbildschirm (vollbild=1, ohne Anmeldung): derselbe Rasterstil wie angemeldet – das
+// Raster mit zwölf Spalten und die Lage je Baustein aus dem gespeicherten Leitstand.
+func TestGlobalGuestWallUsesRaster(t *testing.T) {
+	st := boardBlockStyles([]BoardBlock{{Type: "create", Col: 1, Row: 1, Span: 12, Height: 1}, {Type: "vorgaenge", Col: 1, Row: 2, Span: 8, Height: 4}, {Type: "zeitstrahl", Col: 9, Row: 2, Span: 4, Height: 3}})
+	out := renderGlobal(t, GlobalDashboardPageData{Core: map[string]template.CSS{"create": st[0], "vorgaenge": st[1], "zeitstrahl": st[2]}})
+	for _, want := range []string{"#ls-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr))", "grid-column:1 / span 8;grid-row:2 / span 4", "grid-column:9 / span 4;grid-row:2 / span 3", `id="ls-grid"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Gast-Leitstand ohne %q", want)
+		}
+	}
+	if strings.Contains(out, "gd-login-corner") {
+		t.Error("am Wandbildschirm keine Anmelde-Ecke")
+	}
+}
+
+// Die Seite des Raster-Editors rendert im neuen Rahmen: Editor der Startseite, Kacheln mit dem
+// Abruf des Leitstands, eigene Rückfrage beim Zurücksetzen, keine Farbauswahl.
+func TestLeitstandRasterPageRenders(t *testing.T) {
+	c, err := loadTestTemplates(t).Clone()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ParseFiles(filepath.Join("..", "..", "web", "templates", "leitstand_raster.gohtml")); err != nil {
+		t.Fatal(err)
+	}
+	board := &leitstand{ID: "01a2a2a2-0000-7000-8000-000000000001", Name: "Halle 2", Blocks: sanitizeBoardBlocks(defaultBoardBlocks())}
+	d := LeitstandRasterData{BaseData: BaseData{Page: "leitstand", Title: "Halle 2", NewFrame: true, Lang: "de", Leit: leitBand{Raster: true, Editing: true}},
+		Board: board, WidgetBase: "/leitstaende/" + board.ID + "/raster"}
+	d.Widgets, d.WidgetCatalog = leitRasterViews("de", board)
+	var buf bytes.Buffer
+	if err := c.ExecuteTemplate(&buf, frameTemplateName(d), d); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, want := range []string{`class="ls-raster"`, `data-edit-after="/leitstand"`, "/leitstaende/" + board.ID + "/raster", `data-type="vorgaenge"`, "gilt sofort für alle Bildschirme dieses Leitstands", ":has(+ .dw-bgpick)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Editor ohne %q", want)
+		}
+	}
+	if strings.Contains(out, "nth-of-type(2)") {
+		t.Error("Farbauswahl noch über die Position ausgeblendet")
 	}
 }
 

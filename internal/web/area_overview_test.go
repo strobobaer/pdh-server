@@ -50,7 +50,7 @@ func TestAreaOverviewDefaults(t *testing.T) {
 // Menüband: Reiter „Übersicht“ vorn in jedem Bereich mit Übersicht, auf der Übersicht mit dem Band
 // Bearbeiten, Widget hinzufügen, Zurücksetzen und – nur mit Recht – „Als Standard für alle“.
 func TestAreaOverviewRibbon(t *testing.T) {
-	b := &BaseData{NewFrame: true, Page: "uebersicht", Lang: "de", Rail: areaView{Current: "material"}, Overview: &overviewBand{Area: "material", Firm: true}}
+	b := &BaseData{NewFrame: true, Page: "uebersicht", Lang: "de", UserName: "Anna", Rail: areaView{Current: "material"}, Overview: &overviewBand{Area: "material", Firm: true}}
 	tabs := ribbonFor(b)
 	var ov *ribbonTab
 	for i := range tabs {
@@ -73,6 +73,19 @@ func TestAreaOverviewRibbon(t *testing.T) {
 	b.Overview.Firm = false
 	if hasAction(pageActions(b).Band, "area-standard") {
 		t.Error("„Als Standard für alle“ ohne Recht")
+	}
+	// K5: am Terminal des Systembenutzers, in der Kurzsitzung vom Leitstand und ohne Anmeldung
+	// kein Reiter „Übersicht“ (wie overviewUserOK)
+	for _, nb := range []BaseData{
+		{NewFrame: true, Page: "faults", Lang: "de", UserName: "Terminal", IsSystemUser: true, Rail: areaView{Current: "material"}},
+		{NewFrame: true, Page: "faults", Lang: "de", UserName: "Anna", IsBoardVisit: true, Rail: areaView{Current: "material"}},
+		{NewFrame: true, Page: "faults", Lang: "de", Rail: areaView{Current: "material"}},
+	} {
+		for _, tb := range ribbonFor(&nb) {
+			if tb.Key == "uebersicht" {
+				t.Errorf("Reiter „Übersicht“ für %+v", nb.UserName)
+			}
+		}
 	}
 	// Verwaltung und Start: kein Reiter „Übersicht“
 	for _, cur := range []string{"start", "verwaltung"} {
