@@ -1,0 +1,19 @@
+{{template "base" .}}
+{{define "content"}}
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{t "Formulare: Einstellungen"}}</h1>
+  <div class="proto-actions"><a class="btn btn-small" href="/documents"><i class="ti ti-arrow-left"></i> {{t "Formulare"}}</a></div>
+</div>
+{{end}}
+{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+<div class="card">
+  <h2>{{t "Nummernkreis"}}</h2>
+  <form method="POST" action="/documents/settings">
+    <label>{{t "Muster der Dokumentnummer"}}<input type="text" name="muster" class="form-input" value="{{.Pattern}}" maxlength="40" required></label>
+    <p class="muted">{{t "Beispiel"}}: {{.Example}}</p>
+    <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+  </form>
+</div>
+{{end}}

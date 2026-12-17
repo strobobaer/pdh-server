@@ -171,8 +171,8 @@ func protoOwnOnly(p *protocol.Protocol, uid string) bool {
 // protoCanView: öffnen und drucken.
 func (h *Handler) protoCanView(r *http.Request, p *protocol.Protocol) bool {
 	u := getUser(r)
-	allowed := protoOwnOnly(p, u.ID) && h.hasPerm(r, "protocols.view")
-	allowed = allowed || h.protoHasPerm(r, p, "protocols.view") || h.protoResponsible(r.Context(), p, u.ID)
+	allowed := protoOwnOnly(p, u.ID) && h.hasPerm(r, permFormsView)
+	allowed = allowed || h.protoHasPerm(r, p, permFormsView) || h.protoResponsible(r.Context(), p, u.ID)
 	return allowed && h.protoSight(r, p)
 }
 
@@ -183,7 +183,7 @@ func (h *Handler) protoReleaseDenied(r *http.Request, p *protocol.Protocol) stri
 		return "Nur Entwürfe können freigegeben werden."
 	case h.protoStandIn(r):
 		return msgProtoStandIn
-	case !h.protoHasPerm(r, p, "protocols.release") && !h.protoResponsible(r.Context(), p, getUser(r).ID):
+	case !h.protoHasPerm(r, p, permFormsRelease) && !h.protoResponsible(r.Context(), p, getUser(r).ID):
 		return "Dir fehlt das Recht, dieses Protokoll freizugeben."
 	case !h.protoSight(r, p):
 		return "Du darfst nicht alle enthaltenen Daten sehen."
@@ -225,7 +225,7 @@ func (h *Handler) protoSendDenied(r *http.Request, p *protocol.Protocol) string 
 		return "Verschickt werden nur freigegebene Protokolle."
 	case h.protoStandIn(r):
 		return msgProtoStandIn
-	case !h.protoHasPerm(r, p, "protocols.send"):
+	case !h.protoHasPerm(r, p, "forms.create"):
 		return "Dir fehlt das Recht, dieses Protokoll zu versenden."
 	case !h.protoSight(r, p):
 		return "Du darfst nicht alle enthaltenen Daten sehen."
@@ -234,11 +234,11 @@ func (h *Handler) protoSendDenied(r *http.Request, p *protocol.Protocol) string 
 }
 
 func (h *Handler) protoCanDelete(r *http.Request, p *protocol.Protocol) bool {
-	return p.State == protocol.StateDraft && h.protoHasPerm(r, p, "protocols.admin") && h.protoSight(r, p)
+	return p.State == protocol.StateDraft && h.protoHasPerm(r, p, permFormsAdmin) && h.protoSight(r, p)
 }
 
 func (h *Handler) protoCanCreate(r *http.Request, p *protocol.Protocol) bool {
-	return (h.protoHasPerm(r, p, "protocols.create") || protoOwnOnly(p, getUser(r).ID) && h.hasPerm(r, "protocols.create")) && h.protoSight(r, p)
+	return (h.protoHasPerm(r, p, permFormsCreate) || protoOwnOnly(p, getUser(r).ID) && h.hasPerm(r, permFormsCreate)) && h.protoSight(r, p)
 }
 
 // protoSelf: gibt die Person eigene Arbeit frei?

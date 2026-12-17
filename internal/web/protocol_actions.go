@@ -168,7 +168,7 @@ func (h *Handler) regenerateProtocol(r *http.Request, id string) error {
 		return err
 	}
 	// der neue Stand darf nichts enthalten, wofür das Recht fehlt
-	if !h.protoHasPerm(r, next, "protocols.create") && !protoOwnOnly(next, getUser(r).ID) {
+	if !h.protoHasPerm(r, next, permFormsCreate) && !protoOwnOnly(next, getUser(r).ID) {
 		return protoRefusal("Dir fehlt das Recht für einen Teil der Daten.")
 	}
 	if err := h.protoSaveDraft(ctx, p, next); err != nil {
@@ -199,7 +199,7 @@ func (h *Handler) newProtocolVersion(r *http.Request, id string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if !h.protoHasPerm(r, next, "protocols.create") && !protoOwnOnly(next, getUser(r).ID) {
+	if !h.protoHasPerm(r, next, permFormsCreate) && !protoOwnOnly(next, getUser(r).ID) {
 		return "", protoRefusal("Dir fehlt das Recht für einen Teil der Daten.")
 	}
 	next.Number = p.Number
@@ -259,7 +259,7 @@ func (h *Handler) createMaintProtocolBy(r *http.Request, taskID string) (string,
 	if !isUUIDString(taskID) || !h.canViewRec(r, "maintenance_task", taskID) || !h.recordInScope(ctx, h.requestScope(r), "maintenance_task", taskID) {
 		return "", protoRefusal("Bitte einen abgeschlossenen Wartungsauftrag wählen.")
 	}
-	if !h.hasPermRec(r, "protocols.create", "maintenance_task", taskID) {
+	if !h.hasPermRec(r, permFormsCreate, "maintenance_task", taskID) {
 		return "", protoRefusal("Dir fehlt das Recht, dieses Protokoll zu erstellen.")
 	}
 	list, err := h.protoStore().List(ctx, protocol.Filter{TaskID: taskID, Kind: string(protocol.KindMaintenance)})
@@ -278,7 +278,7 @@ func (h *Handler) createMaintProtocolBy(r *http.Request, taskID string) (string,
 
 // createTimeProtocolBy: Zeitprotokoll von Hand.
 func (h *Handler) createTimeProtocolBy(r *http.Request, sel timeSel) (string, error) {
-	if !h.hasPerm(r, "protocols.create") {
+	if !h.hasPerm(r, permFormsCreate) {
 		return "", protoRefusal("Dir fehlt das Recht, Protokolle zu erstellen.")
 	}
 	p, err := h.timeDraft(r, sel)
@@ -288,7 +288,7 @@ func (h *Handler) createTimeProtocolBy(r *http.Request, sel timeSel) (string, er
 	if err != nil {
 		return "", err
 	}
-	if !h.protoHasPerm(r, p, "protocols.create") && !protoOwnOnly(p, getUser(r).ID) {
+	if !h.protoHasPerm(r, p, permFormsCreate) && !protoOwnOnly(p, getUser(r).ID) {
 		return "", protoRefusal("Dir fehlt das Recht für einen Teil der Daten.")
 	}
 	p.CreatedBy, p.Origin = getUser(r).ID, "manual"

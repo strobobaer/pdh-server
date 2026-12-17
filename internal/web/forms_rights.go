@@ -1,0 +1,188 @@
+package web
+
+// Rechte „Formulare“ (Dokumenten-Designer, Entwurf 8.5): forms.view, .create, .print, .release,
+// .admin mit Abteilungsebene. Sie lösen die Rechte der Protokollierung (protocols.*) ab – diese
+// bleiben als Zeilen in der Datenbank, werden aber nirgends mehr geprüft, angezeigt oder vergeben.
+//
+// Ein Dokument gehört einer Abteilung oder – als Firmendokument – keiner: dafür liefert
+// recordDeptQuery("document") den Platzhalter „keine Abteilung“, sodass ändern, prüfen und
+// freigeben nur mit dem Recht überall gelten. Lesen und verwenden dürfen Firmendokumente alle mit
+// forms.view in irgendeiner Abteilung (verbindliche Vorlagen sieht jeder Leser).
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+
+	"pdh/internal/modules/document"
+)
+
+const (
+	docRef           = "document"
+	permFormsView    = "forms.view"
+	permFormsCreate  = "forms.create"
+	permFormsPrint   = "forms.print"
+	permFormsRelease = "forms.release"
+	permFormsAdmin   = "forms.admin"
+	// docNoDept: Platzhalter-Abteilung eines Dokuments ohne Abteilung (Firmendokument).
+	docNoDept = "00000000-0000-0000-0000-000000000000"
+)
+
+// retiredPerms: abgelöste Rechte. Sie werden nirgends geprüft, angezeigt oder vergeben; die Zeilen
+// bleiben bis zur nächsten Nebenversion stehen (Rückfall beim Zurückspielen der Programmversion).
+var retiredPerms = []string{"protocols.view", "protocols.create", "protocols.release", "protocols.send", "protocols.admin"}
+
+var errPermRetired = errors.New("dieses Recht gibt es nicht mehr; es wurde durch die Rechte „Formulare“ ersetzt")
+
+// formsAny: Recht in irgendeiner Abteilung. „Erstellen“ schließt „lesen“ ein, außer es ist
+// ausdrücklich verboten (ein Einzelverbot gilt vor dem Einschluss). „Drucken“ ist nie eingeschlossen.
+func (h *Handler) formsAny(r *http.Request, perm string) bool {
+	if h.hasPerm(r, perm) {
+		return true
+	}
+	if perm != permFormsView || !h.hasPerm(r, permFormsCreate) {
+		return false
+	}
+	u := getUser(r)
+	return h.rbac == nil || u == nil || !h.rbac.Denied(u.ID, permFormsView)
+}
+
+// formsAll: Recht überall (Firmendokument, Einstellungen).
+func (h *Handler) formsAll(r *http.Request, perm string) bool {
+	u := getUser(r)
+	if h.rbac == nil || u == nil {
+		return false
+	}
+	if all, _ := h.rbac.Scope(u.ID, string(u.Role), perm); all {
+		return true
+	}
+	if perm != permFormsView {
+		return false
+	}
+	all, _ := h.rbac.Scope(u.ID, string(u.Role), permFormsCreate)
+	return all && !h.rbac.Denied(u.ID, permFormsView)
+}
+
+// formsHas: das Recht für dieses Dokument. Firmendokumente (ohne Abteilung): lesen mit dem Recht
+// irgendwo, alles andere nur mit dem Recht überall.
+func (h *Handler) formsHas(r *http.Request, perm string, d *document.Document) bool {
+	if d == nil {
+		return false
+	}
+	company := d.DepartmentID == ""
+	if company && (perm == permFormsView) {
+		return h.formsAny(r, perm)
+	}
+	if company {
+		return h.formsAll(r, perm)
+	}
+	if h.hasPermRec(r, perm, docRef, d.ID) {
+		return true
+	}
+	if perm == permFormsView && h.hasPermRec(r, permFormsCreate, docRef, d.ID) {
+		u := getUser(r)
+		return u != nil && h.rbac != nil && !h.rbac.Denied(u.ID, permFormsView)
+	}
+	return false
+}
+
+// Tätigkeiten an einem Dokument.
+const (
+	dactView     = "view"
+	dactUse      = "use"
+	dactEdit     = "edit"
+	dactSubmit   = "submit"
+	dactReview   = "review"
+	dactRelease  = "release"
+	dactDelete   = "delete"
+	dactPrint    = "print"
+	dactSettings = "settings"
+)
+
+// docCan: darf die Person dies am Dokument? Der Grund steht zum Anzeigen an grauen Knöpfen.
+func (h *Handler) docCan(r *http.Request, d *document.Document, action string) (bool, string) {
+	if h.protoStandIn(r) && (action == dactRelease || action == dactReview || action == dactSubmit || action == dactEdit || action == dactDelete) {
+		return false, msgProtoStandIn
+	}
+	var perm, why string
+	switch action {
+	case dactView, dactUse:
+		perm, why = permFormsView, "Dir fehlt das Recht „Formulare lesen und verwenden“."
+	case dactEdit, dactSubmit:
+		perm, why = permFormsCreate, "Dir fehlt das Recht „Formulare erstellen“ für dieses Dokument."
+	case dactReview, dactRelease:
+		perm, why = permFormsRelease, "Dir fehlt das Recht „Formulare freigeben“ für dieses Dokument."
+	case dactPrint:
+		perm, why = permFormsPrint, "Dir fehlt das Recht „Formulare drucken“."
+	case dactDelete:
+		if d != nil && h.formsHas(r, permFormsAdmin, d) {
+			return true, ""
+		}
+		return false, "Löschen darf nur der Formular-Administrator."
+	case dactSettings:
+		if h.formsAll(r, permFormsAdmin) {
+			return true, ""
+		}
+		return false, "Die Einstellungen darf nur der Formular-Administrator ändern."
+	default:
+		return false, "Unbekannte Tätigkeit."
+	}
+	if !h.formsHas(r, perm, d) {
+		if d != nil && d.DepartmentID == "" && perm != permFormsView && perm != permFormsPrint {
+			return false, why + " Firmendokumente braucht es das Recht in allen Abteilungen."
+		}
+		return false, why
+	}
+	return true, ""
+}
+
+// releaseDenied: Grund, warum die Person diese Revision nicht freigeben darf ("" = darf).
+// Vier-Augen-Prinzip bei Firmendokumenten und Archivarten: nicht, wer zuletzt bearbeitet oder
+// eingereicht hat. Gibt es außer der Person niemanden mit Freigaberecht, ist Selbstfreigabe erlaubt
+// (self = true; sie wird vermerkt und gemeldet).
+func (h *Handler) releaseDenied(r *http.Request, d *document.Document, rev *document.Revision) (reason string, self bool) {
+	if rev.State != document.StateReview {
+		return "Nur Revisionen in Prüfung können freigegeben werden.", false
+	}
+	if ok, why := h.docCan(r, d, dactRelease); !ok {
+		return why, false
+	}
+	uid := getUser(r).ID
+	info, _ := document.Info(document.Kind(d.Kind))
+	fourEyes := d.DepartmentID == "" || info.ArchiveRequired
+	if !fourEyes || (rev.EditedBy != uid && rev.SubmittedBy != uid && rev.CreatedBy != uid) {
+		return "", false
+	}
+	if h.otherReleaser(r.Context(), d, uid) {
+		return "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.", false
+	}
+	return "", true
+}
+
+// otherReleaser: gibt es außer except noch eine aktive Person, die dieses Dokument freigeben darf?
+func (h *Handler) otherReleaser(ctx context.Context, d *document.Document, except string) bool {
+	rows, err := h.db.Query(ctx, `SELECT id::text, role FROM users WHERE active AND NOT is_system_user AND id <> $1::uuid`, except)
+	if err != nil {
+		return true // im Zweifel gilt das Vier-Augen-Prinzip
+	}
+	defer rows.Close()
+	var depts []string
+	if d.DepartmentID != "" {
+		depts = []string{d.DepartmentID}
+	}
+	for rows.Next() {
+		var id, role string
+		if rows.Scan(&id, &role) != nil {
+			return true
+		}
+		all, ds := h.rbac.Scope(id, role, permFormsRelease)
+		if all || (d.DepartmentID != "" && len(ds) > 0 && h.rbac.HasPermissionInDepartment(id, role, permFormsRelease, depts)) {
+			return true
+		}
+	}
+	return rows.Err() != nil
+}
+
+// isRetiredPerm: abgelöstes Recht?
+func isRetiredPerm(key string) bool { return slices.Contains(retiredPerms, key) }

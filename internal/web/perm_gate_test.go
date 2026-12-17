@@ -117,16 +117,16 @@ func TestPermissionGateRules(t *testing.T) {
 		{"POST", "/records/maintenance/" + id + "/archive", "maintenance.complete", "maintenance_task"},
 		// Protokollierung: die Abteilung prüft der Handler; Freigeben hat bewusst keine Regel
 		// (die verantwortliche Person darf ohne Recht)
-		{"POST", "/protocols", "protocols.create", ""},
-		{"POST", "/protocols/" + id + "/regenerate", "protocols.create", ""},
-		{"POST", "/protocols/" + id + "/new-version", "protocols.create", ""},
-		{"POST", "/protocols/" + id + "/send", "protocols.send", ""},
-		{"POST", "/protocols/" + id + "/delete", "protocols.admin", ""},
-		{"POST", "/protocols/automatik", "protocols.admin", ""},
-		{"POST", "/protocols/zeitplan", "protocols.admin", ""},
-		{"POST", "/protocols/zeitplan/" + id + "/delete", "protocols.admin", ""},
-		{"POST", "/protocols/trigger", "protocols.admin", ""},
-		{"POST", "/protocols/trigger/" + id + "/delete", "protocols.admin", ""},
+		{"POST", "/protocols", permFormsCreate, ""},
+		{"POST", "/protocols/" + id + "/regenerate", permFormsCreate, ""},
+		{"POST", "/protocols/" + id + "/new-version", permFormsCreate, ""},
+		{"POST", "/protocols/" + id + "/send", "forms.create", ""},
+		{"POST", "/protocols/" + id + "/delete", permFormsAdmin, ""},
+		{"POST", "/protocols/automatik", permFormsAdmin, ""},
+		{"POST", "/protocols/zeitplan", permFormsAdmin, ""},
+		{"POST", "/protocols/zeitplan/" + id + "/delete", permFormsAdmin, ""},
+		{"POST", "/protocols/trigger", permFormsAdmin, ""},
+		{"POST", "/protocols/trigger/" + id + "/delete", permFormsAdmin, ""},
 	}
 	for _, c := range cases {
 		_, perm, refType, _, ok := matchGate(c.method, c.path)

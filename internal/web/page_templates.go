@@ -91,7 +91,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
 	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe, "legal": tplListe,
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
-	"mcp": tplListe, "sso": tplEinst, "mcp-proposals": tplListe, "ui-layout": tplListe, "protocols": tplListe, "labeldesign": tplListe,
+	"mcp": tplListe, "sso": tplEinst, "mcp-proposals": tplListe, "ui-layout": tplListe, "protocols": tplListe, "labeldesign": tplListe, "documents": tplListe,
 	// Aktion
 	"inventory-book": tplAktion, "inventory-transfer": tplAktion, "inventory-stocktake": tplListe, "inventory-stock-at": tplListe, "inventory-ledger-audit": tplAktion, "bm": tplAktion,
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
@@ -169,6 +169,9 @@ var pageExtraUses = []pageUse{
 	{"setup-report", "Rüstzeiten-Auswertung", "setup-report", "/setup/report", "setup", tplCockpit},
 	{"area-overview", "Übersicht eines Bereichs", "uebersicht", "/uebersicht/{area}", "", tplCockpit},
 	{"purchase-report", "Bestellvorschlag", "directory", "/directory/purchase-report", "directory", tplListe},
+	// Formulare und Dokumente (documents.go)
+	{"document-detail", "Dokument", "documents", "/documents/{id}", "documents", tplDetail},
+	{"document-settings", "Formulare: Einstellungen", "documents", "/documents/settings", "documents", tplEinst},
 	// Protokollierung (protocol_pages.go)
 	{"protocol-detail", "Protokoll", "protocols", "/protocols/{id}", "protocols", tplDetail},
 	{"protocol-new", "Protokoll erstellen", "protocols", "/protocols/new", "protocols", tplAktion},

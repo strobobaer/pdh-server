@@ -1142,17 +1142,36 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Wird an dieselben Empfänger gerade verschickt, lehnt das PDH einen zweiten Auftrag ab – kurz warten.</li>
     </ol></div>
   <p><b>Liste:</b> nach Art, Stand, Zeitraum, Anlage und Person filtern. Mehrere anhaken und gemeinsam <b>Drucken</b> (als ZIP), <b>Freigeben</b> oder <b>Senden</b>.</p>
-  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Selbsttätig (nur „Protokollierung verwalten“)</b>
+  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Selbsttätig (nur „Formular-Administrator“)</b>
     <ul>
       <li><b>Automatik</b>: Wartungsprotokoll beim Abschluss anlegen ja oder nein, und die vorausgewählten Empfänger.</li>
       <li><b>Zeitplan</b>: legt z. B. jeden Montag den Entwurf für die Vorwoche an. Vergangene Termine werden nicht nachgeholt.</li>
       <li><b>Trigger</b>: benachrichtigt nach einem Wartungsabschluss die Freigeber, oder sendet ein freigegebenes Protokoll an feste Empfänger.</li>
     </ul>
     Jede Regel läuft mit den Rechten der Person, die sie zuletzt gespeichert hat. Ist diese deaktiviert oder darf sie es nicht mehr (auch: nicht mehr versenden), ruht die Regel und zeigt den Grund. Gibt es für Regel, Person bzw. Gruppe und Zeitraum schon ein Protokoll, entsteht kein zweites. Am Spiegelserver und in der Wartung läuft nichts.</div>
-  <p><b>Sehen darfst du ein Protokoll</b> nur mit dem Recht <b>Protokolle ansehen</b> (oder als verantwortliche Person) <b>und</b> wenn du die Daten darin sehen darfst (beim Wartungsprotokoll: <b>Wartung ansehen</b> in der Abteilung des Auftrags oder am Auftrag beteiligt). Zeitprotokolle enthalten Arbeitszeiten von Personen – vor dem Einsatz der selbsttätigen Regeln mit dem Betriebsrat abstimmen.</p>
+  <p><b>Sehen darfst du ein Protokoll</b> nur mit dem Recht <b>Formulare lesen und verwenden</b> (oder als verantwortliche Person) <b>und</b> wenn du die Daten darin sehen darfst (beim Wartungsprotokoll: <b>Wartung ansehen</b> in der Abteilung des Auftrags oder am Auftrag beteiligt). Zeitprotokolle enthalten Arbeitszeiten von Personen – vor dem Einsatz der selbsttätigen Regeln mit dem Betriebsrat abstimmen.</p>
   {{template "hb-shots" (dict "Ref" (index $s "protokolle") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="dokumente" data-title="Formulare &amp; Dokumente" data-pages="documents">
+  <h2><i class="ti ti-forms"></i> Formulare &amp; Dokumente</h2>
+  <p>Ein <b>Dokument</b> ist eine Vorlage für Ausdrucke und PDF, zum Beispiel das Wartungsprotokoll. Jedes Dokument hat eine Nummer (FB-0001) und <b>Revisionen</b>. Eine Revision ist zuerst <b>Entwurf</b>, dann <b>In Prüfung</b>, dann <b>Freigegeben</b>. Eine freigegebene Revision lässt sich nie mehr ändern; für Änderungen legst du eine neue Revision an. Die alte heißt dann <b>Ersetzt</b> und bleibt nachlesbar.</p>
+  <p><b>Wo:</b> Verwaltung › <b>Formulare</b>. Die Protokollarten (Wartungs- und Zeitprotokoll) sind als mitgelieferte Firmendokumente schon da; ihr Aussehen bleibt unverändert.</p>
+  <div class="hb-howto"><b><i class="ti ti-file-plus"></i> So legst du ein Dokument an</b>
+    <ol class="hb-steps">
+      <li>Unter <b>Formulare</b> bei <b>Neues Dokument</b> Name, Art und Geltungsbereich wählen. <b>Firma</b> gilt für alle, <b>Abteilung</b> nur dort.</li>
+      <li><b>Anlegen</b>. Es entsteht Revision 1 als Entwurf.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-check"></i> So gibst du eine Revision frei</b>
+    <ol class="hb-steps">
+      <li>Im Dokument beim Entwurf <b>Zur Prüfung</b>. Das PDH prüft den Inhalt und nennt Fehler mit Stelle.</li>
+      <li>Eine andere Person mit dem Recht <b>Formulare freigeben</b> drückt <b>Freigeben</b> oder gibt mit <b>Zurückgeben</b> und einem Grund an den Entwurf zurück.</li>
+      <li>Bei Firmendokumenten gibt nie dieselbe Person frei, die zuletzt bearbeitet oder eingereicht hat (Vier-Augen-Prinzip). Gibt es sonst niemanden mit dem Recht, ist die Selbstfreigabe erlaubt und wird vermerkt.</li>
+    </ol></div>
+  <p><b>Rechte:</b> <b>Formulare lesen und verwenden</b>, <b>erstellen</b>, <b>drucken</b>, <b>freigeben</b> und <b>Formular-Administrator</b> (alles, Löschen, Einstellungen). Firmendokumente ändern, prüfen und freigeben darf nur, wer das Recht in allen Abteilungen hat; lesen und verwenden darf, wer es in irgendeiner Abteilung hat. Die bisherigen Protokoll-Rechte wurden dahin übernommen.</p>
+  <p><b>Einstellungen:</b> Das Muster der Dokumentnummer (Vorgabe <code>FB-{0000}</code>) stellt der Formular-Administrator unter <b>Formulare › Einstellungen</b> ein. Es gilt für neue Dokumente.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "dokumente") "Can" $can)}}
+</section>
 <section class="hb-ch" id="infrastructure" data-title="Infrastruktur &amp; IT" data-pages="infrastructure it it-net it-categories hmi readings-import">
   <h2><i class="ti ti-hierarchy-2"></i> Infrastruktur &amp; IT</h2>
   <p>Der Anlagenbaum bildet euren Betrieb ab: Gebäude → Linien → Anlagen → Geräte. Er startet zugeklappt; mit dem Pfeil klappst du einen Ast auf, die übrigen Äste klappen dabei zu. Kommst du zurück, ist der zuletzt geöffnete Ast wieder offen. <b>Alle aufklappen</b> zeigt den ganzen Baum. In der Anlagenauswahl (z. B. beim Melden) gilt das genauso; beim Suchen werden alle Treffer aufgeklappt.</p>

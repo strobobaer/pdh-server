@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.233] – 2026-12-17
+
+### Neu
+- Unter Verwaltung › Formulare gibt es jetzt Dokumente mit Nummer (FB-0001) und Revisionen: Entwurf, Prüfung, Freigabe, ersetzte Fassungen bleiben nachlesbar. Die beiden Protokollarten sind als mitgelieferte Firmendokumente schon da; ihr Aussehen ändert sich nicht.
+- Eine freigegebene Revision ist unveränderlich. Bei Firmendokumenten gibt nie dieselbe Person frei, die zuletzt bearbeitet oder eingereicht hat; ist niemand sonst berechtigt, ist die Selbstfreigabe möglich und wird vermerkt.
+- Das Muster der Dokumentnummer lässt sich unter Formulare › Einstellungen ändern.
+
+### Geändert
+- Die Rechte der Protokollierung heißen jetzt „Formulare“ (lesen und verwenden, erstellen, drucken, freigeben, Formular-Administrator). Vorhandene Rechte von Rollen und Personen wurden übernommen; die alten Rechte sind aus der Rechteverwaltung verschwunden.
+
+### Sicherheit
+- Firmendokumente ändern, prüfen und freigeben nur Personen mit dem Recht in allen Abteilungen; Abteilungsdokumente nur in ihrer Abteilung.
 ## [0.82.232] – 2026-12-17
 
 ### Neu

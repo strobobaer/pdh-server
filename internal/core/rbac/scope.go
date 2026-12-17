@@ -70,6 +70,15 @@ func (s *Service) Scope(userID, roleKey, permissionKey string) (all bool, depart
 	return all, departments
 }
 
+// Denied: hat der Benutzer für dieses Recht ein ausdrückliches Einzelverbot? Ein Verbot gilt
+// vor jedem Einschluss (z. B. „erstellen schließt lesen ein“).
+func (s *Service) Denied(userID, permissionKey string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	o, ok := s.userOverrides[userID][permissionKey]
+	return ok && userID != "" && !o.Granted
+}
+
 // HasPermissionInDepartment: hat der Benutzer das Recht für einen Datensatz
 // der genannten Abteilungen? Datensätze ohne Abteilung gelten – wie bei der
 // Sichtbarkeit – für alle, die das Recht irgendwo haben.

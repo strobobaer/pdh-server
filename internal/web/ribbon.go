@@ -297,7 +297,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	// nicht mehr als Gruppe „Oberfläche“ unter Ansicht.
 	viewItems = append(viewItems, pa.View...) // Ansichten der Seite (z. B. „Baum“ auf den Vorgangsseiten)
 	// „Protokollierung“ steht in jedem Bereich rechts neben dessen Bändern (protocol_pages.go)
-	if can("protocols.view") {
+	if can(permFormsView) {
 		tabs = append(tabs, protocolTab(b))
 	}
 	viewGroups := []ribbonGroup{{Label: l("Ansicht"), Items: viewItems}}
@@ -360,6 +360,7 @@ func areaSettings(b *BaseData, area string) []ribbonItem {
 		navLink("core", "ti-settings")
 		navLink("serverconfig", "ti-adjustments-cog")
 		navLink("labeldesign", "ti-layout-board-split")
+		navLink("documents", "ti-forms")
 	}
 	return out
 }

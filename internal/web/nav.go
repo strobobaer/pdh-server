@@ -75,7 +75,8 @@ var navDefs = []navDef{
 	{navItem{"setup", "/setup", "ti-arrows-exchange-2", "Rüstzeiten", "setup", false}, "work", needs(permSetupView, permSetupEdit)},
 	{navItem{"downtime", "/downtime", "ti-player-pause", "Stillstände", "downtime", false}, "work", needs(permDowntimeView, permDowntimeEdit)},
 	{navItem{"time", "/time", "ti-clock", "Zeitbuchungen", "time", false}, "work", always},
-	{navItem{"protocols", "/protocols", "ti-file-certificate", "Protokolle", "protocols", false}, "work", needs("protocols.view")},
+	{navItem{"protocols", "/protocols", "ti-file-certificate", "Protokolle", "protocols", false}, "work", needs(permFormsView)},
+	{navItem{"documents", "/documents", "ti-forms", "Formulare", "documents", false}, "admin", needs(permFormsView)},
 	{navItem{"shifts", "/planner", "ti-calendar-time", "Planer", "planner", false}, "work", func(b *BaseData) bool { return b.CanPlanner }},
 	{navItem{"calendar", "/calendar", "ti-calendar-event", "Kalender", "calendar", false}, "work", needs("calendar.view")},
 

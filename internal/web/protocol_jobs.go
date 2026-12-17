@@ -146,14 +146,14 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 	if !ok {
 		return protoRefusal("Die Person, die die Regel angelegt hat, ist deaktiviert oder gelöscht. Die Regel ruht.")
 	}
-	if !h.hasPerm(r, "protocols.create") {
+	if !h.hasPerm(r, permFormsCreate) {
 		return protoRefusal("Die Person, die die Regel angelegt hat, darf keine Protokolle mehr erstellen. Die Regel ruht.")
 	}
 	depts, err := h.protoSubjectDepts(ctx, subjectType, subjectID)
 	if err != nil {
 		return err
 	}
-	if !h.hasPerm(r, permProtoAdmin) || !h.mayRuleDepts(r, depts) {
+	if !h.hasPerm(r, permFormsAdmin) || !h.mayRuleDepts(r, depts) {
 		return protoRefusal("Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.")
 	}
 	from, to := protocol.Period(period, slot)
@@ -177,7 +177,7 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 	if err != nil {
 		return err
 	}
-	if !h.protoHasPerm(r, p, "protocols.create") && !protoOwnOnly(p, owner) {
+	if !h.protoHasPerm(r, p, permFormsCreate) && !protoOwnOnly(p, owner) {
 		return protoRefusal("Die Person, die die Regel angelegt hat, darf diese Zeiten nicht protokollieren. Die Regel ruht.")
 	}
 	tpl, err := h.protoStore().Template(ctx, p.Kind)
@@ -396,19 +396,19 @@ func (h *Handler) protoAct(ctx context.Context, ev protoEvent, t protoTrigger, p
 			return err
 		}
 		// nur zu Aufträgen, die die Regel-Person verwalten und sehen darf
-		if !h.protoHasPerm(owner, probe, permProtoAdmin) || !h.protoSight(owner, probe) {
+		if !h.protoHasPerm(owner, probe, permFormsAdmin) || !h.protoSight(owner, probe) {
 			return nil
 		}
 		return h.protoNotifyReleasers(ctx, ev, p)
 	case t.Action == actionSend && t.Event == eventReleased && p != nil:
 		// nur, was die Regel-Person selbst verwalten, sehen und von Hand senden dürfte
-		if !h.hasPerm(owner, "protocols.send") {
+		if !h.hasPerm(owner, "forms.create") {
 			return errProtoRuleSend
 		}
-		if !h.protoHasPerm(owner, p, permProtoAdmin) || !h.protoCanView(owner, p) {
+		if !h.protoHasPerm(owner, p, permFormsAdmin) || !h.protoCanView(owner, p) {
 			return nil
 		}
-		if !h.protoHasPerm(owner, p, "protocols.send") {
+		if !h.protoHasPerm(owner, p, "forms.create") {
 			return errProtoRuleSend
 		}
 		to, err := h.protoRecipients(ctx, t.RecipientUsers, t.RecipientEmails)
@@ -446,12 +446,12 @@ func (h *Handler) protoReleasers(ctx context.Context, taskID string) ([]string, 
 			continue
 		}
 		responsible := h.protoResponsible(ctx, probe, u.ID)
-		if all, deps := h.rbac.Scope(u.ID, string(u.Role), "protocols.release"); !responsible && !all && len(deps) == 0 {
+		if all, deps := h.rbac.Scope(u.ID, string(u.Role), permFormsRelease); !responsible && !all && len(deps) == 0 {
 			continue
 		}
 		uu := *u
 		r := h.asUser(ctx, &uu)
-		if (responsible || h.hasPermRec(r, "protocols.release", "maintenance_task", taskID)) && h.protoSight(r, probe) {
+		if (responsible || h.hasPermRec(r, permFormsRelease, "maintenance_task", taskID)) && h.protoSight(r, probe) {
 			out = append(out, u.ID)
 		}
 	}

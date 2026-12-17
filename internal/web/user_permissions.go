@@ -80,6 +80,9 @@ func (h *Handler) UserPermissionsWeb(w http.ResponseWriter, r *http.Request) {
 		out.Departments = append(out.Departments, userPermDept{ID: d.ID, Name: d.Indent() + d.Name})
 	}
 	for _, p := range perms {
+		if isRetiredPerm(p.Key) {
+			continue
+		}
 		row := UserPermissionRow{
 			ID: p.ID, Key: p.Key, Label: p.Label, Category: p.Category,
 			RoleGranted: h.rbac.HasPermission(string(target.Role), p.Key),

@@ -3070,6 +3070,17 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
       (Ortstag gegen UTC-Tag, auch ohne die neuen Pakete; als eigene Aufgabe vorgeschlagen).
     - Zurückgestellt (klein): drei Härtungspunkte beim SSH-Zustand „nicht eingerichtet“/Rolle von pdh-ha.
 
+103. **Formulare und Dokumente D1a = 0.82.233** (Branch `feature/dokumente-d1`, lokal; Entwurf
+    `docs/superpowers/specs/2026-12-17-formular-designer-design.md`, Plan
+    `docs/superpowers/plans/2026-12-17-dokumenten-designer-d1.md`; Migrationen 393 `documents` und 394
+    `forms_permissions`; Rechte `forms.view/create/print/release/admin` lösen `protocols.*` ab – die alten Zeilen
+    bleiben, werden nirgends geprüft und sind in der Rechteverwaltung ausgeblendet). Dokumente mit Nummer FB-0001,
+    Revisionen Entwurf → Prüfung → freigegeben (unveränderlich, Fingerabdruck über kanonisches JSON), Seiten
+    `/documents`, `/documents/{id}`, `/documents/settings`; Firmendokumente nur mit Recht überall ändern/freigeben,
+    Vier-Augen mit Selbstfreigabe-Ausnahme. **D1b (Renderer mit Dokumentkopf, Protokolle aus Revision 1, Gleichheitsnachweis,
+    Rückfallschalter) und D2 ff. sind nicht begonnen.** Bekannt: ein Einzelverbot von `protocols.send` wird nicht
+    übernommen; `forms.print` wird im Protokollweg noch nicht geprüft; keine eigene Menüband-Gruppe für Formulare.
+
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und

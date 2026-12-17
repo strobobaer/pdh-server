@@ -408,6 +408,7 @@ func main() {
 		webHandler.StartLedgerSeals(context.Background())
 		webHandler.StartStocktakeProtocols(context.Background())
 		// Protokollierung: Zeitplan-Regeln und Trigger (protocol_jobs.go)
+		webHandler.StartDocuments(context.Background()) // Dokumente der Protokollarten (vor den Protokoll-Diensten)
 		webHandler.StartProtocolJobs(context.Background())
 		webHandler.StartDriveMonitor(context.Background())
 		// Terminal: „Macht jemand weiter?“ ohne Antwort nach 5 min wie „Nein“ (Zeit 1, 7a)
