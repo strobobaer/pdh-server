@@ -32,6 +32,10 @@ function build(opts) {
   const buttons = { save: btn('save', 'nichts zu speichern'), copy: btn('copy', 'erst markieren'), paste: btn('paste', 'erst kopieren', opts.kind || 'infrastructure'),
     cut: btn('cut', 'erst markieren'), mark: btn('mark', 'erst markieren') };
   const created = [];
+  // „Neu“ je Reiter (areaNewTabs): offener Reiter und Taste mit Arg „tabs:{…}“
+  const pane = { name: opts.pane || '' };
+  const span = el({}); span.textContent = '';
+  const newBtn = el({ 'data-std': 'new', 'data-ribbon-arg': opts.tabs || '', title: 'Neu', 'aria-label': 'Neu' }, { querySelector(s) { return s === 'span' ? span : null; } });
   const doc = {
     readyState: 'complete', visibilityState: 'visible', listeners: {}, body: el({}),
     addEventListener(n, f) { (this.listeners[n] = this.listeners[n] || []).push(f); },
@@ -39,10 +43,12 @@ function build(opts) {
     querySelector(s) {
       if (s === '.ribbon-group[data-std-group]') return group;
       if (s === 'dialog[open]') return null;
+      if (s === '.rec-pane.active[data-pane]') return pane.name ? el({ 'data-pane': pane.name }) : null;
       return null;
     },
     querySelectorAll(s) {
       if (s.indexOf('[data-why-idle]') >= 0) return Object.values(buttons);
+      if (s.indexOf('data-ribbon-arg^="tabs:"') >= 0) return opts.tabs ? [newBtn] : [];
       return [];
     },
     createElement(tag) {
@@ -80,7 +86,13 @@ function build(opts) {
   ctx.window.location = ctx.location;
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(process.argv[2], 'utf8'), ctx);
-  return { win, store, status, calls, buttons, group, created, doc };
+  return { win, store, status, calls, buttons, group, created, doc, pane, newBtn, span };
+}
+
+// Reiter wechseln wie recTab (pdh-viewer.js): Ereignis pdh:rectab
+function switchPane(t, name) {
+  t.pane.name = name;
+  (t.doc.listeners['pdh:rectab'] || []).forEach((f) => f({ detail: { tab: name } }));
 }
 
 (async () => {
@@ -223,5 +235,39 @@ function build(opts) {
   assert.ok(!t.buttons.save.attrs['aria-disabled'], 'Speichern frei bei offener Karte');
   t.win.pdhStd.run('save');
   assert.ok(submitted, 'Formular der Karte gesendet');
+
+  // „Neu“ je Reiter (M365, Schulungen): Ziel und Beschriftung folgen dem offenen Reiter,
+  // ein Reiter ohne Anlegen graut die Taste mit Grund, nach dem Zurückwechseln wieder frei
+  const tabs = 'tabs:' + JSON.stringify({ templates: { t: 'show:m3-new', l: 'Neue Vorlage' },
+    signatures: { t: '/m365?tab=signatures&sig=new', l: 'Neue Signatur' }, settings: { w: 'Hier nicht' } });
+  t = build({ sel: '', pane: 'templates', tabs });
+  assert.strictEqual(t.span.textContent, 'Neue Vorlage', 'Beschriftung beim Laden');
+  t.win.pdhStd.run('new', tabs, t.newBtn);
+  assert.deepStrictEqual(t.calls.run[t.calls.run.length - 1], ['show', 'm3-new'], 'Formular des Reiters');
+  switchPane(t, 'signatures');
+  assert.strictEqual(t.span.textContent, 'Neue Signatur', 'Beschriftung folgt dem Reiter');
+  assert.ok(!t.newBtn.attrs['aria-disabled'], 'frei im Reiter Signaturen');
+  t.win.pdhStd.run('new', tabs, t.newBtn);
+  assert.strictEqual(t.calls.href, '/m365?tab=signatures&sig=new', 'Verweis im Reiter Signaturen');
+  switchPane(t, 'settings');
+  assert.strictEqual(t.newBtn.attrs['aria-disabled'], 'true', 'grau, wo nichts angelegt wird');
+  assert.strictEqual(t.newBtn.attrs.title, 'Hier nicht', 'Grund im Tooltip');
+  const nRun = t.calls.run.length;
+  t.win.pdhStd.run('new', tabs, t.newBtn);
+  assert.strictEqual(t.calls.run.length, nRun, 'grau: nichts geöffnet');
+  assert.deepStrictEqual(t.status[t.status.length - 1], ['error', 'Hier nicht']);
+  switchPane(t, 'templates');
+  assert.ok(!t.newBtn.attrs['aria-disabled'], 'wieder frei');
+  assert.strictEqual(t.newBtn.attrs.title, 'Neue Vorlage', 'Tooltip wieder die Beschriftung');
+  // „*“ gilt für alle übrigen Reiter; fremde Adressen werden nie geöffnet
+  const star = 'tabs:' + JSON.stringify({ topics: { t: 'show:trn-topic-new', l: 'Neue Schulung' }, '*': { t: 'show:trn-new', l: 'Neuer Nachweis' } });
+  t = build({ sel: '', pane: 'archive', tabs: star });
+  assert.strictEqual(t.span.textContent, 'Neuer Nachweis');
+  t.win.pdhStd.run('new', star, t.newBtn);
+  assert.deepStrictEqual(t.calls.run[t.calls.run.length - 1], ['show', 'trn-new']);
+  const bad = 'tabs:' + JSON.stringify({ '*': { t: '//fremd.example/x', l: 'X' } });
+  t = build({ sel: '', pane: 'a', tabs: bad });
+  t.win.pdhStd.run('new', bad, t.newBtn);
+  assert.strictEqual(t.calls.href, '', 'fremde Adresse nicht geöffnet');
   console.log('ok');
 })().catch((e) => { console.error(e); process.exit(1); });

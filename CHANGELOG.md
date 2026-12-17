@@ -32,6 +32,19 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Zusammenführen dürfen nur Personen mit „Hersteller & Lieferanten: Bereichsadministrator“ bzw. „Kostenstellen verwalten“ (ersatzweise „Rollen verwalten“), jeweils für alle Abteilungen. Ein zusammengeführter Eintrag lässt sich auf keinem Weg wieder einschalten; ein ausgeblendeter oder gesperrter Eintrag lässt sich nicht als behaltener wählen.
 
+## [0.82.226] – 2026-12-17
+
+### Geändert
+- Neuer Rahmen, IT-Assets: Links steht der Baum Kategorie → Gerät mit Schild für offline, Wartung und inaktiv, oben die Auswahl „Alle“ oder „Nur offline“; der Baum bleibt auch auf der Seite eines Geräts stehen.
+- Neuer Rahmen, IT-Assets: „Neues Asset“ steht im Menüband unter „Bearbeiten“, „QR-Etiketten“, „Kategorien“ und „Netz-Abgleich“ (mit der Zahl offener Vorschläge) in der Gruppe „IT“; ohne Recht ist „Neues Asset“ grau und nennt den Grund.
+- Neuer Rahmen, Managementsysteme: Links steht der Baum System → Dokumentart → Dokument mit den Ansichten „Gültig“, „Von mir zu lesen“, „In Prüfung“, „Entwürfe“, „Überprüfung fällig“ und „Zurückgezogen“; „Neues Dokument“, „Systeme“ und „Zurückgezogen“ stehen im Menüband.
+- Neuer Rahmen, Import und Export: Links steht der Baum Verbindungsart → Verbindung, auch auf der Seite einer Verbindung; „Neue Verbindung“, „Zuordnungen“, „Vorlagen“ bzw. „ESPPDH“ stehen im Menüband.
+- Neuer Rahmen, Abgleich: Links stehen die Profile nach Ziel geordnet mit ihrem Zustand; „Neues Profil“ und „Importe verwalten“ stehen im Menüband.
+- Neuer Rahmen, Planer: Die Reiter stehen im Menüband in der Gruppe „Reiter“, nicht mehr über der Seite; fehlt ein Recht, ist der Reiter grau mit Grund.
+- Neuer Rahmen: Planer, Kalender, Statistik, Schulungen, Vorlagen & Signaturen, Datennetz, VPN, ESPPDH, IT-Assets, Managementsysteme, Import, Export und Abgleich zeigen ihre Überschrift nur noch in der Kopfzeile; „Kacheln verwalten“ (Statistik) und „Einrichtung“ (VPN) stehen im Menüband. Der klassische Rahmen bleibt unverändert.
+- Neuer Rahmen: „Neu“ im Menüband öffnet auf ESPPDH, Datennetz, VPN, Vorlagen & Signaturen, Schulungen und im Planer (Urlaub, Schichtmodelle) das passende Formular – auch nach einem Wechsel des Reiters, Beschriftung und Ziel gehen mit; ohne Recht ist die Taste grau und nennt das fehlende Recht. Der Kalender hat keine Taste „Neu“ mehr, weil er nichts anlegt.
+- Neuer Rahmen, IT-Assets: Ohne das Recht, IT-Assets zu bearbeiten, gibt es das Formular „Neues Asset“ nicht mehr, auch nicht über einen Link; die Gerätseite zeigt am „Netz-Abgleich“ ebenfalls die Zahl offener Vorschläge.
+
 ## [0.82.225] – 2026-12-17
 
 ### Neu

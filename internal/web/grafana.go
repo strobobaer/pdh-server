@@ -144,6 +144,7 @@ func (h *Handler) StatisticsPage(w http.ResponseWriter, r *http.Request) {
 	if d.Dashboards, err = h.grafanaDashboards(r.Context(), base, false); err != nil {
 		d.Err = err.Error()
 	}
+	attachAreaBand(&d.BaseData, "statistics", tplCockpit, areaStd{}, statisticsBand(&d.BaseData, d.CanManage)) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "statistics", d)
 }
 

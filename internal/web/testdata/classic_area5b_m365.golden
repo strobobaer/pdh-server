@@ -1,0 +1,50 @@
+===== plain =====
+
+
+<style>
+.m3-msg{font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px}
+.m3-msg.ok{background:rgba(16,185,129,.12);color:var(--green)}
+.m3-msg.err{background:rgba(239,68,68,.12);color:var(--red)}
+.m3-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:14px}
+.m3-tpl{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2)}
+.m3-tpl.off{opacity:.55}
+.m3-tpl > i{font-size:26px;line-height:1}
+.m3-tpl .word{color:#2b579a}.m3-tpl .excel{color:#217346}.m3-tpl .powerpoint{color:#d24726}
+.m3-meta{font-size:11px;color:var(--muted);margin-top:2px}
+.m3-acts{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+.m3-cat{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:4px 0 8px}
+.m3-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
+.m3-form .form-group{margin-bottom:0}
+.m3-form .wide{grid-column:1/-1}
+.m3-sig{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;flex-wrap:wrap}
+.m3-sig.off{opacity:.55}
+.m3-ph{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
+.m3-ph button{font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:12px;background:var(--bg3);color:var(--text);cursor:pointer}
+.m3-edit{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.m3-edit textarea{font-family:monospace;font-size:12px;min-height:260px;width:100%}
+.m3-tools{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.m3-tools select{width:auto}
+.m3-tools input[type=color]{width:34px;height:28px;padding:2px;border:1px solid var(--border);border-radius:var(--r-1);background:var(--bg2);cursor:pointer}
+#m3-wysiwyg{width:100%;height:280px;border:1px solid var(--border);border-radius:8px;background:Canvas;color-scheme:light}
+@media (max-width:900px){.m3-edit,.m3-form{grid-template-columns:1fr}}
+</style>
+
+<div style="margin-bottom:14px">
+  <h1 style="font-size:19px;font-weight:600"><i class="ti ti-brand-office"></i> Vorlagen &amp; Signaturen</h1>
+  <p style="font-size:12px;color:var(--muted);margin-top:3px">Firmenvorlagen für Word, Excel und PowerPoint</p>
+</div>
+<div class="m3-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
+<div class="m3-msg err"><i class="ti ti-alert-circle"></i> Fehler</div>
+
+
+
+
+<div class="rec-pane active" data-pane="templates">
+  
+  
+    <p class="rec-sub">Noch keine Vorlagen.</p>
+  
+</div>
+
+
+

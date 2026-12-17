@@ -1,0 +1,209 @@
+===== head =====
+
+<div class="rec-head">
+  <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti ti-calendar-time" style="font-size:26px"></i></div>
+  <div class="t">
+    <h1>Planer</h1>
+    <div class="sub">Schichten, Urlaub &amp; Abwesenheit, Wartungsplanung</div>
+  </div>
+</div>
+
+<div class="rec-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
+<div class="rec-msg err"><i class="ti ti-alert-circle"></i> Fehler</div>
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" href="/planner?tab=shifts"><i class="ti ti-calendar-week"></i> Schichtplan</a>
+  <a class="rec-tab" href="/planner?tab=absences"><i class="ti ti-beach"></i> Urlaub &amp; Abwesenheit</a>
+  <a class="rec-tab" href="/planner?tab=maintenance"><i class="ti ti-tool"></i> Wartungsplanung</a>
+  <a class="rec-tab" href="/planner?tab=models"><i class="ti ti-template"></i> Schichtmodelle &amp; Vorlagen</a>
+  <a class="rec-tab" href="/planner?tab=settings"><i class="ti ti-settings"></i> Einstellungen</a>
+</div>
+
+
+
+
+
+
+
+<style>
+.pl-wrap{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:14px;align-items:start}
+@media (max-width:900px){.pl-wrap{grid-template-columns:1fr}}
+.pl-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.pl-bar .lbl{font-weight:700;font-size:15px;margin:0 6px}
+.pl-grid{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:760px}
+.pl-grid th,.pl-grid td{border-right:1px solid var(--border);border-bottom:1px solid var(--border);vertical-align:top}
+.pl-grid thead th{padding:6px 4px;text-align:center;font-size:12px;background:var(--bg3);position:sticky;top:0;z-index:1}
+.pl-grid thead th .d{font-size:15px;font-weight:700;display:block}
+.pl-grid thead th .hol{display:block;font-size:10px;color:var(--red);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-grid th.wkend,.pl-grid td.wkend{background:color-mix(in srgb,var(--muted) 8%,transparent)}
+.pl-grid th.holi,.pl-grid td.holi{background:color-mix(in srgb,var(--red) 7%,transparent)}
+.pl-grid th.today{box-shadow:inset 0 -3px 0 var(--accent)}
+.pl-grid .sh{width:150px;padding:8px;text-align:left;border-left:5px solid var(--sc,#3B82F6);background:var(--bg2)}
+.pl-grid .sh b{display:block;font-size:13px}
+.pl-grid .sh small{color:var(--muted);font-size:11px}
+.pl-cell{padding:5px;min-height:var(--pl-h,62px);height:var(--pl-h,62px)}
+.pl-grid.pl-auto .pl-cell{height:auto;min-height:44px}
+.pl-chip .pl-ph{display:block;font-size:10.5px;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+.pl-grid tr.pl-standby .pl-cell{height:calc(var(--pl-h,62px) * 2)}
+.pl-grid.pl-auto tr.pl-standby .pl-cell{height:auto;min-height:88px}
+.pl-grid tr.pl-standby .pl-chip{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.pl-cell.click{cursor:pointer}
+.pl-cell.click:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.pl-cell.under{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--red) 55%,transparent)}
+.pl-chip{display:block;font-size:11.5px;padding:2px 6px;margin-bottom:3px;border-radius:6px;background:color-mix(in srgb,var(--sc,#3B82F6) 20%,transparent);border-left:3px solid var(--sc,#3B82F6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-chip.draft{border-left-style:dashed;opacity:.75}
+.pl-chip.ext{background:var(--bg2);border:1px solid var(--sc,var(--border));border-left-width:3px;border-left-style:double}
+.pl-ext-tag{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.pl-ext-h{margin:10px 0 4px;font-size:12px;font-weight:700}
+.pl-ext-item{display:flex;gap:8px;align-items:center;padding:4px;border-bottom:1px solid var(--border);font-size:13px}
+.pl-ext-item small{color:var(--muted)}
+.pl-ext-item button{margin-left:auto}
+.pl-ext-add{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.pl-count{font-size:10px;color:var(--muted)}
+.pl-count.bad{color:var(--red);font-weight:700}
+.pl-add{font-size:11px;color:var(--muted)}
+.pl-grid tr.pl-sep th{background:var(--bg3);text-align:left;padding:6px 10px;font-size:12px;font-weight:700}
+.pl-side .pl-model{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;text-decoration:none;color:inherit}
+.pl-side .pl-model.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.pl-side .pl-model small{display:block;color:var(--muted);font-size:11px}
+.pl-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:1000;padding:16px}
+.pl-modal.open{display:flex}
+.pl-box{background:var(--bg2);border:1px solid var(--border);border-radius:12px;width:min(460px,100%);max-height:85vh;display:flex;flex-direction:column}
+.pl-box header{padding:12px 14px;border-bottom:1px solid var(--border);font-weight:700;display:flex;justify-content:space-between;gap:8px}
+.pl-box .body{padding:10px 14px;overflow-y:auto}
+.pl-box footer{padding:10px 14px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+.pl-pick{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--border);font-size:13px;cursor:pointer}
+.pl-pick small{margin-left:auto;font-size:11px}
+.pl-pick.abs{opacity:.6}
+.ab-cal{border-collapse:collapse;font-size:11px;min-width:760px}
+.ab-cal th,.ab-cal td{border:1px solid var(--border);padding:2px;text-align:center;min-width:22px}
+.ab-cal th.n,.ab-cal td.n{text-align:left;min-width:150px;padding:2px 6px;white-space:nowrap}
+.ab-cal .ab-vacation{background:#10B981;color:#fff}
+.ab-cal .ab-sick{background:#EF4444;color:#fff}
+.ab-cal .ab-training{background:#6366F1;color:#fff}
+.ab-cal .ab-other{background:#94A3B8;color:#fff}
+.ab-cal .ab-pending{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 4px,transparent 4px 8px)}
+.mt-cal{width:100%;border-collapse:collapse;table-layout:fixed;min-width:760px}
+.mt-cal th{font-size:12px;padding:6px;background:var(--bg3);border:1px solid var(--border)}
+.mt-cal td{border:1px solid var(--border);vertical-align:top;height:110px;padding:4px}
+.mt-cal td.out{opacity:.45}
+.mt-cal .dh{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:3px}
+.mt-cal .dh b{color:var(--text,inherit);font-size:13px}
+.mt-item{display:block;font-size:11px;padding:3px 5px;border-radius:6px;margin-bottom:3px;background:color-mix(in srgb,#c99a3c 18%,transparent);border-left:3px solid #c99a3c;text-align:left;width:100%;border-top:0;border-right:0;border-bottom:0;color:inherit;cursor:pointer;font-family:inherit}
+.mt-item.obl{background:color-mix(in srgb,#6366F1 16%,transparent);border-left-color:#6366F1}
+.mt-item.plan{background:transparent;border:1px dashed #c99a3c;border-left:3px solid #c99a3c}
+.mt-item.warn-b-red{box-shadow:inset 0 0 0 1px var(--red)}
+.mt-item .w{display:block;color:var(--red);font-size:10px}
+.mt-item .w.a{color:var(--amber)}
+.pt-days{display:grid;grid-template-columns:repeat(7,minmax(64px,1fr));gap:4px}
+.pt-days label{font-size:10px;color:var(--muted);display:block}
+.tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.tpl{border:1px solid var(--border);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.tpl .pat{font-family:monospace;font-size:11px;color:var(--muted);word-break:break-all}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+</style>
+
+===== plain =====
+
+<div class="rec-head">
+  <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti ti-calendar-time" style="font-size:26px"></i></div>
+  <div class="t">
+    <h1>Planer</h1>
+    <div class="sub">Schichten, Urlaub &amp; Abwesenheit, Wartungsplanung</div>
+  </div>
+</div>
+
+
+
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" href="/planner?tab=shifts"><i class="ti ti-calendar-week"></i> Schichtplan</a>
+  <a class="rec-tab" href="/planner?tab=absences"><i class="ti ti-beach"></i> Urlaub &amp; Abwesenheit</a>
+  
+  
+</div>
+
+
+
+
+
+
+
+<style>
+.pl-wrap{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:14px;align-items:start}
+@media (max-width:900px){.pl-wrap{grid-template-columns:1fr}}
+.pl-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.pl-bar .lbl{font-weight:700;font-size:15px;margin:0 6px}
+.pl-grid{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:760px}
+.pl-grid th,.pl-grid td{border-right:1px solid var(--border);border-bottom:1px solid var(--border);vertical-align:top}
+.pl-grid thead th{padding:6px 4px;text-align:center;font-size:12px;background:var(--bg3);position:sticky;top:0;z-index:1}
+.pl-grid thead th .d{font-size:15px;font-weight:700;display:block}
+.pl-grid thead th .hol{display:block;font-size:10px;color:var(--red);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-grid th.wkend,.pl-grid td.wkend{background:color-mix(in srgb,var(--muted) 8%,transparent)}
+.pl-grid th.holi,.pl-grid td.holi{background:color-mix(in srgb,var(--red) 7%,transparent)}
+.pl-grid th.today{box-shadow:inset 0 -3px 0 var(--accent)}
+.pl-grid .sh{width:150px;padding:8px;text-align:left;border-left:5px solid var(--sc,#3B82F6);background:var(--bg2)}
+.pl-grid .sh b{display:block;font-size:13px}
+.pl-grid .sh small{color:var(--muted);font-size:11px}
+.pl-cell{padding:5px;min-height:var(--pl-h,62px);height:var(--pl-h,62px)}
+.pl-grid.pl-auto .pl-cell{height:auto;min-height:44px}
+.pl-chip .pl-ph{display:block;font-size:10.5px;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+.pl-grid tr.pl-standby .pl-cell{height:calc(var(--pl-h,62px) * 2)}
+.pl-grid.pl-auto tr.pl-standby .pl-cell{height:auto;min-height:88px}
+.pl-grid tr.pl-standby .pl-chip{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.pl-cell.click{cursor:pointer}
+.pl-cell.click:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.pl-cell.under{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--red) 55%,transparent)}
+.pl-chip{display:block;font-size:11.5px;padding:2px 6px;margin-bottom:3px;border-radius:6px;background:color-mix(in srgb,var(--sc,#3B82F6) 20%,transparent);border-left:3px solid var(--sc,#3B82F6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-chip.draft{border-left-style:dashed;opacity:.75}
+.pl-chip.ext{background:var(--bg2);border:1px solid var(--sc,var(--border));border-left-width:3px;border-left-style:double}
+.pl-ext-tag{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.pl-ext-h{margin:10px 0 4px;font-size:12px;font-weight:700}
+.pl-ext-item{display:flex;gap:8px;align-items:center;padding:4px;border-bottom:1px solid var(--border);font-size:13px}
+.pl-ext-item small{color:var(--muted)}
+.pl-ext-item button{margin-left:auto}
+.pl-ext-add{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.pl-count{font-size:10px;color:var(--muted)}
+.pl-count.bad{color:var(--red);font-weight:700}
+.pl-add{font-size:11px;color:var(--muted)}
+.pl-grid tr.pl-sep th{background:var(--bg3);text-align:left;padding:6px 10px;font-size:12px;font-weight:700}
+.pl-side .pl-model{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;text-decoration:none;color:inherit}
+.pl-side .pl-model.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.pl-side .pl-model small{display:block;color:var(--muted);font-size:11px}
+.pl-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:1000;padding:16px}
+.pl-modal.open{display:flex}
+.pl-box{background:var(--bg2);border:1px solid var(--border);border-radius:12px;width:min(460px,100%);max-height:85vh;display:flex;flex-direction:column}
+.pl-box header{padding:12px 14px;border-bottom:1px solid var(--border);font-weight:700;display:flex;justify-content:space-between;gap:8px}
+.pl-box .body{padding:10px 14px;overflow-y:auto}
+.pl-box footer{padding:10px 14px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+.pl-pick{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--border);font-size:13px;cursor:pointer}
+.pl-pick small{margin-left:auto;font-size:11px}
+.pl-pick.abs{opacity:.6}
+.ab-cal{border-collapse:collapse;font-size:11px;min-width:760px}
+.ab-cal th,.ab-cal td{border:1px solid var(--border);padding:2px;text-align:center;min-width:22px}
+.ab-cal th.n,.ab-cal td.n{text-align:left;min-width:150px;padding:2px 6px;white-space:nowrap}
+.ab-cal .ab-vacation{background:#10B981;color:#fff}
+.ab-cal .ab-sick{background:#EF4444;color:#fff}
+.ab-cal .ab-training{background:#6366F1;color:#fff}
+.ab-cal .ab-other{background:#94A3B8;color:#fff}
+.ab-cal .ab-pending{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 4px,transparent 4px 8px)}
+.mt-cal{width:100%;border-collapse:collapse;table-layout:fixed;min-width:760px}
+.mt-cal th{font-size:12px;padding:6px;background:var(--bg3);border:1px solid var(--border)}
+.mt-cal td{border:1px solid var(--border);vertical-align:top;height:110px;padding:4px}
+.mt-cal td.out{opacity:.45}
+.mt-cal .dh{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:3px}
+.mt-cal .dh b{color:var(--text,inherit);font-size:13px}
+.mt-item{display:block;font-size:11px;padding:3px 5px;border-radius:6px;margin-bottom:3px;background:color-mix(in srgb,#c99a3c 18%,transparent);border-left:3px solid #c99a3c;text-align:left;width:100%;border-top:0;border-right:0;border-bottom:0;color:inherit;cursor:pointer;font-family:inherit}
+.mt-item.obl{background:color-mix(in srgb,#6366F1 16%,transparent);border-left-color:#6366F1}
+.mt-item.plan{background:transparent;border:1px dashed #c99a3c;border-left:3px solid #c99a3c}
+.mt-item.warn-b-red{box-shadow:inset 0 0 0 1px var(--red)}
+.mt-item .w{display:block;color:var(--red);font-size:10px}
+.mt-item .w.a{color:var(--amber)}
+.pt-days{display:grid;grid-template-columns:repeat(7,minmax(64px,1fr));gap:4px}
+.pt-days label{font-size:10px;color:var(--muted);display:block}
+.tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.tpl{border:1px solid var(--border);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.tpl .pat{font-family:monospace;font-size:11px;color:var(--muted);word-break:break-all}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+</style>
+

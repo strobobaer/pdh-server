@@ -7,7 +7,7 @@
 
 <div class="esp-head">
   <div class="rec-sub"><a href="/import" style="color:var(--accent)"><i class="ti ti-arrow-left" aria-hidden="true"></i> Import</a></div>
-  <h1><i class="ti ti-cpu" aria-hidden="true"></i> ESPPDH</h1>
+  {{if not .NewFrame}}<h1><i class="ti ti-cpu" aria-hidden="true"></i> ESPPDH</h1>{{end}}
   <p class="esp-intro">Eigene Mess- und Zählgeräte auf ESP-Basis: Gerät anlegen, Bausteine wählen, Firmware bauen und flashen. Jedes Gerät meldet sich mit eigenem Zugang am eingebauten MQTT-Broker an und sendet nur unter seinem Thema <code>esppdh/&lt;kennung&gt;/…</code>.</p>
 </div>
 

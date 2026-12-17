@@ -364,6 +364,8 @@ func (h *Handler) VPNPage(w http.ResponseWriter, r *http.Request) {
 	if d.Error == "" {
 		d.Error = d.VPN.Error
 	}
+	d.VPN.NewFrame = d.NewFrame // Ziel #vp-new-name der Taste „Neu“ (nur neuer Rahmen)
+	attachAreaBand(&d.BaseData, "vpn", tplListe, areaStd{New: vpnNew(&d.BaseData), Forms: true}, vpnBand(&d.BaseData, d.CanAdmin)) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "vpn", d)
 }
 

@@ -269,6 +269,7 @@ func (h *Handler) connectionsPage(w http.ResponseWriter, r *http.Request, direct
 			data.ExcelTemplates = tpls
 		}
 	}
+	h.attachConnFrame(r, &data.BaseData, direction, conns, data.CanWrite, "") // nur neuer Rahmen (io_tree.go)
 	h.render(w, page, data)
 }
 

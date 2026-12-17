@@ -1,0 +1,59 @@
+===== own =====
+
+
+<div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+  <div style="flex:1;min-width:220px">
+    <h1 style="font-size:19px;font-weight:600">Schulungen &amp; Qualifikationen</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:3px">
+      Deine Schulungen und Nachweise
+    </p>
+  </div>
+  
+</div>
+<div class="rec-msg" style="background:rgba(16,185,129,.12);color:var(--green);margin-bottom:12px;padding:8px 12px;border-radius:8px"><i class="ti ti-check"></i> Gespeichert.</div>
+
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="matrix" href="?tab=matrix"><i class="ti ti-table"></i> Matrix</a>
+  
+  <a class="rec-tab" data-tab="sessions" href="?tab=sessions"><i class="ti ti-signature"></i> Offene Nachweise <b>0</b></a>
+  <a class="rec-tab" data-tab="archive" href="?tab=archive"><i class="ti ti-archive"></i> Archiv <b>0</b></a>
+</div>
+
+
+<div class="rec-pane" data-pane="matrix">
+  
+  <div class="tm-legend">
+    <span><i class="tm-dot ok"></i> gültig (0)</span>
+    <span><i class="tm-dot soon"></i> läuft bald ab (0)</span>
+    <span><i class="tm-dot expired"></i> abgelaufen (0)</span>
+    <span><i class="tm-dot missing"></i> fehlt (0)</span>
+    <span><i class="tm-dot planned"></i> Termin geplant (0)</span>
+    <span><i class="tm-dot extra"></i> vorhanden, nicht Pflicht</span>
+  </div>
+  
+  <div class="card" style="text-align:center;color:var(--muted);padding:30px"><i class="ti ti-books" style="font-size:32px;display:block;margin-bottom:8px"></i>Noch keine Schulungen im Katalog.</div>
+  
+</div>
+
+
+
+
+
+<div class="rec-pane" data-pane="sessions">
+  
+<div class="card" style="padding:0">
+  <div style="padding:20px;text-align:center;color:var(--muted)">Keine offenen Nachweise</div>
+</div>
+
+</div>
+
+
+<div class="rec-pane" data-pane="archive">
+  
+<div class="card" style="padding:0">
+  <div style="padding:20px;text-align:center;color:var(--muted)">Noch keine archivierten Nachweise</div>
+</div>
+
+</div>
+

@@ -1,24 +1,24 @@
 {{template "base" .}}
 
 {{define "content"}}
-<div class="rec-head">
+{{if not .NewFrame}}<div class="rec-head">
   <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti ti-calendar-time" style="font-size:26px"></i></div>
   <div class="t">
     <h1>Planer</h1>
     <div class="sub">Schichten, Urlaub &amp; Abwesenheit, Wartungsplanung</div>
   </div>
-</div>
+</div>{{end}}
 
 {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
-<div class="rec-tabs" role="tablist">
+{{if not .NewFrame}}<div class="rec-tabs" role="tablist">
   <a class="rec-tab{{if eq .Tab "shifts"}} active{{end}}" href="/planner?tab=shifts"><i class="ti ti-calendar-week"></i> Schichtplan</a>
   <a class="rec-tab{{if eq .Tab "absences"}} active{{end}}" href="/planner?tab=absences"><i class="ti ti-beach"></i> Urlaub &amp; Abwesenheit</a>
   {{if .CanMaintView}}<a class="rec-tab{{if eq .Tab "maintenance"}} active{{end}}" href="/planner?tab=maintenance"><i class="ti {{kindIcon "maintenance_task"}}"></i> Wartungsplanung</a>{{end}}
   {{if .CanPlan}}<a class="rec-tab{{if eq .Tab "models"}} active{{end}}" href="/planner?tab=models"><i class="ti ti-template"></i> Schichtmodelle &amp; Vorlagen</a>
   <a class="rec-tab{{if eq .Tab "settings"}} active{{end}}" href="/planner?tab=settings"><i class="ti ti-settings"></i> Einstellungen</a>{{end}}
-</div>
+</div>{{end}}
 
 {{if eq .Tab "shifts"}}{{template "planner-shifts" .}}{{end}}
 {{if eq .Tab "absences"}}{{template "planner-absences" .}}{{end}}
@@ -417,7 +417,7 @@
 </div>
 <div class="rec-grid" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr))">
   {{if or .CanRequest .CanApprove}}
-  <form class="card" style="margin:0" method="post" action="/planner/absences">
+  <form class="card" style="margin:0" method="post" action="/planner/absences"{{if .NewFrame}} id="pl-abs-new"{{end}}>
     <div class="card-title"><span><i class="ti ti-plus"></i> {{if .CanApprove}}Abwesenheit erfassen{{else}}Urlaub beantragen{{end}}</span></div>
     {{if .CanApprove}}<div class="form-group"><label class="form-label">Mitarbeiter</label>
       <select name="user_id" class="form-input"><option value="">– ich selbst –</option>{{range $a.Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
@@ -609,7 +609,7 @@
       <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-wand"></i> Übernehmen</button>
     </form>
     {{end}}
-    <form class="tpl" method="post" action="/planner/models/new">
+    <form class="tpl" method="post" action="/planner/models/new"{{if .NewFrame}} id="pl-model-new"{{end}}>
       <b>Eigenes Modell</b>
       <div class="rec-sub">Leeres Schichtmodell – Schichten und Rhythmus selbst festlegen.</div>
       <input name="name" class="form-input" placeholder="Name" maxlength="100" required style="margin-top:auto">

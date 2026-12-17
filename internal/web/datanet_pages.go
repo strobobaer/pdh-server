@@ -574,6 +574,7 @@ func (h *Handler) dataNetPageData(r *http.Request, created *dataNetCreated, noti
 		created.PrepWindows, created.SafeWindows = dataNetInstallCmdSafe("windows", created.ID, addrs, ports)
 		created.PrepLinux, created.SafeLinux = dataNetInstallCmdSafe("linux", created.ID, addrs, ports)
 	}
+	attachAreaBand(&d.BaseData, "datanet", tplListe, areaStd{New: dataNetNew(&d.BaseData, d.CanEdit), Forms: d.CanEdit}) // nur neuer Rahmen (area_pages.go)
 	return d
 }
 

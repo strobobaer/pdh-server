@@ -1,9 +1,9 @@
 {{template "base" .}}
 {{define "content"}}
-<div style="margin-bottom:18px">
+{{if not .NewFrame}}<div style="margin-bottom:18px">
   <h1 style="font-size:19px;font-weight:600">Export</h1>
   <p style="font-size:12px;color:var(--muted);margin-top:3px">Verbindungen für PDF-, Excel-, Datenbank- und weitere Exporte verwalten · <a href="/export/templates">Vorlagen verwalten</a> · <a href="/export/mappings">Zuordnungen anzeigen</a></p>
-</div>
+</div>{{end}}
 
 {{if .Notice}}<div class="card" role="status" style="margin-bottom:14px">{{.Notice}}</div>{{end}}
 <datalist id="pdh-drive-paths" hx-get="/drives/paths" hx-trigger="load" hx-swap="innerHTML"></datalist>

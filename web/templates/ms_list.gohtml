@@ -1,7 +1,7 @@
 {{template "base" .}}
 
 {{define "content"}}
-<div class="rec-head">
+{{if not .NewFrame}}<div class="rec-head">
   <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti {{if .TypeInfo}}{{.TypeInfo.Icon}}{{else}}ti-certificate-2{{end}}" style="font-size:26px"></i></div>
   <div class="t">
     <h1>{{if .TypeInfo}}{{.TypeInfo.Plural}}{{else}}Managementsysteme{{end}}</h1>
@@ -9,7 +9,7 @@
   </div>
   {{if .CanManage}}<a class="btn btn-small" href="/ms?view=systems"><i class="ti ti-settings"></i> Systeme</a>{{end}}
   {{if .CanEdit}}<button class="btn btn-primary" type="button" onclick="document.getElementById('ms-new').showModal()"><i class="ti ti-plus"></i> Neues Dokument</button>{{end}}
-</div>
+</div>{{end}}
 
 {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
@@ -116,4 +116,4 @@
 .ms-dlg{border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text);padding:18px;width:min(480px,94vw);box-shadow:var(--shadow-flyout,0 8px 24px rgba(0,0,0,.3))}
 .ms-dlg::backdrop{background:rgba(0,0,0,.45)}
 </style>
-{{end}}
+{{if .NewFrame}}<script>document.addEventListener('DOMContentLoaded',function(){if(new URLSearchParams(location.search).get('neu')==='1'&&window.pdhFrame)window.pdhFrame.run('show','ms-new');});</script>{{end}}{{end}}

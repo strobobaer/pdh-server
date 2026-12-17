@@ -80,6 +80,9 @@ func masterDataGroup(b *BaseData) (ribbonGroup, bool) {
 
 // pageActionsByPage: die Aktionen der Seite selbst (ohne Einstellbaum).
 func pageActionsByPage(b *BaseData) pageActs {
+	if b.AreaFrame != nil { // übrige Bereiche aus Paket 5b (nur neuer Rahmen, area_frame.go)
+		return b.AreaFrame.Acts
+	}
 	if b.Work != nil { // Vorgangsseiten mit Baum (nur neuer Rahmen, work_ribbon.go)
 		return workPageActs(b)
 	}
