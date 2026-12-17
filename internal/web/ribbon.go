@@ -72,6 +72,8 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	"settings-save", "settings-reset",
 	// Cockpit der Core-Einstellungen (cockpit.go): Raster bearbeiten, Firmenvorgabe
 	"grid-edit", "cockpit-standard",
+	// Rastermodus (raster_layout.go, pdh-raster.js): Seite mit Baum anordnen
+	"raster-edit", "raster-toggle", "raster-reset", "raster-cancel", "raster-firm", "raster-firm-reset",
 	// Standardtasten (ribbon_std.go, pdh-std.js)
 	"std-new", "std-save", "std-copy", "std-paste", "std-bulk", "std-cancel", "std-cut", "std-mark",
 	// Messstellen (plant_tree.go): Knopf der ausgewählten Zeile drücken
@@ -268,6 +270,16 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		if can(permUIDefaults) {
 			adjust.Menu = append(adjust.Menu, act("areas-firm", "Reihenfolge als Firmenvorgabe", "ti-building", "areas-firm", ""))
 		}
+		rv := b.Raster()
+		if rv.Edit { // Rastermodus (raster_layout.go): Seite mit Baum anordnen
+			arrange := act("raster-edit", "Seite anordnen", "ti-layout-grid-add", "raster-edit", "")
+			arrange.Tip = l("Baum, Inhalt und Bausteine dieser Seite auf dem Raster anordnen")
+			back := act("raster-reset-own", "Seitenaufbau zurücksetzen", "ti-restore", "raster-reset", "")
+			if !rv.HasOwn {
+				back.Why = l("Es gilt schon die Vorgabe – du hast diese Seite nicht selbst angeordnet.")
+			}
+			adjust.Menu = append(adjust.Menu, arrange, back)
+		}
 		viewItems = append(viewItems, adjust)
 	}
 	// Gestaltung und Seitenaufbau stehen seit 0.82.126 im Einstellbaum (Verwaltung › Systemeinstellungen),
@@ -277,14 +289,17 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	if can("protocols.view") {
 		tabs = append(tabs, protocolTab(b))
 	}
-	tabs = append(tabs, ribbonTab{Key: "ansicht", Label: l("Ansicht"), Groups: []ribbonGroup{
-		{Label: l("Ansicht"), Items: viewItems},
+	viewGroups := []ribbonGroup{{Label: l("Ansicht"), Items: viewItems}}
+	if g, ok := rasterGroup(b); ok {
+		viewGroups = append(viewGroups, g)
+	}
+	tabs = append(tabs, ribbonTab{Key: "ansicht", Label: l("Ansicht"), Groups: append(viewGroups, []ribbonGroup{
 		{Label: l("Leisten"), Items: []ribbonItem{
 			act("right", "Rechte Leiste", "ti-layout-sidebar-right", "toggle-right", ""),
 			act("narrow", "Schmale Leiste", "ti-list", "toggle-narrow", ""),
 			act("fullscreen", "Vollbild", "ti-arrows-maximize", "fullscreen", ""),
 		}},
-	}})
+	}...)})
 
 	// ── Einstellungen, Hilfe ──
 	items := areaSettings(b, b.Rail.Current)

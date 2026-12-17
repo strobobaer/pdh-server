@@ -159,6 +159,13 @@
     // Cockpit der Core-Einstellungen (cockpit.go): das Raster der Seite selbst bearbeiten
     // (nie auf die Startseite wechseln wie „Startseite anpassen“), Firmenvorgabe mit Rückfrage
     'grid-edit': function () { if (typeof window.dwEdit === 'function') window.dwEdit(true); },
+    // Rastermodus (pdh-raster.js): Seite mit Baum anordnen
+    'raster-edit': function () { if (window.pdhRaster) window.pdhRaster.edit(); },
+    'raster-toggle': function (arg) { if (window.pdhRaster) window.pdhRaster.toggle(arg); },
+    'raster-reset': function () { if (window.pdhRaster) window.pdhRaster.reset(); },
+    'raster-cancel': function () { if (window.pdhRaster) window.pdhRaster.cancel(); },
+    'raster-firm': function () { if (window.pdhRaster) window.pdhRaster.firm(); },
+    'raster-firm-reset': function () { if (window.pdhRaster) window.pdhRaster.firmReset(); },
     'cockpit-standard': function () { confirmPost('/core/settings/cockpit/default', { action: 'set' }, T('Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },

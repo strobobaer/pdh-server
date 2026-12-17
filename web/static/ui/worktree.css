@@ -123,6 +123,75 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
 /* Lesebereich „Meldungen des Vorgangs“ (pdh-feed.js, widgets/work_feed.gohtml): klappt unter der Zeile auf, drei Spalten (pdh-feed.css) */
 .wt tr.wa-brief-row > td .wa-feed{max-width:none}
 
+/* Rastermodus (Baum und Detail Paket 4, raster_layout.go, pdh-raster.js): mit eigener Anordnung
+   oder Firmenvorgabe trägt .wt die Klasse wt-raster und die Lage je Baustein als CSS-Variablen
+   (--rb-<baustein>-c/-r, --wt-rows). Zwölf Spalten, die Zeilen teilen sich die Höhe der Seite.
+   Ohne wt-raster gilt die feste Grundanordnung oben unverändert. Das Raster gilt ab 1024 px; am
+   Tablet (761–1023 px) bleibt die Grundanordnung mit einklappbarem Baum (zwölf Spalten wären zu
+   schmal), am Handy (bis 760 px) bleiben Baum und Inhalt eigene Seiten, eingeblendete Bausteine
+   stehen in fester Reihenfolge über der Liste. */
+.wt-rb,.wt-rh{display:none}
+.wt.wt-raster.wt-rno-kennzahlen>[data-block="kennzahlen"],.wt.wt-raster.wt-rno-schnellstart>[data-block="schnellstart"]{display:none}
+.wt-rb-h{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-2);font-size:var(--fs-sm);font-weight:600;color:var(--text)}
+.wt-rb-h .ti{color:var(--muted)}
+.wt-rb-sum{margin:0 0 var(--sp-2);font-size:var(--fs-sm);color:var(--muted)}
+.wt-rb-sum b{font-size:var(--fs-lg);color:var(--text)}
+.wt-rb-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+.wt-rb-chip{display:inline-flex;align-items:center;gap:var(--sp-1);min-height:32px;padding:0 var(--sp-2);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg2);color:var(--text);font-size:var(--fs-sm);text-decoration:none}
+.wt-rb-chip:hover{background:var(--fill-hover);text-decoration:none}
+.wt-rb-chip.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+.wt-rb-chip b{font-variant-numeric:tabular-nums}
+.wt-rb-chip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wt-rb-quick{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+@media (pointer:coarse){.wt-rb-chip{min-height:44px}}
+@media (min-width:1024px){
+  .wt.wt-raster{grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:repeat(var(--wt-rows,6),minmax(64px,1fr));grid-template-areas:none;gap:var(--sp-3);padding:var(--sp-3);overflow:auto}
+  .wt.wt-raster>.wt-grip,.wt.wt-raster .wt-fold,.wt.wt-raster .wt-unfold{display:none}
+  .wt.wt-raster>.wt-tree{grid-column:var(--rb-tree-c,1 / span 3);grid-row:var(--rb-tree-r,1 / span 6);border:1px solid var(--border);border-radius:var(--r-m)}
+  .wt.wt-raster>.wt-main{grid-column:var(--rb-detail-c,4 / span 9);grid-row:var(--rb-detail-r,1 / span 6);border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-4)}
+  .wt.wt-raster>.wt-rb{display:block;min-width:0;min-height:0;overflow:auto;padding:var(--sp-3);background:var(--layer);border:1px solid var(--border);border-radius:var(--r-m)}
+  .wt.wt-raster>[data-block="kennzahlen"]{grid-column:var(--rb-kennzahlen-c,1 / span 3);grid-row:var(--rb-kennzahlen-r,1 / span 2)}
+  .wt.wt-raster>[data-block="schnellstart"]{grid-column:var(--rb-schnellstart-c,1 / span 3);grid-row:var(--rb-schnellstart-r,1 / span 2)}
+  .wt.wt-raster.wt-rno-tree>.wt-tree{display:none}
+  .wt.wt-raster.wt-collapsed>.wt-tree{visibility:visible;border:1px solid var(--border)}
+  .wt.wt-raster.wt-rno-kennzahlen>[data-block="kennzahlen"],.wt.wt-raster.wt-rno-schnellstart>[data-block="schnellstart"]{display:none}
+  /* Bearbeitung: je sichtbarem Baustein ein Griff über dem Baustein (gleiche Lage), Inhalt gesperrt */
+  .wt.wt-redit{background:var(--bg2)}
+  .wt.wt-redit>.wt-rh{display:flex;flex-direction:column;position:relative;z-index:3;min-width:0;min-height:0;border:2px dashed var(--accent);border-radius:var(--r-m);background:color-mix(in srgb,var(--bg) 60%,transparent);cursor:grab;touch-action:none;user-select:none}
+  .wt.wt-redit>.wt-rh[hidden]{display:none}
+  .wt.wt-redit>.wt-rh:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .wt.wt-redit>.wt-rh.drag{cursor:grabbing;border-style:solid;box-shadow:var(--shadow-float)}
+  .wt-rh[data-rh="tree"]{grid-column:var(--rb-tree-c);grid-row:var(--rb-tree-r)}
+  .wt-rh[data-rh="detail"]{grid-column:var(--rb-detail-c);grid-row:var(--rb-detail-r)}
+  .wt-rh[data-rh="kennzahlen"]{grid-column:var(--rb-kennzahlen-c);grid-row:var(--rb-kennzahlen-r)}
+  .wt-rh[data-rh="schnellstart"]{grid-column:var(--rb-schnellstart-c);grid-row:var(--rb-schnellstart-r)}
+  .wt-rh-bar{display:flex;align-items:center;gap:var(--sp-2);min-width:0;padding:var(--sp-1) var(--sp-2);background:var(--bg);color:var(--text);border-bottom:1px solid var(--border);border-radius:var(--r-m) var(--r-m) 0 0;font-size:var(--fs-sm);font-weight:600}
+  .wt-rh-bar>.ti{color:var(--muted)}
+  .wt-rh-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wt-rh-pos{flex:none;font-size:var(--fs-xs);font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+  .wt-rh-x,.wt-rh-size{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;padding:0;border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg2);color:var(--text);font:inherit;cursor:pointer}
+  .wt-rh-x:hover{background:var(--fill-hover)}
+  .wt-rh-x:disabled{opacity:.45;cursor:not-allowed}
+  .wt-rh-size{position:absolute;right:var(--sp-1);bottom:var(--sp-1);cursor:nwse-resize;touch-action:none}
+  @media (pointer:coarse){.wt-rh-x,.wt-rh-size{width:44px;height:44px}}
+}
+.wt-rlive{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (max-width:760px){
+  .wt.wt-raster{display:flex;flex-direction:column;overflow:auto}
+  .wt.wt-raster>.wt-main{flex:1 0 auto}
+  .wt.wt-raster>.wt-tree{flex:1 0 auto}
+  .wt.wt-raster>.wt-rb{display:block;order:-1;flex:none;padding:var(--sp-3);border-bottom:1px solid var(--border);background:var(--layer)}
+  .wt.wt-raster[data-wt-view="tree"]>.wt-rb,.wt.wt-raster[data-wt-view="detail"]>.wt-rb,
+  .wt.wt-raster.wt-rno-kennzahlen>[data-block="kennzahlen"],.wt.wt-raster.wt-rno-schnellstart>[data-block="schnellstart"]{display:none}
+}
+html.pdh-embedded .wt-rb,html.pdh-embedded .wt-rh{display:none}
+html.pdh-embedded .wt.wt-raster>.wt-main{border:0}
+@media print{
+  .wt-rb,.wt-rh{display:none}
+  .wt.wt-raster{padding:0}
+  .wt.wt-raster>.wt-main{border:0;padding:0}
+}
+
 /* Stillstandsliste (downtime.gohtml): Notiz höchstens zwei Zeilen */
 .dt-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 /* Baum der Personen/Teams (plan_tree.go): der im Baum gewählte Eintrag in der Liste */

@@ -1,0 +1,5 @@
+{{/* Rastermodus (raster_layout.go, pdh-raster.js): weitere Bausteine einer Seite mit Baum.
+     Nur für Personen, die die Seite anordnen dürfen; sichtbar erst, wenn die Anordnung sie
+     einblendet (worktree.css: .wt-raster ohne .wt-rno-<baustein>). Inhalt schon nach Recht
+     gefiltert: Kennzahlen = Ansichten des Baums, Schnellstart = quickGroup des Bereichs. */}}
+{{define "raster-blocks"}}{{range .Extras}}<section class="wt-rb" data-block="{{.Key}}" aria-label="{{.Label}}"><h2 class="wt-rb-h"><i class="ti {{.Icon}}" aria-hidden="true"></i><span>{{.Label}}</span></h2>{{if eq .Key "kennzahlen"}}<p class="wt-rb-sum"><b>{{.Total}}</b> {{.Plural}}{{with .Summary}} · {{.}}{{end}}</p><ul class="wt-rb-chips">{{range .Chips}}<li><a class="wt-rb-chip{{if .Active}} on{{end}}" href="{{.URL}}"{{if .Active}} aria-current="page"{{end}}><i class="ti {{.Icon}}" aria-hidden="true"></i><span>{{.Label}}</span>{{if ge .Count 0}}<b>{{.Count}}</b>{{end}}</a></li>{{end}}</ul>{{else}}<div class="wt-rb-quick">{{range .Quick}}{{template "frame-ribbon-item" .}}{{end}}</div>{{end}}</section>{{end}}{{end}}

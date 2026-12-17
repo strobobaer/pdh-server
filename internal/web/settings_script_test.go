@@ -48,7 +48,7 @@ func TestSettingsScriptTextsInBoot(t *testing.T) {
 	}
 	re := regexp.MustCompile(`\bT\('([^']+)'\)`)
 	n := 0
-	for _, f := range []string{"pdh-settings.js"} {
+	for _, f := range []string{"pdh-settings.js", "pdh-raster.js"} {
 		for _, m := range re.FindAllStringSubmatch(uiFile(t, f), -1) {
 			k := m[1]
 			n++
