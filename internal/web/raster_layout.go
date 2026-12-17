@@ -16,7 +16,10 @@ import (
 // (BaseData.Page) und Person in user_widget_layouts (page = "raster-<seite>"), die Firmenvorgabe
 // in app_settings ("defaults.raster.<seite>", Recht system.ui_defaults überall). Ohne eigene
 // Anordnung gilt die Firmenvorgabe, sonst die feste Grundanordnung (Baum links, Inhalt rechts,
-// mit Griff für die Breite) – Byte für Byte wie vor dem Rastermodus. Am Handy (bis 760 px)
+// mit Griff für die Breite); ohne eigene oder Firmenanordnung bekommt .wt weder Klasse noch Stil
+// des Rasters, die Seite sieht aus wie vor dem Rastermodus (Byte für Byte gleich bleibt nur der
+// klassische Rahmen, der kein Raster hat – im neuen Rahmen kommen Daten und Skript für das
+// Anordnen dazu). Ab 1024 px gilt das Raster, darunter die Grundanordnung. Am Handy (bis 760 px)
 // gilt das Raster nicht: Baum und Inhalt bleiben eigene Seiten, eingeblendete Bausteine stehen
 // in fester Reihenfolge darüber (worktree.css). Der Inhalt ist der Mindestbaustein und lässt
 // sich nie ausblenden – eine leere Seite gibt es nicht.
@@ -263,13 +266,21 @@ func rasterStyle(list []rasterBlock) template.CSS {
 	return template.CSS(sb.String())
 }
 
-// rasterClass: Klassen am Raster: wt-raster und je ausgeblendeten Baustein wt-rno-<schlüssel>.
+// rasterClass: Klassen am Raster: wt-raster, je ausgeblendeten Baustein wt-rno-<schlüssel> und
+// wt-rextra, wenn ein Zusatzbaustein (nicht Baum, nicht Inhalt) sichtbar ist – nur dann stellt
+// das Handy die Seite untereinander (worktree.css).
 func rasterClass(list []rasterBlock) string {
 	s := " wt-raster"
+	extra := false
 	for _, b := range list {
 		if b.Hidden {
 			s += " wt-rno-" + b.Key
+		} else if b.Key != "tree" && b.Key != "detail" {
+			extra = true
 		}
+	}
+	if extra {
+		s += " wt-rextra"
 	}
 	return s
 }
@@ -280,10 +291,23 @@ func rasterClass(list []rasterBlock) string {
 // Seiten aus dem Register der Seitenvorlagen (Menüeinträge und weitere Seiten), sonst "".
 func rasterPageKey(page string) string {
 	k := rasterKeyOf(page)
-	if k == "" || !rasterKnownPages()[k] {
+	if _, ok := rasterKnownPages()[k]; k == "" || !ok {
 		return ""
 	}
 	return k
+}
+
+// rasterMetaKey: Schlüssel für „wer und wann“ (setUIMeta) – derselbe, unter dem templateTipFor
+// liest (Menüschlüssel der Seite, sonst BaseData.Page), nicht die Raster-Kennung.
+func rasterMetaKey(key string) string {
+	page := rasterKnownPages()[key]
+	if k := navKeyForPage(page); k != "" {
+		return k
+	}
+	if page != "" {
+		return page
+	}
+	return key
 }
 
 func rasterKeyOf(page string) string {
@@ -302,17 +326,21 @@ func rasterKeyOf(page string) string {
 
 // rasterKnownPages: alle Seitenkennungen der Menüeinträge und weiteren Seiten (page_templates.go),
 // einmal gebildet.
-var rasterKnownPages = sync.OnceValue(func() map[string]bool {
-	m := map[string]bool{}
-	for _, d := range navDefs {
-		if k := rasterKeyOf(d.Page); k != "" {
-			m[k] = true
+// Wert: die Seite (BaseData.Page) zur Kennung, die erste gewinnt.
+var rasterKnownPages = sync.OnceValue(func() map[string]string {
+	m := map[string]string{}
+	add := func(page string) {
+		if k := rasterKeyOf(page); k != "" {
+			if _, ok := m[k]; !ok {
+				m[k] = page
+			}
 		}
 	}
+	for _, d := range navDefs {
+		add(d.Page)
+	}
 	for _, u := range pageExtraUses {
-		if k := rasterKeyOf(u.Page); k != "" {
-			m[k] = true
-		}
+		add(u.Page)
 	}
 	return m
 })
@@ -423,7 +451,13 @@ func rasterAvail(b *BaseData, tv *treeView) ([]rasterDef, []rasterExtra) {
 		case "schnellstart":
 			if g, ok := quickGroup(b); ok {
 				avail = append(avail, d)
-				extras = append(extras, rasterExtra{Key: d.Key, Label: tr(b.Lang, d.Label), Icon: d.Icon, Quick: g.Items})
+				// Kopie ohne „aktiv“: aria-current="page" steht schon im Band (kein zweites)
+				quick := make([]ribbonItem, len(g.Items))
+				for i, q := range g.Items {
+					q.On = false
+					quick[i] = q
+				}
+				extras = append(extras, rasterExtra{Key: d.Key, Label: tr(b.Lang, d.Label), Icon: d.Icon, Quick: quick})
 			}
 		}
 	}
@@ -465,8 +499,10 @@ func buildRasterView(b *BaseData, tv *treeView, key string, own, firm []byte, ca
 }
 
 // rasterGroup: Gruppe „Seite anordnen“ im Band Ansicht (nur auf Seiten mit Baum, die die Person
-// anordnen darf). Bausteine, Zurücksetzen, Speichern und Verwerfen gelten in der Bearbeitung
-// (data-when="editing"); die Firmenvorgabe nur mit system.ui_defaults überall, sonst grau mit Grund.
+// anordnen darf). Bausteine, Zurücksetzen, Speichern und Verwerfen gelten nur, während die Seite
+// angeordnet wird (data-when="raster", Klasse html.pdh-raster-edit) – eigener Zustand, weil
+// Einstellseiten schon beim Laden eine Bearbeitung von pdh-edit.js offen halten. Die Firmenvorgabe
+// nur mit system.ui_defaults überall, sonst grau mit Grund.
 func rasterGroup(b *BaseData) (ribbonGroup, bool) {
 	rv := b.Raster()
 	if !rv.Edit {
@@ -476,9 +512,9 @@ func rasterGroup(b *BaseData) (ribbonGroup, bool) {
 	it := func(key, label, icon, action, arg, when string) ribbonItem {
 		return ribbonItem{Key: key, Label: l(label), Icon: icon, Action: action, Arg: arg, When: when}
 	}
-	start := it("raster-start", "Anordnen", "ti-layout-grid-add", "raster-edit", "", "idle")
+	start := it("raster-start", "Anordnen", "ti-layout-grid-add", "raster-edit", "", "raster-idle")
 	start.Tip = l("Baum, Inhalt und Bausteine dieser Seite auf dem Raster anordnen")
-	blocks := it("raster-blocks", "Bausteine", "ti-layout-list", "", "", "editing")
+	blocks := it("raster-blocks", "Bausteine", "ti-layout-list", "", "", "raster")
 	blocks.Tip = l("Bausteine ein- oder ausblenden – der Inhalt bleibt immer")
 	hidden := map[string]bool{}
 	for _, x := range rv.Boot.Blocks {
@@ -492,11 +528,11 @@ func rasterGroup(b *BaseData) (ribbonGroup, bool) {
 		t.On = !hidden[d.Key]
 		blocks.Menu = append(blocks.Menu, t)
 	}
-	reset := it("raster-reset", "Zurücksetzen", "ti-restore", "raster-reset", "", "editing")
+	reset := it("raster-reset", "Zurücksetzen", "ti-restore", "raster-reset", "", "raster")
 	reset.Tip = l("Auf die Vorgabe der Firma bzw. die Grundanordnung zurück – bis zum Speichern rückgängig zu machen")
-	save := it("raster-save", "Speichern", "ti-device-floppy", "save-edit", "", "editing")
+	save := it("raster-save", "Speichern", "ti-device-floppy", "raster-save", "", "raster")
 	save.Primary = true
-	cancel := it("raster-cancel", "Verwerfen", "ti-x", "raster-cancel", "", "editing")
+	cancel := it("raster-cancel", "Verwerfen", "ti-x", "raster-cancel", "", "raster")
 	firm := it("raster-firm", "Als Firmenvorgabe", "ti-building", "raster-firm", "", "")
 	firm.Tip = l("Diesen Seitenaufbau als Vorgabe für alle setzen")
 	if !rv.CanFirm {
@@ -504,7 +540,7 @@ func rasterGroup(b *BaseData) (ribbonGroup, bool) {
 	}
 	items := []ribbonItem{start, blocks, reset, save, cancel, firm}
 	if rv.HasFirm && rv.CanFirm {
-		fr := it("raster-firm-reset", "Firmenvorgabe entfernen", "ti-building-off", "raster-firm-reset", "", "idle")
+		fr := it("raster-firm-reset", "Firmenvorgabe entfernen", "ti-building-off", "raster-firm-reset", "", "raster-idle")
 		items = append(items, fr)
 	}
 	return ribbonGroup{Label: l("Seite anordnen"), Items: items}, true

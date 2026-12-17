@@ -73,7 +73,7 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Cockpit der Core-Einstellungen (cockpit.go): Raster bearbeiten, Firmenvorgabe
 	"grid-edit", "cockpit-standard",
 	// Rastermodus (raster_layout.go, pdh-raster.js): Seite mit Baum anordnen
-	"raster-edit", "raster-toggle", "raster-reset", "raster-cancel", "raster-firm", "raster-firm-reset",
+	"raster-edit", "raster-toggle", "raster-reset", "raster-save", "raster-cancel", "raster-firm", "raster-firm-reset",
 	// Standardtasten (ribbon_std.go, pdh-std.js)
 	"std-new", "std-save", "std-copy", "std-paste", "std-bulk", "std-cancel", "std-cut", "std-mark",
 	// Messstellen (plant_tree.go): Knopf der ausgewählten Zeile drücken

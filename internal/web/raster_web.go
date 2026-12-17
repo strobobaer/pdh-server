@@ -156,7 +156,7 @@ func (h *Handler) RasterFirmWeb(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
-	if err := h.setUIMeta(ctx, key, strings.TrimSpace(u.FirstName+" "+u.LastName)); err != nil { // nur Auskunft
+	if err := h.setUIMeta(ctx, rasterMetaKey(key), strings.TrimSpace(u.FirstName+" "+u.LastName)); err != nil { // nur Auskunft
 		componentLog("konfiguration").Warn().Err(err).Str("seite", key).Msg("raster-vorgabe: wer und wann")
 	}
 	componentLog("konfiguration").Info().Str("standard", "raster").Str("seite", key).Str("aktion", req.Action).Str("user", u.ID).Msg("standard für alle gesetzt")

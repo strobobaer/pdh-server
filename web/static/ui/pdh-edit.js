@@ -27,6 +27,8 @@
   var api = {
     begin: function (opts) { cur = opts || {}; steps = []; paint(); },
     active: function () { return !!cur; },
+    // laufende Bearbeitung (Angaben von begin) – pdh-raster.js übernimmt eine leere und gibt sie danach zurück
+    current: function () { return cur; },
     dirty: function () { return steps.length > 0; },
     step: function (label, undo) {
       if (!cur) return;

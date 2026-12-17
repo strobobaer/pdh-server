@@ -129,7 +129,7 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
    Ohne wt-raster gilt die feste Grundanordnung oben unverändert. Das Raster gilt ab 1024 px; am
    Tablet (761–1023 px) bleibt die Grundanordnung mit einklappbarem Baum (zwölf Spalten wären zu
    schmal), am Handy (bis 760 px) bleiben Baum und Inhalt eigene Seiten, eingeblendete Bausteine
-   stehen in fester Reihenfolge über der Liste. */
+   stehen in fester Reihenfolge über der Liste (nur dann, Klasse wt-rextra vom Server bzw. Skript). */
 .wt-rb,.wt-rh{display:none}
 .wt.wt-raster.wt-rno-kennzahlen>[data-block="kennzahlen"],.wt.wt-raster.wt-rno-schnellstart>[data-block="schnellstart"]{display:none}
 .wt-rb-h{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-2);font-size:var(--fs-sm);font-weight:600;color:var(--text)}
@@ -177,10 +177,10 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
 }
 .wt-rlive{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (max-width:760px){
-  .wt.wt-raster{display:flex;flex-direction:column;overflow:auto}
-  .wt.wt-raster>.wt-main{flex:1 0 auto}
-  .wt.wt-raster>.wt-tree{flex:1 0 auto}
-  .wt.wt-raster>.wt-rb{display:block;order:-1;flex:none;padding:var(--sp-3);border-bottom:1px solid var(--border);background:var(--layer)}
+  .wt.wt-raster.wt-rextra{display:flex;flex-direction:column;overflow:auto} /* nur mit sichtbarem Zusatzbaustein, sonst Grundanordnung */
+  .wt.wt-raster.wt-rextra>.wt-main{flex:1 0 auto}
+  .wt.wt-raster.wt-rextra>.wt-tree{flex:1 0 auto}
+  .wt.wt-raster.wt-rextra>.wt-rb{display:block;order:-1;flex:none;padding:var(--sp-3);border-bottom:1px solid var(--border);background:var(--layer)}
   .wt.wt-raster[data-wt-view="tree"]>.wt-rb,.wt.wt-raster[data-wt-view="detail"]>.wt-rb,
   .wt.wt-raster.wt-rno-kennzahlen>[data-block="kennzahlen"],.wt.wt-raster.wt-rno-schnellstart>[data-block="schnellstart"]{display:none}
 }

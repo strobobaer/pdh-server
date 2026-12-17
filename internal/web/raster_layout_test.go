@@ -92,6 +92,11 @@ func TestRasterStyleAndClass(t *testing.T) {
 	if c := rasterClass(l); c != " wt-raster wt-rno-tree" {
 		t.Errorf("Klasse: %q", c)
 	}
+	// sichtbarer Zusatzbaustein: wt-rextra (nur dann stellt das Handy die Seite untereinander)
+	l = append(l, rasterBlock{Key: "kennzahlen", Col: 1, Row: 5, Span: 3, Height: 1}, rasterBlock{Key: "schnellstart", Hidden: true})
+	if c := rasterClass(l); c != " wt-raster wt-rno-tree wt-rno-schnellstart wt-rextra" {
+		t.Errorf("Klasse mit Zusatzbaustein: %q", c)
+	}
 }
 
 func TestRasterPageKey(t *testing.T) {
@@ -171,8 +176,8 @@ func TestRasterScriptBehaviour(t *testing.T) {
 	if err != nil {
 		t.Skip("node nicht gefunden")
 	}
-	avail := rasterTestDefs("tree", "detail", "kennzahlen")
-	keys := []string{"tree", "detail", "kennzahlen"}
+	avail := rasterTestDefs("tree", "detail", "kennzahlen", "schnellstart")
+	keys := []string{"tree", "detail", "kennzahlen", "schnellstart"}
 	rnd := rand.New(rand.NewSource(7))
 	type tc struct {
 		List  []rasterBlock `json:"list"`
@@ -200,9 +205,9 @@ func TestRasterScriptBehaviour(t *testing.T) {
 	}
 	in := map[string]any{
 		"cases":   cases,
-		"dom":     []string{"tree", "detail", "kennzahlen"},
-		"toggles": []string{"tree", "kennzahlen"},
-		"boot": rasterBoot{Page: "faults", Blocks: program, Program: program, Fallback: program, Defs: defs, Source: "program",
+		"dom":     []string{"tree", "detail", "kennzahlen", "schnellstart"},
+		"toggles": []string{"tree", "kennzahlen", "schnellstart"},
+		"boot": rasterBoot{Page: "faults", Blocks: program, Program: program, Fallback: program, Defs: defs, Source: "program", CanFirm: true,
 			SaveURL: "/ui/raster/faults", FirmURL: "/ui/raster/faults/firm"},
 	}
 	raw, _ := json.Marshal(in)
@@ -329,8 +334,11 @@ func TestRibbonRasterGroup(t *testing.T) {
 	if _, ok := m["raster-firm-reset"]; ok {
 		t.Error("Firmenvorgabe entfernen ohne Recht")
 	}
-	if m["raster-save"].When != "editing" || m["raster-start"].When != "idle" {
-		t.Error("Zustände der Tasten")
+	// eigener Zustand (html.pdh-raster-edit), nicht die Bearbeitung von pdh-edit.js – Einstellseiten halten
+	// von Anfang an eine offen; Speichern über raster-save, nicht save-edit (träfe die Einstellformulare)
+	if m["raster-save"].When != "raster" || m["raster-start"].When != "raster-idle" || m["raster-save"].Action != "raster-save" ||
+		m["raster-reset"].When != "raster" || m["raster-cancel"].When != "raster" || m["raster-blocks"].When != "raster" {
+		t.Errorf("Zustände der Tasten: %+v", m)
 	}
 	g, _ = group(mk(true, false))
 	m = keys(g.Items)

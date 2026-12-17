@@ -94,6 +94,7 @@
   // apply: Lage aller Bausteine an .wt (Klassen und CSS-Variablen), Griffe und Menüeinträge nachführen
   function apply() {
     wt.classList.add('wt-raster');
+    wt.classList.toggle('wt-rextra', layout.some(function (b) { return !b.hidden && b.key !== 'tree' && b.key !== 'detail'; }));
     order.forEach(function (k) {
       wt.classList.remove('wt-rno-' + k);
       wt.style.removeProperty('--rb-' + k + '-c');
@@ -249,11 +250,45 @@
     if (typeof window.pdhRememberNote === 'function') { window.pdhRememberNote(msg); return; }
     try { sessionStorage.setItem('pdh_frame_note', JSON.stringify({ t: Date.now(), m: String(msg) })); } catch (e) {}
   }
-  function small() { return window.matchMedia && window.matchMedia('(max-width:1023px)').matches; } // Raster erst ab 1024 px (worktree.css)
+  var MQ = '(max-width:1023px)';
+  function small() { return !!(window.matchMedia && window.matchMedia(MQ).matches); } // Raster erst ab 1024 px (worktree.css)
+
+  // ask: Rückfrage im PDH-Dialog (wie „Änderungen speichern?“ in pdh-edit.js) – Esc, Klick daneben
+  // und „Abbrechen“ heißen nein. Ohne Seite (Tests) bzw. ohne DOM: window.confirm.
+  function ask(question, yes) {
+    if (!document.body || typeof document.createElement !== 'function' || document.querySelector('.fe-ask')) {
+      return Promise.resolve(typeof window.confirm === 'function' ? !!window.confirm(question) : false);
+    }
+    return new Promise(function (resolve) {
+      var back = document.createElement('div'); back.className = 'fe-back';
+      var box = document.createElement('div'); box.className = 'frame-dialog fe-ask';
+      box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', T('Seitenaufbau'));
+      var h = document.createElement('h2'); h.textContent = T('Seitenaufbau'); box.appendChild(h);
+      var p = document.createElement('p'); p.textContent = question; box.appendChild(p);
+      var bar = document.createElement('div'); bar.className = 'frame-dialog-bar';
+      var no = document.createElement('button'); no.type = 'button'; no.className = 'btn'; no.textContent = T('Abbrechen');
+      var ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn btn-primary'; ok.textContent = yes;
+      bar.appendChild(no); bar.appendChild(ok); box.appendChild(bar);
+      var done = false;
+      function end(v) {
+        if (done) return;
+        done = true; box.remove(); back.remove(); document.removeEventListener('keydown', esc, true);
+        resolve(v);
+      }
+      function esc(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } }
+      no.onclick = function () { end(false); };
+      back.onclick = function () { end(false); };
+      ok.onclick = function () { end(true); };
+      document.addEventListener('keydown', esc, true);
+      document.body.appendChild(back); document.body.appendChild(box);
+      no.focus();
+    });
+  }
 
   function enter() {
     origClass = wt.className; origStyle = wt.getAttribute('style'); // Stand vor der Bearbeitung (auch eine Breite vom Griff)
     editing = true;
+    document.documentElement.classList.add('pdh-raster-edit');
     wt.classList.add('wt-redit');
     order.forEach(function (k) {
       var el = blockEl(k);
@@ -266,33 +301,77 @@
     if (first) first.focus({ preventScroll: true });
     say(T('Seite anordnen: Pfeiltasten verschieben, Umschalt und Pfeiltasten ändern die Größe, Entf blendet aus.'));
   }
-  function leave() {
+  // leave: Anordnen beenden – verworfen (Stand vor der Bearbeitung) oder gespeichert (kept: die
+  // neue Anordnung bleibt stehen, bis die Seite neu lädt)
+  function leave(kept) {
     editing = false;
     drag = null;
+    document.documentElement.classList.remove('pdh-raster-edit');
     order.forEach(function (k) {
       var el = blockEl(k);
       if (el) el.removeAttribute('inert');
       if (handles[k]) { handles[k].remove(); delete handles[k]; }
     });
     if (live) { live.remove(); live = null; }
+    if (kept) {
+      boot.blocks = copy(layout);
+      wt.classList.remove('wt-redit');
+      apply();
+      return;
+    }
     wt.className = origClass;
     if (origStyle === null) wt.removeAttribute('style'); else wt.setAttribute('style', origStyle);
     layout = pack(copy(boot.blocks), '');
+  }
+
+  // prev: Bearbeitung der Seite ohne Schritte, die beim Anordnen ruht (Einstellseiten halten von
+  // Anfang an eine offen, pdh-settings.js) – nach dem Verwerfen gilt sie wieder.
+  var prev = null;
+  function endEdit() {
+    leave(false);
+    var p = prev; prev = null;
+    if (p && window.pdhEdit && !window.pdhEdit.active()) window.pdhEdit.begin(p);
+  }
+
+  // Fenster wird beim Anordnen schmaler als 1024 px: das Raster gilt dort nicht – Anordnen beenden
+  // (ungespeicherte Schritte verworfen, mit Hinweis), statt gesperrte Bausteine stehen zu lassen.
+  function narrowed() {
+    if (!editing || !small()) return;
+    var had = !!(window.pdhEdit && window.pdhEdit.dirty());
+    if (window.pdhEdit) window.pdhEdit.cancel(); else endEdit();
+    if (editing) endEdit();
+    status('warn', had ? T('Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet, Änderungen verworfen.') : T('Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet.'));
+  }
+  if (window.matchMedia) {
+    var mq = window.matchMedia(MQ);
+    if (mq && typeof mq.addEventListener === 'function') mq.addEventListener('change', narrowed);
+    else if (mq && typeof mq.addListener === 'function') mq.addListener(narrowed);
   }
 
   var api = {
     edit: function () {
       if (editing) return;
       if (small()) { status('ok', T('Den Seitenaufbau ordnest du an einem Bildschirm ab 1024 Pixel Breite an. Schmaler gilt die feste Anordnung.')); return; }
-      if (window.pdhEdit && window.pdhEdit.active()) { status('ok', T('Erst die offene Bearbeitung speichern oder verwerfen.')); return; }
+      var pe = window.pdhEdit;
+      // nur ungespeicherte Schritte sperren; eine leere Bearbeitung (Einstellseiten) ruht solange
+      if (pe && pe.dirty()) { status('ok', T('Erst die offene Bearbeitung speichern oder verwerfen.')); return; }
+      prev = pe && pe.active() && typeof pe.current === 'function' ? pe.current() : null;
       enter();
-      if (window.pdhEdit) window.pdhEdit.begin({
+      if (pe) pe.begin({
         name: T('Seitenaufbau'),
         save: function () {
           var body = same(layout, boot.fallback) ? { reset: true } : { blocks: copy(layout) };
           return post(boot.saveURL, body);
         },
-        discard: leave
+        discard: endEdit
+      });
+    },
+    // Speichern im Band (raster-save) – danach neu laden; scheitert es, bleibt die Bearbeitung offen
+    save: function () {
+      if (!editing || !window.pdhEdit) return Promise.resolve(false);
+      return window.pdhEdit.save().then(function (ok) {
+        if (ok) { prev = null; leave(true); location.reload(); }
+        return ok;
       });
     },
     toggle: function (key) {
@@ -310,31 +389,53 @@
       }
     },
     reset: function () {
-      if (editing) { change(pack(copy(boot.fallback), ''), T('Zurückgesetzt')); return; }
-      if (boot.source !== 'own') { status('ok', T('Es gilt schon die Vorgabe.')); return; }
-      if (!window.confirm(T('Deine Anordnung dieser Seite löschen? Danach gilt wieder die Vorgabe.'))) return;
-      post(boot.saveURL, { reset: true }).then(function (ok) { if (ok) { noteAfterReload(T('Seitenaufbau zurückgesetzt.')); location.reload(); } });
+      if (editing) { change(pack(copy(boot.fallback), ''), T('Zurückgesetzt')); return Promise.resolve(true); }
+      if (boot.source !== 'own') { status('ok', T('Es gilt schon die Vorgabe.')); return Promise.resolve(false); }
+      return ask(T('Deine Anordnung dieser Seite löschen? Danach gilt wieder die Vorgabe.'), T('Zurücksetzen')).then(function (yes) {
+        if (!yes) return false;
+        return post(boot.saveURL, { reset: true }).then(function (ok) { if (ok) { noteAfterReload(T('Seitenaufbau zurückgesetzt.')); location.reload(); } return ok; });
+      });
     },
     cancel: function () {
-      if (!editing) return;
-      if (window.pdhEdit && window.pdhEdit.dirty() && !window.confirm(T('Änderungen am Seitenaufbau verwerfen?'))) return;
-      if (window.pdhEdit) window.pdhEdit.cancel(); else leave();
-      status('ok', T('Seitenaufbau unverändert.'));
+      if (!editing) return Promise.resolve(false);
+      var dirty = !!(window.pdhEdit && window.pdhEdit.dirty());
+      return (dirty ? ask(T('Änderungen am Seitenaufbau verwerfen?'), T('Verwerfen')) : Promise.resolve(true)).then(function (yes) {
+        if (!yes || !editing) return false;
+        if (window.pdhEdit) window.pdhEdit.cancel(); else endEdit();
+        status('ok', T('Seitenaufbau unverändert.'));
+        return true;
+      });
     },
     firm: function () {
-      if (!boot.canFirm) return;
-      if (!window.confirm(T('Dieser Seitenaufbau wird die Vorgabe der Firma für diese Seite. Wer die Seite selbst angeordnet hat, behält seine Anordnung, bis er sie zurücksetzt.'))) return;
-      post(boot.firmURL, { action: 'set', blocks: copy(layout) }).then(function (ok) {
-        if (!ok) return;
-        if (editing && window.pdhEdit) window.pdhEdit.commit();
-        noteAfterReload(T('Als Vorgabe der Firma gesetzt.'));
-        location.reload();
+      if (!boot.canFirm) return Promise.resolve(false);
+      // gleicht der Aufbau der Grundanordnung, wäre eine Firmenvorgabe wirkungslos: wie „Entfernen“
+      if (same(layout, boot.program)) {
+        if (!boot.hasFirm) { status('ok', T('Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.')); return Promise.resolve(false); }
+        return api.firmReset();
+      }
+      return ask(T('Dieser Seitenaufbau wird die Vorgabe der Firma für diese Seite. Wer die Seite selbst angeordnet hat, behält seine Anordnung, bis er sie zurücksetzt.'), T('Als Firmenvorgabe')).then(function (yes) {
+        if (!yes) return false;
+        return post(boot.firmURL, { action: 'set', blocks: copy(layout) }).then(function (ok) {
+          if (!ok) return false;
+          if (editing && window.pdhEdit) window.pdhEdit.commit();
+          noteAfterReload(T('Als Vorgabe der Firma gesetzt.'));
+          location.reload();
+          return true;
+        });
       });
     },
     firmReset: function () {
-      if (!boot.canFirm || !boot.hasFirm) return;
-      if (!window.confirm(T('Firmenvorgabe für diese Seite entfernen? Danach gilt die Grundanordnung – außer für Personen mit eigener Anordnung.'))) return;
-      post(boot.firmURL, { action: 'reset' }).then(function (ok) { if (ok) { noteAfterReload(T('Firmenvorgabe entfernt.')); location.reload(); } });
+      if (!boot.canFirm || !boot.hasFirm) return Promise.resolve(false);
+      return ask(T('Firmenvorgabe für diese Seite entfernen? Danach gilt die Grundanordnung – außer für Personen mit eigener Anordnung.'), T('Entfernen')).then(function (yes) {
+        if (!yes) return false;
+        return post(boot.firmURL, { action: 'reset' }).then(function (ok) {
+          if (!ok) return false;
+          if (editing && window.pdhEdit) window.pdhEdit.commit();
+          noteAfterReload(T('Firmenvorgabe entfernt.'));
+          location.reload();
+          return true;
+        });
+      });
     },
     // für Tests (Node): Regeln ohne Seite prüfen
     _pack: pack

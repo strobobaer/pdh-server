@@ -4908,5 +4908,8 @@
  "Bausteine ein- oder ausblenden – der Inhalt bleibt immer": "Blokları göster veya gizle – içerik her zaman kalır",
  "Auf die Vorgabe der Firma bzw. die Grundanordnung zurück – bis zum Speichern rückgängig zu machen": "Firma varsayılanına veya temel düzene dön – kaydedene kadar geri alınabilir",
  "Diesen Seitenaufbau als Vorgabe für alle setzen": "Bu sayfa düzenini herkes için varsayılan yap",
- "Nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.": "Yalnızca her yerde „Arayüz: firma ve roller için varsayılanlar“ hakkıyla."
+ "Nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.": "Yalnızca her yerde „Arayüz: firma ve roller için varsayılanlar“ hakkıyla.",
+ "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet, Änderungen verworfen.": "Pencere 1024 pikselden dar – düzenleme bitti, değişiklikler atıldı.",
+ "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet.": "Pencere 1024 pikselden dar – düzenleme bitti.",
+ "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "Bu temel düzen – bunun için firma varsayılanı gerekmez."
 }

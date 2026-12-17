@@ -4908,5 +4908,8 @@
  "Bausteine ein- oder ausblenden – der Inhalt bleibt immer": "Afișează sau ascunde blocuri – conținutul rămâne mereu",
  "Auf die Vorgabe der Firma bzw. die Grundanordnung zurück – bis zum Speichern rückgängig zu machen": "Înapoi la implicitul firmei sau la aranjamentul de bază – se poate anula până la salvare",
  "Diesen Seitenaufbau als Vorgabe für alle setzen": "Setează această structură ca implicit pentru toți",
- "Nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.": "Doar cu dreptul „Interfață: implicite pentru firmă și roluri” peste tot."
+ "Nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.": "Doar cu dreptul „Interfață: implicite pentru firmă și roluri” peste tot.",
+ "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet, Änderungen verworfen.": "Fereastra este mai îngustă de 1024 de pixeli – aranjarea s-a încheiat, modificările au fost renunțate.",
+ "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet.": "Fereastra este mai îngustă de 1024 de pixeli – aranjarea s-a încheiat.",
+ "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "Aceasta este aranjarea de bază – nu este nevoie de o setare implicită a firmei."
 }

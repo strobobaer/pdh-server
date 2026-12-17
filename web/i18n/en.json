@@ -4908,5 +4908,8 @@
  "Bausteine ein- oder ausblenden – der Inhalt bleibt immer": "Show or hide blocks – the content always stays",
  "Auf die Vorgabe der Firma bzw. die Grundanordnung zurück – bis zum Speichern rückgängig zu machen": "Back to the company default or basic layout – can be undone until saved",
  "Diesen Seitenaufbau als Vorgabe für alle setzen": "Set this page layout as default for everyone",
- "Nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.": "Only with the right “Interface: defaults for company and roles” everywhere."
+ "Nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.": "Only with the right “Interface: defaults for company and roles” everywhere.",
+ "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet, Änderungen verworfen.": "The window is narrower than 1024 pixels – arranging ended, changes discarded.",
+ "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet.": "The window is narrower than 1024 pixels – arranging ended.",
+ "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "This is the basic layout – no company default is needed for it."
 }
