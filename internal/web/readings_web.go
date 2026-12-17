@@ -192,6 +192,18 @@ func (h *Handler) InfraMeasureNewWeb(w http.ResponseWriter, r *http.Request) {
 		cnt = *ccount
 	}
 	required := r.FormValue("required") == "1"
+	plausible := r.FormValue("plausible") == "1" && ftype == "number"
+	ppct, pabs, pmsg := formPlausible(r)
+	switch {
+	case pmsg != "":
+		h.renderInfraReadings(w, r, id, "", pmsg, nil)
+		return
+	case plausible && ppct == nil && pabs == nil && mn == nil && mx == nil:
+		h.renderInfraReadings(w, r, id, "", "Plausibilität prüfen: Bitte die zulässige Abweichung zum Vorwert (Prozent oder absolut) oder Min und Max angeben.", nil)
+		return
+	case !plausible:
+		ppct, pabs = nil, nil
+	}
 	ctx := r.Context()
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -217,9 +229,10 @@ func (h *Handler) InfraMeasureNewWeb(w http.ResponseWriter, r *http.Request) {
 			set, name, ftype, unit).Scan(&field)
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, min_value, max_value, opt_in, cycle_type, cycle_unit, cycle_count, required)
-			VALUES ($1::uuid, true, $2, $3, $4, true, $5, $6, $7, $8)`,
-			field, kind, mn, mx, cyc, cunit, cnt, required)
+		_, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, min_value, max_value, opt_in, cycle_type, cycle_unit, cycle_count, required,
+				plausible, plausible_pct, plausible_abs)
+			VALUES ($1::uuid, true, $2, $3, $4, true, $5, $6, $7, $8, $9, $10, $11)`,
+			field, kind, mn, mx, cyc, cunit, cnt, required, plausible, ppct, pabs)
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked) VALUES ($1::uuid, $2::uuid, true, true)`, id, field)
@@ -272,6 +285,22 @@ func (h *Handler) InfraMeasureAddWeb(w http.ResponseWriter, r *http.Request) {
 		unitArg = cunit
 	}
 	reqArg := formTri(r, "required")
+	var plausArg *bool
+	ppct, pabs, pmsg := formPlausible(r)
+	if pmsg != "" {
+		h.renderInfraReadings(w, r, id, "", pmsg, nil)
+		return
+	}
+	if cands[0].Kind == readings.KindMeasure && r.FormValue("plausible") == "1" {
+		t := true
+		plausArg = &t
+		if ppct == nil && pabs == nil {
+			h.renderInfraReadings(w, r, id, "", "Plausibilität prüfen: Bitte die zulässige Abweichung zum Vorwert (Prozent oder absolut) angeben.", nil)
+			return
+		}
+	} else {
+		ppct, pabs = nil, nil
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
@@ -280,11 +309,13 @@ func (h *Handler) InfraMeasureAddWeb(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx) //nolint:errcheck
 	if _, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, opt_in) VALUES ($1::uuid, true, $2, true)
 		ON CONFLICT (field_id) DO NOTHING`, field, cands[0].Kind); err == nil {
-		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked, cycle_type, cycle_unit, cycle_count, required)
-			VALUES ($1::uuid, $2::uuid, true, true, $3, $4, $5, $6)
+		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked, cycle_type, cycle_unit, cycle_count, required,
+				plausible, plausible_pct, plausible_abs)
+			VALUES ($1::uuid, $2::uuid, true, true, $3, $4, $5, $6, $7, $8, $9)
 			ON CONFLICT (infrastructure_id, field_id) DO UPDATE SET active = true, picked = true, cycle_type = EXCLUDED.cycle_type,
-				cycle_unit = EXCLUDED.cycle_unit, cycle_count = EXCLUDED.cycle_count, required = EXCLUDED.required, updated_at = now()`,
-			id, field, cycArg, unitArg, ccount, reqArg)
+				cycle_unit = EXCLUDED.cycle_unit, cycle_count = EXCLUDED.cycle_count, required = EXCLUDED.required,
+				plausible = EXCLUDED.plausible, plausible_pct = EXCLUDED.plausible_pct, plausible_abs = EXCLUDED.plausible_abs, updated_at = now()`,
+			id, field, cycArg, unitArg, ccount, reqArg, plausArg, ppct, pabs)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
@@ -325,7 +356,7 @@ type readingCard struct {
 	Last                *readingRow
 	Next                string
 	Due                 bool
-	Rows                []readingRow
+	Rows               []readingRow
 	Total               int
 	Chart               *readingChart
 	MinS, MaxS          string
@@ -342,6 +373,8 @@ type infraMeasureOverride struct {
 	Active                                                                              bool
 	Min, Max, CycleType, CycleUnit, CycleCount, CycleField, Required, Ticket, Grp, Auto string
 	Backward                                                                            string
+	// Plausibilitätsprüfung: Vorgabe (""), "1" ja, "0" nein; Abweichung zum Vorwert in Prozent bzw. absolut
+	Plausible, PlausPct, PlausAbs string
 }
 
 type infraReadingsData struct {
@@ -364,6 +397,7 @@ type infraReadingsData struct {
 type readingConfirm struct {
 	FieldID, Value, At, Note, Text string
 	Lower                          bool
+	Implausible                    bool // Wert wirkt unplausibel: „Wert stimmt“ nur mit Grund
 }
 
 type groupOption struct{ ID, Name string }
@@ -440,7 +474,11 @@ func chartOf(c readings.Config, rs []readings.Reading) *readingChart {
 			x = 8 + 584*p.MeasuredAt.Sub(t0).Seconds()/span
 		}
 		line = append(line, fmt.Sprintf("%.1f,%.1f", x, y(*p.Num)))
-		ch.Dots = append(ch.Dots, chartDot{X: x, Y: y(*p.Num), Out: p.Out(), Title: p.MeasuredAt.In(time.Local).Format("02.01.2006") + ": " + readingValue(p)})
+		title := p.MeasuredAt.In(time.Local).Format("02.01.2006") + ": " + readingValue(p)
+		if p.Implausible() { // rot und mit Text, Farbe allein genügt nicht
+			title += " – unplausibel: " + p.PlausText
+		}
+		ch.Dots = append(ch.Dots, chartDot{X: x, Y: y(*p.Num), Out: p.Out() || p.Implausible(), Title: title})
 	}
 	ch.Line = strings.Join(line, " ")
 	if c.Min != nil {
@@ -454,18 +492,20 @@ func chartOf(c readings.Config, rs []readings.Reading) *readingChart {
 
 func (h *Handler) measureOverride(ctx context.Context, infraID, fieldID string) infraMeasureOverride {
 	o := infraMeasureOverride{Active: true}
-	var mn, mx, count *float64
-	var req, tick, auto, back *bool
+	var mn, mx, count, ppct, pabs *float64
+	var req, tick, auto, back, plaus *bool
 	err := h.db.QueryRow(ctx, `SELECT active, min_value, max_value, COALESCE(cycle_type,''), COALESCE(cycle_unit,''), cycle_count,
-			COALESCE(cycle_field_id::text,''), required, ticket, COALESCE(ticket_group_id::text,''), auto_task, allow_backward
+			COALESCE(cycle_field_id::text,''), required, ticket, COALESCE(ticket_group_id::text,''), auto_task, allow_backward,
+			plausible, plausible_pct, plausible_abs
 		FROM infra_measures WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid`, infraID, fieldID).
-		Scan(&o.Active, &mn, &mx, &o.CycleType, &o.CycleUnit, &count, &o.CycleField, &req, &tick, &o.Grp, &auto, &back)
+		Scan(&o.Active, &mn, &mx, &o.CycleType, &o.CycleUnit, &count, &o.CycleField, &req, &tick, &o.Grp, &auto, &back, &plaus, &ppct, &pabs)
 	if err != nil {
 		return infraMeasureOverride{Active: true}
 	}
 	o.Min, o.Max, o.CycleCount = numInput(mn), numInput(mx), numInput(count)
 	o.Required, o.Ticket, o.Auto = triState(req), triState(tick), triState(auto)
 	o.Backward = triState(back)
+	o.Plausible, o.PlausPct, o.PlausAbs = triState(plaus), numInput(ppct), numInput(pabs)
 	return o
 }
 
@@ -728,7 +768,7 @@ func (h *Handler) InfraReadingSaveWeb(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.As(err, &le), errors.As(err, &re):
 		h.renderInfraReadings(w, r, id, "", "", &readingConfirm{FieldID: field, Value: value, At: r.FormValue("at"), Note: e.Note,
-			Text: err.Error(), Lower: errors.As(err, &le)})
+			Text: err.Error(), Lower: errors.As(err, &le), Implausible: re != nil && re.Implausible})
 	case err != nil:
 		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
 	default:
@@ -830,6 +870,20 @@ func formMeasureCycle(r *http.Request) (typ, unit string, count *float64, msg st
 	return "", "", nil, "Unbekannter Zyklus."
 }
 
+// formPlausible liest die Grenzen der Plausibilitätsprüfung (Felder plausible_pct, plausible_abs): leer = keine,
+// sonst größer als 0. msg leer = in Ordnung.
+func formPlausible(r *http.Request) (pct, abs *float64, msg string) {
+	pct, err1 := formNum(r, "plausible_pct")
+	abs, err2 := formNum(r, "plausible_abs")
+	if err := errors.Join(err1, err2); err != nil {
+		return nil, nil, err.Error()
+	}
+	if (pct != nil && *pct <= 0) || (abs != nil && *abs <= 0) {
+		return nil, nil, "Die zulässige Abweichung zum Vorwert muss größer als 0 sein."
+	}
+	return pct, abs, ""
+}
+
 func formTri(r *http.Request, key string) *bool {
 	switch r.FormValue(key) {
 	case "1":
@@ -900,16 +954,23 @@ func (h *Handler) InfraMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderInfraReadings(w, r, id, "", "Min darf nicht größer als Max sein.", nil)
 		return
 	}
+	ppct, pabs, pmsg := formPlausible(r)
+	if pmsg != "" {
+		h.renderInfraReadings(w, r, id, "", pmsg, nil)
+		return
+	}
 	_, err := h.db.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, min_value, max_value, cycle_type, cycle_unit,
-			cycle_count, cycle_field_id, required, ticket, ticket_group_id, auto_task, allow_backward)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11, (SELECT id FROM user_groups WHERE id = $12::uuid), $13, $14)
+			cycle_count, cycle_field_id, required, ticket, ticket_group_id, auto_task, allow_backward, plausible, plausible_pct, plausible_abs)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11, (SELECT id FROM user_groups WHERE id = $12::uuid), $13, $14, $15, $16, $17)
 		ON CONFLICT (infrastructure_id, field_id) DO UPDATE SET active = EXCLUDED.active, min_value = EXCLUDED.min_value,
 			max_value = EXCLUDED.max_value, cycle_type = EXCLUDED.cycle_type, cycle_unit = EXCLUDED.cycle_unit,
 			cycle_count = EXCLUDED.cycle_count, cycle_field_id = EXCLUDED.cycle_field_id, required = EXCLUDED.required,
 			ticket = EXCLUDED.ticket, ticket_group_id = EXCLUDED.ticket_group_id, auto_task = EXCLUDED.auto_task, allow_backward = EXCLUDED.allow_backward,
+			plausible = EXCLUDED.plausible, plausible_pct = EXCLUDED.plausible_pct, plausible_abs = EXCLUDED.plausible_abs,
 			updated_at = now()`,
 		id, field, r.FormValue("active") == "1", mn, mx, cycleType, cycleUnit, count, cycleField,
-		formTri(r, "required"), formTri(r, "ticket"), formUUID(r, "group"), formTri(r, "auto_task"), formTri(r, "backward"))
+		formTri(r, "required"), formTri(r, "ticket"), formUUID(r, "group"), formTri(r, "auto_task"), formTri(r, "backward"),
+		formTri(r, "plausible"), ppct, pabs)
 	if err != nil {
 		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
 		return
@@ -922,6 +983,8 @@ func (h *Handler) InfraMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 
 type fieldMeasureView struct {
 	Active, Required, Ticket, Exists, Auto, Backward bool
+	Plausible                                        bool
+	PlausPct, PlausAbs                               string
 	Kind, Min, Max, Bad, MaxRise, CycleType          string
 	CycleUnit, CycleCount, CycleField, TicketGroupID string
 }
@@ -937,7 +1000,7 @@ func (h *Handler) measureAdmin(ctx context.Context) measureAdminData {
 	d := measureAdminData{Fields: map[string]fieldMeasureView{}, Groups: h.activeGroups(ctx), Default: h.appSetting(ctx, keyReadingsTicketGroup, "")}
 	rows, err := h.db.Query(ctx, `SELECT m.field_id::text, m.active, m.kind, m.min_value, m.max_value, m.bad_values, m.max_rise_per_day,
 			m.cycle_type, m.cycle_unit, m.cycle_count, COALESCE(m.cycle_field_id::text,''), m.required, m.ticket,
-			COALESCE(m.ticket_group_id::text,''), m.auto_task, m.allow_backward, f.name, s.name
+			COALESCE(m.ticket_group_id::text,''), m.auto_task, m.allow_backward, f.name, s.name, m.plausible, m.plausible_pct, m.plausible_abs
 		FROM field_measures m JOIN field_defs f ON f.id = m.field_id JOIN field_sets s ON s.id = f.field_set_id ORDER BY lower(s.name), lower(f.name)`)
 	if err != nil {
 		componentLog("anlagenwerte").Error().Err(err).Msg("messangaben laden")
@@ -946,15 +1009,16 @@ func (h *Handler) measureAdmin(ctx context.Context) measureAdminData {
 	defer rows.Close()
 	for rows.Next() {
 		var id, name, set string
-		var mn, mx, rise *float64
+		var mn, mx, rise, ppct, pabs *float64
 		var count float64
 		v := fieldMeasureView{Exists: true}
 		if err := rows.Scan(&id, &v.Active, &v.Kind, &mn, &mx, &v.Bad, &rise, &v.CycleType, &v.CycleUnit, &count, &v.CycleField,
-			&v.Required, &v.Ticket, &v.TicketGroupID, &v.Auto, &v.Backward, &name, &set); err != nil {
+			&v.Required, &v.Ticket, &v.TicketGroupID, &v.Auto, &v.Backward, &name, &set, &v.Plausible, &ppct, &pabs); err != nil {
 			componentLog("anlagenwerte").Error().Err(err).Msg("messangaben lesen")
 			return d
 		}
 		v.Min, v.Max, v.MaxRise, v.CycleCount = numInput(mn), numInput(mx), numInput(rise), readings.Format(count)
+		v.PlausPct, v.PlausAbs = numInput(ppct), numInput(pabs)
 		d.Fields[id] = v
 		if v.Active && v.Kind == readings.KindCounter {
 			d.Counters = append(d.Counters, groupOption{ID: id, Name: set + " – " + name})
@@ -1042,22 +1106,37 @@ func (h *Handler) FieldMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Der größte Anstieg je Tag muss größer als 0 sein")
 		return
 	}
+	// Plausibilität gibt es nur bei Zahlenwerten (Messwert), nicht bei Zählern und Zuständen
+	ppct, pabs, pmsg := formPlausible(r)
+	if pmsg != "" {
+		fail(pmsg)
+		return
+	}
+	plausible := r.FormValue("plausible") == "1" && ftype == "number" && kind != readings.KindCounter
+	if !plausible {
+		ppct, pabs = nil, nil
+	} else if ppct == nil && pabs == nil && mn == nil && mx == nil {
+		fail("Plausibilität prüfen: bitte die zulässige Abweichung zum Vorwert (Prozent oder absolut) oder Min und Max angeben")
+		return
+	}
 	tx, err := h.db.Begin(ctx)
 	if err == nil {
 		defer tx.Rollback(ctx)
 		_, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, min_value, max_value, bad_values, max_rise_per_day,
-				cycle_type, cycle_unit, cycle_count, cycle_field_id, required, ticket, ticket_group_id, auto_task, allow_backward)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::uuid, $12, $13, (SELECT id FROM user_groups WHERE id = $14::uuid), $15, $16)
+				cycle_type, cycle_unit, cycle_count, cycle_field_id, required, ticket, ticket_group_id, auto_task, allow_backward,
+				plausible, plausible_pct, plausible_abs)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::uuid, $12, $13, (SELECT id FROM user_groups WHERE id = $14::uuid), $15, $16, $17, $18, $19)
 			ON CONFLICT (field_id) DO UPDATE SET active = EXCLUDED.active, kind = EXCLUDED.kind, min_value = EXCLUDED.min_value,
 				max_value = EXCLUDED.max_value, bad_values = EXCLUDED.bad_values, max_rise_per_day = EXCLUDED.max_rise_per_day,
 				cycle_type = EXCLUDED.cycle_type, cycle_unit = EXCLUDED.cycle_unit, cycle_count = EXCLUDED.cycle_count,
 				cycle_field_id = EXCLUDED.cycle_field_id, required = EXCLUDED.required, ticket = EXCLUDED.ticket,
 				ticket_group_id = EXCLUDED.ticket_group_id, auto_task = EXCLUDED.auto_task, allow_backward = EXCLUDED.allow_backward,
+				plausible = EXCLUDED.plausible, plausible_pct = EXCLUDED.plausible_pct, plausible_abs = EXCLUDED.plausible_abs,
 				updated_at = now()`,
 			id, active, kind, mn, mx, strings.ReplaceAll(r.FormValue("bad_values"), "\r", ""), rise, cycleType, cycleUnit, *count,
 			cycleField, r.FormValue("required") == "1", r.FormValue("ticket") == "1", formUUID(r, "group"),
 			r.FormValue("auto_task") == "1" && cycleType != readings.CycleEach && cycleType != readings.CycleEvent,
-			r.FormValue("backward") == "1" && kind == readings.KindCounter)
+			r.FormValue("backward") == "1" && kind == readings.KindCounter, plausible, ppct, pabs)
 		if err == nil && active {
 			err = readings.Adopt(ctx, tx, id)
 		}
@@ -1131,7 +1210,7 @@ func (h *Handler) afterReadingLoad(ctx context.Context, readingID string) (*read
 func (h *Handler) afterReadingTicketPart(ctx context.Context, x *readings.Reading, c readings.Config, ticket bool) {
 	// Nachgelieferte alte Werte aus einer Quelle lösen kein Ticket mehr aus.
 	old := x.Source == "import" && time.Since(x.MeasuredAt) > 7*24*time.Hour
-	if ticket && !x.Voided && x.Out() && c.Ticket && !old {
+	if ticket && !x.Voided && (x.Out() || x.Implausible()) && c.Ticket && !old {
 		if err := h.readingTicket(ctx, c, *x); err != nil {
 			componentLog("anlagenwerte").Error().Err(err).Str("anlage", x.InfraID).Msg("ticket zum messwert nicht angelegt")
 		}
@@ -1169,8 +1248,12 @@ func (h *Handler) readingTicket(ctx context.Context, c readings.Config, x readin
 		return nil
 	}
 	group := h.readingTicketGroup(ctx, c)
-	text := c.Name + ": " + readingValue(x) + " außerhalb der Grenzen"
-	if l := limitText(c); l != "" {
+	issue := "außerhalb der Grenzen"
+	if !x.Out() {
+		issue = "unplausibel"
+	}
+	text := c.Name + ": " + readingValue(x) + " " + issue
+	if l := limitText(c); l != "" && x.Out() {
 		text += " (" + strings.TrimSpace(l) + ")"
 	}
 	text += ", erfasst am " + x.MeasuredAt.In(time.Local).Format("02.01.2006 15:04")
@@ -1178,6 +1261,12 @@ func (h *Handler) readingTicket(ctx context.Context, c readings.Config, x readin
 		text += " von " + x.ByName
 	}
 	text += "."
+	if x.Implausible() { // mit Vorwert und erlaubter Abweichung
+		text += " Plausibilität: " + x.PlausText + "."
+		if n := strings.TrimSpace(x.Note); n != "" {
+			text += " " + n + "."
+		}
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -1199,7 +1288,7 @@ func (h *Handler) readingTicket(ctx context.Context, c readings.Config, x readin
 		}
 		return tx.Commit(ctx)
 	}
-	title := c.InfraName + " – " + c.Name + " außerhalb der Grenzen"
+	title := c.InfraName + " – " + c.Name + " " + issue
 	if rs := []rune(title); len(rs) > 200 {
 		title = string(rs[:200])
 	}

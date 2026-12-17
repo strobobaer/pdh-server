@@ -97,6 +97,9 @@ details.fa-edit summary{cursor:pointer;font-size:12px;color:var(--accent);list-s
           <div class="form-group" style="width:90px"><label class="form-label">Min</label><input name="min" class="form-input" inputmode="decimal" value="{{$fm.Min}}"></div>
           <div class="form-group" style="width:90px"><label class="form-label">Max</label><input name="max" class="form-input" inputmode="decimal" value="{{$fm.Max}}"></div>
           <div class="form-group" style="width:150px"><label class="form-label">{{t "Zähler: größter Anstieg je Tag"}}</label><input name="max_rise" class="form-input" inputmode="decimal" value="{{$fm.MaxRise}}"></div>
+          <label style="display:flex;gap:6px;align-items:center;width:100%"><input type="checkbox" name="plausible" value="1" {{if $fm.Plausible}}checked{{end}}> {{t "Plausibilität prüfen (ab dem zweiten Wert; nicht bei Zählerständen)"}}</label>
+          <div class="form-group" style="width:150px"><label class="form-label">{{t "Abweichung zum Vorwert in %"}}</label><input name="plausible_pct" class="form-input" inputmode="decimal" value="{{$fm.PlausPct}}"></div>
+          <div class="form-group" style="width:150px"><label class="form-label">{{t "oder absolut"}}</label><input name="plausible_abs" class="form-input" inputmode="decimal" value="{{$fm.PlausAbs}}"></div>
           {{else if or (eq .Type "select") (eq .Type "checkbox")}}
           <div class="form-group"><label class="form-label">{{t "Auffällige Werte (eine Zeile je Wert)"}}</label><textarea name="bad_values" class="form-input" rows="2">{{$fm.Bad}}</textarea></div>
           {{end}}

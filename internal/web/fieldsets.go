@@ -461,7 +461,7 @@ func (h *Handler) RecordFieldsSaveWeb(w http.ResponseWriter, r *http.Request) {
 				}
 				value = strings.Replace(value, ".", ",", 1)
 			}
-			if err := h.writeReading(ctx, readings.Entry{InfraID: id, FieldID: c.f.ID, Value: value, By: u.ID, Source: "manual"}); err != nil {
+			if err := h.writeReading(ctx, readings.Entry{InfraID: id, FieldID: c.f.ID, Value: value, By: u.ID, Source: "manual", PlausMarkOnly: true}); err != nil {
 				msg := readingErrText(err)
 				var le *readings.LowerError
 				if errors.As(err, &le) {
@@ -473,7 +473,7 @@ func (h *Handler) RecordFieldsSaveWeb(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if measures[c.f.ID] && c.f.Type == "checkbox" { // Haken weg = „Nein“
-			if err := h.writeReading(ctx, readings.Entry{InfraID: id, FieldID: c.f.ID, Value: "Nein", By: u.ID, Source: "manual"}); err != nil {
+			if err := h.writeReading(ctx, readings.Entry{InfraID: id, FieldID: c.f.ID, Value: "Nein", By: u.ID, Source: "manual", PlausMarkOnly: true}); err != nil {
 				h.renderRecordFields(w, r, m, id, match, true, "", errors.New(readingErrText(err)), posted)
 				return
 			}

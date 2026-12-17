@@ -174,6 +174,7 @@ function maStepHTML(s){
     + (maSpec(s) ? '<small>' + maEsc(maSpec(s)) + '</small>' : '')
     + (imgs ? '<div class="mt-arch-imgs">' + imgs + '</div>' : '') + '</div>'
     + '<div class="v"><b>' + maEsc(val) + '</b>' + (s.in_range === false ? '<small style="color:var(--red)">außerhalb Min/Max</small>' : '')
+    + (s.implausible ? '<small style="color:var(--err)">Unplausibel' + (s.plaus_text ? ': ' + maEsc(s.plaus_text) : '') + '</small>' : '')
     + (s.checked_by ? '<small>' + maEsc(s.checked_by) + (when ? ' · ' + when : '') + '</small>' : '') + '</div></div>';
 }
 async function mtArchToggle(btn){

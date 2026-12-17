@@ -1058,7 +1058,11 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "ask": "lower", "error": lower.Msg})
 		return
 	case errors.As(err, &rise):
-		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "ask": "rise", "error": rise.Msg})
+		ask := "rise"
+		if rise.Implausible { // unplausibler Wert: Bestätigung mit Grund
+			ask = "implausible"
+		}
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "ask": ask, "error": rise.Msg})
 		return
 	case errors.As(err, &conflict):
 		maintenance.WriteStepConflict(w, stepConflictText(lang, conflict), conflict)

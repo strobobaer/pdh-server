@@ -7,6 +7,12 @@
 .ar-head h4{margin:0;font-size:var(--fs-md);flex:1;min-width:0}
 .ar-val{font-size:var(--fs-xl);font-weight:600;margin:var(--sp-2) 0 0}
 .ar-val.out{color:var(--err)}
+.ar-val.plaus{color:var(--err);background:var(--err-soft);border-radius:var(--r-s);padding:0 var(--sp-2);display:inline-block}
+.ar-plaus{display:flex;gap:var(--sp-2);align-items:flex-start;margin-top:var(--sp-1);padding:var(--sp-1) var(--sp-2);border:1px solid var(--err);border-radius:var(--r-s);background:var(--err-soft);color:var(--text);font-size:var(--fs-sm)}
+.ar-plaus i{color:var(--err)}
+.ar-plaus.unchecked{border-color:var(--warn);background:var(--warn-soft)}.ar-plaus.unchecked i{color:var(--warn)}
+.ar-table td.plaus{background:var(--err-soft);color:var(--err);font-weight:600}
+.ar-table td.plaus .ar-meta{color:var(--err);font-weight:400}
 .ar-meta{font-size:var(--fs-sm);color:var(--muted)}
 .ar-chart{width:100%;height:auto;margin:var(--sp-2) 0;border:1px solid var(--border);border-radius:var(--r-s);color:var(--accent)}
 .ar-chart .lim{stroke:var(--err);stroke-dasharray:6 4;stroke-width:1}
@@ -42,6 +48,12 @@
   <div class="ar-form">
     <div class="form-group"><label class="form-label">Grund (z. B. Zähler getauscht)</label><input name="note" class="form-input" maxlength="500" value="{{.Note}}" required></div>
     <button type="submit" class="btn btn-small btn-primary">Zähler getauscht oder zurückgesetzt</button>
+  </div>
+  {{else if .Implausible}}
+  <input type="hidden" name="confirm" value="1">
+  <div class="ar-form">
+    <div class="form-group"><label class="form-label">{{t "Grund, warum der Wert stimmt"}}</label><input name="note" class="form-input" maxlength="450" value="{{.Note}}" required></div>
+    <button type="submit" class="btn btn-small btn-primary">{{t "Wert stimmt – speichern"}}</button>
   </div>
   {{else}}
   <input type="hidden" name="confirm" value="1"><input type="hidden" name="note" value="{{.Note}}">
@@ -102,6 +114,10 @@
       <option value="day">{{t "Tage"}}</option><option value="week">{{t "Wochen"}}</option><option value="month" selected>{{t "Monate"}}</option><option value="year">{{t "Jahre"}}</option></select></div>
     <div class="form-group"><label class="form-label" for="ar-ar">{{t "Pflicht"}}</label><select id="ar-ar" name="required" class="form-input">
       <option value="">{{t "wie im Feldsatz"}}</option><option value="1">{{t "ja"}}</option><option value="0">{{t "nein"}}</option></select></div>
+    <div class="form-group"><label class="form-label" for="ar-ap">{{t "Plausibilität prüfen"}}</label><select id="ar-ap" name="plausible" class="form-input">
+      <option value="">{{t "nein"}}</option><option value="1">{{t "ja (nur Zahlen)"}}</option></select></div>
+    <div class="form-group"><label class="form-label" for="ar-app">{{t "Abweichung zum Vorwert in %"}}</label><input id="ar-app" name="plausible_pct" class="form-input" inputmode="decimal" size="6"></div>
+    <div class="form-group"><label class="form-label" for="ar-apa">{{t "oder absolut"}}</label><input id="ar-apa" name="plausible_abs" class="form-input" inputmode="decimal" size="6"></div>
     <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Aufnehmen"}}</button>
   </form>
   {{end}}
@@ -119,6 +135,10 @@
       <option value="day">{{t "Tage"}}</option><option value="week">{{t "Wochen"}}</option><option value="month" selected>{{t "Monate"}}</option><option value="year">{{t "Jahre"}}</option></select></div>
     <div class="form-group"><label class="form-label" for="ar-nr">{{t "Pflicht"}}</label><select id="ar-nr" name="required" class="form-input">
       <option value="0">{{t "nein"}}</option><option value="1">{{t "ja"}}</option></select></div>
+    <div class="form-group"><label class="form-label" for="ar-np">{{t "Plausibilität prüfen"}}</label><select id="ar-np" name="plausible" class="form-input">
+      <option value="">{{t "nein"}}</option><option value="1">{{t "ja (nur Zahlen)"}}</option></select></div>
+    <div class="form-group"><label class="form-label" for="ar-npp">{{t "Abweichung zum Vorwert in %"}}</label><input id="ar-npp" name="plausible_pct" class="form-input" inputmode="decimal" size="6"></div>
+    <div class="form-group"><label class="form-label" for="ar-npa">{{t "oder absolut"}}</label><input id="ar-npa" name="plausible_abs" class="form-input" inputmode="decimal" size="6"></div>
     <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Anlegen"}}</button>
   </form>
 </details>
@@ -134,7 +154,9 @@
   </div>
   <div class="ar-meta">{{.CycleSummary}}{{if .Limit}} · {{.Limit}}{{end}}{{if .Ticket}} · Ticket bei Grenzverletzung{{end}}</div>
   {{with .Last}}
-  <div class="ar-val {{if .Out}}out{{end}}">{{.Val}}{{if .Out}} <i class="ti ti-alert-circle" title="außerhalb der Grenzen"></i>{{end}}</div>
+  <div class="ar-val {{if .Out}}out{{end}}{{if .Implausible}} plaus{{end}}">{{.Val}}{{if .Out}} <i class="ti ti-alert-circle" title="außerhalb der Grenzen"></i>{{end}}</div>
+  {{if .Implausible}}<div class="ar-plaus" role="status"><i class="ti ti-alert-circle" aria-hidden="true"></i><span><strong>{{t "Unplausibel:"}}</strong> {{.PlausText}}</span></div>{{end}}
+  {{if .Unchecked}}<div class="ar-plaus unchecked" role="status"><i class="ti ti-help-circle" aria-hidden="true"></i><span>{{t "Plausibilität nicht prüfbar."}} {{.PlausText}}</span></div>{{end}}
   <div class="ar-meta">{{.When}}{{if .ByName}} · {{.ByName}}{{end}}</div>
   {{else}}<div class="ar-val">–</div><div class="ar-meta">Noch kein Wert erfasst.</div>{{end}}
   {{if .Tank}}<div class="ar-meta">{{if .LastRate}}Verbrauch seit der letzten Tankung: <strong>{{.LastRate}}</strong>{{else}}Kein Verbrauch berechenbar (Zählerstand fehlt oder ist nicht größer als bei der vorigen Tankung).{{end}} Unter der Annahme, dass jedes Mal vollgetankt wurde.</div>{{end}}
@@ -196,7 +218,7 @@
       {{range .Rows}}
       <tr class="{{if .Voided}}void{{end}}">
         <td>{{.When}}</td>
-        <td class="{{if .Out}}out{{end}}">{{.Val}}</td>
+        <td class="{{if .Out}}out{{end}}{{if .Implausible}} plaus{{end}}">{{.Val}}{{if .Implausible}}<div class="ar-meta"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Unplausibel:"}} {{.PlausText}}</div>{{else if .Unchecked}}<div class="ar-meta">{{t "Plausibilität nicht prüfbar."}}</div>{{end}}</td>
         <td>{{if $c.Tank}}{{.Rate}}{{else}}{{.Delta}}{{end}}</td>
         <td>{{if .ByName}}{{.ByName}} · {{end}}{{if .TaskID}}<a href="/maintenance/tasks/{{.TaskID}}">{{if .TaskTitle}}{{.TaskTitle}}{{else}}Wartung{{end}}</a>{{else if .Initial}}Bestand{{else if eq .Source "maintenance"}}Wartung{{else if eq .Source "import"}}Import{{else}}von Hand{{end}}{{if .Reset}} · Zähler zurückgesetzt{{end}}{{if .Note}}<div class="ar-meta">{{.Note}}</div>{{end}}{{if .Voided}}<div class="ar-meta">ungültig: {{.VoidReason}}</div>{{end}}</td>
         <td>{{if .CanVoid}}
@@ -249,6 +271,12 @@
       {{if .Numeric}}
       <div class="form-group"><label class="form-label">Min</label><input name="min" class="form-input" inputmode="decimal" value="{{$o.Min}}" placeholder="Vorgabe"></div>
       <div class="form-group"><label class="form-label">Max</label><input name="max" class="form-input" inputmode="decimal" value="{{$o.Max}}" placeholder="Vorgabe"></div>
+      {{if not .Counter}}
+      <div class="form-group"><label class="form-label">{{t "Plausibilität prüfen"}}</label><select name="plausible" class="form-input">
+        <option value="">Vorgabe</option><option value="1" {{if eq $o.Plausible "1"}}selected{{end}}>ja</option><option value="0" {{if eq $o.Plausible "0"}}selected{{end}}>nein</option></select></div>
+      <div class="form-group"><label class="form-label">{{t "Abweichung zum Vorwert in %"}}</label><input name="plausible_pct" class="form-input" inputmode="decimal" value="{{$o.PlausPct}}" placeholder="Vorgabe"></div>
+      <div class="form-group"><label class="form-label">{{t "oder absolut"}}</label><input name="plausible_abs" class="form-input" inputmode="decimal" value="{{$o.PlausAbs}}" placeholder="Vorgabe"></div>
+      {{end}}
       {{end}}
       <div class="form-group"><label class="form-label">Zyklus</label><select name="cycle_type" class="form-input">
         <option value="">Vorgabe</option>

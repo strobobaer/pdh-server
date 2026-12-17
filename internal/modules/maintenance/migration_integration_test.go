@@ -153,7 +153,7 @@ func TestMigration101WithOldData(t *testing.T) {
 		t.Fatal("Keilriemen-Punkt nicht in die 90-Tage-Checkliste gewandert")
 	}
 	// Das Repository liest Stand und Bearbeiter der Punkte (version, updated_by) – bis dahin weiter migrieren.
-	copyMigrations(t, dir, migNumber(t, "measure_opt_in")) // Dienst-Verweis, Gruppe und Messgröße der Punkte (bis zur Auswahl je Anlage)
+	copyMigrations(t, dir, migNumber(t, "measure_plausible")) // Dienst-Verweis, Gruppe und Messgröße der Punkte (bis zur Plausibilität)
 	must(database.RunMigrations(ctx, pool, dir))
 	steps, err := repo.Steps(ctx, done)
 	must(err)

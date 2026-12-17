@@ -219,13 +219,17 @@ type PlanChecklist struct {
 // TaskStep: ein Punkt am Auftrag (Momentaufnahme aus der Checkliste) samt Ergebnis.
 type TaskStep struct {
 	// Anlagenwert (leer = gewöhnlicher Punkt): Feld, Anlage, Art, Auswahl, Vorwert.
-	MeasureFieldID  string           `json:"measure_field_id,omitempty"`
-	MeasureInfraID  string           `json:"measure_infra_id,omitempty"`
-	MeasureKind     string           `json:"measure_kind,omitempty"`
-	Options         []string         `json:"options,omitempty"`
-	PrevValue       string           `json:"prev_value,omitempty"`
-	PrevAt          *time.Time       `json:"prev_at,omitempty"`
-	PrevBy          string           `json:"prev_by,omitempty"`
+	MeasureFieldID string     `json:"measure_field_id,omitempty"`
+	MeasureInfraID string     `json:"measure_infra_id,omitempty"`
+	MeasureKind    string     `json:"measure_kind,omitempty"`
+	Options        []string   `json:"options,omitempty"`
+	PrevValue      string     `json:"prev_value,omitempty"`
+	PrevAt         *time.Time `json:"prev_at,omitempty"`
+	PrevBy         string     `json:"prev_by,omitempty"`
+	// Plausibilität des gespeicherten Werts (Plausibilitätsprüfung am Messwert): rot mit Text; Unchecked = nicht prüfbar.
+	Implausible     bool             `json:"implausible,omitempty"`
+	PlausUnchecked  bool             `json:"plaus_unchecked,omitempty"`
+	PlausText       string           `json:"plaus_text,omitempty"`
 	ReadingID       string           `json:"-"` // eben gespeicherter Verlaufseintrag
 	ID              string           `json:"id"`
 	TaskID          string           `json:"task_id"`

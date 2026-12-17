@@ -63,7 +63,11 @@ type LowerError struct{ Msg, InfraID string }
 func (e *LowerError) Error() string { return e.Msg }
 
 // RiseError: Anstieg über dem Höchstwert – nach Rückfrage speichern.
-type RiseError struct{ Msg, InfraID string }
+// Implausible: Der Wert ist unplausibel (Plausibilitätsprüfung) – nach Bestätigung „Wert stimmt“ mit Grund speichern.
+type RiseError struct {
+	Msg, InfraID string
+	Implausible  bool
+}
 
 func (e *RiseError) Error() string { return e.Msg }
 
@@ -84,6 +88,9 @@ type Config struct {
 	Auto                     bool // fällige Messung löst allein einen Auftrag aus
 	Backward                 bool // Zähler darf rückwärts laufen: kleinere Stände ohne Tausch und Rückfrage
 	TicketGroupID            string
+	// Plausibilität: ab dem zweiten Wert Abweichung zum Vorwert (Prozent, absolut) und Min/Max prüfen.
+	Plausible          bool
+	PlausPct, PlausAbs *float64
 }
 
 // Numeric: Wert ist eine Zahl.
@@ -205,7 +212,8 @@ const configSQL = `SELECT i.id::text, i.name, f.id::text, f.name, fs.name, f.fie
 		COALESCE(cf.id::text, ''), COALESCE(cf.name, ''), COALESCE(cf.unit, ''),
 		COALESCE(o.required, m.required), COALESCE(o.ticket, m.ticket), COALESCE(o.active, true),
 		COALESCE(m.ticket_group_id::text, o.ticket_group_id::text, ''), COALESCE(o.auto_task, m.auto_task),
-		COALESCE(o.allow_backward, m.allow_backward)` + configFrom + `
+		COALESCE(o.allow_backward, m.allow_backward),
+		COALESCE(o.plausible, m.plausible), COALESCE(o.plausible_pct, m.plausible_pct), COALESCE(o.plausible_abs, m.plausible_abs)` + configFrom + `
 	WHERE i.id = $1::uuid AND ($2 = '' OR f.id::text = $2)`
 
 // configFrom: Anlagen und ihre aktiven Messgrößen (i, f, m, Abweichung o).
@@ -236,7 +244,8 @@ func configs(ctx context.Context, q Querier, infraID, fieldID string, all bool) 
 		var opts, bad string
 		if err := rows.Scan(&c.InfraID, &c.InfraName, &c.FieldID, &c.Name, &c.SetName, &c.FieldType, &c.Unit, &opts,
 			&c.Kind, &c.Min, &c.Max, &c.MaxRise, &bad, &c.CycleType, &c.CycleUnit, &c.CycleCount,
-			&c.CycleFieldID, &c.CycleName, &c.CycleFieldUnit, &c.Required, &c.Ticket, &c.Active, &c.TicketGroupID, &c.Auto, &c.Backward); err != nil {
+			&c.CycleFieldID, &c.CycleName, &c.CycleFieldUnit, &c.Required, &c.Ticket, &c.Active, &c.TicketGroupID, &c.Auto, &c.Backward,
+				&c.Plausible, &c.PlausPct, &c.PlausAbs); err != nil {
 			return nil, err
 		}
 		c.Options, c.Bad = lines(opts), lines(bad)
@@ -320,15 +329,23 @@ type Reading struct {
 	Reset, Voided        bool
 	Note, VoidReason     string
 	Diff                 *float64 // zum vorherigen gültigen Wert (Zähler, Messwert)
+	PlausState           string   // "", PlausBad oder PlausUnchecked
+	PlausText            string   // z. B. „Vorwert 4,1 bar (17.12.), erlaubt ±20 %“
 }
 
 // Out: außerhalb der Grenzen.
 func (r Reading) Out() bool { return r.InRange != nil && !*r.InRange }
 
+// Implausible: Der Wert hat die Plausibilitätsprüfung nicht bestanden.
+func (r Reading) Implausible() bool { return r.PlausState == PlausBad }
+
+// Unchecked: Die Plausibilität ließ sich nicht prüfen (Vorwert nicht lesbar).
+func (r Reading) Unchecked() bool { return r.PlausState == PlausUnchecked }
+
 const readingSQL = `SELECT r.id::text, r.infrastructure_id::text, r.field_id::text, r.value, r.value_num, r.unit, r.measured_at,
 		COALESCE(r.entered_by::text, ''), COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), u.username, ''),
 		r.source, COALESCE(r.task_id::text, ''), COALESCE(t.title, ''), COALESCE(r.step_id::text, ''), r.in_range, r.meter_reset,
-		r.voided_at IS NOT NULL, r.note, r.void_reason
+		r.voided_at IS NOT NULL, r.note, r.void_reason, r.plaus_state, r.plaus_text
 	FROM asset_readings r LEFT JOIN users u ON u.id = r.entered_by LEFT JOIN maintenance_tasks t ON t.id = r.task_id `
 
 func query(ctx context.Context, q Querier, where string, args ...any) ([]Reading, error) {
@@ -341,7 +358,7 @@ func query(ctx context.Context, q Querier, where string, args ...any) ([]Reading
 	for rows.Next() {
 		var r Reading
 		if err := rows.Scan(&r.ID, &r.InfraID, &r.FieldID, &r.Value, &r.Num, &r.Unit, &r.MeasuredAt, &r.By, &r.ByName,
-			&r.Source, &r.TaskID, &r.TaskTitle, &r.StepID, &r.InRange, &r.Reset, &r.Voided, &r.Note, &r.VoidReason); err != nil {
+			&r.Source, &r.TaskID, &r.TaskTitle, &r.StepID, &r.InRange, &r.Reset, &r.Voided, &r.Note, &r.VoidReason, &r.PlausState, &r.PlausText); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -457,7 +474,9 @@ type Entry struct {
 	TaskID, StepID          string // StepID: je Punkt genau ein Eintrag
 	Note                    string
 	Reset                   bool // Zähler getauscht oder zurückgesetzt (Grund in Note)
-	ConfirmRise             bool
+	ConfirmRise             bool // ungewöhnlicher Anstieg bzw. unplausibler Wert bestätigt (unplausibel: mit Grund in Note)
+	// PlausMarkOnly: Unplausibles nur kennzeichnen, nie nachfragen (Werte aus Quellen, Dateien, Formularen ohne Rückfrage).
+	PlausMarkOnly bool
 	// Config: schon geladene Messgröße (nur für viele Werte hintereinander, etwa aus einer Datei); leer = Write lädt sie.
 	Config *Config
 }
@@ -616,11 +635,26 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 		}
 	}
 	inRange := InRange(c, value, num)
+	var plausState, plausText string
+	if c.Plausible && c.Numeric() && c.Kind != KindCounter && num != nil && !reset {
+		plausState, plausText = plausibility(ctx, tx, c, e, *num, at, oldID)
+		// Von Hand nur nach Bestätigung mit Grund; Werte aus Quellen und Dateien werden nur gekennzeichnet.
+		markOnly := e.PlausMarkOnly || e.Source == "import"
+		if plausState == PlausBad && !markOnly && !(e.ConfirmRise && strings.TrimSpace(e.Note) != "") {
+			return "", plausibleError(c, *num, plausText, e.InfraID)
+		}
+		if plausState == PlausBad && !markOnly { // bestätigt: der Grund steht am Wert
+			if len([]rune(strings.TrimSpace(e.Note))) > 450 {
+				return "", fmt.Errorf("Der Grund ist zu lang (höchstens 450 Zeichen).")
+			}
+			e.Note = plausNote(e.Note)
+		}
+	}
 	id := oldID
 	if oldID != "" {
 		if _, err := tx.Exec(ctx, `UPDATE asset_readings SET value = $2, value_num = $3, unit = $4, in_range = $5, meter_reset = $6,
-			entered_at = now(), entered_by = NULLIF($7, '')::uuid, note = $8, measured_at = $9 WHERE id = $1::uuid`,
-			oldID, value, num, c.Unit, inRange, reset, e.By, e.Note, at); err != nil {
+			entered_at = now(), entered_by = NULLIF($7, '')::uuid, note = $8, measured_at = $9, plaus_state = $10, plaus_text = $11 WHERE id = $1::uuid`,
+			oldID, value, num, c.Unit, inRange, reset, e.By, e.Note, at, plausState, plausText); err != nil {
 			return "", err
 		}
 	} else {
@@ -629,9 +663,10 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 			source = "manual"
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO asset_readings (infrastructure_id, field_id, value, value_num, unit, measured_at,
-				entered_by, source, task_id, step_id, in_range, meter_reset, note)
-			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, NULLIF($7, '')::uuid, $8, NULLIF($9, '')::uuid, NULLIF($10, '')::uuid, $11, $12, $13)
-			RETURNING id::text`, e.InfraID, e.FieldID, value, num, c.Unit, at, e.By, source, e.TaskID, e.StepID, inRange, reset, e.Note).Scan(&id); err != nil {
+				entered_by, source, task_id, step_id, in_range, meter_reset, note, plaus_state, plaus_text)
+			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, NULLIF($7, '')::uuid, $8, NULLIF($9, '')::uuid, NULLIF($10, '')::uuid, $11, $12, $13, $14, $15)
+			RETURNING id::text`, e.InfraID, e.FieldID, value, num, c.Unit, at, e.By, source, e.TaskID, e.StepID, inRange, reset, e.Note,
+			plausState, plausText).Scan(&id); err != nil {
 			return "", err
 		}
 	}

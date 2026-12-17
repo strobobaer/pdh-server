@@ -5065,5 +5065,15 @@
  "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "Ова е основниот распоред – за него не е потребно стандардно поставување на фирмата.",
  "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Вредноста се внесува само при настан (на пр. точење гориво, датотека, рачен внес) и никогаш не се бара при одржување.",
  "nur bei Ereignis (nicht in der Wartung)": "само при настан (не при одржување)",
- "Erst das Anordnen der Seite speichern oder verwerfen.": "Прво зачувај или отфрли го распоредот на страницата."
+ "Erst das Anordnen der Seite speichern oder verwerfen.": "Прво зачувај или отфрли го распоредот на страницата.",
+ "Abweichung zum Vorwert in %": "Отстапување од претходната вредност во %",
+ "Bitte den Grund eintragen, warum der Wert stimmt.": "Внесете ја причината зошто вредноста е точна.",
+ "Grund, warum der Wert stimmt": "Причина зошто вредноста е точна",
+ "Plausibilität nicht prüfbar.": "Веродостојноста не може да се провери.",
+ "Plausibilität prüfen": "Провери веродостојност",
+ "Plausibilität prüfen (ab dem zweiten Wert; nicht bei Zählerständen)": "Провери веродостојност (од втората вредност; не кај бројачи)",
+ "Unplausibel:": "Неверодостојно:",
+ "Wert stimmt – speichern": "Вредноста е точна – зачувај",
+ "ja (nur Zahlen)": "да (само броеви)",
+ "oder absolut": "или апсолутно"
 }
