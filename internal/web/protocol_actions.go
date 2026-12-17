@@ -39,7 +39,7 @@ func (h *Handler) protoPDF(ctx context.Context, p *protocol.Protocol) (string, [
 	if p.State != protocol.StateDraft {
 		return h.protoStore().PDF(ctx, p.ID)
 	}
-	data, err := protocol.Render(p.Template, p.Data, p.Stamp())
+	data, err := protocol.Render(p.Template, p.Data, h.protoStamp(ctx, p))
 	return "Entwurf " + protoFileName(p), data, err
 }
 
@@ -63,7 +63,7 @@ func (h *Handler) releaseProtocol(r *http.Request, id string) error {
 	u := getUser(r)
 	at := time.Now()
 	self := protoSelf(p, u.ID)
-	stamp := p.Stamp()
+	stamp := h.protoStamp(ctx, p)
 	stamp.Draft, stamp.ReleasedBy, stamp.ReleasedAt, stamp.SelfReleased = false, userFullName(r), at, self
 	data, err := protocol.Render(p.Template, p.Data, stamp)
 	if err != nil {
@@ -245,6 +245,12 @@ func (h *Handler) sendProtocolBy(r *http.Request, id string, userIDs, addresses 
 	}
 	if why := h.protoSendDenied(r, p); why != "" {
 		return protoRefusal(why)
+	}
+	for _, a := range addresses {
+		if strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(a, ",", ""), ";", "")) != "" && !h.protoHasPerm(r, p, permFormsRelease) {
+			// Adressen außerhalb der Benutzerliste verlassen das Haus: dafür braucht es das Freigaberecht (Entwurf 8.5)
+			return protoRefusal("Für Empfänger außerhalb der Benutzerliste fehlt dir das Recht „Formulare freigeben“.")
+		}
 	}
 	to, err := h.protoRecipients(r.Context(), userIDs, addresses)
 	if err != nil {

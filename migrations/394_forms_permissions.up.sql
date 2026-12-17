@@ -35,7 +35,8 @@ SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
 WHERE r.key = 'admin' AND p.key LIKE 'forms.%'
 ON CONFLICT DO NOTHING;
 
--- Rollen: je Rolle und neuem Recht die weiteste Abteilungsebene (NULL = überall).
+-- Rollen: je Rolle und neuem Recht die weiteste Abteilungsebene (NULL = überall); die unmittelbare
+-- Entsprechung geht vor, damit die Zeile deterministisch bleibt.
 INSERT INTO role_permissions (role_id, permission_id, department_id)
 SELECT DISTINCT ON (rp.role_id, pn.id) rp.role_id, pn.id, rp.department_id
   FROM role_permissions rp
@@ -43,19 +44,20 @@ SELECT DISTINCT ON (rp.role_id, pn.id) rp.role_id, pn.id, rp.department_id
   JOIN forms_map m ON m.old_key = po.key
   JOIN permissions pn ON pn.key = m.new_key
   JOIN roles r ON r.id = rp.role_id AND r.key <> 'bildschirmschoner'
- ORDER BY rp.role_id, pn.id, rp.department_id NULLS FIRST
+ ORDER BY rp.role_id, pn.id, m.prio, rp.department_id NULLS FIRST
 ON CONFLICT DO NOTHING;
 
 -- Einzelrechte: Erlaubnis und Verbot mit derselben Abteilungsebene. Unmittelbare Entsprechung
--- geht vor; ein Verbot von protocols.send fällt weg (es meinte je nach Empfänger erstellen oder
--- freigeben), wer es hatte, kann künftig an interne Empfänger mit forms.create versenden.
+-- geht vor. Ein Verbot von protocols.send gilt als Verbot von forms.release (extern versenden braucht
+-- künftig die Freigabe, Entwurf 8.5); Verbote bleiben Verbote. Verbot von protocols.create bei erlaubtem
+-- protocols.send lässt forms.create verboten (kein stilles Erweitern).
 INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
 SELECT DISTINCT ON (up.user_id, pn.id) up.user_id, pn.id, up.granted, up.department_id
   FROM user_permissions up
   JOIN permissions po ON po.id = up.permission_id
   JOIN forms_map m ON m.old_key = po.key
   JOIN permissions pn ON pn.key = m.new_key
- WHERE up.granted OR m.prio = 1
+ WHERE up.granted OR m.prio = 1 OR (po.key = 'protocols.send' AND pn.key = 'forms.release')
  ORDER BY up.user_id, pn.id, m.prio, up.granted DESC, up.department_id NULLS FIRST
 ON CONFLICT DO NOTHING;
 

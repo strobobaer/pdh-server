@@ -34,6 +34,7 @@ var (
 	ErrNotDraft     = errors.New("die Revision ist kein Entwurf")
 	ErrNotReview    = errors.New("die Revision ist nicht in Prüfung")
 	ErrStale        = errors.New("der Entwurf wurde inzwischen geändert")
+	ErrFirstRevision = errors.New("die erste Revision lässt sich nur mit dem ganzen Dokument löschen")
 	ErrNoteNeeded   = errors.New("ein Änderungsvermerk ist nötig")
 	ErrFingerprint  = errors.New("der Fingerabdruck der Revision stimmt nicht mehr")
 	ErrNoRelease    = errors.New("das Dokument hat keine freigegebene Revision")
@@ -64,6 +65,7 @@ type Revision struct {
 	Def                                                  Definition
 	Fingerprint, ChangeNote, ReturnNote                  string
 	CreatedBy, CreatedName, EditedBy, EditedName         string
+	Editors                                              []string // alle, die den Entwurf angelegt, bearbeitet oder eingereicht haben
 	SubmittedBy, SubmittedName, ReviewedBy, ReviewedName string
 	ReleasedBy, ReleasedName                             string
 	CreatedAt                                            time.Time
@@ -148,8 +150,8 @@ func (s Store) Create(ctx context.Context, tx pgx.Tx, d *Document, def Definitio
 		Scan(&d.ID, &d.CreatedAt, &d.UpdatedAt); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO document_revisions (document_id, rev, state, definition, created_by, created_name)
-		VALUES ($1::uuid, 1, 'draft', $2::jsonb, $3::uuid, $4)`, d.ID, raw, a.id(), a.name())
+	_, err = tx.Exec(ctx, `INSERT INTO document_revisions (document_id, rev, state, definition, created_by, created_name, editors)
+		VALUES ($1::uuid, 1, 'draft', $2::jsonb, $3::uuid, $4, ARRAY[$3::uuid])`, d.ID, raw, a.id(), a.name())
 	return err
 }
 
@@ -159,7 +161,7 @@ const revCols = `r.id::text, r.document_id::text, r.rev, r.state, r.definition, 
 	COALESCE(r.submitted_by::text, ''), COALESCE(r.submitted_name, ''), r.submitted_at,
 	COALESCE(r.reviewed_by::text, ''), COALESCE(r.reviewed_name, ''), r.reviewed_at,
 	COALESCE(r.released_by::text, ''), COALESCE(r.released_name, ''), r.released_at, r.self_released, r.valid_from,
-	r.superseded_at, COALESCE(r.superseded_by_rev, 0)`
+	r.superseded_at, COALESCE(r.superseded_by_rev, 0), ARRAY(SELECT x::text FROM unnest(r.editors) x)`
 
 func scanRev(row pgx.Row) (*Revision, error) {
 	r := &Revision{}
@@ -167,7 +169,7 @@ func scanRev(row pgx.Row) (*Revision, error) {
 	err := row.Scan(&r.ID, &r.DocumentID, &r.Rev, &r.State, &def, &r.Fingerprint, &r.ChangeNote, &r.ReturnNote,
 		&r.CreatedBy, &r.CreatedName, &r.CreatedAt, &r.EditedBy, &r.EditedName, &r.EditedAt,
 		&r.SubmittedBy, &r.SubmittedName, &r.SubmittedAt, &r.ReviewedBy, &r.ReviewedName, &r.ReviewedAt,
-		&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev)
+		&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev, &r.Editors)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -202,7 +204,7 @@ func (s Store) Revisions(ctx context.Context, q Q, docID string) ([]*Revision, e
 		if err := rows.Scan(&r.ID, &r.DocumentID, &r.Rev, &r.State, &def, &r.Fingerprint, &r.ChangeNote, &r.ReturnNote,
 			&r.CreatedBy, &r.CreatedName, &r.CreatedAt, &r.EditedBy, &r.EditedName, &r.EditedAt,
 			&r.SubmittedBy, &r.SubmittedName, &r.SubmittedAt, &r.ReviewedBy, &r.ReviewedName, &r.ReviewedAt,
-			&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev); err != nil {
+			&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev, &r.Editors); err != nil {
 			return nil, err
 		}
 		if r.Def, err = Decode(def); err != nil {

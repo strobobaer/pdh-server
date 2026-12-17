@@ -5130,5 +5130,8 @@
  "Seitenart": "Вид страница",
  "Die Spalten brauchen je Zeile: Schlüssel|Titel|Breite|Ausrichtung.": "Секој ред на колона бара клуч|наслов|ширина|порамнување.",
  "Die letzte Seitenart bleibt.": "Последниот вид страница останува.",
- "Der letzte Master bleibt.": "Последниот мастер останува."
+ "Der letzte Master bleibt.": "Последниот мастер останува.",
+ "Das Dokument hat noch offene Punkte: ": "Документот сè уште има отворени точки: ",
+ "Für Empfänger außerhalb der Benutzerliste fehlt dir das Recht „Formulare freigeben“.": "Немате право „Одобрување формулари“ за примачи надвор од списокот на корисници.",
+ "Die Revision hat sich seit dem Öffnen der Seite geändert. Bitte neu laden und erneut prüfen.": "Ревизијата е променета од отворањето на страницата. Освежете и проверете повторно."
 }

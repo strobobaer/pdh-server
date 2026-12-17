@@ -69,7 +69,7 @@ func TestDocumentPagesAndFourEyesIntegration(t *testing.T) {
 
 	for _, frame := range []string{"classic", "new"} {
 		e.exec(`UPDATE users SET ui_frame = $2 WHERE id = $1::uuid`, editor, frame)
-		for _, path := range []string{"/documents", "/documents/" + doc.ID} {
+		for _, path := range []string{"/documents?bereich=department", "/documents/" + doc.ID} { // Filter: die Liste ist auf 500 Einträge begrenzt
 			rec := do(editor, "GET", path, nil)
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), doc.Number) || !strings.Contains(rec.Body.String(), "</html>") {
 				t.Errorf("%s %s: %d, %q fehlt", frame, path, rec.Code, doc.Number)

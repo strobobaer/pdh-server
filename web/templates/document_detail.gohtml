@@ -44,7 +44,7 @@
         <a class="btn btn-small" href="/documents/{{$.ID}}/revisions/{{.Rev}}/preview.pdf" target="_blank" rel="noopener"><i class="ti ti-eye"></i> {{t "Vorschau"}}</a>
 {{if .CanEdit}}<a class="btn btn-small" href="/documents/{{$.ID}}/revisions/{{.Rev}}/edit"><i class="ti ti-edit"></i> {{t "Bearbeiten"}}</a>{{end}}
 {{if .CanSubmit}}<form method="POST" action="/documents/{{$.ID}}/revisions/{{.Rev}}/submit"><button class="btn btn-small" type="submit">{{t "Zur Prüfung"}}</button></form>{{end}}
-        {{if .CanRelease}}<form method="POST" action="/documents/{{$.ID}}/revisions/{{.Rev}}/release" onsubmit="return confirm('{{t "Revision freigeben? Danach ist sie unveränderlich."}}')"><button class="btn btn-primary btn-small" type="submit">{{t "Freigeben"}}</button></form>
+        {{if .CanRelease}}<form method="POST" action="/documents/{{$.ID}}/revisions/{{.Rev}}/release" onsubmit="return confirm('{{t "Revision freigeben? Danach ist sie unveränderlich."}}')"><input type="hidden" name="fp" value="{{.Fingerprint}}"><button class="btn btn-primary btn-small" type="submit">{{t "Freigeben"}}</button></form>
         {{else if and (eq .State "review") .WhyRelease}}<span class="muted">{{.WhyRelease}}</span>{{end}}
         {{if .CanReturn}}<form method="POST" action="/documents/{{$.ID}}/revisions/{{.Rev}}/return"><input type="text" name="grund" class="form-input" placeholder="{{t "Grund"}}" required maxlength="500"><button class="btn btn-small" type="submit">{{t "Zurückgeben"}}</button></form>{{end}}
         {{if .CanDelete}}<form method="POST" action="/documents/{{$.ID}}/revisions/{{.Rev}}/delete" onsubmit="return confirm('{{t "Diesen Entwurf wirklich löschen?"}}')"><button class="btn btn-small" type="submit">{{t "Entwurf löschen"}}</button></form>{{end}}

@@ -251,7 +251,8 @@ const columns = `p.id::text, p.kind, p.number, p.version, p.state, p.title, p.pe
 	COALESCE((SELECT s.state FROM protocol_sends s WHERE s.protocol_id = p.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1), ''),
 	ARRAY(SELECT pp.user_id::text FROM protocol_persons pp WHERE pp.protocol_id = p.id ORDER BY 1),
 	COALESCE((SELECT jsonb_agg(jsonb_build_object('ID', pe.entry_id, 'UserID', pe.user_id, 'InfraID', pe.infrastructure_id,
-		'RefType', pe.ref_type, 'RefID', pe.ref_id)) FROM protocol_entries pe WHERE pe.protocol_id = p.id), '[]')`
+		'RefType', pe.ref_type, 'RefID', pe.ref_id)) FROM protocol_entries pe WHERE pe.protocol_id = p.id), '[]'),
+	COALESCE(p.document_id::text, ''), COALESCE(p.document_revision, 0)`
 
 func scan(row pgx.Row, extra ...any) (*Protocol, error) {
 	p := &Protocol{}
@@ -260,7 +261,7 @@ func scan(row pgx.Row, extra ...any) (*Protocol, error) {
 	dest := []any{&p.ID, &kind, &p.Number, &p.Version, &p.State, &p.Title, &p.PeriodFrom, &p.PeriodTo,
 		&p.TaskID, &p.InfraID, &p.SubjectType, &p.SubjectID, &p.Partial, &groups, &p.OwnWork, &p.Origin, &p.RuleID, &p.CreatedBy,
 		&p.CreatedByName, &p.CreatedAt, &p.GeneratedAt, &p.ReleasedAt, &p.ReleasedBy, &p.ReleasedName, &p.PDFName, &p.SelfReleased,
-		&p.TaskAttachmentID, &p.InfraAttachmentID, &p.NewerVersion, &p.SendState, &p.Persons, &entries}
+		&p.TaskAttachmentID, &p.InfraAttachmentID, &p.NewerVersion, &p.SendState, &p.Persons, &entries, &p.DocumentID, &p.DocumentRevision}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound

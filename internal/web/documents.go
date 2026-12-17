@@ -107,7 +107,12 @@ func (h *Handler) docBase(r *http.Request, title string) BaseData {
 }
 
 func (h *Handler) docMsg(r *http.Request, err error) string {
+	var limit document.LimitError
 	switch {
+	case errors.As(err, &limit):
+		return limit.Text
+	case errors.Is(err, document.ErrFirstRevision):
+		return "Die erste Revision lässt sich nur mit dem ganzen Dokument löschen."
 	case errors.Is(err, document.ErrNotFound):
 		return "Das Dokument gibt es nicht."
 	case errors.Is(err, document.ErrOpenRevision):
@@ -293,7 +298,7 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 		switch rev.State {
 		case document.StateDraft:
 			row.CanSubmit = okEdit
-			row.CanDelete = okEdit && (rev.Rev > 1 || doc.CurrentRev == 0)
+			row.CanDelete = okEdit && rev.Rev > 1
 		case document.StateReview:
 			row.CanReturn, _ = h.docCan(r, doc, dactRelease)
 			row.CanRelease = false
@@ -417,14 +422,22 @@ func (h *Handler) DocumentReturn(w http.ResponseWriter, r *http.Request) {
 // DocumentRelease: POST /documents/{id}/revisions/{rev}/release
 func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
 	h.revisionAction(w, r, "released", func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error {
-		why, self := h.releaseDenied(r, doc, rev)
-		if why != "" {
-			return protoRefusal(why)
+		selfRelease := false
+		err := h.docStore().ReleaseChecked(r.Context(), tx, rev.ID, docActor(r), r.PostFormValue("fp"), time.Now(), func(locked *document.Revision) (bool, error) {
+			why, self := h.releaseDenied(r, doc, locked)
+			if why != "" {
+				return false, protoRefusal(why)
+			}
+			selfRelease = self
+			return self, nil
+		})
+		if errors.Is(err, document.ErrStale) {
+			return protoRefusal("Die Revision hat sich seit dem Öffnen der Seite geändert. Bitte neu laden und erneut prüfen.")
 		}
-		if err := h.docStore().Release(r.Context(), tx, rev.ID, docActor(r), self, time.Now()); err != nil {
+		if err != nil {
 			return err
 		}
-		if self {
+		if selfRelease {
 			h.notifyFormsAdmins(r.Context(), doc.Number+" Revision "+strconv.Itoa(rev.Rev), userFullName(r))
 		}
 		return nil

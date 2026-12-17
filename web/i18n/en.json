@@ -5130,5 +5130,8 @@
  "Seitenart": "Page type",
  "Die Spalten brauchen je Zeile: Schlüssel|Titel|Breite|Ausrichtung.": "Each column line needs key|title|width|alignment.",
  "Die letzte Seitenart bleibt.": "The last page type stays.",
- "Der letzte Master bleibt.": "The last master stays."
+ "Der letzte Master bleibt.": "The last master stays.",
+ "Das Dokument hat noch offene Punkte: ": "The document still has open issues: ",
+ "Für Empfänger außerhalb der Benutzerliste fehlt dir das Recht „Formulare freigeben“.": "You lack the right \"Release forms\" for recipients outside the user list.",
+ "Die Revision hat sich seit dem Öffnen der Seite geändert. Bitte neu laden und erneut prüfen.": "The revision has changed since the page was opened. Please reload and check again."
 }

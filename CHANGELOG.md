@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.238] – 2026-12-17
+
+### Sicherheit
+
+- Protokolle an Adressen außerhalb der Benutzerliste verschicken darf nur, wer „Formulare freigeben“ hat.
+- Ein Einzel-Verbot von „Protokolle versenden“ gilt nach dem Umstellen der Rechte als Verbot von „Formulare freigeben“; Verbote bleiben Verbote.
+- Freigabe einer Revision prüft den Stand unter der Sperre: Hat sich die Revision seit dem Öffnen der Seite geändert, wird nicht freigegeben. Wer irgendwann an der Revision mitgeschrieben hat, gibt sie nicht allein frei.
+- Größen- und Wertegrenzen beim Speichern (Lage 0–1000 mm, Schriftgröße 4–72, höchstens 20 Seitenarten und Master, 1 MB); die Vorschau zeigt nur Dokumente ohne offene Punkte.
+- Das PDF eines Protokolls am Bildschirm braucht nur das Leserecht; „Formulare drucken“ gilt für den Sammeldruck (das eigene Zeitprotokoll bleibt druckbar).
+
+### Geändert
+
+- Der ISO-Dokumentenkopf erscheint in echten Protokollen (Dok.-Nr., Revision, Historie).
+- Die erste Revision eines Dokuments lässt sich nur mit dem ganzen Dokument löschen; ein Dokument kann nur auf eine freigegebene eigene Revision zeigen.
+- Der Menüpunkt „Formulare“ erscheint auch mit „Formulare erstellen“.
+
 ## [0.82.237] – 2026-12-17
 
 ### Neu

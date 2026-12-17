@@ -230,7 +230,7 @@ func (h *Handler) protoAttachDraft(ctx context.Context, p *protocol.Protocol, us
 	if err != nil || released {
 		return ""
 	}
-	data, err := protocol.Render(p.Template, p.Data, p.Stamp())
+	data, err := protocol.Render(p.Template, p.Data, h.protoStamp(ctx, p))
 	if err != nil {
 		componentLog("wartungsprotokoll").Warn().Err(err).Str("task", p.TaskID).Msg("pdf nicht erzeugt")
 		return ""

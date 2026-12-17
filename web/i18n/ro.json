@@ -5130,5 +5130,8 @@
  "Seitenart": "Tip de pagină",
  "Die Spalten brauchen je Zeile: Schlüssel|Titel|Breite|Ausrichtung.": "Fiecare coloană are nevoie de cheie|titlu|lățime|aliniere.",
  "Die letzte Seitenart bleibt.": "Ultimul tip de pagină rămâne.",
- "Der letzte Master bleibt.": "Ultimul master rămâne."
+ "Der letzte Master bleibt.": "Ultimul master rămâne.",
+ "Das Dokument hat noch offene Punkte: ": "Documentul are încă puncte deschise: ",
+ "Für Empfänger außerhalb der Benutzerliste fehlt dir das Recht „Formulare freigeben“.": "Nu aveți dreptul „Aprobare formulare” pentru destinatari din afara listei de utilizatori.",
+ "Die Revision hat sich seit dem Öffnen der Seite geändert. Bitte neu laden und erneut prüfen.": "Revizia s-a schimbat de la deschiderea paginii. Reîncărcați și verificați din nou."
 }

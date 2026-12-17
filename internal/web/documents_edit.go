@@ -164,6 +164,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 	seite, _ := strconv.Atoi(r.URL.Query().Get("seite"))
 	errMsg := ""
 	if r.Method == http.MethodPost {
+		r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "Ungültige Eingabe", http.StatusBadRequest)
 			return

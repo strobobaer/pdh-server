@@ -97,3 +97,46 @@ func TestFormsAdminHasAllEverywhere(t *testing.T) {
 		t.Errorf("admin hat %d von 5 Formulare-Rechten überall", n)
 	}
 }
+
+// Einzelrechte und Verbote werden mit abgebildet (Migration 394, nochmals gegen frische Testbenutzer ausgeführt):
+// Verbote bleiben Verbote, ein Verbot von protocols.send gilt für forms.release.
+func TestFormsIndividualRightsMigrated(t *testing.T) {
+	e := newProtoEnv(t)
+	allow := e.person("mig_allow", "")
+	deny := e.person("mig_deny", "")
+	mixed := e.person("mig_mixed", "")
+	set := func(uid, key string, granted bool) {
+		e.exec(`INSERT INTO user_permissions (user_id, permission_id, granted) SELECT $1::uuid, id, $3 FROM permissions WHERE key = $2
+			ON CONFLICT (user_id, permission_id) DO UPDATE SET granted = EXCLUDED.granted`, uid, key, granted)
+	}
+	set(allow, "protocols.send", true)
+	set(deny, "protocols.send", false)
+	set(mixed, "protocols.create", false)
+	set(mixed, "protocols.send", true)
+	raw, err := os.ReadFile(e.cwd + "/../../migrations/394_forms_permissions.up.sql")
+	e.must(err)
+	_, err = e.h.db.Exec(e.ctx, string(raw))
+	e.must(err)
+	state := func(uid, key string) string {
+		var g *bool
+		_ = e.h.db.QueryRow(e.ctx, `SELECT granted FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
+			WHERE up.user_id = $1::uuid AND p.key = $2`, uid, key).Scan(&g)
+		switch {
+		case g == nil:
+			return "-"
+		case *g:
+			return "ja"
+		}
+		return "nein"
+	}
+	for _, c := range []struct{ uid, key, want string }{
+		{allow, "forms.create", "ja"}, {allow, "forms.release", "ja"},
+		{deny, "forms.release", "nein"}, {deny, "forms.create", "-"},
+		{mixed, "forms.create", "nein"}, // Verbot bleibt Verbot
+		{mixed, "forms.release", "ja"},
+	} {
+		if got := state(c.uid, c.key); got != c.want {
+			t.Errorf("%s: %s, erwartet %s", c.key, got, c.want)
+		}
+	}
+}

@@ -77,10 +77,10 @@ func (h *Handler) formsHas(r *http.Request, perm string, d *document.Document) b
 	if company {
 		return h.formsAll(r, perm)
 	}
-	if h.hasPermRec(r, perm, docRef, d.ID) {
+	if h.hasPermIn(r, perm, []string{d.DepartmentID}) {
 		return true
 	}
-	if perm == permFormsView && h.hasPermRec(r, permFormsCreate, docRef, d.ID) {
+	if perm == permFormsView && h.hasPermIn(r, permFormsCreate, []string{d.DepartmentID}) {
 		u := getUser(r)
 		return u != nil && h.rbac != nil && !h.rbac.Denied(u.ID, permFormsView)
 	}
@@ -151,7 +151,7 @@ func (h *Handler) releaseDenied(r *http.Request, d *document.Document, rev *docu
 	uid := getUser(r).ID
 	info, _ := document.Info(document.Kind(d.Kind))
 	fourEyes := d.DepartmentID == "" || info.ArchiveRequired
-	if !fourEyes || (rev.EditedBy != uid && rev.SubmittedBy != uid && rev.CreatedBy != uid) {
+	if !fourEyes || (rev.EditedBy != uid && rev.SubmittedBy != uid && rev.CreatedBy != uid && !slices.Contains(rev.Editors, uid)) {
 		return "", false
 	}
 	if h.otherReleaser(r.Context(), d, uid) {

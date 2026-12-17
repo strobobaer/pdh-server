@@ -437,7 +437,7 @@ func TestProtocolShaBackfillAndFrozen(t *testing.T) {
 	if _, err := s.DB.Exec(ctx, `UPDATE protocols SET pdf_sha256 = $2 WHERE id = $1::uuid`, id, good); err != nil {
 		t.Fatalf("richtige Prüfsumme: %v", err)
 	}
-	if _, err := s.DB.Exec(ctx, `UPDATE protocols SET pdf_sha256 = $2 WHERE id = $1::uuid`, id, good[:63]+"0"); !isRefusal(err) {
+	if _, err := s.DB.Exec(ctx, `UPDATE protocols SET pdf_sha256 = $2 WHERE id = $1::uuid`, id, flipHex(good)); !isRefusal(err) {
 		t.Fatalf("Prüfsumme überschrieben: %v", err)
 	}
 	if _, err := s.DB.Exec(ctx, `UPDATE protocols SET document_revision = 2 WHERE id = $1::uuid`, id); !isRefusal(err) {
@@ -447,7 +447,7 @@ func TestProtocolShaBackfillAndFrozen(t *testing.T) {
 
 func TestMigrationsTwice(t *testing.T) {
 	s, ctx := testStore(t)
-	for _, f := range []string{"393_documents", "394_forms_permissions"} {
+	for _, f := range []string{"393_documents", "394_forms_permissions", "395_documents_hardening"} {
 		b, err := os.ReadFile("../../../migrations/" + f + ".up.sql")
 		if err != nil {
 			t.Fatal(err)

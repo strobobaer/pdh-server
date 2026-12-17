@@ -5130,5 +5130,8 @@
  "Seitenart": "Sayfa türü",
  "Die Spalten brauchen je Zeile: Schlüssel|Titel|Breite|Ausrichtung.": "Her sütun satırı anahtar|başlık|genişlik|hizalama içermelidir.",
  "Die letzte Seitenart bleibt.": "Son sayfa türü kalır.",
- "Der letzte Master bleibt.": "Son ana sayfa kalır."
+ "Der letzte Master bleibt.": "Son ana sayfa kalır.",
+ "Das Dokument hat noch offene Punkte: ": "Belgede hâlâ açık noktalar var: ",
+ "Für Empfänger außerhalb der Benutzerliste fehlt dir das Recht „Formulare freigeben“.": "Kullanıcı listesi dışındaki alıcılar için „Formları onayla” yetkiniz yok.",
+ "Die Revision hat sich seit dem Öffnen der Seite geändert. Bitte neu laden und erneut prüfen.": "Revizyon sayfa açıldığından beri değişti. Lütfen yeniden yükleyip tekrar kontrol edin."
 }

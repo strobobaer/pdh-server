@@ -193,3 +193,46 @@ func TestDocumentEditorPagesMastersIntegration(t *testing.T) {
 		t.Errorf("Rest: %d Seiten, %d Master", len(got.Def.Pages), len(got.Def.Masters))
 	}
 }
+
+// W5: unzulässige Werte werden abgewiesen, ohne den Entwurf zu verändern.
+func TestDocumentEditorLimitsIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	editor := e.person("ledit", "", permFormsView, permFormsCreate)
+	e.warm()
+	e.h.StartDocuments(e.ctx)
+	e.must(os.Chdir(e.cwd + "/../.."))
+	router := docRouter(e)
+	store := e.h.docStore()
+	list, err := store.List(e.ctx, e.h.db, document.Filter{Kind: "protocol.maintenance", Scope: document.ScopeCompany})
+	e.must(err)
+	base, err := store.Revision(e.ctx, e.h.db, list[0].ID, list[0].CurrentRev)
+	e.must(err)
+	doc := &document.Document{Kind: "protocol.maintenance", Name: "Grenzen " + e.sfx, Scope: document.ScopeDepartment, DepartmentID: e.dept("LmT "), OwnerID: editor}
+	tx, err := e.h.db.Begin(e.ctx)
+	e.must(err)
+	e.must(store.Create(e.ctx, tx, doc, base.Def, document.Actor{ID: editor, Name: "Editor"}))
+	e.must(tx.Commit(e.ctx))
+	path := "/documents/" + doc.ID + "/revisions/1/edit"
+	form := url.Values{"teil": {"inhalt"}, "seite": {"0"}, "n": {"1"}, "notiz": {"x"}, "master": {base.Def.Pages[0].Master},
+		"margin": {"15"}, "header_h": {"20"}, "footer_h": {"12"}, "e0_type": {"text"}, "e0_x": {"5000"}, "e0_w": {"10"}, "e0_h": {"5"}}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, e.req(editor, "POST", path, form))
+	if rec.Code == http.StatusSeeOther || !strings.Contains(rec.Body.String(), "1000") {
+		t.Errorf("Wert über 1000 mm angenommen: %d", rec.Code)
+	}
+	got, _ := store.Revision(e.ctx, e.h.db, doc.ID, 1)
+	if len(got.Def.Pages[0].Body) != len(base.Def.Pages[0].Body) {
+		t.Error("der Entwurf wurde trotz Ablehnung verändert")
+	}
+	// Vorschau eines Entwurfs mit offenen Punkten: 422 statt eines PDF
+	form.Set("e0_x", "0")
+	form.Set("e0_type", "field")
+	form.Set("e0_field", "gibt_es_nicht")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, e.req(editor, "POST", path, form))
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, e.req(editor, "GET", "/documents/"+doc.ID+"/revisions/1/preview.pdf", nil))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("Vorschau mit offenen Punkten: %d", rec.Code)
+	}
+}

@@ -68,8 +68,8 @@ func (s Store) NewRevision(ctx context.Context, tx pgx.Tx, docID, note string, a
 		return nil, err
 	}
 	var id string
-	if err := tx.QueryRow(ctx, `INSERT INTO document_revisions (document_id, rev, state, definition, change_note, created_by, created_name)
-		VALUES ($1::uuid, (SELECT max(rev) + 1 FROM document_revisions WHERE document_id = $1::uuid), 'draft', $2::jsonb, $3, $4::uuid, $5)
+	if err := tx.QueryRow(ctx, `INSERT INTO document_revisions (document_id, rev, state, definition, change_note, created_by, created_name, editors)
+		VALUES ($1::uuid, (SELECT max(rev) + 1 FROM document_revisions WHERE document_id = $1::uuid), 'draft', $2::jsonb, $3, $4::uuid, $5, ARRAY[$4::uuid])
 		RETURNING id::text`, docID, raw, note, a.id(), a.name()).Scan(&id); err != nil {
 		return nil, err
 	}
@@ -79,6 +79,9 @@ func (s Store) NewRevision(ctx context.Context, tx pgx.Tx, docID, note string, a
 // SaveDraft speichert Definition und Vermerk eines Entwurfs, aber nur den, der mit editedAt
 // gelesen wurde (leer = noch nie bearbeitet) – sonst ErrStale.
 func (s Store) SaveDraft(ctx context.Context, tx pgx.Tx, revID string, def Definition, note string, editedAt *time.Time, a Actor) error {
+	if err := CheckLimits(def); err != nil {
+		return err
+	}
 	raw, err := marshalDef(def)
 	if err != nil {
 		return err
@@ -97,6 +100,7 @@ func (s Store) SaveDraft(ctx context.Context, tx pgx.Tx, revID string, def Defin
 		return ErrNoteNeeded
 	}
 	_, err = tx.Exec(ctx, `UPDATE document_revisions SET definition = $2::jsonb, change_note = $3, edited_by = $4::uuid, edited_name = $5,
+		editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $4::uuid) AS x),
 		edited_at = clock_timestamp() WHERE id = $1::uuid`, revID, raw, strings.TrimSpace(note), a.id(), a.name())
 	return err
 }
@@ -118,7 +122,7 @@ func (s Store) Submit(ctx context.Context, tx pgx.Tx, revID string, a Actor) ([]
 		return nil, err
 	}
 	_, err = tx.Exec(ctx, `UPDATE document_revisions SET state = 'review', fingerprint = $2, submitted_by = $3::uuid, submitted_name = $4,
-		submitted_at = now(), reviewed_by = NULL, reviewed_name = NULL, reviewed_at = NULL, return_note = NULL WHERE id = $1::uuid`,
+		submitted_at = now(), editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $3::uuid) AS x), reviewed_by = NULL, reviewed_name = NULL, reviewed_at = NULL, return_note = NULL WHERE id = $1::uuid`,
 		revID, fp, a.id(), a.name())
 	return nil, err
 }
@@ -159,12 +163,26 @@ func (s Store) MarkReviewed(ctx context.Context, tx pgx.Tx, revID string, a Acto
 // Release gibt eine Revision in Prüfung frei und ersetzt die bisherige freigegebene. Genau eine
 // Freigabe gewinnt: Die Dokumentzeile ist gesperrt, die zweite sieht „nicht in Prüfung“.
 func (s Store) Release(ctx context.Context, tx pgx.Tx, revID string, a Actor, self bool, validFrom time.Time) error {
+	return s.ReleaseChecked(ctx, tx, revID, a, "", validFrom, func(*Revision) (bool, error) { return self, nil })
+}
+
+// ReleaseChecked gibt unter der Zeilensperre frei. expectFP (leer = nicht prüfen) ist die Prüfsumme, die die
+// freigebende Person gesehen hat; weicht sie ab, gilt ErrStale. decide wertet Recht und Vier-Augen-Prinzip
+// mit der gesperrt gelesenen Revision aus und liefert, ob es eine Selbstfreigabe ist.
+func (s Store) ReleaseChecked(ctx context.Context, tx pgx.Tx, revID string, a Actor, expectFP string, validFrom time.Time, decide func(*Revision) (bool, error)) error {
 	r, _, err := s.lockRev(ctx, tx, revID)
 	if err != nil {
 		return err
 	}
 	if r.State != StateReview {
 		return ErrNotReview
+	}
+	if expectFP != "" && expectFP != r.Fingerprint {
+		return ErrStale
+	}
+	self, err := decide(r)
+	if err != nil {
+		return err
 	}
 	fp, err := Fingerprint(r.Def)
 	if err != nil {
@@ -195,6 +213,9 @@ func (s Store) DeleteDraft(ctx context.Context, tx pgx.Tx, revID string) error {
 	}
 	if r.State != StateDraft {
 		return ErrNotDraft
+	}
+	if r.Rev == 1 {
+		return ErrFirstRevision
 	}
 	_, err = tx.Exec(ctx, `DELETE FROM document_revisions WHERE id = $1::uuid`, revID)
 	return err
