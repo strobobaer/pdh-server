@@ -49,9 +49,16 @@ Wünsche des Anwenders (17.12.2026, sinngemäß):
   aufnehmen“** mit Haken je Messwert der Anlage (Name, Einheit, Zyklus) und dem Hinweis, bei
   welchem Plan der Messwert jetzt liegt. Ein Haken nimmt den Messwert aus dem anderen Plan
   heraus (nie bei zwei Plänen gleichzeitig).
-- Ein Plan, der deaktiviert oder gelöscht wird, gibt seine Messwerte an den ältesten
-  verbleibenden Plan zurück (Zuordnung entfällt, Vorgabe greift). Nie gehen Messwerte oder
-  Werte verloren.
+- **Anwender 17.12.2026:** Ein neuer oder aufgenommener Messwert wird sofort vom vorhandenen
+  aktiven Plan mitgenommen (bei mehreren der älteste), auch in offenen Aufträgen, solange er
+  dort noch ohne Wert ist. „Zurückgestellt – wartet auf einen Wartungsplan“ gilt nur, wenn die
+  Anlage gar keinen Plan hat.
+- **Ruht** ein Plan (deaktiviert), pausiert die Abfrage seiner Messwerte: sie gehen **nicht**
+  an einen anderen Plan und werden nirgends abgefragt; am Messwert steht „Pausiert – Plan
+  ruht“. Beim Fortsetzen laufen sie weiter (Zyklen rechnen ab dem letzten Wert). Ruhen alle
+  Pläne, gilt ebenfalls „Pausiert“. Nur beim **endgültigen Löschen** eines Plans entfällt die
+  Zuordnung (ON DELETE CASCADE) und die Vorgabe greift: ältester verbleibender Plan. Nie
+  gehen Messwerte oder Werte verloren.
 - Recht: wer den Plan bearbeiten darf (`maintenance.edit` am Plan, Abteilung der Anlage per
   `hasPermRec`).
 

@@ -310,6 +310,11 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 	if err := setCounterTx(ctx, tx, id, in); err != nil {
 		return err
 	}
+	if in.MeasureFields != nil { // Messwerte, die dieser Plan abfragt
+		if err := setPlanMeasuresTx(ctx, tx, id, in.InfrastructureID, *in.MeasureFields); err != nil {
+			return err
+		}
+	}
 	// Stammdaten und Termin auf den offenen, noch nicht begonnenen Auftrag uebertragen –
 	// vor dem Neurechnen der geplanten Termine, damit der neue Tag als beauftragt gilt
 	// (sonst entstünde dort zusätzlich ein geplanter Termin und später ein zweiter Auftrag).

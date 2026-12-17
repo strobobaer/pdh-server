@@ -184,6 +184,8 @@
   {{end}}
   {{end}}
   {{if .Event}}<div class="ar-meta">Wird in der Wartung nicht abgefragt.</div>{{end}}
+  {{if eq .Hold "deferred"}}<div class="ar-meta"><i class="ti ti-clock-pause"></i> {{t "Zurückgestellt – wartet auf einen Wartungsplan"}}</div>{{end}}
+  {{if eq .Hold "paused"}}<div class="ar-meta"><i class="ti ti-player-pause"></i> {{t "Pausiert – Plan ruht"}}{{if .HoldPlan}}: {{.HoldPlan}}{{end}}</div>{{end}}
   {{if .Next}}<div class="ar-meta">{{if and .Source .Source.Supplying}}Wird in der Wartung nicht abgefragt.{{else}}Nächste Abfrage: {{.Next}}{{end}}</div>{{end}}
   {{with .Chart}}
   <svg class="ar-chart" viewBox="0 0 600 160" role="img" aria-label="Verlauf {{$c.Name}} von {{.From}} bis {{.To}}, {{.Low}} bis {{.High}}">

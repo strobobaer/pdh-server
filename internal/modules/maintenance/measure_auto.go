@@ -79,6 +79,10 @@ func (r *Repository) ensureMeasureTask(ctx context.Context, infraID string, now 
 	if err != nil {
 		return "", err
 	}
+	owners, err := readings.LoadPlanOwners(ctx, tx, infraID)
+	if err != nil {
+		return "", err
+	}
 	today := dayStart(now)
 	var fields, names []string
 	var first readings.Config
@@ -86,6 +90,9 @@ func (r *Repository) ensureMeasureTask(ctx context.Context, infraID string, now 
 		// „bei jeder Wartung“ hat keinen eigenen Termin
 		if !c.Auto || supplied[c.FieldID] || (c.CycleType != readings.CycleTime && c.CycleType != readings.CycleCounter) ||
 			(c.CycleType == readings.CycleCounter && c.CycleFieldID == "") {
+			continue
+		}
+		if owners.Of(c.FieldID).Paused { // der zuständige Plan ruht: die Abfrage pausiert mit ihm
 			continue
 		}
 		last, err := readings.Last(ctx, tx, infraID, c.FieldID, "")

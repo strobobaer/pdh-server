@@ -5075,5 +5075,7 @@
  "Unplausibel:": "Implausible:",
  "Wert stimmt – speichern": "Value is correct – save",
  "ja (nur Zahlen)": "yes (numbers only)",
- "oder absolut": "or absolute"
+ "oder absolut": "or absolute",
+ "Zurückgestellt – wartet auf einen Wartungsplan": "Deferred – waiting for a maintenance plan",
+ "Pausiert – Plan ruht": "Paused – plan is resting"
 }

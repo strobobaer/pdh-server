@@ -123,6 +123,18 @@
       {{if .Plan.IsRound}}<button type="button" class="btn" id="mp-add-all" onclick="mpAddAll()" title="Alle Anlagen direkt unter dem Bereich mit der gewählten Checkliste als Stationen übernehmen"><i class="ti ti-list-tree"></i> Alle Unteranlagen</button>{{end}}
     </div>
   </div>
+  {{with .MeasureChoices}}
+  <div class="card" id="mp-measures">
+    <div class="card-title"><i class="ti ti-gauge"></i> Stamm-Checkpunkte aufnehmen</div>
+    <p class="mp-hint">Jeder Messwert der Anlage wird bei genau einem Plan abgefragt. Ein Haken nimmt ihn aus dem anderen Plan heraus.
+      {{if not .Editable}}Dieser Plan fragt standardmäßig alles ab, was keinem anderen Plan zugeordnet ist – die Zuordnung ändert man am anderen Plan.{{end}}
+      Ruht ein Plan, ruht auch die Abfrage seiner Messwerte, bis er wieder läuft.</p>
+    <ul class="mp-mf-list" style="list-style:none;padding:0;margin:0">
+      {{range .Items}}<li style="padding:var(--sp-1) 0"><label class="mp-radio"><input type="checkbox" class="mp-mf" value="{{.FieldID}}" {{if .Mine}}checked{{end}} {{if not $.MeasureChoices.Editable}}disabled{{end}}>
+        <span><b>{{.Name}}</b>{{if .Unit}} ({{.Unit}}){{end}} · {{.Cycle}}{{if and (not .Mine) .Other}} · <i>jetzt bei „{{.Other}}“{{if .Paused}} (ruht){{end}}</i>{{end}}</span></label></li>{{else}}<li class="mp-hint">Die Anlage hat keine Messwerte.</li>{{end}}
+    </ul>
+  </div>
+  {{end}}
 </div>
 
 <div class="mp-save">
@@ -395,6 +407,8 @@ async function mpSave(){
     body.next_due_at = '';
   }
   if(MP_ROUND && !mpLists.length){ mpMsg('Bitte mindestens eine Station hinzufügen.'); return false; }
+  const mf = document.querySelectorAll('#mp-measures .mp-mf');
+  if(mf.length && !mf[0].disabled) body.measure_fields = Array.from(mf).filter(x => x.checked).map(x => x.value);
   msg.textContent = 'Speichere…';
   try{
     const res = await fetch('/api/v1/maintenance/plans' + (MP_NEW ? '' : '/' + MP_PLAN.id), {method: MP_NEW ? 'POST' : 'PUT', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});

@@ -147,9 +147,18 @@ func wantedMeasures(ctx context.Context, tx pgx.Tx, taskID string, steps []*Task
 		if err != nil {
 			return d, err
 		}
+		owners, err := readings.LoadPlanOwners(ctx, tx, a.id)
+		if err != nil {
+			return d, err
+		}
 		for i, c := range cfgs {
 			key := a.id + "|" + c.FieldID
 			if linked[key] || supplied[c.FieldID] {
+				continue
+			}
+			// Jeder Messwert wird nur bei einem Plan abgefragt (Zuordnung, sonst der älteste aktive Plan);
+			// ein ruhender Plan pausiert seine Messwerte.
+			if planID != nil && owners.Of(c.FieldID).PlanID != *planID {
 				continue
 			}
 			last, err := readings.Last(ctx, tx, a.id, c.FieldID, "")

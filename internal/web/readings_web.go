@@ -355,6 +355,8 @@ type readingCard struct {
 	readings.Config
 	Last                *readingRow
 	Next                string
+	Hold                string // "deferred": kein Plan; "paused": der zuständige Plan ruht
+	HoldPlan            string // Name des ruhenden Plans
 	Due                 bool
 	Rows               []readingRow
 	Total               int
@@ -560,6 +562,10 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 			d.Fuel.HoursUnit = fs.Hours.Unit
 		}
 	}
+	owners, err := readings.LoadPlanOwners(ctx, h.db, infraID)
+	if err != nil {
+		return d, err
+	}
 	for _, c := range cfgs {
 		if !c.Active && !d.CanCfg {
 			continue
@@ -610,9 +616,13 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 			if card.Due, err = readings.Due(ctx, h.db, c, last, time.Now()); err != nil {
 				return d, err
 			}
-			switch {
+			switch o := owners.Of(c.FieldID); {
 			case c.CycleType == readings.CycleEvent:
 				card.Event = true // nie in der Wartung abgefragt
+			case o.Paused:
+				card.Hold, card.HoldPlan, card.Due = "paused", o.PlanName, false
+			case o.None && !c.Auto:
+				card.Hold, card.Due = "deferred", false
 			case card.Due:
 				card.Next = "jetzt fällig"
 			case c.CycleType == readings.CycleTime && last != nil:
