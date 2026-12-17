@@ -78,6 +78,14 @@ type workFeedData struct {
 	Reload    bool   // „…“ lädt die Spalte nach (Gerätekonto, Leitstand), statt die Detailseite zu öffnen
 	AllLoaded string // Spalte (msgs|hist), die schon bis zur Grenze feedAllRows nachgeladen ist: „…“ wäre sinnlos, die Grenze wird genannt
 	Guest     bool   // Gast über den Link des Leitstands (nur Maßnahme und Kommentar)
+
+	// Rüstzeit, Stillstand, KVP und Projekt (feed_more.go, 0.82.222)
+	Props      []feedProp // Infos-Spalte statt der festen Eckdaten eines Vorgangs
+	Flags      []feedFlag // weitere Schilder neben dem Status
+	Note       string     // warum es kein „Neue Meldung“ gibt (Text wird übersetzt)
+	NoEdit     bool       // keine Taste „Bearbeiten“ im Lesebereich
+	MsgsReload bool       // „…“ der Meldungen lädt die Spalte nach (keine Meldungsseite)
+	HistReload bool       // „…“ des Verlaufs lädt die Spalte nach
 }
 
 func (d workFeedData) Language() string { return d.Lang }
@@ -364,6 +372,10 @@ func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userC
 // in drei Spalten. all lädt die ganze Spalte (am Gerät, wo „…“ keine Detailseite öffnet).
 // Nicht sichtbar oder unbekannt: 404, nie ein Inhalt.
 func (h *Handler) WorkFeed(w http.ResponseWriter, r *http.Request) {
+	if mk, ok := feedMoreKind(chi.URLParam(r, "kind")); ok { // Rüstzeit, Stillstand, KVP, Projekt
+		h.moreFeedGet(w, r, mk)
+		return
+	}
 	k, ok := workKinds[chi.URLParam(r, "kind")]
 	id := chi.URLParam(r, "id")
 	if !ok || h.db == nil || !bareUUIDRe.MatchString(id) {

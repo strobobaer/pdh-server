@@ -16,8 +16,13 @@
       <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
       {{if .HasPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{end}}
       {{if .Overdue}}<span class="badge b-red"><i class="ti ti-alarm" aria-hidden="true"></i> {{t "überfällig"}}</span>{{end}}{{if .WaitText}} {{template "wait-flag" .}}{{end}}
+      {{range .Flags}}<span class="badge {{.Class}}">{{.Text}}</span>{{end}}
       {{if .Archived}}<span class="badge"><i class="ti ti-archive" aria-hidden="true"></i> {{t "archiviert"}}</span>{{end}}
     </div>
+    {{if .Props}}
+    <dl class="w11-props wa-brief-props">{{range .Props}}<dt>{{t .Label}}</dt><dd>{{if .URL}}<a href="{{.URL}}">{{.Value}}</a>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl>
+    {{if .Desc}}<p class="wa-feed-desc">{{.Desc}}</p>{{end}}
+    {{else}}
     <dl class="w11-props wa-brief-props">
       <dt>{{t "Anlage"}}</dt><dd>{{if .InfraName}}{{.InfraName}}{{else}}<span class="mt-muted">{{t "keine"}}</span>{{end}}</dd>
       <dt>{{t "Zuständig"}}</dt><dd>{{if .Who}}{{.Who}}{{else}}<span class="wa-brief-nobody">{{t "niemand"}}</span>{{end}}</dd>
@@ -25,10 +30,11 @@
       {{if .HasDue}}<dt>{{t "Termin"}}</dt><dd{{if .Overdue}} class="mt-red"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">{{t "kein Termin"}}</span>{{end}}</dd>{{end}}{{if .WaitReason}}<dt>{{t "Wartegrund"}}</dt><dd>{{.WaitReason}}</dd>{{end}}
     </dl>
     {{if .Desc}}<p class="wa-feed-desc">{{.Desc}}</p>{{else}}<p class="rec-sub wa-feed-desc">{{t "Keine Beschreibung"}}</p>{{end}}
+    {{end}}
     {{if .Links}}<ul class="wa-feed-list wa-feed-links" aria-label="{{t "Verknüpfungen"}}">{{range .Links}}<li class="wa-feed-item"><span class="wa-tag t-{{.Kind}}">{{template "wa-feed-tag" .Kind}}</span><div class="wa-feed-body">{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span class="wa-feed-text">{{.Text}}</span>{{end}}{{if .Who}}<span class="rec-sub wa-feed-meta">{{.Who}}</span>{{end}}</div></li>{{end}}</ul>{{end}}
     <div class="wa-feed-btns">
       {{if not .Reload}}<a class="btn btn-small" href="{{.URL}}" data-wa-back><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Stammdaten"}}</a>
-      {{if .CanEdit}}<a class="btn btn-small" href="{{.EditHref}}" data-wa-back><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>
+      {{if .NoEdit}}{{else if .CanEdit}}<a class="btn btn-small" href="{{.EditHref}}" data-wa-back><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>
       {{else if not .Archived}}<button type="button" class="btn btn-small" disabled aria-disabled="true" title="{{t "Dafür fehlt die Berechtigung."}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</button>{{end}}{{end}}
       {{if .CanComplete}}<button type="button" class="btn btn-small btn-primary" data-wa-complete><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>
       {{else if and .Open (not .Archived) (not .Kind.NoCompletion) (not .Guest)}}<button type="button" class="btn btn-small" disabled aria-disabled="true" title="{{t "Dafür fehlt die Berechtigung."}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>{{end}}
@@ -40,7 +46,7 @@
       <h4 class="wa-feed-title">{{t "Meldungen"}} <span class="wa-feed-count">{{.MsgTotal}}</span></h4>
       {{if .Kinds}}<button type="button" class="btn btn-small btn-primary wa-new-btn" data-wa-new><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neue Meldung"}}</button>{{end}}
     </div>
-    {{if not .Kinds}}{{if .Error}}<p class="wa-feed-err" role="alert">{{t .Error}}</p>{{end}}{{if .Archived}}<p class="rec-sub wa-feed-note">{{t "Archivierter Vorgang – nur lesen."}}</p>{{end}}{{end}}
+    {{if not .Kinds}}{{if .Error}}<p class="wa-feed-err" role="alert">{{t .Error}}</p>{{end}}{{if .Archived}}<p class="rec-sub wa-feed-note">{{t "Archivierter Vorgang – nur lesen."}}</p>{{else if .Note}}<p class="rec-sub wa-feed-note">{{t .Note}}</p>{{end}}{{end}}
     {{template "wa-feed-list" (dict "Es" .Msgs "Empty" .MsgTotal)}}
     {{if .MsgMore}}{{template "wa-feed-more" (dict "D" . "Col" "msgs" "Href" .MsgsHref "Label" "Alle Meldungen")}}{{end}}
   </section>
@@ -103,9 +109,9 @@
 
 {{/* „…“: Detailseite im passenden Reiter, am Gerät und Leitstand lädt es die ganze Spalte nach */}}
 {{define "wa-feed-more"}}
-{{$l := t .Label}}
-{{if and .D.Reload (eq .D.AllLoaded .Col)}}<p class="rec-sub wa-feed-note">{{t "Gezeigt werden die neuesten 200 Einträge."}}</p>
-{{else if .D.Reload}}<button type="button" class="btn btn-small wa-more" data-wa-all="{{.Col}}" title="{{$l}}" aria-label="{{$l}}"><i class="ti ti-dots" aria-hidden="true"></i></button>
+{{$l := t .Label}}{{$rl := or .D.Reload (and (eq .Col "msgs") .D.MsgsReload) (and (eq .Col "hist") .D.HistReload)}}
+{{if and $rl (eq .D.AllLoaded .Col)}}<p class="rec-sub wa-feed-note">{{t "Gezeigt werden die neuesten 200 Einträge."}}</p>
+{{else if $rl}}<button type="button" class="btn btn-small wa-more" data-wa-all="{{.Col}}" title="{{$l}}" aria-label="{{$l}}"><i class="ti ti-dots" aria-hidden="true"></i></button>
 {{else}}<a class="btn btn-small wa-more" href="{{.Href}}" data-wa-back title="{{$l}}" aria-label="{{$l}}"><i class="ti ti-dots" aria-hidden="true"></i></a>{{end}}
 {{end}}
 

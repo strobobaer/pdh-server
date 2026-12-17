@@ -458,9 +458,9 @@ func (h *Handler) ProjectBriefWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	// Ansichtsrecht wie die Detailseite
+	// Ansichtsrecht wie die Detailseite; fremd = wie unbekannt (404, nie ein Inhalt)
 	if !h.canViewRec(r, "project", id) {
-		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung"), http.StatusForbidden)
+		http.NotFound(w, r)
 		return
 	}
 	p, err := h.projects.GetByID(r.Context(), id)

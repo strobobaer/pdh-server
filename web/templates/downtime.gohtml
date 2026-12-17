@@ -104,7 +104,7 @@
 {{end}}
 
 {{/* Zeile wie in der Störungsliste (wa-row, widgets/work_board.gohtml): Anlage oben, Grund als Titel. */}}
-{{define "downtime-row"}}<tr class="{{.RowClass}}" data-wa-row="{{.ID}}" data-wa-brief="/downtime/{{.ID}}/brief" tabindex="0" aria-expanded="false">
+{{define "downtime-row"}}<tr class="{{.RowClass}}" data-wa-row="{{.ID}}" data-wa-brief="/downtime/{{.ID}}/brief" data-wa-feed="downtime" tabindex="0" aria-expanded="false">
   <td><div class="wa-main">
     <div class="rec-sub wa-row-top"><span class="act-dot {{.Dot}}" title="{{t .StateKey}}"></span>{{if .InfraPath}}<span class="wa-row-infra" title="{{.InfraPath}}">{{.InfraPath}}</span>{{end}} <span class="badge b-gray" title="{{t "Herkunft"}}">{{t .OriginLabel}}</span></div>
     <div class="wa-title">{{.Reason}}</div>

@@ -308,8 +308,17 @@ func kvpPageActs(b *BaseData) pageActs {
 		}
 		return it
 	}
+	// „Meine Vorschläge“ (eingereicht, im Team, verantwortlich – mit Archiv) als eigene Ansicht
+	mineOn := f.Page != "detail" && f.Tab == "ideas" && f.Query.Get("status") == "mine"
+	items := view("view-items", "ideas", "Vorschläge", "ti-list-details", true)
+	items.On = items.On && !mineOn
+	if f.Query.Get("status") == "mine" { // zurück zu allen: der Filter „mine“ fällt weg
+		items.Href = labLink("/kvp", f.Query, kvpFilterKeys, "tab", "ideas", "status", "")
+	}
+	mine := ribbonItem{Key: "view-mine", Label: l("Meine Vorschläge"), Icon: "ti-user-check",
+		Href: labLink("/kvp", f.Query, kvpFilterKeys, "tab", "ideas", "status", "mine"), On: mineOn}
 	views := []ribbonItem{
-		view("view-items", "ideas", "Vorschläge", "ti-list-details", true),
+		items, mine,
 		view("view-dashboard", "dashboard", "Dashboard", "ti-layout-dashboard", f.ShowDash),
 		view("view-board", "board", "PDCA-Board", "ti-layout-kanban", f.ShowBoard),
 		view("view-rules", "rules", "Regeln & Vorlagen", "ti-book-2", true),
@@ -411,8 +420,10 @@ func (h *Handler) KVPBriefWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	k, ok := h.kvpViewable(w, r)
-	if !ok {
+	// fremd oder ohne Ansichtsrecht: wie ein unbekannter Vorschlag (404, nie ein Inhalt)
+	k, err := h.loadKVP(r.Context(), chi.URLParam(r, "id"))
+	if err != nil || !h.canViewRec(r, "kvp", k.ID) {
+		http.NotFound(w, r)
 		return
 	}
 	// Mitglieder der Zeile (Ideengeber) wie in der Liste

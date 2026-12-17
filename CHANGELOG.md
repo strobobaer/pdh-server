@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.222] – 2026-12-17
+
+### Neu
+
+- Rüstzeiten, Stillstände, KVP-Vorschläge und Projekte haben in der neuen Oberfläche denselben Lesebereich wie die Vorgänge: Zeile antippen zeigt Infos, Meldungen und Verlauf in drei Spalten.
+- Im Lesebereich dieser Listen trägt „Neue Meldung“ einen Kommentar ein – bei Rüstzeit, Stillstand und Projekt als Kommentar an der Anlage mit Bezug auf den Datensatz, beim KVP-Vorschlag in seine Kommentare.
+- KVP: „Meine Vorschläge“ steht im Menüband unter „Ansichten“.
+
+### Behoben
+
+- Rüstzeiten-Liste in der neuen Oberfläche: Das Aufklappen einer Zeile meldete „Die Meldungen konnten nicht geladen werden.“
+
+### Sicherheit
+
+- Kurzansicht eines KVP-Vorschlags oder Projekts, das man nicht sehen darf, antwortet wie ein unbekannter Datensatz (404) statt „Keine Berechtigung“.
+
 ## [0.82.220] – 2026-12-17
 
 ### Neu

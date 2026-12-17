@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -414,17 +415,12 @@ type downtimeBriefData struct {
 // Language: für Fragmente (renderFragment).
 func (b downtimeBriefData) Language() string { return b.Lang }
 
-// DowntimeBriefWeb: GET /downtime/{id}/brief – Kurzansicht unter der Zeile (nur neuer Rahmen).
-// Fremde oder gesperrte Anlagen: 404 wie ein unbekannter Stillstand.
-func (h *Handler) DowntimeBriefWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.setupCan(r, permDowntimeView, "") && !h.setupCan(r, permDowntimeEdit, "") {
-		setupDenied(w, r)
-		return
-	}
-	id := chi.URLParam(r, "id")
+// downtimeVisible: der Stillstand, wenn die Person ihn sehen darf (Abteilung der Anlage,
+// Bau-Sperre). Fremd, gesperrt oder unbekannt: errFeedNotFound (404, nie ein Inhalt). Das
+// Ansichtsrecht prüft der Aufrufer. Gemeinsam für Kurzansicht und Lesebereich (feed_more.go).
+func (h *Handler) downtimeVisible(r *http.Request, id string) (downtimeEntry, error) {
 	if !bareUUIDRe.MatchString(id) || h.db == nil {
-		http.NotFound(w, r)
-		return
+		return downtimeEntry{}, errFeedNotFound
 	}
 	ctx := r.Context()
 	scope := h.requestScope(r)
@@ -434,19 +430,36 @@ func (h *Handler) DowntimeBriefWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	e, err := scanDowntimeEntry(h.db.QueryRow(ctx, downtimeEntrySelect+` WHERE t.id = $1::uuid`+lock, append([]any{id}, lockArgs...)...))
 	if err != nil {
-		http.NotFound(w, r)
-		return
+		return downtimeEntry{}, errFeedNotFound
 	}
 	gi, err := h.loadGlobalInfra(ctx)
 	if err != nil {
-		componentLog("stillstand").Error().Err(err).Msg("kurzansicht: anlagen")
-		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
-		return
+		return downtimeEntry{}, err
 	}
 	gi.withoutBlocked(scope)
 	u := getUser(r)
-	if n, ok := gi.nodes[e.InfraID]; !ok || !n.Visible || h.rbac == nil || !h.downtimeSees(u.ID, string(u.Role), gi.depts[e.InfraID]) {
-		http.NotFound(w, r)
+	if n, ok := gi.nodes[e.InfraID]; !ok || !n.Visible || h.rbac == nil || u == nil || !h.downtimeSees(u.ID, string(u.Role), gi.depts[e.InfraID]) {
+		return downtimeEntry{}, errFeedNotFound
+	}
+	return e, nil
+}
+
+// DowntimeBriefWeb: GET /downtime/{id}/brief – Kurzansicht unter der Zeile (nur neuer Rahmen).
+// Fremde oder gesperrte Anlagen: 404 wie ein unbekannter Stillstand.
+func (h *Handler) DowntimeBriefWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.setupCan(r, permDowntimeView, "") && !h.setupCan(r, permDowntimeEdit, "") {
+		setupDenied(w, r)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	e, err := h.downtimeVisible(r, id)
+	if err != nil {
+		if errors.Is(err, errFeedNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		componentLog("stillstand").Error().Err(err).Msg("kurzansicht: anlagen")
+		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 		return
 	}
 	b := h.baseData(r, "downtime", "Stillstände", "Stillstände")
