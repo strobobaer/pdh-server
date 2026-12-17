@@ -229,9 +229,9 @@ func main() {
 	mux.Handle("GET /v1/window", agent.authorized(http.HandlerFunc(agent.windowGetHandler)))
 	mux.Handle("POST /v1/window", agent.authorized(http.HandlerFunc(agent.windowPostHandler)))
 	mux.Handle("DELETE /v1/window/faulty/{commit}", agent.authorized(http.HandlerFunc(agent.windowFaultyDeleteHandler)))
-	agent.cfdRoutes(mux) // cloudflared aktuell halten (cfd_api.go)
-	agent.svcRoutes(mux) // Zusatzdienste: neue Versionen melden (svc_api.go)
-	agent.sshRoutes(mux) // SSH-Zugang über Cloudflare: sshd nur lesen (ssh_api.go)
+	agent.cfdRoutes(mux)  // cloudflared aktuell halten (cfd_api.go)
+	agent.svcRoutes(mux)  // Zusatzdienste: neue Versionen melden (svc_api.go)
+	agent.sshRoutes(mux)  // SSH-Zugang über Cloudflare: sshd nur lesen (ssh_api.go)
 	agent.termRoutes(mux) // Terminal zum Linux-Host (term_api.go)
 	if mode == "systemd" {
 		go agent.termCleanup(context.Background()) // Shells eines früheren Agenten beenden

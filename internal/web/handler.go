@@ -781,7 +781,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/quickstart", h.QuickstartPage)                       // Schnellstart je Bereich auswählen (quickstart.go)
 	r.Get("/dienste", h.ServicesPage)                            // Dienste im Mittelrahmen (services.go)
 	r.Get("/dienste/{id}", h.ServicePage)
-	r.Get("/dienste/liste", h.ServicesListJSON) // Auswahl und Links in Checklisten
+	r.Get("/dienste/liste", h.ServicesListJSON)     // Auswahl und Links in Checklisten
 	r.Get("/services/terminal", h.HostTerminalPage) // Terminal zum Linux-Host (host_terminal.go)
 	r.Post("/services/terminal/open", h.HostTerminalOpen)
 	r.Get("/services/terminal/ws", h.HostTerminalWS)
