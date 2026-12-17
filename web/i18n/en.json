@@ -1,4 +1,7 @@
 {
+ "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "That is not a name (e.g. “-”, “?” or “unknown”). Please enter the real name or leave the field empty.",
+ "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Merge duplicate entries into one – all references move along",
+ "Nicht zusammengeführt:": "Not merged:",
  "bisheriger Eintrag": "previous entry",
  "In Planung": "In planning",
  "Eingereicht": "Submitted",

@@ -1,0 +1,26 @@
+/* Stammdaten zusammenführen (masterdata.gohtml, 0.90.0): nur Gestaltungswerte aus tokens.css. */
+.md{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1100px}
+.md h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.md h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2);display:flex;gap:var(--sp-2);align-items:center}
+.md-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.md-tabs{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.md-msg{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);font-size:var(--fs-sm)}
+.md-ok{background:var(--ok-soft);color:var(--text)}
+.md-err{background:var(--err-soft);color:var(--text)}
+.md-group{border-top:1px solid var(--border);padding:var(--sp-2) 0;display:flex;flex-direction:column;gap:var(--sp-1)}
+.md-group:first-of-type{border-top:0}
+.md-reason{font-size:var(--fs-xs);color:var(--muted)}
+.md-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;font-size:var(--fs-sm)}
+.md-row .md-name{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.md-tag{font-size:var(--fs-xs);color:var(--muted)}
+.md-pick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:var(--sp-2);align-items:end}
+.md-tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.md-tbl th,.md-tbl td{text-align:left;padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);vertical-align:top}
+.md-tbl td.n{text-align:right;white-space:nowrap}
+.md-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:var(--sp-3);align-items:center}
+.md-box{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);overflow-wrap:anywhere}
+.md-box small{display:block;color:var(--muted);font-size:var(--fs-xs)}
+.md-confirm{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-3)}
+.md-confirm label.md-check{display:flex;gap:var(--sp-2);align-items:flex-start;font-size:var(--fs-sm)}
+.md-scroll{overflow-x:auto}
+@media(max-width:640px){.md-pick{grid-template-columns:minmax(0,1fr)}.md-pair{grid-template-columns:minmax(0,1fr)}.md-pair>.ti{transform:rotate(90deg);justify-self:center}}

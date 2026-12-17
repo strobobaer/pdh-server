@@ -124,7 +124,11 @@
         all.forEach(function (s) { put(s, res, s === pick); });
         d.close('ok');
         var msg = res.existing ? T('Gibt es schon – der vorhandene Eintrag wird verwendet:') : T('Angelegt:');
-        if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('ok', msg + ' ' + res.label);
+        if (typeof window.setGlobalStatus === 'function') {
+          // Hinweis des Servers (z. B. gleicher Name unter anderer Nummer) als Warnung zeigen
+          if (res.hint) window.setGlobalStatus('warn', msg + ' ' + res.label + ' – ' + res.hint);
+          else window.setGlobalStatus('ok', msg + ' ' + res.label);
+        }
         if (pick) pick.focus();
       }).catch(function (e2) {
         err.textContent = e2.message || String(e2);

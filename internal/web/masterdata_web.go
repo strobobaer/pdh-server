@@ -79,7 +79,12 @@ type masterKindTab struct {
 
 // MasterDataPage: GET /admin/stammdaten?art=partner|kostenstelle&von=&nach=
 func (h *Handler) MasterDataPage(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
+	h.masterDataPage(w, r, r.URL.Query(), "")
+}
+
+// masterDataPage zeichnet die Seite; fail (schon übersetzt) ersetzt das Kennzeichen „fehler“ –
+// nach einem gescheiterten Zusammenführen steht so der echte Grund da.
+func (h *Handler) masterDataPage(w http.ResponseWriter, r *http.Request, q url.Values, fail string) {
 	var tabs []masterKindTab
 	for _, k := range []masterdata.Kind{masterdata.Partner, masterdata.CostCenter} {
 		if !h.mayMergeMaster(r, k) {
@@ -109,6 +114,9 @@ func (h *Handler) MasterDataPage(w http.ResponseWriter, r *http.Request) {
 	d := MasterDataPageData{BaseData: h.baseData(r, "masterdata", "Stammdaten zusammenführen", "Systemverwaltung"),
 		Art: art, Kinds: tabs, From: uuidOrEmpty(q.Get("von")), To: uuidOrEmpty(q.Get("nach")),
 		Message: masterNote(q.Get("ok")), Fail: masterNote(q.Get("fehler"))}
+	if fail != "" {
+		d.Fail = fail
+	}
 	var err error
 	if d.Groups, err = masterdata.Suggestions(ctx, h.db, kind, 50); err != nil {
 		log.Error().Err(err).Msg("Stammdaten: Vorschläge")
@@ -161,7 +169,7 @@ func uuidOrEmpty(s string) string {
 // masterErrText: verständlicher Text zu einem Fehler des Kerns (Datenbanktexte nie im Wortlaut).
 func masterErrText(r *http.Request, err error) string {
 	for _, known := range []error{masterdata.ErrSame, masterdata.ErrNotFound, masterdata.ErrMerged, masterdata.ErrNameMissing,
-		masterdata.ErrNumberMissing, masterdata.ErrTooLong, masterdata.ErrInactive} {
+		masterdata.ErrNumberMissing, masterdata.ErrTooLong, masterdata.ErrInactive, masterdata.ErrPlaceholder} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -198,9 +206,12 @@ func (h *Handler) MasterDataMerge(w http.ResponseWriter, r *http.Request) {
 	}
 	u := getUser(r)
 	if _, err := masterdata.Merge(r.Context(), h.db, kind, from, to, reason, u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName)); err != nil {
-		log.Error().Err(err).Msg("Stammdaten zusammenführen")
-		back.Set("fehler", "failed")
-		http.Redirect(w, r, "/admin/stammdaten?"+back.Encode(), http.StatusSeeOther)
+		if !errors.Is(err, masterdata.ErrBlocked) && !errors.Is(err, masterdata.ErrMerged) && !errors.Is(err, masterdata.ErrSame) &&
+			!errors.Is(err, masterdata.ErrNotFound) {
+			log.Error().Err(err).Msg("Stammdaten zusammenführen")
+		}
+		// Seite direkt mit dem Grund zeigen (freier Text gehört nicht in die Adresse)
+		h.masterDataPage(w, r, back, tr(h.requestLang(r), "Nicht zusammengeführt:")+" "+tr(h.requestLang(r), masterErrText(r, err)))
 		return
 	}
 	http.Redirect(w, r, "/admin/stammdaten?"+url.Values{"art": {masterKindPath(kind)}, "ok": {"merged"}}.Encode(), http.StatusSeeOther)
@@ -242,7 +253,8 @@ func (h *Handler) MasterDataAdd(w http.ResponseWriter, r *http.Request) {
 }
 
 func isMasterInputErr(err error) bool {
-	for _, e := range []error{masterdata.ErrNameMissing, masterdata.ErrNumberMissing, masterdata.ErrTooLong, masterdata.ErrInactive} {
+	for _, e := range []error{masterdata.ErrNameMissing, masterdata.ErrNumberMissing, masterdata.ErrTooLong, masterdata.ErrInactive,
+		masterdata.ErrPlaceholder} {
 		if errors.Is(err, e) {
 			return true
 		}

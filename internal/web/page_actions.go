@@ -67,8 +67,14 @@ func masterDataGroup(b *BaseData) (ribbonGroup, bool) {
 			Action: "md-add", Arg: "kostenstelle", Tip: l("Neue Kostenstelle anlegen – gibt es sie schon, wird die vorhandene genommen"),
 			Why: why(needs(permCostCenters, "system.manage_roles")(b), "Kostenstellen, Unterstellen & Tätigkeiten verwalten")})
 	}
-	items = append(items, ribbonItem{Key: "md-merge", Label: l("Stammdaten zusammenführen"), Icon: "ti-arrow-merge", Href: "/admin/stammdaten",
-		Why: why(needs(permDirectoryAdmin, permCostCenters, "system.manage_roles")(b), "Hersteller & Lieferanten: Bereichsadministrator")})
+	// Grund der grauen Taste nach dem, was die Seite zeigt: Kostenstellen-Seiten nennen das Recht
+	// der Kostenstellen, Seiten mit Herstellern/Lieferanten den Bereichsadministrator.
+	mergeNeed, mergeOK, href := "Hersteller & Lieferanten: Bereichsadministrator", needs(permDirectoryAdmin, permCostCenters, "system.manage_roles")(b), "/admin/stammdaten"
+	if !masterPartnerPages[b.Page] {
+		mergeNeed, mergeOK, href = "Kostenstellen, Unterstellen & Tätigkeiten verwalten", needs(permCostCenters, "system.manage_roles")(b), "/admin/stammdaten?art=kostenstelle"
+	}
+	items = append(items, ribbonItem{Key: "md-merge", Label: l("Stammdaten zusammenführen"), Icon: "ti-arrow-merge", Href: href,
+		Tip: l("Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit"), Why: why(mergeOK, mergeNeed)})
 	return ribbonGroup{Label: l("Stammdaten"), Items: items}, true
 }
 

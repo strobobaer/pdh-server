@@ -61,6 +61,7 @@ type Ref struct {
 	Label         string
 	Frozen        bool       // festgeschrieben: bleibt beim alten Eintrag
 	Unique        [][]string // weitere Spalten je eindeutigem Index, der Column enthält
+	UpdatedAt     bool       // Tabelle hat updated_at: beim Umhängen anheben („Inzwischen geändert“ greift)
 }
 
 func (r Ref) key() string {
@@ -193,6 +194,10 @@ func refs(ctx context.Context, q pgx.Tx, kind Kind) ([]Ref, error) {
 			return nil, err
 		}
 		r.Unique = u
+		if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_attribute
+				WHERE attrelid = $1::regclass AND attname = 'updated_at' AND attnum > 0 AND NOT attisdropped)`, r.Table).Scan(&r.UpdatedAt); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
@@ -363,6 +368,19 @@ func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock boo
 	if mergedAny {
 		return nil, ErrMerged
 	}
+	if kind == Partner {
+		// behalten wird nie ein ausgeblendeter (zum Löschen vorgemerkter) oder gesperrter Eintrag
+		var hidden, locked bool
+		if err := q.QueryRow(ctx, `SELECT hidden_at IS NOT NULL, locked_at IS NOT NULL FROM business_partners WHERE id = $1::uuid`, dst).Scan(&hidden, &locked); err != nil {
+			return nil, err
+		}
+		if hidden {
+			p.Blockers = append(p.Blockers, fmt.Sprintf("„%s“ ist ausgeblendet (zum Löschen vorgemerkt). Bitte einen anderen Eintrag behalten oder ihn erst wiederherstellen.", p.Target.Label))
+		}
+		if locked {
+			p.Blockers = append(p.Blockers, fmt.Sprintf("„%s“ ist gesperrt. Bitte einen anderen Eintrag behalten oder die Sperre erst aufheben.", p.Target.Label))
+		}
+	}
 	rs, err := refs(ctx, q, kind)
 	if err != nil {
 		return nil, err
@@ -424,6 +442,11 @@ func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID
 	// eine Zusammenführung zur Zeit je Art: Vorschlagslisten und Verweise bleiben eindeutig
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pdh_master_merge:' || $1, 0))`, string(kind)); err != nil {
 		return nil, err
+	}
+	// Auslöser, die neue Verweise auf zusammengeführte Einträge umbiegen: auch an Tabellen
+	// späterer Migrationen (legt nur an, was fehlt)
+	if _, err := tx.Exec(ctx, `SELECT pdh_master_follow_install()`); err != nil {
+		return nil, fmt.Errorf("Auslöser für Verweise: %w", err)
 	}
 	// Umhängen ist keine fachliche Änderung der Vorgänge: keine Änderungsmeldungen
 	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.sync_silent', '1', true)`); err != nil {
@@ -511,7 +534,11 @@ func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID
 				return nil, err
 			}
 		}
-		tag, err := tx.Exec(ctx, `UPDATE `+ident(r.Table)+` s SET `+ident(r.Column)+` = $2::uuid WHERE `+r.where("s", 1), src, dst)
+		set := ident(r.Column) + ` = $2::uuid`
+		if r.UpdatedAt {
+			set += `, updated_at = NOW()`
+		}
+		tag, err := tx.Exec(ctx, `UPDATE `+ident(r.Table)+` s SET `+set+` WHERE `+r.where("s", 1), src, dst)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", r.key(), err)
 		}

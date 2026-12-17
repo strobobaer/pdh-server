@@ -11,8 +11,9 @@ import (
 )
 
 // Anlegen aus einem Auswahlfeld oder dem Menüband („… hinzufügen“): erst nachsehen, ob es den
-// Eintrag schon gibt (gleicher Name ohne Groß-/Kleinschreibung und Leerzeichen, bei Kostenstellen
-// auch die Nummer) – dann diesen nehmen statt eine Dublette anzulegen.
+// Eintrag schon gibt – dann diesen nehmen statt eine Dublette anzulegen. Schlüssel ist bei
+// Herstellern/Lieferanten der Name (ohne Groß-/Kleinschreibung und Leerzeichen, auch der
+// Kurzname; eine Partnernummer vergibt das PDH selbst), bei Kostenstellen allein die Nummer.
 
 // Added: Ergebnis des Anlegens.
 type Added struct {
@@ -20,12 +21,14 @@ type Added struct {
 	Label    string `json:"label"`
 	Kind     string `json:"kind,omitempty"` // Partner: manufacturer | supplier | both
 	Existing bool   `json:"existing"`       // schon vorhanden, nichts neu angelegt
+	Hint     string `json:"hint,omitempty"` // Hinweis, z. B. gleicher Name unter anderer Nummer
 }
 
 var (
 	ErrNameMissing   = errors.New("Bitte einen Namen eingeben")
 	ErrNumberMissing = errors.New("Bitte eine Nummer eingeben")
 	ErrTooLong       = errors.New("Der Text ist zu lang.")
+	ErrPlaceholder   = errors.New("Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.")
 	ErrInactive      = errors.New("Den Eintrag gibt es schon, er ist aber ausgeschaltet. Bitte in der Verwaltung wieder einschalten.")
 )
 
@@ -53,7 +56,15 @@ func AddPartner(ctx context.Context, pool *pgxpool.Pool, name, kind, userID stri
 		return nil, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit ohne Wirkung
-	// dieselbe Sperre wie die Brücke der Migration 390 (pdh_partner_for_name)
+	// Platzhalter werden nie ein Eintrag (dieselbe Regel wie die Brücke der Migration 390)
+	var placeholder bool
+	if err := tx.QueryRow(ctx, `SELECT pdh_master_placeholder($1)`, name).Scan(&placeholder); err != nil {
+		return nil, err
+	}
+	if placeholder {
+		return nil, ErrPlaceholder
+	}
+	// gleichzeitiges Anlegen desselben Namens: nur einer legt an
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pdh_partner_name:' || pdh_master_norm($1), 0))`, name); err != nil {
 		return nil, err
 	}
@@ -114,10 +125,10 @@ func AddCostCenter(ctx context.Context, pool *pgxpool.Pool, number, name, userID
 	}
 	out := &Added{}
 	var active, merged bool
+	// Schlüssel ist allein die Nummer; ein gleicher Name unter anderer Nummer ist nur ein Hinweis.
 	err = tx.QueryRow(ctx, `SELECT id::text, number || ' – ' || name, active, merged_into_id IS NOT NULL FROM cost_centers
 		 WHERE lower(number) = lower($1)
-		    OR (merged_into_id IS NULL AND pdh_master_norm(name) = pdh_master_norm($2))
-		 ORDER BY (lower(number) = lower($1)) DESC, active DESC LIMIT 1`, number, name).Scan(&out.ID, &out.Label, &active, &merged)
+		 ORDER BY (merged_into_id IS NULL) DESC, active DESC LIMIT 1`, number).Scan(&out.ID, &out.Label, &active, &merged)
 	switch {
 	case err == nil:
 		if merged {
@@ -136,6 +147,16 @@ func AddCostCenter(ctx context.Context, pool *pgxpool.Pool, number, name, userID
 		out.Existing = true
 	case errors.Is(err, pgx.ErrNoRows):
 		out.Label = number + " – " + name
+		var same []string
+		if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(number || ' – ' || name ORDER BY number), '{}') FROM (
+				SELECT number, name FROM cost_centers
+				 WHERE merged_into_id IS NULL AND pdh_master_norm(name) = pdh_master_norm($1)
+				 ORDER BY number LIMIT 3) s`, name).Scan(&same); err != nil {
+			return nil, err
+		}
+		if len(same) > 0 {
+			out.Hint = "Den Namen gibt es schon unter anderer Nummer: " + strings.Join(same, ", ") + ". Die neue Kostenstelle wurde trotzdem angelegt."
+		}
 		if err := tx.QueryRow(ctx, `INSERT INTO cost_centers (id, number, name, created_by)
 			VALUES (pdh_uuid_v7(), $1, $2, $3) RETURNING id::text`, number, name, userID).Scan(&out.ID); err != nil {
 			return nil, err

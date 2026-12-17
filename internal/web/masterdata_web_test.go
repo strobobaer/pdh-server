@@ -87,3 +87,45 @@ func TestMasterDataNeedsRight(t *testing.T) {
 		t.Error("Menüeintrag Stammdaten zusammenführen hängt nicht an den Rechten")
 	}
 }
+
+// Kostenstellen zusammenführen: Die Rechte-Sperre nimmt dieselbe Ersatzregel wie die Seite an
+// („Rollen verwalten“ überall genügt) – sonst sähe man die Vorschau und bekäme dann 403.
+func TestMasterDataMergeGateAltPerm(t *testing.T) {
+	_, perm, refType, _, ok := matchGate("POST", "/admin/stammdaten/kostenstelle/zusammenfuehren")
+	if !ok || perm != permCostCenters || refType != gateEverywhere {
+		t.Fatalf("Regel Kostenstellen zusammenführen: %v %q %q", ok, perm, refType)
+	}
+	set := func(ps ...string) func(string) bool {
+		return func(p string) bool {
+			for _, x := range ps {
+				if x == p {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	cases := []struct {
+		name            string
+		admin           bool
+		has, everywhere func(string) bool
+		want            bool
+	}{
+		{"Rollen verwalten überall", false, set("system.manage_roles"), set("system.manage_roles"), true},
+		{"Kostenstellen überall", false, set(permCostCenters), set(permCostCenters), true},
+		{"Kostenstellen nur in Abteilung", false, set(permCostCenters), set(), false},
+		{"Rollen verwalten nur in Abteilung", false, set("system.manage_roles"), set(), false},
+		{"ohne Recht", false, set(), set(permCostCenters, "system.manage_roles"), false},
+		{"Administrator", true, set(), set(), true},
+	}
+	for _, c := range cases {
+		if got := gateEverywhereOK(perm, c.admin, c.has, c.everywhere); got != c.want {
+			t.Errorf("%s: %v, erwartet %v", c.name, got, c.want)
+		}
+	}
+	// Seite und Sperre urteilen gleich
+	h := &Handler{hasPermHook: func(_ *http.Request, p string) bool { return p == "system.manage_roles" }}
+	if !h.mayMergeMaster(httptest.NewRequest("GET", "/admin/stammdaten", nil), "cost_center") {
+		t.Error("Seite lässt „Rollen verwalten“ überall nicht zusammenführen")
+	}
+}
