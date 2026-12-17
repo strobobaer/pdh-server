@@ -131,6 +131,15 @@ func TestMergePartners(t *testing.T) {
 	if n < 2 {
 		t.Fatal("Historie nicht umgehängt")
 	}
+	if _, err := tx.Exec(ctx, `SAVEPOINT g`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE business_partners SET active = true WHERE id = $1::uuid`, a); err == nil {
+		t.Fatal("zusammengeführter Eintrag ließ sich wieder einschalten")
+	}
+	if _, err := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT g`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := MergeTx(ctx, tx, Partner, a, b, "", user, ""); !errors.Is(err, ErrMerged) {
 		t.Fatalf("zweites Zusammenführen: %v", err)
 	}
@@ -260,5 +269,46 @@ func TestMigration390(t *testing.T) {
 	_ = tx.QueryRow(ctx, `SELECT manufacturer_id::text FROM infrastructure WHERE id = $1`, i2).Scan(&none)
 	if none != nil {
 		t.Fatal("Hersteller ließ sich nicht entfernen")
+	}
+}
+
+func TestAddDedupe(t *testing.T) {
+	p := mdPool(t)
+	ctx := context.Background()
+	s := sfx()
+	var user string
+	if err := p.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name) VALUES ($1::text, $1::text || '@x', 'x', 'M', 'D') RETURNING id::text`, "zz-mda-"+s).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	t.Cleanup(func() {
+		_, _ = p.Exec(ctx, `DELETE FROM business_partners WHERE id = ANY($1::uuid[])`, ids)
+		_, _ = p.Exec(ctx, `DELETE FROM cost_centers WHERE created_by = $1::uuid`, user)
+		_, _ = p.Exec(ctx, `DELETE FROM users WHERE id = $1::uuid`, user)
+	})
+	a, err := AddPartner(ctx, p, "  ZZ  Hydraulik "+s, "manufacturer", user)
+	if err != nil || a.Existing || a.Kind != "manufacturer" {
+		t.Fatalf("anlegen: %+v %v", a, err)
+	}
+	ids = append(ids, a.ID)
+	b, err := AddPartner(ctx, p, "zz hydraulik "+s, "supplier", user)
+	if err != nil || !b.Existing || b.ID != a.ID || b.Kind != "both" {
+		t.Fatalf("Dublette nicht erkannt: %+v %v", b, err)
+	}
+	if _, err := AddPartner(ctx, p, " ", "", user); !errors.Is(err, ErrNameMissing) {
+		t.Fatalf("leerer Name: %v", err)
+	}
+	num := "ZA" + s[len(s)-8:]
+	c, err := AddCostCenter(ctx, p, num, "ZZ Montage "+s, user)
+	if err != nil || c.Existing {
+		t.Fatalf("Kostenstelle: %+v %v", c, err)
+	}
+	d, err := AddCostCenter(ctx, p, strings.ToLower(num), "anders", user)
+	if err != nil || !d.Existing || d.ID != c.ID {
+		t.Fatalf("gleiche Nummer: %+v %v", d, err)
+	}
+	e, err := AddCostCenter(ctx, p, "ZB"+s[len(s)-8:], "zz montage "+s, user)
+	if err != nil || !e.Existing || e.ID != c.ID {
+		t.Fatalf("gleicher Name: %+v %v", e, err)
 	}
 }

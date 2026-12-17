@@ -247,3 +247,25 @@ UPDATE record_external_parties rp SET partner_id = m.pid
     HAVING count(*) = 1
   ) m
  WHERE rp.id = m.id;
+
+-- ── Zusammengeführte Einträge bleiben aus ───────────────────────────────────────
+-- Eine Dublette, die in einen anderen Eintrag zusammengeführt wurde, lässt sich auf keinem
+-- Weg wieder einschalten (Formular, Schnittstelle, Abgleich): Sie trägt keine Verweise mehr.
+CREATE OR REPLACE FUNCTION pdh_master_merged_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.merged_into_id IS NOT NULL AND NEW.active THEN
+        RAISE EXCEPTION 'Dieser Eintrag wurde mit einem anderen zusammengeführt und bleibt ausgeschaltet.'
+            USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_business_partners_merged_guard ON business_partners;
+CREATE TRIGGER trg_business_partners_merged_guard
+    BEFORE INSERT OR UPDATE OF active, merged_into_id ON business_partners
+    FOR EACH ROW EXECUTE FUNCTION pdh_master_merged_guard();
+DROP TRIGGER IF EXISTS trg_cost_centers_merged_guard ON cost_centers;
+CREATE TRIGGER trg_cost_centers_merged_guard
+    BEFORE INSERT OR UPDATE OF active, merged_into_id ON cost_centers
+    FOR EACH ROW EXECUTE FUNCTION pdh_master_merged_guard();
