@@ -50,7 +50,8 @@ ON CONFLICT DO NOTHING;
 -- Einzelrechte: Erlaubnis und Verbot mit derselben Abteilungsebene. Unmittelbare Entsprechung
 -- geht vor. Ein Verbot von protocols.send gilt als Verbot von forms.release (extern versenden braucht
 -- künftig die Freigabe, Entwurf 8.5); Verbote bleiben Verbote. Verbot von protocols.create bei erlaubtem
--- protocols.send lässt forms.create verboten (kein stilles Erweitern).
+-- protocols.send lässt forms.create verboten (kein stilles Erweitern). Bei gleichem Ziel gewinnt das
+-- Verbot (granted = false sortiert vor true), auch wenn zugleich protocols.release erlaubt ist.
 INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
 SELECT DISTINCT ON (up.user_id, pn.id) up.user_id, pn.id, up.granted, up.department_id
   FROM user_permissions up
@@ -58,7 +59,7 @@ SELECT DISTINCT ON (up.user_id, pn.id) up.user_id, pn.id, up.granted, up.departm
   JOIN forms_map m ON m.old_key = po.key
   JOIN permissions pn ON pn.key = m.new_key
  WHERE up.granted OR m.prio = 1 OR (po.key = 'protocols.send' AND pn.key = 'forms.release')
- ORDER BY up.user_id, pn.id, m.prio, up.granted DESC, up.department_id NULLS FIRST
+ ORDER BY up.user_id, pn.id, up.granted, m.prio, up.department_id NULLS FIRST
 ON CONFLICT DO NOTHING;
 
 DROP TABLE IF EXISTS forms_map;

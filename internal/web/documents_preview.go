@@ -72,17 +72,17 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 }
 
 // docStampFor lädt die Angaben des Dokuments für Kopf und Historie (Revision rev eines Dokuments).
-func (h *Handler) docStampFor(ctx context.Context, docID string, revNum int) *protocol.DocStamp {
+func (h *Handler) docStampFor(ctx context.Context, docID string, revNum int) (*protocol.DocStamp, error) {
 	if docID == "" || revNum <= 0 || h.db == nil {
-		return nil
+		return nil, nil
 	}
 	doc, err := h.docStore().Get(ctx, h.db, docID)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	rev, err := h.docStore().Revision(ctx, h.db, docID, revNum)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	ds := &protocol.DocStamp{Number: doc.Number, Name: doc.Name, Revision: rev.Rev, State: rev.State, CreatedBy: rev.CreatedName,
 		ReviewedBy: rev.ReviewedName, ReleasedBy: rev.ReleasedName}
@@ -92,17 +92,20 @@ func (h *Handler) docStampFor(ctx context.Context, docID string, revNum int) *pr
 	if rev.ReleasedAt != nil {
 		ds.ReleasedAt = *rev.ReleasedAt
 	}
-	if hist, err := h.docStore().History(ctx, h.db, docID, rev.Rev); err == nil {
-		for _, e := range hist {
-			ds.History = append(ds.History, protocol.HistoryRow{Rev: e.Rev, At: e.At, Author: e.Author, Note: e.Note})
-		}
+	hist, err := h.docStore().History(ctx, h.db, docID, rev.Rev)
+	if err != nil {
+		return nil, err
 	}
-	return ds
+	for _, e := range hist {
+		ds.History = append(ds.History, protocol.HistoryRow{Rev: e.Rev, At: e.At, Author: e.Author, Note: e.Note})
+	}
+	return ds, nil
 }
 
 // protoStamp: Stempel eines Protokolls samt den Angaben seines Dokuments (Dok.-Nr., Revision, Historie).
-func (h *Handler) protoStamp(ctx context.Context, p *protocol.Protocol) protocol.Stamp {
+func (h *Handler) protoStamp(ctx context.Context, p *protocol.Protocol) (protocol.Stamp, error) {
 	s := p.Stamp()
-	s.Doc = h.docStampFor(ctx, p.DocumentID, p.DocumentRevision)
-	return s
+	var err error
+	s.Doc, err = h.docStampFor(ctx, p.DocumentID, p.DocumentRevision)
+	return s, err
 }

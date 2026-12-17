@@ -412,6 +412,9 @@ func (h *Handler) protoAct(ctx context.Context, ev protoEvent, t protoTrigger, p
 		if !h.protoHasPerm(owner, p, "forms.create") {
 			return errProtoRuleSend
 		}
+		if len(t.RecipientEmails) > 0 && !h.protoHasPerm(owner, p, permFormsRelease) {
+			return protoRefusal("Die Person, die die Regel angelegt hat, darf nicht an Adressen außerhalb der Benutzerliste senden („Formulare freigeben“). Die Regel ruht.")
+		}
 		to, err := h.protoRecipients(ctx, t.RecipientUsers, t.RecipientEmails)
 		if err != nil {
 			return err

@@ -39,7 +39,11 @@ func (h *Handler) protoPDF(ctx context.Context, p *protocol.Protocol) (string, [
 	if p.State != protocol.StateDraft {
 		return h.protoStore().PDF(ctx, p.ID)
 	}
-	data, err := protocol.Render(p.Template, p.Data, h.protoStamp(ctx, p))
+	stamp, err := h.protoStamp(ctx, p)
+	if err != nil {
+		return "", nil, err
+	}
+	data, err := protocol.Render(p.Template, p.Data, stamp)
 	return "Entwurf " + protoFileName(p), data, err
 }
 
@@ -63,7 +67,10 @@ func (h *Handler) releaseProtocol(r *http.Request, id string) error {
 	u := getUser(r)
 	at := time.Now()
 	self := protoSelf(p, u.ID)
-	stamp := h.protoStamp(ctx, p)
+	stamp, err := h.protoStamp(ctx, p)
+	if err != nil {
+		return err
+	}
 	stamp.Draft, stamp.ReleasedBy, stamp.ReleasedAt, stamp.SelfReleased = false, userFullName(r), at, self
 	data, err := protocol.Render(p.Template, p.Data, stamp)
 	if err != nil {

@@ -581,6 +581,9 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 		if len(x.Users) == 0 && len(x.Emails) == 0 {
 			return protoRefusal("Bitte mindestens einen Empfänger angeben.")
 		}
+		if len(x.Emails) > 0 && !h.hasPerm(r, permFormsRelease) {
+			return protoRefusal("Für Empfänger außerhalb der Benutzerliste fehlt dir das Recht „Formulare freigeben“.")
+		}
 	default:
 		return protoRefusal("Bitte das Ereignis wählen.")
 	}
