@@ -1,0 +1,556 @@
+// Package masterdata führt doppelte Stammdaten zusammen (0.90.0, „Stammdaten nur einmal“,
+// Migration 390): zwei Einträge in „Hersteller & Lieferanten“ (business_partners) oder zwei
+// Kostenstellen (cost_centers) werden zu einem. Alle Verweise auf die Dublette werden auf den
+// behaltenen Eintrag umgehängt – die Fremdschlüssel liest das Paket aus der Datenbank, damit
+// auch künftige Tabellen mitgehen. Festgeschriebene Tabellen (Auslöser trg_pdh_frozen…)
+// bleiben unverändert beim alten Eintrag; er wird deshalb nie gelöscht, sondern inaktiv mit
+// Verweis merged_into_id auf den behaltenen. Leere Felder des behaltenen Eintrags werden aus der
+// Dublette ergänzt. Jede Zusammenführung steht im Protokoll master_data_merges.
+package masterdata
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Kind ist die Art der Stammdaten.
+type Kind string
+
+const (
+	Partner    Kind = "partner"
+	CostCenter Kind = "cost_center"
+)
+
+func (k Kind) table() string {
+	if k == CostCenter {
+		return "cost_centers"
+	}
+	return "business_partners"
+}
+
+// Valid meldet, ob die Art bekannt ist.
+func (k Kind) Valid() bool { return k == Partner || k == CostCenter }
+
+var (
+	ErrSame     = errors.New("Bitte zwei verschiedene Einträge wählen.")
+	ErrNotFound = errors.New("Einer der Einträge wurde nicht gefunden.")
+	ErrMerged   = errors.New("Einer der Einträge wurde schon zusammengeführt.")
+	ErrBlocked  = errors.New("Zusammenführen ist so nicht möglich.")
+)
+
+// Entry ist ein Stammdateneintrag, wie ihn Auswahl und Vorschau zeigen.
+type Entry struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`  // „Name (P-00012)“ bzw. „4711 – Fertigung“
+	Active bool   `json:"active"` // inaktive lassen sich zusammenführen, behalten wird aber besser ein aktiver
+	Uses   int    `json:"uses"`   // Zahl aller Verweise (für die Empfehlung, welcher bleibt)
+}
+
+// Ref ist eine Stelle, die auf einen Eintrag verweist.
+type Ref struct {
+	Table, Column string
+	TypeCol       string // bei Tabellen mit Art und Kennung (z. B. attachments.ref_type)
+	TypeVal       string
+	Label         string
+	Frozen        bool       // festgeschrieben: bleibt beim alten Eintrag
+	Unique        [][]string // weitere Spalten je eindeutigem Index, der Column enthält
+}
+
+func (r Ref) key() string {
+	if r.TypeCol != "" {
+		return r.Table + "." + r.Column + "[" + r.TypeVal + "]"
+	}
+	return r.Table + "." + r.Column
+}
+
+// Move ist eine Zeile der Vorschau: so viele Verweise gehen mit.
+type Move struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Count   int    `json:"count"`
+	Kept    bool   `json:"kept"`    // festgeschrieben, bleibt beim alten Eintrag
+	Doubled int    `json:"doubled"` // gibt es am behaltenen Eintrag schon (Verknüpfung fällt weg)
+}
+
+// Preview zeigt vor dem Zusammenführen, was passiert.
+type Preview struct {
+	Kind     Kind     `json:"kind"`
+	Source   Entry    `json:"source"`
+	Target   Entry    `json:"target"`
+	Moves    []Move   `json:"moves"`
+	Fill     []string `json:"fill"`     // Felder des behaltenen Eintrags, die aus der Dublette ergänzt werden
+	Blockers []string `json:"blockers"` // Gründe, warum es nicht geht
+	Total    int      `json:"total"`
+}
+
+// Result ist das Ergebnis einer Zusammenführung.
+type Result struct {
+	Preview
+	LogID string `json:"log_id"`
+}
+
+// Tabellen, in denen eine doppelte Verknüpfung wegfallen darf (der behaltene Eintrag hat sie
+// schon). Anderswo verhindert eine Doppelung das Zusammenführen (z. B. gleiche Nummer eines
+// Rahmenvertrags bei beiden Lieferanten).
+var droppable = map[string]bool{
+	"spare_part_suppliers": true, "record_categories": true, "record_field_sets": true, "record_field_values": true,
+}
+
+// Verweise über Art und Kennung (ohne Fremdschlüssel) – nur bei Partnern.
+var partnerTyped = []Ref{
+	{Table: "attachments", Column: "ref_id", TypeCol: "ref_type", TypeVal: "business_partner", Label: "Dateien"},
+	{Table: "record_categories", Column: "record_id", TypeCol: "module", TypeVal: "business_partner", Label: "Kategorien (#)"},
+	{Table: "record_field_sets", Column: "record_id", TypeCol: "module", TypeVal: "business_partner", Label: "Feldsätze"},
+	{Table: "record_field_values", Column: "record_id", TypeCol: "module", TypeVal: "business_partner", Label: "Feldsatz-Werte"},
+	{Table: "record_history", Column: "ref_id", TypeCol: "ref_type", TypeVal: "business_partner", Label: "Historie"},
+	{Table: "chat_message_links", Column: "ref_id", TypeCol: "ref_type", TypeVal: "business_partner", Label: "Verweise im Chat"},
+}
+
+// Beschriftungen der Fremdschlüssel; unbekannte erscheinen als Tabelle.Spalte.
+var refLabels = map[string]string{
+	"infrastructure.manufacturer_id":       "Anlagen: Hersteller",
+	"infrastructure.supplier_id":           "Anlagen: Lieferant",
+	"infrastructure.service_partner_id":    "Anlagen: Servicepartner",
+	"spare_parts.manufacturer_id":          "Ersatzteile: Hersteller",
+	"it_assets.manufacturer_id":            "IT-Geräte: Hersteller",
+	"it_assets.supplier_id":                "IT-Geräte: Lieferant",
+	"record_external_parties.partner_id":   "Externe an Vorgängen",
+	"business_partner_contacts.partner_id": "Ansprechpartner",
+	"business_partner_links.partner_id":    "Portale und Links",
+	"spare_part_suppliers.partner_id":      "Ersatzteile: Bezugsquellen",
+	"infra_obligations.partner_id":         "Prüfpflichten: Prüfer",
+	"inventory_scans.supplier_id":          "Lieferschein-Scans",
+	"framework_contracts.supplier_id":      "Rahmenverträge",
+	"kanban_loops.supplier_id":             "Kanban-Kreise",
+	"purchase_orders.supplier_id":          "Bestellungen",
+	"gauges.manufacturer_id":               "Messmittel: Hersteller",
+	"gauges.calib_partner_id":              "Messmittel: Kalibrierstelle",
+	"gauge_calibrations.partner_id":        "Kalibrierungen",
+	"gauge_moves.partner_id":               "Messmittel-Bewegungen",
+	"users.cost_center_id":                 "Benutzer",
+	"infrastructure.cost_center_id":        "Anlagen",
+	"tickets.cost_center_id":               "Tickets",
+	"time_entries.cost_center_id":          "Zeitbuchungen",
+	"faults.cost_center_id":                "Störungen",
+	"maintenance_plans.cost_center_id":     "Wartungspläne",
+	"maintenance_tasks.cost_center_id":     "Wartungsaufträge",
+	"projects.cost_center_id":              "Projekte",
+	"kvp_ideas.cost_center_id":             "KVP-Ideen",
+	"cost_activities.cost_center_id":       "Tätigkeiten",
+	"bm_issues.cost_center_id":             "Betriebsmittel-Ausgaben",
+	"cost_centers.parent_id":               "Unterstellte Kostenstellen",
+	"business_partners.merged_into_id":     "Früher zusammengeführte Einträge",
+	"cost_centers.merged_into_id":          "Früher zusammengeführte Einträge",
+}
+
+// refs liest alle Stellen, die auf die Tabelle der Art verweisen.
+func refs(ctx context.Context, q pgx.Tx, kind Kind) ([]Ref, error) {
+	rows, err := q.Query(ctx, `
+		SELECT c.conrelid::regclass::text, a.attname,
+		       EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.conrelid AND NOT t.tgisinternal AND t.tgname LIKE 'trg\_pdh\_frozen%')
+		  FROM pg_constraint c
+		  JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+		 WHERE c.contype = 'f' AND c.confrelid = $1::regclass AND array_length(c.conkey, 1) = 1
+		 ORDER BY 1, 2`, kind.table())
+	if err != nil {
+		return nil, err
+	}
+	var out []Ref
+	for rows.Next() {
+		var r Ref
+		if err := rows.Scan(&r.Table, &r.Column, &r.Frozen); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		r.Table = strings.TrimPrefix(r.Table, "public.")
+		out = append(out, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if kind == Partner {
+		out = append(out, partnerTyped...)
+	}
+	for i := range out {
+		r := &out[i]
+		if r.Label == "" {
+			if l, ok := refLabels[r.Table+"."+r.Column]; ok {
+				r.Label = l
+			} else {
+				r.Label = r.Table + "." + r.Column
+			}
+		}
+		u, err := uniqueCols(ctx, q, r.Table, r.Column)
+		if err != nil {
+			return nil, err
+		}
+		r.Unique = u
+	}
+	return out, nil
+}
+
+// uniqueCols: je eindeutigem Index (ohne Bedingung) der Tabelle, der die Spalte enthält, die
+// übrigen Spalten des Index.
+func uniqueCols(ctx context.Context, q pgx.Tx, table, column string) ([][]string, error) {
+	rows, err := q.Query(ctx, `
+		SELECT array_agg(a.attname::text ORDER BY k.ord)
+		  FROM pg_index ix
+		  CROSS JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord)
+		  JOIN pg_attribute a ON a.attrelid = ix.indrelid AND a.attnum = k.attnum
+		 WHERE ix.indrelid = $1::regclass AND ix.indisunique AND ix.indpred IS NULL AND ix.indexprs IS NULL
+		 GROUP BY ix.indexrelid`, table)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out [][]string
+	for rows.Next() {
+		var cols []string
+		if err := rows.Scan(&cols); err != nil {
+			return nil, err
+		}
+		has := false
+		var others []string
+		for _, c := range cols {
+			if c == column {
+				has = true
+			} else {
+				others = append(others, c)
+			}
+		}
+		if has {
+			out = append(out, others)
+		}
+	}
+	return out, rows.Err()
+}
+
+func ident(s string) string { return pgx.Identifier{s}.Sanitize() }
+
+// where liefert die Bedingung „verweist auf $n“ samt Art.
+func (r Ref) where(alias string, n int) string {
+	w := alias + "." + ident(r.Column) + " = $" + fmt.Sprint(n) + "::uuid"
+	if r.TypeCol != "" {
+		w += " AND " + alias + "." + ident(r.TypeCol) + " = '" + strings.ReplaceAll(r.TypeVal, "'", "''") + "'"
+	}
+	return w
+}
+
+// doubledCond: Zeile s (am alten Eintrag) gibt es am behaltenen Eintrag ($2) schon – über irgendeinen
+// eindeutigen Index. Leer, wenn die Tabelle keinen hat.
+func (r Ref) doubledCond() string {
+	var ors []string
+	for _, others := range r.Unique {
+		conds := []string{r.where("o", 2)}
+		for _, c := range others {
+			conds = append(conds, "o."+ident(c)+" IS NOT DISTINCT FROM s."+ident(c))
+		}
+		ors = append(ors, "EXISTS (SELECT 1 FROM "+ident(r.Table)+" o WHERE "+strings.Join(conds, " AND ")+")")
+	}
+	return strings.Join(ors, " OR ")
+}
+
+// load liest einen Eintrag samt Sperre.
+func load(ctx context.Context, q pgx.Tx, kind Kind, id string, lock bool) (Entry, *string, error) {
+	var e Entry
+	var merged *string
+	sql := `SELECT id::text, name || CASE WHEN partner_no <> '' THEN ' (' || partner_no || ')' ELSE '' END, active, merged_into_id::text FROM business_partners WHERE id = $1::uuid`
+	if kind == CostCenter {
+		sql = `SELECT id::text, number || ' – ' || name, active, merged_into_id::text FROM cost_centers WHERE id = $1::uuid`
+	}
+	if lock {
+		sql += " FOR UPDATE"
+	}
+	err := q.QueryRow(ctx, sql, id).Scan(&e.ID, &e.Label, &e.Active, &merged)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return e, nil, ErrNotFound
+	}
+	return e, merged, err
+}
+
+// fillColumns: Felder, die am behaltenen Eintrag ergänzt werden, wenn sie dort leer sind.
+var partnerFillText = []string{"short_name", "category", "contact_name", "email", "order_email", "phone", "fax",
+	"service_phone", "service_email", "emergency_phone", "support_hotline", "support_hours", "support_phone", "support_email",
+	"spare_parts_phone", "spare_parts_email", "website", "portal_url", "address", "street", "postal_code", "city", "country",
+	"vat_id", "tax_no", "commercial_register", "creditor_no", "customer_no", "iban", "bic", "bank_name",
+	"payment_terms", "delivery_terms", "contract_no", "certificates", "rating"}
+var partnerFillNull = []string{"min_order_value", "lead_time_days", "contract_valid_until", "last_evaluation_at"}
+
+// fillList: welche Felder ergänzt würden.
+func fillList(ctx context.Context, q pgx.Tx, kind Kind, src, dst string) ([]string, error) {
+	var conds []string
+	if kind == Partner {
+		for _, c := range partnerFillText {
+			conds = append(conds, fmt.Sprintf("CASE WHEN d.%[1]s = '' AND s.%[1]s <> '' THEN '%[2]s' END", ident(c), c))
+		}
+		for _, c := range partnerFillNull {
+			conds = append(conds, fmt.Sprintf("CASE WHEN d.%[1]s IS NULL AND s.%[1]s IS NOT NULL THEN '%[2]s' END", ident(c), c))
+		}
+	} else {
+		conds = append(conds, "CASE WHEN d.description = '' AND s.description <> '' THEN 'description' END",
+			"CASE WHEN d.responsible_id IS NULL AND s.responsible_id IS NOT NULL THEN 'responsible_id' END",
+			"CASE WHEN d.parent_id IS NULL AND s.parent_id IS NOT NULL AND s.parent_id <> d.id THEN 'parent_id' END")
+	}
+	var out []string
+	err := q.QueryRow(ctx, `SELECT array_remove(ARRAY[`+strings.Join(conds, ", ")+`]::text[], NULL)
+		FROM `+kind.table()+` s, `+kind.table()+` d WHERE s.id = $1::uuid AND d.id = $2::uuid`, src, dst).Scan(&out)
+	return out, err
+}
+
+// fieldLabels: Anzeige der ergänzten Felder.
+var fieldLabels = map[string]string{
+	"short_name": "Kurzname", "category": "Kategorie", "contact_name": "Ansprechpartner", "email": "E-Mail",
+	"order_email": "Bestell-E-Mail", "phone": "Telefon", "fax": "Fax", "service_phone": "Service-Telefon",
+	"service_email": "Service-E-Mail", "emergency_phone": "Notfall-Telefon", "support_hotline": "Hotline",
+	"support_hours": "Supportzeiten", "support_phone": "Support-Telefon", "support_email": "Support-E-Mail",
+	"spare_parts_phone": "Ersatzteil-Telefon", "spare_parts_email": "Ersatzteil-E-Mail", "website": "Webseite",
+	"portal_url": "Portal", "address": "Anschrift", "street": "Straße", "postal_code": "PLZ", "city": "Ort",
+	"country": "Land", "vat_id": "USt-IdNr.", "tax_no": "Steuernummer", "commercial_register": "Handelsregister",
+	"creditor_no": "Kreditorennummer", "customer_no": "Kundennummer", "iban": "IBAN", "bic": "BIC", "bank_name": "Bank",
+	"payment_terms": "Zahlungsbedingungen", "delivery_terms": "Lieferbedingungen", "contract_no": "Vertragsnummer",
+	"certificates": "Zertifikate", "rating": "Bewertung", "min_order_value": "Mindestbestellwert",
+	"lead_time_days": "Lieferzeit", "contract_valid_until": "Vertrag gültig bis", "last_evaluation_at": "Letzte Bewertung",
+	"description": "Beschreibung", "responsible_id": "Verantwortlich", "parent_id": "Übergeordnete Kostenstelle",
+}
+
+// FieldLabel: Anzeigename eines ergänzten Felds.
+func FieldLabel(c string) string {
+	if l, ok := fieldLabels[c]; ok {
+		return l
+	}
+	return c
+}
+
+// PreviewTx berechnet die Vorschau in einer Transaktion (ohne zu sperren).
+func PreviewTx(ctx context.Context, q pgx.Tx, kind Kind, src, dst string) (*Preview, error) {
+	return preview(ctx, q, kind, src, dst, false)
+}
+
+func preview(ctx context.Context, q pgx.Tx, kind Kind, src, dst string, lock bool) (*Preview, error) {
+	if !kind.Valid() {
+		return nil, ErrNotFound
+	}
+	if src == "" || dst == "" || strings.EqualFold(src, dst) {
+		return nil, ErrSame
+	}
+	p := &Preview{Kind: kind}
+	// Sperre in fester Reihenfolge (gleichzeitige Zusammenführungen über Kreuz)
+	first, second := src, dst
+	if strings.ToLower(dst) < strings.ToLower(src) {
+		first, second = dst, src
+	}
+	loaded := map[string]Entry{}
+	mergedAny := false
+	for _, id := range []string{first, second} {
+		e, merged, err := load(ctx, q, kind, id, lock)
+		if err != nil {
+			return nil, err
+		}
+		if merged != nil {
+			mergedAny = true
+		}
+		loaded[strings.ToLower(id)] = e
+	}
+	p.Source, p.Target = loaded[strings.ToLower(src)], loaded[strings.ToLower(dst)]
+	if mergedAny {
+		return nil, ErrMerged
+	}
+	rs, err := refs(ctx, q, kind)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rs {
+		if r.Table == kind.table() && (r.Column == "merged_into_id") {
+			continue
+		}
+		var n int
+		if err := q.QueryRow(ctx, `SELECT count(*) FROM `+ident(r.Table)+` s WHERE `+r.where("s", 1), src).Scan(&n); err != nil {
+			return nil, fmt.Errorf("%s: %w", r.key(), err)
+		}
+		if n == 0 {
+			continue
+		}
+		m := Move{Key: r.key(), Label: r.Label, Count: n, Kept: r.Frozen}
+		if !r.Frozen {
+			if c := r.doubledCond(); c != "" {
+				if err := q.QueryRow(ctx, `SELECT count(*) FROM `+ident(r.Table)+` s WHERE `+r.where("s", 1)+` AND (`+c+`)`, src, dst).Scan(&m.Doubled); err != nil {
+					return nil, fmt.Errorf("%s: %w", r.key(), err)
+				}
+				if m.Doubled > 0 && !droppable[r.Table] {
+					p.Blockers = append(p.Blockers, fmt.Sprintf("%s: %d Einträge gibt es bei „%s“ schon mit denselben Angaben (z. B. gleiche Nummer). Bitte erst dort ändern.", r.Label, m.Doubled, p.Target.Label))
+				}
+			}
+		}
+		p.Moves = append(p.Moves, m)
+		p.Total += n
+	}
+	sort.SliceStable(p.Moves, func(i, j int) bool { return p.Moves[i].Label < p.Moves[j].Label })
+	fill, err := fillList(ctx, q, kind, src, dst)
+	if err != nil {
+		return nil, err
+	}
+	p.Fill = fill
+	return p, nil
+}
+
+// Merge führt src in dst zusammen – alles in einer Transaktion. Die Dublette bleibt inaktiv mit
+// Verweis auf dst stehen.
+func Merge(ctx context.Context, pool *pgxpool.Pool, kind Kind, src, dst, reason, userID, userName string) (*Result, error) {
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit ohne Wirkung
+	res, err := MergeTx(ctx, tx, kind, src, dst, reason, userID, userName)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// MergeTx wie Merge in einer offenen Transaktion (READ COMMITTED).
+func MergeTx(ctx context.Context, tx pgx.Tx, kind Kind, src, dst, reason, userID, userName string) (*Result, error) {
+	// eine Zusammenführung zur Zeit je Art: Vorschlagslisten und Verweise bleiben eindeutig
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pdh_master_merge:' || $1, 0))`, string(kind)); err != nil {
+		return nil, err
+	}
+	// Umhängen ist keine fachliche Änderung der Vorgänge: keine Änderungsmeldungen
+	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.sync_silent', '1', true)`); err != nil {
+		return nil, err
+	}
+	p, err := preview(ctx, tx, kind, src, dst, true)
+	if err != nil {
+		return nil, err
+	}
+	if len(p.Blockers) > 0 {
+		return &Result{Preview: *p}, fmt.Errorf("%w %s", ErrBlocked, strings.Join(p.Blockers, " "))
+	}
+	rs, err := refs(ctx, tx, kind)
+	if err != nil {
+		return nil, err
+	}
+	moved, kept := map[string]int{}, map[string]int{}
+	dropped := []json.RawMessage{}
+
+	if kind == CostCenter {
+		// Baum: liegt der behaltene Eintrag unter der Dublette, rückt er an ihre Stelle – sonst
+		// entstünde ein Kreis, wenn die Unterstellten der Dublette unter ihn wandern.
+		if _, err := tx.Exec(ctx, `
+			WITH RECURSIVE sub AS (
+				SELECT id, 1 AS depth FROM cost_centers WHERE parent_id = $1::uuid
+				UNION ALL SELECT c.id, s.depth + 1 FROM cost_centers c JOIN sub s ON c.parent_id = s.id WHERE s.depth < 50)
+			UPDATE cost_centers SET parent_id = (SELECT parent_id FROM cost_centers WHERE id = $1::uuid), updated_at = NOW()
+			 WHERE id = $2::uuid AND id IN (SELECT id FROM sub)`, src, dst); err != nil {
+			return nil, err
+		}
+	}
+	// leere Felder ergänzen (vor dem Umhängen, solange die Dublette noch alles hat)
+	if len(p.Fill) > 0 {
+		sets := make([]string, 0, len(p.Fill))
+		for _, c := range p.Fill {
+			sets = append(sets, ident(c)+" = s."+ident(c))
+		}
+		if _, err := tx.Exec(ctx, `UPDATE `+kind.table()+` d SET `+strings.Join(sets, ", ")+`, updated_at = NOW()
+			FROM `+kind.table()+` s WHERE s.id = $1::uuid AND d.id = $2::uuid`, src, dst); err != nil {
+			return nil, fmt.Errorf("Felder ergänzen: %w", err)
+		}
+	}
+	if kind == Partner {
+		// Art und Prüfdienst vereinen
+		if _, err := tx.Exec(ctx, `UPDATE business_partners d SET
+				kind = CASE WHEN d.kind = s.kind THEN d.kind ELSE 'both' END,
+				is_test_service = d.is_test_service OR s.is_test_service, updated_at = NOW()
+			FROM business_partners s WHERE s.id = $1::uuid AND d.id = $2::uuid`, src, dst); err != nil {
+			return nil, err
+		}
+	}
+	for _, r := range rs {
+		if r.Table == kind.table() && r.Column == "merged_into_id" {
+			// früher in die Dublette zusammengeführte Einträge zeigen jetzt auf den behaltenen
+			if _, err := tx.Exec(ctx, `UPDATE `+kind.table()+` SET merged_into_id = $2::uuid WHERE merged_into_id = $1::uuid`, src, dst); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if r.Frozen {
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM `+ident(r.Table)+` s WHERE `+r.where("s", 1), src).Scan(&n); err != nil {
+				return nil, err
+			}
+			if n > 0 {
+				kept[r.key()] = n
+			}
+			continue
+		}
+		if c := r.doubledCond(); c != "" && droppable[r.Table] {
+			rows, err := tx.Query(ctx, `DELETE FROM `+ident(r.Table)+` s WHERE `+r.where("s", 1)+` AND (`+c+`) RETURNING to_jsonb(s)`, src, dst)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", r.key(), err)
+			}
+			for rows.Next() {
+				var j json.RawMessage
+				if err := rows.Scan(&j); err != nil {
+					rows.Close()
+					return nil, err
+				}
+				dropped = append(dropped, json.RawMessage(fmt.Sprintf(`{"table":%q,"row":%s}`, r.Table, j)))
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return nil, err
+			}
+		}
+		tag, err := tx.Exec(ctx, `UPDATE `+ident(r.Table)+` s SET `+ident(r.Column)+` = $2::uuid WHERE `+r.where("s", 1), src, dst)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", r.key(), err)
+		}
+		if n := int(tag.RowsAffected()); n > 0 {
+			moved[r.key()] = n
+		}
+	}
+	// Dublette: inaktiv, Verweis auf den behaltenen Eintrag
+	if _, err := tx.Exec(ctx, `UPDATE `+kind.table()+` SET active = false, merged_into_id = $2::uuid, merged_at = NOW(), updated_at = NOW() WHERE id = $1::uuid`, src, dst); err != nil {
+		return nil, err
+	}
+	if kind == Partner {
+		msg := "Zusammengeführt: „" + p.Source.Label + "“ ist jetzt dieser Eintrag."
+		if reason != "" {
+			msg += " Grund: " + reason
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, created_by, message)
+			VALUES ('business_partner', $1::uuid, 'merge', $2, $3), ('business_partner', $4::uuid, 'merge', $2, $5)`,
+			dst, nullID(userID), msg, src, "Zusammengeführt in „"+p.Target.Label+"“."); err != nil {
+			return nil, err
+		}
+	}
+	mj, _ := json.Marshal(moved)
+	kj, _ := json.Marshal(kept)
+	dj, _ := json.Marshal(dropped)
+	fj, _ := json.Marshal(p.Fill)
+	var logID string
+	if err := tx.QueryRow(ctx, `INSERT INTO master_data_merges
+			(kind, source_id, source_label, target_id, target_label, moved, kept, dropped, filled, reason, created_by, created_by_name)
+		VALUES ($1, $2::uuid, $3, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id::text`,
+		string(kind), src, p.Source.Label, dst, p.Target.Label, mj, kj, dj, fj, reason, nullID(userID), userName).Scan(&logID); err != nil {
+		return nil, err
+	}
+	return &Result{Preview: *p, LogID: logID}, nil
+}
+
+func nullID(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}

@@ -1,0 +1,264 @@
+//go:build integration
+
+// Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration ./internal/core/masterdata/
+package masterdata
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"pdh/pkg/database"
+)
+
+func mdPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("PDH_TEST_DSN")
+	if dsn == "" {
+		t.Skip("PDH_TEST_DSN nicht gesetzt")
+	}
+	ctx := context.Background()
+	p, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	if err := database.RunMigrations(ctx, p, "../../../migrations"); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// mdTx: alles in einer Transaktion, die nie festgeschrieben wird.
+func mdTx(t *testing.T, p *pgxpool.Pool) (pgx.Tx, func(string, ...any) string) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := p.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(ctx) })
+	str := func(q string, args ...any) string {
+		t.Helper()
+		var s string
+		if err := tx.QueryRow(ctx, q, args...).Scan(&s); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return s
+	}
+	return tx, str
+}
+
+func sfx() string { return strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "") }
+
+func TestMergePartners(t *testing.T) {
+	p := mdPool(t)
+	ctx := context.Background()
+	tx, str := mdTx(t, p)
+	s := sfx()
+	user := str(`INSERT INTO users (username, email, password_hash, first_name, last_name) VALUES ($1::text, $1::text || '@x', 'x', 'M', 'D') RETURNING id::text`, "zz-md-"+s)
+	a := str(`INSERT INTO business_partners (name, kind, phone) VALUES ($1, 'supplier', '0821-1') RETURNING id::text`, "ZZ Müller GmbH "+s)
+	b := str(`INSERT INTO business_partners (name, kind, email) VALUES ($1, 'manufacturer', 'm@x') RETURNING id::text`, "ZZ Müller "+s)
+	infra := str(`INSERT INTO infrastructure (name, type, manufacturer_id, supplier_id) VALUES ('ZZ-MD', (SELECT unnest(enum_range(NULL::infra_type)) LIMIT 1), $1, $1) RETURNING id::text`, a)
+	part := str(`INSERT INTO spare_parts (part_number, name, created_by) VALUES ($1, 'Teil', $2) RETURNING id::text`, "ZZMD"+s, user)
+	str(`INSERT INTO spare_part_suppliers (part_id, partner_id, supplier_part_no) VALUES ($1, $2, 'A-1') RETURNING id::text`, part, a)
+	str(`INSERT INTO spare_part_suppliers (part_id, partner_id, supplier_part_no) VALUES ($1, $2, 'B-1') RETURNING id::text`, part, b)
+	str(`INSERT INTO business_partner_contacts (partner_id, name) VALUES ($1, 'Frau A') RETURNING id::text`, a)
+	str(`INSERT INTO record_history (ref_type, ref_id, action, message) VALUES ('business_partner', $1, 'update', 'alt') RETURNING id::text`, a)
+
+	pv, err := PreviewTx(ctx, tx, Partner, a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pv.Blockers) != 0 || pv.Total < 5 {
+		t.Fatalf("Vorschau: %+v", pv)
+	}
+	doubled := 0
+	for _, m := range pv.Moves {
+		doubled += m.Doubled
+	}
+	if doubled != 1 {
+		t.Fatalf("doppelte Bezugsquelle erwartet: %+v", pv.Moves)
+	}
+	res, err := MergeTx(ctx, tx, Partner, a, b, "Dublette", user, "Prüfer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.LogID == "" {
+		t.Fatal("kein Protokoll")
+	}
+	var man, sup, manText string
+	if err := tx.QueryRow(ctx, `SELECT manufacturer_id::text, supplier_id::text, manufacturer FROM infrastructure WHERE id = $1`, infra).Scan(&man, &sup, &manText); err != nil {
+		t.Fatal(err)
+	}
+	if man != b || sup != b || manText != "ZZ Müller "+s {
+		t.Fatalf("Anlage nicht umgehängt: %s %s %q", man, sup, manText)
+	}
+	var kind, phone string
+	var active bool
+	var merged *string
+	if err := tx.QueryRow(ctx, `SELECT kind, phone FROM business_partners WHERE id = $1`, b).Scan(&kind, &phone); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "both" || phone != "0821-1" {
+		t.Fatalf("Ziel nicht ergänzt: %s %s", kind, phone)
+	}
+	if err := tx.QueryRow(ctx, `SELECT active, merged_into_id::text FROM business_partners WHERE id = $1`, a).Scan(&active, &merged); err != nil {
+		t.Fatal(err)
+	}
+	if active || merged == nil || *merged != b {
+		t.Fatalf("Dublette nicht stillgelegt: %v %v", active, merged)
+	}
+	var n int
+	_ = tx.QueryRow(ctx, `SELECT count(*) FROM spare_part_suppliers WHERE part_id = $1`, part).Scan(&n)
+	if n != 1 {
+		t.Fatalf("Bezugsquellen: %d, erwartet 1", n)
+	}
+	_ = tx.QueryRow(ctx, `SELECT jsonb_array_length(dropped) FROM master_data_merges WHERE id = $1`, res.LogID).Scan(&n)
+	if n != 1 {
+		t.Fatalf("weggefallene Zeile nicht im Protokoll: %d", n)
+	}
+	_ = tx.QueryRow(ctx, `SELECT count(*) FROM business_partner_contacts WHERE partner_id = $1`, b).Scan(&n)
+	if n != 1 {
+		t.Fatal("Ansprechpartner nicht umgehängt")
+	}
+	_ = tx.QueryRow(ctx, `SELECT count(*) FROM record_history WHERE ref_type = 'business_partner' AND ref_id = $1`, b).Scan(&n)
+	if n < 2 {
+		t.Fatal("Historie nicht umgehängt")
+	}
+	if _, err := MergeTx(ctx, tx, Partner, a, b, "", user, ""); !errors.Is(err, ErrMerged) {
+		t.Fatalf("zweites Zusammenführen: %v", err)
+	}
+	if _, err := MergeTx(ctx, tx, Partner, b, b, "", user, ""); !errors.Is(err, ErrSame) {
+		t.Fatalf("gleicher Eintrag: %v", err)
+	}
+}
+
+func TestMergePartnersBlocked(t *testing.T) {
+	p := mdPool(t)
+	ctx := context.Background()
+	tx, str := mdTx(t, p)
+	s := sfx()
+	a := str(`INSERT INTO business_partners (name, kind) VALUES ($1, 'supplier') RETURNING id::text`, "ZZ RV A "+s)
+	b := str(`INSERT INTO business_partners (name, kind) VALUES ($1, 'supplier') RETURNING id::text`, "ZZ RV B "+s)
+	str(`INSERT INTO framework_contracts (contract_no, title, supplier_id) VALUES ('RV-1', 'RV', $1) RETURNING id::text`, a)
+	str(`INSERT INTO framework_contracts (contract_no, title, supplier_id) VALUES ('RV-1', 'RV', $1) RETURNING id::text`, b)
+	if _, err := MergeTx(ctx, tx, Partner, a, b, "", "", ""); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("gleiche Vertragsnummer muss sperren: %v", err)
+	}
+}
+
+func TestMergeCostCenters(t *testing.T) {
+	p := mdPool(t)
+	ctx := context.Background()
+	tx, str := mdTx(t, p)
+	s := sfx()
+	user := str(`INSERT INTO users (username, email, password_hash, first_name, last_name) VALUES ($1::text, $1::text || '@x', 'x', 'M', 'D') RETURNING id::text`, "zz-mdc-"+s)
+	src := str(`INSERT INTO cost_centers (number, name, created_by, description) VALUES ($1, 'Fertigung', $2, 'alt') RETURNING id::text`, "Z1"+s[len(s)-8:], user)
+	mid := str(`INSERT INTO cost_centers (number, name, created_by, parent_id) VALUES ($1, 'Linie', $2, $3) RETURNING id::text`, "Z2"+s[len(s)-8:], user, src)
+	dst := str(`INSERT INTO cost_centers (number, name, created_by, parent_id) VALUES ($1, 'fertigung', $2, $3) RETURNING id::text`, "Z3"+s[len(s)-8:], user, mid)
+	infra := str(`INSERT INTO infrastructure (name, type, cost_center_id) VALUES ('ZZ-MDC', (SELECT unnest(enum_range(NULL::infra_type)) LIMIT 1), $1) RETURNING id::text`, src)
+	if _, err := MergeTx(ctx, tx, CostCenter, src, dst, "", user, "Prüfer"); err != nil {
+		t.Fatal(err)
+	}
+	var cc string
+	_ = tx.QueryRow(ctx, `SELECT cost_center_id::text FROM infrastructure WHERE id = $1`, infra).Scan(&cc)
+	if cc != dst {
+		t.Fatal("Anlage nicht umgehängt")
+	}
+	// kein Kreis: dst rückt an die Stelle der Dublette, „Linie“ hängt unter dst
+	var dstParent, midParent *string
+	var desc string
+	_ = tx.QueryRow(ctx, `SELECT parent_id::text, description FROM cost_centers WHERE id = $1`, dst).Scan(&dstParent, &desc)
+	_ = tx.QueryRow(ctx, `SELECT parent_id::text FROM cost_centers WHERE id = $1`, mid).Scan(&midParent)
+	if dstParent != nil || midParent == nil || *midParent != dst || desc != "alt" {
+		t.Fatalf("Baum falsch: dst→%v mid→%v desc=%q", dstParent, midParent, desc)
+	}
+	// festgeschriebene Betriebsmittel-Ausgaben bleiben beim alten Eintrag
+	rs, err := refs(ctx, tx, CostCenter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozen := false
+	for _, r := range rs {
+		if r.Table == "bm_issues" && r.Frozen {
+			frozen = true
+		}
+	}
+	if !frozen {
+		t.Fatal("bm_issues nicht als festgeschrieben erkannt")
+	}
+}
+
+// Migration 390: zweimal ausführbar, Brücke für Hersteller-Freitexte, Abbild beim Umbenennen.
+func TestMigration390(t *testing.T) {
+	p := mdPool(t)
+	ctx := context.Background()
+	tx, str := mdTx(t, p)
+	sqlText, err := os.ReadFile("../../../migrations/390_stammdaten_einmal.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := sfx()
+	// Altbestand ohne Brücke: Freitext ohne Kennung, Kennung mit abweichendem Text
+	for _, tr := range []string{"trg_infrastructure_manufacturer ON infrastructure", "trg_spare_parts_manufacturer ON spare_parts"} {
+		if _, err := tx.Exec(ctx, `DROP TRIGGER IF EXISTS `+tr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sup := str(`INSERT INTO business_partners (name, kind) VALUES ($1, 'supplier') RETURNING id::text`, "ZZ Bosch "+s)
+	i1 := str(`INSERT INTO infrastructure (name, type, manufacturer) VALUES ('ZZ-M1', (SELECT unnest(enum_range(NULL::infra_type)) LIMIT 1), $1) RETURNING id::text`, "  zz bosch "+s+" ")
+	i2 := str(`INSERT INTO infrastructure (name, type, manufacturer) VALUES ('ZZ-M2', (SELECT unnest(enum_range(NULL::infra_type)) LIMIT 1), $1) RETURNING id::text`, "ZZ Neu "+s)
+	i3 := str(`INSERT INTO infrastructure (name, type, manufacturer, manufacturer_id) VALUES ('ZZ-M3', (SELECT unnest(enum_range(NULL::infra_type)) LIMIT 1), 'Alter Text', $1) RETURNING id::text`, sup)
+	for run := 1; run <= 2; run++ {
+		if _, err := tx.Exec(ctx, string(sqlText)); err != nil {
+			t.Fatalf("Lauf %d: %v", run, err)
+		}
+	}
+	var m1, m2, kind, legacy, t3 string
+	_ = tx.QueryRow(ctx, `SELECT manufacturer_id::text FROM infrastructure WHERE id = $1`, i1).Scan(&m1)
+	_ = tx.QueryRow(ctx, `SELECT manufacturer_id::text FROM infrastructure WHERE id = $1`, i2).Scan(&m2)
+	_ = tx.QueryRow(ctx, `SELECT kind FROM business_partners WHERE id = $1`, sup).Scan(&kind)
+	if m1 != sup || kind != "both" {
+		t.Fatalf("Freitext nicht dem vorhandenen Eintrag zugeordnet: %s %s", m1, kind)
+	}
+	if m2 == "" || m2 == sup {
+		t.Fatal("neuer Hersteller nicht angelegt")
+	}
+	var n int
+	_ = tx.QueryRow(ctx, `SELECT count(*) FROM business_partners WHERE pdh_master_norm(name) = pdh_master_norm($1)`, "ZZ Neu "+s).Scan(&n)
+	if n != 1 {
+		t.Fatalf("Hersteller doppelt angelegt: %d", n)
+	}
+	_ = tx.QueryRow(ctx, `SELECT value FROM master_data_legacy_text WHERE table_name = 'infrastructure' AND row_id = $1`, i3).Scan(&legacy)
+	_ = tx.QueryRow(ctx, `SELECT manufacturer FROM infrastructure WHERE id = $1`, i3).Scan(&t3)
+	if legacy != "Alter Text" || t3 != "ZZ Bosch "+s {
+		t.Fatalf("alter Text nicht gesichert: %q / %q", legacy, t3)
+	}
+	// Brücke im Betrieb: nur Name geschrieben → Kennung; Umbenennen → Abbild
+	i4 := str(`INSERT INTO infrastructure (name, type, manufacturer) VALUES ('ZZ-M4', (SELECT unnest(enum_range(NULL::infra_type)) LIMIT 1), $1) RETURNING manufacturer_id::text`, "ZZ NEU "+s)
+	if i4 != m2 {
+		t.Fatal("Brücke ordnet nicht zu")
+	}
+	if _, err := tx.Exec(ctx, `UPDATE business_partners SET name = $2 WHERE id = $1`, m2, "ZZ Neu2 "+s); err != nil {
+		t.Fatal(err)
+	}
+	_ = tx.QueryRow(ctx, `SELECT manufacturer FROM infrastructure WHERE id = $1`, i2).Scan(&t3)
+	if t3 != "ZZ Neu2 "+s {
+		t.Fatalf("Abbild nicht nachgezogen: %q", t3)
+	}
+	// Leeren entfernt den Hersteller
+	if _, err := tx.Exec(ctx, `UPDATE infrastructure SET manufacturer = '', manufacturer_id = NULL WHERE id = $1`, i2); err != nil {
+		t.Fatal(err)
+	}
+	var none *string
+	_ = tx.QueryRow(ctx, `SELECT manufacturer_id::text FROM infrastructure WHERE id = $1`, i2).Scan(&none)
+	if none != nil {
+		t.Fatal("Hersteller ließ sich nicht entfernen")
+	}
+}
