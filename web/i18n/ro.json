@@ -5093,5 +5093,6 @@
  "verbindlich": "obligatoriu",
  "Änderungsvermerk": "Notă de modificare",
  "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)": "Generează protocoale cu șablonul livrat (rezervă)",
- "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Activați doar dacă o revizie aprobată cauzează probleme. Ciornele existente își păstrează șablonul până la regenerare."
+ "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Activați doar dacă o revizie aprobată cauzează probleme. Ciornele existente își păstrează șablonul până la regenerare.",
+ "Dir fehlt das Recht „Formulare drucken“.": "Nu aveți dreptul „Tipărire formulare”."
 }

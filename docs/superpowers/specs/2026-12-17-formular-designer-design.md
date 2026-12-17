@@ -517,7 +517,10 @@ der vier Druckwege.
 
 - **Modell:** JSON-Roundtrip aller Objekttypen, Abwärtslesen des Protokoll-`Template`, Vergleichstests alt/neu
   je migrierter Art (PDF-Bild, ZPL-Text, DYMO-XML, Folien-Ansicht), unveränderliche Revisionen (Datenbank-
-  Auslöser), Fingerabdruck stabil, Revisionsvermerk im Bericht.
+  Auslöser), Fingerabdruck stabil, Revisionsvermerk im Bericht. **Gleichheitsnachweis (Entscheidung 17.12.2026):**
+  fpdf ist nicht deterministisch (Schriftobjekte nach Map-Reihenfolge), deshalb gilt kein Byte-Vergleich, sondern der
+  Strukturvergleich (Vorlage der Revision 1 == mitgelieferte Vorlage, `reflect.DeepEqual`) plus Seitenzahl und
+  PDF-Länge innerhalb einer Toleranz; Referenz-PDFs und ein Vergleichswerkzeug entfallen.
 - **Variablen:** Positivliste (unbekannte Funktion/Quelle abgelehnt), Format- und Bedingungstests, Ausgabe-
   verträglichkeit (Tabelle auf ZPL abgelehnt).
 - **Rechte/Sicherheit:** je Art „zeigt nur, was die Person sehen darf“ (Abteilung, Anlage im Bau), Wächter wie

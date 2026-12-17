@@ -5093,5 +5093,6 @@
  "verbindlich": "bağlayıcı",
  "Änderungsvermerk": "Değişiklik notu",
  "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)": "Protokolleri birlikte gelen şablonla oluştur (geri dönüş)",
- "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Yalnızca onaylı bir revizyon sorun çıkarıyorsa açın. Oluşturulmuş taslaklar yeniden oluşturulana kadar şablonlarını korur."
+ "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Yalnızca onaylı bir revizyon sorun çıkarıyorsa açın. Oluşturulmuş taslaklar yeniden oluşturulana kadar şablonlarını korur.",
+ "Dir fehlt das Recht „Formulare drucken“.": "„Formları yazdır” yetkiniz yok."
 }

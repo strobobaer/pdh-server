@@ -12,7 +12,7 @@ bestätigt: „Passt, alle Empfehlungen übernehmen“). Arbeitsgebend: Abschnit
 **Ziel von D1:** Ein Dokumentenmodell mit Nummer (`FB-0001`), Revisionen (Entwurf → In Prüfung →
 Freigegeben → Ersetzt), unveränderlichen Freigaben mit SHA-256-Fingerabdruck und ISO-Dokumentenkopf. Die
 beiden Protokollarten (Wartung, Zeit) werden als Revision 1 „Übernommen“ zu Dokumenten und zeichnen danach
-über das neue Modell – Byte für Byte wie vorher. Die Rechte `forms.*` lösen `protocols.*` ab. **Kein freier
+über das neue Modell – strukturgleich wie vorher (Entscheidung 17.12.2026: Byte-Gleichheit entfällt, fpdf ist nicht deterministisch). Die Rechte `forms.*` lösen `protocols.*` ab. **Kein freier
 Designer** (der kommt mit D2), nur eine Eigenschaftenliste.
 
 **Technik:** Go, pgx, fpdf (vorhanden), gohtml, keine neue Bibliothek. Kern in `internal/modules/document`
@@ -140,7 +140,7 @@ ersten Bericht an den Anwender genannt werden (er kann sie ändern, der Bau hän
    nicht per SQL (Auslöser) – Aufgabe A1/A4.
 3. **Genau eine Freigabe:** 20 gleichzeitige Freigaben derselben Revision ergeben eine; nie zwei
    freigegebene Revisionen je Dokument – Aufgabe A4.
-4. **Gleichheit:** Revision 1 zeichnet jedes Protokoll Byte für Byte wie der alte Weg (feste Erzeugungszeit)
+4. **Gleichheit:** Revision 1 ist strukturgleich zur mitgelieferten Vorlage (DeepEqual) und zeichnet dieselbe Seitenzahl und PDF-Länge (±64 Byte) wie der alte Weg
    – Aufgabe B3.
 5. **Sicht:** Wer ein Protokoll heute sieht, sieht es auch danach; wer es nicht sieht, auch nicht über die
    Dokumentseiten oder die Vorschau mit echten Daten – Aufgaben A6, B5.
@@ -526,7 +526,7 @@ Kopfzeile), `TestWatermarkPerState`, `TestHostileHeader` (Emoji, 500 Zeichen im 
 `testdata/legacy_*.pdf` einchecken – **in einem eigenen Commit vor jeder Änderung am Zeichner** – und Byte
 für Byte vergleichen).
 
-**Abnahme:** Referenz-PDFs unverändert; neue Typen sichtbar.
+**Abnahme:** Strukturvergleich und Seitenzahl/Länge unverändert (`TestProtocolRenderEqualViaDocument`); neue Typen sichtbar. Referenz-PDFs und `dokvergleich` entfallen.
 
 ### Aufgabe B2: Protokolle rendern aus der freigegebenen Revision
 
@@ -568,7 +568,7 @@ freigegebene Protokolle unverändert; `pdf_sha256` = SHA-256 des PDF; Zeitprotok
   kyrillisch/türkisch; Fotos, fehlendes Foto, beschädigtes Bild; leere Tabellen; Zeitprotokoll mit 2000
   Buchungen, Gruppen, Summen, „Auszug“; Entwurf und freigegeben, selbst freigegeben, Fassung 2.
 - [ ] Je Datensatz: alter Weg `protocol.Render(Builtin)` und neuer Weg `document.Render(Revision 1)` mit
-  gleicher fester Erzeugungszeit → **Byte für Byte gleich**. Bei Abweichung schreibt der Test beide PDFs
+  gleicher fester Erzeugungszeit → strukturgleich mit gleicher Seitenzahl und PDF-Länge (±64 Byte). Bei Abweichung schreibt der Test beide PDFs
   nach `t.TempDir()` und nennt die erste abweichende Stelle.
 - [ ] Zusätzlich Bildvergleich als zweite Absicherung, wenn `pdftoppm` vorhanden ist (sonst übersprungen mit
   Hinweis): je Seite PNG mit 100 dpi, Pixel gleich.
@@ -580,7 +580,7 @@ freigegebene Protokolle unverändert; `pdf_sha256` = SHA-256 des PDF; Zeitprotok
 
 **Abhängigkeiten:** B3.
 
-**Dateien:** neu `deploy/lab/dokvergleich/main.go`.
+**Entfällt (Entscheidung 17.12.2026):** `deploy/lab/dokvergleich` – ohne Byte-Gleichheit kein Vergleichswerkzeug.
 
 **Schritte:**
 - [ ] Liest in einer **nur lesenden Transaktion** (`SET TRANSACTION READ ONLY`) alle Protokolle, zeichnet
@@ -666,7 +666,7 @@ Nach jeder Aufgabe, vor dem Commit: `gofmt -l` leer, `go vet ./...`, die Tests d
 - **Rechteabbildung** (A2): Abteilungsebene und Einzelverbote sind fehleranfällig; Gegenmittel:
   vollständige Matrixprüfung je Person × Abteilung × Recht, Vergleich am Testverbund per SQL vor der
   Browserprüfung.
-- **Byte-Gleichheit** (B1/B3): jede kleine Änderung an vorhandenen Zeichenwegen bricht sie; Gegenmittel:
+- **Gleichheit** (B1/B3, jetzt als Struktur-/Längenvergleich): jede Änderung an vorhandenen Zeichenwegen kann sie brechen; Gegenmittel:
   Referenz-PDFs vor der ersten Änderung einchecken, neue Typen nur als neue Zweige.
 - **Fingerabdruck-Stabilität:** `jsonb` ordnet Schlüssel um, Gleitkommazahlen können anders ausgegeben
   werden; Gegenmittel: Fingerabdruck immer über den typisierten Go-Wert, nie über den Datenbanktext;

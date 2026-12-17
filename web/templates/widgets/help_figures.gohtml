@@ -1889,3 +1889,18 @@
 <figcaption>Das Widget <b>Projekt-Zeitstrahl</b>: Balken = Projektzeitraum, Raute = Meilenstein (Farbe zeigt den Status), gestrichelte Linie = heute. Dieselben Meilensteine stehen im Reiter <b>Meilensteine</b> des Projekts.</figcaption>
 </figure>
 {{end}}
+
+{{define "hb-fig-dokkopf"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 150" role="img" aria-label="Dokumentenkopf: Logo, Titel, Nummer, Revision, Gültig ab und Freigabe in einem Rahmen">
+  <rect class="win" x="1" y="1" width="638" height="148" rx="8"/>
+  <rect class="bg" x="20" y="16" width="600" height="78" rx="2"/>
+  <line x1="20" y1="42" x2="620" y2="42" stroke="currentColor"/><line x1="20" y1="68" x2="620" y2="68" stroke="currentColor"/>
+  <line x1="220" y1="16" x2="220" y2="94" stroke="currentColor"/><line x1="420" y1="16" x2="420" y2="94" stroke="currentColor"/>
+  <g font-size="10" class="t-b"><text x="30" y="34">Logo</text><text x="230" y="34">Wartungsprotokoll</text><text x="430" y="34">FB-0001</text></g>
+  <g font-size="9" class="t-m"><text x="30" y="60">Revision 2</text><text x="230" y="60">Gültig ab 01.02.2027</text><text x="430" y="60">Seite 1 von 2</text>
+  <text x="30" y="86">Erstellt: Tim Technik</text><text x="230" y="86">Geprüft: Anna Leitung</text><text x="430" y="86">Freigegeben: Max Chef</text></g>
+  <text x="20" y="124" font-size="9" class="t-m">ISO-Kopf (Stil „ISO“); „kompakt“ zeigt nur eine Zeile mit Nummer, Revision und Seite.</text>
+</svg>
+</figure>
+{{end}}

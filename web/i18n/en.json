@@ -5093,5 +5093,6 @@
  "verbindlich": "binding",
  "Änderungsvermerk": "Change note",
  "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)": "Create protocols with the supplied template (fallback)",
- "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Only switch on if a released revision causes problems. Drafts already created keep their template until regenerated."
+ "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Only switch on if a released revision causes problems. Drafts already created keep their template until regenerated.",
+ "Dir fehlt das Recht „Formulare drucken“.": "You lack the right \"Print forms\"."
 }

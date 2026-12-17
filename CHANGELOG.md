@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.235] – 2026-12-17
+
+### Neu
+
+- Formulare: Zu jeder Revision gibt es eine Vorschau als PDF mit Beispieldaten; ein Dokumentenkopf (ISO oder kompakt) zeigt Nummer, Revision, Gültig ab und Freigabe.
+- Für Wartungs- und Zeitprotokoll liegt einmalig ein Entwurf „Revision 2“ mit ISO-Kopf bereit, den ein Mensch prüft und freigibt.
+- Im Menüband der Formulare stehen „Neues Formular“ und „Einstellungen“ (ohne Recht grau mit Grund).
+
+### Geändert
+
+- Protokoll-PDF und Sammeldruck verlangen das Recht „Formulare drucken“ (die verantwortliche Person darf ihr Protokoll weiter drucken).
+- Gibt jemand ausnahmsweise selbst frei, weil niemand sonst freigeben darf, erfahren es alle mit „Formulare verwalten“.
+
 ## [0.82.234] – 2026-12-17
 
 ### Neu

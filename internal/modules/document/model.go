@@ -145,9 +145,26 @@ func (d Definition) ProtocolTemplate(key string, k protocol.Kind, name string) (
 			m = mm
 		}
 	}
-	return protocol.Template{Key: key, Kind: k, Name: name, Margin: m.Margin, HeaderH: m.HeaderH, FooterH: m.FooterH,
-		Header: m.Header, Body: d.Pages[0].Body, Footer: m.Footer}, nil
+	header, headerH := m.Header, m.HeaderH
+	if h, ok := docHeaderHeight[d.Header.Style]; ok {
+		// Dokumentenkopf: eigener Block ganz oben, der bisherige Kopf rückt darunter.
+		style := protocol.Style{}
+		if d.Header.Style == HeaderCompact {
+			style.Align = "compact"
+		}
+		header = []protocol.Element{{Type: protocol.ElDocHeader, X: 0, Y: 0, W: 210 - 2*m.Margin, H: h, Style: style}}
+		for _, e := range m.Header {
+			e.Y += h + 2
+			header = append(header, e)
+		}
+		headerH += h + 2
+	}
+	return protocol.Template{Key: key, Kind: k, Name: name, Margin: m.Margin, HeaderH: headerH, FooterH: m.FooterH,
+		Header: header, Body: d.Pages[0].Body, Footer: m.Footer}, nil
 }
+
+// docHeaderHeight: Höhe des Dokumentenkopfs je Stil in mm.
+var docHeaderHeight = map[string]float64{HeaderISO: 24, HeaderCompact: 8}
 
 // Canonical: kanonische Form (Go-Typ als JSON, feste Feldreihenfolge). Der Fingerabdruck wird nie
 // über den Datenbanktext gerechnet, weil jsonb Schlüssel umordnet.

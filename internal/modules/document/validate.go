@@ -21,6 +21,7 @@ type Catalog struct {
 // Stempelfelder (setzt der Zeichner) und Briefkopf (setzt der Aufbau der Daten).
 var common = map[string]string{
 	"number_line": "Nummer und Fassung", "release_line": "Freigabevermerk", "page": "Seite", "pages": "Seitenzahl",
+	"doc_name": "Dokumentname", "today": "Heutiges Datum",
 	"company_line": "Firma", "company_address": "Anschrift", "created_line": "Erstellt-Zeile", "legal_line": "Pflichtangaben",
 	"title": "Titel", "date": "Datum",
 	// Felder des Dokumentenkopfs (ab D1b gesetzt)
@@ -72,7 +73,8 @@ const (
 var placeholderRe = regexp.MustCompile(`\{([a-zA-Z_][a-zA-Z0-9_]*)\}`)
 
 var allowedElements = []string{protocol.ElText, protocol.ElField, protocol.ElTable, protocol.ElKPI, protocol.ElImage,
-	protocol.ElPhotos, protocol.ElLine, protocol.ElBox, protocol.ElSignature}
+	protocol.ElPhotos, protocol.ElLine, protocol.ElBox, protocol.ElSignature,
+	protocol.ElDocHeader, protocol.ElHistory, protocol.ElPageNumber, protocol.ElDate}
 
 // Validate prüft eine Definition gegen die Art. Leer = in Ordnung.
 func Validate(k Kind, d Definition) []Problem {

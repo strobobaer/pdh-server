@@ -391,11 +391,20 @@ func (h *Handler) protocolDetail(w http.ResponseWriter, r *http.Request, id, err
 	h.render(w, "protocol_detail", d)
 }
 
+// protoMayPrint: Drucken braucht „Formulare drucken“ (Abteilung des Protokolls) – die verantwortliche Person darf ihr Protokoll immer sehen.
+func (h *Handler) protoMayPrint(r *http.Request, p *protocol.Protocol) bool {
+	return h.protoHasPerm(r, p, permFormsPrint) || h.protoResponsible(r.Context(), p, getUser(r).ID)
+}
+
 // ProtocolPDF: Vorschau und Druck.
 func (h *Handler) ProtocolPDF(w http.ResponseWriter, r *http.Request) {
 	p, err := h.protoLoad(r, chi.URLParam(r, "id"))
 	if err != nil {
 		http.Error(w, h.protoMessage(r, err), http.StatusNotFound)
+		return
+	}
+	if !h.protoMayPrint(r, p) {
+		http.Error(w, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare drucken“."), http.StatusForbidden)
 		return
 	}
 	name, data, err := h.protoPDF(r.Context(), p)
@@ -500,6 +509,10 @@ func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
 			p, err := h.protoLoad(r, id)
 			if err != nil {
 				fail(id, err)
+				continue
+			}
+			if !h.protoMayPrint(r, p) {
+				fail(id, errors.New("Dir fehlt das Recht „Formulare drucken“."))
 				continue
 			}
 			n, data, err := h.protoPDF(r.Context(), p)

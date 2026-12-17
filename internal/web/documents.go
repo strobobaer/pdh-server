@@ -421,8 +421,36 @@ func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
 		if why != "" {
 			return protoRefusal(why)
 		}
-		return h.docStore().Release(r.Context(), tx, rev.ID, docActor(r), self, time.Now())
+		if err := h.docStore().Release(r.Context(), tx, rev.ID, docActor(r), self, time.Now()); err != nil {
+			return err
+		}
+		if self {
+			h.notifyFormsAdmins(r.Context(), doc.Number+" Revision "+strconv.Itoa(rev.Rev), userFullName(r))
+		}
+		return nil
 	})
+}
+
+// notifyFormsAdmins meldet eine Selbstfreigabe (Ausnahme vom Vier-Augen-Prinzip) allen, die Formulare verwalten.
+func (h *Handler) notifyFormsAdmins(ctx context.Context, what, who string) {
+	if h.db == nil {
+		return
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text, role FROM users WHERE active AND NOT is_bot AND NOT is_system_user`)
+	if err != nil {
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id, role string
+		if rows.Scan(&id, &role) == nil {
+			if all, _ := h.rbac.Scope(id, role, permFormsAdmin); all {
+				ids = append(ids, id)
+			}
+		}
+	}
+	rows.Close()
+	h.systemNotify(ctx, ids, "Selbstfreigabe: "+who+" hat "+what+" freigegeben, weil niemand sonst freigeben darf.")
 }
 
 // DocumentDeleteRevision: POST /documents/{id}/revisions/{rev}/delete (nur Entwürfe)
@@ -499,5 +527,9 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) StartDocuments(ctx context.Context) {
 	if err := document.EnsureProtocolDocuments(ctx, h.docStore(), time.Now()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("mitgelieferte dokumente anlegen")
+		return
+	}
+	if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("iso-entwurf anlegen")
 	}
 }

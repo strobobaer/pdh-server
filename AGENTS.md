@@ -3077,9 +3077,7 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     bleiben, werden nirgends geprüft und sind in der Rechteverwaltung ausgeblendet). Dokumente mit Nummer FB-0001,
     Revisionen Entwurf → Prüfung → freigegeben (unveränderlich, Fingerabdruck über kanonisches JSON), Seiten
     `/documents`, `/documents/{id}`, `/documents/settings`; Firmendokumente nur mit Recht überall ändern/freigeben,
-    Vier-Augen mit Selbstfreigabe-Ausnahme. **D1b (Renderer mit Dokumentkopf, Protokolle aus Revision 1, Gleichheitsnachweis,
-    Rückfallschalter) und D2 ff. sind nicht begonnen.** Bekannt: ein Einzelverbot von `protocols.send` wird nicht
-    übernommen; `forms.print` wird im Protokollweg noch nicht geprüft; keine eigene Menüband-Gruppe für Formulare.
+    Vier-Augen mit Selbstfreigabe-Ausnahme. **D1b = 0.82.234** (Protokolle entstehen aus der freigegebenen Revision des Standarddokuments, `protocols.document_id/document_revision/pdf_sha256`, Rückfallschalter `forms.fallback.protocols`; Gleichheitsnachweis = Strukturvergleich (DeepEqual) plus Seitenzahl und PDF-Länge, **nicht** byteweise, weil fpdf nicht deterministisch ist – Entscheidung 17.12.2026). **0.82.235**: Renderer mit ISO-/Kompaktkopf, Änderungshistorie, Seitenzahl, Datum (`render_doc.go`, `DocStamp`, `RenderOptions{CreationDate}`), Vorschau-PDF `/documents/{id}/revisions/{rev}/preview.pdf`, einmaliger Entwurf Revision 2 mit ISO-Kopf (`EnsureISOHeaderDrafts`, Merker `forms.iso_rev2_done`), Menüband-Gruppe, `forms.print` im Protokoll-PDF und Sammeldruck, Meldung der Selbstfreigabe an alle mit `forms.admin` überall; Skizze `hb-fig-dokkopf`. Bekannt: ein Einzelverbot von `protocols.send` wird nicht übernommen; persönliche Dokumente sind noch nicht anlegbar; bestehende Protokollentwürfe behalten ihre Vorlage, bis sie neu erzeugt werden. D2 (Designer-Editor) siehe Bericht.
 
 ## Sprache
 
