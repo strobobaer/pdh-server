@@ -176,6 +176,22 @@ func (h *Handler) InfraMeasureNewWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderInfraReadings(w, r, id, "", "Min darf nicht größer als Max sein.", nil)
 		return
 	}
+	cyc, cunit, ccount, cmsg := formMeasureCycle(r)
+	if cmsg != "" {
+		h.renderInfraReadings(w, r, id, "", cmsg, nil)
+		return
+	}
+	if cyc == "" {
+		cyc = "each"
+	}
+	if cunit == "" {
+		cunit = "month"
+	}
+	cnt := 1.0
+	if ccount != nil {
+		cnt = *ccount
+	}
+	required := r.FormValue("required") == "1"
 	ctx := r.Context()
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -201,8 +217,9 @@ func (h *Handler) InfraMeasureNewWeb(w http.ResponseWriter, r *http.Request) {
 			set, name, ftype, unit).Scan(&field)
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, min_value, max_value, opt_in) VALUES ($1::uuid, true, $2, $3, $4, true)`,
-			field, kind, mn, mx)
+		_, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, min_value, max_value, opt_in, cycle_type, cycle_unit, cycle_count, required)
+			VALUES ($1::uuid, true, $2, $3, $4, true, $5, $6, $7, $8)`,
+			field, kind, mn, mx, cyc, cunit, cnt, required)
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked) VALUES ($1::uuid, $2::uuid, true, true)`, id, field)
@@ -242,6 +259,19 @@ func (h *Handler) InfraMeasureAddWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderInfraReadings(w, r, id, "", "Dieses Feld gibt es an der Anlage nicht oder es ist schon ein Messwert.", nil)
 		return
 	}
+	cyc, cunit, ccount, cmsg := formMeasureCycle(r)
+	if cmsg != "" {
+		h.renderInfraReadings(w, r, id, "", cmsg, nil)
+		return
+	}
+	var cycArg, unitArg any
+	if cyc != "" {
+		cycArg = cyc
+	}
+	if cunit != "" {
+		unitArg = cunit
+	}
+	reqArg := formTri(r, "required")
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
@@ -250,8 +280,11 @@ func (h *Handler) InfraMeasureAddWeb(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx) //nolint:errcheck
 	if _, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, opt_in) VALUES ($1::uuid, true, $2, true)
 		ON CONFLICT (field_id) DO NOTHING`, field, cands[0].Kind); err == nil {
-		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked) VALUES ($1::uuid, $2::uuid, true, true)
-			ON CONFLICT (infrastructure_id, field_id) DO UPDATE SET active = true, picked = true, updated_at = now()`, id, field)
+		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked, cycle_type, cycle_unit, cycle_count, required)
+			VALUES ($1::uuid, $2::uuid, true, true, $3, $4, $5, $6)
+			ON CONFLICT (infrastructure_id, field_id) DO UPDATE SET active = true, picked = true, cycle_type = EXCLUDED.cycle_type,
+				cycle_unit = EXCLUDED.cycle_unit, cycle_count = EXCLUDED.cycle_count, required = EXCLUDED.required, updated_at = now()`,
+			id, field, cycArg, unitArg, ccount, reqArg)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
@@ -769,6 +802,32 @@ func formNum(r *http.Request, key string) (*float64, error) {
 		return nil, errors.New(readings.NumberError(s))
 	}
 	return &v, nil
+}
+
+// formMeasureCycle liest „Wie oft“ und „Pflicht“ aus dem Formular beim Hinzufügen eines Messwerts.
+// Leerer Zyklus = Vorgabe (typ ""). Fehlertext leer, wenn alles in Ordnung ist.
+func formMeasureCycle(r *http.Request) (typ, unit string, count *float64, msg string) {
+	typ = r.FormValue("cycle_type")
+	switch typ {
+	case "", "each", "event":
+		return typ, "", nil, ""
+	case "time":
+		c, err := formNum(r, "cycle_count")
+		if err != nil {
+			return "", "", nil, err.Error()
+		}
+		if c == nil || *c <= 0 {
+			return "", "", nil, "Bitte angeben, in welchem Abstand gemessen wird (größer als 0)."
+		}
+		unit = r.FormValue("cycle_unit")
+		switch unit {
+		case "day", "week", "month", "year":
+		default:
+			return "", "", nil, "Bitte eine Einheit für den Abstand wählen."
+		}
+		return typ, unit, c, ""
+	}
+	return "", "", nil, "Unbekannter Zyklus."
 }
 
 func formTri(r *http.Request, key string) *bool {

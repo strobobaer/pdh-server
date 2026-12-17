@@ -95,6 +95,13 @@
     <div class="form-group"><label class="form-label" for="ar-pick">{{t "Weiteres Feld als Messwert aufnehmen"}}</label>
       <select id="ar-pick" name="field" class="form-input" required><option value="">–</option>
         {{range .Candidates}}<option value="{{.FieldID}}">{{.SetName}} – {{.Name}}{{if .Unit}} ({{.Unit}}){{end}}</option>{{end}}</select></div>
+    <div class="form-group"><label class="form-label" for="ar-ac">{{t "Wie oft"}}</label><select id="ar-ac" name="cycle_type" class="form-input">
+      <option value="">{{t "wie im Feldsatz"}}</option><option value="each">{{t "bei jeder Wartung"}}</option><option value="time">{{t "im Zeitabstand"}}</option><option value="event">{{t "nur bei Ereignis (nicht in der Wartung)"}}</option></select></div>
+    <div class="form-group"><label class="form-label" for="ar-an">{{t "Alle"}}</label><input id="ar-an" name="cycle_count" class="form-input" inputmode="decimal" size="4" value="1"></div>
+    <div class="form-group"><label class="form-label" for="ar-au">{{t "Einheit (Zeit)"}}</label><select id="ar-au" name="cycle_unit" class="form-input">
+      <option value="day">{{t "Tage"}}</option><option value="week">{{t "Wochen"}}</option><option value="month" selected>{{t "Monate"}}</option><option value="year">{{t "Jahre"}}</option></select></div>
+    <div class="form-group"><label class="form-label" for="ar-ar">{{t "Pflicht"}}</label><select id="ar-ar" name="required" class="form-input">
+      <option value="">{{t "wie im Feldsatz"}}</option><option value="1">{{t "ja"}}</option><option value="0">{{t "nein"}}</option></select></div>
     <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Aufnehmen"}}</button>
   </form>
   {{end}}
@@ -105,6 +112,13 @@
     <div class="form-group"><label class="form-label" for="ar-nu">{{t "Einheit"}}</label><input id="ar-nu" name="unit" class="form-input" maxlength="30" size="8"></div>
     <div class="form-group"><label class="form-label" for="ar-nmin">Min</label><input id="ar-nmin" name="min" class="form-input" inputmode="decimal" size="8"></div>
     <div class="form-group"><label class="form-label" for="ar-nmax">Max</label><input id="ar-nmax" name="max" class="form-input" inputmode="decimal" size="8"></div>
+    <div class="form-group"><label class="form-label" for="ar-nc">{{t "Wie oft"}}</label><select id="ar-nc" name="cycle_type" class="form-input">
+      <option value="each">{{t "bei jeder Wartung"}}</option><option value="time">{{t "im Zeitabstand"}}</option><option value="event">{{t "nur bei Ereignis (nicht in der Wartung)"}}</option></select></div>
+    <div class="form-group"><label class="form-label" for="ar-nn2">{{t "Alle"}}</label><input id="ar-nn2" name="cycle_count" class="form-input" inputmode="decimal" size="4" value="1"></div>
+    <div class="form-group"><label class="form-label" for="ar-ne">{{t "Einheit (Zeit)"}}</label><select id="ar-ne" name="cycle_unit" class="form-input">
+      <option value="day">{{t "Tage"}}</option><option value="week">{{t "Wochen"}}</option><option value="month" selected>{{t "Monate"}}</option><option value="year">{{t "Jahre"}}</option></select></div>
+    <div class="form-group"><label class="form-label" for="ar-nr">{{t "Pflicht"}}</label><select id="ar-nr" name="required" class="form-input">
+      <option value="0">{{t "nein"}}</option><option value="1">{{t "ja"}}</option></select></div>
     <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Anlegen"}}</button>
   </form>
 </details>

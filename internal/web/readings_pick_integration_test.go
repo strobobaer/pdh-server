@@ -95,6 +95,21 @@ func TestReadingPickAndCreateAtAsset(t *testing.T) {
 	if e.count(`SELECT count(*) FROM field_defs f JOIN field_measures m ON m.field_id = f.id WHERE f.name = 'Öldruck' AND m.opt_in AND f.id = $1::uuid`, oil) != 1 {
 		t.Error("Messwert doppelt angelegt")
 	}
+	// Zeitabstand und Pflicht beim Anlegen
+	if c := call(editor, "/infrastructure/"+e.asset+"/measures-new", "/infrastructure/{id}/measures-new", e.h.InfraMeasureNewWeb,
+		url.Values{"name": {"Ölstand"}, "type": {"number"}, "cycle_type": {"time"}, "cycle_count": {"3"}, "cycle_unit": {"week"}, "required": {"1"}}); c != http.StatusOK {
+		t.Fatalf("Anlegen mit Zeitabstand: %d", c)
+	}
+	if e.count(`SELECT count(*) FROM field_defs f JOIN field_measures m ON m.field_id = f.id
+		WHERE f.name = 'Ölstand' AND m.cycle_type = 'time' AND m.cycle_unit = 'week' AND m.cycle_count = 3 AND m.required`) != 1 {
+		t.Error("Zeitabstand oder Pflicht nicht gespeichert")
+	}
+	// Zeitabstand ohne Zahl: abgelehnt, nichts angelegt
+	call(editor, "/infrastructure/"+e.asset+"/measures-new", "/infrastructure/{id}/measures-new", e.h.InfraMeasureNewWeb,
+		url.Values{"name": {"OhneZahl"}, "cycle_type": {"time"}, "cycle_count": {"0"}, "cycle_unit": {"day"}})
+	if names(e.asset)["OhneZahl"] {
+		t.Error("Messwert mit Zeitabstand 0 angelegt")
+	}
 	// ungültige Grenzen werden abgelehnt, ohne etwas anzulegen
 	call(editor, "/infrastructure/"+e.asset+"/measures-new", "/infrastructure/{id}/measures-new", e.h.InfraMeasureNewWeb, url.Values{"name": {"Falsch"}, "min": {"5"}, "max": {"1"}})
 	if names(e.asset)["Falsch"] {

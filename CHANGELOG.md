@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.232] – 2026-12-17
+
+### Neu
+- Beim Hinzufügen eines Messwerts an der Anlage lässt sich jetzt gleich festlegen, wie oft gemessen wird (bei jeder Wartung, im Zeitabstand oder nur bei Ereignis) und ob die Eingabe Pflicht ist. Das gilt für „Neuer Messwert“ und für „Aufnehmen“ eines vorhandenen Feldes.
+
 ## [0.82.231] – 2026-12-17
 
 ### Neu
