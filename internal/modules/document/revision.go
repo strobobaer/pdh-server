@@ -1,0 +1,228 @@
+package document
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// lockDoc sperrt die Dokumentzeile; alle Änderungen an den Revisionen laufen unter dieser Sperre.
+func lockDoc(ctx context.Context, tx pgx.Tx, docID string) (kind string, err error) {
+	err = tx.QueryRow(ctx, `SELECT kind FROM documents WHERE id = $1::uuid FOR UPDATE`, docID).Scan(&kind)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return kind, err
+}
+
+// lockRev sperrt Dokument und Revision (in dieser Reihenfolge) und liest die Revision.
+func (s Store) lockRev(ctx context.Context, tx pgx.Tx, revID string) (*Revision, string, error) {
+	var docID string
+	if err := tx.QueryRow(ctx, `SELECT document_id::text FROM document_revisions WHERE id = $1::uuid`, revID).Scan(&docID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, "", ErrNotFound
+		}
+		return nil, "", err
+	}
+	kind, err := lockDoc(ctx, tx, docID)
+	if err != nil {
+		return nil, "", err
+	}
+	r, err := scanRev(tx.QueryRow(ctx, `SELECT `+revCols+` FROM document_revisions r WHERE r.id = $1::uuid FOR UPDATE`, revID))
+	return r, kind, err
+}
+
+// NewRevision legt aus der freigegebenen Revision einen neuen Entwurf an (Pflichtvermerk).
+func (s Store) NewRevision(ctx context.Context, tx pgx.Tx, docID, note string, a Actor) (*Revision, error) {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return nil, ErrNoteNeeded
+	}
+	if _, err := lockDoc(ctx, tx, docID); err != nil {
+		return nil, err
+	}
+	var open int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM document_revisions WHERE document_id = $1::uuid AND state IN ('draft', 'review')`, docID).Scan(&open); err != nil {
+		return nil, err
+	}
+	if open > 0 {
+		return nil, ErrOpenRevision
+	}
+	var def []byte
+	if err := tx.QueryRow(ctx, `SELECT r.definition FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
+		WHERE d.id = $1::uuid`, docID).Scan(&def); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNoRelease
+		}
+		return nil, err
+	}
+	d, err := Decode(def)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := marshalDef(d)
+	if err != nil {
+		return nil, err
+	}
+	var id string
+	if err := tx.QueryRow(ctx, `INSERT INTO document_revisions (document_id, rev, state, definition, change_note, created_by, created_name)
+		VALUES ($1::uuid, (SELECT max(rev) + 1 FROM document_revisions WHERE document_id = $1::uuid), 'draft', $2::jsonb, $3, $4::uuid, $5)
+		RETURNING id::text`, docID, raw, note, a.id(), a.name()).Scan(&id); err != nil {
+		return nil, err
+	}
+	return s.RevisionByID(ctx, tx, id)
+}
+
+// SaveDraft speichert Definition und Vermerk eines Entwurfs, aber nur den, der mit editedAt
+// gelesen wurde (leer = noch nie bearbeitet) – sonst ErrStale.
+func (s Store) SaveDraft(ctx context.Context, tx pgx.Tx, revID string, def Definition, note string, editedAt *time.Time, a Actor) error {
+	raw, err := marshalDef(def)
+	if err != nil {
+		return err
+	}
+	r, _, err := s.lockRev(ctx, tx, revID)
+	if err != nil {
+		return err
+	}
+	if r.State != StateDraft {
+		return ErrNotDraft
+	}
+	if (r.EditedAt == nil) != (editedAt == nil) || (editedAt != nil && !r.EditedAt.Equal(*editedAt)) {
+		return ErrStale
+	}
+	if r.Rev > 1 && strings.TrimSpace(note) == "" {
+		return ErrNoteNeeded
+	}
+	_, err = tx.Exec(ctx, `UPDATE document_revisions SET definition = $2::jsonb, change_note = $3, edited_by = $4::uuid, edited_name = $5,
+		edited_at = clock_timestamp() WHERE id = $1::uuid`, revID, raw, strings.TrimSpace(note), a.id(), a.name())
+	return err
+}
+
+// Submit gibt einen Entwurf zur Prüfung: prüft die Definition und friert den Fingerabdruck ein.
+func (s Store) Submit(ctx context.Context, tx pgx.Tx, revID string, a Actor) ([]Problem, error) {
+	r, kind, err := s.lockRev(ctx, tx, revID)
+	if err != nil {
+		return nil, err
+	}
+	if r.State != StateDraft {
+		return nil, ErrNotDraft
+	}
+	if p := Validate(Kind(kind), r.Def); len(p) > 0 {
+		return p, nil
+	}
+	fp, err := Fingerprint(r.Def)
+	if err != nil {
+		return nil, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE document_revisions SET state = 'review', fingerprint = $2, submitted_by = $3::uuid, submitted_name = $4,
+		submitted_at = now(), reviewed_by = NULL, reviewed_name = NULL, reviewed_at = NULL, return_note = NULL WHERE id = $1::uuid`,
+		revID, fp, a.id(), a.name())
+	return nil, err
+}
+
+// Return gibt eine Revision in Prüfung mit Grund an den Bearbeiter zurück.
+func (s Store) Return(ctx context.Context, tx pgx.Tx, revID, note string, a Actor) error {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return ErrNoteNeeded
+	}
+	r, _, err := s.lockRev(ctx, tx, revID)
+	if err != nil {
+		return err
+	}
+	if r.State != StateReview {
+		return ErrNotReview
+	}
+	_, err = tx.Exec(ctx, `UPDATE document_revisions SET state = 'draft', return_note = $2, fingerprint = NULL,
+		submitted_by = NULL, submitted_name = NULL, submitted_at = NULL, reviewed_by = NULL, reviewed_name = NULL, reviewed_at = NULL
+		WHERE id = $1::uuid`, revID, a.name()+": "+note)
+	return err
+}
+
+// MarkReviewed vermerkt, wer die Revision in Prüfung geprüft hat (freiwillig vor der Freigabe).
+func (s Store) MarkReviewed(ctx context.Context, tx pgx.Tx, revID string, a Actor) error {
+	r, _, err := s.lockRev(ctx, tx, revID)
+	if err != nil {
+		return err
+	}
+	if r.State != StateReview {
+		return ErrNotReview
+	}
+	_, err = tx.Exec(ctx, `UPDATE document_revisions SET reviewed_by = $2::uuid, reviewed_name = $3, reviewed_at = now() WHERE id = $1::uuid`,
+		revID, a.id(), a.name())
+	return err
+}
+
+// Release gibt eine Revision in Prüfung frei und ersetzt die bisherige freigegebene. Genau eine
+// Freigabe gewinnt: Die Dokumentzeile ist gesperrt, die zweite sieht „nicht in Prüfung“.
+func (s Store) Release(ctx context.Context, tx pgx.Tx, revID string, a Actor, self bool, validFrom time.Time) error {
+	r, _, err := s.lockRev(ctx, tx, revID)
+	if err != nil {
+		return err
+	}
+	if r.State != StateReview {
+		return ErrNotReview
+	}
+	fp, err := Fingerprint(r.Def)
+	if err != nil {
+		return err
+	}
+	if fp != r.Fingerprint {
+		return ErrFingerprint
+	}
+	if _, err := tx.Exec(ctx, `UPDATE document_revisions SET state = 'superseded', superseded_at = now(), superseded_by_rev = $2
+		WHERE document_id = $1::uuid AND state = 'released'`, r.DocumentID, r.Rev); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE document_revisions SET state = 'released', released_by = $2::uuid, released_name = $3, released_at = now(),
+		self_released = $4, valid_from = $5::date,
+		reviewed_by = COALESCE(reviewed_by, $2::uuid), reviewed_name = COALESCE(reviewed_name, $3), reviewed_at = COALESCE(reviewed_at, now())
+		WHERE id = $1::uuid`, revID, a.id(), a.name(), self, validFrom.Format("2006-01-02")); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE documents SET current_revision_id = $2::uuid, updated_at = now() WHERE id = $1::uuid`, r.DocumentID, revID)
+	return err
+}
+
+// DeleteDraft löscht einen Entwurf (nicht Revision 1 eines Dokuments mit freigegebener Revision).
+func (s Store) DeleteDraft(ctx context.Context, tx pgx.Tx, revID string) error {
+	r, _, err := s.lockRev(ctx, tx, revID)
+	if err != nil {
+		return err
+	}
+	if r.State != StateDraft {
+		return ErrNotDraft
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM document_revisions WHERE id = $1::uuid`, revID)
+	return err
+}
+
+// HistoryEntry: eine Zeile der Änderungshistorie.
+type HistoryEntry struct {
+	Rev    int
+	At     time.Time
+	Author string
+	Note   string
+}
+
+// History: freigegebene und ersetzte Revisionen bis einschließlich uptoRev (0 = alle), älteste zuerst.
+func (s Store) History(ctx context.Context, q Q, docID string, uptoRev int) ([]HistoryEntry, error) {
+	rows, err := q.Query(ctx, `SELECT rev, released_at, released_name, change_note FROM document_revisions
+		WHERE document_id = $1::uuid AND state IN ('released', 'superseded') AND ($2 = 0 OR rev <= $2) ORDER BY rev`, docID, uptoRev)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []HistoryEntry
+	for rows.Next() {
+		var h HistoryEntry
+		if err := rows.Scan(&h.Rev, &h.At, &h.Author, &h.Note); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
