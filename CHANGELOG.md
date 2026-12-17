@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.230] – 2026-12-17
+
+### Behoben
+- Ein Stillstand, der aus einer Störmeldung des Fremdsystems entstanden ist, endet jetzt mit der Störung: Wird die Störung erledigt, endet auch der laufende Stillstand dazu. Bisher blieb er auf „läuft“ stehen, wenn das Fremdsystem kein Stillstandsende lieferte. Schon hängende Stillstände erledigter Störungen werden beim Update beendet.
+
 ## [0.82.229] – 2026-12-17
 
 ### Behoben

@@ -7,6 +7,51 @@ import (
 	"time"
 )
 
+// Ein Stillstand aus dem Abgleich endet mit der Störung (Migration 391): Liefert das Fremdsystem
+// kein Ende, bleibt er nicht auf „läuft“ stehen, wenn die Störung erledigt wird.
+func TestFaultDowntimeEndsWithFault(t *testing.T) {
+	info := fakeMeldungenInfo(true)
+	info.Columns = append(info.Columns,
+		Column{Name: "AnlageNr", Type: "int", Nullable: true},
+		Column{Name: "Beginn", Type: "datetimeoffset", Nullable: true})
+	maps := []FieldMap{
+		{ForeignColumn: "Titel", PDHField: "title", Direction: DirIn, Position: 0},
+		{ForeignColumn: "Prio", PDHField: "severity", Direction: DirIn, Translate: stdTranslatePrio, Position: 1},
+		{ForeignColumn: "AnlageNr", PDHField: "infrastructure_id", Direction: DirIn, Position: 2},
+		{ForeignColumn: "Beginn", PDHField: "downtime_start", Direction: DirIn, Position: 3},
+	}
+	f := newInFix(t, fixOpt{target: RefFault, info: info, maps: maps})
+	ctx := context.Background()
+	pool := f.sf.pool
+	var infra string
+	must(t, pool.QueryRow(ctx, `INSERT INTO infrastructure (name, type) VALUES ($1, 'plant') RETURNING id::text`, "Stillstand Ende "+f.tag).Scan(&infra))
+	t.Cleanup(func() {
+		c := context.Background()
+		_, _ = pool.Exec(c, `DELETE FROM downtimes WHERE infrastructure_id = $1::uuid`, infra)
+		cleanupProfileRecords(f.sf, f.p.ID)
+		_, _ = pool.Exec(c, `DELETE FROM infrastructure WHERE id = $1::uuid`, infra)
+	})
+	must(t, f.s.SetMapEntry(ctx, f.p.ID, KindAsset, "7", infra))
+	begin := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Second)
+	f.ff.put(map[string]any{"Nr": int64(1), "Titel": "Läuft " + f.tag, "Prio": "hoch", "Zustand": "offen",
+		"AnlageNr": int64(7), "Beginn": begin})
+	if r := f.run(RunOptions{}); r.New != 1 || r.Failed != 0 {
+		t.Fatalf("Lauf: %+v", r)
+	}
+	id, _, _, _, _ := f.rec(k(1))
+	open := func() int {
+		return f.count(`SELECT count(*) FROM downtimes WHERE fault_id = $1 AND ended_at IS NULL`, id)
+	}
+	if open() != 1 {
+		t.Fatalf("der Stillstand sollte laufen")
+	}
+	_, err := pool.Exec(ctx, `UPDATE faults SET status = 'resolved', resolved_at = now() WHERE id = $1::uuid`, id)
+	must(t, err)
+	if open() != 0 {
+		t.Errorf("der Stillstand läuft weiter, obwohl die Störung erledigt ist")
+	}
+}
+
 // Stillstand aus dem Abgleich (Entwurf 3.5, 0.82.81): Beginn und Ende der
 // Fremdzeile landen als Eintrag in downtimes an der Anlage der Störmeldung,
 // mit Grund aus der Zuordnungsliste; Änderungen werden nachgeführt, nie doppelt.
