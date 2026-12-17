@@ -1,7 +1,8 @@
 -- 393_host_terminal.up.sql
 -- Terminal zum Linux-Host (Entwurf 2026-12-17-host-terminal, 0.82.233): Ein Administrator öffnet im
--- Bereich „Dienste“ eine Shell auf dem Server, auf dem er angemeldet ist (als Dienstbenutzer des PDH,
--- sudo wie am Host eingerichtet). Das ist Hostzugriff: das Recht gilt nur überall, bekommt per Migration
+-- Bereich „Dienste“ eine Shell auf dem Server, auf dem er angemeldet ist (als Dienstbenutzer des PDH).
+-- Das entspricht root auf diesem Server, unabhängig von sudo: der Dienstbenutzer kann das PDH, seine
+-- Einstellungsdatei und damit den Update-Agenten (root) steuern. Das Recht gilt nur überall, bekommt per Migration
 -- nur die Rolle Administrator und ist NICHT im Bereichsadministrator „services.admin“ enthalten
 -- (Ausnahme in rbac.AreaAdminKey).
 --
@@ -9,7 +10,7 @@
 -- Aufbewahrung 365 Tage (aufgeräumt beim Öffnen jeder neuen Sitzung, host_terminal.go).
 
 INSERT INTO permissions (key, label, category) VALUES
-    ('services.terminal', 'Terminal zum Linux-Host öffnen (Administrator; nur überall, nicht im Bereichsadministrator „Dienste“ enthalten)', 'Dienste')
+    ('services.terminal', 'Terminal zum Linux-Host öffnen (entspricht root auf diesem Server, unabhängig von sudo; nur überall, nicht im Bereichsadministrator „Dienste“ enthalten)', 'Dienste')
 ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO role_permissions (role_id, permission_id)

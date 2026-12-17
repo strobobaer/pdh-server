@@ -403,10 +403,10 @@ func newFakeTermAgent(t *testing.T) *fakeTermAgent {
 	up := websocket.Upgrader{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/terminal/open", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Person string }
+		var in struct{ Person, Name string }
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		a.mu.Lock()
-		a.person, a.token = in.Person, r.Header.Get("Authorization")
+		a.person, a.token = in.Person+"|"+in.Name, r.Header.Get("Authorization")
 		code, body := a.openCode, a.openBody
 		a.mu.Unlock()
 		w.WriteHeader(code)
@@ -564,7 +564,7 @@ func TestHostTermBridgeAndRevoke(t *testing.T) {
 	_ = ws.WriteMessage(websocket.BinaryMessage, []byte("x"))
 	_, _, _ = ws.ReadMessage() // „echo:x“ – danach sind die Steuerungen sicher angekommen
 	person, resizes, _, streamHdr := agent.snapshot()
-	if person != "u-1" {
+	if person != "u-1|Ada" { // Kennung und Name fürs Journal des Agenten (W3)
 		t.Fatalf("Person beim Agenten: %q", person)
 	}
 	if len(resizes) != 1 || resizes[0] != `{"cols":100,"rows":30,"type":"resize"}` {

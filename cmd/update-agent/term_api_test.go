@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -514,7 +515,7 @@ func TestTermSystemdArgs(t *testing.T) {
 	joined := strings.Join(args, "\x00")
 	for _, want := range []string{"--pty", "--quiet", "--collect", "--unit=pdh-hostterm-0123456789abcdef0123456789abcdef",
 		"User=michael", "WorkingDirectory=~", "RuntimeMaxSec=28800", "SendSIGHUP=yes",
-		"--setenv=TERM=xterm-256color", "--setenv=LANG=de_DE.UTF-8"} {
+		"--setenv=TERM=xterm-256color", "--setenv=LANG=de_DE.UTF-8", "TasksMax=1024", "--setenv=HISTFILE=/dev/null"} {
 		if !strings.Contains("\x00"+joined+"\x00", "\x00"+want+"\x00") {
 			t.Errorf("fehlt %q in %q", want, args)
 		}
@@ -532,6 +533,41 @@ func TestTermSystemdArgs(t *testing.T) {
 	bad.ID = "../../x"
 	if termSystemdArgs(bad, "C.UTF-8") != nil {
 		t.Error("ungültige Kennung weitergereicht")
+	}
+}
+
+// W3: Wer die Shell öffnet, steht mit Kennung und Namen im Journal des Agenten; der Name kann keine Zeilen einschieben.
+func TestTermOpenLogsPerson(t *testing.T) {
+	var buf bytes.Buffer
+	var mu sync.Mutex
+	log.SetOutput(writerFunc(func(p []byte) (int, error) { mu.Lock(); defer mu.Unlock(); return buf.Write(p) }))
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	e := newTermTestEnv(t)
+	body, _ := json.Marshal(map[string]any{"person": "0195f3a2-1111-7aaa-8bbb-123456789abc", "name": "Ada Lovelace\nterminal: gefälscht", "cols": 80, "rows": 24})
+	req, _ := http.NewRequest(http.MethodPost, e.srv.URL+"/v1/terminal/open", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+e.a.token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusCreated {
+		t.Fatalf("öffnen: %d", res.StatusCode)
+	}
+	mu.Lock()
+	out := buf.String()
+	mu.Unlock()
+	if !strings.Contains(out, "für person 0195f3a2-1111-7aaa-8bbb-123456789abc (Ada Lovelace terminal: gefälscht)") {
+		t.Fatalf("Journal ohne Person: %q", out)
+	}
+	if strings.Count(out, "\n") != 1 {
+		t.Fatalf("Name schiebt Zeilen ein: %q", out)
+	}
+	if got := termLogName(strings.Repeat("x", 200)); len([]rune(got)) != 81 {
+		t.Errorf("Name nicht gekürzt: %d", len([]rune(got)))
+	}
+	if termLogName("\x1b\x07") != "ohne Namen" {
+		t.Error("nur Steuerzeichen")
 	}
 }
 

@@ -135,6 +135,14 @@ func (h *Handler) hostTermDenied(r *http.Request) (int, string) {
 }
 
 // hostTermServer: Name dieses Servers (Anzeige und Protokoll).
+// hostTermDisplayName: Name der Person fürs Journal des Agenten (dort gekürzt und von Steuerzeichen befreit).
+func hostTermDisplayName(u *users.User) string {
+	if n := strings.TrimSpace(u.FirstName + " " + u.LastName); n != "" {
+		return n
+	}
+	return u.Username
+}
+
 func hostTermServer() string {
 	n, err := os.Hostname()
 	if err != nil || n == "" {
@@ -539,7 +547,7 @@ func (h *Handler) HostTerminalWS(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
 	defer cancel()
 	octx, ocancel := context.WithTimeout(ctx, 20*time.Second)
-	code, data, err := h.agentRaw(octx, http.MethodPost, "/v1/terminal/open", map[string]any{"person": u.ID, "cols": cols, "rows": rows})
+	code, data, err := h.agentRaw(octx, http.MethodPost, "/v1/terminal/open", map[string]any{"person": u.ID, "name": hostTermDisplayName(u), "cols": cols, "rows": rows})
 	ocancel()
 	var opened struct {
 		ID, User, Error, Reason string

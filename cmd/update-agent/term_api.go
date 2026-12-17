@@ -32,6 +32,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/gorilla/websocket"
 )
@@ -40,6 +41,7 @@ const (
 	termMaxSessions = 4                // höchstens so viele Shells gleichzeitig auf diesem Server
 	termIdle        = 15 * time.Minute // ohne Eingabe endet die Sitzung
 	termMaxLife     = 8 * time.Hour    // Höchstdauer je Sitzung (auch als RuntimeMaxSec der Einheit)
+	termTasksMax    = 1024             // höchstens so viele Prozesse/Threads je Sitzung (TasksMax der Einheit)
 	termAttachWait  = 10 * time.Second // so lange wartet eine geöffnete Shell auf ihre Verbindung
 	termKillGrace   = 10 * time.Second // nach SIGHUP so lange, dann hart beenden
 	termReadLimit   = 64 << 10         // größte Nachricht vom PDH (Eingabe, Einfügen)
@@ -196,10 +198,34 @@ func termSystemdArgs(s termSpec, lang string) []string {
 		"-p", "WorkingDirectory=~",
 		"-p", "RuntimeMaxSec=" + strconv.Itoa(int(termMaxLife/time.Second)),
 		"-p", "SendSIGHUP=yes",
+		"-p", "TasksMax=" + strconv.Itoa(termTasksMax), // Schutz vor Prozess-Bomben (K8)
 		"--setenv=TERM=xterm-256color",
 		"--setenv=LANG=" + lang,
+		"--setenv=HISTFILE=/dev/null", // kein Befehlsverlauf in ~/.bash_history des Dienstbenutzers (K5)
 		"/bin/bash", "--login",
 	}
+}
+
+// termLogName: Anzeigename fürs Journal – nur druckbare Zeichen, höchstens 80, keine Zeilenumbrüche (kein
+// Untermischen falscher Zeilen ins Journal).
+func termLogName(s string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range s {
+		if n >= 80 {
+			b.WriteString("…")
+			break
+		}
+		if !unicode.IsPrint(r) {
+			r = ' '
+		}
+		b.WriteRune(r)
+		n++
+	}
+	if out := strings.TrimSpace(b.String()); out != "" {
+		return out
+	}
+	return "ohne Namen"
 }
 
 func termNewID() string {
@@ -314,6 +340,7 @@ func (a *updateAgent) termStatusHandler(w http.ResponseWriter, r *http.Request) 
 func (a *updateAgent) termOpenHandler(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Person string `json:"person"`
+		Name   string `json:"name"` // Anzeigename der Person, nur fürs Journal (W3)
 		Cols   int    `json:"cols"`
 		Rows   int    `json:"rows"`
 	}
@@ -368,7 +395,8 @@ func (a *updateAgent) termOpenHandler(w http.ResponseWriter, r *http.Request) {
 	s.lastInput.Store(now.UnixNano())
 	a.term.sessions[s.id] = s
 	a.term.mu.Unlock()
-	log.Printf("terminal: sitzung %s geöffnet als %s", s.id, acc.Name)
+	// Wer die Shell geöffnet hat, steht auch im Journal des Agenten (W3) – unabhängig vom Protokoll in der Datenbank.
+	log.Printf("terminal: sitzung %s geöffnet als %s für person %s (%s)", s.id, acc.Name, in.Person, termLogName(in.Name))
 	go a.termWatch(s)
 	writeUpdateJSON(w, http.StatusCreated, map[string]string{"id": s.id, "user": acc.Name})
 }
