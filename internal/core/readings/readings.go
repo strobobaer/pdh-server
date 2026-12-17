@@ -33,6 +33,7 @@ const (
 	CycleEach    = "each"
 	CycleTime    = "time"
 	CycleCounter = "counter"
+	CycleEvent   = "event" // nur bei einem Ereignis (Tankung, Handeintrag, Datei): wird in der Wartung nicht abgefragt
 )
 
 // sameVisit: Zählerstände, die so kurz nach einem Wert erfasst wurden, gehören zum selben Besuch.
@@ -112,8 +113,10 @@ func (c Config) Choices() []string {
 // CycleLabel: Zyklus in Worten.
 func (c Config) CycleLabel() string {
 	switch c.CycleType {
+	case CycleEvent:
+		return "Nur bei Ereignis"
 	case CycleTime:
-		one := map[string]string{"day": "Täglich", "week": "Wöchentlich", "month": "Monatlich", "year": "Jährlich"}[c.CycleUnit]
+		one :=map[string]string{"day": "Täglich", "week": "Wöchentlich", "month": "Monatlich", "year": "Jährlich"}[c.CycleUnit]
 		if c.CycleCount == 1 {
 			return one
 		}
@@ -426,8 +429,7 @@ func NextDay(c Config, last time.Time) time.Time {
 
 // Due: Ist die Messgröße zum Tag at fällig? last ist der jüngste Wert (nil = noch keiner).
 func Due(ctx context.Context, q Querier, c Config, last *Reading, at time.Time) (bool, error) {
-	// Verbrauch (z. B. Tankung) ist ein Ereignis, keine Routineablesung: bei jeder Wartung fragt er nicht ab.
-	if c.Kind == KindConsumption && c.CycleType == CycleEach {
+	if c.CycleType == CycleEvent { // nur bei einem Ereignis (z. B. Tankung): nie in der Wartung abfragen
 		return false, nil
 	}
 	if last == nil {

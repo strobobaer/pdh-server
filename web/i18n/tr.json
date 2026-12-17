@@ -4893,5 +4893,7 @@
  "Ein Leitstand ohne Abteilung gilt für alle – dafür brauchst du „Leitstand verwalten“ überall. Bitte eine Abteilung wählen.": "Departmansız bir kontrol panosu herkes için geçerlidir – bunun için her yerde „Kontrol panolarını yönet“ yetkisi gerekir. Lütfen bir departman seç.",
  "Für diese Abteilung darfst du keinen Leitstand verwalten.": "Bu departman için kontrol panosu yönetemezsin.",
  "Ändern darf, wer „Leitstand verwalten“ in dessen Abteilung hat (ohne Abteilung: überall).": "Yalnızca departmanında „Kontrol panolarını yönet“ yetkisi olan değiştirebilir (departmansız: her yerde).",
- "Nur ansehen": "Yalnızca görüntüle"
+ "Nur ansehen": "Yalnızca görüntüle",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Değer yalnızca bir olayda girilir (ör. yakıt alma, dosya, elle giriş) ve bakımda hiç sorulmaz.",
+ "nur bei Ereignis (nicht in der Wartung)": "yalnızca olayda (bakımda değil)"
 }

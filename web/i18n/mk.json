@@ -4893,5 +4893,7 @@
  "Ein Leitstand ohne Abteilung gilt für alle – dafür brauchst du „Leitstand verwalten“ überall. Bitte eine Abteilung wählen.": "Контролна табла без оддел важи за сите – за тоа ти треба „Управување со контролни табли“ насекаде. Избери оддел.",
  "Für diese Abteilung darfst du keinen Leitstand verwalten.": "За овој оддел не смееш да управуваш со контролни табли.",
  "Ändern darf, wer „Leitstand verwalten“ in dessen Abteilung hat (ohne Abteilung: überall).": "Може да ја менува само кој има „Управување со контролни табли“ во нејзиниот оддел (без оддел: насекаде).",
- "Nur ansehen": "Само преглед"
+ "Nur ansehen": "Само преглед",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Вредноста се внесува само при настан (на пр. точење гориво, датотека, рачен внес) и никогаш не се бара при одржување.",
+ "nur bei Ereignis (nicht in der Wartung)": "само при настан (не при одржување)"
 }

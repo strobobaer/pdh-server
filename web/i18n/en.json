@@ -4893,5 +4893,7 @@
  "Ein Leitstand ohne Abteilung gilt für alle – dafür brauchst du „Leitstand verwalten“ überall. Bitte eine Abteilung wählen.": "A control board without a department applies to everyone – that needs “Manage control boards” everywhere. Please choose a department.",
  "Für diese Abteilung darfst du keinen Leitstand verwalten.": "You may not manage control boards for this department.",
  "Ändern darf, wer „Leitstand verwalten“ in dessen Abteilung hat (ohne Abteilung: überall).": "Only people with “Manage control boards” in its department may change it (without a department: everywhere).",
- "Nur ansehen": "View only"
+ "Nur ansehen": "View only",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "The value is only entered on an event (e.g. refuelling, file, manual entry) and never asked for in maintenance.",
+ "nur bei Ereignis (nicht in der Wartung)": "only on an event (not in maintenance)"
 }

@@ -4893,5 +4893,7 @@
  "Ein Leitstand ohne Abteilung gilt für alle – dafür brauchst du „Leitstand verwalten“ überall. Bitte eine Abteilung wählen.": "Un panou de control fără departament este valabil pentru toți – pentru asta aveți nevoie de „Gestionare panouri de control” peste tot. Alegeți un departament.",
  "Für diese Abteilung darfst du keinen Leitstand verwalten.": "Nu aveți voie să gestionați panouri de control pentru acest departament.",
  "Ändern darf, wer „Leitstand verwalten“ in dessen Abteilung hat (ohne Abteilung: überall).": "Poate fi modificat doar de cine are „Gestionare panouri de control” în departamentul lui (fără departament: peste tot).",
- "Nur ansehen": "Doar vizualizare"
+ "Nur ansehen": "Doar vizualizare",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Valoarea se introduce doar la un eveniment (de ex. alimentare, fișier, introducere manuală) și nu se cere niciodată la întreținere.",
+ "nur bei Ereignis (nicht in der Wartung)": "doar la eveniment (nu la întreținere)"
 }
