@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.243] – 2026-12-17
+
+### Sicherheit
+
+- Ein Versand-Trigger an Adressen außerhalb der Benutzerliste verlangt „Formulare freigeben“ – beim Speichern und bei jedem Lauf. Fehlt das Recht dem Besitzer der Regel, wird nichts gesendet und die Regel ruht mit Grund.
+- Die Freigabe eines Dokuments verlangt die Prüfsumme der gesehenen Revision; ohne sie wird nicht freigegeben.
+- Ein Einzelverbot von „Protokolle versenden“ verbietet „Formulare freigeben“ auch dann, wenn zugleich „Protokolle freigeben“ einzeln erlaubt war (Verbot gewinnt).
+
+### Behoben
+
+- Lässt sich der Dokumentkopf (Dok.-Nr., Historie) nicht lesen, wird das Protokoll nicht ohne ISO-Kopf erzeugt oder eingefroren, sondern die Aktion bricht mit Fehler ab.
+
 ## [0.82.242] – 2026-12-17
 
 ### Sicherheit

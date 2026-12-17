@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -66,7 +68,8 @@ func TestProtocolDocStampISOHeaderIntegration(t *testing.T) {
 	if p.DocumentID == "" {
 		t.Fatal("Protokoll ohne Dokument")
 	}
-	st := e.h.protoStamp(e.ctx, p)
+	st, err := e.h.protoStamp(e.ctx, p)
+	e.must(err)
 	if st.Doc == nil || !strings.HasPrefix(st.Doc.Number, "FB-") || st.Doc.Revision != p.DocumentRevision {
 		t.Fatalf("Stempel ohne Dokumentangaben: %+v", st.Doc)
 	}
@@ -100,5 +103,35 @@ func TestProtocolExternalSendNeedsReleaseIntegration(t *testing.T) {
 	var refusal protoRefusal
 	if !errors.As(err, &refusal) || !strings.Contains(string(refusal), "außerhalb der Benutzerliste") {
 		t.Errorf("externer Versand ohne Freigaberecht: %v", err)
+	}
+}
+
+// Ein Versand-Trigger an Adressen außerhalb der Benutzerliste verlangt „Formulare freigeben“ – beim Speichern
+// und beim Ausführen (Besitzer der Regel).
+func TestProtocolTriggerExternalNeedsReleaseIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	boss := e.person("tx_boss", "", permFormsView, permFormsCreate, permFormsRelease, permFormsAdmin, "maintenance.view")
+	clerk := e.person("tx_clerk", "", permFormsView, permFormsCreate, permFormsAdmin, "maintenance.view")
+	// Bereichsadministrator schließt „freigeben“ ein; ein Einzelverbot nimmt es wieder
+	e.grant(clerk, permFormsRelease, "", false)
+	e.warm()
+	e.setting(settingProtoAutoMaint, "1")
+	e.h.StartDocuments(e.ctx)
+	ziel := "tx" + e.sfx + "@firma.de"
+	form := url.Values{"name": {"Extern " + e.sfx}, "active": {"1"}, "event": {eventReleased}, "addresses": {ziel}}
+	if code := e.trigger(clerk, form); code == http.StatusSeeOther {
+		t.Error("externer Versand-Trigger ohne Freigaberecht gespeichert")
+	}
+	if n := e.count(`SELECT count(*) FROM protocol_triggers WHERE name = $1`, "Extern "+e.sfx); n != 0 {
+		t.Fatalf("Regel trotz Ablehnung gespeichert: %d", n)
+	}
+	e.quiet()
+	// vorhandene Regel, deren Besitzer das Recht nicht (mehr) hat: nichts wird gesendet
+	e.exec(`INSERT INTO protocol_triggers (name, active, event, action, kind, recipient_users, recipient_emails, created_by)
+		VALUES ($1, true, $2, $3, '', '{}'::uuid[], $4, $5::uuid)`, "Alt "+e.sfx, eventReleased, actionSend, []string{ziel}, clerk)
+	e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	if n := e.mailsTo(ziel); n != 0 {
+		t.Fatalf("Trigger ohne Freigaberecht des Besitzers sendete %d Mails", n)
 	}
 }

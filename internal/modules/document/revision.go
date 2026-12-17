@@ -163,13 +163,17 @@ func (s Store) MarkReviewed(ctx context.Context, tx pgx.Tx, revID string, a Acto
 // Release gibt eine Revision in Prüfung frei und ersetzt die bisherige freigegebene. Genau eine
 // Freigabe gewinnt: Die Dokumentzeile ist gesperrt, die zweite sieht „nicht in Prüfung“.
 func (s Store) Release(ctx context.Context, tx pgx.Tx, revID string, a Actor, self bool, validFrom time.Time) error {
-	return s.ReleaseChecked(ctx, tx, revID, a, "", validFrom, func(*Revision) (bool, error) { return self, nil })
+	return s.release(ctx, tx, revID, a, "", false, validFrom, func(*Revision) (bool, error) { return self, nil })
 }
 
-// ReleaseChecked gibt unter der Zeilensperre frei. expectFP (leer = nicht prüfen) ist die Prüfsumme, die die
+// ReleaseChecked gibt unter der Zeilensperre frei. expectFP (Pflicht; leer gilt als veraltet) ist die Prüfsumme, die die
 // freigebende Person gesehen hat; weicht sie ab, gilt ErrStale. decide wertet Recht und Vier-Augen-Prinzip
 // mit der gesperrt gelesenen Revision aus und liefert, ob es eine Selbstfreigabe ist.
 func (s Store) ReleaseChecked(ctx context.Context, tx pgx.Tx, revID string, a Actor, expectFP string, validFrom time.Time, decide func(*Revision) (bool, error)) error {
+	return s.release(ctx, tx, revID, a, expectFP, true, validFrom, decide)
+}
+
+func (s Store) release(ctx context.Context, tx pgx.Tx, revID string, a Actor, expectFP string, needFP bool, validFrom time.Time, decide func(*Revision) (bool, error)) error {
 	r, _, err := s.lockRev(ctx, tx, revID)
 	if err != nil {
 		return err
@@ -177,7 +181,7 @@ func (s Store) ReleaseChecked(ctx context.Context, tx pgx.Tx, revID string, a Ac
 	if r.State != StateReview {
 		return ErrNotReview
 	}
-	if expectFP != "" && expectFP != r.Fingerprint {
+	if (needFP || expectFP != "") && expectFP != r.Fingerprint {
 		return ErrStale
 	}
 	self, err := decide(r)

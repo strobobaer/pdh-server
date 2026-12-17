@@ -103,7 +103,13 @@ func TestDocumentPagesAndFourEyesIntegration(t *testing.T) {
 	if rec := do(other, "POST", "/documents/"+doc.ID+"/revisions/1/return", url.Values{}); rec.Code == http.StatusSeeOther {
 		t.Error("zurückgegeben ohne Grund")
 	}
-	if rec := do(other, "POST", "/documents/"+doc.ID+"/revisions/1/release", url.Values{}); rec.Code != http.StatusSeeOther {
+	// ohne Prüfsumme wird nicht freigegeben
+	if rec := do(other, "POST", "/documents/"+doc.ID+"/revisions/1/release", url.Values{}); rec.Code == http.StatusSeeOther {
+		t.Fatal("Freigabe ohne Prüfsumme (fp)")
+	}
+	r1, err := store.Revision(e.ctx, e.h.db, doc.ID, 1)
+	e.must(err)
+	if rec := do(other, "POST", "/documents/"+doc.ID+"/revisions/1/release", url.Values{"fp": {r1.Fingerprint}}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("Freigabe durch die zweite Person: %d %.300s", rec.Code, rec.Body.String())
 	}
 	cur, err := store.Get(e.ctx, e.h.db, doc.ID)
