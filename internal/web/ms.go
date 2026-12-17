@@ -304,6 +304,7 @@ func (h *Handler) MSListPage(w http.ResponseWriter, r *http.Request) {
 	d.Systems = h.msSystems(ctx, d.View == "systems" && d.CanManage)
 	uid := getUser(r).ID
 	editor := d.CanEdit || d.CanApprove
+	var treeDocs []msDocRow
 	rows, err := h.db.Query(ctx, msDocSelect+` ORDER BY s.sort_order, d.doc_no`, nullID(uid))
 	if err != nil {
 		d.Error = friendlyDBError(err)
@@ -335,33 +336,22 @@ func (h *Handler) MSListPage(w http.ResponseWriter, r *http.Request) {
 			if d.Type != "" && doc.Type != d.Type {
 				continue
 			}
+			if msViewKeeps(d.View, doc) {
+				treeDocs = append(treeDocs, doc) // Baum: Art und Ansicht wie die Liste, System und Suche nicht (ms_tree.go)
+			}
 			if d.System != "" && doc.SystemCode != d.System {
 				continue
 			}
 			if d.Query != "" && !strings.Contains(strings.ToLower(doc.No+" "+doc.Title+" "+doc.Owner), strings.ToLower(d.Query)) {
 				continue
 			}
-			keep := true
-			switch d.View {
-			case "read":
-				keep = doc.ReadPending
-			case "review":
-				keep = doc.Open == "review"
-			case "draft":
-				keep = doc.Open == "draft"
-			case "due":
-				keep = doc.ReviewDue
-			case "withdrawn":
-				keep = doc.Withdrawn
-			default:
-				keep = !doc.Withdrawn
-			}
-			if keep {
+			if msViewKeeps(d.View, doc) {
 				d.Docs = append(d.Docs, doc)
 			}
 		}
 		rows.Close()
 	}
+	h.attachMSFrame(r, &d.BaseData, &d, treeDocs, "") // nur neuer Rahmen (ms_tree.go)
 	h.render(w, "ms_list", d)
 }
 
@@ -562,6 +552,15 @@ func (h *Handler) MSDocPage(w http.ResponseWriter, r *http.Request) {
 			}
 			rows.Close()
 		}
+	}
+	if d.NewFrame { // Baum und Menüband (ms_tree.go): dieselbe Sicht wie die Liste
+		ld := MSListData{CanEdit: d.CanEdit, CanApprove: d.CanApprove, CanManage: h.canMSManage(r)} // Baum: alle Arten
+		var docs []msDocRow
+		if areaTreeWanted(r, &d.BaseData) {
+			ld.Systems = h.msSystems(ctx, false)
+			docs = h.msTreeDocs(ctx, uid, editor)
+		}
+		h.attachMSFrame(r, &d.BaseData, &ld, docs, doc.ID)
 	}
 	h.render(w, "ms_doc", d)
 }

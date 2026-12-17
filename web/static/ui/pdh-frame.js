@@ -310,6 +310,8 @@
   function showEl(id) {
     var el = id ? document.getElementById(id) : null;
     if (!el) return;
+    // Dialog (z. B. „Neues Dokument“, Paket 5b): modal öffnen statt nur einblenden
+    if (el.tagName === 'DIALOG') { if (!el.open && typeof el.showModal === 'function') el.showModal(); return; }
     if (el.style.display === 'none') el.style.display = 'block';
     el.hidden = false;
     try { el.scrollIntoView({ block: 'center' }); } catch (e) {}

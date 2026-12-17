@@ -204,6 +204,7 @@ type BaseData struct {
 	TimeRunning             *timeRunning // laufende Zeit – Taste „Zeit stoppen“ (page_actions.go)
 	LeitstandID             string       // angezeigter Leitstand auf /leitstand (leitstand_frame.go)
 	PlanTree                *treeView    // Baum der Personen/Teams (Zeitbuchungen, Anwesenheit; plan_tree.go)
+	Area                    *areaFrame   // übrige Bereiche (Paket 5b): Baum und Menüband, nur neuer Rahmen (area_frame.go)
 
 	// Bereichsrechte (area_rights.go): ausgeblendete Bereiche und die Menüeinträge, die nur dort stehen
 	areaOff, navOff map[string]bool
@@ -248,6 +249,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.People != nil && b.People.Tree != nil {
 		return b.People.Tree
+	}
+	if b.Area != nil && b.Area.Tree != nil {
+		return b.Area.Tree
 	}
 	return b.PlanTree
 }
@@ -6265,6 +6269,7 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	data.NetCandidates = h.itNetOpenCandidates(r.Context())
+	h.attachITFrame(r, &data.BaseData, itFrameIn{all: all, visible: visible, cats: cats, netOpen: data.NetCandidates}) // nur neuer Rahmen (it_tree.go)
 	h.render(w, "it", data)
 }
 
@@ -6388,6 +6393,14 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 			data.Net = h.itNetDetail(ctx, a, catByKey)
 		}
 		data.CanNetEdit = h.itNetCan(r, "it.edit", a.ID)
+	}
+	if data.NewFrame { // Baum und Menüband (it_tree.go): dieselbe Sicht wie die Liste
+		in := itFrameIn{cats: cats, asset: a}
+		if areaTreeWanted(r, &data.BaseData) {
+			in.visible = h.itVisibleIDs(r)
+			in.all, _ = h.it.List(ctx, "", "")
+		}
+		h.attachITFrame(r, &data.BaseData, in)
 	}
 	h.render(w, "it_detail", data)
 }

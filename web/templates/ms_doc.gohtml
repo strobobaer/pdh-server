@@ -3,10 +3,10 @@
 {{define "content"}}
 {{$d := .Doc}}
 <div class="rec-head">
-  <a class="btn btn-icon" href="/ms?type={{.DocTypeKey}}" title="Zur Liste"><i class="ti ti-arrow-left"></i></a>
+  {{if not .SideTree}}<a class="btn btn-icon" href="/ms?type={{.DocTypeKey}}" title="Zur Liste"><i class="ti ti-arrow-left"></i></a>{{end}}
   <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti {{$d.Icon}}" style="font-size:24px"></i></div>
   <div class="t">
-    <h1>{{$d.Title}}</h1>
+    {{if .SideTree}}<h2 class="wt-dtitle">{{$d.Title}}</h2>{{else}}<h1>{{$d.Title}}</h1>{{end}}
     <div class="sub"><span style="font-family:monospace">{{$d.No}}</span> · {{$d.TypeLabel}} · <span class="badge" style="background:{{css $d.SystemColor}};color:#fff">{{$d.SystemCode}}</span> {{$d.SystemName}}{{if $d.Owner}} · verantwortlich: {{$d.Owner}}{{end}}</div>
   </div>
   {{if $d.Withdrawn}}<span class="badge b-red" style="font-size:12px;padding:4px 12px">zurückgezogen</span>
