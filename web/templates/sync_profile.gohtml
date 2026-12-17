@@ -52,10 +52,10 @@
 
 <div class="sy-head">
   <div>
-    <div class="rec-sub" style="font-size:12px"><a href="/sync" style="color:var(--accent)"><i class="ti ti-arrow-left"></i> Abgleich</a> · Profil</div>
-    <h1><i class="ti ti-arrows-exchange"></i> {{$p.Name}}
+    {{if not .SideTree}}<div class="rec-sub" style="font-size:12px"><a href="/sync" style="color:var(--accent)"><i class="ti ti-arrow-left"></i> Abgleich</a> · Profil</div>{{end}}
+    {{if .SideTree}}<h2 class="wt-dtitle">{{else}}<h1>{{end}}<i class="ti ti-arrows-exchange"></i> {{$p.Name}}
       <span class="sy-state sy-state-{{.StateClass}}">{{.StateLabel}}</span>
-    </h1>
+    {{if .SideTree}}</h2>{{else}}</h1>{{end}}
     <div class="rec-sub" style="font-size:12px">{{if .ConnName}}{{.ConnName}}{{else}}<span style="color:var(--red)">Verbindung fehlt</span>{{end}}{{if $p.SourceTable}} · {{$p.SourceSchema}}.{{$p.SourceTable}}{{end}} → {{.TargetLabel}}{{if $p.StateNote}} · {{$p.StateNote}}{{end}}</div>
   </div>
   {{if or .CanDelete (and .CanEdit $p.SourceTable)}}

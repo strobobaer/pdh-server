@@ -3,14 +3,14 @@
 {{$d := .}}
 <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:14px;flex-wrap:wrap">
   <div style="flex:1;min-width:220px">
-    <h1 style="font-size:19px;font-weight:600">Schulungen &amp; Qualifikationen</h1>
+    {{if not .NewFrame}}<h1 style="font-size:19px;font-weight:600">Schulungen &amp; Qualifikationen</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:3px">
       {{if .CanManage}}{{len .Topics}} im Katalog · {{len .Rows}} Personen · {{len .OpenSessions}} offene Nachweise{{else}}Deine Schulungen und Nachweise{{end}}
     </p>
   </div>
   {{if and .CanManage .Topics}}
   <form method="post" action="/trainings/sessions" style="display:flex;gap:6px;align-items:center">
-    <select name="topic_id" class="form-input" style="width:auto" required aria-label="Schulung für neuen Nachweis">
+    <select name="topic_id" class="form-input" style="width:auto" required aria-label="Schulung für neuen Nachweis"{{if .NewFrame}} id="trn-new"{{end}}>
       <option value="">Schulung wählen…</option>
       {{range .Topics}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
     </select>
@@ -91,7 +91,7 @@
       </form>
     </div>
   {{end}}
-    <div class="card" style="margin:0">
+    <div class="card" style="margin:0"{{if $d.NewFrame}} id="trn-topic-new"{{end}}>
       <div class="card-title"><span><i class="ti ti-plus"></i> Neu im Katalog</span></div>
       {{template "training-topic-form" (dict "T" nil "D" $d)}}
     </div>

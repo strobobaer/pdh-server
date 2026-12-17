@@ -1,6 +1,6 @@
 {{template "base" .}}
 {{define "content"}}
-<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px">
+{{if not .NewFrame}}<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px">
   <div>
     <h1 style="font-size:19px;font-weight:600">IT-Infrastruktur</h1>
     <p style="font-size:12px;color:var(--muted);margin-top:3px">{{.Stats.total}} Assets · {{.Stats.active}} aktiv</p>
@@ -17,7 +17,7 @@
     )
   )}}
   </div>
-</div>
+</div>{{end}}
 
 <div class="stats" style="grid-template-columns:repeat(4,1fr);margin-bottom:18px">
   <div class="stat s-blue"><div class="stat-label">Gesamt</div><div class="stat-val">{{.Stats.total}}</div></div>
@@ -26,7 +26,7 @@
   <div class="stat s-blue"><div class="stat-label">Netzwerk</div><div class="stat-val">{{.Stats.network}}</div></div>
 </div>
 
-<div id="new-asset" style="display:none" class="card">
+{{if or (not .NewFrame) .CanNewAsset}}<div id="new-asset" style="display:none" class="card">
   <div class="card-title">Asset erfassen</div>
   <form hx-post="/it" hx-target="#asset-table tbody" hx-swap="afterbegin">
     <div class="grid2">
@@ -57,15 +57,15 @@
       )
     )}}
   </form>
-</div>
+</div>{{end}}
 
 <!-- Filter: Typ und „nur offline“ lassen sich kombinieren; „Alle“ setzt beides zurück -->
-<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+{{if not .SideTree}}<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
   {{if and (eq .Filter "") (eq .NetFilter "")}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" "Alle" "Href" "/it" "Class" "btn-primary")}}{{else}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" "Alle" "Href" "/it")}}{{end}}
   {{range $f := .Filters}}{{if eq $.Filter $f.Value}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" $f.Label "Href" ($.TypeURL $f.Value) "Class" "btn-primary")}}{{else}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" $f.Label "Href" ($.TypeURL $f.Value))}}{{end}}
   {{end}}
   {{if eq .NetFilter "offline"}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" "Nur offline" "Href" .OfflineURL "Class" "btn-primary")}}{{else}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" "Nur offline" "Href" .OfflineURL)}}{{end}}
-</div>
+</div>{{end}}
 
 <div class="card" style="padding:0">
   <table id="asset-table">
@@ -100,7 +100,7 @@
     </tbody>
   </table>
 </div>
-{{end}}
+{{if and .NewFrame .CanNewAsset}}<script>document.addEventListener('DOMContentLoaded',function(){if(new URLSearchParams(location.search).get('neu')==='1'&&window.pdhFrame)window.pdhFrame.run('show','new-asset');});</script>{{end}}{{end}}
 
 {{define "context-list"}}
 <div style="font-size:11px;color:var(--muted);margin-bottom:8px">Übersicht</div>

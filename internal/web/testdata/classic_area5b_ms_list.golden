@@ -1,0 +1,134 @@
+===== full =====
+
+<div class="rec-head">
+  <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti ti-certificate-2" style="font-size:26px"></i></div>
+  <div class="t">
+    <h1>Managementsysteme</h1>
+    <div class="sub">Gelenkte Dokumente – gültig ist immer die freigegebene Fassung</div>
+  </div>
+  <a class="btn btn-small" href="/ms?view=systems"><i class="ti ti-settings"></i> Systeme</a>
+  <button class="btn btn-primary" type="button" onclick="document.getElementById('ms-new').showModal()"><i class="ti ti-plus"></i> Neues Dokument</button>
+</div>
+
+<div class="rec-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
+<div class="rec-msg err"><i class="ti ti-alert-circle"></i> Fehler</div>
+
+<div class="kpis">
+  <a class="kpi" href="/ms?type=handbook"><div class="v" style="color:var(--green)">2</div><div class="l">gültige Dokumente</div></a>
+  <a class="kpi" href="/ms?type=handbook&view=read"><div class="v" style="color:var(--amber)">1</div><div class="l">von mir zu lesen</div></a>
+  
+  <a class="kpi" href="/ms?type=handbook&view=review"><div class="v">1</div><div class="l">in Prüfung</div></a>
+  <a class="kpi" href="/ms?type=handbook&view=draft"><div class="v">1</div><div class="l">Entwürfe</div></a>
+  <a class="kpi" href="/ms?type=handbook&view=due"><div class="v" style="color:var(--red)">1</div><div class="l">Überprüfung fällig</div></a>
+  
+</div>
+
+
+<form class="card ms-filter" method="get" action="/ms">
+  <input type="hidden" name="view" value="read">
+  <div class="ms-chips">
+    <a class="ms-chip" href="/ms?view=read&system=">Alle Arten</a>
+    
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <input type="hidden" name="type" value="handbook">
+    <select name="system" class="form-input" style="width:auto" onchange="this.form.submit()"><option value="">Alle Systeme</option></select>
+    <input name="q" class="form-input" style="flex:1;min-width:200px" value="x" placeholder="Nummer, Titel oder Verantwortliche/n suchen …">
+    <button class="btn btn-small" type="submit"><i class="ti ti-search"></i></button>
+    <a class="btn btn-small" href="/ms?type=handbook&view=withdrawn" title="Zurückgezogene Dokumente">Zurückgezogen</a>
+  </div>
+</form>
+
+<div class="card" style="padding:0;overflow-x:auto">
+  <table>
+    <thead><tr><th>Nummer</th><th>Titel</th><th>System</th><th>Fassung</th><th>Verantwortlich</th><th>Überprüfung</th><th></th></tr></thead>
+    <tbody>
+    <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">Keine Dokumente für diese Auswahl – oben „Neues Dokument“.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+
+
+<dialog id="ms-new" class="ms-dlg">
+  <form method="post" action="/ms">
+    <h3 style="margin:0 0 12px"><i class="ti ti-file-plus"></i> Neues Dokument</h3>
+    <div class="form-group"><label class="form-label">Art *</label>
+      <select name="doc_type" class="form-input" required></select></div>
+    <div class="form-group"><label class="form-label">Managementsystem *</label>
+      <select name="system_id" class="form-input" required></select></div>
+    <div class="form-group"><label class="form-label">Titel *</label><input name="title" class="form-input" maxlength="200" required placeholder="z. B. Lenkung dokumentierter Information"></div>
+    <div class="form-group"><label class="form-label">Dokumentnummer</label><input name="doc_no" class="form-input" maxlength="40" placeholder="leer = automatisch, z. B. QM-PB-004"></div>
+    <p class="rec-sub">Das Dokument startet als Entwurf mit einer passenden Gliederung. Gültig wird es erst nach Prüfung und Freigabe.</p>
+    <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button" onclick="this.closest('dialog').close()">Abbrechen</button><button class="btn btn-primary" type="submit"><i class="ti ti-check"></i> Anlegen</button></div>
+  </form>
+</dialog>
+
+<style>
+.ms-filter{display:flex;flex-direction:column;gap:10px}
+.ms-chips{display:flex;gap:6px;flex-wrap:wrap}
+.ms-chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;padding:5px 11px;border:1px solid var(--border);border-radius:999px;color:var(--text)}
+.ms-chip:hover{background:var(--fill-hover,var(--bg3))}
+.ms-chip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-weight:600}
+.ms-dlg{border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text);padding:18px;width:min(480px,94vw);box-shadow:var(--shadow-flyout,0 8px 24px rgba(0,0,0,.3))}
+.ms-dlg::backdrop{background:rgba(0,0,0,.45)}
+</style>
+
+===== plain =====
+
+<div class="rec-head">
+  <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti ti-certificate-2" style="font-size:26px"></i></div>
+  <div class="t">
+    <h1>Managementsysteme</h1>
+    <div class="sub">Gelenkte Dokumente – gültig ist immer die freigegebene Fassung</div>
+  </div>
+  
+  
+</div>
+
+
+
+
+<div class="kpis">
+  <a class="kpi" href="/ms?type="><div class="v" style="color:var(--green)">0</div><div class="l">gültige Dokumente</div></a>
+  <a class="kpi" href="/ms?type=&view=read"><div class="v" style="color:inherit">0</div><div class="l">von mir zu lesen</div></a>
+  
+</div>
+
+
+<form class="card ms-filter" method="get" action="/ms">
+  <input type="hidden" name="view" value="">
+  <div class="ms-chips">
+    <a class="ms-chip on" href="/ms?view=&system=">Alle Arten</a>
+    
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <input type="hidden" name="type" value="">
+    <select name="system" class="form-input" style="width:auto" onchange="this.form.submit()"><option value="">Alle Systeme</option></select>
+    <input name="q" class="form-input" style="flex:1;min-width:200px" value="" placeholder="Nummer, Titel oder Verantwortliche/n suchen …">
+    <button class="btn btn-small" type="submit"><i class="ti ti-search"></i></button>
+    
+  </div>
+</form>
+
+<div class="card" style="padding:0;overflow-x:auto">
+  <table>
+    <thead><tr><th>Nummer</th><th>Titel</th><th>System</th><th>Fassung</th><th>Verantwortlich</th><th>Überprüfung</th><th></th></tr></thead>
+    <tbody>
+    <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">Keine Dokumente für diese Auswahl.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+
+
+<style>
+.ms-filter{display:flex;flex-direction:column;gap:10px}
+.ms-chips{display:flex;gap:6px;flex-wrap:wrap}
+.ms-chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;padding:5px 11px;border:1px solid var(--border);border-radius:999px;color:var(--text)}
+.ms-chip:hover{background:var(--fill-hover,var(--bg3))}
+.ms-chip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-weight:600}
+.ms-dlg{border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text);padding:18px;width:min(480px,94vw);box-shadow:var(--shadow-flyout,0 8px 24px rgba(0,0,0,.3))}
+.ms-dlg::backdrop{background:rgba(0,0,0,.45)}
+</style>
+

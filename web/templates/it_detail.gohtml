@@ -1,9 +1,9 @@
 {{template "base" .}}
 {{define "content"}}
 <div style="display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:20px">
-  {{template "icon-button" (dict "Action" "back" "Href" "/it")}}
+  {{if not .SideTree}}{{template "icon-button" (dict "Action" "back" "Href" "/it")}}{{end}}
   <div style="flex:1 1 160px;min-width:0;overflow-wrap:anywhere">
-    <h1 style="font-size:18px;font-weight:600"><i class="ti {{.Asset.TypeIcon}}"></i> {{.Asset.Name}}</h1>
+    {{if .SideTree}}<h2 class="wt-dtitle"><i class="ti {{.Asset.TypeIcon}}"></i> {{.Asset.Name}}</h2>{{else}}<h1 style="font-size:18px;font-weight:600"><i class="ti {{.Asset.TypeIcon}}"></i> {{.Asset.Name}}</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px">{{.Asset.TypeLabel}} · Erstellt {{.Asset.CreatedAgo}}{{if .Asset.InfraName}} · {{.Asset.InfraName}}{{end}}</p>
   </div>
   <span id="status-badge" class="badge {{.Asset.StatusClass}}" style="font-size:12px;padding:4px 12px">{{.Asset.StatusLabel}}</span>

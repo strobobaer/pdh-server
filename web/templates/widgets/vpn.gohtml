@@ -174,7 +174,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
   {{range .Mine}}{{template "vpn-peer" (dict "P" . "V" $v)}}{{else}}<p class="vp-hint" style="margin-bottom:10px">Noch kein Gerät. Lege für jedes Gerät (Laptop, Handy) einen eigenen Zugang an.</p>{{end}}
   <form method="post" action="{{.Base}}/peers" class="vp-form" style="margin-top:10px">
     <input type="hidden" name="kind" value="user">
-    <div><label class="form-label">Neues Gerät</label><input class="form-input" name="name" maxlength="80" required placeholder="z. B. Laptop Service, Handy"></div>
+    <div><label class="form-label">Neues Gerät</label><input class="form-input" name="name"{{if .NewFrame}} id="vp-new-name"{{end}} maxlength="80" required placeholder="z. B. Laptop Service, Handy"></div>
     <div><button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i> Zugang anlegen</button></div>
   </form>
   {{if .Reachable}}<p class="vp-hint" style="margin-top:10px"><i class="ti ti-route"></i> Erreichbar über das VPN: {{range $i, $r := .Reachable}}{{if $i}}, {{end}}{{$r}}{{end}}. Kommen neue Netze dazu, die Konfiguration neu laden.</p>{{end}}

@@ -1400,6 +1400,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-paperclip"></i> Dateien, Löschen und Dokumentenablage</b>Dateien an Einträgen und Nachweisen (Bilder, PDF, Office-Dateien, Text und CSV, bis 20 MB je Datei) öffnest du nur über die Seite der Anlage, immer als Download – nie über eine offene Adresse. Sie werden nicht in die Nextcloud und nicht auf das Netzlaufwerk gespiegelt, sind aber in der Datensicherung enthalten. Endgültig löschen darf einen Eintrag nur der <b>Bereichsadministrator Infrastruktur</b>; mit dem Eintrag verschwinden seine Nachweise und Dateien.</div>
   <p><b>IT-Assets</b> (PCs, Netzwerk, Steuerungen) haben Hersteller und Lieferant und können einer Anlage zugeordnet werden.</p>
+  <div class="hb-howto"><b><i class="ti ti-layout-sidebar"></i> So arbeitest du im neuen Rahmen mit den IT-Assets</b>
+    <ol class="hb-steps">
+      <li>Links steht der Baum <b>Kategorie → Gerät</b> mit allen Geräten, die du sehen darfst. Ein Klick auf eine Kategorie zeigt nur sie in der Liste, ein Klick auf ein Gerät öffnet seine Seite – der Baum bleibt daneben stehen.</li>
+      <li>Oben im Baum wählst du <b>Alle</b> oder <b>Nur offline</b>. Am Gerät stehen IP-Adresse und Name im Netz, ein Schild zeigt <b>offline</b>, <b>Wartung</b> oder <b>Inaktiv</b>.</li>
+      <li><b>Neues Asset</b> steht im Menüband unter <b>Bearbeiten</b> und öffnet das Formular. <b>QR-Etiketten</b>, <b>Kategorien</b> und <b>Netz-Abgleich</b> (mit der Zahl offener Vorschläge) stehen in der Gruppe <b>IT</b>.</li>
+      <li>Fehlt dir das Recht „IT-Infrastruktur bearbeiten“, ist <b>Neues Asset</b> grau; der Hinweis beim Darüberfahren nennt das fehlende Recht.</li>
+    </ol></div>
   <div class="hb-howto"><b><i class="ti ti-lock"></i> Wer sieht welche IT-Assets?</b>Die Rechte <b>IT-Infrastruktur ansehen</b> und <b>IT-Assets bearbeiten</b> gelten überall oder nur für eine Abteilung. Mit einem Recht nur für eine Abteilung zeigen die Liste <b>IT-Assets</b>, die Kennzahlen, die Etiketten und die Schnittstelle nur die Assets, deren Anlage zu dieser Abteilung (oder einer Unterabteilung) gehört, dazu die Assets ohne Anlage. Die Seite eines fremden Assets, seine QR-Seite, der Scan in der App, die Etiketten und die Chat-Karten (dort steht nur „IT-Asset“) sind gesperrt. Assets, an denen du beteiligt bist (angelegt, verantwortlich oder zugewiesen), siehst du immer. Neue Assets legst du nur in Anlagen deiner Abteilung an; auch beim Verschieben und beim Zuweisen von Hersteller oder Lieferant muss das Recht für genau dieses Asset bzw. die Ziel-Anlage gelten. Ohne Anlage oder mit leerer Anlage geht das nur mit dem Recht für alle Abteilungen.</div>
   <div class="hb-howto"><b><i class="ti ti-lock"></i> Wer darf den Anlagenbaum ändern?</b>Anlegen, Bearbeiten und Deaktivieren von Gebäuden, Linien, Anlagen und Geräten braucht die Berechtigung <b>Infrastruktur anlegen, bearbeiten &amp; deaktivieren</b> (Kategorie „Infrastruktur“). Standardmäßig haben sie Administratoren und Manager; weiteren Rollen gibst du sie unter <b>Rollen &amp; Berechtigungen</b>. Ohne sie fehlen die Knöpfe „Hinzufügen“ und „Bearbeiten“ – ansehen, kommentieren und Vorgänge zuordnen geht weiterhin.</div>
   <h3 id="hmi"><i class="ti ti-device-desktop-analytics"></i> HMI-Fernzugriff</h3>
@@ -2814,6 +2821,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="planner" data-title="Planer: Schichten, Urlaub &amp; Wartung" data-pages="planner">
   <h2><i class="ti ti-calendar-time"></i> Planer: Schichten, Urlaub &amp; Wartung</h2>
   <p>Unter <b>Instandhaltung → Planer</b> planst du Schichten, Urlaub und Wartungstermine an einer Stelle. Feiertage (Bundesland in den Einstellungen) und Betriebsruhe sind überall markiert.</p>
+  <p>Im <b>neuen Rahmen</b> stehen die Reiter <b>Schichtplan</b>, <b>Urlaub &amp; Abwesenheit</b>, <b>Wartungsplanung</b>, <b>Schichtmodelle &amp; Vorlagen</b> und <b>Einstellungen</b> im Menüband in der Gruppe <b>Reiter</b>; der Name des Planers steht nur oben in der Kopfzeile. Reiter, für die dir das Recht fehlt, sind grau und nennen den Grund. Im Schichtplan steht dort außerdem <b>PDF</b>.</p>
   <h3><i class="ti ti-calendar-week"></i> Schichtplan</h3>
   <p>Eine Woche: oben die Tage, links die Schichten des Schichtmodells. Das Modell wählst du rechts. In jedem Feld stehen die eingeteilten Mitarbeiter. Ein rot umrandetes Feld hat weniger Leute als die Mindestbesetzung.</p>
   <div class="hb-howto"><b><i class="ti ti-hand-click"></i> So teilst du Mitarbeiter ein</b>
@@ -2923,6 +2931,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="ms" data-title="Managementsysteme" data-pages="ms ms-doc ms-handbook ms-process ms-instruction ms-form">
   <h2><i class="ti ti-certificate-2"></i> Managementsysteme</h2>
   <p>Unter <b>Managementsysteme</b> in der Navigation stehen eure gelenkten Dokumente: <b>Handbücher</b>, <b>Prozessbeschreibungen</b>, <b>Verfahrens-</b> und <b>Arbeitsanweisungen</b>, <b>Formblätter &amp; Vorlagen</b> sowie <b>Leitlinien</b> – je Managementsystem (Qualität ISO 9001, Umwelt 14001, Arbeitsschutz 45001, Energie 50001, Informationssicherheit 27001, integriertes System). Gültig ist immer die <b>freigegebene Fassung</b>. Ältere Fassungen bleiben mit Änderungsgrund und Freigabe erhalten.</p>
+  <div class="hb-howto"><b><i class="ti ti-layout-sidebar"></i> So findest du Dokumente im neuen Rahmen</b>
+    <ol class="hb-steps">
+      <li>Links steht der Baum <b>Managementsystem → Dokumentart → Dokument</b>. Unter <b>Handbücher</b>, <b>Prozesse</b> usw. hängen die Dokumente direkt am System.</li>
+      <li>Oben im Baum wählst du die Ansicht: <b>Gültig</b>, <b>Von mir zu lesen</b> und – mit Bearbeiten- oder Freigaberecht – <b>In Prüfung</b>, <b>Entwürfe</b>, <b>Überprüfung fällig</b> und <b>Zurückgezogen</b>. Am Dokument zeigt ein Schild z. B. <b>zu lesen</b> oder <b>Überprüfung fällig</b>.</li>
+      <li>Ein Klick auf ein System zeigt nur dessen Dokumente in der Liste, ein Klick auf ein Dokument öffnet es; der Baum bleibt daneben.</li>
+      <li><b>Neues Dokument</b> steht im Menüband unter <b>Bearbeiten</b>, <b>Systeme</b> und <b>Zurückgezogen</b> in der Gruppe <b>Dokumente</b>. Ohne Recht sind die Tasten grau und nennen den Grund.</li>
+    </ol>
+    Lesende sehen im Baum wie in der Liste nur freigegebene Dokumente.</div>
   <div class="hb-howto"><b><i class="ti ti-file-plus"></i> So legst du ein Dokument an und gibst es frei</b>
     <ol class="hb-steps">
       <li><b>Neues Dokument</b> → Art, Managementsystem und Titel. Die Nummer vergibt PDH (z. B. <b>QM-PB-004</b>), das Dokument startet als <b>Entwurf</b> mit passender Gliederung (z. B. Zweck, Geltungsbereich, Verantwortlichkeiten, Ablauf).</li>
@@ -4418,6 +4434,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="statistics" data-title="Statistik (Grafana)" data-pages="statistics">
   <h2><i class="ti ti-chart-histogram"></i> Statistik (Grafana)</h2>
   <p>Unter <b>Navigation → Statistik</b> stehen große Kacheln. Jede öffnet ein Auswertungs-Dashboard aus Grafana – direkt im PDH oder in einem neuen Tab. Oben wechselst du mit den Schaltflächen zwischen den Dashboards; <i class="ti ti-maximize"></i> schaltet auf Vollbild. Dafür brauchst du das Recht <i>Statistik (Grafana-Dashboards) ansehen</i>.</p>
+  <p>Im <b>neuen Rahmen</b> steht <b>Kacheln verwalten</b> im Menüband in der Gruppe <b>Statistik</b>; ohne das Recht „Rollen verwalten“ ist die Taste grau.</p>
   <p>Mitgeliefert ist das Dashboard <b>PDH Übersicht</b>: offene Störungen und Tickets, neue Störungen je Woche, Störungen je Anlage, gebuchte Stunden je Kostenstelle, Tätigkeit und Art.</p>
   <div class="hb-howto"><b><i class="ti ti-layout-grid"></i> So fügst du eine Kachel hinzu (Administratoren)</b>
     <ol class="hb-steps">
@@ -4436,6 +4453,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="connections" data-title="Import, Export &amp; Verbindungsseite" data-pages="import export">
   <h2><i class="ti ti-database-import"></i> Import, Export &amp; Verbindungsseite</h2>
+  <div class="hb-howto"><b><i class="ti ti-layout-sidebar"></i> So arbeitest du im neuen Rahmen mit Verbindungen</b>
+    <ol class="hb-steps">
+      <li>Links steht der Baum <b>Verbindungsart → Verbindung</b> (z. B. MQTT, SQL, Excel). Ein Klick auf eine Verbindung öffnet ihre Seite; der Baum bleibt daneben, so wechselst du schnell zur nächsten. Abgeschaltete Verbindungen tragen das Schild <b>aus</b>.</li>
+      <li><b>Neue Verbindung</b> steht im Menüband unter <b>Bearbeiten</b> und springt zum Formular. <b>Zuordnungen</b>, beim Export <b>Vorlagen</b> und beim Import <b>ESPPDH</b> stehen in der Gruppe <b>Import</b> bzw. <b>Export</b>.</li>
+      <li>Ohne das Recht zum Schreiben ist <b>Neue Verbindung</b> grau und nennt das fehlende Recht.</li>
+    </ol></div>
   <p>Eine <b>Verbindung</b> ist der Zugang zu einer Maschine oder einem System (MQTT, OPC UA, Modbus, SQL, Excel/CSV, Web/REST). Ein Klick auf den Namen in der Liste unter <b>Import</b> bzw. <b>Export</b> öffnet ihre eigene Seite mit den Reitern:</p>
   <ul>
     <li><b>Übersicht</b> – Einstellungen (Passwörter und Schlüssel werden nie angezeigt), Zustand der letzten Prüfung und was im Hintergrund läuft.</li>
@@ -5175,6 +5198,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="abgleich" data-title="Abgleich mit Fremdsystemen" data-pages="sync sync-imports">
   <h2><i class="ti ti-arrows-exchange"></i> Abgleich mit Fremdsystemen</h2>
+  <p>Im <b>neuen Rahmen</b> stehen links die Profile, nach <b>Ziel</b> (z. B. Ticket oder Störmeldung) geordnet, mit ihrem Zustand als Schild. Ein Klick öffnet das Profil, der Baum bleibt daneben. <b>Neues Profil</b> steht im Menüband unter <b>Bearbeiten</b>, <b>Importe verwalten</b> in der Gruppe <b>Abgleich</b>.</p>
   <p>Drei Dinge lassen sich beim Einrichten zusätzlich festlegen: <b>Nachschlagen</b> (aus einer Nummer wird ein Text), das <b>Ziel je Zeile</b> (Störmeldung oder Ticket nach einer <b>Störungsregel</b>) und der <b>Meldende</b>.</p>
   <div class="hb-howto"><b><i class="ti ti-list-search"></i> So löst du Nummern über eine Nachschlagetabelle in Text auf</b>
     <ol class="hb-steps">
