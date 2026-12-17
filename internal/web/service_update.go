@@ -66,7 +66,7 @@ type svuAgentStatus struct {
 	Items     []svuAgentItem `json:"items"`
 	Newer     int            `json:"newer"`
 	Pending   []string       `json:"pending"`
-	Total    int            `json:"total"`
+	Total     int            `json:"total"`
 	Unsure    int            `json:"unsure"`
 	Err       string         `json:"err"`
 	CheckedAt time.Time      `json:"checked_at"`
@@ -102,8 +102,8 @@ type svuView struct {
 
 	CanTerminal bool   // Knopf „Im Terminal öffnen“ (Recht services.terminal überall, keine Systembenutzer)
 	Lang        string // Sprache der Person (Übersetzung der Kartentexte)
-	Gone    bool   // der Agent fehlt, antwortet nicht oder ist zu alt
-	errKind string // kein-agent | agent-weg | agent-alt
+	Gone        bool   // der Agent fehlt, antwortet nicht oder ist zu alt
+	errKind     string // kein-agent | agent-weg | agent-alt
 }
 
 const svcArtReportOnWeb = "nur-melden"

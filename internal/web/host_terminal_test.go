@@ -68,19 +68,23 @@ func TestHostTermDenied(t *testing.T) {
 		h   *Handler
 		req *http.Request
 	}{
-		"ohne Recht":      {htHandler(false), htReq("GET", "/", u, ok)},
-		"ohne Sitzung":    {htHandler(true), htReq("GET", "/", u, "")},
-		"Systembenutzer":  {htHandler(true), htReq("GET", "/", &users.User{ID: "u-1", IsSystemUser: true}, ok)},
-		"Gerätesitzung":   {htHandler(true), htReq("GET", "/", u, htToken(t, "u-1", time.Minute, map[string]any{"device": "d-1"}))},
-		"Terminal-PDH":    {htHandler(true), htReq("GET", "/", u, htToken(t, "u-1", time.Minute, map[string]any{"tsess": "s-1"}))},
-		"Override":        {htHandler(true), htReq("GET", "/", u, htToken(t, "u-1", time.Minute, map[string]any{"override": true}))},
-		"Leitstand":       {htHandler(true), htReq("GET", "/", u, htToken(t, "u-1", time.Minute, map[string]any{"board_visit": true}))},
-		"fremdes Konto":   {htHandler(true), htReq("GET", "/", u, htToken(t, "u-2", time.Minute, nil))},
-		"fremd signiert":  {htHandler(true), htReq("GET", "/", u, reauthToken(t, "anders", jwt.MapClaims{"sub": "u-1", "exp": time.Now().Add(time.Hour).Unix()}))},
-		"aus dem Netz":    {htHandler(true), func() *http.Request { r := htReq("GET", "/", u, ok); r.RemoteAddr = "203.0.113.9:1"; return r }()},
-		"Spiegel":         {func() *Handler { h := htHandler(true); h.SetMirror(MirrorInfo{On: true}); return h }(), htReq("GET", "/", u, ok)},
-		"Wartungssperre":  {func() *Handler { h := htHandler(true); h.mlock.locked = true; return h }(), htReq("GET", "/", u, ok)},
-		"über Systemnutz": {htHandler(true), func() *http.Request { r := htReq("GET", "/", u, ok); r.AddCookie(&http.Cookie{Name: "pdh_return_token", Value: "x"}); return r }()},
+		"ohne Recht":     {htHandler(false), htReq("GET", "/", u, ok)},
+		"ohne Sitzung":   {htHandler(true), htReq("GET", "/", u, "")},
+		"Systembenutzer": {htHandler(true), htReq("GET", "/", &users.User{ID: "u-1", IsSystemUser: true}, ok)},
+		"Gerätesitzung":  {htHandler(true), htReq("GET", "/", u, htToken(t, "u-1", time.Minute, map[string]any{"device": "d-1"}))},
+		"Terminal-PDH":   {htHandler(true), htReq("GET", "/", u, htToken(t, "u-1", time.Minute, map[string]any{"tsess": "s-1"}))},
+		"Override":       {htHandler(true), htReq("GET", "/", u, htToken(t, "u-1", time.Minute, map[string]any{"override": true}))},
+		"Leitstand":      {htHandler(true), htReq("GET", "/", u, htToken(t, "u-1", time.Minute, map[string]any{"board_visit": true}))},
+		"fremdes Konto":  {htHandler(true), htReq("GET", "/", u, htToken(t, "u-2", time.Minute, nil))},
+		"fremd signiert": {htHandler(true), htReq("GET", "/", u, reauthToken(t, "anders", jwt.MapClaims{"sub": "u-1", "exp": time.Now().Add(time.Hour).Unix()}))},
+		"aus dem Netz":   {htHandler(true), func() *http.Request { r := htReq("GET", "/", u, ok); r.RemoteAddr = "203.0.113.9:1"; return r }()},
+		"Spiegel":        {func() *Handler { h := htHandler(true); h.SetMirror(MirrorInfo{On: true}); return h }(), htReq("GET", "/", u, ok)},
+		"Wartungssperre": {func() *Handler { h := htHandler(true); h.mlock.locked = true; return h }(), htReq("GET", "/", u, ok)},
+		"über Systemnutz": {htHandler(true), func() *http.Request {
+			r := htReq("GET", "/", u, ok)
+			r.AddCookie(&http.Cookie{Name: "pdh_return_token", Value: "x"})
+			return r
+		}()},
 	}
 	for name, c := range cases {
 		if _, why := c.h.hostTermDenied(c.req); why == "" {
@@ -272,7 +276,9 @@ func htServe(t *testing.T, h *Handler, u *users.User, tok string) (*httptest.Ser
 	t.Helper()
 	mux := http.NewServeMux()
 	wrap := func(f http.HandlerFunc) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) { f(w, r.WithContext(context.WithValue(r.Context(), "user", u))) }
+		return func(w http.ResponseWriter, r *http.Request) {
+			f(w, r.WithContext(context.WithValue(r.Context(), "user", u)))
+		}
 	}
 	mux.HandleFunc("POST /services/terminal/open", wrap(h.HostTerminalOpen))
 	mux.HandleFunc("GET /services/terminal/ws", wrap(h.HostTerminalWS))
