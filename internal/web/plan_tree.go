@@ -403,6 +403,7 @@ func (h *Handler) attachTimeTree(r *http.Request, b *BaseData, f timeFilter, tab
 		v.Chips = append(v.Chips, workChip{Key: t.Key, Label: tr(b.Lang, t.Label), URL: t.URL, Count: t.Count, Active: t.Active})
 	}
 	b.PlanTree = &v
+	b.Ribbon = ribbonFor(b) // baseData hat das Band ohne Baum gebaut (Seite anordnen braucht ihn)
 }
 
 // timePersonDeptCond: gehört die Person der Buchung zur gewählten Abteilung des Baums
@@ -538,6 +539,7 @@ func (h *Handler) attachAttendanceTree(r *http.Request, b *BaseData, people []at
 	v.RootLabel, v.RootIcon = tr(b.Lang, "Alle Personen"), "ti-users"
 	v.Summary = fmt.Sprintf(tr(b.Lang, "%d Tage · %d Personen"), len(rows), len(shown))
 	b.PlanTree = &v
+	b.Ribbon = ribbonFor(b) // baseData hat das Band ohne Baum gebaut (Seite anordnen braucht ihn)
 }
 
 // planSight: wessen Abteilung und Team genannt werden dürfen – mit Blick auf alle jede, sonst

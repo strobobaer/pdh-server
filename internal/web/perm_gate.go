@@ -562,6 +562,8 @@ var gateRules = []gateRule{
 	// … Zuordnung speichern, neu anlegen und löschen (Abteilung des Leitstands und Ziel-Abteilung prüft der Handler)
 	gr(wPost, permLeitstand, "", false, `^/leitstaende(?:/new|`+gID+`(?:/delete)?)$`),
 	gr(wPost, permLeitstand, gateEverywhere, false, `^/leitstaende`+gID+`/default$`),
+	// Rastermodus: Firmenvorgabe der Anordnung einer Seite nur mit Oberflächen-Vorgaben überall (raster_web.go)
+	gr(wPost, permUIDefaults, gateEverywhere, false, `^/ui/raster/[a-z][a-z0-9-]{0,32}/firm$`),
 	// Etiketten-Designer: Vorlagen gelten für das ganze Unternehmen (label_templates_web.go)
 	gr(wPost, permLabelsDesign, gateEverywhere, false, `^/labels/designer(?:/.*)?$`),
 	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit terminal.slides.edit

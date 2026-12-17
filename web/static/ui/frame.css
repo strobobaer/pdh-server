@@ -100,6 +100,8 @@ html.rail-narrow .rail-area span{display:none}}
 .opened-close:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .ribbon-form{display:contents}
 html:not(.pdh-editing) [data-when="editing"],html.pdh-editing [data-when="idle"]{display:none}
+html:not(.pdh-raster-edit) [data-when="raster"],html.pdh-raster-edit [data-when="raster-idle"]{display:none} /* Seite anordnen (pdh-raster.js): eigener Zustand */
+html.pdh-raster-edit .ribbon-item[data-ribbon-action^="settings-"]{opacity:.45;cursor:not-allowed} /* Speichern/Verwerfen der Einstellungen ruhen beim Anordnen (pdh-settings.js nennt den Grund) */
 html.pdh-embedded .ribbon{display:none}
 /* Klassische Navigation gibt es hier nicht: „Navigation anpassen“ ausblenden */
 html.frame-ui #um-nav-edit{display:none}
