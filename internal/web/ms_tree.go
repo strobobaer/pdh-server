@@ -181,7 +181,7 @@ func msPageActs(r *http.Request, b *BaseData, d *MSListData, detail bool) pageAc
 		neu = stdItem{Label: l("Neues Dokument"), Href: msListLink(d.Type, "", "") + msNewSuffix(d.Type)}
 	}
 	if !d.CanEdit {
-		neu = stdItem{Label: l("Neues Dokument"), Why: permWhy(b.Lang, l("Dokumente bearbeiten"), false, nil) + " (ms.edit)"}
+		neu = stdItem{Label: l("Neues Dokument"), Why: permWhy(b.Lang, l("Managementsysteme: Dokumente anlegen und Entwürfe bearbeiten"), false, nil) + " (ms.edit)"}
 	}
 	acts.Std.Item[stdNew] = neu
 	if detail {
@@ -191,7 +191,7 @@ func msPageActs(r *http.Request, b *BaseData, d *MSListData, detail bool) pageAc
 	sys := ribbonItem{Key: "ms-systems", Label: l("Systeme"), Icon: "ti-settings", Href: "/ms?view=systems", Tip: l("Managementsysteme pflegen")}
 	if !d.CanManage {
 		sys = areaGate(b.Lang, ribbonItem{Key: "ms-systems", Label: l("Systeme"), Icon: "ti-settings"},
-			workAct{Why: permWhy(b.Lang, l("Managementsysteme verwalten"), false, nil) + " (ms.manage)"})
+			workAct{Why: permWhy(b.Lang, l("Managementsysteme: Systeme verwalten"), false, nil) + " (ms.manage)"})
 	}
 	wd := ribbonItem{Key: "ms-withdrawn", Label: l("Zurückgezogen"), Icon: "ti-archive", Href: msListLink(d.Type, "withdrawn", "")}
 	if !d.CanEdit && !d.CanApprove {

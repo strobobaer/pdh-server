@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.223] – 2026-12-17
+
+### Geändert
+- Neuer Rahmen, IT-Assets: Links steht der Baum Kategorie → Gerät mit Schild für offline, Wartung und inaktiv, oben die Auswahl „Alle“ oder „Nur offline“; der Baum bleibt auch auf der Seite eines Geräts stehen.
+- Neuer Rahmen, IT-Assets: „Neues Asset“ steht im Menüband unter „Bearbeiten“, „QR-Etiketten“, „Kategorien“ und „Netz-Abgleich“ (mit der Zahl offener Vorschläge) in der Gruppe „IT“; ohne Recht ist „Neues Asset“ grau und nennt den Grund.
+- Neuer Rahmen, Managementsysteme: Links steht der Baum System → Dokumentart → Dokument mit den Ansichten „Gültig“, „Von mir zu lesen“, „In Prüfung“, „Entwürfe“, „Überprüfung fällig“ und „Zurückgezogen“; „Neues Dokument“, „Systeme“ und „Zurückgezogen“ stehen im Menüband.
+- Neuer Rahmen, Import und Export: Links steht der Baum Verbindungsart → Verbindung, auch auf der Seite einer Verbindung; „Neue Verbindung“, „Zuordnungen“, „Vorlagen“ bzw. „ESPPDH“ stehen im Menüband.
+- Neuer Rahmen, Abgleich: Links stehen die Profile nach Ziel geordnet mit ihrem Zustand; „Neues Profil“ und „Importe verwalten“ stehen im Menüband.
+- Neuer Rahmen, Planer: Die Reiter stehen im Menüband in der Gruppe „Reiter“, nicht mehr über der Seite; fehlt ein Recht, ist der Reiter grau mit Grund.
+- Neuer Rahmen: Planer, Kalender, Statistik, Schulungen, Vorlagen & Signaturen, Datennetz, VPN, ESPPDH, IT-Assets, Managementsysteme, Import, Export und Abgleich zeigen ihre Überschrift nur noch in der Kopfzeile; „Kacheln verwalten“ (Statistik) und „Einrichtung“ (VPN) stehen im Menüband. Der klassische Rahmen bleibt unverändert.
+
 ## [0.82.220] – 2026-12-17
 
 ### Neu
