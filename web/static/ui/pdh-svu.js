@@ -82,6 +82,44 @@
     if (pre) copyText(pre.textContent, function (ok) { copied(t.closest('[data-svu-card]'), ok); });
   });
 
+  // „Im Terminal öffnen“: den Befehl ins offene Terminal (anderer Tab) einsetzen, sonst das Terminal in einem
+  // neuen Tab öffnen und den Befehl dort einsetzen lassen. Nie mit Enter – die Person prüft und drückt selbst.
+  function toTerminal(card, cmd) {
+    var id = String(Date.now()) + Math.random().toString(36).slice(2);
+    var done = false;
+    function fresh(tab) {
+      try { localStorage.setItem('pdh.hostterm.cmd', JSON.stringify({ cmd: cmd, at: Date.now() })); } catch (e) { /* ohne Ablage öffnet nur das Terminal */ }
+      var w = tab ? window.open('/services/terminal', '_blank') : null; // neuer Tab nur direkt im Klick (Popup-Sperre)
+      if (!w) window.location.href = '/services/terminal';
+    }
+    // Läuft gerade ein Terminal (Lebenszeichen der Seite, höchstens 10 s alt)? Sonst sofort einen neuen Tab.
+    var live = 0;
+    try { live = parseInt(localStorage.getItem('pdh.hostterm.live') || '0', 10) || 0; } catch (e) { live = 0; }
+    if (typeof BroadcastChannel !== 'function' || Math.abs(Date.now() - live) > 10000) { fresh(true); return; }
+    var bc = new BroadcastChannel('pdh-hostterm');
+    bc.onmessage = function (ev) {
+      if (done || !ev.data || ev.data.type !== 'ack' || ev.data.id !== id) return;
+      done = true;
+      bc.close();
+      say('ok', card ? card.getAttribute('data-svu-termed') : '');
+    };
+    bc.postMessage({ type: 'cmd', id: id, cmd: cmd });
+    setTimeout(function () {
+      if (done) return;
+      done = true;
+      bc.close();
+      fresh(false);
+    }, 400);
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-svu-term]') : null;
+    if (!t) return;
+    e.preventDefault();
+    var pre = t.parentNode && t.parentNode.querySelector('[data-svu-cmd]');
+    if (pre) toTerminal(t.closest('[data-svu-card]'), pre.textContent);
+  });
+
   document.addEventListener('htmx:beforeSwap', remember);
   document.addEventListener('htmx:afterSettle', svu);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', svu);

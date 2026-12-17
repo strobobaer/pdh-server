@@ -1,6 +1,7 @@
 /* Terminal zum Linux-Host (host_terminal.go): xterm.js im Browser, Datenstrom über /services/terminal/ws.
    Texte kommen aus data-Attributen der Seite, Farben aus den Gestaltungswerten (tokens.css).
-   Ein Befehl aus der Karte „Zusatzdienste und Updates“ (sessionStorage pdh.hostterm.cmd) wird nur eingesetzt,
+   Ein Befehl aus der Karte „Zusatzdienste und Updates“ (localStorage pdh.hostterm.cmd beim Öffnen, danach
+   BroadcastChannel pdh-hostterm) wird nur eingesetzt,
    nie mit der Eingabetaste abgeschickt – die Person prüft ihn und drückt selbst. */
 (function () {
   'use strict';
@@ -20,13 +21,16 @@
   function txt(k) { return root.getAttribute('data-t-' + k) || ''; }
   function say(s) { status.textContent = s || ''; }
 
-  // Befehl aus der Karte: einmal lesen, Steuerzeichen entfernen (kein verstecktes Enter), eine Zeile
+  // Befehl aus der Karte: Steuerzeichen entfernen (kein verstecktes Enter, keine Escape-Folgen), eine Zeile
+  function clean(s) { return String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim().slice(0, 4000); }
+  // Beim \u00d6ffnen aus der Karte liegt er h\u00f6chstens 60 s in localStorage (pdh.hostterm.cmd) und wird einmal gelesen.
   var prefill = '';
   try {
-    prefill = sessionStorage.getItem('pdh.hostterm.cmd') || '';
-    sessionStorage.removeItem('pdh.hostterm.cmd');
+    var raw = localStorage.getItem('pdh.hostterm.cmd');
+    localStorage.removeItem('pdh.hostterm.cmd');
+    var j = raw ? JSON.parse(raw) : null;
+    if (j && typeof j.cmd === 'string' && typeof j.at === 'number' && Math.abs(Date.now() - j.at) < 60000) prefill = clean(j.cmd);
   } catch (e) { prefill = ''; }
-  prefill = prefill.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim().slice(0, 4000);
 
   function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
   function theme() {
@@ -34,8 +38,8 @@
       background: cssVar('--bg2'), foreground: cssVar('--text'),
       cursor: cssVar('--accent'), cursorAccent: cssVar('--bg2'),
       selectionBackground: cssVar('--accent'), selectionForeground: cssVar('--on-accent'),
-      red: cssVar('--red'), green: cssVar('--green'), yellow: cssVar('--amber'), blue: cssVar('--accent'),
-      brightRed: cssVar('--red'), brightGreen: cssVar('--green'), brightYellow: cssVar('--amber'), brightBlue: cssVar('--accent')
+      red: cssVar('--err'), green: cssVar('--ok'), yellow: cssVar('--warn'), blue: cssVar('--info'),
+      brightRed: cssVar('--err'), brightGreen: cssVar('--ok'), brightYellow: cssVar('--warn'), brightBlue: cssVar('--info')
     };
   }
   function fontSize() { var n = parseInt(cssVar('--fs-md'), 10); return n > 0 ? n : 14; }
@@ -69,6 +73,18 @@
       .observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-style', 'data-theme', 'style'] });
   }
 
+  // Lebenszeichen für die Karte (pdh-svu.js): solange verbunden, alle 5 s die Uhrzeit in localStorage.
+  var beatTimer = null;
+  function beat() {
+    var on = !!(ws && ws.readyState === 1);
+    try {
+      if (on) localStorage.setItem('pdh.hostterm.live', String(Date.now()));
+      else localStorage.removeItem('pdh.hostterm.live');
+    } catch (e) { /* ohne Ablage öffnet die Karte jedes Mal einen neuen Tab */ }
+    if (on && !beatTimer) beatTimer = setInterval(beat, 5000);
+    if (!on && beatTimer) { clearInterval(beatTimer); beatTimer = null; }
+  }
+
   function setOpen(on) {
     openBtn.hidden = on;
     closeBtn.hidden = !on;
@@ -87,6 +103,7 @@
     ws.binaryType = 'arraybuffer';
     ws.onopen = function () {
       setOpen(true);
+      beat();
       say(txt('connected'));
       term.focus();
       if (prefill) {
@@ -102,6 +119,7 @@
     ws.onclose = function (ev) {
       ws = null;
       setOpen(false);
+      beat();
       say(ev.reason || (ev.code === 1000 ? txt('ended') : txt('lost')));
     };
   }
@@ -142,6 +160,22 @@
     open(p);
   });
   window.addEventListener('beforeunload', function () { if (ws) ws.close(1000); });
+
+  // Weitere Befehle aus der Karte (anderer Tab desselben PDH): nur in ein verbundenes Terminal, nie mit Enter.
+  // Die Karte wartet auf die Bestätigung; ohne offenes Terminal öffnet sie diese Seite neu.
+  if (typeof BroadcastChannel === 'function') {
+    var bc = new BroadcastChannel('pdh-hostterm');
+    bc.onmessage = function (ev) {
+      var m = ev.data;
+      if (!m || m.type !== 'cmd' || typeof m.id !== 'string' || !ws || ws.readyState !== 1) return;
+      var c = clean(m.cmd);
+      if (!c) return;
+      bc.postMessage({ type: 'ack', id: m.id });
+      send(enc.encode(c));
+      say(txt('prefill'));
+      term.focus();
+    };
+  }
 
   // Aus der Karte gekommen: gleich öffnen (die Bestätigung fragt nötigenfalls nach dem Kennwort)
   if (prefill && root.getAttribute('data-blocked') !== '1') open('');

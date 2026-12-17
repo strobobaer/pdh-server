@@ -5103,5 +5103,8 @@
  "Verbindung getrennt.": "Врската е прекината.",
  "Verbunden. Das Terminal schließt nach 15 Minuten ohne Eingabe.": "Поврзано. Терминалот се затвора по 15 минути без внес.",
  "Während der Wartung ist das Terminal gesperrt.": "За време на одржувањето терминалот е заклучен.",
- "Wartung begonnen – das Terminal wurde geschlossen.": "Започна одржување – терминалот е затворен."
+ "Wartung begonnen – das Terminal wurde geschlossen.": "Започна одржување – терминалот е затворен.",
+ "Befehl ins offene Terminal übernommen – prüfen und mit der Eingabetaste ausführen.": "Командата е пренесена во отворениот терминал – провери ја и притисни Enter за да ја извршиш.",
+ "Im Terminal öffnen": "Отвори во терминал",
+ "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Ја внесува командата во терминалот без да ја изврши – ти ја проверуваш и сам притискаш Enter."
 }

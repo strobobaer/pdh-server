@@ -5103,5 +5103,8 @@
  "Verbindung getrennt.": "Conexiune întreruptă.",
  "Verbunden. Das Terminal schließt nach 15 Minuten ohne Eingabe.": "Conectat. Terminalul se închide după 15 minute fără introducere.",
  "Während der Wartung ist das Terminal gesperrt.": "Terminalul este blocat în timpul mentenanței.",
- "Wartung begonnen – das Terminal wurde geschlossen.": "Mentenanța a început – terminalul a fost închis."
+ "Wartung begonnen – das Terminal wurde geschlossen.": "Mentenanța a început – terminalul a fost închis.",
+ "Befehl ins offene Terminal übernommen – prüfen und mit der Eingabetaste ausführen.": "Comanda a fost preluată în terminalul deschis – verific-o și apasă Enter pentru a o executa.",
+ "Im Terminal öffnen": "Deschide în terminal",
+ "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Introduce comanda în terminal fără a o executa – o verifici și apeși tu tasta Enter."
 }

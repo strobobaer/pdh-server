@@ -5103,5 +5103,8 @@
  "Verbindung getrennt.": "Bağlantı kesildi.",
  "Verbunden. Das Terminal schließt nach 15 Minuten ohne Eingabe.": "Bağlandı. Terminal 15 dakika giriş olmazsa kapanır.",
  "Während der Wartung ist das Terminal gesperrt.": "Bakım sırasında terminal kilitli.",
- "Wartung begonnen – das Terminal wurde geschlossen.": "Bakım başladı – terminal kapatıldı."
+ "Wartung begonnen – das Terminal wurde geschlossen.": "Bakım başladı – terminal kapatıldı.",
+ "Befehl ins offene Terminal übernommen – prüfen und mit der Eingabetaste ausführen.": "Komut açık terminale aktarıldı – kontrol et ve çalıştırmak için Enter tuşuna bas.",
+ "Im Terminal öffnen": "Terminalde aç",
+ "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Komutu çalıştırmadan terminale yazar – sen kontrol eder ve Enter tuşuna kendin basarsın."
 }

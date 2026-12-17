@@ -5103,5 +5103,8 @@
  "Verbindung getrennt.": "Connection lost.",
  "Verbunden. Das Terminal schließt nach 15 Minuten ohne Eingabe.": "Connected. The terminal closes after 15 minutes without input.",
  "Während der Wartung ist das Terminal gesperrt.": "The terminal is locked during maintenance.",
- "Wartung begonnen – das Terminal wurde geschlossen.": "Maintenance started – the terminal was closed."
+ "Wartung begonnen – das Terminal wurde geschlossen.": "Maintenance started – the terminal was closed.",
+ "Befehl ins offene Terminal übernommen – prüfen und mit der Eingabetaste ausführen.": "Command inserted into the open terminal – check it and press Enter to run it.",
+ "Im Terminal öffnen": "Open in terminal",
+ "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Inserts the command in the terminal without running it – you check it and press Enter yourself."
 }

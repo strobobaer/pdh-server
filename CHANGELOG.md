@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.233] – 2026-12-17
+
+### Neu
+- Terminal zum Linux-Host: Unter Dienste › Terminal öffnest du im Browser eine echte Shell auf dem Server, an dem du angemeldet bist – als Dienstbenutzer des PDH, `sudo` wirkt wie am Server eingerichtet. Eine Sitzung je Person, höchstens vier je Server, Schluss nach 15 Minuten ohne Eingabe oder nach 8 Stunden.
+- In der Karte „Zusatzdienste und Updates“ setzt „Im Terminal öffnen“ den Befehl eines Schritts ins Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.
+- Unter „Letzte Sitzungen“ steht, wer wann eine Shell hatte, wie lange, von welcher Adresse und warum sie endete; Eingaben speichert das PDH nie.
+
+### Sicherheit
+- Neues Recht „Terminal zum Linux-Host öffnen“: gilt nur überall, nach dem Update nur bei der Rolle Administrator und ausdrücklich nicht im Bereichsadministrator „Dienste“ enthalten.
+- Das Terminal verlangt eine eigene, volle Anmeldung und bei einer Anmeldung, die älter als 10 Minuten ist, das Kennwort; es öffnet nur im Firmennetz, im Tailnet oder über https und nie am Spiegelserver, während einer Wartung, am Terminal-Systembenutzer oder im Leitstand.
+- Abmelden, ein entzogenes Recht oder eine gesperrte Person beenden eine offene Shell innerhalb weniger Sekunden.
+
 ## [0.82.232] – 2026-12-17
 
 ### Neu

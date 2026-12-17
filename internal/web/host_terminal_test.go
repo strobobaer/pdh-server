@@ -456,3 +456,31 @@ func TestHostTermTemplateUsesVendor(t *testing.T) {
 		t.Error("Vorlage lädt etwas aus dem Internet")
 	}
 }
+
+// TestHostTermServiceCardButton: Die Karte „Zusatzdienste und Updates“ bietet „Im Terminal öffnen“ nur mit dem Recht
+// (überall) und nur an Schritten mit Befehl; das Skript legt den Befehl ab und führt ihn nie aus (kein Enter).
+func TestHostTermServiceCardButton(t *testing.T) {
+	h, _ := svuTestHandler(t, svuStatus(map[string]any{"newer": 1}, svuNewItem()))
+	out := svuRender(t, h)
+	if n := strings.Count(out, "data-svu-term data-svu-id"); n != 3 {
+		t.Errorf("mit Recht: %d Knöpfe „Im Terminal öffnen“, erwartet 3 (je Schritt mit Befehl)", n)
+	}
+	cfdHas(t, "mit Recht", out, "Im Terminal öffnen")
+
+	h2, _ := svuTestHandler(t, svuStatus(map[string]any{"newer": 1}, svuNewItem()), permHostTerminal)
+	cfdHasNot(t, "ohne Recht", svuRender(t, h2), "data-svu-term data-svu-id", "Im Terminal öffnen")
+
+	js, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-svu.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(js)
+	for _, want := range []string{"data-svu-term", "pdh.hostterm.cmd", "/services/terminal"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("pdh-svu.js: %q fehlt", want)
+		}
+	}
+	if strings.Contains(s, `\r`) || strings.Contains(s, `\n'`) {
+		t.Error("pdh-svu.js darf dem Befehl kein Enter anhängen")
+	}
+}

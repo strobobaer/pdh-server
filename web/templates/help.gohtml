@@ -3871,7 +3871,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <b>Nie angezeigt:</b> Zugangsdaten, Inhalte von <code>.env</code>- oder Compose-Dateien und Startbefehle der Container.
   </div>
   <div class="hb-howto" id="hb-svc-von-hand"><b><i class="ti ti-terminal-2"></i> So aktualisierst du einen Dienst von Hand</b>
-    Die Befehle stehen fertig in der Karte, mit dem echten Ordner, dem Dienstnamen und der neuen Version dieses Servers. Du machst das Update auf dem Server selbst, in einer Shell als Benutzer mit <code>sudo</code>:
+    Die Befehle stehen fertig in der Karte, mit dem echten Ordner, dem Dienstnamen und der neuen Version dieses Servers. Du machst das Update auf dem Server selbst, in einer Shell als Benutzer mit <code>sudo</code>.
+    Hast du das Recht „Terminal zum Linux-Host öffnen“, steht neben <b>Kopieren</b> der Knopf <b>Im Terminal öffnen</b>: Er öffnet das <a href="#hostterm">Terminal zum Host</a> in einem neuen Tab (oder nimmt das schon offene) und setzt den Befehl dort ein – <b>ohne</b> ihn auszuführen. Du prüfst ihn und drückst selbst die Eingabetaste; dann den nächsten Schritt genauso.
     <ol class="hb-steps">
       <li>Lies die Hinweise des Herstellers zur neuen Version (besonders bei einer neuen Hauptversion).</li>
       <li>Sichere die Daten des Dienstes (Volume oder Ordner) und bei Diensten mit Datenbank auch diese – selbst, denn die Karte bietet dafür keinen Schritt an.</li>
@@ -3981,7 +3982,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Terminal öffnen</b> drücken. Bist du vor mehr als 10 Minuten angemeldet, fragt das PDH nach deinem Kennwort – das schützt einen offen stehenden Browser. Die Bestätigung gilt dann 10 Minuten.</li>
       <li>Im schwarzen Feld tippst du wie in jeder Konsole: Pfeiltasten, Strg+C, Programme wie <code>vim</code> und <code>htop</code>, Einfügen mit Strg+Umschalt+V. Das Fenster passt sich der Größe an.</li>
       <li>Fertig? <code>exit</code> eingeben oder <b>Schließen</b> drücken.</li>
-    </ol></div>
+    </ol>
+    <b>Aus der Update-Karte:</b> In Server-Einstellungen › Cloudflare-Tunnel › <b>Zusatzdienste und Updates</b> setzt <b>Im Terminal öffnen</b> einen Befehl direkt ins Terminal – nie mit Eingabetaste (<a href="#hb-svc-von-hand">so geht's</a>).</div>
   <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> Was du wissen musst</b>
     <ul>
       <li><b>Das ist Zugriff auf den Server.</b> Wer das Terminal öffnen darf, kann alle Daten des Servers lesen und ändern, mit <code>sudo</code> bis hin zu root. Das Recht <b>„Terminal zum Linux-Host öffnen“</b> (<code>services.terminal</code>) gilt deshalb nur <b>überall</b> und hat nach dem Update nur die Rolle Administrator. Es steckt <b>nicht</b> im Bereichsadministrator „Dienste“ (<code>services.admin</code>) – das ist eine bewusste Ausnahme.</li>
