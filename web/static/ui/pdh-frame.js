@@ -159,6 +159,14 @@
     // Cockpit der Core-Einstellungen (cockpit.go): das Raster der Seite selbst bearbeiten
     // (nie auf die Startseite wechseln wie „Startseite anpassen“), Firmenvorgabe mit Rückfrage
     'grid-edit': function () { if (typeof window.dwEdit === 'function') window.dwEdit(true); },
+    // Rastermodus (pdh-raster.js): Seite mit Baum anordnen
+    'raster-edit': function () { if (window.pdhRaster) window.pdhRaster.edit(); },
+    'raster-toggle': function (arg) { if (window.pdhRaster) window.pdhRaster.toggle(arg); },
+    'raster-reset': function () { if (window.pdhRaster) window.pdhRaster.reset(); },
+    'raster-save': function () { if (window.pdhRaster) window.pdhRaster.save(); },
+    'raster-cancel': function () { if (window.pdhRaster) window.pdhRaster.cancel(); },
+    'raster-firm': function () { if (window.pdhRaster) window.pdhRaster.firm(); },
+    'raster-firm-reset': function () { if (window.pdhRaster) window.pdhRaster.firmReset(); },
     'cockpit-standard': function () { confirmPost('/core/settings/cockpit/default', { action: 'set' }, T('Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
@@ -839,11 +847,12 @@
     // Abmelden: die Liste der Person im Browser leeren (gemeinsam genutzte Rechner)
     if (t.closest('a[href="/logout"]')) openedStore([]);
     // ausgegraut mit Grund (aria-disabled): nichts ausführen, keinem Verweis folgen
-    var off = t.closest('.ribbon [aria-disabled="true"], .fbar [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]');
+    var off = t.closest('.ribbon [aria-disabled="true"], .fbar [aria-disabled="true"], .ribbon-menu [aria-disabled="true"], .wt-rb [aria-disabled="true"]');
     if (off) { e.preventDefault(); if (!off.closest('.ribbon-menu')) menuClose(null);
-      // Handy: Beschriftung ist ausgeblendet - der Grund erscheint in der Statusleiste
+      // Handy: Beschriftung ist ausgeblendet - der Grund erscheint in der Statusleiste; ebenso im
+      // Baustein „Schnellstart“ des Rastermodus (Antippen nennt den Grund, kein Darüberfahren)
       var why = off.getAttribute('data-why-idle') || (off.getAttribute('title') || '').trim();
-      if (why && off.closest('.fbar') && typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', why);
+      if (why && off.closest('.fbar, .wt-rb') && typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', why);
       return; }
     if (t.closest('[data-frame-search-toggle]')) { // Handy: die Lupe klappt das Suchfeld auf bzw. zu
       if (rsBox && rsBox.classList.contains('open')) { rsCtl.reset(); rsHide(); rsCollapse(); }
