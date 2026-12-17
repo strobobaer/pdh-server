@@ -1,6 +1,6 @@
 //go:build integration
 
-// Plausibilitätsprüfung der Messwerte (0.82.234): erster Wert ungeprüft, ab dem zweiten Prozent, absolut und
+// Plausibilitätsprüfung der Messwerte (0.82.235): erster Wert ungeprüft, ab dem zweiten Prozent, absolut und
 // Min/Max, unplausibel nur nach Bestätigung mit Grund, Quellen nur gekennzeichnet, Anzeige und Prüfpunkt.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run ReadingPlausible ./internal/web/
 package web

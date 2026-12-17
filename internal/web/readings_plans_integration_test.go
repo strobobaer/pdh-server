@@ -1,6 +1,6 @@
 //go:build integration
 
-// Messwerte und Wartungspläne (0.82.235): ein Messwert wird nur bei einem Plan abgefragt, neue Messwerte nimmt
+// Messwerte und Wartungspläne (0.82.236): ein Messwert wird nur bei einem Plan abgefragt, neue Messwerte nimmt
 // der vorhandene Plan sofort mit, ein ruhender Plan pausiert seine Messwerte, ohne Plan sind sie zurückgestellt.
 package web
 

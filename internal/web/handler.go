@@ -114,6 +114,7 @@ type BaseData struct {
 	HasServices            bool         // mindestens ein Dienst für die Rolle eingetragen
 	ServiceList            []uiService  // die Dienste, die die Person sieht (Bänder im Bereich Dienste)
 	CanServicesAdmin       bool         // Dienste verwalten (services.admin)
+	CanHostTerminal        bool         // Terminal zum Linux-Host (services.terminal überall, host_terminal.go)
 	CanDataNet             bool         // Nav-Link "Datennetz" anzeigen (datanet.view)
 	CanDirectoryEdit       bool         // „+“ am Hersteller-/Lieferanten-Auswahlfeld (directory.edit, directory_picker.gohtml)
 	CanExport              bool         // Nav-Link "Export" anzeigen
@@ -780,7 +781,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/quickstart", h.QuickstartPage)                       // Schnellstart je Bereich auswählen (quickstart.go)
 	r.Get("/dienste", h.ServicesPage)                            // Dienste im Mittelrahmen (services.go)
 	r.Get("/dienste/{id}", h.ServicePage)
-	r.Get("/dienste/liste", h.ServicesListJSON) // Auswahl und Links in Checklisten
+	r.Get("/dienste/liste", h.ServicesListJSON)     // Auswahl und Links in Checklisten
+	r.Get("/services/terminal", h.HostTerminalPage) // Terminal zum Linux-Host (host_terminal.go)
+	r.Post("/services/terminal/open", h.HostTerminalOpen)
+	r.Get("/services/terminal/ws", h.HostTerminalWS)
+	r.Get("/services/terminal/sso", h.HostTerminalSSO) // Bestätigung per SSO-Neuanmeldung (host_terminal_sso.go)
+	r.Get("/services/terminal/cmd", h.HostTerminalCmd) // Befehl eines Schritts der Update-Karte (K3)
 	r.Get("/admin/dienste", h.ServicesAdminPage)
 	r.Post("/admin/dienste", h.ServicesSaveWeb)
 	r.Post("/admin/dienste/{id}/delete", h.ServicesDeleteWeb)
@@ -2222,6 +2228,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.ServiceList, _ = h.visibleServices(r) // je Dienst ein Band im Menüband (ribbon.go)
 		b.HasServices = len(b.ServiceList) > 0
 	}
+	b.CanHostTerminal = u.ID != "" && !u.IsSystemUser && h.hasPermEverywhere(r, permHostTerminal)
 	if u.ID != "" { // Bereichsrechte: nur Ausblenden, Gäste unverändert
 		h.setAreaVisibility(r.Context(), &b, b.navCan)
 	}
