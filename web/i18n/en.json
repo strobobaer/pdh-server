@@ -5094,5 +5094,21 @@
  "Änderungsvermerk": "Change note",
  "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)": "Create protocols with the supplied template (fallback)",
  "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Only switch on if a released revision causes problems. Drafts already created keep their template until regenerated.",
- "Dir fehlt das Recht „Formulare drucken“.": "You lack the right \"Print forms\"."
+ "Dir fehlt das Recht „Formulare drucken“.": "You lack the right \"Print forms\".",
+ "Teil des Dokuments": "Part of the document",
+ "Kein Dokumentenkopf": "No document header",
+ "ISO-Kopf": "ISO header",
+ "Kompakter Kopf": "Compact header",
+ "Fett": "Bold",
+ "links": "left",
+ "mittig": "centered",
+ "rechts": "right",
+ "Zahlenfelder bitte mit Ziffern füllen.": "Please fill number fields with digits.",
+ "Elemente": "Elements",
+ "Kopf": "Header",
+ "Fuß": "Footer",
+ "Ausrichtung": "Alignment",
+ "Dokumentenkopf": "Document header",
+ "Das muss vor der Prüfung noch behoben werden:": "This must be fixed before review:",
+ "Der Entwurf wurde inzwischen von jemand anderem geändert. Bitte neu laden.": "The draft has been changed by someone else in the meantime. Please reload."
 }

@@ -30,6 +30,9 @@ func docRouter(e *protoEnv) http.Handler {
 	r.Post("/documents/{id}/revisions/{rev}/return", e.h.DocumentReturn)
 	r.Post("/documents/{id}/revisions/{rev}/release", e.h.DocumentRelease)
 	r.Post("/documents/{id}/revisions/{rev}/delete", e.h.DocumentDeleteRevision)
+	r.Get("/documents/{id}/revisions/{rev}/preview.pdf", e.h.DocumentPreview)
+	r.Get("/documents/{id}/revisions/{rev}/edit", e.h.DocumentEdit)
+	r.Post("/documents/{id}/revisions/{rev}/edit", e.h.DocumentEdit)
 	return r
 }
 

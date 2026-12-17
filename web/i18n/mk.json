@@ -5094,5 +5094,21 @@
  "Änderungsvermerk": "Белешка за промена",
  "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)": "Креирај записници со испорачаниот образец (резерва)",
  "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Вклучете само ако одобрена ревизија прави проблеми. Веќе направените нацрти го задржуваат образецот додека не се создадат повторно.",
- "Dir fehlt das Recht „Formulare drucken“.": "Немате право „Печатење формулари“."
+ "Dir fehlt das Recht „Formulare drucken“.": "Немате право „Печатење формулари“.",
+ "Teil des Dokuments": "Дел од документот",
+ "Kein Dokumentenkopf": "Без заглавие на документ",
+ "ISO-Kopf": "ISO заглавие",
+ "Kompakter Kopf": "Компактно заглавие",
+ "Fett": "Задебелено",
+ "links": "лево",
+ "mittig": "средина",
+ "rechts": "десно",
+ "Zahlenfelder bitte mit Ziffern füllen.": "Пополнете ги бројните полиња со цифри.",
+ "Elemente": "Елементи",
+ "Kopf": "Заглавие",
+ "Fuß": "Подножје",
+ "Ausrichtung": "Порамнување",
+ "Dokumentenkopf": "Заглавие на документ",
+ "Das muss vor der Prüfung noch behoben werden:": "Ова мора да се реши пред проверката:",
+ "Der Entwurf wurde inzwischen von jemand anderem geändert. Bitte neu laden.": "Нацртот е во меѓувреме променет од друг. Освежете."
 }

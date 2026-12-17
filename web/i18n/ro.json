@@ -5094,5 +5094,21 @@
  "Änderungsvermerk": "Notă de modificare",
  "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)": "Generează protocoale cu șablonul livrat (rezervă)",
  "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Activați doar dacă o revizie aprobată cauzează probleme. Ciornele existente își păstrează șablonul până la regenerare.",
- "Dir fehlt das Recht „Formulare drucken“.": "Nu aveți dreptul „Tipărire formulare”."
+ "Dir fehlt das Recht „Formulare drucken“.": "Nu aveți dreptul „Tipărire formulare”.",
+ "Teil des Dokuments": "Partea documentului",
+ "Kein Dokumentenkopf": "Fără antet de document",
+ "ISO-Kopf": "Antet ISO",
+ "Kompakter Kopf": "Antet compact",
+ "Fett": "Aldin",
+ "links": "stânga",
+ "mittig": "centrat",
+ "rechts": "dreapta",
+ "Zahlenfelder bitte mit Ziffern füllen.": "Completați câmpurile numerice cu cifre.",
+ "Elemente": "Elemente",
+ "Kopf": "Antet",
+ "Fuß": "Subsol",
+ "Ausrichtung": "Aliniere",
+ "Dokumentenkopf": "Antet de document",
+ "Das muss vor der Prüfung noch behoben werden:": "Acestea trebuie remediate înainte de verificare:",
+ "Der Entwurf wurde inzwischen von jemand anderem geändert. Bitte neu laden.": "Ciorna a fost modificată între timp de altcineva. Reîncărcați."
 }

@@ -55,7 +55,7 @@ type docRevRow struct {
 	Self                          bool
 	CanSubmit, CanReturn          bool
 	CanReview, CanRelease         bool
-	CanDelete                     bool
+	CanDelete, CanEdit            bool
 	WhyRelease                    string
 	Open                          bool
 	Fields, Pages, Objects        int

@@ -203,3 +203,7 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 		}
 	}
 }
+
+// AllowedElements: die Elementarten, die ein Dokument enthalten darf (Auswahl im Editor).
+func AllowedElements() []string { return append([]string(nil), allowedElements...) }
+

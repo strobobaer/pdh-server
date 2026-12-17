@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.236] – 2026-12-17
+
+### Neu
+
+- Formulare: Entwürfe lassen sich mit „Bearbeiten“ ändern – Elemente von Kopf, Inhalt und Fuß in einer Liste mit Art, Text, Feld, Lage, Größe und Ausrichtung; hinzufügen, entfernen, Dokumentenkopf wählen, Vorschau, offene Punkte vor der Prüfung.
+
 ## [0.82.235] – 2026-12-17
 
 ### Neu

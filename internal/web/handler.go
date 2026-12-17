@@ -920,6 +920,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/documents/{id}/delete", h.DocumentDelete)
 	r.Post("/documents/{id}/revisions", h.DocumentNewRevision)
 	r.Get("/documents/{id}/revisions/{rev}/preview.pdf", h.DocumentPreview)
+	r.Get("/documents/{id}/revisions/{rev}/edit", h.DocumentEdit)
+	r.Post("/documents/{id}/revisions/{rev}/edit", h.DocumentEdit)
 	r.Post("/documents/{id}/revisions/{rev}/submit", h.DocumentSubmit)
 	r.Post("/documents/{id}/revisions/{rev}/return", h.DocumentReturn)
 	r.Post("/documents/{id}/revisions/{rev}/release", h.DocumentRelease)

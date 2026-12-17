@@ -5094,5 +5094,21 @@
  "Änderungsvermerk": "Değişiklik notu",
  "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)": "Protokolleri birlikte gelen şablonla oluştur (geri dönüş)",
  "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Yalnızca onaylı bir revizyon sorun çıkarıyorsa açın. Oluşturulmuş taslaklar yeniden oluşturulana kadar şablonlarını korur.",
- "Dir fehlt das Recht „Formulare drucken“.": "„Formları yazdır” yetkiniz yok."
+ "Dir fehlt das Recht „Formulare drucken“.": "„Formları yazdır” yetkiniz yok.",
+ "Teil des Dokuments": "Belgenin bölümü",
+ "Kein Dokumentenkopf": "Belge başlığı yok",
+ "ISO-Kopf": "ISO başlığı",
+ "Kompakter Kopf": "Kompakt başlık",
+ "Fett": "Kalın",
+ "links": "sol",
+ "mittig": "ortalı",
+ "rechts": "sağ",
+ "Zahlenfelder bitte mit Ziffern füllen.": "Sayı alanlarını rakamlarla doldurun.",
+ "Elemente": "Öğeler",
+ "Kopf": "Başlık",
+ "Fuß": "Alt bilgi",
+ "Ausrichtung": "Hizalama",
+ "Dokumentenkopf": "Belge başlığı",
+ "Das muss vor der Prüfung noch behoben werden:": "İncelemeden önce bunların düzeltilmesi gerekir:",
+ "Der Entwurf wurde inzwischen von jemand anderem geändert. Bitte neu laden.": "Taslak bu arada başka biri tarafından değiştirildi. Lütfen yeniden yükleyin."
 }
