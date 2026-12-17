@@ -459,3 +459,11 @@ func TestMigrationsTwice(t *testing.T) {
 		}
 	}
 }
+
+// flipHex ändert das letzte Zeichen sicher (sonst ist die Prüfsumme in 1 von 16 Fällen unverändert).
+func flipHex(s string) string {
+	if s[len(s)-1] == '0' {
+		return s[:len(s)-1] + "1"
+	}
+	return s[:len(s)-1] + "0"
+}

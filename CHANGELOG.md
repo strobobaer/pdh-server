@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.237] – 2026-12-17
+
+### Neu
+
+- Formulare: Der Editor zeigt die Elemente auf einer freien Fläche – ziehen, einrasten, mit Pfeiltasten verschieben, Größe ändern, auch per Berührung.
+- Mehrere Seitenarten und Master (Rand, Kopf- und Fußhöhe) je Dokument, Tabellenspalten, Bedingungen, „Ausblenden, wenn leer“ und eine Hilfe zum Einfügen von Variablen.
+
 ## [0.82.236] – 2026-12-17
 
 ### Neu

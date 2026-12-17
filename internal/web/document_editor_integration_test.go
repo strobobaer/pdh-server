@@ -108,3 +108,88 @@ func TestDocumentEditorIntegration(t *testing.T) {
 		t.Error("ungültige Zahl akzeptiert")
 	}
 }
+
+func TestDocumentEditorPagesMastersIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	editor := e.person("pedit", "", permFormsView, permFormsCreate)
+	e.warm()
+	e.h.StartDocuments(e.ctx)
+	e.must(os.Chdir(e.cwd + "/../.."))
+	router := docRouter(e)
+	do := func(method, path string, form url.Values) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, e.req(editor, method, path, form))
+		return rec
+	}
+	store := e.h.docStore()
+	list, err := store.List(e.ctx, e.h.db, document.Filter{Kind: "protocol.maintenance", Scope: document.ScopeCompany})
+	e.must(err)
+	base, err := store.Revision(e.ctx, e.h.db, list[0].ID, list[0].CurrentRev)
+	e.must(err)
+	doc := &document.Document{Kind: "protocol.maintenance", Name: "Seiten " + e.sfx, Scope: document.ScopeDepartment, DepartmentID: e.dept("PgT "), OwnerID: editor}
+	tx, err := e.h.db.Begin(e.ctx)
+	e.must(err)
+	e.must(store.Create(e.ctx, tx, doc, base.Def, document.Actor{ID: editor, Name: "Editor"}))
+	e.must(tx.Commit(e.ctx))
+	path := "/documents/" + doc.ID + "/revisions/1/edit"
+	post := func(extra url.Values) *httptest.ResponseRecorder {
+		rev, err := store.Revision(e.ctx, e.h.db, doc.ID, 1)
+		e.must(err)
+		m := rev.Def.Masters[0]
+		f := url.Values{"teil": {"inhalt"}, "seite": {"0"}, "n": {"0"}, "notiz": {"x"}, "master": {rev.Def.Pages[0].Master},
+			"margin": {fmtNum(m.Margin)}, "header_h": {fmtNum(m.HeaderH)}, "footer_h": {fmtNum(m.FooterH)}}
+		if rev.EditedAt != nil {
+			f.Set("edited", rev.EditedAt.Format("2006-01-02T15:04:05.999999999Z07:00"))
+		}
+		// Inhalt unverändert lassen
+		body := rev.Def.Pages[0].Body
+		f.Set("n", itoa(len(body)))
+		for k, el := range body {
+			p := "e" + itoa(k) + "_"
+			f.Set(p+"type", el.Type)
+			f.Set(p+"text", el.Text)
+			f.Set(p+"field", el.Field)
+			f.Set(p+"source", el.Source)
+			f.Set(p+"x", fmtNum(el.X))
+			f.Set(p+"y", fmtNum(el.Y))
+			f.Set(p+"w", fmtNum(el.W))
+			f.Set(p+"h", fmtNum(el.H))
+			f.Set(p+"cols", columnsText(el.Columns))
+			f.Set(p+"when", el.When)
+		}
+		for k, v := range extra {
+			f[k] = v
+		}
+		return do("POST", path, f)
+	}
+	if rec := post(url.Values{"aktion": {"seite_neu"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Seitenart kopieren: %d %.300s", rec.Code, rec.Body.String())
+	}
+	if rec := post(url.Values{"aktion": {"master_neu"}, "seite": {"1"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Master kopieren: %d %.300s", rec.Code, rec.Body.String())
+	}
+	got, _ := store.Revision(e.ctx, e.h.db, doc.ID, 1)
+	if len(got.Def.Pages) != 2 || len(got.Def.Masters) != 2 || got.Def.Pages[0].Master == got.Def.Pages[1].Master {
+		t.Fatalf("Seitenart oder Master fehlt: %d Seiten, %d Master", len(got.Def.Pages), len(got.Def.Masters))
+	}
+	if rec := do("GET", path+"?seite=1&teil=kopf", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), "de-canvas") {
+		t.Errorf("zweite Seitenart: %d", rec.Code)
+	}
+	// Spalten ändern: ungültige Zeile abgewiesen
+	if rec := post(url.Values{"e0_cols": {"|Titel|10|L"}}); rec.Code == http.StatusSeeOther {
+		t.Error("Spalte ohne Schlüssel akzeptiert")
+	}
+	if rec := post(url.Values{"aktion": {"seite_weg"}, "seite": {"1"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Seitenart entfernen: %d", rec.Code)
+	}
+	if rec := post(url.Values{"aktion": {"seite_weg"}}); rec.Code == http.StatusSeeOther {
+		t.Error("die letzte Seitenart wurde entfernt")
+	}
+	if rec := post(url.Values{"aktion": {"master_weg"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Master entfernen: %d", rec.Code)
+	}
+	got, _ = store.Revision(e.ctx, e.h.db, doc.ID, 1)
+	if len(got.Def.Pages) != 1 || len(got.Def.Masters) != 1 {
+		t.Errorf("Rest: %d Seiten, %d Master", len(got.Def.Pages), len(got.Def.Masters))
+	}
+}

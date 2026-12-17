@@ -1,0 +1,14 @@
+/* Editor der Dokumente (documents_edit.go): freie Fläche. Nur Werte aus tokens.css. */
+.de-bar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:end;margin-bottom:var(--sp-3)}
+.de-bar label{display:flex;flex-direction:column;font-size:var(--fs-sm);color:var(--muted)}
+.de-bar .form-input{min-width:0;max-width:100%}
+.de-stage{overflow:auto;max-width:100%;border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg3);padding:var(--sp-2);margin-bottom:var(--sp-3)}
+.de-canvas{position:relative;background:var(--bg2);border:1px solid var(--border);touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.de-box{position:absolute;box-sizing:border-box;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text);font-size:var(--fs-xs);overflow:hidden;cursor:move;touch-action:none;min-width:12px;min-height:12px}
+.de-box:focus-visible,.de-box.on{outline:2px solid var(--accent);outline-offset:1px;background:color-mix(in srgb,var(--accent) 25%,transparent)}
+.de-box span{pointer-events:none;display:block;padding:0 var(--sp-1);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.de-grip{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;background:var(--accent);opacity:.7;touch-action:none}
+@media (pointer:coarse){.de-grip{width:24px;height:24px}}
+tr.de-sel{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.de-more textarea{min-width:12em}
+.de-hint{font-size:var(--fs-xs);color:var(--muted)}
