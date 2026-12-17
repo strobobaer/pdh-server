@@ -71,7 +71,7 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Einstellseiten (settings_ribbon.go, pdh-settings.js)
 	"settings-save", "settings-reset",
 	// Cockpit der Core-Einstellungen (cockpit.go): Raster bearbeiten, Firmenvorgabe
-	"grid-edit", "cockpit-standard",
+	"grid-edit", "cockpit-standard", "area-standard",
 	// Standardtasten (ribbon_std.go, pdh-std.js)
 	"std-new", "std-save", "std-copy", "std-paste", "std-bulk", "std-cancel", "std-cut", "std-mark",
 	// Messstellen (plant_tree.go): Knopf der ausgewählten Zeile drücken
@@ -176,6 +176,13 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		vt, carried := verwaltungTabs(b, pb)
 		tabs, pageTab = append(tabs, vt...), carried
 	} else {
+		if areaOverviewKnown(b.Rail.Current) { // Übersicht des Bereichs vorn (area_overview.go)
+			t := ribbonTab{Key: "uebersicht", Label: l("Übersicht"), Href: "/uebersicht/" + b.Rail.Current, Band: true, Page: b.Page == "uebersicht"}
+			if t.Page {
+				t.Groups, t.Selected, pageTab = pageBand, true, true
+			}
+			tabs = append(tabs, t)
+		}
 		for _, it := range b.Rail.Tabs {
 			t := ribbonTab{Key: it.Key, Label: it.Label, Href: it.Href, Band: true, External: it.External, Page: it.Page != "" && it.Page == b.Page}
 			if t.Page {

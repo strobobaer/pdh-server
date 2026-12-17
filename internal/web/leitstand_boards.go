@@ -31,7 +31,7 @@ import (
 const (
 	permLeitstand    = "leitstand.manage"
 	leitstandCookie  = "pdh_leitstand"
-	maxBoardBlocks   = 20
+	maxBoardBlocks   = gridMaxTiles // 40 wie die Startseite (Entwurf 13.1)
 	minRotateSeconds = 10
 	maxRotateSeconds = 3600
 )
@@ -49,6 +49,12 @@ type BoardBlock struct {
 	Type   string            `json:"type"`
 	Size   int               `json:"size"`
 	Config map[string]string `json:"config,omitempty"`
+	// Lage im Zwölf-Spalten-Raster wie die Startseite (leitstand_raster.go); fehlt sie (alte
+	// Stände), gilt Size und der Baustein wird gepackt.
+	Col    int `json:"col,omitempty"`
+	Row    int `json:"row,omitempty"`
+	Span   int `json:"span,omitempty"`
+	Height int `json:"height,omitempty"`
 }
 
 // boardBlockDef: Eintrag im Baustein-Katalog.
@@ -167,7 +173,7 @@ func sanitizeBoardBlocks(in []BoardBlock) []BoardBlock {
 		}
 		out = append(out, b)
 	}
-	return out
+	return layoutBoardBlocks(out) // Lage im Raster prüfen, einrasten, Lücken schließen
 }
 
 // leitstand: ein Leitstand samt Anzeigenamen der Zuordnung.
@@ -530,6 +536,12 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err := json.Unmarshal([]byte(r.FormValue("blocks")), &blocks); err != nil {
 		fail("Bausteine konnten nicht gelesen werden")
 		return
+	}
+	// Die Verwaltungsseite kennt nur Reihenfolge und Breite: die Lage aus dem Raster bleibt
+	if id != "new" && isUUIDString(id) {
+		if old := h.leitstandWhere(ctx, "l.id = $1::uuid", id); old != nil {
+			blocks = keepBoardRaster(old.Blocks, blocks)
+		}
 	}
 	blocks = sanitizeBoardBlocks(blocks)
 	blocksJSON, _ := json.Marshal(blocks)

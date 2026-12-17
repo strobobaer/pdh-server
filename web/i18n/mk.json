@@ -4867,5 +4867,20 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "На серверот недостасува алатката osslsigncode за потпишување. Инсталирајте како администратор:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Да се создаде нов сертификат? Компјутерите потоа нема сами да се ажурираат: на секој компјутер доверете му на новиот сертификат и повторно инсталирајте го заштитникот на екран со команда.",
  "Zertifikat erneuern": "Обнови сертификат",
- "Zertifikat erstellen": "Создај сертификат"
+ "Zertifikat erstellen": "Создај сертификат",
+ "Adresse (https://… oder /…)": "Адреса (https://… или /…)",
+ "Andere Leitstände (mehrere mit Strg oder Umschalt)": "Други контролни соби (повеќе со Ctrl или Shift)",
+ "Bausteine aus dem Katalog ins Raster ziehen oder mit + hinzufügen, am Griff verschieben, an der Ecke Größe ändern. Inhalt (Text, Adresse, andere Leitstände) direkt in der Kachel eintragen. Vorgangsarten, Zuordnung und Weiterblättern stehen unter „Zuordnung“.": "Повлечете ги блоковите од каталогот во мрежата или додадете ги со +, преместете ги за рачката, сменете ја големината на аголот. Внесете ја содржината (текст, адреса, други контролни соби) директно во плочката. Видовите налози, доделувањето и прелистувањето се под „Доделување“.",
+ "Bestellungen offen": "Отворени нарачки",
+ "Bestellvorgänge, die noch nicht abgeschlossen sind, davon überfällig": "Нарачки за набавка што уште не се завршени, од нив задоцнети",
+ "Höhe in Pixeln": "Висина во пиксели",
+ "Keine anderen Leitstände.": "Нема други контролни соби.",
+ "Messmittel fällig": "Мерни средства со рок",
+ "Messmittel mit abgelaufener oder bald ablaufender Kalibrierfrist, davon überfällig": "Мерни средства со истечен или наскоро истечен рок за калибрација, од нив задоцнети",
+ "Neu laden alle … Minuten": "Освежи на секои … минути",
+ "Prüfaufträge im Labor, die noch nicht bewertet sind, davon über dem Termin": "Лабораториски налози за испитување што уште не се оценети, од нив по рокот",
+ "Prüfaufträge offen": "Отворени налози за испитување",
+ "Prüfpflichten fällig": "Обврски за проверка со рок",
+ "Prüfungen und Nachweise an Anlagen, die bald fällig sind, davon überfällig": "Проверки и докази на постројки што наскоро стасуваат, од нив задоцнети",
+ "Die jetzige Zusammenstellung dieser Übersicht wird die Vorgabe der Firma. Wer sie schon angepasst hat, behält seine, bis er „Auf Vorgabe zurücksetzen“ drückt.": "Сегашниот распоред на овој преглед станува стандард на фирмата. Кој веќе го прилагодил, го задржува својот додека не притисне „Врати на стандард“."
 }

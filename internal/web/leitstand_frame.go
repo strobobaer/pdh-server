@@ -18,20 +18,32 @@ func (h *Handler) LeitstandFramePage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/global/", http.StatusFound)
 		return
 	}
-	if board := h.resolveLeitstand(r); board != nil {
+	board := h.resolveLeitstand(r)
+	if board != nil {
 		b.LeitstandID = board.ID
 		if board.Name != "" {
 			b.Title = board.Name
 		}
+		b.Leit = leitBand{Raster: h.canEditLeitstandRaster(r, board), Firm: board.ID != "" && h.hasPermEverywhere(r, permLeitstand)}
+	}
+	// Bearbeiten im Mittelfeld (Entwurf 11.4/13.1): das Raster des Leitstands mit dem Editor der Startseite
+	if r.URL.Query().Get("bearbeiten") == "1" && b.Leit.Raster {
+		b.Leit.Editing = true
+		b.Ribbon = ribbonFor(&b)
+		d := LeitstandRasterData{BaseData: b, Board: board, WidgetBase: "/leitstaende/" + board.ID + "/raster"}
+		d.Widgets, d.WidgetCatalog = leitRasterViews(b.Lang, board)
+		h.render(w, "leitstand_raster", d)
+		return
 	}
 	b.Ribbon = ribbonFor(&b) // jetzt mit dem angezeigten Leitstand
 	h.render(w, "leitstand_frame", b)
 }
 
 // LeitstandDefaultWeb: POST /leitstaende/{id}/default – dieser Leitstand wird der Standard
-// für alle (Recht leitstand.manage). Er wird dabei auch aktiv.
+// für alle (Recht leitstand.manage überall – der Standard gilt für alle Abteilungen). Er wird
+// dabei auch aktiv.
 func (h *Handler) LeitstandDefaultWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageLeitstand(r) {
+	if !h.hasPermEverywhere(r, permLeitstand) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

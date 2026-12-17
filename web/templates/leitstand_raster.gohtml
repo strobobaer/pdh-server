@@ -1,0 +1,21 @@
+{{template "base" .}}
+{{/* Leitstand im Raster bearbeiten (leitstand_raster.go, Entwurf 13.1): der Editor der Startseite
+     (dw-grid) im Mittelfeld; Speichern und Abbrechen im Menüband führen zurück zum Leitstand. */}}
+{{define "content"}}
+<div class="ls-raster" data-edit-after="/leitstand">
+<p class="ls-raster-hint">{{t "Bausteine aus dem Katalog ins Raster ziehen oder mit + hinzufügen, am Griff verschieben, an der Ecke Größe ändern. Inhalt (Text, Adresse, andere Leitstände) direkt in der Kachel eintragen. Vorgangsarten, Zuordnung und Weiterblättern stehen unter „Zuordnung“."}}</p>
+{{template "dw-grid" .}}
+</div>
+<style>
+.ls-raster-hint{font-size:var(--fs-sm,12px);color:var(--muted);margin:0 0 var(--sp-2,8px)}
+/* Bausteine des Leitstands haben keine Hintergrundfarbe – die Auswahl der Startseite entfällt */
+.ls-raster .dw-bgpick,.ls-raster .dw-cfg > label:nth-of-type(2){display:none}
+.ls-raster .lsr-body{display:flex;flex-direction:column;gap:6px;height:100%}
+.ls-raster .lsr-desc{color:var(--muted);font-size:12px;line-height:1.4}
+.ls-raster .lsr-body label{font-size:11px;color:var(--muted)}
+.ls-raster .lsr-body textarea{min-height:70px;font-family:inherit}
+.ls-raster .lsr-row{display:flex;gap:6px;flex-wrap:wrap}
+.ls-raster .lsr-row > *{flex:1 1 120px;min-width:0}
+</style>
+<script>window.addEventListener('load', function () { if (typeof window.dwEdit === 'function') window.dwEdit(true); });</script>
+{{end}}

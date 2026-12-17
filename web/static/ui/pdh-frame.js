@@ -140,8 +140,9 @@
     'override-login': function () { var m = document.getElementById('override-login-modal'); if (m) m.style.display = 'flex'; },
     'undo': function () { if (window.pdhEdit) window.pdhEdit.undo(); },
     // Band „Speichern“/„Abbrechen“: erst speichern bzw. verwerfen, dann die Seite neu (Bearbeiten endet)
-    'save-edit': function () { if (window.pdhEdit) window.pdhEdit.save().then(function (ok) { if (ok) location.reload(); }); },
-    'cancel-edit': function () { if (window.pdhEdit) { window.pdhEdit.cancel(); location.reload(); } },
+    // Eine Bearbeitungsseite mit data-edit-after (z. B. das Raster des Leitstands) führt danach zur Ansicht
+    'save-edit': function () { if (window.pdhEdit) window.pdhEdit.save().then(function (ok) { if (ok) afterEdit(); }); },
+    'cancel-edit': function () { if (window.pdhEdit) { window.pdhEdit.cancel(); afterEdit(); } },
     // Standardtasten (ribbon_std.go, pdh-std.js): Behandler und Zwischenablage liegen in window.pdhStd
     'std-new': function (arg, el) { if (window.pdhStd) window.pdhStd.run('new', arg, el); },
     'std-save': function (arg, el) { if (window.pdhStd) window.pdhStd.run('save', arg, el); },
@@ -160,6 +161,8 @@
     // (nie auf die Startseite wechseln wie „Startseite anpassen“), Firmenvorgabe mit Rückfrage
     'grid-edit': function () { if (typeof window.dwEdit === 'function') window.dwEdit(true); },
     'cockpit-standard': function () { confirmPost('/core/settings/cockpit/default', { action: 'set' }, T('Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
+    // Übersicht eines Bereichs (area_overview.go): Firmenvorgabe mit Rückfrage
+    'area-standard': function (arg) { if (arg) confirmPost('/uebersicht/' + encodeURIComponent(arg) + '/default', { action: 'set' }, T('Die jetzige Zusammenstellung dieser Übersicht wird die Vorgabe der Firma. Wer sie schon angepasst hat, behält seine, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
     'list-print': function () { window.print(); },
@@ -265,6 +268,13 @@
         noteAfterReload(n || okMsg); location.reload();
       }).catch(failed);
     });
+  }
+  // afterEdit: nach Speichern oder Abbrechen einer Bearbeitung – neu laden oder, wenn die Seite
+  // es vorgibt (data-edit-after, nur eigene Pfade), zur Ansicht wechseln
+  function afterEdit() {
+    var el = document.querySelector('[data-edit-after]');
+    var to = el ? el.getAttribute('data-edit-after') : '';
+    if (ownPath(to)) location.href = to; else location.reload();
   }
   function confirmPost(url, fields, question, okMsg) {
     if (!window.confirm(question)) return;

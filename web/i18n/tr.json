@@ -4867,5 +4867,20 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "İmzalama için sunucuda osslsigncode aracı eksik. Yönetici olarak kurun:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Yeni sertifika oluşturulsun mu? Bilgisayarlar artık kendiliğinden güncellenmez: Her bilgisayarda yeni sertifikaya güvenin ve ekran koruyucuyu komutla yeniden kurun.",
  "Zertifikat erneuern": "Sertifikayı yenile",
- "Zertifikat erstellen": "Sertifika oluştur"
+ "Zertifikat erstellen": "Sertifika oluştur",
+ "Adresse (https://… oder /…)": "Adres (https://… veya /…)",
+ "Andere Leitstände (mehrere mit Strg oder Umschalt)": "Diğer kontrol odaları (Ctrl veya Shift ile birden fazla)",
+ "Bausteine aus dem Katalog ins Raster ziehen oder mit + hinzufügen, am Griff verschieben, an der Ecke Größe ändern. Inhalt (Text, Adresse, andere Leitstände) direkt in der Kachel eintragen. Vorgangsarten, Zuordnung und Weiterblättern stehen unter „Zuordnung“.": "Blokları katalogdan ızgaraya sürükleyin veya + ile ekleyin, tutamaktan taşıyın, köşeden boyutlandırın. İçeriği (metin, adres, diğer kontrol odaları) doğrudan kutucuğa girin. İş türleri, atama ve sayfa geçişi „Atama“ altındadır.",
+ "Bestellungen offen": "Açık siparişler",
+ "Bestellvorgänge, die noch nicht abgeschlossen sind, davon überfällig": "Henüz tamamlanmamış satın alma siparişleri, bunlardan gecikmiş olanlar",
+ "Höhe in Pixeln": "Piksel cinsinden yükseklik",
+ "Keine anderen Leitstände.": "Başka kontrol odası yok.",
+ "Messmittel fällig": "Vadesi gelen ölçüm aletleri",
+ "Messmittel mit abgelaufener oder bald ablaufender Kalibrierfrist, davon überfällig": "Kalibrasyon süresi dolmuş veya yakında dolacak ölçüm aletleri, bunlardan gecikmiş olanlar",
+ "Neu laden alle … Minuten": "Her … dakikada yenile",
+ "Prüfaufträge im Labor, die noch nicht bewertet sind, davon über dem Termin": "Laboratuvarda henüz değerlendirilmemiş test siparişleri, bunlardan süresi geçmiş olanlar",
+ "Prüfaufträge offen": "Açık test siparişleri",
+ "Prüfpflichten fällig": "Vadesi gelen kontrol yükümlülükleri",
+ "Prüfungen und Nachweise an Anlagen, die bald fällig sind, davon überfällig": "Tesislerde yakında vadesi gelen kontroller ve belgeler, bunlardan gecikmiş olanlar",
+ "Die jetzige Zusammenstellung dieser Übersicht wird die Vorgabe der Firma. Wer sie schon angepasst hat, behält seine, bis er „Auf Vorgabe zurücksetzen“ drückt.": "Bu genel bakışın mevcut düzeni şirket varsayılanı olur. Zaten özelleştirmiş olanlar, „Varsayılana sıfırla“ya basana kadar kendi düzenlerini korur."
 }

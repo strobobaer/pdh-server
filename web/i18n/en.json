@@ -4867,5 +4867,20 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "The server lacks the osslsigncode tool for signing. Install as administrator:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Create a new certificate? PCs will no longer update themselves: trust the new certificate on every PC and reinstall the screen saver with a command.",
  "Zertifikat erneuern": "Renew certificate",
- "Zertifikat erstellen": "Create certificate"
+ "Zertifikat erstellen": "Create certificate",
+ "Adresse (https://… oder /…)": "Address (https://… or /…)",
+ "Andere Leitstände (mehrere mit Strg oder Umschalt)": "Other control rooms (several with Ctrl or Shift)",
+ "Bausteine aus dem Katalog ins Raster ziehen oder mit + hinzufügen, am Griff verschieben, an der Ecke Größe ändern. Inhalt (Text, Adresse, andere Leitstände) direkt in der Kachel eintragen. Vorgangsarten, Zuordnung und Weiterblättern stehen unter „Zuordnung“.": "Drag blocks from the catalogue into the grid or add them with +, move them by the handle, resize them at the corner. Enter the content (text, address, other control rooms) directly in the tile. Record types, assignment and paging are under “Assignment”.",
+ "Bestellungen offen": "Open orders",
+ "Bestellvorgänge, die noch nicht abgeschlossen sind, davon überfällig": "Purchase orders not yet completed, of which overdue",
+ "Höhe in Pixeln": "Height in pixels",
+ "Keine anderen Leitstände.": "No other control rooms.",
+ "Messmittel fällig": "Gauges due",
+ "Messmittel mit abgelaufener oder bald ablaufender Kalibrierfrist, davon überfällig": "Gauges whose calibration has expired or expires soon, of which overdue",
+ "Neu laden alle … Minuten": "Reload every … minutes",
+ "Prüfaufträge im Labor, die noch nicht bewertet sind, davon über dem Termin": "Lab test orders not yet assessed, of which past the deadline",
+ "Prüfaufträge offen": "Open test orders",
+ "Prüfpflichten fällig": "Inspection duties due",
+ "Prüfungen und Nachweise an Anlagen, die bald fällig sind, davon überfällig": "Inspections and evidence on assets due soon, of which overdue",
+ "Die jetzige Zusammenstellung dieser Übersicht wird die Vorgabe der Firma. Wer sie schon angepasst hat, behält seine, bis er „Auf Vorgabe zurücksetzen“ drückt.": "The current layout of this overview becomes the company default. Anyone who has already customised it keeps theirs until they press “Reset to default”."
 }

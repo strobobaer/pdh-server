@@ -15,14 +15,27 @@ import (
 // Anmeldung nur der Leitstand und links unten „Anmelden“; eingebettet ohne eigenen Kopf.
 
 func TestLeitstandBandActions(t *testing.T) {
-	b := &BaseData{Page: "leitstand", LeitstandID: "lid-1", CanManageLeitstand: true}
+	b := &BaseData{Page: "leitstand", LeitstandID: "lid-1", CanManageLeitstand: true, Leit: leitBand{Raster: true, Firm: true}}
 	a := pageActions(b)
-	if !hasAction(a.Band, "leit-standard") || !hasHref(a.Band, "/global/?vollbild=1") || !hasHref(a.Band, "/leitstaende/lid-1") {
+	if !hasAction(a.Band, "leit-standard") || !hasHref(a.Band, "/global/?vollbild=1") || !hasHref(a.Band, "/leitstaende/lid-1") ||
+		!hasHref(a.Band, "/leitstand?bearbeiten=1") {
 		t.Errorf("Leitstand-Band unvollständig: %+v", a.Band)
 	}
-	b.CanManageLeitstand = false
-	if a := pageActions(b); hasAction(a.Band, "leit-standard") || hasHref(a.Band, "/leitstaende/lid-1") || !hasHref(a.Band, "/global/?vollbild=1") {
+	// Recht nur in einer Abteilung: bearbeiten ja, Standard für alle nein
+	b.Leit.Firm = false
+	if a := pageActions(b); hasAction(a.Band, "leit-standard") || !hasHref(a.Band, "/leitstand?bearbeiten=1") {
+		t.Errorf("Recht in einer Abteilung: %+v", a.Band)
+	}
+	b.CanManageLeitstand, b.Leit = false, leitBand{}
+	if a := pageActions(b); hasAction(a.Band, "leit-standard") || hasHref(a.Band, "/leitstaende/lid-1") ||
+		hasHref(a.Band, "/leitstand?bearbeiten=1") || !hasHref(a.Band, "/global/?vollbild=1") {
 		t.Errorf("ohne Recht: %+v", a.Band)
+	}
+	// Raster-Editor: Widget hinzufügen, Zurücksetzen, Speichern/Abbrechen, kein „Standard für alle“
+	b = &BaseData{Page: "leitstand", LeitstandID: "lid-1", Leit: leitBand{Raster: true, Editing: true, Firm: true}}
+	a = pageActions(b)
+	if !hasAction(a.Band, "addw") || !hasAction(a.Band, "dash-reset") || hasAction(a.Band, "leit-standard") || a.Std == nil {
+		t.Errorf("Raster-Editor: %+v", a)
 	}
 }
 

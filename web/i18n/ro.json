@@ -4867,5 +4867,20 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "Pe server lipsește instrumentul osslsigncode pentru semnare. Instalați ca administrator:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Creați un certificat nou? PC-urile nu se vor mai actualiza singure: pe fiecare PC acordați încredere noului certificat și reinstalați protectorul de ecran printr-o comandă.",
  "Zertifikat erneuern": "Reînnoiți certificatul",
- "Zertifikat erstellen": "Creați certificatul"
+ "Zertifikat erstellen": "Creați certificatul",
+ "Adresse (https://… oder /…)": "Adresă (https://… sau /…)",
+ "Andere Leitstände (mehrere mit Strg oder Umschalt)": "Alte dispecerate (mai multe cu Ctrl sau Shift)",
+ "Bausteine aus dem Katalog ins Raster ziehen oder mit + hinzufügen, am Griff verschieben, an der Ecke Größe ändern. Inhalt (Text, Adresse, andere Leitstände) direkt in der Kachel eintragen. Vorgangsarten, Zuordnung und Weiterblättern stehen unter „Zuordnung“.": "Trageți blocurile din catalog în grilă sau adăugați-le cu +, mutați-le de mâner, redimensionați-le din colț. Introduceți conținutul (text, adresă, alte dispecerate) direct în dală. Tipurile de lucrări, alocarea și derularea se află la „Alocare”.",
+ "Bestellungen offen": "Comenzi deschise",
+ "Bestellvorgänge, die noch nicht abgeschlossen sind, davon überfällig": "Comenzi de achiziție încă neîncheiate, dintre care întârziate",
+ "Höhe in Pixeln": "Înălțime în pixeli",
+ "Keine anderen Leitstände.": "Niciun alt dispecerat.",
+ "Messmittel fällig": "Mijloace de măsurare scadente",
+ "Messmittel mit abgelaufener oder bald ablaufender Kalibrierfrist, davon überfällig": "Mijloace de măsurare cu termen de calibrare expirat sau care expiră curând, dintre care întârziate",
+ "Neu laden alle … Minuten": "Reîncărcare la fiecare … minute",
+ "Prüfaufträge im Labor, die noch nicht bewertet sind, davon über dem Termin": "Comenzi de testare în laborator încă neevaluate, dintre care după termen",
+ "Prüfaufträge offen": "Comenzi de testare deschise",
+ "Prüfpflichten fällig": "Obligații de verificare scadente",
+ "Prüfungen und Nachweise an Anlagen, die bald fällig sind, davon überfällig": "Verificări și dovezi la instalații scadente curând, dintre care întârziate",
+ "Die jetzige Zusammenstellung dieser Übersicht wird die Vorgabe der Firma. Wer sie schon angepasst hat, behält seine, bis er „Auf Vorgabe zurücksetzen“ drückt.": "Compoziția actuală a acestei prezentări devine valoarea implicită a firmei. Cine a personalizat-o deja o păstrează pe a sa până apasă „Resetare la implicit”."
 }
