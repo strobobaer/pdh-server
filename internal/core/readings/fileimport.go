@@ -80,8 +80,9 @@ func ParseWhen(s string, loc *time.Location) (time.Time, error) {
 	if f, err := strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64); err == nil && f >= 20000 && f < 80000 {
 		days := int(f)
 		secs := int(((f-float64(days))*86400 + 0.5)) // auf die Sekunde gerundet
-		base := time.Date(1899, 12, 30, 0, 0, 0, 0, loc).AddDate(0, 0, days)
-		return base.Add(time.Duration(secs) * time.Second), nil
+		// Kalendertag plus Uhrzeit als Wanduhr der Ortszeit (nicht ab Mitternacht gezählte Stunden): an Tagen der
+		// Zeitumstellung stimmt so die Uhrzeit, die in Excel steht.
+		return time.Date(1899, 12, 30+days, 0, 0, secs, 0, loc), nil
 	}
 	return time.Time{}, fmt.Errorf("„%s“ ist kein Datum (erlaubt: TT.MM.JJJJ HH:MM oder JJJJ-MM-TT HH:MM)", s)
 }

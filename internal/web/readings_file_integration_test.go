@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xuri/excelize/v2"
+
 	"pdh/pkg/middleware"
 	"pdh/internal/core/users"
 )
@@ -25,10 +27,15 @@ import (
 func (e *readEnv) multi(path, uid string, fields map[string]string, content string) *http.Request {
 	var b bytes.Buffer
 	mw := multipart.NewWriter(&b)
+	fname := "werte.csv"
 	for k, v := range fields {
+		if k == "_name" {
+			fname = v
+			continue
+		}
 		_ = mw.WriteField(k, v)
 	}
-	fw, _ := mw.CreateFormFile("file", "werte.csv")
+	fw, _ := mw.CreateFormFile("file", fname)
 	_, _ = fw.Write([]byte(content))
 	_ = mw.Close()
 	r := httptest.NewRequest("POST", path, &b)
@@ -269,6 +276,146 @@ func TestReadingFileRightsAndScope(t *testing.T) {
 	}
 }
 
+func (e *readEnv) ticketCount() int {
+	return e.count(`SELECT COUNT(*) FROM asset_reading_tickets WHERE infrastructure_id = $1::uuid`, e.asset)
+}
+
+// Ticket: nur für den neuesten Wert der Datei, nur wenn er auch der jüngste gespeicherte Stand ist, nur bis 7 Tage alt.
+func TestReadingFileTicketRule(t *testing.T) {
+	e := newReadEnv(t)
+	e.inRepoRoot()
+	who := e.person("rft", "infrastructure.view@"+e.dA, "infrastructure.readings@"+e.dA)
+	name := "Presse " + e.sfx
+	run := func(csv string) {
+		t.Helper()
+		_, _, id, hash := e.filePreview(who, "", csv)
+		if id == "" {
+			t.Fatal("keine Vorschau")
+		}
+		if code, b := e.fileApply(who, "", id, hash); code != 200 || !strings.Contains(b, "übernommen") {
+			t.Fatalf("Übernehmen: %d %.200s", code, b)
+		}
+	}
+	head := "Anlage;Messgröße;Datum/Zeit;Wert;Vermerk\n"
+	// älter als 7 Tage: kein Ticket
+	run(head + name + ";Druck;" + rfDay(-10) + ";9;")
+	if n := e.ticketCount(); n != 0 {
+		t.Fatalf("Ticket für alten Import: %d", n)
+	}
+	// zwei Grenzverletzungen, nur die neueste zählt: ein Ticket
+	run(head + name + ";Druck;" + rfDay(-3) + ";8;\n" + name + ";Druck;" + rfDay(-2) + ";9;")
+	if n := e.ticketCount(); n != 1 {
+		t.Fatalf("Tickets: %d (erwartet 1)", n)
+	}
+	// Ein später erfasster Wert geht vor: der Wert der Datei ist nicht der jüngste Stand, also kein neues Ticket
+	e.exec(`DELETE FROM asset_reading_tickets WHERE infrastructure_id = $1::uuid`, e.asset)
+	e.must(e.write(e.press, "4", time.Now().Add(-time.Hour)))
+	run(head + name + ";Druck;" + rfDay(-1) + ";9;")
+	if n := e.ticketCount(); n != 0 {
+		t.Fatalf("Ticket trotz jüngerem Stand: %d", n)
+	}
+}
+
+// Bau-Sperre, Recht zwischen Vorschau und Übernehmen entzogen, geänderte Anlage, stillgelegte Anlage, Excel-Zahlen,
+// Rückweg der Fehlerliste (führendes ').
+func TestReadingFileGuardsAndFormats(t *testing.T) {
+	e := newReadEnv(t)
+	e.inRepoRoot()
+	name := "Presse " + e.sfx
+	head := "Anlage;Messgröße;Datum/Zeit;Wert;Vermerk\n"
+	who := e.person("rfg", "infrastructure.view@"+e.dA, "infrastructure.readings@"+e.dA)
+
+	// Vermerk mit führendem ' (Formelschutz der Fehlerliste) wird beim Einlesen entfernt
+	_, _, id, hash := e.filePreview(who, "", head+name+";Druck;"+rfDay(-2)+";4;'=SUMME(A1)")
+	if code, b := e.fileApply(who, "", id, hash); code != 200 || !strings.Contains(b, "1 Wert übernommen") {
+		t.Fatalf("Übernehmen: %d %.200s", code, b)
+	}
+	var note string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT note FROM asset_readings WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid`, e.asset, e.press).Scan(&note))
+	if note != "=SUMME(A1)" {
+		t.Errorf("Vermerk %q", note)
+	}
+
+	// Excel: Zahlenzelle 12.345 (roh mit Punkt) ist 12,345 und nicht mehrdeutig
+	x := excelize.NewFile()
+	rows := [][]any{{"Anlage", "Messgröße", "Datum/Zeit", "Wert"}, {name, "Betriebsstunden", rfDay(-3), 12.345}}
+	for i, r := range rows {
+		cell, _ := excelize.CoordinatesToCellName(1, i+1)
+		_ = x.SetSheetRow("Sheet1", cell, &r)
+	}
+	buf, err := x.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := e.serve("/readings/import/preview", e.h.ReadingsFilePreviewWeb, e.multi("/readings/import/preview", who, map[string]string{"_name": "werte.xlsx"}, buf.String()))
+	body := w.Body.String()
+	if !strings.Contains(body, "1 neu") {
+		t.Fatalf("Excel-Vorschau: %.400s", body)
+	}
+	tid, hs := reTableID.FindStringSubmatch(body), reHash.FindStringSubmatch(body)
+	if tid == nil || hs == nil {
+		t.Fatal("keine Kennung")
+	}
+	if code, b := e.fileApply(who, "", tid[1], hs[1]); code != 200 || !strings.Contains(b, "1 Wert übernommen") {
+		t.Fatalf("Excel übernehmen: %d %.200s", code, b)
+	}
+	var num float64
+	e.must(e.pool.QueryRow(e.ctx, `SELECT value_num FROM asset_readings WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid`, e.asset, e.hours).Scan(&num))
+	if num != 12.345 {
+		t.Errorf("Excel-Zahl %v", num)
+	}
+
+	// Recht zwischen Vorschau und Übernehmen entzogen (Anlage wechselt in eine fremde Abteilung): nichts wird geschrieben
+	before := e.readingCount(e.asset, e.press)
+	_, _, id, hash = e.filePreview(who, "", head+name+";Druck;"+rfDay(-5)+";4;")
+	e.exec(`UPDATE infrastructure SET department_id = $2::uuid WHERE id = $1::uuid`, e.asset, e.dB)
+	_, b := e.fileApply(who, "", id, hash)
+	e.exec(`UPDATE infrastructure SET department_id = $2::uuid WHERE id = $1::uuid`, e.asset, e.dA)
+	if strings.Contains(b, "1 Wert übernommen") || e.readingCount(e.asset, e.press) != before {
+		t.Errorf("trotz entzogenem Recht geschrieben: %.300s", b)
+	}
+
+	// Anlage im Bau, Person ohne Mitgliedschaft: die Anlage ist für sie nicht da
+	proj := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "Bau "+e.sfx, e.user)
+	e.exec(`UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = NOW() WHERE id = $2::uuid`, proj, e.asset)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, e.asset)
+		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE id = $1::uuid`, proj)
+	})
+	e.warm()
+	code, body, id, hash := e.filePreview(who, "", head+name+";Druck;"+rfDay(-6)+";4;")
+	if code != 200 || !strings.Contains(body, "1 fehlerhaft") || !strings.Contains(body, "gibt es hier nicht") {
+		t.Errorf("Bau-Vorschau: %d %.300s", code, body)
+	}
+	if code, _, _, _ := e.filePreview(who, e.asset, head+";Druck;"+rfDay(-6)+";4;"); code != http.StatusForbidden {
+		t.Errorf("Bau, Anlagenseite: %d", code)
+	}
+	_, b = e.fileApply(who, "", id, hash)
+	if strings.Contains(b, "1 Wert übernommen") || e.readingCount(e.asset, e.press) != before {
+		t.Errorf("Bau: trotzdem geschrieben: %.200s", b)
+	}
+	e.exec(`UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, e.asset)
+	e.warm()
+
+	// Anlagenseite: andere Anlage (infra) beim Übernehmen als in der Vorschau – die gehaltene Datei gehört nicht dazu
+	other := e.infra("Zweit ", e.dA, "")
+	_, _, id, hash = e.filePreview(who, e.asset, head+";Druck;"+rfDay(-7)+";4;")
+	if _, b := e.fileApply(who, other, id, hash); !strings.Contains(b, "nicht mehr da") {
+		t.Errorf("geänderte Anlage: %.200s", b)
+	}
+
+	// Stillgelegte Anlage: leere Anlagenspalte an der Anlagenseite lehnt klar ab (oder die Seite selbst)
+	_, _, id, hash = e.filePreview(who, e.asset, head+";Druck;"+rfDay(-8)+";4;")
+	e.exec(`UPDATE infrastructure SET active = false WHERE id = $1::uuid`, e.asset)
+	e.warm()
+	code, b = e.fileApply(who, e.asset, id, hash)
+	e.exec(`UPDATE infrastructure SET active = true WHERE id = $1::uuid`, e.asset)
+	if strings.Contains(b, "1 Wert übernommen") || e.readingCount(e.asset, e.press) != before {
+		t.Errorf("stillgelegt: %d %.200s", code, b)
+	}
+}
+
 func TestReadingFileRowLimit(t *testing.T) {
 	e := newReadEnv(t)
 	e.inRepoRoot()
@@ -285,8 +432,22 @@ func TestReadingFileRowLimit(t *testing.T) {
 	if code, body, _, _ := e.filePreview(writer, "", build(5001)); code != 200 || !strings.Contains(body, "Mehr als 5000 Zeilen") {
 		t.Errorf("5001 Zeilen: %d", code)
 	}
-	code, body, id, _ := e.filePreview(writer, "", build(5000))
+	t0 := time.Now()
+	code, body, id, hash := e.filePreview(writer, "", build(5000))
 	if code != 200 || id == "" || !strings.Contains(body, "5000 Zeilen gelesen") {
 		t.Fatalf("5000 Zeilen: %d %.200s", code, body)
+	}
+	t1 := time.Now()
+	code, body = e.fileApply(writer, "", id, hash)
+	t2 := time.Now()
+	t.Logf("5000 Zeilen: Vorschau %s, Übernehmen %s", t1.Sub(t0).Round(time.Millisecond), t2.Sub(t1).Round(time.Millisecond))
+	if code != 200 || !strings.Contains(body, "5000 Werte übernommen") {
+		t.Fatalf("Übernehmen: %d %.300s", code, body)
+	}
+	if d := t2.Sub(t1); d > 40*time.Second {
+		t.Errorf("Übernehmen von 5000 Zeilen dauert %s (Ziel unter 40 s)", d)
+	}
+	if n := e.readingCount(e.asset, e.press); n != 5000 {
+		t.Errorf("gespeichert: %d", n)
 	}
 }

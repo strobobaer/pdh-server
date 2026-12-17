@@ -452,6 +452,8 @@ type Entry struct {
 	Note                    string
 	Reset                   bool // Zähler getauscht oder zurückgesetzt (Grund in Note)
 	ConfirmRise             bool
+	// Config: schon geladene Messgröße (nur für viele Werte hintereinander, etwa aus einer Datei); leer = Write lädt sie.
+	Config *Config
 }
 
 // Lock sperrt eine Messgröße bis zum Ende der Transaktion (auf beiden Servern).
@@ -545,8 +547,11 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 		}
 		return oldID, nil
 	}
-	c, err := Get(ctx, tx, e.InfraID, e.FieldID)
-	if err != nil {
+	var c Config
+	var err error
+	if e.Config != nil && e.Config.InfraID == e.InfraID && e.Config.FieldID == e.FieldID {
+		c = *e.Config
+	} else if c, err = Get(ctx, tx, e.InfraID, e.FieldID); err != nil {
 		return "", err
 	}
 	value, num, err := normalize(c, e.Value)

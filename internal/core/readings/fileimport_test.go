@@ -39,6 +39,14 @@ func TestParseWhen(t *testing.T) {
 			t.Errorf("%q: %v %v, erwartet %v", in, got, err, want)
 		}
 	}
+	// Tag der Zeitumstellung (29.03.2026, 02:00 → 03:00 in Berlin): 3,5 Stunden nach „Mitternacht“ ist die Uhr
+	// in Excel 03:30, nicht 04:30.
+	if berlin, err := time.LoadLocation("Europe/Berlin"); err == nil {
+		got, err := ParseWhen("46110,1458333333", berlin)
+		if err != nil || got.Hour() != 3 || got.Minute() != 30 || got.Day() != 29 {
+			t.Errorf("Zeitumstellung: %v %v", got, err)
+		}
+	}
 	if got, err := ParseWhen("2026-12-17T08:05:00Z", loc); err != nil || !got.Equal(time.Date(2026, 12, 17, 8, 5, 0, 0, time.UTC)) {
 		t.Errorf("RFC 3339: %v %v", got, err)
 	}

@@ -17,9 +17,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/lab"
 	"pdh/internal/core/readings"
@@ -28,6 +31,7 @@ import (
 const (
 	readingsFileMaxBytes = 5 << 20
 	readingsFileShown    = 300
+	fileChunk            = 100 // Zeilen je Transaktion beim Übernehmen
 	readingsFileOrigin   = "readings:"    // Zuordnung des gehaltenen Tabellen-Eintrags
 	readingsFileErrOwner = "readingserr:" // Fehlerliste zum Herunterladen
 
@@ -54,8 +58,9 @@ type filePlan struct {
 
 // fileInfra: eine Anlage für die Zuordnung der Zeilen.
 type fileInfra struct {
-	ID, Name, Parent, Serial, Plate, Path string
-	Active                                bool
+	ID, Name, Parent, Serial, Path string
+	Plates                        []string
+	Active                        bool
 }
 
 type fileIndex struct {
@@ -79,23 +84,43 @@ func filePathKey(s string) string {
 }
 
 func (h *Handler) loadFileInfra(r *http.Request) ([]fileInfra, error) {
-	rows, err := h.db.Query(r.Context(), `SELECT i.id::text, i.name, COALESCE(i.parent_id::text, ''), COALESCE(i.serial_no, ''), i.active,
-		COALESCE((SELECT v.value FROM record_field_values v JOIN field_defs d ON d.id = v.field_id
-		          WHERE v.module = 'infrastructure' AND v.record_id = i.id AND lower(d.name) = 'kennzeichen' AND v.value <> '' LIMIT 1), '')
+	rows, err := h.db.Query(r.Context(), `SELECT i.id::text, i.name, COALESCE(i.parent_id::text, ''), COALESCE(i.serial_no, ''), i.active
 		FROM infrastructure i`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []fileInfra
+	at := map[string]int{}
 	for rows.Next() {
 		var x fileInfra
-		if err := rows.Scan(&x.ID, &x.Name, &x.Parent, &x.Serial, &x.Active, &x.Plate); err != nil {
+		if err := rows.Scan(&x.ID, &x.Name, &x.Parent, &x.Serial, &x.Active); err != nil {
+			rows.Close()
 			return nil, err
 		}
+		at[x.ID] = len(out)
 		out = append(out, x)
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Kennzeichen: jeder Wert zählt (ein Feld kann an mehreren Feldsätzen hängen), nicht nur einer.
+	pr, err := h.db.Query(r.Context(), `SELECT v.record_id::text, v.value FROM record_field_values v JOIN field_defs d ON d.id = v.field_id
+		WHERE v.module = 'infrastructure' AND lower(d.name) = 'kennzeichen' AND v.value <> ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer pr.Close()
+	for pr.Next() {
+		var id, v string
+		if err := pr.Scan(&id, &v); err != nil {
+			return nil, err
+		}
+		if i, ok := at[id]; ok {
+			out[i].Plates = append(out[i].Plates, v)
+		}
+	}
+	return out, pr.Err()
 }
 
 // newFileIndex baut Pfade und Suchlisten; scope = Anlage samt Unteranlagen ("" = alle aktiven Anlagen).
@@ -145,8 +170,12 @@ func newFileIndex(all []fileInfra, scope string) *fileIndex {
 		if k := fileNorm(x.Serial); k != "" {
 			ix.bySerial[k] = append(ix.bySerial[k], x.ID)
 		}
-		if k := fileNorm(x.Plate); k != "" {
-			ix.byPlate[k] = append(ix.byPlate[k], x.ID)
+		seen := map[string]bool{}
+		for _, p := range x.Plates {
+			if k := fileNorm(p); k != "" && !seen[k] {
+				seen[k] = true
+				ix.byPlate[k] = append(ix.byPlate[k], x.ID)
+			}
 		}
 	}
 	return ix
@@ -215,7 +244,12 @@ func (h *Handler) buildFilePlan(r *http.Request, table [][]string, scope string)
 			if c < 0 || c >= len(rec) {
 				return ""
 			}
-			return strings.TrimSpace(rec[c])
+			s := strings.TrimSpace(rec[c])
+			// csvSafe setzt vor „=“, „+“, „-“, „@“ ein ': beim Einlesen (etwa der Fehlerliste) wieder entfernen.
+			if len(s) > 1 && s[0] == '\'' && strings.ContainsRune("=+-@", rune(s[1])) {
+				s = s[1:]
+			}
+			return s
 		}
 		row := fileRow{Line: i + 2, Anlage: get(cols.Anlage), Field: get(cols.Field), WhenText: get(cols.When), Value: get(cols.Value), Note: get(cols.Note)}
 		bad := func(format string, a ...any) {
@@ -246,7 +280,14 @@ func (h *Handler) buildFilePlan(r *http.Request, table [][]string, scope string)
 				}
 			}
 			if row.Status == "" && !canSee(id) {
-				bad("Die Anlage „%s“ gibt es hier nicht.", row.Anlage)
+				if row.Anlage == "" {
+					bad("Diese Anlage gibt es nicht oder du darfst sie nicht sehen.")
+				} else {
+					bad("Die Anlage „%s“ gibt es hier nicht.", row.Anlage)
+				}
+			}
+			if row.Status == "" && !ix.byID[id].Active {
+				bad("Die Anlage „%s“ ist nicht mehr aktiv; dort werden keine Werte eingetragen.", ix.byID[id].Path)
 			}
 			if row.Status == "" && !canEnter(id) {
 				bad("Keine Berechtigung, an dieser Anlage Messwerte einzutragen.")
@@ -414,6 +455,16 @@ func (h *Handler) writeReadingOnce(r *http.Request, e readings.Entry, c readings
 		return "", false, err
 	}
 	defer tx.Rollback(ctx)
+	if id, dup, err = writeReadingIn(ctx, tx, e, c); err != nil || dup {
+		return "", dup, err
+	}
+	return id, false, tx.Commit(ctx)
+}
+
+// writeReadingIn: eine Zeile in der Transaktion des Aufrufers. Fachliche Ablehnungen (kleinerer Zähler,
+// zu hoher Anstieg, falsche Eingabe) kommen vor jedem Schreiben und lassen die Transaktion heil; bei
+// einem Datenbankfehler ist sie unbrauchbar (fileDBError).
+func writeReadingIn(ctx context.Context, tx pgx.Tx, e readings.Entry, c readings.Config) (id string, dup bool, err error) {
 	if err := readings.Lock(ctx, tx, e.InfraID, e.FieldID); err != nil {
 		return "", false, err
 	}
@@ -436,7 +487,16 @@ func (h *Handler) writeReadingOnce(r *http.Request, e readings.Entry, c readings
 	if id, err = readings.Write(ctx, tx, e); err != nil {
 		return "", false, err
 	}
-	return id, false, tx.Commit(ctx)
+	return id, false, nil
+}
+
+// fileDBError: ein Fehler der Datenbank (nicht die fachliche Ablehnung einer Zeile) – die Transaktion ist dann
+// abgebrochen.
+func fileDBError(err error) bool {
+	var le *readings.LowerError
+	var re *readings.RiseError
+	var ie *readings.InputError
+	return err != nil && !errors.As(err, &le) && !errors.As(err, &re) && !errors.As(err, &ie)
 }
 
 // fileErrText: Grund einer nicht gespeicherten Zeile.
@@ -557,6 +617,25 @@ func (h *Handler) ReadingsFileTemplate(w http.ResponseWriter, r *http.Request) {
 	_ = cw.Write(csvSafe([]string{path, field, day.AddDate(0, 0, 1).Format("02.01.2006") + " 08:00", "1250", ""}))
 }
 
+var xlsxNumRe = regexp.MustCompile(`^-?\d+\.\d+([eE][+-]?\d+)?$`)
+
+// xlsxNumbers: Excel speichert Zahlenzellen mit Punkt („12.345“ = zwölf Komma drei vier fünf). Damit die Zahl
+// nicht als Tausenderpunkt missverstanden wird, steht sie in der Wertespalte danach mit Komma.
+func xlsxNumbers(table [][]string) {
+	if len(table) < 2 {
+		return
+	}
+	cols, err := readings.FileColumns(table[0], false)
+	if err != nil || cols.Value < 0 {
+		return
+	}
+	for _, row := range table[1:] {
+		if cols.Value < len(row) && xlsxNumRe.MatchString(row[cols.Value]) {
+			row[cols.Value] = strings.Replace(row[cols.Value], ".", ",", 1)
+		}
+	}
+}
+
 func tableHash(table [][]string) string {
 	sum := sha256.New()
 	for _, row := range table {
@@ -607,6 +686,9 @@ func (h *Handler) ReadingsFilePreviewWeb(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		h.readingsFileFail(w, r, err.Error())
 		return
+	}
+	if ext := strings.ToLower(hdr.Filename); strings.HasSuffix(ext, ".xlsx") || strings.HasSuffix(ext, ".xlsm") {
+		xlsxNumbers(table)
 	}
 	plan, _, err := h.buildFilePlan(r, table, scope)
 	if err != nil {
@@ -708,29 +790,93 @@ func (h *Handler) ReadingsFileApplyWeb(w http.ResponseWriter, r *http.Request) {
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
 	defer cancel()
 	wr := r.WithContext(wctx)
-	for _, i := range order {
-		x := &plan.Rows[i]
-		e := readings.Entry{InfraID: x.InfraID, FieldID: x.FieldID, Value: x.Value, MeasuredAt: x.At, By: uid, Source: "import", Note: x.Note}
-		id, dup, err := h.writeReadingOnce(wr, e, x.cfg)
-		switch {
-		case err != nil:
-			x.Status, x.Reason = fileBad, fileErrText(err)
-		case dup:
-			x.Status, x.Reason = fileDup, "Gibt es schon: gleicher Wert zur gleichen Zeit."
-		default:
-			x.readingID = id
+	// Je Zeile ein eigener Sicherungspunkt, immer fileChunk Zeilen in einer Transaktion (sonst bremst das
+	// Festschreiben: 5000 Zeilen würden über eine Minute dauern). Scheitert eine Zeile, bleiben die anderen.
+	for from := 0; from < len(order); from += fileChunk {
+		to := from + fileChunk
+		if to > len(order) {
+			to = len(order)
+		}
+		chunk := order[from:to]
+		tx, err := h.db.Begin(wctx)
+		if err != nil {
+			for _, i := range chunk {
+				plan.Rows[i].Status, plan.Rows[i].Reason = fileBad, "Nicht gespeichert: Die Datenbank war nicht erreichbar."
+			}
+			continue
+		}
+		var done []int
+		broken := false
+		for _, i := range chunk {
+			x := &plan.Rows[i]
+			e := readings.Entry{InfraID: x.InfraID, FieldID: x.FieldID, Value: x.Value, MeasuredAt: x.At, By: uid, Source: "import", Note: x.Note, Config: &x.cfg}
+			id, dup, err := writeReadingIn(wctx, tx, e, x.cfg)
+			if fileDBError(err) {
+				broken = true
+				break
+			}
+			switch {
+			case err != nil:
+				x.Status, x.Reason = fileBad, fileErrText(err)
+			case dup:
+				x.Status, x.Reason = fileDup, "Gibt es schon: gleicher Wert zur gleichen Zeit."
+			default:
+				x.readingID = id
+				done = append(done, i)
+			}
+		}
+		if broken {
+			// Datenbankfehler mitten im Block: nichts davon festschreiben, die Zeilen einzeln noch einmal.
+			_ = tx.Rollback(wctx)
+			for _, i := range chunk {
+				x := &plan.Rows[i]
+				x.readingID, x.Status, x.Reason = "", fileNew, ""
+			}
+			for _, i := range chunk {
+				x := &plan.Rows[i]
+				e := readings.Entry{InfraID: x.InfraID, FieldID: x.FieldID, Value: x.Value, MeasuredAt: x.At, By: uid, Source: "import", Note: x.Note, Config: &x.cfg}
+				id, dup, err := h.writeReadingOnce(wr, e, x.cfg)
+				switch {
+				case err != nil:
+					x.Status, x.Reason = fileBad, fileErrText(err)
+				case dup:
+					x.Status, x.Reason = fileDup, "Gibt es schon: gleicher Wert zur gleichen Zeit."
+				default:
+					x.readingID = id
+					written++
+					k := x.InfraID + "|" + x.FieldID
+					if _, ok := last[k]; !ok {
+						lastKeys = append(lastKeys, k)
+					}
+					last[k] = id
+				}
+			}
+			continue
+		}
+		if err := tx.Commit(wctx); err != nil {
+			componentLog("anlagenwerte").Error().Err(err).Msg("datei-import festschreiben")
+			_ = tx.Rollback(wctx)
+			for _, i := range done {
+				x := &plan.Rows[i]
+				x.readingID, x.Status, x.Reason = "", fileBad, "Nicht gespeichert: Die Datenbank hat das Speichern abgelehnt."
+			}
+			continue
+		}
+		for _, i := range done {
+			x := &plan.Rows[i]
 			written++
 			k := x.InfraID + "|" + x.FieldID
 			if _, ok := last[k]; !ok {
 				lastKeys = append(lastKeys, k)
 			}
-			last[k] = id
+			last[k] = x.readingID
 		}
 	}
-	// Ticket und Zählerpläne: einmal je Messgröße, mit dem zuletzt gespeicherten Wert (ältere Werte lösen
-	// keine Tickets mehr aus; siehe afterReadingTicketPart).
+	// Ticket und Zählerpläne: einmal je Messgröße mit dem zuletzt gespeicherten Wert der Datei. Das Ticket
+	// gibt es nur, wenn dieser Wert auch der jüngste Stand der Messgröße ist (ein später erfasster Wert geht
+	// vor); ältere Werte lösen keines aus (siehe afterReadingTicketPart).
 	for _, k := range lastKeys {
-		h.afterReading(wr.Context(), last[k], uid)
+		h.afterFileReading(wr.Context(), last[k], uid)
 	}
 	plan.New, plan.Dup, plan.Bad = 0, 0, 0
 	for _, x := range plan.Rows {
@@ -768,6 +914,21 @@ func (h *Handler) ReadingsFileApplyWeb(w http.ResponseWriter, r *http.Request) {
 		d.ErrID = labImports.put(time.Now(), uid, readingsErrOwner(scope), errTable)
 	}
 	h.readingsFileRender(w, d)
+}
+
+// afterFileReading: wie afterReading, das Ticket aber nur, wenn der Wert auch der jüngste gültige Stand
+// der Messgröße ist (ein später erfasster Wert geht vor).
+func (h *Handler) afterFileReading(ctx context.Context, readingID, actorID string) {
+	x, c, ok := h.afterReadingLoad(ctx, readingID)
+	if !ok {
+		return
+	}
+	ticket := false
+	if l, err := readings.Last(ctx, h.db, x.InfraID, x.FieldID, ""); err == nil && l != nil && l.ID == x.ID {
+		ticket = true
+	}
+	h.afterReadingTicketPart(ctx, x, c, ticket)
+	h.afterReadingPlans(ctx, x, c, actorID)
 }
 
 func readingsErrOwner(scope string) string { return readingsFileErrOwner + scope }
