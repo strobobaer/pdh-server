@@ -785,6 +785,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/services/terminal", h.HostTerminalPage) // Terminal zum Linux-Host (host_terminal.go)
 	r.Post("/services/terminal/open", h.HostTerminalOpen)
 	r.Get("/services/terminal/ws", h.HostTerminalWS)
+	r.Get("/services/terminal/sso", h.HostTerminalSSO) // Bestätigung per SSO-Neuanmeldung (host_terminal_sso.go)
+	r.Get("/services/terminal/cmd", h.HostTerminalCmd) // Befehl eines Schritts der Update-Karte (K3)
 	r.Get("/admin/dienste", h.ServicesAdminPage)
 	r.Post("/admin/dienste", h.ServicesSaveWeb)
 	r.Post("/admin/dienste/{id}/delete", h.ServicesDeleteWeb)

@@ -4,13 +4,15 @@
 <link rel="stylesheet" href="{{vendorURL "xterm/xterm.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh-hostterm.css"}}">
 <div class="ht" id="ht"
-  data-blocked="{{if .Blocked}}1{{end}}" data-fresh="{{if .Fresh}}1{{end}}"
+  data-blocked="{{if .Blocked}}1{{end}}"
   data-t-connecting="{{t "Verbinde mit dem Server …"}}"
   data-t-connected="{{t "Verbunden. Das Terminal schließt nach 15 Minuten ohne Eingabe."}}"
   data-t-ended="{{t "Terminal geschlossen."}}"
   data-t-lost="{{t "Verbindung getrennt."}}"
   data-t-failed="{{t "Das Terminal ließ sich nicht öffnen."}}"
-  data-t-prefill="{{t "Befehl aus der Karte eingesetzt – prüfe ihn und drücke selbst die Eingabetaste."}}">
+  data-t-prefill="{{t "Befehl eingesetzt – prüfe ihn und drücke selbst die Eingabetaste."}}"
+  data-t-cmdgone="{{t "Diesen Befehl gibt es nicht (mehr)."}}"
+  data-t-cmdopen="{{t "Öffne zuerst das Terminal, dann „Befehl einsetzen“."}}">
   <div class="ht-head">
     <h1><i class="ti ti-terminal-2"></i> {{t "Terminal auf %s" .Server}}</h1>
     {{if .ShellUser}}<span class="ht-who">{{t "Shell als Benutzer %s" .ShellUser}}</span>{{end}}
@@ -20,15 +22,23 @@
     </div>
   </div>
   {{if .Blocked}}<p class="ht-note ht-warn" role="status"><i class="ti ti-ban"></i> {{.Blocked}}</p>{{end}}
+  {{if eq .SSOState "ok"}}<p class="ht-note" role="status"><i class="ti ti-circle-check"></i> {{t "Neu angemeldet – drücke jetzt „Terminal öffnen“ (gilt 2 Minuten, einmal)."}}</p>
+  {{else if .SSOState}}<p class="ht-note ht-warn" role="status"><i class="ti ti-ban"></i> {{t "Die Neuanmeldung per SSO hat nicht geklappt."}}</p>{{end}}
   <form id="ht-pw" class="ht-pw" hidden autocomplete="off">
-    <label for="ht-pw-in">{{t "Bitte bestätige mit deinem Kennwort."}}</label>
+    <label for="ht-pw-in">{{t "Bitte bestätige jedes Öffnen mit deinem Kennwort."}}</label>
     <input id="ht-pw-in" type="password" name="reauth_password" autocomplete="current-password" required>
     <button type="submit" class="btn btn-primary"><i class="ti ti-lock-open"></i> {{t "Bestätigen"}}</button>
+    {{range .SSO}}<a class="btn" href="/services/terminal/sso?p={{.ID}}"><i class="ti ti-login"></i> {{t "Mit %s neu anmelden" .Label}}</a>{{end}}
     <span class="ht-pw-err" id="ht-pw-err" aria-live="polite"></span>
   </form>
+  <div class="ht-cmd" id="ht-cmd" hidden>
+    <p>{{t "Befehl aus der Karte „Zusatzdienste und Updates“:"}} <code id="ht-cmd-text"></code></p>
+    <button type="button" class="btn btn-primary" id="ht-cmd-use"><i class="ti ti-clipboard-text"></i> {{t "Befehl einsetzen"}}</button>
+    <button type="button" class="btn" id="ht-cmd-drop"><i class="ti ti-x"></i> {{t "Verwerfen"}}</button>
+  </div>
   <p class="ht-note" id="ht-status" aria-live="polite"></p>
   <div class="ht-term" id="ht-term" hidden aria-label="{{t "Terminal"}}"></div>
-  <p class="ht-note"><i class="ti ti-info-circle"></i> {{t "Die Shell läuft auf diesem Server mit den Rechten des PDH-Dienstbenutzers; sudo wirkt wie am Server eingerichtet. Höchstens 8 Stunden, 15 Minuten ohne Eingabe schließen das Terminal. Getippte Zeichen speichert das PDH nie – protokolliert werden nur Person, Beginn, Ende und Grund."}}</p>
+  <p class="ht-note"><i class="ti ti-info-circle"></i> {{t "Die Shell läuft auf diesem Server als PDH-Dienstbenutzer. Das Recht entspricht root auf diesem Server, unabhängig von sudo – der Dienstbenutzer kann das PDH selbst und seine Einstellungen ändern. Höchstens 8 Stunden, 15 Minuten ohne Eingabe schließen das Terminal; mit dem Schließen endet alles, was darin läuft (auch nohup und tmux). Getippte Zeichen speichert das PDH nie, der Befehlsverlauf der Shell wird nicht gespeichert – protokolliert werden nur Person, Beginn, Ende und Grund."}}</p>
   <details class="ht-log"{{if not .Rows}} hidden{{end}}>
     <summary>{{t "Letzte Sitzungen"}}</summary>
     <div class="ht-log-wrap"><table class="table">

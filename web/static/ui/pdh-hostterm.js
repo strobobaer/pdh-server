@@ -1,8 +1,9 @@
 /* Terminal zum Linux-Host (host_terminal.go): xterm.js im Browser, Datenstrom über /services/terminal/ws.
    Texte kommen aus data-Attributen der Seite, Farben aus den Gestaltungswerten (tokens.css).
-   Ein Befehl aus der Karte „Zusatzdienste und Updates“ (localStorage pdh.hostterm.cmd beim Öffnen, danach
-   BroadcastChannel pdh-hostterm) wird nur eingesetzt,
-   nie mit der Eingabetaste abgeschickt – die Person prüft ihn und drückt selbst. */
+   Die Karte „Zusatzdienste und Updates“ übergibt nur eine Kennung (Dienst und Schritt; localStorage
+   pdh.hostterm.cmd beim Öffnen, danach BroadcastChannel pdh-hostterm). Den Befehlstext holt diese Seite selbst
+   vom Server (/services/terminal/cmd), zeigt ihn an und setzt ihn erst auf „Befehl einsetzen“ ein – nie mit der
+   Eingabetaste, nie von selbst; die Person prüft ihn und drückt selbst. */
 (function () {
   'use strict';
   var root = document.getElementById('ht');
@@ -21,16 +22,44 @@
   function txt(k) { return root.getAttribute('data-t-' + k) || ''; }
   function say(s) { status.textContent = s || ''; }
 
-  // Befehl aus der Karte: Steuerzeichen entfernen (kein verstecktes Enter, keine Escape-Folgen), eine Zeile
+  // Befehl vom Server: Steuerzeichen entfernen (kein verstecktes Enter, keine Escape-Folgen), eine Zeile
   function clean(s) { return String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim().slice(0, 4000); }
-  // Beim \u00d6ffnen aus der Karte liegt er h\u00f6chstens 60 s in localStorage (pdh.hostterm.cmd) und wird einmal gelesen.
-  var prefill = '';
+  // Kennung aus der Karte pr\u00fcfen: Dienst-Schl\u00fcssel und Schrittnummer, sonst nichts
+  function ref(svc, step) {
+    if (typeof svc !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(svc)) return null;
+    if (typeof step !== 'number' || step !== Math.floor(step) || step < 0 || step > 50) return null;
+    return { svc: svc, step: step };
+  }
+  var cmdBox = document.getElementById('ht-cmd');
+  var cmdText = document.getElementById('ht-cmd-text');
+  var cmdUse = document.getElementById('ht-cmd-use');
+  var cmdDrop = document.getElementById('ht-cmd-drop');
+  var pending = '';
+  function showCmd(c) {
+    pending = c;
+    cmdText.textContent = c;
+    cmdBox.hidden = !c;
+  }
+  // Befehlstext immer vom Server (pr\u00fcft Recht und Stand der Karte), nie aus dem anderen Tab
+  function loadCmd(k) {
+    if (!k) return;
+    fetch('/services/terminal/cmd?svc=' + encodeURIComponent(k.svc) + '&step=' + k.step, { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var c = j && typeof j.cmd === 'string' ? clean(j.cmd) : '';
+        if (!c) { say(txt('cmdgone')); return; }
+        showCmd(c);
+      })
+      .catch(function () { say(txt('cmdgone')); });
+  }
+  // Beim \u00d6ffnen aus der Karte liegt die Kennung h\u00f6chstens 60 s in localStorage (pdh.hostterm.cmd) und wird einmal gelesen.
+  var startRef = null;
   try {
     var raw = localStorage.getItem('pdh.hostterm.cmd');
     localStorage.removeItem('pdh.hostterm.cmd');
     var j = raw ? JSON.parse(raw) : null;
-    if (j && typeof j.cmd === 'string' && typeof j.at === 'number' && Math.abs(Date.now() - j.at) < 60000) prefill = clean(j.cmd);
-  } catch (e) { prefill = ''; }
+    if (j && typeof j.at === 'number' && Math.abs(Date.now() - j.at) < 60000) startRef = ref(j.svc, j.step);
+  } catch (e) { startRef = null; }
 
   function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
   function theme() {
@@ -52,7 +81,20 @@
   function ensureTerm() {
     if (term) return;
     if (typeof Terminal === 'undefined' || typeof FitAddon === 'undefined') { say(txt('failed')); return; }
-    term = new Terminal({ cursorBlink: true, fontFamily: 'ui-monospace, Consolas, "DejaVu Sans Mono", monospace', fontSize: fontSize(), theme: theme(), scrollback: 5000 });
+    term = new Terminal({
+      cursorBlink: true, fontFamily: 'ui-monospace, Consolas, "DejaVu Sans Mono", monospace', fontSize: fontSize(), theme: theme(), scrollback: 5000,
+      // Verweise aus der Shell (OSC 8): nur http/https, ohne Verbindung zu dieser Seite; nie javascript: o. Ä.
+      linkHandler: {
+        allowNonHttpProtocols: false,
+        activate: function (e, uri) {
+          var u;
+          try { u = new URL(uri); } catch (x) { return; }
+          if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
+          var w = window.open(u.href, '_blank', 'noopener,noreferrer');
+          if (w) w.opener = null;
+        }
+      }
+    });
     fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
     box.hidden = false;
@@ -106,11 +148,6 @@
       beat();
       say(txt('connected'));
       term.focus();
-      if (prefill) {
-        send(enc.encode(prefill));
-        prefill = '';
-        say(txt('prefill'));
-      }
     };
     ws.onmessage = function (ev) {
       if (typeof ev.data === 'string') return;
@@ -161,22 +198,31 @@
   });
   window.addEventListener('beforeunload', function () { if (ws) ws.close(1000); });
 
-  // Weitere Befehle aus der Karte (anderer Tab desselben PDH): nur in ein verbundenes Terminal, nie mit Enter.
+  // „Befehl einsetzen“: nur in ein verbundenes Terminal, als Einfügen (paste), nie mit Enter
+  cmdUse.addEventListener('click', function () {
+    if (!pending) return;
+    if (!ws || ws.readyState !== 1 || !term) { say(txt('cmdopen')); return; }
+    term.paste(pending);
+    showCmd('');
+    say(txt('prefill'));
+    term.focus();
+  });
+  cmdDrop.addEventListener('click', function () { showCmd(''); });
+
+  // Weitere Kennungen aus der Karte (anderer Tab desselben PDH): nur, solange ein Terminal verbunden ist.
   // Die Karte wartet auf die Bestätigung; ohne offenes Terminal öffnet sie diese Seite neu.
   if (typeof BroadcastChannel === 'function') {
     var bc = new BroadcastChannel('pdh-hostterm');
     bc.onmessage = function (ev) {
       var m = ev.data;
       if (!m || m.type !== 'cmd' || typeof m.id !== 'string' || !ws || ws.readyState !== 1) return;
-      var c = clean(m.cmd);
-      if (!c) return;
+      var k = ref(m.svc, m.step);
+      if (!k) return;
       bc.postMessage({ type: 'ack', id: m.id });
-      send(enc.encode(c));
-      say(txt('prefill'));
-      term.focus();
+      loadCmd(k);
     };
   }
 
-  // Aus der Karte gekommen: gleich öffnen (die Bestätigung fragt nötigenfalls nach dem Kennwort)
-  if (prefill && root.getAttribute('data-blocked') !== '1') open('');
+  // Aus der Karte gekommen: Befehl anzeigen; geöffnet wird erst auf Knopfdruck (mit Kennwort)
+  if (startRef) loadCmd(startRef);
 })();

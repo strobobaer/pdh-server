@@ -5106,5 +5106,18 @@
  "Wartung begonnen – das Terminal wurde geschlossen.": "Maintenance started – the terminal was closed.",
  "Befehl ins offene Terminal übernommen – prüfen und mit der Eingabetaste ausführen.": "Command inserted into the open terminal – check it and press Enter to run it.",
  "Im Terminal öffnen": "Open in terminal",
- "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Inserts the command in the terminal without running it – you check it and press Enter yourself."
+ "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Inserts the command in the terminal without running it – you check it and press Enter yourself.",
+ "Befehl ans offene Terminal übergeben – dort „Befehl einsetzen“ drücken.": "Command passed to the open terminal – press “Insert command” there.",
+ "Befehl aus der Karte „Zusatzdienste und Updates“:": "Command from the “Add-on services and updates” card:",
+ "Befehl eingesetzt – prüfe ihn und drücke selbst die Eingabetaste.": "Command inserted – check it and press Enter yourself.",
+ "Befehl einsetzen": "Insert command",
+ "Bitte bestätige jedes Öffnen mit deinem Kennwort.": "Please confirm every opening with your password.",
+ "Die Neuanmeldung per SSO hat nicht geklappt.": "Signing in again via SSO did not work.",
+ "Die Shell läuft auf diesem Server als PDH-Dienstbenutzer. Das Recht entspricht root auf diesem Server, unabhängig von sudo – der Dienstbenutzer kann das PDH selbst und seine Einstellungen ändern. Höchstens 8 Stunden, 15 Minuten ohne Eingabe schließen das Terminal; mit dem Schließen endet alles, was darin läuft (auch nohup und tmux). Getippte Zeichen speichert das PDH nie, der Befehlsverlauf der Shell wird nicht gespeichert – protokolliert werden nur Person, Beginn, Ende und Grund.": "The shell runs on this server as the PDH service user. The right is equivalent to root on this server, regardless of sudo – the service user can change PDH itself and its settings. At most 8 hours; 15 minutes without input close the terminal; closing ends everything running in it (including nohup and tmux). PDH never stores typed characters and the shell history is not saved – only person, start, end and reason are logged.",
+ "Diesen Befehl gibt es nicht (mehr).": "This command does not exist (any more).",
+ "Dieser Server ist jetzt Spiegelserver – das Terminal wurde geschlossen.": "This server is now the mirror server – the terminal was closed.",
+ "Mit %s neu anmelden": "Sign in again with %s",
+ "Neu angemeldet – drücke jetzt „Terminal öffnen“ (gilt 2 Minuten, einmal).": "Signed in again – now press “Open terminal” (valid once, for 2 minutes).",
+ "Öffne zuerst das Terminal, dann „Befehl einsetzen“.": "Open the terminal first, then “Insert command”.",
+ "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Shows the command in the terminal; “Insert command” inserts it without running it – you check it and press Enter yourself."
 }

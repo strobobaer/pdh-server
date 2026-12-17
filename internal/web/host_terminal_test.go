@@ -108,66 +108,253 @@ func htOpen(h *Handler, u *users.User, tok, password string) *httptest.ResponseR
 	}
 	r.Header.Set("X-PDH-Hostterm", "1")
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.Header.Set("Origin", "http://example.com") // Host der Testanfrage
 	w := httptest.NewRecorder()
 	h.HostTerminalOpen(w, r)
 	return w
 }
 
-// Kennwort-Bestätigung: frische Anmeldung genügt, sonst Kennwort; Anfragen fremder Seiten nie.
+// htFakePassword: Kennwortprüfung ohne Datenbank – „richtig“ ist richtig.
+func htFakePassword(t *testing.T) *int {
+	t.Helper()
+	calls := 0
+	old := hostTermPasswordOK
+	hostTermPasswordOK = func(_ *Handler, _ *http.Request, u *users.User, pw string) authOutcome {
+		calls++
+		if pw == "richtig" {
+			return authOutcome{OK: true, User: u}
+		}
+		return authOutcome{Kind: authBad}
+	}
+	t.Cleanup(func() { hostTermPasswordOK = old })
+	return &calls
+}
+
+// htTicket: Ticket aus der Antwort.
+func htTicket(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	var out map[string]string
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out["ticket"]) < 40 {
+		t.Fatalf("kein Ticket: %d %s", w.Code, w.Body.String())
+	}
+	return out["ticket"]
+}
+
+// Kennwort-Bestätigung bei JEDEM Öffnen (W1): auch eine eben erfolgte Anmeldung genügt nicht; eine
+// SSO-Neuanmeldung gilt genau einmal; Anfragen fremder Seiten nie.
 func TestHostTermOpenConfirmAndTicket(t *testing.T) {
 	htResetState()
+	calls := htFakePassword(t)
 	h := htHandler(true)
 	u := &users.User{ID: "u-1", Role: "admin", Active: true}
 	old := htToken(t, "u-1", 30*time.Minute, nil)
-	w := htOpen(h, u, old, "")
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "need_password") {
-		t.Fatalf("alte Sitzung ohne Kennwort: %d %s", w.Code, w.Body.String())
+	fresh := htToken(t, "u-1", 5*time.Second, nil)
+	for name, tok := range map[string]string{"alte Sitzung": old, "eben angemeldet": fresh} {
+		w := htOpen(h, u, tok, "")
+		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "need_password") {
+			t.Fatalf("%s ohne Kennwort: %d %s", name, w.Code, w.Body.String())
+		}
 	}
-	fresh := htToken(t, "u-1", time.Minute, nil)
-	w = htOpen(h, u, fresh, "")
-	var out map[string]string
-	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out["ticket"]) < 40 {
-		t.Fatalf("frische Sitzung: %d %s", w.Code, w.Body.String())
+	if w := htOpen(h, u, fresh, "falsch"); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "wrong_password") {
+		t.Fatalf("falsches Kennwort: %d %s", w.Code, w.Body.String())
 	}
+	ticket := htTicket(t, htOpen(h, u, fresh, "richtig"))
 	// Ticket genau einmal, nur für dieselbe Person mit derselben Sitzung
 	fp := hostTermFP(fresh)
-	if hostTermTakeTicket(out["ticket"], "u-2", fp, time.Now()) {
+	if hostTermTakeTicket(ticket, "u-2", fp, time.Now()) {
 		t.Fatal("Ticket für eine andere Person eingelöst")
 	}
-	w = htOpen(h, u, fresh, "")
-	_ = json.Unmarshal(w.Body.Bytes(), &out)
-	if hostTermTakeTicket(out["ticket"], "u-1", hostTermFP(old), time.Now()) {
+	ticket = htTicket(t, htOpen(h, u, fresh, "richtig"))
+	if hostTermTakeTicket(ticket, "u-1", hostTermFP(old), time.Now()) {
 		t.Fatal("Ticket mit einer anderen Sitzung eingelöst")
 	}
-	w = htOpen(h, u, fresh, "")
-	_ = json.Unmarshal(w.Body.Bytes(), &out)
-	if !hostTermTakeTicket(out["ticket"], "u-1", fp, time.Now()) || hostTermTakeTicket(out["ticket"], "u-1", fp, time.Now()) {
+	ticket = htTicket(t, htOpen(h, u, fresh, "richtig"))
+	if !hostTermTakeTicket(ticket, "u-1", fp, time.Now()) || hostTermTakeTicket(ticket, "u-1", fp, time.Now()) {
 		t.Fatal("Ticket muss genau einmal gelten")
 	}
-	w = htOpen(h, u, fresh, "")
-	_ = json.Unmarshal(w.Body.Bytes(), &out)
-	if hostTermTakeTicket(out["ticket"], "u-1", fp, time.Now().Add(2*hostTermTicketTTL)) {
+	ticket = htTicket(t, htOpen(h, u, fresh, "richtig"))
+	if hostTermTakeTicket(ticket, "u-1", fp, time.Now().Add(2*hostTermTicketTTL)) {
 		t.Fatal("abgelaufenes Ticket eingelöst")
 	}
-	// fremde Seite und fehlende Kopfzeile
+	// Das zweite Öffnen fragt wieder nach dem Kennwort (keine 10-Minuten-Abkürzung mehr).
+	if w := htOpen(h, u, fresh, ""); !strings.Contains(w.Body.String(), "need_password") {
+		t.Fatalf("nach einem Öffnen ohne Kennwort: %d %s", w.Code, w.Body.String())
+	}
+	// SSO-Neuanmeldung: gilt genau einmal und nur für diese Sitzung
+	hostTermState.mu.Lock()
+	hostTermState.confirmed[fp] = time.Now().Add(hostTermSSOFor)
+	hostTermState.mu.Unlock()
+	if w := htOpen(h, u, old, ""); w.Code == http.StatusOK {
+		t.Fatal("SSO-Bestätigung galt für eine andere Sitzung")
+	}
+	_ = htTicket(t, htOpen(h, u, fresh, ""))
+	if w := htOpen(h, u, fresh, ""); w.Code == http.StatusOK {
+		t.Fatal("SSO-Bestätigung galt zweimal")
+	}
+	hostTermState.mu.Lock()
+	hostTermState.confirmed[fp] = time.Now().Add(-time.Second)
+	hostTermState.mu.Unlock()
+	if w := htOpen(h, u, fresh, ""); w.Code == http.StatusOK {
+		t.Fatal("abgelaufene SSO-Bestätigung galt")
+	}
+	// fremde Seite und fehlende Kopfzeile – das Kennwort wird dann gar nicht erst geprüft
+	before := *calls
 	r := htReq("POST", "/services/terminal/open", u, fresh)
+	r.Form = url.Values{"reauth_password": {"richtig"}}
 	r.Header.Set("X-PDH-Hostterm", "1")
 	r.Header.Set("Sec-Fetch-Site", "cross-site")
-	w = httptest.NewRecorder()
+	r.Header.Set("Origin", "http://example.com")
+	w := httptest.NewRecorder()
 	h.HostTerminalOpen(w, r)
 	if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "ticket") {
 		t.Fatalf("fremde Seite: %d %s", w.Code, w.Body.String())
 	}
 	r = htReq("POST", "/services/terminal/open", u, fresh)
+	r.Form = url.Values{"reauth_password": {"richtig"}}
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.Header.Set("Origin", "http://example.com")
 	w = httptest.NewRecorder()
 	h.HostTerminalOpen(w, r)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("ohne eigene Kopfzeile: %d", w.Code)
 	}
-	// ohne Recht kein Ticket, auch frisch
-	if w := htOpen(htHandler(false), u, fresh, ""); w.Code == http.StatusOK {
+	if *calls != before {
+		t.Fatal("Kennwort bei fremder Anfrage geprüft")
+	}
+	// ohne Recht kein Ticket, auch mit Kennwort
+	if w := htOpen(htHandler(false), u, fresh, "richtig"); w.Code == http.StatusOK {
 		t.Fatal("ohne Recht ein Ticket bekommen")
+	}
+}
+
+// Strenger Origin-Vergleich (K10): nur genau dieser Host (oder der erste X-Forwarded-Host bzw. die öffentliche
+// Adresse), kein Durchlass für Loopback, kein Rückfall auf Referer.
+func TestHostTermOriginStrict(t *testing.T) {
+	h := htHandler(true)
+	mk := func(host, origin, site string, hdr map[string]string) *http.Request {
+		r := httptest.NewRequest("POST", "/services/terminal/open", nil)
+		r.Host = host
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		if site != "" {
+			r.Header.Set("Sec-Fetch-Site", site)
+		}
+		for k, v := range hdr {
+			r.Header.Set(k, v)
+		}
+		return r
+	}
+	ok := map[string]*http.Request{
+		"gleicher Host":    mk("pdh.example", "https://pdh.example", "same-origin", nil),
+		"mit Port":         mk("pdh.example:8090", "http://pdh.example:8090", "", nil),
+		"X-Forwarded-Host": mk("127.0.0.1:8090", "https://pdh.example", "same-origin", map[string]string{"X-Forwarded-Host": "pdh.example, evil.example"}),
+		"Groß/klein":       mk("PDH.example", "https://pdh.EXAMPLE", "", nil),
+	}
+	for name, r := range ok {
+		if !h.hostTermOriginStrict(r) {
+			t.Errorf("%s: muss gelten", name)
+		}
+	}
+	bad := map[string]*http.Request{
+		"ohne Origin":            mk("pdh.example", "", "same-origin", map[string]string{"Referer": "https://pdh.example/services/terminal"}),
+		"fremde Seite":           mk("pdh.example", "https://evil.example", "", nil),
+		"Loopback fremd":         mk("127.0.0.1:8090", "http://evil.example", "", nil),
+		"Loopback mit Loopback":  mk("127.0.0.1:8090", "http://localhost:8090", "", nil),
+		"null":                   mk("pdh.example", "null", "", nil),
+		"mit Pfad":               mk("pdh.example", "https://pdh.example/x", "", nil),
+		"mit Benutzer":           mk("pdh.example", "https://a@pdh.example", "", nil),
+		"anderes Schema":         mk("pdh.example", "ftp://pdh.example", "", nil),
+		"Sec-Fetch-Site fremd":   mk("pdh.example", "https://pdh.example", "same-site", nil),
+		"zweiter Forwarded-Host": mk("127.0.0.1:8090", "https://evil.example", "", map[string]string{"X-Forwarded-Host": "pdh.example, evil.example"}),
+	}
+	for name, r := range bad {
+		if h.hostTermOriginStrict(r) {
+			t.Errorf("%s: muss abgelehnt werden", name)
+		}
+	}
+	// öffentliche Adresse (PDH_PUBLIC_URL): Host und Schema müssen passen
+	h.mailCfg.PublicURL = "https://pdh.example"
+	if !h.hostTermOriginStrict(mk("127.0.0.1:8090", "https://pdh.example", "", nil)) {
+		t.Error("öffentliche Adresse: muss gelten")
+	}
+	if h.hostTermOriginStrict(mk("127.0.0.1:8090", "http://pdh.example", "", nil)) {
+		t.Error("öffentliche Adresse mit anderem Schema: muss abgelehnt werden")
+	}
+}
+
+// Seite und Datenstrom prüfen das Recht selbst (K2): das Gate lässt GET durch.
+func TestHostTermGetRoutesWithoutRight(t *testing.T) {
+	htResetState()
+	h := htHandler(false)
+	u := &users.User{ID: "u-1", Role: "admin", Active: true}
+	tok := htToken(t, "u-1", time.Minute, nil)
+	r := htReq("GET", "/services/terminal", u, tok)
+	w := httptest.NewRecorder()
+	h.HostTerminalPage(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("Seite ohne Recht: %d", w.Code)
+	}
+	r = htReq("GET", "/services/terminal/ws?ticket=x", u, tok)
+	r.Host = "pdh.example"
+	r.Header.Set("Origin", "https://pdh.example")
+	w = httptest.NewRecorder()
+	h.HostTerminalWS(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("Datenstrom ohne Recht: %d", w.Code)
+	}
+	r = htReq("GET", "/services/terminal/cmd?svc=n8n&step=0", u, tok)
+	w = httptest.NewRecorder()
+	h.HostTerminalCmd(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("Befehl ohne Recht: %d", w.Code)
+	}
+	r = htReq("GET", "/services/terminal/sso?p=x", u, tok)
+	w = httptest.NewRecorder()
+	h.HostTerminalSSO(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("SSO ohne Recht: %d", w.Code)
+	}
+	// Das Gate kennt für die GET-Wege keine Regel mehr (sie wäre wirkungslos) – nur noch für POST /open.
+	for _, g := range gateRules {
+		if g.perm == permHostTerminal && strings.Contains(g.methods, "GET") {
+			t.Errorf("tote GET-Regel für das Terminal im Gate: %s", g.re)
+		}
+	}
+}
+
+// SSO-Neuanmeldung (W1): auth_time Pflicht, höchstens hostTermSSOMaxAge alt, nicht in der Zukunft.
+func TestHostTermSSOFresh(t *testing.T) {
+	now := time.Now()
+	for name, c := range map[string]struct {
+		at   int64
+		want bool
+	}{
+		"jetzt": {now.Unix(), true}, "vor 4 min": {now.Add(-4 * time.Minute).Unix(), true},
+		"fehlt": {0, false}, "zu alt": {now.Add(-hostTermSSOMaxAge - time.Minute).Unix(), false},
+		"Zukunft": {now.Add(time.Hour).Unix(), false},
+	} {
+		if got := hostTermSSOFresh(c.at, now); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	if ssoBackURL(ssoModeHostTerm, "fehler") != "/services/terminal?sso=fehler" {
+		t.Error("Rücksprung der Neuanmeldung")
+	}
+}
+
+// Am Spiegel endet die laufende Sitzung mit eigenem Grund (K1).
+func TestHostTermStillAllowedMirror(t *testing.T) {
+	h := htHandler(true)
+	h.SetMirror(MirrorInfo{On: true})
+	u := &users.User{ID: "u-1", Role: "admin", Active: true}
+	tok := htToken(t, "u-1", time.Minute, nil)
+	reason := h.hostTermStillAllowed(htReq("GET", "/services/terminal/ws", u, tok), tok)
+	if reason != "mirror" {
+		t.Fatalf("Grund am Spiegel: %q", reason)
+	}
+	if txt := hostTermReasonText("de", reason); !strings.Contains(txt, "Spiegel") {
+		t.Fatalf("Text: %q", txt)
 	}
 }
 
@@ -284,7 +471,9 @@ func htServe(t *testing.T, h *Handler, u *users.User, tok string) (*httptest.Ser
 	mux.HandleFunc("GET /services/terminal/ws", wrap(h.HostTerminalWS))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	req, _ := http.NewRequest("POST", srv.URL+"/services/terminal/open", nil)
+	htFakePassword(t)
+	req, _ := http.NewRequest("POST", srv.URL+"/services/terminal/open", strings.NewReader("reauth_password=richtig"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
 	req.Header.Set("X-PDH-Hostterm", "1")
 	req.Header.Set("Origin", srv.URL)
@@ -488,13 +677,13 @@ func TestHostTermTemplateUsesVendor(t *testing.T) {
 func TestHostTermServiceCardButton(t *testing.T) {
 	h, _ := svuTestHandler(t, svuStatus(map[string]any{"newer": 1}, svuNewItem()))
 	out := svuRender(t, h)
-	if n := strings.Count(out, "data-svu-term data-svu-id"); n != 3 {
+	if n := strings.Count(out, "data-svu-term data-svu-svc"); n != 3 {
 		t.Errorf("mit Recht: %d Knöpfe „Im Terminal öffnen“, erwartet 3 (je Schritt mit Befehl)", n)
 	}
-	cfdHas(t, "mit Recht", out, "Im Terminal öffnen")
+	cfdHas(t, "mit Recht", out, "Im Terminal öffnen", `data-svu-svc="pdh-admin-n8n" data-svu-step="0"`, `data-svu-step="3"`)
 
 	h2, _ := svuTestHandler(t, svuStatus(map[string]any{"newer": 1}, svuNewItem()), permHostTerminal)
-	cfdHasNot(t, "ohne Recht", svuRender(t, h2), "data-svu-term data-svu-id", "Im Terminal öffnen")
+	cfdHasNot(t, "ohne Recht", svuRender(t, h2), "data-svu-term ", "Im Terminal öffnen")
 
 	js, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-svu.js"))
 	if err != nil {
@@ -508,6 +697,59 @@ func TestHostTermServiceCardButton(t *testing.T) {
 	}
 	if strings.Contains(s, `\r`) || strings.Contains(s, `\n'`) {
 		t.Error("pdh-svu.js darf dem Befehl kein Enter anhängen")
+	}
+	// K3: zwischen den Tabs wandert nur die Kennung, nie der Befehlstext
+	for _, bad := range []string{"cmd: cmd", "pre.textContent)", "toTerminal(t.closest('[data-svu-card]'), pre"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("pdh-svu.js gibt den Befehlstext weiter: %q", bad)
+		}
+	}
+	term, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-hostterm.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := string(term)
+	for _, want := range []string{"/services/terminal/cmd?svc=", "term.paste(pending)", "'noopener,noreferrer'", "u.protocol !== 'http:' && u.protocol !== 'https:'", "allowNonHttpProtocols: false"} {
+		if !strings.Contains(ts, want) {
+			t.Errorf("pdh-hostterm.js: %q fehlt", want)
+		}
+	}
+	// kein automatisches Öffnen und kein Senden eines Befehls ohne Knopfdruck
+	for _, bad := range []string{"open('');\n})", "if (prefill", "send(enc.encode(c))", "clean(m.cmd)"} {
+		if strings.Contains(ts, bad) {
+			t.Errorf("pdh-hostterm.js: %q darf nicht vorkommen", bad)
+		}
+	}
+}
+
+// HostTerminalCmd (K3): Den Befehlstext liefert der Server – nur mit Recht für Terminal und Karte, nur für Schritte
+// mit Befehl.
+func TestHostTermCmdRoute(t *testing.T) {
+	get := func(h *Handler, q string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/services/terminal/cmd?"+q, nil)
+		r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: "a1", Role: users.RoleAdmin}))
+		w := httptest.NewRecorder()
+		h.HostTerminalCmd(w, r)
+		return w
+	}
+	h, _ := svuTestHandler(t, svuStatus(map[string]any{"newer": 1}, svuNewItem()))
+	w := get(h, "svc=pdh-admin-n8n&step=3")
+	var out map[string]string
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil || out["cmd"] != "docker compose pull 'n8n' && docker compose up -d 'n8n'" {
+		t.Fatalf("Schritt 3: %d %s", w.Code, w.Body.String())
+	}
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Error("Befehl darf nicht zwischengespeichert werden")
+	}
+	for q, code := range map[string]int{"svc=pdh-admin-n8n&step=2": 404, "svc=pdh-admin-n8n&step=9": 404, "svc=anders&step=0": 404,
+		"svc=pdh-admin-n8n&step=-1": 400, "svc=pdh-admin-n8n&step=x": 400, "step=0": 400} {
+		if w := get(h, q); w.Code != code {
+			t.Errorf("%s: %d, erwartet %d", q, w.Code, code)
+		}
+	}
+	h2, _ := svuTestHandler(t, svuStatus(map[string]any{"newer": 1}, svuNewItem()), permHostTerminal)
+	if w := get(h2, "svc=pdh-admin-n8n&step=0"); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "/opt/pdh") {
+		t.Errorf("ohne Recht: %d %s", w.Code, w.Body.String())
 	}
 }
 

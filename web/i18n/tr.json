@@ -5106,5 +5106,18 @@
  "Wartung begonnen – das Terminal wurde geschlossen.": "Bakım başladı – terminal kapatıldı.",
  "Befehl ins offene Terminal übernommen – prüfen und mit der Eingabetaste ausführen.": "Komut açık terminale aktarıldı – kontrol et ve çalıştırmak için Enter tuşuna bas.",
  "Im Terminal öffnen": "Terminalde aç",
- "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Komutu çalıştırmadan terminale yazar – sen kontrol eder ve Enter tuşuna kendin basarsın."
+ "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Komutu çalıştırmadan terminale yazar – sen kontrol eder ve Enter tuşuna kendin basarsın.",
+ "Befehl ans offene Terminal übergeben – dort „Befehl einsetzen“ drücken.": "Komut açık terminale aktarıldı – orada “Komutu ekle”ye bas.",
+ "Befehl aus der Karte „Zusatzdienste und Updates“:": "“Ek hizmetler ve güncellemeler” kartından komut:",
+ "Befehl eingesetzt – prüfe ihn und drücke selbst die Eingabetaste.": "Komut eklendi – kontrol et ve Enter tuşuna kendin bas.",
+ "Befehl einsetzen": "Komutu ekle",
+ "Bitte bestätige jedes Öffnen mit deinem Kennwort.": "Lütfen her açılışı parolanla onayla.",
+ "Die Neuanmeldung per SSO hat nicht geklappt.": "SSO ile yeniden oturum açma başarısız oldu.",
+ "Die Shell läuft auf diesem Server als PDH-Dienstbenutzer. Das Recht entspricht root auf diesem Server, unabhängig von sudo – der Dienstbenutzer kann das PDH selbst und seine Einstellungen ändern. Höchstens 8 Stunden, 15 Minuten ohne Eingabe schließen das Terminal; mit dem Schließen endet alles, was darin läuft (auch nohup und tmux). Getippte Zeichen speichert das PDH nie, der Befehlsverlauf der Shell wird nicht gespeichert – protokolliert werden nur Person, Beginn, Ende und Grund.": "Kabuk bu sunucuda PDH hizmet kullanıcısı olarak çalışır. Bu yetki, sudo'dan bağımsız olarak bu sunucuda root'a eşdeğerdir – hizmet kullanıcısı PDH'nin kendisini ve ayarlarını değiştirebilir. En fazla 8 saat; 15 dakika giriş olmazsa terminal kapanır; kapanınca içinde çalışan her şey sona erer (nohup ve tmux dahil). PDH yazılan karakterleri asla kaydetmez, kabuk geçmişi kaydedilmez – yalnızca kişi, başlangıç, bitiş ve neden kaydedilir.",
+ "Diesen Befehl gibt es nicht (mehr).": "Bu komut (artık) yok.",
+ "Dieser Server ist jetzt Spiegelserver – das Terminal wurde geschlossen.": "Bu sunucu artık yansı sunucusu – terminal kapatıldı.",
+ "Mit %s neu anmelden": "%s ile yeniden oturum aç",
+ "Neu angemeldet – drücke jetzt „Terminal öffnen“ (gilt 2 Minuten, einmal).": "Yeniden oturum açıldı – şimdi “Terminali aç”a bas (bir kez, 2 dakika geçerli).",
+ "Öffne zuerst das Terminal, dann „Befehl einsetzen“.": "Önce terminali aç, sonra “Komutu ekle”.",
+ "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Komutu terminalde gösterir; “Komutu ekle” onu çalıştırmadan ekler – kontrol eder ve Enter'a kendin basarsın."
 }

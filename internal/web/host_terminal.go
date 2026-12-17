@@ -33,11 +33,12 @@ import (
 const permHostTerminal = "services.terminal"
 
 const (
-	hostTermConfirmFor = 10 * time.Minute // so lange gilt eine Kennwort-Bestätigung für diese Sitzung
-	hostTermTicketTTL  = 60 * time.Second // so lange gilt ein Ticket zum Verbinden
-	hostTermReadLimit  = 64 << 10         // größte Nachricht aus dem Browser (Eingabe, Einfügen)
-	hostTermWriteWait  = 30 * time.Second // hängt der Browser beim Lesen länger, endet die Verbindung
-	hostTermKeepDays   = 365              // Aufbewahrung des Sitzungsprotokolls
+	hostTermSSOFor    = 2 * time.Minute  // so lange gilt eine SSO-Neuanmeldung für genau ein Ticket
+	hostTermSSOMaxAge = 5 * time.Minute  // auth_time des Anbieters höchstens so alt
+	hostTermTicketTTL = 60 * time.Second // so lange gilt ein Ticket zum Verbinden
+	hostTermReadLimit = 64 << 10         // größte Nachricht aus dem Browser (Eingabe, Einfügen)
+	hostTermWriteWait = 30 * time.Second // hängt der Browser beim Lesen länger, endet die Verbindung
+	hostTermKeepDays  = 365              // Aufbewahrung des Sitzungsprotokolls
 )
 
 // hostTermCheckEvery: so oft prüft eine offene Verbindung Anmeldung, Recht und Wartung (Tests verkürzen).
@@ -55,7 +56,8 @@ type hostTermTicket struct {
 	until   time.Time
 }
 
-// hostTermState: Bestätigungen (je Fingerabdruck der Sitzung) und Tickets – nur im Speicher dieses Servers.
+// hostTermState: SSO-Neuanmeldungen (je Fingerabdruck der Sitzung, einmal verwendbar) und Tickets – nur im
+// Speicher dieses Servers. Eine Kennwort-Bestätigung wird nie gemerkt: jedes Ticket verlangt das Kennwort (W1).
 var hostTermState = struct {
 	mu        sync.Mutex
 	confirmed map[string]time.Time
@@ -190,7 +192,8 @@ type hostTermPage struct {
 	Blocked   string // Grund, warum hier kein Terminal geht ("" = geht)
 	ShellUser string
 	Limits    hostTermAgentStatus
-	Fresh     bool // Kennwort-Bestätigung gilt gerade
+	SSO       []hostTermSSOOpt // Neuanmeldung per SSO statt Kennwort (verbundene Anbieter)
+	SSOState  string           // ?sso= nach der Rückkehr: ok oder Fehlercode
 	Rows      []hostTermRow
 }
 
@@ -211,8 +214,14 @@ func (h *Handler) HostTerminalPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		d.ShellUser, d.Limits = st.User, st
 	}
-	if raw, ok := h.hostTermSession(r, u); ok {
-		d.Fresh = h.freshLogin(r, u) || hostTermConfirmed(hostTermFP(raw), h.authNow())
+	if d.Blocked == "" {
+		d.SSO = h.hostTermSSOOptions(r.Context(), u.ID)
+	}
+	switch s := r.URL.Query().Get("sso"); {
+	case s == "ok":
+		d.SSOState = "ok"
+	case s != "":
+		d.SSOState = "fehler"
 	}
 	if !h.Mirror().On {
 		h.hostTermCloseStale(r.Context(), d.Server)
@@ -263,12 +272,51 @@ func (h *Handler) hostTermCloseStale(ctx context.Context, server string) {
 	}
 }
 
-func hostTermConfirmed(fp string, now time.Time) bool {
+// hostTermTakeSSO: Gibt es für diese Sitzung eine frische SSO-Neuanmeldung? Sie gilt genau einmal.
+func hostTermTakeSSO(fp string, now time.Time) bool {
 	hostTermState.mu.Lock()
 	defer hostTermState.mu.Unlock()
 	until, ok := hostTermState.confirmed[fp]
-	return ok && now.Before(until)
+	delete(hostTermState.confirmed, fp)
+	return ok && fp != "" && now.Before(until)
 }
+
+// hostTermPasswordOK prüft das Kennwort der Person (Bremse wie bei der Anmeldung; bei „Nur SSO“ nur für Ausnahmen).
+// Tests ersetzen die Prüfung (sie braucht die Datenbank).
+var hostTermPasswordOK = func(h *Handler, r *http.Request, u *users.User, pw string) authOutcome {
+	return h.checkPersonPassword(r, u, pw, "hostterm-bestaetigen", nil) // = hostTermPasswordMethod (Wächter liest die Zeichenkette)
+}
+
+// HostTerminalCmd: GET /services/terminal/cmd?svc=<Dienst>&step=<Nr> – der Befehl eines Schritts der Karte
+// „Zusatzdienste und Updates“ (K3). Zwischen den Tabs wandert nur die Kennung; den Text liefert der Server, genau so,
+// wie die Karte ihn zeigt (Agent, svuViewFor). Nur mit dem Recht für das Terminal und für die Karte.
+func (h *Handler) HostTerminalCmd(w http.ResponseWriter, r *http.Request) {
+	lang := h.requestLang(r)
+	u := getUser(r)
+	if u == nil || u.ID == "" || u.IsSystemUser || !h.hasPermEverywhere(r, permHostTerminal) || !h.svuMayAct(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "denied", "text": tr(lang, "Dafür fehlt das Recht „Terminal zum Linux-Host öffnen“ (überall).")})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	svc := r.URL.Query().Get("svc")
+	step, err := strconv.Atoi(r.URL.Query().Get("step"))
+	if svc == "" || err != nil || step < 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad", "text": tr(lang, "Diesen Befehl gibt es nicht (mehr).")})
+		return
+	}
+	v := h.svuViewFor(r.Context(), r)
+	for _, it := range v.Items {
+		if it.Key != svc || !it.Update || it.StepsErr != "" || step >= len(it.Steps) || it.Steps[step].Cmd == "" {
+			continue
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"cmd": it.Steps[step].Cmd, "label": it.Steps[step].Label, "title": it.Title})
+		return
+	}
+	writeJSON(w, http.StatusNotFound, map[string]string{"error": "gone", "text": tr(lang, "Diesen Befehl gibt es nicht (mehr).")})
+}
+
+// hostTermPasswordMethod: Verfahren im Anmeldeprotokoll und in ssoPasswordRules.
+const hostTermPasswordMethod = "hostterm-bestaetigen"
 
 // hostTermRecent: letzte 20 Sitzungen dieses und des anderen Servers (gemeinsame Datenbank).
 func (h *Handler) hostTermRecent(ctx context.Context) []hostTermRow {
@@ -297,7 +345,31 @@ func (h *Handler) hostTermRecent(ctx context.Context) []hostTermRow {
 // hostTermSameSite: Schreibende Anfragen nur von dieser Seite (Sec-Fetch-Site bzw. Origin/Referer) und mit
 // eigener Kopfzeile (einfache Formulare fremder Seiten können sie nicht setzen).
 func (h *Handler) hostTermSameSite(r *http.Request) bool {
-	return r.Header.Get("X-PDH-Hostterm") == "1" && !foreignOrigin(r, h.mailConfig().PublicURL)
+	return r.Header.Get("X-PDH-Hostterm") == "1" && h.hostTermOriginStrict(r)
+}
+
+// hostTermOriginStrict (K10): strenger als foreignOrigin – Origin ist Pflicht (auch ohne Sec-Fetch-Site), nur
+// http/https ohne Pfad, und der Host muss genau zu Host, X-Forwarded-Host oder PDH_PUBLIC_URL passen. Kein Durchlass
+// für Loopback-Hosts, kein Rückgriff auf Referer; Sec-Fetch-Site, wenn gesendet, muss „same-origin“ sein.
+func (h *Handler) hostTermOriginStrict(r *http.Request) bool {
+	if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "same-origin" {
+		return false
+	}
+	o := strings.TrimSpace(r.Header.Get("Origin"))
+	u, err := url.Parse(o)
+	if o == "" || err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
+		return false
+	}
+	fwd, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
+	for _, host := range []string{r.Host, strings.TrimSpace(fwd)} {
+		if host != "" && strings.EqualFold(u.Host, host) {
+			return true
+		}
+	}
+	if pu, err := url.Parse(strings.TrimSpace(h.mailConfig().PublicURL)); err == nil && pu.Host != "" {
+		return strings.EqualFold(u.Host, pu.Host) && strings.EqualFold(u.Scheme, pu.Scheme)
+	}
+	return false
 }
 
 // HostTerminalOpen: POST /services/terminal/open – Bestätigung und Ticket.
@@ -315,18 +387,23 @@ func (h *Handler) HostTerminalOpen(w http.ResponseWriter, r *http.Request) {
 	raw, _ := h.hostTermSession(r, u)
 	fp := hostTermFP(raw)
 	now := h.authNow()
-	if !h.freshLogin(r, u) && !hostTermConfirmed(fp, now) {
-		if r.FormValue("reauth_password") == "" {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "need_password", "text": tr(lang, "Bitte bestätige mit deinem Kennwort.")})
+	// Jedes Ticket verlangt das Kennwort – keine Abkürzung über eine frische Anmeldung oder eine gemerkte
+	// Bestätigung (W1). Ohne nutzbares Kennwort („Nur SSO“) zählt nur eine eben erfolgte SSO-Neuanmeldung mit
+	// prompt=login und max_age=0 (HostTerminalSSO), und auch die genau einmal.
+	if pw := r.FormValue("reauth_password"); pw != "" {
+		out := hostTermPasswordOK(h, r, u, pw)
+		if !out.OK {
+			text := tr(lang, "Das Kennwort stimmt nicht.")
+			if out.Kind == authWait && out.Msg != "" {
+				text = out.Msg
+			}
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "wrong_password", "text": text})
 			return
 		}
-		if !h.ssoReauth(r, u) {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "wrong_password", "text": tr(lang, "Das Kennwort stimmt nicht.")})
-			return
-		}
-		hostTermState.mu.Lock()
-		hostTermState.confirmed[fp] = now.Add(hostTermConfirmFor)
-		hostTermState.mu.Unlock()
+		authLog(r, true, hostTermPasswordMethod, "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "")
+	} else if !hostTermTakeSSO(fp, now) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "need_password", "text": tr(lang, "Bitte bestätige mit deinem Kennwort.")})
+		return
 	}
 	var b [24]byte
 	_, _ = rand.Read(b[:])
@@ -356,7 +433,7 @@ func hostTermTakeTicket(ticket, uid, fp string, now time.Time) bool {
 // hostTermOriginOK: Der WebSocket muss von dieser Seite kommen (Origin Pflicht, passend zu Host, weitergereichtem
 // Host oder PDH_PUBLIC_URL) – Schutz vor dem Mitnutzen der Anmeldung durch fremde Webseiten.
 func (h *Handler) hostTermOriginOK(r *http.Request) bool {
-	return strings.TrimSpace(r.Header.Get("Origin")) != "" && !foreignOrigin(r, h.mailConfig().PublicURL)
+	return h.hostTermOriginStrict(r)
 }
 
 var hostTermUpgrader = websocket.Upgrader{
@@ -388,6 +465,8 @@ func hostTermReasonText(lang, reason string) string {
 		return tr(lang, "Wartung begonnen – das Terminal wurde geschlossen.")
 	case "agent":
 		return tr(lang, "Der Update-Agent hat die Verbindung beendet.")
+	case "mirror":
+		return tr(lang, "Dieser Server ist jetzt Spiegelserver – das Terminal wurde geschlossen.")
 	case "restart":
 		return tr(lang, "Das PDH wurde während der Sitzung neu gestartet.")
 	case "":
@@ -643,6 +722,12 @@ func (h *Handler) hostTermStillAllowed(r *http.Request, raw string) string {
 	if hostTermCheckHook != nil {
 		return hostTermCheckHook(r, raw)
 	}
+	if h.Mirror().On { // Rollentausch während der Sitzung: am Spiegel ist das Terminal gesperrt (K1)
+		return "mirror"
+	}
+	if h.MaintLocked() {
+		return "maint"
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if h.sessionTokenRevoked(ctx, raw) {
@@ -655,9 +740,6 @@ func (h *Handler) hostTermStillAllowed(r *http.Request, raw string) string {
 	}
 	if !h.hasPermEverywhere(rr.WithContext(context.WithValue(ctx, "user", fresh)), permHostTerminal) {
 		return "right"
-	}
-	if h.MaintLocked() {
-		return "maint"
 	}
 	return ""
 }

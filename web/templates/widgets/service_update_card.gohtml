@@ -6,7 +6,7 @@
      (--ok/--warn/--err/--info samt -soft). Je Dienst eine Zeile (am Handy untereinander). */}}
 {{define "service-update-card"}}
 {{- $k := .StateKind -}}
-<div class="card svu-card" id="svu-card" tabindex="-1" data-svu-card data-svu-state="{{.State}}" data-svu-text="{{.StateText}}" data-svu-copied="{{t "Befehl kopiert."}}" data-svu-copyfail="{{t "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren."}}" data-svu-termed="{{t "Befehl ins offene Terminal übernommen – prüfen und mit der Eingabetaste ausführen."}}" data-svu-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
+<div class="card svu-card" id="svu-card" tabindex="-1" data-svu-card data-svu-state="{{.State}}" data-svu-text="{{.StateText}}" data-svu-copied="{{t "Befehl kopiert."}}" data-svu-copyfail="{{t "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren."}}" data-svu-termed="{{t "Befehl ans offene Terminal übergeben – dort „Befehl einsetzen“ drücken."}}" data-svu-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
   {{- if .Notice}} data-svu-done="{{.Notice}}" data-svu-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}>
   <style>
     .svu-card{margin-top:var(--sp-3)}
@@ -77,7 +77,7 @@
           <div class="svu-cmd">
             <pre data-svu-cmd{{if .Optional}} data-svu-optional{{end}}>{{.Cmd}}</pre>
             <button class="btn btn-small" type="button" data-svu-copy data-svu-id="copy-{{$key}}-{{$si}}"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button>
-            {{if $.CanTerminal}}<button class="btn btn-small" type="button" data-svu-term data-svu-id="term-{{$key}}-{{$si}}" title="{{t "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste."}}"><i class="ti ti-terminal-2" aria-hidden="true"></i> {{t "Im Terminal öffnen"}}</button>{{end}}
+            {{if $.CanTerminal}}<button class="btn btn-small" type="button" data-svu-term data-svu-svc="{{$key}}" data-svu-step="{{$si}}" data-svu-id="term-{{$key}}-{{$si}}" title="{{t "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste."}}"><i class="ti ti-terminal-2" aria-hidden="true"></i> {{t "Im Terminal öffnen"}}</button>{{end}}
           </div>
           {{end}}
           {{if .Text}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}

@@ -30,13 +30,14 @@ const (
 // true = gilt (gesperrt bei „Nur SSO“), false = ausgenommen (Festlegung F1). Wächter-Test
 // TestSSOPasswordMethodsListed: jeder Aufrufer von checkPassword & Co. steht hier.
 var ssoPasswordRules = map[string]bool{
-	"passwort":         true,  // Anmeldeseite
-	"api":              true,  // POST /api/v1/users/login
-	"wartung":          true,  // Anmeldung während der Wartung (Inhaber müssen Ausnahme sein, 7.15)
-	"override":         true,  // Override mit Benutzer und Kennwort ergibt ein volles Web-Token – gesperrt (Korrekturrunde 1; Karte bleibt)
-	"passwort-aendern": false, // Mein Konto: Kennwort ändern
-	ssoReauthMethod:    true,  // Bestätigung vor Verbinden/Lösen (sso_reauth.go): bei „Nur SSO“ nur für Ausnahmen
-	saverUnlockMethod:  false, // Bildschirmschoner entsperren (F1)
+	"passwort":             true,  // Anmeldeseite
+	"api":                  true,  // POST /api/v1/users/login
+	"wartung":              true,  // Anmeldung während der Wartung (Inhaber müssen Ausnahme sein, 7.15)
+	"override":             true,  // Override mit Benutzer und Kennwort ergibt ein volles Web-Token – gesperrt (Korrekturrunde 1; Karte bleibt)
+	"passwort-aendern":     false, // Mein Konto: Kennwort ändern
+	ssoReauthMethod:        true,  // Bestätigung vor Verbinden/Lösen (sso_reauth.go): bei „Nur SSO“ nur für Ausnahmen
+	saverUnlockMethod:      false, // Bildschirmschoner entsperren (F1)
+	hostTermPasswordMethod: true,  // Terminal zum Host: Kennwort vor jedem Öffnen; bei „Nur SSO“ nur Ausnahmen, sonst SSO-Neuanmeldung
 }
 
 // ssoMethodSubject: sperrt „Nur SSO“ dieses Verfahren? Unbekannte gelten als gesperrt; die Verfahren des

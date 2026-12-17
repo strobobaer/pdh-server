@@ -5106,5 +5106,18 @@
  "Wartung begonnen – das Terminal wurde geschlossen.": "Започна одржување – терминалот е затворен.",
  "Befehl ins offene Terminal übernommen – prüfen und mit der Eingabetaste ausführen.": "Командата е пренесена во отворениот терминал – провери ја и притисни Enter за да ја извршиш.",
  "Im Terminal öffnen": "Отвори во терминал",
- "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Ја внесува командата во терминалот без да ја изврши – ти ја проверуваш и сам притискаш Enter."
+ "Setzt den Befehl im Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Ја внесува командата во терминалот без да ја изврши – ти ја проверуваш и сам притискаш Enter.",
+ "Befehl ans offene Terminal übergeben – dort „Befehl einsetzen“ drücken.": "Командата е предадена на отворениот терминал – таму притисни „Вметни команда“.",
+ "Befehl aus der Karte „Zusatzdienste und Updates“:": "Команда од картичката „Дополнителни услуги и ажурирања“:",
+ "Befehl eingesetzt – prüfe ihn und drücke selbst die Eingabetaste.": "Командата е вметната – провери ја и сам притисни Enter.",
+ "Befehl einsetzen": "Вметни команда",
+ "Bitte bestätige jedes Öffnen mit deinem Kennwort.": "Потврди го секое отворање со својата лозинка.",
+ "Die Neuanmeldung per SSO hat nicht geklappt.": "Повторната најава преку SSO не успеа.",
+ "Die Shell läuft auf diesem Server als PDH-Dienstbenutzer. Das Recht entspricht root auf diesem Server, unabhängig von sudo – der Dienstbenutzer kann das PDH selbst und seine Einstellungen ändern. Höchstens 8 Stunden, 15 Minuten ohne Eingabe schließen das Terminal; mit dem Schließen endet alles, was darin läuft (auch nohup und tmux). Getippte Zeichen speichert das PDH nie, der Befehlsverlauf der Shell wird nicht gespeichert – protokolliert werden nur Person, Beginn, Ende und Grund.": "Школката работи на овој сервер како сервисен корисник на PDH. Правото е еквивалентно на root на овој сервер, независно од sudo – сервисниот корисник може да го менува самиот PDH и неговите поставки. Најмногу 8 часа; 15 минути без внес го затвораат терминалот; со затворањето завршува сè што работи во него (и nohup и tmux). PDH никогаш не ги зачувува внесените знаци, а историјата на школката не се зачувува – се бележат само лице, почеток, крај и причина.",
+ "Diesen Befehl gibt es nicht (mehr).": "Оваа команда не постои (повеќе).",
+ "Dieser Server ist jetzt Spiegelserver – das Terminal wurde geschlossen.": "Овој сервер сега е огледален сервер – терминалот е затворен.",
+ "Mit %s neu anmelden": "Најави се повторно со %s",
+ "Neu angemeldet – drücke jetzt „Terminal öffnen“ (gilt 2 Minuten, einmal).": "Повторно најавен – сега притисни „Отвори терминал“ (важи еднаш, 2 минути).",
+ "Öffne zuerst das Terminal, dann „Befehl einsetzen“.": "Прво отвори го терминалот, потоа „Вметни команда“.",
+ "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Ја прикажува командата во терминалот; „Вметни команда“ ја вметнува без да ја изврши – ти ја проверуваш и сам притискаш Enter."
 }
