@@ -218,6 +218,16 @@ func pageActionsByPage(b *BaseData) pageActs {
 				{Key: "book-moves", Label: l("Lagerbewegungen"), Icon: "ti-history", Href: "/inventory/movements"}}})
 		}
 		return a
+	case "documents": // Formulare und Dokumente (documents.go): Neu und Einstellungen; ohne Recht grau mit Grund
+		neu := ribbonItem{Key: "doc-new", Label: l("Neues Formular"), Icon: "ti-plus", Href: "/documents#neu", Primary: true}
+		set := ribbonItem{Key: "doc-settings", Label: l("Einstellungen"), Icon: "ti-settings", Href: "/documents/settings"}
+		if !can(permFormsCreate) {
+			neu.Href, neu.Why = "", l("Dir fehlt das Recht „Formulare anlegen“.")
+		}
+		if !can(permFormsAdmin) {
+			set.Href, set.Why = "", l("Dir fehlt das Recht „Formulare verwalten“.")
+		}
+		return pageActs{Band: []ribbonGroup{{Label: l("Formulare"), Items: []ribbonItem{neu, set}}}, Start: []ribbonItem{neu}}
 	case "legal": // Rechtsquellen (legal.go)
 		if !b.LegalEditAll {
 			return pageActs{}

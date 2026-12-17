@@ -47,7 +47,7 @@ type HelpPageData struct {
 
 // helpChapterIDs muss mit den section-IDs in help.gohtml uebereinstimmen
 // (TestHelpChaptersMatch).
-var helpChapterIDs = []string{"start", "records", "categories", "dashboard", "faults", "tickets", "tasks", "kvp", "ruestzeiten", "maintenance", "protokolle",
+var helpChapterIDs = []string{"start", "records", "categories", "dashboard", "faults", "tickets", "tasks", "kvp", "ruestzeiten", "maintenance", "protokolle", "dokumente",
 	"infrastructure", "firma", "kiosk", "terminal", "infobildschirm", "watch", "qrcodes", "bm", "inventory", "storage", "inventur-verfahren", "printers", "purchasing", "partners", "chat", "time", "planner", "calendar", "ms", "rechtsquellen", "costcenters", "stammdaten", "users", "templates", "trainings", "fieldsets", "cleanup", "backup", "drives", "netzwerk", "tailnet", "server", "hostterm", "versions", "admin", "statistics", "connections", "mqttbroker", "tiabaustein", "esppdh", "messmittel", "labor", "energiedaten", "abgleich", "vpn", "datennetz", "ausfallschutz", "spiegelbetrieb", "pdh-app", "faq"}
 
 // helpChapterRef liefert eine feste UUID je Kapitel (Anhaenge brauchen eine UUID als ref_id).

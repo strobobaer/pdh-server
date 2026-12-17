@@ -55,7 +55,7 @@ func protocolTab(b *BaseData) ribbonTab {
 	}
 
 	create := ribbonItem{Key: "proto-new", Label: l("Erstellen"), Icon: "ti-file-plus", Href: "/protocols/new" + area, Primary: true, On: view == "new"}
-	if !can("protocols.create") {
+	if !can(permFormsCreate) {
 		create = grey(create, whyCreate)
 	}
 	list := ribbonItem{Key: "proto-list", Label: l("Auswählen"), Icon: "ti-list-details", Href: "/protocols" + area, On: view == "list"}
@@ -88,7 +88,7 @@ func protocolTab(b *BaseData) ribbonTab {
 
 	rule := func(key, label, icon string) ribbonItem {
 		it := ribbonItem{Key: "proto-" + key, Label: l(label), Icon: icon, Href: "/protocols/" + key + area, On: view == key}
-		if !can("protocols.admin") {
+		if !can(permFormsAdmin) {
 			return grey(it, whyAdmin)
 		}
 		return it
@@ -215,7 +215,7 @@ func (h *Handler) protocolList(w http.ResponseWriter, r *http.Request, msg, errM
 	q := r.URL.Query()
 	ctx := r.Context()
 	d := protoListData{BaseData: h.protoBase(r, &protoFrame{View: "list"}), Msg: msg, Err: errMsg,
-		Kind: q.Get("art"), State: q.Get("stand"), CanCreate: h.hasPerm(r, "protocols.create"), CanAdmin: h.hasPerm(r, "protocols.admin")}
+		Kind: q.Get("art"), State: q.Get("stand"), CanCreate: h.hasPerm(r, permFormsCreate), CanAdmin: h.hasPerm(r, permFormsAdmin)}
 	if d.Msg == "" {
 		d.Msg = protoOKText(d.Lang, q.Get("ok"))
 	}
@@ -391,6 +391,12 @@ func (h *Handler) protocolDetail(w http.ResponseWriter, r *http.Request, id, err
 	h.render(w, "protocol_detail", d)
 }
 
+// protoMayPrint: Drucken braucht „Formulare drucken“ (Abteilung des Protokolls) – die verantwortliche Person darf ihr Protokoll immer sehen.
+func (h *Handler) protoMayPrint(r *http.Request, p *protocol.Protocol) bool {
+	return h.protoHasPerm(r, p, permFormsPrint) || h.protoResponsible(r.Context(), p, getUser(r).ID) ||
+		p.Kind == protocol.KindTime && protoOwnOnly(p, getUser(r).ID)
+}
+
 // ProtocolPDF: Vorschau und Druck.
 func (h *Handler) ProtocolPDF(w http.ResponseWriter, r *http.Request) {
 	p, err := h.protoLoad(r, chi.URLParam(r, "id"))
@@ -502,6 +508,10 @@ func (h *Handler) ProtocolBulk(w http.ResponseWriter, r *http.Request) {
 				fail(id, err)
 				continue
 			}
+			if !h.protoMayPrint(r, p) {
+				fail(id, errors.New("Dir fehlt das Recht „Formulare drucken“."))
+				continue
+			}
 			n, data, err := h.protoPDF(r.Context(), p)
 			if err != nil {
 				fail(id, err)
@@ -580,7 +590,7 @@ func (h *Handler) ProtocolNew(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) protocolNew(w http.ResponseWriter, r *http.Request, errMsg string) {
 	ctx := r.Context()
-	d := protoNewData{BaseData: h.protoBase(r, &protoFrame{View: "new"}), Err: errMsg, CanCreate: h.hasPerm(r, "protocols.create")}
+	d := protoNewData{BaseData: h.protoBase(r, &protoFrame{View: "new"}), Err: errMsg, CanCreate: h.hasPerm(r, permFormsCreate)}
 	d.Kind = r.FormValue("art")
 	if !protocol.Kind(d.Kind).Valid() {
 		d.Kind = string(protocol.KindMaintenance)
@@ -680,7 +690,7 @@ func (h *Handler) protoCompletedTasks(r *http.Request, search string) ([]protoTa
 			break
 		}
 		if !h.canViewRec(r, "maintenance_task", t.ID) || !h.recordInScope(ctx, scope, "maintenance_task", t.ID) ||
-			!h.hasPermRec(r, "protocols.create", "maintenance_task", t.ID) {
+			!h.hasPermRec(r, permFormsCreate, "maintenance_task", t.ID) {
 			continue
 		}
 		t.Infra, t.Completed = paths[t.infra], t.at.In(time.Local).Format("02.01.2006 15:04")

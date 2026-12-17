@@ -124,6 +124,9 @@ func recordDeptQuery(refType string) string {
 	} else if refType == labOrderRef {
 		// Prüfauftrag: die beim Anlegen festgehaltene Abteilung (Migration 273), nie die spätere der Anlage
 		q = `SELECT unnest(CASE WHEN cardinality(r.dept_ids) = 0 THEN ARRAY['` + labNoDept + `'::uuid] ELSE r.dept_ids END)::text FROM lab_orders r WHERE r.id = $1::uuid`
+	} else if refType == docRef {
+		// Dokument: eigene Abteilung; Firmendokumente (ohne Abteilung) nur mit dem Recht überall
+		q = `SELECT COALESCE(department_id, '` + docNoDept + `'::uuid)::text FROM documents WHERE id = $1::uuid`
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
@@ -149,6 +152,8 @@ func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, id
 		q = `SELECT part_id::text, department_id::text FROM spare_part_department WHERE part_id = ANY($1::uuid[]) ORDER BY 1, 2`
 	case "infrastructure":
 		q = `SELECT infrastructure_id::text, department_id::text FROM infrastructure_department WHERE infrastructure_id = ANY($1::uuid[])`
+	case docRef:
+		q = `SELECT id::text, COALESCE(department_id, '` + docNoDept + `'::uuid)::text FROM documents WHERE id = ANY($1::uuid[])`
 	case gaugeRef:
 		q = `SELECT gauge_id::text, department_id::text FROM gauge_department WHERE gauge_id = ANY($1::uuid[])`
 	case labOrderRef:
@@ -437,6 +442,7 @@ var areaAdminPerm = map[string]string{
 	gaugeRef:    permGaugesAdmin,  // Messmittel: endgültig löschen
 	labOrderRef: permLabAdmin,     // Labor: Prüfaufträge endgültig löschen
 	labPlanRef:  permLabAdmin,     // Labor: Prüfpläne endgültig löschen
+	docRef:      permFormsAdmin,   // Formulare: Dokumente löschen
 }
 
 // isAreaAdmin: Bereichsadministrator für diesen Datensatz?
@@ -502,10 +508,15 @@ var gateRules = []gateRule{
 	gr("DELETE", "maintenance.admin", "", false, apiV1+`/maintenance/checklists`+gID+gEnd),
 	// ── Protokollierung (protocol_*.go): Abteilung und Datensatz prüft der Handler. Freigeben und die
 	// Sammelaktion haben bewusst keine Regel – die verantwortliche Person darf auch ohne Recht ──
-	gr(wPost, permProtoAdmin, "", false, `^/protocols`+gID+`/delete$`),
-	gr(wPost, permProtoAdmin, "", false, `^/protocols/(?:automatik|zeitplan|trigger)(?:`+gID+`/delete)?$`),
-	gr(wPost, "protocols.send", "", false, `^/protocols`+gID+`/send$`),
-	gr(wPost, "protocols.create", "", false, `^/protocols(?:`+gID+`/(?:regenerate|new-version))?/?$`),
+	gr(wPost, permFormsAdmin, "", false, `^/protocols`+gID+`/delete$`),
+	gr(wPost, permFormsAdmin, "", false, `^/protocols/(?:automatik|zeitplan|trigger)(?:`+gID+`/delete)?$`),
+	gr(wPost, "forms.create", "", false, `^/protocols`+gID+`/send$`),
+	gr(wPost, permFormsCreate, "", false, `^/protocols(?:`+gID+`/(?:regenerate|new-version))?/?$`),
+	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
+	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
+	gr(wPost, permFormsAdmin, docRef, false, `^/documents`+gID+`/delete$`),
+	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/revisions(?:/[0-9]+/(?:submit|delete|edit))?$`),
+	gr(wPost, permFormsRelease, docRef, false, `^/documents`+gID+`/revisions/[0-9]+/(?:return|release)$`),
 	// ── Messmittel (gauges.go): Löschen nur Bereichsadministrator; die Ziel-Abteilungen beim Anlegen
 	// und Ändern prüft der Handler ──
 	gr(wPost, permGaugesAdmin, gaugeRef, false, `^/gauges`+gID+`/delete$`),

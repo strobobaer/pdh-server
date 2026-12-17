@@ -1,0 +1,548 @@
+package web
+
+// Formulare und Dokumente (Dokumenten-Designer D1a): Liste, Anlegen, Dokumentseite mit
+// Revisionen und Freigabe (Entwurf → Prüfung → freigegeben), Einstellungen (Nummernkreis).
+// Den Inhalt der Revisionen bearbeitet ab D2 der Designer; hier entstehen, laufen und
+// archivieren sie. Rechte: forms_rights.go.
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/modules/document"
+)
+
+func (h *Handler) docStore() document.Store { return document.Store{DB: h.db} }
+
+func docActor(r *http.Request) document.Actor {
+	return document.Actor{ID: getUser(r).ID, Name: userFullName(r)}
+}
+
+type docRow struct {
+	ID, Number, Name, KindLabel, ScopeLabel, Dept, StateLabel, StateClass string
+	Rev                                                                   int
+}
+
+type docListData struct {
+	BaseData
+	Rows                     []docRow
+	Kinds                    []docKindOpt
+	Kind, Scope, State, Q    string
+	Msg, Err                 string
+	CanCreate, CanSettings   bool
+	Depts                    []protoOption
+	More                     bool
+	NumberPattern            string
+	CompanyOK, DepartmentsOK bool
+}
+
+type docKindOpt struct{ Key, Label string }
+
+type docRevRow struct {
+	Rev                           int
+	State, StateLabel, StateClass string
+	Note, Return                  string
+	By, At                        string
+	Fingerprint                   string
+	Self                          bool
+	CanSubmit, CanReturn          bool
+	CanReview, CanRelease         bool
+	CanDelete, CanEdit            bool
+	WhyRelease                    string
+	Open                          bool
+	Fields, Pages, Objects        int
+}
+
+type docDetailData struct {
+	BaseData
+	ID, Number, Name, KindLabel, ScopeLabel, Dept string
+	Binding, Default                              bool
+	Revs                                          []docRevRow
+	CanNew, CanDelete                             bool
+	HasOpen                                       bool
+	Uses                                          int
+	Msg, Err                                      string
+}
+
+type docSettingsData struct {
+	BaseData
+	Pattern, Example, Msg, Err string
+	Fallback                   bool
+}
+
+func docStateLabel(s string) (label, class string) {
+	switch s {
+	case document.StateDraft:
+		return "Entwurf", "badge-warn"
+	case document.StateReview:
+		return "In Prüfung", "badge-info"
+	case document.StateReleased:
+		return "Freigegeben", "badge-ok"
+	}
+	return "Ersetzt", "badge-muted"
+}
+
+func docScopeLabel(s string) string {
+	switch s {
+	case document.ScopeBuiltin:
+		return "Mitgeliefert"
+	case document.ScopeCompany:
+		return "Firma"
+	case document.ScopeDepartment:
+		return "Abteilung"
+	}
+	return "Persönlich"
+}
+
+func (h *Handler) docBase(r *http.Request, title string) BaseData {
+	return h.baseData(r, "documents", title, title)
+}
+
+func (h *Handler) docMsg(r *http.Request, err error) string {
+	var limit document.LimitError
+	switch {
+	case errors.As(err, &limit):
+		return limit.Text
+	case errors.Is(err, document.ErrFirstRevision):
+		return "Die erste Revision lässt sich nur mit dem ganzen Dokument löschen."
+	case errors.Is(err, document.ErrNotFound):
+		return "Das Dokument gibt es nicht."
+	case errors.Is(err, document.ErrOpenRevision):
+		return "Es gibt schon eine Revision in Arbeit."
+	case errors.Is(err, document.ErrNotDraft):
+		return "Die Revision ist kein Entwurf mehr. Bitte neu laden."
+	case errors.Is(err, document.ErrNotReview):
+		return "Die Revision ist nicht mehr in Prüfung. Bitte neu laden."
+	case errors.Is(err, document.ErrNoteNeeded):
+		return "Bitte einen Änderungsvermerk eintragen."
+	case errors.Is(err, document.ErrStale):
+		return "Der Entwurf wurde inzwischen geändert. Bitte neu laden."
+	}
+	return h.errText(r, err)
+}
+
+// DocumentList: GET /documents
+func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	d := docListData{BaseData: h.docBase(r, "Formulare"),
+		Kind: q.Get("art"), Scope: q.Get("bereich"), State: q.Get("stand"), Q: q.Get("q")}
+	d.Msg = map[string]string{"created": "Dokument angelegt.", "deleted": "Dokument gelöscht."}[q.Get("ok")]
+	d.Msg = tr(d.Lang, d.Msg)
+	if !h.formsAny(r, permFormsView) {
+		http.Error(w, "Dir fehlt das Recht „Formulare lesen und verwenden“.", http.StatusForbidden)
+		return
+	}
+	d.CompanyOK = h.formsAll(r, permFormsCreate)
+	d.CanSettings = h.formsAll(r, permFormsAdmin)
+	d.CanCreate = d.CompanyOK || h.hasPerm(r, permFormsCreate)
+	for _, k := range document.Kinds() {
+		if info, ok := document.Info(k); ok {
+			d.Kinds = append(d.Kinds, docKindOpt{Key: string(k), Label: tr(d.Lang, info.Label)})
+		}
+	}
+	f := document.Filter{Kind: d.Kind, Scope: d.Scope, State: d.State, Limit: 500}
+	list, err := h.docStore().List(r.Context(), h.db, f)
+	if err != nil {
+		d.Err = h.docMsg(r, err)
+	}
+	for _, doc := range list {
+		if !h.formsHas(r, permFormsView, doc) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), strings.ToLower(d.Q))) {
+			continue
+		}
+		state := document.StateReleased
+		rev := doc.CurrentRev
+		if doc.OpenRev > 0 {
+			state, rev = doc.OpenState, doc.OpenRev
+		}
+		label, class := docStateLabel(state)
+		kl := doc.Kind
+		if info, ok := document.Info(document.Kind(doc.Kind)); ok {
+			kl = info.Label
+		}
+		dept := doc.DepartmentName
+		if dept == "" {
+			dept = "Alle Abteilungen"
+		}
+		d.Rows = append(d.Rows, docRow{ID: doc.ID, Number: doc.Number, Name: doc.Name, KindLabel: tr(d.Lang, kl),
+			ScopeLabel: tr(d.Lang, docScopeLabel(doc.Scope)), Dept: tr(d.Lang, dept),
+			StateLabel: tr(d.Lang, label), StateClass: class, Rev: rev})
+	}
+	d.More = len(list) == 500
+	for _, dep := range h.loadDepartments(r.Context()) {
+		d.Depts = append(d.Depts, protoOption{ID: dep.ID, Name: dep.Indent() + dep.Name})
+	}
+	h.render(w, "documents", d)
+}
+
+// DocumentCreate: POST /documents
+func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
+	if h.protoStandIn(r) {
+		http.Redirect(w, r, "/documents?err=standin", http.StatusSeeOther)
+		return
+	}
+	name := strings.TrimSpace(r.FormValue("name"))
+	kind := document.Kind(r.FormValue("art"))
+	scope := r.FormValue("bereich")
+	dept := r.FormValue("abteilung")
+	info, ok := document.Info(kind)
+	if !ok || name == "" || len([]rune(name)) > 120 || (scope != document.ScopeCompany && scope != document.ScopeDepartment) {
+		http.Error(w, tr(h.requestLang(r), "Bitte Name, Art und Geltungsbereich angeben."), http.StatusBadRequest)
+		return
+	}
+	doc := &document.Document{Kind: string(kind), Name: name, Scope: scope, OwnerID: getUser(r).ID, Binding: info.ArchiveRequired}
+	if scope == document.ScopeDepartment {
+		if !isUUIDString(dept) || !h.hasPermIn(r, permFormsCreate, []string{dept}) {
+			http.Error(w, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare erstellen“ in dieser Abteilung."), http.StatusForbidden)
+			return
+		}
+		doc.DepartmentID = dept
+	} else if !h.formsAll(r, permFormsCreate) {
+		http.Error(w, tr(h.requestLang(r), "Firmendokumente braucht es das Recht „Formulare erstellen“ in allen Abteilungen."), http.StatusForbidden)
+		return
+	}
+	def := document.Definition{Format: document.A4Portrait, Pages: []document.Page{{}}}
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if err := h.docStore().Create(r.Context(), tx, doc, def, docActor(r)); err != nil {
+		http.Error(w, h.docMsg(r, err), http.StatusConflict)
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/documents/"+doc.ID+"?ok=created", http.StatusSeeOther)
+}
+
+func (h *Handler) docLoad(r *http.Request) (*document.Document, error) {
+	id := chi.URLParam(r, "id")
+	if !isUUIDString(id) {
+		return nil, document.ErrNotFound
+	}
+	doc, err := h.docStore().Get(r.Context(), h.db, id)
+	if err != nil {
+		return nil, err
+	}
+	if !h.formsHas(r, permFormsView, doc) {
+		return nil, document.ErrNotFound
+	}
+	return doc, nil
+}
+
+// DocumentDetail: GET /documents/{id}
+func (h *Handler) DocumentDetail(w http.ResponseWriter, r *http.Request) {
+	doc, err := h.docLoad(r)
+	if err != nil {
+		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
+		return
+	}
+	h.documentDetail(w, r, doc, "")
+}
+
+func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *document.Document, errMsg string) {
+	ctx := r.Context()
+	d := docDetailData{BaseData: h.docBase(r, doc.Number+" "+doc.Name), ID: doc.ID, Number: doc.Number, Name: doc.Name,
+		ScopeLabel: tr(h.requestLang(r), docScopeLabel(doc.Scope)), Dept: doc.DepartmentName, Binding: doc.Binding, Default: doc.IsDefault, Err: errMsg}
+	if info, ok := document.Info(document.Kind(doc.Kind)); ok {
+		d.KindLabel = tr(d.Lang, info.Label)
+	}
+	if d.Dept == "" {
+		d.Dept = tr(d.Lang, "Alle Abteilungen")
+	}
+	d.Msg = tr(d.Lang, map[string]string{"created": "Dokument angelegt.", "rev": "Neue Revision angelegt.",
+		"submitted": "Zur Prüfung eingereicht.", "returned": "Zurück an den Entwurf gegeben.", "reviewed": "Als geprüft vermerkt.",
+		"released": "Freigegeben.", "deleted": "Entwurf gelöscht."}[r.URL.Query().Get("ok")])
+	revs, err := h.docStore().Revisions(ctx, h.db, doc.ID)
+	if err != nil {
+		d.Err = h.docMsg(r, err)
+	}
+	d.CanNew, _ = h.docCan(r, doc, dactEdit)
+	d.CanDelete, _ = h.docCan(r, doc, dactDelete)
+	for _, rev := range revs {
+		if rev.State == document.StateDraft || rev.State == document.StateReview {
+			d.HasOpen = true
+		}
+	}
+	d.CanNew = d.CanNew && !d.HasOpen
+	for i := len(revs) - 1; i >= 0; i-- {
+		rev := revs[i]
+		label, class := docStateLabel(rev.State)
+		by, at := rev.CreatedName, rev.CreatedAt
+		switch {
+		case rev.ReleasedAt != nil:
+			by, at = rev.ReleasedName, *rev.ReleasedAt
+		case rev.SubmittedAt != nil:
+			by, at = rev.SubmittedName, *rev.SubmittedAt
+		case rev.EditedAt != nil:
+			by, at = rev.EditedName, *rev.EditedAt
+		}
+		row := docRevRow{Rev: rev.Rev, State: rev.State, StateLabel: tr(d.Lang, label), StateClass: class, Note: rev.ChangeNote,
+			Return: rev.ReturnNote, By: by, At: at.In(time.Local).Format("02.01.2006 15:04"), Fingerprint: rev.Fingerprint, Self: rev.SelfReleased,
+			Open: rev.State == document.StateDraft || rev.State == document.StateReview, Pages: len(rev.Def.Pages)}
+		for _, p := range rev.Def.Pages {
+			row.Objects += len(p.Body)
+		}
+		okEdit, _ := h.docCan(r, doc, dactEdit)
+		switch rev.State {
+		case document.StateDraft:
+			row.CanSubmit = okEdit
+			row.CanDelete = okEdit && rev.Rev > 1
+		case document.StateReview:
+			row.CanReturn, _ = h.docCan(r, doc, dactRelease)
+			row.CanRelease = false
+			if why, _ := h.releaseDenied(r, doc, rev); why == "" {
+				row.CanRelease = true
+			} else {
+				row.WhyRelease = tr(d.Lang, why)
+			}
+		}
+		d.Revs = append(d.Revs, row)
+	}
+	var n int
+	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM document_uses WHERE document_id = $1::uuid`, doc.ID).Scan(&n); err == nil {
+		d.Uses = n
+	}
+	h.render(w, "document_detail", d)
+}
+
+// revisionAction: gemeinsamer Rahmen der Revisions-Aktionen (Dokument laden, Revision lesen, Transaktion).
+func (h *Handler) revisionAction(w http.ResponseWriter, r *http.Request, okCode string,
+	run func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error) {
+	doc, err := h.docLoad(r)
+	if err != nil {
+		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
+		return
+	}
+	num, _ := strconv.Atoi(chi.URLParam(r, "rev"))
+	rev, err := h.docStore().Revision(r.Context(), h.db, doc.ID, num)
+	if err != nil {
+		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
+		return
+	}
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if err := run(tx, doc, rev); err != nil {
+		var refusal protoRefusal
+		if errors.As(err, &refusal) {
+			h.documentDetail(w, r, doc, tr(h.requestLang(r), string(refusal)))
+			return
+		}
+		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		return
+	}
+	http.Redirect(w, r, "/documents/"+doc.ID+"?ok="+url.QueryEscape(okCode), http.StatusSeeOther)
+}
+
+func (h *Handler) docDeny(r *http.Request, doc *document.Document, action string) error {
+	if ok, why := h.docCan(r, doc, action); !ok {
+		return protoRefusal(why)
+	}
+	return nil
+}
+
+// DocumentNewRevision: POST /documents/{id}/revisions
+func (h *Handler) DocumentNewRevision(w http.ResponseWriter, r *http.Request) {
+	doc, err := h.docLoad(r)
+	if err != nil {
+		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
+		return
+	}
+	if err := h.docDeny(r, doc, dactEdit); err != nil {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), string(err.(protoRefusal))))
+		return
+	}
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if _, err := h.docStore().NewRevision(r.Context(), tx, doc.ID, strings.TrimSpace(r.FormValue("vermerk")), docActor(r)); err != nil {
+		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		return
+	}
+	http.Redirect(w, r, "/documents/"+doc.ID+"?ok=rev", http.StatusSeeOther)
+}
+
+// DocumentSubmit: POST /documents/{id}/revisions/{rev}/submit
+func (h *Handler) DocumentSubmit(w http.ResponseWriter, r *http.Request) {
+	h.revisionAction(w, r, "submitted", func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error {
+		if err := h.docDeny(r, doc, dactSubmit); err != nil {
+			return err
+		}
+		problems, err := h.docStore().Submit(r.Context(), tx, rev.ID, docActor(r))
+		if err != nil {
+			return err
+		}
+		if len(problems) > 0 {
+			return protoRefusal("Die Revision hat Fehler: " + problems[0].Error())
+		}
+		return nil
+	})
+}
+
+// DocumentReturn: POST /documents/{id}/revisions/{rev}/return
+func (h *Handler) DocumentReturn(w http.ResponseWriter, r *http.Request) {
+	h.revisionAction(w, r, "returned", func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error {
+		if err := h.docDeny(r, doc, dactRelease); err != nil {
+			return err
+		}
+		note := strings.TrimSpace(r.FormValue("grund"))
+		if note == "" {
+			return protoRefusal("Bitte einen Grund eintragen.")
+		}
+		return h.docStore().Return(r.Context(), tx, rev.ID, note, docActor(r))
+	})
+}
+
+// DocumentRelease: POST /documents/{id}/revisions/{rev}/release
+func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
+	h.revisionAction(w, r, "released", func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error {
+		selfRelease := false
+		err := h.docStore().ReleaseChecked(r.Context(), tx, rev.ID, docActor(r), r.PostFormValue("fp"), time.Now(), func(locked *document.Revision) (bool, error) {
+			why, self := h.releaseDenied(r, doc, locked)
+			if why != "" {
+				return false, protoRefusal(why)
+			}
+			selfRelease = self
+			return self, nil
+		})
+		if errors.Is(err, document.ErrStale) {
+			return protoRefusal("Die Revision hat sich seit dem Öffnen der Seite geändert. Bitte neu laden und erneut prüfen.")
+		}
+		if err != nil {
+			return err
+		}
+		if selfRelease {
+			h.notifyFormsAdmins(r.Context(), doc.Number+" Revision "+strconv.Itoa(rev.Rev), userFullName(r))
+		}
+		return nil
+	})
+}
+
+// notifyFormsAdmins meldet eine Selbstfreigabe (Ausnahme vom Vier-Augen-Prinzip) allen, die Formulare verwalten.
+func (h *Handler) notifyFormsAdmins(ctx context.Context, what, who string) {
+	if h.db == nil {
+		return
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text, role FROM users WHERE active AND NOT is_bot AND NOT is_system_user`)
+	if err != nil {
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id, role string
+		if rows.Scan(&id, &role) == nil {
+			if all, _ := h.rbac.Scope(id, role, permFormsAdmin); all {
+				ids = append(ids, id)
+			}
+		}
+	}
+	rows.Close()
+	h.systemNotify(ctx, ids, "Selbstfreigabe: "+who+" hat "+what+" freigegeben, weil niemand sonst freigeben darf.")
+}
+
+// DocumentDeleteRevision: POST /documents/{id}/revisions/{rev}/delete (nur Entwürfe)
+func (h *Handler) DocumentDeleteRevision(w http.ResponseWriter, r *http.Request) {
+	h.revisionAction(w, r, "deleted", func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error {
+		if err := h.docDeny(r, doc, dactEdit); err != nil {
+			return err
+		}
+		return h.docStore().DeleteDraft(r.Context(), tx, rev.ID)
+	})
+}
+
+// DocumentDelete: POST /documents/{id}/delete (nur ein Dokument ohne freigegebene Revision)
+func (h *Handler) DocumentDelete(w http.ResponseWriter, r *http.Request) {
+	doc, err := h.docLoad(r)
+	if err != nil {
+		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
+		return
+	}
+	if err := h.docDeny(r, doc, dactDelete); err != nil {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), string(err.(protoRefusal))))
+		return
+	}
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if err := h.docStore().DeleteDocument(r.Context(), tx, doc.ID); err != nil {
+		h.documentDetail(w, r, doc, "Dieses Dokument kann nicht gelöscht werden, weil es freigegeben war oder verwendet wurde.")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		h.documentDetail(w, r, doc, h.docMsg(r, err))
+		return
+	}
+	http.Redirect(w, r, "/documents?ok=deleted", http.StatusSeeOther)
+}
+
+// DocumentSettings: GET/POST /documents/settings – Nummernkreis
+func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
+	if ok, why := h.docCan(r, nil, dactSettings); !ok {
+		http.Error(w, why, http.StatusForbidden)
+		return
+	}
+	d := docSettingsData{BaseData: h.docBase(r, "Formulare: Einstellungen")}
+	if r.Method == http.MethodPost {
+		p := strings.TrimSpace(r.FormValue("muster"))
+		if !document.ValidPattern(p) {
+			d.Err = tr(d.Lang, "Das Muster braucht genau eine Zahlengruppe in geschweiften Klammern, zum Beispiel FB-{0000}.")
+		} else if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ('forms.number_pattern', $1)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, p); err != nil {
+			d.Err = h.docMsg(r, err)
+		} else {
+			d.Msg = tr(d.Lang, "Gespeichert. Das Muster gilt für neue Dokumente.")
+		}
+		fb := "0"
+		if r.FormValue("rueckfall") == "1" {
+			fb = "1"
+		}
+		if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallback, fb); err != nil {
+			d.Err = h.docMsg(r, err)
+		}
+	}
+	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
+	d.Pattern = document.NumberPattern(r.Context(), h.db)
+	d.Example, _ = document.FormatNumber(d.Pattern, 1)
+	h.render(w, "document_settings", d)
+}
+
+// StartDocuments: legt je Protokollart das mitgelieferte Firmendokument an (einmalig, wiederholbar). Nur am aktiven Server.
+func (h *Handler) StartDocuments(ctx context.Context) {
+	if err := document.EnsureProtocolDocuments(ctx, h.docStore(), time.Now()); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("mitgelieferte dokumente anlegen")
+		return
+	}
+	if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("iso-entwurf anlegen")
+	}
+}

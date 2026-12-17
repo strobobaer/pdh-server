@@ -181,6 +181,7 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("appdevices"),
 		navLeaf("printers"),
 		navLeaf("labeldesign"),
+		navLeaf("documents"),
 	}},
 	{"g:stammdaten", "Stammdaten & Gestaltung", "ti-database", []settingsLeafDef{
 		navLeaf("costcenters"),

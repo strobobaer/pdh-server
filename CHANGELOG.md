@@ -10,6 +10,66 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.242] – 2026-12-17
+
+### Sicherheit
+
+- Protokolle an Adressen außerhalb der Benutzerliste verschicken darf nur, wer „Formulare freigeben“ hat.
+- Ein Einzel-Verbot von „Protokolle versenden“ gilt nach dem Umstellen der Rechte als Verbot von „Formulare freigeben“; Verbote bleiben Verbote.
+- Freigabe einer Revision prüft den Stand unter der Sperre: Hat sich die Revision seit dem Öffnen der Seite geändert, wird nicht freigegeben. Wer irgendwann an der Revision mitgeschrieben hat, gibt sie nicht allein frei.
+- Größen- und Wertegrenzen beim Speichern (Lage 0–1000 mm, Schriftgröße 4–72, höchstens 20 Seitenarten und Master, 1 MB); die Vorschau zeigt nur Dokumente ohne offene Punkte.
+- Das PDF eines Protokolls am Bildschirm braucht nur das Leserecht; „Formulare drucken“ gilt für den Sammeldruck (das eigene Zeitprotokoll bleibt druckbar).
+
+### Geändert
+
+- Der ISO-Dokumentenkopf erscheint in echten Protokollen (Dok.-Nr., Revision, Historie).
+- Die erste Revision eines Dokuments lässt sich nur mit dem ganzen Dokument löschen; ein Dokument kann nur auf eine freigegebene eigene Revision zeigen.
+- Der Menüpunkt „Formulare“ erscheint auch mit „Formulare erstellen“.
+
+## [0.82.241] – 2026-12-17
+
+### Neu
+
+- Formulare: Der Editor zeigt die Elemente auf einer freien Fläche – ziehen, einrasten, mit Pfeiltasten verschieben, Größe ändern, auch per Berührung.
+- Mehrere Seitenarten und Master (Rand, Kopf- und Fußhöhe) je Dokument, Tabellenspalten, Bedingungen, „Ausblenden, wenn leer“ und eine Hilfe zum Einfügen von Variablen.
+
+## [0.82.240] – 2026-12-17
+
+### Neu
+
+- Formulare: Entwürfe lassen sich mit „Bearbeiten“ ändern – Elemente von Kopf, Inhalt und Fuß in einer Liste mit Art, Text, Feld, Lage, Größe und Ausrichtung; hinzufügen, entfernen, Dokumentenkopf wählen, Vorschau, offene Punkte vor der Prüfung.
+
+## [0.82.239] – 2026-12-17
+
+### Neu
+
+- Formulare: Zu jeder Revision gibt es eine Vorschau als PDF mit Beispieldaten; ein Dokumentenkopf (ISO oder kompakt) zeigt Nummer, Revision, Gültig ab und Freigabe.
+- Für Wartungs- und Zeitprotokoll liegt einmalig ein Entwurf „Revision 2“ mit ISO-Kopf bereit, den ein Mensch prüft und freigibt.
+- Im Menüband der Formulare stehen „Neues Formular“ und „Einstellungen“ (ohne Recht grau mit Grund).
+
+### Geändert
+
+- Protokoll-PDF und Sammeldruck verlangen das Recht „Formulare drucken“ (die verantwortliche Person darf ihr Protokoll weiter drucken).
+- Gibt jemand ausnahmsweise selbst frei, weil niemand sonst freigeben darf, erfahren es alle mit „Formulare verwalten“.
+
+## [0.82.238] – 2026-12-17
+
+### Neu
+- Wartungs- und Zeitprotokolle erzeugen ihr Aussehen jetzt aus der freigegebenen Revision des Firmendokuments (Verwaltung › Formulare). Jedes Protokoll merkt sich Dokument und Revision, und das freigegebene PDF trägt eine Prüfsumme.
+- Unter Formulare › Einstellungen lässt sich ein Rückfall einschalten, der Protokolle wieder mit der mitgelieferten Vorlage erzeugt.
+## [0.82.237] – 2026-12-17
+
+### Neu
+- Unter Verwaltung › Formulare gibt es jetzt Dokumente mit Nummer (FB-0001) und Revisionen: Entwurf, Prüfung, Freigabe, ersetzte Fassungen bleiben nachlesbar. Die beiden Protokollarten sind als mitgelieferte Firmendokumente schon da; ihr Aussehen ändert sich nicht.
+- Eine freigegebene Revision ist unveränderlich. Bei Firmendokumenten gibt nie dieselbe Person frei, die zuletzt bearbeitet oder eingereicht hat; ist niemand sonst berechtigt, ist die Selbstfreigabe möglich und wird vermerkt.
+- Das Muster der Dokumentnummer lässt sich unter Formulare › Einstellungen ändern.
+
+### Geändert
+- Die Rechte der Protokollierung heißen jetzt „Formulare“ (lesen und verwenden, erstellen, drucken, freigeben, Formular-Administrator). Vorhandene Rechte von Rollen und Personen wurden übernommen; die alten Rechte sind aus der Rechteverwaltung verschwunden.
+
+### Sicherheit
+- Firmendokumente ändern, prüfen und freigeben nur Personen mit dem Recht in allen Abteilungen; Abteilungsdokumente nur in ihrer Abteilung.
+
 ## [0.82.236] – 2026-12-17
 
 ### Neu

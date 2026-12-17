@@ -19,7 +19,6 @@ import (
 	"pdh/internal/modules/protocol"
 )
 
-const permProtoAdmin = "protocols.admin"
 
 func protoRecipientKeys(k protocol.Kind) (users, emails string) {
 	return "protocols.recipients." + string(k) + ".users", "protocols.recipients." + string(k) + ".emails"
@@ -91,9 +90,9 @@ type protoRulesData struct {
 // protoRulesPage prüft das Recht und füllt den Rahmen; false = schon beantwortet.
 func (h *Handler) protoRulesPage(w http.ResponseWriter, r *http.Request, mode string) (protoRulesData, bool) {
 	d := protoRulesData{BaseData: h.protoBase(r, &protoFrame{View: mode}), Mode: mode}
-	allowed := h.hasPerm(r, permProtoAdmin)
+	allowed := h.hasPerm(r, permFormsAdmin)
 	if mode == "automatik" { // gilt für den ganzen Betrieb
-		allowed = allowed && h.stockPermAll(r, permProtoAdmin)
+		allowed = allowed && h.stockPermAll(r, permFormsAdmin)
 	}
 	if !allowed {
 		w.WriteHeader(http.StatusForbidden)
@@ -131,7 +130,7 @@ func (h *Handler) protocolAutomatik(w http.ResponseWriter, r *http.Request, errM
 }
 
 func (h *Handler) ProtocolAutomatikSave(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permProtoAdmin) || !h.stockPermAll(r, permProtoAdmin) {
+	if !h.hasPerm(r, permFormsAdmin) || !h.stockPermAll(r, permFormsAdmin) {
 		h.protocolAutomatik(w, r, "")
 		return
 	}
@@ -194,14 +193,14 @@ func (h *Handler) protoSubjectDepts(ctx context.Context, subjectType, id string)
 
 // mayRuleDepts: Verwalten in allen betroffenen Abteilungen; ohne Abteilung nur überall.
 func (h *Handler) mayRuleDepts(r *http.Request, depts []string) bool {
-	if h.stockPermAll(r, permProtoAdmin) {
+	if h.stockPermAll(r, permFormsAdmin) {
 		return true
 	}
 	if len(depts) == 0 {
 		return false
 	}
 	for _, d := range depts {
-		if !h.hasPermIn(r, permProtoAdmin, []string{d}) {
+		if !h.hasPermIn(r, permFormsAdmin, []string{d}) {
 			return false
 		}
 	}
@@ -341,7 +340,7 @@ func (h *Handler) mayScheduleRule(r *http.Request, id string) (subjectType, subj
 
 func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
 	ctx := r.Context()
-	if !h.hasPerm(r, permProtoAdmin) || !h.hasPerm(r, "protocols.create") || h.protoStandIn(r) {
+	if !h.hasPerm(r, permFormsAdmin) || !h.hasPerm(r, permFormsCreate) || h.protoStandIn(r) {
 		return protoRefusal("Dir fehlt das Recht, Zeitplan-Regeln zu speichern.")
 	}
 	var oldType, oldID string
@@ -391,7 +390,7 @@ func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
 func (h *Handler) ProtocolScheduleDelete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	err := error(protoRefusal("Dir fehlt das Recht, Zeitplan-Regeln zu speichern."))
-	if h.hasPerm(r, permProtoAdmin) {
+	if h.hasPerm(r, permFormsAdmin) {
 		var oldType, oldID string
 		if oldType, oldID, err = h.mayScheduleRule(r, id); err == nil {
 			var tag pgconn.CommandTag
@@ -419,14 +418,14 @@ func (h *Handler) mayTriggerScope(r *http.Request, deptID, infraID string) bool 
 		return false
 	}
 	switch {
-	case h.stockPermAll(r, permProtoAdmin):
+	case h.stockPermAll(r, permFormsAdmin):
 		return true
 	case deptID != "":
-		return h.hasPermIn(r, permProtoAdmin, []string{deptID})
+		return h.hasPermIn(r, permFormsAdmin, []string{deptID})
 	case infraID != "":
 		// eine Anlage ohne Abteilung nur mit dem Recht überall (oben)
 		check, depts, err := h.recordPermCheck(r.Context(), u.ID, string(u.Role), "infrastructure", infraID)
-		return err == nil && len(depts) > 0 && check(permProtoAdmin)
+		return err == nil && len(depts) > 0 && check(permFormsAdmin)
 	}
 	return false
 }
@@ -549,7 +548,7 @@ func (h *Handler) mayTriggerRule(r *http.Request, id string) (deptID, infraID st
 
 func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 	ctx := r.Context()
-	if !h.hasPerm(r, permProtoAdmin) || h.protoStandIn(r) {
+	if !h.hasPerm(r, permFormsAdmin) || h.protoStandIn(r) {
 		return protoRefusal("Dir fehlt das Recht, Trigger zu speichern.")
 	}
 	var oldDept, oldInfra string
@@ -568,7 +567,7 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 		x.Kind, x.Users, x.Emails = "", []string{}, []string{}
 	case eventReleased:
 		action = actionSend
-		if !h.hasPerm(r, "protocols.send") {
+		if !h.hasPerm(r, "forms.create") {
 			return protoRefusal("Für einen Versand-Trigger brauchst du das Recht, Protokolle zu versenden.")
 		}
 		if x.Kind != "" && !protocol.Kind(x.Kind).Valid() {
@@ -612,7 +611,7 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 func (h *Handler) ProtocolTriggerDelete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	err := error(protoRefusal("Dir fehlt das Recht, Trigger zu speichern."))
-	if h.hasPerm(r, permProtoAdmin) {
+	if h.hasPerm(r, permFormsAdmin) {
 		var dept, infra string
 		if dept, infra, err = h.mayTriggerRule(r, id); err == nil {
 			var tag pgconn.CommandTag

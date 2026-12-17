@@ -1,0 +1,86 @@
+{{template "base" .}}
+{{define "content"}}
+<link rel="stylesheet" href="{{uiURL "pdh-docedit.css"}}">
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{.Number}} {{.Name}} – {{t "Revision"}} {{.RevNum}}</h1>
+  <div class="proto-actions"><a class="btn btn-small" href="/documents/{{.ID}}"><i class="ti ti-arrow-left"></i> {{t "Formulare"}}</a></div>
+</div>
+{{end}}
+{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+<nav class="tabs" aria-label="{{t "Seitenart"}}">
+{{range .Pages}}<a class="tab{{if .On}} active{{end}}" href="/documents/{{$.ID}}/revisions/{{$.RevNum}}/edit?seite={{.I}}&teil={{$.Teil}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+</nav>
+<nav class="tabs" aria-label="{{t "Teil des Dokuments"}}">
+{{range .Teile}}<a class="tab{{if eq .Key $.Teil}} active{{end}}" href="/documents/{{$.ID}}/revisions/{{$.RevNum}}/edit?seite={{$.Seite}}&teil={{.Key}}"{{if eq .Key $.Teil}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+<a class="tab" href="/documents/{{.ID}}/revisions/{{.RevNum}}/preview.pdf" target="_blank" rel="noopener"><i class="ti ti-eye"></i> {{t "Vorschau"}}</a>
+</nav>
+{{if .Problems}}<div class="alert alert-warning" role="status"><b>{{t "Das muss vor der Prüfung noch behoben werden:"}}</b><ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+<form method="POST" action="/documents/{{.ID}}/revisions/{{.RevNum}}/edit" class="card" id="de-form">
+  <input type="hidden" name="teil" value="{{.Teil}}">
+  <input type="hidden" name="seite" value="{{.Seite}}">
+  <input type="hidden" name="edited" value="{{.Edited}}">
+  <input type="hidden" name="n" value="{{len .Rows}}">
+  <div class="de-bar">
+    <label>{{t "Dokumentenkopf"}}
+      <select name="kopf" class="form-input">
+        <option value="off"{{if eq .Kopf "off"}} selected{{end}}>{{t "Kein Dokumentenkopf"}}</option>
+        <option value="iso"{{if eq .Kopf "iso"}} selected{{end}}>{{t "ISO-Kopf"}}</option>
+        <option value="compact"{{if eq .Kopf "compact"}} selected{{end}}>{{t "Kompakter Kopf"}}</option>
+      </select>
+    </label>
+    <label>{{t "Master"}}
+      <select name="master" class="form-input">{{$mk := .MasterKey}}{{range .Masters}}<option value="{{.}}"{{if eq . $mk}} selected{{end}}>{{.}}</option>{{end}}</select>
+    </label>
+    <label>{{t "Rand"}}<input type="text" inputmode="decimal" name="margin" class="form-input" size="4" value="{{.Margin}}"></label>
+    <label>{{t "Kopfhöhe"}}<input type="text" inputmode="decimal" name="header_h" class="form-input" size="4" value="{{.HeaderH}}"></label>
+    <label>{{t "Fußhöhe"}}<input type="text" inputmode="decimal" name="footer_h" class="form-input" size="4" value="{{.FooterH}}"></label>
+    <label>{{t "Variable einfügen"}}
+      <select id="de-var" class="form-input"><option value=""></option>{{range .Vars}}<option value="{{.Key}}">{{.Label}} ({{.Key}})</option>{{end}}</select>
+    </label>
+  </div>
+  <div class="de-bar">
+    <button class="btn btn-small" type="submit" name="aktion" value="seite_neu" formnovalidate><i class="ti ti-file-plus"></i> {{t "Seitenart kopieren"}}</button>
+    <button class="btn btn-small" type="submit" name="aktion" value="seite_weg" formnovalidate onclick="return confirm('{{t "Diese Seitenart entfernen?"}}')"><i class="ti ti-file-minus"></i> {{t "Seitenart entfernen"}}</button>
+    <button class="btn btn-small" type="submit" name="aktion" value="master_neu" formnovalidate><i class="ti ti-copy"></i> {{t "Master kopieren"}}</button>
+    {{if .CanDropMaster}}<button class="btn btn-small" type="submit" name="aktion" value="master_weg" formnovalidate onclick="return confirm('{{t "Diesen Master entfernen?"}}')"><i class="ti ti-trash"></i> {{t "Master entfernen"}}</button>{{end}}
+  </div>
+  <p class="de-hint">{{t "Ziehen, mit den Pfeiltasten verschieben (Umschalt: 5 mm, Strg: Größe) oder in der Liste ändern. Einheit: Millimeter."}}</p>
+  <div class="de-stage"><div id="de-canvas" class="de-canvas" data-w="{{.CanvasW}}" data-h="{{.CanvasH}}" data-label="{{t "Element"}}"></div></div>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="{{t "Elemente"}}">
+  <table class="table">
+    <thead><tr><th>#</th><th>{{t "Art"}}</th><th>{{t "Text"}}</th><th>{{t "Feld"}}</th><th>{{t "Quelle"}}</th><th>X</th><th>Y</th><th>{{t "Breite"}}</th><th>{{t "Höhe"}}</th><th>{{t "Größe"}}</th><th>{{t "Fett"}}</th><th>{{t "Ausrichtung"}}</th><th>{{t "Bedingung"}}</th><th>{{t "Ausblenden, wenn leer"}}</th><th>{{t "Spalten"}}</th><th>{{t "Entfernen"}}</th></tr></thead>
+    <tbody>
+    {{range .Rows}}{{template "docEditRow" dict "R" . "Types" $.Types}}{{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="de-hint">{{t "Spalten einer Tabelle: je Zeile Schlüssel|Titel|Breite|Ausrichtung (L, C, R). Bedingung: Feld oder Tabelle, die Inhalt haben muss."}}</p>
+  <label>{{t "Änderungsvermerk"}}<input type="text" name="notiz" class="form-input" value="{{.Note}}" maxlength="500"></label>
+  <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+</form>
+<script src="{{uiURL "pdh-docedit.js"}}"></script>
+{{end}}
+{{define "docEditRow"}}
+{{with .R}}
+<tr data-row="{{.I}}">
+  <td>{{.I}}</td>
+  <td><select name="e{{.I}}_type" class="form-input" aria-label="{{t "Art"}}"><option value=""></option>{{$t := .Type}}{{range $.Types}}<option value="{{.}}"{{if eq . $t}} selected{{end}}>{{.}}</option>{{end}}</select></td>
+  <td><input type="text" name="e{{.I}}_text" class="form-input" value="{{.Text}}" aria-label="{{t "Text"}}"></td>
+  <td><input type="text" name="e{{.I}}_field" class="form-input" value="{{.Field}}" aria-label="{{t "Feld"}}"></td>
+  <td><input type="text" name="e{{.I}}_source" class="form-input" value="{{.Source}}" aria-label="{{t "Quelle"}}"></td>
+  <td><input type="text" inputmode="decimal" name="e{{.I}}_x" class="form-input" value="{{.X}}" size="5" aria-label="X"></td>
+  <td><input type="text" inputmode="decimal" name="e{{.I}}_y" class="form-input" value="{{.Y}}" size="5" aria-label="Y"></td>
+  <td><input type="text" inputmode="decimal" name="e{{.I}}_w" class="form-input" value="{{.W}}" size="5" aria-label="{{t "Breite"}}"></td>
+  <td><input type="text" inputmode="decimal" name="e{{.I}}_h" class="form-input" value="{{.H}}" size="5" aria-label="{{t "Höhe"}}"></td>
+  <td><input type="text" inputmode="decimal" name="e{{.I}}_size" class="form-input" value="{{.Size}}" size="4" aria-label="{{t "Größe"}}"></td>
+  <td><input type="checkbox" name="e{{.I}}_bold" value="1"{{if .Bold}} checked{{end}} aria-label="{{t "Fett"}}"></td>
+  <td><select name="e{{.I}}_align" class="form-input" aria-label="{{t "Ausrichtung"}}">{{$a := .Align}}<option value=""{{if eq $a ""}} selected{{end}}>{{t "links"}}</option><option value="center"{{if eq $a "center"}} selected{{end}}>{{t "mittig"}}</option><option value="right"{{if eq $a "right"}} selected{{end}}>{{t "rechts"}}</option></select></td>
+  <td><input type="text" name="e{{.I}}_when" class="form-input" value="{{.When}}" aria-label="{{t "Bedingung"}}"></td>
+  <td><input type="checkbox" name="e{{.I}}_hide" value="1"{{if .HideEmpty}} checked{{end}} aria-label="{{t "Ausblenden, wenn leer"}}"></td>
+  <td class="de-more"><textarea name="e{{.I}}_cols" class="form-input" rows="2" aria-label="{{t "Spalten"}}">{{.Columns}}</textarea></td>
+  <td>{{if not .Spare}}<input type="checkbox" name="e{{.I}}_del" value="1" aria-label="{{t "Entfernen"}}">{{end}}</td>
+</tr>
+{{end}}
+{{end}}

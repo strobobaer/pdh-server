@@ -22,6 +22,9 @@ func (h *Handler) permKeyByID(r *http.Request, id string) (string, error) {
 	}
 	for _, p := range perms {
 		if p.ID == id {
+			if isRetiredPerm(p.Key) {
+				return "", errPermRetired
+			}
 			return p.Key, nil
 		}
 	}
@@ -70,7 +73,7 @@ func (h *Handler) departmentExists(r *http.Request, id string) bool {
 // Unbekannte Kategorien folgen alphabetisch dahinter.
 var permCategoryOrder = []string{
 	areaPermCategory,
-	"Vorgänge", "Störungen", "Tickets", "Wartung", "Protokollierung", "Aufgaben & Projekte", "KVP", "Leitstand & Dashboards",
+	"Vorgänge", "Störungen", "Tickets", "Wartung", "Protokollierung", "Formulare", "Aufgaben & Projekte", "KVP", "Leitstand & Dashboards",
 	"Infrastruktur & Anlagen", "IT", "Lager", "Betriebsmittelausgabe", "Messmittel", "Labor", "Beschaffung", "Drucker", "Hersteller & Lieferanten",
 	"Schichten & Abwesenheit", "Zeiterfassung", "Personal", "Chat", "Managementsysteme",
 	"App", "Daten & Schnittstellen", "VPN", "Datennetz", "Dienste", "KI-Zugang", "Stammdaten", "System & Sicherheit",
@@ -86,6 +89,9 @@ func groupPermissions(perms []*rbac.Permission) []PermissionGroup {
 	byCat := map[string][]*rbac.Permission{}
 	var cats []string
 	for _, p := range perms {
+		if isRetiredPerm(p.Key) {
+			continue
+		}
 		if _, ok := byCat[p.Category]; !ok {
 			cats = append(cats, p.Category)
 		}

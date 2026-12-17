@@ -1,0 +1,56 @@
+{{template "base" .}}
+{{define "content"}}
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{.Number}} {{.Name}}</h1>
+  <div class="proto-actions">
+    <a class="btn btn-small" href="/documents"><i class="ti ti-arrow-left"></i> {{t "Formulare"}}</a>
+    {{if .CanDelete}}<form method="POST" action="/documents/{{.ID}}/delete" onsubmit="return confirm('{{t "Dieses Dokument wirklich löschen?"}}')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>{{end}}
+  </div>
+</div>
+{{end}}
+{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+
+<div class="card">
+  <h2>{{.Name}}</h2>
+  <dl class="proto-facts">
+    <dt>{{t "Nummer"}}</dt><dd>{{.Number}}</dd>
+    <dt>{{t "Art"}}</dt><dd>{{.KindLabel}}</dd>
+    <dt>{{t "Geltungsbereich"}}</dt><dd>{{.ScopeLabel}}{{if .Binding}} · {{t "verbindlich"}}{{end}}{{if .Default}} · {{t "Standard"}}{{end}}</dd>
+    <dt>{{t "Abteilung"}}</dt><dd>{{.Dept}}</dd>
+    <dt>{{t "Verwendungen"}}</dt><dd>{{.Uses}}</dd>
+  </dl>
+</div>
+
+<div class="card">
+  <h2>{{t "Revisionen"}}</h2>
+  {{if .CanNew}}
+  <form method="POST" action="/documents/{{.ID}}/revisions">
+    <label>{{t "Änderungsvermerk"}}<input type="text" name="vermerk" class="form-input" required maxlength="500"></label>
+    <button type="submit" class="btn btn-small"><i class="ti ti-versions"></i> {{t "Neue Revision"}}</button>
+  </form>
+  {{end}}
+  <table class="data-table">
+    <thead><tr><th>{{t "Revision"}}</th><th>{{t "Stand"}}</th><th>{{t "Vermerk"}}</th><th>{{t "Wer und wann"}}</th><th>{{t "Seiten"}}</th><th></th></tr></thead>
+    <tbody>
+    {{range .Revs}}<tr>
+      <td>{{.Rev}}</td>
+      <td><span class="badge {{.StateClass}}">{{.StateLabel}}</span>{{if .Self}} · {{t "Selbstfreigabe"}}{{end}}</td>
+      <td>{{.Note}}{{if .Return}}<br><span class="muted">{{t "Zurückgegeben"}}: {{.Return}}</span>{{end}}</td>
+      <td>{{.By}} · {{.At}}</td>
+      <td>{{.Pages}} / {{.Objects}}</td>
+      <td>
+        <a class="btn btn-small" href="/documents/{{$.ID}}/revisions/{{.Rev}}/preview.pdf" target="_blank" rel="noopener"><i class="ti ti-eye"></i> {{t "Vorschau"}}</a>
+{{if .CanEdit}}<a class="btn btn-small" href="/documents/{{$.ID}}/revisions/{{.Rev}}/edit"><i class="ti ti-edit"></i> {{t "Bearbeiten"}}</a>{{end}}
+{{if .CanSubmit}}<form method="POST" action="/documents/{{$.ID}}/revisions/{{.Rev}}/submit"><button class="btn btn-small" type="submit">{{t "Zur Prüfung"}}</button></form>{{end}}
+        {{if .CanRelease}}<form method="POST" action="/documents/{{$.ID}}/revisions/{{.Rev}}/release" onsubmit="return confirm('{{t "Revision freigeben? Danach ist sie unveränderlich."}}')"><input type="hidden" name="fp" value="{{.Fingerprint}}"><button class="btn btn-primary btn-small" type="submit">{{t "Freigeben"}}</button></form>
+        {{else if and (eq .State "review") .WhyRelease}}<span class="muted">{{.WhyRelease}}</span>{{end}}
+        {{if .CanReturn}}<form method="POST" action="/documents/{{$.ID}}/revisions/{{.Rev}}/return"><input type="text" name="grund" class="form-input" placeholder="{{t "Grund"}}" required maxlength="500"><button class="btn btn-small" type="submit">{{t "Zurückgeben"}}</button></form>{{end}}
+        {{if .CanDelete}}<form method="POST" action="/documents/{{$.ID}}/revisions/{{.Rev}}/delete" onsubmit="return confirm('{{t "Diesen Entwurf wirklich löschen?"}}')"><button class="btn btn-small" type="submit">{{t "Entwurf löschen"}}</button></form>{{end}}
+      </td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

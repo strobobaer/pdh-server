@@ -14,10 +14,38 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/modules/document"
+
 	"pdh/internal/modules/protocol"
 )
 
 const settingProtoAutoMaint = "protocols.auto.maintenance"
+
+// settingFormsFallback: "1" = Protokolle nehmen wieder die mitgelieferte Vorlage statt der freigegebenen
+// Revision des Firmendokuments (Rückfall, falls eine Revision Probleme macht).
+const settingFormsFallback = "forms.fallback.protocols"
+
+// protoTemplate: die gültige Vorlage der Art – aus der freigegebenen Revision des Firmenstandard-Dokuments
+// (mit Dokument und Revision zum Nachweis), sonst die mitgelieferte Protokoll-Vorlage.
+func (h *Handler) protoTemplate(ctx context.Context, kind protocol.Kind) (protocol.Template, string, int, error) {
+	base, err := h.protoStore().Template(ctx, kind)
+	if err != nil || h.appSetting(ctx, settingFormsFallback, "0") == "1" {
+		return base, "", 0, err
+	}
+	d, rev, err := h.docStore().Effective(ctx, h.db, document.KindOfProtocol(kind))
+	if err != nil {
+		if !errors.Is(err, document.ErrNoRelease) {
+			componentLog("formulare").Warn().Err(err).Msg("dokument für protokoll nicht lesbar – mitgelieferte vorlage")
+		}
+		return base, "", 0, nil
+	}
+	tpl, err := rev.Def.ProtocolTemplate(base.Key, kind, base.Name)
+	if err != nil {
+		componentLog("formulare").Warn().Err(err).Str("dokument", d.Number).Msg("revision nicht als protokoll-vorlage lesbar – mitgelieferte vorlage")
+		return base, "", 0, nil
+	}
+	return tpl, d.ID, rev.Rev, nil
+}
 
 func (h *Handler) protoAutoMaint(ctx context.Context) bool {
 	return h.appSetting(ctx, settingProtoAutoMaint, "1") != "0"
@@ -25,11 +53,11 @@ func (h *Handler) protoAutoMaint(ctx context.Context) bool {
 
 // protoSaveNew legt p als Entwurf an (neue Nummer oder neue Fassung von p.Number).
 func (h *Handler) protoSaveNew(ctx context.Context, p *protocol.Protocol) error {
-	tpl, err := h.protoStore().Template(ctx, p.Kind)
+	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind)
 	if err != nil {
 		return err
 	}
-	p.Template = tpl
+	p.Template, p.DocumentID, p.DocumentRevision = tpl, docID, docRev
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -43,11 +71,11 @@ func (h *Handler) protoSaveNew(ctx context.Context, p *protocol.Protocol) error 
 
 // protoSaveDraft ersetzt den Stand des Entwurfs old durch p (Nummer bleibt).
 func (h *Handler) protoSaveDraft(ctx context.Context, old, p *protocol.Protocol) error {
-	tpl, err := h.protoStore().Template(ctx, p.Kind)
+	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind)
 	if err != nil {
 		return err
 	}
-	p.ID, p.Template = old.ID, tpl
+	p.ID, p.Template, p.DocumentID, p.DocumentRevision = old.ID, tpl, docID, docRev
 	p.Number, p.Version, p.State = old.Number, old.Version, old.State
 	p.TaskAttachmentID, p.InfraAttachmentID = old.TaskAttachmentID, old.InfraAttachmentID
 	tx, err := h.db.Begin(ctx)
@@ -202,7 +230,7 @@ func (h *Handler) protoAttachDraft(ctx context.Context, p *protocol.Protocol, us
 	if err != nil || released {
 		return ""
 	}
-	data, err := protocol.Render(p.Template, p.Data, p.Stamp())
+	data, err := protocol.Render(p.Template, p.Data, h.protoStamp(ctx, p))
 	if err != nil {
 		componentLog("wartungsprotokoll").Warn().Err(err).Str("task", p.TaskID).Msg("pdf nicht erzeugt")
 		return ""

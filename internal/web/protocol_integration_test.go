@@ -146,7 +146,7 @@ func (e *protoEnv) pdfs(refType, refID string) []string {
 
 func TestProtocolMaintenanceIntegration(t *testing.T) {
 	e := newProtoEnv(t)
-	tech := e.person("ptech", "", "protocols.view", "protocols.create", "protocols.release", "protocols.send", "protocols.admin", "maintenance.view")
+	tech := e.person("ptech", "", permFormsView, permFormsCreate, permFormsRelease, permFormsAdmin, "maintenance.view")
 	stranger := e.person("pfremd", "")
 	e.warm()
 	e.setting(settingProtoAutoMaint, "1")
@@ -257,7 +257,7 @@ func TestProtocolMaintenanceIntegration(t *testing.T) {
 
 func TestProtocolAutomationOffIntegration(t *testing.T) {
 	e := newProtoEnv(t)
-	tech := e.person("poff", "", "maintenance.view", "protocols.create")
+	tech := e.person("poff", "", "maintenance.view", permFormsCreate)
 	e.warm()
 	e.setting(settingProtoAutoMaint, "0")
 	taskID, infraID := e.task(tech)
@@ -274,10 +274,10 @@ func TestProtocolTimeSightAndRulesIntegration(t *testing.T) {
 	e := newProtoEnv(t)
 	depA, depB := e.dept("ProtoA "), e.dept("ProtoB ")
 	pa, pb := e.person("pzeita", depA), e.person("pzeitb", depB)
-	all := []string{"protocols.view", "protocols.create", "protocols.release", "protocols.send", "protocols.admin"}
+	all := []string{permFormsView, permFormsCreate, permFormsRelease, permFormsAdmin}
 	boss := e.person("pzeitboss", depA, append(all, "timetracking.view_all")...)
 	viewer := e.person("pzeitv", depA)
-	for _, p := range []string{"protocols.view", "protocols.create", "timetracking.view_all"} {
+	for _, p := range []string{permFormsView, permFormsCreate, "timetracking.view_all"} {
 		e.grant(viewer, p, depA, true)
 	}
 	e.warm()
@@ -445,15 +445,15 @@ func (e *protoEnv) quiet() {
 	e.exec(`UPDATE protocol_events SET done_at = now() WHERE done_at IS NULL`)
 }
 
-var protoAllPerms = []string{"protocols.view", "protocols.create", "protocols.release", "protocols.send", "protocols.admin", "maintenance.view"}
+var protoAllPerms = []string{permFormsView, permFormsCreate, permFormsRelease, permFormsAdmin, "maintenance.view"}
 
 // Senden: höchstens einmal – unklares Ergebnis wird nie wiederholt, parallele und
 // doppelte Aufträge ergeben eine Mail, Trigger nur mit Senderecht.
 func TestProtocolSendOnceIntegration(t *testing.T) {
 	e := newProtoEnv(t)
 	boss := e.person("psboss", "", protoAllPerms...)
-	nosend := e.person("psohne", "", "protocols.view", "protocols.admin", "maintenance.view")
-	e.grant(nosend, "protocols.send", "", false) // Verbot gilt auch gegen den Bereichsadministrator
+	nosend := e.person("psohne", "", permFormsView, permFormsAdmin, "maintenance.view")
+	e.grant(nosend, "forms.create", "", false) // Verbot gilt auch gegen den Bereichsadministrator
 	e.warm()
 	e.quiet()
 	e.setting(settingProtoAutoMaint, "1")
@@ -487,11 +487,11 @@ func TestProtocolSendOnceIntegration(t *testing.T) {
 	e.quiet()
 
 	// Regel-Person ohne Protokollsicht bzw. ohne Verwaltung im Geltungsbereich: nichts geht raus
-	noview := e.person("pssicht", "", "protocols.admin", "protocols.send", "maintenance.view")
-	e.grant(noview, "protocols.view", "", false)
+	noview := e.person("pssicht", "", permFormsAdmin, "forms.create", "maintenance.view")
+	e.grant(noview, permFormsView, "", false)
 	dep := e.dept("ProtoS ")
-	partly := e.person("pstlw", dep, "protocols.view", "protocols.send", "maintenance.view")
-	e.grant(partly, "protocols.admin", dep, true)
+	partly := e.person("pstlw", dep, permFormsView, "forms.create", "maintenance.view")
+	e.grant(partly, permFormsAdmin, dep, true)
 	e.warm()
 	for i, owner := range []string{noview, partly} {
 		addr := "nie" + string(rune('a'+i)) + e.sfx + "@firma.de"
@@ -606,10 +606,10 @@ func TestProtocolSourceGoneIntegration(t *testing.T) {
 	dep := e.dept("ProtoW ")
 	tech := e.person("pqtech", "", protoAllPerms...)
 	local := e.person("pqlokal", dep, "maintenance.view")
-	e.grant(local, "protocols.view", dep, true)
+	e.grant(local, permFormsView, dep, true)
 	leader := e.person("pqzeit", "", append([]string{"timetracking.view_all"}, protoAllPerms...)...)
 	viewer := e.person("pqsicht", dep)
-	for _, p := range []string{"protocols.view", "protocols.create", "timetracking.view_all"} {
+	for _, p := range []string{permFormsView, permFormsCreate, "timetracking.view_all"} {
 		e.grant(viewer, p, dep, true)
 	}
 	mate := e.person("pqkoll", dep)
@@ -666,11 +666,11 @@ func TestProtocolRuleRightsIntegration(t *testing.T) {
 	e := newProtoEnv(t)
 	depA, depB := e.dept("ProtoRA "), e.dept("ProtoRB ")
 	admin := e.person("prboss", "", append([]string{"timetracking.view_all"}, protoAllPerms...)...)
-	blind := e.person("prblind", "", "protocols.release") // ohne Wartung ansehen
+	blind := e.person("prblind", "", permFormsRelease) // ohne Wartung ansehen
 	local := e.person("prlokal", depA, "maintenance.view")
-	e.grant(local, "protocols.admin", depA, true)
+	e.grant(local, permFormsAdmin, depA, true)
 	resp := e.person("prresp", "")
-	releaser := e.person("prfrei", "", "maintenance.view", "protocols.release")
+	releaser := e.person("prfrei", "", "maintenance.view", permFormsRelease)
 	worker := e.person("prwork", depA)
 	e.warm()
 	e.quiet()
@@ -707,7 +707,7 @@ func TestProtocolRuleRightsIntegration(t *testing.T) {
 	if made() != 1 {
 		t.Errorf("gleicher Zeitraum %d-mal", made())
 	}
-	e.exec(`DELETE FROM user_permissions WHERE user_id = $1::uuid AND permission_id IN (SELECT id FROM permissions WHERE key = 'protocols.admin')`, admin)
+	e.exec(`DELETE FROM user_permissions WHERE user_id = $1::uuid AND permission_id IN (SELECT id FROM permissions WHERE key = 'forms.admin')`, admin)
 	e.warm()
 	e.exec(`UPDATE protocol_schedules SET period = 'prev_day', last_slot = '2026-03-09' WHERE id = $1::uuid`, sched)
 	err = e.h.runProtocolSchedule(e.ctx, sched, time.Date(2026, 3, 11, 12, 0, 0, 0, time.Local))
@@ -719,7 +719,7 @@ func TestProtocolRuleRightsIntegration(t *testing.T) {
 // Seiten rendern in beiden Rahmen ohne Vorlagenfehler.
 func TestProtocolPagesRenderIntegration(t *testing.T) {
 	e := newProtoEnv(t)
-	perms := []string{"protocols.view", "protocols.create", "protocols.release", "protocols.send", "protocols.admin", "maintenance.view"}
+	perms := []string{permFormsView, permFormsCreate, permFormsRelease, permFormsAdmin, "maintenance.view"}
 	admin := e.person("pseite", "", perms...)
 	e.warm()
 	e.setting(settingProtoAutoMaint, "1")

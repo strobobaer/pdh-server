@@ -24,6 +24,7 @@ type Stamp struct {
 	ReleasedAt   time.Time
 	SelfReleased bool
 	Partial      bool // „Auszug“: nicht alle Zeiten des Zeitraums waren sichtbar
+	Doc          *DocStamp // Angaben des Dokuments (Kopf, Historie); nil = Protokoll wie bisher
 }
 
 func stampLines(s Stamp) (number, release string) {
@@ -107,6 +108,11 @@ type renderer struct {
 
 // Render baut das PDF (A4 hoch) aus Vorlage, Daten und Stempel.
 func Render(t Template, d Data, s Stamp) ([]byte, error) {
+	return RenderWith(t, d, s, RenderOptions{})
+}
+
+// RenderWith wie Render, mit festen Optionen.
+func RenderWith(t Template, d Data, s Stamp, o RenderOptions) ([]byte, error) {
 	if t.Margin <= 0 {
 		t.Margin = 15
 	}
@@ -117,6 +123,9 @@ func Render(t Template, d Data, s Stamp) ([]byte, error) {
 	pdf.SetAutoPageBreak(false, 0)
 	pdf.SetCellMargin(0)
 	pdf.AliasNbPages("{nb}")
+	if !o.CreationDate.IsZero() {
+		pdf.SetCreationDate(o.CreationDate)
+	}
 	r := &renderer{pdf: pdf, t: t, d: d, s: s, left: t.Margin, top: 12 + t.HeaderH, footerY: pageHeight - 7 - t.FooterH}
 	r.bottom = r.footerY - 2
 	r.fields = make(map[string]string, len(d.Fields)+4)
@@ -124,6 +133,7 @@ func Render(t Template, d Data, s Stamp) ([]byte, error) {
 		r.fields[k] = v
 	}
 	r.fields["number_line"], r.fields["release_line"] = stampLines(s)
+	r.docFields()
 	r.newPage()
 	r.body()
 	if err := pdf.Error(); err != nil {
@@ -313,6 +323,20 @@ func (r *renderer) fixed(e Element, baseY float64) {
 		}
 		lh := r.setStyle(e.Style, false)
 		r.lines(x, y, e.W, lh, r.wrap(text, e.W), e.Style.Align)
+	case ElDocHeader:
+		r.docHeader(e, x, y)
+	case ElHistory:
+		r.history(e, x, y)
+	case ElPageNumber:
+		lh := r.setStyle(e.Style, false)
+		r.cell(x, y, e.W, lh, "Seite "+r.fields["page"]+" von {nb}", e.Style.Align)
+	case ElDate:
+		lh := r.setStyle(e.Style, false)
+		day := r.fields["today"]
+		if r.s.Doc != nil && !r.s.ReleasedAt.IsZero() {
+			day = dateText(r.s.ReleasedAt)
+		}
+		r.cell(x, y, e.W, lh, day, e.Style.Align)
 	}
 }
 
