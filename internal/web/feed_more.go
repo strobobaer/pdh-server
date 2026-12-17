@@ -431,7 +431,8 @@ func (h *Handler) moreFeedGet(w http.ResponseWriter, r *http.Request, k workKind
 		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return
 	}
-	h.markSeenRequest(r, k.Module, id) // wie work_feed.go: Lesebereich aufgeklappt = gesehen
+	// Kein markSeenRequest: record_seen liest nur die „Neu“-Marke der Vorgänge (seenKind), diese
+	// Arten haben keine – ein Eintrag würde nur Zeilen schreiben, die niemand liest.
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "wa-feed", d)
 }

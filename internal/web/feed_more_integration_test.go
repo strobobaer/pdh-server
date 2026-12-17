@@ -295,6 +295,29 @@ func TestFeedMoreWriteRules(t *testing.T) {
 	}
 	e.exec(`UPDATE setup_times SET infrastructure_id = $1::uuid WHERE id = $2::uuid`, e.infraA, e.setupA)
 
+	// K1 ohne Sicht: zwischen Prüfung und Sperre in eine fremde Abteilung gehängt → nur die Meldung,
+	// kein Inhalt des Datensatzes (htmx) bzw. 403
+	moveB := func(id string) {
+		if id == e.dtA {
+			e.exec(`UPDATE downtimes SET infrastructure_id = $1::uuid WHERE id = $2::uuid`, e.infraB, e.dtA)
+		}
+	}
+	feedBeforeLock = moveB
+	rec = feedPost(h, e.u, "downtime", e.dtA, feedForm("comment", "weg"), map[string]string{"HX-Request": "true"})
+	feedBeforeLock = nil
+	if body := rec.Body.String(); rec.Code != 200 || !strings.Contains(body, "wa-feed-err") || !strings.Contains(body, "Berechtigung") ||
+		strings.Contains(body, "Grund "+e.sfx) || strings.Contains(body, "wa-col-msgs") || strings.Contains(body, "weg") || comments(e.dtA) != 0 {
+		t.Errorf("ohne Sicht (htmx): %d\n%s", rec.Code, body)
+	}
+	e.exec(`UPDATE downtimes SET infrastructure_id = $1::uuid WHERE id = $2::uuid`, e.infraA, e.dtA)
+	feedBeforeLock = moveB
+	rec = feedPost(h, e.u, "downtime", e.dtA, feedForm("comment", "weg"), nil)
+	feedBeforeLock = nil
+	if rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), "Grund "+e.sfx) || comments(e.dtA) != 0 {
+		t.Errorf("ohne Sicht: %d %s", rec.Code, rec.Body.String())
+	}
+	e.exec(`UPDATE downtimes SET infrastructure_id = $1::uuid WHERE id = $2::uuid`, e.infraA, e.dtA)
+
 	// Projekt: Anlage zwischen Prüfung und Sperre entfernt → 409
 	feedBeforeLock = func(id string) {
 		if id == e.prjOwn {
@@ -373,11 +396,15 @@ func TestFeedMoreWriteRules(t *testing.T) {
 	e.grant(outsider.ID, "infrastructure.view", e.deptA, true)
 	e.grant(outsider.ID, permDowntimeView, e.deptA, true)
 	e.warm()
-	if rec := e.get(outsider, "project", prjBau, ""); rec.Code != http.StatusNotFound && strings.Contains(rec.Body.String(), "Neue Meldung") {
-		t.Errorf("Nicht-Mitglied im Bau: %d, Neue Meldung angeboten", rec.Code)
+	// Nicht-Mitglied mit projects.view: das Projekt bleibt sichtbar (wie in der Projektliste), die
+	// gesperrte Anlage nicht (hideLockedInfra); kein „Neue Meldung“, Hinweis auf den Bau, Schreiben 409
+	rec = e.get(outsider, "project", prjBau, "")
+	if body := rec.Body.String(); rec.Code != 200 || strings.Contains(body, "Neue Meldung") || !strings.Contains(body, "im Bau") ||
+		strings.Contains(body, "wfIBau"+e.sfx) {
+		t.Errorf("Nicht-Mitglied im Bau: %d\n%s", rec.Code, body)
 	}
-	if rec := feedPost(h, outsider, "project", prjBau, feedForm("comment", "fremd"), nil); (rec.Code != http.StatusNotFound && rec.Code != http.StatusConflict) || comments(prjBau) != 1 {
-		t.Errorf("Nicht-Mitglied im Bau schreibt: %d", rec.Code)
+	if rec := feedPost(h, outsider, "project", prjBau, feedForm("comment", "fremd"), nil); rec.Code != http.StatusConflict || comments(prjBau) != 1 {
+		t.Errorf("Nicht-Mitglied im Bau schreibt: %d, will 409", rec.Code)
 	}
 	// K5: Kommentare an einer gesperrten Anlage stehen nicht in den Meldungen von Nicht-Mitgliedern
 	e.exec(`INSERT INTO infrastructure_comments (infrastructure_id, ref_type, ref_id, text, created_by) VALUES ($1::uuid, 'downtime', $2::uuid, $3, $4::uuid)`,
