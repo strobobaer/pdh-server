@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.221] – 2026-12-17
+
+### Neu
+- Neue Oberfläche: Auf jeder Seite mit Baum ordnest du Baum, Inhalt und die Bausteine „Kennzahlen“ und „Schnellstart“ unter „Ansicht › Anpassen › Seite anordnen“ frei auf einem Raster mit zwölf Spalten an – ziehen, Größe an der Ecke ändern, ausblenden, auch mit Berührung und mit den Pfeiltasten.
+- Jeder Schritt lässt sich bis zum Speichern rückgängig machen; „Zurücksetzen“ holt die Vorgabe zurück, vor dem Verwerfen und beim Verlassen fragt PDH nach.
+- Die Anordnung gilt je Seite und Person an jedem Gerät; wer das Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall hat, setzt sie als Firmenvorgabe für alle oder entfernt diese wieder.
+- Der Inhalt bleibt immer sichtbar, Bausteine zeigen nur, wofür du das Recht hast; das Raster gilt ab 1024 Pixel Breite, am Handy stehen eingeblendete Bausteine in fester Reihenfolge über der Liste.
+
 ## [0.82.220] – 2026-12-17
 
 ### Neu
