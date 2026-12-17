@@ -559,6 +559,8 @@ var gateRules = []gateRule{
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/uebersicht/[a-z]+/default$`),
 	// Leitstand: Raster speichern (Abteilung des Leitstands prüft der Handler), Standard für alle nur überall
 	gr(wPost, permLeitstand, "", false, `^/leitstaende`+gID+`/raster/widgets$`),
+	// … Zuordnung speichern, neu anlegen und löschen (Abteilung des Leitstands und Ziel-Abteilung prüft der Handler)
+	gr(wPost, permLeitstand, "", false, `^/leitstaende(?:/new|`+gID+`(?:/delete)?)$`),
 	gr(wPost, permLeitstand, gateEverywhere, false, `^/leitstaende`+gID+`/default$`),
 	// Etiketten-Designer: Vorlagen gelten für das ganze Unternehmen (label_templates_web.go)
 	gr(wPost, permLabelsDesign, gateEverywhere, false, `^/labels/designer(?:/.*)?$`),

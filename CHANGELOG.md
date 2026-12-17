@@ -25,7 +25,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - „Als Standard für alle“ beim Leitstand verlangt jetzt das Recht „Leitstand verwalten“ überall; den Aufbau eines Leitstands ordnen darf nur, wer das Recht in dessen Abteilung hat.
-- Leitstände ändern, zuordnen und löschen darf nur noch, wer „Leitstand verwalten“ in der Abteilung des Leitstands hat; ein Leitstand ohne Abteilung gilt für alle und braucht das Recht überall. Die Kurzsitzung per Karte am Leitstand verwaltet keine Leitstände.
+- Leitstände ändern, zuordnen und löschen darf nur noch, wer „Leitstand verwalten“ in der Abteilung des Leitstands hat; ein Leitstand ohne Abteilung gilt für alle und braucht das Recht überall. Die Kurzsitzung per Karte am Leitstand verwaltet keine Leitstände und setzt keinen Standard. In der Liste der Leitstände steht „Bearbeiten“ nur bei denen, die du ändern darfst.
 
 ## [0.82.220] – 2026-12-17
 

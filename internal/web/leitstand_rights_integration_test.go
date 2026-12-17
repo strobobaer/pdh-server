@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
@@ -23,7 +24,11 @@ import (
 
 func TestLeitstandDeptRights(t *testing.T) {
 	e := newATEnv(t)
-	h := &Handler{db: e.pool, rbac: e.rb}
+	h := &Handler{db: e.pool, rbac: e.rb, tmpl: loadTestTemplates(t)}
+	wd, err := os.Getwd() // Seiten laden ihre Vorlagen relativ zum Projektordner
+	e.must(err)
+	e.must(os.Chdir("../.."))
+	t.Cleanup(func() { _ = os.Chdir(wd) })
 	dA, dB := e.dept("LSA"), e.dept("LSB")
 	role := "lstest" + e.sfx
 	board := func(slug, dept string) string {
@@ -77,6 +82,27 @@ func TestLeitstandDeptRights(t *testing.T) {
 		var v string
 		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(`+col+`::text, '') FROM leitstaende WHERE id = $1::uuid`, id).Scan(&v))
 		return v
+	}
+
+	// Liste: Bearbeiten (und damit Löschen) nur, wo der Handler es erlaubt
+	page := func(path, uid string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		rt := chi.NewRouter()
+		rt.Get("/leitstaende", h.LeitstaendePage)
+		rt.Get("/leitstaende/{id}", h.LeitstaendePage)
+		rt.ServeHTTP(w, req(http.MethodGet, path, uid, "", false))
+		return w
+	}
+	list := page("/leitstaende", uA).Body.String()
+	if !strings.Contains(list, `href="/leitstaende/`+inA+`"`) || strings.Contains(list, `href="/leitstaende/`+inB+`"`) ||
+		strings.Contains(list, `href="/leitstaende/`+free+`"`) {
+		t.Errorf("Liste: Bearbeiten nicht nach der Abteilung\n%.2000s", list)
+	}
+	if w := page("/leitstaende/"+inB, uA); w.Code != http.StatusSeeOther {
+		t.Errorf("Bearbeiten B: %d", w.Code)
+	}
+	if body := page("/leitstaende/"+inA, uA).Body.String(); !strings.Contains(body, `/leitstaende/`+inA+`/delete`) {
+		t.Error("Bearbeiten A ohne Löschen")
 	}
 
 	// Recht nur in A: fremde und abteilungslose Leitstände bleiben zu

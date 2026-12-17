@@ -4891,5 +4891,7 @@
  "Aufbau dieses Leitstands auf den Aufbau ab Werk zurücksetzen (Neu anlegen, Vorgänge, Zeitstrahl)? Das gilt sofort für alle Bildschirme dieses Leitstands; Hinweistexte, Webseiten und Dokumente darin gehen verloren.": "Да се врати оваа контролна табла на фабричкиот распоред (ново, налози, временска линија)? Ова важи веднаш за сите екрани со оваа контролна табла; текстовите, веб-страниците и документите во неа се губат.",
  "Diesen Leitstand darfst du nicht bearbeiten – er gehört zu einer anderen Abteilung oder gilt für alle.": "Не смееш да ја уредуваш оваа контролна табла – припаѓа на друг оддел или важи за сите.",
  "Ein Leitstand ohne Abteilung gilt für alle – dafür brauchst du „Leitstand verwalten“ überall. Bitte eine Abteilung wählen.": "Контролна табла без оддел важи за сите – за тоа ти треба „Управување со контролни табли“ насекаде. Избери оддел.",
- "Für diese Abteilung darfst du keinen Leitstand verwalten.": "За овој оддел не смееш да управуваш со контролни табли."
+ "Für diese Abteilung darfst du keinen Leitstand verwalten.": "За овој оддел не смееш да управуваш со контролни табли.",
+ "Ändern darf, wer „Leitstand verwalten“ in dessen Abteilung hat (ohne Abteilung: überall).": "Може да ја менува само кој има „Управување со контролни табли“ во нејзиниот оддел (без оддел: насекаде).",
+ "Nur ansehen": "Само преглед"
 }

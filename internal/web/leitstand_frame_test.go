@@ -136,6 +136,41 @@ func TestLeitstandDefaultNeedsRight(t *testing.T) {
 	}
 }
 
+// … und nie in der Kurzsitzung per Karte am Leitstand – auch mit dem Recht überall.
+func TestLeitstandDefaultNotInBoardVisit(t *testing.T) {
+	h := &Handler{jwtSecret: "test-geheim", hasPermHook: func(*http.Request, string) bool { return true }}
+	plain := httptest.NewRequest(http.MethodPost, "/leitstaende/x/default", nil)
+	if !h.canSetLeitstandDefault(plain) {
+		t.Fatal("mit Recht überall nicht erlaubt")
+	}
+	visit := httptest.NewRequest(http.MethodPost, "/leitstaende/01a2a2a2-0000-7000-8000-000000000001/default", nil)
+	visit.AddCookie(&http.Cookie{Name: boardVisitCookie, Value: "1"})
+	if h.canSetLeitstandDefault(visit) {
+		t.Error("Kurzsitzung darf den Standard setzen")
+	}
+	r := chi.NewRouter()
+	r.Post("/leitstaende/{id}/default", h.LeitstandDefaultWeb)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, visit)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("Kurzsitzung: %d", rec.Code)
+	}
+}
+
+// Die Schreibwege der Leitstand-Verwaltung stehen im Gate (Recht irgendwo; die Abteilung prüft der Handler).
+func TestLeitstandGateRules(t *testing.T) {
+	id := "01a2a2a2-0000-7000-8000-000000000001"
+	for _, p := range []string{"/leitstaende/new", "/leitstaende/" + id, "/leitstaende/" + id + "/delete",
+		"/leitstaende/" + id + "/raster/widgets", "/leitstaende/" + id + "/default"} {
+		if _, perm, _, _, ok := matchGate(http.MethodPost, p); !ok || perm != permLeitstand {
+			t.Errorf("%s: Regel %v, Recht %q", p, ok, perm)
+		}
+	}
+	if _, _, _, _, ok := matchGate(http.MethodPost, "/leitstaende/new/delete"); ok {
+		t.Error("/leitstaende/new/delete passt auf eine Regel")
+	}
+}
+
 func TestLeitstandCornerRule(t *testing.T) {
 	for _, c := range []struct {
 		logged, newFrame, full, embed, want bool

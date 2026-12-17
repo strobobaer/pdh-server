@@ -4891,5 +4891,7 @@
  "Aufbau dieses Leitstands auf den Aufbau ab Werk zurücksetzen (Neu anlegen, Vorgänge, Zeitstrahl)? Das gilt sofort für alle Bildschirme dieses Leitstands; Hinweistexte, Webseiten und Dokumente darin gehen verloren.": "Bu kontrol panosu fabrika düzenine sıfırlansın mı (yeni oluştur, işler, zaman çizelgesi)? Bu, bu panoyu gösteren tüm ekranlar için hemen geçerlidir; içindeki metinler, web sayfaları ve belgeler kaybolur.",
  "Diesen Leitstand darfst du nicht bearbeiten – er gehört zu einer anderen Abteilung oder gilt für alle.": "Bu kontrol panosunu düzenleyemezsin – başka bir departmana ait veya herkes için geçerli.",
  "Ein Leitstand ohne Abteilung gilt für alle – dafür brauchst du „Leitstand verwalten“ überall. Bitte eine Abteilung wählen.": "Departmansız bir kontrol panosu herkes için geçerlidir – bunun için her yerde „Kontrol panolarını yönet“ yetkisi gerekir. Lütfen bir departman seç.",
- "Für diese Abteilung darfst du keinen Leitstand verwalten.": "Bu departman için kontrol panosu yönetemezsin."
+ "Für diese Abteilung darfst du keinen Leitstand verwalten.": "Bu departman için kontrol panosu yönetemezsin.",
+ "Ändern darf, wer „Leitstand verwalten“ in dessen Abteilung hat (ohne Abteilung: überall).": "Yalnızca departmanında „Kontrol panolarını yönet“ yetkisi olan değiştirebilir (departmansız: her yerde).",
+ "Nur ansehen": "Yalnızca görüntüle"
 }

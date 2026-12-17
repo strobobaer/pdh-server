@@ -4891,5 +4891,7 @@
  "Aufbau dieses Leitstands auf den Aufbau ab Werk zurücksetzen (Neu anlegen, Vorgänge, Zeitstrahl)? Das gilt sofort für alle Bildschirme dieses Leitstands; Hinweistexte, Webseiten und Dokumente darin gehen verloren.": "Reset this control board to the factory layout (create new, records, timeline)? This applies immediately to every screen showing this control board; notes, web pages and documents in it are lost.",
  "Diesen Leitstand darfst du nicht bearbeiten – er gehört zu einer anderen Abteilung oder gilt für alle.": "You may not edit this control board – it belongs to another department or applies to everyone.",
  "Ein Leitstand ohne Abteilung gilt für alle – dafür brauchst du „Leitstand verwalten“ überall. Bitte eine Abteilung wählen.": "A control board without a department applies to everyone – that needs “Manage control boards” everywhere. Please choose a department.",
- "Für diese Abteilung darfst du keinen Leitstand verwalten.": "You may not manage control boards for this department."
+ "Für diese Abteilung darfst du keinen Leitstand verwalten.": "You may not manage control boards for this department.",
+ "Ändern darf, wer „Leitstand verwalten“ in dessen Abteilung hat (ohne Abteilung: überall).": "Only people with “Manage control boards” in its department may change it (without a department: everywhere).",
+ "Nur ansehen": "View only"
 }

@@ -450,6 +450,8 @@ type LeitstaendePageData struct {
 	GrafanaNew  []grafanaFound     // in Grafana neu, noch nicht in der Statistik – beim Speichern übernommen
 	Notice      string
 	Error       string
+	Editable    map[string]bool // Leitstände, die die Person bearbeiten und löschen darf (Abteilung, W1)
+	CanDelete   bool            // Bearbeiten-Ansicht: Löschen erlaubt (nicht der Standard, Recht wie LeitstandDeleteWeb)
 }
 
 func (h *Handler) LeitstaendePage(w http.ResponseWriter, r *http.Request) {
@@ -463,6 +465,12 @@ func (h *Handler) LeitstaendePage(w http.ResponseWriter, r *http.Request) {
 		Boards:   h.listLeitstaende(ctx),
 		Notice:   r.URL.Query().Get("notice"),
 		Error:    r.URL.Query().Get("error"),
+		Editable: map[string]bool{},
+	}
+	for _, b := range d.Boards {
+		if h.canEditLeitstandRaster(r, b) {
+			d.Editable[b.ID] = true
+		}
 	}
 	if id := chi.URLParam(r, "id"); id != "" {
 		if id == "new" {
@@ -478,10 +486,11 @@ func (h *Handler) LeitstaendePage(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, "/leitstaende?error="+url.QueryEscape("Leitstand nicht gefunden"), http.StatusSeeOther)
 				return
 			}
-			if !h.canEditLeitstandRaster(r, d.Edit) { // nur in der eigenen Abteilung bzw. mit Recht überall
+			if !d.Editable[d.Edit.ID] { // nur in der eigenen Abteilung bzw. mit Recht überall
 				http.Redirect(w, r, "/leitstaende?error="+url.QueryEscape(tr(h.requestLang(r), "Diesen Leitstand darfst du nicht bearbeiten – er gehört zu einer anderen Abteilung oder gilt für alle.")), http.StatusSeeOther)
 				return
 			}
+			d.CanDelete = !d.Edit.IsDefault
 		}
 		d.Title = "Leitstand bearbeiten"
 		d.BlockDefs = boardBlockDefsIcons()
