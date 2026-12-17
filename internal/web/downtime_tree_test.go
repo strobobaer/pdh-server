@@ -7,6 +7,24 @@ import (
 	"time"
 )
 
+// „Stillstand beenden“ im Menüband: mit Recht eine Aktion rec-end mit Adresse und Rückfrage,
+// ohne Recht grau mit Grund.
+func TestDowntimeEndButton(t *testing.T) {
+	b := &BaseData{Lang: "de", Downtime: &downtimeFrame{
+		Plant: workAct{OK: true}, InfraID: "i1",
+		End: workAct{OK: true}, EndArg: "/downtime/d1/end",
+	}}
+	end := downtimeRecordGroup(b).Items[0]
+	if end.Key != "downtime-end" || end.Action != "rec-end" || end.Arg != "/downtime/d1/end" || end.Confirm == "" {
+		t.Errorf("mit Recht: %+v", end)
+	}
+	b.Downtime.End = workAct{Why: "Der Stillstand läuft nicht mehr."}
+	end = downtimeRecordGroup(b).Items[0]
+	if end.Action != "" || end.Why == "" {
+		t.Errorf("ohne Recht oder beendet: %+v", end)
+	}
+}
+
 // Baum der Stillstände: Blätter an ihrer Anlage, Chips zählen, Filter bleiben in jedem Verweis,
 // in der Auswertung filtern die Knoten die Auswertung, ein Blatt führt in die Liste.
 func TestDowntimeTree(t *testing.T) {

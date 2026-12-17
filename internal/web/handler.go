@@ -1166,6 +1166,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/work-times-web", h.InfraWorkTimesWeb) // Arbeitszeiten (work_times_web.go)
 	r.Get("/downtime", h.DowntimePage)
 	r.Get("/downtime/{id}/brief", h.DowntimeBriefWeb)
+	r.Post("/downtime/{id}/end", h.DowntimeEndWeb)
 	// Trockenkammer: Bauteile je Gruppe (chamber.go)
 	r.Post("/infrastructure/{id}/components/{kind}", h.ChamberSaveWeb)
 	r.Post("/infrastructure/{id}/components/{kind}/count", h.ChamberCountWeb)

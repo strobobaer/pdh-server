@@ -116,6 +116,19 @@
       else failed(new Error(T('Der Assistent ist nicht geladen – bitte die Seite neu laden.')));
     },
     'rec-post': function (arg, el) { recPost(arg, el && el.dataset ? el.dataset.ribbonConfirm : ''); },
+    // laufenden Stillstand beenden (downtime_tree.go): bestätigen, senden, Seite neu laden
+    'rec-end': function (arg, el) {
+      if (!ownPath(arg) || !window.confirm((el && el.dataset && el.dataset.ribbonConfirm) || T('Diesen Stillstand jetzt beenden?'))) return;
+      withGuard(function () {
+        formPost(arg, {}).then(function (r) {
+          var u = null;
+          if (r && r.redirected) { try { u = new URL(r.url); } catch (e) { u = null; } }
+          if (u && u.origin === location.origin && u.searchParams.get('err')) throw new Error(u.searchParams.get('err'));
+          noteAfterReload(T('Stillstand beendet.'));
+          location.reload();
+        }).catch(failed);
+      });
+    },
     // Aus dem Archiv zurückholen: Fenster vom Server (pdh-app.js, record_reopen.go)
     'rec-reopen': function (arg) { if (typeof window.pdhReopen === 'function') window.pdhReopen(arg); },
     // erledigte Störung oder Aufgabe wieder öffnen (record_open_again.go)

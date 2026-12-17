@@ -39,6 +39,8 @@ type downtimeFrame struct {
 	InfraID          string // Anlage des gewählten Stillstands
 	Plant, Reopen    workAct
 	ReopenArg        string
+	End              workAct // „Stillstand beenden“ (läuft noch)
+	EndArg           string
 	Catalog, Archive workAct
 }
 
@@ -322,10 +324,18 @@ func (h *Handler) downtimeFrameFor(r *http.Request, lang, page string, e *downti
 	}
 	if e == nil {
 		pick := workAct{Why: tr(lang, "Erst einen Stillstand wählen – in der Liste oder links im Baum.")}
-		f.Plant, f.Reopen = pick, pick
+		f.Plant, f.Reopen, f.End = pick, pick, pick
 		return f
 	}
 	f.InfraID, f.Plant = e.InfraID, workAct{OK: true}
+	switch {
+	case !e.Running():
+		f.End = workAct{Why: tr(lang, "Der Stillstand läuft nicht mehr.")}
+	case !h.hasPermRec(r, permDowntimeEdit, "downtime", e.ID):
+		f.End = workAct{Why: permWhy(lang, h.workPermLabels(r)(permDowntimeEdit), false, nil)}
+	default:
+		f.End, f.EndArg = workAct{OK: true}, "/downtime/"+url.PathEscape(e.ID)+"/end"
+	}
 	switch {
 	case !e.Archived:
 		f.Reopen = workAct{Why: tr(lang, "Der Stillstand ist nicht archiviert.")}
@@ -355,7 +365,48 @@ func downtimeRecordGroup(b *BaseData) ribbonGroup {
 	if f.Reopen.OK {
 		reopen.Action, reopen.Arg = "rec-reopen", f.ReopenArg
 	}
-	return ribbonGroup{Label: l(downtimeBandGroup), Items: []ribbonItem{stockGate(b.Lang, plant, f.Plant), stockGate(b.Lang, reopen, f.Reopen)}}
+	end := ribbonItem{Key: "downtime-end", Label: l("Stillstand beenden"), Icon: "ti-player-stop"}
+	if f.End.OK {
+		end.Action, end.Arg, end.Confirm = "rec-end", f.EndArg, l("Diesen Stillstand jetzt beenden?")
+	}
+	return ribbonGroup{Label: l(downtimeBandGroup), Items: []ribbonItem{stockGate(b.Lang, end, f.End), stockGate(b.Lang, plant, f.Plant), stockGate(b.Lang, reopen, f.Reopen)}}
+}
+
+// DowntimeEndWeb: POST /downtime/{id}/end – einen laufenden Stillstand von Hand beenden (Menüband).
+// Recht: downtime.edit an der Anlage (Gate-Regel); Sicht wie die Kurzansicht, fremde/gesperrte Anlagen = 404.
+func (h *Handler) DowntimeEndWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	e, err := h.downtimeVisible(r, id)
+	if err != nil {
+		if errors.Is(err, errFeedNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		componentLog("stillstand").Error().Err(err).Msg("beenden: anlagen")
+		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
+	back := "/downtime?open=" + url.QueryEscape(id)
+	if !h.hasPermRec(r, permDowntimeEdit, "downtime", id) {
+		http.Redirect(w, r, back+"&err="+url.QueryEscape("Dafür fehlt das Recht."), http.StatusSeeOther)
+		return
+	}
+	u := getUser(r)
+	if u == nil || h.db == nil {
+		http.Error(w, "Nicht angemeldet.", http.StatusUnauthorized)
+		return
+	}
+	tag, err := h.db.Exec(r.Context(), `UPDATE downtimes SET ended_at = GREATEST(now(), started_at + interval '1 second'), ended_by = $2::uuid
+		WHERE id = $1::uuid AND ended_at IS NULL AND archived_at IS NULL`, e.ID, u.ID)
+	switch {
+	case err != nil:
+		componentLog("stillstand").Error().Err(err).Msg("stillstand beenden")
+		http.Redirect(w, r, back+"&err="+url.QueryEscape("Das hat nicht geklappt – bitte noch einmal versuchen."), http.StatusSeeOther)
+	case tag.RowsAffected() == 0:
+		http.Redirect(w, r, back+"&err="+url.QueryEscape("Der Stillstand läuft nicht mehr."), http.StatusSeeOther)
+	default:
+		http.Redirect(w, r, back, http.StatusSeeOther)
+	}
 }
 
 func downtimePageActs(b *BaseData) pageActs {
