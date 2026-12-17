@@ -16,8 +16,11 @@ im Kapitel „Versionen & Updates“ an.
 - Fuhrpark: Der Feldsatz „Fahrzeug“ bekommt die Messgrößen Kilometerstand, Betriebsstunden und Tankmenge. An Fahrzeugen mit Tankmenge gibt es im Reiter „Messwerte“ den Knopf „Tanken“: Liter, Kilometerstand und Betriebsstunden werden gemeinsam und mit den Regeln der Handeingabe gespeichert.
 - Der Verbrauch seit der letzten Tankung (Liter je 100 km, bei Betriebsstunden Liter je Stunde) steht bei der Tankmenge und im Verlauf – nur als Anzeige, unter der Annahme, dass jedes Mal vollgetankt wurde.
 
+- Neue Zyklusart „nur bei Ereignis“ für Messgrößen: Der Wert wird bei einem Anlass eingetragen (Tanken, Datei, von Hand) und in Wartungen nie abgefragt. Kilometerstand, Betriebsstunden und Tankmenge im Feldsatz „Fahrzeug“ haben sie; Kilometerstand und Betriebsstunden lassen sich je Anlage auf „bei jeder Wartung“ umstellen. Die Felder können auch an einen firmeneigenen Feldsatz „Fahrzeug“ gehängt werden.
+
 ### Geändert
-- Messgrößen der Art „Verbrauch“ mit dem Zyklus „bei jeder Wartung“ werden bei Wartungen nicht mehr abgefragt, weil eine Tankung ein Ereignis und keine Routineablesung ist.
+- Beim Tanken wird die Bestätigung eines auffälligen Zählerstands je Zähler einzeln gefragt, der Grund eines Zählertauschs nur an diesem Zähler vermerkt, der Zeitpunkt auf die Minute gesetzt und bei der Tankmenge kein allgemeines Eintragsformular mehr angeboten.
+- Der Verbrauch wird nur für Tankmenge als „Verbrauch“ und Kilometerstand/Betriebsstunden als „Zählerstand“ gerechnet, zeigt nach einem Zählertausch und bei Strecken unter 1 km bzw. 0,1 h nichts und liest die Zählerstände zu den Tankzeitpunkten gezielt.
 
 ## [0.82.219] – 2026-12-17
 

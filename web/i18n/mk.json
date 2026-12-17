@@ -4867,5 +4867,7 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "На серверот недостасува алатката osslsigncode за потпишување. Инсталирајте како администратор:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Да се создаде нов сертификат? Компјутерите потоа нема сами да се ажурираат: на секој компјутер доверете му на новиот сертификат и повторно инсталирајте го заштитникот на екран со команда.",
  "Zertifikat erneuern": "Обнови сертификат",
- "Zertifikat erstellen": "Создај сертификат"
+ "Zertifikat erstellen": "Создај сертификат",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Вредноста се внесува само при настан (на пр. точење гориво, датотека, рачен внес) и никогаш не се бара при одржување.",
+ "nur bei Ereignis (nicht in der Wartung)": "само при настан (не при одржување)"
 }

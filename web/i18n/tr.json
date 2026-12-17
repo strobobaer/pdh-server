@@ -4867,5 +4867,7 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "İmzalama için sunucuda osslsigncode aracı eksik. Yönetici olarak kurun:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Yeni sertifika oluşturulsun mu? Bilgisayarlar artık kendiliğinden güncellenmez: Her bilgisayarda yeni sertifikaya güvenin ve ekran koruyucuyu komutla yeniden kurun.",
  "Zertifikat erneuern": "Sertifikayı yenile",
- "Zertifikat erstellen": "Sertifika oluştur"
+ "Zertifikat erstellen": "Sertifika oluştur",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Değer yalnızca bir olayda girilir (ör. yakıt alma, dosya, elle giriş) ve bakımda hiç sorulmaz.",
+ "nur bei Ereignis (nicht in der Wartung)": "yalnızca olayda (bakımda değil)"
 }

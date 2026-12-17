@@ -4867,5 +4867,7 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "The server lacks the osslsigncode tool for signing. Install as administrator:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Create a new certificate? PCs will no longer update themselves: trust the new certificate on every PC and reinstall the screen saver with a command.",
  "Zertifikat erneuern": "Renew certificate",
- "Zertifikat erstellen": "Create certificate"
+ "Zertifikat erstellen": "Create certificate",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "The value is only entered on an event (e.g. refuelling, file, manual entry) and never asked for in maintenance.",
+ "nur bei Ereignis (nicht in der Wartung)": "only on an event (not in maintenance)"
 }

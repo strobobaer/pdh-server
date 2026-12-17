@@ -137,6 +137,7 @@ type readingCard struct {
 	Override            infraMeasureOverride
 	CycleSummary, Limit string
 	Source              *sourceView // Quelle aus Import/Export (measure_sources.go)
+	Event               bool        // Zyklus „nur bei Ereignis“: wird in der Wartung nicht abgefragt
 	Tank                bool        // die Messgröße „Tankmenge“: Spalte und Hinweis zum Verbrauch
 	LastRate            string      // Verbrauch der letzten Tankung (leer = keiner)
 }
@@ -372,6 +373,8 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 				return d, err
 			}
 			switch {
+			case c.CycleType == readings.CycleEvent:
+				card.Event = true // nie in der Wartung abgefragt
 			case card.Due:
 				card.Next = "jetzt fällig"
 			case c.CycleType == readings.CycleTime && last != nil:
@@ -644,7 +647,7 @@ func (h *Handler) InfraMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 	var cycleType, cycleUnit *string
 	var cycleField *string
 	switch v := r.FormValue("cycle_type"); v {
-	case readings.CycleEach, readings.CycleTime, readings.CycleCounter:
+	case readings.CycleEach, readings.CycleTime, readings.CycleCounter, readings.CycleEvent:
 		cycleType = &v
 		u := r.FormValue("cycle_unit")
 		if u != "day" && u != "week" && u != "year" {
@@ -785,7 +788,7 @@ func (h *Handler) FieldMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 		count = &one
 	}
 	cycleType := r.FormValue("cycle_type")
-	if cycleType != readings.CycleTime && cycleType != readings.CycleCounter {
+	if cycleType != readings.CycleTime && cycleType != readings.CycleCounter && cycleType != readings.CycleEvent {
 		cycleType = readings.CycleEach
 	}
 	cycleUnit := r.FormValue("cycle_unit")
@@ -829,7 +832,7 @@ func (h *Handler) FieldMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 				updated_at = now()`,
 			id, active, kind, mn, mx, strings.ReplaceAll(r.FormValue("bad_values"), "\r", ""), rise, cycleType, cycleUnit, *count,
 			cycleField, r.FormValue("required") == "1", r.FormValue("ticket") == "1", formUUID(r, "group"),
-			r.FormValue("auto_task") == "1" && cycleType != readings.CycleEach,
+			r.FormValue("auto_task") == "1" && cycleType != readings.CycleEach && cycleType != readings.CycleEvent,
 			r.FormValue("backward") == "1" && kind == readings.KindCounter)
 		if err == nil && active {
 			err = readings.Adopt(ctx, tx, id)

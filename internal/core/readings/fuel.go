@@ -23,21 +23,38 @@ type FuelSet struct {
 }
 
 // FuelOf sucht Tankmenge, Kilometerstand und Betriebsstunden unter den Messgrößen einer Anlage.
-// Nur aktive Zahlenfelder zählen.
+// Es zählen nur aktive Zahlenfelder mit der passenden Art: Tankmenge als „Verbrauch“, Kilometerstand und
+// Betriebsstunden als „Zähler“ (ein Füllstand „Tankmenge“ der Art Messwert wird nie zum Tanken).
+// Gibt es mehrere gleichnamige Felder, gilt für Kilometerstand und Betriebsstunden das aus dem Feldsatz
+// der Tankmenge; bleiben danach mehrere, das mit der kleinsten Kennung (stabil, nie vom Zufall abhängig).
 func FuelOf(cfgs []Config) FuelSet {
-	var s FuelSet
-	for i := range cfgs {
-		c := &cfgs[i]
-		if !c.Active || !c.Numeric() {
-			continue
+	pick := func(name, kind, set string) *Config {
+		var best *Config
+		for i := range cfgs {
+			c := &cfgs[i]
+			if !c.Active || !c.Numeric() || c.Kind != kind || !strings.EqualFold(c.Name, name) {
+				continue
+			}
+			if set != "" && c.SetName != set {
+				continue
+			}
+			if best == nil || c.FieldID < best.FieldID {
+				best = c
+			}
 		}
-		switch {
-		case strings.EqualFold(c.Name, FuelFieldTank):
-			s.Tank = c
-		case strings.EqualFold(c.Name, FuelFieldKm):
-			s.Km = c
-		case strings.EqualFold(c.Name, FuelFieldHours):
-			s.Hours = c
+		return best
+	}
+	var s FuelSet
+	s.Tank = pick(FuelFieldTank, KindConsumption, "")
+	if s.Tank == nil {
+		return s
+	}
+	for _, set := range []string{s.Tank.SetName, ""} { // erst derselbe Feldsatz, dann überall
+		if s.Km == nil {
+			s.Km = pick(FuelFieldKm, KindCounter, set)
+		}
+		if s.Hours == nil {
+			s.Hours = pick(FuelFieldHours, KindCounter, set)
 		}
 	}
 	return s
@@ -52,7 +69,16 @@ type FuelPoint struct {
 	At        time.Time
 	Liters    float64
 	Km, Hours *float64
+	// KmReset/HoursReset: Zwischen der vorigen und dieser Tankung wurde der Zähler getauscht oder
+	// zurückgesetzt – dann sind die Stände nicht vergleichbar und es gibt keinen Verbrauch.
+	KmReset, HoursReset bool
 }
+
+// Mindeststrecke, ab der ein Verbrauch angezeigt wird (kürzere Wege ergeben sinnlose Werte).
+const (
+	minFuelKm    = 1.0
+	minFuelHours = 0.1
+)
 
 // FuelRate: Verbrauch seit der vorigen Tankung.
 type FuelRate struct {
@@ -86,10 +112,10 @@ func FuelRates(points []FuelPoint) map[string]FuelRate {
 	out := map[string]FuelRate{}
 	for i := 1; i < len(ps); i++ {
 		var r FuelRate
-		if v, ok := Rate(ps[i].Liters, ps[i-1].Km, ps[i].Km); ok {
+		if v, ok := Rate(ps[i].Liters, ps[i-1].Km, ps[i].Km); ok && !ps[i].KmReset && *ps[i].Km-*ps[i-1].Km >= minFuelKm {
 			r.Per100Km, r.HasKm = v*100, true
 		}
-		if v, ok := Rate(ps[i].Liters, ps[i-1].Hours, ps[i].Hours); ok {
+		if v, ok := Rate(ps[i].Liters, ps[i-1].Hours, ps[i].Hours); ok && !ps[i].HoursReset && *ps[i].Hours-*ps[i-1].Hours >= minFuelHours {
 			r.PerHour, r.HasHours = v, true
 		}
 		if r.Any() {
