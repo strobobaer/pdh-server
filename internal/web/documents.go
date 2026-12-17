@@ -297,6 +297,7 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 		okEdit, _ := h.docCan(r, doc, dactEdit)
 		switch rev.State {
 		case document.StateDraft:
+			row.CanEdit = okEdit
 			row.CanSubmit = okEdit
 			row.CanDelete = okEdit && rev.Rev > 1
 		case document.StateReview:
