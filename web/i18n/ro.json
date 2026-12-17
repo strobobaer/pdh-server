@@ -4867,5 +4867,19 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "Pe server lipsește instrumentul osslsigncode pentru semnare. Instalați ca administrator:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Creați un certificat nou? PC-urile nu se vor mai actualiza singure: pe fiecare PC acordați încredere noului certificat și reinstalați protectorul de ecran printr-o comandă.",
  "Zertifikat erneuern": "Reînnoiți certificatul",
- "Zertifikat erstellen": "Creați certificatul"
+ "Zertifikat erstellen": "Creați certificatul",
+ "Alle Dokumente": "Toate documentele",
+ "Alle Export-Verbindungen": "Toate conexiunile de export",
+ "Alle IT-Assets": "Toate echipamentele IT",
+ "Alle Import-Verbindungen": "Toate conexiunile de import",
+ "Außer Dienst": "Scos din uz",
+ "Export-Verbindungen": "Conexiuni de export",
+ "Import-Verbindungen": "Conexiuni de import",
+ "Inaktiv": "Inactiv",
+ "Nur offline": "Doar offline",
+ "Ohne Kategorie": "Fără categorie",
+ "Ohne Ziel": "Fără țintă",
+ "eingebaut": "integrat",
+ "zu lesen": "de citit",
+ "Überprüfung fällig": "Revizuire scadentă"
 }

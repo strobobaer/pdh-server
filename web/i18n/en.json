@@ -4867,5 +4867,19 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "The server lacks the osslsigncode tool for signing. Install as administrator:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Create a new certificate? PCs will no longer update themselves: trust the new certificate on every PC and reinstall the screen saver with a command.",
  "Zertifikat erneuern": "Renew certificate",
- "Zertifikat erstellen": "Create certificate"
+ "Zertifikat erstellen": "Create certificate",
+ "Alle Dokumente": "All documents",
+ "Alle Export-Verbindungen": "All export connections",
+ "Alle IT-Assets": "All IT assets",
+ "Alle Import-Verbindungen": "All import connections",
+ "Außer Dienst": "Out of service",
+ "Export-Verbindungen": "Export connections",
+ "Import-Verbindungen": "Import connections",
+ "Inaktiv": "Inactive",
+ "Nur offline": "Offline only",
+ "Ohne Kategorie": "No category",
+ "Ohne Ziel": "No target",
+ "eingebaut": "built-in",
+ "zu lesen": "to read",
+ "Überprüfung fällig": "Review due"
 }

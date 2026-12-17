@@ -4867,5 +4867,19 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "İmzalama için sunucuda osslsigncode aracı eksik. Yönetici olarak kurun:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Yeni sertifika oluşturulsun mu? Bilgisayarlar artık kendiliğinden güncellenmez: Her bilgisayarda yeni sertifikaya güvenin ve ekran koruyucuyu komutla yeniden kurun.",
  "Zertifikat erneuern": "Sertifikayı yenile",
- "Zertifikat erstellen": "Sertifika oluştur"
+ "Zertifikat erstellen": "Sertifika oluştur",
+ "Alle Dokumente": "Tüm belgeler",
+ "Alle Export-Verbindungen": "Tüm dışa aktarma bağlantıları",
+ "Alle IT-Assets": "Tüm BT varlıkları",
+ "Alle Import-Verbindungen": "Tüm içe aktarma bağlantıları",
+ "Außer Dienst": "Hizmet dışı",
+ "Export-Verbindungen": "Dışa aktarma bağlantıları",
+ "Import-Verbindungen": "İçe aktarma bağlantıları",
+ "Inaktiv": "Pasif",
+ "Nur offline": "Yalnızca çevrimdışı",
+ "Ohne Kategorie": "Kategorisiz",
+ "Ohne Ziel": "Hedefsiz",
+ "eingebaut": "yerleşik",
+ "zu lesen": "okunacak",
+ "Überprüfung fällig": "İnceleme zamanı geldi"
 }

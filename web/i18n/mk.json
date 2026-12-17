@@ -4867,5 +4867,19 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "На серверот недостасува алатката osslsigncode за потпишување. Инсталирајте како администратор:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Да се создаде нов сертификат? Компјутерите потоа нема сами да се ажурираат: на секој компјутер доверете му на новиот сертификат и повторно инсталирајте го заштитникот на екран со команда.",
  "Zertifikat erneuern": "Обнови сертификат",
- "Zertifikat erstellen": "Создај сертификат"
+ "Zertifikat erstellen": "Создај сертификат",
+ "Alle Dokumente": "Сите документи",
+ "Alle Export-Verbindungen": "Сите врски за извоз",
+ "Alle IT-Assets": "Сите ИТ-средства",
+ "Alle Import-Verbindungen": "Сите врски за увоз",
+ "Außer Dienst": "Надвор од употреба",
+ "Export-Verbindungen": "Врски за извоз",
+ "Import-Verbindungen": "Врски за увоз",
+ "Inaktiv": "Неактивно",
+ "Nur offline": "Само офлајн",
+ "Ohne Kategorie": "Без категорија",
+ "Ohne Ziel": "Без цел",
+ "eingebaut": "вградено",
+ "zu lesen": "за читање",
+ "Überprüfung fällig": "Преглед доспеан"
 }
