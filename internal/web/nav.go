@@ -150,6 +150,8 @@ var navDefs = []navDef{
 	{navItem{"help", "/help", "ti-book", "Handbuch", "help", false}, "links", always},
 	// Dienste im Mittelrahmen (services.go): nur mit Recht und eingetragenem Dienst
 	{navItem{"services", "/dienste", "ti-apps", "Dienste", "services", false}, "links", func(b *BaseData) bool { return b.CanServices && (b.HasServices || nextcloudLink() != "") }},
+	// Terminal zum Linux-Host (host_terminal.go): nur mit dem Recht überall, nie am Systembenutzer
+	{navItem{"hostterm", "/services/terminal", "ti-terminal-2", "Terminal", "hostterm", false}, "links", func(b *BaseData) bool { return b.CanHostTerminal }},
 	{navItem{"services-admin", "/admin/dienste", "ti-apps", "Dienste verwalten", "services-admin", false}, "admin", func(b *BaseData) bool { return b.CanServicesAdmin }},
 	{navItem{"sso", "/admin/sso", "ti-key", "Anmeldung per SSO", "sso", false}, "admin", needs(permSSO)},
 	// KI-Zugang (MCP, mcp_tokens.go): eigene Zugangsschlüssel bzw. alle (mcp.admin)

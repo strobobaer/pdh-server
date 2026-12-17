@@ -1,0 +1,22 @@
+/* Terminal zum Linux-Host (host_terminal.gohtml). Nur Gestaltungswerte aus tokens.css. */
+.ht{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
+.ht-head{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between}
+.ht-head h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center;min-width:0;overflow-wrap:anywhere}
+.ht-who{color:var(--muted);font-size:var(--fs-sm)}
+.ht-actions{display:flex;gap:var(--sp-2);flex-wrap:wrap}
+.ht-note{margin:0;font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
+.ht-note:empty{display:none}
+.ht-warn{color:var(--text);background:var(--warn-soft);border:1px solid var(--warn);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3)}
+.ht-pw{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
+.ht-pw[hidden]{display:none}
+.ht-pw input{min-width:0;flex:1 1 200px}
+.ht-pw-err{color:var(--err);font-size:var(--fs-sm)}
+.ht-cmd{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);min-width:0}
+.ht-cmd[hidden]{display:none}
+.ht-cmd p{margin:0;flex:1 1 100%;min-width:0;font-size:var(--fs-sm);overflow-wrap:anywhere}
+.ht-cmd code{white-space:pre-wrap;word-break:break-all}
+.ht-term{height:calc(100vh - 300px);min-height:320px;padding:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);overflow:hidden;max-width:100%}
+.ht-term[hidden]{display:none}
+.ht-log-wrap{overflow-x:auto;max-width:100%}
+.ht-log summary{cursor:pointer;font-weight:600}
+@media (max-width:600px){.ht-term{height:calc(100vh - 240px);min-height:240px}}

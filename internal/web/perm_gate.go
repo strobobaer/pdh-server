@@ -532,6 +532,10 @@ var gateRules = []gateRule{
 	gr(wPost, permSSO, gateEverywhere, false, `^/users/[^/]+/sso/expected$`),                         // Kennung vormerken (sso_account.go)
 	gr(wPost, permSSH, gateEverywhere, false, `^/admin/server-config/ssh/(?:check|enable|disable)$`), // zusätzlich verlangt der Handler system.cloudflare (ssh_cloudflare_web.go)
 	gr(wPost, permMaintAbort, gateEverywhere, false, `^/admin/server-config/cloudflared/abort$`),
+	// Terminal zum Linux-Host (host_terminal.go): Bestätigung nur mit dem Recht überall. GET-Wege prüft das Gate
+	// nicht (permissionGate lässt GET durch) – Seite und Datenstrom prüfen Recht, Sitzung, Spiegel, Wartung,
+	// Herkunft, Origin und Ticket selbst (TestHostTermGetRoutesWithoutRight).
+	gr(wPost, permHostTerminal, gateEverywhere, false, `^/services/terminal/open$`),
 	// Zusatzdienste (Grafana, code-server, n8n, Ollama …): neue Versionen prüfen (service_update.go)
 	gr(wPost, permServiceUpdate, gateEverywhere, false, `^/admin/server-config/services/check$`),
 	gr(wPost, permCerts, "", false, `^/admin/server-config/certs/(?:settings|add|issue)$`),

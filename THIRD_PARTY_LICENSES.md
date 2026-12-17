@@ -46,6 +46,7 @@ Besonderheiten:
 | --- | --- | --- | --- | --- |
 | `github.com/anthropics/anthropic-sdk-go` | v1.78.0 | direkt | MIT | <https://github.com/anthropics/anthropic-sdk-go> |
 | `github.com/coreos/go-oidc/v3` | v3.22.0 | direkt | Apache-2.0 | <https://github.com/coreos/go-oidc> |
+| `github.com/creack/pty` | v1.1.24 | direkt | MIT | <https://github.com/creack/pty> |
 | `github.com/eclipse/paho.mqtt.golang` | v1.5.1 | direkt | EDL-1.0 (gewählt; alternativ EPL-2.0) | <https://github.com/eclipse/paho.mqtt.golang> |
 | `github.com/emersion/go-sasl` | v0.0.0-20200509203442-7bfe0ed36a21 | direkt | MIT | <https://github.com/emersion/go-sasl> |
 | `github.com/emersion/go-smtp` | v0.21.3 | direkt | MIT | <https://github.com/emersion/go-smtp> |
@@ -69,6 +70,8 @@ Besonderheiten:
 | `github.com/simonvetter/modbus` | v1.6.4 | direkt | MIT | <https://github.com/simonvetter/modbus> |
 | `github.com/spf13/viper` | v1.21.0 | direkt | MIT | <https://github.com/spf13/viper> |
 | `github.com/tailscale/hujson` | v0.0.0-20260727124030-b80ff77dac4f | direkt | BSD-3-Clause | <https://github.com/tailscale/hujson> |
+| `github.com/tc-hib/winres` | v0.3.1 | direkt | 0BSD | <https://github.com/tc-hib/winres> |
+| `github.com/wailsapp/go-webview2` | v1.0.23 | direkt | MIT | <https://github.com/wailsapp/go-webview2> |
 | `github.com/xuri/excelize/v2` | v2.8.0 | direkt | BSD-3-Clause | <https://github.com/xuri/excelize> |
 | `golang.org/x/crypto` | v0.58.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/crypto> |
 | `golang.org/x/image` | v0.47.0 | direkt | BSD-3-Clause | <https://pkg.go.dev/golang.org/x/image> |
@@ -112,6 +115,7 @@ Besonderheiten:
 | `github.com/jackc/pgpassfile` | v1.0.0 | indirekt | MIT | <https://github.com/jackc/pgpassfile> |
 | `github.com/jackc/pgservicefile` | v0.0.0-20221227161230-091c0ba34f0a | indirekt | MIT | <https://github.com/jackc/pgservicefile> |
 | `github.com/jackc/puddle/v2` | v2.2.1 | indirekt | MIT | <https://github.com/jackc/puddle> |
+| `github.com/jchv/go-winloader` | v0.0.0-20210711035445-715c2860da7e | indirekt | ISC | <https://github.com/jchv/go-winloader> |
 | `github.com/jsimonetti/rtnetlink` | v1.4.2 | indirekt | MIT | <https://github.com/jsimonetti/rtnetlink> |
 | `github.com/klauspost/compress` | v1.20.0 | indirekt | Apache-2.0 + MIT + BSD-3-Clause | <https://github.com/klauspost/compress> |
 | `github.com/kr/fs` | v0.1.0 | indirekt | BSD-3-Clause | <https://github.com/kr/fs> |
@@ -123,6 +127,7 @@ Besonderheiten:
 | `github.com/mitchellh/go-ps` | v1.0.0 | indirekt | MIT | <https://github.com/mitchellh/go-ps> |
 | `github.com/mohae/deepcopy` | v0.0.0-20170929034955-c48cc78d4826 | indirekt | MIT | <https://github.com/mohae/deepcopy> |
 | `github.com/ncruces/go-strftime` | v0.1.9 | indirekt | MIT | <https://github.com/ncruces/go-strftime> |
+| `github.com/nfnt/resize` | v0.0.0-20180221191011-83c6a9932646 | indirekt | ISC | <https://github.com/nfnt/resize> |
 | `github.com/pb33f/ordered-map/v2` | v2.3.1 | indirekt | Apache-2.0 | <https://github.com/pb33f/ordered-map> |
 | `github.com/pelletier/go-toml/v2` | v2.4.3 | indirekt | MIT | <https://github.com/pelletier/go-toml> |
 | `github.com/pires/go-proxyproto` | v0.15.0 | indirekt | Apache-2.0 | <https://github.com/pires/go-proxyproto> |
@@ -199,6 +204,8 @@ aus dem Internet. Die Adresse enthält die Programmversion (`vendorURL`).
 | Frappe Gantt | 0.6.1 | MIT | `web/static/vendor/frappe-gantt/LICENSE.txt` | <https://www.npmjs.com/package/frappe-gantt/v/0.6.1> | Dashboard, Leitstand-Dashboard, Projekt |
 | mammoth | 1.8.0 | BSD-2-Clause | `web/static/vendor/mammoth/LICENSE.txt` | <https://www.npmjs.com/package/mammoth/v/1.8.0> | Dokumentansicht (Word) |
 | SheetJS Community Edition (xlsx) | 0.18.5 | Apache-2.0 | `web/static/vendor/xlsx/LICENSE.txt` | <https://www.npmjs.com/package/xlsx/v/0.18.5> | Dokumentansicht (Excel) |
+| xterm.js (`@xterm/xterm`) | 6.0.0 | MIT | `web/static/vendor/xterm/LICENSE.txt` | <https://www.npmjs.com/package/@xterm/xterm/v/6.0.0> | Terminal zum Linux-Host |
+| xterm.js Fit-Addon (`@xterm/addon-fit`) | 0.11.0 | MIT | `web/static/vendor/xterm/LICENSE-addon-fit.txt` | <https://www.npmjs.com/package/@xterm/addon-fit/v/0.11.0> | Terminal zum Linux-Host |
 
 ## 4. Schriften (Google Fonts)
 

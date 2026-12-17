@@ -297,10 +297,13 @@ func (h *Handler) ssoBegin(w http.ResponseWriter, r *http.Request, providerID, m
 		oauth2.SetAuthURLParam("response_mode", "query")}
 	if p.PromptLogin || mode != "login" {
 		pr := "login"
-		if p.isEntra() {
+		if p.isEntra() && mode != ssoModeHostTerm { // Terminal zum Host: immer echte Neuanmeldung, auch bei Entra
 			pr = "select_account"
 		}
 		opts = append(opts, oauth2.SetAuthURLParam("prompt", pr))
+	}
+	if mode == ssoModeHostTerm { // OIDC Core 3.1.2.1: max_age=0 erzwingt die Anmeldung, auth_time wird Pflicht
+		opts = append(opts, oauth2.SetAuthURLParam("max_age", "0"))
 	}
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
@@ -314,6 +317,8 @@ func ssoBackURL(mode, code string) string {
 		return "/admin/sso?sso=" + url.QueryEscape(code)
 	case "link":
 		return "/account?sso=" + url.QueryEscape(code)
+	case ssoModeHostTerm:
+		return "/services/terminal?sso=" + url.QueryEscape(code)
 	}
 	return "/login?sso=" + url.QueryEscape(code)
 }
@@ -324,7 +329,8 @@ func ssoBackURL(mode, code string) string {
 type ssoClaims struct {
 	Issuer, Subject, Email, Name, Pref, Hd, Tid, Oid string
 	EmailVerified                                    bool
-	Acct                                             int // -1 = nicht vorhanden
+	Acct                                             int   // -1 = nicht vorhanden
+	AuthTime                                         int64 // auth_time (Unix-Sekunden), 0 = nicht vorhanden
 }
 
 // ssoLoginLabel fürs Protokoll: Anbieter und E-Mail bzw. Kennung – nie Token, Code, state, nonce.
@@ -450,7 +456,7 @@ func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
 		fail("fehler", "kein code", true, &p, nil)
 		return
 	}
-	if st.Mode == "link" || st.Mode == "test" {
+	if st.Mode == "link" || st.Mode == "test" || st.Mode == ssoModeHostTerm {
 		// dieselbe, noch gültige (nicht zurückgezogene) Sitzung wie beim Start – nicht nur dieselbe Person
 		c, cerr := r.Cookie("pdh_token")
 		if cerr != nil || c.Value == "" || st.Sess == "" || tokenFingerprint(c.Value) != st.Sess || st.UID == "" || h.sessionUserID(r) != st.UID {
@@ -482,6 +488,10 @@ func (h *Handler) SSOCallback(w http.ResponseWriter, r *http.Request) {
 			why = "uhrzeit weicht ab: " + why
 		}
 		fail(code, "id-token: "+why, true, &p, nil)
+		return
+	}
+	if st.Mode == ssoModeHostTerm { // Neuanmeldung für das Terminal zum Host: nur die vorhandene Bindung, nie anlegen
+		h.hostTermSSODone(w, r, p, claims, st, fail)
 		return
 	}
 	res := h.ssoResolve(ctx, p, claims, st.Mode, st.UID)
@@ -614,6 +624,7 @@ func (h *Handler) ssoVerifyIDToken(ctx context.Context, p ssoProvider, ent *ssoC
 		Oid           string          `json:"oid"`
 		Acct          json.RawMessage `json:"acct"`
 		Nbf           *float64        `json:"nbf"`
+		AuthTime      *float64        `json:"auth_time"`
 	}
 	if err := idt.Claims(&raws); err != nil {
 		return nil, "claims nicht lesbar", false
@@ -629,6 +640,9 @@ func (h *Handler) ssoVerifyIDToken(ctx context.Context, p ssoProvider, ent *ssoC
 	}
 	c = &ssoClaims{Issuer: idt.Issuer, Subject: idt.Subject, Email: strings.TrimSpace(raws.Email), Name: raws.Name, Pref: raws.Pref,
 		Hd: raws.Hd, Tid: raws.Tid, Oid: raws.Oid, Acct: -1}
+	if raws.AuthTime != nil {
+		c.AuthTime = int64(*raws.AuthTime)
+	}
 	switch strings.Trim(strings.ToLower(string(raws.EmailVerified)), `"`) {
 	case "true":
 		c.EmailVerified = true

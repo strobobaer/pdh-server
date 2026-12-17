@@ -67,7 +67,11 @@ func (h *Handler) AdminToolProxy(key string) http.Handler {
 		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !tool.public(r.URL.Path) {
+		pub := tool.public(r.URL.Path)
+		if pub && toolPublicPreflight(w, r) {
+			return
+		}
+		if !pub {
 			u := h.sessionUser(r)
 			if u == nil {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
@@ -97,13 +101,38 @@ func (h *Handler) AdminToolProxy(key string) http.Handler {
 			_ = rc.SetReadDeadline(time.Time{})
 			_ = rc.SetWriteDeadline(time.Time{})
 		}
-		newPrefixProxy(target, tool).ServeHTTP(w, r)
+		newPrefixProxy(target, tool, pub).ServeHTTP(w, r)
 	})
 }
 
+// toolPublicCSP: Öffentliche Wege fremder Werkzeuge (n8n-Webhooks und -Formulare, ohne Anmeldung) laufen auf dem
+// Ursprung des PDH. Ohne Sandbox könnte eine dort ausgelieferte Seite (z. B. ein Webhook, der HTML zurückgibt) mit dem
+// Ursprung des PDH Skripte ausführen – etwa an das Terminal zum Host gehen oder PDH-Seiten lesen. Mit „sandbox“ ohne
+// allow-same-origin bekommt sie einen eigenen, leeren Ursprung („null“): Skripte und Formulare laufen weiter, Cookies,
+// Speicher und Anfragen mit der Anmeldung des PDH nicht. Die Kopfzeile wird ergänzt (Add), eine strengere Policy des
+// Werkzeugs bleibt bestehen. Für Nicht-Dokumente (JSON usw.) ist sie ohne Wirkung.
+const toolPublicCSP = "sandbox allow-scripts allow-forms allow-popups"
+
+// toolPublicPreflight: n8n-Formulare senden per fetch an ihre eigene Adresse. In der Sandbox ist das eine Anfrage
+// vom Ursprung „null“ – mit eigener Kopfzeile (x-auth-token) fragt der Browser vorher per OPTIONS. Nur dafür, nur
+// für Origin „null“ und ohne Anmeldedaten (kein Allow-Credentials) beantwortet das PDH die Vorabfrage selbst.
+func toolPublicPreflight(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodOptions || r.Header.Get("Origin") != "null" || r.Header.Get("Access-Control-Request-Method") == "" {
+		return false
+	}
+	h := w.Header()
+	h.Set("Access-Control-Allow-Origin", "null")
+	h.Set("Access-Control-Allow-Methods", "GET, POST")
+	h.Set("Access-Control-Allow-Headers", "content-type, x-auth-token")
+	h.Set("Access-Control-Max-Age", "600")
+	h.Add("Vary", "Origin")
+	w.WriteHeader(http.StatusNoContent)
+	return true
+}
+
 // newPrefixProxy: Präfix entfernen, PDH-Anmeldung nicht weitergeben,
-// Weiterleitungen unter dem Präfix halten.
-func newPrefixProxy(target *url.URL, tool adminTool) *httputil.ReverseProxy {
+// Weiterleitungen unter dem Präfix halten. public: Anfrage an einen öffentlichen Weg (Sandbox, toolPublicCSP).
+func newPrefixProxy(target *url.URL, tool adminTool, public bool) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
@@ -141,6 +170,17 @@ func newPrefixProxy(target *url.URL, tool adminTool) *httputil.ReverseProxy {
 			}
 			if loc != "" {
 				resp.Header.Set("Location", loc)
+			}
+			if public {
+				resp.Header.Add("Content-Security-Policy", toolPublicCSP)
+				resp.Header.Set("X-Content-Type-Options", "nosniff")
+				resp.Header.Del("Set-Cookie") // öffentliche Antworten setzen keine Cookies auf dem Ursprung des PDH
+				if resp.Request != nil && resp.Request.Header.Get("Origin") == "null" {
+					// Antwort auf das Absenden eines Formulars aus der Sandbox lesbar machen (ohne Anmeldedaten)
+					resp.Header.Set("Access-Control-Allow-Origin", "null")
+					resp.Header.Del("Access-Control-Allow-Credentials")
+					resp.Header.Add("Vary", "Origin")
+				}
 			}
 			return nil
 		},

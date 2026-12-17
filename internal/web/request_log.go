@@ -58,7 +58,11 @@ func (r *logRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return hj.Hijack()
 }
 
-var sensitiveParams = []string{"token", "password", "passwort", "secret", "code", "key", "auth", "session", "state", "nonce", "sig", "error_description"}
+var sensitiveParams = []string{"token", "password", "passwort", "secret", "code", "key", "auth", "session", "state", "nonce", "sig", "error_description", "ticket"}
+
+// sensitiveExact: kurze Namen, die nur als ganzer Name maskiert werden (als Teilstring träfe „t“ fast alles) –
+// „t“ trug das Einmal-Ticket des Terminals zum Host.
+var sensitiveExact = map[string]bool{"t": true}
 
 // redactQuery maskiert Werte sensibler Parameter.
 func redactQuery(q url.Values) string {
@@ -68,7 +72,7 @@ func redactQuery(q url.Values) string {
 	out := url.Values{}
 	for k, vs := range q {
 		lk := strings.ToLower(k)
-		mask := false
+		mask := sensitiveExact[lk]
 		for _, s := range sensitiveParams {
 			if strings.Contains(lk, s) {
 				mask = true

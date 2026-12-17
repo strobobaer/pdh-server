@@ -66,7 +66,7 @@ type svuAgentStatus struct {
 	Items     []svuAgentItem `json:"items"`
 	Newer     int            `json:"newer"`
 	Pending   []string       `json:"pending"`
-	Total    int            `json:"total"`
+	Total     int            `json:"total"`
 	Unsure    int            `json:"unsure"`
 	Err       string         `json:"err"`
 	CheckedAt time.Time      `json:"checked_at"`
@@ -100,9 +100,10 @@ type svuView struct {
 	Newer                              int
 	Total, Unsure                      int // Zahlen des Agenten: alle erkannten Dienste, davon nicht (sicher) geprüft
 
-	Lang    string // Sprache der Person (Übersetzung der Kartentexte)
-	Gone    bool   // der Agent fehlt, antwortet nicht oder ist zu alt
-	errKind string // kein-agent | agent-weg | agent-alt
+	CanTerminal bool   // Knopf „Im Terminal öffnen“ (Recht services.terminal überall, keine Systembenutzer)
+	Lang        string // Sprache der Person (Übersetzung der Kartentexte)
+	Gone        bool   // der Agent fehlt, antwortet nicht oder ist zu alt
+	errKind     string // kein-agent | agent-weg | agent-alt
 }
 
 const svcArtReportOnWeb = "nur-melden"
@@ -169,6 +170,9 @@ func svuTargetText(it *svuAgentItem) string {
 // svuViewFor stellt die Karte zusammen. Fehler des Agenten stehen in Err – die Karte rendert immer.
 func (h *Handler) svuViewFor(ctx context.Context, r *http.Request) *svuView {
 	v := &svuView{CanAct: h.svuMayAct(r), NoRightHint: tr(h.requestLang(r), svuNoRightHint), Lang: h.requestLang(r), HelpLink: svuHelpLink}
+	if u := getUser(r); u != nil && u.ID != "" && !u.IsSystemUser {
+		v.CanTerminal = h.hasPermEverywhere(r, permHostTerminal)
+	}
 	defer func() { v.Gone = v.errKind != ""; v.State, v.StateText, v.StateKind = svuCardState(v) }()
 	if !h.driveAgentConfigured() {
 		v.Err, v.errKind = cfdNoAgentMsg, "kein-agent"
