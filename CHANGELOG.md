@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.233] – 2026-12-17
+
+### Neu
+
+- Arbeitszeiten der Anlage: Die Zeiten eines Wochentags lassen sich mit „Auf andere Tage kopieren“ auf beliebige andere Tage (Mo–So) übertragen, wahlweise ersetzend (mit Nachfrage) oder hinzufügend; Pausen werden mitkopiert.
+
 ## [0.82.232] – 2026-12-17
 
 ### Neu

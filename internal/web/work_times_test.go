@@ -306,7 +306,7 @@ func TestWorkTimesRender(t *testing.T) {
 	if err := wt.ExecuteTemplate(&buf, "work-times-tab", map[string]any{"T": tab, "ID": "a1", "CanEdit": true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Nacht", "22:00–06:00", "bis Folgetag", "Pause 01:00–01:30", "Heiligabend", "3-Schicht", `value="break_add"`, `value="exc_add"`} {
+	for _, want := range []string{"Nacht", "22:00–06:00", "bis Folgetag", "Pause 01:00–01:30", "Heiligabend", "3-Schicht", `value="break_add"`, `value="exc_add"`, `value="day_copy"`, "Vorhandene Zeiten ersetzen"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("Reiter enthält %q nicht", want)
 		}
@@ -317,7 +317,7 @@ func TestWorkTimesRender(t *testing.T) {
 	if err := wt.ExecuteTemplate(&buf, "work-times-tab", map[string]any{"T": ro, "ID": "a1", "CanEdit": false}); err != nil {
 		t.Fatal(err)
 	}
-	if s := buf.String(); !strings.Contains(s, "Geerbt von „Halle 1“") || strings.Contains(s, `value="shift_add"`) || strings.Contains(s, `value="own_on"`) {
+	if s := buf.String(); !strings.Contains(s, "Geerbt von „Halle 1“") || strings.Contains(s, `value="shift_add"`) || strings.Contains(s, `value="day_copy"`) || strings.Contains(s, `value="own_on"`) {
 		t.Errorf("schreibgeschützt/geerbt falsch: %s", s)
 	}
 
