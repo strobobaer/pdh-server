@@ -19,7 +19,7 @@ im Kapitel „Versionen & Updates“ an.
 ## [0.82.234] – 2026-12-17
 
 ### Neu
-- Plausibilitätsprüfung für Messwerte: Je Messwert lässt sich einschalten, dass Zahlenwerte gegen den Vorwert (Prozent oder absolut) und gegen Min/Max geprüft werden. Ein unplausibler Wert wird erst nach einer Rückfrage mit Grund gespeichert und rot gezeigt – in Checkliste, Reiter „Messwerte“, Diagramm und Auftragsverlauf. Werte aus Dateien und Quellen werden nur rot gekennzeichnet. Das Ticket nennt den Vorwert.
+- Plausibilitätsprüfung für Messwerte: Je Messwert lässt sich einschalten, dass Zahlenwerte gegen den Vorwert (Prozent oder absolut) und gegen Min/Max geprüft werden. Ein unplausibler Wert wird erst nach einer Rückfrage mit Grund gespeichert und rot gezeigt – in Checkliste, Reiter „Messwerte“, Diagramm und Auftragsverlauf. Werte aus Dateien, Quellen, Tankbuchungen, dem KI-Zugang und der PDH-App werden nur rot gekennzeichnet. Auch das Feldsatz-Formular und die Schnittstelle (Antwort „ask: implausible“, Bestätigung mit „confirm_plausible“ und „note“) fragen nach. Das Ticket nennt den Vorwert.
 
 ## [0.82.233] – 2026-12-17
 

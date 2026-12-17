@@ -18,9 +18,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/actionnote"
+	"pdh/internal/core/readings"
 	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/attachments"
-	"pdh/internal/core/readings"
 	"pdh/internal/modules/maintenance"
 )
 
@@ -735,7 +735,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if in.Wait {
-		moved = false // Zeit und Kommentar gespeichert: nichts mehr zurücknehmen
+		moved = false     // Zeit und Kommentar gespeichert: nichts mehr zurücknehmen
 		if moveTo == "" { // wartet schon: nur Termin und Grund („Weiter warten“)
 			if err := h.setWait(ctx, k.Type, id, wait, u.ID); err != nil {
 				completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false,
@@ -1033,9 +1033,10 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 		Done    bool   `json:"done"`
 		Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht (der Assistent schickt ihn immer mit)
 		// Anlagenwerte: Zähler getauscht/zurückgesetzt (mit Grund), ungewöhnlicher Anstieg bestätigt
-		Reset   bool   `json:"reset"`
-		Note    string `json:"note"`
-		Confirm bool   `json:"confirm"`
+		Reset            bool   `json:"reset"`
+		Note             string `json:"note"`
+		Confirm          bool   `json:"confirm"`
+		ConfirmPlausible bool   `json:"confirm_plausible"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&in); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, "ungültige Daten")})
@@ -1045,7 +1046,7 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 	// an); die Antwort trägt die echte Kennung und die neue Version, der Assistent merkt sich beides
 	step, err := h.maint.SaveStepWith(h.stepContext(r), maintenance.StepSave{TaskID: id, StepRef: chi.URLParam(r, "stepID"),
 		Value: in.Value, Done: in.Done, UserID: getUser(r).ID, Version: in.Version,
-		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm, MayReset: h.mayResetMeter(r),
+		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm, ConfirmPlausible: in.ConfirmPlausible, MayReset: h.mayResetMeter(r),
 		Strict: true}) // ohne Version (vor dem Update geöffnete Seite): Wert einer anderen Person → 409
 	var conflict *maintenance.StepConflict
 	var lower *readings.LowerError

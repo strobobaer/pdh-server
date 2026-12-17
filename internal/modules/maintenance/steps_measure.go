@@ -158,7 +158,7 @@ func wantedMeasures(ctx context.Context, tx pgx.Tx, taskID string, steps []*Task
 			}
 			// Jeder Messwert wird nur bei einem Plan abgefragt (Zuordnung, sonst der älteste aktive Plan);
 			// ein ruhender Plan pausiert seine Messwerte.
-			if planID != nil && owners.Of(c.FieldID).PlanID != *planID {
+			if planID != nil && owners.HasPlan(*planID) && owners.Of(c.FieldID).PlanID != *planID {
 				continue
 			}
 			last, err := readings.Last(ctx, tx, a.id, c.FieldID, "")

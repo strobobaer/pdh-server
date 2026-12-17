@@ -81,7 +81,15 @@ Vorgabe): `plausible boolean`, `plausible_pct double precision (>0)`,
 - **Speichern:** Vorgabe (siehe Frage 1): Der Wert lässt sich nur nach Bestätigung „Wert
   stimmt“ mit kurzem Grund speichern (wie die Anstiegsbestätigung `ConfirmRise`). Der Grund
   steht am Wert. „Pflicht“ verlangt weiterhin einen Wert, ersetzt aber die Bestätigung nicht.
-- Ticket: wie heute bei „außerhalb“ (Einstellung „Ticket erzeugen“), mit Vorwert im Text.
+- **Wer nachfragt (festgelegt):** Nachgefragt wird bei Eingabe von Hand – Checkliste/Assistent,
+  Reiter „Messwerte“, Feldsatz-Formular und REST (409 mit `ask: "implausible"`; Bestätigen mit
+  `confirm_plausible` und `note`). Eigenes Feld `ConfirmPlausible` (nicht `ConfirmRise`). Nur
+  **gekennzeichnet, nie nachgefragt** werden: Quellen, Dateiimport, Tankung, KI-Zugang und die
+  PDH-App (sie kann die Rückfrage noch nicht; Quelle `app` setzt `PlausMarkOnly`).
+- Vorwert 0 mit nur Prozent: „Vorwert 0 – Prozentprüfung nicht möglich“ (ungeprüft). Ein
+  gekennzeichneter, nicht bestätigter Ausreißer gilt nicht als Vorwert. Grund über 450 Zeichen wird abgelehnt.
+- Ticket: bei „außerhalb“ (Einstellung „Ticket erzeugen“) und bei bestätigten oder von Hand gespeicherten
+  Ausreißern, nie bei Importwerten; mit Vorwert im Text.
 - Fehler beim Lesen des Vorwerts: Prüfung entfällt nicht still, sondern der Wert wird als
   „nicht prüfbar“ gespeichert und am Wert vermerkt.
 

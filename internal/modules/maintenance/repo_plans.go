@@ -310,6 +310,11 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 	if err := setCounterTx(ctx, tx, id, in); err != nil {
 		return err
 	}
+	// Wechselt der Plan die Anlage (oder wird er Rundgang), gelten seine Messwert-Zuordnungen an der alten Anlage nicht mehr.
+	if _, err := tx.Exec(ctx, `DELETE FROM infra_measure_plans WHERE plan_id = $1::uuid
+		AND (infrastructure_id IS DISTINCT FROM NULLIF($2, '')::uuid OR $3::boolean)`, id, in.InfrastructureID, in.IsRound); err != nil {
+		return err
+	}
 	if in.MeasureFields != nil { // Messwerte, die dieser Plan abfragt
 		if err := setPlanMeasuresTx(ctx, tx, id, in.InfrastructureID, *in.MeasureFields); err != nil {
 			return err

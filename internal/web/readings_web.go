@@ -358,7 +358,7 @@ type readingCard struct {
 	Hold                string // "deferred": kein Plan; "paused": der zuständige Plan ruht
 	HoldPlan            string // Name des ruhenden Plans
 	Due                 bool
-	Rows               []readingRow
+	Rows                []readingRow
 	Total               int
 	Chart               *readingChart
 	MinS, MaxS          string
@@ -767,7 +767,7 @@ func (h *Handler) InfraReadingSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	e := readings.Entry{InfraID: id, FieldID: field, Value: value, MeasuredAt: at, By: getUser(r).ID, Source: "manual",
-		Note: strings.TrimSpace(r.FormValue("note")), Reset: r.FormValue("reset") == "1", ConfirmRise: r.FormValue("confirm") == "1"}
+		Note: strings.TrimSpace(r.FormValue("note")), Reset: r.FormValue("reset") == "1", ConfirmRise: r.FormValue("confirm") == "1", ConfirmPlausible: r.FormValue("confirm_plausible") == "1" || r.FormValue("confirm") == "1"}
 	if len([]rune(e.Note)) > 500 {
 		h.renderInfraReadings(w, r, id, "", "Der Vermerk darf höchstens 500 Zeichen haben.", nil)
 		return
@@ -967,6 +967,10 @@ func (h *Handler) InfraMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 	ppct, pabs, pmsg := formPlausible(r)
 	if pmsg != "" {
 		h.renderInfraReadings(w, r, id, "", pmsg, nil)
+		return
+	}
+	if r.FormValue("plausible") == "1" && ppct == nil && pabs == nil && mn == nil && mx == nil {
+		h.renderInfraReadings(w, r, id, "", "Plausibilität prüfen: Bitte die zulässige Abweichung zum Vorwert (Prozent oder absolut) oder Min und Max angeben.", nil)
 		return
 	}
 	_, err := h.db.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, min_value, max_value, cycle_type, cycle_unit,
@@ -1220,7 +1224,7 @@ func (h *Handler) afterReadingLoad(ctx context.Context, readingID string) (*read
 func (h *Handler) afterReadingTicketPart(ctx context.Context, x *readings.Reading, c readings.Config, ticket bool) {
 	// Nachgelieferte alte Werte aus einer Quelle lösen kein Ticket mehr aus.
 	old := x.Source == "import" && time.Since(x.MeasuredAt) > 7*24*time.Hour
-	if ticket && !x.Voided && (x.Out() || x.Implausible()) && c.Ticket && !old {
+	if ticket && !x.Voided && (x.Out() || (x.Implausible() && x.Source != "import")) && c.Ticket && !old { // nur ein bestätigter, von Hand gespeicherter Ausreißer
 		if err := h.readingTicket(ctx, c, *x); err != nil {
 			componentLog("anlagenwerte").Error().Err(err).Str("anlage", x.InfraID).Msg("ticket zum messwert nicht angelegt")
 		}

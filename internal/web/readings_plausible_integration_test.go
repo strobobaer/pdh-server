@@ -45,11 +45,11 @@ func TestReadingPlausibleWrite(t *testing.T) {
 		t.Fatalf("nach Ablehnung %d Werte", n)
 	}
 	// Bestätigung ohne Grund genügt nicht
-	if err := e.write(e.press, "5,9", at(8), func(x *readings.Entry) { x.ConfirmRise = true }); !errors.As(err, &rise) || !rise.Implausible {
+	if err := e.write(e.press, "5,9", at(8), func(x *readings.Entry) { x.ConfirmPlausible = true }); !errors.As(err, &rise) || !rise.Implausible {
 		t.Fatalf("ohne Grund: %v", err)
 	}
 	// mit Grund: gespeichert, rot gekennzeichnet, Grund am Wert
-	e.must(e.write(e.press, "5,9", at(8), func(x *readings.Entry) { x.ConfirmRise, x.Note = true, "Ventil gewechselt" }))
+	e.must(e.write(e.press, "5,9", at(8), func(x *readings.Entry) { x.ConfirmPlausible, x.Note = true, "Ventil gewechselt" }))
 	state, text, note := e.plausState(e.press)
 	if state != readings.PlausBad || !strings.Contains(text, "erlaubt ±20 %") || note != "Wert stimmt – Ventil gewechselt" {
 		t.Fatalf("bestätigt: %q %q %q", state, text, note)
@@ -137,11 +137,21 @@ func TestReadingPlausibleStep(t *testing.T) {
 	if _, err := save(maintenance.StepSave{Value: "5,9"}); !errors.As(err, &rise) || !rise.Implausible {
 		t.Fatalf("Punkt unplausibel: %v", err)
 	}
-	s, err := save(maintenance.StepSave{Value: "5,9", ConfirmRise: true, Note: "Filter getauscht"})
+	s, err := save(maintenance.StepSave{Value: "5,9", ConfirmPlausible: true, Note: "Filter getauscht"})
 	e.must(err)
 	if !s.Implausible || !strings.Contains(s.PlausText, "Vorwert 4 bar") {
 		t.Fatalf("Punkt nach Bestätigung: %+v", s)
 	}
+	// Die App fragt nicht nach (kann es noch nicht): nur kennzeichnen
+	s, err = save(maintenance.StepSave{Value: "7", PlausMarkOnly: true})
+	e.must(err)
+	if !s.Implausible {
+		t.Fatalf("App-Weg: nicht gekennzeichnet: %+v", s)
+	}
+	e.must(func() error {
+		_, err := save(maintenance.StepSave{Value: "5,9", ConfirmPlausible: true, Note: "Filter getauscht"})
+		return err
+	}())
 	// Ansehen liefert dieselbe Kennzeichnung
 	steps, err = e.h.maint.Steps(e.ctx, task)
 	e.must(err)
@@ -158,5 +168,35 @@ func TestReadingPlausibleStep(t *testing.T) {
 		if st.MeasureFieldID == e.press && (!st.Implausible || st.PlausText != "") {
 			t.Errorf("verborgener Vorwert: %+v", st)
 		}
+	}
+}
+
+// Grenzfälle der Prüfung: Vorwert 0, unbestätigte Ausreißer zählen nicht als Vorwert.
+func TestReadingPlausibleEdges(t *testing.T) {
+	e := newReadEnv(t)
+	now := time.Now()
+	at := func(h int) time.Time { return now.Add(-time.Duration(h) * time.Hour) }
+	temp := e.id(`INSERT INTO field_defs (field_set_id, name, field_type, unit) VALUES ($1::uuid, 'Temperatur', 'number', '°C') RETURNING id::text`, e.set)
+	e.exec(`INSERT INTO field_measures (field_id, kind, plausible, plausible_pct) VALUES ($1::uuid, 'measure', true, 20)`, temp)
+	// Vorwert 0 mit nur Prozent: nicht prüfbar, nie ein Fehlalarm
+	e.must(e.write(temp, "0", at(10)))
+	e.must(e.write(temp, "5", at(9)))
+	if s, txt, _ := e.plausState(temp); s != readings.PlausUnchecked || !strings.Contains(txt, "Vorwert 0 – Prozentprüfung nicht möglich") {
+		t.Fatalf("Vorwert 0: %q %q", s, txt)
+	}
+	// ein von der Quelle gelieferter, unbestätigter Ausreißer wird nicht zum Vorwert
+	e.must(e.write(temp, "10", at(8), func(x *readings.Entry) { x.ConfirmPlausible, x.Note = true, "Sprung ist echt" }))
+	e.must(e.write(temp, "20", at(7), func(x *readings.Entry) { x.Source = "import" })) // +100 %: gekennzeichnet
+	if s, _, _ := e.plausState(temp); s != readings.PlausBad {
+		t.Fatalf("Ausreißer: %q", s)
+	}
+	e.must(e.write(temp, "10,5", at(6))) // gegen 10 (nicht gegen 20) innerhalb 20 %
+	if s, _, _ := e.plausState(temp); s != "" {
+		t.Fatalf("nach dem Ausreißer: %q", s)
+	}
+	// ein zu langer Grund wird abgelehnt statt gekürzt
+	err := e.write(temp, "30", at(5), func(x *readings.Entry) { x.ConfirmPlausible, x.Note = true, strings.Repeat("x", 460) })
+	if err == nil || !strings.Contains(err.Error(), "zu lang") {
+		t.Fatalf("langer Grund: %v", err)
 	}
 }

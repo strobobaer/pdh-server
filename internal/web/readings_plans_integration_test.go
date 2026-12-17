@@ -183,3 +183,29 @@ func TestMeasurePlanOwnership(t *testing.T) {
 		t.Fatalf("kein Plan mehr: %q", h)
 	}
 }
+
+// Ein anderer Plan deckt eine fällige Messung nicht ab: Nur der zuständige Plan zählt (Auftrag zur fälligen Messung).
+func TestMeasureAutoCoveredByOwner(t *testing.T) {
+	e := newReadEnv(t)
+	e.exec(`UPDATE field_measures SET required = false, ticket = false, auto_task = true, cycle_type = 'time', cycle_unit = 'week', cycle_count = 1 WHERE field_id = $1::uuid`, e.press)
+	a := e.mkPlan("Alt")
+	b := e.mkPlan("Neuer-Plan")
+	e.setPlanFields(b, []string{e.press})
+	// a hat einen Auftrag, der heute fällig ist; b nichts in den nächsten Tagen
+	e.exec(`DELETE FROM maintenance_tasks WHERE plan_id = ANY($1::uuid[])`, []string{a, b})
+	e.exec(`INSERT INTO maintenance_tasks (title, infrastructure_id, plan_id, due_date, created_by, assigned_to)
+		VALUES ('A ' || $1::text, $2::uuid, $3::uuid, CURRENT_DATE, $4::uuid, $4::uuid)`, e.sfx, e.asset, a, e.user)
+	e.exec(`UPDATE maintenance_plans SET next_due_at = now() + interval '200 days' WHERE id = ANY($1::uuid[])`, []string{a, b})
+	id, err := e.h.maint.EnsureMeasureTask(e.ctx, e.asset)
+	e.must(err)
+	if id == "" {
+		t.Fatal("der Auftrag des anderen Plans darf die Messung des zuständigen Plans nicht abdecken")
+	}
+	// jetzt deckt der zuständige Plan selbst ab
+	e.exec(`UPDATE maintenance_tasks SET status = 'done', completed_at = now() - interval '30 days' WHERE id = $1::uuid`, id)
+	e.exec(`INSERT INTO maintenance_tasks (title, infrastructure_id, plan_id, due_date, created_by, assigned_to)
+		VALUES ('B ' || $1::text, $2::uuid, $3::uuid, CURRENT_DATE, $4::uuid, $4::uuid)`, e.sfx, e.asset, b, e.user)
+	if id2, err := e.h.maint.EnsureMeasureTask(e.ctx, e.asset); err != nil || id2 != "" {
+		t.Fatalf("der zuständige Plan hat einen Auftrag: %q %v", id2, err)
+	}
+}

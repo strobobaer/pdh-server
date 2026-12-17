@@ -586,7 +586,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   const ckParse = v => { v = String(v || '').trim().replace(',', '.'); if(v === '') return null; const n = Number(v); return isFinite(n) ? n : NaN; };
   const ckHas = v => v !== null && v !== undefined;
   function ckFilled(c){ return c.item_type === 'checkbox' ? !!c.done : String(c.value || '').trim() !== ''; }
-  const ckKey = c => (c.item_type === 'checkbox' ? (c.done ? '1' : '0') : String(c.value || '').trim() + (c.reset ? '|r|' + (c.note || '') : '') + (c.sure ? '|s' + (c.reset ? '' : c.note || '') : ''));
+  const ckKey = c => (c.item_type === 'checkbox' ? (c.done ? '1' : '0') : String(c.value || '').trim() + (c.reset ? '|r|' + (c.note || '') : '') + (c.sure ? '|s' + (c.reset ? '' : c.note || '') : '') + (c.plaus ? '|p' : ''));
   // Punkt sofort speichern (auch per Karte am Leitstand: gleicher Token-Pfad). Mit dem Stand (version), auf dem
   // die Eingabe beruht: Hat inzwischen jemand anderes einen anderen Wert gespeichert, kommt 409 mit conflict –
   // der Punkt merkt sich den fremden Stand (c.conflict), und es geht erst weiter, wenn die Person entschieden
@@ -594,11 +594,11 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   async function ckSave(c){
     if(c.conflict) return c.conflict.text;
     if(c.saved === ckKey(c)) return '';
-    if(c.ask){ if(c.ask.value === c.value) return c.ask.text; c.ask = null; c.reset = false; c.sure = false; }
+    if(c.ask){ if(c.ask.value === c.value) return c.ask.text; c.ask = null; c.reset = false; c.sure = false; c.plaus = false; }
     try{
       const res = await api('/complete/' + S.type + '/' + S.id + '/steps/' + encodeURIComponent(c.id), {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({value: c.item_type === 'checkbox' ? '' : String(c.value || '').trim(), done: !!c.done, version: c.version == null ? 0 : c.version,
-          reset: !!c.reset, note: (c.reset || c.sure) ? (c.note || '') : '', confirm: !!c.sure})});
+          reset: !!c.reset, note: (c.reset || c.sure) ? (c.note || '') : '', confirm: !!c.sure && !c.plaus, confirm_plausible: !!c.sure && !!c.plaus})});
       if(res.status === 409){
         const d = await res.clone().json().catch(() => null);
         if(d && d.conflict && d.data){
@@ -610,7 +610,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         if(d && d.ask){ c.ask = {kind: d.ask, text: d.error || '', value: c.value}; return c.ask.text; }
       }
       const json = await window.pdhMaterial.json(res, matT);
-      c.ask = null; c.reset = false; c.sure = false; c.note = ''; c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
+      c.ask = null; c.reset = false; c.sure = false; c.plaus = false; c.note = ''; c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
       if(json.data){ c.implausible = !!json.data.implausible; c.plaus_unchecked = !!json.data.plaus_unchecked; c.plaus_text = json.data.plaus_text || ''; }
       if(json.data && json.data.id) c.id = json.data.id; // Vorschau-Kennung → gespeicherte Kennung
       if(json.data && json.data.version != null) c.version = json.data.version;
@@ -658,7 +658,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       // Unplausibler Wert: nur mit Grund bestätigen („Wert stimmt“)
       const n = (($('cw-ck-note') || {}).value || '').trim();
       if(!n){ msg('err', {{t "Bitte den Grund eintragen, warum der Wert stimmt."}}); return; }
-      c.sure = true; c.note = n;
+      c.sure = true; c.plaus = true; c.note = n;
     } else { c.sure = true; c.note = ''; }
     c.ask = null; c.saved = null;
     const err = await ckSave(c);

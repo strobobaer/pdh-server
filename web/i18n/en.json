@@ -5077,5 +5077,6 @@
  "ja (nur Zahlen)": "yes (numbers only)",
  "oder absolut": "or absolute",
  "Zurückgestellt – wartet auf einen Wartungsplan": "Deferred – waiting for a maintenance plan",
- "Pausiert – Plan ruht": "Paused – plan is resting"
+ "Pausiert – Plan ruht": "Paused – plan is resting",
+ "Mit „Speichern“ bestätigst du: Der Wert stimmt.": "By clicking “Save” you confirm: the value is correct."
 }

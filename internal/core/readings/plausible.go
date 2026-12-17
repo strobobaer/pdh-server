@@ -63,6 +63,7 @@ func plausibility(ctx context.Context, tx pgx.Tx, c Config, e Entry, num float64
 	var prevAt time.Time
 	err = sp.QueryRow(ctx, `SELECT value_num, measured_at FROM asset_readings WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid
 		AND voided_at IS NULL AND value_num IS NOT NULL AND measured_at <= $3 AND id IS DISTINCT FROM NULLIF($4, '')::uuid
+		AND NOT (plaus_state = 'implausible' AND note NOT LIKE 'Wert stimmt –%') -- gekennzeichnete, nie bestätigte Ausreißer sind kein Maßstab
 		ORDER BY measured_at DESC, entered_at DESC LIMIT 1`, e.InfraID, e.FieldID, at, oldID).Scan(&prev, &prevAt)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -76,9 +77,21 @@ func plausibility(ctx context.Context, tx pgx.Tx, c Config, e Entry, num float64
 		return PlausUnchecked, "Vorwert nicht lesbar – Plausibilität nicht geprüft"
 	}
 	if bad, why := judgePlausible(c, num, prev, prevAt); bad {
-		return PlausBad, why
+		return PlausBad, clipPlaus(why)
+	}
+	// Prozent von 0 ist nicht definiert: ohne absolute Grenze bleibt die Prozentprüfung unmöglich – das steht am Wert
+	if prev == 0 && c.PlausPct != nil && c.PlausAbs == nil {
+		return PlausUnchecked, "Vorwert 0 – Prozentprüfung nicht möglich"
 	}
 	return "", ""
+}
+
+// clipPlaus: der Text am Wert, höchstens 480 Zeichen (die Spalte nimmt 500).
+func clipPlaus(s string) string {
+	if r := []rune(s); len(r) > 480 {
+		return string(r[:480])
+	}
+	return s
 }
 
 // plausNote: der Grund einer bestätigten Abweichung, so wie er am Wert steht (höchstens 500 Zeichen).

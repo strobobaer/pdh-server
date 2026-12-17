@@ -90,6 +90,16 @@ func (o *PlanOwners) Of(fieldID string) PlanOwner {
 // PlanCount: Pläne der Anlage (aktive und ruhende).
 func (o *PlanOwners) PlanCount() int { return len(o.plans) }
 
+// HasPlan: gehört der Plan zu dieser Anlage (eigene Anlage oder Station eines Rundgangs)?
+func (o *PlanOwners) HasPlan(planID string) bool {
+	for _, p := range o.plans {
+		if p.id == planID {
+			return true
+		}
+	}
+	return false
+}
+
 // OldestActive: Kennung des ältesten aktiven Plans ("" ohne aktiven Plan).
 func (o *PlanOwners) OldestActive() string {
 	for _, p := range o.plans {

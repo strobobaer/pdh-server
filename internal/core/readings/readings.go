@@ -123,7 +123,7 @@ func (c Config) CycleLabel() string {
 	case CycleEvent:
 		return "Nur bei Ereignis"
 	case CycleTime:
-		one :=map[string]string{"day": "Täglich", "week": "Wöchentlich", "month": "Monatlich", "year": "Jährlich"}[c.CycleUnit]
+		one := map[string]string{"day": "Täglich", "week": "Wöchentlich", "month": "Monatlich", "year": "Jährlich"}[c.CycleUnit]
 		if c.CycleCount == 1 {
 			return one
 		}
@@ -245,7 +245,7 @@ func configs(ctx context.Context, q Querier, infraID, fieldID string, all bool) 
 		if err := rows.Scan(&c.InfraID, &c.InfraName, &c.FieldID, &c.Name, &c.SetName, &c.FieldType, &c.Unit, &opts,
 			&c.Kind, &c.Min, &c.Max, &c.MaxRise, &bad, &c.CycleType, &c.CycleUnit, &c.CycleCount,
 			&c.CycleFieldID, &c.CycleName, &c.CycleFieldUnit, &c.Required, &c.Ticket, &c.Active, &c.TicketGroupID, &c.Auto, &c.Backward,
-				&c.Plausible, &c.PlausPct, &c.PlausAbs); err != nil {
+			&c.Plausible, &c.PlausPct, &c.PlausAbs); err != nil {
 			return nil, err
 		}
 		c.Options, c.Bad = lines(opts), lines(bad)
@@ -474,7 +474,8 @@ type Entry struct {
 	TaskID, StepID          string // StepID: je Punkt genau ein Eintrag
 	Note                    string
 	Reset                   bool // Zähler getauscht oder zurückgesetzt (Grund in Note)
-	ConfirmRise             bool // ungewöhnlicher Anstieg bzw. unplausibler Wert bestätigt (unplausibel: mit Grund in Note)
+	ConfirmRise             bool // ungewöhnlicher Anstieg bestätigt
+	ConfirmPlausible        bool // unplausibler Wert bestätigt („Wert stimmt“, der Grund steht in Note)
 	// PlausMarkOnly: Unplausibles nur kennzeichnen, nie nachfragen (Werte aus Quellen, Dateien, Formularen ohne Rückfrage).
 	PlausMarkOnly bool
 	// Config: schon geladene Messgröße (nur für viele Werte hintereinander, etwa aus einer Datei); leer = Write lädt sie.
@@ -640,7 +641,7 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 		plausState, plausText = plausibility(ctx, tx, c, e, *num, at, oldID)
 		// Von Hand nur nach Bestätigung mit Grund; Werte aus Quellen und Dateien werden nur gekennzeichnet.
 		markOnly := e.PlausMarkOnly || e.Source == "import"
-		if plausState == PlausBad && !markOnly && !(e.ConfirmRise && strings.TrimSpace(e.Note) != "") {
+		if plausState == PlausBad && !markOnly && !(e.ConfirmPlausible && strings.TrimSpace(e.Note) != "") {
 			return "", plausibleError(c, *num, plausText, e.InfraID)
 		}
 		if plausState == PlausBad && !markOnly { // bestätigt: der Grund steht am Wert
