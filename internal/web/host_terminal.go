@@ -43,6 +43,9 @@ const (
 // hostTermCheckEvery: so oft prüft eine offene Verbindung Anmeldung, Recht und Wartung (Tests verkürzen).
 var hostTermCheckEvery = 5 * time.Second
 
+// hostTermPingEvery: Ping an den Browser, damit Proxys eine ruhige Verbindung offen lassen (Tests verkürzen).
+var hostTermPingEvery = 25 * time.Second
+
 // hostTermCheckHook ersetzt in Tests die Prüfung der offenen Verbindung (hostTermStillAllowed).
 var hostTermCheckHook func(r *http.Request, raw string) string
 
@@ -600,13 +603,21 @@ func (h *Handler) HostTerminalWS(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
-	go func() { // Wächter: Abmelden, Rückzug, Recht, Wartung
+	go func() { // Wächter: Abmelden, Rückzug, Recht, Wartung; dazu Ping, damit Proxys (nginx 60 s, Cloudflare
+		// rund 100 s) eine ruhige Shell nicht trennen. WriteControl darf neben WriteMessage laufen.
 		tk := time.NewTicker(hostTermCheckEvery)
 		defer tk.Stop()
+		ping := time.NewTicker(hostTermPingEvery)
+		defer ping.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
+			case <-ping.C:
+				if ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(hostTermWriteWait)) != nil {
+					stop("browser")
+					return
+				}
 			case <-tk.C:
 				if reason := h.hostTermStillAllowed(r, raw); reason != "" {
 					stop(reason)

@@ -332,8 +332,9 @@ func TestHostTermBridgeAndRevoke(t *testing.T) {
 	h.updateAgentURL, h.updateAgentToken = agent.srv.URL, "agent-geheim"
 	u := &users.User{ID: "u-1", Role: "admin", Active: true, FirstName: "Ada"}
 	tok := htToken(t, "u-1", time.Minute, nil)
-	oldEvery := hostTermCheckEvery
-	hostTermCheckEvery = 20 * time.Millisecond
+	oldEvery, oldPing := hostTermCheckEvery, hostTermPingEvery
+	hostTermCheckEvery, hostTermPingEvery = 20*time.Millisecond, 30*time.Millisecond
+	t.Cleanup(func() { hostTermPingEvery = oldPing })
 	var revoked sync.Mutex
 	gone := false
 	hostTermCheckHook = func(*http.Request, string) string {
@@ -348,6 +349,14 @@ func TestHostTermBridgeAndRevoke(t *testing.T) {
 
 	srv, ticket := htServe(t, h, u, tok)
 	ws := htDial(t, srv, ticket, tok)
+	pinged := make(chan struct{}, 1)
+	ws.SetPingHandler(func(string) error {
+		select {
+		case pinged <- struct{}{}:
+		default:
+		}
+		return nil
+	})
 	_ = ws.WriteMessage(websocket.BinaryMessage, []byte("ls -l\r"))
 	_ = ws.SetReadDeadline(time.Now().Add(5 * time.Second))
 	_, p, err := ws.ReadMessage()
@@ -368,6 +377,17 @@ func TestHostTermBridgeAndRevoke(t *testing.T) {
 	}
 	if streamHdr != "|Bearer agent-geheim" {
 		t.Fatalf("Datenstrom: Origin/Anmeldung %q", streamHdr)
+	}
+	// Ping hält die Verbindung über Proxys offen (der Ping-Handler läuft beim Lesen)
+	_ = ws.WriteMessage(websocket.BinaryMessage, []byte("p"))
+	_, _, _ = ws.ReadMessage()
+	time.Sleep(60 * time.Millisecond)
+	_ = ws.WriteMessage(websocket.BinaryMessage, []byte("q"))
+	_, _, _ = ws.ReadMessage()
+	select {
+	case <-pinged:
+	default:
+		t.Fatal("kein Ping an den Browser")
 	}
 	revoked.Lock()
 	gone = true
