@@ -204,7 +204,7 @@ type BaseData struct {
 	TimeRunning             *timeRunning // laufende Zeit – Taste „Zeit stoppen“ (page_actions.go)
 	LeitstandID             string       // angezeigter Leitstand auf /leitstand (leitstand_frame.go)
 	PlanTree                *treeView    // Baum der Personen/Teams (Zeitbuchungen, Anwesenheit; plan_tree.go)
-	Area                    *areaFrame   // übrige Bereiche (Paket 5b): Baum und Menüband, nur neuer Rahmen (area_frame.go)
+	AreaFrame               *areaFrame   // übrige Bereiche (Paket 5b): Baum und Menüband, nur neuer Rahmen (area_frame.go)
 
 	// Bereichsrechte (area_rights.go): ausgeblendete Bereiche und die Menüeinträge, die nur dort stehen
 	areaOff, navOff map[string]bool
@@ -250,8 +250,8 @@ func (b BaseData) SideTree() *treeView {
 	if b.People != nil && b.People.Tree != nil {
 		return b.People.Tree
 	}
-	if b.Area != nil && b.Area.Tree != nil {
-		return b.Area.Tree
+	if b.AreaFrame != nil && b.AreaFrame.Tree != nil {
+		return b.AreaFrame.Tree
 	}
 	return b.PlanTree
 }
@@ -4233,6 +4233,8 @@ type ITPageData struct {
 	// Types: aktive Kategorien für „Neues Asset“; Filters: aktive Kategorien mit Assets (Filterknöpfe).
 	Types   []ITTypeOption
 	Filters []ITTypeOption
+	// CanNewAsset: it.edit irgendwo – im neuen Rahmen gibt es das Formular „Neues Asset“ nur damit.
+	CanNewAsset bool
 }
 
 type ITAssetView struct {
@@ -6269,6 +6271,9 @@ func (h *Handler) ITPage(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	data.NetCandidates = h.itNetOpenCandidates(r.Context())
+	// Formular „Neues Asset“ im neuen Rahmen nur mit Recht (it.gohtml)
+	_, anywhere := h.workPermFuncs(r, nil)
+	data.CanNewAsset = anywhere("it.edit")
 	h.attachITFrame(r, &data.BaseData, itFrameIn{all: all, visible: visible, cats: cats, netOpen: data.NetCandidates}) // nur neuer Rahmen (it_tree.go)
 	h.render(w, "it", data)
 }
@@ -6395,7 +6400,7 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 		data.CanNetEdit = h.itNetCan(r, "it.edit", a.ID)
 	}
 	if data.NewFrame { // Baum und Menüband (it_tree.go): dieselbe Sicht wie die Liste
-		in := itFrameIn{cats: cats, asset: a}
+		in := itFrameIn{cats: cats, asset: a, netOpen: h.itNetOpenCandidates(ctx)} // Zahl an „Netz-Abgleich“ wie auf der Liste
 		if areaTreeWanted(r, &data.BaseData) {
 			in.visible = h.itVisibleIDs(r)
 			in.all, _ = h.it.List(ctx, "", "")

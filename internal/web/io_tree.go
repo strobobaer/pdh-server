@@ -177,9 +177,11 @@ func buildSyncTree(rows []SyncListRow, sel, lang string) treeView {
 	return buildAreaTree(areaTreeInput{Groups: groups, SelLeaf: sel})
 }
 
-// syncTreeRows: die Profile, die die Person sehen darf (ohne Läufe – für den Baum der Profilseite).
+// syncTreeRows: die Profile, die die Person sehen darf, samt Ausgang des letzten Laufs (rot im
+// Baum wie in der Liste, SyncPage) – für den Baum der Profilseite.
 func (h *Handler) syncTreeRows(r *http.Request) []SyncListRow {
-	profiles, err := h.syncStore().ListProfiles(r.Context())
+	store := h.syncStore()
+	profiles, err := store.ListProfiles(r.Context())
 	if err != nil {
 		componentLog("sync").Error().Err(err).Msg("profilbaum laden")
 		return nil
@@ -193,6 +195,9 @@ func (h *Handler) syncTreeRows(r *http.Request) []SyncListRow {
 		row := SyncListRow{ID: p.ID, Name: p.Name, Target: syncProfileTargetLabel(&p), State: p.State,
 			Connection: syncOptionLabel(conns, p.ConnectionID)}
 		row.StateLabel, row.StateClass = syncStateLabel(p.State)
+		if runs, err := store.ListRuns(r.Context(), p.ID, 1); err == nil && len(runs) > 0 {
+			_, row.LastBad = syncRunSummary(runs[0])
+		}
 		out = append(out, row)
 	}
 	return out

@@ -31,7 +31,7 @@ func attachAreaFrame(b *BaseData, f *areaFrame) {
 	if b == nil || !b.NewFrame || f == nil {
 		return
 	}
-	b.Area = f
+	b.AreaFrame = f
 	b.Settings = nil // nie zwei Bäume (settings_frame.go)
 	b.Ribbon = ribbonFor(b)
 }

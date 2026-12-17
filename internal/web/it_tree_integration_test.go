@@ -3,6 +3,7 @@
 package web
 
 import (
+	"html/template"
 	"net/http"
 	"strings"
 	"testing"
@@ -46,8 +47,22 @@ func TestITNewFrameTreeSight(t *testing.T) {
 	if strings.Contains(body, `<h1 style="font-size:19px;font-weight:600">IT-Infrastruktur</h1>`) {
 		t.Error("zweite Überschrift im neuen Rahmen")
 	}
-	if !strings.Contains(body, "it.edit") && !strings.Contains(body, "IT-Infrastruktur bearbeiten") {
-		t.Error("„Neues Asset“ ohne Grund für das fehlende Recht")
+	label := "it.edit" // Bezeichnung des Rechts wie im Menüband (workPermLabels)
+	if e.h.rbac != nil {
+		if perms, err := e.h.rbac.ListPermissions(t.Context()); err == nil {
+			for _, p := range perms {
+				if p.Key == "it.edit" && p.Label != "" {
+					label = p.Label
+				}
+			}
+		}
+	}
+	if want := template.HTMLEscapeString(permWhy("de", label, false, nil)); !strings.Contains(body, want) {
+		t.Errorf("„Neues Asset“ ohne den Grund %q", want)
+	}
+	// K9: ohne it.edit gibt es das Formular im neuen Rahmen nicht – auch nicht über /it?neu=1
+	if n := e.do(e.h.ITPage, "GET", "/it?neu=1", viewer, nil, nil).Body.String(); strings.Contains(n, `id="new-asset"`) || strings.Contains(n, "run('show','new-asset')") {
+		t.Error("Formular „Neues Asset“ ohne Recht im neuen Rahmen")
 	}
 
 	d := e.do(e.h.ITDetail, "GET", "/it/"+own, viewer, map[string]string{"id": own}, nil)

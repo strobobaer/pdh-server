@@ -417,7 +417,7 @@
 </div>
 <div class="rec-grid" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr))">
   {{if or .CanRequest .CanApprove}}
-  <form class="card" style="margin:0" method="post" action="/planner/absences">
+  <form class="card" style="margin:0" method="post" action="/planner/absences"{{if .NewFrame}} id="pl-abs-new"{{end}}>
     <div class="card-title"><span><i class="ti ti-plus"></i> {{if .CanApprove}}Abwesenheit erfassen{{else}}Urlaub beantragen{{end}}</span></div>
     {{if .CanApprove}}<div class="form-group"><label class="form-label">Mitarbeiter</label>
       <select name="user_id" class="form-input"><option value="">– ich selbst –</option>{{range $a.Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
@@ -609,7 +609,7 @@
       <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-wand"></i> Übernehmen</button>
     </form>
     {{end}}
-    <form class="tpl" method="post" action="/planner/models/new">
+    <form class="tpl" method="post" action="/planner/models/new"{{if .NewFrame}} id="pl-model-new"{{end}}>
       <b>Eigenes Modell</b>
       <div class="rec-sub">Leeres Schichtmodell – Schichten und Rhythmus selbst festlegen.</div>
       <input name="name" class="form-input" placeholder="Name" maxlength="100" required style="margin-top:auto">

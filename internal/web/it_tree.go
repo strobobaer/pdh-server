@@ -97,7 +97,8 @@ func buildITTree(in itTreeInput) treeView {
 		}
 		g := groupOf(k, name, "ti-device-desktop")
 		if k == "" {
-			g.ID = itTreeNoCat
+			// ohne Kategorie gibt es keinen Filterwert der Liste – kein Verweis (sonst die ungefilterte Liste)
+			g.ID, g.URL = itTreeNoCat, ""
 		}
 		groups = append(groups, g)
 	}

@@ -26,7 +26,7 @@
   <div class="stat s-blue"><div class="stat-label">Netzwerk</div><div class="stat-val">{{.Stats.network}}</div></div>
 </div>
 
-<div id="new-asset" style="display:none" class="card">
+{{if or (not .NewFrame) .CanNewAsset}}<div id="new-asset" style="display:none" class="card">
   <div class="card-title">Asset erfassen</div>
   <form hx-post="/it" hx-target="#asset-table tbody" hx-swap="afterbegin">
     <div class="grid2">
@@ -57,10 +57,10 @@
       )
     )}}
   </form>
-</div>
+</div>{{end}}
 
 <!-- Filter: Typ und „nur offline“ lassen sich kombinieren; „Alle“ setzt beides zurück -->
-{{if not .NewFrame}}<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+{{if not .SideTree}}<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
   {{if and (eq .Filter "") (eq .NetFilter "")}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" "Alle" "Href" "/it" "Class" "btn-primary")}}{{else}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" "Alle" "Href" "/it")}}{{end}}
   {{range $f := .Filters}}{{if eq $.Filter $f.Value}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" $f.Label "Href" ($.TypeURL $f.Value) "Class" "btn-primary")}}{{else}}{{template "icon-button" (dict "Action" "filter" "ShowLabel" true "Label" $f.Label "Href" ($.TypeURL $f.Value))}}{{end}}
   {{end}}
@@ -100,7 +100,7 @@
     </tbody>
   </table>
 </div>
-{{if .NewFrame}}<script>document.addEventListener('DOMContentLoaded',function(){if(new URLSearchParams(location.search).get('neu')==='1'&&window.pdhFrame)window.pdhFrame.run('show','new-asset');});</script>{{end}}{{end}}
+{{if and .NewFrame .CanNewAsset}}<script>document.addEventListener('DOMContentLoaded',function(){if(new URLSearchParams(location.search).get('neu')==='1'&&window.pdhFrame)window.pdhFrame.run('show','new-asset');});</script>{{end}}{{end}}
 
 {{define "context-list"}}
 <div style="font-size:11px;color:var(--muted);margin-bottom:8px">Übersicht</div>

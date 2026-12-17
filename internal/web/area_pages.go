@@ -6,12 +6,104 @@ package web
 
 import "net/url"
 
+// areaStd: was eine Seite ohne Baum an Standardtasten meldet. None = keine Standardgruppe (die
+// Seite legt nichts an und speichert nichts, z. B. der Kalender); New = die Taste „Neu“ der Seite
+// (Formular öffnen bzw. Ziel, ohne Recht grau mit dem echten Grund); Forms = die Seite hat
+// Formulare mit eigenem Knopf „Speichern“ – „Speichern“ im Band sagt das statt „nichts zu speichern“.
+type areaStd struct {
+	None  bool
+	New   *stdItem
+	Forms bool
+}
+
 // attachAreaBand: Standardtasten der Vorlage und die Gruppen der Seite (nur neuer Rahmen).
-func attachAreaBand(b *BaseData, key string, tpl pageTemplate, groups ...ribbonGroup) {
+func attachAreaBand(b *BaseData, key string, tpl pageTemplate, o areaStd, groups ...ribbonGroup) {
 	if b == nil || !b.NewFrame {
 		return
 	}
-	attachAreaFrame(b, &areaFrame{Key: key, Acts: pageActs{Std: defaultStd(b, tpl), Band: groups}})
+	var std *stdEdit
+	if !o.None {
+		std = defaultStd(b, tpl)
+	}
+	if std != nil {
+		if o.New != nil {
+			std.Item[stdNew] = *o.New
+		}
+		if o.Forms {
+			std.Item[stdSave] = stdItem{Why: tr(b.Lang, "Jedes Formular dieser Seite speichert mit seinem eigenen Knopf.")}
+		}
+	}
+	attachAreaFrame(b, &areaFrame{Key: key, Acts: pageActs{Std: std, Band: groups}})
+}
+
+// areaNew: Taste „Neu“ – mit Recht öffnet sie das Formular der Seite (arg „show:<id>“ bzw.
+// Verweis), ohne Recht steht sie grau mit dem Grund why.
+func areaNew(b *BaseData, ok bool, label, arg, href, why string) *stdItem {
+	if !ok {
+		return &stdItem{Label: tr(b.Lang, label), Why: why}
+	}
+	return &stdItem{Label: tr(b.Lang, label), Tip: tr(b.Lang, label), Arg: arg, Href: href}
+}
+
+// esppdhNew: „Neues Gerät“ (esppdh.gohtml, #esp-new) – nur mit esppdh.edit und eingeschaltetem ESPPDH.
+func esppdhNew(b *BaseData, canEdit, enabled bool) *stdItem {
+	why := stdNoRight(b, permESPEdit)
+	if canEdit && !enabled {
+		why = tr(b.Lang, "ESPPDH ist ausgeschaltet.")
+	}
+	return areaNew(b, canEdit && enabled, "Neues Gerät", "show:esp-new", "", why)
+}
+
+// dataNetNew: „Neuer Client“ (datanet.gohtml, #dn-new-name) – datanet.edit.
+func dataNetNew(b *BaseData, canEdit bool) *stdItem {
+	return areaNew(b, canEdit, "Neuer Client", "show:dn-new-name", "", stdNoRight(b, permDataNetEdit))
+}
+
+// vpnNew: „Neues Gerät“ (widgets/vpn.gohtml „vpn-mine“, #vp-new-name) – wer die Seite sieht, darf
+// eigene Geräte anlegen.
+func vpnNew(b *BaseData) *stdItem {
+	return areaNew(b, true, "Neues Gerät", "show:vp-new-name", "", "")
+}
+
+// m365New: je Reiter „Neue Vorlage“ (#m3-new) bzw. „Neue Signatur“; in den Einstellungen nichts.
+func m365New(b *BaseData, canManage bool, tab string) *stdItem {
+	why := stdNoRight(b, "m365.templates.manage")
+	switch {
+	case tab == "settings":
+		return nil
+	case tab == "signatures":
+		return areaNew(b, canManage, "Neue Signatur", "", "/m365?tab=signatures&sig=new", why)
+	}
+	return areaNew(b, canManage, "Neue Vorlage", "show:m3-new", "", why)
+}
+
+// trainingsNew: im Katalog „Neue Schulung“ (#trn-topic-new), sonst „Neuer Nachweis“ (#trn-new);
+// ohne Katalog führt „Neu“ in den Katalog. Recht trainings.manage.
+func trainingsNew(b *BaseData, canManage bool, tab string, topics int) *stdItem {
+	why := stdNoRight(b, trainingsPerm)
+	switch {
+	case tab == "topics":
+		return areaNew(b, canManage, "Neue Schulung", "show:trn-topic-new", "", why)
+	case topics == 0:
+		return areaNew(b, canManage, "Neue Schulung", "", "/trainings?tab=topics", why)
+	}
+	return areaNew(b, canManage, "Neuer Nachweis", "show:trn-new", "", why)
+}
+
+// plannerNew: „Abwesenheit erfassen“ bzw. „Urlaub beantragen“ (#pl-abs-new) und „Neues
+// Schichtmodell“ (#pl-model-new); in den übrigen Reitern wird nichts angelegt.
+func plannerNew(b *BaseData, d *PlannerData) *stdItem {
+	switch d.Tab {
+	case "absences":
+		label := "Urlaub beantragen"
+		if d.CanApprove {
+			label = "Abwesenheit erfassen"
+		}
+		return areaNew(b, d.CanRequest || d.CanApprove, label, "show:pl-abs-new", "", stdNoRight(b, "absences.request"))
+	case "models":
+		return areaNew(b, d.CanPlan, "Neues Schichtmodell", "show:pl-model-new", "", tr(b.Lang, "Dafür fehlt das Recht, Schichten zu planen."))
+	}
+	return nil
 }
 
 // plannerTabs: die Reiter des Planers (planner.gohtml) – im neuen Rahmen als Gruppe im Menüband.

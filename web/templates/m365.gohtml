@@ -51,7 +51,7 @@
     <div class="card-title"><span><i class="ti ti-upload"></i> Vorlage hochladen</span>
       {{if .SharePointSite}}<form method="post" action="/m365/sharepoint/sync" style="margin:0"><button class="btn btn-small" type="submit"><i class="ti ti-cloud-upload"></i> Mit SharePoint abgleichen{{if .SyncPending}} ({{.SyncPending}}){{end}}</button></form>{{end}}
     </div>
-    <form method="post" action="/m365/templates" enctype="multipart/form-data" class="m3-form">
+    <form method="post" action="/m365/templates" enctype="multipart/form-data" class="m3-form"{{if .NewFrame}} id="m3-new"{{end}}>
       {{template "m3-template-fields" (dict "D" $d "T" nil)}}
       <div class="form-group"><label class="form-label">Datei *</label><input type="file" name="file" required accept=".dotx,.docx,.xltx,.xlsx,.potx,.pptx" class="form-input"></div>
       <div><button class="btn btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button></div>

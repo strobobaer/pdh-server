@@ -11,7 +11,7 @@ import (
 )
 
 // Wächter „klassisch unverändert“ (0.90.0 Paket 5b, übrige Bereiche): Der Inhalt der Seiten aus
-// Planung, Anlagen (IT), Wissen und Daten bleibt im klassischen Rahmen (NewFrame=false, Area=nil)
+// Planung, Anlagen (IT), Wissen und Daten bleibt im klassischen Rahmen (NewFrame=false, AreaFrame=nil)
 // Byte für Byte gleich. Festgehalten in testdata/classic_area5b_<vorlage>.golden, neu schreiben nur
 // bewusst mit PDH_GOLDEN_UPDATE=1 (und den Unterschied im Commit nennen).
 

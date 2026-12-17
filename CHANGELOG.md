@@ -20,6 +20,8 @@ im Kapitel „Versionen & Updates“ an.
 - Neuer Rahmen, Abgleich: Links stehen die Profile nach Ziel geordnet mit ihrem Zustand; „Neues Profil“ und „Importe verwalten“ stehen im Menüband.
 - Neuer Rahmen, Planer: Die Reiter stehen im Menüband in der Gruppe „Reiter“, nicht mehr über der Seite; fehlt ein Recht, ist der Reiter grau mit Grund.
 - Neuer Rahmen: Planer, Kalender, Statistik, Schulungen, Vorlagen & Signaturen, Datennetz, VPN, ESPPDH, IT-Assets, Managementsysteme, Import, Export und Abgleich zeigen ihre Überschrift nur noch in der Kopfzeile; „Kacheln verwalten“ (Statistik) und „Einrichtung“ (VPN) stehen im Menüband. Der klassische Rahmen bleibt unverändert.
+- Neuer Rahmen: „Neu“ im Menüband öffnet auf ESPPDH, Datennetz, VPN, Vorlagen & Signaturen, Schulungen und im Planer (Urlaub, Schichtmodelle) das passende Formular; ohne Recht ist die Taste grau und nennt das fehlende Recht. Der Kalender hat keine Taste „Neu“ mehr, weil er nichts anlegt.
+- Neuer Rahmen, IT-Assets: Ohne das Recht, IT-Assets zu bearbeiten, gibt es das Formular „Neues Asset“ nicht mehr, auch nicht über einen Link; die Gerätseite zeigt am „Netz-Abgleich“ ebenfalls die Zahl offener Vorschläge.
 
 ## [0.82.220] – 2026-12-17
 
