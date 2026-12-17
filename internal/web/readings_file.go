@@ -666,6 +666,10 @@ func (h *Handler) ReadingsFilePreviewWeb(w http.ResponseWriter, r *http.Request)
 		h.readingsFileFail(w, r, "Die Datei konnte nicht gelesen werden (höchstens 5 MB).")
 		return
 	}
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	scope := readingsFileScope(r)
 	if !h.readingsFileAllowed(r, scope) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)

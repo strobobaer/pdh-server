@@ -244,6 +244,7 @@ ti-folder-plus
 ti-folders
 ti-forklift
 ti-forms
+ti-gas-station
 ti-gauge
 ti-gavel
 ti-git-branch
