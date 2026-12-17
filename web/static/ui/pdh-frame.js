@@ -315,7 +315,7 @@
     if (el.style.display === 'none') el.style.display = 'block';
     el.hidden = false;
     try { el.scrollIntoView({ block: 'center' }); } catch (e) {}
-    var f = $('input:not([type="hidden"]),select,textarea', el);
+    var f = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) ? el : $('input:not([type="hidden"]),select,textarea', el);
     if (f && typeof f.focus === 'function') f.focus();
   }
   // Feld eines Reiters (data-rec-field): erst den Reiter öffnen, dann das Feld fokussieren

@@ -58,12 +58,12 @@
 
 <div class="cd-head">
   <div>
-    <div class="rec-sub" style="font-size:12px"><a href="/{{.Direction}}" style="color:var(--accent)"><i class="ti ti-arrow-left"></i> {{if eq .Direction "import"}}Import{{else}}Export{{end}}</a> · Verbindung</div>
-    <h1><i class="ti {{if eq .Direction "import"}}ti-database-import{{else}}ti-database-export{{end}}"></i> {{.Name}}
+    {{if not .SideTree}}<div class="rec-sub" style="font-size:12px"><a href="/{{.Direction}}" style="color:var(--accent)"><i class="ti ti-arrow-left"></i> {{if eq .Direction "import"}}Import{{else}}Export{{end}}</a> · Verbindung</div>{{end}}
+    {{if .SideTree}}<h2 class="wt-dtitle">{{else}}<h1>{{end}}<i class="ti {{if eq .Direction "import"}}ti-database-import{{else}}ti-database-export{{end}}"></i> {{.Name}}
       <span class="badge" style="background:var(--bg3);color:var(--text);border:1px solid var(--border)">{{.KindLabel}}</span>
       {{if .Enabled}}<span class="badge" style="background:var(--green)">Aktiv</span>{{else}}<span class="badge" style="background:var(--muted)">Deaktiviert</span>{{end}}
       {{with .Check}}<span class="cd-st {{.Overall}}" title="Letzte Prüfung {{$d.CheckAt}}"><i class="ti {{if eq .Overall "ok"}}ti-circle-check{{else if eq .Overall "warn"}}ti-alert-triangle{{else}}ti-alert-circle{{end}}"></i>{{if eq .Overall "ok"}}geprüft{{else if eq .Overall "warn"}}{{.Warn}} Hinweis(e){{else}}{{.Fail}} Fehler{{end}}</span>{{end}}
-    </h1>
+    {{if .SideTree}}</h2>{{else}}</h1>{{end}}
   </div>
   <div class="cd-actions">
     {{if or .CanWrite .CanExecute}}

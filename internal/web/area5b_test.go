@@ -156,5 +156,33 @@ func area5bNewFrameCases() map[string]any {
 	nf := BaseData{NewFrame: true}
 	itd := ITPageData{BaseData: nf, Stats: map[string]int{}}
 	msd := MSListData{BaseData: nf, CanEdit: true, CanManage: true}
-	return map[string]any{"it": itd, "ms_list": msd}
+	imp := ConnectionsPageData{BaseData: nf, Direction: "import", CanWrite: true}
+	exp := ConnectionsPageData{BaseData: nf, Direction: "export", CanWrite: true}
+	sy := SyncPageData{BaseData: nf, CanEdit: true}
+	return map[string]any{"it": itd, "ms_list": msd, "import": imp, "export": exp, "sync": sy}
+}
+
+func TestBuildConnTreeByKind(t *testing.T) {
+	conns := []ConnectionView{{ID: "c2", Kind: "mqtt", Name: "b-Broker", Enabled: true}, {ID: "c1", Kind: "mqtt", Name: "A-Broker"},
+		{ID: "c3", Kind: "alt", Name: "Altlast", Enabled: true}}
+	v := buildConnTree("import", conns, "c1", "de")
+	got := strings.Join(areaLeafIDs(v.Nodes), ",")
+	if want := "k:mqtt/c1,k:mqtt/c2,k:alt/c3"; got != want {
+		t.Fatalf("Blätter = %s, erwartet %s", got, want)
+	}
+	if l := v.Nodes[0].Leaves[0]; !l.Active || l.StatusLabel != "aus" || l.URL != "/import/connections/c1" {
+		t.Errorf("Blatt c1 = %+v", l)
+	}
+}
+
+func TestBuildSyncTreeByTarget(t *testing.T) {
+	rows := []SyncListRow{{ID: "p1", Name: "ERP", Target: "Störmeldung", State: "scharf", StateLabel: "Scharf"},
+		{ID: "p2", Name: "Alt", Target: "Ticket", State: "angehalten", LastBad: true}}
+	v := buildSyncTree(rows, "p2", "de")
+	if got := strings.Join(areaLeafIDs(v.Nodes), ","); got != "t:0/p1,t:1/p2" {
+		t.Fatalf("Blätter = %s", got)
+	}
+	if v.Nodes[0].Name != "Störmeldung" || v.Nodes[0].Leaves[0].StatusTone != "ok" || v.Nodes[1].Leaves[0].StatusTone != "err" {
+		t.Errorf("Zielarten/Zustand falsch: %+v", v.Nodes)
+	}
 }
