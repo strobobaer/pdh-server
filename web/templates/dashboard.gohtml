@@ -240,7 +240,8 @@ function renderDashGantt(){
   shown.forEach(function(t){ byId[t.id] = t; });
 
   var tasks = pdhTimelineCollect(shown.map(function(t){
-    return {id: t.id, name: t.name, start: t.start, end: t.end, progress: t.done ? 100 : 0, done: t.done};
+    // Termin vor dem Beginn (z. B. Fälligkeit vor der Anlage): Balken nie mit negativer Breite
+    return {id: t.id, name: t.name, start: t.start, end: t.end && t.end < t.start ? t.start : t.end, progress: t.done ? 100 : 0, done: t.done};
   }), 'dashboard');
 
   try{

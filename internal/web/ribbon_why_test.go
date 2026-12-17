@@ -199,7 +199,9 @@ func actionBody(t *testing.T, js, name string) string {
 func TestFrameJSBlocksAriaDisabled(t *testing.T) {
 	js := uiFile(t, "pdh-frame.js")
 	for _, want := range []string{
-		`t.closest('.ribbon [aria-disabled="true"], .fbar [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]')`,
+		// samt Baustein „Schnellstart“ des Rastermodus (.wt-rb): Antippen nennt den Grund
+		`t.closest('.ribbon [aria-disabled="true"], .fbar [aria-disabled="true"], .ribbon-menu [aria-disabled="true"], .wt-rb [aria-disabled="true"]')`,
+		"off.closest('.fbar, .wt-rb')",
 		"if (off) { e.preventDefault();",
 		"act.getAttribute('aria-disabled') !== 'true'",
 	} {

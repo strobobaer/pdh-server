@@ -1,0 +1,13 @@
+{{template "base" .}}
+{{/* Übersicht eines Bereichs (area_overview.go): Widget-Raster wie die Startseite, je Person
+     anpassbar, Firmenvorgabe je Bereich. Bearbeiten, Widget hinzufügen und „Als Standard für alle“
+     stehen im Menüband (Reiter „Übersicht“). */}}
+{{define "content"}}
+{{template "dw-grid" .}}
+<link rel="stylesheet" href="{{uiURL "pdh-tiles.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-milestones.css"}}">
+{{end}}
+
+{{define "scripts"}}
+<script src="{{uiURL "pdh-mstl.js"}}"></script>
+{{end}}

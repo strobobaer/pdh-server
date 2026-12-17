@@ -55,13 +55,18 @@
   <input type="hidden" name="liters" value="{{.Liters}}"><input type="hidden" name="km" value="{{.Km}}"><input type="hidden" name="hours" value="{{.Hours}}"><input type="hidden" name="at" value="{{.At}}">
   {{if or .ResetKm (and .Lower (eq .Which "km"))}}<input type="hidden" name="reset_km" value="1">{{end}}
   {{if or .ResetHours (and .Lower (eq .Which "hours"))}}<input type="hidden" name="reset_hours" value="1">{{end}}
+  <input type="hidden" name="note" value="{{.Note}}">
+  {{if .ConfirmKm}}<input type="hidden" name="confirm_km" value="1">{{end}}
+  {{if .ConfirmHours}}<input type="hidden" name="confirm_hours" value="1">{{end}}
+  {{if not (and .Lower (eq .Which "km"))}}{{if .ResetNoteKm}}<input type="hidden" name="reset_note_km" value="{{.ResetNoteKm}}">{{end}}{{end}}
+  {{if not (and .Lower (eq .Which "hours"))}}{{if .ResetNoteHours}}<input type="hidden" name="reset_note_hours" value="{{.ResetNoteHours}}">{{end}}{{end}}
   {{if .Lower}}
   <div class="ar-form">
-    <div class="form-group"><label class="form-label">Grund (z. B. Zähler getauscht)</label><input name="note" class="form-input" maxlength="500" value="{{.Note}}" required></div>
+    <div class="form-group"><label class="form-label">Grund (z. B. Zähler getauscht)</label><input name="{{if eq .Which "hours"}}reset_note_hours{{else}}reset_note_km{{end}}" class="form-input" maxlength="500" required></div>
     <button type="submit" class="btn btn-small btn-primary">Zähler getauscht oder zurückgesetzt</button>
   </div>
   {{else}}
-  <input type="hidden" name="confirm" value="1"><input type="hidden" name="note" value="{{.Note}}">
+  <input type="hidden" name="{{if eq .Which "hours"}}confirm_hours{{else}}confirm_km{{end}}" value="1">
   <button type="submit" class="btn btn-small btn-primary">Trotzdem speichern</button>
   {{end}}
 </form>
@@ -119,6 +124,7 @@
   </div>
   {{end}}
   {{end}}
+  {{if .Event}}<div class="ar-meta">Wird in der Wartung nicht abgefragt.</div>{{end}}
   {{if .Next}}<div class="ar-meta">{{if and .Source .Source.Supplying}}Wird in der Wartung nicht abgefragt.{{else}}Nächste Abfrage: {{.Next}}{{end}}</div>{{end}}
   {{with .Chart}}
   <svg class="ar-chart" viewBox="0 0 600 160" role="img" aria-label="Verlauf {{$c.Name}} von {{.From}} bis {{.To}}, {{.Low}} bis {{.High}}">
@@ -131,7 +137,8 @@
   </svg>
   <div class="ar-meta">{{.From}} bis {{.To}}</div>
   {{end}}
-  {{if and $d.CanEnter .Active}}
+  {{if and $d.CanEnter .Active .Tank}}<div class="ar-meta">Tankungen trägst du über „Tanken“ ein.</div>{{end}}
+  {{if and $d.CanEnter .Active (not .Tank)}}
   <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/readings" hx-target="#ar-root" hx-swap="outerHTML">
     <input type="hidden" name="field" value="{{.FieldID}}">
     <div class="form-group"><label class="form-label" for="ar-v-{{.FieldID}}">Wert{{if .Unit}} ({{.Unit}}){{end}}</label>
@@ -210,7 +217,8 @@
         <option value="">Vorgabe</option>
         <option value="each" {{if eq $o.CycleType "each"}}selected{{end}}>bei jeder Wartung</option>
         <option value="time" {{if eq $o.CycleType "time"}}selected{{end}}>Zeitintervall</option>
-        <option value="counter" {{if eq $o.CycleType "counter"}}selected{{end}}>nach Zähler</option></select></div>
+        <option value="counter" {{if eq $o.CycleType "counter"}}selected{{end}}>nach Zähler</option>
+        <option value="event" {{if eq $o.CycleType "event"}}selected{{end}}>nur bei Ereignis (nicht in der Wartung)</option></select></div>
       <div class="form-group"><label class="form-label">Alle</label><input name="cycle_count" class="form-input" inputmode="decimal" value="{{$o.CycleCount}}" size="6"></div>
       <div class="form-group"><label class="form-label">Einheit (Zeit)</label><select name="cycle_unit" class="form-input">
         <option value="day" {{if eq $o.CycleUnit "day"}}selected{{end}}>Tage</option><option value="week" {{if eq $o.CycleUnit "week"}}selected{{end}}>Wochen</option>
