@@ -547,6 +547,8 @@ type MaintenancePlanPageData struct {
 	VisitCount   int
 	YearPlanDone bool
 	DefaultLead  int
+	// Messwerte der Anlage, die dieser Plan abfragt (nur bei mehr als einem Plan an der Anlage)
+	MeasureChoices *maintenance.MeasureChoices
 	// Vorbelegung der Auswahlfelder
 	AssignedID, ResponsibleID, CostCenterID, NextDueISO string
 }
@@ -575,6 +577,10 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 		data.Title = p.Name
 		data.CanEdit = h.hasPermRec(r, "maintenance.edit", "maintenance_plan", p.ID)
 		data.VisitCount, data.YearPlanDone = p.VisitCount, p.YearPlanAt != nil
+		if mc, err := h.maint.Repo().PlanMeasureChoices(ctx, p.ID); err == nil && mc.Show {
+			mc.Editable = mc.Editable && data.CanEdit
+			data.MeasureChoices = mc
+		}
 		if p.OpenTaskID != "" {
 			data.OpenTask, _ = h.maint.GetTaskByID(ctx, p.OpenTaskID)
 		}

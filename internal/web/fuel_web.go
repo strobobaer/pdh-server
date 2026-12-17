@@ -237,7 +237,7 @@ func (h *Handler) InfraFuelSaveWeb(w http.ResponseWriter, r *http.Request) {
 	for _, p := range parts {
 		cfg := *p.cfg
 		rid, err := readings.Write(ctx, tx, readings.Entry{InfraID: id, FieldID: cfg.FieldID, Value: p.value, MeasuredAt: at, By: by,
-			Source: "manual", Note: p.note, Reset: p.reset, ConfirmRise: p.confirm, Config: &cfg})
+			Source: "manual", Note: p.note, Reset: p.reset, ConfirmRise: p.confirm, PlausMarkOnly: true, Config: &cfg})
 		var le *readings.LowerError
 		var re *readings.RiseError
 		switch {

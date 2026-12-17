@@ -102,6 +102,13 @@ func fail(w http.ResponseWriter, err error) {
 	}
 	var lower *readings.LowerError
 	var rise *readings.RiseError
+	if errors.As(err, &rise) && rise.Implausible { // klares Feld statt Fließtext: die Schnittstelle braucht „ask“
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "ask": "implausible",
+			"error": rise.Msg + " Zum Bestätigen erneut senden mit confirm_plausible=true und note (Grund)."})
+		return
+	}
 	if errors.As(err, &lower) || errors.As(err, &rise) {
 		response.Error(w, http.StatusConflict, err.Error())
 		return
@@ -337,12 +344,13 @@ func (h *Handler) GetSteps(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) SaveStep(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Value   string `json:"value"`
-		Done    bool   `json:"done"`
-		Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht; fehlt er, wird ohne Prüfung gespeichert
-		Reset   bool   `json:"reset"`   // Anlagenwerte: Zähler getauscht/zurückgesetzt, Grund in note
-		Note    string `json:"note"`
-		Confirm bool   `json:"confirm"` // ungewöhnlicher Anstieg bestätigt
+		Value            string `json:"value"`
+		Done             bool   `json:"done"`
+		Version          *int   `json:"version"` // Stand, auf dem die Eingabe beruht; fehlt er, wird ohne Prüfung gespeichert
+		Reset            bool   `json:"reset"`   // Anlagenwerte: Zähler getauscht/zurückgesetzt, Grund in note
+		Note             string `json:"note"`
+		Confirm          bool   `json:"confirm"`           // ungewöhnlicher Anstieg bestätigt
+		ConfirmPlausible bool   `json:"confirm_plausible"` // unplausibler Wert bestätigt, Grund in note
 	}
 	if !decode(r, &in) {
 		response.Error(w, 400, "ungültige eingabe")
@@ -351,7 +359,7 @@ func (h *Handler) SaveStep(w http.ResponseWriter, r *http.Request) {
 	ctx, mayReset := h.measureAccess(r)
 	s, err := h.svc.SaveStepWith(ctx, StepSave{TaskID: chi.URLParam(r, "id"), StepRef: chi.URLParam(r, "stepID"),
 		Value: in.Value, Done: in.Done, UserID: uid(r), Version: in.Version,
-		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm, MayReset: mayReset})
+		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm, ConfirmPlausible: in.ConfirmPlausible, MayReset: mayReset})
 	if err != nil {
 		fail(w, err)
 		return

@@ -105,6 +105,8 @@ html.pdh-vv .cw-overlay{bottom:auto;top:var(--pdh-vv-top,0px);height:var(--pdh-v
 .cw-ck-conflict{margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft);font-size:var(--fs-sm)}
 .cw-ck-conflict p{margin:0 0 var(--sp-2);display:flex;gap:var(--sp-2);align-items:flex-start}.cw-ck-conflict p i{color:var(--warn)}
 .cw-ck-conflict div{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.cw-ck-plaus{margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:1px solid var(--err);border-radius:var(--r-m);background:var(--err-soft);color:var(--text);font-size:var(--fs-sm);display:flex;gap:var(--sp-2);align-items:flex-start}.cw-ck-plaus i{color:var(--err)}.cw-ck-plaus.unchecked{border-color:var(--warn);background:var(--warn-soft)}.cw-ck-plaus.unchecked i{color:var(--warn)}
+.cw-ck-in.plaus .form-input{background:var(--err-soft);border-color:var(--err)}
 .cw-ck-state{font-size:12px;font-weight:600}.cw-ck-state.ok{color:var(--green)}.cw-ck-state.bad{color:var(--red)}
 .cw-ck-sum button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 10px;border:0;border-bottom:1px solid var(--border);background:none;color:var(--text);font-size:12.5px;cursor:pointer;font-family:var(--font)}
 .cw-ck-sum button:last-child{border-bottom:0}
@@ -584,7 +586,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   const ckParse = v => { v = String(v || '').trim().replace(',', '.'); if(v === '') return null; const n = Number(v); return isFinite(n) ? n : NaN; };
   const ckHas = v => v !== null && v !== undefined;
   function ckFilled(c){ return c.item_type === 'checkbox' ? !!c.done : String(c.value || '').trim() !== ''; }
-  const ckKey = c => (c.item_type === 'checkbox' ? (c.done ? '1' : '0') : String(c.value || '').trim() + (c.reset ? '|r|' + (c.note || '') : '') + (c.sure ? '|s' : ''));
+  const ckKey = c => (c.item_type === 'checkbox' ? (c.done ? '1' : '0') : String(c.value || '').trim() + (c.reset ? '|r|' + (c.note || '') : '') + (c.sure ? '|s' + (c.reset ? '' : c.note || '') : '') + (c.plaus ? '|p' : ''));
   // Punkt sofort speichern (auch per Karte am Leitstand: gleicher Token-Pfad). Mit dem Stand (version), auf dem
   // die Eingabe beruht: Hat inzwischen jemand anderes einen anderen Wert gespeichert, kommt 409 mit conflict –
   // der Punkt merkt sich den fremden Stand (c.conflict), und es geht erst weiter, wenn die Person entschieden
@@ -592,11 +594,11 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   async function ckSave(c){
     if(c.conflict) return c.conflict.text;
     if(c.saved === ckKey(c)) return '';
-    if(c.ask){ if(c.ask.value === c.value) return c.ask.text; c.ask = null; c.reset = false; c.sure = false; }
+    if(c.ask){ if(c.ask.value === c.value) return c.ask.text; c.ask = null; c.reset = false; c.sure = false; c.plaus = false; }
     try{
       const res = await api('/complete/' + S.type + '/' + S.id + '/steps/' + encodeURIComponent(c.id), {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({value: c.item_type === 'checkbox' ? '' : String(c.value || '').trim(), done: !!c.done, version: c.version == null ? 0 : c.version,
-          reset: !!c.reset, note: c.reset ? (c.note || '') : '', confirm: !!c.sure})});
+          reset: !!c.reset, note: (c.reset || c.sure) ? (c.note || '') : '', confirm: !!c.sure && !c.plaus, confirm_plausible: !!c.sure && !!c.plaus})});
       if(res.status === 409){
         const d = await res.clone().json().catch(() => null);
         if(d && d.conflict && d.data){
@@ -608,7 +610,8 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
         if(d && d.ask){ c.ask = {kind: d.ask, text: d.error || '', value: c.value}; return c.ask.text; }
       }
       const json = await window.pdhMaterial.json(res, matT);
-      c.ask = null; c.reset = false; c.sure = false; c.note = ''; c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
+      c.ask = null; c.reset = false; c.sure = false; c.plaus = false; c.note = ''; c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
+      if(json.data){ c.implausible = !!json.data.implausible; c.plaus_unchecked = !!json.data.plaus_unchecked; c.plaus_text = json.data.plaus_text || ''; }
       if(json.data && json.data.id) c.id = json.data.id; // Vorschau-Kennung → gespeicherte Kennung
       if(json.data && json.data.version != null) c.version = json.data.version;
       return '';
@@ -651,7 +654,12 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       const n = (($('cw-ck-note') || {}).value || '').trim();
       if(!n){ msg('err', {{t "Bitte den Grund eintragen (z. B. Zähler getauscht)."}}); return; }
       c.reset = true; c.note = n;
-    } else c.sure = true;
+    } else if(c.ask.kind === 'implausible'){
+      // Unplausibler Wert: nur mit Grund bestätigen („Wert stimmt“)
+      const n = (($('cw-ck-note') || {}).value || '').trim();
+      if(!n){ msg('err', {{t "Bitte den Grund eintragen, warum der Wert stimmt."}}); return; }
+      c.sure = true; c.plaus = true; c.note = n;
+    } else { c.sure = true; c.note = ''; }
     c.ask = null; c.saved = null;
     const err = await ckSave(c);
     if(!S || !S.ck || S.ck.items[S.ck.idx] !== c) return;
@@ -790,10 +798,13 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
       html += (path ? '<div class="cw-ck-list"><i class="ti ti-list-check"></i>' + esc(path) + '</div>' : '')
         + '<div class="cw-ck-item"><div class="lbl">' + (c.required ? '<span style="color:var(--red)" title="' + {{t "Pflichtpunkt"}} + '">✱</span> ' : '') + esc(c.label) + '</div>'
         + (c.description ? '<div class="desc">' + esc(c.description) + '</div>' : '') + ckSpec(c) + ckPrev(c)
-        + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + ckService(c) + '<div class="cw-ck-in">' + input + '</div>'
+        + (imgs ? '<div class="cw-ck-imgs">' + imgs + '</div>' : '') + ckService(c) + '<div class="cw-ck-in' + (c.implausible ? ' plaus' : '') + '">' + input + '</div>'
+        + (c.implausible ? '<div class="cw-ck-plaus" role="status"><i class="ti ti-alert-circle" aria-hidden="true"></i><span><b>' + {{t "Unplausibel:"}} + '</b> ' + esc(c.plaus_text || '') + '</span></div>' : '')
+        + (c.plaus_unchecked ? '<div class="cw-ck-plaus unchecked" role="status"><i class="ti ti-help-circle" aria-hidden="true"></i><span>' + {{t "Plausibilität nicht prüfbar."}} + '</span></div>' : '')
         + (c.ask ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-circle"></i><span>' + esc(c.ask.text) + '</span></p><div>'
           + (c.ask.kind === 'lower' ? '<input class="form-input" id="cw-ck-note" maxlength="300" placeholder="' + {{t "Grund, z. B. Zähler getauscht"}} + '">' : '')
-          + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkAsk()">' + (c.ask.kind === 'lower' ? {{t "Als Zählertausch speichern"}} : {{t "Trotzdem speichern"}}) + '</button></div></div>' : '')
+          + (c.ask.kind === 'implausible' ? '<input class="form-input" id="cw-ck-note" maxlength="300" placeholder="' + {{t "Grund, warum der Wert stimmt"}} + '" aria-label="' + {{t "Grund, warum der Wert stimmt"}} + '">' : '')
+          + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkAsk()">' + (c.ask.kind === 'lower' ? {{t "Als Zählertausch speichern"}} : c.ask.kind === 'implausible' ? {{t "Wert stimmt – speichern"}} : {{t "Trotzdem speichern"}}) + '</button></div></div>' : '')
         + (c.conflict ? '<div class="cw-ck-conflict" role="alert"><p><i class="ti ti-alert-triangle"></i><span>' + esc(c.conflict.text) + '</span></p><div>'
           + '<button type="button" class="btn btn-small" onclick="cwCkTake()">' + {{t "Übernehmen"}} + '</button>'
           + '<button type="button" class="btn btn-small btn-primary" onclick="cwCkMine()">' + {{t "Meinen Wert speichern"}} + '</button></div></div>' : '')

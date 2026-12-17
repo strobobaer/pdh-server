@@ -296,7 +296,8 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 			}
 			_, err := h.maint.SaveStepWith(maintenance.WithPrevHidden(ctx, h.prevHidden(r)), maintenance.StepSave{TaskID: id, StepRef: stepID, Value: in.Value, Done: in.Done,
 				UserID: uid, Version: in.Version, MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm,
-				MayReset: h.mayResetMeter(r)})
+				PlausMarkOnly: true, // die App kann die Rückfrage „Wert stimmt“ noch nicht: nur kennzeichnen
+				MayReset:      h.mayResetMeter(r)})
 			if errors.Is(err, maintenance.ErrStepNotFound) {
 				return appNotFoundErr{}
 			}
