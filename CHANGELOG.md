@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.234] – 2026-12-17
+
+### Neu
+- Wartungs- und Zeitprotokolle erzeugen ihr Aussehen jetzt aus der freigegebenen Revision des Firmendokuments (Verwaltung › Formulare). Jedes Protokoll merkt sich Dokument und Revision, und das freigegebene PDF trägt eine Prüfsumme.
+- Unter Formulare › Einstellungen lässt sich ein Rückfall einschalten, der Protokolle wieder mit der mitgelieferten Vorlage erzeugt.
 ## [0.82.233] – 2026-12-17
 
 ### Neu

@@ -5091,5 +5091,7 @@
  "Zur Prüfung": "На проверка",
  "Zurückgegeben": "Вратено",
  "verbindlich": "задолжително",
- "Änderungsvermerk": "Белешка за промена"
+ "Änderungsvermerk": "Белешка за промена",
+ "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)": "Креирај записници со испорачаниот образец (резерва)",
+ "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden.": "Вклучете само ако одобрена ревизија прави проблеми. Веќе направените нацрти го задржуваат образецот додека не се создадат повторно."
 }

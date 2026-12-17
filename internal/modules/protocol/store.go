@@ -57,6 +57,8 @@ type Protocol struct {
 	OwnWork, Persons                        []string
 	Entries                                 []Entry // Zeitprotokoll: die Buchungen, im selben Stand gelesen
 	Origin, RuleID                          string
+	DocumentID                              string // Dokument, aus dessen freigegebener Revision die Vorlage stammt (leer = mitgelieferte Vorlage)
+	DocumentRevision                        int
 	CreatedBy, CreatedByName                string
 	CreatedAt, GeneratedAt                  time.Time
 	ReleasedAt                              *time.Time
@@ -91,6 +93,13 @@ func nul(s string) any {
 		return nil
 	}
 	return s
+}
+
+func nullInt(n int) any {
+	if n == 0 {
+		return nil
+	}
+	return n
 }
 
 func strs(s []string) []string {
@@ -147,11 +156,11 @@ func (s Store) Create(ctx context.Context, tx pgx.Tx, p *Protocol, year int) err
 		return err
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO protocols (kind, number, version, title, period_from, period_to, task_id,
-			infrastructure_id, subject_type, subject_id, template, data, partial, dept_groups, own_work, origin, rule_id, created_by)
-		VALUES ($1, $2, $3, $4, $5::date, $6::date, $7::uuid, $8::uuid, $9, $10::uuid, $11::jsonb, $12::jsonb, $13, $14::jsonb, $15::uuid[], $16, $17::uuid, $18::uuid)
+			infrastructure_id, subject_type, subject_id, template, data, partial, dept_groups, own_work, origin, rule_id, created_by, document_id, document_revision)
+		VALUES ($1, $2, $3, $4, $5::date, $6::date, $7::uuid, $8::uuid, $9, $10::uuid, $11::jsonb, $12::jsonb, $13, $14::jsonb, $15::uuid[], $16, $17::uuid, $18::uuid, $19::uuid, $20)
 		RETURNING id::text, created_at, generated_at`,
 		string(p.Kind), p.Number, p.Version, p.Title, dateArg(p.PeriodFrom), dateArg(p.PeriodTo), nul(p.TaskID),
-		nul(p.InfraID), p.SubjectType, nul(p.SubjectID), tpl, data, p.Partial, groups, strs(p.OwnWork), p.Origin, nul(p.RuleID), nul(p.CreatedBy)).
+		nul(p.InfraID), p.SubjectType, nul(p.SubjectID), tpl, data, p.Partial, groups, strs(p.OwnWork), p.Origin, nul(p.RuleID), nul(p.CreatedBy), nul(p.DocumentID), nullInt(p.DocumentRevision)).
 		Scan(&p.ID, &p.CreatedAt, &p.GeneratedAt)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" && strings.HasPrefix(pg.ConstraintName, "protocols_one") {
@@ -220,9 +229,9 @@ func (s Store) UpdateDraft(ctx context.Context, tx pgx.Tx, p *Protocol, generate
 	}
 	tag, err := tx.Exec(ctx, `UPDATE protocols SET title = $2, period_from = $3::date, period_to = $4::date,
 			infrastructure_id = $5::uuid, template = $6::jsonb, data = $7::jsonb, partial = $8, dept_groups = $9::jsonb,
-			own_work = $10::uuid[], generated_at = clock_timestamp(), updated_at = now()
+			own_work = $10::uuid[], document_id = $12::uuid, document_revision = $13, generated_at = clock_timestamp(), updated_at = now()
 		WHERE id = $1::uuid AND state = 'draft' AND generated_at = $11`, p.ID, p.Title, dateArg(p.PeriodFrom), dateArg(p.PeriodTo),
-		nul(p.InfraID), tpl, data, p.Partial, groups, strs(p.OwnWork), generatedAt)
+		nul(p.InfraID), tpl, data, p.Partial, groups, strs(p.OwnWork), generatedAt, nul(p.DocumentID), nullInt(p.DocumentRevision))
 	if err != nil {
 		return err
 	}
@@ -369,7 +378,7 @@ func (s Store) List(ctx context.Context, f Filter) ([]*Protocol, error) {
 // seit generatedAt nicht neu erzeugt wurde – sonst ErrNotDraft.
 func (s Store) Release(ctx context.Context, tx pgx.Tx, id string, generatedAt, at time.Time, by, name string, self bool, pdfName string, pdf []byte) error {
 	tag, err := tx.Exec(ctx, `UPDATE protocols SET state = 'released', released_at = $3, released_by = $4::uuid,
-			released_name = $5, self_released = $6, pdf_name = $7, pdf = $8, updated_at = now()
+			released_name = $5, self_released = $6, pdf_name = $7, pdf = $8, pdf_sha256 = encode(sha256($8::bytea), 'hex'), updated_at = now()
 		WHERE id = $1::uuid AND state = 'draft' AND generated_at = $2`, id, generatedAt, at, nul(by), name, self, pdfName, pdf)
 	if err != nil {
 		return err

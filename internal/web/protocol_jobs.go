@@ -180,11 +180,12 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 	if !h.protoHasPerm(r, p, permFormsCreate) && !protoOwnOnly(p, owner) {
 		return protoRefusal("Die Person, die die Regel angelegt hat, darf diese Zeiten nicht protokollieren. Die Regel ruht.")
 	}
-	tpl, err := h.protoStore().Template(ctx, p.Kind)
+	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind)
 	if err != nil {
 		return err
 	}
-	p.Template, p.CreatedBy, p.Origin, p.RuleID = tpl, owner, "schedule", id
+	p.Template, p.DocumentID, p.DocumentRevision = tpl, docID, docRev
+	p.CreatedBy, p.Origin, p.RuleID = owner, "schedule", id
 	if h.protoPaused() {
 		return nil
 	}

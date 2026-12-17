@@ -75,6 +75,7 @@ type docDetailData struct {
 type docSettingsData struct {
 	BaseData
 	Pattern, Example, Msg, Err string
+	Fallback                   bool
 }
 
 func docStateLabel(s string) (label, class string) {
@@ -479,7 +480,16 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 		} else {
 			d.Msg = tr(d.Lang, "Gespeichert. Das Muster gilt für neue Dokumente.")
 		}
+		fb := "0"
+		if r.FormValue("rueckfall") == "1" {
+			fb = "1"
+		}
+		if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallback, fb); err != nil {
+			d.Err = h.docMsg(r, err)
+		}
 	}
+	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
 	d.Pattern = document.NumberPattern(r.Context(), h.db)
 	d.Example, _ = document.FormatNumber(d.Pattern, 1)
 	h.render(w, "document_settings", d)

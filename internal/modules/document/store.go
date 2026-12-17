@@ -332,3 +332,26 @@ func (s Store) Uses(ctx context.Context, q Q, docID string, limit int) ([]Use, [
 	}
 	return out, at, rows.Err()
 }
+
+// Effective liefert das Firmenstandard-Dokument einer Art mit seiner freigegebenen Revision
+// (die Vorlage, die gilt, wenn nichts anderes gewählt ist). ErrNoRelease, wenn es keines gibt.
+func (s Store) Effective(ctx context.Context, q Q, kind Kind) (*Document, *Revision, error) {
+	var id string
+	err := q.QueryRow(ctx, `SELECT d.id::text FROM documents d WHERE d.kind = $1 AND d.scope = 'company' AND d.is_default
+		AND d.current_revision_id IS NOT NULL ORDER BY d.doc_number LIMIT 1`, string(kind)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, ErrNoRelease
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	d, err := s.Get(ctx, q, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	rev, err := s.Revision(ctx, q, id, d.CurrentRev)
+	if err != nil {
+		return nil, nil, err
+	}
+	return d, rev, nil
+}
