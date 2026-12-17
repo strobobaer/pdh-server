@@ -447,7 +447,7 @@ func TestProtocolShaBackfillAndFrozen(t *testing.T) {
 
 func TestMigrationsTwice(t *testing.T) {
 	s, ctx := testStore(t)
-	for _, f := range []string{"393_documents", "394_forms_permissions", "395_documents_hardening"} {
+	for _, f := range []string{"396_documents", "397_forms_permissions", "398_documents_hardening"} {
 		b, err := os.ReadFile("../../../migrations/" + f + ".up.sql")
 		if err != nil {
 			t.Fatal(err)

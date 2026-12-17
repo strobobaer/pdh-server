@@ -1,6 +1,6 @@
 //go:build integration
 
-// Rechte „Formulare“ aus den Protokoll-Rechten (Migration 394) und die Wirkung der Regeln im Web.
+// Rechte „Formulare“ aus den Protokoll-Rechten (Migration 397) und die Wirkung der Regeln im Web.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run Forms ./internal/web/
 package web
 
@@ -33,7 +33,7 @@ func formsPool(t *testing.T) *pgxpool.Pool {
 }
 
 // Jede Rolle, die früher ein Protokoll-Recht hatte, hat das entsprechende Formulare-Recht
-// mindestens in derselben Abteilung (Rechte-Migration 394); der Bildschirmschoner bleibt unberührt.
+// mindestens in derselben Abteilung (Rechte-Migration 397); der Bildschirmschoner bleibt unberührt.
 func TestFormsRolesMigrated(t *testing.T) {
 	pool := formsPool(t)
 	ctx := context.Background()
@@ -98,7 +98,7 @@ func TestFormsAdminHasAllEverywhere(t *testing.T) {
 	}
 }
 
-// Einzelrechte und Verbote werden mit abgebildet (Migration 394, nochmals gegen frische Testbenutzer ausgeführt):
+// Einzelrechte und Verbote werden mit abgebildet (Migration 397, nochmals gegen frische Testbenutzer ausgeführt):
 // Verbote bleiben Verbote, ein Verbot von protocols.send gilt für forms.release.
 func TestFormsIndividualRightsMigrated(t *testing.T) {
 	e := newProtoEnv(t)
@@ -113,7 +113,7 @@ func TestFormsIndividualRightsMigrated(t *testing.T) {
 	set(deny, "protocols.send", false)
 	set(mixed, "protocols.create", false)
 	set(mixed, "protocols.send", true)
-	raw, err := os.ReadFile(e.cwd + "/../../migrations/394_forms_permissions.up.sql")
+	raw, err := os.ReadFile(e.cwd + "/../../migrations/397_forms_permissions.up.sql")
 	e.must(err)
 	_, err = e.h.db.Exec(e.ctx, string(raw))
 	e.must(err)
