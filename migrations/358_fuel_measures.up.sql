@@ -5,6 +5,14 @@
 -- vorhandenes Feld gleichen Namens bleibt unverändert, ebenso seine Messangaben.
 -- Entwurf docs/superpowers/specs/2026-12-16-messwert-import-design.md (Fuhrpark).
 
+-- Neue Zyklusart „event“ (nur bei Ereignis, z. B. Tanken): wird in der Wartung nie abgefragt.
+ALTER TABLE field_measures DROP CONSTRAINT IF EXISTS field_measures_cycle_type_check;
+ALTER TABLE field_measures ADD CONSTRAINT field_measures_cycle_type_check
+    CHECK (cycle_type IN ('each', 'time', 'counter', 'event'));
+ALTER TABLE infra_measures DROP CONSTRAINT IF EXISTS infra_measures_cycle_type_check;
+ALTER TABLE infra_measures ADD CONSTRAINT infra_measures_cycle_type_check
+    CHECK (cycle_type IN ('each', 'time', 'counter', 'event'));
+
 DO $$
 DECLARE sid uuid; fid uuid; r record;
 BEGIN
@@ -26,8 +34,8 @@ BEGIN
             INSERT INTO field_defs (id, field_set_id, name, field_type, unit, sort_order)
             VALUES (pdh_uuid_v7(), sid, r.name, 'number', r.unit, r.ord) RETURNING id INTO fid;
             -- Messangaben nur für das neu angelegte Feld: ein Feld der Firma bleibt, wie es ist.
-            INSERT INTO field_measures (field_id, kind, max_rise_per_day)
-            VALUES (fid, r.kind, r.rise)
+            INSERT INTO field_measures (field_id, kind, max_rise_per_day, cycle_type)
+            VALUES (fid, r.kind, r.rise, 'event')
             ON CONFLICT (field_id) DO NOTHING;
         END IF;
     END LOOP;

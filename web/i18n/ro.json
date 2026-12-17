@@ -4911,5 +4911,8 @@
  "Nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.": "Doar cu dreptul „Interfață: implicite pentru firmă și roluri” peste tot.",
  "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet, Änderungen verworfen.": "Fereastra este mai îngustă de 1024 de pixeli – aranjarea s-a încheiat, modificările au fost renunțate.",
  "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet.": "Fereastra este mai îngustă de 1024 de pixeli – aranjarea s-a încheiat.",
- "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "Aceasta este aranjarea de bază – nu este nevoie de o setare implicită a firmei."
+ "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "Aceasta este aranjarea de bază – nu este nevoie de o setare implicită a firmei.",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Valoarea se introduce doar la un eveniment (de ex. alimentare, fișier, introducere manuală) și nu se cere niciodată la întreținere.",
+ "nur bei Ereignis (nicht in der Wartung)": "doar la eveniment (nu la întreținere)",
+ "Erst das Anordnen der Seite speichern oder verwerfen.": "Salvează sau renunță mai întâi la aranjarea paginii."
 }

@@ -26,8 +26,8 @@ func newFuelEnv(t *testing.T) *fuelEnv {
 	f := &fuelEnv{readEnv: e}
 	f.km = e.id(`INSERT INTO field_defs (field_set_id, name, field_type, unit) VALUES ($1::uuid, 'Kilometerstand', 'number', 'km') RETURNING id::text`, e.set)
 	f.tank = e.id(`INSERT INTO field_defs (field_set_id, name, field_type, unit) VALUES ($1::uuid, 'Tankmenge', 'number', 'l') RETURNING id::text`, e.set)
-	e.exec(`INSERT INTO field_measures (field_id, kind, max_rise_per_day) VALUES ($1::uuid, 'counter', 2000)`, f.km)
-	e.exec(`INSERT INTO field_measures (field_id, kind) VALUES ($1::uuid, 'consumption')`, f.tank)
+	e.exec(`INSERT INTO field_measures (field_id, kind, max_rise_per_day, cycle_type) VALUES ($1::uuid, 'counter', 2000, 'event')`, f.km)
+	e.exec(`INSERT INTO field_measures (field_id, kind, cycle_type) VALUES ($1::uuid, 'consumption', 'event')`, f.tank)
 	f.actor = e.person("fa", "infrastructure.view@"+e.dA, "infrastructure.readings@"+e.dA)
 	e.inRepoRoot()
 	return f
@@ -94,19 +94,29 @@ func TestFuelRollsBackWhenOneValueFails(t *testing.T) {
 		t.Fatalf("Tausch ohne Grund: %s", r.Body)
 	}
 	// Mit Grund: alles gespeichert, Zähler als getauscht gekennzeichnet
-	r = f.post(f.actor, url.Values{"liters": {"40"}, "km": {"900"}, "reset_km": {"1"}, "note": {"Tacho getauscht"}})
+	r = f.post(f.actor, url.Values{"liters": {"40"}, "km": {"900"}, "reset_km": {"1"}, "reset_note_km": {"Tacho getauscht"}, "note": {"Tankstelle Nord"}})
 	if !strings.Contains(r.Body, "Tankung gespeichert") || f.n(f.tank) != 1 || f.n(f.km) != 2 {
 		t.Fatalf("mit Grund: %s", r.Body)
 	}
 	if n := f.count(`SELECT COUNT(*) FROM asset_readings WHERE field_id = $1::uuid AND meter_reset`, f.km); n != 1 {
 		t.Errorf("Tausch nicht vermerkt: %d", n)
 	}
+	// K4: der Grund des Tauschs hängt nur am getauschten Zähler, die Tankmenge trägt den Vermerk der Tankung
+	if n := f.count(`SELECT COUNT(*) FROM asset_readings WHERE field_id = $1::uuid AND meter_reset AND note = 'Tacho getauscht'`, f.km); n != 1 {
+		t.Errorf("Grund am Zähler: %d", n)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM asset_readings WHERE field_id = $1::uuid AND note = 'Tankstelle Nord'`, f.tank); n != 1 {
+		t.Errorf("Vermerk an der Tankmenge: %d", n)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM asset_readings WHERE field_id = $1::uuid AND note = 'Tacho getauscht'`, f.tank); n != 0 {
+		t.Errorf("Grund des Tauschs an der Tankmenge: %d", n)
+	}
 	// Ungewöhnlich hoher Anstieg: Rückfrage „Trotzdem speichern“, nichts gespeichert
 	r = f.post(f.actor, url.Values{"liters": {"40"}, "km": {"900000"}})
-	if !strings.Contains(r.Body, "ungewöhnlich hoch") || !strings.Contains(r.Body, `name="confirm"`) || f.n(f.tank) != 1 {
+	if !strings.Contains(r.Body, "ungewöhnlich hoch") || !strings.Contains(r.Body, `name="confirm_km"`) || f.n(f.tank) != 1 {
 		t.Fatalf("Anstieg: %s", r.Body)
 	}
-	r = f.post(f.actor, url.Values{"liters": {"40"}, "km": {"900000"}, "confirm": {"1"}})
+	r = f.post(f.actor, url.Values{"liters": {"40"}, "km": {"900000"}, "confirm_km": {"1"}})
 	if !strings.Contains(r.Body, "Tankung gespeichert") || f.n(f.tank) != 2 {
 		t.Fatalf("bestätigt: %s", r.Body)
 	}
@@ -172,6 +182,96 @@ func TestFuelRightsAndAssetWithoutTank(t *testing.T) {
 	}
 }
 
+// K1: Zählertausch zwischen zwei Tankungen ergibt keinen falschen Verbrauch.
+func TestFuelNoRateAcrossMeterReset(t *testing.T) {
+	f := newFuelEnv(t)
+	f.post(f.actor, url.Values{"liters": {"40"}, "km": {"100000"}, "at": {at(-72 * time.Hour)}})
+	r := f.post(f.actor, url.Values{"liters": {"40"}, "km": {"50"}, "reset_km": {"1"}, "reset_note_km": {"Tacho getauscht"}, "at": {at(-48 * time.Hour)}})
+	if !strings.Contains(r.Body, "Tankung gespeichert") || strings.Contains(r.Body, "l/100 km") {
+		t.Fatalf("nach dem Tausch kein Verbrauch: %s", r.Body)
+	}
+	r = f.post(f.actor, url.Values{"liters": {"45"}, "km": {"600"}, "at": {at(-24 * time.Hour)}})
+	if !strings.Contains(r.Body, "8,2 l/100 km") {
+		t.Fatalf("nächste Tankung rechnet wieder: %s", r.Body)
+	}
+}
+
+// K2: Der Verbrauch hängt nicht an den letzten 500 Einträgen eines Zählers.
+func TestFuelRateWithManyCounterEntries(t *testing.T) {
+	f := newFuelEnv(t)
+	f.post(f.actor, url.Values{"liters": {"50"}, "km": {"1000"}, "at": {at(-200 * time.Hour)}})
+	f.post(f.actor, url.Values{"liters": {"60"}, "km": {"1500"}, "at": {at(-100 * time.Hour)}})
+	f.exec(`INSERT INTO asset_readings (infrastructure_id, field_id, value, value_num, measured_at, source)
+		SELECT $1::uuid, $2::uuid, g::text, g, now() - interval '90 hours' + (g || ' seconds')::interval, 'manual' FROM generate_series(1501, 2100) g`, f.asset, f.km)
+	r := f.post(f.actor, url.Values{"liters": {"50"}, "km": {"2500"}, "at": {at(-10 * time.Hour)}})
+	if !strings.Contains(r.Body, "5 l/100 km") { // 50 l auf 1000 km
+		t.Fatalf("Verbrauch fehlt bei vielen Zählerständen: %s", r.Body)
+	}
+}
+
+// K3: Die Bestätigung gilt nur für den Zähler, der gefragt hat.
+func TestFuelConfirmIsPerCounter(t *testing.T) {
+	f := newFuelEnv(t)
+	f.must(f.write(f.km, "1000", time.Now().Add(-72*time.Hour)))
+	f.must(f.write(f.hours, "100", time.Now().Add(-72*time.Hour)))
+	both := url.Values{"liters": {"40"}, "km": {"900000"}, "hours": {"90000"}}
+	r := f.post(f.actor, both)
+	if !strings.Contains(r.Body, `name="confirm_km"`) || f.n(f.tank) != 0 {
+		t.Fatalf("erst Kilometer fragen: %s", r.Body)
+	}
+	both.Set("confirm_km", "1")
+	r = f.post(f.actor, both)
+	if !strings.Contains(r.Body, `name="confirm_hours"`) || !strings.Contains(r.Body, `name="confirm_km"`) || f.n(f.tank) != 0 {
+		t.Fatalf("Betriebsstunden fragen noch einmal: %s", r.Body)
+	}
+	both.Set("confirm_hours", "1")
+	if r = f.post(f.actor, both); !strings.Contains(r.Body, "Tankung gespeichert") || f.n(f.tank) != 1 {
+		t.Fatalf("beide bestätigt: %s", r.Body)
+	}
+}
+
+// W2: Ein Füllstand „Tankmenge“ der Art Messwert bekommt keinen Tanken-Knopf; K5: Zeit auf die Minute,
+// an der Tankmenge kein allgemeines Eintragsformular.
+func TestFuelKindAndCardForm(t *testing.T) {
+	f := newFuelEnv(t)
+	path := "/infrastructure/" + f.asset + "/readings"
+	w := f.serve("/infrastructure/{id}/readings", f.h.InfraReadingsWeb, f.req("GET", path, f.actor, nil))
+	if !strings.Contains(w.Body.String(), "Tankung speichern") || !strings.Contains(w.Body.String(), "Tankungen trägst du über") {
+		t.Fatal("Tanken-Formular oder Hinweis fehlt")
+	}
+	if strings.Contains(w.Body.String(), `name="field" value="`+f.tank+`"`) {
+		t.Error("allgemeines Formular „Wert eintragen“ an der Tankmenge")
+	}
+	if !strings.Contains(w.Body.String(), "Wird in der Wartung nicht abgefragt") {
+		t.Error("Hinweis zur Zyklusart fehlt")
+	}
+	f.exec(`UPDATE field_measures SET kind = 'measure' WHERE field_id = $1::uuid`, f.tank)
+	w = f.serve("/infrastructure/{id}/readings", f.h.InfraReadingsWeb, f.req("GET", path, f.actor, nil))
+	if strings.Contains(w.Body.String(), "Tankung speichern") {
+		t.Error("Füllstand „Tankmenge“ der Art Messwert wird tankbar")
+	}
+	if r := f.post(f.actor, url.Values{"liters": {"10"}}); !strings.Contains(r.Body, "keine Messgröße") || f.n(f.tank) != 0 {
+		t.Errorf("Tanken am Füllstand: %s", r.Body)
+	}
+	f.exec(`UPDATE field_measures SET kind = 'consumption' WHERE field_id = $1::uuid`, f.tank)
+	if r := f.post(f.actor, url.Values{"liters": {"10"}}); !strings.Contains(r.Body, "Tankung gespeichert") {
+		t.Fatalf("Tankung: %s", r.Body)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM asset_readings WHERE infrastructure_id = $1::uuid AND field_id = $2::uuid AND date_trunc('minute', measured_at) = measured_at`, f.asset, f.tank); n != 1 {
+		t.Errorf("Zeitpunkt nicht auf die Minute gekürzt: %d", n)
+	}
+}
+
+// W1: Die Zyklusart „event“ ist erlaubt, andere Werte nicht.
+func TestFuelEventCycleConstraint(t *testing.T) {
+	f := newFuelEnv(t)
+	f.exec(`UPDATE field_measures SET cycle_type = 'event' WHERE field_id = $1::uuid`, f.tank)
+	f.exec(`INSERT INTO infra_measures (infrastructure_id, field_id, cycle_type) VALUES ($1::uuid, $2::uuid, 'event')`, f.asset, f.km)
+	if _, err := f.pool.Exec(f.ctx, `UPDATE field_measures SET cycle_type = 'sonst' WHERE field_id = $1::uuid`, f.tank); err == nil {
+		t.Error("unbekannte Zyklusart angenommen")
+	}
+}
+
 // Migration 358: die drei Messgrößen im Feldsatz „Fahrzeug“ (den 266 anlegt).
 func TestFuelMigrationMeasures(t *testing.T) {
 	f := newFuelEnv(t)
@@ -182,12 +282,12 @@ func TestFuelMigrationMeasures(t *testing.T) {
 		unit, kind string
 	}{"Kilometerstand": {"km", "counter"}, "Betriebsstunden": {"h", "counter"}, "Tankmenge": {"l", "consumption"}}
 	for name, w := range want {
-		var unit, kind string
-		err := f.pool.QueryRow(f.ctx, `SELECT d.unit, m.kind FROM field_sets s JOIN field_defs d ON d.field_set_id = s.id
+		var unit, kind, cycle string
+		err := f.pool.QueryRow(f.ctx, `SELECT d.unit, m.kind, m.cycle_type FROM field_sets s JOIN field_defs d ON d.field_set_id = s.id
 			JOIN field_measures m ON m.field_id = d.id WHERE s.module = 'infrastructure' AND s.active AND lower(s.name) = 'fahrzeug'
-			AND d.name = $1 AND d.field_type = 'number' LIMIT 1`, name).Scan(&unit, &kind)
-		if err != nil || unit != w.unit || kind != w.kind {
-			t.Errorf("%s: %q %q %v", name, unit, kind, err)
+			AND d.name = $1 AND d.field_type = 'number' LIMIT 1`, name).Scan(&unit, &kind, &cycle)
+		if err != nil || unit != w.unit || kind != w.kind || cycle != "event" {
+			t.Errorf("%s: %q %q %q %v", name, unit, kind, cycle, err)
 		}
 	}
 }

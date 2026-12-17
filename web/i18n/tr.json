@@ -4911,5 +4911,8 @@
  "Nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.": "Yalnızca her yerde „Arayüz: firma ve roller için varsayılanlar“ hakkıyla.",
  "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet, Änderungen verworfen.": "Pencere 1024 pikselden dar – düzenleme bitti, değişiklikler atıldı.",
  "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet.": "Pencere 1024 pikselden dar – düzenleme bitti.",
- "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "Bu temel düzen – bunun için firma varsayılanı gerekmez."
+ "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "Bu temel düzen – bunun için firma varsayılanı gerekmez.",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Değer yalnızca bir olayda girilir (ör. yakıt alma, dosya, elle giriş) ve bakımda hiç sorulmaz.",
+ "nur bei Ereignis (nicht in der Wartung)": "yalnızca olayda (bakımda değil)",
+ "Erst das Anordnen der Seite speichern oder verwerfen.": "Önce sayfa düzenini kaydet veya at."
 }

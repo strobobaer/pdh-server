@@ -4911,5 +4911,8 @@
  "Nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.": "Само со правото „Интерфејс: основни за фирма и улоги“ насекаде.",
  "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet, Änderungen verworfen.": "Прозорецот е потесен од 1024 пиксели – распоредувањето е завршено, промените се отфрлени.",
  "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet.": "Прозорецот е потесен од 1024 пиксели – распоредувањето е завршено.",
- "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "Ова е основниот распоред – за него не е потребно стандардно поставување на фирмата."
+ "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "Ова е основниот распоред – за него не е потребно стандардно поставување на фирмата.",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Вредноста се внесува само при настан (на пр. точење гориво, датотека, рачен внес) и никогаш не се бара при одржување.",
+ "nur bei Ereignis (nicht in der Wartung)": "само при настан (не при одржување)",
+ "Erst das Anordnen der Seite speichern oder verwerfen.": "Прво зачувај или отфрли го распоредот на страницата."
 }

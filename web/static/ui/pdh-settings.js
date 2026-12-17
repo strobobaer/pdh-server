@@ -210,9 +210,17 @@
     status('warn', sub(T('Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.'), [rest.map(title).join(', ')]));
   }
 
+  // Während die Seite angeordnet wird (pdh-raster.js, html.pdh-raster-edit), ruht die Bearbeitung der
+  // Einstellungen: Speichern und Verwerfen des Abschnitts wirken dann nicht, die Statusleiste sagt warum.
+  function arranging() {
+    if (!document.documentElement.classList.contains('pdh-raster-edit')) return false;
+    status('warn', T('Erst das Anordnen der Seite speichern oder verwerfen.'));
+    return true;
+  }
   window.pdhSettings = {
-    save: function () { return doSave(); },
+    save: function () { return arranging() ? false : doSave(); },
     reset: function () {
+      if (arranging()) return;
       if (window.pdhEdit) window.pdhEdit.cancel();
       doDiscard();
       begin();

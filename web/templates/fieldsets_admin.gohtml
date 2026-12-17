@@ -103,7 +103,8 @@ details.fa-edit summary{cursor:pointer;font-size:12px;color:var(--accent);list-s
           <div class="form-group"><label class="form-label">{{t "Zyklus"}}</label><select name="cycle_type" class="form-input">
             <option value="each" {{if eq $fm.CycleType "each"}}selected{{end}}>{{t "bei jeder Wartung"}}</option>
             <option value="time" {{if eq $fm.CycleType "time"}}selected{{end}}>{{t "Zeitintervall"}}</option>
-            <option value="counter" {{if eq $fm.CycleType "counter"}}selected{{end}}>{{t "nach Zähler"}}</option></select></div>
+            <option value="counter" {{if eq $fm.CycleType "counter"}}selected{{end}}>{{t "nach Zähler"}}</option>
+            <option value="event" {{if eq $fm.CycleType "event"}}selected{{end}} title="{{t "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt."}}">{{t "nur bei Ereignis (nicht in der Wartung)"}}</option></select></div>
           <div class="form-group" style="width:90px"><label class="form-label">{{t "Alle"}}</label><input name="cycle_count" class="form-input" inputmode="decimal" value="{{$fm.CycleCount}}"></div>
           <div class="form-group"><label class="form-label">{{t "Einheit (bei Zeit)"}}</label><select name="cycle_unit" class="form-input">
             <option value="day" {{if eq $fm.CycleUnit "day"}}selected{{end}}>{{t "Tage"}}</option><option value="week" {{if eq $fm.CycleUnit "week"}}selected{{end}}>{{t "Wochen"}}</option>

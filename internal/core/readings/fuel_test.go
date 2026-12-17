@@ -1,6 +1,7 @@
 package readings
 
 import (
+	"context"
 	"math"
 	"testing"
 	"time"
@@ -75,10 +76,10 @@ func TestFuelRatesHours(t *testing.T) {
 
 func TestFuelOf(t *testing.T) {
 	cfgs := []Config{
-		{Name: "tankmenge", FieldType: "number", Active: true},
-		{Name: "Kilometerstand", FieldType: "number", Active: true},
-		{Name: "Betriebsstunden", FieldType: "number", Active: false}, // abgeschaltet
-		{Name: "Druck", FieldType: "number", Active: true},
+		{Name: "tankmenge", FieldType: "number", Active: true, Kind: KindConsumption},
+		{Name: "Kilometerstand", FieldType: "number", Active: true, Kind: KindCounter},
+		{Name: "Betriebsstunden", FieldType: "number", Active: false, Kind: KindCounter}, // abgeschaltet
+		{Name: "Druck", FieldType: "number", Active: true, Kind: KindMeasure},
 	}
 	s := FuelOf(cfgs)
 	if !s.Tankable() || s.Km == nil || s.Hours != nil {
@@ -86,5 +87,83 @@ func TestFuelOf(t *testing.T) {
 	}
 	if FuelOf(nil).Tankable() {
 		t.Error("ohne Messgrößen nicht tankbar")
+	}
+}
+
+func TestFuelOfChecksKind(t *testing.T) {
+	// Ein Füllstand „Tankmenge“ (Art Messwert) wird nie zum Tanken; ein „Kilometerstand“ als Messwert zählt nicht.
+	s := FuelOf([]Config{
+		{Name: "Tankmenge", FieldType: "number", Active: true, Kind: KindMeasure},
+		{Name: "Kilometerstand", FieldType: "number", Active: true, Kind: KindCounter},
+	})
+	if s.Tankable() {
+		t.Error("Tankmenge der Art Messwert darf nicht tankbar machen")
+	}
+	s = FuelOf([]Config{
+		{Name: "Tankmenge", FieldType: "number", Active: true, Kind: KindConsumption},
+		{Name: "Kilometerstand", FieldType: "number", Active: true, Kind: KindMeasure},
+	})
+	if !s.Tankable() || s.Km != nil {
+		t.Errorf("Kilometerstand als Messwert darf nicht zählen: %+v", s)
+	}
+}
+
+func TestFuelOfSameNameDeterministic(t *testing.T) {
+	cfgs := []Config{
+		{FieldID: "9", SetName: "Anderer", Name: "Kilometerstand", FieldType: "number", Active: true, Kind: KindCounter},
+		{FieldID: "5", SetName: "Fahrzeug", Name: "Kilometerstand", FieldType: "number", Active: true, Kind: KindCounter},
+		{FieldID: "7", SetName: "Fahrzeug", Name: "Tankmenge", FieldType: "number", Active: true, Kind: KindConsumption},
+		{FieldID: "3", SetName: "Anderer", Name: "Kilometerstand", FieldType: "number", Active: true, Kind: KindCounter},
+	}
+	for i := 0; i < 2; i++ {
+		s := FuelOf(cfgs)
+		if s.Km == nil || s.Km.FieldID != "5" {
+			t.Fatalf("Kilometerstand muss aus dem Feldsatz der Tankmenge kommen: %+v", s.Km)
+		}
+		cfgs[0], cfgs[3] = cfgs[3], cfgs[0] // Reihenfolge ändern: gleiches Ergebnis
+	}
+	s := FuelOf([]Config{
+		{FieldID: "9", SetName: "B", Name: "Kilometerstand", FieldType: "number", Active: true, Kind: KindCounter},
+		{FieldID: "3", SetName: "A", Name: "Kilometerstand", FieldType: "number", Active: true, Kind: KindCounter},
+		{FieldID: "7", SetName: "C", Name: "Tankmenge", FieldType: "number", Active: true, Kind: KindConsumption},
+	})
+	if s.Km == nil || s.Km.FieldID != "3" {
+		t.Errorf("sonst die kleinste Kennung: %+v", s.Km)
+	}
+}
+
+func TestDueEventCycle(t *testing.T) {
+	now := time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC)
+	for _, kind := range []string{KindConsumption, KindCounter, KindMeasure} {
+		ev, err := Due(context.Background(), nil, Config{Kind: kind, CycleType: CycleEvent}, nil, now)
+		if err != nil || ev {
+			t.Errorf("%s: „nur bei Ereignis“ ist nie fällig (%v %v)", kind, ev, err)
+		}
+		each, err := Due(context.Background(), nil, Config{Kind: kind, CycleType: CycleEach}, nil, now)
+		if err != nil || !each {
+			t.Errorf("%s: „bei jeder Wartung“ ist ohne Wert fällig (%v %v)", kind, each, err)
+		}
+		each, _ = Due(context.Background(), nil, Config{Kind: kind, CycleType: CycleEach}, &Reading{MeasuredAt: now}, now)
+		if !each {
+			t.Errorf("%s: „bei jeder Wartung“ bleibt fällig", kind)
+		}
+	}
+}
+
+func TestFuelRatesResetAndShortDistance(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	got := FuelRates([]FuelPoint{
+		{Key: "a", At: t0, Liters: 50, Km: f(100000), Hours: f(10)},
+		{Key: "b", At: t0.Add(24 * time.Hour), Liters: 50, Km: f(500), KmReset: true, Hours: f(10.05)}, // Zählertausch; 0,05 h zu kurz
+	})
+	if _, ok := got["b"]; ok {
+		t.Errorf("Zählertausch und zu kurze Strecke dürfen keinen Verbrauch ergeben: %+v", got["b"])
+	}
+	got = FuelRates([]FuelPoint{
+		{Key: "a", At: t0, Liters: 5, Km: f(1000)},
+		{Key: "b", At: t0.Add(time.Hour), Liters: 5, Km: f(1000.5)}, // unter 1 km
+	})
+	if _, ok := got["b"]; ok {
+		t.Error("unter 1 km kein Verbrauch")
 	}
 }

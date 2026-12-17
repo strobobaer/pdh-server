@@ -4911,5 +4911,8 @@
  "Nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall.": "Only with the right “Interface: defaults for company and roles” everywhere.",
  "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet, Änderungen verworfen.": "The window is narrower than 1024 pixels – arranging ended, changes discarded.",
  "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet.": "The window is narrower than 1024 pixels – arranging ended.",
- "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "This is the basic layout – no company default is needed for it."
+ "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.": "This is the basic layout – no company default is needed for it.",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "The value is only entered on an event (e.g. refuelling, file, manual entry) and never asked for in maintenance.",
+ "nur bei Ereignis (nicht in der Wartung)": "only on an event (not in maintenance)",
+ "Erst das Anordnen der Seite speichern oder verwerfen.": "Save or discard the page arrangement first."
 }
