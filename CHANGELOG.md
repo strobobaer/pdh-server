@@ -13,14 +13,16 @@ im Kapitel „Versionen & Updates“ an.
 ## [0.82.233] – 2026-12-17
 
 ### Neu
-- Terminal zum Linux-Host: Unter Dienste › Terminal öffnest du im Browser eine echte Shell auf dem Server, an dem du angemeldet bist – als Dienstbenutzer des PDH, `sudo` wirkt wie am Server eingerichtet. Eine Sitzung je Person, höchstens vier je Server, Schluss nach 15 Minuten ohne Eingabe oder nach 8 Stunden.
-- In der Karte „Zusatzdienste und Updates“ setzt „Im Terminal öffnen“ den Befehl eines Schritts ins Terminal ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.
-- Unter „Letzte Sitzungen“ steht, wer wann eine Shell hatte, wie lange, von welcher Adresse und warum sie endete; Eingaben speichert das PDH nie.
+- Terminal zum Linux-Host: Unter Dienste › Terminal öffnest du im Browser eine echte Shell auf dem Server, an dem du angemeldet bist – als Dienstbenutzer des PDH, `sudo` wirkt wie am Server eingerichtet. Eine Sitzung je Person, höchstens vier je Server, Schluss nach 15 Minuten ohne Eingabe oder nach 8 Stunden; mit der Shell endet alles, was darin läuft.
+- In der Karte „Zusatzdienste und Updates“ bringt „Im Terminal öffnen“ den Befehl eines Schritts ins Terminal; erst „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.
+- Unter „Letzte Sitzungen“ steht, wer wann eine Shell hatte, wie lange, von welcher Adresse und warum sie endete; Eingaben und Befehlsverlauf speichert das PDH nie.
 
 ### Sicherheit
-- Neues Recht „Terminal zum Linux-Host öffnen“: gilt nur überall, nach dem Update nur bei der Rolle Administrator und ausdrücklich nicht im Bereichsadministrator „Dienste“ enthalten.
-- Das Terminal verlangt eine eigene, volle Anmeldung und bei einer Anmeldung, die älter als 10 Minuten ist, das Kennwort; es öffnet nur im Firmennetz, im Tailnet oder über https und nie am Spiegelserver, während einer Wartung, am Terminal-Systembenutzer oder im Leitstand.
-- Abmelden, ein entzogenes Recht oder eine gesperrte Person beenden eine offene Shell innerhalb weniger Sekunden.
+- Neues Recht „Terminal zum Linux-Host öffnen“: entspricht root auf dem Server (auch ohne `sudo`), gilt nur überall, nach dem Update nur bei der Rolle Administrator und ausdrücklich nicht im Bereichsadministrator „Dienste“ enthalten.
+- Das Terminal verlangt eine eigene, volle Anmeldung und bei jedem Öffnen das Kennwort, bei „Nur SSO“ eine neue Anmeldung beim SSO-Anbieter; es öffnet nur im Firmennetz, im Tailnet oder über https, nur aus der eigenen PDH-Seite und nie am Spiegelserver, während einer Wartung, am Terminal-Systembenutzer oder im Leitstand.
+- Abmelden, ein entzogenes Recht, eine gesperrte Person, eine Wartung oder der Wechsel zum Spiegelserver beenden eine offene Shell spätestens nach etwa einer halben Minute; jedes Öffnen steht mit Namen auch im Protokoll des Update-Agenten am Server.
+- Die Einmal-Kennung zum Verbinden steht nie lesbar im Anfrage-Protokoll.
+- Öffentliche Seiten von n8n (Webhooks, Formulare) laufen abgeschottet und können weder Cookies noch die Anmeldung des PDH nutzen.
 
 ## [0.82.232] – 2026-12-17
 

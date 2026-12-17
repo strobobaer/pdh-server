@@ -18,7 +18,9 @@ Dritte, Aufzeichnen der getippten Befehle.
 ## 2. Was das bedeutet (Sicherheit)
 
 Eine Shell mit freier Eingabe ist gleichwertig mit einer SSH-Anmeldung als `michael`.
-Mit `sudo` reicht sie bis root. Wer das Recht hat, kann Daten, `.env` und Datenbank
+**Das Recht entspricht root auf diesem Server, unabhängig von sudo** (Nachtrag nach der
+Sicherheitsprüfung): Der Dienstbenutzer liest `.env` samt Schlüssel des Update-Agenten,
+und der Agent läuft als root. Wer das Recht hat, kann Daten, `.env` und Datenbank
 des Servers lesen und löschen. Das Recht kennt deshalb **keine Abteilungsebene**.
 Es gibt nur „überall“.
 
@@ -27,15 +29,16 @@ Schutzmaßnahmen, jede einzeln getestet:
 | Maßnahme | Wirkung |
 |---|---|
 | Eigenes Recht `services.terminal`, nur überall | Niemand bekommt es still. Per Migration nur die Rolle Administrator. |
-| Kennwort-Bestätigung (frische Sitzung ≤ 10 min, wie `sso_reauth.go`) | Ein offener, unbeaufsichtigter Browser öffnet keine Shell. |
+| Kennwort bei **jedem** Öffnen (Bremse wie bei der Anmeldung); bei „Nur SSO“ eine SSO-Neuanmeldung mit `prompt=login`, `max_age=0` über die vorhandene Bindung, einmal gültig (Nachtrag: keine Abkürzung über eine frische Sitzung) | Ein offener, unbeaufsichtigter Browser öffnet keine Shell. |
 | Shell läuft als `michael`, nicht als root | `sudo` fragt, wo es heute fragt (202: Kennwort; Testverbund: ohne). Die vorhandenen Sperren bleiben. |
 | Shell startet der **Update-Agent**, nicht das Webprogramm | Das Webprogramm bekommt nie die Fähigkeit, Prozesse als anderer Benutzer zu starten. |
 | Nicht am Spiegel, nicht in der Wartung, nicht am Terminal-/Leitstand-Systembenutzer | Schreibende Wege sind dort gesperrt; die Shell ist die schreibendste von allen. |
-| Zeitlimit: 15 min ohne Eingabe, höchstens 8 h je Sitzung, höchstens 4 gleichzeitig (1 je Person) | Vergessene Sitzungen enden. |
-| Sitzungsprotokoll: Person, Start, Ende, Grund des Endes, Absenderadresse | Nachvollziehbar, wer wann eine Shell hatte. **Keine Tastenanschläge**, damit keine Kennwörter im Protokoll stehen. |
+| Zeitlimit: 15 min ohne Eingabe, höchstens 8 h je Sitzung, höchstens 4 gleichzeitig (1 je Person), `TasksMax=1024` je Sitzung | Vergessene Sitzungen enden; mit der Einheit endet alles darin (auch `nohup`/`tmux`). |
+| Sitzungsprotokoll: Person, Start, Ende, Grund des Endes, Absenderadresse; zusätzlich Person (Kennung, Name) im Journal des Agenten; `HISTFILE=/dev/null` | Nachvollziehbar, wer wann eine Shell hatte. **Keine Tastenanschläge** und kein Befehlsverlauf, damit keine Kennwörter im Protokoll stehen. |
 | Abmelden und Rückzug der Sitzung (`session_revocations`) beenden offene Shells | Ein zurückgezogenes Token gilt auch für eine laufende Verbindung. |
 | Nur Herkunft innerhalb oder über https (`authOrigin`, wie `/mcp`) | Kein Klartext über fremde Netze. |
-| `Origin` muss zur Seite passen | Kein Mitnutzen der Anmeldung durch fremde Webseiten (WebSocket-Hijacking). |
+| `Origin` ist Pflicht und muss genau zu Host, `X-Forwarded-Host` oder `PDH_PUBLIC_URL` passen (kein Loopback-Durchlass) | Kein Mitnutzen der Anmeldung durch fremde Webseiten (WebSocket-Hijacking). |
+| Öffentliche Wege fremder Werkzeuge (n8n-Webhooks/-Formulare) mit `Content-Security-Policy: sandbox …` ohne `allow-same-origin` | Eine dort ausgelieferte Seite läuft nicht mit dem Ursprung des PDH und kann das Terminal nicht öffnen. |
 
 Offene Grenze, bewusst hingenommen: Wer das Recht hat und das Kennwort kennt, ist
 Administrator des Hosts. Das ist gewollt und im Handbuch so benannt.
@@ -44,13 +47,19 @@ Administrator des Hosts. Das ist gewollt und im Handbuch so benannt.
 
 ```
 Browser (xterm.js)  ──WebSocket──►  PDH-Web (Prüfung, Protokoll, Brücke)
-                                          │  Unix-Socket, nur root/pdh
+                                          │  TCP 127.0.0.1:8091 mit Bearer-Schlüssel
                                           ▼
                                     Update-Agent (root)
-                                          │  startet Pseudo-Konsole
+                                          │  systemd-run --pty (eigene Einheit)
                                           ▼
-                                 /bin/bash -l  als Benutzer michael
+                                 /bin/bash --login  als Dienstbenutzer
 ```
+
+Nachtrag (gebaut): Der Agent ist wie bei allen anderen Aufträgen über TCP an
+`127.0.0.1` mit dem Schlüssel `PDH_UPDATE_AGENT_TOKEN` erreichbar, nicht über einen
+Unix-Socket. Die Shell startet über `systemd-run --pty` als eigene Einheit
+(`User=`, `RuntimeMaxSec`, `TasksMax=1024`, `SendSIGHUP=yes`, `HISTFILE=/dev/null`),
+nicht per `setuid`; die Pseudo-Konsole zum Agenten stellt `creack/pty`.
 
 - **Web (`internal/web/host_terminal.go`):** `GET /services/terminal` (Seite),
   `GET /services/terminal/ws` (WebSocket, `gorilla/websocket`, schon im Projekt).
@@ -86,6 +95,10 @@ Browser (xterm.js)  ──WebSocket──►  PDH-Web (Prüfung, Protokoll, Brü
   auf der Seite „Dienste“: neben dem Befehl der Knopf **„Im Terminal öffnen“**.
   Er öffnet das Terminalfenster und schreibt den fertigen Befehl **vorausgefüllt
   ohne Enter** in die Eingabezeile. Die Person sieht ihn und bestätigt selbst.
+  Nachtrag: Zwischen den Tabs wandert nur die Kennung (Dienst, Schritt); den Text
+  holt die Terminal-Seite über `GET /services/terminal/cmd` vom Server und setzt ihn
+  erst auf „Befehl einsetzen“ ein (`term.paste`). Das Terminal öffnet sich nicht von
+  selbst.
   Das PDH führt weiterhin nie selbst einen Updatebefehl aus.
 - Klassischer Rahmen: Menüeintrag unter „Dienste“, gleiche Seite.
 - Handbuch: neues Kapitel „Terminal zum Host“ mit „So geht’s“, Kapitel
