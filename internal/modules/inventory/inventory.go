@@ -99,10 +99,10 @@ type StockMovement struct {
 	TaskID            string       `json:"task_id,omitempty"`
 	InfrastructureID  string       `json:"infrastructure_id,omitempty"` // Ausbuchung/Reservierung auf eine Anlage
 	ReservationID     string       `json:"reservation_id,omitempty"`
-	TransferID        string       `json:"transfer_id,omitempty"` // Umbuchung: gleich für Quelle und Ziel (transfer.go)
-	TransferPos       int          `json:"-"`                     // Position in der Umbuchung (1, 2, …; 0 = alte Umbuchung ohne Nummer)
-	NoNegative        bool         `json:"-"`                     // Abgang darf den Lagerplatz nicht ins Minus bringen
-	UnitPrice         *float64     `json:"unit_price,omitempty"`  // Stückpreis zum Buchungszeitpunkt (nil = unbekannt); bookTx liest ihn vom Teil, wenn er fehlt
+	TransferID        string       `json:"transfer_id,omitempty"`  // Umbuchung: gleich für Quelle und Ziel (transfer.go)
+	TransferPos       int          `json:"-"`                      // Position in der Umbuchung (1, 2, …; 0 = alte Umbuchung ohne Nummer)
+	NoNegative        bool         `json:"-"`                      // Abgang darf den Lagerplatz nicht ins Minus bringen
+	UnitPrice         *float64     `json:"unit_price,omitempty"`   // Stückpreis zum Buchungszeitpunkt (nil = unbekannt); bookTx liest ihn vom Teil, wenn er fehlt
 	PriceSource       string       `json:"price_source,omitempty"` // master | issue | origin | none
 	Reason            string       `json:"reason,omitempty"`       // Grund einer Korrektur oder eines Storno (Pflicht)
 	StocktakeID       string       `json:"stocktake_id,omitempty"` // nur die Inventur setzt es (Art inventory/count)
@@ -819,20 +819,20 @@ func (s *Service) BookMany(ctx context.Context, ins []*BookMovementInput, userID
 // AssetAllowed prüft die Anlage beim Anlegen und Ändern eines Teils (partID leer = neues Teil); ohne
 // sie lehnen die Lesewege bzw. das Setzen, Ändern und Entfernen der Anlage ab.
 type Handler struct {
-	svc                   *Service
-	Sight                 stockscope.Func
-	AssetAllowed          func(r *http.Request, partID, oldInfra, newInfra string) (status int, msg string)
-	BookAllowed           func(r *http.Request, in *BookMovementInput) (status int, msg string)
-	StocktakeAllowed      func(r *http.Request, nodeIDs []string) (status int, msg string)
-	StocktakeBookAllowed  func(r *http.Request, nodeIDs []string, pairs []PartAtNode) (status int, msg string)
+	svc                  *Service
+	Sight                stockscope.Func
+	AssetAllowed         func(r *http.Request, partID, oldInfra, newInfra string) (status int, msg string)
+	BookAllowed          func(r *http.Request, in *BookMovementInput) (status int, msg string)
+	StocktakeAllowed     func(r *http.Request, nodeIDs []string) (status int, msg string)
+	StocktakeBookAllowed func(r *http.Request, nodeIDs []string, pairs []PartAtNode) (status int, msg string)
 	// StocktakeCancelAllowed: Abbrechen (Festlegung F2) – unter der Sperre mit dem Stand der Inventur.
 	StocktakeCancelAllowed func(r *http.Request, nodeIDs []string, info StocktakeCancelInfo) (status int, msg string)
-	StocktakePartsAllowed func(r *http.Request, partIDs []string) (bad, status int, msg string)
-	StocktakeNames        func(r *http.Request, sessions []*StocktakeSession) error // FromName/ToName nicht sichtbarer Orte neutral; nil = keine Namen
-	StocktakeItems        func(r *http.Request, items []*StocktakeItem) error       // Teile neutral, die die Person nicht sehen darf; nil = keine Teile beim Namen
-	MovementTexts         func(r *http.Request, moves []*StockMovement) error       // Referenz und Notiz, wie die Person sie sehen darf (Vorgänge, 0.82.106); nil = beide leer
-	StocktakeBooked       func(ctx context.Context, pairs []PartAtNode)             // nach dem Buchen: Folgen je Teil (Kanban); nil = keine
-	StocktakeClosed       func(ctx context.Context, sessionID string)             // nach Buchen oder Abbrechen: Protokoll (B6); nil = erst der Nachlauf
+	StocktakePartsAllowed  func(r *http.Request, partIDs []string) (bad, status int, msg string)
+	StocktakeNames         func(r *http.Request, sessions []*StocktakeSession) error // FromName/ToName nicht sichtbarer Orte neutral; nil = keine Namen
+	StocktakeItems         func(r *http.Request, items []*StocktakeItem) error       // Teile neutral, die die Person nicht sehen darf; nil = keine Teile beim Namen
+	MovementTexts          func(r *http.Request, moves []*StockMovement) error       // Referenz und Notiz, wie die Person sie sehen darf (Vorgänge, 0.82.106); nil = beide leer
+	StocktakeBooked        func(ctx context.Context, pairs []PartAtNode)             // nach dem Buchen: Folgen je Teil (Kanban); nil = keine
+	StocktakeClosed        func(ctx context.Context, sessionID string)               // nach Buchen oder Abbrechen: Protokoll (B6); nil = erst der Nachlauf
 }
 
 // PartAtNode: ein Teil an einem Lagerort (Zeile einer Inventur, die gebucht wird).
@@ -880,7 +880,7 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r.Post("/stocktake/{sessionID}/items", h.AddStocktakeItem)
 	r.Post("/stocktake/{sessionID}/book", h.BookStocktake)
 	r.Post("/stocktake/{sessionID}/cancel", h.CancelStocktake)
-		r.Post("/stocktake/{sessionID}/confirm", h.ConfirmStocktake)
+	r.Post("/stocktake/{sessionID}/confirm", h.ConfirmStocktake)
 	return r
 }
 
@@ -942,7 +942,7 @@ func optionalFormID(r *http.Request, name string) *string {
 func partInputFromForm(r *http.Request) CreatePartInput {
 	return CreatePartInput{
 		PartNumber: r.FormValue("part_number"), Name: r.FormValue("name"), Description: r.FormValue("description"),
-		Category: r.FormValue("category"), Manufacturer: r.FormValue("manufacturer"),
+		Category: r.FormValue("category"), Manufacturer: formManufacturer(r),
 		ManufacturerID:   optionalFormID(r, "manufacturer_id"),
 		ManufacturerPart: r.FormValue("manufacturer_part"), Unit: r.FormValue("unit"),
 		MinQty: f64(r, "min_qty"), CriticalQty: f64(r, "critical_qty"), ReorderQty: f64(r, "reorder_qty"),
@@ -1264,4 +1264,15 @@ func (h *Handler) UpsertFieldValues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
+}
+
+// formManufacturer: Freitext „Hersteller“ aus einem Formular. Schickt das Formular die
+// Auswahl manufacturer_id, zählt nur sie – den Namen schreibt die Datenbank aus dem
+// Geschäftspartner (Migration 390). Ein alter Freitext würde sonst eine geleerte Auswahl
+// wieder verbinden.
+func formManufacturer(r *http.Request) string {
+	if _, ok := r.Form["manufacturer_id"]; ok {
+		return ""
+	}
+	return strings.TrimSpace(r.FormValue("manufacturer"))
 }

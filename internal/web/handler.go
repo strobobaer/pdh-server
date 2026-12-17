@@ -6278,7 +6278,7 @@ func (h *Handler) ITCreate(w http.ResponseWriter, r *http.Request) {
 	in := &it.CreateAssetInput{
 		Name: r.FormValue("name"), Type: it.AssetType(r.FormValue("type")),
 		Hostname: r.FormValue("hostname"), IPAddress: r.FormValue("ip_address"),
-		Manufacturer: r.FormValue("manufacturer"), ManufacturerID: optionalID(r.FormValue("manufacturer_id")), Model: r.FormValue("model"),
+		Manufacturer: formManufacturer(r), ManufacturerID: optionalID(r.FormValue("manufacturer_id")), Model: r.FormValue("model"),
 		SerialNo: r.FormValue("serial_no"), Location: r.FormValue("location"),
 		OS: r.FormValue("os"), InfrastructureID: optionalID(r.FormValue("infrastructure_id")), Notes: r.FormValue("notes"),
 	}
@@ -6403,7 +6403,7 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 		Name: r.FormValue("name"), Type: it.AssetType(r.FormValue("type")),
 		Hostname: r.FormValue("hostname"), IPAddress: r.FormValue("ip_address"),
 		MACAddress:     r.FormValue("mac_address"),
-		Manufacturer:   r.FormValue("manufacturer"),
+		Manufacturer:   formManufacturer(r),
 		ManufacturerID: optionalID(r.FormValue("manufacturer_id")),
 		Model:          r.FormValue("model"),
 		SerialNo:       r.FormValue("serial_no"), Location: r.FormValue("location"),
