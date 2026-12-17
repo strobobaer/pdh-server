@@ -759,6 +759,8 @@ var gateRules = []gateRule{
 	gr(wPost, "infrastructure.edit", "", false, `^/inventory`+gID+`/used-in$`),
 	// Messwerte aus Datei: Recht „Anlagenwerte eintragen“ oder „Infrastruktur bearbeiten“ irgendwo; je Zeile prüft der Handler die Anlage
 	gr(wPost, permReadings, "", false, `^/readings/import/(?:preview|apply)$`),
+	// Tanken (fuel_web.go): Recht „Anlagenwerte eintragen“ oder „Infrastruktur bearbeiten“ irgendwo; je Anlage prüft der Handler (mayEnterReadings)
+	gr(wPost, permReadings, "", false, `^/infrastructure`+gID+`/fuel$`),
 	gr(wPost, "infrastructure.admin", "infrastructure", false, `^/infrastructure`+gID+`/obligations`+gID+`/delete$`), // zweite Sperre neben dem Handler (obligationAccess)
 	gr(wPost, "inventory.edit", "storage", false, `^/storage`+gID+`/move$`),
 	gr(wPost, permCompanyEdit, "", false, `^/infrastructure/company(/fiscal)?$`), // überall: canEditCompany

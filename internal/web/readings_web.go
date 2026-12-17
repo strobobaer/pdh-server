@@ -107,6 +107,7 @@ type readingRow struct {
 	readings.Reading
 	When, Val, Delta string
 	Initial, CanVoid bool
+	Rate             string // Verbrauch seit der vorigen Tankung (nur Tankmenge, fuel_web.go)
 }
 
 type readingChart struct {
@@ -136,6 +137,8 @@ type readingCard struct {
 	Override            infraMeasureOverride
 	CycleSummary, Limit string
 	Source              *sourceView // Quelle aus Import/Export (measure_sources.go)
+	Tank                bool        // die Messgröße „Tankmenge“: Spalte und Hinweis zum Verbrauch
+	LastRate            string      // Verbrauch der letzten Tankung (leer = keiner)
 }
 
 type infraMeasureOverride struct {
@@ -156,6 +159,8 @@ type infraReadingsData struct {
 	Confirm          *readingConfirm
 	CanSource        bool
 	Mappings         []sourceOption
+	Fuel             *fuelForm    // Formular „Tanken“ (fuel_web.go); nil = Anlage hat keine Tankmenge oder kein Recht
+	FuelConfirm      *fuelConfirm // Rückfrage zu einem Zählerstand der Tankung
 }
 
 type readingConfirm struct {
@@ -306,6 +311,16 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 		}
 		return v
 	}
+	fs := readings.FuelOf(cfgs)
+	if fs.Tankable() && d.CanEnter {
+		d.Fuel = &fuelForm{HasKm: fs.Km != nil, HasHours: fs.Hours != nil, KmUnit: "km", HoursUnit: "h", At: d.Today}
+		if fs.Km != nil && fs.Km.Unit != "" {
+			d.Fuel.KmUnit = fs.Km.Unit
+		}
+		if fs.Hours != nil && fs.Hours.Unit != "" {
+			d.Fuel.HoursUnit = fs.Hours.Unit
+		}
+	}
 	for _, c := range cfgs {
 		if !c.Active && !d.CanCfg {
 			continue
@@ -317,6 +332,11 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 		rs, err := readings.History(ctx, h.db, infraID, c.FieldID, 500)
 		if err != nil {
 			return d, err
+		}
+		var rates map[string]readings.FuelRate
+		if fs.Tank != nil && c.FieldID == fs.Tank.FieldID && c.Active {
+			card.Tank = true
+			rates = h.fuelRates(ctx, infraID, fs, rs)
 		}
 		var last *readings.Reading
 		for i := range rs {
@@ -332,10 +352,14 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 					row.Delta = "+" + row.Delta
 				}
 			}
+			if rt, ok := rates[x.ID]; ok && !x.Voided {
+				row.Rate = rt.Text()
+			}
 			if !x.Voided && last == nil {
 				last = &rs[i]
 				l := row
 				card.Last = &l
+				card.LastRate = row.Rate
 			}
 			if len(card.Rows) < readingsShown {
 				card.Rows = append(card.Rows, row)

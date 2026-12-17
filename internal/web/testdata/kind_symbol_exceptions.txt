@@ -289,3 +289,4 @@ web/templates/widgets/project_plan.gohtml|1|ti-alert-triangle{{end}}|Warnhinweis
 internal/web/ssh_cloudflare_web.go|1|ti-alert-triangle", tr(lang, "Der sshd nimmt Kennwörter an|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/ssh_cloudflare_web.go|1|ti-alert-triangle", tr(lang, "Der sshd erlaubt die Anmeldung|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/ssh_card.gohtml|1|ti-alert-triangle{{else}}ti-info-circle{{end}}|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/readings_import.gohtml|1|ti-alert-triangle" aria-hidden="true"></i> Nicht gespeichert|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart

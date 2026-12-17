@@ -426,6 +426,10 @@ func NextDay(c Config, last time.Time) time.Time {
 
 // Due: Ist die Messgröße zum Tag at fällig? last ist der jüngste Wert (nil = noch keiner).
 func Due(ctx context.Context, q Querier, c Config, last *Reading, at time.Time) (bool, error) {
+	// Verbrauch (z. B. Tankung) ist ein Ereignis, keine Routineablesung: bei jeder Wartung fragt er nicht ab.
+	if c.Kind == KindConsumption && c.CycleType == CycleEach {
+		return false, nil
+	}
 	if last == nil {
 		return true, nil
 	}

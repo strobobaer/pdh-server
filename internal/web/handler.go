@@ -1089,6 +1089,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/infrastructure/{id}/readings", h.InfraReadingsWeb) // Reiter „Messwerte“ (readings_web.go)
 	r.Get("/infrastructure/{id}/readings/csv", h.InfraReadingsCSV)
 	r.Post("/infrastructure/{id}/readings", h.InfraReadingSaveWeb)
+	r.Post("/infrastructure/{id}/fuel", h.InfraFuelSaveWeb) // Tanken (fuel_web.go)
 	r.Post("/infrastructure/{id}/readings/{rid}/void", h.InfraReadingVoidWeb)
 	r.Get("/readings/import", h.ReadingsFilePage) // Messwerte aus Datei (readings_file.go)
 	r.Get("/readings/import/template", h.ReadingsFileTemplate)

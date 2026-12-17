@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.220] – 2026-12-17
+
+### Neu
+- Fuhrpark: Der Feldsatz „Fahrzeug“ bekommt die Messgrößen Kilometerstand, Betriebsstunden und Tankmenge. An Fahrzeugen mit Tankmenge gibt es im Reiter „Messwerte“ den Knopf „Tanken“: Liter, Kilometerstand und Betriebsstunden werden gemeinsam und mit den Regeln der Handeingabe gespeichert.
+- Der Verbrauch seit der letzten Tankung (Liter je 100 km, bei Betriebsstunden Liter je Stunde) steht bei der Tankmenge und im Verlauf – nur als Anzeige, unter der Annahme, dass jedes Mal vollgetankt wurde.
+
+### Geändert
+- Messgrößen der Art „Verbrauch“ mit dem Zyklus „bei jeder Wartung“ werden bei Wartungen nicht mehr abgefragt, weil eine Tankung ein Ereignis und keine Routineablesung ist.
+
 ## [0.82.219] – 2026-12-17
 
 ### Neu
