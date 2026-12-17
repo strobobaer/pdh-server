@@ -216,6 +216,90 @@ func TestWorkTimesFromShiftModel(t *testing.T) {
 	}
 }
 
+// Arbeitszeiten von einem Wochentag auf andere kopieren: ersetzen und hinzufügen, Pausen, Nachtschicht, Grenzen, geerbte Zeiten.
+func TestWorkTimesDayCopy(t *testing.T) {
+	e := newATEnv(t)
+	hall := e.id(`INSERT INTO infrastructure (name, type) VALUES ($1, 'building') RETURNING id::text`, "AZKHalle"+e.sfx)
+	plant := e.infra("AZKAnlage", "", hall)
+	e.t.Cleanup(func() { e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, hall) })
+	h := &Handler{db: e.pool, hasPermHook: func(*http.Request, string) bool { return true }}
+	count := func(day int) (n int) {
+		e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM plant_shifts WHERE infrastructure_id = $1::uuid AND weekday = $2::smallint`, hall, day).Scan(&n))
+		return
+	}
+	breaks := func(day int) (n int) {
+		e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM plant_shift_breaks b JOIN plant_shifts s ON s.id = b.shift_id WHERE s.infrastructure_id = $1::uuid AND s.weekday = $2::smallint`, hall, day).Scan(&n))
+		return
+	}
+	// ohne eigene Zeiten: abgelehnt
+	if err := workTimesAct(t, h, hall, "day_copy", "from", "1", "weekday", "2"); err == nil {
+		t.Error("Kopieren ohne eigene Zeiten angenommen")
+	}
+	e.must(workTimesAct(t, h, hall, "own_on"))
+	e.must(workTimesAct(t, h, hall, "shift_add", "day", "1", "name", "Früh", "start", "06:00", "end", "14:00"))
+	e.must(workTimesAct(t, h, hall, "shift_add", "day", "1", "name", "Nacht", "start", "22:00", "end", "06:00"))
+	var sid string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM plant_shifts WHERE infrastructure_id = $1::uuid AND weekday = 1 AND start_time = '06:00'`, hall).Scan(&sid))
+	e.must(workTimesAct(t, h, hall, "break_add", "shift_id", sid, "start", "09:00", "end", "09:30"))
+	e.must(workTimesAct(t, h, hall, "shift_add", "day", "2", "start", "10:00", "end", "11:00")) // soll ersetzt werden
+	e.must(workTimesAct(t, h, hall, "shift_add", "day", "3", "name", "Früh", "start", "06:00", "end", "14:00"))
+
+	// Fehler: nur Quelle angehakt, ungültiger Quelltag, leerer Quelltag (nichts wird gelöscht)
+	if err := workTimesAct(t, h, hall, "day_copy", "from", "1", "weekday", "1"); err == nil {
+		t.Error("nur Quelltag angehakt angenommen")
+	}
+	if err := workTimesAct(t, h, hall, "day_copy", "from", "0", "weekday", "2"); err == nil {
+		t.Error("ungültiger Quelltag angenommen")
+	}
+	if err := workTimesAct(t, h, hall, "day_copy", "from", "7", "weekday", "2"); err == nil || count(2) != 1 {
+		t.Errorf("leerer Quelltag: %v, Di %d", err, count(2))
+	}
+
+	// ersetzen (Vorgabe); der Quelltag darf mit angehakt sein und bleibt unverändert
+	e.must(workTimesAct(t, h, hall, "day_copy", "from", "1", "weekday", "1", "weekday", "2", "weekday", "3", "weekday", "6"))
+	for _, d := range []int{1, 2, 3, 6} {
+		if count(d) != 2 || breaks(d) != 1 {
+			t.Errorf("Tag %d: %d Schichten, %d Pausen", d, count(d), breaks(d))
+		}
+	}
+	var n int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM plant_shifts WHERE infrastructure_id = $1::uuid AND weekday = 2 AND start_time = '10:00'`, hall).Scan(&n))
+	if n != 0 {
+		t.Error("alte Schicht am Dienstag nicht ersetzt")
+	}
+	// Nachtschicht bleibt beim Tag ihres Beginns
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM plant_shifts WHERE infrastructure_id = $1::uuid AND weekday = 6 AND start_time = '22:00' AND end_time = '06:00'`, hall).Scan(&n))
+	if n != 1 || count(7) != 0 {
+		t.Errorf("Nachtschicht: Sa %d, So %d", n, count(7))
+	}
+	// hinzufügen: nichts Doppeltes
+	e.must(workTimesAct(t, h, hall, "shift_add", "day", "4", "start", "15:00", "end", "16:00"))
+	e.must(workTimesAct(t, h, hall, "day_copy", "from", "1", "weekday", "4", "mode", "add"))
+	if count(4) != 3 {
+		t.Errorf("hinzufügen: %d Schichten, erwartet 3", count(4))
+	}
+	if err := workTimesAct(t, h, hall, "day_copy", "from", "1", "weekday", "4", "mode", "add"); err == nil {
+		t.Error("erneutes Hinzufügen ohne Neues angenommen")
+	}
+	if count(4) != 3 {
+		t.Errorf("Doppelte entstanden: %d", count(4))
+	}
+	// Grenze: alles oder nichts in einer Transaktion
+	for i := 0; i < workMaxShiftsPerDay; i++ {
+		e.must(workTimesAct(t, h, hall, "shift_add", "day", "5", "start", fmtMin(i*60+1), "end", fmtMin(i*60+30)))
+	}
+	if err := workTimesAct(t, h, hall, "day_copy", "from", "1", "weekday", "7", "weekday", "5", "mode", "add"); err == nil || !strings.Contains(err.Error(), "höchstens") {
+		t.Errorf("Grenze: %v", err)
+	}
+	if count(7) != 0 || count(5) != workMaxShiftsPerDay {
+		t.Errorf("Teilergebnis trotz Fehler: So %d, Fr %d", count(7), count(5))
+	}
+	// geerbte Zeiten der Anlage: nicht änderbar
+	if err := workTimesAct(t, h, plant, "day_copy", "from", "1", "weekday", "2"); err == nil {
+		t.Error("geerbte Zeiten kopiert")
+	}
+}
+
 // Stillstandsauswertung: gespeicherte Stillstände gegen die Arbeitszeit der (geerbten) Zeiten gerechnet.
 func TestWorkTimesDowntimeAggregate(t *testing.T) {
 	e := newATEnv(t)

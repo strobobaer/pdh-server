@@ -10,16 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.234] – 2026-12-17
+## [0.82.235] – 2026-12-17
 
 ### Neu
 - Messwerte und Wartungspläne: Ein Messwert wird bei genau einem Plan der Anlage abgefragt. Ein neuer Messwert wird sofort vom vorhandenen aktiven Plan mitgenommen, auch in schon offenen Aufträgen. Bei mehreren Plänen wählt man im Plan unter „Stamm-Checkpunkte aufnehmen“, welche Messwerte er abfragt.
 - Ohne aktiven Wartungsplan steht am Messwert „Zurückgestellt – wartet auf einen Wartungsplan“. Ruht der zuständige Plan, steht dort „Pausiert – Plan ruht“; die Abfrage läuft beim Aktivieren weiter. Wird ein Plan endgültig gelöscht, gehen seine Messwerte an den ältesten verbleibenden Plan zurück.
 
-## [0.82.233] – 2026-12-17
+## [0.82.234] – 2026-12-17
 
 ### Neu
 - Plausibilitätsprüfung für Messwerte: Je Messwert lässt sich einschalten, dass Zahlenwerte gegen den Vorwert (Prozent oder absolut) und gegen Min/Max geprüft werden. Ein unplausibler Wert wird erst nach einer Rückfrage mit Grund gespeichert und rot gezeigt – in Checkliste, Reiter „Messwerte“, Diagramm und Auftragsverlauf. Werte aus Dateien und Quellen werden nur rot gekennzeichnet. Das Ticket nennt den Vorwert.
+
+## [0.82.233] – 2026-12-17
+
+### Neu
+
+- Arbeitszeiten der Anlage: Die Zeiten eines Wochentags lassen sich mit „Auf andere Tage kopieren“ auf beliebige andere Tage (Mo–So) übertragen, wahlweise ersetzend (mit Nachfrage) oder hinzufügend; Pausen werden mitkopiert.
 
 ## [0.82.232] – 2026-12-17
 

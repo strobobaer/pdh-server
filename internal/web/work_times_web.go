@@ -133,7 +133,7 @@ func (h *Handler) infraWorkTab(ctx context.Context, infraID string, models bool)
 
 // InfraWorkTimesWeb: POST /infrastructure/{id}/work-times-web (action=…) – Arbeitszeiten der Anlage pflegen.
 // Recht: Infrastruktur bearbeiten in der Abteilung der Anlage (Schranke in perm_gate.go, hier nochmals geprüft).
-// Aktionen: own_on, own_off, shift_add, shift_del, break_add, break_del, exc_add, exc_del, model_copy.
+// Aktionen: own_on, own_off, shift_add, shift_del, break_add, break_del, exc_add, exc_del, day_copy, model_copy.
 func (h *Handler) InfraWorkTimesWeb(w http.ResponseWriter, r *http.Request) {
 	id, ok := h.setupInfraGuard(w, r)
 	if !ok {
@@ -225,6 +225,10 @@ func (h *Handler) workTimesAction(ctx context.Context, id, act string, r *http.R
 		case "exc_del":
 			msg = "Ausnahme gelöscht"
 			return workDelete(ctx, tx, `DELETE FROM plant_work_exceptions WHERE id = $1::uuid AND infrastructure_id = $2::uuid`, r.FormValue("exception_id"), id)
+		case "day_copy":
+			var err error
+			msg, err = workDayCopy(ctx, tx, id, r)
+			return err
 		case "model_copy":
 			msg = "Schichten aus dem Schichtmodell übernommen"
 			if !h.canPlannerView(r) {
@@ -456,6 +460,123 @@ func workExcAdd(ctx context.Context, tx pgx.Tx, id string, r *http.Request) erro
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO plant_work_exceptions (infrastructure_id, day, closed, note) VALUES ($1::uuid, $2::date, $3, $4)`, id, day, closed, note)
 	return err
+}
+
+// workDayCopy kopiert die Schichten samt Pausen eines Wochentags („from“) auf die angehakten Wochentage
+// („weekday“, mehrfach; der Quelltag darf mit angehakt sein und bleibt dann unverändert).
+// mode=replace (Vorgabe): vorhandene Schichten der Zieltage werden ersetzt; mode=add: es wird hinzugefügt,
+// Schichten mit gleichem Beginn und Ende werden übersprungen. Nachtschichten bleiben beim Tag ihres Beginns.
+// Läuft in der Transaktion von workTx (eigene Zeiten der Anlage gesperrt).
+func workDayCopy(ctx context.Context, tx pgx.Tx, id string, r *http.Request) (string, error) {
+	from, err := strconv.Atoi(r.FormValue("from"))
+	if err != nil || from < 1 || from > 7 {
+		return "", inputErr("Bitte einen Quelltag wählen.")
+	}
+	seen := map[int]bool{}
+	var targets []int
+	for _, d := range r.Form["weekday"] {
+		if n, e := strconv.Atoi(d); e == nil && n >= 1 && n <= 7 && n != from && !seen[n] {
+			seen[n] = true
+			targets = append(targets, n)
+		}
+	}
+	if len(targets) == 0 {
+		return "", inputErr("Bitte mindestens einen anderen Wochentag anhaken.")
+	}
+	replace := r.FormValue("mode") != "add"
+
+	rows, err := tx.Query(ctx, `SELECT id::text, name, `+workMinExpr("start_time")+`, `+workMinExpr("end_time")+`
+		  FROM plant_shifts WHERE infrastructure_id = $1::uuid AND weekday = $2::smallint ORDER BY start_time, sort, id`, id, from)
+	if err != nil {
+		return "", err
+	}
+	var src []workShift
+	for rows.Next() {
+		var s workShift
+		if err := rows.Scan(&s.ID, &s.Name, &s.StartMin, &s.EndMin); err != nil {
+			rows.Close()
+			return "", err
+		}
+		src = append(src, s)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	if len(src) == 0 {
+		return "", inputErr("Am Quelltag gibt es keine Arbeitszeit zum Kopieren.")
+	}
+	for i := range src {
+		brows, err := tx.Query(ctx, `SELECT `+workMinExpr("start_time")+`, `+workMinExpr("end_time")+` FROM plant_shift_breaks WHERE shift_id = $1::uuid ORDER BY start_time, id`, src[i].ID)
+		if err != nil {
+			return "", err
+		}
+		for brows.Next() {
+			var b workBreak
+			if err := brows.Scan(&b.StartMin, &b.EndMin); err != nil {
+				brows.Close()
+				return "", err
+			}
+			src[i].Breaks = append(src[i].Breaks, b)
+		}
+		brows.Close()
+		if err := brows.Err(); err != nil {
+			return "", err
+		}
+	}
+
+	added := 0
+	for _, d := range targets {
+		if replace {
+			if _, err := tx.Exec(ctx, `DELETE FROM plant_shifts WHERE infrastructure_id = $1::uuid AND weekday = $2::smallint`, id, d); err != nil {
+				return "", err
+			}
+		}
+		have := map[[2]int]bool{}
+		n := 0
+		erows, err := tx.Query(ctx, `SELECT `+workMinExpr("start_time")+`, `+workMinExpr("end_time")+` FROM plant_shifts WHERE infrastructure_id = $1::uuid AND weekday = $2::smallint`, id, d)
+		if err != nil {
+			return "", err
+		}
+		for erows.Next() {
+			var a, b int
+			if err := erows.Scan(&a, &b); err != nil {
+				erows.Close()
+				return "", err
+			}
+			have[[2]int{a, b}] = true
+			n++
+		}
+		erows.Close()
+		if err := erows.Err(); err != nil {
+			return "", err
+		}
+		for _, s := range src {
+			if have[[2]int{s.StartMin, s.EndMin}] {
+				continue
+			}
+			if n >= workMaxShiftsPerDay {
+				return "", inputErr(fmt.Sprintf("Je Wochentag sind höchstens %d Schichten möglich (%s).", workMaxShiftsPerDay, workDayNames[d]))
+			}
+			if err := workInsertShift(ctx, tx, id, strconv.Itoa(d), "", s); err != nil {
+				return "", err
+			}
+			n++
+			added++
+		}
+	}
+	names := make([]string, len(targets))
+	for i, d := range targets {
+		names[i] = workDayNames[d][:2]
+	}
+	if added == 0 {
+		return "", inputErr("Die Zeiten gibt es an den gewählten Wochentagen schon.")
+	}
+	verb := "hinzugefügt"
+	if replace {
+		verb = "ersetzt"
+	}
+	return fmt.Sprintf("Arbeitszeiten von %s auf %s kopiert (%s)", workDayNames[from], strings.Join(names, ", "), verb), nil
 }
 
 // workModelCopy übernimmt die Schichten eines Schichtmodells des Planers (Beginn, Ende) an die gewählten
