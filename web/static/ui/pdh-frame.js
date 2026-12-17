@@ -124,6 +124,8 @@
     'show': function (arg) { showEl(arg); },
     // Messstellen (plant_tree.go): Knopf in der Zeile der ausgewählten Messstelle drücken
     'meter-row': function (arg) { if (typeof window.pdhMeter === 'function') window.pdhMeter(arg); },
+    // Stammdaten hinzufügen (pdh-masterdata.js): Hersteller/Lieferant oder Kostenstelle
+    'md-add': function (arg) { if (typeof window.pdhMasterAdd === 'function') window.pdhMasterAdd(arg, null); },
     'tree-move': function (arg) {
       if (!arg || typeof window.pdhTreeMoveTo !== 'function') return;
       var b = document.createElement('button'); b.setAttribute('data-tree-id', arg); window.pdhTreeMoveTo(b);

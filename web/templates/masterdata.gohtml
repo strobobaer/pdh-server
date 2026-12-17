@@ -1,0 +1,74 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Stammdaten zusammenführen (masterdata_web.go, 0.90.0): Vorschläge, Auswahl, Vorschau mit Bestätigung, Protokoll.
+     Vorlage Einstellungen, nur Gestaltungswerte aus tokens.css. */}}
+<link rel="stylesheet" href="{{uiURL "pdh-masterdata.css"}}">
+<div class="md">
+  {{if not .NewFrame}}<h1><i class="ti ti-arrow-merge"></i> {{t "Stammdaten zusammenführen"}}</h1>{{end}}
+  <p class="md-note">{{t "Doppelt angelegte Hersteller, Lieferanten oder Kostenstellen zu einem Eintrag zusammenführen. Alle Verweise (Anlagen, Ersatzteile, Bestellungen, Vorgänge, Buchungen …) zeigen danach auf den behaltenen Eintrag; leere Angaben werden aus der Dublette ergänzt. Die Dublette bleibt ausgeschaltet mit Verweis stehen. Festgeschriebene Buchungen behalten den alten Eintrag."}}</p>
+  {{if gt (len .Kinds) 1}}<nav class="md-tabs" aria-label="{{t "Art wählen"}}">{{range .Kinds}}<a class="btn{{if .On}} btn-primary{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{t .Label}}</a>{{end}}</nav>{{end}}
+  {{if .Message}}<p class="md-msg md-ok" role="status"><i class="ti ti-check"></i> {{t .Message}}</p>{{end}}
+  {{if .Fail}}<p class="md-msg md-err" role="alert"><i class="ti ti-alert-circle"></i> {{t .Fail}}</p>{{end}}
+
+  {{if .Preview}}{{$p := .Preview}}
+  <section class="card" id="vorschau" aria-labelledby="md-pv-h">
+    <h2 id="md-pv-h"><i class="ti ti-eye"></i> {{t "Vorschau"}}</h2>
+    <div class="md-pair">
+      <div class="md-box"><small>{{t "Dublette (wird ausgeschaltet)"}}</small><b>{{$p.Source.Label}}</b>{{if not $p.Source.Active}} <span class="md-tag">({{t "inaktiv"}})</span>{{end}}</div>
+      <i class="ti ti-arrow-right" aria-hidden="true"></i>
+      <div class="md-box"><small>{{t "Bleibt"}}</small><b>{{$p.Target.Label}}</b>{{if not $p.Target.Active}} <span class="md-tag">({{t "inaktiv"}})</span>{{end}}</div>
+    </div>
+    {{if $p.Moves}}<div class="md-scroll"><table class="md-tbl">
+      <thead><tr><th>{{t "Verweis"}}</th><th>{{t "Anzahl"}}</th><th>{{t "Hinweis"}}</th></tr></thead>
+      <tbody>{{range $p.Moves}}<tr><td>{{t .Label}}</td><td class="n">{{.Count}}</td><td>{{if .Kept}}{{t "festgeschrieben – bleibt beim alten Eintrag"}}{{else if .Doubled}}{{.Doubled}} {{t "schon am behaltenen Eintrag – fällt weg"}}{{end}}</td></tr>{{end}}</tbody>
+    </table></div>{{else}}<p class="md-note">{{t "Auf die Dublette verweist nichts."}}</p>{{end}}
+    {{if .FillLabels}}<p class="md-note"><b>{{t "Ergänzt am behaltenen Eintrag:"}}</b> {{range $i, $f := .FillLabels}}{{if $i}}, {{end}}{{$f}}{{end}}</p>{{end}}
+    {{if $p.Blockers}}<div class="md-msg md-err" role="alert"><b>{{t "So nicht möglich:"}}</b><ul>{{range $p.Blockers}}<li>{{.}}</li>{{end}}</ul></div>
+    {{else}}
+    <form class="md-confirm" method="post" action="/admin/stammdaten/{{.Art}}/zusammenfuehren">
+      <input type="hidden" name="von" value="{{.From}}"><input type="hidden" name="nach" value="{{.To}}">
+      <label class="form-label" for="md-grund">{{t "Grund (steht im Protokoll)"}}</label>
+      <input id="md-grund" name="grund" class="form-input" required maxlength="500" placeholder="{{t "z. B. doppelt angelegt beim Import"}}">
+      <label class="md-check"><input type="checkbox" name="bestaetigt" value="1" required> <span>{{t "Ich habe die Vorschau geprüft. Das Zusammenführen lässt sich nicht rückgängig machen."}}</span></label>
+      <div><button type="submit" class="btn btn-primary"><i class="ti ti-arrow-merge"></i> {{t "Zusammenführen"}}</button>
+        <a class="btn" href="/admin/stammdaten?art={{.Art}}">{{t "Abbrechen"}}</a></div>
+    </form>{{end}}
+  </section>
+  {{else if .PreviewErr}}<p class="md-msg md-err" role="alert">{{t .PreviewErr}}</p>{{end}}
+
+  <section class="card" aria-labelledby="md-sel-h">
+    <h2 id="md-sel-h"><i class="ti ti-select"></i> {{t "Selbst wählen"}}</h2>
+    <form class="md-pick" method="get" action="/admin/stammdaten">
+      <input type="hidden" name="art" value="{{.Art}}">
+      <div class="form-group"><label class="form-label" for="md-von">{{t "Dublette"}}</label>
+        <select id="md-von" name="von" class="form-input" required><option value="">{{t "– auswählen –"}}</option>{{$f := .From}}{{range .Entries}}<option value="{{.ID}}"{{if eq .ID $f}} selected{{end}}>{{.Label}}{{if not .Active}} ({{t "inaktiv"}}){{end}}</option>{{end}}</select></div>
+      <div class="form-group"><label class="form-label" for="md-nach">{{t "Bleibt"}}</label>
+        <select id="md-nach" name="nach" class="form-input" required><option value="">{{t "– auswählen –"}}</option>{{$to := .To}}{{range .Entries}}<option value="{{.ID}}"{{if eq .ID $to}} selected{{end}}>{{.Label}}{{if not .Active}} ({{t "inaktiv"}}){{end}}</option>{{end}}</select></div>
+      <div class="form-group"><button class="btn"><i class="ti ti-eye"></i> {{t "Vorschau"}}</button></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="md-sug-h">
+    <h2 id="md-sug-h"><i class="ti ti-copy"></i> {{t "Mögliche Dubletten"}}</h2>
+    {{if .Groups}}{{$art := .Art}}{{range .Groups}}{{$keep := index .Entries 0}}
+    <div class="md-group">
+      <span class="md-reason">{{t .Reason}}</span>
+      {{range $i, $e := .Entries}}<div class="md-row">
+        <span class="md-name">{{if eq $i 0}}<i class="ti ti-star" title="{{t "Vorschlag zum Behalten"}}" aria-label="{{t "Vorschlag zum Behalten"}}"></i> {{end}}{{$e.Label}}{{if not $e.Active}} <span class="md-tag">({{t "inaktiv"}})</span>{{end}}</span>
+        <span class="md-tag">{{$e.Uses}} {{t "Verweise"}}</span>
+        {{if $i}}<a class="btn btn-small" href="/admin/stammdaten?art={{$art}}&von={{$e.ID}}&nach={{$keep.ID}}#vorschau">{{t "In den ersten übernehmen …"}}</a>{{end}}
+      </div>{{end}}
+    </div>{{end}}
+    {{else}}<p class="md-note">{{t "Keine möglichen Dubletten gefunden."}}</p>{{end}}
+  </section>
+
+  <section class="card" aria-labelledby="md-log-h">
+    <h2 id="md-log-h"><i class="ti ti-history"></i> {{t "Protokoll"}}</h2>
+    {{if .Log}}<div class="md-scroll"><table class="md-tbl">
+      <thead><tr><th>{{t "Wann"}}</th><th>{{t "Dublette"}}</th><th>{{t "Bleibt"}}</th><th>{{t "Verweise"}}</th><th>{{t "Grund"}}</th><th>{{t "Wer"}}</th></tr></thead>
+      <tbody>{{range .Log}}<tr><td>{{.At.Format "02.01.2006 15:04"}}</td><td>{{.SourceLabel}}</td><td>{{.TargetLabel}}</td>
+        <td class="n">{{.MovedTotal}}{{if .KeptTotal}} · {{.KeptTotal}} {{t "blieben"}}{{end}}{{if .Dropped}} · {{.Dropped}} {{t "weggefallen"}}{{end}}</td><td>{{.Reason}}</td><td>{{.By}}</td></tr>{{end}}</tbody>
+    </table></div>{{else}}<p class="md-note">{{t "Noch nichts zusammengeführt."}}</p>{{end}}
+  </section>
+</div>
+{{end}}

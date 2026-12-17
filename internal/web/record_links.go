@@ -171,6 +171,7 @@ type historyRow struct {
 var historyActionLabels = map[string]string{
 	"create": "Angelegt", "created": "Angelegt", "propose": "Zur Freigabe vorgeschlagen", "evaluate": "Bewertet", "approve": "Freigegeben", "reject": "Freigabe zurückgewiesen", "reopen": "Wieder geöffnet", "protocol": "Protokoll erzeugt", "update": "Geändert", "updated": "Geändert",
 	"option_added": "Auswahlwert ergänzt",
+	"merge":        "Zusammengeführt", // Stammdaten zusammenführen (core/masterdata)
 	// Bildschirmschoner für Windows (screensaver_pc_*.go)
 	"pc_paired": "PC gekoppelt", "pc_removed_self": "PC hat sich selbst entkoppelt", "pc_umgehaengt": "PC umgehängt",
 	"pc_gesperrt": "PC gesperrt", "pc_entfernt": "PC entfernt", "revoked": "Zurückgezogen",

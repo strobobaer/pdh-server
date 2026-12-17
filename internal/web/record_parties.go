@@ -37,12 +37,12 @@ var partiesRecords = map[string]partiesRecord{
 }
 
 type externalParty struct {
-	ID      string
-	Role    string
-	Kind    string
-	Name    string
-	Company string
-	Contact string
+	ID        string
+	Role      string
+	Kind      string
+	Name      string
+	Company   string
+	Contact   string
 	PartnerID string
 }
 
@@ -105,8 +105,8 @@ func (h *Handler) RecordPartyAddWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Datensatz nicht gefunden", http.StatusNotFound)
 		return
 	}
-	// Optionale Verknuepfung mit dem Partnerverzeichnis, wenn die Firma dort
-	// unter genau diesem Namen gefuehrt wird.
+	// Optionale Verknuepfung mit dem Partnerverzeichnis, wenn die Firma dort unter diesem Namen
+	// gefuehrt wird (ohne Gross-/Kleinschreibung und doppelte Leerzeichen, wie Migration 390).
 	firm := name
 	if kind == "person" {
 		firm = company
@@ -114,7 +114,8 @@ func (h *Handler) RecordPartyAddWeb(w http.ResponseWriter, r *http.Request) {
 	var partnerID *string
 	if firm != "" {
 		_ = h.db.QueryRow(r.Context(),
-			`SELECT id::text FROM business_partners WHERE active = true AND lower(name) = lower($1) LIMIT 1`, firm).Scan(&partnerID)
+			`SELECT id::text FROM business_partners WHERE active = true AND merged_into_id IS NULL
+			   AND pdh_master_norm(name) = pdh_master_norm($1) ORDER BY (name = $1) DESC, created_at LIMIT 1`, firm).Scan(&partnerID)
 	}
 	u := getUser(r)
 	if _, err := h.db.Exec(r.Context(), `

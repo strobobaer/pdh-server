@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/core/directory"
+	"pdh/internal/core/masterdata"
 	"pdh/internal/core/users"
 )
 
@@ -276,32 +277,33 @@ type partnerOptionGroup struct {
 
 type PartnerDetailData struct {
 	BaseData
-	Purchases      []purchaseLinkView // Bestellvorgänge bei diesem Lieferanten
-	IsNew          bool
-	CanEdit        bool
-	Tab            string
-	Message        string
-	Error          string
-	Partner        directory.Partner
-	KindLabel      string
-	StatusLabel    string
-	StatusClass    string
-	ContractState  string
-	MinOrderValue  string
-	LeadTimeDays   string
-	Contacts       []PartnerContactView
-	Infra          []PartnerInfraRow
-	Parts          []PartnerPartRow
-	IT             []PartnerITRow
-	Records        []PartnerRecordRow
-	InfraFaults    []PartnerRecordRow
-	PartOptions    []partnerOption
-	ITOptions      []partnerOption
-	RecordOptions  []partnerOptionGroup
-	PartSupplyCost string
-	Links          []PartnerLinkView
-	LinkKinds      interface{}
-	CanCredentials bool
+	MergedID, MergedName string             // in diesen Eintrag zusammengeführt (Stammdaten zusammenführen, masterdata_web.go)
+	Purchases            []purchaseLinkView // Bestellvorgänge bei diesem Lieferanten
+	IsNew                bool
+	CanEdit              bool
+	Tab                  string
+	Message              string
+	Error                string
+	Partner              directory.Partner
+	KindLabel            string
+	StatusLabel          string
+	StatusClass          string
+	ContractState        string
+	MinOrderValue        string
+	LeadTimeDays         string
+	Contacts             []PartnerContactView
+	Infra                []PartnerInfraRow
+	Parts                []PartnerPartRow
+	IT                   []PartnerITRow
+	Records              []PartnerRecordRow
+	InfraFaults          []PartnerRecordRow
+	PartOptions          []partnerOption
+	ITOptions            []partnerOption
+	RecordOptions        []partnerOptionGroup
+	PartSupplyCost       string
+	Links                []PartnerLinkView
+	LinkKinds            interface{}
+	CanCredentials       bool
 }
 
 func (h *Handler) PartnerNewPage(w http.ResponseWriter, r *http.Request) {
@@ -349,6 +351,9 @@ func (h *Handler) PartnerDetail(w http.ResponseWriter, r *http.Request) {
 		KindLabel:   partnerKindLabels[string(p.Kind)],
 		StatusLabel: partnerStatusLabels[p.ApprovalStatus],
 		StatusClass: partnerStatusClasses[p.ApprovalStatus],
+	}
+	if h.db != nil {
+		data.MergedID, data.MergedName, _ = masterdata.MergedInto(ctx, h.db, masterdata.Partner, p.ID)
 	}
 	if data.Tab == "" {
 		data.Tab = "overview"

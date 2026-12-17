@@ -31,8 +31,7 @@
 <div class="card">
   <div class="card-title"><span><i class="ti ti-plus"></i> Neuer Bestellvorgang</span></div>
   <form method="post" action="/purchases" class="pu-new">
-    <div class="form-group" style="margin:0"><label class="form-label" for="pu-sup">Lieferant</label>
-      <select class="form-input" id="pu-sup" name="supplier_id"><option value="">– später wählen –</option>{{range .Suppliers}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
+    {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant" "TargetID" "pu-sup" "Name" "supplier_id" "Kind" "supplier" "Empty" "– später wählen –")}}
     <div class="form-group" style="margin:0"><label class="form-label" for="pu-title">Worum geht es?</label>
       <input class="form-input" id="pu-title" name="title" maxlength="200" placeholder="z. B. Lager Presse 3, Ersatzteile Schweißroboter"></div>
     <button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i> Anlegen</button>

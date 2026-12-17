@@ -78,6 +78,9 @@ func TestWorkRibbonGroups(t *testing.T) {
 			if sel == "" {
 				want += ",Liste"
 			}
+			if masterCostPages[wrBase(kind, tab, sel, rec, wrAllowAll).Page] {
+				want += ",Stammdaten" // Kostenstelle hinzufügen (0.90.0, masterDataGroup)
+			}
 			if got != want {
 				t.Errorf("%s (Vorgang %q): Gruppen %s, erwartet %s", kind, sel, got, want)
 			}
