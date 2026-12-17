@@ -1,4 +1,4 @@
--- Messwerte am Gerät gehören bei mehreren Wartungsplänen zu genau einem Plan (0.82.234).
+-- Messwerte am Gerät gehören bei mehreren Wartungsplänen zu genau einem Plan (0.82.235).
 -- Ohne Zeile gilt der älteste aktive Plan der Anlage. Wird ein Plan endgültig gelöscht, entfällt seine
 -- Zuordnung (ON DELETE CASCADE) und die Messwerte gehen an den ältesten verbleibenden Plan zurück.
 CREATE TABLE IF NOT EXISTS infra_measure_plans (

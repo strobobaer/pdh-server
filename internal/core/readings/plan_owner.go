@@ -2,7 +2,7 @@ package readings
 
 import "context"
 
-// Welcher Wartungsplan einer Anlage einen Messwert abfragt (0.82.234):
+// Welcher Wartungsplan einer Anlage einen Messwert abfragt (0.82.235):
 //   - Ist der Messwert einem Plan zugeordnet (infra_measure_plans), gilt dieser. Ruht er, ist der Messwert
 //     „pausiert“ – er wird nirgends sonst abgefragt, bis der Plan wieder läuft.
 //   - Sonst fragt der älteste aktive Plan der Anlage. Gibt es nur ruhende Pläne: pausiert.

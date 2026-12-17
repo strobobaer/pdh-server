@@ -9,7 +9,7 @@ import (
 	"pdh/internal/core/readings"
 )
 
-// Messwerte je Plan (0.82.234): Hat eine Anlage mehr als einen Plan, wählt jeder Plan (ab dem zweiten), welche
+// Messwerte je Plan (0.82.235): Hat eine Anlage mehr als einen Plan, wählt jeder Plan (ab dem zweiten), welche
 // Messwerte er abfragt. Ein Messwert gehört immer zu genau einem Plan (Tabelle infra_measure_plans, sonst der
 // älteste aktive Plan). Die Regel selbst steht in readings.PlanOwners.
 
