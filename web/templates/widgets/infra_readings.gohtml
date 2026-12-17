@@ -43,6 +43,7 @@
   {{end}}
 </form>
 {{end}}
+{{if .CanEnter}}<p style="margin:0 0 var(--sp-3)"><a class="btn btn-small" href="/readings/import?infra={{.InfraID}}"><i class="ti ti-file-import" aria-hidden="true"></i> Messwerte aus Datei</a></p>{{end}}
 <div class="ar-grid">
 {{range .Cards}}
 {{$c := .}}

@@ -848,8 +848,17 @@ func (h *Handler) afterReading(ctx context.Context, readingID, actorID string) {
 // afterReadingTicket: wie afterReading; ticket = false, wenn eine Grenzverletzung nichts Neues ist
 // (Werte aus einer Quelle, siehe sourceAlarm).
 func (h *Handler) afterReadingTicket(ctx context.Context, readingID, actorID string, ticket bool) {
-	if readingID == "" {
+	x, c, ok := h.afterReadingLoad(ctx, readingID)
+	if !ok {
 		return
+	}
+	h.afterReadingTicketPart(ctx, x, c, ticket)
+	h.afterReadingPlans(ctx, x, c, actorID)
+}
+
+func (h *Handler) afterReadingLoad(ctx context.Context, readingID string) (*readings.Reading, readings.Config, bool) {
+	if readingID == "" {
+		return nil, readings.Config{}, false
 	}
 	log := componentLog("anlagenwerte")
 	x, err := readings.ByID(ctx, h.db, readingID)
@@ -857,20 +866,30 @@ func (h *Handler) afterReadingTicket(ctx context.Context, readingID, actorID str
 		if err != nil {
 			log.Error().Err(err).Msg("wert lesen")
 		}
-		return
+		return nil, readings.Config{}, false
 	}
 	c, err := readings.Get(ctx, h.db, x.InfraID, x.FieldID)
 	if err != nil {
 		log.Error().Err(err).Msg("messgröße lesen")
-		return
+		return nil, readings.Config{}, false
 	}
+	return x, c, true
+}
+
+// afterReadingTicketPart: Grenzverletzung → Ticket (oder Kommentar am offenen).
+func (h *Handler) afterReadingTicketPart(ctx context.Context, x *readings.Reading, c readings.Config, ticket bool) {
 	// Nachgelieferte alte Werte aus einer Quelle lösen kein Ticket mehr aus.
 	old := x.Source == "import" && time.Since(x.MeasuredAt) > 7*24*time.Hour
 	if ticket && !x.Voided && x.Out() && c.Ticket && !old {
 		if err := h.readingTicket(ctx, c, *x); err != nil {
-			log.Error().Err(err).Str("anlage", x.InfraID).Msg("ticket zum messwert nicht angelegt")
+			componentLog("anlagenwerte").Error().Err(err).Str("anlage", x.InfraID).Msg("ticket zum messwert nicht angelegt")
 		}
 	}
+}
+
+// afterReadingPlans: Zählerpläne und fällige Messung abgleichen.
+func (h *Handler) afterReadingPlans(ctx context.Context, x *readings.Reading, c readings.Config, actorID string) {
+	log := componentLog("anlagenwerte")
 	if c.Numeric() && h.maint != nil {
 		if _, err := h.maint.EnsureCounterPlans(ctx, x.InfraID, x.FieldID, actorID); err != nil {
 			log.Error().Err(err).Str("anlage", x.InfraID).Msg("zählerpläne nicht abgeglichen")

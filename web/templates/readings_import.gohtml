@@ -1,0 +1,88 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Messwerte aus Datei (readings_file.go): Vorlage laden, Datei hochladen, Vorschau, Übernehmen. Vorlage Tabelle/Zuordnung. */}}
+<style>
+.rf-note{font-size:var(--fs-sm);color:var(--muted)}
+.rf-box{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);margin-bottom:var(--sp-3);font-size:var(--fs-sm)}
+.rf-box.ok{background:var(--ok-soft);color:var(--ok)}
+.rf-box.bad{background:var(--err-soft);color:var(--err)}
+.rf-box.warn{background:var(--warn-soft)}
+.rf-sum{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:var(--sp-2) 0}
+.rf-wrap{overflow-x:auto}
+.rf-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.rf-table th,.rf-table td{padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.rf-table td.num{text-align:right;white-space:nowrap}
+.rf-table tr.bad td{background:var(--err-soft)}
+.rf-reason{color:var(--err)}
+.rf-actions{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3)}
+</style>
+
+<div style="margin-bottom:var(--sp-4)">
+  <h1 style="font-size:var(--fs-lg);font-weight:600"><i class="ti ti-file-import" aria-hidden="true"></i> Messwerte aus Datei</h1>
+  <p class="rf-note" style="margin-top:var(--sp-1)">
+    {{if .Scope}}Anlage <b>{{.ScopePath}}</b> samt Unteranlagen · {{else}}Für viele Anlagen · {{end}}<a href="{{.Back}}" style="color:var(--accent)">{{if .Scope}}Zurück zur Anlage{{else}}Zur Infrastruktur{{end}}</a>
+  </p>
+</div>
+
+{{if .Error}}<div class="rf-box bad" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Error}}</div>{{end}}
+
+{{if .Done}}
+  <div class="rf-box {{if .Written}}ok{{else}}warn{{end}}" role="status"><i class="ti ti-check" aria-hidden="true"></i>
+    {{.Written}} Wert{{if ne .Written 1}}e{{end}} übernommen, {{.Plan.Dup}} schon vorhanden, {{.Plan.Bad}} fehlerhaft (nicht gespeichert).</div>
+  {{if .Shown}}
+  <div class="card" style="margin-bottom:var(--sp-3)">
+    <div class="card-title"><span><i class="ti ti-alert-triangle" aria-hidden="true"></i> Nicht gespeicherte Zeilen</span></div>
+    <div class="rf-wrap"><table class="rf-table">
+      <thead><tr><th>Zeile</th><th>Anlage</th><th>Messgröße</th><th>Zeitpunkt</th><th>Wert</th><th>Grund</th></tr></thead>
+      <tbody>{{range .Shown}}<tr class="bad"><td class="num">{{.Line}}</td><td>{{if .Path}}{{.Path}}{{else}}{{.Anlage}}{{end}}</td><td>{{.Field}}</td><td>{{if .When}}{{.When}}{{else}}{{.WhenText}}{{end}}</td><td>{{.Value}}</td><td class="rf-reason">{{.Reason}}</td></tr>{{end}}</tbody>
+    </table></div>
+    {{if .More}}<p class="rf-note">… und {{.More}} weitere Zeilen. Die ganze Liste steht in der Fehlerliste.</p>{{end}}
+    {{if .ErrID}}<p><a class="btn btn-small" href="/readings/import/errors?id={{.ErrID}}{{if .Scope}}&amp;infra={{.Scope}}{{end}}"><i class="ti ti-download" aria-hidden="true"></i> Fehlerliste als CSV</a></p>{{end}}
+  </div>
+  {{end}}
+  <div class="rf-actions">
+    <a class="btn btn-primary" href="/readings/import{{if .Scope}}?infra={{.Scope}}{{end}}"><i class="ti ti-upload" aria-hidden="true"></i> Weitere Datei übernehmen</a>
+    <a class="btn" href="{{.Back}}">{{if .Scope}}Zurück zur Anlage{{else}}Fertig{{end}}</a>
+  </div>
+{{else if .Plan}}
+  <div class="card" style="margin-bottom:var(--sp-3)">
+    <div class="card-title"><span><i class="ti ti-eye" aria-hidden="true"></i> Vorschau</span></div>
+    <div class="rf-sum">
+      <span class="badge b-green">{{.Plan.New}} neu</span>
+      <span class="badge b-gray">{{.Plan.Dup}} schon vorhanden</span>
+      <span class="badge b-red">{{.Plan.Bad}} fehlerhaft</span>
+    </div>
+    <p class="rf-note">{{.Rows}} Zeilen gelesen. Übernommen werden nur die neuen Zeilen, die ältesten Werte zuerst. Fehlerhafte und schon vorhandene Zeilen werden übersprungen. Die Zählerprüfungen (kleinerer Stand, zu hoher Anstieg) laufen erst beim Übernehmen; Zeilen, die sie nicht bestehen, bleiben ungespeichert und stehen danach mit Grund in der Fehlerliste.</p>
+    <div class="rf-wrap"><table class="rf-table">
+      <thead><tr><th>Zeile</th><th>Anlage</th><th>Messgröße</th><th>Zeitpunkt</th><th>Wert</th><th>Vermerk</th><th>Ergebnis</th></tr></thead>
+      <tbody>{{range .Shown}}<tr{{if eq .Status "bad"}} class="bad"{{end}}>
+        <td class="num">{{.Line}}</td><td>{{if .Path}}{{.Path}}{{else}}{{.Anlage}}{{end}}</td><td>{{.Field}}</td><td>{{if .When}}{{.When}}{{else}}{{.WhenText}}{{end}}</td><td class="num">{{.Value}}</td><td>{{.Note}}</td>
+        <td>{{if eq .Status "new"}}<span class="badge b-green">neu</span>{{else if eq .Status "dup"}}<span class="badge b-gray">schon vorhanden</span>{{else}}<span class="badge b-red">fehlerhaft</span>{{end}}{{if .Reason}}<div class="rf-note{{if eq .Status "bad"}} rf-reason{{end}}">{{.Reason}}</div>{{end}}</td></tr>{{end}}</tbody>
+    </table></div>
+    {{if .More}}<p class="rf-note">… und {{.More}} weitere Zeilen (fehlerhafte stehen zuerst).</p>{{end}}
+    <form method="post" action="/readings/import/apply" class="rf-actions">
+      <input type="hidden" name="table_id" value="{{.TableID}}"><input type="hidden" name="hash" value="{{.Hash}}">{{if .Scope}}<input type="hidden" name="infra" value="{{.Scope}}">{{end}}
+      {{if .Plan.New}}<button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{.Plan.New}} Wert{{if ne .Plan.New 1}}e{{end}} übernehmen</button>
+      {{else}}<span class="rf-note">Es gibt nichts zu übernehmen.</span>{{end}}
+      <a class="btn" href="/readings/import{{if .Scope}}?infra={{.Scope}}{{end}}">Abbrechen</a>
+      <span class="rf-note">Prüfsumme {{printf "%.8s" .Hash}}</span>
+    </form>
+  </div>
+{{else}}
+  <div class="card" style="margin-bottom:var(--sp-3)">
+    <div class="card-title"><span><i class="ti ti-list-numbers" aria-hidden="true"></i> So geht's</span></div>
+    <ol class="hb-steps">
+      <li><a href="/readings/import/template{{if .Scope}}?infra={{.Scope}}{{end}}" style="color:var(--accent)"><i class="ti ti-download" aria-hidden="true"></i> Vorlage laden</a> (CSV mit Kopfzeile und zwei Beispielzeilen) und ausfüllen. Spalten: Anlage; Messgröße; Datum/Zeit; Wert; Vermerk.</li>
+      <li>Die Datei hier hochladen (CSV oder Excel, höchstens 5 MB und 5000 Zeilen).</li>
+      <li>In der Vorschau prüfen, was neu, schon vorhanden oder fehlerhaft ist, und <b>Übernehmen</b>.</li>
+    </ol>
+    <p class="rf-note">Die Anlage steht als Pfad („Halle 1 › Presse 3“), Seriennummer oder Kennzeichen in jeder Zeile{{if .Scope}} – leer heißt: diese Anlage{{end}}. Ist sie nicht eindeutig, bleibt die Zeile ungespeichert.</p>
+  </div>
+  <form method="post" action="/readings/import/preview" enctype="multipart/form-data" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2)">
+    {{if .Scope}}<input type="hidden" name="infra" value="{{.Scope}}">{{end}}
+    <label class="form-label" for="rf-file">Datei</label>
+    <input id="rf-file" type="file" name="file" accept=".csv,.txt,.tsv,.xlsx,.xlsm" required>
+    <p><button class="btn btn-primary" type="submit"><i class="ti ti-eye" aria-hidden="true"></i> Datei prüfen</button></p>
+  </form>
+{{end}}
+{{end}}

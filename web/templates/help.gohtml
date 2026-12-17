@@ -1111,7 +1111,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "protokolle") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="infrastructure" data-title="Infrastruktur &amp; IT" data-pages="infrastructure it it-net it-categories hmi">
+<section class="hb-ch" id="infrastructure" data-title="Infrastruktur &amp; IT" data-pages="infrastructure it it-net it-categories hmi readings-import">
   <h2><i class="ti ti-hierarchy-2"></i> Infrastruktur &amp; IT</h2>
   <p>Der Anlagenbaum bildet euren Betrieb ab: Gebäude → Linien → Anlagen → Geräte. Er startet zugeklappt; mit dem Pfeil klappst du einen Ast auf, die übrigen Äste klappen dabei zu. Kommst du zurück, ist der zuletzt geöffnete Ast wieder offen. <b>Alle aufklappen</b> zeigt den ganzen Baum. In der Anlagenauswahl (z. B. beim Melden) gilt das genauso; beim Suchen werden alle Treffer aufgeklappt.</p>
   <div class="hb-howto"><b><i class="ti ti-layout-sidebar"></i> So arbeitest du im neuen Rahmen: Baum, Liste, Anlage</b>
@@ -1164,6 +1164,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Angaben an dieser Anlage</b> (nur mit „Infrastruktur bearbeiten“): Grenzen, Zyklus, Pflicht und Ticket abweichend von der Vorgabe einstellen oder die Abfrage abschalten.</li>
     </ol>
     {{template "hb-fig-readings"}}</div>
+  <div class="hb-howto" id="hb-infra-datei"><b><i class="ti ti-file-import"></i> So trägst du viele Messwerte aus einer Datei ein</b>
+    <ol class="hb-steps">
+      <li>An der Anlage im Reiter <b>Messwerte</b> auf <b>Messwerte aus Datei</b> tippen. Für Werte an mehreren Anlagen öffnest du dieselbe Seite unter <b>/readings/import</b> (dort muss in jeder Zeile eine Anlage stehen).</li>
+      <li><b>Vorlage laden</b>: eine CSV mit der Kopfzeile <i>Anlage; Messgröße; Datum/Zeit; Wert; Vermerk</i> und zwei Beispielzeilen. Ausfüllen und speichern (Excel geht auch).</li>
+      <li>Die <b>Anlage</b> schreibst du als Pfad („Halle 1 › Presse 3“), als Seriennummer oder als Kennzeichen. Ist sie nicht eindeutig oder nicht auffindbar, bleibt die Zeile ungespeichert – das PDH rät nie. An der Anlage selbst zählen nur sie und ihre Unteranlagen; eine leere Anlagenspalte heißt dort „diese Anlage“.</li>
+      <li>Die <b>Messgröße</b> schreibst du wie sie an der Anlage heißt (Groß- und Kleinschreibung egal). Das <b>Datum</b> darf 17.12.2026 08:00, 2026-12-17 08:00 oder ein Excel-Datum sein; ein Zeitpunkt in der Zukunft ist fehlerhaft.</li>
+      <li>Datei hochladen (höchstens 5 MB und 5000 Zeilen). Die <b>Vorschau</b> zeigt je Zeile <b>neu</b>, <b>schon vorhanden</b> (gleiche Anlage, Messgröße, Zeit und Wert – wird übersprungen) oder <b>fehlerhaft</b> mit Grund.</li>
+      <li><b>Übernehmen</b> trägt die neuen Zeilen ein, die ältesten zuerst, mit den Regeln der Handeingabe: Ein kleinerer Zählerstand oder ein zu hoher Anstieg wird nicht gespeichert und steht danach mit Grund in der Ergebnisliste. Einen Zählertausch trägst du von Hand ein. Die <b>Fehlerliste</b> lädst du als CSV herunter, verbesserst sie und übernimmst sie noch einmal.</li>
+    </ol>
+    Du brauchst das Recht <b>Anlagenwerte eintragen und Zähler zurücksetzen</b> oder <b>Infrastruktur bearbeiten</b> – geprüft wird je Zeile an der jeweiligen Anlage und ihrer Abteilung. Werte aus einer Datei stehen im Verlauf mit der Herkunft <b>Import</b>. Ein Ticket bei Grenzverletzung entsteht nur für den neuesten Wert je Messgröße und nur, wenn er höchstens sieben Tage alt ist. Am Spiegel und während der Wartungssperre ist die Übernahme gesperrt.</div>
   <div class="hb-howto" id="hb-infra-quelle"><b><i class="ti ti-plug-connected"></i> So kommen Messwerte von selbst an die Anlage</b>
     <ol class="hb-steps">
       <li>Unter <a href="#connections">Verbindungen</a> eine Zuordnung zu dieser Anlage (oder einer Unteranlage) anlegen und prüfen, dass Werte ankommen.</li>

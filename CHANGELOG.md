@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.219] – 2026-12-17
+
+### Neu
+- Messwerte aus einer Datei: Im Reiter „Messwerte“ der Anlage (und für viele Anlagen unter „/readings/import“) lässt sich eine CSV- oder Excel-Datei mit Anlage, Messgröße, Datum/Zeit, Wert und Vermerk hochladen. Die Vorschau zeigt je Zeile „neu“, „schon vorhanden“ oder „fehlerhaft“ mit Grund; „Übernehmen“ speichert die neuen Zeilen, die ältesten zuerst, mit den Regeln der Handeingabe. Eine Vorlage zum Herunterladen und eine Fehlerliste als CSV gehören dazu.
+
+### Sicherheit
+- Messwerte aus einer Datei prüfen Recht und Abteilung je Zeile an der jeweiligen Anlage; eine nicht eindeutig gefundene Anlage wird nie geraten. Am Spiegel und in der Wartungssperre wird nichts gespeichert.
+
 ## [0.82.218] – 2026-12-16
 
 ### Neu
