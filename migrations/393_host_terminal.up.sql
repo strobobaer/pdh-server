@@ -10,7 +10,7 @@
 -- Aufbewahrung 365 Tage (aufgeräumt beim Öffnen jeder neuen Sitzung, host_terminal.go).
 
 INSERT INTO permissions (key, label, category) VALUES
-    ('services.terminal', 'Terminal zum Linux-Host öffnen (entspricht root auf diesem Server, unabhängig von sudo; nur überall, nicht im Bereichsadministrator „Dienste“ enthalten)', 'Dienste')
+    ('services.terminal', 'Terminal zum Linux-Host öffnen (entspricht root auf diesem Server, unabhängig von sudo; nur überall, nicht in „Dienste“-Admin)', 'Dienste')
 ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO role_permissions (role_id, permission_id)
