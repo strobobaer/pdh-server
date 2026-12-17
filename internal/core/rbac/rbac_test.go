@@ -187,3 +187,17 @@ func TestScopeAreaAdminIncludesConstructionRights(t *testing.T) {
 		}
 	}
 }
+
+// Terminal zum Linux-Host: Hostzugriff ist nie im Bereichsadministrator „Dienste“ enthalten.
+func TestAreaAdminExcludesHostTerminal(t *testing.T) {
+	if AreaAdminKey("services.terminal") != "" {
+		t.Fatalf("AreaAdminKey(services.terminal) = %q", AreaAdminKey("services.terminal"))
+	}
+	s := &Service{permCache: map[string]map[string]string{"dienste": {"services.admin": ""}}}
+	if s.HasPermissionForUser("x", "dienste", "services.terminal") {
+		t.Fatal("services.admin darf kein Terminal öffnen")
+	}
+	if !s.HasPermissionForUser("x", "dienste", "services.view") {
+		t.Fatal("services.admin schließt services.view weiter ein")
+	}
+}

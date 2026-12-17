@@ -65,7 +65,7 @@ type termProc interface {
 	Read(p []byte) (int, error)
 	Write(p []byte) (int, error)
 	Resize(cols, rows int) error
-	Stop()                  // beendet die Shell (SIGHUP, nach termKillGrace hart); mehrfach aufrufbar
+	Stop()                 // beendet die Shell (SIGHUP, nach termKillGrace hart); mehrfach aufrufbar
 	Done() <-chan struct{} // geschlossen, wenn die Shell beendet ist
 }
 

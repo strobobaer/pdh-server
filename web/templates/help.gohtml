@@ -3971,6 +3971,29 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "server") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="hostterm" data-title="Terminal zum Host" data-pages="hostterm">
+  <h2><i class="ti ti-terminal-2"></i> Terminal zum Host</h2>
+  <p>Unter <b>Dienste › Terminal</b> öffnest du eine echte Shell auf dem Linux-Server, auf dem du gerade angemeldet bist – ohne eigenes SSH-Programm. Damit führst du zum Beispiel die Update-Befehle der Zusatzdienste aus. Die Shell läuft als <b>Dienstbenutzer des PDH</b> (der Benutzer, unter dem der Dienst <code>pdh</code> läuft, nie root); <code>sudo</code> wirkt genau so, wie es auf dem Server eingerichtet ist.</p>
+  {{template "hb-fig-hostterm"}}
+  <div class="hb-howto"><b><i class="ti ti-terminal-2"></i> So öffnest du das Terminal</b>
+    <ol class="hb-steps">
+      <li>Bereich <b>Dienste</b> → <b>Terminal</b> (neue Oberfläche: auch im Menüband unter <b>Updates › Terminal öffnen</b>). Oben steht, auf welchem Server die Shell läuft und als welcher Benutzer.</li>
+      <li><b>Terminal öffnen</b> drücken. Bist du vor mehr als 10 Minuten angemeldet, fragt das PDH nach deinem Kennwort – das schützt einen offen stehenden Browser. Die Bestätigung gilt dann 10 Minuten.</li>
+      <li>Im schwarzen Feld tippst du wie in jeder Konsole: Pfeiltasten, Strg+C, Programme wie <code>vim</code> und <code>htop</code>, Einfügen mit Strg+Umschalt+V. Das Fenster passt sich der Größe an.</li>
+      <li>Fertig? <code>exit</code> eingeben oder <b>Schließen</b> drücken.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> Was du wissen musst</b>
+    <ul>
+      <li><b>Das ist Zugriff auf den Server.</b> Wer das Terminal öffnen darf, kann alle Daten des Servers lesen und ändern, mit <code>sudo</code> bis hin zu root. Das Recht <b>„Terminal zum Linux-Host öffnen“</b> (<code>services.terminal</code>) gilt deshalb nur <b>überall</b> und hat nach dem Update nur die Rolle Administrator. Es steckt <b>nicht</b> im Bereichsadministrator „Dienste“ (<code>services.admin</code>) – das ist eine bewusste Ausnahme.</li>
+      <li><b>Jeder Server nur seine eigene Shell.</b> Im Verbund öffnest du die Seite des Servers, auf dem du arbeiten willst. Am Spiegelserver, während einer Wartung, am Terminal-Systembenutzer, im Leitstand und über einer Kartenanmeldung geht es nicht – die Seite nennt den Grund.</li>
+      <li><b>Nur sicher übers Netz:</b> im Firmennetz, im Tailnet oder über https – nie im Klartext durchs Internet.</li>
+      <li><b>Grenzen:</b> eine Shell je Person, höchstens 4 gleichzeitig am Server, nach 15 Minuten ohne Eingabe oder nach 8 Stunden ist Schluss. Bricht die Verbindung ab (Fenster zu, Netz weg, Abmelden), endet auch die Shell – Programme, die weiterlaufen sollen, startest du mit <code>nohup</code> oder <code>tmux</code>.</li>
+      <li><b>Protokoll:</b> Unter <b>Letzte Sitzungen</b> steht, wer wann eine Shell hatte, wie lange und warum sie endete, mit der Absenderadresse. Was du tippst, speichert das PDH <b>nie</b> – auch keine Kennwörter. Die Einträge bleiben 365 Tage.</li>
+      <li>Meldet die Seite „Der Update-Agent kennt das Terminal noch nicht“, ist auf dem Server ein älterer Update-Agent installiert; das nächste PDH-Update erneuert ihn. Im <b>Docker-Testsystem</b> gibt es kein Terminal zum Host.</li>
+    </ul></div>
+  {{template "hb-shots" (dict "Ref" (index $s "hostterm") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="versions" data-title="Versionen &amp; Updates" data-pages="core-settings">
   <h2><i class="ti ti-versions"></i> Versionen &amp; Updates</h2>
   <p>PDH steht für <b>Pulse Data Hub</b>. Die installierte Version steht links oben unter dem Namen (z. B. <b>v{{.CurrentVersion}}</b>). Jede Version hat eine Nummer <b>Haupt.Neben.Korrektur</b>: Die mittlere Zahl steigt mit neuen Funktionen, die letzte bei reinen Fehlerkorrekturen. PDH lädt für die Oberfläche nichts mehr aus dem Internet; alle Bestandteile werden mitgeliefert, und die Seiten bauen sich schneller auf.</p>
@@ -4147,7 +4170,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Nur der Bereichsadministrator darf <b>endgültig löschen</b>: Stammdaten über <b>Status → Endgültig löschen</b> (noch verwendete werden stattdessen ausgeblendet), außerdem Wartungsaufträge, Aufgaben, Projekte und KVP-Vorschläge.</li>
       <li>Alle anderen können Stammdaten weiter <b>zum Löschen vormerken</b>; der Bereinigungslauf erledigt den Rest.</li>
     </ol>
-    Anfangs hat nur die Rolle Administrator alle Bereichsadministrator-Rechte. Ein ausdrückliches Verbot eines Einzelrechts gilt auch gegen den Bereichsadministrator.</div>
+    Anfangs hat nur die Rolle Administrator alle Bereichsadministrator-Rechte. Ein ausdrückliches Verbot eines Einzelrechts gilt auch gegen den Bereichsadministrator.
+    <b>Ausnahme:</b> „Terminal zum Linux-Host öffnen“ (<code>services.terminal</code>) steckt <b>nicht</b> im Bereichsadministrator „Dienste“ (<code>services.admin</code>). Es gilt nur überall, hat nach dem Update nur die Rolle Administrator und wird jeder Person einzeln und bewusst gegeben (<a href="#hostterm">mehr</a>).</div>
   <div class="hb-howto" id="area-rights"><b><i class="ti ti-eye-off"></i> So blendest du Bereiche aus</b> (Gruppe „Bereiche (nur Anzeige)“)
     <ol class="hb-steps">
       <li><b>Rollen &amp; Rechte</b> öffnen. Ganz oben steht die Gruppe <b>Bereiche (nur Anzeige)</b> mit je einem Recht „Bereich … anzeigen“ für Vorgänge, Anlagen, Material, Messmittel, Labor, Planung, Wissen, Daten, Verwaltung und Dienste. <b>Start</b> hat keines und ist immer sichtbar.</li>

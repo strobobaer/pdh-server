@@ -1,0 +1,44 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Terminal zum Linux-Host (host_terminal.go). Vorlage Dienst. Getippte Zeichen gehen nur durch, nie ins Protokoll. */}}
+<link rel="stylesheet" href="{{vendorURL "xterm/xterm.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-hostterm.css"}}">
+<div class="ht" id="ht"
+  data-blocked="{{if .Blocked}}1{{end}}" data-fresh="{{if .Fresh}}1{{end}}"
+  data-t-connecting="{{t "Verbinde mit dem Server …"}}"
+  data-t-connected="{{t "Verbunden. Das Terminal schließt nach 15 Minuten ohne Eingabe."}}"
+  data-t-ended="{{t "Terminal geschlossen."}}"
+  data-t-lost="{{t "Verbindung getrennt."}}"
+  data-t-failed="{{t "Das Terminal ließ sich nicht öffnen."}}"
+  data-t-prefill="{{t "Befehl aus der Karte eingesetzt – prüfe ihn und drücke selbst die Eingabetaste."}}">
+  <div class="ht-head">
+    <h1><i class="ti ti-terminal-2"></i> {{t "Terminal auf %s" .Server}}</h1>
+    {{if .ShellUser}}<span class="ht-who">{{t "Shell als Benutzer %s" .ShellUser}}</span>{{end}}
+    <div class="ht-actions">
+      <button type="button" class="btn btn-primary" id="ht-open"{{if .Blocked}} disabled title="{{.Blocked}}"{{end}}><i class="ti ti-player-play"></i> {{t "Terminal öffnen"}}</button>
+      <button type="button" class="btn" id="ht-close" hidden><i class="ti ti-x"></i> {{t "Schließen"}}</button>
+    </div>
+  </div>
+  {{if .Blocked}}<p class="ht-note ht-warn" role="status"><i class="ti ti-ban"></i> {{.Blocked}}</p>{{end}}
+  <form id="ht-pw" class="ht-pw" hidden autocomplete="off">
+    <label for="ht-pw-in">{{t "Bitte bestätige mit deinem Kennwort."}}</label>
+    <input id="ht-pw-in" type="password" name="reauth_password" autocomplete="current-password" required>
+    <button type="submit" class="btn btn-primary"><i class="ti ti-lock-open"></i> {{t "Bestätigen"}}</button>
+    <span class="ht-pw-err" id="ht-pw-err" aria-live="polite"></span>
+  </form>
+  <p class="ht-note" id="ht-status" aria-live="polite"></p>
+  <div class="ht-term" id="ht-term" hidden aria-label="{{t "Terminal"}}"></div>
+  <p class="ht-note"><i class="ti ti-info-circle"></i> {{t "Die Shell läuft auf diesem Server mit den Rechten des PDH-Dienstbenutzers; sudo wirkt wie am Server eingerichtet. Höchstens 8 Stunden, 15 Minuten ohne Eingabe schließen das Terminal. Getippte Zeichen speichert das PDH nie – protokolliert werden nur Person, Beginn, Ende und Grund."}}</p>
+  <details class="ht-log"{{if not .Rows}} hidden{{end}}>
+    <summary>{{t "Letzte Sitzungen"}}</summary>
+    <div class="ht-log-wrap"><table class="table">
+      <thead><tr><th>{{t "Person"}}</th><th>{{t "Server"}}</th><th>{{t "Beginn"}}</th><th>{{t "Ende"}}</th><th>{{t "Grund"}}</th><th>{{t "Absender"}}</th></tr></thead>
+      <tbody>{{range .Rows}}<tr><td>{{.Who}}</td><td>{{.Server}}{{if .ShellUser}} ({{.ShellUser}}){{end}}</td><td>{{.Started.Local.Format "02.01.2006 15:04"}}</td>
+        <td>{{if .Ended}}{{.Ended.Local.Format "02.01.2006 15:04"}}{{else}}–{{end}}</td><td>{{.Reason}}</td><td>{{.Addr}}</td></tr>{{end}}</tbody>
+    </table></div>
+  </details>
+</div>
+<script src="{{vendorURL "xterm/xterm.js"}}"></script>
+<script src="{{vendorURL "xterm/addon-fit.js"}}"></script>
+<script src="{{uiURL "pdh-hostterm.js"}}"></script>
+{{end}}
