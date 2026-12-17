@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,10 +64,12 @@ func TestAreaNewOpensFormOrNamesRight(t *testing.T) {
 			if c.ok.Why != "" || (c.ok.Arg == "" && c.ok.Href == "") || c.ok.Label == "" {
 				t.Errorf("%s mit Recht: %+v", c.name, *c.ok)
 			}
-			if id, ok := strings.CutPrefix(c.ok.Arg, "show:"); ok && c.page != "" {
+			if ids := areaNewTargets(t, c.ok.Arg); len(ids) > 0 && c.page != "" {
 				out := renderPage(t, tmpl, c.page, c.data)
-				if !strings.Contains(out, `id="`+id+`"`) {
-					t.Errorf("%s: Ziel #%s fehlt auf der Seite %s", c.name, id, c.page)
+				for _, id := range ids {
+					if !strings.Contains(out, `id="`+id+`"`) {
+						t.Errorf("%s: Ziel #%s fehlt auf der Seite %s", c.name, id, c.page)
+					}
 				}
 			}
 		}
@@ -78,11 +81,82 @@ func TestAreaNewOpensFormOrNamesRight(t *testing.T) {
 	}
 	// ohne Recht: der Grund nennt das echte Recht
 	b := &BaseData{Lang: "de", NewFrame: true}
-	for name, it := range map[string]*stdItem{"esppdh.edit": esppdhNew(b, false, true), "datanet.edit": dataNetNew(b, false),
-		"m365.templates.manage": m365New(b, false, "templates"), "trainings.manage": trainingsNew(b, false, "matrix", 1)} {
-		if !strings.Contains(it.Why, name) {
-			t.Errorf("Grund ohne %s: %q", name, it.Why)
+	plNo := testPlannerData("absences")
+	plNo.CanRequest, plNo.CanApprove = false, false
+	plNoMod := testPlannerData("models")
+	plNoMod.CanPlan = false
+	for _, c := range []struct {
+		it    *stdItem
+		perms []string
+	}{
+		{esppdhNew(b, false, true), []string{"esppdh.edit"}},
+		{dataNetNew(b, false), []string{"datanet.edit"}},
+		{m365New(b, false, "templates"), []string{"m365.templates.manage", permManageRoles}},
+		{trainingsNew(b, false, "matrix", 1), []string{"trainings.manage"}},
+		{plannerNew(b, &plNo), []string{"absences.request", "absences.approve"}},
+		{plannerNew(b, &plNoMod), []string{"shifts.edit"}},
+	} {
+		for _, p := range c.perms {
+			if !strings.Contains(c.it.Why, p) {
+				t.Errorf("Grund ohne %s: %q", p, c.it.Why)
+			}
 		}
+	}
+}
+
+// areaNewTargets: Kennungen, die „Neu“ öffnet – „show:<id>“ oder je Reiter („tabs:{…}“).
+func areaNewTargets(t *testing.T, arg string) []string {
+	t.Helper()
+	if id, ok := strings.CutPrefix(arg, "show:"); ok {
+		return []string{id}
+	}
+	js, ok := strings.CutPrefix(arg, "tabs:")
+	if !ok {
+		return nil
+	}
+	var m map[string]areaTabNew
+	if err := json.Unmarshal([]byte(js), &m); err != nil {
+		t.Fatalf("tabs: %v", err)
+	}
+	var ids []string
+	for _, e := range m {
+		if id, ok := strings.CutPrefix(e.T, "show:"); ok {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// M365 und Schulungen wechseln Reiter ohne Neuladen: „Neu“ trägt Ziel und Beschriftung je Reiter,
+// Reiter ohne Anlegen nennen einen Grund, die Beschriftung beim Laden folgt dem Reiter des Servers.
+func TestAreaNewTabsFollowPane(t *testing.T) {
+	b := &BaseData{Lang: "de", NewFrame: true}
+	parse := func(it *stdItem) map[string]areaTabNew {
+		var m map[string]areaTabNew
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(it.Arg, "tabs:")), &m); err != nil || !strings.HasPrefix(it.Arg, "tabs:") {
+			t.Fatalf("Arg %q: %v", it.Arg, err)
+		}
+		return m
+	}
+	m := parse(m365New(b, true, "settings"))
+	if m["templates"].T != "show:m3-new" || m["signatures"].T != "/m365?tab=signatures&sig=new" || m["settings"].T != "" || m["settings"].W == "" {
+		t.Errorf("M365 je Reiter: %+v", m)
+	}
+	if it := m365New(b, true, "signatures"); it.Label != "Neue Signatur" {
+		t.Errorf("Beschriftung im Reiter Signaturen: %q", it.Label)
+	}
+	if it := m365New(b, true, "settings"); it.Label != "Neu" || it.Why != "" {
+		t.Errorf("Einstellungen: %+v (pdh-std.js graut beim Laden)", *it)
+	}
+	tn := parse(trainingsNew(b, true, "matrix", 1))
+	if tn["topics"].T != "show:trn-topic-new" || tn["*"].T != "show:trn-new" {
+		t.Errorf("Schulungen je Reiter: %+v", tn)
+	}
+	if e := parse(trainingsNew(b, true, "matrix", 0))["*"]; e.T != "show:trn-topic-new" {
+		t.Errorf("ohne Katalog: Karte im Katalog statt %+v", e)
+	}
+	if it := trainingsNew(b, true, "topics", 1); it.Label != "Neue Schulung" {
+		t.Errorf("Beschriftung im Katalog: %q", it.Label)
 	}
 }
 
@@ -173,20 +247,28 @@ func TestShowElDialogAndInput(t *testing.T) {
 		t.Fatal("showEl in pdh-frame.js nicht gefunden")
 	}
 	script := `
-var els = {};
+var els = {}, opened = [];
 function mk(tag, extra) { var e = { tagName: tag, hidden: true, style: { display: 'none' }, focused: false, scrolled: false,
-  focus: function () { this.focused = true; }, scrollIntoView: function () { this.scrolled = true; } };
+  focus: function () { this.focused = true; }, scrollIntoView: function () { this.scrolled = true; },
+  closest: function () { return null; } };
   for (var k in extra) e[k] = extra[k]; return e; }
 var inner = mk('INPUT');
 els.dlg = mk('DIALOG', { open: false, showModal: function () { this.open = true; } });
 els.inp = mk('INPUT');
 els.box = mk('DIV');
+// Ziel in einem ausgeblendeten Reiter (M365, Schulungen): recTab öffnet ihn vorher
+var pane = { dataset: { pane: 'topics' }, active: false, classList: { contains: function (c) { return c === 'active' && pane.active; } } };
+els.tab = mk('DIV', { closest: function (s) { return s === '.rec-pane' ? pane : null; } });
+var window = { recTab: function (p) { opened.push(p); pane.active = true; } };
 var document = { getElementById: function (id) { return els[id] || null; } };
-function $(sel, root) { return root === els.box ? inner : null; }
+function $(sel, root) { return root === els.box || root === els.tab ? inner : null; }
 ` + js[i:j] + `
 showEl('dlg'); if (!els.dlg.open || els.dlg.scrolled) throw new Error('Dialog nicht modal geöffnet');
 showEl('inp'); if (els.inp.hidden || !els.inp.focused) throw new Error('Eingabefeld nicht sichtbar/fokussiert');
 showEl('box'); if (els.box.hidden || els.box.style.display !== 'block' || !inner.focused) throw new Error('Kasten nicht geöffnet oder Feld nicht fokussiert');
+if (opened.length) throw new Error('Reiter geöffnet ohne Reiter');
+showEl('tab'); if (opened.join() !== 'topics' || els.tab.hidden) throw new Error('verborgener Reiter nicht geöffnet: ' + opened.join());
+showEl('tab'); if (opened.length !== 1) throw new Error('offener Reiter erneut geöffnet');
 showEl('fehlt');
 `
 	p := filepath.Join(t.TempDir(), "showel.js")

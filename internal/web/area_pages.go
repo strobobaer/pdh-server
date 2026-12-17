@@ -4,7 +4,11 @@ package web
 // die Überschrift nur in der Kopfzeile, Reiter und Seitenknöpfe wandern ins Menüband. Fehlt ein
 // Recht, steht die Taste grau mit Grund.
 
-import "net/url"
+import (
+	"encoding/json"
+	"net/url"
+	"strings"
+)
 
 // areaStd: was eine Seite ohne Baum an Standardtasten meldet. None = keine Standardgruppe (die
 // Seite legt nichts an und speichert nichts, z. B. der Kalender); New = die Taste „Neu“ der Seite
@@ -65,33 +69,77 @@ func vpnNew(b *BaseData) *stdItem {
 	return areaNew(b, true, "Neues Gerät", "show:vp-new-name", "", "")
 }
 
-// m365New: je Reiter „Neue Vorlage“ (#m3-new) bzw. „Neue Signatur“; in den Einstellungen nichts.
-func m365New(b *BaseData, canManage bool, tab string) *stdItem {
-	why := stdNoRight(b, "m365.templates.manage")
-	switch {
-	case tab == "settings":
-		return nil
-	case tab == "signatures":
-		return areaNew(b, canManage, "Neue Signatur", "", "/m365?tab=signatures&sig=new", why)
+// areaNoRight: Grund „Dafür fehlt das Recht.“ mit allen Rechten, von denen eines genügt.
+func areaNoRight(b *BaseData, perms ...string) string {
+	return tr(b.Lang, "Dafür fehlt das Recht.") + " (" + strings.Join(perms, " / ") + ")"
+}
+
+// areaTabNew: Ziel und Beschriftung von „Neu“ in einem Reiter. T: „show:<id>“ (Formular der
+// Seite, pdh-frame.js öffnet vorher seinen Reiter) oder ein Pfad dieses Servers; W: Grund, wenn
+// in diesem Reiter nichts angelegt wird (Taste grau).
+type areaTabNew struct {
+	T string `json:"t,omitempty"`
+	L string `json:"l,omitempty"`
+	W string `json:"w,omitempty"`
+}
+
+// areaNewTabs: „Neu“ auf Seiten, deren Reiter im Browser ohne Neuladen wechseln (recTab,
+// pdh-viewer.js): Arg „tabs:{…}“ trägt Ziel und Beschriftung je Reiter („*“ = übrige Reiter),
+// pdh-std.js zieht sie beim Reiterwechsel nach. Beschriftung beim Laden nach dem Reiter cur.
+// Ohne Recht grau mit why (gilt in allen Reitern gleich).
+func areaNewTabs(b *BaseData, ok bool, cur string, tabs map[string]areaTabNew, why string) *stdItem {
+	for k, v := range tabs { // Beschriftungen und Gründe in der Sprache der Person
+		if v.L != "" {
+			v.L = tr(b.Lang, v.L)
+		}
+		if v.W != "" {
+			v.W = tr(b.Lang, v.W)
+		}
+		tabs[k] = v
 	}
-	return areaNew(b, canManage, "Neue Vorlage", "show:m3-new", "", why)
+	e, has := tabs[cur]
+	if !has {
+		e = tabs["*"]
+	}
+	label := e.L
+	if label == "" { // Reiter ohne Anlegen: pdh-std.js graut die Taste beim Laden
+		label = tr(b.Lang, "Neu")
+	}
+	if !ok {
+		return &stdItem{Label: label, Why: why}
+	}
+	js, _ := json.Marshal(tabs)
+	return &stdItem{Label: label, Tip: label, Arg: "tabs:" + string(js)}
+}
+
+// m365New: „Neue Vorlage“ (#m3-new, Reiter Vorlagen) bzw. „Neue Signatur“ (Verweis); in den
+// Einstellungen wird nichts angelegt. Recht wie die Seite: m365.templates.manage oder Rollen verwalten.
+func m365New(b *BaseData, canManage bool, tab string) *stdItem {
+	tabs := map[string]areaTabNew{
+		"templates":  {T: "show:m3-new", L: "Neue Vorlage"},
+		"signatures": {T: "/m365?tab=signatures&sig=new", L: "Neue Signatur"},
+		"settings":   {W: "Hier kann nichts angelegt werden."},
+	}
+	if tab == "" {
+		tab = "templates"
+	}
+	return areaNewTabs(b, canManage, tab, tabs, areaNoRight(b, "m365.templates.manage", permManageRoles))
 }
 
 // trainingsNew: im Katalog „Neue Schulung“ (#trn-topic-new), sonst „Neuer Nachweis“ (#trn-new);
-// ohne Katalog führt „Neu“ in den Katalog. Recht trainings.manage.
+// ohne Katalogeintrag öffnet „Neu“ die Karte im Katalog. Recht trainings.manage.
 func trainingsNew(b *BaseData, canManage bool, tab string, topics int) *stdItem {
-	why := stdNoRight(b, trainingsPerm)
-	switch {
-	case tab == "topics":
-		return areaNew(b, canManage, "Neue Schulung", "show:trn-topic-new", "", why)
-	case topics == 0:
-		return areaNew(b, canManage, "Neue Schulung", "", "/trainings?tab=topics", why)
+	other := areaTabNew{T: "show:trn-new", L: "Neuer Nachweis"}
+	if topics == 0 {
+		other = areaTabNew{T: "show:trn-topic-new", L: "Neue Schulung"}
 	}
-	return areaNew(b, canManage, "Neuer Nachweis", "show:trn-new", "", why)
+	tabs := map[string]areaTabNew{"topics": {T: "show:trn-topic-new", L: "Neue Schulung"}, "*": other}
+	return areaNewTabs(b, canManage, tab, tabs, stdNoRight(b, trainingsPerm))
 }
 
 // plannerNew: „Abwesenheit erfassen“ bzw. „Urlaub beantragen“ (#pl-abs-new) und „Neues
-// Schichtmodell“ (#pl-model-new); in den übrigen Reitern wird nichts angelegt.
+// Schichtmodell“ (#pl-model-new); in den übrigen Reitern wird nichts angelegt. Die Reiter des
+// Planers laden die Seite neu (plannerBand) – „Neu“ folgt dem Reiter vom Server.
 func plannerNew(b *BaseData, d *PlannerData) *stdItem {
 	switch d.Tab {
 	case "absences":
@@ -99,11 +147,22 @@ func plannerNew(b *BaseData, d *PlannerData) *stdItem {
 		if d.CanApprove {
 			label = "Abwesenheit erfassen"
 		}
-		return areaNew(b, d.CanRequest || d.CanApprove, label, "show:pl-abs-new", "", stdNoRight(b, "absences.request"))
+		return areaNew(b, d.CanRequest || d.CanApprove, label, "show:pl-abs-new", "", areaNoRight(b, "absences.request", "absences.approve"))
 	case "models":
-		return areaNew(b, d.CanPlan, "Neues Schichtmodell", "show:pl-model-new", "", tr(b.Lang, "Dafür fehlt das Recht, Schichten zu planen."))
+		return areaNew(b, d.CanPlan, "Neues Schichtmodell", "show:pl-model-new", "", stdNoRight(b, "shifts.edit"))
 	}
 	return nil
+}
+
+// plannerForms: Reiter, in denen die Person ein Formular mit eigenem Knopf „Speichern“ hat.
+func plannerForms(d *PlannerData) bool {
+	switch d.Tab {
+	case "absences":
+		return d.CanRequest || d.CanApprove
+	case "models", "settings":
+		return d.CanPlan
+	}
+	return false
 }
 
 // plannerTabs: die Reiter des Planers (planner.gohtml) – im neuen Rahmen als Gruppe im Menüband.

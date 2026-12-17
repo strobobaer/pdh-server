@@ -469,7 +469,8 @@ func (h *Handler) esppdhRenderList(w http.ResponseWriter, r *http.Request, f esp
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store") // Zustand am Broker: immer frisch
-	attachAreaBand(&d.BaseData, "esppdh", tplListe, areaStd{New: esppdhNew(&d.BaseData, h.esppdhCan(r, permESPEdit, ""), d.State.Enabled), Forms: true}) // nur neuer Rahmen (area_pages.go)
+	espEdit := h.esppdhCan(r, permESPEdit, "")
+	attachAreaBand(&d.BaseData, "esppdh", tplListe, areaStd{New: esppdhNew(&d.BaseData, espEdit, d.State.Enabled), Forms: espEdit || h.esppdhCan(r, permESPAdmin, "")}) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "esppdh", d)
 }
 

@@ -166,10 +166,42 @@
     return true;
   }
 
+  // ── „Neu“ je Reiter (area_pages.go areaNewTabs) ────────────────
+  // Arg „tabs:{"<Reiter>":{t,l,w},"*":{…}}“: Seiten, deren Reiter ohne Neuladen wechseln (recTab).
+  // t = „show:<id>“ oder Pfad dieses Servers, l = Beschriftung, w = Grund, wenn hier nichts angelegt wird.
+  function paneNow() { var p = $('.rec-pane.active[data-pane]'); return p ? p.getAttribute('data-pane') : ''; }
+  function tabsMap(a) {
+    a = String(a || '');
+    if (a.indexOf('tabs:') !== 0) return null;
+    try { var m = JSON.parse(a.slice(5)); return m && typeof m === 'object' ? m : null; } catch (e) { return null; }
+  }
+  function tabsPick(m) { var e = m[paneNow()] || m['*']; return e && typeof e === 'object' ? e : null; }
+  function ownPath(u) { return typeof u === 'string' && /^\/(?![\/\\])/.test(u); }
+  function tabsFollow() {
+    $$('[data-std="new"][data-ribbon-arg^="tabs:"]').forEach(function (b) {
+      var m = tabsMap(b.getAttribute('data-ribbon-arg'));
+      if (!m) return;
+      var e = tabsPick(m), sp = $('span', b), label = (e && e.l) || T('Neu');
+      if (sp) sp.textContent = label;
+      b.setAttribute('data-title0', label); b.setAttribute('data-label0', label);
+      var off = !e || !e.t;
+      setIdle(b, off, off ? ((e && e.w) || T('Hier kann nichts angelegt werden.')) : '');
+    });
+  }
+  document.addEventListener('pdh:rectab', tabsFollow);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tabsFollow); else tabsFollow();
+
   // ── Behandler ──────────────────────────────────────────────────
   var run = {
     'new': function (arg, el) {
-      var a = String(arg || ''), s = sel();
+      var a = String(arg || ''), s = sel(), m = tabsMap(a);
+      if (m) {
+        var e = tabsPick(m);
+        if (!e || !e.t) { status('error', (e && e.w) || T('Hier kann nichts angelegt werden.')); return; }
+        if (e.t.indexOf('show:') === 0) window.pdhFrame.run('show', e.t.slice(5));
+        else if (ownPath(e.t)) location.href = e.t;
+        return;
+      }
       if (a === 'call:new' && denyInto(s, 'copy', el)) return;
       if (a.indexOf('show:') === 0) { window.pdhFrame.run('show', a.slice(5)); return; }
       if (a.indexOf('create:') === 0 && typeof window.pdhCreate === 'function') { window.pdhCreate(a.slice(7)); return; }

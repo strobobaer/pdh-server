@@ -310,6 +310,9 @@
   function showEl(id) {
     var el = id ? document.getElementById(id) : null;
     if (!el) return;
+    // Ziel in einem ausgeblendeten Reiter (M365, Schulungen wechseln ohne Neuladen): erst den Reiter öffnen
+    var pane = el.closest ? el.closest('.rec-pane') : null;
+    if (pane && pane.dataset && pane.dataset.pane && !pane.classList.contains('active') && typeof window.recTab === 'function') window.recTab(pane.dataset.pane);
     // Dialog (z. B. „Neues Dokument“, Paket 5b): modal öffnen statt nur einblenden
     if (el.tagName === 'DIALOG') { if (!el.open && typeof el.showModal === 'function') el.showModal(); return; }
     if (el.style.display === 'none') el.style.display = 'block';
