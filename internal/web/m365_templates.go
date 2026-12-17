@@ -137,6 +137,7 @@ func (h *Handler) M365Page(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	attachAreaBand(&d.BaseData, "m365", tplListe) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "m365", d)
 }
 

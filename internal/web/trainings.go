@@ -589,6 +589,7 @@ func (h *Handler) TrainingsPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	attachAreaBand(&d.BaseData, "trainings", tplListe) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "trainings", d)
 }
 

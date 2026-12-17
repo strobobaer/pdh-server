@@ -364,6 +364,7 @@ func (h *Handler) VPNPage(w http.ResponseWriter, r *http.Request) {
 	if d.Error == "" {
 		d.Error = d.VPN.Error
 	}
+	attachAreaBand(&d.BaseData, "vpn", tplListe, vpnBand(&d.BaseData, d.CanAdmin)) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "vpn", d)
 }
 

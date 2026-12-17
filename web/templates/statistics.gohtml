@@ -38,13 +38,13 @@
   {{if not $d.Proxied}}<p class="rec-sub" style="margin-top:6px">Bleibt die Fläche leer oder verlangt eine Anmeldung? Einmal über <i class="ti ti-external-link"></i> in Grafana anmelden, dann neu laden.{{if $d.CanManage}} Einstellungen: <a href="/core/settings/grafana">Core → Grafana</a>.{{end}}</p>{{end}}
 </div>
 {{end}}{{else}}
-<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+{{if not .NewFrame}}<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
   <div style="flex:1;min-width:200px">
     <h1 style="font-size:19px;font-weight:600"><i class="ti ti-chart-histogram"></i> Statistik</h1>
     <p style="font-size:12px;color:var(--muted);margin-top:3px">Auswertungen aus Grafana – Kachel antippen</p>
   </div>
   {{if .CanManage}}<a class="btn" href="/core/settings/grafana"><i class="ti ti-settings"></i> Kacheln verwalten</a>{{end}}
-</div>
+</div>{{end}}
 {{if .Err}}<div class="st-hint" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 {{if and .CanManage .Auto (not .Proxied)}}<div class="st-hint"><i class="ti ti-info-circle"></i> Grafana wird unter <code>{{.BaseURL}}</code> erwartet (gleicher Server, Port 3000). Läuft es woanders – z. B. über Cloudflare –, die Adresse unter <a href="/core/settings/grafana">Core → Grafana</a> eintragen.</div>{{end}}
 <div class="st-tiles">

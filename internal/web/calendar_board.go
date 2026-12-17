@@ -136,6 +136,7 @@ func calKindByKey(key string) calKind {
 func (h *Handler) CalendarPage(w http.ResponseWriter, r *http.Request) {
 	d := h.buildCalendar(r, nil)
 	d.BaseData = h.baseData(r, "calendar", "Kalender", "Übersicht")
+	attachAreaBand(&d.BaseData, "calendar", tplPlanung) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "calendar", d)
 }
 

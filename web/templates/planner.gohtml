@@ -1,24 +1,24 @@
 {{template "base" .}}
 
 {{define "content"}}
-<div class="rec-head">
+{{if not .NewFrame}}<div class="rec-head">
   <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti ti-calendar-time" style="font-size:26px"></i></div>
   <div class="t">
     <h1>Planer</h1>
     <div class="sub">Schichten, Urlaub &amp; Abwesenheit, Wartungsplanung</div>
   </div>
-</div>
+</div>{{end}}
 
 {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
-<div class="rec-tabs" role="tablist">
+{{if not .NewFrame}}<div class="rec-tabs" role="tablist">
   <a class="rec-tab{{if eq .Tab "shifts"}} active{{end}}" href="/planner?tab=shifts"><i class="ti ti-calendar-week"></i> Schichtplan</a>
   <a class="rec-tab{{if eq .Tab "absences"}} active{{end}}" href="/planner?tab=absences"><i class="ti ti-beach"></i> Urlaub &amp; Abwesenheit</a>
   {{if .CanMaintView}}<a class="rec-tab{{if eq .Tab "maintenance"}} active{{end}}" href="/planner?tab=maintenance"><i class="ti {{kindIcon "maintenance_task"}}"></i> Wartungsplanung</a>{{end}}
   {{if .CanPlan}}<a class="rec-tab{{if eq .Tab "models"}} active{{end}}" href="/planner?tab=models"><i class="ti ti-template"></i> Schichtmodelle &amp; Vorlagen</a>
   <a class="rec-tab{{if eq .Tab "settings"}} active{{end}}" href="/planner?tab=settings"><i class="ti ti-settings"></i> Einstellungen</a>{{end}}
-</div>
+</div>{{end}}
 
 {{if eq .Tab "shifts"}}{{template "planner-shifts" .}}{{end}}
 {{if eq .Tab "absences"}}{{template "planner-absences" .}}{{end}}
