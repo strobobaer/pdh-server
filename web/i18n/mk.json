@@ -4917,5 +4917,7 @@
  "Urlaub beantragen": "Барај одмор",
  "Vorlagen": "Шаблони",
  "Zurückgezogen": "Повлечени",
- "Zurückgezogene Dokumente sehen nur Bearbeitende und Freigebende.": "Повлечените документи ги гледаат само уредниците и одобрувачите."
+ "Zurückgezogene Dokumente sehen nur Bearbeitende und Freigebende.": "Повлечените документи ги гледаат само уредниците и одобрувачите.",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Вредноста се внесува само при настан (на пр. точење гориво, датотека, рачен внес) и никогаш не се бара при одржување.",
+ "nur bei Ereignis (nicht in der Wartung)": "само при настан (не при одржување)"
 }

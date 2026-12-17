@@ -4917,5 +4917,7 @@
  "Urlaub beantragen": "İzin talep et",
  "Vorlagen": "Şablonlar",
  "Zurückgezogen": "Geri çekilenler",
- "Zurückgezogene Dokumente sehen nur Bearbeitende und Freigebende.": "Geri çekilen belgeleri yalnızca düzenleyenler ve onaylayanlar görür."
+ "Zurückgezogene Dokumente sehen nur Bearbeitende und Freigebende.": "Geri çekilen belgeleri yalnızca düzenleyenler ve onaylayanlar görür.",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Değer yalnızca bir olayda girilir (ör. yakıt alma, dosya, elle giriş) ve bakımda hiç sorulmaz.",
+ "nur bei Ereignis (nicht in der Wartung)": "yalnızca olayda (bakımda değil)"
 }

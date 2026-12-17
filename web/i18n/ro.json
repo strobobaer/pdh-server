@@ -4917,5 +4917,7 @@
  "Urlaub beantragen": "Solicitați concediu",
  "Vorlagen": "Șabloane",
  "Zurückgezogen": "Retrase",
- "Zurückgezogene Dokumente sehen nur Bearbeitende und Freigebende.": "Documentele retrase sunt văzute doar de editori și aprobatori."
+ "Zurückgezogene Dokumente sehen nur Bearbeitende und Freigebende.": "Documentele retrase sunt văzute doar de editori și aprobatori.",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Valoarea se introduce doar la un eveniment (de ex. alimentare, fișier, introducere manuală) și nu se cere niciodată la întreținere.",
+ "nur bei Ereignis (nicht in der Wartung)": "doar la eveniment (nu la întreținere)"
 }
