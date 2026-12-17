@@ -45,7 +45,7 @@ type WidgetDef struct {
 	Refresh                          int    // Sekunden bis zur Aktualisierung (0 = nie)
 	Single                           bool   // höchstens einmal je Dashboard (feste Element-IDs)
 	Empty                            string // Listen: Satz ohne Einträge ("" = „Nichts offen – alles erledigt.“)
-	load                            func(h *Handler, ctx context.Context, uid string, inst WidgetInstance, can func(string) bool) (any, error)
+	load                             func(h *Handler, ctx context.Context, uid string, inst WidgetInstance, can func(string) bool) (any, error)
 }
 
 const (
@@ -68,6 +68,10 @@ var widgetDefs = []WidgetDef{
 	{Type: "stat_maintenance", Name: "Wartung fällig", Kind: "maintenance_task", Category: catStats, Size: 1, Perm: "maintenance.view", Refresh: 300, Desc: "Bis heute fällige Wartungen, davon überfällig", load: loadStatMaintenance},
 	{Type: "stat_stock", Name: "Nachbestellen", icon: "ti-package", Category: catStats, Size: 1, Perm: "inventory.view", Refresh: 300, Desc: "Ersatzteile unter Mindestbestand, davon kritisch", load: loadStatStock},
 	{Type: "stat_kvp", Name: "KVP-Vorschläge", Kind: "kvp", Category: catStats, Size: 1, Perm: permKVPView, Refresh: 300, Desc: "Verbesserungsvorschläge, die auf eine Entscheidung warten, davon über der Rückmeldefrist", load: loadStatKVP},
+	{Type: "stat_gauges", Name: "Messmittel fällig", icon: "ti-ruler-measure", Category: catStats, Size: 1, Perm: permGaugesView, Refresh: 300, Desc: "Messmittel mit abgelaufener oder bald ablaufender Kalibrierfrist, davon überfällig", load: loadStatGauges},
+	{Type: "stat_lab", Name: "Prüfaufträge offen", icon: "ti-flask", Category: catStats, Size: 1, Perm: permLabView, Refresh: 300, Desc: "Prüfaufträge im Labor, die noch nicht bewertet sind, davon über dem Termin", load: loadStatLab},
+	{Type: "stat_obligations", Name: "Prüfpflichten fällig", icon: "ti-clipboard-check", Category: catStats, Size: 1, Perm: "infrastructure.view|infrastructure.edit|infrastructure.obligations", Refresh: 600, Desc: "Prüfungen und Nachweise an Anlagen, die bald fällig sind, davon überfällig", load: loadStatObligations},
+	{Type: "stat_purchases", Name: "Bestellungen offen", icon: "ti-truck-delivery", Category: catStats, Size: 1, Perm: permPurchaseView, Refresh: 300, Desc: "Bestellvorgänge, die noch nicht abgeschlossen sind, davon überfällig", load: loadStatPurchases},
 	{Type: "stat_my_tasks", Name: "Meine Aufgaben", Kind: "task", Category: catStats, Size: 1, Refresh: 120, Desc: "Deine offenen Aufgaben, davon überfällig", load: loadStatMyTasks},
 	{Type: "stat_my_hours", Name: "Meine Stunden", icon: "ti-clock", Category: catStats, Size: 1, Refresh: 120, Desc: "Erfasste Zeit diese Woche und heute", load: loadStatMyHours},
 	{Type: "chart_trend", Name: "Verlauf 14 Tage", icon: "ti-chart-bar", Category: catStats, Size: 2, Refresh: 600, Desc: "Neue Tickets und Störungen pro Tag der letzten zwei Wochen", load: loadChartTrend},
@@ -84,7 +88,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "list_obligations", Name: "Fällige Prüfpflichten", icon: "ti-clipboard-check", Category: catLists, Size: 2, Perm: "infrastructure.view|infrastructure.edit|infrastructure.obligations", Refresh: 600, Empty: "Keine Prüfung fällig.", Desc: "Prüfungen und Nachweise an Anlagen, die überfällig sind oder bald fällig werden", load: loadListObligations},
 	{Type: "list_it", Name: "IT: offline und in Wartung", icon: "ti-server", Category: catLists, Size: 2, Perm: "it.view|it.edit", Refresh: 120, Empty: "Kein Gerät offline oder in Wartung.", Desc: "IT-Geräte, die nicht erreichbar sind, danach die in Wartung", load: loadListIT},
 	{Type: "list_purchases", Name: "Offene Bestellungen", icon: "ti-truck-delivery", Category: catLists, Size: 2, Perm: permPurchaseView, Refresh: 300, Empty: "Keine offenen Bestellungen.", Desc: "Bestellvorgänge, die noch nicht abgeschlossen sind, überfällige zuerst", load: loadListPurchases},
-	{Type: "plant_watch",Name: "Anlagen-Schnellübersicht", icon: "ti-eye", Category: catLists, Size: 2, Perm: "infrastructure.view", Config: "watch", Refresh: 60, Desc: "Ampel einer Schnellübersicht – z. B. alle Trockenkammern mit NOK-Bauteilen und offenen Störungen", load: loadPlantWatch},
+	{Type: "plant_watch", Name: "Anlagen-Schnellübersicht", icon: "ti-eye", Category: catLists, Size: 2, Perm: "infrastructure.view", Config: "watch", Refresh: 60, Desc: "Ampel einer Schnellübersicht – z. B. alle Trockenkammern mit NOK-Bauteilen und offenen Störungen", load: loadPlantWatch},
 	{Type: "list_gauges", Name: "Fällige Messmittel", icon: "ti-ruler-measure", Category: catLists, Size: 2, Perm: permGaugesView, Refresh: 300, Desc: "Messmittel mit abgelaufener oder bald ablaufender Kalibrierfrist", load: loadListGauges},
 	{Type: "list_stock", Name: "Bestellliste", icon: "ti-shopping-cart", Category: catLists, Size: 2, Perm: "inventory.view", Refresh: 300, Desc: "Ersatzteile unter Mindestbestand mit Bestand und Lagerort", load: loadListStock},
 	{Type: "my_calendar", Name: "Mein Kalender", icon: "ti-calendar", Category: catPersonal, Size: 2, Perm: "calendar.view", Refresh: 300, Desc: "Deine nächsten 7 Tage: Schicht, Urlaub, fällige Vorgänge und Prüfpflichten", load: loadMyCalendar},

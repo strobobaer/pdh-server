@@ -339,21 +339,50 @@ func loadListPurchases(h *Handler, ctx context.Context, uid string, _ WidgetInst
 	if r == nil || err != nil {
 		return []listItem(nil), err
 	}
-	rows, err := h.db.Query(ctx, purchaseSelect+` WHERE o.status NOT IN ('closed', 'cancelled') ORDER BY o.created_at DESC`)
+	open, due, err := h.openPurchasesFor(r)
 	if err != nil {
 		return nil, err
+	}
+	lang := ctxLang(ctx)
+	var out []listItem
+	for _, p := range open[:min(len(open), widgetRows)] {
+		title := p.Title
+		if title == "" {
+			title = p.SupplierName
+		}
+		date := ""
+		if d := due(p); d != "9999" {
+			date = isoDay(d)
+		}
+		it := listItem{Icon: "ti-truck-delivery", Title: joinSub(p.Number, title), Sub: joinSub(p.SupplierName, date),
+			URL: "/purchases/" + p.ID, Badge: tr(lang, p.StatusLabel), BadgeClass: p.StatusClass}
+		if p.Late {
+			it.Badge, it.BadgeClass = tr(lang, "überfällig"), "b-red"
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+// openPurchasesFor: offene Bestellvorgänge, die die Person in ihrer Abteilung sieht, überfällige
+// zuerst, dann nach Termin; due liefert den Termin ("9999" = ohne).
+func (h *Handler) openPurchasesFor(r *http.Request) ([]*purchaseView, func(*purchaseView) string, error) {
+	ctx := r.Context()
+	rows, err := h.db.Query(ctx, purchaseSelect+` WHERE o.status NOT IN ('closed', 'cancelled') ORDER BY o.created_at DESC`)
+	if err != nil {
+		return nil, nil, err
 	}
 	defer rows.Close()
 	var open []*purchaseView
 	for rows.Next() {
 		p, err := scanPurchase(rows)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		open = append(open, p)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	rows.Close()
 	open = slices.DeleteFunc(open, func(p *purchaseView) bool { return !h.hasPermIn(r, permPurchaseView, deptList(p.DepartmentID)) })
@@ -376,23 +405,5 @@ func loadListPurchases(h *Handler, ctx context.Context, uid string, _ WidgetInst
 		}
 		return strings.Compare(due(a), due(b))
 	})
-	lang := ctxLang(ctx)
-	var out []listItem
-	for _, p := range open[:min(len(open), widgetRows)] {
-		title := p.Title
-		if title == "" {
-			title = p.SupplierName
-		}
-		date := ""
-		if d := due(p); d != "9999" {
-			date = isoDay(d)
-		}
-		it := listItem{Icon: "ti-truck-delivery", Title: joinSub(p.Number, title), Sub: joinSub(p.SupplierName, date),
-			URL: "/purchases/" + p.ID, Badge: tr(lang, p.StatusLabel), BadgeClass: p.StatusClass}
-		if p.Late {
-			it.Badge, it.BadgeClass = tr(lang, "überfällig"), "b-red"
-		}
-		out = append(out, it)
-	}
-	return out, nil
+	return open, due, nil
 }

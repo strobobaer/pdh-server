@@ -2,7 +2,6 @@ package web
 
 import (
 	"encoding/json"
-	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -249,10 +248,10 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 			data.Boards = append(data.Boards, b)
 		}
 	}
+	styles := boardBlockStyles(board.Blocks) // Lage im Raster wie die Startseite (leitstand_raster.go)
 	for i, bl := range board.Blocks {
 		d, _ := boardBlockDefFor(bl.Type)
-		// nur Zahlen aus der geprüften Zusammenstellung (sanitizeBoardBlocks)
-		v := boardBlockView{BoardBlock: bl, Def: d, Title: d.Name, Style: template.CSS(fmt.Sprintf("order:%d;--ls-span:%d", i+1, bl.Size))}
+		v := boardBlockView{BoardBlock: bl, Def: d, Title: d.Name, Style: styles[i]}
 		if t := bl.Config["title"]; t != "" {
 			v.Title = t
 		}

@@ -181,6 +181,43 @@ func TestAttachAreaBandUsesPageNew(t *testing.T) {
 	}
 }
 
+// Rastermodus (0.82.221) auch auf den Seiten mit Baum aus Paket 5b: attachAreaFrame baut das Band
+// nach dem Baum neu, sonst fehlt „Seite anordnen“; ohne Baum (nur Band) gibt es kein Anordnen.
+func TestAreaTreePagesHaveRaster(t *testing.T) {
+	hasGroup := func(b *BaseData) bool {
+		for _, tb := range b.Ribbon {
+			for _, g := range tb.Groups {
+				if g.Label == "Seite anordnen" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, page := range []string{"it", "ms", "ms-doc", "import", "export", "sync"} {
+		b := &BaseData{NewFrame: true, Lang: "de", Page: page,
+			raster: &rasterSlot{load: func(string) ([]byte, []byte, error) { return nil, nil, nil }}}
+		b.Ribbon = ribbonFor(b) // wie baseData: Band vor dem Baum
+		if rasterPageKey(page) == "" {
+			t.Errorf("%s: Seite dem Raster unbekannt", page)
+			continue
+		}
+		if hasGroup(b) {
+			t.Fatalf("%s: ohne Baum schon „Seite anordnen“ – Test prüft nichts", page)
+		}
+		attachAreaFrame(b, &areaFrame{Key: page, Tree: &treeView{}})
+		if b.Raster().Boot.Page == "" || !hasGroup(b) {
+			t.Errorf("%s: Baum ohne „Seite anordnen“ im Band", page)
+		}
+	}
+	b := &BaseData{NewFrame: true, Lang: "de", Page: "planner",
+		raster: &rasterSlot{load: func(string) ([]byte, []byte, error) { return nil, nil, nil }}}
+	attachAreaBand(b, "planner", tplPlanung, areaStd{None: true})
+	if hasGroup(b) {
+		t.Error("Planer ohne Baum: „Seite anordnen“ im Band")
+	}
+}
+
 // Wächter: jeder Aufruf von attachAreaBand gibt die Taste „Neu“ der Seite mit oder sagt
 // ausdrücklich, dass die Seite nichts anlegt (None) bzw. ein Cockpit ohne „Neu“ ist.
 func TestAttachAreaBandCallsNameNew(t *testing.T) {

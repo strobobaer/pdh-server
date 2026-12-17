@@ -113,14 +113,19 @@ func TestRibbonVerwaltungTabs(t *testing.T) {
 	}
 	b2 := verwBase("tickets", "users", "roles", "core")
 	b2.Rail.Current = "vorgaenge"
-	n := 0
+	b2.UserName = "Anna" // angemeldet: die Übersicht des Bereichs steht vorn
+	n, overview := 0, 0
 	for _, tb := range ribbonFor(b2) {
 		if tb.Band {
 			n++
 		}
+		if tb.Key == "uebersicht" {
+			overview++
+		}
 	}
-	if n != 3 { // außerhalb der Verwaltung bleibt jede Unterseite ein Reiter
-		t.Errorf("anderer Bereich: %d Reiter", n)
+	// außerhalb der Verwaltung bleibt jede Unterseite ein Reiter, dazu vorn die Übersicht des Bereichs
+	if n != 4 || overview != 1 {
+		t.Errorf("anderer Bereich: %d Reiter, Übersicht %d", n, overview)
 	}
 	// die Gruppe „Oberfläche“ unter Ansicht entfällt (Gestaltung und Seitenaufbau stehen im Einstellbaum)
 	for _, tb := range ribbonFor(b) {

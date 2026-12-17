@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.223] – 2026-12-17
+## [0.82.226] – 2026-12-17
 
 ### Geändert
 - Neuer Rahmen, IT-Assets: Links steht der Baum Kategorie → Gerät mit Schild für offline, Wartung und inaktiv, oben die Auswahl „Alle“ oder „Nur offline“; der Baum bleibt auch auf der Seite eines Geräts stehen.
@@ -22,6 +22,31 @@ im Kapitel „Versionen & Updates“ an.
 - Neuer Rahmen: Planer, Kalender, Statistik, Schulungen, Vorlagen & Signaturen, Datennetz, VPN, ESPPDH, IT-Assets, Managementsysteme, Import, Export und Abgleich zeigen ihre Überschrift nur noch in der Kopfzeile; „Kacheln verwalten“ (Statistik) und „Einrichtung“ (VPN) stehen im Menüband. Der klassische Rahmen bleibt unverändert.
 - Neuer Rahmen: „Neu“ im Menüband öffnet auf ESPPDH, Datennetz, VPN, Vorlagen & Signaturen, Schulungen und im Planer (Urlaub, Schichtmodelle) das passende Formular – auch nach einem Wechsel des Reiters, Beschriftung und Ziel gehen mit; ohne Recht ist die Taste grau und nennt das fehlende Recht. Der Kalender hat keine Taste „Neu“ mehr, weil er nichts anlegt.
 - Neuer Rahmen, IT-Assets: Ohne das Recht, IT-Assets zu bearbeiten, gibt es das Formular „Neues Asset“ nicht mehr, auch nicht über einen Link; die Gerätseite zeigt am „Netz-Abgleich“ ebenfalls die Zahl offener Vorschläge.
+
+## [0.82.225] – 2026-12-17
+
+### Neu
+- Leitstand im Raster (neue Oberfläche): Unter Start → Leitstand → „Bearbeiten“ ordnest du die Bausteine des Leitstands im Mittelfeld auf demselben Raster wie die Startseite an – verschieben, Breite und Höhe ziehen, bis zu 40 Bausteine. Speichern, Zurücksetzen und „Als Standard für alle“ stehen im Menüband.
+- Übersicht je Bereich (neue Oberfläche): Jeder Bereich der Leiste außer Start und Verwaltung hat im Menüband den Reiter „Übersicht“ – ein Raster aus Widgets, vorbelegt passend zum Bereich, für jede Person anpassbar; mit dem Recht für die Gestaltung lässt sich die Zusammenstellung als Vorgabe der Firma setzen.
+- Neue Kennzahlen-Widgets: „Messmittel fällig“, „Prüfaufträge offen“, „Prüfpflichten fällig“ und „Bestellungen offen“, jeweils mit „davon überfällig“ und nur mit dem, was du sehen darfst.
+
+### Behoben
+- Leitstand: „Ziehen zum Anordnen“ unter Verwaltung → Leitstände ändert die Reihenfolge wieder; Hinweistexte, Webseiten und Leitstand-Listen gehen beim Speichern im Raster nicht mehr verloren, wenn ihre Kachel noch nicht geladen war; ausgeblendeter Zeitstrahl lässt keine Lücke mehr.
+- Ein Vorgang mit Ende vor dem Beginn ließ den Zeitstrahl auf Startseite und Leitstand einen Fehler in die Konsole schreiben (Balken mit negativer Breite).
+- Die Ecke „Anmelden“ am Leitstand deckt die Legende des Zeitstrahls nicht mehr ab.
+- Neue Oberfläche: Die Statusleiste zeigt am Handy wieder ihren Text, „Verwaltung“ steht in der Bereichsleiste ungekürzt, und die eingeklappte rechte Leiste wirft bis 1024 px Breite keinen Schatten mehr in den Rand.
+
+### Sicherheit
+- „Als Standard für alle“ beim Leitstand verlangt jetzt das Recht „Leitstand verwalten“ überall; den Aufbau eines Leitstands ordnen darf nur, wer das Recht in dessen Abteilung hat.
+- Leitstände ändern, zuordnen und löschen darf nur noch, wer „Leitstand verwalten“ in der Abteilung des Leitstands hat; ein Leitstand ohne Abteilung gilt für alle und braucht das Recht überall. Die Kurzsitzung per Karte am Leitstand verwaltet keine Leitstände und setzt keinen Standard. In der Liste der Leitstände steht „Bearbeiten“ nur bei denen, die du ändern darfst.
+
+## [0.82.221] – 2026-12-17
+
+### Neu
+- Neue Oberfläche: Auf jeder Seite mit Baum ordnest du Baum, Inhalt und die Bausteine „Kennzahlen“ und „Schnellstart“ unter „Ansicht › Anpassen › Seite anordnen“ frei auf einem Raster mit zwölf Spalten an – ziehen, Größe an der Ecke ändern, ausblenden, auch mit Berührung und mit den Pfeiltasten.
+- Jeder Schritt lässt sich bis zum Speichern rückgängig machen; „Zurücksetzen“ holt die Vorgabe zurück, vor dem Verwerfen und beim Verlassen fragt PDH nach.
+- Die Anordnung gilt je Seite und Person an jedem Gerät; wer das Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall hat, setzt sie als Firmenvorgabe für alle oder entfernt diese wieder.
+- Der Inhalt bleibt immer sichtbar, Bausteine zeigen nur, wofür du das Recht hast; das Raster gilt ab 1024 Pixel Breite, am Handy stehen eingeblendete Bausteine in fester Reihenfolge über der Liste.
 
 ## [0.82.220] – 2026-12-17
 

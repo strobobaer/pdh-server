@@ -167,6 +167,7 @@ var pageExtraUses = []pageUse{
 	{"kanban-print", "Kanban-Karte", "procurement", "/procurement/kanban/{id}/print", "procurement", tplDruck},
 	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},
 	{"setup-report", "Rüstzeiten-Auswertung", "setup-report", "/setup/report", "setup", tplCockpit},
+	{"area-overview", "Übersicht eines Bereichs", "uebersicht", "/uebersicht/{area}", "", tplCockpit},
 	{"purchase-report", "Bestellvorschlag", "directory", "/directory/purchase-report", "directory", tplListe},
 	// Protokollierung (protocol_pages.go)
 	{"protocol-detail", "Protokoll", "protocols", "/protocols/{id}", "protocols", tplDetail},
