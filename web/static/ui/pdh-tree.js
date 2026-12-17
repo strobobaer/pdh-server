@@ -392,7 +392,10 @@
     seq++;
     if (was) { setOpenParam(''); return; }
     var mine = seq;
-    var fm = FEED_BRIEF.exec(url || ''), feed = !!(fm && window.pdhFeed);
+    // Rüstzeit, Stillstand, KVP, Projekt: die Zeile nennt die Art des Lesebereichs selbst
+    // (data-wa-feed, feed_more.go); die Kurzansicht kommt dann nur noch fürs Menüband.
+    var fk = (row.getAttribute('data-wa-feed') || '').replace(/[^a-z_-]/g, '');
+    var fm = fk ? [null, fk, id] : FEED_BRIEF.exec(url || ''), feed = !!(fm && window.pdhFeed);
     var panel = document.createElement('tr'), td = document.createElement('td');
     var wait = document.createElement('div');
     panel.className = 'wa-brief-row';

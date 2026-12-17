@@ -74,7 +74,13 @@ func feedKindAllowed(kinds []feedWriteKind, art string) bool {
 }
 
 // WorkFeedAdd: POST /work/{kind}/{id}/feed.
-func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) { h.feedAdd(w, r, false) }
+func (h *Handler) WorkFeedAdd(w http.ResponseWriter, r *http.Request) {
+	if mk, ok := feedMoreKind(chi.URLParam(r, "kind")); ok { // Rüstzeit, Stillstand, KVP, Projekt (feed_more.go)
+		h.moreFeedAdd(w, r, mk)
+		return
+	}
+	h.feedAdd(w, r, false)
+}
 
 // feedAdd: gemeinsamer Weg für Personen und Geräte (guest=false) und für Gäste über den Link des
 // Leitstands (guest=true, feed_guest.go: nur Maßnahme und Kommentar, Autor „Gast“, Grenzen).

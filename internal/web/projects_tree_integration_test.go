@@ -56,8 +56,8 @@ func TestProjectNewFrameTree(t *testing.T) {
 			t.Errorf("Kurzansicht ohne %q (%d)", want, brief.Code)
 		}
 	}
-	if w := e.do(e.h.ProjectBriefWeb, "GET", "/projects/"+other+"/brief", own, map[string]string{"id": other}, nil); w.Code != http.StatusForbidden {
-		t.Errorf("fremde Kurzansicht: %d", w.Code)
+	if w := e.do(e.h.ProjectBriefWeb, "GET", "/projects/"+other+"/brief", own, map[string]string{"id": other}, nil); w.Code != http.StatusNotFound {
+		t.Errorf("fremde Kurzansicht: %d (wie unbekannt: 404)", w.Code)
 	}
 
 	detail := e.do(e.h.ProjectDetail, "GET", "/projects/"+mine+"?q="+q, own, map[string]string{"id": mine}, nil)

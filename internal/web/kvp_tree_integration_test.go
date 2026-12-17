@@ -67,8 +67,8 @@ func TestKVPNewFrameTree(t *testing.T) {
 			t.Errorf("Kurzansicht ohne %q (%d)", want, brief.Code)
 		}
 	}
-	if w := e.do(e.h.KVPBriefWeb, "GET", "/kvp/"+other+"/brief", own, map[string]string{"id": other}, nil); w.Code != http.StatusForbidden {
-		t.Errorf("fremde Kurzansicht: %d", w.Code)
+	if w := e.do(e.h.KVPBriefWeb, "GET", "/kvp/"+other+"/brief", own, map[string]string{"id": other}, nil); w.Code != http.StatusNotFound {
+		t.Errorf("fremde Kurzansicht: %d (wie unbekannt: 404)", w.Code)
 	}
 
 	filtered := e.do(e.h.KVPBriefWeb, "GET", "/kvp/"+mine+"/brief?q="+e.sfx, own, map[string]string{"id": mine}, nil).Body.String()
