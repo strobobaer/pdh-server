@@ -3078,6 +3078,28 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     Revisionen Entwurf → Prüfung → freigegeben (unveränderlich, Fingerabdruck über kanonisches JSON), Seiten
     `/documents`, `/documents/{id}`, `/documents/settings`; Firmendokumente nur mit Recht überall ändern/freigeben,
     Vier-Augen mit Selbstfreigabe-Ausnahme. **D1b = 0.82.238** (Protokolle entstehen aus der freigegebenen Revision des Standarddokuments, `protocols.document_id/document_revision/pdf_sha256`, Rückfallschalter `forms.fallback.protocols`; Gleichheitsnachweis = Strukturvergleich (DeepEqual) plus Seitenzahl und PDF-Länge, **nicht** byteweise, weil fpdf nicht deterministisch ist – Entscheidung 17.12.2026). **0.82.239**: Renderer mit ISO-/Kompaktkopf, Änderungshistorie, Seitenzahl, Datum (`render_doc.go`, `DocStamp`, `RenderOptions{CreationDate}`), Vorschau-PDF `/documents/{id}/revisions/{rev}/preview.pdf`, einmaliger Entwurf Revision 2 mit ISO-Kopf (`EnsureISOHeaderDrafts`, Merker `forms.iso_rev2_done`), Menüband-Gruppe, `forms.print` im Protokoll-PDF und Sammeldruck, Meldung der Selbstfreigabe an alle mit `forms.admin` überall; Skizze `hb-fig-dokkopf`. Bekannt: ein Einzelverbot von `protocols.send` wird nicht übernommen; persönliche Dokumente sind noch nicht anlegbar; bestehende Protokollentwürfe behalten ihre Vorlage, bis sie neu erzeugt werden. **D2 Stufe 1 = 0.82.240**: Listen-Editor für Entwürfe (`documents_edit.go`, `document_edit.gohtml`, `GET/POST /documents/{id}/revisions/{rev}/edit`; Teile Kopf/Inhalt/Fuß, Elemente mit Art, Text, Feld, Quelle, Lage, Größe, Fett, Ausrichtung; Kopfstil; Änderungsvermerk; Schutz gegen veralteten Stand über `edited`); ****0.82.242 Nachbesserung nach unabhängiger Prüfung** (Migration 398 `documents_hardening`: `editors`, Auslöser; Migration 397 vor dem Merge geändert: Verbot `protocols.send` -> `forms.release`, Rollen-ORDER BY; Verbot `protocols.create` + Erlaubnis `protocols.send` lässt `forms.create` verboten – bewusst, Verbote bleiben Verbote); K7 (Datenbankfehler nicht verschlucken), K8, K9 nicht bearbeitet. **D2 Stufe 2 = 0.82.241**: freie Fläche (`pdh-docedit.js/.css`, Ziehen, Einrasten, Pfeiltasten, Berührung), Seitenarten und Master, Tabellenspalten, Bedingung, Ausblenden, Variablen-Einfügehilfe; der Protokoll-Zeichner druckt nur die erste Seitenart, es gibt kein eigenes Wiederholbereich-Objekt (Tabellen wiederholen sich selbst).
+104. **Stand 17.12.2026 abends: 0.82.232 bis 0.82.244 auf `main` und dem Testverbund** (beide Server 0.82.244, aktiv
+    jetzt `pdh-server` 10.10.0.17; 10.10.0.202 spielt der Anwender selbst ein, mit Sicherung):
+    - 232 Messwerte: Zeitabstand und Pflicht beim Anlegen; 233 Arbeitszeiten auf andere Wochentage kopieren;
+      234 **Terminal zum Linux-Host** (Migration 393, Recht `services.terminal` nur überall und nur Rolle admin;
+      Seite `/services/terminal`, Update-Agent mit PTY über `systemd-run`; auf 202 erst den Update-Agenten
+      einspielen, bevor das Terminal öffnet; `sudo` verlangt am Testverbund ein Kennwort).
+    - 235/236 **Messwerte: Plausibilität und Plan-Zuordnung** (Migrationen 394, 395): Rückfrage mit Grund bei
+      unplausiblem Wert (Formular, Feldsatz, REST `409 ask:"implausible"`); Quellen, Dateiimport, Tankung, App und
+      KI-Zugang kennzeichnen nur; „Zurückgestellt“ ohne Plan, „Pausiert“ bei ruhendem Plan, „Stamm-Checkpunkte
+      aufnehmen“ ab dem 2. Plan. Im Browser geprüft (Rückfrage, rote Darstellung, 320–1366 px); nicht gesehen: Plan-Editor
+      mit zwei Plänen, Rückfrage im Fertigstellen-Assistenten. Offen: Texte der Rückfragen nur deutsch; kein Test
+      für Feldsatz-Rückfrage und REST-ask.
+    - 237–243 **Formulare und Dokumente** (Migrationen 396–398, siehe Punkt 103): D1 und D2 Stufe 1/2 gebaut, unabhängige
+      Prüfung und Nachprüfung (alle wichtigen Befunde behoben; Trigger-Versand an externe Adressen und Freigabe ohne
+      Fingerabdruck geschlossen). 244: Taste „Bearbeiten“ am Entwurf fehlte (Editor war unerreichbar) – behoben und im
+      Browser gesehen. **Zur Bestätigung durch den Anwender:** `protocols.send` wird auf `forms.release` abgebildet – wer
+      nur versenden durfte, darf jetzt auch freigeben; vor dem Einspielen auf 202 die Einzelverbote von
+      `protocols.send` ansehen (wer sie hat, verliert die Freigabe ganz). Kleinbefunde: Reiter „Kopf/Inhalt/Fuß“
+      im Editor ohne Abstand, Menüband-Speichern im Editor nicht belegt, `{doc_scope}` leer, `{doc_state}` roh,
+      NaN in der Grenzprüfung, Selbstfreigabe-Meldung vor dem Commit. Nicht gebaut: D2-Rest (Wiederholbereiche, mehrere
+      Seitenarten im Druck), D3 (Firmenvorlagen, Vererbung), D4 (Auslösermodul), D5–D9.
+    - Bekannt rot im vollen Lauf: `TestUUIDv7Policy` (Punkt 14), `TestDirTargetAtomic` (Windows, Netzlaufwerk).
 
 ## Sprache
 
