@@ -134,124 +134,64 @@
         <div class="rec-sec">Hersteller</div>
         
 <div class="widget-field directory-picker-widget form-group">
-  <label class="form-label">Hersteller</label>
-  <div style="display:flex;gap:6px;align-items:center">
-    <select name="manufacturer_id" id="part-manufacturer-id" class="form-input" data-directory-picker data-kind="manufacturer" data-selected="m1" data-selected-label="" style="flex:1">
+  <label class="form-label" for="part-manufacturer-id">Hersteller</label>
+  <div class="md-pick-row">
+    <select name="manufacturer_id" id="part-manufacturer-id" class="form-input" data-directory-picker data-kind="manufacturer" data-selected="m1" data-selected-label="">
       <option value="">– kein Eintrag –</option>
+      <option value="m1" selected>bisheriger Eintrag</option>
     </select>
-    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openDirectoryPickerModal('part-manufacturer-id')" title="Neu anlegen">
-      <i class="ti ti-plus"></i>
-    </button>
-    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" title="Partner ansehen" onclick="var s=document.getElementById('part-manufacturer-id');if(s.value)openPdhFrame('/directory/'+s.value,s.selectedOptions[0].text)"><i class="ti ti-eye"></i></button>
+    <button type="button" class="btn btn-small" data-md-add="partner" data-md-target="part-manufacturer-id" title="Neuen Eintrag anlegen" aria-label="Neuen Eintrag anlegen"><i class="ti ti-plus"></i></button>
+    <button type="button" class="btn btn-small" title="Partner ansehen" aria-label="Partner ansehen" data-directory-view="part-manufacturer-id"><i class="ti ti-eye"></i></button>
   </div>
   
 </div>
-
-<div id="dp-modal-part-manufacturer-id" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
-  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:360px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
-    <div style="font-size:15px;font-weight:600;margin-bottom:14px">Neu: Hersteller</div>
-    <div class="form-group">
-      <label class="form-label">Name</label>
-      <input id="dp-modal-name-part-manufacturer-id" class="form-input" placeholder="z.B. Siemens">
-    </div>
-    <div id="dp-modal-error-part-manufacturer-id" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end">
-      <button type="button" class="btn" onclick="closeDirectoryPickerModal('part-manufacturer-id')">Abbrechen</button>
-      <button type="button" class="btn btn-primary" onclick="submitDirectoryPickerModal('part-manufacturer-id')">Anlegen</button>
-    </div>
-  </div>
-</div>
-
 <script>
-function openDirectoryPickerModal(targetId){
-  const modal = document.getElementById('dp-modal-'+targetId);
-  if(modal) modal.style.display='flex';
-}
-function closeDirectoryPickerModal(targetId){
-  const modal = document.getElementById('dp-modal-'+targetId);
-  if(modal) modal.style.display='none';
-  const err = document.getElementById('dp-modal-error-'+targetId);
-  if(err) err.style.display='none';
-}
-async function submitDirectoryPickerModal(targetId){
-  const nameInput = document.getElementById('dp-modal-name-'+targetId);
-  const errEl = document.getElementById('dp-modal-error-'+targetId);
-  const name = nameInput.value.trim();
-  if(!name){
-    errEl.textContent = 'Name ist Pflicht';
-    errEl.style.display = 'block';
-    return;
-  }
-  try{
-    const headers = {'Content-Type':'application/json'};
-    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
-    const res = await fetch('/api/v1/directory/', {
-      method: 'POST', headers: headers, credentials: 'same-origin',
-      body: JSON.stringify({name: name, kind: (document.getElementById(targetId) && document.getElementById(targetId).dataset.kind === 'supplier') ? 'supplier' : 'manufacturer'})
-    });
-    const json = await res.json();
-    if(!res.ok) throw new Error((json && json.error) || 'Fehler beim Anlegen');
-    const p = json.data || json;
-    const select = document.getElementById(targetId);
-    if(select){
-      const opt = document.createElement('option');
-      opt.value = p.id;
-      opt.textContent = p.name;
-      opt.selected = true;
-      select.appendChild(opt);
-    }
-    nameInput.value = '';
-    closeDirectoryPickerModal(targetId);
-  }catch(e){
-    errEl.textContent = 'Fehler: ' + e.message;
-    errEl.style.display = 'block';
-  }
-}
-
-async function populateDirectorySelects(){
-  const selects = document.querySelectorAll('[data-directory-picker]');
-  if(selects.length===0) return;
-  try{
-    const headers = {};
-    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
-    
-    const cache = {};
-    const load = function(kind){
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-directory-view]');
+    if(!b) return;
+    var s = document.getElementById(b.getAttribute('data-directory-view'));
+    if(s && s.value && typeof openPdhFrame === 'function') openPdhFrame('/directory/'+s.value, s.selectedOptions[0].text);
+  });
+  
+  var populate = async function(){
+    var selects = Array.prototype.filter.call(document.querySelectorAll('[data-directory-picker]'), function(s){ return !s.dataset.dpLoaded; });
+    if(!selects.length) return;
+    selects.forEach(function(s){ s.dataset.dpLoaded = '1'; });
+    var cache = {};
+    var load = function(kind){
       if(!cache[kind]){
-        const q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
-        cache[kind] = fetch('/api/v1/directory/' + q, {headers: headers, credentials: 'same-origin'})
+        var q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {credentials: 'same-origin'})
           .then(function(res){ return res.json(); })
           .then(function(json){ return json.data || json || []; });
       }
       return cache[kind];
     };
-    await Promise.all(Array.prototype.map.call(selects, async function(sel){
-      const items = await load(sel.dataset.kind || 'manufacturer');
-      const selected = sel.dataset.selected || '';
-      let found = false;
-      items.forEach(function(p){
-        const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
-        if(p.id === selected){ opt.selected = true; found = true; }
-        sel.appendChild(opt);
-      });
-      
-      
-      if(selected && !found){
-        const opt = document.createElement('option');
-        opt.value = selected;
-        opt.textContent = (sel.dataset.selectedLabel || 'bisheriger Eintrag') + (sel.dataset.kind === 'supplier' ? ' (kein Lieferant)' : '');
-        opt.selected = true;
-        sel.appendChild(opt);
-      }
-    }));
-  }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
-}
-if(!window.__directoryPickerInitialized){
-  window.__directoryPickerInitialized = true;
-  if(document.readyState !== 'loading') populateDirectorySelects();
-  else document.addEventListener('DOMContentLoaded', populateDirectorySelects);
+    try{
+      await Promise.all(selects.map(async function(sel){
+        var items = await load(sel.dataset.kind || 'manufacturer');
+        var selected = sel.dataset.selected || '';
+        
+        
+        
+        var pre = selected ? Array.prototype.find.call(sel.options, function(o){ return o.value === selected; }) : null;
+        items.forEach(function(p){
+          var label = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+          if(pre && p.id === selected){ pre.textContent = label; sel.appendChild(pre); pre = null; return; }
+          var opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = label;
+          sel.appendChild(opt);
+        });
+        if(pre) sel.appendChild(pre);
+      }));
+    }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+  };
+  if(document.readyState !== 'loading') setTimeout(populate, 0); else document.addEventListener('DOMContentLoaded', populate);
+  document.addEventListener('htmx:afterSettle', populate);
 }
 </script>
 
@@ -262,124 +202,64 @@ if(!window.__directoryPickerInitialized){
         <div class="rec-sec">Hauptlieferant</div>
         
 <div class="widget-field directory-picker-widget form-group">
-  <label class="form-label">Lieferant</label>
-  <div style="display:flex;gap:6px;align-items:center">
-    <select name="main_supplier_id" id="part-supplier-id" class="form-input" data-directory-picker data-kind="supplier" data-selected="p1" data-selected-label="" style="flex:1">
+  <label class="form-label" for="part-supplier-id">Lieferant</label>
+  <div class="md-pick-row">
+    <select name="main_supplier_id" id="part-supplier-id" class="form-input" data-directory-picker data-kind="supplier" data-selected="p1" data-selected-label="">
       <option value="">– kein Eintrag –</option>
+      <option value="p1" selected>bisheriger Eintrag</option>
     </select>
-    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openDirectoryPickerModal('part-supplier-id')" title="Neu anlegen">
-      <i class="ti ti-plus"></i>
-    </button>
-    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" title="Partner ansehen" onclick="var s=document.getElementById('part-supplier-id');if(s.value)openPdhFrame('/directory/'+s.value,s.selectedOptions[0].text)"><i class="ti ti-eye"></i></button>
+    <button type="button" class="btn btn-small" data-md-add="partner" data-md-target="part-supplier-id" title="Neuen Eintrag anlegen" aria-label="Neuen Eintrag anlegen"><i class="ti ti-plus"></i></button>
+    <button type="button" class="btn btn-small" title="Partner ansehen" aria-label="Partner ansehen" data-directory-view="part-supplier-id"><i class="ti ti-eye"></i></button>
   </div>
   
 </div>
-
-<div id="dp-modal-part-supplier-id" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
-  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:360px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
-    <div style="font-size:15px;font-weight:600;margin-bottom:14px">Neu: Lieferant</div>
-    <div class="form-group">
-      <label class="form-label">Name</label>
-      <input id="dp-modal-name-part-supplier-id" class="form-input" placeholder="z.B. Siemens">
-    </div>
-    <div id="dp-modal-error-part-supplier-id" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end">
-      <button type="button" class="btn" onclick="closeDirectoryPickerModal('part-supplier-id')">Abbrechen</button>
-      <button type="button" class="btn btn-primary" onclick="submitDirectoryPickerModal('part-supplier-id')">Anlegen</button>
-    </div>
-  </div>
-</div>
-
 <script>
-function openDirectoryPickerModal(targetId){
-  const modal = document.getElementById('dp-modal-'+targetId);
-  if(modal) modal.style.display='flex';
-}
-function closeDirectoryPickerModal(targetId){
-  const modal = document.getElementById('dp-modal-'+targetId);
-  if(modal) modal.style.display='none';
-  const err = document.getElementById('dp-modal-error-'+targetId);
-  if(err) err.style.display='none';
-}
-async function submitDirectoryPickerModal(targetId){
-  const nameInput = document.getElementById('dp-modal-name-'+targetId);
-  const errEl = document.getElementById('dp-modal-error-'+targetId);
-  const name = nameInput.value.trim();
-  if(!name){
-    errEl.textContent = 'Name ist Pflicht';
-    errEl.style.display = 'block';
-    return;
-  }
-  try{
-    const headers = {'Content-Type':'application/json'};
-    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
-    const res = await fetch('/api/v1/directory/', {
-      method: 'POST', headers: headers, credentials: 'same-origin',
-      body: JSON.stringify({name: name, kind: (document.getElementById(targetId) && document.getElementById(targetId).dataset.kind === 'supplier') ? 'supplier' : 'manufacturer'})
-    });
-    const json = await res.json();
-    if(!res.ok) throw new Error((json && json.error) || 'Fehler beim Anlegen');
-    const p = json.data || json;
-    const select = document.getElementById(targetId);
-    if(select){
-      const opt = document.createElement('option');
-      opt.value = p.id;
-      opt.textContent = p.name;
-      opt.selected = true;
-      select.appendChild(opt);
-    }
-    nameInput.value = '';
-    closeDirectoryPickerModal(targetId);
-  }catch(e){
-    errEl.textContent = 'Fehler: ' + e.message;
-    errEl.style.display = 'block';
-  }
-}
-
-async function populateDirectorySelects(){
-  const selects = document.querySelectorAll('[data-directory-picker]');
-  if(selects.length===0) return;
-  try{
-    const headers = {};
-    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
-    
-    const cache = {};
-    const load = function(kind){
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-directory-view]');
+    if(!b) return;
+    var s = document.getElementById(b.getAttribute('data-directory-view'));
+    if(s && s.value && typeof openPdhFrame === 'function') openPdhFrame('/directory/'+s.value, s.selectedOptions[0].text);
+  });
+  
+  var populate = async function(){
+    var selects = Array.prototype.filter.call(document.querySelectorAll('[data-directory-picker]'), function(s){ return !s.dataset.dpLoaded; });
+    if(!selects.length) return;
+    selects.forEach(function(s){ s.dataset.dpLoaded = '1'; });
+    var cache = {};
+    var load = function(kind){
       if(!cache[kind]){
-        const q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
-        cache[kind] = fetch('/api/v1/directory/' + q, {headers: headers, credentials: 'same-origin'})
+        var q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {credentials: 'same-origin'})
           .then(function(res){ return res.json(); })
           .then(function(json){ return json.data || json || []; });
       }
       return cache[kind];
     };
-    await Promise.all(Array.prototype.map.call(selects, async function(sel){
-      const items = await load(sel.dataset.kind || 'manufacturer');
-      const selected = sel.dataset.selected || '';
-      let found = false;
-      items.forEach(function(p){
-        const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
-        if(p.id === selected){ opt.selected = true; found = true; }
-        sel.appendChild(opt);
-      });
-      
-      
-      if(selected && !found){
-        const opt = document.createElement('option');
-        opt.value = selected;
-        opt.textContent = (sel.dataset.selectedLabel || 'bisheriger Eintrag') + (sel.dataset.kind === 'supplier' ? ' (kein Lieferant)' : '');
-        opt.selected = true;
-        sel.appendChild(opt);
-      }
-    }));
-  }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
-}
-if(!window.__directoryPickerInitialized){
-  window.__directoryPickerInitialized = true;
-  if(document.readyState !== 'loading') populateDirectorySelects();
-  else document.addEventListener('DOMContentLoaded', populateDirectorySelects);
+    try{
+      await Promise.all(selects.map(async function(sel){
+        var items = await load(sel.dataset.kind || 'manufacturer');
+        var selected = sel.dataset.selected || '';
+        
+        
+        
+        var pre = selected ? Array.prototype.find.call(sel.options, function(o){ return o.value === selected; }) : null;
+        items.forEach(function(p){
+          var label = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+          if(pre && p.id === selected){ pre.textContent = label; sel.appendChild(pre); pre = null; return; }
+          var opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = label;
+          sel.appendChild(opt);
+        });
+        if(pre) sel.appendChild(pre);
+      }));
+    }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+  };
+  if(document.readyState !== 'loading') setTimeout(populate, 0); else document.addEventListener('DOMContentLoaded', populate);
+  document.addEventListener('htmx:afterSettle', populate);
 }
 </script>
 
@@ -550,8 +430,69 @@ if(!window.__directoryPickerInitialized){
     
     <form class="card" style="margin:0" method="post" action="/inventory/s1/suppliers">
       <div class="card-title"><span><i class="ti ti-plus"></i> Weiteren Lieferanten zuordnen</span></div>
-      <div class="form-group"><label class="form-label">Lieferant</label>
-        <select name="partner_id" class="form-input" required><option value="">– auswählen –</option><option value="p1">ACME</option></select></div>
+      
+<div class="widget-field directory-picker-widget form-group">
+  <label class="form-label" for="part-add-supplier-id">Lieferant</label>
+  <div class="md-pick-row">
+    <select name="partner_id" id="part-add-supplier-id" class="form-input" data-directory-picker data-kind="supplier" data-selected="" data-selected-label="" required>
+      <option value="">– auswählen –</option>
+      
+    </select>
+    <button type="button" class="btn btn-small" data-md-add="partner" data-md-target="part-add-supplier-id" title="Neuen Eintrag anlegen" aria-label="Neuen Eintrag anlegen"><i class="ti ti-plus"></i></button>
+    <button type="button" class="btn btn-small" title="Partner ansehen" aria-label="Partner ansehen" data-directory-view="part-add-supplier-id"><i class="ti ti-eye"></i></button>
+  </div>
+  
+</div>
+<script>
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-directory-view]');
+    if(!b) return;
+    var s = document.getElementById(b.getAttribute('data-directory-view'));
+    if(s && s.value && typeof openPdhFrame === 'function') openPdhFrame('/directory/'+s.value, s.selectedOptions[0].text);
+  });
+  
+  var populate = async function(){
+    var selects = Array.prototype.filter.call(document.querySelectorAll('[data-directory-picker]'), function(s){ return !s.dataset.dpLoaded; });
+    if(!selects.length) return;
+    selects.forEach(function(s){ s.dataset.dpLoaded = '1'; });
+    var cache = {};
+    var load = function(kind){
+      if(!cache[kind]){
+        var q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {credentials: 'same-origin'})
+          .then(function(res){ return res.json(); })
+          .then(function(json){ return json.data || json || []; });
+      }
+      return cache[kind];
+    };
+    try{
+      await Promise.all(selects.map(async function(sel){
+        var items = await load(sel.dataset.kind || 'manufacturer');
+        var selected = sel.dataset.selected || '';
+        
+        
+        
+        var pre = selected ? Array.prototype.find.call(sel.options, function(o){ return o.value === selected; }) : null;
+        items.forEach(function(p){
+          var label = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+          if(pre && p.id === selected){ pre.textContent = label; sel.appendChild(pre); pre = null; return; }
+          var opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = label;
+          sel.appendChild(opt);
+        });
+        if(pre) sel.appendChild(pre);
+      }));
+    }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+  };
+  if(document.readyState !== 'loading') setTimeout(populate, 0); else document.addEventListener('DOMContentLoaded', populate);
+  document.addEventListener('htmx:afterSettle', populate);
+}
+</script>
+
       <div class="rec-form"><div class="cols">
         <div class="form-group"><label class="form-label">Art.-Nr.</label><input name="supplier_part_no" class="form-input" maxlength="100"></div>
         <div class="form-group"><label class="form-label">EK-Preis (€)</label><input name="supply_price" class="form-input" inputmode="decimal"></div>
@@ -599,8 +540,70 @@ if(!window.__directoryPickerInitialized){
     <div class="rec-form"><div class="cols">
       <div class="form-group"><label class="form-label">Kanban-Lagerplatz (Wareneingang)</label>
         <select name="storage_node_id" class="form-input" required><option value="">– auswählen –</option><option value="n1" >Halle 1 › Regal A</option></select></div>
-      <div class="form-group"><label class="form-label">Lieferant</label>
-        <select name="supplier_id" class="form-input"><option value="">– Hauptlieferant –</option><option value="p1" selected>ACME</option></select></div>
+      
+      
+<div class="widget-field directory-picker-widget form-group">
+  <label class="form-label" for="kanban-supplier-id">Lieferant</label>
+  <div class="md-pick-row">
+    <select name="supplier_id" id="kanban-supplier-id" class="form-input" data-directory-picker data-kind="supplier" data-selected="p1" data-selected-label="">
+      <option value="">– Hauptlieferant –</option>
+      <option value="p1" selected>bisheriger Eintrag</option>
+    </select>
+    <button type="button" class="btn btn-small" data-md-add="partner" data-md-target="kanban-supplier-id" title="Neuen Eintrag anlegen" aria-label="Neuen Eintrag anlegen"><i class="ti ti-plus"></i></button>
+    <button type="button" class="btn btn-small" title="Partner ansehen" aria-label="Partner ansehen" data-directory-view="kanban-supplier-id"><i class="ti ti-eye"></i></button>
+  </div>
+  
+</div>
+<script>
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-directory-view]');
+    if(!b) return;
+    var s = document.getElementById(b.getAttribute('data-directory-view'));
+    if(s && s.value && typeof openPdhFrame === 'function') openPdhFrame('/directory/'+s.value, s.selectedOptions[0].text);
+  });
+  
+  var populate = async function(){
+    var selects = Array.prototype.filter.call(document.querySelectorAll('[data-directory-picker]'), function(s){ return !s.dataset.dpLoaded; });
+    if(!selects.length) return;
+    selects.forEach(function(s){ s.dataset.dpLoaded = '1'; });
+    var cache = {};
+    var load = function(kind){
+      if(!cache[kind]){
+        var q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {credentials: 'same-origin'})
+          .then(function(res){ return res.json(); })
+          .then(function(json){ return json.data || json || []; });
+      }
+      return cache[kind];
+    };
+    try{
+      await Promise.all(selects.map(async function(sel){
+        var items = await load(sel.dataset.kind || 'manufacturer');
+        var selected = sel.dataset.selected || '';
+        
+        
+        
+        var pre = selected ? Array.prototype.find.call(sel.options, function(o){ return o.value === selected; }) : null;
+        items.forEach(function(p){
+          var label = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+          if(pre && p.id === selected){ pre.textContent = label; sel.appendChild(pre); pre = null; return; }
+          var opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = label;
+          sel.appendChild(opt);
+        });
+        if(pre) sel.appendChild(pre);
+      }));
+    }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+  };
+  if(document.readyState !== 'loading') setTimeout(populate, 0); else document.addEventListener('DOMContentLoaded', populate);
+  document.addEventListener('htmx:afterSettle', populate);
+}
+</script>
+
       <div class="form-group"><label class="form-label">Rahmenvertrag</label>
         <select name="contract_id" class="form-input"><option value="">– ohne –</option></select></div>
     </div></div>

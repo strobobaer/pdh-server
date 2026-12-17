@@ -73,7 +73,7 @@
     </div>
     <span id="gauge-new-kind"><input class="form-input" name="new_kind" value="{{.Form.Get "new_kind"}}" maxlength="80" placeholder="{{t "Neue Art"}}" aria-label="{{t "Neue Art"}}"></span>
   </div>
-  <div>{{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "gauge-manufacturer-id" "Name" "manufacturer_id" "Kind" "manufacturer" "Value" .G.ManufacturerID)}}</div>
+  <div>{{template "directory-picker" (dict "CanAdd" .CanDirectoryEdit "Label" "Hersteller" "TargetID" "gauge-manufacturer-id" "Name" "manufacturer_id" "Kind" "manufacturer" "Value" .G.ManufacturerID)}}</div>
   <label class="lb-f"><span>{{t "Seriennummer"}}</span><input class="form-input" name="serial_no" value="{{.G.Serial}}" maxlength="120"></label>
   <label class="lb-f"><span>{{t "Messbereich"}}</span><input class="form-input" name="range_text" value="{{.G.Range}}" maxlength="200" placeholder="0 – 150 mm"></label>
   <label class="lb-f"><span>{{t "Auflösung"}}</span><input class="form-input" name="resolution_text" value="{{.G.Resolution}}" maxlength="200" placeholder="0,01 mm"></label>

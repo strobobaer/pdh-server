@@ -855,6 +855,13 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 [data-station][hidden]{display:none}
 .sel-add-err{margin:var(--sp-2) 0 0;font-size:var(--fs-sm);color:var(--err)}
 .sel-add-name{margin-top:var(--sp-2)}
+/* Stammdaten-Auswahl (directory_picker, cost_center_picker) und Fenster „… hinzufügen“ (pdh-masterdata.js) */
+.md-pick-row{display:flex;align-items:center;gap:var(--sp-2)}
+.md-pick-row>select{flex:1 1 auto;min-width:0}
+.md-pick-row>.btn{flex:0 0 auto}
+.md-legacy{margin:var(--sp-1) 0 0;font-size:var(--fs-xs);color:var(--muted)}
+.md-add-fields{display:flex;flex-direction:column;gap:var(--sp-2)}
+.md-add-field{display:flex;flex-direction:column;gap:var(--sp-1)}
 /* „Alle Abteilungen anzeigen“ an Zuweisungsfeldern (team_all.gohtml, pdh-team.js) */
 .team-all{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);grid-column:1/-1;flex-basis:100%;min-height:32px;font-size:var(--fs-sm);color:var(--muted);cursor:pointer}
 .team-all[hidden],.team-all [hidden]{display:none}

@@ -184,6 +184,7 @@ var settingsGroups = []settingsGroupDef{
 	}},
 	{"g:stammdaten", "Stammdaten & Gestaltung", "ti-database", []settingsLeafDef{
 		navLeaf("costcenters"),
+		navLeaf("masterdata"),
 		navLeaf("categories"),
 		pageLeaf("fieldsets", "Feldsätze", "ti-forms", "/core/fieldsets", func(c settingsCan) bool { return c.FieldSets }),
 		navLeaf("icons"),

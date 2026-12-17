@@ -1630,6 +1630,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/core/settings/microsoft", h.MicrosoftAdminPage)
 	r.Get("/core/settings/drives", h.DrivesPage)
 	r.Get("/core/costcenters", h.CostCentersPage)
+	r.Get("/admin/stammdaten", h.MasterDataPage)                         // Stammdaten zusammenführen (masterdata_web.go)
+	r.Post("/admin/stammdaten/{art}/zusammenfuehren", h.MasterDataMerge) // Dubletten zusammenführen
+	r.Post("/stammdaten/neu/{art}", h.MasterDataAdd)                     // aus Auswahlfeld und Menüband (pdh-masterdata.js)
 	r.Post("/core/costcenters", h.CostCenterSaveWeb)
 	r.Post("/core/costcenters/activities", h.CostActivitySaveWeb)
 	r.Post("/core/costcenters/activities/{id}", h.CostActivitySaveWeb)
@@ -6308,7 +6311,7 @@ func (h *Handler) ITCreate(w http.ResponseWriter, r *http.Request) {
 	in := &it.CreateAssetInput{
 		Name: r.FormValue("name"), Type: it.AssetType(r.FormValue("type")),
 		Hostname: r.FormValue("hostname"), IPAddress: r.FormValue("ip_address"),
-		Manufacturer: r.FormValue("manufacturer"), ManufacturerID: optionalID(r.FormValue("manufacturer_id")), Model: r.FormValue("model"),
+		Manufacturer: formManufacturer(r), ManufacturerID: optionalID(r.FormValue("manufacturer_id")), Model: r.FormValue("model"),
 		SerialNo: r.FormValue("serial_no"), Location: r.FormValue("location"),
 		OS: r.FormValue("os"), InfrastructureID: optionalID(r.FormValue("infrastructure_id")), Notes: r.FormValue("notes"),
 	}
@@ -6441,7 +6444,7 @@ func (h *Handler) ITEditWeb(w http.ResponseWriter, r *http.Request) {
 		Name: r.FormValue("name"), Type: it.AssetType(r.FormValue("type")),
 		Hostname: r.FormValue("hostname"), IPAddress: r.FormValue("ip_address"),
 		MACAddress:     r.FormValue("mac_address"),
-		Manufacturer:   r.FormValue("manufacturer"),
+		Manufacturer:   formManufacturer(r),
 		ManufacturerID: optionalID(r.FormValue("manufacturer_id")),
 		Model:          r.FormValue("model"),
 		SerialNo:       r.FormValue("serial_no"), Location: r.FormValue("location"),

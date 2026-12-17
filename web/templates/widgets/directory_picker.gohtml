@@ -1,139 +1,79 @@
 {{/*
-Reusable manufacturer picker widget (Hersteller-/Lieferantenverzeichnis) -
-Dropdown + "+"-Button zum schnellen Anlegen eines neuen Verzeichnis-
-eintrags, analog zum Kostenstellen-Picker.
+Auswahl Hersteller/Lieferant/Servicepartner aus dem Verzeichnis (eine Liste für alle, 0.90.0).
+Das „+“ öffnet das gemeinsame Fenster „Hersteller/Lieferant hinzufügen“ (pdh-masterdata.js); der Server
+nimmt einen vorhandenen Eintrag gleichen Namens statt eine Dublette anzulegen.
 
 Usage:
-{{template "directory-picker" (dict "Label" "Hersteller" "TargetID" "part-manufacturer-id" "Value" .Part.ManufacturerID "LegacyValue" .Part.Manufacturer)}}
+{{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Hersteller" "TargetID" "part-manufacturer-id" "Value" .Part.ManufacturerID "LegacyValue" .Part.Manufacturer)}}
 
 Optional: "Name" (Feldname, Standard manufacturer_id) und "Kind"
-(manufacturer | supplier | all - Filter der Auswahl und Art beim Neuanlegen),
+(manufacturer | supplier | all - Filter der Auswahl und Vorgabe beim Neuanlegen),
 "SelectedLabel" (Name des gewählten Eintrags – bleibt sichtbar, wenn er nicht
-zur Art passt) und "CanAdd" (das „+“ zum Neuanlegen samt Fenster erscheint nur mit
-true – Aufrufer übergeben $.CanDirectoryEdit, das Recht directory.edit; ohne die
-Angabe bleibt es aus).
+zur Art passt), "Empty" (Text der leeren Wahl), "Required" und "CanAdd" (das „+“
+erscheint nur mit true – Aufrufer übergeben $.CanDirectoryEdit, das Recht directory.edit).
 Neben der Auswahl oeffnet ein Link den gewaehlten Partner im PDH-Viewer.
 */}}
 {{define "directory-picker"}}
 <div class="widget-field directory-picker-widget form-group">
-  <label class="form-label">{{.Label}}</label>
-  <div style="display:flex;gap:6px;align-items:center">
-    <select name="{{if .Name}}{{.Name}}{{else}}manufacturer_id{{end}}" id="{{.TargetID}}" class="form-input" data-directory-picker data-kind="{{if .Kind}}{{.Kind}}{{else}}manufacturer{{end}}" data-selected="{{.Value}}" data-selected-label="{{.SelectedLabel}}" style="flex:1">
-      <option value="">– kein Eintrag –</option>
+  <label class="form-label" for="{{.TargetID}}">{{.Label}}</label>
+  <div class="md-pick-row">
+    <select name="{{if .Name}}{{.Name}}{{else}}manufacturer_id{{end}}" id="{{.TargetID}}" class="form-input" data-directory-picker data-kind="{{if .Kind}}{{.Kind}}{{else}}manufacturer{{end}}" data-selected="{{.Value}}" data-selected-label="{{.SelectedLabel}}"{{if .Required}} required{{end}}>
+      <option value="">{{if .Empty}}{{.Empty}}{{else}}{{t "– kein Eintrag –"}}{{end}}</option>
+      {{- /* gewählter Eintrag schon vom Server: lädt die Liste nicht, bleibt die Wahl beim Speichern erhalten */}}
+      {{if .Value}}<option value="{{.Value}}" selected>{{if .SelectedLabel}}{{.SelectedLabel}}{{else}}{{t "bisheriger Eintrag"}}{{end}}</option>{{end}}
     </select>
-    {{if .CanAdd}}<button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openDirectoryPickerModal('{{.TargetID}}')" title="Neu anlegen">
-      <i class="ti ti-plus"></i>
-    </button>{{end}}
-    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" title="Partner ansehen" onclick="var s=document.getElementById('{{.TargetID}}');if(s.value)openPdhFrame('/directory/'+s.value,s.selectedOptions[0].text)"><i class="ti ti-eye"></i></button>
+    {{if .CanAdd}}<button type="button" class="btn btn-small" data-md-add="partner" data-md-target="{{.TargetID}}" title="{{t "Neuen Eintrag anlegen"}}" aria-label="{{t "Neuen Eintrag anlegen"}}"><i class="ti ti-plus"></i></button>{{end}}
+    <button type="button" class="btn btn-small" title="{{t "Partner ansehen"}}" aria-label="{{t "Partner ansehen"}}" data-directory-view="{{.TargetID}}"><i class="ti ti-eye"></i></button>
   </div>
-  {{if .LegacyValue}}<p style="font-size:11px;color:var(--muted);margin:4px 0 0">Bisheriger Freitext-Wert: {{.LegacyValue}} (wird nur angezeigt, solange kein Verzeichniseintrag ausgewählt ist)</p>{{end}}
+  {{if and .LegacyValue (not .Value)}}<p class="md-legacy">{{t "Bisheriger Freitext:"}} {{.LegacyValue}}</p>{{end}}
 </div>
-
-{{if .CanAdd}}<div id="dp-modal-{{.TargetID}}" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
-  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:360px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
-    <div style="font-size:15px;font-weight:600;margin-bottom:14px">Neu: {{.Label}}</div>
-    <div class="form-group">
-      <label class="form-label">Name</label>
-      <input id="dp-modal-name-{{.TargetID}}" class="form-input" placeholder="z.B. Siemens">
-    </div>
-    <div id="dp-modal-error-{{.TargetID}}" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end">
-      <button type="button" class="btn" onclick="closeDirectoryPickerModal('{{.TargetID}}')">Abbrechen</button>
-      <button type="button" class="btn btn-primary" onclick="submitDirectoryPickerModal('{{.TargetID}}')">Anlegen</button>
-    </div>
-  </div>
-</div>{{end}}
-
 <script>
-function openDirectoryPickerModal(targetId){
-  const modal = document.getElementById('dp-modal-'+targetId);
-  if(modal) modal.style.display='flex';
-}
-function closeDirectoryPickerModal(targetId){
-  const modal = document.getElementById('dp-modal-'+targetId);
-  if(modal) modal.style.display='none';
-  const err = document.getElementById('dp-modal-error-'+targetId);
-  if(err) err.style.display='none';
-}
-async function submitDirectoryPickerModal(targetId){
-  const nameInput = document.getElementById('dp-modal-name-'+targetId);
-  const errEl = document.getElementById('dp-modal-error-'+targetId);
-  const name = nameInput.value.trim();
-  if(!name){
-    errEl.textContent = 'Name ist Pflicht';
-    errEl.style.display = 'block';
-    return;
-  }
-  try{
-    const headers = {'Content-Type':'application/json'};
-    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
-    const res = await fetch('/api/v1/directory/', {
-      method: 'POST', headers: headers, credentials: 'same-origin',
-      body: JSON.stringify({name: name, kind: (document.getElementById(targetId) && document.getElementById(targetId).dataset.kind === 'supplier') ? 'supplier' : 'manufacturer'})
-    });
-    const json = await res.json();
-    if(!res.ok) throw new Error((json && json.error) || 'Fehler beim Anlegen');
-    const p = json.data || json;
-    const select = document.getElementById(targetId);
-    if(select){
-      const opt = document.createElement('option');
-      opt.value = p.id;
-      opt.textContent = p.name;
-      opt.selected = true;
-      select.appendChild(opt);
-    }
-    nameInput.value = '';
-    closeDirectoryPickerModal(targetId);
-  }catch(e){
-    errEl.textContent = 'Fehler: ' + e.message;
-    errEl.style.display = 'block';
-  }
-}
-
-async function populateDirectorySelects(){
-  const selects = document.querySelectorAll('[data-directory-picker]');
-  if(selects.length===0) return;
-  try{
-    const headers = {};
-    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
-    // je Art (manufacturer | supplier | all) nur einmal laden
-    const cache = {};
-    const load = function(kind){
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  // Partner im PDH-Viewer öffnen
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-directory-view]');
+    if(!b) return;
+    var s = document.getElementById(b.getAttribute('data-directory-view'));
+    if(s && s.value && typeof openPdhFrame === 'function') openPdhFrame('/directory/'+s.value, s.selectedOptions[0].text);
+  });
+  // je Art (manufacturer | supplier | all) einmal laden und in alle Auswahlfelder eintragen
+  var populate = async function(){
+    var selects = Array.prototype.filter.call(document.querySelectorAll('[data-directory-picker]'), function(s){ return !s.dataset.dpLoaded; });
+    if(!selects.length) return;
+    selects.forEach(function(s){ s.dataset.dpLoaded = '1'; });
+    var cache = {};
+    var load = function(kind){
       if(!cache[kind]){
-        const q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
-        cache[kind] = fetch('/api/v1/directory/' + q, {headers: headers, credentials: 'same-origin'})
+        var q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {credentials: 'same-origin'})
           .then(function(res){ return res.json(); })
           .then(function(json){ return json.data || json || []; });
       }
       return cache[kind];
     };
-    await Promise.all(Array.prototype.map.call(selects, async function(sel){
-      const items = await load(sel.dataset.kind || 'manufacturer');
-      const selected = sel.dataset.selected || '';
-      let found = false;
-      items.forEach(function(p){
-        const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
-        if(p.id === selected){ opt.selected = true; found = true; }
-        sel.appendChild(opt);
-      });
-      // bisheriger Eintrag passt nicht mehr zur Art (z. B. Servicepartner, der kein
-      // Lieferant ist): sichtbar behalten, sonst ginge er beim Speichern verloren
-      if(selected && !found){
-        const opt = document.createElement('option');
-        opt.value = selected;
-        opt.textContent = (sel.dataset.selectedLabel || 'bisheriger Eintrag') + (sel.dataset.kind === 'supplier' ? ' (kein Lieferant)' : '');
-        opt.selected = true;
-        sel.appendChild(opt);
-      }
-    }));
-  }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
-}
-if(!window.__directoryPickerInitialized){
-  window.__directoryPickerInitialized = true;
-  if(document.readyState !== 'loading') populateDirectorySelects();
-  else document.addEventListener('DOMContentLoaded', populateDirectorySelects);
+    try{
+      await Promise.all(selects.map(async function(sel){
+        var items = await load(sel.dataset.kind || 'manufacturer');
+        var selected = sel.dataset.selected || '';
+        // die vom Server gesetzte Wahl steht schon da; sie rückt an ihre Stelle in der Liste.
+        // Passt sie nicht mehr zur Art (z. B. Servicepartner, der kein Lieferant ist), bleibt
+        // sie am Ende stehen, sonst ginge sie beim Speichern verloren.
+        var pre = selected ? Array.prototype.find.call(sel.options, function(o){ return o.value === selected; }) : null;
+        items.forEach(function(p){
+          var label = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+          if(pre && p.id === selected){ pre.textContent = label; sel.appendChild(pre); pre = null; return; }
+          var opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = label;
+          sel.appendChild(opt);
+        });
+        if(pre) sel.appendChild(pre);
+      }));
+    }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+  };
+  if(document.readyState !== 'loading') setTimeout(populate, 0); else document.addEventListener('DOMContentLoaded', populate);
+  document.addEventListener('htmx:afterSettle', populate);
 }
 </script>
 {{end}}

@@ -17,7 +17,7 @@ func tplSource(t *testing.T, name string) string {
 	return string(b)
 }
 
-// Das „+“ am Hersteller-/Lieferanten-Auswahlfeld samt Fenster erscheint nur mit directory.edit
+// Das „+“ am Hersteller-/Lieferanten-Auswahlfeld (gemeinsames Fenster, pdh-masterdata.js) erscheint nur mit directory.edit
 // (die Aufrufer übergeben CanAdd), und kein Aufrufer vergisst die Angabe.
 func TestDirectoryPickerPlusNeedsRight(t *testing.T) {
 	tmpl := loadTestTemplates(t)
@@ -30,7 +30,7 @@ func TestDirectoryPickerPlusNeedsRight(t *testing.T) {
 		return buf.String()
 	}
 	with, without := render(true), render(false)
-	for _, w := range []string{"ti-plus", `id="dp-modal-dp-test"`, "openDirectoryPickerModal('dp-test')"} {
+	for _, w := range []string{"ti-plus", `data-md-add="partner"`, `data-md-target="dp-test"`} {
 		if !strings.Contains(with, w) {
 			t.Errorf("mit Recht fehlt %q", w)
 		}

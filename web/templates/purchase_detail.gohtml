@@ -59,8 +59,7 @@
     <div class="card-title"><span><i class="ti ti-info-circle"></i> Vorgang</span></div>
     <div class="pd-grid">
       <div class="form-group"><label class="form-label" for="pd-title">Titel</label><input class="form-input" id="pd-title" name="title" value="{{$p.Title}}" maxlength="200"></div>
-      <div class="form-group"><label class="form-label" for="pd-sup">Lieferant</label>
-        <select class="form-input" id="pd-sup" name="supplier_id"><option value="">–</option>{{range .Suppliers}}<option value="{{.Value}}" {{if eq .Value $p.SupplierID}}selected{{end}}>{{.Label}}</option>{{end}}{{if and (not .Suppliers) $p.SupplierID}}<option value="{{$p.SupplierID}}" selected>{{$p.SupplierName}}</option>{{end}}</select></div>
+      {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant" "TargetID" "pd-sup" "Name" "supplier_id" "Kind" "supplier" "Value" $p.SupplierID "SelectedLabel" $p.SupplierName "Empty" "–")}}
       <div class="form-group"><label class="form-label" for="pd-dep">Abteilung</label>
         <select class="form-input" id="pd-dep" name="department_id"><option value="">– alle –</option>{{range .Departments}}<option value="{{.ID}}" {{if eq .ID $p.DepartmentID}}selected{{end}}>{{.Indent}}{{.Name}}</option>{{end}}{{if and (not .Departments) $p.DepartmentID}}<option value="{{$p.DepartmentID}}" selected>{{$p.DepartmentName}}</option>{{end}}</select></div>
       <div class="form-group"><label class="form-label" for="pd-wanted">Wunschtermin</label><input class="form-input" type="date" id="pd-wanted" name="wanted_date" value="{{$p.WantedDate}}"></div>

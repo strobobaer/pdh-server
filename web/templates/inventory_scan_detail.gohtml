@@ -55,8 +55,7 @@
   <div class="card">
     <div class="card-title"><span><i class="ti ti-file-invoice"></i> Lieferschein</span>{{if $del.SupplierName}}<span class="rec-sub">erkannt: {{$del.SupplierName}}</span>{{end}}</div>
     <div class="sc-head">
-      <div class="form-group"><label class="form-label">Lieferant</label>
-        <select name="supplier_id" class="form-input"><option value="">– ohne –</option>{{range .Suppliers}}<option value="{{.Value}}" {{if eq .Value $d.SupplierID}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Lieferant" "TargetID" "scan-supplier-id" "Name" "supplier_id" "Kind" "supplier" "Value" $d.SupplierID "Empty" "– ohne –")}}
       <div class="form-group"><label class="form-label">Lieferschein-Nr.</label><input name="note_no" class="form-input" maxlength="90" value="{{$del.DeliveryNoteNo}}"></div>
       <div class="form-group"><label class="form-label">Datum / Bestellung</label><input class="form-input" disabled value="{{$del.DeliveryDate}}{{if $del.OrderNo}} · Best. {{$del.OrderNo}}{{end}}"></div>
       <div class="form-group"><label class="form-label">Lagerort für alle</label>
@@ -143,8 +142,7 @@
       <div class="form-group"><label class="form-label">Bezeichnung *</label><input name="name" class="form-input" required maxlength="255" value="{{.NewPart.Name}}"></div>
     </div>
     <div class="cols">
-      <div class="form-group"><label class="form-label">Hersteller</label>
-        <select name="manufacturer_id" class="form-input"><option value="">– ohne –</option>{{range .Manufacturers}}<option value="{{.Value}}" {{if eq .Value $d.NewPart.ManufacturerID}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Hersteller" "TargetID" "scan-manufacturer-id" "Name" "manufacturer_id" "Kind" "manufacturer" "Value" $d.NewPart.ManufacturerID "Empty" "– ohne –")}}
       <div class="form-group"><label class="form-label">Hersteller-Artikelnr.</label><input name="manufacturer_part" class="form-input" maxlength="100" value="{{.NewPart.ManufacturerPart}}"></div>
     </div>
     <div class="cols">

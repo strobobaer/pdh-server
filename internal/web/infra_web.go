@@ -486,7 +486,7 @@ func (h *Handler) infraCreateConstruction(w http.ResponseWriter, r *http.Request
 
 type InfraDetailData struct {
 	BaseData
-	HideMachineTabs  bool // Typ ohne Maschinen-Reiter (Rüsten, Meldetexte, Stillstand); Nullwert = sichtbar
+	HideMachineTabs  bool         // Typ ohne Maschinen-Reiter (Rüsten, Meldetexte, Stillstand); Nullwert = sichtbar
 	LinkCount        int          // Zahl am Reiter „Verknüpfungen“
 	Links            assetLinkSet // Standort, „Gehört zu“, „Versorgt“ (Block in den Stammdaten)
 	LinkSupplies     bool         // „Versorgt“ ist für diesen Typ erlaubt
@@ -813,12 +813,12 @@ func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id strin
 	if tag.RowsAffected() == 0 {
 		return errors.New("Inzwischen geändert – bitte neu laden")
 	}
-	// übrige Stammdaten (wie infrastructure.Repository.Update; der bisherige Freitext
-	// „Hersteller“ bleibt erhalten)
+	// übrige Stammdaten (wie infrastructure.Repository.Update; den Namen des Herstellers
+	// schreibt die Datenbank aus dem Geschäftspartner, Migration 390)
 	if _, err := tx.Exec(ctx, `UPDATE infrastructure SET name=$1, description=$2, location=$3,
 		serial_no=$4, manufacturer=$5, manufacturer_id=$6, model=$7, cost_center_id=$8, updated_at=NOW() WHERE id=$9::uuid`,
 		name, strings.TrimSpace(r.FormValue("description")), strings.TrimSpace(r.FormValue("location")),
-		strings.TrimSpace(r.FormValue("serial_no")), strings.TrimSpace(r.FormValue("manufacturer")),
+		strings.TrimSpace(r.FormValue("serial_no")), formManufacturer(r),
 		optionalID(r.FormValue("manufacturer_id")), strings.TrimSpace(r.FormValue("model")),
 		optionalID(r.FormValue("cost_center_id")), id); err != nil {
 		return err
@@ -1018,4 +1018,15 @@ func (h *Handler) infraEffectiveResp(ctx context.Context, id string) (x infraRes
 		x.FromID, x.FromName = source, sourceName
 	}
 	return x
+}
+
+// formManufacturer: Freitext „Hersteller“ aus einem Formular. Schickt das Formular die
+// Auswahl manufacturer_id, zählt nur sie – den Namen schreibt die Datenbank aus dem
+// Geschäftspartner (Migration 390). Ein alter Freitext würde sonst eine geleerte Auswahl
+// wieder verbinden.
+func formManufacturer(r *http.Request) string {
+	if _, ok := r.Form["manufacturer_id"]; ok {
+		return ""
+	}
+	return strings.TrimSpace(r.FormValue("manufacturer"))
 }

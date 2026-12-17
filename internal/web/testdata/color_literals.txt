@@ -80,10 +80,8 @@ web/templates/widgets/avatar_edit.gohtml 4
 web/templates/widgets/calendar_board.gohtml 6
 web/templates/widgets/category_filter.gohtml 1
 web/templates/widgets/completion_wizard.gohtml 9
-web/templates/widgets/cost_center_picker.gohtml 3
 web/templates/widgets/create_wizard.gohtml 5
 web/templates/widgets/dashboard_widgets.gohtml 32
-web/templates/widgets/directory_picker.gohtml 3
 web/templates/widgets/doc_view.gohtml 5
 web/templates/widgets/frame_shared.gohtml 18
 web/templates/widgets/grid_drag.gohtml 2

@@ -73,7 +73,7 @@ func TestCostCenterPickerNewOnlyWithRight(t *testing.T) {
 			t.Fatal(err)
 		}
 		out := b.String()
-		for _, w := range []string{"openCostCenterModal('x')", `id="cc-modal-x"`} {
+		for _, w := range []string{`data-md-add="kostenstelle"`, `data-md-target="x"`} {
 			if strings.Contains(out, w) != can {
 				t.Errorf("Can=%v: %q vorhanden=%v", can, w, !can)
 			}

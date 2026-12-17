@@ -14,7 +14,8 @@ func infraBase(edit bool) *BaseData {
 func TestInfraRibbonStd(t *testing.T) {
 	b := infraBase(true)
 	a := pageActions(b)
-	if a.Std == nil || a.Std.Kind != "infrastructure" || len(a.Band) != 0 {
+	// einzige Gruppe neben den Standardtasten: „Stammdaten“ (Hersteller, Kostenstelle – 0.90.0)
+	if a.Std == nil || a.Std.Kind != "infrastructure" || len(a.Band) != 1 || a.Band[0].Label != "Stammdaten" {
 		t.Fatalf("Std: %+v, Band: %+v", a.Std, a.Band)
 	}
 	items := stdBar(b, a.Std)

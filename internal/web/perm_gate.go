@@ -719,6 +719,12 @@ var gateRules = []gateRule{
 	// ── Hersteller & Lieferanten über die Schnittstelle ──
 	gr(wPost, "directory.edit", "", false, apiV1+`/directory/?$`),
 	gr(wPost, "directory.edit", "business_partner", false, apiV1+`/directory`+gID+gEnd),
+	// ── Stammdaten (masterdata_web.go): anlegen aus Auswahlfeld/Menüband, Dubletten zusammenführen nur mit
+	// Recht überall (die Einträge haben keine Abteilung) ──
+	gr(wPost, "directory.edit", "", false, `^/stammdaten/neu/partner$`),
+	gr(wPost, permCostCenters, "", false, `^/stammdaten/neu/kostenstelle$`),
+	gr(wPost, permDirectoryAdmin, gateEverywhere, false, `^/admin/stammdaten/partner/zusammenfuehren$`),
+	gr(wPost, permCostCenters, gateEverywhere, false, `^/admin/stammdaten/kostenstelle/zusammenfuehren$`),
 	// ── Benutzer über die Schnittstelle: Rang und Admin-Rolle prüft der Handler (api_guard.go) ──
 	gr(wPost, "system.manage_users", "", false, apiV1+`/users/register$`),
 	gr("DELETE", "system.manage_users", "", false, apiV1+`/users/[^/]+/?$`),
@@ -850,8 +856,9 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		}
 		ok := gatePermOK(perm, func(p string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), p) })
 		if ok && refType == gateEverywhere {
-			all, _ := h.rbac.Scope(u.ID, string(u.Role), perm)
-			ok = all || u.Role == users.RoleAdmin
+			ok = gateEverywhereOK(perm, u.Role == users.RoleAdmin,
+				func(p string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), p) },
+				func(p string) bool { all, _ := h.rbac.Scope(u.ID, string(u.Role), p); return all })
 		}
 		if ok && id != "" {
 			ok = h.recordPermFor(r.Context(), u.ID, string(u.Role), perm, refType, id)
@@ -938,6 +945,21 @@ func gatePermOK(perm string, has func(string) bool) bool {
 	}
 	for _, alt := range gateAltPerms[perm] {
 		if has(alt) {
+			return true
+		}
+	}
+	return false
+}
+
+// gateEverywhereOK: Regeln mit gateEverywhere – das Gate-Recht oder eines seiner Ersatzrechte
+// (gateAltPerms) muss für alle Abteilungen gelten. Vorher zählte nur das Gate-Recht selbst: wer
+// Kostenstellen allein über „Rollen verwalten“ pflegt, sah die Vorschau und bekam dann 403.
+func gateEverywhereOK(perm string, admin bool, has, everywhere func(string) bool) bool {
+	if admin {
+		return true
+	}
+	for _, p := range append([]string{perm}, gateAltPerms[perm]...) {
+		if has(p) && everywhere(p) {
 			return true
 		}
 	}

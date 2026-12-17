@@ -190,7 +190,6 @@
     <div class="form-group"><label class="form-label">Beschreibung</label><textarea name="description" class="form-input" rows="3" placeholder="Zweck, Besonderheiten, Hinweise für die Instandhaltung …">{{$n.Description}}</textarea></div>
 
     <div class="rec-sec">Technik</div>
-    <input type="hidden" name="manufacturer" value="{{$n.Manufacturer}}">
     {{template "directory-picker" (dict "CanAdd" $.CanDirectoryEdit "Label" "Hersteller" "TargetID" "infra-edit-manufacturer-id" "Kind" "manufacturer" "Value" $n.ManufacturerID "LegacyValue" $n.Manufacturer)}}
     <div class="cols">
       <div class="form-group"><label class="form-label">Modell / Typbezeichnung</label><input name="model" class="form-input" value="{{$n.Model}}" maxlength="100"></div>
