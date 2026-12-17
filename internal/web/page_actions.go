@@ -98,6 +98,8 @@ func pageActionsByPage(b *BaseData) pageActs {
 			a.Band = append(a.Band, ribbonGroup{Label: l("Firma"), Items: firm})
 		}
 		return a
+	case "uebersicht": // Übersicht eines Bereichs (area_overview.go)
+		return overviewPageActs(b)
 	case "core-settings": // Cockpit der Core-Einstellungen (cockpit.go): Raster wie die Startseite
 		if b.Settings == nil || !b.Settings.Cockpit {
 			return pageActs{}
@@ -235,17 +237,8 @@ func pageActionsByPage(b *BaseData) pageActs {
 			it("service-reload", "Neu laden", "ti-refresh", ""),
 			{Key: "service-open", Label: l("In neuem Fenster öffnen"), Icon: "ti-external-link", Action: "service-open"},
 		}}}}
-	case "leitstand": // Vorlage Cockpit; die Bausteine bearbeitet die Verwaltungsseite des Leitstands
-		var a pageActs
-		if b.CanManageLeitstand && b.LeitstandID != "" {
-			a.Band = append(a.Band,
-				ribbonGroup{Label: l("Leitstand"), Items: []ribbonItem{{Key: "leit-edit", Label: l("Bearbeiten"), Icon: "ti-edit", Href: "/leitstaende/" + b.LeitstandID}}},
-				ribbonGroup{Label: l("Firma"), Items: []ribbonItem{{Key: "leit-standard", Label: l("Als Standard für alle setzen"), Icon: "ti-users", Action: "leit-standard", Arg: b.LeitstandID}}})
-			a.Start = []ribbonItem{{Key: "leit-edit", Label: l("Bearbeiten"), Icon: "ti-edit", Href: "/leitstaende/" + b.LeitstandID}}
-		}
-		a.Band = append(a.Band, ribbonGroup{Label: l("Anzeige"), Items: []ribbonItem{
-			{Key: "leit-full", Label: l("Vollbild (Wandbildschirm)"), Icon: "ti-arrows-maximize", Href: "/global/?vollbild=1", Blank: true}}})
-		return a
+	case "leitstand": // Vorlage Cockpit: das Raster wird im Mittelfeld bearbeitet (leitstand_raster.go)
+		return leitstandPageActs(b)
 	}
 	return pageActs{}
 }

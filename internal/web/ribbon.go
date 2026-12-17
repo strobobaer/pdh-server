@@ -71,7 +71,7 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Einstellseiten (settings_ribbon.go, pdh-settings.js)
 	"settings-save", "settings-reset",
 	// Cockpit der Core-Einstellungen (cockpit.go): Raster bearbeiten, Firmenvorgabe
-	"grid-edit", "cockpit-standard",
+	"grid-edit", "cockpit-standard", "area-standard",
 	// Rastermodus (raster_layout.go, pdh-raster.js): Seite mit Baum anordnen
 	"raster-edit", "raster-toggle", "raster-reset", "raster-save", "raster-cancel", "raster-firm", "raster-firm-reset",
 	// Standardtasten (ribbon_std.go, pdh-std.js)
@@ -178,6 +178,15 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		vt, carried := verwaltungTabs(b, pb)
 		tabs, pageTab = append(tabs, vt...), carried
 	} else {
+		// Übersicht des Bereichs vorn (area_overview.go) – wie overviewUserOK nur für angemeldete
+		// Personen, nicht am Terminal des Systembenutzers und nicht in der Kurzsitzung vom Leitstand
+		if areaOverviewKnown(b.Rail.Current) && b.UserName != "" && !b.IsSystemUser && !b.IsBoardVisit {
+			t := ribbonTab{Key: "uebersicht", Label: l("Übersicht"), Href: "/uebersicht/" + b.Rail.Current, Band: true, Page: b.Page == "uebersicht"}
+			if t.Page {
+				t.Groups, t.Selected, pageTab = pageBand, true, true
+			}
+			tabs = append(tabs, t)
+		}
 		for _, it := range b.Rail.Tabs {
 			t := ribbonTab{Key: it.Key, Label: it.Label, Href: it.Href, Band: true, External: it.External, Page: it.Page != "" && it.Page == b.Page}
 			if t.Page {

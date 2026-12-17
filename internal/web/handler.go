@@ -201,9 +201,11 @@ type BaseData struct {
 	TemplateTip string
 	// Fußzeile des neuen Rahmens: angemeldet / aktive Benutzer (presence.go)
 	UsersOnline, UsersTotal int
-	TimeRunning             *timeRunning // laufende Zeit – Taste „Zeit stoppen“ (page_actions.go)
-	LeitstandID             string       // angezeigter Leitstand auf /leitstand (leitstand_frame.go)
-	PlanTree                *treeView    // Baum der Personen/Teams (Zeitbuchungen, Anwesenheit; plan_tree.go)
+	TimeRunning             *timeRunning  // laufende Zeit – Taste „Zeit stoppen“ (page_actions.go)
+	LeitstandID             string        // angezeigter Leitstand auf /leitstand (leitstand_frame.go)
+	Leit                    leitBand      // Band „Leitstand“: Raster bearbeiten, Firmenvorgabe (leitstand_raster.go)
+	Overview                *overviewBand // Übersicht eines Bereichs (area_overview.go)
+	PlanTree                *treeView     // Baum der Personen/Teams (Zeitbuchungen, Anwesenheit; plan_tree.go)
 	// Rastermodus der Seiten mit Baum (raster_layout.go): liest die Anordnung erst bei Bedarf
 	raster *rasterSlot
 
@@ -1594,6 +1596,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/core/settings/cockpit/w/{id}", h.CockpitWidgetWeb)
 	r.Post("/core/settings/cockpit/widgets", h.CockpitWidgetsSaveWeb)
 	r.Post("/core/settings/cockpit/default", h.CockpitDefaultWeb)
+	// Übersicht je Bereich (area_overview.go): Seite, Widget-Fragmente, eigene Zusammenstellung,
+	// Firmenvorgabe (Gate-Regel: Oberflächen-Vorgaben überall)
+	r.Get("/uebersicht/{area}", h.AreaOverviewPage)
+	r.Get("/uebersicht/{area}/w/{id}", h.AreaOverviewWidgetWeb)
+	r.Post("/uebersicht/{area}/widgets", h.AreaOverviewSaveWeb)
+	r.Post("/uebersicht/{area}/default", h.AreaOverviewDefaultWeb)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
 	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)
@@ -1690,6 +1698,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/leitstaende", h.LeitstaendePage)
 	r.Get("/leitstaende/{id}", h.LeitstaendePage)
 	r.Post("/leitstaende/{id}/default", h.LeitstandDefaultWeb) // Als Standard für alle (leitstand.manage)
+	// Raster des Leitstands im Mittelfeld bearbeiten (leitstand_raster.go)
+	r.Get("/leitstaende/{id}/raster/w/{bid}", h.LeitstandRasterWidgetWeb)
+	r.Post("/leitstaende/{id}/raster/widgets", h.LeitstandRasterSaveWeb)
 	r.Post("/leitstaende/{id}", h.LeitstandSaveWeb)
 	r.Post("/leitstaende/{id}/delete", h.LeitstandDeleteWeb)
 	r.Post("/core/settings/board-pick", h.BoardPickSettingsWeb)

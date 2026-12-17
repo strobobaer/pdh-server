@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.225] – 2026-12-17
+
+### Neu
+- Leitstand im Raster (neue Oberfläche): Unter Start → Leitstand → „Bearbeiten“ ordnest du die Bausteine des Leitstands im Mittelfeld auf demselben Raster wie die Startseite an – verschieben, Breite und Höhe ziehen, bis zu 40 Bausteine. Speichern, Zurücksetzen und „Als Standard für alle“ stehen im Menüband.
+- Übersicht je Bereich (neue Oberfläche): Jeder Bereich der Leiste außer Start und Verwaltung hat im Menüband den Reiter „Übersicht“ – ein Raster aus Widgets, vorbelegt passend zum Bereich, für jede Person anpassbar; mit dem Recht für die Gestaltung lässt sich die Zusammenstellung als Vorgabe der Firma setzen.
+- Neue Kennzahlen-Widgets: „Messmittel fällig“, „Prüfaufträge offen“, „Prüfpflichten fällig“ und „Bestellungen offen“, jeweils mit „davon überfällig“ und nur mit dem, was du sehen darfst.
+
+### Behoben
+- Leitstand: „Ziehen zum Anordnen“ unter Verwaltung → Leitstände ändert die Reihenfolge wieder; Hinweistexte, Webseiten und Leitstand-Listen gehen beim Speichern im Raster nicht mehr verloren, wenn ihre Kachel noch nicht geladen war; ausgeblendeter Zeitstrahl lässt keine Lücke mehr.
+- Ein Vorgang mit Ende vor dem Beginn ließ den Zeitstrahl auf Startseite und Leitstand einen Fehler in die Konsole schreiben (Balken mit negativer Breite).
+- Die Ecke „Anmelden“ am Leitstand deckt die Legende des Zeitstrahls nicht mehr ab.
+- Neue Oberfläche: Die Statusleiste zeigt am Handy wieder ihren Text, „Verwaltung“ steht in der Bereichsleiste ungekürzt, und die eingeklappte rechte Leiste wirft bis 1024 px Breite keinen Schatten mehr in den Rand.
+
+### Sicherheit
+- „Als Standard für alle“ beim Leitstand verlangt jetzt das Recht „Leitstand verwalten“ überall; den Aufbau eines Leitstands ordnen darf nur, wer das Recht in dessen Abteilung hat.
+- Leitstände ändern, zuordnen und löschen darf nur noch, wer „Leitstand verwalten“ in der Abteilung des Leitstands hat; ein Leitstand ohne Abteilung gilt für alle und braucht das Recht überall. Die Kurzsitzung per Karte am Leitstand verwaltet keine Leitstände und setzt keinen Standard. In der Liste der Leitstände steht „Bearbeiten“ nur bei denen, die du ändern darfst.
+
 ## [0.82.221] – 2026-12-17
 
 ### Neu

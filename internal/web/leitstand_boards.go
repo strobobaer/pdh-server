@@ -31,7 +31,7 @@ import (
 const (
 	permLeitstand    = "leitstand.manage"
 	leitstandCookie  = "pdh_leitstand"
-	maxBoardBlocks   = 20
+	maxBoardBlocks   = gridMaxTiles // 40 wie die Startseite (Entwurf 13.1)
 	minRotateSeconds = 10
 	maxRotateSeconds = 3600
 )
@@ -49,6 +49,12 @@ type BoardBlock struct {
 	Type   string            `json:"type"`
 	Size   int               `json:"size"`
 	Config map[string]string `json:"config,omitempty"`
+	// Lage im Zwölf-Spalten-Raster wie die Startseite (leitstand_raster.go); fehlt sie (alte
+	// Stände), gilt Size und der Baustein wird gepackt.
+	Col    int `json:"col,omitempty"`
+	Row    int `json:"row,omitempty"`
+	Span   int `json:"span,omitempty"`
+	Height int `json:"height,omitempty"`
 }
 
 // boardBlockDef: Eintrag im Baustein-Katalog.
@@ -167,7 +173,7 @@ func sanitizeBoardBlocks(in []BoardBlock) []BoardBlock {
 		}
 		out = append(out, b)
 	}
-	return out
+	return layoutBoardBlocks(out) // Lage im Raster prüfen, einrasten, Lücken schließen
 }
 
 // leitstand: ein Leitstand samt Anzeigenamen der Zuordnung.
@@ -444,6 +450,8 @@ type LeitstaendePageData struct {
 	GrafanaNew  []grafanaFound     // in Grafana neu, noch nicht in der Statistik – beim Speichern übernommen
 	Notice      string
 	Error       string
+	Editable    map[string]bool // Leitstände, die die Person bearbeiten und löschen darf (Abteilung, W1)
+	CanDelete   bool            // Bearbeiten-Ansicht: Löschen erlaubt (nicht der Standard, Recht wie LeitstandDeleteWeb)
 }
 
 func (h *Handler) LeitstaendePage(w http.ResponseWriter, r *http.Request) {
@@ -457,6 +465,12 @@ func (h *Handler) LeitstaendePage(w http.ResponseWriter, r *http.Request) {
 		Boards:   h.listLeitstaende(ctx),
 		Notice:   r.URL.Query().Get("notice"),
 		Error:    r.URL.Query().Get("error"),
+		Editable: map[string]bool{},
+	}
+	for _, b := range d.Boards {
+		if h.canEditLeitstandRaster(r, b) {
+			d.Editable[b.ID] = true
+		}
 	}
 	if id := chi.URLParam(r, "id"); id != "" {
 		if id == "new" {
@@ -472,6 +486,11 @@ func (h *Handler) LeitstaendePage(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, "/leitstaende?error="+url.QueryEscape("Leitstand nicht gefunden"), http.StatusSeeOther)
 				return
 			}
+			if !d.Editable[d.Edit.ID] { // nur in der eigenen Abteilung bzw. mit Recht überall
+				http.Redirect(w, r, "/leitstaende?error="+url.QueryEscape(tr(h.requestLang(r), "Diesen Leitstand darfst du nicht bearbeiten – er gehört zu einer anderen Abteilung oder gilt für alle.")), http.StatusSeeOther)
+				return
+			}
+			d.CanDelete = !d.Edit.IsDefault
 		}
 		d.Title = "Leitstand bearbeiten"
 		d.BlockDefs = boardBlockDefsIcons()
@@ -501,9 +520,37 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
+	// Abteilung zählt (W1): einen bestehenden Leitstand ändert nur, wer das Recht in dessen
+	// Abteilung hat (ohne Abteilung: überall); die neue Abteilung muss ebenso erlaubt sein.
+	var old *leitstand
+	if id != "new" {
+		if isUUIDString(id) {
+			old = h.leitstandWhere(ctx, "l.id = $1::uuid", id)
+		}
+		if old == nil {
+			http.Error(w, "leitstand nicht gefunden", http.StatusNotFound)
+			return
+		}
+		if !h.canEditLeitstandRaster(r, old) {
+			http.Error(w, "keine berechtigung", http.StatusForbidden)
+			return
+		}
+	}
+	if isBoardVisit(r) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
 	back := "/leitstaende/" + id
 	fail := func(msg string) {
 		http.Redirect(w, r, back+"?error="+url.QueryEscape(msg), http.StatusSeeOther)
+	}
+	if !h.canLeitstandDept(r, strings.TrimSpace(r.FormValue("department_id"))) {
+		if strings.TrimSpace(r.FormValue("department_id")) == "" {
+			fail(tr(h.requestLang(r), "Ein Leitstand ohne Abteilung gilt für alle – dafür brauchst du „Leitstand verwalten“ überall. Bitte eine Abteilung wählen."))
+		} else {
+			fail(tr(h.requestLang(r), "Für diese Abteilung darfst du keinen Leitstand verwalten."))
+		}
+		return
 	}
 	name := strings.TrimSpace(r.FormValue("name"))
 	slug := strings.ToLower(strings.TrimSpace(r.FormValue("slug")))
@@ -531,6 +578,10 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Bausteine konnten nicht gelesen werden")
 		return
 	}
+	// Die Verwaltungsseite kennt nur Reihenfolge und Breite: die Lage aus dem Raster bleibt
+	if old != nil {
+		blocks = keepBoardRaster(old.Blocks, blocks)
+	}
 	blocks = sanitizeBoardBlocks(blocks)
 	blocksJSON, _ := json.Marshal(blocks)
 	rotate, _ := strconv.Atoi(r.FormValue("rotate_seconds"))
@@ -548,10 +599,8 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 	var grafana []string
 	if h.canStatistics(r) {
 		grafana = h.validGrafanaIDs(r, r.Form["rotate_grafana"])
-	} else if id != "new" {
-		if old := h.leitstandWhere(ctx, "l.id = $1::uuid", id); old != nil {
-			grafana = old.RotateGrafana
-		}
+	} else if old != nil {
+		grafana = old.RotateGrafana
 	}
 	if next == id {
 		next = ""
@@ -592,11 +641,20 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 
 // LeitstandDeleteWeb: POST /leitstaende/{id}/delete (nicht der Standard).
 func (h *Handler) LeitstandDeleteWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageLeitstand(r) {
+	id := chi.URLParam(r, "id")
+	var old *leitstand
+	if isUUIDString(id) {
+		old = h.leitstandWhere(r.Context(), "l.id = $1::uuid", id)
+	}
+	if old == nil {
+		http.Error(w, "leitstand nicht gefunden", http.StatusNotFound)
+		return
+	}
+	if !h.canEditLeitstandRaster(r, old) { // Recht in der Abteilung des Leitstands (W1)
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	tag, err := h.db.Exec(r.Context(), `DELETE FROM leitstaende WHERE id = $1::uuid AND NOT is_default`, chi.URLParam(r, "id"))
+	tag, err := h.db.Exec(r.Context(), `DELETE FROM leitstaende WHERE id = $1::uuid AND NOT is_default`, id)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = errors.New("der Standard-Leitstand lässt sich nicht löschen")
 	}
