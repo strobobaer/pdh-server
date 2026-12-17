@@ -8,7 +8,7 @@ package web
 //
 //   GET  /services/terminal       Seite (Servername, Grund, wenn es nicht geht, letzte Sitzungen)
 //   POST /services/terminal/open  Kennwort-Bestätigung → Einmal-Ticket (60 s, an Person und Sitzung gebunden)
-//   GET  /services/terminal/ws?t=Ticket&cols=&rows=   WebSocket zum Agenten
+//   GET  /services/terminal/ws?ticket=…&cols=&rows=   WebSocket zum Agenten
 
 import (
 	"context"
@@ -424,7 +424,7 @@ func hostTermDim(v string, lo, hi, def int) int {
 	return n
 }
 
-// HostTerminalWS: GET /services/terminal/ws?t=…
+// HostTerminalWS: GET /services/terminal/ws?ticket=… (im Anfrage-Protokoll maskiert, request_log.go)
 func (h *Handler) HostTerminalWS(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	if !h.hostTermOriginOK(r) {
@@ -437,7 +437,7 @@ func (h *Handler) HostTerminalWS(w http.ResponseWriter, r *http.Request) {
 	}
 	u := getUser(r)
 	raw, _ := h.hostTermSession(r, u)
-	if !hostTermTakeTicket(r.URL.Query().Get("t"), u.ID, hostTermFP(raw), h.authNow()) {
+	if !hostTermTakeTicket(r.URL.Query().Get("ticket"), u.ID, hostTermFP(raw), h.authNow()) {
 		http.Error(w, tr(lang, "Bitte das Terminal neu öffnen (Bestätigung abgelaufen)."), http.StatusForbidden)
 		return
 	}

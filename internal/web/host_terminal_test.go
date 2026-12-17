@@ -178,7 +178,7 @@ func TestHostTermWSOriginAndTicket(t *testing.T) {
 	u := &users.User{ID: "u-1", Role: "admin", Active: true}
 	tok := htToken(t, "u-1", time.Minute, nil)
 	for name, origin := range map[string]string{"ohne Origin": "", "fremde Seite": "https://evil.example"} {
-		r := htReq("GET", "/services/terminal/ws?t=x", u, tok)
+		r := htReq("GET", "/services/terminal/ws?ticket=x", u, tok)
 		r.Host = "pdh.example"
 		if origin != "" {
 			r.Header.Set("Origin", origin)
@@ -189,7 +189,7 @@ func TestHostTermWSOriginAndTicket(t *testing.T) {
 			t.Errorf("%s: %d", name, w.Code)
 		}
 	}
-	r := htReq("GET", "/services/terminal/ws?t=unbekannt", u, tok)
+	r := htReq("GET", "/services/terminal/ws?ticket=unbekannt", u, tok)
 	r.Host = "pdh.example"
 	r.Header.Set("Origin", "https://pdh.example")
 	w := httptest.NewRecorder()
@@ -303,7 +303,7 @@ func htServe(t *testing.T, h *Handler, u *users.User, tok string) (*httptest.Ser
 func htDial(t *testing.T, srv *httptest.Server, ticket, tok string) *websocket.Conn {
 	t.Helper()
 	hdr := http.Header{"Origin": {srv.URL}, "Cookie": {"pdh_token=" + tok}}
-	ws, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/services/terminal/ws?t="+ticket+"&cols=120&rows=40", hdr)
+	ws, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/services/terminal/ws?ticket="+ticket+"&cols=120&rows=40", hdr)
 	if err != nil {
 		code := 0
 		if res != nil {
@@ -407,7 +407,7 @@ func TestHostTermBridgeAndRevoke(t *testing.T) {
 	}
 	// Ticket ist verbraucht
 	hdr := http.Header{"Origin": {srv.URL}, "Cookie": {"pdh_token=" + tok}}
-	if _, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/services/terminal/ws?t="+ticket, hdr); err == nil || res == nil || res.StatusCode != http.StatusForbidden {
+	if _, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/services/terminal/ws?ticket="+ticket, hdr); err == nil || res == nil || res.StatusCode != http.StatusForbidden {
 		t.Fatal("Ticket zweimal eingelöst")
 	}
 }
@@ -508,5 +508,17 @@ func TestHostTermServiceCardButton(t *testing.T) {
 	}
 	if strings.Contains(s, `\r`) || strings.Contains(s, `\n'`) {
 		t.Error("pdh-svu.js darf dem Befehl kein Enter anhängen")
+	}
+}
+
+// TestHostTermTicketRedacted (K4): Das Einmal-Ticket steht nie lesbar im Anfrage-Protokoll – weder als „ticket“ noch
+// als alter Name „t“; andere kurze Namen mit „t“ bleiben lesbar.
+func TestHostTermTicketRedacted(t *testing.T) {
+	out := redactQuery(url.Values{"ticket": {"geheim1"}, "t": {"geheim2"}, "cols": {"80"}, "tab": {"items"}})
+	if strings.Contains(out, "geheim") {
+		t.Fatalf("Ticket im Protokoll: %s", out)
+	}
+	if !strings.Contains(out, "cols=80") || !strings.Contains(out, "tab=items") {
+		t.Fatalf("zu viel maskiert: %s", out)
 	}
 }

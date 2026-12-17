@@ -96,7 +96,7 @@
     term.reset();
     fit.fit();
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    var url = proto + location.host + '/services/terminal/ws?t=' + encodeURIComponent(ticket) +
+    var url = proto + location.host + '/services/terminal/ws?ticket=' + encodeURIComponent(ticket) +
       '&cols=' + term.cols + '&rows=' + term.rows;
     say(txt('connecting'));
     ws = new WebSocket(url);
