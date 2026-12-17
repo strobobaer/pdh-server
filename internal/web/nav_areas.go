@@ -221,7 +221,7 @@ func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssi
 		}
 	}
 	// Protokolle gehören zu jedem Bereich: man bleibt, wo man den Reiter geöffnet hat
-	if b.Page == "protocols" && v.Current == "" {
+	if (b.Page == "protocols" || b.Page == "uebersicht") && v.Current == "" {
 		for _, a := range v.Areas {
 			if a.Key == want {
 				v.Current, v.Tabs = a.Key, a.Items

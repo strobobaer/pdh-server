@@ -555,6 +555,15 @@ var gateRules = []gateRule{
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/schoner(?:/profil(?:`+gID+`/delete)?|/geraet`+gID+`(?:/delete)?)?$`),
 	// Cockpit der Core-Einstellungen: Firmenvorgabe nur mit Oberflächen-Vorgaben überall (cockpit.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/core/settings/cockpit/default$`),
+	// Übersicht eines Bereichs: Firmenvorgabe ebenso (area_overview.go)
+	gr(wPost, permUIDefaults, gateEverywhere, false, `^/uebersicht/[a-z]+/default$`),
+	// Leitstand: Raster speichern (Abteilung des Leitstands prüft der Handler), Standard für alle nur überall
+	gr(wPost, permLeitstand, "", false, `^/leitstaende`+gID+`/raster/widgets$`),
+	// … Zuordnung speichern, neu anlegen und löschen (Abteilung des Leitstands und Ziel-Abteilung prüft der Handler)
+	gr(wPost, permLeitstand, "", false, `^/leitstaende(?:/new|`+gID+`(?:/delete)?)$`),
+	gr(wPost, permLeitstand, gateEverywhere, false, `^/leitstaende`+gID+`/default$`),
+	// Rastermodus: Firmenvorgabe der Anordnung einer Seite nur mit Oberflächen-Vorgaben überall (raster_web.go)
+	gr(wPost, permUIDefaults, gateEverywhere, false, `^/ui/raster/[a-z][a-z0-9-]{0,32}/firm$`),
 	// Etiketten-Designer: Vorlagen gelten für das ganze Unternehmen (label_templates_web.go)
 	gr(wPost, permLabelsDesign, gateEverywhere, false, `^/labels/designer(?:/.*)?$`),
 	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit terminal.slides.edit

@@ -30,6 +30,7 @@ import (
 
 const (
 	readingsFileMaxBytes = 5 << 20
+	readingsFileMaxRows  = 2000
 	readingsFileShown    = 300
 	fileChunk            = 100 // Zeilen je Transaktion beim Übernehmen
 	readingsFileOrigin   = "readings:"    // Zuordnung des gehaltenen Tabellen-Eintrags
@@ -689,6 +690,12 @@ func (h *Handler) ReadingsFilePreviewWeb(w http.ResponseWriter, r *http.Request)
 	table, err := lab.ParseTable(hdr.Filename, data)
 	if err != nil {
 		h.readingsFileFail(w, r, err.Error())
+		return
+	}
+	// Übernehmen läuft in einer Anfrage (nginx 60 s, Cloudflare 100 s); 5000 Zeilen brauchten unter Last
+	// bis zu zwei Minuten. Mehr als readingsFileMaxRows Zeilen bitte in Teilen.
+	if len(table)-1 > readingsFileMaxRows {
+		h.readingsFileFail(w, r, fmt.Sprintf("Mehr als %d Zeilen – die Datei bitte teilen.", readingsFileMaxRows))
 		return
 	}
 	if ext := strings.ToLower(hdr.Filename); strings.HasSuffix(ext, ".xlsx") || strings.HasSuffix(ext, ".xlsm") {

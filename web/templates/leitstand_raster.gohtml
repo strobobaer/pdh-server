@@ -1,0 +1,38 @@
+{{template "base" .}}
+{{/* Leitstand im Raster bearbeiten (leitstand_raster.go, Entwurf 13.1): der Editor der Startseite
+     (dw-grid) im Mittelfeld; Speichern und Abbrechen im Menüband führen zurück zum Leitstand. */}}
+{{define "content"}}
+<div class="ls-raster" data-edit-after="/leitstand">
+<p class="ls-raster-hint">{{t "Bausteine aus dem Katalog ins Raster ziehen oder mit + hinzufügen, am Griff verschieben, an der Ecke Größe ändern. Inhalt (Text, Adresse, andere Leitstände) direkt in der Kachel eintragen. Vorgangsarten, Zuordnung und Weiterblättern stehen unter „Zuordnung“."}}</p>
+{{template "dw-grid" .}}
+</div>
+<style>
+.ls-raster-hint{font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--sp-2)}
+/* Bausteine des Leitstands haben keine Hintergrundfarbe – die Auswahl der Startseite samt ihrer
+   Beschriftung entfällt (die Beschriftung steht unmittelbar vor der Auswahl) */
+.ls-raster .dw-bgpick,.ls-raster .dw-cfg > label:has(+ .dw-bgpick){display:none}
+.ls-raster .lsr-body{display:flex;flex-direction:column;gap:var(--sp-1);height:100%}
+.ls-raster .lsr-desc{color:var(--muted);font-size:var(--fs-xs);line-height:1.4}
+.ls-raster .lsr-body label{font-size:var(--fs-xs);color:var(--muted)}
+.ls-raster .lsr-body textarea{min-height:70px;font-family:inherit}
+.ls-raster .lsr-row{display:flex;gap:var(--sp-1);flex-wrap:wrap}
+.ls-raster .lsr-row > *{flex:1 1 120px;min-width:0}
+</style>
+<script>
+window.addEventListener('load', function () {
+  if (typeof window.dwEdit === 'function') window.dwEdit(true);
+  // „Auf Vorgabe zurücksetzen“ gilt hier nicht nur für eine Person, sondern für jeden Bildschirm
+  // dieses Leitstands – eigene, deutliche Rückfrage statt der Frage der Startseite.
+  var base = {{.WidgetBase}};
+  window.dwReset = async function () {
+    if (!confirm({{t "Aufbau dieses Leitstands auf den Aufbau ab Werk zurücksetzen (Neu anlegen, Vorgänge, Zeitstrahl)? Das gilt sofort für alle Bildschirme dieses Leitstands; Hinweistexte, Webseiten und Dokumente darin gehen verloren."}})) return;
+    try {
+      var r = await fetch(base + '/widgets', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reset: true}), credentials: 'same-origin'});
+      var j = await r.json().catch(function () { return {}; });
+      if (!r.ok || !j.success) throw new Error(j.error || {{t "Nicht gespeichert."}});
+      location.href = '/leitstand';
+    } catch (e) { alert(e.message); }
+  };
+});
+</script>
+{{end}}

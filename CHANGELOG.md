@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.224] – 2026-12-17
+## [0.82.227] – 2026-12-17
 
 ### Neu
 - Neue Seite „Stammdaten zusammenführen“ (Verwaltung): doppelt angelegte Hersteller, Lieferanten oder Kostenstellen werden vorgeschlagen und nach Vorschau und Bestätigung zu einem Eintrag zusammengeführt; alle Anlagen, Ersatzteile, Bestellungen, Vorgänge und Buchungen zeigen danach auf den behaltenen Eintrag, ein Protokoll hält fest, wer wann was zusammengeführt hat.
@@ -32,14 +32,42 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Zusammenführen dürfen nur Personen mit „Hersteller & Lieferanten: Bereichsadministrator“ bzw. „Kostenstellen verwalten“ (ersatzweise „Rollen verwalten“), jeweils für alle Abteilungen. Ein zusammengeführter Eintrag lässt sich auf keinem Weg wieder einschalten; ein ausgeblendeter oder gesperrter Eintrag lässt sich nicht als behaltener wählen.
 
+## [0.82.225] – 2026-12-17
+
+### Neu
+- Leitstand im Raster (neue Oberfläche): Unter Start → Leitstand → „Bearbeiten“ ordnest du die Bausteine des Leitstands im Mittelfeld auf demselben Raster wie die Startseite an – verschieben, Breite und Höhe ziehen, bis zu 40 Bausteine. Speichern, Zurücksetzen und „Als Standard für alle“ stehen im Menüband.
+- Übersicht je Bereich (neue Oberfläche): Jeder Bereich der Leiste außer Start und Verwaltung hat im Menüband den Reiter „Übersicht“ – ein Raster aus Widgets, vorbelegt passend zum Bereich, für jede Person anpassbar; mit dem Recht für die Gestaltung lässt sich die Zusammenstellung als Vorgabe der Firma setzen.
+- Neue Kennzahlen-Widgets: „Messmittel fällig“, „Prüfaufträge offen“, „Prüfpflichten fällig“ und „Bestellungen offen“, jeweils mit „davon überfällig“ und nur mit dem, was du sehen darfst.
+
+### Behoben
+- Leitstand: „Ziehen zum Anordnen“ unter Verwaltung → Leitstände ändert die Reihenfolge wieder; Hinweistexte, Webseiten und Leitstand-Listen gehen beim Speichern im Raster nicht mehr verloren, wenn ihre Kachel noch nicht geladen war; ausgeblendeter Zeitstrahl lässt keine Lücke mehr.
+- Ein Vorgang mit Ende vor dem Beginn ließ den Zeitstrahl auf Startseite und Leitstand einen Fehler in die Konsole schreiben (Balken mit negativer Breite).
+- Die Ecke „Anmelden“ am Leitstand deckt die Legende des Zeitstrahls nicht mehr ab.
+- Neue Oberfläche: Die Statusleiste zeigt am Handy wieder ihren Text, „Verwaltung“ steht in der Bereichsleiste ungekürzt, und die eingeklappte rechte Leiste wirft bis 1024 px Breite keinen Schatten mehr in den Rand.
+
+### Sicherheit
+- „Als Standard für alle“ beim Leitstand verlangt jetzt das Recht „Leitstand verwalten“ überall; den Aufbau eines Leitstands ordnen darf nur, wer das Recht in dessen Abteilung hat.
+- Leitstände ändern, zuordnen und löschen darf nur noch, wer „Leitstand verwalten“ in der Abteilung des Leitstands hat; ein Leitstand ohne Abteilung gilt für alle und braucht das Recht überall. Die Kurzsitzung per Karte am Leitstand verwaltet keine Leitstände und setzt keinen Standard. In der Liste der Leitstände steht „Bearbeiten“ nur bei denen, die du ändern darfst.
+
+## [0.82.221] – 2026-12-17
+
+### Neu
+- Neue Oberfläche: Auf jeder Seite mit Baum ordnest du Baum, Inhalt und die Bausteine „Kennzahlen“ und „Schnellstart“ unter „Ansicht › Anpassen › Seite anordnen“ frei auf einem Raster mit zwölf Spalten an – ziehen, Größe an der Ecke ändern, ausblenden, auch mit Berührung und mit den Pfeiltasten.
+- Jeder Schritt lässt sich bis zum Speichern rückgängig machen; „Zurücksetzen“ holt die Vorgabe zurück, vor dem Verwerfen und beim Verlassen fragt PDH nach.
+- Die Anordnung gilt je Seite und Person an jedem Gerät; wer das Recht „Oberfläche: Vorgaben für Firma und Rollen“ überall hat, setzt sie als Firmenvorgabe für alle oder entfernt diese wieder.
+- Der Inhalt bleibt immer sichtbar, Bausteine zeigen nur, wofür du das Recht hast; das Raster gilt ab 1024 Pixel Breite, am Handy stehen eingeblendete Bausteine in fester Reihenfolge über der Liste.
+
 ## [0.82.220] – 2026-12-17
 
 ### Neu
 - Fuhrpark: Der Feldsatz „Fahrzeug“ bekommt die Messgrößen Kilometerstand, Betriebsstunden und Tankmenge. An Fahrzeugen mit Tankmenge gibt es im Reiter „Messwerte“ den Knopf „Tanken“: Liter, Kilometerstand und Betriebsstunden werden gemeinsam und mit den Regeln der Handeingabe gespeichert.
 - Der Verbrauch seit der letzten Tankung (Liter je 100 km, bei Betriebsstunden Liter je Stunde) steht bei der Tankmenge und im Verlauf – nur als Anzeige, unter der Annahme, dass jedes Mal vollgetankt wurde.
 
+- Neue Zyklusart „nur bei Ereignis“ für Messgrößen: Der Wert wird bei einem Anlass eingetragen (Tanken, Datei, von Hand) und in Wartungen nie abgefragt. Kilometerstand, Betriebsstunden und Tankmenge im Feldsatz „Fahrzeug“ haben sie; Kilometerstand und Betriebsstunden lassen sich je Anlage auf „bei jeder Wartung“ umstellen. Die Felder können auch an einen firmeneigenen Feldsatz „Fahrzeug“ gehängt werden.
+
 ### Geändert
-- Messgrößen der Art „Verbrauch“ mit dem Zyklus „bei jeder Wartung“ werden bei Wartungen nicht mehr abgefragt, weil eine Tankung ein Ereignis und keine Routineablesung ist.
+- Beim Tanken wird die Bestätigung eines auffälligen Zählerstands je Zähler einzeln gefragt, der Grund eines Zählertauschs nur an diesem Zähler vermerkt, der Zeitpunkt auf die Minute gesetzt und bei der Tankmenge kein allgemeines Eintragsformular mehr angeboten.
+- Der Verbrauch wird nur für Tankmenge als „Verbrauch“ und Kilometerstand/Betriebsstunden als „Zählerstand“ gerechnet, zeigt nach einem Zählertausch und bei Strecken unter 1 km bzw. 0,1 h nichts und liest die Zählerstände zu den Tankzeitpunkten gezielt.
 
 ## [0.82.219] – 2026-12-17
 

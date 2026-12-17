@@ -56,7 +56,7 @@
       <td>{{.Scope}}<div class="lsm-sub">{{len .Blocks}} Bausteine · {{range $i, $t := .Types}}{{if $i}}, {{end}}{{if eq $t "fault"}}Störungen{{else if eq $t "ticket"}}Tickets{{else if eq $t "maintenance"}}Wartung{{else}}Aufgaben{{end}}{{end}}</div></td>
       <td>{{if and .RotateSeconds .RotateNextName}}nach {{.RotateSeconds}} s → {{.RotateNextName}}{{else}}–{{end}}</td>
       <td>{{.Terminals}}</td>
-      <td style="white-space:nowrap;text-align:right"><a href="/leitstaende/{{.ID}}" class="btn btn-small"><i class="ti ti-pencil"></i> Bearbeiten</a></td>
+      <td style="white-space:nowrap;text-align:right">{{if index $.Editable .ID}}<a href="/leitstaende/{{.ID}}" class="btn btn-small"><i class="ti ti-pencil"></i> Bearbeiten</a>{{else}}<span class="lsm-sub" title="{{t "Ändern darf, wer „Leitstand verwalten“ in dessen Abteilung hat (ohne Abteilung: überall)."}}">{{t "Nur ansehen"}}</span>{{end}}</td>
     </tr>
     {{end}}
     </tbody>
@@ -147,7 +147,7 @@
     <a href="/leitstaende" class="btn">Abbrechen</a>
   </div>
 </form>
-{{if and (not $.IsNew) (not .IsDefault)}}
+{{if and (not $.IsNew) $.CanDelete}}
 <form method="POST" action="/leitstaende/{{.ID}}/delete" style="margin-top:22px" onsubmit="return confirm('Leitstand {{.Name}} löschen? Terminals, die ihn direkt gewählt haben, zeigen danach den Leitstand ihrer Gruppe/Abteilung bzw. den Standard.')">
   <button type="submit" class="btn btn-danger btn-small"><i class="ti ti-trash"></i> Leitstand löschen</button>
 </form>

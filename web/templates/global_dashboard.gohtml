@@ -148,11 +148,13 @@ main{min-height:0;flex:1;display:flex;flex-direction:column;padding:14px 18px 18
 :root[data-style="fiori"] #timeline-card,:root[data-style="fiori"] .view-card,:root[data-style="fiori"] #entries-table-wrap,:root[data-style="fiori"] #edit-panel,:root[data-style="fiori"] #create-panel{border-color:transparent;border-radius:12px;box-shadow:var(--ls-shadow)}
 :root[data-style="fiori"] .entry-tile,:root[data-style="fiori"] .create-tile{border-radius:12px;box-shadow:var(--ls-shadow)}
 
-/* ── Bausteine des Leitstands (leitstand_boards.go): Raster mit 4 Spalten ── */
-#ls-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:start}
-#ls-grid > .ls-b{grid-column:span var(--ls-span,4);min-width:0}
+/* ── Bausteine des Leitstands (leitstand_raster.go): Raster mit 12 Spalten wie die Startseite.
+   Die Lage steht als Inline-Stil am Baustein; die Zeilen sind mindestens 88 px hoch und wachsen
+   mit dem Inhalt. Schmal: eine Spalte in der Lesereihenfolge (order). ── */
+#ls-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:minmax(88px,auto);gap:10px;align-items:stretch}
+#ls-grid > .ls-b{grid-column:1/-1;min-width:0;min-height:0}
 #ls-grid > .ls-off{display:none!important}
-@media(max-width:900px){#ls-grid > .ls-b{grid-column:span 4}}
+@media(max-width:900px){#ls-grid{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}#ls-grid > .ls-b{grid-column:1/-1!important;grid-row:auto!important}}
 .ls-x .view-head strong{font-size:15px}
 .ls-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .ls-kpi{border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--surface-2)}
@@ -253,6 +255,8 @@ html[data-entries-view="tiles"] #entries-table,html[data-entries-view="table"] #
 html[data-entries-view="tiles"] #entries-table-wrap{max-height:58vh;border:0;background:none;padding:2px}
 html[data-entries-view="tiles"] #entries-table-wrap.expanded{max-height:none}
 html.timeline-off #timeline-card{display:none}
+/* ohne Zeitstrahl rücken die übrigen Bausteine nach (keine leeren Rasterzeilen an seinem Platz) */
+html.timeline-off #ls-grid > .ls-b{grid-row:auto!important}
 /* ohne Zeitstrahl fuellen die Vorgaenge (Kacheln wie Tabelle) die restliche Hoehe; gescrollt wird darin */
 html.timeline-off #entries-card{flex:1 1 auto;min-height:240px;display:flex;flex-direction:column}
 html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expanded{flex:1 1 auto;min-height:0;max-height:none}
@@ -401,7 +405,9 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
   </div>
 </header>
 {{if .LoginCorner}}<a class="gd-login-corner" href="/login" title="Anmelden">Anmelden</a>
-<style>.gd-login-corner{position:fixed;left:12px;bottom:12px;z-index:50;padding:8px 14px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-weight:600;text-decoration:none;box-shadow:0 2px 8px var(--border)}</style>{{end}}
+<style>.gd-login-corner{position:fixed;left:12px;bottom:12px;z-index:50;padding:8px 14px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-weight:600;text-decoration:none;box-shadow:0 2px 8px var(--border)}
+/* Platz unter dem Inhalt: die Ecke deckt nie die Legende des Zeitstrahls oder die letzte Zeile */
+body{padding-bottom:64px}</style>{{end}}
 <main>
   <div class="toolbar">
     <strong>Offene Vorgänge</strong><span id="item-count">0 Einträge</span>
@@ -418,7 +424,8 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
   {{with .Stop}}<div id="ls-stop" aria-label="{{.Title}}"><iframe src="{{.Href}}" title="{{.Title}}" allow="fullscreen"></iframe></div>{{end}}
   <div id="ls-grid">
 
-  <div id="create-tiles" class="ls-b{{if and .Core (not (index .Core "create"))}} ls-off{{end}}" style="{{index .Core "create"}}">
+  <div id="ls-create" class="ls-b{{if and .Core (not (index .Core "create"))}} ls-off{{end}}" style="{{index .Core "create"}}">
+  <div id="create-tiles">
     <button type="button" class="create-tile fault" data-type="fault"><span class="create-tile-icon" aria-hidden="true">⚠</span><span>Neue Störung</span></button>
     <button type="button" class="create-tile ticket" data-type="ticket"><span class="create-tile-icon" aria-hidden="true">🎫</span><span>Neues Ticket</span></button>
     {{if .CanCreatePrivileged}}
@@ -427,7 +434,8 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
     {{end}}
   </div>
 
-  <div id="maintenance-select-panel" class="hidden ls-b" style="{{index .Core "create"}}">
+  {{/* im selben Baustein wie „Neu anlegen“: liegt im Raster an dessen Platz */}}
+  <div id="maintenance-select-panel" class="hidden" style="margin-top:10px">
     <div class="edit-panel-head">
       <h2 style="font-size:17px;margin:0">Wartungen</h2>
       <button type="button" class="header-button" id="maintenance-select-close">Schließen</button>
@@ -437,6 +445,7 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
     <div class="form-actions">
       <button type="button" class="action-button finish" id="maintenance-select-new">+ Neue Wartung anlegen</button>
     </div>
+  </div>
   </div>
 
   <div id="entries-card" class="view-card ls-b{{if and .Core (not (index .Core "vorgaenge"))}} ls-off{{end}}" style="{{index .Core "vorgaenge"}}">
@@ -870,7 +879,10 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       const s = parseISODate(t.start), e = parseISODate(t.end);
       if(!ganttMatch(t.refType, !!(e && e < today && !t.done && !t.provisional), t.unassigned)){ filtered++; return; }
       if(!s || !e || e < winStart || s > winEnd) return;
-      visible.push({item:t, start: s < winStart ? winStart : s, end: e > winEnd ? winEnd : e});
+      const vs = s < winStart ? winStart : s;
+      let ve = e > winEnd ? winEnd : e;
+      if(ve < vs) ve = vs; // Termin vor dem Beginn: Balken nie mit negativer Breite
+      visible.push({item:t, start: vs, end: ve});
     });
     const outside = dashGanttItems.length - filtered - visible.length;
     hiddenNote.textContent = [outside > 0 ? outside + ' außerhalb des Bereichs' : '', filtered > 0 ? filtered + ' ausgeblendet' : ''].filter(Boolean).join(' · ');

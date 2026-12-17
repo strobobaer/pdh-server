@@ -201,9 +201,13 @@ type BaseData struct {
 	TemplateTip string
 	// Fußzeile des neuen Rahmens: angemeldet / aktive Benutzer (presence.go)
 	UsersOnline, UsersTotal int
-	TimeRunning             *timeRunning // laufende Zeit – Taste „Zeit stoppen“ (page_actions.go)
-	LeitstandID             string       // angezeigter Leitstand auf /leitstand (leitstand_frame.go)
-	PlanTree                *treeView    // Baum der Personen/Teams (Zeitbuchungen, Anwesenheit; plan_tree.go)
+	TimeRunning             *timeRunning  // laufende Zeit – Taste „Zeit stoppen“ (page_actions.go)
+	LeitstandID             string        // angezeigter Leitstand auf /leitstand (leitstand_frame.go)
+	Leit                    leitBand      // Band „Leitstand“: Raster bearbeiten, Firmenvorgabe (leitstand_raster.go)
+	Overview                *overviewBand // Übersicht eines Bereichs (area_overview.go)
+	PlanTree                *treeView     // Baum der Personen/Teams (Zeitbuchungen, Anwesenheit; plan_tree.go)
+	// Rastermodus der Seiten mit Baum (raster_layout.go): liest die Anordnung erst bei Bedarf
+	raster *rasterSlot
 
 	// Bereichsrechte (area_rights.go): ausgeblendete Bereiche und die Menüeinträge, die nur dort stehen
 	areaOff, navOff map[string]bool
@@ -763,6 +767,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/sso/only", h.SSOOnlySave)
 	r.Post("/admin/sso/exempt", h.SSOExemptSave)
 	r.Post("/account/ui-areas", h.UIAreasSaveWeb) // Bereiche ordnen, Favoriten (nav_areas.go)
+	r.Post("/ui/raster/{page}", h.RasterSaveWeb)  // Rastermodus der Seiten mit Baum (raster_web.go)
+	r.Post("/ui/raster/{page}/firm", h.RasterFirmWeb)
 	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/start-page", h.StartPageSaveWeb)
 	r.Post("/account/devices/forget", h.AccountDevicesForgetWeb) // gemerkte Geräte (remember_device.go)
@@ -1590,6 +1596,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/core/settings/cockpit/w/{id}", h.CockpitWidgetWeb)
 	r.Post("/core/settings/cockpit/widgets", h.CockpitWidgetsSaveWeb)
 	r.Post("/core/settings/cockpit/default", h.CockpitDefaultWeb)
+	// Übersicht je Bereich (area_overview.go): Seite, Widget-Fragmente, eigene Zusammenstellung,
+	// Firmenvorgabe (Gate-Regel: Oberflächen-Vorgaben überall)
+	r.Get("/uebersicht/{area}", h.AreaOverviewPage)
+	r.Get("/uebersicht/{area}/w/{id}", h.AreaOverviewWidgetWeb)
+	r.Post("/uebersicht/{area}/widgets", h.AreaOverviewSaveWeb)
+	r.Post("/uebersicht/{area}/default", h.AreaOverviewDefaultWeb)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
 	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)
@@ -1689,6 +1701,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/leitstaende", h.LeitstaendePage)
 	r.Get("/leitstaende/{id}", h.LeitstaendePage)
 	r.Post("/leitstaende/{id}/default", h.LeitstandDefaultWeb) // Als Standard für alle (leitstand.manage)
+	// Raster des Leitstands im Mittelfeld bearbeiten (leitstand_raster.go)
+	r.Get("/leitstaende/{id}/raster/w/{bid}", h.LeitstandRasterWidgetWeb)
+	r.Post("/leitstaende/{id}/raster/widgets", h.LeitstandRasterSaveWeb)
 	r.Post("/leitstaende/{id}", h.LeitstandSaveWeb)
 	r.Post("/leitstaende/{id}/delete", h.LeitstandDeleteWeb)
 	r.Post("/core/settings/board-pick", h.BoardPickSettingsWeb)
@@ -2221,6 +2236,11 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 			h.navAssignment(r.Context()))
 		b.quickOwn = h.ownQuick(r.Context(), areasUID)
 		b.quickFirm = h.firmQuick(r.Context())
+		if u.ID != "" && !u.IsSystemUser && !b.IsBoardVisit { // Rastermodus: nur Personen mit eigener Anmeldung (raster_layout.go)
+			uid, ctx := u.ID, r.Context()
+			b.raster = &rasterSlot{firmOK: h.hasPermEverywhere(r, permUIDefaults),
+				load: func(page string) ([]byte, []byte, error) { return h.rasterRead(ctx, uid, page) }}
+		}
 		h.attachSettingsTree(r, &b) // Einstellseiten: Baum links (settings_frame.go)
 		h.attachPeopleTree(r, &b)   // Personenseiten: Baum links (people_tree.go)
 		b.Ribbon = ribbonFor(&b)
