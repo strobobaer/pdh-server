@@ -377,6 +377,7 @@ func (h *Handler) SyncPage(w http.ResponseWriter, r *http.Request) {
 		d.Profiles = append(d.Profiles, row)
 	}
 	sort.SliceStable(d.Profiles, func(i, j int) bool { return strings.ToLower(d.Profiles[i].Name) < strings.ToLower(d.Profiles[j].Name) })
+	h.attachSyncFrame(r, &d.BaseData, d.Profiles, d.CanEdit, "") // nur neuer Rahmen (io_tree.go)
 	h.render(w, "sync", d)
 }
 
@@ -613,6 +614,7 @@ func (h *Handler) SyncProfilePage(w http.ResponseWriter, r *http.Request) {
 	d := h.syncProfileData(r, p, r.URL.Query().Get("tab"))
 	d.Notice, d.Err = r.URL.Query().Get("notice"), r.URL.Query().Get("err")
 	d.BackKI = h.mcpProposalsBack(r)
+	h.attachSyncFrame(r, &d.BaseData, nil, h.syncCan(r, permSyncEdit, ""), p.ID) // nur neuer Rahmen (io_tree.go)
 	h.render(w, "sync_profile", d)
 }
 

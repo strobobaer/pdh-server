@@ -1,0 +1,278 @@
+===== head =====
+
+<div class="rec-head">
+  <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti ti-calendar-event" style="font-size:26px"></i></div>
+  <div class="t">
+    <h1>Kalender</h1>
+    <div class="sub">Urlaub, Schichten, Wartungen, Vorgänge und Projekte – 01.12. – 14.12.2026</div>
+  </div>
+  <span class="badge b-red" style="font-size:12px;padding:4px 12px"><i class="ti ti-alert-octagon"></i> 2 Überschneidung(en)</span>
+  <span class="badge b-amber" style="font-size:12px;padding:4px 12px" title="fälliger Auftrag an einem Tag ohne Schicht">1 ohne Schicht</span>
+</div>
+
+<div data-cal-box>
+
+<form class="card cal-filter" method="get" action="/calendar">
+  <input type="hidden" name="set" value="1">
+  <div class="cal-row">
+    <a class="btn btn-icon cal-nav" href="/calendar?set=1&from=&days=0&dept=&group=&user=&busy=0" title="Zurück"><i class="ti ti-chevron-left"></i></a>
+    <input type="date" name="from" class="form-input" value="" style="width:auto" onchange="this.form.requestSubmit()">
+    <a class="btn btn-icon cal-nav" href="/calendar?set=1&from=&days=0&dept=&group=&user=&busy=0" title="Weiter"><i class="ti ti-chevron-right"></i></a>
+    
+    <select name="days" class="form-input" style="width:auto" onchange="this.form.requestSubmit()"></select>
+    <select name="dept" class="form-input" style="width:auto" onchange="this.form.requestSubmit()"><option value="">Alle Abteilungen</option></select>
+    <select name="group" class="form-input" style="width:auto" onchange="this.form.requestSubmit()"><option value="">Alle Gruppen</option></select>
+    <select name="user" class="form-input" style="width:auto" onchange="this.form.requestSubmit()"><option value="">Alle Personen</option></select>
+  </div>
+  <div class="cal-row">
+    
+    <label class="cal-kind" style="margin-left:auto"><input type="hidden" name="busy" value="0"><input type="checkbox" name="busy" value="1"  onchange="this.form.requestSubmit()"> nur Personen mit Einträgen</label>
+    <a class="btn btn-small" href="/calendar?reset=1" title="Auswahl zurücksetzen"><i class="ti ti-restore"></i></a>
+  </div>
+</form>
+
+<div class="card cal-scroll" style="padding:0;overflow:auto;max-height:calc(100vh - 260px)">
+  <table class="cal-grid">
+    <thead><tr class="wk"><th class="who" rowspan="2">Mitarbeiter</th></tr>
+    <tr>
+      
+    </tr></thead>
+    <tbody>
+    
+    
+    <tr><td colspan="99" style="text-align:center;color:var(--muted);padding:24px">Im Zeitraum gibt es keine Einträge für diese Auswahl.</td></tr>
+    
+    </tbody>
+  </table>
+</div>
+<div class="rec-sub" style="margin-top:6px;display:flex;gap:14px;flex-wrap:wrap">
+  <span><span class="cal-key clash"></span> Überschneidung: abwesend, aber Schicht oder fälliger Auftrag</span>
+  <span><span class="cal-key warn"></span> fällig an einem Tag ohne Schicht</span>
+  <span>schraffiert = beantragt bzw. Entwurf</span>
+  <span>gestrichelt = geplanter Wartungstermin (noch kein Auftrag)</span>
+  <span><i class="ti ti-hand-move"></i> Eintrag ziehen = verschieben (Strg = kopieren) · am rechten Rand ziehen = Schicht/Dienst über weitere Tage, Abwesenheit verlängern</span>
+  <button type="button" class="btn btn-small" id="cal-copy" aria-pressed="false" title="Ziehen kopiert Schichten und Dienste statt sie zu verschieben"><i class="ti ti-copy"></i> Kopieren</button>
+</div>
+
+
+<dialog id="cal-visit-dlg" class="cal-visit-dlg" aria-labelledby="cal-visit-title" data-base="/maintenance/visits/">
+  <form data-team-scope method="dialog" class="cal-visit-form">
+    <h3 id="cal-visit-title"><i class="ti ti-calendar-repeat"></i> <span data-f="title">Wartungstermin</span></h3>
+    <label class="form-label" for="cal-visit-user">Person</label>
+    <select data-team-select id="cal-visit-user" class="form-input"><option value="">– niemand –</option></select>
+    <label class="team-all" data-team-box data-archive-keep hidden><input type="checkbox" data-team-all data-saver-ignore data-edit-free><span>Alle Abteilungen anzeigen</span><small data-team-none hidden>Niemand aus den eingestellten Abteilungen – alle werden gezeigt.</small></label>
+    <label class="form-label" for="cal-visit-group">Gruppe</label>
+    <select id="cal-visit-group" class="form-input"><option value="">– keine –</option></select>
+    <p class="rec-sub" data-f="msg"></p>
+    <div class="cal-visit-btns">
+      <button type="button" class="btn btn-primary" data-act="staff"><i class="ti ti-device-floppy"></i> Speichern</button>
+      <button type="button" class="btn" data-act="reset" title="Tag und Besetzung wieder wie im Plan"><i class="ti ti-restore"></i> Zurück zum Plan</button>
+      <a class="btn" data-f="plan" href="/maintenance"><i class="ti ti-external-link"></i> Plan öffnen</a>
+      <button type="submit" class="btn" value="cancel">Schließen</button>
+    </div>
+  </form>
+</dialog>
+
+
+</div>
+
+<style>
+.dg-chip{position:relative;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.dg-chip:active{cursor:grabbing}
+.dg-chip .dg-end{position:absolute;top:0;right:0;bottom:0;width:9px;cursor:ew-resize;border-radius:0 6px 6px 0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--text) 22%,transparent));opacity:0;transition:opacity .12s}
+.dg-chip:hover .dg-end,.dg-chip:focus-within .dg-end,html.dg-touch .dg-chip .dg-end{opacity:1}
+.dg-ghost{position:fixed;z-index:2000;pointer-events:none;opacity:.85;transform:translate(-50%,-50%) rotate(-2deg);box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.dg-over{outline:2px dashed var(--accent);outline-offset:-3px;background:color-mix(in srgb,var(--accent) 12%,transparent)!important}
+.dg-no{outline:2px dashed var(--red);outline-offset:-3px}
+.dg-fill{background:color-mix(in srgb,var(--accent) 16%,transparent)!important;box-shadow:inset 0 0 0 2px var(--accent)}
+.dg-src{opacity:.45}
+.dg-copy-on{background:var(--accent)!important;color:var(--on-accent,#fff)!important;border-color:var(--accent)!important}
+</style>
+<script>
+window.pdhGridDrag = function(o){
+  const root = o.root; if(!root) return {setCopy(){}};
+  let st = null, copyMode = false, swallow = false;
+  if(matchMedia('(pointer:coarse)').matches) document.documentElement.classList.add('dg-touch');
+  root.querySelectorAll(o.chip).forEach(ch => {
+    ch.classList.add('dg-chip'); ch.setAttribute('draggable', 'false');
+    if(!ch.querySelector('.dg-end')){ const h = document.createElement('span'); h.className = 'dg-end'; h.title = 'Am Rand ziehen: über weitere Tage verlängern'; ch.appendChild(h); }
+    if(!ch.title.includes('ziehen')) ch.title += (ch.title ? ' · ' : '') + 'ziehen = verschieben, Strg = kopieren';
+  });
+  const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); const c = el && el.closest(o.cell); return c && root.contains(c) ? c : null; };
+  const rowCells = c => [...c.closest('tr').querySelectorAll(o.cell)];
+  const clear = () => root.querySelectorAll('.dg-over,.dg-no,.dg-fill').forEach(e => e.classList.remove('dg-over', 'dg-no', 'dg-fill'));
+  function end(cancel){
+    if(!st) return;
+    clear(); if(st.ghost) st.ghost.remove(); st.ch.classList.remove('dg-src');
+    const s = st; st = null;
+    if(cancel || !s.moved) return;
+    swallow = true; setTimeout(() => swallow = false, 50);
+    if(s.fill){ if(s.cells && s.cells.length > 1 && o.onFill) o.onFill(s.ch, s.from, s.cells); }
+    else if(s.to && s.to !== s.from && o.onMove) o.onMove(s.ch, s.from, s.to, s.copy);
+  }
+  root.addEventListener('pointerdown', e => {
+    const ch = e.target.closest(o.chip); if(!ch || !root.contains(ch) || e.button > 0) return;
+    const from = ch.closest(o.cell); if(!from) return;
+    st = {ch, from, fill: !!e.target.closest('.dg-end'), x: e.clientX, y: e.clientY, moved: false, copy: e.ctrlKey || e.altKey || e.metaKey || copyMode};
+    try{ ch.setPointerCapture(e.pointerId); }catch(_){}
+    e.preventDefault();
+  });
+  root.addEventListener('pointermove', e => {
+    if(!st) return;
+    if(!st.moved){
+      if(Math.hypot(e.clientX - st.x, e.clientY - st.y) < 6) return;
+      st.moved = true; st.ch.classList.add('dg-src');
+      if(!st.fill){ st.ghost = st.ch.cloneNode(true); st.ghost.classList.add('dg-ghost'); st.ghost.style.width = st.ch.offsetWidth + 'px'; document.body.appendChild(st.ghost); }
+    }
+    st.copy = st.copy || e.ctrlKey || e.altKey || e.metaKey;
+    clear();
+    const c = cellAt(e.clientX, e.clientY);
+    if(st.fill){
+      const cells = rowCells(st.from); const a = cells.indexOf(st.from);
+      const b = c && c.closest('tr') === st.from.closest('tr') ? cells.indexOf(c) : a;
+      st.cells = cells.slice(Math.min(a, b), Math.max(a, b) + 1);
+      st.cells.forEach(x => x.classList.add('dg-fill'));
+      return;
+    }
+    st.ghost.style.left = e.clientX + 'px'; st.ghost.style.top = e.clientY + 'px';
+    st.to = c && (!o.canDrop || o.canDrop(st.ch, c)) ? c : null;
+    if(c) c.classList.add(st.to ? 'dg-over' : 'dg-no');
+  });
+  root.addEventListener('pointerup', () => end(false));
+  root.addEventListener('pointercancel', () => end(true));
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') end(true); });
+  
+  root.addEventListener('click', e => { if(swallow){ e.stopPropagation(); e.preventDefault(); } }, true);
+  return {setCopy(v){ copyMode = !!v; }};
+};
+
+
+window.pdhGridPost = async function(url, body){
+  try{
+    const res = await fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const j = await res.json().catch(() => ({}));
+    if(!res.ok || j.success === false) throw new Error(j.error || ('HTTP ' + res.status));
+    if(j.skipped && j.skipped.length) alert((j.added ? j.added + ' Tag(e) eingetragen.\n' : '') + 'Übersprungen:\n• ' + j.skipped.join('\n• '));
+    location.reload();
+    return true;
+  }catch(err){ alert('Nicht gespeichert: ' + err.message); return false; }
+};
+</script>
+
+
+<script>
+
+window.pdhCalInit = function(box){
+  const grid = box.querySelector('.cal-grid'); if(!grid) return;
+  const userOf = c => c.closest('tr').dataset.user || '';
+  const drag = pdhGridDrag({root: grid, chip: '.cc[data-drag]', cell: 'td[data-date]',
+    canDrop: (ch, c) => ch.dataset.drag === 'item' || ch.dataset.drag === 'visit' || ((ch.dataset.drag === 'shift' || ch.dataset.drag === 'duty') && userOf(c) !== ''),
+    onMove: (ch, from, to, copy) => {
+      const k = ch.dataset.drag;
+      if(k === 'item') return pdhGridPost('/calendar/move', {kind: ch.dataset.kind, id: ch.dataset.id, to_date: to.dataset.date});
+      if(k === 'visit') return pdhGridPost('/maintenance/visits/' + ch.dataset.id + '/move', {to_date: to.dataset.date});
+      if(k === 'shift' || k === 'duty') return pdhGridPost('/planner/grid/move', {kind: k, user_id: userOf(from), to_user: userOf(to),
+        from_date: from.dataset.date, from_row: ch.dataset.row, to_date: to.dataset.date, to_row: ch.dataset.row, copy: copy});
+      alert('Abwesenheiten am Rand ziehen, um sie zu verlängern oder zu verkürzen.');
+    },
+    onFill: (ch, from, cells) => {
+      const k = ch.dataset.drag;
+      if(k === 'absence'){
+        
+        const to = cells[0] === from ? cells[cells.length - 1] : cells[0];
+        return pdhGridPost('/planner/absences/' + ch.dataset.id + '/extend', {to_date: to.dataset.date});
+      }
+      if(k === 'shift' || k === 'duty') return pdhGridPost('/planner/grid/fill', {kind: k, user_id: userOf(from), from_row: ch.dataset.row,
+        from_date: cells[0].dataset.date, to_date: cells[cells.length - 1].dataset.date});
+    }});
+  const cb = box.querySelector('#cal-copy'); if(cb) cb.addEventListener('click', () => { const on = cb.getAttribute('aria-pressed') !== 'true'; cb.setAttribute('aria-pressed', on); cb.classList.toggle('dg-copy-on', on); drag.setCopy(on); });
+  
+  const dlg = box.querySelector('#cal-visit-dlg');
+  if(dlg && !dlg.dataset.ready){
+    dlg.dataset.ready = '1';
+    const f = n => dlg.querySelector('[data-f="' + n + '"]');
+    const btns = dlg.querySelectorAll('button[data-act]');
+    const send = async (url, body) => {
+      f('msg').textContent = 'Speichere…';
+      btns.forEach(b => b.disabled = true);
+      const ok = await pdhGridPost(url, body); 
+      btns.forEach(b => b.disabled = false);
+      if(!ok){ f('msg').textContent = 'Nicht gespeichert – das Fenster bleibt offen.'; return; }
+      dlg.close();
+    };
+    dlg.querySelector('[data-act="staff"]').addEventListener('click', () => send(dlg.dataset.base + dlg.dataset.id + '/staff',
+      {assigned_to: dlg.querySelector('#cal-visit-user').value, group_id: dlg.querySelector('#cal-visit-group').value}));
+    dlg.querySelector('[data-act="reset"]').addEventListener('click', () => send(dlg.dataset.base + dlg.dataset.id + '/reset', {}));
+  }
+  grid.addEventListener('click', e => {
+    const ch = e.target.closest('.cc[data-drag="visit"]'); if(!ch || !dlg) return;
+    e.preventDefault();
+    dlg.dataset.id = ch.dataset.id;
+    
+    dlg.querySelector('[data-f="title"]').textContent = ch.dataset.tip || 'Wartungstermin';
+    const person = dlg.querySelector('#cal-visit-user'), assignee = ch.dataset.assignee || '';
+    if(window.pdhTeam) window.pdhTeam.set(person, assignee); else person.value = assignee;
+    dlg.querySelector('#cal-visit-group').value = ch.dataset.group || '';
+    dlg.querySelector('[data-f="plan"]').setAttribute('href', ch.dataset.plan || '/maintenance');
+    dlg.querySelector('[data-f="msg"]').textContent = '';
+    dlg.showModal();
+  });
+};
+</script>
+
+<script>pdhCalInit(document.querySelector('[data-cal-box]'));</script>
+<style>
+.cal-filter{display:flex;flex-direction:column;gap:8px}
+.cal-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cal-kind{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 10px;border:1px solid var(--border);border-radius:999px;cursor:pointer;user-select:none}
+.cal-kind i{color:var(--kc,var(--muted))}
+.cal-kind:has(input:checked){border-color:var(--kc,var(--accent));background:color-mix(in srgb,var(--kc,var(--accent)) 12%,transparent)}
+.cal-kind input{margin:0}
+.cal-kind b{font-weight:600;font-size:10px;color:var(--muted)}
+.cal-grid{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:100%}
+.cal-grid th,.cal-grid td{border-right:1px solid var(--border);border-bottom:1px solid var(--border)}
+.cal-grid thead th{position:sticky;top:0;z-index:2;background:var(--bg3);font-size:11px;padding:5px 2px;text-align:center;min-width:92px;font-weight:600}
+.cal-grid thead th span{display:block;font-size:13px}
+.cal-grid thead th em{display:block;font-style:normal;font-size:9.5px;color:var(--red);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-grid thead th.today{box-shadow:inset 0 -3px 0 var(--accent)}
+.cal-grid thead tr.wk th.kw{font-size:12px;font-weight:700;text-align:left;padding:4px 8px;border-left:2px solid var(--border)}
+.cal-grid thead tr.wk th.kw span{display:inline;font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
+.cal-grid thead tr.wk th.kw.cur{color:var(--accent)}
+.cal-grid thead tr:nth-child(2) th{top:26px}
+.cal-grid tr.proj-row td{height:26px;background:color-mix(in srgb,#64748B 5%,transparent)}
+.cal-grid tr.proj-row th.who{font-weight:500;font-size:12px}
+.cal-grid tr.proj-row .cc.proj:not(.mid){overflow:visible;position:relative;z-index:1;background:color-mix(in srgb,var(--kc) 18%,var(--bg2))}
+.cal-grid .who{position:sticky;left:0;z-index:1;background:var(--bg2);text-align:left;font-size:12.5px;padding:6px 8px;min-width:170px;max-width:200px;font-weight:600}
+.cal-grid thead .who{z-index:3;background:var(--bg3)}
+.cal-grid .who small{display:block;font-weight:400;color:var(--muted);font-size:10.5px}
+.cal-grid td{vertical-align:top;padding:3px;height:44px}
+.cal-grid .we{background:color-mix(in srgb,var(--muted) 7%,transparent)}
+.cal-grid .hol{background:color-mix(in srgb,var(--red) 6%,transparent)}
+.cal-grid td.clash{box-shadow:inset 0 0 0 2px var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
+.cal-grid td.warn{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--amber) 70%,transparent)}
+.cc{display:block;font-size:10.5px;line-height:1.35;padding:1px 5px;margin-bottom:2px;border-radius:5px;color:inherit;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:color-mix(in srgb,var(--kc) 18%,transparent);border-left:3px solid var(--kc)}
+.cc:hover{background:color-mix(in srgb,var(--kc) 30%,transparent)}
+.cc.abs{background:var(--kc);color:#fff;border-left-color:var(--kc)}
+.cc.sh{display:inline-block;min-width:24px;text-align:center;font-weight:700;background:var(--kc);color:#fff;border:0}
+.cc.pend{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 4px,transparent 4px 8px);opacity:.85}
+.cc.proj{border-radius:5px 0 0 5px;margin-right:-4px}
+.cc.proj.mid{border-left:0;border-radius:0;min-height:14px;margin-left:-4px}
+.cal-key{display:inline-block;width:14px;height:12px;vertical-align:-2px;border-radius:3px}
+.cal-key.clash{box-shadow:inset 0 0 0 2px var(--red)}
+.cal-key.warn{box-shadow:inset 0 0 0 2px var(--amber)}
+.cal-grid .cc.it[data-drag="item"] .dg-end{display:none}
+
+.cc.it.plan{background:transparent;border:1px dashed var(--kc);border-left-width:3px}
+.cc.it.plan:hover{background:color-mix(in srgb,var(--kc) 12%,transparent)}
+.cc.it.plan.drop{text-decoration:line-through;color:var(--muted);border-color:var(--muted)}
+.cc.it.plan.off i{color:var(--amber)}
+.cal-grid .cc.it[data-drag="visit"] .dg-end{display:none}
+.cal-visit-dlg{margin:auto;width:min(420px, calc(100vw - 32px));border:1px solid var(--border);border-radius:12px;background:var(--bg2);color:var(--text);padding:16px;box-shadow:var(--shadow-card)}
+.cal-visit-dlg::backdrop{background:rgba(0,0,0,.35)}
+.cal-visit-form{display:flex;flex-direction:column;gap:6px}
+.cal-visit-form h3{margin:0 0 6px;font-size:15px}
+.cal-visit-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+
+</style>
+

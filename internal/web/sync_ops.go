@@ -449,6 +449,7 @@ func (h *Handler) syncRenderTest(w http.ResponseWriter, r *http.Request, id, key
 	maps, _ := h.syncStore().ListMaps(r.Context(), p.ID)
 	d.Test.OutFields = syncOutFields(p, maps, sample)
 	fill(&d)
+	h.attachSyncFrame(r, &d.BaseData, nil, h.syncCan(r, permSyncEdit, ""), p.ID) // nur neuer Rahmen (io_tree.go)
 	h.render(w, "sync_profile", d)
 }
 
@@ -717,6 +718,7 @@ func (h *Handler) SyncArmWeb(w http.ResponseWriter, r *http.Request) {
 		closeFn()
 		d2 := h.syncProfileData(r, p, "ops")
 		d2.Ops.Confirm = conf
+		h.attachSyncFrame(r, &d2.BaseData, nil, h.syncCan(r, permSyncEdit, ""), p.ID) // nur neuer Rahmen (io_tree.go)
 		h.render(w, "sync_profile", d2)
 		return
 	}

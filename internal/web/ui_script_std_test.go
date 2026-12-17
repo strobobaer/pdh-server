@@ -35,7 +35,7 @@ func TestStdScriptClipboardOnlyReferences(t *testing.T) {
 	}
 	for _, k := range []string{"Zum Löschen vormerken", "Grund für die Löschvormerkung", "Vormerken", "Bitte einen Grund eintragen.",
 		"Änderungen verwerfen?", "Erst einen Eintrag markieren.", "Zum Löschen vorgemerkt.", "„%s“ kopiert.", "„%s“ ausgeschnitten.",
-		"Keine Änderung zu speichern.", "Keine Änderung zu verwerfen."} {
+		"Keine Änderung zu speichern.", "Keine Änderung zu verwerfen.", "Neu", "Hier kann nichts angelegt werden."} {
 		if !strings.Contains(js, "T('"+k+"')") {
 			continue // nur Texte prüfen, die das Skript wirklich holt
 		}

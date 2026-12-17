@@ -4,7 +4,7 @@
 <div class="rec-head">
   <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti ti-calendar-event" style="font-size:26px"></i></div>
   <div class="t">
-    <h1>Kalender</h1>
+    {{if not .NewFrame}}<h1>Kalender</h1>{{end}}
     <div class="sub">Urlaub, Schichten, Wartungen, Vorgänge und Projekte – {{.Label}}</div>
   </div>
   {{if .Conflicts}}<span class="badge b-red" style="font-size:12px;padding:4px 12px"><i class="ti ti-alert-octagon"></i> {{.Conflicts}} Überschneidung(en)</span>{{end}}

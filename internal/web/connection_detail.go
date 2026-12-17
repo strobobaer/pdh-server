@@ -352,6 +352,7 @@ func (h *Handler) connectionDetailPage(w http.ResponseWriter, r *http.Request, d
 	}
 	d.OwnTemplates, _ = h.ownTemplates(ctx, direction, kind)
 	h.fillExplorer(r, &d, config)
+	h.attachConnFrame(r, &d.BaseData, direction, nil, d.CanWrite, id) // nur neuer Rahmen (io_tree.go)
 	h.render(w, "connection_detail", d)
 }
 

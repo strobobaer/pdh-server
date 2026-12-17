@@ -1,0 +1,695 @@
+===== full =====
+
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px">
+  <div>
+    <h1 style="font-size:19px;font-weight:600">IT-Infrastruktur</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:3px">2 Assets · 1 aktiv</p>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+  <a class="btn btn-small" href="/it/categories" title="IT-Kategorien pflegen: Namen, Symbole, Überwachung und Karenz"><i class="ti ti-category"></i> Kategorien</a>
+  <a class="btn btn-small" href="/it/net" title="Netz-Abgleich mit UniFi, Omada und SNMP: Zustand, Vorschläge, Einstellungen"><i class="ti ti-network"></i> Netz-Abgleich <span class="badge b-blue" title="Offene Vorschläge">3</span></a>
+  
+
+<div class="widget-icon-toolbar end" style="" aria-label="IT-Aktionen">
+  
+
+<button type="button"  class="btn btn-icon btn-icon-labeled " style="" aria-label="QR-Etiketten" title="QR-Etiketten"
+   
+   onclick="window.open(&#39;/a/labels?it_all=1&#39;, &#39;_blank&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-eye" aria-hidden="true"></i><span class="btn-icon-label">QR-Etiketten</span>
+</button>
+
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Neues Asset" title="Neues Asset"
+   
+   onclick="document.getElementById(&#39;new-asset&#39;).style.display=&#39;block&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Neues Asset</span>
+</button>
+
+</div>
+
+  </div>
+</div>
+
+<div class="stats" style="grid-template-columns:repeat(4,1fr);margin-bottom:18px">
+  <div class="stat s-blue"><div class="stat-label">Gesamt</div><div class="stat-val">2</div></div>
+  <div class="stat s-green"><div class="stat-label">Aktiv</div><div class="stat-val">1</div></div>
+  <div class="stat s-amber"><div class="stat-label">Server</div><div class="stat-val">1</div></div>
+  <div class="stat s-blue"><div class="stat-label">Netzwerk</div><div class="stat-val">0</div></div>
+</div>
+
+<div id="new-asset" style="display:none" class="card">
+  <div class="card-title">Asset erfassen</div>
+  <form hx-post="/it" hx-target="#asset-table tbody" hx-swap="afterbegin">
+    <div class="grid2">
+      <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" required placeholder="z.B. PDH-Server-01"></div>
+      <div class="form-group"><label class="form-label">Typ</label>
+        <select name="type" class="form-input">
+          <option value="server">Server</option>
+          
+        </select>
+      </div>
+      <div class="form-group"><label class="form-label">Hostname</label><input name="hostname" class="form-input" placeholder="z.B. pdh-srv-01"></div>
+      <div class="form-group"><label class="form-label">IP-Adresse</label><input name="ip_address" class="form-input" placeholder="z.B. 192.0.2.100"></div>
+      
+<div class="widget-field directory-picker-widget form-group">
+  <label class="form-label">Hersteller</label>
+  <div style="display:flex;gap:6px;align-items:center">
+    <select name="manufacturer_id" id="it-new-manufacturer-id" class="form-input" data-directory-picker data-kind="manufacturer" data-selected="" data-selected-label="" style="flex:1">
+      <option value="">– kein Eintrag –</option>
+    </select>
+    
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" title="Partner ansehen" onclick="var s=document.getElementById('it-new-manufacturer-id');if(s.value)openPdhFrame('/directory/'+s.value,s.selectedOptions[0].text)"><i class="ti ti-eye"></i></button>
+  </div>
+  
+</div>
+
+
+
+<script>
+function openDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='flex';
+}
+function closeDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='none';
+  const err = document.getElementById('dp-modal-error-'+targetId);
+  if(err) err.style.display='none';
+}
+async function submitDirectoryPickerModal(targetId){
+  const nameInput = document.getElementById('dp-modal-name-'+targetId);
+  const errEl = document.getElementById('dp-modal-error-'+targetId);
+  const name = nameInput.value.trim();
+  if(!name){
+    errEl.textContent = 'Name ist Pflicht';
+    errEl.style.display = 'block';
+    return;
+  }
+  try{
+    const headers = {'Content-Type':'application/json'};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    const res = await fetch('/api/v1/directory/', {
+      method: 'POST', headers: headers, credentials: 'same-origin',
+      body: JSON.stringify({name: name, kind: (document.getElementById(targetId) && document.getElementById(targetId).dataset.kind === 'supplier') ? 'supplier' : 'manufacturer'})
+    });
+    const json = await res.json();
+    if(!res.ok) throw new Error((json && json.error) || 'Fehler beim Anlegen');
+    const p = json.data || json;
+    const select = document.getElementById(targetId);
+    if(select){
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      opt.selected = true;
+      select.appendChild(opt);
+    }
+    nameInput.value = '';
+    closeDirectoryPickerModal(targetId);
+  }catch(e){
+    errEl.textContent = 'Fehler: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+async function populateDirectorySelects(){
+  const selects = document.querySelectorAll('[data-directory-picker]');
+  if(selects.length===0) return;
+  try{
+    const headers = {};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    
+    const cache = {};
+    const load = function(kind){
+      if(!cache[kind]){
+        const q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {headers: headers, credentials: 'same-origin'})
+          .then(function(res){ return res.json(); })
+          .then(function(json){ return json.data || json || []; });
+      }
+      return cache[kind];
+    };
+    await Promise.all(Array.prototype.map.call(selects, async function(sel){
+      const items = await load(sel.dataset.kind || 'manufacturer');
+      const selected = sel.dataset.selected || '';
+      let found = false;
+      items.forEach(function(p){
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+        if(p.id === selected){ opt.selected = true; found = true; }
+        sel.appendChild(opt);
+      });
+      
+      
+      if(selected && !found){
+        const opt = document.createElement('option');
+        opt.value = selected;
+        opt.textContent = (sel.dataset.selectedLabel || 'bisheriger Eintrag') + (sel.dataset.kind === 'supplier' ? ' (kein Lieferant)' : '');
+        opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }));
+  }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+}
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  if(document.readyState !== 'loading') populateDirectorySelects();
+  else document.addEventListener('DOMContentLoaded', populateDirectorySelects);
+}
+</script>
+
+      <div class="form-group"><label class="form-label">Modell</label><input name="model" class="form-input"></div>
+      <div class="form-group"><label class="form-label">Seriennummer</label><input name="serial_no" class="form-input"></div>
+      <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" placeholder="z.B. Serverraum"></div>
+      
+
+<div class="widget-field infra-picker-widget">
+  <label class="form-label">Infrastruktur</label>
+  
+  <input type="hidden" id="it-infra-id" name="infrastructure_id" value="" data-initial="" >
+  <div class="infra-picker"
+       data-infra-picker
+       data-target="it-infra-id"
+       data-selected-label="it-infra-selected">
+    <div class="infra-picker-head">
+      <div id="it-infra-selected" class="infra-picker-selected">
+        Keine Infrastruktur ausgewählt
+      </div>
+      
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled btn-small" style="" aria-label="Leeren" title="Leeren"
+   
+   onclick="clearInfraPicker(this.closest(&#39;[data-infra-picker]&#39;))"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Leeren</span>
+</button>
+
+    </div>
+    
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+  </div>
+</div>
+
+
+      <div class="form-group"><label class="form-label">Betriebssystem</label><input name="os" class="form-input" placeholder="z.B. Debian 12"></div>
+      <div class="form-group"><label class="form-label">Notizen</label><input name="notes" class="form-input"></div>
+    </div>
+    
+
+<div class="widget-icon-toolbar end" style="width:100%;justify-content:flex-end" aria-label="Formularaktionen">
+  
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="document.getElementById(&#39;new-asset&#39;).style.display=&#39;none&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Abbrechen</span>
+</button>
+
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Erfassen" title="Erfassen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Erfassen</span>
+</button>
+
+</div>
+
+  </form>
+</div>
+
+
+<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+  
+
+<a href="/it"  class="btn btn-icon btn-icon-labeled " style="" aria-label="Alle" title="Alle"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-filter" aria-hidden="true"></i><span class="btn-icon-label">Alle</span>
+</a>
+
+  
+
+<a href="/it?type=server&amp;net=offline"  class="btn btn-icon btn-icon-labeled btn-primary" style="" aria-label="Server" title="Server"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-filter" aria-hidden="true"></i><span class="btn-icon-label">Server</span>
+</a>
+
+  
+  
+
+<a href="/it?type=server"  class="btn btn-icon btn-icon-labeled btn-primary" style="" aria-label="Nur offline" title="Nur offline"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-filter" aria-hidden="true"></i><span class="btn-icon-label">Nur offline</span>
+</a>
+
+</div>
+
+<div class="card" style="padding:0">
+  <table id="asset-table">
+    <thead><tr><th>Asset</th><th>Typ</th><th>IP / Hostname</th><th>Standort</th><th>Status</th></tr></thead>
+    <tbody>
+    
+    <tr data-rx data-rx-title="Server 1" data-rx-view="/it/a1" data-rx-edit="/it/a1">
+      <td>
+        <div style="font-weight:500">Server 1</div>
+        <div style="font-size:11px;color:var(--accent)">Halle</div>
+        <div style="font-size:11px;color:var(--muted)"> </div>
+      </td>
+      <td><i class="ti ti-server" style="font-size:15px"></i> <span style="font-size:12px;color:var(--muted)">Server</span></td>
+      <td style="font-size:12px">
+        <div style="font-family:monospace">192.0.2.1</div>
+        <div style="color:var(--muted);font-size:11px">srv1</div>
+      </td>
+      <td style="font-size:12px;color:var(--muted)">Raum</td>
+      <td><span id="it-status-a1"><span class="badge b-green">Aktiv</span></span>
+        <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap"><span class="badge b-red it-net-state" title="Netz-Zustand aus dem Netz-Abgleich"><i class="ti ti-network"></i> offline</span></div>
+      </td>
+      <template class="rx-more">
+        <span class="rec-sub">Status:</span>
+        <button type="button" class="btn btn-small" hx-post="/it/a1/status-web" hx-vals='{"status":"active"}' hx-target="#it-status-a1"><i class="ti ti-circle-check"></i> Aktiv</button>
+        <button type="button" class="btn btn-small" hx-post="/it/a1/status-web" hx-vals='{"status":"maintenance"}' hx-target="#it-status-a1"><i class="ti ti-tool"></i> Wartung</button>
+        <button type="button" class="btn btn-small" hx-post="/it/a1/status-web" hx-vals='{"status":"inactive"}' hx-target="#it-status-a1"><i class="ti ti-circle-x"></i> Inaktiv</button>
+      </template>
+    </tr>
+    
+    </tbody>
+  </table>
+</div>
+
+===== empty =====
+
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px">
+  <div>
+    <h1 style="font-size:19px;font-weight:600">IT-Infrastruktur</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:3px"> Assets ·  aktiv</p>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+  <a class="btn btn-small" href="/it/categories" title="IT-Kategorien pflegen: Namen, Symbole, Überwachung und Karenz"><i class="ti ti-category"></i> Kategorien</a>
+  <a class="btn btn-small" href="/it/net" title="Netz-Abgleich mit UniFi, Omada und SNMP: Zustand, Vorschläge, Einstellungen"><i class="ti ti-network"></i> Netz-Abgleich</a>
+  
+
+<div class="widget-icon-toolbar end" style="" aria-label="IT-Aktionen">
+  
+
+<button type="button"  class="btn btn-icon btn-icon-labeled " style="" aria-label="QR-Etiketten" title="QR-Etiketten"
+   
+   onclick="window.open(&#39;/a/labels?it_all=1&#39;, &#39;_blank&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-eye" aria-hidden="true"></i><span class="btn-icon-label">QR-Etiketten</span>
+</button>
+
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Neues Asset" title="Neues Asset"
+   
+   onclick="document.getElementById(&#39;new-asset&#39;).style.display=&#39;block&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Neues Asset</span>
+</button>
+
+</div>
+
+  </div>
+</div>
+
+<div class="stats" style="grid-template-columns:repeat(4,1fr);margin-bottom:18px">
+  <div class="stat s-blue"><div class="stat-label">Gesamt</div><div class="stat-val"></div></div>
+  <div class="stat s-green"><div class="stat-label">Aktiv</div><div class="stat-val"></div></div>
+  <div class="stat s-amber"><div class="stat-label">Server</div><div class="stat-val"></div></div>
+  <div class="stat s-blue"><div class="stat-label">Netzwerk</div><div class="stat-val"></div></div>
+</div>
+
+<div id="new-asset" style="display:none" class="card">
+  <div class="card-title">Asset erfassen</div>
+  <form hx-post="/it" hx-target="#asset-table tbody" hx-swap="afterbegin">
+    <div class="grid2">
+      <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" required placeholder="z.B. PDH-Server-01"></div>
+      <div class="form-group"><label class="form-label">Typ</label>
+        <select name="type" class="form-input">
+          
+        </select>
+      </div>
+      <div class="form-group"><label class="form-label">Hostname</label><input name="hostname" class="form-input" placeholder="z.B. pdh-srv-01"></div>
+      <div class="form-group"><label class="form-label">IP-Adresse</label><input name="ip_address" class="form-input" placeholder="z.B. 192.0.2.100"></div>
+      
+<div class="widget-field directory-picker-widget form-group">
+  <label class="form-label">Hersteller</label>
+  <div style="display:flex;gap:6px;align-items:center">
+    <select name="manufacturer_id" id="it-new-manufacturer-id" class="form-input" data-directory-picker data-kind="manufacturer" data-selected="" data-selected-label="" style="flex:1">
+      <option value="">– kein Eintrag –</option>
+    </select>
+    
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" title="Partner ansehen" onclick="var s=document.getElementById('it-new-manufacturer-id');if(s.value)openPdhFrame('/directory/'+s.value,s.selectedOptions[0].text)"><i class="ti ti-eye"></i></button>
+  </div>
+  
+</div>
+
+
+
+<script>
+function openDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='flex';
+}
+function closeDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='none';
+  const err = document.getElementById('dp-modal-error-'+targetId);
+  if(err) err.style.display='none';
+}
+async function submitDirectoryPickerModal(targetId){
+  const nameInput = document.getElementById('dp-modal-name-'+targetId);
+  const errEl = document.getElementById('dp-modal-error-'+targetId);
+  const name = nameInput.value.trim();
+  if(!name){
+    errEl.textContent = 'Name ist Pflicht';
+    errEl.style.display = 'block';
+    return;
+  }
+  try{
+    const headers = {'Content-Type':'application/json'};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    const res = await fetch('/api/v1/directory/', {
+      method: 'POST', headers: headers, credentials: 'same-origin',
+      body: JSON.stringify({name: name, kind: (document.getElementById(targetId) && document.getElementById(targetId).dataset.kind === 'supplier') ? 'supplier' : 'manufacturer'})
+    });
+    const json = await res.json();
+    if(!res.ok) throw new Error((json && json.error) || 'Fehler beim Anlegen');
+    const p = json.data || json;
+    const select = document.getElementById(targetId);
+    if(select){
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      opt.selected = true;
+      select.appendChild(opt);
+    }
+    nameInput.value = '';
+    closeDirectoryPickerModal(targetId);
+  }catch(e){
+    errEl.textContent = 'Fehler: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+async function populateDirectorySelects(){
+  const selects = document.querySelectorAll('[data-directory-picker]');
+  if(selects.length===0) return;
+  try{
+    const headers = {};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    
+    const cache = {};
+    const load = function(kind){
+      if(!cache[kind]){
+        const q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {headers: headers, credentials: 'same-origin'})
+          .then(function(res){ return res.json(); })
+          .then(function(json){ return json.data || json || []; });
+      }
+      return cache[kind];
+    };
+    await Promise.all(Array.prototype.map.call(selects, async function(sel){
+      const items = await load(sel.dataset.kind || 'manufacturer');
+      const selected = sel.dataset.selected || '';
+      let found = false;
+      items.forEach(function(p){
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+        if(p.id === selected){ opt.selected = true; found = true; }
+        sel.appendChild(opt);
+      });
+      
+      
+      if(selected && !found){
+        const opt = document.createElement('option');
+        opt.value = selected;
+        opt.textContent = (sel.dataset.selectedLabel || 'bisheriger Eintrag') + (sel.dataset.kind === 'supplier' ? ' (kein Lieferant)' : '');
+        opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }));
+  }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+}
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  if(document.readyState !== 'loading') populateDirectorySelects();
+  else document.addEventListener('DOMContentLoaded', populateDirectorySelects);
+}
+</script>
+
+      <div class="form-group"><label class="form-label">Modell</label><input name="model" class="form-input"></div>
+      <div class="form-group"><label class="form-label">Seriennummer</label><input name="serial_no" class="form-input"></div>
+      <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" placeholder="z.B. Serverraum"></div>
+      
+
+<div class="widget-field infra-picker-widget">
+  <label class="form-label">Infrastruktur</label>
+  
+  <input type="hidden" id="it-infra-id" name="infrastructure_id" value="" data-initial="" >
+  <div class="infra-picker"
+       data-infra-picker
+       data-target="it-infra-id"
+       data-selected-label="it-infra-selected">
+    <div class="infra-picker-head">
+      <div id="it-infra-selected" class="infra-picker-selected">
+        Keine Infrastruktur ausgewählt
+      </div>
+      
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled btn-small" style="" aria-label="Leeren" title="Leeren"
+   
+   onclick="clearInfraPicker(this.closest(&#39;[data-infra-picker]&#39;))"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Leeren</span>
+</button>
+
+    </div>
+    
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+  </div>
+</div>
+
+
+      <div class="form-group"><label class="form-label">Betriebssystem</label><input name="os" class="form-input" placeholder="z.B. Debian 12"></div>
+      <div class="form-group"><label class="form-label">Notizen</label><input name="notes" class="form-input"></div>
+    </div>
+    
+
+<div class="widget-icon-toolbar end" style="width:100%;justify-content:flex-end" aria-label="Formularaktionen">
+  
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="document.getElementById(&#39;new-asset&#39;).style.display=&#39;none&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Abbrechen</span>
+</button>
+
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Erfassen" title="Erfassen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Erfassen</span>
+</button>
+
+</div>
+
+  </form>
+</div>
+
+
+<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+  
+
+<a href="/it"  class="btn btn-icon btn-icon-labeled btn-primary" style="" aria-label="Alle" title="Alle"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-filter" aria-hidden="true"></i><span class="btn-icon-label">Alle</span>
+</a>
+
+  
+  
+
+<a href="/it?net=offline"  class="btn btn-icon btn-icon-labeled " style="" aria-label="Nur offline" title="Nur offline"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-filter" aria-hidden="true"></i><span class="btn-icon-label">Nur offline</span>
+</a>
+
+</div>
+
+<div class="card" style="padding:0">
+  <table id="asset-table">
+    <thead><tr><th>Asset</th><th>Typ</th><th>IP / Hostname</th><th>Standort</th><th>Status</th></tr></thead>
+    <tbody>
+    
+    <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">Keine Assets vorhanden</td></tr>
+    
+    </tbody>
+  </table>
+</div>
+
