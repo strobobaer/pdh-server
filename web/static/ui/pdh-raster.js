@@ -441,4 +441,8 @@
     _pack: pack
   };
   window.pdhRaster = api;
+  // Bildschirmschoner: Eine begonnene, nicht gespeicherte Anordnung zählt als offene Eingabe (die Schritte liegen in pdhEdit).
+  (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function () {
+    return document.documentElement.classList.contains('pdh-raster-edit') && !!(window.pdhEdit && window.pdhEdit.dirty());
+  });
 })();
