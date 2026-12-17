@@ -102,7 +102,9 @@ func AddPartner(ctx context.Context, pool *pgxpool.Pool, name, kind, userID stri
 	return out, nil
 }
 
-// AddCostCenter legt eine Kostenstelle an oder liefert die vorhandene mit gleicher Nummer bzw. gleichem Namen.
+// AddCostCenter legt eine Kostenstelle an oder liefert die vorhandene mit gleicher Nummer (bei einer
+// zusammengeführten deren Nachfolger). Ein gleicher Name unter anderer Nummer legt trotzdem an und
+// steht nur als Hinweis in Added.Hint.
 func AddCostCenter(ctx context.Context, pool *pgxpool.Pool, number, name, userID string) (*Added, error) {
 	number = strings.TrimSpace(number)
 	name = strings.Join(strings.Fields(name), " ")

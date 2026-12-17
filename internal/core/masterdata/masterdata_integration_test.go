@@ -394,6 +394,23 @@ func TestMergedRefFollow(t *testing.T) {
 	}
 }
 
+// Wächter: Nach allen Migrationen hat jede Tabelle mit Fremdschlüssel auf Hersteller & Lieferanten
+// bzw. Kostenstellen ihren Auslöser für Verweise auf zusammengeführte Einträge. Fügt eine spätere
+// Migration einen Fremdschlüssel hinzu, ohne pdh_master_follow_install() aufzurufen, schlägt der
+// Test fehl (die Funktion legt dann etwas an und liefert mehr als 0).
+func TestMasterFollowTriggersCurrent(t *testing.T) {
+	p := mdPool(t)
+	ctx := context.Background()
+	tx, _ := mdTx(t, p)
+	var created int
+	if err := tx.QueryRow(ctx, `SELECT pdh_master_follow_install()`).Scan(&created); err != nil {
+		t.Fatal(err)
+	}
+	if created != 0 {
+		t.Fatalf("%d Tabelle(n) ohne aktuellen Auslöser für Verweise – in der Migration SELECT pdh_master_follow_install(); ergänzen", created)
+	}
+}
+
 // Behalten wird nie ein ausgeblendeter oder gesperrter Eintrag.
 func TestMergeTargetHiddenOrLocked(t *testing.T) {
 	p := mdPool(t)
