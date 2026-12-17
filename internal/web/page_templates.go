@@ -104,7 +104,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	// Baum
 	"infrastructure": tplBaum, "storage": tplBaum, "orgchart": tplBaum,
 	// Dienst
-	"nextcloud": tplDienst,
+	"nextcloud": tplDienst, "hostterm": tplDienst,
 	// Aktion
 	"assign": tplAktion,
 	// Tabelle/Zuordnung

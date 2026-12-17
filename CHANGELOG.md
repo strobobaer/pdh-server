@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.238] – 2026-12-17
+## [0.82.242] – 2026-12-17
 
 ### Sicherheit
 
@@ -26,20 +26,20 @@ im Kapitel „Versionen & Updates“ an.
 - Die erste Revision eines Dokuments lässt sich nur mit dem ganzen Dokument löschen; ein Dokument kann nur auf eine freigegebene eigene Revision zeigen.
 - Der Menüpunkt „Formulare“ erscheint auch mit „Formulare erstellen“.
 
-## [0.82.237] – 2026-12-17
+## [0.82.241] – 2026-12-17
 
 ### Neu
 
 - Formulare: Der Editor zeigt die Elemente auf einer freien Fläche – ziehen, einrasten, mit Pfeiltasten verschieben, Größe ändern, auch per Berührung.
 - Mehrere Seitenarten und Master (Rand, Kopf- und Fußhöhe) je Dokument, Tabellenspalten, Bedingungen, „Ausblenden, wenn leer“ und eine Hilfe zum Einfügen von Variablen.
 
-## [0.82.236] – 2026-12-17
+## [0.82.240] – 2026-12-17
 
 ### Neu
 
 - Formulare: Entwürfe lassen sich mit „Bearbeiten“ ändern – Elemente von Kopf, Inhalt und Fuß in einer Liste mit Art, Text, Feld, Lage, Größe und Ausrichtung; hinzufügen, entfernen, Dokumentenkopf wählen, Vorschau, offene Punkte vor der Prüfung.
 
-## [0.82.235] – 2026-12-17
+## [0.82.239] – 2026-12-17
 
 ### Neu
 
@@ -52,12 +52,12 @@ im Kapitel „Versionen & Updates“ an.
 - Protokoll-PDF und Sammeldruck verlangen das Recht „Formulare drucken“ (die verantwortliche Person darf ihr Protokoll weiter drucken).
 - Gibt jemand ausnahmsweise selbst frei, weil niemand sonst freigeben darf, erfahren es alle mit „Formulare verwalten“.
 
-## [0.82.234] – 2026-12-17
+## [0.82.238] – 2026-12-17
 
 ### Neu
 - Wartungs- und Zeitprotokolle erzeugen ihr Aussehen jetzt aus der freigegebenen Revision des Firmendokuments (Verwaltung › Formulare). Jedes Protokoll merkt sich Dokument und Revision, und das freigegebene PDF trägt eine Prüfsumme.
 - Unter Formulare › Einstellungen lässt sich ein Rückfall einschalten, der Protokolle wieder mit der mitgelieferten Vorlage erzeugt.
-## [0.82.233] – 2026-12-17
+## [0.82.237] – 2026-12-17
 
 ### Neu
 - Unter Verwaltung › Formulare gibt es jetzt Dokumente mit Nummer (FB-0001) und Revisionen: Entwurf, Prüfung, Freigabe, ersetzte Fassungen bleiben nachlesbar. Die beiden Protokollarten sind als mitgelieferte Firmendokumente schon da; ihr Aussehen ändert sich nicht.
@@ -69,6 +69,38 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Firmendokumente ändern, prüfen und freigeben nur Personen mit dem Recht in allen Abteilungen; Abteilungsdokumente nur in ihrer Abteilung.
+
+## [0.82.236] – 2026-12-17
+
+### Neu
+- Messwerte und Wartungspläne: Ein Messwert wird bei genau einem Plan der Anlage abgefragt. Ein neuer Messwert wird sofort vom vorhandenen aktiven Plan mitgenommen, auch in schon offenen Aufträgen. Bei mehreren Plänen wählt man im Plan unter „Stamm-Checkpunkte aufnehmen“, welche Messwerte er abfragt.
+- Ohne aktiven Wartungsplan steht am Messwert „Zurückgestellt – wartet auf einen Wartungsplan“. Ruht der zuständige Plan, steht dort „Pausiert – Plan ruht“; die Abfrage läuft beim Aktivieren weiter. Wird ein Plan endgültig gelöscht, gehen seine Messwerte an den ältesten verbleibenden Plan zurück.
+
+## [0.82.235] – 2026-12-17
+
+### Neu
+- Plausibilitätsprüfung für Messwerte: Je Messwert lässt sich einschalten, dass Zahlenwerte gegen den Vorwert (Prozent oder absolut) und gegen Min/Max geprüft werden. Ein unplausibler Wert wird erst nach einer Rückfrage mit Grund gespeichert und rot gezeigt – in Checkliste, Reiter „Messwerte“, Diagramm und Auftragsverlauf. Werte aus Dateien, Quellen, Tankbuchungen, dem KI-Zugang und der PDH-App werden nur rot gekennzeichnet. Auch das Feldsatz-Formular und die Schnittstelle (Antwort „ask: implausible“, Bestätigung mit „confirm_plausible“ und „note“) fragen nach. Das Ticket nennt den Vorwert.
+
+## [0.82.234] – 2026-12-17
+
+### Neu
+- Terminal zum Linux-Host: Unter Dienste › Terminal öffnest du im Browser eine echte Shell auf dem Server, an dem du angemeldet bist – als Dienstbenutzer des PDH, `sudo` wirkt wie am Server eingerichtet. Eine Sitzung je Person, höchstens vier je Server, Schluss nach 15 Minuten ohne Eingabe oder nach 8 Stunden; mit der Shell endet alles, was darin läuft.
+- In der Karte „Zusatzdienste und Updates“ bringt „Im Terminal öffnen“ den Befehl eines Schritts ins Terminal; erst „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.
+- Unter „Letzte Sitzungen“ steht, wer wann eine Shell hatte, wie lange, von welcher Adresse und warum sie endete; Eingaben und Befehlsverlauf speichert das PDH nie.
+
+### Sicherheit
+- Neues Recht „Terminal zum Linux-Host öffnen“: entspricht root auf dem Server (auch ohne `sudo`), gilt nur überall, nach dem Update nur bei der Rolle Administrator und ausdrücklich nicht im Bereichsadministrator „Dienste“ enthalten.
+- Das Terminal verlangt eine eigene, volle Anmeldung und bei jedem Öffnen das Kennwort, bei „Nur SSO“ eine neue Anmeldung beim SSO-Anbieter; es öffnet nur im Firmennetz, im Tailnet oder über https, nur aus der eigenen PDH-Seite und nie am Spiegelserver, während einer Wartung, am Terminal-Systembenutzer oder im Leitstand.
+- Abmelden, ein entzogenes Recht, eine gesperrte Person, eine Wartung oder der Wechsel zum Spiegelserver beenden eine offene Shell spätestens nach etwa einer halben Minute; jedes Öffnen steht mit Namen auch im Protokoll des Update-Agenten am Server.
+- Die Einmal-Kennung zum Verbinden steht nie lesbar im Anfrage-Protokoll.
+- Öffentliche Seiten von n8n (Webhooks, Formulare) laufen abgeschottet und können weder Cookies noch die Anmeldung des PDH nutzen.
+
+
+## [0.82.233] – 2026-12-17
+
+### Neu
+- Arbeitszeiten der Anlage: Die Zeiten eines Wochentags lassen sich mit „Auf andere Tage kopieren“ auf beliebige andere Tage (Mo–So) übertragen, wahlweise ersetzend (mit Nachfrage) oder hinzufügend; Pausen werden mitkopiert.
+
 ## [0.82.232] – 2026-12-17
 
 ### Neu

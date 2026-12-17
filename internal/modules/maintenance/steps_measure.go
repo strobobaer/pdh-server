@@ -147,9 +147,18 @@ func wantedMeasures(ctx context.Context, tx pgx.Tx, taskID string, steps []*Task
 		if err != nil {
 			return d, err
 		}
+		owners, err := readings.LoadPlanOwners(ctx, tx, a.id)
+		if err != nil {
+			return d, err
+		}
 		for i, c := range cfgs {
 			key := a.id + "|" + c.FieldID
 			if linked[key] || supplied[c.FieldID] {
+				continue
+			}
+			// Jeder Messwert wird nur bei einem Plan abgefragt (Zuordnung, sonst der älteste aktive Plan);
+			// ein ruhender Plan pausiert seine Messwerte.
+			if planID != nil && owners.HasPlan(*planID) && owners.Of(c.FieldID).PlanID != *planID {
 				continue
 			}
 			last, err := readings.Last(ctx, tx, a.id, c.FieldID, "")
@@ -307,6 +316,9 @@ func hidePrev(ctx context.Context, err error, taskID string, q readings.Querier)
 	if lower != nil {
 		return &readings.LowerError{InfraID: infra, Msg: "Der Wert ist kleiner als der letzte Stand. Zähler getauscht oder zurückgesetzt?"}
 	}
+	if rise.Implausible { // die Meldung nennt den Vorwert
+		return &readings.RiseError{InfraID: infra, Implausible: true, Msg: "Der Wert wirkt unplausibel. Stimmt der Wert? Bitte den Grund angeben und bestätigen."}
+	}
 	return &readings.RiseError{InfraID: infra, Msg: "Der Anstieg ist ungewöhnlich hoch. Trotzdem speichern?"}
 }
 
@@ -344,6 +356,8 @@ func decorateMeasures(ctx context.Context, q readings.Querier, taskID string, st
 		rows.Close()
 	}
 	cache := map[string]map[string]readings.Config{}
+	var plausIDs []string
+	plausStep, plausHidden := map[string]*TaskStep{}, map[string]bool{}
 	for _, s := range steps {
 		if s.MeasureFieldID == "" {
 			s.MeasureFieldID = fieldOf[s.TemplateItemID]
@@ -385,8 +399,11 @@ func decorateMeasures(ctx context.Context, q readings.Querier, taskID string, st
 		stepRow := ""
 		if uuidRe.MatchString(s.ID) {
 			stepRow = s.ID
+			plausIDs = append(plausIDs, s.ID)
+			plausStep[s.ID] = s
 		}
 		if prevHidden(ctx, s.MeasureInfraID, s.StationInfraID != "") {
+			plausHidden[s.ID] = true // der Text nennt den Vorwert
 			continue
 		}
 		last, err := readings.Last(ctx, q, s.MeasureInfraID, s.MeasureFieldID, stepRow)
@@ -401,7 +418,36 @@ func decorateMeasures(ctx context.Context, q readings.Querier, taskID string, st
 			}
 		}
 	}
-	return nil
+	return decoratePlausibility(ctx, q, plausIDs, plausStep, plausHidden)
+}
+
+// decoratePlausibility trägt das Ergebnis der Plausibilitätsprüfung an die gespeicherten Messpunkte ein.
+// hidden: der Text nennt den Vorwert – wer ihn nicht sehen darf, bekommt nur das Kennzeichen.
+func decoratePlausibility(ctx context.Context, q readings.Querier, ids []string, steps map[string]*TaskStep, hidden map[string]bool) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := q.Query(ctx, `SELECT step_id::text, plaus_state, plaus_text FROM asset_readings
+		WHERE step_id = ANY($1::uuid[]) AND voided_at IS NULL AND plaus_state <> ''`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, state, text string
+		if err := rows.Scan(&id, &state, &text); err != nil {
+			return err
+		}
+		s := steps[id]
+		if s == nil {
+			continue
+		}
+		if hidden[id] {
+			text = ""
+		}
+		s.Implausible, s.PlausUnchecked, s.PlausText = state == readings.PlausBad, state == readings.PlausUnchecked, text
+	}
+	return rows.Err()
 }
 
 // ── Nach dem Speichern eines Werts ───────────────────────────

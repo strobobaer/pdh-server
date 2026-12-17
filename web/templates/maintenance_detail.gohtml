@@ -90,6 +90,7 @@
           <div class="md-step-val">
             {{if eq .ItemType "checkbox"}}{{if .Done}}erledigt{{else}}–{{end}}
             {{else if .Value}}<b>{{.Value}}</b>{{if .Unit}} {{.Unit}}{{end}}{{with .InRange}}{{if .}} <i class="ti ti-circle-check md-ok" title="im Bereich"></i>{{else}} <i class="ti ti-alert-triangle md-red" title="außerhalb von Min/Max"></i>{{end}}{{end}}
+            {{if .Implausible}}<small class="md-red"><i class="ti ti-alert-circle" aria-hidden="true"></i> Unplausibel{{if .PlausText}}: {{.PlausText}}{{end}}</small>{{end}}
             {{else}}–{{end}}
           </div>
         </div>

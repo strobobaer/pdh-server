@@ -744,9 +744,11 @@ type StepSave struct {
 	// Seiten). App und /api/v1 bleiben ohne Version nachsichtig wie bisher.
 	Strict bool
 	// Anlagenwerte: Zähler getauscht oder zurückgesetzt (Grund in Note), ungewöhnlicher Anstieg bestätigt.
-	MeterReset  bool
-	Note        string
-	ConfirmRise bool
+	MeterReset       bool
+	Note             string
+	ConfirmRise      bool
+	ConfirmPlausible bool // unplausibler Wert bestätigt (Grund in Note)
+	PlausMarkOnly    bool // Unplausibles nur kennzeichnen, nie nachfragen (die App kann die Rückfrage noch nicht)
 	// MayReset: Darf die Person an dieser Anlage einen Zähler tauschen oder zurücksetzen (bzw. einen
 	// Tausch zurücknehmen)? nil = nein.
 	MayReset func(infraID string) bool
@@ -942,7 +944,7 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 		}
 		readingID, err = readings.Write(ctx, tx, readings.Entry{InfraID: measure.InfraID, FieldID: measure.FieldID, Value: value,
 			By: in.UserID, Source: "maintenance", TaskID: in.TaskID, StepID: id, Note: in.Note, Reset: in.MeterReset,
-			ConfirmRise: in.ConfirmRise})
+			ConfirmRise: in.ConfirmRise, ConfirmPlausible: in.ConfirmPlausible, PlausMarkOnly: in.PlausMarkOnly})
 		if err != nil {
 			err = hidePrev(ctx, err, in.TaskID, tx)
 			var ie *readings.InputError

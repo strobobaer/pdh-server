@@ -217,8 +217,24 @@ func ribbonFor(b *BaseData) []ribbonTab {
 				upd = append(upd, ribbonItem{Key: "upd-" + k, Label: it.Label, Icon: it.Icon, Href: it.Href})
 			}
 		}
-		if len(upd) > 0 {
-			tabs = append(tabs, ribbonTab{Key: "updates", Label: l("Updates"), Groups: []ribbonGroup{{Label: l("Updates"), Items: upd}}})
+		// Terminal zum Linux-Host (host_terminal.go): ohne Recht ausgegraut mit Grund, nie am Gerät
+		var host []ribbonItem
+		if !b.IsSystemUser && !b.IsBoardVisit && b.UserName != "" {
+			term := ribbonItem{Key: "hostterm-open", Label: l("Terminal öffnen"), Icon: "ti-terminal-2", Href: "/services/terminal"}
+			if !b.CanHostTerminal {
+				term.Href, term.Why = "", l("Nur mit dem Recht „Terminal zum Linux-Host öffnen“ (überall).")
+			}
+			host = append(host, term)
+		}
+		if len(upd) > 0 || len(host) > 0 {
+			var groups []ribbonGroup
+			if len(upd) > 0 {
+				groups = append(groups, ribbonGroup{Label: l("Updates"), Items: upd})
+			}
+			if len(host) > 0 {
+				groups = append(groups, ribbonGroup{Label: l("Server"), Items: host})
+			}
+			tabs = append(tabs, ribbonTab{Key: "updates", Label: l("Updates"), Groups: groups})
 		}
 	}
 	// Vorgangsseite ohne passenden Bereichsreiter (z. B. nur beteiligt, ohne Menüeintrag):

@@ -17,11 +17,16 @@ type Override struct {
 	Department string
 }
 
+// notInAreaAdmin: Rechte, die der Bereichsadministrator ausdrücklich NICHT einschließt.
+// services.terminal ist Hostzugriff (Shell auf dem Server) – es gibt ihn nur einzeln und nur
+// überall (Terminal zum Linux-Host, Migration 393).
+var notInAreaAdmin = map[string]bool{"services.terminal": true}
+
 // AreaAdminKey: das Bereichsadministrator-Recht, das permissionKey
 // einschließt ("" = keins, z. B. für die Admin-Rechte selbst).
 func AreaAdminKey(permissionKey string) string {
 	i := strings.IndexByte(permissionKey, '.')
-	if i <= 0 || strings.HasSuffix(permissionKey, ".admin") {
+	if i <= 0 || strings.HasSuffix(permissionKey, ".admin") || notInAreaAdmin[permissionKey] {
 		return ""
 	}
 	return permissionKey[:i] + ".admin"

@@ -51,7 +51,16 @@
   {{range .T.Days}}
   <div class="ih-section" style="margin-top:10px">{{.Name}}</div>
   {{range .Shifts}}{{template "work-times-shift" (dict "S" . "ID" $id "Edit" (and $edit $own))}}{{else}}<div class="rec-sub" style="padding:2px 0">keine Arbeitszeit</div>{{end}}
-  {{if and $edit $own}}{{template "work-times-add" (dict "ID" $id "Day" .Weekday)}}{{end}}
+  {{if and $edit $own}}{{template "work-times-add" (dict "ID" $id "Day" .Weekday)}}
+  {{if .Shifts}}<details style="margin-top:6px"><summary class="rec-sub" style="cursor:pointer"><i class="ti ti-copy"></i> Auf andere Tage kopieren</summary>
+    <form method="post" action="/infrastructure/{{$id}}/work-times-web" class="wt-copy" data-from="{{.Name}}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"
+      onsubmit="var f=this,m=f.mode.value==='replace',d=[].filter.call(f.querySelectorAll('input[name=weekday]'),function(c){return c.checked&&c.value!==f.from.value}).map(function(c){return c.parentNode.textContent.trim()});if(!d.length){return true}return !m||confirm('Die vorhandenen Arbeitszeiten von '+d.join(', ')+' werden durch die von '+f.dataset.from+' ersetzt. Fortfahren?')">
+      <input type="hidden" name="action" value="day_copy"><input type="hidden" name="from" value="{{.Weekday}}">
+      <span class="rec-sub">Zeiten von {{.Name}} gelten auch für:</span>
+      {{range $d := $.T.Days}}<label><input type="checkbox" name="weekday" value="{{$d.Weekday}}"{{if le $d.Weekday 5}} checked{{end}}> {{slice $d.Name 0 2}}</label>{{end}}
+      <select name="mode" class="form-input" style="width:230px" aria-label="Art des Kopierens"><option value="replace">Vorhandene Zeiten ersetzen</option><option value="add">Zu den vorhandenen hinzufügen</option></select>
+      <button class="btn btn-small" type="submit"><i class="ti ti-copy"></i> Kopieren</button>
+    </form></details>{{end}}{{end}}
   {{end}}
 </div>
 

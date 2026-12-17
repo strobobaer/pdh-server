@@ -641,7 +641,7 @@ func (h *Handler) mcpFieldsetValuesSet(r *http.Request, raw json.RawMessage) (st
 				value = strings.Replace(value, ".", ",", 1)
 			}
 			var rid string
-			rid, err = readings.Write(ctx, tx, readings.Entry{InfraID: c.infra, FieldID: c.f.ID, Value: value, By: u.ID, Source: "manual"})
+			rid, err = readings.Write(ctx, tx, readings.Entry{InfraID: c.infra, FieldID: c.f.ID, Value: value, By: u.ID, Source: "manual", PlausMarkOnly: true})
 			readingIDs = append(readingIDs, rid)
 		} else if c.new == "" {
 			_, err = tx.Exec(ctx, `DELETE FROM record_field_values WHERE module = $1 AND record_id = $2::uuid AND field_id = $3::uuid`, m.Key, c.infra, c.f.ID)

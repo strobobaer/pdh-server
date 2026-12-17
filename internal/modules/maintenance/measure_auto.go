@@ -79,6 +79,10 @@ func (r *Repository) ensureMeasureTask(ctx context.Context, infraID string, now 
 	if err != nil {
 		return "", err
 	}
+	owners, err := readings.LoadPlanOwners(ctx, tx, infraID)
+	if err != nil {
+		return "", err
+	}
 	today := dayStart(now)
 	var fields, names []string
 	var first readings.Config
@@ -86,6 +90,9 @@ func (r *Repository) ensureMeasureTask(ctx context.Context, infraID string, now 
 		// „bei jeder Wartung“ hat keinen eigenen Termin
 		if !c.Auto || supplied[c.FieldID] || (c.CycleType != readings.CycleTime && c.CycleType != readings.CycleCounter) ||
 			(c.CycleType == readings.CycleCounter && c.CycleFieldID == "") {
+			continue
+		}
+		if owners.Of(c.FieldID).Paused { // der zuständige Plan ruht: die Abfrage pausiert mit ihm
 			continue
 		}
 		last, err := readings.Last(ctx, tx, infraID, c.FieldID, "")
@@ -116,15 +123,16 @@ func (r *Repository) ensureMeasureTask(ctx context.Context, infraID string, now 
 		var covered bool
 		if err := tx.QueryRow(ctx, `WITH cover AS (
 				SELECT p.id FROM maintenance_plans p WHERE
-					(NOT p.is_round AND p.infrastructure_id = $1::uuid)
+					((NOT p.is_round AND p.infrastructure_id = $1::uuid)
 					OR (p.is_round AND EXISTS (SELECT 1 FROM maintenance_plan_checklists pc WHERE pc.plan_id = p.id AND pc.infrastructure_id = $1::uuid)))
+						AND ($4::text = '' OR p.id = NULLIF($4::text, '')::uuid))
 			SELECT EXISTS (SELECT 1 FROM maintenance_tasks t LEFT JOIN maintenance_plans p ON p.id = t.plan_id
 					WHERE t.status IN ('open','in_progress','pending') AND t.archived_at IS NULL
-					  AND (t.plan_id IN (SELECT id FROM cover) OR (t.infrastructure_id = $1::uuid AND NOT COALESCE(p.is_round, false)))
+					  AND (t.plan_id IN (SELECT id FROM cover) OR (t.infrastructure_id = $1::uuid AND NOT COALESCE(p.is_round, false) AND ($4::text = '' OR t.plan_id = NULLIF($4::text, '')::uuid)))
 					  AND t.due_date::date <= $3::date AND t.due_date::date >= COALESCE(NULLIF($2, '')::date, '-infinity'))
 				OR EXISTS (SELECT 1 FROM maintenance_plans p WHERE p.id IN (SELECT id FROM cover) AND p.active AND p.counter_field_id IS NULL
 					  AND p.next_due_at::date <= $3::date AND p.next_due_at::date >= COALESCE(NULLIF($2, '')::date, '-infinity'))`,
-			infraID, from, today.AddDate(0, 0, autoHorizon).Format("2006-01-02")).Scan(&covered); err != nil {
+			infraID, from, today.AddDate(0, 0, autoHorizon).Format("2006-01-02"), owners.Of(c.FieldID).PlanID).Scan(&covered); err != nil {
 			return "", err
 		}
 		if covered {

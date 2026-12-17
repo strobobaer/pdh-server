@@ -28,6 +28,9 @@
 .rf-assign label{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border:1px solid var(--border);border-radius:999px;background:var(--bg3);cursor:pointer}
 .rf-assign label.auto{opacity:.7;cursor:default}
 .rf-req{color:var(--red)}
+.rf-plaus{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.rf-plaus .form-input{flex:1;min-width:200px}
+.rf-plaus .rf-hint{font-size:var(--fs-sm,12px);color:var(--muted)}
 </style>
 {{$d := .}}
 <div class="rf-bar">
@@ -43,6 +46,9 @@
 {{if .Edit}}
 <form hx-post="/records/fields/{{.Module}}/{{.ID}}" hx-target="#rf-{{.Module}}-{{.ID}}" hx-swap="innerHTML">
   <input type="hidden" name="sets_submitted" value="1">
+  {{if .PlausField}}<div class="rf-plaus" role="alert"><input type="hidden" name="plaus_field" value="{{.PlausField}}">
+    <input class="form-input" name="plaus_note" maxlength="300" required placeholder="{{t "Grund, warum der Wert stimmt"}}" aria-label="{{t "Grund, warum der Wert stimmt"}}">
+    <span class="rf-hint">{{t "Mit „Speichern“ bestätigst du: Der Wert stimmt."}}</span></div>{{end}}
   {{if .AllSets}}
   <div class="rf-assign">
     <span style="font-size:12px;color:var(--muted);width:100%">Feldsätze für diesen Datensatz{{if .MatchLabel}} – automatisch zugeordnete gelten für {{.MatchLabel}} „{{.Match}}“{{end}}:</span>

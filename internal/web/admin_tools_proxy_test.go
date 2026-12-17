@@ -46,12 +46,82 @@ func TestAdminToolProxy(t *testing.T) {
 	tool := adminTools[1]
 	target := mustURL(t, up.URL)
 	rec = httptest.NewRecorder()
-	newPrefixProxy(target, tool).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/pgadmin/login", nil))
+	newPrefixProxy(target, tool, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/pgadmin/login", nil))
 	if gotScript != "/pgadmin" || gotPath != "/login" || rec.Header().Get("Location") != "/pgadmin/browser/" {
 		t.Errorf("pgAdmin: script %q path %q location %q", gotScript, gotPath, rec.Header().Get("Location"))
 	}
 	if len(enabledAdminTools()) != 2 {
 		t.Error("eingerichtete Werkzeuge nicht erkannt")
+	}
+}
+
+// W1 der Sicherheitsprüfung: Öffentliche Wege (n8n-Webhooks und -Formulare) laufen in einer Sandbox ohne den Ursprung
+// des PDH; Formulare können trotzdem absenden (CORS nur für Origin „null“, ohne Anmeldedaten).
+func TestAdminToolPublicSandbox(t *testing.T) {
+	var gotMethod string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
+		w.Header().Add("Set-Cookie", "pdh_token=untergeschoben; Path=/")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		_, _ = w.Write([]byte("<form><script>fetch(location.href,{method:'POST'})</script></form>"))
+	}))
+	defer up.Close()
+	t.Setenv("PDH_N8N_INTERNAL_URL", up.URL)
+	h := &Handler{}
+	serve := func(r *http.Request) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.AdminToolProxy("n8n").ServeHTTP(rec, r)
+		return rec
+	}
+	// Formular-Seite: Sandbox ohne allow-same-origin, die Policy des Werkzeugs bleibt, kein Cookie auf dem PDH-Ursprung
+	rec := serve(httptest.NewRequest(http.MethodGet, "/n8n/form/abc", nil))
+	csp := rec.Header().Values("Content-Security-Policy")
+	if len(csp) != 2 || csp[1] != toolPublicCSP || !strings.Contains(csp[0], "frame-ancestors") {
+		t.Fatalf("CSP der Formularseite: %q", csp)
+	}
+	if strings.Contains(toolPublicCSP, "allow-same-origin") || !strings.Contains(toolPublicCSP, "allow-scripts") || !strings.Contains(toolPublicCSP, "allow-forms") {
+		t.Fatalf("Sandbox falsch: %s", toolPublicCSP)
+	}
+	if rec.Header().Get("Set-Cookie") != "" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("Cookie/nosniff: %q %q", rec.Header().Get("Set-Cookie"), rec.Header().Get("X-Content-Type-Options"))
+	}
+	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Error("CORS ohne Origin null")
+	}
+	// Absenden aus der Sandbox: Antwort lesbar für „null“, nie mit Anmeldedaten
+	r := httptest.NewRequest(http.MethodPost, "/n8n/form/abc", strings.NewReader("a=1"))
+	r.Header.Set("Origin", "null")
+	rec = serve(r)
+	if gotMethod != http.MethodPost || rec.Header().Get("Access-Control-Allow-Origin") != "null" || rec.Header().Get("Access-Control-Allow-Credentials") != "" {
+		t.Errorf("Absenden aus der Sandbox: %s %q %q", gotMethod, rec.Header().Get("Access-Control-Allow-Origin"), rec.Header().Get("Access-Control-Allow-Credentials"))
+	}
+	// Vorabfrage (x-auth-token) beantwortet das PDH selbst, nur für „null“
+	gotMethod = ""
+	r = httptest.NewRequest(http.MethodOptions, "/n8n/form/abc", nil)
+	r.Header.Set("Origin", "null")
+	r.Header.Set("Access-Control-Request-Method", "POST")
+	r.Header.Set("Access-Control-Request-Headers", "x-auth-token")
+	rec = serve(r)
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "null" || !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "x-auth-token") || gotMethod != "" {
+		t.Errorf("Vorabfrage: %d %v (upstream %q)", rec.Code, rec.Header(), gotMethod)
+	}
+	r = httptest.NewRequest(http.MethodOptions, "/n8n/form/abc", nil)
+	r.Header.Set("Origin", "https://evil.example")
+	r.Header.Set("Access-Control-Request-Method", "POST")
+	if rec = serve(r); rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Error("Vorabfrage einer fremden Seite beantwortet")
+	}
+	// Webhook ebenso in der Sandbox
+	if rec = serve(httptest.NewRequest(http.MethodPost, "/n8n/webhook/x", nil)); !strings.Contains(strings.Join(rec.Header().Values("Content-Security-Policy"), ";"), "sandbox") {
+		t.Error("Webhook ohne Sandbox")
+	}
+	// Nicht-öffentliche Wege (Editor hinter der Anmeldung) bleiben ohne Sandbox
+	rec = httptest.NewRecorder()
+	newPrefixProxy(mustURL(t, up.URL), adminTools[0], false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/n8n/home", nil))
+	if strings.Contains(strings.Join(rec.Header().Values("Content-Security-Policy"), ";"), "sandbox") {
+		t.Error("Editor in der Sandbox")
 	}
 }
 

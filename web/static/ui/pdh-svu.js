@@ -82,6 +82,46 @@
     if (pre) copyText(pre.textContent, function (ok) { copied(t.closest('[data-svu-card]'), ok); });
   });
 
+  // „Im Terminal öffnen“: nur die Kennung (Dienst und Schritt) ans offene Terminal (anderer Tab) geben, sonst das
+  // Terminal in einem neuen Tab öffnen. Den Befehlstext holt die Terminal-Seite selbst vom Server und setzt ihn erst
+  // auf „Befehl einsetzen“ ein – nie mit Enter, die Person prüft und drückt selbst.
+  function toTerminal(card, svc, step) {
+    var id = String(Date.now()) + Math.random().toString(36).slice(2);
+    var done = false;
+    function fresh(tab) {
+      try { localStorage.setItem('pdh.hostterm.cmd', JSON.stringify({ svc: svc, step: step, at: Date.now() })); } catch (e) { /* ohne Ablage öffnet nur das Terminal */ }
+      var w = tab ? window.open('/services/terminal', '_blank') : null; // neuer Tab nur direkt im Klick (Popup-Sperre)
+      if (!w) window.location.href = '/services/terminal';
+    }
+    // Läuft gerade ein Terminal (Lebenszeichen der Seite, höchstens 10 s alt)? Sonst sofort einen neuen Tab.
+    var live = 0;
+    try { live = parseInt(localStorage.getItem('pdh.hostterm.live') || '0', 10) || 0; } catch (e) { live = 0; }
+    if (typeof BroadcastChannel !== 'function' || Math.abs(Date.now() - live) > 10000) { fresh(true); return; }
+    var bc = new BroadcastChannel('pdh-hostterm');
+    bc.onmessage = function (ev) {
+      if (done || !ev.data || ev.data.type !== 'ack' || ev.data.id !== id) return;
+      done = true;
+      bc.close();
+      say('ok', card ? card.getAttribute('data-svu-termed') : '');
+    };
+    bc.postMessage({ type: 'cmd', id: id, svc: svc, step: step });
+    setTimeout(function () {
+      if (done) return;
+      done = true;
+      bc.close();
+      fresh(false);
+    }, 400);
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-svu-term]') : null;
+    if (!t) return;
+    e.preventDefault();
+    var svc = t.getAttribute('data-svu-svc') || '';
+    var step = parseInt(t.getAttribute('data-svu-step') || '', 10);
+    if (svc && step >= 0) toTerminal(t.closest('[data-svu-card]'), svc, step);
+  });
+
   document.addEventListener('htmx:beforeSwap', remember);
   document.addEventListener('htmx:afterSettle', svu);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', svu);

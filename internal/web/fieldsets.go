@@ -288,6 +288,7 @@ type RecordFieldsData struct {
 	CanManage               bool
 	CanAddOption            bool // Recht fieldsets.options: „+“ neben Auswahlfeldern
 	Message, Error          string
+	PlausField              string // Feld mit unplausiblem Wert: die Rückfrage („Stimmt der Wert?“) braucht einen Grund
 	MatchLabel, Match       string
 }
 
@@ -310,16 +311,19 @@ func (h *Handler) recordFieldsContext(w http.ResponseWriter, r *http.Request) (f
 	return m, id, match, true
 }
 
-func (h *Handler) renderRecordFields(w http.ResponseWriter, r *http.Request, m fieldModule, id, match string, edit bool, msg string, formErr error, posted map[string]string) {
+func (h *Handler) renderRecordFields(w http.ResponseWriter, r *http.Request, m fieldModule, id, match string, edit bool, msg string, formErr error, posted map[string]string, plausField ...string) {
 	ctx := r.Context()
 	data := RecordFieldsData{
 		Module: m.Key, ModuleLabel: m.Label, ID: id, Edit: edit,
 		CanEdit: h.hasPerm(r, m.EditPerm), CanManage: h.canManageFieldSets(r),
 		CanAddOption: h.hasPerm(r, permFieldsetsOptions),
-		Message: msg, MatchLabel: m.MatchLabel, Match: match,
+		Message:      msg, MatchLabel: m.MatchLabel, Match: match,
 	}
 	if formErr != nil {
 		data.Error = formErr.Error()
+	}
+	if len(plausField) > 0 {
+		data.PlausField = plausField[0]
 	}
 	sets, err := h.loadFieldSets(ctx, m.Key, id, match, false, false)
 	if err != nil {
@@ -461,7 +465,16 @@ func (h *Handler) RecordFieldsSaveWeb(w http.ResponseWriter, r *http.Request) {
 				}
 				value = strings.Replace(value, ".", ",", 1)
 			}
-			if err := h.writeReading(ctx, readings.Entry{InfraID: id, FieldID: c.f.ID, Value: value, By: u.ID, Source: "manual"}); err != nil {
+			entry := readings.Entry{InfraID: id, FieldID: c.f.ID, Value: value, By: u.ID, Source: "manual"}
+			if note := strings.TrimSpace(r.FormValue("plaus_note")); note != "" && r.FormValue("plaus_field") == c.f.ID {
+				entry.ConfirmPlausible, entry.Note = true, note // „Wert stimmt“ mit Grund
+			}
+			if err := h.writeReading(ctx, entry); err != nil {
+				var re *readings.RiseError
+				if errors.As(err, &re) && re.Implausible { // Rückfrage mit Grundfeld, die Eingaben bleiben
+					h.renderRecordFields(w, r, m, id, match, true, "", errors.New(readingErrText(err)), posted, c.f.ID)
+					return
+				}
 				msg := readingErrText(err)
 				var le *readings.LowerError
 				if errors.As(err, &le) {
@@ -524,7 +537,7 @@ type FieldSetsAdminData struct {
 	TypeOrder      []string
 	TypeLabels     map[string]string
 	Message, Error string
-	BackKI         bool // Verweis auf „KI-Vorschläge“ (nach dem Anlegen aus einem Vorschlag)
+	BackKI         bool              // Verweis auf „KI-Vorschläge“ (nach dem Anlegen aus einem Vorschlag)
 	Measures       *measureAdminData // Messangaben (nur Infrastruktur)
 }
 
