@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/core/readings"
@@ -98,7 +99,169 @@ func (h *Handler) infraReadingsTab(r *http.Request, infraID string) bool {
 		componentLog("anlagenwerte").Error().Err(err).Msg("messgrößen laden")
 		return false
 	}
-	return len(cs) > 0
+	if len(cs) > 0 {
+		return true
+	}
+	// Ohne Messgröße zeigt der Reiter, wer bearbeiten darf, das Hinzufügen von Messwerten.
+	return h.hasPermRec(r, "infrastructure.edit", "infrastructure", infraID)
+}
+
+// measureCandidate: ein Feld im Stamm der Anlage, das als Messwert aufgenommen werden kann.
+type measureCandidate struct {
+	FieldID, Name, SetName, Kind, Unit string
+}
+
+// measureCandidates: Felder (Zahl, Auswahl, Ankreuzfeld) der Feldsätze der Anlage, die noch keine
+// Messgröße an dieser Anlage sind. fieldID != "" prüft genau dieses Feld (für das Speichern).
+func (h *Handler) measureCandidates(ctx context.Context, infraID, fieldID string) []measureCandidate {
+	rows, err := h.db.Query(ctx, `SELECT f.id::text, f.name, fs.name, f.field_type, f.unit
+		FROM infrastructure i
+		JOIN field_sets fs ON fs.module = 'infrastructure' AND fs.active
+			AND (fs.auto_match = '*' OR (fs.auto_match <> '' AND lower(fs.auto_match) = lower(i.type::text))
+				OR EXISTS (SELECT 1 FROM record_field_sets r WHERE r.field_set_id = fs.id AND r.module = 'infrastructure' AND r.record_id = i.id))
+		JOIN field_defs f ON f.field_set_id = fs.id AND f.active AND f.field_type IN ('number', 'select', 'checkbox')
+		LEFT JOIN field_measures m ON m.field_id = f.id
+		LEFT JOIN infra_measures o ON o.infrastructure_id = i.id AND o.field_id = f.id
+		WHERE i.id = $1::uuid AND ($2 = '' OR f.id::text = $2)
+			AND (m.field_id IS NULL OR (m.active AND m.opt_in AND NOT COALESCE(o.picked, false)))
+		ORDER BY lower(fs.name), f.sort_order, lower(f.name)`, infraID, strings.ToLower(fieldID))
+	if err != nil {
+		componentLog("anlagenwerte").Error().Err(err).Msg("felder zum aufnehmen laden")
+		return nil
+	}
+	defer rows.Close()
+	var out []measureCandidate
+	for rows.Next() {
+		var c measureCandidate
+		var ft string
+		if rows.Scan(&c.FieldID, &c.Name, &c.SetName, &ft, &c.Unit) == nil {
+			c.Kind = readings.KindMeasure
+			if ft != "number" {
+				c.Kind = readings.KindState
+			}
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// InfraMeasureNewWeb: POST /infrastructure/{id}/measures-new – einen neuen Messwert (Zahl mit Einheit und
+// Grenzen oder Ankreuzfeld „in Ordnung“) direkt an dieser Anlage anlegen. Er liegt in einem eigenen Feldsatz
+// der Anlage, ist nur dort Messwert und erscheint in der Wartung automatisch als Checklistenpunkt.
+// Recht: infrastructure.edit an der Anlage.
+func (h *Handler) InfraMeasureNewWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !h.maySeeReadings(r, id) || !h.hasPermRec(r, "infrastructure.edit", "infrastructure", id) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	name := strings.Join(strings.Fields(r.FormValue("name")), " ")
+	unit := strings.TrimSpace(r.FormValue("unit"))
+	kind, ftype := readings.KindMeasure, "number"
+	if r.FormValue("type") == "checkbox" {
+		kind, ftype, unit = readings.KindState, "checkbox", ""
+	}
+	mn, err1 := formNum(r, "min")
+	mx, err2 := formNum(r, "max")
+	switch {
+	case name == "" || len([]rune(name)) > 100 || len([]rune(unit)) > 30:
+		h.renderInfraReadings(w, r, id, "", "Bitte einen Namen (höchstens 100 Zeichen) und eine Einheit (höchstens 30) angeben.", nil)
+		return
+	case errors.Join(err1, err2) != nil:
+		h.renderInfraReadings(w, r, id, "", errors.Join(err1, err2).Error(), nil)
+		return
+	case ftype == "checkbox" && (mn != nil || mx != nil):
+		mn, mx = nil, nil
+	case mn != nil && mx != nil && *mn > *mx:
+		h.renderInfraReadings(w, r, id, "", "Min darf nicht größer als Max sein.", nil)
+		return
+	}
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
+		return
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	var set, field string
+	// Ein Feldsatz je Anlage („Messwerte: <Anlage> [Kennung]“), beim ersten Mal angelegt und der Anlage zugewiesen.
+	err = tx.QueryRow(ctx, `WITH a AS (SELECT left(name, 60) AS n, left(id::text, 8) AS k FROM infrastructure WHERE id = $1::uuid),
+		ins AS (INSERT INTO field_sets (module, name, description, sort_order)
+			SELECT 'infrastructure', 'Messwerte: ' || n || ' [' || k || ']', 'Messwerte, die direkt an dieser Anlage angelegt wurden.', 900 FROM a
+			ON CONFLICT (module, lower(name)) WHERE active DO NOTHING RETURNING id)
+		SELECT COALESCE((SELECT id FROM ins), (SELECT s.id FROM field_sets s, a WHERE s.module = 'infrastructure' AND s.active
+			AND lower(s.name) = lower('Messwerte: ' || a.n || ' [' || a.k || ']')))::text`, id).Scan(&set)
+	if err == nil {
+		_, err = tx.Exec(ctx, `INSERT INTO record_field_sets (module, record_id, field_set_id) VALUES ('infrastructure', $1::uuid, $2::uuid)
+			ON CONFLICT DO NOTHING`, id, set)
+	}
+	if err == nil {
+		err = tx.QueryRow(ctx, `INSERT INTO field_defs (field_set_id, name, field_type, unit, sort_order)
+			VALUES ($1::uuid, $2, $3, $4, COALESCE((SELECT max(sort_order) + 10 FROM field_defs WHERE field_set_id = $1::uuid), 100)) RETURNING id::text`,
+			set, name, ftype, unit).Scan(&field)
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, min_value, max_value, opt_in) VALUES ($1::uuid, true, $2, $3, $4, true)`,
+			field, kind, mn, mx)
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked) VALUES ($1::uuid, $2::uuid, true, true)`, id, field)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23505" {
+			h.renderInfraReadings(w, r, id, "", "Einen Messwert mit diesem Namen gibt es an der Anlage schon.", nil)
+			return
+		}
+		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
+		return
+	}
+	h.addHistory(ctx, "infrastructure", id, "update", "Messgröße", "", name, "Messwert angelegt", getUser(r).ID)
+	h.renderInfraReadings(w, r, id, "„"+name+"“ ist jetzt ein Messwert dieser Anlage und erscheint in der Wartung.", "", nil)
+}
+
+// InfraMeasureAddWeb: POST /infrastructure/{id}/measures-add – ein Feld des Anlagenstamms an dieser
+// Anlage als Messwert aufnehmen (Reiter „Messwerte“ → Bearbeiten). Recht: infrastructure.edit an der Anlage.
+func (h *Handler) InfraMeasureAddWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !h.maySeeReadings(r, id) || !h.hasPermRec(r, "infrastructure.edit", "infrastructure", id) {
+		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+		return
+	}
+	field := strings.TrimSpace(r.FormValue("field"))
+	if !bareUUIDRe.MatchString(field) {
+		h.renderInfraReadings(w, r, id, "", "Bitte ein Feld wählen.", nil)
+		return
+	}
+	ctx := r.Context()
+	cands := h.measureCandidates(ctx, id, field)
+	if len(cands) != 1 {
+		h.renderInfraReadings(w, r, id, "", "Dieses Feld gibt es an der Anlage nicht oder es ist schon ein Messwert.", nil)
+		return
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
+		return
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if _, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, opt_in) VALUES ($1::uuid, true, $2, true)
+		ON CONFLICT (field_id) DO NOTHING`, field, cands[0].Kind); err == nil {
+		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked) VALUES ($1::uuid, $2::uuid, true, true)
+			ON CONFLICT (infrastructure_id, field_id) DO UPDATE SET active = true, picked = true, updated_at = now()`, id, field)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
+		return
+	}
+	h.addHistory(ctx, "infrastructure", id, "update", "Messgröße", "", cands[0].Name, "Feld als Messwert aufgenommen", getUser(r).ID)
+	h.renderInfraReadings(w, r, id, "„"+cands[0].Name+"“ ist jetzt ein Messwert dieser Anlage.", "", nil)
 }
 
 // ── Ansicht ──────────────────────────────────────────────────
@@ -159,6 +322,7 @@ type infraReadingsData struct {
 	Message, Error   string
 	Confirm          *readingConfirm
 	CanSource        bool
+	Candidates       []measureCandidate // weitere Felder des Stamms zum Aufnehmen (nur mit Recht zum Bearbeiten)
 	Mappings         []sourceOption
 	Fuel             *fuelForm    // Formular „Tanken“ (fuel_web.go); nil = Anlage hat keine Tankmenge oder kein Recht
 	FuelConfirm      *fuelConfirm // Rückfrage zu einem Zählerstand der Tankung
@@ -299,6 +463,7 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 	}
 	if d.CanCfg {
 		d.Groups = h.activeGroups(ctx)
+		d.Candidates = h.measureCandidates(ctx, infraID, "")
 	}
 	uid := getUser(r).ID
 	// Titel und Link eines Auftrags nur mit Sicht auf die Wartung

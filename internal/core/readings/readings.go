@@ -215,8 +215,8 @@ const configFrom = `
 		AND (fs.auto_match = '*' OR (fs.auto_match <> '' AND lower(fs.auto_match) = lower(i.type::text))
 			OR EXISTS (SELECT 1 FROM record_field_sets r WHERE r.field_set_id = fs.id AND r.module = 'infrastructure' AND r.record_id = i.id))
 	JOIN field_defs f ON f.field_set_id = fs.id AND f.active
-	JOIN field_measures m ON m.field_id = f.id AND m.active
 	LEFT JOIN infra_measures o ON o.infrastructure_id = i.id AND o.field_id = f.id
+	JOIN field_measures m ON m.field_id = f.id AND m.active AND (NOT m.opt_in OR COALESCE(o.picked, false))
 	LEFT JOIN field_defs cf ON cf.id = CASE WHEN o.cycle_type IS NULL THEN m.cycle_field_id ELSE o.cycle_field_id END`
 
 // Configs: Messgrößen der Anlage; all = auch an der Anlage abgeschaltete.

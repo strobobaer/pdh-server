@@ -1107,6 +1107,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/readings/import/preview", h.ReadingsFilePreviewWeb)
 	r.Post("/readings/import/apply", h.ReadingsFileApplyWeb)
 	r.Post("/infrastructure/{id}/measures/{field}", h.InfraMeasureSaveWeb)
+	r.Post("/infrastructure/{id}/measures-add", h.InfraMeasureAddWeb)
+	r.Post("/infrastructure/{id}/measures-new", h.InfraMeasureNewWeb)
 	r.Post("/infrastructure/{id}/sources/{field}", h.InfraSourceSaveWeb) // Quelle der Messgröße (measure_sources.go)
 	r.Get("/infrastructure/{id}/sources/{field}/preview", h.InfraSourcePreviewWeb)
 	r.Post("/infrastructure/{id}/sources/{field}/decide", h.InfraSourceDecideWeb)

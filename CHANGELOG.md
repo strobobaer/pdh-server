@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.231] – 2026-12-17
+
+### Neu
+- Messwerte direkt am Gerät festlegen: Im Reiter „Messwerte“ der Anlage gibt es unter „Messwert hinzufügen“ die Auswahl eines Feldes aus dem Anlagenstamm („Aufnehmen“) und „Neuer Messwert“ (Name, Zahl oder Ja/Nein, Einheit, Min und Max). Der Messwert gilt nur an dieser Anlage und erscheint bei jeder Wartung automatisch als Checklistenpunkt. Der Reiter ist für alle sichtbar, die die Anlage bearbeiten dürfen.
+
 ## [0.82.230] – 2026-12-17
 
 ### Behoben
