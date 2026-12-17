@@ -33,6 +33,7 @@ const (
 	CycleEach    = "each"
 	CycleTime    = "time"
 	CycleCounter = "counter"
+	CycleEvent   = "event" // nur bei einem Ereignis (Tankung, Handeintrag, Datei): wird in der Wartung nicht abgefragt
 )
 
 // sameVisit: Zählerstände, die so kurz nach einem Wert erfasst wurden, gehören zum selben Besuch.
@@ -112,8 +113,10 @@ func (c Config) Choices() []string {
 // CycleLabel: Zyklus in Worten.
 func (c Config) CycleLabel() string {
 	switch c.CycleType {
+	case CycleEvent:
+		return "Nur bei Ereignis"
 	case CycleTime:
-		one := map[string]string{"day": "Täglich", "week": "Wöchentlich", "month": "Monatlich", "year": "Jährlich"}[c.CycleUnit]
+		one :=map[string]string{"day": "Täglich", "week": "Wöchentlich", "month": "Monatlich", "year": "Jährlich"}[c.CycleUnit]
 		if c.CycleCount == 1 {
 			return one
 		}
@@ -426,6 +429,9 @@ func NextDay(c Config, last time.Time) time.Time {
 
 // Due: Ist die Messgröße zum Tag at fällig? last ist der jüngste Wert (nil = noch keiner).
 func Due(ctx context.Context, q Querier, c Config, last *Reading, at time.Time) (bool, error) {
+	if c.CycleType == CycleEvent { // nur bei einem Ereignis (z. B. Tankung): nie in der Wartung abfragen
+		return false, nil
+	}
 	if last == nil {
 		return true, nil
 	}
@@ -452,6 +458,8 @@ type Entry struct {
 	Note                    string
 	Reset                   bool // Zähler getauscht oder zurückgesetzt (Grund in Note)
 	ConfirmRise             bool
+	// Config: schon geladene Messgröße (nur für viele Werte hintereinander, etwa aus einer Datei); leer = Write lädt sie.
+	Config *Config
 }
 
 // Lock sperrt eine Messgröße bis zum Ende der Transaktion (auf beiden Servern).
@@ -545,8 +553,11 @@ func Write(ctx context.Context, tx pgx.Tx, e Entry) (string, error) {
 		}
 		return oldID, nil
 	}
-	c, err := Get(ctx, tx, e.InfraID, e.FieldID)
-	if err != nil {
+	var c Config
+	var err error
+	if e.Config != nil && e.Config.InfraID == e.InfraID && e.Config.FieldID == e.FieldID {
+		c = *e.Config
+	} else if c, err = Get(ctx, tx, e.InfraID, e.FieldID); err != nil {
 		return "", err
 	}
 	value, num, err := normalize(c, e.Value)

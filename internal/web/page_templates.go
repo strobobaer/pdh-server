@@ -184,6 +184,7 @@ var pageExtraUses = []pageUse{
 	{"hmi", "HMI-Ansicht", "hmi", "/infrastructure/{id}/hmi/{hmiID}", "infrastructure", tplDienst},
 	{"service", "Dienst im Rahmen", "service", "/dienste/{id}", "services", tplDienst},
 	// Abgleich: importierte Vorgänge zurücknehmen (sync_imports.go)
+	{"readings-import", "Messwerte aus Datei", "readings-import", "/readings/import", "infrastructure", tplTabelle},
 	{"sync-imports", "Importe verwalten", "sync-imports", "/sync/imports", "sync", tplTabelle},
 	{"sync-imports-profile", "Importe eines Profils löschen", "sync-imports", "/sync/imports/{id}", "sync", tplAktion},
 }

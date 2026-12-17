@@ -22,6 +22,12 @@
 .ar-note.ok{background:var(--ok-soft);color:var(--ok)}
 .ar-note.bad{background:var(--err-soft);color:var(--err)}
 .ar-note.ask{background:var(--warn-soft)}
+.ar-fuel{margin-bottom:var(--sp-3)}
+.ar-fuel>summary{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:64px;padding:0 var(--sp-6);font-size:var(--fs-lg);color:var(--text);margin-top:0}
+.ar-fuelform{display:grid;gap:var(--sp-3);margin-top:var(--sp-3);max-width:480px}
+.ar-fuelform .form-group{margin:0}
+.ar-fuelform .form-input{min-height:64px;font-size:var(--fs-lg)}
+.ar-fuelsave{min-height:64px;font-size:var(--fs-lg)}
 </style>
 {{$d := .}}
 <div id="ar-root">
@@ -43,6 +49,43 @@
   {{end}}
 </form>
 {{end}}
+{{with .FuelConfirm}}
+<form class="ar-note ask" role="alert" hx-post="/infrastructure/{{$d.InfraID}}/fuel" hx-target="#ar-root" hx-swap="outerHTML">
+  <p>{{.Text}}</p>
+  <input type="hidden" name="liters" value="{{.Liters}}"><input type="hidden" name="km" value="{{.Km}}"><input type="hidden" name="hours" value="{{.Hours}}"><input type="hidden" name="at" value="{{.At}}">
+  {{if or .ResetKm (and .Lower (eq .Which "km"))}}<input type="hidden" name="reset_km" value="1">{{end}}
+  {{if or .ResetHours (and .Lower (eq .Which "hours"))}}<input type="hidden" name="reset_hours" value="1">{{end}}
+  <input type="hidden" name="note" value="{{.Note}}">
+  {{if .ConfirmKm}}<input type="hidden" name="confirm_km" value="1">{{end}}
+  {{if .ConfirmHours}}<input type="hidden" name="confirm_hours" value="1">{{end}}
+  {{if not (and .Lower (eq .Which "km"))}}{{if .ResetNoteKm}}<input type="hidden" name="reset_note_km" value="{{.ResetNoteKm}}">{{end}}{{end}}
+  {{if not (and .Lower (eq .Which "hours"))}}{{if .ResetNoteHours}}<input type="hidden" name="reset_note_hours" value="{{.ResetNoteHours}}">{{end}}{{end}}
+  {{if .Lower}}
+  <div class="ar-form">
+    <div class="form-group"><label class="form-label">Grund (z. B. Zähler getauscht)</label><input name="{{if eq .Which "hours"}}reset_note_hours{{else}}reset_note_km{{end}}" class="form-input" maxlength="500" required></div>
+    <button type="submit" class="btn btn-small btn-primary">Zähler getauscht oder zurückgesetzt</button>
+  </div>
+  {{else}}
+  <input type="hidden" name="{{if eq .Which "hours"}}confirm_hours{{else}}confirm_km{{end}}" value="1">
+  <button type="submit" class="btn btn-small btn-primary">Trotzdem speichern</button>
+  {{end}}
+</form>
+{{end}}
+{{with .Fuel}}
+<details class="ar-card ar-fuel" {{if .Open}}open{{end}}>
+  <summary class="btn"><i class="ti ti-gas-station" aria-hidden="true"></i> Tanken</summary>
+  <form class="ar-fuelform" hx-post="/infrastructure/{{$d.InfraID}}/fuel" hx-target="#ar-root" hx-swap="outerHTML">
+    <div class="form-group"><label class="form-label" for="ar-fl">Getankt (Liter)</label><input id="ar-fl" name="liters" class="form-input" inputmode="decimal" autocomplete="off" value="{{.Liters}}" required></div>
+    {{if .HasKm}}<div class="form-group"><label class="form-label" for="ar-fk">Kilometerstand ({{.KmUnit}}, empfohlen)</label><input id="ar-fk" name="km" class="form-input" inputmode="decimal" autocomplete="off" value="{{.Km}}"></div>{{end}}
+    {{if .HasHours}}<div class="form-group"><label class="form-label" for="ar-fh">Betriebsstunden ({{.HoursUnit}})</label><input id="ar-fh" name="hours" class="form-input" inputmode="decimal" autocomplete="off" value="{{.Hours}}"></div>{{end}}
+    <div class="form-group"><label class="form-label" for="ar-ft">Zeitpunkt</label><input id="ar-ft" type="datetime-local" name="at" class="form-input" value="{{.At}}" max="{{$d.Today}}"></div>
+    <div class="form-group"><label class="form-label" for="ar-fn">Vermerk</label><input id="ar-fn" name="note" class="form-input" maxlength="500" value="{{.Note}}"></div>
+    <button type="submit" class="btn btn-primary ar-fuelsave"><i class="ti ti-check" aria-hidden="true"></i> Tankung speichern</button>
+    <p class="ar-meta">Der Verbrauch wird unter der Annahme berechnet, dass jedes Mal vollgetankt wurde.</p>
+  </form>
+</details>
+{{end}}
+{{if .CanEnter}}<p style="margin:0 0 var(--sp-3)"><a class="btn btn-small" href="/readings/import?infra={{.InfraID}}"><i class="ti ti-file-import" aria-hidden="true"></i> Messwerte aus Datei</a></p>{{end}}
 <div class="ar-grid">
 {{range .Cards}}
 {{$c := .}}
@@ -57,6 +100,7 @@
   <div class="ar-val {{if .Out}}out{{end}}">{{.Val}}{{if .Out}} <i class="ti ti-alert-circle" title="außerhalb der Grenzen"></i>{{end}}</div>
   <div class="ar-meta">{{.When}}{{if .ByName}} · {{.ByName}}{{end}}</div>
   {{else}}<div class="ar-val">–</div><div class="ar-meta">Noch kein Wert erfasst.</div>{{end}}
+  {{if .Tank}}<div class="ar-meta">{{if .LastRate}}Verbrauch seit der letzten Tankung: <strong>{{.LastRate}}</strong>{{else}}Kein Verbrauch berechenbar (Zählerstand fehlt oder ist nicht größer als bei der vorigen Tankung).{{end}} Unter der Annahme, dass jedes Mal vollgetankt wurde.</div>{{end}}
   {{with .Source}}
   <div class="ar-meta"><i class="ti ti-plug-connected" aria-hidden="true"></i> Kommt aus der Quelle, Übernahme {{.EveryText}}.{{if .Label}} {{.Label}}{{end}}</div>
   {{if .Note}}<div class="ar-meta ar-silent">{{.Note}}</div>{{end}}
@@ -80,6 +124,7 @@
   </div>
   {{end}}
   {{end}}
+  {{if .Event}}<div class="ar-meta">Wird in der Wartung nicht abgefragt.</div>{{end}}
   {{if .Next}}<div class="ar-meta">{{if and .Source .Source.Supplying}}Wird in der Wartung nicht abgefragt.{{else}}Nächste Abfrage: {{.Next}}{{end}}</div>{{end}}
   {{with .Chart}}
   <svg class="ar-chart" viewBox="0 0 600 160" role="img" aria-label="Verlauf {{$c.Name}} von {{.From}} bis {{.To}}, {{.Low}} bis {{.High}}">
@@ -92,7 +137,8 @@
   </svg>
   <div class="ar-meta">{{.From}} bis {{.To}}</div>
   {{end}}
-  {{if and $d.CanEnter .Active}}
+  {{if and $d.CanEnter .Active .Tank}}<div class="ar-meta">Tankungen trägst du über „Tanken“ ein.</div>{{end}}
+  {{if and $d.CanEnter .Active (not .Tank)}}
   <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/readings" hx-target="#ar-root" hx-swap="outerHTML">
     <input type="hidden" name="field" value="{{.FieldID}}">
     <div class="form-group"><label class="form-label" for="ar-v-{{.FieldID}}">Wert{{if .Unit}} ({{.Unit}}){{end}}</label>
@@ -108,13 +154,13 @@
   <details>
     <summary>Verlauf ({{.Total}})</summary>
     <div class="ar-tablewrap"><table class="ar-table">
-      <thead><tr><th>Zeit</th><th>Wert</th><th>Differenz</th><th>Person / Quelle</th><th></th></tr></thead>
+      <thead><tr><th>Zeit</th><th>Wert</th><th>{{if .Tank}}Verbrauch{{else}}Differenz{{end}}</th><th>Person / Quelle</th><th></th></tr></thead>
       <tbody>
       {{range .Rows}}
       <tr class="{{if .Voided}}void{{end}}">
         <td>{{.When}}</td>
         <td class="{{if .Out}}out{{end}}">{{.Val}}</td>
-        <td>{{.Delta}}</td>
+        <td>{{if $c.Tank}}{{.Rate}}{{else}}{{.Delta}}{{end}}</td>
         <td>{{if .ByName}}{{.ByName}} · {{end}}{{if .TaskID}}<a href="/maintenance/tasks/{{.TaskID}}">{{if .TaskTitle}}{{.TaskTitle}}{{else}}Wartung{{end}}</a>{{else if .Initial}}Bestand{{else if eq .Source "maintenance"}}Wartung{{else if eq .Source "import"}}Import{{else}}von Hand{{end}}{{if .Reset}} · Zähler zurückgesetzt{{end}}{{if .Note}}<div class="ar-meta">{{.Note}}</div>{{end}}{{if .Voided}}<div class="ar-meta">ungültig: {{.VoidReason}}</div>{{end}}</td>
         <td>{{if .CanVoid}}
           <details><summary>Ungültig</summary>
@@ -171,7 +217,8 @@
         <option value="">Vorgabe</option>
         <option value="each" {{if eq $o.CycleType "each"}}selected{{end}}>bei jeder Wartung</option>
         <option value="time" {{if eq $o.CycleType "time"}}selected{{end}}>Zeitintervall</option>
-        <option value="counter" {{if eq $o.CycleType "counter"}}selected{{end}}>nach Zähler</option></select></div>
+        <option value="counter" {{if eq $o.CycleType "counter"}}selected{{end}}>nach Zähler</option>
+        <option value="event" {{if eq $o.CycleType "event"}}selected{{end}}>nur bei Ereignis (nicht in der Wartung)</option></select></div>
       <div class="form-group"><label class="form-label">Alle</label><input name="cycle_count" class="form-input" inputmode="decimal" value="{{$o.CycleCount}}" size="6"></div>
       <div class="form-group"><label class="form-label">Einheit (Zeit)</label><select name="cycle_unit" class="form-input">
         <option value="day" {{if eq $o.CycleUnit "day"}}selected{{end}}>Tage</option><option value="week" {{if eq $o.CycleUnit "week"}}selected{{end}}>Wochen</option>

@@ -107,6 +107,7 @@ type readingRow struct {
 	readings.Reading
 	When, Val, Delta string
 	Initial, CanVoid bool
+	Rate             string // Verbrauch seit der vorigen Tankung (nur Tankmenge, fuel_web.go)
 }
 
 type readingChart struct {
@@ -136,6 +137,9 @@ type readingCard struct {
 	Override            infraMeasureOverride
 	CycleSummary, Limit string
 	Source              *sourceView // Quelle aus Import/Export (measure_sources.go)
+	Event               bool        // Zyklus „nur bei Ereignis“: wird in der Wartung nicht abgefragt
+	Tank                bool        // die Messgröße „Tankmenge“: Spalte und Hinweis zum Verbrauch
+	LastRate            string      // Verbrauch der letzten Tankung (leer = keiner)
 }
 
 type infraMeasureOverride struct {
@@ -156,6 +160,8 @@ type infraReadingsData struct {
 	Confirm          *readingConfirm
 	CanSource        bool
 	Mappings         []sourceOption
+	Fuel             *fuelForm    // Formular „Tanken“ (fuel_web.go); nil = Anlage hat keine Tankmenge oder kein Recht
+	FuelConfirm      *fuelConfirm // Rückfrage zu einem Zählerstand der Tankung
 }
 
 type readingConfirm struct {
@@ -306,6 +312,16 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 		}
 		return v
 	}
+	fs := readings.FuelOf(cfgs)
+	if fs.Tankable() && d.CanEnter {
+		d.Fuel = &fuelForm{HasKm: fs.Km != nil, HasHours: fs.Hours != nil, KmUnit: "km", HoursUnit: "h", At: d.Today}
+		if fs.Km != nil && fs.Km.Unit != "" {
+			d.Fuel.KmUnit = fs.Km.Unit
+		}
+		if fs.Hours != nil && fs.Hours.Unit != "" {
+			d.Fuel.HoursUnit = fs.Hours.Unit
+		}
+	}
 	for _, c := range cfgs {
 		if !c.Active && !d.CanCfg {
 			continue
@@ -317,6 +333,11 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 		rs, err := readings.History(ctx, h.db, infraID, c.FieldID, 500)
 		if err != nil {
 			return d, err
+		}
+		var rates map[string]readings.FuelRate
+		if fs.Tank != nil && c.FieldID == fs.Tank.FieldID && c.Active {
+			card.Tank = true
+			rates = h.fuelRates(ctx, infraID, fs, rs)
 		}
 		var last *readings.Reading
 		for i := range rs {
@@ -332,10 +353,14 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 					row.Delta = "+" + row.Delta
 				}
 			}
+			if rt, ok := rates[x.ID]; ok && !x.Voided {
+				row.Rate = rt.Text()
+			}
 			if !x.Voided && last == nil {
 				last = &rs[i]
 				l := row
 				card.Last = &l
+				card.LastRate = row.Rate
 			}
 			if len(card.Rows) < readingsShown {
 				card.Rows = append(card.Rows, row)
@@ -348,6 +373,8 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 				return d, err
 			}
 			switch {
+			case c.CycleType == readings.CycleEvent:
+				card.Event = true // nie in der Wartung abgefragt
 			case card.Due:
 				card.Next = "jetzt fällig"
 			case c.CycleType == readings.CycleTime && last != nil:
@@ -620,7 +647,7 @@ func (h *Handler) InfraMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 	var cycleType, cycleUnit *string
 	var cycleField *string
 	switch v := r.FormValue("cycle_type"); v {
-	case readings.CycleEach, readings.CycleTime, readings.CycleCounter:
+	case readings.CycleEach, readings.CycleTime, readings.CycleCounter, readings.CycleEvent:
 		cycleType = &v
 		u := r.FormValue("cycle_unit")
 		if u != "day" && u != "week" && u != "year" {
@@ -761,7 +788,7 @@ func (h *Handler) FieldMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 		count = &one
 	}
 	cycleType := r.FormValue("cycle_type")
-	if cycleType != readings.CycleTime && cycleType != readings.CycleCounter {
+	if cycleType != readings.CycleTime && cycleType != readings.CycleCounter && cycleType != readings.CycleEvent {
 		cycleType = readings.CycleEach
 	}
 	cycleUnit := r.FormValue("cycle_unit")
@@ -805,7 +832,7 @@ func (h *Handler) FieldMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 				updated_at = now()`,
 			id, active, kind, mn, mx, strings.ReplaceAll(r.FormValue("bad_values"), "\r", ""), rise, cycleType, cycleUnit, *count,
 			cycleField, r.FormValue("required") == "1", r.FormValue("ticket") == "1", formUUID(r, "group"),
-			r.FormValue("auto_task") == "1" && cycleType != readings.CycleEach,
+			r.FormValue("auto_task") == "1" && cycleType != readings.CycleEach && cycleType != readings.CycleEvent,
 			r.FormValue("backward") == "1" && kind == readings.KindCounter)
 		if err == nil && active {
 			err = readings.Adopt(ctx, tx, id)
@@ -848,8 +875,17 @@ func (h *Handler) afterReading(ctx context.Context, readingID, actorID string) {
 // afterReadingTicket: wie afterReading; ticket = false, wenn eine Grenzverletzung nichts Neues ist
 // (Werte aus einer Quelle, siehe sourceAlarm).
 func (h *Handler) afterReadingTicket(ctx context.Context, readingID, actorID string, ticket bool) {
-	if readingID == "" {
+	x, c, ok := h.afterReadingLoad(ctx, readingID)
+	if !ok {
 		return
+	}
+	h.afterReadingTicketPart(ctx, x, c, ticket)
+	h.afterReadingPlans(ctx, x, c, actorID)
+}
+
+func (h *Handler) afterReadingLoad(ctx context.Context, readingID string) (*readings.Reading, readings.Config, bool) {
+	if readingID == "" {
+		return nil, readings.Config{}, false
 	}
 	log := componentLog("anlagenwerte")
 	x, err := readings.ByID(ctx, h.db, readingID)
@@ -857,20 +893,30 @@ func (h *Handler) afterReadingTicket(ctx context.Context, readingID, actorID str
 		if err != nil {
 			log.Error().Err(err).Msg("wert lesen")
 		}
-		return
+		return nil, readings.Config{}, false
 	}
 	c, err := readings.Get(ctx, h.db, x.InfraID, x.FieldID)
 	if err != nil {
 		log.Error().Err(err).Msg("messgröße lesen")
-		return
+		return nil, readings.Config{}, false
 	}
+	return x, c, true
+}
+
+// afterReadingTicketPart: Grenzverletzung → Ticket (oder Kommentar am offenen).
+func (h *Handler) afterReadingTicketPart(ctx context.Context, x *readings.Reading, c readings.Config, ticket bool) {
 	// Nachgelieferte alte Werte aus einer Quelle lösen kein Ticket mehr aus.
 	old := x.Source == "import" && time.Since(x.MeasuredAt) > 7*24*time.Hour
 	if ticket && !x.Voided && x.Out() && c.Ticket && !old {
 		if err := h.readingTicket(ctx, c, *x); err != nil {
-			log.Error().Err(err).Str("anlage", x.InfraID).Msg("ticket zum messwert nicht angelegt")
+			componentLog("anlagenwerte").Error().Err(err).Str("anlage", x.InfraID).Msg("ticket zum messwert nicht angelegt")
 		}
 	}
+}
+
+// afterReadingPlans: Zählerpläne und fällige Messung abgleichen.
+func (h *Handler) afterReadingPlans(ctx context.Context, x *readings.Reading, c readings.Config, actorID string) {
+	log := componentLog("anlagenwerte")
 	if c.Numeric() && h.maint != nil {
 		if _, err := h.maint.EnsureCounterPlans(ctx, x.InfraID, x.FieldID, actorID); err != nil {
 			log.Error().Err(err).Str("anlage", x.InfraID).Msg("zählerpläne nicht abgeglichen")

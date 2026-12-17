@@ -10,6 +10,26 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.220] – 2026-12-17
+
+### Neu
+- Fuhrpark: Der Feldsatz „Fahrzeug“ bekommt die Messgrößen Kilometerstand, Betriebsstunden und Tankmenge. An Fahrzeugen mit Tankmenge gibt es im Reiter „Messwerte“ den Knopf „Tanken“: Liter, Kilometerstand und Betriebsstunden werden gemeinsam und mit den Regeln der Handeingabe gespeichert.
+- Der Verbrauch seit der letzten Tankung (Liter je 100 km, bei Betriebsstunden Liter je Stunde) steht bei der Tankmenge und im Verlauf – nur als Anzeige, unter der Annahme, dass jedes Mal vollgetankt wurde.
+
+- Neue Zyklusart „nur bei Ereignis“ für Messgrößen: Der Wert wird bei einem Anlass eingetragen (Tanken, Datei, von Hand) und in Wartungen nie abgefragt. Kilometerstand, Betriebsstunden und Tankmenge im Feldsatz „Fahrzeug“ haben sie; Kilometerstand und Betriebsstunden lassen sich je Anlage auf „bei jeder Wartung“ umstellen. Die Felder können auch an einen firmeneigenen Feldsatz „Fahrzeug“ gehängt werden.
+
+### Geändert
+- Beim Tanken wird die Bestätigung eines auffälligen Zählerstands je Zähler einzeln gefragt, der Grund eines Zählertauschs nur an diesem Zähler vermerkt, der Zeitpunkt auf die Minute gesetzt und bei der Tankmenge kein allgemeines Eintragsformular mehr angeboten.
+- Der Verbrauch wird nur für Tankmenge als „Verbrauch“ und Kilometerstand/Betriebsstunden als „Zählerstand“ gerechnet, zeigt nach einem Zählertausch und bei Strecken unter 1 km bzw. 0,1 h nichts und liest die Zählerstände zu den Tankzeitpunkten gezielt.
+
+## [0.82.219] – 2026-12-17
+
+### Neu
+- Messwerte aus einer Datei: Im Reiter „Messwerte“ der Anlage (und für viele Anlagen unter „/readings/import“) lässt sich eine CSV- oder Excel-Datei mit Anlage, Messgröße, Datum/Zeit, Wert und Vermerk hochladen. Die Vorschau zeigt je Zeile „neu“, „schon vorhanden“ oder „fehlerhaft“ mit Grund; „Übernehmen“ speichert die neuen Zeilen, die ältesten zuerst, mit den Regeln der Handeingabe. Eine Vorlage zum Herunterladen und eine Fehlerliste als CSV gehören dazu.
+
+### Sicherheit
+- Messwerte aus einer Datei prüfen Recht und Abteilung je Zeile an der jeweiligen Anlage; eine nicht eindeutig gefundene Anlage wird nie geraten. Am Spiegel und in der Wartungssperre wird nichts gespeichert.
+
 ## [0.82.218] – 2026-12-16
 
 ### Neu

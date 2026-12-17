@@ -1602,6 +1602,7 @@
  "Typ": "Tip",
  "Tätigkeit": "Activitate",
  "Ursprung": "Proveniență",
+ "Messwerte aus Datei": "Valori măsurate din fișier",
  "Zeitbuchungen": "Înregistrări de timp",
  "Zeitpunkt": "Moment",
  "Zeitraum": "Perioadă",
@@ -4866,5 +4867,7 @@
  "Zum Signieren fehlt auf dem Server das Werkzeug osslsigncode. Als Administrator einrichten:": "Pe server lipsește instrumentul osslsigncode pentru semnare. Instalați ca administrator:",
  "Neues Zertifikat erstellen? PCs aktualisieren sich danach nicht mehr von selbst: Auf jedem PC dem neuen Zertifikat vertrauen und den Bildschirmschoner per Befehl neu installieren.": "Creați un certificat nou? PC-urile nu se vor mai actualiza singure: pe fiecare PC acordați încredere noului certificat și reinstalați protectorul de ecran printr-o comandă.",
  "Zertifikat erneuern": "Reînnoiți certificatul",
- "Zertifikat erstellen": "Creați certificatul"
+ "Zertifikat erstellen": "Creați certificatul",
+ "Der Wert wird nur bei einem Ereignis eingetragen (z. B. Tanken, Datei, Handeintrag) und in Wartungen nie abgefragt.": "Valoarea se introduce doar la un eveniment (de ex. alimentare, fișier, introducere manuală) și nu se cere niciodată la întreținere.",
+ "nur bei Ereignis (nicht in der Wartung)": "doar la eveniment (nu la întreținere)"
 }
