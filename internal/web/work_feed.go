@@ -83,6 +83,8 @@ type workFeedData struct {
 	Props      []feedProp // Infos-Spalte statt der festen Eckdaten eines Vorgangs
 	Flags      []feedFlag // weitere Schilder neben dem Status
 	Note       string     // warum es kein „Neue Meldung“ gibt (Text wird übersetzt)
+	denied     bool       // Note nennt ein fehlendes Recht (POST: 403 statt 409)
+	writeInfra string     // beim Laden geprüfte Anlage, an die der Kommentar geht (moreFeedWrite)
 	NoEdit     bool       // keine Taste „Bearbeiten“ im Lesebereich
 	MsgsReload bool       // „…“ der Meldungen lädt die Spalte nach (keine Meldungsseite)
 	HistReload bool       // „…“ des Verlaufs lädt die Spalte nach

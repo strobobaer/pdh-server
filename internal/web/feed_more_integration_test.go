@@ -12,6 +12,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/projects"
@@ -33,6 +36,7 @@ func newFMEnv(t *testing.T) *fmEnv {
 	e.u = e.roleUser("fmuser", e.deptA)
 	e.grant(e.u.ID, permSetupView, e.deptA, true)
 	e.grant(e.u.ID, permDowntimeView, e.deptA, true)
+	e.grant(e.u.ID, "infrastructure.view", e.deptA, true) // Anlagen-Kommentar: Recht an der Ziel-Anlage
 	e.warm()
 	setup := func(infra string) string {
 		return e.id(`INSERT INTO setup_times (infrastructure_id, started_at, ended_at, reason_id, origin, status, max_minutes, grace_minutes, created_by, updated_at, note)
@@ -221,5 +225,167 @@ func TestFeedMoreColumnsAndMore(t *testing.T) {
 	}
 	if !strings.Contains(st, "Bearbeiten") || !strings.Contains(st, `disabled aria-disabled="true"`) {
 		t.Error("Rüstzeit ohne setup.edit: Bearbeiten nicht grau")
+	}
+}
+
+// Schreibregeln (Prüfung 0.82.222): Recht an der Ziel-Anlage (W1), geprüfte Anlage unter der Sperre
+// (W2), Archiv und Wettläufe (K1), Leitstand-Token, Bau-Sperre, KVP nur über Beteiligung.
+func TestFeedMoreWriteRules(t *testing.T) {
+	e := newFMEnv(t)
+	h := feedRouter(e.wfEnv)
+	comments := func(id string) int {
+		return e.count(`SELECT COUNT(*) FROM infrastructure_comments WHERE ref_id = $1::uuid`, id)
+	}
+	defer func() { feedBeforeLock = nil }()
+
+	// W1: Ansichtsrecht der Art ohne „Infrastruktur ansehen“ → nur lesen, Schreiben 403
+	noInfra := e.roleUser("fmnoinf", e.deptA)
+	e.grant(noInfra.ID, permSetupView, e.deptA, true)
+	e.grant(noInfra.ID, permDowntimeView, e.deptA, true)
+	e.warm()
+	for _, c := range []struct{ kind, id string }{{"setup", e.setupA}, {"downtime", e.dtA}} {
+		rec := e.get(noInfra, c.kind, c.id, "")
+		if rec.Code != 200 || strings.Contains(rec.Body.String(), "Neue Meldung") || !strings.Contains(rec.Body.String(), "Infrastruktur ansehen") {
+			t.Errorf("%s ohne infrastructure.view: %d, Neue Meldung angeboten oder Hinweis fehlt", c.kind, rec.Code)
+		}
+		if rec := feedPost(h, noInfra, c.kind, c.id, feedForm("comment", "x"), nil); rec.Code != http.StatusForbidden || comments(c.id) != 0 {
+			t.Errorf("%s ohne infrastructure.view schreibt: %d, Kommentare %d", c.kind, rec.Code, comments(c.id))
+		}
+	}
+	// infrastructure.view nur in der fremden Abteilung genügt nicht
+	e.grant(noInfra.ID, "infrastructure.view", e.deptB, true)
+	e.warm()
+	if rec := feedPost(h, noInfra, "downtime", e.dtA, feedForm("comment", "x"), nil); rec.Code != http.StatusForbidden || comments(e.dtA) != 0 {
+		t.Errorf("infrastructure.view nur fremd: %d", rec.Code)
+	}
+
+	// W2: zwischen Prüfung und Sperre an eine andere Anlage gehängt → 409, nichts geschrieben
+	infraA2 := e.infra("wfIA2", e.deptA, "")
+	feedBeforeLock = func(id string) {
+		if id == e.dtA {
+			e.exec(`UPDATE downtimes SET infrastructure_id = $1::uuid WHERE id = $2::uuid`, infraA2, e.dtA)
+		}
+	}
+	rec := feedPost(h, e.u, "downtime", e.dtA, feedForm("comment", "Wettlauf"), map[string]string{"HX-Request": "true"})
+	feedBeforeLock = nil
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "bitte neu laden") || !strings.Contains(rec.Body.String(), "Wettlauf") || comments(e.dtA) != 0 {
+		t.Errorf("umgehängt: %d, Kommentare %d\n%s", rec.Code, comments(e.dtA), rec.Body.String())
+	}
+	if rec := feedPost(h, e.u, "downtime", e.dtA, feedForm("comment", "Wettlauf"), nil); rec.Code != 200 { // neu geladen: geht an die neue Anlage
+		t.Errorf("nach Neuladen: %d", rec.Code)
+	}
+	var at string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT infrastructure_id::text FROM infrastructure_comments WHERE ref_id = $1::uuid`, e.dtA).Scan(&at))
+	if at != infraA2 {
+		t.Errorf("Kommentar an %s, will %s", at, infraA2)
+	}
+	e.exec(`DELETE FROM infrastructure_comments WHERE ref_id = $1::uuid`, e.dtA)
+	e.exec(`UPDATE downtimes SET infrastructure_id = $1::uuid WHERE id = $2::uuid`, e.infraA, e.dtA)
+
+	// ohne htmx: 409
+	feedBeforeLock = func(id string) {
+		if id == e.setupA {
+			e.exec(`UPDATE setup_times SET infrastructure_id = $1::uuid WHERE id = $2::uuid`, infraA2, e.setupA)
+		}
+	}
+	rec = feedPost(h, e.u, "setup", e.setupA, feedForm("comment", "x"), nil)
+	feedBeforeLock = nil
+	if rec.Code != http.StatusConflict || comments(e.setupA) != 0 {
+		t.Errorf("Rüstzeit umgehängt: %d", rec.Code)
+	}
+	e.exec(`UPDATE setup_times SET infrastructure_id = $1::uuid WHERE id = $2::uuid`, e.infraA, e.setupA)
+
+	// Projekt: Anlage zwischen Prüfung und Sperre entfernt → 409
+	feedBeforeLock = func(id string) {
+		if id == e.prjOwn {
+			e.exec(`UPDATE projects SET infrastructure_id = NULL WHERE id = $1::uuid`, e.prjOwn)
+		}
+	}
+	rec = feedPost(h, e.u, "project", e.prjOwn, feedForm("comment", "x"), nil)
+	feedBeforeLock = nil
+	if rec.Code != http.StatusConflict || comments(e.prjOwn) != 0 {
+		t.Errorf("Projekt ohne Anlage im Wettlauf: %d", rec.Code)
+	}
+	e.exec(`UPDATE projects SET infrastructure_id = $1::uuid WHERE id = $2::uuid`, e.infraA, e.prjOwn)
+
+	// K1: zwischen Prüfung und Sperre archiviert → 423 (KVP), neuer Stand ohne Eingabeformular
+	feedBeforeLock = func(id string) {
+		if id == e.kvpOwn {
+			e.exec(`UPDATE kvp_ideas SET archived_at = now() WHERE id = $1::uuid`, e.kvpOwn)
+		}
+	}
+	rec = feedPost(h, e.u, "kvp", e.kvpOwn, feedForm("comment", "x"), map[string]string{"HX-Request": "true"})
+	feedBeforeLock = nil
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "Neue Meldung") || e.count(`SELECT COUNT(*) FROM kvp_comments WHERE idea_id = $1::uuid`, e.kvpOwn) != 0 {
+		t.Errorf("KVP im Wettlauf archiviert: %d\n%s", rec.Code, rec.Body.String())
+	}
+	if rec := feedPost(h, e.u, "kvp", e.kvpOwn, feedForm("comment", "x"), nil); rec.Code != http.StatusLocked {
+		t.Errorf("KVP archiviert: %d", rec.Code)
+	}
+	e.exec(`UPDATE kvp_ideas SET archived_at = NULL WHERE id = $1::uuid`, e.kvpOwn)
+	// Stillstand archiviert: 423
+	e.exec(`UPDATE downtimes SET archived_at = now() WHERE id = $1::uuid`, e.dtA)
+	if rec := feedPost(h, e.u, "downtime", e.dtA, feedForm("comment", "x"), nil); rec.Code != http.StatusLocked || comments(e.dtA) != 0 {
+		t.Errorf("Stillstand archiviert: %d", rec.Code)
+	}
+	e.exec(`UPDATE downtimes SET archived_at = NULL WHERE id = $1::uuid`, e.dtA)
+
+	// KVP nur über Beteiligung: e.u hat kein kvp.view, ist aber Ideengeber
+	if e.h.hasPerm(withUser(httptest.NewRequest("GET", "/", nil), e.u), "kvp.view") {
+		t.Fatal("Testaufbau: fmuser hat kvp.view")
+	}
+	if rec := feedPost(h, e.u, "kvp", e.kvpOwn, feedForm("comment", "beteiligt"), nil); rec.Code != 200 {
+		t.Errorf("KVP über Beteiligung: %d", rec.Code)
+	}
+
+	// Leitstand-Token: lesen ja, schreiben 403
+	e.h.jwtSecret = boardTestSecret
+	tok := boardTestToken(t, jwt.MapClaims{"sub": e.u.ID, "scope": boardCompleteScope, "ref": "downtime:" + e.dtA, "exp": time.Now().Add(time.Minute).Unix()})
+	auth := map[string]string{"Authorization": "Bearer " + tok}
+	greq := withUser(httptest.NewRequest("GET", "/work/downtime/"+e.dtA+"/feed", nil), e.u)
+	greq.Header.Set("Authorization", "Bearer "+tok)
+	grec := httptest.NewRecorder()
+	h.ServeHTTP(grec, greq)
+	if grec.Code != 200 || strings.Contains(grec.Body.String(), "Neue Meldung") {
+		t.Errorf("Leitstand lesen: %d, Neue Meldung angeboten", grec.Code)
+	}
+	if rec := feedPost(h, e.u, "downtime", e.dtA, feedForm("comment", "x"), auth); rec.Code != http.StatusForbidden || comments(e.dtA) != 0 {
+		t.Errorf("Leitstand schreibt: %d", rec.Code)
+	}
+
+	// Bau-Sperre: Projekt an einer Anlage im Bau – Mitglied (Projektleitung) darf, andere nicht
+	infraC := e.infra("wfIBau", e.deptA, "")
+	prjBau := e.id(`INSERT INTO projects (name, created_by, responsible_to, infrastructure_id) VALUES ($1, $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`,
+		"FM Projekt Bau "+e.sfx, e.other, e.u.ID, infraC)
+	e.exec(`UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = now() WHERE id = $2::uuid`, prjBau, infraC)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM infrastructure_comments WHERE ref_id = $1::uuid OR infrastructure_id = $2::uuid`, prjBau, infraC)
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, infraC)
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1::uuid`, prjBau)
+		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE id = $1::uuid`, prjBau)
+	})
+	if rec := feedPost(h, e.u, "project", prjBau, feedForm("comment", "Mitglied"), nil); rec.Code != 200 || comments(prjBau) != 1 {
+		t.Errorf("Mitglied im Bau: %d %s", rec.Code, rec.Body.String())
+	}
+	outsider := e.roleUser("fmbau", e.deptA)
+	e.grant(outsider.ID, "projects.view", e.deptA, true)
+	e.grant(outsider.ID, "infrastructure.view", e.deptA, true)
+	e.grant(outsider.ID, permDowntimeView, e.deptA, true)
+	e.warm()
+	if rec := e.get(outsider, "project", prjBau, ""); rec.Code != http.StatusNotFound && strings.Contains(rec.Body.String(), "Neue Meldung") {
+		t.Errorf("Nicht-Mitglied im Bau: %d, Neue Meldung angeboten", rec.Code)
+	}
+	if rec := feedPost(h, outsider, "project", prjBau, feedForm("comment", "fremd"), nil); (rec.Code != http.StatusNotFound && rec.Code != http.StatusConflict) || comments(prjBau) != 1 {
+		t.Errorf("Nicht-Mitglied im Bau schreibt: %d", rec.Code)
+	}
+	// K5: Kommentare an einer gesperrten Anlage stehen nicht in den Meldungen von Nicht-Mitgliedern
+	e.exec(`INSERT INTO infrastructure_comments (infrastructure_id, ref_type, ref_id, text, created_by) VALUES ($1::uuid, 'downtime', $2::uuid, $3, $4::uuid)`,
+		infraC, e.dtA, "BAUGEHEIM", e.other)
+	if body := e.get(outsider, "downtime", e.dtA, "").Body.String(); strings.Contains(body, "BAUGEHEIM") {
+		t.Error("Kommentar an Anlage im Bau für Nicht-Mitglied sichtbar")
+	}
+	if body := e.get(e.u, "downtime", e.dtA, "").Body.String(); !strings.Contains(body, "BAUGEHEIM") {
+		t.Error("Kommentar an Anlage im Bau für Mitglied nicht sichtbar")
 	}
 }

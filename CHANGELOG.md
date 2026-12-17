@@ -25,6 +25,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - Kurzansicht eines KVP-Vorschlags oder Projekts, das man nicht sehen darf, antwortet wie ein unbekannter Datensatz (404) statt „Keine Berechtigung“.
+- Ein Kommentar im Lesebereich von Rüstzeit, Stillstand und Projekt braucht wie auf der Anlagenseite „Infrastruktur ansehen“ in der Abteilung der Anlage; hängt der Datensatz inzwischen an einer anderen Anlage, wird nichts gespeichert und die Seite bittet um Neuladen.
 
 ## [0.82.220] – 2026-12-17
 

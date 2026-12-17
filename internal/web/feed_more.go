@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"strings"
 
@@ -25,12 +26,35 @@ import (
 //   - Rüstzeit, Stillstand, Projekt: die Anlagen-Kommentare mit Bezug auf den Datensatz
 //     (infrastructure_comments, dieselben wie in der Historie der Anlage).
 //
-// Kommentieren darf, wer den Datensatz sieht, solange er nicht archiviert ist (wie der
-// Anlagen-Kommentar und der KVP-Kommentar der Detailseite). Gerätekonten und Tokens des
-// Leitstands lesen nur. Ein Projekt ohne (sichtbare) Anlage hat keinen Ort für den Kommentar.
+// Schreiben (nur Art „Kommentar“, nur Personen – Gerätekonten und Tokens des Leitstands lesen
+// nur –, nicht archiviert):
+//   - Rüstzeit, Stillstand, Projekt: der Kommentar ist ein Anlagen-Kommentar. Deshalb gilt neben
+//     der Sicht auf den Datensatz dieselbe Regel wie beim Kommentar auf der Anlagenseite
+//     (InfraCommentAddWeb): „Infrastruktur ansehen“ (oder bearbeiten) an der Ziel-Anlage, hier je
+//     Abteilung (hasPermRec). Die beim Laden geprüfte Anlage wird beim Schreiben unter der
+//     Zeilensperre verglichen; wurde der Datensatz inzwischen umgehängt, heißt es „neu laden“.
+//     Ein Projekt ohne Anlage oder mit gesperrter Anlage (im Bau, kein Mitglied) hat keinen Ort.
+//   - KVP (Ruling K2 der Prüfung 0.82.222): Kommentieren darf, wer den Vorschlag sieht – wie der
+//     Kommentar der Detailseite (record_comments.go, commentModules["kvp"].Write = nil), also auch
+//     nur über Beteiligung (Ideengeber, Umsetzer) ohne kvp.view. Bewusst kein strengeres Recht als
+//     auf der Detailseite.
+// Die Meldungen-Spalte zeigt Anlagen-Kommentare nur an Anlagen, die für die Person nicht im Bau
+// gesperrt sind – dieselbe Grenze wie die Historie der Anlage (infraHistorySightOf, „unlocked“).
 
 // errFeedNoInfra: der Datensatz hat (inzwischen) keine Anlage – der Kommentar hätte keinen Ort.
 var errFeedNoInfra = errors.New("datensatz ohne anlage")
+
+// errFeedInfraChanged: der Datensatz hängt inzwischen an einer anderen Anlage als beim Prüfen.
+var errFeedInfraChanged = errors.New("anlage des datensatzes geändert")
+
+// feedNoInfraRight: Hinweis, wenn das Recht an der Anlage fehlt (übersetzt in der Vorlage).
+const feedNoInfraRight = "Kommentare an der Anlage brauchen das Recht „Infrastruktur ansehen“."
+
+// feedInfraWriteOK: wie InfraCommentAddWeb (canViewInfra), aber an der Ziel-Anlage je Abteilung.
+func (h *Handler) feedInfraWriteOK(r *http.Request, infra string) bool {
+	return infra != "" && (h.hasPermRec(r, "infrastructure.view", "infrastructure", infra) ||
+		h.hasPermRec(r, "infrastructure.edit", "infrastructure", infra))
+}
 
 // feedProp: eine Zeile der Infos-Spalte (Beschriftung wird in der Vorlage übersetzt, der Wert nicht).
 type feedProp struct{ Label, Value, URL string }
@@ -92,6 +116,7 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 	d.Open = true
 	d.NoEdit = true
 	writable := true // ohne Anlage (Projekt) kein Ort für einen Kommentar
+	infra := ""      // Anlage des Datensatzes (Ort des Kommentars; KVP: keine)
 	var links []feedEntry
 	histHref, msgsHref := "", ""
 
@@ -109,9 +134,10 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 		}
 		d.workPeekData = peek
 		var note string
-		if err := h.db.QueryRow(ctx, `SELECT COALESCE(note, '') FROM setup_times WHERE id = $1::uuid`, id).Scan(&note); err == nil {
-			d.Desc = strings.TrimSpace(note)
+		if err := h.db.QueryRow(ctx, `SELECT COALESCE(note, ''), COALESCE(infrastructure_id::text, '') FROM setup_times WHERE id = $1::uuid`, id).Scan(&note, &infra); err != nil {
+			return d, err
 		}
+		d.Desc = strings.TrimSpace(note)
 		d.Archived = h.recordArchived(ctx, k.Module, id)
 		d.NoEdit = false
 		d.CanEdit = !d.Archived && h.setupCan(r, permSetupEdit, id)
@@ -126,6 +152,7 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 		if err != nil {
 			return d, err
 		}
+		infra = e.InfraID
 		places, perr := h.downtimePlaces(r)
 		if perr != nil {
 			componentLog("stillstand").Warn().Err(perr).Msg("lesebereich: pfad")
@@ -225,6 +252,7 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 			d.Flags = []feedFlag{{Text: l("Überfällig"), Class: "b-red"}}
 		}
 		d.Desc = strings.TrimSpace(pv.Description)
+		infra = pv.InfraID
 		switch {
 		case pv.InfraID == "":
 			writable = false
@@ -239,6 +267,17 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 		return d, errFeedNotFound
 	}
 
+	// Anlagen-Kommentar: Recht an der Ziel-Anlage (W1); die geprüfte Anlage geht ans Schreiben (W2)
+	if writable && k.Key != "kvp" {
+		switch {
+		case infra == "":
+			writable = false
+		case !d.Archived && h.feedMayWrite(r) && !h.feedInfraWriteOK(r, infra):
+			writable, d.denied = false, true
+			d.Note = feedNoInfraRight
+		}
+		d.writeInfra = infra
+	}
 	// Schreiben: nur Kommentar, nur Personen, nicht archiviert
 	if writable && !d.Archived && h.feedMayWrite(r) {
 		d.CanWrite = true
@@ -253,9 +292,19 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 	}
 	// Meldungen
 	if refs := feedInfraRefs(k.Key); refs != nil {
+		// nur Kommentare an Anlagen, die für die Person nicht im Bau gesperrt sind (wie die Historie)
+		where, args := `c.ref_type = ANY($1::text[]) AND c.ref_id = $2::uuid`, []any{refs, id}
+		sight := h.infraHistorySightOf(r)
+		if sight.err != nil {
+			return d, sight.err
+		}
+		if sight.scope != nil {
+			where += ` AND c.infrastructure_id::text = ANY($3::text[])`
+			args = append(args, nonNilStrings(sight.unlocked))
+		}
 		coms, total, err := h.feedSimple(ctx, d.Lang, "comment",
 			`infrastructure_comments c LEFT JOIN users u ON u.id = c.created_by`, "c.text", "c.created_at", "c.id",
-			`c.ref_type = ANY($1::text[]) AND c.ref_id = $2::uuid`, n, refs, id)
+			where, n, args...)
 		if err != nil {
 			return d, err
 		}
@@ -382,6 +431,7 @@ func (h *Handler) moreFeedGet(w http.ResponseWriter, r *http.Request, k workKind
 		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return
 	}
+	h.markSeenRequest(r, k.Module, id) // wie work_feed.go: Lesebereich aufgeklappt = gesehen
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "wa-feed", d)
 }
@@ -420,6 +470,10 @@ func (h *Handler) moreFeedAdd(w http.ResponseWriter, r *http.Request, k workKind
 		return
 	}
 	if !d.CanWrite {
+		if d.denied { // Recht an der Anlage fehlt
+			refuse(http.StatusForbidden, d.Note, "")
+			return
+		}
 		if d.Note != "" && h.feedMayWrite(r) {
 			refuse(http.StatusConflict, d.Note, "")
 			return
@@ -436,16 +490,31 @@ func (h *Handler) moreFeedAdd(w http.ResponseWriter, r *http.Request, k workKind
 		refuse(http.StatusConflict, "Diese Art von Meldung gibt es hier nicht.", raw)
 		return
 	}
-	werr := h.moreFeedWrite(r.Context(), k, id, u.ID, feedNormalize(text))
+	werr := h.moreFeedWrite(r.Context(), k, id, d.writeInfra, u.ID, feedNormalize(text))
 	switch {
-	case errors.Is(werr, errFeedArchivedNow):
-		if nd, err := h.loadMoreFeed(r, k, id, ""); err == nil {
-			d = nd
+	case errors.Is(werr, errFeedArchivedNow), errors.Is(werr, errFeedNoInfra), errors.Is(werr, errFeedInfraChanged):
+		// frischer Stand statt des vor der Sperre geladenen (wie feedAdd in work_feed_write.go)
+		nd, err := h.loadMoreFeed(r, k, id, "")
+		if err != nil {
+			// keine Sicht mehr (oder Lesefehler): nur die Meldung, nie Inhalt und kein alter Stand
+			msg := tr(lang, "Dafür fehlt die Berechtigung.")
+			if r.Header.Get("HX-Request") == "true" {
+				w.Header().Set("Cache-Control", "no-store")
+				fmt.Fprintf(w, `<div class="wa-feed"><p class="wa-feed-err" role="alert">%s</p></div>`, html.EscapeString(msg))
+				return
+			}
+			http.Error(w, msg, http.StatusForbidden)
+			return
 		}
-		refuse(http.StatusLocked, h.archiveBlockMsg(r), raw)
-		return
-	case errors.Is(werr, errFeedNoInfra):
-		refuse(http.StatusConflict, "Kommentare gehören an die Anlage des Projekts – das Projekt hat keine.", raw)
+		d = nd
+		switch {
+		case errors.Is(werr, errFeedArchivedNow):
+			refuse(http.StatusLocked, h.archiveBlockMsg(r), "")
+		case errors.Is(werr, errFeedNoInfra):
+			refuse(http.StatusConflict, "Kommentare gehören an die Anlage des Projekts – das Projekt hat keine.", raw)
+		default:
+			refuse(http.StatusConflict, "Inzwischen geändert – bitte neu laden", raw)
+		}
 		return
 	case errors.Is(werr, pgx.ErrNoRows):
 		http.NotFound(w, r)
@@ -466,9 +535,13 @@ func (h *Handler) moreFeedAdd(w http.ResponseWriter, r *http.Request, k workKind
 }
 
 // moreFeedWrite schreibt den Kommentar in einer Transaktion, nachdem die Zeile des Datensatzes
-// gesperrt und erneut geprüft ist (nicht archiviert, Anlage vorhanden). Archivieren oder Umhängen
-// zwischen Prüfung und Schreiben lässt so nichts mehr an den Datensatz.
-func (h *Handler) moreFeedWrite(ctx context.Context, k workKind, id, uid, text string) error {
+// gesperrt und erneut geprüft ist (nicht archiviert, Anlage vorhanden und dieselbe wie beim Prüfen
+// der Sicht und des Rechts: want). Archivieren oder Umhängen zwischen Prüfung und Schreiben lässt
+// so nichts mehr an den Datensatz bzw. an eine andere Anlage.
+func (h *Handler) moreFeedWrite(ctx context.Context, k workKind, id, want, uid, text string) error {
+	if feedBeforeLock != nil { // nur Tests: Wettlauf zwischen Prüfung und Sperre
+		feedBeforeLock(id)
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -504,6 +577,9 @@ func (h *Handler) moreFeedWrite(ctx context.Context, k workKind, id, uid, text s
 	}
 	if infra == nil || *infra == "" {
 		return errFeedNoInfra
+	}
+	if *infra != want {
+		return errFeedInfraChanged
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO infrastructure_comments (infrastructure_id, ref_type, ref_id, text, pinned, created_by)
 		VALUES ($1::uuid, $2, $3::uuid, $4, false, $5::uuid)`, *infra, refType, id, text, uid); err != nil {
