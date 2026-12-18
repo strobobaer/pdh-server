@@ -118,6 +118,9 @@ func sanitizeWidgetsFor(wb widgetBoard, in []WidgetInstance) ([]WidgetInstance, 
 		if bg := w.Config["bg"]; widgetBgOK(bg) {
 			cfg["bg"] = bg
 		}
+		if d := w.Config["dev"]; widgetDevOK(d) {
+			cfg["dev"] = d
+		}
 		if len(cfg) > 0 {
 			w.Config = cfg
 		} else {

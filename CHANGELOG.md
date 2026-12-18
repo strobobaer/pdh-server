@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.261] – 2026-12-18
+
+### Neu
+- Dashboard: In den Einstellungen jeder Kachel wählst du „Anzeigen auf“ (Allen Geräten, Nur Smartphone und Tablet, Nur PC). Die Kachel „Scannen“ ist beim neuen Hinzufügen auf „Nur Smartphone und Tablet“ voreingestellt; bestehende Kacheln bleiben unverändert.
+
 ## [0.82.260] – 2026-12-18
 
 ### Neu

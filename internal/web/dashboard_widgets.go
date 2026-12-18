@@ -45,6 +45,7 @@ type WidgetDef struct {
 	Refresh                          int    // Sekunden bis zur Aktualisierung (0 = nie)
 	Single                           bool   // höchstens einmal je Dashboard (feste Element-IDs)
 	Empty                            string // Listen: Satz ohne Einträge ("" = „Nichts offen – alles erledigt.“)
+	DevDefault                       string // Vorgabe „Anzeigen auf“ für NEU hinzugefügte Kacheln ("" = allen Geräten | "mobile" | "desktop")
 	load                             func(h *Handler, ctx context.Context, uid string, inst WidgetInstance, can func(string) bool) (any, error)
 }
 
@@ -60,7 +61,7 @@ var widgetCategories = []string{catQuick, catStats, catLists, catPersonal}
 
 var widgetDefs = []WidgetDef{
 	{Type: "quick_actions", Name: "Schnellaktionen", icon: "ti-bolt", Category: catQuick, Size: 2, Desc: "Große Knöpfe für das, was du oft brauchst: melden, Zeit erfassen, Ersatzteil suchen …", load: loadQuickActions},
-	{Type: "scan", Name: "Scannen", icon: "ti-scan", Category: catQuick, Size: 1, Desc: "QR-Code oder Barcode mit der Handy-Kamera scannen – öffnet Anlage, Ersatzteil oder Kanban-Karte; auch für Handscanner", load: loadScan},
+	{Type: "scan", Name: "Scannen", icon: "ti-scan", Category: catQuick, Size: 1, DevDefault: "mobile", Desc: "QR-Code oder Barcode mit der Handy-Kamera scannen – öffnet Anlage, Ersatzteil oder Kanban-Karte; auch für Handscanner", load: loadScan},
 	{Type: "quickstart", Name: "Schnellstart", icon: "ti-bolt", Category: catQuick, Size: 2, Config: "qarea", Desc: "Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar", load: loadQuickstartTiles},
 	{Type: "quick_links", Name: "Eigene Links", icon: "ti-link", Category: catQuick, Size: 1, Config: "links", Desc: "Deine Lesezeichen – Seiten im PDH oder im Netz", load: loadQuickLinks},
 	{Type: "stat_tickets", Name: "Offene Tickets", Kind: "ticket", Category: catStats, Size: 1, Perm: "tickets.view", Refresh: 60, Desc: "Anzahl offener Tickets, davon kritisch", load: loadStatTickets},
@@ -238,6 +239,24 @@ func (v DashboardWidgetView) Bg() string {
 	}
 	return ""
 }
+
+// widgetDevices: Werte von „Anzeigen auf“ (Schlüssel „dev“ in Config; fehlt er, gilt: allen Geräten).
+// mobile = nur Geräte mit Touch als Haupteingabe (Smartphone, Tablet), desktop = nur PC.
+var widgetDevices = []struct{ Key, Name string }{
+	{"", "Allen Geräten"}, {"mobile", "Nur Smartphone und Tablet"}, {"desktop", "Nur PC"},
+}
+
+func widgetDevOK(key string) bool { return key == "mobile" || key == "desktop" }
+
+// Dev: gewählte Geräteart der Kachel ("" = allen Geräten); nur bekannte Werte.
+func (v DashboardWidgetView) Dev() string {
+	if d := v.Config["dev"]; widgetDevOK(d) {
+		return d
+	}
+	return ""
+}
+
+func dwDeviceList() []struct{ Key, Name string } { return widgetDevices }
 
 // dwBgColorList: Auswahl im Einstellungsbereich (Vorlagenfunktion dwBgColors – auch für die
 // leere Vorlage neuer Kacheln, die keine DashboardWidgetView bekommt).
