@@ -67,6 +67,11 @@ func (h *Handler) GlobalDashboardCompleteStart(w http.ResponseWriter, r *http.Re
 		writeGlobalBoardError(w, http.StatusConflict, "Der Vorgang ist nicht mehr offen")
 		return
 	}
+	if !h.boardMayAct(r.Context(), actor, in.Type, in.ID, "complete") {
+		authLog(r, false, "leitstand-fertig", in.Type, actor.ID, strings.TrimSpace(actor.FirstName+" "+actor.LastName), "kein recht am vorgang")
+		writeGlobalBoardError(w, http.StatusForbidden, tr(h.requestLang(r), msgBoardNoRight))
+		return
+	}
 	token, err := h.users.IssueToken(actor, boardCompleteTTL, map[string]interface{}{"scope": boardCompleteScope, "ref": in.Type + ":" + in.ID})
 	if err != nil {
 		writeGlobalBoardError(w, http.StatusInternalServerError, "Fertigmeldung konnte nicht gestartet werden")

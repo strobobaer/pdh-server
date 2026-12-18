@@ -625,6 +625,7 @@ func TestMaterialToken(t *testing.T) {
 	e.exec(`UPDATE users SET department = 'Instandhaltung', department_id = $2::uuid, rfid_uid = $3 WHERE id = $1::uuid`, worker, dC, card)
 	viewer := e.user("mtview", "viewer", false)
 	e.warm()
+	e.h.boardPickFn = func(context.Context) bool { return true } // privates Netz zählt nur mit dem Rückfall als Kartennetz
 	start := func(k matKind, id string, who map[string]string) string {
 		t.Helper()
 		who["type"], who["id"] = k.typ, id

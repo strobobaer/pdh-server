@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"pdh/internal/core/rbac"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/tickets"
 	"pdh/pkg/database"
@@ -52,12 +53,25 @@ func rcWebSetup(t *testing.T) *rcWeb {
 	e := &rcWeb{t: t, ctx: ctx, pool: pool, sfx: strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")}
 	e.h = &Handler{db: pool, users: users.NewService(users.NewRepository(pool), "test-secret", 1),
 		tickets: tickets.NewService(tickets.NewRepository(pool))}
+	e.h.boardPickFn = func(context.Context) bool { return true } // privates Netz zählt nur mit dem Rückfall als Kartennetz
 	e.card = "rc" + e.sfx
 	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, role, department, phone, rfid_uid)
 		VALUES ($1::text, $1::text || '@x', 'x', 'Anna', 'Alarm', 'technician', 'Instandhaltung', '', $2) RETURNING id::text`,
 		"rcw"+e.sfx, e.card).Scan(&e.uid); err != nil {
 		t.Fatal(err)
 	}
+	// Aktionen am Leitstand prüfen das Recht am Vorgang (Sicherheitspaket 2)
+	e.h.rbac = rbac.NewService(rbac.NewRepository(pool))
+	for _, p := range []string{"tickets.view", "tickets.edit", "tickets.resolve", "leitstand.manage"} {
+		if _, err := pool.Exec(ctx, `INSERT INTO user_permissions (user_id, permission_id, granted)
+			SELECT $1::uuid, id, true FROM permissions WHERE key = $2`, e.uid, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.h.rbac.Warm(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM user_permissions WHERE user_id = $1::uuid`, e.uid) })
 	e.alarm = e.ticket(true)
 	return e
 }

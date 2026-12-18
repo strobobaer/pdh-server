@@ -139,9 +139,13 @@
       {{if .Board}}
       <div class="cw-pane" data-step="3">
         <h3><i class="ti ti-user-question"></i> {{t "Wer meldet?"}}</h3>
-        <p class="hint">{{th "Im Leitstand wird nicht zugewiesen: Der Vorgang geht an die <b>Broker</b>, die ihn übernehmen oder verteilen. Bitte dich selbst auswählen."}}</p>
+        <p class="hint">{{th "Im Leitstand wird nicht zugewiesen: Der Vorgang geht an die <b>Broker</b>, die ihn übernehmen oder verteilen."}}</p>
+        <p class="hint" id="crw-rep-note" hidden></p>
+        <label id="crw-rep-card-field" class="form-label" hidden>{{t "RFID-Karte zur Bestätigung"}}<input class="form-input" id="crw-rep-card" type="password" autocomplete="off" placeholder="{{t "Karte scannen"}}"></label>
+        <div id="crw-rep-pick">
         <input class="form-input" id="crw-rep-q" placeholder="{{t "Namen suchen…"}}" style="margin-bottom:8px" autocomplete="off">
         <div class="cw-list cw-people crw-pick" id="crw-rep" style="max-height:260px;overflow:auto"></div>
+        </div>
         <div class="form-group" style="margin-top:10px"><label class="form-label">{{t "Abweichender Melder (optional)"}}</label><input class="form-input" id="crw-rep-name" maxlength="120" placeholder="{{t "z. B. Besucher ohne PDH-Konto"}}"></div>
       </div>
       {{else}}
@@ -479,7 +483,17 @@
     renderInfra();
   }
 
+  // Wer meldet: Person im Token ("self"), Karte ("card"), Auswahl ("pick", nur mit Rückfall-Einstellung)
+  // oder anmelden ("login") – Sicherheitspaket 2, der Server entscheidet (board_security.go).
+  function repMode(){ return (opts && opts.reporter_mode) || 'pick'; }
   function renderReporters(){
+    const mode = repMode();
+    $('crw-rep-pick').hidden = mode !== 'pick';
+    $('crw-rep-card-field').hidden = mode !== 'card';
+    const note = $('crw-rep-note');
+    note.hidden = mode === 'pick' || mode === 'card';
+    note.textContent = mode === 'self' ? F({{t "Du bist angemeldet als %s – der Vorgang wird auf deinen Namen angelegt."}}, opts.self_name || '') : (mode === 'login' ? (opts.place_text || {{t "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl."}}) : '');
+    if(mode !== 'pick') return;
     const q = $('crw-rep-q').value.trim().toLowerCase();
     const list = (opts.people || []).filter(p => !q || p.name.toLowerCase().includes(q));
     $('crw-rep').innerHTML = list.map(p => '<label><input type="radio" name="crw-rep" value="' + escapeHtml(p.id) + '"' + (p.id === st.rep ? ' checked' : '') + '><span>' + escapeHtml(p.name) + '</span></label>').join('')
@@ -488,7 +502,9 @@
 
   function repLabel(){
     const p = (opts.people || []).find(x => x.id === st.rep), other = $('crw-rep-name').value.trim();
-    return (p ? p.name : '–') + (other ? ' · ' + F({{t "gemeldet von %s"}}, other) : '');
+    const mode = repMode();
+    const who = mode === 'self' ? (opts.self_name || '–') : (mode === 'card' ? {{t "per Karte"}} : (p ? p.name : '–'));
+    return who + (other ? ' · ' + F({{t "gemeldet von %s"}}, other) : '');
   }
 
   function renderSum(){
@@ -563,7 +579,9 @@
       if(cur === 1 && $('crw-title-in').value.trim().length < 3) return {{t "Der Titel muss mindestens 3 Zeichen lang sein."}};
       if(cur === 1 && words($('crw-desc').value) <= 3) return {{t "Bitte die Beschreibung in mehr als drei Wörtern – was ist los?"}};
       if(cur === 2 && st.type !== 'task' && !$('crw-infra-id').value) return {{t "Bitte eine Anlage auswählen."}};
-      if(cur === 3 && !st.rep) return {{t "Bitte auswählen, wer meldet."}};
+      if(cur === 3 && repMode() === 'pick' && !st.rep) return {{t "Bitte auswählen, wer meldet."}};
+      if(cur === 3 && repMode() === 'card' && !$('crw-rep-card').value.trim()) return {{t "Bitte die RFID-Karte scannen."}};
+      if(cur === 3 && repMode() === 'login') return opts.place_text || {{t "Bitte anmelden."}};
       return '';
     }
     if(cur === 0 && !st.type) return {{t "Bitte eine Art wählen."}};
@@ -600,7 +618,7 @@
   function reset(type, preset){
     st = {type: type || '', fixedType: !!type, i: 0, who: '', rep: '', due: '', dueTouched: false, preset: preset || {}, photos: [], reason: '', setupMode: 'running'};
     if($('crw-thumbs')) $('crw-thumbs').innerHTML = '';
-    ['crw-title-in', 'crw-desc', 'crw-sym', 'crw-people-q', 'crw-start', 'crw-infra-q', 'crw-rep-q', 'crw-rep-name', 'crw-sstart', 'crw-send', 'crw-sdur'].forEach(id => { if($(id)) $(id).value = ''; });
+    ['crw-title-in', 'crw-desc', 'crw-sym', 'crw-people-q', 'crw-start', 'crw-infra-q', 'crw-rep-q', 'crw-rep-card', 'crw-rep-name', 'crw-sstart', 'crw-send', 'crw-sdur'].forEach(id => { if($(id)) $(id).value = ''; });
     if($('crw-reason')) $('crw-reason').querySelectorAll('button').forEach(b => b.classList.remove('on'));
     if($('crw-resp')){ // neue Meldung: wieder nur Instandhaltung
       $('crw-resp').value = '';
@@ -693,7 +711,8 @@
   async function boardSubmit(again){
     const t = TYPES[st.type];
     const payload = {type: st.type, title: $('crw-title-in').value.trim(), description: $('crw-desc').value.trim(),
-      priority: chipVal('crw-prio'), infrastructure_id: $('crw-infra-id').value, reporter_id: st.rep,
+      priority: chipVal('crw-prio'), infrastructure_id: $('crw-infra-id').value, reporter_id: repMode() === 'pick' ? st.rep : '',
+      rfid_uid: repMode() === 'card' ? $('crw-rep-card').value.trim() : '',
       reporter_name: $('crw-rep-name').value.trim(), due_date: st.type === 'fault' ? '' : $('crw-due').value};
     if(st.type === 'fault') payload.symptoms = $('crw-sym').value.split(',').map(s => s.trim()).filter(Boolean);
     if(st.type === 'maintenance') payload.maintenance_type = chipVal('crw-mtype');

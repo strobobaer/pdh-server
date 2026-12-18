@@ -589,7 +589,9 @@ func TestConstructionFinalPublicBoard(t *testing.T) {
 		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE id = $1::uuid`, tk)
 	})
 	rec := httptest.NewRecorder()
-	h.GlobalDashboardData(rec, httptest.NewRequest("GET", "/global/data", nil))
+	preq := httptest.NewRequest("GET", "/global/data", nil)
+	preq.RemoteAddr = "10.10.20.5:4000" // Firmennetz: nur dort sieht ein Gast überhaupt etwas
+	h.GlobalDashboardData(rec, preq)
 	if rec.Code != 200 {
 		t.Fatalf("HTTP %d: %s", rec.Code, rec.Body.String())
 	}

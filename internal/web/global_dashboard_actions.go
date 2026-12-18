@@ -60,13 +60,21 @@ func (h *Handler) GlobalDashboardAction(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// Recht, Abteilung, Bau-Sperre und Sicht am einzelnen Vorgang (board_security.go)
+	if !h.boardMayAct(r.Context(), actor, in.Type, in.ID, in.Action) {
+		authLog(r, false, "leitstand-aktion", in.Action+" "+in.Type, actor.ID, strings.TrimSpace(actor.FirstName+" "+actor.LastName), "kein recht am vorgang")
+		writeGlobalBoardError(w, http.StatusForbidden, tr(h.requestLang(r), msgBoardNoRight))
+		return
+	}
+
 	var assignedTo *string
 	if in.Action == "accept" {
-		// Zuweisung ist momentan noch fuer jeden aktiven Mitarbeiter offen
-		// (anders als die RFID-Bedienung des Terminals oben) - nur
-		// pruefen, dass es sich um ein existierendes, aktives Konto
-		// handelt.
-		if err := h.globalBoardWorkerActive(r, in.AssignedTo); err != nil {
+		// ohne Auswahl übernimmt die handelnde Person den Vorgang selbst
+		if strings.TrimSpace(in.AssignedTo) == "" {
+			in.AssignedTo = actor.ID
+		}
+		// ein aktives Konto, das den Vorgang selbst sehen darf (gleiche Abteilung wie die Regeln der Art)
+		if err := h.globalBoardWorkerActive(r, in.AssignedTo); err != nil || !h.boardAssigneeOK(r.Context(), in.AssignedTo, in.Type, in.ID) {
 			writeGlobalBoardError(w, http.StatusBadRequest, "Bitte einen aktiven Mitarbeiter auswählen")
 			return
 		}

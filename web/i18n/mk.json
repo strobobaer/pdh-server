@@ -5208,5 +5208,17 @@
  "Mit %s neu anmelden": "Најави се повторно со %s",
  "Neu angemeldet – drücke jetzt „Terminal öffnen“ (gilt 2 Minuten, einmal).": "Повторно најавен – сега притисни „Отвори терминал“ (важи еднаш, 2 минути).",
  "Öffne zuerst das Terminal, dann „Befehl einsetzen“.": "Прво отвори го терминалот, потоа „Вметни команда“.",
- "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Ја прикажува командата во терминалот; „Вметни команда“ ја вметнува без да ја изврши – ти ја проверуваш и сам притискаш Enter."
+ "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Ја прикажува командата во терминалот; „Вметни команда“ ја вметнува без да ја изврши – ти ја проверуваш и сам притискаш Enter.",
+ "Bitte anmelden.": "Најавете се.",
+ "Bitte die RFID-Karte scannen.": "Скенирајте ја RFID-картичката.",
+ "Die Personenauswahl ist ausgeschaltet – bitte RFID-Karte scannen oder anmelden": "Изборот на лице е исклучен – скенирајте RFID-картичка или најавете се",
+ "Du bist angemeldet als %s – der Vorgang wird auf deinen Namen angelegt.": "Најавени сте како %s – ставката ќе се креира на вашето име.",
+ "Im Leitstand wird nicht zugewiesen: Der Vorgang geht an die <b>Broker</b>, die ihn übernehmen oder verteilen.": "На контролната табла не се доделува: записот оди до <b>брокерите</b>, кои го преземаат или распределуваат.",
+ "RFID-Karte zur Bestätigung": "RFID-картичка за потврда",
+ "Karte scannen": "Скенирај картичка",
+ "per Karte": "со картичка",
+ "RFID-Karte gehört keinem aktiven Mitarbeiter": "RFID-картичката не припаѓа на активен вработен",
+ "Am Leitstand ist die Karte nur in freigegebenen Kartennetzen oder an gekoppelten Terminals möglich – bitte anmelden.": "На контролната табла картичката работи само во одобрени мрежи за картички или на спарени терминали – најавете се.",
+ "Die Tafel ist ohne Anmeldung von hier nicht sichtbar – bitte anmelden.": "Таблата не е видлива оттука без најава – најавете се.",
+ "Dafür fehlt das Recht an diesem Vorgang.": "Немате право за оваа ставка."
 }

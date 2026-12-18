@@ -57,6 +57,12 @@ type GlobalDashboardData struct {
 	// des Kartenfeldes steht PlaceText (msgBoardPlace, auth_card.go).
 	Place     bool   `json:"place"`
 	PlaceText string `json:"place_text"`
+	// Guest: ohne Anmeldung – Beschreibung, Zuständige und Ersteller fehlen (board_security.go).
+	Guest bool `json:"guest"`
+	// ReporterMode: wer meldet beim Anlegen? "self" (angemeldet oder Kurzsitzung: die Person im Token),
+	// "card" (Karte scannen), "pick" (Auswahl, nur mit der Rückfall-Einstellung), "login" (anmelden).
+	ReporterMode string `json:"reporter_mode"`
+	SelfName     string `json:"self_name,omitempty"`
 }
 
 func (h *Handler) GlobalDashboardRoutes() chi.Router {
@@ -65,14 +71,15 @@ func (h *Handler) GlobalDashboardRoutes() chi.Router {
 	r.Get("/", h.GlobalDashboard)
 	r.Get("/b/{slug}", h.GlobalDashboardBoard) // bestimmter Leitstand (leitstand_boards.go)
 	r.Get("/data", h.GlobalDashboardData)
-	r.Get("/calendar", h.CalendarBoardFragment) // Baustein „Kalender“ (calendar_board.go)
-	r.Get("/shiftplan", h.ShiftGridBoardWeb)    // Baustein „Schichtplan“ (shift_grid.go)
+	// Lesewege der Tafel ohne Anmeldung nur dort, wo die Tafel für Gäste sichtbar ist (board_security.go)
+	r.With(h.boardGuestGate).Get("/calendar", h.CalendarBoardFragment) // Baustein „Kalender“ (calendar_board.go)
+	r.With(h.boardGuestGate).Get("/shiftplan", h.ShiftGridBoardWeb)    // Baustein „Schichtplan“ (shift_grid.go)
 	r.Post("/actions", h.GlobalDashboardAction)
 	r.Post("/complete-start", h.GlobalDashboardCompleteStart)
 	r.Post("/open", h.GlobalDashboardOpen)
 	r.Post("/create", h.GlobalDashboardCreate)
 	r.Post("/photos/{kind}/{id}", h.GlobalPhotosWeb) // Fotos zum gerade angelegten Vorgang
-	r.Get("/unseen", h.GlobalUnseen)                 // Neu-Markierung fuer Gaeste (30 Minuten, ohne Speicher)
+	r.With(h.boardGuestGate).Get("/unseen", h.GlobalUnseen) // Neu-Markierung fuer Gaeste (30 Minuten, ohne Speicher)
 	r.Get("/feed/{kind}/{id}", h.GlobalFeed)         // Meldungen für Gäste über den Link (feed_guest.go)
 	// erst Herkunft und Grenze je Absender, dann die Einmal-Sperre (die in die Datenbank schreibt)
 	r.With(h.guestWriteGate, h.RequestOnceMiddleware).Post("/feed/{kind}/{id}", h.GlobalFeedAdd)
@@ -370,6 +377,17 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 	if data.GanttItems == nil {
 		data.GanttItems = make([]GanttItem, 0)
 	}
+	// Ohne Anmeldung (Sicherheitspaket 2): nur dort, wo die Tafel für Gäste sichtbar ist (Firmennetz;
+	// von außen nur mit Schalter), und gekürzt – Titel, Anlage, Status, Priorität, keine Namen.
+	guest := h.sessionUser(r) == nil
+	if guest && h.boardGuestMode(r) == "none" {
+		data.GanttItems = data.GanttItems[:0]
+		data.Place, data.PlaceText = true, tr(h.requestLang(r), msgBoardLogin)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(data)
+		return
+	}
+	data.Guest = guest
 
 	rows, err := h.db.Query(ctx, `
 		SELECT item.id, item.ref_type, item.title, item.description, item.status, COALESCE(latest.action, ''), item.priority,
@@ -456,6 +474,9 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		if !boardShows(item.TypeKey, item.ID) {
 			continue
 		}
+		if guest { // Gäste: keine Beschreibung, keine Namen
+			item.Description, item.Assignee, item.Creator = "", "", ""
+		}
 		item.StatusKey = item.Status
 		item.Status = globalStatusLabel(item.Status)
 		item.Type = globalTypeLabel(item.TypeKey)
@@ -492,7 +513,8 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	userRows, err := h.db.Query(ctx, `SELECT id::text, first_name, last_name FROM users WHERE active = true AND is_system_user = false ORDER BY last_name, first_name`)
+	placeOK, _ := h.boardPlaceOK(r)
+	userRows, err := h.db.Query(ctx, `SELECT id::text, first_name, last_name, COALESCE(department, '') FROM users WHERE active = true AND is_system_user = false ORDER BY last_name, first_name`)
 	if err != nil {
 		log.Error().Err(err).Msg("leitstand: /global/data mitarbeiter-abfrage fehlgeschlagen")
 		http.Error(w, "Mitarbeiter konnten nicht geladen werden", http.StatusInternalServerError)
@@ -500,12 +522,19 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 	}
 	defer userRows.Close()
 	for userRows.Next() {
-		var id, firstName, lastName string
-		if err := userRows.Scan(&id, &firstName, &lastName); err != nil {
+		var id, firstName, lastName, dept string
+		if err := userRows.Scan(&id, &firstName, &lastName, &dept); err != nil {
 			http.Error(w, "Mitarbeiter konnten nicht gelesen werden", http.StatusInternalServerError)
 			return
 		}
-		data.Workers = append(data.Workers, UserOption{ID: id, Name: strings.TrimSpace(firstName + " " + lastName)})
+		name := strings.TrimSpace(firstName + " " + lastName)
+		if guest { // Gäste: nur Instandhaltung/IT, gekürzt („Michael S.“), und nur an Orten mit Karte
+			if !placeOK || !isGlobalBoardDepartment(dept) {
+				continue
+			}
+			name = guestShortName(name)
+		}
+		data.Workers = append(data.Workers, UserOption{ID: id, Name: name})
 	}
 	if err := userRows.Err(); err != nil {
 		http.Error(w, "Mitarbeiter konnten nicht gelesen werden", http.StatusInternalServerError)
@@ -513,13 +542,25 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Workers = h.markTeam(ctx, data.Workers) // "Alle Abteilungen anzeigen" am Zuweisen-Feld
 
-	if h.boardPickAllowed(r) {
+	// Wer handelt und wer meldet: die Person im Token (angemeldet, Kurzsitzung), sonst die Karte an einem
+	// erlaubten Ort, die Auswahl nur mit der Rückfall-Einstellung, sonst Hinweis „anmelden“.
+	if self := h.boardSelf(r); self != nil {
+		data.Self = true
+		data.SelfName = strings.TrimSpace(self.FirstName + " " + self.LastName)
+	} else if h.boardPickAllowed(r) {
 		data.Actors = h.boardActors(ctx)
-	} else if ok, why := h.cardPlaceOK(r); !ok {
-		data.Self = h.boardSelf(r) != nil
-		if !data.Self {
-			data.Place, data.PlaceText = true, tr(h.requestLang(r), boardPlaceText(why))
-		}
+	} else if ok, why := h.boardPlaceOK(r); !ok {
+		data.Place, data.PlaceText = true, tr(h.requestLang(r), boardPlaceText(why))
+	}
+	switch u := h.sessionUser(r); {
+	case u != nil && !u.IsSystemUser && u.Active:
+		data.ReporterMode, data.SelfName = "self", strings.TrimSpace(u.FirstName+" "+u.LastName)
+	case h.boardPickAllowed(r):
+		data.ReporterMode = "pick"
+	case placeOK:
+		data.ReporterMode = "card"
+	default:
+		data.ReporterMode = "login"
 	}
 
 	// Anlagen im Bau, die die Person nicht sehen darf, fehlen samt Unteranlagen (Gäste: leere Person)

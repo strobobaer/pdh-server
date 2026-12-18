@@ -5208,5 +5208,17 @@
  "Mit %s neu anmelden": "%s ile yeniden oturum aç",
  "Neu angemeldet – drücke jetzt „Terminal öffnen“ (gilt 2 Minuten, einmal).": "Yeniden oturum açıldı – şimdi “Terminali aç”a bas (bir kez, 2 dakika geçerli).",
  "Öffne zuerst das Terminal, dann „Befehl einsetzen“.": "Önce terminali aç, sonra “Komutu ekle”.",
- "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Komutu terminalde gösterir; “Komutu ekle” onu çalıştırmadan ekler – kontrol eder ve Enter'a kendin basarsın."
+ "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Komutu terminalde gösterir; “Komutu ekle” onu çalıştırmadan ekler – kontrol eder ve Enter'a kendin basarsın.",
+ "Bitte anmelden.": "Lütfen oturum aç.",
+ "Bitte die RFID-Karte scannen.": "Lütfen RFID kartını okut.",
+ "Die Personenauswahl ist ausgeschaltet – bitte RFID-Karte scannen oder anmelden": "Kişi seçimi kapalı – lütfen RFID kartını okut veya oturum aç",
+ "Du bist angemeldet als %s – der Vorgang wird auf deinen Namen angelegt.": "%s olarak oturum açtın – kayıt senin adına oluşturulur.",
+ "Im Leitstand wird nicht zugewiesen: Der Vorgang geht an die <b>Broker</b>, die ihn übernehmen oder verteilen.": "Kontrol panosunda atama yapılmaz: kayıt, üstlenen veya dağıtan <b>brokerlara</b> gider.",
+ "RFID-Karte zur Bestätigung": "Onay için RFID kartı",
+ "Karte scannen": "Kartı okut",
+ "per Karte": "kartla",
+ "RFID-Karte gehört keinem aktiven Mitarbeiter": "RFID kartı etkin bir çalışana ait değil",
+ "Am Leitstand ist die Karte nur in freigegebenen Kartennetzen oder an gekoppelten Terminals möglich – bitte anmelden.": "Kontrol panosunda kart yalnızca onaylı kart ağlarında veya eşleştirilmiş terminallerde çalışır – lütfen oturum aç.",
+ "Die Tafel ist ohne Anmeldung von hier nicht sichtbar – bitte anmelden.": "Pano buradan oturum açmadan görünmez – lütfen oturum aç.",
+ "Dafür fehlt das Recht an diesem Vorgang.": "Bu kayıt için yetkin yok."
 }

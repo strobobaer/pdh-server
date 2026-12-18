@@ -382,6 +382,7 @@ func TestBoardActorDBErrorIsGeneral(t *testing.T) {
 	h := &Handler{users: users.NewService(nil, "test-geheim", 24)}
 	pgErr := &pgconn.PgError{Code: "57P01", Message: "terminating connection due to administrator command"}
 	h.userByIDFn = func(context.Context, string) (*users.User, error) { return nil, pgErr }
+	h.boardPickFn = func(context.Context) bool { return true } // Rückfall: Auswahl ohne Karte, „privat = Kartennetz“
 	r := httptest.NewRequest(http.MethodPost, "/global/action", nil)
 	r.RemoteAddr = "10.20.30.5:5000"
 	_, _, err := h.boardActor(r, "a1b2c3d4-0000-0000-0000-000000000001", "")
