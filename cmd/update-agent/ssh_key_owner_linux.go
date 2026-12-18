@@ -8,8 +8,12 @@ import (
 	"syscall"
 )
 
-// sshNoFollow: öffnet nie über eine Verknüpfung (letzte Pfadkomponente).
+// sshNoFollow: Kennzeichen für open(2). Achtung: os.Root.OpenFile folgt Verknüpfungen in der letzten Komponente
+// trotzdem; deshalb lehnt sshReadAuth Verknüpfungen vorher per Lstat ab und vergleicht danach Gerät/Inode.
 const sshNoFollow = syscall.O_NOFOLLOW
+
+// sshNonBlock: ein untergeschobenes FIFO lässt das Öffnen nie hängen (gehaltene Sperre sshKeyMu).
+const sshNonBlock = syscall.O_NONBLOCK
 
 // sshFileLinks: Zahl der harten Verweise einer Datei.
 func sshFileLinks(fi os.FileInfo) (uint64, bool) {

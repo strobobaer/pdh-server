@@ -20,6 +20,15 @@ Der Browser-Client des Admins braucht einen privaten Schlüssel; deshalb gibt es
 - K6, K9, K11, K13, K14: im Prüfbericht genannt; die Einzelpunkte lagen dieser Nacharbeit nur als Kennungen vor und sind nicht eigens bearbeitet worden (siehe Bericht an den Auftraggeber).
 - Tests: Agent `ssh_key_api2_test.go` (restrict, cert-authority, *-cert-v01, DSA, no-touch-required, Tab/Leerraum, Kommentar mit Kennzeichnung, from=-Option, gekennzeichnete Zeile mit fremden Optionen bleibt, gleichzeitige Änderung 409, harte Verweise, root); Web `ssh_key_test.go` (Terminal-Recht, direct, Cache-Control no-store, Same-Origin/HX-Request/Sec-Fetch-Site, neutrale Texte, Agentenfehler ohne Interna, Zeichen-Kürzen). Der Test für harte Verweise nutzt eine Naht, weil Windows keine Link-Zahl liefert; `O_NOFOLLOW`/Besitzer/Symlink-Fälle laufen nur unter Linux.
 
+## Nachprüfung 2 (W-A, K-A bis K-E)
+- W-A: `.ssh` wird unter Linux über einen echten Verzeichnis-Deskriptor angelegt (`unix.Mkdirat`, `Openat` mit `O_DIRECTORY|O_NOFOLLOW`), `fchown` erst nach der Prüfung am Handle: Art Ordner, Besitzer = dieser Prozess, `Nlink==2`, leer, gleiche Kennung (Gerät/Inode) wie der Eintrag im Heimverzeichnis ohne Verknüpfung (`ssh_key_mkdir_linux.go`). Andere Betriebssysteme: einfacher Weg nur für Entwicklung.
+- K-A: Die Annahme, `O_NOFOLLOW` an `os.Root.OpenFile` schütze, war falsch (os.Root folgt Verknüpfungen in der letzten Komponente) – Kommentare berichtigt. `sshReadAuth` lehnt Verknüpfung/FIFO/Gerät per `Lstat` ab, öffnet dann und vergleicht Gerät/Inode mit dem Handle (`os.SameFile`, sonst 409). `sshWriteFile` vergleicht vor dem Umbenennen Größe, Zeit und Inode; die Datei des eigenen Schreibens wird nie fälschlich als „geändert“ gewertet, weil jede Aktion neu liest.
+- K-B: Öffnen mit `O_NONBLOCK` plus Regulärdatei-Prüfung vorher und am Handle; ein FIFO hängt nie unter der Sperre `sshKeyMu`.
+- K-C: Der Agent meldet bei „schon vorhanden“, ob die Zeile die PDH-Kennzeichnung trägt (`managed`). Ohne Kennzeichnung merkt das PDH den Schlüssel nicht, zeigt keine „Abweichung“ und sagt, dass die Einschränkung auf den Tunnel nicht gesetzt ist.
+- K-E: Im Verbund steht in der Karte „gilt nur für den Server, auf dem er eingetragen wird“ und an beiden Formularen der Hinweis zum erneuten Übernehmen nach einem Rollentausch.
+- K-D: lag mir nur als Kennung vor und ist hier als Grenze vermerkt, nicht eigens umgesetzt.
+- Tests: Linux-Tests (`ssh_key_linux_test.go`, Build-Tag linux): `.ssh` anlegen, untergeschobene Verknüpfung, FIFO, Verknüpfung als authorized_keys; die Agent-Tests liefen komplett in `golang:1.27.4` unter Linux (nicht root, Symlink-Fälle nicht übersprungen). Ein echter Wettlauf zwischen `mkdirat` und Austausch lässt sich nicht deterministisch nachstellen; geprüft ist die Ablehnung einer schon vorhandenen Verknüpfung und der Code-Pfad der Deskriptor-Prüfung.
+
 ## Grenzen
 - Im Verbund gilt der Schlüssel nur auf dem beschriebenen Server (nach Rollentausch erneut übernehmen).
 - Privater Schlüssel ohne Passphrase (Hinweis `ssh-keygen -p`).

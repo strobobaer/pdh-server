@@ -65,7 +65,7 @@ func (f *sshFakeAgent) hook(_ context.Context, method, p string, body any) (int,
 		fp := "SHA256:" + strings.Repeat("Z", 43)
 		for _, k := range f.keys {
 			if k.Fingerprint == fp {
-				return j(200, sshAgentKeyRes{Already: true, Fingerprint: fp, Public: m["public"], Account: "michael"})
+				return j(200, sshAgentKeyRes{Already: true, Managed: k.Managed, Fingerprint: fp, Public: m["public"], Account: "michael"})
 			}
 		}
 		f.keys = append(f.keys, sshAgentKey{Type: "ssh-ed25519", Fingerprint: fp, Managed: true, Comment: "pdh-ssh-key", Public: m["public"]})
@@ -397,5 +397,28 @@ func TestSSHKeyWriteSameOriginAndNoStore(t *testing.T) {
 func TestSSHTruncRunes(t *testing.T) {
 	if got := sshTrunc(strings.Repeat("ä", 50), 40); len([]rune(got)) != 40 || !strings.HasPrefix(got, "ää") {
 		t.Errorf("%q", got)
+	}
+}
+// K-A/K-C: Steht der Schlüssel schon ohne Kennzeichnung in der Datei, wird er nicht als PDH-Schlüssel gemerkt.
+func TestSSHKeyAdoptAlreadyUnmarkedIsNotRemembered(t *testing.T) {
+	h, f, _ := sshKeyTestHandler(t)
+	fp := "SHA256:" + strings.Repeat("Z", 43)
+	f.keys = []sshAgentKey{{Type: "ssh-ed25519", Fingerprint: fp, Managed: false}}
+	out := sshPost(h, h.SSHKeyAdoptWeb, "/admin/server-config/ssh/key/adopt", sshKeyForm(url.Values{"public": {"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFFEMDER x"}}))
+	if !strings.Contains(out, "ohne PDH-Kennzeichnung") || !strings.Contains(out, "Einschränkung auf den Cloudflare-Tunnel ist nicht gesetzt") {
+		t.Errorf("Hinweis fehlt:\n%s", out)
+	}
+	if h.memSettings.m[sshKPFP] != "" || strings.Contains(out, `data-ssh-key-state="ok"`) {
+		t.Errorf("als PDH-Schlüssel gemerkt: %v", h.memSettings.m)
+	}
+}
+
+// K-E: Im Verbund weist die Karte deutlich auf „nur dieser Server“ hin.
+func TestSSHKeyClusterNotice(t *testing.T) {
+	h, _, _ := sshKeyTestHandler(t)
+	sshHAMode(h, "duo", nil)
+	out := card(h)
+	if !strings.Contains(out, "gilt nur für den Server, auf dem er eingetragen wird") || !strings.Contains(out, "Nach einem Rollentausch muss der Schlüssel am anderen Server") {
+		t.Errorf("Verbundhinweis fehlt:\n%s", out)
 	}
 }

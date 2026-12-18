@@ -109,6 +109,7 @@ type sshKeyResult struct {
 	Private     string `json:"private,omitempty"`
 	Backup      string `json:"backup,omitempty"`
 	Restricted  bool   `json:"restricted"`
+	Managed     bool   `json:"managed"` // nur bei „already“: die vorhandene Zeile trägt die PDH-Kennzeichnung
 }
 
 // sshKeyErr: Fehler mit Kennung und Satz für die Anzeige.
@@ -299,25 +300,8 @@ func sshOpenSSH(home *os.Root, acct termAccount, create bool) (sub *os.Root, exi
 		if !create {
 			return nil, false, nil
 		}
-		if err := home.Mkdir(".ssh", 0o700); err != nil {
-			return nil, false, sshFail(503, "Der Ordner .ssh ließ sich nicht anlegen.")
-		}
-		d, err := home.Open(".ssh")
-		if err != nil {
-			_ = home.Remove(".ssh")
-			return nil, false, sshFail(503, "Der Ordner .ssh ließ sich nicht öffnen.")
-		}
-		dfi, serr := d.Stat()
-		var cerr error
-		if serr != nil || !dfi.IsDir() {
-			cerr = sshFail(503, "Der Ordner .ssh ließ sich nicht prüfen.")
-		} else {
-			cerr = sshFchown(d, acct)
-		}
-		_ = d.Close()
-		if cerr != nil {
-			_ = home.Remove(".ssh")
-			return nil, false, cerr
+		if err := sshMkdirOwned(home, acct); err != nil {
+			return nil, false, err
 		}
 	case err != nil:
 		return nil, false, sshFail(503, "Der Ordner .ssh ist nicht lesbar.")
@@ -346,13 +330,26 @@ type sshStamp struct {
 	exists bool
 	size   int64
 	mod    time.Time
+	fi     os.FileInfo // Gerät/Inode (os.SameFile)
 }
 
-// sshReadAuth liest authorized_keys am geöffneten Handle (leer, wenn es die Datei nicht gibt).
+// sshReadAuth liest authorized_keys am geöffneten Handle (leer, wenn es die Datei nicht gibt). os.Root.OpenFile
+// folgt Verknüpfungen in der letzten Komponente, deshalb: Lstat zuerst (Verknüpfung, FIFO, Gerät → ablehnen),
+// dann mit O_NOFOLLOW|O_NONBLOCK öffnen und am Handle gegenprüfen (gleiche Datei wie beim Lstat, normale Datei).
 func sshReadAuth(sub *os.Root, acct termAccount) (data []byte, st sshStamp, err error) {
-	f, err := sub.OpenFile(sshAuthName, os.O_RDONLY|sshNoFollow, 0)
+	lfi, err := sub.Lstat(sshAuthName)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, sshStamp{}, nil
+	}
+	if err != nil {
+		return nil, sshStamp{}, sshFail(503, "authorized_keys ist nicht lesbar.")
+	}
+	if !lfi.Mode().IsRegular() {
+		return nil, sshStamp{}, sshFail(503, "authorized_keys ist eine Verknüpfung oder keine normale Datei. Der Agent ändert sie nicht.")
+	}
+	f, err := sub.OpenFile(sshAuthName, os.O_RDONLY|sshNoFollow|sshNonBlock, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, sshStamp{}, sshFail(409, "authorized_keys hat sich währenddessen geändert. Bitte noch einmal versuchen.")
 	}
 	if err != nil {
 		return nil, sshStamp{}, sshFail(503, "authorized_keys ist nicht lesbar oder eine Verknüpfung. Der Agent ändert sie nicht.")
@@ -361,6 +358,9 @@ func sshReadAuth(sub *os.Root, acct termAccount) (data []byte, st sshStamp, err 
 	fi, err := f.Stat()
 	if err != nil {
 		return nil, sshStamp{}, sshFail(503, "authorized_keys ist nicht lesbar.")
+	}
+	if !os.SameFile(lfi, fi) {
+		return nil, sshStamp{}, sshFail(409, "authorized_keys hat sich währenddessen geändert. Bitte noch einmal versuchen.")
 	}
 	if !fi.Mode().IsRegular() {
 		return nil, sshStamp{}, sshFail(503, "authorized_keys ist eine Verknüpfung oder keine normale Datei. Der Agent ändert sie nicht.")
@@ -378,7 +378,7 @@ func sshReadAuth(sub *os.Root, acct termAccount) (data []byte, st sshStamp, err 
 	if err != nil || len(b) > sshAuthMax {
 		return nil, sshStamp{}, sshFail(503, "authorized_keys ist nicht lesbar.")
 	}
-	return b, sshStamp{exists: true, size: fi.Size(), mod: fi.ModTime()}, nil
+	return b, sshStamp{exists: true, size: fi.Size(), mod: fi.ModTime(), fi: fi}, nil
 }
 
 // sshWriteFile schreibt eine neue Datei mit 0600 atomar (Temporärdatei im geöffneten .ssh, dann Umbenennen).
@@ -413,12 +413,16 @@ func sshWriteFile(sub *os.Root, acct termAccount, name string, data []byte, expe
 		fi, err := sub.Lstat(name)
 		now := sshStamp{}
 		if err == nil {
-			now = sshStamp{exists: true, size: fi.Size(), mod: fi.ModTime()}
+			now = sshStamp{exists: true, size: fi.Size(), mod: fi.ModTime(), fi: fi}
 		} else if !errors.Is(err, os.ErrNotExist) {
 			_ = sub.Remove(tmp)
 			return sshFail(503, "authorized_keys ist nicht lesbar.")
 		}
-		if now.exists != expect.exists || now.size != expect.size || !now.mod.Equal(expect.mod) {
+		same := now.exists == expect.exists && now.size == expect.size && now.mod.Equal(expect.mod)
+		if same && now.fi != nil && expect.fi != nil && !os.SameFile(now.fi, expect.fi) {
+			same = false // ersetzt (zum Beispiel durch ssh-copy-id), auch bei gleicher Größe und Zeit
+		}
+		if !same {
 			_ = sub.Remove(tmp)
 			return sshFail(409, "authorized_keys hat sich währenddessen geändert. Es wurde nichts geschrieben – bitte noch einmal versuchen.")
 		}
@@ -539,7 +543,7 @@ func (a *updateAgent) sshKeyAdd(ctx context.Context, line string, pk ssh.PublicK
 	for _, k := range keys {
 		if k.Fingerprint == res.Fingerprint {
 			res.Already = true
-			res.Restricted = k.Restricted
+			res.Restricted, res.Managed = k.Restricted, k.Managed
 			return res, nil
 		}
 	}

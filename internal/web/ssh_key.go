@@ -63,6 +63,7 @@ type sshAgentKeyRes struct {
 	Private     string `json:"private"`
 	Backup      string `json:"backup"`
 	Restricted  bool   `json:"restricted"`
+	Managed     bool   `json:"managed"`
 }
 
 // sshKeyCall: Anfrage an den Update-Agenten (Tests: sshKeyHook). Ein Übertragungsfehler enthält Adresse und
@@ -148,6 +149,7 @@ type sshKeyRow struct {
 type sshKeyView struct {
 	Admin, CanWrite, CanGenerate bool
 	NeedTerminalRight            bool // darf die Schlüssel sehen, aber nicht ändern (Recht fürs Linux-Terminal fehlt)
+	Cluster                      bool // Verbund: der Schlüssel gilt nur für den Server, auf dem er eingetragen wird
 	PDHKey                       bool // es steht ein vom PDH gekennzeichneter Schlüssel in der Datei
 	State, StateText, StateKind  string // none | ok | deviating | unavailable
 	Account, File                string
@@ -166,6 +168,7 @@ func (h *Handler) sshKeyViewFor(ctx context.Context, v *sshView, st *sshdState) 
 	kv := &sshKeyView{Admin: v.CanAct, StateKind: "info"}
 	kv.CanWrite = v.KeyWrite && !v.Mirror && !h.MaintLocked()
 	kv.NeedTerminalRight = v.CanAct && !v.KeyWrite
+	kv.Cluster = v.Cluster
 	rec := h.sshGet(ctx, sshKPFP)
 	state, err := h.sshKeyState(ctx)
 	switch {
@@ -402,6 +405,12 @@ func (h *Handler) SSHKeyAdoptWeb(w http.ResponseWriter, r *http.Request) {
 	res, err := h.sshKeyPost(ctx, "/v1/ssh/key/adopt", map[string]any{"public": r.FormValue("public"), "label": sshTrunc(strings.TrimSpace(r.FormValue("label")), 40), "direct": r.FormValue("direct") == "on"})
 	if err != nil {
 		h.sshRender(w, r, err.Error(), "error", false)
+		return
+	}
+	if res.Already && !res.Managed {
+		// Die Zeile steht schon ohne PDH-Kennzeichnung (und ohne Einschränkung) in der Datei: nichts geändert, nicht als
+		// PDH-Schlüssel gemerkt – sonst gälte er als „vom PDH“ und ließe sich über die Karte entfernen.
+		h.sshKeyRender(w, r, tr(lang, "Dieser Schlüssel steht schon ohne PDH-Kennzeichnung in der authorized_keys. Es wurde nichts geändert, die Einschränkung auf den Cloudflare-Tunnel ist nicht gesetzt. Soll sie gelten, entferne die Zeile von Hand und übernimm den Schlüssel noch einmal."), "warn", "", res.Restricted)
 		return
 	}
 	notice := tr(lang, "Schlüssel übernommen.")
