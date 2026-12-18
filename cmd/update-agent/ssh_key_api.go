@@ -53,6 +53,9 @@ const (
 	// sshFromOpt: die einzige Option, die der Agent selbst setzt – der Schlüssel gilt nur für Verbindungen, die
 	// von dieser Maschine kommen (cloudflared leitet über 127.0.0.1 oder ::1 an den sshd weiter).
 	sshFromOpt = `from="127.0.0.1,::1"`
+	// Die beiden festen Einschränkungen des Agenten: keine Weiterleitung des SSH-Agenten und von X11 über diesen Schlüssel.
+	sshNoFwdOpts = "no-agent-forwarding,no-X11-forwarding"
+	sshDirScanMax = 1000
 )
 
 // sshKeyMu: alle Zugriffe auf die Datei nacheinander.
@@ -61,7 +64,6 @@ var sshKeyMu sync.Mutex
 // Nähte für Tests (auf Windows gibt es weder Besitzer noch chown).
 var (
 	sshKeyOwner   = sshFileOwner
-	sshKeyLinks   = sshFileLinks
 	sshKeyChown   = true
 	sshKeyStrict  = true // Rechtebits prüfen (auf Windows in Tests aus)
 	sshKeyNow     = time.Now
@@ -199,15 +201,34 @@ func sshKeyParseFile(data []byte) (keys []sshKeyInfo, others int) {
 		if r := []rune(c); len(r) > 80 { // nach Zeichen kürzen, nie mitten in einem Zeichen
 			c = string(r[:80])
 		}
-		own := len(opts) == 0 || len(opts) == 1 && opts[0] == sshFromOpt
+		own, from := sshOwnOptions(opts)
 		keys = append(keys, sshKeyInfo{
 			Type: pk.Type(), Fingerprint: ssh.FingerprintSHA256(pk), Comment: sshPrintable(c),
 			Managed:    own && (comment == sshKeyMarker || strings.HasPrefix(comment, sshKeyMarker+" ")),
-			Restricted: len(opts) == 1 && opts[0] == sshFromOpt,
+			Restricted: from,
 			Public:  strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pk))),
 		})
 	}
 	return keys, others
+}
+
+// sshOwnOptions: bestehen die Optionen nur aus dem, was der Agent selbst setzt (from=Loopback, no-agent-forwarding,
+// no-X11-forwarding – jeweils höchstens einmal)? from: die Loopback-Einschränkung ist gesetzt. Keine Optionen zählen
+// ebenfalls als eigen (Zeilen früherer Stände).
+func sshOwnOptions(opts []string) (own, from bool) {
+	seen := map[string]bool{}
+	for _, o := range opts {
+		switch o {
+		case sshFromOpt, "no-agent-forwarding", "no-X11-forwarding":
+			if seen[o] {
+				return false, false
+			}
+			seen[o] = true
+		default:
+			return false, false
+		}
+	}
+	return true, seen[sshFromOpt]
 }
 
 func sshPrintable(s string) string {
@@ -368,9 +389,6 @@ func sshReadAuth(sub *os.Root, acct termAccount) (data []byte, st sshStamp, err 
 	if !sshOwned(fi, acct.UID) {
 		return nil, sshStamp{}, sshFail(503, "authorized_keys gehört nicht dem Benutzer %s. Der Agent ändert sie nicht.", acct.Name)
 	}
-	if n, ok := sshKeyLinks(fi); ok && n != 1 {
-		return nil, sshStamp{}, sshFail(503, "authorized_keys hat mehrere harte Verweise. Der Agent ändert sie nicht.")
-	}
 	if fi.Size() > sshAuthMax {
 		return nil, sshStamp{}, sshFail(503, "authorized_keys ist größer als %d KiB. Der Agent ändert sie nicht.", sshAuthMax>>10)
 	}
@@ -453,8 +471,11 @@ func sshBackup(sub *os.Root, acct termAccount, old []byte) (string, error) {
 		return "", err
 	}
 	if d, err := sub.Open("."); err == nil {
-		ents, _ := d.ReadDir(-1)
+		ents, _ := d.ReadDir(sshDirScanMax + 1)
 		_ = d.Close()
+		if len(ents) > sshDirScanMax {
+			return name, nil // ungewöhnlich großer Ordner: nicht aufräumen, nichts weiter lesen
+		}
 		var baks []string
 		for _, e := range ents {
 			if strings.HasPrefix(e.Name(), sshBakPrefix) && e.Type().IsRegular() {
@@ -554,9 +575,9 @@ func (a *updateAgent) sshKeyAdd(ctx context.Context, line string, pk ssh.PublicK
 		}
 		res.Backup = bak
 	}
-	written := line
+	written := sshNoFwdOpts + " " + line
 	if !direct {
-		written = sshFromOpt + " " + line
+		written = sshFromOpt + "," + sshNoFwdOpts + " " + line
 	}
 	out := append([]byte(nil), data...)
 	if len(out) > 0 && out[len(out)-1] != '\n' {

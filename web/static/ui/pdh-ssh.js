@@ -150,6 +150,15 @@
       setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
       var card = dl.closest('[data-ssh-card]');
       say('ok', card ? card.getAttribute('data-ssh-downloaded') : '');
+      // nach dem ersten Download nicht mehr sichtbar (der Text bleibt bis zum Ausblenden/Ablauf nur im Speicher)
+      pre.hidden = true; pre.style.display = 'none';
+      return;
+    }
+    var sh = t.closest('[data-ssh-show]');
+    if (sh) {
+      e.preventDefault();
+      var b2 = sh.closest('[data-ssh-priv-box]'), p2 = b2 && b2.querySelector('[data-ssh-priv]');
+      if (p2) { p2.hidden = !p2.hidden; p2.style.display = p2.hidden ? 'none' : ''; }
       return;
     }
     if (t.closest('[data-ssh-forget]')) {

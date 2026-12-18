@@ -61,12 +61,13 @@
   <div class="ssh-sec" data-ssh-key data-ssh-key-state="{{.State}}">
     <p class="ssh-h"><i class="ti ti-key" aria-hidden="true"></i> {{t "Schlüssel für den SSH-Zugang"}}</p>
     <p class="ssh-note ssh-l-{{.StateKind}}"><i class="ti {{if eq .StateKind "ok"}}ti-circle-check{{else if eq .StateKind "err"}}ti-alert-circle{{else if eq .StateKind "warn"}}ti-alert-triangle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
-    {{if .Cluster}}<p class="ssh-note ssh-l-warn"><i class="ti ti-server" aria-hidden="true"></i> <span>{{t "Verbund: Dieser Schlüssel gilt nur für den Server, auf dem er eingetragen wird – nicht für den anderen Server des Verbunds."}}</span></p>{{end}}
+    {{if .Cluster}}<p class="ssh-note ssh-l-warn"><i class="ti ti-server" aria-hidden="true"></i> <span>{{t "Verbund: Dieser Schlüssel gilt nur für den Server, auf dem er eingetragen wird – nicht für den anderen Server des Verbunds."}} {{t "Entfernen wirkt nur auf diesem Server. Nach einem Rollentausch am anderen Server den Schlüssel ebenfalls entfernen. Ein abhandengekommener Schlüssel gilt dort weiter, bis er entfernt ist."}}</span></p>{{end}}
+    {{if .MirrorWarn}}<p class="ssh-note ssh-l-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Am Spiegel lässt sich nichts ändern. Ein Schlüssel, der hier steht, gilt weiter – Rollen tauschen oder am Server direkt in ~/.ssh/authorized_keys löschen."}}</span></p>{{end}}
     {{range .Warns}}<p class="ssh-note ssh-l-{{.Kind}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}
     {{if .Private}}
     <div class="ssh-priv" hx-history="false" data-ssh-priv-box data-ssh-priv-name="{{.PrivateName}}">
       <p class="ssh-note ssh-l-err"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span><strong>{{t "Privater Schlüssel – er wird nur jetzt angezeigt."}}</strong> {{t "Das PDH speichert ihn nirgends und kann ihn nicht noch einmal zeigen. Lade ihn jetzt herunter, lege ihn auf deinem Rechner ab (nur für dich lesbar) und gib ihn nie weiter. Geht er verloren, entferne den Schlüssel und erzeuge einen neuen. Er hat keine Passphrase; setze eine mit ssh-keygen -p."}}</span></p>
-      <div class="ssh-cmd"><pre data-ssh-cmd data-ssh-priv>{{.Private}}</pre><button class="btn btn-small" type="button" data-ssh-download data-ssh-id="download-priv"><i class="ti ti-download" aria-hidden="true"></i> {{t "Herunterladen"}}</button></div>
+      <div class="ssh-cmd"><pre data-ssh-cmd data-ssh-priv hidden style="display:none">{{.Private}}</pre><button class="btn btn-small" type="button" data-ssh-show data-ssh-id="show-priv"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Anzeigen"}}</button><button class="btn btn-small" type="button" data-ssh-download data-ssh-id="download-priv"><i class="ti ti-download" aria-hidden="true"></i> {{t "Herunterladen"}}</button></div>
       <p class="ssh-h" style="margin-top:var(--sp-2)">{{t "So benutzt du ihn"}}</p>
       <div class="ssh-cmd"><pre data-ssh-cmd>{{.PrivateCmd}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-privcmd"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
       <div class="ssh-top"><button class="btn" type="button" data-ssh-forget data-ssh-id="forget-priv"><i class="ti ti-eye-off" aria-hidden="true"></i> {{t "Ich habe ihn gesichert – ausblenden"}}</button></div>
@@ -104,7 +105,7 @@
         <label><span>{{t "Beschriftung (freiwillig)"}}</span><input class="form-input" type="text" name="label" maxlength="40" autocomplete="off" spellcheck="false" placeholder="{{t "z. B. Laptop Büro"}}"></label>
         <label><span>{{t "Dein Kennwort"}}</span><input class="form-input" type="password" name="password" autocomplete="current-password"></label>
       </div>
-      <label class="ssh-chk"><input type="checkbox" name="direct" value="on"><span>{{t "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur über den Cloudflare-Tunnel)."}}</span></label>
+      <label class="ssh-chk"><input type="checkbox" name="direct" value="on"><span>{{t "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur für Verbindungen vom Server selbst, also auch für den Cloudflare-Tunnel)."}}</span></label>
       {{if .Cluster}}<p class="ssh-note ssh-l-warn"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Nach einem Rollentausch muss der Schlüssel am anderen Server noch einmal übernommen werden."}}</span></p>{{end}}
       <div class="ssh-top"><button class="btn btn-primary" type="submit" data-ssh-id="key-generate"><i class="ti ti-key" aria-hidden="true"></i> {{t "Schlüssel erzeugen und übernehmen"}}</button></div>
     </form>
@@ -117,7 +118,7 @@
         <label><span>{{t "Beschriftung (freiwillig)"}}</span><input class="form-input" type="text" name="label" maxlength="40" autocomplete="off" spellcheck="false"></label>
         <label><span>{{t "Dein Kennwort"}}</span><input class="form-input" type="password" name="password" autocomplete="current-password"></label>
       </div>
-      <label class="ssh-chk"><input type="checkbox" name="direct" value="on"><span>{{t "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur über den Cloudflare-Tunnel)."}}</span></label>
+      <label class="ssh-chk"><input type="checkbox" name="direct" value="on"><span>{{t "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur für Verbindungen vom Server selbst, also auch für den Cloudflare-Tunnel)."}}</span></label>
       {{if .Cluster}}<p class="ssh-note ssh-l-warn"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Nach einem Rollentausch muss der Schlüssel am anderen Server noch einmal übernommen werden."}}</span></p>{{end}}
       <div class="ssh-top"><button class="btn" type="submit" data-ssh-id="key-adopt"><i class="ti ti-key" aria-hidden="true"></i> {{t "Schlüssel übernehmen"}}</button></div>
     </form>

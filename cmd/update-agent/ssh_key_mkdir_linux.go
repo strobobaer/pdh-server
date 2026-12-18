@@ -13,7 +13,7 @@ import (
 // sshMkdirOwned legt .ssh im Heimverzeichnis mit 0700 an und übergibt es dem Benutzer – über einen echten
 // Verzeichnis-Deskriptor (mkdirat/openat mit O_NOFOLLOW), nicht über die Pfadauflösung von os.Root, die in der
 // letzten Komponente Verknüpfungen folgt. Vor dem fchown wird am Handle geprüft, dass es genau der eben angelegte,
-// leere Ordner ist (Besitzer = dieser Prozess, nur „.“ und „..“ als Verweise, keine Einträge, gleiche Kennung wie
+// leere Ordner ist (Besitzer = dieser Prozess, keine Einträge – die Zahl der Verweise wird wegen btrfs nicht geprüft –, gleiche Kennung wie
 // der Eintrag im Heimverzeichnis ohne Verknüpfung). Ein untergeschobener fremder Ordner wird nie übergeben.
 func sshMkdirOwned(home *os.Root, acct termAccount) error {
 	hf, err := home.Open(".")
@@ -34,7 +34,7 @@ func sshMkdirOwned(home *os.Root, acct termAccount) error {
 	d := os.NewFile(uintptr(nfd), ".ssh")
 	defer d.Close()
 	var st, ls unix.Stat_t
-	if err := unix.Fstat(nfd, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || int(st.Uid) != os.Geteuid() || st.Nlink != 2 {
+	if err := unix.Fstat(nfd, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || int(st.Uid) != os.Geteuid() {
 		undo()
 		return sshFail(503, "Der Ordner .ssh ist nicht der eben angelegte. Der Agent übergibt ihn nicht.")
 	}

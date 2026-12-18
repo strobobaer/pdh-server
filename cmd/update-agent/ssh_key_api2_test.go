@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,7 +73,10 @@ func TestSSHKeyAdoptSetsFromOption(t *testing.T) {
 	got := readAuth(t, home)
 	var restricted, open int
 	for _, ln := range strings.Split(strings.TrimSpace(got), "\n") {
-		if strings.HasPrefix(ln, sshFromOpt+" ") {
+		if !strings.Contains(ln, "no-agent-forwarding,no-X11-forwarding ") {
+			t.Errorf("ohne Weiterleitungs-Sperren: %q", ln)
+		}
+		if strings.HasPrefix(ln, sshFromOpt+","+sshNoFwdOpts+" ") {
 			restricted++
 			if !strings.Contains(ln, strings.Fields(k1)[1]) {
 				t.Errorf("from= an der falschen Zeile: %q", ln)
@@ -167,25 +172,6 @@ func TestSSHKeyWriteDetectsConcurrentChange(t *testing.T) {
 	}
 }
 
-// Mehrere harte Verweise auf authorized_keys: der Agent fasst die Datei nicht an.
-func TestSSHKeyRefusesHardlinkedFile(t *testing.T) {
-	a, home, srv := sshKeyEnv(t)
-	o := sshKeyLinks
-	sshKeyLinks = func(os.FileInfo) (uint64, bool) { return 2, true }
-	t.Cleanup(func() { sshKeyLinks = o })
-	_ = os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
-	if err := os.WriteFile(filepath.Join(home, ".ssh", "authorized_keys"), []byte("# x\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	c, out := sshKeyCall(t, a, srv, "POST", "/v1/ssh/key/adopt", map[string]any{"public": edPub(t)})
-	if c == 200 {
-		t.Fatalf("angenommen: %v", out)
-	}
-	if readAuth(t, home) != "# x\n" {
-		t.Error("Datei verändert")
-	}
-}
-
 // Läuft der Dienst als root, legt der Agent nichts an.
 func TestSSHKeyRefusesRootAccount(t *testing.T) {
 	a, home, srv := sshKeyEnv(t)
@@ -213,5 +199,23 @@ func TestSSHKeyNowSeamStillUsed(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".ssh", sshBakPrefix+"20261218-100000")); err != nil {
 		t.Errorf("Sicherung fehlt: %v", err)
+	}
+}
+
+// K7: Das Protokoll des Agenten enthält den privaten Teil nie (auch nicht Teile des PEM-Textes).
+func TestSSHKeyAgentLogNeverHasPrivatePart(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	a, _, srv := sshKeyEnv(t)
+	_, res := sshKeyCall(t, a, srv, "POST", "/v1/ssh/key/generate", map[string]any{"label": "x"})
+	priv, _ := res["private"].(string)
+	if !strings.Contains(priv, "PRIVATE KEY") {
+		t.Fatalf("kein privater Schlüssel in der Antwort: %v", res)
+	}
+	body := strings.Join(strings.Split(strings.TrimSpace(priv), "\n")[1:3], "")
+	out := buf.String()
+	if strings.Contains(out, "PRIVATE KEY") || strings.Contains(out, body[:40]) {
+		t.Errorf("privater Teil im Protokoll:\n%s", out)
 	}
 }

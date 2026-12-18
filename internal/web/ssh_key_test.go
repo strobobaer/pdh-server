@@ -1,9 +1,11 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -420,5 +422,36 @@ func TestSSHKeyClusterNotice(t *testing.T) {
 	out := card(h)
 	if !strings.Contains(out, "gilt nur für den Server, auf dem er eingetragen wird") || !strings.Contains(out, "Nach einem Rollentausch muss der Schlüssel am anderen Server") {
 		t.Errorf("Verbundhinweis fehlt:\n%s", out)
+	}
+}
+func TestSSHKeyMirrorWarnsAboutManagedKey(t *testing.T) {
+	h, f, _ := sshKeyTestHandler(t)
+	sshPost(h, h.SSHKeyGenerateWeb, "/admin/server-config/ssh/key/generate", sshKeyForm(nil))
+	h.SetMirror(MirrorInfo{On: true})
+	before := f.posts()
+	out := card(h)
+	if !strings.Contains(out, "Rollen tauschen oder am Server direkt in ~/.ssh/authorized_keys löschen") {
+		t.Errorf("Hinweis am Spiegel fehlt:\n%s", out)
+	}
+	if f.posts() != before || strings.Contains(out, "key/remove") {
+		t.Errorf("am Spiegel wird ein Schreibweg angeboten oder benutzt: %v", f.calls)
+	}
+	h.SetMirror(MirrorInfo{})
+	if out = card(h); strings.Contains(out, "Rollen tauschen oder am Server direkt") {
+		t.Errorf("Spiegelhinweis ohne Spiegel:\n%s", out)
+	}
+}
+
+func TestSSHKeyWebLogNeverHasPrivatePart(t *testing.T) {
+	var buf bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(old)
+	h, f, _ := sshKeyTestHandler(t)
+	sshPost(h, h.SSHKeyGenerateWeb, "/admin/server-config/ssh/key/generate", sshKeyForm(url.Values{"label": {"admin"}}))
+	f.netErr = "verbindung abgelehnt"
+	sshPost(h, h.SSHKeyAdoptWeb, "/admin/server-config/ssh/key/adopt", sshKeyForm(url.Values{"public": {testPub}}))
+	if s := buf.String(); strings.Contains(s, "GEHEIMERPRIVATERTEIL") || strings.Contains(s, "PRIVATE KEY") {
+		t.Errorf("privater Teil im Protokoll:\n%s", s)
 	}
 }

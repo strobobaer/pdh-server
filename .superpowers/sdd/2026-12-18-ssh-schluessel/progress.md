@@ -39,3 +39,14 @@ Der Browser-Client des Admins braucht einen privaten Schlüssel; deshalb gibt es
 
 ## Tests
 `go vet ./...` sauber; `go test ./internal/web` (Help, Changelog, I18n, UI-Wächter, SSH, Gate) grün; `go test ./cmd/update-agent -run SSH` grün. Der volle Agent-Lauf scheitert unter Windows an Shell-Skripttests (nur in Git Bash lauffähig, Bestand).
+
+## Nachprüfung 3 (Opus: Freigabe mit Auflage W1)
+
+- W1: Karte und Handbuch nennen wörtlich „Entfernen wirkt nur auf diesem Server …“ (Verbund); am Spiegel zusätzlich Warnung „Rollen tauschen oder am Server direkt in ~/.ssh/authorized_keys löschen“ (`MirrorWarn`, nur bei PDH-Schlüssel und Recht); kein neuer Schreibweg am Spiegel; Test `TestSSHKeyMirrorWarnsAboutManagedKey`.
+- K1: Texte ehrlich – `from=` bindet an Loopback (jeder Prozess auf dem Server), nicht nur Cloudflare; Karte, Haken, Handbuch, Änderungsprotokoll, Übersetzungen (en/mk/ro/tr, nicht von Muttersprachlern geprüft).
+- K2: Agent setzt immer `no-agent-forwarding,no-X11-forwarding`; eigene Zeilen = Marker plus nur diese Optionen.
+- K3: Privater Schlüssel versteckt (`hidden`) bis „Anzeigen“; nach Download wieder verborgen.
+- K4: Nlink-Prüfungen entfernt (btrfs); Verzeichnis: Besitzer = euid, leer, Inode-Vergleich.
+- K5: `sshBackup` liest höchstens 1000 Einträge.
+- K6: Handbuch-Satz zu Anzeigen/Verbergen und Optionen ergänzt.
+- K7: Tests `TestSSHKeyAgentLogNeverHasPrivatePart` (Agent), `TestSSHKeyWebLogNeverHasPrivatePart` (Web).

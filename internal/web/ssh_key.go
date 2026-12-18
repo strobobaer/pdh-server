@@ -149,6 +149,7 @@ type sshKeyRow struct {
 type sshKeyView struct {
 	Admin, CanWrite, CanGenerate bool
 	NeedTerminalRight            bool // darf die Schlüssel sehen, aber nicht ändern (Recht fürs Linux-Terminal fehlt)
+	MirrorWarn                   bool // Spiegel mit PDH-Schlüssel: nichts änderbar, Hinweis zum Entfernen
 	Cluster                      bool // Verbund: der Schlüssel gilt nur für den Server, auf dem er eingetragen wird
 	PDHKey                       bool // es steht ein vom PDH gekennzeichneter Schlüssel in der Datei
 	State, StateText, StateKind  string // none | ok | deviating | unavailable
@@ -201,6 +202,7 @@ func (h *Handler) sshKeyViewFor(ctx context.Context, v *sshView, st *sshdState) 
 		kv.Managed = append(kv.Managed, sshKeyRow{Type: k.Type, Fingerprint: k.Fingerprint, Comment: k.Comment, Current: cur, Restricted: k.Restricted})
 	}
 	kv.PDHKey = len(kv.Managed) > 0
+	kv.MirrorWarn = v.Mirror && v.CanAct && kv.PDHKey
 	kv.CanGenerate = len(kv.Managed) == 0
 	switch {
 	case recPresent && otherManaged == 0:
@@ -238,9 +240,9 @@ func (h *Handler) sshKeyViewFor(ctx context.Context, v *sshView, st *sshdState) 
 				restricted = restricted && m.Restricted
 			}
 			if restricted {
-				kv.Warns = append(kv.Warns, sshLine{"info", "ti-info-circle", tr(lang, "Der Schlüssel gilt nur für Verbindungen über den Cloudflare-Tunnel (from=\"127.0.0.1,::1\"). Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.")})
+				kv.Warns = append(kv.Warns, sshLine{"info", "ti-info-circle", tr(lang, "Der Schlüssel gilt nur für Verbindungen, die vom Server selbst kommen (Loopback 127.0.0.1 und ::1, so kommt der Cloudflare-Tunnel an) – das gilt allerdings für jeden Prozess auf diesem Server. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.")})
 			} else {
-				kv.Warns = append(kv.Warns, sshLine{"warn", "ti-alert-triangle", tr(lang, "Der Schlüssel gilt auch für direkte Verbindungen im Firmennetz, nicht nur über den Cloudflare-Tunnel. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.")})
+				kv.Warns = append(kv.Warns, sshLine{"warn", "ti-alert-triangle", tr(lang, "Der Schlüssel gilt auch für direkte Verbindungen im Firmennetz, nicht nur vom Server selbst. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.")})
 			}
 		}
 		if recPresent {
