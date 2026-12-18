@@ -1,4 +1,6 @@
-# PDH-Netz: Geräteidentität mit Zertifikat und rollierendem Fingerabdruck (Entwurf)
+# Pipinet (eigenes PDH-Netz): Geräteidentität mit Zertifikat und rollierendem Fingerabdruck (Entwurf)
+
+Name des Netzes (Anwender 18.12.2026): **Pipinet**. Bestätigt am 18.12.2026: Variante Identität, Pfad `/screensaver`, übrige Vorschläge.
 
 Stand 18.12.2026, Wunsch des Anwenders: „eine eigene Art Tailnet … ein eigenes virtuelles Netzwerk der Server
 und Clienten, Terminals, externe Datenlieferanten, mit Zertifikatabsicherung und Fingerabdruck, am besten
@@ -29,7 +31,7 @@ Der Mehrwert, den der Anwender beschreibt – **wer ist das Gerät, ist es vertr
 lässt sich **ohne** neues Netz erreichen:
 
 1. **Name:** je Gerät eine unveränderliche Kennung (UUIDv7) und ein lesbarer, stabiler Name
-   (`<art>-<name>.pdh`, z. B. `schoner-buero1.pdh`), nie wiederverwendet.
+   (`<art>-<name>.pipinet`, z. B. `schoner-buero1.pipinet`), nie wiederverwendet.
 2. **Zertifikat:** die PDH-CA stellt je Gerät ein Zertifikat mit kurzer Laufzeit aus (Vorschlag 90 Tage); Name und
    Kennung stehen im Zertifikat (SAN), das Zertifikat gilt nur für die Geräteart (Schlüsselverwendung/Scope).
 3. **Anfrage-Signatur statt reinem mTLS:** Cloudflare beendet TLS, deshalb kommt ein Client-Zertifikat dort nicht
@@ -78,7 +80,7 @@ lässt sich **ohne** neues Netz erreichen:
    Overlay-Netzes? (Ein echtes Overlay bliebe als Ausbau mit Headscale möglich.)
 2. **Erreichbarkeit:** zuerst Pfad `/screensaver` (Empfehlung), Unterdomäne später?
 3. **Laufzeit:** Zertifikat 90 Tage, Erneuerung ab 30 Tage davor, Überlappung 7 Tage – passt?
-4. **Namensschema:** `<art>-<name>.pdh` und Kennung unveränderlich – oder eigene Domain für die Namen?
+4. **Namensschema:** `<art>-<name>.pipinet` und Kennung unveränderlich – oder eigene Domain für die Namen?
 5. **Reihenfolge:** ID-1 und ID-2 (Schoner-PC, löst den aktuellen Fall) zuerst, dann Terminals/App, dann
    Datenlieferanten?
 6. **Externe Lieferanten:** Sollen sie ein Zertifikat vom PDH bekommen (Empfehlung) oder weiter Schlüssel/Token?
