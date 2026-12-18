@@ -10,7 +10,7 @@ import (
 
 // Die abgelösten Protokoll-Rechte werden im Quelltext nirgends mehr geprüft.
 func TestNoRetiredPermChecks(t *testing.T) {
-	re := regexp.MustCompile(`"protocols\.(view|create|release|send|admin)"`)
+	re := regexp.MustCompile(`"protocols\.(view|create|release|send|admin)|labels\.design"`)
 	files, _ := filepath.Glob("*.go")
 	for _, f := range files {
 		if f == "forms_rights.go" || f == "forms_rights_test.go" || strings.HasSuffix(f, "_test.go") {

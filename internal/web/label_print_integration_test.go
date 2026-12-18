@@ -25,7 +25,7 @@ func TestLabelTemplatePrint(t *testing.T) {
 	printer := e.id(`INSERT INTO printers (name, kind, config, enabled) VALUES ('Dymo LP'||$1::text, 'dymo', '{"printer_name":"X"}', TRUE) RETURNING id::text`, e.sfx)
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM label_templates WHERE name LIKE '%' || $1`, e.sfx)
+		cleanLabelTemplates(e.pool, e.sfx)
 		_, _ = e.pool.Exec(bg, `DELETE FROM printers WHERE id = $1::uuid`, printer)
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, part)
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
@@ -79,6 +79,12 @@ func TestLabelTemplatePrint(t *testing.T) {
 	dymo := do(h.PartLabelsPrintWeb, "POST", "/inventory/labels/print", sel("tpl", id, "size", "", "printer", printer))
 	if dymo.Code != http.StatusOK || !strings.Contains(dymo.Body.String(), "EIGENE-"+e.sfx) {
 		t.Errorf("Dymo mit Vorlage: %d %s", dymo.Code, dymo.Body)
+	}
+	// der Druck ist als Verwendung der Vorlage vermerkt (ein Etikett, ein Satz je Druckauftrag)
+	var uses, labels int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*), coalesce(sum(count), 0) FROM document_uses WHERE document_id = $1::uuid AND output = 'dymo'`, id).Scan(&uses, &labels))
+	if uses != 1 || labels != 1 {
+		t.Errorf("Verwendungsvermerk: %d Sätze, %d Etiketten statt 1 und 1", uses, labels)
 	}
 	// Standard der Art gilt ohne Auswahl, „mitgeliefert“ schaltet ihn ab
 	e.must(h.setLabelDefault(e.ctx, id, true))

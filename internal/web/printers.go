@@ -656,6 +656,7 @@ func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items 
 			}
 		}
 		_, _ = h.db.Exec(ctx, `UPDATE printers SET last_print_at = NOW() WHERE id::text = $1`, p.ID)
+		h.recordLabelJobUses(ctx, job, items, copies, "dymo", getUser(r).ID)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "dymo": true, "printer_name": p.Config["printer_name"],
 			"service_port": parsePort(p.Config["service_port"], "41951"), "labels": labels})
 		return
@@ -666,5 +667,10 @@ func (h *Handler) printLabelItems(w http.ResponseWriter, r *http.Request, items 
 	}
 	_, _ = h.db.Exec(ctx, `UPDATE printers SET last_print_at = NOW() WHERE id::text = $1`, p.ID)
 	n := len(items) * copies
+	out := "pdf"
+	if p.Kind == "zebra" {
+		out = "zpl"
+	}
+	h.recordLabelJobUses(ctx, job, items, copies, out, getUser(r).ID)
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": fmt.Sprintf("%d Etikett(en) an „%s“ gesendet", n, p.Name)})
 }

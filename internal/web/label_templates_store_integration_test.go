@@ -4,7 +4,6 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -15,7 +14,7 @@ func TestLabelTemplateStore(t *testing.T) {
 	h := &Handler{db: e.pool}
 	name := func(n string) string { return n + " " + e.sfx }
 	t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM label_templates WHERE name LIKE '%' || $1`, e.sfx)
+		cleanLabelTemplates(e.pool, e.sfx)
 	})
 	s := labelSizeByKey("89x36")
 
@@ -72,7 +71,7 @@ func TestLabelTemplateStore(t *testing.T) {
 	e.must(h.setLabelDefault(e.ctx, b, false))
 
 	// Vorgabe je Größe entfällt mit der Größe und auf Wunsch
-	e.exec(`UPDATE label_templates SET size_default = TRUE WHERE id = $1::uuid`, a)
+	e.exec(`UPDATE documents SET size_default = TRUE WHERE id = $1::uuid`, a)
 	ta, err := h.getLabelTemplate(e.ctx, a)
 	e.must(err)
 	e.must(second(h.saveLabelTemplate(e.ctx, a, ta.Name, s, ta.Elements, "", "")))

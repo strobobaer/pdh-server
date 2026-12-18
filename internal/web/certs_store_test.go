@@ -15,18 +15,18 @@ func TestCertKeyRoundTrip(t *testing.T) {
 	other[0] = 1
 	pem := []byte("-----BEGIN EC PRIVATE KEY-----\ngeheim\n-----END EC PRIVATE KEY-----\n")
 
-	enc, err := certSealKey(key, pem)
+	enc, err := certSealKey(legacyKeyOnly(key), pem)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(enc, "geheim") {
 		t.Fatal("Schlüssel liegt im Klartext vor")
 	}
-	got, err := certOpenKey(key, enc)
+	got, err := certOpenKey(legacyKeyOnly(key), enc)
 	if err != nil || string(got) != string(pem) {
 		t.Fatalf("Rundlauf: %q, %v", got, err)
 	}
-	if _, err := certOpenKey(other, enc); err == nil {
+	if _, err := certOpenKey(legacyKeyOnly(other), enc); err == nil {
 		t.Fatal("anderer Schlüssel hätte scheitern müssen")
 	}
 }
@@ -58,19 +58,19 @@ func TestCertAccountKeyFrom(t *testing.T) {
 	failRead := func() (string, bool, error) { return "", false, errors.New("verbindung weg") }
 	ins := func(string) error { writes++; return nil }
 
-	if _, err := certAccountKeyFrom(key, failRead, ins); err == nil || writes != 0 {
+	if _, err := certAccountKeyFrom(legacyKeyOnly(key), failRead, ins); err == nil || writes != 0 {
 		t.Fatalf("Lesefehler: err=%v writes=%d", err, writes)
 	}
 
-	enc, _ := certSealKey(key, []byte("vorhanden"))
-	got, err := certAccountKeyFrom(key, func() (string, bool, error) { return enc, true, nil }, ins)
+	enc, _ := certSealKey(legacyKeyOnly(key), []byte("vorhanden"))
+	got, err := certAccountKeyFrom(legacyKeyOnly(key), func() (string, bool, error) { return enc, true, nil }, ins)
 	if err != nil || string(got) != "vorhanden" || writes != 0 {
 		t.Fatalf("vorhanden: %q %v writes=%d", got, err, writes)
 	}
 
 	other := make([]byte, 32)
 	other[0] = 9
-	if _, err := certAccountKeyFrom(other, func() (string, bool, error) { return enc, true, nil }, ins); err == nil || writes != 0 {
+	if _, err := certAccountKeyFrom(legacyKeyOnly(other), func() (string, bool, error) { return enc, true, nil }, ins); err == nil || writes != 0 {
 		t.Fatalf("unlesbar: err=%v writes=%d", err, writes)
 	}
 
@@ -83,11 +83,11 @@ func TestCertAccountKeyFrom(t *testing.T) {
 		}
 		return nil
 	}
-	a, err := certAccountKeyFrom(key, read, insert)
+	a, err := certAccountKeyFrom(legacyKeyOnly(key), read, insert)
 	if err != nil || len(a) == 0 || writes != 1 {
 		t.Fatalf("anlegen: %v writes=%d", err, writes)
 	}
-	b, err := certAccountKeyFrom(key, read, insert)
+	b, err := certAccountKeyFrom(legacyKeyOnly(key), read, insert)
 	if err != nil || string(a) != string(b) || writes != 1 {
 		t.Fatalf("zweiter Aufruf: %v writes=%d", err, writes)
 	}

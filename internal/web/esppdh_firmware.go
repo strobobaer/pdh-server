@@ -147,7 +147,7 @@ func (h *Handler) esppdhStoreFirmware(devID, bid string, factory, ota []byte) er
 		kind string
 		data []byte
 	}{{esppdhFactory, factory}, {esppdhOTA, ota}} {
-		enc, err := esppdhSealFirmware(h.esppdhKey(), bid, f.kind, f.data)
+		enc, err := esppdhSealFirmware(h.esppdhKey().legacy, bid, f.kind, f.data)
 		if err != nil {
 			return err
 		}
@@ -204,7 +204,7 @@ func (h *Handler) esppdhReadFirmware(buildID, kind string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return esppdhOpenFirmware(h.esppdhKey(), buildID, kind, raw)
+	return esppdhOpenFirmware(h.esppdhKey().legacy, buildID, kind, raw)
 }
 
 // esppdhForgetDevice: das Gerät ist gelöscht – ein laufender Bau wird abgebrochen, die Firmware

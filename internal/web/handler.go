@@ -65,7 +65,8 @@ type BaseData struct {
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
 	devicesAdmin  bool                   // devices.admin überall (Menü Geräteidentitäten; die Seite verlangt es ebenso)
-	labelDesign   bool                  // labels.design überall (Menü
+	slidesAll     bool                   // forms.slides überall (Menü Infobildschirm)
+	labelDesign   bool                  // forms.labels überall (Menü
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
@@ -1367,6 +1368,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/terminal-slides/{id}", h.TerminalSlideSaveWeb)
 	r.Post("/terminal-slides/{id}/delete", h.TerminalSlideDeleteWeb)
 	r.Post("/terminal-slides/{id}/move", h.TerminalSlideMoveWeb)
+	r.Post("/terminal-slides/{id}/rules", h.TerminalSlideRuleAddWeb) // Anzeigezeiten der Folie (slide_rules.go)
+	r.Post("/terminal-slides/{id}/rules/{rid}/delete", h.TerminalSlideRuleDeleteWeb)
 	r.Post("/terminal-slides/{id}/schoner", h.TerminalSlideSaverWeb) // Freigabe für den Bildschirmschoner (screensaver.release)
 	r.Get("/terminal-slides/{id}/image", h.TerminalSlideImageWeb)
 	r.Post("/admin/network/segments", h.NetworkSegmentSaveWeb)
@@ -1439,6 +1442,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/nextcloud/mail", h.NextcloudMailWeb)   // Mail-Brücke: Nextcloud versendet über das PDH (mail_bridge.go)
 	r.Post("/admin/server-config/nextcloud/sync", h.NextcloudSyncWeb)   // Abgleich PDH → Nextcloud (nextcloud_sync.go)
 	r.Post("/admin/server-config/import", h.ServerConfigImportWeb)
+	r.Post("/admin/server-config/datakey", h.DataKeyWeb) // Geheimnisse: neues Format (secret_rewrite.go)
 	r.Post("/admin/server-config/takeover", h.ServerConfigTakeOverWeb)
 	r.Post("/admin/server-config/env-remove", h.ServerConfigEnvRemoveWeb)
 	r.Post("/admin/server-config/nextcloud-theming", h.ServerConfigNextcloudThemingWeb)
@@ -2265,6 +2269,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
 	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")
 	b.labelDesign = b.navCan(permLabelsDesign) && h.hasPermEverywhere(r, permLabelsDesign)
+	b.slidesAll = b.navCan(permFormsSlides) && h.hasPermEverywhere(r, permFormsSlides)
 	b.devicesAdmin = b.navCan(permDevicesAdmin) && h.hasPermEverywhere(r, permDevicesAdmin)
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
 	b.coreSec = h.coreSectionsFor(r, &b)

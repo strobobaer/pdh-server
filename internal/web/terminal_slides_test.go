@@ -96,7 +96,7 @@ func TestTerminalSlidesNav(t *testing.T) {
 	if has(without) {
 		t.Error("Eintrag ohne Recht sichtbar")
 	}
-	with := &BaseData{Lang: "de", navCan: func(p string) bool { return p == permTerminalSlides }}
+	with := &BaseData{Lang: "de", slidesAll: true, navCan: func(p string) bool { return p == permTerminalSlides }}
 	if !has(with) {
 		t.Error("Eintrag mit Recht fehlt")
 	}

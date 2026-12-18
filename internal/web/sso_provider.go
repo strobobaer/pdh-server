@@ -289,7 +289,7 @@ func ssoBlockedIP(ip net.IP) bool {
 	if ip.IsLoopback() {
 		return !ssoAllowLoopback()
 	}
-	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast()
+	return ipAlwaysBlocked(ip) // gemeinsame Regel (outbound_guard.go): auch Broadcast, 0.0.0.0/8, eingebettete IPv4
 }
 
 type ssoLimitedBody struct {

@@ -150,6 +150,10 @@ func TestScopeAreaAdmin(t *testing.T) {
 	if AreaAdminKey("faults.admin") != "" || AreaAdminKey("faults.edit") != "faults.admin" {
 		t.Error("AreaAdminKey")
 	}
+	// Folien des Infobildschirms (D6): forms.admin schließt forms.slides nicht ein, forms.create dagegen weiter
+	if AreaAdminKey("forms.slides") != "" || AreaAdminKey("forms.create") != "forms.admin" {
+		t.Error("forms.slides muss ausdrücklich vergeben werden (notInAreaAdmin)")
+	}
 }
 
 func TestScopeUserOverrides(t *testing.T) {

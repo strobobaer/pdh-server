@@ -296,6 +296,7 @@ func (h *Handler) renderLabelsPage(w http.ResponseWriter, r *http.Request, data 
 	}
 	// Vorlage und Größe (label_print.go); ohne Vorlage bleibt alles wie mitgeliefert
 	job := h.labelJobFor(ctx, items, r.URL.Query())
+	h.recordLabelPrintView(ctx, job, items, max(data.Copies, 1), getUser(r).ID)
 	data.Size, data.SizeSel, data.Choices = job.Size, job.SizeSel, job.Choices
 	if job.Layouts["part"].shows("infra") {
 		h.fillLabelInfra(r, items)

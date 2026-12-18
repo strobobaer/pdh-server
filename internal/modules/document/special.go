@@ -28,6 +28,12 @@ const (
 	ClassMail     = "mail"
 )
 
+// IsSpecial: Schichtplan oder Mail (D7). Folien, Etiketten und Protokolle sind es nicht.
+func IsSpecial(k Kind) bool {
+	info, ok := Info(k)
+	return ok && (info.Class == ClassShift || info.Class == ClassMail)
+}
+
 // ElPlanGrid: Sonderobjekt „Planraster“ (Raster der Schichten und Dienste wie im Planer). Es steht genau einmal im
 // Inhalt der ersten Seite; Größe und Lage bestimmt der Zeichner (er füllt die Seite).
 const ElPlanGrid = "plangrid"

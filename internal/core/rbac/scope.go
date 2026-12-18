@@ -19,8 +19,9 @@ type Override struct {
 
 // notInAreaAdmin: Rechte, die der Bereichsadministrator ausdrücklich NICHT einschließt.
 // services.terminal ist Hostzugriff (Shell auf dem Server) – es gibt ihn nur einzeln und nur
-// überall (Terminal zum Linux-Host, Migration 393).
-var notInAreaAdmin = map[string]bool{"services.terminal": true}
+// überall (Terminal zum Linux-Host, Migration 393). forms.slides (Folien des Infobildschirms gestalten, D6) wird nur
+// ausdrücklich vergeben: der Formular-Administrator (forms.admin) schließt es nicht ein.
+var notInAreaAdmin = map[string]bool{"services.terminal": true, "forms.slides": true}
 
 // AreaAdminKey: das Bereichsadministrator-Recht, das permissionKey
 // einschließt ("" = keins, z. B. für die Admin-Rechte selbst).

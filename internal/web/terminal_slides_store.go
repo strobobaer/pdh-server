@@ -42,7 +42,8 @@ const (
 	slideKindStatsSetup   = "stats_setup"
 	slideKindStatsDown    = "stats_downtime" // Stillstände je Grund (Migration 200)
 	slideKindGrafana      = "grafana"
-	slideKindWebsite      = "website" // Webseite im abgeschotteten Rahmen (Migration 203)
+	slideKindWebsite      = "website"  // Webseite im abgeschotteten Rahmen (Migration 203)
+	slideKindDokument     = "dokument" // frei gestaltete Folie aus dem Dokumenten-Designer (Migration 415)
 	slideMaxURL           = 1000
 	slideMaxWebsiteURL    = 2048
 	slideMaxReloadMinutes = 1440
@@ -78,6 +79,8 @@ type terminalSlide struct {
 	// SaverRevoked: Ausgabe von saveTerminalSlide – die Änderung hat eine Freigabe zurückgenommen (aus derselben Anweisung).
 	SaverRevoked bool
 	UpdatedAt    time.Time
+	// DocumentID: das Dokument (Art Folie) dieser Folie (Migration 415).
+	DocumentID string
 }
 
 // errSlideNeedsImage: Bildfolie ohne (vorhandenes) Bild – ein Eingabefehler, kein Datenbankfehler.
@@ -178,7 +181,7 @@ func validateGrafanaSlideURL(raw string) error {
 // s.ImageType eingetragen. Dauer 0 bedeutet die Vorgabe (15 s).
 func validateTerminalSlide(s *terminalSlide) error {
 	switch s.Kind {
-	case slideKindImage, slideKindText, slideKindVorgaenge, slideKindStatsFaults, slideKindStatsTickets, slideKindStatsSetup, slideKindStatsDown, slideKindGrafana, slideKindWebsite,
+	case slideKindImage, slideKindText, slideKindVorgaenge, slideKindStatsFaults, slideKindStatsTickets, slideKindStatsSetup, slideKindStatsDown, slideKindGrafana, slideKindWebsite, slideKindDokument,
 		slideKindPlanShifts, slideKindPlanAbsences, slideKindPlanDuties, slideKindPlanMaint, slideKindTasks, slideKindProjectsYear:
 	default:
 		return fmt.Errorf("unbekannte Folienart %q", s.Kind)
@@ -285,13 +288,13 @@ func validateTerminalSlide(s *terminalSlide) error {
 const slideColumns = `id::text, position, kind, title, body, image_type, COALESCE(infra_ids, '{}')::text[],
 	show_faults, show_tickets, duration_seconds, active, stats_days, url, reload_minutes,
 	plan_range, plan_days, COALESCE(department_ids, '{}')::text[], COALESCE(shift_plan_id::text, ''),
-	task_range, COALESCE(task_until::text, ''), year_mode, only_active, screensaver_release, updated_at`
+	task_range, COALESCE(task_until::text, ''), year_mode, only_active, screensaver_release, updated_at, COALESCE(document_id::text, '')`
 
 func scanSlide(row pgx.Row) (terminalSlide, error) {
 	var s terminalSlide
 	err := row.Scan(&s.ID, &s.Position, &s.Kind, &s.Title, &s.Body, &s.ImageType, &s.InfraIDs,
 		&s.ShowFaults, &s.ShowTickets, &s.DurationSeconds, &s.Active, &s.StatsDays, &s.URL, &s.ReloadMinutes, &s.PlanRange, &s.PlanDays, &s.DepartmentIDs, &s.ShiftPlanID,
-		&s.TaskRange, &s.TaskUntil, &s.YearMode, &s.OnlyActive, &s.SaverRelease, &s.UpdatedAt)
+		&s.TaskRange, &s.TaskUntil, &s.YearMode, &s.OnlyActive, &s.SaverRelease, &s.UpdatedAt, &s.DocumentID)
 	return s, err
 }
 
@@ -364,11 +367,17 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 	if s.Kind == slideKindImage && len(s.Image) > 0 {
 		img = s.Image
 	}
+	// Folie und Dokument zusammen: eine Transaktion (Dokumenten-Designer, Migration 415).
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit wirkungslos
 	if s.ID == "" {
 		if s.Kind != slideKindImage {
 			imgType = ""
 		}
-		err := h.db.QueryRow(ctx, `
+		err := tx.QueryRow(ctx, `
 			INSERT INTO terminal_slides (position, kind, title, body, image, image_type, infra_ids,
 				show_faults, show_tickets, duration_seconds, active, stats_days, url, reload_minutes, plan_range, plan_days, department_ids,
 				task_range, task_until, year_mode, only_active, shift_plan_id)
@@ -386,7 +395,7 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 		}
 		if s.Kind == slideKindImage && img == nil {
 			var has bool
-			if err := h.db.QueryRow(ctx, `SELECT image IS NOT NULL FROM terminal_slides WHERE id = $1::uuid`, s.ID).Scan(&has); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT image IS NOT NULL FROM terminal_slides WHERE id = $1::uuid`, s.ID).Scan(&has); err != nil {
 				return err
 			}
 			if !has {
@@ -395,7 +404,7 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 		}
 		// Bild: andere Art = löschen; image mit neuem Bild = ersetzen; sonst behalten.
 		var was, now bool
-		err := h.db.QueryRow(ctx, `
+		err := tx.QueryRow(ctx, `
 			UPDATE terminal_slides SET kind = $2, title = $3, body = $4,
 				image = CASE WHEN $2 <> 'image' THEN NULL WHEN $5::bytea IS NOT NULL THEN $5::bytea ELSE image END,
 				image_type = CASE WHEN $2 <> 'image' THEN '' WHEN $5::bytea IS NOT NULL THEN $6 ELSE image_type END,
@@ -430,6 +439,12 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 		}
 		s.SaverRevoked = was && !now
 	}
+	if err := h.syncSlideDocument(ctx, tx, s); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
 	h.notifySlideTerminals()
 	return nil
 }
@@ -442,7 +457,25 @@ func (h *Handler) deleteTerminalSlide(ctx context.Context, id string) error {
 	if !slideUUIDRe.MatchString(id) {
 		return nil
 	}
-	if _, err := h.db.Exec(ctx, `DELETE FROM terminal_slides WHERE id = $1::uuid`, id); err != nil {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // nach Commit wirkungslos
+	var docID string
+	if err := tx.QueryRow(ctx, `DELETE FROM terminal_slides WHERE id = $1::uuid RETURNING COALESCE(document_id::text, '')`, id).Scan(&docID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	// Das Dokument der Folie geht mit ihr (freigegebene Revisionen nur über diesen Weg, Migration 415).
+	if docID != "" {
+		if err := h.docStore().PurgeSlideDocument(ctx, tx, docID); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	h.notifySlideTerminals()

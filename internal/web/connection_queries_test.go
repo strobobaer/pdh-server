@@ -112,7 +112,7 @@ func TestQueryTargetURL(t *testing.T) {
 		{"https://erp.local/api/v1", "maschinen/7", "https://erp.local/api/v1/maschinen/7"},
 		{"https://erp.local/api/v1/", "maschinen", "https://erp.local/api/v1/maschinen"},
 		{"https://erp.local/api", "?limit=1", "https://erp.local/api?limit=1"},
-		{"https://erp.local/api", "https://andere.local/x", "https://andere.local/x"},
+		{"https://erp.local/api", "https://erp.local/x", "https://erp.local/x"},
 	} {
 		got, err := queryTargetURL(c.base, c.path)
 		if err != nil || got != c.want {

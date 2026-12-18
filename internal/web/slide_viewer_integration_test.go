@@ -60,7 +60,7 @@ func TestSaverGrafanaNeverShown(t *testing.T) {
 	}
 	// Freigeben einer Grafana-Folie wird abgelehnt; eine alte Freigabe lässt sich zurücknehmen
 	rel := e.user("sgRel", "viewer", false)
-	e.grant(rel, "terminal.slides.edit", "", true)
+	e.grant(rel, "forms.slides", "", true)
 	e.grant(rel, "screensaver.release", "", true)
 	e.warm()
 	e.exec(`UPDATE terminal_slides SET screensaver_release = false WHERE id = $1::uuid`, own)

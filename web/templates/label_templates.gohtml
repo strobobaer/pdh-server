@@ -27,6 +27,7 @@
   <p class="lt-note">{{t "Eigene Vorlagen für Etiketten. Ohne eigene Vorlage sieht jedes Etikett aus wie mitgeliefert. Eine Kopie der mitgelieferten Gestaltung ist ein Nachbau und kann in Einzelheiten abweichen."}}</p>
   {{if .Message}}<div class="rec-msg ok" role="status">{{.Message}}</div>{{end}}
   {{if .Error}}<div class="rec-msg err" role="alert">{{.Error}}</div>{{end}}
+  {{if .Pending}}<div class="rec-msg err" role="alert">{{t "Die bisherigen Etikettenvorlagen sind noch nicht als Dokumente übernommen. Die Liste ist deshalb unvollständig. Die Übernahme läuft beim Start des aktiven Servers; steht diese Meldung weiter, steht der Grund im Server-Protokoll."}}</div>{{end}}
 
   {{range .Groups}}{{$g := .}}
   <section class="card" id="art-{{.Key}}">
