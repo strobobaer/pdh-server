@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.265] – 2026-12-18
+
+### Neu
+- Neue Seite **Verwaltung › Server › Security** (Recht „Sicherheitseinstellungen verwalten“, nur überall): zeigt den Sicherheitszustand des Servers und schaltet Schutz vor Anfragen fremder Seiten, Content-Security-Policy, Einbetten, CORS, Größengrenze und die Adresse /health.
+- Meldungen der Content-Security-Policy werden gesammelt und je Regel gezählt; die Seite zeigt die der letzten 7 Tage. Die drei Leitstand-Schalter (Ein, Aus oder „Nicht festgelegt“ mit der Vorgabe des PDH) wertet der Leitstand mit Sicherheitspaket 2 aus.
+
+### Sicherheit
+- Schreibende Anfragen aus dem Browser (POST, PUT, PATCH, DELETE) werden abgewiesen, wenn sie von einer fremden Seite kommen (Sec-Fetch-Site, sonst Origin oder Referer). Zugangsschlüssel, Terminals, App, pdh-ha, Update-Agent und Werkzeuge ohne Anmelde-Cookie sind nicht betroffen.
+- Alle Antworten tragen jetzt X-Content-Type-Options, Referrer-Policy und Permissions-Policy (Kamera, Mikrofon und Standort bleiben für das PDH selbst erlaubt); HSTS lässt sich auf der Seite Security zuschalten (ab Werk aus, weil Terminals über http laufen können).
+- Einbetten durch fremde Seiten wird zunächst nur gemeldet (Modus „Nur melden“); im Modus „Durchsetzen“ sind nur das PDH selbst, die öffentliche Adresse, Nextcloud und die Herkünfte erlaubt, die du auf der Seite Security einträgst.
+- CORS: Das bisherige „für alle offen“ ist weg. Offen bleibt nur die App-Schnittstelle (mit Zugangsschlüssel); für andere Webseiten trägst du Herkünfte auf der Seite Security ein. Anmeldedaten gehen nie mit.
+- „Zurück“-Adressen (Sprache, Übersetzung, Kanban, Profilbild, Zertifikate) nehmen nur noch eigene Adressen an; Backslash, Tabulator und Steuerzeichen führen zur Startseite.
+- JSON- und Formularanfragen sind auf 5 MB begrenzt (einstellbar); Dateien, Terminal-Fotos, App und Chat haben ihre eigenen Grenzen.
+- Der Server wartet höchstens 10 Sekunden auf Kopfzeilen und trennt untätige Verbindungen nach 120 Sekunden.
+- /health meldet von außen und über Cloudflare nur noch „ok“; Version, Modus und Stand der Migrationen sehen nur Geräte im eigenen Netz (pdh-ha, Update-Agent, Zeuge). Auf der Seite Security lässt sich das wieder öffnen.
+
 ## [0.82.264] – 2026-12-18
 
 ### Sicherheit

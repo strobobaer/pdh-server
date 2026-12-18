@@ -365,8 +365,8 @@ func (h *Handler) LiveTranslateToggleWeb(w http.ResponseWriter, r *http.Request)
 	if u := getUser(r); u != nil && u.ID != "" && h.db != nil {
 		_, _ = h.db.Exec(r.Context(), `UPDATE users SET live_translate = NOT live_translate WHERE id = $1::uuid`, u.ID)
 	}
-	back := r.FormValue("back")
-	if back == "" || !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
+	back, okBack := localPath(r.FormValue("back")) // keine fremde Adresse, kein Backslash, keine Steuerzeichen
+	if !okBack {
 		back = "/"
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)

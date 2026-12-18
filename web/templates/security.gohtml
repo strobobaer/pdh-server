@@ -1,0 +1,121 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Security: Schutzschicht des Servers (security.go, security_page.go). Vorlage Einstellungen. */}}
+<style>
+.sec{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
+.sec h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.sec h2{font-size:var(--fs-lg);margin:0 0 var(--sp-2)}
+.sec-note{font-size:var(--fs-sm);color:var(--muted)}
+.sec-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2)}
+.sec-warn{border:1px solid var(--warn);background:var(--warn-soft);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm)}
+.sec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--sp-3)}
+.sec-field{display:flex;flex-direction:column;gap:var(--sp-1)}
+.sec-field label,.sec-chk{font-size:var(--fs-sm)}
+.sec-chk{display:flex;gap:var(--sp-2);align-items:baseline}
+.sec textarea.form-input{min-height:5em;font-family:monospace}
+.sec-row{display:flex;gap:var(--sp-2);align-items:baseline;padding:var(--sp-1) 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)}
+.sec-row:last-child{border-bottom:0}
+.sec-row i{flex:none}
+.sec-row.ok i{color:var(--ok)}
+.sec-row.warn i{color:var(--warn)}
+.sec-row.bad i{color:var(--err)}
+.sec-row.info i{color:var(--info)}
+.sec-row b{flex:0 1 20em;min-width:0;overflow-wrap:anywhere}
+.sec-row span{flex:1 1 auto;min-width:0;color:var(--muted);overflow-wrap:anywhere}
+.sec code{overflow-wrap:anywhere;font-size:var(--fs-sm)}
+.sec-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.sec-table th,.sec-table td{text-align:left;padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+</style>
+<div class="sec">
+  <h1><i class="ti ti-shield-lock"></i> {{t "Security"}}</h1>
+  <p class="sec-note">{{t "Hier steuerst du die allgemeine Schutzschicht des Servers: Schutz vor Anfragen fremder Seiten, Sicherheits-Kopfzeilen, Einbetten, CORS und Größengrenzen. Die Vorgaben passen für die meisten Betriebe; ändere sie nur, wenn etwas Bestimmtes nicht mehr geht."}}</p>
+  {{if .Msg}}<div class="sec-msg" role="status">{{t .Msg}}</div>{{end}}
+  {{if .Mirror}}<div class="sec-warn"><i class="ti ti-lock"></i> {{t "Am Spiegelserver ist diese Seite nur lesbar. Änderungen bitte am aktiven Server machen."}}</div>{{end}}
+
+  <section class="card">
+    <h2>{{t "Zustand"}}</h2>
+    {{range .Rows}}
+    <div class="sec-row {{.Level}}"><i class="ti {{if eq .Level "ok"}}ti-circle-check{{else if eq .Level "bad"}}ti-alert-octagon{{else if eq .Level "warn"}}ti-alert-triangle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i><b>{{.Label}}</b><span>{{.Note}}</span></div>
+    {{end}}
+  </section>
+
+  <form method="post" action="/admin/security"{{if .NewFrame}} data-settings-form="Security"{{end}} class="sec">
+    <section class="card">
+      <h2>{{t "Schutz vor Anfragen fremder Seiten (CSRF)"}}</h2>
+      <label class="sec-chk"><input type="checkbox" name="csrf"{{if .Cfg.CSRF}} checked{{end}}{{if .Mirror}} disabled{{end}}> {{t "Schreibende Anfragen aus dem Browser müssen von dieser Seite kommen"}}</label>
+      <p class="sec-note">{{t "Geprüft werden POST, PUT, PATCH und DELETE mit Anmelde-Cookie. Der Browser meldet die Herkunft (Sec-Fetch-Site, sonst Origin oder Referer). Zugangsschlüssel (Bearer), Terminals, App, pdh-ha, Update-Agent und Werkzeuge ohne Cookie sind nicht betroffen."}}</p>
+      <p class="sec-warn"><i class="ti ti-alert-triangle"></i> {{t "Notbremse: Ist der Haken weg, kann jede fremde Webseite im Namen angemeldeter Personen etwas ändern. Nur kurz abschalten, wenn eine Anwendung wegen der Prüfung nicht mehr geht, und die Ursache beheben."}}</p>
+      <div class="sec-field"><label for="sec-hosts">{{t "Weitere Rechnernamen für die Herkunftsprüfung (einer je Zeile)"}}</label>
+        <textarea id="sec-hosts" name="trusted_hosts" class="form-input" rows="2"{{if .Mirror}} disabled{{end}}>{{.HostsText}}</textarea>
+        <span class="sec-note">{{t "Nur nötig, wenn Anfragen über einen Namen ankommen, den das PDH nicht kennt (z. B. ein zweiter Name hinter einem Proxy ohne Weitergabe des Rechnernamens)."}}</span></div>
+      <p class="sec-note">{{t "Ausgenommene Wege:"}} {{range $i, $p := .Exempt}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}</p>
+      <p class="sec-note">{{t "Seit dem Start abgewiesen:"}} {{.CSRFBlocked}}</p>
+    </section>
+
+    <section class="card">
+      <h2>{{t "Content-Security-Policy und Einbetten"}}</h2>
+      <div class="sec-field"><label for="sec-csp">{{t "Modus"}}</label>
+        <select id="sec-csp" name="csp_mode" class="form-input"{{if .Mirror}} disabled{{end}}>
+          <option value="report"{{if eq .Cfg.CSP "report"}} selected{{end}}>{{t "Nur melden (Vorgabe)"}}</option>
+          <option value="enforce"{{if eq .Cfg.CSP "enforce"}} selected{{end}}>{{t "Durchsetzen"}}</option>
+          <option value="off"{{if eq .Cfg.CSP "off"}} selected{{end}}>{{t "Aus"}}</option>
+        </select></div>
+      <p class="sec-note">{{t "Die Grundregeln betreffen fremde Basisadressen und fremdes Einbetten der Seiten (frame-ancestors). „Nur melden“ sperrt nichts und zählt nur Verstöße; erst „Durchsetzen“ sperrt. Prüfe vorher, ob die Nextcloud-App und die Infobildschirme noch eingebettet werden (Liste unten und Meldungen), und beachte, dass ein nginx-Eintrag aus scripts/harden-pdh-frame-embedding.sh zusätzlich gilt. Eine strenge Skript-Regel gibt es bewusst nicht."}}</p>
+      <div class="sec-field"><label for="sec-frame">{{t "Weitere Herkünfte, die das PDH einbetten dürfen (einer je Zeile)"}}</label>
+        <textarea id="sec-frame" name="frame_origins" class="form-input" rows="3" placeholder="https://cloud.example.org"{{if .Mirror}} disabled{{end}}>{{.FrameText}}</textarea>
+        <span class="sec-note">{{t "Immer erlaubt:"}} <code>{{.OwnOrigins}}</code> ({{t "diese Seite, die öffentliche Adresse und Nextcloud"}})</span></div>
+      <label class="sec-chk"><input type="checkbox" name="hsts"{{if .Cfg.HSTS}} checked{{end}}{{if .Mirror}} disabled{{end}}> {{t "HSTS über https mitschicken (Browser merkt sich https für 180 Tage)"}}</label>
+    </section>
+
+    <section class="card">
+      <h2>{{t "CORS (Aufrufe aus fremden Webseiten)"}}</h2>
+      <p class="sec-note">{{t "Die App-Schnittstelle (/api/app) ist immer offen, weil sie einen Zugangsschlüssel statt eines Cookies nutzt. Alle anderen Wege antworten ohne CORS-Kopfzeilen, außer für diese Herkünfte. Anmeldedaten (Cookies) werden nie mitgegeben."}}</p>
+      <div class="sec-field"><label for="sec-cors">{{t "Erlaubte Herkünfte (einer je Zeile)"}}</label>
+        <textarea id="sec-cors" name="cors_origins" class="form-input" rows="3" placeholder="https://tool.example.org"{{if .Mirror}} disabled{{end}}>{{.CORSText}}</textarea></div>
+      <p class="sec-note">{{t "Seit dem Start abgelehnte Herkünfte:"}} {{.CORSDenied}}</p>
+    </section>
+
+    <section class="card">
+      <h2>{{t "Größengrenze und Adresse /health"}}</h2>
+      <div class="sec-grid">
+        <div class="sec-field"><label for="sec-body">{{t "Größte JSON- und Formularanfrage in MB (0 = unbegrenzt)"}}</label>
+          <input id="sec-body" name="max_body_mb" type="number" min="0" max="1024" class="form-input" value="{{.Cfg.BodyMB}}"{{if .Mirror}} disabled{{end}}>
+          <span class="sec-note">{{t "Dateien und Fotos zählen nicht; Terminals, App und Chat haben eigene Grenzen."}}</span></div>
+        <div class="sec-field"><label for="sec-health">{{t "Adresse /health"}}</label>
+          <select id="sec-health" name="health" class="form-input"{{if .Mirror}} disabled{{end}}>
+            <option value="intern"{{if not .Cfg.HealthAll}} selected{{end}}>{{t "Details nur im eigenen Netz (Vorgabe)"}}</option>
+            <option value="alle"{{if .Cfg.HealthAll}} selected{{end}}>{{t "Details für jeden"}}</option>
+          </select>
+          <span class="sec-note">{{t "Von außen und über Cloudflare meldet /health nur „ok“. pdh-ha, Update-Agent und Zeuge fragen aus dem eigenen Netz und sehen alles."}}</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>{{t "Leitstand und Gäste"}}</h2>
+      <p class="sec-note">{{t "Diese drei Schalter gelten für den Leitstand ohne Anmeldung. Sie werden hier gespeichert und vom Leitstand ausgewertet, sobald das Update mit Sicherheitspaket 2 eingespielt ist. „Nicht festgelegt“ löscht den Eintrag; dann gilt die Vorgabe des PDH."}}</p>
+      {{template "secboard" dict "Name" "board_pick_without_card" "Label" "Namen am Leitstand ohne Karte auswählen lassen" "Default" "Aus" "Val" .Cfg.BoardPick "Mirror" .Mirror}}
+      {{template "secboard" dict "Name" "board_public" "Label" "Leitstand ohne Anmeldung anzeigen (im Haus)" "Default" "Ein, im Haus gekürzt" "Val" .Cfg.BoardPublic "Mirror" .Mirror}}
+      {{template "secboard" dict "Name" "board_public_outside" "Label" "Leitstand ohne Anmeldung auch von außen anzeigen" "Default" "Aus" "Val" .Cfg.BoardOutside "Mirror" .Mirror}}
+    </section>
+    {{if not .NewFrame}}<div><button type="submit" class="btn btn-primary"{{if .Mirror}} disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button></div>{{end}}
+  </form>
+
+  <section class="card">
+    <h2>{{t "Meldungen der Content-Security-Policy (letzte 7 Tage)"}}</h2>
+    {{if .CSPTop}}
+    <table class="sec-table"><thead><tr><th>{{t "Regel"}}</th><th>{{t "Blockierte Quelle"}}</th><th>{{t "Anzahl"}}</th></tr></thead><tbody>
+      {{range .CSPTop}}<tr><td><code>{{.Directive}}</code></td><td><code>{{.Blocked}}</code></td><td>{{.Hits}}</td></tr>{{end}}
+    </tbody></table>
+    <p class="sec-note">{{t "Insgesamt:"}} {{.CSPReports7}}</p>
+    {{else}}<p class="sec-note">{{t "Keine Meldungen."}}</p>{{end}}
+  </section>
+</div>
+{{end}}
+{{define "secboard"}}
+      <div class="sec-field"><label for="sec-{{.Name}}">{{t .Label}}</label>
+        <select id="sec-{{.Name}}" name="{{.Name}}" class="form-input"{{if .Mirror}} disabled{{end}}>
+          <option value=""{{if eq .Val ""}} selected{{end}}>{{t "Nicht festgelegt (Vorgabe des PDH:"}} {{t .Default}})</option>
+          <option value="1"{{if eq .Val "1"}} selected{{end}}>{{t "Ein"}}</option>
+          <option value="0"{{if eq .Val "0"}} selected{{end}}>{{t "Aus"}}</option>
+        </select></div>
+{{end}}

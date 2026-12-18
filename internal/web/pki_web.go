@@ -421,8 +421,8 @@ func (h *Handler) CertificateRevokeWeb(w http.ResponseWriter, r *http.Request) {
 	if owner != "" {
 		h.addHistory(ctx, "user", owner, "update", "certificate", cn, "", "Zertifikat für die Nextcloud-App gesperrt", getUser(r).ID)
 	}
-	back := r.FormValue("back")
-	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
+	back, okBack := localPath(r.FormValue("back"))
+	if !okBack {
 		back = "/core/settings/pki"
 	}
 	pkiBack(w, r, back, "", "Zertifikat gesperrt – nginx/Cloudflare lehnen es ab, sobald die Sperrliste abgeholt ist", nil)

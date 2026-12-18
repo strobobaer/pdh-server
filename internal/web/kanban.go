@@ -527,8 +527,8 @@ func (h *Handler) KanbanCardActionWeb(w http.ResponseWriter, r *http.Request) {
 
 // safeBack: nur lokale Rücksprungadressen.
 func safeBack(b, fallback string) string {
-	if strings.HasPrefix(b, "/") && !strings.HasPrefix(b, "//") && !strings.ContainsAny(b, "\r\n") {
-		return b
+	if p, ok := localPath(b); ok {
+		return p
 	}
 	return fallback
 }

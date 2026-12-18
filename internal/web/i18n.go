@@ -199,8 +199,8 @@ func (h *Handler) LangSwitchWeb(w http.ResponseWriter, r *http.Request) {
 	if u := h.sessionUser(r); u != nil && h.db != nil && !h.Mirror().On { // Spiegel: nur Cookie
 		_, _ = h.db.Exec(r.Context(), `UPDATE users SET language = $1 WHERE id = $2::uuid`, lang, u.ID)
 	}
-	back := r.FormValue("back")
-	if back == "" || !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
+	back, okBack := localPath(r.FormValue("back")) // keine fremde Adresse, kein Backslash, keine Steuerzeichen
+	if !okBack {
 		back = "/"
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
