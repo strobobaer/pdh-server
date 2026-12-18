@@ -216,6 +216,8 @@ function editConnFromRow(row){
   try{ config = JSON.parse(row.dataset.connConfig || '{}'); }catch(e){}
 
   form.reset();
+  // Neue Verbindungen sind verschlüsselt vorbelegt; bestehende ohne gespeicherten Wert behalten ihr bisheriges Verhalten (unverschlüsselt).
+  ['mysql','mssql'].forEach(function(k){ const t = document.querySelector('[name="f_' + k + '_use_tls"]'); if(t) t.checked = false; });
   connSecretHint(true);
   document.getElementById('conn-kind').value = kind;
   document.getElementById('conn-kind').disabled = true;

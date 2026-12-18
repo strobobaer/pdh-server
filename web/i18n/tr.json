@@ -5469,5 +5469,9 @@
  "T": " ",
  "C": "k",
  "O": "r",
- "К": "а"
+ "К": "а",
+  "Datenschlüssel für gespeicherte Zugangsdaten": "Kayıtlı erişim bilgileri için veri anahtarı",
+  "Ins neue Format umschreiben": "Yeni biçime dönüştür",
+  "Zurück zum alten Format": "Eski biçime dön",
+  "Anmeldung ohne TLS erlauben": "TLS olmadan oturum açmaya izin ver"
 }

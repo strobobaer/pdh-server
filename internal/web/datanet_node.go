@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -28,13 +27,8 @@ const (
 const dataNetUpTimeout = 2 * time.Minute
 
 // dataNetKey ist der Schlüssel für Zugangsschlüssel im Datennetz.
-func (h *Handler) dataNetKey() []byte {
-	secret := h.mailConfig().CredentialsKey
-	if secret == "" {
-		secret = h.jwtSecret
-	}
-	sum := sha256.Sum256([]byte("pdh-datanet:" + secret))
-	return sum[:]
+func (h *Handler) dataNetKey() secretKey {
+	return h.purposeKey(purposeDataNet, "pdh-datanet")
 }
 
 var dataNetNameRe = regexp.MustCompile(`[^a-z0-9-]+`)

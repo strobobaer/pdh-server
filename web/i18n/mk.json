@@ -5469,5 +5469,9 @@
  "T": "l",
  "C": "i",
  "O": "u",
- "К": "ч"
+ "К": "ч",
+  "Datenschlüssel für gespeicherte Zugangsdaten": "Клуч за податоци за зачуваните пристапни податоци",
+  "Ins neue Format umschreiben": "Претвори во новиот формат",
+  "Zurück zum alten Format": "Назад кон стариот формат",
+  "Anmeldung ohne TLS erlauben": "Дозволи најава без TLS"
 }

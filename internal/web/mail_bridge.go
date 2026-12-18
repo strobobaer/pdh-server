@@ -563,13 +563,8 @@ func addBccHeader(raw []byte, addrs []string) []byte {
 var mailBridgePwMu sync.Mutex
 
 // mailBridgeKey: eigener Schlüssel für das Passwort der Brücke (wie pkiKey).
-func (h *Handler) mailBridgeKey() []byte {
-	secret := h.mailConfig().CredentialsKey
-	if secret == "" {
-		secret = h.jwtSecret
-	}
-	sum := sha256.Sum256([]byte("pdh-mailbridge:" + secret))
-	return sum[:]
+func (h *Handler) mailBridgeKey() secretKey {
+	return h.purposeKey(purposeMailBr, "pdh-mailbridge")
 }
 
 func randomAlnum(n int) (string, error) {

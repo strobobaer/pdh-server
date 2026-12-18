@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.269] – 2026-12-18
+
+### Sicherheit
+- Gespeicherte Geheimnisse (Kennwörter von Fremdsystemen, WLAN-Kennwörter, Zertifikats-, VPN- und SSH-Schlüssel, Microsoft-Tokens) bekommen je Verwendungszweck einen eigenen Teilschlüssel aus dem Datenschlüssel `PDH_SETTINGS_KEY` und ein Formatkennzeichen (`v2`). Der Schlüssel ist bereits Teil der Sicherung und des Server-Abgleichs im Verbund; ohne ihn sind die Geheimnisse verloren – das Handbuch weist deutlich darauf hin.
+- Das neue Format wird erst nach Freigabe in den Server-Einstellungen geschrieben (Karte „Datenschlüssel“, „Ins neue Format umschreiben“); alte Werte bleiben immer lesbar, die Umstellung läuft einmalig, zählt und lässt sich mit „Zurück zum alten Format“ rückgängig machen. So bleibt ein Zurückrollen oder ein noch alter Server im Verbund ohne Folgen.
+- E-Mail: Die Anmeldung am Mailserver geht nur noch über TLS mit geprüftem Zertifikat. Bei der Verschlüsselung „none“ wurde bisher das Kennwort auch dann gesendet, wenn der Server kein TLS anbot. Ausnahme bleibt der eigene Rechner (Mail-Brücke); für ein Relais im Haus ohne TLS gibt es den ausdrücklichen Schalter `PDH_SMTP_INSECURE` samt Warnung. **Wer ein solches Relais nutzt, muss den Schalter nach dem Update setzen oder das Relais auf STARTTLS umstellen.**
+- SQL-Server- und MySQL-Verbindungen (Import/Export): Neue Verbindungen sind mit TLS-Verschlüsselung vorbelegt, ein Hinweis erklärt den Grund. Bestehende Verbindungen laufen unverändert weiter.
 ## [0.82.266] – 2026-12-18
 
 ### Behoben

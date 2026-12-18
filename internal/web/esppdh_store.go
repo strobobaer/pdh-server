@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -30,13 +29,8 @@ var (
 
 // esppdhKey: Schlüssel für die Kennwörter der Geräte (wie bei den WLANs aus dem eigenen
 // Schlüssel PDH_CREDENTIALS_KEY, sonst aus dem JWT-Secret abgeleitet).
-func (h *Handler) esppdhKey() []byte {
-	secret := h.mailConfig().CredentialsKey
-	if secret == "" {
-		secret = h.jwtSecret
-	}
-	sum := sha256.Sum256([]byte("pdh-esppdh:" + secret))
-	return sum[:]
+func (h *Handler) esppdhKey() secretKey {
+	return h.purposeKey(purposeESPPDH, "pdh-esppdh")
 }
 
 // esppdhNewPassword: zufälliges Kennwort (24 Byte, base64url, 32 Zeichen).

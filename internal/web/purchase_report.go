@@ -353,6 +353,40 @@ func (a *loginAuth) Next(fromServer []byte, more bool) ([]byte, error) {
 	return nil, fmt.Errorf("unerwartete SMTP-LOGIN-Rückfrage: %q", fromServer)
 }
 
+// errSMTPAuthPlain: Anmeldung ohne TLS wird nicht gesendet.
+var errSMTPAuthPlain = errors.New("SMTP-Anmeldung verweigert: der Mailserver bietet kein TLS (STARTTLS) an. " +
+	"Verschlüsselung auf starttls oder tls stellen; nur für ein Relais im Haus ohne TLS PDH_SMTP_INSECURE=1 setzen")
+
+// smtpLoopbackHost: der eigene Rechner (Mail-Brücke, lokales Relais) – dort geht nichts übers Netz.
+func smtpLoopbackHost(host string) bool {
+	h := strings.ToLower(strings.Trim(strings.TrimSpace(host), "[]"))
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+// smtpNeedsVerifiedTLS: Mit Anmeldung geht ohne Verschlüsselung (Modus none) nichts raus, außer ausdrücklich
+// erlaubt (PDH_SMTP_INSECURE) oder am eigenen Rechner. Modus starttls/tls prüfen das Zertifikat ohnehin.
+func smtpNeedsVerifiedTLS(c config.MailConfig) bool {
+	return c.User != "" && !c.InsecureAuth && !smtpLoopbackHost(c.Host)
+}
+
+// mailInsecureWarnings: Hinweise für die Server-Einstellungen, wo Kennwörter unverschlüsselt gehen.
+func (h *Handler) mailInsecureWarnings() []string {
+	c := h.mailConfig()
+	var out []string
+	if c.Host == "" || h.mailViaGraph() {
+		return out
+	}
+	mode := strings.ToLower(strings.TrimSpace(c.TLSMode))
+	if mode == "none" && c.User != "" && c.InsecureAuth && !smtpLoopbackHost(c.Host) {
+		out = append(out, "SMTP: Anmeldung ohne geprüftes TLS ist erlaubt (PDH_SMTP_INSECURE). Das Kennwort kann im Netz mitgelesen werden.")
+	}
+	return out
+}
+
 // smtpRootCAs: zusätzliche Vertrauensanker für die TLS-Prüfung (nur Tests; sonst nil = System).
 var smtpRootCAs *x509.CertPool
 
@@ -423,7 +457,16 @@ func (h *Handler) sendRawSMTP(from string, to []string, raw []byte) error {
 		// Ohne Pflicht zu TLS trotzdem verschlüsseln, wenn der Server STARTTLS anbietet – so
 		// geht kein Passwort im Klartext über die Leitung, wo TLS möglich ist. Das Zertifikat
 		// wird dabei nicht geprüft (Relais im Haus tragen oft selbst ausgestellte).
-		if ok, _ := client.Extension("STARTTLS"); ok {
+		stOK, _ := client.Extension("STARTTLS")
+			if smtpNeedsVerifiedTLS(c) {
+				// Anmeldung nur über geprüftes TLS (Kennwort nie im Klartext, nie an ein falsches Zertifikat).
+				if !stOK {
+					return errSMTPAuthPlain
+				}
+				if err := client.StartTLS(tlsCfg); err != nil {
+					return fmt.Errorf("%w (Zertifikat des Mailservers nicht vertrauenswürdig?): %v", errSMTPAuthPlain, err)
+				}
+			} else if stOK {
 			opportunistic := &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} //nolint:gosec // bewusst: nur Mitlesen verhindern
 			if err := client.StartTLS(opportunistic); err != nil {
 				return err

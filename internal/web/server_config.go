@@ -16,7 +16,10 @@ import (
 	"pdh/internal/modules/faults"
 	"pdh/pkg/config"
 	"pdh/pkg/database"
+	"pdh/pkg/datakey"
 	"pdh/pkg/logger"
+
+	"github.com/rs/zerolog/log"
 )
 
 // Verwaltung -> Server-Einstellungen: alle Werte, die frueher nur in der
@@ -62,6 +65,7 @@ var envGroups = []envGroup{
 		{Key: "PDH_SMTP_HOST", Label: "SMTP-Server", Type: "text"},
 		{Key: "PDH_SMTP_PORT", Label: "Port", Help: "Leer = der übliche Port zur Verschlüsselung (starttls 587, tls 465, none 25).", Type: "number"},
 		{Key: "PDH_SMTP_TLS", Label: "Verschlüsselung", Help: "starttls = Port 587, tls = Port 465.", Type: "select", Options: []string{"starttls", "tls", "none"}, Default: "starttls"},
+		{Key: "PDH_SMTP_INSECURE", Label: "Anmeldung ohne TLS erlauben", Help: "Nur für ein Relais im Haus ohne TLS (Verschlüsselung none): Das Kennwort geht dann unverschlüsselt durchs Netz. Aus = Anmeldung nur über TLS mit geprüftem Zertifikat (oder am eigenen Rechner).", Type: "bool", Default: "false"},
 		{Key: "PDH_SMTP_USER", Label: "Benutzer", Type: "text"},
 		{Key: "PDH_SMTP_PASSWORD", Label: "Passwort", Type: "text", Secret: true},
 		{Key: "PDH_SMTP_FROM", Label: "Absender", Help: "Bei Microsoft 365 (graph) die Adresse des Postfachs, aus dem gesendet wird.", Type: "email"},
@@ -202,6 +206,7 @@ type ServerConfigData struct {
 	// Reiter „Passwörter“ (password_policy.go)
 	Policy          *users.PasswordPolicy
 	PasswordPending int
+	DataKey         DataKeyStatus // Karte „Datenschlüssel“ (secret_rewrite.go), nur im Reiter „Server“
 }
 
 // ActiveTab: der Reiter, den die Seite im neuen Rahmen zeigt (dort gibt es keine Reiterleiste,
@@ -361,7 +366,55 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 		_ = h.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM users WHERE active AND must_change_password`).Scan(&d.PasswordPending)
 	}
 	d.Origin = h.requestOrigin(r).Label(h.requestLang(r))
+	if d.ActiveTab() == "server" {
+		d.DataKey = h.dataKeyStatus(r.Context())
+		d.DataKey.Insecure = h.mailInsecureWarnings()
+	}
 	h.render(w, "server_config", d)
+}
+
+// DataKeyWeb: POST /admin/server-config/datakey (action=enable|disable) – Geheimnisse auf das
+// neue Format (Unterschlüssel je Zweck) umstellen bzw. zurück auf das alte (secret_rewrite.go).
+func (h *Handler) DataKeyWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.canServerConfig(r) || h.db == nil {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	_ = r.ParseForm()
+	on := r.FormValue("action") != "disable"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	if on && !datakey.Available() {
+		serverConfigRedirect(w, r, "server", "", errors.New("Der Datenschlüssel PDH_SETTINGS_KEY fehlt oder ist zu kurz – die Umstellung ist nicht möglich."))
+		return
+	}
+	if err := h.setDataKeyMode(ctx, on); err != nil {
+		serverConfigRedirect(w, r, "server", "", errors.New("Der Schalter konnte nicht gespeichert werden."))
+		log.Error().Err(err).Msg("datenschlüssel: schalter")
+		return
+	}
+	st, err := h.RewriteSecrets(ctx, on)
+	if err != nil {
+		serverConfigRedirect(w, r, "server", "", err)
+		return
+	}
+	who := h.chatUserName(ctx, getUser(r).ID)
+	if on {
+		h.notifyAdmins(ctx, "🔑 **Datenschlüssel**: Geheimnisse auf das neue Format umgestellt von "+who+" ("+st.String()+")")
+	} else {
+		h.notifyAdmins(ctx, "🔑 **Datenschlüssel**: Geheimnisse zurück auf das alte Format gestellt von "+who+" ("+st.String()+")")
+	}
+	msg := "Geheimnisse " + map[bool]string{true: "auf das neue Format umgestellt", false: "zurück auf das alte Format gestellt"}[on] + ": " + st.String() + "."
+	if st.Unreadable > 0 || len(st.Errors) > 0 {
+		msg += " Nicht lesbare Werte blieben unverändert – sie sind mit dem jetzigen Schlüssel nicht zu öffnen (siehe Server-Protokoll)."
+		for _, e := range st.Errors {
+			log.Warn().Str("fehler", e).Msg("datenschlüssel: umstellung")
+		}
+	}
+	if !on {
+		msg += " Der andere Server schaltet nach spätestens einer Minute um – danach den Knopf noch einmal drücken, falls dort inzwischen etwas im neuen Format gespeichert wurde."
+	}
+	serverConfigRedirect(w, r, "server", msg, nil)
 }
 
 // ServerConfigImportWeb: POST /admin/server-config/import - Werte aus der

@@ -49,13 +49,8 @@ type pkiCA struct {
 }
 
 // pkiKey: eigener Schlüssel für die CA und die gespeicherten p12-Dateien.
-func (h *Handler) pkiKey() []byte {
-	secret := h.mailConfig().CredentialsKey
-	if secret == "" {
-		secret = h.jwtSecret
-	}
-	sum := sha256.Sum256([]byte("pdh-pki:" + secret))
-	return sum[:]
+func (h *Handler) pkiKey() secretKey {
+	return h.purposeKey(purposePKI, "pdh-pki")
 }
 
 // pkiLoadCA: CA laden, beim ersten Aufruf anlegen.
