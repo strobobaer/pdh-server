@@ -13,7 +13,7 @@ im Kapitel „Versionen & Updates“ an.
 ## [0.82.249] – 2026-12-18
 
 ### Neu
-- Bildschirmschoner für Windows (Programm 1.1.0): Das Programm erzeugt beim Koppeln einen eigenen Schlüssel, meldet sich signiert unter /screensaver an und erneuert seine Identität ab 30 Tage vor Ablauf selbst.
+- Bildschirmschoner für Windows (Programm 1.1.1): Das Programm erzeugt beim Koppeln einen eigenen Schlüssel, meldet sich signiert unter /screensaver an und erneuert seine Identität ab 30 Tage vor Ablauf selbst.
 - Bereits gekoppelte PCs werden im Firmennetz beim nächsten Start automatisch auf die Geräteidentität umgestellt.
 
 ### Sicherheit
@@ -31,6 +31,10 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Anfragen von Geräten sind gegen Wiederholung (Zeitfenster, einmalige Kennung), Verfälschung (Pfad und Inhalt sind mitsigniert) und Rechtegewinn gesichert; eine Sperre wirkt sofort. Am Spiegelserver sind nur lesende Anfragen erlaubt.
+- Gerätezertifikate stammen aus einer eigenen Pipinet-Zertifizierungsstelle mit eigenem Schlüssel und eigener Sperrliste (`/pipinet/crl.pem`), getrennt von der PDH-Zertifizierungsstelle – ein Gerät kommt damit nie an der Zertifikatspflicht der Nextcloud vorbei.
+- Fehlversuche zählen je Absender-Adresse hinter dem Proxy (nicht mehr für alle gemeinsam) und bei Geräteanfragen je Gerätekennung; erfundene Kennungen sperren kein echtes Gerät aus.
+- Ein Gerät lässt sich von Hand auch dann sperren, wenn es schon automatisch gesperrt war; danach ist es nicht mehr neu koppelbar. Erneuern mit dem vorherigen Schlüssel geht nur, solange der aktuelle noch nie benutzt wurde (verlorene Antwort).
+- Beim erneuten Koppeln ist der Beweis der früheren Identität an den neuen Schlüssel und den Verteilcode gebunden; ersetzte oder verwaiste Identitäten werden gesperrt, die Abteilung zieht mit.
 
 ## [0.82.245] – 2026-12-18
 

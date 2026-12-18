@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS device_identities (
     renewed_at       TIMESTAMPTZ,
     expiry_warned_at TIMESTAMPTZ,
     last_seen_at     TIMESTAMPTZ,
+    cur_used_at      TIMESTAMPTZ,                  -- erste Anfrage mit dem aktuellen Schlüssel (NULL = noch nie benutzt)
     revoked_at       TIMESTAMPTZ,
     revoked_reason   TEXT CHECK (revoked_reason IS NULL OR revoked_reason IN ('hand', 'selbst', 'ohne-kontakt', 'ersetzt', 'entfernt')),
     revoked_by       UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -45,6 +46,10 @@ BEGIN
     END IF;
     IF NEW.id <> OLD.id OR NEW.art <> OLD.art OR NEW.name <> OLD.name OR NEW.created_at <> OLD.created_at THEN
         RAISE EXCEPTION 'Kennung, Art und Name einer Geräteidentität sind unveränderlich' USING ERRCODE = 'P0001';
+    END IF;
+    -- eine Sperre von Hand (Grund 'hand') ist unumkehrbar – auch mit den Ausnahmen für Tests und Neu-Koppeln
+    IF OLD.revoked_reason = 'hand' AND (NEW.revoked_at IS NULL OR NEW.revoked_reason IS DISTINCT FROM 'hand') THEN
+        RAISE EXCEPTION 'Eine von Hand gesperrte Geräteidentität bleibt gesperrt' USING ERRCODE = 'P0001';
     END IF;
     -- eine Sperre wird nie von selbst aufgehoben (nur das bewusste Wiederverwenden desselben Namens beim Neu-Koppeln)
     IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS NULL AND COALESCE(current_setting('pdh.allow_identity_reuse', true), '') <> 'on' THEN
@@ -82,6 +87,7 @@ BEGIN
     INSERT INTO role_permissions (role_id, permission_id)
     SELECT DISTINCT rp.role_id, pid
       FROM role_permissions rp JOIN permissions o ON o.id = rp.permission_id AND o.key = 'system.network_admin'
+     WHERE rp.department_id IS NULL
     ON CONFLICT (role_id, permission_id) DO UPDATE SET department_id = NULL;
 
     INSERT INTO role_permissions (role_id, permission_id)
@@ -91,6 +97,13 @@ BEGIN
     INSERT INTO user_permissions (user_id, permission_id, granted)
     SELECT DISTINCT up.user_id, pid, true
       FROM user_permissions up JOIN permissions o ON o.id = up.permission_id AND o.key = 'system.network_admin'
-     WHERE up.granted
+     WHERE up.granted AND up.department_id IS NULL
+    ON CONFLICT (user_id, permission_id) DO NOTHING;
+
+    -- ein Einzelverbot von system.network_admin gilt auch für das neue Recht
+    INSERT INTO user_permissions (user_id, permission_id, granted)
+    SELECT DISTINCT up.user_id, pid, false
+      FROM user_permissions up JOIN permissions o ON o.id = up.permission_id AND o.key = 'system.network_admin'
+     WHERE NOT up.granted
     ON CONFLICT (user_id, permission_id) DO NOTHING;
 END $$;

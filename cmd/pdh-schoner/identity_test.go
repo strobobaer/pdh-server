@@ -117,8 +117,36 @@ func TestPairIDSendsKeyAndPrevProof(t *testing.T) {
 	if err != nil || !devicesig.CheckProof(pub, "pair", "", got.PoP) || !pub.Equal(id.Priv.Public()) {
 		t.Fatal("Schlüssel oder Besitzbeweis falsch")
 	}
-	if got.PrevSecret != "" || got.PrevDeviceID != prevDev || !devicesig.CheckProof(oldPriv.Public().(ed25519.PublicKey), "prev", prevDev, got.PrevProof) {
+	if got.PrevSecret != "" || got.PrevDeviceID != prevDev || !devicesig.CheckProof(oldPriv.Public().(ed25519.PublicKey), "prev", devicesig.PrevBinding(prevDev, devicesig.Fingerprint(pub), "ABCD"), got.PrevProof) {
 		t.Fatalf("Beweis der früheren Identität: %+v", got)
+	}
+}
+
+// W3: Kennt das PDH den neuen Weg nicht (404), geht das Schlüsselmaterial der Identität nie an den alten Weg; mit einem
+// alten Geheimnis klappt der Rückfall wie vorher.
+func TestPairFallbackNeverSendsIDSecret(t *testing.T) {
+	var legacy []schoner.PairRequest
+	mux := http.NewServeMux()
+	mux.HandleFunc(schoner.PathIDPair, func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+	mux.HandleFunc(schoner.PathPair, func(w http.ResponseWriter, r *http.Request) {
+		var in schoner.PairRequest
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		legacy = append(legacy, in)
+		_ = json.NewEncoder(w).Encode(schoner.PairResponse{DeviceID: "dev-9", Secret: "pdht_neu", Profile: "P"})
+	})
+	c, _ := testClient(t, mux)
+	_, oldPriv, _ := newIDKey()
+	idSecret := formatIDSecret("01890000-0000-7000-8000-0000000000bb", oldPriv)
+	prevDev := "01890000-0000-7000-8000-0000000000cc"
+	if _, err := c.pair(context.Background(), "ABCD", "PC", "Windows", prevDev, idSecret); !errors.Is(err, errNoIDWay) {
+		t.Fatalf("Rückfall mit Identität: %v", err)
+	}
+	if len(legacy) != 0 {
+		t.Fatalf("der alte Weg bekam eine Anfrage: %+v", legacy)
+	}
+	pr, err := c.pair(context.Background(), "ABCD", "PC", "Windows", prevDev, "pdht_altes_geheimnis")
+	if err != nil || pr.Secret != "pdht_neu" || len(legacy) != 1 || legacy[0].PrevSecret != "pdht_altes_geheimnis" {
+		t.Fatalf("Rückfall mit altem Geheimnis: %+v %v %+v", pr, err, legacy)
 	}
 }
 

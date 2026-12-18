@@ -3565,6 +3565,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Das Gerät wird <b>sofort</b> abgewiesen, auf jedem Server. Ein von Hand gesperrtes Gerät bleibt gesperrt; es kommt erst wieder, wenn du es entfernst und neu koppelst.</li>
     </ol></div>
   <p><b>Was tun?</b> Meldet ein Gerät „unbekannt“, ist es nicht (mehr) gekoppelt oder wurde gesperrt – bitte neu koppeln. Meldet es „Uhrzeit weicht ab“, stimmt die Uhr am Gerät nicht (mehr als 5 Minuten Abweichung). Das <b>Tailnet</b> bleibt der Weg für Wartung und Support (Kapitel „Tailnet“); die Identität gilt zusätzlich über jeden Weg.</p>
+  <h3>Eigene Zertifizierungsstelle und Grenzen</h3>
+  <p>Gerätezertifikate stammen aus einer <b>eigenen Pipinet-Zertifizierungsstelle</b> (Adressen <code>/pipinet/ca.crt</code> und <code>/pipinet/crl.pem</code>; Fingerabdruck unter <i>Core-Einstellungen → Zertifikate</i>). Sie ist <b>getrennt von der PDH-Zertifizierungsstelle</b> für persönliche Nextcloud-Zertifikate: Nextcloud und nginx vertrauen ihr nicht, ein Gerät kommt damit also nie an der Zertifikatspflicht der Nextcloud vorbei. Maßgeblich für den Zugang ist immer die Zeile in der Liste dieser Seite – eine Sperre wirkt sofort, die Sperrliste ist nur eine Ergänzung.</p>
+  <ul>
+    <li><b>Jeder Server merkt sich benutzte Anfragen für sich.</b> Wer eine abgefangene Anfrage innerhalb von 5 Minuten beim anderen Server des Verbunds wiederholt, wird nur durch Zeitfenster, Pfad und Inhalt der Anfrage begrenzt.</li>
+    <li><b>Hinter einem Proxy</b> zählt die Adresse, die der Proxy meldet; ein Proxy, der Adresse oder Pfad der Anfrage umschreibt, bricht die Signatur.</li>
+    <li><b>Download-Code (Bildschirmschoner für Windows):</b> Der Link im Befehl enthält einen Einmalcode. Mailprogramme, Chat und Link-Scanner rufen Links oft von selbst auf und verbrauchen ihn dabei – den Befehl deshalb nicht verschicken, sondern direkt am PC einfügen; bei „abgelaufen“ einfach einen neuen erzeugen.</li>
+    <li>Ein <b>von Hand gesperrtes</b> Gerät bleibt gesperrt, auch wenn es vorher schon automatisch gesperrt war – das Sperren von Hand ersetzt den Grund und ist nicht umkehrbar.</li>
+  </ul>
   {{template "hb-shots" (dict "Ref" (index $s "pipinet") "Can" $can)}}
 </section>
 

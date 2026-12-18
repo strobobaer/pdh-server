@@ -184,10 +184,9 @@ func TestIDRevokeImmediate(t *testing.T) {
 		t.Fatal("zweites Sperren darf nichts tun")
 	}
 	// Neu koppeln mit dem Beweis der früheren Identität: von Hand gesperrt bleibt gesperrt
-	prev := devicesig.ProofOfPossession(priv, "prev", pr.DeviceID)
 	pub2, priv2 := idKey(t)
 	if w, _ := idPairReq(t, h, code, "PC-R-"+e.sfx, pub2, priv2, "10.20.31.2:5000", func(in *schoner.PairRequest) {
-		in.PrevDeviceID, in.PrevProof = pr.DeviceID, prev
+		in.PrevDeviceID, in.PrevProof = pr.DeviceID, devicesig.ProofOfPossession(priv, "prev", devicesig.PrevBinding(pr.DeviceID, devicesig.Fingerprint(pub2), code))
 	}); w.Code != http.StatusForbidden || pcKind(w) != schoner.ErrCodeLocked {
 		t.Fatalf("neu koppeln nach Sperre von Hand: %d %s", w.Code, w.Body)
 	}
@@ -236,32 +235,54 @@ func TestIDRenew(t *testing.T) {
 	login := func(k ed25519.PrivateKey) int {
 		return signedPost(t, h, schoner.PathIDLogin, `{}`, idOutside, k, pr.IdentityID, time.Now(), "schoner-pc", h.SaverIDLogin).Code
 	}
-	if login(priv2) != http.StatusOK || login(priv) != http.StatusOK {
+	// Der echte Fall „Antwort verloren“: das Gerät kennt den neuen Schlüssel nicht und erneuert noch einmal mit dem
+	// alten – auch wenn die Frist durch die erste Erneuerung längst über 30 Tage liegt (nie „zu früh“). Der neue
+	// Schlüssel (pub2) wurde nie benutzt, deshalb darf der alte noch erneuern.
+	var prevUntil1 time.Time
+	e.must(e.pool.QueryRow(e.ctx, `SELECT prev_valid_until FROM device_identities WHERE id = $1::uuid`, pr.IdentityID).Scan(&prevUntil1))
+	pub3, priv3 := idKey(t)
+	if w := renew(priv, pub3, priv3, ""); w.Code != http.StatusOK {
+		t.Fatalf("Wiederholung mit dem vorherigen Schlüssel (Antwort verloren): %d %s", w.Code, w.Body)
+	}
+	var prevUntil2 time.Time
+	e.must(e.pool.QueryRow(e.ctx, `SELECT prev_valid_until FROM device_identities WHERE id = $1::uuid`, pr.IdentityID).Scan(&prevUntil2))
+	if !prevUntil2.Equal(prevUntil1) {
+		t.Fatal("die Frist des vorherigen Schlüssels darf bei der Wiederholung nicht wachsen")
+	}
+	if login(priv2) != http.StatusUnauthorized {
+		t.Fatal("der nie ausgelieferte Schlüssel gilt nicht mehr")
+	}
+	if login(priv3) != http.StatusOK || login(priv) != http.StatusOK {
 		t.Fatal("neuer und vorheriger Schlüssel müssen im Überlappungsfenster gelten")
 	}
-	// Erneuern mit dem vorherigen Schlüssel (die Antwort ging verloren) ist erlaubt, die Identität ändert den Namen nie
-	pub3, priv3 := idKey(t)
-	e.exec(`UPDATE device_identities SET expires_at = NOW() + interval '5 days' WHERE id = $1::uuid`, pr.IdentityID)
-	if w := renew(priv, pub3, priv3, ""); w.Code != http.StatusOK {
-		t.Fatalf("erneuern mit dem vorherigen Schlüssel: %d %s", w.Code, w.Body)
+	// Sobald der aktuelle Schlüssel benutzt wurde (login(priv3) oben), erneuert der vorherige nicht mehr (409)
+	pubX, privX := idKey(t)
+	if w := renew(priv, pubX, privX, ""); w.Code != http.StatusConflict || pcKind(w) != "stand" {
+		t.Fatalf("vorheriger Schlüssel nach Gebrauch des aktuellen: %d %s", w.Code, w.Body)
 	}
-	// das Fenster abgelaufen: der vorherige Schlüssel (jetzt der von pub2) gilt nicht mehr
+	// Erneuern mit dem aktuellen Schlüssel: die Identität ändert den Namen nie
+	e.exec(`UPDATE device_identities SET expires_at = NOW() + interval '5 days' WHERE id = $1::uuid`, pr.IdentityID)
+	pub4, priv4 := idKey(t)
+	if w := renew(priv3, pub4, priv4, ""); w.Code != http.StatusOK {
+		t.Fatalf("erneuern mit dem aktuellen Schlüssel: %d %s", w.Code, w.Body)
+	}
+	// das Fenster abgelaufen: der vorherige Schlüssel (jetzt priv3) gilt nicht mehr
 	e.exec(`UPDATE device_identities SET prev_valid_until = NOW() - interval '1 minute' WHERE id = $1::uuid`, pr.IdentityID)
-	if login(priv2) != http.StatusUnauthorized {
+	if login(priv3) != http.StatusUnauthorized {
 		t.Fatal("abgelaufener vorheriger Schlüssel gilt noch")
 	}
-	if login(priv3) != http.StatusOK {
+	if login(priv4) != http.StatusOK {
 		t.Fatal("aktueller Schlüssel gilt nicht mehr")
 	}
-	if n := idCount(e, `SELECT count(*) FROM device_identity_events WHERE identity_id = $1::uuid AND event = 'erneuert'`, pr.IdentityID); n != 2 {
+	if n := idCount(e, `SELECT count(*) FROM device_identity_events WHERE identity_id = $1::uuid AND event = 'erneuert'`, pr.IdentityID); n != 3 {
 		t.Fatalf("Ereignisse „erneuert“: %d", n)
 	}
 	// ein gesperrtes Gerät erneuert nicht
 	if ok, _ := h.revokeIdentity(e.ctx, pr.IdentityID, "ohne-kontakt", ""); !ok {
 		t.Fatal("sperren")
 	}
-	pub4, priv4 := idKey(t)
-	if w := renew(priv3, pub4, priv4, ""); w.Code != http.StatusUnauthorized {
+	pub5, priv5 := idKey(t)
+	if w := renew(priv4, pub5, priv5, ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("gesperrt erneuert: %d", w.Code)
 	}
 }
@@ -311,7 +332,7 @@ func TestIDNamesNeverReused(t *testing.T) {
 	e.exec(`UPDATE device_identities SET revoked_at = NOW(), revoked_reason = 'ohne-kontakt' WHERE id = $1::uuid`, a.IdentityID)
 	pubC, privC := idKey(t)
 	w, c := idPairReq(t, h, code, label, pubC, privC, "10.20.31.5:5000", func(in *schoner.PairRequest) {
-		in.PrevDeviceID, in.PrevProof = a.DeviceID, devicesig.ProofOfPossession(priv, "prev", a.DeviceID)
+		in.PrevDeviceID, in.PrevProof = a.DeviceID, devicesig.ProofOfPossession(priv, "prev", devicesig.PrevBinding(a.DeviceID, devicesig.Fingerprint(pubC), code))
 	})
 	if w.Code != http.StatusOK || c.IdentityID != a.IdentityID || c.Name != a.Name || c.DeviceID == a.DeviceID {
 		t.Fatalf("Neu koppeln: %d %s", w.Code, w.Body)
@@ -326,7 +347,7 @@ func TestIDNamesNeverReused(t *testing.T) {
 	// ohne Beweis kein Übernehmen fremder Namen: ein Beweis mit fremdem Schlüssel führt nichts weiter
 	pubD, privD := idKey(t)
 	_, d := idPairReq(t, h, code, label, pubD, privD, "10.20.31.5:5000", func(in *schoner.PairRequest) {
-		in.PrevDeviceID, in.PrevProof = c.DeviceID, devicesig.ProofOfPossession(privD, "prev", c.DeviceID)
+		in.PrevDeviceID, in.PrevProof = c.DeviceID, devicesig.ProofOfPossession(privD, "prev", devicesig.PrevBinding(c.DeviceID, devicesig.Fingerprint(pubD), code))
 	})
 	if d.IdentityID == c.IdentityID || d.Name == c.Name {
 		t.Fatal("Beweis mit fremdem Schlüssel hat die Identität übernommen")

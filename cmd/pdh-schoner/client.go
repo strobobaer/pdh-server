@@ -239,6 +239,11 @@ func (c *client) pair(ctx context.Context, code, name, osInfo, prevID, prevSecre
 	if out, err := c.pairID(ctx, code, name, osInfo, prevID, prevSecret); !errors.Is(err, errNotFound) {
 		return out, err
 	}
+	// Rückfall nur mit einem alten Geheimnis. Das Schlüsselmaterial der Identität (id1.<kennung>.<startwert>) geht nie
+	// zu einem Weg, der es als Klartext-Geheimnis behandeln würde – dann Abbruch mit Meldung.
+	if _, isID := parseIDSecret(prevSecret); isID {
+		return schoner.PairResponse{}, errNoIDWay
+	}
 	var out schoner.PairResponse
 	err := c.do(ctx, c.hc, "pair", http.MethodPost, schoner.PathPair, schoner.PairRequest{
 		Code: code, Name: name, Version: schoner.ProgramVersion, OS: osInfo, PrevDeviceID: prevID, PrevSecret: prevSecret,

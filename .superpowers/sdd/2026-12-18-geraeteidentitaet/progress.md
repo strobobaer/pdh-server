@@ -36,3 +36,19 @@ Name „Pipinet“, Namen `<art>-<name>.pipinet`). Branch `feature/geraeteidenti
 - Sperre wirkt mit der nächsten Anfrage (Lookup je Anfrage); der Ausweis eines Schoner-PCs (Cookie) endet nach höchstens
   einer Stunde bzw. mit der Prüfung der Gerätezeile (30 s Zwischenspeicher).
 - Handbuch-Absatz zum Programm steht schon in 0.82.248 (Programm folgt mit 0.82.249).
+
+## Opus-Sicherheitsprüfung (18.12.2026): 1 kritisch, 3 wichtig, 13 klein – behoben
+
+- K1 eigene Pipinet-CA (`pipinet_ca.go`, Einstellungen `pipinet.ca_cert/ca_key`, beim ersten Ausstellen angelegt, am Spiegel nie), Gerätezertifikate nur von ihr, öffentliche Adressen `/pipinet/ca.crt` und `/pipinet/crl.pem` (Sperrliste mit den Seriennummern gesperrter Identitäten), Karte auf der Zertifikatsseite mit Fingerabdruck; Test `TestIDPipinetCASeparate` (PDH-CA validiert kein Gerätezertifikat und umgekehrt).
+- W1 Fehlversuche je ermittelte Absenderadresse (`failKey` = `senderKey(requestOrigin)`), bei Geräteanfragen je (Gerätekennung, Absender) 10 und je Absender 60 in 5 min; Tests `TestIDFailCountersBehindProxy`, `TestIDDeviceFailPerID`. Ist der Absender hinter dem Proxy nicht bestimmbar, teilen sich diese Anfragen einen Schlüssel (nur außerhalb des Firmennetzes, Koppeln dort ohnehin abgewiesen).
+- W2 Sperre von Hand über eine automatisch gesperrte Identität (Grund wird „hand“, Zeile des PCs auch), Knopf bleibt bei Grund ≠ hand; Auslöser: „hand“ unumkehrbar, auch mit den Ausnahmen (K11). Test `TestIDHandRevokeOverAutomatic`.
+- W3 Rückfall auf die alten Wege nie mit dem Schlüsselmaterial (`errNoIDWay`); Programm 1.1.1; Test `TestPairFallbackNeverSendsIDSecret`.
+- Klein 1 Erneuern mit dem vorherigen Schlüssel nur, solange der aktuelle noch nie benutzt wurde (`cur_used_at`); Wiederholung ist nie „zu früh“ und verlängert die Frist des vorherigen Schlüssels nicht (Test des echten Falls in `TestIDRenew`).
+- Klein 2 `PrevProof` an neuen Schlüssel und Verteilcode gebunden (`devicesig.PrevBinding`).
+- Klein 3 ersetzte Identitäten werden gesperrt, `lockStalePCs` sperrt PC und Identität in einer Anweisung, Abteilung zieht bei Umhängen, Profilwechsel und Löschen eines Profils nach (ohne eigenen Test).
+- Klein 4 Nachrüsten sperrt die Zeile des PCs (`FOR UPDATE`) und prüft darunter erneut.
+- Klein 5 Gerätenamen: ab dem 21. Treffer zufälliger Zusatz statt Zähler, nie „erschöpft“; sonst 409 statt 500 (`TestIDNamesManyCollisions`).
+- Klein 6 Nonce-Speicher: je Gerät begrenzt (war schon), Aufräumen höchstens einmal je Minute (voll: je Sekunde).
+- Klein 10 Migration: nur Inhaber von `system.network_admin` ohne Abteilungsgrenze, Einzelverbote werden übernommen (`TestIDMigrationShape` prüft die Form, nicht die Altdaten).
+- Klein 12 Handbuch: Hinweis zu Link-Scannern beim Download-Code.
+- Klein 7, 8, 9, 13 bleiben zurückgestellt (Grenzen im Handbuch-Kapitel „Pipinet“ genannt: Nonce je Server, Proxy-Umschreibung, Link-Scanner, Sperre von Hand).

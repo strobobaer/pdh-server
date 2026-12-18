@@ -101,7 +101,7 @@ func (h *Handler) SaverPCPair(w http.ResponseWriter, r *http.Request) { h.saverP
 func (h *Handler) SaverIDPair(w http.ResponseWriter, r *http.Request) { h.saverPCPair(w, r, true) }
 
 func (h *Handler) saverPCPair(w http.ResponseWriter, r *http.Request, withID bool) {
-	key := limiterKey(clientIP(r))
+	key := h.failKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
 		return
@@ -149,7 +149,7 @@ func (h *Handler) saverPCPair(w http.ResponseWriter, r *http.Request, withID boo
 	var ca *pkiCA
 	if withID {
 		var cerr error
-		if ca, cerr = h.pkiLoadCA(ctx); cerr != nil {
+		if ca, cerr = h.pipinetLoadCA(ctx); cerr != nil {
 			serverErr(cerr)
 			return
 		}
@@ -211,7 +211,7 @@ func (h *Handler) saverPCPair(w http.ResponseWriter, r *http.Request, withID boo
 			qerr := tx.QueryRow(ctx, `SELECT id::text, pub_cur, pub_prev, prev_valid_until FROM device_identities
 				WHERE ref_id = $1::uuid ORDER BY created_at DESC LIMIT 1`, strings.ToLower(in.PrevDeviceID)).Scan(&iid, &cur, &prev, &prevUntil)
 			if qerr == nil {
-				pd := strings.ToLower(in.PrevDeviceID)
+				pd := devicesig.PrevBinding(in.PrevDeviceID, devicesig.Fingerprint(pub), in.Code)
 				if devicesig.CheckProof(ed25519.PublicKey(cur), "prev", pd, in.PrevProof) ||
 					(prev != nil && prevUntil != nil && time.Now().Before(*prevUntil) && devicesig.CheckProof(ed25519.PublicKey(prev), "prev", pd, in.PrevProof)) {
 					proven, reuseIdentity = true, iid
@@ -249,7 +249,14 @@ func (h *Handler) saverPCPair(w http.ResponseWriter, r *http.Request, withID boo
 		return
 	}
 	if replaced != "" {
-		if err := deleteTerminalDeviceTx(ctx, tx, replaced); err != nil {
+		// Identitäten des ersetzten PCs, die nicht weitergeführt werden, enden mit ihm (nie verwaist gültig)
+			if _, err := tx.Exec(ctx, `WITH r AS (UPDATE device_identities SET revoked_at = NOW(), revoked_reason = 'ersetzt'
+					WHERE ref_id = $1::uuid AND revoked_at IS NULL AND ($2 = '' OR id::text <> $2) RETURNING id)
+				INSERT INTO device_identity_events (identity_id, event, note) SELECT id, 'gesperrt', 'ersetzt' FROM r`, replaced, reuseIdentity); err != nil {
+				serverErr(err)
+				return
+			}
+			if err := deleteTerminalDeviceTx(ctx, tx, replaced); err != nil {
 			serverErr(err)
 			return
 		}
@@ -270,7 +277,11 @@ func (h *Handler) saverPCPair(w http.ResponseWriter, r *http.Request, withID boo
 	if withID {
 		// Das Gerät hat keinen Geheimtext: der zufällige Wert in der Zeile bleibt unbekannt (alter Anmeldeweg unmöglich)
 		out, err := h.issueIdentityTx(ctx, tx, ca, identityIn{Art: "schoner-pc", Label: name, RefID: devID, DeptID: profileDept, Pub: pub, ReuseID: reuseIdentity}, time.Now())
-		if errors.Is(err, errIdentityLocked) {
+		if errors.Is(err, errIdentityName) {
+				saverPCFail(w, http.StatusConflict, "name", "Für diesen Rechnernamen ist kein Gerätename mehr frei. Bitte den PC umbenennen.")
+				return
+			}
+			if errors.Is(err, errIdentityLocked) {
 			saverPCFail(w, http.StatusForbidden, schoner.ErrCodeLocked, msgPCLocked)
 			return
 		}
@@ -391,7 +402,7 @@ func saverAllowPrefixes(frameCSP, ownHost string) []string {
 
 // SaverPCLogin: POST /schoner/pc/anmelden – Gerätegeheimnis gegen den Schoner-Ausweis (Aufgabe 5).
 func (h *Handler) SaverPCLogin(w http.ResponseWriter, r *http.Request) {
-	key := limiterKey(clientIP(r))
+	key := h.failKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
 		return
@@ -522,7 +533,7 @@ func (h *Handler) SaverIDLogout(w http.ResponseWriter, r *http.Request) {
 // Geheimnis wird dabei unbrauchbar gemacht (neue zufällige Prüfsumme); nur aus dem Firmennetz (das alte Geheimnis
 // allein ist ein schwächerer Beweis).
 func (h *Handler) SaverIDUpgrade(w http.ResponseWriter, r *http.Request) {
-	key := limiterKey(clientIP(r))
+	key := h.failKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
 		return
@@ -555,7 +566,7 @@ func (h *Handler) SaverIDUpgrade(w http.ResponseWriter, r *http.Request) {
 		saverPCFail(w, http.StatusUnauthorized, "gesperrt", msgPCRevoked)
 		return
 	}
-	ca, err := h.pkiLoadCA(ctx)
+	ca, err := h.pipinetLoadCA(ctx)
 	if err != nil {
 		saverPCFail(w, http.StatusServiceUnavailable, "", "Derzeit nicht möglich.")
 		return
@@ -568,6 +579,18 @@ func (h *Handler) SaverIDUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	// Zeile des PCs sperren und unter der Sperre erneut prüfen (nicht inzwischen gesperrt, entfernt oder anders
+	// umgestellt): zwei gleichzeitige Nachrüstungen oder ein gleichzeitiges Sperren können sich nicht überholen.
+	var locked string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM terminal_devices WHERE id = $1::uuid AND client_kind = 'schoner-pc'
+		AND revoked_at IS NULL AND secret_sha256 = $2 FOR UPDATE`, d.ID, hashDeviceSecret(strings.TrimSpace(in.Secret))).Scan(&locked); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			saverPCFail(w, http.StatusUnauthorized, "gesperrt", msgPCRevoked)
+			return
+		}
+		saverPCFail(w, http.StatusServiceUnavailable, "", "Derzeit nicht möglich.")
+		return
+	}
 	var have bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM device_identities WHERE ref_id = $1::uuid AND revoked_at IS NULL)`, d.ID).Scan(&have); err != nil || have {
 		saverPCFail(w, http.StatusConflict, "", "Dieser PC hat schon eine Identität.")
@@ -640,7 +663,7 @@ func (h *Handler) saverPCIssuePass(w http.ResponseWriter, r *http.Request, d pcD
 // SaverPCLogout: POST /schoner/pc/abmelden – der PC entfernt sich selbst („Entkoppeln“ im Programm). Ein von Hand
 // gesperrter PC bleibt gesperrt (403 locked, Zeile bleibt mit ihrem Grund).
 func (h *Handler) SaverPCLogout(w http.ResponseWriter, r *http.Request) {
-	key := limiterKey(clientIP(r))
+	key := h.failKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
 		return
@@ -697,10 +720,14 @@ func (h *Handler) lockStalePCs(ctx context.Context) (int, error) {
 	if h.db == nil || h.Mirror().On {
 		return 0, nil
 	}
-	rows, err := h.db.Query(ctx, `UPDATE terminal_devices SET revoked_at = NOW(), revoked_reason = 'ohne-kontakt'
+	rows, err := h.db.Query(ctx, `WITH t AS (UPDATE terminal_devices SET revoked_at = NOW(), revoked_reason = 'ohne-kontakt'
 		WHERE client_kind = 'schoner-pc' AND revoked_at IS NULL
 		  AND COALESCE(last_seen_at, created_at) < NOW() - make_interval(days => $1)
-		RETURNING id::text`, saverPCStaleDays)
+		RETURNING id),
+			i AS (UPDATE device_identities SET revoked_at = NOW(), revoked_reason = 'ohne-kontakt'
+				WHERE ref_id IN (SELECT id FROM t) AND revoked_at IS NULL RETURNING id),
+			e AS (INSERT INTO device_identity_events (identity_id, event, note) SELECT id, 'gesperrt', 'ohne-kontakt' FROM i)
+			SELECT id::text FROM t`, saverPCStaleDays)
 	if err != nil {
 		return 0, err
 	}
@@ -710,7 +737,6 @@ func (h *Handler) lockStalePCs(ctx context.Context) (int, error) {
 	}
 	for _, id := range ids {
 		saverPCDevices.forget(id)
-		revokeIdentitiesByRef(ctx, h.db, id, "ohne-kontakt")
 	}
 	return len(ids), nil
 }

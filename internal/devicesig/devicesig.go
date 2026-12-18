@@ -105,6 +105,13 @@ func ProofOfPossession(priv ed25519.PrivateKey, purpose, deviceID string) string
 	return base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, popMessage(purpose, deviceID, fp)))
 }
 
+// PrevBinding bindet den Beweis der früheren Identität beim erneuten Koppeln an den neuen Schlüssel und den
+// Verteilcode: ein abgefangener Beweis taugt weder für einen anderen Schlüssel noch für einen anderen Code.
+func PrevBinding(prevID, newFP, code string) string {
+	sum := sha256.Sum256([]byte(code))
+	return strings.ToLower(prevID) + "|" + newFP + "|" + hex.EncodeToString(sum[:])
+}
+
 // CheckProof prüft einen Besitzbeweis.
 func CheckProof(pub ed25519.PublicKey, purpose, deviceID, proof string) bool {
 	sig, err := base64.RawURLEncoding.DecodeString(proof)
@@ -137,6 +144,8 @@ type Identity struct {
 	FPCur, FPPrev                      string
 	PrevValidUntil, ExpiresAt          time.Time
 	Revoked                            bool
+	// CurUsed: der aktuelle Schlüssel wurde schon einmal für eine Anfrage benutzt
+	CurUsed bool
 	// UsedFP: mit welchem Fingerabdruck die Anfrage kam (Verify setzt es)
 	UsedFP string
 }
@@ -309,7 +318,8 @@ func NewNonceStore() *NonceStore {
 func (s *NonceStore) Use(device, nonce string, until, now time.Time) nonceResult {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if now.Sub(s.purge) > noncePurgeEvery || len(s.seen) >= nonceMaxTotal {
+	// Aufräumen höchstens einmal je Minute (voll: höchstens einmal je Sekunde) – nie bei jeder Anfrage über alle Einträge
+	if now.Sub(s.purge) > noncePurgeEvery || (len(s.seen) >= nonceMaxTotal && now.Sub(s.purge) > time.Second) {
 		for k, t := range s.seen {
 			if !now.Before(t) {
 				delete(s.seen, k)

@@ -27,6 +27,7 @@ var idSecretRe = regexp.MustCompile(`^id1\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-
 var (
 	errClock    = errors.New("Uhr dieses PCs weicht von der des PDH ab")
 	errNotFound = errors.New("Weg beim PDH nicht vorhanden")
+	errNoIDWay  = errors.New("Das PDH kennt die Geräteidentität nicht (älterer Stand). Bitte das PDH aktualisieren oder den PC in der Liste entfernen und neu koppeln.")
 )
 
 // idSecret: Identität dieses PCs.
@@ -76,7 +77,7 @@ func (c *client) pairID(ctx context.Context, code, name, osInfo, prevID, prevSec
 	if prevID != "" {
 		req.PrevDeviceID = prevID
 		if old, ok := parseIDSecret(prevSecret); ok {
-			req.PrevProof = devicesig.ProofOfPossession(old.Priv, "prev", strings.ToLower(prevID))
+			req.PrevProof = devicesig.ProofOfPossession(old.Priv, "prev", devicesig.PrevBinding(prevID, devicesig.Fingerprint(pub), code))
 		} else {
 			req.PrevSecret = prevSecret
 		}

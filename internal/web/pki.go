@@ -96,6 +96,12 @@ func newCA(app string, now time.Time) (*pkiCA, []byte, error) {
 	if strings.TrimSpace(app) == "" {
 		app = "PDH"
 	}
+	return newCANamed(app+" Zertifizierungsstelle", app, now)
+}
+
+// newCANamed: CA mit eigenem Namen (Pipinet hat eine eigene, von der PDH-CA getrennte).
+func newCANamed(cn, org string, now time.Time) (*pkiCA, []byte, error) {
+	app := org
 	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	if err != nil {
 		return nil, nil, err
@@ -106,7 +112,7 @@ func newCA(app string, now time.Time) (*pkiCA, []byte, error) {
 	}
 	tpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: app + " Zertifizierungsstelle", Organization: []string{app}},
+		Subject:               pkix.Name{CommonName: cn, Organization: []string{app}},
 		NotBefore:             now.Add(-time.Hour),
 		NotAfter:              now.AddDate(pkiCAYears, 0, 0),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,

@@ -654,7 +654,7 @@ func (h *Handler) SaverPCDownload(w http.ResponseWriter, r *http.Request) { h.sa
 func (h *Handler) SaverIDDownload(w http.ResponseWriter, r *http.Request) { h.saverPCDownload(w, r, false) }
 
 func (h *Handler) saverPCDownload(w http.ResponseWriter, r *http.Request, insideOnly bool) {
-	key := limiterKey(clientIP(r))
+	key := h.failKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		http.Error(w, msgPairBlocked, http.StatusTooManyRequests)
 		return

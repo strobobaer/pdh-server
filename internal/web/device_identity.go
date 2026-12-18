@@ -70,9 +70,9 @@ func (h *Handler) deviceLookup(ctx context.Context, id string) (*devicesig.Ident
 	var prevFP, ref, dept *string
 	var revoked bool
 	err := h.db.QueryRow(ctx, `SELECT id::text, art, name, ref_id::text, department_id::text, pub_cur, fp_cur, pub_prev, fp_prev,
-			prev_valid_until, expires_at, revoked_at IS NOT NULL
+			prev_valid_until, expires_at, revoked_at IS NOT NULL, cur_used_at IS NOT NULL
 		FROM device_identities WHERE id = $1::uuid`, id).Scan(&i.ID, &i.Art, &i.Name, &ref, &dept, &i.PubCur, &i.FPCur, &prevPub, &prevFP,
-		&prevUntil, &i.ExpiresAt, &revoked)
+		&prevUntil, &i.ExpiresAt, &revoked, &i.CurUsed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -92,22 +92,48 @@ func (h *Handler) deviceLookup(ctx context.Context, id string) (*devicesig.Ident
 	return &i, nil
 }
 
+// failKey: Schlüssel der Fehlversuchszähler je Absender – die ermittelte Client-Adresse (nur ein vertrauenswürdiger
+// Proxy auf diesem Rechner darf sie per X-Forwarded-For nennen, wie bei requestOrigin), nie RemoteAddr: hinter dem
+// Proxy wäre das für alle 127.0.0.1.
+func (h *Handler) failKey(r *http.Request) string {
+	return senderKey(h.requestOrigin(r))
+}
+
+// Zähler für signierte Geräteanfragen: je (behauptete Gerätekennung, Absender) eng, je Absender insgesamt weit. So
+// sperrt ein Angreifer mit erfundenen Kennungen kein echtes Gerät aus (dessen Schlüssel ist ein anderer), und ein
+// Absender, der viele Kennungen durchprobiert, wird trotzdem gebremst.
+var (
+	deviceFailPerID     = newFailLimiter(10, 5*time.Minute)
+	deviceFailPerSender = newFailLimiter(60, 5*time.Minute)
+)
+
+func (h *Handler) deviceFailIDKey(r *http.Request) string {
+	id := strings.TrimSpace(r.Header.Get(devicesig.HdrDevice))
+	if len(id) > 64 {
+		id = id[:64]
+	}
+	return "dev:" + id + "|" + h.failKey(r)
+}
+
 // deviceFail schreibt eine abgewiesene Geräteanfrage im JSON-Format der Schoner-Wege (error, kind) und zählt
-// Fehlversuche je Adresse (wie bei Kopplung und Anmeldung).
+// Fehlversuche je Gerätekennung und Absender.
 func (h *Handler) deviceFail(w http.ResponseWriter, r *http.Request, f *devicesig.Failure) {
 	switch f.Kind {
 	case "unbekannt", "wiederholt", "zeit":
-		terminalFailLimit.fail(limiterKey(clientIP(r)), time.Now())
+		now := time.Now()
+		deviceFailPerID.fail(h.deviceFailIDKey(r), now)
+		deviceFailPerSender.fail(h.failKey(r), now)
 		authLog(r, false, "geraet-signatur", "", "", "", f.Kind)
 	}
 	saverPCFail(w, f.Status, f.Kind, f.Msg)
 }
 
-// deviceGuard: Middleware für signierte Geräteanfragen der genannten Arten; vorher die Bremse je Adresse.
+// deviceGuard: Middleware für signierte Geräteanfragen der genannten Arten; vorher die Bremse.
 func (h *Handler) deviceGuard(arts ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if terminalFailLimit.blocked(limiterKey(clientIP(r)), time.Now()) {
+			now := time.Now()
+			if deviceFailPerSender.blocked(h.failKey(r), now) || deviceFailPerID.blocked(h.deviceFailIDKey(r), now) {
 				saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
 				return
 			}
@@ -115,6 +141,13 @@ func (h *Handler) deviceGuard(arts ...string) func(http.Handler) http.Handler {
 			if f != nil {
 				h.deviceFail(w, r, f)
 				return
+			}
+			// erste Anfrage mit dem aktuellen Schlüssel festhalten (dann gilt der vorherige nicht mehr zum Erneuern)
+			if ident.UsedFP == ident.FPCur && !ident.CurUsed && h.db != nil && !h.Mirror().On {
+				if _, err := h.db.Exec(r.Context(), `UPDATE device_identities SET cur_used_at = NOW() WHERE id = $1::uuid AND fp_cur = $2 AND cur_used_at IS NULL`,
+					ident.ID, ident.FPCur); err != nil {
+					componentLog("pipinet").Warn().Err(err).Msg("schlüsselgebrauch vermerken")
+				}
 			}
 			next.ServeHTTP(w, r.WithContext(devicesig.WithIdentity(r.Context(), ident)))
 		})
@@ -229,7 +262,7 @@ func (h *Handler) issueIdentityTx(ctx context.Context, tx pgx.Tx, ca *pkiCA, in 
 			if _, err := tx.Exec(ctx, `SELECT set_config('pdh.allow_identity_reuse', 'on', true)`); err != nil {
 				return identityOut{}, err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE device_identities SET pub_cur = $2, fp_cur = $3, pub_prev = NULL, fp_prev = NULL, prev_valid_until = NULL,
+			if _, err := tx.Exec(ctx, `UPDATE device_identities SET pub_cur = $2, fp_cur = $3, pub_prev = NULL, fp_prev = NULL, prev_valid_until = NULL, cur_used_at = NULL,
 					cert_pem = $4, serial = $5, issued_at = $6, expires_at = $7, renewed_at = NULL, expiry_warned_at = NULL, revoked_at = NULL,
 					revoked_reason = NULL, revoked_by = NULL, ref_id = $8::uuid, label = $9 WHERE id = $1::uuid`,
 				in.ReuseID, []byte(in.Pub), fp, string(certPEM), serial, now, notAfter, nullStr(in.RefID), in.Label); err != nil {
@@ -245,9 +278,16 @@ func (h *Handler) issueIdentityTx(ctx context.Context, tx pgx.Tx, ca *pkiCA, in 
 	}
 	slug := identitySlug(in.Label)
 	var id, name string
-	for n := 1; n <= 200; n++ {
+	for n := 1; n <= 60; n++ {
 		cand := prefix + "-" + slug
-		if n > 1 {
+		switch {
+		case n > 20: // viele gleiche Bezeichnungen: zufälliger Zusatz statt endloser Zahlen (nie „erschöpft“ durch Zählen)
+			var rb [3]byte
+			if _, err := rand.Read(rb[:]); err != nil {
+				return identityOut{}, err
+			}
+			cand += "-" + hex.EncodeToString(rb[:])
+		case n > 1:
 			cand += "-" + strconv.Itoa(n)
 		}
 		name = cand + pipinetSuffix
@@ -298,8 +338,11 @@ func (h *Handler) revokeIdentity(ctx context.Context, id, reason, by string) (ok
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	var ref *string
 	var art string
-	err = tx.QueryRow(ctx, `UPDATE device_identities SET revoked_at = NOW(), revoked_reason = $2, revoked_by = $3::uuid
-		WHERE id = $1::uuid AND revoked_at IS NULL RETURNING art, ref_id::text`, id, reason, nullStr(by)).Scan(&art, &ref)
+	// Von Hand sperren geht auch bei einer schon (automatisch) gesperrten Identität: der Grund wird „hand“ – danach
+	// kann sie nie wieder per Neu-Koppeln weitergeführt werden. Jede andere Sperre trifft nur Offene.
+	err = tx.QueryRow(ctx, `UPDATE device_identities SET revoked_at = COALESCE(revoked_at, NOW()), revoked_reason = $2, revoked_by = $3::uuid
+		WHERE id = $1::uuid AND (revoked_at IS NULL OR ($2 = 'hand' AND revoked_reason IS DISTINCT FROM 'hand'))
+		RETURNING art, ref_id::text`, id, reason, nullStr(by)).Scan(&art, &ref)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -378,12 +421,20 @@ func (h *Handler) IdentityRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	if ident.ExpiresAt.Sub(now) > identityRenewAt {
+	// Mit dem vorherigen Schlüssel darf nur erneuern, wer die Antwort der letzten Erneuerung nie bekam: solange der
+	// aktuelle Schlüssel noch nie benutzt wurde. Das ist dann eine Wiederholung und nie „zu früh“ (die Frist wurde mit
+	// der verlorenen Antwort schon verlängert). Wurde der aktuelle Schlüssel schon benutzt, ist der alte erledigt.
+	viaPrev := ident.FPPrev != "" && ident.UsedFP == ident.FPPrev
+	if viaPrev && ident.CurUsed {
+		saverPCFail(w, http.StatusConflict, "stand", "Der aktuelle Schlüssel ist schon in Gebrauch – der vorherige gilt nicht mehr zum Erneuern.")
+		return
+	}
+	if !viaPrev && ident.ExpiresAt.Sub(now) > identityRenewAt {
 		saverPCFail(w, http.StatusConflict, "zu-frueh", "Zu früh zum Erneuern – erst 30 Tage vor Ablauf.")
 		return
 	}
 	ctx := r.Context()
-	ca, err := h.pkiLoadCA(ctx)
+	ca, err := h.pipinetLoadCA(ctx)
 	if err != nil {
 		componentLog("pipinet").Error().Err(err).Msg("erneuern: ca")
 		saverPCFail(w, http.StatusServiceUnavailable, "", "Erneuern derzeit nicht möglich.")
@@ -396,9 +447,9 @@ func (h *Handler) IdentityRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// bedingt auf den Stand, den die Anfrage kannte: zwei gleichzeitige Erneuerungen setzen nur eine durch
-	usedPub := ident.PubCur
-	if ident.UsedFP == ident.FPPrev {
-		usedPub = ident.PubPrev
+	usedPub, overlapUntil := ident.PubCur, now.Add(identityOverlap)
+	if viaPrev {
+		usedPub, overlapUntil = ident.PubPrev, ident.PrevValidUntil // Wiederholung: die Frist des vorherigen Schlüssels wächst nicht
 	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -407,9 +458,9 @@ func (h *Handler) IdentityRenew(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	tag, err := tx.Exec(ctx, `UPDATE device_identities SET pub_prev = $4, fp_prev = $3, prev_valid_until = $5, pub_cur = $6, fp_cur = $7,
-			cert_pem = $8, serial = $9, expires_at = $10, renewed_at = $11, expiry_warned_at = NULL
-		WHERE id = $1::uuid AND fp_cur = $2 AND revoked_at IS NULL`,
-		ident.ID, ident.FPCur, ident.UsedFP, []byte(usedPub), now.Add(identityOverlap), []byte(pub), newFP, string(certPEM), serial, notAfter, now)
+			cert_pem = $8, serial = $9, expires_at = $10, renewed_at = $11, expiry_warned_at = NULL, cur_used_at = NULL
+		WHERE id = $1::uuid AND fp_cur = $2 AND revoked_at IS NULL AND (NOT $12::bool OR cur_used_at IS NULL)`,
+		ident.ID, ident.FPCur, ident.UsedFP, []byte(usedPub), overlapUntil, []byte(pub), newFP, string(certPEM), serial, notAfter, now, viaPrev)
 	if err == nil && tag.RowsAffected() == 0 {
 		// die Anfrage kam mit dem vorherigen Schlüssel, der aktuelle wurde inzwischen ersetzt: Abbruch, nicht überschreiben
 		saverPCFail(w, http.StatusConflict, "stand", "Die Identität hat sich inzwischen geändert. Bitte erneut versuchen.")

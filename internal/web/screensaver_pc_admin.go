@@ -449,7 +449,12 @@ func (h *Handler) SaverWindowsPC(w http.ResponseWriter, r *http.Request) {
 			saverWinBack(w, r, "fehler", false)
 			return
 		}
-		note, msg = "umgehaengt", "PC „"+name+"“ auf Profil „"+target.Name+"“ umgehängt"
+		if _, err := tx.Exec(ctx, `UPDATE device_identities SET department_id = NULLIF($2, '')::uuid WHERE ref_id = $1::uuid AND art = 'schoner-pc'`,
+				id, target.DepartmentID); err != nil {
+				saverWinBack(w, r, "fehler", false)
+				return
+			}
+			note, msg = "umgehaengt", "PC „"+name+"“ auf Profil „"+target.Name+"“ umgehängt"
 	case "sperren":
 		if _, err := tx.Exec(ctx, `UPDATE terminal_devices SET revoked_at = COALESCE(revoked_at, NOW()), revoked_reason = 'hand' WHERE id = $1::uuid`, id); err != nil {
 			saverWinBack(w, r, "fehler", false)

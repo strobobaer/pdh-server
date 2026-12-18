@@ -38,7 +38,7 @@
       </div>
       <div class="di-meta">
         <span class="di-st di-st-{{.Status}}">{{if eq .Status "aktiv"}}{{t "aktiv"}}{{else if eq .Status "laeuft-ab"}}{{t "läuft bald ab"}}{{else if eq .Status "abgelaufen"}}{{t "abgelaufen"}}{{else}}{{t "gesperrt"}}{{end}}</span>
-        {{if and (ne .Status "gesperrt") (not $.Mirror)}}<form method="post" action="/admin/geraeteidentitaeten/{{.ID}}/sperren" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden."}}"><button class="btn btn-small" type="submit"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Sperren"}}</button></form>{{end}}
+        {{if and (or (ne .Status "gesperrt") (ne .RevokedReason "hand")) (not $.Mirror)}}<form method="post" action="/admin/geraeteidentitaeten/{{.ID}}/sperren" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden."}}"><button class="btn btn-small" type="submit"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Sperren"}}</button></form>{{end}}
       </div>
     </section>
     {{end}}
