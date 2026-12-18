@@ -5250,5 +5250,16 @@
  "Schlüssel für den SSH-Zugang": "Cheie pentru accesul SSH",
  "Schlüssel übernehmen": "Preia cheia",
  "So benutzt du ihn": "Cum îl folosești",
- "Abweichung: Der gemerkte Schlüssel steht nicht mehr in der authorized_keys des Kontos %s (von Hand entfernt oder geändert).": "Abatere: Cheia memorată nu mai este în authorized_keys al contului %s (eliminată sau modificată manual)."
+ "Abweichung: Der gemerkte Schlüssel steht nicht mehr in der authorized_keys des Kontos %s (von Hand entfernt oder geändert).": "Abatere: Cheia memorată nu mai este în authorized_keys al contului %s (eliminată sau modificată manual).",
+ "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur über den Cloudflare-Tunnel).": "Permite și direct în rețeaua firmei (altfel cheia funcționează doar prin tunelul Cloudflare).",
+ "Bitte gib zur Bestätigung dein Kennwort ein (nötig für Schlüssel am Server).": "Introdu parola ta pentru confirmare (necesară pentru chei pe server).",
+ "Das PDH speichert ihn nirgends und kann ihn nicht noch einmal zeigen. Lade ihn jetzt herunter, lege ihn auf deinem Rechner ab (nur für dich lesbar) und gib ihn nie weiter. Geht er verloren, entferne den Schlüssel und erzeuge einen neuen. Er hat keine Passphrase; setze eine mit ssh-keygen -p.": "PDH nu îl stochează nicăieri și nu îl mai poate afișa. Descarcă-l acum, păstrează-l pe calculatorul tău (lizibil doar de tine) și nu-l da niciodată altcuiva. Dacă se pierde, elimină cheia și creează una nouă. Nu are frază-parolă; setează una cu ssh-keygen -p.",
+ "Der Schlüssel gilt nur für Verbindungen über den Cloudflare-Tunnel (from=\"127.0.0.1,::1\"). Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "Cheia este valabilă doar pentru conexiuni prin tunelul Cloudflare (from=\"127.0.0.1,::1\"). Cine are partea privată se poate conecta la server – elimină cheia când nu mai este necesară.",
+ "Der Stand der Schlüssel ist bei der Administration einsehbar.": "Starea cheilor poate fi consultată la administrare.",
+ "Der Update-Agent ist nicht erreichbar.": "Agentul de actualizare nu poate fi contactat.",
+ "Ein Schlüssel für den SSH-Zugang ist eingerichtet.": "A fost configurată o cheie pentru accesul SSH.",
+ "Für dein Konto ist kein Kennwort hinterlegt – für Schlüssel am Server brauchst du eines.": "Pentru contul tău nu este stocată nicio parolă – ai nevoie de una pentru chei pe server.",
+ "Der Schlüssel gilt auch für direkte Verbindungen im Firmennetz, nicht nur über den Cloudflare-Tunnel. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "Cheia este valabilă și pentru conexiuni directe în rețeaua firmei, nu doar prin tunelul Cloudflare. Cine are partea privată se poate conecta la server – elimină cheia când nu mai este necesară.",
+ "Es ist noch kein Schlüssel für den SSH-Zugang eingerichtet.": "Încă nu a fost configurată nicio cheie pentru accesul SSH.",
+ "Schlüssel ändern darf nur, wer zusätzlich das Recht „Terminal zum Linux-Host“ überall hat (ein Schlüssel entspricht dem Zugang zum Server).": "Cheile le poate modifica doar cine are suplimentar, peste tot, dreptul „Terminal către gazda Linux” (o cheie echivalează cu accesul la server)."
 }

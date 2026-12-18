@@ -49,6 +49,10 @@ const (
 	sshKeyLineMax = 4096
 	sshRSAMinBits = 3072
 	sshBakPrefix  = "authorized_keys.pdh-bak-"
+	sshAuthName   = "authorized_keys"
+	// sshFromOpt: die einzige Option, die der Agent selbst setzt – der Schlüssel gilt nur für Verbindungen, die
+	// von dieser Maschine kommen (cloudflared leitet über 127.0.0.1 oder ::1 an den sshd weiter).
+	sshFromOpt = `from="127.0.0.1,::1"`
 )
 
 // sshKeyMu: alle Zugriffe auf die Datei nacheinander.
@@ -57,6 +61,7 @@ var sshKeyMu sync.Mutex
 // Nähte für Tests (auf Windows gibt es weder Besitzer noch chown).
 var (
 	sshKeyOwner   = sshFileOwner
+	sshKeyLinks   = sshFileLinks
 	sshKeyChown   = true
 	sshKeyStrict  = true // Rechtebits prüfen (auf Windows in Tests aus)
 	sshKeyNow     = time.Now
@@ -79,7 +84,8 @@ type sshKeyInfo struct {
 	Type        string `json:"type"`
 	Fingerprint string `json:"fingerprint"`
 	Comment     string `json:"comment,omitempty"`
-	Managed     bool   `json:"managed"` // vom PDH angelegt oder übernommen (Kennzeichnung, keine Optionen)
+	Managed     bool   `json:"managed"`    // vom PDH angelegt oder übernommen (Kennzeichnung, nur eigene Optionen)
+	Restricted  bool   `json:"restricted"` // gilt nur über den Tunnel (from="127.0.0.1,::1")
 	Public      string `json:"public,omitempty"`
 }
 
@@ -102,6 +108,7 @@ type sshKeyResult struct {
 	Account     string `json:"account"`
 	Private     string `json:"private,omitempty"`
 	Backup      string `json:"backup,omitempty"`
+	Restricted  bool   `json:"restricted"`
 }
 
 // sshKeyErr: Fehler mit Kennung und Satz für die Anzeige.
@@ -139,7 +146,7 @@ func sshKeyNormalize(raw, label string) (string, ssh.PublicKey, error) {
 		return "", nil, sshFail(400, "Es ist genau eine Zeile erlaubt (ohne Zeilenumbruch, höchstens %d Zeichen).", sshKeyLineMax)
 	}
 	for _, r := range raw {
-		if r < 0x20 || r == 0x7f {
+		if (r < 0x20 && r != '\t') || r == 0x7f {
 			return "", nil, sshFail(400, "Die Zeile enthält Steuerzeichen.")
 		}
 	}
@@ -188,12 +195,14 @@ func sshKeyParseFile(data []byte) (keys []sshKeyInfo, others int) {
 			continue
 		}
 		c := comment
-		if len(c) > 80 {
-			c = c[:80]
+		if r := []rune(c); len(r) > 80 { // nach Zeichen kürzen, nie mitten in einem Zeichen
+			c = string(r[:80])
 		}
+		own := len(opts) == 0 || len(opts) == 1 && opts[0] == sshFromOpt
 		keys = append(keys, sshKeyInfo{
 			Type: pk.Type(), Fingerprint: ssh.FingerprintSHA256(pk), Comment: sshPrintable(c),
-			Managed: len(opts) == 0 && (comment == sshKeyMarker || strings.HasPrefix(comment, sshKeyMarker+" ")),
+			Managed:    own && (comment == sshKeyMarker || strings.HasPrefix(comment, sshKeyMarker+" ")),
+			Restricted: len(opts) == 1 && opts[0] == sshFromOpt,
 			Public:  strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pk))),
 		})
 	}
@@ -210,6 +219,11 @@ func sshPrintable(s string) string {
 }
 
 // ── Datei ───────────────────────────────────────────────────────────────────
+//
+// Alle Zugriffe laufen über geöffnete Handles: Das Heimverzeichnis und .ssh werden als os.Root geöffnet und danach
+// am Handle geprüft (Art, Besitzer, Rechte); authorized_keys wird mit O_NOFOLLOW geöffnet und am Handle geprüft
+// (normale Datei, Besitzer, ein Verweis, Größe). Der Besitzer neuer Dateien wird mit fchown am offenen Handle gesetzt,
+// nie über einen Pfad.
 
 // sshKeyTarget: Benutzer und Heimverzeichnis der Einheit pdh – sonst ein Satz, warum es nicht geht.
 func (a *updateAgent) sshKeyTarget(ctx context.Context) (termAccount, error) {
@@ -219,6 +233,9 @@ func (a *updateAgent) sshKeyTarget(ctx context.Context) (termAccount, error) {
 	acct, err := a.termAccountFor(ctx)
 	if err != nil {
 		return termAccount{}, sshFail(503, "%s", err.Error())
+	}
+	if acct.UID == "0" || acct.Name == "root" || acct.UID == "" {
+		return termAccount{}, sshFail(503, "Der Dienst läuft als root – dort legt der Agent keine Schlüssel an.")
 	}
 	home := acct.Home
 	if home == "" || !filepath.IsAbs(home) || filepath.Clean(home) != home || home == "/" || home == "/root" || strings.HasPrefix(home, "/proc") || strings.HasPrefix(home, "/sys") {
@@ -232,108 +249,155 @@ func sshOwned(fi os.FileInfo, uid string) bool {
 	return ok && o == uid
 }
 
-// sshOpenHome öffnet das Heimverzeichnis als os.Root (nichts darin führt über Verknüpfungen hinaus).
-func sshOpenHome(acct termAccount) (*os.Root, error) {
-	fi, err := os.Lstat(acct.Home)
-	if err != nil || fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
-		return nil, sshFail(503, "Das Heimverzeichnis von %s ist nicht lesbar oder eine Verknüpfung.", acct.Name)
+func sshIDs(acct termAccount) (int, int, error) {
+	uid, e1 := strconv.Atoi(acct.UID)
+	gid, e2 := strconv.Atoi(acct.GID)
+	if e1 != nil || e2 != nil || uid <= 0 {
+		return 0, 0, sshFail(503, "Benutzerkennung nicht lesbar.")
 	}
-	if !sshOwned(fi, acct.UID) || sshKeyStrict && fi.Mode().Perm()&0o022 != 0 {
-		return nil, sshFail(503, "Das Heimverzeichnis von %s gehört nicht dem Benutzer oder ist für andere beschreibbar. Der Agent ändert dort nichts.", acct.Name)
-	}
-	r, err := os.OpenRoot(acct.Home)
-	if err != nil {
-		return nil, sshFail(503, "Das Heimverzeichnis von %s ließ sich nicht öffnen.", acct.Name)
-	}
-	return r, nil
+	return uid, gid, nil
 }
 
-// sshEnsureDir prüft .ssh; create: legt es mit 0700 an, wenn es fehlt.
-func sshEnsureDir(root *os.Root, acct termAccount, create bool) (exists bool, err error) {
-	fi, err := root.Lstat(".ssh")
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		if !create {
-			return false, nil
-		}
-		if err := root.Mkdir(".ssh", 0o700); err != nil {
-			return false, sshFail(503, "Der Ordner .ssh ließ sich nicht anlegen.")
-		}
-		if err := sshChownRoot(root, ".ssh", acct); err != nil {
-			_ = root.Remove(".ssh")
-			return false, err
-		}
-		return true, nil
-	case err != nil:
-		return false, sshFail(503, "Der Ordner .ssh ist nicht lesbar.")
-	}
-	if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
-		return false, sshFail(503, "Der Ordner .ssh ist eine Verknüpfung oder kein Ordner. Der Agent ändert dort nichts.")
-	}
-	if !sshOwned(fi, acct.UID) || sshKeyStrict && fi.Mode().Perm()&0o022 != 0 {
-		return false, sshFail(503, "Der Ordner .ssh gehört nicht dem Benutzer %s oder ist für andere beschreibbar (sshd würde die Schlüssel ablehnen). Bitte von Hand korrigieren: chmod 700 und chown.", acct.Name)
-	}
-	return true, nil
-}
-
-func sshChownRoot(root *os.Root, name string, acct termAccount) error {
+// sshFchown setzt den Besitzer am offenen Handle (nie über einen Pfad).
+func sshFchown(f *os.File, acct termAccount) error {
 	if !sshKeyChown {
 		return nil
 	}
-	uid, e1 := strconv.Atoi(acct.UID)
-	gid, e2 := strconv.Atoi(acct.GID)
-	if e1 != nil || e2 != nil {
-		return sshFail(503, "Benutzerkennung nicht lesbar.")
+	uid, gid, err := sshIDs(acct)
+	if err != nil {
+		return err
 	}
-	if err := root.Chown(name, uid, gid); err != nil {
+	if err := f.Chown(uid, gid); err != nil {
 		return sshFail(503, "Besitzer ließ sich nicht setzen.")
 	}
 	return nil
 }
 
-// sshReadAuth liest authorized_keys (leer, wenn es sie nicht gibt).
-func sshReadAuth(root *os.Root, acct termAccount) (data []byte, exists bool, err error) {
-	fi, err := root.Lstat(".ssh/authorized_keys")
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, false, nil
+// sshOpenHome öffnet das Heimverzeichnis als os.Root (nichts darin führt über Verknüpfungen hinaus) und prüft es
+// am geöffneten Handle.
+func sshOpenHome(acct termAccount) (*os.Root, error) {
+	if fi, err := os.Lstat(acct.Home); err != nil || fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+		return nil, sshFail(503, "Das Heimverzeichnis von %s ist nicht lesbar oder eine Verknüpfung.", acct.Name)
 	}
+	r, err := os.OpenRoot(acct.Home)
 	if err != nil {
-		return nil, false, sshFail(503, "authorized_keys ist nicht lesbar.")
+		return nil, sshFail(503, "Das Heimverzeichnis von %s ließ sich nicht öffnen.", acct.Name)
 	}
-	if !fi.Mode().IsRegular() {
-		return nil, false, sshFail(503, "authorized_keys ist eine Verknüpfung oder keine normale Datei. Der Agent ändert sie nicht.")
+	fi, err := r.Stat(".")
+	if err != nil || !fi.IsDir() || !sshOwned(fi, acct.UID) || sshKeyStrict && fi.Mode().Perm()&0o022 != 0 {
+		_ = r.Close()
+		return nil, sshFail(503, "Das Heimverzeichnis von %s gehört nicht dem Benutzer oder ist für andere beschreibbar. Der Agent ändert dort nichts.", acct.Name)
 	}
-	if !sshOwned(fi, acct.UID) {
-		return nil, false, sshFail(503, "authorized_keys gehört nicht dem Benutzer %s. Der Agent ändert sie nicht.", acct.Name)
-	}
-	if fi.Size() > sshAuthMax {
-		return nil, false, sshFail(503, "authorized_keys ist größer als %d KiB. Der Agent ändert sie nicht.", sshAuthMax>>10)
-	}
-	f, err := root.Open(".ssh/authorized_keys")
-	if err != nil {
-		return nil, false, sshFail(503, "authorized_keys ist nicht lesbar.")
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, sshAuthMax+1))
-	if err != nil || len(b) > sshAuthMax {
-		return nil, false, sshFail(503, "authorized_keys ist nicht lesbar.")
-	}
-	return b, true, nil
+	return r, nil
 }
 
-// sshWriteFile schreibt eine neue Datei mit 0600 atomar (Temporärdatei, dann Umbenennen).
-func sshWriteFile(root *os.Root, acct termAccount, name string, data []byte) error {
+// sshOpenSSH öffnet .ssh als eigenes os.Root und prüft es am Handle. create: legt .ssh mit 0700 an, wenn es fehlt.
+func sshOpenSSH(home *os.Root, acct termAccount, create bool) (sub *os.Root, exists bool, err error) {
+	fi, err := home.Lstat(".ssh")
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		if !create {
+			return nil, false, nil
+		}
+		if err := home.Mkdir(".ssh", 0o700); err != nil {
+			return nil, false, sshFail(503, "Der Ordner .ssh ließ sich nicht anlegen.")
+		}
+		d, err := home.Open(".ssh")
+		if err != nil {
+			_ = home.Remove(".ssh")
+			return nil, false, sshFail(503, "Der Ordner .ssh ließ sich nicht öffnen.")
+		}
+		dfi, serr := d.Stat()
+		var cerr error
+		if serr != nil || !dfi.IsDir() {
+			cerr = sshFail(503, "Der Ordner .ssh ließ sich nicht prüfen.")
+		} else {
+			cerr = sshFchown(d, acct)
+		}
+		_ = d.Close()
+		if cerr != nil {
+			_ = home.Remove(".ssh")
+			return nil, false, cerr
+		}
+	case err != nil:
+		return nil, false, sshFail(503, "Der Ordner .ssh ist nicht lesbar.")
+	case fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir():
+		return nil, false, sshFail(503, "Der Ordner .ssh ist eine Verknüpfung oder kein Ordner. Der Agent ändert dort nichts.")
+	}
+	sub, err = home.OpenRoot(".ssh")
+	if err != nil {
+		return nil, false, sshFail(503, "Der Ordner .ssh ließ sich nicht öffnen.")
+	}
+	dfi, err := sub.Stat(".")
+	if err != nil || !dfi.IsDir() {
+		_ = sub.Close()
+		return nil, false, sshFail(503, "Der Ordner .ssh ist nicht lesbar.")
+	}
+	if !sshOwned(dfi, acct.UID) || sshKeyStrict && dfi.Mode().Perm()&0o022 != 0 {
+		_ = sub.Close()
+		return nil, false, sshFail(503, "Der Ordner .ssh gehört nicht dem Benutzer %s oder ist für andere beschreibbar (sshd würde die Schlüssel ablehnen). Bitte von Hand korrigieren: chmod 700 und chown.", acct.Name)
+	}
+	return sub, true, nil
+}
+
+// sshStamp: Stand der Datei beim Lesen – vor dem Ersetzen erneut verglichen (ein gleichzeitiges ssh-copy-id soll
+// nicht überschrieben werden).
+type sshStamp struct {
+	exists bool
+	size   int64
+	mod    time.Time
+}
+
+// sshReadAuth liest authorized_keys am geöffneten Handle (leer, wenn es die Datei nicht gibt).
+func sshReadAuth(sub *os.Root, acct termAccount) (data []byte, st sshStamp, err error) {
+	f, err := sub.OpenFile(sshAuthName, os.O_RDONLY|sshNoFollow, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, sshStamp{}, nil
+	}
+	if err != nil {
+		return nil, sshStamp{}, sshFail(503, "authorized_keys ist nicht lesbar oder eine Verknüpfung. Der Agent ändert sie nicht.")
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, sshStamp{}, sshFail(503, "authorized_keys ist nicht lesbar.")
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, sshStamp{}, sshFail(503, "authorized_keys ist eine Verknüpfung oder keine normale Datei. Der Agent ändert sie nicht.")
+	}
+	if !sshOwned(fi, acct.UID) {
+		return nil, sshStamp{}, sshFail(503, "authorized_keys gehört nicht dem Benutzer %s. Der Agent ändert sie nicht.", acct.Name)
+	}
+	if n, ok := sshKeyLinks(fi); ok && n != 1 {
+		return nil, sshStamp{}, sshFail(503, "authorized_keys hat mehrere harte Verweise. Der Agent ändert sie nicht.")
+	}
+	if fi.Size() > sshAuthMax {
+		return nil, sshStamp{}, sshFail(503, "authorized_keys ist größer als %d KiB. Der Agent ändert sie nicht.", sshAuthMax>>10)
+	}
+	b, err := io.ReadAll(io.LimitReader(f, sshAuthMax+1))
+	if err != nil || len(b) > sshAuthMax {
+		return nil, sshStamp{}, sshFail(503, "authorized_keys ist nicht lesbar.")
+	}
+	return b, sshStamp{exists: true, size: fi.Size(), mod: fi.ModTime()}, nil
+}
+
+// sshWriteFile schreibt eine neue Datei mit 0600 atomar (Temporärdatei im geöffneten .ssh, dann Umbenennen).
+// expect != nil: vor dem Ersetzen muss die Datei noch so sein wie beim Lesen, sonst 409.
+func sshWriteFile(sub *os.Root, acct termAccount, name string, data []byte, expect *sshStamp) error {
 	var rnd [8]byte
 	_, _ = rand.Read(rnd[:])
-	tmp := ".ssh/.pdh-tmp-" + hex.EncodeToString(rnd[:])
-	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	tmp := ".pdh-tmp-" + hex.EncodeToString(rnd[:])
+	f, err := sub.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|sshNoFollow, 0o600)
 	if err != nil {
 		return sshFail(503, "Die Temporärdatei ließ sich nicht anlegen.")
 	}
 	fail := func(e error) error {
 		_ = f.Close()
-		_ = root.Remove(tmp)
+		_ = sub.Remove(tmp)
 		return e
+	}
+	if err := sshFchown(f, acct); err != nil {
+		return fail(err)
 	}
 	if _, err := f.Write(data); err != nil {
 		return fail(sshFail(503, "Schreiben nicht möglich."))
@@ -342,38 +406,49 @@ func sshWriteFile(root *os.Root, acct termAccount, name string, data []byte) err
 		return fail(sshFail(503, "Schreiben nicht möglich."))
 	}
 	if err := f.Close(); err != nil {
-		_ = root.Remove(tmp)
+		_ = sub.Remove(tmp)
 		return sshFail(503, "Schreiben nicht möglich.")
 	}
-	if err := sshChownRoot(root, tmp, acct); err != nil {
-		_ = root.Remove(tmp)
-		return err
+	if expect != nil {
+		fi, err := sub.Lstat(name)
+		now := sshStamp{}
+		if err == nil {
+			now = sshStamp{exists: true, size: fi.Size(), mod: fi.ModTime()}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			_ = sub.Remove(tmp)
+			return sshFail(503, "authorized_keys ist nicht lesbar.")
+		}
+		if now.exists != expect.exists || now.size != expect.size || !now.mod.Equal(expect.mod) {
+			_ = sub.Remove(tmp)
+			return sshFail(409, "authorized_keys hat sich währenddessen geändert. Es wurde nichts geschrieben – bitte noch einmal versuchen.")
+		}
 	}
-	if err := root.Rename(tmp, name); err != nil {
-		_ = root.Remove(tmp)
+	if err := sub.Rename(tmp, name); err != nil {
+		_ = sub.Remove(tmp)
 		return sshFail(503, "Die Datei ließ sich nicht ersetzen.")
 	}
 	return nil
 }
 
 // sshBackup legt die Sicherung an und räumt alte weg (die letzten sshBackupKeep bleiben). Name: Zeitstempel.
-func sshBackup(root *os.Root, acct termAccount, old []byte) (string, error) {
-	name := ".ssh/" + sshBakPrefix + sshKeyNow().UTC().Format("20060102-150405")
+func sshBackup(sub *os.Root, acct termAccount, old []byte) (string, error) {
+	name := sshBakPrefix + sshKeyNow().UTC().Format("20060102-150405")
 	// Gleiche Sekunde: Zähler anhängen, nie überschreiben.
+	base := name
 	for i := 0; i < 100; i++ {
-		cand := name
+		cand := base
 		if i > 0 {
 			cand += "-" + strconv.Itoa(i)
 		}
-		if _, err := root.Lstat(cand); errors.Is(err, os.ErrNotExist) {
+		if _, err := sub.Lstat(cand); errors.Is(err, os.ErrNotExist) {
 			name = cand
 			break
 		}
 	}
-	if err := sshWriteFile(root, acct, name, old); err != nil {
+	if err := sshWriteFile(sub, acct, name, old, nil); err != nil {
 		return "", err
 	}
-	if d, err := root.Open(".ssh"); err == nil {
+	if d, err := sub.Open("."); err == nil {
 		ents, _ := d.ReadDir(-1)
 		_ = d.Close()
 		var baks []string
@@ -384,30 +459,39 @@ func sshBackup(root *os.Root, acct termAccount, old []byte) (string, error) {
 		}
 		sort.Strings(baks)
 		for len(baks) > sshBackupKeep {
-			_ = root.Remove(".ssh/" + baks[0])
+			_ = sub.Remove(baks[0])
 			baks = baks[1:]
 		}
 	}
-	return filepath.Base(name), nil
+	return name, nil
 }
 
 // ── Aktionen ────────────────────────────────────────────────────────────────
+
+// sshKeyOpen: Heimverzeichnis und .ssh geöffnet; die Aufrufer rufen close().
+func sshKeyOpen(acct termAccount, create bool) (sub *os.Root, exists bool, closeFn func(), err error) {
+	home, err := sshOpenHome(acct)
+	if err != nil {
+		return nil, false, func() {}, err
+	}
+	sub, exists, err = sshOpenSSH(home, acct, create)
+	if err != nil || !exists {
+		_ = home.Close()
+		return nil, false, func() {}, err
+	}
+	return sub, true, func() { _ = sub.Close(); _ = home.Close() }, nil
+}
 
 func (a *updateAgent) sshKeyStateOf(ctx context.Context) (sshKeyState, error) {
 	acct, err := a.sshKeyTarget(ctx)
 	if err != nil {
 		return sshKeyState{Reason: err.Error()}, nil
 	}
-	st := sshKeyState{Available: true, Account: acct.Name, File: filepath.ToSlash(filepath.Join(acct.Home, ".ssh", "authorized_keys"))}
+	st := sshKeyState{Available: true, Account: acct.Name, File: filepath.ToSlash(filepath.Join(acct.Home, ".ssh", sshAuthName))}
 	sshKeyMu.Lock()
 	defer sshKeyMu.Unlock()
-	root, err := sshOpenHome(acct)
-	if err != nil {
-		st.Available, st.Reason = false, err.Error()
-		return st, nil
-	}
-	defer root.Close()
-	exists, err := sshEnsureDir(root, acct, false)
+	sub, exists, closeFn, err := sshKeyOpen(acct, false)
+	defer closeFn()
 	if err != nil {
 		st.Available, st.Reason = false, err.Error()
 		return st, nil
@@ -415,7 +499,7 @@ func (a *updateAgent) sshKeyStateOf(ctx context.Context) (sshKeyState, error) {
 	if !exists {
 		return st, nil
 	}
-	data, _, err := sshReadAuth(root, acct)
+	data, _, err := sshReadAuth(sub, acct)
 	if err != nil {
 		st.Available, st.Reason = false, err.Error()
 		return st, nil
@@ -425,25 +509,24 @@ func (a *updateAgent) sshKeyStateOf(ctx context.Context) (sshKeyState, error) {
 }
 
 // sshKeyAdd hängt die Zeile an, wenn der Schlüssel noch nicht in der Datei steht (idempotent). Vorhandene Zeilen
-// bleiben unverändert. replace: nur für generate – ein vorhandener vom PDH angelegter Schlüssel blockiert.
-func (a *updateAgent) sshKeyAdd(ctx context.Context, line string, pk ssh.PublicKey, blockIfManaged bool) (sshKeyResult, error) {
+// bleiben unverändert. line: „<Art> <Schlüssel> pdh-ssh-key[ Beschriftung]“ ohne Optionen; der Agent setzt
+// from="127.0.0.1,::1" davor, außer direct (auch im Firmennetz erlaubt). blockIfManaged: nur für generate – ein
+// vorhandener vom PDH angelegter Schlüssel blockiert.
+func (a *updateAgent) sshKeyAdd(ctx context.Context, line string, pk ssh.PublicKey, blockIfManaged, direct bool) (sshKeyResult, error) {
 	acct, err := a.sshKeyTarget(ctx)
 	if err != nil {
 		return sshKeyResult{}, err
 	}
-	res := sshKeyResult{Fingerprint: ssh.FingerprintSHA256(pk), Type: pk.Type(), Account: acct.Name}
+	res := sshKeyResult{Fingerprint: ssh.FingerprintSHA256(pk), Type: pk.Type(), Account: acct.Name, Restricted: !direct}
 	res.Public = line
 	sshKeyMu.Lock()
 	defer sshKeyMu.Unlock()
-	root, err := sshOpenHome(acct)
+	sub, _, closeFn, err := sshKeyOpen(acct, true)
+	defer closeFn()
 	if err != nil {
 		return res, err
 	}
-	defer root.Close()
-	if _, err := sshEnsureDir(root, acct, true); err != nil {
-		return res, err
-	}
-	data, exists, err := sshReadAuth(root, acct)
+	data, stamp, err := sshReadAuth(sub, acct)
 	if err != nil {
 		return res, err
 	}
@@ -456,30 +539,36 @@ func (a *updateAgent) sshKeyAdd(ctx context.Context, line string, pk ssh.PublicK
 	for _, k := range keys {
 		if k.Fingerprint == res.Fingerprint {
 			res.Already = true
+			res.Restricted = k.Restricted
 			return res, nil
 		}
 	}
-	if exists {
-		bak, err := sshBackup(root, acct, data)
+	if stamp.exists {
+		bak, err := sshBackup(sub, acct, data)
 		if err != nil {
 			return res, err
 		}
 		res.Backup = bak
 	}
+	written := line
+	if !direct {
+		written = sshFromOpt + " " + line
+	}
 	out := append([]byte(nil), data...)
 	if len(out) > 0 && out[len(out)-1] != '\n' {
 		out = append(out, '\n')
 	}
-	out = append(out, []byte(line+"\n")...)
-	if err := sshWriteFile(root, acct, ".ssh/authorized_keys", out); err != nil {
+	out = append(out, []byte(written+"\n")...)
+	if err := sshWriteFile(sub, acct, sshAuthName, out, &stamp); err != nil {
 		return res, err
 	}
 	res.Added = true
-	log.Printf("ssh-key: Schlüssel %s in authorized_keys von %s übernommen", res.Fingerprint, acct.Name)
+	log.Printf("ssh-key: Schlüssel %s in authorized_keys von %s übernommen (nur Tunnel: %v)", res.Fingerprint, acct.Name, !direct)
 	return res, nil
 }
 
-// sshKeyRemove entfernt genau die vom PDH gekennzeichnete Zeile mit diesem Fingerabdruck; alles andere bleibt.
+// sshKeyRemove entfernt genau die vom PDH gekennzeichnete Zeile mit diesem Fingerabdruck; alles andere bleibt
+// (auch eine Zeile mit fremden Optionen, selbst wenn sie die Kennzeichnung trägt).
 func (a *updateAgent) sshKeyRemove(ctx context.Context, fp string) (sshKeyResult, error) {
 	acct, err := a.sshKeyTarget(ctx)
 	if err != nil {
@@ -488,17 +577,13 @@ func (a *updateAgent) sshKeyRemove(ctx context.Context, fp string) (sshKeyResult
 	res := sshKeyResult{Fingerprint: fp, Account: acct.Name}
 	sshKeyMu.Lock()
 	defer sshKeyMu.Unlock()
-	root, err := sshOpenHome(acct)
-	if err != nil {
-		return res, err
-	}
-	defer root.Close()
-	exists, err := sshEnsureDir(root, acct, false)
+	sub, exists, closeFn, err := sshKeyOpen(acct, false)
+	defer closeFn()
 	if err != nil || !exists {
 		return res, err
 	}
-	data, fexists, err := sshReadAuth(root, acct)
-	if err != nil || !fexists {
+	data, stamp, err := sshReadAuth(sub, acct)
+	if err != nil || !stamp.exists {
 		return res, err
 	}
 	var keep []string
@@ -516,13 +601,13 @@ func (a *updateAgent) sshKeyRemove(ctx context.Context, fp string) (sshKeyResult
 	if !removed {
 		return res, nil
 	}
-	bak, err := sshBackup(root, acct, data)
+	bak, err := sshBackup(sub, acct, data)
 	if err != nil {
 		return res, err
 	}
 	res.Backup = bak
 	out := strings.Join(keep, "\n")
-	if err := sshWriteFile(root, acct, ".ssh/authorized_keys", []byte(out)); err != nil {
+	if err := sshWriteFile(sub, acct, sshAuthName, []byte(out), &stamp); err != nil {
 		return res, err
 	}
 	res.Removed = true
@@ -530,12 +615,19 @@ func (a *updateAgent) sshKeyRemove(ctx context.Context, fp string) (sshKeyResult
 	return res, nil
 }
 
-// sshKeyGenerate erzeugt ein ed25519-Paar. Der private Teil existiert nur in dieser Antwort.
-func (a *updateAgent) sshKeyGenerate(ctx context.Context, label string) (sshKeyResult, error) {
+// sshKeyGenerate erzeugt ein ed25519-Paar. Der private Teil steht nur in dieser Antwort; im Speicher des Agenten
+// werden Schlüssel und PEM-Puffer nach dem Aufbau der Antwort überschrieben (die Zeichenkette der Antwort und die
+// JSON-Puffer der Standardbibliothek lassen sich nicht überschreiben – sie bleiben bis zur Speicherbereinigung).
+func (a *updateAgent) sshKeyGenerate(ctx context.Context, label string, direct bool) (sshKeyResult, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return sshKeyResult{}, sshFail(500, "Der Schlüssel ließ sich nicht erzeugen.")
 	}
+	defer func() {
+		for i := range priv {
+			priv[i] = 0
+		}
+	}()
 	sp, err := ssh.NewPublicKey(pub)
 	if err != nil {
 		return sshKeyResult{}, sshFail(500, "Der Schlüssel ließ sich nicht erzeugen.")
@@ -545,7 +637,7 @@ func (a *updateAgent) sshKeyGenerate(ctx context.Context, label string) (sshKeyR
 	if lb != "" {
 		line += " " + lb
 	}
-	res, err := a.sshKeyAdd(ctx, line, sp, true)
+	res, err := a.sshKeyAdd(ctx, line, sp, true, direct)
 	if err != nil {
 		return res, err
 	}
@@ -555,9 +647,13 @@ func (a *updateAgent) sshKeyGenerate(ctx context.Context, label string) (sshKeyR
 		_, _ = a.sshKeyRemove(ctx, res.Fingerprint)
 		return res, sshFail(500, "Der Schlüssel ließ sich nicht erzeugen.")
 	}
-	res.Private = string(pem.EncodeToMemory(blk))
-	for i := range priv {
-		priv[i] = 0
+	pemBytes := pem.EncodeToMemory(blk)
+	res.Private = string(pemBytes)
+	for i := range pemBytes {
+		pemBytes[i] = 0
+	}
+	for i := range blk.Bytes {
+		blk.Bytes[i] = 0
 	}
 	return res, nil
 }
@@ -598,12 +694,13 @@ func (a *updateAgent) sshKeyRoutes(mux *http.ServeMux) {
 		ctx, cancel := cfdHandlerCtxOf(w, r)
 		defer cancel()
 		var req struct {
-			Label string `json:"label"`
+			Label  string `json:"label"`
+			Direct bool   `json:"direct"`
 		}
 		if !sshKeyBody(w, r, &req) {
 			return
 		}
-		res, err := a.sshKeyGenerate(ctx, req.Label)
+		res, err := a.sshKeyGenerate(ctx, req.Label, req.Direct)
 		sshKeyReply(w, res, err)
 	})))
 	mux.Handle("POST /v1/ssh/key/adopt", a.authorized(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -612,6 +709,7 @@ func (a *updateAgent) sshKeyRoutes(mux *http.ServeMux) {
 		var req struct {
 			Public string `json:"public"`
 			Label  string `json:"label"`
+			Direct bool   `json:"direct"`
 		}
 		if !sshKeyBody(w, r, &req) {
 			return
@@ -621,7 +719,7 @@ func (a *updateAgent) sshKeyRoutes(mux *http.ServeMux) {
 			sshKeyReply(w, sshKeyResult{}, err)
 			return
 		}
-		res, err := a.sshKeyAdd(ctx, line, pk, false)
+		res, err := a.sshKeyAdd(ctx, line, pk, false, req.Direct)
 		sshKeyReply(w, res, err)
 	})))
 	mux.Handle("POST /v1/ssh/key/remove", a.authorized(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -38,6 +39,7 @@ type sshAgentKey struct {
 	Fingerprint string `json:"fingerprint"`
 	Comment     string `json:"comment"`
 	Managed     bool   `json:"managed"`
+	Restricted  bool   `json:"restricted"`
 	Public      string `json:"public"`
 }
 
@@ -60,14 +62,42 @@ type sshAgentKeyRes struct {
 	Account     string `json:"account"`
 	Private     string `json:"private"`
 	Backup      string `json:"backup"`
+	Restricted  bool   `json:"restricted"`
 }
 
-// sshKeyCall: Anfrage an den Update-Agenten (Tests: sshKeyHook).
+// sshKeyCall: Anfrage an den Update-Agenten (Tests: sshKeyHook). Ein Übertragungsfehler enthält Adresse und
+// Interna des Agenten – er kommt ins Protokoll, der Anwender bekommt einen allgemeinen Satz.
 func (h *Handler) sshKeyCall(ctx context.Context, method, p string, body any) (int, []byte, error) {
+	var (
+		code int
+		data []byte
+		err  error
+	)
 	if h.sshKeyHook != nil {
-		return h.sshKeyHook(ctx, method, p, body)
+		code, data, err = h.sshKeyHook(ctx, method, p, body)
+	} else {
+		code, data, err = h.agentRaw(ctx, method, p, body)
 	}
-	return h.agentRaw(ctx, method, p, body)
+	if err != nil {
+		log.Printf("ssh-key: Update-Agent %s %s: %v", method, p, err)
+		return 0, nil, errors.New(tr(ctxLang(ctx), "Der Update-Agent ist nicht erreichbar."))
+	}
+	return code, data, nil
+}
+
+// sshKeyMayWrite: Schlüssel anlegen, übernehmen und entfernen – ein Schlüssel ist ein Zugang zum Server, deshalb
+// zusätzlich das Recht für das Terminal zum Linux-Host (entspricht root, nur überall, nie Systembenutzer).
+func (h *Handler) sshKeyMayWrite(r *http.Request) bool {
+	u := getUser(r)
+	return h.sshMayAct(r) && u != nil && u.ID != "" && !u.IsSystemUser && h.hasPermEverywhere(r, permHostTerminal)
+}
+
+// sshTrunc kürzt nach Zeichen, nie mitten in einem Zeichen.
+func sshTrunc(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 func (h *Handler) sshKeyState(ctx context.Context) (*sshAgentKeyState, error) {
@@ -112,11 +142,13 @@ func (h *Handler) sshKeyPost(ctx context.Context, p string, body any) (*sshAgent
 
 type sshKeyRow struct {
 	Type, Fingerprint, Comment string
-	Current                    bool
+	Current, Restricted        bool
 }
 
 type sshKeyView struct {
 	Admin, CanWrite, CanGenerate bool
+	NeedTerminalRight            bool // darf die Schlüssel sehen, aber nicht ändern (Recht fürs Linux-Terminal fehlt)
+	PDHKey                       bool // es steht ein vom PDH gekennzeichneter Schlüssel in der Datei
 	State, StateText, StateKind  string // none | ok | deviating | unavailable
 	Account, File                string
 	Public, Fingerprint, KeyType string // nur für Berechtigte
@@ -132,7 +164,8 @@ type sshKeyView struct {
 func (h *Handler) sshKeyViewFor(ctx context.Context, v *sshView, st *sshdState) *sshKeyView {
 	lang := v.Lang
 	kv := &sshKeyView{Admin: v.CanAct, StateKind: "info"}
-	kv.CanWrite = v.CanAct && !v.Mirror && !h.MaintLocked()
+	kv.CanWrite = v.KeyWrite && !v.Mirror && !h.MaintLocked()
+	kv.NeedTerminalRight = v.CanAct && !v.KeyWrite
 	rec := h.sshGet(ctx, sshKPFP)
 	state, err := h.sshKeyState(ctx)
 	switch {
@@ -143,7 +176,10 @@ func (h *Handler) sshKeyViewFor(ctx context.Context, v *sshView, st *sshdState) 
 		return kv
 	case !state.Available:
 		kv.State = "unavailable"
-		kv.StateText = firstNonEmpty(state.Reason, tr(lang, "Auf diesem Server lässt sich hier kein Schlüssel verwalten."))
+		kv.StateText = tr(lang, "Auf diesem Server lässt sich hier kein Schlüssel verwalten.")
+		if v.CanAct {
+			kv.StateText = firstNonEmpty(state.Reason, kv.StateText)
+		}
 		kv.CanWrite = false
 		return kv
 	}
@@ -159,8 +195,9 @@ func (h *Handler) sshKeyViewFor(ctx context.Context, v *sshView, st *sshdState) 
 		} else {
 			otherManaged++
 		}
-		kv.Managed = append(kv.Managed, sshKeyRow{Type: k.Type, Fingerprint: k.Fingerprint, Comment: k.Comment, Current: cur})
+		kv.Managed = append(kv.Managed, sshKeyRow{Type: k.Type, Fingerprint: k.Fingerprint, Comment: k.Comment, Current: cur, Restricted: k.Restricted})
 	}
+	kv.PDHKey = len(kv.Managed) > 0
 	kv.CanGenerate = len(kv.Managed) == 0
 	switch {
 	case recPresent && otherManaged == 0:
@@ -179,7 +216,30 @@ func (h *Handler) sshKeyViewFor(ctx context.Context, v *sshView, st *sshdState) 
 		kv.State = "none"
 		kv.StateText = tr(lang, "Noch kein Schlüssel übernommen. Erzeuge einen oder trage einen vorhandenen öffentlichen Schlüssel ein.")
 	}
+	if !v.CanAct {
+		// Wer nur lesen darf, erfährt weder Konto noch Abweichung.
+		kv.StateKind = "info"
+		if kv.State == "ok" {
+			kv.StateText = tr(lang, "Ein Schlüssel für den SSH-Zugang ist eingerichtet.")
+		} else if kv.State == "none" {
+			kv.StateText = tr(lang, "Es ist noch kein Schlüssel für den SSH-Zugang eingerichtet.")
+		} else {
+			kv.StateText = tr(lang, "Der Stand der Schlüssel ist bei der Administration einsehbar.")
+		}
+	}
 	if v.CanAct {
+		if kv.PDHKey {
+			// Dauerhafter Hinweis, solange ein PDH-Schlüssel steht.
+			restricted := true
+			for _, m := range kv.Managed {
+				restricted = restricted && m.Restricted
+			}
+			if restricted {
+				kv.Warns = append(kv.Warns, sshLine{"info", "ti-info-circle", tr(lang, "Der Schlüssel gilt nur für Verbindungen über den Cloudflare-Tunnel (from=\"127.0.0.1,::1\"). Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.")})
+			} else {
+				kv.Warns = append(kv.Warns, sshLine{"warn", "ti-alert-triangle", tr(lang, "Der Schlüssel gilt auch für direkte Verbindungen im Firmennetz, nicht nur über den Cloudflare-Tunnel. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.")})
+			}
+		}
 		if recPresent {
 			kv.Fingerprint, kv.Public = rec, h.sshGet(ctx, sshKPPub)
 			for _, k := range state.Keys {
@@ -226,7 +286,14 @@ func sshKeyFileDefault(files []string) bool {
 
 // sshKeyGuard: gemeinsame Vorprüfung der Schreibwege. false → schon beantwortet.
 func (h *Handler) sshKeyGuard(w http.ResponseWriter, r *http.Request) bool {
-	if !h.sshMayWrite(w, r) || h.sshAtMirror(w, r) {
+	if !h.sshMayWrite(w, r) {
+		return false
+	}
+	if !h.sshKeyMayWrite(r) {
+		h.sshForbidden(w, r)
+		return false
+	}
+	if h.sshAtMirror(w, r) {
 		return false
 	}
 	lang := h.requestLang(r)
@@ -235,11 +302,28 @@ func (h *Handler) sshKeyGuard(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	_ = r.ParseForm()
-	if err := h.sshPasswordCheck(r); err != nil {
+	if err := h.sshKeyPasswordCheck(r); err != nil {
 		h.sshRender(w, r, err.Error(), "error", false)
 		return false
 	}
 	return true
+}
+
+// sshKeyPasswordCheck: wie sshPasswordCheck, mit Sätzen, die zur Schlüssel-Aktion passen.
+func (h *Handler) sshKeyPasswordCheck(r *http.Request) error {
+	lang := h.requestLang(r)
+	cur, err := h.userByID(r.Context(), getUser(r).ID)
+	if err != nil || cur == nil || cur.PasswordHash == "" {
+		return errors.New(tr(lang, "Für dein Konto ist kein Kennwort hinterlegt – für Schlüssel am Server brauchst du eines."))
+	}
+	pw := r.PostFormValue("password")
+	if pw == "" {
+		return errors.New(tr(lang, "Bitte gib zur Bestätigung dein Kennwort ein (nötig für Schlüssel am Server)."))
+	}
+	if out := h.checkCurrentPassword(r, cur, pw); !out.OK {
+		return errors.New(out.Text(lang))
+	}
+	return nil
 }
 
 // sshKeyRemember merkt den öffentlichen Teil. Ein Fehler wird gemeldet, ändert aber nichts am Schlüssel selbst.
@@ -255,7 +339,7 @@ func (h *Handler) sshKeyAnnounce(ctx context.Context, byName, what string, res *
 }
 
 // renderKeyReply: Karte mit Hinweis; private (nur beim Erzeugen) steht nur in dieser einen Antwort.
-func (h *Handler) sshKeyRender(w http.ResponseWriter, r *http.Request, notice, kind, private string) {
+func (h *Handler) sshKeyRender(w http.ResponseWriter, r *http.Request, notice, kind, private string, restricted bool) {
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 	v := h.sshViewFor(ctx, r, false)
@@ -264,7 +348,14 @@ func (h *Handler) sshKeyRender(w http.ResponseWriter, r *http.Request, notice, k
 		v.Key.Private = private
 		v.Key.PrivateName = "pdh_ed25519"
 		acct := firstNonEmpty(v.Key.Account, "<konto>")
-		v.Key.PrivateCmd = "chmod 600 pdh_ed25519\nssh -i pdh_ed25519 " + acct + "@<" + tr(v.Lang, "Server") + ">"
+		// Der Schlüssel gilt (ohne „direkt“) nur über den Tunnel: Anmeldung über cloudflared (Zeilen für ~/.ssh/config
+		// und die Anmeldung stehen oberhalb in der Karte), sonst normales ssh im Firmennetz.
+		if restricted {
+			host := firstNonEmpty(v.Host, "<ssh.firma.de>")
+			v.Key.PrivateCmd = "chmod 600 pdh_ed25519\ncloudflared access login https://" + host + "\nssh -i pdh_ed25519 -o ProxyCommand=\"cloudflared access ssh --hostname %h\" " + acct + "@" + host
+		} else {
+			v.Key.PrivateCmd = "chmod 600 pdh_ed25519\nssh -i pdh_ed25519 " + acct + "@<" + tr(v.Lang, "Server") + ">"
+		}
 	}
 	if private != "" {
 		w.Header().Set("Cache-Control", "no-store")
@@ -282,7 +373,7 @@ func (h *Handler) SSHKeyGenerateWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), langCtxKey{}, lang), 60*time.Second)
 	defer cancel()
-	res, err := h.sshKeyPost(ctx, "/v1/ssh/key/generate", map[string]string{"label": strings.TrimSpace(r.FormValue("label"))})
+	res, err := h.sshKeyPost(ctx, "/v1/ssh/key/generate", map[string]any{"label": sshTrunc(strings.TrimSpace(r.FormValue("label")), 40), "direct": r.FormValue("direct") == "on"})
 	if err != nil {
 		h.sshRender(w, r, err.Error(), "error", false)
 		return
@@ -295,7 +386,7 @@ func (h *Handler) SSHKeyGenerateWeb(w http.ResponseWriter, r *http.Request) {
 	h.sshKeyAnnounce(context.WithoutCancel(ctx), cfdByName(r), "Schlüssel erzeugt und übernommen", res)
 	priv := res.Private
 	res.Private = ""
-	h.sshKeyRender(w, r, notice, "warn", priv)
+	h.sshKeyRender(w, r, notice, "warn", priv, res.Restricted)
 }
 
 // SSHKeyAdoptWeb: POST /admin/server-config/ssh/key/adopt (public, label, password)
@@ -308,7 +399,7 @@ func (h *Handler) SSHKeyAdoptWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), langCtxKey{}, lang), 60*time.Second)
 	defer cancel()
-	res, err := h.sshKeyPost(ctx, "/v1/ssh/key/adopt", map[string]string{"public": r.FormValue("public"), "label": strings.TrimSpace(r.FormValue("label"))})
+	res, err := h.sshKeyPost(ctx, "/v1/ssh/key/adopt", map[string]any{"public": r.FormValue("public"), "label": sshTrunc(strings.TrimSpace(r.FormValue("label")), 40), "direct": r.FormValue("direct") == "on"})
 	if err != nil {
 		h.sshRender(w, r, err.Error(), "error", false)
 		return
@@ -323,7 +414,7 @@ func (h *Handler) SSHKeyAdoptWeb(w http.ResponseWriter, r *http.Request) {
 	if res.Added {
 		h.sshKeyAnnounce(context.WithoutCancel(ctx), cfdByName(r), "Schlüssel übernommen", res)
 	}
-	h.sshKeyRender(w, r, notice, "ok", "")
+	h.sshKeyRender(w, r, notice, "ok", "", res.Restricted)
 }
 
 // SSHKeyRemoveWeb: POST /admin/server-config/ssh/key/remove (fingerprint, password)
@@ -350,5 +441,5 @@ func (h *Handler) SSHKeyRemoveWeb(w http.ResponseWriter, r *http.Request) {
 		_ = h.sshSetAll(context.WithoutCancel(ctx), sshKPFP, "", sshKPPub, "", sshKPAt, "", sshKPBy, "", sshKPHow, "", sshKPAcct, "")
 	}
 	h.sshKeyAnnounce(context.WithoutCancel(ctx), cfdByName(r), "Schlüssel entfernt", res)
-	h.sshKeyRender(w, r, tr(lang, "Schlüssel entfernt. Die Datei bleibt sonst unverändert; eine Sicherung liegt neben ihr."), "ok", "")
+	h.sshKeyRender(w, r, tr(lang, "Schlüssel entfernt. Die Datei bleibt sonst unverändert; eine Sicherung liegt neben ihr."), "ok", "", false)
 }

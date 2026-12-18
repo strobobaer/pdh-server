@@ -5250,5 +5250,16 @@
  "Auf diesem Server lässt sich hier kein Schlüssel verwalten.": "На овој сервер овде не може да се управува со клуч.",
  "Dieser Schlüssel stand schon in der authorized_keys – nichts doppelt eingetragen.": "Овој клуч веќе беше во authorized_keys – ништо не е внесено двапати.",
  "Fingerabdruck": "Отпечаток",
- "Herunterladen": "Преземи"
+ "Herunterladen": "Преземи",
+ "Der Update-Agent ist nicht erreichbar.": "Update-агентот не е достапен.",
+ "Ein Schlüssel für den SSH-Zugang ist eingerichtet.": "Поставен е клуч за SSH-пристапот.",
+ "Für dein Konto ist kein Kennwort hinterlegt – für Schlüssel am Server brauchst du eines.": "За вашата сметка нема зачувана лозинка – потребна е за клучеви на серверот.",
+ "Der Schlüssel gilt auch für direkte Verbindungen im Firmennetz, nicht nur über den Cloudflare-Tunnel. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "Клучот важи и за директни врски во фирмената мрежа, не само преку Cloudflare-тунелот. Кој го има приватниот дел може да се најави на серверот – отстрани го клучот кога повеќе не е потребен.",
+ "Es ist noch kein Schlüssel für den SSH-Zugang eingerichtet.": "Сè уште не е поставен клуч за SSH-пристапот.",
+ "Schlüssel ändern darf nur, wer zusätzlich das Recht „Terminal zum Linux-Host“ überall hat (ein Schlüssel entspricht dem Zugang zum Server).": "Клучеви може да менува само оној што дополнително ја има правата „Терминал до Linux-хостот“ насекаде (клучот одговара на пристап до серверот).",
+ "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur über den Cloudflare-Tunnel).": "Дозволи и директно во фирмената мрежа (инаку клучот важи само преку Cloudflare-тунелот).",
+ "Bitte gib zur Bestätigung dein Kennwort ein (nötig für Schlüssel am Server).": "Внесете ја вашата лозинка за потврда (потребна за клучеви на серверот).",
+ "Das PDH speichert ihn nirgends und kann ihn nicht noch einmal zeigen. Lade ihn jetzt herunter, lege ihn auf deinem Rechner ab (nur für dich lesbar) und gib ihn nie weiter. Geht er verloren, entferne den Schlüssel und erzeuge einen neuen. Er hat keine Passphrase; setze eine mit ssh-keygen -p.": "PDH не го чува никаде и не може повторно да го прикаже. Преземи го сега, чувај го на својот компјутер (читлив само за тебе) и никогаш не го споделувај. Ако се изгуби, отстрани го клучот и создај нов. Нема лозинка за клучот; постави ја со ssh-keygen -p.",
+ "Der Schlüssel gilt nur für Verbindungen über den Cloudflare-Tunnel (from=\"127.0.0.1,::1\"). Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "Клучот важи само за врски преку Cloudflare-тунелот (from=\"127.0.0.1,::1\"). Кој го има приватниот дел може да се најави на серверот – отстрани го клучот кога повеќе не е потребен.",
+ "Der Stand der Schlüssel ist bei der Administration einsehbar.": "Состојбата на клучевите може да ја видат администраторите."
 }

@@ -95,7 +95,7 @@ type sshHistView struct{ At, By, What string }
 // sshView: alles, was die Karte zeigt.
 type sshView struct {
 	Lang                        string
-	CanView, CanAct             bool
+	CanView, CanAct, KeyWrite   bool // KeyWrite: Schlüssel ändern (zusätzlich services.terminal überall)
 	Mirror, Cluster             bool
 	HAUnread                    string // Verbund nur vorsorglich: warum der pdh-ha-Stand nicht lesbar ist
 	Notice, NoticeKind          string
@@ -154,7 +154,7 @@ func sshRemain(lang string, until time.Time, now time.Time) string {
 func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *sshView {
 	lang := h.requestLang(r)
 	ctx = context.WithValue(ctx, langCtxKey{}, lang)
-	v := &sshView{Lang: lang, CanView: h.sshMayView(r), CanAct: h.sshMayAct(r), Mirror: h.Mirror().On}
+	v := &sshView{Lang: lang, CanView: h.sshMayView(r), CanAct: h.sshMayAct(r), KeyWrite: h.sshKeyMayWrite(r), Mirror: h.Mirror().On}
 	v.StateKind = "info"
 	defer func() { v.StateText = sshStateText(v) }()
 	if !v.CanView {

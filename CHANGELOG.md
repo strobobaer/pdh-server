@@ -15,8 +15,11 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 - SSH-Zugang über Cloudflare: Die Karte kann jetzt einen SSH-Schlüssel erzeugen oder deinen eigenen öffentlichen Schlüssel übernehmen und zeigt Zustand, öffentlichen Schlüssel und Fingerabdruck. Den privaten Schlüssel zeigt sie nur einmal beim Erzeugen.
 
+- Beim Übernehmen gilt ein Schlüssel nur über den Cloudflare-Tunnel; wahlweise lässt sich „auch direkt im Firmennetz“ erlauben.
+
 ### Sicherheit
-- Schlüssel schreibt nur der Update-Agent, nur ins Dienstkonto (nie root), mit Sicherung der Datei; vorhandene Schlüssel bleiben. Erzeugen, Übernehmen und Entfernen fragen nach dem Kennwort und sind am Spiegel und in der Wartung gesperrt.
+- Schlüssel schreibt nur der Update-Agent, nur ins Dienstkonto (nie root), über geöffnete Dateien statt Pfade (keine Verknüpfungen, Besitzer und Rechte am Handle geprüft) und mit Sicherung der Datei; vorhandene Schlüssel bleiben, eine gleichzeitig geänderte Datei wird nicht überschrieben. Erzeugen, Übernehmen und Entfernen fragen nach dem Kennwort, verlangen zusätzlich das Recht „Terminal zum Linux-Host“ überall und sind am Spiegel und in der Wartung gesperrt.
+- Der Agent setzt `from="127.0.0.1,::1"` selbst; eigene Optionen aus der Eingabe werden abgelehnt. Der private Schlüssel lässt sich nur herunterladen, nicht kopieren.
 
 ## [0.82.245] – 2026-12-18
 

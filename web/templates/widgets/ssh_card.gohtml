@@ -64,8 +64,8 @@
     {{range .Warns}}<p class="ssh-note ssh-l-{{.Kind}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}
     {{if .Private}}
     <div class="ssh-priv" hx-history="false" data-ssh-priv-box data-ssh-priv-name="{{.PrivateName}}">
-      <p class="ssh-note ssh-l-err"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span><strong>{{t "Privater Schlüssel – er wird nur jetzt angezeigt."}}</strong> {{t "Das PDH speichert ihn nirgends und kann ihn nicht noch einmal zeigen. Lade ihn jetzt herunter oder kopiere ihn, lege ihn auf deinem Rechner ab (nur für dich lesbar) und gib ihn nie weiter. Geht er verloren, entferne den Schlüssel und erzeuge einen neuen."}}</span></p>
-      <div class="ssh-cmd"><pre data-ssh-cmd data-ssh-priv>{{.Private}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-priv"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button><button class="btn btn-small" type="button" data-ssh-download data-ssh-id="download-priv"><i class="ti ti-download" aria-hidden="true"></i> {{t "Herunterladen"}}</button></div>
+      <p class="ssh-note ssh-l-err"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span><strong>{{t "Privater Schlüssel – er wird nur jetzt angezeigt."}}</strong> {{t "Das PDH speichert ihn nirgends und kann ihn nicht noch einmal zeigen. Lade ihn jetzt herunter, lege ihn auf deinem Rechner ab (nur für dich lesbar) und gib ihn nie weiter. Geht er verloren, entferne den Schlüssel und erzeuge einen neuen. Er hat keine Passphrase; setze eine mit ssh-keygen -p."}}</span></p>
+      <div class="ssh-cmd"><pre data-ssh-cmd data-ssh-priv>{{.Private}}</pre><button class="btn btn-small" type="button" data-ssh-download data-ssh-id="download-priv"><i class="ti ti-download" aria-hidden="true"></i> {{t "Herunterladen"}}</button></div>
       <p class="ssh-h" style="margin-top:var(--sp-2)">{{t "So benutzt du ihn"}}</p>
       <div class="ssh-cmd"><pre data-ssh-cmd>{{.PrivateCmd}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-privcmd"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
       <div class="ssh-top"><button class="btn" type="button" data-ssh-forget data-ssh-id="forget-priv"><i class="ti ti-eye-off" aria-hidden="true"></i> {{t "Ich habe ihn gesichert – ausblenden"}}</button></div>
@@ -103,6 +103,7 @@
         <label><span>{{t "Beschriftung (freiwillig)"}}</span><input class="form-input" type="text" name="label" maxlength="40" autocomplete="off" spellcheck="false" placeholder="{{t "z. B. Laptop Büro"}}"></label>
         <label><span>{{t "Dein Kennwort"}}</span><input class="form-input" type="password" name="password" autocomplete="current-password"></label>
       </div>
+      <label class="ssh-chk"><input type="checkbox" name="direct" value="on"><span>{{t "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur über den Cloudflare-Tunnel)."}}</span></label>
       <div class="ssh-top"><button class="btn btn-primary" type="submit" data-ssh-id="key-generate"><i class="ti ti-key" aria-hidden="true"></i> {{t "Schlüssel erzeugen und übernehmen"}}</button></div>
     </form>
     {{end}}
@@ -114,8 +115,11 @@
         <label><span>{{t "Beschriftung (freiwillig)"}}</span><input class="form-input" type="text" name="label" maxlength="40" autocomplete="off" spellcheck="false"></label>
         <label><span>{{t "Dein Kennwort"}}</span><input class="form-input" type="password" name="password" autocomplete="current-password"></label>
       </div>
-      <div class="ssh-top"><button class="btn" type="submit" data-ssh-id="key-adopt"><i class="ti ti-key-plus" aria-hidden="true"></i> {{t "Schlüssel übernehmen"}}</button></div>
+      <label class="ssh-chk"><input type="checkbox" name="direct" value="on"><span>{{t "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur über den Cloudflare-Tunnel)."}}</span></label>
+      <div class="ssh-top"><button class="btn" type="submit" data-ssh-id="key-adopt"><i class="ti ti-key" aria-hidden="true"></i> {{t "Schlüssel übernehmen"}}</button></div>
     </form>
+    {{else if .NeedTerminalRight}}
+    <p class="ssh-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{t "Schlüssel ändern darf nur, wer zusätzlich das Recht „Terminal zum Linux-Host“ überall hat (ein Schlüssel entspricht dem Zugang zum Server)."}}</span></p>
     {{else if .Admin}}
     <p class="ssh-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{t "Schlüssel lassen sich nur am aktiven Server und außerhalb der Wartung ändern."}}</span></p>
     {{end}}

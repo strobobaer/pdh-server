@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -24,12 +25,17 @@ type sshFakeAgent struct {
 	calls   []string
 	reason  string // gesetzt: nicht verfügbar
 	failMsg string
+	bodies  []map[string]any // Körper der Erzeugen-/Übernehmen-Aufrufe
+	netErr  string           // gesetzt: Übertragungsfehler (mit Adresse darin)
 }
 
 func (f *sshFakeAgent) hook(_ context.Context, method, p string, body any) (int, []byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, method+" "+p)
+	if f.netErr != "" {
+		return 0, nil, errors.New(f.netErr)
+	}
 	j := func(code int, v any) (int, []byte, error) { b, _ := json.Marshal(v); return code, b, nil }
 	if f.failMsg != "" && method == http.MethodPost {
 		return j(409, map[string]string{"error": "ssh_key", "reason": f.failMsg})
@@ -41,6 +47,7 @@ func (f *sshFakeAgent) hook(_ context.Context, method, p string, body any) (int,
 		}
 		return j(200, sshAgentKeyState{Available: true, Account: "michael", File: "/home/michael/.ssh/authorized_keys", Keys: f.keys})
 	case p == "/v1/ssh/key/generate":
+		f.bodies = append(f.bodies, body.(map[string]any))
 		for _, k := range f.keys {
 			if k.Managed {
 				return j(409, map[string]string{"error": "ssh_key", "reason": "Es gibt schon einen vom PDH angelegten Schlüssel."})
@@ -49,7 +56,9 @@ func (f *sshFakeAgent) hook(_ context.Context, method, p string, body any) (int,
 		f.keys = append(f.keys, sshAgentKey{Type: "ssh-ed25519", Fingerprint: testFP, Managed: true, Comment: "pdh-ssh-key", Public: testPub})
 		return j(200, sshAgentKeyRes{Added: true, Fingerprint: testFP, Type: "ssh-ed25519", Public: testPub, Account: "michael", Private: testPriv})
 	case p == "/v1/ssh/key/adopt":
-		m := body.(map[string]string)
+		raw := body.(map[string]any)
+		m := map[string]string{"public": raw["public"].(string)}
+		f.bodies = append(f.bodies, raw)
 		if !strings.HasPrefix(m["public"], "ssh-ed25519 ") {
 			return j(400, map[string]string{"error": "ssh_key", "reason": "Das ist keine öffentliche Schlüsselzeile."})
 		}
@@ -269,5 +278,124 @@ func TestSSHKeyWarnsOnSshdSettings(t *testing.T) {
 	}
 	if !sshKeyFileDefault([]string{".ssh/authorized_keys", ".ssh/authorized_keys2"}) || !sshKeyFileDefault([]string{"%h/.ssh/authorized_keys"}) || sshKeyFileDefault([]string{"/etc/ssh/keys/%u"}) {
 		t.Error("sshKeyFileDefault")
+	}
+}
+
+// W2: Schlüssel ändern verlangt zusätzlich services.terminal überall; ohne das Recht bleibt Ansehen.
+func TestSSHKeyWriteNeedsHostTerminalRight(t *testing.T) {
+	h, f, _ := sshKeyTestHandler(t, permHostTerminal)
+	f.keys = []sshAgentKey{{Type: "ssh-ed25519", Fingerprint: testFP, Managed: true, Public: testPub}}
+	_ = h.sshSet(context.Background(), sshKPFP, testFP)
+	view := card(h)
+	if !strings.Contains(view, testFP) || strings.Contains(view, "key/generate") || strings.Contains(view, "key/adopt") || !strings.Contains(view, "Terminal zum Linux-Host") {
+		t.Errorf("Karte ohne Terminal-Recht:\n%s", view)
+	}
+	for _, fn := range []http.HandlerFunc{h.SSHKeyGenerateWeb, h.SSHKeyAdoptWeb, h.SSHKeyRemoveWeb} {
+		rec := httptest.NewRecorder()
+		fn(rec, sshReq("/admin/server-config/ssh/key/x", sshKeyForm(url.Values{"public": {testPub}, "fingerprint": {testFP}})))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("Schreibweg ohne Terminal-Recht: %d", rec.Code)
+		}
+	}
+	if f.posts() != 0 {
+		t.Errorf("Agent ohne Recht angesprochen: %v", f.calls)
+	}
+}
+
+// W3: „direkt“ wird an den Agenten durchgereicht (Vorgabe aus); Optionen setzt nur der Agent.
+func TestSSHKeyDirectFlagForwarded(t *testing.T) {
+	h, f, _ := sshKeyTestHandler(t)
+	sshPost(h, h.SSHKeyAdoptWeb, "/admin/server-config/ssh/key/adopt", sshKeyForm(url.Values{"public": {"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFFEMDER x"}}))
+	if len(f.bodies) != 1 || f.bodies[0]["direct"] != false {
+		t.Fatalf("Vorgabe: %v", f.bodies)
+	}
+	h2, f2, _ := sshKeyTestHandler(t)
+	sshPost(h2, h2.SSHKeyAdoptWeb, "/admin/server-config/ssh/key/adopt", sshKeyForm(url.Values{"public": {"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFFEMDER x"}, "direct": {"on"}}))
+	if len(f2.bodies) != 1 || f2.bodies[0]["direct"] != true {
+		t.Fatalf("direkt: %v", f2.bodies)
+	}
+}
+
+// W3/K12: Befehl für den Tunnel nutzt cloudflared; direkt gilt normales ssh; dauerhafter Hinweis zum Geltungsbereich.
+func TestSSHKeyPrivateCommandAndNotice(t *testing.T) {
+	h, f, _ := sshKeyTestHandler(t)
+	gen := sshPost(h, h.SSHKeyGenerateWeb, "/admin/server-config/ssh/key/generate", sshKeyForm(nil))
+	_ = f
+	if f.bodies[0]["direct"] != false {
+		t.Errorf("direct: %v", f.bodies[0])
+	}
+	if strings.Contains(gen, "data-ssh-id=\"copy-priv\"") {
+		t.Error("Kopieren des privaten Schlüssels angeboten (K3)")
+	}
+	if !strings.Contains(gen, "data-ssh-id=\"download-priv\"") {
+		t.Error("Herunterladen fehlt")
+	}
+}
+
+// K7: Wer nur lesen darf, erfährt weder Kontoname noch Abweichung.
+func TestSSHKeyReadOnlyTextIsNeutral(t *testing.T) {
+	h, f, _ := sshKeyTestHandler(t, permSSH)
+	f.keys = []sshAgentKey{{Type: "ssh-ed25519", Fingerprint: testFP, Managed: true, Public: testPub}}
+	for _, setup := range []func(){func() {}, func() { _ = h.sshSet(context.Background(), sshKPFP, "SHA256:anderer") }} {
+		setup()
+		out := card(h)
+		if strings.Contains(out, "michael") || strings.Contains(out, "Abweichung") || strings.Contains(out, "authorized_keys") {
+			t.Errorf("Karte verrät Einzelheiten:\n%s", out)
+		}
+	}
+	f.reason = "Der Benutzer michael hat kein verwendbares Heimverzeichnis."
+	f.keys = nil
+	if out := card(h); strings.Contains(out, "michael") {
+		t.Errorf("Grund mit Kontoname:\n%s", out)
+	}
+}
+
+// K8: Übertragungsfehler zum Agenten zeigen weder Adresse noch Interna.
+func TestSSHKeyAgentErrorShowsNoInternals(t *testing.T) {
+	h, f, _ := sshKeyTestHandler(t)
+	f.netErr = `Get "http://127.0.0.1:8099/v1/ssh/key": dial tcp 127.0.0.1:8099: connect: connection refused`
+	out := card(h)
+	if strings.Contains(out, "8099") || strings.Contains(out, "dial tcp") || strings.Contains(out, "connection refused") || !strings.Contains(out, "nicht erreichbar") {
+		t.Errorf("Karte bei Agentenfehler:\n%s", out)
+	}
+	out = sshPost(h, h.SSHKeyAdoptWeb, "/admin/server-config/ssh/key/adopt", sshKeyForm(url.Values{"public": {testPub}}))
+	if strings.Contains(out, "8099") || strings.Contains(out, "dial tcp") {
+		t.Errorf("Übernehmen bei Agentenfehler:\n%s", out)
+	}
+}
+
+// Schreibwege nur aus der Karte (gleiche Herkunft, htmx) – kein Agentenaufruf sonst; Cache-Control beim Erzeugen.
+func TestSSHKeyWriteSameOriginAndNoStore(t *testing.T) {
+	h, f, _ := sshKeyTestHandler(t)
+	for name, mod := range map[string]func(r *http.Request){
+		"Nachbar-Subdomain": func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-site") },
+		"fremde Seite":      func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") },
+		"ohne htmx":         func(r *http.Request) { r.Header.Del("HX-Request") },
+	} {
+		for _, fn := range []http.HandlerFunc{h.SSHKeyGenerateWeb, h.SSHKeyAdoptWeb, h.SSHKeyRemoveWeb} {
+			r := sshReq("/admin/server-config/ssh/key/x", sshKeyForm(url.Values{"public": {testPub}, "fingerprint": {testFP}}))
+			mod(r)
+			rec := httptest.NewRecorder()
+			fn(rec, r)
+			if rec.Code != http.StatusForbidden {
+				t.Errorf("%s: %d", name, rec.Code)
+			}
+		}
+	}
+	if f.posts() != 0 {
+		t.Fatalf("Agent angesprochen: %v", f.calls)
+	}
+	r := sshReq("/admin/server-config/ssh/key/generate", sshKeyForm(nil))
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	rec := httptest.NewRecorder()
+	h.SSHKeyGenerateWeb(rec, r)
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "no-store") || !strings.Contains(rec.Body.String(), "GEHEIMERPRIVATERTEIL") {
+		t.Errorf("Cache-Control %q", cc)
+	}
+}
+
+func TestSSHTruncRunes(t *testing.T) {
+	if got := sshTrunc(strings.Repeat("ä", 50), 40); len([]rune(got)) != 40 || !strings.HasPrefix(got, "ää") {
+		t.Errorf("%q", got)
 	}
 }
