@@ -5,7 +5,8 @@ package web
 // entpackten Seiteninhalte (nicht der ganzen Datei: die Verdichtung der Schriftobjekte kann je Go-Fassung
 // abweichen) für A4 und A3 mit 1 bis 8 Wochen. Die Datei testdata/shift_pdf_golden.txt entstand mit dem
 // Zeichner von 0.82.266 (vor D7).
-//   PDH_SHIFT_GOLDEN_UPDATE=1 go test ./internal/web -run TestShiftPDFGolden   (nur mit unverändertem Zeichner)
+//   PDH_SHIFT_GOLDEN_UPDATE=1 PDH_SHIFT_GOLDEN_OLD_RENDERER=1 go test ./internal/web -run TestShiftPDFGolden
+//   (nur mit dem Zeichner von vor D7, Commit 470aab83; die Fälle mit Logo und Auswahl wurden dort erzeugt)
 
 import (
 	"bytes"
@@ -14,7 +15,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -49,8 +52,14 @@ func shiftPDFContentHash(t *testing.T, data []byte) string {
 	}
 	return fmt.Sprintf("%d:%s", len(nums), hex.EncodeToString(h.Sum(nil))[:24])
 }
-// shiftGoldenCases: Format und Wochen der Prüfung; Personenzahl so, dass auch Folgeseiten vorkommen.
-func shiftGoldenCases() (names []string, docs []*shiftPDFDoc) {
+// shiftGoldenCases: Format und Wochen der Prüfung; Personenzahl so, dass auch Folgeseiten vorkommen. Dazu je ein
+// Fall mit Logo und mit Auswahl (Gruppe, Plan, Modell). Die Stempelzeit der Stichproben hat eine feste Zone.
+func shiftGoldenCases(t *testing.T) (names []string, docs []*shiftPDFDoc) {
+	t.Helper()
+	logo := filepath.Join(t.TempDir(), "logo.png")
+	if err := os.WriteFile(logo, testPNG(t, 300, 100), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for _, a3 := range []bool{false, true} {
 		for weeks := 1; weeks <= 8; weeks++ {
 			size := "a4"
@@ -63,13 +72,21 @@ func shiftGoldenCases() (names []string, docs []*shiftPDFDoc) {
 	}
 	names = append(names, "a4-1w-folgeseiten", "a3-3w-viel")
 	docs = append(docs, shiftPDFSample(150, 1, false), shiftPDFSample(60, 3, true))
+	withLogo := shiftPDFSample(9, 2, false)
+	withLogo.Logo = logo
+	withFilter := shiftPDFSample(9, 2, true)
+	withFilter.Logo = logo
+	withFilter.Group, withFilter.Plan, withFilter.Model = "Gruppe Süd", "Plan Winter 2026", "Dreischicht"
+	withFilter.Dept = "Instandhaltung"
+	names = append(names, "a4-2w-logo", "a3-2w-logo-auswahl")
+	docs = append(docs, withLogo, withFilter)
 	return names, docs
 }
 
 const shiftGoldenFile = "testdata/shift_pdf_golden.txt"
 
 func TestShiftPDFGolden(t *testing.T) {
-	names, docs := shiftGoldenCases()
+	names, docs := shiftGoldenCases(t)
 	got := map[string]string{}
 	for i, d := range docs {
 		data, err := renderShiftPDFLegacyForGolden(d)
@@ -79,6 +96,11 @@ func TestShiftPDFGolden(t *testing.T) {
 		got[names[i]] = shiftPDFContentHash(t, data)
 	}
 	if os.Getenv("PDH_SHIFT_GOLDEN_UPDATE") == "1" {
+		// Die Festhaltung muss vom Zeichner vor D7 (Commit 470aab83) stammen. Wer sie mit dem neuen Zeichner
+		// überschreibt, hebt den Gleichheitsnachweis auf – deshalb nur mit ausdrücklicher Bestätigung.
+		if os.Getenv("PDH_SHIFT_GOLDEN_OLD_RENDERER") != "1" {
+			t.Fatal("Festhaltung nicht überschrieben: nur mit dem Zeichner von vor D7 (Commit 470aab83) und PDH_SHIFT_GOLDEN_OLD_RENDERER=1")
+		}
 		var b strings.Builder
 		for _, n := range names {
 			fmt.Fprintf(&b, "%s %s\n", n, got[n])
@@ -157,5 +179,36 @@ func TestShiftTemplateChangesOutput(t *testing.T) {
 		if bytes.Equal(base, got) {
 			t.Errorf("%s: Ausgabe unverändert", name)
 		}
+	}
+}
+
+// Der Planer-Dialog schickt „Wie im Dokument“ als leeres Format: dann gilt das Format des Dokuments (A3), ein
+// ausdrücklich gewähltes A4 überschreibt es. Die Vorlage des Dialogs muss die leere Wahl als erste anbieten.
+func TestShiftFormatFromForm(t *testing.T) {
+	for _, c := range []struct {
+		query string
+		docA3 bool
+		want  bool
+	}{
+		{"from=2026-12-21&format=", true, true},
+		{"from=2026-12-21", true, true},
+		{"from=2026-12-21&format=", false, false},
+		{"from=2026-12-21&format=a4", true, false},
+		{"from=2026-12-21&format=a3", false, true},
+	} {
+		u, err := url.ParseQuery(c.query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := shiftFormatA3(u.Get("format"), c.docA3); got != c.want {
+			t.Errorf("%q (Dokument A3=%v): A3=%v, erwartet %v", c.query, c.docA3, got, c.want)
+		}
+	}
+	raw, err := os.ReadFile("../../web/templates/planner.gohtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `name="format"><option value="">`) {
+		t.Error("Planer-Dialog: erste Formatwahl ist nicht „Wie im Dokument“ (leer)")
 	}
 }

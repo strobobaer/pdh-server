@@ -41,7 +41,8 @@ func shiftPDFPages(t *testing.T, data []byte) []string {
 // shiftPDFSample: Beispielwochen wie im Planer – 3 Schichten, 5 Dienste, Abwesende und externe
 // Einträge; Namen auch rumänisch, türkisch und mazedonisch.
 func shiftPDFSample(persons, weeks int, a3 bool) *shiftPDFDoc {
-	start := time.Date(2026, 12, 21, 0, 0, 0, 0, time.Local) // Montag, mit Weihnachten
+	// Montag, mit Weihnachten; feste Zone (MEZ), damit die Ausgabe nicht von der Zeitzone des Rechners abhängt.
+	start := time.Date(2026, 12, 21, 0, 0, 0, 0, time.FixedZone("MEZ", 3600))
 	d := &shiftPDFDoc{Lang: "de", A3: a3, Title: []string{"Instandhaltung", "Producție Üretim"}, Stamp: start,
 		Company: "Muster Werke GmbH", Address: "Industriestraße 5 · 86150 Augsburg", Legal: "Muster Werke GmbH · HRB 1", By: "Jürgen Öz",
 		Responsible: []string{"Gül Şahin-Yıldız", "Elektro Huber GmbH"}, HasDraft: true, HasPending: true, HasExternal: true}

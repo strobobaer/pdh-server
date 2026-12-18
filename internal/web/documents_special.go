@@ -188,7 +188,9 @@ func shiftPreviewDoc(a3 bool) *shiftPDFDoc {
 // docSpecialPreview: Vorschau eines Schichtplan- oder Mail-Dokuments (PDF bzw. HTML mit Beispielwerten).
 func (h *Handler) docSpecialPreview(w http.ResponseWriter, r *http.Request, doc *document.Document, def document.Definition, info document.KindInfo) {
 	if info.Class == document.ClassShift && def.Plan != nil {
-		data, err := renderShiftPDFWith(shiftPreviewDoc(def.Format.Size == "A3"), shiftDocTemplateFromPlan(*def.Plan))
+		pd := shiftPreviewDoc(def.Format.Size == "A3")
+		pd.Logo = h.exportLogoFile() // wie im echten PDF: das Logo der Firma, sofern eingerichtet
+		data, err := renderShiftPDFWith(pd, shiftDocTemplateFromPlan(*def.Plan))
 		if err != nil {
 			http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
 			return

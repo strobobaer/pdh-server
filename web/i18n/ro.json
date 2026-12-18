@@ -5496,5 +5496,9 @@
  "Variablen": "Variabile",
  "Verantwortliche": "Responsabili",
  "quer": "orizontal",
- "Überschrift": "Titlu"
+ "Überschrift": "Titlu",
+ "Wie im Dokument": "Ca în document",
+ "Mail: Protokoll-Versand": "E-mail: trimiterea procesului-verbal",
+ "Mail: Absender und Fußzeile": "E-mail: expeditor și subsol",
+ "Schichtplan-PDF und Mailtexte gibt es nur für die ganze Firma, nicht für eine Abteilung.": "PDF-ul planului de ture și textele e-mailurilor există doar pentru întreaga firmă, nu pentru un departament."
 }

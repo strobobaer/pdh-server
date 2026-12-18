@@ -5496,5 +5496,9 @@
  "Variablen": "Değişkenler",
  "Verantwortliche": "Sorumlular",
  "quer": "yatay",
- "Überschrift": "Başlık"
+ "Überschrift": "Başlık",
+ "Wie im Dokument": "Belgedeki gibi",
+ "Mail: Protokoll-Versand": "E-posta: tutanak gönderimi",
+ "Mail: Absender und Fußzeile": "E-posta: gönderen ve alt bilgi",
+ "Schichtplan-PDF und Mailtexte gibt es nur für die ganze Firma, nicht für eine Abteilung.": "Vardiya planı PDF'i ve e-posta metinleri yalnızca tüm şirket için vardır, bir departman için değil."
 }

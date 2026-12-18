@@ -225,6 +225,11 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Bitte Name, Art und Geltungsbereich angeben."), http.StatusBadRequest)
 		return
 	}
+	if scope == document.ScopeDepartment && info.Class != document.ClassProtocol {
+		// Schichtplan-PDF und Mailtexte gelten für die ganze Firma; es gibt keine Abteilungsfassung.
+		http.Error(w, tr(h.requestLang(r), "Schichtplan-PDF und Mailtexte gibt es nur für die ganze Firma, nicht für eine Abteilung."), http.StatusBadRequest)
+		return
+	}
 	doc := &document.Document{Kind: string(kind), Name: name, Scope: scope, OwnerID: getUser(r).ID, Binding: info.ArchiveRequired && scope == document.ScopeCompany}
 	if scope == document.ScopeDepartment {
 		if !isUUIDString(dept) || !h.hasPermIn(r, permFormsCreate, []string{dept}) {

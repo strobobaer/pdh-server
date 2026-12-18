@@ -5496,5 +5496,9 @@
  "Variablen": "Variables",
  "Verantwortliche": "Responsible persons",
  "quer": "landscape",
- "Überschrift": "Heading"
+ "Überschrift": "Heading",
+ "Wie im Dokument": "As in the document",
+ "Mail: Protokoll-Versand": "Mail: protocol dispatch",
+ "Mail: Absender und Fußzeile": "Mail: sender and footer",
+ "Schichtplan-PDF und Mailtexte gibt es nur für die ganze Firma, nicht für eine Abteilung.": "The shift plan PDF and mail texts exist only for the whole company, not for a department."
 }

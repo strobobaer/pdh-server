@@ -4,6 +4,7 @@
 package web
 
 import (
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -58,7 +59,7 @@ func TestDocumentSpecialIntegration(t *testing.T) {
 			return ""
 		}
 		rest := page[i+len(`name="edited" value="`):]
-		return rest[:strings.Index(rest, `"`)]
+		return html.UnescapeString(rest[:strings.Index(rest, `"`)]) // die Vorlage maskiert „+“ der Zeitzone
 	}
 	shift := mk(document.KindScheduleShift)
 	sp := "/documents/" + shift.ID + "/revisions/1/edit"
@@ -102,17 +103,31 @@ func TestDocumentSpecialIntegration(t *testing.T) {
 	if mrev.Def.Mail == nil || len(mrev.Def.Mail.Paragraphs) != 2 || mrev.Def.Mail.Sender || !mrev.Def.Mail.Footer {
 		t.Errorf("Mail nicht übernommen: %+v", mrev.Def.Mail)
 	}
-	// unbekannte Variable wird abgewiesen
+	// Unbekannte Variable: das Speichern eines Entwurfs ist erlaubt, die Seite nennt den offenen Punkt, und
+	// „Zur Prüfung einreichen“ lehnt den Entwurf hart ab (Revision bleibt Entwurf).
 	bad := url.Values{"edited": {edited(do("GET", mp, nil).Body.String())}, "betreff": {"{Gibtsnicht}"}, "text": {"x"}}
-	do("POST", mp, bad)
-	if again, _ := store.Revision(e.ctx, e.h.db, mail.ID, 1); again.Def.Mail.Subject != "{Art} {Nummer}" {
-		// Speichern darf mit offenen Punkten gelingen (Prüfung erst vor „Zur Prüfung“); dann zeigt die Seite sie
-		if !strings.Contains(do("GET", mp, nil).Body.String(), "Gibtsnicht") {
-			t.Error("unbekannte Variable bleibt unbemerkt")
-		}
+	if rec := do("POST", mp, bad); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Entwurf mit offenem Punkt nicht gespeichert: %d", rec.Code)
+	}
+	if !strings.Contains(do("GET", mp, nil).Body.String(), "Gibtsnicht") {
+		t.Error("unbekannte Variable bleibt unbemerkt")
+	}
+	sub := do("POST", "/documents/"+mail.ID+"/revisions/1/submit", url.Values{})
+	if sub.Code == http.StatusSeeOther && strings.Contains(sub.Header().Get("Location"), "ok=submitted") {
+		t.Errorf("Entwurf mit unbekannter Variable wurde zur Prüfung eingereicht: %s", sub.Header().Get("Location"))
+	}
+	if cur, err := store.Revision(e.ctx, e.h.db, mail.ID, 1); err != nil || cur.State != document.StateDraft {
+		t.Errorf("Zustand nach abgelehntem Einreichen: %v %v", cur, err)
 	}
 	if rec := do("GET", "/documents/"+mail.ID+"/revisions/1/preview.pdf", nil); rec.Code != 200 && rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("Vorschau Mail: %d", rec.Code)
+	}
+	// K1: Schichtplan und Mails gibt es nur als Firmendokument – für eine Abteilung lehnt das PDH ab.
+	for _, kind := range []document.Kind{document.KindScheduleShift, document.KindMailProtocol, document.KindMailGeneral} {
+		rec := do("POST", "/documents", url.Values{"name": {"Abteilung " + string(kind)}, "art": {string(kind)}, "bereich": {document.ScopeDepartment}, "abteilung": {dep}})
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s für eine Abteilung: %d, erwartet 400", kind, rec.Code)
+		}
 	}
 
 	// 3. Rückfallschalter: ohne Wirkung der Dokumente

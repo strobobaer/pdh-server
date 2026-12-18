@@ -220,7 +220,7 @@
     <input type="hidden" name="respsel" value="1">
     <label class="form-label">Schichtmodell<select class="form-input" name="model"><option value="">Alle Modelle</option>{{range .Models}}<option value="{{.ID}}" {{if eq .ID $.ModelID}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
     {{if .PDF.Plans}}<label class="form-label">Schichtplan<select class="form-input" name="plan"><option value="">Alle Pläne</option>{{range .PDF.Plans}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>{{end}}
-    <label class="form-label">Format<select class="form-input" name="format"><option value="a4">A4 quer</option><option value="a3">A3 quer (viele Personen)</option></select></label>
+    <label class="form-label">Format<select class="form-input" name="format"><option value="">Wie im Dokument</option><option value="a4">A4 quer</option><option value="a3">A3 quer (viele Personen)</option></select></label>
     <input type="hidden" name="group" value="{{.Group}}">
     <div class="pl-pdf-foot"><button type="button" class="btn" onclick="this.closest('dialog').close()">Abbrechen</button><button type="submit" class="btn btn-primary"><i class="ti ti-download"></i> Herunterladen</button></div>
   </form>

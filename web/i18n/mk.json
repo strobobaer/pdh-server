@@ -5496,5 +5496,9 @@
  "Variablen": "Променливи",
  "Verantwortliche": "Одговорни лица",
  "quer": "хоризонтално",
- "Überschrift": "Наслов"
+ "Überschrift": "Наслов",
+ "Wie im Dokument": "Како во документот",
+ "Mail: Protokoll-Versand": "Е-пошта: испраќање на записник",
+ "Mail: Absender und Fußzeile": "Е-пошта: испраќач и подножје",
+ "Schichtplan-PDF und Mailtexte gibt es nur für die ganze Firma, nicht für eine Abteilung.": "PDF на распоредот на смени и текстовите на е-поштата постојат само за целата фирма, не за оддел."
 }

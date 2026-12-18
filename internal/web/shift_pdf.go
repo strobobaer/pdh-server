@@ -285,6 +285,18 @@ func shiftPDFParse(r *http.Request) (q shiftPDFQuery, ok bool) {
 	return q, true
 }
 
+// shiftFormatA3: ausdrücklich gewähltes Format (a3, a4) geht vor; leer („Wie im Dokument“, Vorgabe des
+// Planer-Dialogs) nimmt das Format des Dokuments.
+func shiftFormatA3(param string, docA3 bool) bool {
+	switch param {
+	case "a3":
+		return true
+	case "a4":
+		return false
+	}
+	return docA3
+}
+
 var (
 	errShiftPDFForbidden = errors.New("Für diese Abteilung darfst du den Schichtplan nicht sehen.")
 	errShiftPDFNotFound  = errors.New("Abteilung, Plan oder Auswahl nicht gefunden.")
@@ -315,9 +327,7 @@ func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 	var data []byte
 	if err == nil {
 		tpl, docA3 := h.shiftTemplateFor(r.Context())
-		if docA3 && r.URL.Query().Get("format") == "" {
-			doc.A3 = true
-		}
+		doc.A3 = shiftFormatA3(r.URL.Query().Get("format"), docA3)
 		data, err = renderShiftPDFWith(doc, tpl)
 	}
 	if err != nil {
