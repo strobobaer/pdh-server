@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.256] – 2026-12-18
+
+### Behoben
+- Anmeldemaske: Das unsichtbare Kartenfeld bekam fälschlich auch ein Auge; es hat jetzt keins mehr.
+
 ## [0.82.251] – 2026-12-18
 
 ### Neu
