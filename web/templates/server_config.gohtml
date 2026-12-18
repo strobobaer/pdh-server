@@ -52,21 +52,23 @@
 
 {{- if and .DataKey.Show (eq .ActiveTab "server")}}
 
-<div class="sc-env {{if and .DataKey.Present .DataKey.V2On}}ok{{else}}warn{{end}}" id="datakey-card"><i class="ti ti-key" style="font-size:18px"></i>
+<div class="sc-env {{if and .DataKey.Present .DataKey.V2On (not .DataKey.Old)}}ok{{else}}warn{{end}}" id="datakey-card"><i class="ti ti-key" style="font-size:18px"></i>
   <div style="flex:1;min-width:260px">
     <b>Datenschlüssel für gespeicherte Zugangsdaten</b>
-    {{if .DataKey.Present}}<div class="sc-sub">Schlüssel-Kennung dieses Servers: <code>{{.DataKey.Fingerprint}}</code> – im Verbund muss sie auf beiden Servern gleich sein (<code>PDH_SETTINGS_KEY</code>).</div>
-    <div class="sc-sub">Neues Format (<code>v2</code>, je Verwendungszweck ein eigener Teilschlüssel): {{if .DataKey.V2On}}wird geschrieben{{else}}noch aus – es wird weiter das alte Format geschrieben{{end}}{{if .DataKey.Old}} · {{.DataKey.Old}} Geheimnis(se) noch im alten Format{{end}}{{if .DataKey.Mixed}} · gemischter Bestand (beide Formate lesbar){{end}}.</div>
+    {{if .DataKey.Present}}<div class="sc-sub">Schlüssel-Kennung dieses Servers: <code>{{.DataKey.Fingerprint}}</code> – im Verbund muss sie auf beiden Servern gleich sein (<code>PDH_SETTINGS_KEY</code>); das Umstellen prüft das selbst.</div>
+    <div class="sc-sub">Neues Format (<code>v2</code>, je Verwendungszweck ein eigener Teilschlüssel): {{if .DataKey.V2On}}wird geschrieben{{else}}noch aus – es wird weiter das alte Format geschrieben{{end}} · {{.DataKey.Old}} Geheimnis(se) im alten, {{.DataKey.New}} im neuen Format{{if .DataKey.Mixed}} (gemischter Bestand, beide lesbar){{end}}.</div>
     {{else}}<div class="sc-sub" style="color:var(--red)">PDH_SETTINGS_KEY fehlt oder ist zu kurz – das neue Format ist nicht verfügbar.</div>{{end}}
-    <div class="sc-sub" style="color:var(--red)"><b>Wichtig:</b> Ohne diesen Schlüssel sind alle gespeicherten Kennwörter, Zertifikatsschlüssel und Zugangsdaten unwiederbringlich verloren. <code>PDH_SETTINGS_KEY</code> (Einstellungsdatei <code>{{.EnvFile}}</code>) gehört in jede Datensicherung – getrennt von der Datenbank-Sicherung aufbewahren.</div>
+    {{if .DataKey.Running}}<div class="sc-sub"><i class="ti ti-loader-2"></i> Läuft im Hintergrund: {{.DataKey.Phase}} … (die Seite lädt sich neu)</div><script>setTimeout(function(){location.reload()},6000)</script>
+    {{else}}{{with .DataKey.LastMsg}}<div class="sc-sub">Letzter Lauf: {{.}}</div>{{end}}{{with .DataKey.LastErr}}<div class="sc-sub" style="color:var(--red)">{{.}}</div>{{end}}{{end}}
+    {{with .DataKey.Blocked}}<div class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-circle"></i> Umstellen ist gerade nicht möglich: {{.}}.</div>{{end}}
+    <div class="sc-sub" style="color:var(--red)"><b>Wichtig:</b> Ohne die Schlüssel in der Einstellungsdatei (<code>PDH_SETTINGS_KEY</code> und der Anmelde-Schlüssel) sind alle gespeicherten Kennwörter, Zertifikatsschlüssel und Zugangsdaten unwiederbringlich verloren. Die Einstellungsdatei <code>{{.EnvFile}}</code> gehört in jede Datensicherung – getrennt von der Datenbank-Sicherung aufbewahren.</div>
     {{range .DataKey.Insecure}}<div class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-circle"></i> {{.}}</div>{{end}}
   </div>
-  {{if .DataKey.Present}}
-  {{if .DataKey.V2On}}
-  <form method="post" action="/admin/server-config/datakey" onsubmit="return confirm('Zurück zum alten Format? Alle Geheimnisse werden neu geschrieben (nötig, wenn ein älterer PDH-Stand eingespielt werden soll).')"><input type="hidden" name="action" value="disable"><button class="btn" type="submit"><i class="ti ti-arrow-back-up"></i> Zurück zum alten Format</button></form>
-  {{else}}
-  <form method="post" action="/admin/server-config/datakey" onsubmit="return confirm('Alle Geheimnisse ins neue Format umschreiben? Erst ausführen, wenn ALLE Server des Verbunds (auch der Zeuge) mindestens diese Version haben und PDH_SETTINGS_KEY auf beiden gleich ist. Ein älterer Stand kann das neue Format nicht lesen.')"><input type="hidden" name="action" value="enable"><button class="btn btn-primary" type="submit"><i class="ti ti-lock"></i> Ins neue Format umschreiben</button></form>
-  {{end}}
+  {{if and .DataKey.Present (not .DataKey.Running)}}
+  <div style="display:flex;flex-direction:column;gap:6px">
+  {{if or .DataKey.V2On .DataKey.New}}<form method="post" action="/admin/server-config/datakey" onsubmit="return confirm('Zurück zum alten Format? Alle Geheimnisse werden neu geschrieben (nötig, wenn ein älterer PDH-Stand eingespielt werden soll). Das dauert gut eine Minute, weil auf den zweiten Server gewartet wird.')"><input type="hidden" name="action" value="disable"><button class="btn" type="submit"><i class="ti ti-arrow-back-up"></i> {{if .DataKey.V2On}}Zurück zum alten Format{{else}}Zurück zum alten Format abschließen{{end}}</button></form>{{end}}
+  {{if or (not .DataKey.V2On) .DataKey.Old}}<form method="post" action="/admin/server-config/datakey" onsubmit="return confirm('Alle Geheimnisse ins neue Format umschreiben? Das Umstellen prüft, dass alle Server des Verbunds mindestens diese Version haben und denselben PDH_SETTINGS_KEY. Ein älterer Stand kann das neue Format nicht lesen.')"><input type="hidden" name="action" value="enable"><button class="btn btn-primary" type="submit"{{if .DataKey.Blocked}} disabled{{end}}><i class="ti ti-lock"></i> {{if .DataKey.V2On}}Rest ins neue Format umschreiben{{else}}Ins neue Format umschreiben{{end}}</button></form>{{end}}
+  </div>
   {{end}}
 </div>{{end}}
 

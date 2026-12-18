@@ -5473,5 +5473,7 @@
   "Datenschlüssel für gespeicherte Zugangsdaten": "Data key for stored credentials",
   "Ins neue Format umschreiben": "Convert to the new format",
   "Zurück zum alten Format": "Back to the old format",
-  "Anmeldung ohne TLS erlauben": "Allow sign-in without TLS"
+  "Anmeldung ohne TLS erlauben": "Allow sign-in without TLS",
+  "Rest ins neue Format umschreiben": "Convert the rest to the new format",
+  "Zurück zum alten Format abschließen": "Finish going back to the old format"
 }

@@ -381,10 +381,42 @@ func (h *Handler) mailInsecureWarnings() []string {
 		return out
 	}
 	mode := strings.ToLower(strings.TrimSpace(c.TLSMode))
-	if mode == "none" && c.User != "" && c.InsecureAuth && !smtpLoopbackHost(c.Host) {
-		out = append(out, "SMTP: Anmeldung ohne geprüftes TLS ist erlaubt (PDH_SMTP_INSECURE). Das Kennwort kann im Netz mitgelesen werden.")
+	if mode == "none" && c.User != "" && !smtpLoopbackHost(c.Host) {
+		if c.InsecureAuth {
+			out = append(out, "SMTP: Anmeldung ohne geprüftes TLS ist erlaubt (PDH_SMTP_INSECURE). Das Kennwort kann im Netz mitgelesen werden.")
+		} else {
+			out = append(out, "SMTP: Verschlüsselung „none“ mit Anmeldung – der Versand wird abgewiesen, sobald der Server eine Anmeldung verlangt, aber kein geprüftes TLS bietet. Auf starttls oder tls stellen (oder bewusst PDH_SMTP_INSECURE setzen).")
+		}
 	}
 	return out
+}
+
+type smtpTLSStep int
+
+const (
+	smtpTLSPlain         smtpTLSStep = iota // kein STARTTLS (wie bisher)
+	smtpTLSVerified                         // STARTTLS mit Zertifikatsprüfung (Anmeldung folgt)
+	smtpTLSOpportunistic                    // STARTTLS ohne Prüfung (nur Mitlesen erschweren)
+	smtpTLSReject                           // Server will eine Anmeldung, bietet aber kein TLS
+)
+
+// smtpTLSChoice entscheidet im Modus „none“ nach der Antwort des Servers (EHLO) über TLS.
+// Mit Anmeldung ohne Ausnahme (smtpNeedsVerifiedTLS): STARTTLS geprüft; ohne STARTTLS nur dann
+// abweisen, wenn der Server überhaupt eine Anmeldung anbietet – sonst geht kein Kennwort raus.
+func smtpTLSChoice(c config.MailConfig, startTLS, authOffered bool) smtpTLSStep {
+	if smtpNeedsVerifiedTLS(c) {
+		switch {
+		case startTLS:
+			return smtpTLSVerified
+		case authOffered:
+			return smtpTLSReject
+		}
+		return smtpTLSPlain
+	}
+	if startTLS {
+		return smtpTLSOpportunistic
+	}
+	return smtpTLSPlain
 }
 
 // smtpRootCAs: zusätzliche Vertrauensanker für die TLS-Prüfung (nur Tests; sonst nil = System).
@@ -458,15 +490,17 @@ func (h *Handler) sendRawSMTP(from string, to []string, raw []byte) error {
 		// geht kein Passwort im Klartext über die Leitung, wo TLS möglich ist. Das Zertifikat
 		// wird dabei nicht geprüft (Relais im Haus tragen oft selbst ausgestellte).
 		stOK, _ := client.Extension("STARTTLS")
-			if smtpNeedsVerifiedTLS(c) {
-				// Anmeldung nur über geprüftes TLS (Kennwort nie im Klartext, nie an ein falsches Zertifikat).
-				if !stOK {
-					return errSMTPAuthPlain
-				}
-				if err := client.StartTLS(tlsCfg); err != nil {
-					return fmt.Errorf("%w (Zertifikat des Mailservers nicht vertrauenswürdig?): %v", errSMTPAuthPlain, err)
-				}
-			} else if stOK {
+		authOffered, _ := client.Extension("AUTH")
+		switch smtpTLSChoice(c, stOK, authOffered) {
+		case smtpTLSVerified:
+			// Anmeldung nur über geprüftes TLS (Kennwort nie im Klartext, nie an ein falsches Zertifikat).
+			if err := client.StartTLS(tlsCfg); err != nil {
+				return fmt.Errorf("%w (Zertifikat des Mailservers nicht vertrauenswürdig?): %v", errSMTPAuthPlain, err)
+			}
+		case smtpTLSReject:
+			// Der Server verlangt eine Anmeldung, bietet aber kein TLS: das Kennwort ginge im Klartext raus.
+			return errSMTPAuthPlain
+		case smtpTLSOpportunistic:
 			opportunistic := &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} //nolint:gosec // bewusst: nur Mitlesen verhindern
 			if err := client.StartTLS(opportunistic); err != nil {
 				return err

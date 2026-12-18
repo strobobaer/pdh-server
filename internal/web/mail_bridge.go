@@ -24,6 +24,8 @@ import (
 
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
+
+	"pdh/pkg/datakey"
 )
 
 // Mail-Brücke PDH → Nextcloud.
@@ -590,6 +592,10 @@ func (h *Handler) bridgePasswordFrom(read func(key string) string, write func(ke
 	if enc := read(keyMailBridgePass); enc != "" {
 		if pw, err := decryptSecret(h.mailBridgeKey(), enc); err == nil && agentSafePassword(pw) {
 			return pw, nil
+		}
+		if datakey.IsV2(enc) { // nie überschreiben: mit dem richtigen Schlüssel noch lesbar
+			componentLog("mail").Error().Msg("mail-brücke: gespeichertes passwort (v2) nicht lesbar – PDH_SETTINGS_KEY prüfen, nichts wird überschrieben")
+			return "", v2UnreadableErr("Das Kennwort der Mail-Brücke")
 		}
 		componentLog("mail").Warn().Msg("mail-brücke: gespeichertes passwort nicht lesbar – neues wird erzeugt")
 	}

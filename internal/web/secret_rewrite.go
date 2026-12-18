@@ -21,9 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
@@ -112,11 +110,12 @@ var errUnreadable = errors.New("mit keinem Schlüssel lesbar")
 type RewriteStats struct {
 	Converted  int
 	Unreadable int
+	Skipped    int // nicht bearbeitet: leer/ungültig gespeichert oder über der Obergrenze eines Laufs
 	Errors     []string
 }
 
 func (s RewriteStats) String() string {
-	return fmt.Sprintf("%d umgeschrieben, %d nicht lesbar, %d Fehler", s.Converted, s.Unreadable, len(s.Errors))
+	return fmt.Sprintf("%d umgeschrieben, %d nicht lesbar, %d übersprungen, %d Fehler", s.Converted, s.Unreadable, s.Skipped, len(s.Errors))
 }
 
 var rewriteRunning atomic.Bool
@@ -124,28 +123,49 @@ var rewriteRunning atomic.Bool
 // RewriteSecrets schreibt alle gespeicherten Geheimnisse in das Zielformat um. Ein Lauf zur Zeit
 // je Prozess und (über die Advisory-Sperre) je Datenbank.
 func (h *Handler) RewriteSecrets(ctx context.Context, toV2 bool) (RewriteStats, error) {
-	var st RewriteStats
+	unlock, err := h.lockRewrite(ctx)
+	if err != nil {
+		return RewriteStats{}, err
+	}
+	defer unlock()
+	return h.rewriteAll(ctx, toV2), nil
+}
+
+// lockRewrite nimmt die Umstellungssperre (ein Lauf je Prozess und, über die Advisory-Sperre der
+// Datenbank, je Verbund). Wer den Schalter „v2 schreiben“ ändert, nimmt sie vorher.
+func (h *Handler) lockRewrite(ctx context.Context) (func(), error) {
 	if h.db == nil {
-		return st, errors.New("keine Datenbank")
+		return nil, errors.New("keine Datenbank")
 	}
 	if !rewriteRunning.CompareAndSwap(false, true) {
-		return st, errors.New("Es läuft schon eine Umstellung.")
+		return nil, errors.New("Es läuft schon eine Umstellung.")
 	}
-	defer rewriteRunning.Store(false)
 	conn, err := h.db.Acquire(ctx)
 	if err != nil {
-		return st, err
+		rewriteRunning.Store(false)
+		return nil, err
 	}
-	defer conn.Release()
 	var got bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext($1))`, rewriteLockName).Scan(&got); err != nil {
-		return st, err
+		conn.Release()
+		rewriteRunning.Store(false)
+		return nil, err
 	}
 	if !got {
-		return st, errors.New("Auf einem anderen Server läuft schon eine Umstellung.")
+		conn.Release()
+		rewriteRunning.Store(false)
+		return nil, errors.New("Auf einem anderen Server läuft schon eine Umstellung.")
 	}
-	defer func() { _, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtext($1))`, rewriteLockName) }()
+	return func() {
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtext($1))`, rewriteLockName)
+		conn.Release()
+		rewriteRunning.Store(false)
+	}, nil
+}
 
+// rewriteAll schreibt alles um; die Umstellungssperre hält der Aufrufer.
+func (h *Handler) rewriteAll(ctx context.Context, toV2 bool) RewriteStats {
+	var st RewriteStats
 	keys := h.rewritePurposes()
 	note := func(where string, err error) {
 		if errors.Is(err, errUnreadable) {
@@ -174,8 +194,8 @@ func (h *Handler) RewriteSecrets(ctx context.Context, toV2 bool) (RewriteStats, 
 	if err := h.rewriteMicrosoft(ctx, toV2, &st, note); err != nil {
 		note("microsoft_user_connections", err)
 	}
-	log.Info().Bool("v2", toV2).Int("umgeschrieben", st.Converted).Int("nicht_lesbar", st.Unreadable).Int("fehler", len(st.Errors)).Msg("geheimnisse: umstellung beendet")
-	return st, nil
+	log.Info().Bool("v2", toV2).Int("umgeschrieben", st.Converted).Int("nicht_lesbar", st.Unreadable).Int("uebersprungen", st.Skipped).Int("fehler", len(st.Errors)).Msg("geheimnisse: umstellung beendet")
+	return st
 }
 
 // rewriteColumn: je Zeile eine Transaktion mit Sperre; der Wert wird unter der Sperre neu gelesen.
@@ -203,6 +223,10 @@ func (h *Handler) rewriteColumn(ctx context.Context, c secretColumn, keys []secr
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	if len(ids) >= rewriteRowBudget {
+		st.Skipped++
+		note(c.table+"."+c.col, fmt.Errorf("Obergrenze von %d Werten je Lauf erreicht – die Umstellung noch einmal ausführen", rewriteRowBudget))
+	}
 	for _, id := range ids {
 		tx, err := h.db.Begin(ctx)
 		if err != nil {
@@ -212,6 +236,12 @@ func (h *Handler) rewriteColumn(ctx context.Context, c secretColumn, keys []secr
 		err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s WHERE %s::text = $1 FOR UPDATE`, c.col, c.table, c.pk), id).Scan(&cur)
 		if err != nil || cur == nil {
 			_ = tx.Rollback(ctx)
+			switch {
+			case err != nil && !errors.Is(err, pgx.ErrNoRows):
+				note(c.table+"."+c.col, err)
+			case err == nil: // NULL: inzwischen geleert
+				st.Skipped++
+			}
 			continue
 		}
 		out, changed, rerr := h.rewriteValue(keys, *cur, toV2)
@@ -261,11 +291,16 @@ func (h *Handler) rewriteConnConfigs(ctx context.Context, keys []secretKey, toV2
 		var raw []byte
 		if err := tx.QueryRow(ctx, `SELECT config FROM import_export_connections WHERE id::text=$1 FOR UPDATE`, id).Scan(&raw); err != nil {
 			_ = tx.Rollback(ctx)
+			if !errors.Is(err, pgx.ErrNoRows) {
+				note("import_export_connections", err)
+			}
 			continue
 		}
 		cfg := map[string]any{}
 		if json.Unmarshal(raw, &cfg) != nil {
 			_ = tx.Rollback(ctx)
+			st.Skipped++
+			log.Warn().Str("verbindung", id).Msg("datenschlüssel: konfiguration ist kein gültiges json – übersprungen")
 			continue
 		}
 		n := 0
@@ -403,13 +438,30 @@ func (h *Handler) rewriteMicrosoft(ctx context.Context, toV2 bool, st *RewriteSt
 		if err != nil {
 			return err
 		}
-		var at, rt string
-		if err := tx.QueryRow(ctx, `SELECT access_token, refresh_token FROM microsoft_user_connections WHERE user_id::text=$1 FOR UPDATE`, id).Scan(&at, &rt); err != nil {
+		var atp, rtp *string
+		if err := tx.QueryRow(ctx, `SELECT access_token, refresh_token FROM microsoft_user_connections WHERE user_id::text=$1 FOR UPDATE`, id).Scan(&atp, &rtp); err != nil {
 			_ = tx.Rollback(ctx)
+			if !errors.Is(err, pgx.ErrNoRows) {
+				note("microsoft_user_connections", err)
+			}
 			continue
+		}
+		at, rt := "", ""
+		if atp != nil {
+			at = *atp
+		}
+		if rtp != nil {
+			rt = *rtp
 		}
 		a2, c1, e1 := conv(at)
 		r2, c2, e2 := conv(rt)
+		outA, outR := atp, rtp // ein leer (NULL) gespeicherter Wert bleibt NULL
+		if c1 {
+			outA = &a2
+		}
+		if c2 {
+			outR = &r2
+		}
 		if e1 != nil {
 			note("microsoft_user_connections", e1)
 		}
@@ -417,7 +469,7 @@ func (h *Handler) rewriteMicrosoft(ctx context.Context, toV2 bool, st *RewriteSt
 			note("microsoft_user_connections", e2)
 		}
 		if (c1 || c2) && e1 == nil && e2 == nil {
-			if _, err := tx.Exec(ctx, `UPDATE microsoft_user_connections SET access_token=$1, refresh_token=$2 WHERE user_id::text=$3`, a2, r2, id); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE microsoft_user_connections SET access_token=$1, refresh_token=$2 WHERE user_id::text=$3`, outA, outR, id); err != nil {
 				_ = tx.Rollback(ctx)
 				note("microsoft_user_connections", err)
 				continue
@@ -434,92 +486,4 @@ func (h *Handler) rewriteMicrosoft(ctx context.Context, toV2 bool, st *RewriteSt
 		}
 	}
 	return nil
-}
-
-// ── Schalter und Zustand ────────────────────────────────────────────────
-
-var dataKeyModeMu sync.Mutex
-
-// LoadDataKeyMode liest den Schalter „v2 schreiben“ aus der Datenbank (gilt für beide Server).
-func (h *Handler) LoadDataKeyMode(ctx context.Context) {
-	if h.db == nil {
-		return
-	}
-	var v string
-	err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key=$1`, settingWriteV2).Scan(&v)
-	if errors.Is(err, pgx.ErrNoRows) {
-		datakey.SetWriteV2(false)
-		return
-	}
-	if err != nil {
-		return // Lesefehler: Zustand beibehalten
-	}
-	datakey.SetWriteV2(v == "1")
-}
-
-// StartDataKeyWatcher hält den Schalter aktuell (auch am Spiegel, der nur liest).
-func (h *Handler) StartDataKeyWatcher(ctx context.Context) {
-	h.LoadDataKeyMode(ctx)
-	go func() {
-		t := time.NewTicker(30 * time.Second)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				h.LoadDataKeyMode(ctx)
-			}
-		}
-	}()
-}
-
-func (h *Handler) setDataKeyMode(ctx context.Context, on bool) error {
-	v := "0"
-	if on {
-		v = "1"
-	}
-	if _, err := h.db.Exec(ctx, `INSERT INTO app_settings (key, value) VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingWriteV2, v); err != nil {
-		return err
-	}
-	datakey.SetWriteV2(on)
-	return nil
-}
-
-// DataKeyStatus: Zustand für die Seite Server-Einstellungen.
-type DataKeyStatus struct {
-	Show        bool   // Karte anzeigen (nur bei Handlungsbedarf oder Hinweis)
-	Present     bool   // PDH_SETTINGS_KEY gesetzt
-	Fingerprint string // Kurzkennung zum Vergleich der Server
-	V2On        bool   // neues Format wird geschrieben
-	Old         int    // Zahl der Geheimnisse im alten Format (ca.)
-	Mixed       bool   // beide Formate vorhanden
-	Msg, Err    string
-	Insecure    []string // weitere Sicherheitshinweise (z. B. SMTP-Anmeldung ohne TLS)
-}
-
-// CountV1 zählt grob die Geheimnisse im alten Format (nur Spalten, ohne Verbindungen/Einstellungen).
-func (h *Handler) countSecretFormats(ctx context.Context) (v1, v2 int) {
-	for _, c := range secretColumns {
-		var a, b int
-		q := fmt.Sprintf(`SELECT count(*) FILTER (WHERE %[1]s <> '' AND %[1]s NOT LIKE 'v2:%%'), count(*) FILTER (WHERE %[1]s LIKE 'v2:%%') FROM %[2]s`, c.col, c.table)
-		if err := h.db.QueryRow(ctx, q).Scan(&a, &b); err != nil {
-			continue
-		}
-		v1 += a
-		v2 += b
-	}
-	return
-}
-
-func (h *Handler) dataKeyStatus(ctx context.Context) DataKeyStatus {
-	d := DataKeyStatus{Present: datakey.Available(), Fingerprint: datakey.Fingerprint(), V2On: datakey.WriteV2()}
-	if h.db != nil {
-		v1, v2 := h.countSecretFormats(ctx)
-		d.Old = v1
-		d.Mixed = v1 > 0 && v2 > 0
-	}
-	d.Show = true
-	return d
 }

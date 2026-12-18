@@ -17,6 +17,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -25,17 +26,17 @@ import (
 
 // Zwecke der Unterschlüssel (Teil der Ableitung – nie umbenennen).
 const (
-	purposePartner   = "partner-credentials"
-	purposeConn      = "connections"
-	purposeDataNet   = "datanet"
-	purposeESPPDH    = "esppdh"
-	purposeHMI       = "hmi-vnc"
-	purposeKiosk     = "kiosk-terminal"
-	purposeMailBr    = "mailbridge"
-	purposeNetwork   = "network"
-	purposePKI       = "pki"
-	purposeVPN       = "vpn"
-	purposeMSToken   = "microsoft-token" // eigenes Textformat (Base64 ohne Präfix), siehe microsoft_account.go
+	purposePartner = "partner-credentials"
+	purposeConn    = "connections"
+	purposeDataNet = "datanet"
+	purposeESPPDH  = "esppdh"
+	purposeHMI     = "hmi-vnc"
+	purposeKiosk   = "kiosk-terminal"
+	purposeMailBr  = "mailbridge"
+	purposeNetwork = "network"
+	purposePKI     = "pki"
+	purposeVPN     = "vpn"
+	purposeMSToken = "microsoft-token" // eigenes Textformat (Base64 ohne Präfix), siehe microsoft_account.go
 )
 
 // secretKey bündelt den Zweck und den bisherigen (v1-)Schlüssel.
@@ -108,6 +109,13 @@ func encryptSecret(k secretKey, plain string) (string, error) {
 		return datakey.SealV2(k.purpose, plain)
 	}
 	return sealV1(k.legacy, plain)
+}
+
+// v2UnreadableErr: ein Geheimnis im neuen Format lässt sich nicht öffnen. Aufrufer, die sonst ein
+// neues Geheimnis erzeugen und das gespeicherte überschreiben würden, geben stattdessen diesen
+// Fehler zurück: Mit dem richtigen PDH_SETTINGS_KEY wäre der Wert noch zu retten.
+func v2UnreadableErr(what string) error {
+	return fmt.Errorf("%s ist im neuen Format gespeichert und mit dem jetzigen Datenschlüssel PDH_SETTINGS_KEY nicht lesbar – es wird nichts überschrieben. Den richtigen Schlüssel in die Einstellungsdatei eintragen", what)
 }
 
 // decryptSecret liest beide Formate.

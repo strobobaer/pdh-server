@@ -13,6 +13,7 @@ import (
 
 	"pdh/internal/core/mqttbroker"
 	"pdh/internal/modules/esppdh"
+	"pdh/pkg/datakey"
 )
 
 // Speicherung der ESPPDH-Geräte (Tabellen esppdh_devices und esppdh_blocks, Migration 179).
@@ -137,6 +138,9 @@ func (h *Handler) esppdhLazyPassword(ctx context.Context, id, col string, enc, p
 		if p, err := decryptSecret(h.esppdhKey(), *enc); err == nil && p != "" {
 			*pw = p
 			return p, nil
+		}
+		if datakey.IsV2(*enc) { // nie überschreiben: mit dem richtigen Schlüssel noch lesbar
+			return "", v2UnreadableErr("Das Gerätekennwort")
 		}
 		if unreadableMsg != "" {
 			return "", errors.New(unreadableMsg)

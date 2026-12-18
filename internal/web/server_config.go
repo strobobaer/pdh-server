@@ -16,10 +16,7 @@ import (
 	"pdh/internal/modules/faults"
 	"pdh/pkg/config"
 	"pdh/pkg/database"
-	"pdh/pkg/datakey"
 	"pdh/pkg/logger"
-
-	"github.com/rs/zerolog/log"
 )
 
 // Verwaltung -> Server-Einstellungen: alle Werte, die frueher nur in der
@@ -367,54 +364,35 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Origin = h.requestOrigin(r).Label(h.requestLang(r))
 	if d.ActiveTab() == "server" {
-		d.DataKey = h.dataKeyStatus(r.Context())
-		d.DataKey.Insecure = h.mailInsecureWarnings()
+		if h.mayDataKey(r) {
+			d.DataKey = h.dataKeyStatus(r.Context())
+			d.DataKey.Insecure = h.mailInsecureWarnings()
+		}
 	}
 	h.render(w, "server_config", d)
 }
 
+// mayDataKey: Karte „Datenschlüssel“ sehen und bedienen – Server-Einstellungen und das Recht
+// „Security“ überall (dieselbe Regel wie die Seite Security: das Format gilt für alle Abteilungen).
+func (h *Handler) mayDataKey(r *http.Request) bool {
+	return h.canServerConfig(r) && h.hasPermEverywhere(r, permSecurity)
+}
+
 // DataKeyWeb: POST /admin/server-config/datakey (action=enable|disable) – Geheimnisse auf das
 // neue Format (Unterschlüssel je Zweck) umstellen bzw. zurück auf das alte (secret_rewrite.go).
+// Die Arbeit läuft im Hintergrund (startDataKeyJob); die Seite zeigt den Stand.
 func (h *Handler) DataKeyWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canServerConfig(r) || h.db == nil {
+	if !h.mayDataKey(r) || h.db == nil {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	_ = r.ParseForm()
 	on := r.FormValue("action") != "disable"
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	if on && !datakey.Available() {
-		serverConfigRedirect(w, r, "server", "", errors.New("Der Datenschlüssel PDH_SETTINGS_KEY fehlt oder ist zu kurz – die Umstellung ist nicht möglich."))
-		return
-	}
-	if err := h.setDataKeyMode(ctx, on); err != nil {
-		serverConfigRedirect(w, r, "server", "", errors.New("Der Schalter konnte nicht gespeichert werden."))
-		log.Error().Err(err).Msg("datenschlüssel: schalter")
-		return
-	}
-	st, err := h.RewriteSecrets(ctx, on)
-	if err != nil {
+	if err := h.startDataKeyJob(on, h.chatUserName(r.Context(), getUser(r).ID)); err != nil {
 		serverConfigRedirect(w, r, "server", "", err)
 		return
 	}
-	who := h.chatUserName(ctx, getUser(r).ID)
-	if on {
-		h.notifyAdmins(ctx, "🔑 **Datenschlüssel**: Geheimnisse auf das neue Format umgestellt von "+who+" ("+st.String()+")")
-	} else {
-		h.notifyAdmins(ctx, "🔑 **Datenschlüssel**: Geheimnisse zurück auf das alte Format gestellt von "+who+" ("+st.String()+")")
-	}
-	msg := "Geheimnisse " + map[bool]string{true: "auf das neue Format umgestellt", false: "zurück auf das alte Format gestellt"}[on] + ": " + st.String() + "."
-	if st.Unreadable > 0 || len(st.Errors) > 0 {
-		msg += " Nicht lesbare Werte blieben unverändert – sie sind mit dem jetzigen Schlüssel nicht zu öffnen (siehe Server-Protokoll)."
-		for _, e := range st.Errors {
-			log.Warn().Str("fehler", e).Msg("datenschlüssel: umstellung")
-		}
-	}
-	if !on {
-		msg += " Der andere Server schaltet nach spätestens einer Minute um – danach den Knopf noch einmal drücken, falls dort inzwischen etwas im neuen Format gespeichert wurde."
-	}
-	serverConfigRedirect(w, r, "server", msg, nil)
+	serverConfigRedirect(w, r, "server", "Die Umstellung läuft im Hintergrund – der Stand steht auf dieser Karte.", nil)
 }
 
 // ServerConfigImportWeb: POST /admin/server-config/import - Werte aus der

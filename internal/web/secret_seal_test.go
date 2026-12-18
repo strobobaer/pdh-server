@@ -221,8 +221,9 @@ func TestConnFormTLSDefaults(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, n := range []string{"f_mssql_use_tls", "f_mysql_use_tls"} {
-			if !regexp.MustCompile(`name="` + n + `" checked`).Match(b) {
-				t.Errorf("%s: %s nicht vorbelegt", f, n)
+			re := regexp.MustCompile(`<label[^>]*><input type="checkbox" name="` + n + `" checked> TLS-Verschlüsselung</label>\s*(\{\{template [^\n]*\}\}\s*)?<p[^>]*>Empfohlen: Ohne TLS`)
+			if !re.Match(b) {
+				t.Errorf("%s: %s nicht vorbelegt, Label nicht geschlossen oder Hinweis fehlt", f, n)
 			}
 		}
 	}

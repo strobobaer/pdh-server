@@ -124,6 +124,19 @@ func Fingerprint() string {
 	if !ok {
 		return ""
 	}
+	return fingerprintOf(m)
+}
+
+// FingerprintOf: dieselbe Kennung für einen Schlüssel, der nicht aus der Umgebung stammt (der
+// Ausfallschutz liest die Einstellungsdatei selbst). Zu kurze Schlüssel ergeben "".
+func FingerprintOf(key string) string {
+	if len(key) < 32 {
+		return ""
+	}
+	return fingerprintOf([]byte(key))
+}
+
+func fingerprintOf(m []byte) string {
 	h := hmac.New(sha256.New, m)
 	h.Write([]byte("pdh-data-key-fingerprint"))
 	return hex.EncodeToString(h.Sum(nil))[:12]

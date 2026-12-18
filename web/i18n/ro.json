@@ -5473,5 +5473,7 @@
   "Datenschlüssel für gespeicherte Zugangsdaten": "Cheie de date pentru datele de acces stocate",
   "Ins neue Format umschreiben": "Convertește în formatul nou",
   "Zurück zum alten Format": "Înapoi la formatul vechi",
-  "Anmeldung ohne TLS erlauben": "Permite autentificarea fără TLS"
+  "Anmeldung ohne TLS erlauben": "Permite autentificarea fără TLS",
+  "Rest ins neue Format umschreiben": "Convertește restul în formatul nou",
+  "Zurück zum alten Format abschließen": "Finalizează revenirea la formatul vechi"
 }
