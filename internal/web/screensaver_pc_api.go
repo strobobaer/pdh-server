@@ -296,6 +296,7 @@ func (h *Handler) saverPCPair(w http.ResponseWriter, r *http.Request, withID boo
 		serverErr(err)
 		return
 	}
+	h.devDir.touch() // nach dem Commit: das neue Gerät sofort im Verzeichnis
 	if replaced != "" {
 		saverPCDevices.forget(replaced)
 	}
@@ -613,6 +614,7 @@ func (h *Handler) SaverIDUpgrade(w http.ResponseWriter, r *http.Request) {
 		saverPCFail(w, http.StatusServiceUnavailable, "", "Derzeit nicht möglich.")
 		return
 	}
+	h.devDir.touch() // nach dem Commit: das neue Gerät sofort im Verzeichnis
 	terminalJSON(w, http.StatusOK, schoner.PairResponse{DeviceID: d.ID, IdentityID: out.ID, Name: out.Name,
 		CertPEM: string(out.CertPEM), CAPEM: string(ca.CertPEM), ExpiresAt: out.ExpiresAt.Unix()})
 }

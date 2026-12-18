@@ -450,6 +450,7 @@ type PartView struct {
 type Handler struct {
 	devSig            *devicesig.Verifier // Geräteidentität (Pipinet, device_identity.go); Nonce-Speicher je Server
 	devSigOnce        sync.Once
+	devDir            *deviceDir // bekannte Kennungen und Fingerabdrücke im Speicher (device_identity.go)
 	ssoGraphHook      func(ctx context.Context, oid string) (ssoGraphUser, error) // nur Tests: Microsoft Graph nachgebildet
 	ssoProbeFn        func(ctx context.Context, p ssoProvider) error              // nur Tests: Erreichbarkeit des Anbieters
 	ssoNoticeFn       func(body string)                                           // nur Tests: Meldung bei Ausfall des Anbieters

@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -39,6 +41,57 @@ func newFixture(t *testing.T) *fixture {
 	f.v.Now = func() time.Time { return f.now }
 	f.v.Started = now.Add(-time.Hour)
 	return f
+}
+
+type countingBody struct{ reads int }
+
+func (c *countingBody) Read(p []byte) (int, error) { c.reads++; return 0, io.EOF }
+func (c *countingBody) Close() error               { return nil }
+
+// Eine Flut mit erfundenen Kennungen oder Fingerabdrücken fragt weder die Datenbank (Lookup) noch liest sie den Körper.
+func TestUnknownCostsNothing(t *testing.T) {
+	f := newFixture(t)
+	lookups := 0
+	inner := f.v.Lookup
+	f.v.Lookup = func(ctx context.Context, id string) (*Identity, error) { lookups++; return inner(ctx, id) }
+	f.v.Known = func(id, fp string, _ time.Time) bool { return id == f.id.ID && fp == f.id.FPCur }
+	_, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
+	for i := 0; i < 200; i++ {
+		body := &countingBody{}
+		r := httptest.NewRequest("POST", "/x", nil)
+		r.Body = body
+		Sign(r, otherPriv, fmt.Sprintf("01890000-0000-7000-8000-%012x", i), nil, f.now)
+		if _, fail := f.v.Verify(r); kind(fail) != "unbekannt" {
+			t.Fatalf("erfundene Kennung: %q", kind(fail))
+		}
+		if body.reads != 0 {
+			t.Fatal("Körper einer unbekannten Kennung gelesen")
+		}
+	}
+	// bekannte Kennung, falscher Fingerabdruck
+	r := httptest.NewRequest("POST", "/x", nil)
+	body := &countingBody{}
+	r.Body = body
+	Sign(r, otherPriv, testID, nil, f.now)
+	if _, fail := f.v.Verify(r); kind(fail) != "unbekannt" || body.reads != 0 {
+		t.Fatalf("falscher Fingerabdruck: %q, Körper gelesen %d", kind(fail), body.reads)
+	}
+	if lookups != 0 {
+		t.Fatalf("%d Datenbankabfragen für unbekannte Anfragen", lookups)
+	}
+	// ein bekanntes Gerät geht durch
+	if _, fail := f.v.Verify(f.req(t, "POST", "/x", `{}`, f.now)); fail != nil || lookups != 1 {
+		t.Fatalf("bekanntes Gerät: %v, Abfragen %d", fail, lookups)
+	}
+}
+
+// Steht die Startzeit in der Zukunft (Uhr zurückgestellt), sperrt „neustart“ nicht alle Geräte aus.
+func TestStartedInFutureIgnored(t *testing.T) {
+	f := newFixture(t)
+	f.v.Started = f.now.Add(time.Hour)
+	if _, fail := f.v.Verify(f.req(t, "GET", "/x", "", f.now)); fail != nil {
+		t.Fatalf("bei zurückgestellter Uhr: %v", fail)
+	}
 }
 
 // Nach einem Neustart ist der Nonce-Speicher leer: eine davor signierte Anfrage wird abgewiesen, eine danach signierte gilt.

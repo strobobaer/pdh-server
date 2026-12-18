@@ -67,3 +67,12 @@ Name „Pipinet“, Namen `<art>-<name>.pipinet`). Branch `feature/geraeteidenti
 - Klein 9: gofmt auf den von mir geänderten LF-Dateien sauber; CRLF-Altdateien (nav.go, handler.go, client.go …) bewusst nicht umformatiert.
 - Klein 10: Menüpunkt nur mit Recht überall (`BaseData.devicesAdmin`).
 - Klein 11: Handbuchhinweise (Neustart, Spiegel, Sperrliste, Menü).
+
+## Nachprüfung 3 – Korrekturen
+
+- W1: `devicesig.Verifier.Known` (Vorprüfung im Speicher): unbekannte Kennung oder Fingerabdruck wird ohne Datenbank und ohne Körper abgewiesen; Körper wird erst nach bestandenem Lookup gelesen. `deviceDir` lädt höchstens alle 60 s, bei Fehlgriff höchstens alle 5 s (nach Ausstellen/Erneuern 10 s lang alle 0,5 s) neu. Gebremste Absender: höchstens 4 gleichzeitige Prüfungen je Absender, 16 insgesamt (`deviceSlots`); gültig signierte Anfragen bleiben ungebremst. Tests `TestUnknownCostsNothing` (devicesig), `TestIDFloodCostsNothing` (Zähler `deviceLookupCalls`, `deviceDirReloads`).
+- K1: `Started` in der Zukunft wird ignoriert (`TestStartedInFutureIgnored`); Handbuchsatz abgeschwächt.
+- K2: Gebremste Absender bekommen für alle Ablehnungen außer "unbekannt" die echte Art; Kommentar korrigiert.
+- K3: `pipinetCRLDrop` nach dem Commit (Admin-Weg); Zwischenspeicher sonst höchstens 60 s.
+- K4: Abteilung beim Neu-Koppeln wird nie geleert (COALESCE) – im Handbuch dokumentiert.
+- K6: Handbuchsätze berichtigt.

@@ -35,7 +35,8 @@ im Kapitel „Versionen & Updates“ an.
 - Fehlversuche zählen je Absender-Adresse hinter dem Proxy (nicht mehr für alle gemeinsam) und bei Geräteanfragen je Gerätekennung; erfundene Kennungen sperren kein echtes Gerät aus.
 - Die Bremse trifft nur ungültige Geräteanfragen (auch je Netz bei IPv6); gültig signierte Anfragen werden nie gebremst, eine falsche Uhr zählt nicht als Fehlversuch.
 - Die Sperrliste nennt alle Zertifikate einer gesperrten Identität, auch frühere, und wird höchstens einmal je Minute neu erstellt; Zertifizierungsstelle und Sperrliste legen die Stelle nie selbst an. Der Schlüssel der Pipinet-Zertifizierungsstelle liegt in eigener Tabelle, für Grafana gesperrt.
-- Nach einem Neustart des Servers werden vor dem Start signierte Anfragen abgewiesen (leerer Speicher für benutzte Anfragen); das Gerät sendet von selbst neu.
+- Nach einem Neustart des Servers werden vor dem Start signierte Anfragen abgewiesen (leerer Speicher für benutzte Anfragen); das Gerät versucht es von selbst erneut.
+- Unbekannte Kennungen und Fingerabdrücke werden aus einem Verzeichnis im Speicher abgewiesen, ohne Datenbankabfrage und ohne den Inhalt zu lesen; gebremste Absender prüfen höchstens 4 Anfragen gleichzeitig (insgesamt 16). Auch gebremste Absender erfahren bei gültig signierten Anfragen die echte Ablehnungsart.
 - Eine Sperre von Hand gilt auch für eine schon automatisch gesperrte Identität; beim Neu-Koppeln wird die Abteilung nachgezogen. Der Menüpunkt Geräteidentitäten erscheint nur mit dem Recht überall.
 - Ein Gerät lässt sich von Hand auch dann sperren, wenn es schon automatisch gesperrt war; danach ist es nicht mehr neu koppelbar. Erneuern mit dem vorherigen Schlüssel geht nur, solange der aktuelle noch nie benutzt wurde (verlorene Antwort).
 - Beim erneuten Koppeln ist der Beweis der früheren Identität an den neuen Schlüssel und den Verteilcode gebunden; ersetzte oder verwaiste Identitäten werden gesperrt, die Abteilung zieht mit.

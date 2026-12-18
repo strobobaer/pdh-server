@@ -171,6 +171,8 @@ type Verifier struct {
 	// dem Start signierte Anfrage könnte also eine schon benutzte Nonce wiederholen. Solche Anfragen werden
 	// abgewiesen (Art „neustart“, zählt nicht als Fehlversuch); das Gerät signiert mit neuem Zeitstempel erneut.
 	Started time.Time
+	// Known: schnelle Vorprüfung im Speicher (Kennung, Fingerabdruck, jetzt) ohne Datenbank; nil = keine.
+	Known func(id, fp string, now time.Time) bool
 }
 
 // NewVerifier legt einen Prüfer mit eigenem Nonce-Speicher an (je Server einer).
@@ -207,20 +209,16 @@ func (v *Verifier) Verify(r *http.Request, arts ...string) (*Identity, *Failure)
 	if d := now.Sub(time.Unix(ts, 0)); d > MaxSkew || d < -MaxSkew {
 		return bad("zeit", "Die Uhr des Geräts weicht zu stark von der des Servers ab.")
 	}
-	if !v.Started.IsZero() && time.Unix(ts, 0).Before(v.Started) {
+	if !v.Started.IsZero() && !v.Started.After(now) && time.Unix(ts, 0).Before(v.Started) {
 		return bad("neustart", "Der Server wurde gerade neu gestartet – bitte die Anfrage erneut senden.")
+	}
+	// Billige Vorprüfung ohne Datenbank und ohne den Körper zu lesen: eine unbekannte Kennung oder ein unbekannter
+	// Fingerabdruck wird sofort abgewiesen (Flut mit erfundenen Kennungen kostet fast nichts).
+	if v.Known != nil && !v.Known(id, fp, now) {
+		return bad("unbekannt", "Gerät nicht erkannt.")
 	}
 	if r.ContentLength > MaxBody {
 		return nil, &Failure{Status: http.StatusRequestEntityTooLarge, Kind: "zu-gross", Msg: "Anfrage zu groß."}
-	}
-	var body []byte
-	if r.Body != nil {
-		var err error
-		body, err = io.ReadAll(io.LimitReader(r.Body, MaxBody+1))
-		if err != nil || len(body) > MaxBody {
-			return nil, &Failure{Status: http.StatusRequestEntityTooLarge, Kind: "zu-gross", Msg: "Anfrage zu groß oder nicht lesbar."}
-		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	ident, err := v.Lookup(r.Context(), id)
 	if err != nil {
@@ -240,6 +238,16 @@ func (v *Verifier) Verify(r *http.Request, arts ...string) (*Identity, *Failure)
 	}
 	if len(pub) != ed25519.PublicKeySize || Fingerprint(pub) != fp {
 		return bad("unbekannt", "Gerät nicht erkannt.")
+	}
+	// erst jetzt, nach bestandener Kennung und Fingerabdruck, den Körper lesen
+	var body []byte
+	if r.Body != nil {
+		var err error
+		body, err = io.ReadAll(io.LimitReader(r.Body, MaxBody+1))
+		if err != nil || len(body) > MaxBody {
+			return nil, &Failure{Status: http.StatusRequestEntityTooLarge, Kind: "zu-gross", Msg: "Anfrage zu groß oder nicht lesbar."}
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	if !ed25519.Verify(pub, Canonical(r.Method, r.URL.RequestURI(), id, fp, ts, nonce, body), sig) {
 		return bad("unbekannt", "Gerät nicht erkannt.")

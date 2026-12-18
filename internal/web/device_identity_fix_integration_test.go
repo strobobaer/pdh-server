@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -212,13 +213,71 @@ func TestIDValidNeverThrottled(t *testing.T) {
 	if got := send(priv, pr.IdentityID, time.Now()); got != http.StatusOK {
 		t.Fatalf("gültig signierte Anfrage nach 60 ungültigen desselben Absenders: %d", got)
 	}
-	// eine Anfrage mit falscher Uhr zählt nicht (und wird, da ungültig, vom schon gebremsten Absender abgewiesen)
-	if got := send(priv, pr.IdentityID, time.Now().Add(-10*time.Minute)); got != http.StatusTooManyRequests {
-		t.Fatalf("ungültige Anfrage eines gebremsten Absenders: %d", got)
+	// eine Anfrage mit falscher Uhr zählt nicht und bekommt auch als gebremster Absender die echte Ablehnungsart
+	if got := send(priv, pr.IdentityID, time.Now().Add(-10*time.Minute)); got != http.StatusUnauthorized {
+		t.Fatalf("falsche Uhr eines gebremsten Absenders: %d (erwartet 401 „zeit“)", got)
 	}
 	if got := send(priv, pr.IdentityID, time.Now()); got != http.StatusOK {
 		t.Fatalf("gültig signiert danach: %d", got)
 	}
+}
+
+type idCountBody struct{ reads int }
+
+func (c *idCountBody) Read(p []byte) (int, error) { c.reads++; return 0, io.EOF }
+func (c *idCountBody) Close() error               { return nil }
+
+// Eine Flut mit erfundenen Kennungen löst weder Abfragen einzelner Identitäten noch das Lesen des Körpers aus, das
+// Verzeichnis lädt höchstens einmal neu; gebremste Absender prüfen nur wenige Anfragen gleichzeitig.
+func TestIDFloodCostsNothing(t *testing.T) {
+	e, h, _, code := idEnv(t, "IDFlood", 10)
+	pub, priv := idKey(t)
+	_, pr := idPairReq(t, h, code, "PC-FL-"+e.sfx, pub, priv, "10.20.31.80:5000", nil)
+	_, fake := idKey(t)
+	guard := h.deviceGuard("schoner-pc")(http.HandlerFunc(h.SaverIDLogin))
+	// das Verzeichnis kennt das Gerät (der erste Aufruf lädt es)
+	r := idProxied("POST", schoner.PathIDLogin, []byte(`{}`), "10.20.31.81")
+	devicesig.Sign(r, priv, pr.IdentityID, []byte(`{}`), time.Now())
+	if w := httptest.NewRecorder(); func() int { guard.ServeHTTP(w, r); return w.Code }() != http.StatusOK {
+		t.Fatal("echtes Gerät nicht durchgekommen")
+	}
+	lookups, reloads := deviceLookupCalls.Load(), deviceDirReloads.Load()
+	for i := 0; i < 300; i++ {
+		body := &idCountBody{}
+		r := idProxied("POST", schoner.PathIDLogin, nil, fmt.Sprintf("10.20.%d.%d", 40+i/200, 100+i%200))
+		r.Body = body
+		devicesig.Sign(r, fake, fmt.Sprintf("01890000-0000-7000-8000-%012x", 0xb000+i), nil, time.Now())
+		w := httptest.NewRecorder()
+		guard.ServeHTTP(w, r)
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("erfundene Kennung %d: %d", i, w.Code)
+		}
+		if body.reads != 0 {
+			t.Fatal("Körper einer erfundenen Kennung gelesen")
+		}
+	}
+	if d := deviceLookupCalls.Load() - lookups; d != 0 {
+		t.Fatalf("%d Abfragen einzelner Identitäten für erfundene Kennungen", d)
+	}
+	if d := deviceDirReloads.Load() - reloads; d > 1 {
+		t.Fatalf("Verzeichnis %d-mal neu geladen", d)
+	}
+	// Gleichzeitige Prüfungen gebremster Absender sind begrenzt
+	for i := 0; i < deviceSlotsSender; i++ {
+		if !deviceSlots.acquire("10.20.99.1") {
+			t.Fatalf("Platz %d nicht frei", i)
+		}
+	}
+	if deviceSlots.acquire("10.20.99.1") {
+		t.Fatal("mehr als erlaubt gleichzeitig")
+	}
+	for i := 0; i < deviceSlotsSender; i++ {
+		deviceSlots.release("10.20.99.1")
+	}
+	if !deviceSlots.acquire("10.20.99.1") {
+		t.Fatal("Platz nach Freigabe nicht frei")
+	}
+	deviceSlots.release("10.20.99.1")
 }
 
 // Die Sperrliste nennt alle Seriennummern einer gesperrten Identität – auch die des früheren Zertifikats.

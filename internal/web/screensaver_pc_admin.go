@@ -478,6 +478,7 @@ func (h *Handler) SaverWindowsPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saverPCDevices.forget(id)
+	pipinetCRLDrop() // nach dem Commit: die Sperrliste neu erstellen lassen
 	h.addHistory(ctx, "screensaver_profile", pid, "pc_"+note, "", "", "", msg, uid)
 	saverWinBack(w, r, note, true)
 }

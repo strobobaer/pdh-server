@@ -23,6 +23,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -54,13 +56,18 @@ var (
 
 // deviceVerifier: Prüfer für signierte Geräteanfragen (Nonce-Speicher je Server).
 func (h *Handler) deviceVerifier() *devicesig.Verifier {
-	h.devSigOnce.Do(func() { h.devSig = devicesig.NewVerifier(h.deviceLookup) })
+	h.devSigOnce.Do(func() {
+		h.devDir = &deviceDir{h: h}
+		h.devSig = devicesig.NewVerifier(h.deviceLookup)
+		h.devSig.Known = h.devDir.known
+	})
 	return h.devSig
 }
 
 // deviceLookup liefert die Identität zur Kennung (nil = unbekannt). Immer frisch aus der Datenbank: eine Sperre
 // wirkt mit der nächsten Anfrage.
 func (h *Handler) deviceLookup(ctx context.Context, id string) (*devicesig.Identity, error) {
+	deviceLookupCalls.Add(1)
 	if h.db == nil {
 		return nil, errors.New("keine Datenbank")
 	}
@@ -116,20 +123,170 @@ func (h *Handler) deviceFailIDKey(r *http.Request) string {
 	return "dev:" + id + "|" + h.failKey(r)
 }
 
+// deviceDir: Verzeichnis aller Geräteidentitäten (Kennung → Fingerabdrücke) im Speicher. Damit weist der Prüfer eine
+// erfundene Kennung oder einen falschen Fingerabdruck ohne Datenbankabfrage und ohne den Körper zu lesen ab. Es wird
+// höchstens alle 60 s neu geladen, bei einem Fehlgriff (unbekannt) höchstens alle 5 s (eine Flut mit erfundenen
+// Kennungen kostet also höchstens eine kleine Abfrage je 5 s) und nach dem Ausstellen oder Erneuern 10 s lang
+// häufiger (damit ein gerade gekoppeltes Gerät sofort erkannt wird).
+type deviceDir struct {
+	h         *Handler
+	mu        sync.RWMutex
+	m         map[string]deviceDirEntry
+	loaded    time.Time
+	tried     time.Time
+	fastUntil time.Time
+}
+
+// Zähler (für Tests): Abfragen einzelner Identitäten und Neuladen des Verzeichnisses.
+var deviceLookupCalls, deviceDirReloads atomic.Int64
+
+type deviceDirEntry struct {
+	cur, prev string
+	prevUntil time.Time
+}
+
+const (
+	deviceDirTTL      = 60 * time.Second
+	deviceDirMissWait = 5 * time.Second
+	deviceDirFastWait = 500 * time.Millisecond
+	deviceDirFast     = 10 * time.Second
+)
+
+// touch: eine Identität wurde ausgestellt oder erneuert – kurze Zeit häufiger neu laden.
+// Aufrufen nach dem Commit; ohne Verzeichnis (noch nie geprüft) tut es nichts – das erste Prüfen lädt ohnehin frisch.
+func (d *deviceDir) touch() {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	d.fastUntil = time.Now().Add(deviceDirFast)
+	d.tried = time.Time{} // der nächste Fehlgriff lädt sofort neu
+	d.mu.Unlock()
+}
+
+func (e deviceDirEntry) knows(fp string, now time.Time) bool {
+	return fp == e.cur || (e.prev != "" && fp == e.prev && now.Before(e.prevUntil))
+}
+
+// known: true, wenn Kennung und Fingerabdruck bekannt sind – oder die Datenbank nicht lesbar ist (dann entscheidet
+// die Abfrage des Prüfers und meldet den Fehler).
+func (d *deviceDir) known(id, fp string, now time.Time) bool {
+	d.mu.RLock()
+	e, ok := d.m[id]
+	fresh := d.m != nil && time.Since(d.loaded) < deviceDirTTL
+	d.mu.RUnlock()
+	if ok && fresh && e.knows(fp, now) {
+		return true
+	}
+	if fresh && !(ok && e.knows(fp, now)) {
+		// Fehlgriff: höchstens selten neu laden und noch einmal prüfen
+		d.mu.RLock()
+		wait := deviceDirMissWait
+		if time.Now().Before(d.fastUntil) {
+			wait = deviceDirFastWait
+		}
+		again := time.Since(d.tried) >= wait
+		d.mu.RUnlock()
+		if !again {
+			return false
+		}
+	}
+	if !d.reload() {
+		return true
+	}
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	e, ok = d.m[id]
+	return ok && e.knows(fp, now)
+}
+
+// reload lädt das Verzeichnis neu; false = Datenbank nicht lesbar (altes Verzeichnis bleibt).
+func (d *deviceDir) reload() bool {
+	d.mu.Lock()
+	d.tried = time.Now()
+	d.mu.Unlock()
+	deviceDirReloads.Add(1)
+	if d.h.db == nil {
+		return false
+	}
+	rows, err := d.h.db.Query(context.Background(), `SELECT id::text, fp_cur, COALESCE(fp_prev, ''), COALESCE(prev_valid_until, 'epoch'::timestamptz) FROM device_identities`)
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	m := map[string]deviceDirEntry{}
+	for rows.Next() {
+		var id string
+		var e deviceDirEntry
+		if rows.Scan(&id, &e.cur, &e.prev, &e.prevUntil) != nil {
+			return false
+		}
+		m[id] = e
+	}
+	if rows.Err() != nil {
+		return false
+	}
+	d.mu.Lock()
+	d.m, d.loaded = m, time.Now()
+	d.mu.Unlock()
+	return true
+}
+
+// deviceSlots begrenzt gleichzeitige Prüfungen für gebremste Absender (insgesamt 16, je Absender 4), damit auch eine
+// Flut mit einer echten Kennung nicht beliebig viele Datenbankabfragen und Körper-Lesevorgänge gleichzeitig auslöst.
+type deviceSlotSet struct {
+	mu    sync.Mutex
+	total int
+	per   map[string]int
+}
+
+const (
+	deviceSlotsTotal  = 16
+	deviceSlotsSender = 4
+)
+
+var deviceSlots = &deviceSlotSet{per: map[string]int{}}
+
+func (s *deviceSlotSet) acquire(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.total >= deviceSlotsTotal || s.per[key] >= deviceSlotsSender {
+		return false
+	}
+	s.total++
+	s.per[key]++
+	return true
+}
+
+func (s *deviceSlotSet) release(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.total--
+	if s.per[key]--; s.per[key] <= 0 {
+		delete(s.per, key)
+	}
+}
+
+// deviceThrottled: ist dieser Absender (oder sein Netz) gerade gebremst?
+func deviceThrottled(keys []string, now time.Time) bool {
+	for i, k := range keys {
+		if i == 0 && deviceFailPerSender.blocked(k, now) || i > 0 && deviceFailPerNet.blocked(k, now) {
+			return true
+		}
+	}
+	return false
+}
+
 // deviceFail schreibt eine abgewiesene Geräteanfrage im JSON-Format der Schoner-Wege (error, kind) und zählt
 // Fehlversuche je Gerätekennung und Absender.
 func (h *Handler) deviceFail(w http.ResponseWriter, r *http.Request, f *devicesig.Failure) {
 	now := time.Now()
 	keys := senderKeys(h.requestOrigin(r))
-	// Schon gebremste Absender bekommen für ungültige Anfragen nur noch 429 (billig, ohne weitere Auskunft). Gültig
-	// signierte Anfragen kommen nie hierher und werden nie gebremst.
-	blocked := deviceFailPerID.blocked(h.deviceFailIDKey(r), now)
-	for i, k := range keys {
-		if i == 0 && deviceFailPerSender.blocked(k, now) || i > 0 && deviceFailPerNet.blocked(k, now) {
-			blocked = true
-		}
-	}
-	if blocked {
+	// Schon gebremste Absender bekommen für Anfragen, die nicht als echt erkannt wurden („unbekannt“), nur noch 429 (billig,
+	// ohne weitere Auskunft). Alle anderen Ablehnungen kommen erst nach gültiger Signatur (gesperrt, abgelaufen, Art,
+	// Uhr, Neustart, Wiederholung) oder sind keine Fehlversuche – die bekommen auch ein gebremster Absender in der
+	// echten Art zu lesen. Gültig signierte Anfragen werden nie gebremst.
+	if f.Kind == "unbekannt" && (deviceFailPerID.blocked(h.deviceFailIDKey(r), now) || deviceThrottled(keys, now)) {
 		saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
 		return
 	}
@@ -155,6 +312,14 @@ func (h *Handler) deviceGuard(arts ...string) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// erst die Signatur: eine gültig signierte Anfrage wird nie gebremst (auch wenn derselbe Absender oder
 			// dasselbe Netz viele ungültige geschickt hat) – die Bremse trifft nur ungültige Anfragen
+			// Gebremste Absender prüfen nur wenige Anfragen gleichzeitig (gültig signierte kommen im Rahmen davon durch)
+			if keys := senderKeys(h.requestOrigin(r)); deviceThrottled(keys, time.Now()) {
+				if !deviceSlots.acquire(keys[0]) {
+					saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
+					return
+				}
+				defer deviceSlots.release(keys[0])
+			}
 			ident, f := h.deviceVerifier().Verify(r, arts...)
 			if f != nil {
 				h.deviceFail(w, r, f)
@@ -396,7 +561,8 @@ func revokeIdentitiesByRef(ctx context.Context, q identityExecer, ref, reason st
 		INSERT INTO device_identity_events (identity_id, event, note) SELECT id, 'gesperrt', $2 FROM r`, ref, reason); err != nil {
 		componentLog("pipinet").Warn().Err(err).Msg("identität zur gerätezeile nicht gesperrt")
 	}
-	pipinetCRLDrop()
+	// Die Sperrliste verwirft der Aufrufer nach dem Commit seiner Transaktion (pipinetCRLDrop); sonst gilt der
+	// Zwischenspeicher höchstens eine Minute.
 }
 
 // ── Erneuern ───────────────────────────────────────────────────
@@ -499,6 +665,7 @@ func (h *Handler) IdentityRenew(w http.ResponseWriter, r *http.Request) {
 		saverPCFail(w, http.StatusServiceUnavailable, "", "Erneuern derzeit nicht möglich.")
 		return
 	}
+	h.devDir.touch() // nach dem Commit: der neue Schlüssel soll sofort bekannt sein
 	terminalJSON(w, http.StatusOK, IdentityRenewResponse{Name: ident.Name, Fingerprint: newFP, CertPEM: string(certPEM),
 		CAPEM: string(ca.CertPEM), ExpiresAt: notAfter.Unix()})
 }
