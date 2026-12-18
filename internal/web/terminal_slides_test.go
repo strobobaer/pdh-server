@@ -459,3 +459,19 @@ func TestTerminalSlidesWebNotifiesGlobalTerminals(t *testing.T) {
 		t.Error("Löschen meldet nichts")
 	}
 }
+
+// Endgültiges Löschen einer Folie (samt Dokument und Freigaben) verlangt forms.slides überall; forms.admin genügt nicht.
+func TestTerminalSlidesDeleteNeedsSlidesRight(t *testing.T) {
+	e := newSlidesEnv(t)
+	wantRedirect(t, e.post("/terminal-slides", map[string]string{"kind": "text", "title": "L", "body": "x", "active": "1"}, nil), "created")
+	id := e.slides(t)[0].ID
+	e.h.hasPermHook = func(_ *http.Request, p string) bool { return p == "forms.admin" || p == "forms.release" || p == "forms.create" }
+	if rec := e.do("POST", "/terminal-slides/"+id+"/delete", nil, ""); rec.Code != http.StatusForbidden {
+		t.Errorf("Löschen nur mit forms.admin: %d, erwartet 403", rec.Code)
+	}
+	if len(e.slides(t)) != 1 {
+		t.Error("die Folie ist weg")
+	}
+	e.h.hasPermHook = func(_ *http.Request, p string) bool { return p == permTerminalSlides }
+	wantRedirect(t, e.do("POST", "/terminal-slides/"+id+"/delete", nil, ""), "deleted")
+}
