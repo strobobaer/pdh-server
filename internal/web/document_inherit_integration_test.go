@@ -54,7 +54,7 @@ func TestDocumentInheritIntegration(t *testing.T) {
 	// Firmenvorlage mit gesperrtem Master, freigegeben
 	def := document.FromProtocolTemplate(protocol.Builtin(protocol.KindMaintenance))
 	def.Locked = []string{document.LockMasters}
-	base := &document.Document{Kind: "protocol.maintenance", Name: "D3 Firma " + e.sfx, Scope: document.ScopeCompany, OwnerID: admin}
+	base := &document.Document{Kind: "protocol.maintenance", Name: "Firma D3 " + e.sfx, Scope: document.ScopeCompany, OwnerID: admin}
 	tx, err := e.h.db.Begin(e.ctx)
 	e.must(err)
 	e.must(store.Create(e.ctx, tx, base, def, actor))
