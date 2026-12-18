@@ -5204,5 +5204,22 @@
  "Mit %s neu anmelden": "Sign in again with %s",
  "Neu angemeldet – drücke jetzt „Terminal öffnen“ (gilt 2 Minuten, einmal).": "Signed in again – now press “Open terminal” (valid once, for 2 minutes).",
  "Öffne zuerst das Terminal, dann „Befehl einsetzen“.": "Open the terminal first, then “Insert command”.",
- "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Shows the command in the terminal; “Insert command” inserts it without running it – you check it and press Enter yourself."
+ "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Shows the command in the terminal; “Insert command” inserts it without running it – you check it and press Enter yourself.",
+ "Geräteidentitäten (Pipinet)": "Device identities (Pipinet)",
+ "Geräteidentitäten": "Device identities",
+ "Jedes Gerät, das mit dem PDH spricht, hat im Pipinet einen unveränderlichen Namen und einen eigenen Schlüssel. Hier siehst du alle Identitäten, wann sie ablaufen und kannst ein Gerät sofort sperren. Erneuert wird von selbst, 30 Tage vor Ablauf.": "Every device that talks to PDH has an unchangeable name and its own key in the Pipinet. Here you see all identities and when they expire, and you can block a device immediately. Renewal happens by itself, 30 days before expiry.",
+ "Die Identität ist gesperrt. Das Gerät wird sofort abgewiesen.": "The identity is blocked. The device is rejected immediately.",
+ "Diese Identität gibt es nicht oder sie war schon gesperrt.": "This identity does not exist or was already blocked.",
+ "Das hat nicht geklappt. Bitte später noch einmal versuchen.": "That did not work. Please try again later.",
+ "Dieser Server ist gerade der Spiegel und nur zum Lesen da.": "This server is currently the mirror and is read-only.",
+ "Dieser Server ist gerade der Spiegel: Die Liste ist nur zum Lesen.": "This server is currently the mirror: the list is read-only.",
+ "Noch keine Identität ausgestellt. Sie entsteht beim Koppeln eines Geräts, zum Beispiel eines Bildschirmschoner-PCs.": "No identity issued yet. One is created when a device is paired, for example a screen saver PC.",
+ "Fingerabdruck": "Fingerprint",
+ "vorher": "previous",
+ "läuft ab": "expires",
+ "läuft bald ab": "expires soon",
+ "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden.": "Block identity? The device is rejected immediately and must be paired again.",
+ "Bildschirmschoner-PC": "Screen saver PC",
+ "App": "App",
+ "Datenlieferant": "Data supplier"
 }

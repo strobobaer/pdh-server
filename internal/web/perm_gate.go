@@ -593,6 +593,8 @@ var gateRules = []gateRule{
 	gr(wPost, permSaverWindows, "screensaver_pc_code", false, `^/admin/schoner-windows/code`+gID+`/revoke$`),
 	gr(wPost, permSaverWindows, "screensaver_pc", false, `^/admin/schoner-windows/pc`+gID+`$`),
 	gr(wPost, permSaverWindows, gateEverywhere, false, `^/admin/schoner-windows/signieren$`),
+	// Pipinet: Geräteidentität sperren – nur überall
+	gr(wPost, permDevicesAdmin, gateEverywhere, false, `^/admin/geraeteidentitaeten`+gID+`/sperren$`),
 	// Karte „Dieser Server“: Adresse fest einstellen, DNS ändern, bestätigen nur mit system.server_config
 	// (der Handler verlangt zusätzlich die Rolle Administrator, canServerConfig)
 	gr(wPost, "system.server_config", "", false, `^/admin/network/server/(?:fix|dns|confirm)$`),

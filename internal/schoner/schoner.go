@@ -4,7 +4,7 @@ package schoner
 
 // ProgramVersion ist die eigene Version des Windows-Programms. Sie steigt nur, wenn
 // sich das Programm selbst ändert (erzwungen durch TestSchonerSourceVersion).
-const ProgramVersion = "1.0.0"
+const ProgramVersion = "1.1.0"
 
 // FileName ist der Dateiname des Bildschirmschoners.
 const FileName = "pdh-bildschirmschoner.scr"
@@ -18,6 +18,17 @@ const (
 	PathShow    = "/schoner?pc=1"
 )
 
+// Wege mit Geräteidentität (Pipinet, 0.82.249): signierte Anfragen unter /screensaver, unabhängig vom Netzort.
+// Die alten Wege oben bleiben für PCs mit altem Geheimnis noch eine Nebenversion lang.
+const (
+	PathIDPair     = "/screensaver/v1/pair"
+	PathIDUpgrade  = "/screensaver/v1/upgrade"
+	PathIDLogin    = "/screensaver/v1/login"
+	PathIDLogout   = "/screensaver/v1/logout"
+	PathIDDownload = "/screensaver/v1/datei/" // + Einmal-Code
+	PathIDRenew    = "/id/v1/renew"
+)
+
 // PairRequest koppelt einen PC mit einem Verteilcode.
 type PairRequest struct {
 	Code    string `json:"code"`
@@ -27,6 +38,11 @@ type PairRequest struct {
 	// freiwillig: frühere (z. B. gesperrte) Kopplung dieses PCs, wird ersetzt
 	PrevDeviceID string `json:"prev_device_id"`
 	PrevSecret   string `json:"prev_secret"`
+	// Pipinet: öffentlicher Schlüssel (Ed25519, base64url) mit Besitzbeweis; PrevProof ersetzt PrevSecret bei einer
+	// früheren Identität (Signatur mit deren Schlüssel)
+	PublicKey string `json:"public_key,omitempty"`
+	PoP       string `json:"pop,omitempty"`
+	PrevProof string `json:"prev_proof,omitempty"`
 }
 
 // PairResponse ist die Antwort auf die Kopplung.
@@ -34,6 +50,21 @@ type PairResponse struct {
 	DeviceID string `json:"device_id"`
 	Secret   string `json:"secret"`
 	Profile  string `json:"profile"`
+	// Pipinet (nur bei PublicKey in der Anfrage)
+	IdentityID string `json:"identity_id,omitempty"`
+	Name       string `json:"name,omitempty"`
+	CertPEM    string `json:"cert_pem,omitempty"`
+	CAPEM      string `json:"ca_pem,omitempty"`
+	ExpiresAt  int64  `json:"expires_at,omitempty"`
+}
+
+// UpgradeRequest: ein PC mit altem Geheimnis holt sich eine Identität (öffentlicher Schlüssel samt Besitzbeweis).
+type UpgradeRequest struct {
+	Secret    string `json:"secret"`
+	PublicKey string `json:"public_key"`
+	PoP       string `json:"pop"`
+	Version   string `json:"version"`
+	OS        string `json:"os"`
 }
 
 // LoginRequest meldet einen gekoppelten PC an.

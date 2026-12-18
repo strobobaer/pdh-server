@@ -178,6 +178,7 @@ func (h *Handler) archiveTick() (ran bool, err error) {
 			componentLog("archiv").Info().Str("art", kind).Int("anzahl", n).Msg("erledigte vorgänge archiviert")
 		}
 	}
+	h.deviceIdentityNightly(runCtx) // Pipinet: Meldung vor Ablauf einer Geräteidentität
 	h.saverPCNightly(runCtx) // Bildschirmschoner für Windows: alte PCs sperren, Programmdatei signieren
 	return true, err
 }

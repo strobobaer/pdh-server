@@ -5204,5 +5204,22 @@
  "Mit %s neu anmelden": "Најави се повторно со %s",
  "Neu angemeldet – drücke jetzt „Terminal öffnen“ (gilt 2 Minuten, einmal).": "Повторно најавен – сега притисни „Отвори терминал“ (важи еднаш, 2 минути).",
  "Öffne zuerst das Terminal, dann „Befehl einsetzen“.": "Прво отвори го терминалот, потоа „Вметни команда“.",
- "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Ја прикажува командата во терминалот; „Вметни команда“ ја вметнува без да ја изврши – ти ја проверуваш и сам притискаш Enter."
+ "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Ја прикажува командата во терминалот; „Вметни команда“ ја вметнува без да ја изврши – ти ја проверуваш и сам притискаш Enter.",
+ "Geräteidentitäten (Pipinet)": "Идентитети на уредите (Pipinet)",
+ "Geräteidentitäten": "Идентитети на уредите",
+ "Jedes Gerät, das mit dem PDH spricht, hat im Pipinet einen unveränderlichen Namen und einen eigenen Schlüssel. Hier siehst du alle Identitäten, wann sie ablaufen und kannst ein Gerät sofort sperren. Erneuert wird von selbst, 30 Tage vor Ablauf.": "Секој уред што комуницира со PDH има во Pipinet непроменливо име и свој клуч. Овде ги гледате сите идентитети и кога истекуваат и можете веднаш да блокирате уред. Обновувањето се случува автоматски, 30 дена пред истекот.",
+ "Die Identität ist gesperrt. Das Gerät wird sofort abgewiesen.": "Идентитетот е блокиран. Уредот веднаш се одбива.",
+ "Diese Identität gibt es nicht oder sie war schon gesperrt.": "Овој идентитет не постои или веќе беше блокиран.",
+ "Das hat nicht geklappt. Bitte später noch einmal versuchen.": "Не успеа. Обидете се повторно подоцна.",
+ "Dieser Server ist gerade der Spiegel und nur zum Lesen da.": "Овој сервер моментално е огледало и е само за читање.",
+ "Dieser Server ist gerade der Spiegel: Die Liste ist nur zum Lesen.": "Овој сервер моментално е огледало: списокот е само за читање.",
+ "Noch keine Identität ausgestellt. Sie entsteht beim Koppeln eines Geräts, zum Beispiel eines Bildschirmschoner-PCs.": "Сè уште нема издаден идентитет. Се создава при поврзување на уред, на пример компјутер со екранско заштитување.",
+ "Fingerabdruck": "Отпечаток",
+ "vorher": "претходен",
+ "läuft ab": "истекува",
+ "läuft bald ab": "наскоро истекува",
+ "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden.": "Да се блокира идентитетот? Уредот веднаш се одбива и мора повторно да се поврзе.",
+ "Bildschirmschoner-PC": "Компјутер со екранско заштитување",
+ "App": "Апликација",
+ "Datenlieferant": "Давател на податоци"
 }

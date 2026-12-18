@@ -647,13 +647,19 @@ func (h *Handler) createPCDownload(ctx context.Context, fileSHA, by string) (str
 // SaverPCDownload: GET /schoner/pc/datei/{code} – Download für den PowerShell-Befehl. Nur aus dem Firmennetz, Code
 // genau einmal und 15 Minuten gültig (Fehlversuche bremsen wie die Kopplung), nicht am Spiegel (der Code wird
 // verbraucht). Liefert genau die Datei, deren SHA-256 der Befehl prüft; gibt es sie nicht mehr, 410.
-func (h *Handler) SaverPCDownload(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) SaverPCDownload(w http.ResponseWriter, r *http.Request) { h.saverPCDownload(w, r, true) }
+
+// SaverIDDownload: GET /screensaver/v1/datei/{code} – derselbe Download ohne Netzort-Bedingung (Pipinet):
+// berechtigt ist allein der Einmal-Code (15 Minuten, genau einmal, nur für die Datei, deren SHA-256 der Befehl prüft).
+func (h *Handler) SaverIDDownload(w http.ResponseWriter, r *http.Request) { h.saverPCDownload(w, r, false) }
+
+func (h *Handler) saverPCDownload(w http.ResponseWriter, r *http.Request, insideOnly bool) {
 	key := limiterKey(clientIP(r))
 	if terminalFailLimit.blocked(key, time.Now()) {
 		http.Error(w, msgPairBlocked, http.StatusTooManyRequests)
 		return
 	}
-	if !saverZoneInside(h.requestOrigin(r).Zone()) {
+	if insideOnly && !saverZoneInside(h.requestOrigin(r).Zone()) {
 		http.Error(w, msgPCOutside, http.StatusForbidden)
 		return
 	}

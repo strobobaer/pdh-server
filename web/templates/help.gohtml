@@ -2011,7 +2011,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Prüfen:</b> In der Karte <b>Gekoppelte PCs</b> steht der PC mit Profil, Programmversion und wann er zuletzt da war.</li>
     </ol>
     <p><b>Viele PCs auf einmal:</b> Über eine Gruppenrichtlinie lassen sich Adresse und Verteilcode vorgeben (Registrierung <code>Software\Policies\PDH\Bildschirmschoner</code>, Werte <code>Server</code> und <code>Verteilcode</code>). Der PC koppelt sich dann beim ersten Start von selbst.</p>
-    <p><b>Der Download-Code im Befehl</b> gilt 15 Minuten und genau einmal und passt nur zu genau dieser Programmdatei. Einen offenen Download gibt es nicht: Nur wer die Seite öffnen darf, kann einen Befehl erzeugen. Ist die Datei signiert, prüft der Befehl zusätzlich die Signatur: Sie muss gültig sein und vom Zertifikat dieses PDH stammen – sonst verwirft er die Datei. Vertraue deshalb erst dem Zertifikat (siehe unten) und installiere dann.</p>
+    <p><b>Geräteidentität (Pipinet):</b> Beim Koppeln erzeugt das Programm einen eigenen Schlüssel, der den PC nie verlässt, und bekommt vom PDH eine Identität mit unveränderlichem Namen (<code>schoner-halle-3.pipinet</code>). Jede Anmeldung des PCs ist damit signiert und gilt <b>auf jedem Weg</b> – im Firmennetz, über das Tailnet oder über Cloudflare. Koppeln selbst geht weiter nur aus dem Firmennetz. Die Identität erneuert das Programm 30 Tage vor Ablauf von selbst; alle Identitäten und ein Sperren-Knopf stehen unter <b>Verwaltung › Geräteidentitäten (Pipinet)</b> (Kapitel „Pipinet – Geräteidentitäten“). PCs, die schon mit einem alten Geheimnis gekoppelt sind, stellt das Programm beim nächsten Anmelden im Firmennetz von selbst um; die alten Wege bleiben vorerst als Rückfall. Eine Anmeldung von Personen ändert sich dadurch nicht.</p>
+    <p><b>Der Download-Code im Befehl</b> gilt 15 Minuten und genau einmal und passt nur zu genau dieser Programmdatei. Er braucht keine Ausnahme für den Netzort: Der Befehl funktioniert auch über das Tailnet oder Cloudflare. Einen offenen Download gibt es nicht: Nur wer die Seite öffnen darf, kann einen Befehl erzeugen. Ist die Datei signiert, prüft der Befehl zusätzlich die Signatur: Sie muss gültig sein und vom Zertifikat dieses PDH stammen – sonst verwirft er die Datei. Vertraue deshalb erst dem Zertifikat (siehe unten) und installiere dann.</p>
     <p><b>Nur über https:</b> Befehle zum Installieren und zum Vertrauen zeigt die Seite nur, wenn du das PDH verschlüsselt (https) geöffnet hast und das PDH eine https-Adresse hat (öffentliche Adresse oder Cloudflare-Name). Sonst steht dort ein Hinweis.</p>
     <p><b>Aktualisieren:</b> Zeigt die Liste bei einem PC „veraltet“, holt er sich die neue Fassung von selbst, wenn die Programmdatei signiert ist und der PC dem Zertifikat vertraut (siehe unten). Sonst mit der Art <b>Aktualisieren</b> einen neuen Befehl erzeugen und auf dem PC ausführen.</p>
     <p><b>Sperren und Entfernen:</b> <b>Sperren</b> lässt den PC nach spätestens einer Minute nur noch Uhr und Logo zeigen. Ein von Hand gesperrter PC koppelt sich nie von selbst neu – auch nicht unter demselben Rechnernamen oder mit einem neuen Verteilcode. Erst <b>Entfernen</b> gibt ihn frei; danach kann er mit einem neuen Verteilcode wieder gekoppelt werden. <b>Umhängen</b> wechselt das Profil. PCs, die sich 180 Tage nicht gemeldet haben, sperrt das PDH selbst; sie dürfen sich mit einem neuen Verteilcode wieder koppeln.</p></div>
@@ -3545,6 +3546,26 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p><b>Was tun?</b> Steht „nicht lesbar“, läuft Tailscale auf dem Server nicht oder darf der Dienstbenutzer des PDH es nicht abfragen; das Tailnet selbst ist davon nicht betroffen. Steht „nicht angemeldet“, muss ein Administrator Tailscale am Server anmelden (das PDH tut das nie).</p>
   {{template "hb-shots" (dict "Ref" (index $s "tailnet") "Can" $can)}}
+</section>
+
+<section class="hb-ch" id="pipinet" data-title="Pipinet – Geräteidentitäten" data-pages="device-identities">
+  <h2><i class="ti ti-fingerprint"></i> Pipinet – Geräteidentitäten</h2>
+  <p>„Pipinet“ ist der Name für die <b>Identität der Geräte</b>, die mit dem PDH sprechen. Es ist kein zusätzliches Netz: Jedes Gerät (zuerst der Bildschirmschoner-PC, später Terminals, App und Datenlieferanten) bekommt beim Koppeln einen <b>unveränderlichen Namen</b> wie <code>schoner-halle-3.pipinet</code> und einen <b>eigenen Schlüssel</b>, der das Gerät nie verlässt. Jede Anfrage des Geräts ist damit signiert. Das PDH erkennt das Gerät <b>auf jedem Weg</b> – im Firmennetz, über das Tailnet oder über Cloudflare – und kann es jederzeit sofort sperren. Eine Anmeldung von Personen ändert sich dadurch nicht.</p>
+  <h3>Was die Seite zeigt</h3>
+  <p>Unter <b>Verwaltung → Geräteidentitäten (Pipinet)</b> steht je Gerät der Name, die Art, die Abteilung, der Fingerabdruck des Schlüssels, der vorherige Fingerabdruck (nach einer Erneuerung noch 7 Tage gültig), das Ablaufdatum und wann das Gerät zuletzt gesehen wurde. Die Seite sieht und bedient, wer das Recht „Geräteidentitäten verwalten“ (devices.admin) <b>ohne Abteilungsgrenze</b> hat; wer bisher das Recht „Netzwerk verwalten“ hatte, hat es bekommen. Am Spiegelserver ist die Seite nur zum Lesen.</p>
+  <ul>
+    <li><b>Laufzeit:</b> 90 Tage. Das Gerät erneuert die Identität ab 30 Tage vor Ablauf selbst, mit dem noch gültigen Schlüssel; Name und Kennung bleiben, nur der Schlüssel wechselt.</li>
+    <li><b>Meldung vor Ablauf:</b> hat ein Gerät 14 Tage vor Ablauf noch nicht erneuert (aus, nicht im Netz), melden das PDH den Berechtigten einmal. Danach kommt das Gerät nicht mehr ans PDH, bis es neu gekoppelt ist.</li>
+    <li><b>Namen werden nie wieder vergeben.</b> Auch ein entfernter Name bleibt belegt; nur dasselbe Gerät kann beim erneuten Koppeln seinen Namen behalten.</li>
+  </ul>
+  <div class="hb-howto"><b><i class="ti ti-lock"></i> So sperrst du ein Gerät</b>
+    <ol class="hb-steps">
+      <li>Öffne <b>Verwaltung → Geräteidentitäten (Pipinet)</b>.</li>
+      <li>Suche das Gerät in der Liste und drücke <b>Sperren</b>, dann bestätige.</li>
+      <li>Das Gerät wird <b>sofort</b> abgewiesen, auf jedem Server. Ein von Hand gesperrtes Gerät bleibt gesperrt; es kommt erst wieder, wenn du es entfernst und neu koppelst.</li>
+    </ol></div>
+  <p><b>Was tun?</b> Meldet ein Gerät „unbekannt“, ist es nicht (mehr) gekoppelt oder wurde gesperrt – bitte neu koppeln. Meldet es „Uhrzeit weicht ab“, stimmt die Uhr am Gerät nicht (mehr als 5 Minuten Abweichung). Das <b>Tailnet</b> bleibt der Weg für Wartung und Support (Kapitel „Tailnet“); die Identität gilt zusätzlich über jeden Weg.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "pipinet") "Can" $can)}}
 </section>
 
 <section class="hb-ch" id="server" data-title="Server-Einstellungen &amp; Ersteinrichtung" data-pages="server-config server-logs">

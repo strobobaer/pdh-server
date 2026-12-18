@@ -53,6 +53,7 @@ import (
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
+	"pdh/internal/devicesig"
 	"pdh/internal/schoner"
 	"pdh/pkg/config"
 	"pdh/pkg/database"
@@ -446,6 +447,8 @@ type PartView struct {
 // ── Handler ──────────────────────────────────────────────────
 
 type Handler struct {
+	devSig            *devicesig.Verifier // Geräteidentität (Pipinet, device_identity.go); Nonce-Speicher je Server
+	devSigOnce        sync.Once
 	ssoGraphHook      func(ctx context.Context, oid string) (ssoGraphUser, error) // nur Tests: Microsoft Graph nachgebildet
 	ssoProbeFn        func(ctx context.Context, p ssoProvider) error              // nur Tests: Erreichbarkeit des Anbieters
 	ssoNoticeFn       func(body string)                                           // nur Tests: Meldung bei Ausfall des Anbieters
@@ -1637,7 +1640,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)              // Firmenvorgabe des Rahmens (ui_frame.go)
 	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)                 // Farbton für Erledigtes (done_tint.go)
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)              // Firmenvorgabe des Lesebereichs (feed_columns.go)
-	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks für Geräte-Seiten (direktlinks.go)
+	r.Get("/admin/geraeteidentitaeten", h.DeviceIdentitiesPage)             // Pipinet: Geräteidentitäten (device_identity_page.go)
+	r.Post("/admin/geraeteidentitaeten/{id}/sperren", h.DeviceIdentityRevoke)
+	r.Get("/admin/direktlinks", h.DirectLinksPage)                         // Direktlinks für Geräte-Seiten (direktlinks.go)
 	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
 	r.Post("/admin/gestaltung/startseite-rolle", h.DashboardRoleDefaultWeb) // Startseite je Rolle (dashboard_roles.go)
@@ -1966,6 +1971,14 @@ func (h *Handler) Routes() chi.Router {
 	r.Post(schoner.PathLogout, h.SaverPCLogout)
 	r.Get(schoner.PathProgram, h.SaverPCProgram)
 	r.Get("/schoner/pc/datei/{code}", h.SaverPCDownload)
+	// Pipinet (device_identity.go, screensaver_pc_api.go): signierte Geräteanfragen unter /screensaver, ohne Sitzung
+	// und unabhängig vom Netzort; Koppeln und Nachrüsten prüfen Verteilcode bzw. altes Geheimnis und die Zone selbst
+	r.Post(schoner.PathIDPair, h.SaverIDPair)
+	r.Post(schoner.PathIDUpgrade, h.SaverIDUpgrade)
+	r.With(h.deviceGuard("schoner-pc")).Post(schoner.PathIDLogin, h.SaverIDLogin)
+	r.With(h.deviceGuard("schoner-pc")).Post(schoner.PathIDLogout, h.SaverIDLogout)
+	r.Get(schoner.PathIDDownload+"{code}", h.SaverIDDownload)
+	r.With(h.deviceGuard()).Post(schoner.PathIDRenew, h.IdentityRenew)
 	// Gerät zuordnen (screensaver_device.go): hinter der Sitzungsprüfung; POST mit screensaver.assign (gateRules),
 	// der Handler prüft Profil, Abteilung und Herkunft, GET ohne das Recht 403
 	r.Get("/schoner/geraet", h.SaverDevicePage)

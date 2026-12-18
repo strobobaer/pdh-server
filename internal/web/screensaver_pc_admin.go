@@ -455,12 +455,14 @@ func (h *Handler) SaverWindowsPC(w http.ResponseWriter, r *http.Request) {
 			saverWinBack(w, r, "fehler", false)
 			return
 		}
+		revokeIdentitiesByRef(ctx, tx, id, "hand")
 		note, msg = "gesperrt", "PC „"+name+"“ von Hand gesperrt"
 	case "entfernen":
 		if _, err := tx.Exec(ctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, id); err != nil {
 			saverWinBack(w, r, "fehler", false)
 			return
 		}
+		revokeIdentitiesByRef(ctx, tx, id, "entfernt")
 		note, msg = "entfernt", "PC „"+name+"“ entfernt"
 	default:
 		saverWinBack(w, r, "unbekannt", false)
@@ -562,7 +564,7 @@ func (h *Handler) SaverWindowsCommand(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	d.CommandFirst = r.PostFormValue("art") != "aktualisieren"
 	d.CommandUnsigned = !p.Signed
-	d.Command = pcInstallCommand(base+"/schoner/pc/datei/"+code, p.SHA256, thumb, d.CommandFirst)
+	d.Command = pcInstallCommand(base+schoner.PathIDDownload+code, p.SHA256, thumb, d.CommandFirst)
 	d.CommandUntil = time.Now().Add(pcDownloadTTL).Local().Format("15:04")
 	w.Header().Set("Cache-Control", "no-store")
 	h.render(w, "saver_windows", d)

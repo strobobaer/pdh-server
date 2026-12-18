@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.248] – 2026-12-18
+
+### Neu
+- Pipinet: Jedes Gerät bekommt beim Koppeln eine eigene Identität mit unveränderlichem Namen (`<art>-<name>.pipinet`) und eigenem Schlüssel; jede Anfrage des Geräts ist signiert und gilt auf jedem Weg – Firmennetz, Tailnet, Cloudflare.
+- Neue Seite Verwaltung → Geräteidentitäten (Pipinet): alle Identitäten mit Ablauf und Fingerabdruck, Sperren mit einem Klick (neues Recht „Geräteidentitäten verwalten“, bisherige Inhaber von „Netzwerk verwalten“ haben es).
+- Erneuerung von selbst 30 Tage vor Ablauf (Laufzeit 90 Tage, alter Schlüssel noch 7 Tage gültig); 14 Tage vor Ablauf meldet das PDH ein Gerät, das nicht erneuert hat.
+- Bildschirmschoner für Windows, Serverseite: Koppeln, Anmelden, Abmelden und Nachrüsten mit Geräteidentität unter `/screensaver/v1/…`. Die Anmeldung eines PCs mit gültiger Identität gilt unabhängig vom Netzort (Firmennetz, Tailnet, Cloudflare) als „innerhalb“; Koppeln und Nachrüsten bleiben auf das Firmennetz begrenzt. Die alten Wege bleiben vorerst als Rückfall.
+- Der Download-Befehl für das Programm braucht keine Ausnahme mehr für den Netzort, sondern nur noch den Einmal-Code (15 Minuten, genau einmal).
+- Neues Handbuch-Kapitel „Pipinet – Geräteidentitäten“; eine Testkopie sperrt alle Geräteidentitäten.
+
+### Sicherheit
+- Anfragen von Geräten sind gegen Wiederholung (Zeitfenster, einmalige Kennung), Verfälschung (Pfad und Inhalt sind mitsigniert) und Rechtegewinn gesichert; eine Sperre wirkt sofort. Am Spiegelserver sind nur lesende Anfragen erlaubt.
+
 ## [0.82.245] – 2026-12-18
 
 ### Neu

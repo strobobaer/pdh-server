@@ -5204,5 +5204,22 @@
  "Mit %s neu anmelden": "%s ile yeniden oturum aç",
  "Neu angemeldet – drücke jetzt „Terminal öffnen“ (gilt 2 Minuten, einmal).": "Yeniden oturum açıldı – şimdi “Terminali aç”a bas (bir kez, 2 dakika geçerli).",
  "Öffne zuerst das Terminal, dann „Befehl einsetzen“.": "Önce terminali aç, sonra “Komutu ekle”.",
- "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Komutu terminalde gösterir; “Komutu ekle” onu çalıştırmadan ekler – kontrol eder ve Enter'a kendin basarsın."
+ "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Komutu terminalde gösterir; “Komutu ekle” onu çalıştırmadan ekler – kontrol eder ve Enter'a kendin basarsın.",
+ "Geräteidentitäten (Pipinet)": "Cihaz kimlikleri (Pipinet)",
+ "Geräteidentitäten": "Cihaz kimlikleri",
+ "Jedes Gerät, das mit dem PDH spricht, hat im Pipinet einen unveränderlichen Namen und einen eigenen Schlüssel. Hier siehst du alle Identitäten, wann sie ablaufen und kannst ein Gerät sofort sperren. Erneuert wird von selbst, 30 Tage vor Ablauf.": "PDH ile konuşan her cihazın Pipinet içinde değişmeyen bir adı ve kendi anahtarı vardır. Burada tüm kimlikleri ve ne zaman sona erdiklerini görür, bir cihazı hemen engelleyebilirsiniz. Yenileme, süre dolmadan 30 gün önce kendiliğinden yapılır.",
+ "Die Identität ist gesperrt. Das Gerät wird sofort abgewiesen.": "Kimlik engellendi. Cihaz hemen reddedilir.",
+ "Diese Identität gibt es nicht oder sie war schon gesperrt.": "Bu kimlik yok ya da zaten engellenmişti.",
+ "Das hat nicht geklappt. Bitte später noch einmal versuchen.": "Bu olmadı. Lütfen daha sonra tekrar deneyin.",
+ "Dieser Server ist gerade der Spiegel und nur zum Lesen da.": "Bu sunucu şu anda yansıdır ve yalnızca okunabilir.",
+ "Dieser Server ist gerade der Spiegel: Die Liste ist nur zum Lesen.": "Bu sunucu şu anda yansıdır: liste yalnızca okunabilir.",
+ "Noch keine Identität ausgestellt. Sie entsteht beim Koppeln eines Geräts, zum Beispiel eines Bildschirmschoner-PCs.": "Henüz kimlik verilmedi. Bir cihaz eşleştirildiğinde, örneğin bir ekran koruyucu bilgisayarı, oluşturulur.",
+ "Fingerabdruck": "Parmak izi",
+ "vorher": "önceki",
+ "läuft ab": "sona erer",
+ "läuft bald ab": "yakında sona erer",
+ "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden.": "Kimlik engellensin mi? Cihaz hemen reddedilir ve yeniden eşleştirilmelidir.",
+ "Bildschirmschoner-PC": "Ekran koruyucu bilgisayarı",
+ "App": "Uygulama",
+ "Datenlieferant": "Veri sağlayıcı"
 }

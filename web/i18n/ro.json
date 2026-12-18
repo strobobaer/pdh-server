@@ -5204,5 +5204,22 @@
  "Mit %s neu anmelden": "Autentifică-te din nou cu %s",
  "Neu angemeldet – drücke jetzt „Terminal öffnen“ (gilt 2 Minuten, einmal).": "Autentificat din nou – apasă acum „Deschide terminalul” (valabil o dată, 2 minute).",
  "Öffne zuerst das Terminal, dann „Befehl einsetzen“.": "Deschide mai întâi terminalul, apoi „Inserează comanda”.",
- "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Afișează comanda în terminal; „Inserează comanda” o inserează fără a o executa – o verifici și apeși tu Enter."
+ "Zeigt den Befehl im Terminal an; „Befehl einsetzen“ setzt ihn ein, ohne ihn auszuführen – du prüfst ihn und drückst selbst die Eingabetaste.": "Afișează comanda în terminal; „Inserează comanda” o inserează fără a o executa – o verifici și apeși tu Enter.",
+ "Geräteidentitäten (Pipinet)": "Identități ale dispozitivelor (Pipinet)",
+ "Geräteidentitäten": "Identități ale dispozitivelor",
+ "Jedes Gerät, das mit dem PDH spricht, hat im Pipinet einen unveränderlichen Namen und einen eigenen Schlüssel. Hier siehst du alle Identitäten, wann sie ablaufen und kannst ein Gerät sofort sperren. Erneuert wird von selbst, 30 Tage vor Ablauf.": "Fiecare dispozitiv care comunică cu PDH are în Pipinet un nume imuabil și propria cheie. Aici vezi toate identitățile și când expiră și poți bloca imediat un dispozitiv. Reînnoirea se face singură, cu 30 de zile înainte de expirare.",
+ "Die Identität ist gesperrt. Das Gerät wird sofort abgewiesen.": "Identitatea este blocată. Dispozitivul este respins imediat.",
+ "Diese Identität gibt es nicht oder sie war schon gesperrt.": "Această identitate nu există sau era deja blocată.",
+ "Das hat nicht geklappt. Bitte später noch einmal versuchen.": "Nu a mers. Încearcă din nou mai târziu.",
+ "Dieser Server ist gerade der Spiegel und nur zum Lesen da.": "Acest server este acum oglinda și este doar pentru citire.",
+ "Dieser Server ist gerade der Spiegel: Die Liste ist nur zum Lesen.": "Acest server este acum oglinda: lista este doar pentru citire.",
+ "Noch keine Identität ausgestellt. Sie entsteht beim Koppeln eines Geräts, zum Beispiel eines Bildschirmschoner-PCs.": "Încă nu a fost emisă nicio identitate. Se creează la asocierea unui dispozitiv, de exemplu un PC cu economizor de ecran.",
+ "Fingerabdruck": "Amprentă",
+ "vorher": "anterior",
+ "läuft ab": "expiră",
+ "läuft bald ab": "expiră în curând",
+ "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden.": "Blochezi identitatea? Dispozitivul este respins imediat și trebuie asociat din nou.",
+ "Bildschirmschoner-PC": "PC cu economizor de ecran",
+ "App": "Aplicație",
+ "Datenlieferant": "Furnizor de date"
 }
