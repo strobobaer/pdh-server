@@ -41,6 +41,7 @@ func TestConstructionFinal3LeitstandInfra(t *testing.T) {
 	h.forgetConstruction()
 	infra := func(uid string) string {
 		req := httptest.NewRequest("GET", "/global/data", nil)
+		req.RemoteAddr = "10.10.20.5:4000" // Firmennetz: Gäste sehen die Tafel nur dort (Sicherheitspaket 2)
 		if uid != "" {
 			req.AddCookie(&http.Cookie{Name: "pdh_token", Value: e.token(uid)})
 		}

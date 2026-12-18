@@ -105,6 +105,8 @@ func TestSessionWaysClearSaverPass(t *testing.T) {
 	})
 
 	t.Run("Leitstand", func(t *testing.T) {
+		h.boardPickFn = func(context.Context) bool { return true } // privates Netz zählt am Leitstand nur mit dem Rückfall als Kartennetz
+		defer func() { h.boardPickFn = nil }()
 		uid, _ := account("scBoard", "Richtig-123")
 		e.exec(`UPDATE users SET rfid_uid = 'SC-LS-`+e.sfx+`' WHERE id = $1::uuid`, uid)
 		r := from(httptest.NewRequest(http.MethodPost, "/global/open", strings.NewReader(`{"rfid_uid":"SC-LS-`+e.sfx+`","next":"/"}`)))

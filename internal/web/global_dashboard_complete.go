@@ -41,6 +41,9 @@ func boardCompleteFrom(ctx context.Context) bool {
 
 // GlobalDashboardCompleteStart: POST /global/complete-start {type, id, user_id | rfid_uid}
 func (h *Handler) GlobalDashboardCompleteStart(w http.ResponseWriter, r *http.Request) {
+	if h.refuseForeignOrigin(w, r) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	var in struct {
 		Type    string `json:"type"`
@@ -65,6 +68,11 @@ func (h *Handler) GlobalDashboardCompleteStart(w http.ResponseWriter, r *http.Re
 	}
 	if !h.globalBoardRecordActive(r, in.Type, in.ID) {
 		writeGlobalBoardError(w, http.StatusConflict, "Der Vorgang ist nicht mehr offen")
+		return
+	}
+	if !h.boardMayAct(r.Context(), actor, in.Type, in.ID, "complete") {
+		authLog(r, false, "leitstand-fertig", in.Type, actor.ID, strings.TrimSpace(actor.FirstName+" "+actor.LastName), "kein recht am vorgang")
+		writeGlobalBoardError(w, http.StatusForbidden, tr(h.requestLang(r), msgBoardNoRight))
 		return
 	}
 	token, err := h.users.IssueToken(actor, boardCompleteTTL, map[string]interface{}{"scope": boardCompleteScope, "ref": in.Type + ":" + in.ID})

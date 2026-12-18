@@ -20,8 +20,8 @@ const msgBoardPlace = "Bitte anmelden – von hier geht es nicht mit Karte oder 
 // boardPlaceText: Hinweis am Leitstand, wenn Karte und Auswahl hier nicht gelten – bei gestörter
 // Netz-Einstellung deren Text.
 func boardPlaceText(why string) string {
-	if why == msgCardBroken {
-		return msgCardBroken
+	if why == msgCardBroken || why == msgBoardNoCardNets {
+		return why
 	}
 	return msgBoardPlace
 }

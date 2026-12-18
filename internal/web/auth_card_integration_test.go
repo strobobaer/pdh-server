@@ -133,6 +133,14 @@ func TestCardPaths(t *testing.T) {
 		if !hasToken(rec) || rec.Code != http.StatusFound {
 			t.Fatalf("/login/rfid: %d Token=%v", rec.Code, hasToken(rec))
 		}
+		// ohne Rückfall und ohne ausdrückliches Kartennetz: auch das Öffnen per Karte abgelehnt
+		rec = httptest.NewRecorder()
+		h.GlobalDashboardOpen(rec, asJSON(from(a.inR(5), "/global/open", openBody)))
+		if rec.Code != http.StatusUnauthorized || hasToken(rec) || !strings.Contains(rec.Body.String(), "Kartennetzen") {
+			t.Fatalf("/global/open im Haus ohne Kartennetz: %d %s", rec.Code, rec.Body.String())
+		}
+		h.boardPickFn = func(context.Context) bool { return true }
+		defer func() { h.boardPickFn = nil }()
 		rec = httptest.NewRecorder()
 		h.GlobalDashboardOpen(rec, asJSON(from(a.inR(5), "/global/open", openBody)))
 		var res map[string]string
@@ -141,6 +149,17 @@ func TestCardPaths(t *testing.T) {
 			t.Fatalf("/global/open: %d %s", rec.Code, rec.Body.String())
 		}
 		r := from(a.inR(5), "/global/actions", "")
+		// Sicherheitspaket 2: „privat = Kartennetz“ und die Namensauswahl gelten am Leitstand nicht mehr
+		// von selbst – nur mit dem Rückfall (security.board_pick_without_card).
+		legacy := h.boardPickFn
+		h.boardPickFn = nil
+		if _, _, err := h.boardActor(r, pid, ""); err == nil {
+			t.Error("Namensauswahl im Haus ohne Rückfall")
+		}
+		if _, _, err := h.boardActor(r, "", card); err == nil {
+			t.Error("Karte im Haus ohne ausdrückliches Kartennetz")
+		}
+		h.boardPickFn = legacy
 		if u, how, err := h.boardActor(r, pid, ""); err != nil || u.ID != pid || how != "Auswahl" {
 			t.Errorf("Namensauswahl im Haus: %v %v %v", u, how, err)
 		}
@@ -171,8 +190,11 @@ func TestCardPaths(t *testing.T) {
 		if !hasToken(rec) {
 			t.Fatal("Adresse im Kartennetz: keine Anmeldung")
 		}
-		if _, how, err := h.boardActor(from(a.subR(1, 5), "/global/actions", ""), pid, ""); err != nil || how != "Auswahl" {
-			t.Errorf("Namensauswahl im Kartennetz: %v %v", how, err)
+		if _, _, err := h.boardActor(from(a.subR(1, 5), "/global/actions", ""), pid, ""); err == nil {
+			t.Error("Namensauswahl im Kartennetz ohne Rückfall")
+		}
+		if _, how, err := h.boardActor(from(a.subR(1, 5), "/global/actions", ""), "", card); err != nil || how != "Karte" {
+			t.Errorf("Karte im Kartennetz: %v %v", how, err)
 		}
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM net_segments WHERE name LIKE 'ZZ-%'`)
 		h.forgetAuthNets()

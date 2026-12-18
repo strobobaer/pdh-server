@@ -25,10 +25,13 @@ func (h *Handler) boardPickTerminalOnly(ctx context.Context) bool {
 	return h.db != nil && appsettings.GetInt(ctx, h.db, KeyBoardPickTerminalOnly, 0) == 1
 }
 
-// boardPickAllowed: darf an diesem Geraet aus der Liste gewaehlt werden? Die Auswahl gilt nur an
-// den Stellen, an denen auch Karten erlaubt sind (cardPlaceOK): von ausserhalb kein Nachweis,
-// also auch keine Liste.
+// boardPickAllowed: darf an diesem Geraet aus der Liste gewaehlt werden? Nur mit der Firmeneinstellung
+// security.board_pick_without_card (Vorgabe aus, board_security.go) und nur an den Stellen, an denen auch
+// Karten erlaubt sind (cardPlaceOK): von ausserhalb kein Nachweis, also auch keine Liste.
 func (h *Handler) boardPickAllowed(r *http.Request) bool {
+	if !h.boardPickWithoutCardAllowed(r.Context()) {
+		return false
+	}
 	if ok, _ := h.cardPlaceOK(r); !ok {
 		return false
 	}
@@ -77,16 +80,26 @@ func (h *Handler) boardSelf(r *http.Request) *coreusers.User {
 func (h *Handler) boardActor(r *http.Request, userID, rfidUID string) (actor *coreusers.User, how string, err error) {
 	userID, rfidUID = strings.TrimSpace(userID), strings.TrimSpace(rfidUID)
 	lang := h.requestLang(r)
-	if ok, why := h.cardPlaceOK(r); !ok {
-		if u := h.boardSelf(r); u != nil {
-			return u, "Anmeldung", nil
+	self := h.boardSelf(r) // angemeldet oder Kurzsitzung: die Person im Token
+	if ok, why := h.boardPlaceOK(r); !ok {
+		if self != nil {
+			return self, "Anmeldung", nil
 		}
 		return nil, "", errors.New(tr(lang, boardPlaceText(why)))
+	}
+	// Reihenfolge der Nachweise: Karte, dann (nur mit Rückfall-Einstellung) Auswahl, dann die Sitzung.
+	if rfidUID != "" {
+		userID = ""
+	} else if userID != "" && self != nil && !h.boardPickAllowed(r) {
+		userID = "" // Auswahl nicht erlaubt, aber angemeldet: die Person handelt selbst
+	}
+	if userID == "" && rfidUID == "" && self != nil {
+		return self, "Anmeldung", nil
 	}
 	switch {
 	case userID != "":
 		if !h.boardPickAllowed(r) {
-			return nil, "", errors.New(tr(lang, "Auswahl nur am Terminal – bitte RFID-Karte scannen"))
+			return nil, "", errors.New(tr(lang, "Die Personenauswahl ist ausgeschaltet – bitte RFID-Karte scannen oder anmelden"))
 		}
 		u, e := h.userByID(r.Context(), userID)
 		if e != nil && !isNoRows(e) {

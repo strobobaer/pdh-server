@@ -45,6 +45,9 @@ func endBoardVisit(w http.ResponseWriter, r *http.Request) {
 
 // GlobalDashboardOpen: POST /global/open {rfid_uid, next} → {url, name}
 func (h *Handler) GlobalDashboardOpen(w http.ResponseWriter, r *http.Request) {
+	if h.refuseForeignOrigin(w, r) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	var in struct {
 		RFIDUID string `json:"rfid_uid"`
@@ -59,8 +62,13 @@ func (h *Handler) GlobalDashboardOpen(w http.ResponseWriter, r *http.Request) {
 		writeGlobalBoardError(w, http.StatusUnauthorized, "Bitte RFID-Karte scannen")
 		return
 	}
-	// Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go); Fehlschläge
-	// hat checkCard schon protokolliert.
+	// Am Leitstand gilt „privat = Kartennetz“ nicht von selbst (board_security.go): erst die Ortsregel
+	// des Leitstands, dann Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go);
+	// Fehlschläge hat checkCard schon protokolliert.
+	if ok, why := h.boardPlaceOK(r); !ok && why == msgBoardNoCardNets {
+		writeGlobalBoardError(w, http.StatusUnauthorized, tr(h.requestLang(r), boardPlaceText(why)))
+		return
+	}
 	out := h.checkCard(r, in.RFIDUID, "rfid-leitstand-oeffnen")
 	switch {
 	case out.Place():

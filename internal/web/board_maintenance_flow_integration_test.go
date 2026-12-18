@@ -49,6 +49,7 @@ func TestBoardMaintenanceFlowIntegration(t *testing.T) {
 	us := users.NewService(users.NewRepository(pool), "test-secret", 1)
 	mrepo := maintenance.NewRepository(pool)
 	h := &Handler{db: pool, rbac: rb, users: us, maint: maintenance.NewService(mrepo), jwtSecret: "test-secret"}
+	h.boardPickFn = func(context.Context) bool { return true } // privates Netz zählt nur mit dem Rückfall als Kartennetz
 	maintenance.OnTaskCompleted(h.saveMaintenanceProtocol)
 	dir := t.TempDir()
 	cwd, _ := os.Getwd()

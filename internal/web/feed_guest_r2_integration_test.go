@@ -21,6 +21,7 @@ func guestPostArt(h http.Handler, path, art, text string) *httptest.ResponseReco
 	req := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
+	req.RemoteAddr = "10.10.20.5:4000" // Firmennetz (Sicherheitspaket 2)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec

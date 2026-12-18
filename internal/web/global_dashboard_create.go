@@ -33,7 +33,8 @@ type globalBoardCreateInput struct {
 	Priority         string   `json:"priority"`
 	Symptoms         []string `json:"symptoms"`
 	InfrastructureID string   `json:"infrastructure_id"`
-	ReporterID       string   `json:"reporter_id"`
+	ReporterID       string   `json:"reporter_id"` // nur mit der Rückfall-Einstellung (Auswahl); sonst zählt die Person im Token oder die Karte
+	RFIDUID          string   `json:"rfid_uid"`    // Nachweis per Karte, wenn niemand angemeldet ist
 	ReporterName     string   `json:"reporter_name"`
 	DueDate          string   `json:"due_date"`
 	MaintenanceType  string   `json:"maintenance_type"`
@@ -71,6 +72,14 @@ func globalBoardDescriptionWordCount(s string) int {
 func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	lang := ctxLang(r.Context())
+	// Fremde Seite im Browser und Menge je Absender, bevor irgendetwas gelesen oder geschrieben wird
+	if h.refuseForeignOrigin(w, r) {
+		return
+	}
+	if !boardCreateMinute.allow(guestKey(r), time.Now()) {
+		writeGlobalBoardError(w, http.StatusTooManyRequests, tr(lang, "Zu viele Meldungen – bitte kurz warten."))
+		return
+	}
 	var in globalBoardCreateInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeGlobalBoardError(w, http.StatusBadRequest, tr(lang, "Ungültige Eingabe"))
@@ -103,10 +112,6 @@ func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) 
 		writeGlobalBoardError(w, http.StatusBadRequest, tr(lang, "Bitte eine Infrastruktur auswählen"))
 		return
 	}
-	if in.ReporterID == "" {
-		writeGlobalBoardError(w, http.StatusBadRequest, tr(lang, "Bitte den/die Ersteller/in auswählen"))
-		return
-	}
 	if in.Priority == "" {
 		in.Priority = "medium"
 	}
@@ -126,11 +131,24 @@ func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	reporter, err := h.users.GetByID(r.Context(), in.ReporterID)
-	if err != nil || reporter == nil {
-		writeGlobalBoardError(w, http.StatusBadRequest, tr(lang, "Unbekannte/r Ersteller/in"))
+	// Wer meldet: immer die Person mit Nachweis (Sitzung, Kurzsitzung, Karte), nie ein freies Formularfeld
+	reporter, status, msg := h.boardCreator(r, in.RFIDUID, in.ReporterID)
+	if reporter == nil {
+		writeGlobalBoardError(w, status, msg)
 		return
 	}
+	// Anlage im Bau: für Personen ohne Zugang gesperrt (Projektmodus), auch hier
+	if in.InfrastructureID != "" {
+		if h.recordLocked(r.Context(), reporter.ID, string(reporter.Role), "infrastructure", in.InfrastructureID) {
+			writeGlobalBoardError(w, http.StatusForbidden, tr(lang, msgBoardNoRight))
+			return
+		}
+		if in.Type == "maintenance" && !h.recordPermFor(r.Context(), reporter.ID, string(reporter.Role), "maintenance.edit", "infrastructure", in.InfrastructureID) {
+			writeGlobalBoardError(w, http.StatusForbidden, tr(lang, msgBoardNoRight))
+			return
+		}
+	}
+	var err error
 	var dueDate *time.Time
 	if in.DueDate != "" {
 		parsed, parseErr := time.Parse("2006-01-02", in.DueDate)
@@ -139,6 +157,26 @@ func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		dueDate = &parsed
+	}
+	// Stundengrenze je meldender Person; die gemeinsame Grenze gilt nur für Wege ohne Sitzung und Karte
+	// (Auswahl mit dem Rückfallschalter). Erst jetzt – ungültige Eingaben zählen nicht.
+	now := time.Now()
+	userKey := "u:" + reporter.ID
+	hourly, okHour := boardCreateHourly.charge(userKey, now)
+	if !okHour {
+		writeGlobalBoardError(w, http.StatusTooManyRequests, tr(lang, "Zu viele Meldungen – bitte kurz warten."))
+		return
+	}
+	noProof := h.sessionUser(r) == nil && in.RFIDUID == ""
+	var allHourly time.Time
+	if noProof {
+		var okAll bool
+		allHourly, okAll = boardCreateAll.charge("alle", now)
+		if !okAll {
+			boardCreateHourly.refundAt(userKey, hourly)
+			writeGlobalBoardError(w, http.StatusTooManyRequests, tr(lang, "Zu viele Meldungen – bitte kurz warten."))
+			return
+		}
 	}
 	description := in.Description
 	if in.ReporterName != "" {
@@ -197,6 +235,10 @@ func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if err != nil {
+		boardCreateHourly.refundAt(userKey, hourly)
+		if noProof {
+			boardCreateAll.refundAt("alle", allHourly)
+		}
 		writeGlobalBoardError(w, http.StatusInternalServerError, tr(lang, "Vorgang konnte nicht angelegt werden"))
 		return
 	}
@@ -221,6 +263,9 @@ func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) 
 // begonnen wird.
 func (h *Handler) GlobalDashboardMaintenanceStart(w http.ResponseWriter, r *http.Request) {
 	lang := ctxLang(r.Context())
+	if h.refuseForeignOrigin(w, r) {
+		return
+	}
 	if !h.isGlobalBoardAdminOrManager(r) {
 		writeGlobalBoardError(w, http.StatusForbidden, tr(lang, "Wartungen können im Leitstand nur von Administratoren und Managern gestartet werden"))
 		return
@@ -231,8 +276,13 @@ func (h *Handler) GlobalDashboardMaintenanceStart(w http.ResponseWriter, r *http
 		return
 	}
 	id := strings.TrimSpace(chi.URLParam(r, "id"))
-	if id == "" {
+	if id == "" || !uuidInPathRe.MatchString(id) || len(id) != 36 {
 		writeGlobalBoardError(w, http.StatusBadRequest, tr(lang, "Ungültige Wartung"))
+		return
+	}
+	// Recht, Abteilung und Bau-Sperre am einzelnen Auftrag
+	if !h.boardMayAct(r.Context(), user, "maintenance", id, "start") {
+		writeGlobalBoardError(w, http.StatusForbidden, tr(lang, msgBoardNoRight))
 		return
 	}
 	if err := h.maint.StartTask(r.Context(), id, user.ID); err != nil {

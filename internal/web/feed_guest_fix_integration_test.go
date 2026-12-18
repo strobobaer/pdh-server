@@ -27,7 +27,9 @@ func guestFault(e *wfEnv, name, status string) string {
 
 func guestGet(h http.Handler, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+	req := httptest.NewRequest("GET", path, nil)
+	req.RemoteAddr = "10.10.20.5:4000" // Firmennetz: Gäste sehen die Tafel nur dort (Sicherheitspaket 2)
+	h.ServeHTTP(rec, req)
 	return rec
 }
 
@@ -36,6 +38,7 @@ func guestPostTo(h http.Handler, path string, hdr map[string]string, text string
 	req := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
+	req.RemoteAddr = "10.10.20.5:4000" // Firmennetz (Sicherheitspaket 2), unten überschreibbar
 	for k, v := range hdr {
 		if k == "RemoteAddr" {
 			req.RemoteAddr = v

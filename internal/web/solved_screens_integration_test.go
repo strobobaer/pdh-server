@@ -44,7 +44,9 @@ func TestSolvedStaysOnLeitstand(t *testing.T) {
 	e.exec(`UPDATE tickets SET archived_at = now() WHERE id = $1::uuid`, gone)
 
 	rec := httptest.NewRecorder()
-	h.GlobalDashboardData(rec, httptest.NewRequest("GET", "/global/data", nil))
+	dreq := httptest.NewRequest("GET", "/global/data", nil)
+	dreq.RemoteAddr = "10.10.20.5:4000" // Firmennetz: Gäste sehen die Tafel nur dort
+	h.GlobalDashboardData(rec, dreq)
 	if rec.Code != 200 {
 		t.Fatalf("HTTP %d: %s", rec.Code, rec.Body.String())
 	}

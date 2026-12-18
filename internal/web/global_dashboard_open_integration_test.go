@@ -37,6 +37,7 @@ func TestBoardVisitIntegration(t *testing.T) {
 	}
 	us := users.NewService(users.NewRepository(pool), "test-secret", 1)
 	h := &Handler{db: pool, rbac: rb, users: us, jwtSecret: "test-secret"}
+	h.boardPickFn = func(context.Context) bool { return true } // privates Netz zählt am Leitstand nur mit dem Rückfall als Kartennetz
 	sfx := strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
 	card := "card" + sfx
 	var userID string

@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.264] – 2026-12-18
+
+### Sicherheit
+- Leitstand: Annehmen, Warten, Verwerfen, Zuweisen und Anlegen brauchen jetzt einen Nachweis (Anmeldung, Kurzanmeldung oder RFID-Karte) und prüfen Recht, Abteilung, Sperre „Anlage im Bau“ und Sicht am Vorgang; zugewiesen wird nur an Personen, die den Vorgang sehen dürfen. „Fertigmeldung starten“ prüft Sicht, Abteilung und Bau-Sperre; das Recht selbst wird erst im Abschluss-Assistenten geprüft.
+- Leitstand: Die Namensauswahl ohne Karte entfällt. „privat = Kartennetz“ gilt am Leitstand nur noch mit ausdrücklich freigegebenen Kartennetzen oder an gekoppelten Terminals – auch beim Öffnen eines Vorgangs per Karte. Bestehende Wandbildschirme in Standardnetzen brauchen Anmeldung oder den Rückfall „Personenauswahl ohne Karte“ (Verwaltung → Server → Security).
+- Leitstand: Die Tafel zeigt Gästen im Firmennetz nur Titel, Anlage, Status und Priorität, von außen nur den Anmeldehinweis; auch Kalender, Schichtplan, „Neu“-Markierung und Meldungen über den Link folgen dieser Regel (Schalter „Tafel für Gäste“ unter Verwaltung → Server → Security).
+- Leitstand: Das Anlegen ist je Person (30 pro Stunde) und je Absender (10 pro Minute) begrenzt; Wege ohne Anmeldung und Karte zählen zusätzlich gemeinsam.
+
 ## [0.82.263] – 2026-12-18
 
 ### Sicherheit
