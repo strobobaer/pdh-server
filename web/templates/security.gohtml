@@ -81,6 +81,9 @@
         <div class="sec-field"><label for="sec-body">{{t "Größte JSON- und Formularanfrage in MB (0 = unbegrenzt)"}}</label>
           <input id="sec-body" name="max_body_mb" type="number" min="0" max="1024" class="form-input" value="{{.Cfg.BodyMB}}"{{if .Mirror}} disabled{{end}}>
           <span class="sec-note">{{t "Dateien und Fotos zählen nicht; Terminals, App und Chat haben eigene Grenzen."}}</span></div>
+        <div class="sec-field"><label for="sec-sysdays">{{t "Anmeldung von Systembenutzern in Tagen (1 bis 3650)"}}</label>
+          <input id="sec-sysdays" name="system_session_days" type="number" min="1" max="3650" class="form-input" value="{{.SysDays}}"{{if .Mirror}} disabled{{end}}>
+          <span class="sec-note">{{t "Terminals und Wandbildschirme melden sich nach dieser Zeit neu an. Gilt für neue Anmeldungen; bestehende enden mit „Alle Anmeldungen beenden“ am Konto."}}</span></div>
         <div class="sec-field"><label for="sec-health">{{t "Adresse /health"}}</label>
           <select id="sec-health" name="health" class="form-input"{{if .Mirror}} disabled{{end}}>
             <option value="intern"{{if not .Cfg.HealthAll}} selected{{end}}>{{t "Details nur im eigenen Netz (Vorgabe)"}}</option>

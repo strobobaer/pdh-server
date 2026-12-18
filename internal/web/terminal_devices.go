@@ -100,7 +100,7 @@ func (h *Handler) TerminalPairCodeWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if !h.canManageUsers(r) || !h.outranksRole(r, string(u.Role)) {
+	if !h.mayManageUser(r, u) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -373,7 +373,7 @@ func (h *Handler) TerminalDeviceRevokeWeb(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if !h.canManageUsers(r) || !h.outranksRole(r, string(u.Role)) {
+	if !h.mayManageUser(r, u) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -433,7 +433,7 @@ func (h *Handler) TerminalDeviceDeleteWeb(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if !h.canManageUsers(r) || !h.outranksRole(r, string(u.Role)) {
+	if !h.mayManageUser(r, u) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

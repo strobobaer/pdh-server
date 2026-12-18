@@ -91,7 +91,7 @@ func TestCoreLagerStornoRoute(t *testing.T) {
 	post := func(uid string, form url.Values) *httptest.ResponseRecorder {
 		t.Helper()
 		r := e.req("POST", "/inventory/movements/"+out.ID+"/storno", uid, form)
-		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
+		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
 		e.must(err)
 		r.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
 		w := httptest.NewRecorder()

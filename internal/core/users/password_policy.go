@@ -212,6 +212,14 @@ func VerifyPassword(hash, pw string) bool {
 	if hash != "" && pw != "" {
 		err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(pw))
 		if err == nil || errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+			if err != nil {
+				// Ein Konto mit altem, billigerem Hash (Kosten unter PasswordCost) antwortet sonst schneller als ein
+				// unbekanntes (Platzhalter mit PasswordCost): die Differenz mit einem zweiten Vergleich ausgleichen,
+				// solange nicht alle Hashes angehoben sind. Das Ergebnis bleibt „falsch“.
+				if c, cerr := bcrypt.Cost([]byte(hash)); cerr == nil && c < PasswordCost {
+					_ = bcrypt.CompareHashAndPassword([]byte(placeholderHash), []byte(pw))
+				}
+			}
 			return err == nil
 		}
 	}

@@ -59,4 +59,34 @@ const c = new Node_(8, '#comment', 'x');
 assert.strictEqual(run(c, el('form', {action: '/x'}, el('input'))), '');
 // Text bleibt Text (keine Markup-Neuinterpretation)
 assert.strictEqual(run(txt('<script>alert(1)</script>')), '<script>alert(1)</script>');
-console.log('ok');
+// Randfälle: Großschreibung, Protokoll-Tricks, versteckte Zeichen, doppelte Anführungs-/Steuerzeichen
+assert.strictEqual(run(el('A', {href: 'JAVASCRIPT:alert(1)'}, 'x')), '<a rel="noopener noreferrer" target="_blank">x</a>');
+assert.strictEqual(run(el('a', {href: 'java\u0000script:alert(1)'}, 'x')), '<a rel="noopener noreferrer" target="_blank">x</a>');
+assert.strictEqual(run(el('a', {href: '\u200bjavascript:alert(1)'}, 'x')), '<a rel="noopener noreferrer" target="_blank">x</a>');
+assert.strictEqual(run(el('a', {href: '//evil.example/x'}, 'x')), '<a rel="noopener noreferrer" target="_blank">x</a>');
+assert.strictEqual(run(el('a', {href: 'vbscript:x'}, 'x')), '<a rel="noopener noreferrer" target="_blank">x</a>');
+assert.strictEqual(run(el('IMG', {src: 'DATA:image/png;base64,AAAA'})), '<img src="DATA:image/png;base64,AAAA"></img>');
+assert.strictEqual(run(el('img', {src: 'data:image/png,<script>1</script>'})), '');
+assert.strictEqual(run(el('img', {src: 'data:text/html;base64,PHNjcmlwdD4='})), '');
+assert.strictEqual(run(el('img', {src: 'data:image/png;base64,AAAA', srcset: 'https://evil.example/x 2x', ondrag: 'x()'})), '<img src="data:image/png;base64,AAAA"></img>');
+assert.strictEqual(run(el('math', null, el('mi', null, 'x')), el('video', {src: 'x'}), el('style', null, 'p{}'), el('base', {href: 'https://evil'})), '');
+assert.strictEqual(run(el('p', {id: 'x', 'aria-label': 'y'}, 'Text')), '<p>Text</p>');
+// Zahlen: nur Ziffern
+assert.strictEqual(run(el('td', {colspan: '2;x', rowspan: '99999'}, 'A')), '<td rowspan="99999">A</td>');
+assert.strictEqual(run(el('td', {colspan: '123456'}, 'A')), '<td>A</td>');
+// tiefe Verschachtelung: kein Absturz, nichts Gefährliches, Tiefe begrenzt
+(function () {
+  let deep = txt('tief'); const scr = el('script', null, 'x');
+  for (let i = 0; i < 5000; i++) deep = el(i % 2 ? 'div' : 'font', null, deep, scr);
+  const out = run(deep);
+  assert.ok(!out.includes('script'), 'Skript in tiefer Verschachtelung');
+  assert.ok(!out.includes('tief'), 'zu tiefer Inhalt wurde nicht abgeschnitten');
+  let ok = txt('flach'); for (let i = 0; i < 100; i++) ok = el('div', null, ok);
+  assert.ok(run(ok).includes('flach'), 'flach verschachtelter Inhalt fehlt');
+})();
+// große Tabelle: viele Zeilen bleiben vollständig
+(function () {
+  const rows = []; for (let i = 0; i < 3000; i++) rows.push(el('tr', null, el('td', null, 'z' + i)));
+  const out = run(el('table', null, ...rows));
+  assert.ok(out.includes('z0') && out.includes('z2999'));
+})();console.log('ok');

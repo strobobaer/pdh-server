@@ -10,6 +10,28 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// hashesDirectly: ruft der Quelltext bcrypt.GenerateFromPassword auf – auch unter einem anderen Importnamen
+// (`bc "golang.org/x/crypto/bcrypt"`) oder per Punkt-Import? Maßgeblich ist: die Datei bindet das bcrypt-Paket
+// ein und nennt GenerateFromPassword.
+func hashesDirectly(src string) bool {
+	return strings.Contains(src, "golang.org/x/crypto/bcrypt") && strings.Contains(src, "GenerateFromPassword")
+}
+
+func TestHashesDirectlyDetector(t *testing.T) {
+	cases := map[string]bool{
+		"import \"golang.org/x/crypto/bcrypt\"\nbcrypt.GenerateFromPassword(a, 10)":      true,
+		"import bc \"golang.org/x/crypto/bcrypt\"\nbc.GenerateFromPassword(a, 10)":      true,
+		"import . \"golang.org/x/crypto/bcrypt\"\nGenerateFromPassword(a, 10)":          true,
+		"import \"golang.org/x/crypto/bcrypt\"\nbcrypt.CompareHashAndPassword(a, b)":    false,
+		"// GenerateFromPassword steht nur im Kommentar, kein bcrypt-Import":            false,
+	}
+	for src, want := range cases {
+		if got := hashesDirectly(src); got != want {
+			t.Errorf("%q: %v, erwartet %v", src, got, want)
+		}
+	}
+}
+
 // Neue Kennwort-Hashes entstehen nur über HashPassword (Kostenfaktor PasswordCost). Ein direkter Aufruf
 // von bcrypt.GenerateFromPassword (außer in Tests und in rehash.go) würde die Kosten wieder verwässern.
 func TestNoDirectBcryptHashing(t *testing.T) {

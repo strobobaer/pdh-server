@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/users"
 )
 
 // Statistik (/statistics): Touch-Kacheln, die je ein Grafana-Dashboard öffnen –
@@ -133,6 +135,15 @@ type StatisticsPageData struct {
 // canStatistics: Grafana sieht alle Abteilungen – das Recht gilt nur „überall“.
 func (h *Handler) canStatistics(r *http.Request) bool {
 	return h.hasPerm(r, "statistics.view") && h.hasPermEverywhere(r, "statistics.view")
+}
+
+// statisticsForUser: wie canStatistics für eine geladene Person (Seitenleiste, Strg+K): Recht nur „überall“.
+func (h *Handler) statisticsForUser(u *users.User) bool {
+	if h.rbac == nil || u == nil || u.ID == "" || !h.rbac.HasPermissionForUser(u.ID, string(u.Role), "statistics.view") {
+		return false
+	}
+	all, _ := h.rbac.Scope(u.ID, string(u.Role), "statistics.view")
+	return all || u.Role == users.RoleAdmin
 }
 
 // StatisticsPage: GET /statistics – Kacheln.

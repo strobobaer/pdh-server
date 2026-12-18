@@ -1,5 +1,9 @@
 {
  "Alle Anmeldungen beenden": "Прекини ги сите најави",
+ "Bitte gib zur Bestätigung dein Kennwort ein.": "Внесете ја лозинката за потврда.",
+ "Anmeldung von Systembenutzern in Tagen (1 bis 3650)": "Времетраење на најавата на системски корисници во денови (1 до 3650)",
+ "Terminals und Wandbildschirme melden sich nach dieser Zeit neu an. Gilt für neue Anmeldungen; bestehende enden mit „Alle Anmeldungen beenden“ am Konto.": "Терминалите и ѕидните екрани се најавуваат повторно по ова време. Важи за нови најави; постојните завршуваат со „Заврши ги сите најави“ на сметката.",
+ "Die Anmeldedauer der Systembenutzer muss eine Zahl von 1 bis 3650 Tagen sein.": "Времетраењето на најавата на системските корисници мора да биде број од 1 до 3650 дена.",
  "Alle Anmeldungen beendet – die Person muss sich neu anmelden.": "Сите најави се прекинати – лицето мора повторно да се најави.",
  "Alle anderen Anmeldungen beenden?": "Да се прекинат сите други најави?",
  "Alle Anmeldungen dieses Kontos beenden?": "Да се прекинат сите најави на оваа сметка?",

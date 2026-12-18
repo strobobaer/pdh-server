@@ -142,7 +142,7 @@ func TestDeptScopeIntegration(t *testing.T) {
 	}
 
 	// API: Bearer-Token, Einzelabruf gesperrt, Liste gefiltert
-	tok, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": pUser, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
+	tok, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": pUser, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
 	list := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": []map[string]string{{"id": tGeraet}, {"id": tHalleB}, {"id": tLager}}})

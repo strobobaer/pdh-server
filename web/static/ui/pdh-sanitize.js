@@ -31,7 +31,12 @@
   function cleanNumber(v) { return /^\d{1,5}$/.test(String(v).trim()) ? String(v).trim() : ''; }
 
   // src: Knoten aus dem inerten Dokument, dst: Zielknoten, doc: Dokument zum Erzeugen
-  function copyChildren(src, dst, doc) {
+  // Tiefe: der HTML-Parser des Browsers begrenzt die Verschachtelung ohnehin; die Obergrenze hier schützt zusätzlich vor
+  // einem Aufrufstapel-Überlauf bei künstlich tiefem Fremd-HTML – tiefer Liegendes fällt weg.
+  var MAX_DEPTH = 200;
+  function copyChildren(src, dst, doc, depth) {
+    depth = depth || 0;
+    if (depth > MAX_DEPTH) return;
     var kids = src.childNodes;
     for (var i = 0; i < kids.length; i++) {
       var n = kids[i];
@@ -39,7 +44,7 @@
       if (n.nodeType !== 1) continue; // Kommentare, Anweisungen u. a. fallen weg
       var tag = String(n.tagName || n.nodeName).toLowerCase();
       if (DROP[tag] === 1) continue;
-      if (!Object.prototype.hasOwnProperty.call(ALLOW, tag)) { copyChildren(n, dst, doc); continue; } // auspacken
+      if (!Object.prototype.hasOwnProperty.call(ALLOW, tag)) { copyChildren(n, dst, doc, depth + 1); continue; } // auspacken
       var attrs = ALLOW[tag], out = doc.createElement(tag), ok = true;
       for (var j = 0; j < attrs.length; j++) {
         var name = attrs[j], val = n.getAttribute(name);
@@ -51,7 +56,7 @@
       }
       if (tag === 'img' && (!ok || !out.getAttribute('src'))) continue; // Bild ohne erlaubte Quelle
       if (tag === 'a') { out.setAttribute('rel', 'noopener noreferrer'); out.setAttribute('target', '_blank'); }
-      copyChildren(n, out, doc);
+      copyChildren(n, out, doc, depth + 1);
       dst.appendChild(out);
     }
   }

@@ -198,6 +198,15 @@ func (h *Handler) apiActor(r *http.Request) (string, bool) {
 		}
 	}
 	sub, _ := claims["sub"].(string)
+	// Ein Token, das vor der letzten Änderung von Kennwort, Rolle oder Sperre des Kontos ausgestellt wurde, gilt nicht
+	// (Migration 404): auch die Rechte-Sperre und die Änderungsverfolgung (Löschvormerkungen) laufen vor middleware.Auth
+	// und dürfen so ein Token nicht als Person durchlassen.
+	iat, _ := claims["iat"].(float64)
+	if sub != "" {
+		if _, status := h.apiAccount(r, sub, int64(iat)); status != 0 {
+			return "", true
+		}
+	}
 	return sub, true
 }
 
@@ -207,6 +216,9 @@ func (h *Handler) apiActor(r *http.Request) (string, bool) {
 // sonst nicht. Gesperrte oder entkoppelte Terminals haben keinen Benutzer.
 func (h *Handler) webActor(r *http.Request) (string, bool) {
 	if sub := h.boardCompleteSub(r); sub != "" {
+		if h.tokenStaleFor(r.Context(), sub, h.boardCompleteIAT(r)) {
+			return "", true
+		}
 		return sub, true
 	}
 	c, err := r.Cookie("pdh_token")
@@ -229,7 +241,24 @@ func (h *Handler) webActor(r *http.Request) (string, bool) {
 	if s.device != "" && !terminalDevices.active(r.Context(), s.device, s.sub, h.deviceByID) {
 		return "", true // Geraete-Token eines Terminals: nach Sperre/Entkopplung kein Bearbeiter mehr
 	}
+	if s.device == "" && h.tokenStaleFor(r.Context(), s.sub, s.iat) {
+		return "", true // Kennwort, Rolle oder Sperre des Kontos nach der Anmeldung geändert (Migration 404)
+	}
 	return s.sub, true
+}
+
+// tokenStaleFor: Gilt ein Token des Kontos sub mit der Ausstellungszeit iat nicht mehr, weil Kennwort, Rolle oder Sperre
+// danach geändert wurden – oder das Konto sich nicht prüfen lässt? Im Zweifel ja (die Sperre lässt dann nichts durch).
+// Ohne Benutzerverwaltung (nur Tests) gibt es nichts zu prüfen.
+func (h *Handler) tokenStaleFor(ctx context.Context, sub string, iat int64) bool {
+	if h.userByIDFn == nil && (h.users == nil || h.db == nil) {
+		return false
+	}
+	u, err := h.userByID(ctx, sub)
+	if err != nil || u == nil || !u.Active {
+		return true
+	}
+	return u.TokenStale(iat)
 }
 
 // masterPathRe erkennt Stammdaten-Pfade (Web und API) fuer Sperre und

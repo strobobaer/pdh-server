@@ -142,7 +142,10 @@ func TestUserEndSessionsWeb(t *testing.T) {
 		})
 		rt.Post("/users/{id}/end-sessions", h.UserEndSessionsWeb)
 		rec := httptest.NewRecorder()
-		rt.ServeHTTP(rec, httptest.NewRequest("POST", "/users/"+target+"/end-sessions", nil))
+		req := httptest.NewRequest("POST", "/users/"+target+"/end-sessions", nil)
+		// das eigene Konto verlangt eine frische Anmeldung (oder das Kennwort): frisches Token mitschicken
+		req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: epochToken(t, actor, 5*time.Second, jwt.MapClaims{"amr": "pwd", "n": "frisch-" + target})})
+		rt.ServeHTTP(rec, req)
 		return rec
 	}
 	tok := epochToken(t, work, 30*time.Second, nil)

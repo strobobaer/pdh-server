@@ -86,7 +86,7 @@ func (e *projEnv) do(fn http.HandlerFunc, method, target string, u *users.User, 
 }
 
 func (e *projEnv) token(u *users.User) string {
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": u.ID, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
+	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": u.ID, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -610,6 +610,7 @@ func TestGateRecognisesUserLikeLogin(t *testing.T) {
 		t.Errorf("deaktivierter Bereichsadministrator: %d, Projekt noch da=%v", got, exists())
 	}
 	e.exec(`UPDATE users SET active = true WHERE id = $1::uuid`, admin.ID)
+	e.h.apiAcc.forget(admin.ID) // wie die Verwaltung beim Wiedereinschalten: der Zwischenspeicher der Schnittstelle kennt das Konto sonst noch als gesperrt
 	if got := del("Bearer  "+e.token(admin), ""); got != http.StatusOK || exists() {
 		t.Errorf("Bereichsadministrator: %d, Projekt noch da=%v", got, exists())
 	}

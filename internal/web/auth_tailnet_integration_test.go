@@ -45,7 +45,7 @@ func TestCardModeSwitch(t *testing.T) {
 		t.Helper()
 		h2 := &Handler{db: e.pool, rbac: e.rb, users: h.users, jwtSecret: "test-geheim"} // mit Benutzerdienst, sonst lehnt das Gate jede Anmeldung ab
 		gate := h2.PermissionGateMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) }))
-		tok, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(h2.jwtSecret))
+		tok, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(h2.jwtSecret))
 		r := httptest.NewRequest("POST", "/admin/network/card-mode", strings.NewReader("on=1"))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})

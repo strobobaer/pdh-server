@@ -172,7 +172,7 @@ func (h *Handler) UserRequirePasswordChangeWeb(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if !h.rbac.HasPermissionForUser(getUser(r).ID, string(getUser(r).Role), "system.manage_users") ||
-		(target.ID != getUser(r).ID && !h.outranksRole(r, string(target.Role))) {
+		(target.ID != getUser(r).ID && (!h.outranksRole(r, string(target.Role)) || !h.mayTouchSystemUser(r, target))) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

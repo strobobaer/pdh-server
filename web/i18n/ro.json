@@ -1,5 +1,9 @@
 {
  "Alle Anmeldungen beenden": "Încheie toate autentificările",
+ "Bitte gib zur Bestätigung dein Kennwort ein.": "Introdu parola pentru confirmare.",
+ "Anmeldung von Systembenutzern in Tagen (1 bis 3650)": "Durata autentificării utilizatorilor de sistem, în zile (1 până la 3650)",
+ "Terminals und Wandbildschirme melden sich nach dieser Zeit neu an. Gilt für neue Anmeldungen; bestehende enden mit „Alle Anmeldungen beenden“ am Konto.": "Terminalele și ecranele de perete se autentifică din nou după acest timp. Se aplică autentificărilor noi; cele existente se încheie cu „Încheie toate autentificările” din cont.",
+ "Die Anmeldedauer der Systembenutzer muss eine Zahl von 1 bis 3650 Tagen sein.": "Durata autentificării utilizatorilor de sistem trebuie să fie un număr între 1 și 3650 de zile.",
  "Alle Anmeldungen beendet – die Person muss sich neu anmelden.": "Toate autentificările au fost încheiate – persoana trebuie să se autentifice din nou.",
  "Alle anderen Anmeldungen beenden?": "Încheiești toate celelalte autentificări?",
  "Alle Anmeldungen dieses Kontos beenden?": "Încheiești toate autentificările acestui cont?",

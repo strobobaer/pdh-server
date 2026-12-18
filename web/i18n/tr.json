@@ -1,5 +1,9 @@
 {
  "Alle Anmeldungen beenden": "Tüm oturumları sonlandır",
+ "Bitte gib zur Bestätigung dein Kennwort ein.": "Onaylamak için lütfen parolanızı girin.",
+ "Anmeldung von Systembenutzern in Tagen (1 bis 3650)": "Sistem kullanıcılarının oturum süresi (gün, 1 ile 3650 arası)",
+ "Terminals und Wandbildschirme melden sich nach dieser Zeit neu an. Gilt für neue Anmeldungen; bestehende enden mit „Alle Anmeldungen beenden“ am Konto.": "Terminaller ve duvar ekranları bu süreden sonra yeniden oturum açar. Yeni oturumlar için geçerlidir; mevcut olanlar hesaptaki \"Tüm oturumları sonlandır\" ile biter.",
+ "Die Anmeldedauer der Systembenutzer muss eine Zahl von 1 bis 3650 Tagen sein.": "Sistem kullanıcılarının oturum süresi 1 ile 3650 gün arasında bir sayı olmalıdır.",
  "Alle Anmeldungen beendet – die Person muss sich neu anmelden.": "Tüm oturumlar sonlandırıldı – kişinin yeniden giriş yapması gerekir.",
  "Alle anderen Anmeldungen beenden?": "Diğer tüm oturumlar sonlandırılsın mı?",
  "Alle Anmeldungen dieses Kontos beenden?": "Bu hesabın tüm oturumları sonlandırılsın mı?",

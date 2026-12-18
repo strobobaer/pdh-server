@@ -683,7 +683,7 @@ func (h *Handler) UserNextcloudPasswordWeb(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if !h.canManageUsers(r) || (target.ID != getUser(r).ID && !h.outranksRole(r, string(target.Role))) {
+	if !h.mayManageUser(r, target) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

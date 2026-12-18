@@ -179,7 +179,8 @@
     </form>
     <p class="rec-sub" style="margin-top:8px;font-size:11.5px">Passwort vergessen? Melde dich ab und wähle auf der Anmeldeseite „Passwort vergessen?“.</p>
     <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <button class="btn" type="button" hx-post="/users/u1/end-sessions" hx-target="#es-result" hx-confirm="Alle anderen Anmeldungen beenden?"><i class="ti ti-logout"></i> Alle Anmeldungen beenden</button>
+      <input class="form-input" type="password" id="es-pw" name="reauth_password" autocomplete="current-password" placeholder="Kennwort zur Bestätigung" style="max-width:220px" aria-label="Kennwort zur Bestätigung">
+      <button class="btn" type="button" hx-post="/users/u1/end-sessions" hx-include="#es-pw" hx-target="#es-result" hx-confirm="Alle anderen Anmeldungen beenden?"><i class="ti ti-logout"></i> Alle Anmeldungen beenden</button>
       <span id="es-result" class="rec-sub" role="status"></span>
     </div>
   </div>

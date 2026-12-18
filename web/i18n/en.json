@@ -1,5 +1,9 @@
 {
  "Alle Anmeldungen beenden": "Terminate all sign-ins",
+ "Bitte gib zur Bestätigung dein Kennwort ein.": "Please enter your password to confirm.",
+ "Anmeldung von Systembenutzern in Tagen (1 bis 3650)": "Sign-in duration of system users in days (1 to 3650)",
+ "Terminals und Wandbildschirme melden sich nach dieser Zeit neu an. Gilt für neue Anmeldungen; bestehende enden mit „Alle Anmeldungen beenden“ am Konto.": "Terminals and wall displays sign in again after this time. Applies to new sign-ins; existing ones end with \"Terminate all sign-ins\" on the account.",
+ "Die Anmeldedauer der Systembenutzer muss eine Zahl von 1 bis 3650 Tagen sein.": "The sign-in duration of system users must be a number from 1 to 3650 days.",
  "Alle Anmeldungen beendet – die Person muss sich neu anmelden.": "All sign-ins ended – the person must sign in again.",
  "Alle anderen Anmeldungen beenden?": "End all other sign-ins?",
  "Alle Anmeldungen dieses Kontos beenden?": "End all sign-ins of this account?",

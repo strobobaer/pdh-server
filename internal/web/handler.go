@@ -2245,7 +2245,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		CanInfraObligations:    h.canInfraObligations(r),
 		CanTrainings:           h.rbac.HasPermissionForUser(u.ID, string(u.Role), trainingsPerm),
 		CanCostCenters:         h.rbac.HasPermissionForUser(u.ID, string(u.Role), "costcenters.manage") || h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.manage_roles"),
-		CanStatistics:          h.rbac.HasPermissionForUser(u.ID, string(u.Role), "statistics.view"),
+		CanStatistics:          h.statisticsForUser(u),
 		CanEnergy:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), permEnergyView) || h.rbac.HasPermissionForUser(u.ID, string(u.Role), permEnergyEdit),
 		CanESPPDH:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), permESPView) || h.rbac.HasPermissionForUser(u.ID, string(u.Role), permESPEdit),
 		TerminalInfraID:        h.terminalInfraID(r),
@@ -3470,6 +3470,7 @@ type sessionTok struct {
 	boardVisit                  bool   // Kurzsitzung aus dem Leitstand: Claim board_visit
 	amr, sso                    string // Art der Anmeldung (pwd, card, remember, sso) und SSO-Quelle (Anbieter-ID oder „nextcloud“)
 	iat, exp                    int64  // Ausstellung und Ablauf (Unix-Sekunden; 0 = fehlt)
+	authAt                      int64  // Zeitpunkt der ursprünglichen Anmeldung (Claim auth_at; 0 = gleich iat)
 	err                         error
 }
 
@@ -3505,6 +3506,8 @@ func (h *Handler) parseSessionToken(raw string) sessionTok {
 	s.iat = int64(iat)
 	exp, _ := claims["exp"].(float64)
 	s.exp = int64(exp)
+	authAt, _ := claims["auth_at"].(float64)
+	s.authAt = int64(authAt)
 	s.device, _ = claims["device"].(string)
 	s.tsess, _ = claims["tsess"].(string)
 	s.tdev, _ = claims["tdev"].(string)
@@ -4509,7 +4512,7 @@ func (h *Handler) userView(r *http.Request, u *users.User, roleLabels, userNames
 	if label == "" {
 		label = string(u.Role)
 	}
-	canManage := h.canManageUsers(r) && h.outranksRole(r, string(u.Role))
+	canManage := h.canManageUsers(r) && h.outranksRole(r, string(u.Role)) && h.mayTouchSystemUser(r, u)
 	canAccount := h.mayManageAccount(r, u.ID, string(u.Role))
 	managerID := derefOr(u.ManagerID, "")
 	// Kartennummer und Nextcloud-Kennung gehören zur Anmeldung: nur für die Verwaltung dieses Kontos
