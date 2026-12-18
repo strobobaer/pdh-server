@@ -5251,5 +5251,12 @@
  "Die Content-Security-Policy hat %d Verstöße gemeldet (Einzelheiten unten).": "The Content Security Policy reported %d violations (details below).",
  "Kostenfaktor %d (Standard der Bibliothek).": "Cost factor %d (library default).",
  "%d eingetragene Herkünfte dürfen die Schnittstellen aus dem Browser aufrufen (ohne Anmeldedaten).": "%d registered origins may call the interfaces from the browser (without login data).",
- "JSON- und Formularanfragen bis %d MB; Dateien und Fotos haben eigene Grenzen.": "JSON and form requests up to %d MB; files and photos have their own limits."
+ "JSON- und Formularanfragen bis %d MB; Dateien und Fotos haben eigene Grenzen.": "JSON and form requests up to %d MB; files and photos have their own limits.",
+ "Die Grundregeln betreffen fremde Basisadressen und fremdes Einbetten der Seiten (frame-ancestors). „Nur melden“ sperrt nichts und zählt nur Verstöße; erst „Durchsetzen“ sperrt. Prüfe vorher, ob die Nextcloud-App und die Infobildschirme noch eingebettet werden (Liste unten und Meldungen), und beachte, dass ein nginx-Eintrag aus scripts/harden-pdh-frame-embedding.sh zusätzlich gilt. Eine strenge Skript-Regel gibt es bewusst nicht.": "The basic rules cover foreign base addresses and foreign embedding of the pages (frame-ancestors). “Report only” blocks nothing and only counts violations; only “Enforce” blocks. Before that, check whether the Nextcloud app and the info screens are still embedded (list below and reports), and note that an nginx entry from scripts/harden-pdh-frame-embedding.sh applies in addition. A strict script rule is deliberately not included.",
+ "Diese drei Schalter gelten für den Leitstand ohne Anmeldung. Sie werden hier gespeichert und vom Leitstand ausgewertet, sobald das Update mit Sicherheitspaket 2 eingespielt ist. „Nicht festgelegt“ lässt das bisherige Verhalten unverändert.": "These three switches apply to the control room without login. They are saved here and evaluated by the control room as soon as the update with security package 2 is installed. “Not set” leaves the previous behaviour unchanged.",
+ "Ein": "On",
+ "Nicht festgelegt (wie bisher)": "Not set (as before)",
+ "Nur melden: Es wird nichts gesperrt. Verstöße gegen die Grundregeln und fremdes Einbetten werden nur gezählt.": "Report only: nothing is blocked. Violations of the basic rules and foreign embedding are only counted.",
+ "Aus (Vorgabe). Erst einschalten, wenn alle Zugänge über https laufen.": "Off (default). Switch on only when all access runs over https.",
+ "Eingeschaltet; wird nur über https mitgeschickt.": "Switched on; only sent over https."
 }

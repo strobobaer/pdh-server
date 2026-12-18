@@ -37,6 +37,7 @@ const (
 	secDefaultBodyMB = 5
 	secCacheTTL      = 10 * time.Second
 	secMaxBodyMB     = 1024
+	secRetryAfter    = 2 * time.Second
 )
 
 // secConfig: die Schalter einer Momentaufnahme. Fehlt ein Wert oder ist er unlesbar, gilt die sichere Vorgabe.
@@ -49,13 +50,13 @@ type secConfig struct {
 	HSTS         bool
 	HealthAll    bool
 	BodyMB       int
-	BoardPick    bool // von einer anderen Sitzung (Paket 2) ausgewertet; hier nur gespeichert und angezeigt
-	BoardPublic  bool
-	BoardOutside bool
+	BoardPick    string // "" (nicht festgelegt = wie bisher) | on | off – vom Leitstand (Paket 2) ausgewertet
+	BoardPublic  string
+	BoardOutside string
 }
 
 func defaultSecConfig() *secConfig {
-	return &secConfig{CSRF: true, CSP: "report", HSTS: true, BodyMB: secDefaultBodyMB}
+	return &secConfig{CSRF: true, CSP: "report", BodyMB: secDefaultBodyMB}
 }
 
 // secState: Zwischenspeicher und Zähler im Handler.
@@ -63,10 +64,15 @@ type secState struct {
 	mu          sync.Mutex
 	cfg         *secConfig
 	at          time.Time
+	loading     bool         // eine Abfrage läuft schon (andere Anfragen bedienen sich aus dem Zwischenspeicher)
 	csrfBlocked atomic.Int64 // seit dem Start abgewiesene Anfragen
 	corsDenied  atomic.Int64 // Herkünfte ohne Eintrag, die CORS wollten
 	cspMu       sync.Mutex
 	cspSeen     map[string]cspRate
+	cspGlobal   cspRate           // alle Absender zusammen
+	cspBuf      map[[2]string]int // gesammelte Meldungen, gebündelt alle 60 s geschrieben
+	cspFlushAt  time.Time
+	cspFlushing bool
 }
 
 // secCfg: die gültigen Schalter (höchstens 10 s alt). Ohne Datenbank (Tests) und bei einem Lesefehler gelten die
@@ -74,26 +80,46 @@ type secState struct {
 func (h *Handler) secCfg() *secConfig {
 	s := &h.sec
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cfg != nil && time.Since(s.at) < secCacheTTL {
-		return s.cfg
+	if s.cfg != nil && (time.Since(s.at) < secCacheTTL || s.loading) {
+		c := s.cfg
+		s.mu.Unlock()
+		return c
 	}
 	if h.db == nil {
 		if s.cfg == nil {
 			s.cfg = defaultSecConfig()
 		}
 		s.at = time.Now()
-		return s.cfg
+		c := s.cfg
+		s.mu.Unlock()
+		return c
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	rows, err := h.db.Query(ctx, `SELECT key, value FROM app_settings WHERE key LIKE 'security.%'`)
+	s.loading = true
+	s.mu.Unlock()
+
+	// Die Abfrage läuft ohne Sperre: andere Anfragen warten nicht auf die Datenbank.
+	vals, err := h.readSecSettings()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loading = false
 	if err != nil {
 		if s.cfg == nil {
 			s.cfg = defaultSecConfig()
 		}
-		s.at = time.Now().Add(secCacheTTL - 2*time.Second) // bald noch einmal versuchen
+		s.at = time.Now().Add(secCacheTTL - secRetryAfter) // bald noch einmal versuchen
 		return s.cfg
+	}
+	s.cfg, s.at = parseSecConfig(vals), time.Now()
+	return s.cfg
+}
+
+func (h *Handler) readSecSettings() (map[string]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	rows, err := h.db.Query(ctx, `SELECT key, value FROM app_settings WHERE key LIKE 'security.%'`)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 	vals := map[string]string{}
@@ -103,14 +129,7 @@ func (h *Handler) secCfg() *secConfig {
 			vals[k] = v
 		}
 	}
-	if rows.Err() != nil {
-		if s.cfg == nil {
-			s.cfg = defaultSecConfig()
-		}
-		return s.cfg
-	}
-	s.cfg, s.at = parseSecConfig(vals), time.Now()
-	return s.cfg
+	return vals, rows.Err()
 }
 
 // secForget: nach dem Speichern neu lesen.
@@ -130,15 +149,21 @@ func parseSecConfig(v map[string]string) *secConfig {
 	c.Frame = splitOrigins(v[keySecFrame])
 	c.CORS = splitOrigins(v[keySecCORS])
 	c.Hosts = splitHosts(v[keySecHosts])
-	c.HSTS = v[keySecHSTS] != "off"
+	c.HSTS = v[keySecHSTS] == "on"
 	c.HealthAll = v[keySecHealth] == "alle"
 	if n, err := strconv.Atoi(strings.TrimSpace(v[keySecBodyMB])); err == nil && n >= 0 && n <= secMaxBodyMB {
 		c.BodyMB = n
 	}
-	c.BoardPick = v[keyBoardPick] == "on"
-	c.BoardPublic = v[keyBoardPub] == "on"
-	c.BoardOutside = v[keyBoardOuter] == "on"
+	c.BoardPick, c.BoardPublic, c.BoardOutside = secTriState(v[keyBoardPick]), secTriState(v[keyBoardPub]), secTriState(v[keyBoardOuter])
 	return c
+}
+
+// secTriState: on | off, alles andere = nicht festgelegt (der Leitstand behält dann sein bisheriges Verhalten).
+func secTriState(s string) string {
+	if s == "on" || s == "off" {
+		return s
+	}
+	return ""
 }
 
 // ── Listen ──────────────────────────────────────────────────────────────────
@@ -256,13 +281,13 @@ func (h *Handler) secHeaders(w http.ResponseWriter, r *http.Request, c *secConfi
 	if c.HSTS && requestHTTPS(r) {
 		hd.Set("Strict-Transport-Security", "max-age=15552000") // 180 Tage, ohne Unterdomänen
 	}
+	// „Nur melden“ (Vorgabe) erzwingt nichts: auch frame-ancestors steht nur im Report-Only-Header, damit ein
+	// Einbetter (Nextcloud-App, Infobildschirm) nicht plötzlich gesperrt wird. Erst „Durchsetzen“ sperrt.
 	switch c.CSP {
 	case "off":
 	case "enforce":
 		hd.Set("Content-Security-Policy", secBasePolicy(h.ownOrigins(c))+"; report-uri "+secReportPath)
-	default: // report: Einbettung wird durchgesetzt, der Rest nur gemeldet
-		anc := "frame-ancestors " + strings.Join(h.ownOrigins(c), " ")
-		hd.Set("Content-Security-Policy", anc)
+	default:
 		hd.Set("Content-Security-Policy-Report-Only", secBasePolicy(h.ownOrigins(c))+"; report-uri "+secReportPath)
 	}
 }
@@ -278,7 +303,7 @@ func secBasePolicy(anc []string) string {
 // ── Größengrenze ────────────────────────────────────────────────────────────
 
 // secBodyExempt: Wege mit großen Nachrichten ohne Dateiformular (Fotos als Text, Firmware, Chat, Datenabgleich).
-var secBodyExempt = []string{"/terminal/", "/api/terminal/", "/api/app/", "/datanet/", "/esppdh/", "/chat/", "/mcp", "/uploads/", "/api/v1/attachments"}
+var secBodyExempt = []string{"/terminal/", "/api/terminal/", "/api/app/", "/datanet/", "/esppdh/", "/chat/", "/mcp", "/uploads/", "/api/v1/attachments", "/n8n", "/pgadmin"}
 
 func secLimitBody(w http.ResponseWriter, r *http.Request, mb int) {
 	if mb <= 0 || r.Body == nil || r.Body == http.NoBody {

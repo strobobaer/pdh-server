@@ -14,12 +14,12 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Neue Seite **Verwaltung › Server › Security** (Recht „Sicherheitseinstellungen verwalten“, nur überall): zeigt den Sicherheitszustand des Servers und schaltet Schutz vor Anfragen fremder Seiten, Content-Security-Policy, Einbetten, CORS, Größengrenze und die Adresse /health.
-- Meldungen der Content-Security-Policy werden gesammelt und je Regel gezählt; die Seite zeigt die der letzten 7 Tage.
+- Meldungen der Content-Security-Policy werden gesammelt und je Regel gezählt; die Seite zeigt die der letzten 7 Tage. Die Leitstand-Schalter sind „nicht festgelegt“ und ändern bis zu Sicherheitspaket 2 nichts.
 
 ### Sicherheit
 - Schreibende Anfragen aus dem Browser (POST, PUT, PATCH, DELETE) werden abgewiesen, wenn sie von einer fremden Seite kommen (Sec-Fetch-Site, sonst Origin oder Referer). Zugangsschlüssel, Terminals, App, pdh-ha, Update-Agent und Werkzeuge ohne Anmelde-Cookie sind nicht betroffen.
-- Alle Antworten tragen jetzt X-Content-Type-Options, Referrer-Policy und Permissions-Policy (Kamera, Mikrofon und Standort bleiben für das PDH selbst erlaubt); über https kommt HSTS dazu.
-- Fremde Seiten können das PDH nicht mehr einbetten; erlaubt sind das PDH selbst, die öffentliche Adresse, Nextcloud und die Herkünfte, die du auf der Seite Security einträgst.
+- Alle Antworten tragen jetzt X-Content-Type-Options, Referrer-Policy und Permissions-Policy (Kamera, Mikrofon und Standort bleiben für das PDH selbst erlaubt); HSTS lässt sich auf der Seite Security zuschalten (ab Werk aus, weil Terminals über http laufen können).
+- Einbetten durch fremde Seiten wird zunächst nur gemeldet (Modus „Nur melden“); im Modus „Durchsetzen“ sind nur das PDH selbst, die öffentliche Adresse, Nextcloud und die Herkünfte erlaubt, die du auf der Seite Security einträgst.
 - CORS: Das bisherige „für alle offen“ ist weg. Offen bleibt nur die App-Schnittstelle (mit Zugangsschlüssel); für andere Webseiten trägst du Herkünfte auf der Seite Security ein. Anmeldedaten gehen nie mit.
 - „Zurück“-Adressen (Sprache, Übersetzung, Kanban, Profilbild, Zertifikate) nehmen nur noch eigene Adressen an; Backslash, Tabulator und Steuerzeichen führen zur Startseite.
 - JSON- und Formularanfragen sind auf 5 MB begrenzt (einstellbar); Dateien, Terminal-Fotos, App und Chat haben ihre eigenen Grenzen.

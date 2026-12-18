@@ -5,6 +5,7 @@ package web
 // nur lesen.
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -26,10 +27,12 @@ type cspRate struct {
 }
 
 const (
-	secCSPPerMinute = 30
-	secCSPMaxKeys   = 300 // verschiedene Meldungsarten je Tag
-	secCSPMaxBody   = 8 << 10
-	secJWTMinLen    = 32
+	secCSPPerMinute       = 30
+	secCSPGlobalPerMinute = 600 // alle Absender zusammen
+	secCSPFlushEvery      = 60 * time.Second
+	secCSPMaxKeys         = 300 // verschiedene Meldungsarten je Tag
+	secCSPMaxBody         = 8 << 10
+	secJWTMinLen          = 32
 )
 
 var secMsgs = map[string]string{
@@ -89,6 +92,7 @@ func (h *Handler) SecurityPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.secForget() // die Seite zeigt immer den gespeicherten Stand
+	h.cspFlush()  // gesammelte Meldungen sichtbar machen
 	d := h.securityData(r)
 	if m := secMsgs[r.URL.Query().Get("msg")]; m != "" {
 		d.Msg = m
@@ -136,7 +140,9 @@ func (h *Handler) securityRows(r *http.Request, c *secConfig, cspN int64) []secS
 	lang := h.requestLang(r)
 	t := func(s string) string { return tr(lang, s) }
 	var rows []secStatusRow
-	add := func(level, label, note string, args ...any) { rows = append(rows, secStatusRow{level, t(label), tr(lang, note, args...)}) }
+	add := func(level, label, note string, args ...any) {
+		rows = append(rows, secStatusRow{level, t(label), tr(lang, note, args...)})
+	}
 
 	if requestHTTPS(r) {
 		add("ok", "Verbindung über https", "Diese Seite wurde verschlüsselt geladen.")
@@ -154,7 +160,7 @@ func (h *Handler) securityRows(r *http.Request, c *secConfig, cspN int64) []secS
 	case "off":
 		add("bad", "Content-Security-Policy", "Aus. Auch der Schutz vor fremdem Einbetten fehlt (Clickjacking).")
 	default:
-		add("warn", "Content-Security-Policy", "Nur melden: Einbetten durch fremde Seiten ist schon gesperrt, die übrigen Grundregeln werden nur gezählt.")
+		add("warn", "Content-Security-Policy", "Nur melden: Es wird nichts gesperrt. Verstöße gegen die Grundregeln und fremdes Einbetten werden nur gezählt.")
 	}
 	if cspN > 0 {
 		add("info", "Meldungen der letzten 7 Tage", "Die Content-Security-Policy hat %d Verstöße gemeldet (Einzelheiten unten).", cspN)
@@ -164,9 +170,9 @@ func (h *Handler) securityRows(r *http.Request, c *secConfig, cspN int64) []secS
 	if c.HSTS && requestHTTPS(r) {
 		add("ok", "HSTS (Browser merkt sich https)", "Wird über https mitgeschickt (180 Tage).")
 	} else if !c.HSTS {
-		add("warn", "HSTS (Browser merkt sich https)", "Aus.")
+		add("info", "HSTS (Browser merkt sich https)", "Aus (Vorgabe). Erst einschalten, wenn alle Zugänge über https laufen.")
 	} else {
-		add("info", "HSTS (Browser merkt sich https)", "Wird erst über https mitgeschickt.")
+		add("info", "HSTS (Browser merkt sich https)", "Eingeschaltet; wird nur über https mitgeschickt.")
 	}
 	if c.HealthAll {
 		add("warn", "Adresse /health", "Version und Stand der Migrationen sind für jeden lesbar.")
@@ -252,12 +258,28 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 	}
 	vals := map[string]string{
 		keySecCSRF: on("csrf"), keySecCSP: csp, keySecHSTS: on("hsts"), keySecHealth: health, keySecBodyMB: body,
-		keySecFrame:  strings.Join(splitOrigins(strings.Join(frame, "\n")), "\n"),
-		keySecCORS:   strings.Join(splitOrigins(strings.Join(cors, "\n")), "\n"),
-		keySecHosts:  strings.Join(splitHosts(strings.Join(hosts, "\n")), "\n"),
-		keyBoardPick: on("board_pick_without_card"), keyBoardPub: on("board_public"), keyBoardOuter: on("board_public_outside"),
+		keySecFrame: strings.Join(splitOrigins(strings.Join(frame, "\n")), "\n"),
+		keySecCORS:  strings.Join(splitOrigins(strings.Join(cors, "\n")), "\n"),
+		keySecHosts: strings.Join(splitHosts(strings.Join(hosts, "\n")), "\n"),
+	}
+	// Leitstand-Schalter: „nicht festgelegt“ löscht den Eintrag, damit das bisherige Verhalten bleibt.
+	boardKeys := map[string]string{keyBoardPick: "board_pick_without_card", keyBoardPub: "board_public", keyBoardOuter: "board_public_outside"}
+	for k, form := range boardKeys {
+		if v := secTriState(r.FormValue(form)); v != "" {
+			vals[k] = v
+		}
 	}
 	old := h.secCfg()
+	for k := range boardKeys {
+		if _, set := vals[k]; !set {
+			if _, err := h.db.Exec(r.Context(), `DELETE FROM app_settings WHERE key = $1`, k); err != nil {
+				componentLog("sicherheit").Error().Err(err).Str("schluessel", k).Msg("sicherheitseinstellung löschen")
+				h.secForget()
+				back("error")
+				return
+			}
+		}
+	}
 	for k, v := range vals {
 		if err := h.setAppSetting(r.Context(), k, v); err != nil {
 			componentLog("sicherheit").Error().Err(err).Str("schluessel", k).Msg("sicherheitseinstellung speichern")
@@ -289,7 +311,7 @@ func (h *Handler) CSPReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, rep := range parseCSPReports(raw) {
-		h.cspStore(r, rep.Directive, rep.Blocked)
+		h.cspStore(rep.Directive, rep.Blocked)
 	}
 }
 
@@ -369,39 +391,93 @@ func cspBlocked(s string) string {
 	return host
 }
 
+// cspRateOK: je Absender (IPv6 je /64) höchstens secCSPPerMinute und alle zusammen secCSPGlobalPerMinute Meldungen
+// je Minute. Der Zähler liegt im Speicher; ein Überlauf der Zuordnung setzt nur ihn zurück, nie die Tabelle.
 func (h *Handler) cspRateOK(r *http.Request) bool {
 	o, _ := originAddr(r)
 	key := o.String()
+	if o.Is6() && !o.Is4In6() {
+		if p, err := o.Prefix(64); err == nil {
+			key = p.String()
+		}
+	}
 	s := &h.sec
 	s.cspMu.Lock()
 	defer s.cspMu.Unlock()
+	now := time.Now()
+	if now.Sub(s.cspGlobal.from) > time.Minute {
+		s.cspGlobal = cspRate{from: now}
+	}
+	s.cspGlobal.n++
+	if s.cspGlobal.n > secCSPGlobalPerMinute {
+		return false
+	}
 	if s.cspSeen == nil || len(s.cspSeen) > 2000 {
 		s.cspSeen = map[string]cspRate{}
 	}
 	e := s.cspSeen[key]
-	if time.Since(e.from) > time.Minute {
-		e = cspRate{from: time.Now()}
+	if now.Sub(e.from) > time.Minute {
+		e = cspRate{from: now}
 	}
 	e.n++
 	s.cspSeen[key] = e
 	return e.n <= secCSPPerMinute
 }
 
-func (h *Handler) cspStore(r *http.Request, directive, blocked string) {
-	ctx := r.Context()
-	// Neue Arten nur, solange der Tag unter der Grenze liegt; bekannte zählen immer weiter.
-	_, err := h.db.Exec(ctx, `
-		INSERT INTO security_csp_reports (day, directive, blocked, hits)
-		SELECT CURRENT_DATE, $1, $2, 1
-		 WHERE EXISTS (SELECT 1 FROM security_csp_reports WHERE day = CURRENT_DATE AND directive = $1 AND blocked = $2)
-		    OR (SELECT count(*) FROM security_csp_reports WHERE day = CURRENT_DATE) < $3
-		ON CONFLICT (day, directive, blocked) DO UPDATE SET hits = security_csp_reports.hits + 1`, directive, blocked, secCSPMaxKeys)
-	if err != nil {
-		componentLog("sicherheit").Debug().Err(err).Msg("csp-meldung speichern")
+// cspStore: nur im Speicher sammeln (kein Schreibzugriff je Anfrage); höchstens alle 60 s schreibt ein Hintergrundlauf
+// alles gebündelt (cspFlush).
+func (h *Handler) cspStore(directive, blocked string) {
+	s := &h.sec
+	s.cspMu.Lock()
+	if s.cspBuf == nil {
+		s.cspBuf = map[[2]string]int{}
+	}
+	k := [2]string{directive, blocked}
+	if _, known := s.cspBuf[k]; known || len(s.cspBuf) < secCSPMaxKeys {
+		s.cspBuf[k]++
+	}
+	due := !s.cspFlushing && time.Since(s.cspFlushAt) >= secCSPFlushEvery
+	if due {
+		s.cspFlushing = true
+	}
+	s.cspMu.Unlock()
+	if due {
+		go h.cspFlush()
+	}
+}
+
+// cspFlush schreibt die gesammelten Meldungen mit einer Anweisung und räumt dabei Tage über 30 Tage weg
+// (nie die ganze Tabelle). Neue Arten gibt es je Tag nur bis secCSPMaxKeys, bekannte zählen immer weiter.
+func (h *Handler) cspFlush() {
+	s := &h.sec
+	s.cspMu.Lock()
+	buf := s.cspBuf
+	s.cspBuf = nil
+	s.cspFlushAt = time.Now()
+	s.cspMu.Unlock()
+	defer func() {
+		s.cspMu.Lock()
+		s.cspFlushing = false
+		s.cspMu.Unlock()
+	}()
+	if h.db == nil || len(buf) == 0 {
 		return
 	}
-	// Alte Tage räumen (sparsam, nur gelegentlich).
-	if time.Now().Second() == 0 {
-		_, _ = h.db.Exec(ctx, `DELETE FROM security_csp_reports WHERE day < CURRENT_DATE - 30`)
+	ds, bs, ns := make([]string, 0, len(buf)), make([]string, 0, len(buf)), make([]int32, 0, len(buf))
+	for k, n := range buf {
+		ds, bs, ns = append(ds, k[0]), append(bs, k[1]), append(ns, int32(n))
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err := h.db.Exec(ctx, `
+		INSERT INTO security_csp_reports (day, directive, blocked, hits)
+		SELECT CURRENT_DATE, n.d, n.b, n.c FROM unnest($1::text[], $2::text[], $3::int[]) AS n(d, b, c)
+		 WHERE EXISTS (SELECT 1 FROM security_csp_reports r WHERE r.day = CURRENT_DATE AND r.directive = n.d AND r.blocked = n.b)
+		    OR (SELECT count(*) FROM security_csp_reports WHERE day = CURRENT_DATE) < $4
+		ON CONFLICT (day, directive, blocked) DO UPDATE SET hits = security_csp_reports.hits + EXCLUDED.hits`, ds, bs, ns, secCSPMaxKeys)
+	if err != nil {
+		componentLog("sicherheit").Debug().Err(err).Msg("csp-meldungen speichern")
+		return
+	}
+	_, _ = h.db.Exec(ctx, `DELETE FROM security_csp_reports WHERE day < CURRENT_DATE - 30`)
 }

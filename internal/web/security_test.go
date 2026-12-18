@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -126,16 +127,27 @@ func TestSecurityHeaders(t *testing.T) {
 	if hd.Get("Strict-Transport-Security") != "" {
 		t.Error("HSTS nur über https")
 	}
-	if !strings.Contains(hd.Get("Content-Security-Policy"), "frame-ancestors 'self'") {
-		t.Errorf("Einbetten muss gesperrt sein: %q", hd.Get("Content-Security-Policy"))
+	if hd.Get("Content-Security-Policy") != "" {
+		t.Errorf("im Modus „melden“ wird nichts erzwungen (auch kein frame-ancestors): %q", hd.Get("Content-Security-Policy"))
 	}
 	ro := hd.Get("Content-Security-Policy-Report-Only")
-	if !strings.Contains(ro, "report-uri /security/csp-report") || !strings.Contains(ro, "base-uri 'self'") || strings.Contains(ro, "script-src") {
+	if !strings.Contains(ro, "frame-ancestors 'self'") || !strings.Contains(ro, "report-uri /security/csp-report") || !strings.Contains(ro, "base-uri 'self'") || strings.Contains(ro, "script-src") {
 		t.Errorf("Report-Only: %q", ro)
 	}
 
-	// https über den eigenen Proxy
+	// HSTS ist nach Vorgabe aus (Terminals über http) und nur mit eigenem Schalter an
 	r := httptest.NewRequest("GET", "http://pdh.example.org/", nil)
+	r.RemoteAddr = "127.0.0.1:5000"
+	r.Header.Set("X-Forwarded-Proto", "https")
+	w = httptest.NewRecorder()
+	hnd.ServeHTTP(w, r)
+	if w.Header().Get("Strict-Transport-Security") != "" {
+		t.Error("HSTS ist nach Vorgabe aus")
+	}
+	h.sec.cfg = parseSecConfig(map[string]string{keySecHSTS: "on"})
+	h.sec.at = time.Now()
+	// https über den eigenen Proxy
+	r = httptest.NewRequest("GET", "http://pdh.example.org/", nil)
 	r.RemoteAddr = "127.0.0.1:5000"
 	r.Header.Set("X-Forwarded-Proto", "https")
 	w = httptest.NewRecorder()
@@ -191,7 +203,7 @@ func TestSecurityConfigModes(t *testing.T) {
 
 func TestParseSecConfigDefaults(t *testing.T) {
 	c := parseSecConfig(nil)
-	if !c.CSRF || c.CSP != "report" || !c.HSTS || c.HealthAll || c.BodyMB != 5 || c.BoardPick || c.BoardPublic || c.BoardOutside {
+	if !c.CSRF || c.CSP != "report" || c.HSTS || c.HealthAll || c.BodyMB != 5 || c.BoardPick != "" || c.BoardPublic != "" || c.BoardOutside != "" {
 		t.Errorf("Vorgaben: %+v", c)
 	}
 	c = parseSecConfig(map[string]string{keySecBodyMB: "abc", keySecCSP: "quatsch"})
@@ -401,6 +413,69 @@ func TestSecurityRoutePermission(t *testing.T) {
 	}
 }
 
+// W3: Meldungen werden nur im Speicher gesammelt; Begrenzung je /64 und insgesamt.
+func TestCSPCollectorLimits(t *testing.T) {
+	h := &Handler{}
+	req := func(addr string) *http.Request {
+		r := httptest.NewRequest("POST", secReportPath, nil)
+		r.RemoteAddr = addr
+		return r
+	}
+	// IPv6: alle Adressen eines /64 teilen sich die Grenze
+	ok := 0
+	for i := 0; i < 100; i++ {
+		if h.cspRateOK(req("[2001:db8:1:2::" + strconv.Itoa(i+1) + "]:5000")) {
+			ok++
+		}
+	}
+	if ok != secCSPPerMinute {
+		t.Errorf("je /64 %d erlaubt, erwartet %d", ok, secCSPPerMinute)
+	}
+	// insgesamt
+	h = &Handler{}
+	ok = 0
+	for i := 0; i < secCSPGlobalPerMinute+200; i++ {
+		if h.cspRateOK(req("[2001:db8:" + strconv.FormatInt(int64(i+1), 16) + "::1]:5000")) {
+			ok++
+		}
+	}
+	if ok != secCSPGlobalPerMinute {
+		t.Errorf("insgesamt %d erlaubt, erwartet %d", ok, secCSPGlobalPerMinute)
+	}
+	// Sammeln im Speicher: ohne Datenbank bleibt alles im Puffer, höchstens secCSPMaxKeys Arten
+	h = &Handler{}
+	h.sec.cspFlushAt = time.Now()
+	for i := 0; i < secCSPMaxKeys+50; i++ {
+		h.cspStore("img-src", "https://h"+strconv.Itoa(i)+".example")
+	}
+	if n := len(h.sec.cspBuf); n != secCSPMaxKeys {
+		t.Errorf("Puffer %d Arten, erwartet %d", n, secCSPMaxKeys)
+	}
+	h.cspStore("img-src", "https://h0.example")
+	if h.sec.cspBuf[[2]string{"img-src", "https://h0.example"}] != 2 {
+		t.Error("bekannte Art zählt weiter")
+	}
+}
 
+// W2: Leitstand-Schalter kennen „nicht festgelegt“.
+func TestBoardSwitchesTriState(t *testing.T) {
+	c := parseSecConfig(map[string]string{keyBoardPick: "on", keyBoardPub: "off", keyBoardOuter: "quatsch"})
+	if c.BoardPick != "on" || c.BoardPublic != "off" || c.BoardOutside != "" {
+		t.Errorf("%+v", c)
+	}
+}
 
-
+// K1: Eine Abfrage hält andere Anfragen nicht auf.
+func TestSecCfgDoesNotBlockWhileLoading(t *testing.T) {
+	h := &Handler{}
+	h.sec.cfg = defaultSecConfig()
+	h.sec.at = time.Now().Add(-time.Hour)
+	h.sec.loading = true
+	done := make(chan struct{})
+	go func() { _ = h.secCfg(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("secCfg wartet während einer laufenden Abfrage")
+	}
+}

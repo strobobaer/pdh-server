@@ -5251,5 +5251,12 @@
  "Die Content-Security-Policy hat %d Verstöße gemeldet (Einzelheiten unten).": "Content-Security-Policy пријави %d прекршувања (детали подолу).",
  "Kostenfaktor %d (Standard der Bibliothek).": "Фактор на цена %d (стандард на библиотеката).",
  "%d eingetragene Herkünfte dürfen die Schnittstellen aus dem Browser aufrufen (ohne Anmeldedaten).": "%d запишани потекла смеат да ги повикаат интерфејсите од прелистувачот (без податоци за најава).",
- "JSON- und Formularanfragen bis %d MB; Dateien und Fotos haben eigene Grenzen.": "JSON- и барања од формулар до %d MB; датотеките и фотографиите имаат свои граници."
+ "JSON- und Formularanfragen bis %d MB; Dateien und Fotos haben eigene Grenzen.": "JSON- и барања од формулар до %d MB; датотеките и фотографиите имаат свои граници.",
+ "Die Grundregeln betreffen fremde Basisadressen und fremdes Einbetten der Seiten (frame-ancestors). „Nur melden“ sperrt nichts und zählt nur Verstöße; erst „Durchsetzen“ sperrt. Prüfe vorher, ob die Nextcloud-App und die Infobildschirme noch eingebettet werden (Liste unten und Meldungen), und beachte, dass ein nginx-Eintrag aus scripts/harden-pdh-frame-embedding.sh zusätzlich gilt. Eine strenge Skript-Regel gibt es bewusst nicht.": "Основните правила се однесуваат на туѓи основни адреси и туѓо вградување на страниците (frame-ancestors). „Само пријавување“ ништо не блокира и само ги брои прекршувањата; дури „Спроведи“ блокира. Претходно провери дали апликацијата Nextcloud и информативните екрани сè уште се вградуваат (листата подолу и пријавите) и имај предвид дека запис од nginx од scripts/harden-pdh-frame-embedding.sh важи дополнително. Строго правило за скрипти намерно нема.",
+ "Diese drei Schalter gelten für den Leitstand ohne Anmeldung. Sie werden hier gespeichert und vom Leitstand ausgewertet, sobald das Update mit Sicherheitspaket 2 eingespielt ist. „Nicht festgelegt“ lässt das bisherige Verhalten unverändert.": "Овие три прекинувачи важат за диспечерскиот центар без најава. Се зачувуваат тука и диспечерскиот центар ги проценува штом се инсталира ажурирањето со безбедносниот пакет 2. „Не е поставено“ го оставува претходното однесување непроменето.",
+ "Ein": "Вклучено",
+ "Nicht festgelegt (wie bisher)": "Не е поставено (како досега)",
+ "Nur melden: Es wird nichts gesperrt. Verstöße gegen die Grundregeln und fremdes Einbetten werden nur gezählt.": "Само пријавување: ништо не се блокира. Прекршувањата на основните правила и туѓото вградување само се бројат.",
+ "Aus (Vorgabe). Erst einschalten, wenn alle Zugänge über https laufen.": "Исклучено (стандардно). Вклучи само кога сите пристапи одат преку https.",
+ "Eingeschaltet; wird nur über https mitgeschickt.": "Вклучено; се праќа само преку https."
 }
