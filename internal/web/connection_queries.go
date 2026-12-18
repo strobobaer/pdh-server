@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
@@ -474,8 +473,11 @@ func runWebQuery(ctx context.Context, kind string, config, spec map[string]strin
 		return queryResult{}, err
 	}
 	req.Host = req.URL.Host
+	if _, err := checkOutboundURL(target, importOutboundPolicy()); err != nil {
+		return queryResult{}, fmt.Errorf("ungültige URL: %w", err)
+	}
 	req = req.WithContext(ctx)
-	resp, err := (&http.Client{Timeout: webFetchTimeout}).Do(req)
+	resp, err := importClient().Do(req)
 	if err != nil {
 		return queryResult{}, fmt.Errorf("Anfrage fehlgeschlagen: %w", err)
 	}

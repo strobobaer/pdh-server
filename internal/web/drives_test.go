@@ -75,15 +75,16 @@ func TestResolveDataPathStaysInside(t *testing.T) {
 	root := t.TempDir()
 	currentDriveRoles.Store(&driveRoles{Data: root})
 	defer currentDriveRoles.Store(&driveRoles{})
-	if got := resolveDataPath("exporte/x.xlsx"); got != filepath.Join(root, "exporte", "x.xlsx") {
-		t.Errorf("relativ: %q", got)
-	}
-	if got := resolveDataPath("../../etc/passwd"); got != "../../etc/passwd" {
-		t.Errorf("Ausbruch nicht verhindert: %q", got)
-	}
-	if got := resolveDataPath("/abs/pfad.csv"); got != "/abs/pfad.csv" {
-		t.Errorf("absolut veraendert: %q", got)
-	}
+		if got, err := resolveDataPathErr("exporte/x.xlsx"); err != nil || got != filepath.Join(root, "exporte", "x.xlsx") {
+			t.Errorf("relativ: %q %v", got, err)
+		}
+		// ".." darf den Datenspeicher nie verlassen
+		if got, err := resolveDataPathErr("../../etc/passwd"); err != nil || !pathInside(root, got) {
+			t.Errorf("Ausbruch nicht verhindert: %q %v", got, err)
+		}
+		if got, err := resolveDataPathErr("/abs/pfad.csv"); err != nil || got != "/abs/pfad.csv" {
+			t.Errorf("absolut veraendert: %q %v", got, err)
+		}
 	if driveBackupDir() != filepath.Join(root, "PDH-Sicherungen") {
 		t.Errorf("Sicherung: %q", driveBackupDir())
 	}

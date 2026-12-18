@@ -86,7 +86,13 @@ func firstNonEmpty(values ...string) string {
 }
 
 func openSqliteDB(path string) (*sql.DB, error) {
-	path = resolveDataPath(path) // relative Pfade: globaler Datenspeicher (drives.go)
+	path, perr := resolveDataPathErr(path) // relative Pfade: globaler Datenspeicher (path_guard.go)
+	if perr != nil {
+		return nil, perr
+	}
+	if strings.ContainsAny(path, "?#") { // keine Zusatzoptionen der SQLite-Adresse einschleusen
+		return nil, fmt.Errorf("Dateipfad enthält unzulässige Zeichen (? oder #)")
+	}
 	if path == "" {
 		return nil, fmt.Errorf("kein Dateipfad konfiguriert")
 	}
@@ -106,7 +112,13 @@ func openSqliteDB(path string) (*sql.DB, error) {
 // fuer Import-Vorschau/Browsing), das bewusst read-only oeffnet und eine
 // noch nicht existierende Datei daher nicht anlegen wuerde.
 func openSqliteDBWritable(path string) (*sql.DB, error) {
-	path = resolveDataPath(path) // relative Pfade: globaler Datenspeicher (drives.go)
+	path, perr := resolveDataPathErr(path) // relative Pfade: globaler Datenspeicher (path_guard.go)
+	if perr != nil {
+		return nil, perr
+	}
+	if strings.ContainsAny(path, "?#") { // keine Zusatzoptionen der SQLite-Adresse einschleusen
+		return nil, fmt.Errorf("Dateipfad enthält unzulässige Zeichen (? oder #)")
+	}
 	if path == "" {
 		return nil, fmt.Errorf("kein Dateipfad konfiguriert")
 	}

@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.267] – 2026-12-18
+
+### Sicherheit
+- Ausgehende Aufrufe mit frei wählbarem Ziel (Web-Push, Web- und REST-Importe, Bild- und Dokumentensuche) laufen über eine gemeinsame Schutzregel: Der Name wird vor dem Verbinden aufgelöst, es wird nur an die geprüfte Adresse verbunden, und der PDH-Server selbst, Adressen wie 169.254.169.254 (Cloud-Daten), Multicast und Zahlenschreibweisen wie 0x7f.1 oder 2130706433 sind gesperrt. Weiterleitungen werden neu geprüft.
+- Web-Push-Adressen müssen öffentliche Namen sein; schon gespeicherte Abonnements mit unzulässiger Adresse werden entfernt.
+- Web- und REST-Importe dürfen weiter Rechner im Firmennetz abfragen, folgen Weiterleitungen aber nur auf denselben Rechner (Zugangsdaten bleiben beim Ziel). Mit PDH_IMPORT_ALLOW_PRIVATE=0 in der Einstellungsdatei wird auch das Firmennetz gesperrt.
+- Import- und Export-Dateien: Relative Pfade und .. verlassen den Datenspeicher nicht mehr (früher galt .. ab dem Programmordner), Systemordner und der PDH-Ordner sind gesperrt, SQLite-Pfade mit ? oder # werden abgewiesen. Der Laufwerksbrowser, die Dokumentenablage und die Nextcloud-Ordner folgen keinen Verknüpfungen mehr aus ihrem Bereich heraus; Dateinamen . und .. werden ersetzt.
+- Hochgeladene Sicherungen: nur ZIP-Archive, höchstens 20 GB und nur wenn der Platz reicht; beim Wiederherstellen sind entpackt höchstens 200 GB erlaubt, Verknüpfungen und Geräte im Archiv werden ausgelassen und jede Datei bleibt in ihrer angekündigten Größe.
+- Anhänge: Bezugsart und Kennung dürfen nur Buchstaben, Ziffern, _ und - enthalten.
+
 ## [0.82.266] – 2026-12-18
 
 ### Behoben

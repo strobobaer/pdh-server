@@ -2,6 +2,7 @@ package web
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -835,15 +836,46 @@ func ensurePdhSystemUser(ctx context.Context, tx pgx.Tx) error {
 	}
 	return err
 }
+
+// backupUploadLimit: größte erlaubte hochgeladene Sicherung (Vorgabe 20 GB, PDH_BACKUP_UPLOAD_MAX_GB).
+func backupUploadLimit() int64 {
+	return backupGBEnv("PDH_BACKUP_UPLOAD_MAX_GB", 20)
+}
+
+// backupUnpackLimit: größte erlaubte Gesamtgröße der entpackten Dateien (Vorgabe 200 GB,
+// PDH_BACKUP_UNPACK_MAX_GB) – schützt vor Archiven, die beim Entpacken die Platte füllen.
+func backupUnpackLimit() int64 {
+	return backupGBEnv("PDH_BACKUP_UNPACK_MAX_GB", 200)
+}
+
+func backupGBEnv(key string, def int64) int64 {
+	if v, err := strconv.ParseInt(strings.TrimSpace(os.Getenv(key)), 10, 64); err == nil && v > 0 && v < 1<<20 {
+		def = v
+	}
+	return def << 30
+}
+
 func restoreFiles(zr *zip.Reader, prefix, dir string) (int, error) {
 	n := 0
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return 0, err
 	}
+	var declared uint64
+	for _, f := range zr.File {
+		if strings.HasPrefix(f.Name, prefix) {
+			declared += f.UncompressedSize64
+		}
+	}
+	if declared > uint64(backupUnpackLimit()) {
+		return 0, fmt.Errorf("die Sicherung ist entpackt zu groß (über %d GB)", backupUnpackLimit()>>30)
+	}
 	for _, f := range zr.File {
 		if !strings.HasPrefix(f.Name, prefix) || strings.HasSuffix(f.Name, "/") {
 			continue
+		}
+		if f.Mode()&os.ModeSymlink != 0 || f.Mode()&os.ModeDevice != 0 || f.Mode()&os.ModeNamedPipe != 0 {
+			continue // nur gewöhnliche Dateien, nie Verknüpfungen oder Geräte
 		}
 		if path.Base(f.Name) == ha.MirrorIDName {
 			// R63: auch aus älteren Sicherungen nie zurück – auf einem neuen Datenträger muss die
@@ -867,8 +899,12 @@ func restoreFiles(zr *zip.Reader, prefix, dir string) (int, error) {
 			rc.Close()
 			return n, err
 		}
-		_, err = io.Copy(out, rc)
+		var cn int64
+		cn, err = io.Copy(out, io.LimitReader(rc, int64(f.UncompressedSize64)+1)) // nie mehr als angekündigt
 		rc.Close()
+		if err == nil && uint64(cn) > f.UncompressedSize64 {
+			err = fmt.Errorf("unzulässige Größe in der Sicherung: %s", f.Name)
+		}
 		if cerr := out.Close(); err == nil {
 			err = cerr
 		}
@@ -1276,6 +1312,16 @@ func (h *Handler) BackupUploadWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noTransferDeadline(w)
+	limit := backupUploadLimit()
+	if _, free := diskUsage(backupDir()); free > 0 && r.ContentLength > 0 && uint64(r.ContentLength) > free {
+		backupRedirect(w, r, "backups", "", errors.New("Im Sicherungsordner ist nicht genug Platz frei für diese Datei."))
+		return
+	}
+	if r.ContentLength > limit {
+		backupRedirect(w, r, "backups", "", fmt.Errorf("Die Datei ist zu groß – höchstens %d GB (Einstellung PDH_BACKUP_UPLOAD_MAX_GB).", limit>>30))
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	err := func() error {
 		mr, err := r.MultipartReader()
 		if err != nil {
@@ -1292,6 +1338,12 @@ func (h *Handler) BackupUploadWeb(w http.ResponseWriter, r *http.Request) {
 			if part.FormName() != "file" {
 				continue
 			}
+			// Nur ZIP-Archive: die ersten Bytes müssen eine ZIP-Kopfkennung sein (kein Inhalt anderer Art auf die Platte).
+			head := make([]byte, 4)
+			if _, err := io.ReadFull(part, head); err != nil || !(string(head) == "PK\x03\x04" || string(head) == "PK\x05\x06") {
+				return errors.New("die Datei ist kein gültiges ZIP-Archiv")
+			}
+			src := io.MultiReader(bytes.NewReader(head), part)
 			if err := os.MkdirAll(backupDir(), 0o750); err != nil {
 				return err
 			}
@@ -1301,7 +1353,7 @@ func (h *Handler) BackupUploadWeb(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			size, err := io.Copy(out, part)
+			size, err := io.Copy(out, src)
 			if cerr := out.Close(); err == nil {
 				err = cerr
 			}
