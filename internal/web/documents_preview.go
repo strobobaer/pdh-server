@@ -26,6 +26,10 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), why), http.StatusForbidden)
 		return
 	}
+	if doc.Kind == string(document.KindSlide) {
+		http.Error(w, tr(h.requestLang(r), "Folien haben keine PDF-Vorschau; sie laufen auf dem Bildschirm."), http.StatusNotFound)
+		return
+	}
 	if document.IsLabel(document.Kind(doc.Kind)) {
 		// Die Vorschau zeichnet Protokolle; Etiketten zeigt der Etiketten-Designer.
 		http.Redirect(w, r, "/labels/designer/"+doc.ID, http.StatusSeeOther)

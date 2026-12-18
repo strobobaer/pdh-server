@@ -40,6 +40,36 @@ func catalogOf(fields map[string]string, tables map[string][]string) Catalog {
 	return c
 }
 
+// slideCatalog: Folien kennen nur Angaben, die keine Daten des PDH preisgeben (Firmenzeile, Datum, Titel).
+// Daten zeigt allein ein Live-Objekt – und das prüft bei jedem Anzeigen die Rechte des Betrachters.
+func slideCatalog() Catalog {
+	return Catalog{
+		Fields: map[string]string{"company_line": "Firma", "today": "Heutiges Datum", "date": "Datum", "title": "Titel", "doc_name": "Dokumentname"},
+		Tables: map[string][]string{},
+		Images: map[string]string{"logo": "Firmenlogo"},
+		Photos: map[string]string{},
+	}
+}
+
+// slideElements: Objekttypen einer frei gestalteten Folie (und des Live-Objekts). Bilder fehlen bewusst: der Player zeichnet sie noch nicht.
+var slideElements = []string{protocol.ElText, protocol.ElField, protocol.ElLine, protocol.ElBox, protocol.ElDate, protocol.ElLive}
+
+// LiveKinds: die Arten, die ein Live-Objekt einer Folie haben kann (Folienarten des Infobildschirms).
+var LiveKinds = []string{"image", "text", "vorgaenge", "stats_faults", "stats_tickets", "stats_setup", "stats_downtime", "grafana", "website",
+	"plan_shifts", "plan_absences", "plan_duties", "plan_maint", "tasks", "projects_year"}
+
+// IsLiveSlide: besteht die Definition aus einem Live-Objekt, das die ganze Folie füllt? Liefert es.
+func (d Definition) IsLiveSlide() (*protocol.Live, bool) {
+	if len(d.Pages) != 1 || len(d.Pages[0].Body) != 1 {
+		return nil, false
+	}
+	e := d.Pages[0].Body[0]
+	if e.Type != protocol.ElLive || e.Live == nil {
+		return nil, false
+	}
+	return e.Live, true
+}
+
 func maintenanceCatalog() Catalog {
 	return catalogOf(map[string]string{
 		"infra": "Anlage", "plan": "Wartungsplan", "type": "Art", "due": "Fällig am", "completed": "Ausgeführt am",
@@ -114,6 +144,9 @@ func Validate(k Kind, d Definition) []Problem {
 			add("doc_header.fields", "Unbekanntes Kopffeld „%s“.", f)
 		}
 	}
+	if k == KindSlide {
+		slideLiveChecks(d, add)
+	}
 	if len(d.Masters) == 0 {
 		add("masters", "Es fehlt ein Master (Kopf und Fuß).")
 	}
@@ -155,12 +188,53 @@ func Validate(k Kind, d Definition) []Problem {
 	return out
 }
 
+// slideLiveChecks: ein Live-Objekt füllt die ganze Folie und steht allein; sonst gibt es keines.
+func slideLiveChecks(d Definition, add func(string, string, ...any)) {
+	live := 0
+	for _, pg := range d.Pages {
+		for _, e := range pg.Body {
+			if e.Type == protocol.ElLive {
+				live++
+			}
+		}
+	}
+	for _, m := range d.Masters {
+		for _, e := range append(append([]protocol.Element(nil), m.Header...), m.Footer...) {
+			if e.Type == protocol.ElLive {
+				add("masters", "Ein Live-Objekt gehört in den Inhalt der Folie, nicht in Kopf oder Fuß.")
+			}
+		}
+	}
+	if live == 0 {
+		return
+	}
+	l, ok := d.IsLiveSlide()
+	if !ok {
+		add("pages", "Ein Live-Objekt füllt die ganze Folie aus und steht allein auf einer Seite.")
+		return
+	}
+	if !slices.Contains(LiveKinds, l.Kind) {
+		add("pages[0].body[0].live.kind", "Diese Art von Live-Objekt gibt es nicht.")
+	}
+	e := d.Pages[0].Body[0]
+	if e.X != 0 || e.Y != 0 || e.W != d.Format.W || e.H != d.Format.H {
+		add("pages[0].body[0]", "Das Live-Objekt füllt die ganze Folie aus.")
+	}
+}
+
 func checkElements(info KindInfo, f Format, margin float64, els []protocol.Element, path string, add func(string, string, ...any)) {
 	cat := info.Catalog
 	contentW := f.W - 2*margin
+	allowed := allowedElements
+	if len(info.Elements) > 0 {
+		allowed = info.Elements
+	}
 	for i, e := range els {
 		p := fmt.Sprintf("%s[%d]", path, i)
-		if !slices.Contains(allowedElements, e.Type) && !(info.Size != nil && e.Type == protocol.ElQR) {
+		if e.Live != nil && e.Type != protocol.ElLive {
+			add(p+".live", "Nur ein Live-Objekt trägt Einstellungen einer Live-Art.")
+		}
+		if !slices.Contains(allowed, e.Type) && !(info.Size != nil && e.Type == protocol.ElQR) {
 			add(p+".type", "Der Objekttyp „%s“ ist nicht erlaubt.", e.Type)
 			continue
 		}
@@ -218,3 +292,19 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 
 // AllowedElements: die Elementarten, die ein Dokument enthalten darf (Auswahl im Editor).
 func AllowedElements() []string { return append([]string(nil), allowedElements...) }
+
+// ElementsFor: die Elementarten einer Dokumentart für den Editor. „live“ erscheint nie: Live-Objekte
+// entstehen nur mit der Folienart des Infobildschirms.
+func ElementsFor(k Kind) []string {
+	info, ok := Info(k)
+	if !ok || len(info.Elements) == 0 {
+		return AllowedElements()
+	}
+	var out []string
+	for _, t := range info.Elements {
+		if t != protocol.ElLive {
+			out = append(out, t)
+		}
+	}
+	return out
+}

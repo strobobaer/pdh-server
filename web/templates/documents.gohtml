@@ -15,7 +15,7 @@
   <label class="lb-f"><span>{{t "Art"}}</span>
     <select name="art" class="form-input">
       <option value="">{{t "Alle"}}</option>
-      {{$k := .Kind}}{{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $k}} selected{{end}}>{{.Label}}</option>{{end}}
+      {{$k := .Kind}}{{range .KindsFilter}}<option value="{{.Key}}"{{if eq .Key $k}} selected{{end}}>{{.Label}}</option>{{end}}
     </select></label>
   <label class="lb-f"><span>{{t "Geltungsbereich"}}</span>
     <select name="bereich" class="form-input">

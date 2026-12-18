@@ -10,6 +10,25 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.271] – 2026-12-18
+
+### Neu
+- **Folien des Infobildschirms sind Dokumente:** Jede Folie hat jetzt ein Dokument der Art „Folie“ (16:9) mit Nummer und Revisionen. Bestehende Folien wurden übernommen und sehen genauso aus wie vorher: Eine Folie mit Vorgängen, Statistik, Planung, Aufgaben, Projekten, Bild, Text, Grafana oder Website ist ein Dokument mit einem Live-Objekt über die ganze Fläche. Die Daten liest das PDH wie bisher bei jedem Anzeigen neu, mit den Rechten und der Abteilung des Bildschirms oder Schoners.
+- Neu: **„Eigene Folie gestalten“** im Infobildschirm. Die Folie wird im Dokumenten-Designer gestaltet (Text, Linien, Rahmen, Firmenzeile, Datum) und nach der Freigabe auf den Bildschirmen gezeigt.
+- Neu: **Anzeigezeiten je Folie** (Wochentage, Uhrzeit von/bis, Gültig ab/bis). Hat eine Folie Anzeigezeiten, erscheint sie nur, solange eine davon gilt.
+- Neu: In den Einstellungen der Formulare gibt es den Schalter „Folien des Infobildschirms aus den alten Einstellungen zeigen (Rückfall)“.
+
+### Geändert
+- Folien im Infobildschirm anlegen, ändern, verschieben und löschen verlangt jetzt das neue Recht „Folien des Infobildschirms gestalten“ (Kategorie Formulare), das das frühere „Infobildschirm bearbeiten“ 1:1 ablöst. Rollen und Einzelrechte wurden mit gleicher Erlaubnis und gleichen Verboten übernommen; andere Rechte (auch „Formulare erstellen“) bleiben unberührt. Das Recht gilt jetzt nur noch in allen Abteilungen: Wer „Infobildschirm bearbeiten“ nur in einer Abteilung hatte, verliert den Zugang (selten – die Migration vergab das Recht nur an Administratoren und Manager ohne Abteilung). Das alte Recht bleibt als Zeile stehen, wird aber nicht mehr geprüft, angezeigt oder vergeben.
+- Das Löschen einer Folie löscht auch ihr Dokument.
+- Eine neue eigene Folie erscheint erst auf den Bildschirmen, wenn sie gestaltet und freigegeben wurde (vorher wäre eine leere Folie gelaufen). Anzeigezeiten mit gleichem Von und Bis werden abgelehnt; ein Fenster über Mitternacht gehört zum Wochentag und Datum seines Beginns (Ortszeit des Servers). Bilder fehlen in eigenen Folien vorerst, weil der Player sie noch nicht zeichnet. Jede Folie verbraucht eine Nummer aus dem Nummernkreis der Formulare.
+
+### Sicherheit
+- Das Recht für die Folien wurde nicht auf „Formulare erstellen“ abgebildet, sondern durch ein eigenes Recht ersetzt: Wer Folien gestalten durfte, bekommt dadurch nicht das Recht, Protokolle und Firmendokumente zu bearbeiten; wem es verboten war, bleibt es. Das neue Recht gilt nur noch in allen Abteilungen: Wer das alte Recht nur in einer Abteilung hatte, verliert den Zugang zu den Folien (selten). Der Formular-Administrator hat dieses Recht nicht automatisch: Es wird ausdrücklich vergeben. Eigene Folien gestalten, einreichen und freigeben verlangt dieses Recht, „Formulare erstellen“ und „Formulare freigeben“ genügen dafür nicht, und die Einstellungen der Folien-Dokumente sehen nur Personen mit diesem Recht.
+- Gibt jemand die Revision einer Folie frei, der die Freigabe für den Bildschirmschoner nicht hat, wird deren Freigabe für den Schoner zurückgenommen (mit Eintrag im Verlauf der Folie), wie beim Speichern im Infobildschirm.
+- Folien-Dokumente lassen sich nicht ableiten, nicht in der Formularverwaltung anlegen oder löschen. Die Sperre gegen das Löschen freigegebener Dokumente gilt weiter für alle anderen Dokumente; Folien (und Etikettenvorlagen) sind davon ausgenommen.
+- Ein verändertes Dokument kann die Art einer Folie nicht ändern; der Bildschirmschoner zeigt weiterhin nur freigegebene Folien und nie Daten ohne Abteilungsgrenze (Grafana nie).
+
 ## [0.82.270] – 2026-12-18
 
 ### Neu

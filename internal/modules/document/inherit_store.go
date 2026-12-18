@@ -146,6 +146,9 @@ func (s Store) Derive(ctx context.Context, tx pgx.Tx, baseID string, d *Document
 	if scope != ScopeCompany || cur == nil {
 		return ErrNotBase
 	}
+	if Kind(kind) == KindSlide {
+		return ErrSlideNoDerive // Folien des Infobildschirms gehören der Firma und werden nicht abgeleitet
+	}
 	var raw []byte
 	if err := tx.QueryRow(ctx, `SELECT definition FROM document_revisions WHERE id = $1::uuid`, *cur).Scan(&raw); err != nil {
 		return err

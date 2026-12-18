@@ -37,6 +37,7 @@ type docListData struct {
 	BaseData
 	Rows                     []docRow
 	Kinds                    []docKindOpt
+	KindsFilter              []docKindOpt // Filter: auch die Art Folie
 	CreateKinds              []docKindOpt // ohne Etikettenarten: die entstehen nur im Etiketten-Designer
 	Kind, Scope, State, Q    string
 	Msg, Err                 string
@@ -93,6 +94,8 @@ type docSettingsData struct {
 	BaseData
 	Pattern, Example, Msg, Err string
 	Fallback, FallbackLabels   bool
+	FallbackSlides             bool
+	CanSlides                  bool
 }
 
 func docStateLabel(s string) (label, class string) {
@@ -180,13 +183,15 @@ func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	f := document.Filter{Kind: d.Kind, Scope: d.Scope, State: d.State, Limit: 500}
+	d.KindsFilter = append(append([]docKindOpt(nil), d.Kinds...), docKindOpt{Key: string(document.KindSlide), Label: tr(d.Lang, "Folie")})
+	slidesOK := h.formsAll(r, permFormsSlides) && d.Kind == string(document.KindSlide)
+	f := document.Filter{Kind: d.Kind, Scope: d.Scope, State: d.State, Limit: 500, NoSlides: !slidesOK}
 	list, err := h.docStore().List(r.Context(), h.db, f)
 	if err != nil {
 		d.Err = h.docMsg(r, err)
 	}
 	for _, doc := range list {
-		if !h.formsHas(r, permFormsView, doc) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), strings.ToLower(d.Q))) {
+		if (doc.Kind != string(document.KindSlide) && !h.formsHas(r, permFormsView, doc)) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), strings.ToLower(d.Q))) {
 			continue
 		}
 		state := document.StateReleased
@@ -225,6 +230,10 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 	kind := document.Kind(r.FormValue("art"))
 	scope := r.FormValue("bereich")
 	dept := r.FormValue("abteilung")
+	if kind == document.KindSlide {
+		http.Error(w, tr(h.requestLang(r), "Folien legst du im Infobildschirm an."), http.StatusBadRequest)
+		return
+	}
 	info, ok := document.Info(kind)
 	if ok && document.IsLabel(kind) {
 		http.Error(w, tr(h.requestLang(r), msgLabelDesigner), http.StatusBadRequest)
@@ -271,6 +280,13 @@ func (h *Handler) docLoad(r *http.Request) (*document.Document, error) {
 	doc, err := h.docStore().Get(r.Context(), h.db, id)
 	if err != nil {
 		return nil, err
+	}
+	if doc.Kind == string(document.KindSlide) {
+		// Folien-Dokumente: nur mit dem Recht „Folien gestalten“ (docCan), nicht mit forms.view
+		if ok, _ := h.docCan(r, doc, dactView); !ok {
+			return nil, document.ErrNotFound
+		}
+		return doc, nil
 	}
 	if !h.formsHas(r, permFormsView, doc) {
 		return nil, document.ErrNotFound
@@ -417,6 +433,12 @@ func (h *Handler) DocumentNewRevision(w http.ResponseWriter, r *http.Request) {
 		h.documentDetail(w, r, doc, tr(h.requestLang(r), string(err.(protoRefusal))))
 		return
 	}
+	if doc.Current != nil {
+		if _, live := doc.Current.Def.IsLiveSlide(); live && doc.Kind == string(document.KindSlide) {
+			h.documentDetail(w, r, doc, tr(h.requestLang(r), "Die Einstellungen dieser Folie änderst du im Infobildschirm."))
+			return
+		}
+	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
 		h.documentDetail(w, r, doc, h.docMsg(r, err))
@@ -467,6 +489,7 @@ func (h *Handler) DocumentReturn(w http.ResponseWriter, r *http.Request) {
 
 // DocumentRelease: POST /documents/{id}/revisions/{rev}/release
 func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
+	revokedSlide := ""
 	h.revisionAction(w, r, "released", func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error {
 		selfRelease := false
 		err := h.docStore().ReleaseChecked(r.Context(), tx, rev.ID, docActor(r), r.PostFormValue("fp"), time.Now(), func(locked *document.Revision) (bool, error) {
@@ -486,10 +509,35 @@ func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
 		if selfRelease {
 			h.notifyFormsAdmins(r.Context(), doc.Number+" Revision "+strconv.Itoa(rev.Rev), userFullName(r))
 		}
+		// Folie: Wer die Freigabe für den Bildschirmschoner nicht hat, behält sie bei einer geänderten Folie nicht
+		// (wie beim Speichern im Infobildschirm); die Änderung steht im Verlauf der Folie.
+		// Der Stand der Folie (updated_at) ändert sich bei jeder Freigabe: ein „Freigeben“ mit dem alten Stand wird abgelehnt.
+		if doc.Kind == string(document.KindSlide) {
+			var sid string
+			var revoked bool
+			err := tx.QueryRow(r.Context(), `
+				UPDATE terminal_slides t SET screensaver_release = t.screensaver_release AND $2::boolean, updated_at = NOW()
+				FROM (SELECT id, screensaver_release AS was FROM terminal_slides WHERE document_id = $1::uuid FOR UPDATE) prev
+				WHERE t.id = prev.id
+				RETURNING t.id::text, prev.was AND NOT $2::boolean`, doc.ID, h.mayReleaseSaver(r)).Scan(&sid, &revoked)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if revoked {
+				revokedSlide = sid
+			}
+		}
 		return nil
 	}, func(doc *document.Document, rev *document.Revision) {
+		if revokedSlide != "" {
+			h.addHistory(r.Context(), "terminal_slide", revokedSlide, "update", "screensaver_release", slideReleaseText(true), slideReleaseText(false),
+				"Freigabe zurückgenommen: geändert ohne das Recht zur Freigabe", getUser(r).ID)
+		}
 		if doc.Scope == document.ScopeCompany {
 			h.notifyBaseChanged(r.Context(), doc, rev.Rev)
+		}
+		if doc.Kind == string(document.KindSlide) {
+			h.notifySlideTerminals() // eine frei gestaltete Folie ist freigegeben: Bildschirme neu laden
 		}
 	})
 }
@@ -559,6 +607,10 @@ func (h *Handler) DocumentDelete(w http.ResponseWriter, r *http.Request) {
 		h.documentDetail(w, r, doc, tr(h.requestLang(r), string(err.(protoRefusal))))
 		return
 	}
+	if doc.Kind == string(document.KindSlide) {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), "Eine Folie löschst du im Infobildschirm."))
+		return
+	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
 		h.documentDetail(w, r, doc, h.docMsg(r, err))
@@ -601,6 +653,18 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallback, fb); err != nil {
 			d.Err = h.docMsg(r, err)
 		}
+		if h.formsAll(r, permFormsSlides) {
+			fs := "0"
+			if r.FormValue("rueckfall_folien") == "1" {
+				fs = "1"
+			}
+			if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallbackSlides, fs); err != nil {
+				d.Err = h.docMsg(r, err)
+			} else {
+				h.notifySlideTerminals()
+			}
+		}
 		fbl := "0"
 		if r.FormValue("rueckfall_etiketten") == "1" {
 			fbl = "1"
@@ -611,6 +675,8 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
+	d.CanSlides = h.formsAll(r, permFormsSlides)
+	d.FallbackSlides = h.appSetting(r.Context(), settingFormsFallbackSlides, "0") == "1"
 	d.FallbackLabels = h.appSetting(r.Context(), settingLabelsFallback, "0") == "1"
 	d.Pattern = document.NumberPattern(r.Context(), h.db)
 	d.Example, _ = document.FormatNumber(d.Pattern, 1)
@@ -625,6 +691,9 @@ func (h *Handler) StartDocuments(ctx context.Context) {
 		componentLog("formulare").Error().Err(err).Msg("mitgelieferte dokumente anlegen")
 	} else if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("iso-entwurf anlegen")
+	}
+	if err := h.EnsureSlideDocuments(ctx); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("folien-dokumente anlegen")
 	}
 	if err := h.EnsureLabelDocuments(ctx); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("etikettenvorlagen übernehmen")
