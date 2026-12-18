@@ -53,15 +53,16 @@ git_owner() {
 # Vor jeder Aenderung: Der Besitzer muss den Ordner, bin/ und die .env selbst schreiben koennen (aeltere Skripte haben bin/
 # als root angelegt). Sonst "nichts geaendert" und Abbruch - nicht erst nach dem Schreiben der ersten Dateien.
 preflight_fail=""
+preflight_path=""
 if ! as_checkout_owner test -w "$repo_dir"; then
-    preflight_fail="$repo_dir"
+    preflight_fail="$repo_dir"; preflight_path="$repo_dir"
 elif [[ -e "$repo_dir/bin" || -L "$repo_dir/bin" ]] && { [[ -L "$repo_dir/bin" ]] || ! as_checkout_owner test -d "$repo_dir/bin" || ! as_checkout_owner test -w "$repo_dir/bin"; }; then
-    preflight_fail="$repo_dir/bin"
+    preflight_fail="$repo_dir/bin"; preflight_path="$repo_dir/bin"
 elif ! as_checkout_owner test -w "$env_file"; then
-    preflight_fail="$env_file"
+    preflight_fail="$env_file"; preflight_path="$env_file"
 fi
 if [[ -n "$preflight_fail" ]]; then
-    echo "Nichts geaendert: $preflight_fail ist fuer den Besitzer des PDH-Ordners nicht beschreibbar (aeltere Skripte haben es als root angelegt). Einmalig: sudo chown -R $repo_uid:$repo_gid \"$repo_dir/bin\" \"$env_file\" - danach dieses Skript wiederholen." >&2
+    echo "Abbruch, nichts geaendert: $preflight_fail ist fuer den Besitzer des PDH-Ordners nicht beschreibbar (aeltere Skripte haben es als root angelegt). Einmalig: sudo chown -R $repo_uid:$repo_gid \"$preflight_path\" - danach dieses Skript wiederholen." >&2
     exit 1
 fi
 
@@ -79,7 +80,6 @@ if (( ${#missing_packages[@]} > 0 )); then
     apt-get install -y "${missing_packages[@]}"
 fi
 
-# Wert eines Schluessels aus einer Datei (der letzte Eintrag gilt), mit "export " und Anfuehrungszeichen bereinigt.
 # Eine Zeile unveraendert (nur ein fuehrendes "export " entfernt, Anfuehrungszeichen bleiben - systemd liest sie selbst).
 env_line() {
     local file="$1" key="$2" line
@@ -90,6 +90,7 @@ env_line() {
     printf '%s' "$line"
 }
 
+# Wert eines Schluessels aus einer Datei (der letzte Eintrag gilt), mit "export " und Anfuehrungszeichen bereinigt.
 env_value() {
     local file="$1" key="$2" line
     line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}=" "$file" 2>/dev/null | tail -n 1 || true)"

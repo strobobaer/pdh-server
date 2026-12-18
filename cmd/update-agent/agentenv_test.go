@@ -82,7 +82,7 @@ func TestInstallScriptsRootHardening(t *testing.T) {
 	for _, want := range []string{
 		"agent_env=/etc/pdh/update-agent.env", "EnvironmentFile=-$agent_env", "Environment=PDH_UPDATE_AGENT_ENV=$agent_env",
 			`as_checkout_owner mv -f "$repo_dir/bin/$f.neu" "$repo_dir/bin/$f"`, `GOENV=off`, `trap 'rm -f "${new_env:-}"`,
-		"chmod 0600 \"$new_env\"", "chown root:root \"$new_env\"", "git_owner archive --format=tar", "core.hooksPath=/dev/null", "GIT_NO_REPLACE_OBJECTS=1", "core.fsmonitor=false", "env_line()", "Nichts geaendert:", "[[ -d /etc/pdh ]] || install -d",
+		"chmod 0600 \"$new_env\"", "chown root:root \"$new_env\"", "git_owner archive --format=tar", "core.hooksPath=/dev/null", "GIT_NO_REPLACE_OBJECTS=1", "core.fsmonitor=false", "env_line()", "Abbruch, nichts geaendert:", "[[ -d /etc/pdh ]] || install -d",
 		"as_checkout_owner", `install -m 0755 "$build_tmp/out/update-agent" /usr/local/bin/pdh-update-agent`,
 		"set_env_value PDH_UPDATE_AGENT_TOKEN",
 	} {

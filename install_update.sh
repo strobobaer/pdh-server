@@ -165,18 +165,19 @@ fi
 # Auch der Ordner selbst muss dem Besitzer gehoeren/beschreibbar sein (bin/ anlegen). Systemd-Betrieb, auch ohne root.
 if [[ "$mode" == "systemd" ]]; then
     preflight_fail=""
+    preflight_path=""
     if [[ -e "$repo_dir/bin" || -L "$repo_dir/bin" ]]; then
         if [[ -L "$repo_dir/bin" ]] || ! as_checkout_owner test -d "$repo_dir/bin" || ! as_checkout_owner test -w "$repo_dir/bin"; then
-            preflight_fail="$repo_dir/bin"
+            preflight_fail="$repo_dir/bin"; preflight_path="$repo_dir/bin"
         fi
     elif ! as_checkout_owner test -w "$repo_dir"; then
-        preflight_fail="$repo_dir (bin/ kann nicht angelegt werden)"
+        preflight_fail="$repo_dir (bin/ kann nicht angelegt werden)"; preflight_path="$repo_dir"
     fi
     if [[ -z "$preflight_fail" && -f "$repo_dir/.env" ]] && { [[ -L "$repo_dir/.env" ]] || ! as_checkout_owner test -w "$repo_dir/.env"; }; then
-        preflight_fail="$repo_dir/.env"
+        preflight_fail="$repo_dir/.env"; preflight_path="$repo_dir/.env"
     fi
     if [[ -n "$preflight_fail" ]]; then
-        echo "Nichts geaendert: $preflight_fail ist fuer den Besitzer des PDH-Ordners nicht beschreibbar (aeltere Skripte haben es als root angelegt). Einmalig auf dem Server: sudo chown -R $repo_uid:$repo_gid \"$repo_dir/bin\" \"$repo_dir/.env\" - danach das Update wiederholen." >&2
+        echo "Abbruch, nichts geaendert: $preflight_fail ist fuer den Besitzer des PDH-Ordners nicht beschreibbar (aeltere Skripte haben es als root angelegt). Einmalig auf dem Server: sudo chown -R $repo_uid:$repo_gid \"${preflight_path}\" - danach das Update wiederholen." >&2
         exit 1
     fi
 fi
@@ -198,7 +199,7 @@ elif (( finish )); then
         if [[ ! "$PDH_FINISH_COMMIT" =~ ^[0-9a-f]{7,40}$ ]] \
             || ! expect_full="$(git_as_checkout_owner rev-parse --verify --quiet "$PDH_FINISH_COMMIT^{commit}")" \
             || [[ "$expect_full" != "$target" ]]; then
-            echo "Abschluss nicht moeglich: der Quelltext steht auf $target, erwartet wurde der vorab gebaute Stand ${PDH_FINISH_COMMIT}." >&2
+            echo "Abbruch, nichts geaendert: Abschluss nicht moeglich: der Quelltext steht auf $target, erwartet wurde der vorab gebaute Stand ${PDH_FINISH_COMMIT}." >&2
             exit 1
         fi
     fi
@@ -328,16 +329,16 @@ else
         fi
         # Vorab gebaute Dateien pruefen, bevor irgendein Dienst angefasst wird.
         if [[ ! -x "$bin_dir/pdh" || ! -x "$stage_dir/update-agent" ]]; then
-            echo "Abschluss nicht moeglich: bin/pdh oder der gebaute Update-Agent fehlt (erst mit --no-restart bauen)." >&2
+            echo "Abbruch, nichts geaendert: Abschluss nicht moeglich: bin/pdh oder der gebaute Update-Agent fehlt (erst mit --no-restart bauen)." >&2
             exit 1
         fi
         if [[ -x "$pdh_ha_bin" && ! -x "$stage_dir/pdh-ha.neu" ]]; then
-            echo "Abschluss nicht moeglich: pdh-ha.neu fehlt (erst mit --no-restart bauen)." >&2
+            echo "Abbruch, nichts geaendert: Abschluss nicht moeglich: pdh-ha.neu fehlt (erst mit --no-restart bauen)." >&2
             exit 1
         fi
         built_commit="$(cat "$stage_dir/.built-commit" 2>/dev/null || true)"
         if [[ "$built_commit" != "$target" ]]; then
-            echo "Abschluss nicht moeglich: gebaut wurde ${built_commit:-unbekannt}, der Quelltext steht auf $target." >&2
+            echo "Abbruch, nichts geaendert: Abschluss nicht moeglich: gebaut wurde ${built_commit:-unbekannt}, der Quelltext steht auf $target." >&2
             exit 1
         fi
     else

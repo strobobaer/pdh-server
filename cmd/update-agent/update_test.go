@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pdh/internal/ha"
 )
 
 func readRepoFile(t *testing.T, f string) string {
@@ -455,9 +457,24 @@ func TestUpdateRefusesUnwritableBinBeforeAnyChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(bin, 0o755)
-	log, out, code := e.run(t, "0", "--finish")
-	if code == 0 || !strings.Contains(out, "Nichts geaendert") || strings.Contains(log, "systemctl") {
+	head := e.head(t)
+	log, out, code := e.run(t, "0", "--commit", head, "--no-restart")
+	if code == 0 || !ha.InstallUnchanged(out) || !strings.Contains(out, "chown -R") || strings.Contains(log, "systemctl") || strings.Contains(log, "go ") {
 		t.Fatalf("code %d, %s\n%s", code, out, log)
+	}
+	if e.head(t) != head {
+		t.Fatal("HEAD hat sich geändert")
+	}
+	if !strings.Contains(out, "/repo/bin") || strings.Contains(out, ".env") {
+		t.Errorf("chown-Hinweis nennt nicht genau das Nicht-Beschreibbare: %s", out)
+	}
+	// Auch die Ablehnung beim Abschluss gilt als "nichts geändert" (liegt nicht an der Version)
+	if err := os.Chmod(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, out, code = e.run(t, "0", "--finish")
+	if code == 0 || !ha.InstallUnchanged(out) {
+		t.Fatalf("Ablehnung beim Abschluss nicht als unverändert markiert: code %d, %s", code, out)
 	}
 }
 

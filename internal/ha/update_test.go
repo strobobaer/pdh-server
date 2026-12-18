@@ -95,6 +95,12 @@ type upCase struct {
 	check func(t *testing.T, j UpdateJob)
 }
 
+func TestInstallUnchangedCaseInsensitive(t *testing.T) {
+	if !InstallUnchanged("Abbruch, Nichts geaendert: x") || !InstallUnchanged("a; nichts geaendert.") || InstallUnchanged("kaputt") {
+		t.Fatal("InstallUnchanged")
+	}
+}
+
 func TestUpdateStepTable(t *testing.T) {
 	now := upT0.Add(time.Minute)
 	cases := []upCase{
