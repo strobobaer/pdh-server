@@ -147,7 +147,7 @@
         <a hidden href="/users/u1?tab=master" tabindex="-1" aria-hidden="true"
           data-id="u1" data-first-name="Eva" data-last-name="Muster" data-account="true"
           data-username="eva" data-email="eva@example.org" data-role="manager" data-nextcloud-user-id=""
-          data-department="Instandhaltung" data-phone="123" data-rfid="0A1B2C" data-manager-id="u2"
+          data-department="Instandhaltung" data-phone="123" data-rfid="…1B2C" data-manager-id="u2"
           data-system-user="false" data-on-call=" false " data-can-change-role="true"
           data-shift-locksmith1="false" data-shift-locksmith2="false"
           data-sharpening="false" data-heating-fill="false" data-shift-leader="false"></a>

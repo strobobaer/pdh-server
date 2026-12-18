@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.268] – 2026-12-18
+
+### Sicherheit
+- Nach einer Kennwortänderung, einem Zurücksetzen des Kennworts, einem Rollenwechsel oder einem Deaktivieren und Wiedereinschalten des Kontos melden sich alle alten Anmeldungen (Browser und Schnittstelle) ab. Wer sein eigenes Kennwort ändert, bleibt auf diesem Gerät angemeldet. Neu: „Alle Anmeldungen beenden“ in der Benutzerverwaltung und unter „Mein Konto“. Terminals, App-Geräte und KI-Zugangsschlüssel bleiben davon unberührt (sie werden über ihre eigene Sperre beendet).
+- Systembenutzer (Terminal, Leitstand) anlegen, umstellen oder ändern darf nur noch, wer das neue Recht „Systembenutzer anlegen und ändern“ überall hat (der Administrator und wer bisher „Terminals verwalten“ hatte). Die Anmeldung eines Systembenutzers gilt jetzt 365 Tage statt 10 Jahre (einstellbar bis 10 Jahre); bestehende Anmeldungen laufen bis zum Ablauf oder bis „Alle Anmeldungen beenden“.
+- Grafana und die Statistik sehen alle Abteilungen und stehen deshalb nur mit dem Recht „Statistik ansehen“ überall zur Verfügung, nicht mehr mit einem Recht nur in einer Abteilung. Der Nur-Lese-Datenbankbenutzer von Grafana liest keine Spalten mit Kartennummern mehr.
+- Neue Kennwörter werden mit Kostenfaktor 12 statt 10 verschlüsselt (bcrypt, Terminal-PINs ebenso). Bestehende Kennwörter bleiben gültig und werden bei der nächsten erfolgreichen Anmeldung still auf Kostenfaktor 12 gehoben; Sperrwerte, Spiegelserver und Wartung bleiben ausgenommen. Die Anmeldung dauert dadurch etwas länger (rund 0,25 Sekunden).
+- Kartennummern (RFID) stehen in den Formularen der Benutzerverwaltung nur noch gekürzt (letzte vier Zeichen). Bleibt das Feld unverändert, bleibt die Karte erhalten; zum Ändern die neue Nummer eintragen.
+- Die Word- und Excel-Vorschau (Dokumente am Leitstand und in Widgets) setzt den Inhalt der Datei nicht mehr ungeprüft ein: Nur harmlose Tags und Attribute bleiben, Skripte, Ereignisse und „javascript:“-Links entfallen, Bilder nur eingebettet.
 ## [0.82.266] – 2026-12-18
 
 ### Behoben

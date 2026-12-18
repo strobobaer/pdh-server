@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"golang.org/x/crypto/bcrypt"
+	"pdh/internal/core/users"
 )
 
 const permSecurity = "system.security"
@@ -184,7 +184,7 @@ func (h *Handler) securityRows(r *http.Request, c *secConfig, cspN int64) []secS
 	} else {
 		add("ok", "Schlüssel für Anmeldungen (JWT)", "Länge in Ordnung.")
 	}
-	add("info", "Kennwort-Verschlüsselung (bcrypt)", "Kostenfaktor %d (Standard der Bibliothek).", bcrypt.DefaultCost)
+	add("info", "Kennwort-Verschlüsselung (bcrypt)", "Kostenfaktor %d (ältere Kennwörter werden bei der nächsten Anmeldung angehoben).", users.PasswordCost)
 	add("ok", "Sitzungs-Cookie (HttpOnly, Secure)", "Das Anmelde-Cookie ist für Skripte unsichtbar (HttpOnly) und wird über https nur verschlüsselt gesendet (Secure).")
 	if len(c.CORS) == 0 {
 		add("ok", "CORS", "Nur die App-Schnittstelle ist für fremde Herkünfte offen; sonst keine CORS-Kopfzeilen.")

@@ -70,8 +70,8 @@ func TestVerifyPassword(t *testing.T) {
 // Ein kaputter gespeicherter Hash darf nicht schneller antworten als ein falsches Passwort; der
 // Platzhalter hat dieselben Kosten wie echte Passwörter und entsteht nicht erst beim Vergleich.
 func TestVerifyPasswordDuration(t *testing.T) {
-	if c, err := bcrypt.Cost([]byte(placeholderHash)); err != nil || c != bcrypt.DefaultCost {
-		t.Fatalf("Platzhalter: Kosten %d (%v), erwartet %d", c, err, bcrypt.DefaultCost)
+	if c, err := bcrypt.Cost([]byte(placeholderHash)); err != nil || c != PasswordCost {
+		t.Fatalf("Platzhalter: Kosten %d (%v), erwartet %d", c, err, PasswordCost)
 	}
 	start := time.Now()
 	_ = bcrypt.CompareHashAndPassword([]byte(placeholderHash), []byte("x"))

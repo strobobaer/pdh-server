@@ -1,0 +1,96 @@
+package web
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/users"
+)
+
+// Sicherheitspaket 5b: Kennwortänderung, Rollenwechsel und Sperren beenden bestehende Sitzungen.
+//
+// Die Grundlage ist users.tokens_valid_after (Migration 404): ein Auslöser setzt den Wert, sobald sich
+// Kennwort, Rolle oder Sperre eines Kontos ändern – auf jedem Weg, auch per SQL. Tokens (Cookie und Bearer),
+// die davor ausgestellt wurden, gelten nicht mehr: in der Oberfläche sofort (sessionUser), an der
+// Schnittstelle nach höchstens apiAccountRecheck (api_guard.go). Ausgenommen sind
+//   - Gerätesitzungen eines Anlagenterminals (Claim device): sie hängen an der Sperre des Geräts
+//     (terminal_devices.go), nicht am Kennwort,
+//   - App-Geräte und KI-Zugangsschlüssel: eigene Schlüssel mit eigener Verwaltung (App-Geräte, KI-Zugang);
+//     sie bleiben bei einer Kennwortänderung gültig und enden mit „Gerät sperren“ bzw. „Schlüssel zurückziehen“.
+//     Wird das Konto gesperrt, sperrt auch jede Prüfung (Konto nicht aktiv).
+
+// keepOwnSession stellt der Person nach der Änderung des eigenen Kennworts eine frische Sitzung aus, damit sie
+// auf diesem Gerät angemeldet bleibt; alle anderen Sitzungen (auch dieses Kontos auf anderen Geräten) enden.
+// Gerätesitzungen, PDH-Sitzungen am Terminal und Kurzsitzungen bleiben unberührt.
+func (h *Handler) keepOwnSession(w http.ResponseWriter, r *http.Request, u *users.User) {
+	c, err := r.Cookie(sessionCookieName)
+	if err != nil || c.Value == "" || u == nil {
+		return
+	}
+	s := h.parseSessionToken(c.Value)
+	if s.problem != "" || s.sub != u.ID || s.device != "" || s.tsess != "" || s.override || s.boardVisit {
+		return
+	}
+	ttl := 24 * time.Hour
+	if s.exp > 0 {
+		if d := time.Until(time.Unix(s.exp, 0)); d > time.Minute {
+			ttl = d
+		}
+	}
+	amr := s.amr
+	if amr == "" {
+		amr = "pwd"
+	}
+	var extra map[string]interface{}
+	if s.sso != "" {
+		extra = map[string]interface{}{"sso": s.sso}
+	}
+	token, err := h.issueSessionWith(u, ttl, amr, h.requestOrigin(r), extra)
+	if err != nil {
+		return // die Sitzung endet dann mit dem nächsten Aufruf; die Person meldet sich neu an
+	}
+	// das alte Token zusätzlich zurückziehen (gilt ohnehin nicht mehr) – kein Fehler, wenn das scheitert
+	h.revokeRequestSession(r)
+	maxAge := int(ttl.Seconds())
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+}
+
+// UserEndSessionsWeb: POST /users/{id}/end-sessions – alle Anmeldungen dieses Kontos beenden (Tokens in
+// Cookies und an der Schnittstelle, gemerkte Geräte). Die eigene Person darf es immer („überall abmelden“,
+// diese Sitzung bleibt); fremde Konten nur mit Recht und Rang (mayManageAccount; Systembenutzer zusätzlich
+// users.system). Für Systembenutzer ist das die Schlüsselerneuerung: ihre Anmeldungen laufen sonst lange.
+func (h *Handler) UserEndSessionsWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	self := getUser(r)
+	if !bareUUIDRe.MatchString(id) || h.db == nil {
+		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
+		return
+	}
+	target, err := h.users.GetByID(r.Context(), id)
+	if err != nil || target == nil {
+		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
+		return
+	}
+	if target.ID != self.ID && !h.mayManageAccount(r, target.ID, string(target.Role)) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if _, err := h.db.Exec(r.Context(), `UPDATE users SET tokens_valid_after = date_trunc('second', now()) WHERE id = $1::uuid`, target.ID); err != nil {
+		componentLog("auth").Error().Err(err).Str("user", target.ID).Msg("sitzungen beenden")
+		http.Error(w, "Die Anmeldungen konnten gerade nicht beendet werden. Bitte noch einmal versuchen.", http.StatusInternalServerError)
+		return
+	}
+	_, _ = h.db.Exec(r.Context(), `DELETE FROM login_devices WHERE user_id = $1::uuid`, target.ID)
+	h.apiAcc.forget(target.ID)
+	authLog(r, true, "sitzungen-beenden", target.Username, target.ID, strings.TrimSpace(target.FirstName+" "+target.LastName), "")
+	h.addHistory(r.Context(), "user", target.ID, "update", "sessions", "", "beendet", "Alle Anmeldungen beendet", self.ID)
+	if target.ID == self.ID {
+		h.keepOwnSession(w, r, target)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write([]byte(`<span style="color:var(--green);font-size:12px"><i class="ti ti-check"></i> ` +
+		esc(tr(h.requestLang(r), "Alle Anmeldungen beendet – die Person muss sich neu anmelden.")) + `</span>`))
+}

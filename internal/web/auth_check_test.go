@@ -170,15 +170,15 @@ func TestIssueSessionClaims(t *testing.T) {
 	}
 	tok, _ = h.issueSession(sys, "pwd", outside)
 	if c = parseClaims(t, "test-geheim", tok); c["loc"] != "aussen" || !near(ttlOf(c), 24*time.Hour) {
-		t.Errorf("Systembenutzer von außen darf nicht 10 Jahre gelten: %v (Laufzeit %v)", c, ttlOf(c))
+		t.Errorf("Systembenutzer von außen darf nicht lange gelten: %v (Laufzeit %v)", c, ttlOf(c))
 	}
 	tok, _ = h.issueSession(sys, "pwd", inside)
-	if c = parseClaims(t, "test-geheim", tok); c["loc"] != "innen" || !near(ttlOf(c), 10*365*24*time.Hour) {
+	if c = parseClaims(t, "test-geheim", tok); c["loc"] != "innen" || !near(ttlOf(c), 365*24*time.Hour) {
 		t.Errorf("Systembenutzer innen: %v (Laufzeit %v)", c, ttlOf(c))
 	}
 	// Loopback ohne Kopfzeilen (Zone „server“) zählt wie innen
 	tok, _ = h.issueSession(sys, "pwd", h.requestOrigin(insideReq("127.0.0.1")))
-	if c = parseClaims(t, "test-geheim", tok); c["loc"] != "server" || !near(ttlOf(c), 10*365*24*time.Hour) {
+	if c = parseClaims(t, "test-geheim", tok); c["loc"] != "server" || !near(ttlOf(c), 365*24*time.Hour) {
 		t.Errorf("Systembenutzer am Server: %v", c)
 	}
 }

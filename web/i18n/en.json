@@ -1,4 +1,8 @@
 {
+ "Alle Anmeldungen beenden": "Terminate all sign-ins",
+ "Alle Anmeldungen beendet – die Person muss sich neu anmelden.": "All sign-ins ended – the person must sign in again.",
+ "Alle anderen Anmeldungen beenden?": "End all other sign-ins?",
+ "Alle Anmeldungen dieses Kontos beenden?": "End all sign-ins of this account?",
  "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "That is not a name (e.g. “-”, “?” or “unknown”). Please enter the real name or leave the field empty.",
  "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Merge duplicate entries into one – all references move along",
  "Nicht zusammengeführt:": "Not merged:",

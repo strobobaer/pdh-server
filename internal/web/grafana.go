@@ -130,7 +130,10 @@ type StatisticsPageData struct {
 	Err        string
 }
 
-func (h *Handler) canStatistics(r *http.Request) bool { return h.hasPerm(r, "statistics.view") }
+// canStatistics: Grafana sieht alle Abteilungen – das Recht gilt nur „überall“.
+func (h *Handler) canStatistics(r *http.Request) bool {
+	return h.hasPerm(r, "statistics.view") && h.hasPermEverywhere(r, "statistics.view")
+}
 
 // StatisticsPage: GET /statistics – Kacheln.
 func (h *Handler) StatisticsPage(w http.ResponseWriter, r *http.Request) {

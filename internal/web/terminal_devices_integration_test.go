@@ -266,7 +266,7 @@ func TestTerminalDeviceLogin(t *testing.T) {
 	}
 	if c := back(normalTok); c["pdh_token"] == nil || c["pdh_token"].MaxAge != 86400 {
 		t.Errorf("Override-Rückkehr normal: %+v", c["pdh_token"])
-	} else if c["pdh_token"].HttpOnly || backLoc != "/" {
+	} else if !c["pdh_token"].HttpOnly || backLoc != "/" { // das Sitzungs-Cookie ist seit setSessionCookie immer HttpOnly
 		t.Errorf("Override-Rückkehr normal: HttpOnly=%v Ziel=%q", c["pdh_token"].HttpOnly, backLoc)
 	}
 }

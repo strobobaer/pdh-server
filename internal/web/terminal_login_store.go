@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"pdh/internal/core/users"
 	"slices"
 	"strings"
 	"time"
@@ -222,7 +223,7 @@ func (h *Handler) setTerminalPIN(ctx context.Context, userID, pin string) error 
 	if err := validTerminalPIN(pin); err != nil {
 		return err
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
+	hash, err := users.HashPassword(pin)
 	if err != nil {
 		return err
 	}

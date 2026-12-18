@@ -386,13 +386,13 @@ func TestUserTeamPagesHideLogin(t *testing.T) {
 	}
 	// Verwalter: Liste mit dem Bearbeiten-Fenster; die Karte der ranghöheren Person bleibt weg, die des eigenen Kontos ist da
 	list = e.as(e.mgr, "GET", "/users", nil).Body.String()
-	for s, want := range map[string]bool{e.card("vemp"): true, e.card("vmgr"): true, e.card("vchief"): false, e.card("vhigh"): false, `id="user-form"`: true} {
+	for s, want := range map[string]bool{maskUID(e.card("vemp")): true, e.card("vemp"): false, e.card("vmgr"): false, e.card("vchief"): false, e.card("vhigh"): false, `id="user-form"`: true} {
 		if strings.Contains(list, s) != want {
 			t.Errorf("Benutzerliste des Verwalters, %q: erwartet %v", s, want)
 		}
 	}
 	page := e.as(e.mgr, "GET", "/users/"+e.emp, nil).Body.String()
-	for _, s := range []string{e.card("vemp"), `name="password"`, `name="email"`, `name="is_system_user"`, "/users/" + e.emp + "/groups"} {
+	for _, s := range []string{maskUID(e.card("vemp")), `name="password"`, `name="email"`, `name="is_system_user"`, "/users/" + e.emp + "/groups"} {
 		if !strings.Contains(page, s) {
 			t.Errorf("Detailseite des Verwalters: %q fehlt", s)
 		}

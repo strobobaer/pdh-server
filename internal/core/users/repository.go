@@ -54,6 +54,18 @@ type User struct {
 	AgencyName string     `json:"agency_name,omitempty"`
 	ValidUntil *time.Time `json:"valid_until,omitempty"` // Einsatzende (Kalendertag als Mitternacht UTC)
 	LoginMode  string     `json:"login_mode,omitempty"`  // password | card | both
+
+	// TokensValidAfter: Tokens, die davor ausgestellt wurden, gelten nicht mehr (Migration 404: Kennwort,
+	// Rolle, Sperre). Nur GetByID liest den Wert; nil = nie gesetzt.
+	TokensValidAfter *time.Time `json:"-"`
+}
+
+// TokenStale: wurde ein Token mit Ausstellungszeit iat (Unix-Sekunden) vor dem letzten Kennwort-, Rollen-
+// oder Sperrwechsel ausgestellt? Der Zeitpunkt steht auf die Sekunde gekürzt in der Datenbank; ein Token
+// derselben Sekunde gilt noch (sonst wäre die Anmeldung direkt nach dem Wechsel nicht möglich).
+// Ein Token ohne iat gilt nach einem Wechsel nie.
+func (u *User) TokenStale(iat int64) bool {
+	return u != nil && u.TokensValidAfter != nil && iat < u.TokensValidAfter.Unix()
 }
 
 // Anmeldearten einer Zeitarbeitskraft.
@@ -164,14 +176,14 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*User, error) {
 	u := &User{}
 	query := `SELECT id, username, COALESCE(email, ''), password_hash, first_name, last_name,
 		role, COALESCE(department, ''), COALESCE(phone, ''), active, is_system_user, rfid_uid, COALESCE(nextcloud_user_id, ''), created_at, updated_at,
-		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, manager_id, is_external, agency_name, valid_until, login_mode
+		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, manager_id, is_external, agency_name, valid_until, login_mode, tokens_valid_after
 		FROM users WHERE id = $1 AND active = true`
 	err := r.db.QueryRow(ctx, query, id).Scan(
 		&u.ID, &u.Username, &u.Email, &u.PasswordHash,
 		&u.FirstName, &u.LastName, &u.Role,
 		&u.Department, &u.Phone, &u.Active, &u.IsSystemUser, &u.RFIDUID, &u.NextcloudUserID,
 		&u.CreatedAt, &u.UpdatedAt,
-		&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.ManagerID, &u.IsExternal, &u.AgencyName, &u.ValidUntil, &u.LoginMode,
+		&u.OnCallDuty, &u.ShiftLocksmith1, &u.ShiftLocksmith2, &u.Sharpening, &u.HeatingFill, &u.ShiftLeader, &u.ManagerID, &u.IsExternal, &u.AgencyName, &u.ValidUntil, &u.LoginMode, &u.TokensValidAfter,
 	)
 	return u, err
 }

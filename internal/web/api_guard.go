@@ -90,7 +90,7 @@ func (h *Handler) apiUserRegister(r *http.Request, in *users.CreateUserInput) (i
 		*s = strings.TrimSpace(*s)
 	}
 	in.Role = users.Role(strings.TrimSpace(string(in.Role)))
-	if in.IsSystemUser && !h.ssoSystemUserMayChange(req) { // wie das Formular: bei „Nur SSO“ nur mit system.sso
+	if in.IsSystemUser && (!h.mayManageSystemUsers(req) || !h.ssoSystemUserMayChange(req)) { // wie das Formular: nur mit users.system, bei „Nur SSO“ zusätzlich system.sso
 		return http.StatusForbidden, apiNoPerm
 	}
 	if in.Username == "" || in.FirstName == "" || in.LastName == "" {
@@ -135,7 +135,7 @@ func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, fun
 		componentLog("rechte").Error().Err(err).Msg("konto zum deaktivieren laden")
 		return "", nil, http.StatusInternalServerError, "benutzer nicht lesbar"
 	}
-	if !h.outranksRole(req, string(target.Role)) {
+	if !h.outranksRole(req, string(target.Role)) || (target.IsSystemUser && !h.mayManageSystemUsers(req)) {
 		return "", nil, http.StatusForbidden, "keine berechtigung, diesen benutzer zu deaktivieren"
 	}
 	if h.db == nil {
@@ -384,8 +384,9 @@ const apiAccountRecheck = 30 * time.Second
 const apiAccountCacheMax = 5000
 
 type apiAccountEntry struct {
-	role    string // "" = unbekannt oder nicht aktiv
-	checked time.Time
+	role       string // "" = unbekannt oder nicht aktiv
+	validAfter int64  // users.tokens_valid_after (Unix-Sekunden, 0 = nie gesetzt)
+	checked    time.Time
 }
 
 type apiAccounts struct {
@@ -398,6 +399,13 @@ func (c *apiAccounts) get(id string) (apiAccountEntry, bool) {
 	defer c.mu.Unlock()
 	e, ok := c.m[id]
 	return e, ok && time.Since(e.checked) < apiAccountRecheck
+}
+
+// forget verwirft den Eintrag eines Kontos (nach einem Kennwort-, Rollen- oder Sperrwechsel auf diesem Server).
+func (c *apiAccounts) forget(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.m, id)
 }
 
 // set merkt das Ergebnis und liefert das geltende: checked ist der Beginn der Abfrage, eine ältere
@@ -419,7 +427,11 @@ func (c *apiAccounts) set(id string, e apiAccountEntry) apiAccountEntry {
 // dafür bei jeder Anfrage den Benutzer (sessionUser); die Schnittstelle fragt höchstens alle
 // apiAccountRecheck. Liefert die jetzige Rolle – ein Token behält sonst bis zum Ablauf die alte.
 // Ist die Datenbank nicht erreichbar, wird nicht durchgelassen (503).
-func (h *Handler) apiAccount(r *http.Request, sub string) (role string, status int) {
+//
+// iat: Ausstellungszeit des Tokens (Unix-Sekunden). Wurden Kennwort, Rolle oder Sperre des Kontos danach
+// geändert (users.tokens_valid_after, Migration 404), gilt das Token nicht mehr – wie in der Oberfläche
+// (User.TokenStale), hier mit der Verzögerung des Zwischenspeichers.
+func (h *Handler) apiAccount(r *http.Request, sub string, iat int64) (role string, status int) {
 	if h.db == nil { // nur Tests
 		return "", 0
 	}
@@ -429,8 +441,8 @@ func (h *Handler) apiAccount(r *http.Request, sub string) (role string, status i
 	e, ok := h.apiAcc.get(sub)
 	if !ok {
 		e = apiAccountEntry{checked: time.Now()}
-		err := h.db.QueryRow(r.Context(), `SELECT role FROM users WHERE id = $1::uuid AND active
-			AND NOT (is_external AND valid_until IS NOT NULL AND valid_until < $2::date)`, sub, users.Today()).Scan(&e.role)
+		err := h.db.QueryRow(r.Context(), `SELECT role, COALESCE(floor(extract(epoch FROM tokens_valid_after))::bigint, 0) FROM users WHERE id = $1::uuid AND active
+			AND NOT (is_external AND valid_until IS NOT NULL AND valid_until < $2::date)`, sub, users.Today()).Scan(&e.role, &e.validAfter)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			if !errors.Is(err, context.Canceled) {
 				componentLog("auth").Error().Err(err).Msg("schnittstelle: konto nicht prüfbar")
@@ -439,7 +451,7 @@ func (h *Handler) apiAccount(r *http.Request, sub string) (role string, status i
 		}
 		e = h.apiAcc.set(sub, e)
 	}
-	if e.role == "" {
+	if e.role == "" || iat < e.validAfter {
 		return "", http.StatusUnauthorized
 	}
 	return e.role, 0

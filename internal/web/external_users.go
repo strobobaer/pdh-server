@@ -89,6 +89,9 @@ func (h *Handler) externalRead(r *http.Request, creating bool, current *users.Us
 	f.Mode = strings.TrimSpace(r.FormValue("login_mode"))
 	f.Password = r.FormValue("password")
 	f.Card = strings.TrimSpace(r.FormValue("rfid_uid"))
+	if current != nil && current.RFIDUID != nil && *current.RFIDUID != "" && f.Card == maskUID(*current.RFIDUID) {
+		f.Card = *current.RFIDUID // Formular zeigt die Karte nur maskiert: unverändert lassen
+	}
 	if f.First == "" || f.Last == "" || f.Agency == "" || (creating && f.Username == "") {
 		return f, "Vorname, Nachname, Benutzername und Zeitarbeitsfirma sind Pflichtfelder"
 	}

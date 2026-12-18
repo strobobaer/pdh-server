@@ -19,7 +19,7 @@ import (
 const Role = "pdh_grafana"
 
 // sensitive: Spaltennamen, die Grafana nie lesen darf.
-var sensitive = regexp.MustCompile(`(?i)(password|passwd|secret|token|hash|credential|private_key|api_key|_key_enc|encrypted|p256dh|auth_key|salt)`)
+var sensitive = regexp.MustCompile(`(?i)(password|passwd|secret|token|hash|credential|private_key|api_key|_key_enc|encrypted|p256dh|auth_key|salt|rfid|card_uid|pin_code)`)
 
 // Sensitive meldet, ob eine Spalte für Grafana gesperrt ist.
 func Sensitive(column string) bool { return sensitive.MatchString(column) }

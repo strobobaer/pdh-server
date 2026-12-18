@@ -97,13 +97,13 @@ BEGIN
         SELECT DISTINCT c.table_name FROM information_schema.columns c
         JOIN information_schema.tables x ON x.table_schema = c.table_schema AND x.table_name = c.table_name AND x.table_type = 'BASE TABLE'
         WHERE c.table_schema = 'public'
-          AND c.column_name ~* '(password|passwd|secret|token|hash|credential|private_key|api_key|_key_enc|encrypted|p256dh|auth_key|salt)'
+          AND c.column_name ~* '(password|passwd|secret|token|hash|credential|private_key|api_key|_key_enc|encrypted|p256dh|auth_key|salt|rfid|card_uid|pin_code)'
     LOOP
         EXECUTE format('REVOKE SELECT ON public.%I FROM pdh_grafana', t.table_name);
         SELECT string_agg(format('%I', column_name), ', ' ORDER BY ordinal_position) INTO cols
         FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = t.table_name
-          AND column_name !~* '(password|passwd|secret|token|hash|credential|private_key|api_key|_key_enc|encrypted|p256dh|auth_key|salt)';
+          AND column_name !~* '(password|passwd|secret|token|hash|credential|private_key|api_key|_key_enc|encrypted|p256dh|auth_key|salt|rfid|card_uid|pin_code)';
         IF cols IS NOT NULL THEN
             EXECUTE format('GRANT SELECT (%s) ON public.%I TO pdh_grafana', cols, t.table_name);
         END IF;
