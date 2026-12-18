@@ -83,6 +83,7 @@
       <option value="prev_month"{{if eq .Edit.Period "prev_month"}} selected{{end}}>{{t "Vormonat"}}</option>
     </select></label>
   </div>
+  {{template "proto_window" .}}
   <label class="proto-check"><input type="checkbox" name="active" value="1"{{if .Edit.Active}} checked{{end}}> {{t "Regel ist aktiv"}}</label>
   <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
   {{if .Edit.ID}}<a class="btn" href="/protocols/zeitplan">{{t "Abbrechen"}}</a>{{end}}
@@ -111,9 +112,34 @@
     <label>{{t "Empfänger (beim Senden)"}}<select name="user" multiple size="6" class="form-input">{{range .Users}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
     <label>{{t "Weitere E-Mail-Adressen"}}<input type="text" name="addresses" value="{{.Emails}}" class="form-input"></label>
   </div>
+  <fieldset class="proto-targets">
+    <legend>{{t "Weitere Ziele (beim Senden)"}}</legend>
+    <p class="proto-muted">{{t "Neben den Empfängern kann die Regel das PDF an die Anlage hängen, auf ein Netzlaufwerk legen oder auf einem festen Netzwerkdrucker ausgeben. Jedes Ziel wird je Protokoll höchstens einmal bedient."}}</p>
+    <label class="proto-check"><input type="checkbox" name="t_attachment" value="1"{{if .Edit.TAttach}} checked{{end}}> {{t "PDF an die Anlage anhängen"}}</label>
+    <div class="proto-time">
+      <label>{{t "Netzlaufwerk"}}<select name="t_drive" class="form-input"><option value="">{{t "Nicht verwenden"}}</option>{{range .Drives}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>{{t "Pfadmuster"}}<input type="text" name="t_pattern" value="{{.Edit.TPattern}}" maxlength="200" class="form-input" placeholder="{Art}/{Jahr}/{Anlage}/{Nummer}.pdf"></label>
+      <label>{{t "Drucker (nur Netzwerkdrucker)"}}<select name="t_printer" class="form-input"><option value="">{{t "Nicht drucken"}}</option>{{range .Printers}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>{{t "Anzahl Kopien (höchstens 200)"}}<input type="number" name="t_copies" value="{{.Edit.TCopies}}" min="1" max="200" class="form-input"></label>
+    </div>
+    <p class="proto-muted">{{t "Platzhalter im Pfad: {Art}, {Jahr}, {Monat}, {Anlage}, {Nummer}. Andere Platzhalter, „..“ und absolute Pfade werden abgelehnt."}}</p>
+  </fieldset>
+  {{template "proto_window" .}}
   <label class="proto-check"><input type="checkbox" name="active" value="1"{{if .Edit.Active}} checked{{end}}> {{t "Regel ist aktiv"}}</label>
   <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
   {{if .Edit.ID}}<a class="btn" href="/protocols/trigger">{{t "Abbrechen"}}</a>{{end}}
 </form>
 {{end}}
+{{end}}
+
+{{define "proto_window"}}
+<fieldset class="proto-window">
+  <legend>{{t "Zeitfenster (leer = immer)"}}</legend>
+  <div class="proto-time">
+    <label>{{t "Gültig ab"}}<input type="date" name="valid_from" value="{{.Edit.ValidFrom}}" class="form-input"></label>
+    <label>{{t "Gültig bis"}}<input type="date" name="valid_to" value="{{.Edit.ValidTo}}" class="form-input"></label>
+  </div>
+  <div class="proto-days">{{range .WinDays}}<label class="proto-check"><input type="checkbox" name="win_day" value="{{.ID}}"{{if .Selected}} checked{{end}}> {{.Name}}</label>{{end}}</div>
+  <p class="proto-muted">{{t "Ohne Haken bei den Wochentagen gilt die Regel an allen Tagen."}}</p>
+</fieldset>
 {{end}}

@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.247] – 2026-12-18
+
+### Neu
+
+- Protokolle: Ein Trigger kann ein freigegebenes Protokoll nicht nur per E-Mail zustellen, sondern auch als Anhang an die Anlage, auf ein Netzlaufwerk (Pfadmuster aus festen Platzhaltern) und auf einem festen Netzwerkdrucker ausgeben.
+- Zeitpläne und Trigger haben ein Zeitfenster (gültig ab/bis, Wochentage).
+- Jede Zustellung wird je Protokoll, Regel und Ziel nur einmal ausgeführt; eindeutige Fehler werden nach 15 Minuten, 1, 6 und 24 Stunden wiederholt, unklare nie.
+
+### Geändert
+
+- Die Regeltabellen der Protokollierung heißen jetzt „doc_*“ und gelten für alle Dokumentarten; die vorhandenen Regeln laufen unverändert weiter.
+
+### Sicherheit
+
+- Zustellungen laufen mit den Rechten der Person, die die Regel zuletzt gespeichert hat; Druck verlangt „Formulare drucken“, Adressen außerhalb der Benutzerliste „Formulare freigeben“. Druck ist je Regel auf 200 Kopien begrenzt, Netzlaufwerk-Pfade enthalten nie „..“.
+
 ## [0.82.245] – 2026-12-18
 
 ### Neu

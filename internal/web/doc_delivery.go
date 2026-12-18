@@ -1,0 +1,320 @@
+package web
+
+// Zustellung von Dokumenten durch Regeln (Trigger): Anhang, Netzlaufwerk, Mail, Druck.
+// Je Bericht, Regel und Ziel gibt es höchstens eine Zeile in report_deliveries; die Zeile
+// steht vor dem Versuch auf „sending“. „sending“ und „unclear“ werden nie von selbst
+// wiederholt, ein eindeutiger Fehler nach 15 min, 1 h, 6 h und 24 h. Ein Fehler bei einem
+// Ziel hält die anderen nicht auf.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/modules/docdelivery"
+	"pdh/internal/modules/protocol"
+)
+
+const (
+	actionDeliver = "deliver"
+	// delivStale: ein „sending“, das so lange hängt, gilt als unklar (Lauf unterbrochen).
+	delivStale = 30 * time.Minute
+)
+
+// decodeTargets liest die Ziele einer Regel; kaputtes JSON ergibt keine Ziele.
+func decodeTargets(raw string) []docdelivery.Target {
+	var ts []docdelivery.Target
+	if raw == "" || json.Unmarshal([]byte(raw), &ts) != nil {
+		return nil
+	}
+	return ts
+}
+
+// runDeliveries führt alle Ziele einer Regel für ein freigegebenes Dokument aus.
+// finished = für dieses Ereignis ist nichts mehr zu tun.
+func (h *Handler) runDeliveries(ctx context.Context, t protoTrigger, p *protocol.Protocol) (bool, error) {
+	if p == nil || p.State == protocol.StateDraft {
+		return true, nil
+	}
+	targets := decodeTargets(t.Targets)
+	if err := docdelivery.ValidateAll(targets); err != nil || len(targets) == 0 {
+		h.docRuleError(ctx, t.ID, "Die Ziele der Regel sind ungültig. Die Regel ruht.")
+		return true, nil
+	}
+	owner, ok := h.userRequest(ctx, t.CreatedBy)
+	if !ok {
+		return h.skipAll(ctx, t, p, targets, "Die Person, die die Regel angelegt hat, ist deaktiviert oder gelöscht. Die Regel ruht.")
+	}
+	if !h.mayTriggerBoth(owner, t.DeptID, t.InfraID) {
+		return h.skipAll(ctx, t, p, targets, "Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.")
+	}
+	// nur, was die Regel-Person selbst verwalten, sehen und von Hand erzeugen dürfte
+	if !h.hasPerm(owner, permFormsCreate) || !h.protoHasPerm(owner, p, permFormsAdmin) || !h.protoCanView(owner, p) ||
+		!h.protoHasPerm(owner, p, permFormsCreate) {
+		return h.skipAll(ctx, t, p, targets, "Die Person, die die Regel angelegt hat, darf dieses Dokument nicht zustellen. Die Regel ruht.")
+	}
+	open := false
+	firstErr := ""
+	for _, tg := range targets {
+		if h.protoPaused() {
+			return false, nil
+		}
+		done, msg := h.deliverOne(ctx, t, owner, p, tg)
+		open = open || !done
+		if msg != "" && firstErr == "" {
+			firstErr = msg
+		}
+	}
+	h.docRuleError(ctx, t.ID, firstErr)
+	return !open, nil
+}
+
+// docRuleError merkt das Ergebnis des letzten Laufs an der Regel.
+func (h *Handler) docRuleError(ctx context.Context, ruleID, msg string) {
+	if _, err := h.db.Exec(context.WithoutCancel(ctx), `UPDATE doc_triggers SET last_run_at = now(), last_error = $2 WHERE id = $1::uuid`, ruleID, msg); err != nil {
+		componentLog("protokolle").Warn().Err(err).Msg("ergebnis der regel nicht gespeichert")
+	}
+}
+
+// skipAll vermerkt alle Ziele als abgelehnt (ohne Wiederholung).
+func (h *Handler) skipAll(ctx context.Context, t protoTrigger, p *protocol.Protocol, targets []docdelivery.Target, why string) (bool, error) {
+	ctx = context.WithoutCancel(ctx)
+	for _, tg := range targets {
+		raw, _ := json.Marshal(tg)
+		if _, err := h.db.Exec(ctx, `INSERT INTO report_deliveries (report_id, rule_id, target_key, target, state, error)
+			VALUES ($1::uuid, $2::uuid, $3, $4::jsonb, 'skipped', $5) ON CONFLICT DO NOTHING`, p.ID, t.ID, tg.Key(), string(raw), why); err != nil {
+			return false, err
+		}
+	}
+	h.docRuleError(ctx, t.ID, why)
+	return true, nil
+}
+
+// deliverOne stellt ein Ziel zu. done = nichts mehr zu tun; msg = Fehlertext für die Regelliste.
+func (h *Handler) deliverOne(ctx context.Context, t protoTrigger, owner *http.Request, p *protocol.Protocol, tg docdelivery.Target) (done bool, msg string) {
+	log := componentLog("protokolle")
+	raw, _ := json.Marshal(tg)
+	key := tg.Key()
+	var id string
+	attempts := 1
+	err := h.db.QueryRow(ctx, `INSERT INTO report_deliveries (report_id, rule_id, target_key, target) VALUES ($1::uuid, $2::uuid, $3, $4::jsonb)
+		ON CONFLICT (report_kind, report_id, rule_id, target_key) DO NOTHING RETURNING id::text`, p.ID, t.ID, key, string(raw)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// vorhanden: nur ein eindeutiger Fehler mit abgelaufener Wartezeit wird erneut versucht
+		err = h.db.QueryRow(ctx, `UPDATE report_deliveries SET state = 'sending', attempts = attempts + 1, next_try_at = NULL, updated_at = now()
+			WHERE report_kind = 'protocol' AND report_id = $1::uuid AND rule_id = $2::uuid AND target_key = $3
+			AND state = 'error' AND next_try_at IS NOT NULL AND next_try_at <= now() RETURNING id::text, attempts`, p.ID, t.ID, key).Scan(&id, &attempts)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return h.deliveryResting(ctx, p.ID, t.ID, key), ""
+		}
+	}
+	if err != nil {
+		log.Warn().Err(err).Msg("zustellung nicht vermerkt")
+		return false, plainErr(err)
+	}
+	if h.protoPaused() { // vor dem Versuch umgeschaltet: später von vorn
+		h.deliveryRevert(ctx, id, attempts)
+		return false, ""
+	}
+	actErr := h.deliverTarget(ctx, t, owner, p, tg)
+	ctx = context.WithoutCancel(ctx)
+	switch {
+	case actErr == nil:
+		_, err = h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'sent', error = '', updated_at = now() WHERE id = $1::uuid`, id)
+		return err == nil, ""
+	case errors.Is(actErr, errProtoPaused), errors.Is(actErr, errProtoSending):
+		h.deliveryRevert(ctx, id, attempts)
+		return false, ""
+	case errors.Is(actErr, errProtoUnclear) || isDelivUnclear(actErr):
+		m := protoRefusalText(actErr)
+		_, err = h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'unclear', error = $2, updated_at = now() WHERE id = $1::uuid`, id, m)
+		return err == nil, m
+	}
+	var refusal protoRefusal
+	if errors.As(actErr, &refusal) {
+		m := string(refusal)
+		_, err = h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'skipped', error = $2, updated_at = now() WHERE id = $1::uuid`, id, m)
+		return err == nil, m
+	}
+	log.Warn().Err(actErr).Str("trigger", t.Name).Str("ziel", tg.Kind).Msg("zustellung gescheitert")
+	m := plainErr(actErr)
+	next, more := docdelivery.NextTry(attempts, time.Now())
+	var nextArg any
+	if more {
+		nextArg = next
+	}
+	_, err = h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'error', error = $2, next_try_at = $3, updated_at = now() WHERE id = $1::uuid`, id, m, nextArg)
+	return err == nil && !more, m
+}
+
+// deliveryRevert nimmt einen Versuch zurück, der gar nicht stattgefunden hat.
+func (h *Handler) deliveryRevert(ctx context.Context, id string, attempts int) {
+	ctx = context.WithoutCancel(ctx)
+	var err error
+	if attempts <= 1 {
+		_, err = h.db.Exec(ctx, `DELETE FROM report_deliveries WHERE id = $1::uuid`, id)
+	} else {
+		_, err = h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'error', attempts = attempts - 1, next_try_at = now(), updated_at = now() WHERE id = $1::uuid`, id)
+	}
+	if err != nil {
+		componentLog("protokolle").Warn().Err(err).Msg("zustellung nicht zurückgenommen")
+	}
+}
+
+// deliveryResting: Zustand einer schon vorhandenen Zustellung ohne neuen Versuch.
+func (h *Handler) deliveryResting(ctx context.Context, reportID, ruleID, key string) bool {
+	var state string
+	var next *time.Time
+	var at time.Time
+	if err := h.db.QueryRow(ctx, `SELECT state, next_try_at, updated_at FROM report_deliveries
+		WHERE report_kind = 'protocol' AND report_id = $1::uuid AND rule_id = $2::uuid AND target_key = $3`, reportID, ruleID, key).Scan(&state, &next, &at); err != nil {
+		return false
+	}
+	switch state {
+	case docdelivery.StateSending:
+		if time.Since(at) > delivStale {
+			// unklar, ob es ankam: nie von selbst wiederholen
+			_, err := h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'unclear', error = 'Zustellung unklar: Der Lauf wurde unterbrochen.', updated_at = now()
+				WHERE report_kind = 'protocol' AND report_id = $1::uuid AND rule_id = $2::uuid AND target_key = $3 AND state = 'sending'`, reportID, ruleID, key)
+			return err == nil
+		}
+		return false
+	case docdelivery.StateError:
+		return next == nil // ohne nächsten Versuch ist Schluss
+	}
+	return true // sent, unclear, skipped
+}
+
+// delivUnclear: Ausgang nicht sicher bekannt (z. B. Druck) – nie von selbst wiederholen.
+type delivUnclear string
+
+func (e delivUnclear) Error() string { return string(e) }
+
+func isDelivUnclear(err error) bool {
+	var u delivUnclear
+	return errors.As(err, &u)
+}
+
+func protoRefusalText(err error) string {
+	var u delivUnclear
+	if errors.As(err, &u) {
+		return string(u)
+	}
+	var r protoRefusal
+	if errors.As(err, &r) {
+		return string(r)
+	}
+	return plainErr(err)
+}
+
+// deliverTarget führt ein Ziel aus.
+func (h *Handler) deliverTarget(ctx context.Context, t protoTrigger, owner *http.Request, p *protocol.Protocol, tg docdelivery.Target) error {
+	switch tg.Kind {
+	case docdelivery.KindMail:
+		if len(tg.Emails) > 0 && !h.protoHasPerm(owner, p, permFormsRelease) {
+			return protoRefusal("Die Person, die die Regel angelegt hat, darf nicht an Adressen außerhalb der Benutzerliste senden („Formulare freigeben“). Die Regel ruht.")
+		}
+		to, err := h.protoRecipients(ctx, tg.Users, tg.Emails)
+		if err != nil {
+			return err
+		}
+		return h.sendProtocol(ctx, p, to, "", "Trigger „"+t.Name+"“", "trigger")
+	case docdelivery.KindAttachment:
+		return h.deliverAttachment(ctx, owner, p)
+	case docdelivery.KindDrive:
+		return h.deliverDrive(ctx, p, tg)
+	case docdelivery.KindPrint:
+		return h.deliverPrint(ctx, owner, p, tg)
+	}
+	return protoRefusal("Unbekanntes Ziel.")
+}
+
+func (h *Handler) deliverAttachment(ctx context.Context, owner *http.Request, p *protocol.Protocol) error {
+	if p.InfraID == "" {
+		return protoRefusal("Das Dokument gehört zu keiner Anlage – nichts angehängt.")
+	}
+	if !h.hasPermRec(owner, permFormsCreate, "infrastructure", p.InfraID) {
+		return protoRefusal("Die Person, die die Regel angelegt hat, darf an dieser Anlage nichts anhängen. Die Regel ruht.")
+	}
+	name, pdf, err := h.protoStore().PDF(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	if h.protoPaused() {
+		return errProtoPaused
+	}
+	date := listToday().Format("2006-01-02")
+	_, _, err = h.protoWriteAttachment(ctx, "infrastructure", p.InfraID, "", name, p.Kind.Label()+" "+p.Number, getUser(owner).ID, date, pdf)
+	return err
+}
+
+// docDrivePath setzt das Pfadmuster ein; die Werte kommen nur aus dem festen Katalog.
+func (h *Handler) docDrivePath(ctx context.Context, p *protocol.Protocol, pattern string) (dir, name string, err error) {
+	day := listToday()
+	if p.PeriodFrom != nil {
+		day = *p.PeriodFrom
+	}
+	asset := ""
+	if p.InfraID != "" {
+		_ = h.db.QueryRow(ctx, `SELECT name FROM infrastructure WHERE id = $1::uuid`, p.InfraID).Scan(&asset)
+	}
+	values := map[string]string{"Art": p.Kind.Label(), "Jahr": day.Format("2006"), "Monat": day.Format("01"), "Anlage": asset, "Nummer": p.Number}
+	return docdelivery.Expand(pattern, values, driveSafeName)
+}
+
+func (h *Handler) deliverDrive(ctx context.Context, p *protocol.Protocol, tg docdelivery.Target) error {
+	dir, name, err := h.docDrivePath(ctx, p, tg.Pattern)
+	if err != nil {
+		return protoRefusal(err.Error())
+	}
+	_, pdf, err := h.protoStore().PDF(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp("", "pdh-zustellung-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	abs := filepath.Join(tmp, "doc.pdf")
+	if err := os.WriteFile(abs, pdf, 0o600); err != nil {
+		return err
+	}
+	if h.protoPaused() {
+		return errProtoPaused
+	}
+	_, err = h.labCopyToDrive(ctx, tg.Drive, dir, name, abs)
+	return err
+}
+
+func (h *Handler) deliverPrint(ctx context.Context, owner *http.Request, p *protocol.Protocol, tg docdelivery.Target) error {
+	if !h.protoHasPerm(owner, p, permFormsPrint) {
+		return protoRefusal("Die Person, die die Regel angelegt hat, darf nicht drucken („Formulare drucken“). Die Regel ruht.")
+	}
+	if tg.Copies < 1 || tg.Copies > docdelivery.MaxPrintPerRule {
+		return protoRefusal("Ungültige Druckmenge.")
+	}
+	pr, err := h.loadPrinter(ctx, tg.Printer)
+	if err != nil || !pr.Enabled || pr.Kind != "network" {
+		return protoRefusal("Der festgelegte Drucker ist nicht (mehr) als Netzwerkdrucker eingerichtet.")
+	}
+	_, pdf, err := h.protoStore().PDF(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	if h.protoPaused() {
+		return errProtoPaused
+	}
+	// ein Druckauftrag mit allen Kopien; ein unklarer Ausgang wird nie wiederholt
+	if err := sendToNetworkPrinter(ctx, pr.Config, p.Kind.Label()+" "+p.Number, pdf, tg.Copies); err != nil {
+		componentLog("protokolle").Warn().Err(err).Msg("druck gescheitert")
+		return delivUnclear("Druck unklar: Der Auftrag ist vielleicht angekommen (" + plainErr(err) + "). Vor einem neuen Versuch am Drucker nachsehen.")
+	}
+	return nil
+}

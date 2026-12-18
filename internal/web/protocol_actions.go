@@ -87,7 +87,7 @@ func (h *Handler) releaseProtocol(r *http.Request, id string) error {
 		}
 		return err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO protocol_events (key, event, protocol_id, task_id)
+	if _, err := tx.Exec(ctx, `INSERT INTO doc_events (key, event, protocol_id, task_id)
 		VALUES ($1, $2, $3::uuid, NULLIF($4,'')::uuid) ON CONFLICT (key) DO NOTHING`, "pr:"+p.ID, eventReleased, p.ID, p.TaskID); err != nil {
 		return err
 	}

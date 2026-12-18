@@ -1146,8 +1146,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ul>
       <li><b>Automatik</b>: Wartungsprotokoll beim Abschluss anlegen ja oder nein, und die vorausgewählten Empfänger.</li>
       <li><b>Zeitplan</b>: legt z. B. jeden Montag den Entwurf für die Vorwoche an. Vergangene Termine werden nicht nachgeholt.</li>
-      <li><b>Trigger</b>: benachrichtigt nach einem Wartungsabschluss die Freigeber, oder sendet ein freigegebenes Protokoll an feste Empfänger.</li>
+      <li><b>Trigger</b>: benachrichtigt nach einem Wartungsabschluss die Freigeber, oder stellt ein freigegebenes Protokoll zu: an feste Empfänger (E-Mail), als Anhang an die Anlage, auf ein <b>Netzlaufwerk</b> oder auf einem festen <b>Netzwerkdrucker</b>.</li>
+      <li><b>Zeitfenster</b> (bei Zeitplan und Trigger): „Gültig ab/bis“ und Wochentage. Außerhalb des Fensters läuft die Regel nicht; ohne Angaben gilt sie immer.</li>
     </ul>
+    <b>So legst du ein Ziel an:</b>
+    <ol class="hb-steps">
+      <li>Verwaltung → Protokolle → <b>Trigger</b>, Ereignis „Protokoll freigegeben“ wählen.</li>
+      <li>Unter <b>Weitere Ziele</b> Haken bei „PDF an die Anlage anhängen“, ein <b>Netzlaufwerk</b> samt Pfadmuster (z. B. <code>{Art}/{Jahr}/{Anlage}/{Nummer}.pdf</code>) und/oder einen <b>Drucker</b> mit Anzahl der Kopien wählen.</li>
+      <li><b>Speichern.</b> Jedes Ziel wird je Protokoll höchstens einmal bedient; ein Fehler bei einem Ziel hält die anderen nicht auf.</li>
+    </ol>
+    Im Pfadmuster sind nur die Platzhalter <code>{Art}</code>, <code>{Jahr}</code>, <code>{Monat}</code>, <code>{Anlage}</code>, <code>{Nummer}</code> erlaubt; „..“ und absolute Pfade werden abgelehnt. Gedruckt wird nur auf dem festgelegten Netzwerkdrucker, höchstens <b>200 Kopien</b> je Regel, und nur mit dem Recht <b>Formulare drucken</b>. Bei einem eindeutigen Fehler versucht das PDH es nach 15 Minuten, 1, 6 und 24 Stunden erneut, danach nicht mehr. Ist der Ausgang unklar (<b>unklar</b>, z. B. Druck oder Mail ohne Rückmeldung), versucht es nie von selbst ein zweites Mal.
     Ein Versand-Trigger an <b>Adressen außerhalb der Benutzerliste</b> braucht zusätzlich das Recht <b>Formulare freigeben</b> – beim Speichern und bei jedem Lauf; fehlt es der Person, wird nichts gesendet und die Regel ruht mit Grund. Jede Regel läuft mit den Rechten der Person, die sie zuletzt gespeichert hat. Ist diese deaktiviert oder darf sie es nicht mehr (auch: nicht mehr versenden), ruht die Regel und zeigt den Grund. Gibt es für Regel, Person bzw. Gruppe und Zeitraum schon ein Protokoll, entsteht kein zweites. Am Spiegelserver und in der Wartung läuft nichts.</div>
   <p><b>Sehen darfst du ein Protokoll</b> nur mit dem Recht <b>Formulare lesen und verwenden</b> (oder als verantwortliche Person) <b>und</b> wenn du die Daten darin sehen darfst (beim Wartungsprotokoll: <b>Wartung ansehen</b> in der Abteilung des Auftrags oder am Auftrag beteiligt). Zeitprotokolle enthalten Arbeitszeiten von Personen – vor dem Einsatz der selbsttätigen Regeln mit dem Betriebsrat abstimmen.</p>
   {{template "hb-shots" (dict "Ref" (index $s "protokolle") "Can" $can)}}
