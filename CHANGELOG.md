@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.246] – 2026-12-18
+
+### Neu
+- Formulare: Firmenvorlagen lassen sich in Abteilungen und für Personen ableiten. Die Firma sperrt Seitenformat, Ausgabearten, Dokumentenkopf, Master, Seitenaufbau oder einzelne Objekte; gesperrte Teile kommen immer aus der aktuellen Firmenvorlage.
+- Formulare: Eine Firmenvorlage kann als Standardvorlage der Art verbindlich sein oder Abweichungen erlauben. Beim Erzeugen eines Protokolls gilt zuerst die persönliche, dann die Standardvorlage der Abteilung, dann die der Firma.
+- Formulare: Gibt die Firma eine neue Revision frei, melden wir das den Verantwortlichen der Ableitungen; passt eine Ableitung nicht mehr, steht sie auf „Basis geändert – bitte prüfen“ und es gilt bis dahin die Firmenvorlage.
+- Formulare: Befristete Ausnahmen von den Sperren beantragt die Abteilung, der Formular-Administrator genehmigt oder lehnt ab. Nach Ablauf ist der Teil von selbst wieder gesperrt.
+
+### Sicherheit
+- Formulare: Gesperrte Teile einer Ableitung prüft der Server bei jedem Speichern, auch über die Schnittstelle; der Pflichtteil des Dokumentenkopfs bleibt immer.
+
 ## [0.82.245] – 2026-12-18
 
 ### Neu

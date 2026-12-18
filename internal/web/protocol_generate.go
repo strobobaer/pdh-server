@@ -27,12 +27,14 @@ const settingFormsFallback = "forms.fallback.protocols"
 
 // protoTemplate: die gültige Vorlage der Art – aus der freigegebenen Revision des Firmenstandard-Dokuments
 // (mit Dokument und Revision zum Nachweis), sonst die mitgelieferte Protokoll-Vorlage.
-func (h *Handler) protoTemplate(ctx context.Context, kind protocol.Kind) (protocol.Template, string, int, error) {
+// Es gilt die engste freigegebene Ebene, die nicht gegen eine verbindliche Firmenvorlage verstößt (eigene Kopie,
+// Abteilung, Firma); sc nennt die Person und die Abteilungen des Protokolls.
+func (h *Handler) protoTemplate(ctx context.Context, kind protocol.Kind, sc document.Scope) (protocol.Template, string, int, error) {
 	base, err := h.protoStore().Template(ctx, kind)
 	if err != nil || h.appSetting(ctx, settingFormsFallback, "0") == "1" {
 		return base, "", 0, err
 	}
-	d, rev, err := h.docStore().Effective(ctx, h.db, document.KindOfProtocol(kind))
+	d, rev, err := h.docStore().EffectiveFor(ctx, h.db, document.KindOfProtocol(kind), sc)
 	if err != nil {
 		if !errors.Is(err, document.ErrNoRelease) {
 			componentLog("formulare").Warn().Err(err).Msg("dokument für protokoll nicht lesbar – mitgelieferte vorlage")
@@ -47,13 +49,29 @@ func (h *Handler) protoTemplate(ctx context.Context, kind protocol.Kind) (protoc
 	return tpl, d.ID, rev.Rev, nil
 }
 
+// protoScope: für wen das Protokoll erzeugt wird – die Person und die Abteilungen seiner Daten.
+func protoScope(p *protocol.Protocol) document.Scope {
+	sc := document.Scope{}
+	if isUUIDString(p.CreatedBy) {
+		sc.UserID = p.CreatedBy
+	}
+	for _, g := range p.DeptGroups {
+		for _, d := range g {
+			if isUUIDString(d) && !slices.Contains(sc.DeptIDs, d) {
+				sc.DeptIDs = append(sc.DeptIDs, d)
+			}
+		}
+	}
+	return sc
+}
+
 func (h *Handler) protoAutoMaint(ctx context.Context) bool {
 	return h.appSetting(ctx, settingProtoAutoMaint, "1") != "0"
 }
 
 // protoSaveNew legt p als Entwurf an (neue Nummer oder neue Fassung von p.Number).
 func (h *Handler) protoSaveNew(ctx context.Context, p *protocol.Protocol) error {
-	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind)
+	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind, protoScope(p))
 	if err != nil {
 		return err
 	}
@@ -71,7 +89,7 @@ func (h *Handler) protoSaveNew(ctx context.Context, p *protocol.Protocol) error 
 
 // protoSaveDraft ersetzt den Stand des Entwurfs old durch p (Nummer bleibt).
 func (h *Handler) protoSaveDraft(ctx context.Context, old, p *protocol.Protocol) error {
-	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind)
+	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind, protoScope(p))
 	if err != nil {
 		return err
 	}

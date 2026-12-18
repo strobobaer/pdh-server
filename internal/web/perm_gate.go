@@ -515,6 +515,11 @@ var gateRules = []gateRule{
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
 	gr(wPost, permFormsAdmin, docRef, false, `^/documents`+gID+`/delete$`),
+	// Vererbung (D3): Ableiten prüft die Abteilung im Handler; Veröffentlichen und Entscheiden nur überall
+	gr(wPost, permFormsCreate, "", false, `^/documents`+gID+`/derive$`),
+	gr(wPost, permFormsAdmin, gateEverywhere, false, `^/documents`+gID+`/(?:publish|exceptions`+gID+`/(?:decide|revoke))$`),
+	gr(wPost, permFormsAdmin, "", false, `^/documents`+gID+`/default$`),
+	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/(?:base-check|exceptions)$`),
 	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/revisions(?:/[0-9]+/(?:submit|delete|edit))?$`),
 	gr(wPost, permFormsRelease, docRef, false, `^/documents`+gID+`/revisions/[0-9]+/(?:return|release)$`),
 	// ── Messmittel (gauges.go): Löschen nur Bereichsadministrator; die Ziel-Abteilungen beim Anlegen

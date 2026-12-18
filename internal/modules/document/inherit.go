@@ -1,0 +1,388 @@
+package document
+
+// Vererbung (Dokumenten-Designer D3, Entwurf Abschnitt 8): Eine Firmenvorlage kann Teile sperren,
+// eine Ableitung (Abteilung oder Person) speichert nur ihre Abweichungen (Overlay) und verweist auf die
+// Basis. Gesperrte Teile kommen beim Erzeugen immer aus der aktuellen Basis, freie aus dem Overlay.
+//
+// Sperrbare Teile: das Seitenformat, die Ausgabearten, der Dokumentenkopf, die Master (Kopf, Fuß, Ränder),
+// der Seitenaufbau (Zahl der Seiten und ihr Master) und einzelne Objekte (Element.Lock). Eine
+// befristete Ausnahme hebt Sperren einer Ableitung auf; der Pflichtteil des Dokumentenkopfs bleibt immer.
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"slices"
+
+	"pdh/internal/modules/protocol"
+)
+
+// Teile, die eine Firmenvorlage sperren kann (Definition.Locked) und eine Ausnahme aufheben kann.
+const (
+	LockFormat  = "format"
+	LockOutputs = "outputs"
+	LockHeader  = "doc_header"
+	LockMasters = "masters"
+	LockPages   = "pages"
+)
+
+// ExceptionObjects hebt die Sperre einzelner Objekte auf, ExceptionStandalone erlaubt ein eigenständiges
+// Dokument trotz verbindlicher Firmenvorlage. Beide gibt es nur als Ausnahme.
+const (
+	ExceptionObjects    = "objects"
+	ExceptionStandalone = "standalone"
+)
+
+// LockTokens: die sperrbaren Teile in fester Reihenfolge.
+var LockTokens = []string{LockFormat, LockOutputs, LockHeader, LockMasters, LockPages}
+
+// ExceptionTokens: was eine Ausnahme aufheben darf.
+var ExceptionTokens = []string{LockFormat, LockOutputs, LockHeader, LockMasters, LockPages, ExceptionObjects, ExceptionStandalone}
+
+// MandatoryHeaderFields bleiben im Dokumentenkopf immer stehen (Entwurf 8.4: nicht ausnehmbar).
+var MandatoryHeaderFields = []string{"doc_number", "doc_rev", "doc_state", "doc_released"}
+
+// TokenLabel: Beschriftung eines Teils für Menschen.
+func TokenLabel(t string) string {
+	switch t {
+	case LockFormat:
+		return "Seitenformat"
+	case LockOutputs:
+		return "Ausgabearten"
+	case LockHeader:
+		return "Dokumentenkopf"
+	case LockMasters:
+		return "Master (Kopf, Fuß, Ränder)"
+	case LockPages:
+		return "Seitenaufbau"
+	case ExceptionObjects:
+		return "Gesperrte Objekte"
+	case ExceptionStandalone:
+		return "Eigenständiges Dokument"
+	}
+	return t
+}
+
+// Open: die Teile, die für eine Ableitung gerade nicht gesperrt sind (befristete Ausnahmen,
+// „Abteilung darf abweichen“ an der Basis).
+type Open map[string]bool
+
+// OpenAll: alle Teile frei („Abteilung darf abweichen“).
+func OpenAll() Open {
+	o := Open{}
+	for _, t := range ExceptionTokens {
+		o[t] = true
+	}
+	return o
+}
+
+// Overlay: die Abweichungen einer Ableitung von ihrer Basis. Nur was abweicht, steht darin; Pages
+// enthält je Seite den Master und nur die freien Objekte (die gesperrten kommen aus der Basis).
+type Overlay struct {
+	Format  *Format       `json:"format,omitempty"`
+	Outputs *[]string     `json:"outputs,omitempty"`
+	Header  *HeaderSpec   `json:"doc_header,omitempty"`
+	Masters []Master      `json:"masters,omitempty"`
+	Pages   []OverlayPage `json:"pages,omitempty"`
+}
+
+// OverlayPage: eine Seite des Overlays.
+type OverlayPage struct {
+	Master string             `json:"master"`
+	Body   []protocol.Element `json:"body"`
+}
+
+// Empty: weicht nichts ab.
+func (o Overlay) Empty() bool {
+	return o.Format == nil && o.Outputs == nil && o.Header == nil && o.Masters == nil && o.Pages == nil
+}
+
+// DecodeOverlay liest ein gespeichertes Overlay (leer oder NULL = keine Abweichung).
+func DecodeOverlay(raw []byte) (Overlay, error) {
+	var o Overlay
+	if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {
+		return o, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&o); err != nil {
+		return Overlay{}, fmt.Errorf("overlay lesen: %w", err)
+	}
+	return o, nil
+}
+
+// LockedError: eine Änderung berührt gesperrte Teile. Sie wird nie gespeichert.
+type LockedError struct{ Problems []Problem }
+
+func (e LockedError) Error() string {
+	if len(e.Problems) == 0 {
+		return "gesperrte Teile geändert"
+	}
+	return "gesperrte Teile geändert: " + e.Problems[0].Error()
+}
+
+// IsLocked: gilt der Teil für diese Basis und diese Ausnahmen als gesperrt?
+func IsLocked(base Definition, token string, open Open) bool {
+	return slices.Contains(base.Locked, token) && !open[token]
+}
+
+func normMasters(ms []Master) []Master {
+	out := make([]Master, len(ms))
+	for i, m := range ms {
+		m.Header, m.Footer = nz(m.Header), nz(m.Footer)
+		out[i] = m
+	}
+	return out
+}
+
+func normPages(ps []Page) []Page {
+	out := make([]Page, len(ps))
+	for i, p := range ps {
+		p.Body = nz(p.Body)
+		out[i] = p
+	}
+	return out
+}
+
+func jsonOf(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "?" + err.Error()
+	}
+	return string(b)
+}
+
+func sameJSON(a, b any) bool { return jsonOf(a) == jsonOf(b) }
+
+func sameOutputs(a, b []string) bool {
+	if len(a) == 0 && len(b) == 0 {
+		return true
+	}
+	return slices.Equal(a, b)
+}
+
+func clone(d Definition) Definition {
+	b, _ := json.Marshal(d)
+	var out Definition
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
+// lockedObjects: die gesperrten Objekte einer Seite (in der Reihenfolge der Basis).
+func lockedObjects(p Page) []protocol.Element {
+	var out []protocol.Element
+	for _, e := range p.Body {
+		if e.Lock {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// takeLocked entfernt aus body je gesperrtem Basisobjekt ein gleiches Objekt; den Rest und den Anteil,
+// der gefehlt hat, liefert es zurück.
+func takeLocked(body, locked []protocol.Element) (rest, missing []protocol.Element) {
+	rest = append([]protocol.Element(nil), body...)
+	for _, want := range locked {
+		found := -1
+		for i, e := range rest {
+			if sameJSON(e, want) {
+				found = i
+				break
+			}
+		}
+		if found < 0 {
+			missing = append(missing, want)
+			continue
+		}
+		rest = append(rest[:found], rest[found+1:]...)
+	}
+	return rest, missing
+}
+
+func hasMandatory(h HeaderSpec) bool {
+	if len(h.Fields) == 0 {
+		return true
+	}
+	for _, f := range MandatoryHeaderFields {
+		if !slices.Contains(h.Fields, f) {
+			return false
+		}
+	}
+	return true
+}
+
+// enforceMandatory: der Pflichtteil des Dokumentenkopfs der Basis bleibt, auch bei einer Ausnahme.
+func enforceMandatory(base Definition, out *Definition) {
+	if base.Header.Style == HeaderOff {
+		return
+	}
+	if out.Header.Style == HeaderOff || out.Header.Style == "" {
+		out.Header = base.Header
+	}
+	if !hasMandatory(out.Header) {
+		fields := append([]string(nil), out.Header.Fields...)
+		for _, f := range MandatoryHeaderFields {
+			if !slices.Contains(fields, f) {
+				fields = append(fields, f)
+			}
+		}
+		out.Header.Fields = fields
+	}
+}
+
+// CheckLocked prüft eine gespeicherte oder eingereichte Definition einer Ableitung gegen die Sperrliste der
+// Basis. Leer = in Ordnung. Das gilt auch für die Schnittstelle: Es gibt keinen Weg an der Prüfung vorbei,
+// weil SaveDraft sie aufruft.
+func CheckLocked(base, def Definition, open Open) []Problem {
+	var out []Problem
+	add := func(path, format string, a ...any) { out = append(out, Problem{path, fmt.Sprintf(format, a...)}) }
+	if IsLocked(base, LockFormat, open) && !sameJSON(base.Format, def.Format) {
+		add("format", "Das Seitenformat ist von der Firmenvorlage gesperrt.")
+	}
+	if IsLocked(base, LockOutputs, open) && !sameOutputs(base.Outputs, def.Outputs) {
+		add("outputs", "Die Ausgabearten sind von der Firmenvorlage gesperrt.")
+	}
+	if IsLocked(base, LockHeader, open) && !sameJSON(base.Header, def.Header) {
+		add("doc_header", "Der Dokumentenkopf ist von der Firmenvorlage gesperrt.")
+	}
+	if IsLocked(base, LockMasters, open) && !sameJSON(normMasters(base.Masters), normMasters(def.Masters)) {
+		add("masters", "Kopf, Fuß und Ränder (Master) sind von der Firmenvorlage gesperrt.")
+	}
+	if IsLocked(base, LockPages, open) {
+		ok := len(base.Pages) == len(def.Pages)
+		for i := 0; ok && i < len(base.Pages); i++ {
+			ok = base.Pages[i].Master == def.Pages[i].Master
+		}
+		if !ok {
+			add("pages", "Der Seitenaufbau (Zahl der Seiten und ihr Master) ist von der Firmenvorlage gesperrt.")
+		}
+	}
+	if base.Header.Style != HeaderOff {
+		if def.Header.Style == HeaderOff || def.Header.Style == "" || !hasMandatory(def.Header) {
+			add("doc_header", "Der Dokumentenkopf mit Nummer, Revision, Stand und Freigeber bleibt immer stehen.")
+		}
+	}
+	if !open[ExceptionObjects] {
+		for i, bp := range base.Pages {
+			locked := lockedObjects(bp)
+			var body []protocol.Element
+			if i < len(def.Pages) {
+				body = def.Pages[i].Body
+			}
+			rest, missing := takeLocked(body, locked)
+			for range missing {
+				add(fmt.Sprintf("pages[%d].body", i), "Ein von der Firmenvorlage gesperrtes Objekt fehlt oder wurde geändert.")
+			}
+			for _, e := range rest {
+				if e.Lock {
+					add(fmt.Sprintf("pages[%d].body", i), "Eigene Objekte können nicht gesperrt werden.")
+					break
+				}
+			}
+		}
+		for i := len(base.Pages); i < len(def.Pages); i++ {
+			for _, e := range def.Pages[i].Body {
+				if e.Lock {
+					add(fmt.Sprintf("pages[%d].body", i), "Eigene Objekte können nicht gesperrt werden.")
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Diff bildet das Overlay: nur das, was von der Basis abweicht. Setzt voraus, dass CheckLocked leer war.
+func Diff(base, def Definition, open Open) Overlay {
+	var ov Overlay
+	if !sameJSON(base.Format, def.Format) {
+		f := def.Format
+		ov.Format = &f
+	}
+	if !sameOutputs(base.Outputs, def.Outputs) {
+		o := append([]string{}, def.Outputs...)
+		ov.Outputs = &o
+	}
+	if !sameJSON(base.Header, def.Header) {
+		h := def.Header
+		ov.Header = &h
+	}
+	if !sameJSON(normMasters(base.Masters), normMasters(def.Masters)) {
+		ov.Masters = normMasters(def.Masters)
+	}
+	if !sameJSON(normPages(base.Pages), normPages(def.Pages)) {
+		for i, p := range def.Pages {
+			body := nz(p.Body)
+			if !open[ExceptionObjects] && i < len(base.Pages) {
+				body, _ = takeLocked(body, lockedObjects(base.Pages[i]))
+				body = nz(body)
+			}
+			ov.Pages = append(ov.Pages, OverlayPage{Master: p.Master, Body: body})
+		}
+	}
+	return ov
+}
+
+// Resolve: die wirksame Definition einer Ableitung aus der aktuellen Basis und ihrem Overlay. Gesperrte Teile
+// kommen aus der Basis, freie aus dem Overlay.
+func Resolve(base Definition, ov Overlay, open Open) Definition {
+	out := clone(base)
+	out.Masters, out.Pages = normMasters(out.Masters), normPages(out.Pages)
+	if ov.Format != nil && !IsLocked(base, LockFormat, open) {
+		out.Format = *ov.Format
+	}
+	if ov.Outputs != nil && !IsLocked(base, LockOutputs, open) {
+		out.Outputs = append([]string(nil), *ov.Outputs...)
+	}
+	if ov.Header != nil && !IsLocked(base, LockHeader, open) {
+		out.Header = *ov.Header
+	}
+	if ov.Masters != nil && !IsLocked(base, LockMasters, open) {
+		out.Masters = normMasters(ov.Masters)
+	}
+	if ov.Pages != nil {
+		pagesLocked := IsLocked(base, LockPages, open)
+		var pages []Page
+		for i, op := range ov.Pages {
+			var bp *Page
+			if i < len(base.Pages) {
+				bp = &base.Pages[i]
+			}
+			if pagesLocked && bp == nil {
+				continue
+			}
+			pg := Page{Master: op.Master}
+			if pagesLocked {
+				pg.Master = bp.Master
+			}
+			var body []protocol.Element
+			if bp != nil && !open[ExceptionObjects] {
+				body = append(body, lockedObjects(*bp)...)
+				for _, e := range op.Body {
+					if !e.Lock {
+						body = append(body, e)
+					}
+				}
+			} else {
+				body = append(body, op.Body...)
+			}
+			pg.Body = nz(body)
+			pages = append(pages, pg)
+		}
+		if pagesLocked {
+			for i := len(pages); i < len(base.Pages); i++ {
+				pages = append(pages, out.Pages[i])
+			}
+		}
+		out.Pages = pages
+	}
+	out.Locked = append([]string(nil), base.Locked...)
+	enforceMandatory(base, &out)
+	return out
+}
+
+// Compatible prüft, ob ein Overlay auf der (neuen) Basis noch eine gültige Definition ergibt.
+func Compatible(k Kind, base Definition, ov Overlay, open Open) []Problem {
+	return Validate(k, Resolve(base, ov, open))
+}

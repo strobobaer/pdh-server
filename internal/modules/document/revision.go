@@ -82,11 +82,16 @@ func (s Store) SaveDraft(ctx context.Context, tx pgx.Tx, revID string, def Defin
 	if err := CheckLimits(def); err != nil {
 		return err
 	}
-	raw, err := marshalDef(def)
+	r, _, err := s.lockRev(ctx, tx, revID)
 	if err != nil {
 		return err
 	}
-	r, _, err := s.lockRev(ctx, tx, revID)
+	// Eine Ableitung wird gegen die Sperrliste ihrer Basis geprüft – hier, serverseitig, für jeden Weg.
+	overlay, err := s.checkDraft(ctx, tx, r.DocumentID, &def)
+	if err != nil {
+		return err
+	}
+	raw, err := marshalDef(def)
 	if err != nil {
 		return err
 	}
@@ -100,8 +105,8 @@ func (s Store) SaveDraft(ctx context.Context, tx pgx.Tx, revID string, def Defin
 		return ErrNoteNeeded
 	}
 	_, err = tx.Exec(ctx, `UPDATE document_revisions SET definition = $2::jsonb, change_note = $3, edited_by = $4::uuid, edited_name = $5,
-		editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $4::uuid) AS x),
-		edited_at = clock_timestamp() WHERE id = $1::uuid`, revID, raw, strings.TrimSpace(note), a.id(), a.name())
+		editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $4::uuid) AS x), overlay = COALESCE($6::jsonb, overlay),
+		edited_at = clock_timestamp() WHERE id = $1::uuid`, revID, raw, strings.TrimSpace(note), a.id(), a.name(), overlay)
 	return err
 }
 
@@ -116,6 +121,13 @@ func (s Store) Submit(ctx context.Context, tx pgx.Tx, revID string, a Actor) ([]
 	}
 	if p := Validate(Kind(kind), r.Def); len(p) > 0 {
 		return p, nil
+	}
+	if err := s.checkCompatible(ctx, tx, Kind(kind), r); err != nil {
+		var le LockedError
+		if errors.As(err, &le) {
+			return le.Problems, nil
+		}
+		return nil, err
 	}
 	fp, err := Fingerprint(r.Def)
 	if err != nil {
@@ -174,7 +186,7 @@ func (s Store) ReleaseChecked(ctx context.Context, tx pgx.Tx, revID string, a Ac
 }
 
 func (s Store) release(ctx context.Context, tx pgx.Tx, revID string, a Actor, expectFP string, needFP bool, validFrom time.Time, decide func(*Revision) (bool, error)) error {
-	r, _, err := s.lockRev(ctx, tx, revID)
+	r, kind, err := s.lockRev(ctx, tx, revID)
 	if err != nil {
 		return err
 	}
@@ -195,6 +207,10 @@ func (s Store) release(ctx context.Context, tx pgx.Tx, revID string, a Actor, ex
 	if fp != r.Fingerprint {
 		return ErrFingerprint
 	}
+	// Eine Ableitung muss auf der jetzigen Basis noch gültig sein (die Basis kann sich seit dem Einreichen geändert haben).
+	if err := s.checkCompatible(ctx, tx, Kind(kind), r); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE document_revisions SET state = 'superseded', superseded_at = now(), superseded_by_rev = $2
 		WHERE document_id = $1::uuid AND state = 'released'`, r.DocumentID, r.Rev); err != nil {
 		return err
@@ -205,8 +221,12 @@ func (s Store) release(ctx context.Context, tx pgx.Tx, revID string, a Actor, ex
 		WHERE id = $1::uuid`, revID, a.id(), a.name(), self, validFrom.Format("2006-01-02")); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE documents SET current_revision_id = $2::uuid, updated_at = now() WHERE id = $1::uuid`, r.DocumentID, revID)
-	return err
+	if _, err = tx.Exec(ctx, `UPDATE documents SET current_revision_id = $2::uuid, updated_at = now(), base_review = false, base_review_note = ''
+		WHERE id = $1::uuid`, r.DocumentID, revID); err != nil {
+		return err
+	}
+	// Eine neue Revision einer Firmenvorlage wirkt auf ihre Ableitungen: unpassende werden zu „bitte prüfen“.
+	return s.flagDerived(ctx, tx, r.DocumentID)
 }
 
 // DeleteDraft löscht einen Entwurf (nicht Revision 1 eines Dokuments mit freigegebener Revision).

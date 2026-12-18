@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,8 @@ type docEditRow struct {
 	HideEmpty                 bool
 	Columns                   string // je Zeile: Schlüssel|Titel|Breite|Ausrichtung
 	Spare                     bool   // leere Zeile zum Hinzufügen
+	Lock                      bool   // von der Firmenvorlage gesperrtes Objekt (Firmenvorlage: Haken „sperren“)
+	Fixed                     bool   // in einer Ableitung gesperrt: Änderungen werden nicht übernommen
 }
 
 type docEditVar struct{ Key, Label string }
@@ -57,6 +60,53 @@ type docEditData struct {
 	Msg, Err         string
 	CanDropMaster    bool
 	CanvasW, CanvasH string // Fläche des gewählten Teils in Millimetern
+
+	// Vererbung (D3)
+	Company, Derived bool
+	LockToks         []docEditLockTok // Firmenvorlage: welche Teile gesperrt sind
+	FixedMasters     bool             // Ableitung: Kopf, Fuß und Ränder gesperrt
+	FixedHeader      bool
+	FixedPages       bool
+	LockedNote       bool
+}
+
+type docEditLockTok struct {
+	Key, Label string
+	On         bool
+}
+
+// docEditLocks sagt, was an dieser Revision gesperrt ist: bei einer Firmenvorlage die eigene Sperrliste, bei einer
+// Ableitung die der Basis ohne Ausnahmen.
+type docEditLocks struct {
+	Company, Derived                  bool
+	Masters, Header, Pages, ObjectsOK bool // ObjectsOK: gesperrte Objekte sind durch Ausnahme frei
+	Any                               bool
+}
+
+func (h *Handler) docEditLockState(r *http.Request, doc *document.Document) (docEditLocks, error) {
+	var l docEditLocks
+	l.Company = doc.Scope == document.ScopeCompany
+	if doc.BaseID == "" {
+		return l, nil
+	}
+	l.Derived = true
+	li, err := h.docStore().LockInfo(r.Context(), h.db, doc.ID)
+	if err != nil {
+		return l, err
+	}
+	for _, t := range li.Locked {
+		switch t {
+		case document.LockMasters:
+			l.Masters = true
+		case document.LockHeader:
+			l.Header = true
+		case document.LockPages:
+			l.Pages = true
+		}
+		l.Any = true
+	}
+	l.ObjectsOK = li.ObjectsOpen
+	return l, nil
 }
 
 type docEditPart struct{ Key, Label string }
@@ -231,11 +281,26 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		d.Tables = append(d.Tables, t)
 	}
 	sort.Strings(d.Tables)
+	lk, lerr := h.docEditLockState(r, doc)
+	if lerr != nil {
+		d.Err = h.docMsg(r, lerr)
+	}
+	d.Company, d.Derived = lk.Company, lk.Derived
+	d.FixedMasters, d.FixedHeader, d.FixedPages = lk.Masters, lk.Header, lk.Pages
+	if lk.Company {
+		for _, t := range document.LockTokens {
+			d.LockToks = append(d.LockToks, docEditLockTok{Key: t, Label: tr(d.Lang, document.TokenLabel(t)), On: slices.Contains(rev.Def.Locked, t)})
+		}
+	}
 	els := *docPart(&rev.Def, seite, teil)
 	for i, e := range els {
 		d.Rows = append(d.Rows, docEditRow{I: i, Type: e.Type, Text: e.Text, Field: e.Field, Source: e.Source, X: fmtNum(e.X), Y: fmtNum(e.Y),
 			W: fmtNum(e.W), H: fmtNum(e.H), Size: fmtNum(e.Style.Size), Bold: e.Style.Bold, Align: e.Style.Align,
-			When: e.When, HideEmpty: e.HideEmpty, Columns: columnsText(e.Columns)})
+			When: e.When, HideEmpty: e.HideEmpty, Columns: columnsText(e.Columns), Lock: e.Lock,
+			Fixed: lk.Derived && ((teil == "inhalt" && e.Lock && !lk.ObjectsOK) || (teil != "inhalt" && lk.Masters))})
+		if lk.Derived && d.Rows[len(d.Rows)-1].Fixed {
+			d.LockedNote = true
+		}
 	}
 	for i := 0; i < 3; i++ {
 		d.Rows = append(d.Rows, docEditRow{I: len(els) + i, Spare: true, W: "60", H: "6"})
@@ -258,6 +323,10 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 		return bad("Ungültige Eingabe")
 	}
 	old := *docPart(&def, seite, teil)
+	lk, lerr := h.docEditLockState(r, doc)
+	if lerr != nil {
+		return seite, h.docMsg(r, lerr)
+	}
 	n, _ := strconv.Atoi(r.PostFormValue("n"))
 	if n < 0 || n > 400 {
 		return bad("Ungültige Eingabe")
@@ -271,6 +340,11 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 		var e protocol.Element
 		if i < len(old) {
 			e = old[i] // Stilfelder ohne Eingabefeld bleiben erhalten
+			// Gesperrte Objekte einer Ableitung bleiben, wie die Firmenvorlage sie vorgibt.
+			if lk.Derived && ((teil == "inhalt" && e.Lock && !lk.ObjectsOK) || (teil != "inhalt" && lk.Masters)) {
+				out = append(out, e)
+				continue
+			}
 		}
 		e.Type = strings.TrimSpace(r.PostFormValue(p + "type"))
 		e.Text, e.Field = r.PostFormValue(p+"text"), strings.TrimSpace(r.PostFormValue(p+"field"))
@@ -295,30 +369,51 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 		}
 		e.Style.Bold = r.PostFormValue(p+"bold") != ""
 		e.Style.Align = strings.TrimSpace(r.PostFormValue(p + "align"))
+		// Sperren setzt nur die Firmenvorlage, und nur für Objekte im Inhalt.
+		e.Lock = lk.Company && teil == "inhalt" && r.PostFormValue(p+"lock") != ""
 		out = append(out, e)
 	}
 	*docPart(&def, seite, teil) = out
-	if s := r.PostFormValue("kopf"); s != "" {
+	if lk.Company && r.PostFormValue("lock_form") != "" {
+		var toks []string
+		for _, t := range r.PostForm["lock_tok"] {
+			if slices.Contains(document.LockTokens, t) && !slices.Contains(toks, t) {
+				toks = append(toks, t)
+			}
+		}
+		def.Locked = toks
+	}
+	if s := r.PostFormValue("kopf"); s != "" && !lk.Header {
 		def.Header.Style = s
 	}
 	// Master der Seitenart: Maße
 	pg := &def.Pages[seite]
-	if mk := strings.TrimSpace(r.PostFormValue("master")); mk != "" {
+	if mk := strings.TrimSpace(r.PostFormValue("master")); mk != "" && !lk.Pages && !lk.Masters {
 		pg.Master = mk
 	}
 	mi := docMasterIndex(&def, pg.Master)
-	var ok [3]bool
-	def.Masters[mi].Margin, ok[0] = parseNum(r.PostFormValue("margin"))
-	def.Masters[mi].HeaderH, ok[1] = parseNum(r.PostFormValue("header_h"))
-	def.Masters[mi].FooterH, ok[2] = parseNum(r.PostFormValue("footer_h"))
-	if !ok[0] || !ok[1] || !ok[2] {
-		return bad("Zahlenfelder bitte mit Ziffern füllen.")
+	if !lk.Masters {
+		var ok [3]bool
+		def.Masters[mi].Margin, ok[0] = parseNum(r.PostFormValue("margin"))
+		def.Masters[mi].HeaderH, ok[1] = parseNum(r.PostFormValue("header_h"))
+		def.Masters[mi].FooterH, ok[2] = parseNum(r.PostFormValue("footer_h"))
+		if !ok[0] || !ok[1] || !ok[2] {
+			return bad("Zahlenfelder bitte mit Ziffern füllen.")
+		}
+	}
+	if act := r.PostFormValue("aktion"); lk.Derived && ((lk.Pages && (act == "seite_neu" || act == "seite_weg")) || (lk.Masters && (act == "master_neu" || act == "master_weg"))) {
+		return bad("Dieser Teil ist von der Firmenvorlage gesperrt.")
 	}
 	// Aktionen für Seitenarten und Master
 	next := seite
 	switch r.PostFormValue("aktion") {
 	case "seite_neu":
 		cp := document.Page{Master: pg.Master, Body: append([]protocol.Element(nil), pg.Body...)}
+		if lk.Derived {
+			for i := range cp.Body {
+				cp.Body[i].Lock = false // Kopien gehören der Ableitung; eigene Objekte lassen sich nicht sperren
+			}
+		}
 		def.Pages = append(def.Pages, cp)
 		next = len(def.Pages) - 1
 	case "seite_weg":

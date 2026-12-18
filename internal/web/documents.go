@@ -29,6 +29,8 @@ func docActor(r *http.Request) document.Actor {
 type docRow struct {
 	ID, Number, Name, KindLabel, ScopeLabel, Dept, StateLabel, StateClass string
 	Rev                                                                   int
+	Binding, Default, Review                                              bool
+	BaseNumber                                                            string
 }
 
 type docListData struct {
@@ -70,6 +72,20 @@ type docDetailData struct {
 	HasOpen                                       bool
 	Uses                                          int
 	Msg, Err                                      string
+
+	// Vererbung (D3)
+	Company, Derived, Standalone bool
+	BaseID, BaseNumber           string
+	Override, BaseReview         bool
+	BaseReviewNote               string
+	CanPublish, CanDerive        bool
+	CanDefault, CanExceptReq     bool
+	CanExceptDecide              bool
+	LockedTokens, OpenTokens     []string
+	DerivedList                  []docDerivedRow
+	Depts                        []protoOption
+	TokenOpts                    []docTokenOpt
+	Exceptions                   []docExcRow
 }
 
 type docSettingsData struct {
@@ -125,6 +141,17 @@ func (h *Handler) docMsg(r *http.Request, err error) string {
 		return "Bitte einen Änderungsvermerk eintragen."
 	case errors.Is(err, document.ErrStale):
 		return "Der Entwurf wurde inzwischen geändert. Bitte neu laden."
+	case errors.Is(err, document.ErrNotBase):
+		return "Abgeleitet wird nur von einer freigegebenen Firmenvorlage."
+	case errors.Is(err, document.ErrBadScope):
+		return "Eine Ableitung gilt für eine Abteilung oder eine Person."
+	case errors.Is(err, document.ErrBadException):
+		return "Der Ausnahmeantrag ist nicht zulässig: Teile, Begründung und Dauer (1 bis 365 Tage) prüfen."
+	case errors.Is(err, document.ErrExceptionOpen):
+		return "Es gibt schon drei offene Anträge. Bitte erst deren Entscheidung abwarten."
+	}
+	if le, ok := isLockedErr(err); ok {
+		return docLockedText(h.requestLang(r), le)
 	}
 	return h.errText(r, err)
 }
@@ -173,7 +200,8 @@ func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Rows = append(d.Rows, docRow{ID: doc.ID, Number: doc.Number, Name: doc.Name, KindLabel: tr(d.Lang, kl),
 			ScopeLabel: tr(d.Lang, docScopeLabel(doc.Scope)), Dept: tr(d.Lang, dept),
-			StateLabel: tr(d.Lang, label), StateClass: class, Rev: rev})
+			StateLabel: tr(d.Lang, label), StateClass: class, Rev: rev,
+			Binding: doc.Binding, Default: doc.IsDefault, Review: doc.BaseReview, BaseNumber: doc.BaseNumber})
 	}
 	d.More = len(list) == 500
 	for _, dep := range h.loadDepartments(r.Context()) {
@@ -263,7 +291,10 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 	}
 	d.Msg = tr(d.Lang, map[string]string{"created": "Dokument angelegt.", "rev": "Neue Revision angelegt.",
 		"submitted": "Zur Prüfung eingereicht.", "returned": "Zurück an den Entwurf gegeben.", "reviewed": "Als geprüft vermerkt.",
-		"released": "Freigegeben.", "deleted": "Entwurf gelöscht."}[r.URL.Query().Get("ok")])
+		"released": "Freigegeben.", "derived": "Ableitung angelegt. Sie beginnt mit dem Inhalt der Firmenvorlage.",
+		"published": "Gespeichert.", "default": "Standardvorlage gesetzt.", "excreq": "Ausnahme beantragt.",
+		"excgranted": "Ausnahme genehmigt.", "excdenied": "Antrag abgelehnt.", "excrevoked": "Ausnahme zurückgenommen.",
+		"basechecked": "Die Ableitung passt zur Firmenvorlage.", "deleted": "Entwurf gelöscht."}[r.URL.Query().Get("ok")])
 	revs, err := h.docStore().Revisions(ctx, h.db, doc.ID)
 	if err != nil {
 		d.Err = h.docMsg(r, err)
@@ -315,12 +346,13 @@ func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *do
 	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM document_uses WHERE document_id = $1::uuid`, doc.ID).Scan(&n); err == nil {
 		d.Uses = n
 	}
+	h.docInheritDetail(r, doc, &d)
 	h.render(w, "document_detail", d)
 }
 
 // revisionAction: gemeinsamer Rahmen der Revisions-Aktionen (Dokument laden, Revision lesen, Transaktion).
 func (h *Handler) revisionAction(w http.ResponseWriter, r *http.Request, okCode string,
-	run func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error) {
+	run func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error, after ...func(doc *document.Document, rev *document.Revision)) {
 	doc, err := h.docLoad(r)
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
@@ -350,6 +382,9 @@ func (h *Handler) revisionAction(w http.ResponseWriter, r *http.Request, okCode 
 	if err := tx.Commit(r.Context()); err != nil {
 		h.documentDetail(w, r, doc, h.docMsg(r, err))
 		return
+	}
+	for _, f := range after {
+		f(doc, rev)
 	}
 	http.Redirect(w, r, "/documents/"+doc.ID+"?ok="+url.QueryEscape(okCode), http.StatusSeeOther)
 }
@@ -442,6 +477,10 @@ func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
 			h.notifyFormsAdmins(r.Context(), doc.Number+" Revision "+strconv.Itoa(rev.Rev), userFullName(r))
 		}
 		return nil
+	}, func(doc *document.Document, rev *document.Revision) {
+		if doc.Scope == document.ScopeCompany {
+			h.notifyBaseChanged(r.Context(), doc, rev.Rev)
+		}
 	})
 }
 
@@ -465,6 +504,28 @@ func (h *Handler) notifyFormsAdmins(ctx context.Context, what, who string) {
 	}
 	rows.Close()
 	h.systemNotify(ctx, ids, "Selbstfreigabe: "+who+" hat "+what+" freigegeben, weil niemand sonst freigeben darf.")
+}
+
+// notifyFormsAdminsText schickt einen Text an alle, die Formulare in allen Abteilungen verwalten.
+func (h *Handler) notifyFormsAdminsText(ctx context.Context, text string) {
+	if h.db == nil {
+		return
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text, role FROM users WHERE active AND NOT is_bot AND NOT is_system_user`)
+	if err != nil {
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id, role string
+		if rows.Scan(&id, &role) == nil {
+			if all, _ := h.rbac.Scope(id, role, permFormsAdmin); all {
+				ids = append(ids, id)
+			}
+		}
+	}
+	rows.Close()
+	h.systemNotify(ctx, ids, text)
 }
 
 // DocumentDeleteRevision: POST /documents/{id}/revisions/{rev}/delete (nur Entwürfe)

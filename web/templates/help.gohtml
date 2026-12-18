@@ -1177,6 +1177,21 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Rechte:</b> <b>Formulare lesen und verwenden</b>, <b>erstellen</b>, <b>drucken</b>, <b>freigeben</b> und <b>Formular-Administrator</b> (alles, Löschen, Einstellungen). Firmendokumente ändern, prüfen und freigeben darf nur, wer das Recht in allen Abteilungen hat; lesen und verwenden darf, wer es in irgendeiner Abteilung hat. Die bisherigen Protokoll-Rechte wurden dahin übernommen.</p>
   <p><b>Einstellungen:</b> Das Muster der Dokumentnummer (Vorgabe <code>FB-{0000}</code>) stellt der Formular-Administrator unter <b>Formulare › Einstellungen</b> ein. Es gilt für neue Dokumente.</p>
   <p><b>Protokolle:</b> Wartungs- und Zeitprotokolle nehmen ihr Aussehen aus der freigegebenen Revision des Firmendokuments. Im Protokoll steht, welche Revision es war. Macht eine Revision Probleme, schaltest du unter <b>Formulare › Einstellungen</b> den <b>Rückfall</b> ein; dann gilt wieder die mitgelieferte Vorlage. Bereits angelegte Entwürfe behalten ihre Vorlage, bis du sie <b>Neu erzeugen</b> lässt.</p>
+  <h3>Firmenvorlagen und Ableitungen</h3>
+  <p>Die <b>Firmenvorlage</b> gibt vor, wie ein Dokument aussieht. Abteilungen und Personen <b>leiten</b> davon <b>ab</b> und ändern nur, was die Firma nicht gesperrt hat. Eine Ableitung hat eine eigene Nummer, ihre Revisionen und Freigaben laufen wie bei jedem Dokument.</p>
+  <ul>
+    <li><b>Sperren:</b> In der Firmenvorlage wählst du im Editor unter <b>Für Ableitungen sperren</b>, was gesperrt ist: Seitenformat, Ausgabearten, Dokumentenkopf, Master (Kopf, Fuß, Ränder) und Seitenaufbau. Einzelne Objekte im Inhalt sperrst du mit dem Haken <b>Sperren</b> in der Liste. In einer Ableitung sind gesperrte Teile ausgegraut; das PDH prüft das beim Speichern, auch über die Schnittstelle.</li>
+    <li><b>Verbindlich:</b> Als Standardvorlage der Art kann die Firmenvorlage <b>verbindlich</b> sein. Dann gilt neben ihr nur, was von ihr abgeleitet ist. Ist <b>Abteilung darf abweichen</b> gesetzt, sind alle Sperren aufgehoben (der Dokumentenkopf mit Nummer, Revision, Stand und Freigeber bleibt immer).</li>
+    <li><b>Vorrang:</b> Beim Erzeugen eines Protokolls gilt zuerst deine persönliche Standardvorlage, dann die der Abteilung (die engste zuerst), dann die der Firma. Eine Vorlage, die gegen die verbindliche Firmenvorlage verstößt, wird übersprungen.</li>
+    <li><b>Basis ändert sich:</b> Gibt die Firma eine neue Revision frei, gelten gesperrte Teile sofort in der neuen Fassung. Passt eine Ableitung nicht mehr, steht sie auf <b>Basis geändert – bitte prüfen</b>; bis dahin gilt die Firmenvorlage. Die Verantwortlichen werden benachrichtigt.</li>
+    <li><b>Ausnahmen:</b> In einer Ableitung kannst du eine <b>befristete Ausnahme beantragen</b> (1 bis 365 Tage, mit Begründung). Der Formular-Administrator in allen Abteilungen genehmigt, lehnt ab oder nimmt sie zurück. Nach Ablauf ist der Teil wieder gesperrt.</li>
+  </ul>
+  <div class="hb-howto"><b><i class="ti ti-git-fork"></i> So leitest du eine Vorlage ab</b>
+    <ol class="hb-steps">
+      <li>Öffne die freigegebene Firmenvorlage und trage bei <b>Ableiten</b> Name und Geltungsbereich (Abteilung oder Persönlich) ein.</li>
+      <li>Bearbeite die Ableitung im Editor, gib sie wie jedes Dokument frei und mache sie mit <b>Zum Standard machen</b> zur Standardvorlage der Art.</li>
+    </ol></div>
+  <p><b>Rechte:</b> Ableiten braucht „Formulare erstellen“ in der Abteilung. Veröffentlichen (verbindlich, abweichen, Standard der Firma) und Ausnahmen entscheiden darf nur der Formular-Administrator in allen Abteilungen; die Standardvorlage einer Abteilung setzt der Formular-Administrator dieser Abteilung.</p>
   {{template "hb-shots" (dict "Ref" (index $s "dokumente") "Can" $can)}}
 </section>
 <section class="hb-ch" id="infrastructure" data-title="Infrastruktur &amp; IT" data-pages="infrastructure it it-net it-categories hmi readings-import">

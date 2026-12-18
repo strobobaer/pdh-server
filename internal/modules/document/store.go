@@ -29,15 +29,15 @@ const (
 )
 
 var (
-	ErrNotFound     = errors.New("dokument nicht gefunden")
-	ErrOpenRevision = errors.New("es gibt schon eine offene Revision")
-	ErrNotDraft     = errors.New("die Revision ist kein Entwurf")
-	ErrNotReview    = errors.New("die Revision ist nicht in Prüfung")
-	ErrStale        = errors.New("der Entwurf wurde inzwischen geändert")
+	ErrNotFound      = errors.New("dokument nicht gefunden")
+	ErrOpenRevision  = errors.New("es gibt schon eine offene Revision")
+	ErrNotDraft      = errors.New("die Revision ist kein Entwurf")
+	ErrNotReview     = errors.New("die Revision ist nicht in Prüfung")
+	ErrStale         = errors.New("der Entwurf wurde inzwischen geändert")
 	ErrFirstRevision = errors.New("die erste Revision lässt sich nur mit dem ganzen Dokument löschen")
-	ErrNoteNeeded   = errors.New("ein Änderungsvermerk ist nötig")
-	ErrFingerprint  = errors.New("der Fingerabdruck der Revision stimmt nicht mehr")
-	ErrNoRelease    = errors.New("das Dokument hat keine freigegebene Revision")
+	ErrNoteNeeded    = errors.New("ein Änderungsvermerk ist nötig")
+	ErrFingerprint   = errors.New("der Fingerabdruck der Revision stimmt nicht mehr")
+	ErrNoRelease     = errors.New("das Dokument hat keine freigegebene Revision")
 )
 
 // Actor: wer handelt. Leere ID = das Programm („System“).
@@ -74,6 +74,7 @@ type Revision struct {
 	ValidFrom                                            *time.Time
 	SelfReleased                                         bool
 	SupersededByRev                                      int
+	Overlay                                              Overlay // nur bei einer Ableitung: ihre Abweichungen von der Basis
 }
 
 // Document ist ein Dokument mit Nummer. Current ist die freigegebene Revision (oder nil).
@@ -82,6 +83,9 @@ type Document struct {
 	DepartmentID, OwnerID         string
 	DepartmentName                string
 	IsDefault, Binding            bool
+	BaseID, BaseNumber            string // Basis einer Ableitung (leer = keine Ableitung)
+	AllowOverride, BaseReview     bool   // die Basis erlaubt Abweichungen; die Basis hat sich geändert, bitte prüfen
+	BaseReviewNote                string
 	Current                       *Revision
 	CurrentRev                    int // 0 = keine freigegebene
 	OpenRev                       int // Revision in Arbeit (Entwurf oder Prüfung), sonst 0
@@ -161,22 +165,25 @@ const revCols = `r.id::text, r.document_id::text, r.rev, r.state, r.definition, 
 	COALESCE(r.submitted_by::text, ''), COALESCE(r.submitted_name, ''), r.submitted_at,
 	COALESCE(r.reviewed_by::text, ''), COALESCE(r.reviewed_name, ''), r.reviewed_at,
 	COALESCE(r.released_by::text, ''), COALESCE(r.released_name, ''), r.released_at, r.self_released, r.valid_from,
-	r.superseded_at, COALESCE(r.superseded_by_rev, 0), ARRAY(SELECT x::text FROM unnest(r.editors) x)`
+	r.superseded_at, COALESCE(r.superseded_by_rev, 0), ARRAY(SELECT x::text FROM unnest(r.editors) x), COALESCE(r.overlay, 'null'::jsonb)`
 
 func scanRev(row pgx.Row) (*Revision, error) {
 	r := &Revision{}
-	var def []byte
+	var def, ov []byte
 	err := row.Scan(&r.ID, &r.DocumentID, &r.Rev, &r.State, &def, &r.Fingerprint, &r.ChangeNote, &r.ReturnNote,
 		&r.CreatedBy, &r.CreatedName, &r.CreatedAt, &r.EditedBy, &r.EditedName, &r.EditedAt,
 		&r.SubmittedBy, &r.SubmittedName, &r.SubmittedAt, &r.ReviewedBy, &r.ReviewedName, &r.ReviewedAt,
-		&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev, &r.Editors)
+		&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev, &r.Editors, &ov)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	r.Def, err = Decode(def)
+	if r.Def, err = Decode(def); err != nil {
+		return r, err
+	}
+	r.Overlay, err = DecodeOverlay(ov)
 	return r, err
 }
 
@@ -200,14 +207,17 @@ func (s Store) Revisions(ctx context.Context, q Q, docID string) ([]*Revision, e
 	var out []*Revision
 	for rows.Next() {
 		r := &Revision{}
-		var def []byte
+		var def, ov []byte
 		if err := rows.Scan(&r.ID, &r.DocumentID, &r.Rev, &r.State, &def, &r.Fingerprint, &r.ChangeNote, &r.ReturnNote,
 			&r.CreatedBy, &r.CreatedName, &r.CreatedAt, &r.EditedBy, &r.EditedName, &r.EditedAt,
 			&r.SubmittedBy, &r.SubmittedName, &r.SubmittedAt, &r.ReviewedBy, &r.ReviewedName, &r.ReviewedAt,
-			&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev, &r.Editors); err != nil {
+			&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev, &r.Editors, &ov); err != nil {
 			return nil, err
 		}
 		if r.Def, err = Decode(def); err != nil {
+			return nil, err
+		}
+		if r.Overlay, err = DecodeOverlay(ov); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -217,6 +227,8 @@ func (s Store) Revisions(ctx context.Context, q Q, docID string) ([]*Revision, e
 
 const docCols = `d.id::text, d.kind, d.name, d.doc_number, d.scope, COALESCE(d.department_id::text, ''), COALESCE(d.owner_id::text, ''),
 	COALESCE((SELECT dp.name FROM departments dp WHERE dp.id = d.department_id), ''), d.is_default, d.binding,
+	COALESCE(d.base_document_id::text, ''), COALESCE((SELECT b.doc_number FROM documents b WHERE b.id = d.base_document_id), ''),
+	d.allow_override, d.base_review, d.base_review_note,
 	COALESCE((SELECT r.rev FROM document_revisions r WHERE r.id = d.current_revision_id), 0),
 	COALESCE((SELECT o.rev FROM document_revisions o WHERE o.document_id = d.id AND o.state IN ('draft', 'review')), 0),
 	COALESCE((SELECT o.state FROM document_revisions o WHERE o.document_id = d.id AND o.state IN ('draft', 'review')), ''),
@@ -225,7 +237,7 @@ const docCols = `d.id::text, d.kind, d.name, d.doc_number, d.scope, COALESCE(d.d
 func scanDoc(row pgx.Row) (*Document, error) {
 	d := &Document{}
 	if err := row.Scan(&d.ID, &d.Kind, &d.Name, &d.Number, &d.Scope, &d.DepartmentID, &d.OwnerID, &d.DepartmentName,
-		&d.IsDefault, &d.Binding, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		&d.IsDefault, &d.Binding, &d.BaseID, &d.BaseNumber, &d.AllowOverride, &d.BaseReview, &d.BaseReviewNote, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.CreatedAt, &d.UpdatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -278,7 +290,7 @@ func (s Store) List(ctx context.Context, q Q, f Filter) ([]*Document, error) {
 	for rows.Next() {
 		d := &Document{}
 		if err := rows.Scan(&d.ID, &d.Kind, &d.Name, &d.Number, &d.Scope, &d.DepartmentID, &d.OwnerID, &d.DepartmentName,
-			&d.IsDefault, &d.Binding, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			&d.IsDefault, &d.Binding, &d.BaseID, &d.BaseNumber, &d.AllowOverride, &d.BaseReview, &d.BaseReviewNote, &d.CurrentRev, &d.OpenRev, &d.OpenState, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
