@@ -359,6 +359,9 @@ func TestEnsureProtocolDocumentsTwice(t *testing.T) {
 	var mnum, tnum string
 	counts := map[string]int{}
 	for _, d := range list {
+		if strings.HasPrefix(d.Name, "Firma ") {
+			continue // Firmenvorlagen aus den Vererbungs-Tests (inherit_integration_test.go)
+		}
 		counts[d.Kind]++
 		if d.Kind == string(KindProtocolMaintenance) {
 			mnum = d.Number
@@ -375,7 +378,7 @@ func TestEnsureProtocolDocumentsTwice(t *testing.T) {
 	// Revision 1 trägt die Programmfassung, übernommen von „System“
 	var docID string
 	for _, d := range list {
-		if d.Kind == string(KindProtocolMaintenance) {
+		if d.Kind == string(KindProtocolMaintenance) && !strings.HasPrefix(d.Name, "Firma ") {
 			docID = d.ID
 		}
 	}

@@ -2,6 +2,7 @@ package document
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -63,14 +64,40 @@ func (s Store) NewRevision(ctx context.Context, tx pgx.Tx, docID, note string, a
 	if err != nil {
 		return nil, err
 	}
+	// Eine Ableitung beginnt mit der wirksamen Fassung (aktuelle Basis plus ihr Overlay) und behält ihr Overlay.
+	var ovArg *string
+	if b, err := s.baseFor(ctx, tx, docID); err != nil {
+		return nil, err
+	} else if b != nil {
+		var ovRaw []byte
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(r.overlay, 'null'::jsonb) FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
+			WHERE d.id = $1::uuid`, docID).Scan(&ovRaw); err != nil {
+			return nil, err
+		}
+		ov, err := DecodeOverlay(ovRaw)
+		if err != nil {
+			return nil, err
+		}
+		open, err := s.openFor(ctx, tx, docID, b.Override)
+		if err != nil {
+			return nil, err
+		}
+		d = Resolve(b.Def, ov, open)
+		j, err := json.Marshal(Diff(b.Def, d, open))
+		if err != nil {
+			return nil, err
+		}
+		str := string(j)
+		ovArg = &str
+	}
 	raw, err := marshalDef(d)
 	if err != nil {
 		return nil, err
 	}
 	var id string
-	if err := tx.QueryRow(ctx, `INSERT INTO document_revisions (document_id, rev, state, definition, change_note, created_by, created_name, editors)
-		VALUES ($1::uuid, (SELECT max(rev) + 1 FROM document_revisions WHERE document_id = $1::uuid), 'draft', $2::jsonb, $3, $4::uuid, $5, ARRAY[$4::uuid])
-		RETURNING id::text`, docID, raw, note, a.id(), a.name()).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO document_revisions (document_id, rev, state, definition, overlay, change_note, created_by, created_name, editors)
+		VALUES ($1::uuid, (SELECT max(rev) + 1 FROM document_revisions WHERE document_id = $1::uuid), 'draft', $2::jsonb, $6::jsonb, $3, $4::uuid, $5, ARRAY[$4::uuid])
+		RETURNING id::text`, docID, raw, note, a.id(), a.name(), ovArg).Scan(&id); err != nil {
 		return nil, err
 	}
 	return s.RevisionByID(ctx, tx, id)
@@ -82,11 +109,16 @@ func (s Store) SaveDraft(ctx context.Context, tx pgx.Tx, revID string, def Defin
 	if err := CheckLimits(def); err != nil {
 		return err
 	}
-	raw, err := marshalDef(def)
+	r, _, err := s.lockRev(ctx, tx, revID)
 	if err != nil {
 		return err
 	}
-	r, _, err := s.lockRev(ctx, tx, revID)
+	// Eine Ableitung wird gegen die Sperrliste ihrer Basis geprüft – hier, serverseitig, für jeden Weg.
+	overlay, err := s.checkDraft(ctx, tx, r.DocumentID, &def)
+	if err != nil {
+		return err
+	}
+	raw, err := marshalDef(def)
 	if err != nil {
 		return err
 	}
@@ -100,8 +132,8 @@ func (s Store) SaveDraft(ctx context.Context, tx pgx.Tx, revID string, def Defin
 		return ErrNoteNeeded
 	}
 	_, err = tx.Exec(ctx, `UPDATE document_revisions SET definition = $2::jsonb, change_note = $3, edited_by = $4::uuid, edited_name = $5,
-		editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $4::uuid) AS x),
-		edited_at = clock_timestamp() WHERE id = $1::uuid`, revID, raw, strings.TrimSpace(note), a.id(), a.name())
+		editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $4::uuid) AS x), overlay = COALESCE($6::jsonb, overlay),
+		edited_at = clock_timestamp() WHERE id = $1::uuid`, revID, raw, strings.TrimSpace(note), a.id(), a.name(), overlay)
 	return err
 }
 
@@ -114,16 +146,60 @@ func (s Store) Submit(ctx context.Context, tx pgx.Tx, revID string, a Actor) ([]
 	if r.State != StateDraft {
 		return nil, ErrNotDraft
 	}
+	// Eine Ableitung wird mit der aktuellen Basis neu zusammengesetzt, bevor sie geprüft und eingefroren wird.
+	var syncOv *string
+	if b, err := s.baseFor(ctx, tx, r.DocumentID); err != nil {
+		return nil, err
+	} else if b != nil {
+		open, err := s.openFor(ctx, tx, r.DocumentID, b.Override)
+		if err != nil {
+			return nil, err
+		}
+		r.Def = Resolve(b.Def, r.Overlay, open)
+		r.Overlay = Diff(b.Def, r.Def, open)
+		j, err := json.Marshal(r.Overlay)
+		if err != nil {
+			return nil, err
+		}
+		str := string(j)
+		syncOv = &str
+	}
 	if p := Validate(Kind(kind), r.Def); len(p) > 0 {
 		return p, nil
 	}
-	fp, err := Fingerprint(r.Def)
+	if syncOv == nil {
+		if err := s.checkStandalone(ctx, tx, r.DocumentID, &r.Def); err != nil {
+			var le LockedError
+			if errors.As(err, &le) {
+				return le.Problems, nil
+			}
+			return nil, err
+		}
+	}
+	if err := s.checkCompatible(ctx, tx, Kind(kind), r); err != nil {
+		var le LockedError
+		if errors.As(err, &le) {
+			return le.Problems, nil
+		}
+		return nil, err
+	}
+	fp, err := revFingerprint(r.Def, r.Overlay)
 	if err != nil {
 		return nil, err
 	}
+	var defArg *string
+	if syncOv != nil {
+		raw, err := marshalDef(r.Def)
+		if err != nil {
+			return nil, err
+		}
+		str := string(raw)
+		defArg = &str
+	}
 	_, err = tx.Exec(ctx, `UPDATE document_revisions SET state = 'review', fingerprint = $2, submitted_by = $3::uuid, submitted_name = $4,
-		submitted_at = now(), editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $3::uuid) AS x), reviewed_by = NULL, reviewed_name = NULL, reviewed_at = NULL, return_note = NULL WHERE id = $1::uuid`,
-		revID, fp, a.id(), a.name())
+		submitted_at = now(), editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $3::uuid) AS x), reviewed_by = NULL, reviewed_name = NULL, reviewed_at = NULL, return_note = NULL,
+		definition = COALESCE($5::jsonb, definition), overlay = COALESCE($6::jsonb, overlay) WHERE id = $1::uuid`,
+		revID, fp, a.id(), a.name(), defArg, syncOv)
 	return nil, err
 }
 
@@ -174,7 +250,7 @@ func (s Store) ReleaseChecked(ctx context.Context, tx pgx.Tx, revID string, a Ac
 }
 
 func (s Store) release(ctx context.Context, tx pgx.Tx, revID string, a Actor, expectFP string, needFP bool, validFrom time.Time, decide func(*Revision) (bool, error)) error {
-	r, _, err := s.lockRev(ctx, tx, revID)
+	r, kind, err := s.lockRev(ctx, tx, revID)
 	if err != nil {
 		return err
 	}
@@ -188,12 +264,22 @@ func (s Store) release(ctx context.Context, tx pgx.Tx, revID string, a Actor, ex
 	if err != nil {
 		return err
 	}
-	fp, err := Fingerprint(r.Def)
+	fp, err := revFingerprint(r.Def, r.Overlay)
 	if err != nil {
 		return err
 	}
 	if fp != r.Fingerprint {
 		return ErrFingerprint
+	}
+	// Eine Ableitung muss auf der jetzigen Basis noch gültig sein (die Basis kann sich seit dem Einreichen geändert haben).
+	if err := s.checkCompatible(ctx, tx, Kind(kind), r); err != nil {
+		return err
+	}
+	{
+		d := r.Def
+		if err := s.checkStandalone(ctx, tx, r.DocumentID, &d); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE document_revisions SET state = 'superseded', superseded_at = now(), superseded_by_rev = $2
 		WHERE document_id = $1::uuid AND state = 'released'`, r.DocumentID, r.Rev); err != nil {
@@ -205,8 +291,12 @@ func (s Store) release(ctx context.Context, tx pgx.Tx, revID string, a Actor, ex
 		WHERE id = $1::uuid`, revID, a.id(), a.name(), self, validFrom.Format("2006-01-02")); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE documents SET current_revision_id = $2::uuid, updated_at = now() WHERE id = $1::uuid`, r.DocumentID, revID)
-	return err
+	if _, err = tx.Exec(ctx, `UPDATE documents SET current_revision_id = $2::uuid, updated_at = now(), base_review = false, base_review_note = ''
+		WHERE id = $1::uuid`, r.DocumentID, revID); err != nil {
+		return err
+	}
+	// Eine neue Revision einer Firmenvorlage wirkt auf ihre Ableitungen: unpassende werden zu „bitte prüfen“.
+	return s.flagDerived(ctx, tx, r.DocumentID)
 }
 
 // DeleteDraft löscht einen Entwurf (nicht Revision 1 eines Dokuments mit freigegebener Revision).
