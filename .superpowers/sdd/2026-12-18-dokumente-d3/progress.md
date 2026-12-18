@@ -1,4 +1,4 @@
-# Dokumente D3: Firmenvorlagen und Vererbung (0.82.245)
+# Dokumente D3: Firmenvorlagen und Vererbung (0.82.246)
 
 Branch `feature/dokumente-d3` (lokal, nicht gepusht), Migration 399 `399_documents_inherit`, kein neues Recht.
 Grundlage: Entwurf `docs/superpowers/specs/2026-12-17-formular-designer-design.md`, Abschnitt 8 und 16.3.
