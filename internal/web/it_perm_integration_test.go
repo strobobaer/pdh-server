@@ -410,7 +410,7 @@ func TestITPermBearbeitenNurInDerAbteilung(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) })
 	gate := h.PermissionGateMiddleware(ok)
 	tok := func(uid string) *http.Cookie {
-		s, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(h.jwtSecret))
+		s, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(h.jwtSecret))
 		return &http.Cookie{Name: "pdh_token", Value: s}
 	}
 	post := func(uid, path string) int {
@@ -481,7 +481,7 @@ func TestITPermSchnittstelleListeKennzahlenUndAnlegen(t *testing.T) {
 	e := newITPermEnv(t)
 	h := e.h
 	tok := func(uid string) string {
-		s, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(h.jwtSecret))
+		s, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(h.jwtSecret))
 		return s
 	}
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

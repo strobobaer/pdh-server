@@ -519,7 +519,7 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 	checkAuth("ohne Prüfungen")
 	h.terminalRoutes(chi.NewRouter()) // meldet die Prüfungen bei middleware.Auth an – wie im Betrieb
 	t.Cleanup(func() { middleware.SetAccountCheck(nil) })
-	middleware.SetAccountCheck(func(*http.Request, string) (string, int) { return "", 0 })
+	middleware.SetAccountCheck(func(*http.Request, string, int64) (string, int) { return "", 0 })
 	checkAuth("mit Prüfungen")
 	// Abteilungs-Filter der Schnittstelle davor: lässt nichts mit dem Ausweis durch
 	for _, p := range []string{"/api/v1/tickets", "/api/v1/tickets/" + rid} {

@@ -125,6 +125,11 @@
 
     
     <div class="rec-sec">Anmeldung & Rolle</div>
+    <div style="margin-bottom:var(--sp-2);display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      
+      <button class="btn" type="button" hx-post="/users/u1/end-sessions" hx-target="#es-result-adm" hx-confirm="Alle Anmeldungen dieses Kontos beenden?"><i class="ti ti-logout"></i> Alle Anmeldungen beenden</button>
+      <span id="es-result-adm" class="rec-sub" role="status"></span>
+    </div>
     <div class="cols">
       <div class="form-group"><label class="form-label">Rolle</label>
         
@@ -142,7 +147,7 @@
         
         
       </div>
-      <div class="form-group"><label class="form-label">RFID-Karte</label><input name="rfid_uid" class="form-input" value="0A1B2C"></div>
+      <div class="form-group"><label class="form-label">RFID-Karte</label><input name="rfid_uid" class="form-input" value="…1B2C" autocomplete="off"></div>
     </div>
     <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" name="is_system_user" id="ud-system-user"  onchange="var t=document.getElementById('ud-terminal-loc'); if(t) t.style.display=this.checked?'':'none'"> Systemnutzer (Terminal, bleibt dauerhaft angemeldet)</label>
     <div id="ud-terminal-loc" style="display:none;margin:4px 0 10px">

@@ -44,7 +44,7 @@ func TestStorageGoneStocktake(t *testing.T) {
 	chain := e.h.ChangeTrackingMiddleware(rt) // wie in main.go: fängt DELETE auf Stammdaten ab
 	send := func(method, path string, form url.Values) *httptest.ResponseRecorder {
 		r := e.req(method, path, uid, form)
-		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
+		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
 		e.must(err)
 		r.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
 		w := httptest.NewRecorder()

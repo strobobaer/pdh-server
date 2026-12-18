@@ -93,7 +93,7 @@ func TestUsersListHidesLogin(t *testing.T) {
 	}
 	u.CanAccount, u.CanManage = true, true
 	out = renderPage(t, tmpl, "users", UsersPageData{Users: []UserView{u}})
-	for _, want := range []string{`data-rfid="KARTE-4711"`, `data-account="true"`, `id="user-form"`} {
+	for _, want := range []string{`data-rfid="…4711"`, `data-account="true"`, `id="user-form"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Benutzerliste der Verwaltung: %q fehlt", want)
 		}

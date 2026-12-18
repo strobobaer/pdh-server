@@ -64,7 +64,7 @@ func (h *Handler) peopleActsFor(r *http.Request, target string) peopleActs {
 		}
 	}
 	set(&a.Edit, editMaster, no("Dafür fehlt das Recht oder der Rang."))
-	set(&a.Perms, !self && h.canEditUserPermissions(r, string(u.Role)), no("Einzelrechte darfst du bei dieser Person nicht ändern."))
+	set(&a.Perms, !self && h.canEditUserPermissions(r, u), no("Einzelrechte darfst du bei dieser Person nicht ändern."))
 	roleWhy := rank
 	if !mu {
 		roleWhy = no("Dafür fehlt das Recht „Benutzer verwalten“.")

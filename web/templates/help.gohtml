@@ -4173,6 +4173,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">
   <h2><i class="ti ti-settings"></i> Administration</h2>
+  <div class="hb-howto" id="hb-sessions"><b><i class="ti ti-logout"></i> Anmeldungen beenden und Systembenutzer</b>
+    <ol class="hb-steps">
+      <li>Ändert jemand sein Kennwort oder setzt die Verwaltung es zurück, ändert sich die Rolle oder wird das Konto deaktiviert, melden sich alle alten Anmeldungen ab (Browser und Schnittstelle). Dasselbe gilt beim Wechsel in oder aus einem Systembenutzer und beim Kartentausch. Wer sein eigenes Kennwort ändert, bleibt auf diesem Gerät angemeldet.</li>
+      <li>Bei Verdacht (verlorenes Gerät): <b>Benutzer</b> › Person öffnen › <b>Alle Anmeldungen beenden</b>; für das eigene Konto unter <b>Mein Konto</b> (dort zur Bestätigung dein Kennwort eintragen, wenn du dich vor mehr als zehn Minuten angemeldet hast). Terminals, App-Geräte und KI-Zugangsschlüssel haben eine eigene Sperre und werden dort beendet.</li>
+      <li>Systembenutzer (Terminals, Leitstand) legt nur an, ändert und deaktiviert, wer das Recht <i>Systembenutzer anlegen und ändern</i> überall hat – die Benutzerverwaltung allein genügt nicht. Das gilt auch für Koppeln, Sperren, PIN, Einzelrechte und Kennwortwechsel eines Systembenutzers. Seine Anmeldung gilt 365 Tage; einstellbar unter <b>Verwaltung › Server › Security</b> (höchstens 3650 Tage).</li>
+      <li>Kennwörter werden mit bcrypt-Kostenfaktor 12 gespeichert (die Seite Security zeigt den Wert). Ältere Kennwörter bleiben gültig und werden bei der nächsten erfolgreichen Anmeldung still angehoben, ohne dass sich jemand neu anmelden muss – nicht am Spiegelserver, nicht in der Wartung.</li>
+      <li>Kartennummern (RFID) zeigen die Formulare nur gekürzt; unverändert gelassen bleibt die Karte, für eine andere Karte die neue Nummer eintragen.</li>
+    </ol></div>
   <div class="hb-howto" id="hb-security"><b><i class="ti ti-shield-lock"></i> Sicherheit des Servers prüfen und einstellen</b>
     <ol class="hb-steps">
       <li>Öffne <b>Verwaltung › Server › Security</b> (Recht <i>Sicherheitseinstellungen verwalten</i>, gilt nur überall). Am Spiegelserver ist die Seite nur lesbar. Oben steht der <b>Zustand</b>: grün ist in Ordnung, gelb ist ein Hinweis, rot braucht dich.</li>
@@ -4630,6 +4638,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-plug-connected"></i> Grafana-Adresse und Anmeldung</b>
     Bei der Docker-Installation läuft Grafana <b>hinter dem PDH</b> unter <code>/grafana/</code> – gleiche Adresse und gleiches HTTPS wie das PDH, auch über den Cloudflare-Tunnel. Angemeldet ist man automatisch mit dem PDH-Konto: PDH-Administratoren sind in Grafana Admin, wer Kostenstellen verwaltet ist Editor, alle anderen dürfen nur ansehen. Unter Core → Grafana bleibt die Adresse deshalb leer; der grüne Punkt zeigt, ob Grafana läuft. Ein separates Grafana lässt sich dort als Adresse eintragen.<br><b>Installation ohne Docker (systemd):</b> Grafana einmalig auf dem Server einrichten – im PDH-Verzeichnis <code>sudo bash scripts/install-grafana.sh</code>. Das Skript startet Grafana als lokalen Container, legt den Nur-Lese-Benutzer an und verbindet es mit dem PDH.</div>
   <p>Notfall-Zugang direkt am Server: <code>http://127.0.0.1:3000/grafana/</code>, Benutzer <code>admin</code>, Passwort <code>PDH_GRAFANA_ADMIN_PASSWORD</code> aus <code>.env.docker</code>. Von außen ist Port 3000 bewusst nicht erreichbar. Grafana liest die PDH-Daten nur und sieht keine Passwörter oder Schlüssel.</p>
+  <p><b>Wichtig:</b> Grafana liest die Datenbank ohne Abteilungsgrenze – wer Grafana öffnet, sieht Zahlen aller Abteilungen. Deshalb gilt das Recht <i>Statistik ansehen</i> nur <b>überall</b>; ein Recht nur für eine Abteilung öffnet weder die Seite Statistik noch Grafana. Kartennummern (RFID) liest Grafana nie.</p>
   {{template "hb-shots" (dict "Ref" (index $s "statistics") "Can" $can)}}
 </section>
 

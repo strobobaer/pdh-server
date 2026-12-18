@@ -106,7 +106,7 @@ func (e *rrEnv) send(method, path string) *httptest.ResponseRecorder {
 	if strings.HasSuffix(path, "/return") { // JSON, ohne Menge = alles
 		r = httptest.NewRequest(method, path, nil).WithContext(r.Context())
 	}
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": e.uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
+	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": e.uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
 	e.must(err)
 	r.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
 	w := httptest.NewRecorder()

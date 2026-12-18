@@ -91,7 +91,7 @@ func (g *guardFx) guard(method, path string, hx bool) (code int, reached bool, b
 // token: gültige Anmeldung für uid (Geheimnis des Test-Handlers).
 func (g *guardFx) token(uid string) string {
 	g.t.Helper()
-	s, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).
+	s, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).
 		SignedString([]byte(g.h.jwtSecret))
 	g.must(err)
 	return s

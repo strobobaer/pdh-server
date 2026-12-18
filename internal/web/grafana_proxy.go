@@ -45,7 +45,9 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Grafana läuft nicht hinter dem PDH (PDH_GRAFANA_INTERNAL_URL fehlt) – Adresse unter Core → Grafana eintragen", http.StatusNotFound)
 		return
 	}
-	if !h.canStatistics(r) {
+	// Grafana liest die ganze Datenbank und kennt keine Abteilungen: der Zugang
+	// gilt nur mit dem Recht „überall“, nicht mit einem Recht in einer Abteilung.
+	if !h.canStatistics(r) || !h.hasPermEverywhere(r, "statistics.view") {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

@@ -103,7 +103,7 @@ func TestConstructionFinalLeadRace(t *testing.T) {
 	}
 	u, err := h.users.GetByID(e.ctx, editor)
 	e.must(err)
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": editor, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(cpSecret))
+	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": editor, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(cpSecret))
 	e.must(err)
 
 	// „Einschalten“: Transaktion mit der Sperre und dem Kennzeichen, noch nicht festgeschrieben

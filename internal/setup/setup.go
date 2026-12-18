@@ -26,6 +26,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"pdh/internal/core/users"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,7 +35,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
-	"golang.org/x/crypto/bcrypt"
 
 	"pdh"
 	"pdh/pkg/config"
@@ -525,7 +525,7 @@ const createAdminSQL = `
 		VALUES ($1, $2, $3, $4, $5, 'admin', true, '', '')`
 
 func createAdmin(ctx context.Context, pool *pgxpool.Pool, a adminInput) error {
-	hash, err := bcrypt.GenerateFromPassword([]byte(a.password), bcrypt.DefaultCost)
+	hash, err := users.HashPassword(a.password)
 	if err != nil {
 		return err
 	}

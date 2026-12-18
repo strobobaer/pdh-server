@@ -172,7 +172,7 @@
           data-id="{{.ID}}" data-first-name="{{.FirstName}}" data-last-name="{{.LastName}}"
           {{- if .CanAccount}} data-account="true"
           data-username="{{.Username}}" data-email="{{.Email}}" data-role="{{.RoleValue}}" data-nextcloud-user-id="{{.NextcloudUserID}}"
-          data-department="{{.Department}}" data-phone="{{.Phone}}" data-rfid="{{.RFIDUID}}" data-manager-id="{{.ManagerID}}"
+          data-department="{{.Department}}" data-phone="{{.Phone}}" data-rfid="{{maskCard .RFIDUID}}" data-manager-id="{{.ManagerID}}"
           data-system-user="{{.IsSystemUser}}" data-on-call="{{.OnCallDuty}}" data-can-change-role="{{.CanManage}}"
           data-shift-locksmith1="{{.ShiftLocksmith1}}" data-shift-locksmith2="{{.ShiftLocksmith2}}"
           data-sharpening="{{.Sharpening}}" data-heating-fill="{{.HeatingFill}}" data-shift-leader="{{.ShiftLeader}}"{{end}}></a>

@@ -200,8 +200,8 @@ func CheckPassword(u *User, pw string) bool {
 }
 
 // placeholderHash: fester Hash fuer den Scheinvergleich in VerifyPassword, mit denselben Kosten wie echte
-// Passwoerter (bcrypt.DefaultCost, TestVerifyPasswordDuration). Er gehoert zu keinem Konto.
-const placeholderHash = "$2a$10$9UDgB02S8CNo4snbvHdPse9LTQCEYV5tumTzoKG8u8H3defXb9WDC"
+// Passwoerter (PasswordCost, TestVerifyPasswordDuration). Er gehoert zu keinem Konto.
+const placeholderHash = "$2a$12$tSAzt/amCtWhExRVdTRWXeflmd71iYYveZ8Ddf6sKI7xZGYzVqkfq"
 
 // VerifyPassword: Anmeldung mit Passwort – passt pw zum Hash? Ein leeres Passwort und ein leerer Hash
 // (Konto ohne Passwort oder unbekanntes Konto) passen nie, auch wenn frueher einmal der Hash des leeren
@@ -212,6 +212,14 @@ func VerifyPassword(hash, pw string) bool {
 	if hash != "" && pw != "" {
 		err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(pw))
 		if err == nil || errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+			if err != nil {
+				// Ein Konto mit altem, billigerem Hash (Kosten unter PasswordCost) antwortet sonst schneller als ein
+				// unbekanntes (Platzhalter mit PasswordCost): die Differenz mit einem zweiten Vergleich ausgleichen,
+				// solange nicht alle Hashes angehoben sind. Das Ergebnis bleibt „falsch“.
+				if c, cerr := bcrypt.Cost([]byte(hash)); cerr == nil && c < PasswordCost {
+					_ = bcrypt.CompareHashAndPassword([]byte(placeholderHash), []byte(pw))
+				}
+			}
 			return err == nil
 		}
 	}

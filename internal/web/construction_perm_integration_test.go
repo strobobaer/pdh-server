@@ -111,7 +111,7 @@ func TestConstructionRecordAccess(t *testing.T) {
 	}
 	do := func(h *Handler, uid, method, path string) *httptest.ResponseRecorder {
 		t.Helper()
-		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(cpSecret))
+		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(cpSecret))
 		e.must(err)
 		req := httptest.NewRequest(method, path, nil)
 		req.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})

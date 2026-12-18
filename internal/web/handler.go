@@ -1536,6 +1536,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/users/{id}/mail-notifications", h.UserMailNotificationsWeb)
 	r.Post("/users/me/password", h.AccountPasswordWeb)
 	r.Post("/users/{id}/password-change", h.UserRequirePasswordChangeWeb)
+	r.Post("/users/{id}/end-sessions", h.UserEndSessionsWeb) // alle Anmeldungen beenden (session_epoch.go)
 	r.Post("/users/{id}/terminal-pin", h.UserTerminalPINWeb)
 	r.Post("/users/{id}/nextcloud-account", h.UserNextcloudAccountWeb)
 	r.Post("/users/{id}/nextcloud-password", h.UserNextcloudPasswordWeb)
@@ -2253,7 +2254,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		CanInfraObligations:    h.canInfraObligations(r),
 		CanTrainings:           h.rbac.HasPermissionForUser(u.ID, string(u.Role), trainingsPerm),
 		CanCostCenters:         h.rbac.HasPermissionForUser(u.ID, string(u.Role), "costcenters.manage") || h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.manage_roles"),
-		CanStatistics:          h.rbac.HasPermissionForUser(u.ID, string(u.Role), "statistics.view"),
+		CanStatistics:          h.statisticsForUser(u),
 		CanEnergy:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), permEnergyView) || h.rbac.HasPermissionForUser(u.ID, string(u.Role), permEnergyEdit),
 		CanESPPDH:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), permESPView) || h.rbac.HasPermissionForUser(u.ID, string(u.Role), permESPEdit),
 		TerminalInfraID:        h.terminalInfraID(r),
@@ -3479,6 +3480,7 @@ type sessionTok struct {
 	boardVisit                  bool   // Kurzsitzung aus dem Leitstand: Claim board_visit
 	amr, sso                    string // Art der Anmeldung (pwd, card, remember, sso) und SSO-Quelle (Anbieter-ID oder „nextcloud“)
 	iat, exp                    int64  // Ausstellung und Ablauf (Unix-Sekunden; 0 = fehlt)
+	authAt                      int64  // Zeitpunkt der ursprünglichen Anmeldung (Claim auth_at; 0 = gleich iat)
 	err                         error
 }
 
@@ -3514,6 +3516,8 @@ func (h *Handler) parseSessionToken(raw string) sessionTok {
 	s.iat = int64(iat)
 	exp, _ := claims["exp"].(float64)
 	s.exp = int64(exp)
+	authAt, _ := claims["auth_at"].(float64)
+	s.authAt = int64(authAt)
 	s.device, _ = claims["device"].(string)
 	s.tsess, _ = claims["tsess"].(string)
 	s.tdev, _ = claims["tdev"].(string)
@@ -3550,6 +3554,10 @@ func (h *Handler) sessionUser(r *http.Request) *users.User {
 			return nil
 		}
 		return user
+	}
+	if user.TokenStale(iat) { // Kennwort, Rolle oder Sperre des Kontos wurden nach der Anmeldung geändert (Migration 404)
+		log.Info().Str("bereich", "auth").Str("user", user.ID).Str("path", r.URL.Path).Msg("sitzung: konto seit der anmeldung geändert")
+		return nil
 	}
 	if h.sessionRevoked(user, iat) {
 		log.Info().Str("bereich", "auth").Str("user", user.ID).Str("path", r.URL.Path).Msg("sitzung: durch wartung beendet")
@@ -4514,7 +4522,7 @@ func (h *Handler) userView(r *http.Request, u *users.User, roleLabels, userNames
 	if label == "" {
 		label = string(u.Role)
 	}
-	canManage := h.canManageUsers(r) && h.outranksRole(r, string(u.Role))
+	canManage := h.canManageUsers(r) && h.outranksRole(r, string(u.Role)) && h.mayTouchSystemUser(r, u)
 	canAccount := h.mayManageAccount(r, u.ID, string(u.Role))
 	managerID := derefOr(u.ManagerID, "")
 	// Kartennummer und Nextcloud-Kennung gehören zur Anmeldung: nur für die Verwaltung dieses Kontos
@@ -4733,7 +4741,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		u.Department = strings.TrimSpace(r.FormValue("department"))
 		u.Phone = strings.TrimSpace(r.FormValue("phone"))
 		u.IsSystemUser = r.FormValue("is_system_user") == "on"
-		u.RFIDUID = optionalID(r.FormValue("rfid_uid"))
+		// Das Formular zeigt die Karte nur maskiert (maskUID): unverändert = bleibt.
+		if cur := derefOr(u.RFIDUID, ""); cur == "" || strings.TrimSpace(r.FormValue("rfid_uid")) != maskUID(cur) {
+			u.RFIDUID = optionalID(r.FormValue("rfid_uid"))
+		}
 		u.ManagerID = managerID
 		u.OnCallDuty = r.FormValue("on_call_duty") == "on"
 		u.ShiftLocksmith1 = r.FormValue("shift_locksmith_1") == "on"
@@ -4770,6 +4781,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		// „Nur SSO“: ein Kennwort ist nicht nötig – das Konto bleibt dann ohne Kennwort (wie bei /api/v1/users/register).
 		if !(password == "" && h.ssoOnly(ctx)) && len(password) < 8 {
 			http.Error(w, "Neues Passwort muss mindestens 8 Zeichen lang sein", http.StatusBadRequest)
+			return
+		}
+		if r.FormValue("is_system_user") == "on" && !h.mayManageSystemUsers(r) {
+			http.Error(w, "Systembenutzer anlegen darf nur, wer das Recht „Systembenutzer anlegen und ändern“ hat", http.StatusForbidden)
 			return
 		}
 		if r.FormValue("is_system_user") == "on" && !h.ssoSystemUserMayChange(r) { // solange „Nur SSO“ an ist, nur mit system.sso
@@ -4847,6 +4862,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	oldEmail, wasSystem := currentUser.Email, currentUser.IsSystemUser
+	if (r.FormValue("is_system_user") == "on") != wasSystem && !h.mayManageSystemUsers(r) {
+		http.Error(w, "Die Systembenutzer-Eigenschaft ändert nur, wer das Recht „Systembenutzer anlegen und ändern“ hat", http.StatusForbidden)
+		return
+	}
 	if (r.FormValue("is_system_user") == "on") != wasSystem && !h.ssoSystemUserMayChange(r) { // schaltet SSO für das Konto ein oder aus (nur bei „Nur SSO“ gesperrt)
 		http.Error(w, "Die Systembenutzer-Eigenschaft ändert nur, wer die Anmeldung per SSO einrichten darf", http.StatusForbidden)
 		return
@@ -4868,6 +4887,12 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.users.UpdateWithPassword(ctx, currentUser, password); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	// Kennwort oder Rolle geändert: alle bisherigen Anmeldungen des Kontos enden (Migration 404, session_epoch.go).
+	// Wer das eigene Konto bearbeitet, bleibt auf diesem Gerät angemeldet.
+	h.apiAcc.forget(userID)
+	if userID == getUser(r).ID && (password != "" || role != getUser(r).Role) {
+		h.keepOwnSession(w, r, currentUser)
 	}
 	if currentUser.IsSystemUser != wasSystem {
 		authLog(r, true, "sso-einstellung", "systembenutzer", getUser(r).ID, "", fmt.Sprintf("systembenutzer für %s: %v", userID, currentUser.IsSystemUser))
@@ -4938,7 +4963,7 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if !h.outranksRole(r, string(target.Role)) {
+	if !h.outranksRole(r, string(target.Role)) || (target.IsSystemUser && !h.mayManageSystemUsers(r)) {
 		http.Error(w, "keine berechtigung, diesen Benutzer zu deaktivieren", http.StatusForbidden)
 		return
 	}
@@ -4955,6 +4980,7 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Deaktivieren fehlgeschlagen.", http.StatusInternalServerError)
 		return
 	}
+	h.apiAcc.forget(id)
 	w.Header().Set("Content-Type", "text/html")
 	fmt.Fprintf(w, `<tr id="user-row-%s" style="opacity:.5">
 		<td colspan="5" style="color:var(--muted);font-size:12px;padding:12px">Benutzer deaktiviert</td>
@@ -4974,7 +5000,7 @@ func (h *Handler) UserRoleWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	newRole := users.Role(r.FormValue("role"))
-	if !h.outranksRole(r, string(u.Role)) || !h.outranksRole(r, string(newRole)) {
+	if !h.outranksRole(r, string(u.Role)) || !h.outranksRole(r, string(newRole)) || (u.IsSystemUser && u.ID != getUser(r).ID && !h.mayManageSystemUsers(r)) {
 		http.Error(w, "keine berechtigung für diese Rolle", http.StatusForbidden)
 		return
 	}
@@ -5046,7 +5072,37 @@ func (h *Handler) canManageUsers(r *http.Request) bool {
 // echt höherer Rang (Ausnahme: die ranghöchste Rolle verwaltet auch Gleichrangige, rbac.Outranks).
 // Wer das Recht hat, pflegt auch das eigene Konto. Vorgesetzter zu sein genügt nie (user_team.go).
 func (h *Handler) mayManageAccount(r *http.Request, targetID, targetRole string) bool {
-	return h.canManageUsers(r) && (getUser(r).ID == targetID || h.outranksRole(r, targetRole))
+	if !h.canManageUsers(r) {
+		return false
+	}
+	if getUser(r).ID == targetID {
+		return true
+	}
+	// Systembenutzer (Terminal, Leitstand: sehr lange Anmeldungen) pflegt nur, wer users.system hat
+	return h.outranksRole(r, targetRole) && (h.mayManageSystemUsers(r) || !h.isSystemAccount(r.Context(), targetID))
+}
+
+// permUsersSystem: Recht, Systembenutzer (Terminal- und Leitstand-Konten) anzulegen und zu ändern (Migration 405).
+const permUsersSystem = "users.system"
+
+// mayManageSystemUsers: darf die angemeldete Person Systembenutzer anlegen, in einen Systembenutzer
+// umstellen oder fremde Systembenutzer ändern? Nur Administratoren und Inhaber von users.system überall –
+// „Benutzer verwalten“ allein genügt nicht, denn Systembenutzer bekommen sehr lange Anmeldungen.
+func (h *Handler) mayManageSystemUsers(r *http.Request) bool {
+	return h.actorIsAdmin(r) || h.hasPermEverywhere(r, permUsersSystem)
+}
+
+// isSystemAccount: ist das Konto ein Systembenutzer? Bei einem Lesefehler gilt es als Systembenutzer (im
+// Zweifel gesperrt); ohne Datenbank (nur Tests) nicht.
+func (h *Handler) isSystemAccount(ctx context.Context, id string) bool {
+	if h.db == nil {
+		return false
+	}
+	var sys bool
+	if err := h.db.QueryRow(ctx, `SELECT is_system_user FROM users WHERE id = $1::uuid`, id).Scan(&sys); err != nil {
+		return !errors.Is(err, pgx.ErrNoRows)
+	}
+	return sys
 }
 
 // outranksRole prueft, ob der angemeldete Benutzer die uebergebene Rolle

@@ -238,7 +238,12 @@ func (h *Handler) globalTerminalsWithoutStatistics(ctx context.Context) []string
 	var out []string
 	for rows.Next() {
 		var id, name, role string
-		if rows.Scan(&id, &name, &role) == nil && !h.rbac.HasPermissionForUser(id, role, "statistics.view") {
+		if rows.Scan(&id, &name, &role) != nil {
+			continue
+		}
+		// wie canStatistics: das Recht nur „überall“ (Grafana kennt keine Abteilungen)
+		all, _ := h.rbac.Scope(id, role, "statistics.view")
+		if !h.rbac.HasPermissionForUser(id, role, "statistics.view") || !(all || role == string(users.RoleAdmin)) {
 			out = append(out, name)
 		}
 	}

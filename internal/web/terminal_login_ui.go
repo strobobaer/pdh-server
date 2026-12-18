@@ -76,7 +76,7 @@ func (h *Handler) UserTerminalPINWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if !h.canManageUsers(r) || (target.ID != getUser(r).ID && !h.outranksRole(r, string(target.Role))) {
+	if !h.mayManageUser(r, target) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

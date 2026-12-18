@@ -152,7 +152,20 @@ func (h *Handler) boardCompleteUser(r *http.Request) *coreusers.User {
 	if err != nil || u == nil || !u.Active {
 		return nil
 	}
+	if u.TokenStale(h.boardCompleteIAT(r)) { // Kennwort, Rolle oder Sperre nach der Ausstellung geändert (Migration 404)
+		return nil
+	}
 	return u
+}
+
+// boardCompleteIAT: Ausstellungszeit (Unix-Sekunden) des Leitstand-Tokens der Anfrage; 0 = keins oder ohne Angabe.
+func (h *Handler) boardCompleteIAT(r *http.Request) int64 {
+	claims := h.boardCompleteClaims(r)
+	if claims == nil {
+		return 0
+	}
+	iat, _ := claims["iat"].(float64)
+	return int64(iat)
 }
 
 // logBoardCompletion: abgeschlossene Fertigmeldung wie die anderen

@@ -182,6 +182,11 @@
 
     {{if .CanAccount}}
     <div class="rec-sec">Anmeldung & Rolle</div>
+    <div style="margin-bottom:var(--sp-2);display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      {{if .IsSelf}}<input class="form-input" type="password" id="es-pw-adm" name="reauth_password" autocomplete="current-password" placeholder="Kennwort zur Bestätigung" style="max-width:220px" aria-label="Kennwort zur Bestätigung">{{end}}
+      <button class="btn" type="button" hx-post="/users/{{$u.ID}}/end-sessions" {{if .IsSelf}}hx-include="#es-pw-adm" {{end}}hx-target="#es-result-adm" hx-confirm="Alle Anmeldungen dieses Kontos beenden?"><i class="ti ti-logout"></i> Alle Anmeldungen beenden</button>
+      <span id="es-result-adm" class="rec-sub" role="status"></span>
+    </div>
     <div class="cols">
       <div class="form-group"><label class="form-label">Rolle</label>
         {{if .CanChangeRole}}
@@ -209,7 +214,7 @@
         <div style="font-size:12px;color:var(--muted)">Wirkt nur zusammen mit der Rolle Administrator. Ohne Haken nimmt der Abgleich der Person die Administrator-Rechte in Nextcloud.</div>
         {{else if .NextcloudAdmin}}<div style="font-size:12px;color:var(--muted);margin-top:6px"><i class="ti ti-shield-check"></i> Administrator in Nextcloud</div>{{end}}
       </div>
-      <div class="form-group"><label class="form-label">RFID-Karte</label><input name="rfid_uid" class="form-input" value="{{$u.RFIDUID}}"></div>
+      <div class="form-group"><label class="form-label">RFID-Karte</label><input name="rfid_uid" class="form-input" value="{{maskCard $u.RFIDUID}}" autocomplete="off"></div>
     </div>
     <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" name="is_system_user" id="ud-system-user" {{if $u.IsSystemUser}}checked{{end}} onchange="var t=document.getElementById('ud-terminal-loc'); if(t) t.style.display=this.checked?'':'none'"> Systemnutzer (Terminal, bleibt dauerhaft angemeldet)</label>
     <div id="ud-terminal-loc" style="{{if not $u.IsSystemUser}}display:none;{{end}}margin:4px 0 10px">
@@ -618,6 +623,11 @@
       </div>
     </form>
     <p class="rec-sub" style="margin-top:8px;font-size:11.5px">Passwort vergessen? Melde dich ab und wähle auf der Anmeldeseite „Passwort vergessen?“.</p>
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <input class="form-input" type="password" id="es-pw" name="reauth_password" autocomplete="current-password" placeholder="Kennwort zur Bestätigung" style="max-width:220px" aria-label="Kennwort zur Bestätigung">
+      <button class="btn" type="button" hx-post="/users/{{$u.ID}}/end-sessions" hx-include="#es-pw" hx-target="#es-result" hx-confirm="Alle anderen Anmeldungen beenden?"><i class="ti ti-logout"></i> Alle Anmeldungen beenden</button>
+      <span id="es-result" class="rec-sub" role="status"></span>
+    </div>
   </div>
   <div class="card" style="padding:0;overflow:hidden">
     <iframe name="pdh-embed" src="/account" title="Konto & Dienste" loading="lazy" style="width:100%;height:640px;border:0;display:block;background:var(--bg)"></iframe>

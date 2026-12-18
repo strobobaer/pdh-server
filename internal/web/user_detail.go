@@ -172,17 +172,17 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 		Tab:      q.Get("tab"), Message: q.Get("msg"), Error: q.Get("err"), // msg/err: freier Text (Bestand)
 		User:   h.userView(r, u, h.roleLabelMap(ctx), userNames, map[string]bool{}),
 		IsSelf: self, HasPassword: self && u.PasswordHash != "", CanEditMaster: editMaster, CanAccount: manage, CanFields: h.userFieldsViewable(r, id),
-		CanSetPIN:      h.canManageUsers(r) && (self || h.outranksRole(r, string(u.Role))),
-		CanDevices:     u.IsSystemUser && h.canManageUsers(r) && h.outranksRole(r, string(u.Role)),
+		CanSetPIN:      h.mayManageUser(r, u),
+		CanDevices:     u.IsSystemUser && h.canManageUsers(r) && h.outranksRole(r, string(u.Role)) && h.mayManageSystemUsers(r),
 		Boards:         h.listLeitstaende(ctx),
 		CanAvatar:      self || h.canManageUsers(r),
 		CanPrivate:     h.canPrivateData(r, id) && !u.IsExternal, // Zeitarbeitskräfte haben keine Privatdaten
-		CanPermissions: !self && h.canEditUserPermissions(r, string(u.Role)),
+		CanPermissions: !self && h.canEditUserPermissions(r, u),
 		CanMakeAdmin:   !self && h.actorIsAdmin(r) && u.Role != users.RoleAdmin && u.Active,
-		CanDeactivate:  !self && u.Active && h.canManageUsers(r) && h.outranksRole(r, string(u.Role)),
-		CanNextcloud:   h.canManageUsers(r) && (self || h.outranksRole(r, string(u.Role))) && nextcloudAccountReady(u.NextcloudUserID),
+		CanDeactivate:  !self && u.Active && h.canManageUsers(r) && h.outranksRole(r, string(u.Role)) && h.mayTouchSystemUser(r, u),
+		CanNextcloud:   h.mayManageUser(r, u) && nextcloudAccountReady(u.NextcloudUserID),
 		NextcloudAdmin: h.userNextcloudAdmin(ctx, id), CanNextcloudAdmin: h.actorIsAdmin(r),
-		CanNextcloudPW: u.NextcloudUserID != "" && h.canManageUsers(r) && (self || h.outranksRole(r, string(u.Role))) && nextcloud.UserClientFromEnv().Enabled(),
+		CanNextcloudPW: u.NextcloudUserID != "" && h.mayManageUser(r, u) && nextcloud.UserClientFromEnv().Enabled(),
 		CreatedAt:      u.CreatedAt.Local().Format("02.01.2006"),
 	}
 	if n := userNote(h.requestLang(r), q.Get("note")); n != "" { // feste Meldung, z. B. nach masterRefused

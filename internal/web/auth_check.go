@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -358,6 +359,7 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 			// Das Passwort stimmt; ein nicht gelöschter Zähler ist kein Grund, die Anmeldung zu verweigern.
 			componentLog("auth").Warn().Err(err).Msg("bremse: zähler nicht zurückgesetzt")
 		}
+		h.rehashPassword(cctx, u, password)
 		out.OK, out.User = true, u
 		return out
 	}
@@ -646,13 +648,40 @@ func authDisplayName(u *users.User, identifier string) string {
 
 // ── Sitzung ──────────────────────────────────────────────────
 
-const systemSessionTTL = 10 * 365 * 24 * time.Hour // „läuft nicht ab“
+// Laufzeit der Anmeldung eines Systembenutzers im Haus (Sicherheitspaket 5b): bisher zehn Jahre, jetzt
+// standardmäßig ein Jahr, einstellbar mit app_settings „auth.system_session_days“ (1 bis 3650 Tage).
+// Bestehende Anmeldungen laufen mit ihrem alten Ablauf weiter, bis sie beendet werden
+// (Konto → „Alle Anmeldungen beenden“, users.tokens_valid_after).
+const (
+	systemSessionDaysKey     = "auth.system_session_days"
+	systemSessionDaysDefault = 365
+	systemSessionDaysMax     = 3650
+)
 
-// sessionTTL: Laufzeit des Tokens. Systembenutzer (Terminals, Wandbildschirme) laufen im Haus
-// nicht ab; von außerhalb bekommen sie die normale Laufzeit.
+// systemSessionTTL liest die Laufzeit der Anmeldung von Systembenutzern aus den Einstellungen.
+func (h *Handler) systemSessionTTL() time.Duration {
+	days := systemSessionDaysDefault
+	if h.db != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		var raw string
+		if err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, systemSessionDaysKey).Scan(&raw); err == nil {
+			if n, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && n >= 1 {
+				days = n
+			}
+		}
+	}
+	if days > systemSessionDaysMax {
+		days = systemSessionDaysMax
+	}
+	return time.Duration(days) * 24 * time.Hour
+}
+
+// sessionTTL: Laufzeit des Tokens. Systembenutzer (Terminals, Wandbildschirme) bleiben im Haus lange
+// angemeldet (systemSessionTTL); von außerhalb bekommen sie die normale Laufzeit.
 func (h *Handler) sessionTTL(u *users.User, o requestOrigin) time.Duration {
 	if u != nil && u.IsSystemUser && o.Zone() != "aussen" {
-		return systemSessionTTL
+		return h.systemSessionTTL()
 	}
 	return h.users.TokenTTL()
 }

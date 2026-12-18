@@ -55,8 +55,14 @@ func (h *Handler) freshLogin(r *http.Request, u *users.User) bool {
 		return false
 	}
 	now := h.authNow()
-	iat := time.Unix(s.iat, 0)
-	return s.iat > 0 && !iat.After(now.Add(time.Minute)) && now.Sub(iat) <= ssoFreshWindow
+	// Maßgeblich ist die ursprüngliche Anmeldung (auth_at), nicht die Ausstellung eines Ersatztokens
+	// (keepOwnSession): so macht „Alle Anmeldungen beenden“ aus einer alten Sitzung keine frische.
+	at := s.iat
+	if s.authAt > 0 {
+		at = s.authAt
+	}
+	iat := time.Unix(at, 0)
+	return at > 0 && !iat.After(now.Add(time.Minute)) && now.Sub(iat) <= ssoFreshWindow
 }
 
 // ssoReauth: frische Sitzung oder richtiges Kennwort im Formularfeld „reauth_password“. Das Kennwort geht durch

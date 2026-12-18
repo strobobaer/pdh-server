@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.274] – 2026-12-18
+
+### Sicherheit
+- Nach einer Kennwortänderung, einem Zurücksetzen des Kennworts, einem Rollenwechsel oder einem Deaktivieren und Wiedereinschalten des Kontos melden sich alle alten Anmeldungen (Browser und Schnittstelle) ab. Wer sein eigenes Kennwort ändert, bleibt auf diesem Gerät angemeldet. Neu: „Alle Anmeldungen beenden“ in der Benutzerverwaltung und unter „Mein Konto“. Auch der Wechsel in oder aus einem Systembenutzer und ein Kartentausch beenden die Anmeldungen. „Alle Anmeldungen beenden“ am eigenen Konto verlangt zur Bestätigung das Kennwort, wenn die Anmeldung älter als zehn Minuten ist, und macht aus einer alten Sitzung keine frische (SSO-Änderungen verlangen weiter eine neue Bestätigung). Terminals, App-Geräte und KI-Zugangsschlüssel bleiben von einer Kennwortänderung unberührt (sie werden über ihre eigene Sperre beendet). Auch Löschvormerkungen und die Rechte-Sperre nehmen ein so beendetes Token nicht mehr als Person an.
+- Systembenutzer (Terminal, Leitstand) anlegen, umstellen oder ändern darf nur noch, wer das neue Recht „Systembenutzer anlegen und ändern“ überall hat (der Administrator und wer bisher „Terminals verwalten“ hatte). Das gilt auch für Terminal koppeln, sperren und löschen, Terminal-PIN, Testzugriff, Einzelrechte, Nextcloud-Konto und Kennwortwechsel eines Systembenutzers. Die Anmeldung eines Systembenutzers gilt jetzt 365 Tage statt 10 Jahre (einstellbar unter Verwaltung › Server › Security bis 10 Jahre); bestehende Anmeldungen laufen bis zum Ablauf oder bis „Alle Anmeldungen beenden“.
+- Grafana und die Statistik sehen alle Abteilungen und stehen deshalb nur mit dem Recht „Statistik ansehen“ überall zur Verfügung, nicht mehr mit einem Recht nur in einer Abteilung. Der Nur-Lese-Datenbankbenutzer von Grafana liest keine Spalten mit Kartennummern mehr.
+- Neue Kennwörter werden mit Kostenfaktor 12 statt 10 verschlüsselt (bcrypt, Terminal-PINs ebenso). Bestehende Kennwörter bleiben gültig und werden bei der nächsten erfolgreichen Anmeldung still auf Kostenfaktor 12 gehoben, ohne Anmeldungen und gemerkte Geräte zu beenden; Sperrwerte, Spiegelserver und Wartung bleiben ausgenommen. Die Anmeldung dauert dadurch etwas länger (rund 0,25 Sekunden).
+- Kartennummern (RFID) stehen in den Formularen der Benutzerverwaltung nur noch gekürzt (letzte vier Zeichen). Bleibt das Feld unverändert, bleibt die Karte erhalten; zum Ändern die neue Nummer eintragen.
+- Die Word- und Excel-Vorschau (Dokumente am Leitstand und in Widgets) setzt den Inhalt der Datei nicht mehr ungeprüft ein: Nur harmlose Tags und Attribute bleiben, Skripte, Ereignisse und „javascript:“-Links entfallen, Bilder nur eingebettet.
+
 ## [0.82.273] – 2026-12-18
 
 ### Neu

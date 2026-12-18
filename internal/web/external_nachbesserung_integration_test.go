@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 // Zeitarbeitskraft: Einsatzende und Anmeldeart gelten auch an der Schnittstelle, am gemerkten Gerät
@@ -18,7 +19,7 @@ func TestExternalEnforcedOnAllPaths(t *testing.T) {
 
 	api := func() (string, int) {
 		h.apiAcc = apiAccounts{} // frisch fragen
-		return h.apiAccount(httptest.NewRequest("GET", "/api/v1/x", nil), uid)
+		return h.apiAccount(httptest.NewRequest("GET", "/api/v1/x", nil), uid, time.Now().Unix())
 	}
 	if _, st := api(); st != 0 {
 		t.Fatalf("gültige Zeitarbeitskraft abgewiesen: %d", st)

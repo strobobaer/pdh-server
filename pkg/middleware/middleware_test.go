@@ -135,7 +135,7 @@ func TestAuthAccountCheck(t *testing.T) {
 		{"deaktiviert", "", http.StatusUnauthorized, http.StatusUnauthorized, ""},
 		{"nicht prüfbar", "", http.StatusServiceUnavailable, http.StatusServiceUnavailable, ""},
 	} {
-		SetAccountCheck(func(_ *http.Request, sub string) (string, int) {
+		SetAccountCheck(func(_ *http.Request, sub string, _ int64) (string, int) {
 			if sub != "u1" {
 				t.Errorf("%s: geprüft wird %q", c.name, sub)
 			}

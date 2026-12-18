@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type Service struct {
@@ -35,7 +34,7 @@ func (s *Service) Register(ctx context.Context, in *CreateUserInput) (*User, err
 			return nil, err
 		}
 		var err error
-		if hash, err = bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost); err != nil {
+		if hash, err = HashPassword(in.Password); err != nil {
 			return nil, fmt.Errorf("passwort hash: %w", err)
 		}
 	}
@@ -110,11 +109,7 @@ func (s *Service) LoginByRFID(ctx context.Context, uid string) (string, *User, e
 	if err != nil {
 		return "", nil, fmt.Errorf("unbekannte karte")
 	}
-	ttl := s.tokenTTL
-	if u.IsSystemUser {
-		ttl = 10 * 365 * 24 * time.Hour
-	}
-	tokenStr, err := s.IssueToken(u, ttl, nil)
+	tokenStr, err := s.IssueToken(u, s.tokenTTL, nil) // auch Systembenutzer: keine Anmeldung ohne Ablauf (Sicherheitspaket 5b)
 	if err != nil {
 		return "", nil, err
 	}
@@ -180,7 +175,7 @@ func (s *Service) UpdateWithPassword(ctx context.Context, u *User, password stri
 	if err := policy.Validate(password); err != nil {
 		return err
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := HashPassword(password)
 	if err != nil {
 		return fmt.Errorf("passwort hash: %w", err)
 	}
@@ -201,7 +196,7 @@ func (s *Service) UpdateExternal(ctx context.Context, u *User, password string) 
 			return false, err
 		}
 		var err error
-		if hash, err = bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost); err != nil {
+		if hash, err = HashPassword(password); err != nil {
 			return false, fmt.Errorf("passwort hash: %w", err)
 		}
 	}
@@ -238,7 +233,7 @@ func (s *Service) SetPassword(ctx context.Context, id, password string) error {
 	if err := s.CheckNewPassword(ctx, id, password); err != nil {
 		return err
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := HashPassword(password)
 	if err != nil {
 		return fmt.Errorf("passwort hash: %w", err)
 	}

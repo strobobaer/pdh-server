@@ -91,7 +91,7 @@ func TestProjectMembersFix1(t *testing.T) {
 	gate := h.PermissionGateMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("durch")) }))
 	gated := func(uid, path string) *httptest.ResponseRecorder {
 		t.Helper()
-		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(cpSecret))
+		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(cpSecret))
 		e.must(err)
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(url.Values{"responsible_to": {uid}}.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

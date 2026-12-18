@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"pdh/internal/core/users"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"golang.org/x/crypto/bcrypt"
 
 	"pdh/pkg/testdb"
 )
@@ -148,7 +148,7 @@ func printCounts(w io.Writer, title string, rows []countRow) int {
 // ── anlegen ─────────────────────────────────────────────────────────────
 
 func doSetup(ctx context.Context, pool *pgxpool.Pool, o setupOpts, out io.Writer) error {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := users.HashPassword(password)
 	if err != nil {
 		return err
 	}

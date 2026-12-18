@@ -32,7 +32,7 @@ const unknownUUID = "00000000-0000-7000-8000-000000000001"
 // apiDo: Anfrage unter /api/v1 mit dem Token der Person. body: nil, url.Values (Formular) oder JSON-Text.
 func (a *stAPI) apiDo(uid, method, path string, body any) *httptest.ResponseRecorder {
 	a.t.Helper()
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
+	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
 	a.must(err)
 	txt, ct := "", "application/json"
 	switch b := body.(type) {

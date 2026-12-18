@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"golang.org/x/crypto/bcrypt"
+	"pdh/internal/core/users"
 )
 
 const permSecurity = "system.security"
@@ -43,6 +43,7 @@ var secMsgs = map[string]string{
 	"cors":    "Eine eingetragene Herkunft für CORS ist ungültig (erwartet: https://rechner[:port]).",
 	"hosts":   "Ein eingetragener Rechnername ist ungültig.",
 	"body":    "Die Größengrenze muss eine Zahl von 0 bis 1024 sein.",
+	"days":    "Die Anmeldedauer der Systembenutzer muss eine Zahl von 1 bis 3650 Tagen sein.",
 	"error":   "Nicht gespeichert.",
 }
 
@@ -64,6 +65,7 @@ type SecurityData struct {
 	Exempt                               []string
 	CSRFBlocked, CORSDenied, CSPReports7 int64
 	CSPTop                               []secCSPRow
+	SysDays                              int // Laufzeit der Anmeldung von Systembenutzern in Tagen (auth.system_session_days)
 }
 
 type secCSPRow struct {
@@ -110,6 +112,7 @@ func (h *Handler) securityData(r *http.Request) SecurityData {
 	d.CSRFBlocked, d.CORSDenied = h.sec.csrfBlocked.Load(), h.sec.corsDenied.Load()
 	d.CSPReports7, d.CSPTop = h.cspSummary(r)
 	d.Rows = h.securityRows(r, c, d.CSPReports7)
+	d.SysDays = int(h.systemSessionTTL() / (24 * time.Hour))
 	return d
 }
 
@@ -184,7 +187,7 @@ func (h *Handler) securityRows(r *http.Request, c *secConfig, cspN int64) []secS
 	} else {
 		add("ok", "Schlüssel für Anmeldungen (JWT)", "Länge in Ordnung.")
 	}
-	add("info", "Kennwort-Verschlüsselung (bcrypt)", "Kostenfaktor %d (Standard der Bibliothek).", bcrypt.DefaultCost)
+	add("info", "Kennwort-Verschlüsselung (bcrypt)", "Kostenfaktor %d (ältere Kennwörter werden bei der nächsten Anmeldung angehoben).", users.PasswordCost)
 	add("ok", "Sitzungs-Cookie (HttpOnly, Secure)", "Das Anmelde-Cookie ist für Skripte unsichtbar (HttpOnly) und wird über https nur verschlüsselt gesendet (Secure).")
 	if len(c.CORS) == 0 {
 		add("ok", "CORS", "Nur die App-Schnittstelle ist für fremde Herkünfte offen; sonst keine CORS-Kopfzeilen.")
@@ -247,6 +250,13 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 		back("body")
 		return
 	}
+	sysDays := strings.TrimSpace(r.FormValue("system_session_days"))
+	if sysDays != "" { // fehlt das Feld (ältere Seite, Skript), bleibt der Wert wie er ist
+		if n, err := strconv.Atoi(sysDays); err != nil || n < 1 || n > systemSessionDaysMax {
+			back("days")
+			return
+		}
+	}
 	csp := r.FormValue("csp_mode")
 	if csp != "off" && csp != "report" && csp != "enforce" {
 		back("invalid")
@@ -261,6 +271,9 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 		keySecFrame: strings.Join(splitOrigins(strings.Join(frame, "\n")), "\n"),
 		keySecCORS:  strings.Join(splitOrigins(strings.Join(cors, "\n")), "\n"),
 		keySecHosts: strings.Join(splitHosts(strings.Join(hosts, "\n")), "\n"),
+	}
+	if sysDays != "" {
+		vals[systemSessionDaysKey] = sysDays
 	}
 	// Leitstand-Schalter: „nicht festgelegt“ löscht den Eintrag, damit das bisherige Verhalten bleibt.
 	boardKeys := map[string]string{keyBoardPick: "board_pick_without_card", keyBoardPub: "board_public", keyBoardOuter: "board_public_outside"}

@@ -67,7 +67,7 @@ func (a *stAPI) callInv(uid, method, path string, body any) *httptest.ResponseRe
 	a.t.Helper()
 	b, err := json.Marshal(body)
 	a.must(err)
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
+	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
 	a.must(err)
 	r := httptest.NewRequest(method, "/api/v1/inventory"+path, strings.NewReader(string(b)))
 	r.Header.Set("Content-Type", "application/json")

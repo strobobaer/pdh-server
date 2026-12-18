@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/users"
 	"pdh/pkg/response"
 )
 
@@ -43,8 +44,32 @@ type userPermDept struct {
 // keine Berechtigungen ausserhalb der Rollen-Matrix erfinden koennen.
 // Zusaetzlich muss die Hierarchie stimmen: nur Benutzer mit echt
 // niedrigerem Rollen-Rang duerfen bearbeitet werden.
-func (h *Handler) canEditUserPermissions(r *http.Request, targetRoleKey string) bool {
-	return h.canManageRoles(r) && h.outranksRole(r, targetRoleKey)
+//
+// Systembenutzer (Terminal, Leitstand) ändert nur, wer users.system hat – sonst könnte „Rollen verwalten“
+// ihnen Rechte geben.
+func (h *Handler) canEditUserPermissions(r *http.Request, target *users.User) bool {
+	if target == nil {
+		return false
+	}
+	return h.canManageRoles(r) && h.outranksRole(r, string(target.Role)) && h.mayTouchSystemUser(r, target)
+}
+
+// mayTouchSystemUser: Ein Systembenutzer wird nur von Personen mit users.system (oder Administratoren) angefasst.
+// Für alle anderen Konten gilt nichts Zusätzliches. Ein Lesefehler ist hier nicht möglich: u ist geladen.
+func (h *Handler) mayTouchSystemUser(r *http.Request, u *users.User) bool {
+	return u == nil || !u.IsSystemUser || h.mayManageSystemUsers(r)
+}
+
+// mayManageUser: „Benutzer verwalten“, Rang über dem Konto und – bei einem Systembenutzer – users.system.
+// Das eigene Konto ist ausgenommen (wie mayManageAccount). Für die Wege am Konto mit geladenem Benutzer.
+func (h *Handler) mayManageUser(r *http.Request, u *users.User) bool {
+	if u == nil || !h.canManageUsers(r) {
+		return false
+	}
+	if getUser(r).ID == u.ID {
+		return true
+	}
+	return h.outranksRole(r, string(u.Role)) && h.mayTouchSystemUser(r, u)
 }
 
 func (h *Handler) UserPermissionsWeb(w http.ResponseWriter, r *http.Request) {
@@ -58,7 +83,7 @@ func (h *Handler) UserPermissionsWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if !h.canEditUserPermissions(r, string(target.Role)) {
+	if !h.canEditUserPermissions(r, target) {
 		http.Error(w, "keine berechtigung für diesen Benutzer", http.StatusForbidden)
 		return
 	}
@@ -116,7 +141,7 @@ func (h *Handler) UserPermissionSetWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if !h.canEditUserPermissions(r, string(target.Role)) {
+	if !h.canEditUserPermissions(r, target) {
 		http.Error(w, "keine berechtigung für diesen Benutzer", http.StatusForbidden)
 		return
 	}

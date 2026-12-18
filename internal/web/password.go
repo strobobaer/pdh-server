@@ -289,7 +289,9 @@ func (h *Handler) AccountPasswordWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authLog(r, true, "passwort-aendern", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "")
-	fmt.Fprint(w, `<span style="color:var(--green)"><i class="ti ti-check"></i> Passwort geändert – ab der nächsten Anmeldung gilt das neue.</span>`)
+	h.apiAcc.forget(u.ID)
+	h.keepOwnSession(w, r, cur) // dieses Gerät bleibt angemeldet, alle anderen Anmeldungen enden (Migration 404)
+	fmt.Fprint(w, `<span style="color:var(--green)"><i class="ti ti-check"></i> Passwort geändert – auf allen anderen Geräten meldest du dich neu an.</span>`)
 }
 
 // accountPasswordErrText: Fehler beim Ändern des eigenen Passworts für die Anzeige – Regeln der
