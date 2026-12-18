@@ -148,6 +148,12 @@ func (h *Handler) buildTargets(r *http.Request, x protoRule) ([]docdelivery.Targ
 		}
 		extra = append(extra, docdelivery.Target{Kind: docdelivery.KindAttachment})
 	}
+	curDrive, curPattern := h.docRuleDrive(ctx, x.ID)
+	// wie bei den Laborplänen: ein eingetragenes Laufwerk entfernt, ein neues festlegt und den Pfad am
+	// Laufwerk ändert nur, wer Netzlaufwerke verwalten darf
+	if x.TDrive == "" && curDrive != "" && !h.canManageRoles(r) {
+		return nil, protoRefusal("Das Netzlaufwerk dieser Regel entfernen nur Personen, die Netzlaufwerke verwalten dürfen.")
+	}
 	if x.TDrive != "" {
 		if !isUUIDString(x.TDrive) {
 			return nil, protoRefusal("Bitte ein Netzlaufwerk wählen.")
@@ -156,13 +162,17 @@ func (h *Handler) buildTargets(r *http.Request, x protoRule) ([]docdelivery.Targ
 		if err != nil {
 			return nil, protoRefusal("Das Netzlaufwerk gibt es nicht.")
 		}
-		if !docDriveUsable(*d) {
-			return nil, protoRefusal("Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.")
-		}
-		// ein neues Laufwerk legt wie überall im PDH nur fest, wer Netzlaufwerke verwalten darf;
-		// ein schon eingetragenes bleibt für alle anderen unverändert
-		if x.TDrive != h.docRuleDrive(ctx, x.ID) && !h.canManageRoles(r) {
+		if x.TDrive != curDrive && !h.canManageRoles(r) {
 			return nil, protoRefusal("Ein neues Netzlaufwerk darf nur festlegen, wer Netzlaufwerke verwalten darf.")
+		}
+		if x.TDrive == curDrive && x.TPattern != curPattern && !h.canManageRoles(r) {
+			return nil, protoRefusal("Das Pfadmuster am Netzlaufwerk ändern nur Personen, die Netzlaufwerke verwalten dürfen.")
+		}
+		if !docDriveUsable(*d) {
+			if x.TDrive == curDrive {
+				return nil, protoRefusal("Das Netzlaufwerk dieser Regel ist nicht mehr für Import & Export freigegeben oder nur lesend. Bitte ein anderes Laufwerk oder „Nicht verwenden“ wählen – das Ziel wird nicht stillschweigend entfernt.")
+			}
+			return nil, protoRefusal("Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.")
 		}
 		extra = append(extra, docdelivery.Target{Kind: docdelivery.KindDrive, Drive: x.TDrive, Pattern: x.TPattern})
 	}
@@ -217,31 +227,35 @@ func (h *Handler) deliveryProblems(ctx context.Context, lang string) map[string]
 	return out
 }
 
-// docRuleDrive: das Laufwerk, das die gespeicherte Regel schon eingetragen hat ("" = keins).
-func (h *Handler) docRuleDrive(ctx context.Context, ruleID string) string {
+// docRuleDrive: Laufwerk und Pfadmuster, die die gespeicherte Regel schon eingetragen hat ("" = keins).
+func (h *Handler) docRuleDrive(ctx context.Context, ruleID string) (drive, pattern string) {
 	if !isUUIDString(ruleID) {
-		return ""
+		return "", ""
 	}
 	var raw string
 	if err := h.db.QueryRow(ctx, `SELECT targets::text FROM doc_triggers WHERE id = $1::uuid`, ruleID).Scan(&raw); err != nil {
-		return ""
+		return "", ""
 	}
 	for _, t := range decodeTargets(raw) {
 		if t.Kind == docdelivery.KindDrive {
-			return t.Drive
+			return t.Drive, t.Pattern
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // docTargetOptions: Auswahllisten für Netzlaufwerke und Netzwerkdrucker. Laufwerke nur, wenn sie für
 // Import & Export freigegeben und schreibbar sind; ein neues darf nur wählen, wer Netzlaufwerke verwaltet.
-func (h *Handler) docTargetOptions(r *http.Request, x protoRule) (drives, printers []protoOption) {
+func (h *Handler) docTargetOptions(r *http.Request, lang string, x protoRule) (drives, printers []protoOption) {
 	ctx := r.Context()
-	current := h.docRuleDrive(ctx, x.ID)
+	current, _ := h.docRuleDrive(ctx, x.ID)
 	for _, d := range h.loadDrives(ctx) {
-		if docDriveUsable(d) && (d.ID == current || h.canManageRoles(r)) {
+		switch {
+		case docDriveUsable(d) && (d.ID == current || h.canManageRoles(r)):
 			drives = append(drives, protoOption{ID: d.ID, Name: d.Name, Selected: d.ID == x.TDrive})
+		case d.ID == current:
+			// eingetragen, aber nicht mehr freigegeben: sichtbar lassen, damit das Ziel nicht still entfällt
+			drives = append(drives, protoOption{ID: d.ID, Name: d.Name + " (" + tr(lang, "nicht mehr freigegeben") + ")", Selected: d.ID == x.TDrive})
 		}
 	}
 	if list, err := h.loadPrinters(ctx, true); err == nil {

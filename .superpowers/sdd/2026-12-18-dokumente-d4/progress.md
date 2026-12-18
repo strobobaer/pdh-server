@@ -33,3 +33,11 @@ Nicht gebaut (offen für den Anwender):
 - Übersicht `/documents/rules/{kind}` (bestehende Seiten /protocols/zeitplan|trigger bedienen Art "protocol").
 - Knopf "Erneut senden" für `unclear`; Anzeige der Zustellungen im Berichts-Reiter.
 - Test-Hinweis: Skripttests in cmd/pdh-ha laufen nur in Git Bash.
+
+## Nachprüfung (f31d0f47): zweite Korrekturrunde
+
+- W5 Anhang: Wartungsprotokoll mit Auftrag gilt als abgelegt, sobald die freigegebene Kopie an der Anlage liegt (`attachments.created_at >= protocols.released_at`); sonst wartet das Ziel (2 Minuten nach der Freigabe, Ereignis bleibt offen), danach Fehler mit Wiederholung. Ohne Auftrag: unter `protoAttachMu` neu lesen, genau eine Kopie ablegen, in `protocols.infra_attachment_id` vermerken. Ohne Auftrag ersetzt eine neuere Fassung die Kopie nicht (`protoAttach` kehrt ohne Auftrag früh zurück).
+- Klein 2 (Entwurfskopie zählt nicht), Klein 3 (`retry_at` nur aus Zustellungen noch aktiver Regeln; Speichern einer Regel setzt offene Wartezeiten zurück), Klein 5 (Datenbankfehler bei der Laufwerkssuche = Fehler mit Wiederholung, `docDrive`), Klein 8 (Pfadmuster am Laufwerk und Entfernen nur mit „Rollen verwalten“), Klein 9 (nicht mehr freigegebenes Laufwerk bleibt sichtbar, Speichern verweigert mit Hinweis).
+- Klein 6: keine neue Migration (401 ist vergeben). Betrifft nur Labor-Datenbanken, die einen älteren Stand von 400 ohne `doc_events.retry_at` eingespielt haben: Zeile 400 aus `schema_migrations` löschen und neu anlegen (kein Produktionsserver hat 400).
+- Punkte 4, 7, 10, 11 und K3 der Prüfnummerierung sind der Teilpaketleitung im Wortlaut nicht bekannt und daher nicht bearbeitet; bitte nennen.
+- Nicht automatisch getestet: Datenbankfehler in `loadDrives`/`docDrive` (schwer zu erzeugen).

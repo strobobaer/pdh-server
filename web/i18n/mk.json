@@ -5251,5 +5251,10 @@
  "Der Anhang an der Anlage gilt nur für Wartungsprotokolle – bitte die Art „Wartungsprotokoll“ wählen.": "Прикачувањето на постројката важи само за протоколи за одржување – изберете го типот „Протокол за одржување“.",
  "Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.": "Мрежниот диск не е ослободен за увоз и извоз или е само за читање.",
  "Ein neues Netzlaufwerk darf nur festlegen, wer Netzlaufwerke verwalten darf.": "Нов мрежен диск може да определи само оној што смее да управува со мрежни дискови.",
- "Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.": "Прикачувањето на постројката постои само за протоколи за одржување."
+ "Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.": "Прикачувањето на постројката постои само за протоколи за одржување.",
+ "Das Netzlaufwerk dieser Regel entfernen nur Personen, die Netzlaufwerke verwalten dürfen.": "Мрежниот диск на ова правило можат да го отстранат само лица што смеат да управуваат со мрежни дискови.",
+ "Das Pfadmuster am Netzlaufwerk ändern nur Personen, die Netzlaufwerke verwalten dürfen.": "Шаблонот на патеката на мрежниот диск можат да го менуваат само лица што смеат да управуваат со мрежни дискови.",
+ "Das Netzlaufwerk dieser Regel ist nicht mehr für Import & Export freigegeben oder nur lesend. Bitte ein anderes Laufwerk oder „Nicht verwenden“ wählen – das Ziel wird nicht stillschweigend entfernt.": "Мрежниот диск на ова правило повеќе не е овозможен за увоз и извоз или е само за читање. Изберете друг диск или „Не користи” – целта не се отстранува тивко.",
+ "nicht mehr freigegeben": "повеќе не е овозможен",
+ "Die Kopie des freigegebenen Wartungsprotokolls an der Anlage fehlt noch.": "Копијата на одобрениот протокол за одржување кај постројката сè уште недостасува."
 }

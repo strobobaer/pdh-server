@@ -262,14 +262,26 @@ func (h *Handler) deliverTarget(ctx context.Context, t protoTrigger, owner *http
 	return protoRefusal("Unbekanntes Ziel.")
 }
 
+// attachWait: so lange nach der Freigabe wartet das Anhang-Ziel auf die Kopie, die das Freigeben selbst ablegt.
+const attachWait = 2 * time.Minute
+
+// infraCopyPublished: Die Kopie an der Anlage stammt vom freigegebenen Protokoll (angelegt nach der
+// Freigabe), nicht mehr vom Entwurf.
+func (h *Handler) infraCopyPublished(ctx context.Context, protocolID string) (bool, error) {
+	var ok bool
+	err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM protocols p JOIN attachments a ON a.id = p.infra_attachment_id
+		WHERE p.id = $1::uuid AND p.released_at IS NOT NULL AND a.created_at >= p.released_at)`, protocolID).Scan(&ok)
+	return ok, err
+}
+
+// deliverAttachment: Das freigegebene Wartungsprotokoll mit Auftrag legt seine Kopie an der Anlage beim
+// Freigeben selbst ab (protoPublishReleased); dann ist das Ziel erfüllt und es entsteht keine zweite
+// Kopie, auch nicht durch mehrere Regeln. Ohne Auftrag legt die Zustellung die Kopie einmal je
+// Protokoll ab und vermerkt sie am Protokoll.
 func (h *Handler) deliverAttachment(ctx context.Context, owner *http.Request, p *protocol.Protocol) error {
 	// Den Anhang gibt es nur für Wartungsprotokolle (Zeitprotokolle haben kein Ziel an der Anlage).
 	if p.Kind != protocol.KindMaintenance {
 		return protoRefusal("Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.")
-	}
-	// Das Wartungsprotokoll legt seine Kopie an der Anlage selbst ab; dann ist das Ziel schon erfüllt.
-	if p.InfraAttachmentID != "" {
-		return nil
 	}
 	if p.InfraID == "" {
 		return protoRefusal("Das Dokument gehört zu keiner Anlage – nichts angehängt.")
@@ -277,7 +289,31 @@ func (h *Handler) deliverAttachment(ctx context.Context, owner *http.Request, p 
 	if !h.hasPermRec(owner, permFormsCreate, "infrastructure", p.InfraID) {
 		return protoRefusal("Die Person, die die Regel angelegt hat, darf an dieser Anlage nichts anhängen. Die Regel ruht.")
 	}
-	name, pdf, err := h.protoStore().PDF(ctx, p.ID)
+	// Ablage und Prüfung nacheinander: das Freigeben legt seine Kopie unter derselben Sperre ab.
+	protoAttachMu.Lock()
+	defer protoAttachMu.Unlock()
+	cur, err := h.protoStore().Get(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	if cur.InfraAttachmentID != "" {
+		ok, err := h.infraCopyPublished(ctx, cur.ID)
+		if err != nil {
+			return err
+		}
+		if ok {
+			return nil
+		}
+	}
+	if cur.TaskID != "" {
+		// Die Kopie kommt vom Freigeben: kurz nach der Freigabe warten, danach als Fehler melden
+		// (Entwurfskopie noch da oder Ablage gescheitert) – mit Wiederholung.
+		if cur.ReleasedAt != nil && time.Since(*cur.ReleasedAt) < attachWait {
+			return errProtoSending
+		}
+		return errors.New("Die Kopie des freigegebenen Wartungsprotokolls an der Anlage fehlt noch.")
+	}
+	name, pdf, err := h.protoStore().PDF(ctx, cur.ID)
 	if err != nil {
 		return err
 	}
@@ -285,10 +321,20 @@ func (h *Handler) deliverAttachment(ctx context.Context, owner *http.Request, p 
 		return errProtoPaused
 	}
 	date := listToday().Format("2006-01-02")
-	_, _, err = h.protoWriteAttachment(ctx, "infrastructure", p.InfraID, "", name, p.Kind.Label()+" "+p.Number, getUser(owner).ID, date, pdf)
-	return err
+	id, _, err := h.protoWriteAttachment(ctx, "infrastructure", cur.InfraID, "", name, cur.Kind.Label()+" "+cur.Number, getUser(owner).ID, date, pdf)
+	if err != nil {
+		return err
+	}
+	tag, err := h.db.Exec(ctx, `UPDATE protocols SET infra_attachment_id = $2::uuid WHERE id = $1::uuid`, cur.ID, id)
+	if err != nil || tag.RowsAffected() == 0 {
+		h.protoRemoveAttachments(ctx, id)
+		if err == nil {
+			err = errors.New("Das Protokoll gibt es nicht mehr.")
+		}
+		return err
+	}
+	return nil
 }
-
 // docDrivePath setzt das Pfadmuster ein; die Werte kommen nur aus dem festen Katalog.
 func (h *Handler) docDrivePath(ctx context.Context, p *protocol.Protocol, pattern string) (dir, name string, err error) {
 	day := listToday()
@@ -303,14 +349,31 @@ func (h *Handler) docDrivePath(ctx context.Context, p *protocol.Protocol, patter
 	return docdelivery.Expand(pattern, values, driveSafeName)
 }
 
+// docDrive lädt das Laufwerk. Gibt es es nicht mehr, ist das eine Ablehnung; ein Datenbankfehler ist
+// dagegen ein Fehler, der sich wiederholen lässt.
+func (h *Handler) docDrive(ctx context.Context, id string) (*networkDrive, error) {
+	var ok bool
+	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM network_drives WHERE id = $1::uuid)`, id).Scan(&ok); err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, protoRefusal("Das Netzlaufwerk gibt es nicht mehr.")
+	}
+	d, err := h.loadDrive(ctx, id)
+	if err != nil {
+		return nil, errors.New("Das Netzlaufwerk konnte nicht gelesen werden.")
+	}
+	return d, nil
+}
+
 // docDriveUsable: nur Laufwerke, die der Administrator für Import & Export freigegeben hat (wie der
 // Efficio-Export) und die nicht nur lesend eingebunden sind.
 func docDriveUsable(d networkDrive) bool { return d.UseImportExport && !d.ReadOnly }
 
 func (h *Handler) deliverDrive(ctx context.Context, p *protocol.Protocol, tg docdelivery.Target) error {
-	d, derr := h.loadDrive(ctx, tg.Drive)
+	d, derr := h.docDrive(ctx, tg.Drive)
 	if derr != nil {
-		return protoRefusal("Das Netzlaufwerk gibt es nicht mehr.")
+		return derr
 	}
 	if !docDriveUsable(*d) {
 		return protoRefusal("Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.")

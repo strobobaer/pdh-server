@@ -26,11 +26,13 @@ im Kapitel „Versionen & Updates“ an.
 
 - Zustellungen laufen mit den Rechten der Person, die die Regel zuletzt gespeichert hat; Druck verlangt „Formulare drucken“, Adressen außerhalb der Benutzerliste „Formulare freigeben“. Druck ist je Regel auf 200 Kopien begrenzt, Netzlaufwerk-Pfade enthalten nie „..“.
 - Als Ziel eines Triggers erscheinen nur Netzlaufwerke, die für Import und Export freigegeben und schreibbar sind; ein neues Laufwerk wählt nur, wer Netzlaufwerke verwalten darf.
-- Der Anhang an der Anlage gilt nur für Wartungsprotokolle und legt keine zweite Kopie ab, wenn das Protokoll seine schon hat.
+- Der Anhang an der Anlage gilt nur für Wartungsprotokolle und legt keine zweite Kopie ab, wenn das Protokoll seine schon hat. Ein Wartungsprotokoll mit Auftrag gilt als abgelegt, sobald seine freigegebene Kopie an der Anlage liegt; fehlt sie noch, wartet das Ziel, danach meldet es einen Fehler mit Wiederholung. Nur eine Entwurfskopie zählt nicht.
+- Das Pfadmuster eines Netzlaufwerk-Ziels ändern und das Netzlaufwerk einer Regel entfernen darf nur, wer Netzlaufwerke verwalten darf. Ist ein eingetragenes Laufwerk nicht mehr freigegeben, bleibt es in der Auswahl sichtbar („nicht mehr freigegeben“), und die Regel lässt sich nur mit einem anderen Laufwerk speichern – das Ziel entfällt nie stillschweigend.
 
 ### Behoben
 
 - Ein nicht erreichbarer Mailserver gilt bei einer Zustellung als Fehler mit Wiederholung statt als abgelehnt.
+- Ein Datenbankfehler beim Prüfen des Netzlaufwerks gilt als Fehler mit Wiederholung statt als dauerhaft abgelehnt; ausgeschaltete Regeln und geänderte Regeln verlängern die Wartezeit eines Ereignisses nicht mehr.
 - Wartende Wiederholungen halten neue Ereignisse nicht mehr auf, und die Regelliste behält den letzten Fehler beim Warten und zählt Zustellungen mit Fehler, unklar oder abgelehnt.
 
 ## [0.82.245] – 2026-12-18

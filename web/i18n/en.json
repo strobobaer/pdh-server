@@ -5251,5 +5251,10 @@
  "Der Anhang an der Anlage gilt nur für Wartungsprotokolle – bitte die Art „Wartungsprotokoll“ wählen.": "The attachment to the asset applies to maintenance protocols only – please choose the type “Maintenance protocol”.",
  "Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.": "The network drive is not released for import & export or is read-only.",
  "Ein neues Netzlaufwerk darf nur festlegen, wer Netzlaufwerke verwalten darf.": "Only people who may manage network drives can choose a new network drive.",
- "Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.": "The attachment to the asset exists for maintenance protocols only."
+ "Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.": "The attachment to the asset exists for maintenance protocols only.",
+ "Das Netzlaufwerk dieser Regel entfernen nur Personen, die Netzlaufwerke verwalten dürfen.": "Only people who may manage network drives can remove this rule's network drive.",
+ "Das Pfadmuster am Netzlaufwerk ändern nur Personen, die Netzlaufwerke verwalten dürfen.": "Only people who may manage network drives can change the path pattern on the network drive.",
+ "Das Netzlaufwerk dieser Regel ist nicht mehr für Import & Export freigegeben oder nur lesend. Bitte ein anderes Laufwerk oder „Nicht verwenden“ wählen – das Ziel wird nicht stillschweigend entfernt.": "This rule's network drive is no longer released for import and export or is read-only. Please choose another drive or \"Do not use\" - the target is not removed silently.",
+ "nicht mehr freigegeben": "no longer released",
+ "Die Kopie des freigegebenen Wartungsprotokolls an der Anlage fehlt noch.": "The copy of the released maintenance protocol at the asset is still missing."
 }

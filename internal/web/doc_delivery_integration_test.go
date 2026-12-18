@@ -63,9 +63,9 @@ func TestDocDeliveryAttachmentOnceIntegration(t *testing.T) {
 	if got := e.count(`SELECT count(*) FROM report_deliveries WHERE report_id = $1::uuid AND state = 'sent' AND target_key = 'attachment'`, p.ID); got != 2 {
 		t.Fatalf("Anhang-Ziele erfüllt: %d", got)
 	}
-	// ohne vermerkte Kopie schreibt jede Regel genau eine, auch bei parallelen Läufen
+	// Protokoll ohne Auftrag und ohne vermerkte Kopie: zwei Regeln und parallele Läufe legen genau EINE Kopie ab
 	e.exec(`DELETE FROM report_deliveries WHERE report_id = $1::uuid`, p.ID)
-	e.exec(`UPDATE protocols SET infra_attachment_id = NULL WHERE id = $1::uuid`, p.ID)
+	e.exec(`UPDATE protocols SET infra_attachment_id = NULL, task_id = NULL WHERE id = $1::uuid`, p.ID)
 	e.exec(`UPDATE doc_events SET done_at = NULL, retry_at = NULL WHERE protocol_id = $1::uuid`, p.ID)
 	n := pdfsAt()
 	var wg sync.WaitGroup
@@ -75,12 +75,15 @@ func TestDocDeliveryAttachmentOnceIntegration(t *testing.T) {
 	}
 	wg.Wait()
 	e.h.runProtocolEvents(e.ctx)
-	if m := pdfsAt(); m != n+2 {
-		t.Fatalf("Anhänge an der Anlage: %d -> %d (erwartet +2)", n, m)
+	if m := pdfsAt(); m != n+1 {
+		t.Fatalf("Anhänge an der Anlage: %d -> %d (erwartet genau +1)", n, m)
+	}
+	if e.id(`SELECT COALESCE(infra_attachment_id::text, '') FROM protocols WHERE id = $1::uuid`, p.ID) == "" {
+		t.Fatal("Kopie nicht am Protokoll vermerkt")
 	}
 	e.h.runProtocolEvents(e.ctx)
-	if m := pdfsAt(); m != n+2 {
-		t.Fatalf("zweiter Lauf hängt nochmal an: %d -> %d", n+2, m)
+	if m := pdfsAt(); m != n+1 {
+		t.Fatalf("zweiter Lauf hängt nochmal an: %d -> %d", n+1, m)
 	}
 	if got := e.count(`SELECT count(*) FROM report_deliveries WHERE report_id = $1::uuid AND state = 'sent'`, p.ID); got != 2 {
 		t.Fatalf("gesendete Zustellungen: %d", got)
@@ -110,6 +113,124 @@ func TestDocDeliveryAttachmentOnceIntegration(t *testing.T) {
 	e.h.runProtocolEvents(e.ctx)
 	if got := e.count(`SELECT attempts FROM report_deliveries WHERE report_id = $1::uuid AND target_key LIKE 'drive:%'`, p.ID); got != 2 {
 		t.Fatalf("zweiter Versuch: %d", got)
+	}
+}
+
+// Nur die Entwurfskopie an der Anlage zählt nicht als abgelegt: das Ziel wartet, danach Fehler mit Wiederholung.
+func TestDocDeliveryDraftCopyWaitsIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	boss := e.person("dddraft", "", protoAllPerms...)
+	e.warm()
+	e.quiet()
+	e.setting(settingProtoAutoMaint, "1")
+	e.exec(`INSERT INTO doc_triggers (name, active, event, action, targets, created_by)
+		VALUES ($1, true, $2, 'deliver', '[{"kind":"attachment"}]'::jsonb, $3::uuid)`, "Entwurf "+e.sfx, eventReleased, boss)
+	p, _ := e.released(boss)
+	if p.TaskID == "" || p.InfraAttachmentID == "" {
+		t.Skip("Protokoll ohne Auftrag oder Kopie")
+	}
+	// die vermerkte Kopie stammt aus der Zeit vor der Freigabe (Entwurf): protoPublishReleased ist gescheitert
+	e.exec(`UPDATE attachments SET created_at = (SELECT released_at - interval '1 hour' FROM protocols WHERE id = $1::uuid)
+		WHERE id = $2::uuid`, p.ID, p.InfraAttachmentID)
+	e.exec(`DELETE FROM report_deliveries WHERE report_id = $1::uuid`, p.ID)
+	e.exec(`UPDATE doc_events SET done_at = NULL, retry_at = NULL WHERE protocol_id = $1::uuid`, p.ID)
+	e.h.runProtocolEvents(e.ctx)
+	if n := e.count(`SELECT count(*) FROM report_deliveries WHERE report_id = $1::uuid AND state = 'sent'`, p.ID); n != 0 {
+		t.Fatalf("Entwurfskopie zählt als versendet: %d", n)
+	}
+	if n := e.count(`SELECT count(*) FROM doc_events WHERE protocol_id = $1::uuid AND done_at IS NULL`, p.ID); n == 0 {
+		t.Fatal("Ereignis wartet nicht, obwohl die Kopie fehlt")
+	}
+	// nach der Wartezeit: Fehler mit nächstem Versuch, keine eigene zweite Kopie
+	// freigegebene Protokolle sind unveränderlich: nur für diese eine Änderung die Auslöser der Sitzung aussetzen
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	_, err = tx.Exec(e.ctx, `SET LOCAL session_replication_role = replica`)
+	e.must(err)
+	_, err = tx.Exec(e.ctx, `UPDATE protocols SET released_at = now() - interval '10 minutes' WHERE id = $1::uuid`, p.ID)
+	e.must(err)
+	e.must(tx.Commit(e.ctx))
+	e.exec(`UPDATE attachments SET created_at = now() - interval '1 hour' WHERE id = $2::uuid AND $1::uuid IS NOT NULL`, p.ID, p.InfraAttachmentID)
+	n0 := e.count(`SELECT count(*) FROM attachments WHERE ref_type = 'infrastructure' AND ref_id = $1::uuid AND mimetype = 'application/pdf'`, p.InfraID)
+	e.h.runProtocolEvents(e.ctx)
+	if s := e.id(`SELECT state FROM report_deliveries WHERE report_id = $1::uuid AND target_key = 'attachment'`, p.ID); s != "error" {
+		t.Fatalf("Zustand nach der Wartezeit: %q", s)
+	}
+	if n := e.count(`SELECT count(*) FROM attachments WHERE ref_type = 'infrastructure' AND ref_id = $1::uuid AND mimetype = 'application/pdf'`, p.InfraID); n != n0 {
+		t.Fatalf("zweite Kopie neben dem Auftragsprotokoll: %d -> %d", n0, n)
+	}
+}
+
+// Pfadmuster und Entfernen am eingetragenen Laufwerk nur mit Recht zum Verwalten; nicht mehr freigegebenes Laufwerk wird nicht still entfernt.
+func TestDocDeliveryDriveRulesIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	boss := e.person("ddpat", "", protoAllPerms...)
+	e.grant(boss, "system.manage_roles", "", true)
+	plain := e.person("ddplain", "", protoAllPerms...)
+	e.warm()
+	e.quiet()
+	drive := e.id(`INSERT INTO network_drives (key, name, kind, source, use_import_export) VALUES ('ddq'||$1::text, 'Laufwerk Q', 'smb', '//x/q', true) RETURNING id::text`, e.sfx)
+	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM network_drives WHERE id = $1::uuid`, drive) })
+	name := "Muster " + e.sfx
+	form := func(user string, kv ...string) url.Values {
+		v := url.Values{"name": {name}, "active": {"1"}, "event": {eventReleased}}
+		for i := 0; i+1 < len(kv); i += 2 {
+			v.Set(kv[i], kv[i+1])
+		}
+		return v
+	}
+	if code := e.trigger(boss, form(boss, "t_drive", drive, "t_pattern", "{Nummer}.pdf")); code != http.StatusSeeOther {
+		t.Fatalf("Anlegen: %d", code)
+	}
+	rule := e.id(`SELECT id::text FROM doc_triggers WHERE name = $1`, name)
+	// ohne Recht: anderes Muster am selben Laufwerk abgelehnt, gleiches Muster erlaubt, Entfernen abgelehnt
+	if code := e.trigger(plain, form(plain, "id", rule, "t_drive", drive, "t_pattern", "{Art}/{Nummer}.pdf")); code == http.StatusSeeOther {
+		t.Error("Pfadmuster ohne Recht geändert")
+	}
+	if code := e.trigger(plain, form(plain, "id", rule, "t_attachment", "1", "kind", "maintenance")); code == http.StatusSeeOther {
+		t.Error("Netzlaufwerk ohne Recht entfernt")
+	}
+	if code := e.trigger(plain, form(plain, "id", rule, "t_drive", drive, "t_pattern", "{Nummer}.pdf", "t_attachment", "1", "kind", "maintenance")); code != http.StatusSeeOther {
+		t.Errorf("unverändertes Laufwerk ohne Recht abgelehnt: %d", code)
+	}
+	// Laufwerk nicht mehr freigegeben: Speichern verweigert mit Hinweis, Ziel bleibt
+	e.exec(`UPDATE network_drives SET use_import_export = false WHERE id = $1::uuid`, drive)
+	if code := e.trigger(boss, form(boss, "id", rule, "t_attachment", "1", "kind", "maintenance")); code != http.StatusSeeOther {
+		// Entfernen mit Recht ist erlaubt; der Hinweis gilt nur, wenn das Laufwerk weiter eingetragen bleibt
+		t.Fatalf("Entfernen mit Recht: %d", code)
+	}
+	e.exec(`UPDATE doc_triggers SET targets = $2::jsonb WHERE id = $1::uuid`, rule, `[{"kind":"drive","drive":"`+drive+`","pattern":"{Nummer}.pdf"}]`)
+	if code := e.trigger(boss, form(boss, "id", rule, "t_drive", drive, "t_pattern", "{Nummer}.pdf")); code == http.StatusSeeOther {
+		t.Error("nicht mehr freigegebenes Laufwerk wurde still übernommen")
+	}
+	if n := e.count(`SELECT count(*) FROM doc_triggers WHERE id = $1::uuid AND targets::text LIKE '%'||$2||'%'`, rule, drive); n != 1 {
+		t.Fatalf("Ziel entfernt: %d", n)
+	}
+}
+
+// Die Wartezeit eines Ereignisses richtet sich nur nach Regeln, die noch gelten.
+func TestDocDeliveryRetryOnlyActiveRulesIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	boss := e.person("ddretry", "", protoAllPerms...)
+	e.warm()
+	e.quiet()
+	e.setting(settingProtoAutoMaint, "1")
+	drive := e.id(`INSERT INTO network_drives (key, name, kind, source, use_import_export) VALUES ('ddt'||$1::text, 'Laufwerk T', 'smb', '//x/t', true) RETURNING id::text`, e.sfx)
+	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM network_drives WHERE id = $1::uuid`, drive) })
+	e.exec(`INSERT INTO doc_triggers (name, active, event, action, targets, created_by)
+		VALUES ($1, true, $2, 'deliver', $3::jsonb, $4::uuid)`, "Alt "+e.sfx, eventReleased,
+		`[{"kind":"drive","drive":"`+drive+`","pattern":"{Nummer}.pdf"}]`, boss)
+	p, _ := e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	if e.id(`SELECT COALESCE(retry_at::text, '') FROM doc_events WHERE protocol_id = $1::uuid AND event = $2`, p.ID, eventReleased) == "" {
+		t.Fatal("Wartezeit fehlt nach Fehler")
+	}
+	// Regel wird ausgeschaltet: keine Wartezeit mehr aus ihren Zustellungen
+	e.exec(`UPDATE doc_triggers SET active = false WHERE name = $1`, "Alt "+e.sfx)
+	e.exec(`UPDATE doc_events SET retry_at = NULL, done_at = NULL WHERE protocol_id = $1::uuid`, p.ID)
+	e.h.runProtocolEvents(e.ctx)
+	if e.id(`SELECT COALESCE(retry_at::text, '') FROM doc_events WHERE protocol_id = $1::uuid AND event = $2`, p.ID, eventReleased) != "" {
+		t.Fatal("Wartezeit aus einer ausgeschalteten Regel")
 	}
 }
 

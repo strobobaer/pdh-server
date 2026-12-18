@@ -535,7 +535,7 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 	d.Edit = edit
 	d.Emails = strings.Join(edit.Emails, ", ")
 	d.WinDays = windowOptions(d.Lang, edit.WDays)
-	d.Drives, d.Printers = h.docTargetOptions(r, edit)
+	d.Drives, d.Printers = h.docTargetOptions(r, d.Lang, edit)
 	d.Users = h.protoUsers(ctx, edit.Users)
 	d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, edit.DeptID)
 	for id, path := range paths {
@@ -659,6 +659,10 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 		append(args, x.ID, oldDept, oldInfra)...)
 	if err == nil && tag.RowsAffected() == 0 {
 		return errProtoRuleChanged
+	}
+	if err == nil {
+		// geänderte Regeln sollen offene Ereignisse nicht durch eine alte Wartezeit aufhalten
+		_, err = h.db.Exec(ctx, `UPDATE doc_events SET retry_at = NULL WHERE done_at IS NULL AND retry_at IS NOT NULL`)
 	}
 	return err
 }

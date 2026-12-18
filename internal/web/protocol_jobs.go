@@ -308,7 +308,8 @@ func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 		_, err = h.db.Exec(context.WithoutCancel(ctx), `UPDATE doc_events SET retry_at = CASE
 				WHEN EXISTS (SELECT 1 FROM report_deliveries WHERE report_id = $2::uuid AND state = 'sending') THEN NULL
 				ELSE (SELECT min(next_try_at) FROM report_deliveries
-					WHERE report_id = $2::uuid AND state = 'error' AND next_try_at IS NOT NULL) END
+					WHERE report_id = $2::uuid AND state = 'error' AND next_try_at IS NOT NULL
+					AND EXISTS (SELECT 1 FROM doc_triggers t WHERE t.id = rule_id AND t.active)) END
 			WHERE id = $1::uuid`, ev.ID, ev.ProtocolID)
 		return err
 	}

@@ -5251,5 +5251,10 @@
  "Der Anhang an der Anlage gilt nur für Wartungsprotokolle – bitte die Art „Wartungsprotokoll“ wählen.": "Atașarea la instalație este valabilă doar pentru protocoalele de întreținere – alegeți tipul „Protocol de întreținere”.",
  "Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.": "Unitatea de rețea nu este eliberată pentru import și export sau este doar în citire.",
  "Ein neues Netzlaufwerk darf nur festlegen, wer Netzlaufwerke verwalten darf.": "O unitate de rețea nouă o poate alege doar cine poate administra unitățile de rețea.",
- "Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.": "Atașarea la instalație există doar pentru protocoalele de întreținere."
+ "Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.": "Atașarea la instalație există doar pentru protocoalele de întreținere.",
+ "Das Netzlaufwerk dieser Regel entfernen nur Personen, die Netzlaufwerke verwalten dürfen.": "Unitatea de rețea a acestei reguli o pot elimina doar persoanele care pot administra unitățile de rețea.",
+ "Das Pfadmuster am Netzlaufwerk ändern nur Personen, die Netzlaufwerke verwalten dürfen.": "Modelul de cale de pe unitatea de rețea îl pot modifica doar persoanele care pot administra unitățile de rețea.",
+ "Das Netzlaufwerk dieser Regel ist nicht mehr für Import & Export freigegeben oder nur lesend. Bitte ein anderes Laufwerk oder „Nicht verwenden“ wählen – das Ziel wird nicht stillschweigend entfernt.": "Unitatea de rețea a acestei reguli nu mai este activată pentru import și export sau este doar pentru citire. Alege o altă unitate sau „Nu folosi” – ținta nu este eliminată în tăcere.",
+ "nicht mehr freigegeben": "nu mai este activat",
+ "Die Kopie des freigegebenen Wartungsprotokolls an der Anlage fehlt noch.": "Copia protocolului de mentenanță aprobat lipsește încă la instalație."
 }
