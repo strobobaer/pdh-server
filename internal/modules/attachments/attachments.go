@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,9 @@ import (
 )
 
 const UploadDir = "uploads"
+
+// safePathPart: ein Pfadbestandteil aus Bezugsart oder Kennung (Buchstaben, Ziffern, _ und -).
+var safePathPart = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
 
 // Mirrored: wird ein Anhang dieser Art auch nach Nextcloud gespiegelt? Nicht die Dokumente und
 // Nachweise der Einträge einer Anlage (Cybersecurity, Pflichtenhefte): Sie gibt nur der geprüfte
@@ -274,6 +278,10 @@ func (s *Service) upload(ctx context.Context, refType, refID, userID string, r *
 	}
 	var tooBig []string
 
+	// refType und refID werden Teil des Dateipfads: keine Pfadtrenner, kein "..".
+	if !safePathPart.MatchString(refType) || !safePathPart.MatchString(refID) {
+		return nil, nil, errors.New("ungültiger Bezug für den Anhang")
+	}
 	subDir := filepath.Join(UploadDir, refType, refID)
 	os.MkdirAll(subDir, 0755)
 
@@ -496,8 +504,8 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 		var big *ErrTooLarge
 		if errors.As(err, &big) {
 			w.Header().Set("X-PDH-Max-File-MB", strconv.Itoa(MaxFileBytes>>20)) // die geltenden Grenzen: so erkennt der Browser eine 413 des PDH (nginx schickt sie nicht mit)
-				w.Header().Set("X-PDH-Max-Total-MB", strconv.Itoa(MaxTotalBytes>>20))
-				response.Error(w, http.StatusRequestEntityTooLarge, big.Msg)
+			w.Header().Set("X-PDH-Max-Total-MB", strconv.Itoa(MaxTotalBytes>>20))
+			response.Error(w, http.StatusRequestEntityTooLarge, big.Msg)
 			return
 		}
 		response.Error(w, 500, err.Error())
