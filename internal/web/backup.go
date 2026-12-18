@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -434,6 +435,9 @@ func (h *Handler) restoreBackup(ctx context.Context, name string, comps []string
 	if err != nil {
 		return "", err
 	}
+	if err := zipCheckSize(&zr.Reader, ""); err != nil {
+		return "", err
+	}
 	var use []string
 	for _, c := range normalizeComponents(comps) {
 		for _, have := range man.Components {
@@ -713,7 +717,7 @@ func copyTableFromZip(ctx context.Context, tx pgx.Tx, zr *zip.Reader, table stri
 	if err != nil {
 		return 0, err
 	}
-	header, err := csv.NewReader(rc).Read()
+	header, err := csv.NewReader(io.LimitReader(rc, 1<<20)).Read()
 	rc.Close()
 	if errors.Is(err, io.EOF) {
 		return 0, nil
@@ -757,7 +761,7 @@ func restoreLegacyAssignees(ctx context.Context, tx pgx.Tx, zr *zip.Reader) erro
 	if err != nil {
 		return err
 	}
-	header, err := csv.NewReader(rc).Read()
+	header, err := csv.NewReader(io.LimitReader(rc, 1<<20)).Read()
 	rc.Close()
 	if errors.Is(err, io.EOF) {
 		return assignees.RestoreLegacy(ctx, tx, nil, nil)
@@ -855,20 +859,35 @@ func backupGBEnv(key string, def int64) int64 {
 	return def << 30
 }
 
+// zipCheckSize: jeder Eintrag einzeln und die Summe aller Einträge mit dem Präfix gegen die Grenze
+// (gesättigt addiert – kein Überlauf durch erfundene Größenangaben). Präfix "" = ganzes Archiv
+// samt der Datenbank-CSV.
+func zipCheckSize(zr *zip.Reader, prefix string) error {
+	limit := uint64(backupUnpackLimit())
+	var sum uint64
+	for _, f := range zr.File {
+		if !strings.HasPrefix(f.Name, prefix) {
+			continue
+		}
+		if f.UncompressedSize64 > limit {
+			return fmt.Errorf("die Sicherung ist entpackt zu groß (über %d GB)", limit>>30)
+		}
+		if sum > limit-f.UncompressedSize64 {
+			return fmt.Errorf("die Sicherung ist entpackt zu groß (über %d GB)", limit>>30)
+		}
+		sum += f.UncompressedSize64
+	}
+	return nil
+}
+
 func restoreFiles(zr *zip.Reader, prefix, dir string) (int, error) {
 	n := 0
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return 0, err
 	}
-	var declared uint64
-	for _, f := range zr.File {
-		if strings.HasPrefix(f.Name, prefix) {
-			declared += f.UncompressedSize64
-		}
-	}
-	if declared > uint64(backupUnpackLimit()) {
-		return 0, fmt.Errorf("die Sicherung ist entpackt zu groß (über %d GB)", backupUnpackLimit()>>30)
+	if err := zipCheckSize(zr, prefix); err != nil {
+		return 0, err
 	}
 	for _, f := range zr.File {
 		if !strings.HasPrefix(f.Name, prefix) || strings.HasSuffix(f.Name, "/") {
@@ -1343,11 +1362,18 @@ func (h *Handler) BackupUploadWeb(w http.ResponseWriter, r *http.Request) {
 			if _, err := io.ReadFull(part, head); err != nil || !(string(head) == "PK\x03\x04" || string(head) == "PK\x05\x06") {
 				return errors.New("die Datei ist kein gültiges ZIP-Archiv")
 			}
-			src := io.MultiReader(bytes.NewReader(head), part)
+			// hoechstens so viel lesen, wie Grenze und freier Platz erlauben (auch ohne Content-Length)
+			capBytes := limit
+			if _, free := diskUsage(backupDir()); free > 0 && int64(free) > 0 && int64(free) < capBytes {
+				capBytes = int64(free)
+			}
+			src := io.LimitReader(io.MultiReader(bytes.NewReader(head), part), capBytes+1)
 			if err := os.MkdirAll(backupDir(), 0o750); err != nil {
 				return err
 			}
-			name := fmt.Sprintf("pdh-backup-%s-uploaded.zip", time.Now().Format("20060102-150405"))
+			var rnd [3]byte
+			_, _ = rand.Read(rnd[:])
+			name := fmt.Sprintf("pdh-backup-%s-%x-uploaded.zip", time.Now().Format("20060102-150405"), rnd)
 			p, _ := safeBackupPath(name)
 			out, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
 			if err != nil {
@@ -1356,6 +1382,9 @@ func (h *Handler) BackupUploadWeb(w http.ResponseWriter, r *http.Request) {
 			size, err := io.Copy(out, src)
 			if cerr := out.Close(); err == nil {
 				err = cerr
+			}
+			if err == nil && size > capBytes {
+				err = errors.New("Die Datei ist zu groß oder im Sicherungsordner ist nicht genug Platz frei.")
 			}
 			if err != nil {
 				os.Remove(p)

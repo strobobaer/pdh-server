@@ -434,7 +434,24 @@ func runSQLQuery(ctx context.Context, kind string, config, spec map[string]strin
 }
 
 // queryTargetURL: Pfad relativ zur Basisadresse oder vollstaendige Adresse.
+// queryTargetURL: Basisadresse der Verbindung plus Abfragepfad. Der Abfragepfad darf das Ziel
+// nicht ersetzen: eine Adresse mit Schema oder Rechnername ("http://anderer/x", "//anderer/x")
+// ist nur erlaubt, wenn sie auf denselben Rechner zeigt – Zugangsdaten der Verbindung gehen nie
+// an ein anderes Ziel.
 func queryTargetURL(base, path string) (string, error) {
+	out, err := queryTargetURLRaw(base, path)
+	if err != nil || path == "" {
+		return out, err
+	}
+	b, _ := url.Parse(base)
+	o, err := url.Parse(out)
+	if err != nil || b == nil || !strings.EqualFold(o.Scheme, b.Scheme) || !strings.EqualFold(o.Host, b.Host) || o.User != nil {
+		return "", errors.New("Der Abfragepfad darf nicht auf einen anderen Rechner zeigen als die Verbindung")
+	}
+	return out, nil
+}
+
+func queryTargetURLRaw(base, path string) (string, error) {
 	if path == "" {
 		return base, nil
 	}

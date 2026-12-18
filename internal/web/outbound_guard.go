@@ -11,8 +11,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/net/http/httpproxy"
 )
 
 // Eine gemeinsame Regel fuer jeden ausgehenden Aufruf, dessen Ziel eine Person
@@ -257,28 +260,12 @@ func outboundDial(pol outboundPolicy) func(ctx context.Context, network, addr st
 		if err != nil {
 			return nil, err
 		}
-		if err := outboundHostOK(host, pol); err != nil {
-			return nil, fmt.Errorf("%s: %w", host, err)
+		if isProxyAddr(addr) { // Verbindung zum Proxy der Umgebung (Ziel wurde schon geprueft)
+			return (&net.Dialer{Timeout: 8 * time.Second}).DialContext(ctx, network, addr)
 		}
-		var ips []net.IP
-		if ip, numeric := parseHostIP(host); numeric && ip != nil {
-			ips = []net.IP{ip}
-		} else {
-			addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-			if err != nil {
-				return nil, err
-			}
-			for _, a := range addrs {
-				ips = append(ips, a.IP)
-			}
-		}
-		if len(ips) == 0 {
-			return nil, errors.New("Name nicht aufgelöst")
-		}
-		for _, ip := range ips {
-			if !outboundIPAllowed(ip, pol) {
-				return nil, fmt.Errorf("%s zeigt auf %s: %w", host, ip, errOutboundBlocked)
-			}
+		ips, err := outboundResolve(ctx, host, pol)
+		if err != nil {
+			return nil, err
 		}
 		var last error
 		for _, ip := range ips {
@@ -292,6 +279,94 @@ func outboundDial(pol outboundPolicy) func(ctx context.Context, network, addr st
 	}
 }
 
+// outboundResolve löst den Namen auf und prüft ALLE Antworten gegen die Richtlinie.
+func outboundResolve(ctx context.Context, host string, pol outboundPolicy) ([]net.IP, error) {
+	if err := outboundHostOK(host, pol); err != nil {
+		return nil, fmt.Errorf("%s: %w", host, err)
+	}
+	var ips []net.IP
+	if ip, numeric := parseHostIP(host); numeric && ip != nil {
+		ips = []net.IP{ip}
+	} else {
+		addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range addrs {
+			ips = append(ips, a.IP)
+		}
+	}
+	if len(ips) == 0 {
+		return nil, errors.New("Name nicht aufgelöst")
+	}
+	for _, ip := range ips {
+		if !outboundIPAllowed(ip, pol) {
+			return nil, fmt.Errorf("%s zeigt auf %s: %w", host, ip, errOutboundBlocked)
+		}
+	}
+	return ips, nil
+}
+
+// proxyAddrs: die Proxy-Adressen (Host:Port) aus der Umgebung. Der Proxy ist vom
+// Administrator eingerichtet und darf auch im Firmennetz oder auf diesem Rechner stehen.
+func proxyAddrs() map[string]bool {
+	out := map[string]bool{}
+	for _, k := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"} {
+		v := strings.TrimSpace(os.Getenv(k))
+		if v == "" {
+			continue
+		}
+		if !strings.Contains(v, "://") {
+			v = "http://" + v
+		}
+		u, err := url.Parse(v)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		port := u.Port()
+		if port == "" {
+			port = map[string]string{"https": "443", "socks5": "1080"}[u.Scheme]
+			if port == "" {
+				port = "80"
+			}
+		}
+		out[strings.ToLower(net.JoinHostPort(u.Hostname(), port))] = true
+	}
+	return out
+}
+
+func isProxyAddr(addr string) bool {
+	return proxyAddrs()[strings.ToLower(addr)]
+}
+
+// outboundProxy: Proxy aus der Umgebung (HTTPS_PROXY, NO_PROXY). Das Ziel wird VOR dem
+// Proxy aufgelöst und geprüft; Ziele, die auf den Proxy selbst zeigen, sind nie erlaubt.
+func outboundProxy(pol outboundPolicy) func(*http.Request) (*url.URL, error) {
+	return func(req *http.Request) (*url.URL, error) {
+		if len(proxyAddrs()) == 0 {
+			return nil, nil
+		}
+		port := req.URL.Port()
+		if port == "" {
+			port = map[string]string{"https": "443"}[req.URL.Scheme]
+			if port == "" {
+				port = "80"
+			}
+		}
+		if isProxyAddr(net.JoinHostPort(req.URL.Hostname(), port)) {
+			return nil, errors.New("Ziel ist der Proxy selbst")
+		}
+		p, err := httpproxy.FromEnvironment().ProxyFunc()(req.URL) // Umgebung bei jedem Aufruf neu lesen
+		if err != nil || p == nil {
+			return nil, err
+		}
+		if _, err := outboundResolve(req.Context(), req.URL.Hostname(), pol); err != nil {
+			return nil, err
+		}
+		return p, nil
+	}
+}
+
 // newOutboundClient baut einen HTTP-Client mit allen Schutzmassnahmen.
 // redirects = 0: keine Weiterleitung (die 3xx-Antwort kommt unveraendert zurueck);
 // sameHost: Weiterleitungen nur auf denselben Host (Zugangsdaten bleiben beim Ziel).
@@ -299,7 +374,7 @@ func newOutboundClient(pol outboundPolicy, timeout time.Duration, redirects int,
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
-			Proxy:                 nil,
+			Proxy:                 outboundProxy(pol),
 			DialContext:           outboundDial(pol),
 			TLSHandshakeTimeout:   8 * time.Second,
 			ResponseHeaderTimeout: 10 * time.Second,
@@ -321,6 +396,9 @@ func outboundRedirect(pol outboundPolicy, redirects int, sameHost bool) func(*ht
 		if _, err := checkOutboundURL(req.URL.String(), pol); err != nil {
 			return err
 		}
+		if sameHost && len(via) > 0 && via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
+			return errors.New("Weiterleitung von https auf http nicht erlaubt")
+		}
 		if sameHost && len(via) > 0 && !strings.EqualFold(req.URL.Host, via[0].URL.Host) &&
 			!strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) {
 			return errors.New("Weiterleitung auf einen anderen Rechner nicht erlaubt")
@@ -335,10 +413,29 @@ func outboundRedirect(pol outboundPolicy, redirects int, sameHost bool) func(*ht
 // Adressen erlaubt – Loopback, Metadaten und link-local nie. PDH_IMPORT_ALLOW_PRIVATE=0
 // sperrt auch das Firmennetz.
 var importOutboundPolicy = func() outboundPolicy {
-	return outboundPolicy{AllowPrivate: strings.TrimSpace(os.Getenv("PDH_IMPORT_ALLOW_PRIVATE")) != "0"}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("PDH_IMPORT_ALLOW_PRIVATE"))) {
+	case "0", "false", "aus", "off", "no", "nein":
+		return outboundPolicy{}
+	}
+	return outboundPolicy{AllowPrivate: true}
 }
 
-// importClient: Web-/REST-Abrufe der Importverbindungen (Weiterleitung nur auf denselben Rechner).
+var (
+	importClientMu sync.Mutex
+	importClients  = map[outboundPolicy]*http.Client{}
+)
+
+// importClient: Web-/REST-Abrufe der Importverbindungen (Weiterleitung nur auf denselben
+// Rechner, nie von https auf http). Je Richtlinie ein gemeinsamer Client, damit keine
+// Verbindungen liegen bleiben.
 func importClient() *http.Client {
-	return newOutboundClient(importOutboundPolicy(), webFetchTimeout, 3, true)
+	pol := importOutboundPolicy()
+	importClientMu.Lock()
+	defer importClientMu.Unlock()
+	if c, ok := importClients[pol]; ok {
+		return c
+	}
+	c := newOutboundClient(pol, webFetchTimeout, 3, true)
+	importClients[pol] = c
+	return c
 }

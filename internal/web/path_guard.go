@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -73,6 +74,9 @@ func safeJoin(root, rel string) (string, error) {
 	return full, nil
 }
 
+// Unter Windows ist fileDenied wirkungslos (es gibt keine festen Systempfade wie /etc); dort bleibt nur
+// die Trennung nach Laufwerken und PDH_FILE_ROOTS_STRICT=1.
+//
 // fileDenied: Bereiche des Servers, in denen Import- und Exportdateien nie liegen dürfen
 // (Systemordner, der PDH-Ordner mit Einstellungsdatei und Programmen, Schlüssel).
 func fileDenied(real string) bool {
@@ -87,8 +91,13 @@ func fileDenied(real string) bool {
 	if ex, err := os.Executable(); err == nil {
 		deny = append(deny, filepath.Dir(ex))
 	}
-	if home, err := os.UserHomeDir(); err == nil {
-		deny = append(deny, filepath.Join(home, ".ssh"), filepath.Join(home, ".gnupg"), filepath.Join(home, ".config"))
+	// das ganze Heimverzeichnis des Dienstkontos (.bashrc, .profile, .ssh, .config ...), sofern es
+	// nicht selbst ein eingerichtetes Laufwerk ist (das wird vorher erlaubt)
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		deny = append(deny, home)
+	}
+	if u, err := user.Current(); err == nil && u.HomeDir != "" {
+		deny = append(deny, u.HomeDir)
 	}
 	for _, d := range deny {
 		if d == "" || d == "/" {
@@ -142,7 +151,11 @@ func resolveDataPathErr(p string) (string, error) {
 			}
 			return "", errors.New("Für relative Pfade ist kein Datenspeicher eingerichtet – bitte einen absoluten Pfad auf einem Laufwerk angeben")
 		}
-		return safeJoin(r.Data, p)
+		full, err := safeJoin(r.Data, p)
+		if err != nil {
+			return "", err
+		}
+		return resolveExisting(full)
 	}
 	real, err := resolveExisting(p)
 	if err != nil {
@@ -150,11 +163,11 @@ func resolveDataPathErr(p string) (string, error) {
 	}
 	for _, root := range filePathAllowedRoots() {
 		if pathInside(root, real) {
-			return p, nil
+			return real, nil
 		}
 	}
 	if os.Getenv("PDH_FILE_ROOTS_STRICT") == "1" || fileDenied(real) {
 		return "", errPathOutside
 	}
-	return p, nil
+	return real, nil
 }

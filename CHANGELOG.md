@@ -19,6 +19,7 @@ im Kapitel „Versionen & Updates“ an.
 - Import- und Export-Dateien: Relative Pfade und .. verlassen den Datenspeicher nicht mehr (früher galt .. ab dem Programmordner), Systemordner und der PDH-Ordner sind gesperrt, SQLite-Pfade mit ? oder # werden abgewiesen. Der Laufwerksbrowser, die Dokumentenablage und die Nextcloud-Ordner folgen keinen Verknüpfungen mehr aus ihrem Bereich heraus; Dateinamen . und .. werden ersetzt.
 - Hochgeladene Sicherungen: nur ZIP-Archive, höchstens 20 GB und nur wenn der Platz reicht; beim Wiederherstellen sind entpackt höchstens 200 GB erlaubt, Verknüpfungen und Geräte im Archiv werden ausgelassen und jede Datei bleibt in ihrer angekündigten Größe.
 - Anhänge: Bezugsart und Kennung dürfen nur Buchstaben, Ziffern, _ und - enthalten.
+- Nachbesserung: Aufrufe über einen eingerichteten Proxy (HTTPS_PROXY/NO_PROXY) funktionieren weiter, das Ziel wird vor dem Proxy geprüft; Weiterleitungen gehen nie von https auf http; ein Abfragepfad einer Web-Verbindung darf nicht auf einen anderen Rechner zeigen; SQLite-Pfade mit %-Zeichen können den Pfadschutz nicht mehr umgehen; das ganze Heimverzeichnis des Dienstkontos ist für Import- und Export-Dateien gesperrt; die Größenprüfung beim Entpacken einer Sicherung läuft nicht mehr über; hochgeladene Sicherungen bekommen eindeutige Namen.
 
 ## [0.82.266] – 2026-12-18
 

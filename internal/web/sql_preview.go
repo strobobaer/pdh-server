@@ -85,6 +85,14 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
+// sqliteURI baut die file:-Adresse. modernc öffnet mit SQLITE_OPEN_URI und dekodiert %HH, deshalb
+// werden %, ? und # im (schon geprüften, aufgelösten) Pfad maskiert – sonst ließe sich der Pfadschutz
+// mit "x%2f..%2f..%2fetc%2f…" umgehen.
+func sqliteURI(path string) string {
+	r := strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23")
+	return "file:" + r.Replace(path)
+}
+
 func openSqliteDB(path string) (*sql.DB, error) {
 	path, perr := resolveDataPathErr(path) // relative Pfade: globaler Datenspeicher (path_guard.go)
 	if perr != nil {
@@ -96,7 +104,7 @@ func openSqliteDB(path string) (*sql.DB, error) {
 	if path == "" {
 		return nil, fmt.Errorf("kein Dateipfad konfiguriert")
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	db, err := sql.Open("sqlite", sqliteURI(path)+"?mode=ro")
 	if err != nil {
 		return nil, fmt.Errorf("Datei konnte nicht geöffnet werden: %w", err)
 	}
@@ -122,7 +130,7 @@ func openSqliteDBWritable(path string) (*sql.DB, error) {
 	if path == "" {
 		return nil, fmt.Errorf("kein Dateipfad konfiguriert")
 	}
-	db, err := sql.Open("sqlite", "file:"+path)
+	db, err := sql.Open("sqlite", sqliteURI(path))
 	if err != nil {
 		return nil, fmt.Errorf("Datei konnte nicht geöffnet werden: %w", err)
 	}

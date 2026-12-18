@@ -82,7 +82,7 @@ func TestResolveDataPathStaysInside(t *testing.T) {
 		if got, err := resolveDataPathErr("../../etc/passwd"); err != nil || !pathInside(root, got) {
 			t.Errorf("Ausbruch nicht verhindert: %q %v", got, err)
 		}
-		if got, err := resolveDataPathErr("/abs/pfad.csv"); err != nil || got != "/abs/pfad.csv" {
+		if got, err := resolveDataPathErr("/abs/pfad.csv"); err != nil || got != filepath.FromSlash("/abs/pfad.csv") {
 			t.Errorf("absolut veraendert: %q %v", got, err)
 		}
 	if driveBackupDir() != filepath.Join(root, "PDH-Sicherungen") {
