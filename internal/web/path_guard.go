@@ -79,6 +79,15 @@ func safeJoin(root, rel string) (string, error) {
 //
 // fileDenied: Bereiche des Servers, in denen Import- und Exportdateien nie liegen dürfen
 // (Systemordner, der PDH-Ordner mit Einstellungsdatei und Programmen, Schlüssel).
+// homeKnown: wurde das Heimverzeichnis des Dienstkontos auf einem der beiden Wege gefunden?
+func homeKnown() bool {
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		return true
+	}
+	u, err := user.Current()
+	return err == nil && u.HomeDir != ""
+}
+
 func fileDenied(real string) bool {
 	if runtime.GOOS == "windows" {
 		return false
@@ -98,6 +107,9 @@ func fileDenied(real string) bool {
 	}
 	if u, err := user.Current(); err == nil && u.HomeDir != "" {
 		deny = append(deny, u.HomeDir)
+	}
+	if len(deny) == 0 || !homeKnown() {
+		deny = append(deny, "/root", "/home") // Heimverzeichnis nicht ermittelbar: mindestens die üblichen sperren
 	}
 	for _, d := range deny {
 		if d == "" || d == "/" {

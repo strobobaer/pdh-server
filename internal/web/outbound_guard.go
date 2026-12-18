@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"golang.org/x/net/http/httpproxy"
+	"golang.org/x/net/idna"
 )
 
 // Eine gemeinsame Regel fuer jeden ausgehenden Aufruf, dessen Ziel eine Person
@@ -202,12 +203,30 @@ func parseHostIP(host string) (ip net.IP, numeric bool) {
 	return net.IPv4(byte(n>>24), byte(n>>16), byte(n>>8), byte(n)), true
 }
 
+// hostASCII bringt einen Rechnernamen in die Form, in der der Transport und das Betriebssystem
+// ihn verwenden: ohne eckige Klammern und Schlusspunkt, IDNA/Punycode (Vollbreite-Zeichen wie
+// 127.0.0.1 werden zu 127.0.0.1) und klein geschrieben. Fehler = unzulaessiger Name.
+func hostASCII(host string) (string, error) {
+	h := strings.TrimSuffix(strings.Trim(host, "[]"), ".")
+	if h == "" {
+		return "", nil
+	}
+	if strings.Contains(h, ":") { // IPv6-Zahlenadresse
+		return strings.ToLower(h), nil
+	}
+	a, err := idna.Lookup.ToASCII(h)
+	if err != nil {
+		return "", err
+	}
+	return strings.ToLower(strings.TrimSuffix(a, ".")), nil
+}
+
 // outboundHostOK prueft den Host einer Adresse (ohne Aufloesung): Zahlenadressen
 // jeder Schreibweise und die Namen localhost / *.localhost.
 func outboundHostOK(host string, pol outboundPolicy) error {
-	h := strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
-	if h == "" {
-		return errors.New("Adresse ohne Rechnernamen")
+	h, err := hostASCII(host)
+	if err != nil || h == "" {
+		return errors.New("Adresse ohne gültigen Rechnernamen")
 	}
 	if !pol.allowLoopback && (h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".localdomain")) {
 		return errOutboundBlocked
@@ -234,6 +253,9 @@ func checkOutboundURL(raw string, pol outboundPolicy) (*url.URL, error) {
 	}
 	if err := outboundHostOK(u.Hostname(), pol); err != nil {
 		return nil, fmt.Errorf("%s: %s", u.Hostname(), err.Error())
+	}
+	if isProxyTarget(u) {
+		return nil, errors.New("Ziel ist der Proxy selbst")
 	}
 	return u, nil
 }
@@ -284,6 +306,7 @@ func outboundResolve(ctx context.Context, host string, pol outboundPolicy) ([]ne
 	if err := outboundHostOK(host, pol); err != nil {
 		return nil, fmt.Errorf("%s: %w", host, err)
 	}
+	host, _ = hostASCII(host) // genau der Name, den auch die Prüfung gesehen hat
 	var ips []net.IP
 	if ip, numeric := parseHostIP(host); numeric && ip != nil {
 		ips = []net.IP{ip}
@@ -330,13 +353,37 @@ func proxyAddrs() map[string]bool {
 				port = "80"
 			}
 		}
-		out[strings.ToLower(net.JoinHostPort(u.Hostname(), port))] = true
+		if h, err := hostASCII(u.Hostname()); err == nil && h != "" {
+			out[net.JoinHostPort(h, port)] = true
+		}
 	}
 	return out
 }
 
+// isProxyAddr: ist host:port (nach IDNA-Umwandlung und Kleinschreibung, wie der Transport es
+// verbindet) die Adresse des Proxys der Umgebung?
 func isProxyAddr(addr string) bool {
-	return proxyAddrs()[strings.ToLower(addr)]
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	h, err := hostASCII(host)
+	if err != nil {
+		return false
+	}
+	return proxyAddrs()[net.JoinHostPort(h, port)]
+}
+
+// isProxyTarget: zeigt die Adresse auf den Proxy selbst (Weiterleitung, NO_PROXY)?
+func isProxyTarget(u *url.URL) bool {
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if u.Scheme == "https" {
+			port = "443"
+		}
+	}
+	return isProxyAddr(net.JoinHostPort(u.Hostname(), port))
 }
 
 // outboundProxy: Proxy aus der Umgebung (HTTPS_PROXY, NO_PROXY). Das Ziel wird VOR dem
@@ -346,14 +393,7 @@ func outboundProxy(pol outboundPolicy) func(*http.Request) (*url.URL, error) {
 		if len(proxyAddrs()) == 0 {
 			return nil, nil
 		}
-		port := req.URL.Port()
-		if port == "" {
-			port = map[string]string{"https": "443"}[req.URL.Scheme]
-			if port == "" {
-				port = "80"
-			}
-		}
-		if isProxyAddr(net.JoinHostPort(req.URL.Hostname(), port)) {
+		if isProxyTarget(req.URL) {
 			return nil, errors.New("Ziel ist der Proxy selbst")
 		}
 		p, err := httpproxy.FromEnvironment().ProxyFunc()(req.URL) // Umgebung bei jedem Aufruf neu lesen

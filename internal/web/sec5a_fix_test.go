@@ -37,10 +37,13 @@ func TestOpenSqliteDBPercentDoesNotEscape(t *testing.T) {
 		t.Skip("kein Schreibzugriff in diesem Aufbau:", err)
 	}
 	db.Close()
-	sub := filepath.Join(dir, "sub")
-	_ = os.MkdirAll(sub, 0o755)
-	_, err = openSqliteDB(filepath.Join(sub, "x%2f..%2foutside.db"))
-	if err == nil {
+	// sub/x gibt es wirklich: ohne Maskierung würde "sub/x%2f..%2foutside.db" als sub/x/../outside.db
+	// auf die Datei oben zeigen und sich öffnen lassen
+	if err := os.MkdirAll(filepath.Join(dir, "sub", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if odb, err := openSqliteDB(filepath.Join(dir, "sub", "x%2f..%2foutside.db")); err == nil {
+		odb.Close()
 		t.Error("Datei mit %2f im Namen darf nicht als Pfad nach oben gelesen werden")
 	}
 }
@@ -172,5 +175,84 @@ func TestZipCheckSizeOverflow(t *testing.T) {
 	// db/*.csv zählt beim Präfix "" mit
 	if err := zipCheckSize(&zip.Reader{File: []*zip.File{{FileHeader: zip.FileHeader{Name: "db/t.csv", UncompressedSize64: 1 << 62}}}}, ""); err == nil {
 		t.Error("riesige Datenbank-CSV wurde zugelassen")
+	}
+}
+
+// Vollbreite- und IDNA-Schreibweisen dürfen weder die Zahlenform-Erkennung noch den Vergleich mit
+// dem Proxy umgehen (auch bei NO_PROXY und über Weiterleitungen).
+func TestFullwidthHostsNormalized(t *testing.T) {
+	for in, want := range map[string]string{
+		"１２７．０．０．１":         "127.0.0.1",
+		"ｐｒｏｘｙ.firma.local": "proxy.firma.local",
+		"EXAMPLE.com.":      "example.com",
+	} {
+		if got, err := hostASCII(in); err != nil || got != want {
+			t.Errorf("hostASCII(%q) = %q, %v – erwartet %q", in, got, err, want)
+		}
+	}
+	for _, u := range []string{"http://１２７．０．０．１/", "http://０ｘ７ｆ．１/", "http://ｌｏｃａｌｈｏｓｔ/", "http://２１３０７０６４３３/"} {
+		if _, err := checkOutboundURL(u, outboundPolicy{AllowPrivate: true}); err == nil {
+			t.Errorf("%s wurde zugelassen", u)
+		}
+	}
+}
+
+func TestProxyTargetFullwidthAndRedirect(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://proxy.firma.local:3128")
+	t.Setenv("http_proxy", "http://proxy.firma.local:3128")
+	t.Setenv("HTTPS_PROXY", "")
+	t.Setenv("https_proxy", "")
+	for _, noProxy := range []string{"", "proxy.firma.local", "*"} {
+		t.Setenv("NO_PROXY", noProxy)
+		t.Setenv("no_proxy", noProxy)
+		pf := outboundProxy(outboundPolicy{AllowPrivate: true})
+		for _, u := range []string{"http://proxy.firma.local:3128/x", "http://ｐｒｏｘｙ.firma.local:3128/x", "http://PROXY.Firma.Local.:3128/x"} {
+			req, _ := http.NewRequest("GET", u, nil)
+			if p, err := pf(req); err == nil {
+				t.Errorf("NO_PROXY=%q: Ziel %s zugelassen (Proxy %v)", noProxy, u, p)
+			}
+			if _, err := checkOutboundURL(u, outboundPolicy{AllowPrivate: true}); err == nil {
+				t.Errorf("checkOutboundURL lässt %s zu", u)
+			}
+		}
+		if !isProxyAddr("ｐｒｏｘｙ.firma.local:3128") || isProxyAddr("proxy.firma.local:3129") {
+			t.Error("isProxyAddr normalisiert nicht richtig")
+		}
+	}
+	// Weiterleitung auf die Proxy-Adresse
+	f := outboundRedirect(outboundPolicy{AllowPrivate: true}, 3, false)
+	first, _ := http.NewRequest("GET", "http://10.1.2.3/a", nil)
+	next, _ := http.NewRequest("GET", "http://ｐｒｏｘｙ.firma.local:3128/b", nil)
+	if err := f(next, []*http.Request{first}); err == nil {
+		t.Error("Weiterleitung auf den Proxy wurde zugelassen")
+	}
+}
+
+func TestSameHostASCII(t *testing.T) {
+	a, _ := url.Parse("https://erp.local/x")
+	b, _ := url.Parse("https://ＥＲＰ.local/y")
+	if !sameHostASCII(a, b) {
+		t.Error("gleicher Rechner in Vollbreite-Schreibweise nicht erkannt")
+	}
+	c, _ := url.Parse("https://erp.local:8443/y")
+	if sameHostASCII(a, c) {
+		t.Error("anderer Port gilt als gleicher Rechner")
+	}
+}
+
+func TestUploadReserveSharesSpace(t *testing.T) {
+	t.Setenv("PDH_BACKUP_DIR", t.TempDir())
+	c1, rel1 := uploadReserve(1 << 20)
+	c2, rel2 := uploadReserve(1 << 20)
+	if c1 < 0 || c2 < 0 {
+		t.Errorf("negative Grenze %d %d", c1, c2)
+	}
+	rel1()
+	rel2()
+	uploadMu.Lock()
+	n := uploadInFlight
+	uploadMu.Unlock()
+	if n != 0 {
+		t.Errorf("Platz nicht freigegeben: %d", n)
 	}
 }

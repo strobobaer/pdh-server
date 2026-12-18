@@ -852,6 +852,38 @@ func backupUnpackLimit() int64 {
 	return backupGBEnv("PDH_BACKUP_UNPACK_MAX_GB", 200)
 }
 
+// Platz, den laufende Uploads schon beanspruchen (gleichzeitige Uploads teilen sich den freien Platz).
+var (
+	uploadMu       sync.Mutex
+	uploadInFlight int64
+)
+
+// uploadReserve: wie viele Bytes dieser Upload höchstens schreiben darf – die Grenze, der freie
+// Platz abzüglich einer Reserve (mindestens 1 GB oder 5 %) und abzüglich laufender Uploads.
+// Die Rückgabe gibt den Platz wieder frei.
+func uploadReserve(limit int64) (int64, func()) {
+	capBytes := limit
+	if _, free := diskUsage(backupDir()); free > 0 && int64(free) > 0 {
+		f := int64(free)
+		reserve := f / 20
+		if reserve < 1<<30 {
+			reserve = 1 << 30
+		}
+		uploadMu.Lock()
+		avail := f - reserve - uploadInFlight
+		if avail < 0 {
+			avail = 0
+		}
+		if avail < capBytes {
+			capBytes = avail
+		}
+		uploadInFlight += capBytes
+		uploadMu.Unlock()
+		return capBytes, func() { uploadMu.Lock(); uploadInFlight -= capBytes; uploadMu.Unlock() }
+	}
+	return capBytes, func() {}
+}
+
 func backupGBEnv(key string, def int64) int64 {
 	if v, err := strconv.ParseInt(strings.TrimSpace(os.Getenv(key)), 10, 64); err == nil && v > 0 && v < 1<<20 {
 		def = v
@@ -1363,10 +1395,8 @@ func (h *Handler) BackupUploadWeb(w http.ResponseWriter, r *http.Request) {
 				return errors.New("die Datei ist kein gültiges ZIP-Archiv")
 			}
 			// hoechstens so viel lesen, wie Grenze und freier Platz erlauben (auch ohne Content-Length)
-			capBytes := limit
-			if _, free := diskUsage(backupDir()); free > 0 && int64(free) > 0 && int64(free) < capBytes {
-				capBytes = int64(free)
-			}
+			capBytes, release := uploadReserve(limit)
+			defer release()
 			src := io.LimitReader(io.MultiReader(bytes.NewReader(head), part), capBytes+1)
 			if err := os.MkdirAll(backupDir(), 0o750); err != nil {
 				return err

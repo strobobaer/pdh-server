@@ -445,10 +445,29 @@ func queryTargetURL(base, path string) (string, error) {
 	}
 	b, _ := url.Parse(base)
 	o, err := url.Parse(out)
-	if err != nil || b == nil || !strings.EqualFold(o.Scheme, b.Scheme) || !strings.EqualFold(o.Host, b.Host) || o.User != nil {
+	if err != nil || b == nil || !strings.EqualFold(o.Scheme, b.Scheme) || !sameHostASCII(o, b) || o.User != nil {
 		return "", errors.New("Der Abfragepfad darf nicht auf einen anderen Rechner zeigen als die Verbindung")
 	}
 	return out, nil
+}
+
+// sameHostASCII: gleicher Rechner und Port nach IDNA-Umwandlung (Vollbreite-Schreibweisen zählen gleich).
+func sameHostASCII(a, b *url.URL) bool {
+	ha, e1 := hostASCII(a.Hostname())
+	hb, e2 := hostASCII(b.Hostname())
+	if e1 != nil || e2 != nil || ha == "" || ha != hb {
+		return false
+	}
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		if strings.EqualFold(u.Scheme, "https") {
+			return "443"
+		}
+		return "80"
+	}
+	return port(a) == port(b)
 }
 
 func queryTargetURLRaw(base, path string) (string, error) {
