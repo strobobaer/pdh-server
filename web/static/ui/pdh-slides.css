@@ -101,3 +101,8 @@
 .g-yr-info .k::before{content:"";display:inline-block;width:.9em;height:.9em;border-radius:3px;margin-right:.4em;vertical-align:-.1em;background:var(--k,var(--accent))}
 .g-empty{font-size:clamp(32px,5vw,90px);font-weight:800;text-align:center}
 .g-empty small{display:block;margin-top:2vh;font-size:.4em;color:var(--muted);font-weight:700}
+/* Frei gestaltete Folie (Art dokument, D6): Objekte in Prozent, Schrift in Prozent der Folienbreite */
+.g-doc{position:relative;container-type:inline-size;width:min(100vw,calc(100vh * 16 / 9));max-height:100vh;background:var(--bg);color:var(--text);overflow:hidden}
+.g-do{position:absolute;overflow:hidden;overflow-wrap:anywhere;line-height:1.15;white-space:pre-wrap}
+.g-do-line{height:0;border-top:.3cqw solid var(--text)}
+.g-do-box{border:.3cqw solid var(--text)}

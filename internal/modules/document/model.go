@@ -21,7 +21,23 @@ type Kind string
 const (
 	KindProtocolMaintenance Kind = "protocol.maintenance"
 	KindProtocolTime        Kind = "protocol.time"
+	// KindSlide: Folie des Infobildschirms (Bildschirm, 16:9). Entweder ein Dokument mit einem einzigen
+	// Live-Objekt, das die ganze Folie ausfüllt (die Folienarten des Infobildschirms), oder eine frei
+	// gestaltete Folie aus Text, Linien, Kästen und Bild.
+	KindSlide Kind = "slide"
+
+	// Etikettenvorlagen (D5): eine Dokumentart je Etikettenart.
+	KindLabelPart   Kind = "label.part"
+	KindLabelAsset  Kind = "label.asset"
+	KindLabelIT     Kind = "label.it"
+	KindLabelKanban Kind = "label.kanban"
 )
+
+// SlideFormat169 ist das Folienformat 16:9 (Bezugsgröße 320 × 180 mm, wird vektorbasiert skaliert).
+var SlideFormat169 = Format{Size: "16:9", Orientation: "L", W: 320, H: 180}
+
+// SlideFormat43 ist das Folienformat 4:3.
+var SlideFormat43 = Format{Size: "4:3", Orientation: "L", W: 240, H: 180}
 
 // Format einer Seite in Millimetern.
 type Format struct {
@@ -43,23 +59,64 @@ type KindInfo struct {
 	ArchiveRequired bool
 	Protocol        protocol.Kind
 	Catalog         Catalog
+	Class           string // ClassProtocol, ClassShift oder ClassMail; leer bei Folien und Etiketten
+	// Elements: erlaubte Objekttypen; leer = die Vorgabe der Protokolle (allowedElements).
+	Elements []string
+	// Size: freie Seitengröße in Millimetern (Etiketten); nil = nur die Formate aus Formats.
+	Size *SizeLimits
 }
+
+// SizeLimits: erlaubte Seitengröße einer Art mit freiem Format.
+type SizeLimits struct{ MinW, MaxW, MinH, MaxH float64 }
+
+// LabelSize: Grenzen der Etiketten (wie im Etiketten-Designer seit 0.82.188).
+var LabelSize = &SizeLimits{MinW: 20, MaxW: 210, MinH: 10, MaxH: 297}
 
 var kinds = map[Kind]KindInfo{
 	KindProtocolMaintenance: {Label: "Wartungsprotokoll", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
-		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindMaintenance, Catalog: maintenanceCatalog()},
+		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindMaintenance, Catalog: maintenanceCatalog(), Class: ClassProtocol},
 	KindProtocolTime: {Label: "Zeitprotokoll", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
-		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindTime, Catalog: timeCatalog()},
+		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindTime, Catalog: timeCatalog(), Class: ClassProtocol},
+	KindScheduleShift: {Label: "Schichtplan", Formats: []Format{FormatA4Landscape, FormatA3Landscape}, Outputs: []string{"pdf"},
+		ReleaseRequired: true, Catalog: catalogOf(nil, map[string][]string{}), Class: ClassShift},
+	KindMailProtocol: {Label: "Mail: Protokoll-Versand", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
+		ReleaseRequired: true, Catalog: mailCatalog(KindMailProtocol), Class: ClassMail},
+	KindMailGeneral: {Label: "Mail: Absender und Fußzeile", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
+		ReleaseRequired: true, Catalog: mailCatalog(KindMailGeneral), Class: ClassMail},
+	KindSlide: {Label: "Folie", Formats: []Format{SlideFormat169, SlideFormat43}, Outputs: []string{"screen"},
+		Catalog: slideCatalog(), Elements: slideElements},
 }
 
-// kindOrder: feste Reihenfolge (Nummern FB-0001 Wartung, FB-0002 Zeit).
-var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime}
+// kindOrder: feste Reihenfolge (Nummern FB-0001 Wartung, FB-0002 Zeit; die Arten ab D7 bekommen ihre Nummer beim
+// Anlegen). Folien und Etiketten stehen nicht darin: sie haben keine mitgelieferte Protokollvorlage und werden vom
+// Infobildschirm bzw. vom Etiketten-Designer angelegt.
+var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime, KindScheduleShift, KindMailProtocol, KindMailGeneral}
+
+// LabelKinds: die Etikettenarten in der Reihenfolge der Liste im Etiketten-Designer.
+var LabelKinds = []Kind{KindLabelPart, KindLabelAsset, KindLabelIT, KindLabelKanban}
+
+func init() {
+	for k, l := range map[Kind]string{KindLabelPart: "Etikett: Lagerplatz", KindLabelAsset: "Etikett: Anlage", KindLabelIT: "Etikett: IT", KindLabelKanban: "Etikett: Kanban-Karte"} {
+		kinds[k] = KindInfo{Label: l, Outputs: []string{"pdf", "zpl", "dymo", "screen"}, Size: LabelSize}
+	}
+}
+
+// IsLabel: Etikettenvorlage (Dokumentart label.*).
+func IsLabel(k Kind) bool { return strings.HasPrefix(string(k), "label.") }
+
+// LabelKindOf: die Etikettenart (part, asset, it, kanban) einer Dokumentart; leer, wenn es keine Etikettenart ist.
+func LabelKindOf(k Kind) string {
+	if !IsLabel(k) {
+		return ""
+	}
+	return strings.TrimPrefix(string(k), "label.")
+}
 
 // Info der Art; false, wenn es sie nicht gibt.
 func Info(k Kind) (KindInfo, bool) { i, ok := kinds[k]; return i, ok }
 
 // Kinds: alle Arten in fester Reihenfolge.
-func Kinds() []Kind { return append([]Kind(nil), kindOrder...) }
+func Kinds() []Kind { return append(append([]Kind(nil), kindOrder...), LabelKinds...) }
 
 // KindOfProtocol: die Dokumentart zu einer Protokollart.
 func KindOfProtocol(k protocol.Kind) Kind {
@@ -112,6 +169,8 @@ type Definition struct {
 	Masters []Master   `json:"masters"`
 	Pages   []Page     `json:"pages"`
 	Locked  []string   `json:"locked,omitempty"`
+	Plan    *PlanSpec  `json:"plan,omitempty"` // nur Schichtplan (Sonderobjekt „Planraster“)
+	Mail    *MailSpec  `json:"mail,omitempty"` // nur Mail-Vorlagen
 }
 
 const standardMaster = "standard"

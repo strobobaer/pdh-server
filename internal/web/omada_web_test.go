@@ -460,7 +460,7 @@ func renderOmadaPanel(t *testing.T, v omadaTab) string {
 
 // Die Karte: Anleitung, ehrlicher Hinweis, Felder; ohne Recht nur der Satz mit dem Recht.
 func TestOmadaPanelRender(t *testing.T) {
-	enc, err := encryptSecret([]byte("0123456789abcdef0123456789abcdef"), omadaTestSecret)
+	enc, err := encryptSecret(legacyKeyOnly([]byte("0123456789abcdef0123456789abcdef")), omadaTestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}

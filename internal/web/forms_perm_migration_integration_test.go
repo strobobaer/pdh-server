@@ -90,11 +90,20 @@ func TestFormsAdminHasAllEverywhere(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM role_permissions rp
 		JOIN roles r ON r.id = rp.role_id AND r.key = 'admin'
-		JOIN permissions p ON p.id = rp.permission_id AND p.key LIKE 'forms.%' AND rp.department_id IS NULL`).Scan(&n); err != nil {
+		JOIN permissions p ON p.id = rp.permission_id AND p.key IN ('forms.view', 'forms.create', 'forms.print', 'forms.release', 'forms.admin', 'forms.labels') AND rp.department_id IS NULL`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 5 {
-		t.Errorf("admin hat %d von 5 Formulare-Rechten überall", n)
+	if n != 6 { // forms.view/create/print/release/admin und forms.labels (Migration 410)
+		t.Errorf("admin hat %d von 6 Formulare-Rechten überall", n)
+	}
+	var slides int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM role_permissions rp
+		JOIN roles r ON r.id = rp.role_id AND r.key = 'admin'
+		JOIN permissions p ON p.id = rp.permission_id AND p.key = 'forms.slides' AND rp.department_id IS NULL`).Scan(&slides); err != nil {
+		t.Fatal(err)
+	}
+	if slides != 1 {
+		t.Errorf("admin hat forms.slides nicht überall (%d)", slides)
 	}
 }
 

@@ -50,7 +50,11 @@ func buildImportRequest(kind string, config map[string]string) (*http.Request, e
 	if targetURL == "" {
 		return nil, fmt.Errorf("keine URL konfiguriert")
 	}
-	req, err := http.NewRequest(method, targetURL, nil)
+	u, err := checkOutboundURL(targetURL, importOutboundPolicy())
+	if err != nil {
+		return nil, fmt.Errorf("ungültige URL: %w", err)
+	}
+	req, err := http.NewRequest(method, u.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("ungültige URL: %w", err)
 	}
@@ -78,8 +82,7 @@ func fetchImportResponse(kind string, config map[string]string) ([]byte, int, er
 	if err != nil {
 		return nil, 0, err
 	}
-	client := &http.Client{Timeout: webFetchTimeout}
-	resp, err := client.Do(req)
+	resp, err := importClient().Do(req)
 	if err != nil {
 		return nil, 0, fmt.Errorf("Anfrage fehlgeschlagen: %w", err)
 	}

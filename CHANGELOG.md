@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.268] – 2026-12-18
+## [0.82.274] – 2026-12-18
 
 ### Sicherheit
 - Nach einer Kennwortänderung, einem Zurücksetzen des Kennworts, einem Rollenwechsel oder einem Deaktivieren und Wiedereinschalten des Kontos melden sich alle alten Anmeldungen (Browser und Schnittstelle) ab. Wer sein eigenes Kennwort ändert, bleibt auf diesem Gerät angemeldet. Neu: „Alle Anmeldungen beenden“ in der Benutzerverwaltung und unter „Mein Konto“. Auch der Wechsel in oder aus einem Systembenutzer und ein Kartentausch beenden die Anmeldungen. „Alle Anmeldungen beenden“ am eigenen Konto verlangt zur Bestätigung das Kennwort, wenn die Anmeldung älter als zehn Minuten ist, und macht aus einer alten Sitzung keine frische (SSO-Änderungen verlangen weiter eine neue Bestätigung). Terminals, App-Geräte und KI-Zugangsschlüssel bleiben von einer Kennwortänderung unberührt (sie werden über ihre eigene Sperre beendet). Auch Löschvormerkungen und die Rechte-Sperre nehmen ein so beendetes Token nicht mehr als Person an.
@@ -19,6 +19,68 @@ im Kapitel „Versionen & Updates“ an.
 - Neue Kennwörter werden mit Kostenfaktor 12 statt 10 verschlüsselt (bcrypt, Terminal-PINs ebenso). Bestehende Kennwörter bleiben gültig und werden bei der nächsten erfolgreichen Anmeldung still auf Kostenfaktor 12 gehoben, ohne Anmeldungen und gemerkte Geräte zu beenden; Sperrwerte, Spiegelserver und Wartung bleiben ausgenommen. Die Anmeldung dauert dadurch etwas länger (rund 0,25 Sekunden).
 - Kartennummern (RFID) stehen in den Formularen der Benutzerverwaltung nur noch gekürzt (letzte vier Zeichen). Bleibt das Feld unverändert, bleibt die Karte erhalten; zum Ändern die neue Nummer eintragen.
 - Die Word- und Excel-Vorschau (Dokumente am Leitstand und in Widgets) setzt den Inhalt der Datei nicht mehr ungeprüft ein: Nur harmlose Tags und Attribute bleiben, Skripte, Ereignisse und „javascript:“-Links entfallen, Bilder nur eingebettet.
+## [0.82.272] – 2026-12-18
+
+### Neu
+- Dokumente: Das Schichtplan-PDF ist jetzt ein Dokument. Format (A4 oder A3), Überschrift, Kopf, Fuß und Legende legst du unter Formulare fest; das Planraster zeichnet das PDH wie bisher.
+- Dokumente: Neue Dokumentart „Mail“. Betreff und Text der Protokoll-Mail sowie Fußzeile und Absendername aller Mails kommen aus je einem Dokument; ohne Änderung bleibt jede Mail für die Empfänger unverändert.
+- Dokumente: Im Editor der Protokolle fügt „Firmenkopf als Master“ den Briefkopf der Firma (Logo, Anschrift, Pflichtangaben) hinzu.
+- Formulare › Einstellungen: zweiter Rückfall – Schichtplan-PDF und Mails nehmen wieder die fest eingebauten Texte.
+- Schichtplan-PDF: Im Planer-Dialog gilt „Wie im Dokument“ (Vorgabe) das Format des Dokuments; A4 oder A3 überschreibt es für diesen Abzug.
+- Dokumente: Schichtplan und Mails gibt es nur als Firmendokument; für eine Abteilung lehnt das PDH sie ab.
+
+## [0.82.271] – 2026-12-18
+
+### Neu
+- **Folien des Infobildschirms sind Dokumente:** Jede Folie hat jetzt ein Dokument der Art „Folie“ (16:9) mit Nummer und Revisionen. Bestehende Folien wurden übernommen und sehen genauso aus wie vorher: Eine Folie mit Vorgängen, Statistik, Planung, Aufgaben, Projekten, Bild, Text, Grafana oder Website ist ein Dokument mit einem Live-Objekt über die ganze Fläche. Die Daten liest das PDH wie bisher bei jedem Anzeigen neu, mit den Rechten und der Abteilung des Bildschirms oder Schoners.
+- Neu: **„Eigene Folie gestalten“** im Infobildschirm. Die Folie wird im Dokumenten-Designer gestaltet (Text, Linien, Rahmen, Firmenzeile, Datum) und nach der Freigabe auf den Bildschirmen gezeigt.
+- Neu: **Anzeigezeiten je Folie** (Wochentage, Uhrzeit von/bis, Gültig ab/bis). Hat eine Folie Anzeigezeiten, erscheint sie nur, solange eine davon gilt.
+- Neu: In den Einstellungen der Formulare gibt es den Schalter „Folien des Infobildschirms aus den alten Einstellungen zeigen (Rückfall)“.
+
+### Geändert
+- Folien im Infobildschirm anlegen, ändern, verschieben und löschen verlangt jetzt das neue Recht „Folien des Infobildschirms gestalten“ (Kategorie Formulare), das das frühere „Infobildschirm bearbeiten“ 1:1 ablöst. Rollen und Einzelrechte wurden mit gleicher Erlaubnis und gleichen Verboten übernommen; andere Rechte (auch „Formulare erstellen“) bleiben unberührt. Das Recht gilt jetzt nur noch in allen Abteilungen: Wer „Infobildschirm bearbeiten“ nur in einer Abteilung hatte, verliert den Zugang (selten – die Migration vergab das Recht nur an Administratoren und Manager ohne Abteilung). Das alte Recht bleibt als Zeile stehen, wird aber nicht mehr geprüft, angezeigt oder vergeben.
+- Das Löschen einer Folie löscht auch ihr Dokument.
+- Eine neue eigene Folie erscheint erst auf den Bildschirmen, wenn sie gestaltet und freigegeben wurde (vorher wäre eine leere Folie gelaufen). Anzeigezeiten mit gleichem Von und Bis werden abgelehnt; ein Fenster über Mitternacht gehört zum Wochentag und Datum seines Beginns (Ortszeit des Servers). Bilder fehlen in eigenen Folien vorerst, weil der Player sie noch nicht zeichnet. Jede Folie verbraucht eine Nummer aus dem Nummernkreis der Formulare.
+
+### Sicherheit
+- Das Recht für die Folien wurde nicht auf „Formulare erstellen“ abgebildet, sondern durch ein eigenes Recht ersetzt: Wer Folien gestalten durfte, bekommt dadurch nicht das Recht, Protokolle und Firmendokumente zu bearbeiten; wem es verboten war, bleibt es. Das neue Recht gilt nur noch in allen Abteilungen: Wer das alte Recht nur in einer Abteilung hatte, verliert den Zugang zu den Folien (selten). Der Formular-Administrator hat dieses Recht nicht automatisch: Es wird ausdrücklich vergeben. Eigene Folien gestalten, einreichen und freigeben verlangt dieses Recht, „Formulare erstellen“ und „Formulare freigeben“ genügen dafür nicht, und die Einstellungen der Folien-Dokumente sehen nur Personen mit diesem Recht.
+- Gibt jemand die Revision einer Folie frei, der die Freigabe für den Bildschirmschoner nicht hat, wird deren Freigabe für den Schoner zurückgenommen (mit Eintrag im Verlauf der Folie), wie beim Speichern im Infobildschirm.
+- Folien-Dokumente lassen sich nicht ableiten, nicht in der Formularverwaltung anlegen oder löschen. Die Sperre gegen das Löschen freigegebener Dokumente gilt weiter für alle anderen Dokumente; Folien (und Etikettenvorlagen) sind davon ausgenommen.
+- Ein verändertes Dokument kann die Art einer Folie nicht ändern; der Bildschirmschoner zeigt weiterhin nur freigegebene Folien und nie Daten ohne Abteilungsgrenze (Grafana nie).
+
+## [0.82.270] – 2026-12-18
+
+### Neu
+- Etikettenvorlagen sind jetzt Dokumente (Arten „Etikett: Lagerplatz“, „Anlage“, „IT“ und „Kanban-Karte“): Sie haben eine Nummer, jedes Speichern im Etiketten-Designer ist eine neue, sofort freigegebene Revision, und beim Drucken auf Zebra, DYMO, Netzwerkdrucker und Kanban-Karten wird vermerkt, welche Revision wie oft gedruckt wurde. Aussehen und Druck bleiben unverändert; Zebra-Text, DYMO-Vorlage und PDF sind gleich wie vorher. Vorhandene Vorlagen werden beim Start einmal übernommen.
+- Unter Formulare › Einstellungen gibt es den Schalter „Etiketten mit den alten Vorlagen drucken (Rückfall)“ für eine Nebenversion. Änderungen an Vorlagen gelten immer nur in dem Speicher, in dem sie gemacht wurden: Was im Rückfall gespeichert wird, fehlt nach dem Ausschalten, und umgekehrt.
+- Wartet die Übernahme der alten Vorlagen noch (zum Beispiel nach einem Fehler beim Start), weist der Etiketten-Designer darauf hin.
+
+### Geändert
+- Die Druckansicht im Browser (Etiketten, A4-Bögen, Kanban-Karten) vermerkt die benutzte Vorlage als verwendet; eine Vorlage mit Verwendung oder mit mehreren Revisionen wird beim Löschen nur ausgeblendet. Ihr Name wird wieder frei, auch bei mehrfachem Ausblenden am selben Tag.
+- In der allgemeinen Formularverwaltung gibt es keine Etikettenarten beim Anlegen und keine PDF-Vorschau für Etiketten mehr; die Vorschau zeigt der Etiketten-Designer.
+
+### Sicherheit
+- Neues Recht „Etiketten gestalten“ (`forms.labels`, Kategorie Formulare) löst das alte Recht gleichen Namens (`labels.design`) ab. Die Migration überträgt jede Rolle und jedes Einzelrecht 1:1 – Erlaubnis wie Verbot, mit derselben Abteilungsebene; „Formulare erstellen“ ändert sich dadurch weder für Rollen noch für Personen. Gestaltet wird weiter nur mit dem Recht überall, gelöscht nur vom Bereichsadministrator der Art. Folge: Wer Etiketten gestalten durfte, darf weiter genau das und nicht mehr; wer ein Einzelverbot hatte, behält es. Das alte Recht bleibt als Zeile stehen, wird aber nirgends mehr geprüft oder angezeigt.
+- Etikettenvorlagen lassen sich in der allgemeinen Formularverwaltung nicht ändern, freigeben oder ableiten; das geht nur im Etiketten-Designer mit seinem Recht.
+
+## [0.82.269] – 2026-12-18
+
+### Sicherheit
+- Gespeicherte Geheimnisse (Kennwörter von Fremdsystemen, WLAN-Kennwörter, Zertifikats-, VPN- und SSH-Schlüssel, Microsoft-Tokens) bekommen je Verwendungszweck einen eigenen Teilschlüssel aus dem Datenschlüssel `PDH_SETTINGS_KEY` und ein Formatkennzeichen (`v2`). Der Schlüssel gehört wie die ganze Einstellungsdatei in jede Sicherung; ohne sie sind die Geheimnisse verloren – das Handbuch weist deutlich darauf hin.
+- Das neue Format wird erst nach Freigabe in den Server-Einstellungen geschrieben (Karte „Datenschlüssel“, „Ins neue Format umschreiben“, Recht „Security“ in allen Abteilungen). Im Verbund prüft das PDH vorher selbst, dass jeder Server erreichbar ist, die Version hat und dieselbe Schlüssel-Kennung meldet; die Umstellung läuft im Hintergrund, zählt umgeschriebene, nicht lesbare und übersprungene Werte und lässt sich mit „Zurück zum alten Format“ rückgängig machen (mit Wartezeit, damit auch der zweite Server den Schalter kennt). Alte Werte bleiben immer lesbar.
+- Lässt sich ein Geheimnis im neuen Format nicht öffnen (falscher Schlüssel), erzeugen Mail-Brücke und ESPPDH kein Ersatzkennwort mehr, das den gespeicherten Wert überschriebe; sie melden den Fehler mit Hinweis auf `PDH_SETTINGS_KEY`.
+- E-Mail: Die Anmeldung am Mailserver geht nur noch über TLS mit geprüftem Zertifikat. Bei der Verschlüsselung „none“ wurde bisher das Kennwort auch dann gesendet, wenn der Server kein TLS anbot. Ausnahme bleibt der eigene Rechner (Mail-Brücke); für ein Relais im Haus ohne TLS gibt es den ausdrücklichen Schalter `PDH_SMTP_INSECURE` samt Warnung, die schon vor dem Abweisen erscheint. **Wer ein solches Relais nutzt, muss den Schalter nach dem Update setzen oder das Relais auf STARTTLS umstellen.**
+- SQL-Server- und MySQL-Verbindungen (Import/Export): Neue Verbindungen sind mit TLS-Verschlüsselung vorbelegt, ein Hinweis erklärt den Grund und den Umgang mit selbst erzeugten Zertifikaten. Bestehende Verbindungen laufen unverändert weiter.
+
+## [0.82.267] – 2026-12-18
+
+### Sicherheit
+- Ausgehende Aufrufe mit frei wählbarem Ziel (Web-Push, Web- und REST-Importe, Bild- und Dokumentensuche) laufen über eine gemeinsame Schutzregel: Der Name wird vor dem Verbinden aufgelöst, es wird nur an die geprüfte Adresse verbunden, und der PDH-Server selbst, Adressen wie 169.254.169.254 (Cloud-Daten), Multicast und Zahlenschreibweisen wie 0x7f.1 oder 2130706433 sind gesperrt. Weiterleitungen werden neu geprüft, nie von https auf http und nie auf den eingerichteten Proxy selbst. Vollbreite-Schreibweisen wie ０ｘ７ｆ．１ gelten wie die normale Adresse.
+- Web-Push-Adressen müssen öffentliche Namen sein; schon gespeicherte Abonnements mit unzulässiger Adresse werden entfernt.
+- Web- und REST-Importe dürfen weiter Rechner im Firmennetz abfragen, folgen Weiterleitungen aber nur auf denselben Rechner (Zugangsdaten bleiben beim Ziel). Mit PDH_IMPORT_ALLOW_PRIVATE=0 (auch false, aus, off) in der Einstellungsdatei wird auch das Firmennetz gesperrt. Ein eingerichteter Proxy (HTTPS_PROXY, NO_PROXY) wird weiter genutzt, das Ziel wird vor dem Proxy geprüft. Ein Abfragepfad einer Web-Verbindung darf nicht auf einen anderen Rechner zeigen.
+- Import- und Export-Dateien: Relative Pfade und .. verlassen den Datenspeicher nicht mehr (früher galt .. ab dem Programmordner), Systemordner, der PDH-Ordner und das ganze Heimverzeichnis des Dienstkontos sind gesperrt, in SQLite-Pfaden werden %, ? und # unschädlich gemacht. Der Laufwerksbrowser, die Dokumentenablage und die Nextcloud-Ordner folgen keinen Verknüpfungen mehr aus ihrem Bereich heraus; Dateinamen . und .. werden ersetzt.
+- Hochgeladene Sicherungen: nur ZIP-Archive, höchstens 20 GB und nur wenn der Platz reicht (eine Reserve bleibt frei, gleichzeitige Uploads teilen sich den Platz, Namen sind eindeutig); beim Wiederherstellen sind entpackt höchstens 200 GB erlaubt (die Prüfung läuft auch bei erfundenen Größenangaben nicht über), Verknüpfungen und Geräte im Archiv werden ausgelassen und jede Datei bleibt in ihrer angekündigten Größe.
+- Anhänge: Bezugsart und Kennung dürfen nur Buchstaben, Ziffern, _ und - enthalten.
 
 ## [0.82.266] – 2026-12-18
 

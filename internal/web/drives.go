@@ -275,18 +275,7 @@ func driveBackupDir() string {
 
 // resolveDataPath: relative Import-/Export-Pfade liegen im globalen
 // Datenspeicher, falls einer eingerichtet ist. ".." darf ihn nicht verlassen.
-func resolveDataPath(p string) string {
-	p = strings.TrimSpace(p)
-	r := roles()
-	if p == "" || r.Data == "" || filepath.IsAbs(p) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) {
-		return p
-	}
-	full := filepath.Join(r.Data, p)
-	if rel, err := filepath.Rel(r.Data, full); err != nil || strings.HasPrefix(rel, "..") {
-		return p
-	}
-	return full
-}
+// Die Prüfung steht in path_guard.go (resolveDataPathErr).
 
 // ── Mount-Dienst (Update-Agent) ─────────────────────────────
 
@@ -454,6 +443,9 @@ func copyFileUnique(src, dir, name string) error {
 	if err := os.MkdirAll(dir, 0o770); err != nil {
 		return err
 	}
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, 0) {
+		return errors.New("ungültiger Dateiname")
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -509,6 +501,13 @@ func (h *Handler) copyAttachment(ctx context.Context, root, id, refType, refID, 
 	name := driveSafeName(filename)
 	if name == "" {
 		name = filepath.Base(absPath)
+	}
+	// Zielordner darf (z. B. über eine Verknüpfung auf dem Laufwerk) nicht aus der Ablage zeigen.
+	if err := os.MkdirAll(dir, 0o770); err != nil {
+		return err
+	}
+	if !pathInside(root, dir) {
+		return errPathOutside
 	}
 	if err := copyFileUnique(absPath, dir, name); err != nil {
 		return err
@@ -863,11 +862,14 @@ func (h *Handler) DriveBrowseWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	root := d.Path()
-	rel := filepath.Clean("/" + r.URL.Query().Get("dir"))[1:]
-	full := filepath.Join(root, rel)
-	if rr, err := filepath.Rel(root, full); err != nil || strings.HasPrefix(rr, "..") {
+	full, err := safeJoin(root, r.URL.Query().Get("dir")) // kein "..", keine Laufwerksbuchstaben, keine Verknüpfung nach außen
+	if err != nil {
 		http.Error(w, "ungültiger Pfad", http.StatusBadRequest)
 		return
+	}
+	rel, _ := filepath.Rel(root, full)
+	if rel == "." {
+		rel = ""
 	}
 	data := map[string]any{"ID": d.ID, "Rel": filepath.ToSlash(rel), "Full": full}
 	if rel != "" && rel != "." {

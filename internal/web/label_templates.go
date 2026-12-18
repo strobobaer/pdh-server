@@ -38,6 +38,7 @@ type labelTemplate struct {
 	SizeDefault             bool // Vorgabe der Art für diese Größe (aus der Übernahme)
 	UpdatedAt               time.Time
 	UpdatedBy               string
+	Rev                     int // freigegebene Revision des Dokuments (0 = Rückfalltabelle)
 }
 
 func (t labelTemplate) Size() labelSize {
@@ -107,7 +108,7 @@ func scanLabelTemplate(row pgx.Row) (labelTemplate, error) {
 }
 
 // listLabelTemplates: alle Vorlagen (kind leer) bzw. die einer Art, nach Name.
-func (h *Handler) listLabelTemplates(ctx context.Context, kind string) ([]labelTemplate, error) {
+func (h *Handler) listLabelTemplatesLegacy(ctx context.Context, kind string) ([]labelTemplate, error) {
 	rows, err := h.db.Query(ctx, `SELECT `+labelTemplateCols+` FROM label_templates t
 		WHERE $1 = '' OR t.kind = $1 ORDER BY t.kind, lower(t.name)`, kind)
 	if err != nil {
@@ -125,7 +126,7 @@ func (h *Handler) listLabelTemplates(ctx context.Context, kind string) ([]labelT
 	return out, rows.Err()
 }
 
-func (h *Handler) getLabelTemplate(ctx context.Context, id string) (labelTemplate, error) {
+func (h *Handler) getLabelTemplateLegacy(ctx context.Context, id string) (labelTemplate, error) {
 	if !bareUUIDRe.MatchString(id) {
 		return labelTemplate{}, errLabelGone
 	}
@@ -171,7 +172,7 @@ func labelElementsJSON(kind string, s labelSize, elements []labelElement) (strin
 }
 
 // createLabelTemplate legt eine Vorlage an; elements nil = Ausgangslayout der Art.
-func (h *Handler) createLabelTemplate(ctx context.Context, kind, name string, s labelSize, elements []labelElement, userID string) (string, error) {
+func (h *Handler) createLabelTemplateLegacy(ctx context.Context, kind, name string, s labelSize, elements []labelElement, userID string) (string, error) {
 	if labelKindLabel(kind) == "" {
 		return "", errLabelKind
 	}
@@ -198,15 +199,15 @@ func (h *Handler) createLabelTemplate(ctx context.Context, kind, name string, s 
 
 // copyLabelTemplate: Kopie innerhalb der Art. source leer = Nachbildung der mitgelieferten
 // Gestaltung; s nil = Größe der Quelle.
-func (h *Handler) copyLabelTemplate(ctx context.Context, kind, source, name string, s *labelSize, userID string) (string, error) {
+func (h *Handler) copyLabelTemplateLegacy(ctx context.Context, kind, source, name string, s *labelSize, userID string) (string, error) {
 	if source == "" {
 		if s == nil {
 			d := labelDefaultSize(kind)
 			s = &d
 		}
-		return h.createLabelTemplate(ctx, kind, name, *s, nil, userID)
+		return h.createLabelTemplateLegacy(ctx, kind, name, *s, nil, userID)
 	}
-	t, err := h.getLabelTemplate(ctx, source)
+	t, err := h.getLabelTemplateLegacy(ctx, source)
 	if err != nil {
 		return "", err
 	}
@@ -214,7 +215,7 @@ func (h *Handler) copyLabelTemplate(ctx context.Context, kind, source, name stri
 		own := t.Size()
 		s = &own
 	}
-	return h.createLabelTemplate(ctx, t.Kind, name, *s, t.LayoutFor(*s).Elements, userID)
+	return h.createLabelTemplateLegacy(ctx, t.Kind, name, *s, t.LayoutFor(*s).Elements, userID)
 }
 
 // labelDefaultSize: Größe einer neuen Vorlage, wenn keine gewählt wurde.
@@ -237,7 +238,7 @@ func (h *Handler) labelExec(ctx context.Context, q string, args ...any) error {
 	return nil
 }
 
-func (h *Handler) renameLabelTemplate(ctx context.Context, id, name, userID string) error {
+func (h *Handler) renameLabelTemplateLegacy(ctx context.Context, id, name, userID string) error {
 	name, err := labelName(name)
 	if err != nil {
 		return err
@@ -251,8 +252,8 @@ func (h *Handler) renameLabelTemplate(ctx context.Context, id, name, userID stri
 
 // saveLabelTemplate speichert Name, Größe und Elemente. Eine Vorgabe je Größe entfällt, wenn
 // sich die Größe ändert.
-func (h *Handler) saveLabelTemplate(ctx context.Context, id, name string, s labelSize, elements []labelElement, userID, version string) (string, error) {
-	t, err := h.getLabelTemplate(ctx, id)
+func (h *Handler) saveLabelTemplateLegacy(ctx context.Context, id, name string, s labelSize, elements []labelElement, userID, version string) (string, error) {
+	t, err := h.getLabelTemplateLegacy(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -288,8 +289,8 @@ func (h *Handler) saveLabelTemplate(ctx context.Context, id, name string, s labe
 func labelVersion(t time.Time) string { return strconv.FormatInt(t.UnixMicro(), 10) }
 
 // setLabelDefault macht die Vorlage zum Standard ihrer Art (on=false: kein Standard mehr).
-func (h *Handler) setLabelDefault(ctx context.Context, id string, on bool) error {
-	t, err := h.getLabelTemplate(ctx, id)
+func (h *Handler) setLabelDefaultLegacy(ctx context.Context, id string, on bool) error {
+	t, err := h.getLabelTemplateLegacy(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -318,16 +319,82 @@ func (h *Handler) setLabelDefault(ctx context.Context, id string, on bool) error
 }
 
 // clearLabelSizeDefault: „Vorgabe aufheben“ – die Größe druckt wieder mitgeliefert.
-func (h *Handler) clearLabelSizeDefault(ctx context.Context, id string) error {
+func (h *Handler) clearLabelSizeDefaultLegacy(ctx context.Context, id string) error {
 	if !bareUUIDRe.MatchString(id) {
 		return errLabelGone
 	}
 	return h.labelExec(ctx, `UPDATE label_templates SET size_default = FALSE WHERE id = $1::uuid`, id)
 }
 
-func (h *Handler) deleteLabelTemplate(ctx context.Context, id string) error {
+func (h *Handler) deleteLabelTemplateLegacy(ctx context.Context, id string) error {
 	if !bareUUIDRe.MatchString(id) {
 		return errLabelGone
 	}
 	return h.labelExec(ctx, `DELETE FROM label_templates WHERE id = $1::uuid`, id)
+}
+
+// Die Zugriffe unten gehen an die Dokumente (label_docs.go) oder – mit dem Rückfall-Schalter
+// „forms.fallback.labels“ – an die alte Tabelle.
+
+func (h *Handler) listLabelTemplates(ctx context.Context, kind string) ([]labelTemplate, error) {
+	if h.labelsLegacy(ctx) {
+		return h.listLabelTemplatesLegacy(ctx, kind)
+	}
+	return h.listLabelDocs(ctx, kind)
+}
+
+func (h *Handler) getLabelTemplate(ctx context.Context, id string) (labelTemplate, error) {
+	if h.labelsLegacy(ctx) {
+		return h.getLabelTemplateLegacy(ctx, id)
+	}
+	return h.getLabelDoc(ctx, id)
+}
+
+func (h *Handler) createLabelTemplate(ctx context.Context, kind, name string, s labelSize, elements []labelElement, userID string) (string, error) {
+	if h.labelsLegacy(ctx) {
+		return h.createLabelTemplateLegacy(ctx, kind, name, s, elements, userID)
+	}
+	return h.createLabelDoc(ctx, kind, name, s, elements, userID)
+}
+
+func (h *Handler) copyLabelTemplate(ctx context.Context, kind, source, name string, s *labelSize, userID string) (string, error) {
+	if h.labelsLegacy(ctx) {
+		return h.copyLabelTemplateLegacy(ctx, kind, source, name, s, userID)
+	}
+	return h.copyLabelDoc(ctx, kind, source, name, s, userID)
+}
+
+func (h *Handler) renameLabelTemplate(ctx context.Context, id, name, userID string) error {
+	if h.labelsLegacy(ctx) {
+		return h.renameLabelTemplateLegacy(ctx, id, name, userID)
+	}
+	return h.renameLabelDoc(ctx, id, name, userID)
+}
+
+func (h *Handler) saveLabelTemplate(ctx context.Context, id, name string, s labelSize, elements []labelElement, userID, version string) (string, error) {
+	if h.labelsLegacy(ctx) {
+		return h.saveLabelTemplateLegacy(ctx, id, name, s, elements, userID, version)
+	}
+	return h.saveLabelDoc(ctx, id, name, s, elements, userID, version)
+}
+
+func (h *Handler) setLabelDefault(ctx context.Context, id string, on bool) error {
+	if h.labelsLegacy(ctx) {
+		return h.setLabelDefaultLegacy(ctx, id, on)
+	}
+	return h.setLabelDocDefault(ctx, id, on)
+}
+
+func (h *Handler) clearLabelSizeDefault(ctx context.Context, id string) error {
+	if h.labelsLegacy(ctx) {
+		return h.clearLabelSizeDefaultLegacy(ctx, id)
+	}
+	return h.clearLabelDocSizeDefault(ctx, id)
+}
+
+func (h *Handler) deleteLabelTemplate(ctx context.Context, id string) error {
+	if h.labelsLegacy(ctx) {
+		return h.deleteLabelTemplateLegacy(ctx, id)
+	}
+	return h.deleteLabelDoc(ctx, id)
 }

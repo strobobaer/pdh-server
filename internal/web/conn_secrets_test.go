@@ -43,7 +43,7 @@ func TestSealOpenRoundTrip(t *testing.T) {
 }
 
 func TestOpenKeepsLegacyPlaintext(t *testing.T) {
-	open, err := openConnConfig([]byte("0123456789abcdef0123456789abcdef"), map[string]string{"password": "alt"})
+	open, err := openConnConfig(legacyKeyOnly([]byte("0123456789abcdef0123456789abcdef")), map[string]string{"password": "alt"})
 	if err != nil || open["password"] != "alt" {
 		t.Errorf("%v %v", open, err)
 	}

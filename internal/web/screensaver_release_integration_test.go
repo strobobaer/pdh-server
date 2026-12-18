@@ -51,16 +51,16 @@ func TestSaverSlideRelease(t *testing.T) {
 	e := newATEnv(t)
 	h := e.saverH()
 	editor := e.user("srEdit", "viewer", false)
-	e.grant(editor, "terminal.slides.edit", "", true)
+	e.grant(editor, "forms.slides", "", true)
 	releaser := e.user("srRel", "viewer", false)
-	e.grant(releaser, "terminal.slides.edit", "", true)
+	e.grant(releaser, "forms.slides", "", true)
 	e.grant(releaser, "screensaver.release", "", true)
 	// Hat das Freigabe-Recht, aber nicht das Folienrecht der Seite
 	onlyRelease := e.user("srOnly", "viewer", false)
 	e.grant(onlyRelease, "screensaver.release", "", true)
 	// Hat das Freigabe-Recht nur in einer Abteilung: reicht nicht (Folien haben keine Abteilung)
 	deptOnly := e.user("srDept", "viewer", false)
-	e.grant(deptOnly, "terminal.slides.edit", "", true)
+	e.grant(deptOnly, "forms.slides", "", true)
 	e.grant(deptOnly, "screensaver.release", e.dept("SRDept"), true)
 	e.warm()
 	id := e.saverSlide(slideKindText, false, "")
@@ -282,7 +282,7 @@ func TestSlideColumnsClassified(t *testing.T) {
 		"show_tickets": true, "duration_seconds": true, "stats_days": true, "url": true, "reload_minutes": true,
 		"plan_range": true, "plan_days": true, "department_ids": true, "task_range": true, "task_until": true,
 		"year_mode": true, "only_active": true, "shift_plan_id": true}
-	noContent := map[string]bool{"id": true, "position": true, "active": true, "image_type": true, "screensaver_release": true, "updated_at": true}
+	noContent := map[string]bool{"id": true, "position": true, "active": true, "image_type": true, "screensaver_release": true, "updated_at": true, "document_id": true}
 	rows, err := e.pool.Query(e.ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'terminal_slides'`)
 	e.must(err)
 	defer rows.Close()

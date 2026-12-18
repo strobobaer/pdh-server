@@ -1,11 +1,13 @@
-# Checkliste: offene und teilweise umgesetzte Punkte (Stand 05.12.2026, 0.82.112)
+# Checkliste: offene und teilweise umgesetzte Punkte (Stand 14.12.2026, 0.82.173)
 
 Grundlage: Entwurf 0.90.0 (`docs/superpowers/specs/2026-11-25-einheitliche-oberflaeche-design.md`,
-Abschnitte 5–13), Liste „Offene Punkte“ in `AGENTS.md` (Punkte 1–58), `CHANGELOG.md` und der Code von `main`.
+Abschnitte 5–13), `docs/superpowers/specs/2026-12-01-seitenaufbau-baum-detail-design.md`, Liste „Offene
+Punkte“ in `AGENTS.md` (Punkte 1–88), `CHANGELOG.md` und der Code von `main`.
 Zeichen: `[ ]` offen · `[~]` teilweise umgesetzt (was fehlt, steht dahinter) ·
 `[x]` erledigt (auf `main`, meist auch auf dem Testverbund).
-Punkte mit „(Stand 02.12., nicht nachgeprüft)“ konnten am 05.12.2026 nicht neu belegt werden und
-stehen so, wie sie am 02.12.2026 waren.
+Am 14.12.2026 am Code abgeglichen sind die Abschnitte **A, B, D, E, F** (alles zu 0.90.0) und der neue
+**Paketschnitt 0.90.0** am Ende. Die Abschnitte C und G–N sind **nicht neu geprüft** (Stand 05.12.2026).
+„(nur im Browser prüfbar)“ heißt: am Code nicht zu entscheiden, Stand unverändert übernommen.
 „Produktiv-Testserver“ ist die produktive Testversion; Einspielen dort nur durch den Anwender, mit Sicherung.
 
 Ziel des Anwenders (30.11.2026): **ein funktionierendes System, das im neuen
@@ -13,103 +15,112 @@ Design glänzt; eine Grundeinstellung, die mit Widgets angepasst werden kann;
 Symbolleisten mit Schnellstart-Funktionen, die für jeden Bereich eigens
 ausgewählt werden können.**
 
-## Ergebnisse zum Ziel (Stand 05.12.2026)
+Bestätigte Reihenfolge (14.12.2026, Tempo gewünscht): 1 übrige Bereiche im neuen Aufbau · 2 Widgets ·
+3 Rastermodus · 4 gleiche Bausteine · 5 Stammdaten zusammenführen · 6 Kleinbefunde Optik · 7 Abschluss.
+Dazu gehört der Rest der Betriebsmittel (Fuhrpark), siehe Paketschnitt.
 
-| Teilziel | Stand | Erreicht mit |
+## Ergebnisse zum Ziel (Stand 14.12.2026)
+
+| Teilziel | Stand | Erreicht mit / offen |
 |---|---|---|
-| Schnellstart-Symbolleisten je Bereich | **erledigt** | 0.82.83 Schnellstart je Bereich (Firmenvorgabe + eigene Auswahl), 0.82.84 Symbole je Neu-Art, 0.82.86 Widget „Schnellstart“ |
-| Grundeinstellung mit Widgets | **teilweise** | 0.82.76 Raster, 0.82.85 Startseite je Rolle, 0.82.87 Vorschläge je Rolle; offen: Leitstand im Raster, Bereichsübersichten, Widgets der Bereiche, Rastermodus für Baum und Detail |
-| Funktionierendes System im neuen Design | **teilweise** | 0.82.88/89 „Geöffnet“, 0.82.90 Dienste, 0.82.92 Anlagen-Auswahl, 0.82.93 Board per Ziehen, 0.82.95 Seitenaufbau, 0.82.96 Baustein Liste, 0.82.97 Material buchen, 0.82.98/99 Baum und Detail für Vorgänge samt Kurzdetail, 0.82.100 Baum und Detail für Material, 0.82.102 Archiv zurückholen, 0.82.103 Umbuchen und Inventur, 0.82.106 Material-Sicht; offen: Verwaltung, übrige Bereiche, Detailseiten, Kleinbefunde, 0.90.0 |
-| KI-Zugang (Zusatzauftrag) | **teilweise** | 0.82.91 MCP lesend, 0.82.94 Import/Export und Abgleich, 0.82.105 Vorschlag für Unteranlagen, 0.82.108 Seite KI-Vorschläge, 0.82.112 Anmeldung absichern (Connector Teil 1, im Browser abgenommen); offen: Connector Teile 2–7, Abnahme mit echtem Claude Desktop/Code |
-| Abgleich mit dem Fremdsystem | **erledigt, Abnahme offen** | 0.82.101 Zielart/Beendigung/Kommentare, 0.82.104 Archivfrist, 0.82.105 Zuordnung per KI, 0.82.109 Rückmeldung ins Fremdsystem; offen: Abnahme am echten SQL-Server, Produktiv-Testserver |
+| Schnellstart-Symbolleisten je Bereich | **erledigt** | 0.82.83, 0.82.84, 0.82.86 |
+| Grundeinstellung mit Widgets | **teilweise** | Raster, Startseite je Rolle, Cockpit aus Widgets (`cockpit.go`); offen: Leitstand im Raster, Übersichtsseiten je Bereich, Widgets der Bereiche, Rastermodus für Baum und Detail |
+| Funktionierendes System im neuen Design | **teilweise** | Baum und Detail für Vorgänge, Stillstände, KVP, Projekte, Material, Infrastruktur, Labor, Messmittel, Verwaltung; offen: Planung, Anlagen-Rest, Wissen, Daten, Beschaffung/Bestellungen, Bausteine, Kleinbefunde, 0.90.0 |
+| KI-Zugang (Zusatzauftrag) | **teilweise** (Stand 05.12.) | siehe D und I |
+| Abgleich mit dem Fremdsystem | **erledigt, Abnahme offen** (Stand 05.12.) | siehe G |
 
 ## A. Neues Design (0.90.0)
 
 ### A1 Gestaltungsgrundlage (Teil 1, 0.82.62)
-- [~] Feste Farbwerte auf 0 – 1029 in Vorlagen und `ui/` (Stand 02.12., nicht nachgeprüft; Wächter
-  `TestColorLiteralsRatchet` lässt nur sinken). Ausnahmen: E-Mails, Druck, Handbuch-Skizzen.
-- [~] Bausteinkatalog – Seite „Gestaltung“ da; im Design System des Anwenders in Claude noch nicht.
-- [ ] Messung 4× gedrosselt mit `deploy/lab/seitenaufbau/messung.js` nach Teil 1/2 (nicht gemessen).
-- [ ] Zurückgestellte Kleinpunkte (Ledger Teil 1): `pdh-boot` ohne try/catch, Cache-Schlüssel nur
-  Version, Farbwächter zählt `ui/*.js` nicht, `widgets/kvp.gohtml` ganz ausgenommen.
+- [~] Feste Farbwerte auf 0 – noch 1006 in rund 96 Dateien (`internal/web/testdata/color_literals.txt`;
+  am meisten `pdh.css`, `global_dashboard`, `terminal`, `easy`); der Wächter lässt nur sinken.
+  Ausnahmen: E-Mails, Druck, Handbuch-Skizzen.
+- [~] Bausteinkatalog – Seite „Gestaltung“ da; im Design System des Anwenders in Claude (von hier nicht prüfbar).
+- [ ] Messung 4× gedrosselt mit `deploy/lab/seitenaufbau/messung.js` nach Teil 1/2 (keine Messnotiz seit
+  `notes/2026-11-24-seitenaufbau-abnahme.md`).
+- [ ] Kleinpunkte: `pdh-boot` ohne try/catch (`widgets/frame_shared.gohtml`), Farbwächter zählt
+  `web/static/ui/*.js` nicht und nimmt `widgets/kvp.gohtml` ganz aus (`design_guard_test.go`); Cache-Schlüssel
+  nur Version.
 
 ### A2 Rahmen (Teil 2/2b, 0.82.65/0.82.68)
-- [~] Statusleiste: Meldungen, Update-Stand und seit 0.82.106 der Grund einer Ablehnung (`pdhErrText`)
-  da; am Handy ohne Text, „Update läuft“ schon in der Nachfrage-Phase, gleiche Fehler nicht
-  zusammengefasst (Stand 02.12., nicht nachgeprüft). Neu: im neuen Rahmen steht eine Warnung in der Fußzeile
-  zweimal und der Balken ist dabei grün (Befund 0.82.110, nicht behoben).
-- [x] Untere Leiste am Handy (4 Bereiche + „Mehr“ + Benutzer) – am 30.11.2026 im Browser gesehen.
-- [x] Dropdown „Geöffnet“ im Band Start (0.82.88, im Browser je Person gemerkt).
-- [~] Strg+K: Aktionen, Seiten, Anlagen, seit 0.82.87 Störungen und Tickets, seit 0.82.98 auch Ersatzteile
-  (im Suchfeld des Bands); offen: Aufgaben, Wartung, „Lädt …“/Zeitlimit.
-- [~] Rückgängig/Verwerfen (11.12): nur beim Bearbeiten des Dashboards; nicht in Listen,
-  Detail, Einstellungen, Zuordnungen (Stand 02.12., nicht nachgeprüft).
+- [~] Statusleiste: Meldungen, Update-Stand, Grund einer Ablehnung da. Offen: am Handy ohne Text
+  (`pdh.css` blendet `.footer-status-left`/`.footer-status-error` aus), „Update läuft“ schon in der
+  Nachfrage-Phase (`pdh-frame.js`, Ereignis `pdh:maint`), gleiche Meldungen nicht zusammengefasst
+  (`logAdd`). Doppelte Warnung mit grünem Balken im neuen Rahmen (0.82.110 nur klassisch behoben, nur im
+  Browser prüfbar).
+- [x] Untere Leiste am Handy (4 Bereiche + „Mehr“ + Benutzer).
+- [x] Dropdown „Geöffnet“ im Band Start (0.82.88).
+- [~] Strg+K (`palette.go`): Aktionen, Seiten, Anlagen, Einstellungen, Störungen, Tickets, Aufgaben, Wartung,
+  Projekte, KVP, Ersatzteile, Labor, Messmittel. Offen: Rüstzeiten, Stillstände, IT-Assets, Dokumente,
+  Personen, Bestellungen; „Lädt …“ und Zeitlimit (`pdh-frame.js`).
+- [~] Rückgängig/Verwerfen (11.12): Dashboard und Einstellungen (`pdh-edit.js`, `pdh-settings.js`), eigener
+  Rückgängig-Hinweis beim Ziehen im Baum; offen: Listen, Detail, Zuordnungen.
 - [~] PDH als App (11.11): Knopf da; Abnahme über HTTPS am Produktiv-Testserver offen.
-- [ ] Kopfleiste des Leitstands zeigt rechts noch den alten Knopf „Anmelden“; Ecke „Anmelden“
-  deckt am Rand die Legende des Zeitstrahls (Stand 02.12., nicht nachgeprüft).
-- [ ] Kleinbefunde (Stand 02.12., nicht nachgeprüft): „Verwaltung“ in der Leiste gekürzt,
-  Neu-anlegen-Assistent nach „Neu“ nicht per Esc schließbar, Schatten der rechten Leiste bis 1024 px,
-  Version/Logo fehlen im neuen Rahmen, feste Ecken/Abstände in `frame.css`. Dazu (0.82.110): Benutzername
-  unten links am Handy gekürzt; die Seite „Messstellen“ läuft bei 1024 px waagrecht über; am Ticket und an
-  der Rüstzeit neben dem Baum ragt bei 768 px die Karte „Details“ hinaus (0.82.106).
-- [~] Einstellungen je Bereich (11.3): nur Start und Verwaltung haben Einträge; übrige Bereiche fehlen
-  (Stand 02.12., nicht nachgeprüft).
+- [x] Leitstand: Gäste sehen in der neuen Oberfläche nur noch einen Anmelde-Knopf (0.82.149).
+- [ ] Ecke „Anmelden“ am Leitstand deckt am Rand die Legende des Zeitstrahls (nur im Browser prüfbar).
+- [ ] Kleinbefunde Optik: „Verwaltung“ in der Leiste gekürzt und Benutzername auf 56 px gekürzt
+  (`frame.css`, `.ft-uname`), Neu-anlegen-Assistent nach „Neu“ nicht per Esc schließbar
+  (`widgets/create_wizard.gohtml`, Tastatur nur am Fenster), feste Ecken/Abstände in `frame.css`; nur im
+  Browser prüfbar: Schatten der rechten Leiste bis 1024 px, Seite „Messstellen“ läuft bei 1024 px über,
+  Karte „Details“ an Ticket/Rüstzeit ragt bei 768 px hinaus.
+- [x] Version und Logo im neuen Rahmen (`widgets/frame_new.gohtml`, `frame.gohtml`).
+- [~] Einstellungen je Bereich (11.3): `ribbon.go` `areaSettings` hat nur Start und Verwaltung.
 
-### A3 Seitenvorlagen und Zuordnen (12, 13.2 – 0.82.75)
-- [x] Jede Seite genau eine Vorlage (0.82.95: Register `pageTemplateDefs`, auch Detail, Aktion,
-  Druck; Wächter `TestEveryPageExactlyOneTemplate`; Seite Verwaltung → Seitenaufbau).
-- [~] Seiten wirklich nach ihrer Vorlage umgebaut: Dashboard und Leitstand (Cockpit),
-  Vorgangslisten und Material (Baum und Detail, 0.82.98/0.82.100), Lagerbewegungen und Zeitbuchungen
-  (Liste, 0.82.96), Material buchen, Umbuchen, Inventur (Aktion, 0.82.97/0.82.103); offen: Verwaltung
-  (Paket 3), übrige Bereiche (Paket 5), Rastermodus (Paket 4) – siehe E.
-- [ ] Hinweis auf die Vorlage am Seitentitel mit „wer zuletzt wann“ (11.10) – prüfen, ob „wer/wann“ gespeichert wird.
+### A3 Seitenvorlagen und Zuordnen (12, 13.2)
+- [x] Jede Seite genau eine Vorlage (0.82.95, `page_templates.go`, Wächter
+  `TestEveryPageExactlyOneTemplate`, Seite Verwaltung → Seitenaufbau).
+- [x] Zuordnen durch die Firma (0.82.75, `nav_assignment.go`).
+- [x] Hinweis auf die Vorlage am Seitentitel mit „wer zuletzt wann“ (11.10; `page_templates.go`
+  `templateTipFor`, `widgets/frame_new.gohtml`).
+- [~] Seiten nach ihrer Vorlage umgebaut: Cockpit (Dashboard, Leitstand), Baum und Detail (Vorgänge,
+  Stillstände, KVP, Projekte, Material, Infrastruktur, Labor, Messmittel, Benutzer/Rollen/Einstellungen),
+  Liste (Lagerbewegungen, Zeitbuchungen), Aktion (Buchen, Umbuchen, Inventur). Offen: Planung, Anlagen-Rest,
+  Wissen, Daten, Beschaffung/Bestellungen, Rastermodus – siehe E.
 
-### A4 Vorgänge als Liste und Detail (Teil 3 / 13.3 – 0.82.77/78, 0.82.98/99)
-- [x] Vorgänge im Baum (Anlagenbaum mit offenen Vorgängen als Blättern), Liste als Standard, Detail
-  in der Mitte (0.82.98); Kurzdetail klappt unter der Zeile auf (0.82.99).
-- [x] Aktionen der Vorgänge im Menüband (Fertigstellen, Zuweisen, Status, Drucken; graue Tasten mit
-  Grund) – 0.82.98, Rechte wie am Server.
-- [~] Detail nach 5.3 (Kopf mit Eckdaten, Reiter nur mit Inhalt): Reiter im Band, Kurzansicht da;
-  Detailseiten selbst nur teilweise umgebaut (Stand 02.12., nicht nachgeprüft).
-- [~] Filter-Reiter mit Anzahl (Alle, Offen, In Arbeit, Wartet, Erledigt) – prüfen/ergänzen
-  (Stand 02.12., nicht nachgeprüft).
-- [~] Dieselbe Liste für weitere Seiten: Baustein Liste (`list_block.go`) läuft in Lagerbewegungen und
-  Zeitbuchungen (0.82.96) und, mit Baum, in Ersatzteilen und Lager (0.82.100); offen: IT-Assets, Benutzer,
-  Bestellungen.
-- [ ] Bekannt (0.82.98): Papierkorb am Ticket (`hx-delete="/tickets/{id}"`) hat keine Route, im Band nicht
-  angeboten – Entscheidung des Anwenders offen (entfernen oder Löschen für `tickets.admin`); Löschen bei
-  Störung/Aufgabe gibt es im Web nicht.
+### A4 Vorgänge als Liste und Detail (Teil 3 / 13.3)
+- [x] Vorgänge im Baum, Liste als Standard, Detail in der Mitte, Kurzdetail; Lesebereich in drei Spalten
+  (0.82.98, 0.82.99, 0.82.130/139).
+- [x] Aktionen im Menüband, Standardgruppe „Bearbeiten“ (0.82.146, `ribbon_std.go`), Leiste am Handy.
+- [x] Filter mit Anzahl (Alle offenen, Meine, ohne Zuständigen, je Status, überfällig, erledigt, Archiv) als
+  Auswahl über dem Baum (`work_board.go`, `widgets/work_tree.gohtml`).
+- [~] Detail nach 5.3: Reiter liegen im Band (`work_ribbon.go`), Kurzansicht da; die Reiter-Auswahl unter dem
+  Detailkopf (Baum-Entwurf 4) fehlt, die Detailseiten selbst sind nur teilweise umgebaut.
+- [~] Dieselbe Liste für weitere Seiten: Lagerbewegungen, Zeitbuchungen, Ersatzteile, Lager, Benutzer
+  erledigt; offen: IT-Assets, Bestellungen, Beschaffung.
+- [x] Papierkorb am Ticket ohne Route – entfernt (0.82.149). Löschen für Störung/Aufgabe gibt es im Web
+  weiterhin nicht (kein Auftrag).
 
 ### A5 Übrige Bereiche (Teil 6)
-- [~] Anlagen/Material: Ersatzteile, Lager und Lagerbewegungen mit Lagerortbaum (0.82.100) erledigt;
-  übrige Teile des Bereichs offen.
-- [ ] Planung (Vorlage Planung/Kalender), Wissen, Daten (Vorlage Tabelle/Zuordnung), Verwaltung
-  (Vorlage Einstellungen) – Bereich für Bereich (Paket 3 und 5 in E).
-- [ ] Auswahlfelder erweitern („… hinzufügen“ im Menüband), erst nach „Stammdaten zusammenführen“.
-- [ ] Stammdaten zusammenführen (Lieferant/Hersteller, Kostenstelle nur einmal; Bestandsaufnahme
-  `docs/superpowers/notes/2026-11-24-stammdaten-bestandsaufnahme.md`) – Stand 02.12., nicht nachgeprüft.
+- [ ] Planung, Anlagen-Rest, Wissen, Daten, Beschaffung/Bestellungen/Hersteller – siehe E und Paketschnitt.
+- [~] Auswahlfelder direkt erweitern („+“): Auswahlwerte der Feldsätze (0.82.132), Hersteller/Lieferant
+  (0.82.133; `widgets/select_add.gohtml`, `pdh-select-add.js`); offen: Kategorien, Kostenstellen und weitere.
+- [ ] Stammdaten zusammenführen (`notes/2026-11-24-stammdaten-bestandsaufnahme.md`): Partner und
+  Kostenstellen sind je eine Tabelle; doppelt bleiben Freitextfelder (`spare_parts.manufacturer` wird neben
+  `manufacturer_id` weiter geschrieben, `internal/modules/inventory/inventory.go`), Kategorien und Einheiten
+  als Text, verstreute Wertelisten; eine zentrale Wertelisten-Tabelle gibt es nicht.
 
 ### A6 Dienste im Mittelrahmen (Teil 5)
-- [~] 0.82.90 auf `main` und Testverbund, im Browser geprüft; offen: `frame-src` erst mit einer
-  Content-Security-Policy (Punkt 13). Bereich „Dienste“ mit Einträgen (Name, Adresse, Symbol, wer sieht),
-  Rechte `services.view` und `services.admin`, Grafana über `/grafana`, Nextcloud mit „In neuem Fenster
-  öffnen“ als Rückfall.
+- [~] Dienste mit Rechten, je Dienst ein Band (0.82.90, 0.82.145, `services.go`); offen: `frame-src` erst mit
+  einer Content-Security-Policy (AGENTS.md Punkt 13).
 
 ### A7 0.90.0 (Teil 7)
-- [ ] Neuer Rahmen für alle, Schalter und klassischer Rahmen (`base.gohtml`) entfallen, Handbuch
-  vollständig, Abnahme im Browser (Fiori/Fluent × hell/dunkel × 320–1366 px, 120–160 %).
+- [ ] Neuer Rahmen für alle (Vorgabe im Code ist noch „klassisch“, `ui_frame.go`), Schalter und klassischer
+  Rahmen (`base.gohtml`) entfallen, Handbuch vollständig, Abnahme im Browser (Fiori/Fluent × hell/dunkel ×
+  320–1366 px, 120–160 %).
 
 ## B. Grundeinstellung mit Widgets (5.4, 13.1)
-- [~] Raster mit zwölf Spalten, Tauschen, Größe, Tastatur – fürs Dashboard da (0.82.76).
-- [x] Vorgabe je Rolle (0.82.85, `dashboard_roles.go`, Gestaltung → Startseite je Rolle) und
-  mitgelieferte Vorschläge für die eingebauten Rollen (0.82.87; eine Rolle „Einkauf“ gibt es nicht).
-- [x] Schnellstart-Kacheln je Rolle oben auf der Startseite (5.4) – Widget „Schnellstart“ (0.82.86) in der Startseite je Rolle (0.82.85).
-- [ ] Leitstand auf demselben Raster (13.1, Vorlage setzt `leitstand.manage`).
-- [ ] Rastervorlage je Bereich (Übersichtsseiten der Bereiche mit Widgets, 13.1).
-- [ ] Widgets der Bereiche im Katalog (offene Vorgänge, Wartung, Lager, Kennzahlen).
-- [ ] Grenzen 40 Widgets/Seite, Kachel lädt unabhängig – prüfen (Stand 02.12., nicht nachgeprüft).
-- [ ] Startseite: ein Widget zeichnet ein SVG mit negativer Breite (Konsolenfehler „<rect> attribute width“
-  bei 1366 und 320 px, Bestand, 0.82.98).
+- [~] Raster mit zwölf Spalten, Tauschen, Größe, Tastatur – Dashboard und Cockpit (`widget_board.go`,
+  `widget_grid.go`, `cockpit.go`); andere Seiten nicht.
+- [x] Vorgabe je Rolle (`dashboard_roles.go`) und mitgelieferte Vorschläge.
+- [x] Schnellstart-Kacheln je Rolle auf der Startseite (Widget „Schnellstart“).
+- [ ] Leitstand auf demselben Raster (13.1; heute eigene Blöcke mit Größe, `leitstand_boards.go`).
+- [ ] Übersichtsseiten je Bereich mit Widgets (13.1) – es gibt nur Startseite und Cockpit.
+- [~] Widgets der Bereiche im Katalog (`dashboard_widgets.go`): Tickets, Störungen, Wartung, Aufgaben, Lager,
+  KVP, Stunden, Listen, Messmittel, Schicht, Kalender, Dokumente, Notiz; offen: Stillstände, Rüstzeiten,
+  Projekte, Labor, Betriebsmittel/Fristen, IT, Bestellungen.
+- [x] Grenze 40 Widgets je Seite, jede Kachel lädt unabhängig (`dashboard_widgets.go` `maxWidgets`,
+  `GET …/w/{id}`).
+- [ ] Startseite: ein Widget zeichnet ein SVG mit negativer Breite (nur im Browser prüfbar).
 
 ## C. Fachliche offene Punkte (aus `AGENTS.md`)
 - [ ] Produktiv-Testserver auf den aktuellen Stand bringen (Anwender, mit Sicherung). Vorher prüfen:
@@ -139,107 +150,71 @@ ausgewählt werden können.**
 - [ ] Content-Security-Policy (13), UUID-Regel (14), Zeitzone im Docker-Testsystem (12) – Stand 02.12., nicht nachgeprüft.
 
 ## D. Neu (30.11.2026, Ziel des Anwenders)
-- [x] **Schnellstart-Symbolleiste je Bereich** (0.82.83, `quickstart.go`, Seite „Schnellstart anpassen“): im Band „Start“ jedes Bereichs eine Gruppe
-  „Schnellstart“ mit Funktionen, die für **diesen Bereich eigens ausgewählt** werden (Neu-Arten,
-  Seiten, Aktionen). Die Firma legt die Vorgabe je Bereich fest (`system.ui_defaults`), jeder
-  Benutzer kann für sich anpassen und auf die Vorgabe zurücksetzen; Rechte gehen vor.
-- [~] **Grundeinstellung mit Widgets:** Startseite je Rolle (0.82.85) und Vorschläge (0.82.87) da; offen:
-  Bereichsübersichten, Leitstand im Raster (siehe B).
+- [x] **Schnellstart-Symbolleiste je Bereich** (0.82.83, `quickstart.go`).
+- [~] **Grundeinstellung mit Widgets:** offen Übersichtsseiten je Bereich und Leitstand im Raster (siehe B).
 - [ ] **„Glänzt im neuen Design“:** Abnahme aller Seiten im neuen Rahmen ohne Überlauf und
-  Konsolenfehler in allen Ansichten; Kleinbefunde aus A2 behoben.
-- [~] **Band Start bei 1366 px mit rechter Leiste knapp zu breit** (Browserprüfung 0.82.83): nur „Im Chat
-  teilen“ ragt hinaus (das Band ist seitlich verschiebbar). Vorschlag: Mitteilungen als ein Dropdown
-  (Stand 02.12., nicht nachgeprüft).
-- [x] **Balkenbeschriftung „Fertig100 %“** (0.82.84 behoben).
-- [ ] **Strg+K, Randfall** (Codex 0.82.87): Lehnt die zweite Rechteprüfung innerhalb der eigenen
-  Abteilung Kandidaten ab, können Treffer ab Rang 11 fehlen.
-- [~] **KI-Zugang (MCP)**: 0.82.91 (lesend), 0.82.94 (Import/Export, Abgleich, Protokoll), 0.82.105 (KI-Vorschlag für
-  Unteranlagen und Zuordnungsliste), 0.82.108 (Seite *Verwaltung → KI-Vorschläge*), 0.82.112 (Anmeldung
-  absichern, siehe I) – alle auf `main` und Testverbund. Offen: Entwurf des Connectors bestätigen,
-  Abnahme mit echtem Claude Desktop/Code, Produktiv-Testserver (alten Schlüssel zurückziehen), OAuth für
-  claude.ai-Connectors.
-- [~] **Vorlagen und Buchung** (Anwender 30.11.2026): Entwurf
-  `docs/superpowers/specs/2026-11-30-vorlagen-buchung-design.md` und klickbare Vorschau –
-  **bestätigt 30.11.2026 („Passt“, alle elf Empfehlungen)**. Die Paketnummern 0.82.99/0.82.100 im Entwurf
-  sind überholt (gingen an andere Pakete); Pakete 4–8 haben keine Nummer mehr.
-  - [x] Paket 1 = 0.82.95 Seitenaufbau-Liste – auf `main` und Testverbund, abgenommen.
-  - [x] Paket 2 = 0.82.96 Baustein Liste, Lagerbewegungen, Zeitbuchungen – auf `main` und
-    Testverbund, abgenommen (Lagerbewegungen mit Daten nur automatisch getestet).
-  - [x] Paket 3 = 0.82.97 Material buchen – auf `main` und Testverbund, abgenommen (Terminal mit Karte,
-    Rückgabe, Reservierung nur automatisch getestet). Dazu 0.82.106 Material-Sicht (eine Regel für Material
-    am Vorgang, Lesewege der Lager-Schnittstelle mit Recht und Abteilung).
-  - [x] Umbuchen und Inventur (Teil von Paket 6/8) = 0.82.103 – auf `main` und Testverbund, abgenommen.
-  - [ ] Paket 4 Weitere Aktion-Seiten (ohne Nummer; hinter dem Umbau „Baum und Detail“).
-  - [ ] Paket 5 Vorlagen (Inhalt; ohne Nummer).
-  - [ ] Paket 6 Korrektur einheitlich mit Grund, echtes Storno (Umbuchen ist erledigt, 0.82.103).
-  - [ ] Paket 7 Zuordnen und „wer und wann“ (ohne Nummer).
-  - [ ] Paket 8 Freigabe der Zeiten, Druck, Textbausteine (Inventur ist erledigt, 0.82.103).
+  Konsolenfehler; Kleinbefunde aus A2 behoben.
+- [x] **Band Start bei 1366 px zu breit:** seit 0.82.160 zeigt das Band nur Symbole; der Textmodus wurde
+  nicht neu im Browser gemessen.
+- [x] **Balkenbeschriftung „Fertig100 %“** (0.82.84).
+- [ ] **Strg+K, Randfall:** 10 Kandidaten werden vor der zweiten Rechteprüfung abgeschnitten
+  (`palette.go`), Treffer ab Rang 11 können fehlen.
+- [~] **KI-Zugang (MCP)**: 0.82.91, 0.82.94, 0.82.105, 0.82.108, 0.82.112 erledigt. Offen: Connector Teile
+  2–7 (kein OAuth in `internal/web/mcp*.go`), Abnahme mit echtem Claude Desktop/Code. Nicht Teil von 0.90.0.
+- [~] **Vorlagen und Buchung** (Entwurf `specs/2026-11-30-vorlagen-buchung-design.md`, bestätigt):
+  - [x] Paket 1 = 0.82.95, Paket 2 = 0.82.96, Paket 3 = 0.82.97 (dazu 0.82.106), Umbuchen und Inventur
+    = 0.82.103.
+  - [ ] Paket 4 Weitere Aktion-Seiten.
+  - [ ] Paket 5 Vorlagen (Inhalt).
+  - [ ] Paket 6 Korrektur einheitlich mit Grund, echtes Storno.
+  - [ ] Paket 7 Zuordnen und „wer und wann“ (den Hinweis am Seitentitel gibt es schon, A3).
+  - [ ] Paket 8 Freigabe der Zeiten, Druck, Textbausteine.
   - [ ] Ressourcen buchen und Lizenzen – zu entscheiden (Entwurf Abschnitt 5).
 
 ## E. Umbau aller Seiten auf „Baum und Detail“ (Anwender 01.12.2026)
 
-Entwurf `docs/superpowers/specs/2026-12-01-seitenaufbau-baum-detail-design.md`, Vorschau-Artefakt
-„PDH – Seitenaufbau Baum und Detail“. Entschieden: Raster auch für Baum und Detail; Baum immer
-vollständig (Kürzen auf Wunsch); erst dieser Umbau, dann „Vorlagen und Buchung“ 4–8; Bereiche ohne
-Sicht unsichtbar, Funktionen ausgegraut.
-- [x] Paket 1 = 0.82.98: Baustein „Baum und Detail“ + Vorgänge (Störungen, Tickets, Aufgaben, Wartung,
-  Rüstzeiten) – auf `main` und Testverbund.
-- [x] 0.82.99 Kurzdetail aufklappen – auf `main` und Testverbund.
-- [x] Paket 2 = 0.82.100 Material (Ersatzteile, Lager mit Lagerortbaum, Lagerbewegungen, Abteilung der
-  Lagerorte) – auf `main` und Testverbund; am Testverbund nur `/health` und Protokoll geprüft, im Browser
-  lokal. Geparkt: Wettläufe zwischen Prüfung und Schreiben bei paralleler Umorganisation.
-- [x] 0.82.102 Archivierte Vorgänge an der Anlage sichtbar (nur lesend), Zurückholen mit neuem Recht je Art
-  für Admin und Manager (Status wählen + Grund), automatische Archivierung nach einstellbarer Zahl von
-  Tagen (Vorgabe 10) – auf `main` und Testverbund, im Browser geprüft. Nicht gesehen: Nachtlauf 02:30,
-  Zurückholen bei den übrigen Arten, Rolle ohne Recht. Die Taste „Archivieren“ kommt nicht zurück
-  (Anwender 03.12.2026).
-- [ ] Frage an den Anwender: einmalige Nachtragsfrist für Vorgänge, die in den 10 Tagen vor dem Update
-  erledigt wurden (Empfehlung ja).
-- [x] 0.82.103 Umbuchen und Inventur als eigene Seiten – auf `main` und Testverbund. Nicht gesehen:
-  echter Handscanner, Terminal mit Karte im Browser.
-- [x] 0.82.104 Archivfrist bei Importen (Frist ab der Erledigung im PDH; Historie ins Archiv nach
-  Enddatum) – auf `main`.
-- [x] 0.82.106 Material-Sicht – auf `main` (Hinweise zum Einspielen siehe C).
-- [ ] Bestand: Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883) –
-  Reste-Paket in Arbeit (N).
-- [ ] Bestand: Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art – Reste-Paket in Arbeit (N).
-- [ ] Paket 3: Verwaltung (Core- und Server-Einstellungen ohne Kacheln, Benutzer, Rollen) – Plan am
-  05.12.2026 bestätigt („sofort mitbauen“; Speichern nur im Menüband, Cockpit frei aus Widgets, Organigramm als
-  Ansicht und als Blatt, Einzelrechte sehen nur ihre Abschnitte), vorläufig 0.82.116, nicht begonnen.
-- [ ] Paket 4: Rastermodus (Baum, Detail und Bausteine frei anordnen, je Seite gespeichert).
-- [ ] Paket 5: übrige Bereiche (Planung, Anlagen, Wissen – mit dem neuen Rechtskataster, siehe F –, Daten, KVP, Projekte, Stillstände) Anwender 02.12.2026: Listenseite mit Baum, Kurzansicht und Menüband ausdrücklich auch für Stillstände, KVP, Projekte usw.; nicht vorziehen, Reihenfolge bleibt.
+Entwurf `docs/superpowers/specs/2026-12-01-seitenaufbau-baum-detail-design.md`. Entschieden: Raster auch für
+Baum und Detail; Baum immer vollständig (Kürzen auf Wunsch); erst dieser Umbau, dann „Vorlagen und
+Buchung“ 4–8; Bereiche ohne Sicht unsichtbar, Funktionen ausgegraut.
+- [x] Paket 1 = 0.82.98 Baustein und Vorgänge, Kurzdetail 0.82.99.
+- [x] Paket 2 = 0.82.100 Material (`stock_frame.go`, `stock_tree.go`), Umbuchen/Inventur 0.82.103.
+- [x] Paket 3 Verwaltung = 0.82.119 und 0.82.125 (`settings_tree.go`, `people_tree.go`, `roles_tree.go`).
+- [ ] Paket 4 Rastermodus (Baum, Detail und Bausteine frei anordnen, je Seite gespeichert).
+- [~] Paket 5 übrige Bereiche:
+  - [x] Labor (`lab_tree.go`), Messmittel (`gauges_tree.go`), Infrastruktur (`infra_tree.go`, 0.82.156).
+  - [x] Stillstände, KVP, Projekte (`downtime_tree.go`, `kvp_tree.go`, `projects_tree.go`, 0.82.157).
+  - [ ] Planung: Zeitbuchungen, Anwesenheit, Kalender, Planer, Schichten.
+  - [ ] Anlagen: Schnellübersicht, Messstellen, IT-Assets, VPN, ESPPDH.
+  - [ ] Wissen: Dokumente, Vorlagen & Signaturen, Schulungen; Rechtskataster (F).
+  - [ ] Daten: Import, Export, Abgleich, Datennetz.
+  - [ ] Material-Rest: Beschaffung, Bestellvorgänge, Hersteller & Lieferanten.
+- [x] 0.82.102 Archivierte Vorgänge an der Anlage, Zurückholen, automatische Archivierung.
+- [ ] Frage an den Anwender: einmalige Nachtragsfrist für Vorgänge, die kurz vor 0.82.102 erledigt
+  wurden – heute vermutlich gegenstandslos.
+- [x] 0.82.103, 0.82.104 (Archivfrist bei Importen), 0.82.106 (Material-Sicht).
+- [x] Kalender-Verschieben (Fehler 42883) behoben (0.82.113).
+- [x] Anlagen-Historie ohne Ansichtsrecht der Art behoben (0.82.113/114).
 
 ## F. Rechtskataster im Bereich Wissen (Anwender 02.12.2026)
 
 Wunsch: „Setze bitte die aktuelle Maschinenrichtlinie noch unter Wissen als Rechtskataster zum
-Erweitern – BGV und VDE Vorschriften, Abnahmen usw.“ Stand 05.12.2026: noch nicht begonnen, erst Entwurf.
-- [ ] Rechtskataster als neue Seite im Bereich **Wissen** (heute: Handbuch, Prozesse, Anweisungen,
-  Formulare, M365, Schulungen – `nav_areas.go`). Je Eintrag: Kürzel, Titel, Art (EU-Recht, Gesetz,
-  Verordnung, DGUV, VDE/DIN-Norm, Technische Regel, Abnahme), Fassung, gültig von/bis, Link zur
-  Quelle, Kurzfassung „Was heißt das für uns?“, zuständige Person, nächste Überprüfung, betroffene
-  Anlagen.
-- [ ] Startbestand **Maschinen**: Maschinenrichtlinie 2006/42/EG (gilt bis 19.01.2027) und die
-  **Maschinenverordnung (EU) 2023/1230**, die sie ab **20.01.2027** ablöst – beide mit Gültigkeit,
-  damit der Wechsel im Kataster sichtbar ist.
-- [ ] Erweiterbar um **DGUV-Vorschriften** (die früheren BGV, z. B. DGUV Vorschrift 1 und 3),
-  **VDE-Bestimmungen** (z. B. DIN VDE 0105-100, DIN VDE 0701-0702, DIN EN 60204-1), BetrSichV,
-  ArbSchG, TRBS – und **Abnahmen** (z. B. Prüfung vor Inbetriebnahme nach BetrSichV §14,
-  CE-Konformität und Abnahme neuer Maschinen).
-- [ ] Verbindung zum Bestand: das Feld **Grundlage** der Prüfpflichten und Gefährdungsbeurteilungen
-  an der Anlage (Reiter „Prüfungen & Nachweise“, vorher „Prüfungen & GBU“) wählt künftig einen Kataster-Eintrag
-  statt freiem Text; Abnahmen als eigene Art der Prüfpflicht.
-- Entschieden (Anwender 02.12.2026, „1ok, 2ok, 3ok“):
-  1. Eigene Rechte `legal.view` (ansehen), `legal.edit` (pflegen), `legal.admin`
-     (Bereichsadministrator, endgültig löschen) – nach den Regeln in AGENTS.md per Migration
-     anlegen und den Rollen geben, die heute die Prüfpflichten pflegen.
-  2. Das PDH bringt Einträge mit: EU-Rechtstexte mit Link, für DIN/VDE-Normen nur Verweis und
-     eigene Kurzfassung (kein Normtext).
-  3. Gebaut im Umbau „Baum und Detail“, Paket 5 (übrige Bereiche, mit Wissen), gleich als
-     Baum-und-Detail-Seite.
-- Erinnerung (Anwender 02.12.2026): an die **verantwortliche Person**, die je Vorschrift
-  angelegt und aus dem Benutzerstamm gewählt wird; der Zeitpunkt ist einstellbar nach dem
-  **Prüfzyklus** – so wie bei den prüfpflichtigen Anlagen und Geräten. Vorschlag für den Entwurf:
-  dieselbe Logik (Intervall, nächste Fälligkeit, Vorwarnzeit, gelb/rot) wiederverwenden statt eine zweite bauen.
+Erweitern – BGV und VDE Vorschriften, Abnahmen usw.“
+Stand 14.12.2026: auf `main` noch nichts. **Grundstein im Branch `feature/inventur-nachweis`** (nicht
+gemergt): Seite *Wissen › Rechtsquellen* (`/rechtsquellen`, `internal/web/legal.go`, Migration
+`legal_sources` mit Kürzel, Titel, Fundstelle, Link, Abrufdatum, Kennzeichnung, Art Gesetz/Verwaltung/Praxis;
+Rechte `legal.view/.edit/.admin`). Das Rechtskataster **erweitert** diese Seite, nicht daneben.
+- [~] Seite im Bereich Wissen – Liste der Rechtsquellen im Branch. Offen: Art (EU-Recht, Gesetz,
+  Verordnung, DGUV, VDE/DIN, TRBS, Abnahme), gültig von/bis, Kurzfassung „Was heißt das für uns?“,
+  zuständige Person, nächste Überprüfung, betroffene Anlagen.
+- [ ] Startbestand **Maschinen**: Maschinenrichtlinie 2006/42/EG (bis 19.01.2027) und
+  Maschinenverordnung (EU) 2023/1230 (ab 20.01.2027), beide mit Gültigkeit.
+- [ ] Erweiterbar um DGUV-Vorschriften, VDE-Bestimmungen, BetrSichV, ArbSchG, TRBS und Abnahmen.
+- [ ] Feld **Grundlage** der Prüfpflichten und Gefährdungsbeurteilungen wählt einen Kataster-Eintrag;
+  Abnahmen als eigene Art der Prüfpflicht.
+- [~] Entschieden (02.12.2026): eigene Rechte `legal.*` (im Branch angelegt; dort folgen sie den Rechten
+  `ms.view/edit/admin` – beim Kataster gegen „wer die Prüfpflichten pflegt“ abgleichen); Einträge mit Link,
+  bei DIN/VDE nur Verweis und eigene Kurzfassung; gleich als Baum-und-Detail-Seite.
+- [ ] Erinnerung an die verantwortliche Person nach Prüfzyklus (Logik der Prüfpflichten wiederverwenden).
 
 ## G. Abgleich: Zielart je Zeile, rückwirkend umstellen, Beendigung aus dem Fremdsystem (Anwender 02.12.2026)
 
@@ -330,8 +305,151 @@ Entwurf „Regelarbeitszeit und Wochenende“ bestätigt (Datei noch nicht auf `
   Entwurf geschrieben (noch nicht auf `main`), 6 Fragen an den Anwender offen.
 
 ## N. Reste-Paket (05.12.2026, in Arbeit)
-- [~] Kalender-Verschieben von Tickets, Störungen und Wartung (Postgres 42883); Anlagen-Historie ohne
-  Ansichtsrecht der Art; rote Tests `TestITNetRunOnceNotConfigured`, `TestTerminalGlobalSlidesJSON` –
-  noch nicht auf `main`.
+- [~] Kalender-Verschieben (0.82.113) und Anlagen-Historie ohne Ansichtsrecht (0.82.113/114) erledigt;
+  die roten Tests wurden nicht neu geprüft.
 - [ ] Befunde 0.82.110 (Bestand, nicht behoben): Warnung in der Fußzeile des neuen Rahmens zweimal,
   Balken dabei grün; Techniker bekommt an der Störung 403 auf `/copilot/suggest` (eine Konsolenzeile).
+
+## Paketschnitt 0.90.0 (Vorschlag, Stand 14.12.2026)
+
+Jedes Paket ist eine eigene Korrekturversion mit Handbuch, Änderungsprotokoll, Tests und Prüfung.
+Höchstens drei Pakete gleichzeitig, jedes in einem eigenen Arbeitsordner.
+
+**Gemeinsame Berührungspunkte**, die fast jedes Paket braucht und die sich nicht vermeiden lassen:
+`handler.go` (Routen), `page_templates.go`, `page_actions.go`, `ribbon.go`, `help.gohtml`/`help.go`,
+`web/i18n/*.json`, `CHANGELOG.md`, `VERSION`, `migrations/checksums.txt`. Dort nur kurze, angehängte
+Zeilen; gemergt wird nacheinander, Versions- und Migrationsnummer werden erst beim Merge vergeben.
+„Gleichzeitig“ heißt: die **eigenen** Dateien der Pakete überschneiden sich nicht.
+
+**Nicht doppelt planen:** laufendes Paket an `internal/modules/extsync` und `work_board*`/`work_brief*`;
+Seite „Rechtsquellen“ (Branch `feature/inventur-nachweis`).
+
+„Entwurf“ = genehmigter Entwurf trägt das Paket. „Frage n“ = erst eine Entscheidung nötig (Liste unten).
+
+### Welle 1 – sofort startklar
+
+| Paket | Inhalt | Eigene Dateien | Grundlage |
+|---|---|---|---|
+| **1a Planung: Zeiten** | Baum Personen/Teams für Zeitbuchungen und Anwesenheit | `time_list.go`, `attendance.go`, neu `plan_tree.go` + `widgets/plan_tree.gohtml`, `timetracking.gohtml`, `attendance.gohtml` | Entwurf (Baum 3.1, Personen/Teams) |
+| **1b Anlagen: Messstellen und Schnellübersicht** | Anlagenbaum, Anlage bzw. Messstelle in der Mitte | `energy_meters.go`, `plant_watch*.go`, neu `plant_tree.go`, `energy_meters.gohtml`, `plant_watch.gohtml` | Entwurf (3.1, Infrastruktur) |
+| **B2a Prüfpflicht erzeugt Wartungsauftrag** (Fuhrpark, Teil 2) | Erzeuger im Prüfpflicht-Lauf, `obligation_id`, Schalter je Pflicht, Nachweis beim Fertigstellen, „Fälligkeit zum Monatsende“, Art `replacement` | `infra_obligations.go`, `internal/modules/maintenance` (`repo_tasks.go`), `completion.go`, `widgets/completion_wizard.gohtml`, Migration | Entwurf Betriebsmittel 8 und 5.3 |
+
+### Welle 2 – nach Welle 1
+
+| Paket | Inhalt | Eigene Dateien | Grundlage |
+|---|---|---|---|
+| **1c Planung: Kalender** | Kalender, Planer, Schichten mit demselben Baum | `calendar_board.go`, `planner*.go`, `plan_tree.go` (aus 1a), `calendar.gohtml`, `planner.gohtml` | Entwurf |
+| **1d Anlagen: IT, VPN, ESPPDH** | Baum nach Standort, Geräte als Blätter | `it*.go`, `vpn.go`, `esppdh.go`, neu `it_tree.go`, `it*.gohtml`, `vpn.gohtml`, `esppdh*.gohtml`, `ITPage` in `handler.go` | Entwurf (3.1); Netzplan erst mit Uplink (Frage 3) |
+| **B2b Schlauchliste** (Fuhrpark, Teil 2) | Liste an der Maschine, „Schläuche erfassen“, Etiketten, Nachfolger beim Wechsel | `record_links.go`, `infra_detail.gohtml`, neu `hoses.go`, `infra_obligations.go` (nach B2a) | Entwurf Betriebsmittel 9 |
+
+### Welle 3
+
+| Paket | Inhalt | Eigene Dateien | Grundlage |
+|---|---|---|---|
+| **1e Daten** | Baum der Verbindungen für Import, Export, Abgleich, Datennetz (erst nach dem laufenden extsync-Paket) | `import_export.go`, `export_*.go`, `import_mappings.go`, `sync_pages.go`, `datanet_pages.go`, neu `data_tree.go` | Entwurf (3.1) |
+| **1f Wissen** | Baum Ordner/Kategorien für Dokumente, Vorlagen & Signaturen, Schulungen (nach Merge `inventur-nachweis`) | `ms.go`, `m365_templates.go`, `trainings.go`, neu `wissen_tree.go`, `ms_list.gohtml`, `ms_doc.gohtml`, `m365.gohtml`, `trainings.gohtml` | Entwurf (3.1) |
+| **B3a Bereich Fuhrpark und Rechte** (Teil 3) | neue Bereiche, Rechte `fleet.*`, `buildings.*`, `obligations.*` samt Migration, Fuhrpark mit Baum und Kurzansicht | `nav.go`, `nav_areas.go`, `nav_assignment.go`, `quickstart.go`, `perm_gate.go`, `rbac_guard.go`, neu `equip_tree.go`, `equip_ribbon.go` | Entwurf Betriebsmittel 6 und 11; **Frage 1** |
+
+### Welle 4
+
+| Paket | Inhalt | Eigene Dateien | Grundlage |
+|---|---|---|---|
+| **B3b Gebäude und Prüfpflichtiges** (Teil 3) | zwei Bäume, übergreifende Fristenliste mit Filtern, Handbuch | `equip_tree.go`, neu `deadlines.go` + Vorlagen | Entwurf Betriebsmittel 6–8 |
+| **1g Material-Rest** | Beschaffung, Bestellvorgänge, Hersteller & Lieferanten im neuen Aufbau | `procurement.go`, `purchases.go`, `partners.go`, neu `buy_tree.go`, zugehörige Vorlagen | **Frage 2** (Baum im Entwurf nicht festgelegt) |
+| **1h Rechtskataster** | Rechtsquellen erweitern (Felder, Startbestand, Erinnerung, Grundlage der Prüfpflichten), Baum nach Art | `legal.go`, `legal.gohtml`, Migration, `infra_obligations.go` (nach B2) | Entscheidungen 02.12. (Abschnitt F); **Frage 4** |
+
+### Welle 5 – Betriebsmittel abschließen, Widgets (Schritt 2)
+
+| Paket | Inhalt | Eigene Dateien | Grundlage |
+|---|---|---|---|
+| **B4a Handeingabe** (Teil 4) | Verbindung „Handeingabe“, `manual_entries`, Seite und Liste, Plausibilität, Haltewert, Nachträge | neu `manual_entries.go`, `pdh-entries.js`, `mapping_value.go`, `internal/modules/energie` (`sampler.go`, `recalc.go`), Migration | Entwurf Betriebsmittel 5.4 und 10 |
+| **2a Leitstand im Raster** | Blöcke auf 12 Spalten, Vorlage mit `leitstand.manage` | `leitstand_boards.go`, `leitstand_frame.go`, `global_dashboard.gohtml`, `widget_grid.go` | Entwurf 13.1 |
+| **2b Widgets der Bereiche** | Stillstände, Rüstzeiten, Projekte, Labor, Fristen, IT, Bestellungen | `dashboard_widgets.go`, `widgets/dashboard_widgets.gohtml` | Entwurf 5.4/13.1 |
+
+### Welle 6
+
+| Paket | Inhalt | Eigene Dateien | Grundlage |
+|---|---|---|---|
+| **2c Übersichtsseiten je Bereich** | je Bereich eine Cockpit-Seite mit Vorgabe (nach 2a und 2b) | `widget_board.go`, `cockpit.go`, `nav.go` | Entwurf 13.1; **Frage 5** |
+| **B4b Fuhrpark-Export und Terminal** | Efficio-Verbindung „Fuhrpark“ (Raster 1 Tag), Schalter `fn_eintrag` | `internal/modules/energie/exporter.go`, `export_efficio.go`, `terminal_functions.go`, Migration | Entwurf Betriebsmittel 10, 16c |
+| **4a Statusleiste** | Text am Handy, Nachfrage-Phase, Zusammenfassen, doppelte Warnung | `pdh-frame.js`, `widgets/frame_shared.gohtml`, `pdh.css`, `frame.css` | Entwurf 5.2 |
+
+### Welle 7 – Rastermodus (Schritt 3) und Bausteine (Schritt 4)
+
+| Paket | Inhalt | Eigene Dateien | Grundlage |
+|---|---|---|---|
+| **3 Rastermodus** (läuft, was Baum-Dateien angeht, allein) | Baum, Detail und Bausteine verschieben, je Seite speichern, Vorgaben Rolle/Firma | `tree_frame.go`, `worktree.css`, neu `tree_grid.go`, Migration | Entwurf Baum 5 und 10 A |
+| **4b Rückgängig** | Listen, Detail, Zuordnungen | `pdh-edit.js`, `pdh-list.js` | Entwurf 11.12 |
+| **4c Strg+K** | weitere Arten, „Lädt …“, Zeitlimit, Randfall (nach 4a, gleiche Datei) | `palette.go`, `pdh-frame.js` | Entwurf 5.2 |
+
+### Welle 8 – Bausteine fertig, Stammdaten (Schritt 5)
+
+| Paket | Inhalt | Eigene Dateien | Grundlage |
+|---|---|---|---|
+| **4d Detailseiten und Reiter-Auswahl** | Kopf mit Eckdaten, Reiter nur mit Inhalt (nach dem laufenden work_brief-Paket) | `work_ribbon.go`, Detailvorlagen | Entwurf 5.3, Baum 4 |
+| **4e Einstellungen je Bereich** | Band „Einstellungen“ in allen Bereichen | `ribbon.go` | Entwurf 11.3 |
+| **5a Stammdaten: Entwurf** | Bestandsaufnahme auffrischen, Reihenfolge und Umfang festlegen (kein Code) | `docs/superpowers/specs/` | **Frage 6** |
+
+Danach, erst nach genehmigtem Entwurf 5a: **5b** Hersteller-Freitext auf `manufacturer_id`
+(`internal/modules/inventory`), **5c** zentrale Wertelisten mit Pflegeseite und „+“ (neu `value_lists.go`,
+Migration).
+
+### Welle 9 – Kleinbefunde (Schritt 6)
+
+| Paket | Inhalt | Eigene Dateien | Grundlage |
+|---|---|---|---|
+| **6a Optik** | Leistenbeschriftung, Benutzername, Esc im Assistenten, Gast-Ecke, Messstellen 1024 px, Details 768 px, SVG-Breite | `frame.css`, `worktree.css`, `create_wizard.gohtml`, `frame.gohtml`, betroffene Seiten | Befunde A2 |
+| **6b Grundlage** | `pdh-boot` absichern, Farbwächter auch für `ui/*.js`, Messung 4× | `design_guard_test.go`, `frame_shared.gohtml`, `deploy/lab/seitenaufbau` | Entwurf 5.1 |
+| **6c Farben** | feste Farbwerte je Dateigruppe senken (in mehreren kleinen Paketen) | `pdh.css` bzw. einzelne Vorlagen | Entwurf 5.1 |
+
+6a, 6b und 6c berühren teils `frame_shared.gohtml` bzw. CSS: vor dem Start die Dateien je Paket abgrenzen.
+
+### Welle 10 – Abschluss (Schritt 7, nacheinander)
+
+| Paket | Inhalt | Eigene Dateien | Grundlage |
+|---|---|---|---|
+| **7a Neuer Rahmen für alle** | Vorgabe „neu“, Abnahme aller Seiten im Browser | `ui_frame.go` | Entwurf 6, **Frage 7** |
+| **7b Klassisch entfällt** | `base.gohtml`, Schalter, Goldens und doppelte Vorlagenzweige entfernen | `base.gohtml`, `frame_shared.gohtml`, `ui_frame.go`, Tests | Entwurf 6 |
+| **7c Handbuch und Schlussabnahme** | Handbuch und Skizzen durchgehen, 0.90.0 vergeben | `help.gohtml`, `help_figures.gohtml`, `VERSION` | AGENTS.md |
+
+Außerhalb dieses Schnitts: **Schritt B** der Betriebsmittel (Entwurf 14a: Geräte im Normalbaum ausblenden,
+eigenes Verzeichnis „Betriebsmittel“; danach Betriebsstunden als Wartungsauslöser) und „Vorlagen und
+Buchung“ 4–8 (**Frage 8**).
+
+### Fragen an den Anwender
+1. **Bereiche Betriebsmittel:** Heute gibt es 11 Bereiche links, die Grenze ist 12 (`nav_assignment.go`).
+   Die drei beschlossenen Bereiche ergäben 14. Grenze anheben (Vorschlag, drei Bereiche wie beschlossen)
+   oder ein Bereich „Betriebsmittel“ mit drei Bändern?
+2. **Beschaffung, Bestellvorgänge, Hersteller & Lieferanten:** Was soll links im Baum stehen?
+   Vorschlag: Lieferanten mit ihren Bestellungen und Rahmenverträgen darunter.
+3. **IT-Assets:** Baum jetzt nach Standort (Anlagenbaum) und der Netzplan erst später mit den Uplinks
+   (Vorschlag)?
+4. **Rechtskataster:** Darf der Branch `inventur-nachweis` zuerst gemergt werden und das Kataster darauf
+   aufbauen (Vorschlag)? Wer bekommt `legal.edit`: wer Dokumente pflegt (wie im Branch) oder wer die
+   Prüfpflichten pflegt (Entscheidung vom 02.12.)?
+5. **Übersichtsseiten je Bereich:** Welche Bereiche zuerst? Vorschlag: Vorgänge, Anlagen, Material, mit
+   Vorgaben von Claude, die Sie danach ändern.
+6. **Stammdaten zusammenführen:** Was zuerst? Vorschlag: Hersteller nur noch aus der Partnerliste, dann
+   eine Pflegeseite für Kategorien, Einheiten und weitere Auswahlwerte; danach eigener Entwurf.
+7. **Abschluss:** Alle Benutzer auf einmal auf den neuen Rahmen, mit einer Übergangszeit mit Schalter
+   (Vorschlag: eine Version Vorgabe „neu“ mit Schalter, dann klassisch entfernen)?
+8. **Vorlagen und Buchung 4–8** (weitere Aktion-Seiten, Vorlagen, Storno, Freigabe der Zeiten, Ressourcen,
+   Lizenzen): erst nach 0.90.0 (Vorschlag)?
+9. **Reihenfolge Fuhrpark:** Teile 2–4 wie oben neben Schritt 1 und 2 (Vorschlag) oder erst nach Schritt 1?
+10. **Nachtragsfrist** für vor 0.82.102 erledigte Vorgänge: streichen (Vorschlag)?
+11. **Content-Security-Policy** (für die Dienste, AGENTS.md Punkt 13): Teil von 0.90.0 oder danach
+    (Vorschlag: danach)?
+
+## Entscheidungen des Anwenders vom 14.12.2026 zum Paketschnitt
+
+1. Betriebsmittel: keine neuen Bereiche in der linken Leiste; Fuhrpark, Gebäude und Prüfpflichtiges bekommen **unter Infrastruktur je einen eigenen Baum** (Wortlaut: „unter Infrastruktur je ein eigener Baum“). Ersetzt die drei Bereiche aus dem Betriebsmittel-Entwurf (Festlegung 10).
+2. Bestellungen/Hersteller: Baum nach Lieferanten, darunter Bestellungen und Rahmenverträge.
+3. IT: Baum nach Standort, Netzplan später.
+4. Rechtskataster: erst Inventur mergen; bearbeiten darf, wer Prüfpflichten pflegt.
+5. Übersichtsseiten zuerst: Vorgänge, Anlagen, Material.
+6. Stammdaten: zuerst Hersteller nur aus der Partnerliste, dann Pflegeseite für Auswahlwerte.
+7. Abschluss: eine Version lang neuer Rahmen als Vorgabe mit Schalter, dann klassisch entfernen.
+8. „Vorlagen und Buchung“ 4–8 erst nach 0.90.0.
+9. Fuhrpark Teil 2–4 parallel.
+10. Nachtragsfrist Archiv: gestrichen (Anwender: „Ja so bleibt es auch“).
+11. Content-Security-Policy erst nach 0.90.0.

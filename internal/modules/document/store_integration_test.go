@@ -362,6 +362,9 @@ func TestEnsureProtocolDocumentsTwice(t *testing.T) {
 		if strings.HasPrefix(d.Name, "Firma ") {
 			continue // Firmenvorlagen aus den Vererbungs-Tests (inherit_integration_test.go)
 		}
+		if d.Kind == string(KindSlide) {
+			continue // Folien des Infobildschirms (Migration 415): Firmendokumente, aber keine Protokollvorlagen
+		}
 		counts[d.Kind]++
 		if d.Kind == string(KindProtocolMaintenance) {
 			mnum = d.Number
@@ -450,7 +453,7 @@ func TestProtocolShaBackfillAndFrozen(t *testing.T) {
 
 func TestMigrationsTwice(t *testing.T) {
 	s, ctx := testStore(t)
-	for _, f := range []string{"396_documents", "397_forms_permissions", "398_documents_hardening"} {
+	for _, f := range []string{"396_documents", "397_forms_permissions", "398_documents_hardening", "415_slide_documents", "416_slide_rights"} {
 		b, err := os.ReadFile("../../../migrations/" + f + ".up.sql")
 		if err != nil {
 			t.Fatal(err)

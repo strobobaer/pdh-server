@@ -106,6 +106,7 @@ type haNode struct {
 	VIPHeld   bool   `json:"vip_held"`
 	HooksSum  string `json:"hooks_sum"`
 	TunnelSum string `json:"tunnel_sum"`
+	KeyFP     string `json:"key_fp"` // Kennung des Datenschlüssels PDH_SETTINGS_KEY ("" = unbekannt, älterer Ausfallschutz)
 
 	// Netzwerkzustand des Servers laut Ausfallschutz (nil = unbekannt, z. B. älterer Partner)
 	Net *hostnet.Summary `json:"net"`

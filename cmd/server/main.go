@@ -361,6 +361,7 @@ func main() {
 	// Hintergrunddienste starten und Anfragen angenommen werden – läuft eine
 	// Sperre, startet das PDH gesperrt; danach hält ein Takt (2 s) den Zustand aktuell.
 	webHandler.LoadMaintLock(context.Background())
+	webHandler.StartDataKeyWatcher(context.Background()) // Format der gespeicherten Geheimnisse (v2 nur nach Schalter), auch am Spiegel
 	if !mirrorOn { // Spiegel: keine Hintergrunddienste, die schreiben oder nach außen wirken
 		// Kennwörter der Verbindungen einmalig verschlüsseln (vor den Diensten, die sie lesen)
 		if n, err := webHandler.EncryptConnectionSecrets(context.Background()); err != nil {

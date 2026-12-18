@@ -32,12 +32,13 @@ import (
 //	POST /terminal-slides/{id}/move?d=-1|1 eine Stelle nach oben bzw. unten
 //	GET  /terminal-slides/{id}/image       Bild der Folie (Vorschau)
 //
-// Alles nur mit dem Recht terminal.slides.edit. Schreib-Routen stehen zusätzlich in gateRules.
+// Alles nur mit dem Recht forms.slides (überall; früher terminal.slides.edit). Schreib-Routen stehen zusätzlich in gateRules.
 // Das Formular ist ein normales POST wie die anderen Seiten (Schutz vor Fremdaufrufen: Sitzungs-Cookie SameSite=Lax).
 // Jede Änderung meldet den globalen Terminals „slides“ (notifySlideTerminals im Store).
 
 const (
-	permTerminalSlides = "terminal.slides.edit"
+	// Seit D6 (Migration 416) gilt forms.slides überall; terminal.slides.edit bleibt als Zeile stehen, wird aber nirgends geprüft.
+	permTerminalSlides = permFormsSlides
 	permSaverRelease   = "screensaver.release" // Folien für den Bildschirmschoner freigeben
 	// Grafana-Folien zeigt der Schoner nie (buildSlidesDoc): Er läuft ohne Sitzung, Grafana kennt keine Abteilung.
 	msgSaverNoGrafana = "Grafana-Folien zeigt der Bildschirmschoner nicht."
@@ -50,7 +51,7 @@ var slideKindLabels = map[string]string{
 	slideKindImage: "Bild", slideKindText: "Text", slideKindVorgaenge: "Vorgänge",
 	slideKindStatsFaults: "Statistik Störungen", slideKindStatsTickets: "Statistik Tickets",
 	slideKindStatsSetup: "Statistik Rüstzeiten", slideKindStatsDown: "Statistik Stillstände", slideKindGrafana: "Grafana-Dashboard",
-	slideKindWebsite:    "Website",
+	slideKindWebsite: "Website", slideKindDokument: "Eigene Folie",
 	slideKindPlanShifts: "Schichtplan", slideKindPlanAbsences: "Abwesenheiten",
 	slideKindPlanDuties: "Dienste und Bereitschaft", slideKindPlanMaint: "Wartungsplanung",
 	slideKindTasks: "Aufgaben", slideKindProjectsYear: "Projekte im Jahresband",
@@ -97,6 +98,8 @@ type terminalSlideFormData struct {
 	Dashboards   []grafanaDashboard // vorhandene Grafana-Dashboards (Statistik-Kacheln) als Vorschläge
 	Departments  []slideDeptOption  // Abteilungen zur Auswahl (Planungsfolien)
 	ShiftPlans   []shiftPlanChoice  // Pläne zur Auswahl (Folie Schichtplan)
+	Rules        []slideRuleView    // Anzeigezeiten der Folie (D6)
+	RuleErr      string
 }
 
 // slideDeptOption: eine Abteilung in der Auswahl einer Planungsfolie.
@@ -106,7 +109,7 @@ type slideDeptOption struct {
 }
 
 func (h *Handler) slidesAllowed(w http.ResponseWriter, r *http.Request) bool {
-	if !h.hasPerm(r, permTerminalSlides) {
+	if !h.hasPermEverywhere(r, permTerminalSlides) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return false
 	}
@@ -381,6 +384,10 @@ func (h *Handler) slideFormPage(w http.ResponseWriter, r *http.Request, s termin
 			d.Dashboards[i].URL = u
 		}
 	}
+	if !isNew {
+		d.Rules = h.slideRulesFor(r, s.DocumentID)
+		d.RuleErr = slideRuleErrText(r.URL.Query().Get("rule_err"))
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if status != http.StatusOK {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -550,6 +557,8 @@ func (h *Handler) TerminalSlideSaveWeb(w http.ResponseWriter, r *http.Request) {
 		chk := s
 		if err := validateTerminalSlide(&chk); err != nil {
 			msg = err.Error()
+		} else if !isNew && (old.Kind == slideKindDokument) != (chk.Kind == slideKindDokument) {
+			msg = "Die Art einer eigenen Folie lässt sich nicht ändern. Lege eine neue Folie an."
 		} else if chk.Kind == slideKindImage && len(chk.Image) == 0 && !hasImage {
 			msg = errSlideNeedsImage.Error()
 		} else if chk.Kind == slideKindWebsite && websiteIsOwnHost(chk.URL, r.Host) {
@@ -580,6 +589,11 @@ func (h *Handler) TerminalSlideSaveWeb(w http.ResponseWriter, r *http.Request) {
 			componentLog("terminal").Error().Err(err).Msg("folie speichern")
 			http.Error(w, "Die Folie konnte nicht gespeichert werden", http.StatusInternalServerError)
 		}
+		return
+	}
+	if isNew && s.Kind == slideKindDokument && s.DocumentID != "" {
+		// Eine eigene Folie wird gleich im Designer gestaltet.
+		http.Redirect(w, r, "/documents/"+s.DocumentID, http.StatusSeeOther)
 		return
 	}
 	if isNew {

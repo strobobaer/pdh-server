@@ -56,7 +56,8 @@
         <div class="form-group"><label class="form-label">Benutzername</label><input name="f_mysql_username" class="form-input"></div>
         <div class="form-group"><label class="form-label">Passwort</label><input type="password" name="f_mysql_password" class="form-input" autocomplete="new-password"></div>
       </div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 10px"><input type="checkbox" name="f_mysql_use_tls"> TLS-Verschlüsselung</label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 10px"><input type="checkbox" name="f_mysql_use_tls" checked> TLS-Verschlüsselung</label>
+      <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Empfohlen: Ohne TLS gehen Zugangsdaten und Daten unverschlüsselt durchs Netz. Das Zertifikat des Servers wird geprüft; ein selbst erzeugtes wird abgelehnt – dann am Server ein Zertifikat der eigenen Zertifizierungsstelle einspielen.</p>
       {{template "route-select" (dict "Kind" "mysql" "Tunnels" .Tunnels "NetClients" .NetClients)}}
     </div>
 
@@ -69,7 +70,8 @@
         <div class="form-group"><label class="form-label">Benutzername</label><input name="f_mssql_username" class="form-input"></div>
         <div class="form-group"><label class="form-label">Passwort</label><input type="password" name="f_mssql_password" class="form-input" autocomplete="new-password"></div>
       </div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 10px"><input type="checkbox" name="f_mssql_use_tls"> TLS-Verschlüsselung</label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 10px"><input type="checkbox" name="f_mssql_use_tls" checked> TLS-Verschlüsselung</label>
+      <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Empfohlen: Ohne TLS gehen Zugangsdaten und Daten unverschlüsselt durchs Netz. Hat der Server ein selbst erzeugtes Zertifikat, unten „Fingerabdruck lesen und bestätigen“.</p>
       {{template "mssql-route-fields" (dict "Tunnels" .Tunnels "NetClients" .NetClients)}}
     </div>
 

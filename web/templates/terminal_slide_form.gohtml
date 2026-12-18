@@ -39,6 +39,7 @@
           <option value="stats_downtime"{{if eq .Slide.Kind "stats_downtime"}} selected{{end}}>Statistik Stillstände</option>
           <option value="grafana"{{if eq .Slide.Kind "grafana"}} selected{{end}}>Grafana-Dashboard</option>
           <option value="website"{{if eq .Slide.Kind "website"}} selected{{end}}>Website</option>
+          {{if eq .Slide.Kind "dokument"}}<option value="dokument" selected>Eigene Folie (gestaltet)</option>{{end}}
           <option value="plan_shifts"{{if eq .Slide.Kind "plan_shifts"}} selected{{end}}>Schichtplan</option>
           <option value="plan_absences"{{if eq .Slide.Kind "plan_absences"}} selected{{end}}>Abwesenheiten</option>
           <option value="plan_duties"{{if eq .Slide.Kind "plan_duties"}} selected{{end}}>Dienste und Bereitschaft</option>
@@ -182,6 +183,40 @@
     </div>
   </form>
 </div>
+
+{{if and (not .IsNew) .Slide.DocumentID}}
+{{if eq .Slide.Kind "dokument"}}
+<div class="card" style="margin-top:14px">
+  <div class="card-title"><span><i class="ti ti-layout" aria-hidden="true"></i> Gestaltung</span></div>
+  <p class="sf-hint">Diese Folie gestaltest du im Dokumenten-Designer (16:9). Nach der Freigabe läuft sie auf den Bildschirmen.</p>
+  <a class="btn btn-primary" href="/documents/{{.Slide.DocumentID}}"><i class="ti ti-pencil" aria-hidden="true"></i> Folie gestalten</a>
+</div>
+{{end}}
+<div class="card" style="margin-top:14px">
+  <div class="card-title"><span><i class="ti ti-clock" aria-hidden="true"></i> Anzeigezeiten</span></div>
+  <p class="sf-hint">Ohne Anzeigezeit läuft die Folie immer. Mit Anzeigezeiten erscheint sie nur, solange eine davon gilt.</p>
+  {{if .RuleErr}}<div role="alert" class="sf-hint" style="color:var(--err)">{{.RuleErr}}</div>{{end}}
+  {{range .Rules}}
+  <form method="POST" action="/terminal-slides/{{$.Slide.ID}}/rules/{{.ID}}/delete" class="sf-acts" style="align-items:center;margin-bottom:6px">
+    <span>{{if .Name}}<b>{{.Name}}</b> · {{end}}{{.Text}}</span>
+    <button type="submit" class="btn btn-small btn-danger" aria-label="Anzeigezeit entfernen"><i class="ti ti-trash" aria-hidden="true"></i></button>
+  </form>
+  {{end}}
+  <form method="POST" action="/terminal-slides/{{.Slide.ID}}/rules" class="sf-form">
+    <div class="form-group"><label class="form-label" for="sr-name">Name (freiwillig)</label>
+      <input id="sr-name" name="name" class="form-input" maxlength="100"></div>
+    <div class="form-group"><span class="form-label">Wochentage (keiner gewählt: jeden Tag)</span>
+      <div class="sf-acts"><label class="sf-check"><input type="checkbox" name="wd" value="1"><span>Mo</span></label><label class="sf-check"><input type="checkbox" name="wd" value="2"><span>Di</span></label><label class="sf-check"><input type="checkbox" name="wd" value="3"><span>Mi</span></label><label class="sf-check"><input type="checkbox" name="wd" value="4"><span>Do</span></label><label class="sf-check"><input type="checkbox" name="wd" value="5"><span>Fr</span></label><label class="sf-check"><input type="checkbox" name="wd" value="6"><span>Sa</span></label><label class="sf-check"><input type="checkbox" name="wd" value="7"><span>So</span></label></div></div>
+    <div class="sf-row">
+      <div class="form-group"><label class="form-label" for="sr-from">Von (Uhr)</label><input id="sr-from" name="from" type="time" class="form-input"></div>
+      <div class="form-group"><label class="form-label" for="sr-to">Bis (Uhr)</label><input id="sr-to" name="to" type="time" class="form-input"></div>
+      <div class="form-group"><label class="form-label" for="sr-vf">Gültig ab</label><input id="sr-vf" name="valid_from" type="date" class="form-input"></div>
+      <div class="form-group"><label class="form-label" for="sr-vt">Gültig bis</label><input id="sr-vt" name="valid_to" type="date" class="form-input"></div>
+    </div>
+    <div class="sf-acts"><button type="submit" class="btn"><i class="ti ti-plus" aria-hidden="true"></i> Anzeigezeit hinzufügen</button></div>
+  </form>
+</div>
+{{end}}
 {{end}}
 
 {{define "scripts"}}

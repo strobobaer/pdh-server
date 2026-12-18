@@ -27,7 +27,7 @@ type kanbanPrintOptions struct {
 	Size      labelSize
 	Sheets    [][]labelItem // gestaltete Karten je Seite (leer = mitgelieferter Bogen)
 	Cols      int
-	DesignURL string // Link zum Designer (nur mit labels.design)
+	DesignURL string // Link zum Designer (nur mit forms.create)
 }
 
 // kanbanLabelSize: Größe der mitgelieferten Karte als eigene Etikettengröße.
@@ -206,6 +206,7 @@ func (h *Handler) KanbanPrintDirectWeb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_, _ = h.db.Exec(ctx, `UPDATE printers SET last_print_at = NOW() WHERE id::text = $1`, p.ID)
+		h.recordLabelUse(ctx, resolveLabelChoice(list, "kanban", r.FormValue("tpl"), ""), "dymo", len(items)*copies, getUser(r).ID)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "dymo": true, "printer_name": p.Config["printer_name"],
 			"service_port": parsePort(p.Config["service_port"], "41951"), "labels": labels})
 		return
@@ -222,5 +223,6 @@ func (h *Handler) KanbanPrintDirectWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = h.db.Exec(ctx, `UPDATE printers SET last_print_at = NOW() WHERE id::text = $1`, p.ID)
+	h.recordLabelUse(ctx, resolveLabelChoice(list, "kanban", r.FormValue("tpl"), ""), "zpl", len(items)*copies, getUser(r).ID)
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": fmt.Sprintf("%d Etikett(en) an „%s“ gesendet", len(items)*copies, p.Name)})
 }

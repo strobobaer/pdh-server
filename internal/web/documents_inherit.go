@@ -79,7 +79,8 @@ func (h *Handler) docInheritDetail(r *http.Request, doc *document.Document, d *d
 	d.Standalone = doc.Scope != document.ScopeCompany && doc.Scope != document.ScopeBuiltin && doc.BaseID == ""
 	if d.Company {
 		d.CanPublish = h.formsAll(r, permFormsAdmin) && !h.protoStandIn(r)
-		d.CanDerive = doc.CurrentRev > 0 && (h.hasPerm(r, permFormsCreate)) && !h.protoStandIn(r)
+		// Schichtplan und Mails haben keine Abteilungs- oder Personenfassung
+		d.CanDerive = doc.CurrentRev > 0 && (h.hasPerm(r, permFormsCreate)) && !h.protoStandIn(r) && !document.IsSpecial(document.Kind(doc.Kind))
 		if released != nil {
 			for _, t := range released.Def.Locked {
 				d.LockedTokens = append(d.LockedTokens, tr(lang, document.TokenLabel(t)))
@@ -154,6 +155,14 @@ func (h *Handler) DocumentDerive(w http.ResponseWriter, r *http.Request) {
 		h.documentDetail(w, r, base, tr(h.requestLang(r), msgDocStandIn))
 		return
 	}
+	if base.Kind == string(document.KindSlide) {
+		h.documentDetail(w, r, base, tr(h.requestLang(r), "Folien des Infobildschirms lassen sich nicht ableiten."))
+		return
+	}
+	if document.IsLabel(document.Kind(base.Kind)) {
+		h.documentDetail(w, r, base, tr(h.requestLang(r), msgLabelDesigner))
+		return
+	}
 	name := strings.TrimSpace(r.FormValue("name"))
 	scope := r.FormValue("bereich")
 	if base.Scope != document.ScopeCompany || base.CurrentRev == 0 || name == "" || len([]rune(name)) > 120 ||
@@ -197,6 +206,14 @@ func (h *Handler) DocumentPublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
 		return
 	}
+	if doc.Kind == string(document.KindSlide) {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), "Folien lassen sich nicht als Vorlage veröffentlichen."))
+		return
+	}
+	if document.IsLabel(document.Kind(doc.Kind)) {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), msgLabelDesigner))
+		return
+	}
 	if doc.Scope != document.ScopeCompany || !h.formsAll(r, permFormsAdmin) || h.protoStandIn(r) {
 		h.documentDetail(w, r, doc, tr(h.requestLang(r), "Firmenvorlagen veröffentlicht nur der Formular-Administrator."))
 		return
@@ -228,6 +245,10 @@ func (h *Handler) DocumentDefault(w http.ResponseWriter, r *http.Request) {
 	doc, err := h.docLoad(r)
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
+		return
+	}
+	if document.IsLabel(document.Kind(doc.Kind)) {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), msgLabelDesigner))
 		return
 	}
 	allowed := false
