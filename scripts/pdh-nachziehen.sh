@@ -101,7 +101,8 @@ if systemctl show -p Environment --value pdh-update-agent 2>/dev/null | grep -q 
 else
   offen "Agent läuft noch ohne eigene Datei"
   if [ "$AGENT" = 1 ]; then
-    if [ "$ROLLE" = "aktiv" ]; then
+    PARTNER="$(pdh-ha status 2>/dev/null | grep -cE '^\s+[a-z0-9-]+ \(Server\):' || true)"
+    if [ "$ROLLE" = "aktiv" ] && [ "${PARTNER:-0}" -gt 0 ]; then
       info "Dies ist der AKTIVE Server – am Testverbund zuerst den passiven nehmen. Abbruch dieses Schritts."
     else
       info "starte install-update-agent.sh (pdh wird neu gestartet) ..."
