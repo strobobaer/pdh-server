@@ -27,6 +27,8 @@ type labelJob struct {
 	Layouts  labelLayouts
 	Choices  []labelKindChoice
 	Template string // ID der ersten benutzten Vorlage (Verweis in den Designer)
+	// Used: je Art die benutzte Vorlage (für den Verwendungsvermerk beim Drucken)
+	Used map[string]*labelTemplate
 }
 
 // labelKind: Art der Vorlage, die für dieses Etikett gilt.
@@ -99,9 +101,11 @@ func buildLabelJob(kinds []string, templates map[string][]labelTemplate, q url.V
 		if explicit == "" {
 			job.Size = used[0].t.Size()
 		}
+		job.Used = map[string]*labelTemplate{}
 		for _, u := range used {
 			l := u.t.LayoutFor(job.Size)
 			job.Layouts[u.kind] = &l
+			job.Used[u.kind] = u.t
 		}
 	}
 	if len(used) == 0 && job.SizeSel == "" {

@@ -30,6 +30,11 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Folien haben keine PDF-Vorschau; sie laufen auf dem Bildschirm."), http.StatusNotFound)
 		return
 	}
+	if document.IsLabel(document.Kind(doc.Kind)) {
+		// Die Vorschau zeichnet Protokolle; Etiketten zeigt der Etiketten-Designer.
+		http.Redirect(w, r, "/labels/designer/"+doc.ID, http.StatusSeeOther)
+		return
+	}
 	num, _ := strconv.Atoi(chi.URLParam(r, "rev"))
 	rev, err := h.docStore().Revision(r.Context(), h.db, doc.ID, num)
 	if err != nil {

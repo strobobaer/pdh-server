@@ -108,6 +108,9 @@ func TestFetchImportResponse(t *testing.T) {
 		w.Write([]byte(`{"temp": 21.4}`))
 	}))
 	defer srv.Close()
+	oldPol := importOutboundPolicy
+	importOutboundPolicy = func() outboundPolicy { return outboundPolicy{AllowPrivate: true, allowLoopback: true} }
+	defer func() { importOutboundPolicy = oldPol }()
 
 	body, status, err := fetchImportResponse("rest_api", map[string]string{
 		"base_url": srv.URL, "auth_method": "bearer", "bearer_token": "xyz",

@@ -1,4 +1,6 @@
 {
+ "Die bisherigen Etikettenvorlagen sind noch nicht als Dokumente übernommen. Die Liste ist deshalb unvollständig. Die Übernahme läuft beim Start des aktiven Servers; steht diese Meldung weiter, steht der Grund im Server-Protokoll.": "Önceki etiket şablonları henüz belge olarak devralınmadı, bu yüzden liste eksik. Devralma etkin sunucu başladığında çalışır; bu mesaj kalırsa nedeni sunucu günlüğündedir.",
+ "Im Etiketten-Designer": "Etiket tasarımcısında",
  "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "Bu bir ad değil (ör. “-”, “?” veya “bilinmiyor”). Lütfen gerçek adı girin veya alanı boş bırakın.",
  "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Yinelenen kayıtları tek kayıtta birleştir – tüm bağlantılar taşınır",
  "Nicht zusammengeführt:": "Birleştirilmedi:",
@@ -5477,5 +5479,18 @@
  "O": "r",
  "К": "а",
  "Folien des Infobildschirms lassen sich nicht ableiten.": "Bilgi ekranı slaytları türetilemez.",
- "Folien lassen sich nicht als Vorlage veröffentlichen.": "Slaytlar şablon olarak yayımlanamaz."
+ "Folien lassen sich nicht als Vorlage veröffentlichen.": "Slaytlar şablon olarak yayımlanamaz.",
+  "Datenschlüssel für gespeicherte Zugangsdaten": "Kayıtlı erişim bilgileri için veri anahtarı",
+  "Ins neue Format umschreiben": "Yeni biçime dönüştür",
+  "Zurück zum alten Format": "Eski biçime dön",
+  "Anmeldung ohne TLS erlauben": "TLS olmadan oturum açmaya izin ver",
+  "Rest ins neue Format umschreiben": "Kalanını yeni biçime dönüştür",
+  "Zurück zum alten Format abschließen": "Eski biçime dönüşü tamamla",
+ "Etiketten mit den alten Vorlagen drucken (Rückfall)": "Etiketleri eski şablonlarla yazdır (yedek)",
+ "Nur einschalten, wenn Etikettenvorlagen als Dokumente Probleme machen. Der Etiketten-Designer arbeitet dann wieder mit der alten Vorlagenliste; Änderungen, die in dieser Zeit gespeichert werden, gelten nur dort.": "Yalnızca belge olarak etiket şablonları sorun çıkarırsa aç. Etiket tasarımcısı bu durumda yeniden eski şablon listesiyle çalışır; bu sürede kaydedilen değişiklikler yalnızca orada geçerlidir.",
+ "Etikett: Lagerplatz": "Etiket: depo yeri",
+ "Etikett: Anlage": "Etiket: tesis",
+ "Etikett: IT": "Etiket: BT",
+ "Etikett: Kanban-Karte": "Etiket: kanban kartı",
+ "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "Etiket şablonlarını etiket tasarımcısında düzenlersin (Yönetim, Etiket tasarımcısı)."
 }

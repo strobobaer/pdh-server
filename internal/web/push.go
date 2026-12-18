@@ -162,12 +162,17 @@ type pushSubscribeIn struct {
 // pushEndpointOK: nur https-Endpunkte (Push-Dienste der Browser), keine internen Adressen.
 func pushEndpointOK(endpoint string) bool {
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != "https" || u.Host == "" || len(endpoint) > 1000 {
+	if err != nil || u.Scheme != "https" || u.Host == "" || len(endpoint) > 1000 || u.User != nil {
 		return false
 	}
-	host := strings.ToLower(u.Hostname())
-	return host != "localhost" && !strings.HasSuffix(host, ".local") && !strings.HasPrefix(host, "127.") && !strings.HasPrefix(host, "10.") &&
-		!strings.HasPrefix(host, "192.168.") && !strings.HasPrefix(host, "169.254.") && !strings.Contains(host, ":")
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	// Push-Dienste sind öffentliche Rechner mit Namen: keine Zahlenadressen (in keiner
+	// Schreibweise), keine lokalen Namen, nichts aus dem Firmennetz (outbound_guard.go).
+	if _, numeric := parseHostIP(host); numeric || !strings.Contains(host, ".") || strings.HasSuffix(host, ".local") ||
+		strings.HasSuffix(host, ".internal") || strings.HasSuffix(host, ".lan") {
+		return false
+	}
+	return outboundHostOK(host, outboundPublic) == nil
 }
 
 // PushSubscribeWeb: POST /push/subscribe (JSON aus PushSubscription.toJSON())

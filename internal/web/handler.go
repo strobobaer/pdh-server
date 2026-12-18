@@ -65,7 +65,7 @@ type BaseData struct {
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
 	devicesAdmin  bool                   // devices.admin überall (Menü Geräteidentitäten; die Seite verlangt es ebenso)
-	labelDesign   bool                  // labels.design überall (Menü
+	labelDesign   bool                  // forms.labels überall (Menü
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
@@ -1441,6 +1441,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/nextcloud/mail", h.NextcloudMailWeb)   // Mail-Brücke: Nextcloud versendet über das PDH (mail_bridge.go)
 	r.Post("/admin/server-config/nextcloud/sync", h.NextcloudSyncWeb)   // Abgleich PDH → Nextcloud (nextcloud_sync.go)
 	r.Post("/admin/server-config/import", h.ServerConfigImportWeb)
+	r.Post("/admin/server-config/datakey", h.DataKeyWeb) // Geheimnisse: neues Format (secret_rewrite.go)
 	r.Post("/admin/server-config/takeover", h.ServerConfigTakeOverWeb)
 	r.Post("/admin/server-config/env-remove", h.ServerConfigEnvRemoveWeb)
 	r.Post("/admin/server-config/nextcloud-theming", h.ServerConfigNextcloudThemingWeb)

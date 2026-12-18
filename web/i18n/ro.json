@@ -1,4 +1,6 @@
 {
+ "Die bisherigen Etikettenvorlagen sind noch nicht als Dokumente übernommen. Die Liste ist deshalb unvollständig. Die Übernahme läuft beim Start des aktiven Servers; steht diese Meldung weiter, steht der Grund im Server-Protokoll.": "Șabloanele de etichete de până acum nu au fost încă preluate ca documente, deci lista este incompletă. Preluarea rulează la pornirea serverului activ; dacă mesajul rămâne, motivul este în jurnalul serverului.",
+ "Im Etiketten-Designer": "În designerul de etichete",
  "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "Acesta nu este un nume (de ex. „-”, „?” sau „necunoscut”). Introduceți numele corect sau lăsați câmpul gol.",
  "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Combinați intrările duble într-una singură – toate referințele sunt mutate",
  "Nicht zusammengeführt:": "Nu s-a combinat:",
@@ -5477,5 +5479,18 @@
  "O": "u",
  "К": "л",
  "Folien des Infobildschirms lassen sich nicht ableiten.": "Foliile ecranului informativ nu pot fi derivate.",
- "Folien lassen sich nicht als Vorlage veröffentlichen.": "Foliile nu pot fi publicate ca șablon."
+ "Folien lassen sich nicht als Vorlage veröffentlichen.": "Foliile nu pot fi publicate ca șablon.",
+  "Datenschlüssel für gespeicherte Zugangsdaten": "Cheie de date pentru datele de acces stocate",
+  "Ins neue Format umschreiben": "Convertește în formatul nou",
+  "Zurück zum alten Format": "Înapoi la formatul vechi",
+  "Anmeldung ohne TLS erlauben": "Permite autentificarea fără TLS",
+  "Rest ins neue Format umschreiben": "Convertește restul în formatul nou",
+  "Zurück zum alten Format abschließen": "Finalizează revenirea la formatul vechi",
+ "Etiketten mit den alten Vorlagen drucken (Rückfall)": "Tipărește etichetele cu șabloanele vechi (rezervă)",
+ "Nur einschalten, wenn Etikettenvorlagen als Dokumente Probleme machen. Der Etiketten-Designer arbeitet dann wieder mit der alten Vorlagenliste; Änderungen, die in dieser Zeit gespeichert werden, gelten nur dort.": "Activează doar dacă șabloanele de etichete ca documente creează probleme. Designerul de etichete lucrează atunci din nou cu lista veche de șabloane; modificările salvate între timp se aplică doar acolo.",
+ "Etikett: Lagerplatz": "Etichetă: loc de depozitare",
+ "Etikett: Anlage": "Etichetă: instalație",
+ "Etikett: IT": "Etichetă: IT",
+ "Etikett: Kanban-Karte": "Etichetă: card kanban",
+ "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "Șabloanele de etichete se editează în designerul de etichete (Administrare, Designer de etichete)."
 }

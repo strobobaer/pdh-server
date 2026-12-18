@@ -104,10 +104,10 @@ type certStore interface {
 }
 
 // certSealKey verschlüsselt ein Schlüssel-PEM für die Datenbank.
-func certSealKey(key, pem []byte) (string, error) { return encryptSecret(key, string(pem)) }
+func certSealKey(key secretKey, pem []byte) (string, error) { return encryptSecret(key, string(pem)) }
 
 // certOpenKey entschlüsselt ein gespeichertes Schlüssel-PEM.
-func certOpenKey(key []byte, enc string) ([]byte, error) {
+func certOpenKey(key secretKey, enc string) ([]byte, error) {
 	s, err := decryptSecret(key, enc)
 	if err != nil {
 		return nil, err
@@ -301,7 +301,7 @@ func (h *Handler) certAccountKey(ctx context.Context, staging bool) ([]byte, err
 
 // certAccountKeyFrom: lesen, bei Bedarf einmal anlegen und danach erneut lesen, damit
 // auch zwei Server-Prozesse bei demselben Schlüssel landen.
-func certAccountKeyFrom(key []byte, read func() (string, bool, error), insert func(enc string) error) ([]byte, error) {
+func certAccountKeyFrom(key secretKey, read func() (string, bool, error), insert func(enc string) error) ([]byte, error) {
 	certAccountMu.Lock()
 	defer certAccountMu.Unlock()
 	open := func() ([]byte, bool, error) {

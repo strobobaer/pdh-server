@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -72,13 +71,8 @@ type hmiSessionView struct {
 }
 
 // hmiKey: eigener Schluessel fuer VNC-Passwoerter (wie Partner-Zugangsdaten).
-func (h *Handler) hmiKey() []byte {
-	secret := h.mailConfig().CredentialsKey
-	if secret == "" {
-		secret = h.jwtSecret
-	}
-	sum := sha256.Sum256([]byte("pdh-hmi-vnc:" + secret))
-	return sum[:]
+func (h *Handler) hmiKey() secretKey {
+	return h.purposeKey(purposeHMI, "pdh-hmi-vnc")
 }
 
 func (h *Handler) hmiRoutes(r chi.Router) {

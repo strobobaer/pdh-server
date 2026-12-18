@@ -273,7 +273,7 @@ type Filter struct {
 
 // List: Dokumente nach Nummer. State: "released" (hat freigegebene), "open" (Revision in Arbeit).
 func (s Store) List(ctx context.Context, q Q, f Filter) ([]*Document, error) {
-	where, args := []string{"true"}, []any{}
+	where, args := []string{"d.archived_at IS NULL"}, []any{}
 	add := func(cond string, v any) {
 		args = append(args, v)
 		where = append(where, strings.ReplaceAll(cond, "?", fmt.Sprintf("$%d", len(args))))

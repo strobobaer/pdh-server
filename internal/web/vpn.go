@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"html/template"
@@ -55,13 +54,8 @@ func (h *Handler) canVPNUse(r *http.Request) bool {
 	return h.hasPerm(r, "vpn.use") || h.canServerConfig(r)
 }
 
-func (h *Handler) vpnKey() []byte {
-	secret := h.mailConfig().CredentialsKey
-	if secret == "" {
-		secret = h.jwtSecret
-	}
-	sum := sha256.Sum256([]byte("pdh-vpn:" + secret))
-	return sum[:]
+func (h *Handler) vpnKey() secretKey {
+	return h.purposeKey(purposeVPN, "pdh-vpn")
 }
 
 // vpnDir: Austauschordner mit dem Dienst pdh-wireguard (Docker: Bind-Mount).

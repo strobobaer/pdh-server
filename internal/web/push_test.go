@@ -90,9 +90,9 @@ func TestSendPushHeaders(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	defer srv.Close()
-	old := pushHTTP
-	pushHTTP = srv.Client()
-	defer func() { pushHTTP = old }()
+	old, oldValid := pushHTTP, pushEndpointValid
+	pushHTTP, pushEndpointValid = srv.Client(), func(string) bool { return true }
+	defer func() { pushHTTP, pushEndpointValid = old, oldValid }()
 
 	priv, pub, _ := generateVAPIDKeys()
 	v := pushVAPID{Private: priv, Public: pub, Subject: "mailto:pdh@example.com"}
