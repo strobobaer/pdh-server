@@ -24,6 +24,8 @@ const (
 // Eigene Seiten (nav:, page:) speichern noch über ihre Knöpfe (F8).
 func settingsLeafHasForm(leaf string) bool {
 	switch {
+	case leaf == "nav:security": // Seite Security: ein Formular, Speichern im Band
+		return true
 	case strings.HasPrefix(leaf, "core:"):
 		k := strings.TrimPrefix(leaf, "core:")
 		// „vorgaben“ und „betriebssystem“ haben nur Aktionen (der Haken im Betriebssystem-Abschnitt

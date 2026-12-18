@@ -473,7 +473,7 @@ func main() {
 
 	r := chi.NewRouter()
 	// RequestID vor dem Protokoll, damit jede Zeile ihre Request-ID traegt
-	r.Use(chimw.RequestID, webHandler.RequestLogger, chimw.Recoverer, middleware.CORS)
+	r.Use(chimw.RequestID, webHandler.RequestLogger, chimw.Recoverer, webHandler.SecurityMiddleware, webHandler.CORSMiddleware)
 	// Kennungen in ungewöhnlicher Schreibweise (32 Hexziffern, Klammern, urn:uuid:) abweisen,
 	// bevor Abteilungs- und Rechteprüfung den Pfad ansehen (uuid_path.go)
 	r.Use(web.NonCanonicalUUIDPathMiddleware)
@@ -503,6 +503,11 @@ func main() {
 		defer cancel()
 		if err := db.Ping(ctx); err != nil {
 			http.Error(w, "db error", 503)
+			return
+		}
+		// Von außen und über Cloudflare nur „ok“; Version, Modus und Migrationsstand nur aus dem eigenen Netz (security.go)
+		if !webHandler.HealthDetailAllowed(r) {
+			response.JSON(w, http.StatusOK, map[string]any{"status": "ok", "service": "pdh"})
 			return
 		}
 		response.JSON(w, http.StatusOK, map[string]any{
@@ -599,7 +604,7 @@ func main() {
 	r.Mount("/", webHandler.Routes())
 
 	srv := &http.Server{Addr: addr, Handler: r,
-		ReadTimeout: 15 * time.Second, WriteTimeout: 120 * time.Second}
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 120 * time.Second, IdleTimeout: 120 * time.Second}
 	// Shutdown wartet nicht auf offene Browser-Tabs (Chat-Stream), sonst bis 30 s
 	srv.RegisterOnShutdown(webHandler.CloseStreams)
 

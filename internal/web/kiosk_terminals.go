@@ -67,8 +67,7 @@ func (h *Handler) kioskKey() []byte {
 // kioskSameOrigin: Schutz vor fremden Seiten zusätzlich zum SameSite-Cookie
 // (wie maint_lock.go): nur same-origin, none oder ohne Kopfzeile.
 func kioskSameOrigin(r *http.Request) bool {
-	sfs := r.Header.Get("Sec-Fetch-Site")
-	return sfs == "" || sfs == "same-origin" || sfs == "none"
+	return !foreignSite(r)
 }
 
 // kioskMessages: Meldungen der Verwaltungsseite. In der Adresse

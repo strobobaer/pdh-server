@@ -669,50 +669,6 @@ func (h *Handler) maintLoginPost(w http.ResponseWriter, r *http.Request, v ha.Up
 	http.Redirect(w, r, "/wartung", http.StatusSeeOther)
 }
 
-// foreignSite: Die Anfrage kommt laut Sec-Fetch-Site von einer anderen Seite (same-site
-// oder cross-site). Schutz der Wartungsaktionen zusätzlich zum SameSite-Cookie; ohne die
-// Kopfzeile (ältere Browser, einfaches HTTP, Werkzeuge) geht die Anfrage durch (R72).
-func foreignSite(r *http.Request) bool {
-	sfs := r.Header.Get("Sec-Fetch-Site")
-	return sfs != "" && sfs != "same-origin" && sfs != "none"
-}
-
-// foreignOrigin: strengere Prüfung für die endgültigen Aktionen der Datei-Spiegelung
-// (Bestätigen, Papierkorb leeren; R72). Mit Sec-Fetch-Site wie foreignSite. Ohne die
-// Kopfzeile entscheidet Origin, falls vorhanden: Sein Host muss zu Host, X-Forwarded-Host
-// oder PDH_PUBLIC_URL passen. Ist Host ein Loopback-Host (PDH hinter einem Proxy ohne
-// Host-Weitergabe), geht die Anfrage durch. Ohne beide Kopfzeilen (Werkzeuge) ebenso.
-func foreignOrigin(r *http.Request, publicURL string) bool {
-	if r.Header.Get("Sec-Fetch-Site") != "" {
-		return foreignSite(r)
-	}
-	o := r.Header.Get("Origin")
-	if o == "" {
-		o = r.Header.Get("Referer") // ohne Origin entscheidet die Herkunftsseite
-	}
-	if o == "" {
-		return false
-	}
-	u, err := url.Parse(o)
-	if err != nil || u.Host == "" {
-		return true // z. B. „null“ aus einer abgeschotteten Seite
-	}
-	if loopbackHost(r.Host) {
-		return false
-	}
-	fwd, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
-	hosts := []string{r.Host, strings.TrimSpace(fwd)}
-	if pu, err := url.Parse(strings.TrimSpace(publicURL)); err == nil && pu.Host != "" {
-		hosts = append(hosts, pu.Host)
-	}
-	for _, host := range hosts {
-		if host != "" && strings.EqualFold(u.Host, host) {
-			return false
-		}
-	}
-	return true
-}
-
 // loopbackHost: localhost, 127.0.0.0/8 oder ::1 (mit oder ohne Port).
 func loopbackHost(hostport string) bool {
 	host := hostport

@@ -113,7 +113,7 @@ func TestSettingsLeafHasForm(t *testing.T) {
 	for _, g := range settingsGroups {
 		for _, l := range g.Leaves {
 			if strings.HasPrefix(l.Key, "nav:") || strings.HasPrefix(l.Key, "page:") {
-				if settingsLeafHasForm(l.Key) {
+				if l.Key != "nav:security" && settingsLeafHasForm(l.Key) { // Security: eigenes Formular, Speichern im Band
 					t.Errorf("%s ist eine eigene Seite", l.Key)
 				}
 			}

@@ -610,6 +610,7 @@ type Handler struct {
 	apiAcc           apiAccounts        // Konten hinter Tokens der Schnittstelle (api_guard.go)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 	authNetCache     authNetsCache      // Netze für innen/außen und Karten (auth_nets.go)
+	sec              secState           // Sicherheitsschalter, Zähler, CSP-Meldungen (security.go)
 
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.
 	hasPermHook     func(*http.Request, string) bool
@@ -1638,6 +1639,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)                 // Farbton für Erledigtes (done_tint.go)
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)              // Firmenvorgabe des Lesebereichs (feed_columns.go)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks für Geräte-Seiten (direktlinks.go)
+	h.securityRoutes(r)                                                     // Seite Security, Sammelweg für CSP-Meldungen (security_page.go)
 	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
 	r.Post("/admin/gestaltung/startseite-rolle", h.DashboardRoleDefaultWeb) // Startseite je Rolle (dashboard_roles.go)
@@ -3527,7 +3529,7 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		// Anmeldeseite samt RFID-Anmeldung und Passwort vergessen/zuruecksetzen sind oeffentlich
-		if r.URL.Path == "/login" || strings.HasPrefix(r.URL.Path, "/login/") || r.URL.Path == "/lang" || (r.URL.Path == "/terminal/geraet" && r.Method == http.MethodPost) {
+		if r.URL.Path == "/login" || strings.HasPrefix(r.URL.Path, "/login/") || r.URL.Path == "/lang" || (r.URL.Path == secReportPath && r.Method == http.MethodPost) || (r.URL.Path == "/terminal/geraet" && r.Method == http.MethodPost) {
 			next.ServeHTTP(w, r)
 			return
 		}

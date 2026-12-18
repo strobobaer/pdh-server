@@ -130,6 +130,7 @@ var settingsGroups = []settingsGroupDef{
 	}},
 	{"g:server", "Server", "ti-server", []settingsLeafDef{
 		srvLeaf("server", "Server", "ti-server", nil),
+		navLeaf("security"),
 		srvLeaf("database", "Datenbank", "ti-database", nil),
 		srvLeaf("logging", "Protokoll", "ti-file-analytics", nil),
 		srvLeaf("dr", "Ausfallschutz", "ti-shield-check", nil),

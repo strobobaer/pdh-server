@@ -157,7 +157,7 @@ func (h *Handler) canEditAvatar(r *http.Request, uid string) bool {
 }
 
 func avatarBack(r *http.Request, uid string) string {
-	if b := r.FormValue("back"); strings.HasPrefix(b, "/") && !strings.HasPrefix(b, "//") {
+	if b, ok := localPath(r.FormValue("back")); ok {
 		return b
 	}
 	if uid == getUser(r).ID {

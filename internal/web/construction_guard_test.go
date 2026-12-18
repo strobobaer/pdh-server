@@ -640,8 +640,8 @@ func TestConstructionGuardReadsOwnLimits(t *testing.T) {
 				}
 			}
 			fn, ok := d.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
+			if !ok || fn.Body == nil || fn.Name.Name == "secLimitBody" {
+				continue // secLimitBody: einstellbare äußere Grenze (Vorgabe 5 MB)
 			}
 			body := string(src[fset.Position(fn.Body.Pos()).Offset:fset.Position(fn.Body.End()).Offset])
 			if strings.Contains(body, "ParseMultipartForm(") || strings.Contains(body, "MultipartReader(") || strings.Contains(body, "FormFile(") ||

@@ -4084,9 +4084,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso">
+<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">
   <h2><i class="ti ti-settings"></i> Administration</h2>
-  <div class="hb-howto" id="hb-sso-admin"><b><i class="ti ti-key"></i> Anmeldung per SSO einrichten</b>
+  <div class="hb-howto" id="hb-security"><b><i class="ti ti-shield-lock"></i> Sicherheit des Servers prüfen und einstellen</b>
+    <ol class="hb-steps">
+      <li>Öffne <b>Verwaltung › Server › Security</b> (Recht <i>Sicherheitseinstellungen verwalten</i>, gilt nur überall). Am Spiegelserver ist die Seite nur lesbar. Oben steht der <b>Zustand</b>: grün ist in Ordnung, gelb ist ein Hinweis, rot braucht dich.</li>
+      <li><b>Schutz vor Anfragen fremder Seiten:</b> Eine fremde Webseite kann im Namen angemeldeter Personen nichts mehr ändern, weil das PDH prüft, woher eine schreibende Anfrage kommt. Zugangsschlüssel, Terminals, die App, pdh-ha, der Update-Agent und Werkzeuge ohne Anmelde-Cookie sind davon nicht betroffen. Der Haken ist eine Notbremse: nur kurz ausschalten, wenn etwas wegen der Prüfung nicht mehr geht, und die Ursache beheben. Kommt das PDH über einen zweiten Namen an, trage ihn unter „Weitere Rechnernamen“ ein.</li>
+      <li><b>Content-Security-Policy und Einbetten:</b> Vorgabe ist „Nur melden“. Fremde Seiten dürfen das PDH nicht einbetten; erlaubt sind das PDH selbst, die öffentliche Adresse, Nextcloud und die Herkünfte, die du einträgst. Die übrigen Grundregeln werden erst im Modus „Durchsetzen“ gesperrt; bis dahin zählt die Tabelle unten die Verstöße der letzten 7 Tage. Schalte erst auf „Durchsetzen“, wenn dort nichts Wichtiges steht.</li>
+      <li><b>CORS:</b> Nur die App-Schnittstelle ist für fremde Webseiten offen. Soll ein eigenes Werkzeug im Browser die Schnittstellen aufrufen, trage seine Herkunft (<code>https://rechner</code>) ein. Anmeldedaten gehen dabei nie mit.</li>
+      <li><b>Größengrenze und /health:</b> JSON- und Formularanfragen sind auf 5 MB begrenzt (0 = unbegrenzt); Dateien und Fotos haben eigene Grenzen. Die Adresse /health meldet von außen nur „ok“, Version und Stand der Migrationen nur im eigenen Netz.</li>
+      <li><b>Leitstand und Gäste:</b> Die drei Schalter werden hier gespeichert und von der Leitstand-Prüfung ausgewertet. Vorgabe ist überall „aus“.</li>
+      <li>Klicke im Menüband auf <b>Speichern</b> (klassischer Rahmen: unten auf der Seite).</li>
+    </ol>
+  </div>  <div class="hb-howto" id="hb-sso-admin"><b><i class="ti ti-key"></i> Anmeldung per SSO einrichten</b>
     <ol class="hb-steps">
       <li>Öffne <b>Verwaltung › Anmeldung per SSO</b> (Recht <i>Anmeldung per SSO einrichten</i>, gilt nur überall). Am Spiegelserver ist die Seite nur lesbar.</li>
       <li><b>Microsoft (Entra ID):</b> Tenant, Client-ID und Secret kommen aus den Server-Einstellungen (Microsoft 365). Trage die angezeigten <b>Rückkehradressen</b> in der Entra-App unter „Authentication“ ein (Typ „Web“) und klicke <b>Prüfen</b>. Das PDH ermittelt dabei die Tenant-Kennung. Wechselt sie später, fragt es nach, weil dann alle Verbindungen verfallen.</li>
