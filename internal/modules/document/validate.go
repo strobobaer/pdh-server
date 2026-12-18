@@ -144,6 +144,7 @@ func Validate(k Kind, d Definition) []Problem {
 			add("doc_header.fields", "Unbekanntes Kopffeld „%s“.", f)
 		}
 	}
+	validateSpecial(k, info, d, add)
 	if k == KindSlide {
 		slideLiveChecks(d, add)
 	}
@@ -165,6 +166,9 @@ func Validate(k Kind, d Definition) []Problem {
 			add(p, "Ränder oder Höhen von Kopf und Fuß sind unzulässig.")
 		}
 		n += len(m.Header) + len(m.Footer)
+		if IsSpecial(k) && len(m.Header)+len(m.Footer) > 0 {
+			add(p, "Kopf und Fuß dieses Dokuments steuern die Angaben im Dokument selbst; Master-Elemente gibt es hier nicht.")
+		}
 		checkElements(info, d.Format, m.Margin, m.Header, p+".header", add)
 		checkElements(info, d.Format, m.Margin, m.Footer, p+".footer", add)
 	}
@@ -231,6 +235,9 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 	}
 	for i, e := range els {
 		p := fmt.Sprintf("%s[%d]", path, i)
+		if e.Type == ElPlanGrid && info.Class == ClassShift {
+			continue // Größe und Lage bestimmt der Zeichner
+		}
 		if e.Live != nil && e.Type != protocol.ElLive {
 			add(p+".live", "Nur ein Live-Objekt trägt Einstellungen einer Live-Art.")
 		}
@@ -294,17 +301,24 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 func AllowedElements() []string { return append([]string(nil), allowedElements...) }
 
 // ElementsFor: die Elementarten einer Dokumentart für den Editor. „live“ erscheint nie: Live-Objekte
-// entstehen nur mit der Folienart des Infobildschirms.
+// entstehen nur mit der Folienart des Infobildschirms. Für den Schichtplan kommt das Planraster dazu.
 func ElementsFor(k Kind) []string {
 	info, ok := Info(k)
-	if !ok || len(info.Elements) == 0 {
-		return AllowedElements()
-	}
 	var out []string
-	for _, t := range info.Elements {
-		if t != protocol.ElLive {
-			out = append(out, t)
+	if !ok || len(info.Elements) == 0 {
+		out = AllowedElements()
+	} else {
+		for _, t := range info.Elements {
+			if t != protocol.ElLive {
+				out = append(out, t)
+			}
 		}
+	}
+	if ok && info.Class == ClassShift {
+		out = append(out, ElPlanGrid)
 	}
 	return out
 }
+
+// AllowedElementsFor: wie ElementsFor (Name aus D7).
+func AllowedElementsFor(k Kind) []string { return ElementsFor(k) }

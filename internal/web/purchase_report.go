@@ -22,6 +22,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
+	"pdh/internal/modules/document"
 	"pdh/pkg/config"
 )
 
@@ -576,7 +577,7 @@ func (h *Handler) sendMailMessage(to []string, replyTo string, companyName bool,
 		return errors.New("SMTP ist nicht konfiguriert (PDH_SMTP_HOST / PDH_SMTP_FROM)")
 	}
 	from := c.From
-	if companyName {
+	if companyName && h.mailSpecFor(context.Background(), document.KindMailGeneral).Sender {
 		from = mailFromHeader(c.From, h.company(context.Background()).Name)
 	}
 	var msg bytes.Buffer

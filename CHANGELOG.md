@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.272] – 2026-12-18
+
+### Neu
+- Dokumente: Das Schichtplan-PDF ist jetzt ein Dokument. Format (A4 oder A3), Überschrift, Kopf, Fuß und Legende legst du unter Formulare fest; das Planraster zeichnet das PDH wie bisher.
+- Dokumente: Neue Dokumentart „Mail“. Betreff und Text der Protokoll-Mail sowie Fußzeile und Absendername aller Mails kommen aus je einem Dokument; ohne Änderung bleibt jede Mail für die Empfänger unverändert.
+- Dokumente: Im Editor der Protokolle fügt „Firmenkopf als Master“ den Briefkopf der Firma (Logo, Anschrift, Pflichtangaben) hinzu.
+- Formulare › Einstellungen: zweiter Rückfall – Schichtplan-PDF und Mails nehmen wieder die fest eingebauten Texte.
+- Schichtplan-PDF: Im Planer-Dialog gilt „Wie im Dokument“ (Vorgabe) das Format des Dokuments; A4 oder A3 überschreibt es für diesen Abzug.
+- Dokumente: Schichtplan und Mails gibt es nur als Firmendokument; für eine Abteilung lehnt das PDH sie ab.
+
 ## [0.82.271] – 2026-12-18
 
 ### Neu

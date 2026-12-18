@@ -140,6 +140,9 @@ func (s Store) Create(ctx context.Context, tx pgx.Tx, d *Document, def Definitio
 	if _, ok := Info(Kind(d.Kind)); !ok {
 		return fmt.Errorf("unbekannte Dokumentart %q", d.Kind)
 	}
+	if IsSpecial(Kind(d.Kind)) && d.Scope != ScopeCompany {
+		return ErrCompanyOnly // Schichtplan und Mails: keine Abteilungs- oder Personenfassung
+	}
 	raw, err := marshalDef(def)
 	if err != nil {
 		return err

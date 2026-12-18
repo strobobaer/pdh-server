@@ -56,6 +56,10 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Das Dokument hat noch offene Punkte: ")+probs[0].Path+": "+probs[0].Text, http.StatusUnprocessableEntity)
 		return
 	}
+	if document.IsSpecial(document.Kind(doc.Kind)) {
+		h.docSpecialPreview(w, r, doc, def, info)
+		return
+	}
 	tpl, err := def.ProtocolTemplate("doc-"+doc.Number, info.Protocol, doc.Name)
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusUnprocessableEntity)

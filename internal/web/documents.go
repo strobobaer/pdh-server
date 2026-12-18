@@ -95,6 +95,7 @@ type docSettingsData struct {
 	Pattern, Example, Msg, Err string
 	Fallback, FallbackLabels   bool
 	FallbackSlides             bool
+	FallbackSpecial            bool
 	CanSlides                  bool
 }
 
@@ -149,6 +150,8 @@ func (h *Handler) docMsg(r *http.Request, err error) string {
 		return "Abgeleitet wird nur von einer freigegebenen Firmenvorlage."
 	case errors.Is(err, document.ErrBadScope):
 		return "Eine Ableitung gilt für eine Abteilung oder eine Person."
+	case errors.Is(err, document.ErrCompanyOnly):
+		return "Schichtplan-PDF und Mailtexte gibt es nur für die ganze Firma, nicht für eine Abteilung."
 	case errors.Is(err, document.ErrBadException):
 		return "Der Ausnahmeantrag ist nicht zulässig: Teile, Begründung und Dauer (1 bis 365 Tage) prüfen."
 	case errors.Is(err, document.ErrExceptionOpen):
@@ -243,6 +246,11 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Bitte Name, Art und Geltungsbereich angeben."), http.StatusBadRequest)
 		return
 	}
+	if scope == document.ScopeDepartment && document.IsSpecial(kind) {
+		// Schichtplan-PDF und Mailtexte gelten für die ganze Firma; es gibt keine Abteilungsfassung.
+		http.Error(w, tr(h.requestLang(r), "Schichtplan-PDF und Mailtexte gibt es nur für die ganze Firma, nicht für eine Abteilung."), http.StatusBadRequest)
+		return
+	}
 	doc := &document.Document{Kind: string(kind), Name: name, Scope: scope, OwnerID: getUser(r).ID, Binding: info.ArchiveRequired && scope == document.ScopeCompany}
 	if scope == document.ScopeDepartment {
 		if !isUUIDString(dept) || !h.hasPermIn(r, permFormsCreate, []string{dept}) {
@@ -255,6 +263,9 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	def := document.Definition{Format: document.A4Portrait, Pages: []document.Page{{}}}
+	if sd, ok := document.DefaultDefinition(kind); ok {
+		def = sd // Schichtplan und Mail starten mit der mitgelieferten Fassung
+	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
@@ -653,6 +664,14 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallback, fb); err != nil {
 			d.Err = h.docMsg(r, err)
 		}
+		fsp := "0"
+		if r.FormValue("rueckfall_spezial") == "1" {
+			fsp = "1"
+		}
+		if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallbackSpecial, fsp); err != nil {
+			d.Err = h.docMsg(r, err)
+		}
 		if h.formsAll(r, permFormsSlides) {
 			fs := "0"
 			if r.FormValue("rueckfall_folien") == "1" {
@@ -675,6 +694,7 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
+	d.FallbackSpecial = h.appSetting(r.Context(), settingFormsFallbackSpecial, "0") == "1"
 	d.CanSlides = h.formsAll(r, permFormsSlides)
 	d.FallbackSlides = h.appSetting(r.Context(), settingFormsFallbackSlides, "0") == "1"
 	d.FallbackLabels = h.appSetting(r.Context(), settingLabelsFallback, "0") == "1"
@@ -691,6 +711,9 @@ func (h *Handler) StartDocuments(ctx context.Context) {
 		componentLog("formulare").Error().Err(err).Msg("mitgelieferte dokumente anlegen")
 	} else if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("iso-entwurf anlegen")
+	}
+	if err := document.EnsureSpecialDocuments(ctx, h.docStore(), time.Now()); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("schichtplan- und mail-dokumente anlegen")
 	}
 	if err := h.EnsureSlideDocuments(ctx); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("folien-dokumente anlegen")

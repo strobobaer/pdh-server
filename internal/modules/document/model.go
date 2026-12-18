@@ -59,6 +59,7 @@ type KindInfo struct {
 	ArchiveRequired bool
 	Protocol        protocol.Kind
 	Catalog         Catalog
+	Class           string // ClassProtocol, ClassShift oder ClassMail; leer bei Folien und Etiketten
 	// Elements: erlaubte Objekttypen; leer = die Vorgabe der Protokolle (allowedElements).
 	Elements []string
 	// Size: freie Seitengröße in Millimetern (Etiketten); nil = nur die Formate aus Formats.
@@ -73,16 +74,23 @@ var LabelSize = &SizeLimits{MinW: 20, MaxW: 210, MinH: 10, MaxH: 297}
 
 var kinds = map[Kind]KindInfo{
 	KindProtocolMaintenance: {Label: "Wartungsprotokoll", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
-		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindMaintenance, Catalog: maintenanceCatalog()},
+		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindMaintenance, Catalog: maintenanceCatalog(), Class: ClassProtocol},
 	KindProtocolTime: {Label: "Zeitprotokoll", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
-		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindTime, Catalog: timeCatalog()},
+		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindTime, Catalog: timeCatalog(), Class: ClassProtocol},
+	KindScheduleShift: {Label: "Schichtplan", Formats: []Format{FormatA4Landscape, FormatA3Landscape}, Outputs: []string{"pdf"},
+		ReleaseRequired: true, Catalog: catalogOf(nil, map[string][]string{}), Class: ClassShift},
+	KindMailProtocol: {Label: "Mail: Protokoll-Versand", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
+		ReleaseRequired: true, Catalog: mailCatalog(KindMailProtocol), Class: ClassMail},
+	KindMailGeneral: {Label: "Mail: Absender und Fußzeile", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
+		ReleaseRequired: true, Catalog: mailCatalog(KindMailGeneral), Class: ClassMail},
 	KindSlide: {Label: "Folie", Formats: []Format{SlideFormat169, SlideFormat43}, Outputs: []string{"screen"},
 		Catalog: slideCatalog(), Elements: slideElements},
 }
 
-// kindOrder: feste Reihenfolge der Protokollarten (Nummern FB-0001 Wartung, FB-0002 Zeit). Folien stehen nicht
-// darin: sie haben keine mitgelieferte Protokollvorlage und werden vom Infobildschirm angelegt.
-var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime}
+// kindOrder: feste Reihenfolge (Nummern FB-0001 Wartung, FB-0002 Zeit; die Arten ab D7 bekommen ihre Nummer beim
+// Anlegen). Folien und Etiketten stehen nicht darin: sie haben keine mitgelieferte Protokollvorlage und werden vom
+// Infobildschirm bzw. vom Etiketten-Designer angelegt.
+var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime, KindScheduleShift, KindMailProtocol, KindMailGeneral}
 
 // LabelKinds: die Etikettenarten in der Reihenfolge der Liste im Etiketten-Designer.
 var LabelKinds = []Kind{KindLabelPart, KindLabelAsset, KindLabelIT, KindLabelKanban}
@@ -161,6 +169,8 @@ type Definition struct {
 	Masters []Master   `json:"masters"`
 	Pages   []Page     `json:"pages"`
 	Locked  []string   `json:"locked,omitempty"`
+	Plan    *PlanSpec  `json:"plan,omitempty"` // nur Schichtplan (Sonderobjekt „Planraster“)
+	Mail    *MailSpec  `json:"mail,omitempty"` // nur Mail-Vorlagen
 }
 
 const standardMaster = "standard"

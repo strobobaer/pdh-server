@@ -209,6 +209,10 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.docEditEffective(r.Context(), doc, rev)
+	if kinfo, kok := document.Info(document.Kind(doc.Kind)); kok && document.IsSpecial(document.Kind(doc.Kind)) && rev.State == document.StateDraft {
+		h.docSpecialEdit(w, r, doc, rev, kinfo)
+		return
+	}
 	if rev.State != document.StateDraft || len(rev.Def.Masters) == 0 || len(rev.Def.Pages) == 0 {
 		http.Redirect(w, r, "/documents/"+doc.ID, http.StatusSeeOther)
 		return
@@ -424,7 +428,7 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 			return bad("Zahlenfelder bitte mit Ziffern füllen.")
 		}
 	}
-	if act := r.PostFormValue("aktion"); lk.Derived && ((lk.Pages && (act == "seite_neu" || act == "seite_weg")) || (lk.Masters && (act == "master_neu" || act == "master_weg"))) {
+	if act := r.PostFormValue("aktion"); lk.Derived && ((lk.Pages && (act == "seite_neu" || act == "seite_weg")) || (lk.Masters && (act == "master_neu" || act == "master_weg" || act == "master_firmenkopf"))) {
 		return bad("Dieser Teil ist von der Firmenvorlage gesperrt.")
 	}
 	// Aktionen für Seitenarten und Master
@@ -455,6 +459,13 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 		src.Footer = append([]protocol.Element(nil), src.Footer...)
 		def.Masters = append(def.Masters, src)
 		def.Pages[seite].Master = src.Key
+	case "master_firmenkopf":
+		// Briefkopf der Firma (Logo, Anschrift, Pflichtangaben aus den Firmenstammdaten) als weiterer Master
+		fk := document.FirmenkopfMaster()
+		if !hasMaster(&def, fk.Key) {
+			def.Masters = append(def.Masters, fk)
+		}
+		def.Pages[seite].Master = fk.Key
 	case "master_weg":
 		if len(def.Masters) < 2 {
 			return bad("Der letzte Master bleibt.")
