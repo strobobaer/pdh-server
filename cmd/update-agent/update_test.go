@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -405,6 +406,58 @@ func TestFinishBridgesBuildOfOldScript(t *testing.T) {
 	log, out, code = e2.run(t, "0", "--finish")
 	if code == 0 || !strings.Contains(out, "gebaut wurde") || strings.Contains(log, "systemctl") {
 		t.Fatalf("fremder Bau nicht abgelehnt: code %d, %s\n%s", code, out, log)
+	}
+}
+
+// Der Agent gibt den Commit des vorherigen --no-restart-Laufs mit; --finish schließt nur genau diesen Stand ab.
+func TestFinishChecksExpectedCommit(t *testing.T) {
+	e := newFinishEnv(t)
+	e.ready(t)
+	e.env = `PDH_FINISH_COMMIT=` + "0000000000000000000000000000000000000000" + ` `
+	log, out, code := e.run(t, "0", "--finish")
+	if code == 0 || !strings.Contains(out, "erwartet wurde") || strings.Contains(log, "systemctl") {
+		t.Fatalf("falscher Commit nicht abgelehnt: code %d, %s\n%s", code, out, log)
+	}
+	e.env = `PDH_FINISH_COMMIT=` + e.head(t)[:12] + ` `
+	if log, out, code = e.run(t, "0", "--finish"); code != 0 {
+		t.Fatalf("passender (gekürzter) Commit abgelehnt: code %d, %s\n%s", code, out, log)
+	}
+	e.env = `PDH_FINISH_COMMIT=nicht-hex `
+	if _, out, code = e.run(t, "0", "--finish"); code == 0 || !strings.Contains(out, "erwartet wurde") {
+		t.Fatalf("ungültiger Commit nicht abgelehnt: code %d, %s", code, out)
+	}
+}
+
+func TestBuiltCommitRoundTrip(t *testing.T) {
+	t.Setenv("PDH_DR_STATE_DIR", t.TempDir())
+	if readBuiltCommit() != "" {
+		t.Fatal("ohne Datei kein Commit")
+	}
+	writeBuiltCommit("nicht hex")
+	if readBuiltCommit() != "" {
+		t.Fatal("ungültiger Commit gespeichert")
+	}
+	writeBuiltCommit("abc1234def")
+	if got := readBuiltCommit(); got != "abc1234def" {
+		t.Fatalf("gelesen: %q", got)
+	}
+}
+
+// Vor jeder Änderung prüft das Update, dass der Besitzer bin/ schreiben kann (ältere Skripte legten es als root an);
+// sonst "Nichts geaendert" und Abbruch vor fetch/merge.
+func TestUpdateRefusesUnwritableBinBeforeAnyChange(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("Schreibrechte lassen sich hier nicht über chmod nachstellen")
+	}
+	e := newFinishEnv(t)
+	bin := filepath.Join(e.dir, "repo", "bin")
+	if err := os.Chmod(bin, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(bin, 0o755)
+	log, out, code := e.run(t, "0", "--finish")
+	if code == 0 || !strings.Contains(out, "Nichts geaendert") || strings.Contains(log, "systemctl") {
+		t.Fatalf("code %d, %s\n%s", code, out, log)
 	}
 }
 

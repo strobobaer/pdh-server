@@ -49,7 +49,7 @@ var envGroups = []envGroup{
 		{Key: "PDH_DATABASE_PORT", Label: "Port", Type: "number", Default: "5432", Restart: true},
 		{Key: "PDH_DATABASE_NAME", Label: "Datenbank", Type: "text", Restart: true},
 		{Key: "PDH_DATABASE_USER", Label: "Benutzer", Type: "text", Restart: true},
-		{Key: "PDH_DATABASE_PASSWORD", Label: "Passwort", Type: "text", Secret: true, Restart: true},
+		{Key: "PDH_DATABASE_PASSWORD", Label: "Passwort", Help: "Nach einer Änderung im PDH-Ordner einmal sudo ./install-update-agent.sh ausführen: Der Update-Agent hat eine eigene Kopie der Zugangsdaten (/etc/pdh/update-agent.env).", Type: "text", Secret: true, Restart: true},
 		{Key: "PDH_DATABASE_SSLMODE", Label: "Verschlüsselung (SSL)", Type: "select", Options: []string{"disable", "prefer", "require", "verify-ca", "verify-full"}, Default: "disable", Restart: true},
 	}},
 	{"security", "Sicherheit", "ti-shield-lock", "Schlüssel für Anmeldung und gespeicherte Passwörter.", []envField{
@@ -118,8 +118,8 @@ var envGroups = []envGroup{
 		{Key: "PDH_LOG_DIR", Label: "Protokollordner", Help: "Tagesdateien pdh-JJJJ-MM-TT.jsonl.", Type: "text", Default: "logs"},
 	}},
 	{"system", "Updates & Sicherung", "ti-refresh", "Update-Agent und Sicherungsordner.", []envField{
-		{Key: "PDH_UPDATE_AGENT_URL", Label: "Update-Agent-Adresse", Help: "Setzt install-update-agent.sh – Agent und PDH lesen sie aus derselben Datei.", Type: "url", Fixed: true},
-		{Key: "PDH_UPDATE_AGENT_TOKEN", Label: "Update-Agent-Token", Help: "Setzt install-update-agent.sh. Bei „401 Unauthorized“: sudo bash scripts/repair-update-agent-token.sh", Type: "text", Secret: true, Fixed: true},
+		{Key: "PDH_UPDATE_AGENT_URL", Label: "Update-Agent-Adresse", Help: "Setzt install-update-agent.sh. Das PDH liest sie aus seiner .env.", Type: "url", Fixed: true},
+		{Key: "PDH_UPDATE_AGENT_TOKEN", Label: "Update-Agent-Token", Help: "Setzt install-update-agent.sh. Das PDH liest das Token aus seiner .env, der Update-Agent aus /etc/pdh/update-agent.env – beide müssen übereinstimmen. Bei „401 Unauthorized“: sudo bash scripts/repair-update-agent-token.sh", Type: "text", Secret: true, Fixed: true},
 		{Key: "PDH_BACKUP_DIR", Label: "Sicherungsordner", Type: "text", Default: "backups"},
 	}},
 }

@@ -35,6 +35,36 @@ if (( repo_uid != 0 )) && ! command -v setpriv >/dev/null 2>&1; then
     exit 1
 fi
 
+# git als Besitzer des Ordners lesen, nie als root: Die Konfiguration des Repositorys (core.fsmonitor, Hooks, ersetzte Objekte)
+# gehoert dem Dienstbenutzer und darf nicht als root laufen.
+git_owner() {
+    if (( repo_uid != 0 )); then
+        local owner_home
+        owner_home="$(getent passwd "$repo_uid" 2>/dev/null | cut -d: -f6 || true)"
+        [[ -d "$owner_home" ]] || owner_home="$repo_dir"
+        setpriv --reuid "$repo_uid" --regid "$repo_gid" --clear-groups -- \
+            env HOME="$owner_home" XDG_CONFIG_HOME="$owner_home/.config" GIT_NO_REPLACE_OBJECTS=1 \
+            git -c safe.directory="$repo_dir" -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null "$@"
+    else
+        GIT_NO_REPLACE_OBJECTS=1 git -c safe.directory="$repo_dir" -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null "$@"
+    fi
+}
+
+# Vor jeder Aenderung: Der Besitzer muss den Ordner, bin/ und die .env selbst schreiben koennen (aeltere Skripte haben bin/
+# als root angelegt). Sonst "nichts geaendert" und Abbruch - nicht erst nach dem Schreiben der ersten Dateien.
+preflight_fail=""
+if ! as_checkout_owner test -w "$repo_dir"; then
+    preflight_fail="$repo_dir"
+elif [[ -e "$repo_dir/bin" || -L "$repo_dir/bin" ]] && { [[ -L "$repo_dir/bin" ]] || ! as_checkout_owner test -d "$repo_dir/bin" || ! as_checkout_owner test -w "$repo_dir/bin"; }; then
+    preflight_fail="$repo_dir/bin"
+elif ! as_checkout_owner test -w "$env_file"; then
+    preflight_fail="$env_file"
+fi
+if [[ -n "$preflight_fail" ]]; then
+    echo "Nichts geaendert: $preflight_fail ist fuer den Besitzer des PDH-Ordners nicht beschreibbar (aeltere Skripte haben es als root angelegt). Einmalig: sudo chown -R $repo_uid:$repo_gid \"$repo_dir/bin\" \"$env_file\" - danach dieses Skript wiederholen." >&2
+    exit 1
+fi
+
 missing_packages=()
 command -v git >/dev/null 2>&1 || missing_packages+=(git)
 command -v go >/dev/null 2>&1 || missing_packages+=(golang-go)
@@ -50,6 +80,16 @@ if (( ${#missing_packages[@]} > 0 )); then
 fi
 
 # Wert eines Schluessels aus einer Datei (der letzte Eintrag gilt), mit "export " und Anfuehrungszeichen bereinigt.
+# Eine Zeile unveraendert (nur ein fuehrendes "export " entfernt, Anfuehrungszeichen bleiben - systemd liest sie selbst).
+env_line() {
+    local file="$1" key="$2" line
+    line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}=" "$file" 2>/dev/null | tail -n 1 || true)"
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line#export}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    printf '%s' "$line"
+}
+
 env_value() {
     local file="$1" key="$2" line
     line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}=" "$file" 2>/dev/null | tail -n 1 || true)"
@@ -88,7 +128,7 @@ if [[ -L /etc/pdh || -L "$agent_env" ]]; then
     echo "/etc/pdh bzw. $agent_env ist ein symbolischer Link - Abbruch." >&2
     exit 1
 fi
-install -d -m 0755 -o root -g root /etc/pdh
+[[ -d /etc/pdh ]] || install -d -m 0755 -o root -g root /etc/pdh
 umask 077
 new_env="$(mktemp /etc/pdh/.update-agent.env.XXXXXX)"
 trap 'rm -f "${new_env:-}"; rm -rf "${build_tmp:-}"' EXIT
@@ -101,7 +141,7 @@ trap 'rm -f "${new_env:-}"; rm -rf "${build_tmp:-}"' EXIT
         # bleibt ein bisher in der Agent-Datei stehender Wert erhalten.
         value="$(env_value "$env_file" "$key")"
         if [[ -n "$value" ]]; then
-            printf '%s=%s\n' "$key" "$value"
+            printf '%s\n' "$(env_line "$env_file" "$key")"
         elif [[ -f "$agent_env" ]] && grep -qE "^${key}=" "$agent_env"; then
             grep -E "^${key}=" "$agent_env" | tail -n 1
         fi
@@ -126,11 +166,11 @@ fi
 
 # root baut nie im Arbeitsordner des Dienstbenutzers: Der Quelltext des aktuellen Stands kommt per "git archive" in einen
 # Ordner, der nur root gehoert; gebaut wird dort. bin/pdh und bin/update-agent schreibt der Besitzer selbst.
-build_commit="$(git -c safe.directory="$repo_dir" -C "$repo_dir" rev-parse HEAD)"
+build_commit="$(git_owner rev-parse HEAD)"
 install -d -m 0750 /var/cache/pdh-updater /var/cache/pdh-updater/go
 build_tmp="$(mktemp -d /tmp/pdh-agent-bau.XXXXXX)"
 mkdir "$build_tmp/src" "$build_tmp/out"
-git -c safe.directory="$repo_dir" -c core.attributesFile=/dev/null -C "$repo_dir" archive --format=tar "$build_commit" | tar -x --no-same-owner --no-same-permissions -C "$build_tmp/src"
+git_owner archive --format=tar "$build_commit" | tar -x --no-same-owner --no-same-permissions -C "$build_tmp/src"
 (cd "$build_tmp/src" && go build -buildvcs=false -trimpath -ldflags="-s -w -X main.buildCommit=$build_commit" -o "$build_tmp/out/pdh" ./cmd/server)
 (cd "$build_tmp/src" && go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$build_tmp/out/update-agent" ./cmd/update-agent)
 as_checkout_owner mkdir -p "$repo_dir/bin"

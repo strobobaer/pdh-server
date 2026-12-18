@@ -195,7 +195,7 @@ func (a *updateAgent) pdhEnv(key string) string {
 func (a *updateAgent) jobDBEnv() (map[string]string, error) {
 	name := a.pdhEnv("PDH_DATABASE_NAME")
 	if name == "" {
-		return nil, errors.New("PDH_DATABASE_NAME fehlt in .env")
+		return nil, errors.New("PDH_DATABASE_NAME fehlt in /etc/pdh/update-agent.env (bzw. der .env des PDH) – im PDH-Ordner sudo ./install-update-agent.sh ausführen")
 	}
 	env := map[string]string{"PGDATABASE": name, "PGHOST": "localhost", "PGPORT": "5432"}
 	for k, pg := range map[string]string{"PDH_DATABASE_HOST": "PGHOST", "PDH_DATABASE_PORT": "PGPORT",
@@ -338,7 +338,7 @@ func pgName(base, suffix string) string {
 func (a *updateAgent) jobRestoreDB(ctx context.Context, s *singleJob) error {
 	db := a.pdhEnv("PDH_DATABASE_NAME")
 	if db == "" {
-		return errors.New("PDH_DATABASE_NAME fehlt in .env")
+		return errors.New("PDH_DATABASE_NAME fehlt in /etc/pdh/update-agent.env (bzw. der .env des PDH) – im PDH-Ordner sudo ./install-update-agent.sh ausführen")
 	}
 	env := map[string]string{
 		"PDH_UPD_DB":        db,

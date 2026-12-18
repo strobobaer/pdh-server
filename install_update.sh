@@ -65,9 +65,10 @@ fi
 git_as_checkout_owner() {
     if (( EUID == 0 && repo_uid != 0 )); then
         setpriv --reuid "$repo_uid" --regid "$repo_gid" --clear-groups -- \
-            env HOME="$owner_home" XDG_CONFIG_HOME="$owner_home/.config" git -C "$repo_dir" "$@"
+            env HOME="$owner_home" XDG_CONFIG_HOME="$owner_home/.config" GIT_NO_REPLACE_OBJECTS=1 \
+            git -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"
     else
-        git -C "$repo_dir" "$@"
+        GIT_NO_REPLACE_OBJECTS=1 git -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"
     fi
 }
 
@@ -159,6 +160,27 @@ if [[ -n "$(git_as_checkout_owner diff --name-only)" || -n "$(git_as_checkout_ow
     exit 1
 fi
 
+# Vor jeder Aenderung (fetch/merge): Der Checkout-Besitzer muss bin/ und .env selbst schreiben koennen. Aeltere Skripte haben
+# bin/ als root angelegt; scheitert das Schreiben erst nach dem Zusammenfuehren, bliebe ein halb eingespielter Stand.
+# Auch der Ordner selbst muss dem Besitzer gehoeren/beschreibbar sein (bin/ anlegen). Systemd-Betrieb, auch ohne root.
+if [[ "$mode" == "systemd" ]]; then
+    preflight_fail=""
+    if [[ -e "$repo_dir/bin" || -L "$repo_dir/bin" ]]; then
+        if [[ -L "$repo_dir/bin" ]] || ! as_checkout_owner test -d "$repo_dir/bin" || ! as_checkout_owner test -w "$repo_dir/bin"; then
+            preflight_fail="$repo_dir/bin"
+        fi
+    elif ! as_checkout_owner test -w "$repo_dir"; then
+        preflight_fail="$repo_dir (bin/ kann nicht angelegt werden)"
+    fi
+    if [[ -z "$preflight_fail" && -f "$repo_dir/.env" ]] && { [[ -L "$repo_dir/.env" ]] || ! as_checkout_owner test -w "$repo_dir/.env"; }; then
+        preflight_fail="$repo_dir/.env"
+    fi
+    if [[ -n "$preflight_fail" ]]; then
+        echo "Nichts geaendert: $preflight_fail ist fuer den Besitzer des PDH-Ordners nicht beschreibbar (aeltere Skripte haben es als root angelegt). Einmalig auf dem Server: sudo chown -R $repo_uid:$repo_gid \"$repo_dir/bin\" \"$repo_dir/.env\" - danach das Update wiederholen." >&2
+        exit 1
+    fi
+fi
+
 if [[ -n "$want_rollback" ]]; then
     # Zurueckdrehen: der Stand muss lokal vorhanden sein, sonst Abbruch vor jeder Aenderung.
     if ! target="$(git_as_checkout_owner rev-parse --verify --quiet "$want_rollback^{commit}")"         || ! git_as_checkout_owner cat-file -e "$target^{commit}"; then
@@ -170,6 +192,16 @@ if [[ -n "$want_rollback" ]]; then
 elif (( finish )); then
     # Einsetzen der vorher gebauten Dateien: Quelltext bleibt, wie er ist.
     target="$(git_as_checkout_owner rev-parse HEAD)"
+    # Der Agent gibt den Commit des vorherigen --no-restart-Laufs mit (PDH_FINISH_COMMIT): abgeschlossen wird nur genau dieser
+    # Stand. Ein aelterer Agent (erstes Update nach dem Wechsel) kennt die Variable nicht - dann gilt nur die Pruefung unten.
+    if [[ -n "${PDH_FINISH_COMMIT:-}" ]]; then
+        if [[ ! "$PDH_FINISH_COMMIT" =~ ^[0-9a-f]{7,40}$ ]] \
+            || ! expect_full="$(git_as_checkout_owner rev-parse --verify --quiet "$PDH_FINISH_COMMIT^{commit}")" \
+            || [[ "$expect_full" != "$target" ]]; then
+            echo "Abschluss nicht moeglich: der Quelltext steht auf $target, erwartet wurde der vorab gebaute Stand ${PDH_FINISH_COMMIT}." >&2
+            exit 1
+        fi
+    fi
 else
     git_as_checkout_owner fetch --prune origin "$branch"
     current="$(git_as_checkout_owner rev-parse HEAD)"

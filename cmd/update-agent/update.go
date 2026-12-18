@@ -106,6 +106,30 @@ func (r updateRequest) isEmpty() bool {
 	return r.Commit == "" && r.Rollback == "" && !r.NoRestart && !r.Finish
 }
 
+// builtCommitFile: Commit des letzten erfolgreichen --no-restart-Laufs (ueberlebt einen Neustart des Agenten).
+func builtCommitFile() string { return filepath.Join(drStateDir(), "update-built-commit") }
+
+func writeBuiltCommit(c string) {
+	if !updateSHA.MatchString(c) {
+		return
+	}
+	if err := os.MkdirAll(drStateDir(), 0o700); err == nil {
+		_ = os.WriteFile(builtCommitFile(), []byte(c+"\n"), 0o600)
+	}
+}
+
+func readBuiltCommit() string {
+	b, err := os.ReadFile(builtCommitFile())
+	if err != nil {
+		return ""
+	}
+	c := strings.TrimSpace(string(b))
+	if !updateSHA.MatchString(c) {
+		return ""
+	}
+	return c
+}
+
 func updateStatusFile() string { return filepath.Join(drStateDir(), "update-status.json") }
 
 // saveUpdateStatus schreibt den Status atomar; der Aufrufer hält a.mu oder
@@ -238,12 +262,22 @@ func (a *updateAgent) runUpdate(args []string) {
 	command.Dir = a.repoDir
 	// Der Update-Zweig kommt vom Agenten (geprueft, Standard main), nicht aus der Umgebung des Skripts: Mit eigener
 	// Umgebungsdatei (ohne .env des PDH) kennt das Skript PDH_UPDATE_BRANCH sonst nicht. Der spaetere Eintrag gilt.
-	command.Env = append(updateEnv(os.Environ(), a.mode), "PDH_UPDATE_BRANCH="+a.updateBranchName())
+	env := append(updateEnv(os.Environ(), a.mode), "PDH_UPDATE_BRANCH="+a.updateBranchName())
+	op, commit := opOfArgs(args)
+	if op == "finish" {
+		// Abgeschlossen wird nur der Stand, den der vorherige --no-restart-Lauf gebaut hat (das Skript prueft es).
+		if c := readBuiltCommit(); c != "" {
+			env = append(env, "PDH_FINISH_COMMIT="+c)
+		}
+	}
+	command.Env = env
 	command.Stdout = output
 	command.Stderr = output
 	err := command.Run()
 	if err != nil {
 		fmt.Fprintf(output, "\nUpdater failed: %v\n", err)
+	} else if strings.HasSuffix(op, "_norestart") && commit != "" {
+		writeBuiltCommit(commit)
 	}
 
 	a.mu.Lock()

@@ -30,6 +30,22 @@ if [[ -z "$repo_dir" || ! -f "$repo_dir/go.mod" || ! -d "$repo_dir/cmd/pdh-ha" ]
     exit 1
 fi
 repo_dir="$(cd "$repo_dir" && pwd)"
+repo_uid="$(stat -c '%u' "$repo_dir")"
+repo_gid="$(stat -c '%g' "$repo_dir")"
+# git als Besitzer des Ordners lesen, nie als root: Konfiguration, Hooks und ersetzte Objekte des Repositorys gehoeren dem
+# Dienstbenutzer und duerfen nicht als root laufen.
+git_owner() {
+    if (( repo_uid != 0 )); then
+        local owner_home
+        owner_home="$(getent passwd "$repo_uid" 2>/dev/null | cut -d: -f6 || true)"
+        [[ -d "$owner_home" ]] || owner_home="$repo_dir"
+        setpriv --reuid "$repo_uid" --regid "$repo_gid" --clear-groups -- \
+            env HOME="$owner_home" XDG_CONFIG_HOME="$owner_home/.config" GIT_NO_REPLACE_OBJECTS=1 \
+            git -c safe.directory="$repo_dir" -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null "$@"
+    else
+        GIT_NO_REPLACE_OBJECTS=1 git -c safe.directory="$repo_dir" -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null "$@"
+    fi
+}
 build_only=0
 install_built=0
 case "${2:-}" in
@@ -57,9 +73,12 @@ target_commit() {
     if [[ "${PDH_BUILD_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]]; then
         printf '%s' "$PDH_BUILD_COMMIT"
     else
-        git -c safe.directory="$repo_dir" -C "$repo_dir" rev-parse HEAD
+        git_owner rev-parse HEAD
     fi
 }
+
+src_tmp=""
+trap 'rm -rf "${src_tmp:-}"' EXIT
 
 # pdh-ha bauen nach $1. systemd-run setzt weder HOME noch Go-Caches.
 build_pdh_ha() {
@@ -82,9 +101,8 @@ build_pdh_ha() {
     # root liest ggf. das Repo des PDH-Benutzers – git verlangt dafür safe.directory
     build_commit="$(target_commit)"
     # Gebaut wird aus "git archive <commit>" in einem Ordner nur fuer root, nicht im Arbeitsordner des Dienstbenutzers.
-    local src_tmp
     src_tmp="$(mktemp -d /tmp/pdh-ha-bau.XXXXXX)"
-    git -c safe.directory="$repo_dir" -c core.attributesFile=/dev/null -C "$repo_dir" archive --format=tar "$build_commit" | tar -x --no-same-owner --no-same-permissions -C "$src_tmp"
+    git_owner archive --format=tar "$build_commit" | tar -x --no-same-owner --no-same-permissions -C "$src_tmp"
     build_version="$(tr -d '[:space:]' < "$src_tmp/VERSION")"
     local ldflags="-s -w -X main.version=$build_version -X main.commit=$build_commit"
     if ! (cd "$src_tmp" && go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$1" ./cmd/pdh-ha); then
@@ -184,11 +202,11 @@ if (( install_built )); then
         exit 1
     fi
     build_commit="$(target_commit)"
-    build_version="$(tr -d '[:space:]' < "$repo_dir/VERSION")"
+    build_version="$(git_owner show "$build_commit:VERSION" | tr -d '[:space:]')"
     built_bin="$prebuilt"
 else
     build_dir="$(mktemp -d)"
-    trap 'rm -rf "$build_dir"' EXIT
+    trap 'rm -rf "${src_tmp:-}" "$build_dir"' EXIT
     build_pdh_ha "$build_dir/pdh-ha"
     built_bin="$build_dir/pdh-ha"
 fi
