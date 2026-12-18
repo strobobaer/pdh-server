@@ -70,6 +70,20 @@ func (h *Handler) formsHas(r *http.Request, perm string, d *document.Document) b
 	if d == nil {
 		return false
 	}
+	if d.Scope == document.ScopePersonal {
+		// Persönliche Dokumente gehören der Person: sie darf mit ihrem Recht (irgendwo); sonst nur Formular-Administratoren überall.
+		if d.OwnerID != "" && d.OwnerID == formsUserID(r) {
+			return h.formsAny(r, perm)
+		}
+		// Andere: Formular-Administratoren überall sehen und verwalten; Freigeben und Zurückgeben mit dem Recht überall.
+		switch perm {
+		case permFormsView, permFormsAdmin:
+			return h.formsAll(r, permFormsAdmin)
+		case permFormsRelease:
+			return h.formsAll(r, permFormsRelease)
+		}
+		return false
+	}
 	company := d.DepartmentID == ""
 	if company && (perm == permFormsView) {
 		return h.formsAny(r, perm)
@@ -150,11 +164,14 @@ func (h *Handler) releaseDenied(r *http.Request, d *document.Document, rev *docu
 	}
 	uid := getUser(r).ID
 	info, _ := document.Info(document.Kind(d.Kind))
-	fourEyes := d.DepartmentID == "" || info.ArchiveRequired
+	fourEyes := (d.DepartmentID == "" && d.Scope != document.ScopePersonal) || info.ArchiveRequired
 	if !fourEyes || (rev.EditedBy != uid && rev.SubmittedBy != uid && rev.CreatedBy != uid && !slices.Contains(rev.Editors, uid)) {
 		return "", false
 	}
 	if h.otherReleaser(r.Context(), d, uid) {
+		if d.Scope == document.ScopePersonal {
+			return "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person (Formular-Administrator) muss sie freigeben.", false
+		}
 		return "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.", false
 	}
 	return "", true
@@ -177,6 +194,13 @@ func (h *Handler) otherReleaser(ctx context.Context, d *document.Document, excep
 			return true
 		}
 		all, ds := h.rbac.Scope(id, role, permFormsRelease)
+		if d.Scope == document.ScopePersonal {
+			// Ein persönliches Dokument sehen nur die Eigentümerin und Formular-Administratoren überall: nur sie zählen.
+			if adm, _ := h.rbac.Scope(id, role, permFormsAdmin); all && adm {
+				return true
+			}
+			continue
+		}
 		if all || (d.DepartmentID != "" && len(ds) > 0 && h.rbac.HasPermissionInDepartment(id, role, permFormsRelease, depts)) {
 			return true
 		}
@@ -186,3 +210,11 @@ func (h *Handler) otherReleaser(ctx context.Context, d *document.Document, excep
 
 // isRetiredPerm: abgelöstes Recht?
 func isRetiredPerm(key string) bool { return slices.Contains(retiredPerms, key) }
+
+// formsUserID: Kennung der angemeldeten Person (leer ohne Anmeldung).
+func formsUserID(r *http.Request) string {
+	if u := getUser(r); u != nil {
+		return u.ID
+	}
+	return ""
+}

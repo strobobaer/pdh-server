@@ -41,6 +41,9 @@
   <div class="rec-f"><div class="rec-l">Fingerabdruck (SHA-256)</div><div class="rec-v" style="font-family:monospace;font-size:11px;word-break:break-all">{{.CAPrint}}</div></div>
   {{end}}
   <p class="rec-sub" style="margin:8px 0 0">Öffentliche Adressen (ohne Anmeldung): <code>{{if .PublicBase}}{{.PublicBase}}{{end}}/pki/ca.crt</code> und <code>{{if .PublicBase}}{{.PublicBase}}{{end}}/pki/crl.pem</code> – für Geräte und für nginx (<code>scripts/configure-nextcloud-client-certs.sh</code>). Anleitung: <a href="/help#admin">Handbuch</a> und <code>docs/nextcloud-zertifikate.md</code>.</p>
+  <div class="rec-f" style="margin-top:12px"><div class="rec-l">Pipinet-Zertifizierungsstelle (Geräte)</div><div class="rec-v">{{if .PipinetName}}{{.PipinetName}}, gültig bis {{.PipinetValid}}{{else}}wird beim ersten Gerät angelegt{{end}}</div></div>
+  {{if .PipinetPrint}}<div class="rec-f"><div class="rec-l">Fingerabdruck (SHA-256)</div><div class="rec-v" style="font-family:monospace;font-size:11px;word-break:break-all">{{.PipinetPrint}}</div></div>{{end}}
+  <p class="rec-sub" style="margin:4px 0 0">Eigene Stelle, getrennt von der PDH-CA: Nextcloud und nginx vertrauen ihr nicht – ein Gerät kommt damit nie an die Nextcloud-Zertifikatspflicht vorbei. Adressen: <code>{{if .PublicBase}}{{.PublicBase}}{{end}}/pipinet/ca.crt</code> und <code>/pipinet/crl.pem</code>. Verwaltung der Geräte: <a href="/admin/geraeteidentitaeten">Geräteidentitäten</a>.</p>
   <form method="post" action="/core/settings/pki/self-service" style="margin-top:10px;font-size:13px">
     <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">
       <input type="checkbox" name="on" value="1" {{if .SelfService}}checked{{end}} onchange="this.form.submit()" style="margin-top:3px">

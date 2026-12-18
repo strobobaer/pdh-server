@@ -103,18 +103,19 @@ func sshDurLabel(lang, key string) string {
 
 // sshdState: Antwort des Update-Agenten (GET /v1/ssh/status) – nur lesend.
 type sshdState struct {
-	Available    bool   `json:"available"`
-	Reason       string `json:"reason"`
-	Docker       bool   `json:"docker"`
-	Installed    bool   `json:"installed"`
-	Active       bool   `json:"active"`
-	Unit         string `json:"unit"`
-	Socket       bool   `json:"socket"` // Start über ssh.socket (Dienst selbst ruht bis zur ersten Verbindung)
-	Ports        []int  `json:"ports"`
-	PasswordAuth *bool  `json:"password_auth"`
-	KbdAuth      *bool  `json:"kbd_auth"`
-	PubkeyAuth   *bool  `json:"pubkey_auth"`
-	RootLogin    string `json:"root_login"`
+	Available    bool     `json:"available"`
+	Reason       string   `json:"reason"`
+	Docker       bool     `json:"docker"`
+	Installed    bool     `json:"installed"`
+	Active       bool     `json:"active"`
+	Unit         string   `json:"unit"`
+	Socket       bool     `json:"socket"` // Start über ssh.socket (Dienst selbst ruht bis zur ersten Verbindung)
+	Ports        []int    `json:"ports"`
+	PasswordAuth *bool    `json:"password_auth"`
+	KbdAuth      *bool    `json:"kbd_auth"`
+	PubkeyAuth   *bool    `json:"pubkey_auth"`
+	RootLogin    string   `json:"root_login"`
+	KeyFiles     []string `json:"authorized_keys_file"` // AuthorizedKeysFile des sshd
 }
 
 // Port: der Port, auf dem der Tunnel den sshd erreicht (der erste gelesene, sonst 22).

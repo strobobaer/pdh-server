@@ -53,6 +53,7 @@ import (
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
+	"pdh/internal/devicesig"
 	"pdh/internal/schoner"
 	"pdh/pkg/config"
 	"pdh/pkg/database"
@@ -63,7 +64,8 @@ import (
 type BaseData struct {
 	Back          string                 // geprüfte Rücksprung-Adresse (?back=, feed_columns.go); "" = keine
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
-	labelDesign   bool                   // labels.design überall (Menü
+	devicesAdmin  bool                   // devices.admin überall (Menü Geräteidentitäten; die Seite verlangt es ebenso)
+	labelDesign   bool                  // labels.design überall (Menü
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
@@ -446,6 +448,9 @@ type PartView struct {
 // ── Handler ──────────────────────────────────────────────────
 
 type Handler struct {
+	devSig            *devicesig.Verifier // Geräteidentität (Pipinet, device_identity.go); Nonce-Speicher je Server
+	devSigOnce        sync.Once
+	devDir            *deviceDir // bekannte Kennungen und Fingerabdrücke im Speicher (device_identity.go)
 	ssoGraphHook      func(ctx context.Context, oid string) (ssoGraphUser, error) // nur Tests: Microsoft Graph nachgebildet
 	ssoProbeFn        func(ctx context.Context, p ssoProvider) error              // nur Tests: Erreichbarkeit des Anbieters
 	ssoNoticeFn       func(body string)                                           // nur Tests: Meldung bei Ausfall des Anbieters
@@ -535,6 +540,7 @@ type Handler struct {
 	sshCFHook     func(ctx context.Context) (*cfAccess, error)         // nur Tests: statt cfAccess
 	sshProbeHook  func(ctx context.Context) (*sshdState, error)        // nur Tests: statt Update-Agent
 	sshReachHook  func(ctx context.Context, host string) sshReach      // nur Tests: statt DNS und HTTP
+	sshKeyHook    func(ctx context.Context, method, path string, body any) (int, []byte, error) // nur Tests: statt Update-Agent (Schlüssel)
 	sshIDsHook    func(ctx context.Context) []string                   // nur Tests: Empfänger
 	sshNotifyHook func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
 	// Karte „Dieser Server“ (network_server.go)
@@ -925,6 +931,13 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/documents/settings", h.DocumentSettings)
 	r.Get("/documents/{id}", h.DocumentDetail)
 	r.Post("/documents/{id}/delete", h.DocumentDelete)
+	r.Post("/documents/{id}/derive", h.DocumentDerive)
+	r.Post("/documents/{id}/publish", h.DocumentPublish)
+	r.Post("/documents/{id}/default", h.DocumentDefault)
+	r.Post("/documents/{id}/base-check", h.DocumentBaseCheck)
+	r.Post("/documents/{id}/exceptions", h.DocumentExceptionRequest)
+	r.Post("/documents/{id}/exceptions/{eid}/decide", h.DocumentExceptionDecide)
+	r.Post("/documents/{id}/exceptions/{eid}/revoke", h.DocumentExceptionRevoke)
 	r.Post("/documents/{id}/revisions", h.DocumentNewRevision)
 	r.Get("/documents/{id}/revisions/{rev}/preview.pdf", h.DocumentPreview)
 	r.Get("/documents/{id}/revisions/{rev}/edit", h.DocumentEdit)
@@ -1324,6 +1337,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/ssh/check", h.SSHCheckWeb)
 	r.Post("/admin/server-config/ssh/enable", h.SSHEnableWeb)
 	r.Post("/admin/server-config/ssh/disable", h.SSHDisableWeb)
+	r.Post("/admin/server-config/ssh/key/generate", h.SSHKeyGenerateWeb)
+	r.Post("/admin/server-config/ssh/key/adopt", h.SSHKeyAdoptWeb)
+	r.Post("/admin/server-config/ssh/key/remove", h.SSHKeyRemoveWeb)
 	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)
@@ -1638,8 +1654,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)              // Firmenvorgabe des Rahmens (ui_frame.go)
 	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)                 // Farbton für Erledigtes (done_tint.go)
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)              // Firmenvorgabe des Lesebereichs (feed_columns.go)
-	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks für Geräte-Seiten (direktlinks.go)
-	h.securityRoutes(r)                                                     // Seite Security, Sammelweg für CSP-Meldungen (security_page.go)
+	r.Get("/admin/geraeteidentitaeten", h.DeviceIdentitiesPage)             // Pipinet: Geraeteidentitaeten (device_identity_page.go)
+	r.Post("/admin/geraeteidentitaeten/{id}/sperren", h.DeviceIdentityRevoke)
+	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)
+	h.securityRoutes(r)                                                     // Seite Security, Sammelweg fuer CSP-Meldungen (security_page.go)
 	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
 	r.Post("/admin/gestaltung/startseite-rolle", h.DashboardRoleDefaultWeb) // Startseite je Rolle (dashboard_roles.go)
@@ -1968,6 +1986,14 @@ func (h *Handler) Routes() chi.Router {
 	r.Post(schoner.PathLogout, h.SaverPCLogout)
 	r.Get(schoner.PathProgram, h.SaverPCProgram)
 	r.Get("/schoner/pc/datei/{code}", h.SaverPCDownload)
+	// Pipinet (device_identity.go, screensaver_pc_api.go): signierte Geräteanfragen unter /screensaver, ohne Sitzung
+	// und unabhängig vom Netzort; Koppeln und Nachrüsten prüfen Verteilcode bzw. altes Geheimnis und die Zone selbst
+	r.Post(schoner.PathIDPair, h.SaverIDPair)
+	r.Post(schoner.PathIDUpgrade, h.SaverIDUpgrade)
+	r.With(h.deviceGuard("schoner-pc")).Post(schoner.PathIDLogin, h.SaverIDLogin)
+	r.With(h.deviceGuard("schoner-pc")).Post(schoner.PathIDLogout, h.SaverIDLogout)
+	r.Get(schoner.PathIDDownload+"{code}", h.SaverIDDownload)
+	r.With(h.deviceGuard()).Post(schoner.PathIDRenew, h.IdentityRenew)
 	// Gerät zuordnen (screensaver_device.go): hinter der Sitzungsprüfung; POST mit screensaver.assign (gateRules),
 	// der Handler prüft Profil, Abteilung und Herkunft, GET ohne das Recht 403
 	r.Get("/schoner/geraet", h.SaverDevicePage)
@@ -2238,6 +2264,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
 	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")
 	b.labelDesign = b.navCan(permLabelsDesign) && h.hasPermEverywhere(r, permLabelsDesign)
+	b.devicesAdmin = b.navCan(permDevicesAdmin) && h.hasPermEverywhere(r, permDevicesAdmin)
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
 	b.coreSec = h.coreSectionsFor(r, &b)
 	b.CanCoreSettings = coreSectionsAny(b.coreSec)
@@ -5331,7 +5358,7 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := r.Cookie("pdh_return_token"); err != nil {
-		http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: systemCookie.Value, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+		setReturnCookie(w, r, systemCookie.Value, 86400)
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute
@@ -5392,7 +5419,7 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	// verschachtelte Override-Anmeldungen nicht den eigentlichen
 	// Systemnutzer "verlieren".
 	if _, err := r.Cookie("pdh_return_token"); err != nil {
-		http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: systemCookie.Value, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+		setReturnCookie(w, r, systemCookie.Value, 86400)
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute

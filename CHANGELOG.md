@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.254] – 2026-12-18
+## [0.82.265] – 2026-12-18
 
 ### Neu
 - Neue Seite **Verwaltung › Server › Security** (Recht „Sicherheitseinstellungen verwalten“, nur überall): zeigt den Sicherheitszustand des Servers und schaltet Schutz vor Anfragen fremder Seiten, Content-Security-Policy, Einbetten, CORS, Größengrenze und die Adresse /health.
@@ -25,6 +25,94 @@ im Kapitel „Versionen & Updates“ an.
 - JSON- und Formularanfragen sind auf 5 MB begrenzt (einstellbar); Dateien, Terminal-Fotos, App und Chat haben ihre eigenen Grenzen.
 - Der Server wartet höchstens 10 Sekunden auf Kopfzeilen und trennt untätige Verbindungen nach 120 Sekunden.
 - /health meldet von außen und über Cloudflare nur noch „ok“; Version, Modus und Stand der Migrationen sehen nur Geräte im eigenen Netz (pdh-ha, Update-Agent, Zeuge). Auf der Seite Security lässt sich das wieder öffnen.
+## [0.82.262] – 2026-12-18
+
+### Neu
+- Bildschirmschoner für Windows (Programm 1.1.2): Das Programm erzeugt beim Koppeln einen eigenen Schlüssel, meldet sich signiert unter /screensaver an und erneuert seine Identität ab 30 Tage vor Ablauf selbst.
+- Bereits gekoppelte PCs werden im Firmennetz beim nächsten Start automatisch auf die Geräteidentität umgestellt.
+- Pipinet: Jedes Gerät bekommt beim Koppeln eine eigene Identität mit unveränderlichem Namen (`<art>-<name>.pipinet`) und eigenem Schlüssel; jede Anfrage des Geräts ist signiert und gilt auf jedem Weg – Firmennetz, Tailnet, Cloudflare.
+- Neue Seite Verwaltung → Geräteidentitäten (Pipinet): alle Identitäten mit Ablauf und Fingerabdruck, Sperren mit einem Klick (neues Recht „Geräteidentitäten verwalten“, bisherige Inhaber von „Netzwerk verwalten“ haben es).
+- Erneuerung von selbst 30 Tage vor Ablauf (Laufzeit 90 Tage, alter Schlüssel noch 7 Tage gültig); 14 Tage vor Ablauf meldet das PDH ein Gerät, das nicht erneuert hat.
+- Bildschirmschoner für Windows, Serverseite: Koppeln, Anmelden, Abmelden und Nachrüsten mit Geräteidentität unter `/screensaver/v1/…`. Die Anmeldung eines PCs mit gültiger Identität gilt unabhängig vom Netzort (Firmennetz, Tailnet, Cloudflare) als „innerhalb“; Koppeln und Nachrüsten bleiben auf das Firmennetz begrenzt. Die alten Wege bleiben vorerst als Rückfall.
+- Der Download-Befehl für das Programm braucht keine Ausnahme mehr für den Netzort, sondern nur noch den Einmal-Code (15 Minuten, genau einmal).
+- Neues Handbuch-Kapitel „Pipinet – Geräteidentitäten“; eine Testkopie sperrt alle Geräteidentitäten.
+
+### Sicherheit
+- Das Programm fällt bei einem älteren Server auf die alten Wege zurück; ein Gerät mit gültiger Identität gilt unabhängig vom Netzort als innerhalb, ein gesperrtes sofort nicht mehr.- Anfragen von Geräten sind gegen Wiederholung (Zeitfenster, einmalige Kennung), Verfälschung (Pfad und Inhalt sind mitsigniert) und Rechtegewinn gesichert; eine Sperre wirkt sofort. Am Spiegelserver sind nur lesende Anfragen erlaubt. - Gerätezertifikate stammen aus einer eigenen Pipinet-Zertifizierungsstelle mit eigenem Schlüssel und eigener Sperrliste (`/pipinet/crl.pem`), getrennt von der PDH-Zertifizierungsstelle – ein Gerät kommt damit nie an der Zertifikatspflicht der Nextcloud vorbei. - Fehlversuche zählen je Absender-Adresse hinter dem Proxy (nicht mehr für alle gemeinsam) und bei Geräteanfragen je Gerätekennung; erfundene Kennungen sperren kein echtes Gerät aus. - Die Bremse trifft nur ungültige Geräteanfragen (auch je Netz bei IPv6); gültig signierte Anfragen werden nie gebremst, eine falsche Uhr zählt nicht als Fehlversuch. - Die Sperrliste nennt alle Zertifikate einer gesperrten Identität, auch frühere, und wird höchstens einmal je Minute neu erstellt; Zertifizierungsstelle und Sperrliste legen die Stelle nie selbst an. Der Schlüssel der Pipinet-Zertifizierungsstelle liegt in eigener Tabelle, für Grafana gesperrt. - Nach einem Neustart des Servers werden vor dem Start signierte Anfragen abgewiesen (leerer Speicher für benutzte Anfragen); das Gerät versucht es von selbst erneut. - Unbekannte Kennungen und Fingerabdrücke werden aus einem Verzeichnis im Speicher abgewiesen, ohne Datenbankabfrage und ohne den Inhalt zu lesen; gebremste Absender prüfen höchstens 4 Anfragen gleichzeitig (insgesamt 16). Auch gebremste Absender erfahren bei gültig signierten Anfragen die echte Ablehnungsart. - Eine Sperre von Hand gilt auch für eine schon automatisch gesperrte Identität; beim Neu-Koppeln wird die Abteilung nachgezogen. Der Menüpunkt Geräteidentitäten erscheint nur mit dem Recht überall. - Ein Gerät lässt sich von Hand auch dann sperren, wenn es schon automatisch gesperrt war; danach ist es nicht mehr neu koppelbar. Erneuern mit dem vorherigen Schlüssel geht nur, solange der aktuelle noch nie benutzt wurde (verlorene Antwort). - Beim erneuten Koppeln ist der Beweis der früheren Identität an den neuen Schlüssel und den Verteilcode gebunden; ersetzte oder verwaiste Identitäten werden gesperrt, die Abteilung zieht mit.
+
+## [0.82.261] – 2026-12-18
+
+### Neu
+- Dashboard: In den Einstellungen jeder Kachel wählst du „Anzeigen auf“ (Allen Geräten, Nur Smartphone und Tablet, Nur PC). Die Kachel „Scannen“ ist beim neuen Hinzufügen auf „Nur Smartphone und Tablet“ voreingestellt; bestehende Kacheln bleiben unverändert.
+
+## [0.82.260] – 2026-12-18
+
+### Neu
+- SSH-Zugang über Cloudflare: Die Karte kann jetzt einen SSH-Schlüssel erzeugen oder deinen eigenen öffentlichen Schlüssel übernehmen und zeigt Zustand, öffentlichen Schlüssel und Fingerabdruck. Den privaten Schlüssel zeigt sie nur einmal beim Erzeugen.
+
+- Beim Übernehmen gilt ein Schlüssel nur für Verbindungen vom Server selbst (so kommt der Cloudflare-Tunnel an, das gilt aber für jeden Prozess auf dem Server); wahlweise lässt sich „auch direkt im Firmennetz“ erlauben. Agent- und X11-Weiterleitung sind immer gesperrt.
+- Der private Schlüssel steht nach dem Erzeugen versteckt in der Seite und erscheint erst mit „Anzeigen“; nach dem Download wird er wieder verborgen. Im Verbund wirkt Entfernen nur auf dem jeweiligen Server; am Spiegel zeigt die Karte dazu einen Hinweis.
+
+### Sicherheit
+- Schlüssel schreibt nur der Update-Agent, nur ins Dienstkonto (nie root), über geöffnete Dateien statt Pfade (keine Verknüpfungen, Besitzer und Rechte am Handle geprüft) und mit Sicherung der Datei; vorhandene Schlüssel bleiben, eine gleichzeitig geänderte Datei wird nicht überschrieben. Erzeugen, Übernehmen und Entfernen fragen nach dem Kennwort, verlangen zusätzlich das Recht „Terminal zum Linux-Host“ überall und sind am Spiegel und in der Wartung gesperrt.
+- Der Agent setzt `from="127.0.0.1,::1"` selbst; eigene Optionen aus der Eingabe werden abgelehnt. Der private Schlüssel lässt sich nur herunterladen, nicht kopieren.
+
+## [0.82.259] – 2026-12-18
+
+### Sicherheit
+- Anhänge werden mit festem Dateityp ausgeliefert: Bilder (JPG, PNG, GIF, WebP) und PDF (ohne eigene Schutz-Regel, damit die Betrachter laufen) erscheinen wie bisher im Browser, alle anderen Anhänge (auch Text, CSV, Verknüpfungen) werden heruntergeladen und nie als Webseite geöffnet. Damit lässt sich über hochgeladene Dateien kein Schadcode mehr einschleusen.
+- Das Anmelde-Cookie ist für Skripte der Seite nicht mehr lesbar (HttpOnly) und wird bei verschlüsselter Verbindung nur verschlüsselt gesendet (Secure); dasselbe gilt für das Rückkehr-Cookie am Terminal und Leitstand.
+
+## [0.82.258] – 2026-12-18
+
+### Neu
+
+- Protokolle: Ein Trigger kann ein freigegebenes Protokoll nicht nur per E-Mail zustellen, sondern auch als Anhang an die Anlage, auf ein Netzlaufwerk (Pfadmuster aus festen Platzhaltern) und auf einem festen Netzwerkdrucker ausgeben.
+- Zeitpläne und Trigger haben ein Zeitfenster (gültig ab/bis, Wochentage).
+- Jede Zustellung wird je Protokoll, Regel und Ziel nur einmal ausgeführt; eindeutige Fehler werden nach 15 Minuten, 1, 6 und 24 Stunden wiederholt, unklare nie.
+
+### Geändert
+
+- Die Regeltabellen der Protokollierung heißen jetzt „doc_*“ und gelten für alle Dokumentarten; die vorhandenen Regeln laufen unverändert weiter.
+
+### Sicherheit
+
+- Zustellungen laufen mit den Rechten der Person, die die Regel zuletzt gespeichert hat; Druck verlangt „Formulare drucken“, Adressen außerhalb der Benutzerliste „Formulare freigeben“. Druck ist je Regel auf 200 Kopien begrenzt, Netzlaufwerk-Pfade enthalten nie „..“.
+- Als Ziel eines Triggers erscheinen nur Netzlaufwerke, die für Import und Export freigegeben und schreibbar sind; ein neues Laufwerk wählt nur, wer Netzlaufwerke verwalten darf.
+- Der Anhang an der Anlage gilt nur für Wartungsprotokolle und legt keine zweite Kopie ab, wenn das Protokoll seine schon hat. Ein Wartungsprotokoll mit Auftrag gilt als abgelegt, sobald seine freigegebene Kopie an der Anlage liegt; fehlt sie noch, wartet das Ziel, danach meldet es einen Fehler mit Wiederholung. Nur eine Entwurfskopie zählt nicht.
+- Das Pfadmuster eines Netzlaufwerk-Ziels ändern und das Netzlaufwerk einer Regel entfernen darf nur, wer Netzlaufwerke verwalten darf. Ist ein eingetragenes Laufwerk nicht mehr freigegeben, bleibt es in der Auswahl sichtbar („nicht mehr freigegeben“), und die Regel lässt sich nur mit einem anderen Laufwerk speichern – das Ziel entfällt nie stillschweigend.
+
+### Behoben
+
+- Ein nicht erreichbarer Mailserver gilt bei einer Zustellung als Fehler mit Wiederholung statt als abgelehnt.
+- Ein Datenbankfehler beim Prüfen des Netzlaufwerks gilt als Fehler mit Wiederholung statt als dauerhaft abgelehnt; ausgeschaltete Regeln und geänderte Regeln verlängern die Wartezeit eines Ereignisses nicht mehr.
+- Wartende Wiederholungen halten neue Ereignisse nicht mehr auf, und die Regelliste behält den letzten Fehler beim Warten und zählt Zustellungen mit Fehler, unklar oder abgelehnt.
+
+## [0.82.257] – 2026-12-18
+
+### Neu
+- Formulare: Firmenvorlagen lassen sich in Abteilungen und für Personen ableiten. Die Firma sperrt Seitenformat, Ausgabearten, Dokumentenkopf, Master, Seitenaufbau oder einzelne Objekte; gesperrte Teile kommen immer aus der aktuellen Firmenvorlage.
+- Formulare: Eine Firmenvorlage kann als Standardvorlage der Art verbindlich sein oder Abweichungen erlauben. Beim Erzeugen eines Protokolls gilt zuerst die persönliche, dann die Standardvorlage der Abteilung, dann die der Firma.
+- Formulare: Gibt die Firma eine neue Revision frei, melden wir das den Verantwortlichen der Ableitungen; passt eine Ableitung nicht mehr, steht sie auf „Basis geändert – bitte prüfen“ und es gilt bis dahin die Firmenvorlage.
+- Formulare: Befristete Ausnahmen von den Sperren beantragt die Abteilung, der Formular-Administrator genehmigt oder lehnt ab. Nach Ablauf ist der Teil von selbst wieder gesperrt.
+
+### Sicherheit
+- Formulare: Gesperrte Teile einer Ableitung prüft der Server bei jedem Speichern, auch über die Schnittstelle; der Pflichtteil des Dokumentenkopfs bleibt immer – auch bei einem eigenständigen Dokument mit Ausnahme.
+- Formulare: Persönliche Dokumente sind nur für ihre Eigentümerin oder ihren Eigentümer und die Formular-Administratoren sichtbar; den persönlichen Standard setzt nur die Person selbst.
+- Formulare: Das Overlay einer Revision in Prüfung ist unveränderlich und gehört zum Fingerabdruck; ein Protokoll hält fest, auf welcher Revision der Firmenvorlage es beruht.
+- Formulare: Eine Ausnahme, die die antragstellende Person selbst genehmigt, wird im Vermerk gekennzeichnet und den Formular-Administratoren gemeldet.
+
+### Behoben
+- Formulare: Ändert die Firmenvorlage ihre Sperren, steht kein Objekt doppelt und keines fehlt: Objekte der Firmenvorlage sind die Untergrenze (auch mit der Ausnahme „Gesperrte Objekte“, die sie ändern, aber nicht entfernen lässt); eine Ableitung mit geänderten Sperren steht auf „bitte prüfen“.
+- Formulare: Ein eigenständiges Dokument behält den Pflicht-Dokumentenkopf auch beim Einreichen, Freigeben und Setzen als Standard; ältere Revisionen ohne Kopf bekommen ihn bei der Auswahl. Wer ein Dokument im Editor speichert, nachdem sich die Firmenvorlage geändert hat, bekommt den Hinweis „Bitte neu laden“.
+- Formulare: Eine persönliche Ableitung kann ihre Eigentümerin auch ohne Stammabteilung bearbeiten, einreichen und mit Ausnahme versehen; freigeben darf der Formular-Administrator überall. Fremde sehen persönliche Ableitungen nicht in der Liste der Firmenvorlage.
+- Formulare: Eine neue Revision einer Ableitung behält ihre Abweichungen; der Editor arbeitet auf der wirksamen Fassung, auch wenn sich die Firmenvorlage geändert hat. Gesperrte Objekte stehen an ihrer Stelle und verdoppeln sich nach Ablauf einer Ausnahme nicht.
+
+## [0.82.256] – 2026-12-18
+
+### Behoben
+- Anmeldemaske: Das unsichtbare Kartenfeld bekam fälschlich auch ein Auge; es hat jetzt keins mehr.
+
 ## [0.82.251] – 2026-12-18
 
 ### Neu

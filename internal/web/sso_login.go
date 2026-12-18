@@ -553,7 +553,7 @@ func (h *Handler) ssoRequestSecure(r *http.Request) bool {
 	if local {
 		return strings.HasPrefix(base, "https://")
 	}
-	return mcpSecure(r) && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+	return requestIsHTTPS(r)
 }
 
 // ssoRedirectAllowed: die Rückkehradresse im Cookie gehört zu den eingetragenen Basis-Adressen.

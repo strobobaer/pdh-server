@@ -36,12 +36,13 @@
 
 <div class="card">
   <table class="data-table">
-    <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Name"}}</th><th>{{t "Art"}}</th><th>{{t "Geltungsbereich"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th></tr></thead>
+    <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Name"}}</th><th>{{t "Art"}}</th><th>{{t "Geltungsbereich"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th><th>{{t "Vorlage"}}</th></tr></thead>
     <tbody>
     {{range .Rows}}<tr>
       <td><a href="/documents/{{.ID}}">{{.Number}}</a></td><td>{{.Name}}</td><td>{{.KindLabel}}</td><td>{{.ScopeLabel}}</td><td>{{.Dept}}</td>
       <td><span class="badge {{.StateClass}}">{{.StateLabel}}</span> <span class="muted">{{t "Revision"}} {{.Rev}}</span></td>
-    </tr>{{else}}<tr><td colspan="6" class="muted">{{t "Keine Dokumente."}}</td></tr>{{end}}
+      <td>{{if .Binding}}<span class="badge badge-ok">{{t "Verbindlich"}}</span> {{end}}{{if .Default}}<span class="badge badge-info">{{t "Standard"}}</span> {{end}}{{if .BaseNumber}}<span class="muted">{{t "Abgeleitet von"}} {{.BaseNumber}}</span> {{end}}{{if .Review}}<span class="badge badge-warn">{{t "Basis geändert - bitte prüfen"}}</span>{{end}}</td>
+    </tr>{{else}}<tr><td colspan="7" class="muted">{{t "Keine Dokumente."}}</td></tr>{{end}}
     </tbody>
   </table>
   {{if .More}}<p class="muted">{{t "Es werden nur die ersten 500 gezeigt. Bitte filtern."}}</p>{{end}}

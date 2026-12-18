@@ -64,6 +64,9 @@ var saverImagePathRe = regexp.MustCompile(`^/schoner/slides/[0-9A-Za-z-]{1,64}/i
 // saverPCDownloadPathRe: Download mit Einmal-Code für den PowerShell-Befehl (screensaver_pc_program.go).
 var saverPCDownloadPathRe = regexp.MustCompile(`^/schoner/pc/datei/[A-Za-z0-9-]{1,64}$`)
 
+// saverIDDownloadPathRe: derselbe Download unter dem Pipinet-Pfad (ohne Netzort-Bedingung).
+var saverIDDownloadPathRe = regexp.MustCompile(`^/screensaver/v1/datei/[A-Za-z0-9-]{1,64}$`)
+
 // saverDeviceSecretRe: Geheimnis im Geräte-Cookie.
 var saverDeviceSecretRe = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
@@ -71,10 +74,11 @@ var saverDeviceSecretRe = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 func saverPublicPath(p string) bool {
 	switch p {
 	case "/schoner", "/schoner/slides.json", "/schoner/start", "/schoner/entsperren",
+		schoner.PathIDPair, schoner.PathIDUpgrade, schoner.PathIDLogin, schoner.PathIDLogout, schoner.PathIDRenew, // Pipinet
 		schoner.PathPair, schoner.PathLogin, schoner.PathLogout, schoner.PathProgram: // Windows-Programm (screensaver_pc_api.go)
 		return true
 	}
-	return saverImagePathRe.MatchString(p) || saverPCDownloadPathRe.MatchString(p)
+	return saverImagePathRe.MatchString(p) || saverPCDownloadPathRe.MatchString(p) || saverIDDownloadPathRe.MatchString(p)
 }
 
 // saverDeviceHash: so steht das Geheimnis eines Geräts in screensaver_devices.secret_hash (SHA-256, hex klein).
@@ -299,7 +303,7 @@ func (h *Handler) SaverPage(w http.ResponseWriter, r *http.Request) {
 		if s := h.currentSaverSettings(ctx); s.On {
 			d.Pass, d.Wake = true, s.Wake && !d.PC
 			if p, active, err := h.saverPassProfile(ctx, pass); err == nil && active {
-				if e, err := h.saverDoc(ctx, p, h.requestOrigin(r).Zone()); err == nil && e.frameCSP != "" {
+				if e, err := h.saverDoc(ctx, p, h.saverPassZone(r, pass)); err == nil && e.frameCSP != "" {
 					d.FrameCSP = e.frameCSP
 				}
 			}
@@ -711,7 +715,7 @@ func (h *Handler) SaverSlidesJSON(w http.ResponseWriter, r *http.Request) {
 	}
 	var e saverDocEntry
 	if err == nil {
-		e, err = h.saverDoc(ctx, p, h.requestOrigin(r).Zone())
+		e, err = h.saverDoc(ctx, p, h.saverPassZone(r, pass))
 	}
 	if err != nil {
 		componentLog("schoner").Error().Err(err).Msg("slides.json")

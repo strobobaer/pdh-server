@@ -560,6 +560,8 @@ func main() {
 	// (Geräte installieren die CA, nginx holt die Sperrliste; pki_web.go)
 	r.Get("/pki/ca.crt", webHandler.PKICACertWeb)
 	r.Get("/pki/crl.pem", webHandler.PKICRLWeb)
+	r.Get("/pipinet/ca.crt", webHandler.PipinetCACertWeb)
+	r.Get("/pipinet/crl.pem", webHandler.PipinetCRLWeb)
 
 	// n8n und pgAdmin unter /n8n/ bzw. /pgadmin/ (admin_tools_proxy.go) – vor der
 	// PDH-Anmeldung, weil n8n-Webhooks ohne Sitzung ankommen müssen; der Proxy

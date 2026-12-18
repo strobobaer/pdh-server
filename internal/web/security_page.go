@@ -185,7 +185,7 @@ func (h *Handler) securityRows(r *http.Request, c *secConfig, cspN int64) []secS
 		add("ok", "Schlüssel für Anmeldungen (JWT)", "Länge in Ordnung.")
 	}
 	add("info", "Kennwort-Verschlüsselung (bcrypt)", "Kostenfaktor %d (Standard der Bibliothek).", bcrypt.DefaultCost)
-	add("info", "Sitzungs-Cookie (HttpOnly, Secure)", "Wird in Sicherheitspaket 1 festgelegt; diese Seite zeigt dazu keinen eigenen Stand.")
+	add("ok", "Sitzungs-Cookie (HttpOnly, Secure)", "Das Anmelde-Cookie ist für Skripte unsichtbar (HttpOnly) und wird über https nur verschlüsselt gesendet (Secure).")
 	if len(c.CORS) == 0 {
 		add("ok", "CORS", "Nur die App-Schnittstelle ist für fremde Herkünfte offen; sonst keine CORS-Kopfzeilen.")
 	} else {

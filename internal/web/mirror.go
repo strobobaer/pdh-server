@@ -16,6 +16,7 @@ import (
 
 	"pdh/internal/core/users"
 	"pdh/internal/mirror"
+	"pdh/internal/schoner"
 	"pdh/pkg/database"
 	"pdh/pkg/response"
 )
@@ -50,6 +51,7 @@ func mirrorAllowedWrite(path string) bool {
 		"/admin/server-config/ssh/disable", // SSH-Zugang beenden: entfernt nur bei Cloudflare, schreibt am Spiegel nichts
 		"/mcp",                                  // KI-Zugang: nur lesende Werkzeuge (mcp.go), am Spiegel ohne „zuletzt genutzt“
 		"/schoner/start", "/schoner/entsperren", // Bildschirmschoner: wie Abmelden bzw. Anmelden (screensaver.go)
+		"/screensaver/v1/login", // Bildschirmschoner-PC mit Geräteidentität (Pipinet): wie /schoner/pc/anmelden
 		"/schoner/pc/anmelden": // Bildschirmschoner-PC: Ausweis holen, am Spiegel ohne „zuletzt gesehen“ (screensaver_pc_api.go)
 		return true
 	}
@@ -96,7 +98,7 @@ func (h *Handler) mirrorRefuse(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, mirrorReadOnlyMsg)
 	case strings.HasPrefix(r.URL.Path, "/api/app/v1"):
 		appJSONErr(w, http.StatusConflict, "app_read_only", mirrorReadOnlyMsg)
-	case strings.HasPrefix(r.URL.Path, "/schoner/pc/"):
+	case strings.HasPrefix(r.URL.Path, "/schoner/pc/"), strings.HasPrefix(r.URL.Path, "/screensaver/v1/"), r.URL.Path == schoner.PathIDRenew:
 		// Vertrag des Windows-Programms: 409 hieße dort „Verteilcode aufgebraucht“
 		saverPCFail(w, http.StatusServiceUnavailable, "spiegel", msgPCMirror)
 	case strings.HasPrefix(r.URL.Path, "/api/"):

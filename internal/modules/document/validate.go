@@ -95,6 +95,11 @@ func Validate(k Kind, d Definition) []Problem {
 			add("outputs", "Die Ausgabeart „%s“ ist für %s nicht erlaubt.", o, info.Label)
 		}
 	}
+	for _, t := range d.Locked {
+		if !slices.Contains(LockTokens, t) {
+			add("locked", "Den sperrbaren Teil „%s“ gibt es nicht.", t)
+		}
+	}
 	switch d.Header.Style {
 	case HeaderOff, HeaderISO, HeaderCompact:
 	default:
@@ -206,4 +211,3 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 
 // AllowedElements: die Elementarten, die ein Dokument enthalten darf (Auswahl im Editor).
 func AllowedElements() []string { return append([]string(nil), allowedElements...) }
-
