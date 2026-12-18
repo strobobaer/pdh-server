@@ -1,4 +1,6 @@
 {
+ "Die bisherigen Etikettenvorlagen sind noch nicht als Dokumente übernommen. Die Liste ist deshalb unvollständig. Die Übernahme läuft beim Start des aktiven Servers; steht diese Meldung weiter, steht der Grund im Server-Protokoll.": "Претходните шаблони за етикети сè уште не се преземени како документи, па списокот е нецелосен. Преземањето се врши при стартување на активниот сервер; ако пораката остане, причината е во дневникот на серверот.",
+ "Im Etiketten-Designer": "Во дизајнерот на етикети",
  "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "Ова не е име (на пр. „-“, „?“ или „непознато“). Внесете го вистинското име или оставете го полето празно.",
  "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Спојување на двојни записи во еден – сите упатувања се пренесуваат",
  "Nicht zusammengeführt:": "Не е споено:",
@@ -5475,5 +5477,12 @@
   "Zurück zum alten Format": "Назад кон стариот формат",
   "Anmeldung ohne TLS erlauben": "Дозволи најава без TLS",
   "Rest ins neue Format umschreiben": "Претвори го остатокот во новиот формат",
-  "Zurück zum alten Format abschließen": "Заврши го враќањето кон стариот формат"
+  "Zurück zum alten Format abschließen": "Заврши го враќањето кон стариот формат",
+ "Etiketten mit den alten Vorlagen drucken (Rückfall)": "Печати етикети со старите шаблони (резерва)",
+ "Nur einschalten, wenn Etikettenvorlagen als Dokumente Probleme machen. Der Etiketten-Designer arbeitet dann wieder mit der alten Vorlagenliste; Änderungen, die in dieser Zeit gespeichert werden, gelten nur dort.": "Вклучи само ако шаблоните за етикети како документи прават проблеми. Дизајнерот на етикети тогаш повторно работи со стариот список на шаблони; промените зачувани во меѓувреме важат само таму.",
+ "Etikett: Lagerplatz": "Етикета: складишно место",
+ "Etikett: Anlage": "Етикета: постројка",
+ "Etikett: IT": "Етикета: ИТ",
+ "Etikett: Kanban-Karte": "Етикета: канбан картичка",
+ "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "Шаблоните за етикети ги уредуваш во дизајнерот на етикети (Администрација, Дизајнер на етикети)."
 }

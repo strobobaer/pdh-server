@@ -87,7 +87,11 @@ func Validate(k Kind, d Definition) []Problem {
 	if d.Schema != 1 {
 		add("schema", "Nicht unterstützte Fassung des Aufbaus (%d).", d.Schema)
 	}
-	if !slices.Contains(info.Formats, d.Format) {
+	if info.Size != nil {
+		if s := info.Size; !(d.Format.W >= s.MinW && d.Format.W <= s.MaxW && d.Format.H >= s.MinH && d.Format.H <= s.MaxH) {
+			add("format", "Diese Größe ist für %s nicht erlaubt.", info.Label)
+		}
+	} else if !slices.Contains(info.Formats, d.Format) {
 		add("format", "Dieses Format ist für %s nicht erlaubt.", info.Label)
 	}
 	for _, o := range d.Outputs {
@@ -124,7 +128,7 @@ func Validate(k Kind, d Definition) []Problem {
 			add(p+".key", "Der Master braucht einen eindeutigen Namen.")
 		}
 		masters[m.Key] = true
-		if m.Margin < 0 || m.Margin > 50 || m.HeaderH < 0 || m.FooterH < 0 || m.HeaderH+m.FooterH > d.Format.H-20 {
+		if m.Margin < 0 || m.Margin > 50 || m.HeaderH < 0 || m.FooterH < 0 || (info.Size == nil && m.HeaderH+m.FooterH > d.Format.H-20) {
 			add(p, "Ränder oder Höhen von Kopf und Fuß sind unzulässig.")
 		}
 		n += len(m.Header) + len(m.Footer)
@@ -156,7 +160,7 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 	contentW := f.W - 2*margin
 	for i, e := range els {
 		p := fmt.Sprintf("%s[%d]", path, i)
-		if !slices.Contains(allowedElements, e.Type) {
+		if !slices.Contains(allowedElements, e.Type) && !(info.Size != nil && e.Type == protocol.ElQR) {
 			add(p+".type", "Der Objekttyp „%s“ ist nicht erlaubt.", e.Type)
 			continue
 		}
@@ -170,9 +174,12 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 			add(p+".text", "Der Text enthält ein unzulässiges Zeichen.")
 		}
 		for _, m := range placeholderRe.FindAllStringSubmatch(e.Text, -1) {
-			if _, ok := cat.Fields[m[1]]; !ok {
+			if _, ok := cat.Fields[m[1]]; !ok && info.Size == nil {
 				add(p+".text", "Den Platzhalter {%s} gibt es für %s nicht.", m[1], info.Label)
 			}
+		}
+		if info.Size != nil { // Etiketten: die Felder der Art prüft der Etiketten-Designer
+			continue
 		}
 		switch e.Type {
 		case protocol.ElField, protocol.ElKPI:

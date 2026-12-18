@@ -31,7 +31,7 @@ const (
 
 // retiredPerms: abgelöste Rechte. Sie werden nirgends geprüft, angezeigt oder vergeben; die Zeilen
 // bleiben bis zur nächsten Nebenversion stehen (Rückfall beim Zurückspielen der Programmversion).
-var retiredPerms = []string{"protocols.view", "protocols.create", "protocols.release", "protocols.send", "protocols.admin"}
+var retiredPerms = []string{"protocols.view", "protocols.create", "protocols.release", "protocols.send", "protocols.admin", "labels.design"}
 
 var errPermRetired = errors.New("dieses Recht gibt es nicht mehr; es wurde durch die Rechte „Formulare“ ersetzt")
 
@@ -114,10 +114,16 @@ const (
 	dactSettings = "settings"
 )
 
+// msgLabelDesigner: Etiketten sind Dokumente, ihre Bearbeitungsfläche ist der Etiketten-Designer.
+const msgLabelDesigner = "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer)."
+
 // docCan: darf die Person dies am Dokument? Der Grund steht zum Anzeigen an grauen Knöpfen.
 func (h *Handler) docCan(r *http.Request, d *document.Document, action string) (bool, string) {
 	if h.protoStandIn(r) && (action == dactRelease || action == dactReview || action == dactSubmit || action == dactEdit || action == dactDelete) {
 		return false, msgProtoStandIn
+	}
+	if d != nil && document.IsLabel(document.Kind(d.Kind)) && action != dactView && action != dactUse && action != dactPrint && action != dactSettings {
+		return false, msgLabelDesigner
 	}
 	var perm, why string
 	switch action {

@@ -604,8 +604,12 @@ func (h *Handler) KanbanPrintPage(w http.ResponseWriter, r *http.Request) {
 		}
 		cards = append(cards, pc)
 	}
-	data := map[string]any{"Loop": k, "Cards": cards, "Logo": h.labelLogo(), "Card": only,
-		"Design": h.kanbanPrintOptionsFor(r.Context(), r, k, r.URL.Query())}
+	design := h.kanbanPrintOptionsFor(r.Context(), r, k, r.URL.Query())
+	data := map[string]any{"Loop": k, "Cards": cards, "Logo": h.labelLogo(), "Card": only, "Design": design}
+	// Browser-Druckansicht: die benutzte Vorlage gilt als verwendet (gedruckt wird im Browser, nicht am Server).
+	if t := resolveLabelChoice(design.Templates, "kanban", design.Tpl, ""); t != nil && len(cards) > 0 {
+		h.recordLabelPrintOne(r.Context(), t, len(cards), getUser(r).ID)
+	}
 	if h.hasPerm(r, "printers.use") {
 		var list []labelPrintOption
 		for _, p := range h.usablePrinters(r.Context()) {

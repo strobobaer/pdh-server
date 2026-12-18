@@ -4,7 +4,6 @@
 package web
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -24,14 +23,14 @@ func TestLabelTemplatePages(t *testing.T) {
 	local := e.user("lbl-abt", "viewer", false)
 	designer := e.user("lbl-design", "viewer", false)
 	admin := e.user("lbl-admin", "viewer", false)
-	e.grant(local, "labels.design", dept, true)
-	e.grant(designer, "labels.design", "", true)
-	e.grant(admin, "labels.design", "", true)
+	e.grant(local, "forms.labels", dept, true)
+	e.grant(designer, "forms.labels", "", true)
+	e.grant(admin, "forms.labels", "", true)
 	e.grant(admin, "inventory.admin", "", true)
 	e.warm()
 	name := "Regalschild " + e.sfx
 	t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM label_templates WHERE name LIKE '%' || $1`, e.sfx)
+		cleanLabelTemplates(e.pool, e.sfx)
 	})
 
 	h := &Handler{db: e.pool, rbac: e.rb, jwtSecret: "test-geheim", tmpl: loadTestTemplates(t)}
