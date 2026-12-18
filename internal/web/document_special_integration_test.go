@@ -4,6 +4,7 @@
 package web
 
 import (
+	"errors"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -46,7 +47,7 @@ func TestDocumentSpecialIntegration(t *testing.T) {
 	dep := e.dept("D7s ")
 	mk := func(kind document.Kind) *document.Document {
 		def, _ := document.DefaultDefinition(kind)
-		doc := &document.Document{Kind: string(kind), Name: string(kind) + " " + e.sfx, Scope: document.ScopeDepartment, DepartmentID: dep, OwnerID: editor}
+		doc := &document.Document{Kind: string(kind), Name: string(kind) + " " + e.sfx, Scope: document.ScopeCompany, OwnerID: editor}
 		tx, err := e.h.db.Begin(e.ctx)
 		e.must(err)
 		e.must(store.Create(e.ctx, tx, doc, def, document.Actor{ID: editor, Name: "Editor"}))
@@ -130,6 +131,39 @@ func TestDocumentSpecialIntegration(t *testing.T) {
 		}
 	}
 
+	// M1: Ableiten und Anlegen für Abteilung oder Person ist für Sonderarten auch im Speicher verboten.
+	for _, kind := range []document.Kind{document.KindScheduleShift, document.KindMailProtocol} {
+		list, err := store.List(e.ctx, e.h.db, document.Filter{Kind: string(kind), Scope: document.ScopeCompany})
+		e.must(err)
+		base := list[0]
+		for _, scope := range []string{document.ScopeDepartment, document.ScopePersonal} {
+			nd := &document.Document{Name: "Ableitung " + string(kind), Scope: scope, OwnerID: editor}
+			if scope == document.ScopeDepartment {
+				nd.DepartmentID = dep
+			}
+			tx, err := e.h.db.Begin(e.ctx)
+			e.must(err)
+			if err := store.Derive(e.ctx, tx, base.ID, nd, document.Actor{ID: editor, Name: "Editor"}); !errors.Is(err, document.ErrCompanyOnly) {
+				t.Errorf("Derive %s/%s: %v", kind, scope, err)
+			}
+			_ = tx.Rollback(e.ctx)
+			def, _ := document.DefaultDefinition(kind)
+			nd2 := &document.Document{Kind: string(kind), Name: "Direkt " + string(kind), Scope: scope, OwnerID: editor, DepartmentID: nd.DepartmentID}
+			tx, err = e.h.db.Begin(e.ctx)
+			e.must(err)
+			if err := store.Create(e.ctx, tx, nd2, def, document.Actor{ID: editor, Name: "Editor"}); !errors.Is(err, document.ErrCompanyOnly) {
+				t.Errorf("Create %s/%s: %v", kind, scope, err)
+			}
+			_ = tx.Rollback(e.ctx)
+		}
+		rec := do("POST", "/documents/"+base.ID+"/derive", url.Values{"name": {"Abl " + string(kind)}, "bereich": {document.ScopeDepartment}, "abteilung": {dep}})
+		if rec.Code == http.StatusSeeOther {
+			t.Errorf("Ableiten von %s über die Seite wurde angenommen", kind)
+		}
+		if strings.Contains(do("GET", "/documents/"+base.ID, nil).Body.String(), "/derive") {
+			t.Errorf("%s: Ableiten-Taste wird angezeigt", kind)
+		}
+	}
 	// 3. Rückfallschalter: ohne Wirkung der Dokumente
 	e.exec(`INSERT INTO app_settings (key, value) VALUES ($1, '1') ON CONFLICT (key) DO UPDATE SET value = '1'`, settingFormsFallbackSpecial)
 	if def := e.h.specialDef(e.ctx, document.KindMailProtocol); def != nil {

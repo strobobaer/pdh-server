@@ -79,7 +79,9 @@ func (h *Handler) docInheritDetail(r *http.Request, doc *document.Document, d *d
 	d.Standalone = doc.Scope != document.ScopeCompany && doc.Scope != document.ScopeBuiltin && doc.BaseID == ""
 	if d.Company {
 		d.CanPublish = h.formsAll(r, permFormsAdmin) && !h.protoStandIn(r)
-		d.CanDerive = doc.CurrentRev > 0 && (h.hasPerm(r, permFormsCreate)) && !h.protoStandIn(r)
+		info, _ := document.Info(document.Kind(doc.Kind))
+		// Schichtplan und Mails haben keine Abteilungs- oder Personenfassung
+		d.CanDerive = doc.CurrentRev > 0 && (h.hasPerm(r, permFormsCreate)) && !h.protoStandIn(r) && info.Class == document.ClassProtocol
 		if released != nil {
 			for _, t := range released.Def.Locked {
 				d.LockedTokens = append(d.LockedTokens, tr(lang, document.TokenLabel(t)))

@@ -137,8 +137,12 @@ func marshalDef(def Definition) (string, error) {
 
 // Create legt ein Dokument mit Revision 1 als Entwurf an (Nummer aus dem Nummernkreis).
 func (s Store) Create(ctx context.Context, tx pgx.Tx, d *Document, def Definition, a Actor) error {
-	if _, ok := Info(Kind(d.Kind)); !ok {
+	info, ok := Info(Kind(d.Kind))
+	if !ok {
 		return fmt.Errorf("unbekannte Dokumentart %q", d.Kind)
+	}
+	if info.Class != ClassProtocol && d.Scope != ScopeCompany {
+		return ErrCompanyOnly // Schichtplan und Mails: keine Abteilungs- oder Personenfassung
 	}
 	raw, err := marshalDef(def)
 	if err != nil {

@@ -145,6 +145,8 @@ func (h *Handler) docMsg(r *http.Request, err error) string {
 		return "Abgeleitet wird nur von einer freigegebenen Firmenvorlage."
 	case errors.Is(err, document.ErrBadScope):
 		return "Eine Ableitung gilt für eine Abteilung oder eine Person."
+	case errors.Is(err, document.ErrCompanyOnly):
+		return "Schichtplan-PDF und Mailtexte gibt es nur für die ganze Firma, nicht für eine Abteilung."
 	case errors.Is(err, document.ErrBadException):
 		return "Der Ausnahmeantrag ist nicht zulässig: Teile, Begründung und Dauer (1 bis 365 Tage) prüfen."
 	case errors.Is(err, document.ErrExceptionOpen):
