@@ -299,7 +299,7 @@ func (h *Handler) saveMaintenanceProtocol(ctx context.Context, taskID, userID st
 
 // protoMaintEvent stellt „Wartung abgeschlossen“ ein – je Abschluss einmal.
 func (h *Handler) protoMaintEvent(ctx context.Context, taskID, protocolID, stamp string) {
-	if _, err := h.db.Exec(ctx, `INSERT INTO protocol_events (key, event, protocol_id, task_id)
+	if _, err := h.db.Exec(ctx, `INSERT INTO doc_events (key, event, protocol_id, task_id)
 		VALUES ($1, $2, NULLIF($3,'')::uuid, $4::uuid) ON CONFLICT (key) DO NOTHING`,
 		"mc:"+taskID+":"+stamp, eventMaintDone, protocolID, taskID); err != nil {
 		componentLog("protokolle").Warn().Err(err).Msg("ereignis nicht gespeichert")

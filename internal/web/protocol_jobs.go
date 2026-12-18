@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/users"
+	"pdh/internal/modules/docdelivery"
 	"pdh/internal/modules/protocol"
 )
 
@@ -75,7 +76,7 @@ func (h *Handler) protoKick() {
 // ── Zeitplan ─────────────────────────────────────────────────
 
 func (h *Handler) runProtocolSchedules(ctx context.Context, now time.Time) {
-	rows, err := h.db.Query(ctx, `SELECT id::text FROM protocol_schedules WHERE active ORDER BY created_at`)
+	rows, err := h.db.Query(ctx, `SELECT id::text FROM doc_schedules WHERE active ORDER BY created_at`)
 	if err != nil {
 		componentLog("protokolle").Warn().Err(err).Msg("zeitplan nicht ladbar")
 		return
@@ -96,7 +97,7 @@ func (h *Handler) runProtocolSchedules(ctx context.Context, now time.Time) {
 			if errors.As(err, &refusal) {
 				msg = string(refusal)
 			}
-			if _, e := h.db.Exec(ctx, `UPDATE protocol_schedules SET last_error = $2, last_run_at = now() WHERE id = $1::uuid`, id, msg); e != nil {
+			if _, e := h.db.Exec(ctx, `UPDATE doc_schedules SET last_error = $2, last_run_at = now() WHERE id = $1::uuid`, id, msg); e != nil {
 				componentLog("protokolle").Warn().Err(e).Msg("fehler der regel nicht gespeichert")
 			}
 		}
@@ -113,12 +114,15 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 	defer tx.Rollback(ctx)
 	var freq, clock, period, subjectType, subjectID, owner, lastError string
 	var weekday, monthday int
+	var validFrom, validTo *time.Time
+	var wdays []int32
 	var lastSlot time.Time
 	var lastRun *time.Time
 	err = tx.QueryRow(ctx, `SELECT frequency, weekday, monthday, at_time, period, subject_type, subject_id::text,
-			COALESCE(created_by::text, ''), last_slot, last_run_at, last_error
-		FROM protocol_schedules WHERE id = $1::uuid AND active FOR UPDATE SKIP LOCKED`, id).
-		Scan(&freq, &weekday, &monthday, &clock, &period, &subjectType, &subjectID, &owner, &lastSlot, &lastRun, &lastError)
+			COALESCE(created_by::text, ''), last_slot, last_run_at, last_error, valid_from, valid_to, weekdays
+		FROM doc_schedules WHERE id = $1::uuid AND active FOR UPDATE SKIP LOCKED`, id).
+		Scan(&freq, &weekday, &monthday, &clock, &period, &subjectType, &subjectID, &owner, &lastSlot, &lastRun, &lastError,
+			&validFrom, &validTo, &wdays)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -133,7 +137,7 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 		if h.protoPaused() {
 			return nil // nichts festschreiben, der Termin bleibt offen
 		}
-		if _, err := tx.Exec(ctx, `UPDATE protocol_schedules SET last_slot = $2, last_run_at = now(), last_result = $3, last_error = ''
+		if _, err := tx.Exec(ctx, `UPDATE doc_schedules SET last_slot = $2, last_run_at = now(), last_result = $3, last_error = ''
 			WHERE id = $1::uuid`, id, slot, note); err != nil {
 			return err
 		}
@@ -141,6 +145,13 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 			return nil // inzwischen umgeschaltet: nichts festschreiben
 		}
 		return tx.Commit(ctx)
+	}
+	win := docdelivery.Window{From: validFrom, To: validTo}
+	for _, d := range wdays {
+		win.Weekdays = append(win.Weekdays, int(d))
+	}
+	if !win.Allows(slot) {
+		return done("Außerhalb des Zeitfensters – übersprungen.")
 	}
 	r, ok := h.userRequest(ctx, owner)
 	if !ok {
@@ -200,6 +211,18 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 type protoTrigger struct {
 	ID, Name, Event, Action, Kind, InfraID, DeptID, CreatedBy string
 	RecipientUsers, RecipientEmails                           []string
+	Targets                                                   string // JSON, siehe docdelivery.Target
+	ValidFrom, ValidTo                                        *time.Time
+	Weekdays                                                  []int32
+}
+
+// window: Gültigkeitsfenster der Regel (leer = immer).
+func (t protoTrigger) window() docdelivery.Window {
+	w := docdelivery.Window{From: t.ValidFrom, To: t.ValidTo}
+	for _, d := range t.Weekdays {
+		w.Weekdays = append(w.Weekdays, int(d))
+	}
+	return w
 }
 
 type protoEvent struct {
@@ -215,7 +238,7 @@ func (h *Handler) runProtocolEvents(ctx context.Context) {
 	}
 	log := componentLog("protokolle")
 	rows, err := h.db.Query(ctx, `SELECT id::text, event, COALESCE(protocol_id::text, ''), COALESCE(task_id::text, ''), created_at
-		FROM protocol_events WHERE done_at IS NULL ORDER BY created_at LIMIT 100`)
+		FROM doc_events WHERE done_at IS NULL AND (retry_at IS NULL OR retry_at <= now()) ORDER BY created_at LIMIT 100`)
 	if err != nil {
 		log.Warn().Err(err).Msg("ereignisse nicht ladbar")
 		return
@@ -237,8 +260,9 @@ func (h *Handler) runProtocolEvents(ctx context.Context) {
 
 func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 	rows, err := h.db.Query(ctx, `SELECT id::text, name, event, action, kind, COALESCE(infrastructure_id::text, ''),
-			COALESCE(department_id::text, ''), COALESCE(created_by::text, ''), recipient_users::text[], recipient_emails
-		FROM protocol_triggers WHERE active AND event = $1 AND created_at <= $2 ORDER BY created_at`, ev.Event, ev.CreatedAt)
+			COALESCE(department_id::text, ''), COALESCE(created_by::text, ''), recipient_users::text[], recipient_emails,
+			targets::text, valid_from, valid_to, weekdays
+		FROM doc_triggers WHERE active AND event = $1 AND created_at <= $2 ORDER BY created_at`, ev.Event, ev.CreatedAt)
 	if err != nil {
 		return err
 	}
@@ -252,7 +276,7 @@ func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 			return err
 		}
 	}
-	open := false
+	open, legacyOpen := false, false
 	for _, t := range triggers {
 		match, err := h.protoTriggerMatches(ctx, t, ev, p)
 		if err != nil {
@@ -261,16 +285,35 @@ func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 		if !match {
 			continue
 		}
-		finished, err := h.runProtocolAction(ctx, ev, t, p)
+		var finished bool
+		if t.Action == actionDeliver {
+			finished, err = h.runDeliveries(ctx, t, p)
+		} else {
+			finished, err = h.runProtocolAction(ctx, ev, t, p)
+			legacyOpen = legacyOpen || !finished
+		}
 		if err != nil {
 			return err
 		}
 		open = open || !finished
 	}
 	if open {
-		return nil
+		// Wartet das Ereignis nur auf die Wiederholung eines Fehlers, wird es erst zum nächsten
+		// fälligen Versuch wieder aufgegriffen und hält so neue Ereignisse nicht auf. Ist aus
+		// einem anderen Grund etwas offen (Spiegel/Wartung, laufender Versand, alte Regel), bleibt
+		// es bei der Wiederaufnahme im nächsten Takt.
+		if legacyOpen || ev.ProtocolID == "" || h.protoPaused() {
+			return nil
+		}
+		_, err = h.db.Exec(context.WithoutCancel(ctx), `UPDATE doc_events SET retry_at = CASE
+				WHEN EXISTS (SELECT 1 FROM report_deliveries WHERE report_id = $2::uuid AND state = 'sending') THEN NULL
+				ELSE (SELECT min(next_try_at) FROM report_deliveries
+					WHERE report_id = $2::uuid AND state = 'error' AND next_try_at IS NOT NULL
+					AND EXISTS (SELECT 1 FROM doc_triggers t WHERE t.id = rule_id AND t.active)) END
+			WHERE id = $1::uuid`, ev.ID, ev.ProtocolID)
+		return err
 	}
-	_, err = h.db.Exec(ctx, `UPDATE protocol_events SET done_at = now() WHERE id = $1::uuid`, ev.ID)
+	_, err = h.db.Exec(ctx, `UPDATE doc_events SET done_at = now() WHERE id = $1::uuid`, ev.ID)
 	return err
 }
 
@@ -283,6 +326,10 @@ func (h *Handler) protoTriggerMatches(ctx context.Context, t protoTrigger, ev pr
 		if err := h.db.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM maintenance_tasks WHERE id = $1::uuid`, ev.TaskID).Scan(&infra); err != nil {
 			return false, err
 		}
+	}
+	// Zeitfenster: gilt nach dem Tag, an dem das Ereignis eintrat
+	if !t.window().Allows(ev.CreatedAt.In(listToday().Location())) {
+		return false, nil
 	}
 	if t.Kind != "" && t.Kind != kind {
 		return false, nil
@@ -323,24 +370,24 @@ func (h *Handler) runProtocolAction(ctx context.Context, ev protoEvent, t protoT
 		return false, nil
 	}
 	var attempts int
-	err := h.db.QueryRow(ctx, `INSERT INTO protocol_event_runs (event_id, trigger_id, state) VALUES ($1::uuid, $2::uuid, 'running')
-		ON CONFLICT (event_id, trigger_id) DO UPDATE SET state = 'running', attempts = protocol_event_runs.attempts + 1, updated_at = now()
-		WHERE protocol_event_runs.state = 'error' AND protocol_event_runs.attempts < $3 AND protocol_event_runs.updated_at < $4
+	err := h.db.QueryRow(ctx, `INSERT INTO doc_event_runs (event_id, trigger_id, state) VALUES ($1::uuid, $2::uuid, 'running')
+		ON CONFLICT (event_id, trigger_id) DO UPDATE SET state = 'running', attempts = doc_event_runs.attempts + 1, updated_at = now()
+		WHERE doc_event_runs.state = 'error' AND doc_event_runs.attempts < $3 AND doc_event_runs.updated_at < $4
 		RETURNING attempts`, ev.ID, t.ID, protoMaxAttempts, time.Now().Add(-protoRetryAfter)).Scan(&attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// schon erledigt, gerade in Arbeit, wartet auf den nächsten Versuch – oder abgebrochen
 		var state string
 		var tries int
 		var at time.Time
-		if err := h.db.QueryRow(ctx, `SELECT state, attempts, updated_at FROM protocol_event_runs WHERE event_id = $1::uuid AND trigger_id = $2::uuid`,
+		if err := h.db.QueryRow(ctx, `SELECT state, attempts, updated_at FROM doc_event_runs WHERE event_id = $1::uuid AND trigger_id = $2::uuid`,
 			ev.ID, t.ID).Scan(&state, &tries, &at); err != nil {
 			return false, err
 		}
 		if state == "running" && time.Since(at) > protoStaleRun {
 			// unklar, ob die Mail raus ist: nie von selbst wiederholen
-			_, err := h.db.Exec(ctx, `WITH x AS (UPDATE protocol_event_runs SET state = 'unclear', updated_at = now()
+			_, err := h.db.Exec(ctx, `WITH x AS (UPDATE doc_event_runs SET state = 'unclear', updated_at = now()
 					WHERE event_id = $1::uuid AND trigger_id = $2::uuid)
-				UPDATE protocol_triggers SET last_error = 'Versand unklar: Der Lauf wurde unterbrochen.' WHERE id = $2::uuid`, ev.ID, t.ID)
+				UPDATE doc_triggers SET last_error = 'Versand unklar: Der Lauf wurde unterbrochen.' WHERE id = $2::uuid`, ev.ID, t.ID)
 			return err == nil, err
 		}
 		return state == "done" || state == "unclear" || (state == "error" && tries >= protoMaxAttempts), nil
@@ -350,7 +397,7 @@ func (h *Handler) runProtocolAction(ctx context.Context, ev protoEvent, t protoT
 	}
 	actErr := h.protoAct(ctx, ev, t, p)
 	if errors.Is(actErr, errProtoPaused) { // unterwegs umgeschaltet: später von vorn
-		_, err := h.db.Exec(context.WithoutCancel(ctx), `DELETE FROM protocol_event_runs WHERE event_id = $1::uuid AND trigger_id = $2::uuid`, ev.ID, t.ID)
+		_, err := h.db.Exec(context.WithoutCancel(ctx), `DELETE FROM doc_event_runs WHERE event_id = $1::uuid AND trigger_id = $2::uuid`, ev.ID, t.ID)
 		return false, err
 	}
 	state, msg := "done", ""
@@ -368,9 +415,9 @@ func (h *Handler) runProtocolAction(ctx context.Context, ev protoEvent, t protoT
 		componentLog("protokolle").Warn().Err(actErr).Str("trigger", t.Name).Msg("trigger gescheitert")
 	}
 	ctx = context.WithoutCancel(ctx)
-	if _, err := h.db.Exec(ctx, `WITH x AS (UPDATE protocol_event_runs SET state = $3, error = $4, updated_at = now()
+	if _, err := h.db.Exec(ctx, `WITH x AS (UPDATE doc_event_runs SET state = $3, error = $4, updated_at = now()
 			WHERE event_id = $1::uuid AND trigger_id = $2::uuid)
-		UPDATE protocol_triggers SET last_run_at = now(), last_error = $4 WHERE id = $2::uuid`, ev.ID, t.ID, state, msg); err != nil {
+		UPDATE doc_triggers SET last_run_at = now(), last_error = $4 WHERE id = $2::uuid`, ev.ID, t.ID, state, msg); err != nil {
 		return false, err
 	}
 	return state == "done" || state == "unclear" || attempts >= protoMaxAttempts, nil

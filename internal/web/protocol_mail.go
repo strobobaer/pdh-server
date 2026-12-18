@@ -217,10 +217,14 @@ func (h *Handler) sendProtocol(ctx context.Context, p *protocol.Protocol, to []s
 	case protocol.SendUnclear:
 		return errProtoUnclear
 	case protocol.SendError:
-		return protoRefusal("Versand gescheitert: " + msg)
+		return protoRefusal(protoSendFailedPrefix + msg)
 	}
 	return nil
 }
+
+// protoSendFailedPrefix: Anfang der Meldung, wenn der Mailserver nicht erreichbar war oder die Mail
+// abgewiesen hat. Die Zustellung durch Regeln erkennt daran einen Fehler, der sich wiederholen lässt.
+const protoSendFailedPrefix = "Versand gescheitert: "
 
 const (
 	errProtoSending = protoRefusal("An diese Empfänger wird gerade verschickt. Bitte kurz warten.")
