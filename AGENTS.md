@@ -3101,6 +3101,35 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
       Seitenarten im Druck), D3 (Firmenvorlagen, Vererbung), D4 (Auslösermodul), D5–D9.
     - Bekannt rot im vollen Lauf: `TestUUIDv7Policy` (Punkt 14), `TestDirTargetAtomic` (Windows, Netzlaufwerk).
 
+105. **Stand 18.12.2026: 0.82.251 bis 0.82.266 auf `main` und dem Testverbund** (beide Server 0.82.266, Migration 402,
+    aktiv `pdh-server` 10.10.0.17; 10.10.0.202 steht nach einem selbst zurückgesetzten Versuch sauber auf 0.82.263 –
+    nachziehen auf 0.82.266 macht der Anwender mit Sicherung):
+    - 251/256 Anmeldemaske: Auge am Passwortfeld, Kartenfeld nur per Leser (keine Handeingabe, Anzeige „Karte erkannt“ /
+      „Access denied“, keine Kartennummer sichtbar).
+    - 257/258 Formular-Designer D3 (Migration 399, Firmenvorlagen/Vererbung) und D4 (Migration 400, Auslöser-Modul
+      `docdelivery`). 260/261 SSH-Schlüssel, Widgets nur auf Smartphone/Tablet oder PC (`dev`).
+    - 259 Sicherheitspaket 1: Uploads mit fester Typtabelle, `nosniff`, CSP; Sitzungs-Cookie immer HttpOnly.
+    - 262 Geräteidentität Pipinet (Migration 401, Recht `devices.admin`, eigene CA, Signaturprüfung vor Datenbank).
+    - 263 Sicherheitspaket 3: Update-Agent liest `/etc/pdh/update-agent.env` (root 0600), Bau aus `git archive $target`,
+      Abbruchmeldungen „Abbruch, nichts geaendert“ (`ha.InstallUnchanged` ohne Groß-/Kleinschreibung), neue
+      Bibliotheken (Go 1.27.5). **Nach dem Update einmal je Server `sudo ./install-update-agent.sh`**, passiv zuerst;
+      Hilfe: `sudo bash scripts/pdh-nachziehen.sh` (prüft, `--ausfuehren`, `--agent`).
+    - 264 Sicherheitspaket 2 (Leitstand): Aktionen brauchen Nachweis (Sitzung, Kurzsitzung oder Karte an erlaubtem Ort),
+      Sicht je Vorgang, Gäste von außen sehen nichts, im Haus gekürzt; Namensauswahl ohne Karte standardmäßig aus.
+    - 265 Sicherheitspaket 4 (Migration 402, Recht `system.security`): Seite Verwaltung → Server → Security, globale
+      CSRF-Prüfung (`csrf.go`), Kopfzeilen/CSP (Vorgabe „Nur melden“), CORS ohne `*` außer `/api/app`, Leitstand-Schalter
+      `security.board_pick_without_card` / `board_public` / `board_public_outside` (gespeichert als `1`/`0`, kein Eintrag =
+      sichere Vorgabe).
+    - 266 Hotfix: Migration 402 hatte `NULL` ohne Typ in `SELECT DISTINCT` (uuid-Spalte) – das Update auf 0.82.265 brach ab
+      und setzte sich zurück. **Lehre:** neue Migrationen immer gegen eine echte Datenbank laufen lassen (zweimal
+      hintereinander), nicht nur `TestMigrationsFrozen`. 402 wurde dafür ausnahmsweise geändert, weil sie nirgends gelaufen war.
+    - Offen: Sicherheitsbefunde aus dem Audit, die niemand beauftragt hat (SSRF bei Web-Push/REST-Import, Grafana
+      umgeht Abteilungen, Passwort-Reset zieht Sitzungen nicht zurück, Benutzerverwalter → Systembenutzer, `PDH_DATA_KEY`,
+      TLS für SQL Server/SMTP, Word-/Excel-Vorschau ohne Bereinigung); Formulare D5–D9; `TestTerminalDeviceLogin` rot
+      (auch auf `main` vor Paket 2); Skripttests nur in Git Bash; `TestNoFrozenStockSQLOutsideHelper` liest
+      `.claude/worktrees` mit. Handarbeit des Anwenders: nginx-WebSockets auf 202, `osslsigncode`, Wandbildschirme
+      (Rückfallschalter prüfen, IPv6 gilt als „außen“), Schoner-PC (Tailscale oder hosts-Eintrag).
+
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und
