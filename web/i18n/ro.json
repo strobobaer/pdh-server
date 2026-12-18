@@ -5383,5 +5383,22 @@
  "Entfernen wirkt nur auf diesem Server. Nach einem Rollentausch am anderen Server den Schlüssel ebenfalls entfernen. Ein abhandengekommener Schlüssel gilt dort weiter, bis er entfernt ist.": "Eliminarea are efect doar pe acest server. După o schimbare de roluri, elimină cheia și pe celălalt server. O cheie pierdută rămâne acolo valabilă până este eliminată.",
  "Am Spiegel lässt sich nichts ändern. Ein Schlüssel, der hier steht, gilt weiter – Rollen tauschen oder am Server direkt in ~/.ssh/authorized_keys löschen.": "Pe oglindă nu se poate modifica nimic. O cheie listată aici rămâne valabilă – schimbă rolurile sau șterge-o direct pe server în ~/.ssh/authorized_keys.",
  "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur für Verbindungen vom Server selbst, also auch für den Cloudflare-Tunnel).": "Permite și direct în rețeaua firmei (altfel cheia este valabilă doar pentru conexiunile de pe server însuși, deci și pentru tunelul Cloudflare).",
- "Der Schlüssel gilt auch für direkte Verbindungen im Firmennetz, nicht nur vom Server selbst. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "Cheia este valabilă și pentru conexiuni directe în rețeaua firmei, nu doar de pe server însuși. Redirecționarea agentului și X11 este blocată. Cine deține partea privată se poate conecta la server – elimină cheia când nu mai este necesară."
+ "Der Schlüssel gilt auch für direkte Verbindungen im Firmennetz, nicht nur vom Server selbst. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "Cheia este valabilă și pentru conexiuni directe în rețeaua firmei, nu doar de pe server însuși. Redirecționarea agentului și X11 este blocată. Cine deține partea privată se poate conecta la server – elimină cheia când nu mai este necesară.",
+ "Geräteidentitäten (Pipinet)": "Identități ale dispozitivelor (Pipinet)",
+ "Geräteidentitäten": "Identități ale dispozitivelor",
+ "Jedes Gerät, das mit dem PDH spricht, hat im Pipinet einen unveränderlichen Namen und einen eigenen Schlüssel. Hier siehst du alle Identitäten, wann sie ablaufen und kannst ein Gerät sofort sperren. Erneuert wird von selbst, 30 Tage vor Ablauf.": "Fiecare dispozitiv care comunică cu PDH are în Pipinet un nume imuabil și propria cheie. Aici vezi toate identitățile și când expiră și poți bloca imediat un dispozitiv. Reînnoirea se face singură, cu 30 de zile înainte de expirare.",
+ "Die Identität ist gesperrt. Das Gerät wird sofort abgewiesen.": "Identitatea este blocată. Dispozitivul este respins imediat.",
+ "Diese Identität gibt es nicht oder sie war schon gesperrt.": "Această identitate nu există sau era deja blocată.",
+ "Das hat nicht geklappt. Bitte später noch einmal versuchen.": "Nu a mers. Încearcă din nou mai târziu.",
+ "Dieser Server ist gerade der Spiegel und nur zum Lesen da.": "Acest server este acum oglinda și este doar pentru citire.",
+ "Dieser Server ist gerade der Spiegel: Die Liste ist nur zum Lesen.": "Acest server este acum oglinda: lista este doar pentru citire.",
+ "Noch keine Identität ausgestellt. Sie entsteht beim Koppeln eines Geräts, zum Beispiel eines Bildschirmschoner-PCs.": "Încă nu a fost emisă nicio identitate. Se creează la asocierea unui dispozitiv, de exemplu un PC cu economizor de ecran.",
+ "Fingerabdruck": "Amprentă",
+ "vorher": "anterior",
+ "läuft ab": "expiră",
+ "läuft bald ab": "expiră în curând",
+ "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden.": "Blochezi identitatea? Dispozitivul este respins imediat și trebuie asociat din nou.",
+ "Bildschirmschoner-PC": "PC cu economizor de ecran",
+ "App": "Aplicație",
+ "Datenlieferant": "Furnizor de date"
 }

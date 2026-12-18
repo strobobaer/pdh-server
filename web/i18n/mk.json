@@ -5383,5 +5383,22 @@
  "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur für Verbindungen vom Server selbst, also auch für den Cloudflare-Tunnel).": "Дозволи и директно во фирмената мрежа (инаку клучот важи само за врски од самиот сервер, вклучително и Cloudflare-тунелот).",
  "Der Schlüssel gilt auch für direkte Verbindungen im Firmennetz, nicht nur vom Server selbst. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "Клучот важи и за директни врски во фирмената мрежа, не само од самиот сервер. Препраќањето на агент и X11 е блокирано. Кој го има приватниот дел може да се најави на серверот – отстранете го клучот кога веќе не е потребен.",
  "Der Schlüssel gilt nur für Verbindungen, die vom Server selbst kommen (Loopback 127.0.0.1 und ::1, so kommt der Cloudflare-Tunnel an) – das gilt allerdings für jeden Prozess auf diesem Server. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "Клучот важи само за врски што доаѓаат од самиот сервер (loopback 127.0.0.1 и ::1, вака пристигнува Cloudflare-тунелот) – но тоа важи за секој процес на овој сервер. Препраќањето на агент и X11 е блокирано. Кој го има приватниот дел може да се најави на серверот – отстранете го клучот кога веќе не е потребен.",
- "Entfernen wirkt nur auf diesem Server. Nach einem Rollentausch am anderen Server den Schlüssel ebenfalls entfernen. Ein abhandengekommener Schlüssel gilt dort weiter, bis er entfernt ist.": "Отстранувањето важи само на овој сервер. По размената на улогите отстранете го клучот и на другиот сервер. Изгубен клуч таму важи сè додека не се отстрани."
+ "Entfernen wirkt nur auf diesem Server. Nach einem Rollentausch am anderen Server den Schlüssel ebenfalls entfernen. Ein abhandengekommener Schlüssel gilt dort weiter, bis er entfernt ist.": "Отстранувањето важи само на овој сервер. По размената на улогите отстранете го клучот и на другиот сервер. Изгубен клуч таму важи сè додека не се отстрани.",
+ "Geräteidentitäten (Pipinet)": "Идентитети на уредите (Pipinet)",
+ "Geräteidentitäten": "Идентитети на уредите",
+ "Jedes Gerät, das mit dem PDH spricht, hat im Pipinet einen unveränderlichen Namen und einen eigenen Schlüssel. Hier siehst du alle Identitäten, wann sie ablaufen und kannst ein Gerät sofort sperren. Erneuert wird von selbst, 30 Tage vor Ablauf.": "Секој уред што комуницира со PDH има во Pipinet непроменливо име и свој клуч. Овде ги гледате сите идентитети и кога истекуваат и можете веднаш да блокирате уред. Обновувањето се случува автоматски, 30 дена пред истекот.",
+ "Die Identität ist gesperrt. Das Gerät wird sofort abgewiesen.": "Идентитетот е блокиран. Уредот веднаш се одбива.",
+ "Diese Identität gibt es nicht oder sie war schon gesperrt.": "Овој идентитет не постои или веќе беше блокиран.",
+ "Das hat nicht geklappt. Bitte später noch einmal versuchen.": "Не успеа. Обидете се повторно подоцна.",
+ "Dieser Server ist gerade der Spiegel und nur zum Lesen da.": "Овој сервер моментално е огледало и е само за читање.",
+ "Dieser Server ist gerade der Spiegel: Die Liste ist nur zum Lesen.": "Овој сервер моментално е огледало: списокот е само за читање.",
+ "Noch keine Identität ausgestellt. Sie entsteht beim Koppeln eines Geräts, zum Beispiel eines Bildschirmschoner-PCs.": "Сè уште нема издаден идентитет. Се создава при поврзување на уред, на пример компјутер со екранско заштитување.",
+ "Fingerabdruck": "Отпечаток",
+ "vorher": "претходен",
+ "läuft ab": "истекува",
+ "läuft bald ab": "наскоро истекува",
+ "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden.": "Да се блокира идентитетот? Уредот веднаш се одбива и мора повторно да се поврзе.",
+ "Bildschirmschoner-PC": "Компјутер со екранско заштитување",
+ "App": "Апликација",
+ "Datenlieferant": "Давател на податоци"
 }

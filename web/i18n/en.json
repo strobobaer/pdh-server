@@ -5383,5 +5383,22 @@
  "Am Spiegel lässt sich nichts ändern. Ein Schlüssel, der hier steht, gilt weiter – Rollen tauschen oder am Server direkt in ~/.ssh/authorized_keys löschen.": "Nothing can be changed on the mirror. A key that is listed here stays valid – swap the roles or delete it directly on the server in ~/.ssh/authorized_keys.",
  "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur für Verbindungen vom Server selbst, also auch für den Cloudflare-Tunnel).": "Also allow directly in the company network (otherwise the key only works for connections coming from the server itself, which includes the Cloudflare tunnel).",
  "Der Schlüssel gilt auch für direkte Verbindungen im Firmennetz, nicht nur vom Server selbst. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "The key also works for direct connections in the company network, not only from the server itself. Agent and X11 forwarding are blocked. Whoever holds the private part can log in to the server with it – remove the key when it is no longer needed.",
- "Der Schlüssel gilt nur für Verbindungen, die vom Server selbst kommen (Loopback 127.0.0.1 und ::1, so kommt der Cloudflare-Tunnel an) – das gilt allerdings für jeden Prozess auf diesem Server. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "The key only works for connections coming from the server itself (loopback 127.0.0.1 and ::1, which is how the Cloudflare tunnel arrives) – but that applies to every process on this server. Agent and X11 forwarding are blocked. Whoever holds the private part can log in to the server with it – remove the key when it is no longer needed."
+ "Der Schlüssel gilt nur für Verbindungen, die vom Server selbst kommen (Loopback 127.0.0.1 und ::1, so kommt der Cloudflare-Tunnel an) – das gilt allerdings für jeden Prozess auf diesem Server. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "The key only works for connections coming from the server itself (loopback 127.0.0.1 and ::1, which is how the Cloudflare tunnel arrives) – but that applies to every process on this server. Agent and X11 forwarding are blocked. Whoever holds the private part can log in to the server with it – remove the key when it is no longer needed.",
+ "Geräteidentitäten (Pipinet)": "Device identities (Pipinet)",
+ "Geräteidentitäten": "Device identities",
+ "Jedes Gerät, das mit dem PDH spricht, hat im Pipinet einen unveränderlichen Namen und einen eigenen Schlüssel. Hier siehst du alle Identitäten, wann sie ablaufen und kannst ein Gerät sofort sperren. Erneuert wird von selbst, 30 Tage vor Ablauf.": "Every device that talks to PDH has an unchangeable name and its own key in the Pipinet. Here you see all identities and when they expire, and you can block a device immediately. Renewal happens by itself, 30 days before expiry.",
+ "Die Identität ist gesperrt. Das Gerät wird sofort abgewiesen.": "The identity is blocked. The device is rejected immediately.",
+ "Diese Identität gibt es nicht oder sie war schon gesperrt.": "This identity does not exist or was already blocked.",
+ "Das hat nicht geklappt. Bitte später noch einmal versuchen.": "That did not work. Please try again later.",
+ "Dieser Server ist gerade der Spiegel und nur zum Lesen da.": "This server is currently the mirror and is read-only.",
+ "Dieser Server ist gerade der Spiegel: Die Liste ist nur zum Lesen.": "This server is currently the mirror: the list is read-only.",
+ "Noch keine Identität ausgestellt. Sie entsteht beim Koppeln eines Geräts, zum Beispiel eines Bildschirmschoner-PCs.": "No identity issued yet. One is created when a device is paired, for example a screen saver PC.",
+ "Fingerabdruck": "Fingerprint",
+ "vorher": "previous",
+ "läuft ab": "expires",
+ "läuft bald ab": "expires soon",
+ "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden.": "Block identity? The device is rejected immediately and must be paired again.",
+ "Bildschirmschoner-PC": "Screen saver PC",
+ "App": "App",
+ "Datenlieferant": "Data supplier"
 }

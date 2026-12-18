@@ -126,6 +126,9 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, g := range []string{"machines", "fleet", "pressure", "building"} {
 		add(infraTypeGroupLabel(g), "infraTypeGroups")
 	}
+	for _, m := range identityNotes { // Geräteidentitäten (device_identity_page.go): Meldungen, mit t im Template
+		add(m, "identityNotes")
+	}
 	for _, d := range rasterDefs { // Bausteine des Rastermodus (raster_layout.go), übersetzt mit tr
 		add(d.Label, "rasterDefs")
 	}
