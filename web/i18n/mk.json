@@ -5469,5 +5469,12 @@
  "T": "l",
  "C": "i",
  "O": "u",
- "К": "ч"
+ "К": "ч",
+ "Etiketten mit den alten Vorlagen drucken (Rückfall)": "Печати етикети со старите шаблони (резерва)",
+ "Nur einschalten, wenn Etikettenvorlagen als Dokumente Probleme machen. Der Etiketten-Designer arbeitet dann wieder mit der alten Vorlagenliste; Änderungen, die in dieser Zeit gespeichert werden, gelten nur dort.": "Вклучи само ако шаблоните за етикети како документи прават проблеми. Дизајнерот на етикети тогаш повторно работи со стариот список на шаблони; промените зачувани во меѓувреме важат само таму.",
+ "Etikett: Lagerplatz": "Етикета: складишно место",
+ "Etikett: Anlage": "Етикета: постројка",
+ "Etikett: IT": "Етикета: ИТ",
+ "Etikett: Kanban-Karte": "Етикета: канбан картичка",
+ "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "Шаблоните за етикети ги уредуваш во дизајнерот на етикети (Администрација, Дизајнер на етикети)."
 }

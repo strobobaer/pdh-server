@@ -154,6 +154,10 @@ func (h *Handler) DocumentDerive(w http.ResponseWriter, r *http.Request) {
 		h.documentDetail(w, r, base, tr(h.requestLang(r), msgDocStandIn))
 		return
 	}
+	if document.IsLabel(document.Kind(base.Kind)) {
+		h.documentDetail(w, r, base, tr(h.requestLang(r), msgLabelDesigner))
+		return
+	}
 	name := strings.TrimSpace(r.FormValue("name"))
 	scope := r.FormValue("bereich")
 	if base.Scope != document.ScopeCompany || base.CurrentRev == 0 || name == "" || len([]rune(name)) > 120 ||
@@ -197,6 +201,10 @@ func (h *Handler) DocumentPublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
 		return
 	}
+	if document.IsLabel(document.Kind(doc.Kind)) {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), msgLabelDesigner))
+		return
+	}
 	if doc.Scope != document.ScopeCompany || !h.formsAll(r, permFormsAdmin) || h.protoStandIn(r) {
 		h.documentDetail(w, r, doc, tr(h.requestLang(r), "Firmenvorlagen veröffentlicht nur der Formular-Administrator."))
 		return
@@ -228,6 +236,10 @@ func (h *Handler) DocumentDefault(w http.ResponseWriter, r *http.Request) {
 	doc, err := h.docLoad(r)
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
+		return
+	}
+	if document.IsLabel(document.Kind(doc.Kind)) {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), msgLabelDesigner))
 		return
 	}
 	allowed := false

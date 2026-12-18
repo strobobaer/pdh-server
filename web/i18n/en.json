@@ -5469,5 +5469,12 @@
  "T": "h",
  "C": "o",
  "O": "t",
- "К": "о"
+ "К": "о",
+ "Etiketten mit den alten Vorlagen drucken (Rückfall)": "Print labels with the old templates (fallback)",
+ "Nur einschalten, wenn Etikettenvorlagen als Dokumente Probleme machen. Der Etiketten-Designer arbeitet dann wieder mit der alten Vorlagenliste; Änderungen, die in dieser Zeit gespeichert werden, gelten nur dort.": "Only switch this on if label templates as documents cause problems. The label designer then works with the old template list again; changes saved in the meantime only apply there.",
+ "Etikett: Lagerplatz": "Label: storage location",
+ "Etikett: Anlage": "Label: asset",
+ "Etikett: IT": "Label: IT",
+ "Etikett: Kanban-Karte": "Label: kanban card",
+ "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "You edit label templates in the label designer (Administration, Label designer)."
 }

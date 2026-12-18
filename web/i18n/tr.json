@@ -5469,5 +5469,12 @@
  "T": " ",
  "C": "k",
  "O": "r",
- "К": "а"
+ "К": "а",
+ "Etiketten mit den alten Vorlagen drucken (Rückfall)": "Etiketleri eski şablonlarla yazdır (yedek)",
+ "Nur einschalten, wenn Etikettenvorlagen als Dokumente Probleme machen. Der Etiketten-Designer arbeitet dann wieder mit der alten Vorlagenliste; Änderungen, die in dieser Zeit gespeichert werden, gelten nur dort.": "Yalnızca belge olarak etiket şablonları sorun çıkarırsa aç. Etiket tasarımcısı bu durumda yeniden eski şablon listesiyle çalışır; bu sürede kaydedilen değişiklikler yalnızca orada geçerlidir.",
+ "Etikett: Lagerplatz": "Etiket: depo yeri",
+ "Etikett: Anlage": "Etiket: tesis",
+ "Etikett: IT": "Etiket: BT",
+ "Etikett: Kanban-Karte": "Etiket: kanban kartı",
+ "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "Etiket şablonlarını etiket tasarımcısında düzenlersin (Yönetim, Etiket tasarımcısı)."
 }

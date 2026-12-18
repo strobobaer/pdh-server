@@ -5469,5 +5469,12 @@
  "T": "e",
  "C": "o",
  "O": "u",
- "К": "л"
+ "К": "л",
+ "Etiketten mit den alten Vorlagen drucken (Rückfall)": "Tipărește etichetele cu șabloanele vechi (rezervă)",
+ "Nur einschalten, wenn Etikettenvorlagen als Dokumente Probleme machen. Der Etiketten-Designer arbeitet dann wieder mit der alten Vorlagenliste; Änderungen, die in dieser Zeit gespeichert werden, gelten nur dort.": "Activează doar dacă șabloanele de etichete ca documente creează probleme. Designerul de etichete lucrează atunci din nou cu lista veche de șabloane; modificările salvate între timp se aplică doar acolo.",
+ "Etikett: Lagerplatz": "Etichetă: loc de depozitare",
+ "Etikett: Anlage": "Etichetă: instalație",
+ "Etikett: IT": "Etichetă: IT",
+ "Etikett: Kanban-Karte": "Etichetă: card kanban",
+ "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "Șabloanele de etichete se editează în designerul de etichete (Administrare, Designer de etichete)."
 }

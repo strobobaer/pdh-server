@@ -91,7 +91,7 @@ type docDetailData struct {
 type docSettingsData struct {
 	BaseData
 	Pattern, Example, Msg, Err string
-	Fallback                   bool
+	Fallback, FallbackLabels   bool
 }
 
 func docStateLabel(s string) (label, class string) {
@@ -221,6 +221,10 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 	scope := r.FormValue("bereich")
 	dept := r.FormValue("abteilung")
 	info, ok := document.Info(kind)
+	if ok && document.IsLabel(kind) {
+		http.Error(w, tr(h.requestLang(r), msgLabelDesigner), http.StatusBadRequest)
+		return
+	}
 	if !ok || name == "" || len([]rune(name)) > 120 || (scope != document.ScopeCompany && scope != document.ScopeDepartment) {
 		http.Error(w, tr(h.requestLang(r), "Bitte Name, Art und Geltungsbereich angeben."), http.StatusBadRequest)
 		return
@@ -591,8 +595,17 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallback, fb); err != nil {
 			d.Err = h.docMsg(r, err)
 		}
+		fbl := "0"
+		if r.FormValue("rueckfall_etiketten") == "1" {
+			fbl = "1"
+		}
+		if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingLabelsFallback, fbl); err != nil {
+			d.Err = h.docMsg(r, err)
+		}
 	}
 	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
+	d.FallbackLabels = h.appSetting(r.Context(), settingLabelsFallback, "0") == "1"
 	d.Pattern = document.NumberPattern(r.Context(), h.db)
 	d.Example, _ = document.FormatNumber(d.Pattern, 1)
 	h.render(w, "document_settings", d)
@@ -606,5 +619,8 @@ func (h *Handler) StartDocuments(ctx context.Context) {
 	}
 	if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("iso-entwurf anlegen")
+	}
+	if err := h.EnsureLabelDocuments(ctx); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("etikettenvorlagen übernehmen")
 	}
 }

@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.270] – 2026-12-18
+
+### Neu
+- Etikettenvorlagen sind jetzt Dokumente (Arten „Etikett: Lagerplatz“, „Anlage“, „IT“ und „Kanban-Karte“): Sie haben eine Nummer, jedes Speichern im Etiketten-Designer ist eine neue, sofort freigegebene Revision, und beim Drucken auf Zebra, DYMO, Netzwerkdrucker und Kanban-Karten wird vermerkt, welche Revision wie oft gedruckt wurde. Aussehen und Druck bleiben unverändert; Zebra-Text, DYMO-Vorlage und PDF sind gleich wie vorher. Vorhandene Vorlagen werden beim Start einmal übernommen.
+- Unter Formulare › Einstellungen gibt es den Schalter „Etiketten mit den alten Vorlagen drucken (Rückfall)“ für eine Nebenversion.
+
+### Geändert
+- Etikettenvorlagen gestaltet, wer „Formulare erstellen“ (überall) hat. Das Recht „Etiketten gestalten“ ist abgelöst; wer es hatte, hat jetzt „Formulare erstellen“ (Einzelverbote bleiben Verbote).
+- Eine schon gedruckte Etikettenvorlage wird beim Löschen ausgeblendet statt gelöscht, damit die Verwendungsvermerke erhalten bleiben; ihr Name wird wieder frei.
+
+### Sicherheit
+- Etikettenvorlagen lassen sich in der allgemeinen Formularverwaltung nicht ändern, freigeben oder ableiten; das geht nur im Etiketten-Designer mit seinen Rechten.
+
 ## [0.82.266] – 2026-12-18
 
 ### Behoben

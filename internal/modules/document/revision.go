@@ -96,7 +96,7 @@ func (s Store) NewRevision(ctx context.Context, tx pgx.Tx, docID, note string, a
 	}
 	var id string
 	if err := tx.QueryRow(ctx, `INSERT INTO document_revisions (document_id, rev, state, definition, overlay, change_note, created_by, created_name, editors)
-		VALUES ($1::uuid, (SELECT max(rev) + 1 FROM document_revisions WHERE document_id = $1::uuid), 'draft', $2::jsonb, $6::jsonb, $3, $4::uuid, $5, ARRAY[$4::uuid])
+		VALUES ($1::uuid, (SELECT max(rev) + 1 FROM document_revisions WHERE document_id = $1::uuid), 'draft', $2::jsonb, $6::jsonb, $3, $4::uuid, $5, ARRAY(SELECT x FROM unnest(ARRAY[$4::uuid]) x WHERE x IS NOT NULL))
 		RETURNING id::text`, docID, raw, note, a.id(), a.name(), ovArg).Scan(&id); err != nil {
 		return nil, err
 	}
@@ -132,7 +132,7 @@ func (s Store) SaveDraft(ctx context.Context, tx pgx.Tx, revID string, def Defin
 		return ErrNoteNeeded
 	}
 	_, err = tx.Exec(ctx, `UPDATE document_revisions SET definition = $2::jsonb, change_note = $3, edited_by = $4::uuid, edited_name = $5,
-		editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $4::uuid) AS x), overlay = COALESCE($6::jsonb, overlay),
+		editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $4::uuid) AS x WHERE x IS NOT NULL), overlay = COALESCE($6::jsonb, overlay),
 		edited_at = clock_timestamp() WHERE id = $1::uuid`, revID, raw, strings.TrimSpace(note), a.id(), a.name(), overlay)
 	return err
 }
@@ -197,7 +197,7 @@ func (s Store) Submit(ctx context.Context, tx pgx.Tx, revID string, a Actor) ([]
 		defArg = &str
 	}
 	_, err = tx.Exec(ctx, `UPDATE document_revisions SET state = 'review', fingerprint = $2, submitted_by = $3::uuid, submitted_name = $4,
-		submitted_at = now(), editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $3::uuid) AS x), reviewed_by = NULL, reviewed_name = NULL, reviewed_at = NULL, return_note = NULL,
+		submitted_at = now(), editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $3::uuid) AS x WHERE x IS NOT NULL), reviewed_by = NULL, reviewed_name = NULL, reviewed_at = NULL, return_note = NULL,
 		definition = COALESCE($5::jsonb, definition), overlay = COALESCE($6::jsonb, overlay) WHERE id = $1::uuid`,
 		revID, fp, a.id(), a.name(), defArg, syncOv)
 	return nil, err
