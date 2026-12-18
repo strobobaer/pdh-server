@@ -8,6 +8,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -50,7 +51,7 @@ type secConfig struct {
 	HSTS         bool
 	HealthAll    bool
 	BodyMB       int
-	BoardPick    string // "" (nicht festgelegt = wie bisher) | on | off – vom Leitstand (Paket 2) ausgewertet
+	BoardPick    string // "" (nicht festgelegt) | 1 | 0 – vom Leitstand (Paket 2) mit appsettings.GetInt gelesen
 	BoardPublic  string
 	BoardOutside string
 }
@@ -97,8 +98,18 @@ func (h *Handler) secCfg() *secConfig {
 	s.loading = true
 	s.mu.Unlock()
 
-	// Die Abfrage läuft ohne Sperre: andere Anfragen warten nicht auf die Datenbank.
-	vals, err := h.readSecSettings()
+	// Die Abfrage läuft ohne Sperre: andere Anfragen warten nicht auf die Datenbank. loading wird in jedem Fall
+	// (auch bei einer Panik) wieder zurückgesetzt.
+	var vals map[string]string
+	var err error
+	func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				err = fmt.Errorf("sicherheitseinstellungen lesen: %v", rec)
+			}
+		}()
+		vals, err = h.readSecSettings()
+	}()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -158,9 +169,10 @@ func parseSecConfig(v map[string]string) *secConfig {
 	return c
 }
 
-// secTriState: on | off, alles andere = nicht festgelegt (der Leitstand behält dann sein bisheriges Verhalten).
+// secTriState: "1" | "0" (so liest sie der Leitstand mit appsettings.GetInt), alles andere = nicht festgelegt
+// (kein Eintrag; der Leitstand nimmt dann die Vorgabe des PDH).
 func secTriState(s string) string {
-	if s == "on" || s == "off" {
+	if s == "1" || s == "0" {
 		return s
 	}
 	return ""
@@ -303,7 +315,7 @@ func secBasePolicy(anc []string) string {
 // ── Größengrenze ────────────────────────────────────────────────────────────
 
 // secBodyExempt: Wege mit großen Nachrichten ohne Dateiformular (Fotos als Text, Firmware, Chat, Datenabgleich).
-var secBodyExempt = []string{"/terminal/", "/api/terminal/", "/api/app/", "/datanet/", "/esppdh/", "/chat/", "/mcp", "/uploads/", "/api/v1/attachments", "/n8n", "/pgadmin"}
+var secBodyExempt = []string{"/terminal/", "/api/terminal/", "/api/app/", "/datanet/", "/esppdh/", "/chat/", "/mcp", "/uploads/", "/api/v1/attachments", "/n8n", "/pgadmin", "/grafana", "/code"}
 
 func secLimitBody(w http.ResponseWriter, r *http.Request, mb int) {
 	if mb <= 0 || r.Body == nil || r.Body == http.NoBody {

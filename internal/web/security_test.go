@@ -459,8 +459,8 @@ func TestCSPCollectorLimits(t *testing.T) {
 
 // W2: Leitstand-Schalter kennen „nicht festgelegt“.
 func TestBoardSwitchesTriState(t *testing.T) {
-	c := parseSecConfig(map[string]string{keyBoardPick: "on", keyBoardPub: "off", keyBoardOuter: "quatsch"})
-	if c.BoardPick != "on" || c.BoardPublic != "off" || c.BoardOutside != "" {
+	c := parseSecConfig(map[string]string{keyBoardPick: "1", keyBoardPub: "0", keyBoardOuter: "on"})
+	if c.BoardPick != "1" || c.BoardPublic != "0" || c.BoardOutside != "" {
 		t.Errorf("%+v", c)
 	}
 }
@@ -477,5 +477,23 @@ func TestSecCfgDoesNotBlockWhileLoading(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("secCfg wartet während einer laufenden Abfrage")
+	}
+}
+
+// Die Leitstand-Schalter werden als "1"/"0" gespeichert und so gelesen wie appsettings.GetInt (strconv.Atoi);
+// "nicht festgelegt" = kein Eintrag. Sobald Paket 2 gemergt ist, hier zusätzlich boardGuestMode und
+// boardPickWithoutCardAllowed gegen dieselben Werte prüfen.
+func TestBoardSwitchesReadLikeGetInt(t *testing.T) {
+	for _, form := range []string{"1", "0"} {
+		v := secTriState(form)
+		n, err := strconv.Atoi(v) // der Leseweg von appsettings.GetInt
+		if err != nil || strconv.Itoa(n) != form {
+			t.Errorf("%q wird %q und liest sich nicht als Zahl", form, v)
+		}
+	}
+	for _, form := range []string{"", "on", "off", "2", "ja"} {
+		if secTriState(form) != "" {
+			t.Errorf("%q muss „nicht festgelegt“ sein", form)
+		}
 	}
 }

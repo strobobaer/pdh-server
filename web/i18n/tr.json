@@ -5258,5 +5258,8 @@
  "Nicht festgelegt (wie bisher)": "Belirlenmedi (eskisi gibi)",
  "Nur melden: Es wird nichts gesperrt. Verstöße gegen die Grundregeln und fremdes Einbetten werden nur gezählt.": "Yalnızca bildir: hiçbir şey engellenmez. Temel kural ihlalleri ve yabancı gömme yalnızca sayılır.",
  "Aus (Vorgabe). Erst einschalten, wenn alle Zugänge über https laufen.": "Kapalı (varsayılan). Yalnızca tüm erişimler https üzerinden yapılıyorsa aç.",
- "Eingeschaltet; wird nur über https mitgeschickt.": "Açık; yalnızca https üzerinden gönderilir."
+ "Eingeschaltet; wird nur über https mitgeschickt.": "Açık; yalnızca https üzerinden gönderilir.",
+ "Diese drei Schalter gelten für den Leitstand ohne Anmeldung. Sie werden hier gespeichert und vom Leitstand ausgewertet, sobald das Update mit Sicherheitspaket 2 eingespielt ist. „Nicht festgelegt“ löscht den Eintrag; dann gilt die Vorgabe des PDH.": "Bu üç anahtar oturum açmadan görüntülenen kontrol merkezi için geçerlidir. Burada kaydedilir ve güvenlik paketi 2'li güncelleme kurulur kurulmaz kontrol merkezi tarafından değerlendirilir. „Belirlenmedi“ girdiyi siler; bu durumda PDH varsayılanı geçerlidir.",
+ "Nicht festgelegt (Vorgabe des PDH:": "Belirlenmedi (PDH varsayılanı:",
+ "Ein, im Haus gekürzt": "Açık, işletme içinde kısaltılmış"
 }

@@ -5258,5 +5258,8 @@
  "Nicht festgelegt (wie bisher)": "Nesetat (ca până acum)",
  "Nur melden: Es wird nichts gesperrt. Verstöße gegen die Grundregeln und fremdes Einbetten werden nur gezählt.": "Doar raportare: nu se blochează nimic. Încălcările regulilor de bază și încorporarea de către terți sunt doar numărate.",
  "Aus (Vorgabe). Erst einschalten, wenn alle Zugänge über https laufen.": "Oprit (implicit). Pornește doar când toate accesările merg prin https.",
- "Eingeschaltet; wird nur über https mitgeschickt.": "Pornit; se trimite doar prin https."
+ "Eingeschaltet; wird nur über https mitgeschickt.": "Pornit; se trimite doar prin https.",
+ "Diese drei Schalter gelten für den Leitstand ohne Anmeldung. Sie werden hier gespeichert und vom Leitstand ausgewertet, sobald das Update mit Sicherheitspaket 2 eingespielt ist. „Nicht festgelegt“ löscht den Eintrag; dann gilt die Vorgabe des PDH.": "Aceste trei comutatoare se aplică dispeceratului fără autentificare. Sunt salvate aici și evaluate de dispecerat imediat ce este instalată actualizarea cu pachetul de securitate 2. „Nesetat“ șterge intrarea; atunci se aplică valoarea implicită a PDH.",
+ "Nicht festgelegt (Vorgabe des PDH:": "Nesetat (valoarea implicită PDH:",
+ "Ein, im Haus gekürzt": "Pornit, redus în incintă"
 }

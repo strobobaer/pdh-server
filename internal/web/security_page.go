@@ -270,23 +270,37 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	old := h.secCfg()
+	// Alles oder nichts: eine Transaktion, damit nach einem Fehler keine halb gespeicherte Schutzschicht bleibt.
+	fail := func(err error, k, what string) {
+		componentLog("sicherheit").Error().Err(err).Str("schluessel", k).Msg(what)
+		h.secForget()
+		back("error")
+	}
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		fail(err, "", "sicherheitseinstellungen speichern: transaktion")
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
 	for k := range boardKeys {
 		if _, set := vals[k]; !set {
-			if _, err := h.db.Exec(r.Context(), `DELETE FROM app_settings WHERE key = $1`, k); err != nil {
-				componentLog("sicherheit").Error().Err(err).Str("schluessel", k).Msg("sicherheitseinstellung löschen")
-				h.secForget()
-				back("error")
+			if _, err := tx.Exec(r.Context(), `DELETE FROM app_settings WHERE key = $1`, k); err != nil {
+				fail(err, k, "sicherheitseinstellung löschen")
 				return
 			}
 		}
 	}
 	for k, v := range vals {
-		if err := h.setAppSetting(r.Context(), k, v); err != nil {
-			componentLog("sicherheit").Error().Err(err).Str("schluessel", k).Msg("sicherheitseinstellung speichern")
-			h.secForget()
-			back("error")
+		if _, err := tx.Exec(r.Context(), `
+			INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, NOW())
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, k, v); err != nil {
+			fail(err, k, "sicherheitseinstellung speichern")
 			return
 		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		fail(err, "", "sicherheitseinstellungen speichern: commit")
+		return
 	}
 	h.secForget()
 	if u := getUser(r); u != nil {

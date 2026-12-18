@@ -5258,5 +5258,8 @@
  "Nicht festgelegt (wie bisher)": "Не е поставено (како досега)",
  "Nur melden: Es wird nichts gesperrt. Verstöße gegen die Grundregeln und fremdes Einbetten werden nur gezählt.": "Само пријавување: ништо не се блокира. Прекршувањата на основните правила и туѓото вградување само се бројат.",
  "Aus (Vorgabe). Erst einschalten, wenn alle Zugänge über https laufen.": "Исклучено (стандардно). Вклучи само кога сите пристапи одат преку https.",
- "Eingeschaltet; wird nur über https mitgeschickt.": "Вклучено; се праќа само преку https."
+ "Eingeschaltet; wird nur über https mitgeschickt.": "Вклучено; се праќа само преку https.",
+ "Diese drei Schalter gelten für den Leitstand ohne Anmeldung. Sie werden hier gespeichert und vom Leitstand ausgewertet, sobald das Update mit Sicherheitspaket 2 eingespielt ist. „Nicht festgelegt“ löscht den Eintrag; dann gilt die Vorgabe des PDH.": "Овие три прекинувачи важат за диспечерскиот центар без најава. Се зачувуваат тука и диспечерскиот центар ги проценува штом се инсталира ажурирањето со безбедносниот пакет 2. „Не е поставено“ го брише записот; тогаш важи стандардот на PDH.",
+ "Nicht festgelegt (Vorgabe des PDH:": "Не е поставено (стандард на PDH:",
+ "Ein, im Haus gekürzt": "Вклучено, скратено во објектот"
 }

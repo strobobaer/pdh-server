@@ -92,10 +92,10 @@
 
     <section class="card">
       <h2>{{t "Leitstand und Gäste"}}</h2>
-      <p class="sec-note">{{t "Diese drei Schalter gelten für den Leitstand ohne Anmeldung. Sie werden hier gespeichert und vom Leitstand ausgewertet, sobald das Update mit Sicherheitspaket 2 eingespielt ist. „Nicht festgelegt“ lässt das bisherige Verhalten unverändert."}}</p>
-      {{template "secboard" dict "Name" "board_pick_without_card" "Label" "Namen am Leitstand ohne Karte auswählen lassen" "Val" .Cfg.BoardPick "Mirror" .Mirror}}
-      {{template "secboard" dict "Name" "board_public" "Label" "Leitstand ohne Anmeldung anzeigen (im Haus)" "Val" .Cfg.BoardPublic "Mirror" .Mirror}}
-      {{template "secboard" dict "Name" "board_public_outside" "Label" "Leitstand ohne Anmeldung auch von außen anzeigen" "Val" .Cfg.BoardOutside "Mirror" .Mirror}}
+      <p class="sec-note">{{t "Diese drei Schalter gelten für den Leitstand ohne Anmeldung. Sie werden hier gespeichert und vom Leitstand ausgewertet, sobald das Update mit Sicherheitspaket 2 eingespielt ist. „Nicht festgelegt“ löscht den Eintrag; dann gilt die Vorgabe des PDH."}}</p>
+      {{template "secboard" dict "Name" "board_pick_without_card" "Label" "Namen am Leitstand ohne Karte auswählen lassen" "Default" "Aus" "Val" .Cfg.BoardPick "Mirror" .Mirror}}
+      {{template "secboard" dict "Name" "board_public" "Label" "Leitstand ohne Anmeldung anzeigen (im Haus)" "Default" "Ein, im Haus gekürzt" "Val" .Cfg.BoardPublic "Mirror" .Mirror}}
+      {{template "secboard" dict "Name" "board_public_outside" "Label" "Leitstand ohne Anmeldung auch von außen anzeigen" "Default" "Aus" "Val" .Cfg.BoardOutside "Mirror" .Mirror}}
     </section>
     {{if not .NewFrame}}<div><button type="submit" class="btn btn-primary"{{if .Mirror}} disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button></div>{{end}}
   </form>
@@ -114,8 +114,8 @@
 {{define "secboard"}}
       <div class="sec-field"><label for="sec-{{.Name}}">{{t .Label}}</label>
         <select id="sec-{{.Name}}" name="{{.Name}}" class="form-input"{{if .Mirror}} disabled{{end}}>
-          <option value=""{{if eq .Val ""}} selected{{end}}>{{t "Nicht festgelegt (wie bisher)"}}</option>
-          <option value="on"{{if eq .Val "on"}} selected{{end}}>{{t "Ein"}}</option>
-          <option value="off"{{if eq .Val "off"}} selected{{end}}>{{t "Aus"}}</option>
+          <option value=""{{if eq .Val ""}} selected{{end}}>{{t "Nicht festgelegt (Vorgabe des PDH:"}} {{t .Default}})</option>
+          <option value="1"{{if eq .Val "1"}} selected{{end}}>{{t "Ein"}}</option>
+          <option value="0"{{if eq .Val "0"}} selected{{end}}>{{t "Aus"}}</option>
         </select></div>
 {{end}}

@@ -14,7 +14,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Neue Seite **Verwaltung › Server › Security** (Recht „Sicherheitseinstellungen verwalten“, nur überall): zeigt den Sicherheitszustand des Servers und schaltet Schutz vor Anfragen fremder Seiten, Content-Security-Policy, Einbetten, CORS, Größengrenze und die Adresse /health.
-- Meldungen der Content-Security-Policy werden gesammelt und je Regel gezählt; die Seite zeigt die der letzten 7 Tage. Die Leitstand-Schalter sind „nicht festgelegt“ und ändern bis zu Sicherheitspaket 2 nichts.
+- Meldungen der Content-Security-Policy werden gesammelt und je Regel gezählt; die Seite zeigt die der letzten 7 Tage. Die drei Leitstand-Schalter (Ein, Aus oder „Nicht festgelegt“ mit der Vorgabe des PDH) wertet der Leitstand mit Sicherheitspaket 2 aus.
 
 ### Sicherheit
 - Schreibende Anfragen aus dem Browser (POST, PUT, PATCH, DELETE) werden abgewiesen, wenn sie von einer fremden Seite kommen (Sec-Fetch-Site, sonst Origin oder Referer). Zugangsschlüssel, Terminals, App, pdh-ha, Update-Agent und Werkzeuge ohne Anmelde-Cookie sind nicht betroffen.
