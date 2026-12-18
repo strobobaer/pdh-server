@@ -1,0 +1,56 @@
+{{template "base" .}}
+{{define "content"}}
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{.Number}} {{.Name}} – {{t "Revision"}} {{.RevNum}}</h1>
+  <div class="proto-actions"><a class="btn btn-small" href="/documents/{{.ID}}"><i class="ti ti-arrow-left"></i> {{t "Formulare"}}</a></div>
+</div>
+{{end}}
+{{if .Msg}}<div class="alert alert-success" role="status">{{.Msg}}</div>{{end}}
+{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+{{if .Problems}}<div class="alert alert-warning" role="status"><b>{{t "Das muss vor der Prüfung noch behoben werden:"}}</b><ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+<nav class="tabs" aria-label="{{t "Teil des Dokuments"}}">
+<a class="tab" href="/documents/{{.ID}}/revisions/{{.RevNum}}/preview.pdf" target="_blank" rel="noopener"><i class="ti ti-eye"></i> {{t "Vorschau"}}</a>
+</nav>
+{{if .Derived}}<p class="muted"><i class="ti ti-lock"></i> {{t "Ableitungen erben Planraster und Mailtext der Firmenvorlage. Bitte dort ändern."}}</p>{{end}}
+<form method="POST" action="/documents/{{.ID}}/revisions/{{.RevNum}}/edit" class="card form-grid" id="ds-form">
+  <input type="hidden" name="edited" value="{{.Edited}}">
+  {{if .Shift}}
+  <fieldset><legend>{{t "Seite"}}</legend>
+    <label>{{t "Format"}}
+      <select name="format" class="form-input"><option value="a4"{{if not .A3}} selected{{end}}>A4 {{t "quer"}}</option><option value="a3"{{if .A3}} selected{{end}}>A3 {{t "quer"}}</option></select>
+    </label>
+    <p class="muted">{{t "Ein Format in der Adresse (format=a4 oder a3) geht dem Dokument vor."}}</p>
+  </fieldset>
+  <fieldset><legend>{{t "Kopf und Fuß"}}</legend>
+    <label>{{t "Überschrift"}}<input type="text" name="titel" class="form-input" maxlength="80" value="{{.Plan.Title}}" placeholder="{{t "Schichtplan"}}"></label>
+    <label class="check"><input type="checkbox" name="logo" value="1"{{if .Plan.Logo}} checked{{end}}> {{t "Logo der Firma"}}</label>
+    <label class="check"><input type="checkbox" name="firma" value="1"{{if .Plan.Company}} checked{{end}}> {{t "Firmenname"}}</label>
+    <label class="check"><input type="checkbox" name="adresse" value="1"{{if .Plan.Address}} checked{{end}}> {{t "Anschrift"}}</label>
+    <label class="check"><input type="checkbox" name="filter" value="1"{{if .Plan.Filters}} checked{{end}}> {{t "Auswahl (Gruppe, Plan, Schichtmodell)"}}</label>
+    <label class="check"><input type="checkbox" name="stand" value="1"{{if .Plan.Stand}} checked{{end}}> {{t "Stand mit Datum und Person"}}</label>
+    <label class="check"><input type="checkbox" name="verantwortlich" value="1"{{if .Plan.Responsible}} checked{{end}}> {{t "Verantwortliche"}}</label>
+    <label class="check"><input type="checkbox" name="pflicht" value="1"{{if .Plan.Legal}} checked{{end}}> {{t "Pflichtangaben im Fuß"}}</label>
+    <label class="check"><input type="checkbox" name="seiten" value="1"{{if .Plan.PageNumbers}} checked{{end}}> {{t "Seitenzahl"}}</label>
+  </fieldset>
+  <fieldset><legend>{{t "Legende"}}</legend>
+    {{range .Legend}}<label class="check"><input type="checkbox" name="legende_{{.Key}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}
+    <p class="muted">{{t "Einträge für externe, beantragte und Entwurfs-Einträge erscheinen nur, wenn es solche im Plan gibt."}}</p>
+  </fieldset>
+  <p class="muted">{{t "Das Planraster (Wochen, Schichten, Dienste, Abwesende) zeichnet das PDH selbst und bleibt unverändert."}}</p>
+  {{end}}
+  {{if .Mail}}
+  {{if eq .Kind "mail.protocol"}}
+  <label>{{t "Betreff"}}<input type="text" name="betreff" class="form-input" maxlength="200" value="{{.Subject}}" required></label>
+  <label>{{t "Text (ein Absatz je Zeile)"}}<textarea name="text" class="form-input" rows="6" maxlength="2000">{{.Paragraphs}}</textarea></label>
+  <p class="muted">{{t "Variablen"}}: {{range .Vars}}<code>{{"{"}}{{.Key}}{{"}"}}</code> {{.Label}}; {{end}}</p>
+  {{else}}
+  <p class="muted">{{t "Dieses Dokument bestimmt, ob die übrigen Mails (Benachrichtigungen, Berichte, Erinnerungen) Fußzeile und Absendernamen der Firma tragen. Die Texte dieser Mails bleiben unverändert."}}</p>
+  {{end}}
+  <label class="check"><input type="checkbox" name="fusszeile" value="1"{{if .Footer}} checked{{end}}> {{t "Fußzeile der Firma anhängen (Ansprechpartner, Anschrift, Pflichtangaben)"}}</label>
+  <label class="check"><input type="checkbox" name="absender" value="1"{{if .Sender}} checked{{end}}> {{t "Firmenname als Absendername (nur bei SMTP; bei Microsoft 365 bestimmt das Postfach den Namen)"}}</label>
+  {{end}}
+  <label>{{t "Änderungsvermerk"}}<input type="text" name="notiz" class="form-input" value="{{.Note}}" maxlength="500"></label>
+  <button class="btn btn-primary" type="submit"{{if .Derived}} disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+</form>
+{{end}}

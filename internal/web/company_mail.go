@@ -8,6 +8,8 @@ import (
 	"html/template"
 	"net/mail"
 	"strings"
+
+	"pdh/internal/modules/document"
 )
 
 // mailFromHeader: Absender für die SMTP-Kopfzeile. Ein eingestellter Anzeigename geht vor;
@@ -43,6 +45,9 @@ func mailAppendFooter(html string, footer template.HTML) string {
 // Person (Ansprechpartner), leer = allgemeiner Firmenkontakt.
 func (h *Handler) sendMailBy(to []string, subject, html, actorID string) error {
 	ctx := context.Background()
+	if !h.mailSpecFor(ctx, document.KindMailGeneral).Footer {
+		return h.sendMailRaw(to, subject, html)
+	}
 	footer := companyFooterHTML(h.company(ctx), h.contactPersonFor(ctx, actorID))
 	return h.sendMailRaw(to, subject, mailAppendFooter(html, footer))
 }

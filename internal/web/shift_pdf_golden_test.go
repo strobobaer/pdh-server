@@ -21,6 +21,8 @@ import (
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+
+	"pdh/internal/modules/document"
 )
 
 // shiftPDFContentHash: Prüfsumme über den entpackten Inhalt aller Seiten (Seitenzahl vorn).
@@ -104,5 +106,56 @@ func TestShiftPDFGolden(t *testing.T) {
 	}
 }
 
-// renderShiftPDFLegacyForGolden: Zeichner, dessen Ausgabe festgehalten ist.
-func renderShiftPDFLegacyForGolden(d *shiftPDFDoc) ([]byte, error) { return renderShiftPDF(d) }
+// renderShiftPDFLegacyForGolden: zeichnet über den Weg des Dokuments – mitgelieferte Definition, kanonisch
+// gespeichert, wieder gelesen, Vorlage daraus. Die festgehaltenen Hashes stammen vom Zeichner vor D7.
+func renderShiftPDFLegacyForGolden(d *shiftPDFDoc) ([]byte, error) {
+	raw, err := document.Canonical(document.DefaultShiftDefinition())
+	if err != nil {
+		return nil, err
+	}
+	def, err := document.Decode(raw)
+	if err != nil {
+		return nil, err
+	}
+	return renderShiftPDFWith(d, shiftDocTemplateFromPlan(*def.Plan))
+}
+
+// Die Vorlage der mitgelieferten Definition ist die Vorgabe des Zeichners; der Zeichner mit Vorgabe
+// liefert dieselben Bytes wie der Weg über das Dokument.
+func TestShiftTemplateDefaultFromDocument(t *testing.T) {
+	raw, _ := document.Canonical(document.DefaultShiftDefinition())
+	def, err := document.Decode(raw)
+	if err != nil || def.Plan == nil {
+		t.Fatal(err)
+	}
+	if got := shiftDocTemplateFromPlan(*def.Plan); got != shiftDocTemplateDefault {
+		t.Fatalf("Vorlage weicht ab: %+v", got)
+	}
+	a, _ := renderShiftPDF(shiftPDFSample(9, 2, true))
+	b, _ := renderShiftPDFLegacyForGolden(shiftPDFSample(9, 2, true))
+	if !bytes.Equal(a, b) {
+		t.Fatal("Ausgabe über das Dokument weicht vom Zeichner mit Vorgabe ab")
+	}
+}
+
+// Eine geänderte Vorlage verändert das PDF (Legende, Titel, Seitenzahl, Kopf).
+func TestShiftTemplateChangesOutput(t *testing.T) {
+	base, _ := renderShiftPDF(shiftPDFSample(9, 1, false))
+	for name, mod := range map[string]func(*shiftDocTemplate){
+		"titel":   func(x *shiftDocTemplate) { x.Title = "Dienstplan" },
+		"legende": func(x *shiftDocTemplate) { x.LegendUnder, x.LegendVacation = false, false },
+		"seiten":  func(x *shiftDocTemplate) { x.PageNumbers = false },
+		"kopf":    func(x *shiftDocTemplate) { x.Company, x.Address, x.Stand, x.Filters, x.Responsible = false, false, false, false, false },
+		"fuss":    func(x *shiftDocTemplate) { x.Legal = false },
+	} {
+		tpl := shiftDocTemplateDefault
+		mod(&tpl)
+		got, err := renderShiftPDFWith(shiftPDFSample(9, 1, false), tpl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Equal(base, got) {
+			t.Errorf("%s: Ausgabe unverändert", name)
+		}
+	}
+}

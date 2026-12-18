@@ -1927,3 +1927,20 @@
 </svg>
 </figure>
 {{end}}
+{{define "hb-fig-dokspezial"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 170" role="img" aria-label="Schichtplan-Dokument: Kopf, Planraster und Legende; daneben der Mailtext mit Variablen und Fußzeile">
+  <rect class="win" x="1" y="1" width="638" height="168" rx="8"/>
+  <rect class="bg" x="16" y="14" width="360" height="120" rx="2"/>
+  <g font-size="9" class="t-b"><text x="24" y="30">Logo   Schichtplan – Abteilung   KW 52</text></g>
+  <g font-size="8" class="t-m"><text x="24" y="43">Firma · Anschrift · Stand · Verantwortliche</text></g>
+  <rect x="24" y="52" width="344" height="52" rx="2" fill="none" stroke="currentColor" stroke-dasharray="4 3"/>
+  <text x="196" y="82" font-size="10" text-anchor="middle" class="t-m">Planraster (vom PDH gezeichnet)</text>
+  <g font-size="8" class="t-m"><text x="24" y="118">Legende · Pflichtangaben · Seite 1 von 1</text></g>
+  <rect class="bg" x="396" y="14" width="228" height="120" rx="2"/>
+  <g font-size="9" class="t-b"><text x="404" y="30">Betreff: {Art} {Nummer} · {Titel}</text></g>
+  <g font-size="8" class="t-m"><text x="404" y="48">Guten Tag,</text><text x="404" y="62">im Anhang: {Art} {Nummer} „{Titel}“.</text><text x="404" y="76">{Freigabe}</text><text x="404" y="112">Fußzeile der Firma (Haken)</text></g>
+  <text x="16" y="156" font-size="9" class="t-m">Links: Dokument „Schichtplan“. Rechts: Dokument „Protokoll-Mail“. Beide über Formulare › Bearbeiten.</text>
+</svg>
+</figure>
+{{end}}

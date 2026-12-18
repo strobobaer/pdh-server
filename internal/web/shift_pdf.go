@@ -314,7 +314,11 @@ func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 	}
 	var data []byte
 	if err == nil {
-		data, err = renderShiftPDF(doc)
+		tpl, docA3 := h.shiftTemplateFor(r.Context())
+		if docA3 && r.URL.Query().Get("format") == "" {
+			doc.A3 = true
+		}
+		data, err = renderShiftPDFWith(doc, tpl)
 	}
 	if err != nil {
 		componentLog("planer").Error().Err(err).Msg("schichtplan als pdf")

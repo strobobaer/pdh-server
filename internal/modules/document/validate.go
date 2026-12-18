@@ -110,6 +110,7 @@ func Validate(k Kind, d Definition) []Problem {
 			add("doc_header.fields", "Unbekanntes Kopffeld „%s“.", f)
 		}
 	}
+	validateSpecial(k, info, d, add)
 	if len(d.Masters) == 0 {
 		add("masters", "Es fehlt ein Master (Kopf und Fuß).")
 	}
@@ -128,6 +129,9 @@ func Validate(k Kind, d Definition) []Problem {
 			add(p, "Ränder oder Höhen von Kopf und Fuß sind unzulässig.")
 		}
 		n += len(m.Header) + len(m.Footer)
+		if info.Class != ClassProtocol && len(m.Header)+len(m.Footer) > 0 {
+			add(p, "Kopf und Fuß dieses Dokuments steuern die Angaben im Dokument selbst; Master-Elemente gibt es hier nicht.")
+		}
 		checkElements(info, d.Format, m.Margin, m.Header, p+".header", add)
 		checkElements(info, d.Format, m.Margin, m.Footer, p+".footer", add)
 	}
@@ -156,6 +160,9 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 	contentW := f.W - 2*margin
 	for i, e := range els {
 		p := fmt.Sprintf("%s[%d]", path, i)
+		if e.Type == ElPlanGrid && info.Class == ClassShift {
+			continue // Größe und Lage bestimmt der Zeichner
+		}
 		if !slices.Contains(allowedElements, e.Type) {
 			add(p+".type", "Der Objekttyp „%s“ ist nicht erlaubt.", e.Type)
 			continue
@@ -211,3 +218,12 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 
 // AllowedElements: die Elementarten, die ein Dokument enthalten darf (Auswahl im Editor).
 func AllowedElements() []string { return append([]string(nil), allowedElements...) }
+
+// AllowedElementsFor: wie AllowedElements, für den Schichtplan zusätzlich das Planraster.
+func AllowedElementsFor(k Kind) []string {
+	out := AllowedElements()
+	if info, ok := Info(k); ok && info.Class == ClassShift {
+		out = append(out, ElPlanGrid)
+	}
+	return out
+}

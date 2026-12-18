@@ -43,17 +43,24 @@ type KindInfo struct {
 	ArchiveRequired bool
 	Protocol        protocol.Kind
 	Catalog         Catalog
+	Class           string // ClassProtocol, ClassShift oder ClassMail
 }
 
 var kinds = map[Kind]KindInfo{
 	KindProtocolMaintenance: {Label: "Wartungsprotokoll", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
-		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindMaintenance, Catalog: maintenanceCatalog()},
+		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindMaintenance, Catalog: maintenanceCatalog(), Class: ClassProtocol},
 	KindProtocolTime: {Label: "Zeitprotokoll", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
-		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindTime, Catalog: timeCatalog()},
+		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindTime, Catalog: timeCatalog(), Class: ClassProtocol},
+	KindScheduleShift: {Label: "Schichtplan", Formats: []Format{FormatA4Landscape, FormatA3Landscape}, Outputs: []string{"pdf"},
+		ReleaseRequired: true, Catalog: catalogOf(nil, map[string][]string{}), Class: ClassShift},
+	KindMailProtocol: {Label: "Mail: Protokoll-Versand", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
+		ReleaseRequired: true, Catalog: mailCatalog(KindMailProtocol), Class: ClassMail},
+	KindMailGeneral: {Label: "Mail: Absender und Fußzeile", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
+		ReleaseRequired: true, Catalog: mailCatalog(KindMailGeneral), Class: ClassMail},
 }
 
-// kindOrder: feste Reihenfolge (Nummern FB-0001 Wartung, FB-0002 Zeit).
-var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime}
+// kindOrder: feste Reihenfolge (Nummern FB-0001 Wartung, FB-0002 Zeit; die Arten ab D7 bekommen ihre Nummer beim Anlegen).
+var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime, KindScheduleShift, KindMailProtocol, KindMailGeneral}
 
 // Info der Art; false, wenn es sie nicht gibt.
 func Info(k Kind) (KindInfo, bool) { i, ok := kinds[k]; return i, ok }
@@ -112,6 +119,8 @@ type Definition struct {
 	Masters []Master   `json:"masters"`
 	Pages   []Page     `json:"pages"`
 	Locked  []string   `json:"locked,omitempty"`
+	Plan    *PlanSpec  `json:"plan,omitempty"` // nur Schichtplan (Sonderobjekt „Planraster“)
+	Mail    *MailSpec  `json:"mail,omitempty"` // nur Mail-Vorlagen
 }
 
 const standardMaster = "standard"

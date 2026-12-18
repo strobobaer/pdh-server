@@ -91,7 +91,7 @@ type docDetailData struct {
 type docSettingsData struct {
 	BaseData
 	Pattern, Example, Msg, Err string
-	Fallback                   bool
+	Fallback, FallbackSpecial  bool
 }
 
 func docStateLabel(s string) (label, class string) {
@@ -237,6 +237,9 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	def := document.Definition{Format: document.A4Portrait, Pages: []document.Page{{}}}
+	if sd, ok := document.DefaultDefinition(kind); ok {
+		def = sd // Schichtplan und Mail starten mit der mitgelieferten Fassung
+	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
@@ -591,8 +594,17 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallback, fb); err != nil {
 			d.Err = h.docMsg(r, err)
 		}
+		fs := "0"
+		if r.FormValue("rueckfall_spezial") == "1" {
+			fs = "1"
+		}
+		if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallbackSpecial, fs); err != nil {
+			d.Err = h.docMsg(r, err)
+		}
 	}
 	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
+	d.FallbackSpecial = h.appSetting(r.Context(), settingFormsFallbackSpecial, "0") == "1"
 	d.Pattern = document.NumberPattern(r.Context(), h.db)
 	d.Example, _ = document.FormatNumber(d.Pattern, 1)
 	h.render(w, "document_settings", d)
@@ -606,5 +618,8 @@ func (h *Handler) StartDocuments(ctx context.Context) {
 	}
 	if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("iso-entwurf anlegen")
+	}
+	if err := document.EnsureSpecialDocuments(ctx, h.docStore(), time.Now()); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("schichtplan- und mail-dokumente anlegen")
 	}
 }

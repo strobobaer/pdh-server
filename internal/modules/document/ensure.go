@@ -17,6 +17,9 @@ func EnsureProtocolDocuments(ctx context.Context, s Store, today time.Time) erro
 	ps := protocol.Store{DB: s.DB}
 	for _, k := range kindOrder {
 		info := kinds[k]
+		if info.Class != ClassProtocol {
+			continue
+		}
 		if err := func() error {
 			tx, err := s.DB.Begin(ctx)
 			if err != nil {
@@ -95,6 +98,9 @@ func EnsureISOHeaderDrafts(ctx context.Context, s Store) error {
 		return nil
 	}
 	for _, k := range kindOrder {
+		if kinds[k].Class != ClassProtocol {
+			continue
+		}
 		var docID, revID string
 		var raw []byte
 		err := tx.QueryRow(ctx, `SELECT d.id::text, r.id::text, r.definition FROM documents d

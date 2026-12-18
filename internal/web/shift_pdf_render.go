@@ -42,6 +42,7 @@ func (c sfColor) light(f float64) sfColor {
 type shiftSheet struct {
 	*stPDF
 	d     *shiftPDFDoc
+	tpl   shiftDocTemplate // was um das Raster steht (Dokument „Schichtplan“)
 	week  *shiftPDFWeek
 	label float64 // Breite der ersten Spalte
 	col   float64 // Breite eines Tages
@@ -253,17 +254,21 @@ func (s *shiftSheet) split(row *shiftPDFRow, avail float64) []*shiftPDFRow {
 		row = &shiftPDFRow{Title: row.Title, Sub: row.Sub, Color: row.Color, Standby: row.Standby, Cells: row.Cells}
 	}
 }
-func renderShiftPDF(d *shiftPDFDoc) ([]byte, error) {
+// renderShiftPDF zeichnet mit der mitgelieferten Vorlage (alles, was der Schichtplan vor D7 zeigte).
+func renderShiftPDF(d *shiftPDFDoc) ([]byte, error) { return renderShiftPDFWith(d, shiftDocTemplateDefault) }
+
+// renderShiftPDFWith zeichnet das Raster; was um das Raster steht, bestimmt die Vorlage des Dokuments.
+func renderShiftPDFWith(d *shiftPDFDoc, tpl shiftDocTemplate) ([]byte, error) {
 	size, label := "A4", sfLabelA4
 	if d.A3 {
 		size, label = "A3", sfLabelA3
 	}
-	s := &shiftSheet{stPDF: newSTPDFSize("L", size, d.Stamp, sfFooterH), d: d, label: label, scale: 1, cols: 1}
+	s := &shiftSheet{stPDF: newSTPDFSize("L", size, d.Stamp, sfFooterH), d: d, tpl: tpl, label: label, scale: 1, cols: 1}
 	s.col = (s.w - s.label) / 7
 	s.bottom = s.h - sfMargin - sfFooterH
 
 	logoW, logoH := 0.0, 0.0
-	if d.Logo != "" {
+	if d.Logo != "" && tpl.Logo {
 		if w, h := imageSize(d.Logo); w > 0 && h > 0 {
 			logoH = 10
 			logoW = float64(w) * logoH / float64(h)
@@ -329,6 +334,9 @@ func (s *shiftSheet) newTablePage() {
 // titleText: „Schichtplan – Abteilungen“, lange Listen als „A, B +3“.
 func (s *shiftSheet) titleText(width float64) string {
 	base := tr(s.d.Lang, "Schichtplan")
+	if s.tpl.Title != "" {
+		base = s.tpl.Title
+	}
 	names := s.d.Title
 	if len(names) == 0 {
 		return base
@@ -360,6 +368,9 @@ func (s *shiftSheet) header(logoW, logoH *float64) {
 	s.SetTextColor(100, 100, 100)
 	s.font("", 7.5)
 	for i, l := range []string{d.Company, d.Address} {
+		if (i == 0 && !s.tpl.Company) || (i == 1 && !s.tpl.Address) {
+			continue
+		}
 		s.text(sfMargin+s.w-right, top+float64(i)*3.5, right, 3.5, l, "R")
 	}
 	wide := s.w - (x - sfMargin) - right - 3
@@ -371,22 +382,24 @@ func (s *shiftSheet) header(logoW, logoH *float64) {
 	_, wk := first.ISOWeek()
 	info := []string{tr(lang, "KW") + " " + strconv.Itoa(wk) + " · " + first.Format("02.01.") + " – " + last.Format("02.01.2006")}
 	for _, f := range [][2]string{{"Gruppe", d.Group}, {"Plan", d.Plan}, {"Schichtmodell", d.Model}} {
-		if f[1] != "" {
+		if f[1] != "" && s.tpl.Filters {
 			info = append(info, tr(lang, f[0])+": "+f[1])
 		}
 	}
 	s.font("B", 9)
 	s.text(x, top+6.2, wide, 4.2, strings.Join(info, "  ·  "), "L")
-	stand := tr(lang, "Stand") + ": " + d.Stamp.In(workLocation).Format("02.01.2006 15:04")
-	if d.By != "" {
-		stand += " · " + d.By
+	if s.tpl.Stand {
+		stand := tr(lang, "Stand") + ": " + d.Stamp.In(workLocation).Format("02.01.2006 15:04")
+		if d.By != "" {
+			stand += " · " + d.By
+		}
+		s.font("", 7.5)
+		s.SetTextColor(100, 100, 100)
+		s.text(sfMargin+s.w-right, top+7, right, 3.5, stand, "R")
+		s.SetTextColor(20, 20, 20)
 	}
-	s.font("", 7.5)
-	s.SetTextColor(100, 100, 100)
-	s.text(sfMargin+s.w-right, top+7, right, 3.5, stand, "R")
-	s.SetTextColor(20, 20, 20)
 	y := max(top+11.4, top+*logoH+1)
-	if len(d.Responsible) > 0 {
+	if len(d.Responsible) > 0 && s.tpl.Responsible {
 		s.font("B", 9.5)
 		for _, l := range s.lines(tr(lang, "Verantwortlich")+": "+strings.Join(d.Responsible, ", "), s.w) {
 			s.text(sfMargin, y, s.w, 4.4, l, "L")
@@ -412,26 +425,30 @@ func (s *shiftSheet) footer() {
 		s.text(x, y, min(w, sfMargin+s.w-x), 3.6, text, "L")
 		x += w + 4
 	}
-	item(tr(lang, "Mindestbesetzung unterschritten"), func(x, y float64) {
-		s.SetDrawColor(220, 60, 40)
-		s.SetLineWidth(0.5)
-		s.Rect(x, y, 3, 2.6, "D")
-		s.SetLineWidth(0.2)
-	})
-	item(tr(lang, "Urlaub"), func(x, y float64) {
-		c := sfParse(shiftPDFAbsenceColor["vacation"]).light(0.65)
-		s.SetFillColor(c.r, c.g, c.b)
-		s.SetDrawColor(130, 130, 130)
-		s.Rect(x, y, 3, 2.6, "FD")
-		s.hatch(x, y, 3, 2.6)
-	})
-	if s.d.HasExternal {
+	if s.tpl.LegendUnder {
+		item(tr(lang, "Mindestbesetzung unterschritten"), func(x, y float64) {
+			s.SetDrawColor(220, 60, 40)
+			s.SetLineWidth(0.5)
+			s.Rect(x, y, 3, 2.6, "D")
+			s.SetLineWidth(0.2)
+		})
+	}
+	if s.tpl.LegendVacation {
+		item(tr(lang, "Urlaub"), func(x, y float64) {
+			c := sfParse(shiftPDFAbsenceColor["vacation"]).light(0.65)
+			s.SetFillColor(c.r, c.g, c.b)
+			s.SetDrawColor(130, 130, 130)
+			s.Rect(x, y, 3, 2.6, "FD")
+			s.hatch(x, y, 3, 2.6)
+		})
+	}
+	if s.d.HasExternal && s.tpl.LegendExternal {
 		item(tr(lang, "extern = ohne Benutzerkonto"), nil)
 	}
-	if s.d.HasPending {
+	if s.d.HasPending && s.tpl.LegendPending {
 		item("? = "+tr(lang, "beantragt, noch nicht genehmigt"), nil)
 	}
-	if s.d.HasDraft {
+	if s.d.HasDraft && s.tpl.LegendDraft {
 		item("* = "+tr(lang, "Entwurf, noch nicht veröffentlicht"), nil)
 	}
 	s.SetTextColor(110, 110, 110)
@@ -439,8 +456,12 @@ func (s *shiftSheet) footer() {
 	if left == "" {
 		left = s.d.Company
 	}
-	s.text(sfMargin, y+4.6, s.w-35, 3.6, left, "L")
-	s.text(sfMargin+s.w-35, y+4.6, 35, 3.6, tr(lang, "Seite %d von %s", s.PageNo(), "{nb}"), "R")
+	if s.tpl.Legal {
+		s.text(sfMargin, y+4.6, s.w-35, 3.6, left, "L")
+	}
+	if s.tpl.PageNumbers {
+		s.text(sfMargin+s.w-35, y+4.6, 35, 3.6, tr(lang, "Seite %d von %s", s.PageNo(), "{nb}"), "R")
+	}
 	s.SetTextColor(20, 20, 20)
 }
 

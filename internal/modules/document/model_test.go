@@ -159,7 +159,7 @@ func TestFormatNumber(t *testing.T) {
 
 func TestKinds(t *testing.T) {
 	ks := Kinds()
-	if len(ks) != 2 || ks[0] != KindProtocolMaintenance {
+	if len(ks) != 5 || ks[0] != KindProtocolMaintenance || ks[2] != KindScheduleShift {
 		t.Fatal(ks)
 	}
 	if KindOfProtocol(protocol.KindTime) != KindProtocolTime {
