@@ -150,7 +150,7 @@ func resolveDataPathErr(p string) (string, error) {
 	if strings.ContainsRune(p, 0) {
 		return "", errPathOutside
 	}
-	if runtime.GOOS != "windows" && (winVolume.MatchString(p) || strings.HasPrefix(p, `\\`)) {
+	if runtime.GOOS != "windows" && (winVolume.MatchString(p) || strings.HasPrefix(p, `\`)) {
 		return "", errPathOutside // Windows-Pfade gibt es auf diesem Server nicht
 	}
 	r := roles()

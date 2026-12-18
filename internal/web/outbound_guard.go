@@ -214,11 +214,19 @@ func hostASCII(host string) (string, error) {
 	if strings.Contains(h, ":") { // IPv6-Zahlenadresse
 		return strings.ToLower(h), nil
 	}
-	a, err := idna.Lookup.ToASCII(h)
-	if err != nil {
-		return "", err
+	// wie net/http: nur Namen mit Nicht-ASCII-Zeichen gehen durch IDNA (die strenge Prüfung
+	// lehnte sonst legitime Namen wie erp_server oder r3---sn-x.example ab)
+	for i := 0; i < len(h); i++ {
+		if h[i] >= 0x80 {
+			a, err := idna.Lookup.ToASCII(h)
+			if err != nil {
+				return "", err
+			}
+			h = strings.TrimSuffix(a, ".")
+			break
+		}
 	}
-	return strings.ToLower(strings.TrimSuffix(a, ".")), nil
+	return strings.ToLower(h), nil
 }
 
 // outboundHostOK prueft den Host einer Adresse (ohne Aufloesung): Zahlenadressen
@@ -348,7 +356,7 @@ func proxyAddrs() map[string]bool {
 		}
 		port := u.Port()
 		if port == "" {
-			port = map[string]string{"https": "443", "socks5": "1080"}[u.Scheme]
+			port = map[string]string{"https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
 			if port == "" {
 				port = "80"
 			}
@@ -372,6 +380,29 @@ func isProxyAddr(addr string) bool {
 		return false
 	}
 	return proxyAddrs()[net.JoinHostPort(h, port)]
+}
+
+// sameHostPort: gleicher Rechner (nach IDNA) und gleicher Anschluss. Ohne ausdrückliche Portangabe
+// auf beiden Seiten gilt der Wechsel http -> https am selben Rechner als gleich.
+func sameHostPort(a, b *url.URL) bool {
+	ha, e1 := hostASCII(a.Hostname())
+	hb, e2 := hostASCII(b.Hostname())
+	if e1 != nil || e2 != nil || ha == "" || ha != hb {
+		return false
+	}
+	if a.Port() == "" && b.Port() == "" {
+		return true
+	}
+	eff := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		if strings.EqualFold(u.Scheme, "https") {
+			return "443"
+		}
+		return "80"
+	}
+	return eff(a) == eff(b)
 }
 
 // isProxyTarget: zeigt die Adresse auf den Proxy selbst (Weiterleitung, NO_PROXY)?
@@ -439,9 +470,8 @@ func outboundRedirect(pol outboundPolicy, redirects int, sameHost bool) func(*ht
 		if sameHost && len(via) > 0 && via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
 			return errors.New("Weiterleitung von https auf http nicht erlaubt")
 		}
-		if sameHost && len(via) > 0 && !strings.EqualFold(req.URL.Host, via[0].URL.Host) &&
-			!strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) {
-			return errors.New("Weiterleitung auf einen anderen Rechner nicht erlaubt")
+		if sameHost && len(via) > 0 && !sameHostPort(req.URL, via[0].URL) {
+			return errors.New("Weiterleitung auf einen anderen Rechner oder Anschluss nicht erlaubt")
 		}
 		return nil
 	}

@@ -256,3 +256,57 @@ func TestUploadReserveSharesSpace(t *testing.T) {
 		t.Errorf("Platz nicht freigegeben: %d", n)
 	}
 }
+
+// Legitime Namen mit Unterstrich oder ---: kein IDNA-Fehler, Import erlaubt; auch als Proxy-Name.
+func TestHostASCIILegitNames(t *testing.T) {
+	for _, h := range []string{"erp_server", "sql_01.firma.local", "r3---sn-x.example", "-edge.firma.local", "ERP_Server."} {
+		got, err := hostASCII(h)
+		if err != nil || got != strings.ToLower(strings.TrimSuffix(h, ".")) {
+			t.Errorf("hostASCII(%q) = %q, %v", h, got, err)
+		}
+		if _, err := checkOutboundURL("http://"+h+"/x", outboundPolicy{AllowPrivate: true}); err != nil && !strings.Contains(h, "ERP") {
+			t.Errorf("Import-Ziel %q abgelehnt: %v", h, err)
+		}
+	}
+	// mit Nicht-ASCII weiter über IDNA
+	if got, err := hostASCII("münchen.example"); err != nil || got != "xn--mnchen-3ya.example" {
+		t.Errorf("IDNA: %q %v", got, err)
+	}
+	t.Setenv("HTTP_PROXY", "http://proxy_01.firma.local:3128")
+	t.Setenv("http_proxy", "http://proxy_01.firma.local:3128")
+	if !isProxyAddr("proxy_01.firma.local:3128") {
+		t.Error("Proxy-Name mit Unterstrich wurde still verworfen")
+	}
+	t.Setenv("HTTP_PROXY", "socks5h://p.firma.local")
+	t.Setenv("http_proxy", "socks5h://p.firma.local")
+	if !isProxyAddr("p.firma.local:1080") {
+		t.Error("socks5h ohne Port: Vorgabe 1080 fehlt")
+	}
+}
+
+// K4: Weiterleitung nur auf denselben Rechner UND denselben Anschluss; http -> https ohne Ports ok.
+func TestRedirectSameHostAndPort(t *testing.T) {
+	f := outboundRedirect(outboundPolicy{AllowPrivate: true}, 3, true)
+	first, _ := http.NewRequest("GET", "http://10.1.2.3:8080/a", nil)
+	for u, ok := range map[string]bool{"http://10.1.2.3:8080/b": true, "http://10.1.2.3:9090/b": false, "http://10.1.2.4:8080/b": false, "http://10.1.2.3/b": false} {
+		next, _ := http.NewRequest("GET", u, nil)
+		if err := f(next, []*http.Request{first}); (err == nil) != ok {
+			t.Errorf("%s: err=%v, erwartet ok=%v", u, err, ok)
+		}
+	}
+	up, _ := http.NewRequest("GET", "http://10.1.2.3/a", nil)
+	next, _ := http.NewRequest("GET", "https://10.1.2.3/a", nil)
+	if err := f(next, []*http.Request{up}); err != nil {
+		t.Errorf("http -> https am selben Rechner: %v", err)
+	}
+}
+
+// K6: auch ein einzelner führender \ ist unter Linux kein gültiger Pfad.
+func TestBackslashPathRefusedOnLinux(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("nur Linux")
+	}
+	if _, err := resolveDataPathErr(`\etc\passwd`); err == nil {
+		t.Error("Pfad mit führendem \\ angenommen")
+	}
+}
