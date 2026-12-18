@@ -411,7 +411,7 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Tab == "moves" || d.Tab == "history" {
 		d.Moves, d.Events = h.gaugeMoves(ctx, id, d.Lang)
-		d.CanForm = h.formsAny(r, permFormsPrint)
+		d.CanForm = h.hasPermRec(r, permFormsPrint, gaugeRef, d.G.ID)
 	}
 	if d.Tab == "history" {
 		for _, c := range d.Calibrations {

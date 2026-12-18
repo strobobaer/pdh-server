@@ -583,7 +583,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.ObligationBar = h.sortBar(r, "obligations", obMode, r.URL.Path+"?tab=checks", "")
 	data.ObligationDue, data.ObligationCount, data.ObligationHasLog = obligationSummary(data.ObKinds)
 	data.ObEditKinds = obligationEditKinds(data.ObKinds)
-	data.CanForm = h.formsAny(r, permFormsPrint)
+	data.CanForm = h.hasPermRec(r, permFormsPrint, "infrastructure", data.Node.ID)
 	data.OrdersDefault = infraTypeGroup(data.Node.Type) != "machines"
 	for _, k := range data.ObEditKinds {
 		if k.HasStatus { // Auswahl „Lieferant“ nur, wenn ein Pflichtenheft angelegt oder geändert werden darf

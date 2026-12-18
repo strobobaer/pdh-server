@@ -160,7 +160,7 @@ func (h *Handler) FormBMIssueWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	rows, err := h.db.Query(ctx, `
-		SELECT b.id::text, b.kind, b.storage_node_id::text, b.created_at, sp.name, COALESCE(sp.part_number, ''), COALESCE(sp.unit, ''), b.qty::float8,
+		SELECT b.part_id::text, b.kind, b.storage_node_id::text, b.created_at, sp.name, COALESCE(sp.part_number, ''), COALESCE(sp.unit, ''), b.qty::float8,
 		       TRIM(pu.first_name || ' ' || pu.last_name), TRIM(cu.first_name || ' ' || cu.last_name),
 		       COALESCE(cc.number || ' ' || cc.name, ''), COALESCE(b.infrastructure_id::text, ''), COALESCE(sn.name, '')
 		  FROM bm_issues b
@@ -171,66 +171,124 @@ func (h *Handler) FormBMIssueWeb(w http.ResponseWriter, r *http.Request) {
 		  JOIN users cu ON cu.id = b.created_by
 		  JOIN storage_nodes sn ON sn.id = b.storage_node_id
 		  LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
-		 WHERE b.superseded_at IS NULL
+		 WHERE b.superseded_at IS NULL AND b.storno_movement_id IS NULL
 		 ORDER BY sp.name, b.id`, id)
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Msg("ausgabeschein lesen")
 		http.Error(w, tr(h.requestLang(r), "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
+	type bmPos struct {
+		part, node, name, number, unit, place string
+		qty                                   float64
+	}
 	var (
-		kind, person, issuer, cc, infraID string
-		at                                time.Time
-		places                            []string
-		table                             = protocol.Table{Empty: "Keine Positionen."}
-		found                             bool
+		kind, person, issuer string
+		at                   time.Time
+		pos                  []bmPos
+		nodeOrder            []string
+		nodePlace            = map[string]string{}
+		ccs, infras          []string
 	)
-	nodes := map[string]bool{}
-	for rows.Next() {
-		var rid, node, name, number, unit, place, k, ccText, ifr string
+	addOnce := func(list []string, v string) []string {
+		if v == "" {
+			return list
+		}
+		for _, x := range list {
+			if x == v {
+				return list
+			}
+		}
+		return append(list, v)
+	}
+	for rows.Next() { // erst alles einlesen, dann die Rechte prüfen (die Abfrage belegt die Verbindung)
+		var part, node, name, number, unit, place, k, ccText, ifr, pn, cn string
 		var qty float64
 		var when time.Time
-		var pn, cn string
-		if err := rows.Scan(&rid, &k, &node, &when, &name, &number, &unit, &qty, &pn, &cn, &ccText, &ifr, &place); err != nil {
+		if err := rows.Scan(&part, &k, &node, &when, &name, &number, &unit, &qty, &pn, &cn, &ccText, &ifr, &place); err != nil {
+			rows.Close()
 			componentLog("formulare").Warn().Err(err).Msg("ausgabeschein lesen")
 			http.Error(w, tr(h.requestLang(r), "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
 			return
 		}
-		if !nodes[node] {
-			nodes[node] = true
-			ok1, e1 := h.bmNodeAllowed(r, node, []string{"bm.issue"})
-			ok2, e2 := h.bmNodeAllowed(r, node, []string{"bm.admin"})
-			if e1 != nil || e2 != nil || (!ok1 && !ok2) {
-				http.NotFound(w, r) // wer die Ausgabestelle nicht bedienen darf, erfährt nichts über den Schein
-				return
-			}
-			places = append(places, place)
+		if _, ok := nodePlace[node]; !ok {
+			nodePlace[node] = place
+			nodeOrder = append(nodeOrder, node)
 		}
-		found = true
-		kind, person, issuer, cc, infraID, at = k, pn, cn, ccText, ifr, when
-		table.Rows = append(table.Rows, protocol.Row{Cells: map[string]string{"nr": fmt.Sprint(len(table.Rows) + 1), "name": name, "number": number, "qty": qtyText(qty, unit)}})
+		kind, person, issuer, at = k, pn, cn, when
+		ccs, infras = addOnce(ccs, ccText), addOnce(infras, ifr)
+		pos = append(pos, bmPos{part, node, name, number, unit, place, qty})
 	}
-	if rows.Err() != nil || !found {
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		componentLog("formulare").Warn().Err(err).Msg("ausgabeschein lesen")
+		http.Error(w, tr(h.requestLang(r), "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
+		return
+	}
+	if len(pos) == 0 {
 		http.NotFound(w, r)
 		return
 	}
-	rows.Close()
+	var places []string
+	for _, node := range nodeOrder {
+		ok1, e1 := h.bmNodeAllowed(r, node, []string{"bm.issue"})
+		ok2, e2 := h.bmNodeAllowed(r, node, []string{"bm.admin"})
+		if e1 != nil || e2 != nil || (!ok1 && !ok2) || !h.hasPermRec(r, permFormsPrint, "storage", node) {
+			http.NotFound(w, r) // wer die Ausgabestelle nicht bedienen darf, erfährt nichts über den Schein
+			return
+		}
+		places = append(places, nodePlace[node])
+	}
+	table := protocol.Table{Empty: "Keine Positionen."}
+	merged := map[string]int{} // gleiches Teil an gleicher Stelle: eine Zeile mit der Summe
+	var sums []float64
+	var firsts []bmPos
+	for _, p := range pos {
+		key := p.part + "|" + p.node
+		if i, ok := merged[key]; ok {
+			sums[i] += p.qty
+			continue
+		}
+		merged[key] = len(firsts)
+		firsts = append(firsts, p)
+		sums = append(sums, p.qty)
+	}
+	for i, p := range firsts {
+		table.Rows = append(table.Rows, protocol.Row{Cells: map[string]string{"nr": fmt.Sprint(i + 1), "name": p.name, "number": p.number, "qty": qtyText(sums[i], p.unit)}})
+	}
 	title, subject := "Ausgabeschein", "Ausgabe an "+person
 	if kind == "return" {
 		title, subject = "Rückgabeschein", "Rückgabe von "+person
 	}
 	d := protocol.Data{Fields: map[string]string{
 		"form_title": title, "subject": subject, "title": subject, "person": person, "issuer": issuer, "at": at.In(time.Local).Format("02.01.2006, 15:04 Uhr"),
-		"date": formDate(at), "place": strings.Join(places, ", "), "cost_center": cc,
+		"date": formDate(at), "place": strings.Join(places, ", "), "cost_center": strings.Join(ccs, "; "),
 	}, Tables: map[string]protocol.Table{"items": table}}
-	if infraID != "" {
-		d.Fields["infra"] = h.infraPath(ctx, infraID)
+	var infraTexts []string
+	for _, ifr := range infras {
+		infraTexts = addOnce(infraTexts, h.formInfraPath(r, ifr))
+	}
+	if len(infraTexts) > 0 {
+		d.Fields["infra"] = strings.Join(infraTexts, "; ")
 	}
 	h.protoLetterhead(ctx, &d, getUser(r).ID, d.Fields["date"])
 	h.formServe(w, r, document.KindFormIssue, d, "bm_issue", id, safeFileName(title+" "+person+" "+formDate(at)))
 }
 
+// formInfraPath: Anlagenpfad nur mit Ansichtsrecht an der Anlage (Abteilung) und aus dem Baum mit Bau-Sperre;
+// sonst der neutrale Satz – nie der Name einer verborgenen Anlage.
+func (h *Handler) formInfraPath(r *http.Request, id string) string {
+	if id == "" {
+		return ""
+	}
+	if h.hasPermRec(r, "infrastructure.view", "infrastructure", id) {
+		if p := infraPathByID(h.infraTreeFor(r))[id]; p != "" {
+			return p
+		}
+	}
+	return tr(h.requestLang(r), "Anlage einer anderen Abteilung")
+}
 // ── Ausgabe-/Übergabeschein: Messmittel ──────────────────────
 
 var gaugeActionTitles = map[string][2]string{
@@ -257,7 +315,9 @@ func (h *Handler) FormGaugeIssueWeb(w http.ResponseWriter, r *http.Request) {
 	var at time.Time
 	var nextDue *time.Time
 	err := h.db.QueryRow(ctx, `
-		SELECT g.id::text, m.action, m.note, m.created_at, g.number, g.name, g.serial_no, COALESCE(g.infrastructure_id::text, ''), g.next_due,
+		SELECT g.id::text, m.action, m.note, m.created_at, g.number, g.name, g.serial_no, COALESCE(g.infrastructure_id::text, ''),
+		       CASE WHEN NOT EXISTS (SELECT 1 FROM gauge_moves n WHERE n.gauge_id = g.id AND (n.created_at, n.id) > (m.created_at, m.id))
+		             AND NOT EXISTS (SELECT 1 FROM gauge_calibrations c WHERE c.gauge_id = g.id AND c.created_at > m.created_at) THEN g.next_due END,
 		       COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''), COALESCE(bp.name, ''), COALESCE(TRIM(cu.first_name || ' ' || cu.last_name), '')
 		  FROM gauge_moves m
 		  JOIN gauges g ON g.id = m.gauge_id AND g.hidden_at IS NULL
@@ -265,7 +325,7 @@ func (h *Handler) FormGaugeIssueWeb(w http.ResponseWriter, r *http.Request) {
 		  LEFT JOIN business_partners bp ON bp.id = m.partner_id
 		  LEFT JOIN users cu ON cu.id = m.created_by
 		 WHERE m.id = $1::uuid`, id).Scan(&gid, &action, &note, &at, &gnum, &gname, &serial, &infraID, &nextDue, &person, &partner, &issuer)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !h.gaugeCan(r, permGaugesView, gid)) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!h.gaugeCan(r, permGaugesView, gid) || !h.hasPermRec(r, permFormsPrint, gaugeRef, gid))) {
 		http.NotFound(w, r)
 		return
 	}
@@ -303,10 +363,22 @@ func (h *Handler) FormGaugeIssueWeb(w http.ResponseWriter, r *http.Request) {
 		d.Fields["partner"] = partner
 	}
 	if infraID != "" {
-		d.Fields["infra"] = h.infraPath(ctx, infraID)
+		d.Fields["infra"] = h.formGaugeInfraPath(r, infraID)
 	}
 	h.protoLetterhead(ctx, &d, getUser(r).ID, d.Fields["date"])
 	h.formServe(w, r, document.KindFormIssue, d, "gauge", gid, safeFileName(t[0]+" "+gnum+" "+formDate(at)))
+}
+
+// formGaugeInfraPath: Einsatzort eines Messmittels wie in der Liste (ohne die Namen fremder Anlagen).
+func (h *Handler) formGaugeInfraPath(r *http.Request, infraID string) string {
+	sight, err := h.gaugeSight(r)
+	if err != nil {
+		sight = stockScope{}
+	}
+	if p := h.gaugePlacesFor(r.Context(), sight, h.infraTreeFor(r)).shownPaths(h.requestLang(r))[infraID]; p != "" {
+		return p
+	}
+	return tr(h.requestLang(r), "Anlage einer anderen Abteilung")
 }
 
 // ── Arbeitsschein ────────────────────────────────────────────
@@ -327,7 +399,7 @@ func (h *Handler) FormWorkOrderWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !h.canViewRec(r, k.Module, id) {
+	if !h.canViewRec(r, k.Module, id) || !h.hasPermRec(r, permFormsPrint, k.Module, id) {
 		http.NotFound(w, r)
 		return
 	}
@@ -345,9 +417,7 @@ func (h *Handler) FormWorkOrderWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	infra := peek.InfraName
 	if infraID != "" {
-		if p := h.infraPath(ctx, infraID); p != "" {
-			infra = p
-		}
+		infra = h.formInfraPath(r, infraID)
 	}
 	subject := tr(lang, k.Label) + ": " + peek.Title
 	d := protocol.Data{Fields: map[string]string{
@@ -358,10 +428,15 @@ func (h *Handler) FormWorkOrderWeb(w http.ResponseWriter, r *http.Request) {
 	if peek.HasPrio {
 		d.Fields["priority"] = tr(lang, peek.PriorityLabel)
 	}
-	acts := h.workActionsLimit(ctx, lang, k, id, 40)
+	acts, aerr := h.workActionsLimitErr(ctx, lang, k, id, 40)
+	if aerr != nil {
+		componentLog("formulare").Warn().Err(aerr).Msg("arbeitsschein: massnahmen lesen")
+		http.Error(w, tr(lang, "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
+		return
+	}
 	t := protocol.Table{}
 	for i := len(acts) - 1; i >= 0; i-- { // älteste zuerst
-		t.Rows = append(t.Rows, protocol.Row{Cells: map[string]string{"when": acts[i].When, "who": acts[i].Who, "text": acts[i].Text}})
+		t.Rows = append(t.Rows, protocol.Row{Cells: map[string]string{"when": acts[i].At.In(time.Local).Format("02.01.2006 15:04"), "who": acts[i].Who, "text": acts[i].Text}})
 	}
 	d.Tables["actions"] = t
 	h.protoLetterhead(ctx, &d, getUser(r).ID, d.Fields["date"])
@@ -379,7 +454,7 @@ func (h *Handler) FormInspectionWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	infraID, oid, lid := chi.URLParam(r, "id"), chi.URLParam(r, "oid"), chi.URLParam(r, "lid")
-	if !isUUIDString(infraID) || !isUUIDString(oid) || !isUUIDString(lid) || !h.canViewInfra(r) {
+	if !isUUIDString(infraID) || !isUUIDString(oid) || !isUUIDString(lid) || !h.canViewInfra(r) || !h.hasPermRec(r, permFormsPrint, "infrastructure", infraID) {
 		http.NotFound(w, r)
 		return
 	}
@@ -410,7 +485,7 @@ func (h *Handler) FormInspectionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	subject := "Prüfprotokoll: " + title
 	d := protocol.Data{Fields: map[string]string{
-		"form_title": "Prüfprotokoll", "subject": subject, "title": subject, "infra": h.infraPath(ctx, infraID), "obligation": title,
+		"form_title": "Prüfprotokoll", "subject": subject, "title": subject, "infra": h.formInfraPath(r, infraID), "obligation": title,
 		"kind_label": obligationKinds[acc.Kind], "basis": basis, "inspector": inspector, "done_on": formDate(done),
 		"result": obligationResultLabels[result], "recorded_by": recorder, "note": strings.TrimSpace(note), "date": formDate(done),
 	}, Tables: map[string]protocol.Table{}}

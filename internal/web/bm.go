@@ -609,14 +609,14 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 			d.Report[f.row].FixURL = listURL("/bm", q, map[string]string{"fix": f.id, "msg": "", "err": "", "ok": ""})
 		}
 	}
-	if h.formsAny(r, permFormsPrint) {
+	if h.hasPerm(r, permFormsPrint) {
 		okNode := map[string]bool{}
 		for _, f := range formIDs {
 			ok, seen := okNode[f.node]
 			if !seen {
 				a, _ := h.bmNodeAllowed(r, f.node, []string{"bm.issue"})
 				b, _ := h.bmNodeAllowed(r, f.node, []string{"bm.admin"})
-				ok = a || b
+				ok = (a || b) && h.hasPermRec(r, permFormsPrint, "storage", f.node)
 				okNode[f.node] = ok
 			}
 			if ok {

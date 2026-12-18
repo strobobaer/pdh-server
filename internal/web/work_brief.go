@@ -32,7 +32,10 @@ var workActionTables = map[string][2]string{
 	"maintenance": {"maintenance_task_actions", "task_id"},
 }
 
-type workBriefAction struct{ Text, Who, When string }
+type workBriefAction struct {
+	Text, Who, When string
+	At              time.Time // fester Zeitpunkt (Arbeitsschein)
+}
 
 type workBriefData struct {
 	workPeekData
@@ -128,16 +131,25 @@ func (h *Handler) workBriefActions(ctx context.Context, lang string, k workKind,
 
 // workActionsLimit: die letzten n Maßnahmen (neueste zuerst); der Arbeitsschein (forms_scheine.go) nimmt mehr.
 func (h *Handler) workActionsLimit(ctx context.Context, lang string, k workKind, id string, limit int) []workBriefAction {
+	out, err := h.workActionsLimitErr(ctx, lang, k, id, limit)
+	if err != nil {
+		componentLog("work").Warn().Err(err).Msg("kurzansicht: massnahmen lesen")
+	}
+	return out
+}
+
+// workActionsLimitErr wie workActionsLimit, meldet aber Lesefehler (der Arbeitsschein druckt nie eine unvollständige Liste).
+func (h *Handler) workActionsLimitErr(ctx context.Context, lang string, k workKind, id string, limit int) ([]workBriefAction, error) {
 	t, ok := workActionTables[k.Key]
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	rows, err := h.db.Query(ctx, `SELECT a.description, CASE WHEN a.origin = 'guest_link' THEN 'Gast (über Link, ohne Anmeldung)' ELSE COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '') END, a.created_at,
 		       COALESCE(a.origin, ''), COALESCE(a.created_by = $3::uuid, false)
 		  FROM `+t[0]+` a LEFT JOIN users u ON u.id = a.created_by
-		 WHERE a.`+t[1]+` = $1::uuid ORDER BY a.created_at DESC LIMIT $2`, id, workBriefActionsMax, pdhSystemUserID)
+		 WHERE a.`+t[1]+` = $1::uuid ORDER BY a.created_at DESC LIMIT $2`, id, limit, pdhSystemUserID)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer rows.Close()
 	var out []workBriefAction
@@ -150,9 +162,9 @@ func (h *Handler) workActionsLimit(ctx context.Context, lang string, k workKind,
 			if origin == feedOriginSync {
 				a.Who = syncWho(lang, a.Who, system)
 			}
-			a.When = timeAgo(when)
+			a.When, a.At = timeAgo(when), when
 			out = append(out, a)
 		}
 	}
-	return out
+	return out, rows.Err()
 }

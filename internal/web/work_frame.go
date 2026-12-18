@@ -431,8 +431,8 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 
 	out.Edit = act(editOK, why(edit), "edit")
 	out.Print = workAct{OK: true, Arg: in.ProtocolURL} // Arg leer = Seite drucken (list-print)
-	if in.FormPrintOK && k.Key != setupRef {
-		out.PrintForm = workAct{OK: true, Arg: "/forms/arbeitsschein/" + k.Key + "/" + url.PathEscape(id)}
+	if k.Key != setupRef {
+		out.PrintForm = act(in.FormPrintOK, tr(lang, "Dir fehlt das Recht „Formulare drucken“."), "/forms/arbeitsschein/"+k.Key+"/"+url.PathEscape(id))
 	}
 
 	if ck, ok := completionKinds[k.Key]; ok { // Fertigstellen: öffnen wie completionKind
@@ -522,7 +522,7 @@ func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel work
 		in.InvolvedDone = h.completionInvolved(r, ck, sel.ID)
 	}
 	in.BookOK = h.systemBookOK(r)
-	in.FormPrintOK = h.db != nil && h.formsAny(r, permFormsPrint)
+	in.FormPrintOK = h.db != nil && h.hasPermRec(r, permFormsPrint, k.Module, sel.ID)
 	if k.Key == "maintenance" && !sel.Open && h.db != nil {
 		in.ProtocolURL = h.maintProtocolURLs(ctx, []string{sel.ID})[sel.ID]
 	}
