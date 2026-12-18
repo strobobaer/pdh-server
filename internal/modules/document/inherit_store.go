@@ -803,6 +803,7 @@ func (s Store) EffectiveFor(ctx context.Context, q Q, kind Kind, sc Scope) (*Doc
 				rev.Def = def
 			}
 		}
+		resolved := false
 		if d.BaseID != "" {
 			// Eine Ableitung gilt nur, solange sie zur aktuellen Basis und zu den jetzigen Ausnahmen passt
 			// (eine Ausnahme kann abgelaufen, „Abteilung darf abweichen“ abgewählt worden sein).
@@ -826,13 +827,17 @@ func (s Store) EffectiveFor(ctx context.Context, q Q, kind Kind, sc Scope) (*Doc
 					continue
 				}
 				rev.BaseRev = b.Rev
+				rev.Def = Resolve(b.Def, rev.Overlay, open) // mit der einmal gelesenen Basis, kein zweites Lesen
+				resolved = true
 			}
 		}
-		def, err := s.EffectiveDef(ctx, q, d, rev)
-		if err != nil {
-			return nil, nil, err
+		if !resolved {
+			def, err := s.EffectiveDef(ctx, q, d, rev)
+			if err != nil {
+				return nil, nil, err
+			}
+			rev.Def = def
 		}
-		rev.Def = def
 		return d, rev, nil
 	}
 	return co, corev, nil

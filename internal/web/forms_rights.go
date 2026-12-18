@@ -169,6 +169,9 @@ func (h *Handler) releaseDenied(r *http.Request, d *document.Document, rev *docu
 		return "", false
 	}
 	if h.otherReleaser(r.Context(), d, uid) {
+		if d.Scope == document.ScopePersonal {
+			return "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person (Formular-Administrator) muss sie freigeben.", false
+		}
 		return "Du hast diese Revision bearbeitet oder eingereicht. Eine zweite Person muss sie freigeben.", false
 	}
 	return "", true
@@ -191,6 +194,13 @@ func (h *Handler) otherReleaser(ctx context.Context, d *document.Document, excep
 			return true
 		}
 		all, ds := h.rbac.Scope(id, role, permFormsRelease)
+		if d.Scope == document.ScopePersonal {
+			// Ein persönliches Dokument sehen nur die Eigentümerin und Formular-Administratoren überall: nur sie zählen.
+			if adm, _ := h.rbac.Scope(id, role, permFormsAdmin); all && adm {
+				return true
+			}
+			continue
+		}
 		if all || (d.DepartmentID != "" && len(ds) > 0 && h.rbac.HasPermissionInDepartment(id, role, permFormsRelease, depts)) {
 			return true
 		}

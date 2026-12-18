@@ -304,3 +304,34 @@ func TestDocumentInheritPersonalWithGate(t *testing.T) {
 		t.Errorf("der Formular-Administrator überall muss freigeben dürfen: %s", why)
 	}
 }
+// W1: bei persönlichen Dokumenten zählen als zweite Freigeber nur Formular-Administratoren überall mit Freigaberecht;
+// ein Manager mit nur forms.release überall ist keine Sackgasse und kein Freigeber.
+func TestDocumentPersonalFourEyesCountsOnlyAdmins(t *testing.T) {
+	e := newProtoEnv(t)
+	adminA := e.person("d3wa", "", permFormsView, permFormsCreate, permFormsRelease, permFormsAdmin)
+	mgr := e.person("d3wm", "", permFormsView, permFormsRelease)
+	adminB := e.person("d3wb", "", permFormsView, permFormsCreate, permFormsRelease, permFormsAdmin)
+	e.warm()
+	// Alle anderen Konten ruhen, damit nur diese drei zählen (wird zurückgesetzt).
+	rows, err := e.h.db.Query(e.ctx, `SELECT id::text FROM users WHERE active AND id NOT IN ($1::uuid, $2::uuid, $3::uuid)`, adminA, mgr, adminB)
+	e.must(err)
+	var others []string
+	for rows.Next() {
+		var id string
+		e.must(rows.Scan(&id))
+		others = append(others, id)
+	}
+	rows.Close()
+	e.exec(`UPDATE users SET active = false WHERE id = ANY($1::uuid[])`, others)
+	t.Cleanup(func() { e.exec(`UPDATE users SET active = true WHERE id = ANY($1::uuid[])`, others) })
+	e.exec(`UPDATE users SET active = false WHERE id = $1::uuid`, adminB)
+
+	d := &document.Document{Kind: "protocol.maintenance", Scope: document.ScopePersonal, OwnerID: adminA}
+	if e.h.otherReleaser(e.ctx, d, adminA) {
+		t.Fatal("ein Manager mit nur forms.release zählt bei einem persönlichen Dokument nicht als Freigeber")
+	}
+	e.exec(`UPDATE users SET active = true WHERE id = $1::uuid`, adminB)
+	if !e.h.otherReleaser(e.ctx, d, adminA) {
+		t.Fatal("ein zweiter Formular-Administrator muss als Freigeber zählen")
+	}
+}
