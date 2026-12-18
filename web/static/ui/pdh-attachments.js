@@ -1,8 +1,5 @@
-// Das Sitzungs-Cookie ist HttpOnly: Anfragen an denselben Ursprung tragen es selbst.
-function attachmentAuth(){
-  const t = localStorage.getItem('pdh_token') || '';
-  return t ? {Authorization:'Bearer '+t} : {};
-}
+// Das Sitzungs-Cookie ist HttpOnly: Anfragen an denselben Ursprung tragen es selbst, kein Token im Skript.
+function attachmentAuth(){ return {}; }
 function escapeAttr(value){
   return String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }

@@ -13,7 +13,7 @@ im Kapitel „Versionen & Updates“ an.
 ## [0.82.252] – 2026-12-18
 
 ### Sicherheit
-- Anhänge werden mit festem Dateityp ausgeliefert: Bilder (JPG, PNG, GIF, WebP) und PDF erscheinen wie bisher im Browser, alle anderen Anhänge (auch Text, CSV, Verknüpfungen) werden heruntergeladen und nie als Webseite geöffnet. Damit lässt sich über hochgeladene Dateien kein Schadcode mehr einschleusen.
+- Anhänge werden mit festem Dateityp ausgeliefert: Bilder (JPG, PNG, GIF, WebP) und PDF (ohne eigene Schutz-Regel, damit die Betrachter laufen) erscheinen wie bisher im Browser, alle anderen Anhänge (auch Text, CSV, Verknüpfungen) werden heruntergeladen und nie als Webseite geöffnet. Damit lässt sich über hochgeladene Dateien kein Schadcode mehr einschleusen.
 - Das Anmelde-Cookie ist für Skripte der Seite nicht mehr lesbar (HttpOnly) und wird bei verschlüsselter Verbindung nur verschlüsselt gesendet (Secure); dasselbe gilt für das Rückkehr-Cookie am Terminal und Leitstand.
 
 ## [0.82.251] – 2026-12-18

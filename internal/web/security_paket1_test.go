@@ -30,6 +30,7 @@ func TestUploadsHeadersPerExtension(t *testing.T) {
 		{"a.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", false},
 		{"a.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", false},
 		{"noext", "application/octet-stream", false},
+		{"x.jpg.html", "application/octet-stream", false}, {"A.HTML", "application/octet-stream", false}, {"B.PDF", "application/pdf", true},
 	}
 	h := UploadsHandler(dir)
 	for _, c := range cases {
@@ -49,11 +50,12 @@ func TestUploadsHeadersPerExtension(t *testing.T) {
 			t.Errorf("%s: nosniff fehlt", c.file)
 		}
 		csp := w.Header().Get("Content-Security-Policy")
-		if !strings.Contains(csp, "default-src 'none'") {
-			t.Errorf("%s: CSP fehlt: %q", c.file, csp)
-		}
-		if c.mime != "application/pdf" && !strings.Contains(csp, "sandbox") {
-			t.Errorf("%s: CSP ohne sandbox: %q", c.file, csp)
+		if c.mime == "application/pdf" {
+			if csp != "" {
+				t.Errorf("%s: PDF ohne eigene CSP erwartet, ist %q", c.file, csp)
+			}
+		} else if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "sandbox") {
+			t.Errorf("%s: CSP fehlt oder ohne sandbox: %q", c.file, csp)
 		}
 		disp := w.Header().Get("Content-Disposition")
 		if c.inline && disp != "" {
@@ -61,6 +63,26 @@ func TestUploadsHeadersPerExtension(t *testing.T) {
 		}
 		if !c.inline && disp != "attachment" {
 			t.Errorf("%s: sollte Download sein, Disposition %q", c.file, disp)
+		}
+	}
+}
+
+// HEAD und Range tragen dieselben Schutz-Kopfzeilen.
+func TestUploadsHeadersHeadAndRange(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, "x"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "x", "a.txt"), []byte("0123456789"), 0o644)
+	h := UploadsHandler(dir)
+	for _, m := range []string{"HEAD", "GET"} {
+		r := httptest.NewRequest(m, "/uploads/x/a.txt", nil)
+		if m == "GET" {
+			r.Header.Set("Range", "bytes=0-3")
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("Content-Disposition") != "attachment" ||
+			w.Header().Get("Content-Type") != "text/plain; charset=utf-8" || w.Header().Get("Content-Security-Policy") == "" {
+			t.Errorf("%s: Kopfzeilen %v (Status %d)", m, w.Header(), w.Code)
 		}
 	}
 }
@@ -122,7 +144,7 @@ func TestSessionCookieAttributes(t *testing.T) {
 // setReturnCookie gesetzt.
 func TestNoScriptReadsSessionCookie(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	re := regexp.MustCompile(`document\.cookie[^;\n]*pdh_(token|return_token|user_id)|pdh_(token|return_token)=`)
+	re := regexp.MustCompile(`document\.cookie[^;\n]*pdh_(token|return_token|user_id)|pdh_(token|return_token)=|localStorage[^;\n]*pdh_token`)
 	err := filepath.WalkDir(filepath.Join(root, "web"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

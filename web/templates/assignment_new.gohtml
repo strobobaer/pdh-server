@@ -213,7 +213,7 @@ async function submitAssignment(event){
   try{
     const res = await fetch(assignEndpoints[assignType], {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', ...pdhAuthHeaders()},
+      headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(buildAssignPayload())
     });
     const json = await res.json().catch(function(){return {};});

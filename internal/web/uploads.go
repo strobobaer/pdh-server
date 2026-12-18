@@ -64,11 +64,9 @@ func uploadsHeaders(w http.ResponseWriter, urlPath string) {
 	h := w.Header()
 	h.Set("Content-Type", t.mime)
 	h.Set("X-Content-Type-Options", "nosniff")
-	if t.mime == "application/pdf" {
-		// Der PDF-Betrachter des Browsers läuft nicht in einem Rahmen mit „sandbox“ (er zeigt dann nichts an);
-		// der Typ ist fest, ein HTML-Inhalt wird also nie als Seite geöffnet.
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-	} else {
+	if t.mime != "application/pdf" {
+		// PDF bekommt keine eigene CSP: Die PDF-Betrachter der Browser zeigen bei „sandbox“ oder streng gesetzter
+		// CSP nichts an. Der Typ ist fest (nosniff), ein HTML-Inhalt wird also nie als Seite geöffnet.
 		h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
 	}
 	if !t.inline {

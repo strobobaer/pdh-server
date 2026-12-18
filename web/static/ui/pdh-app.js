@@ -1,5 +1,4 @@
 const API = '';
-const TOKEN = localStorage.getItem('pdh_token') || '';
 
 const THEME_MODES = ['system','light','dark'];
 function resolveTheme(mode) {
@@ -319,8 +318,6 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // Sitzungs-Cookie ist HttpOnly: kein Token im Skript; Anfragen an denselben Ursprung tragen es selbst.
-function pdhToken(){return localStorage.getItem('pdh_token') || ''}
-function pdhAuthHeaders(){const t=pdhToken();return t?{Authorization:'Bearer '+t}:{}}
 function escapeHtml(s){return String(s||'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
 
 /* ── Rechtsklick-Kontextmenü (Win11-Stil), projektweit nutzbar ──
@@ -559,7 +556,7 @@ async function loadInfraPicker(root){
   const box=root.querySelector('[data-infra-tree]');
   if(box) box.innerHTML='<div class="infra-picker-empty">Lade Baum...</div>';
   try{
-    const res=await fetch('/api/v1/infrastructure/tree',{headers:pdhAuthHeaders(),pdhQuiet:true}); // lädt beim Öffnen jeder Seite: die Statusleiste behält ihre Meldung
+    const res=await fetch('/api/v1/infrastructure/tree',{pdhQuiet:true}); // lädt beim Öffnen jeder Seite: die Statusleiste behält ihre Meldung
     const json=await res.json();
     if(!res.ok || !json.success) throw new Error(json.error || 'Infrastruktur konnte nicht geladen werden');
     root.__infraTree=json.data||[];
@@ -932,7 +929,7 @@ function pdhShowNotice(text) {
 function csrfHeaders() {
   // Das Sitzungs-Cookie ist HttpOnly (kein Lesen per Skript); der Browser sendet es bei Anfragen
   // an denselben Ursprung selbst mit, der Server nimmt es wie ein Bearer-Token an.
-  return TOKEN ? {'Authorization':'Bearer '+TOKEN} : {};
+  return {};
 }
 function markSelectedListItem(item) {
   if(!item) return;
