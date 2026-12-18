@@ -4,7 +4,7 @@
      Befehl aus und ändert den sshd nie. Farben nur über die Variablen aus tokens.css. */}}
 {{define "ssh-card"}}
 {{- $k := .StateKind -}}
-<div class="card ssh-card" id="ssh-card" tabindex="-1" data-ssh-card data-ssh-state="{{.State}}" data-ssh-text="{{.StateText}}" data-ssh-copied="{{t "Zeilen kopiert."}}" data-ssh-copyfail="{{t "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren."}}"
+<div class="card ssh-card" id="ssh-card" tabindex="-1" data-ssh-card data-ssh-state="{{.State}}" data-ssh-text="{{.StateText}}" data-ssh-copied="{{t "Zeilen kopiert."}}" data-ssh-copyfail="{{t "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren."}}" data-ssh-downloaded="{{t "Schlüsseldatei wird heruntergeladen."}}" data-ssh-forgot="{{t "Der private Schlüssel ist ausgeblendet. Er lässt sich nicht noch einmal anzeigen."}}"
   {{- if .Notice}} data-ssh-done="{{.Notice}}" data-ssh-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}>
   <style>
     .ssh-card{margin-top:var(--sp-3)}
@@ -36,6 +36,12 @@
     .ssh-card dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);font-size:var(--fs-sm);margin:var(--sp-2) 0 0}
     .ssh-card dt{color:var(--muted)}.ssh-card dd{margin:0;min-width:0;overflow-wrap:anywhere}
     .ssh-card ul.ssh-hist{margin:var(--sp-1) 0 0;padding-left:var(--sp-4);font-size:var(--fs-sm)}
+    .ssh-card textarea{width:100%;max-width:100%;box-sizing:border-box;font-family:var(--font-mono,monospace);font-size:var(--fs-sm)}
+    .ssh-card .ssh-keyform{margin:var(--sp-2) 0 0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s)}
+    .ssh-card .ssh-priv{margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--err);border-radius:var(--r-s);background:var(--err-soft)}
+    .ssh-card .ssh-priv pre{max-height:14rem;overflow:auto}
+    .ssh-card .ssh-keyrow{display:flex;gap:var(--sp-2);align-items:flex-end;flex-wrap:wrap;margin-top:var(--sp-1)}
+    .ssh-card .ssh-keyrow>span{flex:1 1 14rem;min-width:0;font-size:var(--fs-sm);overflow-wrap:anywhere}
   </style>
   <div class="card-title"><span><i class="ti ti-terminal-2" aria-hidden="true"></i> {{t "SSH-Zugang über Cloudflare"}}</span><span class="sc-sub">{{t "nur befristet, nur hinter Cloudflare Access"}}</span></div>
 
@@ -48,6 +54,82 @@
   <div class="ssh-sec">
     <p class="ssh-h">{{t "Kennwortanmeldung abschalten (nur wenn dein Schlüssel schon hinterlegt ist)"}}</p>
     <div class="ssh-cmd"><pre data-ssh-cmd>{{.DisableCmd}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-disable"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+  </div>
+  {{end}}
+
+  {{with .Key}}
+  <div class="ssh-sec" data-ssh-key data-ssh-key-state="{{.State}}">
+    <p class="ssh-h"><i class="ti ti-key" aria-hidden="true"></i> {{t "Schlüssel für den SSH-Zugang"}}</p>
+    <p class="ssh-note ssh-l-{{.StateKind}}"><i class="ti {{if eq .StateKind "ok"}}ti-circle-check{{else if eq .StateKind "err"}}ti-alert-circle{{else if eq .StateKind "warn"}}ti-alert-triangle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
+    {{if .Cluster}}<p class="ssh-note ssh-l-warn"><i class="ti ti-server" aria-hidden="true"></i> <span>{{t "Verbund: Dieser Schlüssel gilt nur für den Server, auf dem er eingetragen wird – nicht für den anderen Server des Verbunds."}} {{t "Entfernen wirkt nur auf diesem Server. Nach einem Rollentausch am anderen Server den Schlüssel ebenfalls entfernen. Ein abhandengekommener Schlüssel gilt dort weiter, bis er entfernt ist."}}</span></p>{{end}}
+    {{if .MirrorWarn}}<p class="ssh-note ssh-l-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Am Spiegel lässt sich nichts ändern. Ein Schlüssel, der hier steht, gilt weiter – Rollen tauschen oder am Server direkt in ~/.ssh/authorized_keys löschen."}}</span></p>{{end}}
+    {{range .Warns}}<p class="ssh-note ssh-l-{{.Kind}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> <span>{{.Text}}</span></p>{{end}}
+    {{if .Private}}
+    <div class="ssh-priv" hx-history="false" data-ssh-priv-box data-ssh-priv-name="{{.PrivateName}}">
+      <p class="ssh-note ssh-l-err"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span><strong>{{t "Privater Schlüssel – er wird nur jetzt angezeigt."}}</strong> {{t "Das PDH speichert ihn nirgends und kann ihn nicht noch einmal zeigen. Lade ihn jetzt herunter, lege ihn auf deinem Rechner ab (nur für dich lesbar) und gib ihn nie weiter. Geht er verloren, entferne den Schlüssel und erzeuge einen neuen. Er hat keine Passphrase; setze eine mit ssh-keygen -p."}}</span></p>
+      <div class="ssh-cmd"><pre data-ssh-cmd data-ssh-priv hidden style="display:none">{{.Private}}</pre><button class="btn btn-small" type="button" data-ssh-show data-ssh-id="show-priv"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Anzeigen"}}</button><button class="btn btn-small" type="button" data-ssh-download data-ssh-id="download-priv"><i class="ti ti-download" aria-hidden="true"></i> {{t "Herunterladen"}}</button></div>
+      <p class="ssh-h" style="margin-top:var(--sp-2)">{{t "So benutzt du ihn"}}</p>
+      <div class="ssh-cmd"><pre data-ssh-cmd>{{.PrivateCmd}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-privcmd"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+      <div class="ssh-top"><button class="btn" type="button" data-ssh-forget data-ssh-id="forget-priv"><i class="ti ti-eye-off" aria-hidden="true"></i> {{t "Ich habe ihn gesichert – ausblenden"}}</button></div>
+    </div>
+    {{end}}
+    {{if .Admin}}
+    <dl>
+      {{if .Account}}<dt>{{t "Konto auf dem Server"}}</dt><dd>{{.Account}}</dd>{{end}}
+      {{if .File}}<dt>{{t "Datei"}}</dt><dd>{{.File}}</dd>{{end}}
+      {{if .Fingerprint}}<dt>{{t "Fingerabdruck"}}</dt><dd>{{.Fingerprint}}</dd>{{end}}
+      {{if .KeyType}}<dt>{{t "Art"}}</dt><dd>{{.KeyType}}</dd>{{end}}
+      {{if .How}}<dt>{{t "Herkunft"}}</dt><dd>{{.How}}{{if .By}}, {{.By}}{{end}}{{if .At}}, {{.At}}{{end}}</dd>{{end}}
+    </dl>
+    {{if .Public}}
+    <p class="ssh-h" style="margin-top:var(--sp-2)">{{t "Öffentlicher Schlüssel (darf weitergegeben werden)"}}</p>
+    <div class="ssh-cmd"><pre data-ssh-cmd>{{.Public}}</pre><button class="btn btn-small" type="button" data-ssh-copy data-ssh-id="copy-pub"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
+    {{end}}
+    {{range .Managed}}{{if not .Current}}
+    <div class="ssh-keyrow">
+      <span><strong>{{.Type}}</strong> {{.Fingerprint}}{{if .Comment}} · {{.Comment}}{{end}}</span>
+      {{if $.CanAct}}{{if $.Key.CanWrite}}<form hx-post="/admin/server-config/ssh/key/remove" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button" class="ssh-keyrow"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><input class="form-input" type="password" name="password" autocomplete="current-password" placeholder="{{t "Dein Kennwort"}}" aria-label="{{t "Dein Kennwort"}}"><button class="btn btn-small" type="submit" data-ssh-id="key-remove"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Entfernen"}}</button></form>{{end}}{{end}}
+    </div>
+    {{end}}{{end}}
+    {{if and .CanWrite (eq .State "ok")}}
+    {{range .Managed}}{{if .Current}}
+    <form class="ssh-keyrow" hx-post="/admin/server-config/ssh/key/remove" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><input class="form-input" type="password" name="password" autocomplete="current-password" placeholder="{{t "Dein Kennwort"}}" aria-label="{{t "Dein Kennwort"}}"><button class="btn btn-small" type="submit" data-ssh-id="key-remove-cur"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Schlüssel entfernen"}}</button></form>
+    {{end}}{{end}}
+    {{end}}
+    {{if .CanWrite}}
+    {{if .CanGenerate}}
+    <form class="ssh-keyform" hx-post="/admin/server-config/ssh/key/generate" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <p class="ssh-h">{{t "Schlüssel vom PDH erzeugen"}}</p>
+      <p class="ssh-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Das PDH erzeugt ein Schlüsselpaar (ed25519), trägt den öffentlichen Teil in die authorized_keys des Kontos ein und zeigt dir den privaten Teil genau einmal."}}</span></p>
+      <div class="ssh-grid">
+        <label><span>{{t "Beschriftung (freiwillig)"}}</span><input class="form-input" type="text" name="label" maxlength="40" autocomplete="off" spellcheck="false" placeholder="{{t "z. B. Laptop Büro"}}"></label>
+        <label><span>{{t "Dein Kennwort"}}</span><input class="form-input" type="password" name="password" autocomplete="current-password"></label>
+      </div>
+      <label class="ssh-chk"><input type="checkbox" name="direct" value="on"><span>{{t "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur für Verbindungen vom Server selbst, also auch für den Cloudflare-Tunnel)."}}</span></label>
+      {{if .Cluster}}<p class="ssh-note ssh-l-warn"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Nach einem Rollentausch muss der Schlüssel am anderen Server noch einmal übernommen werden."}}</span></p>{{end}}
+      <div class="ssh-top"><button class="btn btn-primary" type="submit" data-ssh-id="key-generate"><i class="ti ti-key" aria-hidden="true"></i> {{t "Schlüssel erzeugen und übernehmen"}}</button></div>
+    </form>
+    {{end}}
+    <form class="ssh-keyform" hx-post="/admin/server-config/ssh/key/adopt" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <p class="ssh-h">{{t "Vorhandenen öffentlichen Schlüssel übernehmen"}}</p>
+      <p class="ssh-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Füge eine Zeile aus deiner Datei id_ed25519.pub ein (nie den privaten Schlüssel). Das PDH prüft sie, lehnt Optionen und kurze Schlüssel ab und trägt sie nur ein, wenn sie noch nicht in der Datei steht. Vorhandene Schlüssel bleiben unverändert."}}</span></p>
+      <label><span>{{t "Öffentlicher Schlüssel (eine Zeile)"}}</span><textarea class="form-input" name="public" rows="3" autocomplete="off" spellcheck="false" placeholder="ssh-ed25519 AAAA… name@rechner"></textarea></label>
+      <div class="ssh-grid">
+        <label><span>{{t "Beschriftung (freiwillig)"}}</span><input class="form-input" type="text" name="label" maxlength="40" autocomplete="off" spellcheck="false"></label>
+        <label><span>{{t "Dein Kennwort"}}</span><input class="form-input" type="password" name="password" autocomplete="current-password"></label>
+      </div>
+      <label class="ssh-chk"><input type="checkbox" name="direct" value="on"><span>{{t "Auch direkt im Firmennetz erlauben (sonst gilt der Schlüssel nur für Verbindungen vom Server selbst, also auch für den Cloudflare-Tunnel)."}}</span></label>
+      {{if .Cluster}}<p class="ssh-note ssh-l-warn"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Nach einem Rollentausch muss der Schlüssel am anderen Server noch einmal übernommen werden."}}</span></p>{{end}}
+      <div class="ssh-top"><button class="btn" type="submit" data-ssh-id="key-adopt"><i class="ti ti-key" aria-hidden="true"></i> {{t "Schlüssel übernehmen"}}</button></div>
+    </form>
+    {{else if .NeedTerminalRight}}
+    <p class="ssh-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{t "Schlüssel ändern darf nur, wer zusätzlich das Recht „Terminal zum Linux-Host“ überall hat (ein Schlüssel entspricht dem Zugang zum Server)."}}</span></p>
+    {{else if .Admin}}
+    <p class="ssh-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{t "Schlüssel lassen sich nur am aktiven Server und außerhalb der Wartung ändern."}}</span></p>
+    {{end}}
+    {{else}}
+    <p class="ssh-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{t "Den Schlüssel sehen und ändern darf, wer die Rechte „SSH-Zugang über Cloudflare“ und „Cloudflare verwalten“ überall hat."}}</span></p>
+    {{end}}
   </div>
   {{end}}
 

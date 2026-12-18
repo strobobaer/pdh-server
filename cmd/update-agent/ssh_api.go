@@ -13,18 +13,19 @@ import (
 
 // sshStatus: Antwort von GET /v1/ssh/status. Zeiger = unbekannt (sshd -T ließ sich nicht lesen).
 type sshStatus struct {
-	Available    bool   `json:"available"`
-	Reason       string `json:"reason,omitempty"`
-	Docker       bool   `json:"docker,omitempty"`
-	Installed    bool   `json:"installed"`
-	Active       bool   `json:"active"`
-	Unit         string `json:"unit,omitempty"`   // ssh | sshd
-	Socket       bool   `json:"socket,omitempty"` // Start über ssh.socket
-	Ports        []int  `json:"ports,omitempty"`
-	PasswordAuth *bool  `json:"password_auth,omitempty"`
-	KbdAuth      *bool  `json:"kbd_auth,omitempty"`
-	PubkeyAuth   *bool  `json:"pubkey_auth,omitempty"`
-	RootLogin    string `json:"root_login,omitempty"` // yes | no | prohibit-password | forced-commands-only
+	Available    bool     `json:"available"`
+	Reason       string   `json:"reason,omitempty"`
+	Docker       bool     `json:"docker,omitempty"`
+	Installed    bool     `json:"installed"`
+	Active       bool     `json:"active"`
+	Unit         string   `json:"unit,omitempty"`   // ssh | sshd
+	Socket       bool     `json:"socket,omitempty"` // Start über ssh.socket
+	Ports        []int    `json:"ports,omitempty"`
+	PasswordAuth *bool    `json:"password_auth,omitempty"`
+	KbdAuth      *bool    `json:"kbd_auth,omitempty"`
+	PubkeyAuth   *bool    `json:"pubkey_auth,omitempty"`
+	RootLogin    string   `json:"root_login,omitempty"`           // yes | no | prohibit-password | forced-commands-only
+	KeyFiles     []string `json:"authorized_keys_file,omitempty"` // AuthorizedKeysFile aus sshd -T
 }
 
 const sshDockerMsg = "Im Docker-Betrieb gibt es hier keinen SSH-Dienst, den das PDH freischalten könnte."
@@ -50,6 +51,8 @@ func sshParseT(out string, st *sshStatus) {
 			}
 		case "pubkeyauthentication":
 			st.PubkeyAuth = boolOf(f[1])
+		case "authorizedkeysfile":
+			st.KeyFiles = append([]string(nil), f[1:]...)
 		case "permitrootlogin":
 			v := strings.ToLower(f[1])
 			if v == "without-password" {
@@ -106,4 +109,5 @@ func (a *updateAgent) sshStatusHandler(w http.ResponseWriter, r *http.Request) {
 // sshRoutes trägt die Route ein (hinter a.authorized).
 func (a *updateAgent) sshRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /v1/ssh/status", a.authorized(http.HandlerFunc(a.sshStatusHandler)))
+	a.sshKeyRoutes(mux)
 }

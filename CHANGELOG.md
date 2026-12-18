@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.260] – 2026-12-18
+
+### Neu
+- SSH-Zugang über Cloudflare: Die Karte kann jetzt einen SSH-Schlüssel erzeugen oder deinen eigenen öffentlichen Schlüssel übernehmen und zeigt Zustand, öffentlichen Schlüssel und Fingerabdruck. Den privaten Schlüssel zeigt sie nur einmal beim Erzeugen.
+
+- Beim Übernehmen gilt ein Schlüssel nur für Verbindungen vom Server selbst (so kommt der Cloudflare-Tunnel an, das gilt aber für jeden Prozess auf dem Server); wahlweise lässt sich „auch direkt im Firmennetz“ erlauben. Agent- und X11-Weiterleitung sind immer gesperrt.
+- Der private Schlüssel steht nach dem Erzeugen versteckt in der Seite und erscheint erst mit „Anzeigen“; nach dem Download wird er wieder verborgen. Im Verbund wirkt Entfernen nur auf dem jeweiligen Server; am Spiegel zeigt die Karte dazu einen Hinweis.
+
+### Sicherheit
+- Schlüssel schreibt nur der Update-Agent, nur ins Dienstkonto (nie root), über geöffnete Dateien statt Pfade (keine Verknüpfungen, Besitzer und Rechte am Handle geprüft) und mit Sicherung der Datei; vorhandene Schlüssel bleiben, eine gleichzeitig geänderte Datei wird nicht überschrieben. Erzeugen, Übernehmen und Entfernen fragen nach dem Kennwort, verlangen zusätzlich das Recht „Terminal zum Linux-Host“ überall und sind am Spiegel und in der Wartung gesperrt.
+- Der Agent setzt `from="127.0.0.1,::1"` selbst; eigene Optionen aus der Eingabe werden abgelehnt. Der private Schlüssel lässt sich nur herunterladen, nicht kopieren.
+
 ## [0.82.259] – 2026-12-18
 
 ### Sicherheit
