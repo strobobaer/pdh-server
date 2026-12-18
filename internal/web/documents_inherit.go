@@ -87,6 +87,9 @@ func (h *Handler) docInheritDetail(r *http.Request, doc *document.Document, d *d
 		}
 		if rows, err := h.docStore().Derived(ctx, h.db, doc.ID); err == nil {
 			for _, x := range rows {
+				if x.Scope == document.ScopePersonal && !h.formsHas(r, permFormsView, x) {
+					continue // persönliche Ableitungen sehen nur ihre Eigentümer und die Formular-Administratoren
+				}
 				dept := x.DepartmentName
 				if dept == "" {
 					dept = tr(lang, "Persönlich")

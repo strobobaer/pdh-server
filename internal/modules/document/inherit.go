@@ -92,11 +92,105 @@ type Overlay struct {
 type OverlayPage struct {
 	Master string             `json:"master"`
 	Body   []protocol.Element `json:"body"`
+	// Locked: die gesperrten Objekte der Basisseite zum Zeitpunkt des Speicherns. Ändert die Basis ihre Sperren,
+	// erkennt Compatible den Unterschied („bitte prüfen“).
+	Locked []protocol.Element `json:"locked"`
 }
 
 // Empty: weicht nichts ab.
 func (o Overlay) Empty() bool {
-	return o.Format == nil && o.Outputs == nil && o.Header == nil && o.Masters == nil && o.Pages == nil
+	return o.Format == nil && o.Outputs == nil && o.Header == nil && len(o.Masters) == 0 && len(o.Pages) == 0
+}
+
+// sameElem: gleiches Objekt, ohne das Merkmal „gesperrt“ zu vergleichen.
+func sameElem(a, b protocol.Element) bool {
+	a.Lock, b.Lock = false, false
+	return sameJSON(a, b)
+}
+
+// takeElem entfernt aus list das erste Objekt, das want (ohne Sperrmerkmal) gleicht.
+func takeElem(list []protocol.Element, want protocol.Element) ([]protocol.Element, bool) {
+	for i, e := range list {
+		if sameElem(e, want) {
+			return append(list[:i:i], list[i+1:]...), true
+		}
+	}
+	return list, false
+}
+
+// mergeBody: die Objekte einer Seite aus Basisseite bp und Overlay-Seite op. Die Objekte der Basis sind die Untergrenze:
+// gesperrte stehen immer an ihrer Stelle (bei der Ausnahme „Objekte“ darf die Überlagerung sie ändern, nicht entfernen),
+// ein früher freies Objekt, das die Basis inzwischen sperrt, steht nie doppelt, ein von der Basis entsperrtes bleibt erhalten.
+func mergeBody(bp Page, op OverlayPage, objectsOpen bool) []protocol.Element {
+	var body []protocol.Element
+	if objectsOpen {
+		body = append(body, op.Body...)
+		have := 0
+		for _, e := range body {
+			if e.Lock {
+				have++
+			}
+		}
+		k := 0
+		for idx, e := range bp.Body {
+			if !e.Lock {
+				continue
+			}
+			if k >= have {
+				body = slices.Insert(body, min(idx, len(body)), e)
+			}
+			k++
+		}
+		return body
+	}
+	lockedNow := lockedObjects(bp)
+	pending := append([]protocol.Element(nil), lockedNow...)
+	for _, e := range op.Body {
+		if e.Lock {
+			continue
+		}
+		var dup bool
+		if pending, dup = takeElem(pending, e); dup {
+			continue // die Basis sperrt dieses Objekt inzwischen: es gilt die Fassung der Basis
+		}
+		body = append(body, e)
+	}
+	// Von der Basis inzwischen entsperrte Objekte bleiben stehen (die Basis ist die Untergrenze).
+	remaining := append([]protocol.Element(nil), lockedNow...)
+	for _, s := range op.Locked {
+		var still bool
+		if remaining, still = takeElem(remaining, s); still {
+			continue
+		}
+		for idx, e := range bp.Body {
+			if !e.Lock && sameElem(e, s) {
+				if _, has := takeElem(append([]protocol.Element(nil), body...), e); !has {
+					body = slices.Insert(body, min(idx, len(body)), e)
+				}
+				break
+			}
+		}
+	}
+	for idx, e := range bp.Body {
+		if e.Lock {
+			body = slices.Insert(body, min(idx, len(body)), e)
+		}
+	}
+	return body
+}
+
+// lockDrift meldet, wenn die Basis ihre gesperrten Objekte seit dem Speichern des Overlays geändert hat.
+func lockDrift(base Definition, ov Overlay) []Problem {
+	var out []Problem
+	for i, op := range ov.Pages {
+		if i >= len(base.Pages) {
+			break
+		}
+		if !sameJSON(nz(op.Locked), nz(lockedObjects(base.Pages[i]))) {
+			out = append(out, Problem{fmt.Sprintf("pages[%d].body", i), "Die Firmenvorlage hat die gesperrten Objekte dieser Seite geändert – bitte prüfen."})
+		}
+	}
+	return out
 }
 
 // DecodeOverlay liest ein gespeichertes Overlay (leer oder NULL = keine Abweichung).
@@ -265,6 +359,19 @@ func CheckLocked(base, def Definition, open Open) []Problem {
 			add("doc_header", "Der Dokumentenkopf mit Nummer, Revision, Stand und Freigeber bleibt immer stehen.")
 		}
 	}
+	if open[ExceptionObjects] {
+		// Mit der Ausnahme dürfen gesperrte Objekte geändert, aber nicht entfernt werden.
+		for i, bp := range base.Pages {
+			want := len(lockedObjects(bp))
+			have := 0
+			if i < len(def.Pages) {
+				have = len(lockedObjects(def.Pages[i]))
+			}
+			if have < want {
+				add(fmt.Sprintf("pages[%d].body", i), "Ein von der Firmenvorlage gesperrtes Objekt fehlt.")
+			}
+		}
+	}
 	if !open[ExceptionObjects] {
 		for i, bp := range base.Pages {
 			locked := lockedObjects(bp)
@@ -320,7 +427,11 @@ func Diff(base, def Definition, open Open) Overlay {
 				body, _ = takeLocked(body, lockedObjects(base.Pages[i]))
 				body = nz(body)
 			}
-			ov.Pages = append(ov.Pages, OverlayPage{Master: p.Master, Body: body})
+			var snap []protocol.Element
+			if i < len(base.Pages) {
+				snap = lockedObjects(base.Pages[i])
+			}
+			ov.Pages = append(ov.Pages, OverlayPage{Master: p.Master, Body: body, Locked: nz(snap)})
 		}
 	}
 	return ov
@@ -359,19 +470,8 @@ func Resolve(base Definition, ov Overlay, open Open) Definition {
 				pg.Master = bp.Master
 			}
 			var body []protocol.Element
-			if bp != nil && !open[ExceptionObjects] {
-				// Gesperrte Objekte stehen an ihrer Stelle aus der Basis, die eigenen davor und danach in ihrer Reihenfolge.
-				for _, e := range op.Body {
-					if !e.Lock {
-						body = append(body, e)
-					}
-				}
-				for idx, e := range bp.Body {
-					if e.Lock {
-						at := min(idx, len(body))
-						body = slices.Insert(body, at, e)
-					}
-				}
+			if bp != nil {
+				body = mergeBody(*bp, op, open[ExceptionObjects])
 			} else {
 				body = append(body, op.Body...)
 			}
@@ -395,7 +495,8 @@ func Compatible(k Kind, base Definition, ov Overlay, open Open) []Problem {
 	eff := Resolve(base, ov, open)
 	out := Validate(k, eff)
 	// Neue gesperrte Objekte oder Seiten der Basis müssen in der wirksamen Fassung ankommen.
-	return append(out, CheckLocked(base, eff, open)...)
+	out = append(out, CheckLocked(base, eff, open)...)
+	return append(out, lockDrift(base, ov)...)
 }
 
 // revFingerprint: der Fingerabdruck einer Revision. Bei einer Ableitung zählt neben der wirksamen Definition auch ihr

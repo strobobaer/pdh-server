@@ -58,3 +58,12 @@ Kleinigkeiten: Selbstgenehmigung mit Vermerk und Meldung, Verbindlichkeit nur f�
 Hinweis: Weil `Resolve` gesperrte Teile immer aus der Basis nimmt, ist eine Ableitung nach Ablauf einer Ausnahme meist weiter nutzbar (der Teil kommt aus der Firmenvorlage); zurückgefallen wird nur bei echter Unverträglichkeit.
 
 Zurückgestellt (Prüfungspunkte 2, 4–11, 13, klein): nicht einzeln behoben; sie betreffen Randfälle ohne Rechtewirkung (Texte nur deutsch, Benachrichtigungstexte, Hinweise in Listen) und stehen hier zur Nachverfolgung.
+## Zweite Nachprüfung (18.12.2026)
+Behoben: (1) Resolve/mergeBody nehmen bei der Ausnahme „Objekte“ fehlende gesperrte Basisobjekte dazu, CheckLocked verlangt sie als Untergrenze (ändern ja, entfernen nein);
+(2) formsHas: Formular-Administratoren überall dürfen persönliche Dokumente sehen, verwalten und (mit Freigaberecht überall) freigeben; die Eigentümerin allein nicht (Vier-Augen);
+(3) Gate: persönliche Dokumente binden nicht an eine Abteilung (keine Zeile in den docRef-Abfragen), den Rest prüft formsHas – Webtest läuft über `permissionGate`, Eigentümerin ohne Stammabteilung;
+(4) OverlayPage.Locked hält die gesperrten Objekte der Basis fest; mergeBody löst Dopplungen zugunsten der Basis auf, hält entsperrte Basisobjekte, `lockDrift` meldet Abweichungen („bitte prüfen“);
+(5) checkStandalone in Submit, release, SetDefault; EffectiveFor erzwingt den Pflichtkopf bei alten Revisionen (`mandatoryBase`, `enforceMandatory`).
+Klein: DecideException wertet Recheck neu (Flag wird zurückgesetzt, wenn wieder verträglich); Overlay.Empty ignoriert leere Listen; Editor sendet `basrev` und lehnt bei geänderter Basis mit „Bitte neu laden“ ab; persönliche Ableitungen erscheinen in der Liste der Firmenvorlage nur für Berechtigte.
+Basis-Revision im Dokumentstempel: nicht im PDF-Layout, sondern begründet – `protocols.document_base_revision` (Migration 399) hält sie als Nachweis fest, der Kopf der Protokolle bleibt unverändert (kein Layoutbruch).
+Bekannt: Ändert die Basis irgendein gesperrtes Objekt (auch nur den Text), steht jede Ableitung mit eigenen Seiten auf „bitte prüfen“, bis eine neue Revision freigegeben ist (bewusst streng).

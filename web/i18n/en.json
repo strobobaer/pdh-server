@@ -5256,5 +5256,6 @@
  "Ausnahme genehmigt.": "Exception approved.",
  "Antrag abgelehnt.": "Request rejected.",
  "Ausnahme zurückgenommen.": "Exception withdrawn.",
- "Die Ableitung passt zur Firmenvorlage.": "The derivative matches the company template."
+ "Die Ableitung passt zur Firmenvorlage.": "The derivative matches the company template.",
+ "Die Firmenvorlage hat sich geändert. Bitte neu laden.": "The company template has changed. Please reload."
 }

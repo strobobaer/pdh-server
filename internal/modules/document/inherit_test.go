@@ -66,8 +66,14 @@ func TestCheckLockedObjects(t *testing.T) {
 	if p := CheckLocked(b, d, nil); len(p) == 0 {
 		t.Fatal("entferntes gesperrtes Objekt wurde nicht abgelehnt")
 	}
+	// Auch mit der Ausnahme bleiben die Objekte der Basis die Untergrenze: ändern ja, entfernen nein.
+	if p := CheckLocked(b, d, Open{ExceptionObjects: true}); len(p) == 0 {
+		t.Fatal("mit Ausnahme für Objekte darf ein gesperrtes Objekt nicht entfernt werden")
+	}
+	d = clone(b)
+	d.Pages[0].Body[n].Text = "geändert"
 	if p := CheckLocked(b, d, Open{ExceptionObjects: true}); len(p) != 0 {
-		t.Fatalf("mit Ausnahme für Objekte muss es gehen: %v", p)
+		t.Fatalf("mit Ausnahme für Objekte darf ein gesperrtes Objekt geändert werden: %v", p)
 	}
 	// eigenes Objekt darf sich nicht selbst sperren
 	d = clone(b)

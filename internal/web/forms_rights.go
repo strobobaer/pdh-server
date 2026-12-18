@@ -75,7 +75,14 @@ func (h *Handler) formsHas(r *http.Request, perm string, d *document.Document) b
 		if d.OwnerID != "" && d.OwnerID == formsUserID(r) {
 			return h.formsAny(r, perm)
 		}
-		return (perm == permFormsView || perm == permFormsAdmin) && h.formsAll(r, permFormsAdmin)
+		// Andere: Formular-Administratoren überall sehen und verwalten; Freigeben und Zurückgeben mit dem Recht überall.
+		switch perm {
+		case permFormsView, permFormsAdmin:
+			return h.formsAll(r, permFormsAdmin)
+		case permFormsRelease:
+			return h.formsAll(r, permFormsRelease)
+		}
+		return false
 	}
 	company := d.DepartmentID == ""
 	if company && (perm == permFormsView) {

@@ -216,7 +216,7 @@ func TestDocumentInheritIntegration(t *testing.T) {
 	// Manipuliertes Formular im Editor: gesperrte Kopfobjekte lassen sich nicht überschreiben.
 	for _, teil := range []string{"kopf", "fuss"} {
 		do(deptUser, "POST", "/documents/"+derivedID+"/revisions/1/edit", url.Values{
-			"teil": {teil}, "seite": {"0"}, "n": {"1"}, "e0_type": {"text"}, "e0_text": {"HACK"},
+			"teil": {teil}, "seite": {"0"}, "basrev": {"1"}, "n": {"1"}, "e0_type": {"text"}, "e0_text": {"HACK"},
 			"e0_x": {"1"}, "e0_y": {"1"}, "e0_w": {"20"}, "e0_h": {"5"}, "e0_size": {"9"}, "lock_form": {"1"}, "lock_tok": {document.LockMasters},
 		})
 	}
@@ -224,5 +224,83 @@ func TestDocumentInheritIntegration(t *testing.T) {
 		t.Fatal(err)
 	} else if raw, _ := json.Marshal(rv.Def); strings.Contains(string(raw), "HACK") || !slices.Contains(rv.Def.Locked, document.LockMasters) {
 		t.Errorf("manipuliertes Formular ist durchgekommen: %.200s", raw)
+	}
+}
+
+// Persönliche Ableitung mit dem Gate: die Eigentümerin ohne Stammabteilung und mit Recht nur in einer Abteilung kann ihr
+// Dokument bearbeiten, einreichen und Ausnahmen beantragen; freigeben darf sie nicht allein, ein Administrator überall schon.
+func TestDocumentInheritPersonalWithGate(t *testing.T) {
+	e := newProtoEnv(t)
+	admin := e.person("d3gadm", "", permFormsView, permFormsCreate, permFormsRelease, permFormsAdmin)
+	dep := e.dept("D3g ")
+	owner := e.person("d3gown", "", permFormsView)
+	e.grant(owner, permFormsCreate, dep, true)
+	e.grant(owner, permFormsRelease, dep, true)
+	stranger := e.person("d3gstr", "", permFormsView)
+	e.grant(stranger, permFormsCreate, dep, true)
+	e.warm()
+	e.h.StartDocuments(e.ctx)
+	e.must(os.Chdir(e.cwd + "/../.."))
+	router := e.h.permissionGate(docInheritRouter(e))
+	do := func(uid, method, path string, form url.Values) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, e.req(uid, method, path, form))
+		return rec
+	}
+	store := e.h.docStore()
+	actor := document.Actor{ID: admin, Name: "Admin"}
+	def := document.FromProtocolTemplate(protocol.Builtin(protocol.KindMaintenance))
+	def.Locked = []string{document.LockMasters}
+	base := &document.Document{Kind: "protocol.maintenance", Name: "Firma D3g " + e.sfx, Scope: document.ScopeCompany, OwnerID: admin}
+	tx, err := e.h.db.Begin(e.ctx)
+	e.must(err)
+	e.must(store.Create(e.ctx, tx, base, def, actor))
+	e.must(tx.Commit(e.ctx))
+	r1, err := store.Revision(e.ctx, e.h.db, base.ID, 1)
+	e.must(err)
+	tx, err = e.h.db.Begin(e.ctx)
+	e.must(err)
+	if p, err := store.Submit(e.ctx, tx, r1.ID, actor); err != nil || len(p) > 0 {
+		t.Fatalf("einreichen: %v %v", err, p)
+	}
+	e.must(store.Release(e.ctx, tx, r1.ID, document.Actor{ID: admin, Name: "Rel"}, true, time.Now()))
+	e.must(tx.Commit(e.ctx))
+
+	rec := do(owner, "POST", "/documents/"+base.ID+"/derive", url.Values{"name": {"D3g Pers " + e.sfx}, "bereich": {"personal"}})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("ableiten: %d %.200s", rec.Code, rec.Body.String())
+	}
+	pid := strings.TrimSuffix(strings.TrimPrefix(rec.Header().Get("Location"), "/documents/"), "?ok=derived")
+	for _, p := range []string{"/documents/" + pid, "/documents/" + pid + "/revisions/1/edit"} {
+		if rec := do(owner, "GET", p, nil); rec.Code != 200 {
+			t.Errorf("Eigentümerin: %s liefert %d", p, rec.Code)
+		}
+	}
+	if rec := do(stranger, "GET", "/documents/"+pid, nil); rec.Code == 200 {
+		t.Error("eine andere Person sieht das persönliche Dokument")
+	}
+	if rec := do(stranger, "POST", "/documents/"+pid+"/revisions/1/submit", url.Values{}); rec.Code == http.StatusSeeOther {
+		if rv, _ := store.Revision(e.ctx, e.h.db, pid, 1); rv.State != document.StateDraft {
+			t.Error("eine andere Person hat das persönliche Dokument eingereicht")
+		}
+	}
+	if rec := do(owner, "POST", "/documents/"+pid+"/exceptions", url.Values{"teil": {document.LockMasters}, "grund": {"Sonderformat"}, "tage": {"7"}}); rec.Code != http.StatusSeeOther {
+		t.Errorf("Ausnahme beantragen: %d %.200s", rec.Code, rec.Body.String())
+	}
+	if rec := do(owner, "POST", "/documents/"+pid+"/revisions/1/submit", url.Values{}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("einreichen: %d %.200s", rec.Code, rec.Body.String())
+	}
+	rv, err := store.Revision(e.ctx, e.h.db, pid, 1)
+	e.must(err)
+	if rv.State != document.StateReview {
+		t.Fatalf("Zustand nach dem Einreichen: %s", rv.State)
+	}
+	pd, err := store.Get(e.ctx, e.h.db, pid)
+	e.must(err)
+	if why, _ := e.h.releaseDenied(e.req(owner, "GET", "/", nil), pd, rv); why == "" {
+		t.Error("die Eigentümerin darf ihre eingereichte Revision nicht allein freigeben")
+	}
+	if why, _ := e.h.releaseDenied(e.req(admin, "GET", "/", nil), pd, rv); why != "" {
+		t.Errorf("der Formular-Administrator überall muss freigeben dürfen: %s", why)
 	}
 }

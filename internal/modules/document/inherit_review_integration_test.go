@@ -4,6 +4,7 @@ package document
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -234,5 +235,159 @@ func TestMigration399Twice(t *testing.T) {
 	}
 	if _, err := s.DB.Exec(ctx, string(raw)); err != nil {
 		t.Fatalf("zweiter Lauf: %v", err)
+	}
+}
+// (1) Ausnahme „Objekte“ mit nicht leerem Overlay: nach der Genehmigung fehlt kein gesperrtes Objekt.
+func TestObjectsExceptionAfterOverlayKeepsBaseObjects(t *testing.T) {
+	s, ctx := testStore(t)
+	base := companyDoc(t, s, ctx, nil)
+	dv := derive(t, s, ctx, base)
+	if err := saveDef(t, s, ctx, dv.ID, func(d *Definition) {
+		d.Pages[0].Body = append(d.Pages[0].Body, protocol.Element{Type: "text", Text: "mein", X: 1, Y: 1, W: 20, H: 5})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var eid string
+	if err := tx(t, s, ctx, func(x pgx.Tx) (err error) {
+		eid, err = s.RequestException(ctx, x, dv.ID, []string{ExceptionObjects}, "Text anpassen", 10, alice)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx(t, s, ctx, func(x pgx.Tx) error { _, err := s.DecideException(ctx, x, eid, true, 10, "ok", bob); return err }); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := s.Get(ctx, s.DB, dv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eff, err := s.EffectiveDef(ctx, s.DB, doc, rev(t, s, ctx, dv.ID, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pflicht, mein int
+	for _, e := range eff.Pages[0].Body {
+		switch e.Text {
+		case "Pflicht":
+			pflicht++
+		case "mein":
+			mein++
+		}
+	}
+	if pflicht != 1 || mein != 1 {
+		t.Fatalf("Pflichtobjekt %d-mal, eigenes %d-mal: %+v", pflicht, mein, eff.Pages[0].Body)
+	}
+	// Einreichen klappt, ohne dass gesperrte Objekte verschwinden.
+	if err := tx(t, s, ctx, func(x pgx.Tx) error {
+		p, err := s.Submit(ctx, x, rev(t, s, ctx, dv.ID, 1).ID, alice)
+		if err == nil && len(p) > 0 {
+			err = fmt.Errorf("%v", p)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// (4) Die Basis sperrt ein freies Objekt: neue Revision lässt die Ableitung auf „bitte prüfen“ stehen, nichts steht doppelt.
+func TestBaseLocksObjectFlagsDerived(t *testing.T) {
+	s, ctx := testStore(t)
+	base := companyDoc(t, s, ctx, nil)
+	free := protocol.Element{Type: "text", Text: "frei", X: 5, Y: 30, W: 40, H: 5}
+	var nr *Revision
+	if err := tx(t, s, ctx, func(x pgx.Tx) (err error) { nr, err = s.NewRevision(ctx, x, base.ID, "freies Objekt", alice); return err }); err != nil {
+		t.Fatal(err)
+	}
+	d2 := clone(nr.Def)
+	d2.Pages[0].Body = append(d2.Pages[0].Body, free)
+	if err := tx(t, s, ctx, func(x pgx.Tx) error { return s.SaveDraft(ctx, x, nr.ID, d2, "freies Objekt", nil, alice) }); err != nil {
+		t.Fatal(err)
+	}
+	release(t, s, ctx, rev(t, s, ctx, base.ID, 2))
+	dv := derive(t, s, ctx, base)
+	if err := saveDef(t, s, ctx, dv.ID, func(d *Definition) {
+		d.Pages[0].Body = append(d.Pages[0].Body, protocol.Element{Type: "text", Text: "mein", X: 1, Y: 1, W: 20, H: 5})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	release(t, s, ctx, rev(t, s, ctx, dv.ID, 1))
+	// Rev 3 der Basis sperrt das freie Objekt
+	if err := tx(t, s, ctx, func(x pgx.Tx) (err error) { nr, err = s.NewRevision(ctx, x, base.ID, "sperren", alice); return err }); err != nil {
+		t.Fatal(err)
+	}
+	d3 := clone(nr.Def)
+	for i := range d3.Pages[0].Body {
+		if d3.Pages[0].Body[i].Text == "frei" {
+			d3.Pages[0].Body[i].Lock = true
+		}
+	}
+	if err := tx(t, s, ctx, func(x pgx.Tx) error { return s.SaveDraft(ctx, x, nr.ID, d3, "sperren", nil, alice) }); err != nil {
+		t.Fatal(err)
+	}
+	release(t, s, ctx, rev(t, s, ctx, base.ID, 3))
+	got, err := s.Get(ctx, s.DB, dv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.BaseReview {
+		t.Fatal("die Ableitung muss auf „bitte prüfen“ stehen")
+	}
+	eff, err := s.EffectiveDef(ctx, s.DB, got, rev(t, s, ctx, dv.ID, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range eff.Pages[0].Body {
+		if e.Text == "frei" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("das Objekt steht %d-mal", n)
+	}
+}
+
+// (5) Der Pflichtkopf eines eigenständigen Dokuments gilt auch beim Einreichen, Freigeben, Standardsetzen und im Vorrang.
+func TestStandaloneMandatoryHeaderEverywhere(t *testing.T) {
+	s, ctx := testStore(t)
+	base := companyDoc(t, s, ctx, nil)
+	if rev(t, s, ctx, base.ID, 1).Def.Header.Style == HeaderOff {
+		t.Skip("die Vorlage hat keinen Kopf")
+	}
+	own := newDocKind(t, s, ctx, KindProtocolMaintenance)
+	// Entwurf ohne Kopf entsteht, solange die Firmenvorlage noch nicht verbindlich ist
+	if err := saveDef(t, s, ctx, own.ID, func(d *Definition) { d.Header.Style = HeaderOff }); err != nil {
+		t.Fatal(err)
+	}
+	release(t, s, ctx, rev(t, s, ctx, own.ID, 1)) // alte, vor der Verbindlichkeit freigegebene Revision
+	publishBinding(t, s, base, KindProtocolMaintenance)
+	// Standard setzen: abgelehnt
+	if err := tx(t, s, ctx, func(x pgx.Tx) error { return s.SetDefault(ctx, x, own.ID, true) }); err == nil {
+		t.Fatal("SetDefault darf ein Dokument ohne Pflichtkopf nicht zulassen")
+	}
+	// Neue Revision ohne Kopf: einreichen abgelehnt
+	var nr *Revision
+	if err := tx(t, s, ctx, func(x pgx.Tx) (err error) { nr, err = s.NewRevision(ctx, x, own.ID, "noch einmal", alice); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx(t, s, ctx, func(x pgx.Tx) error {
+		p, err := s.Submit(ctx, x, nr.ID, alice)
+		if err == nil && len(p) == 0 {
+			t.Error("Einreichen ohne Pflichtkopf wurde zugelassen")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Vorrang: die alte Revision ohne Kopf bekommt den Pflichtkopf, statt stillgelegt zu werden.
+	if _, err := s.DB.Exec(ctx, `UPDATE documents SET is_default = true WHERE id = $1::uuid`, own.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, r, err := s.EffectiveFor(ctx, s.DB, KindProtocolMaintenance, Scope{UserID: systemUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID == own.ID && (r.Def.Header.Style == HeaderOff || !hasMandatory(r.Def.Header)) {
+		t.Fatal("das eigenständige Dokument gilt ohne Pflichtkopf")
 	}
 }

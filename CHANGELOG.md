@@ -25,6 +25,9 @@ im Kapitel „Versionen & Updates“ an.
 - Formulare: Eine Ausnahme, die die antragstellende Person selbst genehmigt, wird im Vermerk gekennzeichnet und den Formular-Administratoren gemeldet.
 
 ### Behoben
+- Formulare: Ändert die Firmenvorlage ihre Sperren, steht kein Objekt doppelt und keines fehlt: Objekte der Firmenvorlage sind die Untergrenze (auch mit der Ausnahme „Gesperrte Objekte“, die sie ändern, aber nicht entfernen lässt); eine Ableitung mit geänderten Sperren steht auf „bitte prüfen“.
+- Formulare: Ein eigenständiges Dokument behält den Pflicht-Dokumentenkopf auch beim Einreichen, Freigeben und Setzen als Standard; ältere Revisionen ohne Kopf bekommen ihn bei der Auswahl. Wer ein Dokument im Editor speichert, nachdem sich die Firmenvorlage geändert hat, bekommt den Hinweis „Bitte neu laden“.
+- Formulare: Eine persönliche Ableitung kann ihre Eigentümerin auch ohne Stammabteilung bearbeiten, einreichen und mit Ausnahme versehen; freigeben darf der Formular-Administrator überall. Fremde sehen persönliche Ableitungen nicht in der Liste der Firmenvorlage.
 - Formulare: Eine neue Revision einer Ableitung behält ihre Abweichungen; der Editor arbeitet auf der wirksamen Fassung, auch wenn sich die Firmenvorlage geändert hat. Gesperrte Objekte stehen an ihrer Stelle und verdoppeln sich nach Ablauf einer Ausnahme nicht.
 
 ## [0.82.245] – 2026-12-18

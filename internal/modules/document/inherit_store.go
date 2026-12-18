@@ -191,6 +191,15 @@ func (s Store) EffectiveDef(ctx context.Context, q Q, doc *Document, rev *Revisi
 	return Resolve(b.Def, rev.Overlay, open), nil
 }
 
+// CurrentBaseRev: die Revision der Firmenvorlage, auf der eine Ableitung gerade aufbaut (0 = keine Ableitung).
+func (s Store) CurrentBaseRev(ctx context.Context, q Q, docID string) (int, error) {
+	b, err := s.baseFor(ctx, q, docID)
+	if err != nil || b == nil {
+		return 0, err
+	}
+	return b.Rev, nil
+}
+
 // checkDraft prüft eine zu speichernde Definition einer Ableitung gegen die Sperrliste der Basis und liefert das
 // Overlay. Für Dokumente ohne Basis liefert sie nil.
 func (s Store) checkDraft(ctx context.Context, tx pgx.Tx, docID string, def *Definition) (*string, error) {
@@ -219,28 +228,37 @@ func (s Store) checkDraft(ctx context.Context, tx pgx.Tx, docID string, def *Def
 
 // checkStandalone: ein eigenständiges Abteilungs- oder persönliches Dokument darf den Pflichtteil des Dokumentenkopfs
 // einer verbindlichen Firmenvorlage nicht weglassen – auch nicht mit der Ausnahme „Eigenständiges Dokument“.
-func (s Store) checkStandalone(ctx context.Context, tx pgx.Tx, docID string, def *Definition) error {
+func (s Store) checkStandalone(ctx context.Context, q Q, docID string, def *Definition) error {
 	var scope, kind string
-	if err := tx.QueryRow(ctx, `SELECT scope, kind FROM documents WHERE id = $1::uuid`, docID).Scan(&scope, &kind); err != nil {
+	if err := q.QueryRow(ctx, `SELECT scope, kind FROM documents WHERE id = $1::uuid`, docID).Scan(&scope, &kind); err != nil {
 		return err
 	}
 	if scope != ScopeDepartment && scope != ScopePersonal {
 		return nil
 	}
-	co, corev, err := s.Effective(ctx, tx, Kind(kind))
-	if err != nil {
-		if errors.Is(err, ErrNoRelease) || errors.Is(err, ErrNotFound) {
-			return nil
-		}
+	bd, ok, err := s.mandatoryBase(ctx, q, Kind(kind))
+	if err != nil || !ok || bd.Header.Style == HeaderOff {
 		return err
-	}
-	if !co.Binding || corev.Def.Header.Style == HeaderOff {
-		return nil
 	}
 	if def.Header.Style == HeaderOff || def.Header.Style == "" || !hasMandatory(def.Header) {
 		return LockedError{Problems: []Problem{{Path: "doc_header", Text: "Der Dokumentenkopf mit Nummer, Revision, Stand und Freigeber bleibt immer stehen."}}}
 	}
 	return nil
+}
+
+// mandatoryBase: die verbindliche Firmenvorlage der Art (ok = es gibt eine).
+func (s Store) mandatoryBase(ctx context.Context, q Q, k Kind) (Definition, bool, error) {
+	co, corev, err := s.Effective(ctx, q, k)
+	if err != nil {
+		if errors.Is(err, ErrNoRelease) || errors.Is(err, ErrNotFound) {
+			return Definition{}, false, nil
+		}
+		return Definition{}, false, err
+	}
+	if !co.Binding {
+		return Definition{}, false, nil
+	}
+	return corev.Def, true, nil
 }
 
 // checkCompatible prüft das gespeicherte Overlay einer Ableitung gegen die aktuelle Basis (beim Einreichen und Freigeben).
@@ -431,6 +449,14 @@ func (s Store) SetDefault(ctx context.Context, tx pgx.Tx, docID string, on bool)
 		return ErrNoRelease
 	}
 	if on {
+		rv, err := s.RevisionByID(ctx, tx, *cur)
+		if err != nil {
+			return err
+		}
+		d := rv.Def
+		if err := s.checkStandalone(ctx, tx, docID, &d); err != nil {
+			return err
+		}
 		if scope == ScopeDepartment {
 			_, err := tx.Exec(ctx, `UPDATE documents SET is_default = false WHERE kind = $1 AND scope = 'department' AND department_id = $2::uuid AND is_default AND id <> $3::uuid`, kind, dept, docID)
 			if err != nil {
@@ -619,7 +645,14 @@ func (s Store) DecideException(ctx context.Context, tx pgx.Tx, id string, grant 
 	}
 	_, err := tx.Exec(ctx, `UPDATE document_exceptions SET state = 'granted', decided_by = $2::uuid, decided_name = $3, decided_at = now(), decision_note = $4,
 		valid_until = current_date + $5::int WHERE id = $1::uuid`, id, a.id(), a.name(), note, days)
-	return docID, err
+	if err != nil {
+		return "", err
+	}
+	// Mit der Ausnahme kann eine Ableitung wieder zur Basis passen: „bitte prüfen“ neu bewerten.
+	if _, err := s.Recheck(ctx, tx, docID); err != nil && !errors.Is(err, ErrNotBase) {
+		return "", err
+	}
+	return docID, nil
 }
 
 // RevokeException nimmt eine genehmigte Ausnahme vorzeitig zurück.
@@ -759,6 +792,16 @@ func (s Store) EffectiveFor(ctx context.Context, q Q, kind Kind, sc Scope) (*Doc
 		rev, err := s.Revision(ctx, q, d.ID, d.CurrentRev)
 		if err != nil {
 			return nil, nil, err
+		}
+		if d.BaseID == "" && (d.Scope == ScopeDepartment || d.Scope == ScopePersonal) {
+			// Ein altes eigenständiges Dokument ohne Pflichtkopf wird nicht stillgelegt, sondern bekommt ihn.
+			if bd, ok, err := s.mandatoryBase(ctx, q, kind); err != nil {
+				return nil, nil, err
+			} else if ok {
+				def := rev.Def
+				enforceMandatory(bd, &def)
+				rev.Def = def
+			}
 		}
 		if d.BaseID != "" {
 			// Eine Ableitung gilt nur, solange sie zur aktuellen Basis und zu den jetzigen Ausnahmen passt

@@ -167,6 +167,15 @@ func (s Store) Submit(ctx context.Context, tx pgx.Tx, revID string, a Actor) ([]
 	if p := Validate(Kind(kind), r.Def); len(p) > 0 {
 		return p, nil
 	}
+	if syncOv == nil {
+		if err := s.checkStandalone(ctx, tx, r.DocumentID, &r.Def); err != nil {
+			var le LockedError
+			if errors.As(err, &le) {
+				return le.Problems, nil
+			}
+			return nil, err
+		}
+	}
 	if err := s.checkCompatible(ctx, tx, Kind(kind), r); err != nil {
 		var le LockedError
 		if errors.As(err, &le) {
@@ -265,6 +274,12 @@ func (s Store) release(ctx context.Context, tx pgx.Tx, revID string, a Actor, ex
 	// Eine Ableitung muss auf der jetzigen Basis noch gültig sein (die Basis kann sich seit dem Einreichen geändert haben).
 	if err := s.checkCompatible(ctx, tx, Kind(kind), r); err != nil {
 		return err
+	}
+	{
+		d := r.Def
+		if err := s.checkStandalone(ctx, tx, r.DocumentID, &d); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE document_revisions SET state = 'superseded', superseded_at = now(), superseded_by_rev = $2
 		WHERE document_id = $1::uuid AND state = 'released'`, r.DocumentID, r.Rev); err != nil {

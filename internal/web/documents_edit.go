@@ -51,6 +51,7 @@ type docEditData struct {
 	Margin, HeaderH  string
 	FooterH          string
 	PageW, PageH     string
+	BaseRev          int // Revision der Firmenvorlage beim Öffnen: ändert sie sich, wird das Speichern abgelehnt
 	Rows             []docEditRow
 	Types            []string
 	Vars             []docEditVar
@@ -223,7 +224,12 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		}
 		teil = r.PostFormValue("teil")
 		seite, _ = strconv.Atoi(r.PostFormValue("seite"))
-		next, msg := h.docEditSave(r, doc, rev, seite, teil)
+		next, msg := 0, ""
+		if cur, _ := h.docStore().CurrentBaseRev(r.Context(), h.db, doc.ID); cur != 0 && r.PostFormValue("basrev") != strconv.Itoa(cur) {
+			msg = tr(h.requestLang(r), "Die Firmenvorlage hat sich geändert. Bitte neu laden.")
+		} else {
+			next, msg = h.docEditSave(r, doc, rev, seite, teil)
+		}
 		if msg == "" {
 			http.Redirect(w, r, "/documents/"+doc.ID+"/revisions/"+strconv.Itoa(rev.Rev)+"/edit?teil="+url.QueryEscape(teil)+"&seite="+strconv.Itoa(next)+"&ok=1", http.StatusSeeOther)
 			return
@@ -289,6 +295,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		d.Err = h.docMsg(r, lerr)
 	}
 	d.Company, d.Derived = lk.Company, lk.Derived
+	d.BaseRev, _ = h.docStore().CurrentBaseRev(r.Context(), h.db, doc.ID)
 	d.FixedMasters, d.FixedHeader, d.FixedPages = lk.Masters, lk.Header, lk.Pages
 	if lk.Company {
 		for _, t := range document.LockTokens {
