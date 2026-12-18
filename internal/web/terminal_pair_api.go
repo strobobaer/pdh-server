@@ -37,6 +37,8 @@ type failLimiter struct {
 	hits map[string][]time.Time
 	max  int
 	per  time.Duration
+
+	lastClean time.Time
 }
 
 func newFailLimiter(max int, per time.Duration) *failLimiter {
@@ -72,7 +74,8 @@ func (l *failLimiter) fail(key string, now time.Time) {
 	defer l.mu.Unlock()
 	hs := append(l.recent(key, now), now)
 	l.hits[key] = hs
-	if len(l.hits) > 10000 { // Speicher begrenzen: abgelaufene Quellen entfernen
+	if len(l.hits) > 10000 && now.Sub(l.lastClean) > 10*time.Second { // Speicher begrenzen: abgelaufene Quellen entfernen, höchstens alle 10 s
+		l.lastClean = now
 		for k := range l.hits {
 			l.recent(k, now)
 		}

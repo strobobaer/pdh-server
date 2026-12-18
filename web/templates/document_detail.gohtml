@@ -23,6 +23,74 @@
   </dl>
 </div>
 
+{{if .Derived}}
+<div class="card">
+  <h2>{{t "Ableitung der Firmenvorlage"}}</h2>
+  <p>{{t "Abgeleitet von"}} <a href="/documents/{{.BaseID}}">{{.BaseNumber}}</a>. {{t "Gesperrte Teile kommen immer aus der Firmenvorlage; hier lässt sich nur ändern, was frei ist."}}</p>
+  {{if .BaseReview}}<div class="alert alert-error" role="alert">{{t "Basis geändert - bitte prüfen"}}: {{.BaseReviewNote}} {{t "Bis zur Prüfung gilt die Firmenvorlage."}}</div>
+  <form method="POST" action="/documents/{{.ID}}/base-check"><button class="btn btn-small" type="submit"><i class="ti ti-refresh"></i> {{t "Erneut prüfen"}}</button></form>{{end}}
+  {{if .LockedTokens}}<p><strong>{{t "Gesperrt"}}:</strong> {{range $i, $t := .LockedTokens}}{{if $i}}, {{end}}{{$t}}{{end}}</p>{{end}}
+  {{if .OpenTokens}}<p><strong>{{t "Frei durch Freigabe oder Ausnahme"}}:</strong> {{range $i, $t := .OpenTokens}}{{if $i}}, {{end}}{{$t}}{{end}}</p>{{end}}
+</div>
+{{end}}
+{{if .Standalone}}<div class="card"><h2>{{t "Eigenständiges Dokument"}}</h2><p>{{t "Dieses Dokument gehört keiner Firmenvorlage. Ist die Firmenvorlage verbindlich, gilt es nur mit einer genehmigten Ausnahme."}}</p></div>{{end}}
+{{if .CanDefault}}
+<div class="card">
+  <h2>{{t "Standardvorlage"}}</h2>
+  <p>{{t "Die Standardvorlage der Art gilt für alle Dokumente, die automatisch erzeugt werden: zuerst deine persönliche, dann die der Abteilung, dann die der Firma."}}</p>
+  <form method="POST" action="/documents/{{.ID}}/default">
+    {{if .Default}}<input type="hidden" name="an" value="0"><button class="btn btn-small" type="submit">{{t "Nicht mehr Standard"}}</button>
+    {{else}}<input type="hidden" name="an" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-star"></i> {{t "Zum Standard machen"}}</button>{{end}}
+  </form>
+</div>
+{{end}}
+{{if .CanPublish}}
+<div class="card">
+  <h2>{{t "Veröffentlichen"}}</h2>
+  <p>{{t "Eine verbindliche Standardvorlage der Firma gilt überall. Abteilungen und Personen leiten davon ab; gesperrte Teile bleiben gesperrt."}}</p>
+  <form method="POST" action="/documents/{{.ID}}/publish">
+    <label><input type="checkbox" name="standard" value="1" {{if .Default}}checked{{end}}> {{t "Standardvorlage der Art"}}</label>
+    <label><input type="checkbox" name="verbindlich" value="1" {{if .Binding}}checked{{end}}> {{t "Verbindlich"}}</label>
+    <label><input type="checkbox" name="abweichen" value="1" {{if .Override}}checked{{end}}> {{t "Abteilung darf abweichen"}}</label>
+    <button class="btn btn-small" type="submit">{{t "Speichern"}}</button>
+  </form>
+  {{if .LockedTokens}}<p><strong>{{t "Gesperrt"}}:</strong> {{range $i, $t := .LockedTokens}}{{if $i}}, {{end}}{{$t}}{{end}}</p>{{end}}
+</div>
+{{end}}
+{{if .CanDerive}}
+<div class="card">
+  <h2>{{t "Ableiten"}}</h2>
+  <p>{{t "Eine Ableitung übernimmt die freigegebene Fassung und darf nur ändern, was nicht gesperrt ist."}}</p>
+  <form method="POST" action="/documents/{{.ID}}/derive">
+    <label>{{t "Name"}}<input type="text" name="name" class="form-input" required maxlength="120" value="{{.Name}}"></label>
+    <label>{{t "Geltungsbereich"}}<select name="bereich" class="form-input"><option value="department">{{t "Abteilung"}}</option><option value="personal">{{t "Persönlich"}}</option></select></label>
+    <label>{{t "Abteilung"}}<select name="abteilung" class="form-input">{{range .Depts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+    <button class="btn btn-small" type="submit"><i class="ti ti-git-fork"></i> {{t "Ableiten"}}</button>
+  </form>
+  {{if .DerivedList}}<table class="data-table"><thead><tr><th>{{t "Nummer"}}</th><th>{{t "Name"}}</th><th>{{t "Abteilung"}}</th><th></th></tr></thead><tbody>
+  {{range .DerivedList}}<tr><td><a href="/documents/{{.ID}}">{{.Number}}</a></td><td>{{.Name}}</td><td>{{.Dept}}</td><td>{{if .Review}}<span class="badge badge-warn">{{t "Basis geändert - bitte prüfen"}}</span>{{end}}</td></tr>{{end}}</tbody></table>{{end}}
+</div>
+{{end}}
+{{if or .Exceptions .CanExceptReq}}
+<div class="card">
+  <h2>{{t "Ausnahmen"}}</h2>
+  {{if .Exceptions}}<table class="data-table"><thead><tr><th>{{t "Teile"}}</th><th>{{t "Begründung"}}</th><th>{{t "Stand"}}</th><th>{{t "Gültig bis"}}</th><th></th></tr></thead><tbody>
+  {{range .Exceptions}}<tr><td>{{.Tokens}}</td><td>{{.Reason}}<br><span class="muted">{{.By}} · {{.At}}</span>{{if .Decision}}<br><span class="muted">{{.Decision}}</span>{{end}}</td>
+    <td><span class="badge {{.StateClass}}">{{.StateLabel}}</span></td><td>{{.Until}}</td>
+    <td>{{if .CanDecide}}<form method="POST" action="/documents/{{$.ID}}/exceptions/{{.ID}}/decide"><input type="text" name="vermerk" class="form-input" placeholder="{{t "Vermerk"}}" maxlength="500"><input type="number" name="tage" class="form-input" min="1" max="365" placeholder="{{t "Tage"}}"><button class="btn btn-small btn-primary" type="submit" name="entscheidung" value="genehmigen">{{t "Genehmigen"}}</button><button class="btn btn-small" type="submit" name="entscheidung" value="ablehnen">{{t "Ablehnen"}}</button></form>{{end}}
+    {{if .CanRevoke}}<form method="POST" action="/documents/{{$.ID}}/exceptions/{{.ID}}/revoke"><button class="btn btn-small" type="submit">{{t "Zurücknehmen"}}</button></form>{{end}}</td></tr>{{end}}</tbody></table>{{end}}
+  {{if .CanExceptReq}}
+  <form method="POST" action="/documents/{{.ID}}/exceptions">
+    <fieldset><legend>{{t "Befristete Ausnahme beantragen"}}</legend>
+    {{range .TokenOpts}}<label><input type="checkbox" name="teil" value="{{.Key}}"> {{.Label}}</label> {{end}}
+    <label>{{t "Begründung"}}<input type="text" name="grund" class="form-input" required maxlength="500"></label>
+    <label>{{t "Tage"}}<input type="number" name="tage" class="form-input" min="1" max="365" value="30"></label>
+    <button class="btn btn-small" type="submit">{{t "Ausnahme beantragen"}}</button></fieldset>
+  </form>
+  {{end}}
+</div>
+{{end}}
+
 <div class="card">
   <h2>{{t "Revisionen"}}</h2>
   {{if .CanNew}}

@@ -26,6 +26,7 @@ func TemplateFuncs() template.FuncMap {
 		"uiURL":        uiURL, // eigene Oberfläche: /vendor/<Version>/ui/<Datei> (ui_assets.go)
 		"css":          templateCSS,
 		"grafanaColor": grafanaColorCSS,   // Kachelfarbe Statistik (grafana.go)
+		"dwDevices":    dwDeviceList,      // „Anzeigen auf“ der Startseiten-Kacheln (dashboard_widgets.go)
 		"dwBgColors":   dwBgColorList,     // Hintergrund der Startseiten-Kacheln (dashboard_widgets.go)
 		"quickAreas":   quickAreaChoices,  // Bereiche für das Widget Schnellstart (quickstart.go)
 		"gridCard":     gridTemplateCard,  // leere Kachel für die Rastervorlage (widget_grid.go)

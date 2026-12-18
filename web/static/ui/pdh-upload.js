@@ -4,8 +4,7 @@ let pdhUploadsRunning = 0;
 
 async function uploadFiles(input, refType, refId) {
   if(!input.files.length) return;
-  const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1]||'';
-  const fd = new FormData();
+  const fd = new FormData(); // Sitzungs-Cookie (HttpOnly) sendet der Browser selbst mit
   const sent = [...input.files]; // die Dateien dieser Anfrage (für die Meldung bei 413), nicht später aus dem Feld gelesen
   for(const f of sent) fd.append('files', f);
 
@@ -17,7 +16,7 @@ async function uploadFiles(input, refType, refId) {
   let res;
   try {
     res = await fetch('/api/v1/attachments/'+refType+'/'+refId, {
-      method:'POST', headers:{'Authorization':'Bearer '+token}, body:fd
+      method:'POST', body:fd
     });
   } finally {
     pdhUploadsRunning--;
@@ -48,7 +47,6 @@ async function uploadFiles(input, refType, refId) {
 }
 
 async function deleteAttachment(id, refType, refId) {
-  const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1]||'';
-  await fetch('/api/v1/attachments/'+id, {method:'DELETE',headers:{'Authorization':'Bearer '+token}});
+  await fetch('/api/v1/attachments/'+id, {method:'DELETE'});
   htmx.trigger('#attachments-'+refId, 'load');
 }

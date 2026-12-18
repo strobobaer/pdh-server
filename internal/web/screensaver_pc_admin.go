@@ -449,18 +449,25 @@ func (h *Handler) SaverWindowsPC(w http.ResponseWriter, r *http.Request) {
 			saverWinBack(w, r, "fehler", false)
 			return
 		}
-		note, msg = "umgehaengt", "PC „"+name+"“ auf Profil „"+target.Name+"“ umgehängt"
+		if _, err := tx.Exec(ctx, `UPDATE device_identities SET department_id = NULLIF($2, '')::uuid WHERE ref_id = $1::uuid AND art = 'schoner-pc'`,
+				id, target.DepartmentID); err != nil {
+				saverWinBack(w, r, "fehler", false)
+				return
+			}
+			note, msg = "umgehaengt", "PC „"+name+"“ auf Profil „"+target.Name+"“ umgehängt"
 	case "sperren":
 		if _, err := tx.Exec(ctx, `UPDATE terminal_devices SET revoked_at = COALESCE(revoked_at, NOW()), revoked_reason = 'hand' WHERE id = $1::uuid`, id); err != nil {
 			saverWinBack(w, r, "fehler", false)
 			return
 		}
+		revokeIdentitiesByRef(ctx, tx, id, "hand")
 		note, msg = "gesperrt", "PC „"+name+"“ von Hand gesperrt"
 	case "entfernen":
 		if _, err := tx.Exec(ctx, `DELETE FROM terminal_devices WHERE id = $1::uuid`, id); err != nil {
 			saverWinBack(w, r, "fehler", false)
 			return
 		}
+		revokeIdentitiesByRef(ctx, tx, id, "entfernt")
 		note, msg = "entfernt", "PC „"+name+"“ entfernt"
 	default:
 		saverWinBack(w, r, "unbekannt", false)
@@ -471,6 +478,7 @@ func (h *Handler) SaverWindowsPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saverPCDevices.forget(id)
+	pipinetCRLDrop() // nach dem Commit: die Sperrliste neu erstellen lassen
 	h.addHistory(ctx, "screensaver_profile", pid, "pc_"+note, "", "", "", msg, uid)
 	saverWinBack(w, r, note, true)
 }
@@ -562,7 +570,7 @@ func (h *Handler) SaverWindowsCommand(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	d.CommandFirst = r.PostFormValue("art") != "aktualisieren"
 	d.CommandUnsigned = !p.Signed
-	d.Command = pcInstallCommand(base+"/schoner/pc/datei/"+code, p.SHA256, thumb, d.CommandFirst)
+	d.Command = pcInstallCommand(base+schoner.PathIDDownload+code, p.SHA256, thumb, d.CommandFirst)
 	d.CommandUntil = time.Now().Add(pcDownloadTTL).Local().Format("15:04")
 	w.Header().Set("Cache-Control", "no-store")
 	h.render(w, "saver_windows", d)

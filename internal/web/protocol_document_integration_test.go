@@ -122,12 +122,12 @@ func TestProtocolTriggerExternalNeedsReleaseIntegration(t *testing.T) {
 	if code := e.trigger(clerk, form); code == http.StatusSeeOther {
 		t.Error("externer Versand-Trigger ohne Freigaberecht gespeichert")
 	}
-	if n := e.count(`SELECT count(*) FROM protocol_triggers WHERE name = $1`, "Extern "+e.sfx); n != 0 {
+	if n := e.count(`SELECT count(*) FROM doc_triggers WHERE name = $1`, "Extern "+e.sfx); n != 0 {
 		t.Fatalf("Regel trotz Ablehnung gespeichert: %d", n)
 	}
 	e.quiet()
 	// vorhandene Regel, deren Besitzer das Recht nicht (mehr) hat: nichts wird gesendet
-	e.exec(`INSERT INTO protocol_triggers (name, active, event, action, kind, recipient_users, recipient_emails, created_by)
+	e.exec(`INSERT INTO doc_triggers (name, active, event, action, kind, recipient_users, recipient_emails, created_by)
 		VALUES ($1, true, $2, $3, '', '{}'::uuid[], $4, $5::uuid)`, "Alt "+e.sfx, eventReleased, actionSend, []string{ziel}, clerk)
 	e.released(boss)
 	e.h.runProtocolEvents(e.ctx)

@@ -27,24 +27,42 @@ const settingFormsFallback = "forms.fallback.protocols"
 
 // protoTemplate: die gültige Vorlage der Art – aus der freigegebenen Revision des Firmenstandard-Dokuments
 // (mit Dokument und Revision zum Nachweis), sonst die mitgelieferte Protokoll-Vorlage.
-func (h *Handler) protoTemplate(ctx context.Context, kind protocol.Kind) (protocol.Template, string, int, error) {
+// Es gilt die engste freigegebene Ebene, die nicht gegen eine verbindliche Firmenvorlage verstößt (eigene Kopie,
+// Abteilung, Firma); sc nennt die Person und die Abteilungen des Protokolls.
+func (h *Handler) protoTemplate(ctx context.Context, kind protocol.Kind, sc document.Scope) (protocol.Template, string, int, int, error) {
 	base, err := h.protoStore().Template(ctx, kind)
 	if err != nil || h.appSetting(ctx, settingFormsFallback, "0") == "1" {
-		return base, "", 0, err
+		return base, "", 0, 0, err
 	}
-	d, rev, err := h.docStore().Effective(ctx, h.db, document.KindOfProtocol(kind))
+	d, rev, err := h.docStore().EffectiveFor(ctx, h.db, document.KindOfProtocol(kind), sc)
 	if err != nil {
 		if !errors.Is(err, document.ErrNoRelease) {
 			componentLog("formulare").Warn().Err(err).Msg("dokument für protokoll nicht lesbar – mitgelieferte vorlage")
 		}
-		return base, "", 0, nil
+		return base, "", 0, 0, nil
 	}
 	tpl, err := rev.Def.ProtocolTemplate(base.Key, kind, base.Name)
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Str("dokument", d.Number).Msg("revision nicht als protokoll-vorlage lesbar – mitgelieferte vorlage")
-		return base, "", 0, nil
+		return base, "", 0, 0, nil
 	}
-	return tpl, d.ID, rev.Rev, nil
+	return tpl, d.ID, rev.Rev, rev.BaseRev, nil
+}
+
+// protoScope: für wen das Protokoll erzeugt wird – die Person und die Abteilungen seiner Daten.
+func protoScope(p *protocol.Protocol) document.Scope {
+	sc := document.Scope{}
+	if isUUIDString(p.CreatedBy) {
+		sc.UserID = p.CreatedBy
+	}
+	for _, g := range p.DeptGroups {
+		for _, d := range g {
+			if isUUIDString(d) && !slices.Contains(sc.DeptIDs, d) {
+				sc.DeptIDs = append(sc.DeptIDs, d)
+			}
+		}
+	}
+	return sc
 }
 
 func (h *Handler) protoAutoMaint(ctx context.Context) bool {
@@ -53,11 +71,11 @@ func (h *Handler) protoAutoMaint(ctx context.Context) bool {
 
 // protoSaveNew legt p als Entwurf an (neue Nummer oder neue Fassung von p.Number).
 func (h *Handler) protoSaveNew(ctx context.Context, p *protocol.Protocol) error {
-	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind)
+	tpl, docID, docRev, baseRev, err := h.protoTemplate(ctx, p.Kind, protoScope(p))
 	if err != nil {
 		return err
 	}
-	p.Template, p.DocumentID, p.DocumentRevision = tpl, docID, docRev
+	p.Template, p.DocumentID, p.DocumentRevision, p.DocumentBaseRevision = tpl, docID, docRev, baseRev
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -71,11 +89,11 @@ func (h *Handler) protoSaveNew(ctx context.Context, p *protocol.Protocol) error 
 
 // protoSaveDraft ersetzt den Stand des Entwurfs old durch p (Nummer bleibt).
 func (h *Handler) protoSaveDraft(ctx context.Context, old, p *protocol.Protocol) error {
-	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind)
+	tpl, docID, docRev, baseRev, err := h.protoTemplate(ctx, p.Kind, protoScope(p))
 	if err != nil {
 		return err
 	}
-	p.ID, p.Template, p.DocumentID, p.DocumentRevision = old.ID, tpl, docID, docRev
+	p.ID, p.Template, p.DocumentID, p.DocumentRevision, p.DocumentBaseRevision = old.ID, tpl, docID, docRev, baseRev
 	p.Number, p.Version, p.State = old.Number, old.Version, old.State
 	p.TaskAttachmentID, p.InfraAttachmentID = old.TaskAttachmentID, old.InfraAttachmentID
 	tx, err := h.db.Begin(ctx)
@@ -281,7 +299,7 @@ func (h *Handler) saveMaintenanceProtocol(ctx context.Context, taskID, userID st
 
 // protoMaintEvent stellt „Wartung abgeschlossen“ ein – je Abschluss einmal.
 func (h *Handler) protoMaintEvent(ctx context.Context, taskID, protocolID, stamp string) {
-	if _, err := h.db.Exec(ctx, `INSERT INTO protocol_events (key, event, protocol_id, task_id)
+	if _, err := h.db.Exec(ctx, `INSERT INTO doc_events (key, event, protocol_id, task_id)
 		VALUES ($1, $2, NULLIF($3,'')::uuid, $4::uuid) ON CONFLICT (key) DO NOTHING`,
 		"mc:"+taskID+":"+stamp, eventMaintDone, protocolID, taskID); err != nil {
 		componentLog("protokolle").Warn().Err(err).Msg("ereignis nicht gespeichert")

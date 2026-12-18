@@ -79,6 +79,7 @@ type Element struct {
 	Style     Style    `json:"style,omitempty"`
 	HideEmpty bool     `json:"hide_empty,omitempty"` // ohne Inhalt entfällt samt Höhe
 	When      string   `json:"when,omitempty"`       // nur, wenn Feld oder Tabelle Inhalt hat
+	Lock      bool     `json:"lock,omitempty"`       // von der Firmenvorlage gesperrt: Ableitungen dürfen das Objekt nicht ändern
 }
 
 // Column einer Tabelle.

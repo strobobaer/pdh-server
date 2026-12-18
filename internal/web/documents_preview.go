@@ -37,11 +37,17 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unbekannte Dokumentart", http.StatusNotFound)
 		return
 	}
-	if probs := document.Validate(document.Kind(doc.Kind), rev.Def); len(probs) > 0 {
+	// Eine Ableitung zeigt die wirksame Definition: gesperrte Teile aus der aktuellen Basis, freie aus ihrem Overlay.
+	def, err := h.docStore().EffectiveDef(r.Context(), h.db, doc, rev)
+	if err != nil {
+		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
+		return
+	}
+	if probs := document.Validate(document.Kind(doc.Kind), def); len(probs) > 0 {
 		http.Error(w, tr(h.requestLang(r), "Das Dokument hat noch offene Punkte: ")+probs[0].Path+": "+probs[0].Text, http.StatusUnprocessableEntity)
 		return
 	}
-	tpl, err := rev.Def.ProtocolTemplate("doc-"+doc.Number, info.Protocol, doc.Name)
+	tpl, err := def.ProtocolTemplate("doc-"+doc.Number, info.Protocol, doc.Name)
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusUnprocessableEntity)
 		return

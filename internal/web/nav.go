@@ -118,6 +118,7 @@ var navDefs = []navDef{
 	{navItem{"direktlinks", "/admin/direktlinks", "ti-link", "Direktlinks", "direktlinks", false}, "admin", needs(permUIDefaults)},
 	{navItem{"support", "/admin/support", "ti-lifebuoy", "Support", "support", false}, "admin", needs(permSupport)},
 	{navItem{"saver-device", "/schoner/geraet", "ti-device-desktop", "Bildschirmschoner dieses Geräts", "saver-device", false}, "admin", needs(permSaverAssign)},
+	{navItem{"device-identities", "/admin/geraeteidentitaeten", "ti-fingerprint", "Geräteidentitäten (Pipinet)", "device-identities", false}, "admin", func(b *BaseData) bool { return b.navCan == nil || b.devicesAdmin }},
 	{navItem{"saver-windows", "/admin/schoner-windows", "ti-brand-windows", "Bildschirmschoner für Windows", "saver-windows", false}, "admin", needs(permSaverWindows)},
 	{navItem{"categories", "/categories", "ti-hash", "Kategorien", "categories", false}, "admin", always},
 	{navItem{"serverconfig", "/admin/server-config", "ti-adjustments-cog", "Server-Einstellungen", "server-config", false}, "admin", func(b *BaseData) bool { return b.CanServerConfig }},

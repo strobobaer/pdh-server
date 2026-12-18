@@ -267,9 +267,9 @@ func (h *Handler) saverPassFrom(r *http.Request) (saverPass, bool, error) {
 }
 
 // saverPassSecure: Secure, wenn die Anfrage verschlüsselt ankam – am Server oder am Proxy davor
-// (dieselbe Bedingung wie beim Sitzungs-Cookie der Nextcloud-Anmeldung, nextcloud_sso.go).
+// (dieselbe Bedingung wie beim Sitzungs-Cookie: requestIsHTTPS – die Kopfzeile des Proxys zählt nur von Loopback).
 func saverPassSecure(r *http.Request) bool {
-	return r != nil && (r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"))
+	return requestIsHTTPS(r)
 }
 
 // setSaverPassCookie setzt den Ausweis bis zu seinem Ablauf (HttpOnly, SameSite=Strict, nur /schoner).

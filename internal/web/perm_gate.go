@@ -126,7 +126,8 @@ func recordDeptQuery(refType string) string {
 		q = `SELECT unnest(CASE WHEN cardinality(r.dept_ids) = 0 THEN ARRAY['` + labNoDept + `'::uuid] ELSE r.dept_ids END)::text FROM lab_orders r WHERE r.id = $1::uuid`
 	} else if refType == docRef {
 		// Dokument: eigene Abteilung; Firmendokumente (ohne Abteilung) nur mit dem Recht überall
-		q = `SELECT COALESCE(department_id, '` + docNoDept + `'::uuid)::text FROM documents WHERE id = $1::uuid`
+		// Persönliche Dokumente binden nicht an eine Abteilung (keine Zeile): Eigentümerin und Formular-Administratoren prüft der Handler (formsHas)
+		q = `SELECT COALESCE(d.department_id, '` + docNoDept + `'::uuid)::text FROM documents d WHERE d.id = $1::uuid AND d.scope <> 'personal'`
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
@@ -153,7 +154,7 @@ func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, id
 	case "infrastructure":
 		q = `SELECT infrastructure_id::text, department_id::text FROM infrastructure_department WHERE infrastructure_id = ANY($1::uuid[])`
 	case docRef:
-		q = `SELECT id::text, COALESCE(department_id, '` + docNoDept + `'::uuid)::text FROM documents WHERE id = ANY($1::uuid[])`
+		q = `SELECT d.id::text, COALESCE(d.department_id, '` + docNoDept + `'::uuid)::text FROM documents d WHERE d.id = ANY($1::uuid[]) AND d.scope <> 'personal'`
 	case gaugeRef:
 		q = `SELECT gauge_id::text, department_id::text FROM gauge_department WHERE gauge_id = ANY($1::uuid[])`
 	case labOrderRef:
@@ -515,6 +516,11 @@ var gateRules = []gateRule{
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
 	gr(wPost, permFormsAdmin, docRef, false, `^/documents`+gID+`/delete$`),
+	// Vererbung (D3): Ableiten prüft die Abteilung im Handler; Veröffentlichen und Entscheiden nur überall
+	gr(wPost, permFormsCreate, "", false, `^/documents`+gID+`/derive$`),
+	gr(wPost, permFormsAdmin, gateEverywhere, false, `^/documents`+gID+`/(?:publish|exceptions`+gID+`/(?:decide|revoke))$`),
+	gr(wPost, permFormsCreate, "", false, `^/documents`+gID+`/default$`), // Abteilung: forms.admin dort, Person: sie selbst – prüft der Handler
+	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/(?:base-check|exceptions)$`),
 	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/revisions(?:/[0-9]+/(?:submit|delete|edit))?$`),
 	gr(wPost, permFormsRelease, docRef, false, `^/documents`+gID+`/revisions/[0-9]+/(?:return|release)$`),
 	// ── Messmittel (gauges.go): Löschen nur Bereichsadministrator; die Ziel-Abteilungen beim Anlegen
@@ -541,7 +547,7 @@ var gateRules = []gateRule{
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/admin/sso(?:/.*)?$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/users/[^/]+/sso/expected$`),                         // Kennung vormerken (sso_account.go)
-	gr(wPost, permSSH, gateEverywhere, false, `^/admin/server-config/ssh/(?:check|enable|disable)$`), // zusätzlich verlangt der Handler system.cloudflare (ssh_cloudflare_web.go)
+	gr(wPost, permSSH, gateEverywhere, false, `^/admin/server-config/ssh/(?:check|enable|disable|key/(?:generate|adopt|remove))$`), // zusätzlich verlangt der Handler system.cloudflare (ssh_cloudflare_web.go)
 	gr(wPost, permMaintAbort, gateEverywhere, false, `^/admin/server-config/cloudflared/abort$`),
 	// Terminal zum Linux-Host (host_terminal.go): Bestätigung nur mit dem Recht überall. GET-Wege prüft das Gate
 	// nicht (permissionGate lässt GET durch) – Seite und Datenstrom prüfen Recht, Sitzung, Spiegel, Wartung,
@@ -593,6 +599,8 @@ var gateRules = []gateRule{
 	gr(wPost, permSaverWindows, "screensaver_pc_code", false, `^/admin/schoner-windows/code`+gID+`/revoke$`),
 	gr(wPost, permSaverWindows, "screensaver_pc", false, `^/admin/schoner-windows/pc`+gID+`$`),
 	gr(wPost, permSaverWindows, gateEverywhere, false, `^/admin/schoner-windows/signieren$`),
+	// Pipinet: Geräteidentität sperren – nur überall
+	gr(wPost, permDevicesAdmin, gateEverywhere, false, `^/admin/geraeteidentitaeten`+gID+`/sperren$`),
 	// Karte „Dieser Server“: Adresse fest einstellen, DNS ändern, bestätigen nur mit system.server_config
 	// (der Handler verlangt zusätzlich die Rolle Administrator, canServerConfig)
 	gr(wPost, "system.server_config", "", false, `^/admin/network/server/(?:fix|dns|confirm)$`),

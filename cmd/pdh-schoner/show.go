@@ -473,7 +473,7 @@ func connect(ctx context.Context, e connectEnv) session {
 			return session{state: startState(false, err)}
 		}
 		cfg = config{Server: e.pol.Server, DeviceID: pr.DeviceID, Name: name, MainOnly: cfg.MainOnly,
-			Profile: pr.Profile, PairedAt: time.Now().UTC().Format(time.RFC3339)}
+			Profile: pr.Profile, PairedAt: time.Now().UTC().Format(time.RFC3339), IdentityUntil: pr.ExpiresAt}
 		secret = pr.Secret
 		if err := e.save(cfg, secret); err != nil {
 			logf("Einstellungen nicht gespeichert: %v", err)
@@ -503,7 +503,7 @@ func connect(ctx context.Context, e connectEnv) session {
 			logf("neue Kopplung nach Sperre: %v", perr)
 		default:
 			cfg.DeviceID, cfg.Name = pr.DeviceID, name
-			cfg.Profile, cfg.PairedAt = pr.Profile, time.Now().UTC().Format(time.RFC3339)
+			cfg.Profile, cfg.PairedAt, cfg.IdentityUntil = pr.Profile, time.Now().UTC().Format(time.RFC3339), pr.ExpiresAt
 			secret = pr.Secret
 			if serr := e.save(cfg, secret); serr != nil {
 				logf("Einstellungen nicht gespeichert: %v", serr)
@@ -511,6 +511,19 @@ func connect(ctx context.Context, e connectEnv) session {
 			}
 			logf("nach Sperre neu gekoppelt (Profil %q)", pr.Profile)
 			lr, err = c.login(ctx, secret, e.osInfo)
+		}
+	}
+	if err == nil && !e.noSave && e.save != nil {
+		var ok bool
+		var ncfg config
+		var nsec string
+		if ncfg, nsec, ok = maintainIdentity(ctx, c, e, cfg, secret, savable); ok {
+			if nlr, lerr := c.login(ctx, nsec, e.osInfo); lerr == nil {
+				cfg, secret, lr = ncfg, nsec, nlr
+			} else {
+				// gespeichert ist die neue Identität; die Anmeldung damit scheiterte (später erneut)
+				cfg, secret, lr, err = ncfg, nsec, schoner.LoginResponse{}, lerr
+			}
 		}
 	}
 	if err != nil {
