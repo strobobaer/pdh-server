@@ -1,4 +1,8 @@
 {
+ "Das PDF konnte gerade nicht erzeugt werden.": "PDF şu anda oluşturulamadı.",
+ "Der Schein konnte gerade nicht gelesen werden.": "Form şu anda okunamadı.",
+ "Für Scheine und Prüfprotokolle gilt der Rückfall sofort bei jedem Ausdruck.": "Formlar ve kontrol tutanakları için yedek ayar her yazdırmada hemen geçerlidir.",
+ "mit der mitgelieferten Vorlage drucken (Rückfall)": "birlikte gelen şablonla yazdır (yedek)",
  "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "Bu bir ad değil (ör. “-”, “?” veya “bilinmiyor”). Lütfen gerçek adı girin veya alanı boş bırakın.",
  "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Yinelenen kayıtları tek kayıtta birleştir – tüm bağlantılar taşınır",
  "Nicht zusammengeführt:": "Birleştirilmedi:",

@@ -123,6 +123,11 @@ func (h *Handler) workBriefDesc(ctx context.Context, k workKind, id string) (str
 
 // workBriefActions: die letzten Maßnahmen (neueste zuerst).
 func (h *Handler) workBriefActions(ctx context.Context, lang string, k workKind, id string) []workBriefAction {
+	return h.workActionsLimit(ctx, lang, k, id, workBriefActionsMax)
+}
+
+// workActionsLimit: die letzten n Maßnahmen (neueste zuerst); der Arbeitsschein (forms_scheine.go) nimmt mehr.
+func (h *Handler) workActionsLimit(ctx context.Context, lang string, k workKind, id string, limit int) []workBriefAction {
 	t, ok := workActionTables[k.Key]
 	if !ok {
 		return nil

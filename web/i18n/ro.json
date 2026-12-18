@@ -1,4 +1,8 @@
 {
+ "Das PDF konnte gerade nicht erzeugt werden.": "PDF-ul nu a putut fi creat acum.",
+ "Der Schein konnte gerade nicht gelesen werden.": "Formularul nu a putut fi citit acum.",
+ "Für Scheine und Prüfprotokolle gilt der Rückfall sofort bei jedem Ausdruck.": "Pentru formulare și procese-verbale de verificare, varianta de rezervă se aplică imediat la fiecare tipărire.",
+ "mit der mitgelieferten Vorlage drucken (Rückfall)": "tipărește cu șablonul livrat (variantă de rezervă)",
  "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "Acesta nu este un nume (de ex. „-”, „?” sau „necunoscut”). Introduceți numele corect sau lăsați câmpul gol.",
  "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Combinați intrările duble într-una singură – toate referințele sunt mutate",
  "Nicht zusammengeführt:": "Nu s-a combinat:",

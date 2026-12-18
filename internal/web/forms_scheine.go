@@ -1,0 +1,429 @@
+package web
+
+// Weitere Dokumentarten (Dokumenten-Designer D8): Ausgabe-/Übergabeschein (Betriebsmittelausgabe und
+// Messmittel), Arbeitsschein und Prüfprotokoll. Das PDF entsteht beim Abruf aus den Daten des Vorgangs und der
+// freigegebenen Revision des Dokuments der Art (Verwendungsvermerk bei jedem Ausdruck); im Rückfall
+// (Einstellung je Art) gilt die mitgelieferte Vorlage. Jeder Weg prüft „Formulare drucken“ und die Sicht auf den
+// Datensatz mit denselben Regeln wie dessen Seite.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"mime"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/modules/document"
+	"pdh/internal/modules/protocol"
+)
+
+// Rückfall je Art: "1" = die mitgelieferte Vorlage statt der freigegebenen Revision.
+const (
+	settingFallbackIssue      = "forms.fallback.issue"
+	settingFallbackWork       = "forms.fallback.work"
+	settingFallbackInspection = "forms.fallback.inspection"
+)
+
+// formFallbackKeys: Einstellung und Beschriftung je Scheinart (Reihenfolge der Einstellungsseite).
+var formFallbackKeys = []struct {
+	Kind      document.Kind
+	Setting   string
+	Label     string
+	FieldName string
+}{
+	{document.KindFormIssue, settingFallbackIssue, "Ausgabe-/Übergabeschein", "rueckfall_ausgabe"},
+	{document.KindFormWork, settingFallbackWork, "Arbeitsschein", "rueckfall_arbeit"},
+	{document.KindFormInspection, settingFallbackInspection, "Prüfprotokoll", "rueckfall_pruefung"},
+}
+
+// formFallbackOpt: ein Schalter der Einstellungsseite.
+type formFallbackOpt struct {
+	Field, Label string
+	On           bool
+}
+
+func formSetting(k document.Kind) string {
+	for _, f := range formFallbackKeys {
+		if f.Kind == k {
+			return f.Setting
+		}
+	}
+	return ""
+}
+
+// formRefusal: Ablehnung mit Text für die Anwender (404/403 ohne weitere Hinweise).
+var errFormGone = errors.New("form: not found")
+
+// formTemplate: Vorlage der Art – aus der freigegebenen Revision (Person und Abteilungen des Datensatzes zählen),
+// sonst die mitgelieferte. docID und rev sind 0/"" im Rückfall.
+func (h *Handler) formTemplate(ctx context.Context, k document.Kind, sc document.Scope) (protocol.Template, string, int) {
+	info, _ := document.Info(k)
+	base := info.Builtin()
+	if h.appSetting(ctx, formSetting(k), "0") == "1" {
+		return base, "", 0
+	}
+	d, rev, err := h.docStore().EffectiveFor(ctx, h.db, k, sc)
+	if err != nil {
+		if !errors.Is(err, document.ErrNoRelease) {
+			componentLog("formulare").Warn().Err(err).Str("art", string(k)).Msg("dokument für schein nicht lesbar – mitgelieferte vorlage")
+		}
+		return base, "", 0
+	}
+	tpl, err := rev.Def.ProtocolTemplate(base.Key, base.Kind, base.Name)
+	if err != nil {
+		componentLog("formulare").Warn().Err(err).Str("dokument", d.Number).Msg("revision nicht als vorlage lesbar – mitgelieferte vorlage")
+		return base, "", 0
+	}
+	return tpl, d.ID, rev.Rev
+}
+
+// formScope: für wen gedruckt wird – die Person und die Abteilungen des Datensatzes.
+func (h *Handler) formScope(r *http.Request, refType, refID string) document.Scope {
+	sc := document.Scope{}
+	if u := getUser(r); u != nil && isUUIDString(u.ID) {
+		sc.UserID = u.ID
+	}
+	if refID != "" {
+		for _, d := range h.recordDepartments(r.Context(), refType, refID) {
+			if isUUIDString(d) {
+				sc.DeptIDs = append(sc.DeptIDs, d)
+			}
+		}
+	}
+	return sc
+}
+
+// formServe erzeugt das PDF und schickt es; schreibt den Verwendungsvermerk.
+func (h *Handler) formServe(w http.ResponseWriter, r *http.Request, k document.Kind, data protocol.Data, refType, refID, name string) {
+	ctx := r.Context()
+	tpl, docID, revNum := h.formTemplate(ctx, k, h.formScope(r, refType, refID))
+	st := protocol.Stamp{ReleasedBy: "Programmvorlage", ReleasedAt: time.Now()}
+	if docID != "" {
+		ds, err := h.docStampFor(ctx, docID, revNum)
+		if err != nil || ds == nil {
+			componentLog("formulare").Warn().Err(err).Str("art", string(k)).Msg("dokumentkopf nicht lesbar")
+			http.Error(w, tr(h.requestLang(r), "Das PDF konnte gerade nicht erzeugt werden."), http.StatusInternalServerError)
+			return
+		}
+		st = protocol.Stamp{Number: ds.Number, Version: revNum, ReleasedBy: ds.ReleasedBy, ReleasedAt: ds.ReleasedAt, Doc: ds}
+		if st.ReleasedAt.IsZero() {
+			st.ReleasedAt = time.Now()
+		}
+	}
+	pdf, err := protocol.Render(tpl, data, st)
+	if err != nil {
+		componentLog("formulare").Warn().Err(err).Str("art", string(k)).Msg("pdf nicht erzeugt")
+		http.Error(w, tr(h.requestLang(r), "Das PDF konnte gerade nicht erzeugt werden."), http.StatusInternalServerError)
+		return
+	}
+	if docID != "" {
+		if err := h.docStore().RecordUse(ctx, h.db, document.Use{DocumentID: docID, Revision: revNum, Output: "pdf", By: docActor(r),
+			RefType: refType, RefID: refID}); err != nil {
+			componentLog("formulare").Warn().Err(err).Str("dokument", docID).Msg("verwendungsvermerk nicht gespeichert")
+		}
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": name + ".pdf"}))
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(pdf)
+}
+
+// formMayPrint: „Formulare drucken“ (irgendwo; die Abteilung des Datensatzes prüft die Sicht auf ihn).
+func (h *Handler) formMayPrint(w http.ResponseWriter, r *http.Request) bool {
+	if h.db == nil || !h.formsAny(r, permFormsPrint) {
+		http.Error(w, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare drucken“."), http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+func formDate(t time.Time) string { return t.In(time.Local).Format("02.01.2006") }
+
+func qtyText(q float64, unit string) string {
+	return strings.TrimSpace(fmtMeasure(q) + " " + unit)
+}
+
+// ── Ausgabe-/Übergabeschein: Betriebsmittelausgabe ───────────
+
+// FormBMIssueWeb: GET /forms/ausgabeschein/bm/{id} – alle Positionen der Ausgabe oder Rückgabe, zu der die Zeile gehört
+// (gleiche Person, Buchende, Zeit und Richtung; berichtigte Zeilen zählen nicht).
+func (h *Handler) FormBMIssueWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.formMayPrint(w, r) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !isUUIDString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	rows, err := h.db.Query(ctx, `
+		SELECT b.id::text, b.kind, b.storage_node_id::text, b.created_at, sp.name, COALESCE(sp.part_number, ''), COALESCE(sp.unit, ''), b.qty::float8,
+		       TRIM(pu.first_name || ' ' || pu.last_name), TRIM(cu.first_name || ' ' || cu.last_name),
+		       COALESCE(cc.number || ' ' || cc.name, ''), COALESCE(b.infrastructure_id::text, ''), COALESCE(sn.name, '')
+		  FROM bm_issues b
+		  JOIN bm_issues me ON me.id = $1::uuid AND me.person_id = b.person_id AND me.created_by = b.created_by
+		       AND me.created_at = b.created_at AND me.kind = b.kind
+		  JOIN spare_parts sp ON sp.id = b.part_id
+		  JOIN users pu ON pu.id = b.person_id
+		  JOIN users cu ON cu.id = b.created_by
+		  JOIN storage_nodes sn ON sn.id = b.storage_node_id
+		  LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
+		 WHERE b.superseded_at IS NULL
+		 ORDER BY sp.name, b.id`, id)
+	if err != nil {
+		componentLog("formulare").Warn().Err(err).Msg("ausgabeschein lesen")
+		http.Error(w, tr(h.requestLang(r), "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	var (
+		kind, person, issuer, cc, infraID string
+		at                                time.Time
+		places                            []string
+		table                             = protocol.Table{Empty: "Keine Positionen."}
+		found                             bool
+	)
+	nodes := map[string]bool{}
+	for rows.Next() {
+		var rid, node, name, number, unit, place, k, ccText, ifr string
+		var qty float64
+		var when time.Time
+		var pn, cn string
+		if err := rows.Scan(&rid, &k, &node, &when, &name, &number, &unit, &qty, &pn, &cn, &ccText, &ifr, &place); err != nil {
+			componentLog("formulare").Warn().Err(err).Msg("ausgabeschein lesen")
+			http.Error(w, tr(h.requestLang(r), "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
+			return
+		}
+		if !nodes[node] {
+			nodes[node] = true
+			ok1, e1 := h.bmNodeAllowed(r, node, []string{"bm.issue"})
+			ok2, e2 := h.bmNodeAllowed(r, node, []string{"bm.admin"})
+			if e1 != nil || e2 != nil || (!ok1 && !ok2) {
+				http.NotFound(w, r) // wer die Ausgabestelle nicht bedienen darf, erfährt nichts über den Schein
+				return
+			}
+			places = append(places, place)
+		}
+		found = true
+		kind, person, issuer, cc, infraID, at = k, pn, cn, ccText, ifr, when
+		table.Rows = append(table.Rows, protocol.Row{Cells: map[string]string{"nr": fmt.Sprint(len(table.Rows) + 1), "name": name, "number": number, "qty": qtyText(qty, unit)}})
+	}
+	if rows.Err() != nil || !found {
+		http.NotFound(w, r)
+		return
+	}
+	rows.Close()
+	title, subject := "Ausgabeschein", "Ausgabe an "+person
+	if kind == "return" {
+		title, subject = "Rückgabeschein", "Rückgabe von "+person
+	}
+	d := protocol.Data{Fields: map[string]string{
+		"form_title": title, "subject": subject, "title": subject, "person": person, "issuer": issuer, "at": at.In(time.Local).Format("02.01.2006, 15:04 Uhr"),
+		"date": formDate(at), "place": strings.Join(places, ", "), "cost_center": cc,
+	}, Tables: map[string]protocol.Table{"items": table}}
+	if infraID != "" {
+		d.Fields["infra"] = h.infraPath(ctx, infraID)
+	}
+	h.protoLetterhead(ctx, &d, getUser(r).ID, d.Fields["date"])
+	h.formServe(w, r, document.KindFormIssue, d, "bm_issue", id, safeFileName(title+" "+person+" "+formDate(at)))
+}
+
+// ── Ausgabe-/Übergabeschein: Messmittel ──────────────────────
+
+var gaugeActionTitles = map[string][2]string{
+	"issue":   {"Ausgabeschein", "Ausgabe an %s"},
+	"return":  {"Rückgabeschein", "Rückgabe von %s"},
+	"send":    {"Versandschein", "Versand an %s"},
+	"receive": {"Eingangsschein", "Rückkehr von %s"},
+	"retire":  {"Ausmusterungsbeleg", "Ausmusterung"},
+}
+
+// FormGaugeIssueWeb: GET /forms/ausgabeschein/messmittel/{id} – Schein zu einer Bewegung (Ausgabe, Rückgabe, Versand, Rückkehr, Ausmusterung).
+func (h *Handler) FormGaugeIssueWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.formMayPrint(w, r) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !isUUIDString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	var gid, action, note, gnum, gname, serial, infraID, calibPartner string
+	var person, partner, issuer string
+	var at time.Time
+	var nextDue *time.Time
+	err := h.db.QueryRow(ctx, `
+		SELECT g.id::text, m.action, m.note, m.created_at, g.number, g.name, g.serial_no, COALESCE(g.infrastructure_id::text, ''), g.next_due,
+		       COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''), COALESCE(bp.name, ''), COALESCE(TRIM(cu.first_name || ' ' || cu.last_name), '')
+		  FROM gauge_moves m
+		  JOIN gauges g ON g.id = m.gauge_id AND g.hidden_at IS NULL
+		  LEFT JOIN users pu ON pu.id = m.person_id
+		  LEFT JOIN business_partners bp ON bp.id = m.partner_id
+		  LEFT JOIN users cu ON cu.id = m.created_by
+		 WHERE m.id = $1::uuid`, id).Scan(&gid, &action, &note, &at, &gnum, &gname, &serial, &infraID, &nextDue, &person, &partner, &issuer)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !h.gaugeCan(r, permGaugesView, gid)) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		componentLog("formulare").Warn().Err(err).Msg("messmittel-schein lesen")
+		http.Error(w, tr(h.requestLang(r), "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
+		return
+	}
+	_ = calibPartner
+	t, ok := gaugeActionTitles[action]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	who := person
+	if action == "send" || action == "receive" {
+		who = partner
+	}
+	subject := t[1]
+	if strings.Contains(subject, "%s") {
+		subject = fmt.Sprintf(subject, who)
+	}
+	itemNote := ""
+	if nextDue != nil {
+		itemNote = "Kalibrierung fällig " + formDate(*nextDue)
+	}
+	number := gnum
+	if serial != "" {
+		number += " · " + serial
+	}
+	d := protocol.Data{Fields: map[string]string{
+		"form_title": t[0], "subject": subject, "title": subject, "person": who, "issuer": issuer, "at": at.In(time.Local).Format("02.01.2006, 15:04 Uhr"),
+		"date": formDate(at), "note": strings.TrimSpace(note),
+	}, Tables: map[string]protocol.Table{"items": {Rows: []protocol.Row{{Cells: map[string]string{"nr": "1", "name": gname, "number": number, "qty": "1", "note": itemNote}}}}}}
+	if action == "send" || action == "receive" {
+		d.Fields["partner"] = partner
+	}
+	if infraID != "" {
+		d.Fields["infra"] = h.infraPath(ctx, infraID)
+	}
+	h.protoLetterhead(ctx, &d, getUser(r).ID, d.Fields["date"])
+	h.formServe(w, r, document.KindFormIssue, d, "gauge", gid, safeFileName(t[0]+" "+gnum+" "+formDate(at)))
+}
+
+// ── Arbeitsschein ────────────────────────────────────────────
+
+// FormWorkOrderWeb: GET /forms/arbeitsschein/{kind}/{id} – Arbeitsschein zu einer Störung, einem Ticket, einer Aufgabe
+// oder einem Wartungsauftrag; Sicht wie die Kurzansicht des Vorgangs.
+func (h *Handler) FormWorkOrderWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.formMayPrint(w, r) {
+		return
+	}
+	k, ok := workKinds[chi.URLParam(r, "kind")]
+	id := chi.URLParam(r, "id")
+	if !ok || k.Key == "setup" || !bareUUIDRe.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	if s := h.requestScope(r); s != nil && !h.recordInScope(r.Context(), s, k.Module, id) {
+		http.NotFound(w, r)
+		return
+	}
+	if !h.canViewRec(r, k.Module, id) {
+		http.NotFound(w, r)
+		return
+	}
+	peek, err := h.workPeekRow(r, k, id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	lang := h.requestLang(r)
+	var desc, infraID string
+	_ = h.db.QueryRow(ctx, `SELECT COALESCE(`+exprOr(k.DescExpr, `r.description`)+`, ''), COALESCE(r.infrastructure_id::text, '') FROM `+k.Table+` r WHERE r.id = $1::uuid`, id).Scan(&desc, &infraID)
+	if r := []rune(strings.TrimSpace(desc)); len(r) > 4000 {
+		desc = string(r[:4000]) + " …"
+	}
+	infra := peek.InfraName
+	if infraID != "" {
+		if p := h.infraPath(ctx, infraID); p != "" {
+			infra = p
+		}
+	}
+	subject := tr(lang, k.Label) + ": " + peek.Title
+	d := protocol.Data{Fields: map[string]string{
+		"subject": subject, "title": subject, "kind_label": tr(lang, k.Label), "infra": infra, "status": tr(lang, peek.StatusLabel),
+		"assignee": peek.Who, "due": peek.Due, "created": peek.Created, "description": strings.TrimSpace(desc),
+		"printed_by": userFullName(r), "date": formDate(time.Now()), "form_title": "Arbeitsschein",
+	}, Tables: map[string]protocol.Table{}}
+	if peek.HasPrio {
+		d.Fields["priority"] = tr(lang, peek.PriorityLabel)
+	}
+	acts := h.workActionsLimit(ctx, lang, k, id, 40)
+	t := protocol.Table{}
+	for i := len(acts) - 1; i >= 0; i-- { // älteste zuerst
+		t.Rows = append(t.Rows, protocol.Row{Cells: map[string]string{"when": acts[i].When, "who": acts[i].Who, "text": acts[i].Text}})
+	}
+	d.Tables["actions"] = t
+	h.protoLetterhead(ctx, &d, getUser(r).ID, d.Fields["date"])
+	h.formServe(w, r, document.KindFormWork, d, k.Module, id, safeFileName("Arbeitsschein "+peek.Title))
+}
+
+// ── Prüfprotokoll ────────────────────────────────────────────
+
+var obligationResultLabels = map[string]string{"ok": "Ohne Mängel", "defects": "Mit Mängeln"}
+
+// FormInspectionWeb: GET /forms/pruefprotokoll/{id}/{oid}/{lid} – Protokoll einer Durchführung (Nachweis) einer Prüfpflicht
+// der Anlage {id}. Sicht wie der Reiter „Prüfungen & Nachweise“ (Cybersecurity nur mit dem Recht dafür).
+func (h *Handler) FormInspectionWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.formMayPrint(w, r) {
+		return
+	}
+	infraID, oid, lid := chi.URLParam(r, "id"), chi.URLParam(r, "oid"), chi.URLParam(r, "lid")
+	if !isUUIDString(infraID) || !isUUIDString(oid) || !isUUIDString(lid) || !h.canViewInfra(r) {
+		http.NotFound(w, r)
+		return
+	}
+	acc, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.View })
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	var title, basis, inspector, result, note, who, recorder string
+	var interval int
+	var done time.Time
+	err = h.db.QueryRow(ctx, `
+		SELECT o.title, o.basis, o.inspector, o.interval_months, l.done_on, l.result, l.note,
+		       COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), '')
+		  FROM infra_obligation_log l
+		  JOIN infra_obligations o ON o.id = l.obligation_id AND o.infrastructure_id = $2::uuid
+		  LEFT JOIN users u ON u.id = l.done_by
+		 WHERE l.id = $1::uuid AND l.obligation_id = $3::uuid`, lid, infraID, oid).Scan(&title, &basis, &inspector, &interval, &done, &result, &note, &who, &recorder)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		componentLog("formulare").Warn().Err(err).Msg("prüfprotokoll lesen")
+		http.Error(w, tr(h.requestLang(r), "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
+		return
+	}
+	subject := "Prüfprotokoll: " + title
+	d := protocol.Data{Fields: map[string]string{
+		"form_title": "Prüfprotokoll", "subject": subject, "title": subject, "infra": h.infraPath(ctx, infraID), "obligation": title,
+		"kind_label": obligationKinds[acc.Kind], "basis": basis, "inspector": inspector, "done_on": formDate(done),
+		"result": obligationResultLabels[result], "recorded_by": recorder, "note": strings.TrimSpace(note), "date": formDate(done),
+	}, Tables: map[string]protocol.Table{}}
+	if interval > 0 {
+		d.Fields["interval"] = fmt.Sprintf("%d Monate", interval)
+		if next := obligationNextDue(done, interval); next != nil {
+			d.Fields["next_due"] = formDate(*next)
+		}
+	}
+	h.protoLetterhead(ctx, &d, getUser(r).ID, d.Fields["date"])
+	h.formServe(w, r, document.KindFormInspection, d, "infrastructure", infraID, safeFileName("Prüfprotokoll "+title+" "+formDate(done)))
+}

@@ -43,6 +43,9 @@ type KindInfo struct {
 	ArchiveRequired bool
 	Protocol        protocol.Kind
 	Catalog         Catalog
+	// Scheinarten (D8): mitgelieferte Vorlage und Beispieldaten für die Vorschau; bei Protokollen nil.
+	Builtin func() protocol.Template
+	Sample  func(rows int) protocol.Data
 }
 
 var kinds = map[Kind]KindInfo{
@@ -59,7 +62,7 @@ var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime}
 func Info(k Kind) (KindInfo, bool) { i, ok := kinds[k]; return i, ok }
 
 // Kinds: alle Arten in fester Reihenfolge.
-func Kinds() []Kind { return append([]Kind(nil), kindOrder...) }
+func Kinds() []Kind { return append(append([]Kind(nil), kindOrder...), formKindOrder...) }
 
 // KindOfProtocol: die Dokumentart zu einer Protokollart.
 func KindOfProtocol(k protocol.Kind) Kind {

@@ -92,6 +92,7 @@ type docSettingsData struct {
 	BaseData
 	Pattern, Example, Msg, Err string
 	Fallback                   bool
+	FormFallbacks              []formFallbackOpt // Rückfall je Scheinart (D8)
 }
 
 func docStateLabel(s string) (label, class string) {
@@ -583,6 +584,16 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 		} else {
 			d.Msg = tr(d.Lang, "Gespeichert. Das Muster gilt für neue Dokumente.")
 		}
+		for _, ff := range formFallbackKeys {
+			v := "0"
+			if r.FormValue(ff.FieldName) == "1" {
+				v = "1"
+			}
+			if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, ff.Setting, v); err != nil {
+				d.Err = h.docMsg(r, err)
+			}
+		}
 		fb := "0"
 		if r.FormValue("rueckfall") == "1" {
 			fb = "1"
@@ -593,6 +604,9 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
+	for _, ff := range formFallbackKeys {
+		d.FormFallbacks = append(d.FormFallbacks, formFallbackOpt{Field: ff.FieldName, Label: ff.Label, On: h.appSetting(r.Context(), ff.Setting, "0") == "1"})
+	}
 	d.Pattern = document.NumberPattern(r.Context(), h.db)
 	d.Example, _ = document.FormatNumber(d.Pattern, 1)
 	h.render(w, "document_settings", d)
@@ -603,6 +617,9 @@ func (h *Handler) StartDocuments(ctx context.Context) {
 	if err := document.EnsureProtocolDocuments(ctx, h.docStore(), time.Now()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("mitgelieferte dokumente anlegen")
 		return
+	}
+	if err := document.EnsureFormDocuments(ctx, h.docStore(), time.Now()); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("mitgelieferte scheinvorlagen anlegen")
 	}
 	if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("iso-entwurf anlegen")

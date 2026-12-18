@@ -1,4 +1,8 @@
 {
+ "Das PDF konnte gerade nicht erzeugt werden.": "The PDF could not be created right now.",
+ "Der Schein konnte gerade nicht gelesen werden.": "The form could not be read right now.",
+ "Für Scheine und Prüfprotokolle gilt der Rückfall sofort bei jedem Ausdruck.": "For forms and inspection reports the fallback applies immediately on every print.",
+ "mit der mitgelieferten Vorlage drucken (Rückfall)": "print with the supplied template (fallback)",
  "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "That is not a name (e.g. “-”, “?” or “unknown”). Please enter the real name or leave the field empty.",
  "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Merge duplicate entries into one – all references move along",
  "Nicht zusammengeführt:": "Not merged:",

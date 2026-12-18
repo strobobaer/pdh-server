@@ -1,4 +1,8 @@
 {
+ "Das PDF konnte gerade nicht erzeugt werden.": "PDF не може да се создаде сега.",
+ "Der Schein konnte gerade nicht gelesen werden.": "Образецот не може да се прочита сега.",
+ "Für Scheine und Prüfprotokolle gilt der Rückfall sofort bei jedem Ausdruck.": "За образци и протоколи за проверка резервната варијанта важи веднаш при секое печатење.",
+ "mit der mitgelieferten Vorlage drucken (Rückfall)": "печати со доставениот шаблон (резервна варијанта)",
  "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "Ова не е име (на пр. „-“, „?“ или „непознато“). Внесете го вистинското име или оставете го полето празно.",
  "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Спојување на двојни записи во еден – сите упатувања се пренесуваат",
  "Nicht zusammengeführt:": "Не е споено:",
