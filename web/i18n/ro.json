@@ -1,4 +1,6 @@
 {
+ "Die bisherigen Etikettenvorlagen sind noch nicht als Dokumente übernommen. Die Liste ist deshalb unvollständig. Die Übernahme läuft beim Start des aktiven Servers; steht diese Meldung weiter, steht der Grund im Server-Protokoll.": "Șabloanele de etichete de până acum nu au fost încă preluate ca documente, deci lista este incompletă. Preluarea rulează la pornirea serverului activ; dacă mesajul rămâne, motivul este în jurnalul serverului.",
+ "Im Etiketten-Designer": "În designerul de etichete",
  "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "Acesta nu este un nume (de ex. „-”, „?” sau „necunoscut”). Introduceți numele corect sau lăsați câmpul gol.",
  "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Combinați intrările duble într-una singură – toate referințele sunt mutate",
  "Nicht zusammengeführt:": "Nu s-a combinat:",

@@ -23,9 +23,9 @@ func TestLabelTemplatePages(t *testing.T) {
 	local := e.user("lbl-abt", "viewer", false)
 	designer := e.user("lbl-design", "viewer", false)
 	admin := e.user("lbl-admin", "viewer", false)
-	e.grant(local, "forms.create", dept, true)
-	e.grant(designer, "forms.create", "", true)
-	e.grant(admin, "forms.create", "", true)
+	e.grant(local, "forms.labels", dept, true)
+	e.grant(designer, "forms.labels", "", true)
+	e.grant(admin, "forms.labels", "", true)
 	e.grant(admin, "inventory.admin", "", true)
 	e.warm()
 	name := "Regalschild " + e.sfx

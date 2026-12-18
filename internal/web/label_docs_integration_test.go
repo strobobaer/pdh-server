@@ -85,6 +85,75 @@ func TestLabelDocDeleteArchive(t *testing.T) {
 	}
 }
 
+// Zwei Ausblendungen mit demselben Namen im selben Augenblick stoßen am Namen nicht an; eine Vorlage mit
+// mehr als einer Revision wird nie endgültig gelöscht; die Druckansicht vermerkt die Verwendung (nur einmal
+// je 10 Minuten).
+func TestLabelDocHideTwiceAndPrintView(t *testing.T) {
+	e := newATEnv(t)
+	h := &Handler{db: e.pool}
+	t.Cleanup(func() { cleanLabelTemplates(e.pool, e.sfx) })
+	s := labelSizeByKey("100x50")
+	name := "Zweimal " + e.sfx
+	var ids []string
+	for i := 0; i < 2; i++ {
+		id, err := h.createLabelTemplate(e.ctx, "part", name, s, nil, "")
+		e.must(err)
+		tpl, err := h.getLabelTemplate(e.ctx, id)
+		e.must(err)
+		h.recordLabelUse(e.ctx, &tpl, "zpl", 1, "")
+		e.must(h.deleteLabelTemplate(e.ctx, id)) // zweiter Durchlauf: dieselbe Minute, derselbe Name
+		ids = append(ids, id)
+	}
+	for _, id := range ids {
+		if n := e.labelCount(`SELECT count(*) FROM documents WHERE id = $1::uuid AND archived_at IS NOT NULL`, id); n != 1 {
+			t.Errorf("Vorlage %s nicht ausgeblendet", id)
+		}
+	}
+	// Freigabe-Historie: nach dem Ändern nie endgültig weg
+	id, err := h.createLabelTemplate(e.ctx, "part", "Historie "+e.sfx, s, nil, "")
+	e.must(err)
+	tpl, err := h.getLabelTemplate(e.ctx, id)
+	e.must(err)
+	_, err = h.saveLabelTemplate(e.ctx, id, tpl.Name, s, tpl.Elements, "", labelVersion(tpl.UpdatedAt))
+	e.must(err)
+	e.must(h.deleteLabelTemplate(e.ctx, id))
+	if n := e.labelCount(`SELECT count(*) FROM documents WHERE id = $1::uuid AND archived_at IS NOT NULL`, id); n != 1 {
+		t.Error("Vorlage mit Freigabe-Historie wurde endgültig gelöscht")
+	}
+	// Druckansicht
+	pid, err := h.createLabelTemplate(e.ctx, "part", "Ansicht "+e.sfx, s, nil, "")
+	e.must(err)
+	pt, err := h.getLabelTemplate(e.ctx, pid)
+	e.must(err)
+	job := labelJob{Used: map[string]*labelTemplate{"part": &pt}}
+	items := []labelItem{{Kind: "part"}, {Kind: "part"}}
+	h.recordLabelPrintView(e.ctx, job, items, 2, "")
+	h.recordLabelPrintView(e.ctx, job, items, 2, "") // Neuladen: kein zweiter Vermerk
+	if n := e.labelCount(`SELECT coalesce(sum(count), 0)::int FROM document_uses WHERE document_id = $1::uuid AND output = 'print'`, pid); n != 4 {
+		t.Errorf("Druckansicht vermerkt %d Etiketten statt 4", n)
+	}
+	e.must(h.deleteLabelTemplate(e.ctx, pid))
+	if n := e.labelCount(`SELECT count(*) FROM documents WHERE id = $1::uuid AND archived_at IS NOT NULL`, pid); n != 1 {
+		t.Error("angesehene Vorlage wurde endgültig gelöscht")
+	}
+}
+
+// Solange alte Vorlagen auf die Übernahme warten, meldet der Designer es.
+func TestLabelsPending(t *testing.T) {
+	e := newATEnv(t)
+	h := &Handler{db: e.pool}
+	t.Cleanup(func() { cleanLabelTemplates(e.pool, e.sfx) })
+	e.setting(settingLabelsMigrated, "1")
+	if h.labelsPending(e.ctx) {
+		t.Fatal("nach der Übernahme darf nichts warten")
+	}
+	e.setting(settingLabelsMigrated, "0")
+	e.exec(`INSERT INTO label_templates (kind, name, size_key, width_mm, height_mm, elements) VALUES ('part', $1, '100x50', 100, 50, '[]'::jsonb)`, "Wartet "+e.sfx)
+	if !h.labelsPending(e.ctx) {
+		t.Error("wartende alte Vorlage wird nicht gemeldet")
+	}
+}
+
 // Jedes Speichern im Designer ist eine neue freigegebene Revision; die alte ist ersetzt und lesbar.
 func TestLabelDocSaveMakesRevision(t *testing.T) {
 	e := newATEnv(t)
@@ -180,26 +249,73 @@ func TestLabelDocFallbackSwitch(t *testing.T) {
 	}
 }
 
-// Migration 410: labels.design wird auf forms.create abgebildet (Rolle und Einzelrecht), zweimal hintereinander.
+// Migration 410: labels.design wird 1:1 zu forms.labels (Rolle und Einzelrecht, Erlaubnis und Verbot, mit
+// Abteilung); forms.create bleibt unverändert. Zweimal hintereinander.
 func TestLabelDocMigrationRights(t *testing.T) {
 	e := newATEnv(t)
 	sql, err := os.ReadFile("../../migrations/410_label_documents.up.sql")
 	e.must(err)
-	user := e.user("lbl410", "viewer", false)
+	dept := e.dept("Mig410")
+	allow := e.user("lbl410a", "viewer", false)  // Erlaubnis überall
+	deny := e.user("lbl410d", "viewer", false)   // Verbot mit Abteilung
+	local := e.user("lbl410l", "viewer", false)  // Erlaubnis in einer Abteilung
+	other := e.user("lbl410o", "viewer", false)  // nur forms.create, kein labels.design
+	mixed := e.user("lbl410m", "viewer", false)  // labels.design erlaubt, forms.create verboten
 	tx, err := e.pool.Begin(e.ctx)
 	e.must(err)
 	defer func() { _ = tx.Rollback(e.ctx) }()
-	_, err = tx.Exec(e.ctx, `INSERT INTO user_permissions (user_id, permission_id, granted)
-		SELECT $1::uuid, id, true FROM permissions WHERE key = 'labels.design'`, user)
+	put := func(user, perm string, granted bool, d string) {
+		_, err := tx.Exec(e.ctx, `INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
+			SELECT $1::uuid, id, $3, NULLIF($4,'')::uuid FROM permissions WHERE key = $2`, user, perm, granted, d)
+		e.must(err)
+	}
+	put(allow, "labels.design", true, "")
+	put(deny, "labels.design", false, dept)
+	put(local, "labels.design", true, dept)
+	put(other, "forms.create", true, "")
+	put(mixed, "labels.design", true, "")
+	put(mixed, "forms.create", false, "")
+	var roleID string
+	e.must(tx.QueryRow(e.ctx, `INSERT INTO roles (key, label, level) VALUES ($1, 'M410', 10) RETURNING id::text`, "m410"+e.sfx).Scan(&roleID))
+	_, err = tx.Exec(e.ctx, `INSERT INTO role_permissions (role_id, permission_id, department_id)
+		SELECT $1::uuid, id, $2::uuid FROM permissions WHERE key = 'labels.design'`, roleID, dept)
 	e.must(err)
 	for i := 0; i < 2; i++ {
 		_, err = tx.Exec(e.ctx, string(sql))
 		e.must(err)
 	}
-	var n int
-	e.must(tx.QueryRow(e.ctx, `SELECT count(*) FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
-		WHERE up.user_id = $1::uuid AND p.key = 'forms.create' AND up.granted`, user).Scan(&n))
-	if n != 1 {
-		t.Errorf("forms.create beim Einzelrecht: %d", n)
+	// Ergebnis je Person: forms.labels als „granted|Abteilung“, sonst „-“.
+	got := func(user, perm string) string {
+		var s string
+		e.must(tx.QueryRow(e.ctx, `SELECT coalesce((SELECT up.granted::text || '|' || coalesce(up.department_id::text, '')
+			FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
+			WHERE up.user_id = $1::uuid AND p.key = $2), '-')`, user, perm).Scan(&s))
+		return s
+	}
+	for _, c := range []struct{ name, user, perm, want string }{
+		{"Erlaubnis überall", allow, "forms.labels", "true|"},
+		{"Verbot mit Abteilung", deny, "forms.labels", "false|" + dept},
+		{"Erlaubnis in Abteilung", local, "forms.labels", "true|" + dept},
+		{"ohne labels.design nichts", other, "forms.labels", "-"},
+		{"forms.create bleibt (erlaubt)", other, "forms.create", "true|"},
+		{"Mischfall: forms.labels erlaubt", mixed, "forms.labels", "true|"},
+		{"Mischfall: forms.create bleibt verboten", mixed, "forms.create", "false|"},
+		{"Erlaubnis legt kein forms.create an", allow, "forms.create", "-"},
+		{"Verbot legt kein forms.create an", deny, "forms.create", "-"},
+	} {
+		if g := got(c.user, c.perm); g != c.want {
+			t.Errorf("%s: %s = %q, erwartet %q", c.name, c.perm, g, c.want)
+		}
+	}
+	var rn int
+	e.must(tx.QueryRow(e.ctx, `SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+		WHERE rp.role_id = $1::uuid AND p.key = 'forms.labels' AND rp.department_id = $2::uuid`, roleID, dept).Scan(&rn))
+	if rn != 1 {
+		t.Errorf("Rolle: forms.labels mit Abteilung %d mal, erwartet 1", rn)
+	}
+	e.must(tx.QueryRow(e.ctx, `SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+		WHERE rp.role_id = $1::uuid AND p.key = 'forms.create'`, roleID).Scan(&rn))
+	if rn != 0 {
+		t.Errorf("Rolle: forms.create darf nicht entstehen (%d)", rn)
 	}
 }

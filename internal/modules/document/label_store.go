@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -110,12 +109,18 @@ func (s Store) LabelDelete(ctx context.Context, tx pgx.Tx, docID string) (archiv
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM document_uses WHERE document_id = $1::uuid`, docID).Scan(&uses); err != nil {
 		return false, err
 	}
-	if uses == 0 {
+	// Eine Vorlage mit Freigabe-Historie (mehr als die erste Revision) wird nie endgültig gelöscht.
+	var revs int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM document_revisions WHERE document_id = $1::uuid`, docID).Scan(&revs); err != nil {
+		return false, err
+	}
+	if uses == 0 && revs <= 1 {
 		_, err = tx.Exec(ctx, `DELETE FROM documents WHERE id = $1::uuid`, docID)
 		return false, err
 	}
-	stamp := time.Now().Format("02.01.2006 15:04")
+	// Der Name wird mit dem zufälligen Ende der Kennung eindeutig (der Anfang einer UUIDv7 ist die Uhrzeit und
+	// bei zwei Ausblendungen kurz nacheinander gleich), damit sie nicht aneinander anstoßen.
 	_, err = tx.Exec(ctx, `UPDATE documents SET archived_at = now(), is_default = false, size_default = false,
-		name = left(name, 80) || ' (ausgeblendet ' || $2 || ')', updated_at = now() WHERE id = $1::uuid`, docID, strings.TrimSpace(stamp))
+		name = left(name, 60) || ' (ausgeblendet ' || right(id::text, 12) || ')', updated_at = now() WHERE id = $1::uuid`, docID)
 	return true, err
 }

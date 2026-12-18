@@ -345,9 +345,9 @@ func (h *Handler) deleteLabelDoc(ctx context.Context, id string) error {
 		return errLabelGone
 	}
 	if _, err := h.docStore().LabelDelete(ctx, tx, id); err != nil {
-		return err
+		return labelDocError(err)
 	}
-	return tx.Commit(ctx)
+	return labelDocError(tx.Commit(ctx))
 }
 
 // recordLabelUse hält fest, dass Etiketten nach einer Vorlage gedruckt wurden (ein Vermerk je Druckauftrag).
@@ -405,6 +405,49 @@ func (h *Handler) EnsureLabelDocuments(ctx context.Context) error {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// recordLabelPrintView: die Druckansicht im Browser (Seite zum Drucken, auch A4-Bögen und Kanban) vermerkt
+// die Verwendung einmal je Person, Vorlage und Revision innerhalb von 10 Minuten (Neuladen zählt nicht neu).
+// Ob danach wirklich gedruckt wird, sieht der Server nicht – darum gilt schon das Öffnen als Verwendung.
+func (h *Handler) recordLabelPrintView(ctx context.Context, job labelJob, items []labelItem, copies int, userID string) {
+	if h.labelsLegacy(ctx) {
+		return
+	}
+	counts := map[string]int{}
+	for _, it := range items {
+		counts[it.labelKind()] += copies
+	}
+	for kind, t := range job.Used {
+		h.recordLabelPrintOne(ctx, t, counts[kind], userID)
+	}
+}
+
+// recordLabelPrintOne: ein Vermerk „print“ (siehe recordLabelPrintView).
+func (h *Handler) recordLabelPrintOne(ctx context.Context, t *labelTemplate, count int, userID string) {
+	if t == nil || t.Rev == 0 || count <= 0 || h.labelsLegacy(ctx) {
+		return
+	}
+	var recent bool
+	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM document_uses WHERE document_id = $1::uuid AND revision = $2
+		AND output = 'print' AND by_user IS NOT DISTINCT FROM NULLIF($3, '')::uuid AND at > now() - interval '10 minutes')`,
+		t.ID, t.Rev, userID).Scan(&recent); err == nil && recent {
+		return
+	}
+	h.recordLabelUse(ctx, t, "print", count, userID)
+}
+
+// labelsPending: true, solange die Übernahme nicht lief und die alte Tabelle noch Vorlagen hält
+// (nur im Dokumentenbetrieb; ein Lesefehler gilt als „nicht wartend“).
+func (h *Handler) labelsPending(ctx context.Context) bool {
+	if h.labelsLegacy(ctx) || h.appSetting(ctx, settingLabelsMigrated, "0") == "1" {
+		return false
+	}
+	var n int
+	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM label_templates`).Scan(&n); err != nil {
+		return false
+	}
+	return n > 0
 }
 
 // recordLabelJobUses: ein Verwendungsvermerk je benutzter Vorlage mit der Zahl der gedruckten Etiketten.

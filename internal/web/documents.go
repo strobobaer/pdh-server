@@ -37,6 +37,7 @@ type docListData struct {
 	BaseData
 	Rows                     []docRow
 	Kinds                    []docKindOpt
+	CreateKinds              []docKindOpt // ohne Etikettenarten: die entstehen nur im Etiketten-Designer
 	Kind, Scope, State, Q    string
 	Msg, Err                 string
 	CanCreate, CanSettings   bool
@@ -69,7 +70,7 @@ type docDetailData struct {
 	Binding, Default                              bool
 	Revs                                          []docRevRow
 	CanNew, CanDelete                             bool
-	HasOpen                                       bool
+	HasOpen, IsLabel                              bool // IsLabel: Vorschau und Bearbeiten nur im Etiketten-Designer
 	Uses                                          int
 	Msg, Err                                      string
 
@@ -172,7 +173,11 @@ func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
 	d.CanCreate = d.CompanyOK || h.hasPerm(r, permFormsCreate)
 	for _, k := range document.Kinds() {
 		if info, ok := document.Info(k); ok {
-			d.Kinds = append(d.Kinds, docKindOpt{Key: string(k), Label: tr(d.Lang, info.Label)})
+			o := docKindOpt{Key: string(k), Label: tr(d.Lang, info.Label)}
+			d.Kinds = append(d.Kinds, o)
+			if !document.IsLabel(k) {
+				d.CreateKinds = append(d.CreateKinds, o)
+			}
 		}
 	}
 	f := document.Filter{Kind: d.Kind, Scope: d.Scope, State: d.State, Limit: 500}
@@ -286,7 +291,8 @@ func (h *Handler) DocumentDetail(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) documentDetail(w http.ResponseWriter, r *http.Request, doc *document.Document, errMsg string) {
 	ctx := r.Context()
 	d := docDetailData{BaseData: h.docBase(r, doc.Number+" "+doc.Name), ID: doc.ID, Number: doc.Number, Name: doc.Name,
-		ScopeLabel: tr(h.requestLang(r), docScopeLabel(doc.Scope)), Dept: doc.DepartmentName, Binding: doc.Binding, Default: doc.IsDefault, Err: errMsg}
+		ScopeLabel: tr(h.requestLang(r), docScopeLabel(doc.Scope)), Dept: doc.DepartmentName, Binding: doc.Binding, Default: doc.IsDefault, Err: errMsg,
+		IsLabel: document.IsLabel(document.Kind(doc.Kind))}
 	if info, ok := document.Info(document.Kind(doc.Kind)); ok {
 		d.KindLabel = tr(d.Lang, info.Label)
 	}
@@ -613,11 +619,11 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 
 // StartDocuments: legt je Protokollart das mitgelieferte Firmendokument an (einmalig, wiederholbar). Nur am aktiven Server.
 func (h *Handler) StartDocuments(ctx context.Context) {
+	// Die Etikettenvorlagen hängen nicht an den Protokolldokumenten: jeder Schritt läuft für sich, ein Fehler
+	// wird protokolliert und hält die anderen nicht auf (der Designer weist auf eine fehlende Übernahme hin).
 	if err := document.EnsureProtocolDocuments(ctx, h.docStore(), time.Now()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("mitgelieferte dokumente anlegen")
-		return
-	}
-	if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
+	} else if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("iso-entwurf anlegen")
 	}
 	if err := h.EnsureLabelDocuments(ctx); err != nil {

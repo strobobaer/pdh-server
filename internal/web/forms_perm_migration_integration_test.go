@@ -93,8 +93,8 @@ func TestFormsAdminHasAllEverywhere(t *testing.T) {
 		JOIN permissions p ON p.id = rp.permission_id AND p.key LIKE 'forms.%' AND rp.department_id IS NULL`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 5 {
-		t.Errorf("admin hat %d von 5 Formulare-Rechten überall", n)
+	if n != 6 { // forms.view/create/print/release/admin und forms.labels (Migration 410)
+		t.Errorf("admin hat %d von 6 Formulare-Rechten überall", n)
 	}
 }
 

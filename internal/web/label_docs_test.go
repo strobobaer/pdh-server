@@ -38,8 +38,16 @@ func countPDFPages(pdf []byte) int {
 }
 
 func TestLabelDocumentEqualsLegacyOutput(t *testing.T) {
-	custom := labelSize{Key: "custom", W: 70.5, H: 40}
-	sizes := append([]labelSize{custom, kanbanLabelSize()}, labelSizes...)
+	// Eigene Größen haben SizeKey "" (wie im Designer gespeichert), nicht „custom“.
+	custom, ok := labelSizeFor("", 70.5, 40)
+	if !ok || custom.Key != "" {
+		t.Fatalf("eigene Größe nicht gebildet: %+v", custom)
+	}
+	tall, ok := labelSizeFor("", 40, 90)
+	if !ok {
+		t.Fatal("hohe eigene Größe nicht gebildet")
+	}
+	sizes := append([]labelSize{custom, tall, kanbanLabelSize()}, labelSizes...)
 	z := zebraSettingsFrom(map[string]string{"dpi": "203", "label_width_mm": "62", "label_height_mm": "29"})
 	dymoT := dymoLabelTypeByKey("11354")
 	checked := 0

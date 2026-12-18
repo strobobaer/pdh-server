@@ -2,7 +2,7 @@ package web
 
 // Zentraler Etiketten-Designer: Liste der Vorlagen (/labels/designer), Bearbeiten
 // (/labels/designer/{id}) und die Aktionen dazu. Ansehen, Anlegen und Ändern verlangt
-// „Formulare erstellen“ (überall), Löschen zusätzlich den Bereichsadministrator der Art – beides überall,
+// „Etiketten gestalten“ (forms.labels, überall), Löschen zusätzlich den Bereichsadministrator der Art – beides überall,
 // weil Vorlagen für das ganze Unternehmen gelten.
 
 import (
@@ -18,9 +18,9 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// permLabelsDesign: Etiketten gestalten braucht „Formulare erstellen“ überall (seit D5; das alte Recht
-// labels.design ist abgelöst, Migration 410 hat es auf forms.create abgebildet).
-const permLabelsDesign = permFormsCreate
+// permLabelsDesign: Etiketten gestalten (seit D5 das eigene Recht forms.labels; Migration 410 hat die Zeilen
+// von labels.design 1:1 übernommen). Es gilt überall, weil Vorlagen für das ganze Unternehmen gelten.
+const permLabelsDesign = "forms.labels"
 
 // labelDeletePerm: Recht zum Löschen je Art (Bereichsadministrator).
 var labelDeletePerm = map[string]string{"part": "inventory.admin", "kanban": "inventory.admin", "asset": "infrastructure.admin", "it": "it.admin"}
@@ -53,6 +53,7 @@ type LabelTemplatesPageData struct {
 	Sizes          []labelSize
 	Kind           string // aufgeklappte Art (?art=)
 	Message, Error string
+	Pending        bool // alte Vorlagen warten noch auf die Übernahme als Dokumente
 }
 
 // LabelTemplatesPage: GET /labels/designer[?art=part|asset|it|kanban]
@@ -69,6 +70,7 @@ func (h *Handler) LabelTemplatesPage(w http.ResponseWriter, r *http.Request) {
 	if labelKindLabel(q.Get("art")) != "" {
 		d.Kind = q.Get("art")
 	}
+	d.Pending = h.labelsPending(r.Context())
 	list, err := h.listLabelTemplates(r.Context(), "")
 	if err != nil {
 		componentLog("etiketten").Error().Err(err).Msg("vorlagen laden")

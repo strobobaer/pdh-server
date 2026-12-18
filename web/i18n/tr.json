@@ -1,4 +1,6 @@
 {
+ "Die bisherigen Etikettenvorlagen sind noch nicht als Dokumente übernommen. Die Liste ist deshalb unvollständig. Die Übernahme läuft beim Start des aktiven Servers; steht diese Meldung weiter, steht der Grund im Server-Protokoll.": "Önceki etiket şablonları henüz belge olarak devralınmadı, bu yüzden liste eksik. Devralma etkin sunucu başladığında çalışır; bu mesaj kalırsa nedeni sunucu günlüğündedir.",
+ "Im Etiketten-Designer": "Etiket tasarımcısında",
  "Das ist kein Name (z. B. „-“, „?“ oder „unbekannt“). Bitte den richtigen Namen eingeben oder das Feld leer lassen.": "Bu bir ad değil (ör. “-”, “?” veya “bilinmiyor”). Lütfen gerçek adı girin veya alanı boş bırakın.",
  "Doppelte Einträge zu einem zusammenführen – alle Verweise gehen mit": "Yinelenen kayıtları tek kayıtta birleştir – tüm bağlantılar taşınır",
  "Nicht zusammengeführt:": "Birleştirilmedi:",

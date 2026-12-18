@@ -14,14 +14,16 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Etikettenvorlagen sind jetzt Dokumente (Arten „Etikett: Lagerplatz“, „Anlage“, „IT“ und „Kanban-Karte“): Sie haben eine Nummer, jedes Speichern im Etiketten-Designer ist eine neue, sofort freigegebene Revision, und beim Drucken auf Zebra, DYMO, Netzwerkdrucker und Kanban-Karten wird vermerkt, welche Revision wie oft gedruckt wurde. Aussehen und Druck bleiben unverändert; Zebra-Text, DYMO-Vorlage und PDF sind gleich wie vorher. Vorhandene Vorlagen werden beim Start einmal übernommen.
-- Unter Formulare › Einstellungen gibt es den Schalter „Etiketten mit den alten Vorlagen drucken (Rückfall)“ für eine Nebenversion.
+- Unter Formulare › Einstellungen gibt es den Schalter „Etiketten mit den alten Vorlagen drucken (Rückfall)“ für eine Nebenversion. Änderungen an Vorlagen gelten immer nur in dem Speicher, in dem sie gemacht wurden: Was im Rückfall gespeichert wird, fehlt nach dem Ausschalten, und umgekehrt.
+- Wartet die Übernahme der alten Vorlagen noch (zum Beispiel nach einem Fehler beim Start), weist der Etiketten-Designer darauf hin.
 
 ### Geändert
-- Etikettenvorlagen gestaltet, wer „Formulare erstellen“ (überall) hat. Das Recht „Etiketten gestalten“ ist abgelöst; wer es hatte, hat jetzt „Formulare erstellen“ (Einzelverbote bleiben Verbote).
-- Eine schon gedruckte Etikettenvorlage wird beim Löschen ausgeblendet statt gelöscht, damit die Verwendungsvermerke erhalten bleiben; ihr Name wird wieder frei.
+- Die Druckansicht im Browser (Etiketten, A4-Bögen, Kanban-Karten) vermerkt die benutzte Vorlage als verwendet; eine Vorlage mit Verwendung oder mit mehreren Revisionen wird beim Löschen nur ausgeblendet. Ihr Name wird wieder frei, auch bei mehrfachem Ausblenden am selben Tag.
+- In der allgemeinen Formularverwaltung gibt es keine Etikettenarten beim Anlegen und keine PDF-Vorschau für Etiketten mehr; die Vorschau zeigt der Etiketten-Designer.
 
 ### Sicherheit
-- Etikettenvorlagen lassen sich in der allgemeinen Formularverwaltung nicht ändern, freigeben oder ableiten; das geht nur im Etiketten-Designer mit seinen Rechten.
+- Neues Recht „Etiketten gestalten“ (`forms.labels`, Kategorie Formulare) löst das alte Recht gleichen Namens (`labels.design`) ab. Die Migration überträgt jede Rolle und jedes Einzelrecht 1:1 – Erlaubnis wie Verbot, mit derselben Abteilungsebene; „Formulare erstellen“ ändert sich dadurch weder für Rollen noch für Personen. Gestaltet wird weiter nur mit dem Recht überall, gelöscht nur vom Bereichsadministrator der Art. Folge: Wer Etiketten gestalten durfte, darf weiter genau das und nicht mehr; wer ein Einzelverbot hatte, behält es. Das alte Recht bleibt als Zeile stehen, wird aber nirgends mehr geprüft oder angezeigt.
+- Etikettenvorlagen lassen sich in der allgemeinen Formularverwaltung nicht ändern, freigeben oder ableiten; das geht nur im Etiketten-Designer mit seinem Recht.
 
 ## [0.82.266] – 2026-12-18
 

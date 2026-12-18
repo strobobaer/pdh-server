@@ -4,7 +4,8 @@
 --  1) Spalten für Größe, Vorgabe je Größe und „ausgeblendet“ am Dokument,
 --  2) die Ausnahme von der Löschsperre für Etikettenvorlagen (ein Etikett wird weiter gelöscht, solange es nie
 --     gedruckt wurde; gedruckte werden ausgeblendet, weil Verwendungsvermerke bleiben),
---  3) die Abbildung des Rechts labels.design auf forms.create (Rolle und Einzelrecht, gleiche Abteilungsebene).
+--  3) das neue Recht forms.labels (Etiketten gestalten), 1:1 aus labels.design übernommen (Rollen und
+--     Einzelrechte, Erlaubnis wie Verbot, Abteilungsebene aus der Quelle); forms.create bleibt unberührt.
 -- Wiederholbar (IF NOT EXISTS, CREATE OR REPLACE, ON CONFLICT).
 
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS size_key     text    NOT NULL DEFAULT '';
@@ -79,25 +80,22 @@ BEGIN
     RETURN NEW;
 END $$;
 
--- Recht: wer Etiketten gestalten durfte (labels.design), bekommt forms.create. Rolle: ein schon vorhandenes,
--- engeres forms.create (aus den Protokollrechten) wird auf „überall“ geweitet, weil labels.design immer überall galt.
+-- Recht forms.labels (Etiketten gestalten). Jede Rolle und jedes Einzelrecht mit labels.design bekommt es 1:1:
+-- gleiche Erlaubnis, gleiches Verbot, gleiche Abteilungsebene. Vorhandene Zeilen (auch forms.create) bleiben unberührt.
+INSERT INTO permissions (key, label, category)
+VALUES ('forms.labels', 'Etiketten gestalten', 'Formulare')
+ON CONFLICT (key) DO NOTHING;
+
 INSERT INTO role_permissions (role_id, permission_id, department_id)
 SELECT rp.role_id, pn.id, rp.department_id
   FROM role_permissions rp
   JOIN permissions po ON po.id = rp.permission_id AND po.key = 'labels.design'
-  JOIN permissions pn ON pn.key = 'forms.create'
-  JOIN roles r ON r.id = rp.role_id AND r.key <> 'bildschirmschoner'
-ON CONFLICT (role_id, permission_id) DO UPDATE
-   SET department_id = NULL
- WHERE role_permissions.department_id IS NOT NULL AND EXCLUDED.department_id IS NULL;
+  JOIN permissions pn ON pn.key = 'forms.labels'
+ON CONFLICT DO NOTHING;
 
--- Einzelrechte: Erlaubnis und Verbot mit derselben Abteilungsebene. Ein Verbot bleibt ein Verbot (es ersetzt
--- eine vorhandene Erlaubnis); eine Erlaubnis ersetzt nie eine vorhandene Entscheidung.
 INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
 SELECT up.user_id, pn.id, up.granted, up.department_id
   FROM user_permissions up
   JOIN permissions po ON po.id = up.permission_id AND po.key = 'labels.design'
-  JOIN permissions pn ON pn.key = 'forms.create'
-ON CONFLICT (user_id, permission_id) DO UPDATE
-   SET granted = false, department_id = NULL
- WHERE NOT EXCLUDED.granted AND user_permissions.granted;
+  JOIN permissions pn ON pn.key = 'forms.labels'
+ON CONFLICT DO NOTHING;
