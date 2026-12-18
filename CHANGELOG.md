@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.275] – 2026-12-19
+
+### Geändert
+
+- Das Recht „Folien des Infobildschirms gestalten“ gilt nur noch in allen Abteilungen; wer es bisher nur für eine Abteilung hatte, hat es jetzt überall, ein Verbot bleibt ein Verbot.
+
+### Sicherheit
+
+- Eine Folie samt ihren Freigaben löschst du endgültig nur mit dem Recht „Folien des Infobildschirms gestalten“, der Formular-Administrator allein darf das nicht.
+
 ## [0.82.274] – 2026-12-18
 
 ### Sicherheit
