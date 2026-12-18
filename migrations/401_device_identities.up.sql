@@ -73,6 +73,56 @@ CREATE TABLE IF NOT EXISTS device_identity_events (
 );
 CREATE INDEX IF NOT EXISTS idx_device_identity_events ON device_identity_events (identity_id, at DESC);
 
+-- Alle je ausgestellten Seriennummern einer Identität (die Sperrliste muss auch frühere Zertifikate kennen: beim
+-- Erneuern/Weiterführen wechselt die Seriennummer, die alte bleibt bis zum Ablauf gültig, solange nichts gesperrt ist).
+CREATE TABLE IF NOT EXISTS device_identity_serials (
+    serial      TEXT PRIMARY KEY,
+    identity_id UUID NOT NULL REFERENCES device_identities(id) ON DELETE CASCADE,
+    not_after   TIMESTAMPTZ NOT NULL,
+    revoked_at  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_device_identity_serials_rev ON device_identity_serials (not_after) WHERE revoked_at IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION pdh_device_identity_serials() RETURNS trigger AS $$
+BEGIN
+    IF NEW.serial <> '' THEN
+        INSERT INTO device_identity_serials (serial, identity_id, not_after) VALUES (NEW.serial, NEW.id, NEW.expires_at)
+        ON CONFLICT (serial) DO UPDATE SET not_after = GREATEST(device_identity_serials.not_after, EXCLUDED.not_after);
+    END IF;
+    IF NEW.revoked_at IS NOT NULL THEN
+        UPDATE device_identity_serials SET revoked_at = NEW.revoked_at WHERE identity_id = NEW.id AND revoked_at IS NULL;
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS pdh_device_identity_serials ON device_identities;
+CREATE TRIGGER pdh_device_identity_serials AFTER INSERT OR UPDATE OF serial, expires_at, revoked_at ON device_identities
+    FOR EACH ROW EXECUTE FUNCTION pdh_device_identity_serials();
+INSERT INTO device_identity_serials (serial, identity_id, not_after, revoked_at)
+SELECT serial, id, expires_at, revoked_at FROM device_identities WHERE serial <> ''
+ON CONFLICT (serial) DO NOTHING;
+
+-- Schlüssel der Pipinet-CA: eigene Tabelle (wie code_sign_keys, Migration 356) – die Spalte private_key_enc ist für
+-- die Grafana-Rolle gesperrt; app_settings liest Grafana ganz.
+CREATE TABLE IF NOT EXISTS pipinet_ca_keys (
+    id              SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    cert_pem        TEXT NOT NULL,
+    private_key_enc TEXT NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO pipinet_ca_keys (id, cert_pem, private_key_enc)
+SELECT 1, c.value, k.value FROM app_settings c JOIN app_settings k ON k.key = 'pipinet.ca_key'
+ WHERE c.key = 'pipinet.ca_cert' AND c.value <> '' AND k.value <> ''
+ON CONFLICT (id) DO NOTHING;
+DELETE FROM app_settings WHERE key IN ('pipinet.ca_cert', 'pipinet.ca_key');
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pdh_grafana') THEN
+        REVOKE ALL ON pipinet_ca_keys FROM pdh_grafana;
+        GRANT SELECT (id, cert_pem, created_at) ON pipinet_ca_keys TO pdh_grafana;
+    END IF;
+END $$;
+
 -- Recht „Geräteidentitäten verwalten“ (nur überall): wer bisher Netze verwalten durfte (system.network_admin),
 -- und Administratoren. Niemand wird durch das Update ausgesperrt.
 DO $$

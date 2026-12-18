@@ -105,6 +105,7 @@ func (h *Handler) failKey(r *http.Request) string {
 var (
 	deviceFailPerID     = newFailLimiter(10, 5*time.Minute)
 	deviceFailPerSender = newFailLimiter(60, 5*time.Minute)
+	deviceFailPerNet    = newFailLimiter(300, 5*time.Minute) // öffentliche IPv6: das ganze /64 des Absenders
 )
 
 func (h *Handler) deviceFailIDKey(r *http.Request) string {
@@ -118,11 +119,31 @@ func (h *Handler) deviceFailIDKey(r *http.Request) string {
 // deviceFail schreibt eine abgewiesene Geräteanfrage im JSON-Format der Schoner-Wege (error, kind) und zählt
 // Fehlversuche je Gerätekennung und Absender.
 func (h *Handler) deviceFail(w http.ResponseWriter, r *http.Request, f *devicesig.Failure) {
+	now := time.Now()
+	keys := senderKeys(h.requestOrigin(r))
+	// Schon gebremste Absender bekommen für ungültige Anfragen nur noch 429 (billig, ohne weitere Auskunft). Gültig
+	// signierte Anfragen kommen nie hierher und werden nie gebremst.
+	blocked := deviceFailPerID.blocked(h.deviceFailIDKey(r), now)
+	for i, k := range keys {
+		if i == 0 && deviceFailPerSender.blocked(k, now) || i > 0 && deviceFailPerNet.blocked(k, now) {
+			blocked = true
+		}
+	}
+	if blocked {
+		saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
+		return
+	}
+	// „zeit“ (falsche Uhr eines echten Geräts) und die Ablehnungen nach gültiger Signatur zählen nicht als Fehlversuch
 	switch f.Kind {
-	case "unbekannt", "wiederholt", "zeit":
-		now := time.Now()
+	case "unbekannt", "wiederholt":
 		deviceFailPerID.fail(h.deviceFailIDKey(r), now)
-		deviceFailPerSender.fail(h.failKey(r), now)
+		for i, k := range keys {
+			if i == 0 {
+				deviceFailPerSender.fail(k, now)
+			} else {
+				deviceFailPerNet.fail(k, now)
+			}
+		}
 		authLog(r, false, "geraet-signatur", "", "", "", f.Kind)
 	}
 	saverPCFail(w, f.Status, f.Kind, f.Msg)
@@ -132,11 +153,8 @@ func (h *Handler) deviceFail(w http.ResponseWriter, r *http.Request, f *devicesi
 func (h *Handler) deviceGuard(arts ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			now := time.Now()
-			if deviceFailPerSender.blocked(h.failKey(r), now) || deviceFailPerID.blocked(h.deviceFailIDKey(r), now) {
-				saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
-				return
-			}
+			// erst die Signatur: eine gültig signierte Anfrage wird nie gebremst (auch wenn derselbe Absender oder
+			// dasselbe Netz viele ungültige geschickt hat) – die Bremse trifft nur ungültige Anfragen
 			ident, f := h.deviceVerifier().Verify(r, arts...)
 			if f != nil {
 				h.deviceFail(w, r, f)
@@ -264,8 +282,9 @@ func (h *Handler) issueIdentityTx(ctx context.Context, tx pgx.Tx, ca *pkiCA, in 
 			}
 			if _, err := tx.Exec(ctx, `UPDATE device_identities SET pub_cur = $2, fp_cur = $3, pub_prev = NULL, fp_prev = NULL, prev_valid_until = NULL, cur_used_at = NULL,
 					cert_pem = $4, serial = $5, issued_at = $6, expires_at = $7, renewed_at = NULL, expiry_warned_at = NULL, revoked_at = NULL,
-					revoked_reason = NULL, revoked_by = NULL, ref_id = $8::uuid, label = $9 WHERE id = $1::uuid`,
-				in.ReuseID, []byte(in.Pub), fp, string(certPEM), serial, now, notAfter, nullStr(in.RefID), in.Label); err != nil {
+					revoked_reason = NULL, revoked_by = NULL, ref_id = $8::uuid, label = $9,
+					department_id = COALESCE($10::uuid, department_id) WHERE id = $1::uuid`,
+				in.ReuseID, []byte(in.Pub), fp, string(certPEM), serial, now, notAfter, nullStr(in.RefID), in.Label, nullStr(in.DeptID)); err != nil {
 				return identityOut{}, err
 			}
 			if err := identityEvent(ctx, tx, in.ReuseID, "wiederverwendet", in.By, "neu gekoppelt, gleicher Name"); err != nil {
@@ -361,6 +380,7 @@ func (h *Handler) revokeIdentity(ctx context.Context, id, reason, by string) (ok
 	if err := tx.Commit(ctx); err != nil {
 		return false, err
 	}
+	pipinetCRLDrop()
 	if art == "schoner-pc" && ref != nil {
 		saverPCDevices.forget(*ref)
 	}
@@ -370,11 +390,13 @@ func (h *Handler) revokeIdentity(ctx context.Context, id, reason, by string) (ok
 // revokeIdentitiesByRef sperrt die Identität(en) zu einer Zeile der Geräteart (z. B. PC entfernt oder
 // gesperrt). Fehler werden protokolliert, nie nach oben gereicht: die Zeile der Art entscheidet allein über den Zugang.
 func revokeIdentitiesByRef(ctx context.Context, q identityExecer, ref, reason string) {
-	if _, err := q.Exec(ctx, `WITH r AS (UPDATE device_identities SET revoked_at = NOW(), revoked_reason = $2
-			WHERE ref_id = $1::uuid AND revoked_at IS NULL RETURNING id)
+	// Von Hand („hand“) gilt auch über eine schon automatisch gesperrte Identität (wie revokeIdentity).
+	if _, err := q.Exec(ctx, `WITH r AS (UPDATE device_identities SET revoked_at = COALESCE(revoked_at, NOW()), revoked_reason = $2
+			WHERE ref_id = $1::uuid AND (revoked_at IS NULL OR ($2 = 'hand' AND revoked_reason IS DISTINCT FROM 'hand')) RETURNING id)
 		INSERT INTO device_identity_events (identity_id, event, note) SELECT id, 'gesperrt', $2 FROM r`, ref, reason); err != nil {
 		componentLog("pipinet").Warn().Err(err).Msg("identität zur gerätezeile nicht gesperrt")
 	}
+	pipinetCRLDrop()
 }
 
 // ── Erneuern ───────────────────────────────────────────────────
@@ -519,7 +541,6 @@ func (h *Handler) deviceIdentityNightly(ctx context.Context) {
 			x.at.Local().Format("02.01.2006")+" ab – danach kommt das Gerät nicht mehr ans PDH. Bitte das Gerät prüfen (eingeschaltet, im Netz).")
 	}
 }
-
 
 // saverPassZone: Zone für die Folienauswahl eines Ausweises. Der Ausweis eines PCs mit gültiger Geräteidentität gilt
 // unabhängig vom Netzort als „innen“ (die Identität ist der Beweis); sonst entscheidet die Herkunft der Anfrage.

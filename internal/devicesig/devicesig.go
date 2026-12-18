@@ -167,10 +167,16 @@ type Verifier struct {
 	Lookup Lookup
 	Nonces *NonceStore
 	Now    func() time.Time
+	// Started: Beginn dieses Nonce-Speichers. Der Speicher liegt im RAM und ist nach einem Neustart leer – eine vor
+	// dem Start signierte Anfrage könnte also eine schon benutzte Nonce wiederholen. Solche Anfragen werden
+	// abgewiesen (Art „neustart“, zählt nicht als Fehlversuch); das Gerät signiert mit neuem Zeitstempel erneut.
+	Started time.Time
 }
 
 // NewVerifier legt einen Prüfer mit eigenem Nonce-Speicher an (je Server einer).
-func NewVerifier(l Lookup) *Verifier { return &Verifier{Lookup: l, Nonces: NewNonceStore()} }
+func NewVerifier(l Lookup) *Verifier {
+	return &Verifier{Lookup: l, Nonces: NewNonceStore(), Started: time.Now().Truncate(time.Second)}
+}
 
 func (v *Verifier) now() time.Time {
 	if v.Now != nil {
@@ -200,6 +206,9 @@ func (v *Verifier) Verify(r *http.Request, arts ...string) (*Identity, *Failure)
 	now := v.now()
 	if d := now.Sub(time.Unix(ts, 0)); d > MaxSkew || d < -MaxSkew {
 		return bad("zeit", "Die Uhr des Geräts weicht zu stark von der des Servers ab.")
+	}
+	if !v.Started.IsZero() && time.Unix(ts, 0).Before(v.Started) {
+		return bad("neustart", "Der Server wurde gerade neu gestartet – bitte die Anfrage erneut senden.")
 	}
 	if r.ContentLength > MaxBody {
 		return nil, &Failure{Status: http.StatusRequestEntityTooLarge, Kind: "zu-gross", Msg: "Anfrage zu groß."}

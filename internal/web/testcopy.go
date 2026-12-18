@@ -52,6 +52,7 @@ var testCopyStatements = []string{
 	// Bildschirmschoner für Windows: Code-Signatur (Schlüssel und Zertifikat) und signierte Dateien entfernen – eine
 	// Testkopie darf nichts signieren, dem die Firmen-PCs vertrauen; Codes weg, gekoppelte PCs gesperrt.
 	`DELETE FROM code_sign_keys`,
+	`DELETE FROM pipinet_ca_keys`,
 	`DELETE FROM screensaver_pc_programs`,
 	`DELETE FROM screensaver_pc_downloads`,
 	`DELETE FROM screensaver_pc_codes`,

@@ -78,6 +78,7 @@ func TestStatusErrorsPipinet(t *testing.T) {
 	}{
 		{401, "zeit", errClock},
 		{401, "wiederholt", errOffline},
+		{401, "neustart", errOffline},
 		{401, "unbekannt", errRevoked},
 		{401, "gesperrt", errRevoked},
 		{409, "zu-frueh", errOffline},

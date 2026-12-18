@@ -303,14 +303,27 @@ func TestIDRenewRace(t *testing.T) {
 	}
 	ok := 0
 	for i := 0; i < 6; i++ {
-		if <-codes == http.StatusOK {
+		switch c := <-codes; c {
+		case http.StatusOK:
 			ok++
+		case http.StatusConflict:
+		default:
+			t.Errorf("unerwartete Antwort %d", c)
 		}
 	}
-	// alle sechs kamen mit dem Schlüssel, der zu Beginn der aktuelle war; nach der ersten Erneuerung ist er der
-	// vorherige – weitere sind nur erlaubt, solange sie den Stand „aktuell“ noch trafen: höchstens eine ist durch
-	if ok != 1 {
-		t.Fatalf("%d Erneuerungen durchgekommen, erwartet genau 1", ok)
+	// Alle sechs kamen mit dem Schlüssel, der zu Beginn der aktuelle war. Wie viele durchkommen, hängt vom Zeitpunkt ab
+	// (nach der ersten Erneuerung gilt er als „vorheriger“, und solange der neue noch nie benutzt wurde, darf er
+	// wiederholen) – verlangt ist: mindestens eine, der Rest 409, und ein einheitlicher Endzustand.
+	if ok < 1 {
+		t.Fatalf("keine Erneuerung durchgekommen")
+	}
+	var cur, prev *string
+	var renewed bool
+	if err := e.pool.QueryRow(e.ctx, `SELECT fp_cur, fp_prev, renewed_at IS NOT NULL FROM device_identities WHERE id = $1::uuid`, pr.IdentityID).Scan(&cur, &prev, &renewed); err != nil {
+		t.Fatal(err)
+	}
+	if cur == nil || prev == nil || !renewed || *cur == *prev || *prev != devicesig.Fingerprint(pub) {
+		t.Fatalf("Endzustand uneinheitlich: cur=%v prev=%v renewed=%v", cur, prev, renewed)
 	}
 }
 

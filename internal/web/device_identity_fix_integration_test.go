@@ -4,11 +4,14 @@ package web
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -177,6 +180,109 @@ func TestIDDeviceFailPerID(t *testing.T) {
 	h.deviceGuard("schoner-pc")(http.HandlerFunc(h.SaverIDLogin)).ServeHTTP(w, r)
 	if w.Code != http.StatusOK {
 		t.Fatalf("echtes Gerät nach erfundenen Kennungen: %d %s", w.Code, w.Body)
+	}
+}
+
+// Gültig signierte Anfragen werden nie gebremst: auch nicht, wenn derselbe Absender zuvor mehr als die erlaubten 60
+// ungültigen Anfragen (mit je anderer erfundener Kennung) geschickt hat. Ungültige bekommen dann 429, die Uhrabweichung
+// einer echten Anfrage zählt nicht als Fehlversuch.
+func TestIDValidNeverThrottled(t *testing.T) {
+	e, h, _, code := idEnv(t, "IDValid", 10)
+	pub, priv := idKey(t)
+	_, pr := idPairReq(t, h, code, "PC-V-"+e.sfx, pub, priv, "10.20.31.62:5000", nil)
+	_, fake := idKey(t)
+	send := func(key ed25519.PrivateKey, id string, at time.Time) int {
+		body := `{}`
+		r := idProxied("POST", schoner.PathIDLogin, []byte(body), "10.20.31.63")
+		devicesig.Sign(r, key, id, []byte(body), at)
+		w := httptest.NewRecorder()
+		h.deviceGuard("schoner-pc")(http.HandlerFunc(h.SaverIDLogin)).ServeHTTP(w, r)
+		return w.Code
+	}
+	for i := 0; i < 65; i++ {
+		id := fmt.Sprintf("01890000-0000-7000-8000-%012x", 0xa000+i)
+		want := http.StatusUnauthorized
+		if i >= 60 {
+			want = http.StatusTooManyRequests
+		}
+		if got := send(fake, id, time.Now()); got != want {
+			t.Fatalf("ungültige Anfrage %d: %d, erwartet %d", i, got, want)
+		}
+	}
+	if got := send(priv, pr.IdentityID, time.Now()); got != http.StatusOK {
+		t.Fatalf("gültig signierte Anfrage nach 60 ungültigen desselben Absenders: %d", got)
+	}
+	// eine Anfrage mit falscher Uhr zählt nicht (und wird, da ungültig, vom schon gebremsten Absender abgewiesen)
+	if got := send(priv, pr.IdentityID, time.Now().Add(-10*time.Minute)); got != http.StatusTooManyRequests {
+		t.Fatalf("ungültige Anfrage eines gebremsten Absenders: %d", got)
+	}
+	if got := send(priv, pr.IdentityID, time.Now()); got != http.StatusOK {
+		t.Fatalf("gültig signiert danach: %d", got)
+	}
+}
+
+// Die Sperrliste nennt alle Seriennummern einer gesperrten Identität – auch die des früheren Zertifikats.
+func TestIDCRLAllSerials(t *testing.T) {
+	e, h, _, code := idEnv(t, "IDCRLSer", 10)
+	pub, priv := idKey(t)
+	_, pr := idPairReq(t, h, code, "PC-S-"+e.sfx, pub, priv, "10.20.31.64:5000", nil)
+	old := idParseCert(t, pr.CertPEM)
+	e.exec(`UPDATE device_identities SET expires_at = NOW() + interval '10 days' WHERE id = $1::uuid`, pr.IdentityID)
+	p2, k2 := idKey(t)
+	b, _ := json.Marshal(identityRenewRequest{PublicKey: devicesig.EncodePublicKey(p2), Proof: devicesig.ProofOfPossession(k2, "renew", pr.IdentityID)})
+	rw := signedPost(t, h, pathIdentityRenew, string(b), idOutside, priv, pr.IdentityID, time.Now(), "", h.IdentityRenew)
+	if rw.Code != http.StatusOK {
+		t.Fatalf("erneuern: %d %s", rw.Code, rw.Body)
+	}
+	var rr IdentityRenewResponse
+	if err := json.Unmarshal(rw.Body.Bytes(), &rr); err != nil {
+		t.Fatal(err)
+	}
+	renewed := idParseCert(t, rr.CertPEM)
+	if renewed.SerialNumber.Cmp(old.SerialNumber) == 0 {
+		t.Fatal("gleiche Seriennummer nach dem Erneuern")
+	}
+	if ok, err := h.revokeIdentity(e.ctx, pr.IdentityID, "hand", ""); err != nil || !ok {
+		t.Fatalf("sperren: %v %v", ok, err)
+	}
+	rec := httptest.NewRecorder()
+	h.PipinetCRLWeb(rec, httptest.NewRequest("GET", "/pipinet/crl.pem", nil))
+	blk, _ := pem.Decode(rec.Body.Bytes())
+	if rec.Code != http.StatusOK || blk == nil {
+		t.Fatalf("Sperrliste: %d", rec.Code)
+	}
+	crl, err := x509.ParseRevocationList(blk.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, ent := range crl.RevokedCertificateEntries {
+		seen[ent.SerialNumber.String()] = true
+	}
+	if !seen[old.SerialNumber.String()] || !seen[renewed.SerialNumber.String()] {
+		t.Fatalf("Sperrliste nennt nicht beide Seriennummern (früher %v, jetzt %v)", seen[old.SerialNumber.String()], seen[renewed.SerialNumber.String()])
+	}
+}
+
+// Der Schlüssel der Pipinet-CA liegt in eigener Tabelle, nicht in app_settings; der Grafana-Rolle ist die Schlüsselspalte gesperrt.
+func TestIDCAKeyTable(t *testing.T) {
+	e, h, _, code := idEnv(t, "IDCAKey", 10)
+	pub, priv := idKey(t)
+	idPairReq(t, h, code, "PC-K-"+e.sfx, pub, priv, "10.20.31.65:5000", nil)
+	if n := idCount(e, `SELECT count(*) FROM pipinet_ca_keys WHERE id = 1 AND private_key_enc <> '' AND cert_pem <> ''`); n != 1 {
+		t.Fatal("CA-Schlüssel nicht in pipinet_ca_keys")
+	}
+	if n := idCount(e, `SELECT count(*) FROM app_settings WHERE key LIKE 'pipinet.ca_%'`); n != 0 {
+		t.Fatal("CA-Schlüssel steht noch in app_settings")
+	}
+	b, err := os.ReadFile("../../migrations/401_device_identities.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"REVOKE ALL ON pipinet_ca_keys FROM pdh_grafana", "GRANT SELECT (id, cert_pem, created_at) ON pipinet_ca_keys TO pdh_grafana"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("Migration 401 fehlt: %s", want)
+		}
 	}
 }
 

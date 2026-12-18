@@ -52,3 +52,18 @@ Name „Pipinet“, Namen `<art>-<name>.pipinet`). Branch `feature/geraeteidenti
 - Klein 10 Migration: nur Inhaber von `system.network_admin` ohne Abteilungsgrenze, Einzelverbote werden übernommen (`TestIDMigrationShape` prüft die Form, nicht die Altdaten).
 - Klein 12 Handbuch: Hinweis zu Link-Scannern beim Download-Code.
 - Klein 7, 8, 9, 13 bleiben zurückgestellt (Grenzen im Handbuch-Kapitel „Pipinet“ genannt: Nonce je Server, Proxy-Umschreibung, Link-Scanner, Sperre von Hand).
+
+## Nachprüfung (Opus) – Korrekturen
+
+- W-neu: `deviceGuard` prüft zuerst die Signatur; Bremse (je Kennung, je Absender, je /64 bei öffentlichem IPv6) trifft nur ungültige Anfragen; "zeit" und "neustart" zählen nicht. Test `TestIDValidNeverThrottled`.
+- Klein 1: Sperre "hand" gilt auch über eine automatisch gesperrte Identität (`revokeIdentitiesByRef`).
+- Klein 2: Bremse je /64, amortisiertes Aufräumen (nicht unter Sperre aller Einträge bei jedem Fehlversuch).
+- Klein 3: Neu-Koppeln zieht die Abteilung nach.
+- Klein 4: Tabelle `device_identity_serials` (Migration 401) mit Auslöser; Sperrliste nennt alle Seriennummern einer gesperrten Identität. Test `TestIDCRLAllSerials`.
+- Klein 5: CA-Schlüssel in `pipinet_ca_keys` (für pdh_grafana gesperrt, Testkopie löscht ihn); `/pipinet/ca.crt` und `crl.pem` legen nie eine CA an (404); Sperrliste 60 s zwischengespeichert, beim Sperren verworfen. Test `TestIDCAKeyTable`.
+- Klein 6: Erneuern am Spiegel bleibt verweigert (503 "spiegel"); `cur_used_at` wird am Spiegel nicht geschrieben – deshalb ist der "vorherige" Weg nur am aktiven Server nutzbar. Restrisiko (neuer Schlüssel nur am Spiegel benutzt, dann Erneuern mit altem Schlüssel am aktiven Server, höchstens 7 Tage) bewusst hingenommen, im Handbuch genannt.
+- Klein 7: `Verifier.Started`: vor dem Prozessstart signierte Anfragen werden mit Art "neustart" abgewiesen (zählt nicht als Fehlversuch; Programm 1.1.1 behandelt sie als vorübergehend). Test `TestRestartRejectsOlderSignatures`.
+- Klein 8: `TestIDRenewRace` verlangt mindestens eine Erneuerung, Rest 409 und einen einheitlichen Endzustand.
+- Klein 9: gofmt auf den von mir geänderten LF-Dateien sauber; CRLF-Altdateien (nav.go, handler.go, client.go …) bewusst nicht umformatiert.
+- Klein 10: Menüpunkt nur mit Recht überall (`BaseData.devicesAdmin`).
+- Klein 11: Handbuchhinweise (Neustart, Spiegel, Sperrliste, Menü).

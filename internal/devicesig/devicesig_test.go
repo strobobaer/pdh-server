@@ -37,7 +37,20 @@ func newFixture(t *testing.T) *fixture {
 		return &c, nil
 	})
 	f.v.Now = func() time.Time { return f.now }
+	f.v.Started = now.Add(-time.Hour)
 	return f
+}
+
+// Nach einem Neustart ist der Nonce-Speicher leer: eine davor signierte Anfrage wird abgewiesen, eine danach signierte gilt.
+func TestRestartRejectsOlderSignatures(t *testing.T) {
+	f := newFixture(t)
+	f.v.Started = f.now.Add(-time.Minute)
+	if _, fail := f.v.Verify(f.req(t, "GET", "/x", "", f.now.Add(-2*time.Minute))); kind(fail) != "neustart" {
+		t.Fatalf("vor dem Start signiert: erwartet neustart, bekam %q", kind(fail))
+	}
+	if _, fail := f.v.Verify(f.req(t, "GET", "/x", "", f.now.Add(-30*time.Second))); fail != nil {
+		t.Fatalf("nach dem Start signiert muss gehen: %v", fail)
+	}
 }
 
 func (f *fixture) req(t *testing.T, method, uri, body string, at time.Time) *http.Request {

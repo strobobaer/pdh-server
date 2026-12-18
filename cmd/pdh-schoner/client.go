@@ -212,7 +212,7 @@ func statusError(op string, status int, kind string) error {
 		return errLocked
 	case kind == "zeit": // Anfrage-Signatur: Uhr weicht ab – kein Grund zum Neukoppeln
 		return errClock
-	case kind == "wiederholt" || kind == "zu-frueh" || kind == "stand": // vorübergehend, später erneut
+	case kind == "wiederholt" || kind == "zu-frueh" || kind == "stand" || kind == "neustart": // vorübergehend, später erneut
 		return errOffline
 	case status == http.StatusNotFound || status == http.StatusMethodNotAllowed:
 		return errNotFound
