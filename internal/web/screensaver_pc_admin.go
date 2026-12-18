@@ -72,6 +72,7 @@ type SaverWindowsData struct {
 	CommandFirst, CommandUnsigned               bool
 	TrustUser, TrustMachine                     string
 	BaseURL                                     string
+	Addrs                                       []saverWinAddr // wählbare Verbindungen für den Befehl
 	ToolInstall                                 string
 }
 
@@ -124,13 +125,62 @@ func (h *Handler) saverWinPCs(ctx context.Context, profiles []saverProfile) ([]s
 
 // saverWinBase: Grundadresse für die Befehle (eingestellte öffentliche Adresse, sonst Cloudflare-Name); "" = keine.
 func (h *Handler) saverWinBase(r *http.Request) string {
+	return h.saverWinBaseFor(r, "")
+}
+
+// saverWinAddr: eine Verbindung, über die der PC das PDH erreicht (Auswahl im Formular).
+type saverWinAddr struct {
+	Key, Label, Base string
+}
+
+// saverWinAddrs: die wählbaren Wege – intern (eingestellte öffentliche Adresse), Tailnet (Name aus den
+// Core-Einstellungen) und Cloudflare. Nie aus dem Host-Kopf der Anfrage.
+func (h *Handler) saverWinAddrs(r *http.Request) []saverWinAddr {
+	var out []saverWinAddr
+	add := func(key, label, base string) {
+		if base = strings.TrimRight(strings.TrimSpace(base), "/"); base != "" {
+			out = append(out, saverWinAddr{Key: key, Label: label, Base: base})
+		}
+	}
 	cf := ""
 	if h.db != nil {
 		cf = h.cloudflareSettings(r.Context()).Host
 	}
 	addrs, _ := directLinkAddrs(h.mailConfig().PublicURL, cf, r)
-	base, _ := directLinkPick(addrs, "")
-	return base
+	for _, a := range addrs {
+		switch a.Key {
+		case "public":
+			add("intern", "Intern (Firmennetz, eingestellte Adresse)", a.Base)
+		case "cloudflare":
+			add("cloudflare", "Cloudflare (von außen)", a.Base)
+		}
+	}
+	if h.db != nil {
+		add("tailnet", "Tailnet (Tailscale)", h.terminalTailnetURL(r.Context()))
+	}
+	return out
+}
+
+// saverWinBaseFor: Grundadresse für den gewählten Weg; leer oder unbekannt = wie bisher (öffentliche Adresse,
+// sonst Cloudflare-Name).
+func (h *Handler) saverWinBaseFor(r *http.Request, want string) string {
+	addrs := h.saverWinAddrs(r)
+	if want != "" { // gewählter Weg fehlt: nie still auf einen anderen ausweichen
+		for _, a := range addrs {
+			if a.Key == want {
+				return a.Base
+			}
+		}
+		return ""
+	}
+	for _, key := range []string{"intern", "cloudflare"} {
+		for _, a := range addrs {
+			if a.Key == key {
+				return a.Base
+			}
+		}
+	}
+	return ""
 }
 
 // saverWinSecure: die Seite kam verschlüsselt an – https am PDH selbst oder an einem Proxy auf diesem Rechner (nginx,
@@ -157,6 +207,7 @@ func (h *Handler) fillSaverWindows(r *http.Request, d *SaverWindowsData) {
 	d.CanSign = h.hasPermEverywhere(r, permSaverWindows)
 	d.CanCert = h.corePKI(r)
 	d.BaseURL = h.saverWinBase(r)
+	d.Addrs = h.saverWinAddrs(r)
 	d.Secure = saverWinSecure(r)
 	d.BaseOK = pcCommandURLOK(d.BaseURL)
 	d.ToolInstall = "sudo apt-get install -y osslsigncode"
@@ -475,7 +526,8 @@ func (h *Handler) SaverWindowsCommand(w http.ResponseWriter, r *http.Request) {
 		saverWinBack(w, r, "nur-https", false)
 		return
 	}
-	base := h.saverWinBase(r)
+	_ = r.ParseForm()
+	base := h.saverWinBaseFor(r, r.PostFormValue("weg"))
 	if !pcCommandURLOK(base) {
 		saverWinBack(w, r, "adresse", false)
 		return

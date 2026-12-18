@@ -72,6 +72,9 @@
     <form method="post" action="/admin/schoner-windows/befehl" class="sw-form">
       <label><span>{{t "Art"}}</span>
         <select class="form-input" name="art"><option value="installieren">{{t "Erstinstallation (öffnet danach die Bildschirmschoner-Einstellungen)"}}</option><option value="aktualisieren">{{t "Aktualisieren"}}</option></select></label>
+      {{if .Addrs}}<label><span>{{t "Verbindung"}}</span>
+        <select class="form-input" name="weg">{{range .Addrs}}<option value="{{.Key}}">{{t .Label}} – {{.Base}}</option>{{end}}</select></label>
+      <p class="sw-note">{{t "Der PC lädt die Datei über diese Adresse und meldet sich später auch darüber an. Im Firmennetz oder im Tailnet muss sie als „innerhalb“ gelten."}}</p>{{end}}
       <button class="btn btn-primary" type="submit"><i class="ti ti-terminal-2" aria-hidden="true"></i> {{t "Befehl erzeugen"}}</button>
     </form>
     {{end}}

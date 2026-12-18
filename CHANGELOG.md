@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.245] – 2026-12-18
+
+### Neu
+- Bildschirmschoner für Windows: Beim Erzeugen des Installationsbefehls wählst du, worüber der PC das PDH erreicht – intern, Tailnet oder Cloudflare. So lädt ein PC im Haus nicht versehentlich über Cloudflare und wird als „außen“ abgewiesen.
+
 ## [0.82.244] – 2026-12-17
 
 ### Behoben
