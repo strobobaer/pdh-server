@@ -323,9 +323,14 @@ func TestKVPAttachmentsNeedView(t *testing.T) {
 	if got := call(none, "GET", "/api/v1/attachments/kvp/"+id); got != http.StatusOK {
 		t.Errorf("beteiligt: %d", got)
 	}
-	// andere Arten bleiben unberührt
-	if got := call(e.person("vf_ka3", e.roleNone), "GET", "/api/v1/attachments/ticket/"+id); got != http.StatusOK {
-		t.Errorf("Anhänge anderer Arten: %d", got)
+	// andere Arten haben ihr eigenes Ansichtsrecht (seit 0.82.278, api_read_guard.go): ohne es 403
+	// (vorher kam jede angemeldete Person durch), mit „Tickets ansehen“ 200
+	if got := call(e.person("vf_ka3", e.roleNone), "GET", "/api/v1/attachments/ticket/"+id); got != http.StatusForbidden {
+		t.Errorf("Anhänge anderer Arten ohne Ansichtsrecht: %d, erwartet 403", got)
+	}
+	roleTickets := e.role("vf_kt", map[string]string{"tickets.view": ""})
+	if got := call(e.person("vf_ka4", roleTickets), "GET", "/api/v1/attachments/ticket/"+id); got != http.StatusOK {
+		t.Errorf("Anhänge anderer Arten mit Ansichtsrecht: %d", got)
 	}
 }
 
