@@ -69,6 +69,17 @@ html[data-theme="light"] .dw[class*="dw-bg-"] .dw-head,html[data-theme="light"] 
 .dw-edit .dw{outline:2px dashed rgba(var(--accent-rgb),.45);outline-offset:-2px;cursor:grab}
 .dw-edit .dw-tools{display:flex}
 .dw-edit .dw.cfg-open .dw-cfg{display:flex}
+/* „Anzeigen auf“ (Schlüssel dev): Touch-Geräte (Smartphone, Tablet) gegen PC. Entscheidet der Browser
+   per Medienabfrage, damit nichts blinkt und auch iPadOS stimmt; im Anpassen-Modus bleibt alles zu sehen. */
+.dw-devnote{display:none;font-size:10.5px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:0 6px;white-space:nowrap}
+@media not all and (pointer:coarse) and (hover:none){
+  .dw-grid:not(.dw-edit) .dw[data-dev="mobile"]{display:none}
+  .dw-edit .dw[data-dev="mobile"] .dw-devnote{display:inline-block}
+}
+@media (pointer:coarse) and (hover:none){
+  .dw-grid:not(.dw-edit) .dw[data-dev="desktop"]{display:none}
+  .dw-edit .dw[data-dev="desktop"] .dw-devnote{display:inline-block}
+}
 .dw-ghost{opacity:.35}
 .dw-empty{grid-column:1/-1;border:2px dashed var(--border);border-radius:12px;padding:24px;text-align:center;color:var(--muted);font-size:13px}
 .dw-cat{display:none;border:1px solid var(--border);background:var(--bg2);border-radius:12px;padding:12px;margin-bottom:12px}
@@ -174,7 +185,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     {{range .WidgetCatalog}}
     <h4>{{.Name}}</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      {{range .Items}}<div class="dw-cat-item" data-type="{{.Type}}" data-name="{{.Name}}" data-icon="{{.Icon}}" data-size="{{.Size}}" data-refresh="{{.Refresh}}" data-config="{{.Config}}"{{if .Single}} data-single="1"{{end}}>
+      {{range .Items}}<div class="dw-cat-item" data-type="{{.Type}}" data-name="{{.Name}}" data-icon="{{.Icon}}" data-size="{{.Size}}" data-refresh="{{.Refresh}}" data-config="{{.Config}}" data-dev="{{.DevDefault}}"{{if .Single}} data-single="1"{{end}}>
         <i class="ti {{.Icon}}"></i><div><b>{{.Name}}</b><small>{{.Desc}}</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="{{t "Hinzufügen"}}" aria-label="{{t "%s hinzufügen" .Name}}"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>{{end}}
@@ -200,7 +211,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   let sortGrid = null, sortCats = [];
   function body(el){ return el.querySelector('.dw-body'); }
   // Inhalt laden (gespeicherte Widgets per ID, neue als Vorschau per Typ)
+  // Kachel wegen „Anzeigen auf“ auf diesem Gerät ausgeblendet? (gleiche Regel wie die Medienabfrage im CSS)
+  const touchDev = window.matchMedia('(pointer: coarse) and (hover: none)');
+  function devHidden(el){
+    const d = el.dataset.dev;
+    if(!d || grid.classList.contains('dw-edit')) return false;
+    return d === 'mobile' ? !touchDev.matches : touchDev.matches;
+  }
+  function loadWaiting(){ grid.querySelectorAll('.dw[data-devwait]').forEach(el => { if(!devHidden(el)){ delete el.dataset.devwait; load(el); } }); }
+  if(touchDev.addEventListener) touchDev.addEventListener('change', loadWaiting);
   function load(el){
+    // Ausgeblendete Kacheln laden nichts nach; das geschieht erst, wenn sie sichtbar werden (Anpassen-Modus)
+    if(devHidden(el)){ el.dataset.devwait = '1'; return; }
     const b = body(el);
     const id = el.dataset.id, type = el.dataset.type;
     const url = el.dataset.saved === '1' ? dwBase + '/w/' + encodeURIComponent(id) : dwBase + '/w/new?type=' + encodeURIComponent(type);
@@ -238,6 +260,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     el.querySelector('.dw-head > i').className = 'ti ' + item.dataset.icon;
     el.querySelector('.dw-title').textContent = item.dataset.name;
     el.querySelector('.dw-title').dataset.default = item.dataset.name;
+    const dv = item.dataset.dev || '';
+    if(dv){ el.dataset.dev = dv; const ds = el.querySelector('select[data-cfg="dev"]'); if(ds) ds.value = dv; }
     prepCfg(el);
     return el;
   }
@@ -269,6 +293,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   window.dwOpenCatalog = function(){ const c = document.getElementById('dw-cat'); if(c) c.scrollIntoView({behavior: 'smooth', block: 'nearest'}); };
   window.dwEdit = function(on){
     root.classList.toggle('dw-edit-on', on); grid.classList.toggle('dw-edit', on);
+    if(on) loadWaiting();
     ['dw-reset-btn','dw-cancel-btn','dw-save-btn','dw-hint'].forEach(id => { const x = document.getElementById(id); if(x) x.style.display = on ? '' : 'none'; });
     // neuer Rahmen: Speichern, Abbrechen und Rückgängig im Menüband (pdh-edit.js)
     if(on && window.pdhEdit && !window.pdhEdit.active()) window.pdhEdit.begin({name: 'Dashboard', save: dwSaveOnly, discard: () => {}});
@@ -331,6 +356,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       return;
     }
     if(e.target.matches('[data-cfg="bg"]')) dwSetBg(e.target.closest('.dw'), e.target.value);
+    if(e.target.matches('[data-cfg="dev"]')){ const k = e.target.closest('.dw'); if(e.target.value) k.dataset.dev = e.target.value; else delete k.dataset.dev; }
     if(e.target.matches('[data-cfg="title"]')){
       const t = e.target.closest('.dw').querySelector('.dw-title');
       t.textContent = e.target.value.trim() || t.dataset.default;
@@ -554,10 +580,10 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 {{end}}
 
 {{define "dw-card"}}
-<div class="dw{{with .Bg}} dw-bg-{{.}}{{end}}" style="{{.GridStyle}}" data-id="{{.ID}}" data-type="{{.Type}}" data-size="{{.Size}}" data-refresh="{{.Def.Refresh}}" data-col="{{.Col}}" data-row="{{.Row}}" data-span="{{.Span}}" data-height="{{.Height}}" data-cfgkind="{{.Def.Config}}" data-saved="1">
+<div class="dw{{with .Bg}} dw-bg-{{.}}{{end}}" style="{{.GridStyle}}" data-id="{{.ID}}" data-type="{{.Type}}" data-size="{{.Size}}" data-refresh="{{.Def.Refresh}}" data-col="{{.Col}}" data-row="{{.Row}}" data-span="{{.Span}}" data-height="{{.Height}}" data-cfgkind="{{.Def.Config}}"{{with .Dev}} data-dev="{{.}}"{{end}} data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="{{t "Ziehen zum Verschieben (Pfeiltasten verschieben, Strg+Pfeile ändern die Größe)"}}" aria-label="{{t "Widget verschieben"}}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti {{.Def.Icon}}"></i><span class="dw-title" data-default="{{.Def.Name}}">{{.Title}}</span>
+    <i class="ti {{.Def.Icon}}"></i><span class="dw-title" data-default="{{.Def.Name}}">{{.Title}}</span><span class="dw-devnote">{{t "hier ausgeblendet"}}</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="{{t "Breite ändern"}}" aria-label="{{t "Breite ändern"}}"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="{{t "Einstellungen"}}" aria-label="{{t "Einstellungen"}}"><i class="ti ti-settings"></i></button>
@@ -571,6 +597,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="{{t "Hintergrund"}}"><option value="">{{t "Standard"}}</option>{{range dwBgColors}}<option value="{{.Key}}"{{if eq .Key $bg}} selected{{end}}>{{t .Name}}</option>{{end}}</select>
       <span class="dw-bgsw">{{range dwBgColors}}<button type="button" class="dw-bg-{{.Key}}{{if eq .Key $bg}} on{{end}}" data-bg="{{.Key}}" title="{{t .Name}}" aria-label="{{t .Name}}" aria-pressed="{{if eq .Key $bg}}true{{else}}false{{end}}"></button>{{end}}</span>
     </div>
+    {{$dev := .Dev}}<label for="dw-dev-{{.ID}}">{{t "Anzeigen auf"}}</label>
+    <select id="dw-dev-{{.ID}}" class="form-input" data-cfg="dev">{{range dwDevices}}<option value="{{.Key}}"{{if eq .Key $dev}} selected{{end}}>{{t .Name}}</option>{{end}}</select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>{{th "Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code>"}}</label><textarea class="form-input" data-cfg="links">{{with .Config}}{{index . "links"}}{{end}}</textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       {{$qa := "start"}}{{with .Config}}{{with index . "area"}}{{$qa = .}}{{end}}{{end}}
