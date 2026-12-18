@@ -261,7 +261,7 @@ func TestCertLANRemoveOnlyOwn(t *testing.T) {
 func TestUnifiPanelHidesKey(t *testing.T) {
 	const plain = "geheimer-unifi-schluessel-0815"
 	key := []byte("0123456789abcdef0123456789abcdef")
-	enc, err := encryptSecret(key, plain)
+	enc, err := encryptSecret(legacyKeyOnly(key), plain)
 	if err != nil {
 		t.Fatal(err)
 	}

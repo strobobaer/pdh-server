@@ -181,13 +181,20 @@ type pushSubscription struct {
 // errPushGone: Abonnement existiert nicht mehr (404/410) – loeschen.
 var errPushGone = errors.New("push-abonnement abgelaufen")
 
-var pushHTTP = &http.Client{Timeout: 15 * time.Second}
+// pushEndpointValid: Test-Haken (Tests lauschen auf 127.0.0.1).
+var pushEndpointValid = pushEndpointOK
+
+// pushHTTP: nur öffentliche Ziele, geprüfte IP, keine Weiterleitung (outbound_guard.go).
+var pushHTTP = newOutboundClient(outboundPublic, 15*time.Second, 0, false)
 
 type pushVAPID struct{ Private, Public, Subject string }
 
 // sendPush schickt einen verschluesselten Inhalt an ein Abonnement.
 // topic ersetzt eine noch nicht zugestellte Nachricht mit gleichem Thema.
 func sendPush(ctx context.Context, v pushVAPID, s pushSubscription, payload []byte, ttl time.Duration, urgency, topic string) error {
+	if !pushEndpointValid(s.Endpoint) { // auch bereits gespeicherte Abonnements
+		return errPushGone
+	}
 	body, err := encryptPush(s.P256dh, s.Auth, payload)
 	if err != nil {
 		return err

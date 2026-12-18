@@ -2,7 +2,7 @@ package web
 
 // Zentraler Etiketten-Designer: Liste der Vorlagen (/labels/designer), Bearbeiten
 // (/labels/designer/{id}) und die Aktionen dazu. Ansehen, Anlegen und Ändern verlangt
-// labels.design, Löschen zusätzlich den Bereichsadministrator der Art – beides überall,
+// „Etiketten gestalten“ (forms.labels, überall), Löschen zusätzlich den Bereichsadministrator der Art – beides überall,
 // weil Vorlagen für das ganze Unternehmen gelten.
 
 import (
@@ -18,7 +18,9 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-const permLabelsDesign = "labels.design"
+// permLabelsDesign: Etiketten gestalten (seit D5 das eigene Recht forms.labels; Migration 410 hat die Zeilen
+// von labels.design 1:1 übernommen). Es gilt überall, weil Vorlagen für das ganze Unternehmen gelten.
+const permLabelsDesign = "forms.labels"
 
 // labelDeletePerm: Recht zum Löschen je Art (Bereichsadministrator).
 var labelDeletePerm = map[string]string{"part": "inventory.admin", "kanban": "inventory.admin", "asset": "infrastructure.admin", "it": "it.admin"}
@@ -51,6 +53,7 @@ type LabelTemplatesPageData struct {
 	Sizes          []labelSize
 	Kind           string // aufgeklappte Art (?art=)
 	Message, Error string
+	Pending        bool // alte Vorlagen warten noch auf die Übernahme als Dokumente
 }
 
 // LabelTemplatesPage: GET /labels/designer[?art=part|asset|it|kanban]
@@ -67,6 +70,7 @@ func (h *Handler) LabelTemplatesPage(w http.ResponseWriter, r *http.Request) {
 	if labelKindLabel(q.Get("art")) != "" {
 		d.Kind = q.Get("art")
 	}
+	d.Pending = h.labelsPending(r.Context())
 	list, err := h.listLabelTemplates(r.Context(), "")
 	if err != nil {
 		componentLog("etiketten").Error().Err(err).Msg("vorlagen laden")
@@ -249,7 +253,11 @@ func (h *Handler) LabelTemplateSaveWeb(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) LabelDesignerLegacyWeb(w http.ResponseWriter, r *http.Request) {
 	if size := r.URL.Query().Get("size"); size != "" && h.canLabelDesign(r) {
 		var id string
-		if h.db.QueryRow(r.Context(), `SELECT id::text FROM label_templates WHERE kind = 'part' AND size_default AND size_key = $1`, size).Scan(&id) == nil {
+		q := `SELECT id::text FROM documents WHERE kind = 'label.part' AND size_default AND size_key = $1 AND archived_at IS NULL`
+		if h.labelsLegacy(r.Context()) {
+			q = `SELECT id::text FROM label_templates WHERE kind = 'part' AND size_default AND size_key = $1`
+		}
+		if h.db.QueryRow(r.Context(), q, size).Scan(&id) == nil {
 			http.Redirect(w, r, "/labels/designer/"+id, http.StatusSeeOther)
 			return
 		}

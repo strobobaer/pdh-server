@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -28,13 +27,8 @@ func (e *connSecretError) Error() string {
 // connKey: eigener Schlüssel über PDH_CREDENTIALS_KEY, sonst aus dem
 // JWT-Secret abgeleitet. Ein Schlüsselwechsel macht gespeicherte Kennwörter
 // unlesbar (sie müssen neu erfasst werden).
-func (h *Handler) connKey() []byte {
-	secret := h.mailConfig().CredentialsKey
-	if secret == "" {
-		secret = h.jwtSecret
-	}
-	sum := sha256.Sum256([]byte("pdh-connections:" + secret))
-	return sum[:]
+func (h *Handler) connKey() secretKey {
+	return h.purposeKey(purposeConn, "pdh-connections")
 }
 
 func sortedSecretFields() []string {
@@ -49,7 +43,7 @@ func sortedSecretFields() []string {
 // sealConnConfig verschlüsselt alle nicht-leeren Geheimfelder: aus "password"
 // wird "password_enc". Bereits vorhandene "_enc"-Werte bleiben, solange kein
 // neuer Klartext angegeben ist.
-func sealConnConfig(key []byte, cfg map[string]string) (map[string]string, error) {
+func sealConnConfig(key secretKey, cfg map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(cfg))
 	for k, v := range cfg {
 		out[k] = v
@@ -71,7 +65,7 @@ func sealConnConfig(key []byte, cfg map[string]string) (map[string]string, error
 
 // openConnConfig ist die Umkehrung: "<feld>_enc" wird entschlüsselt und als
 // "<feld>" geliefert. Ein altes Klartextfeld ohne "_enc" bleibt gültig.
-func openConnConfig(key []byte, cfg map[string]string) (map[string]string, error) {
+func openConnConfig(key secretKey, cfg map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(cfg))
 	for k, v := range cfg {
 		out[k] = v

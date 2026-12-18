@@ -93,6 +93,7 @@
           {{end}}
         </div>
         {{range $f.Components}}{{if eq . "database"}}
+        <div class="bk-sub" style="margin-bottom:8px"><i class="ti ti-key"></i> Die Datenbank enthält verschlüsselte Zugangsdaten. Auf einem <b>anderen Server</b> sind sie nur lesbar, wenn dort dieselbe Einstellungsdatei mit <code>PDH_SETTINGS_KEY</code> (und dem Anmelde-Schlüssel) liegt – diese Datei vorher zurückspielen.</div>
         <label style="font-size:12.5px;display:flex;gap:8px;align-items:flex-start;margin-bottom:10px"><input type="checkbox" name="testcopy" value="1">
           <span><b>Als Testkopie</b> – für ein Testsystem. Die Server-Einstellungen bleiben, wie sie hier sind. Abgleich, Importe und Exporte, MQTT, Push, Webhooks, Netzlaufwerke, Netz- und Gerätezugänge werden ausgeschaltet, der E-Mail-Versand wird gesperrt. Nicht auf dem echten System anhaken.</span></label>
         {{end}}{{end}}

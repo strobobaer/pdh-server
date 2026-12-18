@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"mime"
@@ -55,13 +54,8 @@ func (h *Handler) kioskPerm(r *http.Request, perm, infraID string) bool {
 func (h *Handler) canManageKiosk(r *http.Request) bool { return h.kioskPerm(r, permHMIManage, "") }
 
 // kioskKey: eigener Schlüssel für die Terminal-Schlüssel (wie hmiKey).
-func (h *Handler) kioskKey() []byte {
-	secret := h.mailCfg.CredentialsKey
-	if secret == "" {
-		secret = h.jwtSecret
-	}
-	sum := sha256.Sum256([]byte("pdh-kiosk-terminal:" + secret))
-	return sum[:]
+func (h *Handler) kioskKey() secretKey {
+	return h.purposeKey(purposeKiosk, "pdh-kiosk-terminal")
 }
 
 // kioskSameOrigin: Schutz vor fremden Seiten zusätzlich zum SameSite-Cookie

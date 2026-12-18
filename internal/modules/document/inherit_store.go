@@ -18,6 +18,7 @@ import (
 var (
 	ErrNotBase       = errors.New("nur eine Firmenvorlage mit freigegebener Revision kann Basis einer Ableitung sein")
 	ErrBadScope      = errors.New("eine Ableitung gehört einer Abteilung oder einer Person")
+	ErrCompanyOnly   = errors.New("Schichtplan-PDF und Mailtexte gibt es nur als Firmendokument")
 	ErrBadException  = errors.New("ungültige Ausnahme")
 	ErrExceptionOpen = errors.New("es liegen schon mehrere offene Anträge vor")
 )
@@ -145,6 +146,12 @@ func (s Store) Derive(ctx context.Context, tx pgx.Tx, baseID string, d *Document
 	}
 	if scope != ScopeCompany || cur == nil {
 		return ErrNotBase
+	}
+	if Kind(kind) == KindSlide {
+		return ErrSlideNoDerive // Folien des Infobildschirms gehören der Firma und werden nicht abgeleitet
+	}
+	if IsSpecial(Kind(kind)) {
+		return ErrCompanyOnly // Schichtplan und Mails haben keine Abteilungs- oder Personenfassung
 	}
 	var raw []byte
 	if err := tx.QueryRow(ctx, `SELECT definition FROM document_revisions WHERE id = $1::uuid`, *cur).Scan(&raw); err != nil {

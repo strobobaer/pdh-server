@@ -50,6 +50,28 @@
 {{if not .FileWritable}}<div class="sc-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-lock"></i> Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar – Änderungen können nicht gespeichert werden.{{with .FileProblem}} {{.}}{{end}}{{if .FileFix}} Abhilfe am Server: <code>{{.FileFix}}</code>{{else}} Dateirechte prüfen (Eigentümer = Dienstbenutzer) oder <code>PDH_ENV_FILE</code> auf einen beschreibbaren Ort setzen.{{end}}</div>{{end}}
 {{with .FileExposed}}<div class="sc-msg" style="background:rgba(245,158,11,.12);color:var(--amber)"><i class="ti ti-eye-exclamation"></i> {{.}}{{with $.FileExposedFix}} Abhilfe am Server: <code>{{.}}</code>{{end}}</div>{{end}}
 
+{{- if and .DataKey.Show (eq .ActiveTab "server")}}
+
+<div class="sc-env {{if and .DataKey.Present .DataKey.V2On (not .DataKey.Old)}}ok{{else}}warn{{end}}" id="datakey-card"><i class="ti ti-key" style="font-size:18px"></i>
+  <div style="flex:1;min-width:260px">
+    <b>Datenschlüssel für gespeicherte Zugangsdaten</b>
+    {{if .DataKey.Present}}<div class="sc-sub">Schlüssel-Kennung dieses Servers: <code>{{.DataKey.Fingerprint}}</code> – im Verbund muss sie auf beiden Servern gleich sein (<code>PDH_SETTINGS_KEY</code>); das Umstellen prüft das selbst.</div>
+    <div class="sc-sub">Neues Format (<code>v2</code>, je Verwendungszweck ein eigener Teilschlüssel): {{if .DataKey.V2On}}wird geschrieben{{else}}noch aus – es wird weiter das alte Format geschrieben{{end}} · {{.DataKey.Old}} Geheimnis(se) im alten, {{.DataKey.New}} im neuen Format{{if .DataKey.Mixed}} (gemischter Bestand, beide lesbar){{end}}.</div>
+    {{else}}<div class="sc-sub" style="color:var(--red)">PDH_SETTINGS_KEY fehlt oder ist zu kurz – das neue Format ist nicht verfügbar.</div>{{end}}
+    {{if .DataKey.Running}}<div class="sc-sub"><i class="ti ti-loader-2"></i> Läuft im Hintergrund: {{.DataKey.Phase}} … (die Seite lädt sich neu)</div><script>setTimeout(function(){location.reload()},6000)</script>
+    {{else}}{{with .DataKey.LastMsg}}<div class="sc-sub">Letzter Lauf: {{.}}</div>{{end}}{{with .DataKey.LastErr}}<div class="sc-sub" style="color:var(--red)">{{.}}</div>{{end}}{{end}}
+    {{with .DataKey.Blocked}}<div class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-circle"></i> Umstellen ist gerade nicht möglich: {{.}}.</div>{{end}}
+    <div class="sc-sub" style="color:var(--red)"><b>Wichtig:</b> Ohne die Schlüssel in der Einstellungsdatei (<code>PDH_SETTINGS_KEY</code> und der Anmelde-Schlüssel) sind alle gespeicherten Kennwörter, Zertifikatsschlüssel und Zugangsdaten unwiederbringlich verloren. Die Einstellungsdatei <code>{{.EnvFile}}</code> gehört in jede Datensicherung – getrennt von der Datenbank-Sicherung aufbewahren.</div>
+    {{range .DataKey.Insecure}}<div class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-circle"></i> {{.}}</div>{{end}}
+  </div>
+  {{if and .DataKey.Present (not .DataKey.Running)}}
+  <div style="display:flex;flex-direction:column;gap:6px">
+  {{if or .DataKey.V2On .DataKey.New}}<form method="post" action="/admin/server-config/datakey" onsubmit="return confirm('Zurück zum alten Format? Alle Geheimnisse werden neu geschrieben (nötig, wenn ein älterer PDH-Stand eingespielt werden soll). Das dauert gut eine Minute, weil auf den zweiten Server gewartet wird.')"><input type="hidden" name="action" value="disable"><button class="btn" type="submit"><i class="ti ti-arrow-back-up"></i> {{if .DataKey.V2On}}Zurück zum alten Format{{else}}Zurück zum alten Format abschließen{{end}}</button></form>{{end}}
+  {{if or (not .DataKey.V2On) .DataKey.Old}}<form method="post" action="/admin/server-config/datakey" onsubmit="return confirm('Alle Geheimnisse ins neue Format umschreiben? Das Umstellen prüft, dass alle Server des Verbunds mindestens diese Version haben und denselben PDH_SETTINGS_KEY. Ein älterer Stand kann das neue Format nicht lesen.')"><input type="hidden" name="action" value="enable"><button class="btn btn-primary" type="submit"{{if .DataKey.Blocked}} disabled{{end}}><i class="ti ti-lock"></i> {{if .DataKey.V2On}}Rest ins neue Format umschreiben{{else}}Ins neue Format umschreiben{{end}}</button></form>{{end}}
+  </div>
+  {{end}}
+</div>{{end}}
+
 {{if .TakeOverTotal}}<div class="sc-env warn"><i class="ti ti-shield-lock" style="font-size:18px"></i>
   <div style="flex:1;min-width:240px"><b>{{.TakeOverTotal}} sicherheitsrelevante Wert(e) stehen noch in <code>.env.docker</code></b> (z. B. Microsoft, Nextcloud, Copilot) und lassen sich hier nicht ändern. In die Datenbank übernehmen – verschlüsselt –, je Reiter testen und bei Grün aus <code>.env.docker</code> entfernen.</div>
   <form method="post" action="/admin/server-config/takeover" onsubmit="return confirm('Alle {{.TakeOverTotal}} Werte aus .env.docker verschlüsselt in die Datenbank übernehmen? Sie gelten danach aus der Datenbank und sind hier bearbeitbar.')"><input type="hidden" name="group" value="all"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> Alle in die Datenbank übernehmen</button></form>

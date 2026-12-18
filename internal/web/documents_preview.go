@@ -26,6 +26,15 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), why), http.StatusForbidden)
 		return
 	}
+	if doc.Kind == string(document.KindSlide) {
+		http.Error(w, tr(h.requestLang(r), "Folien haben keine PDF-Vorschau; sie laufen auf dem Bildschirm."), http.StatusNotFound)
+		return
+	}
+	if document.IsLabel(document.Kind(doc.Kind)) {
+		// Die Vorschau zeichnet Protokolle; Etiketten zeigt der Etiketten-Designer.
+		http.Redirect(w, r, "/labels/designer/"+doc.ID, http.StatusSeeOther)
+		return
+	}
 	num, _ := strconv.Atoi(chi.URLParam(r, "rev"))
 	rev, err := h.docStore().Revision(r.Context(), h.db, doc.ID, num)
 	if err != nil {
@@ -45,6 +54,10 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	if probs := document.Validate(document.Kind(doc.Kind), def); len(probs) > 0 {
 		http.Error(w, tr(h.requestLang(r), "Das Dokument hat noch offene Punkte: ")+probs[0].Path+": "+probs[0].Text, http.StatusUnprocessableEntity)
+		return
+	}
+	if document.IsSpecial(document.Kind(doc.Kind)) {
+		h.docSpecialPreview(w, r, doc, def, info)
 		return
 	}
 	pk := info.Protocol // Scheinarten (D8) haben keine Protokollart: Vorlagenart ist die Dokumentart selbst

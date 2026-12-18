@@ -6,14 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -41,54 +39,21 @@ type imageHit struct {
 
 // ── Sicherer HTTP-Client (kein Zugriff auf interne Netze) ────
 
-func blockedIP(ip net.IP) bool {
-	return ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() ||
-		(ip.To4() != nil && ip.To4()[0] == 100 && ip.To4()[1]&0xc0 == 64) // 100.64.0.0/10 (CGNAT)
-}
+// blockedIP und der Client stehen in outbound_guard.go (gemeinsame Regel fuer alle
+// ausgehenden Aufrufe mit nutzerbestimmtem Ziel).
 
-// externalHTTPClient prueft jede (auch umgeleitete) Verbindung auf die
-// tatsaechlich angesprochene IP - verhindert Abrufe interner Dienste (SSRF).
-var externalHTTPClient = &http.Client{
-	Timeout: 15 * time.Second,
-	Transport: &http.Transport{
-		Proxy: nil,
-		DialContext: (&net.Dialer{
-			Timeout: 8 * time.Second,
-			Control: func(network, address string, _ syscall.RawConn) error {
-				host, _, err := net.SplitHostPort(address)
-				if err != nil {
-					return err
-				}
-				if blockedIP(net.ParseIP(host)) {
-					return fmt.Errorf("Adresse %s ist nicht erlaubt", host)
-				}
-				return nil
-			},
-		}).DialContext,
-		TLSHandshakeTimeout:   8 * time.Second,
-		ResponseHeaderTimeout: 10 * time.Second,
-		MaxIdleConns:          10,
-	},
-	CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 5 {
-			return errors.New("zu viele Weiterleitungen")
-		}
-		if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-			return errors.New("nur http/https erlaubt")
-		}
-		return nil
-	},
-}
+// externalHTTPClient loest auf, prueft alle Adressen und jede (auch umgeleitete) Verbindung -
+// verhindert Abrufe interner Dienste (SSRF).
+var externalHTTPClient = newOutboundClient(outboundPublic, 15*time.Second, 5, false)
 
 // Schlichter, ehrlicher User-Agent: ein vollstaendiger Browser-UA passt nicht zum
 // TLS-Fingerabdruck des Go-Clients und wird von DuckDuckGo abgewiesen.
 const browserUA = "Mozilla/5.0 (compatible; PDH-Server/1.0; Ersatzteil-Bildsuche)"
 
 func externalGet(ctx context.Context, rawURL string, headers map[string]string) (*http.Response, error) {
-	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, errors.New("ungültige Adresse")
+	u, err := checkOutboundURL(rawURL, outboundPublic)
+	if err != nil {
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {

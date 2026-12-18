@@ -48,6 +48,8 @@ const (
 	ElLine      = "line"      // waagrechte Linie
 	ElBox       = "box"       // Kasten
 	ElSignature = "signature" // Unterschriftslinien, Beschriftungen mit | getrennt
+	ElLive      = "live"      // Live-Objekt einer Folie: Daten, die beim Anzeigen frisch gelesen werden (Live)
+	ElQR        = "qr"        // QR-Code (nur Etiketten): Field nennt das Feld der Art
 )
 
 // Template ist eine Vorlage. Maße in Millimetern; X und Y zählen vom linken Rand
@@ -80,6 +82,35 @@ type Element struct {
 	HideEmpty bool     `json:"hide_empty,omitempty"` // ohne Inhalt entfällt samt Höhe
 	When      string   `json:"when,omitempty"`       // nur, wenn Feld oder Tabelle Inhalt hat
 	Lock      bool     `json:"lock,omitempty"`       // von der Firmenvorlage gesperrt: Ableitungen dürfen das Objekt nicht ändern
+	Live      *Live    `json:"live,omitempty"`       // nur bei Type „live“ (Folien)
+	// Nur Etiketten (Dokumentarten label.*): Zeilenzahl, Zeichengrenze, Vorsatz, ausgeblendet.
+	Lines  int    `json:"lines,omitempty"`
+	Max    int    `json:"max,omitempty"`
+	Prefix string `json:"prefix,omitempty"`
+	Hidden bool   `json:"hidden,omitempty"`
+}
+
+// Live beschreibt ein Live-Objekt einer Folie: die Art (Vorgänge, Statistik, Planung, Aufgaben …) und ihre
+// Einstellungen. Die Daten stehen nicht im Dokument – sie werden bei jedem Anzeigen mit den Rechten des
+// anzeigenden Betrachters frisch gelesen.
+type Live struct {
+	Kind          string   `json:"kind"`
+	Title         string   `json:"title,omitempty"`
+	Body          string   `json:"body,omitempty"`
+	InfraIDs      []string `json:"infra_ids,omitempty"`
+	ShowFaults    bool     `json:"show_faults,omitempty"`
+	ShowTickets   bool     `json:"show_tickets,omitempty"`
+	StatsDays     int      `json:"stats_days,omitempty"`
+	URL           string   `json:"url,omitempty"`
+	ReloadMinutes int      `json:"reload_minutes,omitempty"`
+	PlanRange     string   `json:"plan_range,omitempty"`
+	PlanDays      int      `json:"plan_days,omitempty"`
+	DepartmentIDs []string `json:"department_ids,omitempty"`
+	ShiftPlanID   string   `json:"shift_plan_id,omitempty"`
+	TaskRange     string   `json:"task_range,omitempty"`
+	TaskUntil     string   `json:"task_until,omitempty"`
+	YearMode      string   `json:"year_mode,omitempty"`
+	OnlyActive    bool     `json:"only_active,omitempty"`
 }
 
 // Column einer Tabelle.
@@ -100,6 +131,7 @@ type Style struct {
 	Underline    bool    `json:"underline,omitempty"` // Linie unter dem Element
 	Grid         bool    `json:"grid,omitempty"`      // Tabelle mit Rahmen und Kopfzeile
 	KeepWithNext bool    `json:"keep_with_next,omitempty"`
+	Mono         bool    `json:"mono,omitempty"` // Festbreite (Etiketten)
 }
 
 // Data ist der Stand, aus dem ein Protokoll gedruckt wird.

@@ -173,6 +173,10 @@ func safeName(v string) string {
 	if v == "" {
 		return "unknown"
 	}
-	replacer := strings.NewReplacer("/", "-", "\\", "-", ":", "-", "*", "-", "?", "-", "\"", "-", "<", "-", ">", "-", "|", "-")
-	return replacer.Replace(v)
+	replacer := strings.NewReplacer("/", "-", "\\", "-", ":", "-", "*", "-", "?", "-", "\"", "-", "<", "-", ">", "-", "|", "-", "\x00", "-")
+	v = replacer.Replace(v)
+	if strings.Trim(v, ".") == "" { // "." und ".." würden path.Join aus dem Ordner heraus oder auf den Ordner selbst lenken
+		return strings.ReplaceAll(v, ".", "_")
+	}
+	return v
 }

@@ -31,6 +31,10 @@ type MailConfig struct {
 	Password       string
 	From           string
 	TLSMode        string
+	// InsecureAuth (PDH_SMTP_INSECURE): erlaubt die Anmeldung am SMTP-Server auch ohne geprüfte
+	// Verschlüsselung (Relais im Haus ohne TLS oder mit selbst ausgestelltem Zertifikat). Vorgabe
+	// aus: Kennwort geht nur über TLS mit geprüftem Zertifikat (oder an 127.0.0.1).
+	InsecureAuth   bool
 	PublicURL      string
 	CredentialsKey string
 }
@@ -133,6 +137,7 @@ func Load() (*Config, error) {
 	viper.BindEnv("mail.password", "PDH_SMTP_PASSWORD")
 	viper.BindEnv("mail.from", "PDH_SMTP_FROM")
 	viper.BindEnv("mail.tlsmode", "PDH_SMTP_TLS")
+	viper.BindEnv("mail.insecureauth", "PDH_SMTP_INSECURE")
 	viper.BindEnv("mail.publicurl", "PDH_PUBLIC_URL")
 	viper.BindEnv("mail.credentialskey", "PDH_CREDENTIALS_KEY")
 
@@ -185,6 +190,7 @@ func Load() (*Config, error) {
 	cfg.Mail.Password = viper.GetString("mail.password")
 	cfg.Mail.From = viper.GetString("mail.from")
 	cfg.Mail.TLSMode = viper.GetString("mail.tlsmode")
+	cfg.Mail.InsecureAuth = viper.GetBool("mail.insecureauth")
 	cfg.Mail.PublicURL = viper.GetString("mail.publicurl")
 	cfg.Mail.CredentialsKey = viper.GetString("mail.credentialskey")
 

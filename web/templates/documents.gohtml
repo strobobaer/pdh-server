@@ -15,7 +15,7 @@
   <label class="lb-f"><span>{{t "Art"}}</span>
     <select name="art" class="form-input">
       <option value="">{{t "Alle"}}</option>
-      {{$k := .Kind}}{{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $k}} selected{{end}}>{{.Label}}</option>{{end}}
+      {{$k := .Kind}}{{range .KindsFilter}}<option value="{{.Key}}"{{if eq .Key $k}} selected{{end}}>{{.Label}}</option>{{end}}
     </select></label>
   <label class="lb-f"><span>{{t "Geltungsbereich"}}</span>
     <select name="bereich" class="form-input">
@@ -54,7 +54,7 @@
   <form method="POST" action="/documents">
     <label>{{t "Name"}}<input type="text" name="name" class="form-input" required maxlength="120"></label>
     <label>{{t "Art"}}
-      <select name="art" class="form-input">{{range .Kinds}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
+      <select name="art" class="form-input">{{range .CreateKinds}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
     <label>{{t "Geltungsbereich"}}
       <select name="bereich" class="form-input">
         {{if .CompanyOK}}<option value="company">{{t "Firma"}}</option>{{end}}

@@ -571,6 +571,30 @@
       }
       return box;
     };
+    // Frei gestaltete Folie (Art dokument): Objekte in Prozent der Folie, Schrift in Prozent der Breite (cqw).
+    var drawDoc = function (s) {
+      var d = s.doc || {};
+      var box = el('div', 'g-doc');
+      var ratio = typeof d.ratio === 'number' && d.ratio > 0.5 && d.ratio < 4 ? d.ratio : 16 / 9;
+      box.style.aspectRatio = String(ratio);
+      var pct = function (v) { return (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(100, v)) : 0) + '%'; };
+      (Array.isArray(d.objects) ? d.objects : []).forEach(function (o) {
+        if (!o || typeof o !== 'object') return;
+        var t = o.type === 'text' ? 'text' : o.type === 'line' ? 'line' : o.type === 'box' ? 'box' : '';
+        if (!t) return; // Bilder aus Dokumenten folgen später
+        var n = el('div', 'g-do g-do-' + t, t === 'text' ? String(o.text || '') : null);
+        n.style.left = pct(o.x); n.style.top = pct(o.y); n.style.width = pct(o.w);
+        if (t !== 'line') n.style.height = pct(o.h);
+        if (t === 'text') {
+          n.style.fontSize = (typeof o.size === 'number' && o.size > 0 && o.size < 60 ? o.size : 4) + 'cqw';
+          if (o.bold) n.style.fontWeight = '700';
+          if (o.italic) n.style.fontStyle = 'italic';
+          n.style.textAlign = o.align === 'center' ? 'center' : o.align === 'right' ? 'right' : 'left';
+        }
+        box.appendChild(n);
+      });
+      return box;
+    };
     // Eine Folie anzeigen (nur textContent, nie HTML aus den Daten).
     var draw = function (s) {
       if (reloadTimer) { clearInterval(reloadTimer); reloadTimer = null; }
@@ -616,6 +640,8 @@
         stage.appendChild(drawTasks(s));
       } else if (s.kind === 'projects_year') {
         stage.appendChild(drawYear(s));
+      } else if (s.kind === 'dokument') {
+        stage.appendChild(drawDoc(s));
       } else if (s.kind === 'vorgaenge') {
         var g = el('div', 'g-vorg');
         var f = s.faults || [], t = s.tickets || [];

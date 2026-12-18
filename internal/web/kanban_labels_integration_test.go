@@ -29,7 +29,7 @@ func TestLabelTemplateKanban(t *testing.T) {
 	printer := e.id(`INSERT INTO printers (name, kind, config, enabled) VALUES ('Dymo LK'||$1::text, 'dymo', '{"printer_name":"X"}', TRUE) RETURNING id::text`, e.sfx)
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM label_templates WHERE name LIKE '%' || $1`, e.sfx)
+		cleanLabelTemplates(e.pool, e.sfx)
 		_, _ = e.pool.Exec(bg, `DELETE FROM printers WHERE id = $1::uuid`, printer)
 		_, _ = e.pool.Exec(bg, `DELETE FROM kanban_cards WHERE part_id = $1::uuid`, part)
 		_, _ = e.pool.Exec(bg, `DELETE FROM kanban_loops WHERE part_id = $1::uuid`, part)

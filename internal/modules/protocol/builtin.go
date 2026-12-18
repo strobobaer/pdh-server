@@ -93,3 +93,7 @@ func Builtin(kind Kind) Template {
 	}
 	return maintenanceTemplate()
 }
+
+// Frame: Kopf mit Firmenkopf (Logo, Titel, Firma, Anschrift, Nummer, Freigabe) und Fuß mit Pflichtangaben. Der Master „Firmenkopf“
+// des Dokumenten-Designers nimmt genau diese Elemente.
+func Frame(title string) (header, footer []Element) { return frame(title) }

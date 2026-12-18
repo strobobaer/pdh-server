@@ -9,7 +9,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"html"
 	"mime"
 	"mime/multipart"
 	"net/mail"
@@ -19,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
 )
 
@@ -182,11 +182,21 @@ func (h *Handler) sendProtocol(ctx context.Context, p *protocol.Protocol, to []s
 	}
 	c := h.mailConfig()
 	company := h.company(ctx)
-	subject := p.Kind.Label() + " " + p.Number + " · " + p.Title
-	text := "<p>Guten Tag,</p><p>im Anhang: " + html.EscapeString(p.Kind.Label()+" "+p.Number+" „"+p.Title+"“") + ".</p><p>" +
-		html.EscapeString(releaseText(p)) + "</p>"
-	text = mailAppendFooter(text, companyFooterHTML(company, h.contactPersonFor(ctx, by)))
-	raw, err := protocolMIME(mailFromHeader(c.From, company.Name), to, subject, text, name, pdf)
+	// Betreff, Text, Fußzeile und Absendername aus dem Mail-Dokument (ohne Dokument oder im Rückfall wie bisher)
+	subject, text := legacyProtocolMail(p)
+	spec := document.DefaultMailProtocol()
+	if def := h.specialDef(ctx, document.KindMailProtocol); def != nil && def.Mail != nil {
+		spec = *def.Mail
+		subject, text = document.RenderMail(spec, protocolMailVars(p, company.Name))
+	}
+	if spec.Footer {
+		text = mailAppendFooter(text, companyFooterHTML(company, h.contactPersonFor(ctx, by)))
+	}
+	fromHdr := c.From
+	if spec.Sender {
+		fromHdr = mailFromHeader(c.From, company.Name)
+	}
+	raw, err := protocolMIME(fromHdr, to, subject, text, name, pdf)
 	// direkt vor dem Transport noch einmal: inzwischen Spiegel oder Wartung?
 	if origin == "trigger" && h.protoPaused() {
 		if ferr := h.protoStore().CancelSend(context.WithoutCancel(ctx), sendID); ferr != nil {

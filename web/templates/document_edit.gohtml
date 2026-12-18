@@ -53,6 +53,7 @@
     <button class="btn btn-small" type="submit" name="aktion" value="seite_neu" formnovalidate><i class="ti ti-file-plus"></i> {{t "Seitenart kopieren"}}</button>
     <button class="btn btn-small" type="submit" name="aktion" value="seite_weg" formnovalidate onclick="return confirm('{{t "Diese Seitenart entfernen?"}}')"><i class="ti ti-file-minus"></i> {{t "Seitenart entfernen"}}</button>
     <button class="btn btn-small" type="submit" name="aktion" value="master_neu" formnovalidate><i class="ti ti-copy"></i> {{t "Master kopieren"}}</button>
+    <button class="btn btn-small" type="submit" name="aktion" value="master_firmenkopf" formnovalidate title="{{t "Briefkopf der Firma mit Logo, Anschrift und Pflichtangaben aus den Firmenstammdaten"}}"><i class="ti ti-building"></i> {{t "Firmenkopf als Master"}}</button>
     {{if .CanDropMaster}}<button class="btn btn-small" type="submit" name="aktion" value="master_weg" formnovalidate onclick="return confirm('{{t "Diesen Master entfernen?"}}')"><i class="ti ti-trash"></i> {{t "Master entfernen"}}</button>{{end}}
   </div>
   <p class="de-hint">{{t "Ziehen, mit den Pfeiltasten verschieben (Umschalt: 5 mm, Strg: Größe) oder in der Liste ändern. Einheit: Millimeter."}}</p>
