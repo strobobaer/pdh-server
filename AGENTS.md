@@ -3130,6 +3130,34 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
       `.claude/worktrees` mit. Handarbeit des Anwenders: nginx-WebSockets auf 202, `osslsigncode`, Wandbildschirme
       (Rückfallschalter prüfen, IPv6 gilt als „außen“), Schoner-PC (Tailscale oder hosts-Eintrag).
 
+106. **Stand 18.12.2026 abends: 0.82.267 bis 0.82.274 auf `main` und dem Testverbund** (beide Server 0.82.274,
+    Migrationen bis 416, aktiv jetzt `pdh-server` 10.10.0.17; 10.10.0.202 spielt der Anwender selbst ein, mit
+    Sicherung, derzeit 0.82.266):
+    - 267 Sicherheitspaket 5a (SSRF-Schutz, Pfadschutz, Größengrenzen der Wiederherstellung); 269 Paket 5c
+      (Datenschlüssel `pkg/datakey`, TLS/SMTP-Härtung, `dataKeyMinVersion` bleibt fest 0.82.269); 270 D5
+      Etiketten als Dokumente (Recht `forms.labels`, Migration 410); 271 D6 Folien (Recht `forms.slides`, nicht in
+      `forms.admin` enthalten, nur überall; Migrationen 415/416; wer `terminal.slides.edit` nur in einer Abteilung
+      hatte, verliert den Zugang); 272 D7 Schichtplan, Mail, Briefkopf (`document.IsSpecial`); 273 D8 Scheine
+      (Ausgabe-/Übergabeschein, Arbeitsschein, Prüfprotokoll); 274 Paket 5b (Sitzungsgrenze
+      `users.tokens_valid_after`, Recht `users.system`, Grafana nur überall, bcrypt Faktor 12, Migrationen 404–406).
+    - Im Browser abgenommen (18.12.2026): 40 Ansichten ohne Überlauf und Konsolenfehler, Listen und Einstellungen
+      der Dokumente, Karte „Datenschlüssel“. Nicht ausgeführt, nur angesehen: Rotation des Datenschlüssels, Beenden
+      aller Anmeldungen, Folien freigeben, Scheine drucken.
+    - **Entscheidungen des Anwenders 18.12.2026 (Folgepakete, noch nicht gebaut):** Folien: Rechte mit Abteilung
+      per neuer Migration auf „überall“ heben (416 ist eingespielt, nicht ändern) und endgültiges Löschen einer
+      Folie nur mit `forms.slides`; D7: getrennte Rückfallschalter (gebaut) und Benachrichtigungstexte als
+      Mail-Dokumente; 5c: einmalige automatische Übernahme von `PDH_SMTP_INSECURE` und Schalter „Zertifikat
+      vertrauen“ für SQL Server; 5b: Systembenutzer-Laufzeit 365 Tage bleibt, Karten-HMAC kein eigenes Paket.
+      **Das Sicherheitsaudit gehört zur Reihe der Sicherheitspakete** (Anwender): Sicherheitspaket 6 für die noch
+      offenen Audit-Punkte (u. a. Word-/Excel-Vorschau ohne Bereinigung); Stand der Liste in Punkt 105 vorher
+      mit dem Code abgleichen.
+    - Vor dem Einspielen auf 202 dort nur lesend ansehen: Rollen mit `terminal.slides.edit` nur in einer Abteilung,
+      Relais ohne TLS mit Anmeldung, SSO-Vormerkungen (Migration 410 löscht sie bei Einzelrecht `labels.design`),
+      relative Importpfade (`SELECT id,name,config->>'file_path',config->>'source_path' FROM import_export_connections
+      WHERE coalesce(config->>'file_path',config->>'source_path','') !~ '^/';`), Rollen mit `hmi.manage`.
+    - Offen: D9 Ausfüllformulare (erst Kurzentwurf, Anwender bestätigt), dann 0.90.0 (Nummer vergibt nur der
+      Anwender).
+
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und
