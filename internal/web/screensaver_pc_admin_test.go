@@ -36,6 +36,9 @@ func TestSaverWindowsPageRender(t *testing.T) {
 		b.Look = b.Brand.DefaultLook()
 		d := SaverWindowsData{BaseData: b, ProgramVersion: schoner.ProgramVersion, Inside: true, SaverOn: true, CanSign: true, CanCert: true,
 			Secure: true, BaseOK: true,
+			Addrs: []saverWinAddr{{Key: "intern", Label: "Intern (Firmennetz, eingestellte Adresse)", Base: "https://pdh.example"},
+				{Key: "tailnet", Label: "Tailnet (Tailscale)", Base: "https://pdh.tail1234.ts.net"},
+				{Key: "cloudflare", Label: "Cloudflare (von außen)", Base: "https://pdh-cf.example"}},
 			Profiles: []saverProfile{{ID: "01a18200-0000-7000-8000-000000000001", Name: "Halle 1"}, {ID: "01a18200-0000-7000-8000-000000000002", Name: "Büro", IsDefault: true}},
 			PCs: []saverWinPC{{ID: "01a18200-0000-7000-8000-0000000000a1", Name: "PC-Meister", ProfileID: "01a18200-0000-7000-8000-000000000001",
 				ProfileName: "Halle 1", Version: "0.9.0", Outdated: true, LastSeen: "16.12.2026 08:00"},
@@ -48,7 +51,8 @@ func TestSaverWindowsPageRender(t *testing.T) {
 		out := renderFrameForTest(t, "saver_windows", d)
 		for _, want := range []string{"PC-Meister", "veraltet", "von Hand gesperrt", "3 von 10 genutzt", "apt-get install -y osslsigncode",
 			`Cert:\CurrentUser\Root`, `Cert:\LocalMachine\Root`, "nicht unter „Vertrauenswürdige Herausgeber“", certSHA1(cs.Raw),
-			"<details>", "nur bewusst wählen",
+			`name="weg"`, `value="intern"`, `value="tailnet"`, `value="cloudflare"`, "https://pdh.tail1234.ts.net",
+				"<details>", "nur bewusst wählen",
 			`action="/admin/schoner-windows/code"`, `action="/admin/schoner-windows/befehl"`, `action="/admin/schoner-windows/signieren"`} {
 			if !strings.Contains(out, want) {
 				t.Errorf("neu=%v: %q fehlt", newFrame, want)

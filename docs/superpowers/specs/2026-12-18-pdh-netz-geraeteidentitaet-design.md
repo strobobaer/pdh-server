@@ -89,3 +89,11 @@ lässt sich **ohne** neues Netz erreichen:
 
 Kein eigenes VPN-Protokoll, keine Namensauflösung außerhalb des PDH, keine Ersetzung der Benutzer-Anmeldung,
 keine Änderung an Tailscale. Sicherheitsprüfung (Opus) ist vor dem Bau von ID-1 Pflicht.
+
+## 8. Tailnet bleibt für Service und Support (Anwender 18.12.2026)
+
+Pipinet ersetzt das Tailnet nicht. Das Tailnet (Tailscale) bleibt als Weg für **Service und Support**
+(Wartungszugang, SSH, Terminal zum Host, Fernhilfe durch den Anbieter) und als Zone „innerhalb“ für Terminals
+erhalten. Pipinet regelt, **welches Gerät** zum PDH gehört; das Tailnet regelt, **wer zu Service-Zwecken** an die
+Server kommt. Beide laufen nebeneinander. In der Verbindungsauswahl des Bildschirmschoners (0.82.245) bleibt das
+Tailnet wählbar, die Seite „Tailnet“ (0.82.127) bleibt unverändert.
