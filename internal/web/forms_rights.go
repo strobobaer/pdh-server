@@ -25,13 +25,15 @@ const (
 	permFormsPrint   = "forms.print"
 	permFormsRelease = "forms.release"
 	permFormsAdmin   = "forms.admin"
+	// permFormsSlides: Folien des Infobildschirms gestalten (D6, ersetzt terminal.slides.edit 1:1).
+	permFormsSlides = "forms.slides"
 	// docNoDept: Platzhalter-Abteilung eines Dokuments ohne Abteilung (Firmendokument).
 	docNoDept = "00000000-0000-0000-0000-000000000000"
 )
 
 // retiredPerms: abgelöste Rechte. Sie werden nirgends geprüft, angezeigt oder vergeben; die Zeilen
 // bleiben bis zur nächsten Nebenversion stehen (Rückfall beim Zurückspielen der Programmversion).
-var retiredPerms = []string{"protocols.view", "protocols.create", "protocols.release", "protocols.send", "protocols.admin"}
+var retiredPerms = []string{"protocols.view", "protocols.create", "protocols.release", "protocols.send", "protocols.admin", "terminal.slides.edit"}
 
 var errPermRetired = errors.New("dieses Recht gibt es nicht mehr; es wurde durch die Rechte „Formulare“ ersetzt")
 
@@ -119,6 +121,23 @@ func (h *Handler) docCan(r *http.Request, d *document.Document, action string) (
 	if h.protoStandIn(r) && (action == dactRelease || action == dactReview || action == dactSubmit || action == dactEdit || action == dactDelete) {
 		return false, msgProtoStandIn
 	}
+	// Folien des Infobildschirms (Art slide): Gestalten, Einreichen und Freigeben verlangen allein das Recht
+	// „Folien gestalten“ (überall); forms.create und forms.release genügen dafür nicht. Gelöscht wird nur im Infobildschirm.
+	if d != nil && d.Kind == string(document.KindSlide) {
+		switch action {
+		case dactEdit, dactSubmit, dactReview, dactRelease:
+			if h.formsAll(r, permFormsSlides) {
+				return true, ""
+			}
+			return false, "Dir fehlt das Recht „Folien des Infobildschirms gestalten“ in allen Abteilungen."
+		case dactView, dactUse:
+			// Die Einstellungen einer Folie (Live-Objekt) sehen nur, die Folien gestalten dürfen.
+			if h.formsAll(r, permFormsSlides) {
+				return true, ""
+			}
+			return false, "Dir fehlt das Recht „Folien des Infobildschirms gestalten“ in allen Abteilungen."
+		}
+	}
 	var perm, why string
 	switch action {
 	case dactView, dactUse:
@@ -165,6 +184,9 @@ func (h *Handler) releaseDenied(r *http.Request, d *document.Document, rev *docu
 	uid := getUser(r).ID
 	info, _ := document.Info(document.Kind(d.Kind))
 	fourEyes := (d.DepartmentID == "" && d.Scope != document.ScopePersonal) || info.ArchiveRequired
+	if d.Kind == string(document.KindSlide) {
+		fourEyes = false // Freigabe einer Folie = Anzeigeänderung; das Recht „Folien gestalten“ wird ohnehin ausdrücklich vergeben
+	}
 	if !fourEyes || (rev.EditedBy != uid && rev.SubmittedBy != uid && rev.CreatedBy != uid && !slices.Contains(rev.Editors, uid)) {
 		return "", false
 	}

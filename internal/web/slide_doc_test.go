@@ -116,6 +116,11 @@ func TestShowRuleMatches(t *testing.T) {
 		{"Uhrzeit draußen", document.ShowRule{From: "12:00", To: "14:00"}, mon, false},
 		{"über Mitternacht", document.ShowRule{From: "22:00", To: "06:00"}, mon.Add(-3 * time.Hour), false},
 		{"über Mitternacht spät", document.ShowRule{From: "22:00", To: "06:00"}, mon.Add(12 * time.Hour), true},
+		// Fenster über Mitternacht: Wochentag des Beginns (Montag 22:00 bis Dienstag 06:00)
+		{"Nachtfenster am Dienstag früh gehört zum Montag", document.ShowRule{Weekdays: []int{1}, From: "22:00", To: "06:00"}, mon.Add(15*time.Hour + 30*time.Minute), true},
+		{"Nachtfenster am Montag früh gehört zum Sonntag", document.ShowRule{Weekdays: []int{1}, From: "22:00", To: "06:00"}, mon.Add(-7 * time.Hour), false},
+		{"Nachtfenster am Montag Abend", document.ShowRule{Weekdays: []int{1}, From: "22:00", To: "06:00"}, mon.Add(12*time.Hour + 30*time.Minute), true},
+		{"Von gleich Bis", document.ShowRule{From: "10:00", To: "10:00"}, mon, false},
 	}
 	for _, c := range cases {
 		if got := c.r.Matches(c.now); got != c.want {

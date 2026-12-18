@@ -90,7 +90,7 @@ func TestFormsAdminHasAllEverywhere(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM role_permissions rp
 		JOIN roles r ON r.id = rp.role_id AND r.key = 'admin'
-		JOIN permissions p ON p.id = rp.permission_id AND p.key LIKE 'forms.%' AND rp.department_id IS NULL`).Scan(&n); err != nil {
+		JOIN permissions p ON p.id = rp.permission_id AND p.key IN ('forms.view', 'forms.create', 'forms.print', 'forms.release', 'forms.admin') AND rp.department_id IS NULL`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 5 {

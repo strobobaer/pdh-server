@@ -31,31 +31,80 @@ CREATE TABLE IF NOT EXISTS doc_show_rules (
 );
 CREATE INDEX IF NOT EXISTS doc_show_rules_doc ON doc_show_rules (document_id);
 
--- Löschen einer Folie nimmt ihr Dokument mit. Die Sperren gegen das Löschen freigegebener Revisionen
--- bleiben für alle anderen Dokumente bestehen; nur wer in derselben Transaktion pdh.slide_purge setzt
--- (das tut allein das Löschen einer Folie, nach Prüfung der Dokumentart), darf Revisionen mitlöschen.
--- Die Funktionen werden aus ihrem jetzigen Text abgeleitet, damit spätere Änderungen daran erhalten bleiben.
-DO $$
-DECLARE
-    def text;
-    patched text;
+-- Löschen einer Folie nimmt ihr Dokument mit: Die Sperre gegen das Löschen eines Dokuments mit geprüften oder
+-- freigegebenen Revisionen gilt für alle anderen Dokumente weiter; ausgenommen sind Folien (Art 'slide') und
+-- Etikettenvorlagen (Art 'label.%', Migration 410 des Pakets D5). Die Revisionen eines Dokuments, das schon
+-- gelöscht ist, dürfen mit ihm gehen (Kaskade). Die Anwendung löscht Folien-Dokumente nur nach Prüfung der
+-- Art (PurgeSlideDocument); die Verwaltung der Formulare lehnt das Löschen von Folien ab.
+--
+-- ABSTIMMUNG MIT 410 (D5): Beide Migrationen ersetzen dieselben zwei Funktionen vollständig. Diese Fassung
+-- ist die Vereinigung beider Ausnahmen (label.% und slide) auf dem Stand von 410. Beim Zusammenführen steht
+-- die Nummer von D5 (410) VOR dieser (415), sodass 415 zuletzt läuft und die endgültige Fassung setzt;
+-- ändert 410 die Funktionen später noch einmal, muss 415 mit angepasst werden (Test
+-- TestSlideFreezeFunctionsKeepExceptions prüft beide Ausnahmen).
+CREATE OR REPLACE FUNCTION pdh_document_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    def := pg_get_functiondef('pdh_document_revision_frozen()'::regprocedure);
-    IF position('pdh.slide_purge' IN def) = 0 THEN
-        patched := replace(def, 'IF OLD.state <> ''draft'' THEN',
-            'IF OLD.state <> ''draft'' AND coalesce(current_setting(''pdh.slide_purge'', true), '''') <> ''on'' THEN');
-        IF patched = def THEN
-            RAISE EXCEPTION 'pdh_document_revision_frozen: Anpassung nicht möglich (Text hat sich geändert)';
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.kind NOT LIKE 'label.%' AND OLD.kind <> 'slide'
+           AND EXISTS (SELECT 1 FROM document_revisions WHERE document_id = OLD.id AND state <> 'draft') THEN
+            RAISE EXCEPTION 'Ein Dokument mit geprüften oder freigegebenen Revisionen kann nicht gelöscht werden.' USING ERRCODE = 'P0001';
         END IF;
-        EXECUTE patched;
+        RETURN OLD;
     END IF;
-    def := pg_get_functiondef('pdh_document_frozen()'::regprocedure);
-    IF position('pdh.slide_purge' IN def) = 0 THEN
-        patched := replace(def, 'AND state <> ''draft'') THEN',
-            'AND state <> ''draft'') AND coalesce(current_setting(''pdh.slide_purge'', true), '''') <> ''on'' THEN');
-        IF patched = def THEN
-            RAISE EXCEPTION 'pdh_document_frozen: Anpassung nicht möglich (Text hat sich geändert)';
+    IF NEW.kind <> OLD.kind OR NEW.doc_number <> OLD.doc_number THEN
+        RAISE EXCEPTION 'Art und Nummer eines Dokuments lassen sich nicht ändern.' USING ERRCODE = 'P0001';
+    END IF;
+    IF NEW.current_revision_id IS DISTINCT FROM OLD.current_revision_id AND NEW.current_revision_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM document_revisions r WHERE r.id = NEW.current_revision_id
+                          AND r.document_id = NEW.id AND r.state = 'released') THEN
+        RAISE EXCEPTION 'Aktuell kann nur eine freigegebene Revision dieses Dokuments sein.' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- Eine Revision lässt sich nur löschen, solange sie ein Entwurf ist – außer mit dem ganzen Dokument
+-- einer Etikettenvorlage (dann ist das Dokument beim Nachziehen der Revisionen schon weg).
+CREATE OR REPLACE FUNCTION pdh_document_revision_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.state <> 'draft'
+           AND EXISTS (SELECT 1 FROM documents d WHERE d.id = OLD.document_id) THEN
+            RAISE EXCEPTION 'Eine Revision, die geprüft oder freigegeben wurde, kann nicht gelöscht werden.' USING ERRCODE = 'P0001';
         END IF;
-        EXECUTE patched;
+        RETURN OLD;
     END IF;
+    IF OLD.state = 'superseded' THEN
+        RAISE EXCEPTION 'Eine ersetzte Revision ist unveränderlich.' USING ERRCODE = 'P0001';
+    END IF;
+    IF NEW.document_id <> OLD.document_id OR NEW.rev <> OLD.rev THEN
+        RAISE EXCEPTION 'Dokument und Revisionsnummer lassen sich nicht ändern.' USING ERRCODE = 'P0001';
+    END IF;
+    IF OLD.state = 'released' THEN
+        IF NEW.state <> 'superseded' OR NEW.superseded_at IS NULL OR NEW.superseded_by_rev IS NULL
+           OR (to_jsonb(NEW) - 'state' - 'superseded_at' - 'superseded_by_rev')
+              IS DISTINCT FROM (to_jsonb(OLD) - 'state' - 'superseded_at' - 'superseded_by_rev') THEN
+            RAISE EXCEPTION 'Eine freigegebene Revision ist unveränderlich.' USING ERRCODE = 'P0001';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF OLD.state = 'review' THEN
+        IF NEW.state = 'superseded' THEN
+            RAISE EXCEPTION 'Eine Revision in Prüfung kann nicht ersetzt werden.' USING ERRCODE = 'P0001';
+        END IF;
+        IF NEW.state = 'draft' THEN
+            IF coalesce(NEW.return_note, '') = '' THEN
+                RAISE EXCEPTION 'Beim Zurückgeben ist ein Grund nötig.' USING ERRCODE = 'P0001';
+            END IF;
+            RETURN NEW;
+        END IF;
+        IF NEW.definition IS DISTINCT FROM OLD.definition OR NEW.fingerprint IS DISTINCT FROM OLD.fingerprint OR NEW.overlay IS DISTINCT FROM OLD.overlay THEN
+            RAISE EXCEPTION 'Eine Revision in Prüfung kann nicht mehr geändert werden.' USING ERRCODE = 'P0001';
+        END IF;
+        RETURN NEW;
+    END IF;
+    -- Entwurf
+    IF NEW.state NOT IN ('draft', 'review') THEN
+        RAISE EXCEPTION 'Ein Entwurf wird erst geprüft und dann freigegeben.' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NEW;
 END $$;

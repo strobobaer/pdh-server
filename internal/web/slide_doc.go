@@ -6,6 +6,7 @@ package web
 // aus der freigegebenen Revision; der Rückfallschalter forms.fallback.slides schaltet auf die alten Spalten.
 
 import (
+	"errors"
 	"context"
 	"encoding/json"
 	"strings"
@@ -107,6 +108,7 @@ func (h *Handler) EnsureSlideDocuments(ctx context.Context) error {
 		ids = append(ids, id)
 	}
 	rows.Close()
+	var failed []error
 	for _, id := range ids {
 		if err := func() error {
 			tx, err := h.db.Begin(ctx)
@@ -141,10 +143,11 @@ func (h *Handler) EnsureSlideDocuments(ctx context.Context) error {
 			}
 			return tx.Commit(ctx)
 		}(); err != nil {
-			return err
+			failed = append(failed, err) // die übrigen Folien bekommen ihr Dokument trotzdem
+			componentLog("terminal").Error().Str("slide", id).Err(err).Msg("folie: dokument nicht angelegt")
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // slideShowRule: Anzeigezeiten einer Folie (Tabelle doc_show_rules).
@@ -174,14 +177,15 @@ func (h *Handler) loadShowRules(ctx context.Context, docIDs []string) (map[strin
 type slideDocs struct {
 	def      map[string]document.Definition
 	released map[string]time.Time
+	rev      map[string]int // Nummer der freigegebenen Revision (1 = vom System angelegt)
 }
 
 func (h *Handler) loadSlideDocs(ctx context.Context, docIDs []string) (slideDocs, error) {
-	out := slideDocs{def: map[string]document.Definition{}, released: map[string]time.Time{}}
+	out := slideDocs{def: map[string]document.Definition{}, released: map[string]time.Time{}, rev: map[string]int{}}
 	if len(docIDs) == 0 {
 		return out, nil
 	}
-	rows, err := h.db.Query(ctx, `SELECT d.id::text, r.definition, COALESCE(r.released_at, r.created_at)
+	rows, err := h.db.Query(ctx, `SELECT d.id::text, r.definition, COALESCE(r.released_at, r.created_at), r.rev
 		FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
 		WHERE d.kind = 'slide' AND d.id = ANY($1::uuid[])`, docIDs)
 	if err != nil {
@@ -192,14 +196,15 @@ func (h *Handler) loadSlideDocs(ctx context.Context, docIDs []string) (slideDocs
 		var id string
 		var raw []byte
 		var at time.Time
-		if err := rows.Scan(&id, &raw, &at); err != nil {
+		var rev int
+		if err := rows.Scan(&id, &raw, &at, &rev); err != nil {
 			return out, err
 		}
 		def, err := document.Decode(raw)
 		if err != nil {
 			continue // unlesbare Fassung: die Folie läuft über ihre Spalten
 		}
-		out.def[id], out.released[id] = def, at
+		out.def[id], out.released[id], out.rev[id] = def, at, rev
 	}
 	return out, rows.Err()
 }
@@ -249,7 +254,8 @@ func (h *Handler) slideDocView(ctx context.Context, slides []terminalSlide, now 
 		}
 		def, haveDef := docs.def[s.DocumentID]
 		if s.Kind == slideKindDokument {
-			if !haveDef {
+			// Eine neue eigene Folie erscheint erst, wenn jemand sie gestaltet und freigegeben hat (Revision 1 legt das System leer an).
+			if !haveDef || docs.rev[s.DocumentID] < 2 {
 				continue
 			}
 			if _, live := def.IsLiveSlide(); live {

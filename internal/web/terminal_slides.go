@@ -32,13 +32,13 @@ import (
 //	POST /terminal-slides/{id}/move?d=-1|1 eine Stelle nach oben bzw. unten
 //	GET  /terminal-slides/{id}/image       Bild der Folie (Vorschau)
 //
-// Alles nur mit dem Recht terminal.slides.edit. Schreib-Routen stehen zusätzlich in gateRules.
+// Alles nur mit dem Recht forms.slides (überall; früher terminal.slides.edit). Schreib-Routen stehen zusätzlich in gateRules.
 // Das Formular ist ein normales POST wie die anderen Seiten (Schutz vor Fremdaufrufen: Sitzungs-Cookie SameSite=Lax).
 // Jede Änderung meldet den globalen Terminals „slides“ (notifySlideTerminals im Store).
 
 const (
-	// Seit D6 (Migration 416) gilt forms.create überall; terminal.slides.edit bleibt als Zeile stehen, wird aber nirgends geprüft.
-	permTerminalSlides = permFormsCreate
+	// Seit D6 (Migration 416) gilt forms.slides überall; terminal.slides.edit bleibt als Zeile stehen, wird aber nirgends geprüft.
+	permTerminalSlides = permFormsSlides
 	permSaverRelease   = "screensaver.release" // Folien für den Bildschirmschoner freigeben
 	// Grafana-Folien zeigt der Schoner nie (buildSlidesDoc): Er läuft ohne Sitzung, Grafana kennt keine Abteilung.
 	msgSaverNoGrafana = "Grafana-Folien zeigt der Bildschirmschoner nicht."
@@ -381,7 +381,7 @@ func (h *Handler) slideFormPage(w http.ResponseWriter, r *http.Request, s termin
 	}
 	if !isNew {
 		d.Rules = h.slideRulesFor(r, s.DocumentID)
-		d.RuleErr = r.URL.Query().Get("rule_err")
+		d.RuleErr = slideRuleErrText(r.URL.Query().Get("rule_err"))
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	if status != http.StatusOK {

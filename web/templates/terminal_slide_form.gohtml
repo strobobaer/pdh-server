@@ -195,7 +195,7 @@
 <div class="card" style="margin-top:14px">
   <div class="card-title"><span><i class="ti ti-clock" aria-hidden="true"></i> Anzeigezeiten</span></div>
   <p class="sf-hint">Ohne Anzeigezeit läuft die Folie immer. Mit Anzeigezeiten erscheint sie nur, solange eine davon gilt.</p>
-  {{if .RuleErr}}<div role="alert" class="sf-hint" style="color:var(--red)">{{.RuleErr}}</div>{{end}}
+  {{if .RuleErr}}<div role="alert" class="sf-hint" style="color:var(--err)">{{.RuleErr}}</div>{{end}}
   {{range .Rules}}
   <form method="POST" action="/terminal-slides/{{$.Slide.ID}}/rules/{{.ID}}/delete" class="sf-acts" style="align-items:center;margin-bottom:6px">
     <span>{{if .Name}}<b>{{.Name}}</b> · {{end}}{{.Text}}</span>

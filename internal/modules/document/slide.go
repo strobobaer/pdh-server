@@ -87,7 +87,10 @@ func (s Store) CreateReleasedSlide(ctx context.Context, tx pgx.Tx, name string, 
 }
 
 // ErrSlideInReview: Die Folie hat eine Fassung in Prüfung; sie wird nicht überschrieben.
-var ErrSlideInReview = errors.New("Das Dokument der Folie ist in Prüfung")
+// ErrSlideNoDerive: Folien des Infobildschirms lassen sich nicht ableiten.
+var ErrSlideNoDerive = errors.New("Folien des Infobildschirms lassen sich nicht ableiten")
+
+var ErrSlideInReview =errors.New("Das Dokument der Folie ist in Prüfung")
 
 // PublishSlide gibt eine geänderte Definition als neue Revision frei (nichts, wenn sie gleich ist). Ein offener
 // Entwurf ab Revision 2 wird dafür verworfen (die Folie im Infobildschirm hat Vorrang).
@@ -160,7 +163,7 @@ func (s Store) PublishSlide(ctx context.Context, tx pgx.Tx, docID, name string, 
 }
 
 // PurgeSlideDocument löscht das Dokument einer gelöschten Folie samt freigegebener Revisionen. Nur Folien,
-// nur in der Transaktion des Löschens (Einstellung pdh.slide_purge, siehe Migration 415).
+// die Sperre der Datenbank nimmt Folien (Art slide) von der Löschsperre aus (Migration 415).
 func (s Store) PurgeSlideDocument(ctx context.Context, tx pgx.Tx, docID string) error {
 	var kind string
 	if err := tx.QueryRow(ctx, `SELECT kind FROM documents WHERE id = $1::uuid`, docID).Scan(&kind); err != nil {
@@ -172,14 +175,12 @@ func (s Store) PurgeSlideDocument(ctx context.Context, tx pgx.Tx, docID string) 
 	if kind != string(KindSlide) {
 		return errors.New("kein Folien-Dokument")
 	}
-	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.slide_purge', 'on', true)`); err != nil {
-		return err
-	}
 	return s.DeleteDocument(ctx, tx, docID)
 }
 
-// SlideRuleMatches: Passt eine Anzeigezeit (Gültigkeit, Wochentage, Uhrzeit) auf den Zeitpunkt now (Ortszeit)?
-// Wochentage 1 = Montag bis 7 = Sonntag; leere Liste = alle. Von/Bis gelten als Zeitfenster (über Mitternacht erlaubt).
+// ShowRule: Anzeigezeit einer Folie. Matches fragt, ob sie auf den Zeitpunkt now passt; es zählt die Zeitzone von now,
+// im Betrieb die Ortszeit des Servers (Europe/Berlin). Wochentage 1 = Montag bis 7 = Sonntag; leere Liste = alle.
+// Von/Bis ist ein Zeitfenster (über Mitternacht erlaubt, dann zählt der Wochentag und das Datum des Beginns).
 type ShowRule struct {
 	ValidFrom, ValidTo *time.Time
 	Weekdays           []int
@@ -187,7 +188,13 @@ type ShowRule struct {
 }
 
 func (r ShowRule) Matches(now time.Time) bool {
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	cur := now.Format("15:04")
+	// Ein Fenster über Mitternacht (Von > Bis) gehört zum Tag seines Beginns: nach Mitternacht zählt noch der Vortag.
+	start := now
+	if r.From != "" && r.To != "" && r.From > r.To && cur < r.To {
+		start = now.AddDate(0, 0, -1)
+	}
+	day := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, now.Location())
 	if r.ValidFrom != nil && day.Before(time.Date(r.ValidFrom.Year(), r.ValidFrom.Month(), r.ValidFrom.Day(), 0, 0, 0, 0, now.Location())) {
 		return false
 	}
@@ -195,7 +202,7 @@ func (r ShowRule) Matches(now time.Time) bool {
 		return false
 	}
 	if len(r.Weekdays) > 0 {
-		wd := int(now.Weekday())
+		wd := int(start.Weekday())
 		if wd == 0 {
 			wd = 7
 		}
@@ -210,8 +217,10 @@ func (r ShowRule) Matches(now time.Time) bool {
 		}
 	}
 	if r.From != "" && r.To != "" {
-		cur := now.Format("15:04")
-		if r.From <= r.To {
+		if r.From == r.To {
+			return false // leeres Fenster (die Eingabe lehnt es ab)
+		}
+		if r.From < r.To {
 			return cur >= r.From && cur < r.To
 		}
 		return cur >= r.From || cur < r.To

@@ -184,7 +184,7 @@ func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
 		d.Err = h.docMsg(r, err)
 	}
 	for _, doc := range list {
-		if (doc.Kind == string(document.KindSlide) && d.Kind != doc.Kind) || !h.formsHas(r, permFormsView, doc) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), strings.ToLower(d.Q))) {
+		if (doc.Kind == string(document.KindSlide) && d.Kind != doc.Kind) || (doc.Kind == string(document.KindSlide) && !h.formsAll(r, permFormsSlides)) || !h.formsHas(r, permFormsView, doc) && doc.Kind != string(document.KindSlide) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), strings.ToLower(d.Q))) {
 			continue
 		}
 		state := document.StateReleased
@@ -269,6 +269,13 @@ func (h *Handler) docLoad(r *http.Request) (*document.Document, error) {
 	doc, err := h.docStore().Get(r.Context(), h.db, id)
 	if err != nil {
 		return nil, err
+	}
+	if doc.Kind == string(document.KindSlide) {
+		// Folien-Dokumente: nur mit dem Recht „Folien gestalten“ (docCan), nicht mit forms.view
+		if ok, _ := h.docCan(r, doc, dactView); !ok {
+			return nil, document.ErrNotFound
+		}
+		return doc, nil
 	}
 	if !h.formsHas(r, permFormsView, doc) {
 		return nil, document.ErrNotFound
@@ -470,6 +477,7 @@ func (h *Handler) DocumentReturn(w http.ResponseWriter, r *http.Request) {
 
 // DocumentRelease: POST /documents/{id}/revisions/{rev}/release
 func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
+	revokedSlide := ""
 	h.revisionAction(w, r, "released", func(tx pgx.Tx, doc *document.Document, rev *document.Revision) error {
 		selfRelease := false
 		err := h.docStore().ReleaseChecked(r.Context(), tx, rev.ID, docActor(r), r.PostFormValue("fp"), time.Now(), func(locked *document.Revision) (bool, error) {
@@ -489,8 +497,23 @@ func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
 		if selfRelease {
 			h.notifyFormsAdmins(r.Context(), doc.Number+" Revision "+strconv.Itoa(rev.Rev), userFullName(r))
 		}
+		// Folie: Wer die Freigabe für den Bildschirmschoner nicht hat, behält sie bei einer geänderten Folie nicht
+		// (wie beim Speichern im Infobildschirm); die Änderung steht im Verlauf der Folie.
+		if doc.Kind == string(document.KindSlide) && !h.mayReleaseSaver(r) {
+			var sid string
+			err := tx.QueryRow(r.Context(), `UPDATE terminal_slides SET screensaver_release = false, updated_at = NOW()
+				WHERE document_id = $1::uuid AND screensaver_release RETURNING id::text`, doc.ID).Scan(&sid)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			revokedSlide = sid
+		}
 		return nil
 	}, func(doc *document.Document, rev *document.Revision) {
+		if revokedSlide != "" {
+			h.addHistory(r.Context(), "terminal_slide", revokedSlide, "update", "screensaver_release", slideReleaseText(true), slideReleaseText(false),
+				"Freigabe zurückgenommen: geändert ohne das Recht zur Freigabe", getUser(r).ID)
+		}
 		if doc.Scope == document.ScopeCompany {
 			h.notifyBaseChanged(r.Context(), doc, rev.Rev)
 		}

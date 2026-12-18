@@ -588,9 +588,9 @@ var gateRules = []gateRule{
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/ui/raster/[a-z][a-z0-9-]{0,32}/firm$`),
 	// Etiketten-Designer: Vorlagen gelten für das ganze Unternehmen (label_templates_web.go)
 	gr(wPost, permLabelsDesign, gateEverywhere, false, `^/labels/designer(?:/.*)?$`),
-	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit forms.create (überall; früher terminal.slides.edit)
+	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit forms.slides (überall; früher terminal.slides.edit)
 	gr(wPost, permTerminalSlides, gateEverywhere, false, `^/terminal-slides(?:`+gID+`(?:/delete|/move|/rules|/rules`+gID+`/delete)?)?/?$`),
-	// … und Folien für den Bildschirmschoner freigeben (der Handler verlangt zusätzlich forms.create überall)
+	// … und Folien für den Bildschirmschoner freigeben (der Handler verlangt zusätzlich forms.slides überall)
 	gr(wPost, permSaverRelease, gateEverywhere, false, `^/terminal-slides`+gID+`/schoner$`),
 	// … und den eigenen Browser einem Schoner-Profil zuordnen (Aufgabe 9; Start und Entsperren brauchen kein Recht)
 	gr(wPost, permSaverAssign, "", false, `^/schoner/geraet$`),
@@ -878,6 +878,14 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 			const msg = "Keine Berechtigung: Die Anmeldung ist nicht mehr gültig. Bitte neu anmelden."
 			gateDeny(w, r, msg, msg)
 			return
+		}
+		// Dokumente der Art Folie (Infobildschirm): Gestalten, Einreichen, Zurückgeben und Freigeben verlangen allein
+		// forms.slides in allen Abteilungen (docCan prüft es im Handler noch einmal).
+		if refType == docRef && id != "" && (perm == permFormsCreate || perm == permFormsRelease) && h.db != nil {
+			var kind string
+			if h.db.QueryRow(r.Context(), `SELECT kind FROM documents WHERE id = $1::uuid`, id).Scan(&kind) == nil && kind == "slide" {
+				perm, refType, id = permFormsSlides, gateEverywhere, ""
+			}
 		}
 		ok := gatePermOK(perm, func(p string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), p) })
 		if ok && refType == gateEverywhere {

@@ -1,7 +1,7 @@
 package web
 
 // Anzeigezeiten einer Folie (D6): Hat eine Folie aktive Regeln, erscheint sie nur, solange eine davon gilt.
-// POST /terminal-slides/{id}/rules, POST /terminal-slides/{id}/rules/{rid}/delete – Recht wie die Folien (forms.create überall).
+// POST /terminal-slides/{id}/rules, POST /terminal-slides/{id}/rules/{rid}/delete – Recht wie die Folien (forms.slides überall).
 
 import (
 	"errors"
@@ -18,6 +18,27 @@ import (
 )
 
 var slideClockRe = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+// slideRuleErrText: Text zum Fehlerkennzeichen (unbekannte Kennzeichen zeigen nichts, nie freier Text aus der Adresse).
+func slideRuleErrText(code string) string {
+	switch code {
+	case "name":
+		return "Der Name darf höchstens 100 Zeichen haben."
+	case "wochentag":
+		return "Ungültiger Wochentag."
+	case "uhrzeit":
+		return "Uhrzeit von und bis bitte beide als HH:MM angeben."
+	case "gleich":
+		return "Von und bis dürfen nicht gleich sein."
+	case "zeitraum":
+		return "Gültig von/bis ist kein gültiger Zeitraum."
+	case "leer":
+		return "Eine Anzeigezeit braucht mindestens einen Wochentag, eine Uhrzeit oder einen Zeitraum."
+	case "zuviele":
+		return "Höchstens 20 Anzeigezeiten je Folie."
+	}
+	return ""
+}
 
 // slideRuleView: eine Anzeigezeit im Formular.
 type slideRuleView struct {
@@ -106,19 +127,20 @@ func (h *Handler) TerminalSlideRuleAddWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	back := "/terminal-slides/" + chi.URLParam(r, "id")
+	// Fehler gehen als festes Kennzeichen in die Adresse; den Text liefert slideRuleErrText.
 	fail := func(msg string) {
 		http.Redirect(w, r, back+"?"+url.Values{"rule_err": {msg}}.Encode(), http.StatusSeeOther)
 	}
 	name := strings.TrimSpace(r.FormValue("name"))
 	if utf8.RuneCountInString(name) > 100 {
-		fail("Der Name darf höchstens 100 Zeichen haben.")
+		fail("name")
 		return
 	}
 	var wd []int
 	for _, v := range r.Form["wd"] {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > 7 {
-			fail("Ungültiger Wochentag.")
+			fail("wochentag")
 			return
 		}
 		wd = append(wd, n)
@@ -128,22 +150,26 @@ func (h *Handler) TerminalSlideRuleAddWeb(w http.ResponseWriter, r *http.Request
 	}
 	from, to := strings.TrimSpace(r.FormValue("from")), strings.TrimSpace(r.FormValue("to"))
 	if (from == "") != (to == "") || (from != "" && (!slideClockRe.MatchString(from) || !slideClockRe.MatchString(to))) {
-		fail("Uhrzeit von und bis bitte beide als HH:MM angeben.")
+		fail("uhrzeit")
+		return
+	}
+	if from != "" && from == to {
+		fail("gleich")
 		return
 	}
 	vf, ok1 := slideFormDate(r, "valid_from")
 	vt, ok2 := slideFormDate(r, "valid_to")
 	if !ok1 || !ok2 || (vf != nil && vt != nil && vt.Before(*vf)) {
-		fail("Gültig von/bis ist kein gültiger Zeitraum.")
+		fail("zeitraum")
 		return
 	}
 	if len(wd) == 0 && from == "" && vf == nil && vt == nil {
-		fail("Eine Anzeigezeit braucht mindestens einen Wochentag, eine Uhrzeit oder einen Zeitraum.")
+		fail("leer")
 		return
 	}
 	var n int
 	if err := h.db.QueryRow(r.Context(), `SELECT count(*) FROM doc_show_rules WHERE document_id = $1::uuid`, docID).Scan(&n); err != nil || n >= 20 {
-		fail("Höchstens 20 Anzeigezeiten je Folie.")
+		fail("zuviele")
 		return
 	}
 	if _, err := h.db.Exec(r.Context(), `INSERT INTO doc_show_rules (document_id, name, weekdays, from_time, to_time, valid_from, valid_to, created_by)

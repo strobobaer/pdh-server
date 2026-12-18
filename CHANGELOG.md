@@ -19,11 +19,16 @@ im Kapitel „Versionen & Updates“ an.
 - Neu: In den Einstellungen der Formulare gibt es den Schalter „Folien des Infobildschirms aus den alten Einstellungen zeigen (Rückfall)“.
 
 ### Geändert
-- Folien im Infobildschirm anlegen, ändern, verschieben und löschen verlangt jetzt das Recht „Formulare erstellen“ in allen Abteilungen (vorher „Infobildschirm bearbeiten“). Rollen und Einzelrechte wurden übernommen; wer das alte Recht nur für eine Abteilung hatte, braucht es jetzt überall. Das alte Recht bleibt als Zeile stehen, wird aber nicht mehr geprüft.
+- Folien im Infobildschirm anlegen, ändern, verschieben und löschen verlangt jetzt das neue Recht „Folien des Infobildschirms gestalten“ (Kategorie Formulare), das das frühere „Infobildschirm bearbeiten“ 1:1 ablöst. Rollen und Einzelrechte wurden mit gleicher Erlaubnis, gleichen Verboten und gleicher Abteilungsebene übernommen; andere Rechte (auch „Formulare erstellen“) bleiben unberührt. Das Recht gilt wie bisher nur in allen Abteilungen. Das alte Recht bleibt als Zeile stehen, wird aber nicht mehr geprüft, angezeigt oder vergeben.
 - Das Löschen einer Folie löscht auch ihr Dokument.
+- Eine neue eigene Folie erscheint erst auf den Bildschirmen, wenn sie gestaltet und freigegeben wurde (vorher wäre eine leere Folie gelaufen). Anzeigezeiten mit gleichem Von und Bis werden abgelehnt; ein Fenster über Mitternacht gehört zum Wochentag und Datum seines Beginns (Ortszeit des Servers). Bilder fehlen in eigenen Folien vorerst, weil der Player sie noch nicht zeichnet. Jede Folie verbraucht eine Nummer aus dem Nummernkreis der Formulare.
 
 ### Sicherheit
+- Das Recht für die Folien wurde nicht auf „Formulare erstellen“ abgebildet, sondern durch ein eigenes Recht ersetzt: Wer Folien gestalten durfte, bekommt dadurch nicht das Recht, Protokolle und Firmendokumente zu bearbeiten; wem es verboten war, bleibt es. Rollen mit dem alten Recht nur in einer Abteilung bekommen das neue Recht ebenfalls nur dort (die Folien-Seiten verlangen es weiter überall). Der Formular-Administrator hat dieses Recht nicht automatisch: Es wird ausdrücklich vergeben. Eigene Folien gestalten, einreichen und freigeben verlangt dieses Recht, „Formulare erstellen“ und „Formulare freigeben“ genügen dafür nicht, und die Einstellungen der Folien-Dokumente sehen nur Personen mit diesem Recht.
+- Gibt jemand die Revision einer Folie frei, der die Freigabe für den Bildschirmschoner nicht hat, wird deren Freigabe für den Schoner zurückgenommen (mit Eintrag im Verlauf der Folie), wie beim Speichern im Infobildschirm.
+- Folien-Dokumente lassen sich nicht ableiten, nicht in der Formularverwaltung anlegen oder löschen. Die Sperre gegen das Löschen freigegebener Dokumente gilt weiter für alle anderen Dokumente; Folien (und Etikettenvorlagen) sind davon ausgenommen.
 - Ein verändertes Dokument kann die Art einer Folie nicht ändern; der Bildschirmschoner zeigt weiterhin nur freigegebene Folien und nie Daten ohne Abteilungsgrenze (Grafana nie).
+
 ## [0.82.266] – 2026-12-18
 
 ### Behoben

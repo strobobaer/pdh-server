@@ -154,6 +154,10 @@ func (h *Handler) DocumentDerive(w http.ResponseWriter, r *http.Request) {
 		h.documentDetail(w, r, base, tr(h.requestLang(r), msgDocStandIn))
 		return
 	}
+	if base.Kind == string(document.KindSlide) {
+		h.documentDetail(w, r, base, tr(h.requestLang(r), "Folien des Infobildschirms lassen sich nicht ableiten."))
+		return
+	}
 	name := strings.TrimSpace(r.FormValue("name"))
 	scope := r.FormValue("bereich")
 	if base.Scope != document.ScopeCompany || base.CurrentRev == 0 || name == "" || len([]rune(name)) > 120 ||

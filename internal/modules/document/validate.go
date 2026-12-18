@@ -51,8 +51,8 @@ func slideCatalog() Catalog {
 	}
 }
 
-// slideElements: Objekttypen einer frei gestalteten Folie (und des Live-Objekts).
-var slideElements = []string{protocol.ElText, protocol.ElField, protocol.ElImage, protocol.ElLine, protocol.ElBox, protocol.ElDate, protocol.ElLive}
+// slideElements: Objekttypen einer frei gestalteten Folie (und des Live-Objekts). Bilder fehlen bewusst: der Player zeichnet sie noch nicht.
+var slideElements = []string{protocol.ElText, protocol.ElField, protocol.ElLine, protocol.ElBox, protocol.ElDate, protocol.ElLive}
 
 // LiveKinds: die Arten, die ein Live-Objekt einer Folie haben kann (Folienarten des Infobildschirms).
 var LiveKinds = []string{"image", "text", "vorgaenge", "stats_faults", "stats_tickets", "stats_setup", "stats_downtime", "grafana", "website",

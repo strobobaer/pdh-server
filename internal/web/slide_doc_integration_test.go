@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -42,8 +43,13 @@ func TestSlideDocsEqualToOldPath(t *testing.T) {
 	h := e.saverH()
 	e.exec(`DELETE FROM app_settings WHERE key = $1`, settingFormsFallbackSlides)
 	var ids []string
+	dept := e.dept("D6Gl")
+	infra := e.infra("D6Gl", dept, "")
 	for _, s := range slideFixtures() {
 		s.ID, s.InfraIDs, s.DepartmentIDs, s.ShiftPlanID = "", nil, nil, ""
+		if s.Kind == slideKindVorgaenge || s.Kind == slideKindStatsFaults || s.Kind == slideKindTasks {
+			s.InfraIDs, s.DepartmentIDs = []string{infra}, []string{dept} // Listen von Anlagen und Abteilungen
+		}
 		s.Title = "D6 " + s.Kind + " " + e.sfx
 		if s.Kind == slideKindImage {
 			s.Image = slidePNG(t)
@@ -63,12 +69,29 @@ func TestSlideDocsEqualToOldPath(t *testing.T) {
 	v, err := h.terminalViewer(e.ctx, e.user("d6Term", "terminal", true))
 	e.must(err)
 	e.warm()
+	// zweiter Betrachter: Bildschirmschoner mit Abteilungsgrenze (freigegebene Folien, Listen von Anlagen und Abteilungen)
+	e.exec(`UPDATE terminal_slides SET screensaver_release = true WHERE id = ANY($1::uuid[])`, ids)
+	saver := slideViewer{UserID: e.user("d6GlSaver", saverRole, true), Role: saverRole, Saver: true, DeptLimit: []string{dept}}
 	withDocs, doc := slideDocJSON(t, e, h, v)
+	withDocsSaver, _ := slideDocJSON(t, e, h, saver)
 	e.setting(settingFormsFallbackSlides, "1")
 	t.Cleanup(func() { e.exec(`DELETE FROM app_settings WHERE key = $1`, settingFormsFallbackSlides) })
 	old, _ := slideDocJSON(t, e, h, v)
+	oldSaver, _ := slideDocJSON(t, e, h, saver)
 	if withDocs != old {
 		t.Fatalf("slides.json weicht ab:\n neu %s\n alt %s", withDocs, old)
+	}
+	if withDocsSaver != oldSaver {
+		t.Fatalf("slides.json des Schoners mit Abteilungsgrenze weicht ab:\n neu %s\n alt %s", withDocsSaver, oldSaver)
+	}
+	shown := 0
+	for _, id := range ids {
+		if strings.Contains(withDocsSaver, id) {
+			shown++
+		}
+	}
+	if shown == 0 {
+		t.Error("Schoner mit Abteilungsgrenze zeigt keine Folie – Vergleich nicht aussagekräftig")
 	}
 	n := 0
 	for _, s := range doc.Slides {
@@ -135,6 +158,18 @@ func TestSlideDocFollowsSlide(t *testing.T) {
 	}
 }
 
+// publishFree gibt eine neue Revision einer frei gestalteten Folie frei (so, wie es der Designer nach der Freigabe tut).
+func publishFree(t *testing.T, e *atEnv, h *Handler, docID, text string) {
+	t.Helper()
+	tx, err := h.db.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx) //nolint:errcheck // nach Commit wirkungslos
+	if _, err := h.docStore().PublishSlide(e.ctx, tx, docID, "", document.SlideFreeDefinition(text), "Test"); err != nil {
+		t.Fatal(err)
+	}
+	e.must(tx.Commit(e.ctx))
+}
+
 // Eine frei gestaltete Folie erscheint erst mit freigegebener Revision, trägt keine Betriebsdaten und fällt im Rückfall weg.
 func TestSlideDocFree(t *testing.T) {
 	e := newATEnv(t)
@@ -145,6 +180,12 @@ func TestSlideDocFree(t *testing.T) {
 	t.Cleanup(func() { e.must(h.deleteTerminalSlide(e.ctx, s.ID)) })
 	v, err := h.terminalViewer(e.ctx, e.user("d6Term2", "terminal", true))
 	e.must(err)
+	if js, _ := slideDocJSON(t, e, h, v); strings.Contains(js, s.ID) {
+		t.Fatal("neue eigene Folie läuft schon vor der Freigabe (Revision 1 ist leer)")
+	}
+	cur, err := h.getTerminalSlide(e.ctx, s.ID)
+	e.must(err)
+	publishFree(t, e, h, cur.DocumentID, "D6 Frei gestaltet")
 	js, doc := slideDocJSON(t, e, h, v)
 	var got *terminalSlideJSON
 	for i := range doc.Slides {
@@ -208,6 +249,9 @@ func TestSlideDocSecurity(t *testing.T) {
 		t.Cleanup(func() { e.must(h.deleteTerminalSlide(e.ctx, id)) })
 	}
 	e.exec(`UPDATE terminal_slides SET screensaver_release = true WHERE id = ANY($1::uuid[])`, []string{data.ID, free.ID})
+	curFree, err := h.getTerminalSlide(e.ctx, free.ID)
+	e.must(err)
+	publishFree(t, e, h, curFree.DocumentID, "D6 Frei2 gestaltet")
 	// Schoner von außen (keine Abteilungsgrenze): nur die Folie ohne Daten, nie die Datenfolie
 	out := slideViewer{UserID: e.user("d6Saver", saverRole, true), Role: saverRole, Saver: true}
 	js, _ := slideDocJSON(t, e, h, out)
@@ -240,29 +284,87 @@ func TestSlideDocSecurity(t *testing.T) {
 	}
 }
 
-// Wer nur das alte Recht hat, darf Folien nicht mehr bearbeiten; wer forms.create überall hat, darf.
+// Das Recht „Folien gestalten“ (forms.slides) gilt nur überall; das alte Recht und forms.create allein
+// reichen nicht, ein Verbot gilt vor der Erlaubnis.
 func TestSlideRightsFormsCreate(t *testing.T) {
 	e := newATEnv(t)
 	h := e.saverH()
 	old := e.user("d6Old", "viewer", false)
 	e.grant(old, "terminal.slides.edit", "", true)
+	create := e.user("d6Create", "viewer", false)
+	e.grant(create, "forms.create", "", true)
 	neu := e.user("d6New", "viewer", false)
-	e.grant(neu, "forms.create", "", true)
+	e.grant(neu, "forms.slides", "", true)
+	deptOnly := e.user("d6Dept", "viewer", false)
+	e.grant(deptOnly, "forms.slides", e.dept("D6Dept"), true)
+	denied := e.user("d6Denied", "viewer", false)
+	e.grant(denied, "forms.slides", "", false)
+	e.grant(denied, "forms.create", "", true)
 	e.warm()
 	post := func(uid string) int {
 		c, _ := srPost(e, h, uid, "", "/terminal-slides", url.Values{"kind": {"text"}, "title": {"d6x"}, "body": {"d6y"}, "duration": {"10"}})
 		return c
 	}
-	if c := post(old); c != http.StatusForbidden {
-		t.Errorf("altes Recht allein: %d, want 403", c)
+	for name, uid := range map[string]string{"altes Recht allein": old, "forms.create allein": create, "forms.slides nur in einer Abteilung": deptOnly, "mit Verbot": denied} {
+		if c := post(uid); c != http.StatusForbidden {
+			t.Errorf("%s: %d, want 403", name, c)
+		}
 	}
 	if c := post(neu); c >= 400 {
-		t.Errorf("forms.create überall: %d, want Erfolg", c)
+		t.Errorf("forms.slides überall: %d, want Erfolg", c)
 	}
 	ids, err := h.queryStrings(e.ctx, "SELECT id::text FROM terminal_slides WHERE title = 'd6x'")
 	e.must(err)
 	for _, id := range ids {
 		e.must(h.deleteTerminalSlide(e.ctx, id))
+	}
+}
+
+// Die Migration 416 übernimmt das alte Recht 1:1 als forms.slides (Erlaubnis, Verbot, Abteilungsebene),
+// berührt andere Rechte nicht und ist wiederholbar.
+func TestSlideRightsMigration416(t *testing.T) {
+	e := newATEnv(t)
+	sql, err := os.ReadFile("../../migrations/416_slide_rights.up.sql")
+	e.must(err)
+	dept := e.dept("D6Mig")
+	mkRole := func(key, deptID string) string {
+		r := e.id(`INSERT INTO roles (key, label, is_builtin, level) VALUES ($1, 'D6 Mig', false, 0) RETURNING id::text`, key+e.sfx)
+		e.exec(`INSERT INTO role_permissions (role_id, permission_id, department_id)
+			SELECT $1::uuid, id, NULLIF($2,'')::uuid FROM permissions WHERE key = 'terminal.slides.edit'`, r, deptID)
+		t.Cleanup(func() {
+			e.exec(`DELETE FROM role_permissions WHERE role_id = $1::uuid`, r)
+			e.exec(`DELETE FROM roles WHERE id = $1::uuid`, r)
+		})
+		return r
+	}
+	roleAll, roleDept := mkRole("d6migall", ""), mkRole("d6migdep", dept)
+	allow := e.user("d6MigA", "viewer", false)
+	deny := e.user("d6MigD", "viewer", false)
+	e.grant(allow, "terminal.slides.edit", dept, true)
+	e.grant(deny, "terminal.slides.edit", "", false)
+	e.grant(deny, "forms.create", "", true)
+	for i := 0; i < 2; i++ { // zweimal hintereinander
+		if _, err := e.pool.Exec(e.ctx, string(sql)); err != nil {
+			t.Fatalf("Lauf %d: %v", i+1, err)
+		}
+	}
+	for r, wantDept := range map[string]bool{roleAll: false, roleDept: true} {
+		if n := mustInt(e, `SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id AND p.key = 'forms.slides'
+			WHERE rp.role_id = $1::uuid AND (rp.department_id IS NOT NULL) = $2`, r, wantDept); n != 1 {
+			t.Errorf("Rolle (Abteilung %v): %d Zeilen forms.slides, want 1", wantDept, n)
+		}
+	}
+	if n := mustInt(e, `SELECT count(*) FROM user_permissions up JOIN permissions p ON p.id = up.permission_id AND p.key = 'forms.slides'
+		WHERE up.user_id = $1::uuid AND up.granted AND up.department_id = $2::uuid`, allow, dept); n != 1 {
+		t.Errorf("Erlaubnis mit Abteilung: %d, want 1", n)
+	}
+	if n := mustInt(e, `SELECT count(*) FROM user_permissions up JOIN permissions p ON p.id = up.permission_id AND p.key = 'forms.slides'
+		WHERE up.user_id = $1::uuid AND NOT up.granted AND up.department_id IS NULL`, deny); n != 1 {
+		t.Errorf("Verbot: %d, want 1", n)
+	}
+	if n := mustInt(e, `SELECT count(*) FROM user_permissions up JOIN permissions p ON p.id = up.permission_id AND p.key = 'forms.create'
+		WHERE up.user_id IN ($1::uuid, $2::uuid)`, allow, deny); n != 1 {
+		t.Errorf("forms.create unverändert: %d Zeilen, want 1", n)
 	}
 }
 
