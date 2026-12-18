@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -59,25 +60,43 @@ func (h *Handler) runDeliveries(ctx context.Context, t protoTrigger, p *protocol
 		!h.protoHasPerm(owner, p, permFormsCreate) {
 		return h.skipAll(ctx, t, p, targets, "Die Person, die die Regel angelegt hat, darf dieses Dokument nicht zustellen. Die Regel ruht.")
 	}
-	open := false
+	open, attempted := false, false
 	firstErr := ""
 	for _, tg := range targets {
 		if h.protoPaused() {
 			return false, nil
 		}
-		done, msg := h.deliverOne(ctx, t, owner, p, tg)
+		done, tried, msg := h.deliverOne(ctx, t, owner, p, tg)
 		open = open || !done
+		attempted = attempted || tried
 		if msg != "" && firstErr == "" {
 			firstErr = msg
 		}
 	}
-	h.docRuleError(ctx, t.ID, firstErr)
+	h.docRuleResult(ctx, t.ID, firstErr, attempted)
 	return !open, nil
 }
 
-// docRuleError merkt das Ergebnis des letzten Laufs an der Regel.
+// docRuleError merkt einen neuen Fehler an der Regel (Regelliste, Spalte „Letzter Lauf“).
 func (h *Handler) docRuleError(ctx context.Context, ruleID, msg string) {
-	if _, err := h.db.Exec(context.WithoutCancel(ctx), `UPDATE doc_triggers SET last_run_at = now(), last_error = $2 WHERE id = $1::uuid`, ruleID, msg); err != nil {
+	h.docRuleResult(ctx, ruleID, msg, true)
+}
+
+// docRuleResult merkt das Ergebnis eines Laufs: ein neuer Fehler ersetzt den Text; ein Lauf, der
+// etwas versucht hat, setzt nur die Zeit und leert den Text erst, wenn kein Ziel der Regel mehr
+// im Fehler, unklar oder abgelehnt ist. Reines Warten ändert nichts.
+func (h *Handler) docRuleResult(ctx context.Context, ruleID, msg string, attempted bool) {
+	ctx = context.WithoutCancel(ctx)
+	var err error
+	switch {
+	case msg != "":
+		_, err = h.db.Exec(ctx, `UPDATE doc_triggers SET last_run_at = now(), last_error = $2 WHERE id = $1::uuid`, ruleID, msg)
+	case attempted:
+		_, err = h.db.Exec(ctx, `UPDATE doc_triggers SET last_run_at = now(), last_error = CASE WHEN EXISTS (
+				SELECT 1 FROM report_deliveries WHERE rule_id = $1::uuid AND state IN ('error', 'unclear', 'skipped')) THEN last_error ELSE '' END
+			WHERE id = $1::uuid`, ruleID)
+	}
+	if err != nil {
 		componentLog("protokolle").Warn().Err(err).Msg("ergebnis der regel nicht gespeichert")
 	}
 }
@@ -96,8 +115,9 @@ func (h *Handler) skipAll(ctx context.Context, t protoTrigger, p *protocol.Proto
 	return true, nil
 }
 
-// deliverOne stellt ein Ziel zu. done = nichts mehr zu tun; msg = Fehlertext für die Regelliste.
-func (h *Handler) deliverOne(ctx context.Context, t protoTrigger, owner *http.Request, p *protocol.Protocol, tg docdelivery.Target) (done bool, msg string) {
+// deliverOne stellt ein Ziel zu. done = nichts mehr zu tun; attempted = es wurde wirklich versucht;
+// msg = neuer Fehlertext für die Regelliste (leer beim Warten).
+func (h *Handler) deliverOne(ctx context.Context, t protoTrigger, owner *http.Request, p *protocol.Protocol, tg docdelivery.Target) (done, attempted bool, msg string) {
 	log := componentLog("protokolle")
 	raw, _ := json.Marshal(tg)
 	key := tg.Key()
@@ -111,46 +131,53 @@ func (h *Handler) deliverOne(ctx context.Context, t protoTrigger, owner *http.Re
 			WHERE report_kind = 'protocol' AND report_id = $1::uuid AND rule_id = $2::uuid AND target_key = $3
 			AND state = 'error' AND next_try_at IS NOT NULL AND next_try_at <= now() RETURNING id::text, attempts`, p.ID, t.ID, key).Scan(&id, &attempts)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return h.deliveryResting(ctx, p.ID, t.ID, key), ""
+			return h.deliveryResting(ctx, p.ID, t.ID, key), false, ""
 		}
 	}
 	if err != nil {
 		log.Warn().Err(err).Msg("zustellung nicht vermerkt")
-		return false, plainErr(err)
+		return false, false, plainErr(err)
 	}
 	if h.protoPaused() { // vor dem Versuch umgeschaltet: später von vorn
 		h.deliveryRevert(ctx, id, attempts)
-		return false, ""
+		return false, false, ""
 	}
 	actErr := h.deliverTarget(ctx, t, owner, p, tg)
 	ctx = context.WithoutCancel(ctx)
 	switch {
 	case actErr == nil:
 		_, err = h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'sent', error = '', updated_at = now() WHERE id = $1::uuid`, id)
-		return err == nil, ""
+		return err == nil, true, ""
 	case errors.Is(actErr, errProtoPaused), errors.Is(actErr, errProtoSending):
 		h.deliveryRevert(ctx, id, attempts)
-		return false, ""
+		return false, false, ""
 	case errors.Is(actErr, errProtoUnclear) || isDelivUnclear(actErr):
 		m := protoRefusalText(actErr)
 		_, err = h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'unclear', error = $2, updated_at = now() WHERE id = $1::uuid`, id, m)
-		return err == nil, m
+		return err == nil, true, m
 	}
+	// Eine echte Ablehnung (Recht fehlt, Ziel ungültig) wird übersprungen und nie wiederholt. Ein
+	// Mailversand, der gescheitert ist (Mailserver nicht erreichbar), ist ein eindeutiger Fehler
+	// und wird wie die anderen Fehler nach 15 min, 1 h, 6 h und 24 h wiederholt.
 	var refusal protoRefusal
-	if errors.As(actErr, &refusal) {
+	failed := errors.As(actErr, &refusal) && strings.HasPrefix(string(refusal), protoSendFailedPrefix)
+	if errors.As(actErr, &refusal) && !failed {
 		m := string(refusal)
 		_, err = h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'skipped', error = $2, updated_at = now() WHERE id = $1::uuid`, id, m)
-		return err == nil, m
+		return err == nil, true, m
 	}
 	log.Warn().Err(actErr).Str("trigger", t.Name).Str("ziel", tg.Kind).Msg("zustellung gescheitert")
 	m := plainErr(actErr)
+	if failed {
+		m = string(refusal)
+	}
 	next, more := docdelivery.NextTry(attempts, time.Now())
 	var nextArg any
 	if more {
 		nextArg = next
 	}
 	_, err = h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'error', error = $2, next_try_at = $3, updated_at = now() WHERE id = $1::uuid`, id, m, nextArg)
-	return err == nil && !more, m
+	return err == nil && !more, true, m
 }
 
 // deliveryRevert nimmt einen Versuch zurück, der gar nicht stattgefunden hat.
@@ -236,6 +263,14 @@ func (h *Handler) deliverTarget(ctx context.Context, t protoTrigger, owner *http
 }
 
 func (h *Handler) deliverAttachment(ctx context.Context, owner *http.Request, p *protocol.Protocol) error {
+	// Den Anhang gibt es nur für Wartungsprotokolle (Zeitprotokolle haben kein Ziel an der Anlage).
+	if p.Kind != protocol.KindMaintenance {
+		return protoRefusal("Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.")
+	}
+	// Das Wartungsprotokoll legt seine Kopie an der Anlage selbst ab; dann ist das Ziel schon erfüllt.
+	if p.InfraAttachmentID != "" {
+		return nil
+	}
 	if p.InfraID == "" {
 		return protoRefusal("Das Dokument gehört zu keiner Anlage – nichts angehängt.")
 	}
@@ -268,7 +303,18 @@ func (h *Handler) docDrivePath(ctx context.Context, p *protocol.Protocol, patter
 	return docdelivery.Expand(pattern, values, driveSafeName)
 }
 
+// docDriveUsable: nur Laufwerke, die der Administrator für Import & Export freigegeben hat (wie der
+// Efficio-Export) und die nicht nur lesend eingebunden sind.
+func docDriveUsable(d networkDrive) bool { return d.UseImportExport && !d.ReadOnly }
+
 func (h *Handler) deliverDrive(ctx context.Context, p *protocol.Protocol, tg docdelivery.Target) error {
+	d, derr := h.loadDrive(ctx, tg.Drive)
+	if derr != nil {
+		return protoRefusal("Das Netzlaufwerk gibt es nicht mehr.")
+	}
+	if !docDriveUsable(*d) {
+		return protoRefusal("Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.")
+	}
 	dir, name, err := h.docDrivePath(ctx, p, tg.Pattern)
 	if err != nil {
 		return protoRefusal(err.Error())

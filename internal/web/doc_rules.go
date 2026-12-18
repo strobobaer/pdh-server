@@ -4,7 +4,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"pdh/internal/modules/docdelivery"
+	"pdh/internal/modules/protocol"
 )
 
 func dayText(t *time.Time) string {
@@ -91,7 +91,9 @@ func windowSummary(lang string, x protoRule) string {
 	if len(x.WDays) > 0 && len(x.WDays) < 7 {
 		var names []string
 		for _, d := range x.WDays {
-			names = append(names, tr(lang, protoWeekdayNames[d-1])[:2])
+			// nach Zeichen kürzen, nicht nach Bytes (Umlaute und andere Sprachen)
+			n := []rune(tr(lang, protoWeekdayNames[d-1]))
+			names = append(names, string(n[:min(2, len(n))]))
 		}
 		parts = append(parts, strings.Join(names, ", "))
 	}
@@ -141,14 +143,26 @@ func (h *Handler) buildTargets(r *http.Request, x protoRule) ([]docdelivery.Targ
 	ctx := r.Context()
 	var extra []docdelivery.Target
 	if x.TAttach {
+		if x.Kind != string(protocol.KindMaintenance) {
+			return nil, protoRefusal("Der Anhang an der Anlage gilt nur für Wartungsprotokolle – bitte die Art „Wartungsprotokoll“ wählen.")
+		}
 		extra = append(extra, docdelivery.Target{Kind: docdelivery.KindAttachment})
 	}
 	if x.TDrive != "" {
 		if !isUUIDString(x.TDrive) {
 			return nil, protoRefusal("Bitte ein Netzlaufwerk wählen.")
 		}
-		if _, err := h.loadDrive(ctx, x.TDrive); err != nil {
+		d, err := h.loadDrive(ctx, x.TDrive)
+		if err != nil {
 			return nil, protoRefusal("Das Netzlaufwerk gibt es nicht.")
+		}
+		if !docDriveUsable(*d) {
+			return nil, protoRefusal("Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.")
+		}
+		// ein neues Laufwerk legt wie überall im PDH nur fest, wer Netzlaufwerke verwalten darf;
+		// ein schon eingetragenes bleibt für alle anderen unverändert
+		if x.TDrive != h.docRuleDrive(ctx, x.ID) && !h.canManageRoles(r) {
+			return nil, protoRefusal("Ein neues Netzlaufwerk darf nur festlegen, wer Netzlaufwerke verwalten darf.")
 		}
 		extra = append(extra, docdelivery.Target{Kind: docdelivery.KindDrive, Drive: x.TDrive, Pattern: x.TPattern})
 	}
@@ -177,10 +191,58 @@ func (h *Handler) buildTargets(r *http.Request, x protoRule) ([]docdelivery.Targ
 	return out, nil
 }
 
-// docTargetOptions: Auswahllisten für Netzlaufwerke und Netzwerkdrucker.
-func (h *Handler) docTargetOptions(ctx context.Context, x protoRule) (drives, printers []protoOption) {
+// deliveryProblems: je Regel ein Satz über Zustellungen, die nicht in Ordnung sind (leer = nichts).
+func (h *Handler) deliveryProblems(ctx context.Context, lang string) map[string]string {
+	out := map[string]string{}
+	rows, err := h.db.Query(ctx, `SELECT rule_id::text, state, count(*) FROM report_deliveries
+		WHERE state IN ('error', 'unclear', 'skipped') GROUP BY rule_id, state ORDER BY rule_id, state`)
+	if err != nil {
+		componentLog("protokolle").Warn().Err(err).Msg("zustellungen nicht zählbar")
+		return out
+	}
+	defer rows.Close()
+	parts := map[string][]string{}
+	for rows.Next() {
+		var id, state string
+		var n int
+		if rows.Scan(&id, &state, &n) != nil {
+			continue
+		}
+		label := map[string]string{"error": "Fehler", "unclear": "unklar", "skipped": "abgelehnt"}[state]
+		parts[id] = append(parts[id], strconv.Itoa(n)+" "+tr(lang, label))
+	}
+	for id, p := range parts {
+		out[id] = tr(lang, "Zustellungen") + ": " + strings.Join(p, ", ")
+	}
+	return out
+}
+
+// docRuleDrive: das Laufwerk, das die gespeicherte Regel schon eingetragen hat ("" = keins).
+func (h *Handler) docRuleDrive(ctx context.Context, ruleID string) string {
+	if !isUUIDString(ruleID) {
+		return ""
+	}
+	var raw string
+	if err := h.db.QueryRow(ctx, `SELECT targets::text FROM doc_triggers WHERE id = $1::uuid`, ruleID).Scan(&raw); err != nil {
+		return ""
+	}
+	for _, t := range decodeTargets(raw) {
+		if t.Kind == docdelivery.KindDrive {
+			return t.Drive
+		}
+	}
+	return ""
+}
+
+// docTargetOptions: Auswahllisten für Netzlaufwerke und Netzwerkdrucker. Laufwerke nur, wenn sie für
+// Import & Export freigegeben und schreibbar sind; ein neues darf nur wählen, wer Netzlaufwerke verwaltet.
+func (h *Handler) docTargetOptions(r *http.Request, x protoRule) (drives, printers []protoOption) {
+	ctx := r.Context()
+	current := h.docRuleDrive(ctx, x.ID)
 	for _, d := range h.loadDrives(ctx) {
-		drives = append(drives, protoOption{ID: d.ID, Name: d.Name, Selected: d.ID == x.TDrive})
+		if docDriveUsable(d) && (d.ID == current || h.canManageRoles(r)) {
+			drives = append(drives, protoOption{ID: d.ID, Name: d.Name, Selected: d.ID == x.TDrive})
+		}
 	}
 	if list, err := h.loadPrinters(ctx, true); err == nil {
 		for _, p := range list {
@@ -191,5 +253,3 @@ func (h *Handler) docTargetOptions(ctx context.Context, x protoRule) (drives, pr
 	}
 	return drives, printers
 }
-
-var _ = json.Marshal

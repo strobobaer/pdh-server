@@ -5,10 +5,13 @@
 package web
 
 import (
+	"bytes"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -28,19 +31,43 @@ func TestDocDeliveryAttachmentOnceIntegration(t *testing.T) {
 	e.quiet()
 	e.setting(settingProtoAutoMaint, "1")
 
-	form := url.Values{"name": {"Anhang " + e.sfx}, "active": {"1"}, "event": {eventReleased}, "t_attachment": {"1"}}
+	form := url.Values{"name": {"Anhang " + e.sfx}, "active": {"1"}, "event": {eventReleased}, "kind": {"maintenance"}, "t_attachment": {"1"}}
 	if code := e.trigger(boss, form); code != http.StatusSeeOther {
 		t.Fatalf("Trigger speichern: %d", code)
 	}
 	if a := e.id(`SELECT action FROM doc_triggers WHERE name = $1`, "Anhang "+e.sfx); a != actionDeliver {
 		t.Fatalf("Aktion %q", a)
 	}
-	// zweite Regel mit unerreichbarem Netzlaufwerk: Fehler bei einem Ziel hält das andere nicht auf
+	// zweite Regel mit nicht eingebundenem Netzlaufwerk: Fehler bei einem Ziel hält das andere nicht auf
+	drive := e.id(`INSERT INTO network_drives (key, name, kind, source, use_import_export) VALUES ('dda'||$1::text, 'Laufwerk A', 'smb', '//x/y', true) RETURNING id::text`, e.sfx)
+	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM network_drives WHERE id = $1::uuid`, drive) })
 	e.exec(`INSERT INTO doc_triggers (name, active, event, action, targets, created_by)
 		VALUES ($1, true, $2, 'deliver', $3::jsonb, $4::uuid)`, "Laufwerk "+e.sfx, eventReleased,
-		`[{"kind":"drive","drive":"00000000-0000-4000-8000-000000000001","pattern":"{Art}/{Nummer}.pdf"},{"kind":"attachment"}]`, boss)
+		`[{"kind":"drive","drive":"`+drive+`","pattern":"{Art}/{Nummer}.pdf"},{"kind":"attachment"}]`, boss)
 	p, _ := e.released(boss)
-
+	if p.InfraID == "" {
+		t.Fatal("Protokoll ohne Anlage")
+	}
+	// das Protokoll hat seine Kopie an der Anlage schon: dann ist das Ziel erfüllt, ohne zweite Ablage
+	if p.InfraAttachmentID == "" {
+		t.Fatal("Wartungsprotokoll ohne Kopie an der Anlage")
+	}
+	pdfsAt := func() int {
+		return e.count(`SELECT count(*) FROM attachments WHERE ref_type = 'infrastructure' AND ref_id = $1::uuid AND mimetype = 'application/pdf'`, p.InfraID)
+	}
+	n0 := pdfsAt()
+	e.h.runProtocolEvents(e.ctx)
+	if pdfsAt() != n0 {
+		t.Fatalf("zweite Kopie trotz vorhandener Kopie an der Anlage: %d -> %d", n0, pdfsAt())
+	}
+	if got := e.count(`SELECT count(*) FROM report_deliveries WHERE report_id = $1::uuid AND state = 'sent' AND target_key = 'attachment'`, p.ID); got != 2 {
+		t.Fatalf("Anhang-Ziele erfüllt: %d", got)
+	}
+	// ohne vermerkte Kopie schreibt jede Regel genau eine, auch bei parallelen Läufen
+	e.exec(`DELETE FROM report_deliveries WHERE report_id = $1::uuid`, p.ID)
+	e.exec(`UPDATE protocols SET infra_attachment_id = NULL WHERE id = $1::uuid`, p.ID)
+	e.exec(`UPDATE doc_events SET done_at = NULL, retry_at = NULL WHERE protocol_id = $1::uuid`, p.ID)
+	n := pdfsAt()
 	var wg sync.WaitGroup
 	for range 3 {
 		wg.Add(1)
@@ -48,19 +75,12 @@ func TestDocDeliveryAttachmentOnceIntegration(t *testing.T) {
 	}
 	wg.Wait()
 	e.h.runProtocolEvents(e.ctx)
-
-	if p.InfraID == "" {
-		t.Fatal("Protokoll ohne Anlage")
-	}
-	// zwei Regeln mit Anhang-Ziel -> je Regel ein PDF an der Anlage (plus das Wartungsprotokoll selbst)
-	n := e.count(`SELECT count(*) FROM attachments WHERE ref_type = 'infrastructure' AND ref_id = $1::uuid AND mimetype = 'application/pdf'`, p.InfraID)
-	base := len(e.pdfs("infrastructure", p.InfraID))
-	if n != base || n < 2 {
-		t.Fatalf("Anhänge an der Anlage: %d", n)
+	if m := pdfsAt(); m != n+2 {
+		t.Fatalf("Anhänge an der Anlage: %d -> %d (erwartet +2)", n, m)
 	}
 	e.h.runProtocolEvents(e.ctx)
-	if m := e.count(`SELECT count(*) FROM attachments WHERE ref_type = 'infrastructure' AND ref_id = $1::uuid AND mimetype = 'application/pdf'`, p.InfraID); m != n {
-		t.Fatalf("zweiter Lauf hängt nochmal an: %d -> %d", n, m)
+	if m := pdfsAt(); m != n+2 {
+		t.Fatalf("zweiter Lauf hängt nochmal an: %d -> %d", n+2, m)
 	}
 	if got := e.count(`SELECT count(*) FROM report_deliveries WHERE report_id = $1::uuid AND state = 'sent'`, p.ID); got != 2 {
 		t.Fatalf("gesendete Zustellungen: %d", got)
@@ -74,9 +94,19 @@ func TestDocDeliveryAttachmentOnceIntegration(t *testing.T) {
 	if state != "error" || attempts != 1 || next == nil || next.Before(time.Now().Add(10*time.Minute)) {
 		t.Fatalf("Laufwerk: %s %d %v", state, attempts, next)
 	}
-	// Wartezeit abgelaufen -> zweiter Versuch; bis dahin keiner
+	// das wartende Ereignis wird erst zum nächsten Versuch wieder aufgegriffen (nicht jede Minute)
+	var retry *time.Time
+	e.must(e.pool.QueryRow(e.ctx, `SELECT retry_at FROM doc_events WHERE protocol_id = $1::uuid AND event = $2`, p.ID, eventReleased).Scan(&retry))
+	if retry == nil || retry.Before(time.Now().Add(10*time.Minute)) {
+		t.Fatalf("Wiederaufnahme des Ereignisses: %v", retry)
+	}
+	e.h.runProtocolEvents(e.ctx)
+	if got := e.count(`SELECT attempts FROM report_deliveries WHERE report_id = $1::uuid AND target_key LIKE 'drive:%'`, p.ID); got != 1 {
+		t.Fatalf("Versuch vor Ablauf der Wartezeit: %d", got)
+	}
+	// Wartezeit abgelaufen -> zweiter Versuch
 	e.exec(`UPDATE report_deliveries SET next_try_at = now() - interval '1 minute' WHERE report_id = $1::uuid AND state = 'error'`, p.ID)
-	e.exec(`UPDATE doc_events SET done_at = NULL WHERE protocol_id = $1::uuid`, p.ID)
+	e.exec(`UPDATE doc_events SET done_at = NULL, retry_at = now() - interval '1 minute' WHERE protocol_id = $1::uuid`, p.ID)
 	e.h.runProtocolEvents(e.ctx)
 	if got := e.count(`SELECT attempts FROM report_deliveries WHERE report_id = $1::uuid AND target_key LIKE 'drive:%'`, p.ID); got != 2 {
 		t.Fatalf("zweiter Versuch: %d", got)
@@ -110,6 +140,7 @@ func TestDocDeliveryNeverRetriesUnclearIntegration(t *testing.T) {
 		t.Fatalf("frisches sending verändert: %s", s)
 	}
 	e.exec(`UPDATE report_deliveries SET updated_at = now() - interval '2 hours' WHERE report_id = $1::uuid`, p.ID)
+	e.exec(`UPDATE doc_events SET retry_at = NULL WHERE protocol_id = $1::uuid`, p.ID)
 	e.h.runProtocolEvents(e.ctx)
 	if s := e.id(`SELECT state FROM report_deliveries WHERE report_id = $1::uuid`, p.ID); s != "unclear" {
 		t.Fatalf("altes sending nicht unklar: %s", s)
@@ -120,6 +151,7 @@ func TestDocDeliveryNeverRetriesUnclearIntegration(t *testing.T) {
 func TestDocDeliveryRuleChecksIntegration(t *testing.T) {
 	e := newProtoEnv(t)
 	boss := e.person("ddchk", "", protoAllPerms...)
+	e.grant(boss, "system.manage_roles", "", true) // neue Netzlaufwerke darf nur festlegen, wer sie verwalten darf
 	noprint := e.person("ddnop", "", protoAllPerms...)
 	e.grant(noprint, permFormsPrint, "", false) // Verbot gilt auch gegen den Bereichsadministrator
 	e.warm()
@@ -127,8 +159,13 @@ func TestDocDeliveryRuleChecksIntegration(t *testing.T) {
 	e.setting(settingProtoAutoMaint, "1")
 	printer := e.id(`INSERT INTO printers (name, kind, config, enabled) VALUES ('Netz '||$1::text, 'network', '{"host":"127.0.0.1","port":"1","protocol":"raw"}', TRUE) RETURNING id::text`, e.sfx)
 	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM printers WHERE id = $1::uuid`, printer) })
-	drive := e.id(`INSERT INTO network_drives (key, name, kind, source) VALUES ('dd'||$1::text, 'Laufwerk', 'smb', '//x/y') RETURNING id::text`, e.sfx)
+	drive := e.id(`INSERT INTO network_drives (key, name, kind, source, use_import_export) VALUES ('dd'||$1::text, 'Laufwerk', 'smb', '//x/y', true) RETURNING id::text`, e.sfx)
 	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM network_drives WHERE id = $1::uuid`, drive) })
+	plainDrive := e.id(`INSERT INTO network_drives (key, name, kind, source) VALUES ('ddp'||$1::text, 'Ohne Freigabe', 'smb', '//x/z') RETURNING id::text`, e.sfx)
+	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM network_drives WHERE id = $1::uuid`, plainDrive) })
+	roDrive := e.id(`INSERT INTO network_drives (key, name, kind, source, use_import_export, read_only) VALUES ('ddr'||$1::text, 'Nur lesen', 'smb', '//x/r', true, true) RETURNING id::text`, e.sfx)
+	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM network_drives WHERE id = $1::uuid`, roDrive) })
+	nodrives := e.person("ddnod", "", protoAllPerms...)
 
 	base := func(name string) url.Values {
 		return url.Values{"name": {name + e.sfx}, "active": {"1"}, "event": {eventReleased}}
@@ -149,6 +186,11 @@ func TestDocDeliveryRuleChecksIntegration(t *testing.T) {
 		"Drucker fehlt":  with(base("P7 "), "t_printer", "00000000-0000-4000-8000-000000000009", "t_copies", "1"),
 		"Fenster rück":   with(base("P8 "), "t_attachment", "1", "valid_from", "2026-12-20", "valid_to", "2026-12-01"),
 		"kein Ziel":      base("P9 "),
+		// Anhang nur für Wartungsprotokolle
+		"Anhang ohne Art":   with(base("P10 "), "t_attachment", "1"),
+		"Anhang Zeitprot.":  with(base("P11 "), "t_attachment", "1", "kind", "time"),
+		"Laufwerk ohne Frg": with(base("P12 "), "t_drive", plainDrive, "t_pattern", "{Nummer}.pdf"),
+		"Laufwerk lesend":   with(base("P13 "), "t_drive", roDrive, "t_pattern", "{Nummer}.pdf"),
 	}
 	for name, v := range rejected {
 		if code := e.trigger(boss, v); code == http.StatusSeeOther {
@@ -159,7 +201,11 @@ func TestDocDeliveryRuleChecksIntegration(t *testing.T) {
 	if code := e.trigger(noprint, with(base("N "), "t_printer", printer, "t_copies", "2")); code == http.StatusSeeOther {
 		t.Error("Druck ohne forms.print gespeichert")
 	}
-	if code := e.trigger(boss, with(base("OK "), "t_printer", printer, "t_copies", "200", "t_drive", drive, "t_pattern", "{Art}/{Jahr}/{Anlage}/{Nummer}.pdf", "t_attachment", "1")); code != http.StatusSeeOther {
+	// ein neues Netzlaufwerk darf nur festlegen, wer Netzlaufwerke verwalten darf
+	if code := e.trigger(nodrives, with(base("ND "), "t_drive", drive, "t_pattern", "{Nummer}.pdf")); code == http.StatusSeeOther {
+		t.Error("Netzlaufwerk ohne Recht zum Verwalten festgelegt")
+	}
+	if code := e.trigger(boss, with(base("OK "), "kind", "maintenance", "t_printer", printer, "t_copies", "200", "t_drive", drive, "t_pattern", "{Art}/{Jahr}/{Anlage}/{Nummer}.pdf", "t_attachment", "1")); code != http.StatusSeeOther {
 		t.Fatalf("gültige Regel abgelehnt: %d", code)
 	}
 
@@ -213,7 +259,7 @@ func TestDocDeliveryRulesPageIntegration(t *testing.T) {
 	boss := e.person("ddpage", "", protoAllPerms...)
 	e.warm()
 	e.quiet()
-	if code := e.trigger(boss, url.Values{"name": {"Seite " + e.sfx}, "active": {"1"}, "event": {eventReleased}, "t_attachment": {"1"},
+	if code := e.trigger(boss, url.Values{"name": {"Seite " + e.sfx}, "active": {"1"}, "event": {eventReleased}, "kind": {"maintenance"}, "t_attachment": {"1"},
 		"valid_from": {"2026-01-01"}, "win_day": {"1", "3"}}); code != http.StatusSeeOther {
 		t.Fatalf("speichern: %d", code)
 	}
@@ -226,5 +272,227 @@ func TestDocDeliveryRulesPageIntegration(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("Seite ohne %q", want)
 		}
+	}
+}
+
+func (e *protoEnv) deliverRule(name, owner, targets string) {
+	e.t.Helper()
+	e.exec(`INSERT INTO doc_triggers (name, active, event, action, targets, created_by)
+		VALUES ($1, true, $2, 'deliver', $3::jsonb, $4::uuid)`, name+" "+e.sfx, eventReleased, targets, owner)
+}
+
+func (e *protoEnv) deliveryState(report, keyLike string) (state, errText string, attempts int, next *time.Time) {
+	e.t.Helper()
+	e.must(e.pool.QueryRow(e.ctx, `SELECT state, error, attempts, next_try_at FROM report_deliveries WHERE report_id = $1::uuid AND target_key LIKE $2`,
+		report, keyLike).Scan(&state, &errText, &attempts, &next))
+	return
+}
+
+// Mail-Ziel: Erfolg; Mailserver nicht erreichbar -> Fehler mit Wiederholung (kein „abgelehnt“); danach
+// zugestellt, genau einmal. last_error bleibt beim Warten stehen und die Regelliste zählt den Fehler.
+func TestDocDeliveryMailIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	boss := e.person("ddmail", "", protoAllPerms...)
+	e.warm()
+	e.quiet()
+	e.setting(settingProtoAutoMaint, "1")
+	addr := e.id(`SELECT email FROM users WHERE id = $1::uuid`, boss)
+	e.deliverRule("Mail", boss, `[{"kind":"mail","users":["`+boss+`"]}]`)
+
+	p, _ := e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	if s, _, _, _ := e.deliveryState(p.ID, "mail:%"); s != "sent" {
+		t.Fatalf("Mail: %s", s)
+	}
+	if n := e.mailsTo(addr); n != 1 {
+		t.Fatalf("Mails an %s: %d", addr, n)
+	}
+
+	// Mailserver nicht erreichbar: Fehler mit Wiederholung
+	e.quiet()
+	e.exec(`UPDATE doc_triggers SET active = true WHERE name = $1`, "Mail "+e.sfx)
+	ok := e.h.mailRawSMTPFn
+	e.h.mailRawSMTPFn = func(string, []string, []byte) error { return errors.New("Verbindung abgelehnt") }
+	q, _ := e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	s, msg, att, next := e.deliveryState(q.ID, "mail:%")
+	if s != "error" || att != 1 || next == nil || next.Before(time.Now().Add(10*time.Minute)) || !strings.HasPrefix(msg, protoSendFailedPrefix) {
+		t.Fatalf("Mail ohne Server: %s %q %d %v", s, msg, att, next)
+	}
+	var ran *time.Time
+	e.must(e.pool.QueryRow(e.ctx, `SELECT last_run_at FROM doc_triggers WHERE name = $1`, "Mail "+e.sfx).Scan(&ran))
+	if lastErr := e.id(`SELECT last_error FROM doc_triggers WHERE name = $1`, "Mail "+e.sfx); !strings.HasPrefix(lastErr, protoSendFailedPrefix) {
+		t.Fatalf("last_error: %q", lastErr)
+	}
+	// Regelliste: Zähler der Zustellungen mit Fehler
+	e.must(os.Chdir(e.cwd + "/../.."))
+	rec := httptest.NewRecorder()
+	e.h.ProtocolTriggers(rec, e.req(boss, "GET", "/protocols/trigger", nil))
+	if body := rec.Body.String(); !strings.Contains(body, "Zustellungen: 1 Fehler") {
+		t.Errorf("Regelliste ohne Zähler der fehlerhaften Zustellungen")
+	}
+	// Warten ändert weder Fehlertext noch Zeit des Laufs
+	e.exec(`UPDATE doc_events SET done_at = NULL, retry_at = NULL WHERE protocol_id = $1::uuid`, q.ID)
+	e.h.runProtocolEvents(e.ctx)
+	var ran2 *time.Time
+	e.must(e.pool.QueryRow(e.ctx, `SELECT last_run_at FROM doc_triggers WHERE name = $1`, "Mail "+e.sfx).Scan(&ran2))
+	if lastErr := e.id(`SELECT last_error FROM doc_triggers WHERE name = $1`, "Mail "+e.sfx); !strings.HasPrefix(lastErr, protoSendFailedPrefix) || !ran2.Equal(*ran) {
+		t.Fatalf("Warten veränderte das Ergebnis der Regel: %q %v %v", lastErr, ran, ran2)
+	}
+	// Server wieder da, Wartezeit um: zweiter Versuch stellt zu, genau einmal
+	e.h.mailRawSMTPFn = ok
+	before := e.mailsTo(addr)
+	e.exec(`UPDATE report_deliveries SET next_try_at = now() - interval '1 minute' WHERE report_id = $1::uuid`, q.ID)
+	e.exec(`UPDATE doc_events SET done_at = NULL, retry_at = NULL WHERE protocol_id = $1::uuid`, q.ID)
+	e.h.runProtocolEvents(e.ctx)
+	e.h.runProtocolEvents(e.ctx)
+	if s, _, att, _ := e.deliveryState(q.ID, "mail:%"); s != "sent" || att != 2 {
+		t.Fatalf("nach dem zweiten Versuch: %s %d", s, att)
+	}
+	if n := e.mailsTo(addr) - before; n != 1 {
+		t.Fatalf("Mails beim zweiten Versuch: %d", n)
+	}
+	if lastErr := e.id(`SELECT last_error FROM doc_triggers WHERE name = $1`, "Mail "+e.sfx); lastErr != "" {
+		t.Fatalf("last_error nach Erfolg: %q", lastErr)
+	}
+}
+
+// Rechte zur Laufzeit: verliert die Person der Regel Recht zum Drucken oder zum Senden an fremde
+// Adressen, werden diese Ziele übersprungen (nie gesendet, nie gedruckt); das übrige Ziel läuft.
+func TestDocDeliveryRuntimeRightsIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	boss := e.person("ddrt0", "", protoAllPerms...)
+	own := e.person("ddrt", "", permFormsView, permFormsCreate, permFormsAdmin, "maintenance.view")
+	e.grant(own, permFormsPrint, "", false)
+	e.grant(own, permFormsRelease, "", false)
+	e.warm()
+	e.quiet()
+	e.setting(settingProtoAutoMaint, "1")
+	printer := e.id(`INSERT INTO printers (name, kind, config, enabled) VALUES ('Netz '||$1::text, 'network', '{"host":"127.0.0.1","port":"1","protocol":"raw"}', TRUE) RETURNING id::text`, e.sfx)
+	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM printers WHERE id = $1::uuid`, printer) })
+	e.deliverRule("Rechte", own, `[{"kind":"print","printer":"`+printer+`","copies":1},{"kind":"mail","emails":["extern@example.org"]},{"kind":"attachment"}]`)
+	p, _ := e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	if s, _, _, _ := e.deliveryState(p.ID, "print:%"); s != "skipped" {
+		t.Errorf("Druck ohne Recht: %s", s)
+	}
+	if s, m, _, _ := e.deliveryState(p.ID, "mail:%"); s != "skipped" || !strings.Contains(m, "außerhalb der Benutzerliste") {
+		t.Errorf("Mail an fremde Adresse ohne Recht: %s %q", s, m)
+	}
+	if s, _, _, _ := e.deliveryState(p.ID, "attachment"); s != "sent" {
+		t.Errorf("Anhang: %s", s)
+	}
+	if n := e.mailsTo("extern@example.org"); n != 0 {
+		t.Errorf("Mail an fremde Adresse gesendet: %d", n)
+	}
+}
+
+// Netzlaufwerk: Erfolg schreibt die Datei, überschreibt nie; ein Laufwerk, das nicht mehr für
+// Import & Export freigegeben ist, wird zur Laufzeit abgelehnt.
+func TestDocDeliveryDriveIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	boss := e.person("dddrv", "", protoAllPerms...)
+	e.warm()
+	e.quiet()
+	e.setting(settingProtoAutoMaint, "1")
+	dir := t.TempDir()
+	drive := e.id(`INSERT INTO network_drives (key, name, kind, source, use_import_export) VALUES ('ddl'||$1::text, 'Lokal', 'local', $2, true) RETURNING id::text`, e.sfx, dir)
+	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM network_drives WHERE id = $1::uuid`, drive) })
+	e.deliverRule("Lokal", boss, `[{"kind":"drive","drive":"`+drive+`","pattern":"{Art}/{Nummer}.pdf"}]`)
+	p, _ := e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	if s, m, _, _ := e.deliveryState(p.ID, "drive:%"); s != "sent" {
+		t.Fatalf("Laufwerk: %s %q", s, m)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*", "*.pdf"))
+	if len(files) != 1 {
+		t.Fatalf("Dateien auf dem Laufwerk: %v", files)
+	}
+	first, _ := os.ReadFile(files[0])
+	if len(first) == 0 {
+		t.Fatal("leere Datei")
+	}
+	// noch einmal ausführen (Zustellung vergessen): die vorhandene Datei bleibt, es gibt keine Überschreibung
+	e.exec(`DELETE FROM report_deliveries WHERE report_id = $1::uuid`, p.ID)
+	e.exec(`UPDATE doc_events SET done_at = NULL, retry_at = NULL WHERE protocol_id = $1::uuid`, p.ID)
+	e.h.runProtocolEvents(e.ctx)
+	files, _ = filepath.Glob(filepath.Join(dir, "*", "*.pdf"))
+	if len(files) != 2 {
+		t.Fatalf("Dateien nach der Wiederholung: %v", files)
+	}
+	if again, _ := os.ReadFile(files[0]); !bytes.Equal(again, first) && !bytes.Equal(mustRead(t, files[1]), first) {
+		t.Fatal("die erste Datei wurde überschrieben")
+	}
+	// Freigabe für Import & Export zurückgenommen: zur Laufzeit abgelehnt, nichts geschrieben
+	e.exec(`UPDATE network_drives SET use_import_export = false WHERE id = $1::uuid`, drive)
+	e.exec(`DELETE FROM report_deliveries WHERE report_id = $1::uuid`, p.ID)
+	e.exec(`UPDATE doc_events SET done_at = NULL, retry_at = NULL WHERE protocol_id = $1::uuid`, p.ID)
+	e.h.runProtocolEvents(e.ctx)
+	if s, _, _, _ := e.deliveryState(p.ID, "drive:%"); s != "skipped" {
+		t.Fatalf("Laufwerk ohne Freigabe: %s", s)
+	}
+	if files, _ = filepath.Glob(filepath.Join(dir, "*", "*.pdf")); len(files) != 2 {
+		t.Fatalf("Datei trotz fehlender Freigabe geschrieben: %v", files)
+	}
+}
+
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// Stau: wartende Ereignisse (Wiederholung steht aus) verdrängen neue nicht aus der Auswahl.
+func TestDocDeliveryBacklogIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	boss := e.person("ddbl", "", protoAllPerms...)
+	e.warm()
+	e.quiet()
+	e.setting(settingProtoAutoMaint, "1")
+	e.exec(`INSERT INTO doc_events (key, event, created_at, retry_at)
+		SELECT 'dd-backlog-' || $1::text || '-' || n, $2, now() - interval '1 day', now() + interval '1 hour' FROM generate_series(1, 150) n`, e.sfx, eventReleased)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM doc_events WHERE key LIKE 'dd-backlog-' || $1 || '-%'`, e.sfx)
+	})
+	e.deliverRule("Stau", boss, `[{"kind":"attachment"}]`)
+	p, _ := e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	if s, _, _, _ := e.deliveryState(p.ID, "attachment"); s != "sent" {
+		t.Fatalf("neues Ereignis hinter 150 wartenden nicht bearbeitet: %s", s)
+	}
+	if n := e.count(`SELECT count(*) FROM doc_events WHERE key LIKE 'dd-backlog-' || $1 || '-%' AND done_at IS NULL`, e.sfx); n != 150 {
+		t.Fatalf("wartende Ereignisse angefasst: %d", n)
+	}
+}
+
+// Migration 400 mit einer alten Regel (Aktion „send“): erneutes Ausführen ändert sie nicht, sie
+// sendet weiter wie vorher, genau einmal.
+func TestDocDeliveryMigrationKeepsSendRuleIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	boss := e.person("ddmig", "", protoAllPerms...)
+	e.warm()
+	e.quiet()
+	e.setting(settingProtoAutoMaint, "1")
+	e.exec(`INSERT INTO doc_triggers (name, active, event, action, recipient_users, created_by)
+		VALUES ($1, true, $2, 'send', ARRAY[$3::uuid], $3::uuid)`, "Alt "+e.sfx, eventReleased, boss)
+	sql, err := os.ReadFile(e.cwd + "/../../migrations/400_doc_triggers.up.sql")
+	e.must(err)
+	_, err = e.pool.Exec(e.ctx, string(sql))
+	e.must(err)
+	var action, targets, kind string
+	var wd []int32
+	e.must(e.pool.QueryRow(e.ctx, `SELECT action, targets::text, document_kind, weekdays FROM doc_triggers WHERE name = $1`, "Alt "+e.sfx).Scan(&action, &targets, &kind, &wd))
+	if action != "send" || targets != "[]" || kind != "protocol" || len(wd) != 0 {
+		t.Fatalf("alte Regel verändert: %s %s %s %v", action, targets, kind, wd)
+	}
+	addr := e.id(`SELECT email FROM users WHERE id = $1::uuid`, boss)
+	e.released(boss)
+	e.h.runProtocolEvents(e.ctx)
+	e.h.runProtocolEvents(e.ctx)
+	if n := e.mailsTo(addr); n != 1 {
+		t.Fatalf("alte Regel sendete %d Mails", n)
 	}
 }

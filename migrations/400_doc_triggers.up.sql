@@ -43,6 +43,9 @@ ALTER TABLE doc_triggers ADD COLUMN IF NOT EXISTS valid_to date;
 ALTER TABLE doc_triggers ADD COLUMN IF NOT EXISTS weekdays int[] NOT NULL DEFAULT '{}';
 
 ALTER TABLE doc_events ADD COLUMN IF NOT EXISTS document_kind text NOT NULL DEFAULT 'protocol';
+-- Offenes Ereignis, das auf eine Wiederholung wartet: erst ab diesem Zeitpunkt wieder aufgreifen,
+-- damit wartende Ereignisse neue nicht aus der Auswahl verdrängen.
+ALTER TABLE doc_events ADD COLUMN IF NOT EXISTS retry_at timestamptz;
 
 -- Zustellungen: eine je Bericht, Regel und Ziel. „sending“ steht vor dem Versuch;
 -- „sending“ und „unclear“ werden nie von selbst wiederholt.

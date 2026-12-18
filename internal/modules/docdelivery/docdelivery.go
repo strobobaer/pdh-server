@@ -5,6 +5,8 @@
 package docdelivery
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"regexp"
 	"sort"
@@ -51,12 +53,14 @@ type Target struct {
 var errTarget = errors.New("Ungültiges Ziel")
 
 // Key ist der stabile Schlüssel eines Ziels: je Dokument und Regel wird jedes Ziel einmal bedient.
+// Der Schlüssel ist die Art plus ein Hash der Angaben – so bleibt er kurz und enthält keine Adressen.
 func (t Target) Key() string {
+	var raw string
 	switch t.Kind {
 	case KindDrive:
-		return "drive:" + t.Drive + ":" + t.Pattern
+		raw = t.Drive + "\x00" + t.Pattern
 	case KindPrint:
-		return "print:" + t.Printer
+		raw = t.Printer
 	case KindMail:
 		u, e := append([]string(nil), t.Users...), append([]string(nil), t.Emails...)
 		sort.Strings(u)
@@ -64,9 +68,12 @@ func (t Target) Key() string {
 			e[i] = strings.ToLower(e[i])
 		}
 		sort.Strings(e)
-		return "mail:" + strings.Join(u, ",") + "|" + strings.Join(e, ",")
+		raw = strings.Join(u, ",") + "|" + strings.Join(e, ",")
+	default:
+		return t.Kind
 	}
-	return t.Kind
+	sum := sha256.Sum256([]byte(raw))
+	return t.Kind + ":" + hex.EncodeToString(sum[:16])
 }
 
 var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)

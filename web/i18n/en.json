@@ -5243,5 +5243,13 @@
  "Ungültige Druckmenge.": "Invalid print quantity.",
  "Der festgelegte Drucker ist nicht (mehr) als Netzwerkdrucker eingerichtet.": "The fixed printer is no longer set up as a network printer.",
  "Unbekanntes Ziel.": "Unknown target.",
- "Die Ziele der Regel sind ungültig. Die Regel ruht.": "The rule's targets are invalid. The rule is suspended."
+ "Die Ziele der Regel sind ungültig. Die Regel ruht.": "The rule's targets are invalid. The rule is suspended.",
+ "unklar": "unclear",
+ "abgelehnt": "rejected",
+ "Zustellungen": "Deliveries",
+ "nur Wartungsprotokolle": "maintenance protocols only",
+ "Der Anhang an der Anlage gilt nur für Wartungsprotokolle – bitte die Art „Wartungsprotokoll“ wählen.": "The attachment to the asset applies to maintenance protocols only – please choose the type “Maintenance protocol”.",
+ "Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.": "The network drive is not released for import & export or is read-only.",
+ "Ein neues Netzlaufwerk darf nur festlegen, wer Netzlaufwerke verwalten darf.": "Only people who may manage network drives can choose a new network drive.",
+ "Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.": "The attachment to the asset exists for maintenance protocols only."
 }

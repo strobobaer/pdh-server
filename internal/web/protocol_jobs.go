@@ -238,7 +238,7 @@ func (h *Handler) runProtocolEvents(ctx context.Context) {
 	}
 	log := componentLog("protokolle")
 	rows, err := h.db.Query(ctx, `SELECT id::text, event, COALESCE(protocol_id::text, ''), COALESCE(task_id::text, ''), created_at
-		FROM doc_events WHERE done_at IS NULL ORDER BY created_at LIMIT 100`)
+		FROM doc_events WHERE done_at IS NULL AND (retry_at IS NULL OR retry_at <= now()) ORDER BY created_at LIMIT 100`)
 	if err != nil {
 		log.Warn().Err(err).Msg("ereignisse nicht ladbar")
 		return
@@ -276,7 +276,7 @@ func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 			return err
 		}
 	}
-	open := false
+	open, legacyOpen := false, false
 	for _, t := range triggers {
 		match, err := h.protoTriggerMatches(ctx, t, ev, p)
 		if err != nil {
@@ -290,6 +290,7 @@ func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 			finished, err = h.runDeliveries(ctx, t, p)
 		} else {
 			finished, err = h.runProtocolAction(ctx, ev, t, p)
+			legacyOpen = legacyOpen || !finished
 		}
 		if err != nil {
 			return err
@@ -297,7 +298,19 @@ func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 		open = open || !finished
 	}
 	if open {
-		return nil
+		// Wartet das Ereignis nur auf die Wiederholung eines Fehlers, wird es erst zum nächsten
+		// fälligen Versuch wieder aufgegriffen und hält so neue Ereignisse nicht auf. Ist aus
+		// einem anderen Grund etwas offen (Spiegel/Wartung, laufender Versand, alte Regel), bleibt
+		// es bei der Wiederaufnahme im nächsten Takt.
+		if legacyOpen || ev.ProtocolID == "" || h.protoPaused() {
+			return nil
+		}
+		_, err = h.db.Exec(context.WithoutCancel(ctx), `UPDATE doc_events SET retry_at = CASE
+				WHEN EXISTS (SELECT 1 FROM report_deliveries WHERE report_id = $2::uuid AND state = 'sending') THEN NULL
+				ELSE (SELECT min(next_try_at) FROM report_deliveries
+					WHERE report_id = $2::uuid AND state = 'error' AND next_try_at IS NOT NULL) END
+			WHERE id = $1::uuid`, ev.ID, ev.ProtocolID)
+		return err
 	}
 	_, err = h.db.Exec(ctx, `UPDATE doc_events SET done_at = now() WHERE id = $1::uuid`, ev.ID)
 	return err

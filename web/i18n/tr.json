@@ -5243,5 +5243,13 @@
  "Ungültige Druckmenge.": "Geçersiz yazdırma adedi.",
  "Der festgelegte Drucker ist nicht (mehr) als Netzwerkdrucker eingerichtet.": "Belirlenen yazıcı artık ağ yazıcısı olarak kurulu değil.",
  "Unbekanntes Ziel.": "Bilinmeyen hedef.",
- "Die Ziele der Regel sind ungültig. Die Regel ruht.": "Kuralın hedefleri geçersiz. Kural beklemede."
+ "Die Ziele der Regel sind ungültig. Die Regel ruht.": "Kuralın hedefleri geçersiz. Kural beklemede.",
+ "unklar": "belirsiz",
+ "abgelehnt": "reddedildi",
+ "Zustellungen": "Teslimatlar",
+ "nur Wartungsprotokolle": "yalnızca bakım protokolleri",
+ "Der Anhang an der Anlage gilt nur für Wartungsprotokolle – bitte die Art „Wartungsprotokoll“ wählen.": "Tesise ekleme yalnızca bakım protokolleri için geçerlidir – lütfen “Bakım protokolü” türünü seçin.",
+ "Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.": "Ağ sürücüsü içe/dışa aktarma için açılmamış veya salt okunur.",
+ "Ein neues Netzlaufwerk darf nur festlegen, wer Netzlaufwerke verwalten darf.": "Yeni bir ağ sürücüsünü yalnızca ağ sürücülerini yönetebilenler belirleyebilir.",
+ "Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.": "Tesise ekleme yalnızca bakım protokolleri için vardır."
 }

@@ -46,7 +46,7 @@
     <tbody>{{range .Rules}}<tr>
       <td><a href="/protocols/{{$.Mode}}?edit={{.ID}}">{{.Name}}</a>{{if not .Active}} <span class="badge b-gray">{{t "aus"}}</span>{{end}}</td>
       <td>{{.Summary}}</td><td>{{.Owner}}</td>
-      <td>{{.LastRun}}{{if .LastResult}}<br><span class="proto-muted">{{.LastResult}}</span>{{end}}{{if .LastError}}<br><span class="badge b-red">{{.LastError}}</span>{{end}}</td>
+      <td>{{.LastRun}}{{if .LastResult}}<br><span class="proto-muted">{{.LastResult}}</span>{{end}}{{if .LastError}}<br><span class="badge b-red">{{.LastError}}</span>{{end}}{{if .Problems}}<br><span class="badge b-amber">{{.Problems}}</span>{{end}}</td>
       <td><form method="POST" action="/protocols/{{$.Mode}}/{{.ID}}/delete" onsubmit="return confirm('{{t "Diese Regel wirklich löschen?"}}')"><button type="submit" class="btn btn-small" aria-label="{{t "Löschen"}}"><i class="ti ti-trash"></i></button></form></td>
     </tr>{{end}}</tbody>
   </table>
@@ -115,7 +115,7 @@
   <fieldset class="proto-targets">
     <legend>{{t "Weitere Ziele (beim Senden)"}}</legend>
     <p class="proto-muted">{{t "Neben den Empfängern kann die Regel das PDF an die Anlage hängen, auf ein Netzlaufwerk legen oder auf einem festen Netzwerkdrucker ausgeben. Jedes Ziel wird je Protokoll höchstens einmal bedient."}}</p>
-    <label class="proto-check"><input type="checkbox" name="t_attachment" value="1"{{if .Edit.TAttach}} checked{{end}}> {{t "PDF an die Anlage anhängen"}}</label>
+    <label class="proto-check"><input type="checkbox" name="t_attachment" value="1"{{if .Edit.TAttach}} checked{{end}}> {{t "PDF an die Anlage anhängen"}} <span class="proto-muted">({{t "nur Wartungsprotokolle"}})</span></label>
     <div class="proto-time">
       <label>{{t "Netzlaufwerk"}}<select name="t_drive" class="form-input"><option value="">{{t "Nicht verwenden"}}</option>{{range .Drives}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
       <label>{{t "Pfadmuster"}}<input type="text" name="t_pattern" value="{{.Edit.TPattern}}" maxlength="200" class="form-input" placeholder="{Art}/{Jahr}/{Anlage}/{Nummer}.pdf"></label>

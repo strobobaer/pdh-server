@@ -5243,5 +5243,13 @@
  "Ungültige Druckmenge.": "Cantitate de tipărit nevalidă.",
  "Der festgelegte Drucker ist nicht (mehr) als Netzwerkdrucker eingerichtet.": "Imprimanta stabilită nu mai este configurată ca imprimantă de rețea.",
  "Unbekanntes Ziel.": "Destinație necunoscută.",
- "Die Ziele der Regel sind ungültig. Die Regel ruht.": "Destinațiile regulii sunt nevalide. Regula este suspendată."
+ "Die Ziele der Regel sind ungültig. Die Regel ruht.": "Destinațiile regulii sunt nevalide. Regula este suspendată.",
+ "unklar": "neclar",
+ "abgelehnt": "respins",
+ "Zustellungen": "Livrări",
+ "nur Wartungsprotokolle": "doar protocoale de întreținere",
+ "Der Anhang an der Anlage gilt nur für Wartungsprotokolle – bitte die Art „Wartungsprotokoll“ wählen.": "Atașarea la instalație este valabilă doar pentru protocoalele de întreținere – alegeți tipul „Protocol de întreținere”.",
+ "Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.": "Unitatea de rețea nu este eliberată pentru import și export sau este doar în citire.",
+ "Ein neues Netzlaufwerk darf nur festlegen, wer Netzlaufwerke verwalten darf.": "O unitate de rețea nouă o poate alege doar cine poate administra unitățile de rețea.",
+ "Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.": "Atașarea la instalație există doar pentru protocoalele de întreținere."
 }

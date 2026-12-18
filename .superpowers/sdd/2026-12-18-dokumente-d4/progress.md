@@ -10,6 +10,25 @@ Entscheidungen (konservativ, wo der Entwurf offen ließ):
 - Netzlaufwerk-Pfad nur aus festen Platzhaltern, kein `..`, kein absoluter Pfad, `.pdf` Pflicht.
 - Zeitfenster: von/bis und Wochentage, geprüft gegen Ereigniszeit bzw. Lauf.
 
+Korrekturrunde nach unabhängiger Prüfung (W1–W5, K2, K5, K8):
+- W1: "Versand gescheitert: …" (Mailserver nicht erreichbar) ist bei Zustellungen ein Fehler mit Wiederholung
+  (`protoSendFailedPrefix`), nicht "skipped". Echte Ablehnungen (Recht fehlt) bleiben "skipped", Unklar nie wiederholt.
+- W2: `doc_events.retry_at`: ein Ereignis, das auf eine Wiederholung wartet, wird erst zum nächsten fälligen Versuch
+  wieder aufgegriffen (sonst nach 1 Minute); wartende zählen nicht zu den 100 je Lauf.
+- W3: `last_error` wird nur bei neuem Fehler gesetzt; ein Lauf, der etwas versucht hat, leert ihn nur, wenn kein Ziel der
+  Regel mehr im Fehler/unklar/abgelehnt ist; reines Warten ändert nichts. Die Regelliste zeigt "Zustellungen: n Fehler,
+  n unklar, n abgelehnt" aus `report_deliveries`.
+- W4: Netzlaufwerk nur mit "Import & Export" und nicht schreibgeschützt (wie Efficio) – beim Speichern, in der Auswahlliste und
+  zur Laufzeit. Begründung der engeren Wahl: Das Flag ist die ausdrückliche Freigabe des Administrators für automatische
+  Dateiausgabe; zusätzlich darf ein neues Laufwerk nur festlegen, wer `system.manage_roles` hat (wie bei Lab-Plänen); ein schon
+  eingetragenes Laufwerk bleibt für andere unverändert.
+- W5: Anhang-Ziel nur für Wartungsprotokolle (Speichern lehnt andere Arten und "alle Arten" ab); ist `infra_attachment_id`
+  gesetzt, gilt das Ziel als erfüllt ohne zweite Kopie.
+- K2: `target_key` = Art + Hash (SHA-256, 16 Byte) der Angaben. K5: totes `var _ = json.Marshal` entfernt. K8: Kürzel der
+  Wochentage nach Runen. K1/K4/K6/K3: aus der Meldung des Koordinators nicht zuzuordnen; nicht bearbeitet.
+- Tests: Mail (Erfolg, Fehler+Wiederholung, last_error, Zähler), Rechte zur Laufzeit, Netzlaufwerk lokal (Erfolg, nie
+  überschreiben, Freigabe entzogen), Stau mit 150 wartenden Ereignissen, Migration 400 erneut mit alter send-Regel.
+
 Nicht gebaut (offen für den Anwender):
 - Übersicht `/documents/rules/{kind}` (bestehende Seiten /protocols/zeitplan|trigger bedienen Art "protocol").
 - Knopf "Erneut senden" für `unclear`; Anzeige der Zustellungen im Berichts-Reiter.

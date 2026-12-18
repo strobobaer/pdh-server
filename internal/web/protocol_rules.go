@@ -63,6 +63,7 @@ func protoIDs(list []string) []string {
 
 type protoRule struct {
 	ID, Name, Summary, Owner, LastRun, LastResult, LastError string
+	Problems                                                 string // Zustellungen im Fehler/unklar/abgelehnt (Trigger)
 	Active                                                   bool
 
 	// Zeitplan
@@ -499,10 +500,12 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 		all, deptNames = append(all, x), append(deptNames, deptName)
 	}
 	rows.Close()
+	problems := h.deliveryProblems(ctx, d.Lang)
 	for i, x := range all {
 		if !h.mayTriggerBoth(r, x.DeptID, x.InfraID) {
 			continue
 		}
+		x.Problems = problems[x.ID]
 		parts := []string{tr(d.Lang, "Wartung abgeschlossen → Freigeber benachrichtigen")}
 		if x.Event == eventReleased {
 			parts[0] = tr(d.Lang, "Protokoll freigegeben → per E-Mail senden")
@@ -532,7 +535,7 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 	d.Edit = edit
 	d.Emails = strings.Join(edit.Emails, ", ")
 	d.WinDays = windowOptions(d.Lang, edit.WDays)
-	d.Drives, d.Printers = h.docTargetOptions(ctx, edit)
+	d.Drives, d.Printers = h.docTargetOptions(r, edit)
 	d.Users = h.protoUsers(ctx, edit.Users)
 	d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, edit.DeptID)
 	for id, path := range paths {

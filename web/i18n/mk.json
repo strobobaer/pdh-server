@@ -5243,5 +5243,13 @@
  "Ungültige Druckmenge.": "Неважечка количина за печатење.",
  "Der festgelegte Drucker ist nicht (mehr) als Netzwerkdrucker eingerichtet.": "Определениот печатач повеќе не е поставен како мрежен печатач.",
  "Unbekanntes Ziel.": "Непозната цел.",
- "Die Ziele der Regel sind ungültig. Die Regel ruht.": "Целите на правилото се неважечки. Правилото мирува."
+ "Die Ziele der Regel sind ungültig. Die Regel ruht.": "Целите на правилото се неважечки. Правилото мирува.",
+ "unklar": "нејасно",
+ "abgelehnt": "одбиено",
+ "Zustellungen": "Испораки",
+ "nur Wartungsprotokolle": "само протоколи за одржување",
+ "Der Anhang an der Anlage gilt nur für Wartungsprotokolle – bitte die Art „Wartungsprotokoll“ wählen.": "Прикачувањето на постројката важи само за протоколи за одржување – изберете го типот „Протокол за одржување“.",
+ "Das Netzlaufwerk ist nicht für Import & Export freigegeben oder nur lesend.": "Мрежниот диск не е ослободен за увоз и извоз или е само за читање.",
+ "Ein neues Netzlaufwerk darf nur festlegen, wer Netzlaufwerke verwalten darf.": "Нов мрежен диск може да определи само оној што смее да управува со мрежни дискови.",
+ "Den Anhang an der Anlage gibt es nur für Wartungsprotokolle.": "Прикачувањето на постројката постои само за протоколи за одржување."
 }
