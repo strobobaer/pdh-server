@@ -6,9 +6,9 @@ package web
 // aus der freigegebenen Revision; der Rückfallschalter forms.fallback.slides schaltet auf die alten Spalten.
 
 import (
-	"errors"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 

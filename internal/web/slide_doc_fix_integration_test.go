@@ -137,6 +137,20 @@ func TestSlideDocReleaseRevokesSaver(t *testing.T) {
 		h.DocumentRelease(w, r)
 		return w.Code
 	}
+	// Eine Person sieht den Stand T0, eine andere gibt eine neue Revision frei: „Freigeben“ mit T0 wird abgelehnt (409)
+	e.exec(`UPDATE terminal_slides SET screensaver_release = false WHERE id = $1::uuid`, s.ID)
+	t0 := srVersion(e, h, s.ID)
+	rev0, fp0 := prepare("eins-b")
+	if c := release(rel, rev0, fp0); c != http.StatusSeeOther {
+		t.Fatalf("Freigabe ohne Schoner-Recht: %d", c)
+	}
+	if c, _ := srPost(e, h, withSaver, s.ID, "/terminal-slides/"+s.ID+"/schoner", url.Values{"on": {"1"}, "v": {t0}}); c != http.StatusConflict {
+		t.Fatalf("Freigabe für den Schoner mit altem Stand: %d, want 409", c)
+	}
+	if srReleased(e, s.ID) {
+		t.Fatal("mit altem Stand freigegeben")
+	}
+	e.exec(`UPDATE terminal_slides SET screensaver_release = true WHERE id = $1::uuid`, s.ID)
 	rev, fp := prepare("zwei")
 	if c := release(withSaver, rev, fp); c != http.StatusSeeOther {
 		t.Fatalf("Freigabe mit Schoner-Recht: %d", c)

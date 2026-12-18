@@ -1367,7 +1367,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/terminal-slides/{id}", h.TerminalSlideSaveWeb)
 	r.Post("/terminal-slides/{id}/delete", h.TerminalSlideDeleteWeb)
 	r.Post("/terminal-slides/{id}/move", h.TerminalSlideMoveWeb)
-	r.Post("/terminal-slides/{id}/rules", h.TerminalSlideRuleAddWeb)                  // Anzeigezeiten der Folie (slide_rules.go)
+	r.Post("/terminal-slides/{id}/rules", h.TerminalSlideRuleAddWeb) // Anzeigezeiten der Folie (slide_rules.go)
 	r.Post("/terminal-slides/{id}/rules/{rid}/delete", h.TerminalSlideRuleDeleteWeb)
 	r.Post("/terminal-slides/{id}/schoner", h.TerminalSlideSaverWeb) // Freigabe für den Bildschirmschoner (screensaver.release)
 	r.Get("/terminal-slides/{id}/image", h.TerminalSlideImageWeb)

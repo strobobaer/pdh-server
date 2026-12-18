@@ -63,7 +63,7 @@ BEGIN
 END $$;
 
 -- Eine Revision lässt sich nur löschen, solange sie ein Entwurf ist – außer mit dem ganzen Dokument
--- einer Etikettenvorlage (dann ist das Dokument beim Nachziehen der Revisionen schon weg).
+-- jedes bereits gelöschte Dokument (dann ist das Dokument beim Nachziehen der Revisionen schon weg).
 CREATE OR REPLACE FUNCTION pdh_document_revision_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN

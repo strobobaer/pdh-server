@@ -42,7 +42,7 @@ const (
 	slideKindStatsSetup   = "stats_setup"
 	slideKindStatsDown    = "stats_downtime" // Stillstände je Grund (Migration 200)
 	slideKindGrafana      = "grafana"
-	slideKindWebsite      = "website" // Webseite im abgeschotteten Rahmen (Migration 203)
+	slideKindWebsite      = "website"  // Webseite im abgeschotteten Rahmen (Migration 203)
 	slideKindDokument     = "dokument" // frei gestaltete Folie aus dem Dokumenten-Designer (Migration 415)
 	slideMaxURL           = 1000
 	slideMaxWebsiteURL    = 2048

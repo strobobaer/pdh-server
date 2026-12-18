@@ -201,6 +201,10 @@ func (h *Handler) DocumentPublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
 		return
 	}
+	if doc.Kind == string(document.KindSlide) {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), "Folien lassen sich nicht als Vorlage veröffentlichen."))
+		return
+	}
 	if doc.Scope != document.ScopeCompany || !h.formsAll(r, permFormsAdmin) || h.protoStandIn(r) {
 		h.documentDetail(w, r, doc, tr(h.requestLang(r), "Firmenvorlagen veröffentlicht nur der Formular-Administrator."))
 		return

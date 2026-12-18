@@ -178,13 +178,14 @@ func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.KindsFilter = append(append([]docKindOpt(nil), d.Kinds...), docKindOpt{Key: string(document.KindSlide), Label: tr(d.Lang, "Folie")})
-	f := document.Filter{Kind: d.Kind, Scope: d.Scope, State: d.State, Limit: 500}
+	slidesOK := h.formsAll(r, permFormsSlides) && d.Kind == string(document.KindSlide)
+	f := document.Filter{Kind: d.Kind, Scope: d.Scope, State: d.State, Limit: 500, NoSlides: !slidesOK}
 	list, err := h.docStore().List(r.Context(), h.db, f)
 	if err != nil {
 		d.Err = h.docMsg(r, err)
 	}
 	for _, doc := range list {
-		if (doc.Kind == string(document.KindSlide) && d.Kind != doc.Kind) || (doc.Kind == string(document.KindSlide) && !h.formsAll(r, permFormsSlides)) || !h.formsHas(r, permFormsView, doc) && doc.Kind != string(document.KindSlide) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), strings.ToLower(d.Q))) {
+		if (doc.Kind != string(document.KindSlide) && !h.formsHas(r, permFormsView, doc)) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), strings.ToLower(d.Q))) {
 			continue
 		}
 		state := document.StateReleased
@@ -499,14 +500,21 @@ func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		// Folie: Wer die Freigabe für den Bildschirmschoner nicht hat, behält sie bei einer geänderten Folie nicht
 		// (wie beim Speichern im Infobildschirm); die Änderung steht im Verlauf der Folie.
-		if doc.Kind == string(document.KindSlide) && !h.mayReleaseSaver(r) {
+		// Der Stand der Folie (updated_at) ändert sich bei jeder Freigabe: ein „Freigeben“ mit dem alten Stand wird abgelehnt.
+		if doc.Kind == string(document.KindSlide) {
 			var sid string
-			err := tx.QueryRow(r.Context(), `UPDATE terminal_slides SET screensaver_release = false, updated_at = NOW()
-				WHERE document_id = $1::uuid AND screensaver_release RETURNING id::text`, doc.ID).Scan(&sid)
+			var revoked bool
+			err := tx.QueryRow(r.Context(), `
+				UPDATE terminal_slides t SET screensaver_release = t.screensaver_release AND $2::boolean, updated_at = NOW()
+				FROM (SELECT id, screensaver_release AS was FROM terminal_slides WHERE document_id = $1::uuid FOR UPDATE) prev
+				WHERE t.id = prev.id
+				RETURNING t.id::text, prev.was AND NOT $2::boolean`, doc.ID, h.mayReleaseSaver(r)).Scan(&sid, &revoked)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
-			revokedSlide = sid
+			if revoked {
+				revokedSlide = sid
+			}
 		}
 		return nil
 	}, func(doc *document.Document, rev *document.Revision) {
@@ -634,15 +642,17 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallback, fb); err != nil {
 			d.Err = h.docMsg(r, err)
 		}
-		fs := "0"
-		if r.FormValue("rueckfall_folien") == "1" {
-			fs = "1"
-		}
-		if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
-			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallbackSlides, fs); err != nil {
-			d.Err = h.docMsg(r, err)
-		} else {
-			h.notifySlideTerminals()
+		if h.formsAll(r, permFormsSlides) {
+			fs := "0"
+			if r.FormValue("rueckfall_folien") == "1" {
+				fs = "1"
+			}
+			if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallbackSlides, fs); err != nil {
+				d.Err = h.docMsg(r, err)
+			} else {
+				h.notifySlideTerminals()
+			}
 		}
 	}
 	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"

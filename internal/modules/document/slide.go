@@ -86,11 +86,11 @@ func (s Store) CreateReleasedSlide(ctx context.Context, tx pgx.Tx, name string, 
 	return docID, nil
 }
 
-// ErrSlideInReview: Die Folie hat eine Fassung in Prüfung; sie wird nicht überschrieben.
 // ErrSlideNoDerive: Folien des Infobildschirms lassen sich nicht ableiten.
 var ErrSlideNoDerive = errors.New("Folien des Infobildschirms lassen sich nicht ableiten")
 
-var ErrSlideInReview =errors.New("Das Dokument der Folie ist in Prüfung")
+// ErrSlideInReview: Die Folie hat eine Fassung in Prüfung; sie wird nicht überschrieben.
+var ErrSlideInReview = errors.New("Das Dokument der Folie ist in Prüfung")
 
 // PublishSlide gibt eine geänderte Definition als neue Revision frei (nichts, wenn sie gleich ist). Ein offener
 // Entwurf ab Revision 2 wird dafür verworfen (die Folie im Infobildschirm hat Vorrang).

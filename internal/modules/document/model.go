@@ -70,9 +70,6 @@ var kinds = map[Kind]KindInfo{
 // haben keine mitgelieferte Protokollvorlage und werden vom Infobildschirm angelegt.
 var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime}
 
-// KindsAll: alle Dokumentarten für Auswahl und Anzeige (Protokolle, dann Folien).
-func KindsAll() []Kind { return append(append([]Kind(nil), kindOrder...), KindSlide) }
-
 // Info der Art; false, wenn es sie nicht gibt.
 func Info(k Kind) (KindInfo, bool) { i, ok := kinds[k]; return i, ok }
 

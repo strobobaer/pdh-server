@@ -51,7 +51,7 @@ var slideKindLabels = map[string]string{
 	slideKindImage: "Bild", slideKindText: "Text", slideKindVorgaenge: "Vorgänge",
 	slideKindStatsFaults: "Statistik Störungen", slideKindStatsTickets: "Statistik Tickets",
 	slideKindStatsSetup: "Statistik Rüstzeiten", slideKindStatsDown: "Statistik Stillstände", slideKindGrafana: "Grafana-Dashboard",
-	slideKindWebsite:    "Website", slideKindDokument: "Eigene Folie",
+	slideKindWebsite: "Website", slideKindDokument: "Eigene Folie",
 	slideKindPlanShifts: "Schichtplan", slideKindPlanAbsences: "Abwesenheiten",
 	slideKindPlanDuties: "Dienste und Bereitschaft", slideKindPlanMaint: "Wartungsplanung",
 	slideKindTasks: "Aufgaben", slideKindProjectsYear: "Projekte im Jahresband",

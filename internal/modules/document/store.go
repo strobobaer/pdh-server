@@ -268,6 +268,7 @@ func (s Store) Get(ctx context.Context, q Q, id string) (*Document, error) {
 type Filter struct {
 	Kind, State, Scope string
 	Limit              int
+	NoSlides           bool // Folien-Dokumente gar nicht erst abfragen (vor der Grenze)
 }
 
 // List: Dokumente nach Nummer. State: "released" (hat freigegebene), "open" (Revision in Arbeit).
@@ -282,6 +283,9 @@ func (s Store) List(ctx context.Context, q Q, f Filter) ([]*Document, error) {
 	}
 	if f.Scope != "" {
 		add("d.scope = ?", f.Scope)
+	}
+	if f.NoSlides {
+		where = append(where, "d.kind <> 'slide'")
 	}
 	switch f.State {
 	case "released":
