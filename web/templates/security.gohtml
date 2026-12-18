@@ -56,7 +56,8 @@
       <h2>{{t "Content-Security-Policy und Einbetten"}}</h2>
       <div class="sec-field"><label for="sec-csp">{{t "Modus"}}</label>
         <select id="sec-csp" name="csp_mode" class="form-input"{{if .Mirror}} disabled{{end}}>
-          <option value="report"{{if eq .Cfg.CSP "report"}} selected{{end}}>{{t "Nur melden (Vorgabe)"}}</option>
+          <option value="frame"{{if eq .Cfg.CSP "frame"}} selected{{end}}>{{t "Einbetten sperren, sonst melden (Vorgabe)"}}</option>
+          <option value="report"{{if eq .Cfg.CSP "report"}} selected{{end}}>{{t "Nur melden"}}</option>
           <option value="enforce"{{if eq .Cfg.CSP "enforce"}} selected{{end}}>{{t "Durchsetzen"}}</option>
           <option value="off"{{if eq .Cfg.CSP "off"}} selected{{end}}>{{t "Aus"}}</option>
         </select></div>

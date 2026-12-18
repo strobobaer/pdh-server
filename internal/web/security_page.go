@@ -162,6 +162,8 @@ func (h *Handler) securityRows(r *http.Request, c *secConfig, cspN int64) []secS
 		add("ok", "Content-Security-Policy", "Die Grundregeln werden durchgesetzt.")
 	case "off":
 		add("bad", "Content-Security-Policy", "Aus. Auch der Schutz vor fremdem Einbetten fehlt (Clickjacking).")
+	case "frame":
+		add("ok", "Content-Security-Policy", "Fremdes Einbetten ist gesperrt (nur diese Seite und die eingetragenen Herkünfte); die übrigen Grundregeln werden nur gemeldet.")
 	default:
 		add("warn", "Content-Security-Policy", "Nur melden: Es wird nichts gesperrt. Verstöße gegen die Grundregeln und fremdes Einbetten werden nur gezählt.")
 	}
@@ -258,7 +260,7 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	csp := r.FormValue("csp_mode")
-	if csp != "off" && csp != "report" && csp != "enforce" {
+	if csp != "off" && csp != "report" && csp != "frame" && csp != "enforce" {
 		back("invalid")
 		return
 	}

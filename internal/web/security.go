@@ -24,7 +24,7 @@ import (
 // Schlüssel in app_settings.
 const (
 	keySecCSRF    = "security.csrf"          // "on" (Vorgabe) | "off" (Notbremse)
-	keySecCSP     = "security.csp_mode"      // "report" (Vorgabe) | "enforce" | "off"
+	keySecCSP     = "security.csp_mode"      // "frame" (Vorgabe) | "report" | "enforce" | "off"
 	keySecFrame   = "security.frame_origins" // weitere Herkünfte, die das PDH einbetten dürfen
 	keySecCORS    = "security.cors_origins"  // Herkünfte mit CORS-Zugriff auf die Schnittstellen
 	keySecHosts   = "security.trusted_hosts" // weitere Rechnernamen für die Herkunftsprüfung (CSRF)
@@ -44,7 +44,7 @@ const (
 // secConfig: die Schalter einer Momentaufnahme. Fehlt ein Wert oder ist er unlesbar, gilt die sichere Vorgabe.
 type secConfig struct {
 	CSRF         bool
-	CSP          string // off | report | enforce
+	CSP          string // off | report | frame | enforce (frame: Einbetten durchsetzen, sonst melden – Vorgabe)
 	Frame        []string
 	CORS         []string
 	Hosts        []string
@@ -57,7 +57,7 @@ type secConfig struct {
 }
 
 func defaultSecConfig() *secConfig {
-	return &secConfig{CSRF: true, CSP: "report", BodyMB: secDefaultBodyMB}
+	return &secConfig{CSRF: true, CSP: "frame", BodyMB: secDefaultBodyMB}
 }
 
 // secState: Zwischenspeicher und Zähler im Handler.
@@ -293,17 +293,39 @@ func (h *Handler) secHeaders(w http.ResponseWriter, r *http.Request, c *secConfi
 	if c.HSTS && requestHTTPS(r) {
 		hd.Set("Strict-Transport-Security", "max-age=15552000") // 180 Tage, ohne Unterdomänen
 	}
-	// „Nur melden“ (Vorgabe) erzwingt nichts: auch frame-ancestors steht nur im Report-Only-Header, damit ein
-	// Einbetter (Nextcloud-App, Infobildschirm) nicht plötzlich gesperrt wird. Erst „Durchsetzen“ sperrt.
+	// Vorgabe „frame“ (seit 0.82.278): Das Einbetten wird durchgesetzt (frame-ancestors, dazu X-Frame-Options als
+	// Rückfall für alte Browser), alle anderen Grundregeln werden nur gemeldet. „Nur melden“ erzwingt nichts
+	// (auch kein frame-ancestors), „Durchsetzen“ sperrt alles, „Aus“ setzt nichts.
 	switch c.CSP {
 	case "off":
 	case "enforce":
 		hd.Set("Content-Security-Policy", secBasePolicy(h.ownOrigins(c))+"; report-uri "+secReportPath)
-	default:
+		h.secFrameFallback(hd, r, c)
+	case "report":
 		hd.Set("Content-Security-Policy-Report-Only", secBasePolicy(h.ownOrigins(c))+"; report-uri "+secReportPath)
+	default:
+		anc := h.ownOrigins(c)
+		hd.Set("Content-Security-Policy", "frame-ancestors "+strings.Join(anc, " "))
+		hd.Set("Content-Security-Policy-Report-Only", secBasePolicy(anc)+"; report-uri "+secReportPath)
+		h.secFrameFallback(hd, r, c)
 	}
 }
 
+// secFrameFallback: X-Frame-Options für Browser ohne frame-ancestors – nur wenn niemand Fremdes einbetten
+// darf (sonst sperrte die Kopfzeile genau den erlaubten Einbetter; neue Browser nehmen frame-ancestors).
+func (h *Handler) secFrameFallback(hd http.Header, r *http.Request, c *secConfig) {
+	scheme := "http"
+	if requestHTTPS(r) {
+		scheme = "https"
+	}
+	own := scheme + "://" + strings.ToLower(r.Host)
+	for _, o := range h.ownOrigins(c) {
+		if o != "'self'" && !strings.EqualFold(o, own) {
+			return
+		}
+	}
+	hd.Set("X-Frame-Options", "SAMEORIGIN")
+}
 const secReportPath = "/security/csp-report"
 
 // secBasePolicy: die Grundregeln. object-src bleibt 'self' (nicht 'none'), weil die PDF-Vorschau des Browsers

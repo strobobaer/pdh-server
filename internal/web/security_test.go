@@ -127,8 +127,12 @@ func TestSecurityHeaders(t *testing.T) {
 	if hd.Get("Strict-Transport-Security") != "" {
 		t.Error("HSTS nur über https")
 	}
-	if hd.Get("Content-Security-Policy") != "" {
-		t.Errorf("im Modus „melden“ wird nichts erzwungen (auch kein frame-ancestors): %q", hd.Get("Content-Security-Policy"))
+	// Vorgabe (seit 0.82.278): nur das Einbetten wird durchgesetzt, alles Übrige nur gemeldet
+	if hd.Get("Content-Security-Policy") != "frame-ancestors 'self'" {
+		t.Errorf("Vorgabe setzt nur frame-ancestors durch: %q", hd.Get("Content-Security-Policy"))
+	}
+	if hd.Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Errorf("X-Frame-Options ohne fremde Einbetter: %q", hd.Get("X-Frame-Options"))
 	}
 	ro := hd.Get("Content-Security-Policy-Report-Only")
 	if !strings.Contains(ro, "frame-ancestors 'self'") || !strings.Contains(ro, "report-uri /security/csp-report") || !strings.Contains(ro, "base-uri 'self'") || strings.Contains(ro, "script-src") {
@@ -203,11 +207,11 @@ func TestSecurityConfigModes(t *testing.T) {
 
 func TestParseSecConfigDefaults(t *testing.T) {
 	c := parseSecConfig(nil)
-	if !c.CSRF || c.CSP != "report" || c.HSTS || c.HealthAll || c.BodyMB != 5 || c.BoardPick != "" || c.BoardPublic != "" || c.BoardOutside != "" {
+	if !c.CSRF || c.CSP != "frame" || c.HSTS || c.HealthAll || c.BodyMB != 5 || c.BoardPick != "" || c.BoardPublic != "" || c.BoardOutside != "" {
 		t.Errorf("Vorgaben: %+v", c)
 	}
 	c = parseSecConfig(map[string]string{keySecBodyMB: "abc", keySecCSP: "quatsch"})
-	if c.BodyMB != 5 || c.CSP != "report" {
+	if c.BodyMB != 5 || c.CSP != "frame" {
 		t.Errorf("ungültige Werte fallen auf die Vorgabe: %+v", c)
 	}
 	if o := cleanOrigin("https://Cloud.Example.org:8443/"); o != "https://cloud.example.org:8443" {
@@ -495,5 +499,38 @@ func TestBoardSwitchesReadLikeGetInt(t *testing.T) {
 		if secTriState(form) != "" {
 			t.Errorf("%q muss „nicht festgelegt“ sein", form)
 		}
+	}
+}
+
+// Sicherheitspaket 6b: Vorgabe „frame“ setzt das Einbetten durch; eigene Wahl und fremde Einbetter bleiben
+// unberührt.
+func TestSecurityFrameDefaultAndChoice(t *testing.T) {
+	serve := func(vals map[string]string) http.Header {
+		h := &Handler{}
+		h.sec.cfg = parseSecConfig(vals)
+		h.sec.at = time.Now()
+		w := httptest.NewRecorder()
+		h.SecurityMiddleware(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest("GET", "http://pdh.example.org/", nil))
+		return w.Header()
+	}
+	// ein fremder Einbetter: frame-ancestors nennt ihn, X-Frame-Options würde ihn sperren und fehlt deshalb
+	hd := serve(map[string]string{keySecFrame: "https://cloud.example.org"})
+	if csp := hd.Get("Content-Security-Policy"); csp != "frame-ancestors 'self' https://cloud.example.org" {
+		t.Errorf("Vorgabe mit Einbetter: %q", csp)
+	}
+	if hd.Get("X-Frame-Options") != "" {
+		t.Errorf("X-Frame-Options sperrte den erlaubten Einbetter: %q", hd.Get("X-Frame-Options"))
+	}
+	// eigene Wahl „nur melden“ bleibt: nichts wird durchgesetzt
+	hd = serve(map[string]string{keySecCSP: "report"})
+	if hd.Get("Content-Security-Policy") != "" || hd.Get("X-Frame-Options") != "" || hd.Get("Content-Security-Policy-Report-Only") == "" {
+		t.Errorf("gewählt „nur melden“: %v", hd)
+	}
+	// „Durchsetzen“ setzt auch X-Frame-Options, „Aus“ nichts
+	if hd = serve(map[string]string{keySecCSP: "enforce"}); hd.Get("X-Frame-Options") != "SAMEORIGIN" || !strings.Contains(hd.Get("Content-Security-Policy"), "object-src") {
+		t.Errorf("enforce: %v", hd)
+	}
+	if hd = serve(map[string]string{keySecCSP: "off"}); hd.Get("X-Frame-Options") != "" || hd.Get("Content-Security-Policy") != "" {
+		t.Errorf("aus: %v", hd)
 	}
 }
