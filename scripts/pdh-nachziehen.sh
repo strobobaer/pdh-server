@@ -84,6 +84,8 @@ if ! command -v nginx >/dev/null 2>&1; then
 else
   if nginx -T 2>/dev/null | grep -qE 'location \^~ /services/'; then
     ok "Block für /services/ vorhanden"
+  elif nginx -T 2>/dev/null | grep -A12 -E 'proxy_pass[[:space:]]+https?://[^;[:space:]]*:8090' | grep -q 'proxy_set_header Upgrade'; then
+    ok "Der Block zum PDH reicht WebSockets schon durch (Upgrade-Kopfzeile gesetzt) – nichts zu tun"
   elif [ "$AUSFUEHREN" = 1 ]; then
     info "trage ein (mit Sicherung und nginx -t) ..."
     if bash "$REPO/scripts/configure-pdh-nginx-websockets.sh" --paths "code n8n pgadmin grafana services"; then ok "eingetragen"; else offen "nginx-Skript endete mit Fehler (nichts geändert) – siehe Ausgabe oben"; fi
