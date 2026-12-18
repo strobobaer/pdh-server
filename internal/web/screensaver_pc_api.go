@@ -16,6 +16,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh"
+	"pdh/internal/devicesig"
 	"pdh/internal/schoner"
 )
 
@@ -92,8 +94,14 @@ func saverPCText(s string, max int) string {
 }
 
 // SaverPCPair: POST /schoner/pc/koppeln – PC mit einem Verteilcode koppeln (Aufgabe 4).
-func (h *Handler) SaverPCPair(w http.ResponseWriter, r *http.Request) {
-	key := limiterKey(clientIP(r))
+func (h *Handler) SaverPCPair(w http.ResponseWriter, r *http.Request) { h.saverPCPair(w, r, false) }
+
+// SaverIDPair: POST /screensaver/v1/pair – Koppeln mit Geräteidentität (Pipinet): das Programm schickt seinen
+// öffentlichen Schlüssel samt Besitzbeweis, bekommt Kennung, Namen und Zertifikat statt eines Geheimnisses.
+func (h *Handler) SaverIDPair(w http.ResponseWriter, r *http.Request) { h.saverPCPair(w, r, true) }
+
+func (h *Handler) saverPCPair(w http.ResponseWriter, r *http.Request, withID bool) {
+	key := h.failKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
 		return
@@ -106,6 +114,14 @@ func (h *Handler) SaverPCPair(w http.ResponseWriter, r *http.Request) {
 	if err := validDeviceName(name); err != nil {
 		saverPCFail(w, http.StatusBadRequest, "", err.Error())
 		return
+	}
+	var pub ed25519.PublicKey
+	if withID {
+		var perr error
+		if pub, perr = devicesig.ParsePublicKey(in.PublicKey); perr != nil || !devicesig.CheckProof(pub, "pair", "", in.PoP) {
+			saverPCFail(w, http.StatusBadRequest, "", "Schlüssel oder Besitzbeweis ungültig.")
+			return
+		}
 	}
 	if !saverZoneInside(h.requestOrigin(r).Zone()) {
 		saverPCFail(w, http.StatusForbidden, "aussen", msgPCOutside)
@@ -130,6 +146,14 @@ func (h *Handler) SaverPCPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	var ca *pkiCA
+	if withID {
+		var cerr error
+		if ca, cerr = h.pipinetLoadCA(ctx); cerr != nil {
+			serverErr(cerr)
+			return
+		}
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		serverErr(err)
@@ -159,11 +183,11 @@ func (h *Handler) SaverPCPair(w http.ResponseWriter, r *http.Request) {
 		serverErr(err)
 		return
 	}
-	var profileName, sysUser string
+	var profileName, sysUser, profileDept string
 	var active bool
-	err = tx.QueryRow(ctx, `SELECT p.name, p.system_user_id::text, u.active AND u.is_system_user
+	err = tx.QueryRow(ctx, `SELECT p.name, p.system_user_id::text, u.active AND u.is_system_user, COALESCE(p.department_id::text, '')
 		FROM screensaver_profiles p JOIN users u ON u.id = p.system_user_id WHERE p.id = $1::uuid FOR SHARE OF p`,
-		profileID).Scan(&profileName, &sysUser, &active)
+		profileID).Scan(&profileName, &sysUser, &active, &profileDept)
 	if err != nil || !active {
 		if err == nil {
 			err = errors.New("schoner-benutzer des profils inaktiv")
@@ -173,17 +197,36 @@ func (h *Handler) SaverPCPair(w http.ResponseWriter, r *http.Request) {
 	}
 	// Frühere Kopplung dieses PCs (z. B. nach der automatischen Sperre): nur PC-Zeilen, nur mit Kennung UND
 	// Geheimnis. Eine von Hand gesperrte kommt nie von selbst zurück (403 locked, kein Fehlversuch).
-	replaced := ""
-	if prevDeviceUUIDRe.MatchString(in.PrevDeviceID) && in.PrevSecret != "" && len(in.PrevSecret) <= 256 {
+	replaced, reuseIdentity := "", ""
+	if prevDeviceUUIDRe.MatchString(in.PrevDeviceID) && ((in.PrevSecret != "" && len(in.PrevSecret) <= 256) || (withID && in.PrevProof != "")) {
 		var stored, reason string
 		err := tx.QueryRow(ctx, `SELECT secret_sha256, COALESCE(revoked_reason, '') FROM terminal_devices
 			WHERE id = $1::uuid AND client_kind = 'schoner-pc' FOR UPDATE`, strings.ToLower(in.PrevDeviceID)).Scan(&stored, &reason)
+		// Beweis der früheren Kopplung: altes Geheimnis oder (Pipinet) Signatur mit dem Schlüssel der früheren Identität
+		proven := err == nil && in.PrevSecret != "" && subtle.ConstantTimeCompare([]byte(stored), []byte(hashDeviceSecret(in.PrevSecret))) == 1
+		if err == nil && !proven && withID && in.PrevProof != "" {
+			var iid string
+			var cur, prev []byte
+			var prevUntil *time.Time
+			qerr := tx.QueryRow(ctx, `SELECT id::text, pub_cur, pub_prev, prev_valid_until FROM device_identities
+				WHERE ref_id = $1::uuid ORDER BY created_at DESC LIMIT 1`, strings.ToLower(in.PrevDeviceID)).Scan(&iid, &cur, &prev, &prevUntil)
+			if qerr == nil {
+				pd := devicesig.PrevBinding(in.PrevDeviceID, devicesig.Fingerprint(pub), in.Code)
+				if devicesig.CheckProof(ed25519.PublicKey(cur), "prev", pd, in.PrevProof) ||
+					(prev != nil && prevUntil != nil && time.Now().Before(*prevUntil) && devicesig.CheckProof(ed25519.PublicKey(prev), "prev", pd, in.PrevProof)) {
+					proven, reuseIdentity = true, iid
+				}
+			} else if !errors.Is(qerr, pgx.ErrNoRows) {
+				serverErr(qerr)
+				return
+			}
+		}
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 		case err != nil:
 			serverErr(err)
 			return
-		case subtle.ConstantTimeCompare([]byte(stored), []byte(hashDeviceSecret(in.PrevSecret))) == 1:
+		case proven:
 			if reason == "hand" {
 				authLog(r, false, "schoner-pc-kopplung", "", "", name, "PC von Hand gesperrt")
 				saverPCFail(w, http.StatusForbidden, schoner.ErrCodeLocked, msgPCLocked)
@@ -206,7 +249,14 @@ func (h *Handler) SaverPCPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if replaced != "" {
-		if err := deleteTerminalDeviceTx(ctx, tx, replaced); err != nil {
+		// Identitäten des ersetzten PCs, die nicht weitergeführt werden, enden mit ihm (nie verwaist gültig)
+			if _, err := tx.Exec(ctx, `WITH r AS (UPDATE device_identities SET revoked_at = NOW(), revoked_reason = 'ersetzt'
+					WHERE ref_id = $1::uuid AND revoked_at IS NULL AND ($2 = '' OR id::text <> $2) RETURNING id)
+				INSERT INTO device_identity_events (identity_id, event, note) SELECT id, 'gesperrt', 'ersetzt' FROM r`, replaced, reuseIdentity); err != nil {
+				serverErr(err)
+				return
+			}
+			if err := deleteTerminalDeviceTx(ctx, tx, replaced); err != nil {
 			serverErr(err)
 			return
 		}
@@ -223,10 +273,30 @@ func (h *Handler) SaverPCPair(w http.ResponseWriter, r *http.Request) {
 		serverErr(err)
 		return
 	}
+	resp := schoner.PairResponse{DeviceID: devID, Secret: secret, Profile: profileName}
+	if withID {
+		// Das Gerät hat keinen Geheimtext: der zufällige Wert in der Zeile bleibt unbekannt (alter Anmeldeweg unmöglich)
+		out, err := h.issueIdentityTx(ctx, tx, ca, identityIn{Art: "schoner-pc", Label: name, RefID: devID, DeptID: profileDept, Pub: pub, ReuseID: reuseIdentity}, time.Now())
+		if errors.Is(err, errIdentityName) {
+				saverPCFail(w, http.StatusConflict, "name", "Für diesen Rechnernamen ist kein Gerätename mehr frei. Bitte den PC umbenennen.")
+				return
+			}
+			if errors.Is(err, errIdentityLocked) {
+			saverPCFail(w, http.StatusForbidden, schoner.ErrCodeLocked, msgPCLocked)
+			return
+		}
+		if err != nil {
+			serverErr(err)
+			return
+		}
+		resp = schoner.PairResponse{DeviceID: devID, Profile: profileName, IdentityID: out.ID, Name: out.Name,
+			CertPEM: string(out.CertPEM), CAPEM: string(ca.CertPEM), ExpiresAt: out.ExpiresAt.Unix()}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		serverErr(err)
 		return
 	}
+	h.devDir.touch() // nach dem Commit: das neue Gerät sofort im Verzeichnis
 	if replaced != "" {
 		saverPCDevices.forget(replaced)
 	}
@@ -234,9 +304,12 @@ func (h *Handler) SaverPCPair(w http.ResponseWriter, r *http.Request) {
 	if replaced != "" {
 		msg = "PC neu gekoppelt (ersetzt die frühere Kopplung)"
 	}
+	if withID {
+		msg += " (Geräteidentität)"
+	}
 	h.addHistory(ctx, "screensaver_profile", profileID, "pc_paired", "", "", name, msg, "")
 	authLog(r, true, "schoner-pc-kopplung", "", sysUser, name, "")
-	terminalJSON(w, http.StatusOK, schoner.PairResponse{DeviceID: devID, Secret: secret, Profile: profileName})
+	terminalJSON(w, http.StatusOK, resp)
 }
 
 // pcDeviceRow: ein PC, gefunden über sein Geheimnis.
@@ -330,7 +403,7 @@ func saverAllowPrefixes(frameCSP, ownHost string) []string {
 
 // SaverPCLogin: POST /schoner/pc/anmelden – Gerätegeheimnis gegen den Schoner-Ausweis (Aufgabe 5).
 func (h *Handler) SaverPCLogin(w http.ResponseWriter, r *http.Request) {
-	key := limiterKey(clientIP(r))
+	key := h.failKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
 		return
@@ -367,6 +440,191 @@ func (h *Handler) SaverPCLogin(w http.ResponseWriter, r *http.Request) {
 		authLog(r, false, "schoner-pc", "", "", "", "Geheimnis unbekannt, PC gesperrt oder Profil ungültig")
 		saverPCFail(w, http.StatusUnauthorized, "gesperrt", msgPCRevoked)
 		return
+	}
+	h.saverPCIssuePass(w, r, d, in, zone)
+}
+
+// SaverIDLogin: POST /screensaver/v1/login – signierte Anmeldung eines PCs mit Geräteidentität (Pipinet). Gilt
+// unabhängig vom Netzort (die Identität ist der Beweis, nicht die Adresse); es entsteht nur der Schoner-Ausweis des
+// Geräts, nie eine Anmeldung einer Person. Am Spiegel erlaubt (nur lesend).
+func (h *Handler) SaverIDLogin(w http.ResponseWriter, r *http.Request) {
+	ident := devicesig.FromContext(r.Context())
+	if ident == nil || ident.Art != "schoner-pc" || ident.RefID == "" {
+		saverPCFail(w, http.StatusUnauthorized, "unbekannt", "Gerät nicht erkannt.")
+		return
+	}
+	var in schoner.LoginRequest
+	if !saverPCDecode(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	if !h.currentSaverSettings(ctx).On {
+		saverPCFail(w, http.StatusConflict, "", "Der Bildschirmschoner ist im PDH ausgeschaltet.")
+		return
+	}
+	var d pcDeviceRow
+	err := h.db.QueryRow(ctx, `SELECT d.id::text, d.user_id::text, d.name, COALESCE(d.revoked_reason, ''), d.client_version,
+			COALESCE(d.client_os, ''), d.revoked_at IS NOT NULL, u.active AND u.is_system_user, d.last_seen_at
+		FROM terminal_devices d JOIN users u ON u.id = d.user_id
+		WHERE d.id = $1::uuid AND d.client_kind = 'schoner-pc'`, ident.RefID).Scan(
+		&d.ID, &d.UserID, &d.Name, &d.Reason, &d.Version, &d.OS, &d.Revoked, &d.UserOK, &d.LastSeen)
+	if errors.Is(err, pgx.ErrNoRows) {
+		saverPCFail(w, http.StatusUnauthorized, "gesperrt", msgPCRevoked)
+		return
+	}
+	if err != nil {
+		componentLog("schoner").Error().Err(err).Msg("pc anmelden (identität)")
+		saverPCFail(w, http.StatusServiceUnavailable, "", "Anmeldung derzeit nicht möglich.")
+		return
+	}
+	if d.Revoked && d.Reason == "hand" {
+		saverPCFail(w, http.StatusForbidden, schoner.ErrCodeLocked, msgPCLocked)
+		return
+	}
+	if d.Revoked || !d.UserOK {
+		saverPCFail(w, http.StatusUnauthorized, "gesperrt", msgPCRevoked)
+		return
+	}
+	if !h.Mirror().On {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		if _, err := h.db.Exec(sctx, `UPDATE device_identities SET last_seen_at = NOW() WHERE id = $1::uuid`, ident.ID); err != nil {
+			componentLog("pipinet").Warn().Err(err).Msg("identität: zuletzt gesehen nicht geschrieben")
+		}
+		cancel()
+	}
+	// Die Identität ist der Beweis, nicht die Adresse: das Gerät gilt als „innen“ (Entwurf Abschnitt ID-2)
+	h.saverPCIssuePass(w, r, d, in, "innen")
+}
+
+// SaverIDLogout: POST /screensaver/v1/logout – der PC entfernt sich selbst (signiert); Identität und Zeile werden
+// gesperrt (Grund „selbst“). Ein von Hand gesperrter PC bleibt gesperrt.
+func (h *Handler) SaverIDLogout(w http.ResponseWriter, r *http.Request) {
+	ident := devicesig.FromContext(r.Context())
+	if ident == nil || ident.Art != "schoner-pc" || ident.RefID == "" {
+		saverPCFail(w, http.StatusUnauthorized, "unbekannt", "Gerät nicht erkannt.")
+		return
+	}
+	if h.Mirror().On {
+		saverPCFail(w, http.StatusServiceUnavailable, "spiegel", msgPCMirror)
+		return
+	}
+	ctx := r.Context()
+	var uid, name string
+	err := h.db.QueryRow(ctx, `UPDATE terminal_devices SET revoked_at = NOW(), revoked_reason = 'selbst'
+		WHERE id = $1::uuid AND client_kind = 'schoner-pc' AND revoked_at IS NULL RETURNING user_id::text, name`, ident.RefID).Scan(&uid, &name)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		componentLog("schoner").Error().Err(err).Msg("pc abmelden (identität)")
+		saverPCFail(w, http.StatusServiceUnavailable, "", "Abmelden derzeit nicht möglich.")
+		return
+	}
+	saverPCDevices.forget(ident.RefID)
+	if _, err := h.revokeIdentity(ctx, ident.ID, "selbst", ""); err != nil {
+		componentLog("pipinet").Error().Err(err).Msg("abmelden: identität sperren")
+	}
+	if uid != "" {
+		if pid := h.saverProfileIDOfUser(ctx, uid); pid != "" {
+			h.addHistory(ctx, "screensaver_profile", pid, "pc_removed_self", "", name, "", "PC hat sich selbst entkoppelt", "")
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// SaverIDUpgrade: POST /screensaver/v1/upgrade – ein PC mit altem Geheimnis holt sich eine Identität. Das alte
+// Geheimnis wird dabei unbrauchbar gemacht (neue zufällige Prüfsumme); nur aus dem Firmennetz (das alte Geheimnis
+// allein ist ein schwächerer Beweis).
+func (h *Handler) SaverIDUpgrade(w http.ResponseWriter, r *http.Request) {
+	key := h.failKey(r)
+	if terminalFailLimit.blocked(key, time.Now()) {
+		saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
+		return
+	}
+	var in schoner.UpgradeRequest
+	if !saverPCDecode(w, r, &in) {
+		return
+	}
+	if !saverZoneInside(h.requestOrigin(r).Zone()) {
+		saverPCFail(w, http.StatusForbidden, "aussen", msgPCOutside)
+		return
+	}
+	if h.Mirror().On {
+		saverPCFail(w, http.StatusServiceUnavailable, "spiegel", msgPCMirror)
+		return
+	}
+	pub, perr := devicesig.ParsePublicKey(in.PublicKey)
+	if perr != nil || !devicesig.CheckProof(pub, "upgrade", "", in.PoP) {
+		saverPCFail(w, http.StatusBadRequest, "", "Schlüssel oder Besitzbeweis ungültig.")
+		return
+	}
+	ctx := r.Context()
+	d, found, err := h.pcDeviceBySecret(ctx, strings.TrimSpace(in.Secret))
+	if err != nil {
+		saverPCFail(w, http.StatusServiceUnavailable, "", "Derzeit nicht möglich.")
+		return
+	}
+	if !found || d.Revoked || !d.UserOK {
+		terminalFailLimit.fail(key, time.Now())
+		saverPCFail(w, http.StatusUnauthorized, "gesperrt", msgPCRevoked)
+		return
+	}
+	ca, err := h.pipinetLoadCA(ctx)
+	if err != nil {
+		saverPCFail(w, http.StatusServiceUnavailable, "", "Derzeit nicht möglich.")
+		return
+	}
+	var dept string
+	_ = h.db.QueryRow(ctx, `SELECT COALESCE(p.department_id::text, '') FROM screensaver_profiles p WHERE p.system_user_id = $1::uuid`, d.UserID).Scan(&dept)
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		saverPCFail(w, http.StatusServiceUnavailable, "", "Derzeit nicht möglich.")
+		return
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	// Zeile des PCs sperren und unter der Sperre erneut prüfen (nicht inzwischen gesperrt, entfernt oder anders
+	// umgestellt): zwei gleichzeitige Nachrüstungen oder ein gleichzeitiges Sperren können sich nicht überholen.
+	var locked string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM terminal_devices WHERE id = $1::uuid AND client_kind = 'schoner-pc'
+		AND revoked_at IS NULL AND secret_sha256 = $2 FOR UPDATE`, d.ID, hashDeviceSecret(strings.TrimSpace(in.Secret))).Scan(&locked); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			saverPCFail(w, http.StatusUnauthorized, "gesperrt", msgPCRevoked)
+			return
+		}
+		saverPCFail(w, http.StatusServiceUnavailable, "", "Derzeit nicht möglich.")
+		return
+	}
+	var have bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM device_identities WHERE ref_id = $1::uuid AND revoked_at IS NULL)`, d.ID).Scan(&have); err != nil || have {
+		saverPCFail(w, http.StatusConflict, "", "Dieser PC hat schon eine Identität.")
+		return
+	}
+	dead, err := newDeviceSecret() // das alte Geheimnis gilt nicht mehr; der Wert wird nirgends ausgegeben
+	if err != nil {
+		saverPCFail(w, http.StatusServiceUnavailable, "", "Derzeit nicht möglich.")
+		return
+	}
+	out, err := h.issueIdentityTx(ctx, tx, ca, identityIn{Art: "schoner-pc", Label: d.Name, RefID: d.ID, DeptID: dept, Pub: pub}, time.Now())
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE terminal_devices SET secret_sha256 = $2 WHERE id = $1::uuid AND client_kind = 'schoner-pc'`, d.ID, hashDeviceSecret(dead))
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		componentLog("pipinet").Error().Err(err).Msg("pc: identität nachrüsten")
+		saverPCFail(w, http.StatusServiceUnavailable, "", "Derzeit nicht möglich.")
+		return
+	}
+	h.devDir.touch() // nach dem Commit: das neue Gerät sofort im Verzeichnis
+	terminalJSON(w, http.StatusOK, schoner.PairResponse{DeviceID: d.ID, IdentityID: out.ID, Name: out.Name,
+		CertPEM: string(out.CertPEM), CAPEM: string(ca.CertPEM), ExpiresAt: out.ExpiresAt.Unix()})
+}
+
+// saverPCIssuePass: gemeinsamer Schluss beider Anmeldewege – Profil des PCs, Ausweis, Antwort, „zuletzt gesehen“.
+func (h *Handler) saverPCIssuePass(w http.ResponseWriter, r *http.Request, d pcDeviceRow, in schoner.LoginRequest, zone string) {
+	ctx := r.Context()
+	serverErr := func(err error) {
+		componentLog("schoner").Error().Err(err).Msg("pc anmelden")
+		saverPCFail(w, http.StatusServiceUnavailable, "", "Anmeldung derzeit nicht möglich.")
 	}
 	saverPCDevices.forget(d.ID) // frisch gelesen: der Zwischenspeicher soll nicht älter sein als diese Anmeldung
 	p, ok, err := h.saverPCProfile(ctx, d.ID)
@@ -407,7 +665,7 @@ func (h *Handler) SaverPCLogin(w http.ResponseWriter, r *http.Request) {
 // SaverPCLogout: POST /schoner/pc/abmelden – der PC entfernt sich selbst („Entkoppeln“ im Programm). Ein von Hand
 // gesperrter PC bleibt gesperrt (403 locked, Zeile bleibt mit ihrem Grund).
 func (h *Handler) SaverPCLogout(w http.ResponseWriter, r *http.Request) {
-	key := limiterKey(clientIP(r))
+	key := h.failKey(r)
 	if terminalFailLimit.blocked(key, time.Now()) {
 		saverPCFail(w, http.StatusTooManyRequests, "", msgPairBlocked)
 		return
@@ -464,10 +722,14 @@ func (h *Handler) lockStalePCs(ctx context.Context) (int, error) {
 	if h.db == nil || h.Mirror().On {
 		return 0, nil
 	}
-	rows, err := h.db.Query(ctx, `UPDATE terminal_devices SET revoked_at = NOW(), revoked_reason = 'ohne-kontakt'
+	rows, err := h.db.Query(ctx, `WITH t AS (UPDATE terminal_devices SET revoked_at = NOW(), revoked_reason = 'ohne-kontakt'
 		WHERE client_kind = 'schoner-pc' AND revoked_at IS NULL
 		  AND COALESCE(last_seen_at, created_at) < NOW() - make_interval(days => $1)
-		RETURNING id::text`, saverPCStaleDays)
+		RETURNING id),
+			i AS (UPDATE device_identities SET revoked_at = NOW(), revoked_reason = 'ohne-kontakt'
+				WHERE ref_id IN (SELECT id FROM t) AND revoked_at IS NULL RETURNING id),
+			e AS (INSERT INTO device_identity_events (identity_id, event, note) SELECT id, 'gesperrt', 'ohne-kontakt' FROM i)
+			SELECT id::text FROM t`, saverPCStaleDays)
 	if err != nil {
 		return 0, err
 	}

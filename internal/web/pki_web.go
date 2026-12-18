@@ -49,6 +49,9 @@ type PKIPageData struct {
 	Message, Err             string
 	CAName, CAValid, CAPrint string
 	CAError                  string
+	PipinetName              string
+	PipinetValid             string
+	PipinetPrint             string
 	Certs                    []pkiCertRow
 	Users                    []UserOption
 	SelfService              bool
@@ -167,6 +170,9 @@ func (h *Handler) PKIPage(w http.ResponseWriter, r *http.Request) {
 		d.CAError = err.Error()
 	} else {
 		d.CAName, d.CAValid, d.CAPrint = ca.Cert.Subject.CommonName, ca.Cert.NotAfter.Local().Format("02.01.2006"), pkiFingerprint(ca.Cert)
+	}
+	if pc := h.pipinetCAPublic(ctx); pc != nil {
+		d.PipinetName, d.PipinetValid, d.PipinetPrint = pc.Subject.CommonName, pc.NotAfter.Local().Format("02.01.2006"), pkiFingerprint(pc)
 	}
 	d.Certs = h.pkiList(ctx, "")
 	h.pkiRevealNew(ctx, d.Certs, d.NewID)

@@ -21,6 +21,21 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 - Die Mail-Brücke bringt die Anmeldung per LOGIN jetzt selbst mit (die Bibliothek hat sie entfernt); Altgeräte mit nur LOGIN funktionieren weiter.
 
+## [0.82.262] – 2026-12-18
+
+### Neu
+- Bildschirmschoner für Windows (Programm 1.1.2): Das Programm erzeugt beim Koppeln einen eigenen Schlüssel, meldet sich signiert unter /screensaver an und erneuert seine Identität ab 30 Tage vor Ablauf selbst.
+- Bereits gekoppelte PCs werden im Firmennetz beim nächsten Start automatisch auf die Geräteidentität umgestellt.
+- Pipinet: Jedes Gerät bekommt beim Koppeln eine eigene Identität mit unveränderlichem Namen (`<art>-<name>.pipinet`) und eigenem Schlüssel; jede Anfrage des Geräts ist signiert und gilt auf jedem Weg – Firmennetz, Tailnet, Cloudflare.
+- Neue Seite Verwaltung → Geräteidentitäten (Pipinet): alle Identitäten mit Ablauf und Fingerabdruck, Sperren mit einem Klick (neues Recht „Geräteidentitäten verwalten“, bisherige Inhaber von „Netzwerk verwalten“ haben es).
+- Erneuerung von selbst 30 Tage vor Ablauf (Laufzeit 90 Tage, alter Schlüssel noch 7 Tage gültig); 14 Tage vor Ablauf meldet das PDH ein Gerät, das nicht erneuert hat.
+- Bildschirmschoner für Windows, Serverseite: Koppeln, Anmelden, Abmelden und Nachrüsten mit Geräteidentität unter `/screensaver/v1/…`. Die Anmeldung eines PCs mit gültiger Identität gilt unabhängig vom Netzort (Firmennetz, Tailnet, Cloudflare) als „innerhalb“; Koppeln und Nachrüsten bleiben auf das Firmennetz begrenzt. Die alten Wege bleiben vorerst als Rückfall.
+- Der Download-Befehl für das Programm braucht keine Ausnahme mehr für den Netzort, sondern nur noch den Einmal-Code (15 Minuten, genau einmal).
+- Neues Handbuch-Kapitel „Pipinet – Geräteidentitäten“; eine Testkopie sperrt alle Geräteidentitäten.
+
+### Sicherheit
+- Das Programm fällt bei einem älteren Server auf die alten Wege zurück; ein Gerät mit gültiger Identität gilt unabhängig vom Netzort als innerhalb, ein gesperrtes sofort nicht mehr.- Anfragen von Geräten sind gegen Wiederholung (Zeitfenster, einmalige Kennung), Verfälschung (Pfad und Inhalt sind mitsigniert) und Rechtegewinn gesichert; eine Sperre wirkt sofort. Am Spiegelserver sind nur lesende Anfragen erlaubt. - Gerätezertifikate stammen aus einer eigenen Pipinet-Zertifizierungsstelle mit eigenem Schlüssel und eigener Sperrliste (`/pipinet/crl.pem`), getrennt von der PDH-Zertifizierungsstelle – ein Gerät kommt damit nie an der Zertifikatspflicht der Nextcloud vorbei. - Fehlversuche zählen je Absender-Adresse hinter dem Proxy (nicht mehr für alle gemeinsam) und bei Geräteanfragen je Gerätekennung; erfundene Kennungen sperren kein echtes Gerät aus. - Die Bremse trifft nur ungültige Geräteanfragen (auch je Netz bei IPv6); gültig signierte Anfragen werden nie gebremst, eine falsche Uhr zählt nicht als Fehlversuch. - Die Sperrliste nennt alle Zertifikate einer gesperrten Identität, auch frühere, und wird höchstens einmal je Minute neu erstellt; Zertifizierungsstelle und Sperrliste legen die Stelle nie selbst an. Der Schlüssel der Pipinet-Zertifizierungsstelle liegt in eigener Tabelle, für Grafana gesperrt. - Nach einem Neustart des Servers werden vor dem Start signierte Anfragen abgewiesen (leerer Speicher für benutzte Anfragen); das Gerät versucht es von selbst erneut. - Unbekannte Kennungen und Fingerabdrücke werden aus einem Verzeichnis im Speicher abgewiesen, ohne Datenbankabfrage und ohne den Inhalt zu lesen; gebremste Absender prüfen höchstens 4 Anfragen gleichzeitig (insgesamt 16). Auch gebremste Absender erfahren bei gültig signierten Anfragen die echte Ablehnungsart. - Eine Sperre von Hand gilt auch für eine schon automatisch gesperrte Identität; beim Neu-Koppeln wird die Abteilung nachgezogen. Der Menüpunkt Geräteidentitäten erscheint nur mit dem Recht überall. - Ein Gerät lässt sich von Hand auch dann sperren, wenn es schon automatisch gesperrt war; danach ist es nicht mehr neu koppelbar. Erneuern mit dem vorherigen Schlüssel geht nur, solange der aktuelle noch nie benutzt wurde (verlorene Antwort). - Beim erneuten Koppeln ist der Beweis der früheren Identität an den neuen Schlüssel und den Verteilcode gebunden; ersetzte oder verwaiste Identitäten werden gesperrt, die Abteilung zieht mit.
+
 ## [0.82.261] – 2026-12-18
 
 ### Neu

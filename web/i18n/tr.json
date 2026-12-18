@@ -5383,5 +5383,22 @@
  "Der Schlüssel gilt auch für direkte Verbindungen im Firmennetz, nicht nur vom Server selbst. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "Anahtar yalnızca sunucunun kendisinden değil, şirket ağındaki doğrudan bağlantılar için de geçerlidir. Agent ve X11 yönlendirmesi engellenir. Özel kısma sahip olan kişi sunucuya bağlanabilir – artık gerekmediğinde anahtarı kaldırın.",
  "Der Schlüssel gilt nur für Verbindungen, die vom Server selbst kommen (Loopback 127.0.0.1 und ::1, so kommt der Cloudflare-Tunnel an) – das gilt allerdings für jeden Prozess auf diesem Server. Agent- und X11-Weiterleitung sind gesperrt. Wer den privaten Teil besitzt, kann sich damit am Server anmelden – entferne den Schlüssel, wenn er nicht mehr gebraucht wird.": "Anahtar yalnızca sunucunun kendisinden gelen bağlantılar için geçerlidir (loopback 127.0.0.1 ve ::1, Cloudflare tüneli bu şekilde ulaşır) – ancak bu, bu sunucudaki her işlem için geçerlidir. Agent ve X11 yönlendirmesi engellenir. Özel kısma sahip olan kişi sunucuya bağlanabilir – artık gerekmediğinde anahtarı kaldırın.",
  "Entfernen wirkt nur auf diesem Server. Nach einem Rollentausch am anderen Server den Schlüssel ebenfalls entfernen. Ein abhandengekommener Schlüssel gilt dort weiter, bis er entfernt ist.": "Kaldırma yalnızca bu sunucuda geçerlidir. Rol değişiminden sonra anahtarı diğer sunucuda da kaldırın. Kaybolan bir anahtar, kaldırılana kadar orada geçerli kalır.",
- "Am Spiegel lässt sich nichts ändern. Ein Schlüssel, der hier steht, gilt weiter – Rollen tauschen oder am Server direkt in ~/.ssh/authorized_keys löschen.": "Yansıda hiçbir şey değiştirilemez. Burada listelenen anahtar geçerli kalır – rolleri değiştirin veya doğrudan sunucuda ~/.ssh/authorized_keys içinden silin."
+ "Am Spiegel lässt sich nichts ändern. Ein Schlüssel, der hier steht, gilt weiter – Rollen tauschen oder am Server direkt in ~/.ssh/authorized_keys löschen.": "Yansıda hiçbir şey değiştirilemez. Burada listelenen anahtar geçerli kalır – rolleri değiştirin veya doğrudan sunucuda ~/.ssh/authorized_keys içinden silin.",
+ "Geräteidentitäten (Pipinet)": "Cihaz kimlikleri (Pipinet)",
+ "Geräteidentitäten": "Cihaz kimlikleri",
+ "Jedes Gerät, das mit dem PDH spricht, hat im Pipinet einen unveränderlichen Namen und einen eigenen Schlüssel. Hier siehst du alle Identitäten, wann sie ablaufen und kannst ein Gerät sofort sperren. Erneuert wird von selbst, 30 Tage vor Ablauf.": "PDH ile konuşan her cihazın Pipinet içinde değişmeyen bir adı ve kendi anahtarı vardır. Burada tüm kimlikleri ve ne zaman sona erdiklerini görür, bir cihazı hemen engelleyebilirsiniz. Yenileme, süre dolmadan 30 gün önce kendiliğinden yapılır.",
+ "Die Identität ist gesperrt. Das Gerät wird sofort abgewiesen.": "Kimlik engellendi. Cihaz hemen reddedilir.",
+ "Diese Identität gibt es nicht oder sie war schon gesperrt.": "Bu kimlik yok ya da zaten engellenmişti.",
+ "Das hat nicht geklappt. Bitte später noch einmal versuchen.": "Bu olmadı. Lütfen daha sonra tekrar deneyin.",
+ "Dieser Server ist gerade der Spiegel und nur zum Lesen da.": "Bu sunucu şu anda yansıdır ve yalnızca okunabilir.",
+ "Dieser Server ist gerade der Spiegel: Die Liste ist nur zum Lesen.": "Bu sunucu şu anda yansıdır: liste yalnızca okunabilir.",
+ "Noch keine Identität ausgestellt. Sie entsteht beim Koppeln eines Geräts, zum Beispiel eines Bildschirmschoner-PCs.": "Henüz kimlik verilmedi. Bir cihaz eşleştirildiğinde, örneğin bir ekran koruyucu bilgisayarı, oluşturulur.",
+ "Fingerabdruck": "Parmak izi",
+ "vorher": "önceki",
+ "läuft ab": "sona erer",
+ "läuft bald ab": "yakında sona erer",
+ "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden.": "Kimlik engellensin mi? Cihaz hemen reddedilir ve yeniden eşleştirilmelidir.",
+ "Bildschirmschoner-PC": "Ekran koruyucu bilgisayarı",
+ "App": "Uygulama",
+ "Datenlieferant": "Veri sağlayıcı"
 }

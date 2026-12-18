@@ -197,7 +197,13 @@ func (h *Handler) updateSaverProfileChecked(ctx context.Context, id, name, deptI
 			return err
 		}
 		if deptID != old.DepartmentID {
-			// Erlaubnisse wandern mit der Abteilung, Verbote bleiben.
+			// die Identitäten der PCs dieses Profils ziehen die Abteilung nach
+				if _, err := tx.Exec(ctx, `UPDATE device_identities SET department_id = NULLIF($2, '')::uuid
+					WHERE art = 'schoner-pc' AND ref_id IN (SELECT id FROM terminal_devices WHERE user_id = $1::uuid AND client_kind = 'schoner-pc')`,
+					old.SystemUserID, deptID); err != nil {
+					return err
+				}
+				// Erlaubnisse wandern mit der Abteilung, Verbote bleiben.
 			if _, err := tx.Exec(ctx, `DELETE FROM user_permissions WHERE user_id = $1::uuid AND granted`, old.SystemUserID); err != nil {
 				return err
 			}
@@ -250,7 +256,12 @@ func (h *Handler) deleteSaverProfile(ctx context.Context, id, by string) error {
 		if err != nil {
 			return err
 		}
-		if movedPCs, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		movedPCs, err = pgx.CollectRows(rows, pgx.RowTo[string])
+			if err == nil && len(movedPCs) > 0 {
+				_, err = tx.Exec(ctx, `UPDATE device_identities SET department_id = NULLIF($2, '')::uuid
+					WHERE art = 'schoner-pc' AND ref_id = ANY($1::uuid[])`, movedPCs, def.DepartmentID)
+			}
+			if err != nil {
 			return err
 		}
 	}

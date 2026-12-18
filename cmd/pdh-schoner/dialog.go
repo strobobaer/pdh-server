@@ -135,7 +135,7 @@ func dialogPair(ctx context.Context, e pairEnv, m dialogMsg) (config, string, er
 		now = e.now
 	}
 	cfg := config{Server: m.Server, DeviceID: pr.DeviceID, Name: m.Name, MainOnly: m.NurHaupt,
-		Profile: pr.Profile, PairedAt: now().UTC().Format(time.RFC3339)}
+		Profile: pr.Profile, PairedAt: now().UTC().Format(time.RFC3339), IdentityUntil: pr.ExpiresAt}
 	if err := e.save(cfg, pr.Secret); err != nil {
 		return e.cfg, e.secret, fmt.Errorf("%w: %v", errSaveFailed, err)
 	}

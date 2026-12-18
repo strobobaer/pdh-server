@@ -179,6 +179,7 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("kiosk"),
 		navLeaf("direktlinks"),
 		navLeaf("appdevices"),
+		navLeaf("device-identities"),
 		navLeaf("printers"),
 		navLeaf("labeldesign"),
 		navLeaf("documents"),

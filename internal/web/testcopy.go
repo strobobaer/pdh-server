@@ -52,11 +52,14 @@ var testCopyStatements = []string{
 	// Bildschirmschoner für Windows: Code-Signatur (Schlüssel und Zertifikat) und signierte Dateien entfernen – eine
 	// Testkopie darf nichts signieren, dem die Firmen-PCs vertrauen; Codes weg, gekoppelte PCs gesperrt.
 	`DELETE FROM code_sign_keys`,
+	`DELETE FROM pipinet_ca_keys`,
 	`DELETE FROM screensaver_pc_programs`,
 	`DELETE FROM screensaver_pc_downloads`,
 	`DELETE FROM screensaver_pc_codes`,
 	`UPDATE terminal_devices SET revoked_reason = CASE WHEN revoked_at IS NULL THEN 'testkopie' ELSE revoked_reason END,
 		revoked_at = COALESCE(revoked_at, NOW()) WHERE client_kind = 'schoner-pc'`,
+	// Pipinet: Geräteidentitäten gesperrt – die Geräte der Firma dürfen mit einer Testkopie nichts anfangen können
+	`UPDATE device_identities SET revoked_at = COALESCE(revoked_at, NOW()), revoked_reason = COALESCE(revoked_reason, 'entfernt')`,
 	// Zugänge und Schalter in app_settings
 	`DELETE FROM app_settings WHERE key IN ('unifi.url', 'unifi.key', 'unifi.pin', 'unifi.site', 'dr.enabled', 'dr.form', 'dr.drive',
 		'mail_bridge.attached', 'mail_bridge.attached_at', 'datanet.cloud.apitoken')

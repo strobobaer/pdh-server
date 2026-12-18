@@ -1,0 +1,47 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Pipinet: Geräteidentitäten (device_identity_page.go). Nur Farbvariablen und Abstandswerte. Vorlage Einstellungen. */}}
+<style>
+.di{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1200px}
+.di h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.di-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.di-list{display:flex;flex-direction:column;gap:var(--sp-2)}
+.di-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto;gap:var(--sp-3);align-items:center}
+.di-name{font-weight:600;overflow-wrap:anywhere}
+.di-meta{font-size:var(--fs-xs);color:var(--muted);display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);overflow-wrap:anywhere}
+.di-meta code{font-size:var(--fs-xs)}
+.di-st{font-size:var(--fs-xs);font-weight:600;padding:var(--sp-1) var(--sp-2);border-radius:var(--r-s);border:1px solid var(--border)}
+.di-st-aktiv{color:var(--ok);background:var(--ok-soft)}
+.di-st-laeuft-ab{color:var(--warn);background:var(--warn-soft)}
+.di-st-abgelaufen,.di-st-gesperrt{color:var(--err);background:var(--err-soft)}
+@media(max-width:760px){.di-row{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="di">
+  <h1><i class="ti ti-fingerprint" aria-hidden="true"></i> {{t "Geräteidentitäten (Pipinet)"}}</h1>
+  <p class="di-note">{{t "Jedes Gerät, das mit dem PDH spricht, hat im Pipinet einen unveränderlichen Namen und einen eigenen Schlüssel. Hier siehst du alle Identitäten, wann sie ablaufen und kannst ein Gerät sofort sperren. Erneuert wird von selbst, 30 Tage vor Ablauf."}}</p>
+  {{if .NoteText}}<div class="card" role="status"><p class="di-note"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t .NoteText}}</p></div>{{end}}
+  {{if .Mirror}}<div class="card" role="status"><p class="di-note"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Dieser Server ist gerade der Spiegel: Die Liste ist nur zum Lesen."}}</p></div>{{end}}
+  {{if not .Rows}}<div class="card"><p class="di-note">{{t "Noch keine Identität ausgestellt. Sie entsteht beim Koppeln eines Geräts, zum Beispiel eines Bildschirmschoner-PCs."}}</p></div>{{end}}
+  <div class="di-list">
+    {{range .Rows}}
+    <section class="card di-row">
+      <div>
+        <div class="di-name">{{.Name}}</div>
+        <div class="di-meta"><span>{{t .Art}}</span>{{if .Label}}<span>{{.Label}}</span>{{end}}{{if .Dept}}<span>{{.Dept}}</span>{{end}}</div>
+      </div>
+      <div class="di-meta">
+        <span>{{t "Fingerabdruck"}}: <code>{{.FP}}</code></span>
+        {{if .FPPrev}}<span>{{t "vorher"}}: <code>{{.FPPrev}}</code></span>{{end}}
+        <span>{{t "läuft ab"}}: {{.Expires.Local.Format "02.01.2006"}}</span>
+        {{if .LastSeen}}<span>{{t "zuletzt gesehen"}}: {{.LastSeen.Local.Format "02.01.2006 15:04"}}</span>{{end}}
+        {{if .RevokedAt}}<span>{{t "gesperrt"}}: {{.RevokedAt.Local.Format "02.01.2006"}} ({{.RevokedReason}})</span>{{end}}
+      </div>
+      <div class="di-meta">
+        <span class="di-st di-st-{{.Status}}">{{if eq .Status "aktiv"}}{{t "aktiv"}}{{else if eq .Status "laeuft-ab"}}{{t "läuft bald ab"}}{{else if eq .Status "abgelaufen"}}{{t "abgelaufen"}}{{else}}{{t "gesperrt"}}{{end}}</span>
+        {{if and (or (ne .Status "gesperrt") (ne .RevokedReason "hand")) (not $.Mirror)}}<form method="post" action="/admin/geraeteidentitaeten/{{.ID}}/sperren" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Identität sperren? Das Gerät wird sofort abgewiesen und muss neu gekoppelt werden."}}"><button class="btn btn-small" type="submit"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Sperren"}}</button></form>{{end}}
+      </div>
+    </section>
+    {{end}}
+  </div>
+</div>
+{{end}}
