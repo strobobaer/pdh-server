@@ -218,7 +218,7 @@
                placeholder="•••••••• gesetzt – leer lassen = unverändert">
         <label style="font-weight:400;font-size:11px;margin-top:3px"><input type="checkbox" name="clear_PDH_DATABASE_PASSWORD" value="1"> Wert entfernen</label>
       
-      <div class="help"><code>PDH_DATABASE_PASSWORD</code></div>
+      <div class="help"><code>PDH_DATABASE_PASSWORD</code> – Nach einer Änderung im PDH-Ordner einmal sudo ./install-update-agent.sh ausführen: Der Update-Agent hat eine eigene Kopie der Zugangsdaten (/etc/pdh/update-agent.env).</div>
     </div>
   
     <div class="sc-f">
@@ -1184,7 +1184,7 @@
       
         <input class="form-input" id="f-PDH_UPDATE_AGENT_URL" name="PDH_UPDATE_AGENT_URL" value=""  disabled placeholder="">
       
-      <div class="help"><code>PDH_UPDATE_AGENT_URL</code> – Setzt install-update-agent.sh – Agent und PDH lesen sie aus derselben Datei.</div>
+      <div class="help"><code>PDH_UPDATE_AGENT_URL</code> – Setzt install-update-agent.sh. Das PDH liest sie aus seiner .env.</div>
     </div>
   
     <div class="sc-f">
@@ -1197,7 +1197,7 @@
                placeholder="nicht gesetzt">
         
       
-      <div class="help"><code>PDH_UPDATE_AGENT_TOKEN</code> – Setzt install-update-agent.sh. Bei „401 Unauthorized“: sudo bash scripts/repair-update-agent-token.sh</div>
+      <div class="help"><code>PDH_UPDATE_AGENT_TOKEN</code> – Setzt install-update-agent.sh. Das PDH liest das Token aus seiner .env, der Update-Agent aus /etc/pdh/update-agent.env – beide müssen übereinstimmen. Bei „401 Unauthorized“: sudo bash scripts/repair-update-agent-token.sh</div>
     </div>
   
     <div class="sc-f">

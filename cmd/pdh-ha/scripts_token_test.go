@@ -34,7 +34,7 @@ func TestRepairTokenScript(t *testing.T) {
 		t.Fatalf("bash -n: %v\n%s", err, out)
 	}
 	fns := shellLine(t, script, "get_token") + shellLine(t, script, "fp") +
-		shellFuncIn(t, script, "ensure_token") + shellFuncIn(t, script, "fix_env_files")
+		shellFuncIn(t, script, "ensure_token") + shellFuncIn(t, script, "fix_env_files") + shellFuncIn(t, script, "sync_own_env")
 	const newTok = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	run := func(t *testing.T, env, pdh string, readsEnv bool) (string, string, string) {
 		t.Helper()
@@ -46,8 +46,8 @@ func TestRepairTokenScript(t *testing.T) {
 		if readsEnv {
 			files = `files=("` + envF + `" "` + pdhF + `")`
 		}
-		sh := "set -Eeuo pipefail\nlog() { :; }\nopenssl() { echo " + newTok + "; }\n" + fns +
-			"agent_env='" + envF + "'\npdh_env='" + pdhF + "'\n" + files + "\nensure_token\nfix_env_files\necho \"fixed=$fixed\"\n"
+		sh := "set -Eeuo pipefail\nlog() { :; }\ndie() { echo \"$*\" >&2; exit 1; }\nchown() { :; }\nas_checkout_owner() { \"$@\"; }\nopenssl() { echo " + newTok + "; }\n" + fns +
+			"agent_env='" + envF + "'\nagent_own_env='" + dir + "/update-agent.env'\npdh_env='" + pdhF + "'\n" + files + "\nensure_token\nsync_own_env\nfix_env_files\necho \"fixed=$fixed\"\n"
 		out, err := exec.Command(bash, "-c", sh).CombinedOutput()
 		if err != nil {
 			t.Fatalf("Skript: %v\n%s", err, out)
@@ -83,6 +83,23 @@ func TestRepairTokenScript(t *testing.T) {
 		_, p, _ := run(t, "PDH_UPDATE_AGENT_TOKEN="+newTok+"\n", "PDH_UPDATE_AGENT_TOKEN="+old+"\n", false)
 		if p != "PDH_UPDATE_AGENT_TOKEN="+newTok+"\n" {
 			t.Errorf("pdh.env: %q", p)
+		}
+	})
+	t.Run("Token geht auch in die eigene Datei des Agenten", func(t *testing.T) {
+		dir := filepath.ToSlash(t.TempDir())
+		own := dir + "/update-agent.env"
+		os.WriteFile(filepath.FromSlash(own), []byte("PDH_DATABASE_NAME=pdh\nPDH_UPDATE_AGENT_TOKEN="+old+"\n"), 0o600)
+		os.WriteFile(filepath.FromSlash(dir+"/.env"), []byte("PDH_PORT=8090\n"), 0o600)
+		os.WriteFile(filepath.FromSlash(dir+"/pdh.env"), []byte("PDH_X=1\n"), 0o600)
+		sh := "set -Eeuo pipefail\nlog() { :; }\ndie() { echo \"$*\" >&2; exit 1; }\nchown() { :; }\nas_checkout_owner() { \"$@\"; }\nopenssl() { echo " + newTok + "; }\n" + fns +
+			"agent_env='" + dir + "/.env'\nagent_own_env='" + own + "'\npdh_env='" + dir + "/pdh.env'\nfiles=()\nensure_token\nsync_own_env\n"
+		if out, err := exec.Command(bash, "-c", sh).CombinedOutput(); err != nil {
+			t.Fatalf("Skript: %v\n%s", err, out)
+		}
+		o, _ := os.ReadFile(filepath.FromSlash(own))
+		e, _ := os.ReadFile(filepath.FromSlash(dir + "/.env"))
+		if string(o) != "PDH_DATABASE_NAME=pdh\nPDH_UPDATE_AGENT_TOKEN="+newTok+"\n" || !strings.Contains(string(e), "PDH_UPDATE_AGENT_TOKEN="+newTok+"\n") {
+			t.Errorf("Agent-Datei %q, .env %q", o, e)
 		}
 	})
 	t.Run("ohne Token in pdh.env: nichts geändert", func(t *testing.T) {

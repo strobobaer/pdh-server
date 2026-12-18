@@ -542,7 +542,7 @@ func (b *upstreamBackend) NewSession(c *gosmtp.Conn) (gosmtp.Session, error) {
 func (s *upstreamSession) AuthMechanisms() []string { return []string{"PLAIN", "LOGIN"} }
 func (s *upstreamSession) Auth(mech string) (gosasl.Server, error) {
 	if mech == "LOGIN" {
-		return gosasl.NewLoginServer(func(u, p string) error { return s.check(u, p) }), nil
+		return newBridgeLoginServer(func(u, p string) error { return s.check(u, p) }), nil
 	}
 	return gosasl.NewPlainServer(func(_, u, p string) error { return s.check(u, p) }), nil
 }

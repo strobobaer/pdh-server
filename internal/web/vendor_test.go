@@ -165,7 +165,7 @@ func TestVendorFilesPinned(t *testing.T) {
 		"htmx/htmx.min.js":               `version:"1.9.12"`,
 		"sortablejs/Sortable.min.js":     "Sortable 1.15.2",
 		"chartjs/chart.umd.min.js":       `static version="4.4.0"`,
-		"xlsx/xlsx.full.min.js":          `e.version="0.18.5"`,
+		"xlsx/xlsx.full.min.js":          `e.version="0.20.3"`,
 		"mammoth/mammoth.browser.min.js": "mammoth",
 	}
 	for f, marker := range want {

@@ -162,6 +162,12 @@ var errNoNewVersion = errors.New("Keine neue Version im Update-Zweig")
 // Umgebung des Agenten (systemd lädt dieselbe Datei).
 func (a *updateAgent) pdhEnv(key string) string {
 	val, found := "", false
+	// Mit eigener Umgebungsdatei des Agenten (agentenv.go) zählt die .env des PDH – die der Dienstbenutzer schreibt – nur
+	// noch für die drei geprüften Werte; Zugangsdaten und alles andere kommen aus der Umgebung der root-Einheit.
+	readPDHEnv := !a.envOwn || agentEnvKeysFromPDH[key]
+	if !readPDHEnv {
+		return strings.TrimSpace(os.Getenv(key))
+	}
 	if f, err := os.Open(filepath.Join(a.repoDir, ".env")); err == nil {
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {
@@ -189,7 +195,7 @@ func (a *updateAgent) pdhEnv(key string) string {
 func (a *updateAgent) jobDBEnv() (map[string]string, error) {
 	name := a.pdhEnv("PDH_DATABASE_NAME")
 	if name == "" {
-		return nil, errors.New("PDH_DATABASE_NAME fehlt in .env")
+		return nil, errors.New("PDH_DATABASE_NAME fehlt in /etc/pdh/update-agent.env (bzw. der .env des PDH) – im PDH-Ordner sudo ./install-update-agent.sh ausführen")
 	}
 	env := map[string]string{"PGDATABASE": name, "PGHOST": "localhost", "PGPORT": "5432"}
 	for k, pg := range map[string]string{"PDH_DATABASE_HOST": "PGHOST", "PDH_DATABASE_PORT": "PGPORT",
@@ -332,7 +338,7 @@ func pgName(base, suffix string) string {
 func (a *updateAgent) jobRestoreDB(ctx context.Context, s *singleJob) error {
 	db := a.pdhEnv("PDH_DATABASE_NAME")
 	if db == "" {
-		return errors.New("PDH_DATABASE_NAME fehlt in .env")
+		return errors.New("PDH_DATABASE_NAME fehlt in /etc/pdh/update-agent.env (bzw. der .env des PDH) – im PDH-Ordner sudo ./install-update-agent.sh ausführen")
 	}
 	env := map[string]string{
 		"PDH_UPD_DB":        db,

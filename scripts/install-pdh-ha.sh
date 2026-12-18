@@ -30,6 +30,22 @@ if [[ -z "$repo_dir" || ! -f "$repo_dir/go.mod" || ! -d "$repo_dir/cmd/pdh-ha" ]
     exit 1
 fi
 repo_dir="$(cd "$repo_dir" && pwd)"
+repo_uid="$(stat -c '%u' "$repo_dir")"
+repo_gid="$(stat -c '%g' "$repo_dir")"
+# git als Besitzer des Ordners lesen, nie als root: Konfiguration, Hooks und ersetzte Objekte des Repositorys gehoeren dem
+# Dienstbenutzer und duerfen nicht als root laufen.
+git_owner() {
+    if (( repo_uid != 0 )); then
+        local owner_home
+        owner_home="$(getent passwd "$repo_uid" 2>/dev/null | cut -d: -f6 || true)"
+        [[ -d "$owner_home" ]] || owner_home="$repo_dir"
+        setpriv --reuid "$repo_uid" --regid "$repo_gid" --clear-groups -- \
+            env HOME="$owner_home" XDG_CONFIG_HOME="$owner_home/.config" GIT_NO_REPLACE_OBJECTS=1 \
+            git -c safe.directory="$repo_dir" -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null "$@"
+    else
+        GIT_NO_REPLACE_OBJECTS=1 git -c safe.directory="$repo_dir" -C "$repo_dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null "$@"
+    fi
+}
 build_only=0
 install_built=0
 case "${2:-}" in
@@ -41,11 +57,34 @@ case "${2:-}" in
         exit 1
         ;;
 esac
-prebuilt="$repo_dir/bin/pdh-ha.neu"
+# Vorab gebaute Datei: in der Ablage, die nur root gehoert (nie im Arbeitsordner des Dienstbenutzers - dort koennte er
+# die Datei zwischen Bau und Einsetzen austauschen, und root setzte sie als Dienst ein).
+# Das Skript laeuft nur als root: der Ort ist fest und nie aus der Umgebung waehlbar.
+stage_dir=/var/lib/pdh-build/stage
+if [[ -L /var/lib/pdh-build || -L "$stage_dir" ]]; then
+    echo "FEHLER: $stage_dir liegt hinter einem symbolischen Link - Abbruch." >&2
+    exit 1
+fi
+install -d -m 0755 -o root -g root "$(dirname "$stage_dir")" "$stage_dir"
+prebuilt="$stage_dir/pdh-ha.neu"
+
+# Zu bauender Commit: PDH_BUILD_COMMIT (vom Update, der geprüfte Ziel-Commit), sonst der Stand des Arbeitsordners.
+target_commit() {
+    if [[ "${PDH_BUILD_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]]; then
+        printf '%s' "$PDH_BUILD_COMMIT"
+    else
+        git_owner rev-parse HEAD
+    fi
+}
+
+src_tmp=""
+trap 'rm -rf "${src_tmp:-}"' EXIT
 
 # pdh-ha bauen nach $1. systemd-run setzt weder HOME noch Go-Caches.
 build_pdh_ha() {
-    export HOME="${HOME:-/root}"
+    # Feste Go-Umgebung (nichts aus Umgebung oder Benutzerdateien darf den Bau als root beeinflussen).
+    unset GONOSUMDB GONOSUMCHECK GONOPROXY GOPRIVATE GOINSECURE GOROOT GOWORK GOEXPERIMENT GODEBUG CGO_ENABLED CGO_CFLAGS CGO_LDFLAGS LD_PRELOAD LD_LIBRARY_PATH
+    export HOME=/root GOENV=off GOFLAGS= GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org
     export GOCACHE="${GOCACHE:-/var/cache/pdh-ha/go-build}"
     export GOMODCACHE="${GOMODCACHE:-/var/cache/pdh-ha/go-mod}"
     export GOPATH="${GOPATH:-/var/cache/pdh-ha/go}"
@@ -60,14 +99,20 @@ build_pdh_ha() {
         exit 1
     fi
     # root liest ggf. das Repo des PDH-Benutzers – git verlangt dafür safe.directory
-    build_commit="$(git -c safe.directory="$repo_dir" -C "$repo_dir" rev-parse HEAD)"
-    build_version="$(tr -d '[:space:]' < "$repo_dir/VERSION")"
+    build_commit="$(target_commit)"
+    # Gebaut wird aus "git archive <commit>" in einem Ordner nur fuer root, nicht im Arbeitsordner des Dienstbenutzers.
+    src_tmp="$(mktemp -d /tmp/pdh-ha-bau.XXXXXX)"
+    git_owner archive --format=tar "$build_commit" | tar -x --no-same-owner --no-same-permissions -C "$src_tmp"
+    build_version="$(tr -d '[:space:]' < "$src_tmp/VERSION")"
     local ldflags="-s -w -X main.version=$build_version -X main.commit=$build_commit"
-    (cd "$repo_dir" && go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$1" ./cmd/pdh-ha)
+    if ! (cd "$src_tmp" && go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$1" ./cmd/pdh-ha); then
+        rm -rf "$src_tmp"
+        return 1
+    fi
+    rm -rf "$src_tmp"
 }
 
 if (( build_only )); then
-    mkdir -p "$repo_dir/bin"
     build_pdh_ha "$prebuilt.tmp"
     install -m 0755 "$prebuilt.tmp" "$prebuilt"
     rm -f "$prebuilt.tmp"
@@ -156,12 +201,12 @@ if (( install_built )); then
         echo "Gebaute Datei $prebuilt fehlt – erst mit --build-only bauen." >&2
         exit 1
     fi
-    build_commit="$(git -c safe.directory="$repo_dir" -C "$repo_dir" rev-parse HEAD)"
-    build_version="$(tr -d '[:space:]' < "$repo_dir/VERSION")"
+    build_commit="$(target_commit)"
+    build_version="$(git_owner show "$build_commit:VERSION" | tr -d '[:space:]')"
     built_bin="$prebuilt"
 else
     build_dir="$(mktemp -d)"
-    trap 'rm -rf "$build_dir"' EXIT
+    trap 'rm -rf "${src_tmp:-}" "$build_dir"' EXIT
     build_pdh_ha "$build_dir/pdh-ha"
     built_bin="$build_dir/pdh-ha"
 fi

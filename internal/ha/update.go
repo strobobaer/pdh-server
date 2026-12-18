@@ -70,7 +70,7 @@ const InstallUnchangedMarker = "nichts geaendert"
 
 // InstallUnchanged: Meldet die Ausgabe eine Verweigerung vor jeder Änderung?
 func InstallUnchanged(output string) bool {
-	return strings.Contains(output, InstallUnchangedMarker)
+	return strings.Contains(strings.ToLower(output), InstallUnchangedMarker)
 }
 
 // UpdateJob ist der Auftrag. Old, First und Second setzt der Daemon beim

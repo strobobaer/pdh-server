@@ -323,7 +323,7 @@ func TestEsppdhUpdateScripts(t *testing.T) {
 	i := strings.Index(us, "--unit=pdh-esphome-update-")
 	k := strings.Index(us, "--unit=pdh-update-agent-restart")
 	if !strings.Contains(us, `if [[ -x /opt/pdh-esphome/bin/esphome ]]; then`) || i < 0 || k < 0 || i > k ||
-		!strings.Contains(us, `"$repo_dir/scripts/install-esphome.sh"`) ||
+		!strings.Contains(us, `"$scripts_dir/install-esphome.sh"`) ||
 		!strings.Contains(us, "WARNING: ESPHome konnte nicht aktualisiert werden – Update trotzdem fertig.") {
 		t.Error("install_update.sh: ESPHome-Block fehlt, steht nach dem Agent-Neustart oder bricht das Update ab")
 	}
