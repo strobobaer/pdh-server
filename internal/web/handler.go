@@ -3317,7 +3317,7 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !out.OK {
-		msg := "Unbekannte Karte"
+		msg := "Access denied"
 		switch {
 		case out.Place():
 			msg = "" // der Grund steht als CardWhy anstelle des Kartenfeldes (loginDataFor)

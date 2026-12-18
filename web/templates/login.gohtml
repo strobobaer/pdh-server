@@ -17,6 +17,15 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);display:flex
 .logo-sub{font-size:12px;color:var(--muted)}
 h2{font-size:16px;font-weight:500;margin-bottom:20px}
 .form-group{margin-bottom:14px}
+.rfid-hidden{position:absolute;opacity:0;width:1px;height:1px;padding:0;border:0;pointer-events:none}
+.rfid-status{padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-2,6px);color:var(--muted);text-align:center;font-size:13px}
+.rfid-status.ok{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);font-weight:600}
+.rfid-status.bad{border-color:var(--err);background:var(--err-soft);color:var(--err);font-weight:600}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-right:42px}
+.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;margin:0;color:var(--muted);cursor:pointer;border-radius:6px}
+.pw-eye:hover{color:var(--text)}
+.pw-eye:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
 input{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 13px;color:var(--text);font-size:14px;font-family:var(--font);outline:0}
 input:focus{border-color:var(--accent)}
@@ -159,20 +168,76 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
     {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
     <div class="form-group">
       <label>{{t "RFID-Karte"}}</label>
-      <input type="text" name="uid" id="rfid-input" placeholder="{{t "Karte an den Leser halten …"}}" autocomplete="off">
+      <div id="rfid-status" class="rfid-status" role="status" aria-live="polite">{{t "Karte an den Leser halten …"}}</div>
+      <input type="password" name="uid" id="rfid-input" class="rfid-hidden" autocomplete="off" spellcheck="false" inputmode="none" aria-label="{{t "RFID-Karte"}}">
     </div>
   </form>
   <script>
     // Die meisten RFID-Leser tippen die UID gefolgt von Enter/Return wie
     // eine Tastatur - das Formular sendet sich dadurch von selbst ab,
     // sobald die Karte gescannt wurde.
+    // Nur Lesen vom Scanner: keine Eingabe von Hand (zu langsame Tasten, Einfügen und
+    // Ziehen werden verworfen), der Code wird nie angezeigt. Erkannt = grün, sonst rot.
     var rfidInput = document.getElementById('rfid-input');
+    var rfidStatus = document.getElementById('rfid-status');
+    var rfidOK = {{t "Karte erkannt – Anmeldung läuft …"}};
+    var rfidHand = {{t "Bitte nur mit dem Kartenleser – keine Eingabe von Hand."}};
+    var rfidLast = 0;
+    var rfidSet = function(cls, txt){ rfidStatus.className = 'rfid-status ' + cls; rfidStatus.textContent = txt; };
+    var rfidReset = function(){ rfidInput.value = ''; rfidLast = 0; };
+    ['paste','drop','contextmenu','cut'].forEach(function(n){ rfidInput.addEventListener(n, function(e){ e.preventDefault(); rfidReset(); }); });
     rfidInput.addEventListener('keydown', function(e){
-      if(e.key === 'Enter'){ e.preventDefault(); this.form.submit(); }
+      var now = Date.now();
+      if(e.key === 'Enter'){
+        e.preventDefault();
+        if(rfidInput.value.length < 4){ rfidReset(); return; }
+        rfidSet('ok', rfidOK);
+        this.form.submit();
+        return;
+      }
+      if(e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey){ e.preventDefault(); return; }
+      // Ein Scanner tippt alle Zeichen innerhalb weniger Millisekunden.
+      if(rfidLast && now - rfidLast > 60){ rfidReset(); rfidSet('bad', rfidHand); e.preventDefault(); return; }
+      if(!rfidLast && rfidInput.value){ rfidReset(); }
+      rfidLast = now;
     });
+    rfidInput.addEventListener('blur', function(){ setTimeout(function(){ rfidInput.focus(); }, 0); });
+    document.addEventListener('click', function(e){ if(!e.target.closest('input,button,a,summary,label')) rfidInput.focus(); });
+    {{if .Error}}rfidSet('bad', 'Access denied');{{end}}
   </script>
   {{end}}
   {{end}}
+  <script>
+    // Augen-Knopf an jedem Kennwortfeld: Kennwort anzeigen bzw. verbergen.
+    (function(){
+      var L = {show: {{t "Passwort anzeigen"}}, hide: {{t "Passwort verbergen"}}};
+      var eye = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+      var eyeOff = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.9 10.9 0 0 1 12 19C5.6 19 2 12 2 12a18.3 18.3 0 0 1 5.1-5.9M9.9 5.2A9.8 9.8 0 0 1 12 5c6.4 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22"/><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2"/></svg>';
+      document.querySelectorAll('input[type=password]').forEach(function(inp){
+        var wrap = document.createElement('div');
+        wrap.className = 'pw-wrap';
+        inp.parentNode.insertBefore(wrap, inp);
+        wrap.appendChild(inp);
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pw-eye';
+        b.innerHTML = eye;
+        b.title = L.show;
+        b.setAttribute('aria-label', L.show);
+        b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('click', function(){
+          var on = inp.type === 'password';
+          inp.type = on ? 'text' : 'password';
+          b.innerHTML = on ? eyeOff : eye;
+          b.title = on ? L.hide : L.show;
+          b.setAttribute('aria-label', on ? L.hide : L.show);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          inp.focus();
+        });
+        wrap.appendChild(b);
+      });
+    })();
+  </script>
   <script>
     // Bildschirmschoner (pdh-saver.js): Gesperrte PDH-Fenster dieses Browsers verwerfen ihre Eingaben, sobald
     // sich hier jemand anmeldet. Die Anmeldeseite merkt sich das Absenden; erst die nächste Seite mit Rahmen

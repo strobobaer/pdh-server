@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.251] – 2026-12-18
+
+### Neu
+- Anmeldemaske: An jedem Passwortfeld zeigt ein Auge das Passwort an oder verbirgt es wieder.
+
+### Geändert
+- Anmeldung mit Karte: Der Kartencode lässt sich nicht mehr von Hand eingeben und wird nie angezeigt. Die Maske zeigt nur noch grün „Karte erkannt“ oder rot „Access denied“.
+
 ## [0.82.245] – 2026-12-18
 
 ### Neu
