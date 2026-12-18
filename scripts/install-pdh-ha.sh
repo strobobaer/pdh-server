@@ -41,7 +41,15 @@ case "${2:-}" in
         exit 1
         ;;
 esac
-prebuilt="$repo_dir/bin/pdh-ha.neu"
+# Vorab gebaute Datei: in der Ablage, die nur root gehoert (nie im Arbeitsordner des Dienstbenutzers - dort koennte er
+# die Datei zwischen Bau und Einsetzen austauschen, und root setzte sie als Dienst ein).
+stage_dir="${PDH_STAGE_DIR:-/var/lib/pdh-build/stage}"
+if [[ -L /var/lib/pdh-build || -L "$stage_dir" ]]; then
+    echo "FEHLER: $stage_dir liegt hinter einem symbolischen Link - Abbruch." >&2
+    exit 1
+fi
+install -d -m 0755 -o root -g root "$(dirname "$stage_dir")" "$stage_dir"
+prebuilt="$stage_dir/pdh-ha.neu"
 
 # pdh-ha bauen nach $1. systemd-run setzt weder HOME noch Go-Caches.
 build_pdh_ha() {
@@ -61,13 +69,20 @@ build_pdh_ha() {
     fi
     # root liest ggf. das Repo des PDH-Benutzers – git verlangt dafür safe.directory
     build_commit="$(git -c safe.directory="$repo_dir" -C "$repo_dir" rev-parse HEAD)"
-    build_version="$(tr -d '[:space:]' < "$repo_dir/VERSION")"
+    # Gebaut wird aus "git archive <commit>" in einem Ordner nur fuer root, nicht im Arbeitsordner des Dienstbenutzers.
+    local src_tmp
+    src_tmp="$(mktemp -d /tmp/pdh-ha-bau.XXXXXX)"
+    git -c safe.directory="$repo_dir" -C "$repo_dir" archive --format=tar "$build_commit" | tar -x --no-same-owner --no-same-permissions -C "$src_tmp"
+    build_version="$(tr -d '[:space:]' < "$src_tmp/VERSION")"
     local ldflags="-s -w -X main.version=$build_version -X main.commit=$build_commit"
-    (cd "$repo_dir" && go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$1" ./cmd/pdh-ha)
+    if ! (cd "$src_tmp" && go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$1" ./cmd/pdh-ha); then
+        rm -rf "$src_tmp"
+        return 1
+    fi
+    rm -rf "$src_tmp"
 }
 
 if (( build_only )); then
-    mkdir -p "$repo_dir/bin"
     build_pdh_ha "$prebuilt.tmp"
     install -m 0755 "$prebuilt.tmp" "$prebuilt"
     rm -f "$prebuilt.tmp"

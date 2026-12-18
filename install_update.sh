@@ -212,18 +212,33 @@ else
     pdh_ha_bin="${PDH_HA_BIN:-/usr/local/bin/pdh-ha}"
     agent_bin="${PDH_AGENT_BIN:-/usr/local/bin/pdh-update-agent}"
     bin_dir="$repo_dir/bin"
-    mkdir -p "$bin_dir"
+    # Als root gehoert bin/ dem Checkout-Besitzer: dort schreibt root nie selbst (Symlink-Angriff).
+    as_checkout_owner mkdir -p "$bin_dir"
+    # Ablage der Dateien, die root selbst einsetzt (Update-Agent, pdh-ha) und des Bau-Stands: als root ein Ordner, in dem nur
+    # root schreiben kann (/var/lib/pdh-build/stage) - der Dienstbenutzer kann dort nichts austauschen. Ohne root (Tests,
+    # Entwicklung) ist es bin/ wie frueher; PDH_STAGE_DIR gilt nur ohne root.
+    if (( EUID == 0 )); then
+        stage_dir=/var/lib/pdh-build/stage
+        if [[ -L /var/lib/pdh-build || -L "$stage_dir" ]]; then
+            echo "FEHLER: /var/lib/pdh-build ist ein symbolischer Link - Abbruch." >&2
+            exit 1
+        fi
+        install -d -m 0755 -o root -g root /var/lib/pdh-build "$stage_dir"
+    else
+        stage_dir="${PDH_STAGE_DIR:-$bin_dir}"
+        mkdir -p "$stage_dir"
+    fi
     if (( finish )); then
         # Vorab gebaute Dateien pruefen, bevor irgendein Dienst angefasst wird.
-        if [[ ! -x "$bin_dir/pdh" || ! -x "$bin_dir/update-agent" ]]; then
-            echo "Abschluss nicht moeglich: bin/pdh oder bin/update-agent fehlt (erst mit --no-restart bauen)." >&2
+        if [[ ! -x "$bin_dir/pdh" || ! -x "$stage_dir/update-agent" ]]; then
+            echo "Abschluss nicht moeglich: bin/pdh oder der gebaute Update-Agent fehlt (erst mit --no-restart bauen)." >&2
             exit 1
         fi
-        if [[ -x "$pdh_ha_bin" && ! -x "$bin_dir/pdh-ha.neu" ]]; then
-            echo "Abschluss nicht moeglich: bin/pdh-ha.neu fehlt (erst mit --no-restart bauen)." >&2
+        if [[ -x "$pdh_ha_bin" && ! -x "$stage_dir/pdh-ha.neu" ]]; then
+            echo "Abschluss nicht moeglich: pdh-ha.neu fehlt (erst mit --no-restart bauen)." >&2
             exit 1
         fi
-        built_commit="$(cat "$bin_dir/.built-commit" 2>/dev/null || true)"
+        built_commit="$(cat "$stage_dir/.built-commit" 2>/dev/null || true)"
         if [[ "$built_commit" != "$target" ]]; then
             echo "Abschluss nicht moeglich: gebaut wurde ${built_commit:-unbekannt}, der Quelltext steht auf $target." >&2
             exit 1
@@ -245,8 +260,10 @@ else
         fi
         mkdir -p "$GOPATH" 2>/dev/null || true
         # Auch fuer den Update-Agenten selbst (wirkt nach dessen naechstem Neustart).
-        if [[ -f "$repo_dir/.env" ]] && ! grep -qE '^[[:space:]]*GOPATH=' "$repo_dir/.env"; then
-            { [[ -z "$(tail -c1 "$repo_dir/.env")" ]] || echo; echo "GOPATH=/var/cache/pdh-updater/go"; } >> "$repo_dir/.env" 2>/dev/null || true
+        # Nie als root in die .env schreiben (der Dienstbenutzer koennte sie durch einen Link ersetzen): nur mit seinen
+        # Rechten, und nicht, wenn der Agent schon seine eigene Datei /etc/pdh/update-agent.env hat (mit GOPATH in der Unit).
+        if [[ -f "$repo_dir/.env" && ! -L "$repo_dir/.env" && ! -f /etc/pdh/update-agent.env ]] && ! grep -qE '^[[:space:]]*GOPATH=' "$repo_dir/.env"; then
+            as_checkout_owner sh -c '{ [ -z "$(tail -c1 "$1")" ] || echo; echo "GOPATH=/var/cache/pdh-updater/go"; } >> "$1"' _ "$repo_dir/.env" 2>/dev/null || true
         fi
         go_err=""
         if ! go_ver="$(go env GOVERSION 2>&1)"; then
@@ -263,19 +280,39 @@ else
         fi
         # Alles unter .neu-Namen bauen und erst nach dem letzten erfolgreichen Bau
         # umbenennen: scheitert ein Bau, bleibt die laufende Version unberuehrt.
-        rm -f "$bin_dir/.built-commit" "$bin_dir/pdh-ha.neu" "$bin_dir/pdh.neu" "$bin_dir/update-agent.neu" \
+        as_checkout_owner rm -f "$bin_dir/.built-commit" "$bin_dir/pdh.neu" "$bin_dir/update-agent.neu" \
             "$bin_dir/pdh-data-client-linux-amd64.neu" "$bin_dir/pdh-data-client-windows-amd64.exe.neu" \
             "$bin_dir/pdh-bildschirmschoner.scr.neu"
-        (cd "$repo_dir" && go build -buildvcs=false -trimpath -ldflags="-s -w -X main.buildCommit=$target" -o bin/pdh.neu ./cmd/server)
-        (cd "$repo_dir" && go build -buildvcs=false -trimpath -ldflags="-s -w" -o bin/update-agent.neu ./cmd/update-agent)
+        rm -f "$stage_dir/.built-commit" "$stage_dir/pdh-ha.neu" "$stage_dir/update-agent.neu"
+        # Gebaut wird NIE im Arbeitsordner (den der Dienstbenutzer aendern kann, solange root baut), sondern aus
+        # "git archive <commit>" in einem Ordner, der nur dem Update gehoert (mktemp -d, 0700). Ergebnisse fuer root
+        # (Update-Agent) bleiben in $stage_dir; was der Dienstbenutzer braucht (pdh, Daten-Clients), schreibt er selbst
+        # (as_checkout_owner), nie root in bin/.
+        build_tmp="$(mktemp -d /tmp/pdh-bau.XXXXXX)"
+        mkdir "$build_tmp/src" "$build_tmp/out"
+        git_as_checkout_owner archive --format=tar "$target" | tar -x --no-same-owner --no-same-permissions -C "$build_tmp/src"
+        (cd "$build_tmp/src" && go build -buildvcs=false -trimpath -ldflags="-s -w -X main.buildCommit=$target" -o "$build_tmp/out/pdh" ./cmd/server)
+        (cd "$build_tmp/src" && go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$build_tmp/out/update-agent" ./cmd/update-agent)
         # Daten-Client fuer Kunden (Linux und Windows), mit Versionsnummer aus VERSION
-        ver="$(tr -d '[:space:]' < "$repo_dir/VERSION")"
+        ver="$(tr -d '[:space:]' < "$build_tmp/src/VERSION")"
         # Ein Fehler hier darf das PDH-Update nicht stoppen: dann gibt es nur keinen neuen Daten-Client.
         clients_ok=1
         {
-            (cd "$repo_dir" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -X main.version=$ver" -o bin/pdh-data-client-linux-amd64.neu ./cmd/pdh-data-client) &&
-            (cd "$repo_dir" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -X main.version=$ver" -o bin/pdh-data-client-windows-amd64.exe.neu ./cmd/pdh-data-client)
+            (cd "$build_tmp/src" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -X main.version=$ver" -o "$build_tmp/out/pdh-data-client-linux-amd64" ./cmd/pdh-data-client) &&
+            (cd "$build_tmp/src" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -X main.version=$ver" -o "$build_tmp/out/pdh-data-client-windows-amd64.exe" ./cmd/pdh-data-client)
         } || { clients_ok=0; echo "WARNUNG: Der Daten-Client konnte nicht gebaut werden (Go-Bau fehlgeschlagen) - das PDH wird trotzdem aktualisiert, der Daten-Client bleibt auf dem bisherigen Stand." >&2; }
+        # Ergebnisse an ihren Platz: der Update-Agent (laeuft als root) bleibt in root-eigener Ablage, der Rest geht mit den
+        # Rechten des Checkout-Besitzers nach bin/.
+        install -m 0755 "$build_tmp/out/update-agent" "$stage_dir/update-agent.neu"
+        as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$bin_dir/pdh.neu" < "$build_tmp/out/pdh"
+        if [[ "$stage_dir" != "$bin_dir" ]]; then
+            as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$bin_dir/update-agent.neu" < "$build_tmp/out/update-agent"
+        fi
+        if (( clients_ok )); then
+            as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$bin_dir/pdh-data-client-linux-amd64.neu" < "$build_tmp/out/pdh-data-client-linux-amd64"
+            as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$bin_dir/pdh-data-client-windows-amd64.exe.neu" < "$build_tmp/out/pdh-data-client-windows-amd64.exe"
+        fi
+        rm -rf "$build_tmp"
         # Bildschirmschoner fuer Windows (.scr): eigener Schalter, damit ein Fehler hier den Daten-Client nicht verwirft.
         # Ausgeliefert wird nur der Bau ohne Laborschalter. Signiert wird spaeter vom PDH selbst (Code-Signatur) - aber
         # nur genau dieser Bau: Der Quelltext kommt per git archive genau aus dem Commit $target (nicht aus dem
@@ -300,11 +337,14 @@ else
         if (( no_restart )) && [[ -x "$pdh_ha_bin" ]]; then
             bash "$repo_dir/scripts/install-pdh-ha.sh" "$repo_dir" --build-only
         fi
-        mv -f "$bin_dir/pdh.neu" "$bin_dir/pdh"
-        mv -f "$bin_dir/update-agent.neu" "$bin_dir/update-agent"
+        as_checkout_owner mv -f "$bin_dir/pdh.neu" "$bin_dir/pdh"
+        if [[ "$stage_dir" != "$bin_dir" ]]; then
+            as_checkout_owner mv -f "$bin_dir/update-agent.neu" "$bin_dir/update-agent"
+        fi
+        mv -f "$stage_dir/update-agent.neu" "$stage_dir/update-agent"
         if (( clients_ok )); then
-            mv -f "$bin_dir/pdh-data-client-linux-amd64.neu" "$bin_dir/pdh-data-client-linux-amd64"
-            mv -f "$bin_dir/pdh-data-client-windows-amd64.exe.neu" "$bin_dir/pdh-data-client-windows-amd64.exe"
+            as_checkout_owner mv -f "$bin_dir/pdh-data-client-linux-amd64.neu" "$bin_dir/pdh-data-client-linux-amd64"
+            as_checkout_owner mv -f "$bin_dir/pdh-data-client-windows-amd64.exe.neu" "$bin_dir/pdh-data-client-windows-amd64.exe"
         fi
         if (( schoner_ok )); then
             if as_checkout_owner mv -f "$bin_dir/pdh-bildschirmschoner.scr.neu" "$bin_dir/pdh-bildschirmschoner.scr"; then
@@ -313,7 +353,11 @@ else
                 echo "WARNUNG: Der Bildschirmschoner fuer Windows konnte nicht eingesetzt werden - er bleibt auf dem bisherigen Stand." >&2
             fi
         fi
-        printf '%s\n' "$target" > "$bin_dir/.built-commit"
+        printf '%s\n' "$target" > "$stage_dir/.built-commit"
+        # Anzeige fuer den Dienstbenutzer (maßgeblich ist die Datei in $stage_dir)
+        if [[ "$stage_dir" != "$bin_dir" ]]; then
+            as_checkout_owner sh -c 'printf "%s\n" "$2" > "$1"' _ "$bin_dir/.built-commit" "$target" || true
+        fi
     fi
     if (( no_restart )); then
         # Nur gebaut: pdh, pdh-ha und Agent bleiben unberuehrt (spaeter --finish).
@@ -410,7 +454,13 @@ else
                 || echo "WARNING: ESPHome konnte nicht aktualisiert werden – Update trotzdem fertig." >&2
         fi
     fi
-    if install -m 0755 "$repo_dir/bin/update-agent" "$agent_bin"; then
+    # Der Agent kommt aus der Ablage, die nur root gehoert - nie aus bin/ (dort koennte der Dienstbenutzer die Datei
+    # zwischen Bau und Einsetzen austauschen und so Code als root ausfuehren).
+    if install -m 0755 "$stage_dir/update-agent" "$agent_bin"; then
+        # Hat der Agent noch nicht seine eigene Umgebungsdatei (aeltere Einrichtung), liest er weiter die .env des PDH.
+        if [[ ! -f /etc/pdh/update-agent.env ]]; then
+            echo "HINWEIS: /etc/pdh/update-agent.env fehlt - der Update-Agent liest noch die .env des PDH. Einmalig auf dem Server: 'sudo ./install-update-agent.sh' im PDH-Ordner (legt die Datei an)." >&2
+        fi
         systemd-run --quiet --unit=pdh-update-agent-restart --on-active=5s systemctl restart pdh-update-agent
     else
         echo "WARNING: $agent_bin konnte nicht ersetzt werden; der Update-Agent bleibt auf der alten Version." >&2

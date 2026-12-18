@@ -162,6 +162,12 @@ var errNoNewVersion = errors.New("Keine neue Version im Update-Zweig")
 // Umgebung des Agenten (systemd lädt dieselbe Datei).
 func (a *updateAgent) pdhEnv(key string) string {
 	val, found := "", false
+	// Mit eigener Umgebungsdatei des Agenten (agentenv.go) zählt die .env des PDH – die der Dienstbenutzer schreibt – nur
+	// noch für die drei geprüften Werte; Zugangsdaten und alles andere kommen aus der Umgebung der root-Einheit.
+	readPDHEnv := !a.envOwn || agentEnvKeysFromPDH[key]
+	if !readPDHEnv {
+		return strings.TrimSpace(os.Getenv(key))
+	}
 	if f, err := os.Open(filepath.Join(a.repoDir, ".env")); err == nil {
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {

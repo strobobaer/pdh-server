@@ -59,6 +59,7 @@ type updateAgent struct {
 	repoDir string
 	mode    string
 	project string
+	envOwn  bool // der Agent hat seine eigene Umgebungsdatei (agentenv.go): die .env des PDH liefert nur noch agentEnvKeysFromPDH
 
 	updateRun func(args []string) // nil = runUpdate (install_update.sh); Test-Haken
 
@@ -159,7 +160,7 @@ func main() {
 	if project == "" {
 		project = "pdh-server"
 	}
-	agent := &updateAgent{token: token, repoDir: repoDir, mode: mode, project: project}
+	agent := &updateAgent{token: token, repoDir: repoDir, mode: mode, project: project, envOwn: setupAgentEnv(mode)}
 	if mode == "systemd" {
 		agent.loadUpdateStatus() // Ergebnis des letzten Laufs überlebt den Neustart des Agenten
 		agent.windowLoad()
