@@ -618,7 +618,7 @@ func TestMaterialToken(t *testing.T) {
 		e.stock(p, n, 50)
 	}
 	role := "mtsc" + e.sfx
-	e.exec(`INSERT INTO roles (key, label, department_id) VALUES ($1, 'MT', $2::uuid)`, role, dC)
+	e.exec(`INSERT INTO roles (key, label, department_id) VALUES ($1, 'MT', $2::uuid)`, role, e.dB) // Sicht auf den Vorgang: die Fertigmeldung am Leitstand verlangt sie
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, role) })
 	worker, other := e.user("mtwork", role, false), e.person("mtother")
 	card := "MT" + e.sfx
@@ -643,7 +643,7 @@ func TestMaterialToken(t *testing.T) {
 	for _, k := range matKinds {
 		id, next := e.record(k, plantB, other), e.record(k, plantB, other)
 		parts := k.api + id + "/pending-parts"
-		e.want(k.typ+" ohne Token", e.as(worker, "GET", matPick(k, id, "part="+p), nil), 404, "")
+		e.want(k.typ+" ohne Token", e.as(worker, "GET", matPick(k, id, "part="+p), nil), 403, "") // Sicht ja, Recht nein (die Fertigmeldung am Leitstand verlangt die Sicht)
 		for how, who := range map[string]map[string]string{"Karte": {"rfid_uid": card}, "Auswahl": {"user_id": worker}} {
 			tok := start(k, id, who)
 			send := func(method, path string, body any) *httptest.ResponseRecorder {

@@ -2,6 +2,8 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
+	"html"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -78,11 +80,11 @@ func (h *Handler) GlobalDashboardRoutes() chi.Router {
 	r.Post("/complete-start", h.GlobalDashboardCompleteStart)
 	r.Post("/open", h.GlobalDashboardOpen)
 	r.Post("/create", h.GlobalDashboardCreate)
-	r.Post("/photos/{kind}/{id}", h.GlobalPhotosWeb) // Fotos zum gerade angelegten Vorgang
-	r.With(h.boardGuestGate).Get("/unseen", h.GlobalUnseen) // Neu-Markierung fuer Gaeste (30 Minuten, ohne Speicher)
-	r.Get("/feed/{kind}/{id}", h.GlobalFeed)         // Meldungen für Gäste über den Link (feed_guest.go)
+	r.Post("/photos/{kind}/{id}", h.GlobalPhotosWeb)                // Fotos zum gerade angelegten Vorgang
+	r.With(h.boardGuestGate).Get("/unseen", h.GlobalUnseen)         // Neu-Markierung fuer Gaeste (30 Minuten, ohne Speicher)
+	r.With(h.boardGuestGate).Get("/feed/{kind}/{id}", h.GlobalFeed) // Meldungen für Gäste über den Link (feed_guest.go)
 	// erst Herkunft und Grenze je Absender, dann die Einmal-Sperre (die in die Datenbank schreibt)
-	r.With(h.guestWriteGate, h.RequestOnceMiddleware).Post("/feed/{kind}/{id}", h.GlobalFeedAdd)
+	r.With(h.boardGuestGate, h.guestWriteGate, h.RequestOnceMiddleware).Post("/feed/{kind}/{id}", h.GlobalFeedAdd)
 	r.Post("/settings", h.GlobalDashboardSettingsWeb)
 	r.Post("/maintenance/{id}/start", h.GlobalDashboardMaintenanceStart)
 	return r
@@ -200,6 +202,12 @@ type boardBlockView struct {
 
 func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board *leitstand) {
 	w.Header().Set("Cache-Control", "no-store")
+	// Gast ohne Sicht auf die Tafel (von außen oder board_public aus): nur der Anmeldehinweis, keine
+	// Bausteine (Dokumente, Webseiten, Grafana, Liste der Leitstände).
+	if h.sessionUser(r) == nil && h.boardGuestMode(r) == "none" {
+		h.renderLeitstandHidden(w, r)
+		return
+	}
 	tmpl, err := h.globalDashboardTemplate(r)
 	if err != nil {
 		http.Error(w, "Dashboard-Vorlage konnte nicht geladen werden", http.StatusInternalServerError)
@@ -292,6 +300,16 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 	if err := tmpl.ExecuteTemplate(w, "global_dashboard.gohtml", data); err != nil {
 		http.Error(w, "Dashboard konnte nicht gerendert werden", http.StatusInternalServerError)
 	}
+}
+
+// renderLeitstandHidden: Seite für Gäste, die den Leitstand von hier nicht sehen dürfen.
+func (h *Handler) renderLeitstandHidden(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusForbidden)
+	lang := h.requestLang(r)
+	fmt.Fprintf(w, `<!DOCTYPE html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>`+
+		`<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:16px system-ui,sans-serif;background:#f5f6f7;color:#223;text-align:center}`+
+		`@media(prefers-color-scheme:dark){body{background:#1b1d20;color:#e6e8ea}}a{color:inherit}</style></head><body><p>%s<br><br><a href="/login">%s</a></p></body></html>`,
+		html.EscapeString(lang), html.EscapeString(tr(lang, "Leitstand")), html.EscapeString(tr(lang, msgBoardLogin)), html.EscapeString(tr(lang, "Anmelden")))
 }
 
 // sessionRowHeight: Zeilenhoehe der angemeldeten Person (appearance.go),

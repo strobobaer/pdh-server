@@ -148,12 +148,6 @@ func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	// gemeinsame Stundengrenze für alle, erst jetzt – ungültige Eingaben zählen nicht
-	hourly, okHour := boardCreateHourly.charge("alle", time.Now())
-	if !okHour {
-		writeGlobalBoardError(w, http.StatusTooManyRequests, tr(lang, "Zu viele Meldungen – bitte kurz warten."))
-		return
-	}
 	var err error
 	var dueDate *time.Time
 	if in.DueDate != "" {
@@ -163,6 +157,26 @@ func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		dueDate = &parsed
+	}
+	// Stundengrenze je meldender Person; die gemeinsame Grenze gilt nur für Wege ohne Sitzung und Karte
+	// (Auswahl mit dem Rückfallschalter). Erst jetzt – ungültige Eingaben zählen nicht.
+	now := time.Now()
+	userKey := "u:" + reporter.ID
+	hourly, okHour := boardCreateHourly.charge(userKey, now)
+	if !okHour {
+		writeGlobalBoardError(w, http.StatusTooManyRequests, tr(lang, "Zu viele Meldungen – bitte kurz warten."))
+		return
+	}
+	noProof := h.sessionUser(r) == nil && in.RFIDUID == ""
+	var allHourly time.Time
+	if noProof {
+		var okAll bool
+		allHourly, okAll = boardCreateAll.charge("alle", now)
+		if !okAll {
+			boardCreateHourly.refundAt(userKey, hourly)
+			writeGlobalBoardError(w, http.StatusTooManyRequests, tr(lang, "Zu viele Meldungen – bitte kurz warten."))
+			return
+		}
 	}
 	description := in.Description
 	if in.ReporterName != "" {
@@ -221,7 +235,10 @@ func (h *Handler) GlobalDashboardCreate(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if err != nil {
-		boardCreateHourly.refundAt("alle", hourly)
+		boardCreateHourly.refundAt(userKey, hourly)
+		if noProof {
+			boardCreateAll.refundAt("alle", allHourly)
+		}
 		writeGlobalBoardError(w, http.StatusInternalServerError, tr(lang, "Vorgang konnte nicht angelegt werden"))
 		return
 	}

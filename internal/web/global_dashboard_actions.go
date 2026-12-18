@@ -27,6 +27,9 @@ type GlobalBoardActionInput struct {
 }
 
 func (h *Handler) GlobalDashboardAction(w http.ResponseWriter, r *http.Request) {
+	if h.refuseForeignOrigin(w, r) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	var in GlobalBoardActionInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {

@@ -304,7 +304,7 @@
 
   {{if $.Sec "leitstand"}}<div class="card">
     <div class="card-title">Leitstand: Wer führt aus?</div>
-    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beim Annehmen, Verwerfen und Fertigmelden am Leitstand wählt man aus der Liste der Mitarbeitenden aus Instandhaltung und IT, wer die Aktion ausführt – ohne Nachweis. Eingeschaltet gibt es die Liste nur an angemeldeten Terminals (Systembenutzer); an allen anderen Geräten, z. B. über den Cloudflare-Tunnel, muss dann wie früher die RFID-Karte gescannt werden.</p>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Am Leitstand handelt, wer angemeldet ist oder seine RFID-Karte scannt (nur in freigegebenen Kartennetzen und an gekoppelten Terminals). Die Schalter dafür – „Personenauswahl ohne Karte“ (Vorgabe: aus) und die Sicht von Gästen auf die Tafel (Vorgabe: im Firmennetz gekürzt, von außen nichts) – stellst du unter <a href="/admin/security" style="color:var(--accent)">Verwaltung → Server → Security</a> ein. Hier legst du fest, dass diese Liste (falls eingeschaltet) nur an angemeldeten Terminals (Systembenutzer) erscheint.</p>
     <form method="POST" action="/core/settings/board-pick"{{if $.NewFrame}} data-settings-form="Leitstand: Wer führt aus?"{{end}}>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" name="terminal_only" {{if .BoardPickTerminalOnly}}checked{{end}} style="width:18px;height:18px"> Personenauswahl nur am Terminal, sonst RFID-Karte</label>
       {{if not $.NewFrame}}{{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}{{end}}

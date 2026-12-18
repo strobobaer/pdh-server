@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"pdh/internal/core/users"
-	"pdh/pkg/appsettings"
 )
 
 // Sicherheitspaket 2 (Leitstand): Aktionen und Anlegen brauchen einen Nachweis der Person
@@ -41,7 +40,26 @@ func (h *Handler) boardPickWithoutCardAllowed(ctx context.Context) bool {
 	if h.boardPickFn != nil { // nur Tests
 		return h.boardPickFn(ctx)
 	}
-	return h.db != nil && appsettings.GetInt(ctx, h.db, KeyBoardPickWithoutCard, 0) == 1
+	return h.boardSwitch(ctx, KeyBoardPickWithoutCard, false)
+}
+
+// boardSwitch liest einen Schalter aus app_settings: "on"/"1" = an, "off"/"0" = aus (die Seite
+// Verwaltung → Server → Security schreibt on/off), fehlt der Wert oder ist er unlesbar, gilt def.
+func (h *Handler) boardSwitch(ctx context.Context, key string, def bool) bool {
+	if h.db == nil {
+		return def
+	}
+	var v string
+	if err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, key).Scan(&v); err != nil {
+		return def
+	}
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "on", "1", "true":
+		return true
+	case "off", "0", "false":
+		return false
+	}
+	return def
 }
 
 // boardPlaceRule: darf am Leitstand mit Karte gehandelt werden? Wie cardPlaceRule, aber ohne
@@ -70,11 +88,11 @@ func (h *Handler) boardGuestMode(r *http.Request) string {
 	o := h.requestOrigin(r)
 	switch {
 	case o.Inside:
-		if appsettings.GetInt(ctx, h.db, KeyBoardPublic, 1) != 0 {
+		if h.boardSwitch(ctx, KeyBoardPublic, true) {
 			return "guest"
 		}
 	default:
-		if appsettings.GetInt(ctx, h.db, KeyBoardPublicOutside, 0) == 1 {
+		if h.boardSwitch(ctx, KeyBoardPublicOutside, false) {
 			return "guest"
 		}
 	}
@@ -107,14 +125,14 @@ func (h *Handler) boardMayAct(ctx context.Context, actor *users.User, kind, id, 
 		return false
 	}
 	uid, role := actor.ID, string(actor.Role)
-	if action == "complete" {
-		// Fertigmeldung starten: Das Token zählt wie im Abschluss-Assistenten – dort kann auch
-		// eine Person ohne Recht oder aus einer anderen Abteilung fertig melden (bewusst, Leitstand
-		// ist abteilungsübergreifend). Nur die Sperre „Anlage im Bau“ gilt auch hier.
-		return !h.recordLocked(ctx, uid, role, module, id)
-	}
 	if !h.boardSees(ctx, uid, role, module, id) {
 		return false
+	}
+	if action == "complete" {
+		// Fertigmeldung starten: Sicht, Abteilung und Bau-Sperre gelten. Das Recht selbst wird erst im
+		// Abschluss-Assistenten geprüft (bewusste Ausnahme: Beteiligte und Instandhaltung/IT melden dort
+		// auch ohne das Recht fertig).
+		return true
 	}
 	check, _, err := h.recordPermCheck(ctx, uid, role, module, id)
 	if err != nil {
@@ -137,7 +155,11 @@ func (h *Handler) boardSees(ctx context.Context, uid, role, module, id string) b
 	if h.recordLocked(ctx, uid, role, module, id) {
 		return false
 	}
-	if sc := h.deptScopeFor(ctx, uid, role); sc != nil && !h.allowedIDsFor(ctx, sc, module).OK(id) {
+	sc, err := h.deptScopeForErr(ctx, uid, role)
+	if err != nil {
+		return false // im Zweifel nein
+	}
+	if sc != nil && !h.allowedIDsFor(ctx, sc, module).OK(id) {
 		return false
 	}
 	return true
@@ -190,5 +212,6 @@ func (h *Handler) boardCreator(r *http.Request, rfidUID, pickID string) (*users.
 // Grenzen für das Anlegen am Leitstand (wie beim Gast-Feed, feed_guest.go).
 var (
 	boardCreateMinute = newFeedLimiter(10, time.Minute) // je Absender
-	boardCreateHourly = newFeedLimiter(100, time.Hour)  // alle zusammen
+	boardCreateHourly = newFeedLimiter(30, time.Hour)   // je meldende Person (Benutzer-ID)
+	boardCreateAll    = newFeedLimiter(100, time.Hour)  // alle zusammen, nur für Wege ohne Sitzung/Karte
 )

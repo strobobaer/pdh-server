@@ -8,10 +8,12 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const boardInside = "10.10.20.5:4000"
@@ -180,5 +182,151 @@ func TestBoardSecGuestBoard(t *testing.T) {
 	e.setting(KeyBoardPublicOutside, "1")
 	if _, raw := get("203.0.113.9:4000"); !strings.Contains(raw, title) {
 		t.Error("board_public_outside=1: Gast von außen sieht nichts")
+	}
+}
+
+// Fertigmeldung starten: Sicht, Abteilung und Bau-Sperre gelten, das Recht erst im Assistenten.
+func TestBoardSecCompleteStart(t *testing.T) {
+	e, h, _ := newFinalEnv(t)
+	sighted := boardSecUser(e, "bsc") // ohne Recht, aber mit Sicht (Rolle ohne Abteilungsgrenze)
+	e.grant(sighted, "tickets.view", "", true)
+	e.grant(sighted, "infrastructure.view", "", true)
+	foreign := boardSecUser(e, "bsf")
+	fdept := e.dept("BSF")
+	e.exec(`INSERT INTO roles (key, label, department_id) VALUES ($1, 'BS', $2::uuid)`, "bsf"+e.sfx, fdept)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, "bsf"+e.sfx) })
+	e.exec(`UPDATE users SET role = $2 WHERE id = $1::uuid`, foreign, "bsf"+e.sfx)
+	e.grant(foreign, "tickets.view", "", true)
+	e.warm()
+	h.forgetConstruction()
+	ok := boardSecTicket(e, e.halle, "BS cs "+e.sfx)
+	bau := boardSecTicket(e, e.presse, "BS csb "+e.sfx)
+	start := func(uid, id string) int {
+		req := httptest.NewRequest("POST", "/global/complete-start", strings.NewReader(`{"type":"ticket","id":"`+id+`"}`))
+		req.RemoteAddr = boardInside
+		req.AddCookie(&http.Cookie{Name: "pdh_token", Value: e.token(uid)})
+		rec := httptest.NewRecorder()
+		h.GlobalDashboardCompleteStart(rec, req)
+		return rec.Code
+	}
+	if c := start(sighted, ok); c != http.StatusOK {
+		t.Errorf("mit Sicht, ohne Recht: %d", c)
+	}
+	if c := start(sighted, bau); c != http.StatusForbidden {
+		t.Errorf("Anlage im Bau: %d", c)
+	}
+	if c := start(foreign, ok); c != http.StatusForbidden {
+		t.Errorf("andere Abteilung: %d", c)
+	}
+}
+
+// Karte an /global/actions: nur in einem ausdrücklich freigegebenen Kartennetz.
+func TestBoardSecCardInCardNet(t *testing.T) {
+	e, h, _ := newFinalEnv(t)
+	card := "bsk" + e.sfx
+	u := boardSecUser(e, "bskp")
+	e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, u, card)
+	e.grant(u, "tickets.edit", "", true)
+	e.grant(u, "tickets.view", "", true)
+	e.warm()
+	h.forgetConstruction()
+	tk := boardSecTicket(e, e.halle, "BS karte "+e.sfx)
+	body := `,"rfid_uid":"` + card + `"`
+	if rec := boardSecAct(h, "", "accept", tk, body); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("Karte ohne Kartennetz: %d %s", rec.Code, rec.Body.String())
+	}
+	e.exec(`INSERT INTO net_segments (name, subnet, cards_allowed) VALUES ($1, '10.10.20.0/24', true)`, "ZZ-BS"+e.sfx)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM net_segments WHERE name = $1`, "ZZ-BS"+e.sfx)
+		h.forgetAuthNets()
+	})
+	h.forgetAuthNets()
+	if rec := boardSecAct(h, "", "accept", tk, body); rec.Code != http.StatusOK {
+		t.Errorf("Karte im Kartennetz: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Wartung starten: ohne Nachweis oder Recht abgewiesen.
+func TestBoardSecMaintenanceStart(t *testing.T) {
+	e, h, _ := newFinalEnv(t)
+	plain := boardSecUser(e, "bsm")
+	e.warm()
+	rt := h.GlobalDashboardRoutes()
+	call := func(tok string) int {
+		req := httptest.NewRequest("POST", "/maintenance/"+e.halle+"/start", nil)
+		req.RemoteAddr = boardInside
+		if tok != "" {
+			req.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
+		}
+		rec := httptest.NewRecorder()
+		rt.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if c := call(""); c == http.StatusOK {
+		t.Errorf("ohne Nachweis: %d", c)
+	}
+	if c := call(e.token(plain)); c == http.StatusOK {
+		t.Errorf("ohne Recht: %d", c)
+	}
+}
+
+// Gäste von außen: Kalender, Schichtplan, „Neu“ und Meldungen über den Link sind gesperrt.
+func TestBoardSecGuestGate(t *testing.T) {
+	e, h, _ := newFinalEnv(t)
+	e.warm()
+	rt := h.GlobalDashboardRoutes()
+	code := func(method, path, addr string) int {
+		req := httptest.NewRequest(method, path, nil)
+		req.RemoteAddr = addr
+		rec := httptest.NewRecorder()
+		rt.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	feed := "/feed/ticket/" + e.halle
+	for _, p := range []string{"/calendar", "/shiftplan", "/unseen", feed} {
+		if c := code("GET", p, "203.0.113.9:4000"); c != http.StatusForbidden {
+			t.Errorf("%s von außen: %d", p, c)
+		}
+		ok := false
+		h.boardGuestGate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ok = true })).ServeHTTP(httptest.NewRecorder(), func() *http.Request {
+			r := httptest.NewRequest("GET", p, nil)
+			r.RemoteAddr = boardInside
+			return r
+		}())
+		if !ok {
+			t.Errorf("%s im Haus gesperrt", p)
+		}
+	}
+	if c := code("POST", feed, "203.0.113.9:4000"); c != http.StatusForbidden {
+		t.Errorf("POST Feed von außen: %d", c)
+	}
+	e.setting(KeyBoardPublic, "off")
+	if c := code("GET", "/calendar", boardInside); c != http.StatusForbidden {
+		t.Errorf("board_public=off: %d", c)
+	}
+	// die Seite selbst zeigt dem Gast nur den Anmeldehinweis
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = boardInside
+	rec := httptest.NewRecorder()
+	rt.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "/login") || strings.Contains(rec.Body.String(), "global_dashboard") {
+		t.Errorf("Seite für Gast ohne Sicht: %d", rec.Code)
+	}
+}
+
+// Stundengrenze je Person; die gemeinsame Grenze ist davon getrennt.
+func TestBoardSecHourlyLimits(t *testing.T) {
+	key := fmt.Sprintf("u:test-%d", time.Now().UnixNano())
+	now := time.Now()
+	for i := 0; i < 30; i++ {
+		if _, ok := boardCreateHourly.charge(key, now); !ok {
+			t.Fatalf("Meldung %d abgewiesen", i+1)
+		}
+	}
+	if _, ok := boardCreateHourly.charge(key, now); ok {
+		t.Error("31. Meldung einer Person nicht begrenzt")
+	}
+	if _, ok := boardCreateHourly.charge(key+"x", now); !ok {
+		t.Error("andere Person mitbegrenzt")
 	}
 }

@@ -41,6 +41,9 @@ func boardCompleteFrom(ctx context.Context) bool {
 
 // GlobalDashboardCompleteStart: POST /global/complete-start {type, id, user_id | rfid_uid}
 func (h *Handler) GlobalDashboardCompleteStart(w http.ResponseWriter, r *http.Request) {
+	if h.refuseForeignOrigin(w, r) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	var in struct {
 		Type    string `json:"type"`

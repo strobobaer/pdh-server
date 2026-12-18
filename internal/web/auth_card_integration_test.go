@@ -133,6 +133,14 @@ func TestCardPaths(t *testing.T) {
 		if !hasToken(rec) || rec.Code != http.StatusFound {
 			t.Fatalf("/login/rfid: %d Token=%v", rec.Code, hasToken(rec))
 		}
+		// ohne Rückfall und ohne ausdrückliches Kartennetz: auch das Öffnen per Karte abgelehnt
+		rec = httptest.NewRecorder()
+		h.GlobalDashboardOpen(rec, asJSON(from(a.inR(5), "/global/open", openBody)))
+		if rec.Code != http.StatusUnauthorized || hasToken(rec) || !strings.Contains(rec.Body.String(), "Kartennetzen") {
+			t.Fatalf("/global/open im Haus ohne Kartennetz: %d %s", rec.Code, rec.Body.String())
+		}
+		h.boardPickFn = func(context.Context) bool { return true }
+		defer func() { h.boardPickFn = nil }()
 		rec = httptest.NewRecorder()
 		h.GlobalDashboardOpen(rec, asJSON(from(a.inR(5), "/global/open", openBody)))
 		var res map[string]string
@@ -143,14 +151,15 @@ func TestCardPaths(t *testing.T) {
 		r := from(a.inR(5), "/global/actions", "")
 		// Sicherheitspaket 2: „privat = Kartennetz“ und die Namensauswahl gelten am Leitstand nicht mehr
 		// von selbst – nur mit dem Rückfall (security.board_pick_without_card).
+		legacy := h.boardPickFn
+		h.boardPickFn = nil
 		if _, _, err := h.boardActor(r, pid, ""); err == nil {
 			t.Error("Namensauswahl im Haus ohne Rückfall")
 		}
 		if _, _, err := h.boardActor(r, "", card); err == nil {
 			t.Error("Karte im Haus ohne ausdrückliches Kartennetz")
 		}
-		h.boardPickFn = func(context.Context) bool { return true }
-		defer func() { h.boardPickFn = nil }()
+		h.boardPickFn = legacy
 		if u, how, err := h.boardActor(r, pid, ""); err != nil || u.ID != pid || how != "Auswahl" {
 			t.Errorf("Namensauswahl im Haus: %v %v %v", u, how, err)
 		}
