@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/mail"
 	"slices"
@@ -16,9 +17,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"pdh/internal/modules/docdelivery"
 	"pdh/internal/modules/protocol"
 )
-
 
 func protoRecipientKeys(k protocol.Kind) (users, emails string) {
 	return "protocols.recipients." + string(k) + ".users", "protocols.recipients." + string(k) + ".emails"
@@ -62,6 +63,7 @@ func protoIDs(list []string) []string {
 
 type protoRule struct {
 	ID, Name, Summary, Owner, LastRun, LastResult, LastError string
+	Problems                                                 string // Zustellungen im Fehler/unklar/abgelehnt (Trigger)
 	Active                                                   bool
 
 	// Zeitplan
@@ -70,6 +72,14 @@ type protoRule struct {
 	// Trigger
 	Event, Kind, InfraID, DeptID string
 	Users, Emails                []string
+
+	// Zeitfenster (Zeitplan und Trigger): Tage als JJJJ-MM-TT, Wochentage 1 = Montag … 7 = Sonntag, leer = alle
+	ValidFrom, ValidTo string
+	WDays              []int
+	// Ziele des Triggers (neben den Empfängern): Anhang, Netzlaufwerk mit Pfadmuster, Drucker mit Menge
+	TAttach                    bool
+	TDrive, TPattern, TPrinter string
+	TCopies                    int
 }
 
 type protoRulesData struct {
@@ -84,6 +94,8 @@ type protoRulesData struct {
 	Persons, Groups, Departments, Users []protoOption
 	Infras                              []protoOption
 	Weekdays, Monthdays                 []protoOption
+	WinDays                             []protoOption // Wochentage des Zeitfensters
+	Drives, Printers                    []protoOption
 	Emails                              string
 }
 
@@ -236,8 +248,8 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 	d.Err = errMsg
 	rows, err := h.db.Query(ctx, `SELECT s.id::text, s.name, s.active, s.frequency, s.weekday, s.monthday, s.at_time, s.period,
 			s.subject_type, s.subject_id::text, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
-			s.last_run_at, s.last_result, s.last_error
-		FROM protocol_schedules s LEFT JOIN users u ON u.id = s.created_by ORDER BY s.name, s.created_at`)
+			s.last_run_at, s.last_result, s.last_error, s.valid_from, s.valid_to, s.weekdays
+		FROM doc_schedules s LEFT JOIN users u ON u.id = s.created_by ORDER BY s.name, s.created_at`)
 	if err != nil {
 		d.Err = h.errText(r, err)
 		h.render(w, "protocol_rules", d)
@@ -246,12 +258,14 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 	var all []protoRule
 	for rows.Next() {
 		var x protoRule
-		var run *time.Time
+		var run, vf, vt *time.Time
+		var wd []int32
 		if err := rows.Scan(&x.ID, &x.Name, &x.Active, &x.Frequency, &x.Weekday, &x.Monthday, &x.Clock, &x.Period,
-			&x.SubjectType, &x.SubjectID, &x.Owner, &run, &x.LastResult, &x.LastError); err != nil {
+			&x.SubjectType, &x.SubjectID, &x.Owner, &run, &x.LastResult, &x.LastError, &vf, &vt, &wd); err != nil {
 			d.Err = h.errText(r, err)
 			break
 		}
+		x.ValidFrom, x.ValidTo, x.WDays = dayText(vf), dayText(vt), intsOf(wd)
 		if run != nil {
 			x.LastRun = run.In(time.Local).Format("02.01.2006 15:04")
 		}
@@ -267,7 +281,7 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 		if err := h.db.QueryRow(ctx, timeSubjects[x.SubjectType], x.SubjectID).Scan(&subject); err != nil {
 			subject = tr(d.Lang, "gelöscht")
 		}
-		x.Summary = protoScheduleSummary(d.Lang, x, subject)
+		x.Summary = protoScheduleSummary(d.Lang, x, subject) + windowSummary(d.Lang, x)
 		if x.LastError != "" {
 			x.LastError = tr(d.Lang, x.LastError)
 		}
@@ -286,6 +300,7 @@ func (h *Handler) protocolSchedules(w http.ResponseWriter, r *http.Request, edit
 		}
 		return ""
 	}
+	d.WinDays = windowOptions(d.Lang, edit.WDays)
 	d.Persons = h.protoUsers(ctx, []string{pick("person")})
 	d.Groups = h.protoNamed(ctx, `SELECT id::text, name FROM user_groups WHERE active ORDER BY name`, pick("group"))
 	d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, pick("department"))
@@ -308,6 +323,7 @@ func (h *Handler) ProtocolScheduleSave(w http.ResponseWriter, r *http.Request) {
 		Frequency: v("frequency"), Clock: v("at_time"), Period: v("period")}
 	x.Weekday, _ = strconv.Atoi(v("weekday"))
 	x.Monthday, _ = strconv.Atoi(v("monthday"))
+	x.ValidFrom, x.ValidTo, x.WDays = strings.TrimSpace(v("valid_from")), strings.TrimSpace(v("valid_to")), parseWDays(r.PostForm["win_day"])
 	x.SubjectID = v(map[string]string{"person": "person", "group": "group", "department": "department"}[x.SubjectType])
 	if err := h.saveProtocolSchedule(r, x); err != nil {
 		h.protocolSchedules(w, r, x, h.protoMessage(r, err))
@@ -324,7 +340,7 @@ func (h *Handler) mayScheduleRule(r *http.Request, id string) (subjectType, subj
 	if !isUUIDString(id) {
 		return "", "", protoRefusal("Regel nicht gefunden.")
 	}
-	if err := h.db.QueryRow(r.Context(), `SELECT subject_type, subject_id::text FROM protocol_schedules WHERE id = $1::uuid`, id).
+	if err := h.db.QueryRow(r.Context(), `SELECT subject_type, subject_id::text FROM doc_schedules WHERE id = $1::uuid`, id).
 		Scan(&subjectType, &subjectID); err != nil {
 		return "", "", protoRefusal("Regel nicht gefunden.")
 	}
@@ -363,6 +379,9 @@ func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
 		return protoRefusal("Bitte eine Uhrzeit angeben.")
 	}
 	x.Weekday, x.Monthday = min(max(x.Weekday, 1), 7), min(max(x.Monthday, 1), 31)
+	if err := checkWindow(x); err != nil {
+		return err
+	}
 	depts, err := h.protoSubjectDepts(ctx, x.SubjectType, x.SubjectID)
 	if err != nil {
 		return err
@@ -370,16 +389,19 @@ func (h *Handler) saveProtocolSchedule(r *http.Request, x protoRule) error {
 	if !h.mayRuleDepts(r, depts) {
 		return protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
 	}
-	args := []any{x.Name, x.Active, x.Frequency, x.Weekday, x.Monthday, x.Clock, x.Period, x.SubjectType, x.SubjectID, getUser(r).ID}
+	args := []any{x.Name, x.Active, x.Frequency, x.Weekday, x.Monthday, x.Clock, x.Period, x.SubjectType, x.SubjectID, getUser(r).ID,
+		x.ValidFrom, x.ValidTo, int32s(x.WDays)}
 	// last_slot = now(): kein Nachholen vergangener Termine nach dem Anlegen oder Ändern
 	if x.ID == "" {
-		_, err = h.db.Exec(ctx, `INSERT INTO protocol_schedules (name, active, frequency, weekday, monthday, at_time, period,
-				subject_type, subject_id, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10::uuid)`, args...)
+		_, err = h.db.Exec(ctx, `INSERT INTO doc_schedules (name, active, frequency, weekday, monthday, at_time, period,
+				subject_type, subject_id, created_by, valid_from, valid_to, weekdays)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10::uuid, NULLIF($11,'')::date, NULLIF($12,'')::date, $13::int[])`, args...)
 		return err
 	}
-	tag, err := h.db.Exec(ctx, `UPDATE protocol_schedules SET name = $1, active = $2, frequency = $3, weekday = $4, monthday = $5,
+	tag, err := h.db.Exec(ctx, `UPDATE doc_schedules SET name = $1, active = $2, frequency = $3, weekday = $4, monthday = $5,
 			at_time = $6, period = $7, subject_type = $8, subject_id = $9::uuid, created_by = $10::uuid,
-			last_slot = now(), last_error = '' WHERE id = $11::uuid AND subject_type = $12 AND subject_id = $13::uuid`,
+			valid_from = NULLIF($11,'')::date, valid_to = NULLIF($12,'')::date, weekdays = $13::int[],
+			last_slot = now(), last_error = '' WHERE id = $14::uuid AND subject_type = $15 AND subject_id = $16::uuid`,
 		append(args, x.ID, oldType, oldID)...)
 	if err == nil && tag.RowsAffected() == 0 {
 		return errProtoRuleChanged
@@ -394,7 +416,7 @@ func (h *Handler) ProtocolScheduleDelete(w http.ResponseWriter, r *http.Request)
 		var oldType, oldID string
 		if oldType, oldID, err = h.mayScheduleRule(r, id); err == nil {
 			var tag pgconn.CommandTag
-			tag, err = h.db.Exec(r.Context(), `DELETE FROM protocol_schedules WHERE id = $1::uuid AND subject_type = $2 AND subject_id = $3::uuid`,
+			tag, err = h.db.Exec(r.Context(), `DELETE FROM doc_schedules WHERE id = $1::uuid AND subject_type = $2 AND subject_id = $3::uuid`,
 				id, oldType, oldID)
 			if err == nil && tag.RowsAffected() == 0 {
 				err = errProtoRuleChanged
@@ -448,8 +470,9 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 	d.Err = errMsg
 	rows, err := h.db.Query(ctx, `SELECT t.id::text, t.name, t.active, t.event, t.kind, COALESCE(t.infrastructure_id::text, ''),
 			COALESCE(t.department_id::text, ''), COALESCE(d.name, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
-			t.recipient_users::text[], t.recipient_emails, t.last_run_at, t.last_error
-		FROM protocol_triggers t LEFT JOIN users u ON u.id = t.created_by LEFT JOIN departments d ON d.id = t.department_id
+			t.recipient_users::text[], t.recipient_emails, t.last_run_at, t.last_error, t.targets::text,
+			t.valid_from, t.valid_to, t.weekdays
+		FROM doc_triggers t LEFT JOIN users u ON u.id = t.created_by LEFT JOIN departments d ON d.id = t.department_id
 		ORDER BY t.name, t.created_at`)
 	if err != nil {
 		d.Err = h.errText(r, err)
@@ -461,23 +484,28 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 	var deptNames []string
 	for rows.Next() {
 		var x protoRule
-		var run *time.Time
-		var deptName string
+		var run, vf, vt *time.Time
+		var deptName, targets string
+		var wd []int32
 		if err := rows.Scan(&x.ID, &x.Name, &x.Active, &x.Event, &x.Kind, &x.InfraID, &x.DeptID, &deptName, &x.Owner,
-			&x.Users, &x.Emails, &run, &x.LastError); err != nil {
+			&x.Users, &x.Emails, &run, &x.LastError, &targets, &vf, &vt, &wd); err != nil {
 			d.Err = h.errText(r, err)
 			break
 		}
+		x.ValidFrom, x.ValidTo, x.WDays = dayText(vf), dayText(vt), intsOf(wd)
+		fillTargetFields(&x, targets)
 		if run != nil {
 			x.LastRun = run.In(time.Local).Format("02.01.2006 15:04")
 		}
 		all, deptNames = append(all, x), append(deptNames, deptName)
 	}
 	rows.Close()
+	problems := h.deliveryProblems(ctx, d.Lang)
 	for i, x := range all {
 		if !h.mayTriggerBoth(r, x.DeptID, x.InfraID) {
 			continue
 		}
+		x.Problems = problems[x.ID]
 		parts := []string{tr(d.Lang, "Wartung abgeschlossen → Freigeber benachrichtigen")}
 		if x.Event == eventReleased {
 			parts[0] = tr(d.Lang, "Protokoll freigegeben → per E-Mail senden")
@@ -491,7 +519,8 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 		if deptNames[i] != "" {
 			parts = append(parts, deptNames[i])
 		}
-		x.Summary = strings.Join(parts, " · ")
+		parts = append(parts, targetSummary(d.Lang, x)...)
+		x.Summary = strings.Join(parts, " · ") + windowSummary(d.Lang, x)
 		if x.LastError != "" {
 			x.LastError = tr(d.Lang, x.LastError)
 		}
@@ -505,6 +534,8 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 	}
 	d.Edit = edit
 	d.Emails = strings.Join(edit.Emails, ", ")
+	d.WinDays = windowOptions(d.Lang, edit.WDays)
+	d.Drives, d.Printers = h.docTargetOptions(r, d.Lang, edit)
 	d.Users = h.protoUsers(ctx, edit.Users)
 	d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, edit.DeptID)
 	for id, path := range paths {
@@ -523,6 +554,9 @@ func (h *Handler) ProtocolTriggerSave(w http.ResponseWriter, r *http.Request) {
 	x := protoRule{ID: v("id"), Name: strings.TrimSpace(v("name")), Active: v("active") != "", Event: v("event"),
 		Kind: v("kind"), InfraID: v("infrastructure_id"), DeptID: v("department_id"), Users: protoIDs(r.PostForm["user"]),
 		Emails: splitList(v("addresses"))}
+	x.ValidFrom, x.ValidTo, x.WDays = strings.TrimSpace(v("valid_from")), strings.TrimSpace(v("valid_to")), parseWDays(r.PostForm["win_day"])
+	x.TAttach, x.TDrive, x.TPattern, x.TPrinter = v("t_attachment") != "", v("t_drive"), strings.TrimSpace(v("t_pattern")), v("t_printer")
+	x.TCopies, _ = strconv.Atoi(v("t_copies"))
 	if err := h.saveProtocolTrigger(r, x); err != nil {
 		h.protocolTriggers(w, r, x, h.protoMessage(r, err))
 		return
@@ -537,7 +571,7 @@ func (h *Handler) mayTriggerRule(r *http.Request, id string) (deptID, infraID st
 		return "", "", protoRefusal("Regel nicht gefunden.")
 	}
 	if err := h.db.QueryRow(r.Context(), `SELECT COALESCE(department_id::text, ''), COALESCE(infrastructure_id::text, '')
-		FROM protocol_triggers WHERE id = $1::uuid`, id).Scan(&deptID, &infraID); err != nil {
+		FROM doc_triggers WHERE id = $1::uuid`, id).Scan(&deptID, &infraID); err != nil {
 		return "", "", protoRefusal("Regel nicht gefunden.")
 	}
 	if !h.mayTriggerBoth(r, deptID, infraID) {
@@ -562,6 +596,10 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 		return protoRefusal("Bitte einen Namen mit höchstens 100 Zeichen eingeben.")
 	}
 	action := actionNotify
+	var targets []docdelivery.Target
+	if err := checkWindow(x); err != nil {
+		return err
+	}
 	switch x.Event {
 	case eventMaintDone:
 		x.Kind, x.Users, x.Emails = "", []string{}, []string{}
@@ -578,11 +616,18 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 			return err
 		}
 		x.Emails = append([]string{}, emails...)
-		if len(x.Users) == 0 && len(x.Emails) == 0 {
-			return protoRefusal("Bitte mindestens einen Empfänger angeben.")
-		}
 		if len(x.Emails) > 0 && !h.hasPerm(r, permFormsRelease) {
 			return protoRefusal("Für Empfänger außerhalb der Benutzerliste fehlt dir das Recht „Formulare freigeben“.")
+		}
+		var terr error
+		if targets, terr = h.buildTargets(r, x); terr != nil {
+			return terr
+		}
+		if len(x.Users) == 0 && len(x.Emails) == 0 && len(targets) == 0 {
+			return protoRefusal("Bitte mindestens ein Ziel angeben: Empfänger, Anhang, Netzlaufwerk oder Drucker.")
+		}
+		if len(targets) > 0 {
+			action = actionDeliver
 		}
 	default:
 		return protoRefusal("Bitte das Ereignis wählen.")
@@ -593,20 +638,31 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 	if !h.mayTriggerBoth(r, x.DeptID, x.InfraID) {
 		return protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
 	}
-	args := []any{x.Name, x.Active, x.Event, action, x.Kind, x.InfraID, x.DeptID, x.Users, x.Emails, getUser(r).ID}
+	rawTargets := []byte("[]")
+	if action == actionDeliver {
+		rawTargets, _ = json.Marshal(targets)
+	}
+	args := []any{x.Name, x.Active, x.Event, action, x.Kind, x.InfraID, x.DeptID, x.Users, x.Emails, getUser(r).ID,
+		string(rawTargets), x.ValidFrom, x.ValidTo, int32s(x.WDays)}
 	if x.ID == "" {
-		_, err := h.db.Exec(ctx, `INSERT INTO protocol_triggers (name, active, event, action, kind, infrastructure_id,
-				department_id, recipient_users, recipient_emails, created_by)
-			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8::uuid[], $9, $10::uuid)`, args...)
+		_, err := h.db.Exec(ctx, `INSERT INTO doc_triggers (name, active, event, action, kind, infrastructure_id,
+				department_id, recipient_users, recipient_emails, created_by, targets, valid_from, valid_to, weekdays)
+			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8::uuid[], $9, $10::uuid,
+				$11::jsonb, NULLIF($12,'')::date, NULLIF($13,'')::date, $14::int[])`, args...)
 		return err
 	}
-	tag, err := h.db.Exec(ctx, `UPDATE protocol_triggers SET name = $1, active = $2, event = $3, action = $4, kind = $5,
+	tag, err := h.db.Exec(ctx, `UPDATE doc_triggers SET name = $1, active = $2, event = $3, action = $4, kind = $5,
 			infrastructure_id = NULLIF($6, '')::uuid, department_id = NULLIF($7, '')::uuid, recipient_users = $8::uuid[],
-			recipient_emails = $9, created_by = $10::uuid, last_error = '' WHERE id = $11::uuid
-			AND COALESCE(department_id::text, '') = $12 AND COALESCE(infrastructure_id::text, '') = $13`,
+			recipient_emails = $9, created_by = $10::uuid, targets = $11::jsonb, valid_from = NULLIF($12,'')::date,
+			valid_to = NULLIF($13,'')::date, weekdays = $14::int[], last_error = '' WHERE id = $15::uuid
+			AND COALESCE(department_id::text, '') = $16 AND COALESCE(infrastructure_id::text, '') = $17`,
 		append(args, x.ID, oldDept, oldInfra)...)
 	if err == nil && tag.RowsAffected() == 0 {
 		return errProtoRuleChanged
+	}
+	if err == nil {
+		// geänderte Regeln sollen offene Ereignisse nicht durch eine alte Wartezeit aufhalten
+		_, err = h.db.Exec(ctx, `UPDATE doc_events SET retry_at = NULL WHERE done_at IS NULL AND retry_at IS NOT NULL`)
 	}
 	return err
 }
@@ -618,7 +674,7 @@ func (h *Handler) ProtocolTriggerDelete(w http.ResponseWriter, r *http.Request) 
 		var dept, infra string
 		if dept, infra, err = h.mayTriggerRule(r, id); err == nil {
 			var tag pgconn.CommandTag
-			tag, err = h.db.Exec(r.Context(), `DELETE FROM protocol_triggers WHERE id = $1::uuid
+			tag, err = h.db.Exec(r.Context(), `DELETE FROM doc_triggers WHERE id = $1::uuid
 				AND COALESCE(department_id::text, '') = $2 AND COALESCE(infrastructure_id::text, '') = $3`, id, dept, infra)
 			if err == nil && tag.RowsAffected() == 0 {
 				err = errProtoRuleChanged

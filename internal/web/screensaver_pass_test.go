@@ -301,6 +301,7 @@ func TestSaverPassCookie(t *testing.T) {
 	httpsReq.TLS = &tls.ConnectionState{}
 	proxyReq := httptest.NewRequest("GET", "/schoner", nil)
 	proxyReq.Header.Set("X-Forwarded-Proto", "HTTPS")
+	proxyReq.RemoteAddr = "127.0.0.1:5555" // Proxy auf diesem Rechner; von anderen Adressen zählt die Kopfzeile nie
 	for _, c := range []struct {
 		name   string
 		r      *http.Request

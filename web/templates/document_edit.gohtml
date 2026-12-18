@@ -21,6 +21,7 @@
   <input type="hidden" name="teil" value="{{.Teil}}">
   <input type="hidden" name="seite" value="{{.Seite}}">
   <input type="hidden" name="edited" value="{{.Edited}}">
+  <input type="hidden" name="basrev" value="{{.BaseRev}}">
   <input type="hidden" name="n" value="{{len .Rows}}">
   <div class="de-bar">
     <label>{{t "Dokumentenkopf"}}
@@ -40,6 +41,14 @@
       <select id="de-var" class="form-input"><option value=""></option>{{range .Vars}}<option value="{{.Key}}">{{.Label}} ({{.Key}})</option>{{end}}</select>
     </label>
   </div>
+  {{if .Company}}
+  <fieldset class="de-bar"><legend>{{t "Für Ableitungen sperren"}}</legend>
+    <input type="hidden" name="lock_form" value="1">
+    {{range .LockToks}}<label><input type="checkbox" name="lock_tok" value="{{.Key}}"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}
+    <span class="de-hint">{{t "Gesperrte Teile kann eine Abteilung nicht ändern. Einzelne Objekte sperrst du in der Liste."}}</span>
+  </fieldset>
+  {{end}}
+  {{if .Derived}}<p class="de-hint"><i class="ti ti-lock"></i> {{t "Ableitung der Firmenvorlage: gesperrte Teile sind ausgegraut und bleiben, wie die Firmenvorlage sie vorgibt."}}</p>{{end}}
   <div class="de-bar">
     <button class="btn btn-small" type="submit" name="aktion" value="seite_neu" formnovalidate><i class="ti ti-file-plus"></i> {{t "Seitenart kopieren"}}</button>
     <button class="btn btn-small" type="submit" name="aktion" value="seite_weg" formnovalidate onclick="return confirm('{{t "Diese Seitenart entfernen?"}}')"><i class="ti ti-file-minus"></i> {{t "Seitenart entfernen"}}</button>
@@ -50,9 +59,9 @@
   <div class="de-stage"><div id="de-canvas" class="de-canvas" data-w="{{.CanvasW}}" data-h="{{.CanvasH}}" data-label="{{t "Element"}}"></div></div>
   <div class="table-wrap" tabindex="0" role="region" aria-label="{{t "Elemente"}}">
   <table class="table">
-    <thead><tr><th>#</th><th>{{t "Art"}}</th><th>{{t "Text"}}</th><th>{{t "Feld"}}</th><th>{{t "Quelle"}}</th><th>X</th><th>Y</th><th>{{t "Breite"}}</th><th>{{t "Höhe"}}</th><th>{{t "Größe"}}</th><th>{{t "Fett"}}</th><th>{{t "Ausrichtung"}}</th><th>{{t "Bedingung"}}</th><th>{{t "Ausblenden, wenn leer"}}</th><th>{{t "Spalten"}}</th><th>{{t "Entfernen"}}</th></tr></thead>
+    <thead><tr><th>#</th><th>{{t "Art"}}</th><th>{{t "Text"}}</th><th>{{t "Feld"}}</th><th>{{t "Quelle"}}</th><th>X</th><th>Y</th><th>{{t "Breite"}}</th><th>{{t "Höhe"}}</th><th>{{t "Größe"}}</th><th>{{t "Fett"}}</th><th>{{t "Ausrichtung"}}</th><th>{{t "Bedingung"}}</th><th>{{t "Ausblenden, wenn leer"}}</th><th>{{t "Spalten"}}</th><th>{{t "Entfernen"}}</th>{{if .Company}}<th>{{t "Sperren"}}</th>{{end}}</tr></thead>
     <tbody>
-    {{range .Rows}}{{template "docEditRow" dict "R" . "Types" $.Types}}{{end}}
+    {{range .Rows}}{{template "docEditRow" dict "R" . "Types" $.Types "Company" $.Company}}{{end}}
     </tbody>
   </table>
   </div>
@@ -64,7 +73,7 @@
 {{end}}
 {{define "docEditRow"}}
 {{with .R}}
-<tr data-row="{{.I}}">
+<tr data-row="{{.I}}"{{if .Fixed}} class="de-fixed" title="{{t "Von der Firmenvorlage gesperrt"}}" style="opacity:.6"{{end}}>
   <td>{{.I}}</td>
   <td><select name="e{{.I}}_type" class="form-input" aria-label="{{t "Art"}}"><option value=""></option>{{$t := .Type}}{{range $.Types}}<option value="{{.}}"{{if eq . $t}} selected{{end}}>{{.}}</option>{{end}}</select></td>
   <td><input type="text" name="e{{.I}}_text" class="form-input" value="{{.Text}}" aria-label="{{t "Text"}}"></td>
@@ -80,7 +89,8 @@
   <td><input type="text" name="e{{.I}}_when" class="form-input" value="{{.When}}" aria-label="{{t "Bedingung"}}"></td>
   <td><input type="checkbox" name="e{{.I}}_hide" value="1"{{if .HideEmpty}} checked{{end}} aria-label="{{t "Ausblenden, wenn leer"}}"></td>
   <td class="de-more"><textarea name="e{{.I}}_cols" class="form-input" rows="2" aria-label="{{t "Spalten"}}">{{.Columns}}</textarea></td>
-  <td>{{if not .Spare}}<input type="checkbox" name="e{{.I}}_del" value="1" aria-label="{{t "Entfernen"}}">{{end}}</td>
+  <td>{{if .Fixed}}<i class="ti ti-lock" aria-label="{{t "Gesperrt"}}"></i>{{else if not .Spare}}<input type="checkbox" name="e{{.I}}_del" value="1" aria-label="{{t "Entfernen"}}">{{end}}</td>
+  {{if $.Company}}<td><input type="checkbox" name="e{{.I}}_lock" value="1"{{if .Lock}} checked{{end}} aria-label="{{t "Sperren"}}"></td>{{end}}
 </tr>
 {{end}}
 {{end}}

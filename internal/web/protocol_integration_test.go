@@ -74,8 +74,8 @@ func newProtoEnv(t *testing.T) *protoEnv {
 	// Regeln dieses Laufs verschwinden wieder, damit sie spätere Läufe nicht stören
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = pool.Exec(bg, `DELETE FROM protocol_schedules WHERE name LIKE '%' || $1`, base.sfx)
-		_, _ = pool.Exec(bg, `DELETE FROM protocol_triggers WHERE name LIKE '%' || $1`, base.sfx)
+		_, _ = pool.Exec(bg, `DELETE FROM doc_schedules WHERE name LIKE '%' || $1`, base.sfx)
+		_, _ = pool.Exec(bg, `DELETE FROM doc_triggers WHERE name LIKE '%' || $1`, base.sfx)
 	})
 	return e
 }
@@ -207,7 +207,7 @@ func TestProtocolMaintenanceIntegration(t *testing.T) {
 	if err := e.h.deleteProtocol(r, p.ID); err == nil {
 		t.Error("freigegebenes Protokoll gelöscht")
 	}
-	if n := e.count(`SELECT count(*) FROM protocol_events WHERE task_id = $1::uuid`, taskID); n < 2 {
+	if n := e.count(`SELECT count(*) FROM doc_events WHERE task_id = $1::uuid`, taskID); n < 2 {
 		t.Errorf("Ereignisse: %d", n)
 	}
 
@@ -365,13 +365,13 @@ func TestProtocolTimeSightAndRulesIntegration(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("Regel speichern: %d %s", rec.Code, rec.Body.String())
 	}
-	rule := e.id(`SELECT id::text FROM protocol_schedules WHERE name = $1`, "Tag "+e.sfx)
+	rule := e.id(`SELECT id::text FROM doc_schedules WHERE name = $1`, "Tag "+e.sfx)
 	made := func() int { return e.count(`SELECT count(*) FROM protocols WHERE rule_id = $1::uuid`, rule) }
 	e.must(e.h.runProtocolSchedule(e.ctx, rule, time.Now()))
 	if made() != 0 {
 		t.Fatal("vergangener Termin nachgeholt")
 	}
-	e.exec(`UPDATE protocol_schedules SET last_slot = now() - interval '3 days' WHERE id = $1::uuid`, rule)
+	e.exec(`UPDATE doc_schedules SET last_slot = now() - interval '3 days' WHERE id = $1::uuid`, rule)
 	// Mirror und Wartung: nichts
 	e.h.mirror = MirrorInfo{On: true}
 	e.h.protoTick(e.ctx)
@@ -395,13 +395,13 @@ func TestProtocolTimeSightAndRulesIntegration(t *testing.T) {
 		t.Fatalf("Zeitplan erzeugte %d Protokolle", made())
 	}
 	// deaktivierte Person: Regel ruht mit Meldung
-	e.exec(`UPDATE protocol_schedules SET last_slot = now() - interval '3 days' WHERE id = $1::uuid`, rule)
+	e.exec(`UPDATE doc_schedules SET last_slot = now() - interval '3 days' WHERE id = $1::uuid`, rule)
 	e.exec(`UPDATE users SET active = false WHERE id = $1::uuid`, boss)
 	e.h.runProtocolSchedules(e.ctx, time.Now())
 	if made() != 1 {
 		t.Fatal("Regel einer deaktivierten Person gelaufen")
 	}
-	if msg := e.id(`SELECT last_error FROM protocol_schedules WHERE id = $1::uuid`, rule); !strings.Contains(msg, "deaktiviert") {
+	if msg := e.id(`SELECT last_error FROM doc_schedules WHERE id = $1::uuid`, rule); !strings.Contains(msg, "deaktiviert") {
 		t.Errorf("Meldung: %q", msg)
 	}
 }
@@ -441,8 +441,8 @@ func (e *protoEnv) mailsTo(addr string) int {
 
 // quiet: Regeln und offene Ereignisse früherer Läufe stören die Zählungen nicht.
 func (e *protoEnv) quiet() {
-	e.exec(`UPDATE protocol_triggers SET active = false`)
-	e.exec(`UPDATE protocol_events SET done_at = now() WHERE done_at IS NULL`)
+	e.exec(`UPDATE doc_triggers SET active = false`)
+	e.exec(`UPDATE doc_events SET done_at = now() WHERE done_at IS NULL`)
 }
 
 var protoAllPerms = []string{permFormsView, permFormsCreate, permFormsRelease, permFormsAdmin, "maintenance.view"}
@@ -478,7 +478,7 @@ func TestProtocolSendOnceIntegration(t *testing.T) {
 	}
 
 	// Regel einer Person ohne Senderecht: nichts geht raus
-	e.exec(`UPDATE protocol_triggers SET created_by = $1::uuid WHERE name LIKE '%' || $2`, nosend, e.sfx)
+	e.exec(`UPDATE doc_triggers SET created_by = $1::uuid WHERE name LIKE '%' || $2`, nosend, e.sfx)
 	e.released(boss)
 	e.h.runProtocolEvents(e.ctx)
 	if n := e.mailsTo(ziel); n != 1 {
@@ -498,7 +498,7 @@ func TestProtocolSendOnceIntegration(t *testing.T) {
 		if code := e.trigger(boss, form("N ", addr)); code != http.StatusSeeOther {
 			t.Fatalf("Trigger: %d", code)
 		}
-		e.exec(`UPDATE protocol_triggers SET created_by = $1::uuid WHERE name LIKE '%' || $2 AND active`, owner, e.sfx)
+		e.exec(`UPDATE doc_triggers SET created_by = $1::uuid WHERE name LIKE '%' || $2 AND active`, owner, e.sfx)
 		_, task := e.released(boss)
 		if owner == partly { // Anlage in der eigenen Abteilung: die Regel selbst bleibt ungefiltert
 			e.exec(`UPDATE infrastructure SET department_id = $2::uuid WHERE id = (SELECT infrastructure_id FROM maintenance_tasks WHERE id = $1::uuid)`, task, dep)
@@ -564,7 +564,7 @@ func TestProtocolSendOnceIntegration(t *testing.T) {
 	}
 	p2, _ := e.released(boss)
 	e.h.runProtocolEvents(e.ctx)
-	e.exec(`UPDATE protocol_event_runs SET updated_at = now() - interval '1 hour'`)
+	e.exec(`UPDATE doc_event_runs SET updated_at = now() - interval '1 hour'`)
 	e.h.runProtocolEvents(e.ctx)
 	if attempts != 1 {
 		t.Errorf("unklarer Versand %d-mal versucht", attempts)
@@ -621,7 +621,7 @@ func TestProtocolSourceGoneIntegration(t *testing.T) {
 	draftTask, _ := e.task(tech)
 	e.h.saveMaintenanceProtocol(e.ctx, draftTask, tech)
 	e.must(e.h.deleteProtocol(e.req(tech, "POST", "/", url.Values{}), e.protocols(draftTask)[0].ID))
-	if n := e.count(`SELECT count(*) FROM protocol_events WHERE task_id = $1::uuid AND done_at IS NULL`, draftTask); n != 1 {
+	if n := e.count(`SELECT count(*) FROM doc_events WHERE task_id = $1::uuid AND done_at IS NULL`, draftTask); n != 1 {
 		t.Errorf("Ereignis nach dem Löschen des Entwurfs: %d", n)
 	}
 
@@ -677,7 +677,7 @@ func TestProtocolRuleRightsIntegration(t *testing.T) {
 
 	// Trigger mit Abteilung A auf einer Anlage der Abteilung B: A allein reicht nicht
 	infraB := e.infra("Fremd ", depB, "")
-	rule := e.id(`INSERT INTO protocol_triggers (name, event, action, infrastructure_id, department_id, created_by)
+	rule := e.id(`INSERT INTO doc_triggers (name, event, action, infrastructure_id, department_id, created_by)
 		VALUES ($1, 'maintenance_completed', 'notify_releasers', $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`,
 		"Grenze "+e.sfx, infraB, depA, admin)
 	if _, _, err := e.h.mayTriggerRule(e.req(local, "POST", "/", url.Values{}), rule); err == nil {
@@ -698,7 +698,7 @@ func TestProtocolRuleRightsIntegration(t *testing.T) {
 	e.exec(`INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
 		VALUES ($1::uuid, 'fault', pdh_uuid_v7(), '2026-03-10 08:00+01', '2026-03-10 09:00+01', 60)`, worker)
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE user_id = $1::uuid`, worker) })
-	sched := e.id(`INSERT INTO protocol_schedules (name, frequency, at_time, period, subject_type, subject_id, created_by, last_slot)
+	sched := e.id(`INSERT INTO doc_schedules (name, frequency, at_time, period, subject_type, subject_id, created_by, last_slot)
 		VALUES ($1, 'daily', '00:00', 'prev_month', 'person', $2::uuid, $3::uuid, '2026-04-01') RETURNING id::text`,
 		"Monat "+e.sfx, worker, admin)
 	made := func() int { return e.count(`SELECT count(*) FROM protocols WHERE rule_id = $1::uuid`, sched) }
@@ -709,7 +709,7 @@ func TestProtocolRuleRightsIntegration(t *testing.T) {
 	}
 	e.exec(`DELETE FROM user_permissions WHERE user_id = $1::uuid AND permission_id IN (SELECT id FROM permissions WHERE key = 'forms.admin')`, admin)
 	e.warm()
-	e.exec(`UPDATE protocol_schedules SET period = 'prev_day', last_slot = '2026-03-09' WHERE id = $1::uuid`, sched)
+	e.exec(`UPDATE doc_schedules SET period = 'prev_day', last_slot = '2026-03-09' WHERE id = $1::uuid`, sched)
 	err = e.h.runProtocolSchedule(e.ctx, sched, time.Date(2026, 3, 11, 12, 0, 0, 0, time.Local))
 	if err == nil || made() != 1 {
 		t.Errorf("Regel ohne Verwaltungsrecht gelaufen: %v, %d", err, made())

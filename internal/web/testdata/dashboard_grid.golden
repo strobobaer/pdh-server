@@ -125,6 +125,16 @@ html[data-theme="light"] .dw[class*="dw-bg-"] .dw-head,html[data-theme="light"] 
 .dw-edit .dw{outline:2px dashed rgba(var(--accent-rgb),.45);outline-offset:-2px;cursor:grab}
 .dw-edit .dw-tools{display:flex}
 .dw-edit .dw.cfg-open .dw-cfg{display:flex}
+ 
+.dw-devnote{display:none;font-size:10.5px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:0 6px;white-space:nowrap}
+@media not all and (pointer:coarse) and (hover:none){
+  .dw-grid:not(.dw-edit) .dw[data-dev="mobile"]{display:none}
+  .dw-edit .dw[data-dev="mobile"] .dw-devnote{display:inline-block}
+}
+@media (pointer:coarse) and (hover:none){
+  .dw-grid:not(.dw-edit) .dw[data-dev="desktop"]{display:none}
+  .dw-edit .dw[data-dev="desktop"] .dw-devnote{display:inline-block}
+}
 .dw-ghost{opacity:.35}
 .dw-empty{grid-column:1/-1;border:2px dashed var(--border);border-radius:12px;padding:24px;text-align:center;color:var(--muted);font-size:13px}
 .dw-cat{display:none;border:1px solid var(--border);background:var(--bg2);border-radius:12px;padding:12px;margin-bottom:12px}
@@ -229,16 +239,16 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Schnellzugriff</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="quick_actions" data-name="Schnellaktionen" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="">
+      <div class="dw-cat-item" data-type="quick_actions" data-name="Schnellaktionen" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="" data-dev="">
         <i class="ti ti-bolt"></i><div><b>Schnellaktionen</b><small>Große Knöpfe für das, was du oft brauchst: melden, Zeit erfassen, Ersatzteil suchen …</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Schnellaktionen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="scan" data-name="Scannen" data-icon="ti-scan" data-size="1" data-refresh="0" data-config="">
+      </div><div class="dw-cat-item" data-type="scan" data-name="Scannen" data-icon="ti-scan" data-size="1" data-refresh="0" data-config="" data-dev="mobile">
         <i class="ti ti-scan"></i><div><b>Scannen</b><small>QR-Code oder Barcode mit der Handy-Kamera scannen – öffnet Anlage, Ersatzteil oder Kanban-Karte; auch für Handscanner</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Scannen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="quickstart" data-name="Schnellstart" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="qarea">
+      </div><div class="dw-cat-item" data-type="quickstart" data-name="Schnellstart" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="qarea" data-dev="">
         <i class="ti ti-bolt"></i><div><b>Schnellstart</b><small>Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Schnellstart hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="quick_links" data-name="Eigene Links" data-icon="ti-link" data-size="1" data-refresh="0" data-config="links">
+      </div><div class="dw-cat-item" data-type="quick_links" data-name="Eigene Links" data-icon="ti-link" data-size="1" data-refresh="0" data-config="links" data-dev="">
         <i class="ti ti-link"></i><div><b>Eigene Links</b><small>Deine Lesezeichen – Seiten im PDH oder im Netz</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Eigene Links hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>
@@ -246,13 +256,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Kennzahlen</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="stat_my_tasks" data-name="Meine Aufgaben" data-icon="ti-list-check" data-size="1" data-refresh="120" data-config="">
+      <div class="dw-cat-item" data-type="stat_my_tasks" data-name="Meine Aufgaben" data-icon="ti-list-check" data-size="1" data-refresh="120" data-config="" data-dev="">
         <i class="ti ti-list-check"></i><div><b>Meine Aufgaben</b><small>Deine offenen Aufgaben, davon überfällig</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Aufgaben hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="stat_my_hours" data-name="Meine Stunden" data-icon="ti-clock" data-size="1" data-refresh="120" data-config="">
+      </div><div class="dw-cat-item" data-type="stat_my_hours" data-name="Meine Stunden" data-icon="ti-clock" data-size="1" data-refresh="120" data-config="" data-dev="">
         <i class="ti ti-clock"></i><div><b>Meine Stunden</b><small>Erfasste Zeit diese Woche und heute</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Stunden hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="chart_trend" data-name="Verlauf 14 Tage" data-icon="ti-chart-bar" data-size="2" data-refresh="600" data-config="">
+      </div><div class="dw-cat-item" data-type="chart_trend" data-name="Verlauf 14 Tage" data-icon="ti-chart-bar" data-size="2" data-refresh="600" data-config="" data-dev="">
         <i class="ti ti-chart-bar"></i><div><b>Verlauf 14 Tage</b><small>Neue Tickets und Störungen pro Tag der letzten zwei Wochen</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Verlauf 14 Tage hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>
@@ -260,16 +270,16 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Listen</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="vg_table" data-name="Offene Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
+      <div class="dw-cat-item" data-type="vg_table" data-name="Offene Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-dev="" data-single="1">
         <i class="ti ti-table"></i><div><b>Offene Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Offene Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="vg_timeline" data-name="Zeitstrahl" data-icon="ti-timeline" data-size="4" data-refresh="0" data-config="" data-single="1">
+      </div><div class="dw-cat-item" data-type="vg_timeline" data-name="Zeitstrahl" data-icon="ti-timeline" data-size="4" data-refresh="0" data-config="" data-dev="" data-single="1">
         <i class="ti ti-timeline"></i><div><b>Zeitstrahl</b><small>Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Zeitstrahl hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="list_mine" data-name="Mir zugewiesen" data-icon="ti-user-check" data-size="2" data-refresh="60" data-config="">
+      </div><div class="dw-cat-item" data-type="list_mine" data-name="Mir zugewiesen" data-icon="ti-user-check" data-size="2" data-refresh="60" data-config="" data-dev="">
         <i class="ti ti-user-check"></i><div><b>Mir zugewiesen</b><small>Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Mir zugewiesen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="documents" data-name="Dokumente" data-icon="ti-files" data-size="2" data-refresh="0" data-config="docs">
+      </div><div class="dw-cat-item" data-type="documents" data-name="Dokumente" data-icon="ti-files" data-size="2" data-refresh="0" data-config="docs" data-dev="">
         <i class="ti ti-files"></i><div><b>Dokumente</b><small>Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Dokumente hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>
@@ -277,10 +287,10 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Persönlich</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="my_shifts" data-name="Meine Schichten" data-icon="ti-calendar-time" data-size="2" data-refresh="600" data-config="">
+      <div class="dw-cat-item" data-type="my_shifts" data-name="Meine Schichten" data-icon="ti-calendar-time" data-size="2" data-refresh="600" data-config="" data-dev="">
         <i class="ti ti-calendar-time"></i><div><b>Meine Schichten</b><small>Deine Schichten der nächsten 7 Tage</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Schichten hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="note" data-name="Notizzettel" data-icon="ti-note" data-size="1" data-refresh="0" data-config="note">
+      </div><div class="dw-cat-item" data-type="note" data-name="Notizzettel" data-icon="ti-note" data-size="1" data-refresh="0" data-config="note" data-dev="">
         <i class="ti ti-note"></i><div><b>Notizzettel</b><small>Eine persönliche Notiz, nur für dich sichtbar</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Notizzettel hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>
@@ -293,7 +303,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="d1" data-type="stat_tickets" data-size="1" data-refresh="60" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-ticket"></i><span class="dw-title" data-default="Offene Tickets">Offene Tickets</span>
+    <i class="ti ti-ticket"></i><span class="dw-title" data-default="Offene Tickets">Offene Tickets</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -307,6 +317,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-d1">Anzeigen auf</label>
+    <select id="dw-dev-d1" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -345,7 +357,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw dw-bg-mint" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="d2" data-type="quick_actions" data-size="2" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-bolt"></i><span class="dw-title" data-default="Schnellaktionen">Schnellaktionen</span>
+    <i class="ti ti-bolt"></i><span class="dw-title" data-default="Schnellaktionen">Schnellaktionen</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -359,6 +371,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint" selected>Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint on" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="true"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-d2">Anzeigen auf</label>
+    <select id="dw-dev-d2" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -397,7 +411,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="n1" data-type="note" data-size="2" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="note" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-note"></i><span class="dw-title" data-default="Notizzettel">Schicht</span>
+    <i class="ti ti-note"></i><span class="dw-title" data-default="Notizzettel">Schicht</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -411,6 +425,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-n1">Anzeigen auf</label>
+    <select id="dw-dev-n1" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -449,7 +465,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="l1" data-type="quick_links" data-size="1" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="links" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-link"></i><span class="dw-title" data-default="Eigene Links">Eigene Links</span>
+    <i class="ti ti-link"></i><span class="dw-title" data-default="Eigene Links">Eigene Links</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -463,6 +479,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-l1">Anzeigen auf</label>
+    <select id="dw-dev-l1" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links">PDH | /</textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -501,7 +519,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="t1" data-type="vg_table" data-size="4" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-table"></i><span class="dw-title" data-default="Offene Vorgänge">Offene Vorgänge</span>
+    <i class="ti ti-table"></i><span class="dw-title" data-default="Offene Vorgänge">Offene Vorgänge</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -515,6 +533,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-t1">Anzeigen auf</label>
+    <select id="dw-dev-t1" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -553,7 +573,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="w1" data-type="plant_watch" data-size="2" data-refresh="60" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="watch" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-eye"></i><span class="dw-title" data-default="Anlagen-Schnellübersicht">Anlagen-Schnellübersicht</span>
+    <i class="ti ti-eye"></i><span class="dw-title" data-default="Anlagen-Schnellübersicht">Anlagen-Schnellübersicht</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -567,6 +587,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-w1">Anzeigen auf</label>
+    <select id="dw-dev-w1" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -611,7 +633,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:1 / span 3;grid-row:1 / span 2" data-id="" data-type="" data-size="1" data-refresh="0" data-col="1" data-row="1" data-span="3" data-height="2" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti "></i><span class="dw-title" data-default=""></span>
+    <i class="ti "></i><span class="dw-title" data-default=""></span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -625,6 +647,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-">Anzeigen auf</label>
+    <select id="dw-dev-" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -791,6 +815,16 @@ html[data-theme="light"] .dw[class*="dw-bg-"] .dw-head,html[data-theme="light"] 
 .dw-edit .dw{outline:2px dashed rgba(var(--accent-rgb),.45);outline-offset:-2px;cursor:grab}
 .dw-edit .dw-tools{display:flex}
 .dw-edit .dw.cfg-open .dw-cfg{display:flex}
+ 
+.dw-devnote{display:none;font-size:10.5px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:0 6px;white-space:nowrap}
+@media not all and (pointer:coarse) and (hover:none){
+  .dw-grid:not(.dw-edit) .dw[data-dev="mobile"]{display:none}
+  .dw-edit .dw[data-dev="mobile"] .dw-devnote{display:inline-block}
+}
+@media (pointer:coarse) and (hover:none){
+  .dw-grid:not(.dw-edit) .dw[data-dev="desktop"]{display:none}
+  .dw-edit .dw[data-dev="desktop"] .dw-devnote{display:inline-block}
+}
 .dw-ghost{opacity:.35}
 .dw-empty{grid-column:1/-1;border:2px dashed var(--border);border-radius:12px;padding:24px;text-align:center;color:var(--muted);font-size:13px}
 .dw-cat{display:none;border:1px solid var(--border);background:var(--bg2);border-radius:12px;padding:12px;margin-bottom:12px}
@@ -893,16 +927,16 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Schnellzugriff</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="quick_actions" data-name="Schnellaktionen" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="">
+      <div class="dw-cat-item" data-type="quick_actions" data-name="Schnellaktionen" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="" data-dev="">
         <i class="ti ti-bolt"></i><div><b>Schnellaktionen</b><small>Große Knöpfe für das, was du oft brauchst: melden, Zeit erfassen, Ersatzteil suchen …</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Schnellaktionen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="scan" data-name="Scannen" data-icon="ti-scan" data-size="1" data-refresh="0" data-config="">
+      </div><div class="dw-cat-item" data-type="scan" data-name="Scannen" data-icon="ti-scan" data-size="1" data-refresh="0" data-config="" data-dev="mobile">
         <i class="ti ti-scan"></i><div><b>Scannen</b><small>QR-Code oder Barcode mit der Handy-Kamera scannen – öffnet Anlage, Ersatzteil oder Kanban-Karte; auch für Handscanner</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Scannen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="quickstart" data-name="Schnellstart" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="qarea">
+      </div><div class="dw-cat-item" data-type="quickstart" data-name="Schnellstart" data-icon="ti-bolt" data-size="2" data-refresh="0" data-config="qarea" data-dev="">
         <i class="ti ti-bolt"></i><div><b>Schnellstart</b><small>Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Schnellstart hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="quick_links" data-name="Eigene Links" data-icon="ti-link" data-size="1" data-refresh="0" data-config="links">
+      </div><div class="dw-cat-item" data-type="quick_links" data-name="Eigene Links" data-icon="ti-link" data-size="1" data-refresh="0" data-config="links" data-dev="">
         <i class="ti ti-link"></i><div><b>Eigene Links</b><small>Deine Lesezeichen – Seiten im PDH oder im Netz</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Eigene Links hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>
@@ -910,13 +944,13 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Kennzahlen</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="stat_my_tasks" data-name="Meine Aufgaben" data-icon="ti-list-check" data-size="1" data-refresh="120" data-config="">
+      <div class="dw-cat-item" data-type="stat_my_tasks" data-name="Meine Aufgaben" data-icon="ti-list-check" data-size="1" data-refresh="120" data-config="" data-dev="">
         <i class="ti ti-list-check"></i><div><b>Meine Aufgaben</b><small>Deine offenen Aufgaben, davon überfällig</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Aufgaben hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="stat_my_hours" data-name="Meine Stunden" data-icon="ti-clock" data-size="1" data-refresh="120" data-config="">
+      </div><div class="dw-cat-item" data-type="stat_my_hours" data-name="Meine Stunden" data-icon="ti-clock" data-size="1" data-refresh="120" data-config="" data-dev="">
         <i class="ti ti-clock"></i><div><b>Meine Stunden</b><small>Erfasste Zeit diese Woche und heute</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Stunden hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="chart_trend" data-name="Verlauf 14 Tage" data-icon="ti-chart-bar" data-size="2" data-refresh="600" data-config="">
+      </div><div class="dw-cat-item" data-type="chart_trend" data-name="Verlauf 14 Tage" data-icon="ti-chart-bar" data-size="2" data-refresh="600" data-config="" data-dev="">
         <i class="ti ti-chart-bar"></i><div><b>Verlauf 14 Tage</b><small>Neue Tickets und Störungen pro Tag der letzten zwei Wochen</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Verlauf 14 Tage hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>
@@ -924,16 +958,16 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Listen</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="vg_table" data-name="Offene Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-single="1">
+      <div class="dw-cat-item" data-type="vg_table" data-name="Offene Vorgänge" data-icon="ti-table" data-size="4" data-refresh="0" data-config="" data-dev="" data-single="1">
         <i class="ti ti-table"></i><div><b>Offene Vorgänge</b><small>Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Offene Vorgänge hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="vg_timeline" data-name="Zeitstrahl" data-icon="ti-timeline" data-size="4" data-refresh="0" data-config="" data-single="1">
+      </div><div class="dw-cat-item" data-type="vg_timeline" data-name="Zeitstrahl" data-icon="ti-timeline" data-size="4" data-refresh="0" data-config="" data-dev="" data-single="1">
         <i class="ti ti-timeline"></i><div><b>Zeitstrahl</b><small>Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Zeitstrahl hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="list_mine" data-name="Mir zugewiesen" data-icon="ti-user-check" data-size="2" data-refresh="60" data-config="">
+      </div><div class="dw-cat-item" data-type="list_mine" data-name="Mir zugewiesen" data-icon="ti-user-check" data-size="2" data-refresh="60" data-config="" data-dev="">
         <i class="ti ti-user-check"></i><div><b>Mir zugewiesen</b><small>Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Mir zugewiesen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="documents" data-name="Dokumente" data-icon="ti-files" data-size="2" data-refresh="0" data-config="docs">
+      </div><div class="dw-cat-item" data-type="documents" data-name="Dokumente" data-icon="ti-files" data-size="2" data-refresh="0" data-config="docs" data-dev="">
         <i class="ti ti-files"></i><div><b>Dokumente</b><small>Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Dokumente hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>
@@ -941,10 +975,10 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     
     <h4>Persönlich</h4>
     <div class="dw-cat-list" data-dw-catalog>
-      <div class="dw-cat-item" data-type="my_shifts" data-name="Meine Schichten" data-icon="ti-calendar-time" data-size="2" data-refresh="600" data-config="">
+      <div class="dw-cat-item" data-type="my_shifts" data-name="Meine Schichten" data-icon="ti-calendar-time" data-size="2" data-refresh="600" data-config="" data-dev="">
         <i class="ti ti-calendar-time"></i><div><b>Meine Schichten</b><small>Deine Schichten der nächsten 7 Tage</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Meine Schichten hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
-      </div><div class="dw-cat-item" data-type="note" data-name="Notizzettel" data-icon="ti-note" data-size="1" data-refresh="0" data-config="note">
+      </div><div class="dw-cat-item" data-type="note" data-name="Notizzettel" data-icon="ti-note" data-size="1" data-refresh="0" data-config="note" data-dev="">
         <i class="ti ti-note"></i><div><b>Notizzettel</b><small>Eine persönliche Notiz, nur für dich sichtbar</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Notizzettel hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>
@@ -957,7 +991,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="d1" data-type="stat_tickets" data-size="1" data-refresh="60" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-ticket"></i><span class="dw-title" data-default="Offene Tickets">Offene Tickets</span>
+    <i class="ti ti-ticket"></i><span class="dw-title" data-default="Offene Tickets">Offene Tickets</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -971,6 +1005,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-d1">Anzeigen auf</label>
+    <select id="dw-dev-d1" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -1009,7 +1045,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw dw-bg-mint" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="d2" data-type="quick_actions" data-size="2" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-bolt"></i><span class="dw-title" data-default="Schnellaktionen">Schnellaktionen</span>
+    <i class="ti ti-bolt"></i><span class="dw-title" data-default="Schnellaktionen">Schnellaktionen</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -1023,6 +1059,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint" selected>Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint on" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="true"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-d2">Anzeigen auf</label>
+    <select id="dw-dev-d2" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -1061,7 +1099,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="n1" data-type="note" data-size="2" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="note" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-note"></i><span class="dw-title" data-default="Notizzettel">Schicht</span>
+    <i class="ti ti-note"></i><span class="dw-title" data-default="Notizzettel">Schicht</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -1075,6 +1113,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-n1">Anzeigen auf</label>
+    <select id="dw-dev-n1" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -1113,7 +1153,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="l1" data-type="quick_links" data-size="1" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="links" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-link"></i><span class="dw-title" data-default="Eigene Links">Eigene Links</span>
+    <i class="ti ti-link"></i><span class="dw-title" data-default="Eigene Links">Eigene Links</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -1127,6 +1167,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-l1">Anzeigen auf</label>
+    <select id="dw-dev-l1" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links">PDH | /</textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -1165,7 +1207,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="t1" data-type="vg_table" data-size="4" data-refresh="0" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-table"></i><span class="dw-title" data-default="Offene Vorgänge">Offene Vorgänge</span>
+    <i class="ti ti-table"></i><span class="dw-title" data-default="Offene Vorgänge">Offene Vorgänge</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -1179,6 +1221,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-t1">Anzeigen auf</label>
+    <select id="dw-dev-t1" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -1217,7 +1261,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:0 / span 0;grid-row:0 / span 0" data-id="w1" data-type="plant_watch" data-size="2" data-refresh="60" data-col="0" data-row="0" data-span="0" data-height="0" data-cfgkind="watch" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti ti-eye"></i><span class="dw-title" data-default="Anlagen-Schnellübersicht">Anlagen-Schnellübersicht</span>
+    <i class="ti ti-eye"></i><span class="dw-title" data-default="Anlagen-Schnellübersicht">Anlagen-Schnellübersicht</span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -1231,6 +1275,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-w1">Anzeigen auf</label>
+    <select id="dw-dev-w1" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
@@ -1275,7 +1321,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <div class="dw" style="grid-column:1 / span 3;grid-row:1 / span 2" data-id="" data-type="" data-size="1" data-refresh="0" data-col="1" data-row="1" data-span="3" data-height="2" data-cfgkind="" data-saved="1">
   <button type="button" class="dw-grip" data-dw-grip title="Ziehen zum Verschieben (Pfeiltasten verschieben, Strg&#43;Pfeile ändern die Größe)" aria-label="Widget verschieben"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
-    <i class="ti "></i><span class="dw-title" data-default=""></span>
+    <i class="ti "></i><span class="dw-title" data-default=""></span><span class="dw-devnote">hier ausgeblendet</span>
     <span class="dw-tools">
       <button type="button" data-dw-act="size" title="Breite ändern" aria-label="Breite ändern"><i class="ti ti-arrows-horizontal"></i></button>
       <button type="button" data-dw-act="cfg" title="Einstellungen" aria-label="Einstellungen"><i class="ti ti-settings"></i></button>
@@ -1289,6 +1335,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <select class="form-input" data-cfg="bg" aria-label="Hintergrund"><option value="">Standard</option><option value="blue">Hellblau</option><option value="mint">Mint</option><option value="green">Hellgrün</option><option value="yellow">Hellgelb</option><option value="peach">Pfirsich</option><option value="rose">Rosé</option><option value="lilac">Flieder</option><option value="gray">Hellgrau</option></select>
       <span class="dw-bgsw"><button type="button" class="dw-bg-blue" data-bg="blue" title="Hellblau" aria-label="Hellblau" aria-pressed="false"></button><button type="button" class="dw-bg-mint" data-bg="mint" title="Mint" aria-label="Mint" aria-pressed="false"></button><button type="button" class="dw-bg-green" data-bg="green" title="Hellgrün" aria-label="Hellgrün" aria-pressed="false"></button><button type="button" class="dw-bg-yellow" data-bg="yellow" title="Hellgelb" aria-label="Hellgelb" aria-pressed="false"></button><button type="button" class="dw-bg-peach" data-bg="peach" title="Pfirsich" aria-label="Pfirsich" aria-pressed="false"></button><button type="button" class="dw-bg-rose" data-bg="rose" title="Rosé" aria-label="Rosé" aria-pressed="false"></button><button type="button" class="dw-bg-lilac" data-bg="lilac" title="Flieder" aria-label="Flieder" aria-pressed="false"></button><button type="button" class="dw-bg-gray" data-bg="gray" title="Hellgrau" aria-label="Hellgrau" aria-pressed="false"></button></span>
     </div>
+    <label for="dw-dev-">Anzeigen auf</label>
+    <select id="dw-dev-" class="form-input" data-cfg="dev"><option value="" selected>Allen Geräten</option><option value="mobile">Nur Smartphone und Tablet</option><option value="desktop">Nur PC</option></select>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       

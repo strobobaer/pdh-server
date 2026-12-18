@@ -535,6 +535,7 @@ type Handler struct {
 	sshCFHook     func(ctx context.Context) (*cfAccess, error)         // nur Tests: statt cfAccess
 	sshProbeHook  func(ctx context.Context) (*sshdState, error)        // nur Tests: statt Update-Agent
 	sshReachHook  func(ctx context.Context, host string) sshReach      // nur Tests: statt DNS und HTTP
+	sshKeyHook    func(ctx context.Context, method, path string, body any) (int, []byte, error) // nur Tests: statt Update-Agent (Schlüssel)
 	sshIDsHook    func(ctx context.Context) []string                   // nur Tests: Empfänger
 	sshNotifyHook func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
 	// Karte „Dieser Server“ (network_server.go)
@@ -924,6 +925,13 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/documents/settings", h.DocumentSettings)
 	r.Get("/documents/{id}", h.DocumentDetail)
 	r.Post("/documents/{id}/delete", h.DocumentDelete)
+	r.Post("/documents/{id}/derive", h.DocumentDerive)
+	r.Post("/documents/{id}/publish", h.DocumentPublish)
+	r.Post("/documents/{id}/default", h.DocumentDefault)
+	r.Post("/documents/{id}/base-check", h.DocumentBaseCheck)
+	r.Post("/documents/{id}/exceptions", h.DocumentExceptionRequest)
+	r.Post("/documents/{id}/exceptions/{eid}/decide", h.DocumentExceptionDecide)
+	r.Post("/documents/{id}/exceptions/{eid}/revoke", h.DocumentExceptionRevoke)
 	r.Post("/documents/{id}/revisions", h.DocumentNewRevision)
 	r.Get("/documents/{id}/revisions/{rev}/preview.pdf", h.DocumentPreview)
 	r.Get("/documents/{id}/revisions/{rev}/edit", h.DocumentEdit)
@@ -1323,6 +1331,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/ssh/check", h.SSHCheckWeb)
 	r.Post("/admin/server-config/ssh/enable", h.SSHEnableWeb)
 	r.Post("/admin/server-config/ssh/disable", h.SSHDisableWeb)
+	r.Post("/admin/server-config/ssh/key/generate", h.SSHKeyGenerateWeb)
+	r.Post("/admin/server-config/ssh/key/adopt", h.SSHKeyAdoptWeb)
+	r.Post("/admin/server-config/ssh/key/remove", h.SSHKeyRemoveWeb)
 	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)
@@ -5329,7 +5340,7 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := r.Cookie("pdh_return_token"); err != nil {
-		http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: systemCookie.Value, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+		setReturnCookie(w, r, systemCookie.Value, 86400)
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute
@@ -5390,7 +5401,7 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	// verschachtelte Override-Anmeldungen nicht den eigentlichen
 	// Systemnutzer "verlieren".
 	if _, err := r.Cookie("pdh_return_token"); err != nil {
-		http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: systemCookie.Value, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+		setReturnCookie(w, r, systemCookie.Value, 86400)
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute

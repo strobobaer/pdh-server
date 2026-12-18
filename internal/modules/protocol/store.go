@@ -59,6 +59,7 @@ type Protocol struct {
 	Origin, RuleID                          string
 	DocumentID                              string // Dokument, aus dessen freigegebener Revision die Vorlage stammt (leer = mitgelieferte Vorlage)
 	DocumentRevision                        int
+	DocumentBaseRevision                    int // Revision der Firmenvorlage, auf der eine abgeleitete Fassung beruhte (0 = keine)
 	CreatedBy, CreatedByName                string
 	CreatedAt, GeneratedAt                  time.Time
 	ReleasedAt                              *time.Time
@@ -156,11 +157,11 @@ func (s Store) Create(ctx context.Context, tx pgx.Tx, p *Protocol, year int) err
 		return err
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO protocols (kind, number, version, title, period_from, period_to, task_id,
-			infrastructure_id, subject_type, subject_id, template, data, partial, dept_groups, own_work, origin, rule_id, created_by, document_id, document_revision)
-		VALUES ($1, $2, $3, $4, $5::date, $6::date, $7::uuid, $8::uuid, $9, $10::uuid, $11::jsonb, $12::jsonb, $13, $14::jsonb, $15::uuid[], $16, $17::uuid, $18::uuid, $19::uuid, $20)
+			infrastructure_id, subject_type, subject_id, template, data, partial, dept_groups, own_work, origin, rule_id, created_by, document_id, document_revision, document_base_revision)
+		VALUES ($1, $2, $3, $4, $5::date, $6::date, $7::uuid, $8::uuid, $9, $10::uuid, $11::jsonb, $12::jsonb, $13, $14::jsonb, $15::uuid[], $16, $17::uuid, $18::uuid, $19::uuid, $20, $21)
 		RETURNING id::text, created_at, generated_at`,
 		string(p.Kind), p.Number, p.Version, p.Title, dateArg(p.PeriodFrom), dateArg(p.PeriodTo), nul(p.TaskID),
-		nul(p.InfraID), p.SubjectType, nul(p.SubjectID), tpl, data, p.Partial, groups, strs(p.OwnWork), p.Origin, nul(p.RuleID), nul(p.CreatedBy), nul(p.DocumentID), nullInt(p.DocumentRevision)).
+		nul(p.InfraID), p.SubjectType, nul(p.SubjectID), tpl, data, p.Partial, groups, strs(p.OwnWork), p.Origin, nul(p.RuleID), nul(p.CreatedBy), nul(p.DocumentID), nullInt(p.DocumentRevision), nullInt(p.DocumentBaseRevision)).
 		Scan(&p.ID, &p.CreatedAt, &p.GeneratedAt)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" && strings.HasPrefix(pg.ConstraintName, "protocols_one") {
@@ -229,9 +230,9 @@ func (s Store) UpdateDraft(ctx context.Context, tx pgx.Tx, p *Protocol, generate
 	}
 	tag, err := tx.Exec(ctx, `UPDATE protocols SET title = $2, period_from = $3::date, period_to = $4::date,
 			infrastructure_id = $5::uuid, template = $6::jsonb, data = $7::jsonb, partial = $8, dept_groups = $9::jsonb,
-			own_work = $10::uuid[], document_id = $12::uuid, document_revision = $13, generated_at = clock_timestamp(), updated_at = now()
+			own_work = $10::uuid[], document_id = $12::uuid, document_revision = $13, document_base_revision = $14, generated_at = clock_timestamp(), updated_at = now()
 		WHERE id = $1::uuid AND state = 'draft' AND generated_at = $11`, p.ID, p.Title, dateArg(p.PeriodFrom), dateArg(p.PeriodTo),
-		nul(p.InfraID), tpl, data, p.Partial, groups, strs(p.OwnWork), generatedAt, nul(p.DocumentID), nullInt(p.DocumentRevision))
+		nul(p.InfraID), tpl, data, p.Partial, groups, strs(p.OwnWork), generatedAt, nul(p.DocumentID), nullInt(p.DocumentRevision), nullInt(p.DocumentBaseRevision))
 	if err != nil {
 		return err
 	}
@@ -252,7 +253,7 @@ const columns = `p.id::text, p.kind, p.number, p.version, p.state, p.title, p.pe
 	ARRAY(SELECT pp.user_id::text FROM protocol_persons pp WHERE pp.protocol_id = p.id ORDER BY 1),
 	COALESCE((SELECT jsonb_agg(jsonb_build_object('ID', pe.entry_id, 'UserID', pe.user_id, 'InfraID', pe.infrastructure_id,
 		'RefType', pe.ref_type, 'RefID', pe.ref_id)) FROM protocol_entries pe WHERE pe.protocol_id = p.id), '[]'),
-	COALESCE(p.document_id::text, ''), COALESCE(p.document_revision, 0)`
+	COALESCE(p.document_id::text, ''), COALESCE(p.document_revision, 0), COALESCE(p.document_base_revision, 0)`
 
 func scan(row pgx.Row, extra ...any) (*Protocol, error) {
 	p := &Protocol{}
@@ -261,7 +262,7 @@ func scan(row pgx.Row, extra ...any) (*Protocol, error) {
 	dest := []any{&p.ID, &kind, &p.Number, &p.Version, &p.State, &p.Title, &p.PeriodFrom, &p.PeriodTo,
 		&p.TaskID, &p.InfraID, &p.SubjectType, &p.SubjectID, &p.Partial, &groups, &p.OwnWork, &p.Origin, &p.RuleID, &p.CreatedBy,
 		&p.CreatedByName, &p.CreatedAt, &p.GeneratedAt, &p.ReleasedAt, &p.ReleasedBy, &p.ReleasedName, &p.PDFName, &p.SelfReleased,
-		&p.TaskAttachmentID, &p.InfraAttachmentID, &p.NewerVersion, &p.SendState, &p.Persons, &entries, &p.DocumentID, &p.DocumentRevision}
+		&p.TaskAttachmentID, &p.InfraAttachmentID, &p.NewerVersion, &p.SendState, &p.Persons, &entries, &p.DocumentID, &p.DocumentRevision, &p.DocumentBaseRevision}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
