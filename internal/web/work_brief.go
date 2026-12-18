@@ -158,13 +158,14 @@ func (h *Handler) workActionsLimitErr(ctx context.Context, lang string, k workKi
 		var when time.Time
 		var origin string
 		var system bool
-		if rows.Scan(&a.Text, &a.Who, &when, &origin, &system) == nil {
-			if origin == feedOriginSync {
-				a.Who = syncWho(lang, a.Who, system)
-			}
-			a.When, a.At = timeAgo(when), when
-			out = append(out, a)
+		if err := rows.Scan(&a.Text, &a.Who, &when, &origin, &system); err != nil {
+			return nil, err
 		}
+		if origin == feedOriginSync {
+			a.Who = syncWho(lang, a.Who, system)
+		}
+		a.When, a.At = timeAgo(when), when
+		out = append(out, a)
 	}
 	return out, rows.Err()
 }

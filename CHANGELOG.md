@@ -16,6 +16,7 @@ im Kapitel „Versionen & Updates“ an.
 - Ausgabe-/Übergabeschein (Betriebsmittel und Messmittel), Arbeitsschein und Prüfprotokoll sind jetzt Dokumentarten unter Formulare: mit Vorlage, Revisionen, Freigabe und Verwendungsvermerk. Wer „Formulare drucken“ hat, kann sie als PDF drucken; dort, wo man sie braucht, steht ein Link (Auswertung der Betriebsmittelausgabe, Verlauf des Messmittels, Vorgang im Menüband und in der Kurzansicht, Nachweise einer Prüfpflicht).
 - Unter Formulare › Einstellungen lässt sich je Dokumentart auf die mitgelieferte Vorlage zurückschalten (Rückfall); sie gilt sofort.
 - Die Scheine und Prüfprotokolle respektieren das Recht „Formulare drucken“ je Abteilung, nennen nur Anlagen, die du sehen darfst, und lassen stornierte Positionen weg; die Taste „Arbeitsschein“ ist ohne das Recht ausgegraut.
+- Auf dem Ausgabe- und Rückgabebeleg stehen Kostenstelle und Anlage je Position; gleiche Teile mit gleichem Ziel werden zusammengefasst, verschiedene Ziele bleiben getrennte Zeilen. Beim Messmittelschein erscheint auch eine interne Kalibrierstelle als Empfänger.
 
 ## [0.82.266] – 2026-12-18
 

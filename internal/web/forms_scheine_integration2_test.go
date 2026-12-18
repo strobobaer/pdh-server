@@ -100,3 +100,41 @@ func TestFormInfraPathHidesForeign(t *testing.T) {
 		t.Errorf("fremde Anlage nennt ihren Namen oder fehlt: %q", p)
 	}
 }
+// Anlage im Bau (Bau-Sperre) und fremde Abteilung nennen auf dem Schein keinen Namen; der Hinweis unterscheidet beide Fälle.
+func TestFormInfraPathConstructionLock(t *testing.T) {
+	e := newGaugeEnv(t)
+	creator := e.user("fic-c", e.role, false)
+	locked := e.id(`INSERT INTO infrastructure (name, type, department_id) VALUES ($1, 'plant', $2::uuid) RETURNING id::text`, "FormBau "+e.sfx, e.dA)
+	proj := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "FormBauProjekt "+e.sfx, creator)
+	e.exec(`UPDATE infrastructure SET construction_project_id = $2::uuid, construction_since = now(), construction_by = $3::uuid WHERE id = $1::uuid`, locked, proj, creator)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(e.ctx, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL, construction_by = NULL WHERE id = $1::uuid`, locked)
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM projects WHERE id = $1::uuid`, proj)
+	})
+	e.h.forgetConstruction()
+	u := e.person("fic-u", "infrastructure.view@"+e.dA)
+	req := e.req("GET", "/x", u, nil)
+	if p := e.h.formInfraPath(req, locked); strings.Contains(p, "FormBau") || p != tr("de", "Keine Sicht auf die Anlage") {
+		t.Errorf("Anlage im Bau: %q", p)
+	}
+	foreign := e.id(`INSERT INTO infrastructure (name, type, department_id) VALUES ($1, 'plant', $2::uuid) RETURNING id::text`, "FormFremd2 "+e.sfx, e.dB)
+	if p := e.h.formInfraPath(req, foreign); p != tr("de", "Anlage einer anderen Abteilung") {
+		t.Errorf("fremde Abteilung: %q", p)
+	}
+	none := e.person("fic-n")
+	if p := e.h.formInfraPath(e.req("GET", "/x", none, nil), foreign); p != tr("de", "Keine Sicht auf die Anlage") {
+		t.Errorf("ohne jedes Ansichtsrecht: %q", p)
+	}
+}
+
+// Messmittelschein: Versand an eine interne Kalibrierstelle (Abteilung statt Partner) ist druckbar.
+func TestFormGaugeSendToDepartment(t *testing.T) {
+	e := newGaugeEnv(t)
+	g := e.gauge("FormMMLab", e.dA, "")
+	u := e.user("fgl-p", e.role, false)
+	mv := e.id(`INSERT INTO gauge_moves (gauge_id, action, created_by, calib_department_id) VALUES ($1::uuid, 'send', $2::uuid, $3::uuid) RETURNING id::text`, g, u, e.dB)
+	ok := e.person("fgl-ok", "gauges.view@"+e.dA, "forms.print@"+e.dA)
+	if c := e.serve("/forms/ausgabeschein/messmittel/{id}", e.h.FormGaugeIssueWeb, e.req("GET", "/forms/ausgabeschein/messmittel/"+mv, ok, nil)).Code; c != http.StatusOK {
+		t.Errorf("Versandschein an interne Kalibrierstelle: HTTP %d", c)
+	}
+}

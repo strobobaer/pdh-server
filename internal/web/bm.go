@@ -549,13 +549,13 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 	var infra map[string]string // erst laden, wenn eine Zeile eine Anlage nennt
 	var total float64
 	type bmFixable struct {
-		row              int
+		row            int
 		id, part, node string
 	}
 	var fixable []bmFixable
 	type bmFormRef struct {
-		row      int
-		id, node string
+		row           int
+		id, node, grp string // grp: eine Buchung (Zeitpunkt, Art, Person) – sie kann mehrere Ausgabestellen umfassen
 	}
 	var formIDs []bmFormRef
 	for rows.Next() {
@@ -593,7 +593,7 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 			Before: before, Why: why})
 		if !void { // das Recht wird nach dem Lesen geprüft (die Abfrage belegt noch eine Verbindung)
 			fixable = append(fixable, bmFixable{len(d.Report) - 1, id, partID, moveNode})
-				formIDs = append(formIDs, bmFormRef{len(d.Report) - 1, id, node})
+			formIDs = append(formIDs, bmFormRef{len(d.Report) - 1, id, node, at.Format(time.RFC3339Nano) + "|" + kind + "|" + person})
 		}
 	}
 	rows.Close()
@@ -611,6 +611,7 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 	}
 	if h.hasPerm(r, permFormsPrint) {
 		okNode := map[string]bool{}
+		groupOK := map[string]bool{} // der Beleg gilt für die ganze Buchung: Link nur mit Recht an allen ihren Ausgabestellen
 		for _, f := range formIDs {
 			ok, seen := okNode[f.node]
 			if !seen {
@@ -619,7 +620,14 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 				ok = (a || b) && h.hasPermRec(r, permFormsPrint, "storage", f.node)
 				okNode[f.node] = ok
 			}
-			if ok {
+			if g, has := groupOK[f.grp]; !has {
+				groupOK[f.grp] = ok
+			} else {
+				groupOK[f.grp] = g && ok
+			}
+		}
+		for _, f := range formIDs {
+			if groupOK[f.grp] {
 				d.Report[f.row].FormURL = "/forms/ausgabeschein/bm/" + f.id
 			}
 		}

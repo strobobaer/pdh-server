@@ -83,8 +83,8 @@ type GaugeDetailData struct {
 	InfraPath    string
 	Calibrations []gaugeCalibRow
 	Moves        []gaugeMoveRow
-	CanForm      bool // „Formulare drucken“: Link „Schein“ in der Verlaufsliste
-	Events      []gaugeEvent
+	CanForm      bool // „Formulare drucken“: Link „Beleg“ in der Verlaufsliste
+	Events       []gaugeEvent
 	Files        []gaugeCalibRow // Kalibrierungen mit Schein (Reiter Dokumente)
 	TaskTitle    string
 	TicketID     string // Ticket zur jüngsten Kalibrierung „außerhalb der Toleranz“

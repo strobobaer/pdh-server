@@ -50,7 +50,8 @@ type workRecActs struct {
 	// OpenAgain: „Wieder öffnen“ an erledigten, nicht archivierten Störungen und Aufgaben
 	// (Arg = Adresse, record_open_again.go); sonst leer (die Taste fehlt).
 	OpenAgain workAct
-	// PrintForm: Arbeitsschein als PDF (forms_scheine.go) – nur gesetzt, wenn die Person „Formulare drucken“ hat.
+	// PrintForm: Arbeitsschein als PDF (forms_scheine.go) – die Taste ist im neuen Rahmen immer da, ohne
+	// „Formulare drucken“ am Vorgang ist sie grau (OK false, Why = Grund). Bei Rüstzeiten leer.
 	PrintForm           workAct
 	DoneLabel, DoneIcon string
 }

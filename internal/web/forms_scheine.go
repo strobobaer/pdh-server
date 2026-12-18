@@ -96,9 +96,15 @@ func (h *Handler) formScope(r *http.Request, refType, refID string) document.Sco
 }
 
 // formServe erzeugt das PDF und schickt es; schreibt den Verwendungsvermerk.
-func (h *Handler) formServe(w http.ResponseWriter, r *http.Request, k document.Kind, data protocol.Data, refType, refID, name string) {
+// scope (optional: Typ, Kennung) nennt den Datensatz, dessen Abteilung die Dokumentauswahl bestimmt, wenn der
+// Bezug des Verwendungsvermerks selbst keine Abteilung hat (Ausgabebeleg: die Ausgabestelle).
+func (h *Handler) formServe(w http.ResponseWriter, r *http.Request, k document.Kind, data protocol.Data, refType, refID, name string, scope ...string) {
 	ctx := r.Context()
-	tpl, docID, revNum := h.formTemplate(ctx, k, h.formScope(r, refType, refID))
+	scT, scID := refType, refID
+	if len(scope) == 2 {
+		scT, scID = scope[0], scope[1]
+	}
+	tpl, docID, revNum := h.formTemplate(ctx, k, h.formScope(r, scT, scID))
 	st := protocol.Stamp{ReleasedBy: "Programmvorlage", ReleasedAt: time.Now()}
 	if docID != "" {
 		ds, err := h.docStampFor(ctx, docID, revNum)
@@ -178,10 +184,6 @@ func (h *Handler) FormBMIssueWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
 		return
 	}
-	type bmPos struct {
-		part, node, name, number, unit, place string
-		qty                                   float64
-	}
 	var (
 		kind, person, issuer string
 		at                   time.Time
@@ -217,7 +219,7 @@ func (h *Handler) FormBMIssueWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		kind, person, issuer, at = k, pn, cn, when
 		ccs, infras = addOnce(ccs, ccText), addOnce(infras, ifr)
-		pos = append(pos, bmPos{part, node, name, number, unit, place, qty})
+		pos = append(pos, bmPos{part, node, name, number, unit, place, ccText, ifr, qty})
 	}
 	err = rows.Err()
 	rows.Close()
@@ -241,21 +243,17 @@ func (h *Handler) FormBMIssueWeb(w http.ResponseWriter, r *http.Request) {
 		places = append(places, nodePlace[node])
 	}
 	table := protocol.Table{Empty: "Keine Positionen."}
-	merged := map[string]int{} // gleiches Teil an gleicher Stelle: eine Zeile mit der Summe
-	var sums []float64
-	var firsts []bmPos
-	for _, p := range pos {
-		key := p.part + "|" + p.node
-		if i, ok := merged[key]; ok {
-			sums[i] += p.qty
-			continue
-		}
-		merged[key] = len(firsts)
-		firsts = append(firsts, p)
-		sums = append(sums, p.qty)
-	}
+	firsts, sums := bmMergePositions(pos)
 	for i, p := range firsts {
-		table.Rows = append(table.Rows, protocol.Row{Cells: map[string]string{"nr": fmt.Sprint(i + 1), "name": p.name, "number": p.number, "qty": qtyText(sums[i], p.unit)}})
+		var target []string
+		if p.cc != "" {
+			target = append(target, p.cc)
+		}
+		if p.infra != "" {
+			target = append(target, h.formInfraPath(r, p.infra))
+		}
+		table.Rows = append(table.Rows, protocol.Row{Cells: map[string]string{"nr": fmt.Sprint(i + 1), "name": p.name, "number": p.number, "qty": qtyText(sums[i], p.unit),
+			"note": strings.Join(target, " · ")}})
 	}
 	title, subject := "Ausgabeschein", "Ausgabe an "+person
 	if kind == "return" {
@@ -273,7 +271,32 @@ func (h *Handler) FormBMIssueWeb(w http.ResponseWriter, r *http.Request) {
 		d.Fields["infra"] = strings.Join(infraTexts, "; ")
 	}
 	h.protoLetterhead(ctx, &d, getUser(r).ID, d.Fields["date"])
-	h.formServe(w, r, document.KindFormIssue, d, "bm_issue", id, safeFileName(title+" "+person+" "+formDate(at)))
+	h.formServe(w, r, document.KindFormIssue, d, "bm_issue", id, safeFileName(title+" "+person+" "+formDate(at)), "storage", nodeOrder[0])
+}
+
+// bmPos: eine Position eines Ausgabe- oder Rückgabebelegs.
+type bmPos struct {
+	part, node, name, number, unit, place, cc, infra string
+	qty                                              float64
+}
+
+// bmMergePositions: gleiches Teil, gleiche Ausgabestelle, gleiche Kostenstelle und gleiche Anlage ergeben eine
+// Zeile mit der Summe; ein anderes Verwendungsziel bleibt eine eigene Zeile (Reihenfolge der ersten Fundstelle).
+func bmMergePositions(pos []bmPos) ([]bmPos, []float64) {
+	merged := map[string]int{}
+	var sums []float64
+	var firsts []bmPos
+	for _, p := range pos {
+		key := p.part + "|" + p.node + "|" + p.cc + "|" + p.infra
+		if i, ok := merged[key]; ok {
+			sums[i] += p.qty
+			continue
+		}
+		merged[key] = len(firsts)
+		firsts = append(firsts, p)
+		sums = append(sums, p.qty)
+	}
+	return firsts, sums
 }
 
 // formInfraPath: Anlagenpfad nur mit Ansichtsrecht an der Anlage (Abteilung) und aus dem Baum mit Bau-Sperre;
@@ -282,13 +305,19 @@ func (h *Handler) formInfraPath(r *http.Request, id string) string {
 	if id == "" {
 		return ""
 	}
-	if h.hasPermRec(r, "infrastructure.view", "infrastructure", id) {
-		if p := infraPathByID(h.infraTreeFor(r))[id]; p != "" {
-			return p
+	lang := h.requestLang(r)
+	if !h.hasPermRec(r, "infrastructure.view", "infrastructure", id) {
+		if h.hasPerm(r, "infrastructure.view") && !h.constructionSight(r).Locked(id) {
+			return tr(lang, "Anlage einer anderen Abteilung") // Recht nur in anderen Abteilungen
 		}
+		return tr(lang, "Keine Sicht auf die Anlage")
 	}
-	return tr(h.requestLang(r), "Anlage einer anderen Abteilung")
+	if p := infraPathByID(h.infraTreeFor(r))[id]; p != "" {
+		return p
+	}
+	return tr(lang, "Keine Sicht auf die Anlage") // gesperrt (Anlage im Bau)
 }
+
 // ── Ausgabe-/Übergabeschein: Messmittel ──────────────────────
 
 var gaugeActionTitles = map[string][2]string{
@@ -318,11 +347,12 @@ func (h *Handler) FormGaugeIssueWeb(w http.ResponseWriter, r *http.Request) {
 		SELECT g.id::text, m.action, m.note, m.created_at, g.number, g.name, g.serial_no, COALESCE(g.infrastructure_id::text, ''),
 		       CASE WHEN NOT EXISTS (SELECT 1 FROM gauge_moves n WHERE n.gauge_id = g.id AND (n.created_at, n.id) > (m.created_at, m.id))
 		             AND NOT EXISTS (SELECT 1 FROM gauge_calibrations c WHERE c.gauge_id = g.id AND c.created_at > m.created_at) THEN g.next_due END,
-		       COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''), COALESCE(bp.name, ''), COALESCE(TRIM(cu.first_name || ' ' || cu.last_name), '')
+		       COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''), COALESCE(bp.name, cd.name, NULLIF(m.calib_department_name, ''), ''), COALESCE(TRIM(cu.first_name || ' ' || cu.last_name), '')
 		  FROM gauge_moves m
 		  JOIN gauges g ON g.id = m.gauge_id AND g.hidden_at IS NULL
 		  LEFT JOIN users pu ON pu.id = m.person_id
 		  LEFT JOIN business_partners bp ON bp.id = m.partner_id
+		  LEFT JOIN departments cd ON cd.id = m.calib_department_id
 		  LEFT JOIN users cu ON cu.id = m.created_by
 		 WHERE m.id = $1::uuid`, id).Scan(&gid, &action, &note, &at, &gnum, &gname, &serial, &infraID, &nextDue, &person, &partner, &issuer)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!h.gaugeCan(r, permGaugesView, gid) || !h.hasPermRec(r, permFormsPrint, gaugeRef, gid))) {
@@ -411,11 +441,15 @@ func (h *Handler) FormWorkOrderWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	lang := h.requestLang(r)
 	var desc, infraID string
-	_ = h.db.QueryRow(ctx, `SELECT COALESCE(`+exprOr(k.DescExpr, `r.description`)+`, ''), COALESCE(r.infrastructure_id::text, '') FROM `+k.Table+` r WHERE r.id = $1::uuid`, id).Scan(&desc, &infraID)
+	if err := h.db.QueryRow(ctx, `SELECT COALESCE(`+exprOr(k.DescExpr, `r.description`)+`, ''), COALESCE(r.infrastructure_id::text, '') FROM `+k.Table+` r WHERE r.id = $1::uuid`, id).Scan(&desc, &infraID); err != nil {
+		componentLog("formulare").Warn().Err(err).Msg("arbeitsschein lesen")
+		http.Error(w, tr(lang, "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
+		return
+	}
 	if r := []rune(strings.TrimSpace(desc)); len(r) > 4000 {
 		desc = string(r[:4000]) + " …"
 	}
-	infra := peek.InfraName
+	infra := "" // nie der ungeprüfte Name aus der Kurzabfrage: nur der Pfad mit Sichtprüfung
 	if infraID != "" {
 		infra = h.formInfraPath(r, infraID)
 	}
