@@ -23,6 +23,8 @@ type config struct {
 	MainOnly bool   `json:"nur_hauptbildschirm"`
 	Profile  string `json:"profil,omitempty"`       // Profil bei der Kopplung (nur für die Anzeige im Dialog)
 	PairedAt string `json:"gekoppelt_am,omitempty"` // Zeitpunkt der Kopplung (RFC 3339, nur für die Anzeige)
+	// Ablauf der Geräteidentität (Unix-Sekunden, Pipinet); 0 = unbekannt bzw. altes Geheimnis
+	IdentityUntil int64 `json:"identitaet_bis,omitempty"`
 	// kein Feld für http: das entscheidet allein laborBuild (Entscheidung 3)
 }
 

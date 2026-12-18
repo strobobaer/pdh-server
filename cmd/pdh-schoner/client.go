@@ -117,6 +117,15 @@ func (i *idleReader) Read(p []byte) (int, error) {
 
 // do führt eine Anfrage aus und ordnet Statuscodes den Fehlern zu. op ist "pair", "login", "logout" oder "program".
 func (c *client) do(ctx context.Context, hc *http.Client, op, method, path string, body any, cookie *http.Cookie, out any, dst io.Writer, max int64) error {
+	return c.doReq(ctx, hc, op, method, path, body, cookie, out, dst, max, nil)
+}
+
+// doSigned: wie do für JSON-Antworten, die Anfrage trägt die Anfrage-Signatur der Geräteidentität (Pipinet).
+func (c *client) doSigned(ctx context.Context, hc *http.Client, op, method, path string, body any, sign func(*http.Request, []byte), out any) error {
+	return c.doReq(ctx, hc, op, method, path, body, nil, out, nil, 0, sign)
+}
+
+func (c *client) doReq(ctx context.Context, hc *http.Client, op, method, path string, body any, cookie *http.Cookie, out any, dst io.Writer, max int64, sign func(*http.Request, []byte)) error {
 	var idle *time.Timer
 	if dst != nil { // Herunterladen: eigene Zeitüberwachung statt Gesamtlimit
 		var cancel context.CancelFunc
@@ -126,11 +135,13 @@ func (c *client) do(ctx context.Context, hc *http.Client, op, method, path strin
 		defer idle.Stop()
 	}
 	var rd io.Reader
+	var raw []byte
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return err
 		}
+		raw = b
 		rd = bytes.NewReader(b)
 	}
 	u := *c.base
@@ -141,6 +152,9 @@ func (c *client) do(ctx context.Context, hc *http.Client, op, method, path strin
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if sign != nil {
+		sign(req, raw)
 	}
 	if cookie != nil {
 		req.AddCookie(cookie)
@@ -196,6 +210,12 @@ func statusError(op string, status int, kind string) error {
 	switch {
 	case kind == schoner.ErrCodeLocked: // von Hand gesperrt: nie über den Verteilcode neu koppeln
 		return errLocked
+	case kind == "zeit": // Anfrage-Signatur: Uhr weicht ab – kein Grund zum Neukoppeln
+		return errClock
+	case kind == "wiederholt" || kind == "zu-frueh" || kind == "stand": // vorübergehend, später erneut
+		return errOffline
+	case status == http.StatusNotFound || status == http.StatusMethodNotAllowed:
+		return errNotFound
 	case status == http.StatusUnauthorized || kind == "gesperrt":
 		return errRevoked
 	case status == http.StatusForbidden || kind == "aussen":
@@ -215,6 +235,10 @@ func statusError(op string, status int, kind string) error {
 
 // pair koppelt diesen PC mit einem Verteilcode.
 func (c *client) pair(ctx context.Context, code, name, osInfo, prevID, prevSecret string) (schoner.PairResponse, error) {
+	// Pipinet: zuerst mit Geräteidentität; kennt das PDH den Weg noch nicht (älterer Server), der alte Weg
+	if out, err := c.pairID(ctx, code, name, osInfo, prevID, prevSecret); !errors.Is(err, errNotFound) {
+		return out, err
+	}
 	var out schoner.PairResponse
 	err := c.do(ctx, c.hc, "pair", http.MethodPost, schoner.PathPair, schoner.PairRequest{
 		Code: code, Name: name, Version: schoner.ProgramVersion, OS: osInfo, PrevDeviceID: prevID, PrevSecret: prevSecret,
@@ -231,9 +255,15 @@ func (c *client) pair(ctx context.Context, code, name, osInfo, prevID, prevSecre
 // login tauscht das Geheimnis gegen einen Ausweis.
 func (c *client) login(ctx context.Context, secret, osInfo string) (schoner.LoginResponse, error) {
 	var out schoner.LoginResponse
-	err := c.do(ctx, c.hc, "login", http.MethodPost, schoner.PathLogin, schoner.LoginRequest{
-		Secret: secret, Version: schoner.ProgramVersion, OS: osInfo,
-	}, nil, &out, nil, 0)
+	var err error
+	if id, ok := parseIDSecret(secret); ok { // Pipinet: signierte Anmeldung, kein Geheimnis im Körper
+		err = c.doSigned(ctx, c.hc, "login", http.MethodPost, schoner.PathIDLogin, schoner.LoginRequest{
+			Version: schoner.ProgramVersion, OS: osInfo}, id.signer(), &out)
+	} else {
+		err = c.do(ctx, c.hc, "login", http.MethodPost, schoner.PathLogin, schoner.LoginRequest{
+			Secret: secret, Version: schoner.ProgramVersion, OS: osInfo,
+		}, nil, &out, nil, 0)
+	}
 	if err != nil {
 		return schoner.LoginResponse{}, err
 	}
@@ -247,6 +277,9 @@ func (c *client) login(ctx context.Context, secret, osInfo string) (schoner.Logi
 // neuen Verteilcode neu gekoppelt werden. Nur beim Entfernen des Schoners aufrufen, NIE am Ende einer
 // Schoner-Sitzung (der Ausweis verfällt von selbst).
 func (c *client) logout(ctx context.Context, secret string) error {
+	if id, ok := parseIDSecret(secret); ok {
+		return c.doSigned(ctx, c.hc, "logout", http.MethodPost, schoner.PathIDLogout, map[string]string{}, id.signer(), nil)
+	}
 	return c.do(ctx, c.hc, "logout", http.MethodPost, schoner.PathLogout, schoner.LoginRequest{Secret: secret}, nil, nil, nil, 0)
 }
 

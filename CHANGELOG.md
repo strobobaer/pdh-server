@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.249] – 2026-12-18
+
+### Neu
+- Bildschirmschoner für Windows (Programm 1.1.0): Das Programm erzeugt beim Koppeln einen eigenen Schlüssel, meldet sich signiert unter /screensaver an und erneuert seine Identität ab 30 Tage vor Ablauf selbst.
+- Bereits gekoppelte PCs werden im Firmennetz beim nächsten Start automatisch auf die Geräteidentität umgestellt.
+
+### Sicherheit
+- Das Programm fällt bei einem älteren Server auf die alten Wege zurück; ein Gerät mit gültiger Identität gilt unabhängig vom Netzort als innerhalb, ein gesperrtes sofort nicht mehr.
+
 ## [0.82.248] – 2026-12-18
 
 ### Neu
