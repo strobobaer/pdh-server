@@ -2,6 +2,7 @@ package document
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -63,14 +64,40 @@ func (s Store) NewRevision(ctx context.Context, tx pgx.Tx, docID, note string, a
 	if err != nil {
 		return nil, err
 	}
+	// Eine Ableitung beginnt mit der wirksamen Fassung (aktuelle Basis plus ihr Overlay) und behält ihr Overlay.
+	var ovArg *string
+	if b, err := s.baseFor(ctx, tx, docID); err != nil {
+		return nil, err
+	} else if b != nil {
+		var ovRaw []byte
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(r.overlay, 'null'::jsonb) FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
+			WHERE d.id = $1::uuid`, docID).Scan(&ovRaw); err != nil {
+			return nil, err
+		}
+		ov, err := DecodeOverlay(ovRaw)
+		if err != nil {
+			return nil, err
+		}
+		open, err := s.openFor(ctx, tx, docID, b.Override)
+		if err != nil {
+			return nil, err
+		}
+		d = Resolve(b.Def, ov, open)
+		j, err := json.Marshal(Diff(b.Def, d, open))
+		if err != nil {
+			return nil, err
+		}
+		str := string(j)
+		ovArg = &str
+	}
 	raw, err := marshalDef(d)
 	if err != nil {
 		return nil, err
 	}
 	var id string
-	if err := tx.QueryRow(ctx, `INSERT INTO document_revisions (document_id, rev, state, definition, change_note, created_by, created_name, editors)
-		VALUES ($1::uuid, (SELECT max(rev) + 1 FROM document_revisions WHERE document_id = $1::uuid), 'draft', $2::jsonb, $3, $4::uuid, $5, ARRAY[$4::uuid])
-		RETURNING id::text`, docID, raw, note, a.id(), a.name()).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO document_revisions (document_id, rev, state, definition, overlay, change_note, created_by, created_name, editors)
+		VALUES ($1::uuid, (SELECT max(rev) + 1 FROM document_revisions WHERE document_id = $1::uuid), 'draft', $2::jsonb, $6::jsonb, $3, $4::uuid, $5, ARRAY[$4::uuid])
+		RETURNING id::text`, docID, raw, note, a.id(), a.name(), ovArg).Scan(&id); err != nil {
 		return nil, err
 	}
 	return s.RevisionByID(ctx, tx, id)
@@ -119,6 +146,24 @@ func (s Store) Submit(ctx context.Context, tx pgx.Tx, revID string, a Actor) ([]
 	if r.State != StateDraft {
 		return nil, ErrNotDraft
 	}
+	// Eine Ableitung wird mit der aktuellen Basis neu zusammengesetzt, bevor sie geprüft und eingefroren wird.
+	var syncOv *string
+	if b, err := s.baseFor(ctx, tx, r.DocumentID); err != nil {
+		return nil, err
+	} else if b != nil {
+		open, err := s.openFor(ctx, tx, r.DocumentID, b.Override)
+		if err != nil {
+			return nil, err
+		}
+		r.Def = Resolve(b.Def, r.Overlay, open)
+		r.Overlay = Diff(b.Def, r.Def, open)
+		j, err := json.Marshal(r.Overlay)
+		if err != nil {
+			return nil, err
+		}
+		str := string(j)
+		syncOv = &str
+	}
 	if p := Validate(Kind(kind), r.Def); len(p) > 0 {
 		return p, nil
 	}
@@ -129,13 +174,23 @@ func (s Store) Submit(ctx context.Context, tx pgx.Tx, revID string, a Actor) ([]
 		}
 		return nil, err
 	}
-	fp, err := Fingerprint(r.Def)
+	fp, err := revFingerprint(r.Def, r.Overlay)
 	if err != nil {
 		return nil, err
 	}
+	var defArg *string
+	if syncOv != nil {
+		raw, err := marshalDef(r.Def)
+		if err != nil {
+			return nil, err
+		}
+		str := string(raw)
+		defArg = &str
+	}
 	_, err = tx.Exec(ctx, `UPDATE document_revisions SET state = 'review', fingerprint = $2, submitted_by = $3::uuid, submitted_name = $4,
-		submitted_at = now(), editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $3::uuid) AS x), reviewed_by = NULL, reviewed_name = NULL, reviewed_at = NULL, return_note = NULL WHERE id = $1::uuid`,
-		revID, fp, a.id(), a.name())
+		submitted_at = now(), editors = ARRAY(SELECT DISTINCT x FROM unnest(editors || $3::uuid) AS x), reviewed_by = NULL, reviewed_name = NULL, reviewed_at = NULL, return_note = NULL,
+		definition = COALESCE($5::jsonb, definition), overlay = COALESCE($6::jsonb, overlay) WHERE id = $1::uuid`,
+		revID, fp, a.id(), a.name(), defArg, syncOv)
 	return nil, err
 }
 
@@ -200,7 +255,7 @@ func (s Store) release(ctx context.Context, tx pgx.Tx, revID string, a Actor, ex
 	if err != nil {
 		return err
 	}
-	fp, err := Fingerprint(r.Def)
+	fp, err := revFingerprint(r.Def, r.Overlay)
 	if err != nil {
 		return err
 	}

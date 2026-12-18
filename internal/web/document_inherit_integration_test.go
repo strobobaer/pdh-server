@@ -5,10 +5,12 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +40,8 @@ func TestDocumentInheritIntegration(t *testing.T) {
 	dep := e.dept("D3 ")
 	other := e.dept("D3x ")
 	deptUser := e.person("d3dep", "", permFormsView)
+	otherDept := e.person("d3oth", "", permFormsView)
+	e.grant(otherDept, permFormsCreate, dep, true)
 	e.grant(deptUser, permFormsCreate, dep, true)
 	e.warm()
 	e.h.StartDocuments(e.ctx)
@@ -169,11 +173,13 @@ func TestDocumentInheritIntegration(t *testing.T) {
 		}
 		return x.Commit(e.ctx)
 	}())
-	if rec := do(deptUser, "POST", "/documents/"+derivedID+"/default", url.Values{"an": {"1"}}); rec.Code != http.StatusSeeOther {
-		// die Abteilungsperson ist kein Formular-Administrator der Abteilung – Administrator überall setzt es
-		if rec := do(admin, "POST", "/documents/"+derivedID+"/default", url.Values{"an": {"1"}}); rec.Code != http.StatusSeeOther {
-			t.Fatalf("Standard setzen: %d %.300s", rec.Code, rec.Body.String())
-		}
+	// Die Abteilungsperson ist kein Formular-Administrator ihrer Abteilung: sie darf den Standard nicht setzen.
+	do(deptUser, "POST", "/documents/"+derivedID+"/default", url.Values{"an": {"1"}})
+	if d, err := store.Get(e.ctx, e.h.db, derivedID); err != nil || d.IsDefault {
+		t.Fatalf("Abteilungsperson ohne forms.admin hat den Standard gesetzt: %+v %v", d, err)
+	}
+	if rec := do(admin, "POST", "/documents/"+derivedID+"/default", url.Values{"an": {"1"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Standard setzen: %d %.300s", rec.Code, rec.Body.String())
 	}
 	got, _, err := store.EffectiveFor(e.ctx, e.h.db, document.KindProtocolMaintenance, document.Scope{DeptIDs: []string{dep}})
 	e.must(err)
@@ -186,4 +192,37 @@ func TestDocumentInheritIntegration(t *testing.T) {
 		t.Error("Vorrang: Vorlage einer fremden Abteilung gewählt")
 	}
 	e.exec(`UPDATE documents SET is_default = false WHERE id = $1::uuid`, derivedID)
+
+	// Persönliche Dokumente gehören der Person: andere sehen sie nicht und setzen keinen Standard.
+	rec = do(deptUser, "POST", "/documents/"+base.ID+"/derive", url.Values{"name": {"D3 Pers " + e.sfx}, "bereich": {"personal"}})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("persönlich ableiten: %d %.300s", rec.Code, rec.Body.String())
+	}
+	pid := strings.TrimSuffix(strings.TrimPrefix(rec.Header().Get("Location"), "/documents/"), "?ok=derived")
+	if pd, err := store.Get(e.ctx, e.h.db, pid); err != nil || pd.Scope != document.ScopePersonal || pd.Binding {
+		t.Fatalf("persönliche Ableitung: %+v %v", pd, err)
+	}
+	if rec := do(deptUser, "GET", "/documents/"+pid, nil); rec.Code != 200 {
+		t.Errorf("die Person sieht ihr eigenes Dokument nicht: %d", rec.Code)
+	}
+	if rec := do(otherDept, "GET", "/documents/"+pid, nil); rec.Code == 200 {
+		t.Error("eine andere Person mit forms.create in derselben Abteilung sieht das persönliche Dokument")
+	}
+	do(otherDept, "POST", "/documents/"+pid+"/default", url.Values{"an": {"1"}})
+	if pd, _ := store.Get(e.ctx, e.h.db, pid); pd.IsDefault {
+		t.Error("eine andere Person hat den persönlichen Standard gesetzt")
+	}
+
+	// Manipuliertes Formular im Editor: gesperrte Kopfobjekte lassen sich nicht überschreiben.
+	for _, teil := range []string{"kopf", "fuss"} {
+		do(deptUser, "POST", "/documents/"+derivedID+"/revisions/1/edit", url.Values{
+			"teil": {teil}, "seite": {"0"}, "n": {"1"}, "e0_type": {"text"}, "e0_text": {"HACK"},
+			"e0_x": {"1"}, "e0_y": {"1"}, "e0_w": {"20"}, "e0_h": {"5"}, "e0_size": {"9"}, "lock_form": {"1"}, "lock_tok": {document.LockMasters},
+		})
+	}
+	if rv, err := store.Revision(e.ctx, e.h.db, derivedID, 1); err != nil {
+		t.Fatal(err)
+	} else if raw, _ := json.Marshal(rv.Def); strings.Contains(string(raw), "HACK") || !slices.Contains(rv.Def.Locked, document.LockMasters) {
+		t.Errorf("manipuliertes Formular ist durchgekommen: %.200s", raw)
+	}
 }

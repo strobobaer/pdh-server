@@ -339,6 +339,10 @@ func (h *Handler) DocumentExceptionDecide(w http.ResponseWriter, r *http.Request
 		text := "Der Ausnahmeantrag für " + doc.Number + " " + doc.Name + " wurde "
 		if grant {
 			text += "genehmigt (" + by + "). Die Ausnahme ist befristet."
+			var self bool
+			if err := h.db.QueryRow(ctx, `SELECT COALESCE(requested_by::text, '') = $2 FROM document_exceptions WHERE id = $1::uuid`, chi.URLParam(r, "eid"), formsUserID(r)).Scan(&self); err == nil && self {
+				h.notifyFormsAdminsText(ctx, userFullName(r)+" hat die Ausnahme für "+doc.Number+" "+doc.Name+" selbst beantragt und selbst genehmigt.")
+			}
 		} else {
 			text += "abgelehnt (" + by + ")."
 		}

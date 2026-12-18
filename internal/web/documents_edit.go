@@ -4,6 +4,7 @@ package web
 // mehrere Seitenarten und Master, Tabellenspalten, Bedingungen, Variablen-Einfügehilfe. Geprüft wird mit den Regeln der Freigabe.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -206,6 +207,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.docMsg(r, err), http.StatusNotFound)
 		return
 	}
+	h.docEditEffective(r.Context(), doc, rev)
 	if rev.State != document.StateDraft || len(rev.Def.Masters) == 0 || len(rev.Def.Pages) == 0 {
 		http.Redirect(w, r, "/documents/"+doc.ID, http.StatusSeeOther)
 		return
@@ -229,6 +231,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		errMsg = msg
 		if again, err := h.docStore().Revision(r.Context(), h.db, doc.ID, num); err == nil {
 			rev = again
+			h.docEditEffective(r.Context(), doc, rev)
 		}
 	}
 	if teil != "kopf" && teil != "fuss" {
@@ -311,6 +314,17 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "document_edit", d)
 }
 
+// docEditEffective: eine Ableitung wird auf der wirksamen Fassung bearbeitet (gesperrte Teile der aktuellen Firmenvorlage
+// samt eigenen Abweichungen), nicht auf dem gespeicherten Stand – sonst ließe sich nach einer Änderung der Basis nicht mehr speichern.
+func (h *Handler) docEditEffective(ctx context.Context, doc *document.Document, rev *document.Revision) {
+	if doc.BaseID == "" || rev.State != document.StateDraft {
+		return
+	}
+	if def, err := h.docStore().EffectiveDef(ctx, h.db, doc, rev); err == nil {
+		rev.Def = def
+	}
+}
+
 // docEditSave übernimmt das Formular in den Entwurf; liefert die danach zu zeigende Seitenart und eine Fehlermeldung oder "".
 func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *document.Revision, seite int, teil string) (int, string) {
 	lang := h.requestLang(r)
@@ -370,7 +384,9 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 		e.Style.Bold = r.PostFormValue(p+"bold") != ""
 		e.Style.Align = strings.TrimSpace(r.PostFormValue(p + "align"))
 		// Sperren setzt nur die Firmenvorlage, und nur für Objekte im Inhalt.
-		e.Lock = lk.Company && teil == "inhalt" && r.PostFormValue(p+"lock") != ""
+		if lk.Company {
+			e.Lock = teil == "inhalt" && r.PostFormValue(p+"lock") != ""
+		} // sonst bleibt die Sperre erhalten (auch bei der Ausnahme „Objekte“)
 		out = append(out, e)
 	}
 	*docPart(&def, seite, teil) = out

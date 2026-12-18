@@ -1184,14 +1184,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Verbindlich:</b> Als Standardvorlage der Art kann die Firmenvorlage <b>verbindlich</b> sein. Dann gilt neben ihr nur, was von ihr abgeleitet ist. Ist <b>Abteilung darf abweichen</b> gesetzt, sind alle Sperren aufgehoben (der Dokumentenkopf mit Nummer, Revision, Stand und Freigeber bleibt immer).</li>
     <li><b>Vorrang:</b> Beim Erzeugen eines Protokolls gilt zuerst deine persönliche Standardvorlage, dann die der Abteilung (die engste zuerst), dann die der Firma. Eine Vorlage, die gegen die verbindliche Firmenvorlage verstößt, wird übersprungen.</li>
     <li><b>Basis ändert sich:</b> Gibt die Firma eine neue Revision frei, gelten gesperrte Teile sofort in der neuen Fassung. Passt eine Ableitung nicht mehr, steht sie auf <b>Basis geändert – bitte prüfen</b>; bis dahin gilt die Firmenvorlage. Die Verantwortlichen werden benachrichtigt.</li>
-    <li><b>Ausnahmen:</b> In einer Ableitung kannst du eine <b>befristete Ausnahme beantragen</b> (1 bis 365 Tage, mit Begründung). Der Formular-Administrator in allen Abteilungen genehmigt, lehnt ab oder nimmt sie zurück. Nach Ablauf ist der Teil wieder gesperrt.</li>
+    <li><b>Ausnahmen:</b> In einer Ableitung kannst du eine <b>befristete Ausnahme beantragen</b> (1 bis 365 Tage, mit Begründung). Der Formular-Administrator in allen Abteilungen genehmigt, lehnt ab oder nimmt sie zurück. Nach Ablauf ist der Teil wieder gesperrt. Genehmigst du deine eigene Ausnahme, steht „selbst genehmigt“ im Vermerk und die Formular-Administratoren bekommen eine Meldung.</li>
   </ul>
   <div class="hb-howto"><b><i class="ti ti-git-fork"></i> So leitest du eine Vorlage ab</b>
     <ol class="hb-steps">
       <li>Öffne die freigegebene Firmenvorlage und trage bei <b>Ableiten</b> Name und Geltungsbereich (Abteilung oder Persönlich) ein.</li>
       <li>Bearbeite die Ableitung im Editor, gib sie wie jedes Dokument frei und mache sie mit <b>Zum Standard machen</b> zur Standardvorlage der Art.</li>
     </ol></div>
-  <p><b>Rechte:</b> Ableiten braucht „Formulare erstellen“ in der Abteilung. Veröffentlichen (verbindlich, abweichen, Standard der Firma) und Ausnahmen entscheiden darf nur der Formular-Administrator in allen Abteilungen; die Standardvorlage einer Abteilung setzt der Formular-Administrator dieser Abteilung.</p>
+  <p><b>Rechte:</b> Ableiten braucht „Formulare erstellen“ in der Abteilung. Veröffentlichen (verbindlich, abweichen, Standard der Firma) und Ausnahmen entscheiden darf nur der Formular-Administrator in allen Abteilungen; die Standardvorlage einer Abteilung setzt der Formular-Administrator dieser Abteilung, die einer Person sie selbst. Persönliche Dokumente sehen und ändern nur ihre Eigentümerin oder ihr Eigentümer und die Formular-Administratoren in allen Abteilungen. Verbindlich kann nur ein Firmendokument sein.</p>
   {{template "hb-shots" (dict "Ref" (index $s "dokumente") "Can" $can)}}
 </section>
 <section class="hb-ch" id="infrastructure" data-title="Infrastruktur &amp; IT" data-pages="infrastructure it it-net it-categories hmi readings-import">

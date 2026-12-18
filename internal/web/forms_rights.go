@@ -70,6 +70,13 @@ func (h *Handler) formsHas(r *http.Request, perm string, d *document.Document) b
 	if d == nil {
 		return false
 	}
+	if d.Scope == document.ScopePersonal {
+		// Persönliche Dokumente gehören der Person: sie darf mit ihrem Recht (irgendwo); sonst nur Formular-Administratoren überall.
+		if d.OwnerID != "" && d.OwnerID == formsUserID(r) {
+			return h.formsAny(r, perm)
+		}
+		return (perm == permFormsView || perm == permFormsAdmin) && h.formsAll(r, permFormsAdmin)
+	}
 	company := d.DepartmentID == ""
 	if company && (perm == permFormsView) {
 		return h.formsAny(r, perm)
@@ -150,7 +157,7 @@ func (h *Handler) releaseDenied(r *http.Request, d *document.Document, rev *docu
 	}
 	uid := getUser(r).ID
 	info, _ := document.Info(document.Kind(d.Kind))
-	fourEyes := d.DepartmentID == "" || info.ArchiveRequired
+	fourEyes := (d.DepartmentID == "" && d.Scope != document.ScopePersonal) || info.ArchiveRequired
 	if !fourEyes || (rev.EditedBy != uid && rev.SubmittedBy != uid && rev.CreatedBy != uid && !slices.Contains(rev.Editors, uid)) {
 		return "", false
 	}
@@ -186,3 +193,11 @@ func (h *Handler) otherReleaser(ctx context.Context, d *document.Document, excep
 
 // isRetiredPerm: abgelöstes Recht?
 func isRetiredPerm(key string) bool { return slices.Contains(retiredPerms, key) }
+
+// formsUserID: Kennung der angemeldeten Person (leer ohne Anmeldung).
+func formsUserID(r *http.Request) string {
+	if u := getUser(r); u != nil {
+		return u.ID
+	}
+	return ""
+}

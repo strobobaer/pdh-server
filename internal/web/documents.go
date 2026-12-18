@@ -225,7 +225,7 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Bitte Name, Art und Geltungsbereich angeben."), http.StatusBadRequest)
 		return
 	}
-	doc := &document.Document{Kind: string(kind), Name: name, Scope: scope, OwnerID: getUser(r).ID, Binding: info.ArchiveRequired}
+	doc := &document.Document{Kind: string(kind), Name: name, Scope: scope, OwnerID: getUser(r).ID, Binding: info.ArchiveRequired && scope == document.ScopeCompany}
 	if scope == document.ScopeDepartment {
 		if !isUUIDString(dept) || !h.hasPermIn(r, permFormsCreate, []string{dept}) {
 			http.Error(w, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare erstellen“ in dieser Abteilung."), http.StatusForbidden)

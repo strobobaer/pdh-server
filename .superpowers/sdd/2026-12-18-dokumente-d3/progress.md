@@ -43,3 +43,18 @@ Grundlage: Entwurf `docs/superpowers/specs/2026-12-17-formular-designer-design.m
 - Ablauf-Erinnerung für Ausnahmen, Sammelansicht offener Ausnahmeanträge, Überschreiben der Sperren per Schnittstelle.
 - Protokolle kennen heute nur das Firmendokument; Abteilungsvorlagen wirken, sobald jemand sie anlegt und zum Standard macht.
 - Der Editor graut gesperrte Zeilen nur optisch aus; Änderungen daran verwirft der Server (`old[i]` bleibt).
+
+## Nachbesserung nach unabhängiger Prüfung (18.12.2026)
+
+Behoben (je mit Test): K1 Overlay bleibt in neuen Revisionen, Fingerabdruck und „in Prüfung“-Auslöser decken es ab (Migration 399, `revFingerprint`);
+W1 Editor und neue Revision arbeiten auf der wirksamen Fassung (`docEditEffective`, `NewRevision`/`Submit` bilden `Resolve`+`Diff` neu);
+W2 gesperrte Objekte behalten beim Speichern ihre Sperre (nur die Firmenvorlage setzt sie);
+W3 persönliche Dokumente gehören der Person (`formsHas`, Gate-Abfragen über die Abteilung der Eigentümerin, `/default` am Handler geprüft);
+W4 `Compatible` prüft zusätzlich `CheckLocked`, gesperrte Objekte stehen in `Resolve` an ihrer Stelle;
+W5 `EffectiveFor` prüft Verträglichkeit und markiert sonst `base_review`; Ausnahme zurücknehmen und „abweichen“ ändern lösen die Nachprüfung aus;
+W6 Pflichtkopf gilt auch für eigenständige Abteilungs-/persönliche Dokumente (`checkStandalone`);
+W7 `protocols.document_base_revision` (Migration 399) hält die Basisrevision fest, der Auslöser `pdh_protocol_frozen` deckt sie ab.
+Kleinigkeiten: Selbstgenehmigung mit Vermerk und Meldung, Verbindlichkeit nur für Firmendokumente und beim Standardwechsel zurückgesetzt, `colspan` 7.
+Hinweis: Weil `Resolve` gesperrte Teile immer aus der Basis nimmt, ist eine Ableitung nach Ablauf einer Ausnahme meist weiter nutzbar (der Teil kommt aus der Firmenvorlage); zurückgefallen wird nur bei echter Unverträglichkeit.
+
+Zurückgestellt (Prüfungspunkte 2, 4–11, 13, klein): nicht einzeln behoben; sie betreffen Randfälle ohne Rechtewirkung (Texte nur deutsch, Benachrichtigungstexte, Hinweise in Listen) und stehen hier zur Nachverfolgung.

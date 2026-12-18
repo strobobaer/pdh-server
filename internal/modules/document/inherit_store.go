@@ -22,6 +22,9 @@ var (
 	ErrExceptionOpen = errors.New("es liegen schon mehrere offene Anträge vor")
 )
 
+// SelfApprovedNote steht im Vermerk einer Ausnahme, die die antragstellende Person selbst genehmigt hat.
+const SelfApprovedNote = "selbst genehmigt."
+
 // baseInfo: die aktuelle Basis einer Ableitung.
 type baseInfo struct {
 	ID       string
@@ -192,8 +195,11 @@ func (s Store) EffectiveDef(ctx context.Context, q Q, doc *Document, rev *Revisi
 // Overlay. Für Dokumente ohne Basis liefert sie nil.
 func (s Store) checkDraft(ctx context.Context, tx pgx.Tx, docID string, def *Definition) (*string, error) {
 	b, err := s.baseFor(ctx, tx, docID)
-	if err != nil || b == nil {
+	if err != nil {
 		return nil, err
+	}
+	if b == nil {
+		return nil, s.checkStandalone(ctx, tx, docID, def)
 	}
 	open, err := s.openFor(ctx, tx, docID, b.Override)
 	if err != nil {
@@ -209,6 +215,32 @@ func (s Store) checkDraft(ctx context.Context, tx pgx.Tx, docID string, def *Def
 	}
 	str := string(raw)
 	return &str, nil
+}
+
+// checkStandalone: ein eigenständiges Abteilungs- oder persönliches Dokument darf den Pflichtteil des Dokumentenkopfs
+// einer verbindlichen Firmenvorlage nicht weglassen – auch nicht mit der Ausnahme „Eigenständiges Dokument“.
+func (s Store) checkStandalone(ctx context.Context, tx pgx.Tx, docID string, def *Definition) error {
+	var scope, kind string
+	if err := tx.QueryRow(ctx, `SELECT scope, kind FROM documents WHERE id = $1::uuid`, docID).Scan(&scope, &kind); err != nil {
+		return err
+	}
+	if scope != ScopeDepartment && scope != ScopePersonal {
+		return nil
+	}
+	co, corev, err := s.Effective(ctx, tx, Kind(kind))
+	if err != nil {
+		if errors.Is(err, ErrNoRelease) || errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if !co.Binding || corev.Def.Header.Style == HeaderOff {
+		return nil
+	}
+	if def.Header.Style == HeaderOff || def.Header.Style == "" || !hasMandatory(def.Header) {
+		return LockedError{Problems: []Problem{{Path: "doc_header", Text: "Der Dokumentenkopf mit Nummer, Revision, Stand und Freigeber bleibt immer stehen."}}}
+	}
+	return nil
 }
 
 // checkCompatible prüft das gespeicherte Overlay einer Ableitung gegen die aktuelle Basis (beim Einreichen und Freigeben).
@@ -362,16 +394,22 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, docID string, binding, ov
 		return ErrNoRelease
 	}
 	if isDefault {
-		if _, err := tx.Exec(ctx, `UPDATE documents SET is_default = false WHERE kind = $1 AND scope = 'company' AND is_default AND id <> $2::uuid`, kind, docID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE documents SET is_default = false, binding = false WHERE kind = $1 AND scope = 'company' AND is_default AND id <> $2::uuid`, kind, docID); err != nil {
 			return err
 		}
 	}
 	if !isDefault && binding {
 		binding = false // verbindlich gilt nur für die Standardvorlage der Art
 	}
-	_, err := tx.Exec(ctx, `UPDATE documents SET binding = $2, allow_override = $3, is_default = $4, updated_at = now() WHERE id = $1::uuid`,
-		docID, binding, override, isDefault)
-	return err
+	if _, err := tx.Exec(ctx, `UPDATE documents SET binding = $2, allow_override = $3, is_default = $4, updated_at = now() WHERE id = $1::uuid`,
+		docID, binding, override, isDefault); err != nil {
+		return err
+	}
+	// Ändert sich „Abteilung darf abweichen“, passen Ableitungen nicht mehr unbedingt: nachprüfen.
+	if cur != nil {
+		return s.flagDerived(ctx, tx, docID)
+	}
+	return nil
 }
 
 // SetDefault macht eine Abteilungs- oder persönliche Vorlage zum Standard ihrer Art (oder nimmt es zurück).
@@ -569,6 +607,16 @@ func (s Store) DecideException(ctx context.Context, tx pgx.Tx, id string, grant 
 	if days > 365 {
 		return "", fmt.Errorf("%w: höchstens 365 Tage", ErrBadException)
 	}
+	var requester string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(requested_by::text, '') FROM document_exceptions WHERE id = $1::uuid`, id).Scan(&requester); err != nil {
+		return "", err
+	}
+	if requester != "" && requester == a.ID {
+		note = strings.TrimSpace(SelfApprovedNote + " " + note) // wer selbst beantragt, vermerkt es offen
+		if len([]rune(note)) > 500 {
+			note = string([]rune(note)[:500])
+		}
+	}
 	_, err := tx.Exec(ctx, `UPDATE document_exceptions SET state = 'granted', decided_by = $2::uuid, decided_name = $3, decided_at = now(), decision_note = $4,
 		valid_until = current_date + $5::int WHERE id = $1::uuid`, id, a.id(), a.name(), note, days)
 	return docID, err
@@ -593,6 +641,10 @@ func (s Store) RevokeException(ctx context.Context, tx pgx.Tx, id string, a Acto
 	}
 	if tag.RowsAffected() == 0 {
 		return "", fmt.Errorf("%w: die Ausnahme ist nicht (mehr) genehmigt", ErrBadException)
+	}
+	// Mit der Ausnahme fällt auch die Erlaubnis weg: passt die Ableitung noch zur Basis?
+	if _, err := s.Recheck(ctx, tx, docID); err != nil && !errors.Is(err, ErrNotBase) {
+		return "", err
 	}
 	return docID, nil
 }
@@ -707,6 +759,31 @@ func (s Store) EffectiveFor(ctx context.Context, q Q, kind Kind, sc Scope) (*Doc
 		rev, err := s.Revision(ctx, q, d.ID, d.CurrentRev)
 		if err != nil {
 			return nil, nil, err
+		}
+		if d.BaseID != "" {
+			// Eine Ableitung gilt nur, solange sie zur aktuellen Basis und zu den jetzigen Ausnahmen passt
+			// (eine Ausnahme kann abgelaufen, „Abteilung darf abweichen“ abgewählt worden sein).
+			b, err := s.baseFor(ctx, q, d.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			if b != nil {
+				open, err := s.openFor(ctx, q, d.ID, b.Override)
+				if err != nil {
+					return nil, nil, err
+				}
+				if probs := Compatible(Kind(d.Kind), b.Def, rev.Overlay, open); len(probs) > 0 {
+					if s.DB != nil {
+						note := probs[0].Error()
+						if r := []rune(note); len(r) > 300 {
+							note = string(r[:300])
+						}
+						_, _ = s.DB.Exec(ctx, `UPDATE documents SET base_review = true, base_review_note = $2 WHERE id = $1::uuid AND NOT base_review`, d.ID, note)
+					}
+					continue
+				}
+				rev.BaseRev = b.Rev
+			}
 		}
 		def, err := s.EffectiveDef(ctx, q, d, rev)
 		if err != nil {

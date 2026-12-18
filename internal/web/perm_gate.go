@@ -126,7 +126,7 @@ func recordDeptQuery(refType string) string {
 		q = `SELECT unnest(CASE WHEN cardinality(r.dept_ids) = 0 THEN ARRAY['` + labNoDept + `'::uuid] ELSE r.dept_ids END)::text FROM lab_orders r WHERE r.id = $1::uuid`
 	} else if refType == docRef {
 		// Dokument: eigene Abteilung; Firmendokumente (ohne Abteilung) nur mit dem Recht überall
-		q = `SELECT COALESCE(department_id, '` + docNoDept + `'::uuid)::text FROM documents WHERE id = $1::uuid`
+		q = `SELECT COALESCE(d.department_id, u.department_id, '` + docNoDept + `'::uuid)::text FROM documents d LEFT JOIN users u ON u.id = d.owner_id AND d.scope = 'personal' WHERE d.id = $1::uuid`
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
@@ -153,7 +153,7 @@ func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, id
 	case "infrastructure":
 		q = `SELECT infrastructure_id::text, department_id::text FROM infrastructure_department WHERE infrastructure_id = ANY($1::uuid[])`
 	case docRef:
-		q = `SELECT id::text, COALESCE(department_id, '` + docNoDept + `'::uuid)::text FROM documents WHERE id = ANY($1::uuid[])`
+		q = `SELECT d.id::text, COALESCE(d.department_id, u.department_id, '` + docNoDept + `'::uuid)::text FROM documents d LEFT JOIN users u ON u.id = d.owner_id AND d.scope = 'personal' WHERE d.id = ANY($1::uuid[])`
 	case gaugeRef:
 		q = `SELECT gauge_id::text, department_id::text FROM gauge_department WHERE gauge_id = ANY($1::uuid[])`
 	case labOrderRef:
@@ -518,7 +518,7 @@ var gateRules = []gateRule{
 	// Vererbung (D3): Ableiten prüft die Abteilung im Handler; Veröffentlichen und Entscheiden nur überall
 	gr(wPost, permFormsCreate, "", false, `^/documents`+gID+`/derive$`),
 	gr(wPost, permFormsAdmin, gateEverywhere, false, `^/documents`+gID+`/(?:publish|exceptions`+gID+`/(?:decide|revoke))$`),
-	gr(wPost, permFormsAdmin, "", false, `^/documents`+gID+`/default$`),
+	gr(wPost, permFormsCreate, "", false, `^/documents`+gID+`/default$`), // Abteilung: forms.admin dort, Person: sie selbst – prüft der Handler
 	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/(?:base-check|exceptions)$`),
 	gr(wPost, permFormsCreate, docRef, false, `^/documents`+gID+`/revisions(?:/[0-9]+/(?:submit|delete|edit))?$`),
 	gr(wPost, permFormsRelease, docRef, false, `^/documents`+gID+`/revisions/[0-9]+/(?:return|release)$`),

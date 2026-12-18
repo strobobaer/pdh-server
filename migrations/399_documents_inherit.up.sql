@@ -60,3 +60,78 @@ CREATE TABLE IF NOT EXISTS document_exceptions (
 );
 CREATE INDEX IF NOT EXISTS document_exceptions_doc ON document_exceptions (document_id, requested_at DESC);
 CREATE INDEX IF NOT EXISTS document_exceptions_open ON document_exceptions (state) WHERE state IN ('requested', 'granted');
+
+
+-- Nachbesserung (Prüfung): Overlay einer Revision in Prüfung unveränderlich; Basisrevision im Protokoll festgehalten; Verbindlichkeit nur Firmendokumente.
+ALTER TABLE protocols ADD COLUMN IF NOT EXISTS document_base_revision int;
+UPDATE documents SET binding = false WHERE scope <> 'company' AND binding;
+
+CREATE OR REPLACE FUNCTION pdh_protocol_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.state = 'draft' THEN
+        IF TG_OP = 'DELETE' THEN
+            RETURN OLD;
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Freigegebene Protokolle können nicht gelöscht werden.' USING ERRCODE = 'P0001';
+    END IF;
+    IF NEW.state = 'draft'
+       OR (NEW.kind, NEW.number, NEW.version, NEW.title, NEW.data, NEW.template, NEW.pdf, NEW.pdf_name,
+           NEW.released_at, NEW.released_name, NEW.self_released, NEW.partial, NEW.period_from, NEW.period_to,
+           NEW.document_id, NEW.document_revision, NEW.document_base_revision)
+          IS DISTINCT FROM
+          (OLD.kind, OLD.number, OLD.version, OLD.title, OLD.data, OLD.template, OLD.pdf, OLD.pdf_name,
+           OLD.released_at, OLD.released_name, OLD.self_released, OLD.partial, OLD.period_from, OLD.period_to,
+           OLD.document_id, OLD.document_revision, OLD.document_base_revision)
+       OR (NEW.pdf_sha256 IS DISTINCT FROM OLD.pdf_sha256
+           AND NOT (OLD.pdf_sha256 IS NULL AND NEW.pdf_sha256 = encode(sha256(NEW.pdf), 'hex'))) THEN
+        RAISE EXCEPTION 'Ein freigegebenes Protokoll ist unveränderlich.' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION pdh_document_revision_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.state <> 'draft' THEN
+            RAISE EXCEPTION 'Eine Revision, die geprüft oder freigegeben wurde, kann nicht gelöscht werden.' USING ERRCODE = 'P0001';
+        END IF;
+        RETURN OLD;
+    END IF;
+    IF OLD.state = 'superseded' THEN
+        RAISE EXCEPTION 'Eine ersetzte Revision ist unveränderlich.' USING ERRCODE = 'P0001';
+    END IF;
+    IF NEW.document_id <> OLD.document_id OR NEW.rev <> OLD.rev THEN
+        RAISE EXCEPTION 'Dokument und Revisionsnummer lassen sich nicht ändern.' USING ERRCODE = 'P0001';
+    END IF;
+    IF OLD.state = 'released' THEN
+        IF NEW.state <> 'superseded' OR NEW.superseded_at IS NULL OR NEW.superseded_by_rev IS NULL
+           OR (to_jsonb(NEW) - 'state' - 'superseded_at' - 'superseded_by_rev')
+              IS DISTINCT FROM (to_jsonb(OLD) - 'state' - 'superseded_at' - 'superseded_by_rev') THEN
+            RAISE EXCEPTION 'Eine freigegebene Revision ist unveränderlich.' USING ERRCODE = 'P0001';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF OLD.state = 'review' THEN
+        IF NEW.state = 'superseded' THEN
+            RAISE EXCEPTION 'Eine Revision in Prüfung kann nicht ersetzt werden.' USING ERRCODE = 'P0001';
+        END IF;
+        IF NEW.state = 'draft' THEN
+            IF coalesce(NEW.return_note, '') = '' THEN
+                RAISE EXCEPTION 'Beim Zurückgeben ist ein Grund nötig.' USING ERRCODE = 'P0001';
+            END IF;
+            RETURN NEW;
+        END IF;
+        IF NEW.definition IS DISTINCT FROM OLD.definition OR NEW.fingerprint IS DISTINCT FROM OLD.fingerprint OR NEW.overlay IS DISTINCT FROM OLD.overlay THEN
+            RAISE EXCEPTION 'Eine Revision in Prüfung kann nicht mehr geändert werden.' USING ERRCODE = 'P0001';
+        END IF;
+        RETURN NEW;
+    END IF;
+    -- Entwurf
+    IF NEW.state NOT IN ('draft', 'review') THEN
+        RAISE EXCEPTION 'Ein Entwurf wird erst geprüft und dann freigegeben.' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NEW;
+END $$;

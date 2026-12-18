@@ -75,6 +75,7 @@ type Revision struct {
 	SelfReleased                                         bool
 	SupersededByRev                                      int
 	Overlay                                              Overlay // nur bei einer Ableitung: ihre Abweichungen von der Basis
+	BaseRev                                              int     // nur von EffectiveFor gesetzt: Revision der Firmenvorlage, aus der die wirksame Fassung kam
 }
 
 // Document ist ein Dokument mit Nummer. Current ist die freigegebene Revision (oder nil).

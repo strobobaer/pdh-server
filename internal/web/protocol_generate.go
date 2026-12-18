@@ -29,24 +29,24 @@ const settingFormsFallback = "forms.fallback.protocols"
 // (mit Dokument und Revision zum Nachweis), sonst die mitgelieferte Protokoll-Vorlage.
 // Es gilt die engste freigegebene Ebene, die nicht gegen eine verbindliche Firmenvorlage verstößt (eigene Kopie,
 // Abteilung, Firma); sc nennt die Person und die Abteilungen des Protokolls.
-func (h *Handler) protoTemplate(ctx context.Context, kind protocol.Kind, sc document.Scope) (protocol.Template, string, int, error) {
+func (h *Handler) protoTemplate(ctx context.Context, kind protocol.Kind, sc document.Scope) (protocol.Template, string, int, int, error) {
 	base, err := h.protoStore().Template(ctx, kind)
 	if err != nil || h.appSetting(ctx, settingFormsFallback, "0") == "1" {
-		return base, "", 0, err
+		return base, "", 0, 0, err
 	}
 	d, rev, err := h.docStore().EffectiveFor(ctx, h.db, document.KindOfProtocol(kind), sc)
 	if err != nil {
 		if !errors.Is(err, document.ErrNoRelease) {
 			componentLog("formulare").Warn().Err(err).Msg("dokument für protokoll nicht lesbar – mitgelieferte vorlage")
 		}
-		return base, "", 0, nil
+		return base, "", 0, 0, nil
 	}
 	tpl, err := rev.Def.ProtocolTemplate(base.Key, kind, base.Name)
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Str("dokument", d.Number).Msg("revision nicht als protokoll-vorlage lesbar – mitgelieferte vorlage")
-		return base, "", 0, nil
+		return base, "", 0, 0, nil
 	}
-	return tpl, d.ID, rev.Rev, nil
+	return tpl, d.ID, rev.Rev, rev.BaseRev, nil
 }
 
 // protoScope: für wen das Protokoll erzeugt wird – die Person und die Abteilungen seiner Daten.
@@ -71,11 +71,11 @@ func (h *Handler) protoAutoMaint(ctx context.Context) bool {
 
 // protoSaveNew legt p als Entwurf an (neue Nummer oder neue Fassung von p.Number).
 func (h *Handler) protoSaveNew(ctx context.Context, p *protocol.Protocol) error {
-	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind, protoScope(p))
+	tpl, docID, docRev, baseRev, err := h.protoTemplate(ctx, p.Kind, protoScope(p))
 	if err != nil {
 		return err
 	}
-	p.Template, p.DocumentID, p.DocumentRevision = tpl, docID, docRev
+	p.Template, p.DocumentID, p.DocumentRevision, p.DocumentBaseRevision = tpl, docID, docRev, baseRev
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -89,11 +89,11 @@ func (h *Handler) protoSaveNew(ctx context.Context, p *protocol.Protocol) error 
 
 // protoSaveDraft ersetzt den Stand des Entwurfs old durch p (Nummer bleibt).
 func (h *Handler) protoSaveDraft(ctx context.Context, old, p *protocol.Protocol) error {
-	tpl, docID, docRev, err := h.protoTemplate(ctx, p.Kind, protoScope(p))
+	tpl, docID, docRev, baseRev, err := h.protoTemplate(ctx, p.Kind, protoScope(p))
 	if err != nil {
 		return err
 	}
-	p.ID, p.Template, p.DocumentID, p.DocumentRevision = old.ID, tpl, docID, docRev
+	p.ID, p.Template, p.DocumentID, p.DocumentRevision, p.DocumentBaseRevision = old.ID, tpl, docID, docRev, baseRev
 	p.Number, p.Version, p.State = old.Number, old.Version, old.State
 	p.TaskAttachmentID, p.InfraAttachmentID = old.TaskAttachmentID, old.InfraAttachmentID
 	tx, err := h.db.Begin(ctx)

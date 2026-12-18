@@ -19,7 +19,13 @@ im Kapitel „Versionen & Updates“ an.
 - Formulare: Befristete Ausnahmen von den Sperren beantragt die Abteilung, der Formular-Administrator genehmigt oder lehnt ab. Nach Ablauf ist der Teil von selbst wieder gesperrt.
 
 ### Sicherheit
-- Formulare: Gesperrte Teile einer Ableitung prüft der Server bei jedem Speichern, auch über die Schnittstelle; der Pflichtteil des Dokumentenkopfs bleibt immer.
+- Formulare: Gesperrte Teile einer Ableitung prüft der Server bei jedem Speichern, auch über die Schnittstelle; der Pflichtteil des Dokumentenkopfs bleibt immer – auch bei einem eigenständigen Dokument mit Ausnahme.
+- Formulare: Persönliche Dokumente sind nur für ihre Eigentümerin oder ihren Eigentümer und die Formular-Administratoren sichtbar; den persönlichen Standard setzt nur die Person selbst.
+- Formulare: Das Overlay einer Revision in Prüfung ist unveränderlich und gehört zum Fingerabdruck; ein Protokoll hält fest, auf welcher Revision der Firmenvorlage es beruht.
+- Formulare: Eine Ausnahme, die die antragstellende Person selbst genehmigt, wird im Vermerk gekennzeichnet und den Formular-Administratoren gemeldet.
+
+### Behoben
+- Formulare: Eine neue Revision einer Ableitung behält ihre Abweichungen; der Editor arbeitet auf der wirksamen Fassung, auch wenn sich die Firmenvorlage geändert hat. Gesperrte Objekte stehen an ihrer Stelle und verdoppeln sich nach Ablauf einer Ausnahme nicht.
 
 ## [0.82.245] – 2026-12-18
 

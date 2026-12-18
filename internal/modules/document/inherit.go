@@ -10,6 +10,8 @@ package document
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -358,10 +360,16 @@ func Resolve(base Definition, ov Overlay, open Open) Definition {
 			}
 			var body []protocol.Element
 			if bp != nil && !open[ExceptionObjects] {
-				body = append(body, lockedObjects(*bp)...)
+				// Gesperrte Objekte stehen an ihrer Stelle aus der Basis, die eigenen davor und danach in ihrer Reihenfolge.
 				for _, e := range op.Body {
 					if !e.Lock {
 						body = append(body, e)
+					}
+				}
+				for idx, e := range bp.Body {
+					if e.Lock {
+						at := min(idx, len(body))
+						body = slices.Insert(body, at, e)
 					}
 				}
 			} else {
@@ -384,5 +392,19 @@ func Resolve(base Definition, ov Overlay, open Open) Definition {
 
 // Compatible prüft, ob ein Overlay auf der (neuen) Basis noch eine gültige Definition ergibt.
 func Compatible(k Kind, base Definition, ov Overlay, open Open) []Problem {
-	return Validate(k, Resolve(base, ov, open))
+	eff := Resolve(base, ov, open)
+	out := Validate(k, eff)
+	// Neue gesperrte Objekte oder Seiten der Basis müssen in der wirksamen Fassung ankommen.
+	return append(out, CheckLocked(base, eff, open)...)
+}
+
+// revFingerprint: der Fingerabdruck einer Revision. Bei einer Ableitung zählt neben der wirksamen Definition auch ihr
+// Overlay, damit sich beides nach dem Einreichen nicht mehr unbemerkt ändert.
+func revFingerprint(def Definition, ov Overlay) (string, error) {
+	fp, err := Fingerprint(def)
+	if err != nil || ov.Empty() {
+		return fp, err
+	}
+	sum := sha256.Sum256([]byte(fp + "|" + jsonOf(ov)))
+	return hex.EncodeToString(sum[:]), nil
 }
