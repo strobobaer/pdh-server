@@ -23,6 +23,15 @@ done
 if [ "$(id -u)" -ne 0 ]; then echo "Bitte mit sudo starten." >&2; exit 2; fi
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Liegt das Skript nicht im PDH-Ordner (z. B. aus /tmp gestartet), den Ordner des Dienstes nehmen.
+if [ ! -f "$REPO/install_update.sh" ]; then
+  for d in "${PDH_DIR:-}" "$(systemctl show -p WorkingDirectory --value pdh 2>/dev/null)" /opt/pdh-server /home/michael/pdh; do
+    if [ -n "$d" ] && [ -f "$d/install_update.sh" ]; then REPO="$d"; break; fi
+  done
+fi
+if [ ! -f "$REPO/install_update.sh" ]; then
+  echo "PDH-Ordner nicht gefunden. Mit PDH_DIR=/pfad sudo -E bash $0 starten." >&2; exit 2
+fi
 OFFEN=0
 ok()    { printf '  [ok]    %s\n' "$*"; }
 offen() { printf '  [OFFEN] %s\n' "$*"; OFFEN=$((OFFEN+1)); }
