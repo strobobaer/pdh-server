@@ -49,7 +49,9 @@ type workRecActs struct {
 	Reopen workAct
 	// OpenAgain: „Wieder öffnen“ an erledigten, nicht archivierten Störungen und Aufgaben
 	// (Arg = Adresse, record_open_again.go); sonst leer (die Taste fehlt).
-	OpenAgain           workAct
+	OpenAgain workAct
+	// PrintForm: Arbeitsschein als PDF (forms_scheine.go) – nur gesetzt, wenn die Person „Formulare drucken“ hat.
+	PrintForm           workAct
 	DoneLabel, DoneIcon string
 }
 

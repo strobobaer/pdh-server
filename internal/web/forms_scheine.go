@@ -56,9 +56,6 @@ func formSetting(k document.Kind) string {
 	return ""
 }
 
-// formRefusal: Ablehnung mit Text für die Anwender (404/403 ohne weitere Hinweise).
-var errFormGone = errors.New("form: not found")
-
 // formTemplate: Vorlage der Art – aus der freigegebenen Revision (Person und Abteilungen des Datensatzes zählen),
 // sonst die mitgelieferte. docID und rev sind 0/"" im Rückfall.
 func (h *Handler) formTemplate(ctx context.Context, k document.Kind, sc document.Scope) (protocol.Template, string, int) {
@@ -255,7 +252,7 @@ func (h *Handler) FormGaugeIssueWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	var gid, action, note, gnum, gname, serial, infraID, calibPartner string
+	var gid, action, note, gnum, gname, serial, infraID string
 	var person, partner, issuer string
 	var at time.Time
 	var nextDue *time.Time
@@ -277,7 +274,6 @@ func (h *Handler) FormGaugeIssueWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Der Schein konnte gerade nicht gelesen werden."), http.StatusInternalServerError)
 		return
 	}
-	_ = calibPartner
 	t, ok := gaugeActionTitles[action]
 	if !ok {
 		http.NotFound(w, r)

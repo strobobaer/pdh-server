@@ -56,6 +56,8 @@ type bmReportRow struct {
 	Void                                                    bool // storniert: sichtbar, zählt aber nicht
 	// berichtigt: Person vor der Berichtigung und Grund; FixURL nur mit dem Recht zum Korrigieren
 	Before, Why, FixURL string
+	// FormURL: Ausgabe-/Übergabeschein (PDF) – nur mit „Formulare drucken“ und bm.issue/bm.admin an der Ausgabestelle
+	FormURL string
 }
 
 // bmNodeRow: Lagerort in der Verwaltung der Ausgabestellen.
@@ -551,6 +553,11 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		id, part, node string
 	}
 	var fixable []bmFixable
+	type bmFormRef struct {
+		row      int
+		id, node string
+	}
+	var formIDs []bmFormRef
 	for rows.Next() {
 		var at time.Time
 		var kind, person, part, unit, kst, infraID, node string
@@ -586,6 +593,7 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 			Before: before, Why: why})
 		if !void { // das Recht wird nach dem Lesen geprüft (die Abfrage belegt noch eine Verbindung)
 			fixable = append(fixable, bmFixable{len(d.Report) - 1, id, partID, moveNode})
+				formIDs = append(formIDs, bmFormRef{len(d.Report) - 1, id, node})
 		}
 	}
 	rows.Close()
@@ -599,6 +607,21 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		}
 		if ok {
 			d.Report[f.row].FixURL = listURL("/bm", q, map[string]string{"fix": f.id, "msg": "", "err": "", "ok": ""})
+		}
+	}
+	if h.formsAny(r, permFormsPrint) {
+		okNode := map[string]bool{}
+		for _, f := range formIDs {
+			ok, seen := okNode[f.node]
+			if !seen {
+				a, _ := h.bmNodeAllowed(r, f.node, []string{"bm.issue"})
+				b, _ := h.bmNodeAllowed(r, f.node, []string{"bm.admin"})
+				ok = a || b
+				okNode[f.node] = ok
+			}
+			if ok {
+				d.Report[f.row].FormURL = "/forms/ausgabeschein/bm/" + f.id
+			}
 		}
 	}
 	if fix := q.Get("fix"); isUUIDString(fix) {

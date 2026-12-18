@@ -345,6 +345,10 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		pr.Why = rec.Print.Why
 	}
 	out = append(out, pr)
+	if pf := rec.PrintForm; pf.OK && pf.Arg != "" { // Arbeitsschein (D8): nur mit „Formulare drucken“, sonst fehlt die Taste
+		out = append(out, ribbonItem{Key: "rec-workform", Label: tr(b.Lang, "Arbeitsschein"), Icon: "ti-file-type-pdf", Href: pf.Arg, Blank: true,
+			Tip: tr(b.Lang, "Arbeitsschein als PDF")})
+	}
 	switch k.Key { // endgültig löschen gibt es im Web nur für Wartung und Rüstzeit (Bereichsadministrator)
 	case "maintenance", setupRef:
 		it := ribbonItem{Key: "rec-delete", Label: tr(b.Lang, "Löschen"), Icon: "ti-trash", Action: "rec-post"}

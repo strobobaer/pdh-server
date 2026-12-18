@@ -391,6 +391,8 @@ type workRecInput struct {
 	// ReopenURL: Fenster „Aus dem Archiv zurückholen“, wenn die Person den archivierten
 	// Vorgang zurückholen darf (reopenURLFor); "" = darf nicht.
 	ReopenURL string
+	// FormPrintOK: „Formulare drucken“ – dann gibt es die Taste „Arbeitsschein“.
+	FormPrintOK bool
 }
 
 // buildWorkRecActs: was die Person am Vorgang darf – dieselben Regeln wie der Server
@@ -429,6 +431,9 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 
 	out.Edit = act(editOK, why(edit), "edit")
 	out.Print = workAct{OK: true, Arg: in.ProtocolURL} // Arg leer = Seite drucken (list-print)
+	if in.FormPrintOK && k.Key != setupRef {
+		out.PrintForm = workAct{OK: true, Arg: "/forms/arbeitsschein/" + k.Key + "/" + url.PathEscape(id)}
+	}
 
 	if ck, ok := completionKinds[k.Key]; ok { // Fertigstellen: öffnen wie completionKind
 		out.Complete = onlyOpen(can(ck.EditPerm) || in.InvolvedDone, why(ck.EditPerm), ck.Type+":"+id)
@@ -517,6 +522,7 @@ func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel work
 		in.InvolvedDone = h.completionInvolved(r, ck, sel.ID)
 	}
 	in.BookOK = h.systemBookOK(r)
+	in.FormPrintOK = h.db != nil && h.formsAny(r, permFormsPrint)
 	if k.Key == "maintenance" && !sel.Open && h.db != nil {
 		in.ProtocolURL = h.maintProtocolURLs(ctx, []string{sel.ID})[sel.ID]
 	}

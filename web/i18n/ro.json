@@ -5473,5 +5473,9 @@
  "T": "e",
  "C": "o",
  "O": "u",
- "К": "л"
+ "К": "л",
+  "Arbeitsschein": "Fișă de lucru",
+  "Arbeitsschein als PDF": "Fișă de lucru ca PDF",
+ "Prüfprotokoll": "Proces-verbal de verificare",
+ "Prüfprotokoll als PDF": "Proces-verbal de verificare ca PDF"
 }

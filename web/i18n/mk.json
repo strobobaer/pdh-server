@@ -5473,5 +5473,9 @@
  "T": "l",
  "C": "i",
  "O": "u",
- "К": "ч"
+ "К": "ч",
+  "Arbeitsschein": "Работен налог",
+  "Arbeitsschein als PDF": "Работен налог како PDF",
+ "Prüfprotokoll": "Протокол од проверка",
+ "Prüfprotokoll als PDF": "Протокол од проверка како PDF"
 }
