@@ -124,6 +124,7 @@ type apiNode struct {
 	VIP6Held  string `json:"vip6_held"` // mitwandernde IPv6-Adresse auf diesem Server ("" = keine)
 	HooksSum  string `json:"hooks_sum"`
 	TunnelSum string `json:"tunnel_sum"`
+	KeyFP     string `json:"key_fp"` // Kennung des Datenschlüssels (keyfp.go), "" = unbekannt
 
 	// Netzwerkzustand dieses Servers (nil = unbekannt, z. B. älterer Partner)
 	Net *hostnet.Summary `json:"net,omitempty"`

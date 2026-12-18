@@ -15,10 +15,12 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"pdh/pkg/datakey"
 )
 
 const (
-	microsoftAccountWork    = "work"
+	microsoftAccountWork   = "work"
 	microsoftAccountPrivate = "private"
 )
 
@@ -401,6 +403,14 @@ func (h *Handler) fetchMicrosoftProfile(ctx context.Context, accessToken string)
 }
 
 func (h *Handler) encryptMicrosoftToken(plain string) (string, error) {
+	if datakey.WriteV2() {
+		return datakey.SealV2(purposeMSToken, plain)
+	}
+	return h.sealMicrosoftLegacy(plain)
+}
+
+// sealMicrosoftLegacy: bisheriges Format (Schlüssel aus dem Anmelde-Schlüssel, Base64 ohne Präfix).
+func (h *Handler) sealMicrosoftLegacy(plain string) (string, error) {
 	key := sha256.Sum256([]byte("pdh/microsoft-token/v1/" + h.jwtSecret))
 	block, err := aes.NewCipher(key[:])
 	if err != nil {
@@ -419,6 +429,9 @@ func (h *Handler) encryptMicrosoftToken(plain string) (string, error) {
 }
 
 func (h *Handler) decryptMicrosoftToken(encoded string) (string, error) {
+	if datakey.IsV2(encoded) {
+		return datakey.OpenV2(purposeMSToken, encoded)
+	}
 	sealed, err := base64.RawStdEncoding.DecodeString(encoded)
 	if err != nil {
 		return "", err

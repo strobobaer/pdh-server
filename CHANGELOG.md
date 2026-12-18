@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.269] – 2026-12-18
+
+### Sicherheit
+- Gespeicherte Geheimnisse (Kennwörter von Fremdsystemen, WLAN-Kennwörter, Zertifikats-, VPN- und SSH-Schlüssel, Microsoft-Tokens) bekommen je Verwendungszweck einen eigenen Teilschlüssel aus dem Datenschlüssel `PDH_SETTINGS_KEY` und ein Formatkennzeichen (`v2`). Der Schlüssel gehört wie die ganze Einstellungsdatei in jede Sicherung; ohne sie sind die Geheimnisse verloren – das Handbuch weist deutlich darauf hin.
+- Das neue Format wird erst nach Freigabe in den Server-Einstellungen geschrieben (Karte „Datenschlüssel“, „Ins neue Format umschreiben“, Recht „Security“ in allen Abteilungen). Im Verbund prüft das PDH vorher selbst, dass jeder Server erreichbar ist, die Version hat und dieselbe Schlüssel-Kennung meldet; die Umstellung läuft im Hintergrund, zählt umgeschriebene, nicht lesbare und übersprungene Werte und lässt sich mit „Zurück zum alten Format“ rückgängig machen (mit Wartezeit, damit auch der zweite Server den Schalter kennt). Alte Werte bleiben immer lesbar.
+- Lässt sich ein Geheimnis im neuen Format nicht öffnen (falscher Schlüssel), erzeugen Mail-Brücke und ESPPDH kein Ersatzkennwort mehr, das den gespeicherten Wert überschriebe; sie melden den Fehler mit Hinweis auf `PDH_SETTINGS_KEY`.
+- E-Mail: Die Anmeldung am Mailserver geht nur noch über TLS mit geprüftem Zertifikat. Bei der Verschlüsselung „none“ wurde bisher das Kennwort auch dann gesendet, wenn der Server kein TLS anbot. Ausnahme bleibt der eigene Rechner (Mail-Brücke); für ein Relais im Haus ohne TLS gibt es den ausdrücklichen Schalter `PDH_SMTP_INSECURE` samt Warnung, die schon vor dem Abweisen erscheint. **Wer ein solches Relais nutzt, muss den Schalter nach dem Update setzen oder das Relais auf STARTTLS umstellen.**
+- SQL-Server- und MySQL-Verbindungen (Import/Export): Neue Verbindungen sind mit TLS-Verschlüsselung vorbelegt, ein Hinweis erklärt den Grund und den Umgang mit selbst erzeugten Zertifikaten. Bestehende Verbindungen laufen unverändert weiter.
+
 ## [0.82.267] – 2026-12-18
 
 ### Sicherheit

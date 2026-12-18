@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -42,13 +41,8 @@ const (
 
 // networkKey: Schlüssel für die WLAN-Kennwörter (wie bei den Verbindungen aus dem
 // eigenen Schlüssel PDH_CREDENTIALS_KEY, sonst aus dem JWT-Secret abgeleitet).
-func (h *Handler) networkKey() []byte {
-	secret := h.mailConfig().CredentialsKey
-	if secret == "" {
-		secret = h.jwtSecret
-	}
-	sum := sha256.Sum256([]byte("pdh-network:" + secret))
-	return sum[:]
+func (h *Handler) networkKey() secretKey {
+	return h.purposeKey(purposeNetwork, "pdh-network")
 }
 
 type NetSegment struct {

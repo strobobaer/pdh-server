@@ -1439,6 +1439,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/nextcloud/mail", h.NextcloudMailWeb)   // Mail-Brücke: Nextcloud versendet über das PDH (mail_bridge.go)
 	r.Post("/admin/server-config/nextcloud/sync", h.NextcloudSyncWeb)   // Abgleich PDH → Nextcloud (nextcloud_sync.go)
 	r.Post("/admin/server-config/import", h.ServerConfigImportWeb)
+	r.Post("/admin/server-config/datakey", h.DataKeyWeb) // Geheimnisse: neues Format (secret_rewrite.go)
 	r.Post("/admin/server-config/takeover", h.ServerConfigTakeOverWeb)
 	r.Post("/admin/server-config/env-remove", h.ServerConfigEnvRemoveWeb)
 	r.Post("/admin/server-config/nextcloud-theming", h.ServerConfigNextcloudThemingWeb)

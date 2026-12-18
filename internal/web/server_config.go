@@ -62,6 +62,7 @@ var envGroups = []envGroup{
 		{Key: "PDH_SMTP_HOST", Label: "SMTP-Server", Type: "text"},
 		{Key: "PDH_SMTP_PORT", Label: "Port", Help: "Leer = der übliche Port zur Verschlüsselung (starttls 587, tls 465, none 25).", Type: "number"},
 		{Key: "PDH_SMTP_TLS", Label: "Verschlüsselung", Help: "starttls = Port 587, tls = Port 465.", Type: "select", Options: []string{"starttls", "tls", "none"}, Default: "starttls"},
+		{Key: "PDH_SMTP_INSECURE", Label: "Anmeldung ohne TLS erlauben", Help: "Nur für ein Relais im Haus ohne TLS (Verschlüsselung none): Das Kennwort geht dann unverschlüsselt durchs Netz. Aus = Anmeldung nur über TLS mit geprüftem Zertifikat (oder am eigenen Rechner).", Type: "bool", Default: "false"},
 		{Key: "PDH_SMTP_USER", Label: "Benutzer", Type: "text"},
 		{Key: "PDH_SMTP_PASSWORD", Label: "Passwort", Type: "text", Secret: true},
 		{Key: "PDH_SMTP_FROM", Label: "Absender", Help: "Bei Microsoft 365 (graph) die Adresse des Postfachs, aus dem gesendet wird.", Type: "email"},
@@ -202,6 +203,7 @@ type ServerConfigData struct {
 	// Reiter „Passwörter“ (password_policy.go)
 	Policy          *users.PasswordPolicy
 	PasswordPending int
+	DataKey         DataKeyStatus // Karte „Datenschlüssel“ (secret_rewrite.go), nur im Reiter „Server“
 }
 
 // ActiveTab: der Reiter, den die Seite im neuen Rahmen zeigt (dort gibt es keine Reiterleiste,
@@ -361,7 +363,36 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 		_ = h.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM users WHERE active AND must_change_password`).Scan(&d.PasswordPending)
 	}
 	d.Origin = h.requestOrigin(r).Label(h.requestLang(r))
+	if d.ActiveTab() == "server" {
+		if h.mayDataKey(r) {
+			d.DataKey = h.dataKeyStatus(r.Context())
+			d.DataKey.Insecure = h.mailInsecureWarnings()
+		}
+	}
 	h.render(w, "server_config", d)
+}
+
+// mayDataKey: Karte „Datenschlüssel“ sehen und bedienen – Server-Einstellungen und das Recht
+// „Security“ überall (dieselbe Regel wie die Seite Security: das Format gilt für alle Abteilungen).
+func (h *Handler) mayDataKey(r *http.Request) bool {
+	return h.canServerConfig(r) && h.hasPermEverywhere(r, permSecurity)
+}
+
+// DataKeyWeb: POST /admin/server-config/datakey (action=enable|disable) – Geheimnisse auf das
+// neue Format (Unterschlüssel je Zweck) umstellen bzw. zurück auf das alte (secret_rewrite.go).
+// Die Arbeit läuft im Hintergrund (startDataKeyJob); die Seite zeigt den Stand.
+func (h *Handler) DataKeyWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.mayDataKey(r) || h.db == nil {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	_ = r.ParseForm()
+	on := r.FormValue("action") != "disable"
+	if err := h.startDataKeyJob(on, h.chatUserName(r.Context(), getUser(r).ID)); err != nil {
+		serverConfigRedirect(w, r, "server", "", err)
+		return
+	}
+	serverConfigRedirect(w, r, "server", "Die Umstellung läuft im Hintergrund – der Stand steht auf dieser Karte.", nil)
 }
 
 // ServerConfigImportWeb: POST /admin/server-config/import - Werte aus der

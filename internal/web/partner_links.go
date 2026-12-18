@@ -2,14 +2,8 @@ package web
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -47,55 +41,8 @@ func (h *Handler) canPartnerCredentials(r *http.Request) bool {
 // credentialKey: eigener Schluessel ueber PDH_CREDENTIALS_KEY, sonst aus
 // dem JWT-Secret abgeleitet. Achtung: Wechsel des Schluessels macht
 // gespeicherte Passwoerter unlesbar (sie muessen neu erfasst werden).
-func (h *Handler) credentialKey() []byte {
-	secret := h.mailConfig().CredentialsKey
-	if secret == "" {
-		secret = h.jwtSecret
-	}
-	sum := sha256.Sum256([]byte("pdh-partner-credentials:" + secret))
-	return sum[:]
-}
-
-func encryptSecret(key []byte, plain string) (string, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return "", err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", err
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return "", err
-	}
-	return "v1:" + base64.StdEncoding.EncodeToString(gcm.Seal(nonce, nonce, []byte(plain), nil)), nil
-}
-
-func decryptSecret(key []byte, enc string) (string, error) {
-	if enc == "" {
-		return "", nil
-	}
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(enc, "v1:"))
-	if err != nil {
-		return "", err
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return "", err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", err
-	}
-	if len(raw) < gcm.NonceSize() {
-		return "", errors.New("ungültiger Schlüsseltext")
-	}
-	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
-	if err != nil {
-		return "", errors.New("Passwort kann nicht entschlüsselt werden (Schlüssel geändert?)")
-	}
-	return string(plain), nil
+func (h *Handler) credentialKey() secretKey {
+	return h.purposeKey(purposePartner, "pdh-partner-credentials")
 }
 
 // PartnerLinkView ist ein Portal-/Shop-Link auf der Partner-Detailseite.
