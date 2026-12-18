@@ -116,6 +116,7 @@ type sshView struct {
 	// sshd-Härtung (nur Hinweis)
 	DisableCmd string
 	History    []sshHistView
+	Key        *sshKeyView // Abschnitt „Schlüssel für den SSH-Zugang“
 }
 
 // Language: Sprache für die Vorlage.
@@ -182,6 +183,7 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 	}
 	if cluster {
 		v.Cluster, v.State = true, "verbund"
+		v.Key = h.sshKeyViewFor(ctx, v, nil)
 		return v
 	}
 	v.History = h.sshHistoryView(ctx)
@@ -224,7 +226,7 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 		case st.PasswordAuth == nil:
 			line("info", "ti-help-circle", tr(lang, "Ob der sshd Kennwörter annimmt, ließ sich nicht lesen."))
 		case *st.PasswordAuth:
-			line("warn", "ti-alert-triangle", tr(lang, "Der sshd nimmt Kennwörter an. Mit Cloudflare Access davor ist das vertretbar, besser sind Schlüssel – lege zuerst einen Schlüssel für dein Konto an (ssh-copy-id), sonst sperrst du dich aus, und schalte dann die Kennwortanmeldung ab. Das PDH ändert den sshd nie."))
+			line("warn", "ti-alert-triangle", tr(lang, "Der sshd nimmt Kennwörter an. Mit Cloudflare Access davor ist das vertretbar, besser sind Schlüssel – übernimm zuerst einen Schlüssel (Abschnitt „Schlüssel für den SSH-Zugang“ unten), sonst sperrst du dich aus, und schalte dann die Kennwortanmeldung ab. Das PDH ändert den sshd nie."))
 			v.DisableCmd = "echo 'PasswordAuthentication no' | sudo tee /etc/ssh/sshd_config.d/10-pdh-nur-schluessel.conf && sudo sshd -t && sudo systemctl try-reload-or-restart " + unit
 		default:
 			line("ok", "ti-key", tr(lang, "Der sshd nimmt nur Schlüssel an (keine Kennwörter)."))
@@ -306,6 +308,8 @@ func (h *Handler) sshViewFor(ctx context.Context, r *http.Request, check bool) *
 	if check && aerr == nil {
 		v.Checks = h.sshChecks(ctx, a, v.Host)
 	}
+
+	v.Key = h.sshKeyViewFor(ctx, v, st)
 
 	// Zustand
 	switch {

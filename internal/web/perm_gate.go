@@ -541,7 +541,7 @@ var gateRules = []gateRule{
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/admin/sso(?:/.*)?$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/users/[^/]+/sso/expected$`),                         // Kennung vormerken (sso_account.go)
-	gr(wPost, permSSH, gateEverywhere, false, `^/admin/server-config/ssh/(?:check|enable|disable)$`), // zusätzlich verlangt der Handler system.cloudflare (ssh_cloudflare_web.go)
+	gr(wPost, permSSH, gateEverywhere, false, `^/admin/server-config/ssh/(?:check|enable|disable|key/(?:generate|adopt|remove))$`), // zusätzlich verlangt der Handler system.cloudflare (ssh_cloudflare_web.go)
 	gr(wPost, permMaintAbort, gateEverywhere, false, `^/admin/server-config/cloudflared/abort$`),
 	// Terminal zum Linux-Host (host_terminal.go): Bestätigung nur mit dem Recht überall. GET-Wege prüft das Gate
 	// nicht (permissionGate lässt GET durch) – Seite und Datenstrom prüfen Recht, Sitzung, Spiegel, Wartung,

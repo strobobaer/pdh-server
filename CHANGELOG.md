@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.250] – 2026-12-18
+
+### Neu
+- SSH-Zugang über Cloudflare: Die Karte kann jetzt einen SSH-Schlüssel erzeugen oder deinen eigenen öffentlichen Schlüssel übernehmen und zeigt Zustand, öffentlichen Schlüssel und Fingerabdruck. Den privaten Schlüssel zeigt sie nur einmal beim Erzeugen.
+
+### Sicherheit
+- Schlüssel schreibt nur der Update-Agent, nur ins Dienstkonto (nie root), mit Sicherung der Datei; vorhandene Schlüssel bleiben. Erzeugen, Übernehmen und Entfernen fragen nach dem Kennwort und sind am Spiegel und in der Wartung gesperrt.
+
 ## [0.82.245] – 2026-12-18
 
 ### Neu
