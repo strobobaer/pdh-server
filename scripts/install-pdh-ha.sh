@@ -43,7 +43,8 @@ case "${2:-}" in
 esac
 # Vorab gebaute Datei: in der Ablage, die nur root gehoert (nie im Arbeitsordner des Dienstbenutzers - dort koennte er
 # die Datei zwischen Bau und Einsetzen austauschen, und root setzte sie als Dienst ein).
-stage_dir="${PDH_STAGE_DIR:-/var/lib/pdh-build/stage}"
+# Das Skript laeuft nur als root: der Ort ist fest und nie aus der Umgebung waehlbar.
+stage_dir=/var/lib/pdh-build/stage
 if [[ -L /var/lib/pdh-build || -L "$stage_dir" ]]; then
     echo "FEHLER: $stage_dir liegt hinter einem symbolischen Link - Abbruch." >&2
     exit 1
@@ -51,9 +52,20 @@ fi
 install -d -m 0755 -o root -g root "$(dirname "$stage_dir")" "$stage_dir"
 prebuilt="$stage_dir/pdh-ha.neu"
 
+# Zu bauender Commit: PDH_BUILD_COMMIT (vom Update, der geprüfte Ziel-Commit), sonst der Stand des Arbeitsordners.
+target_commit() {
+    if [[ "${PDH_BUILD_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]]; then
+        printf '%s' "$PDH_BUILD_COMMIT"
+    else
+        git -c safe.directory="$repo_dir" -C "$repo_dir" rev-parse HEAD
+    fi
+}
+
 # pdh-ha bauen nach $1. systemd-run setzt weder HOME noch Go-Caches.
 build_pdh_ha() {
-    export HOME="${HOME:-/root}"
+    # Feste Go-Umgebung (nichts aus Umgebung oder Benutzerdateien darf den Bau als root beeinflussen).
+    unset GONOSUMDB GONOSUMCHECK GONOPROXY GOPRIVATE GOINSECURE GOROOT GOWORK GOEXPERIMENT GODEBUG CGO_ENABLED CGO_CFLAGS CGO_LDFLAGS LD_PRELOAD LD_LIBRARY_PATH
+    export HOME=/root GOENV=off GOFLAGS= GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org
     export GOCACHE="${GOCACHE:-/var/cache/pdh-ha/go-build}"
     export GOMODCACHE="${GOMODCACHE:-/var/cache/pdh-ha/go-mod}"
     export GOPATH="${GOPATH:-/var/cache/pdh-ha/go}"
@@ -68,11 +80,11 @@ build_pdh_ha() {
         exit 1
     fi
     # root liest ggf. das Repo des PDH-Benutzers – git verlangt dafür safe.directory
-    build_commit="$(git -c safe.directory="$repo_dir" -C "$repo_dir" rev-parse HEAD)"
+    build_commit="$(target_commit)"
     # Gebaut wird aus "git archive <commit>" in einem Ordner nur fuer root, nicht im Arbeitsordner des Dienstbenutzers.
     local src_tmp
     src_tmp="$(mktemp -d /tmp/pdh-ha-bau.XXXXXX)"
-    git -c safe.directory="$repo_dir" -C "$repo_dir" archive --format=tar "$build_commit" | tar -x --no-same-owner --no-same-permissions -C "$src_tmp"
+    git -c safe.directory="$repo_dir" -c core.attributesFile=/dev/null -C "$repo_dir" archive --format=tar "$build_commit" | tar -x --no-same-owner --no-same-permissions -C "$src_tmp"
     build_version="$(tr -d '[:space:]' < "$src_tmp/VERSION")"
     local ldflags="-s -w -X main.version=$build_version -X main.commit=$build_commit"
     if ! (cd "$src_tmp" && go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$1" ./cmd/pdh-ha); then
@@ -171,7 +183,7 @@ if (( install_built )); then
         echo "Gebaute Datei $prebuilt fehlt – erst mit --build-only bauen." >&2
         exit 1
     fi
-    build_commit="$(git -c safe.directory="$repo_dir" -C "$repo_dir" rev-parse HEAD)"
+    build_commit="$(target_commit)"
     build_version="$(tr -d '[:space:]' < "$repo_dir/VERSION")"
     built_bin="$prebuilt"
 else

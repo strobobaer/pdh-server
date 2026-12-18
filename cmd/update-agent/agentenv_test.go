@@ -80,8 +80,9 @@ func TestInstallScriptsRootHardening(t *testing.T) {
 	u := readRepoFile(t, "../../install-update-agent.sh")
 	drBashSyntax(t, "install-update-agent", u)
 	for _, want := range []string{
-		"agent_env=/etc/pdh/update-agent.env", "EnvironmentFile=$agent_env", "Environment=PDH_UPDATE_AGENT_ENV=$agent_env",
-		"chmod 0600 \"$new_env\"", "chown root:root \"$new_env\"", "git -c safe.directory=\"$repo_dir\" -C \"$repo_dir\" archive --format=tar",
+		"agent_env=/etc/pdh/update-agent.env", "EnvironmentFile=-$agent_env", "Environment=PDH_UPDATE_AGENT_ENV=$agent_env",
+			`as_checkout_owner mv -f "$repo_dir/bin/$f.neu" "$repo_dir/bin/$f"`, `GOENV=off`, `trap 'rm -f "${new_env:-}"`,
+		"chmod 0600 \"$new_env\"", "chown root:root \"$new_env\"", "git -c safe.directory=\"$repo_dir\" -c core.attributesFile=/dev/null -C \"$repo_dir\" archive --format=tar",
 		"as_checkout_owner", `install -m 0755 "$build_tmp/out/update-agent" /usr/local/bin/pdh-update-agent`,
 		"set_env_value PDH_UPDATE_AGENT_TOKEN",
 	} {
@@ -89,7 +90,7 @@ func TestInstallScriptsRootHardening(t *testing.T) {
 			t.Errorf("install-update-agent.sh: %q fehlt", want)
 		}
 	}
-	for _, bad := range []string{"EnvironmentFile=$env_file", `(cd "$repo_dir" && go build`, "\n        sed -i \"s|^${key}"} {
+	for _, bad := range []string{"EnvironmentFile=$env_file", `(cd "$repo_dir" && go build`, `> "$repo_dir/bin/pdh"`, "\n        sed -i \"s|^${key}"} {
 		if strings.Contains(u, bad) {
 			t.Errorf("install-update-agent.sh enthält noch %q", bad)
 		}
@@ -101,11 +102,11 @@ func TestInstallScriptsRootHardening(t *testing.T) {
 
 	s := readRepoFile(t, "../../install_update.sh")
 	for _, want := range []string{
-		`git_as_checkout_owner archive --format=tar "$target" | tar -x --no-same-owner --no-same-permissions -C "$build_tmp/src"`,
+		`archive_target "$build_tmp/src"`, `reset_root_go_env`, `agent_unit_has_own_env`, `scripts_dir="$trust_dir/scripts"`, `Uebergang: Bau des alten Skripts`,
 		`(cd "$build_tmp/src" && go build -buildvcs=false -trimpath -ldflags="-s -w -X main.buildCommit=$target" -o "$build_tmp/out/pdh" ./cmd/server)`,
 		`install -m 0755 "$stage_dir/update-agent" "$agent_bin"`, "stage_dir=/var/lib/pdh-build/stage",
 		`as_checkout_owner mkdir -p "$bin_dir"`, `as_checkout_owner mv -f "$bin_dir/pdh.neu" "$bin_dir/pdh"`,
-		`printf '%s\n' "$target" > "$stage_dir/.built-commit"`, "/etc/pdh/update-agent.env fehlt",
+		`printf '%s\n' "$target" > "$stage_dir/.built-commit"`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("install_update.sh: %q fehlt", want)
@@ -124,7 +125,7 @@ func TestInstallScriptsRootHardening(t *testing.T) {
 
 	h := readRepoFile(t, "../../scripts/install-pdh-ha.sh")
 	drBashSyntax(t, "install-pdh-ha", h)
-	for _, want := range []string{`prebuilt="$stage_dir/pdh-ha.neu"`, `archive --format=tar "$build_commit"`, "/var/lib/pdh-build/stage"} {
+	for _, want := range []string{`prebuilt="$stage_dir/pdh-ha.neu"`, `archive --format=tar "$build_commit"`, "/var/lib/pdh-build/stage", "PDH_BUILD_COMMIT", "core.attributesFile=/dev/null", "GOENV=off"} {
 		if !strings.Contains(h, want) {
 			t.Errorf("install-pdh-ha.sh: %q fehlt", want)
 		}

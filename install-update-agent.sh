@@ -79,8 +79,8 @@ set_env_value PDH_UPDATE_AGENT_URL "http://127.0.0.1:8091"
 
 # --- /etc/pdh/update-agent.env (root:root, 0600) -----------------------------------------------------------------
 # Nur die Werte, die der Agent braucht. Beim ersten Mal aus der bisherigen .env uebernommen (die Werte werden nie
-# ausgegeben). Danach gilt die Datei: spaetere Aenderungen der Datenbank-Zugangsdaten bzw. der Netzlaufwerk-Vorgaben in
-# der .env muessen hier nachgezogen werden. Das Token wird bei jedem Lauf mit der .env abgeglichen.
+# ausgegeben). Bei jedem Lauf dieses Skripts werden Token, Datenbank-Zugangsdaten und Netzlaufwerk-Vorgaben aus der .env
+# aufgefrischt (sie ist maßgeblich); Werte, die nur in der Agent-Datei stehen, bleiben erhalten.
 agent_env=/etc/pdh/update-agent.env
 agent_keys=(PDH_DATABASE_NAME PDH_DATABASE_HOST PDH_DATABASE_PORT PDH_DATABASE_USER PDH_DATABASE_PASSWORD PDH_DATABASE_SSLMODE
     PDH_COMPOSE_PROJECT_NAME PDH_MOUNT_UID PDH_MOUNT_GID PDH_MOUNT_ROOT)
@@ -91,30 +91,33 @@ fi
 install -d -m 0755 -o root -g root /etc/pdh
 umask 077
 new_env="$(mktemp /etc/pdh/.update-agent.env.XXXXXX)"
+trap 'rm -f "${new_env:-}"; rm -rf "${build_tmp:-}"' EXIT
 {
     printf '# PDH Update-Agent: Umgebung der root-Einheit pdh-update-agent (root:root, 0600).\n'
     printf '# Wird von install-update-agent.sh angelegt; das Token muss dem in der .env des PDH gleichen.\n'
     printf 'PDH_UPDATE_AGENT_TOKEN=%s\n' "$token"
     for key in "${agent_keys[@]}"; do
-        if [[ -f "$agent_env" ]] && grep -qE "^${key}=" "$agent_env"; then
+        # Die .env des PDH ist maßgeblich (dort aendert der Anwender die Datenbank-Zugangsdaten); fehlt der Wert dort,
+        # bleibt ein bisher in der Agent-Datei stehender Wert erhalten.
+        value="$(env_value "$env_file" "$key")"
+        if [[ -n "$value" ]]; then
+            printf '%s=%s\n' "$key" "$value"
+        elif [[ -f "$agent_env" ]] && grep -qE "^${key}=" "$agent_env"; then
             grep -E "^${key}=" "$agent_env" | tail -n 1
-        else
-            value="$(env_value "$env_file" "$key")"
-            if [[ -n "$value" ]]; then
-                printf '%s=%s\n' "$key" "$value"
-            fi
         fi
     done
 } > "$new_env"
 chown root:root "$new_env"
 chmod 0600 "$new_env"
 mv -f "$new_env" "$agent_env"
+new_env=""
 umask 022
 
 # Go: Das Projekt braucht die Go-Version aus go.mod (derzeit 1.27, wegen tailscale.com und des
 # Anthropic-SDK). Aeltere Installationen ab Go 1.21 (z. B. Ubuntu 24.04 mit 1.22)
 # laden die passende Version beim Bauen selbst nach (GOTOOLCHAIN=auto).
-export GOTOOLCHAIN=auto
+unset GONOSUMDB GONOSUMCHECK GONOPROXY GOPRIVATE GOINSECURE GOROOT GOWORK GOEXPERIMENT GODEBUG CGO_ENABLED CGO_CFLAGS CGO_LDFLAGS LD_PRELOAD LD_LIBRARY_PATH
+export HOME=/root GOENV=off GOFLAGS= GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org GOTOOLCHAIN=auto
 go_minor="$(go env GOVERSION 2>/dev/null | sed -nE 's/^go1\.([0-9]+).*/\1/p')"
 if [[ -z "$go_minor" || "$go_minor" -lt 21 ]]; then
     echo "Go $(go env GOVERSION 2>/dev/null || echo '?') ist zu alt: noetig ist mindestens Go 1.21 (laedt dann Go 1.27 selbst nach). Bitte Go aktualisieren." >&2
@@ -126,14 +129,18 @@ fi
 build_commit="$(git -c safe.directory="$repo_dir" -C "$repo_dir" rev-parse HEAD)"
 install -d -m 0750 /var/cache/pdh-updater /var/cache/pdh-updater/go
 build_tmp="$(mktemp -d /tmp/pdh-agent-bau.XXXXXX)"
-trap 'rm -rf "$build_tmp"' EXIT
 mkdir "$build_tmp/src" "$build_tmp/out"
-git -c safe.directory="$repo_dir" -C "$repo_dir" archive --format=tar "$build_commit" | tar -x --no-same-owner --no-same-permissions -C "$build_tmp/src"
+git -c safe.directory="$repo_dir" -c core.attributesFile=/dev/null -C "$repo_dir" archive --format=tar "$build_commit" | tar -x --no-same-owner --no-same-permissions -C "$build_tmp/src"
 (cd "$build_tmp/src" && go build -buildvcs=false -trimpath -ldflags="-s -w -X main.buildCommit=$build_commit" -o "$build_tmp/out/pdh" ./cmd/server)
 (cd "$build_tmp/src" && go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$build_tmp/out/update-agent" ./cmd/update-agent)
 as_checkout_owner mkdir -p "$repo_dir/bin"
-as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$repo_dir/bin/pdh" < "$build_tmp/out/pdh"
-as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$repo_dir/bin/update-agent" < "$build_tmp/out/update-agent"
+# Nie an Ort und Stelle schreiben: Die Dateien in bin/ koennen root gehoeren (aelteres Update) und pdh laeuft gerade daraus
+# (ETXTBSY). Als Besitzer unter neuem Namen schreiben und umbenennen - das ersetzt auch eine root-eigene Datei.
+for f in pdh update-agent; do
+    as_checkout_owner rm -f "$repo_dir/bin/$f.neu"
+    as_checkout_owner sh -c 'umask 022 && cat > "$1" && chmod 0755 "$1"' _ "$repo_dir/bin/$f.neu" < "$build_tmp/out/$f"
+    as_checkout_owner mv -f "$repo_dir/bin/$f.neu" "$repo_dir/bin/$f"
+done
 install -m 0755 "$build_tmp/out/update-agent" /usr/local/bin/pdh-update-agent
 
 cat > /etc/systemd/system/pdh-update-agent.service <<EOF
@@ -144,7 +151,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-EnvironmentFile=$agent_env
+EnvironmentFile=-$agent_env
 Environment=PDH_UPDATE_AGENT_ENV=$agent_env
 Environment=PDH_UPDATE_LISTEN=127.0.0.1:8091
 Environment=PDH_UPDATE_MODE=systemd

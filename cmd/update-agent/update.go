@@ -236,7 +236,9 @@ func (a *updateAgent) runUpdate(args []string) {
 	script := filepath.Join(a.repoDir, "install_update.sh")
 	command := exec.Command("bash", append([]string{script}, args...)...)
 	command.Dir = a.repoDir
-	command.Env = updateEnv(os.Environ(), a.mode)
+	// Der Update-Zweig kommt vom Agenten (geprueft, Standard main), nicht aus der Umgebung des Skripts: Mit eigener
+	// Umgebungsdatei (ohne .env des PDH) kennt das Skript PDH_UPDATE_BRANCH sonst nicht. Der spaetere Eintrag gilt.
+	command.Env = append(updateEnv(os.Environ(), a.mode), "PDH_UPDATE_BRANCH="+a.updateBranchName())
 	command.Stdout = output
 	command.Stderr = output
 	err := command.Run()

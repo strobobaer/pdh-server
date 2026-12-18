@@ -265,7 +265,7 @@ func newFinishEnv(t *testing.T) *finishEnv {
 		}
 	}
 	w(filepath.Join(repo, "install_update.sh"), readRepoFile(t, "../../install_update.sh"))
-	w(filepath.Join(repo, "scripts", "install-pdh-ha.sh"), "#!/usr/bin/env bash\necho \"install-pdh-ha $*\" >> \"$PDH_TEST_LOG\"\n")
+	w(filepath.Join(repo, "scripts", "install-pdh-ha.sh"), "#!/usr/bin/env bash\necho \"install-pdh-ha $*\" >> \"$PDH_TEST_LOG\"\ncase \"$*\" in *--build-only*) if [ -n \"${PDH_STAGE_DIR:-}\" ]; then printf '#!/bin/sh\\n' > \"$PDH_STAGE_DIR/pdh-ha.neu\"; chmod +x \"$PDH_STAGE_DIR/pdh-ha.neu\"; fi;; esac\n")
 	w(filepath.Join(repo, "scripts", "pdh-os-update"), readRepoFile(t, "../../scripts/pdh-os-update"))
 	w(filepath.Join(repo, ".gitignore"), "bin/\n")
 	stub := func(name, body string) { w(filepath.Join(dir, "stubs", name), "#!/usr/bin/env bash\n"+body+"\n") }
@@ -347,6 +347,64 @@ func TestFinishRefusesMissingFilesBeforeRestart(t *testing.T) {
 	log, out, code = e.run(t, "0", "--finish")
 	if code == 0 || !strings.Contains(out, "gebaut wurde") || strings.Contains(log, "systemctl") {
 		t.Fatalf("Abschluss mit fremdem Bau: code %d, %s\n%s", code, out, log)
+	}
+}
+
+// Übergang: Das erste Update läuft mit --no-restart noch durch das ALTE Skript (baut nur nach bin/ und schreibt dort
+// .built-commit), --finish dann mit dem neuen (Ablage der Bauergebnisse außerhalb von bin/). Statt abzubrechen, baut
+// --finish den Update-Agenten einmal aus dem Ziel-Commit in die Ablage und macht weiter.
+func TestFinishBridgesBuildOfOldScript(t *testing.T) {
+	e := newFinishEnv(t)
+	e.env = `PDH_STAGE_DIR="$PWD/stage" `
+	// go-Stub: legt die Datei hinter -o an (ein echter Bau schriebe sie)
+	goStub := "#!/usr/bin/env bash\necho \"go $*\" >> \"$PDH_TEST_LOG\"\nwhile [ $# -gt 0 ]; do if [ \"$1\" = -o ]; then printf '#!/bin/sh\\n' > \"$2\"; fi; shift; done\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(e.dir, "stubs", "go"), []byte(goStub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Zustand nach dem alten Skript: alles in bin/, nichts in der Ablage
+	e.put(t, "pdh", "#!/bin/sh\n")
+	e.put(t, "update-agent", "#!/bin/sh\n")
+	e.put(t, "pdh-ha.neu", "#!/bin/sh\n")
+	e.put(t, ".built-commit", e.head(t)+"\n")
+	log, out, code := e.run(t, "0", "--finish")
+	if code != 0 {
+		t.Fatalf("Übergang gescheitert: code %d, %s\n%s", code, out, log)
+	}
+	stage := filepath.Join(e.dir, "stage")
+	if b, _ := os.ReadFile(filepath.Join(stage, ".built-commit")); strings.TrimSpace(string(b)) != e.head(t) {
+		t.Errorf("Ablage ohne Bau-Stand: %q", b)
+	}
+	for _, f := range []string{"update-agent", "pdh-ha.neu"} {
+		if _, err := os.Stat(filepath.Join(stage, f)); err != nil {
+			t.Errorf("%s fehlt in der Ablage: %v", f, err)
+		}
+	}
+	if !strings.Contains(log, "go build") || !strings.Contains(log, "./cmd/update-agent") {
+		t.Errorf("Update-Agent nicht gebaut:\n%s", log)
+	}
+	if !strings.Contains(log, "--build-only") || !strings.Contains(log, "--install-built") {
+		t.Errorf("pdh-ha nicht gebaut und eingesetzt:\n%s", log)
+	}
+	if !strings.Contains(log, "systemctl restart pdh\n") {
+		t.Errorf("pdh nicht neu gestartet:\n%s", log)
+	}
+	// ein Bau aus anderem Stand bleibt abgelehnt (kein Übergang)
+	e2 := newFinishEnv(t)
+	e2.env = `PDH_STAGE_DIR="$PWD/stage" `
+	if err := os.MkdirAll(filepath.Join(e2.dir, "stage"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e2.dir, "stage", "update-agent"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e2.dir, "stage", "pdh-ha.neu"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e2.put(t, "pdh", "#!/bin/sh\n")
+	e2.put(t, ".built-commit", "0000000000000000000000000000000000000000\n")
+	log, out, code = e2.run(t, "0", "--finish")
+	if code == 0 || !strings.Contains(out, "gebaut wurde") || strings.Contains(log, "systemctl") {
+		t.Fatalf("fremder Bau nicht abgelehnt: code %d, %s\n%s", code, out, log)
 	}
 }
 
@@ -559,7 +617,7 @@ func TestInstallScriptBuildsScreensaver(t *testing.T) {
 	for _, want := range []string{"./cmd/pdh-schoner", "-H windowsgui", "pdh-bildschirmschoner.scr.neu", "schoner_ok=1",
 		`schoner_ok=0; echo "WARNUNG: Der Bildschirmschoner`, `if (( schoner_ok )); then`,
 		`schoner_tmp="$(mktemp -d /tmp/pdh-schoner-bau.XXXXXX)"`,
-		`git_as_checkout_owner archive --format=tar "$target" | tar -x --no-same-owner --no-same-permissions -C "$schoner_tmp/src"`,
+		`archive_target "$schoner_tmp/src"`,
 		`(cd "$schoner_tmp/src" && CGO_ENABLED=0 GOOS=windows`,
 		`-o "$schoner_tmp/pdh-bildschirmschoner.scr"`, `sha256sum "$schoner_tmp/pdh-bildschirmschoner.scr"`,
 		`as_checkout_owner rm -f "$bin_dir/pdh-bildschirmschoner.scr.neu"`,

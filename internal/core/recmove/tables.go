@@ -129,6 +129,8 @@ var Excluded = map[string]string{
 	"sync_purge_items.ref_id":              "Protokoll „Importe löschen“: Kennung eines gelöschten Vorgangs, kein Verweis",
 	"attendance_history.ref_id":            "Anwesenheit bzw. Arbeitszeit, kein Vorgang",
 	"master_data_merges.source_id":         "Protokoll „Stammdaten zusammenführen“: Kennung eines Partners oder einer Kostenstelle, kein Vorgang",
+	"document_uses.ref_id":                 "Verwendungsnachweis eines Dokuments (nur anhängen), kein Verweis der beim Verschieben mitziehen muss",
+	"document_uses.ref_type":               "Verwendungsnachweis eines Dokuments, siehe document_uses.ref_id",
 	"master_data_merges.target_id":         "Protokoll „Stammdaten zusammenführen“, siehe master_data_merges.source_id",
 }
 

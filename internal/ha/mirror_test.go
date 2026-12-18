@@ -186,6 +186,9 @@ func TestMirrorSources(t *testing.T) {
 	if !has(byL("etc-pdh"), "--exclude=/update-agent.env") {
 		t.Error("etc-pdh muss update-agent.env ausschließen (Token je Server)")
 	}
+	if !has(byL("etc-pdh"), "--exclude=/.update-agent.env.*") {
+		t.Error("etc-pdh muss die Temp-Datei .update-agent.env.* ausschließen")
+	}
 	nd := byL("nextcloud-data")
 	for _, e := range []string{"--exclude=/appdata_*/preview/", "--exclude=/*/uploads/", "--exclude=*.part", "--exclude=/nextcloud.log"} {
 		if !has(nd, e) {

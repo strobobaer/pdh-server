@@ -122,7 +122,7 @@ func MirrorSources(repo string, s Settings) []MirrorSource {
 	src := []MirrorSource{
 		{Label: "uploads", Path: path.Join(repo, "uploads"), Instant: true},
 		{Label: "chat_files", Path: path.Join(repo, "chat_files"), Instant: true},
-		{Label: "etc-pdh", Path: "/etc/pdh", Exclude: []string{"--exclude=/ha/", "--exclude=/update-agent.env"}},
+		{Label: "etc-pdh", Path: "/etc/pdh", Exclude: []string{"--exclude=/ha/", "--exclude=/update-agent.env", "--exclude=/.update-agent.env.*"}},
 	}
 	// Zertifikate des PDH (Let's Encrypt): unabhängig von „Nextcloud mitnehmen“, zuletzt
 	certs := MirrorSource{Label: MirrorCertLabel, Path: "/etc/ssl/pdh", Optional: true}
