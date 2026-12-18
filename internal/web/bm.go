@@ -56,6 +56,8 @@ type bmReportRow struct {
 	Void                                                    bool // storniert: sichtbar, zählt aber nicht
 	// berichtigt: Person vor der Berichtigung und Grund; FixURL nur mit dem Recht zum Korrigieren
 	Before, Why, FixURL string
+	// FormURL: Ausgabe-/Übergabeschein (PDF) – nur mit „Formulare drucken“ und bm.issue/bm.admin an der Ausgabestelle
+	FormURL string
 }
 
 // bmNodeRow: Lagerort in der Verwaltung der Ausgabestellen.
@@ -547,10 +549,15 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 	var infra map[string]string // erst laden, wenn eine Zeile eine Anlage nennt
 	var total float64
 	type bmFixable struct {
-		row              int
+		row            int
 		id, part, node string
 	}
 	var fixable []bmFixable
+	type bmFormRef struct {
+		row           int
+		id, node, grp string // grp: eine Buchung (Zeitpunkt, Art, Person) – sie kann mehrere Ausgabestellen umfassen
+	}
+	var formIDs []bmFormRef
 	for rows.Next() {
 		var at time.Time
 		var kind, person, part, unit, kst, infraID, node string
@@ -586,6 +593,7 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 			Before: before, Why: why})
 		if !void { // das Recht wird nach dem Lesen geprüft (die Abfrage belegt noch eine Verbindung)
 			fixable = append(fixable, bmFixable{len(d.Report) - 1, id, partID, moveNode})
+			formIDs = append(formIDs, bmFormRef{len(d.Report) - 1, id, node, at.Format(time.RFC3339Nano) + "|" + kind + "|" + person})
 		}
 	}
 	rows.Close()
@@ -599,6 +607,29 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		}
 		if ok {
 			d.Report[f.row].FixURL = listURL("/bm", q, map[string]string{"fix": f.id, "msg": "", "err": "", "ok": ""})
+		}
+	}
+	if h.hasPerm(r, permFormsPrint) {
+		okNode := map[string]bool{}
+		groupOK := map[string]bool{} // der Beleg gilt für die ganze Buchung: Link nur mit Recht an allen ihren Ausgabestellen
+		for _, f := range formIDs {
+			ok, seen := okNode[f.node]
+			if !seen {
+				a, _ := h.bmNodeAllowed(r, f.node, []string{"bm.issue"})
+				b, _ := h.bmNodeAllowed(r, f.node, []string{"bm.admin"})
+				ok = (a || b) && h.hasPermRec(r, permFormsPrint, "storage", f.node)
+				okNode[f.node] = ok
+			}
+			if g, has := groupOK[f.grp]; !has {
+				groupOK[f.grp] = ok
+			} else {
+				groupOK[f.grp] = g && ok
+			}
+		}
+		for _, f := range formIDs {
+			if groupOK[f.grp] {
+				d.Report[f.row].FormURL = "/forms/ausgabeschein/bm/" + f.id
+			}
 		}
 	}
 	if fix := q.Get("fix"); isUUIDString(fix) {

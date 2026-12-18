@@ -18,6 +18,9 @@
     <p class="muted">{{t "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden."}}</p>
     <label class="check"><input type="checkbox" name="rueckfall_spezial" value="1"{{if .FallbackSpecial}} checked{{end}}> {{t "Schichtplan-PDF und Mails mit den fest eingebauten Texten erzeugen (Rückfall)"}}</label>
     <p class="muted">{{t "Gilt für das Schichtplan-PDF, den Versandtext der Protokolle sowie Fußzeile und Absendername aller Mails."}}</p>
+    {{range .FormFallbacks}}<label class="check"><input type="checkbox" name="{{.Field}}" value="1"{{if .On}} checked{{end}}> {{t .Label}}: {{t "mit der mitgelieferten Vorlage drucken (Rückfall)"}}</label>
+    {{end}}
+    <p class="muted">{{t "Für Scheine und Prüfprotokolle gilt der Rückfall sofort bei jedem Ausdruck."}}</p>
     <label class="check"><input type="checkbox" name="rueckfall_etiketten" value="1"{{if .FallbackLabels}} checked{{end}}> {{t "Etiketten mit den alten Vorlagen drucken (Rückfall)"}}</label>
     <p class="muted">{{t "Nur einschalten, wenn Etikettenvorlagen als Dokumente Probleme machen. Der Etiketten-Designer arbeitet dann wieder mit der alten Vorlagenliste; Änderungen, die in dieser Zeit gespeichert werden, gelten nur dort."}}</p>
     <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>

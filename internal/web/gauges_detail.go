@@ -47,8 +47,8 @@ type gaugeCalibRow struct {
 
 // gaugeMoveRow: eine Zeile des Verlaufs „wer, wann, an wen“.
 type gaugeMoveRow struct {
-	At, Action, ActionLabel, Person, Partner, Note, By string
-	Internal                                           bool // Partner = interne Prüfstelle
+	ID, At, Action, ActionLabel, Person, Partner, Note, By string
+	Internal                                               bool // Partner = interne Prüfstelle
 }
 
 var gaugeActionLabels = map[string]string{
@@ -83,6 +83,7 @@ type GaugeDetailData struct {
 	InfraPath    string
 	Calibrations []gaugeCalibRow
 	Moves        []gaugeMoveRow
+	CanForm      bool // „Formulare drucken“: Link „Beleg“ in der Verlaufsliste
 	Events       []gaugeEvent
 	Files        []gaugeCalibRow // Kalibrierungen mit Schein (Reiter Dokumente)
 	TaskTitle    string
@@ -263,7 +264,7 @@ func (h *Handler) gaugeCalibrations(ctx context.Context, id string, limit int) [
 
 // gaugeMoves: Verlauf der Ausgaben, Rücknahmen, Versendungen.
 func (h *Handler) gaugeMoves(ctx context.Context, id, lang string) ([]gaugeMoveRow, []gaugeEvent) {
-	rows, err := h.db.Query(ctx, `SELECT m.created_at, m.action, COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''),
+	rows, err := h.db.Query(ctx, `SELECT m.id::text, m.created_at, m.action, COALESCE(TRIM(pu.first_name || ' ' || pu.last_name), ''),
 			COALESCE(pp.name, cd.name, m.calib_department_name), m.calib_department_id IS NOT NULL OR m.calib_department_name <> '',
 			m.note, COALESCE(TRIM(cu.first_name || ' ' || cu.last_name), '')
 		FROM gauge_moves m
@@ -282,7 +283,7 @@ func (h *Handler) gaugeMoves(ctx context.Context, id, lang string) ([]gaugeMoveR
 	for rows.Next() {
 		var at time.Time
 		var m gaugeMoveRow
-		if rows.Scan(&at, &m.Action, &m.Person, &m.Partner, &m.Internal, &m.Note, &m.By) != nil {
+		if rows.Scan(&m.ID, &at, &m.Action, &m.Person, &m.Partner, &m.Internal, &m.Note, &m.By) != nil {
 			continue
 		}
 		m.At = at.In(workLocation).Format("02.01.2006 15:04")
@@ -410,6 +411,7 @@ func (h *Handler) GaugePage(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Tab == "moves" || d.Tab == "history" {
 		d.Moves, d.Events = h.gaugeMoves(ctx, id, d.Lang)
+		d.CanForm = h.hasPermRec(r, permFormsPrint, gaugeRef, d.G.ID)
 	}
 	if d.Tab == "history" {
 		for _, c := range d.Calibrations {

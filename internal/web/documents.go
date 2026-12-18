@@ -96,6 +96,7 @@ type docSettingsData struct {
 	Fallback, FallbackLabels   bool
 	FallbackSlides             bool
 	FallbackSpecial            bool
+	FormFallbacks              []formFallbackOpt // Rückfall je Scheinart (D8)
 	CanSlides                  bool
 }
 
@@ -656,6 +657,16 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 		} else {
 			d.Msg = tr(d.Lang, "Gespeichert. Das Muster gilt für neue Dokumente.")
 		}
+		for _, ff := range formFallbackKeys {
+			v := "0"
+			if r.FormValue(ff.FieldName) == "1" {
+				v = "1"
+			}
+			if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, ff.Setting, v); err != nil {
+				d.Err = h.docMsg(r, err)
+			}
+		}
 		fb := "0"
 		if r.FormValue("rueckfall") == "1" {
 			fb = "1"
@@ -698,6 +709,9 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 	d.CanSlides = h.formsAll(r, permFormsSlides)
 	d.FallbackSlides = h.appSetting(r.Context(), settingFormsFallbackSlides, "0") == "1"
 	d.FallbackLabels = h.appSetting(r.Context(), settingLabelsFallback, "0") == "1"
+	for _, ff := range formFallbackKeys {
+		d.FormFallbacks = append(d.FormFallbacks, formFallbackOpt{Field: ff.FieldName, Label: ff.Label, On: h.appSetting(r.Context(), ff.Setting, "0") == "1"})
+	}
 	d.Pattern = document.NumberPattern(r.Context(), h.db)
 	d.Example, _ = document.FormatNumber(d.Pattern, 1)
 	h.render(w, "document_settings", d)
@@ -711,6 +725,9 @@ func (h *Handler) StartDocuments(ctx context.Context) {
 		componentLog("formulare").Error().Err(err).Msg("mitgelieferte dokumente anlegen")
 	} else if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("iso-entwurf anlegen")
+	}
+	if err := document.EnsureFormDocuments(ctx, h.docStore(), time.Now()); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("mitgelieferte scheinvorlagen anlegen")
 	}
 	if err := document.EnsureSpecialDocuments(ctx, h.docStore(), time.Now()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("schichtplan- und mail-dokumente anlegen")

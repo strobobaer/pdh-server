@@ -235,10 +235,10 @@
   <div class="card" data-ob-kind="{{$k.Def.Key}}">
     <div class="card-title"><span><i class="ti {{$k.Def.Icon}}"></i> {{t $k.Def.Plural}}</span>
       {{if $k.Rights.Edit}}<button type="button" class="btn btn-small" onclick="obNew('{{$k.Def.Key}}')"><i class="ti ti-plus"></i> {{t "Hinzufügen"}}</button>{{end}}</div>
-    {{range $k.Items}}{{if ne .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners)}}{{end}}{{end}}
+    {{range $k.Items}}{{if ne .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners "CanForm" $.CanForm)}}{{end}}{{end}}
     {{$older := false}}{{range $k.Items}}{{if eq .Status "superseded"}}{{$older = true}}{{end}}{{end}}
     {{if $older}}<details class="ob-older"><summary class="rec-sub">{{t "Frühere Fassungen"}}</summary>
-      {{range $k.Items}}{{if eq .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners)}}{{end}}{{end}}
+      {{range $k.Items}}{{if eq .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners "CanForm" $.CanForm)}}{{end}}{{end}}
     </details>{{end}}
     {{if not $k.Items}}<div class="rec-sub" style="padding:10px 0">{{t $k.Def.Empty}}</div>{{end}}
     {{if $k.Rights.Edit}}<div id="ob-new-{{$k.Def.Key}}" class="ob-new" hidden>{{template "obligation-form" (dict "O" nil "Users" $.Users "Action" (printf "/infrastructure/%s/obligations" $.Node.ID) "Kind" $k.Def.Key "EditKinds" $.ObEditKinds "Partners" $.Partners "Orders" $.OrdersDefault)}}</div>{{end}}
@@ -611,7 +611,7 @@
           <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-copy-plus"></i> {{t "Neue Fassung anlegen"}}</button>
         </form>
         {{end}}
-        {{if $o.Log}}<div class="ob-sub ob-log" hidden>{{range $o.Log}}<div class="rec-f"><div class="rec-l">{{.DoneOn}}</div><div class="rec-v"><span class="badge {{if .Defects}}b-amber{{else}}b-green{{end}}">{{if .Defects}}mit Mängeln{{else}}ohne Mängel{{end}}</span> {{.Note}}{{if .DoneBy}} <span class="rec-sub">· {{.DoneBy}}</span>{{end}}{{range .Files}} <a href="{{$base}}/files/{{.ID}}" title="{{t "Datei herunterladen"}}"><i class="ti ti-paperclip"></i> {{.Name}}</a> <span class="rec-sub">{{.Size}}</span>{{end}}</div></div>{{end}}</div>{{end}}
+        {{if $o.Log}}<div class="ob-sub ob-log" hidden>{{range $o.Log}}<div class="rec-f"><div class="rec-l">{{.DoneOn}}</div><div class="rec-v"><span class="badge {{if .Defects}}b-amber{{else}}b-green{{end}}">{{if .Defects}}mit Mängeln{{else}}ohne Mängel{{end}}</span> {{.Note}}{{if .DoneBy}} <span class="rec-sub">· {{.DoneBy}}</span>{{end}}{{if $.CanForm}} <a href="/forms/pruefprotokoll/{{$.NodeID}}/{{$o.ID}}/{{.ID}}" target="_blank" rel="noopener" title="{{t "Prüfprotokoll als PDF"}}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Prüfprotokoll"}}</a>{{end}}{{range .Files}} <a href="{{$base}}/files/{{.ID}}" title="{{t "Datei herunterladen"}}"><i class="ti ti-paperclip"></i> {{.Name}}</a> <span class="rec-sub">{{.Size}}</span>{{end}}</div></div>{{end}}</div>{{end}}
         {{if or $o.Files (and $rt.Edit (not $locked))}}
         <div class="ob-files" style="flex-basis:100%">
           <div class="rec-sub"><i class="ti ti-files"></i> {{t "Dokumente"}}</div>

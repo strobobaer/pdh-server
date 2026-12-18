@@ -942,6 +942,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/documents/{id}/exceptions/{eid}/revoke", h.DocumentExceptionRevoke)
 	r.Post("/documents/{id}/revisions", h.DocumentNewRevision)
 	r.Get("/documents/{id}/revisions/{rev}/preview.pdf", h.DocumentPreview)
+	// Weitere Dokumentarten (D8, forms_scheine.go): PDF beim Abruf, Recht „Formulare drucken“ plus Sicht auf den Datensatz
+	r.Get("/forms/ausgabeschein/bm/{id}", h.FormBMIssueWeb)
+	r.Get("/forms/ausgabeschein/messmittel/{id}", h.FormGaugeIssueWeb)
+	r.Get("/forms/arbeitsschein/{kind}/{id}", h.FormWorkOrderWeb)
+	r.Get("/forms/pruefprotokoll/{id}/{oid}/{lid}", h.FormInspectionWeb)
 	r.Get("/documents/{id}/revisions/{rev}/edit", h.DocumentEdit)
 	r.Post("/documents/{id}/revisions/{rev}/edit", h.DocumentEdit)
 	r.Post("/documents/{id}/revisions/{rev}/submit", h.DocumentSubmit)

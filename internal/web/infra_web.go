@@ -519,6 +519,7 @@ type InfraDetailData struct {
 	Message, Error   string
 	ObKinds          []obligationKindView // Reiter „Prüfungen & Nachweise“: nur Arten mit Sicht (infra_obligation_view.go)
 	ObEditKinds      []obligationKindDef  // Arten, die die Person anlegen und ändern darf
+	CanForm          bool                 // Prüfprotokoll als PDF (forms.print)
 	Partners         []partnerOption      // Auswahl „Lieferant“ im Pflichtenheft (nur wenn eine Art bearbeitet werden darf)
 	ObligationCount  int                  // sichtbare, nicht ersetzte Einträge (Zähler am Reiter)
 	Hoses            *hoseView            // Schlauchliste im Reiter „Verknüpfungen“ (hoses.go); nil = nicht zeigen
@@ -582,6 +583,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.ObligationBar = h.sortBar(r, "obligations", obMode, r.URL.Path+"?tab=checks", "")
 	data.ObligationDue, data.ObligationCount, data.ObligationHasLog = obligationSummary(data.ObKinds)
 	data.ObEditKinds = obligationEditKinds(data.ObKinds)
+	data.CanForm = h.hasPermRec(r, permFormsPrint, "infrastructure", data.Node.ID)
 	data.OrdersDefault = infraTypeGroup(data.Node.Type) != "machines"
 	for _, k := range data.ObEditKinds {
 		if k.HasStatus { // Auswahl „Lieferant“ nur, wenn ein Pflichtenheft angelegt oder geändert werden darf

@@ -60,7 +60,11 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 		h.docSpecialPreview(w, r, doc, def, info)
 		return
 	}
-	tpl, err := def.ProtocolTemplate("doc-"+doc.Number, info.Protocol, doc.Name)
+	pk := info.Protocol // Scheinarten (D8) haben keine Protokollart: Vorlagenart ist die Dokumentart selbst
+	if pk == "" {
+		pk = protocol.Kind(doc.Kind)
+	}
+	tpl, err := def.ProtocolTemplate("doc-"+doc.Number, pk, doc.Name)
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusUnprocessableEntity)
 		return
@@ -79,7 +83,11 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 			st.Doc.History = append(st.Doc.History, protocol.HistoryRow{Rev: e.Rev, At: e.At, Author: e.Author, Note: e.Note})
 		}
 	}
-	data, err := protocol.RenderWith(tpl, protocol.SampleData(info.Protocol, 12), st, protocol.RenderOptions{CreationDate: time.Now()})
+	sample := protocol.SampleData(info.Protocol, 12)
+	if info.Sample != nil {
+		sample = info.Sample(12)
+	}
+	data, err := protocol.RenderWith(tpl, sample, st, protocol.RenderOptions{CreationDate: time.Now()})
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
 		return

@@ -59,7 +59,10 @@ type KindInfo struct {
 	ArchiveRequired bool
 	Protocol        protocol.Kind
 	Catalog         Catalog
-	Class           string // ClassProtocol, ClassShift oder ClassMail; leer bei Folien und Etiketten
+	Class           string // ClassProtocol, ClassShift oder ClassMail; leer bei Folien, Etiketten und Scheinen
+	// Scheinarten (D8): mitgelieferte Vorlage und Beispieldaten für die Vorschau; bei Protokollen nil.
+	Builtin func() protocol.Template
+	Sample  func(rows int) protocol.Data
 	// Elements: erlaubte Objekttypen; leer = die Vorgabe der Protokolle (allowedElements).
 	Elements []string
 	// Size: freie Seitengröße in Millimetern (Etiketten); nil = nur die Formate aus Formats.
@@ -116,7 +119,9 @@ func LabelKindOf(k Kind) string {
 func Info(k Kind) (KindInfo, bool) { i, ok := kinds[k]; return i, ok }
 
 // Kinds: alle Arten in fester Reihenfolge.
-func Kinds() []Kind { return append(append([]Kind(nil), kindOrder...), LabelKinds...) }
+func Kinds() []Kind {
+	return append(append(append([]Kind(nil), kindOrder...), formKindOrder...), LabelKinds...)
+}
 
 // KindOfProtocol: die Dokumentart zu einer Protokollart.
 func KindOfProtocol(k protocol.Kind) Kind {

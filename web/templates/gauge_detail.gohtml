@@ -225,8 +225,8 @@
 </div>
 {{if .Moves}}
 <div class="lb-scroll"><table class="lb-table">
-  <thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Vorgang"}}</th><th>{{t "Person oder Stelle"}}</th><th>{{t "Notiz"}}</th><th>{{t "Gebucht von"}}</th></tr></thead>
-  <tbody>{{range .Moves}}<tr><td>{{.At}}</td><td>{{t .ActionLabel}}</td><td>{{or .Person .Partner "–"}}</td><td class="lb-wrap">{{if .Note}}{{.Note}}{{else}}–{{end}}</td><td>{{or .By "–"}}</td></tr>{{end}}</tbody>
+  <thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Vorgang"}}</th><th>{{t "Person oder Stelle"}}</th><th>{{t "Notiz"}}</th><th>{{t "Gebucht von"}}</th>{{if .CanForm}}<th>{{t "Beleg"}}</th>{{end}}</tr></thead>
+  <tbody>{{range .Moves}}<tr><td>{{.At}}</td><td>{{t .ActionLabel}}</td><td>{{or .Person .Partner "–"}}</td><td class="lb-wrap">{{if .Note}}{{.Note}}{{else}}–{{end}}</td><td>{{or .By "–"}}</td>{{if $.CanForm}}<td><a href="/forms/ausgabeschein/messmittel/{{.ID}}" target="_blank" rel="noopener"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Beleg"}}</a></td>{{end}}</tr>{{end}}</tbody>
 </table></div>
 {{else}}<p class="rec-sub">{{t "Noch keine Ausgabe oder Versendung."}}</p>{{end}}
 {{end}}
