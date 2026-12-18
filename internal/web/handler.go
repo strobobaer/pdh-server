@@ -5336,7 +5336,7 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := r.Cookie("pdh_return_token"); err != nil {
-		http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: systemCookie.Value, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+		setReturnCookie(w, r, systemCookie.Value, 86400)
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute
@@ -5397,7 +5397,7 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	// verschachtelte Override-Anmeldungen nicht den eigentlichen
 	// Systemnutzer "verlieren".
 	if _, err := r.Cookie("pdh_return_token"); err != nil {
-		http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: systemCookie.Value, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+		setReturnCookie(w, r, systemCookie.Value, 86400)
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute

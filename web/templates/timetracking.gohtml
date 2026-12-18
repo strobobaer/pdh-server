@@ -313,7 +313,7 @@ tr.te-pending td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
 .s-gray .stat-val{color:var(--muted)}
 </style>
 <script>
-const tok = () => document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1]||'';
+// Das Sitzungs-Cookie ist HttpOnly; der Browser sendet es bei Anfragen an denselben Ursprung selbst mit.
 
 // Unbestaetigte Zeit bestaetigen (gruener Haken)
 async function confirmTimeEntry(id){
@@ -350,7 +350,7 @@ async function loadMonthlyCharts() {
   document.getElementById('month-label').textContent = MONTH_NAMES[chartMonth-1] + ' ' + chartYear;
   document.getElementById('export-csv-link').href = `/api/v1/time/export.csv?year=${chartYear}&month=${chartMonth}`;
 
-  const h = {'Authorization':'Bearer '+tok()};
+  const h = {};
   let days, cats;
   try {
     const [daysRes, catsRes] = await Promise.all([
@@ -746,7 +746,7 @@ async function pdhTimeDeleteFailed(res){
 
 // ── API laden ────────────────────────────────────────────────
 async function fetchRefs(type) {
-  const h = {'Authorization':'Bearer '+tok()};
+  const h = {};
   try {
     if(type==='fault') { const d=await(await fetch('/api/v1/faults',{headers:h})).json(); return (d.data||[]).filter(x=>x.status!=='resolved'&&x.status!=='closed').map(x=>({id:x.id,title:x.title})); }
     if(type==='ticket') { const d=await(await fetch('/api/v1/tickets?status=open',{headers:h})).json(); return (d.data||[]).map(x=>({id:x.id,title:x.title})); }
