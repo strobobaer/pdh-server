@@ -21,7 +21,17 @@ type Kind string
 const (
 	KindProtocolMaintenance Kind = "protocol.maintenance"
 	KindProtocolTime        Kind = "protocol.time"
+	// KindSlide: Folie des Infobildschirms (Bildschirm, 16:9). Entweder ein Dokument mit einem einzigen
+	// Live-Objekt, das die ganze Folie ausfüllt (die Folienarten des Infobildschirms), oder eine frei
+	// gestaltete Folie aus Text, Linien, Kästen und Bild.
+	KindSlide Kind = "slide"
 )
+
+// SlideFormat169 ist das Folienformat 16:9 (Bezugsgröße 320 × 180 mm, wird vektorbasiert skaliert).
+var SlideFormat169 = Format{Size: "16:9", Orientation: "L", W: 320, H: 180}
+
+// SlideFormat43 ist das Folienformat 4:3.
+var SlideFormat43 = Format{Size: "4:3", Orientation: "L", W: 240, H: 180}
 
 // Format einer Seite in Millimetern.
 type Format struct {
@@ -43,6 +53,8 @@ type KindInfo struct {
 	ArchiveRequired bool
 	Protocol        protocol.Kind
 	Catalog         Catalog
+	// Elements: erlaubte Objekttypen; leer = die Vorgabe der Protokolle (allowedElements).
+	Elements []string
 }
 
 var kinds = map[Kind]KindInfo{
@@ -50,10 +62,16 @@ var kinds = map[Kind]KindInfo{
 		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindMaintenance, Catalog: maintenanceCatalog()},
 	KindProtocolTime: {Label: "Zeitprotokoll", Formats: []Format{A4Portrait}, Outputs: []string{"pdf"},
 		ReleaseRequired: true, ArchiveRequired: true, Protocol: protocol.KindTime, Catalog: timeCatalog()},
+	KindSlide: {Label: "Folie", Formats: []Format{SlideFormat169, SlideFormat43}, Outputs: []string{"screen"},
+		Catalog: slideCatalog(), Elements: slideElements},
 }
 
-// kindOrder: feste Reihenfolge (Nummern FB-0001 Wartung, FB-0002 Zeit).
+// kindOrder: feste Reihenfolge (Nummern FB-0001 Wartung, FB-0002 Zeit). Folien stehen nicht darin: sie
+// haben keine mitgelieferte Protokollvorlage und werden vom Infobildschirm angelegt.
 var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime}
+
+// KindsAll: alle Dokumentarten für Auswahl und Anzeige (Protokolle, dann Folien).
+func KindsAll() []Kind { return append(append([]Kind(nil), kindOrder...), KindSlide) }
 
 // Info der Art; false, wenn es sie nicht gibt.
 func Info(k Kind) (KindInfo, bool) { i, ok := kinds[k]; return i, ok }

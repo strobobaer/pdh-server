@@ -37,6 +37,7 @@ type docListData struct {
 	BaseData
 	Rows                     []docRow
 	Kinds                    []docKindOpt
+	KindsFilter              []docKindOpt // Filter: auch die Art Folie
 	Kind, Scope, State, Q    string
 	Msg, Err                 string
 	CanCreate, CanSettings   bool
@@ -92,6 +93,7 @@ type docSettingsData struct {
 	BaseData
 	Pattern, Example, Msg, Err string
 	Fallback                   bool
+	FallbackSlides             bool
 }
 
 func docStateLabel(s string) (label, class string) {
@@ -175,13 +177,14 @@ func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
 			d.Kinds = append(d.Kinds, docKindOpt{Key: string(k), Label: tr(d.Lang, info.Label)})
 		}
 	}
+	d.KindsFilter = append(append([]docKindOpt(nil), d.Kinds...), docKindOpt{Key: string(document.KindSlide), Label: tr(d.Lang, "Folie")})
 	f := document.Filter{Kind: d.Kind, Scope: d.Scope, State: d.State, Limit: 500}
 	list, err := h.docStore().List(r.Context(), h.db, f)
 	if err != nil {
 		d.Err = h.docMsg(r, err)
 	}
 	for _, doc := range list {
-		if !h.formsHas(r, permFormsView, doc) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), strings.ToLower(d.Q))) {
+		if (doc.Kind == string(document.KindSlide) && d.Kind != doc.Kind) || !h.formsHas(r, permFormsView, doc) || (d.Q != "" && !strings.Contains(strings.ToLower(doc.Name+" "+doc.Number), strings.ToLower(d.Q))) {
 			continue
 		}
 		state := document.StateReleased
@@ -220,6 +223,10 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 	kind := document.Kind(r.FormValue("art"))
 	scope := r.FormValue("bereich")
 	dept := r.FormValue("abteilung")
+	if kind == document.KindSlide {
+		http.Error(w, tr(h.requestLang(r), "Folien legst du im Infobildschirm an."), http.StatusBadRequest)
+		return
+	}
 	info, ok := document.Info(kind)
 	if !ok || name == "" || len([]rune(name)) > 120 || (scope != document.ScopeCompany && scope != document.ScopeDepartment) {
 		http.Error(w, tr(h.requestLang(r), "Bitte Name, Art und Geltungsbereich angeben."), http.StatusBadRequest)
@@ -407,6 +414,12 @@ func (h *Handler) DocumentNewRevision(w http.ResponseWriter, r *http.Request) {
 		h.documentDetail(w, r, doc, tr(h.requestLang(r), string(err.(protoRefusal))))
 		return
 	}
+	if doc.Current != nil {
+		if _, live := doc.Current.Def.IsLiveSlide(); live && doc.Kind == string(document.KindSlide) {
+			h.documentDetail(w, r, doc, tr(h.requestLang(r), "Die Einstellungen dieser Folie änderst du im Infobildschirm."))
+			return
+		}
+	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
 		h.documentDetail(w, r, doc, h.docMsg(r, err))
@@ -481,6 +494,9 @@ func (h *Handler) DocumentRelease(w http.ResponseWriter, r *http.Request) {
 		if doc.Scope == document.ScopeCompany {
 			h.notifyBaseChanged(r.Context(), doc, rev.Rev)
 		}
+		if doc.Kind == string(document.KindSlide) {
+			h.notifySlideTerminals() // eine frei gestaltete Folie ist freigegeben: Bildschirme neu laden
+		}
 	})
 }
 
@@ -549,6 +565,10 @@ func (h *Handler) DocumentDelete(w http.ResponseWriter, r *http.Request) {
 		h.documentDetail(w, r, doc, tr(h.requestLang(r), string(err.(protoRefusal))))
 		return
 	}
+	if doc.Kind == string(document.KindSlide) {
+		h.documentDetail(w, r, doc, tr(h.requestLang(r), "Eine Folie löschst du im Infobildschirm."))
+		return
+	}
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
 		h.documentDetail(w, r, doc, h.docMsg(r, err))
@@ -591,8 +611,19 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallback, fb); err != nil {
 			d.Err = h.docMsg(r, err)
 		}
+		fs := "0"
+		if r.FormValue("rueckfall_folien") == "1" {
+			fs = "1"
+		}
+		if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingFormsFallbackSlides, fs); err != nil {
+			d.Err = h.docMsg(r, err)
+		} else {
+			h.notifySlideTerminals()
+		}
 	}
 	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
+	d.FallbackSlides = h.appSetting(r.Context(), settingFormsFallbackSlides, "0") == "1"
 	d.Pattern = document.NumberPattern(r.Context(), h.db)
 	d.Example, _ = document.FormatNumber(d.Pattern, 1)
 	h.render(w, "document_settings", d)
@@ -606,5 +637,8 @@ func (h *Handler) StartDocuments(ctx context.Context) {
 	}
 	if err := document.EnsureISOHeaderDrafts(ctx, h.docStore()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("iso-entwurf anlegen")
+	}
+	if err := h.EnsureSlideDocuments(ctx); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("folien-dokumente anlegen")
 	}
 }

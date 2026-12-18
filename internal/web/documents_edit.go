@@ -251,7 +251,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 	mi := docMasterIndex(&rev.Def, pg.Master)
 	m := rev.Def.Masters[mi]
 	d := docEditData{BaseData: h.docBase(r, doc.Number+" "+doc.Name), ID: doc.ID, Number: doc.Number, Name: doc.Name, RevNum: rev.Rev,
-		Teil: teil, Seite: seite, Types: document.AllowedElements(), Note: rev.ChangeNote, Kopf: rev.Def.Header.Style, Err: errMsg,
+		Teil: teil, Seite: seite, Types: document.ElementsFor(document.Kind(doc.Kind)), Note: rev.ChangeNote, Kopf: rev.Def.Header.Style, Err: errMsg,
 		MasterKey: m.Key, Margin: fmtNum(m.Margin), HeaderH: fmtNum(m.HeaderH), FooterH: fmtNum(m.FooterH),
 		PageW: fmtNum(rev.Def.Format.W), PageH: fmtNum(rev.Def.Format.H)}
 	cwid := rev.Def.Format.W - 2*m.Margin

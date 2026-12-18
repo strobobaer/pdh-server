@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.271] – 2026-12-18
+
+### Neu
+- **Folien des Infobildschirms sind Dokumente:** Jede Folie hat jetzt ein Dokument der Art „Folie“ (16:9) mit Nummer und Revisionen. Bestehende Folien wurden übernommen und sehen genauso aus wie vorher: Eine Folie mit Vorgängen, Statistik, Planung, Aufgaben, Projekten, Bild, Text, Grafana oder Website ist ein Dokument mit einem Live-Objekt über die ganze Fläche. Die Daten liest das PDH wie bisher bei jedem Anzeigen neu, mit den Rechten und der Abteilung des Bildschirms oder Schoners.
+- Neu: **„Eigene Folie gestalten“** im Infobildschirm. Die Folie wird im Dokumenten-Designer gestaltet (Text, Linien, Rahmen, Firmenzeile, Datum) und nach der Freigabe auf den Bildschirmen gezeigt.
+- Neu: **Anzeigezeiten je Folie** (Wochentage, Uhrzeit von/bis, Gültig ab/bis). Hat eine Folie Anzeigezeiten, erscheint sie nur, solange eine davon gilt.
+- Neu: In den Einstellungen der Formulare gibt es den Schalter „Folien des Infobildschirms aus den alten Einstellungen zeigen (Rückfall)“.
+
+### Geändert
+- Folien im Infobildschirm anlegen, ändern, verschieben und löschen verlangt jetzt das Recht „Formulare erstellen“ in allen Abteilungen (vorher „Infobildschirm bearbeiten“). Rollen und Einzelrechte wurden übernommen; wer das alte Recht nur für eine Abteilung hatte, braucht es jetzt überall. Das alte Recht bleibt als Zeile stehen, wird aber nicht mehr geprüft.
+- Das Löschen einer Folie löscht auch ihr Dokument.
+
+### Sicherheit
+- Ein verändertes Dokument kann die Art einer Folie nicht ändern; der Bildschirmschoner zeigt weiterhin nur freigegebene Folien und nie Daten ohne Abteilungsgrenze (Grafana nie).
 ## [0.82.266] – 2026-12-18
 
 ### Behoben

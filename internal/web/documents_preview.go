@@ -26,6 +26,10 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), why), http.StatusForbidden)
 		return
 	}
+	if doc.Kind == string(document.KindSlide) {
+		http.Error(w, tr(h.requestLang(r), "Folien haben keine PDF-Vorschau; sie laufen auf dem Bildschirm."), http.StatusNotFound)
+		return
+	}
 	num, _ := strconv.Atoi(chi.URLParam(r, "rev"))
 	rev, err := h.docStore().Revision(r.Context(), h.db, doc.ID, num)
 	if err != nil {

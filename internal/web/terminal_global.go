@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -272,6 +273,7 @@ type terminalSlideJSON struct {
 	Plan         *planSlideData    `json:"plan,omitempty"`   // Planungsfolien (plan_*)
 	Tasks        *tasksSlideData   `json:"tasks,omitempty"`  // Aufgabenfolie
 	Year         *projectsYearData `json:"year,omitempty"`   // Projekt-Jahresband
+	Doc          json.RawMessage   `json:"doc,omitempty"`    // frei gestaltete Folie (Art dokument): Objekte in Prozent der Folie
 }
 
 type terminalSlidesDoc struct {
@@ -340,6 +342,10 @@ func (h *Handler) buildSlidesDoc(ctx context.Context, v slideViewer) (terminalSl
 	if err != nil {
 		return doc, err
 	}
+	slides, screens, err := h.slideDocView(ctx, slides, time.Now())
+	if err != nil {
+		return doc, err
+	}
 	var gi *globalInfra
 	sum := sha256.New()
 	shown := []terminalSlide{}
@@ -349,6 +355,9 @@ func (h *Handler) buildSlidesDoc(ctx context.Context, v slideViewer) (terminalSl
 		}
 		js := terminalSlideJSON{ID: s.ID, Kind: s.Kind, Title: s.Title, Body: s.Body, Duration: s.DurationSeconds,
 			Faults: []terminalItem{}, Tickets: []terminalItem{}}
+		if sc, ok := screens[s.ID]; ok {
+			js.Doc = screenJSON(sc)
+		}
 		if s.Kind == slideKindImage && s.ImageType != "" {
 			js.ImageURL = v.imageBase() + s.ID + "/image?v=" + strconv.FormatInt(s.UpdatedAt.Unix(), 10)
 		}

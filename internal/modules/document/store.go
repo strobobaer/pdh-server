@@ -171,15 +171,21 @@ const revCols = `r.id::text, r.document_id::text, r.rev, r.state, r.definition, 
 func scanRev(row pgx.Row) (*Revision, error) {
 	r := &Revision{}
 	var def, ov []byte
+	var eds []*string // Systemvorgänge (Folien, Protokolle) haben keine Person: der Eintrag darf leer sein
 	err := row.Scan(&r.ID, &r.DocumentID, &r.Rev, &r.State, &def, &r.Fingerprint, &r.ChangeNote, &r.ReturnNote,
 		&r.CreatedBy, &r.CreatedName, &r.CreatedAt, &r.EditedBy, &r.EditedName, &r.EditedAt,
 		&r.SubmittedBy, &r.SubmittedName, &r.SubmittedAt, &r.ReviewedBy, &r.ReviewedName, &r.ReviewedAt,
-		&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev, &r.Editors, &ov)
+		&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev, &eds, &ov)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
+	}
+	for _, e := range eds {
+		if e != nil {
+			r.Editors = append(r.Editors, *e)
+		}
 	}
 	if r.Def, err = Decode(def); err != nil {
 		return r, err
@@ -209,11 +215,17 @@ func (s Store) Revisions(ctx context.Context, q Q, docID string) ([]*Revision, e
 	for rows.Next() {
 		r := &Revision{}
 		var def, ov []byte
+		var eds []*string
 		if err := rows.Scan(&r.ID, &r.DocumentID, &r.Rev, &r.State, &def, &r.Fingerprint, &r.ChangeNote, &r.ReturnNote,
 			&r.CreatedBy, &r.CreatedName, &r.CreatedAt, &r.EditedBy, &r.EditedName, &r.EditedAt,
 			&r.SubmittedBy, &r.SubmittedName, &r.SubmittedAt, &r.ReviewedBy, &r.ReviewedName, &r.ReviewedAt,
-			&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev, &r.Editors, &ov); err != nil {
+			&r.ReleasedBy, &r.ReleasedName, &r.ReleasedAt, &r.SelfReleased, &r.ValidFrom, &r.SupersededAt, &r.SupersededByRev, &eds, &ov); err != nil {
 			return nil, err
+		}
+		for _, e := range eds {
+			if e != nil {
+				r.Editors = append(r.Editors, *e)
+			}
 		}
 		if r.Def, err = Decode(def); err != nil {
 			return nil, err

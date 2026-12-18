@@ -588,9 +588,9 @@ var gateRules = []gateRule{
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/ui/raster/[a-z][a-z0-9-]{0,32}/firm$`),
 	// Etiketten-Designer: Vorlagen gelten für das ganze Unternehmen (label_templates_web.go)
 	gr(wPost, permLabelsDesign, gateEverywhere, false, `^/labels/designer(?:/.*)?$`),
-	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit terminal.slides.edit
-	gr(wPost, permTerminalSlides, "", false, `^/terminal-slides(?:`+gID+`(?:/delete|/move)?)?/?$`),
-	// … und Folien für den Bildschirmschoner freigeben (der Handler verlangt zusätzlich terminal.slides.edit)
+	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit forms.create (überall; früher terminal.slides.edit)
+	gr(wPost, permTerminalSlides, gateEverywhere, false, `^/terminal-slides(?:`+gID+`(?:/delete|/move|/rules|/rules`+gID+`/delete)?)?/?$`),
+	// … und Folien für den Bildschirmschoner freigeben (der Handler verlangt zusätzlich forms.create überall)
 	gr(wPost, permSaverRelease, gateEverywhere, false, `^/terminal-slides`+gID+`/schoner$`),
 	// … und den eigenen Browser einem Schoner-Profil zuordnen (Aufgabe 9; Start und Entsperren brauchen kein Recht)
 	gr(wPost, permSaverAssign, "", false, `^/schoner/geraet$`),
