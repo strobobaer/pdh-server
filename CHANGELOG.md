@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.266] – 2026-12-18
+
+### Behoben
+- Das Update auf 0.82.265 brach ab und wurde zurückgesetzt: Beim Anlegen des neuen Rechts „Sicherheitseinstellungen verwalten“ scheiterte die Datenbank-Änderung an einem Typfehler. Die Änderung ist berichtigt; das Update auf 0.82.266 holt alles von 0.82.265 nach (Seite „Security“, Leitstand-Absicherung). Die Server sind nach dem Abbruch auf 0.82.263 unverändert weitergelaufen.
+
 ## [0.82.265] – 2026-12-18
 
 ### Neu

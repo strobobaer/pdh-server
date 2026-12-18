@@ -17,7 +17,7 @@ ON CONFLICT DO NOTHING;
 
 -- Einzelrechte: wer system.server_config überall erlaubt hat, bekommt system.security überall erlaubt.
 INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
-SELECT DISTINCT up.user_id, p.id, true, NULL
+SELECT DISTINCT up.user_id, p.id, true, NULL::uuid
   FROM user_permissions up
   JOIN permissions o ON o.id = up.permission_id AND o.key = 'system.server_config'
   CROSS JOIN permissions p
