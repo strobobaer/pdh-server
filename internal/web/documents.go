@@ -95,6 +95,7 @@ type docSettingsData struct {
 	Pattern, Example, Msg, Err string
 	Fallback, FallbackLabels   bool
 	FallbackSlides             bool
+	CanSlides                  bool
 }
 
 func docStateLabel(s string) (label, class string) {
@@ -674,6 +675,7 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
+	d.CanSlides = h.formsAll(r, permFormsSlides)
 	d.FallbackSlides = h.appSetting(r.Context(), settingFormsFallbackSlides, "0") == "1"
 	d.FallbackLabels = h.appSetting(r.Context(), settingLabelsFallback, "0") == "1"
 	d.Pattern = document.NumberPattern(r.Context(), h.db)

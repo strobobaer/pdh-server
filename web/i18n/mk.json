@@ -5492,5 +5492,13 @@
  "Etikett: Anlage": "Етикета: постројка",
  "Etikett: IT": "Етикета: ИТ",
  "Etikett: Kanban-Karte": "Етикета: канбан картичка",
- "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "Шаблоните за етикети ги уредуваш во дизајнерот на етикети (Администрација, Дизајнер на етикети)."
+ "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "Шаблоните за етикети ги уредуваш во дизајнерот на етикети (Администрација, Дизајнер на етикети).",
+ "Dir fehlt das Recht „Folien des Infobildschirms gestalten“ in allen Abteilungen.": "Ви недостасува правото „Уредување фолии на информативниот екран“ во сите оддели.",
+ "Der Name darf höchstens 100 Zeichen haben.": "Името смее да има најмногу 100 знаци.",
+ "Ungültiger Wochentag.": "Неважечки ден во неделата.",
+ "Uhrzeit von und bis bitte beide als HH:MM angeben.": "Внесете ги и двете времиња од и до како ЧЧ:ММ.",
+ "Von und bis dürfen nicht gleich sein.": "Од и до не смеат да бидат исти.",
+ "Gültig von/bis ist kein gültiger Zeitraum.": "Важи од/до не е важечки период.",
+ "Eine Anzeigezeit braucht mindestens einen Wochentag, eine Uhrzeit oder einen Zeitraum.": "Времето на прикажување бара барем еден ден, час или период.",
+ "Höchstens 20 Anzeigezeiten je Folie.": "Најмногу 20 времиња на прикажување по фолија."
 }

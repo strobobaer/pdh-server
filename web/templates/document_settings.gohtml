@@ -14,7 +14,7 @@
     <label>{{t "Muster der Dokumentnummer"}}<input type="text" name="muster" class="form-input" value="{{.Pattern}}" maxlength="40" required></label>
     <p class="muted">{{t "Beispiel"}}: {{.Example}}</p>
     <label class="check"><input type="checkbox" name="rueckfall" value="1"{{if .Fallback}} checked{{end}}> {{t "Protokolle mit der mitgelieferten Vorlage erzeugen (Rückfall)"}}</label>
-  <label class="check"><input type="checkbox" name="rueckfall_folien" value="1"{{if .FallbackSlides}} checked{{end}}> {{t "Folien des Infobildschirms aus den alten Einstellungen zeigen (Rückfall, ohne Anzeigezeiten und eigene Folien)"}}</label>
+  {{if .CanSlides}}<label class="check"><input type="checkbox" name="rueckfall_folien" value="1"{{if .FallbackSlides}} checked{{end}}> {{t "Folien des Infobildschirms aus den alten Einstellungen zeigen (Rückfall, ohne Anzeigezeiten und eigene Folien)"}}</label>{{end}}
     <p class="muted">{{t "Nur einschalten, wenn eine freigegebene Revision Probleme macht. Schon angelegte Entwürfe behalten ihre Vorlage, bis sie neu erzeugt werden."}}</p>
     <label class="check"><input type="checkbox" name="rueckfall_etiketten" value="1"{{if .FallbackLabels}} checked{{end}}> {{t "Etiketten mit den alten Vorlagen drucken (Rückfall)"}}</label>
     <p class="muted">{{t "Nur einschalten, wenn Etikettenvorlagen als Dokumente Probleme machen. Der Etiketten-Designer arbeitet dann wieder mit der alten Vorlagenliste; Änderungen, die in dieser Zeit gespeichert werden, gelten nur dort."}}</p>

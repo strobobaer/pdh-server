@@ -5492,5 +5492,13 @@
  "Etikett: Anlage": "Etichetă: instalație",
  "Etikett: IT": "Etichetă: IT",
  "Etikett: Kanban-Karte": "Etichetă: card kanban",
- "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "Șabloanele de etichete se editează în designerul de etichete (Administrare, Designer de etichete)."
+ "Etikettenvorlagen bearbeitest du im Etiketten-Designer (Verwaltung, Etiketten-Designer).": "Șabloanele de etichete se editează în designerul de etichete (Administrare, Designer de etichete).",
+ "Dir fehlt das Recht „Folien des Infobildschirms gestalten“ in allen Abteilungen.": "Nu ai dreptul „Proiectarea foliilor ecranului informativ” în toate departamentele.",
+ "Der Name darf höchstens 100 Zeichen haben.": "Numele poate avea cel mult 100 de caractere.",
+ "Ungültiger Wochentag.": "Zi a săptămânii nevalidă.",
+ "Uhrzeit von und bis bitte beide als HH:MM angeben.": "Introdu ambele ore, de la și până la, ca HH:MM.",
+ "Von und bis dürfen nicht gleich sein.": "De la și până la nu pot fi identice.",
+ "Gültig von/bis ist kein gültiger Zeitraum.": "Valabil de la/până la nu este o perioadă validă.",
+ "Eine Anzeigezeit braucht mindestens einen Wochentag, eine Uhrzeit oder einen Zeitraum.": "Un interval de afișare are nevoie de cel puțin o zi a săptămânii, o oră sau o perioadă.",
+ "Höchstens 20 Anzeigezeiten je Folie.": "Cel mult 20 de intervale de afișare per folie."
 }
