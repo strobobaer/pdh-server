@@ -25,8 +25,55 @@ func UploadsHandler(dir string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		uploadsHeaders(w, r.URL.Path)
 		files.ServeHTTP(w, r)
 	})
+}
+
+// uploadType: fester Inhaltstyp je Endung und ob die Datei im Browser angezeigt werden darf (inline).
+// Der Typ wird nie aus dem Inhalt geraten (Gespeichertes XSS über hochgeladene Dateien): Nur geprüfte Bilder
+// und PDF werden angezeigt, alles andere – auch Textdateien, Verknüpfungen (.url, .webloc) und Unbekanntes –
+// wird als Download ausgeliefert.
+type uploadType struct {
+	mime   string
+	inline bool
+}
+
+var uploadTypes = map[string]uploadType{
+	".jpg":  {"image/jpeg", true},
+	".jpeg": {"image/jpeg", true},
+	".png":  {"image/png", true},
+	".gif":  {"image/gif", true},
+	".webp": {"image/webp", true},
+	".pdf":  {"application/pdf", true},
+	".txt":  {"text/plain; charset=utf-8", false},
+	".csv":  {"text/plain; charset=utf-8", false},
+	".doc":  {"application/msword", false},
+	".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document", false},
+	".xls":  {"application/vnd.ms-excel", false},
+	".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", false},
+}
+
+// uploadsHeaders setzt Typ und Schutz-Kopfzeilen einer Datei unter /uploads (vor dem Dateiserver, der den Typ
+// sonst aus der Endung und dem Inhalt rät).
+func uploadsHeaders(w http.ResponseWriter, urlPath string) {
+	t, ok := uploadTypes[strings.ToLower(path.Ext(urlPath))]
+	if !ok {
+		t = uploadType{"application/octet-stream", false}
+	}
+	h := w.Header()
+	h.Set("Content-Type", t.mime)
+	h.Set("X-Content-Type-Options", "nosniff")
+	if t.mime == "application/pdf" {
+		// Der PDF-Betrachter des Browsers läuft nicht in einem Rahmen mit „sandbox“ (er zeigt dann nichts an);
+		// der Typ ist fest, ein HTML-Inhalt wird also nie als Seite geöffnet.
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	} else {
+		h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
+	}
+	if !t.inline {
+		h.Set("Content-Disposition", "attachment")
+	}
 }
 
 // uploadsPrivateDirs: Ordner unter uploads, die /uploads nie herausgibt – die Firmware der

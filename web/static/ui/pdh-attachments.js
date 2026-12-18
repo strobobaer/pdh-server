@@ -1,5 +1,7 @@
-function attachmentToken(){
-  return document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1] || localStorage.getItem('pdh_token') || '';
+// Das Sitzungs-Cookie ist HttpOnly: Anfragen an denselben Ursprung tragen es selbst.
+function attachmentAuth(){
+  const t = localStorage.getItem('pdh_token') || '';
+  return t ? {Authorization:'Bearer '+t} : {};
 }
 function escapeAttr(value){
   return String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -42,7 +44,7 @@ async function loadAttachmentGallery(refType, refId) {
   container.style.gap = '10px';
   container.innerHTML = '<div style="font-size:12px;color:var(--muted)">Lade Galerie...</div>';
   try {
-    const res = await fetch('/api/v1/attachments/'+refType+'/'+refId, {headers:{Authorization:'Bearer '+attachmentToken()}});
+    const res = await fetch('/api/v1/attachments/'+refType+'/'+refId, {headers:attachmentAuth()});
     const json = await res.json();
     if(!res.ok || !json.success) throw new Error(json.error || 'Galerie konnte nicht geladen werden');
     const files = json.data || [];
@@ -63,7 +65,7 @@ async function uploadFiles(input, refType, refId) {
   try {
     const res = await fetch('/api/v1/attachments/'+refType+'/'+refId, {
       method:'POST',
-      headers:{Authorization:'Bearer '+attachmentToken()},
+      headers:attachmentAuth(),
       body:fd
     });
     // bei 413 immer der übersetzte Satz mit den Namen (nginx antwortet mit HTML, der Server nur deutsch)
@@ -83,7 +85,7 @@ async function uploadFiles(input, refType, refId) {
 }
 async function deleteAttachment(id, refType, refId) {
   try {
-    const res = await fetch('/api/v1/attachments/'+id, {method:'DELETE',headers:{Authorization:'Bearer '+attachmentToken()}});
+    const res = await fetch('/api/v1/attachments/'+id, {method:'DELETE',headers:attachmentAuth()});
     const json = await res.json();
     if(!res.ok || !json.success) throw new Error(json.error || 'Loeschen fehlgeschlagen');
     await loadAttachmentGallery(refType, refId);
@@ -94,7 +96,7 @@ async function deleteAttachment(id, refType, refId) {
 }
 async function setRecordImage(refType, refId, id) {
   try {
-    const res = await fetch('/api/v1/attachments/'+refType+'/'+refId+'/'+id+'/record-image', {method:'POST',headers:{Authorization:'Bearer '+attachmentToken()}});
+    const res = await fetch('/api/v1/attachments/'+refType+'/'+refId+'/'+id+'/record-image', {method:'POST',headers:attachmentAuth()});
     const json = await res.json();
     if(!res.ok || !json.success) throw new Error(json.error || 'Datensatzbild konnte nicht gesetzt werden');
     await loadAttachmentGallery(refType, refId);

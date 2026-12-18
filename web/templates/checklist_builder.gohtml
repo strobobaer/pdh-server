@@ -174,10 +174,9 @@ async function saveChecklist() {
     return;
   }
 
-  const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1] || '';
   const res = await fetch('/api/v1/checklists', {
     method: 'POST',
-    headers: {'Content-Type':'application/json','Authorization':'Bearer '+token},
+    headers: {'Content-Type':'application/json'},
     body: JSON.stringify(payload)
   });
   if(res.ok) location.reload();
