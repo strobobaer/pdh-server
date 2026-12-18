@@ -38,6 +38,13 @@ jobs:
             exit 1
           fi
 
+      - name: Vulnerability check
+        # Bekannte Schwachstellen in Go und Bibliotheken, die der Code wirklich erreicht (auch die Tests mit Integrationsmarke)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+          govulncheck -tags integration ./...
+
       - name: Test
         run: go test ./...
 

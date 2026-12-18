@@ -261,7 +261,7 @@ func (s *bridgeSession) Auth(mech string) (sasl.Server, error) {
 	case sasl.Plain:
 		return sasl.NewPlainServer(func(_, user, pass string) error { return check(user, pass) }), nil
 	case sasl.Login:
-		return sasl.NewLoginServer(check), nil
+		return newBridgeLoginServer(check), nil
 	}
 	return nil, smtp.ErrAuthUnknownMechanism
 }

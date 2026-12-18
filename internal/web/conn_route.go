@@ -242,7 +242,7 @@ var errFingerprintCaptured = errors.New("fingerabdruck gelesen")
 // durch (tds.go, "isTransportEncrypted"-Zweig), InsecureSkipVerify bleibt
 // wirksam und VerifyPeerCertificate wird trotzdem aufgerufen.
 func mssqlTLSConfig(host string, verify func(fp string) error) (*tls.Config, error) {
-	cfg, err := msdsn.SetupTLS("", true, host, "")
+	cfg, err := msdsn.SetupTLS("", "", true, host, "")
 	if err != nil {
 		return nil, err
 	}

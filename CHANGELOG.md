@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.255] – 2026-12-18
+
+### Sicherheit
+- Update-Agent (Installation ohne Docker): Der Agent läuft als root und las bisher die Datei `.env` des PDH – eine Datei, die der Dienstbenutzer selbst schreibt. Er liest jetzt seine eigenen Einstellungen aus `/etc/pdh/update-agent.env` (nur root lesbar). **Einmalig nach dem Update auf jedem Server:** im PDH-Ordner `sudo ./install-update-agent.sh` ausführen, das legt die Datei aus der bisherigen `.env` an (das Token bleibt gleich). Bis dahin läuft alles wie bisher; der Agent warnt im Protokoll. Die Datei wird im Verbund nicht gespiegelt.
+- Update: Programme baut root nicht mehr im PDH-Ordner, den der Dienstbenutzer ändern kann, sondern aus dem geprüften Stand (`git archive`) in einem Ordner, der nur root gehört. Der neue Update-Agent und `pdh-ha` werden aus `/var/lib/pdh-build/stage` eingesetzt, nicht mehr aus `bin/`; root schreibt nirgends mehr in `bin/` und `.env`.
+- Programmbibliotheken aktualisiert, damit bekannte Schwachstellen wegfallen: Go 1.27.5, golang.org/x/net, pgx, excelize, jwt, go-smtp, klauspost/compress, chi (Web-Router), sftp und weitere. `govulncheck` meldet danach nichts mehr und läuft künftig bei jedem Push in der automatischen Prüfung.
+- Mitgelieferte Browser-Bibliotheken für die Dokumentansicht erneuert: mammoth 1.11.0 (Word) und SheetJS 0.20.3 (Excel, schließt bekannte Lücken der Version 0.18.5).
+
+### Geändert
+- Die Mail-Brücke bringt die Anmeldung per LOGIN jetzt selbst mit (die Bibliothek hat sie entfernt); Altgeräte mit nur LOGIN funktionieren weiter.
+
 ## [0.82.251] – 2026-12-18
 
 ### Neu

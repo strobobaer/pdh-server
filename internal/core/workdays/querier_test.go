@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // stubRow: Ergebnis von QueryRow mit festem Fehler (nil = Wert v).
@@ -38,6 +39,7 @@ func (r stubRows) Scan(...any) error                            { return nil }
 func (r stubRows) Values() ([]any, error)                       { return nil, nil }
 func (r stubRows) RawValues() [][]byte                          { return nil }
 func (r stubRows) Conn() *pgx.Conn                              { return nil }
+func (r stubRows) TypeMap() *pgtype.Map                         { return nil }
 
 // stubQ: Querier ohne Datenbank.
 type stubQ struct {

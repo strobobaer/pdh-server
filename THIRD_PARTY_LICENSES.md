@@ -202,8 +202,8 @@ aus dem Internet. Die Adresse enthält die Programmversion (`vendorURL`).
 | SortableJS | 1.15.2 | MIT | `web/static/vendor/sortablejs/LICENSE.txt` | <https://www.npmjs.com/package/sortablejs/v/1.15.2> | Navigation (Menü ordnen), Leitstände, Dashboard-Widgets |
 | Chart.js | 4.4.0 | MIT | `web/static/vendor/chartjs/LICENSE.txt` | <https://cdnjs.com/libraries/Chart.js/4.4.0> | Zeiterfassung |
 | Frappe Gantt | 0.6.1 | MIT | `web/static/vendor/frappe-gantt/LICENSE.txt` | <https://www.npmjs.com/package/frappe-gantt/v/0.6.1> | Dashboard, Leitstand-Dashboard, Projekt |
-| mammoth | 1.8.0 | BSD-2-Clause | `web/static/vendor/mammoth/LICENSE.txt` | <https://www.npmjs.com/package/mammoth/v/1.8.0> | Dokumentansicht (Word) |
-| SheetJS Community Edition (xlsx) | 0.18.5 | Apache-2.0 | `web/static/vendor/xlsx/LICENSE.txt` | <https://www.npmjs.com/package/xlsx/v/0.18.5> | Dokumentansicht (Excel) |
+| mammoth | 1.11.0 | BSD-2-Clause | `web/static/vendor/mammoth/LICENSE.txt` | <https://www.npmjs.com/package/mammoth/v/1.11.0> | Dokumentansicht (Word) |
+| SheetJS Community Edition (xlsx) | 0.20.3 | Apache-2.0 | `web/static/vendor/xlsx/LICENSE.txt` | <https://cdn.sheetjs.com/xlsx-0.20.3/> (Hersteller-Ablage; auf npm gibt es nur 0.18.5, mit bekannten Lücken) | Dokumentansicht (Excel) |
 | xterm.js (`@xterm/xterm`) | 6.0.0 | MIT | `web/static/vendor/xterm/LICENSE.txt` | <https://www.npmjs.com/package/@xterm/xterm/v/6.0.0> | Terminal zum Linux-Host |
 | xterm.js Fit-Addon (`@xterm/addon-fit`) | 0.11.0 | MIT | `web/static/vendor/xterm/LICENSE-addon-fit.txt` | <https://www.npmjs.com/package/@xterm/addon-fit/v/0.11.0> | Terminal zum Linux-Host |
 
