@@ -13,6 +13,7 @@ im Kapitel „Versionen & Updates“ an.
 ## [0.82.280] – 2026-12-19
 
 ### Neu
+- Beide folgenden Funktionen wirken in dieser Version nur im Meldemodus: Sie ändern nichts, das Server-Protokoll nennt nur, wo sie etwas ändern würden. Umgeschaltet wird nur in der Datenbank (Tabelle `app_settings`, Schlüssel `rights.hierarchy` und `rights.admin_home`; je Server nach spätestens 10 Sekunden bzw. nach dem Neuladen der Rechte wirksam). Die Abteilungssicht der Stammabteilung gilt für Detailseiten und Listen der Oberfläche, nicht für Schnittstelle, KI-Zugang und Schreibwege.
 - Rechte-Hierarchie: Wer eine Tätigkeit ausführen darf (zum Beispiel Störungen bearbeiten), darf dieselben Einträge auch ansehen, und der Bereichsadministrator hat alle Rechte seines Bereichs. Ein ausdrückliches Verbot geht immer vor. Abgeleitete Rechte erscheinen in der Rollenmatrix und bei den Einzelrechten grau mit „durch …“; das Handbuch erklärt es unter „Was schließt was ein“.
 - Administrator mit Stammabteilung: Hat ein Administrator eine Stammabteilung, sieht er standardmäßig nur diese Abteilung samt Unterabteilungen; für eine andere Abteilung fragt das PDH beim Öffnen eines Eintrags nach dem Kennwort, danach gilt die Freigabe 15 Minuten.
 

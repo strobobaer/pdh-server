@@ -17,3 +17,12 @@ SELECT up.user_id, ext.id, true, up.department_id, NOW()
   JOIN permissions adm ON adm.id = up.permission_id AND adm.key = 'mcp.admin' AND up.granted
   JOIN permissions ext ON ext.key = 'mcp.read_external'
 ON CONFLICT DO NOTHING;
+
+-- Wer mcp.admin ausdrücklich verboten bekam, bekommt über die Rollen-Erlaubnis oben mcp.read_external neu:
+-- für diese Personen ein ausdrückliches Verbot, wenn die Person noch keinen Eintrag dafür hat (Verbote bleiben Verbote).
+INSERT INTO user_permissions (user_id, permission_id, granted, department_id, updated_at)
+SELECT up.user_id, ext.id, false, up.department_id, NOW()
+  FROM user_permissions up
+  JOIN permissions adm ON adm.id = up.permission_id AND adm.key = 'mcp.admin' AND NOT up.granted
+  JOIN permissions ext ON ext.key = 'mcp.read_external'
+ON CONFLICT DO NOTHING;

@@ -300,13 +300,7 @@ func (h *Handler) absenceApprovers(ctx context.Context, uid string) []string {
 	}
 	var ids []string
 	rows, err := h.db.Query(ctx, `SELECT u.id::text FROM users u
-		WHERE u.active AND u.id <> $1::uuid AND (
-		  EXISTS (SELECT 1 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
-		          WHERE up.user_id = u.id AND p.key = ANY($2) AND up.granted)
-		  OR (EXISTS (SELECT 1 FROM roles ro JOIN role_permissions rp ON rp.role_id = ro.id JOIN permissions p ON p.id = rp.permission_id
-		              WHERE ro.key = u.role AND p.key = ANY($2))
-		      AND NOT EXISTS (SELECT 1 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
-		                      WHERE up.user_id = u.id AND p.key = 'absences.approve' AND NOT up.granted)))
+		WHERE u.active AND u.id <> $1::uuid AND `+permRecipientSQL("$2", "'absences.approve'")+`
 		LIMIT 20`, uid, h.permImpliers("absences.approve"))
 	if err != nil {
 		return nil

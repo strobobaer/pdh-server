@@ -228,6 +228,7 @@ func TestPermHierarchyCoversAllPermissions(t *testing.T) {
 	if len(keys) < 150 {
 		t.Fatalf("zu wenige Rechte gelesen: %d", len(keys))
 	}
+	checkSystemPerms(t, keys)
 	inChain := map[string]bool{}
 	for from, tos := range permImplies {
 		inChain[from] = true
@@ -263,5 +264,43 @@ func BenchmarkScope(b *testing.B) {
 	s := hierService(HierarchyOn)
 	for i := 0; i < b.N; i++ {
 		s.Scope("x", "inA", "tickets.view")
+	}
+}
+
+// checkSystemPerms: Die ganze Gruppe system.* gilt als eigenständig (standaloneByPrefix). Damit ein neues
+// system.*-Recht nicht still dort landet, muss es in testdata/system_perms.txt stehen – wer es einträgt, hat
+// bewusst geprüft, ob es ein Tätigkeitsrecht mit Leserecht ist (dann in permImplies). Neu schreiben mit
+// PDH_SYSTEM_PERMS_UPDATE=1.
+func checkSystemPerms(t *testing.T, keys map[string]string) {
+	t.Helper()
+	var have []string
+	for k := range keys {
+		if prefix(k) == "system" {
+			have = append(have, k)
+		}
+	}
+	sort.Strings(have)
+	const file = "testdata/system_perms.txt"
+	if os.Getenv("PDH_SYSTEM_PERMS_UPDATE") == "1" {
+		_ = os.MkdirAll("testdata", 0o755)
+		if err := os.WriteFile(file, []byte(strings.Join(have, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("%s fehlt: %v", file, err)
+	}
+	known := map[string]bool{}
+	for _, l := range strings.Split(string(b), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			known[l] = true
+		}
+	}
+	for _, k := range have {
+		if !known[k] {
+			t.Errorf("neues Recht %s: bitte prüfen, ob es ein Tätigkeitsrecht mit Leserecht ist (permImplies), und in %s eintragen (PDH_SYSTEM_PERMS_UPDATE=1)", k, file)
+		}
 	}
 }

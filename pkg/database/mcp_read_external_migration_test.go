@@ -42,7 +42,7 @@ func TestMigrationMcpReadExternalExplicit(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	var dept, u1, u2 string
+	var dept, u1, u2, u3 string
 	if err := tx.QueryRow(ctx, `INSERT INTO departments (name) VALUES ('t_mcp_abt') RETURNING id`).Scan(&dept); err != nil {
 		t.Fatal(err)
 	}
@@ -51,8 +51,8 @@ func TestMigrationMcpReadExternalExplicit(t *testing.T) {
 	must(`INSERT INTO roles (key, label) VALUES ('t_mcp_a', 'A'), ('t_mcp_b', 'B')`)
 	must(`INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.key='t_mcp_a' AND p.key='mcp.admin'`)
 	must(`INSERT INTO role_permissions (role_id, permission_id, department_id) SELECT r.id, p.id, $1 FROM roles r, permissions p WHERE r.key='t_mcp_b' AND p.key='mcp.admin'`, dept)
-	for i, p := range []*string{&u1, &u2} {
-		name := []string{"t_mcp_u1", "t_mcp_u2"}[i]
+	for i, p := range []*string{&u1, &u2, &u3} {
+		name := []string{"t_mcp_u1", "t_mcp_u2", "t_mcp_u3"}[i]
 		if err := tx.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, role, first_name, last_name) VALUES ($1::text, $1::text || '@x.test', 'x', 'viewer', 'T', 'T') RETURNING id`, name).Scan(p); err != nil {
 			t.Skipf("Benutzer lässt sich in dieser Datenbank nicht anlegen: %v", err)
 		}
@@ -60,6 +60,9 @@ func TestMigrationMcpReadExternalExplicit(t *testing.T) {
 	must(`INSERT INTO user_permissions (user_id, permission_id, granted) SELECT $1::uuid, id, true FROM permissions WHERE key='mcp.admin'`, u1)
 	must(`INSERT INTO user_permissions (user_id, permission_id, granted) SELECT $1::uuid, id, true FROM permissions WHERE key='mcp.admin'`, u2)
 	must(`INSERT INTO user_permissions (user_id, permission_id, granted) SELECT $1::uuid, id, false FROM permissions WHERE key='mcp.read_external'`, u2)
+
+	// Person 3: mcp.admin ausdrücklich verboten, kein Eintrag für mcp.read_external -> bekommt dort ein Verbot
+	must(`INSERT INTO user_permissions (user_id, permission_id, granted) SELECT $1::uuid, id, false FROM permissions WHERE key='mcp.admin'`, u3)
 
 	for run := 1; run <= 2; run++ {
 		must(string(sqlText))
@@ -79,6 +82,10 @@ func TestMigrationMcpReadExternalExplicit(t *testing.T) {
 		}
 		if err := tx.QueryRow(ctx, `SELECT granted FROM user_permissions up JOIN permissions p ON p.id=up.permission_id WHERE p.key='mcp.read_external' AND up.user_id=$1::uuid`, u2).Scan(&g2); err != nil || g2 {
 			t.Fatalf("Lauf %d: das Verbot der Person 2 muss bleiben: %v %v", run, g2, err)
+		}
+		var g3 bool
+		if err := tx.QueryRow(ctx, `SELECT granted FROM user_permissions up JOIN permissions p ON p.id=up.permission_id WHERE p.key='mcp.read_external' AND up.user_id=$1::uuid`, u3).Scan(&g3); err != nil || g3 {
+			t.Fatalf("Lauf %d: Person 3 braucht ein Verbot: %v %v", run, g3, err)
 		}
 	}
 }

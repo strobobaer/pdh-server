@@ -8,12 +8,19 @@ import (
 
 func TestAdminHomeNextSafe(t *testing.T) {
 	for in, want := range map[string]string{
-		"/faults/abc?x=1": "/faults/abc?x=1",
-		"//evil.example":  "/",
-		"https://evil":    "/",
-		"/a\\b":           "/",
-		"":                "/",
-		"/x\r\ny":         "/",
+		"/faults/abc?x=1":  "/faults/abc?x=1",
+		"//evil.example":   "/",
+		"https://evil":     "/",
+		"/a\\b":            "/",
+		"":                 "/",
+		"/x\r\ny":          "/",
+		"/\t/x":            "/",
+		"/%09/x":           "/",
+		"/%0d%0a/x":        "/",
+		"/%5Cx":            "/",
+		"/%2F/x":           "/",
+		"/ x":              "/",
+		"/a?next=http://x": "/",
 	} {
 		if got := adminHomeNextSafe(in); got != want {
 			t.Errorf("%q: %q, erwartet %q", in, got, want)
