@@ -40,13 +40,15 @@
   <p class="muted">{{t "Das Planraster (Wochen, Schichten, Dienste, Abwesende) zeichnet das PDH selbst und bleibt unverändert."}}</p>
   {{end}}
   {{if .Mail}}
-  {{if eq .Kind "mail.protocol"}}
+  {{if .MailText}}
   <label>{{t "Betreff"}}<input type="text" name="betreff" class="form-input" maxlength="200" value="{{.Subject}}" required></label>
   <label>{{t "Text (ein Absatz je Zeile)"}}<textarea name="text" class="form-input" rows="6" maxlength="2000">{{.Paragraphs}}</textarea></label>
   <p class="muted">{{t "Variablen"}}: {{range .Vars}}<code>{{"{"}}{{.Key}}{{"}"}}</code> {{.Label}}; {{end}}</p>
   {{else}}
-  <p class="muted">{{t "Dieses Dokument bestimmt, ob die übrigen Mails (Benachrichtigungen, Berichte, Erinnerungen) Fußzeile und Absendernamen der Firma tragen. Die Texte dieser Mails bleiben unverändert."}}</p>
+  <p class="muted">{{t "Dieses Dokument bestimmt, ob die Mails Fußzeile und Absendernamen der Firma tragen. Die Mails mit eigenem Text (Protokoll, Statusmeldung, Passwort, Testmail) haben dazu noch einen eigenen Schalter; beide müssen es erlauben."}}</p>
   {{end}}
+  {{if and .MailText (ne .Kind "mail.protocol")}}<p class="muted">{{t "Fußzeile und Absendername gelten nur, wenn auch das Dokument „Mail: Absender und Fußzeile“ sie erlaubt."}}</p>{{end}}
+  {{if eq .Kind "mail.reset"}}<p class="muted">{{t "Ohne Änderung des Textes erscheint die Mail in der Sprache der Person; ein geänderter Text gilt unverändert für alle Sprachen."}}</p>{{end}}
   <label class="check"><input type="checkbox" name="fusszeile" value="1"{{if .Footer}} checked{{end}}> {{t "Fußzeile der Firma anhängen (Ansprechpartner, Anschrift, Pflichtangaben)"}}</label>
   <label class="check"><input type="checkbox" name="absender" value="1"{{if .Sender}} checked{{end}}> {{t "Firmenname als Absendername (nur bei SMTP; bei Microsoft 365 bestimmt das Postfach den Namen)"}}</label>
   {{end}}

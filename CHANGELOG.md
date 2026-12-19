@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.276] – 2026-12-19
+
+### Neu
+- Die Benachrichtigungs-Mails sind als Dokumente gestaltbar: „Mail: Statusmeldung“ (alle Erinnerungen, Fälligkeiten, Alarme und Zuweisungen), „Mail: Passwort zurücksetzen“ und „Mail: Testmail“ unter Formulare, mit Betreff, Text und Variablen wie die Protokoll-Mail und einer Vorschau mit Beispielwerten. Ohne Änderung bleibt der bisherige Text; der Rückfall „Schichtplan-PDF und Mails mit den fest eingebauten Texten erzeugen“ gilt auch für sie.
+- Fußzeile und Absendername dieser Mails gelten nur, wenn ihr Dokument und „Mail: Absender und Fußzeile“ sie erlauben.
+
 ## [0.82.274] – 2026-12-18
 
 ### Sicherheit

@@ -86,6 +86,12 @@ var kinds = map[Kind]KindInfo{
 		ReleaseRequired: true, Catalog: mailCatalog(KindMailProtocol), Class: ClassMail},
 	KindMailGeneral: {Label: "Mail: Absender und Fußzeile", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
 		ReleaseRequired: true, Catalog: mailCatalog(KindMailGeneral), Class: ClassMail},
+	KindMailNotify: {Label: "Mail: Statusmeldung", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
+		ReleaseRequired: true, Catalog: mailCatalog(KindMailNotify), Class: ClassMail},
+	KindMailReset: {Label: "Mail: Passwort zurücksetzen", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
+		ReleaseRequired: true, Catalog: mailCatalog(KindMailReset), Class: ClassMail},
+	KindMailTest: {Label: "Mail: Testmail", Formats: []Format{A4Portrait}, Outputs: []string{"mail"},
+		ReleaseRequired: true, Catalog: mailCatalog(KindMailTest), Class: ClassMail},
 	KindSlide: {Label: "Folie", Formats: []Format{SlideFormat169, SlideFormat43}, Outputs: []string{"screen"},
 		Catalog: slideCatalog(), Elements: slideElements},
 }
@@ -93,7 +99,7 @@ var kinds = map[Kind]KindInfo{
 // kindOrder: feste Reihenfolge (Nummern FB-0001 Wartung, FB-0002 Zeit; die Arten ab D7 bekommen ihre Nummer beim
 // Anlegen). Folien und Etiketten stehen nicht darin: sie haben keine mitgelieferte Protokollvorlage und werden vom
 // Infobildschirm bzw. vom Etiketten-Designer angelegt.
-var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime, KindScheduleShift, KindMailProtocol, KindMailGeneral}
+var kindOrder = []Kind{KindProtocolMaintenance, KindProtocolTime, KindScheduleShift, KindMailProtocol, KindMailGeneral, KindMailNotify, KindMailReset, KindMailTest}
 
 // LabelKinds: die Etikettenarten in der Reihenfolge der Liste im Etiketten-Designer.
 var LabelKinds = []Kind{KindLabelPart, KindLabelAsset, KindLabelIT, KindLabelKanban}
