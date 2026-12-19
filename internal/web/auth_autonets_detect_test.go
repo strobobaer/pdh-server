@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,23 @@ func fakeSys(files map[string]string, links map[string]string) sysNet {
 		},
 		read: func(p string) (string, bool) { s, ok := files[p]; return s, ok },
 		link: func(p string) (string, bool) { s, ok := links[p]; return s, ok },
+		resolve: func(p string) (string, bool) {
+			// Links nachbilden: relative Ziele am Ordner des Links; ein Ziel, das es nicht gibt, hängt
+			cur := p
+			for i := 0; i < 6; i++ {
+				target, isLink := links[cur]
+				if !isLink {
+					break
+				}
+				cur = path.Clean(path.Join(path.Dir(cur), target))
+				if _, f := files[cur]; !f && !strings.HasPrefix(cur, "/sys/devices/") {
+					if _, l := links[cur]; !l {
+						return "", false
+					}
+				}
+			}
+			return cur, true
+		},
 		list: func(p string) ([]string, bool) {
 			var out []string
 			add := func(k string) {
@@ -236,6 +254,8 @@ func TestSysKindVlanBond(t *testing.T) {
 			delete(f, "/sys/class/net/eth0/device")
 			delete(l, "/sys/class/net/eth0")
 		}},
+		{"VLAN: Linkziel gleicher Name, andere Karte", "eth0.10", func(f, l map[string]string) { l["/sys/class/net/eth0.10/lower_eth0"] = "../../elsewhere/eth0" }},
+		{"Bündel: hängender Link", "bond0", func(f, l map[string]string) { l["/sys/class/net/bond0/lower_eth1"] = "../gone/eth1" }},
 		{"VLAN: ohne Unterkarte", "eth0.10", func(f, l map[string]string) { delete(l, "/sys/class/net/eth0.10/lower_eth0") }},
 		{"VLAN: zwei Unterkarten", "eth0.10", func(f, l map[string]string) { l["/sys/class/net/eth0.10/lower_eth1"] = "../eth1" }},
 		{"Bündel: Mitglieder unlesbar", "bond0", func(f, l map[string]string) { delete(f, "/sys/class/net/bond0/bonding/slaves") }},
@@ -484,5 +504,48 @@ func TestServerNetsCache(t *testing.T) {
 	h.autoNetCache.mu.Unlock()
 	if got := h.serverNets(); prefixes(got) != "192.168.0.0/25" {
 		t.Fatalf("nach Ablauf: %q", prefixes(got))
+	}
+}
+
+// Ändert sich während der Erkennung etwas, wird das Ergebnis nicht gespeichert; es gibt höchstens einen zweiten Versuch.
+func TestServerNetsChangeDuringDetection(t *testing.T) {
+	A := map[string][]string{"eth0": {"192.168.0.10/24"}}
+	B := map[string][]string{"eth0": {"192.168.0.10/25"}}
+	r4 := route4Lines(def4("eth0", "0003", "100"))
+	// Wechsel A→B nach der ersten Erkennung: der erste Versuch ist ungültig, der zweite gilt (B)
+	cur, calls := A, 0
+	h := &Handler{}
+	h.autoNetsSrcFn = func() autoNetsSource {
+		s := src(r4, "", nil, ethSys())
+		s.addrsOf = func(n string) ([]net.Addr, error) {
+			calls++
+			out, err := fakeAddrs(cur)(n)
+			if calls == 2 { // gerade in der ersten Erkennung gelesen: danach wechselt die Adresse
+				cur = B
+			}
+			return out, err
+		}
+		return s
+	}
+	if got := h.serverNets(); prefixes(got) != "192.168.0.0/25" {
+		t.Fatalf("nach Wechsel: %q", prefixes(got))
+	}
+	// ständiger Wechsel: leer und nicht gespeichert
+	toggle := 0
+	h2 := &Handler{}
+	h2.autoNetsSrcFn = func() autoNetsSource {
+		s := src(r4, "", nil, ethSys())
+		s.addrsOf = func(n string) ([]net.Addr, error) {
+			toggle++
+			m := map[string][]string{"eth0": {fmt.Sprintf("192.168.0.%d/24", 10+toggle)}}
+			return fakeAddrs(m)(n)
+		}
+		return s
+	}
+	if got := h2.serverNets(); len(got) != 0 {
+		t.Fatalf("ständiger Wechsel: %q", prefixes(got))
+	}
+	if h2.autoNetCache.valid {
+		t.Error("unruhiger Stand wurde gespeichert")
 	}
 }

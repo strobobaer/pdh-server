@@ -29,7 +29,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - Eine Anmeldung aus dem eigenen Netz des Servers zählt jetzt auch dann als „innerhalb“, wenn die Adresse öffentlich ist (IPv6-Präfix des Providers): Dort gilt die Anmeldebremse für innen (nicht die strengere für außen), Gäste sehen im Haus mehr am Leitstand, und der Bildschirmschoner-Verteilcode ist erreichbar. Neu eingestellte Netze mit Haken schließen das eigene Netz nicht mehr aus. Karten und Namensauswahl ändert das nie: Das eigene Netz wird nicht automatisch zum Kartennetz. Über Cloudflare, mit gefälschten Weiterleitungs-Kopfzeilen oder von einem anderen /64 aus ist die Anfrage weiterhin außen.
-- Die automatische Erkennung entscheidet nur, wenn das Ergebnis eindeutig ist, und braucht dafür keine Probeverbindung mehr. VLAN und Bündel zählen nur, wenn alle Karten darunter lückenlos als echt nachgewiesen sind; fehlt oder widerspricht sich eine Angabe, bleibt die Adressart leer.
+- Die automatische Erkennung entscheidet nur, wenn das Ergebnis eindeutig ist, und braucht dafür keine Probeverbindung mehr. Ändert sich während der Erkennung etwas, wird das Ergebnis nicht gespeichert und einmal neu ermittelt. Die Karte „Netze dieses Servers“ und das Handbuch warnen: Die Erkennung gilt nur für Netze, die dir allein gehören; bei geteilten Netzen (Hotspot, Rechenzentrum, Mietnetz) ausschalten, bei Policy-Routing eigene Netze von Hand eintragen. VLAN und Bündel zählen nur, wenn alle Karten darunter lückenlos als echt nachgewiesen sind (Linkziele werden aufgelöst); fehlt oder widerspricht sich eine Angabe, bleibt die Adressart leer.
 
 ## [0.82.283] – 2026-12-19
 

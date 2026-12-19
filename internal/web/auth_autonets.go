@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -247,6 +248,8 @@ type sysNet struct {
 	read func(path string) (string, bool)
 	link func(path string) (string, bool)
 	list func(path string) ([]string, bool)
+	// resolve löst alle Links auf (EvalSymlinks); ok=false bei hängendem Link.
+	resolve func(path string) (string, bool)
 }
 
 func systemSysNet() sysNet {
@@ -265,6 +268,10 @@ func systemSysNet() sysNet {
 		link: func(p string) (string, bool) {
 			s, err := os.Readlink(p)
 			return s, err == nil
+		},
+		resolve: func(p string) (string, bool) {
+			r, err := filepath.EvalSymlinks(p)
+			return filepath.ToSlash(r), err == nil
 		},
 		list: func(p string) ([]string, bool) {
 			es, err := os.ReadDir(p)
@@ -381,6 +388,12 @@ func (s sysNet) lowerMembers(base string, isVlan bool) ([]string, string) {
 		if t := target[strings.LastIndexAny(target, "/")+1:]; t != v {
 			return nil, "Verweis auf Unterkarte " + v + " widersprüchlich"
 		}
+		// das Linkziel muss wirklich genau diese Karte sein (nicht nur der gleiche Name irgendwo)
+		got, ok1 := s.resolve(base + "/" + n)
+		want, ok2 := s.resolve("/sys/class/net/" + v)
+		if !ok1 || !ok2 || got != want {
+			return nil, "Verweis auf Unterkarte " + v + " zeigt nicht auf diese Karte"
+		}
 		if ex, known := s.stat("/sys/class/net/" + v); !known || !ex {
 			return nil, "Unterkarte " + v + " nicht vorhanden"
 		}
@@ -426,10 +439,15 @@ func (s sysNet) lowerMembers(base string, isVlan bool) ([]string, string) {
 
 // recording: eine Kopie, die jede gelesene Angabe in log festhält (für den Abdruck der Erkennung).
 func (s sysNet) recording(log *[]string) sysNet {
-	if s.stat == nil || s.read == nil || s.link == nil || s.list == nil {
+	if s.stat == nil || s.read == nil || s.link == nil || s.list == nil || s.resolve == nil {
 		return s
 	}
 	return sysNet{
+		resolve: func(p string) (string, bool) {
+			v, ok := s.resolve(p)
+			*log = append(*log, fmt.Sprintf("E %s %q %v", p, v, ok))
+			return v, ok
+		},
 		stat: func(p string) (bool, bool) {
 			e, k := s.stat(p)
 			*log = append(*log, fmt.Sprintf("S %s %v %v", p, e, k))
@@ -648,10 +666,21 @@ func (h *Handler) serverNets() []namedPrefix {
 		c.checked = now
 		return c.list
 	}
-	list, problems := src.detectFrom(sn)
-	c.list, c.at, c.checked, c.fp, c.valid = list, now, now, sn.fp, true
-	logAutoNetsChange(c, list, problems)
-	return c.list
+	// Abdruck vor und nach der Erkennung: ändert sich etwas währenddessen, gilt das Ergebnis nicht (höchstens 2 Versuche).
+	for try := 0; try < 2; try++ {
+		list, problems := src.detectFrom(sn)
+		after := src.snapshot()
+		if after.fp == sn.fp {
+			c.list, c.at, c.checked, c.fp, c.valid = list, now, now, sn.fp, true
+			logAutoNetsChange(c, list, problems)
+			return c.list
+		}
+		sn = after
+	}
+	// nicht zur Ruhe gekommen: leer, nicht zwischenspeichern
+	c.list, c.valid = nil, false
+	logAutoNetsChange(c, nil, []string{"Routen oder Karten ändern sich laufend – keine Erkennung"})
+	return nil
 }
 
 // logAutoNetsChange schreibt eine Zeile, wenn sich der Stand gegenüber dem zuletzt gemeldeten geändert hat.
