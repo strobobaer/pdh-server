@@ -18,6 +18,7 @@ import (
 
 	"pdh"
 	"pdh/internal/core/addins"
+	"pdh/internal/core/cache"
 	"pdh/internal/core/costcenters"
 	"pdh/internal/core/directory"
 	"pdh/internal/core/grafanadb"
@@ -364,6 +365,7 @@ func main() {
 	// Sperre, startet das PDH gesperrt; danach hält ein Takt (2 s) den Zustand aktuell.
 	webHandler.LoadMaintLock(context.Background())
 	webHandler.StartDataKeyWatcher(context.Background()) // Format der gespeicherten Geheimnisse (v2 nur nach Schalter), auch am Spiegel
+	webHandler.StartCache(context.Background())          // Zwischenspeicher Valkey (optional; aus = alles wie bisher), auch am Spiegel
 	if !mirrorOn { // Spiegel: keine Hintergrunddienste, die schreiben oder nach außen wirken
 		// Kennwörter der Verbindungen einmalig verschlüsseln (vor den Diensten, die sie lesen)
 		if n, err := webHandler.EncryptConnectionSecrets(context.Background()); err != nil {
@@ -521,6 +523,8 @@ func main() {
 			"commit":  buildCommit,
 			// false: Spiegel mit offenen Migrationen bzw. Programm zu alt für die Datenbank
 			"migrations_ok": !restricted,
+			// Zwischenspeicher Valkey (optional): "aus", "ok" oder "gestört" – ohne Netzzugriff (cache.HealthWord)
+			"valkey": cache.Default().HealthWord(),
 		})
 	})
 

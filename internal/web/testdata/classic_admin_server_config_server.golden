@@ -81,6 +81,7 @@
   <a class="rec-tab" data-tab="snmp" href="?tab=snmp"><i class="ti ti-network"></i> SNMP</a>
   <a class="rec-tab" data-tab="esppdh" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH</a>
   <a class="rec-tab" data-tab="dr" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz</a>
+  <a class="rec-tab" data-tab="cache" href="?tab=cache"><i class="ti ti-bolt"></i> Zwischenspeicher</a>
   <a class="rec-tab" href="/admin/server-config/logs" style="margin-left:auto"><i class="ti ti-file-analytics"></i> Protokoll ansehen</a>
 </div>
 
@@ -1593,6 +1594,11 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
 
 <div class="rec-pane" data-pane="dr">
 <div class="card"><a class="btn" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz laden</a></div>
+</div>
+
+
+<div class="rec-pane" data-pane="cache">
+<div class="card"><a class="btn" href="?tab=cache"><i class="ti ti-bolt"></i> Zwischenspeicher laden</a></div>
 </div>
 
 

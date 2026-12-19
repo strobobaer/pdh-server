@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.290] – 2026-12-19
+
+### Neu
+
+- Optionaler Zwischenspeicher Valkey als Grundlage: Server-Einstellungen → Zwischenspeicher. Er ist für unkritische Daten gedacht, die das PDH kurz merken kann; **Sicherheitsentscheidungen (Freigaben der Abteilungsgrenze, Sicht auf Dateien, Netze innen/außen, Rechte) laufen bewusst nicht über den Zwischenspeicher** – die Nutzung für unkritische Daten folgt in späteren Paketen, bis dahin legt das PDH dort noch nichts ab. Jeder Server hat seinen eigenen, unabhängigen Valkey (ohne Verbindung untereinander); er speichert nichts auf die Festplatte, steht nicht in der Sicherung und wird nach jedem Update und jeder Wiederherstellung geleert.
+- „Valkey installieren“: Der Update-Agent installiert das Paket „valkey-server“ des Betriebssystems und richtet den eigenen Dienst „valkey-pdh“ ein: nur über einen Unix-Socket (kein Netzwerkport), mit Kennwort, höchstens 64 MB; der Dienst darf nur Schlüssel dieser PDH-Installation lesen und schreiben. Das PDH-Dienstkonto wird in die Gruppe „pdh-valkey“ aufgenommen (wirkt nach einem Neustart des PDH-Dienstes). Den Paketdienst „valkey-server“ lässt der Agent unberührt, fremde Dateien, Benutzer oder Gruppen gleichen Namens überschreibt er nie, und „Valkey entfernen“ löscht nur, was ein root-eigener Besitznachweis ausweist. Fehlt das Paket in den Paketquellen, endet die Installation mit einer klaren Meldung und ohne Änderung. Ein externer Valkey des Betriebs lässt sich stattdessen eintragen (nur mit TLS); eingeschaltet wird immer erst nach einer gelungenen Prüfung (Schreiben, Lesen, Ablaufen).
+- Der Zustand des Zwischenspeichers (aus, ok, gestört) steht auf der Karte und in /health (Feld „valkey“, nur aus dem Firmennetz).
+
+### Sicherheit
+
+- Ist Valkey aus, gestört oder zu langsam (mehr als 80 Millisekunden je Zugriff, einschließlich Verbindungsaufbau), fragt das PDH die Datenbank. Nach einem Fehler versucht es 5 Sekunden lang gar nicht erst, Valkey zu fragen; eine verspätete Antwort schließt den Schutzschalter nicht wieder, und es gibt nie mehr als eine Handvoll gleichzeitiger Zugriffe.
+- Entwertung: Jeder Bereich hat ein zufälliges Kennzeichen (128 Bit); verdrängte oder fehlende Kennzeichen werden nie durch alte ersetzt. Verspätete Antworten einer alten Einrichtung werden verworfen.
+- Externer Valkey: nur verschlüsselt (TLS); Ziele im eigenen Gerät, die eigenen Adressen des Servers, Link-Local- und Metadaten-Adressen werden bei jedem Verbindungsaufbau geprüft und abgelehnt (die geprüfte Adresse wird angewählt, keine zweite Namensauflösung). Das Kennwort gilt nur für Adresse, Benutzer und Modus, für die es eingegeben wurde; die Einstellung wird als ein Datensatz gespeichert. Meldungen auf der Karte sind feste Texte, Zugangsdaten stehen nie in Oberfläche oder Protokoll. Antworten von Valkey werden in Zeilenlänge, Tiefe und Gesamtgröße (4 MiB) begrenzt.
+- Die Installationskennung muss sich speichern lassen, sonst bleibt der Zwischenspeicher aus (keine gemeinsame Vorgabe); der lokale Dienst darf nur Schlüssel dieser Kennung anfassen.
+- Der Update-Agent (läuft als root) schreibt seinen Besitznachweis nur in einen Ordner, den allein root beschreiben kann, fasst nichts per Pfad im Arbeitsordner des Dienstkontos an und weist Links zurück.
+
 ## [0.82.289] – 2026-12-19
 
 ### Neu

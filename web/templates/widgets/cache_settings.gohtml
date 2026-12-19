@@ -1,0 +1,106 @@
+{{/* Zwischenspeicher Valkey (internal/web/cache_valkey.go): Karte im Reiter „Zwischenspeicher“ der Server-Einstellungen.
+     Daten: cachePanel. Ein Zusatz – ohne ihn läuft das PDH unverändert. Im Docker-Betrieb gibt es die Installation nicht
+     (nur ein externer Valkey). Solange der Update-Agent installiert, fragt die Karte alle 2 s nach (GET). */}}
+{{define "cache-panel"}}
+<div id="cache-panel" class="card"{{if .Polling}} hx-get="/admin/server-config/cache" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
+  <style>
+  .cache-row{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:13px}
+  .cache-row form{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .cache-row .btn{white-space:normal;text-align:center;line-height:1.3;max-width:100%}
+  .cache-state{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);margin:0 0 10px;font-size:13px;background:var(--bg2);color:var(--text);overflow-wrap:anywhere}
+  .cache-state pre{margin:6px 0 0;padding:8px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg);color:var(--text)}
+  .cache-form{display:grid;grid-template-columns:minmax(0,12rem) minmax(0,1fr);gap:6px 10px;align-items:center;max-width:36rem;margin:0 0 10px}
+  .cache-form label{font-size:13px}
+  .cache-form input[type=text],.cache-form input[type=password]{width:100%;min-width:0}
+  @media (max-width:520px){.cache-form{grid-template-columns:1fr}}
+  </style>
+  <div class="card-title"><span><i class="ti ti-bolt"></i> Zwischenspeicher (Valkey)</span><span class="sc-sub">Zusatz – ohne läuft alles wie bisher</span></div>
+  {{if .Msg}}<div class="sc-sub" role="status" style="margin-bottom:8px;color:var(--ok)"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
+  {{if .Err}}<div class="sc-sub" role="alert" style="margin-bottom:8px;color:var(--err);white-space:pre-line"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+  <p class="sc-sub" style="margin:0 0 10px">Der Zwischenspeicher ist die Grundlage, damit das PDH unkritische Daten kurz merken kann, statt sie jedes Mal aus der Datenbank zu lesen. Sicherheitsentscheidungen (Freigaben, Dateisicht, Netze innen/außen, Rechte) laufen bewusst nicht darüber; ihre Nutzung für unkritische Daten folgt in späteren Paketen. Er speichert nichts auf die Festplatte, ist nicht in der Sicherung und wird nach jedem Update und jeder Wiederherstellung geleert. Die Datenbank bleibt immer maßgeblich: Fällt er aus, fragt das PDH wieder die Datenbank – nie wird etwas nur wegen eines Fehlers erlaubt.</p>
+
+  <div class="cache-state" role="status">
+    {{if .IsOff}}<i class="ti ti-circle-dashed"></i> <b>Zustand: aus.</b> Das PDH fragt allein die Datenbank.
+    {{else if .Status.Healthy}}<i class="ti ti-circle-check" style="color:var(--ok)"></i> <b>Zustand: {{.StateWord}}.</b>
+      {{if .IsLocal}}Valkey auf diesem Server{{else}}Externer Valkey {{.Addr}}{{end}}{{with .Status.Version}}, Version {{.}}{{end}}{{with .Status.Role}}, Rolle {{.}}{{end}}.
+      <div class="sc-sub" style="margin-top:4px"><i class="ti ti-database"></i> Belegt: {{.UsedMB}} MB · Einträge: {{.Status.Keys}} · Treffer: {{.Status.Hits}} · Fehlgriffe: {{.Status.Misses}} · Rückfälle auf die Datenbank: {{.Status.Fallbacks}}</div>
+    {{else}}<i class="ti ti-alert-circle" style="color:var(--warn)"></i> <b>Zustand: gestört.</b> Valkey antwortet nicht{{with .Status.LastError}} ({{.}}){{end}}. Das PDH arbeitet weiter und fragt die Datenbank. Sobald Valkey wieder antwortet, wird er wieder genutzt.
+    {{end}}
+  </div>
+
+  {{if .Mirror}}<p class="sc-sub" style="margin:0 0 10px;color:var(--warn)"><i class="ti ti-server-2"></i> Dies ist der Spiegelserver. Jeder Server hat seinen eigenen Valkey: Hier lässt er sich installieren und prüfen; ein- und ausschalten nur am aktiven Server (die Einstellung gilt dann für beide).</p>{{end}}
+
+  <div class="cache-row">
+    {{if not .Mirror}}
+      {{if .IsOff}}
+        {{if not .Docker}}<form hx-post="/admin/server-config/cache/mode" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="mode" value="local">
+          <button class="btn btn-primary btn-small" type="submit" {{if not .HasPassword}}disabled title="Zuerst „Valkey installieren“"{{end}}><i class="ti ti-player-play"></i> Einschalten (Valkey auf diesem Server)</button>
+        </form>{{end}}
+      {{else}}
+        <form hx-post="/admin/server-config/cache/mode" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="mode" value="off">
+          <button class="btn btn-small" type="submit"><i class="ti ti-power"></i> Ausschalten</button>
+        </form>
+      {{end}}
+    {{end}}
+    {{if not .IsOff}}
+    <form hx-post="/admin/server-config/cache/test" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <button class="btn btn-small" type="submit"><i class="ti ti-stethoscope"></i> Verbindung prüfen</button>
+    </form>
+    <form hx-post="/admin/server-config/cache/flush" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button"
+      hx-confirm="Zwischenspeicher leeren? Alle gemerkten Daten gelten als ungültig und werden bei Bedarf neu aus der Datenbank gelesen.">
+      <button class="btn btn-small" type="submit"><i class="ti ti-eraser"></i> Leeren</button>
+    </form>
+    {{end}}
+  </div>
+
+  {{if not .Docker}}
+  <div class="cache-state">
+    <b>Valkey auf diesem Server</b>
+    <div class="sc-sub" style="margin-top:4px">Der Update-Agent installiert das Paket „valkey-server“ des Betriebssystems und richtet einen eigenen Dienst „valkey-pdh“ ein: nur über einen Unix-Socket erreichbar (kein Netzwerkport; Zugriff nur für das PDH-Dienstkonto und den Valkey-Dienst), mit Kennwort, ohne Speichern auf die Festplatte, höchstens 64 MB. Im Verbund bekommt jeder Server seinen eigenen – ohne Verbindung untereinander.</div>
+    {{if .Job.Running}}
+    <div class="sc-sub" role="status" style="margin-top:6px"><i class="ti ti-loader-2"></i> <b>Wird eingerichtet …</b> Die Karte aktualisiert sich selbst.</div>
+    {{end}}
+    {{if and .Job.Done (not .Job.Running)}}
+      {{if .Job.Error}}<div class="sc-sub" role="alert" style="margin-top:6px;color:var(--err);white-space:pre-line"><i class="ti ti-alert-circle"></i> {{.Job.Error}}</div>
+      {{else}}<div class="sc-sub" role="status" style="margin-top:6px;color:var(--ok)"><i class="ti ti-check"></i> Einrichtung abgeschlossen. Verlangt die Ausgabe einen Neustart des PDH-Dienstes, zuerst das PDH neu starten (Zugriff auf den Socket). Mit „Einschalten“ nutzt das PDH Valkey (vorher wird geprüft, ob schreiben, lesen und ablaufen lassen klappen).</div>{{end}}
+    {{end}}
+    {{if .Job.Log}}<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--accent)">Ausgabe anzeigen</summary><pre>{{.Job.Log}}</pre></details>{{end}}
+    <div class="cache-row" style="margin-top:8px">
+      <form hx-post="/admin/server-config/cache/install" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button"
+        hx-confirm="Valkey jetzt auf diesem Server installieren? Der Update-Agent lädt das Paket „valkey-server“ aus den Paketquellen des Betriebssystems.">
+        <button class="btn btn-small" type="submit" {{if or (not .AgentReady) .Job.Running}}disabled{{end}}><i class="ti ti-download"></i> Valkey installieren</button>
+      </form>
+      {{if .AgentReady}}<form hx-post="/admin/server-config/cache/remove" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button"
+        hx-confirm="Valkey von diesem Server entfernen? Der Zwischenspeicher wird ausgeschaltet; das PDH läuft mit der Datenbank weiter. Das Betriebssystem-Paket bleibt installiert.">
+        <button class="btn btn-small" type="submit" {{if .Job.Running}}disabled{{end}}><i class="ti ti-trash"></i> Valkey entfernen</button>
+      </form>{{end}}
+    </div>
+    {{if not .AgentReady}}<div class="sc-sub" style="color:var(--warn)"><i class="ti ti-info-circle"></i> Der Update-Agent ist nicht eingerichtet – ohne ihn lässt sich Valkey nicht installieren.</div>{{end}}
+  </div>
+  {{else}}
+  <p class="sc-sub" style="margin:0 0 10px;color:var(--warn)"><i class="ti ti-info-circle"></i> Im Docker-Betrieb (Testsystem) gibt es die Installation nicht. Ein externer Valkey lässt sich unten eintragen.</p>
+  {{end}}
+
+  {{if not .Mirror}}
+  <div class="cache-state">
+    <b>Externer Valkey (vom Betrieb gestellt)</b>
+    <div class="sc-sub" style="margin:4px 0 8px">Adresse, Benutzer und Kennwort eines vorhandenen Valkey (oder Redis-kompatiblen Dienstes). Das PDH installiert dann nichts. Er ist nur für unkritische Daten gedacht. Die verschlüsselte Verbindung (TLS) ist Pflicht; Ziele im eigenen Gerät (auch die eigenen Adressen dieses Servers), Link-Local- und Metadaten-Adressen sind gesperrt. Das Kennwort gilt nur für die eingetragene Adresse und den Benutzer – ändert sich eines davon, muss das Kennwort neu eingegeben werden. Gespeichert wird erst nach einer gelungenen Prüfung. Hochverfügbarkeit liegt beim Betreiber.</div>
+    <form class="cache-form" hx-post="/admin/server-config/cache/mode" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="mode" value="external">
+      <label for="cache-addr">Adresse (Rechner:Port)</label>
+      <input id="cache-addr" type="text" name="addr" value="{{if .IsExternal}}{{.Addr}}{{end}}" placeholder="valkey.firma.local:6379" autocomplete="off" maxlength="255">
+      <label for="cache-user">Benutzer (leer = nur Kennwort)</label>
+      <input id="cache-user" type="text" name="user" value="{{if .IsExternal}}{{.User}}{{end}}" autocomplete="off" maxlength="64">
+      <label for="cache-pass">Kennwort{{if and .IsExternal .HasPassword}} (leer = unverändert, solange Adresse und Benutzer gleich bleiben){{end}}</label>
+      <input id="cache-pass" type="password" name="password" value="" autocomplete="new-password" maxlength="256">
+      <label for="cache-tls">Verschlüsselte Verbindung (TLS, Pflicht)</label>
+      <span><input id="cache-tls" type="checkbox" name="tls" value="1" {{if or (not .IsExternal) .TLS}}checked{{end}} required></span>
+      <span></span>
+      <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-plug-connected"></i> Prüfen und einschalten</button>
+    </form>
+  </div>
+  {{end}}
+</div>
+{{end}}

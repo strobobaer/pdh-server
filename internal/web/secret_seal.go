@@ -30,6 +30,7 @@ const (
 	purposeConn    = "connections"
 	purposeDataNet = "datanet"
 	purposeESPPDH  = "esppdh"
+	purposeCache   = "cache"
 	purposeHMI     = "hmi-vnc"
 	purposeKiosk   = "kiosk-terminal"
 	purposeMailBr  = "mailbridge"

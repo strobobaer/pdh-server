@@ -1,4 +1,5 @@
 {
+ "Zwischenspeicher (Valkey)": "Cache (Valkey)",
  "Das PDF konnte gerade nicht erzeugt werden.": "The PDF could not be created right now.",
  "Der Schein konnte gerade nicht gelesen werden.": "The form could not be read right now.",
  "Für Scheine und Prüfprotokolle gilt der Rückfall sofort bei jedem Ausdruck.": "For forms and inspection reports the fallback applies immediately on every print.",

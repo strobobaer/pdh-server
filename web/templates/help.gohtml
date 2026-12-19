@@ -5929,6 +5929,40 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "ausfallschutz") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="zwischenspeicher" data-title="Zwischenspeicher (Valkey)" data-pages="server-config">
+  <h2><i class="ti ti-bolt"></i> Zwischenspeicher (Valkey)</h2>
+  <p>Der <b>Zwischenspeicher</b> ist eine <b>Grundlage</b>: Mit ihm kann das PDH später unkritische Daten kurz merken, statt sie bei jeder Anfrage aus der Datenbank zu lesen. Er ist ein <b>Zusatz</b>: Ohne ihn läuft das PDH genauso.</p>
+  <p><b>Wichtig:</b> Sicherheitsentscheidungen laufen <b>bewusst nicht</b> über den Zwischenspeicher – also nicht die Freigaben der Abteilungsgrenze, nicht die Sicht auf Dateien, nicht die Einstellung „Netze innen/außen“ und keine Rechte. Das PDH kann die Antworten eines solchen Dienstes nicht unabhängig prüfen; deshalb kommen diese Entscheidungen weiter aus der Datenbank bzw. dem Speicher des jeweiligen Servers. Die Nutzung für unkritische Daten folgt in späteren Paketen; bis dahin ist die Einrichtung vorbereitet, aber das PDH legt noch nichts dort ab.</p>
+  <p><b>Was er nie ist:</b> Er hält keine Daten dauerhaft. Alles Maßgebliche bleibt in der Datenbank. Er speichert nichts auf die Festplatte, steht <b>nicht in der Sicherung</b> und wird <b>nach jedem Update und jeder Wiederherstellung geleert</b>.</p>
+  <p><b>Wenn er ausfällt:</b> Das PDH fragt wieder die Datenbank. Antwortet er nicht rechtzeitig (nach 80 Millisekunden), liest das PDH die Datenbank; nach einem Fehler versucht es für 5 Sekunden gar nicht erst, ihn zu fragen.</p>
+  <p><b>Jeder Server hat seinen eigenen.</b> Im Verbund (zwei Server) arbeiten beide Zwischenspeicher unabhängig voneinander – ohne Verbindung, ohne Wächter, ohne Cluster. Der Zeuge braucht keinen.</p>
+  <div class="hb-howto"><b><i class="ti ti-download"></i> So richtest du Valkey auf diesem Server ein</b>
+    <ol class="hb-steps">
+      <li><b>Server-Einstellungen → Zwischenspeicher</b> öffnen (neue Oberfläche: Einstellbaum › Server › Zwischenspeicher (Valkey)). Du brauchst das Recht „Server-Einstellungen“ (<code>system.server_config</code>) und die Rolle Administrator.</li>
+      <li><b>Valkey installieren</b> drücken und bestätigen. Der Update-Agent installiert das Paket „valkey-server“ des Betriebssystems und richtet einen eigenen Dienst <code>valkey-pdh</code> ein: nur über einen Unix-Socket erreichbar (<code>/run/pdh-valkey/valkey.sock</code>, <b>kein Netzwerkport</b>), mit Kennwort, höchstens 64 MB, ohne Speichern auf die Festplatte. Zugriff haben nur das PDH-Dienstkonto (es wird dazu in die Gruppe <code>pdh-valkey</code> aufgenommen) und der Valkey-Dienst. Das Kennwort erzeugt das PDH selbst; der Dienst darf nur Schlüssel dieser einen PDH-Installation lesen und schreiben.</li>
+      <li>Hat die Einrichtung das PDH-Dienstkonto neu in die Gruppe aufgenommen, verlangt die Ausgabe einen <b>Neustart des PDH-Dienstes</b> (<code>systemctl restart pdh</code>, beim nächsten Update automatisch) – erst danach darf das PDH den Socket benutzen.</li>
+      <li>Die Karte zeigt den Verlauf. Steht dort „Einrichtung abgeschlossen“, drückst du <b>Einschalten</b>. Vorher prüft das PDH, ob Schreiben, Lesen und Ablaufen klappen.</li>
+      <li>Im Verbund wiederholst du <b>Valkey installieren</b> am zweiten Server (dort geht „Einschalten“ nicht – die Einstellung gilt für beide und kommt vom aktiven Server).</li>
+    </ol>
+    <p>Einen vorhandenen Dienst „valkey-server“ des Betriebssystems lässt das PDH unberührt. Gleichnamige Dateien, Benutzer oder Gruppen, die nicht vom PDH stammen, überschreibt es nie – die Einrichtung endet dann mit einer Meldung, ohne etwas zu verändern.</p></div>
+  <p><b>Meldet die Installation „Das Paket valkey-server ist in den Paketquellen dieses Servers nicht vorhanden“?</b> Dann bietet dieses Betriebssystem das Paket nicht an. Es wurde nichts verändert. Prüfe an der Konsole des Servers mit <code>apt-cache policy valkey-server</code> – steht dort „Candidate: (none)“, trage stattdessen einen externen Valkey ein.</p>
+  <div class="hb-howto"><b><i class="ti ti-plug-connected"></i> So trägst du einen externen Valkey ein</b>
+    <p>Ein externer Valkey ist ebenfalls nur für unkritische Daten gedacht.</p>
+    <ol class="hb-steps">
+      <li>Im Reiter unter <b>Externer Valkey</b> Adresse (<code>Rechner:Port</code>), Benutzer und Kennwort eintragen und die verschlüsselte Verbindung (TLS) angehakt lassen – <b>ohne TLS verbindet das PDH nicht</b>. Ziele im eigenen Gerät (127.0.0.1), die eigenen Adressen dieses Servers, Link-Local- und Metadaten-Adressen werden bei jedem Verbindungsaufbau abgelehnt. Das Kennwort gilt nur für die eingetragene Adresse und den Benutzer; ändert sich eines davon, musst du das Kennwort neu eingeben.</li>
+      <li><b>Prüfen und einschalten</b> drücken. Gespeichert wird erst, wenn die Prüfung gelingt. Das PDH installiert dabei nichts; Betrieb und Ausfallsicherheit liegen beim Betreiber des Dienstes.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-power"></i> So schaltest du ihn ab oder leerst ihn</b>
+    <ol class="hb-steps">
+      <li><b>Ausschalten</b>: wirkt am aktiven Server sofort, am Spiegel binnen etwa 30 Sekunden (er liest die Einstellung regelmäßig neu), ohne Neustart; das PDH fragt dann wieder allein die Datenbank.</li>
+      <li><b>Leeren</b>: Alle gemerkten Daten gelten als ungültig und werden bei Bedarf neu aus der Datenbank gelesen.</li>
+      <li><b>Valkey entfernen</b> (mit Rückfrage): Der Dienst <code>valkey-pdh</code> und seine Dateien verschwinden von diesem Server – aber nur das, was das PDH selbst angelegt und mit einem Besitznachweis (nur für root beschreibbar) gekennzeichnet hat. Das Betriebssystem-Paket und sein Dienst bleiben.</li>
+    </ol></div>
+  <p><b>Wo siehst du den Zustand?</b> Auf der Karte (aus, läuft, extern, gestört; Version, belegter Speicher, Treffer und Rückfälle auf die Datenbank) und in der Antwort von <code>/health</code> als Feld „valkey“ (nur aus dem Firmennetz sichtbar). Zum Prüfen an der Konsole des Servers: <code>systemctl status valkey-pdh</code> – erwartet „active (running)“.</p>
+  <p class="hb-note">Fehlermeldungen auf der Karte sind feste Texte; Kennwörter erscheinen nie in der Oberfläche oder im Protokoll. Das Kennwort des lokalen Dienstes kann das PDH-Dienstkonto lesen (es liegt verschlüsselt in der Datenbank); der Socket ist zusätzlich durch die Gruppe geschützt.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "zwischenspeicher") "Can" $can)}}
+</section>
+
 <section class="hb-ch" id="spiegelbetrieb" data-title="Ausfallschutz mit zwei Servern" data-pages="server-config">
   <h2><i class="ti ti-server-2"></i> Ausfallschutz mit zwei Servern</h2>
   <p>Die Einstellungen dazu findest du unter <b>Server-Einstellungen → Ausfallschutz</b> (neue Oberfläche: Einstellbaum › Server › Ausfallschutz).</p>

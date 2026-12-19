@@ -46,6 +46,9 @@ func mirrorAllowedWrite(path string) bool {
 	switch path {
 	case "/login", "/login/rfid", "/logout", "/lang", "/api/v1/users/login", "/admin/server-config/esppdh/install",
 		"/admin/server-config/esppdh/check", "/admin/server-config/esppdh/rollback", "/admin/server-config/cloudflared/check",
+		// Zwischenspeicher: jeder Server hat seinen eigenen Valkey – installieren, prüfen, leeren und entfernen schreiben nichts
+		// in die Datenbank (ein- und ausschalten, „cache/mode“, bleibt dem aktiven Server vorbehalten)
+		"/admin/server-config/cache/install", "/admin/server-config/cache/test", "/admin/server-config/cache/flush", "/admin/server-config/cache/remove",
 		"/admin/server-config/services/check", // „Jetzt prüfen“ der Zusatzdienste: fragt nur Registries, schreibt nichts in die Datenbank
 		"/admin/network/server/fix", "/admin/network/server/dns", "/admin/network/server/edit", "/admin/network/server/confirm",
 		"/admin/server-config/ssh/disable", // SSH-Zugang beenden: entfernt nur bei Cloudflare, schreibt am Spiegel nichts
