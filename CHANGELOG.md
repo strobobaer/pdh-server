@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.292] – 2026-12-19
+
+### Behoben
+
+- „Valkey installieren“ meldete auf deutschsprachigen Servern fälschlich, das Paket „valkey-server“ sei nicht vorhanden, obwohl es in den Paketquellen steht. Das Skript liest die Paketquelle jetzt unabhängig von der Systemsprache.
+
 ## [0.82.291] – 2026-12-19
 
 ### Geändert

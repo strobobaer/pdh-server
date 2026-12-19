@@ -121,7 +121,7 @@ if [[ ! -x "$BIN" ]]; then
     export DEBIAN_FRONTEND=noninteractive
     echo "### Paketlisten aktualisieren"
     apt-get update -qq || echo "Hinweis: Die Paketlisten ließen sich nicht ganz aktualisieren – es wird mit dem vorhandenen Stand geprüft."
-    cand="$(apt-cache policy valkey-server 2>/dev/null | awk '/Candidate:/ {print $2}')"
+    cand="$(LC_ALL=C apt-cache policy valkey-server 2>/dev/null | awk '/Candidate:/ {print $2}')"
     if [[ -z "$cand" || "$cand" == "(none)" ]]; then
         fail "Das Paket „valkey-server“ ist in den Paketquellen dieses Servers nicht vorhanden. Es wurde nichts verändert. Bitte die Paketquellen des Betriebssystems prüfen (apt-cache policy valkey-server) oder einen externen Valkey eintragen."
     fi
