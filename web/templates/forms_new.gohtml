@@ -1,0 +1,33 @@
+{{template "base" .}}
+{{define "content"}}
+<link rel="stylesheet" href="{{uiURL "pdh-formfill.css"}}">
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{t "Formular ausfüllen"}}</h1>
+  <div class="proto-actions"><a class="btn btn-small" href="/forms"><i class="ti ti-arrow-left"></i> {{t "Zurück"}}</a></div>
+</div>
+{{end}}
+<div class="card ff-new">
+  <h2>{{.DocNumber}} · {{.DocName}}</h2>
+  {{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+  <form method="post" action="/forms/{{.DocID}}/start" class="ff-form">
+    {{if .Kinds}}
+    <p class="muted">{{if .AnyRequired}}{{t "Dieses Formular braucht einen Bezug. Wähle genau einen."}}{{else}}{{t "Du kannst einen Bezug wählen. Er bestimmt, wer das Formular sehen darf und wo es abgelegt wird."}}{{end}}</p>
+    {{end}}
+    {{range .Kinds}}
+    <div class="ff-field">
+      {{if .Picker}}
+        {{template "infra-tree-picker" (dict "TargetID" "ff-new-asset" "SelectedLabelID" "ff-new-asset-label" "Label" .Label "Name" "ref_asset")}}
+      {{else}}
+        <label class="ff-label" for="ff-ref-{{.Kind}}">{{.Label}}{{if .Required}} <span class="ff-req" aria-hidden="true">*</span>{{end}}</label>
+        <select class="form-input" id="ff-ref-{{.Kind}}" name="ref_{{.Kind}}">
+          <option value="">{{t "– nicht gewählt –"}}</option>
+          {{range .Options}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
+        </select>
+      {{end}}
+    </div>
+    {{end}}
+    <div class="ff-actions"><button type="submit" class="btn btn-primary ff-big"><i class="ti ti-player-play"></i> {{t "Ausfüllen beginnen"}}</button></div>
+  </form>
+</div>
+{{end}}

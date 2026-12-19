@@ -1218,7 +1218,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "dokumente") "Can" $can)}}
   <h3 id="ausfuellformulare">Ausfüllformulare</h3>
   <p>Ein <b>Ausfüllformular</b> ist ein Dokument, das ein Mensch am Bildschirm ausfüllt, zum Beispiel eine Übergabe-Checkliste, eine Begehung oder ein Unterweisungsnachweis. Die Vorlage legt fest, welche <b>Eingabefelder</b> es gibt: Text, Zahl (mit Einheit, Minimum und Maximum), Datum, Auswahl (auch Ja/Nein und Mehrfachauswahl), Haken, Foto, Unterschrift und Bezug auf Anlage, Messmittel, Teil, Person oder Lagerort. Jede Unterschrift wird bei jedem Formular neu gezeichnet; das PDH speichert keine Unterschrift an deiner Person und verwendet nie eine alte wieder.</p>
-  <p><b>Wo:</b> Verwaltung › <b>Ausfüllformulare</b> zeigt die Vorlagen mit Zahl der Eingabefelder und Bezug. Die Vorlagen gestaltest du unter <b>Formulare</b> (Art „Ausfüllformular“). Das Ausfüllen selbst und die Abgabe kommen mit dem nächsten Paket.</p>
+  <p><b>Wo:</b> Verwaltung › <b>Ausfüllformulare</b> zeigt die Vorlagen mit Zahl der Eingabefelder und Bezug. Die Vorlagen gestaltest du unter <b>Formulare</b> (Art „Ausfüllformular“). Dort startest du auch das Ausfüllen; deine Entwürfe stehen darunter, abgegebene Formulare unter <b>Meine Formulare</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-forms"></i> So füllst du ein Formular aus</b>
+    <ol class="hb-steps">
+      <li>Unter <b>Ausfüllformulare</b> beim gewünschten Formular auf <b>Ausfüllen</b> tippen. Braucht das Formular einen Bezug, wählst du ihn zuerst (Anlage, Messmittel, Teil, Person, Lagerort oder Vorgang). Der Bezug bestimmt, wer das Formular später sehen darf.</li>
+      <li>Felder ausfüllen. Pflichtfelder sind markiert, Felder mit einer Bedingung erscheinen erst, wenn sie gebraucht werden. Das PDH speichert den Entwurf alle paar Sekunden von selbst; du kannst ihn später am selben oder einem anderen Gerät weiterfüllen.</li>
+      <li>Fotos (bis zu 10) werden vor dem Hochladen verkleinert. Auf Geräten ohne Kamera fehlt das Foto-Feld, außer es ist Pflicht.</li>
+      <li>Die <b>Unterschrift</b> zeichnest du mit Finger oder Maus in das Feld und tippst <b>Unterschrift übernehmen</b>. Sie gilt nur für dieses Formular und wird mit deinem Namen und der Uhrzeit abgelegt.</li>
+      <li><b>Abgeben</b> prüft die Pflichtfelder, erzeugt das PDF und legt es beim Bezug unter <b>Dokumente</b> ab. Ein Doppeltipp gibt nie zwei Formulare ab.</li>
+    </ol></div>
+  <p><b>Berichtigen:</b> Ein abgegebenes Formular ändert sich nie mehr. Zum Berichtigen <b>storniert</b> es ein Formular-Administrator mit Grund (das Original bleibt als storniert sichtbar), danach füllst du ein neues aus. Das PDF druckst oder öffnest du mit dem Recht „Formulare drucken“; <b>Meine Formulare</b> zeigt deine abgegebenen, <b>Alle abgegebenen</b> die, die du sehen darfst.</p>
   <div class="hb-howto"><b><i class="ti ti-forms"></i> So legst du ein Ausfüllformular an</b>
     <ol class="hb-steps">
       <li>Unter <b>Formulare</b> bei <b>Neues Dokument</b> die Art <b>Ausfüllformular</b> wählen, <b>Anlegen</b>, dann beim Entwurf <b>Bearbeiten</b>.</li>

@@ -172,6 +172,10 @@ var pageExtraUses = []pageUse{
 	// Formulare und Dokumente (documents.go)
 	{"document-detail", "Dokument", "documents", "/documents/{id}", "documents", tplDetail},
 	{"document-settings", "Formulare: Einstellungen", "documents", "/documents/settings", "documents", tplEinst},
+	// Ausfüllformulare (forms_fill_pages.go)
+	{"form-instances", "Ausgefüllte Formulare", "formfill", "/forms/instances", "formfill", tplListe},
+	{"form-instance", "Ausgefülltes Formular", "formfill", "/forms/instances/{id}", "formfill", tplDetail},
+	{"form-new", "Formular ausfüllen", "formfill", "/forms/{id}/new", "formfill", tplAktion},
 	// Protokollierung (protocol_pages.go)
 	{"protocol-detail", "Protokoll", "protocols", "/protocols/{id}", "protocols", tplDetail},
 	{"protocol-new", "Protokoll erstellen", "protocols", "/protocols/new", "protocols", tplAktion},

@@ -192,6 +192,21 @@ type Data struct {
 	Images map[string]string   `json:"images,omitempty"` // Dateipfade
 	Tables map[string]Table    `json:"tables,omitempty"`
 	Photos map[string][]string `json:"photos,omitempty"`
+	// Answers: die Antworten eines ausgefüllten Formulars (D9b), je Schlüsselkennung des Eingabefelds. Fehlt die Liste
+	// ganz, zeichnet das PDF leere Felder (Vorschau der Vorlage).
+	Answers map[string]Answer `json:"answers,omitempty"`
+}
+
+// Answer: die Antwort auf ein Eingabefeld, so wie sie im PDF steht. Text und Auswahl sind schon fertig formatiert;
+// Fotos und Unterschrift sind Dateipfade (PNG oder JPEG).
+type Answer struct {
+	Text      string   `json:"text,omitempty"`    // Text, Zahl, Datum, Bezug
+	Chosen    []string `json:"chosen,omitempty"`  // gewählte Einträge einer Auswahl
+	Checked   bool     `json:"checked,omitempty"` // Haken
+	Photos    []string `json:"photos,omitempty"`
+	SignImage string   `json:"sign_image,omitempty"`
+	SignedBy  string   `json:"signed_by,omitempty"`
+	SignedAt  string   `json:"signed_at,omitempty"`
 }
 
 // Table: Zeilen einer Quelle; Empty steht da, wenn es keine gibt.

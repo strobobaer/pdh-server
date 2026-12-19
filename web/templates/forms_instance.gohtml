@@ -1,0 +1,127 @@
+{{template "base" .}}
+{{define "content"}}
+{{$inst := .Inst}}
+<link rel="stylesheet" href="{{uiURL "pdh-formfill.css"}}">
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{$inst.DocNumber}} · {{$inst.DocName}}</h1>
+  <div class="proto-actions">
+    <a class="btn btn-small" href="/forms/instances"><i class="ti ti-arrow-left"></i> {{t "Ausgefüllte Formulare"}}</a>
+    {{if .CanPDF}}<a class="btn btn-small" href="/forms/instances/{{$inst.ID}}/pdf" target="_blank" rel="noopener"><i class="ti ti-file-type-pdf"></i> {{t "PDF"}}</a>{{end}}
+  </div>
+</div>
+{{end}}
+{{if .Note}}<div class="alert alert-success" role="status">{{.Note}}</div>{{end}}
+{{if .Msg}}<div class="alert alert-error" role="alert">{{.Msg}}</div>{{end}}
+{{if .Problems}}<div class="alert alert-error" role="alert"><ul class="ff-probs">{{range .Problems}}<li>{{.Text}}</li>{{end}}</ul></div>{{end}}
+
+<div class="card ff-meta">
+  <span class="badge {{.StateClass}}">{{.StateLabel}}</span>
+  <span>{{t "Fassung"}} {{$inst.Rev}}</span>
+  {{if $inst.RefLabel}}<span><i class="ti ti-link" aria-hidden="true"></i> {{$inst.RefLabel}}</span>{{end}}
+  <span>{{if $inst.DeptName}}{{$inst.DeptName}}{{else}}{{t "Alle Abteilungen"}}{{end}}</span>
+  <span>{{t "Angelegt von"}} {{$inst.CreatedName}}</span>
+  {{if $inst.SubmittedAt}}<span>{{t "Abgegeben von"}} {{$inst.SubmittedName}}, {{.SubmittedStamp}}</span>{{end}}
+</div>
+{{if eq $inst.State "void"}}<div class="alert alert-error" role="status"><strong>{{t "Storniert"}}</strong> – {{$inst.VoidName}}: {{$inst.VoidReason}}</div>{{end}}
+
+{{if .Editable}}
+<form id="ff-form" class="card ff-form" method="post" action="/forms/instances/{{$inst.ID}}/save" enctype="multipart/form-data" data-ff-form data-ff-instance="{{$inst.ID}}"
+      data-t-saving="{{t "Speichert …"}}" data-t-saved="{{t "Zwischengespeichert."}}" data-t-error="{{t "Zwischenspeichern hat nicht geklappt."}}"
+      data-t-conflict="{{t "Dieses Formular wurde auf einem anderen Gerät geändert. Bitte lade die Seite neu."}}" data-t-signed="{{t "Unterschrift gespeichert."}}"
+      data-t-signfail="{{t "Die Unterschrift konnte nicht gespeichert werden."}}" data-t-signempty="{{t "Bitte unterschreibe zuerst im Feld."}}">
+  <input type="hidden" name="version" value="{{$inst.Version}}" data-ff-version>
+  <p class="ff-progress" aria-live="polite">{{if .Total}}{{.Done}} {{t "von"}} {{.Total}} {{t "Pflichtfeldern beantwortet"}}{{else}}{{t "Keine Pflichtfelder"}}{{end}}</p>
+  {{range .Fields}}
+  <div class="ff-field{{if .Err}} ff-err{{end}}" data-ff-field data-key="{{.Name}}" data-type="{{.Type}}"{{if .ShowKey}} data-show-key="{{.ShowKey}}" data-show-op="{{.ShowOp}}" data-show-value="{{.ShowValue}}"{{end}}{{if .Hidden}} hidden{{end}}>
+    {{if eq .Type "in.check"}}
+      <label class="ff-check"><input type="checkbox" name="{{.Name}}" value="1"{{if .Checked}} checked{{end}}> <span>{{.Label}}{{if .Required}} <span class="ff-req" aria-hidden="true">*</span>{{end}}</span></label>
+    {{else if eq .Type "in.choice"}}
+      <fieldset class="ff-set"><legend class="ff-label">{{.Label}}{{if .Required}} <span class="ff-req" aria-hidden="true">*</span>{{end}}</legend>
+      {{if .Multi}}{{$n := .Name}}{{range .Options}}<label class="ff-check"><input type="checkbox" name="{{$n}}" value="{{.Value}}"{{if .Chosen}} checked{{end}}> <span>{{.Label}}</span></label>{{end}}
+      {{else}}<select class="form-input ff-input" name="{{.Name}}" aria-label="{{.Label}}"><option value="">{{t "– nicht gewählt –"}}</option>{{range .Options}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
+      </fieldset>
+    {{else if eq .Type "in.photo"}}
+      <div class="ff-photo" data-ff-photo data-required="{{if .Required}}1{{end}}">
+        <span class="ff-label">{{.Label}}{{if .Required}} <span class="ff-req" aria-hidden="true">*</span>{{end}}</span>
+        <div class="ff-thumbs">
+        {{range .Photos}}<figure class="ff-thumbfig"><img class="ff-thumb" src="/forms/instances/{{$inst.ID}}/att/{{.ID}}" alt="{{.Filename}}" loading="lazy">
+          <label class="ff-check"><input type="checkbox" name="del_{{.ID}}" value="1"> <span>{{t "Entfernen"}}</span></label></figure>{{end}}
+        </div>
+        <input class="ff-file" type="file" name="p_{{.Key}}" accept="image/jpeg,image/png,image/*" multiple aria-label="{{.Label}}">
+        <span class="muted ff-hint">{{t "Bis zu"}} {{.MaxPhotos}} {{t "Fotos, jedes wird vor dem Hochladen verkleinert."}}</span>
+      </div>
+    {{else if eq .Type "in.sign"}}
+      <div class="ff-signbox" data-ff-sign data-key="{{.Key}}" data-url="/forms/instances/{{$inst.ID}}/sign">
+        <span class="ff-label">{{.Label}}{{if .Required}} <span class="ff-req" aria-hidden="true">*</span>{{end}}</span>
+        <div class="ff-signed" data-ff-signed{{if not .Sign}} hidden{{end}}>
+          {{if .Sign}}<img class="ff-signimg" src="/forms/instances/{{$inst.ID}}/att/{{.Sign.AttID}}" alt="{{t "Unterschrift"}}"><span data-ff-signedby>{{.Sign.Name}} · {{.Sign.At.Format "02.01.2006 15:04"}}</span>{{else}}<span data-ff-signedby></span>{{end}}
+          <button type="button" class="btn btn-small" data-ff-signdel><i class="ti ti-trash"></i> {{t "Unterschrift entfernen"}}</button>
+        </div>
+        <div class="ff-pad" data-ff-pad{{if .Sign}} hidden{{end}}>
+          <canvas class="ff-canvas" width="640" height="220" aria-label="{{t "Unterschriftsfeld – mit Finger oder Maus zeichnen"}}"></canvas>
+          <div class="ff-padbtns">
+            <button type="button" class="btn btn-small" data-ff-signclear><i class="ti ti-eraser"></i> {{t "Löschen"}}</button>
+            <button type="button" class="btn btn-small btn-primary" data-ff-signsave><i class="ti ti-pencil-check"></i> {{t "Unterschrift übernehmen"}}</button>
+          </div>
+          <span class="muted ff-hint">{{t "Die Unterschrift gilt nur für dieses Formular und wird mit deinem Namen und der Uhrzeit abgelegt."}}</span>
+        </div>
+      </div>
+    {{else if eq .Type "in.ref"}}
+      <span class="ff-label">{{.Label}}{{if .Required}} <span class="ff-req" aria-hidden="true">*</span>{{end}}</span>
+      {{if eq .RefKind "asset"}}
+        {{template "infra-tree-picker" (dict "TargetID" (printf "ff-ref-%s" .Key) "SelectedLabelID" (printf "ff-refl-%s" .Key) "Label" .Label "Name" .Name "Value" .Value "SelectedLabel" .RefLabel)}}
+      {{else}}
+        <select class="form-input ff-input" name="{{.Name}}" aria-label="{{.Label}}"><option value="">{{t "– nicht gewählt –"}}</option>{{range .Options}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      {{end}}
+    {{else}}
+      <label class="ff-label" for="ff-{{.Key}}">{{.Label}}{{if .Unit}} ({{.Unit}}){{end}}{{if .Required}} <span class="ff-req" aria-hidden="true">*</span>{{end}}</label>
+      {{if eq .Type "in.text"}}
+        {{if .Multiline}}<textarea class="form-input ff-input" id="ff-{{.Key}}" name="{{.Name}}" rows="4" maxlength="10000">{{.Value}}</textarea>
+        {{else}}<input class="form-input ff-input" id="ff-{{.Key}}" type="text" name="{{.Name}}" value="{{.Value}}" maxlength="10000" autocomplete="off">{{end}}
+      {{else if eq .Type "in.number"}}
+        <input class="form-input ff-input" id="ff-{{.Key}}" type="text" inputmode="decimal" name="{{.Name}}" value="{{.Value}}" autocomplete="off"{{if .Min}} data-min="{{.Min}}"{{end}}{{if .Max}} data-max="{{.Max}}"{{end}}>
+      {{else if eq .Type "in.date"}}
+        <input class="form-input ff-input" id="ff-{{.Key}}" type="date" name="{{.Name}}" value="{{.Value}}">
+      {{end}}
+    {{end}}
+    {{if .Help}}<span class="muted ff-hint">{{.Help}}</span>{{end}}
+    {{if .Err}}<span class="ff-errtext" role="alert">{{.Err}}</span>{{end}}
+  </div>
+  {{end}}
+  <div class="ff-actions">
+    <span class="ff-status muted" data-ff-status role="status" aria-live="polite"></span>
+    <button type="submit" name="act" value="save" class="btn ff-big"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+    <button type="submit" name="act" value="submit" class="btn btn-primary ff-big" data-ff-submit><i class="ti ti-send"></i> {{t "Abgeben"}}</button>
+  </div>
+</form>
+<form class="ff-discard" method="post" action="/forms/instances/{{$inst.ID}}/discard" data-confirm="{{t "Diesen Entwurf wirklich verwerfen?"}}">
+  <button type="submit" class="btn btn-small"><i class="ti ti-trash"></i> {{t "Entwurf verwerfen"}}</button>
+</form>
+<script src="{{uiURL "pdh-formfill.js"}}" defer></script>
+{{else}}
+<div class="card ff-view">
+  <dl class="ff-dl">
+  {{range .Fields}}{{if not .Hidden}}
+    <dt>{{.Label}}</dt>
+    <dd>
+      {{if eq .Type "in.photo"}}
+        {{if .Photos}}<div class="ff-thumbs">{{range .Photos}}<a href="/forms/instances/{{$inst.ID}}/att/{{.ID}}" target="_blank" rel="noopener"><img class="ff-thumb" src="/forms/instances/{{$inst.ID}}/att/{{.ID}}" alt="{{.Filename}}" loading="lazy"></a>{{end}}</div>{{else}}<span class="muted">–</span>{{end}}
+      {{else if eq .Type "in.sign"}}
+        {{if .Sign}}<img class="ff-signimg" src="/forms/instances/{{$inst.ID}}/att/{{.Sign.AttID}}" alt="{{t "Unterschrift"}}"><br><span class="muted">{{.Sign.Name}} · {{.Sign.At.Format "02.01.2006 15:04"}}</span>{{else}}<span class="muted">–</span>{{end}}
+      {{else}}{{if .Display}}<span class="ff-val">{{.Display}}</span>{{else}}<span class="muted">–</span>{{end}}{{end}}
+    </dd>
+  {{end}}{{end}}
+  </dl>
+</div>
+{{if .CanVoid}}
+<form class="card ff-void" method="post" action="/forms/instances/{{$inst.ID}}/void">
+  <h2>{{t "Formular stornieren"}}</h2>
+  <p class="muted">{{t "Ein abgegebenes Formular lässt sich nicht ändern. Zum Berichtigen stornierst du es mit einem Grund und füllst ein neues aus."}}</p>
+  <label class="ff-label" for="ff-void-reason">{{t "Grund"}}</label>
+  <input class="form-input" id="ff-void-reason" type="text" name="reason" maxlength="500" required>
+  <div class="ff-actions"><button type="submit" class="btn btn-danger"><i class="ti ti-ban"></i> {{t "Stornieren"}}</button></div>
+</form>
+{{end}}
+{{end}}
+{{end}}

@@ -10,7 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.281] – 2026-12-19
+## [0.82.283] – 2026-12-19
+
+### Neu
+
+- Ausfüllformulare lassen sich jetzt ausfüllen und abgeben: Unter Ausfüllformulare startest du beim freigegebenen Formular „Ausfüllen“, wählst falls nötig den Bezug (Anlage, Messmittel, Teil, Person, Lagerort oder Vorgang, mit den Rechten und der Abteilung des Bezugs) und füllst die Felder am Bildschirm aus. Pflichtfelder und „Sichtbar, wenn“-Bedingungen prüft das PDH; der Entwurf wird alle paar Sekunden zwischengespeichert und lässt sich auf einem anderen Gerät weiterfüllen.
+- Bis zu 10 Fotos je Formular (jedes wird vor dem Hochladen verkleinert, das Foto-Feld entfällt auf Geräten ohne Kamera) und eine frisch gezeichnete Unterschrift mit Name und Uhrzeit; es wird nie eine Unterschrift gespeichert oder wiederverwendet.
+- Beim Abgeben erzeugt das PDH automatisch ein PDF mit allen Antworten und legt es an Anlage, Lagerort oder Vorgang unter „Dokumente“ ab. Ein abgegebenes Formular ist unveränderlich und wird genau einmal abgegeben, auch bei Doppeltipp oder Funkloch. Zum Berichtigen storniert ein Formular-Administrator es mit Grund, danach wird ein neues ausgefüllt.
+- Neue Listen „Meine Formulare“ und „Alle abgegebenen“ mit Detailseite, PDF und Fotos; Entwürfe kannst du verwerfen. Es gibt keine neuen Rechte: Ausfüllen mit „Formulare ansehen“, Drucken mit „Formulare drucken“, Stornieren nur für Formular-Administratoren.
+
+## [0.82.282] – 2026-12-19
 
 ### Neu
 
