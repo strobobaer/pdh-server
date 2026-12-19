@@ -94,6 +94,8 @@ type NetworkPageData struct {
 	WLANs       []NetWLAN
 	CardMode    cardModeView // Karte „Anmeldung mit Karte“ (auth_card_mode.go)
 	Origin      string       // „Du kommst gerade aus“ (widgets/origin_hint.gohtml)
+	AutoNets    []string     // eigene Netze des Servers, automatisch innen (auth_autonets.go)
+	AutoDocker  bool         // Docker-Betrieb: keine automatische Erkennung
 }
 
 var networkNotices = map[string]string{
@@ -182,6 +184,10 @@ func (h *Handler) NetworkPage(w http.ResponseWriter, r *http.Request) {
 		CardMode:  h.cardModeFor(r),
 		Origin:    h.requestOrigin(r).Label(h.requestLang(r)),
 	}
+	for _, np := range h.serverNets() {
+		d.AutoNets = append(d.AutoNets, np.P.String())
+	}
+	d.AutoDocker = inDocker()
 	var err error
 	if d.Segments, d.WLANs, err = h.networkLists(r.Context()); err != nil {
 		componentLog("netzwerk").Error().Err(err).Msg("netze lesen")

@@ -68,6 +68,15 @@
   <div class="rec-sub">Wird geladen …</div></div>
 </div>
 
+<div id="nw-auto" class="card" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-shield-lock" aria-hidden="true"></i> Netze dieses Servers (automatisch innen)</span></div>
+  {{if .AutoNets}}<p style="font-size:13px;margin:0 0 6px">Diese Bereiche erkennt das PDH selbst und zählt sie immer als innerhalb – zusätzlich zu den Netzen unten:</p>
+  <ul class="nw-dlg-list" style="margin:0 0 8px">{{range .AutoNets}}<li><span class="nw-mono">{{.}}</span></li>{{end}}</ul>
+  <p class="nw-note" style="margin:0">Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.</p>
+  {{else if .AutoDocker}}<p style="font-size:13px;margin:0">Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst – hier zählt nur, was unten eingestellt ist.</p>
+  {{else}}<p style="font-size:13px;margin:0">Das Netz dieses Servers ließ sich nicht erkennen. Es gilt, was unten eingestellt ist.</p>{{end}}
+</div>
+
 <div id="nw-cards" class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-id-badge-2" aria-hidden="true"></i> Anmeldung mit Karte</span></div>
   <p style="font-size:13px;margin:0 0 8px">{{.CardMode.State}}</p>

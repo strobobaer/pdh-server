@@ -3536,6 +3536,20 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Bei <b>Zweck</b> kurz notieren, was in diesem Netz hängt. <b>Anlegen</b>.</li>
     </ol>
     <p>Jede VLAN-Nummer und jeder Name kommt nur einmal vor.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> So geht’s: Dein eigenes Netz erkennt das PDH selbst</b>
+    <ol class="hb-steps">
+      <li>Oben auf der Seite <b>Netzwerk</b> zeigt die Karte <b>Netze dieses Servers (automatisch innen)</b>, welche Bereiche das PDH erkannt hat: das Netz der Netzwerkkarte, über die der Server ins Netz geht (IPv4, nur private Adressen), und sein IPv6-Präfix (auch das öffentliche des Providers sowie ein fd…-Bereich).</li>
+      <li>Diese Bereiche zählen <b>immer</b> als „innerhalb“ – zusätzlich zu den Netzen, die du selbst mit dem Haken <b>Gilt als innerhalb</b> eingestellt hast. Du musst das eigene Netz also nicht eintragen, und ein Netz mit Haken sperrt es nie aus.</li>
+      <li>Ändert der Provider das IPv6-Präfix, übernimmt das PDH den neuen Bereich nach wenigen Minuten von selbst.</li>
+      <li><b>Karten</b> gelten dort nicht von selbst: Das Netz des Servers wird nie automatisch zum Kartennetz. Wo Karten angemeldet werden dürfen, stellst du weiter bewusst über den Haken <b>Karten erlaubt</b> ein.</li>
+      <li>Im Docker-Betrieb (Testsystem) und wenn sich das Netz nicht erkennen lässt, gilt nur, was du einstellst – wie bisher.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-cloud-download"></i> So übernimmst du ein Netz aus UniFi als innerhalb</b>
+    <ol class="hb-steps">
+      <li>Im Block <b>Vom Controller gefunden</b> steht bei jedem Netz mit Adressbereich <b>als innerhalb übernehmen</b> und <b>Karten erlaubt</b>. Beides ist zunächst aus – ohne deinen Klick ändert sich nichts.</li>
+      <li>Hake an, was gelten soll, und drücke <b>Übernehmen</b> (bei einem bekannten Netz <b>Angleichen</b>). Gäste-, IoT- und DMZ-Netze hakst du nicht an.</li>
+      <li>Das Setzen der Haken darf nur, wer die Server-Einstellungen bearbeiten darf, und nur für private Bereiche. Sonst nennt das PDH den Grund und übernimmt nichts. „Alle übernehmen“ setzt nie einen Haken. Netze trägst du weiter auch von Hand ein.</li>
+    </ol></div>
   <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> So markierst du Netze als innerhalb und erlaubst Karten</b>
     <ol class="hb-steps">
       <li>Beim Netz <b>Bearbeiten</b> drücken (oder beim Anlegen gleich im Formular). Unter <b>Adressbereich</b> steht der Hauptbereich, bei <b>Weitere Adressbereiche</b> trägst du die übrigen ein: eine Zeile je Bereich, IPv4 und IPv6, höchstens 8 (z. B. <code>10.10.21.0/24</code> oder <code>fd00:20::/64</code>).</li>

@@ -458,7 +458,11 @@ func netTrunc(s string, n int) string {
 // Nur Werte des Controllers (row.net / row.wlan) – Zweck, Notiz und ESPPDH-Haken bleiben unberührt.
 // canAuth: darf die Person die Server-Einstellungen bearbeiten (h.canServerConfig)? Nur sie darf den
 // Adressbereich eines Netzes mit Haken ändern – sonst wird die Übernahme abgelehnt (auth-perm), alles bleibt.
-func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool) error {
+func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool, flags ...netAdoptFlags) error {
+	var fl netAdoptFlags
+	if len(flags) > 0 {
+		fl = flags[0]
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -487,11 +491,47 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 		}
 		return id, err
 	}
+	// Auf Wunsch (Haken am Vorschlag): das Netz zusätzlich als „innerhalb“ und/oder Kartennetz
+	// markieren. Nur mit dem Recht für die Server-Einstellungen, nur private Bereiche
+	// (authRangeWhy); es wird nie etwas abgewählt.
+	flag := func(id string) error {
+		if !fl.Inside && !fl.Cards {
+			return nil
+		}
+		if !canAuth {
+			return &netAdoptError{Key: "auth-perm"}
+		}
+		var sub string
+		var extra []string
+		if err := tx.QueryRow(ctx, `SELECT subnet, array_remove(extra_subnets, NULL) FROM net_segments WHERE id = $1::uuid`, id).Scan(&sub, &extra); err != nil {
+			return err
+		}
+		ps, perr := segmentPrefixes(sub, extra)
+		if perr != nil || len(ps) == 0 {
+			return &netAdoptError{Key: "auth-range:" + strconv.Itoa(whyNoRange)}
+		}
+		for _, p := range ps {
+			if why := authRangeWhy(p); why >= 0 {
+				return &netAdoptError{Key: "auth-range:" + strconv.Itoa(why)}
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE net_segments SET counts_inside = counts_inside OR $2, cards_allowed = cards_allowed OR $3, updated_at = now() WHERE id = $1::uuid`,
+			id, fl.Inside, fl.Cards); err != nil {
+			return err
+		}
+		if fl.Cards {
+			return setCardNetsExplicitTx(ctx, tx, true)
+		}
+		return nil
+	}
 	doSeg := func(r netSuggRow) error {
 		n := r.net
 		if r.State == netStateNew {
-			_, err := insertSeg(r.Source, n)
-			return err
+			id, err := insertSeg(r.Source, n)
+			if err != nil {
+				return err
+			}
+			return flag(id)
 		}
 		// Ändert sich der Adressbereich eines Netzes mit Haken („innerhalb“, „Karten erlaubt“), fallen
 		// beide Haken weg: der Controller darf nicht still ändern, was als sicher markiert wurde.
@@ -534,10 +574,10 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 			return err
 		}
 		cardsCleared = cardsCleared || clearedCards
-		if cleared {
+		if cleared && !(fl.Inside && fl.Cards) {
 			clearedNets = append(clearedNets, "Netz „"+name+"“: Adressbereich aus "+netSourceLabel(r.Source)+" übernommen – die Haken „innerhalb“ und „Karten erlaubt“ wurden entfernt.")
 		}
-		return nil
+		return flag(r.PDHID)
 	}
 	doWLAN := func(r netSuggRow) error {
 		w := r.wlan
@@ -688,7 +728,12 @@ func (h *Handler) netSuggDone(w http.ResponseWriter, r *http.Request, source str
 	networkBack(w, r, notice, "")
 }
 
-// NetworkSuggAdoptWeb: POST /admin/network/suggestions/adopt (source, kind, ext, fp, state, pdh).
+// netAdoptFlags: Wahl beim Übernehmen eines Netzes – zusätzlich „innerhalb“ und/oder „Karten erlaubt“
+// markieren. Vorgabe aus; nichts wird ohne Klick geändert. Nur für das einzelne Übernehmen.
+type netAdoptFlags struct{ Inside, Cards bool }
+
+// NetworkSuggAdoptWeb: POST /admin/network/suggestions/adopt (source, kind, ext, fp, state, pdh; für Netze
+// optional inside=1, cards=1).
 func (h *Handler) NetworkSuggAdoptWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.hasPerm(r, permNetwork) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -700,7 +745,12 @@ func (h *Handler) NetworkSuggAdoptWeb(w http.ResponseWriter, r *http.Request) {
 		h.netSuggRefuse(w, r, key)
 		return
 	}
-	err := h.netAdopt(r.Context(), []netSuggRow{*row}, h.canServerConfig(r))
+	var fl netAdoptFlags
+	if row.Kind == netKindSegment {
+		fl.Cards = r.PostForm.Get("cards") == "1"
+		fl.Inside = r.PostForm.Get("inside") == "1"
+	}
+	err := h.netAdopt(r.Context(), []netSuggRow{*row}, h.canServerConfig(r), fl)
 	h.netSuggDone(w, r, r.PostForm.Get("source"), []netSuggRow{*row}, "sugg-adopted", err)
 }
 

@@ -486,6 +486,7 @@ type Handler struct {
 	cardLookupFn      func(ctx context.Context, uid string) (*users.User, error)        // Person zur Karte; nil → users.GetByRFID (Tests)
 	boardPickFn       func(ctx context.Context) bool                                    // nur Tests: Rückfall „Auswahl ohne Karte“ (security.board_pick_without_card); nil → Einstellung
 	authNetsFn        func(ctx context.Context) authNetConfig                          // nur Tests: Netz-Einstellungen; nil → authNets aus der Datenbank
+	autoNetsFn        func() []namedPrefix                                             // nur Tests: eigene Netze des Servers; nil → aus den Netzwerkkarten
 	authNoticeFn      func(ctx context.Context, body string)                            // nur Tests: Hinweis an die Administratoren; nil → notifyAdmins
 	authUnknownNotice struct {                                                          // Sammelhinweis zu unbekannten Anmeldenamen (auth_check.go)
 		mu sync.Mutex
@@ -620,6 +621,7 @@ type Handler struct {
 	apiAcc           apiAccounts        // Konten hinter Tokens der Schnittstelle (api_guard.go)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 	authNetCache     authNetsCache      // Netze für innen/außen und Karten (auth_nets.go)
+	autoNetCache     autoNetCache       // eigene Netze des Servers, automatisch innen (auth_autonets.go)
 	sec              secState           // Sicherheitsschalter, Zähler, CSP-Meldungen (security.go)
 	uploads          uploadsState       // Prüfung und Zähler der Dateien unter /uploads (uploads_guard.go)
 

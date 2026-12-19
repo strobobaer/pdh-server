@@ -5684,5 +5684,12 @@
  "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus.": "Onaylı bir form seç ve ekranda doldur. Gönderilen formlar artık değişmez; düzeltmek için iptal et ve yenisini doldur.",
  "Zwischengespeichert.": "Taslak olarak kaydedildi.",
  "Zwischenspeichern hat nicht geklappt.": "Taslak kaydedilemedi.",
- "– nicht gewählt –": "– seçilmedi –"
+ "– nicht gewählt –": "– seçilmedi –",
+ "Firmennetz – eigenes Netz des Servers (%s)": "şirket ağı – sunucunun kendi ağı (%s)",
+ "Netze dieses Servers (automatisch innen)": "Bu sunucunun ağları (otomatik olarak iç)",
+ "Diese Bereiche erkennt das PDH selbst und zählt sie immer als innerhalb – zusätzlich zu den Netzen unten:": "PDH bu aralıkları kendisi tanır ve aşağıdaki ağlara ek olarak her zaman iç sayar:",
+ "Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.": "Bir sağlayıcı öneki (IPv6) değişebilir; PDH yeni aralığı birkaç dakika içinde kendiliğinden alır. Bu kartlar için geçerli değildir – kart ağlarını aşağıda bilinçli olarak ayarlarsınız.",
+ "Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst – hier zählt nur, was unten eingestellt ist.": "Docker işletiminde PDH kendi ağını tanımaz – burada yalnızca aşağıda ayarlanan geçerlidir.",
+ "Das Netz dieses Servers ließ sich nicht erkennen. Es gilt, was unten eingestellt ist.": "Bu sunucunun ağı tanınamadı. Aşağıda ayarlanan geçerlidir.",
+ "als innerhalb übernehmen": "iç olarak al"
 }

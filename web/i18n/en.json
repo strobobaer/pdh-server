@@ -5684,5 +5684,12 @@
  "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus.": "Choose a released form and fill it in on screen. Submitted forms no longer change; to correct one, void it and fill in a new one.",
  "Zwischengespeichert.": "Saved as draft.",
  "Zwischenspeichern hat nicht geklappt.": "Saving the draft did not work.",
- "– nicht gewählt –": "– not chosen –"
+ "– nicht gewählt –": "– not chosen –",
+ "Firmennetz – eigenes Netz des Servers (%s)": "company network – the server's own network (%s)",
+ "Netze dieses Servers (automatisch innen)": "Networks of this server (automatically inside)",
+ "Diese Bereiche erkennt das PDH selbst und zählt sie immer als innerhalb – zusätzlich zu den Netzen unten:": "The PDH detects these ranges itself and always counts them as inside – in addition to the networks below:",
+ "Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.": "A provider prefix (IPv6) can change; the PDH picks up the new range by itself within a few minutes. This does not apply to cards – you set card networks deliberately below.",
+ "Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst – hier zählt nur, was unten eingestellt ist.": "In Docker operation the PDH does not detect its network itself – only what is set below counts here.",
+ "Das Netz dieses Servers ließ sich nicht erkennen. Es gilt, was unten eingestellt ist.": "The network of this server could not be detected. What is set below applies.",
+ "als innerhalb übernehmen": "adopt as inside"
 }

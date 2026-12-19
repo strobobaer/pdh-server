@@ -56,6 +56,9 @@ type authNetConfig struct {
 	// CardsExplicit: Kartennetze sind ausdrücklich gewählt (keyAuthCardNetsExplicit) – auch wenn gerade
 	// keines den Haken hat. Dann ist kein Netz ein Kartennetz.
 	CardsExplicit bool
+	// Auto: die Netze, an denen der Server selbst hängt (auth_autonets.go). Sie gelten zusätzlich zu
+	// Inside und nur für „innerhalb“ – nie als Kartennetz.
+	Auto []namedPrefix
 }
 
 // AnyInside: gibt es eine ausdrückliche Einstellung für „innerhalb“?
@@ -101,6 +104,16 @@ func (h *Handler) authNets(ctx context.Context) authNetConfig {
 	if h.db == nil {
 		return authNetConfig{}
 	}
+	cfg := h.authNetsStored(ctx)
+	if !cfg.Broken {
+		cfg.Auto = h.serverNets()
+	}
+	return cfg
+}
+
+// authNetsStored: der gelesene (zwischengespeicherte) Stand der eingestellten Netze, ohne die
+// automatisch erkannten.
+func (h *Handler) authNetsStored(ctx context.Context) authNetConfig {
 	c := &h.authNetCache
 	c.mu.Lock()
 	if c.valid {
@@ -362,6 +375,10 @@ func classifyOrigin(a netip.Addr, via originVia, cfg authNetConfig) requestOrigi
 	} else {
 		o.Inside = defaultPrivate(a)
 	}
+	// das eigene Netz des Servers: zusätzlich, nie weniger als eingestellt; nur „innerhalb“, nie Kartennetz
+	if !o.Inside && !o.Tailnet && pickAuto(a, cfg.Auto) {
+		o.Inside, o.Net = true, autoNetName
+	}
 	if cfg.AnyCards() {
 		o.CardNet = pick(cfg.Cards)
 	} else {
@@ -397,6 +414,8 @@ func (o requestOrigin) Label(lang string) string {
 		return tr(lang, "außerhalb über Cloudflare (%s)", addr)
 	case addr == "" || o.Via == viaUnknown:
 		return tr(lang, "außerhalb (Herkunft unbekannt)")
+	case o.Inside && o.Net == autoNetName:
+		return tr(lang, "Firmennetz – eigenes Netz des Servers (%s)", addr)
 	case o.Inside && o.Net != "":
 		return tr(lang, "Firmennetz „%s“ (%s)", o.Net, addr)
 	case o.Inside:

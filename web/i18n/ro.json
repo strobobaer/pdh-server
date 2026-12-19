@@ -5684,5 +5684,12 @@
  "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus.": "Alege un formular aprobat și completează-l pe ecran. Formularele trimise nu se mai modifică; pentru corectare, anulează-l și completează unul nou.",
  "Zwischengespeichert.": "Salvat ca ciornă.",
  "Zwischenspeichern hat nicht geklappt.": "Salvarea ciornei nu a reușit.",
- "– nicht gewählt –": "– neales –"
+ "– nicht gewählt –": "– neales –",
+ "Firmennetz – eigenes Netz des Servers (%s)": "rețea de firmă – rețeaua proprie a serverului (%s)",
+ "Netze dieses Servers (automatisch innen)": "Rețelele acestui server (automat în interior)",
+ "Diese Bereiche erkennt das PDH selbst und zählt sie immer als innerhalb – zusätzlich zu den Netzen unten:": "PDH recunoaște singur aceste intervale și le numără mereu ca interioare – pe lângă rețelele de mai jos:",
+ "Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.": "Un prefix de furnizor (IPv6) se poate schimba; PDH preia noul interval singur în câteva minute. Nu se aplică cardurilor – rețelele pentru carduri le setezi conștient mai jos.",
+ "Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst – hier zählt nur, was unten eingestellt ist.": "În modul Docker, PDH nu își recunoaște singur rețeaua – aici contează doar ce este setat mai jos.",
+ "Das Netz dieses Servers ließ sich nicht erkennen. Es gilt, was unten eingestellt ist.": "Rețeaua acestui server nu a putut fi recunoscută. Se aplică ce este setat mai jos.",
+ "als innerhalb übernehmen": "preia ca interior"
 }

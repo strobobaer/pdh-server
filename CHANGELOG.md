@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.285] – 2026-12-19
+
+### Neu
+
+- Das Netz, in dem der Server selbst hängt, zählt jetzt automatisch als „innerhalb“: Auf der Seite „Netzwerk“ zeigt die neue Karte „Netze dieses Servers (automatisch innen)“, welche Bereiche das PDH erkannt hat (IPv4-Netz der Netzwerkkarte mit der Standardroute, IPv6-Präfix des Providers und fd…-Bereich). Du musst dein eigenes Netz nicht mehr von Hand eintragen; weitere Netze fügst du weiter selbst hinzu.
+- Netze aus UniFi (und Omada) lassen sich beim Übernehmen gleich als „innerhalb“ und/oder „Karten erlaubt“ markieren. Beide Haken sind zunächst aus, nichts ändert sich ohne deinen Klick; „Alle übernehmen“ setzt nie einen Haken.
+- Die Hinweiszeile „Du kommst gerade aus …“ nennt das eigene Netz des Servers als Grund.
+
+### Sicherheit
+
+- Eine Anmeldung aus dem eigenen Netz des Servers zählt jetzt auch dann als „innerhalb“, wenn die Adresse öffentlich ist (IPv6-Präfix des Providers): Dort gilt die Anmeldebremse für innen (nicht die strengere für außen), Gäste sehen im Haus mehr am Leitstand, und der Bildschirmschoner-Verteilcode ist erreichbar. Neu eingestellte Netze mit Haken schließen das eigene Netz nicht mehr aus. Karten und Namensauswahl ändert das nie: Das eigene Netz wird nicht automatisch zum Kartennetz. Über Cloudflare, mit gefälschten Weiterleitungs-Kopfzeilen oder von einem anderen /64 aus ist die Anfrage weiterhin außen.
+
 ## [0.82.283] – 2026-12-19
 
 ### Neu

@@ -25,6 +25,8 @@
         <form method="POST" action="/admin/network/suggestions/adopt">
           <input type="hidden" name="source" value="{{$src.Source}}">
           <input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="ext" value="{{.ExtID}}"><input type="hidden" name="fp" value="{{.Fingerprint}}"><input type="hidden" name="state" value="{{.StateKey}}"><input type="hidden" name="pdh" value="{{.PDHID}}">
+          {{if and (eq .Kind "segment") .Subnet}}<label class="nw-note" style="display:block"><input type="checkbox" name="inside" value="1"> als innerhalb übernehmen</label>
+          <label class="nw-note" style="display:block"><input type="checkbox" name="cards" value="1"> Karten erlaubt</label>{{end}}
           <button type="submit" class="btn btn-small btn-primary">{{if eq .State "NEU"}}Übernehmen{{else}}Angleichen{{end}}</button></form>
         <form method="POST" action="/admin/network/suggestions/hide">
           <input type="hidden" name="source" value="{{$src.Source}}">

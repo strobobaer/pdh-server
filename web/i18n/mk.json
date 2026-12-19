@@ -5684,5 +5684,12 @@
  "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus.": "Изберете одобрен формулар и пополнете го на екранот. Поднесените формулари повеќе не се менуваат; за исправка сторнирајте го и пополнете нов.",
  "Zwischengespeichert.": "Зачувано како скица.",
  "Zwischenspeichern hat nicht geklappt.": "Зачувувањето на скицата не успеа.",
- "– nicht gewählt –": "– не е избрано –"
+ "– nicht gewählt –": "– не е избрано –",
+ "Firmennetz – eigenes Netz des Servers (%s)": "фирмена мрежа – сопствена мрежа на серверот (%s)",
+ "Netze dieses Servers (automatisch innen)": "Мрежи на овој сервер (автоматски внатре)",
+ "Diese Bereiche erkennt das PDH selbst und zählt sie immer als innerhalb – zusätzlich zu den Netzen unten:": "PDH ги препознава овие опсези самиот и секогаш ги брои како внатре – покрај мрежите подолу:",
+ "Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.": "Префиксот на провајдерот (IPv6) може да се промени; PDH го презема новиот опсег сам за неколку минути. Ова не важи за картички – картичните мрежи ги поставувате намерно подолу.",
+ "Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst – hier zählt nur, was unten eingestellt ist.": "Во Docker-режим PDH не ја препознава сопствената мрежа – овде важи само она што е поставено подолу.",
+ "Das Netz dieses Servers ließ sich nicht erkennen. Es gilt, was unten eingestellt ist.": "Мрежата на овој сервер не можеше да се препознае. Важи она што е поставено подолу.",
+ "als innerhalb übernehmen": "преземи како внатре"
 }
