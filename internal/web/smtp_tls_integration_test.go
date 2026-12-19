@@ -31,7 +31,7 @@ func TestSMTPInsecureAdoptOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	clean := func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM app_settings WHERE key IN ($1, $2)`, keySMTPInsecure, keySMTPHistory)
+		_, _ = pool.Exec(ctx, `DELETE FROM app_settings WHERE key IN ($1, $2, $3)`, keySMTPInsecure, keySMTPHistory, keySMTPAdopted)
 	}
 	clean()
 	defer clean()
@@ -50,13 +50,13 @@ func TestSMTPInsecureAdoptOnce(t *testing.T) {
 
 	// ohne Umgebungswert: nichts wird gespeichert, Prüfung an
 	h := mk(false)
-	if h.mailConfig().InsecureAuth || stored() != "" {
+	if h.mailSendConfig().InsecureAuth || stored() != "" {
 		t.Fatalf("ohne PDH_SMTP_INSECURE bleibt alles aus (gespeichert: %q)", stored())
 	}
 
 	// mit Umgebungswert: einmalige Übernahme samt Verlauf
 	h = mk(true)
-	if !h.mailConfig().InsecureAuth {
+	if !h.mailSendConfig().InsecureAuth {
 		t.Fatal("Altbetrieb: Prüfung bleibt zunächst aus")
 	}
 	if stored() != "on" {
@@ -69,7 +69,7 @@ func TestSMTPInsecureAdoptOnce(t *testing.T) {
 
 	// danach zählt nur die gespeicherte Einstellung: ohne Umgebungsvariable bleibt es aus
 	h = mk(false)
-	if !h.mailConfig().InsecureAuth {
+	if !h.mailSendConfig().InsecureAuth {
 		t.Fatal("gespeicherte Wahl gilt auch ohne PDH_SMTP_INSECURE")
 	}
 
@@ -78,7 +78,7 @@ func TestSMTPInsecureAdoptOnce(t *testing.T) {
 	if err := h.smtpSet(ctx, "off", "TLS-Prüfung eingeschaltet", "tester"); err != nil {
 		t.Fatal(err)
 	}
-	if h.mailConfig().InsecureAuth {
+	if h.mailSendConfig().InsecureAuth {
 		t.Fatal("nach dem Einschalten der Prüfung zählt die Einstellung, nicht die Umgebung")
 	}
 	card = h.smtpCard(ctx)
@@ -87,15 +87,34 @@ func TestSMTPInsecureAdoptOnce(t *testing.T) {
 	}
 	// ein zweiter Server mit gesetzter Umgebung übernimmt nichts mehr
 	h2 := mk(true)
-	if h2.mailConfig().InsecureAuth || stored() != "off" {
+	if h2.mailSendConfig().InsecureAuth || stored() != "off" {
 		t.Fatalf("keine zweite Übernahme (gespeichert: %q)", stored())
+	}
+
+	// Lesefehler: zuletzt bekannte Wahl bleibt (hier „Prüfung an“), auch mit gesetzter Umgebungsvariable
+	pool2, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h4 := &Handler{db: pool2}
+	h4.ConfigureMail(config.MailConfig{Transport: "smtp", Host: "mail.firma.de", User: "u", TLSMode: "none", InsecureAuth: true, From: "a@b.de"})
+	if err := h4.smtpSet(ctx, "off", "TLS-Prüfung eingeschaltet", "tester"); err != nil {
+		t.Fatal(err)
+	}
+	if h4.mailSendConfig().InsecureAuth {
+		t.Fatal("gespeichert: Prüfung an")
+	}
+	pool2.Close() // ab jetzt scheitert jede Abfrage
+	h4.smtpTLS.forget()
+	if h4.mailSendConfig().InsecureAuth {
+		t.Fatal("Lesefehler darf die Prüfung nicht abschalten (Umgebungsvariable ist gesetzt)")
 	}
 
 	// am Spiegel wird nichts geschrieben
 	clean()
 	h3 := mk(true)
 	h3.mirror = MirrorInfo{On: true}
-	if !h3.mailConfig().InsecureAuth || stored() != "" {
+	if !h3.mailSendConfig().InsecureAuth || stored() != "" {
 		t.Fatalf("Spiegel schreibt nicht (gespeichert: %q)", stored())
 	}
 }

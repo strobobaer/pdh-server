@@ -23,62 +23,91 @@ import (
 const (
 	keySMTPInsecure = "smtp.insecure_auth" // on | off
 	keySMTPHistory  = "smtp.tls_history"   // letzte Änderungen, eine je Zeile
+	keySMTPAdopted  = "smtp.insecure_adopted" // gesetzt, wenn die Wahl aus PDH_SMTP_INSECURE übernommen wurde (dauerhaft)
 	smtpHistoryMax  = 20
 	smtpTLSCacheTTL = 10 * time.Second
+	smtpTLSErrTTL   = 5 * time.Second
 )
 
-// smtpTLSCache: gespeicherte Wahl, je Server kurz zwischengespeichert (zwei Server teilen die Datenbank).
+// smtpTLSCache: gespeicherte Wahl, je Server kurz zwischengespeichert (zwei Server teilen die Datenbank,
+// ein anderer Server sieht eine Änderung also bis zu smtpTLSCacheTTL später). Die Datenbank wird nie unter
+// der Sperre abgefragt; Fehler werden kurz zwischengespeichert, damit nicht jede Anfrage wartet.
 type smtpTLSCache struct {
-	mu    sync.Mutex
-	at    time.Time
-	known bool // Eintrag vorhanden
-	on    bool
+	mu       sync.Mutex
+	at       time.Time // letzte erfolgreiche Abfrage
+	errUntil time.Time // bis dahin nicht erneut versuchen (nach einem Fehler)
+	loading  bool
+	everRead bool // schon einmal erfolgreich gelesen
+	known    bool // Eintrag vorhanden (beim letzten Lesen)
+	on       bool
 }
 
 func (c *smtpTLSCache) forget() {
 	c.mu.Lock()
 	c.at = time.Time{}
+	c.errUntil = time.Time{}
 	c.mu.Unlock()
 }
 
+// value: Ergebnis aus dem Gedächtnis. Unter der Sperre aufrufen.
+// Nie gelesen und kein Wert: geprüft (fail-closed), auch wenn PDH_SMTP_INSECURE gesetzt ist.
+func (c *smtpTLSCache) value(env bool) bool {
+	switch {
+	case c.everRead && c.known:
+		return c.on
+	case c.everRead:
+		return env // noch keine gespeicherte Wahl
+	}
+	return false
+}
+
 // smtpInsecureAuth: gilt „Anmeldung ohne geprüftes TLS“? env = Wert aus PDH_SMTP_INSECURE.
-// Ohne Datenbank oder bei einem Lesefehler gilt der Wert der Umgebung (bisheriges Verhalten).
+// Ohne Datenbank gilt der Wert der Umgebung. Bei einem Lesefehler bleibt der zuletzt bekannte gespeicherte
+// Wert; wurde nie etwas gelesen, gilt „geprüft“ (nie ungeprüft aus Unsicherheit).
 func (h *Handler) smtpInsecureAuth(env bool) bool {
 	if h.db == nil {
 		return env
 	}
 	c := &h.smtpTLS
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if time.Since(c.at) < smtpTLSCacheTTL && !c.at.IsZero() {
-		if c.known {
-			return c.on
-		}
-		return env
+	now := time.Now()
+	if c.loading || (!c.at.IsZero() && now.Sub(c.at) < smtpTLSCacheTTL) || now.Before(c.errUntil) {
+		v := c.value(env)
+		c.mu.Unlock()
+		return v
 	}
+	c.loading = true
+	c.mu.Unlock()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var v string
 	err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, keySMTPInsecure).Scan(&v)
+	absent := errors.Is(err, pgx.ErrNoRows)
+	adopted := false
+	if absent && env && !h.Mirror().On {
+		// Noch keine gespeicherte Wahl: PDH_SMTP_INSECURE einmalig übernehmen (nicht am Spiegel).
+		adopted = h.smtpAdopt(ctx)
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.loading = false
 	switch {
 	case err == nil:
-		c.known, c.on, c.at = true, v == "on", time.Now()
-		return c.on
-	case !errors.Is(err, pgx.ErrNoRows):
-		return env // Lesefehler: nicht zwischenspeichern
-	}
-	// Noch keine gespeicherte Wahl: PDH_SMTP_INSECURE einmalig übernehmen (nicht am Spiegel).
-	if env && !h.Mirror().On {
-		if h.smtpAdopt(ctx) {
-			c.known, c.on, c.at = true, true, time.Now()
-			return true
+		c.everRead, c.known, c.on, c.at = true, true, v == "on", time.Now()
+	case absent && adopted:
+		c.everRead, c.known, c.on, c.at = true, true, true, time.Now()
+	case absent:
+		c.everRead, c.known, c.on, c.at = true, false, false, time.Now()
+		if env && !h.Mirror().On {
+			c.at = time.Time{} // Übernahme gescheitert oder ein anderer Server war schneller: bald neu lesen
+			c.errUntil = time.Now().Add(smtpTLSErrTTL)
 		}
-		// ein anderer Server war schneller oder der Eintrag ging schief: beim nächsten Mal neu lesen
-		c.at = time.Time{}
-		return env
+	default:
+		c.errUntil = time.Now().Add(smtpTLSErrTTL) // Lesefehler: letzten Wert behalten
 	}
-	c.known, c.on, c.at = false, false, time.Now()
-	return env
+	return c.value(env)
 }
 
 // smtpAdopt schreibt die Wahl aus der Umgebung einmalig in die Einstellung. true = hier übernommen.
@@ -91,6 +120,10 @@ func (h *Handler) smtpAdopt(ctx context.Context) bool {
 	tag, err := tx.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, 'on', NOW())
 		ON CONFLICT (key) DO NOTHING`, keySMTPInsecure)
 	if err != nil || tag.RowsAffected() != 1 {
+		return false
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, 'PDH_SMTP_INSECURE', NOW())
+		ON CONFLICT (key) DO NOTHING`, keySMTPAdopted); err != nil {
 		return false
 	}
 	if err := smtpAppendHistory(ctx, tx, "übernommen aus PDH_SMTP_INSECURE – TLS-Prüfung ausgeschaltet", "System"); err != nil {
@@ -136,7 +169,7 @@ type SMTPCard struct {
 }
 
 func (h *Handler) smtpCard(ctx context.Context) SMTPCard {
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	card := SMTPCard{Insecure: c.InsecureAuth}
 	card.Show = (c.Host != "" && c.Transport != "graph") || c.InsecureAuth
 	if h.db == nil {
@@ -148,11 +181,10 @@ func (h *Handler) smtpCard(ctx context.Context) SMTPCard {
 		for i := len(lines) - 1; i >= 0; i-- {
 			card.History = append(card.History, lines[i])
 		}
-		for _, l := range lines {
-			if strings.Contains(l, "PDH_SMTP_INSECURE") {
-				card.Adopted = true
-			}
-		}
+	}
+	var ad string
+	if err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, keySMTPAdopted).Scan(&ad); err == nil && ad != "" {
+		card.Adopted = true
 	}
 	return card
 }

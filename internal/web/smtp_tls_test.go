@@ -1,8 +1,11 @@
 package web
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/pkg/config"
 )
@@ -11,11 +14,11 @@ import (
 func TestSMTPInsecureNoDB(t *testing.T) {
 	h := &Handler{}
 	h.ConfigureMail(config.MailConfig{Transport: "smtp", Host: "mail.firma.de", User: "u", TLSMode: "none", InsecureAuth: true, From: "a@b.de"})
-	if !h.mailConfig().InsecureAuth {
+	if !h.mailSendConfig().InsecureAuth {
 		t.Fatal("Umgebung gesetzt: Prüfung aus")
 	}
 	h.ConfigureMail(config.MailConfig{Transport: "smtp", Host: "mail.firma.de", User: "u", TLSMode: "none", From: "a@b.de"})
-	if h.mailConfig().InsecureAuth {
+	if h.mailSendConfig().InsecureAuth {
 		t.Fatal("Umgebung nicht gesetzt: Prüfung an")
 	}
 }
@@ -77,5 +80,22 @@ func TestSMTPCardRenders(t *testing.T) {
 				t.Error("Herkunft fehlt")
 			}
 		}
+	}
+}
+
+// Nie gelesen und die Datenbank antwortet nicht: geprüft (fail-closed), auch mit PDH_SMTP_INSECURE.
+func TestSMTPInsecureNeverReadFailClosed(t *testing.T) {
+	dead, err := pgxpool.New(context.Background(), "postgres://x:x@127.0.0.1:1/x?sslmode=disable&connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dead.Close()
+	h := &Handler{db: dead}
+	h.ConfigureMail(config.MailConfig{Transport: "smtp", Host: "mail.firma.de", User: "u", TLSMode: "none", InsecureAuth: true, From: "a@b.de"})
+	if h.mailSendConfig().InsecureAuth {
+		t.Fatal("bei Lesefehler ohne bekannten Wert muss die Prüfung gelten")
+	}
+	if !h.mailConfig().InsecureAuth { // mailConfig bleibt unverändert (Wert der Umgebung, keine Abfrage)
+		t.Fatal("mailConfig liefert den Wert der Umgebung")
 	}
 }

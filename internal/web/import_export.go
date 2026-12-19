@@ -516,7 +516,7 @@ func (h *Handler) editConnection(w http.ResponseWriter, r *http.Request, directi
 		http.Error(w, "Verbindung konnte nicht gespeichert werden", http.StatusInternalServerError)
 		return
 	}
-	connTrustLog(r, id, name, kind, stored["trust_cert"] == "true", config)
+	connTrustLog(r, id, name, kind, connTrustCert(stored), config)
 	// Dienste brauchen die Zugangsdaten im Klartext (nur im Speicher)
 	plain, perr := openConnConfig(h.connKey(), sealed)
 	if perr != nil {

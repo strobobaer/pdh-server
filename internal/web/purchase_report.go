@@ -52,10 +52,15 @@ func (h *Handler) ConfigureMail(cfg config.MailConfig) {
 // Mail frisch – so gilt ein geänderter Versandweg ohne Neustart.
 func (h *Handler) mailConfig() config.MailConfig {
 	h.mailMu.RLock()
-	c := h.mailCfg
-	h.mailMu.RUnlock()
-	// InsecureAuth im Handler = Wert der Umgebungsvariable (PDH_SMTP_INSECURE); gültig ist die
-	// gespeicherte Einstellung, in die der Wert einmalig übernommen wird (smtp_tls.go).
+	defer h.mailMu.RUnlock()
+	return h.mailCfg
+}
+
+// mailSendConfig: wie mailConfig, aber mit der gültigen Wahl „Anmeldung ohne geprüftes TLS“
+// (gespeicherte Einstellung, siehe smtp_tls.go). Nur die Versandwege und die Anzeige der Wahl nutzen sie;
+// alles, was nur Adressen braucht, bleibt bei mailConfig (keine Datenbankabfrage).
+func (h *Handler) mailSendConfig() config.MailConfig {
+	c := h.mailConfig()
 	c.InsecureAuth = h.smtpInsecureAuth(c.InsecureAuth)
 	return c
 }
@@ -293,7 +298,7 @@ func (h *Handler) buildPurchaseSuggestions(ctx context.Context) ([]*PurchaseBuye
 // ── Mailversand ──────────────────────────────────────────────
 
 func (h *Handler) mailConfigured() bool {
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	if h.mailViaGraph() {
 		return c.From != "" && h.microsoftAppConfigured()
 	}
@@ -380,7 +385,7 @@ func smtpNeedsVerifiedTLS(c config.MailConfig) bool {
 
 // mailInsecureWarnings: Hinweise für die Server-Einstellungen, wo Kennwörter unverschlüsselt gehen.
 func (h *Handler) mailInsecureWarnings() []string {
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	var out []string
 	if c.Host == "" || h.mailViaGraph() {
 		return out
@@ -462,7 +467,7 @@ func (h *Handler) sendRawSMTP(from string, to []string, raw []byte) error {
 	if h.mailRawSMTPFn != nil {
 		return h.mailRawSMTPFn(from, to, raw)
 	}
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	if c.Host == "" || c.From == "" {
 		return errors.New("SMTP ist nicht konfiguriert (PDH_SMTP_HOST / PDH_SMTP_FROM)")
 	}
@@ -573,7 +578,7 @@ func (h *Handler) sendMailReplyTo(to []string, replyTo, subject, html string) er
 // sendMailMessage verschickt über Graph oder SMTP; companyName (Absendername aus den
 // Stammdaten) gilt nur bei SMTP und wird auch erst dort gelesen.
 func (h *Handler) sendMailMessage(to []string, replyTo string, companyName bool, subject, html string) error {
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	if h.mailViaGraph() {
 		return h.sendMailGraph(context.Background(), to, subject, html, replyTo)
 	}

@@ -690,7 +690,7 @@ func connTrustLog(r *http.Request, id, name, kind string, before bool, config ma
 	if kind != "mysql" && kind != "mssql" {
 		return
 	}
-	now := config["trust_cert"] == "true"
+	now := connTrustCert(config) // ohne TLS wirkt der Haken nicht
 	if now == before {
 		return
 	}
