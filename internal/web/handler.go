@@ -67,6 +67,7 @@ type BaseData struct {
 	devicesAdmin  bool                   // devices.admin überall (Menü Geräteidentitäten; die Seite verlangt es ebenso)
 	slidesAll     bool                   // forms.slides überall (Menü Infobildschirm)
 	labelDesign   bool                  // forms.labels überall (Menü
+	fillOn        bool                   // Ausfüllformulare eingeschaltet (forms.fill.enabled) – nur für Menü und Seite
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
@@ -930,6 +931,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/protocols/{id}/delete", h.ProtocolDelete)
 	// Formulare und Dokumente (documents.go)
 	r.Get("/documents", h.DocumentList)
+	r.Get("/forms", h.FormFillList)
 	r.Post("/documents", h.DocumentCreate)
 	r.Get("/documents/settings", h.DocumentSettings)
 	r.Post("/documents/settings", h.DocumentSettings)
@@ -2279,6 +2281,9 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")
 	b.labelDesign = b.navCan(permLabelsDesign) && h.hasPermEverywhere(r, permLabelsDesign)
 	b.slidesAll = b.navCan(permFormsSlides) && h.hasPermEverywhere(r, permFormsSlides)
+	if b.navCan(permFormsView) || b.navCan(permFormsCreate) {
+		b.fillOn = h.fillEnabled(r.Context())
+	}
 	b.devicesAdmin = b.navCan(permDevicesAdmin) && h.hasPermEverywhere(r, permDevicesAdmin)
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
 	b.coreSec = h.coreSectionsFor(r, &b)

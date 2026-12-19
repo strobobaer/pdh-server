@@ -50,7 +50,57 @@ const (
 	ElSignature = "signature" // Unterschriftslinien, Beschriftungen mit | getrennt
 	ElLive      = "live"      // Live-Objekt einer Folie: Daten, die beim Anzeigen frisch gelesen werden (Live)
 	ElQR        = "qr"        // QR-Code (nur Etiketten): Field nennt das Feld der Art
+
+	// Eingabeobjekte der Ausfüllformulare (Dokumentart form.fill, D9a). Jedes trägt eine Input-Beschreibung.
+	ElInText   = "in.text"   // Text, kurz oder mehrzeilig
+	ElInNumber = "in.number" // Zahl mit Einheit, Min und Max
+	ElInDate   = "in.date"   // Datum
+	ElInChoice = "in.choice" // Auswahl aus fester Liste (einfach oder mehrfach, auch Ja/Nein)
+	ElInCheck  = "in.check"  // Haken
+	ElInPhoto  = "in.photo"  // Foto, eines bis mehrere
+	ElInSign   = "in.sign"   // Unterschrift (wird jedes Mal frisch gezeichnet)
+	ElInRef    = "in.ref"    // Bezug auf Anlage, Messmittel, Teil, Person oder Lagerort
 )
+
+
+// InputTypes: die Eingabeobjekte in fester Reihenfolge.
+var InputTypes = []string{ElInText, ElInNumber, ElInDate, ElInChoice, ElInCheck, ElInPhoto, ElInSign, ElInRef}
+
+// IsInput: ist der Objekttyp ein Eingabeobjekt?
+func IsInput(t string) bool {
+	for _, x := range InputTypes {
+		if x == t {
+			return true
+		}
+	}
+	return false
+}
+
+// Input beschreibt ein Eingabeobjekt. Die Schlüsselkennung bleibt über Revisionen stabil: die Antworten einer
+// Instanz hängen an ihr.
+type Input struct {
+	Key       string   `json:"key"`
+	Label     string   `json:"label"`
+	Required  bool     `json:"required,omitempty"`
+	Help      string   `json:"help,omitempty"`
+	Multiline bool     `json:"multiline,omitempty"`  // in.text
+	Unit      string   `json:"unit,omitempty"`       // in.number
+	Min       *float64 `json:"min,omitempty"`        // in.number
+	Max       *float64 `json:"max,omitempty"`        // in.number
+	Options   []string `json:"options,omitempty"`    // in.choice
+	Multi     bool     `json:"multi,omitempty"`      // in.choice: Mehrfachauswahl
+	Ref       string   `json:"ref,omitempty"`        // in.ref: asset, gauge, part, person, storage
+	MaxPhotos int      `json:"max_photos,omitempty"` // in.photo: 1 bis 10
+	Counter   bool     `json:"counter,omitempty"`    // in.sign: Gegenzeichnung durch eine andere Person
+	ShowIf    *ShowIf  `json:"show_if,omitempty"`    // sichtbar nur, wenn ein früheres Feld passt
+}
+
+// ShowIf: Bedingung „sichtbar wenn“ auf ein früheres Eingabeobjekt (Op: eq, ne, set, unset).
+type ShowIf struct {
+	Key   string `json:"key"`
+	Op    string `json:"op"`
+	Value string `json:"value,omitempty"`
+}
 
 // Template ist eine Vorlage. Maße in Millimetern; X und Y zählen vom linken Rand
 // und vom Anfang des jeweiligen Bereichs (Kopf, Inhalt, Fuß).
@@ -88,6 +138,8 @@ type Element struct {
 	Max    int    `json:"max,omitempty"`
 	Prefix string `json:"prefix,omitempty"`
 	Hidden bool   `json:"hidden,omitempty"`
+	// Nur Ausfüllformulare (Dokumentart form.fill): Beschreibung des Eingabeobjekts.
+	Input *Input `json:"input,omitempty"`
 }
 
 // Live beschreibt ein Live-Objekt einer Folie: die Art (Vorgänge, Statistik, Planung, Aufgaben …) und ihre

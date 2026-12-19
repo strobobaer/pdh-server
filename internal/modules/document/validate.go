@@ -145,6 +145,7 @@ func Validate(k Kind, d Definition) []Problem {
 		}
 	}
 	validateSpecial(k, info, d, add)
+	validateFill(k, d, add)
 	if k == KindSlide {
 		slideLiveChecks(d, add)
 	}

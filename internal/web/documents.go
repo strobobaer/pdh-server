@@ -96,6 +96,7 @@ type docSettingsData struct {
 	Fallback, FallbackLabels   bool
 	FallbackSlides             bool
 	FallbackSpecial            bool
+	FillEnabled                bool
 	FormFallbacks              []formFallbackOpt // Rückfall je Scheinart (D8)
 	CanSlides                  bool
 }
@@ -182,7 +183,7 @@ func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
 		if info, ok := document.Info(k); ok {
 			o := docKindOpt{Key: string(k), Label: tr(d.Lang, info.Label)}
 			d.Kinds = append(d.Kinds, o)
-			if !document.IsLabel(k) {
+			if !document.IsLabel(k) && (!document.IsFill(k) || h.fillEnabled(r.Context())) {
 				d.CreateKinds = append(d.CreateKinds, o)
 			}
 		}
@@ -695,6 +696,15 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 				h.notifySlideTerminals()
 			}
 		}
+		if r.FormValue("fill_form") == "1" {
+			fe := "0"
+			if r.FormValue("fill_enabled") == "1" {
+				fe = "1"
+			}
+			if err := h.setAppSetting(r.Context(), settingFillEnabled, fe); err != nil {
+				d.Err = h.docMsg(r, err)
+			}
+		}
 		fbl := "0"
 		if r.FormValue("rueckfall_etiketten") == "1" {
 			fbl = "1"
@@ -704,6 +714,7 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 			d.Err = h.docMsg(r, err)
 		}
 	}
+	d.FillEnabled = h.fillEnabled(r.Context())
 	d.Fallback = h.appSetting(r.Context(), settingFormsFallback, "0") == "1"
 	d.FallbackSpecial = h.appSetting(r.Context(), settingFormsFallbackSpecial, "0") == "1"
 	d.CanSlides = h.formsAll(r, permFormsSlides)

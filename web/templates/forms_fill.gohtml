@@ -1,0 +1,32 @@
+{{template "base" .}}
+{{define "content"}}
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{t "Ausfüllformulare"}}</h1>
+  <div class="proto-actions"><a class="btn btn-small" href="/documents?art=form.fill"><i class="ti ti-forms"></i> {{t "Vorlagen verwalten"}}</a></div>
+</div>
+{{end}}
+{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+<form class="lb-filter" method="GET" action="/forms" aria-label="{{t "Filter"}}">
+  <label class="lb-f"><span>{{t "Suche"}}</span><input type="search" name="q" value="{{.Q}}" class="form-input"></label>
+  <div class="lb-btns"><button type="submit" class="btn btn-primary btn-small"><i class="ti ti-filter"></i> {{t "Anwenden"}}</button></div>
+</form>
+<div class="card">
+  <div class="table-wrap" tabindex="0" role="region" aria-label="{{t "Ausfüllformulare"}}">
+  <table class="data-table">
+    <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Name"}}</th><th>{{t "Geltungsbereich"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th><th>{{t "Eingabefelder"}}</th><th>{{t "Bezug"}}</th><th>{{t "Vorlage"}}</th></tr></thead>
+    <tbody>
+    {{range .Rows}}<tr>
+      <td><a href="/documents/{{.ID}}">{{.Number}}</a></td><td>{{.Name}}</td><td>{{.Scope}}</td><td>{{.Dept}}</td>
+      <td><span class="badge {{.StateClass}}">{{.StateLabel}}</span>{{if .Released}} <span class="muted">{{t "Revision"}} {{.Rev}}</span>{{end}}</td>
+      <td>{{.Inputs}}{{if .Required}} <span class="muted">({{.Required}} {{t "Pflicht"}})</span>{{end}}</td>
+      <td>{{if .Refs}}{{.Refs}}{{else}}<span class="muted">–</span>{{end}}</td>
+      <td>{{if .Released}}<a href="/documents/{{.ID}}/revisions/{{.Rev}}/preview.pdf" target="_blank" rel="noopener"><i class="ti ti-eye"></i> {{t "Vorschau"}}</a>{{end}}</td>
+    </tr>{{else}}<tr><td colspan="8" class="muted">{{t "Keine Ausfüllformulare."}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{if .More}}<p class="muted">{{t "Es werden nur die ersten 500 gezeigt. Bitte filtern."}}</p>{{end}}
+</div>
+<p class="muted">{{t "Hier erscheinen die Vorlagen zum Ausfüllen. Das Ausfüllen am Bildschirm folgt mit dem nächsten Paket; heute gestaltest du die Vorlagen unter Formulare."}}</p>
+{{end}}

@@ -34,6 +34,74 @@ type docEditRow struct {
 	Spare                     bool   // leere Zeile zum Hinzufügen
 	Lock                      bool   // von der Firmenvorlage gesperrtes Objekt (Firmenvorlage: Haken „sperren“)
 	Fixed                     bool   // in einer Ableitung gesperrt: Änderungen werden nicht übernommen
+	In                        *docEditInput
+}
+
+// docEditInput: die Angaben eines Eingabeobjekts (Ausfüllformular) als Formularwerte.
+type docEditInput struct {
+	Key, Label, Help, Unit, Min, Max, Options, Ref, MaxPhotos string
+	ShowKey, ShowOp, ShowValue                                 string
+	Required, Multiline, Multi, Counter                        bool
+	KeyLocked                                                  bool // steht schon in einer freigegebenen Revision: bleibt
+	Kind                                                       string
+}
+
+// docEditPalette: ein Knopf der Palette „Eingabefelder“.
+type docEditPalette struct{ Type, Label, Icon string }
+
+// docEditRefMode: Bezug des Formulars je Art mit dem gewählten Modus.
+type docEditRefMode struct{ Key, Label, Mode string }
+
+var docInputPalette = []docEditPalette{
+	{protocol.ElInText, "Text", "ti-forms"}, {protocol.ElInNumber, "Zahl", "ti-hash"}, {protocol.ElInDate, "Datum", "ti-calendar"},
+	{protocol.ElInChoice, "Auswahl", "ti-list-check"}, {protocol.ElInCheck, "Haken", "ti-square-check"}, {protocol.ElInPhoto, "Foto", "ti-camera"},
+	{protocol.ElInSign, "Unterschrift", "ti-signature"}, {protocol.ElInRef, "Bezug", "ti-link"},
+}
+
+var docRefLabels = map[string]string{document.RefAsset: "Anlage", document.RefGauge: "Messmittel", document.RefPerson: "Person",
+	document.RefStorage: "Lagerort", document.RefRecord: "Vorgang"}
+
+var docRefModeLabels = map[string]string{document.RefNone: "kein Bezug", document.RefAllowed: "Bezug erlaubt", document.RefRequired: "Bezug Pflicht"}
+
+// docInputRefTargets: Ziele eines Eingabeobjekts „Bezug“ mit Beschriftung.
+var docInputRefTargets = [][2]string{{"asset", "Anlage"}, {"gauge", "Messmittel"}, {"part", "Teil"}, {"person", "Person"}, {"storage", "Lagerort"}}
+
+// docInputHeights: Vorgabehöhe eines neuen Eingabefelds in Millimetern.
+func docInputHeight(t string, in protocol.Input) float64 {
+	switch t {
+	case protocol.ElInText:
+		if in.Multiline {
+			return 22
+		}
+		return 11
+	case protocol.ElInCheck:
+		return 8
+	case protocol.ElInChoice:
+		return 7 + 5*float64(max(len(in.Options), 1))
+	case protocol.ElInPhoto:
+		return 32
+	case protocol.ElInSign:
+		return 24
+	}
+	return 11
+}
+
+func fmtPtr(f *float64) string {
+	if f == nil {
+		return ""
+	}
+	return fmtNum(*f)
+}
+
+func parsePtr(s string) (*float64, bool) {
+	if strings.TrimSpace(s) == "" {
+		return nil, true
+	}
+	f, ok := parseNum(s)
+	if !ok {
+		return nil, false
+	}
+	return &f, true
 }
 
 type docEditVar struct{ Key, Label string }
@@ -70,6 +138,15 @@ type docEditData struct {
 	FixedHeader      bool
 	FixedPages       bool
 	LockedNote       bool
+
+	// Ausfüllformular (D9a)
+	IsFill     bool
+	Palette    []docEditPalette
+	RefModes   []docEditRefMode
+	ModeOpts   []docEditPalette // Modi mit Beschriftung (Type = Schlüssel)
+	RefTargets [][2]string
+	ShowOps    [][2]string
+	HasInputs  bool
 }
 
 type docEditLockTok struct {
@@ -307,11 +384,37 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	els := *docPart(&rev.Def, seite, teil)
+	var lockedKeys map[string]bool
+	if d.IsFill = document.IsFill(document.Kind(doc.Kind)); d.IsFill {
+		lockedKeys = h.docReleasedKeys(r.Context(), doc)
+		d.Palette = docInputPalette
+		d.RefTargets, d.ShowOps = docInputRefTargets, [][2]string{{"eq", "ist gleich"}, {"ne", "ist nicht gleich"}, {"set", "ist ausgefüllt"}, {"unset", "ist leer"}}
+		for _, k := range document.FillRefKinds {
+			d.RefModes = append(d.RefModes, docEditRefMode{Key: k, Label: docRefLabels[k], Mode: rev.Def.Fill.RefMode(k)})
+		}
+		for _, m := range document.FillRefModes {
+			d.ModeOpts = append(d.ModeOpts, docEditPalette{Type: m, Label: docRefModeLabels[m]})
+		}
+	}
 	for i, e := range els {
-		d.Rows = append(d.Rows, docEditRow{I: i, Type: e.Type, Text: e.Text, Field: e.Field, Source: e.Source, X: fmtNum(e.X), Y: fmtNum(e.Y),
+		row := docEditRow{I: i, Type: e.Type, Text: e.Text, Field: e.Field, Source: e.Source, X: fmtNum(e.X), Y: fmtNum(e.Y),
 			W: fmtNum(e.W), H: fmtNum(e.H), Size: fmtNum(e.Style.Size), Bold: e.Style.Bold, Align: e.Style.Align,
 			When: e.When, HideEmpty: e.HideEmpty, Columns: columnsText(e.Columns), Lock: e.Lock,
-			Fixed: lk.Derived && ((teil == "inhalt" && e.Lock && !lk.ObjectsOK) || (teil != "inhalt" && lk.Masters))})
+			Fixed: lk.Derived && ((teil == "inhalt" && e.Lock && !lk.ObjectsOK) || (teil != "inhalt" && lk.Masters))}
+		if in := e.Input; in != nil && d.IsFill && teil == "inhalt" {
+			ei := &docEditInput{Key: in.Key, Label: in.Label, Help: in.Help, Unit: in.Unit, Min: fmtPtr(in.Min), Max: fmtPtr(in.Max),
+				Options: strings.Join(in.Options, "\n"), Ref: in.Ref, Required: in.Required, Multiline: in.Multiline, Multi: in.Multi,
+				Counter: in.Counter, KeyLocked: lockedKeys[in.Key], Kind: e.Type}
+			if in.MaxPhotos > 0 {
+				ei.MaxPhotos = strconv.Itoa(in.MaxPhotos)
+			}
+			if s := in.ShowIf; s != nil {
+				ei.ShowKey, ei.ShowOp, ei.ShowValue = s.Key, s.Op, s.Value
+			}
+			row.In = ei
+			d.HasInputs = true
+		}
+		d.Rows = append(d.Rows, row)
 		if lk.Derived && d.Rows[len(d.Rows)-1].Fixed {
 			d.LockedNote = true
 		}
@@ -356,6 +459,10 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 	if n < 0 || n > 400 {
 		return bad("Ungültige Eingabe")
 	}
+	var lockedKeys map[string]bool
+	if document.IsFill(document.Kind(doc.Kind)) {
+		lockedKeys = h.docReleasedKeys(r.Context(), doc)
+	}
 	var out []protocol.Element
 	for i := 0; i < n; i++ {
 		p := "e" + strconv.Itoa(i) + "_"
@@ -394,6 +501,15 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 		}
 		e.Style.Bold = r.PostFormValue(p+"bold") != ""
 		e.Style.Align = strings.TrimSpace(r.PostFormValue(p + "align"))
+		if protocol.IsInput(e.Type) {
+			in, msg := docEditInputFrom(r, p, e.Input, e.Type, lockedKeys)
+			if msg != "" {
+				return bad(msg)
+			}
+			e.Input = in
+		} else {
+			e.Input = nil
+		}
 		// Sperren setzt nur die Firmenvorlage, und nur für Objekte im Inhalt.
 		if lk.Company {
 			e.Lock = teil == "inhalt" && r.PostFormValue(p+"lock") != ""
@@ -401,6 +517,28 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 		out = append(out, e)
 	}
 	*docPart(&def, seite, teil) = out
+	if document.IsFill(document.Kind(doc.Kind)) {
+		if r.PostFormValue("fill_form") != "" {
+			refs := map[string]string{}
+			for _, k := range document.FillRefKinds {
+				if m := r.PostFormValue("ref_" + k); m != document.RefNone && slices.Contains(document.FillRefModes, m) {
+					refs[k] = m
+				}
+			}
+			def.Fill = &document.FillSpec{Refs: refs}
+		}
+		docFillKeys(&def)
+		if act := r.PostFormValue("aktion"); strings.HasPrefix(act, "eingabe:") {
+			t := strings.TrimPrefix(act, "eingabe:")
+			if !protocol.IsInput(t) {
+				return bad("Ungültige Eingabe")
+			}
+			if teil != "inhalt" {
+				return bad("Eingabefelder gehören in den Inhalt.")
+			}
+			docAddInput(&def, seite, t)
+		}
+	}
 	if lk.Company && r.PostFormValue("lock_form") != "" {
 		var toks []string
 		for _, t := range r.PostForm["lock_tok"] {
@@ -507,4 +645,128 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 		return seite, h.docMsg(r, err)
 	}
 	return next, ""
+}
+
+// docReleasedKeys: die Schlüsselkennungen der Eingabefelder der aktuell freigegebenen Revision. Sie bleiben in jeder
+// späteren Revision, weil die Antworten bereits ausgefüllter Formulare an ihnen hängen.
+func (h *Handler) docReleasedKeys(ctx context.Context, doc *document.Document) map[string]bool {
+	out := map[string]bool{}
+	if doc.CurrentRev <= 0 {
+		return out
+	}
+	rev, err := h.docStore().Revision(ctx, h.db, doc.ID, doc.CurrentRev)
+	if err != nil {
+		return out
+	}
+	for _, in := range document.FillInputs(rev.Def) {
+		out[in.Key] = true
+	}
+	return out
+}
+
+// docEditInputFrom liest die Angaben eines Eingabeobjekts aus dem Formular (Felder e<i>_in_*). Ohne Formularwerte
+// (neue Zeile, Art gewechselt) bleibt der alte Stand bzw. kommt eine Vorgabe mit leerer Schlüsselkennung, die
+// docFillKeys nach dem Einlesen eindeutig vergibt.
+func docEditInputFrom(r *http.Request, p string, old *protocol.Input, t string, locked map[string]bool) (*protocol.Input, string) {
+	fresh := func() *protocol.Input {
+		n := document.NewInput(t, nil)
+		n.Key = ""
+		if old != nil {
+			n.Key, n.Label, n.Help, n.Required = old.Key, old.Label, old.Help, old.Required
+		}
+		return &n
+	}
+	if r.PostFormValue(p+"in") == "" {
+		if old != nil {
+			c := *old
+			return &c, ""
+		}
+		return fresh(), ""
+	}
+	if r.PostFormValue(p+"in_kind") != t {
+		return fresh(), "" // die Art wurde gewechselt: die alten Einstellungen passen nicht mehr
+	}
+	in := protocol.Input{Key: strings.TrimSpace(r.PostFormValue(p + "in_key")), Label: strings.TrimSpace(r.PostFormValue(p + "in_label")),
+		Help: strings.TrimSpace(r.PostFormValue(p + "in_help")), Required: r.PostFormValue(p+"in_req") != ""}
+	if old != nil && locked[old.Key] && in.Key != old.Key {
+		return nil, "Die Schlüsselkennung „" + old.Key + "“ steht schon in einer freigegebenen Revision und bleibt."
+	}
+	switch t {
+	case protocol.ElInText:
+		in.Multiline = r.PostFormValue(p+"in_ml") != ""
+	case protocol.ElInNumber:
+		in.Unit = strings.TrimSpace(r.PostFormValue(p + "in_unit"))
+		var ok [2]bool
+		in.Min, ok[0] = parsePtr(r.PostFormValue(p + "in_min"))
+		in.Max, ok[1] = parsePtr(r.PostFormValue(p + "in_max"))
+		if !ok[0] || !ok[1] {
+			return nil, "Zahlenfelder bitte mit Ziffern füllen."
+		}
+	case protocol.ElInChoice:
+		in.Multi = r.PostFormValue(p+"in_multi") != ""
+		for _, l := range strings.Split(strings.ReplaceAll(r.PostFormValue(p+"in_opts"), "\r", ""), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				in.Options = append(in.Options, l)
+			}
+		}
+	case protocol.ElInPhoto:
+		in.MaxPhotos, _ = strconv.Atoi(strings.TrimSpace(r.PostFormValue(p + "in_maxph")))
+	case protocol.ElInSign:
+		in.Counter = r.PostFormValue(p+"in_counter") != ""
+	case protocol.ElInRef:
+		in.Ref = strings.TrimSpace(r.PostFormValue(p + "in_ref"))
+	}
+	if k := strings.TrimSpace(r.PostFormValue(p + "in_showkey")); k != "" {
+		in.ShowIf = &protocol.ShowIf{Key: k, Op: strings.TrimSpace(r.PostFormValue(p + "in_showop")), Value: strings.TrimSpace(r.PostFormValue(p + "in_showval"))}
+	}
+	return &in, ""
+}
+
+// docFillKeys vergibt jedem Eingabefeld ohne Schlüsselkennung eine eindeutige (text, text_2 …).
+func docFillKeys(d *document.Definition) {
+	taken := map[string]bool{}
+	for _, pg := range d.Pages {
+		for _, e := range pg.Body {
+			if e.Input != nil && e.Input.Key != "" {
+				taken[e.Input.Key] = true
+			}
+		}
+	}
+	for i := range d.Pages {
+		for j := range d.Pages[i].Body {
+			e := &d.Pages[i].Body[j]
+			if protocol.IsInput(e.Type) && e.Input != nil && e.Input.Key == "" {
+				e.Input.Key = document.NewInput(e.Type, taken).Key
+				taken[e.Input.Key] = true
+			}
+		}
+	}
+}
+
+// docAddInput hängt ein neues Eingabefeld unten an den Inhalt der Seitenart.
+func docAddInput(d *document.Definition, seite int, t string) {
+	taken := map[string]bool{}
+	for _, pg := range d.Pages {
+		for _, e := range pg.Body {
+			if e.Input != nil {
+				taken[e.Input.Key] = true
+			}
+		}
+	}
+	pg := &d.Pages[seite]
+	y := 0.0
+	for _, e := range pg.Body {
+		y = max(y, e.Y+e.H)
+	}
+	if len(pg.Body) > 0 {
+		y += 3
+	}
+	margin := 15.0
+	for _, m := range d.Masters {
+		if m.Key == pg.Master {
+			margin = m.Margin
+		}
+	}
+	in := document.NewInput(t, taken)
+	pg.Body = append(pg.Body, protocol.Element{Type: t, X: 0, Y: y, W: d.Format.W - 2*margin, H: docInputHeight(t, in), Input: &in})
 }

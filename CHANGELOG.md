@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.281] – 2026-12-19
+
+### Neu
+
+- Neue Dokumentart „Ausfüllformular“: Du gestaltest ein Formular, das später am Bildschirm ausgefüllt wird. Im Editor gibt es dafür die Palette „Eingabefelder“ mit Text, Zahl (mit Einheit, Minimum und Maximum), Datum, Auswahl (auch Ja/Nein und Mehrfachauswahl), Haken, Foto, Unterschrift und Bezug auf Anlage, Messmittel, Teil, Person oder Lagerort. Jedes Feld hat Beschriftung, Pflicht, Hilfetext und eine feste Schlüsselkennung, dazu kannst du ein Feld nur einblenden, wenn ein weiter oben stehendes passt.
+- Je Formular legst du fest, ob ein Bezug zu Anlage, Messmittel, Person, Lagerort oder Vorgang Pflicht, erlaubt oder nicht vorgesehen ist.
+- Das Eingabeschema ist Teil der freigegebenen Revision und ihres Fingerabdrucks; eine freigegebene Revision bleibt unveränderlich, und die Schlüsselkennung eines schon freigegebenen Feldes lässt sich nicht mehr ändern. Das PDH prüft das Schema beim Speichern und vor der Freigabe (eindeutige Kennungen, gültige Auswahl und Grenzen, Bedingungen nur auf frühere Felder).
+- Verwaltung › Ausfüllformulare zeigt die Vorlagen mit Zahl der Eingabefelder und Bezug; die Vorschau zeichnet die Felder als leere Kästen. Das Ausfüllen selbst folgt mit dem nächsten Paket. Unter Formulare › Einstellungen lässt sich die Seite mit „Ausfüllformulare einschalten“ aus- und einschalten (Vorlagen bleiben erhalten).
+- Es wird keine Unterschrift an deiner Person gespeichert oder wiederverwendet: Jede Unterschrift zeichnest du bei jedem Formular frisch.
 ## [0.82.279] – 2026-12-19
 
 ### Sicherheit

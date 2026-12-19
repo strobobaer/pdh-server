@@ -126,7 +126,7 @@ func Info(k Kind) (KindInfo, bool) { i, ok := kinds[k]; return i, ok }
 
 // Kinds: alle Arten in fester Reihenfolge.
 func Kinds() []Kind {
-	return append(append(append([]Kind(nil), kindOrder...), formKindOrder...), LabelKinds...)
+	return append(append(append(append([]Kind(nil), kindOrder...), formKindOrder...), fillKindOrder...), LabelKinds...)
 }
 
 // KindOfProtocol: die Dokumentart zu einer Protokollart.
@@ -182,6 +182,7 @@ type Definition struct {
 	Locked  []string   `json:"locked,omitempty"`
 	Plan    *PlanSpec  `json:"plan,omitempty"` // nur Schichtplan (Sonderobjekt „Planraster“)
 	Mail    *MailSpec  `json:"mail,omitempty"` // nur Mail-Vorlagen
+	Fill    *FillSpec  `json:"fill,omitempty"` // nur Ausfüllformulare (D9a)
 }
 
 const standardMaster = "standard"
