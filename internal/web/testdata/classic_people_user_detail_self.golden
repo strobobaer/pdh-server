@@ -259,7 +259,8 @@ async function pdhMakeAdmin(userId, name){
       label.textContent = row.label;
       const hint = document.createElement('div');
       hint.className = 'rec-sub';
-      hint.textContent = 'Rolle: ' + (row.role_granted ? 'erlaubt' + (row.role_department ? ' (nur ' + row.role_department + ')' : '') : 'nicht erlaubt');
+      hint.textContent = 'Rolle: ' + (row.role_granted ? 'erlaubt' + (row.role_department ? ' (nur ' + row.role_department + ')' : '') + (row.role_via ? ' – abgeleitet durch ' + row.role_via : '') : 'nicht erlaubt');
+      if(row.role_via){ hint.title = 'Abgeleitet, nicht gespeichert. „Verboten“ gilt auch dann, wenn die Person das Recht über ein anderes Recht bekäme.'; }
       label.appendChild(hint);
       const sel = document.createElement('select');
       sel.className = 'form-input'; sel.style.cssText = 'width:auto;font-size:12px;padding:5px 8px';

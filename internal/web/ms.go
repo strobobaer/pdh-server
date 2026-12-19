@@ -881,17 +881,26 @@ func (h *Handler) MSActionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// permImpliers: die Rechte, aus denen sich perm ergibt (für Empfängerlisten in SQL). Wirkt die
+// Rechte-Hierarchie noch nicht, nur perm selbst.
+func (h *Handler) permImpliers(perm string) []string {
+	if h.rbac == nil {
+		return []string{perm}
+	}
+	return h.rbac.EffectiveImpliers(perm)
+}
+
 // usersWithPerm: aktive Personen mit einem Recht (Rolle oder persönliche Freigabe), ohne exclude.
 func (h *Handler) usersWithPerm(ctx context.Context, perm, exclude string) []string {
 	rows, err := h.db.Query(ctx, `SELECT u.id::text FROM users u
 		WHERE u.active AND u.id::text <> $2 AND u.id <> $3::uuid AND (
 		  EXISTS (SELECT 1 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
-		          WHERE up.user_id = u.id AND p.key = $1 AND up.granted)
+		          WHERE up.user_id = u.id AND p.key = ANY($1) AND up.granted)
 		  OR (EXISTS (SELECT 1 FROM roles ro JOIN role_permissions rp ON rp.role_id = ro.id JOIN permissions p ON p.id = rp.permission_id
-		              WHERE ro.key = u.role AND p.key = $1)
+		              WHERE ro.key = u.role AND p.key = ANY($1))
 		      AND NOT EXISTS (SELECT 1 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
-		                      WHERE up.user_id = u.id AND p.key = $1 AND NOT up.granted)))
-		LIMIT 200`, perm, exclude, pdhSystemUserID)
+		                      WHERE up.user_id = u.id AND p.key = $4 AND NOT up.granted)))
+		LIMIT 200`, h.permImpliers(perm), exclude, pdhSystemUserID, perm)
 	if err != nil {
 		return nil
 	}

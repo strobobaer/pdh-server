@@ -5032,6 +5032,7 @@ type RolesPageData struct {
 	PermissionCount  int
 	Matrix           map[string]map[string]bool   // roleID -> permissionID -> granted
 	MatrixDept       map[string]map[string]string // roleID -> permissionID -> Abteilung ("" = alle)
+	RoleVia          map[string]map[string]string // roleID -> permissionID -> „‚…‘“ (abgeleitet durch, Rechte-Hierarchie)
 	CanGrant         map[string]bool              // permKey -> darf die handelnde Person vergeben (rbac_guard.go)
 	NextRoleLevel    int
 	Departments      []deptView
@@ -5167,6 +5168,7 @@ func (h *Handler) RolesPage(w http.ResponseWriter, r *http.Request) {
 		PermissionCount:  len(perms),
 		Matrix:           matrix,
 		MatrixDept:       matrixDept,
+		RoleVia:          h.roleViaLabels(roles, perms, matrix),
 		CanGrant:         canGrant,
 		NextRoleLevel:    nextRoleLevel,
 		Departments:      depts,

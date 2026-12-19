@@ -22,7 +22,8 @@ type UserPermissionRow struct {
 	Label       string `json:"label"`
 	Category    string `json:"category"`
 	RoleGranted bool   `json:"role_granted"`
-	RoleDept    string `json:"role_department"` // Abteilung des Rollen-Rechts ("" = alle)
+	RoleDept    string `json:"role_department"`    // Abteilung des Rollen-Rechts ("" = alle)
+	RoleVia     string `json:"role_via,omitempty"` // „‚…‘“: Rolle hat das Recht nur abgeleitet (Rechte-Hierarchie)
 	Override    *bool  `json:"override"`
 	Department  string `json:"department"` // Abteilung einer Einzel-Erlaubnis ("" = alle)
 }
@@ -104,6 +105,7 @@ func (h *Handler) UserPermissionsWeb(w http.ResponseWriter, r *http.Request) {
 		deptName[d.ID] = d.Name
 		out.Departments = append(out.Departments, userPermDept{ID: d.ID, Name: d.Indent() + d.Name})
 	}
+	labels := permLabelMap(perms)
 	for _, p := range perms {
 		if isRetiredPerm(p.Key) {
 			continue
@@ -111,6 +113,9 @@ func (h *Handler) UserPermissionsWeb(w http.ResponseWriter, r *http.Request) {
 		row := UserPermissionRow{
 			ID: p.ID, Key: p.Key, Label: p.Label, Category: p.Category,
 			RoleGranted: h.rbac.HasPermission(string(target.Role), p.Key),
+		}
+		if direct, via := h.rbac.ImpliedVia("", string(target.Role), p.Key); !direct && len(via) > 0 {
+			row.RoleVia = derivedLabel(via, labels)
 		}
 		if all, depts := h.rbac.Scope("", string(target.Role), p.Key); !all && len(depts) > 0 {
 			names := make([]string, 0, len(depts))
