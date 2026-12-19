@@ -5628,5 +5628,11 @@
  "ist ausgefüllt": "doldurulmuş",
  "ist leer": "boş",
  "Ausfüllformular": "Doldurulacak form",
- "Eingabefelder gehören in den Inhalt.": "Giriş alanları içeriğe aittir."
+ "Eingabefelder gehören in den Inhalt.": "Giriş alanları içeriğe aittir.",
+ "Freigabe nötig: Dieser Eintrag gehört nicht zu deiner Stammabteilung. Bitte die Abteilung mit deinem Kennwort freigeben.": "Onay gerekli: Bu kayıt ana bölümünüze ait değil. Lütfen bölümü parolanızla onaylayın.",
+ "Dieses Zugangs-Token gilt nur für die Stammabteilung der Person. Eine Freigabe fremder Abteilungen gibt es nur in der Oberfläche.": "Bu erişim jetonu yalnızca kişinin ana bölümü için geçerlidir. Yabancı bölümler yalnızca arayüzde onaylanabilir.",
+ "Die Stammabteilung lässt sich gerade nicht lesen. Bitte später noch einmal versuchen.": "Ana bölüm şu anda okunamıyor. Lütfen daha sonra tekrar deneyin.",
+ "Die Abteilung dieses Eintrags lässt sich gerade nicht lesen. Bitte später noch einmal versuchen.": "Bu kaydın bölümü şu anda okunamıyor. Lütfen daha sonra tekrar deneyin.",
+ "Die Stammabteilung eines Administrators ändert nur die Benutzerverwaltung mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts gespeichert.": "Bir yöneticinin ana bölümünü yalnızca taze parola onayıyla kullanıcı yönetimi değiştirebilir (parolanızı \"Onay için parola\" alanına girin veya yeniden oturum açın). Hiçbir şey kaydedilmedi.",
+ "Nur nötig, wenn du die Stammabteilung dieses Administrators änderst.": "Yalnızca bu yöneticinin ana bölümünü değiştirirseniz gerekir."
 }

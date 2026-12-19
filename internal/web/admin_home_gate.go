@@ -1,0 +1,361 @@
+package web
+
+// Abteilungsgrenze für Administratoren mit Stammabteilung (Entwurf Rechte-Hierarchie 6b, 0.82.284).
+//
+// Im Modus „on“ von rights.admin_home ist die Stammabteilung eine echte Sicherheitsgrenze, nicht nur eine Sichthilfe:
+//   - Oberfläche (Cookie-Sitzung): Detailseiten, Schreibwege (POST/PUT/PATCH/DELETE) und Listenfilter auf eine
+//     fremde Abteilung verlangen die Freigabe mit dem Kennwort (/abteilung/freigeben, 15 Minuten je Abteilung);
+//     Schreibwege antworten ohne Freigabe 403 mit Hinweis, Seiten leiten zur Kennwortabfrage.
+//   - Schnittstelle /api/v1: dieselbe Regel (admin_home_gate.go, APIDepartmentScope). Ein Cookie kann freigeben
+//     (dieselbe Sitzung), ein Bearer-Token nie: es gilt nur für die Stammabteilung.
+//   - KI-Zugang (/mcp) und Copilot: nur die Stammabteilung, nie eine Freigabe.
+//   - Alle Prüfungen am einzelnen Datensatz (hasPermRec, recordPermFor, PermissionGateMiddleware) und die
+//     Sicht im Lager und bei den Messmitteln (permScopeOf) folgen derselben Regel.
+// Ohne Stammabteilung, für andere Rollen, in Hintergrundläufen und in Benachrichtigungen (keine handelnde Person
+// im Kontext) ändert sich nichts; im Modus „report“ nur das Protokoll.
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"pdh/internal/core/users"
+)
+
+// adminHomeRecordRe: Adressen von Datensätzen, die zu einer Abteilung gehören (Oberfläche und Schnittstelle).
+var adminHomeRecordRe = regexp.MustCompile(`(?i)^/(faults|tickets|tasks|projects|infrastructure|kvp|it|maintenance/tasks|maintenance/plans|storage|inventory|gauges)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/.*)?$`)
+
+var adminHomeRefType = map[string]string{
+	"faults": "fault", "tickets": "ticket", "tasks": "task", "projects": "project", "kvp": "kvp",
+	"it": "it_asset", "maintenance/tasks": "maintenance_task", "maintenance/plans": "maintenance_plan",
+	"infrastructure": "infrastructure", "storage": "storage", "inventory": "part", "gauges": gaugeRef,
+}
+
+// adminHomeFilterKeys: Listenfilter, die auf eine Anlage (Abteilung über die Anlage) zeigen.
+var adminHomeFilterKeys = []string{"infra", "anlage", "infrastructure_id"}
+
+// adminHomeDeptKeys: Listenfilter, die direkt eine Abteilung nennen – nicht auf Seiten ohne Abteilung
+// (Benutzer, Einstellungen, Rechte, Dokumente).
+var adminHomeDeptKeys = []string{"abteilung", "dept"}
+
+var adminHomeNoDeptPaths = []string{"/users", "/admin", "/core", "/roles", "/documents", "/org", "/departments", "/account"}
+
+var adminHomeUUIDRe = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+const (
+	msgAdminHomeNeed    = "Freigabe nötig: Dieser Eintrag gehört nicht zu deiner Stammabteilung. Bitte die Abteilung mit deinem Kennwort freigeben."
+	msgAdminHomeBearer  = "Dieses Zugangs-Token gilt nur für die Stammabteilung der Person. Eine Freigabe fremder Abteilungen gibt es nur in der Oberfläche."
+	msgAdminHomeUnread  = "Die Stammabteilung lässt sich gerade nicht lesen. Bitte später noch einmal versuchen."
+	msgAdminHomeDeptErr = "Die Abteilung dieses Eintrags lässt sich gerade nicht lesen. Bitte später noch einmal versuchen."
+)
+
+// adminHomeCache: kurz zwischengespeicherte Abteilungsliste je Person und Sitzung (viele Prüfungen je Seite).
+var adminHomeCache = struct {
+	sync.Mutex
+	m map[string]adminHomeCached
+}{m: map[string]adminHomeCached{}}
+
+// adminHomeCacheTTL: so lange gilt eine gelesene Abteilungsliste (die Tests setzen 0).
+var adminHomeCacheTTL = 3 * time.Second
+
+type adminHomeCached struct {
+	deps []string
+	at   time.Time
+}
+
+func adminHomeCacheGet(key string) ([]string, bool) {
+	adminHomeCache.Lock()
+	defer adminHomeCache.Unlock()
+	c, ok := adminHomeCache.m[key]
+	if !ok || time.Since(c.at) >= adminHomeCacheTTL {
+		return nil, false
+	}
+	return c.deps, true
+}
+
+func adminHomeCachePut(key string, deps []string) {
+	adminHomeCache.Lock()
+	defer adminHomeCache.Unlock()
+	if len(adminHomeCache.m) > 500 {
+		adminHomeCache.m = map[string]adminHomeCached{}
+	}
+	adminHomeCache.m[key] = adminHomeCached{deps: deps, at: time.Now()}
+}
+
+func adminHomeCacheClear() {
+	adminHomeCache.Lock()
+	adminHomeCache.m = map[string]adminHomeCached{}
+	adminHomeCache.Unlock()
+}
+
+// adminHomeRecordCheck: die Abteilungen des Datensatzes gegen die erlaubten. missing != "" = gesperrt
+// (die erste nicht freigegebene Abteilung des Datensatzes). Datensatz ohne Abteilung und Person ohne
+// Stammabteilung: nie gesperrt.
+func (h *Handler) adminHomeRecordCheck(ctx context.Context, uid, fp, refType, id string) (missing string, err error) {
+	allowed, err := h.adminHomeAllowed(ctx, uid, fp)
+	if err != nil {
+		return "", err
+	}
+	if len(allowed) == 0 {
+		return "", nil
+	}
+	recs, err := h.recordDepartmentsErr(ctx, refType, id)
+	if err != nil {
+		return "", err
+	}
+	return adminHomeMissing(allowed, recs), nil
+}
+
+// adminHomeMissing: "" wenn der Datensatz ohne Abteilung ist oder eine seiner Abteilungen erlaubt ist, sonst die erste.
+func adminHomeMissing(allowed, recs []string) string {
+	if len(recs) == 0 {
+		return ""
+	}
+	in := map[string]bool{}
+	for _, d := range allowed {
+		in[d] = true
+	}
+	for _, d := range recs {
+		if in[d] {
+			return ""
+		}
+	}
+	return recs[0]
+}
+
+// adminHomeBlocksDepts: sperrt die Abteilungsgrenze der handelnden Person einen Datensatz mit diesen Abteilungen?
+// Die zentrale Regel für hasPermRec und Co.; false ohne Grenze (Modus nicht „on“, nicht admin, keine
+// Stammabteilung, keine handelnde Person im Kontext). Ein Lesefehler sperrt (Fail-closed, nur im Modus „on“).
+func (h *Handler) adminHomeBlocksDepts(ctx context.Context, uid, role string, depts []string) bool {
+	if len(depts) == 0 {
+		return false
+	}
+	allowed := h.adminHomeDepts(ctx, uid, role)
+	if len(allowed) == 0 {
+		return false
+	}
+	return adminHomeMissing(allowed, depts) != ""
+}
+
+// adminHomeRestricted: gilt für die handelnde Person der Anfrage die Abteilungsgrenze?
+func (h *Handler) adminHomeRestricted(r *http.Request) bool {
+	u := getUser(r)
+	if u == nil || u.Role != users.RoleAdmin {
+		return false
+	}
+	return len(h.adminHomeDepts(r.Context(), u.ID, string(u.Role))) > 0
+}
+
+// adminHomeLog: im Modus „report“ nur protokollieren (einmal je Person und Adresse).
+func adminHomeLog(uid, path string) {
+	key := uid + "|" + path
+	adminHomeReported.Lock()
+	seen := adminHomeReported.m[key]
+	if len(adminHomeReported.m) > 2000 {
+		adminHomeReported.m = map[string]bool{}
+	}
+	adminHomeReported.m[key] = true
+	adminHomeReported.Unlock()
+	if !seen {
+		componentLog("rechte").Info().Str("person", uid).Str("seite", path).Msg("Stammabteilung: würde nach dem Kennwort fragen")
+	}
+}
+
+// adminHomeGateTargets: was an dieser Anfrage zu einer Abteilung gehört – der Datensatz hinter der Adresse und
+// (nur beim Lesen) die Anlage oder Abteilung eines Listenfilters.
+type adminHomeTarget struct{ refType, id, dept string }
+
+func adminHomeGateTargets(r *http.Request) []adminHomeTarget {
+	var out []adminHomeTarget
+	if m := adminHomeRecordRe.FindStringSubmatch(r.URL.Path); m != nil {
+		out = append(out, adminHomeTarget{refType: adminHomeRefType[strings.ToLower(m[1])], id: m[2]})
+	}
+	if r.Method != http.MethodGet {
+		return out
+	}
+	q := r.URL.Query()
+	for _, k := range adminHomeFilterKeys {
+		for _, v := range q[k] {
+			if adminHomeUUIDRe.MatchString(v) {
+				out = append(out, adminHomeTarget{refType: "infrastructure", id: v})
+			}
+		}
+	}
+	for _, p := range adminHomeNoDeptPaths {
+		if r.URL.Path == p || strings.HasPrefix(r.URL.Path, p+"/") {
+			return out
+		}
+	}
+	for _, k := range adminHomeDeptKeys {
+		for _, v := range q[k] {
+			if adminHomeUUIDRe.MatchString(v) {
+				out = append(out, adminHomeTarget{dept: strings.ToLower(v)})
+			}
+		}
+	}
+	return out
+}
+
+// adminHomeGate: Nachfrage nach dem Kennwort, wenn ein Administrator mit Stammabteilung einen Datensatz einer
+// fremden Abteilung öffnet, ändert oder danach filtert. true = Antwort ist schon gesendet. Im Modus „report“ wird
+// nur protokolliert. Lesende Aufrufe leiten zur Kennwortabfrage, schreibende (und Teilabrufe von htmx) antworten
+// 403 mit Hinweis.
+func (h *Handler) adminHomeGate(w http.ResponseWriter, r *http.Request, u *users.User) bool {
+	if u == nil || string(u.Role) != "admin" || h.db == nil || strings.HasPrefix(r.URL.Path, "/abteilung/") {
+		return false
+	}
+	targets := adminHomeGateTargets(r)
+	if len(targets) == 0 {
+		return false
+	}
+	mode := h.adminHomeMode(r.Context())
+	fp := sessionFingerprint(r.Context())
+	if mode == "off" || fp == "" {
+		return false
+	}
+	allowed, err := h.adminHomeAllowed(r.Context(), u.ID, fp)
+	if err != nil {
+		if mode == "on" { // Fail-closed: lieber nicht öffnen als ohne Prüfung
+			h.adminHomeRefuse(w, r, http.StatusServiceUnavailable, msgAdminHomeUnread)
+			return true
+		}
+		componentLog("rechte").Error().Err(err).Str("person", u.ID).Msg("Stammabteilung nicht lesbar")
+		return false
+	}
+	if len(allowed) == 0 {
+		return false // keine Stammabteilung: wie bisher
+	}
+	missing := ""
+	for _, t := range targets {
+		var recs []string
+		if t.dept != "" {
+			recs = []string{t.dept}
+		} else if recs, err = h.recordDepartmentsErr(r.Context(), t.refType, t.id); err != nil {
+			if mode == "on" {
+				h.adminHomeRefuse(w, r, http.StatusServiceUnavailable, msgAdminHomeDeptErr)
+				return true
+			}
+			componentLog("rechte").Error().Err(err).Str("seite", r.URL.Path).Msg("Abteilung des Eintrags nicht lesbar")
+			return false
+		}
+		if missing = adminHomeMissing(allowed, recs); missing != "" {
+			break
+		}
+	}
+	if missing == "" {
+		return false
+	}
+	if mode != "on" {
+		adminHomeLog(u.ID, r.URL.Path)
+		return false
+	}
+	if r.Method == http.MethodGet && r.Header.Get("HX-Request") == "" {
+		http.Redirect(w, r, adminHomeUnlockURL(missing, r.URL.RequestURI()), http.StatusFound)
+		return true
+	}
+	h.adminHomeRefuse(w, r, http.StatusForbidden, msgAdminHomeNeed)
+	return true
+}
+
+// adminHomeUnlockURL: Adresse der Kennwortabfrage für die Abteilung.
+func adminHomeUnlockURL(dept, next string) string {
+	return "/abteilung/freigeben?dept=" + url.QueryEscape(dept) + "&next=" + url.QueryEscape(next)
+}
+
+// adminHomeRefuse: Ablehnung der Oberfläche – Text, und in der Kopfzeile X-PDH-Error für die Statusleiste.
+func (h *Handler) adminHomeRefuse(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	msg = tr(h.requestLang(r), msg)
+	setErrHead(w, msg)
+	http.Error(w, msg, status)
+}
+
+// ── Schnittstelle ──
+
+// withAPIAdminActor: die handelnde Person einer Schnittstellen-Anfrage, wenn das Token einer Administratorperson
+// gehört. Bearer-Token: nur die Stammabteilung (fp leer); Cookie-Sitzung: mit dem Fingerabdruck, damit die
+// Freigabe der Oberfläche auch hier gilt.
+func (h *Handler) withAPIAdminActor(r *http.Request) *http.Request {
+	claims, _, ok := h.apiTokenClaims(r)
+	if !ok {
+		return r
+	}
+	sub, _ := claims["sub"].(string)
+	if role, _ := claims["role"].(string); sub == "" || role != "admin" {
+		return r
+	}
+	fp := ""
+	if hd := strings.TrimSpace(r.Header.Get("Authorization")); !strings.HasPrefix(hd, "Bearer ") {
+		if c, err := r.Cookie("pdh_token"); err == nil && strings.TrimSpace(c.Value) != "" {
+			fp = tokenFingerprint(strings.TrimSpace(c.Value))
+		}
+	}
+	return r.WithContext(withAdminActor(r.Context(), sub, fp))
+}
+
+// adminHomeAPIGate: Datensatzwege der Schnittstelle (alle Methoden) gegen die Abteilungsgrenze. true = beantwortet.
+func (h *Handler) adminHomeAPIGate(w http.ResponseWriter, r *http.Request, path string) bool {
+	act, ok := adminActorOf(r.Context())
+	if !ok || h.db == nil {
+		return false
+	}
+	m := adminHomeRecordRe.FindStringSubmatch(path)
+	if m == nil || h.adminHomeMode(r.Context()) != "on" {
+		return false
+	}
+	missing, err := h.adminHomeRecordCheck(r.Context(), act.uid, act.fp, adminHomeRefType[strings.ToLower(m[1])], m[2])
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("person", act.uid).Str("pfad", path).Msg("Stammabteilung: Abteilungsgrenze nicht lesbar")
+		apiAdminHomeJSON(w, http.StatusServiceUnavailable, msgAdminHomeUnread, "")
+		return true
+	}
+	if missing == "" {
+		return false
+	}
+	if act.fp == "" {
+		apiAdminHomeJSON(w, http.StatusForbidden, msgAdminHomeBearer, "")
+		return true
+	}
+	apiAdminHomeJSON(w, http.StatusForbidden, msgAdminHomeNeed, adminHomeUnlockURL(missing, "/"))
+	return true
+}
+
+func apiAdminHomeJSON(w http.ResponseWriter, status int, msg, unlock string) {
+	out := map[string]any{"success": false, "error": msg, "needs_unlock": unlock != ""}
+	if unlock != "" {
+		out["unlock_url"] = unlock
+	}
+	b, _ := json.Marshal(out)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(b)
+}
+
+// ── Schutz der eigenen Stammabteilung ──
+
+const msgAdminHomeChange = "Die Stammabteilung eines Administrators ändert nur die Benutzerverwaltung mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts gespeichert."
+
+// adminHomeDeptChangeGuard: Ändern oder Leeren der Abteilung einer Person mit Rolle „admin“, die schon eine hat
+// (auch die eigene), geht im Modus „on“ nur mit dem Recht „Benutzer verwalten“ (der Aufrufer prüft es) und frischer
+// Kennwort-Bestätigung der handelnden Person – kein stilles Aufheben der Grenze über die Benutzerverwaltung. ok =
+// speichern darf weiter; sonst msg. Die Änderung steht im Anmeldeprotokoll (authLog, Verfahren „stammabteilung“).
+func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, target *users.User, newDept string) (ok bool, msg string) {
+	if target == nil || target.Role != users.RoleAdmin || strings.TrimSpace(target.Department) == "" ||
+		strings.EqualFold(strings.TrimSpace(target.Department), strings.TrimSpace(newDept)) {
+		return true, ""
+	}
+	if h.adminHomeMode(r.Context()) != "on" {
+		return true, ""
+	}
+	actor := getUser(r)
+	if actor == nil || !h.canManageUsers(r) || !h.ssoReauth(r, actor) {
+		return false, tr(h.requestLang(r), msgAdminHomeChange)
+	}
+	authLog(r, true, "stammabteilung", target.Username, target.ID, "", "Stammabteilung geändert von „"+strings.TrimSpace(target.Department)+"“ auf „"+strings.TrimSpace(newDept)+"“")
+	adminHomeCacheClear()
+	return true, ""
+}

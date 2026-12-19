@@ -4895,6 +4895,11 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		defer release()
 	}
+	// Stammabteilung eines Administrators: ändern nur mit frischer Kennwort-Bestätigung (admin_home_gate.go)
+	if ok, msg := h.adminHomeDeptChangeGuard(r, currentUser, strings.TrimSpace(r.FormValue("department"))); !ok {
+		http.Error(w, msg, http.StatusForbidden)
+		return
+	}
 	common(currentUser, managerID)
 	currentUser.Role = role
 	if err := h.users.UpdateWithPassword(ctx, currentUser, password); err != nil {

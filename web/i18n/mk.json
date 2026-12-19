@@ -5628,5 +5628,11 @@
  "ist ausgefüllt": "е пополнето",
  "ist leer": "е празно",
  "Ausfüllformular": "Формулар за пополнување",
- "Eingabefelder gehören in den Inhalt.": "Полињата за внес припаѓаат во содржината."
+ "Eingabefelder gehören in den Inhalt.": "Полињата за внес припаѓаат во содржината.",
+ "Freigabe nötig: Dieser Eintrag gehört nicht zu deiner Stammabteilung. Bitte die Abteilung mit deinem Kennwort freigeben.": "Потребно е одобрение: овој запис не припаѓа на вашето матично одделение. Одобрете го одделението со вашата лозинка.",
+ "Dieses Zugangs-Token gilt nur für die Stammabteilung der Person. Eine Freigabe fremder Abteilungen gibt es nur in der Oberfläche.": "Овој токен за пристап важи само за матичното одделение на лицето. Туѓи одделенија може да се одобрат само во корисничкиот интерфејс.",
+ "Die Stammabteilung lässt sich gerade nicht lesen. Bitte später noch einmal versuchen.": "Матичното одделение моментално не може да се прочита. Обидете се подоцна.",
+ "Die Abteilung dieses Eintrags lässt sich gerade nicht lesen. Bitte später noch einmal versuchen.": "Одделението на овој запис моментално не може да се прочита. Обидете се подоцна.",
+ "Die Stammabteilung eines Administrators ändert nur die Benutzerverwaltung mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts gespeichert.": "Матичното одделение на администратор може да го промени само управувањето со корисници со свежа потврда со лозинка (внесете ја лозинката во полето \"Лозинка за потврда\" или најавете се повторно). Ништо не е зачувано.",
+ "Nur nötig, wenn du die Stammabteilung dieses Administrators änderst.": "Потребно само ако го менувате матичното одделение на овој администратор."
 }

@@ -262,6 +262,11 @@ func (h *Handler) saveTeamProfile(r *http.Request, u *users.User) error {
 	// hier abgelehnt (die Eingabe ist getrimmt, Leerzeichen zählen als leer). Geschrieben wird die Kennung – der Name würde
 	// am Datenbank-Auslöser (Migration 084) eine neue Abteilung anlegen.
 	if name, ok := sent("department"); ok && !strings.EqualFold(name, strings.TrimSpace(dept)) {
+		if u.Role == users.RoleAdmin && strings.TrimSpace(dept) != "" && h.adminHomeMode(ctx) == "on" {
+			// Stammabteilung eines Administrators: nur die Benutzerverwaltung mit Kennwort-Bestätigung (admin_home_gate.go)
+			h.logTeamDenied(r, u.ID, "Stammabteilung")
+			return &teamError{http.StatusForbidden, tr(lang, msgAdminHomeChange), ""}
+		}
 		to := ""
 		if name == "" { // „keine Abteilung“ setzt nur die Benutzerverwaltung (Entscheidung 05.12.2026)
 			h.logTeamDenied(r, u.ID, "Abteilung leeren")

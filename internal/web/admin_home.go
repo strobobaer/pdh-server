@@ -22,7 +22,6 @@ import (
 	"time"
 	"unicode"
 
-	"pdh/internal/core/users"
 )
 
 const (
@@ -32,6 +31,30 @@ const (
 )
 
 type adminSessKey struct{}
+
+// adminActorKey: die Person, in deren Namen diese Anfrage läuft (volle Sitzung, Bearer-Token, KI-Zugang) – nur
+// für sie gilt die Abteilungsgrenze (Hintergrundläufe, Benachrichtigungen und Empfängerlisten ohne diese
+// Marke bleiben unverändert). fp = Fingerabdruck der Cookie-Sitzung; leer bei Bearer-Token, KI-Zugang und Copilot:
+// dort gilt nur die Stammabteilung, Freigaben fremder Abteilungen gibt es nur in der Oberfläche.
+type adminActorKey struct{}
+
+type adminActor struct{ uid, fp string }
+
+// withAdminActor hängt die handelnde Person an den Kontext.
+func withAdminActor(ctx context.Context, uid, fp string) context.Context {
+	return context.WithValue(ctx, adminActorKey{}, adminActor{uid: uid, fp: fp})
+}
+
+func adminActorOf(ctx context.Context) (adminActor, bool) {
+	a, ok := ctx.Value(adminActorKey{}).(adminActor)
+	return a, ok && a.uid != ""
+}
+
+// adminHomeBearerOnly: Anfrage ohne Cookie-Sitzung (Bearer-Token, KI-Zugang, Copilot): nie Freigaben.
+func adminHomeBearerOnly(ctx context.Context) bool {
+	a, ok := adminActorOf(ctx)
+	return ok && a.fp == ""
+}
 
 var adminHomeGrants = struct {
 	sync.Mutex
@@ -98,6 +121,7 @@ func adminHomeGrant(uid, fp, dept string) {
 	adminHomeGrants.Lock()
 	adminHomeGrants.m[adminHomeGrantKey(uid, fp, dept)] = time.Now().Add(adminHomeTTL)
 	adminHomeGrants.Unlock()
+	adminHomeCacheClear()
 }
 
 // sessionFingerprint: Fingerabdruck der Sitzung dieser Anfrage ("" ohne volle Sitzung).
@@ -106,13 +130,24 @@ func sessionFingerprint(ctx context.Context) string {
 	return fp
 }
 
-// withSessionFingerprint hängt den Fingerabdruck des Sitzungs-Tokens an die Anfrage (authMiddleware).
+// withSessionFingerprint hängt den Fingerabdruck des Sitzungs-Tokens an die Anfrage (authMiddleware) und, wenn
+// die Person schon im Kontext steht, die handelnde Person (adminActorKey).
 func withSessionFingerprint(r *http.Request) *http.Request {
 	c, err := r.Cookie("pdh_token")
 	if err != nil || c.Value == "" {
 		return r
 	}
-	return r.WithContext(context.WithValue(r.Context(), adminSessKey{}, tokenFingerprint(c.Value)))
+	fp := tokenFingerprint(c.Value)
+	ctx := context.WithValue(r.Context(), adminSessKey{}, fp)
+	if u := getUser(r); u != nil && u.ID != "" {
+		if strings.HasPrefix(r.URL.Path, "/copilot/") { // Copilot: wie der KI-Zugang nur die Stammabteilung, keine Freigaben
+			ctx = context.WithValue(ctx, adminSessKey{}, "")
+			ctx = withAdminActor(ctx, u.ID, "")
+		} else {
+			ctx = withAdminActor(ctx, u.ID, fp)
+		}
+	}
+	return r.WithContext(ctx)
 }
 
 // adminHomeSubtree: die Abteilungen samt aller aktiven Unterabteilungen.
@@ -140,11 +175,19 @@ func (h *Handler) adminHomeDepts(ctx context.Context, userID, roleKey string) []
 	if h.db == nil || userID == "" || roleKey != "admin" {
 		return nil
 	}
-	fp := sessionFingerprint(ctx)
-	if fp == "" || h.adminHomeMode(ctx) != "on" {
-		return nil
+	act, ok := adminActorOf(ctx)
+	if !ok || act.uid != userID || h.adminHomeMode(ctx) != "on" {
+		return nil // nur die handelnde Person dieser Anfrage; nie Empfänger, Hintergrundläufe oder andere Personen
+	}
+	fp := act.fp
+	ck := userID + "|" + fp
+	if c, ok := adminHomeCacheGet(ck); ok {
+		return c
 	}
 	deps, err := h.adminHomeAllowed(ctx, userID, fp)
+	if err == nil {
+		adminHomeCachePut(ck, deps)
+	}
 	if err != nil {
 		// Fail-closed: Lässt sich die Stammabteilung nicht lesen, sieht der Administrator nichts (nie „alles“).
 		componentLog("rechte").Error().Err(err).Str("person", userID).Msg("Stammabteilung nicht lesbar – Sicht gesperrt")
@@ -160,107 +203,15 @@ const adminHomeNoDept = "00000000-0000-0000-0000-000000000000"
 // Lesefehlern (der Aufrufer sperrt dann).
 func (h *Handler) adminHomeAllowed(ctx context.Context, userID, fp string) ([]string, error) {
 	var home *string
-	if err := h.db.QueryRow(ctx, `SELECT department_id::text FROM users WHERE id = $1::uuid`, userID).Scan(&home); err != nil {
+	var role string
+	if err := h.db.QueryRow(ctx, `SELECT department_id::text, role::text FROM users WHERE id = $1::uuid`, userID).Scan(&home, &role); err != nil {
 		return nil, err
 	}
-	if home == nil || *home == "" {
+	if role != "admin" || home == nil || *home == "" { // die Grenze gilt nur für die Rolle „admin“ (das Token kann veraltet sein)
 		return nil, nil
 	}
 	// Eine stillgelegte Stammabteilung ergibt eine leere Menge: dann gilt keine Beschränkung (wie ohne Stammabteilung).
 	return h.adminHomeSubtree(ctx, append([]string{*home}, adminHomeGranted(userID, fp)...))
-}
-
-// adminHomeRecordRe: Detailseiten von Datensätzen, die zu einer Abteilung gehören.
-var adminHomeRecordRe = regexp.MustCompile(`^/(faults|tickets|tasks|projects|infrastructure|kvp|it|maintenance/tasks|maintenance/plans)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/.*)?$`)
-
-var adminHomeRefType = map[string]string{
-	"faults": "fault", "tickets": "ticket", "tasks": "task", "projects": "project", "kvp": "kvp",
-	"it": "it_asset", "maintenance/tasks": "maintenance_task", "maintenance/plans": "maintenance_plan",
-}
-
-// adminHomeRecordDepts: Abteilungen des Datensatzes hinter der Adresse (leer = keine oder nicht ermittelbar).
-func (h *Handler) adminHomeRecordDepts(ctx context.Context, path string) ([]string, error) {
-	m := adminHomeRecordRe.FindStringSubmatch(path)
-	if m == nil {
-		return nil, nil
-	}
-	if m[1] == "infrastructure" {
-		var deps []string
-		if err := h.db.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT department_id::text), '{}') FROM infrastructure_department WHERE infrastructure_id = $1::uuid AND department_id IS NOT NULL`, m[2]).Scan(&deps); err != nil {
-			return nil, err
-		}
-		return deps, nil
-	}
-	return h.recordDepartmentsErr(ctx, adminHomeRefType[m[1]], m[2])
-}
-
-// adminHomeGate: Nachfrage nach dem Kennwort, wenn ein Administrator mit Stammabteilung einen Datensatz einer
-// fremden Abteilung öffnet. true = Antwort ist schon gesendet. Im Modus „report“ wird nur protokolliert.
-func (h *Handler) adminHomeGate(w http.ResponseWriter, r *http.Request, u *users.User) bool {
-	if u == nil || r.Method != http.MethodGet || string(u.Role) != "admin" || h.db == nil {
-		return false
-	}
-	if strings.HasPrefix(r.URL.Path, "/abteilung/") || !adminHomeRecordRe.MatchString(r.URL.Path) {
-		return false
-	}
-	mode := h.adminHomeMode(r.Context())
-	fp := sessionFingerprint(r.Context())
-	if mode == "off" || fp == "" {
-		return false
-	}
-	allowed, err := h.adminHomeAllowed(r.Context(), u.ID, fp)
-	if err != nil {
-		if mode == "on" { // Fail-closed: lieber nicht öffnen als ohne Prüfung
-			http.Error(w, "Die Stammabteilung lässt sich gerade nicht lesen. Bitte später noch einmal versuchen.", http.StatusServiceUnavailable)
-			return true
-		}
-		componentLog("rechte").Error().Err(err).Str("person", u.ID).Msg("Stammabteilung nicht lesbar")
-		return false
-	}
-	if len(allowed) == 0 {
-		return false // keine Stammabteilung: wie bisher
-	}
-	recs, err := h.adminHomeRecordDepts(r.Context(), r.URL.Path)
-	if err != nil {
-		if mode == "on" {
-			http.Error(w, "Die Abteilung dieses Eintrags lässt sich gerade nicht lesen. Bitte später noch einmal versuchen.", http.StatusServiceUnavailable)
-			return true
-		}
-		componentLog("rechte").Error().Err(err).Str("seite", r.URL.Path).Msg("Abteilung des Eintrags nicht lesbar")
-		return false
-	}
-	if len(recs) == 0 {
-		return false // Datensatz ohne Abteilung: keine Nachfrage
-	}
-	in := map[string]bool{}
-	for _, d := range allowed {
-		in[d] = true
-	}
-	missing := ""
-	for _, d := range recs {
-		if in[d] {
-			return false // mindestens eine Abteilung des Datensatzes ist freigegeben
-		}
-		if missing == "" {
-			missing = d
-		}
-	}
-	if mode != "on" {
-		key := u.ID + "|" + r.URL.Path
-		adminHomeReported.Lock()
-		seen := adminHomeReported.m[key]
-		if len(adminHomeReported.m) > 2000 {
-			adminHomeReported.m = map[string]bool{}
-		}
-		adminHomeReported.m[key] = true
-		adminHomeReported.Unlock()
-		if !seen {
-			componentLog("rechte").Info().Str("person", u.ID).Str("seite", r.URL.Path).Msg("Stammabteilung: würde nach dem Kennwort fragen")
-		}
-		return false
-	}
-	http.Redirect(w, r, "/abteilung/freigeben?dept="+url.QueryEscape(missing)+"&next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
-	return true
 }
 
 // adminHomeNextSafe: nur Adressen dieses Servers (ein Schrägstrich am Anfang, kein „//“, kein Schrägstrich-Rückwärts).

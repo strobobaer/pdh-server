@@ -74,7 +74,16 @@ func (h *Handler) canSeeStockRec(r *http.Request, refType, id string) bool {
 		return false
 	}
 	if h.actorIsAdmin(r) {
-		return true
+		if !h.adminHomeRestricted(r) {
+			return true
+		}
+		// Stammabteilung als Grenze (admin_home_gate.go): nur Datensätze der erlaubten Abteilungen (ohne Abteilung: ja)
+		depts, err := h.recordDepartmentsErr(r.Context(), refType, id)
+		if err != nil {
+			componentLog("rechte").Error().Err(err).Str("typ", refType).Msg("abteilung des datensatzes laden")
+			return false
+		}
+		return !h.adminHomeBlocksDepts(r.Context(), getUser(r).ID, string(getUser(r).Role), depts)
 	}
 	u := getUser(r)
 	some := false

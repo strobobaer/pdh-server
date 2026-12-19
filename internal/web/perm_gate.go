@@ -316,11 +316,13 @@ func (h *Handler) recordPermCheck(ctx context.Context, uid, role, refType, id st
 		if err != nil {
 			d = nil
 		}
-		return func(perm string) bool { return has(perm, d) }, d, err
+		home := h.adminHomeBlocksDepts(ctx, uid, role, d) // Abteilungsgrenze des Administrators (admin_home_gate.go)
+		return func(perm string) bool { return !home && has(perm, d) }, d, err
 	}
 	d, infraID, err := h.recordScopeErr(ctx, refType, id)
+	home := h.adminHomeBlocksDepts(ctx, uid, role, d)
 	return func(perm string) bool {
-		return recordPermDecideFor(cs, infraID, refType, perm, d, err, func(x []string) bool { return has(perm, x) })
+		return !home && recordPermDecideFor(cs, infraID, refType, perm, d, err, func(x []string) bool { return has(perm, x) })
 	}, d, err
 }
 
@@ -341,15 +343,17 @@ func (h *Handler) recordPermBatch(ctx context.Context, uid, role, refType string
 	if h.db != nil {
 		cs = h.constructionSightFor(ctx, uid, role)
 	}
+	allowed := h.adminHomeDepts(ctx, uid, role) // Abteilungsgrenze des Administrators, einmal für alle Datensätze
+	home := func(id string) bool { return len(allowed) > 0 && adminHomeMissing(allowed, depts[id]) != "" }
 	if !cs.Active() && len(cs.Open) == 0 { // bisheriger Weg (wie recordPermCheck)
-		return func(id, perm string) bool { return has(perm, depts[id]) }, true
+		return func(id, perm string) bool { return !home(id) && has(perm, depts[id]) }, true
 	}
 	infra, ok := h.recordInfraBatch(ctx, refType, ids)
 	if !ok {
 		return nil, false
 	}
 	return func(id, perm string) bool {
-		return recordPermDecideFor(cs, infra[id], refType, perm, depts[id], nil, func(x []string) bool { return has(perm, x) })
+		return !home(id) && recordPermDecideFor(cs, infra[id], refType, perm, depts[id], nil, func(x []string) bool { return has(perm, x) })
 	}, true
 }
 

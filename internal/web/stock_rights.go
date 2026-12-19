@@ -20,7 +20,7 @@ import (
 // Rechtedienst: nein.
 func (h *Handler) stockPermAll(r *http.Request, perm string) bool {
 	if h.actorIsAdmin(r) {
-		return true
+		return !h.adminHomeRestricted(r) // Stammabteilung gilt im Modus „on“ als Grenze (admin_home_gate.go)
 	}
 	if h.rbac == nil {
 		return false

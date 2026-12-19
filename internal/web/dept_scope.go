@@ -670,6 +670,11 @@ func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next := inner // je Anfrage
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+		// Administrator mit Stammabteilung (admin_home_gate.go): handelnde Person und Abteilungsgrenze für alle Wege
+		r = h.withAPIAdminActor(r)
+		if h.adminHomeAPIGate(w, r, path) {
+			return
+		}
 		// Anlage im Bau selbst und ihre Anhänge (construction_guard.go): vor allem anderen
 		if h.constructionAPIDenied(r, path) {
 			apiDenyJSON(w, msgConstructionLocked)

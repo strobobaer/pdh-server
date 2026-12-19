@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.284] – 2026-12-19
+
+### Sicherheit
+
+- Die Stammabteilung eines Administrators ist jetzt eine echte Grenze (im Modus „on“ von `rights.admin_home`): Sie gilt auch für Schreibwege, die Schnittstelle, KI-Zugang, Copilot sowie Lager und Messmittel, nicht nur für Seiten und Listen. Fremde Abteilungen gibt nur die Kennwort-Freigabe in der Oberfläche frei; ein Listenfilter auf eine fremde Abteilung zeigt den Hinweis „Freigabe nötig“. Die Stammabteilung eines Administrators ändert nur noch die Benutzerverwaltung mit frischer Kennwort-Bestätigung. Im Modus „report“ ändert sich nichts.
+
 ## [0.82.282] – 2026-12-19
 
 ### Neu

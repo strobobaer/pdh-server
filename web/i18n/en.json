@@ -5628,5 +5628,11 @@
  "ist ausgefüllt": "is filled in",
  "ist leer": "is empty",
  "Ausfüllformular": "Fill-in form",
- "Eingabefelder gehören in den Inhalt.": "Input fields belong in the content."
+ "Eingabefelder gehören in den Inhalt.": "Input fields belong in the content.",
+ "Freigabe nötig: Dieser Eintrag gehört nicht zu deiner Stammabteilung. Bitte die Abteilung mit deinem Kennwort freigeben.": "Approval required: this entry does not belong to your home department. Please release the department with your password.",
+ "Dieses Zugangs-Token gilt nur für die Stammabteilung der Person. Eine Freigabe fremder Abteilungen gibt es nur in der Oberfläche.": "This access token only applies to the person's home department. Foreign departments can only be released in the web interface.",
+ "Die Stammabteilung lässt sich gerade nicht lesen. Bitte später noch einmal versuchen.": "The home department cannot be read right now. Please try again later.",
+ "Die Abteilung dieses Eintrags lässt sich gerade nicht lesen. Bitte später noch einmal versuchen.": "The department of this entry cannot be read right now. Please try again later.",
+ "Die Stammabteilung eines Administrators ändert nur die Benutzerverwaltung mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts gespeichert.": "Only user management with a fresh password confirmation can change the home department of an administrator (enter your password in the field \"Password to confirm\" or sign in again). Nothing was saved.",
+ "Nur nötig, wenn du die Stammabteilung dieses Administrators änderst.": "Only needed if you change the home department of this administrator."
 }

@@ -5628,5 +5628,11 @@
  "ist ausgefüllt": "este completat",
  "ist leer": "este gol",
  "Ausfüllformular": "Formular de completat",
- "Eingabefelder gehören in den Inhalt.": "Câmpurile de introducere aparțin conținutului."
+ "Eingabefelder gehören in den Inhalt.": "Câmpurile de introducere aparțin conținutului.",
+ "Freigabe nötig: Dieser Eintrag gehört nicht zu deiner Stammabteilung. Bitte die Abteilung mit deinem Kennwort freigeben.": "Aprobare necesară: această intrare nu aparține departamentului dvs. de bază. Aprobați departamentul cu parola dvs.",
+ "Dieses Zugangs-Token gilt nur für die Stammabteilung der Person. Eine Freigabe fremder Abteilungen gibt es nur in der Oberfläche.": "Acest token de acces este valabil doar pentru departamentul de bază al persoanei. Departamentele străine se pot aproba doar în interfața web.",
+ "Die Stammabteilung lässt sich gerade nicht lesen. Bitte später noch einmal versuchen.": "Departamentul de bază nu poate fi citit acum. Încercați din nou mai târziu.",
+ "Die Abteilung dieses Eintrags lässt sich gerade nicht lesen. Bitte später noch einmal versuchen.": "Departamentul acestei intrări nu poate fi citit acum. Încercați din nou mai târziu.",
+ "Die Stammabteilung eines Administrators ändert nur die Benutzerverwaltung mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts gespeichert.": "Departamentul de bază al unui administrator îl poate schimba doar administrarea utilizatorilor, cu o confirmare recentă prin parolă (introduceți parola în câmpul \"Parolă pentru confirmare\" sau autentificați-vă din nou). Nu s-a salvat nimic.",
+ "Nur nötig, wenn du die Stammabteilung dieses Administrators änderst.": "Necesar doar dacă schimbați departamentul de bază al acestui administrator."
 }
