@@ -5684,5 +5684,14 @@
  "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus.": "Onaylı bir form seç ve ekranda doldur. Gönderilen formlar artık değişmez; düzeltmek için iptal et ve yenisini doldur.",
  "Zwischengespeichert.": "Taslak olarak kaydedildi.",
  "Zwischenspeichern hat nicht geklappt.": "Taslak kaydedilemedi.",
- "– nicht gewählt –": "– seçilmedi –"
+ "– nicht gewählt –": "– seçilmedi –",
+ "Nicht alle Eingaben sind gültig. Bitte prüfe die markierten Felder.": "Tüm girişler geçerli değil. Lütfen işaretli alanları kontrol et.",
+ "Die Angaben haben sich nach dem Unterschreiben geändert – bitte unterschreibe neu.": "Bilgiler imzadan sonra değişti – lütfen yeniden imzala.",
+ "Das Formular ist abgegeben. Das PDF liegt bereit. Eine Kopie am Bezug wurde nicht abgelegt, weil dir dort das Recht dafür fehlt.": "Form teslim edildi. PDF hazır. İlgili kayda kopya bırakılmadı, çünkü orada buna yetkin yok.",
+ "Gespeichert. Die Angaben haben sich nach dem Unterschreiben geändert – bitte unterschreibe neu.": "Kaydedildi. Bilgiler imzadan sonra değişti – lütfen yeniden imzala.",
+ "Die Unterschrift ist leer oder fast leer. Bitte unterschreibe im Feld.": "İmza boş veya neredeyse boş. Lütfen alana imza at.",
+ "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu.": "Bu imza daha önce kullanıldı. Lütfen yeniden çiz.",
+ "Dieses Formular lässt sich nicht mehr verwerfen, es wurde inzwischen abgegeben oder geändert.": "Bu form artık silinemez; bu arada teslim edildi veya değiştirildi.",
+ "Die Unterschrift wurde zurückgehalten: Deine Eingaben sind noch nicht gespeichert. Bitte prüfe die Hinweise und versuche es noch einmal.": "İmza tutuldu: girişlerin henüz kaydedilmedi. Lütfen uyarıları kontrol et ve tekrar dene.",
+ "Bitte speichere zuerst die gewählten Fotos mit „Speichern“ und unterschreibe dann.": "Lütfen önce seçilen fotoğrafları „Kaydet“ ile kaydet, sonra imzala."
 }

@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"html/template"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -101,6 +102,8 @@ func newFFEnv(t *testing.T) *ffEnv {
 	})
 	e.h = e.h0()
 	rt := chi.NewRouter()
+	rt.Get("/forms/instances", e.h.FormInstList)
+	rt.Get("/forms/instances/{id}", e.h.FormInstPage)
 	rt.Post("/forms/{id}/start", e.h.FormFillStart)
 	rt.Post("/forms/instances/{id}/save", e.h.FormInstSave)
 	rt.Post("/forms/instances/{id}/sign", e.h.FormInstSign)
@@ -112,7 +115,11 @@ func newFFEnv(t *testing.T) *ffEnv {
 	return e
 }
 
-func (e *ffEnv) h0() *Handler { return &Handler{db: e.pool, rbac: e.rb, jwtSecret: "test-geheim"} }
+// Die Seitenvorlagen laden die Tests nicht (leerer Satz): Seiten enden dann mit einem Vorlagenfehler nach dem schon gesetzten
+// Status – ein Absturz (Panic) ist dagegen immer ein Fehler (siehe do).
+func (e *ffEnv) h0() *Handler {
+	return &Handler{db: e.pool, rbac: e.rb, jwtSecret: "test-geheim", tmpl: template.New("ff-test")}
+}
 
 func (e *ffEnv) do(uid, method, path string, body io.Reader, ctype string, hdr ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, body)
@@ -125,8 +132,12 @@ func (e *ffEnv) do(uid, method, path string, body io.Reader, ctype string, hdr .
 	req = withUser(req, &users.User{ID: uid, Role: users.Role("viewer"), FirstName: "T", LastName: "U"})
 	rec := httptest.NewRecorder()
 	func() {
-		// Seiten zeichnet der Test nicht (keine Vorlagen): der Status steht dann schon vor dem Zeichnen fest
-		defer func() { _ = recover() }()
+		// Jeder Absturz lässt den Test scheitern (kein Schlucken, auch nicht nach gesetztem Status).
+		defer func() {
+			if p := recover(); p != nil {
+				e.t.Errorf("Absturz bei %s %s (Status %d): %v", method, path, rec.Code, p)
+			}
+		}()
 		e.rt.ServeHTTP(rec, req)
 	}()
 	return rec
@@ -240,13 +251,13 @@ func TestFormFillFlow(t *testing.T) {
 		t.Fatalf("Auto: HTTP %d %s", rec.Code, rec.Body.String())
 	}
 	// Unterschrift frisch zeichnen
-	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {ffPNG(t)}}); rec.Code != http.StatusOK {
+	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {ffPNG(t)}, "version": {e.version(iid)}}); rec.Code != http.StatusOK {
 		t.Fatalf("Unterschrift: HTTP %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"nichtda"}, "png": {ffPNG(t)}}); rec.Code != http.StatusBadRequest {
+	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"nichtda"}, "png": {ffPNG(t)}, "version": {e.version(iid)}}); rec.Code != http.StatusBadRequest {
 		t.Errorf("Unterschrift fremdes Feld: HTTP %d", rec.Code)
 	}
-	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {"data:image/png;base64,AAAA"}}); rec.Code != http.StatusBadRequest {
+	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {"data:image/png;base64,AAAA"}, "version": {e.version(iid)}}); rec.Code != http.StatusBadRequest {
 		t.Errorf("Unterschrift kein PNG: HTTP %d", rec.Code)
 	}
 	var signer string
@@ -352,7 +363,8 @@ func TestFormFillFlow(t *testing.T) {
 func TestFormFillSubmitOnce(t *testing.T) {
 	e := newFFEnv(t)
 	iid, _ := e.start(e.user, url.Values{})
-	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {ffPNG(t)}}); rec.Code != http.StatusOK {
+	e.do(e.user, http.MethodPost, "/forms/instances/"+iid+"/save", strings.NewReader("version="+e.version(iid)+"&f_name=A&f_ok=Ja"), "application/x-www-form-urlencoded", "X-PDH-Auto", "1")
+	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {ffPNG(t)}, "version": {e.version(iid)}}); rec.Code != http.StatusOK {
 		t.Fatalf("Unterschrift: HTTP %d", rec.Code)
 	}
 	ver := e.version(iid)
@@ -360,6 +372,9 @@ func TestFormFillSubmitOnce(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		go func() {
 			rec := e.saveMultipart(e.user, iid, map[string]string{"version": ver, "act": "submit", "f_name": "A", "f_ok": "Ja"}, nil)
+			if rec.Code != http.StatusSeeOther && rec.Code != http.StatusConflict {
+				t.Logf("Abgabe: %d %s", rec.Code, rec.Body.String())
+			}
 			codes <- rec.Code
 		}()
 	}
