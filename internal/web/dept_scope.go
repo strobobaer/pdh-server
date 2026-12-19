@@ -626,8 +626,10 @@ func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
 	const no = "Kein Zugriff"
 	m := checklistTaskLogRe.FindStringSubmatch(path)
 	if m == nil {
-		if h.hasPerm(r, "maintenance.view") {
-			return ""
+		for _, p := range apiWorkViewPerms["maintenance_task"] { // wie der Menüpunkt der Seite (nav.go)
+			if h.hasPerm(r, p) {
+				return ""
+			}
 		}
 		return no
 	}
@@ -639,7 +641,12 @@ func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
 			return no + ": andere Abteilung"
 		}
 	}
-	if h.mayOnRecord(r, "maintenance.view", "maintenance_task", m[1]) || h.recordInvolved(r.Context(), getUser(r).ID, "maintenance_task", m[1]) {
+	for _, p := range apiWorkViewPerms["maintenance_task"] {
+		if h.mayOnRecord(r, p, "maintenance_task", m[1]) {
+			return ""
+		}
+	}
+	if h.recordInvolved(r.Context(), getUser(r).ID, "maintenance_task", m[1]) {
 		return ""
 	}
 	return no

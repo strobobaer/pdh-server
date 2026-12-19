@@ -22,7 +22,8 @@ import (
 //     für Vorgesetzte bei Unterstellten – eigene immer (dieselbe Sicht wie /time, timeScope).
 //   - GET /attachments/{art}/{id}: Anhänge eines Datensatzes mit dem Ansichtsrecht seiner Art;
 //     unbekannte Arten gibt es nicht (404).
-//   - GET /maintenance/checklists…: Checklisten-Vorlagen der Wartung nur mit „Wartung ansehen“.
+//   - GET /maintenance/checklists…: Checklisten-Vorlagen der Wartung nur mit dem Recht der Seite
+//     (Wartung ansehen, bearbeiten oder erledigen, apiWorkViewPerms).
 //
 // Die übrigen Lesewege stehen mit Begründung in apiV1OpenReads (TestAPIV1ReadsAreGuarded).
 
