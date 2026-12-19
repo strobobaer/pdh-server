@@ -659,6 +659,21 @@ func cacheFlushAll(ctx context.Context) error {
 	return first
 }
 
+// cacheAfterRestore: nach dem Zurückspielen der Datenbank gelten alle Abschriften als ungültig (Festlegung des Anwenders
+// 19.12.2026; ein Update startet das PDH neu – jeder Start und jede Neueinrichtung beginnt mit einem eigenen Namensraum).
+// Danach werden die Einstellungen neu gelesen, denn die Sicherung bringt ihre eigenen mit. Fehler hier stören nie.
+func (h *Handler) cacheAfterRestore(ctx context.Context) {
+	if cache.Default().Enabled() {
+		if err := cacheFlushAll(ctx); err != nil {
+			componentLog("cache").Warn().Msg("zwischenspeicher nach wiederherstellung nicht geleert")
+		}
+	}
+	cacheApplied.Lock()
+	cacheApplied.key = "" // erzwingt die Neueinrichtung (und damit einen frischen Namensraum)
+	cacheApplied.Unlock()
+	h.cacheReload(context.WithoutCancel(ctx))
+}
+
 // CacheRemoveWeb: POST /admin/server-config/cache/remove – Valkey auf diesem Server deinstallieren (Dienst stoppen, Einheit
 // und Einstellungen entfernen; das Paket bleibt). Am aktiven Server wird der Zwischenspeicher vorher ausgeschaltet.
 func (h *Handler) CacheRemoveWeb(w http.ResponseWriter, r *http.Request) {

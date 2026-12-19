@@ -127,7 +127,25 @@ func (f *Fake) serve(c net.Conn) {
 			}
 		case "SET":
 			f.mu.Lock()
-			if len(args) == 4 && strings.ToUpper(args[3]) == "NX" {
+			nx := false
+			var life time.Duration
+			for i := 3; i < len(args); i++ {
+				switch strings.ToUpper(args[i]) {
+				case "NX":
+					nx = true
+				case "PX", "EX":
+					if i+1 < len(args) {
+						n, _ := strconv.Atoi(args[i+1])
+						if strings.ToUpper(args[i]) == "EX" {
+							life = time.Duration(n) * time.Second
+						} else {
+							life = time.Duration(n) * time.Millisecond
+						}
+						i++
+					}
+				}
+			}
+			if nx {
 				if _, had := f.data[args[1]]; had {
 					f.mu.Unlock()
 					_, _ = c.Write([]byte("$-1\r\n"))
@@ -136,9 +154,8 @@ func (f *Fake) serve(c net.Conn) {
 			}
 			f.data[args[1]] = args[2]
 			delete(f.exp, args[1])
-			if len(args) >= 5 && strings.ToUpper(args[3]) == "PX" {
-				ms, _ := strconv.Atoi(args[4])
-				f.exp[args[1]] = time.Now().Add(time.Duration(ms) * time.Millisecond)
+			if life > 0 {
+				f.exp[args[1]] = time.Now().Add(life)
 			}
 			f.mu.Unlock()
 			_, _ = c.Write([]byte("+OK\r\n"))
@@ -207,3 +224,16 @@ func (f *Fake) Evict(k string) {
 	f.mu.Unlock()
 }
 
+// HasExpiry: hat irgendein Schluessel mit dem Namensende eine Ablaufzeit?
+func (f *Fake) HasExpiry(suffix string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for k := range f.data {
+		if strings.HasSuffix(k, suffix) {
+			if _, ok := f.exp[k]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}

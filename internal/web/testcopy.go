@@ -62,7 +62,7 @@ var testCopyStatements = []string{
 	`UPDATE device_identities SET revoked_at = COALESCE(revoked_at, NOW()), revoked_reason = COALESCE(revoked_reason, 'entfernt')`,
 	// Zugänge und Schalter in app_settings
 	`DELETE FROM app_settings WHERE key IN ('unifi.url', 'unifi.key', 'unifi.pin', 'unifi.site', 'dr.enabled', 'dr.form', 'dr.drive',
-		'mail_bridge.attached', 'mail_bridge.attached_at', 'datanet.cloud.apitoken')
+		'mail_bridge.attached', 'mail_bridge.attached_at', 'datanet.cloud.apitoken', 'cache.config')
 		OR key LIKE 'datanet.cloud.authkey.%' OR key LIKE 'datanet.cloud.node.%'`,
 	`INSERT INTO app_settings (key, value)
 		SELECT k, '0' FROM unnest(ARRAY['push_enabled', 'nextcloud.sync', 'nextcloud.service_account', 'it.net.unifi.enabled',

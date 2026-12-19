@@ -80,6 +80,7 @@ type genEntry struct {
 type Manager struct {
 	mu        sync.RWMutex // nie während Netzzugriffen gehalten
 	cfg       Config
+	run_      string // zufällige Läufer-Kennung: jeder Start und jede Neueinrichtung bekommt einen eigenen Namensraum
 	cl        *client
 	epoch     uint64 // zählt Konfigurationen
 	tripSeq   uint64 // zählt das Öffnen des Schutzschalters
@@ -126,6 +127,7 @@ func (m *Manager) Configure(cfg Config) {
 		m.cl = nil
 	}
 	m.cfg = cfg
+	m.run_ = newToken()[:16] // eigener Namensraum je Konfiguration (siehe prefix)
 	m.epoch++
 	m.tripped, m.openUntil = false, time.Time{}
 	m.lastErr = ""
@@ -233,8 +235,14 @@ func (m *Manager) run(ctx context.Context, args ...string) (any, error) {
 func (m *Manager) prefix() string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return "pdh:v1:" + m.cfg.Instance + ":"
+	return "pdh:v1:" + m.cfg.Instance + ":" + m.run_ + ":"
 }
+
+// genKeyTTL: so lange lebt das Token eines Bereichs im Dienst. Fehlt es danach, wird ein NEUES gesetzt (nie ein altes
+// wiederbelebt); so bleiben auch die Token früherer Läufe nicht liegen.
+const genKeyTTL = 2 * time.Hour
+
+var genTTLSeconds = strconv.Itoa(int(genKeyTTL / time.Second))
 
 func newToken() string {
 	b := make([]byte, 16)
@@ -278,7 +286,7 @@ func (m *Manager) generation(ctx context.Context, area string) (string, error) {
 	gkey := m.prefix() + "g:" + area
 	if !fresh {
 		tok := newToken()
-		if _, err := m.run(ctx, "SET", gkey, tok); err != nil {
+		if _, err := m.run(ctx, "SET", gkey, tok, "EX", genTTLSeconds); err != nil {
 			return "", err
 		}
 		return m.setGenIf(area, tok, ep, bn)
@@ -292,7 +300,7 @@ func (m *Manager) generation(ctx context.Context, area string) (string, error) {
 	}
 	// Token fehlt (verdrängt oder geleert): ein NEUES setzen, nie ein altes wiederbeleben
 	tok := newToken()
-	if _, err := m.run(ctx, "SET", gkey, tok, "NX"); err != nil {
+	if _, err := m.run(ctx, "SET", gkey, tok, "NX", "EX", genTTLSeconds); err != nil {
 		return "", err
 	}
 	v, err = m.run(ctx, "GET", gkey)
