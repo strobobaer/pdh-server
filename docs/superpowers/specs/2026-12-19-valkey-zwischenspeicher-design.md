@@ -186,10 +186,11 @@ Bestätigt am 19.12.2026 („Passt“, „Entwurf passt“), mit folgenden Ände
 6. Recht bleibt `system.server_config`: **Ja.**
 7. Externer Valkey des Betreibers von Anfang an unterstützt: **Ja.**
 8. Reihenfolge A (externer/manueller Valkey), B (Installationsknopf über die Aktivierung), C entfällt in der bisherigen Form
-   (Verbundbetrieb = zwei unabhängige Valkey, nur noch Anzeige und Prüfung je Server); 10.10.0.202 bleibt ohne Valkey: **Ja.**
+   (Verbundbetrieb = zwei unabhängige Valkey, nur noch Anzeige und Prüfung je Server): **Ja.** Geändert am 19.12.2026: **10.10.0.202 bekommt ebenfalls einen Valkey**, damit alle Server gleich laufen. Einspielen und Aktivieren dort nur durch den Anwender, mit Sicherung.
 
 Ergänzend festgelegt:
 - Valkey läuft **ohne Speichern auf die Festplatte** (kein RDB, kein AOF) und gehört **nicht in die Datensicherung**.
   Nach Wiederherstellung einer Sicherung und nach jedem Update wird der Zwischenspeicher geleert, damit keine alten
   Freigaben oder Sichten zurückkehren.
 - Bau erst nach dem Merge der Pakete 0.82.284 bis 0.82.287 (gleiche Dateien).
+- **Alle Server gleich (Anwender 19.12.2026):** Einzelserver (10.10.0.202), beide Verbundserver und jede weitere Installation laufen mit Valkey nach demselben Muster (lokal, ohne Speichern, geleert nach Wiederherstellung und Update). Der Rückfall auf die Datenbank bleibt als Notbetrieb erhalten, wird aber nicht mehr als Normalfall für Einzelserver behandelt.
