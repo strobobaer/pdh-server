@@ -23,6 +23,10 @@ im Kapitel „Versionen & Updates“ an.
 - Die Schlüssel der Zwischenspeicher-Bereiche verfallen im Dienst nach spätestens 2 Stunden; frühere Läufe hinterlassen dort nichts Bleibendes.
 - „Wiederherstellen als Testkopie“ übernimmt die Einstellungen des Zwischenspeichers aus der Sicherung nicht mehr; in der Testkopie ist der Zwischenspeicher danach aus und muss dort bei Bedarf neu eingerichtet werden.
 
+### Behoben
+
+- Der Zeuge des Ausfallschutzes konnte seit einer früheren Version nicht mehr neu gebaut werden (im Bau-Rezept fehlte ein Ordner) und blieb deshalb auf einem alten Stand; das Rezept ist ergänzt.
+
 ### Sicherheit
 
 - `/health` nennt zum Zwischenspeicher nur eines von drei festen Wörtern („aus“, „ok“, „gestört“) – nie Adresse, Benutzer, Kennwort oder Fehlertext – und das nur aus dem eigenen Netz; ein Test sichert das ab.
