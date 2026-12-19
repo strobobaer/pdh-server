@@ -903,7 +903,8 @@ func permRecipientSQL(keys, target string) string {
 		            AND (p.key = $T OR up.department_id IS NULL))
 		    OR (EXISTS (SELECT 1 FROM roles ro JOIN role_permissions rp ON rp.role_id = ro.id
 		                WHERE ro.key = u.role AND rp.permission_id = p.id AND (p.key = $T OR rp.department_id IS NULL))
-		        AND NOT EXISTS (SELECT 1 FROM user_permissions dn WHERE dn.user_id = u.id AND dn.permission_id = p.id AND NOT dn.granted))))`)
+		        AND NOT EXISTS (SELECT 1 FROM user_permissions dn WHERE dn.user_id = u.id AND dn.permission_id = p.id
+		                          AND (NOT dn.granted OR (p.key <> $T AND dn.department_id IS NOT NULL)))))) -- Einzelrecht mit Abteilung engt die Rolle ein`)
 }
 
 // usersWithPerm: aktive Personen mit einem Recht (Rolle oder persönliche Freigabe), ohne exclude.

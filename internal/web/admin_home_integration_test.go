@@ -9,9 +9,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 
 	"pdh/internal/core/rbac"
@@ -118,6 +121,33 @@ func TestAdminHomeGateAndUnlock(t *testing.T) {
 	}
 }
 
+// Lesefehler im Modus „on“: fail-closed (503), nie „keine Einschränkung“.
+func TestAdminHomeReadErrorFailsClosed(t *testing.T) {
+	e := newATEnv(t)
+	h, u, _, _, _, infB := e.adminHome(t)
+	dead, err := pgxpool.New(e.ctx, os.Getenv("PDH_TEST_DSN"))
+	e.must(err)
+	dead.Close() // jede Abfrage scheitert
+	bad := &Handler{db: dead, rbac: h.rbac, tmpl: h.tmpl}
+	adminHomeModeCache.Lock()
+	adminHomeModeCache.val, adminHomeModeCache.at = "on", time.Now() // Schalter „on“ aus dem Zwischenspeicher
+	adminHomeModeCache.Unlock()
+	w := httptest.NewRecorder()
+	if !bad.adminHomeGate(w, sessionReq("GET", "/infrastructure/"+infB, u, nil), u) || w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("Lesefehler muss 503 liefern: %d", w.Code)
+	}
+	if deps := bad.adminHomeDepts(sessionReq("GET", "/", u, nil).Context(), u.ID, "admin"); len(deps) != 1 || deps[0] != adminHomeNoDept {
+		t.Fatalf("Lesefehler muss die Sicht sperren: %v", deps)
+	}
+}
+
+// „Nur SSO“ sperrt das Kennwort der Abteilungsfreigabe nicht (Bestätigung der eigenen Sitzung, keine Anmeldung).
+func TestAdminHomeMethodNotSSOSubject(t *testing.T) {
+	if ssoMethodSubject("abteilung-freigeben") {
+		t.Fatal("abteilung-freigeben muss bei „Nur SSO“ erlaubt sein")
+	}
+}
+
 func TestAdminHomeScopeRestricted(t *testing.T) {
 	e := newATEnv(t)
 	h, u, dA, dB, _, _ := e.adminHome(t)
@@ -171,6 +201,34 @@ func TestRecipientHierarchy(t *testing.T) {
 	}
 	if got[denied] {
 		t.Error("Verbot am Zielrecht geht vor")
+	}
+	// Rolle mit faults.edit überall: Verbot am Ableitungsrecht nimmt es, Einzelrecht mit Abteilung engt ein
+	roleKey := "rcrole" + e.sfx
+	e.exec(`INSERT INTO roles (key, label) VALUES ($1, 'RC')`, roleKey)
+	e.t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM users WHERE role = $1`, roleKey)
+		_, _ = e.pool.Exec(bg, `DELETE FROM roles WHERE key = $1`, roleKey)
+	})
+	e.exec(`INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.key = $1 AND p.key = 'faults.edit'`, roleKey)
+	viaRole := e.user("rcrole1", roleKey, false)
+	roleDeny := e.user("rcrole2", roleKey, false)
+	roleNarrow := e.user("rcrole3", roleKey, false)
+	e.grant(roleDeny, "faults.edit", "", false)
+	e.grant(roleNarrow, "faults.edit", dA, true)
+	e.warm()
+	got = map[string]bool{}
+	for _, id := range h.usersWithPerm(e.ctx, "faults.view", "") {
+		got[id] = true
+	}
+	if !got[viaRole] {
+		t.Error("Rolle mit faults.edit überall: Empfänger erwartet")
+	}
+	if got[roleDeny] {
+		t.Error("Verbot am Ableitungsrecht (faults.edit) muss die Ableitung nehmen")
+	}
+	if got[roleNarrow] {
+		t.Error("Rolle überall, Person nur in einer Abteilung: darf nicht als „überall“ zählen")
 	}
 	// Abwesenheiten genehmigen: ausdrückliche Freigabe zählt, Verbot nicht
 	ap, dn := e.user("rcapp", "viewer", false), e.user("rcnoapp", "viewer", false)

@@ -18,11 +18,10 @@ im Kapitel „Versionen & Updates“ an.
 - Administrator mit Stammabteilung: Hat ein Administrator eine Stammabteilung, sieht er standardmäßig nur diese Abteilung samt Unterabteilungen; für eine andere Abteilung fragt das PDH beim Öffnen eines Eintrags nach dem Kennwort, danach gilt die Freigabe 15 Minuten.
 
 ### Geändert
-- Die Rechte-Hierarchie ist zunächst im Modus „nur melden“ (Einstellung `rights.hierarchy`): Es ändert sich noch nichts, das Server-Protokoll nennt, wer dadurch etwas Neues dürfte. Ebenso meldet die Stammabteilung (`rights.admin_home`) zunächst nur, wo sie nach dem Kennwort fragen würde.
-- „Externe Datenbanken lesen“ (`mcp.read_external`) gehört nicht mehr zum KI-Administrator. Wer bisher KI-Administrator war, bekommt das Recht per Migration ausdrücklich.
+- „Fremddatenbanken lesen“ (`mcp.read_external`) gehört nicht mehr zum KI-Administrator. Wer bisher KI-Administrator war, behält das Recht: Rollen und Personen bekommen es per Migration ausdrücklich; wem „KI-Administrator“ ausdrücklich verboten war, bekommt dafür ein Verbot, außer die Rolle hat das Recht schon.
 
 ### Sicherheit
-- Empfängerlisten (zum Beispiel für Abwesenheits-Genehmigungen und Meldungen) berücksichtigen die abgeleiteten Rechte und ein ausdrückliches Verbot.
+- Empfängerlisten (zum Beispiel für Abwesenheits-Genehmigungen und Meldungen) berücksichtigen die abgeleiteten Rechte und ein ausdrückliches Verbot – erst, wenn `rights.hierarchy` auf „on“ steht. Im Modus „on“ antwortet das PDH bei einem Datenbankfehler lieber mit „503, später noch einmal versuchen“, als ohne Prüfung zu öffnen.
 
 ## [0.82.279] – 2026-12-19
 

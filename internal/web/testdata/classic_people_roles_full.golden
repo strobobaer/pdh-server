@@ -269,9 +269,20 @@ async function saveMatrixCell(cb){
   pmSync(cb.closest('tbody'));
 }
 
+
+async function saveDerivedCell(cb){
+  cb.checked = true;
+  const via = (cb.getAttribute('aria-label') || '').split('abgeleitet durch ')[1] || '';
+  if(!confirm('Abgeleitet durch ' + via + '. Als eigenes Recht ausdrücklich speichern?\n\nEs gilt in der Abteilung, die am Häkchen eingestellt ist – sonst überall. Gilt das auslösende Recht nur in einer Abteilung, bitte erst dort die Abteilung einstellen.')) return;
+  cb.removeAttribute('data-derived'); cb.classList.remove('pm-derived');
+  cb.onchange = function(){ saveMatrixCell(cb); };
+  await saveMatrixCell(cb);
+  const v = cb.closest('td').querySelector('.pm-via'); if(v && cb.checked) v.remove();
+}
+
 async function pmGroupSet(g){
   const body = g.closest('tbody'), on = g.checked;
-  const cells = [...body.querySelectorAll('.pm-cb[data-role="' + g.dataset.role + '"]')].filter(c => c.checked !== on && (!on || c.dataset.grant));
+  const cells = [...body.querySelectorAll('.pm-cb[data-role="' + g.dataset.role + '"]')].filter(c => !c.dataset.derived && c.checked !== on && (!on || c.dataset.grant));
   g.disabled = true;
   for(const c of cells){
     c.checked = on;

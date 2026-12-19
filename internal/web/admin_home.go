@@ -56,7 +56,16 @@ func (h *Handler) adminHomeMode(ctx context.Context) string {
 	if adminHomeModeCache.val != "" && time.Since(adminHomeModeCache.at) < 10*time.Second {
 		return adminHomeModeCache.val
 	}
-	v := strings.ToLower(strings.TrimSpace(h.appSetting(ctx, adminHomeSetting, "report")))
+	v := "report"
+	if err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, adminHomeSetting).Scan(&v); err != nil && !isNoRows(err) {
+		// Lesefehler: den zuletzt gelesenen Wert behalten und den Fehler nicht zwischenspeichern.
+		componentLog("rechte").Error().Err(err).Msg("Schalter rights.admin_home nicht lesbar – letzter Wert bleibt")
+		if adminHomeModeCache.val != "" {
+			return adminHomeModeCache.val
+		}
+		return "report"
+	}
+	v = strings.ToLower(strings.TrimSpace(v))
 	if v != "on" && v != "off" {
 		v = "report"
 	}
