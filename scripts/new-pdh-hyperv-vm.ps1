@@ -123,18 +123,25 @@ if (-not $SwitchName) {
     Write-Host '    Netzwerk der VM:'
     $i = 1
     foreach ($s in $switches) { Write-Host ("      {0}) vorhandener Switch: {1} ({2})" -f $i, $s.Name, $s.SwitchType); $i++ }
-    $optPriv = $i
-    Write-Host ("      {0}) NEU: privater Switch 'PDH-Probe-isoliert' (kein Netz nach aussen - Daten bleiben in der VM)" -f $optPriv)
+    $optInt = $i
+    $optPriv = $i + 1
+    Write-Host ("      {0}) NEU: interner Switch 'PDH-Probe-intern' (die VM erreicht nur diesen Rechner, z. B. die Freigabe mit den Daten; sonst kein Netz)" -f $optInt)
+    Write-Host ("      {0}) NEU: privater Switch 'PDH-Probe-isoliert' (die VM erreicht gar nichts, auch diesen Rechner nicht)" -f $optPriv)
     Write-Host '    Hinweis: Ein Switch mit Verbindung zum Firmennetz erlaubt der VM, echte Mails zu senden und echte Systeme'
     Write-Host '    (UniFi, SSO, Nextcloud, Cloudflare) anzusprechen, sobald eine Kopie von 202 darin laeuft.'
-    $wahl = AskInt 'Auswahl' $optPriv 1 $optPriv
-    if ($wahl -eq $optPriv) { $SwitchName = 'PDH-Probe-isoliert' } else { $SwitchName = $switches[$wahl - 1].Name }
+    $wahl = AskInt 'Auswahl' $optInt 1 $optPriv
+    if ($wahl -eq $optInt) { $SwitchName = 'PDH-Probe-intern' }
+    elseif ($wahl -eq $optPriv) { $SwitchName = 'PDH-Probe-isoliert' }
+    else { $SwitchName = $switches[$wahl - 1].Name }
 }
+$HostIp = '192.168.77.1'
+$VmIp = '192.168.77.2'
 $existing = @($switches | Where-Object { $_.Name -eq $SwitchName }) | Select-Object -First 1
 $createSwitch = ($null -eq $existing)
 $netType = 'Private'
+if ($createSwitch -and $SwitchName -match 'intern$') { $netType = 'Internal' }
 if ($existing) { $netType = [string]$existing.SwitchType }
-if ($existing -and $netType -ne 'Private') {
+if ($existing -and $netType -eq 'External') {
     Write-Warn "Der Switch '$SwitchName' ist nicht isoliert ($netType). Vor dem ersten Start einer Kopie von 202 die Anbindungen (Mail, UniFi, SSO, Nextcloud-Abgleich, Tunnel) ausschalten."
 }
 if ($VlanId -lt 0) {
@@ -153,7 +160,8 @@ Write-Host "  Generation          : 2 (UEFI), Secure Boot mit Vorlage 'Microsoft
 Write-Host "  Arbeitsspeicher     : $MemoryGB GB fest (kein dynamischer Speicher)"
 Write-Host "  Prozessoren         : $CpuCount"
 Write-Host "  Virtuelle Platte    : $DiskGB GB dynamisch, $vhdx"
-if ($createSwitch) { $swText = "$SwitchName (wird neu angelegt, privat)" } else { $swText = "$SwitchName ($netType)" }
+if ($createSwitch -and $netType -eq 'Internal') { $swText = "$SwitchName (wird neu angelegt, intern: dieser Rechner $HostIp, VM $VmIp)" }
+elseif ($createSwitch) { $swText = "$SwitchName (wird neu angelegt, privat)" } else { $swText = "$SwitchName ($netType)" }
 Write-Host "  Netzwerk            : $swText"
 if ($VlanId -gt 0) { Write-Host "  VLAN                : $VlanId" }
 Write-Host "  Installationsmedium : $IsoPath"
@@ -167,8 +175,17 @@ if (-not $Yes -and -not (AskYesNo 'So anlegen' $false)) { Write-Host 'Abgebroche
 # ---- 8. Anlegen ----------------------------------------------------------------------
 try {
     if ($createSwitch) {
-        Write-Info "Privaten Switch '$SwitchName' anlegen"
-        New-VMSwitch -Name $SwitchName -SwitchType Private | Out-Null
+        if ($netType -eq 'Internal') {
+            Write-Info "Internen Switch '$SwitchName' anlegen (dieser Rechner: $HostIp)"
+            New-VMSwitch -Name $SwitchName -SwitchType Internal | Out-Null
+            $nic = "vEthernet ($SwitchName)"
+            Start-Sleep -Seconds 3
+            New-NetIPAddress -InterfaceAlias $nic -IPAddress $HostIp -PrefixLength 24 | Out-Null
+            try { Set-NetConnectionProfile -InterfaceAlias $nic -NetworkCategory Private -ErrorAction Stop } catch { Write-Warn "Netzwerkprofil von '$nic' bitte auf 'Privat' stellen, sonst blockt die Windows-Firewall die Freigabe." }
+        } else {
+            Write-Info "Privaten Switch '$SwitchName' anlegen"
+            New-VMSwitch -Name $SwitchName -SwitchType Private | Out-Null
+        }
     }
     Write-Info 'VM anlegen'
     New-VM -Name $Name -Generation 2 -MemoryStartupBytes ($MemoryGB * 1GB) -NewVHDPath $vhdx -NewVHDSizeBytes ($DiskGB * 1GB) -Path $VmPath -SwitchName $SwitchName | Out-Null
@@ -182,6 +199,13 @@ try {
     $dvd = Get-VMDvdDrive -VMName $Name | Select-Object -First 1
     Set-VMFirmware -VMName $Name -FirstBootDevice $dvd
     Write-Ok "VM '$Name' ist angelegt, aber noch nicht gestartet."
+    if ($netType -eq 'Internal') {
+        Write-Host ''
+        Write-Info 'In der VM nach der Installation (Netzwerk und Freigabe):'
+        Write-Host "  Adresse der VM : $VmIp/24, kein Gateway, kein DNS (Netplan mit match: macaddress)"
+        Write-Host "  Dieser Rechner : $HostIp, Freigabe z. B. //$HostIp/pdh-nas-sync"
+        Write-Host "  Einhaengen     : sudo mount -t cifs //$HostIp/pdh-nas-sync /mnt/sicherung -o credentials=/root/.pdhsync/cred,vers=3.0,ro"
+    }
 } catch {
     Write-Host "FEHLER beim Anlegen: $($_.Exception.Message)" -ForegroundColor Red
     Write-Host "Die VM '$Name' ist moeglicherweise halb angelegt. Pruefen mit Get-VM; mit Remove-VM '$Name' entfernen (die Platte danach von Hand loeschen)." -ForegroundColor Yellow
