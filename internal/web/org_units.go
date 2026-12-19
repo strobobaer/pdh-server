@@ -82,6 +82,7 @@ type OrgUnitsData struct {
 	Users       []UserOption
 	Message     string
 	Error       string
+	HomeReauth  bool // Modus "on": Kennwortfeld beim Umhängen/Löschen im Bereich einer Stammabteilung (admin_home_gate.go)
 }
 
 func (h *Handler) loadDepartments(ctx context.Context) []deptView {
@@ -224,6 +225,7 @@ func (h *Handler) OrgUnitsPage(w http.ResponseWriter, r *http.Request) {
 		Users:       h.userOptions(ctx),
 		Message:     r.URL.Query().Get("msg"),
 		Error:       r.URL.Query().Get("err"),
+		HomeReauth:  h.adminHomeMode(ctx) == "on",
 	})
 }
 
@@ -259,19 +261,6 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 	global := r.FormValue("is_global") != ""
 	lab := r.FormValue("is_test_lab") != ""
 	id := strings.TrimSpace(r.FormValue("id"))
-	// keine Zyklen: die uebergeordnete Abteilung darf nicht darunter liegen
-	if id != "" && parent != "" {
-		var cycle bool
-		_ = h.db.QueryRow(r.Context(), `
-			WITH RECURSIVE up AS (
-				SELECT id, parent_id, 0 AS depth FROM departments WHERE id = $1::uuid
-				UNION ALL SELECT d.id, d.parent_id, up.depth + 1 FROM up JOIN departments d ON d.id = up.parent_id WHERE up.depth < 50)
-			SELECT EXISTS (SELECT 1 FROM up WHERE id = $2::uuid)`, parent, id).Scan(&cycle)
-		if cycle {
-			orgRedirect(w, r, "departments", "", errors.New("Eine Abteilung kann nicht unter sich selbst oder einer ihrer Unterabteilungen liegen"))
-			return
-		}
-	}
 	ctx := r.Context()
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -279,6 +268,55 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// Alle Änderungen am Abteilungsbaum und an Stammabteilungen laufen unter einer Sperre: Prüfung und Schreiben sehen
+	// denselben Stand (admin_home_gate.go).
+	if err := adminHomeLockTx(ctx, tx); err != nil {
+		orgRedirect(w, r, "departments", "", err)
+		return
+	}
+	// keine Zyklen: die uebergeordnete Abteilung darf nicht darunter liegen (unter der Sperre, im selben Stand wie das Schreiben)
+	if id != "" && parent != "" {
+		var cycle bool
+		if err := tx.QueryRow(ctx, `
+			WITH RECURSIVE up AS (
+				SELECT id, parent_id, 0 AS depth FROM departments WHERE id = $1::uuid
+				UNION ALL SELECT d.id, d.parent_id, up.depth + 1 FROM up JOIN departments d ON d.id = up.parent_id WHERE up.depth < 50)
+			SELECT EXISTS (SELECT 1 FROM up WHERE id = $2::uuid)`, parent, id).Scan(&cycle); err != nil {
+			orgRedirect(w, r, "departments", "", err)
+			return
+		}
+		if cycle {
+			orgRedirect(w, r, "departments", "", errors.New("Eine Abteilung kann nicht unter sich selbst oder einer ihrer Unterabteilungen liegen"))
+			return
+		}
+	}
+	// Abteilungsbaum im Bereich der Stammabteilung eines Administrators: Umhängen und Wiederbeleben nur mit frischer
+	// Kennwort-Bestätigung (sonst ließe sich die Abteilungsgrenze ohne Kennwort verschieben). Lesefehler lehnen ab.
+	if h.adminHomeMode(ctx) != "off" {
+		target, kind := id, "move"
+		if target == "" { // „anlegen“ mit vorhandenem Namen belebt eine frühere Abteilung wieder
+			if err := tx.QueryRow(ctx, `SELECT id::text FROM departments WHERE lower(name) = lower($1)`, name).Scan(&target); err != nil && !isNoRows(err) {
+				orgRedirect(w, r, "departments", "", err)
+				return
+			}
+			if target != "" {
+				kind = "revive"
+			}
+		}
+		if target != "" {
+			var oldParent *string
+			if err := tx.QueryRow(ctx, `SELECT parent_id::text FROM departments WHERE id = $1::uuid`, target).Scan(&oldParent); err != nil && !isNoRows(err) {
+				orgRedirect(w, r, "departments", "", err)
+				return
+			}
+			if kind == "revive" || (oldParent == nil && parent != "") || (oldParent != nil && !strings.EqualFold(*oldParent, parent)) {
+				if ok, msg := h.adminHomeDeptTreeGuard(r, tx, adminHomeTreeOp{kind: kind, target: target, newParent: parent}); !ok {
+					orgRedirect(w, r, "departments", "", errors.New(msg))
+					return
+				}
+			}
+		}
+	}
 	if id != "" {
 		_, err = tx.Exec(ctx, `UPDATE departments SET name=$1, description=$2, manager_id=$3, parent_id=$4, is_global=$5, is_test_lab=$6 WHERE id=$7::uuid`,
 			name, desc, manager, nullID(parent), global, lab, id)
@@ -306,6 +344,9 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
+	if err == nil {
+		adminHomeCacheClear() // erst nach dem Commit: der Zwischenspeicher der Grenze liest den neuen Stand
+	}
 	orgRedirect(w, r, "departments", "Abteilung gespeichert", err)
 }
 
@@ -319,8 +360,29 @@ func (h *Handler) DepartmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	// Eine Prüfstelle, bei der gerade Messmittel liegen, bleibt: sonst stünden sie als „extern“ ohne
 	// Kalibrierstelle da.
 	id := chi.URLParam(r, "id")
-	tag, err := h.db.Exec(r.Context(), `DELETE FROM departments WHERE id = $1::uuid
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		orgRedirect(w, r, "departments", "", err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if err := adminHomeLockTx(ctx, tx); err != nil {
+		orgRedirect(w, r, "departments", "", err)
+		return
+	}
+	if ok, msg := h.adminHomeDeptTreeGuard(r, tx, adminHomeTreeOp{kind: "delete", target: id}); !ok {
+		orgRedirect(w, r, "departments", "", errors.New(msg))
+		return
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM departments WHERE id = $1::uuid
 		AND NOT EXISTS (SELECT 1 FROM gauges WHERE calib_department_id = $1::uuid AND status = 'external' AND hidden_at IS NULL)`, id)
+	if err == nil {
+		err = tx.Commit(ctx)
+		if err == nil {
+			adminHomeCacheClear()
+		}
+	}
 	if err == nil && tag.RowsAffected() == 0 {
 		var busy bool
 		err = h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM departments WHERE id = $1::uuid)`, id).Scan(&busy)

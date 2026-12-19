@@ -349,8 +349,7 @@ func (h *Handler) infraParentAllowed(r *http.Request, parentID string) error {
 		return errors.New("Keine Berechtigung für das übergeordnete Element")
 	}
 	if parentID == "" {
-		u := getUser(r)
-		if all, _ := h.rbac.Scope(u.ID, string(u.Role), perm); !all {
+		if all, _ := h.scopeHome(r, perm); !all {
 			return errors.New("Auf die oberste Ebene darf nur, wer die Infrastruktur überall bearbeiten darf")
 		}
 		return nil

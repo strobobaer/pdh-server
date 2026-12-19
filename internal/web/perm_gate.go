@@ -316,14 +316,17 @@ func (h *Handler) recordPermCheck(ctx context.Context, uid, role, refType, id st
 	if !cs.Active() && len(cs.Open) == 0 {
 		// bisheriger Weg: recordDepartments (ein Lesefehler heißt „ohne Abteilung“)
 		d, err := h.recordDepartmentsErr(ctx, refType, id)
+		// Abteilungsgrenze des Administrators (admin_home_gate.go): ein Lesefehler ist nie „abteilungslos“ (Fail-closed)
+		home := h.adminHomeBlocksResolved(ctx, uid, role, d, err)
 		if err != nil {
 			d = nil
 		}
-		return func(perm string) bool { return has(perm, d) }, d, err
+		return func(perm string) bool { return !home && has(perm, d) }, d, err
 	}
 	d, infraID, err := h.recordScopeErr(ctx, refType, id)
+	home := h.adminHomeBlocksResolved(ctx, uid, role, d, err)
 	return func(perm string) bool {
-		return recordPermDecideFor(cs, infraID, refType, perm, d, err, func(x []string) bool { return has(perm, x) })
+		return !home && recordPermDecideFor(cs, infraID, refType, perm, d, err, func(x []string) bool { return has(perm, x) })
 	}, d, err
 }
 
@@ -344,15 +347,17 @@ func (h *Handler) recordPermBatch(ctx context.Context, uid, role, refType string
 	if h.db != nil {
 		cs = h.constructionSightFor(ctx, uid, role)
 	}
+	blocks := h.adminHomeBatchBlocks(ctx, uid, role) // Abteilungsgrenze des Administrators, einmal für alle Datensätze
+	home := func(id string) bool { d, found := depts[id]; return blocks(d, found) }
 	if !cs.Active() && len(cs.Open) == 0 { // bisheriger Weg (wie recordPermCheck)
-		return func(id, perm string) bool { return has(perm, depts[id]) }, true
+		return func(id, perm string) bool { return !home(id) && has(perm, depts[id]) }, true
 	}
 	infra, ok := h.recordInfraBatch(ctx, refType, ids)
 	if !ok {
 		return nil, false
 	}
 	return func(id, perm string) bool {
-		return recordPermDecideFor(cs, infra[id], refType, perm, depts[id], nil, func(x []string) bool { return has(perm, x) })
+		return !home(id) && recordPermDecideFor(cs, infra[id], refType, perm, depts[id], nil, func(x []string) bool { return has(perm, x) })
 	}, true
 }
 
@@ -554,7 +559,7 @@ var gateRules = []gateRule{
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/admin/sso(?:/.*)?$`),
 	gr(wPost, permSecurity, gateEverywhere, false, `^/admin/security(/smtp-tls)?$`),
-	gr(wPost, permSSO, gateEverywhere, false, `^/users/[^/]+/sso/expected$`),                         // Kennung vormerken (sso_account.go)
+	gr(wPost, permSSO, gateEverywhere, false, `^/users/[^/]+/sso/expected$`),                                                       // Kennung vormerken (sso_account.go)
 	gr(wPost, permSSH, gateEverywhere, false, `^/admin/server-config/ssh/(?:check|enable|disable|key/(?:generate|adopt|remove))$`), // zusätzlich verlangt der Handler system.cloudflare (ssh_cloudflare_web.go)
 	gr(wPost, permMaintAbort, gateEverywhere, false, `^/admin/server-config/cloudflared/abort$`),
 	// Terminal zum Linux-Host (host_terminal.go): Bestätigung nur mit dem Recht überall. GET-Wege prüft das Gate
@@ -901,11 +906,16 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 				func(p string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), p) },
 				func(p string) bool { all, _ := h.rbac.Scope(u.ID, string(u.Role), p); return all })
 		}
+		actx := adminActorCtx(r, u) // handelnde Person: die Stammabteilung eines Administrators gilt schon hier
 		if ok && id != "" {
-			ok = h.recordPermFor(r.Context(), u.ID, string(u.Role), perm, refType, id)
+			ok = h.recordPermFor(actx, u.ID, string(u.Role), perm, refType, id)
 		}
 		if !ok && g.involved && id != "" {
 			ok = h.recordInvolved(r.Context(), u.ID, refType, id) // an einer Anlage im Bau nur Mitglieder
+			// Beteiligt-Sein gilt erst innerhalb der Abteilungsgrenze eines Administrators mit Stammabteilung
+			if ok && u.Role == users.RoleAdmin && h.adminHomeRecordBlocked(actx, u.ID, string(u.Role), refType, id) {
+				ok = false
+			}
 		}
 		if !ok && id != "" && h.recordLocked(r.Context(), u.ID, string(u.Role), refType, id) {
 			componentLog("rechte").Info().Str("user", u.ID).Str("typ", refType).Str("pfad", r.URL.Path).Msg("schreibzugriff an anlage im bau abgelehnt")
@@ -915,9 +925,19 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		// Bearbeiten wirkt nur an Vorgängen, die man sehen darf (Projekt, KVP: Ansichtsrecht
 		// oder beteiligt, view_rights.go) – „bearbeiten“ schließt „ansehen“ nicht ein.
 		if ok && id != "" {
-			if _, viewed := viewRights[refType]; viewed && !h.canViewRec(r.WithContext(context.WithValue(r.Context(), "user", u)), refType, id) {
+			if _, viewed := viewRights[refType]; viewed && !h.canViewRec(r.WithContext(context.WithValue(actx, "user", u)), refType, id) {
 				componentLog("rechte").Info().Str("user", u.ID).Str("typ", refType).Str("pfad", r.URL.Path).Msg("schreibzugriff ohne ansichtsrecht abgelehnt")
 				const msg = "Keine Berechtigung: Diesen Vorgang darfst du nicht ansehen."
+				gateDeny(w, r, msg, msg)
+				return
+			}
+		}
+		if !ok && id != "" && u.Role == users.RoleAdmin && len(h.adminHomeDepts(actx, u.ID, string(u.Role))) > 0 {
+			if missing, err := h.adminHomeRecordCheck(actx, u.ID, adminFPOf(r), refType, id); err == nil && missing != "" {
+				msg := msgAdminHomeNeed
+				if adminFPOf(r) == "" {
+					msg = msgAdminHomeBearer
+				}
 				gateDeny(w, r, msg, msg)
 				return
 			}

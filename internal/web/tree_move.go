@@ -89,8 +89,7 @@ func (h *Handler) infraMove(r *http.Request, id, parent, from string) (string, e
 		return "", treeMoveFail(http.StatusForbidden, "Keine Berechtigung, diese Anlage zu verschieben")
 	}
 	if parent == "" {
-		u := getUser(r)
-		if all, _ := h.rbac.Scope(u.ID, string(u.Role), perm); !all {
+		if all, _ := h.scopeHome(r, perm); !all {
 			return "", treeMoveFail(http.StatusForbidden, "Auf die oberste Ebene darf nur, wer die Infrastruktur überall bearbeiten darf")
 		}
 	} else if !h.hasPermRec(r, perm, "infrastructure", parent) {

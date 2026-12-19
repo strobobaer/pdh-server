@@ -8,6 +8,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
@@ -48,6 +50,12 @@ func (h *Handler) uploadRowSight(r *http.Request, rel string, f uploadFile) (upl
 		group = "pub"
 	}
 	key := u.ID + "|" + f.RefType + "|" + f.RefID + "|" + group
+	// Administrator mit Stammabteilung: der Eintrag gilt nur für genau diese erlaubten Abteilungen (Freigabe der Sitzung,
+	// Bearer-Token ohne Freigabe, zweite Sitzung) – nie für eine andere Sitzung derselben Person (0.82.284).
+	if lim := h.adminHomeLimit(r); len(lim) > 0 {
+		sum := sha256.Sum256([]byte(strings.Join(lim, ",")))
+		key += "|h:" + hex.EncodeToString(sum[:8])
+	}
 	if res, ok := h.uploadSightCached(key); ok {
 		return res, nil
 	}

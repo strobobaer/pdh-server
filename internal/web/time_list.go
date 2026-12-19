@@ -214,7 +214,9 @@ func (h *Handler) timeScope(r *http.Request, f *timeFilter) error {
 		}
 	}
 	if h.hasPerm(r, "timetracking.view_all") {
-		if h.actorIsAdmin(r) {
+		if lim := h.adminHomeLimit(r); h.actorIsAdmin(r) && len(lim) > 0 { // Stammabteilung des Administrators
+			f.deps = lim
+		} else if h.actorIsAdmin(r) {
 			f.viewAll = true
 		} else if h.rbac == nil { // ohne Rechtedienst keine fremden Abteilungen (fail-closed)
 		} else if all, roots := h.rbac.Scope(u.ID, string(u.Role), "timetracking.view_all"); all {

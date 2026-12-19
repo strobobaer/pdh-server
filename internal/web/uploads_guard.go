@@ -235,7 +235,7 @@ func (h *Handler) uploadJudge(r *http.Request, user *users.User, rel string) upl
 		return v
 	}
 	admin := user.Role == users.RoleAdmin
-	req := r.WithContext(context.WithValue(r.Context(), "user", user))
+	req := r.WithContext(withAdminActor(context.WithValue(r.Context(), "user", user), user.ID, adminFPOf(r))) // Stammabteilung gilt auch für Dateien
 	gone, failed := true, false
 	for _, f := range rows {
 		res, err := h.uploadRowSight(req, rel, f)

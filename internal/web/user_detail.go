@@ -108,6 +108,7 @@ type UserDetailData struct {
 	QualWarn                                                int
 	QualKinds                                               interface{}
 	CanMakeAdmin                                            bool
+	HomeDeptReauth                                          bool // Stammabteilung eines Administrators: Kennwort-Bestätigung nötig (admin_home_gate.go)
 	CanDeactivate                                           bool
 	CanNextcloud                                            bool           // Knopf „Nextcloud-Konto anlegen“ (nextcloud_account.go)
 	NextcloudAdmin                                          bool           // Kennzeichen „Administrator in Nextcloud“ (nextcloud_sync.go)
@@ -179,6 +180,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 		CanPrivate:     h.canPrivateData(r, id) && !u.IsExternal, // Zeitarbeitskräfte haben keine Privatdaten
 		CanPermissions: !self && h.canEditUserPermissions(r, u),
 		CanMakeAdmin:   !self && h.actorIsAdmin(r) && u.Role != users.RoleAdmin && u.Active,
+		HomeDeptReauth: manage && u.Role == users.RoleAdmin && strings.TrimSpace(u.Department) != "" && h.adminHomeMode(ctx) == "on",
 		CanDeactivate:  !self && u.Active && h.canManageUsers(r) && h.outranksRole(r, string(u.Role)) && h.mayTouchSystemUser(r, u),
 		CanNextcloud:   h.mayManageUser(r, u) && nextcloudAccountReady(u.NextcloudUserID),
 		NextcloudAdmin: h.userNextcloudAdmin(ctx, id), CanNextcloudAdmin: h.actorIsAdmin(r),

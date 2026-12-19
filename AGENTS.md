@@ -175,6 +175,24 @@ Betriebsmittel, Ressourcen und alles, was später dazukommt.
   `user_permissions.department_id`, `internal/core/rbac/scope.go`). Bei
   Aktionen an einem Datensatz immer `h.hasPermRec(r, recht, typ, id)`
   statt `h.hasPerm` verwenden, damit die Abteilung zählt.
+- **Alle neuen Datensatzwege laufen über die zentrale Abteilungsregel**
+  (`hasPermRec` → `recordPermFor`, Sicht über `sightCond`/`deptScopeForErr`).
+  Die Stammabteilung eines Administrators (`rights.admin_home`, Modus „on“)
+  ist eine echte Grenze: Neue Datensatzpfade tragen sich in
+  `adminHomeRecordRe`/`adminHomeRefType` (`admin_home_gate.go`) ein, neue
+  Lager-/Messmittel-Abkürzungen für „admin“ gibt es nicht
+  (`permScopeOf`, `stockPermAll`). Hintergrundläufe und Benachrichtigungen
+  haben keinen Anfrage-Akteur (`withAdminActor`) und bleiben frei. Jeder neue
+  Weg, auf dem eine Person handelt (neue Anmeldeart, Middleware vor der
+  Anmeldung der Route), setzt den Akteur (`adminActorCtx`, Cookie: Sitzung,
+  Bearer/App/Karte: ohne Freigabe). Kurzschlüsse „Administrator = überall“
+  bei Datensätzen nutzen `adminHomeLimit`/`scopeHome` (schneiden mit der
+  Stammabteilung, `adminHomeCut`); Rechte an Abteilungen immer über `hasPermIn`,
+  nie `rbac.HasPermissionInDepartment` direkt. Ausnahmen wie „beteiligt“
+  gelten erst innerhalb der Grenze (`adminHomeRecordBlocked`); eine nicht
+  aufgelöste Abteilung ist nie „abteilungslos“ (`adminHomeBlocksResolved`);
+  Änderungen am Abteilungsbaum und an Stammabteilungen unter
+  `adminHomeLockTx`/`adminHomeLockConn`, `adminHomeCacheClear` erst nach dem Commit.
 - **Jeder Bereich hat einen Bereichsadministrator** (`<bereich>.admin`). Er
   hat alle Rechte des Bereichs und darf als Einziger endgültig löschen
   (`h.isAreaAdmin`, Löschrouten in `gateRules`, `perm_gate.go`). Neue

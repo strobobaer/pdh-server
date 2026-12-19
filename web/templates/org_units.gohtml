@@ -22,16 +22,16 @@
         <div class="rec-sub">{{.MemberCount}} Mitarbeitende{{if .RoleCount}} · {{.RoleCount}} Rolle(n){{end}}{{if .ManagerName}} · Leitung: {{.ManagerName}}{{end}}</div>
         {{if .Description}}<div class="rec-sub">{{.Description}}</div>{{end}}
         <details style="margin-top:6px"><summary class="rec-sub" style="cursor:pointer">Bearbeiten</summary>
-          {{template "org-dept-form" (dict "D" . "Users" $d.Users "All" $d.Departments)}}
+          {{template "org-dept-form" (dict "D" . "Users" $d.Users "All" $d.Departments "Reauth" $d.HomeReauth)}}
         </details>
       </div>
-      <form method="post" action="/admin/departments/{{.ID}}/delete" onsubmit="return confirm('Abteilung {{.Name}} entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.')">
+      <form method="post" action="/admin/departments/{{.ID}}/delete" onsubmit="return confirm('Abteilung {{.Name}} entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.')">{{if $d.HomeReauth}}<input type="password" name="reauth_password" class="form-input" style="width:120px" placeholder="{{t "Kennwort zur Bestätigung"}}" aria-label="{{t "Kennwort zur Bestätigung"}}" autocomplete="current-password">{{end}}
         <button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen" aria-label="Abteilung entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button>
       </form>
     </div>
     {{else}}<div class="rec-sub">Noch keine Abteilungen</div>{{end}}
     <details style="margin-top:10px"{{if not .Departments}} open{{end}}><summary style="cursor:pointer;font-size:12px;color:var(--accent)"><i class="ti ti-plus"></i> Abteilung anlegen</summary>
-      {{template "org-dept-form" (dict "D" nil "Users" .Users "All" .Departments)}}
+      {{template "org-dept-form" (dict "D" nil "Users" .Users "All" .Departments "Reauth" .HomeReauth)}}
     </details>
   </div>
 
@@ -78,7 +78,7 @@
     <input type="search" class="form-input" placeholder="Filtern…" aria-label="Prüfverantwortliche filtern" oninput="orgFilterMembers(this)" style="margin-bottom:6px">
     <div class="org-members">{{range .Users}}<label><input type="checkbox" name="officer_ids" value="{{.ID}}" {{if index $officers .ID}}checked{{end}}> {{.Name}}</label>{{end}}</div>
   </div>
-  <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="{{with .D}}{{.Description}}{{end}}"></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="{{with .D}}{{.Description}}{{end}}"></div>{{if .Reauth}}<div class="form-group" style="margin:0"><label class="form-label">{{t "Kennwort zur Bestätigung"}}</label><input type="password" name="reauth_password" class="form-input" autocomplete="current-password" aria-label="{{t "Kennwort zur Bestätigung"}}"><div class="rec-sub">{{t "Nur nötig beim Umhängen oder Löschen im Bereich eines Administrators mit Stammabteilung."}}</div></div>{{end}}
   <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button></div>
 </form>
 {{end}}

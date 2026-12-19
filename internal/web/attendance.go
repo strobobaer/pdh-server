@@ -143,7 +143,7 @@ func (h *Handler) attCan(r *http.Request, perm, dept string) bool {
 	if dept != "" {
 		depts = []string{dept}
 	}
-	return h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, depts)
+	return h.hasPermIn(r, perm, depts)
 }
 
 // attFixFrom: darf die Anfrage die Zeiten der Person korrigieren, und ab wann?

@@ -239,6 +239,10 @@ func (h *Handler) movesScope(r *http.Request, f *movesFilter) error {
 	}
 	f.movesRefSight = sight
 	if h.actorIsAdmin(r) {
+		if lim := h.adminHomeLimit(r); len(lim) > 0 { // Stammabteilung des Administrators (Modus „on“)
+			f.deps = lim
+			return nil
+		}
 		f.scopeAll = true
 		return nil
 	}
@@ -500,7 +504,14 @@ func (h *Handler) refPermScope(r *http.Request, perms ...string) (all bool, deps
 
 // permScopeOf ist refPermScope für eine bekannte Person (ohne Anfrage, z. B. in Startseiten-Widgets).
 func (h *Handler) permScopeOf(ctx context.Context, u *users.User, perms ...string) (all bool, deps []string, ok bool, err error) {
-	if perms[0] == "" || u.Role == users.RoleAdmin {
+	if perms[0] == "" {
+		return true, nil, true, nil
+	}
+	if u.Role == users.RoleAdmin {
+		// Stammabteilung als Grenze (admin_home_gate.go): im Modus „on“ nur die erlaubten Abteilungen
+		if d := h.adminHomeDepts(ctx, u.ID, string(u.Role)); len(d) > 0 {
+			return false, d, true, nil
+		}
 		return true, nil, true, nil
 	}
 	if h.rbac == nil {

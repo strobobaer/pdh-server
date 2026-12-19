@@ -460,11 +460,10 @@ func (h *Handler) SetupReportPage(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 			return
 		}
-		u := getUser(r)
 		gi.withoutBlocked(h.requestScope(r)) // Anlagen im Bau, die die Person nicht sehen darf, fehlen
 		var ids []string
 		for id := range gi.infraSet(terminalSlide{}) {
-			if h.rbac != nil && h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), permSetupView, gi.depts[id]) {
+			if h.rbac != nil && h.hasPermIn(r, permSetupView, gi.depts[id]) {
 				ids = append(ids, id)
 			}
 		}

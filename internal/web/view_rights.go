@@ -231,6 +231,7 @@ func (h *Handler) viewMode(r *http.Request, perm string) (all bool, depts []stri
 		return false, nil, true
 	}
 	all, depts = h.rbac.Scope(u.ID, string(u.Role), perm)
+	all, depts = h.adminHomeCut(r, perm, all, depts) // Stammabteilung des Administrators (Modus „on“): schneiden, nicht nur ersetzen
 	return all, depts, true
 }
 
@@ -268,6 +269,9 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 		} else if h.hasPermIn(r, perm, rd) {
 			return true
 		}
+	}
+	if string(u.Role) == "admin" && h.adminHomeRecordBlocked(r.Context(), u.ID, string(u.Role), refType, id) {
+		return false // Beteiligt-Sein gilt erst innerhalb der Abteilungsgrenze (0.82.284)
 	}
 	return h.involvedIn(r.Context(), u.ID, refType, id)
 }

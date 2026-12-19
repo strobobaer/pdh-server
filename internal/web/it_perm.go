@@ -98,8 +98,8 @@ func (h *Handler) itPermVisibleIDs(r *http.Request) map[string]bool {
 	if h.hasPermHook != nil && !h.itViewAnyFor(r, u.ID, string(u.Role)) {
 		return map[string]bool{}
 	}
-	allV, depV := h.rbac.Scope(u.ID, string(u.Role), "it.view")
-	allE, depE := h.rbac.Scope(u.ID, string(u.Role), "it.edit")
+	allV, depV := h.scopeHome(r, "it.view")
+	allE, depE := h.scopeHome(r, "it.edit")
 	if allV || allE {
 		return nil
 	}
@@ -212,8 +212,7 @@ func (h *Handler) mayEditITIn(r *http.Request, infraID string) bool {
 		if h.hasPermHook != nil {
 			return true
 		}
-		u := getUser(r)
-		all, _ := h.rbac.Scope(u.ID, string(u.Role), "it.edit")
+		all, _ := h.scopeHome(r, "it.edit")
 		return all
 	}
 	depts, err := h.infraDepartments(r.Context(), infraID)

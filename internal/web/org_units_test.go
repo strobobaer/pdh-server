@@ -119,3 +119,16 @@ func TestCreateWizardInBase(t *testing.T) {
 		}
 	}
 }
+
+// Kennwortfeld beim Umhängen/Löschen von Abteilungen nur im Modus „on“ (Abteilungsgrenze, 0.82.284).
+func TestOrgUnitsHomeReauthField(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	d := OrgUnitsData{Departments: []deptView{{ID: "d1", Name: "Elektro"}}}
+	if out := renderPage(t, tmpl, "org_units", d); strings.Contains(out, "reauth_password") {
+		t.Error("ohne Modus on kein Kennwortfeld")
+	}
+	d.HomeReauth = true
+	if out := renderPage(t, tmpl, "org_units", d); strings.Count(out, `name="reauth_password"`) < 3 {
+		t.Error("Modus on: Kennwortfeld im Formular (Bearbeiten, Anlegen) und beim Löschen erwartet")
+	}
+}

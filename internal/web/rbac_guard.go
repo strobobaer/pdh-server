@@ -58,7 +58,39 @@ func (h *Handler) hasPermIn(r *http.Request, perm string, depts []string) bool {
 		return true
 	}
 	u := getUser(r)
+	// Abteilungsgrenze eines Administrators mit Stammabteilung (Modus „on“): ein Recht an Datensätzen fremder Abteilungen
+	// gilt nicht, auch wenn die Rolle es überall hat (Abteilungsdokumente, Formulare u. a.; 0.82.284).
+	if len(depts) > 0 {
+		if lim := h.adminHomeLimit(r); len(lim) > 0 && adminHomeMissing(lim, depts) != "" {
+			return false
+		}
+	}
 	return h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, depts)
+}
+
+// adminHomeCut: schneidet die Abteilungen eines Rechts (rbac.Scope: überall oder Wurzeln samt Unterabteilungen) mit der
+// Stammabteilung samt Freigaben der handelnden Person. Ohne Grenze unverändert. „Überall“ wird zur Stammabteilung;
+// Wurzeln bleiben nur, soweit sie innerhalb der Grenze liegen (Abteilung für Abteilung gegen das Recht geprüft, damit
+// Unterabteilungen der Wurzeln mitzählen). Leere Menge ohne Überall = kein Recht in der Grenze.
+func (h *Handler) adminHomeCut(r *http.Request, perm string, all bool, roots []string) (bool, []string) {
+	lim := h.adminHomeLimit(r)
+	if len(lim) == 0 {
+		return all, roots
+	}
+	if all {
+		return false, lim
+	}
+	if len(roots) == 0 {
+		return false, roots
+	}
+	u := getUser(r)
+	var out []string
+	for _, d := range lim {
+		if h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, []string{d}) {
+			out = append(out, d)
+		}
+	}
+	return false, out
 }
 
 // departmentExists: gibt es die (aktive) Abteilung?

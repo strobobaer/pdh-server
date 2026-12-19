@@ -61,7 +61,7 @@ func (h *Handler) infraStdInto(r *http.Request) string {
 	if u == nil || h.rbac == nil {
 		return "-"
 	}
-	if all, _ := h.rbac.Scope(u.ID, string(u.Role), "infrastructure.edit"); all {
+	if all, _ := h.scopeHome(r, "infrastructure.edit"); all {
 		return "cut copy"
 	}
 	return "-"

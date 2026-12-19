@@ -288,7 +288,7 @@ func (h *Handler) hasPermDept(r *http.Request, perm, dept string) bool {
 	if dept == "" {
 		dept = docNoDept
 	}
-	return h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, []string{dept})
+	return h.hasPermIn(r, perm, []string{dept})
 }
 
 // formViewableDepts: die Abteilungen (samt „keine Abteilung“ als Platzhalter), in denen die Person das Recht

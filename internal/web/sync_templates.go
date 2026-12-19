@@ -268,7 +268,7 @@ func (h *Handler) syncEditEverywhere(r *http.Request) bool {
 		return h.hasPerm(r, permSyncEdit)
 	}
 	if h.actorIsAdmin(r) {
-		return true
+		return len(h.adminHomeLimit(r)) == 0 // mit Stammabteilung nicht „in allen Abteilungen“
 	}
 	u := getUser(r)
 	all, _ := h.rbac.Scope(u.ID, string(u.Role), permSyncEdit)
