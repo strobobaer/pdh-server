@@ -355,10 +355,20 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 
 ### Stand der Umgebungen
 
-- `main` = 0.82.279. Testverbund (`pdh` 10.10.0.14, `pdh-server` 10.10.0.17, Zeuge): 0.82.279, Migrationen bis 421.
+- `main` = 0.82.282 (`e7a35b8d`). Testverbund (`pdh` 10.10.0.14, `pdh-server` 10.10.0.17, Zeuge): 0.82.282, Migrationen bis 422,
+  aktiv jetzt `pdh-server`. Im Browser abgenommen (19.12.2026, 53 Ansichten, `/forms`, Rollen, Security).
 - 10.10.0.202: 0.82.266 – Einspielen nur der Anwender, mit Sicherung.
-- Im Bau: Rechte-Hierarchie samt Abteilungssicht des Administrators (0.82.280, Branch `feature/rechte-hierarchie`,
-  Entwurf `docs/superpowers/specs/2026-12-19-rechte-hierarchie-design.md`, alle 13 Fragen und Zusatz A–D bestätigt).
+- Auf `main` seit 19.12.2026: 0.82.280 Rechte-Hierarchie (`rights.hierarchy`) und Abteilungssicht des Administrators
+  (`rights.admin_home`) – **beide Schalter stehen auf „nur melden“**, wirken also noch nicht; Umschalten nur in der
+  Datenbank nach Auswertung des Server-Protokolls („Rechte-Hierarchie: würde neu erlauben“, „Stammabteilung: würde nach
+  dem Kennwort fragen“) und mit Freigabe des Anwenders; 0.82.281 Sicherheitspaket 8 (Skript-Regel mit Nonce nur melden,
+  `security.csp_script_mode`); 0.82.282 D9a Ausfüllformulare (Modell und Editor, Art `form.fill`, Seite `/forms`).
+- Im Bau: D9b Ausfüllseite, Instanzen, Abgabe (0.82.283, Branch `feature/d9b-ausfuellen`, D:\pdh-d9b). Danach D9c
+  (Foto, Unterschrift frisch, PDF, Ablage), D9d (Terminal, Offline).
+- Entschieden 19.12.2026: Die Abteilungssicht des Administrators wird eine **echte Sicherheitsgrenze** (Folgepaket:
+  Schnittstelle `/api/v1`, KI-Zugang, Schreibwege, Lager/Messmittel, Schutz der eigenen Stammabteilung); offene Punkte der
+  Rechte-Hierarchie: Investitionen (K5), `printers.manage ⇒ printers.use` bestätigen (K7), Terminal-Rolle und
+  `inventory.book ⇒ inventory.view` vor „an“ ansehen (K8), Last des Gates (K10), Teilpaket „Aufräumen“.
 
 ### Wartet auf den Anwender
 
