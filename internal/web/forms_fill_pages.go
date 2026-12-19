@@ -545,45 +545,13 @@ func (h *Handler) FormInstList(w http.ResponseWriter, r *http.Request) {
 	if !h.formsGuard(w, r) {
 		return
 	}
-	u := getUser(r)
 	d := fillInstList{BaseData: h.baseData(r, "formfill", "Ausgefüllte Formulare", "Ausgefüllte Formulare"),
 		View: r.URL.Query().Get("v"), Q: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), State: r.URL.Query().Get("state")}
 	if d.View != "all" {
 		d.View = "mine"
 	}
 	d.CanAll = true
-	sql := `SELECT i.id::text, d.doc_number, d.name, i.state, i.created_name, COALESCE(dp.name, ''), i.ref_label,
-		COALESCE(i.submitted_at, i.updated_at), i.created_by::text
-		FROM form_instances i JOIN documents d ON d.id = i.document_id LEFT JOIN departments dp ON dp.id = i.department_id WHERE `
-	args := []any{}
-	// Die Abteilungssicht steht in der Abfrage (nicht erst nach dem Begrenzen), damit Fremdes die Treffer nicht verdrängt.
-	deptSight := `COALESCE(i.department_id, '` + docNoDept + `'::uuid) = ANY($2::uuid[])`
-	everywhere := h.formsAll(r, permFormsView)
-	if d.View == "mine" {
-		// eigene Formulare: abgegebene und stornierte immer, Entwürfe nur, wer an der Abteilung noch ausfüllen darf
-		args = append(args, u.ID)
-		sql += `i.created_by = $1::uuid`
-		if !everywhere {
-			args = append(args, h.formViewableDepts(r))
-			sql += ` AND (i.state <> 'draft' OR ` + deptSight + `)`
-		}
-	} else {
-		sql += `i.state <> 'draft'`
-		if !everywhere {
-			args = append(args, u.ID, h.formViewableDepts(r))
-			sql += ` AND (i.created_by = $1::uuid OR ` + deptSight + `)`
-		}
-	}
-	if d.State == fiDraft || d.State == fiSubmitted || d.State == fiVoid {
-		args = append(args, d.State)
-		sql += ` AND i.state = $` + strconv.Itoa(len(args))
-	}
-	if d.Q != "" {
-		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(d.Q)+"%")
-		sql += ` AND lower(d.doc_number || ' ' || d.name || ' ' || i.ref_label || ' ' || i.created_name) LIKE $` + strconv.Itoa(len(args))
-	}
-	args = append(args, formListLimit+1)
-	sql += ` ORDER BY COALESCE(i.submitted_at, i.updated_at) DESC LIMIT $` + strconv.Itoa(len(args))
+	sql, args := h.formInstListQuery(r, d.View, d.State, d.Q)
 	rows, err := h.db.Query(r.Context(), sql, args...)
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Msg("formularliste")
@@ -857,6 +825,9 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, p
 	return res
 }
 
+// formPhotoTotalCap: Gesamtvolumen der aufbereiteten Fotos eines Speichervorgangs (Variable nur für den Test).
+var formPhotoTotalCap = document.MaxFormPhotoSize
+
 // fillPhoto: ein vorbereitetes (geprüftes, neu kodiertes) Foto, das noch gespeichert werden muss.
 type fillPhoto struct {
 	Key, Label, Name, CT string
@@ -874,6 +845,7 @@ func (h *Handler) formPrepPhotos(ctx context.Context, r *http.Request, schema do
 		return nil, nil
 	}
 	budget := document.MaxFormPhotos
+	sum := 0
 	for _, in := range schema.Inputs {
 		if in.Type != protocol.ElInPhoto {
 			continue
@@ -919,6 +891,12 @@ func (h *Handler) formPrepPhotos(ctx context.Context, r *http.Request, schema do
 				fail("Das Foto ist beschädigt.")
 				continue
 			}
+			// Gesamtvolumen der aufbereiteten Bilder schon hier begrenzen (nicht erst beim Speichern)
+			if sum+len(clean) > formPhotoTotalCap {
+				fail("Die Fotos sind zusammen größer als 60 MB.")
+				continue
+			}
+			sum += len(clean)
 			budget--
 			out = append(out, fillPhoto{Key: in.Key, Label: in.Label, Name: photoName(fh.Filename, cct), CT: cct, Data: clean})
 		}
@@ -1199,17 +1177,6 @@ func (h *Handler) FormInstSign(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, tr(h.requestLang(r), "Die Unterschrift ist nicht lesbar."), http.StatusBadRequest)
 			return
 		}
-		// Ein schon einmal abgegebenes Bild wird nie wiederverwendet (jede Unterschrift wird frisch gezeichnet)
-		var used bool
-		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM form_signatures s JOIN form_instances i ON i.id = s.instance_id WHERE s.image_sha256 = $1 AND s.instance_id <> $2::uuid)`,
-			sha256Hex(data), fi.ID).Scan(&used); err != nil {
-			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-			return
-		}
-		if used {
-			http.Error(w, tr(h.requestLang(r), "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu."), http.StatusBadRequest)
-			return
-		}
 	}
 	ctx := r.Context()
 	tx, err := h.db.Begin(ctx)
@@ -1222,6 +1189,31 @@ func (h *Handler) FormInstSign(w http.ResponseWriter, r *http.Request) {
 	if err != nil || cur.State != fiDraft || cur.CreatedBy != getUser(r).ID {
 		http.Error(w, tr(h.requestLang(r), "Dieses Formular lässt sich nicht mehr ändern."), http.StatusConflict)
 		return
+	}
+	// Das Recht gilt auch jetzt, unter der Sperre (wie beim Speichern)
+	if !h.formInstMayFill(r, cur) {
+		http.NotFound(w, r)
+		return
+	}
+	// Ein schon einmal abgegebenes Bild wird nie wiederverwendet (jede Unterschrift wird frisch gezeichnet). Die Prüfung
+	// läuft unter einer Sperre auf dem Bild-Hash in dieser Transaktion: zwei Formulare können dasselbe Bild nicht
+	// gleichzeitig annehmen.
+	if !del {
+		sum := sha256Hex(data)
+		var used bool
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "form-sign:"+sum); err != nil {
+			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+			return
+		}
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM form_signatures s JOIN form_instances i ON i.id = s.instance_id WHERE s.image_sha256 = $1 AND s.instance_id <> $2::uuid)`,
+			sum, fi.ID).Scan(&used); err != nil {
+			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+			return
+		}
+		if used {
+			http.Error(w, tr(h.requestLang(r), "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu."), http.StatusBadRequest)
+			return
+		}
 	}
 	// Die Unterschrift ist Teil der Versionsprüfung: eine veraltete Seite überschreibt oder entfernt sie nicht
 	if v, _ := strconv.Atoi(r.PostFormValue("version")); v != cur.Version {
@@ -1393,4 +1385,43 @@ func (h *Handler) FormInstAttFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(data)
+}
+
+
+// formInstListQuery baut die Abfrage der Liste samt Abteilungssicht und Begrenzung (formListLimit+1 Zeilen).
+func (h *Handler) formInstListQuery(r *http.Request, view, state, q string) (string, []any) {
+	u := getUser(r)
+	sql := `SELECT i.id::text, d.doc_number, d.name, i.state, i.created_name, COALESCE(dp.name, ''), i.ref_label,
+		COALESCE(i.submitted_at, i.updated_at), i.created_by::text
+		FROM form_instances i JOIN documents d ON d.id = i.document_id LEFT JOIN departments dp ON dp.id = i.department_id WHERE `
+	args := []any{}
+	// Die Abteilungssicht steht in der Abfrage (nicht erst nach dem Begrenzen), damit Fremdes die Treffer nicht verdrängt.
+	deptSight := `COALESCE(i.department_id, '` + docNoDept + `'::uuid) = ANY($2::uuid[])`
+	everywhere := h.formsAll(r, permFormsView)
+	if view == "mine" {
+		// eigene Formulare: abgegebene und stornierte immer, Entwürfe nur, wer an der Abteilung noch ausfüllen darf
+		args = append(args, u.ID)
+		sql += `i.created_by = $1::uuid`
+		if !everywhere {
+			args = append(args, h.formViewableDepts(r))
+			sql += ` AND (i.state <> 'draft' OR ` + deptSight + `)`
+		}
+	} else {
+		sql += `i.state <> 'draft'`
+		if !everywhere {
+			args = append(args, u.ID, h.formViewableDepts(r))
+			sql += ` AND (i.created_by = $1::uuid OR ` + deptSight + `)`
+		}
+	}
+	if state == fiDraft || state == fiSubmitted || state == fiVoid {
+		args = append(args, state)
+		sql += ` AND i.state = $` + strconv.Itoa(len(args))
+	}
+	if q != "" {
+		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)+"%")
+		sql += ` AND lower(d.doc_number || ' ' || d.name || ' ' || i.ref_label || ' ' || i.created_name) LIKE $` + strconv.Itoa(len(args))
+	}
+	args = append(args, formListLimit+1)
+	sql += ` ORDER BY COALESCE(i.submitted_at, i.updated_at) DESC LIMIT $` + strconv.Itoa(len(args))
+	return sql, args
 }

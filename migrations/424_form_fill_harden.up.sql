@@ -78,6 +78,19 @@ BEGIN
         RAISE EXCEPTION 'Ein abgegebenes Formular lässt sich nicht ändern. Berichtigen geht nur durch Stornieren und neu Ausfüllen.' USING ERRCODE = 'P0001';
     END IF;
 
+    -- Die Kopie am Bezug gehört zu genau diesem Formular: PDF-Anhang am Bezug dieser Instanz (Art passend), von keinem
+    -- anderen Formular verwendet.
+    IF NEW.pdf_attachment_id IS NOT NULL AND NEW.pdf_attachment_id IS DISTINCT FROM OLD.pdf_attachment_id THEN
+        IF NEW.ref_id IS NULL OR NOT EXISTS (
+               SELECT 1 FROM attachments a
+                WHERE a.id = NEW.pdf_attachment_id AND a.ref_id = NEW.ref_id AND a.mimetype = 'application/pdf'
+                  AND a.ref_type = CASE NEW.ref_kind WHEN 'asset' THEN 'infrastructure' WHEN 'storage' THEN 'storage'
+                                                     WHEN 'record' THEN NEW.ref_art ELSE NULL END)
+           OR EXISTS (SELECT 1 FROM form_instances x WHERE x.pdf_attachment_id = NEW.pdf_attachment_id AND x.id <> NEW.id) THEN
+            RAISE EXCEPTION 'Die Kopie gehört nicht zu diesem Formular und seinem Bezug.' USING ERRCODE = 'P0001';
+        END IF;
+    END IF;
+
     -- alles außer den freigegebenen Spalten muss gleich bleiben (Bindung an Dokument, Fassung, Schnappschuss, Ersteller,
     -- Bezug, Abteilung, Abgabe, Storno)
     -- Die große Spalte pdf_data wird direkt verglichen (nicht in JSON umgewandelt)

@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"html/template"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -101,6 +102,8 @@ func newFFEnv(t *testing.T) *ffEnv {
 	})
 	e.h = e.h0()
 	rt := chi.NewRouter()
+	rt.Get("/forms/instances", e.h.FormInstList)
+	rt.Get("/forms/instances/{id}", e.h.FormInstPage)
 	rt.Post("/forms/{id}/start", e.h.FormFillStart)
 	rt.Post("/forms/instances/{id}/save", e.h.FormInstSave)
 	rt.Post("/forms/instances/{id}/sign", e.h.FormInstSign)
@@ -112,7 +115,11 @@ func newFFEnv(t *testing.T) *ffEnv {
 	return e
 }
 
-func (e *ffEnv) h0() *Handler { return &Handler{db: e.pool, rbac: e.rb, jwtSecret: "test-geheim"} }
+// Die Seitenvorlagen laden die Tests nicht (leerer Satz): Seiten enden dann mit einem Vorlagenfehler nach dem schon gesetzten
+// Status – ein Absturz (Panic) ist dagegen immer ein Fehler (siehe do).
+func (e *ffEnv) h0() *Handler {
+	return &Handler{db: e.pool, rbac: e.rb, jwtSecret: "test-geheim", tmpl: template.New("ff-test")}
+}
 
 func (e *ffEnv) do(uid, method, path string, body io.Reader, ctype string, hdr ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, body)
@@ -125,10 +132,9 @@ func (e *ffEnv) do(uid, method, path string, body io.Reader, ctype string, hdr .
 	req = withUser(req, &users.User{ID: uid, Role: users.Role("viewer"), FirstName: "T", LastName: "U"})
 	rec := httptest.NewRecorder()
 	func() {
-		// Seiten zeichnet der Test nicht (keine Vorlagen): der Status steht dann schon vor dem Zeichnen fest.
-		// Ein Absturz ohne vorher gesetzten Status (oder mit 500) ist ein Fehler des Codes und lässt den Test scheitern.
+		// Jeder Absturz lässt den Test scheitern (kein Schlucken, auch nicht nach gesetztem Status).
 		defer func() {
-			if p := recover(); p != nil && (rec.Code == http.StatusOK && rec.Body.Len() == 0 || rec.Code >= 500) {
+			if p := recover(); p != nil {
 				e.t.Errorf("Absturz bei %s %s (Status %d): %v", method, path, rec.Code, p)
 			}
 		}()

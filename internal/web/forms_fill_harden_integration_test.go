@@ -7,6 +7,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"image"
@@ -271,9 +272,28 @@ func TestFormFillHardenNachtragAndInsert(t *testing.T) {
 	if x := e.id(`SELECT COALESCE(pdf_attachment_id::text, '') FROM form_instances WHERE id = $1::uuid`, b); x != "" {
 		t.Fatalf("B hat schon eine Kopie: %s", x)
 	}
-	// Nachtrag: gelingt von „leer“ aus ...
-	e.exec(`UPDATE form_instances SET pdf_attachment_id = $2::uuid, version = version + 1 WHERE id = $1::uuid`, b, attA)
-	if x := e.id(`SELECT COALESCE(pdf_attachment_id::text, '') FROM form_instances WHERE id = $1::uuid`, b); x != attA {
+	// Nachtrag: nur mit einer Kopie, die zu dieser Instanz und ihrem Bezug gehört
+	mkAtt := func(refType, refID, mime string) string {
+		return e.id(`INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by)
+			VALUES (pdh_uuid_v7(), $1, $2::uuid, 'x.pdf', 'x/x.pdf', $3, 1, 'Nachtrag', $4::uuid) RETURNING id::text`, refType, refID, mime, e.user)
+	}
+	other := e.infra("FF-Fremd ", e.dept, "")
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM attachments WHERE ref_id = $1::uuid`, other)
+	})
+	for what, id := range map[string]string{
+		"Kopie einer anderen Instanz (A)": attA,
+		"Kopie an fremdem Bezug":          mkAtt("infrastructure", other, "application/pdf"),
+		"falsche Art":                     mkAtt("storage", e.asset, "application/pdf"),
+		"kein PDF":                        mkAtt("infrastructure", e.asset, "image/png"),
+	} {
+		if _, err := e.pool.Exec(e.ctx, `UPDATE form_instances SET pdf_attachment_id = $2::uuid, version = version + 1 WHERE id = $1::uuid`, b, id); err == nil {
+			t.Errorf("%s: wurde zugelassen", what)
+		}
+	}
+	attB := mkAtt("infrastructure", e.asset, "application/pdf")
+	e.exec(`UPDATE form_instances SET pdf_attachment_id = $2::uuid, version = version + 1 WHERE id = $1::uuid`, b, attB)
+	if x := e.id(`SELECT COALESCE(pdf_attachment_id::text, '') FROM form_instances WHERE id = $1::uuid`, b); x != attB {
 		t.Errorf("Nachtrag nicht gespeichert: %s", x)
 	}
 	// ... aber nicht ein zweites Mal, nicht auf leer und nicht der Inhalt
@@ -485,5 +505,132 @@ func TestFormFillHardenTriggers(t *testing.T) {
 	e.must(tx.Commit(e.ctx))
 	if err := <-errc; err == nil {
 		t.Error("Kindänderung nach der Abgabe wurde zugelassen")
+	}
+}
+
+// Unterschrift: Bezieht sich der Aufruf auf einen älteren Stand (Klick vor dem Speichern, Feld danach geändert), lehnt der
+// Server ab; dasselbe Bild nehmen zwei Formulare auch gleichzeitig nicht an.
+func TestFormFillHardenSignStaleAndRace(t *testing.T) {
+	e := newFFEnv(t)
+	iid, _ := e.start(e.user, url.Values{})
+	e.auto(e.user, iid, "f_name=A&f_ok=Ja")
+	clickVersion := e.version(iid)
+	e.auto(e.user, iid, "f_name=Geaendert&f_ok=Ja") // Feld nach dem Klick geändert, Version steigt
+	rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {ffPNG(t)}, "version": {clickVersion}})
+	if rec.Code != http.StatusConflict {
+		t.Errorf("Unterschrift mit Version vom Klick: HTTP %d, erwartet 409", rec.Code)
+	}
+	if n := e.id(`SELECT count(*)::text FROM form_signatures WHERE instance_id = $1::uuid`, iid); n != "0" {
+		t.Errorf("Unterschrift trotz Ablehnung gespeichert: %s", n)
+	}
+	// gleichzeitig dasselbe Bild an zwei Formularen: genau eines gelingt
+	a, _ := e.start(e.user, url.Values{})
+	b, _ := e.start(e.user, url.Values{})
+	img := ffPNGAt(t, 30)
+	codes := make(chan int, 2)
+	for _, id := range []string{a, b} {
+		go func(id string) { codes <- e.signPNG(e.user, id, img).Code }(id)
+	}
+	c1, c2 := <-codes, <-codes
+	if !(c1 == http.StatusOK && c2 == http.StatusBadRequest || c1 == http.StatusBadRequest && c2 == http.StatusOK) {
+		t.Errorf("gleichzeitig dasselbe Bild: %d und %d, erwartet 200 und 400", c1, c2)
+	}
+}
+
+// Fotos: Das Gesamtvolumen der aufbereiteten Bilder ist schon beim Sammeln begrenzt.
+func TestFormFillHardenPhotoTotalCap(t *testing.T) {
+	e := newFFEnv(t)
+	iid, _ := e.start(e.user, url.Values{})
+	old := formPhotoTotalCap
+	formPhotoTotalCap = 10
+	defer func() { formPhotoTotalCap = old }()
+	rec := e.saveMultipart(e.user, iid, map[string]string{"version": e.version(iid), "act": "save", "f_name": "A"}, map[string][]byte{"p_foto": ffJPEG(t)})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("Foto über dem Gesamtvolumen: HTTP %d, erwartet 422", rec.Code)
+	}
+	if n := e.id(`SELECT count(*)::text FROM form_attachments WHERE instance_id = $1::uuid AND kind = 'photo'`, iid); n != "0" {
+		t.Errorf("Foto trotz Grenze gespeichert: %s", n)
+	}
+}
+
+// B1: Nach vollständigem Entzug von forms.view weisen alle Wege ab; mit einem Recht in anderer Abteilung bleiben eigene
+// abgegebene Formulare sichtbar, Entwürfe nicht.
+func TestFormFillHardenRevokedRoutes(t *testing.T) {
+	e := newFFEnv(t)
+	sub, _ := e.start(e.user, url.Values{})
+	e.auto(e.user, sub, "f_name=A&f_ok=Ja")
+	if rec := e.signPNG(e.user, sub, ffPNG(t)); rec.Code != http.StatusOK {
+		t.Fatalf("Unterschrift: %d", rec.Code)
+	}
+	if rec := e.saveMultipart(e.user, sub, map[string]string{"version": e.version(sub), "act": "save", "f_name": "A", "f_ok": "Ja"}, map[string][]byte{"p_foto": ffJPEG(t)}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Foto: %d", rec.Code)
+	}
+	e.auto(e.user, sub, "f_name=A&f_ok=Ja")
+	if rec := e.signPNG(e.user, sub, ffPNGAt(t, 55)); rec.Code != http.StatusOK {
+		t.Fatalf("Unterschrift nach Foto: %d", rec.Code)
+	}
+	if rec := e.saveMultipart(e.user, sub, map[string]string{"version": e.version(sub), "act": "submit", "f_name": "A", "f_ok": "Ja"}, nil); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Abgabe: %d", rec.Code)
+	}
+	drf, _ := e.start(e.user, url.Values{})
+	att := e.id(`SELECT id::text FROM form_attachments WHERE instance_id = $1::uuid AND kind = 'photo' LIMIT 1`, sub)
+	get := func(path string) *httptest.ResponseRecorder { return e.do(e.user, http.MethodGet, path, nil, "") }
+	rendered := func(rec *httptest.ResponseRecorder) bool { // die Seite wurde bis zur (hier leeren) Vorlage gebracht
+		return rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound
+	}
+
+	// 1. Recht in einer anderen Abteilung bleibt: eigene abgegebene sichtbar, Entwurf nicht
+	e.revoke(e.user, "forms.view")
+	e.grant(e.user, "forms.view", e.deptB, true)
+	e.warm()
+	if rec := get("/forms/instances/" + sub); !rendered(rec) {
+		t.Errorf("eigenes abgegebenes Formular (Recht in anderer Abteilung): HTTP %d", rec.Code)
+	}
+	if rec := get("/forms/instances/" + sub + "/pdf"); rec.Code != http.StatusOK {
+		t.Errorf("eigenes PDF: HTTP %d", rec.Code)
+	}
+	if rec := get("/forms/instances/" + sub + "/att/" + att); rec.Code != http.StatusOK {
+		t.Errorf("eigenes Foto: HTTP %d", rec.Code)
+	}
+	if rec := get("/forms/instances/" + drf); rendered(rec) {
+		t.Errorf("Entwurf ohne Ausfüllrecht an der Abteilung: HTTP %d", rec.Code)
+	}
+
+	// 2. Recht ganz entzogen: nichts mehr
+	e.revoke(e.user, "forms.view")
+	e.grant(e.user, "forms.view", "", false)
+	e.warm()
+	for _, p := range []string{"/forms/instances", "/forms/instances/" + sub, "/forms/instances/" + drf, "/forms/instances/" + sub + "/pdf", "/forms/instances/" + sub + "/att/" + att} {
+		if rec := get(p); rendered(rec) {
+			t.Errorf("%s nach vollständigem Entzug: HTTP %d", p, rec.Code)
+		}
+	}
+}
+
+// B12: Die Abteilungssicht der Liste greift vor dem Limit: auch mit mehr unsichtbaren neueren Treffern als dem Limit
+// erscheint das Sichtbare.
+func TestFormFillHardenListLimit(t *testing.T) {
+	e := newFFEnv(t)
+	vis, _ := e.start(e.user, url.Values{})
+	e.exec(`UPDATE form_instances SET updated_at = now() - interval '2 days' WHERE id = $1::uuid`, vis)
+	e.exec(`INSERT INTO form_instances (document_id, revision, doc_fingerprint, definition, created_by, department_id, updated_at)
+		SELECT document_id, revision, doc_fingerprint, definition, created_by, $2::uuid, now() FROM form_instances, generate_series(1, $3::int)
+		WHERE id = $1::uuid`, vis, e.deptB, formListLimit+5)
+	req := withUser(httptest.NewRequest(http.MethodGet, "/forms/instances?v=mine", nil), &users.User{ID: e.user, Role: users.Role("viewer")})
+	sql, args := e.h.formInstListQuery(req, "mine", "", "")
+	rows, err := e.pool.Query(e.ctx, sql, args...)
+	e.must(err)
+	defer rows.Close()
+	found, n := false, 0
+	for rows.Next() {
+		var id, a, b, c, d, f, g string
+		var at time.Time
+		var h string
+		e.must(rows.Scan(&id, &a, &b, &c, &d, &f, &g, &at, &h))
+		n++
+		found = found || id == vis
+	}
+	if !found || n != 1 {
+		t.Errorf("Liste: %d Zeilen, eigener sichtbarer Entwurf gefunden: %v (erwartet 1 Zeile, gefunden)", n, found)
 	}
 }

@@ -157,7 +157,12 @@ func parseNumber(s string) (float64, error) {
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || math.Abs(f) > 1e15 {
 		return 0, fmt.Errorf("keine Zahl")
 	}
-	return math.Round(f*1e10) / 1e10, nil
+	// auf 10 Nachkommastellen über die Dezimaldarstellung runden (f*1e10 verliert bei großen Werten Stellen); -0 wird 0
+	r, err := strconv.ParseFloat(strconv.FormatFloat(f, 'f', 10, 64), 64)
+	if err != nil || r == 0 {
+		return 0, err
+	}
+	return r, nil
 }
 
 // AnswerString: Wert für die Anzeige und den Vergleich der Bedingungen (leer = nicht beantwortet).

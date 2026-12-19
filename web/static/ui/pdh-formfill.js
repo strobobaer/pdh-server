@@ -40,6 +40,7 @@
     }
     fp = fp.replace(/0+$/, '');
     if (ip.length > 16 || (ip.length === 16 && (ip !== '1000000000000000' || fp !== ''))) { return null; }
+    if (ip === '0' && fp === '') { neg = false; } /* wie der Server: kein „-0“ */
     return (neg ? '-' : '') + ip + (fp ? '.' + fp : '');
   }
   function validDate(s) {
@@ -85,8 +86,17 @@
     if (op === 'unset') { return vals.length === 0; }
     return false;
   }
+  /* Darf die Unterschrift gesendet werden? s = {clickRev, rev, saveOk, snap, photos}.
+     Sie gilt nur für den Stand, den die Person beim Klick sah: hat sich das Formular seitdem geändert (rev), wird sie
+     verworfen ("changed"); der Server muss genau den sichtbaren Stand bestätigt haben ("hold"); offene Fotos ("photos"). */
+  function signDecision(s) {
+    if (s.rev !== s.clickRev) { return 'changed'; }
+    if (!s.saveOk || s.rev !== s.snap) { return 'hold'; }
+    if (s.photos) { return 'photos'; }
+    return 'ok';
+  }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { normNumber: normNumber, cleanText: cleanText, answerValues: answerValues, condition: condition, validDate: validDate };
+    module.exports = { normNumber: normNumber, cleanText: cleanText, answerValues: answerValues, condition: condition, validDate: validDate, signDecision: signDecision };
     return;
   }
 
@@ -158,6 +168,8 @@
   function saveNow() {
     if (stopped) { return Promise.resolve({ ok: false }); }
     if (rev === savedRev) { return Promise.resolve({ ok: true, snap: rev }); }
+    /* ein schon beanstandeter Stand wird nicht noch einmal gesendet (auch nicht von später ausgeführten Aufträgen) */
+    if (rev === rejectedRev) { return Promise.resolve({ ok: false }); }
     var snap = rev;
     say(t('saving'));
     return fetch(form.getAttribute('action'), { method: 'POST', body: data(), credentials: 'same-origin', headers: { 'X-PDH-Auto': '1' } })
@@ -265,13 +277,18 @@
        Entfernen (needsSaved = false) braucht das nicht. */
     function signCall(body, needsSaved, ok) {
       if (stopped || submitting) { return; }
+      /* Stand beim Klick: Änderungszähler und – wenn alles gespeichert ist – die bestätigte Version */
+      var clickRev = rev, clickVersion = (rev === savedRev && pending === 0 && versionEl) ? versionEl.value : null;
       enqueue(function () {
+        if (needsSaved && rev !== clickRev) { say(t('signreset')); return null; } /* schon vor dem Speichern geändert */
         return saveNow().then(function (res) {
           if (needsSaved) {
-            if (!res.ok || rev !== res.snap) { say(t('signhold')); return null; }
-            if (photosPending()) { say(t('signphotos')); return null; }
+            var d = signDecision({ clickRev: clickRev, rev: rev, saveOk: res.ok, snap: res.snap, photos: photosPending() });
+            if (d === 'changed') { say(t('signreset')); return null; }
+            if (d === 'hold') { say(t('signhold')); return null; }
+            if (d === 'photos') { say(t('signphotos')); return null; }
           } else if (stopped) { return null; }
-          body.version = versionEl ? versionEl.value : '';
+          body.version = (needsSaved && clickVersion) ? clickVersion : (versionEl ? versionEl.value : '');
           return post(url, enc(body)).then(function (r) {
             if (r.status === 409) { stopped = true; say(t('conflict')); return null; }
             if (!r.ok) { return r.text().then(function (txt) { throw new Error(txt || 'http'); }); }
