@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.277] – 2026-12-19
+
+### Sicherheit
+- Mailversand: Die Umgebungsvariable `PDH_SMTP_INSECURE` (Anmeldung am Mailserver ohne geprüftes TLS) wird einmalig als Einstellung übernommen. Auf der Seite Security zeigt eine neue Karte „E-Mail-Versand (SMTP)“ klar „TLS-Prüfung ist ausgeschaltet“ und den Knopf „TLS-Prüfung einschalten“; Ausschalten verlangt eine Bestätigung. Änderungen stehen im Verlauf der Karte und im Server-Protokoll. Danach zählt nur noch die gespeicherte Einstellung.
+- SQL-Server- und MySQL-Verbindungen: Neuer Haken „Zertifikat vertrauen (nicht prüfen)“ im Verbindungsformular. Vorgabe aus: Das Zertifikat des Servers wird geprüft. Mit Haken bleibt die Verbindung verschlüsselt, das Zertifikat wird aber nicht geprüft; die Verbindungsprüfung warnt dann, und die Änderung steht im Server-Protokoll. Bestehende Verbindungen laufen wie bisher.
+
 ## [0.82.274] – 2026-12-18
 
 ### Sicherheit

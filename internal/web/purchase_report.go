@@ -52,8 +52,12 @@ func (h *Handler) ConfigureMail(cfg config.MailConfig) {
 // Mail frisch – so gilt ein geänderter Versandweg ohne Neustart.
 func (h *Handler) mailConfig() config.MailConfig {
 	h.mailMu.RLock()
-	defer h.mailMu.RUnlock()
-	return h.mailCfg
+	c := h.mailCfg
+	h.mailMu.RUnlock()
+	// InsecureAuth im Handler = Wert der Umgebungsvariable (PDH_SMTP_INSECURE); gültig ist die
+	// gespeicherte Einstellung, in die der Wert einmalig übernommen wird (smtp_tls.go).
+	c.InsecureAuth = h.smtpInsecureAuth(c.InsecureAuth)
+	return c
 }
 
 // PurchaseLine ist eine Position des Bestellvorschlags.
@@ -356,7 +360,7 @@ func (a *loginAuth) Next(fromServer []byte, more bool) ([]byte, error) {
 
 // errSMTPAuthPlain: Anmeldung ohne TLS wird nicht gesendet.
 var errSMTPAuthPlain = errors.New("SMTP-Anmeldung verweigert: der Mailserver bietet kein TLS (STARTTLS) an. " +
-	"Verschlüsselung auf starttls oder tls stellen; nur für ein Relais im Haus ohne TLS PDH_SMTP_INSECURE=1 setzen")
+	"Verschlüsselung auf starttls oder tls stellen; nur für ein Relais im Haus ohne TLS die TLS-Prüfung unter Verwaltung › Server › Security ausschalten")
 
 // smtpLoopbackHost: der eigene Rechner (Mail-Brücke, lokales Relais) – dort geht nichts übers Netz.
 func smtpLoopbackHost(host string) bool {
@@ -369,7 +373,7 @@ func smtpLoopbackHost(host string) bool {
 }
 
 // smtpNeedsVerifiedTLS: Mit Anmeldung geht ohne Verschlüsselung (Modus none) nichts raus, außer ausdrücklich
-// erlaubt (PDH_SMTP_INSECURE) oder am eigenen Rechner. Modus starttls/tls prüfen das Zertifikat ohnehin.
+// erlaubt (Einstellung „TLS-Prüfung ausgeschaltet“, früher PDH_SMTP_INSECURE) oder am eigenen Rechner. Modus starttls/tls prüfen das Zertifikat ohnehin.
 func smtpNeedsVerifiedTLS(c config.MailConfig) bool {
 	return c.User != "" && !c.InsecureAuth && !smtpLoopbackHost(c.Host)
 }
@@ -384,9 +388,9 @@ func (h *Handler) mailInsecureWarnings() []string {
 	mode := strings.ToLower(strings.TrimSpace(c.TLSMode))
 	if mode == "none" && c.User != "" && !smtpLoopbackHost(c.Host) {
 		if c.InsecureAuth {
-			out = append(out, "SMTP: Anmeldung ohne geprüftes TLS ist erlaubt (PDH_SMTP_INSECURE). Das Kennwort kann im Netz mitgelesen werden.")
+			out = append(out, "SMTP: Die TLS-Prüfung ist ausgeschaltet (Verwaltung › Server › Security). Das Kennwort kann im Netz mitgelesen werden.")
 		} else {
-			out = append(out, "SMTP: Verschlüsselung „none“ mit Anmeldung – der Versand wird abgewiesen, sobald der Server eine Anmeldung verlangt, aber kein geprüftes TLS bietet. Auf starttls oder tls stellen (oder bewusst PDH_SMTP_INSECURE setzen).")
+			out = append(out, "SMTP: Verschlüsselung „none“ mit Anmeldung – der Versand wird abgewiesen, sobald der Server eine Anmeldung verlangt, aber kein geprüftes TLS bietet. Auf starttls oder tls stellen (oder bewusst die TLS-Prüfung unter Security ausschalten).")
 		}
 	}
 	return out

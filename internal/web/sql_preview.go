@@ -141,6 +141,11 @@ func openSqliteDBWritable(path string) (*sql.DB, error) {
 	return db, nil
 }
 
+// connTrustCert: Haken „Zertifikat vertrauen“ (trust_cert) – nur wirksam mit TLS; Vorgabe aus = Zertifikat wird geprüft.
+func connTrustCert(config map[string]string) bool {
+	return config["use_tls"] == "true" && config["trust_cert"] == "true"
+}
+
 // mysqlConfig baut die Treiber-Konfiguration. Über das Datennetz ist Addr die
 // lokale Brücke; das Zertifikat wird weiter gegen den eingetragenen Host geprüft.
 func mysqlConfig(config map[string]string) (*mysqldriver.Config, error) {
@@ -162,7 +167,11 @@ func mysqlConfig(config map[string]string) (*mysqldriver.Config, error) {
 	cfg.Passwd = config["password"]
 	cfg.ParseTime = true
 	if config["use_tls"] == "true" {
-		cfg.TLS = &tls.Config{ServerName: tlsName}
+		cfg.TLS = &tls.Config{ServerName: tlsName, MinVersion: tls.VersionTLS12}
+		if connTrustCert(config) {
+			// bewusst: verschlüsselt, Zertifikat wird nicht geprüft (Haken „Zertifikat vertrauen“)
+			cfg.TLS.InsecureSkipVerify = true //nolint:gosec // vom Administrator je Verbindung gewählt
+		}
 	}
 	if parseConnRoute(config).Remote() {
 		cfg.Timeout = connQueryTimeout(config)
@@ -236,6 +245,9 @@ func mssqlParse(config map[string]string, forceTLS bool) (msdsn.Config, error) {
 	}
 	if config["use_tls"] == "true" || forceTLS {
 		query.Set("encrypt", "true")
+		if connTrustCert(config) {
+			query.Set("TrustServerCertificate", "true") // bewusst: Zertifikat nicht prüfen, aber verschlüsseln
+		}
 		if rt.ViaNet {
 			// Zertifikatsname bleibt der eingetragene Host, nicht die Brücke.
 			query.Set("hostnameincertificate", tlsName)

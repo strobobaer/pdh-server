@@ -39,6 +39,31 @@
     {{end}}
   </section>
 
+  {{if .SMTP.Show}}
+  <section class="card" id="smtp-tls">
+    <h2>{{t "E-Mail-Versand (SMTP): Prüfung der Verschlüsselung"}}</h2>
+    {{if .SMTP.Insecure}}
+    <p class="sec-warn"><i class="ti ti-shield-off"></i> {{t "TLS-Prüfung ist ausgeschaltet"}}{{if .SMTP.Adopted}} ({{t "übernommen aus PDH_SMTP_INSECURE"}}){{end}}. {{t "Das PDH meldet sich am Mailserver auch ohne geprüftes TLS an. Das Kennwort kann im Netz mitgelesen werden."}}</p>
+    <form method="post" action="/admin/security/smtp-tls">
+      <input type="hidden" name="tls" value="verify">
+      <button class="btn btn-primary" type="submit"{{if .Mirror}} disabled{{end}}><i class="ti ti-shield-check"></i> {{t "TLS-Prüfung einschalten"}}</button>
+    </form>
+    <p class="sec-note">{{t "Mit eingeschalteter Prüfung geht die Anmeldung nur über TLS mit einem Zertifikat, dem das PDH vertraut. Danach zählt nur noch diese Einstellung; die Umgebungsvariable PDH_SMTP_INSECURE wird nicht mehr gebraucht."}}</p>
+    {{else}}
+    <p class="sec-row ok"><i class="ti ti-circle-check" aria-hidden="true"></i><span>{{t "TLS-Prüfung ist eingeschaltet: Die Anmeldung am Mailserver geht nur über TLS mit geprüftem Zertifikat (oder am eigenen Rechner)."}}</span></p>
+    <form method="post" action="/admin/security/smtp-tls">
+      <input type="hidden" name="tls" value="skip">
+      <label class="sec-chk"><input type="checkbox" name="confirm"{{if .Mirror}} disabled{{end}}> {{t "Ich weiß, dass das Kennwort dann im Netz mitgelesen werden kann (nur für ein Relais im Haus ohne TLS)."}}</label>
+      <button class="btn" type="submit"{{if .Mirror}} disabled{{end}}>{{t "TLS-Prüfung ausschalten"}}</button>
+    </form>
+    {{end}}
+    {{if .SMTP.History}}
+    <h3 class="sec-note">{{t "Verlauf"}}</h3>
+    <ul class="sec-note">{{range .SMTP.History}}<li>{{.}}</li>{{end}}</ul>
+    {{end}}
+  </section>
+  {{end}}
+
   <form method="post" action="/admin/security"{{if .NewFrame}} data-settings-form="Security"{{end}} class="sec">
     <section class="card">
       <h2>{{t "Schutz vor Anfragen fremder Seiten (CSRF)"}}</h2>

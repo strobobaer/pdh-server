@@ -22,7 +22,7 @@ import (
 var connFieldLabels = map[string]string{
 	"source_path": "Quellpfad", "sheet_name": "Tabellenblatt", "has_header": "Erste Zeile ist Überschrift", "delimiter": "Trennzeichen",
 	"file_path": "Datenbankdatei", "host": "Host", "port": "Port", "database": "Datenbank", "instance_name": "Instanz",
-	"username": "Benutzer", "password": "Passwort", "use_tls": "TLS",
+	"username": "Benutzer", "password": "Passwort", "use_tls": "TLS", "trust_cert": "Zertifikat vertrauen",
 	"route": "Weg", "vpn_poll_minutes": "Abfragetakt über VPN/Datennetz (Min.)", "vpn_timeout_seconds": "Zeitgrenze je Abfrage über VPN/Datennetz (Sek.)",
 	"allow_write": "Schreiben erlaubt", "tls_fingerprint": "Fingerabdruck des Zertifikats",
 	"broker_mode": "Broker", "ext_broker_host": "Broker-Host", "ext_broker_port": "Broker-Port", "ext_username": "Benutzer",
@@ -682,4 +682,27 @@ func (h *Handler) connectionTemplateDeleteWeb(w http.ResponseWriter, r *http.Req
 	}
 	_, _ = h.db.Exec(r.Context(), `DELETE FROM connection_templates WHERE id::text = $1 AND direction = $2`, tid, direction)
 	http.Redirect(w, r, connectionBackPath(direction, id, "templates", "Vorlage gelöscht", ""), http.StatusSeeOther)
+}
+
+// connTrustLog schreibt ins Server-Protokoll, wenn bei einer SQL-Server- oder MySQL-Verbindung der Haken
+// „Zertifikat vertrauen“ gesetzt oder entfernt wird (vorher = bisheriger Stand).
+func connTrustLog(r *http.Request, id, name, kind string, before bool, config map[string]string) {
+	if kind != "mysql" && kind != "mssql" {
+		return
+	}
+	now := config["trust_cert"] == "true"
+	if now == before {
+		return
+	}
+	user := ""
+	if u := getUser(r); u != nil {
+		user = u.Username
+	}
+	msg := "verbindung: tls-zertifikat wird wieder geprüft"
+	l := componentLog("sicherheit").Info()
+	if now {
+		msg = "verbindung: tls-zertifikat wird nicht mehr geprüft (Zertifikat vertrauen)"
+		l = componentLog("sicherheit").Warn()
+	}
+	l.Str("verbindung", id).Str("name", name).Str("art", kind).Str("user", user).Msg(msg)
 }

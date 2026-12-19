@@ -5549,5 +5549,17 @@
  "Von und bis dürfen nicht gleich sein.": "De la și până la nu pot fi identice.",
  "Gültig von/bis ist kein gültiger Zeitraum.": "Valabil de la/până la nu este o perioadă validă.",
  "Eine Anzeigezeit braucht mindestens einen Wochentag, eine Uhrzeit oder einen Zeitraum.": "Un interval de afișare are nevoie de cel puțin o zi a săptămânii, o oră sau o perioadă.",
- "Höchstens 20 Anzeigezeiten je Folie.": "Cel mult 20 de intervale de afișare per folie."
+ "Höchstens 20 Anzeigezeiten je Folie.": "Cel mult 20 de intervale de afișare per folie.",
+ "E-Mail-Versand (SMTP): Prüfung der Verschlüsselung": "Trimiterea e-mailurilor (SMTP): verificarea criptării",
+ "TLS-Prüfung ist ausgeschaltet": "Verificarea TLS este dezactivată",
+ "übernommen aus PDH_SMTP_INSECURE": "preluat din PDH_SMTP_INSECURE",
+ "Das PDH meldet sich am Mailserver auch ohne geprüftes TLS an. Das Kennwort kann im Netz mitgelesen werden.": "PDH se autentifică la serverul de e-mail chiar și fără TLS verificat. Parola poate fi citită în rețea.",
+ "TLS-Prüfung einschalten": "Activează verificarea TLS",
+ "Mit eingeschalteter Prüfung geht die Anmeldung nur über TLS mit einem Zertifikat, dem das PDH vertraut. Danach zählt nur noch diese Einstellung; die Umgebungsvariable PDH_SMTP_INSECURE wird nicht mehr gebraucht.": "Cu verificarea activată, autentificarea merge doar prin TLS cu un certificat în care PDH are încredere. De atunci contează doar această setare; variabila de mediu PDH_SMTP_INSECURE nu mai este necesară.",
+ "TLS-Prüfung ist eingeschaltet: Die Anmeldung am Mailserver geht nur über TLS mit geprüftem Zertifikat (oder am eigenen Rechner).": "Verificarea TLS este activată: autentificarea la serverul de e-mail merge doar prin TLS cu certificat verificat (sau pe propriul calculator).",
+ "Ich weiß, dass das Kennwort dann im Netz mitgelesen werden kann (nur für ein Relais im Haus ohne TLS).": "Știu că parola poate fi atunci citită în rețea (doar pentru un releu din clădire fără TLS).",
+ "TLS-Prüfung ausschalten": "Dezactivează verificarea TLS",
+ "Die TLS-Prüfung für den Mailversand ist eingeschaltet.": "Verificarea TLS pentru trimiterea e-mailurilor este activată.",
+ "Die TLS-Prüfung für den Mailversand ist ausgeschaltet. Das Kennwort kann im Netz mitgelesen werden.": "Verificarea TLS pentru trimiterea e-mailurilor este dezactivată. Parola poate fi citită în rețea.",
+ "Zum Ausschalten bitte den Haken „Ich weiß, dass …“ setzen.": "Pentru dezactivare, bifează „Știu că …”."
 }

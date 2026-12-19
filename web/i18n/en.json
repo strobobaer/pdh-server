@@ -5549,5 +5549,17 @@
  "Von und bis dürfen nicht gleich sein.": "From and to must not be the same.",
  "Gültig von/bis ist kein gültiger Zeitraum.": "Valid from/to is not a valid period.",
  "Eine Anzeigezeit braucht mindestens einen Wochentag, eine Uhrzeit oder einen Zeitraum.": "A display time needs at least one weekday, a time of day or a period.",
- "Höchstens 20 Anzeigezeiten je Folie.": "At most 20 display times per slide."
+ "Höchstens 20 Anzeigezeiten je Folie.": "At most 20 display times per slide.",
+ "E-Mail-Versand (SMTP): Prüfung der Verschlüsselung": "E-mail sending (SMTP): checking the encryption",
+ "TLS-Prüfung ist ausgeschaltet": "TLS check is switched off",
+ "übernommen aus PDH_SMTP_INSECURE": "taken over from PDH_SMTP_INSECURE",
+ "Das PDH meldet sich am Mailserver auch ohne geprüftes TLS an. Das Kennwort kann im Netz mitgelesen werden.": "PDH logs in to the mail server even without verified TLS. The password can be read on the network.",
+ "TLS-Prüfung einschalten": "Switch TLS check on",
+ "Mit eingeschalteter Prüfung geht die Anmeldung nur über TLS mit einem Zertifikat, dem das PDH vertraut. Danach zählt nur noch diese Einstellung; die Umgebungsvariable PDH_SMTP_INSECURE wird nicht mehr gebraucht.": "With the check switched on, logging in works only over TLS with a certificate PDH trusts. From then on only this setting counts; the environment variable PDH_SMTP_INSECURE is no longer needed.",
+ "TLS-Prüfung ist eingeschaltet: Die Anmeldung am Mailserver geht nur über TLS mit geprüftem Zertifikat (oder am eigenen Rechner).": "TLS check is switched on: logging in to the mail server works only over TLS with a verified certificate (or on the own machine).",
+ "Ich weiß, dass das Kennwort dann im Netz mitgelesen werden kann (nur für ein Relais im Haus ohne TLS).": "I know the password can then be read on the network (only for a relay in the house without TLS).",
+ "TLS-Prüfung ausschalten": "Switch TLS check off",
+ "Die TLS-Prüfung für den Mailversand ist eingeschaltet.": "The TLS check for sending e-mail is switched on.",
+ "Die TLS-Prüfung für den Mailversand ist ausgeschaltet. Das Kennwort kann im Netz mitgelesen werden.": "The TLS check for sending e-mail is switched off. The password can be read on the network.",
+ "Zum Ausschalten bitte den Haken „Ich weiß, dass …“ setzen.": "To switch it off, please tick “I know that …”."
 }

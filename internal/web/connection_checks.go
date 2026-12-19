@@ -285,6 +285,9 @@ func (h *Handler) runConnectionChecks(ctx context.Context, id, direction string)
 	if (kind == "mysql" || kind == "mssql") && config["use_tls"] != "true" {
 		rep.add("Konfiguration", "Verschlüsselung", "warn", "TLS ist aus – Zugangsdaten und Werte gehen unverschlüsselt durchs Netz.", 0)
 	}
+	if (kind == "mysql" || kind == "mssql") && connTrustCert(config) {
+		rep.add("Konfiguration", "Zertifikat", "warn", "„Zertifikat vertrauen“ ist an – die Verbindung ist verschlüsselt, das Zertifikat des Servers wird aber nicht geprüft. Zum Prüfen den Haken entfernen (bei selbst erzeugtem Zertifikat besser den Fingerabdruck bestätigen).", 0)
+	}
 	if kind == "web" || kind == "rest_api" {
 		if u, err := url.Parse(firstNonEmpty(config["url"], config["base_url"])); err == nil && u.Scheme == "http" && config["auth_method"] != "" && config["auth_method"] != "none" {
 			rep.add("Konfiguration", "Verschlüsselung", "warn", "Anmeldedaten über http statt https.", 0)
