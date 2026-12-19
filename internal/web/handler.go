@@ -41,6 +41,7 @@ import (
 	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
 	"pdh/internal/datanet"
+	"pdh/internal/devicesig"
 	"pdh/internal/modules/calc"
 	"pdh/internal/modules/checklists"
 	"pdh/internal/modules/energie"
@@ -53,7 +54,6 @@ import (
 	"pdh/internal/modules/tasks"
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
-	"pdh/internal/devicesig"
 	"pdh/internal/schoner"
 	"pdh/pkg/config"
 	"pdh/pkg/database"
@@ -66,7 +66,7 @@ type BaseData struct {
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
 	devicesAdmin  bool                   // devices.admin überall (Menü Geräteidentitäten; die Seite verlangt es ebenso)
 	slidesAll     bool                   // forms.slides überall (Menü Infobildschirm)
-	labelDesign   bool                  // forms.labels überall (Menü
+	labelDesign   bool                   // forms.labels überall (Menü
 	fillOn        bool                   // Ausfüllformulare eingeschaltet (forms.fill.enabled) – nur für Menü und Seite
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
@@ -452,7 +452,7 @@ type PartView struct {
 type Handler struct {
 	devSig            *devicesig.Verifier // Geräteidentität (Pipinet, device_identity.go); Nonce-Speicher je Server
 	devSigOnce        sync.Once
-	devDir            *deviceDir // bekannte Kennungen und Fingerabdrücke im Speicher (device_identity.go)
+	devDir            *deviceDir                                                  // bekannte Kennungen und Fingerabdrücke im Speicher (device_identity.go)
 	ssoGraphHook      func(ctx context.Context, oid string) (ssoGraphUser, error) // nur Tests: Microsoft Graph nachgebildet
 	ssoProbeFn        func(ctx context.Context, p ssoProvider) error              // nur Tests: Erreichbarkeit des Anbieters
 	ssoNoticeFn       func(body string)                                           // nur Tests: Meldung bei Ausfall des Anbieters
@@ -485,7 +485,7 @@ type Handler struct {
 	authNowFn         func() time.Time                                                  // nur Tests: Uhr der Passwortprüfung; nil → time.Now
 	cardLookupFn      func(ctx context.Context, uid string) (*users.User, error)        // Person zur Karte; nil → users.GetByRFID (Tests)
 	boardPickFn       func(ctx context.Context) bool                                    // nur Tests: Rückfall „Auswahl ohne Karte“ (security.board_pick_without_card); nil → Einstellung
-	authNetsFn        func(ctx context.Context) authNetConfig                          // nur Tests: Netz-Einstellungen; nil → authNets aus der Datenbank
+	authNetsFn        func(ctx context.Context) authNetConfig                           // nur Tests: Netz-Einstellungen; nil → authNets aus der Datenbank
 	authNoticeFn      func(ctx context.Context, body string)                            // nur Tests: Hinweis an die Administratoren; nil → notifyAdmins
 	authUnknownNotice struct {                                                          // Sammelhinweis zu unbekannten Anmeldenamen (auth_check.go)
 		mu sync.Mutex
@@ -530,22 +530,22 @@ type Handler struct {
 	svuWarn atomic.Value // string: Hinweis „Update verfügbar für Zusatzdienste“ für die Statusleiste, "" = keiner
 	svuOKAt atomic.Int64 // Zeitpunkt (UnixNano) der letzten gültigen Antwort des Agenten
 	// SSH-Zugang über Cloudflare (ssh_cloudflare.go): Warnung der Statusleiste und Nähte für Tests (nil = echt)
-	sshWarn       atomic.Value                                         // sshSaved: Stand für die Warnung der Statusleiste
-	sshForeign    atomic.Value                                         // []string: Namen mit SSH-Ziel im Tunnel ohne Cloudflare Access
-	sshKickOnce   sync.Once                                            // legt sshKickCh an
-	sshKickCh     chan struct{}                                        // Anstoß für den Lauf (GET ändert selbst nichts)
-	sshUnread     int                                                  // Läufe in Folge ohne lesbares Access (nur unter sshMu)
-	sshHAUnread   int                                                  // Läufe in Folge ohne lesbaren pdh-ha-Stand (nur unter sshMu)
-	sshRep        map[string]sshReport                                 // zuletzt gemeldete Fehler (nur unter sshMu)
-	sshGetHook    func(key string) error                               // nur Tests: Lesen scheitern lassen
-	sshSetHook    func(key string) error                               // nur Tests: Speichern scheitern lassen
-	sshClock      func() time.Time                                     // nur Tests: statt time.Now
-	sshCFHook     func(ctx context.Context) (*cfAccess, error)         // nur Tests: statt cfAccess
-	sshProbeHook  func(ctx context.Context) (*sshdState, error)        // nur Tests: statt Update-Agent
-	sshReachHook  func(ctx context.Context, host string) sshReach      // nur Tests: statt DNS und HTTP
+	sshWarn       atomic.Value                                                                  // sshSaved: Stand für die Warnung der Statusleiste
+	sshForeign    atomic.Value                                                                  // []string: Namen mit SSH-Ziel im Tunnel ohne Cloudflare Access
+	sshKickOnce   sync.Once                                                                     // legt sshKickCh an
+	sshKickCh     chan struct{}                                                                 // Anstoß für den Lauf (GET ändert selbst nichts)
+	sshUnread     int                                                                           // Läufe in Folge ohne lesbares Access (nur unter sshMu)
+	sshHAUnread   int                                                                           // Läufe in Folge ohne lesbaren pdh-ha-Stand (nur unter sshMu)
+	sshRep        map[string]sshReport                                                          // zuletzt gemeldete Fehler (nur unter sshMu)
+	sshGetHook    func(key string) error                                                        // nur Tests: Lesen scheitern lassen
+	sshSetHook    func(key string) error                                                        // nur Tests: Speichern scheitern lassen
+	sshClock      func() time.Time                                                              // nur Tests: statt time.Now
+	sshCFHook     func(ctx context.Context) (*cfAccess, error)                                  // nur Tests: statt cfAccess
+	sshProbeHook  func(ctx context.Context) (*sshdState, error)                                 // nur Tests: statt Update-Agent
+	sshReachHook  func(ctx context.Context, host string) sshReach                               // nur Tests: statt DNS und HTTP
 	sshKeyHook    func(ctx context.Context, method, path string, body any) (int, []byte, error) // nur Tests: statt Update-Agent (Schlüssel)
-	sshIDsHook    func(ctx context.Context) []string                   // nur Tests: Empfänger
-	sshNotifyHook func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
+	sshIDsHook    func(ctx context.Context) []string                                            // nur Tests: Empfänger
+	sshNotifyHook func(ctx context.Context, ids []string, body string)                          // nur Tests: statt systemNotify
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
@@ -572,7 +572,7 @@ type Handler struct {
 	jwtSecret          string
 	mailCfg            config.MailConfig
 	smtpTLS            smtpTLSCache                                     // gespeicherte Wahl „Anmeldung ohne geprüftes TLS“ (smtp_tls.go)
-	mailMu             sync.RWMutex                                   // schützt mailCfg: Einstellungen ändern sich im Betrieb (mail_bridge.go liest je Mail frisch)
+	mailMu             sync.RWMutex                                     // schützt mailCfg: Einstellungen ändern sich im Betrieb (mail_bridge.go liest je Mail frisch)
 	mailBridge         *mailBridge                                      // lokales SMTP-Relais für Nextcloud (mail_bridge.go)
 	mailBridgeStartErr string                                           // warum die Brücke nicht läuft (fester Text für die Karte)
 	mailRawSMTPFn      func(from string, to []string, raw []byte) error // nur Tests
@@ -1675,16 +1675,16 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/uebersicht/{area}/default", h.AreaOverviewDefaultWeb)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
-	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)
-	r.Get("/admin/gestaltung/seitenaufbau", h.UILayoutPage)                 // Seitenvorlagen und ihre Seiten (ui_layout.go)
-	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)              // Firmenvorgabe des Rahmens (ui_frame.go)
-	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)                 // Farbton für Erledigtes (done_tint.go)
-	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)              // Firmenvorgabe des Lesebereichs (feed_columns.go)
-	r.Get("/admin/geraeteidentitaeten", h.DeviceIdentitiesPage)             // Pipinet: Geraeteidentitaeten (device_identity_page.go)
+	r.Get("/admin/gestaltung", h.UICatalogPage)                 // Bausteinkatalog (ui_catalog.go)
+	r.Get("/admin/gestaltung/seitenaufbau", h.UILayoutPage)     // Seitenvorlagen und ihre Seiten (ui_layout.go)
+	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)  // Firmenvorgabe des Rahmens (ui_frame.go)
+	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)     // Farbton für Erledigtes (done_tint.go)
+	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)  // Firmenvorgabe des Lesebereichs (feed_columns.go)
+	r.Get("/admin/geraeteidentitaeten", h.DeviceIdentitiesPage) // Pipinet: Geraeteidentitaeten (device_identity_page.go)
 	r.Post("/admin/geraeteidentitaeten/{id}/sperren", h.DeviceIdentityRevoke)
-	r.Get("/abteilung/freigeben", h.AdminHomeUnlock)                        // Kennwort für fremde Abteilung (admin_home.go)
+	r.Get("/abteilung/freigeben", h.AdminHomeUnlock) // Kennwort für fremde Abteilung (admin_home.go)
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
-	r.Get("/admin/direktlinks", h.DirectLinksPage)                         // Direktlinks fuer Geraete-Seiten (direktlinks.go)
+	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)
 	h.securityRoutes(r)                                                     // Seite Security, Sammelweg fuer CSP-Meldungen (security_page.go)
 	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
@@ -3678,7 +3678,7 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), "user", user)
 		r = withSessionFingerprint(r.WithContext(ctx)) // Sitzung für die Stammabteilung der Administratoren (admin_home.go)
-		if h.mirrorGate(w, r) { // Spiegel: Regel C, eingeschränkter Modus (mirror.go)
+		if h.mirrorGate(w, r) {                        // Spiegel: Regel C, eingeschränkter Modus (mirror.go)
 			return
 		}
 		if h.adminHomeGate(w, r, user) { // Administrator mit Stammabteilung: Kennwort für fremde Abteilung
@@ -4914,7 +4914,9 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	// Stammabteilung eines Administrators: ändern nur mit frischer Kennwort-Bestätigung (admin_home_gate.go)
 	// Prüfen und Schreiben unter einer Sperre mit dem Abteilungsbaum (der Stand wird unter ihr neu gelesen).
 	homeGuarded := false
-	if currentUser.Role == users.RoleAdmin && h.adminHomeMode(ctx) != "off" {
+	// Gesperrt wird, wenn die Person Administrator ist oder es mit diesem Speichern wird; ob das stimmt, entscheidet
+	// die Prüfung unter der Sperre neu (die Rolle oben kann veraltet sein).
+	if (currentUser.Role == users.RoleAdmin || role == users.RoleAdmin) && h.adminHomeMode(ctx) != "off" {
 		release, lerr := h.adminHomeLockConn(ctx)
 		if lerr != nil {
 			http.Error(w, tr(h.requestLang(r), msgAdminHomeDeptErr), http.StatusServiceUnavailable)
@@ -4922,7 +4924,7 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		defer release()
 		homeGuarded = true
-		if ok, msg := h.adminHomeDeptChangeGuard(r, h.db, userID, strings.TrimSpace(r.FormValue("department"))); !ok {
+		if ok, msg := h.adminHomeDeptChangeGuard(r, h.db, userID, strings.TrimSpace(r.FormValue("department")), string(role)); !ok {
 			http.Error(w, msg, http.StatusForbidden)
 			return
 		}

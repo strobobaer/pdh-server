@@ -18,8 +18,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"pdh/internal/modules/document"
 	"pdh/internal/core/users"
+	"pdh/internal/modules/document"
 	"pdh/pkg/middleware"
 	"pdh/pkg/testdb"
 )
@@ -301,6 +301,33 @@ func TestAdminGate3ResolveErrorBlocks(t *testing.T) {
 	}
 	if h.adminHomeBlocksResolved(context.Background(), u.ID, "admin", nil, context.DeadlineExceeded) {
 		t.Fatal("ohne handelnde Person keine Sperre (Hintergrundlauf)")
+	}
+}
+
+// Sammelabfrage (Runde 3): eine Kennung ohne Eintrag in der Auflösung ist nicht „abteilungslos“, sondern ungeklärt und
+// gesperrt; im Modus „report“ wird nur protokolliert.
+func TestAdminGate3BatchMissingKeyBlocks(t *testing.T) {
+	e := newATEnv(t)
+	h, u, _, _, infA, infB := e.adminHome(t)
+	ctx := sessionReq("GET", "/", u, nil).Context()
+	unknown := "00000000-0000-4000-8000-000000000abc"
+	check, ok := h.recordPermBatch(ctx, u.ID, "admin", "infrastructure", []string{infA, infB, unknown})
+	if !ok {
+		t.Fatal("Sammelabfrage erwartet")
+	}
+	if !check(infA, "infrastructure.view") {
+		t.Fatal("eigene Anlage muss erlaubt sein")
+	}
+	if check(infB, "infrastructure.view") {
+		t.Fatal("fremde Anlage muss gesperrt sein")
+	}
+	if check(unknown, "infrastructure.view") {
+		t.Fatal("fehlender Schlüssel in der Auflösung darf nicht als abteilungslos erlaubt sein")
+	}
+	e.adminMode("report")
+	check, _ = h.recordPermBatch(ctx, u.ID, "admin", "infrastructure", []string{infA, infB, unknown})
+	if !check(unknown, "infrastructure.view") || !check(infB, "infrastructure.view") {
+		t.Fatal("report: nur protokollieren, nichts sperren")
 	}
 }
 

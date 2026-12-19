@@ -202,30 +202,55 @@ func TestAdminGateDeptChangeGuard(t *testing.T) {
 	nameA := e.id(`SELECT lower(name) FROM departments WHERE id = $1::uuid`, dA)
 	nameB := e.id(`SELECT name FROM departments WHERE id = $1::uuid`, dB)
 	// 1. die eigene Stammabteilung: nie selbst, auch nicht mit Kennwort
-	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{"reauth_password": {adminHomePw}}), pool, u.ID, nameB); ok || msg == "" {
+	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{"reauth_password": {adminHomePw}}), pool, u.ID, nameB, "admin"); ok || msg == "" {
 		t.Fatal("die eigene Stammabteilung darf auch mit Kennwort nicht geändert werden")
 	}
-	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{"reauth_password": {adminHomePw}}), pool, u.ID, ""); ok {
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{"reauth_password": {adminHomePw}}), pool, u.ID, "", "admin"); ok {
 		t.Fatal("die eigene Stammabteilung darf auch mit Kennwort nicht geleert werden")
 	}
 	// 2. ein anderer Administrator mit Stammabteilung: neue Abteilung außerhalb der Grenze abgelehnt, innerhalb mit Kennwort
-	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, u, url.Values{"reauth_password": {adminHomePw}}), pool, tgtID, nameB); ok {
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, u, url.Values{"reauth_password": {adminHomePw}}), pool, tgtID, nameB, "admin"); ok {
 		t.Fatalf("Ziel-Abteilung außerhalb der eigenen Grenze (%s) muss abgelehnt werden", dB)
 	}
 	// 3. Administrator ohne Stammabteilung: ohne Kennwort abgelehnt, mit Kennwort erlaubt
-	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, rootU, url.Values{}), pool, tgtID, nameB); ok || msg == "" {
+	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, rootU, url.Values{}), pool, tgtID, nameB, "admin"); ok || msg == "" {
 		t.Fatal("ohne Kennwort muss abgelehnt werden")
 	}
-	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, rootU, url.Values{"reauth_password": {adminHomePw}}), pool, tgtID, nameB); !ok {
+	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, rootU, url.Values{"reauth_password": {adminHomePw}}), pool, tgtID, nameB, "admin"); !ok {
 		t.Fatalf("mit Kennwort erlaubt: %s", msg)
 	}
 	// gleiche Abteilung: nie eine Nachfrage
-	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, rootU, url.Values{}), pool, tgtID, nameA); !ok {
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, rootU, url.Values{}), pool, tgtID, nameA, "admin"); !ok {
 		t.Fatal("keine Änderung, keine Nachfrage")
+	}
+	// 4. Runde 3: ein beschraenkter Handelnder leert die Stammabteilung eines anderen Administrators nie und setzt sie
+	// nie auf eine unbekannte oder fremde Abteilung; Rollenwechsel zum Administrator zaehlt wie ein Administrator.
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, u, url.Values{"reauth_password": {adminHomePw}}), pool, tgtID, "", "admin"); ok {
+		t.Fatal("Leeren der fremden Stammabteilung muss fuer einen beschraenkten Handelnden abgelehnt werden")
+	}
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, u, url.Values{"reauth_password": {adminHomePw}}), pool, tgtID, "gibt-es-nicht", "admin"); ok {
+		t.Fatal("unbekannte neue Abteilung muss abgelehnt werden")
+	}
+	plainID := e.user("ahplain", "user", false)
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+plainID, u, url.Values{"reauth_password": {adminHomePw}}), pool, plainID, "", "admin"); ok {
+		t.Fatal("Rolle Administrator ohne Stammabteilung darf ein beschraenkter Handelnder nicht vergeben")
+	}
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+plainID, u, url.Values{"reauth_password": {adminHomePw}}), pool, plainID, nameB, "admin"); ok {
+		t.Fatal("Rolle Administrator mit fremder Stammabteilung muss abgelehnt werden")
+	}
+	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+plainID, u, url.Values{}), pool, plainID, nameA, "admin"); !ok {
+		t.Fatalf("Rolle Administrator mit Stammabteilung in der eigenen Grenze ist erlaubt: %s", msg)
+	}
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+plainID, u, url.Values{}), pool, plainID, "", "user"); !ok {
+		t.Fatal("kein Administrator, keine Huerde")
+	}
+	// ohne Grenze darf der Administrator ohne Stammabteilung neue Administratoren ohne Stammabteilung anlegen
+	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+plainID, rootU, url.Values{}), pool, plainID, "", "admin"); !ok {
+		t.Fatalf("ohne Grenze: %s", msg)
 	}
 	// report: derselbe Ablauf, nur ohne Ablehnung
 	e.adminMode("report")
-	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{}), pool, u.ID, nameB); !ok {
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{}), pool, u.ID, nameB, "admin"); !ok {
 		t.Fatal("report darf nichts ändern")
 	}
 }

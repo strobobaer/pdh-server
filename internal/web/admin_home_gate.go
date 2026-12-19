@@ -188,12 +188,17 @@ func (h *Handler) adminHomeRecordBlocked(ctx context.Context, uid, role, refType
 }
 
 // adminHomeBatchBlocks: die Entscheidung von adminHomeBlocksResolved für viele Datensätze eines Typs (Grenze einmal
-// gelesen). Eine Kennung ohne Eintrag in der Sammelabfrage gilt als „ohne Abteilung“ (die Abfrage selbst meldet
-// Fehler über ok=false, dann wird je Datensatz geprüft).
-func (h *Handler) adminHomeBatchBlocks(ctx context.Context, uid, role string) func(depts []string) bool {
+// gelesen). Die Abfrage selbst meldet Fehler über ok=false, dann wird je Datensatz geprüft. Eine Kennung ohne
+// Eintrag in der Sammelabfrage gilt als ungeklärt und sperrt.
+func (h *Handler) adminHomeBatchBlocks(ctx context.Context, uid, role string) func(depts []string, found bool) bool {
 	allowed, mode := h.adminHomeDeptsMode(ctx, uid, role)
-	return func(depts []string) bool {
-		if len(allowed) == 0 || len(depts) == 0 || adminHomeMissing(allowed, depts) == "" {
+	return func(depts []string, found bool) bool {
+		// found = false: die Sammelabfrage kennt die Kennung nicht (fehlend oder unvollständig) – das ist nie
+		// „abteilungslos“, sondern ungeklärt und sperrt (im Modus „report“ nur protokolliert).
+		if len(allowed) == 0 {
+			return false
+		}
+		if found && (len(depts) == 0 || adminHomeMissing(allowed, depts) == "") {
 			return false
 		}
 		if mode != "on" {
@@ -317,10 +322,10 @@ func (h *Handler) adminHomeGate(w http.ResponseWriter, r *http.Request, u *users
 		return false
 	}
 	if fp == "" { // ohne Cookie keine Freigabe möglich
-			h.adminHomeRefuse(w, r, http.StatusForbidden, msgAdminHomeBearer)
-			return true
-		}
-		if r.Method == http.MethodGet && r.Header.Get("HX-Request") == "" {
+		h.adminHomeRefuse(w, r, http.StatusForbidden, msgAdminHomeBearer)
+		return true
+	}
+	if r.Method == http.MethodGet && r.Header.Get("HX-Request") == "" {
 		http.Redirect(w, r, adminHomeUnlockURL(missing, r.URL.RequestURI()), http.StatusFound)
 		return true
 	}
@@ -582,23 +587,29 @@ func (h *Handler) adminHomeDeptTreeGuard(r *http.Request, q adminHomeQ, op admin
 //
 // ok = speichern darf weiter; sonst msg. Die Änderung steht im Anmeldeprotokoll (authLog, Verfahren „stammabteilung“).
 // Im Modus „report“ dieselbe Entscheidung, nur protokolliert. Nach dem Speichern ruft der Aufrufer adminHomeCacheClear.
-func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, q adminHomeQ, targetID, newDept string) (ok bool, msg string) {
+func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, q adminHomeQ, targetID, newDept, newRole string) (ok bool, msg string) {
 	ctx := r.Context()
 	mode := h.adminHomeMode(ctx)
 	if mode == "off" || targetID == "" {
 		return true, ""
 	}
 	var role string
-	var oldID *string
-	if err := q.QueryRow(ctx, `SELECT role::text, department_id::text FROM users WHERE id = $1::uuid`, targetID).Scan(&role, &oldID); err != nil {
+	var oldHome *string
+	if err := q.QueryRow(ctx, `SELECT role::text, department_id::text FROM users WHERE id = $1::uuid`, targetID).Scan(&role, &oldHome); err != nil {
 		if isNoRows(err) {
 			return true, ""
 		}
 		componentLog("rechte").Error().Err(err).Msg("Stammabteilung: Person nicht lesbar")
 		return mode != "on", tr(h.requestLang(r), msgAdminHomeDeptErr)
 	}
-	if role != "admin" || oldID == nil || *oldID == "" {
-		return true, "" // wer noch keine Stammabteilung hat, bekommt sie ohne Hürde (das verengt nur)
+	// Die Rolle zählt unter der Sperre: Administrator ist die Person jetzt oder wird es mit diesem Speichern.
+	isAdmin, becomes := role == "admin", newRole == "admin" && role != "admin"
+	if !isAdmin && !becomes {
+		return true, ""
+	}
+	oldID := oldHome
+	if oldID != nil && *oldID == "" {
+		oldID = nil
 	}
 	// die neue Abteilung (Name wie im Formular) als Kennung
 	newID := ""
@@ -608,7 +619,10 @@ func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, q adminHomeQ, target
 			return mode != "on", tr(h.requestLang(r), msgAdminHomeDeptErr)
 		}
 	}
-	if newID != "" && strings.EqualFold(newID, *oldID) {
+	if isAdmin && oldID == nil && newID == "" {
+		return true, "" // weiterhin ohne Stammabteilung
+	}
+	if isAdmin && oldID != nil && newID != "" && strings.EqualFold(newID, *oldID) {
 		return true, "" // unverändert
 	}
 	deny := func(m string) (bool, string) {
@@ -626,10 +640,15 @@ func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, q adminHomeQ, target
 		if strings.EqualFold(actor.ID, targetID) {
 			return deny(msgAdminHomeChangeSelf)
 		}
-		if adminHomeMissing(lim, []string{strings.ToLower(*oldID)}) != "" || newID == "" && strings.TrimSpace(newDept) != "" ||
-			newID != "" && adminHomeMissing(lim, []string{strings.ToLower(newID)}) != "" {
+		// Beide Seiten muessen in der eigenen Grenze liegen: die bisherige (wenn es eine gibt) und eine
+		// konkrete neue - Leeren oder eine unbekannte Abteilung entlaesst aus der Grenze.
+		if oldID != nil && adminHomeMissing(lim, []string{strings.ToLower(*oldID)}) != "" || newID == "" ||
+			adminHomeMissing(lim, []string{strings.ToLower(newID)}) != "" {
 			return deny(msgAdminHomeChangeFar)
 		}
+	}
+	if becomes || oldID == nil {
+		return true, "" // wer noch keine Stammabteilung hat oder erst Administrator wird, bekommt sie ohne Huerde (das verengt nur)
 	}
 	if !h.canManageUsers(r) || !h.ssoReauth(r, actor) {
 		return deny(msgAdminHomeChange)
@@ -639,6 +658,7 @@ func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, q adminHomeQ, target
 	}
 	return true, ""
 }
+
 // adminHomeLimit: die Abteilungen (Stammabteilung samt Unterabteilungen plus Freigaben), auf die sich der handelnde
 // Administrator dieser Anfrage beschränkt. nil = keine Beschränkung. Für die Abkürzungen „Administrator sieht alles“.
 func (h *Handler) adminHomeLimit(r *http.Request) []string {
@@ -749,6 +769,7 @@ func (h *Handler) adminHomeBodyGuard(w http.ResponseWriter, r *http.Request) boo
 	}
 	return false
 }
+
 // scopeHome: wie rbac.Scope für die handelnde Person der Anfrage, aber mit der Stammabteilung eines Administrators
 // (Modus „on“): statt „überall“ nur Stammabteilung samt Unterabteilungen plus Freigaben.
 func (h *Handler) scopeHome(r *http.Request, perm string) (all bool, roots []string) {
@@ -759,5 +780,3 @@ func (h *Handler) scopeHome(r *http.Request, perm string) (all bool, roots []str
 	all, roots = h.rbac.Scope(u.ID, string(u.Role), perm)
 	return h.adminHomeCut(r, perm, all, roots)
 }
-
-

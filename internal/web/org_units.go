@@ -261,22 +261,6 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 	global := r.FormValue("is_global") != ""
 	lab := r.FormValue("is_test_lab") != ""
 	id := strings.TrimSpace(r.FormValue("id"))
-	// keine Zyklen: die uebergeordnete Abteilung darf nicht darunter liegen
-	if id != "" && parent != "" {
-		var cycle bool
-		if err := h.db.QueryRow(r.Context(), `
-			WITH RECURSIVE up AS (
-				SELECT id, parent_id, 0 AS depth FROM departments WHERE id = $1::uuid
-				UNION ALL SELECT d.id, d.parent_id, up.depth + 1 FROM up JOIN departments d ON d.id = up.parent_id WHERE up.depth < 50)
-			SELECT EXISTS (SELECT 1 FROM up WHERE id = $2::uuid)`, parent, id).Scan(&cycle); err != nil {
-			orgRedirect(w, r, "departments", "", err)
-			return
-		}
-		if cycle {
-			orgRedirect(w, r, "departments", "", errors.New("Eine Abteilung kann nicht unter sich selbst oder einer ihrer Unterabteilungen liegen"))
-			return
-		}
-	}
 	ctx := r.Context()
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -289,6 +273,22 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err := adminHomeLockTx(ctx, tx); err != nil {
 		orgRedirect(w, r, "departments", "", err)
 		return
+	}
+	// keine Zyklen: die uebergeordnete Abteilung darf nicht darunter liegen (unter der Sperre, im selben Stand wie das Schreiben)
+	if id != "" && parent != "" {
+		var cycle bool
+		if err := tx.QueryRow(ctx, `
+			WITH RECURSIVE up AS (
+				SELECT id, parent_id, 0 AS depth FROM departments WHERE id = $1::uuid
+				UNION ALL SELECT d.id, d.parent_id, up.depth + 1 FROM up JOIN departments d ON d.id = up.parent_id WHERE up.depth < 50)
+			SELECT EXISTS (SELECT 1 FROM up WHERE id = $2::uuid)`, parent, id).Scan(&cycle); err != nil {
+			orgRedirect(w, r, "departments", "", err)
+			return
+		}
+		if cycle {
+			orgRedirect(w, r, "departments", "", errors.New("Eine Abteilung kann nicht unter sich selbst oder einer ihrer Unterabteilungen liegen"))
+			return
+		}
 	}
 	// Abteilungsbaum im Bereich der Stammabteilung eines Administrators: Umhängen und Wiederbeleben nur mit frischer
 	// Kennwort-Bestätigung (sonst ließe sich die Abteilungsgrenze ohne Kennwort verschieben). Lesefehler lehnen ab.
