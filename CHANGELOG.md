@@ -10,12 +10,33 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.284] – 2026-12-19
+## [0.82.288] – 2026-12-19
 
 ### Sicherheit
 
 - Die Stammabteilung eines Administrators ist jetzt eine echte Grenze (im Modus „on“ von `rights.admin_home`): Sie gilt auch für Schreibwege, die Schnittstelle, KI-Zugang, Copilot sowie Lager und Messmittel, nicht nur für Seiten und Listen. Fremde Abteilungen gibt nur die Kennwort-Freigabe in der Oberfläche frei; ein Listenfilter auf eine fremde Abteilung zeigt den Hinweis „Freigabe nötig“. Die Stammabteilung eines Administrators ändert nur noch die Benutzerverwaltung mit frischer Kennwort-Bestätigung. Im Modus „report“ ändert sich nichts.
 - Nachbesserung zur Grenze: Das Umhängen, Wiederbeleben und Löschen einer Abteilung im Bereich der Stammabteilung eines Administrators verlangt eine frische Kennwort-Bestätigung (Kennwortfeld im Formular); die eigene Stammabteilung samt übergeordneten Abteilungen löst ein Administrator nie selbst auf (auch nicht mit Kennwort), eine Stammabteilung wird erst gelöscht, wenn ihre Administratoren umgesetzt sind, und ein Administrator mit Stammabteilung ändert die eines anderen nur innerhalb seiner eigenen Grenze – Prüfung und Schreiben laufen dabei unter einer gemeinsamen Sperre. Eine stillgelegte Stammabteilung sperrt die Sicht statt alles freizugeben, ein nicht lesbarer Schalter gilt im Zweifel als „on“, und eine nicht auflösbare Abteilung eines Datensatzes sperrt (nie „abteilungslos“). Lagerbewegungen, Zeitbuchungen, Ansichtsrechte (jetzt geschnitten, nicht nur ersetzt), Abteilungsdokumente, Schicht-PDF, die PDH-App, die Karte am Leitstand, Dateien (Sicht-Zwischenspeicher je Freigabe) und das Rechte-Tor der Schnittstelle halten die Stammabteilung ein; Beteiligt-Sein hebt sie nicht auf; beim Anlegen über die Schnittstelle werden Anlage und Abteilung im Inhalt geprüft, auch bei tief verschachteltem oder unlesbarem Inhalt. Freigaben enden mit ihrem echten Ablauf, beim Abmelden und bei Kennwort- oder Rollenwechsel. Der Modus „report“ ist ein vollständiger Probelauf (gleiche Entscheidung, nur protokolliert). Nicht erfasst bleiben Grafana, pgAdmin, n8n, code-server, das Host-Terminal, ein zweites Administratorkonto ohne Stammabteilung, eine eigene Rolle mit allen Rechten und bereits geöffnete Live-Verbindungen; das steht ehrlich im Handbuch.
+## [0.82.287] – 2026-12-19
+
+### Sicherheit
+
+- Ausfüllformulare: Ausfüllen, Fotos, Unterschrift, Abgeben und Verwerfen verlangen das Recht „Formulare lesen und verwenden“ an der Abteilung des Formulars, auch für den Ersteller; eigene abgegebene Formulare bleiben einsehbar.
+- Ausfüllformulare: Die PDF-Kopie am Bezug wird nur abgelegt, wenn die Person dort Dateien ablegen darf; sonst wird trotzdem abgegeben und ein Hinweis gezeigt.
+- Ausfüllformulare: Das Recht wird vor dem Anlegen geprüft, es entsteht kein Entwurf mehr ohne Recht.
+- Ausfüllformulare: Die Datenbank sichert abgegebene Formulare vollständig (nur als Entwurf anlegen, nur die nötigen Spalten je Zustandswechsel, PDF-Prüfsumme, Antworten, Fotos und Unterschriften nie in andere Formulare verschiebbar, Abgabe und gleichzeitige Änderung warten aufeinander, Unterschrift nur auf das eigene Bild).
+- Ausfüllformulare: Fotos werden begrenzt (12000 Pixel je Seite, 24 Megapixel), vollständig geprüft und neu abgelegt; beschädigte Fotos werden abgewiesen. Die Aufbereitung läuft vor dem Speichern, ohne die Formularzeile zu sperren.
+
+### Behoben
+
+- Ausfüllformulare: Die Unterschrift gilt nur für den bestätigten Stand; ändern sich Antworten oder Fotos, muss neu unterschrieben werden. Leere und schon verwendete Unterschriften werden abgewiesen.
+- Ausfüllformulare: Eine Unterschrift wird erst gesendet, wenn der Stand sicher gespeichert ist (kein Fehler, keine neuen Eingaben, keine offenen Fotos); sonst wartet sie mit Hinweis. Abgeben geht nur einmal zugleich.
+- Ausfüllformulare: Eine Unterschrift gilt nur für den Stand beim Klick; wird danach noch etwas geändert, wird sie verworfen und muss neu gezeichnet werden. Ein schon beanstandeter Stand wird nicht noch einmal gesendet.
+- Ausfüllformulare: Die PDF-Kopie eines abgegebenen Formulars muss in derselben Buchung wie die Abgabe entstanden sein, zu diesem Formular und seinem Bezug gehören und darf nur einem Formular zugeordnet werden; dasselbe Unterschriftsbild nehmen auch zwei Formulare gleichzeitig nicht an; die Fotos eines Speichervorgangs sind schon beim Aufbereiten auf 60 MB begrenzt.
+- Ausfüllformulare: Zahlen werden im Browser wie auf dem Server als Text normalisiert (ohne Rundungsfehler, kein „-0“, große Werte exakt).
+- Ausfüllformulare: Bei Eingabe- oder Foto-Problemen wird nicht mehr abgegeben, der Entwurf bleibt mit den Hinweisen.
+- Ausfüllformulare: Das Zwischenspeichern verliert keine Eingaben mehr, die während des Speicherns gemacht wurden, meldet Eingabeprobleme und wartet bei Speichern und Abgeben auf einen laufenden Speichervorgang.
+- Ausfüllformulare: Bedingungen („Sichtbar, wenn“) werten im Browser wie auf dem Server aus (Dezimalkomma, Auswahl und Ja/Nein getrennt).
+- Ausfüllformulare: Gleichzeitiges Abgeben und Verwerfen meldet nicht mehr fälschlich „verworfen“; die Liste „Alle abgegebenen“ zeigt zuerst, was du sehen darfst.
 
 ## [0.82.283] – 2026-12-19
 

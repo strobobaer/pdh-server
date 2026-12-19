@@ -90,8 +90,15 @@ func (h *Handler) FormFillList(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Rows = append(d.Rows, row)
 	}
-	if rows, err := h.db.Query(r.Context(), `SELECT i.id::text, d.doc_number, d.name, i.ref_label, i.updated_at FROM form_instances i JOIN documents d ON d.id = i.document_id
-		WHERE i.created_by = $1::uuid AND i.state = 'draft' ORDER BY i.updated_at DESC LIMIT 20`, getUser(r).ID); err == nil {
+	// nur Entwürfe, die die Person noch ausfüllen darf (Recht an der Abteilung der Instanz)
+	draftSQL := `SELECT i.id::text, d.doc_number, d.name, i.ref_label, i.updated_at FROM form_instances i JOIN documents d ON d.id = i.document_id
+		WHERE i.created_by = $1::uuid AND i.state = 'draft'`
+	draftArgs := []any{getUser(r).ID}
+	if !h.formsAll(r, permFormsView) {
+		draftSQL += ` AND COALESCE(i.department_id, '` + docNoDept + `'::uuid) = ANY($2::uuid[])`
+		draftArgs = append(draftArgs, h.formViewableDepts(r))
+	}
+	if rows, err := h.db.Query(r.Context(), draftSQL+` ORDER BY i.updated_at DESC LIMIT 20`, draftArgs...); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var x fillInstRow
