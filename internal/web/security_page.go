@@ -363,7 +363,7 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 	h.secForget()
 	if u := getUser(r); u != nil {
 		componentLog("sicherheit").Info().Str("user", u.ID).Bool("csrf_vorher", old.CSRF).Str("csrf", vals[keySecCSRF]).
-			Str("csp", csp).Str("uploads", uploads).Msg("sicherheitseinstellungen geändert")
+			Str("csp", csp).Str("skript_regel", script).Str("uploads", uploads).Msg("sicherheitseinstellungen geändert")
 	}
 	back("saved")
 }

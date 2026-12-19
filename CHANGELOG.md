@@ -14,7 +14,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 
-- Strenge Skript-Regel mit Nonce, zunächst nur melden: Jede Seite bekommt eine eigene Nonce, und das PDH prüft in der Vorgabe „Nur melden“, ob alle Skript-Blöcke sie tragen. Es wird nichts gesperrt. Unter Verwaltung → Server → Security wählst du „Nur melden: Skript-Blöcke (Vorgabe)“, „Nur melden: Skript-Blöcke und Ereignis-Attribute“ oder „Aus“; die Meldungen (script-src-elem, script-src-attr) stehen in der Tabelle der Content-Security-Policy. Durchgesetzt wird die Regel erst, wenn diese Meldungen leer sind.
+- Strenge Skript-Regel, in dieser Version nur als Meldung: Das PDH meldet, welche Inline-Skripte und Ereignis-Attribute die Seiten noch haben (Inventur für die spätere Umstellung auf Nonce in den Vorlagen). Es wird nichts gesperrt und nichts durchgesetzt. Unter Verwaltung → Server → Security wählst du „Nur melden: Skript-Blöcke (Vorgabe)“, „Nur melden: Skript-Blöcke und Ereignis-Attribute“ oder „Aus“; die Fundstellen (script-src-elem, script-src-attr) stehen in der Tabelle der Content-Security-Policy. Die Nonce setzt das PDH beim Ausliefern vor jedes Skript-Tag; das schützt noch nicht vor eingeschleusten Skript-Blöcken. Durchsetzen ist erst sinnvoll, wenn die Vorlagen die Nonce selbst setzen und die Meldungen leer sind.
 - Dateien unter `/uploads` mit Zugangsschlüssel: Auch hier gelten jetzt eine beendete Terminal-PDH-Sitzung und ein gesperrtes oder entkoppeltes Terminal wie in der Oberfläche.
 - Dateien unter `/uploads` im Modus „Aus“ (Notbremse) bekommen `Cache-Control: private, no-cache` und landen nie in einem gemeinsamen Zwischenspeicher.
 - Die Fotos der Lieferschein-Erkennung werden nur noch ausgeliefert, wenn die Adresse eine Datei und keinen Ordner meint (keine Ordnerliste).

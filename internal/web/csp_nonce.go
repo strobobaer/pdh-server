@@ -1,20 +1,23 @@
 package web
 
-// Sicherheitspaket 8: strenge Skript-Regel (Content-Security-Policy) mit Nonce – zunächst nur melden.
+// Sicherheitspaket 8: Inventur der Inline-Skripte mit Nonce – zunächst nur melden.
 //
-// Ziel ist eine Regel „script-src 'self' 'nonce-…'“ ohne 'unsafe-inline'. Die Seiten tragen heute rund 160 eigene
-// Skript-Blöcke und viele Ereignis-Attribute (onclick=…); beides lässt sich nicht in einem Schritt umstellen.
-// Deshalb wirkt die Regel in zwei Stufen und wird nie durchgesetzt, solange die Meldungen nicht leer sind:
+// Ziel ist später eine Regel „script-src 'self' 'nonce-…'“ ohne 'unsafe-inline'. Die Seiten tragen heute rund 160
+// eigene Skript-Blöcke und viele Ereignis-Attribute (onclick=…); beides lässt sich nicht in einem Schritt umstellen.
+// Diese Version setzt nichts durch, sie meldet nur, was es noch gibt (eine Inventur für die spätere Umstellung):
 //
 //	off         keine zusätzliche Regel
 //	report      (Vorgabe) script-src-elem: Skript-Blöcke und Skript-Dateien; nur melden
 //	report-all  zusätzlich script-src-attr: Ereignis-Attribute (onclick=…); nur melden
 //
 // Jede HTML-Antwort bekommt dazu eine eigene Nonce; die Antwort wird auf dem Weg nach draußen so umgeschrieben, dass
-// jedes „<script“ diese Nonce trägt (csp_nonce.go, nonceWriter). Die Regel steht als zweite Content-Security-Policy-
-// Report-Only-Kopfzeile neben den Grundregeln aus security.go; die Meldungen laufen über denselben Sammelweg
-// (secReportPath) und stehen auf Verwaltung › Security. Skripte, die htmx aus nachgeladenen Teilseiten ausführt,
-// tragen die Nonce der Teilseite, nicht der Seite – sie werden bis zur Umstellung gemeldet.
+// jedes „<script“ diese Nonce trägt (nonceWriter). Weil die Nonce hinter jedes „<script“ gesetzt wird, auch hinter ein
+// eingeschleustes, schützt diese Umschreibung noch nicht vor eingeschleusten Skript-Blöcken. Sinnvoll durchsetzen lässt
+// sich die Regel erst, wenn die Vorlagen die Nonce selbst setzen (Vorlagenfunktion statt Umschreiben) und die
+// Ereignis-Attribute entfallen. Die Regel steht als zweite Content-Security-Policy-Report-Only-Kopfzeile neben den
+// Grundregeln aus security.go; die Meldungen laufen über denselben Sammelweg (secReportPath) und stehen auf
+// Verwaltung › Security. Skripte, die htmx aus nachgeladenen Teilseiten ausführt, tragen die Nonce der Teilseite, nicht
+// der Seite – sie werden bis zur Umstellung gemeldet.
 
 import (
 	"bufio"
@@ -78,15 +81,19 @@ func newCSPNonce() string {
 	return base64.RawStdEncoding.EncodeToString(b)
 }
 
-// nonceWriter schreibt HTML-Antworten um: vor „<script“ kommt ` nonce="…"`, und die zweite Report-Only-Regel wird
-// gesetzt. Alles andere (nicht HTML, eigene Content-Security-Policy der Seite mit default-src, komprimierte Antworten) geht
-// unverändert durch.
+// nonceWriter schreibt HTML-Antworten um: hinter „<script“ kommt ` nonce="…"`, und die zweite Report-Only-Regel wird
+// gesetzt. Alles andere (nicht HTML, eigene Content-Security-Policy der Seite mit default-src, komprimierte Antworten)
+// geht unverändert durch.
 type nonceWriter struct {
 	http.ResponseWriter
 	mode, nonce string
 	decided     bool
 	rewrite     bool
-	carry       []byte // Ende des letzten Stücks, das der Anfang von „<script“ sein könnte
+	attr        []byte  // das Attribut, einmal je Antwort angelegt
+	carry       [8]byte // Ende des letzten Stücks, das der Anfang von „<script“ sein könnte
+	nCarry      int
+	join        [8]byte // Arbeitsfeld fuer das Klaeren des zurueckgehaltenen Stichworts
+	buf         []byte  // Ausgabe eines Aufrufs, wird wiederverwendet
 }
 
 func (w *nonceWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -106,6 +113,7 @@ func (w *nonceWriter) decide(code int, sniff []byte) {
 		return
 	}
 	w.rewrite = true
+	w.attr = []byte(" nonce=\"" + w.nonce + "\"")
 	hd.Del("Content-Length") // die Länge ändert sich
 	hd.Add("Content-Security-Policy-Report-Only", cspScriptPolicy(w.mode, w.nonce))
 }
@@ -122,82 +130,115 @@ func (w *nonceWriter) Write(p []byte) (int, error) {
 	if !w.rewrite {
 		return w.ResponseWriter.Write(p)
 	}
-	out := w.process(p)
-	if len(out) > 0 {
-		if _, err := w.ResponseWriter.Write(out); err != nil {
+	if w.nCarry == 0 && bytes.IndexByte(p, '<') < 0 { // schneller Weg: nichts zu tun
+		return w.ResponseWriter.Write(p)
+	}
+	w.buf = w.buf[:0]
+	w.process(p)
+	if len(w.buf) > 0 {
+		if _, err := w.ResponseWriter.Write(w.buf); err != nil {
 			return 0, err
 		}
 	}
 	return len(p), nil
 }
 
-// process: setzt die Nonce hinter jedes „<script“ (gefolgt von Leerraum, „>“ oder „/“) und hält ein mögliches
-// halbes Stichwort am Ende des Stücks zurück.
-func (w *nonceWriter) process(p []byte) []byte {
-	data := p
-	if len(w.carry) > 0 {
-		data = append(append([]byte{}, w.carry...), p...)
-		w.carry = nil
-	}
-	const key = "<script"
-	attr := []byte(` nonce="` + w.nonce + `"`)
-	var out bytes.Buffer
-	out.Grow(len(data) + 64)
-	i := 0
-	for {
-		j := indexFold(data[i:], key)
-		if j < 0 {
-			break
-		}
-		j += i
-		end := j + len(key)
-		if end >= len(data) { // das Zeichen danach fehlt noch
-			out.Write(data[i:j])
-			w.carry = append([]byte{}, data[j:]...)
-			return out.Bytes()
-		}
-		out.Write(data[i:end])
-		switch data[end] {
-		case ' ', '\t', '\r', '\n', '>', '/':
-			out.Write(attr)
-		}
-		i = end
-	}
-	// Rest: ein mögliches Stichwort-Anfang am Ende zurückhalten
-	rest := data[i:]
-	keep := 0
-	for n := len(key) - 1; n >= 1; n-- {
-		if len(rest) >= n && strings.EqualFold(string(rest[len(rest)-n:]), key[:n]) {
-			keep = n
-			break
-		}
-	}
-	out.Write(rest[:len(rest)-keep])
-	if keep > 0 {
-		w.carry = append([]byte{}, rest[len(rest)-keep:]...)
-	}
-	return out.Bytes()
-}
+const nonceKey = "<script"
 
-// indexFold: wie bytes.Index, ohne Rücksicht auf Groß-/Kleinschreibung (key ist klein).
-func indexFold(b []byte, key string) int {
-	n := len(key)
-	for i := 0; i+n <= len(b); i++ {
-		if b[i] != '<' {
-			continue
+// nonceMatch: wie viele Anfangsbytes von b passen zu „<script“ (ohne Rücksicht auf Groß-/Kleinschreibung), höchstens 7.
+func nonceMatch(b []byte) int {
+	n := len(b)
+	if n > len(nonceKey) {
+		n = len(nonceKey)
+	}
+	for i := 0; i < n; i++ {
+		c := b[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
 		}
-		if strings.EqualFold(string(b[i:i+n]), key) {
+		if c != nonceKey[i] {
 			return i
 		}
 	}
-	return -1
+	return n
+}
+
+func nonceDelim(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '>' || c == '/'
+}
+
+// out sammelt ein Stück der Ausgabe dieses Aufrufs (ein einziger Aufruf an den eigentlichen Schreiber).
+func (w *nonceWriter) out(b []byte) { w.buf = append(w.buf, b...) }
+
+// process: setzt die Nonce hinter jedes „<script“ (gefolgt von Leerraum, „>“ oder „/“). Ein mögliches halbes Stichwort
+// am Ende eines Stücks (höchstens 7 Byte) wird bis zum nächsten Stück zurückgehalten. Die Stücke gehen ohne
+// Zwischenpuffer direkt weiter.
+func (w *nonceWriter) process(p []byte) {
+	i := 0
+	if w.nCarry > 0 { // zurückgehaltenes Stichwort zuerst klären
+		j := &w.join
+		n := w.nCarry
+		copy(j[:], w.carry[:n])
+		take := 8 - n
+		if take > len(p) {
+			take = len(p)
+		}
+		copy(j[n:], p[:take])
+		total := n + take
+		cmp := total
+		if cmp > 7 {
+			cmp = 7
+		}
+		switch {
+		case nonceMatch(j[:cmp]) < cmp: // war doch kein Stichwort
+			w.out(w.carry[:n])
+			w.nCarry = 0
+		case total < 8: // noch unklar
+			copy(w.carry[:], j[:total])
+			w.nCarry = total
+			return
+		default: // „<script“ plus Zeichen danach
+			w.out(j[:7])
+			if nonceDelim(j[7]) {
+				w.out(w.attr)
+			}
+			w.nCarry = 0
+			i = 7 - n
+		}
+	}
+	for i < len(p) {
+		k := bytes.IndexByte(p[i:], '<')
+		if k < 0 {
+			w.out(p[i:])
+			break
+		}
+		pos := i + k
+		rest := p[pos:]
+		m := nonceMatch(rest)
+		switch {
+		case m == 7 && len(rest) > 7:
+			w.out(p[i : pos+7])
+			if nonceDelim(rest[7]) {
+				w.out(w.attr)
+			}
+			i = pos + 7
+		case m == len(rest): // Stichwort oder sein Anfang reicht bis ans Ende des Stücks
+			w.out(p[i:pos])
+			copy(w.carry[:], rest)
+			w.nCarry = len(rest)
+			return
+		default:
+			w.out(p[i : pos+1])
+			i = pos + 1
+		}
+	}
 }
 
 // finish schreibt das zurückgehaltene Ende.
 func (w *nonceWriter) finish() {
-	if len(w.carry) > 0 {
-		_, _ = w.ResponseWriter.Write(w.carry)
-		w.carry = nil
+	if w.nCarry > 0 {
+		_, _ = w.ResponseWriter.Write(w.carry[:w.nCarry])
+		w.nCarry = 0
 	}
 }
 
