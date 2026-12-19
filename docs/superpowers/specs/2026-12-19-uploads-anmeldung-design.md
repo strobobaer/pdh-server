@@ -1,6 +1,6 @@
 # Entwurf: Anhänge nur mit Anmeldung (`/uploads` schützen) (19.12.2026)
 
-Stand: **Entwurf, vom Anwender noch nicht bestätigt.** Branch `docs/uploads-anmeldung`, Grundlage `main`
+Stand: **Entwurf, vom Anwender am 19.12.2026 bestätigt („Passt“); gebaut als Sicherheitspaket 7 (0.82.279).** Branch `docs/uploads-anmeldung`, Grundlage `main`
 `fcfc9617` (0.82.274). Versionen (ab 0.82.279) und Migrationen (ab 421) sind Platzhalter und werden beim Merge
 gegen `main` neu vergeben. Gehört zur Reihe der Sicherheitspakete (AGENTS.md Punkt 106: „Das Sicherheitsaudit
 gehört zur Reihe der Sicherheitspakete“). Wunsch des Anwenders: **Anhänge nur mit Anmeldung und mit Sichtprüfung

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
 
 	"pdh/internal/core/users"
 )
@@ -170,6 +171,78 @@ func TestUploadsGuardGuestBoardDoc(t *testing.T) {
 	guestDocURLs(&v, slug)
 	if v.Docs[0].URL != "/global/doc/"+att+"?b="+slug {
 		t.Errorf("Gast-Adresse: %q", v.Docs[0].URL)
+	}
+}
+
+// Zweckgebundenes Token (scope) und ungültiges Token sind keine Anmeldung für Dateien.
+func TestUploadsGuardScopedToken(t *testing.T) {
+	e := newWFEnv(t)
+	e.h.jwtSecret = "ugsecret"
+	sign := func(secret string, claims jwt.MapClaims) string {
+		s, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	base := func(extra string) jwt.MapClaims {
+		c := jwt.MapClaims{"sub": e.other, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}
+		if extra != "" {
+			c["scope"] = extra
+		}
+		return c
+	}
+	for name, tok := range map[string]string{
+		"scope":              sign("ugsecret", base("complete")),
+		"falsche Signatur":   sign("anderes", base("")),
+		"abgelaufen":         sign("ugsecret", jwt.MapClaims{"sub": e.other, "iat": 1, "exp": 2}),
+		"ohne Kennung (sub)": sign("ugsecret", jwt.MapClaims{"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix()}),
+	} {
+		req := httptest.NewRequest("GET", "/uploads/ticket/x/a.jpg", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		if u := e.h.uploadsActor(req); u != nil {
+			t.Errorf("%s: wurde als Person erkannt", name)
+		}
+	}
+}
+
+// Lieferschein-Fotos: nur mit dem Recht, Teile zu bearbeiten.
+func TestUploadsGuardScanFileRoute(t *testing.T) {
+	e := newWFEnv(t)
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll(filepath.Join("uploads", "inventory-scans", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join("uploads", "inventory-scans", "x", "a.png"), []byte("\x89PNG\r\n\x1a\nx"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scan := e.id(`INSERT INTO inventory_scans (kind, status, files, created_by) VALUES ('delivery', 'done', $1::jsonb, $2::uuid) RETURNING id::text`,
+		`[{"path":"inventory-scans/x/a.png","name":"a.png","type":"image/png"},{"path":"inventory-scans/..\\..\\x.png","name":"b","type":"image/png"}]`, e.other)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM inventory_scans WHERE id = $1::uuid`, scan)
+	})
+	with := e.roleUser("ugscan", "")
+	e.grant(with.ID, "inventory.edit", "", true)
+	without := e.roleUser("ugscan0", "")
+	e.warm()
+	r := chi.NewRouter()
+	r.Get("/inventory/scan/{id}/file/{n}", e.h.InventoryScanFile)
+	get := func(u *users.User, n string) int {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, withUser(httptest.NewRequest("GET", "/inventory/scan/"+scan+"/file/"+n, nil), u))
+		return rec.Code
+	}
+	if c := get(with, "0"); c != http.StatusOK {
+		t.Errorf("mit Recht: %d, will 200", c)
+	}
+	if c := get(without, "0"); c != http.StatusNotFound {
+		t.Errorf("ohne Recht: %d, will 404", c)
+	}
+	if c := get(with, "1"); c != http.StatusNotFound {
+		t.Errorf("Pfadtrick im gespeicherten Pfad: %d, will 404", c)
+	}
+	if c := get(with, "9"); c != http.StatusNotFound {
+		t.Errorf("unbekannte Datei: %d, will 404", c)
 	}
 }
 
