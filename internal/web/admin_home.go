@@ -104,6 +104,9 @@ func adminHomeGranted(uid, fp string) []string {
 
 // adminHomeGrantedUntil: wie adminHomeGranted, dazu der früheste Ablauf der benutzten Freigaben (Null = keine).
 func adminHomeGrantedUntil(uid, fp string) ([]string, time.Time) {
+	if cacheOn() {
+		return adminHomeGrantedCache(uid, fp)
+	}
 	adminHomeGrants.Lock()
 	defer adminHomeGrants.Unlock()
 	now := time.Now()
@@ -129,6 +132,7 @@ func adminHomeGrant(uid, fp, dept string) {
 	adminHomeGrants.Lock()
 	adminHomeGrants.m[adminHomeGrantKey(uid, fp, dept)] = time.Now().Add(adminHomeTTL)
 	adminHomeGrants.Unlock()
+	adminHomeGrantCache(uid, fp, dept)
 	adminHomeCacheClear()
 }
 
@@ -150,6 +154,7 @@ func adminHomeRevoke(uid, fp string) {
 		}
 	}
 	adminHomeGrants.Unlock()
+	adminHomeRevokeCache(uid, fp)
 	adminHomeCacheClear()
 }
 

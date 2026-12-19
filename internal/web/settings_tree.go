@@ -134,6 +134,7 @@ var settingsGroups = []settingsGroupDef{
 		srvLeaf("database", "Datenbank", "ti-database", nil),
 		srvLeaf("logging", "Protokoll", "ti-file-analytics", nil),
 		srvLeaf("dr", "Ausfallschutz", "ti-shield-check", nil),
+		srvLeaf("cache", "Zwischenspeicher (Valkey)", "ti-bolt", nil),
 	}},
 	{"g:mail", "Mail & Benachrichtigungen", "ti-mail", []settingsLeafDef{
 		srvLeaf("mail", "E-Mail", "ti-mail", nil),

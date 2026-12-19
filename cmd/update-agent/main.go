@@ -38,6 +38,8 @@ type updateAgent struct {
 	drPartner func(context.Context) bool                                        // nil = pdh-ha-Status (dr_timeline.go)
 	ha        haJob                                                             // pdh-ha-Installation (ha.go)
 	haRun     func(context.Context, string, map[string]string, io.Writer) error // nil = hostCommandEnv
+	valkey    haJob                                                             // Valkey installieren/entfernen (valkey.go)
+	valkeyRun func(context.Context, string, map[string]string, io.Writer) error // nil = hostCommandEnv
 	esppdh    esppdhJob                                                         // ESPHome-Einrichtung (esppdh.go)
 	esppdhRun func(context.Context, string, map[string]string) (string, error)  // nil = hostCommandEnv (esppdh.go)
 
@@ -218,6 +220,10 @@ func main() {
 	// Ausfallschutz mit zwei Servern – pdh-ha (ha.go)
 	mux.Handle("POST /v1/ha/install", agent.authorized(http.HandlerFunc(agent.haInstallHandler)))
 	mux.Handle("GET /v1/ha/install", agent.authorized(http.HandlerFunc(agent.haInstallStatusHandler)))
+	// Zwischenspeicher Valkey: installieren, entfernen, Stand (valkey.go)
+	mux.Handle("POST /v1/valkey/install", agent.authorized(http.HandlerFunc(agent.valkeyInstallHandler)))
+	mux.Handle("POST /v1/valkey/remove", agent.authorized(http.HandlerFunc(agent.valkeyRemoveHandler)))
+	mux.Handle("GET /v1/valkey/install", agent.authorized(http.HandlerFunc(agent.valkeyStatusHandler)))
 	// Update auf dem Einzelserver und Wartungsfenster (job.go, window.go)
 	mux.Handle("GET /v1/update/job", agent.authorized(http.HandlerFunc(agent.jobHandler)))
 	mux.Handle("POST /v1/update/job/start", agent.authorized(http.HandlerFunc(agent.jobStartHandler)))

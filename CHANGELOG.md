@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.289] – 2026-12-19
+
+### Neu
+
+- Optionaler Zwischenspeicher Valkey: Server-Einstellungen → Zwischenspeicher. Das PDH merkt sich damit kurz die Freigaben der Abteilungsgrenze, die Sicht auf Dateien und die Einstellung „Netze innen/außen“, statt sie bei jeder Anfrage aus der Datenbank zu lesen. Jeder Server hat seinen eigenen, unabhängigen Valkey (ohne Verbindung untereinander); er speichert nichts auf die Festplatte, steht nicht in der Sicherung und wird nach jedem Update und jeder Wiederherstellung geleert.
+- „Valkey installieren“: Der Update-Agent installiert das Paket „valkey-server“ des Betriebssystems und richtet den Dienst „valkey-pdh“ ein (nur 127.0.0.1, mit Kennwort, höchstens 64 MB). Fehlt das Paket in den Paketquellen, endet die Installation mit einer klaren Meldung und ohne Änderung. Ein externer Valkey des Betriebs lässt sich stattdessen eintragen; eingeschaltet wird immer erst nach einer gelungenen Prüfung (Schreiben, Lesen, Ablaufen).
+- Der Zustand des Zwischenspeichers (aus, ok, gestört) steht auf der Karte und in /health (Feld „valkey“, nur aus dem Firmennetz).
+
+### Sicherheit
+
+- Die Datenbank bleibt maßgeblich: Ist Valkey aus oder gestört, fragt das PDH die Datenbank; ein Fehler im Zwischenspeicher erlaubt nie etwas (eine Freigabe einer fremden Abteilung muss dann neu mit dem Kennwort bestätigt werden). Wird eine Freigabe zurückgezogen, während Valkey nicht antwortet, kehrt sie nach dessen Rückkehr nicht zurück. Ein Wert, den ein Leser vor einer Änderung gelesen hat, wird nach der Änderung nie mehr ausgeliefert (Generationszähler je Bereich, Erhöhung erst nach dem Speichern der Änderung).
 ## [0.82.288] – 2026-12-19
 
 ### Sicherheit

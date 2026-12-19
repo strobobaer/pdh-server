@@ -346,6 +346,7 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		adminHomeCacheClear() // erst nach dem Commit: der Zwischenspeicher der Grenze liest den neuen Stand
+		cacheBumpSight(r.Context())
 	}
 	orgRedirect(w, r, "departments", "Abteilung gespeichert", err)
 }
@@ -381,6 +382,7 @@ func (h *Handler) DepartmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		err = tx.Commit(ctx)
 		if err == nil {
 			adminHomeCacheClear()
+			cacheBumpSight(r.Context())
 		}
 	}
 	if err == nil && tag.RowsAffected() == 0 {

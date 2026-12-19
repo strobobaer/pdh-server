@@ -194,6 +194,7 @@ type ServerConfigData struct {
 	DR             drView          // Reiter „Ausfallschutz“ (dr.go), nur geladen wenn geöffnet
 	Origin         string          // „Du kommst gerade aus“ (widgets/origin_hint.gohtml)
 	ESPPDH         esppdhPanel     // Reiter „ESPPDH“ (esppdh_settings.go), nur geladen wenn geöffnet
+	Cache          cachePanel      // Reiter „Zwischenspeicher“ (cache_valkey.go), nur geladen wenn geöffnet
 	AgentReady     bool            // Update-Agent kann .env.docker bereinigen
 	NCTheme        ncTheme         // Reiter Nextcloud: Erscheinungsbild übernehmen (nextcloud_theming.go)
 	NCAdmin        ncAdminView     // Reiter Nextcloud: Dienstkonto des PDH (nextcloud_admin.go)
@@ -212,7 +213,7 @@ type ServerConfigData struct {
 // Gruppe. UniFi, Omada und SNMP gibt es nur mit ihrem Recht.
 func (d ServerConfigData) ActiveTab() string {
 	switch d.Tab {
-	case "branding", "passwords", "vpn", "esppdh", "dr":
+	case "branding", "passwords", "vpn", "esppdh", "dr", "cache":
 		return d.Tab
 	case "unifi":
 		if d.Unifi.Can {
@@ -348,6 +349,9 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 		u := getUser(r)
 		d.DR.HA.CanConfirmUpdate, d.DR.HA.CanAbortUpdate = h.maintMayAct(u)
 		d.DR.HA.MirrorCan, d.DR.HA.MirrorAdmin = h.maintMayWindow(r, permFileMirror), h.maintMayWindow(r, permFileMirrorAdmin)
+	}
+	if d.Tab == "cache" { // fragt Valkey und den Update-Agenten – nur wenn der Reiter offen ist
+		d.Cache = h.cachePanelFor(r.Context())
 	}
 	if d.Tab == "esppdh" { // ruft „esphome version“ auf – nur wenn der Reiter offen ist
 		d.ESPPDH = h.esppdhPanelFor(r.Context())

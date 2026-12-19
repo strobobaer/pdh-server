@@ -54,7 +54,7 @@ func TestSettingsTreeCoversAdminArea(t *testing.T) {
 	for _, g := range envGroups {
 		want["srv:"+g.Key] = true
 	}
-	for _, k := range []string{"branding", "passwords", "vpn", "unifi", "omada", "snmp", "esppdh", "dr"} {
+	for _, k := range []string{"branding", "passwords", "vpn", "unifi", "omada", "snmp", "esppdh", "dr", "cache"} {
 		want["srv:"+k] = true
 	}
 	if len(coreSectionKeys) != 15 {
@@ -286,8 +286,8 @@ func TestSettingsTreeRights(t *testing.T) {
 			t.Errorf("ohne Bedingung des Reiters sichtbar: %s", k)
 		}
 	}
-	if len(scLeaves) != 17 { // 20 Reiter der Tabelle ohne UniFi, Omada, SNMP
-		t.Errorf("nur ServerConfig: %d Reiter, erwartet 17: %v", len(scLeaves), scLeaves)
+	if len(scLeaves) != 18 { // 21 Reiter der Tabelle ohne UniFi, Omada, SNMP
+		t.Errorf("nur ServerConfig: %d Reiter, erwartet 18: %v", len(scLeaves), scLeaves)
 	}
 	for _, x := range []struct {
 		c   settingsCan
@@ -383,7 +383,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 	}{
 		{"g:allgemein", "Allgemein", []string{"core:vorgaben", "core:faelligkeiten", "core:verantwortliche", "core:abschluss", "core:easy", "srv:branding"}},
 		{"g:sicherheit", "Anmeldung & Sicherheit", []string{"core:abmelden", "srv:passwords", "srv:security", "page:pki", "nav:sso", "nav:mcp", "nav:mcp-proposals"}},
-		{"g:server", "Server", []string{"srv:server", "nav:security", "srv:database", "srv:logging", "srv:dr"}},
+		{"g:server", "Server", []string{"srv:server", "nav:security", "srv:database", "srv:logging", "srv:dr", "srv:cache"}},
 		{"g:mail", "Mail & Benachrichtigungen", []string{"srv:mail", "core:push"}},
 		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "nav:tailnet", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
 		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},

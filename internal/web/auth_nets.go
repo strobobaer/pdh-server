@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -10,6 +11,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"pdh/internal/core/cache"
 )
 
 // Innen und außen (0.82.112, Migration 255): Welche Netze zählen als „innerhalb“
@@ -123,6 +126,9 @@ func (h *Handler) authNetsStored(ctx context.Context) authNetConfig {
 	c.mu.Lock()
 	if c.valid {
 		ttl := authNetsTTL
+		if cacheOn() {
+			ttl = time.Second // Zwischenspeicher Valkey davor: der Speicher des Servers gilt nur kurz
+		}
 		if c.cfg.Broken {
 			ttl = authNetsBrokenTTL
 		}
@@ -138,7 +144,41 @@ func (h *Handler) authNetsStored(ctx context.Context) authNetConfig {
 	// eigener Kontext: eine abgebrochene Anfrage soll den Stand nicht als „gestört“ prägen
 	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	cfg := h.loadAuthNets(qctx)
+	// Zwischenspeicher Valkey (Fail-closed): jeder Fehler heißt „nicht gefunden“ – dann liest die Datenbank, und ein
+	// gestörter Stand wird nie als Treffer ausgegeben.
+	var cgen string
+	useCache := cacheOn()
+	var cfg authNetConfig
+	hit := false
+	if useCache {
+		cctx, ccancel := cacheCtx(ctx)
+		if b, ok, err := cache.Default().Get(cctx, cacheAreaNets, "cfg"); err == nil && ok {
+			var cc authNetConfig
+			if json.Unmarshal(b, &cc) == nil && !cc.Broken {
+				cfg, hit = cc, true
+			}
+		} else if err != nil {
+			cache.Default().NoteFallback()
+		}
+		if !hit {
+			g, err := cache.Default().Generation(cctx, cacheAreaNets)
+			if err != nil {
+				useCache = false
+			}
+			cgen = g
+		}
+		ccancel()
+	}
+	if !hit {
+		cfg = h.loadAuthNets(qctx)
+		if useCache && !cfg.Broken {
+			if b, err := json.Marshal(cfg); err == nil {
+				cctx, ccancel := cacheCtx(ctx)
+				_ = cache.Default().SetAt(cctx, cacheAreaNets, cgen, "cfg", b, authNetsTTL)
+				ccancel()
+			}
+		}
+	}
 
 	c.mu.Lock()
 	if c.gen == gen {
@@ -155,6 +195,13 @@ func (h *Handler) forgetAuthNets() {
 	c.valid = false
 	c.gen++
 	c.mu.Unlock()
+	if cacheOn() { // nach dem Speichern: die Abschrift im Zwischenspeicher entwerten (scheitert es, liest die Datenbank)
+		cctx, cancel := cacheCtx(context.Background())
+		defer cancel()
+		if err := cache.Default().Bump(cctx, cacheAreaNets); err != nil {
+			cache.Default().NoteFallback()
+		}
+	}
 }
 
 func (h *Handler) loadAuthNets(ctx context.Context) authNetConfig {

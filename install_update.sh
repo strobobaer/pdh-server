@@ -474,6 +474,11 @@ else
     if [[ -x "$pdh_ha_bin" ]]; then
         "$pdh_ha_bin" should-run-pdh >/dev/null 2>&1 || should_rc=$?
     fi
+    # Zwischenspeicher Valkey (optional, nur im Speicher): nach jedem Update leeren – ein Neustart des Dienstes genügt.
+    # Das PDH entwertet beim Start ohnehin alle Bereiche; ein Fehler hier ist nur eine Warnung.
+    if systemctl cat valkey-pdh.service >/dev/null 2>&1; then
+        systemctl restart valkey-pdh.service || echo "Warnung: valkey-pdh ließ sich nicht neu starten."
+    fi
     if [[ $should_rc -ne 1 ]]; then
         systemctl restart pdh
     else
