@@ -15,6 +15,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"pdh/internal/core/users"
 	"pdh/pkg/middleware"
 )
@@ -90,11 +92,42 @@ func TestAdminGate2DepartmentTree(t *testing.T) {
 	if e.deptExists(dC) {
 		t.Fatal("unbeteiligte Abteilung braucht kein Kennwort")
 	}
-	// mit Kennwort
+	// die eigene Stammabteilung löst die Person nie selbst auf – auch nicht mit Kennwort (Befund 5)
 	post("/admin/departments/"+dA+"/delete", url.Values{"reauth_password": {adminHomePw}})
-	if e.deptExists(dA) {
-		t.Fatal("mit Kennwort muss das Löschen gehen")
+	if !e.deptExists(dA) {
+		t.Fatal("die eigene Stammabteilung darf auch mit Kennwort nicht gelöscht werden")
 	}
+	f := url.Values{"id": {dA}, "name": {"AH-A neu"}, "parent_id": {dC}, "reauth_password": {adminHomePw}}
+	post("/admin/departments", f)
+	if e.deptParent(dA) != "" {
+		t.Fatal("die eigene Stammabteilung darf auch mit Kennwort nicht umgehängt werden")
+	}
+	// Ein anderer Administrator (ohne Stammabteilung) löscht sie erst, wenn niemand sie als Stammabteilung hat
+	rootID := e.user("ahroot", "admin", false)
+	hash, herr := bcrypt.GenerateFromPassword([]byte(adminHomePw), bcrypt.MinCost)
+	e.must(herr)
+	e.exec(`UPDATE users SET password_hash = $2 WHERE id = $1::uuid`, rootID, string(hash))
+	e.grant(rootID, "system.manage_users", "", true)
+	e.warm()
+	rootU := &users.User{ID: rootID, Role: users.Role("admin"), PasswordHash: string(hash), Active: true, FirstName: "R", LastName: "T"}
+	postAs := func(actor *users.User, path string, form url.Values) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, sessionReq("POST", path, actor, form))
+		return w
+	}
+	w := postAs(rootU, "/admin/departments/"+dA+"/delete", url.Values{"reauth_password": {adminHomePw}})
+	if !e.deptExists(dA) || !strings.Contains(w.Header().Get("Location"), "Stammabteilung") {
+		t.Fatalf("Stammabteilung eines Administrators: erst umsetzen: %s", w.Header().Get("Location"))
+	}
+	dD := e.dept("AHD")
+	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, u.ID, dD)
+	adminHomeCacheClear()
+	postAs(rootU, "/admin/departments/"+dA+"/delete", url.Values{"reauth_password": {adminHomePw}})
+	if e.deptExists(dA) {
+		t.Fatal("nach dem Umsetzen muss das Löschen gehen")
+	}
+	e.exec(`UPDATE users SET department_id = NULL WHERE id = $1::uuid`, u.ID)
+	adminHomeCacheClear()
 	// report: unverändert (kein Kennwort nötig)
 	e.adminMode("report")
 	if !e.deptExists(dB) {

@@ -125,10 +125,9 @@ func (h *Handler) boardMayAct(ctx context.Context, actor *users.User, kind, id, 
 		return false
 	}
 	// Die Person (Karte, Auswahl oder Anmeldung) handelt selbst: die Stammabteilung eines Administrators gilt, nie mit
-	// Freigabe, wenn sie nicht ohnehin mit ihrer Sitzung handelt.
-	if act, has := adminActorOf(ctx); !has || act.uid != actor.ID {
-		ctx = withAdminActor(ctx, actor.ID, "")
-	}
+	// Freigabe – auch nicht, wenn gleichzeitig eine Cookie-Sitzung derselben Person besteht (Freigaben gibt es nur in der
+	// Oberfläche, nicht am Leitstand).
+	ctx = withAdminActor(ctx, actor.ID, "")
 	uid, role := actor.ID, string(actor.Role)
 	if !h.boardSees(ctx, uid, role, module, id) {
 		return false
@@ -144,6 +143,9 @@ func (h *Handler) boardMayAct(ctx context.Context, actor *users.User, kind, id, 
 		return false
 	}
 	involved := h.recordInvolved(ctx, uid, module, id)
+	if involved && role == "admin" && h.adminHomeRecordBlocked(ctx, uid, role, module, id) {
+		involved = false // Beteiligt-Sein gilt erst innerhalb der Abteilungsgrenze
+	}
 	switch action {
 	case "accept", "wait", "start":
 		return check(perms[0]) || involved

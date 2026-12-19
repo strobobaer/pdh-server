@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
 
 	"pdh/internal/core/users"
 )
@@ -181,29 +182,50 @@ func TestAdminGateCentralRuleAndStock(t *testing.T) {
 	}
 }
 
-// Stammabteilung eines Administrators ändern: nur mit Verwaltungsrecht und frischem Kennwort.
+// Stammabteilung eines Administrators ändern: nur mit Verwaltungsrecht und frischem Kennwort; die eigene nie selbst;
+// ein Administrator mit Stammabteilung nur innerhalb seiner Grenze.
 func TestAdminGateDeptChangeGuard(t *testing.T) {
 	e := newATEnv(t)
-	h, u, _, dB, _, _ := e.adminHome(t)
+	h, u, dA, dB, _, _ := e.adminHome(t)
 	e.grant(u.ID, "system.manage_users", "", true)
+	// zweiter Administrator in AHA (Ziel) und ein Administrator ohne Stammabteilung (Handelnder)
+	hash, herr := bcrypt.GenerateFromPassword([]byte(adminHomePw), bcrypt.MinCost)
+	e.must(herr)
+	tgtID := e.user("ahtarget", "admin", false)
+	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, tgtID, dA)
+	rootID := e.user("ahroot2", "admin", false)
+	e.exec(`UPDATE users SET password_hash = $2 WHERE id = $1::uuid`, rootID, string(hash))
+	e.grant(rootID, "system.manage_users", "", true)
 	e.warm()
-	target := &users.User{ID: u.ID, Role: users.Role("admin"), Department: "AHA"}
-	// ohne Kennwort: abgelehnt
-	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{}), target, "AHB"); ok || msg == "" {
+	rootU := &users.User{ID: rootID, Role: users.Role("admin"), PasswordHash: string(hash), Active: true, FirstName: "R", LastName: "T"}
+	pool := e.pool
+	nameA := e.id(`SELECT lower(name) FROM departments WHERE id = $1::uuid`, dA)
+	nameB := e.id(`SELECT name FROM departments WHERE id = $1::uuid`, dB)
+	// 1. die eigene Stammabteilung: nie selbst, auch nicht mit Kennwort
+	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{"reauth_password": {adminHomePw}}), pool, u.ID, nameB); ok || msg == "" {
+		t.Fatal("die eigene Stammabteilung darf auch mit Kennwort nicht geändert werden")
+	}
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{"reauth_password": {adminHomePw}}), pool, u.ID, ""); ok {
+		t.Fatal("die eigene Stammabteilung darf auch mit Kennwort nicht geleert werden")
+	}
+	// 2. ein anderer Administrator mit Stammabteilung: neue Abteilung außerhalb der Grenze abgelehnt, innerhalb mit Kennwort
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, u, url.Values{"reauth_password": {adminHomePw}}), pool, tgtID, nameB); ok {
+		t.Fatalf("Ziel-Abteilung außerhalb der eigenen Grenze (%s) muss abgelehnt werden", dB)
+	}
+	// 3. Administrator ohne Stammabteilung: ohne Kennwort abgelehnt, mit Kennwort erlaubt
+	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, rootU, url.Values{}), pool, tgtID, nameB); ok || msg == "" {
 		t.Fatal("ohne Kennwort muss abgelehnt werden")
 	}
-	// mit richtigem Kennwort: erlaubt
-	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{"reauth_password": {adminHomePw}}), target, "AHB"); !ok {
+	if ok, msg := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, rootU, url.Values{"reauth_password": {adminHomePw}}), pool, tgtID, nameB); !ok {
 		t.Fatalf("mit Kennwort erlaubt: %s", msg)
 	}
 	// gleiche Abteilung: nie eine Nachfrage
-	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{}), target, "aha"); !ok {
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+tgtID, rootU, url.Values{}), pool, tgtID, nameA); !ok {
 		t.Fatal("keine Änderung, keine Nachfrage")
 	}
-	// report: unverändert
+	// report: derselbe Ablauf, nur ohne Ablehnung
 	e.adminMode("report")
-	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{}), target, "AHB"); !ok {
+	if ok, _ := h.adminHomeDeptChangeGuard(sessionReq("POST", "/users/"+u.ID, u, url.Values{}), pool, u.ID, nameB); !ok {
 		t.Fatal("report darf nichts ändern")
 	}
-	_ = dB
 }

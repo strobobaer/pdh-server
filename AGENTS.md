@@ -186,7 +186,13 @@ Betriebsmittel, Ressourcen und alles, was später dazukommt.
   Weg, auf dem eine Person handelt (neue Anmeldeart, Middleware vor der
   Anmeldung der Route), setzt den Akteur (`adminActorCtx`, Cookie: Sitzung,
   Bearer/App/Karte: ohne Freigabe). Kurzschlüsse „Administrator = überall“
-  bei Datensätzen nutzen `adminHomeLimit`/`scopeHome`.
+  bei Datensätzen nutzen `adminHomeLimit`/`scopeHome` (schneiden mit der
+  Stammabteilung, `adminHomeCut`); Rechte an Abteilungen immer über `hasPermIn`,
+  nie `rbac.HasPermissionInDepartment` direkt. Ausnahmen wie „beteiligt“
+  gelten erst innerhalb der Grenze (`adminHomeRecordBlocked`); eine nicht
+  aufgelöste Abteilung ist nie „abteilungslos“ (`adminHomeBlocksResolved`);
+  Änderungen am Abteilungsbaum und an Stammabteilungen unter
+  `adminHomeLockTx`/`adminHomeLockConn`, `adminHomeCacheClear` erst nach dem Commit.
 - **Jeder Bereich hat einen Bereichsadministrator** (`<bereich>.admin`). Er
   hat alle Rechte des Bereichs und darf als Einziger endgültig löschen
   (`h.isAreaAdmin`, Löschrouten in `gateRules`, `perm_gate.go`). Neue

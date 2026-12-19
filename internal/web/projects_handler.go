@@ -479,8 +479,7 @@ func (h *Handler) mayClearProjectInfra(r *http.Request, id string) bool {
 	if h.rbac == nil {
 		return false
 	}
-	u := getUser(r)
-	if all, _ := h.rbac.Scope(u.ID, string(u.Role), "projects.edit"); all {
+	if all, _ := h.scopeHome(r, "projects.edit"); all {
 		return true
 	}
 	return h.projectKeepsDepartment(r.Context(), id)

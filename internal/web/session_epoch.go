@@ -98,6 +98,7 @@ func (h *Handler) UserEndSessionsWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	adminHomeRevoke(target.ID, "") // Freigaben der Abteilungsgrenze enden mit den Anmeldungen
 	if _, err := h.db.Exec(r.Context(), `UPDATE users SET tokens_valid_after = date_trunc('second', now()) WHERE id = $1::uuid`, target.ID); err != nil {
 		componentLog("auth").Error().Err(err).Str("user", target.ID).Msg("sitzungen beenden")
 		http.Error(w, "Die Anmeldungen konnten gerade nicht beendet werden. Bitte noch einmal versuchen.", http.StatusInternalServerError)

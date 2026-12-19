@@ -93,6 +93,10 @@ type shiftPDFDoc struct {
 // shiftPDFDepts: Abteilungen, in denen die Person shifts.view hat (all = überall).
 func (h *Handler) shiftPDFDepts(ctx context.Context, uid, role string) (all bool, ids []string, err error) {
 	all, roots := h.rbac.Scope(uid, role, shiftPDFPerm)
+	lim := h.adminHomeDepts(ctx, uid, role) // Stammabteilung eines Administrators (Modus „on“): nur diese Abteilungen
+	if all && len(lim) > 0 {
+		return false, lim, nil
+	}
 	if all {
 		return true, nil, nil
 	}
@@ -110,7 +114,7 @@ func (h *Handler) shiftPDFDepts(ctx context.Context, uid, role string) (all bool
 		if err := rows.Scan(&id); err != nil {
 			return false, nil, err
 		}
-		if h.rbac.HasPermissionInDepartment(uid, role, shiftPDFPerm, []string{id}) {
+		if h.rbac.HasPermissionInDepartment(uid, role, shiftPDFPerm, []string{id}) && (len(lim) == 0 || adminHomeMissing(lim, []string{id}) == "") {
 			ids = append(ids, id)
 		}
 	}
@@ -392,7 +396,7 @@ func (h *Handler) loadShiftPDF(r *http.Request, q shiftPDFQuery) (*shiftPDFDoc, 
 		if err != nil {
 			return nil, err
 		}
-		if !all && !h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), shiftPDFPerm, []string{id}) {
+		if !all && adminHomeMissing(depts, []string{id}) != "" { // depts: die Abteilungen mit Recht (und innerhalb der Stammabteilung)
 			return nil, errShiftPDFForbidden
 		}
 		deptNames = append(deptNames, name)

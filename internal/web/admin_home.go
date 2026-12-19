@@ -81,12 +81,10 @@ func (h *Handler) adminHomeMode(ctx context.Context) string {
 	}
 	v := "report"
 	if err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, adminHomeSetting).Scan(&v); err != nil && !isNoRows(err) {
-		// Lesefehler: den zuletzt gelesenen Wert behalten und den Fehler nicht zwischenspeichern.
-		componentLog("rechte").Error().Err(err).Msg("Schalter rights.admin_home nicht lesbar – letzter Wert bleibt")
-		if adminHomeModeCache.val != "" {
-			return adminHomeModeCache.val
-		}
-		return "report"
+		// Lesefehler: nie „report“ oder „off“ daraus ableiten (0.82.284, Fail-closed). Ohne gültigen Zwischenspeicher gilt
+		// „on“ (nur Administratoren mit Stammabteilung werden dadurch eingeschränkt); der Fehler wird nicht zwischengespeichert.
+		componentLog("rechte").Error().Err(err).Msg("Schalter rights.admin_home nicht lesbar – im Zweifel „on“")
+		return "on"
 	}
 	v = strings.ToLower(strings.TrimSpace(v))
 	if v != "on" && v != "off" {
@@ -100,10 +98,17 @@ func adminHomeGrantKey(uid, fp, dept string) string { return uid + "|" + fp + "|
 
 // adminHomeGranted: Abteilungen, die diese Sitzung gerade freigegeben hat.
 func adminHomeGranted(uid, fp string) []string {
+	out, _ := adminHomeGrantedUntil(uid, fp)
+	return out
+}
+
+// adminHomeGrantedUntil: wie adminHomeGranted, dazu der früheste Ablauf der benutzten Freigaben (Null = keine).
+func adminHomeGrantedUntil(uid, fp string) ([]string, time.Time) {
 	adminHomeGrants.Lock()
 	defer adminHomeGrants.Unlock()
 	now := time.Now()
 	var out []string
+	var until time.Time
 	prefix := uid + "|" + fp + "|"
 	for k, exp := range adminHomeGrants.m {
 		if !exp.After(now) {
@@ -112,14 +117,38 @@ func adminHomeGranted(uid, fp string) []string {
 		}
 		if strings.HasPrefix(k, prefix) {
 			out = append(out, strings.TrimPrefix(k, prefix))
+			if until.IsZero() || exp.Before(until) {
+				until = exp
+			}
 		}
 	}
-	return out
+	return out, until
 }
 
 func adminHomeGrant(uid, fp, dept string) {
 	adminHomeGrants.Lock()
 	adminHomeGrants.m[adminHomeGrantKey(uid, fp, dept)] = time.Now().Add(adminHomeTTL)
+	adminHomeGrants.Unlock()
+	adminHomeCacheClear()
+}
+
+// adminHomeRevoke: zieht Freigaben zurück – einer Person (fp leer: alle ihre Sitzungen) oder einer Sitzung. Beim Abmelden
+// und bei Kennwort- oder Rollenwechsel (die Tokens enden dann ohnehin; das hier hält den Speicher sauber und lässt
+// nichts stehen).
+func adminHomeRevoke(uid, fp string) {
+	if uid == "" {
+		return
+	}
+	prefix := uid + "|"
+	if fp != "" {
+		prefix += fp + "|"
+	}
+	adminHomeGrants.Lock()
+	for k := range adminHomeGrants.m {
+		if strings.HasPrefix(k, prefix) {
+			delete(adminHomeGrants.m, k)
+		}
+	}
 	adminHomeGrants.Unlock()
 	adminHomeCacheClear()
 }
@@ -172,21 +201,40 @@ func (h *Handler) adminHomeSubtree(ctx context.Context, roots []string) ([]strin
 // Unterabteilungen plus 15 Minuten freigegebene). nil = keine Beschränkung (Schalter nicht „on“, nicht admin,
 // keine Stammabteilung, keine Sitzung der Anfrage, Lesefehler).
 func (h *Handler) adminHomeDepts(ctx context.Context, userID, roleKey string) []string {
-	if h.db == nil || userID == "" || roleKey != "admin" {
+	deps, mode := h.adminHomeDeptsMode(ctx, userID, roleKey)
+	if mode != "on" {
 		return nil
 	}
-	act, ok := adminActorOf(ctx)
-	if !ok || act.uid != userID || h.adminHomeMode(ctx) != "on" {
-		return nil // nur die handelnde Person dieser Anfrage; nie Empfänger, Hintergrundläufe oder andere Personen
+	return deps
+}
+
+// adminHomeDeptsMode: wie adminHomeDepts, aber auch im Modus „report“ berechnet (für den vollständigen Probelauf:
+// dieselbe Entscheidung, nur die Ablehnung entfällt) und mit dem Modus. Modus „off“ und keine handelnde Person: nil.
+func (h *Handler) adminHomeDeptsMode(ctx context.Context, userID, roleKey string) ([]string, string) {
+	if h.db == nil || userID == "" || roleKey != "admin" {
+		return nil, ""
 	}
+	act, ok := adminActorOf(ctx)
+	if !ok || act.uid != userID {
+		return nil, "" // nur die handelnde Person dieser Anfrage; nie Empfänger, Hintergrundläufe oder andere Personen
+	}
+	mode := h.adminHomeMode(ctx)
+	if mode == "off" {
+		return nil, mode
+	}
+	return h.adminHomeDeptsFor(ctx, act, userID), mode
+}
+
+func (h *Handler) adminHomeDeptsFor(ctx context.Context, act adminActor, userID string) []string {
 	fp := act.fp
 	ck := userID + "|" + fp
 	if c, ok := adminHomeCacheGet(ck); ok {
 		return c
 	}
-	deps, err := h.adminHomeAllowed(ctx, userID, fp)
+	gen := adminHomeCacheGen() // vor dem Lesen: eine Änderung währenddessen verwirft das Ergebnis (adminHomeCachePut)
+	deps, until, err := h.adminHomeAllowedUntil(ctx, userID, fp)
 	if err == nil {
-		adminHomeCachePut(ck, deps)
+		adminHomeCachePut(ck, deps, until, gen)
 	}
 	if err != nil {
 		// Fail-closed: Lässt sich die Stammabteilung nicht lesen, sieht der Administrator nichts (nie „alles“).
@@ -202,25 +250,33 @@ const adminHomeNoDept = "00000000-0000-0000-0000-000000000000"
 // adminHomeAllowed: Stammabteilung und Freigaben samt Unterabteilungen; nil ohne Stammabteilung, Fehler bei
 // Lesefehlern (der Aufrufer sperrt dann).
 func (h *Handler) adminHomeAllowed(ctx context.Context, userID, fp string) ([]string, error) {
+	deps, _, err := h.adminHomeAllowedUntil(ctx, userID, fp)
+	return deps, err
+}
+
+// adminHomeAllowedUntil: wie adminHomeAllowed, dazu der Ablaufzeitpunkt der benutzten Freigaben (Null = keine Freigabe
+// beteiligt): der Zwischenspeicher gilt nie über ihn hinaus.
+func (h *Handler) adminHomeAllowedUntil(ctx context.Context, userID, fp string) ([]string, time.Time, error) {
 	var home *string
 	var role string
 	if err := h.db.QueryRow(ctx, `SELECT department_id::text, role::text FROM users WHERE id = $1::uuid`, userID).Scan(&home, &role); err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	if role != "admin" || home == nil || *home == "" { // die Grenze gilt nur für die Rolle „admin“ (das Token kann veraltet sein)
-		return nil, nil
+		return nil, time.Time{}, nil
 	}
-	deps, err := h.adminHomeSubtree(ctx, append([]string{*home}, adminHomeGranted(userID, fp)...))
+	granted, until := adminHomeGrantedUntil(userID, fp)
+	deps, err := h.adminHomeSubtree(ctx, append([]string{*home}, granted...))
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	// Fail-closed (0.82.284): Eine stillgelegte Stammabteilung ergibt eine leere Menge – das heißt „nichts sehen“,
 	// nie „keine Beschränkung“. (Eine gelöschte Abteilung setzt users.department_id auf NULL und ist nicht mehr
 	// erkennbar; deshalb verlangt das Löschen die Kennwort-Bestätigung, siehe adminHomeDeptTreeGuard.)
 	if len(deps) == 0 {
-		return []string{adminHomeNoDept}, nil
+		return []string{adminHomeNoDept}, until, nil
 	}
-	return deps, nil
+	return deps, until, nil
 }
 
 // adminHomeNextSafe: nur Adressen dieses Servers (ein Schrägstrich am Anfang, kein „//“, kein Schrägstrich-Rückwärts).

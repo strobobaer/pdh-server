@@ -29,6 +29,8 @@ import (
 	"time"
 
 	"pdh/internal/core/users"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // adminHomeRecordRe: Adressen von Datensätzen, die zu einer Abteilung gehören (Oberfläche und Schnittstelle).
@@ -61,15 +63,17 @@ const (
 // adminHomeCache: kurz zwischengespeicherte Abteilungsliste je Person und Sitzung (viele Prüfungen je Seite).
 var adminHomeCache = struct {
 	sync.Mutex
-	m map[string]adminHomeCached
+	m   map[string]adminHomeCached
+	gen uint64 // zählt jede Änderung (Freigabe, Baum, Stammabteilung): ältere Leseergebnisse werden verworfen
 }{m: map[string]adminHomeCached{}}
 
 // adminHomeCacheTTL: so lange gilt eine gelesene Abteilungsliste (die Tests setzen 0).
 var adminHomeCacheTTL = 3 * time.Second
 
 type adminHomeCached struct {
-	deps []string
-	at   time.Time
+	deps  []string
+	at    time.Time
+	until time.Time // Ablauf der frühesten benutzten Freigabe (Null = keine)
 }
 
 func adminHomeCacheGet(key string) ([]string, bool) {
@@ -79,21 +83,40 @@ func adminHomeCacheGet(key string) ([]string, bool) {
 	if !ok || time.Since(c.at) >= adminHomeCacheTTL {
 		return nil, false
 	}
+	if !c.until.IsZero() && !time.Now().Before(c.until) { // eine Freigabe endet nie später als ihr echter Ablauf
+		delete(adminHomeCache.m, key)
+		return nil, false
+	}
 	return c.deps, true
 }
 
-func adminHomeCachePut(key string, deps []string) {
+// adminHomeCacheGen: Stand des Änderungszählers – vor dem Lesen zu merken und an adminHomeCachePut zu geben.
+func adminHomeCacheGen() uint64 {
 	adminHomeCache.Lock()
 	defer adminHomeCache.Unlock()
+	return adminHomeCache.gen
+}
+
+// adminHomeCachePut: speichert nur, wenn sich seit dem Lesen (gen) nichts geändert hat (ein verspätetes Ergebnis mit
+// altem Stand darf den Zwischenspeicher nicht wieder füllen).
+func adminHomeCachePut(key string, deps []string, until time.Time, gen uint64) {
+	adminHomeCache.Lock()
+	defer adminHomeCache.Unlock()
+	if gen != adminHomeCache.gen {
+		return
+	}
 	if len(adminHomeCache.m) > 500 {
 		adminHomeCache.m = map[string]adminHomeCached{}
 	}
-	adminHomeCache.m[key] = adminHomeCached{deps: deps, at: time.Now()}
+	adminHomeCache.m[key] = adminHomeCached{deps: deps, at: time.Now(), until: until}
 }
 
+// adminHomeCacheClear: verwirft den Zwischenspeicher und alle gerade laufenden Lesevorgänge. Wird nach einer
+// erfolgreichen Änderung (Commit) aufgerufen, nie davor.
 func adminHomeCacheClear() {
 	adminHomeCache.Lock()
 	adminHomeCache.m = map[string]adminHomeCached{}
+	adminHomeCache.gen++
 	adminHomeCache.Unlock()
 }
 
@@ -136,14 +159,49 @@ func adminHomeMissing(allowed, recs []string) string {
 // Die zentrale Regel für hasPermRec und Co.; false ohne Grenze (Modus nicht „on“, nicht admin, keine
 // Stammabteilung, keine handelnde Person im Kontext). Ein Lesefehler sperrt (Fail-closed, nur im Modus „on“).
 func (h *Handler) adminHomeBlocksDepts(ctx context.Context, uid, role string, depts []string) bool {
-	if len(depts) == 0 {
-		return false
-	}
-	allowed := h.adminHomeDepts(ctx, uid, role)
+	return h.adminHomeBlocksResolved(ctx, uid, role, depts, nil)
+}
+
+// adminHomeBlocksResolved: wie adminHomeBlocksDepts, aber mit dem Ergebnis der Auflösung der Abteilungen. Eine
+// fehlgeschlagene Auflösung (resolveErr) ist nie „abteilungslos“: für eine Person mit Grenze sperrt sie (Fail-closed).
+// Im Modus „report“ wird dieselbe Entscheidung getroffen, aber nur protokolliert (vollständiger Probelauf).
+func (h *Handler) adminHomeBlocksResolved(ctx context.Context, uid, role string, depts []string, resolveErr error) bool {
+	allowed, mode := h.adminHomeDeptsMode(ctx, uid, role)
 	if len(allowed) == 0 {
 		return false
 	}
-	return adminHomeMissing(allowed, depts) != ""
+	if resolveErr == nil && (len(depts) == 0 || adminHomeMissing(allowed, depts) == "") {
+		return false
+	}
+	if mode != "on" {
+		adminHomeLog(uid, "datensatz:"+strings.Join(depts, ","))
+		return false
+	}
+	return true
+}
+
+// adminHomeRecordBlocked: sperrt die Abteilungsgrenze der handelnden Person diesen Datensatz? Löst sich die Abteilung
+// nicht auf, sperrt es (Fail-closed). Für Ausnahmen wie „beteiligt“, die nie an der Grenze vorbei erlauben dürfen.
+func (h *Handler) adminHomeRecordBlocked(ctx context.Context, uid, role, refType, id string) bool {
+	d, err := h.recordDepartmentsErr(ctx, refType, id)
+	return h.adminHomeBlocksResolved(ctx, uid, role, d, err)
+}
+
+// adminHomeBatchBlocks: die Entscheidung von adminHomeBlocksResolved für viele Datensätze eines Typs (Grenze einmal
+// gelesen). Eine Kennung ohne Eintrag in der Sammelabfrage gilt als „ohne Abteilung“ (die Abfrage selbst meldet
+// Fehler über ok=false, dann wird je Datensatz geprüft).
+func (h *Handler) adminHomeBatchBlocks(ctx context.Context, uid, role string) func(depts []string) bool {
+	allowed, mode := h.adminHomeDeptsMode(ctx, uid, role)
+	return func(depts []string) bool {
+		if len(allowed) == 0 || len(depts) == 0 || adminHomeMissing(allowed, depts) == "" {
+			return false
+		}
+		if mode != "on" {
+			adminHomeLog(uid, "datensatz:"+strings.Join(depts, ","))
+			return false
+		}
+		return true
+	}
 }
 
 // adminHomeRestricted: gilt für die handelnde Person der Anfrage die Abteilungsgrenze?
@@ -312,16 +370,24 @@ func (h *Handler) adminHomeAPIGate(w http.ResponseWriter, r *http.Request, path 
 		return false
 	}
 	m := adminHomeRecordRe.FindStringSubmatch(path)
-	if m == nil || h.adminHomeMode(r.Context()) != "on" {
+	mode := h.adminHomeMode(r.Context())
+	if m == nil || mode == "off" {
 		return false
 	}
 	missing, err := h.adminHomeRecordCheck(r.Context(), act.uid, act.fp, adminHomeRefType[strings.ToLower(m[1])], m[2])
 	if err != nil {
 		componentLog("rechte").Error().Err(err).Str("person", act.uid).Str("pfad", path).Msg("Stammabteilung: Abteilungsgrenze nicht lesbar")
+		if mode != "on" {
+			return false
+		}
 		apiAdminHomeJSON(w, http.StatusServiceUnavailable, msgAdminHomeUnread, "")
 		return true
 	}
 	if missing == "" {
+		return false
+	}
+	if mode != "on" { // Probelauf: dieselbe Entscheidung, nur protokolliert
+		adminHomeLog(act.uid, path)
 		return false
 	}
 	if act.fp == "" {
@@ -343,44 +409,66 @@ func apiAdminHomeJSON(w http.ResponseWriter, status int, msg, unlock string) {
 	_, _ = w.Write(b)
 }
 
-// ── Schutz der eigenen Stammabteilung ──
+// ── Schutz der Stammabteilung und des Abteilungsbaums (W1) ──
 
-const msgAdminHomeChange = "Die Stammabteilung eines Administrators ändert nur die Benutzerverwaltung mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts gespeichert."
-
-// adminHomeDeptChangeGuard: Ändern oder Leeren der Abteilung einer Person mit Rolle „admin“, die schon eine hat
-// (auch die eigene), geht im Modus „on“ nur mit dem Recht „Benutzer verwalten“ (der Aufrufer prüft es) und frischer
-// Kennwort-Bestätigung der handelnden Person – kein stilles Aufheben der Grenze über die Benutzerverwaltung. ok =
-// speichern darf weiter; sonst msg. Die Änderung steht im Anmeldeprotokoll (authLog, Verfahren „stammabteilung“).
-func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, target *users.User, newDept string) (ok bool, msg string) {
-	if target == nil || target.Role != users.RoleAdmin || strings.TrimSpace(target.Department) == "" ||
-		strings.EqualFold(strings.TrimSpace(target.Department), strings.TrimSpace(newDept)) {
-		return true, ""
-	}
-	if h.adminHomeMode(r.Context()) != "on" {
-		return true, ""
-	}
-	actor := getUser(r)
-	if actor == nil || !h.canManageUsers(r) || !h.ssoReauth(r, actor) {
-		return false, tr(h.requestLang(r), msgAdminHomeChange)
-	}
-	authLog(r, true, "stammabteilung", target.Username, target.ID, "", "Stammabteilung geändert von „"+strings.TrimSpace(target.Department)+"“ auf „"+strings.TrimSpace(newDept)+"“")
-	adminHomeCacheClear()
-	return true, ""
+// adminHomeQ: Abfrage in einer Transaktion oder auf dem Pool.
+type adminHomeQ interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// ── Schutz des Abteilungsbaums (W1) ──
+// adminHomeLockKey: Schlüssel der Sperre, die alle Änderungen am Abteilungsbaum und an Stammabteilungen ordnet
+// („Prüfen und Schreiben“ geschieht unter ihr, sonst überholt eine parallele Änderung die Entscheidung).
+const adminHomeLockKey int64 = 0x7064686164686d // "pdhadhm"
 
-const msgAdminHomeTree = "Diese Abteilung gehört zum Bereich eines Administrators mit Stammabteilung. Umhängen, Wiederbeleben und Löschen geht nur mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts geändert."
+// adminHomeLockTx: nimmt die Sperre bis zum Ende der Transaktion; als Erstes in der Transaktion aufrufen.
+func adminHomeLockTx(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, adminHomeLockKey)
+	return err
+}
+
+// adminHomeLockConn: dieselbe Sperre für Schreibwege ohne eigene Transaktion (Benutzerverwaltung): hält eine eigene
+// Verbindung bis release.
+func (h *Handler) adminHomeLockConn(ctx context.Context) (release func(), err error) {
+	c, err := h.db.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := c.Exec(ctx, `SELECT pg_advisory_lock($1)`, adminHomeLockKey); err != nil {
+		c.Release()
+		return nil, err
+	}
+	return func() {
+		_, _ = c.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, adminHomeLockKey)
+		c.Release()
+	}, nil
+}
+
+const (
+	msgAdminHomeTree = "Diese Abteilung gehört zum Bereich eines Administrators mit Stammabteilung. Umhängen, Wiederbeleben und Löschen geht nur mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts geändert."
+	// msgAdminHomeSelf: die Grenze der handelnden Person löst sich nie durch ihre eigene Freigabe auf.
+	msgAdminHomeSelf = "Die eigene Stammabteilung und ihre übergeordneten Abteilungen kann ein Administrator nicht selbst umhängen oder löschen – auch nicht mit Kennwort. Das macht ein Administrator ohne Stammabteilung. Es wurde nichts geändert."
+	// msgAdminHomeChange: Stammabteilung eines Administrators ändern.
+	msgAdminHomeChange = "Die Stammabteilung eines Administrators ändert nur die Benutzerverwaltung mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts gespeichert."
+	// msgAdminHomeChangeSelf: die eigene Stammabteilung ändert oder leert man nicht selbst.
+	msgAdminHomeChangeSelf = "Die eigene Stammabteilung kann ein Administrator nicht selbst ändern oder leeren – auch nicht mit Kennwort. Das macht ein Administrator ohne Stammabteilung. Es wurde nichts gespeichert."
+	// msgAdminHomeChangeFar: ein Administrator mit Stammabteilung ändert nur Stammabteilungen innerhalb seiner Grenze.
+	msgAdminHomeChangeFar = "Als Administrator mit Stammabteilung kannst du Stammabteilungen nur innerhalb deiner eigenen Abteilung (samt Freigaben) ändern – sowohl die bisherige als auch die neue Abteilung müssen dazugehören. Es wurde nichts gespeichert."
+)
+
+// msgAdminHomeHomes: die Abteilung ist Stammabteilung von Administratoren – erst umsetzen.
+func msgAdminHomeHomes(names string) string {
+	return "Diese Abteilung ist Stammabteilung von: " + names + ". Bitte zuerst diese Administratoren einer anderen Abteilung zuordnen (Benutzerverwaltung). Es wurde nichts gelöscht."
+}
 
 // adminHomeDeptTreeTouched: Liegt eine der Abteilungen (oder die alte und die neue Kette) im Bereich der Stammabteilung
 // eines Administrators? Betroffen sind Abteilungen, die selbst Stammabteilung sind, ihre Vorfahren und Nachfahren.
 // oldIDs: Abteilungen, deren Teilbaum und Vorfahren betroffen sind; chainIDs: nur deren Vorfahren (neue Ziele).
-func (h *Handler) adminHomeDeptTreeTouched(ctx context.Context, oldIDs, chainIDs []string) (bool, error) {
-	if h.db == nil || len(oldIDs)+len(chainIDs) == 0 {
+func (h *Handler) adminHomeDeptTreeTouched(ctx context.Context, q adminHomeQ, oldIDs, chainIDs []string) (bool, error) {
+	if len(oldIDs)+len(chainIDs) == 0 {
 		return false, nil
 	}
 	var hit bool
-	err := h.db.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		WITH RECURSIVE ups(id, parent_id, depth) AS (
 			SELECT id, parent_id, 0 FROM departments WHERE id::text = ANY($1)
 			UNION ALL SELECT d.id, d.parent_id, ups.depth + 1 FROM departments d JOIN ups ON d.id = ups.parent_id WHERE ups.depth < 50
@@ -394,30 +482,163 @@ func (h *Handler) adminHomeDeptTreeTouched(ctx context.Context, oldIDs, chainIDs
 	return hit, err
 }
 
+// adminHomeTreeOp: eine Änderung am Abteilungsbaum. kind: "move" (Umhängen), "revive" (Wiederbeleben), "delete".
+type adminHomeTreeOp struct {
+	kind      string
+	target    string
+	newParent string
+}
+
+// adminHomeTreeDecide: die Entscheidung zu einer Änderung am Abteilungsbaum, nur aus dem Stand der Datenbank (q: in der
+// Transaktion unter der Sperre). msg != "" = abzulehnen (nie mit Kennwort), needReauth = nur mit frischer Bestätigung.
+func (h *Handler) adminHomeTreeDecide(ctx context.Context, q adminHomeQ, actorID string, op adminHomeTreeOp) (msg string, needReauth bool, err error) {
+	var chain []string
+	if op.newParent != "" {
+		chain = []string{op.newParent}
+	}
+	hit, err := h.adminHomeDeptTreeTouched(ctx, q, []string{op.target}, chain)
+	if err != nil || !hit {
+		return "", false, err
+	}
+	// 1. Die Grenze der handelnden Person löst sich nie durch ihre eigene Freigabe auf.
+	if actorID != "" {
+		var self bool
+		if err = q.QueryRow(ctx, `
+			WITH RECURSIVE up(id, parent_id, depth) AS (
+				SELECT d.id, d.parent_id, 0 FROM users u JOIN departments d ON d.id = u.department_id WHERE u.id = $1::uuid AND u.role = 'admin'
+				UNION ALL SELECT p.id, p.parent_id, up.depth + 1 FROM departments p JOIN up ON p.id = up.parent_id WHERE up.depth < 50)
+			SELECT EXISTS (SELECT 1 FROM up WHERE id = $2::uuid)`, actorID, op.target).Scan(&self); err != nil {
+			return "", false, err
+		}
+		if self {
+			return msgAdminHomeSelf, false, nil
+		}
+	}
+	// 2. Eine Abteilung, die Stammabteilung eines Administrators ist, wird erst gelöscht, wenn diese umgesetzt sind.
+	if op.kind == "delete" {
+		var names *string
+		if err = q.QueryRow(ctx, `SELECT string_agg(COALESCE(NULLIF(trim(first_name || ' ' || last_name), ''), username), ', ' ORDER BY username)
+			FROM users WHERE role = 'admin' AND department_id = $1::uuid`, op.target).Scan(&names); err != nil {
+			return "", false, err
+		}
+		if names != nil && *names != "" {
+			return msgAdminHomeHomes(*names), false, nil
+		}
+	}
+	return "", true, nil
+}
+
 // adminHomeDeptTreeGuard: im Modus „on“ verlangen Umhängen, Wiederbeleben und Löschen einer Abteilung im Bereich der
-// Stammabteilung eines Administrators die frische Kennwort-Bestätigung der handelnden Person. ok=false → msg ist
-// die Ablehnung (Lesefehler sperren ebenfalls).
-func (h *Handler) adminHomeDeptTreeGuard(r *http.Request, oldIDs, chainIDs []string) (ok bool, msg string) {
-	if h.adminHomeMode(r.Context()) != "on" {
-		return true, ""
-	}
-	hit, err := h.adminHomeDeptTreeTouched(r.Context(), oldIDs, chainIDs)
-	if err != nil {
-		componentLog("rechte").Error().Err(err).Msg("Stammabteilung: Abteilungsbaum nicht lesbar")
-		return false, tr(h.requestLang(r), msgAdminHomeDeptErr)
-	}
-	if !hit {
+// Stammabteilung eines Administrators die frische Kennwort-Bestätigung der handelnden Person; die eigene Grenze löst
+// sich nie auf, und eine Stammabteilung wird nicht gelöscht, solange Administratoren daran hängen. Aufruf in der
+// Transaktion nach adminHomeLockTx (q = tx). ok=false → msg ist die Ablehnung (Lesefehler sperren ebenfalls). Im Modus
+// „report“ dieselbe Entscheidung, nur protokolliert. Der Aufrufer ruft nach dem Commit adminHomeCacheClear.
+func (h *Handler) adminHomeDeptTreeGuard(r *http.Request, q adminHomeQ, op adminHomeTreeOp) (ok bool, msg string) {
+	mode := h.adminHomeMode(r.Context())
+	if mode == "off" {
 		return true, ""
 	}
 	actor := getUser(r)
+	actorID := ""
+	if actor != nil {
+		actorID = actor.ID
+	}
+	dmsg, need, err := h.adminHomeTreeDecide(r.Context(), q, actorID, op)
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Msg("Stammabteilung: Abteilungsbaum nicht lesbar")
+		if mode != "on" {
+			return true, ""
+		}
+		return false, tr(h.requestLang(r), msgAdminHomeDeptErr)
+	}
+	if dmsg != "" {
+		if mode != "on" {
+			adminHomeLog(actorID, r.URL.Path+" (Abteilungsbaum)")
+			return true, ""
+		}
+		return false, tr(h.requestLang(r), dmsg)
+	}
+	if !need {
+		return true, ""
+	}
+	if mode != "on" {
+		adminHomeLog(actorID, r.URL.Path+" (Abteilungsbaum)")
+		return true, ""
+	}
 	if actor == nil || !h.ssoReauth(r, actor) {
 		return false, tr(h.requestLang(r), msgAdminHomeTree)
 	}
 	authLog(r, true, "stammabteilung", "", actor.ID, "", "Abteilungsbaum geändert (Bereich einer Stammabteilung)")
-	adminHomeCacheClear()
 	return true, ""
 }
 
+// adminHomeDeptChangeGuard: Ändern oder Leeren der Abteilung einer Person mit Rolle „admin“, die schon eine hat. Der
+// Aufrufer hält die Sperre (adminHomeLockConn oder adminHomeLockTx); der aktuelle Stand wird hier unter ihr neu gelesen.
+// Im Modus „on“:
+//   - nur mit dem Recht „Benutzer verwalten“ (canManageUsers) und frischer Kennwort-Bestätigung der handelnden Person;
+//   - die eigene Stammabteilung ändert oder leert die Person nie selbst (auch nicht mit Kennwort);
+//   - ein Administrator mit Stammabteilung ändert die eines anderen nur, wenn die bisherige und die neue Abteilung in
+//     seiner eigenen Grenze (samt Freigaben) liegen.
+//
+// ok = speichern darf weiter; sonst msg. Die Änderung steht im Anmeldeprotokoll (authLog, Verfahren „stammabteilung“).
+// Im Modus „report“ dieselbe Entscheidung, nur protokolliert. Nach dem Speichern ruft der Aufrufer adminHomeCacheClear.
+func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, q adminHomeQ, targetID, newDept string) (ok bool, msg string) {
+	ctx := r.Context()
+	mode := h.adminHomeMode(ctx)
+	if mode == "off" || targetID == "" {
+		return true, ""
+	}
+	var role string
+	var oldID *string
+	if err := q.QueryRow(ctx, `SELECT role::text, department_id::text FROM users WHERE id = $1::uuid`, targetID).Scan(&role, &oldID); err != nil {
+		if isNoRows(err) {
+			return true, ""
+		}
+		componentLog("rechte").Error().Err(err).Msg("Stammabteilung: Person nicht lesbar")
+		return mode != "on", tr(h.requestLang(r), msgAdminHomeDeptErr)
+	}
+	if role != "admin" || oldID == nil || *oldID == "" {
+		return true, "" // wer noch keine Stammabteilung hat, bekommt sie ohne Hürde (das verengt nur)
+	}
+	// die neue Abteilung (Name wie im Formular) als Kennung
+	newID := ""
+	if n := strings.TrimSpace(newDept); n != "" {
+		if err := q.QueryRow(ctx, `SELECT id::text FROM departments WHERE active AND lower(name) = lower($1)`, n).Scan(&newID); err != nil && !isNoRows(err) {
+			componentLog("rechte").Error().Err(err).Msg("Stammabteilung: neue Abteilung nicht lesbar")
+			return mode != "on", tr(h.requestLang(r), msgAdminHomeDeptErr)
+		}
+	}
+	if newID != "" && strings.EqualFold(newID, *oldID) {
+		return true, "" // unverändert
+	}
+	deny := func(m string) (bool, string) {
+		if mode != "on" {
+			adminHomeLog(targetID, r.URL.Path+" (Stammabteilung)")
+			return true, ""
+		}
+		return false, tr(h.requestLang(r), m)
+	}
+	actor := getUser(r)
+	if actor == nil {
+		return deny(msgAdminHomeChange)
+	}
+	if lim, _ := h.adminHomeDeptsMode(ctx, actor.ID, string(actor.Role)); len(lim) > 0 {
+		if strings.EqualFold(actor.ID, targetID) {
+			return deny(msgAdminHomeChangeSelf)
+		}
+		if adminHomeMissing(lim, []string{strings.ToLower(*oldID)}) != "" || newID == "" && strings.TrimSpace(newDept) != "" ||
+			newID != "" && adminHomeMissing(lim, []string{strings.ToLower(newID)}) != "" {
+			return deny(msgAdminHomeChangeFar)
+		}
+	}
+	if !h.canManageUsers(r) || !h.ssoReauth(r, actor) {
+		return deny(msgAdminHomeChange)
+	}
+	if mode == "on" {
+		authLog(r, true, "stammabteilung", "", targetID, "", "Stammabteilung geändert auf „"+strings.TrimSpace(newDept)+"“")
+	}
+	return true, ""
+}
 // adminHomeLimit: die Abteilungen (Stammabteilung samt Unterabteilungen plus Freigaben), auf die sich der handelnde
 // Administrator dieser Anfrage beschränkt. nil = keine Beschränkung. Für die Abkürzungen „Administrator sieht alles“.
 func (h *Handler) adminHomeLimit(r *http.Request) []string {
@@ -452,47 +673,82 @@ func adminActorCtx(r *http.Request, u *users.User) context.Context {
 	return withAdminActor(r.Context(), u.ID, adminFPOf(r))
 }
 
-// adminHomeBodyGuard: schreibende Anfrage mit einer Anlage im Inhalt (Anlegen über die Schnittstelle, Formulare): liegt
-// die Anlage außerhalb der Stammabteilung des Administrators (und ohne Freigabe), wird abgewiesen. true = beantwortet.
+// adminHomeBodyDeptFields: Felder einer Schreibanfrage, die unmittelbar eine Abteilung nennen.
+var adminHomeBodyDeptFields = []string{"department_id", "abteilung_id", "department", "abteilung", "dept", "dept_id", "owner_department_id", "target_department_id"}
+
+// adminHomeBodyGuard: schreibende Anfrage mit einer Anlage oder Abteilung im Inhalt (Anlegen über die Schnittstelle,
+// Formulare): liegt das Ziel außerhalb der Stammabteilung des Administrators (und ohne Freigabe), wird abgewiesen.
+// Fail-closed für Administratoren mit Stammabteilung: nicht ladbare Person, unlesbarer, zu großer oder zu tief
+// verschachtelter Inhalt und nicht prüfbare Ziele werden abgewiesen; schon erkannte fremde Ziele zählen auch dann.
+// Im Modus „report“ derselbe Ablauf, nur protokolliert. true = beantwortet.
 func (h *Handler) adminHomeBodyGuard(w http.ResponseWriter, r *http.Request) bool {
-	if h.db == nil || h.users == nil || h.adminHomeMode(r.Context()) != "on" {
+	if h.db == nil || h.users == nil {
+		return false
+	}
+	mode := h.adminHomeMode(r.Context())
+	if mode == "off" {
 		return false
 	}
 	uid, _ := h.requestCredentials(r)
 	if uid == "" {
-		return false
+		return false // ohne Anmeldedaten lehnt die Route selbst ab
+	}
+	deny := func(msg string) bool {
+		if mode != "on" {
+			adminHomeLog(uid, r.URL.Path+" (Inhalt)")
+			return false
+		}
+		gateDeny(w, r, msg, msg)
+		return true
 	}
 	u, err := h.users.GetByID(r.Context(), uid)
-	if err != nil || u == nil || u.Role != users.RoleAdmin {
+	if err != nil || u == nil {
+		componentLog("rechte").Error().Err(err).Str("person", uid).Msg("Stammabteilung: Person der Schreibanfrage nicht ladbar")
+		return deny(msgAdminHomeUnread)
+	}
+	if u.Role != users.RoleAdmin {
 		return false
 	}
 	ctx := adminActorCtx(r, u)
-	if len(h.adminHomeDepts(ctx, u.ID, string(u.Role))) == 0 {
-		return false
-	}
-	in, ok := constructionRequestValues(r, constructionFieldsFor(r.URL.Path), "")
-	if !ok || len(in.ids) == 0 {
+	allowed, _ := h.adminHomeDeptsMode(ctx, u.ID, string(u.Role))
+	if len(allowed) == 0 {
 		return false
 	}
 	fp := adminFPOf(r)
+	need := msgAdminHomeNeed
+	if fp == "" {
+		need = msgAdminHomeBearer
+	}
+	in, ok := constructionRequestValues(r, constructionFieldsFor(r.URL.Path), "")
 	for _, id := range in.ids {
 		missing, err := h.adminHomeRecordCheck(ctx, u.ID, fp, "infrastructure", id)
 		if err != nil {
-			gateDeny(w, r, msgAdminHomeDeptErr, msgAdminHomeDeptErr)
-			return true
+			return deny(msgAdminHomeDeptErr)
 		}
 		if missing != "" {
-			msg := msgAdminHomeNeed
-			if fp == "" {
-				msg = msgAdminHomeBearer
-			}
-			gateDeny(w, r, msg, msg)
-			return true
+			return deny(need)
+		}
+	}
+	if !ok { // Inhalt nicht lesbar (zu groß, zu tief, Lesefehler): ein Ziel darin ließe sich nicht prüfen
+		if in.tooDeep {
+			return deny(msgConstructionTooDeep)
+		}
+		return deny(msgConstructionBodyTooLarge)
+	}
+	// Abteilungen im Inhalt (nicht auf Seiten ohne Abteilung: Benutzer, Einstellungen, Rechte, Abteilungsbaum)
+	for _, p := range adminHomeNoDeptPaths {
+		if r.URL.Path == p || strings.HasPrefix(r.URL.Path, p+"/") || strings.HasPrefix(r.URL.Path, "/admin/") || strings.HasPrefix(r.URL.Path, "/api/v1"+p) {
+			return false
+		}
+	}
+	din, _ := constructionRequestValues(r, adminHomeBodyDeptFields, "")
+	for _, d := range din.ids {
+		if adminHomeMissing(allowed, []string{strings.ToLower(d)}) != "" {
+			return deny(need)
 		}
 	}
 	return false
 }
-
 // scopeHome: wie rbac.Scope für die handelnde Person der Anfrage, aber mit der Stammabteilung eines Administrators
 // (Modus „on“): statt „überall“ nur Stammabteilung samt Unterabteilungen plus Freigaben.
 func (h *Handler) scopeHome(r *http.Request, perm string) (all bool, roots []string) {
@@ -501,8 +757,7 @@ func (h *Handler) scopeHome(r *http.Request, perm string) (all bool, roots []str
 		return false, nil
 	}
 	all, roots = h.rbac.Scope(u.ID, string(u.Role), perm)
-	if lim := h.adminHomeLimit(r); all && len(lim) > 0 {
-		return false, lim
-	}
-	return all, roots
+	return h.adminHomeCut(r, perm, all, roots)
 }
+
+

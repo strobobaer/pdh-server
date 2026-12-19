@@ -316,14 +316,15 @@ func (h *Handler) recordPermCheck(ctx context.Context, uid, role, refType, id st
 	if !cs.Active() && len(cs.Open) == 0 {
 		// bisheriger Weg: recordDepartments (ein Lesefehler heißt „ohne Abteilung“)
 		d, err := h.recordDepartmentsErr(ctx, refType, id)
+		// Abteilungsgrenze des Administrators (admin_home_gate.go): ein Lesefehler ist nie „abteilungslos“ (Fail-closed)
+		home := h.adminHomeBlocksResolved(ctx, uid, role, d, err)
 		if err != nil {
 			d = nil
 		}
-		home := h.adminHomeBlocksDepts(ctx, uid, role, d) // Abteilungsgrenze des Administrators (admin_home_gate.go)
 		return func(perm string) bool { return !home && has(perm, d) }, d, err
 	}
 	d, infraID, err := h.recordScopeErr(ctx, refType, id)
-	home := h.adminHomeBlocksDepts(ctx, uid, role, d)
+	home := h.adminHomeBlocksResolved(ctx, uid, role, d, err)
 	return func(perm string) bool {
 		return !home && recordPermDecideFor(cs, infraID, refType, perm, d, err, func(x []string) bool { return has(perm, x) })
 	}, d, err
@@ -346,8 +347,8 @@ func (h *Handler) recordPermBatch(ctx context.Context, uid, role, refType string
 	if h.db != nil {
 		cs = h.constructionSightFor(ctx, uid, role)
 	}
-	allowed := h.adminHomeDepts(ctx, uid, role) // Abteilungsgrenze des Administrators, einmal für alle Datensätze
-	home := func(id string) bool { return len(allowed) > 0 && adminHomeMissing(allowed, depts[id]) != "" }
+	blocks := h.adminHomeBatchBlocks(ctx, uid, role) // Abteilungsgrenze des Administrators, einmal für alle Datensätze
+	home := func(id string) bool { return blocks(depts[id]) }
 	if !cs.Active() && len(cs.Open) == 0 { // bisheriger Weg (wie recordPermCheck)
 		return func(id, perm string) bool { return !home(id) && has(perm, depts[id]) }, true
 	}
@@ -910,6 +911,10 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		}
 		if !ok && g.involved && id != "" {
 			ok = h.recordInvolved(r.Context(), u.ID, refType, id) // an einer Anlage im Bau nur Mitglieder
+			// Beteiligt-Sein gilt erst innerhalb der Abteilungsgrenze eines Administrators mit Stammabteilung
+			if ok && u.Role == users.RoleAdmin && h.adminHomeRecordBlocked(actx, u.ID, string(u.Role), refType, id) {
+				ok = false
+			}
 		}
 		if !ok && id != "" && h.recordLocked(r.Context(), u.ID, string(u.Role), refType, id) {
 			componentLog("rechte").Info().Str("user", u.ID).Str("typ", refType).Str("pfad", r.URL.Path).Msg("schreibzugriff an anlage im bau abgelehnt")

@@ -2486,8 +2486,7 @@ func (h *Handler) mayClearRecordInfra(r *http.Request, refType, table, id string
 	if h.rbac == nil || h.db == nil {
 		return false
 	}
-	u := getUser(r)
-	if all, _ := h.rbac.Scope(u.ID, string(u.Role), perm); all {
+	if all, _ := h.scopeHome(r, perm); all {
 		return true
 	}
 	if src, ok := recordDeptSource[refAlias(refType)]; !ok || !src.group {
@@ -3413,6 +3412,9 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	h.pdhHandoffRevokeCookie(r) // PDH-Sitzung am Terminal serverseitig beenden (terminal_pdh.go)
 	// Benutzer vor dem Rückzug lesen – danach hat die Anfrage keinen mehr
 	uid := h.requestActor(r)
+	if c, err := r.Cookie("pdh_token"); err == nil && c.Value != "" { // Freigaben dieser Sitzung (admin_home.go) enden mit ihr
+		adminHomeRevoke(uid, tokenFingerprint(c.Value))
+	}
 	// genau dieses Token am Server zurückziehen – ein kopiertes Token gilt danach nicht
 	// mehr (session_revoke.go); das Rückkehr-Token des Terminals bleibt gültig
 	h.revokeRequestSession(r)
@@ -4910,19 +4912,37 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		defer release()
 	}
 	// Stammabteilung eines Administrators: ändern nur mit frischer Kennwort-Bestätigung (admin_home_gate.go)
-	if ok, msg := h.adminHomeDeptChangeGuard(r, currentUser, strings.TrimSpace(r.FormValue("department"))); !ok {
-		http.Error(w, msg, http.StatusForbidden)
-		return
+	// Prüfen und Schreiben unter einer Sperre mit dem Abteilungsbaum (der Stand wird unter ihr neu gelesen).
+	homeGuarded := false
+	if currentUser.Role == users.RoleAdmin && h.adminHomeMode(ctx) != "off" {
+		release, lerr := h.adminHomeLockConn(ctx)
+		if lerr != nil {
+			http.Error(w, tr(h.requestLang(r), msgAdminHomeDeptErr), http.StatusServiceUnavailable)
+			return
+		}
+		defer release()
+		homeGuarded = true
+		if ok, msg := h.adminHomeDeptChangeGuard(r, h.db, userID, strings.TrimSpace(r.FormValue("department"))); !ok {
+			http.Error(w, msg, http.StatusForbidden)
+			return
+		}
 	}
 	common(currentUser, managerID)
+	roleChanged := role != currentUser.Role
 	currentUser.Role = role
 	if err := h.users.UpdateWithPassword(ctx, currentUser, password); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if homeGuarded {
+		adminHomeCacheClear() // nach dem Speichern: Zwischenspeicher der Grenze und späte Leseergebnisse verwerfen
+	}
 	// Kennwort oder Rolle geändert: alle bisherigen Anmeldungen des Kontos enden (Migration 404, session_epoch.go).
 	// Wer das eigene Konto bearbeitet, bleibt auf diesem Gerät angemeldet.
 	h.apiAcc.forget(userID)
+	if password != "" || roleChanged {
+		adminHomeRevoke(userID, "") // Kennwort oder Rolle geändert: alle Freigaben dieser Person enden
+	}
 	if userID == getUser(r).ID && (password != "" || role != getUser(r).Role) {
 		h.keepOwnSession(w, r, currentUser)
 	}
