@@ -268,12 +268,12 @@ func readReply(br *bufio.Reader, depth int) (any, error) {
 }
 
 // readLine liest eine Zeile mit Längengrenze.
-func readLine(br *bufio.Reader) (string, error) {
+func readLine(br *bufio.Reader, total *int) (string, error) {
 	var sb strings.Builder
 	for {
 		frag, err := br.ReadSlice('\n')
 		sb.Write(frag)
-		if sb.Len() > maxLine {
+		if sb.Len() > maxLine || *total+sb.Len() > maxTotal {
 			return "", ErrProtocol
 		}
 		if err == nil {
@@ -283,6 +283,7 @@ func readLine(br *bufio.Reader) (string, error) {
 			return "", err
 		}
 	}
+	*total += sb.Len()
 	return strings.TrimRight(sb.String(), "\r\n"), nil
 }
 
@@ -291,7 +292,7 @@ func readReplyB(br *bufio.Reader, depth int, total *int) (any, error) {
 	if depth > maxDepth {
 		return nil, ErrProtocol
 	}
-	line, err := readLine(br)
+	line, err := readLine(br, total)
 	if err != nil {
 		return nil, err
 	}
@@ -331,6 +332,10 @@ func readReplyB(br *bufio.Reader, depth int, total *int) (any, error) {
 		}
 		if n == -1 {
 			return nil, nil
+		}
+		*total += n * 16 // Platz für die Elemente zählt zum gemeinsamen Byte-Budget
+		if *total > maxTotal {
+			return nil, ErrProtocol
 		}
 		out := make([]any, 0, n)
 		for i := 0; i < n; i++ {

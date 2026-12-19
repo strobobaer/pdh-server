@@ -44,42 +44,77 @@ fi
 exec bash -c "$PDH_VALKEY_SCRIPT"
 `
 
-// valkeyInstallInner: Installation und Einrichtung; mehrfach ausführbar (richtet neu ein und leert dabei den Speicher).
-// Berührt nur die EIGENE Einheit valkey-pdh (eigener Benutzer, eigene Gruppe pdh-valkey, eigene Ordner, Unix-Socket statt
-// TCP-Port). Den Paketdienst valkey-server lässt es unangetastet. Der Besitznachweis (Marke) liegt in einem Ordner, den nur
-// root beschreiben kann (/var/lib/pdh-valkey-meta) – nie im Arbeitsordner des Dienstkontos. Als root wird nichts per Pfad in
-// Ordnern angefasst, die das Dienstkonto beschreiben kann (/var/lib/valkey-pdh); Links werden vorher ausgeschlossen.
-const valkeyInstallInner = `set -euo pipefail
+// valkeyHelpers: gemeinsame Prüfungen der Skripte. Alles, was als root geschrieben wird, liegt in Ordnern, die nur root
+// beschreiben kann; der Besitznachweis wird vor jeder Änderung auf Besitzer, Rechte und Links geprüft.
+const valkeyHelpers = `set -euo pipefail
 fail() { echo "FEHLER: $*" >&2; exit 1; }
-HASH="${PDH_VALKEY_HASH:-}"
-INST="${PDH_VALKEY_INST:-}"
-[[ "$HASH" =~ ^[0-9a-f]{64}$ ]] || fail "ungültiger Kennwort-Wert"
-[[ "$INST" =~ ^[0-9a-f]{12,32}$ ]] || fail "ungültige Installationskennung"
-BIN=/usr/bin/valkey-server
+# root:root, kein Link, für Gruppe und Andere nicht schreibbar
+owner_ok() {
+    [[ ! -L "$1" ]] || return 1
+    local u g m
+    read -r u g m <<<"$(stat -c '%u %g %a' -- "$1")" || return 1
+    [[ "$u" == 0 && "$g" == 0 ]] || return 1
+    (( (8#$m & 8#022) == 0 )) || return 1
+}
+# root-eigen (Gruppe frei), kein Link, nur für root schreibbar
+root_ok() {
+    [[ ! -L "$1" ]] || return 1
+    local u g m
+    read -r u g m <<<"$(stat -c '%u %g %a' -- "$1")" || return 1
+    [[ "$u" == 0 ]] || return 1
+    (( (8#$m & 8#022) == 0 )) || return 1
+}
 UNIT=/etc/systemd/system/valkey-pdh.service
 CONF=/etc/valkey-pdh
 VAR=/var/lib/valkey-pdh
 META=/var/lib/pdh-valkey-meta
 MARKER="$META/managed"
-SOCK=/run/pdh-valkey/valkey.sock
-for d in "$UNIT" "$CONF" "$VAR" "$META" "$MARKER"; do
+RUN=/run/pdh-valkey
+for d in "$UNIT" "$CONF" "$VAR" "$META" "$MARKER" "$RUN"; do
     if [[ -L "$d" ]]; then fail "$d ist ein Link. Es wurde nichts verändert."; fi
 done
 own=0
-if [[ -f "$MARKER" ]] && grep -q "^PDH-verwaltet: valkey-pdh$" "$MARKER"; then own=1; fi
+if [[ -e "$MARKER" ]]; then
+    # Besitznachweis nur gelten lassen, wenn er root gehört und niemand sonst schreiben kann
+    owner_ok "$META" && owner_ok "$MARKER" || fail "Der Besitznachweis $MARKER gehört nicht root oder ist für andere beschreibbar. Es wurde nichts verändert."
+    [[ -f "$MARKER" ]] && grep -q "^PDH-verwaltet: valkey-pdh$" "$MARKER" && own=1
+fi
+user_uid=""; group_gid=""
+if [[ "$own" == 1 ]]; then
+    user_uid="$(sed -n 's/^user_uid=//p' "$MARKER" | head -n1)"
+    group_gid="$(sed -n 's/^group_gid=//p' "$MARKER" | head -n1)"
+fi
+`
+
+// valkeyInstallInner: Installation und Einrichtung; mehrfach ausführbar (richtet neu ein und leert dabei den Speicher).
+// Berührt nur die EIGENE Einheit valkey-pdh (eigener Benutzer, eigene Gruppe pdh-valkey, eigene Ordner, Unix-Socket statt
+// TCP-Port). Den Paketdienst valkey-server lässt es unangetastet. Der Besitznachweis (Marke) liegt in einem Ordner, den nur
+// root beschreiben kann (/var/lib/pdh-valkey-meta) – nie im Arbeitsordner des Dienstkontos. Als root wird nichts per Pfad in
+// Ordnern angefasst, die das Dienstkonto beschreiben kann (/var/lib/valkey-pdh); Links werden vorher ausgeschlossen.
+// Dateien werden nur atomar ersetzt (temporäre Datei im root-eigenen Ordner, dann mv).
+// Hinweis: systemd übernimmt das RuntimeDirectory /run/pdh-valkey, ändert dessen Besitzer rekursiv und löscht es beim Stoppen.
+// Deshalb bricht die Erstinstallation ab, wenn es schon existiert und nicht zu unserer Einheit gehört.
+const valkeyInstallInner = valkeyHelpers + `HASH="${PDH_VALKEY_HASH:-}"
+INST="${PDH_VALKEY_INST:-}"
+[[ "$HASH" =~ ^[0-9a-f]{64}$ ]] || fail "ungültiger Kennwort-Wert"
+[[ "$INST" =~ ^[0-9a-f]{12,32}$ ]] || fail "ungültige Installationskennung"
+BIN=/usr/bin/valkey-server
+SOCK=/run/pdh-valkey/valkey.sock
 if [[ "$own" == 0 ]]; then
     for d in "$UNIT" "$CONF" "$VAR" "$META"; do
         if [[ -e "$d" ]]; then fail "$d existiert und gehört nicht zum PDH. Es wurde nichts verändert."; fi
     done
     if getent passwd valkey-pdh >/dev/null; then fail "Der Benutzer valkey-pdh existiert und gehört nicht zum PDH. Es wurde nichts verändert."; fi
     if getent group pdh-valkey >/dev/null; then fail "Die Gruppe pdh-valkey existiert und gehört nicht zum PDH. Es wurde nichts verändert."; fi
-elif [[ -e "$UNIT" ]] && ! grep -q "PDH-verwaltet" "$UNIT"; then
-    fail "$UNIT gehört nicht zum PDH. Es wurde nichts verändert."
-fi
-user_new=0; group_new=0
-if [[ "$own" == 1 ]]; then
-    grep -q "^user=1$" "$MARKER" && user_new=1
-    grep -q "^group=1$" "$MARKER" && group_new=1
+    if [[ -e "$RUN" ]]; then
+        fail "$RUN existiert schon und gehört nicht zum PDH. Beim Start übernimmt systemd dieses Verzeichnis (Besitzer rekursiv geändert, beim Stoppen gelöscht). Es wurde nichts verändert."
+    fi
+else
+    if [[ -e "$UNIT" ]] && ! grep -q "PDH-verwaltet" "$UNIT"; then fail "$UNIT gehört nicht zum PDH. Es wurde nichts verändert."; fi
+    if [[ -e "$CONF" ]]; then root_ok "$CONF" || fail "$CONF gehört nicht root oder ist für andere beschreibbar. Es wurde nichts verändert."; fi
+    if [[ -e "$RUN" && "$(stat -c '%U %G' -- "$RUN")" != "valkey-pdh pdh-valkey" ]]; then
+        fail "$RUN gehört nicht zu unserem Dienst. Es wurde nichts verändert."
+    fi
 fi
 if [[ ! -x "$BIN" ]]; then
     command -v apt-get >/dev/null 2>&1 || fail "Dieses System hat keinen apt-Paketmanager. Valkey bitte von Hand installieren oder einen externen Valkey eintragen."
@@ -94,26 +129,38 @@ if [[ ! -x "$BIN" ]]; then
     apt-get install -y --no-install-recommends valkey-server
 fi
 [[ -x "$BIN" ]] || fail "$BIN wurde nicht gefunden"
-if ! getent group pdh-valkey >/dev/null; then groupadd --system pdh-valkey; group_new=1; fi
+if ! getent group pdh-valkey >/dev/null; then
+    groupadd --system pdh-valkey
+    group_gid="$(getent group pdh-valkey | cut -d: -f3)"
+fi
 if ! getent passwd valkey-pdh >/dev/null; then
     useradd --system --no-create-home --home-dir "$VAR" --shell /usr/sbin/nologin -g pdh-valkey valkey-pdh
-    user_new=1
+    user_uid="$(id -u valkey-pdh)"
 fi
-# Besitznachweis: nur root kann ihn schreiben
+# Besitznachweis: nur root kann ihn schreiben; UID und GID werden festgehalten, damit nur das eigene Konto gelöscht wird
 install -d -o root -g root -m 0755 "$META"
+owner_ok "$META" || fail "$META gehört nicht root oder ist für andere beschreibbar."
 tmp="$(mktemp "$META/.managed.XXXXXX")"
-printf 'PDH-verwaltet: valkey-pdh\nuser=%s\ngroup=%s\n' "$user_new" "$group_new" > "$tmp"
+printf 'PDH-verwaltet: valkey-pdh\nuser_uid=%s\ngroup_gid=%s\n' "$user_uid" "$group_gid" > "$tmp"
 chown root:root "$tmp"; chmod 0644 "$tmp"
 mv -f -- "$tmp" "$MARKER"
 install -d -o root -g pdh-valkey -m 0750 "$CONF"
 install -d -o valkey-pdh -g pdh-valkey -m 0750 "$VAR"
+# Ersetzt eine Datei atomar: temporäre Datei im (root-eigenen) Zielordner, Ziel vorher als Nicht-Link geprüft, dann mv.
+put_file() { # Ziel Besitzer:Gruppe Rechte  (Inhalt von der Standardeingabe)
+    local dest="$1" own_="$2" mode="$3" t
+    [[ ! -L "$dest" ]] || fail "$dest ist ein Link"
+    t="$(mktemp "$(dirname "$dest")/.neu.XXXXXX")"
+    cat > "$t"
+    chown "$own_" "$t"; chmod "$mode" "$t"
+    mv -f -- "$t" "$dest"
+}
 echo "### Einstellungen schreiben (nur Unix-Socket, ohne Speichern auf die Festplatte)"
-umask 027
-cat > "$CONF/users.acl" <<EOF
+put_file "$CONF/users.acl" root:pdh-valkey 0640 <<EOF
 user default off
 user pdh on #$HASH ~pdh:v1:$INST:* resetchannels -@all +get +set +del +ping +info
 EOF
-cat > "$CONF/valkey-pdh.conf" <<EOF
+put_file "$CONF/valkey-pdh.conf" root:pdh-valkey 0640 <<EOF
 # PDH-verwaltet: valkey-pdh
 port 0
 unixsocket $SOCK
@@ -129,9 +176,7 @@ maxmemory-policy allkeys-lru
 aclfile $CONF/users.acl
 logfile ""
 EOF
-chown -h root:pdh-valkey "$CONF/users.acl" "$CONF/valkey-pdh.conf"
-chmod 0640 "$CONF/users.acl" "$CONF/valkey-pdh.conf"
-cat > "$UNIT" <<EOF
+put_file "$UNIT" root:root 0644 <<EOF
 # PDH-verwaltet: valkey-pdh
 [Unit]
 Description=PDH-Zwischenspeicher (Valkey, nur lokal per Unix-Socket, ohne Speichern)
@@ -155,7 +200,6 @@ MemoryMax=128M
 [Install]
 WantedBy=multi-user.target
 EOF
-chmod 0644 "$UNIT"
 # Das PDH-Dienstkonto braucht Zugriff auf den Socket (Gruppe pdh-valkey); wirksam nach dem nächsten Start des PDH-Dienstes
 restart_hint=0
 if getent passwd pdh >/dev/null; then
@@ -184,17 +228,9 @@ fi
 
 // valkeyRemoveInner: nur die eigenen Dateien entfernen, die durch die root-eigene Marke ausgewiesen sind; das Paket und der
 // Paketdienst valkey-server bleiben unberührt. Fehlt die Marke, endet der Lauf mit einer Meldung und löscht nichts.
-const valkeyRemoveInner = `set -euo pipefail
-fail() { echo "FEHLER: $*" >&2; exit 1; }
-UNIT=/etc/systemd/system/valkey-pdh.service
-CONF=/etc/valkey-pdh
-VAR=/var/lib/valkey-pdh
-META=/var/lib/pdh-valkey-meta
-MARKER="$META/managed"
-for d in "$UNIT" "$CONF" "$VAR" "$META" "$MARKER"; do
-    if [[ -L "$d" ]]; then fail "$d ist ein Link. Es wurde nichts gelöscht."; fi
-done
-if [[ ! -f "$MARKER" ]] || ! grep -q "^PDH-verwaltet: valkey-pdh$" "$MARKER"; then
+// Benutzer und Gruppe werden nur gelöscht, wenn UID/GID heute noch denen entsprechen, die beim Anlegen festgehalten wurden.
+// Schlägt etwas fehl, bleibt die Marke erhalten.
+const valkeyRemoveInner = valkeyHelpers + `if [[ "$own" == 0 ]]; then
     for d in "$UNIT" "$CONF" "$VAR"; do
         if [[ -e "$d" ]]; then fail "$d gehört nicht zum PDH. Es wurde nichts gelöscht."; fi
     done
@@ -202,9 +238,8 @@ if [[ ! -f "$MARKER" ]] || ! grep -q "^PDH-verwaltet: valkey-pdh$" "$MARKER"; th
     exit 0
 fi
 if [[ -e "$UNIT" ]] && ! grep -q "PDH-verwaltet" "$UNIT"; then fail "$UNIT gehört nicht zum PDH. Es wurde nichts gelöscht."; fi
-user_new=0; group_new=0
-grep -q "^user=1$" "$MARKER" && user_new=1
-grep -q "^group=1$" "$MARKER" && group_new=1
+if [[ -e "$CONF" ]]; then root_ok "$CONF" || fail "$CONF gehört nicht root oder ist für andere beschreibbar. Es wurde nichts gelöscht."; fi
+failed=0
 echo "### Dienst valkey-pdh stoppen und entfernen"
 if [[ -e "$UNIT" ]]; then
     systemctl disable --now valkey-pdh.service >/dev/null 2>&1 || true
@@ -214,12 +249,23 @@ fi
 rm -f -- "$CONF/users.acl" "$CONF/valkey-pdh.conf"
 rmdir -- "$CONF" 2>/dev/null || echo "Hinweis: $CONF enthält weitere Dateien und bleibt bestehen"
 rmdir -- "$VAR" 2>/dev/null || echo "Hinweis: $VAR ist nicht leer und bleibt bestehen"
-if [[ "$user_new" == 1 ]] && getent passwd valkey-pdh >/dev/null && [[ "$(getent passwd valkey-pdh | cut -d: -f6)" == "$VAR" ]]; then
-    userdel valkey-pdh >/dev/null 2>&1 || true
+if [[ -n "$user_uid" ]] && getent passwd valkey-pdh >/dev/null; then
+    if [[ "$(id -u valkey-pdh)" == "$user_uid" && "$(getent passwd valkey-pdh | cut -d: -f6)" == "$VAR" ]]; then
+        userdel valkey-pdh >/dev/null 2>&1 || { echo "FEHLER: Der Benutzer valkey-pdh ließ sich nicht löschen" >&2; failed=1; }
+    else
+        echo "Hinweis: Der Benutzer valkey-pdh stimmt nicht mehr mit dem angelegten überein und bleibt bestehen"
+    fi
 fi
-if [[ "$group_new" == 1 ]] && getent group pdh-valkey >/dev/null; then
-    if getent passwd pdh >/dev/null; then gpasswd -d pdh pdh-valkey >/dev/null 2>&1 || true; fi
-    groupdel pdh-valkey >/dev/null 2>&1 || true
+if [[ -n "$group_gid" ]] && getent group pdh-valkey >/dev/null; then
+    if [[ "$(getent group pdh-valkey | cut -d: -f3)" == "$group_gid" ]]; then
+        if getent passwd pdh >/dev/null; then gpasswd -d pdh pdh-valkey >/dev/null 2>&1 || true; fi
+        groupdel pdh-valkey >/dev/null 2>&1 || { echo "FEHLER: Die Gruppe pdh-valkey ließ sich nicht löschen" >&2; failed=1; }
+    else
+        echo "Hinweis: Die Gruppe pdh-valkey stimmt nicht mehr mit der angelegten überein und bleibt bestehen"
+    fi
+fi
+if [[ "$failed" != 0 ]]; then
+    fail "Das Entfernen war nicht vollständig. Der Besitznachweis bleibt erhalten; bitte erneut versuchen."
 fi
 rm -f -- "$MARKER"
 rmdir -- "$META" 2>/dev/null || true
