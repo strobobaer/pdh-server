@@ -5802,5 +5802,9 @@
  "Keine Suchdomäne": "No search domain",
  "Trotzdem bestätigen": "Confirm anyway",
  "Vor dem Anwenden prüft der Server per ARP (arping aus iputils-arping), ob die neue Adresse im Netz schon belegt ist – ohne gelungene Prüfung wird nichts geändert.": "Before applying, the server uses ARP (arping from iputils-arping) to check whether the new address is already in use on the network – without a successful check nothing is changed.",
- "Im Verbund (Ausfallschutz) ist „Zurück auf DHCP“ gesperrt – der Router könnte dem Server eine Adresse des Verbunds geben. Stelle eine feste Adresse ein. Es wurde nichts geändert.": "In a cluster (failover protection) “Back to DHCP” is blocked – the router could give the server a cluster address. Set a fixed address instead. Nothing was changed."
+ "Im Verbund (Ausfallschutz) ist „Zurück auf DHCP“ gesperrt – der Router könnte dem Server eine Adresse des Verbunds geben. Stelle eine feste Adresse ein. Es wurde nichts geändert.": "In a cluster (failover protection) “Back to DHCP” is blocked – the router could give the server a cluster address. Set a fixed address instead. Nothing was changed.",
+ "Formular abgegeben → ablegen oder senden": "Form submitted → file or send",
+ "Nur Formularvorlage (bei „Formular abgegeben“)": "Only form template (for “Form submitted”)",
+ "Bei „Formular abgegeben“ gilt: {Art} = Ausfüllformular, {Anlage} = die Anlage des Bezugs, {Nummer} = Formularnummer mit Anfang der Kennung. Den Anhang am Bezug legt das Formular beim Abgeben selbst ab; „PDF an die Anlage anhängen“ gilt dafür nicht.": "For “Form submitted”: {Art} = fill-in form, {Anlage} = the asset of the reference, {Nummer} = form number with the start of the ID. The form files its own copy at the reference when it is submitted; “Attach PDF to the asset” does not apply here.",
+ "nicht mehr verfügbar": "no longer available"
 }

@@ -338,17 +338,21 @@ func (h *Handler) formInstEditable(r *http.Request, fi *formInst) bool {
 	return u != nil && fi != nil && fi.State == fiDraft && fi.CreatedBy == u.ID && h.formInstMayFill(r, fi)
 }
 
-// formMayFile: darf die Person am Bezug Dateien ablegen (Reiter „Dokumente“)? Wie beim Hochladen dort: wer den
-// Bezug sehen darf (Abteilung des Bezugs, hasPermRec).
+// formMayFile: darf die Person am Bezug Dateien ablegen (Reiter „Dokumente“)? Genau die Regel des Hochladens und
+// der Anhangsliste dort (apiAttachmentView, api_read_guard.go): wer den Datensatz auf seiner Seite sieht – bei
+// Vorgängen auch als Beteiligte, mit Abteilung und Bau-Sperre (canViewRec), bei Anlagen mit canViewInfra, bei
+// Lagerorten mit canSeeStorage. Eine eigene Ableitung gibt es hier nicht (sonst laufen beide auseinander).
 func (h *Handler) formMayFile(r *http.Request, f formRef) bool {
 	switch f.Kind {
-	case document.RefAsset:
-		return h.hasPermRec(r, "infrastructure.view", "infrastructure", f.ID) && h.canViewInfra(r)
-	case document.RefStorage:
-		return h.canSeeStorage(r, f.ID)
-	case document.RefRecord:
-		ra, known := formRecordArts[f.Art]
-		return known && h.hasPermRec(r, ra.Perm, f.Art, f.ID)
+	case document.RefAsset, document.RefStorage, document.RefRecord:
+		rt := formRefObjectType(f)
+		if _, known := formRecordArts[f.Art]; f.Kind == document.RefRecord && !known {
+			return false
+		}
+		if rt == "" || !isUUIDString(f.ID) || getUser(r) == nil {
+			return false
+		}
+		return h.apiAttachmentView(r, rt, f.ID)
 	}
 	return false
 }

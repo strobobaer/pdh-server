@@ -99,7 +99,9 @@
     <label>{{t "Ereignis und Aktion"}}<select name="event" class="form-input">
       <option value="maintenance_completed"{{if eq .Edit.Event "maintenance_completed"}} selected{{end}}>{{t "Wartung abgeschlossen → Freigeber benachrichtigen"}}</option>
       <option value="protocol_released"{{if eq .Edit.Event "protocol_released"}} selected{{end}}>{{t "Protokoll freigegeben → per E-Mail senden"}}</option>
+      <option value="form_submitted"{{if eq .Edit.Event "form_submitted"}} selected{{end}}>{{t "Formular abgegeben → ablegen oder senden"}}</option>
     </select></label>
+    <label>{{t "Nur Formularvorlage (bei „Formular abgegeben“)"}}<select name="document_id" class="form-input"><option value="__all__"{{if not .Edit.DocID}} selected{{end}}>{{t "Alle"}}</option>{{range .FormDocs}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
     <label>{{t "Art (beim Senden)"}}<select name="kind" class="form-input">
       <option value="">{{t "Alle"}}</option>
       <option value="maintenance"{{if eq .Edit.Kind "maintenance"}} selected{{end}}>{{t "Wartungsprotokoll"}}</option>
@@ -123,6 +125,7 @@
       <label>{{t "Anzahl Kopien (höchstens 200)"}}<input type="number" name="t_copies" value="{{.Edit.TCopies}}" min="1" max="200" class="form-input"></label>
     </div>
     <p class="proto-muted">{{t "Platzhalter im Pfad: {Art}, {Jahr}, {Monat}, {Anlage}, {Nummer}. Andere Platzhalter, „..“ und absolute Pfade werden abgelehnt."}}</p>
+    <p class="proto-muted">{{t "Bei „Formular abgegeben“ gilt: {Art} = Ausfüllformular, {Anlage} = die Anlage des Bezugs, {Nummer} = Formularnummer mit Anfang der Kennung. Den Anhang am Bezug legt das Formular beim Abgeben selbst ab; „PDF an die Anlage anhängen“ gilt dafür nicht."}}</p>
   </fieldset>
   {{template "proto_window" .}}
   <label class="proto-check"><input type="checkbox" name="active" value="1"{{if .Edit.Active}} checked{{end}}> {{t "Regel ist aktiv"}}</label>

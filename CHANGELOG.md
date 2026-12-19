@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.289] – 2026-12-19
+
+### Neu
+
+- Ausfüllformulare: Abgegebene Formulare lassen sich durch Regeln ablegen und versenden. Unter Verwaltung → Protokolle → Trigger gibt es das Ereignis „Formular abgegeben → ablegen oder senden“ mit den Zielen Netzlaufwerk (Pfadmuster mit Anlage und Formularnummer), E-Mail und Netzwerkdrucker; die Regel kann auf eine Vorlage, eine Abteilung oder eine Anlage (Bezug) beschränkt werden. Jedes Ziel wird je Formular höchstens einmal bedient, Fehler werden wiederholt, stornierte Formulare nicht mehr neu zugestellt (ein schon laufender Versand lässt sich nicht zurückholen). Am Netzlaufwerk heißt die Datei mit der vollen Kennung des Formulars; eine vorhandene gleiche Datei zählt als erledigt, eine andere wird nie überschrieben. Hinweis zum Update: vorher offene Formular-Ereignisse abwarten, ältere Programmstände kennen sie nicht. Die Kopie am Bezug unter „Dokumente“ entsteht weiter beim Abgeben selbst.
+
+### Sicherheit
+
+- Ausfüllformulare: Eine Regel handelt nur mit den Rechten der Person, die sie gespeichert hat („Formulare verwalten“ an der Abteilung des Formulars, Sicht auf den Bezug, für fremde Adressen „Formulare freigeben“, für Druck „Formulare drucken“); fehlt ein Recht, wird das Ziel abgelehnt und gezählt. Ein Netzlaufwerk als Ziel verlangt dort das Recht, Netzlaufwerke zu verwalten; Benutzer als Empfänger bekommen das Formular nur, wenn sie es sehen dürfen.
+- Ausfüllformulare: Ob eine Person die PDF-Kopie am Bezug ablegen darf, folgt jetzt genau der Regel für Anhänge dort (auch Beteiligte an Vorgängen, Bau-Sperre, Lagerort-Sicht), statt einer eigenen Ableitung.
+- Ausfüllformulare: Die Aufbereitung hochgeladener Fotos zählt jeden Versuch, auch beschädigte Dateien – höchstens 10 Dateien je Speichervorgang werden überhaupt bearbeitet.
+
 ## [0.82.288] – 2026-12-19
 
 ### Sicherheit

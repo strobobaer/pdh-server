@@ -103,11 +103,16 @@ func (h *Handler) docRuleResult(ctx context.Context, ruleID, msg string, attempt
 
 // skipAll vermerkt alle Ziele als abgelehnt (ohne Wiederholung).
 func (h *Handler) skipAll(ctx context.Context, t protoTrigger, p *protocol.Protocol, targets []docdelivery.Target, why string) (bool, error) {
+	return h.skipAllKind(ctx, "protocol", p.ID, t, targets, why)
+}
+
+// skipAllKind: wie skipAll für eine beliebige Dokumentart (report_kind).
+func (h *Handler) skipAllKind(ctx context.Context, kind, reportID string, t protoTrigger, targets []docdelivery.Target, why string) (bool, error) {
 	ctx = context.WithoutCancel(ctx)
 	for _, tg := range targets {
 		raw, _ := json.Marshal(tg)
-		if _, err := h.db.Exec(ctx, `INSERT INTO report_deliveries (report_id, rule_id, target_key, target, state, error)
-			VALUES ($1::uuid, $2::uuid, $3, $4::jsonb, 'skipped', $5) ON CONFLICT DO NOTHING`, p.ID, t.ID, tg.Key(), string(raw), why); err != nil {
+		if _, err := h.db.Exec(ctx, `INSERT INTO report_deliveries (report_kind, report_id, rule_id, target_key, target, state, error)
+			VALUES ($1, $2::uuid, $3::uuid, $4, $5::jsonb, 'skipped', $6) ON CONFLICT DO NOTHING`, kind, reportID, t.ID, tg.Key(), string(raw), why); err != nil {
 			return false, err
 		}
 	}
@@ -118,20 +123,27 @@ func (h *Handler) skipAll(ctx context.Context, t protoTrigger, p *protocol.Proto
 // deliverOne stellt ein Ziel zu. done = nichts mehr zu tun; attempted = es wurde wirklich versucht;
 // msg = neuer Fehlertext für die Regelliste (leer beim Warten).
 func (h *Handler) deliverOne(ctx context.Context, t protoTrigger, owner *http.Request, p *protocol.Protocol, tg docdelivery.Target) (done, attempted bool, msg string) {
+	return h.deliverTracked(ctx, "protocol", p.ID, t, tg, func() error { return h.deliverTarget(ctx, t, owner, p, tg) })
+}
+
+// deliverTracked vermerkt und führt eine Zustellung aus (act = der eigentliche Versuch). report_kind trennt die
+// Dokumentarten: „protocol“ (Protokolle) und „form“ (abgegebene Ausfüllformulare). Sonst gilt für beide dasselbe:
+// eine Zeile je Dokument, Regel und Ziel; „sending“ und „unclear“ nie von selbst wiederholen.
+func (h *Handler) deliverTracked(ctx context.Context, kind, reportID string, t protoTrigger, tg docdelivery.Target, act func() error) (done, attempted bool, msg string) {
 	log := componentLog("protokolle")
 	raw, _ := json.Marshal(tg)
 	key := tg.Key()
 	var id string
 	attempts := 1
-	err := h.db.QueryRow(ctx, `INSERT INTO report_deliveries (report_id, rule_id, target_key, target) VALUES ($1::uuid, $2::uuid, $3, $4::jsonb)
-		ON CONFLICT (report_kind, report_id, rule_id, target_key) DO NOTHING RETURNING id::text`, p.ID, t.ID, key, string(raw)).Scan(&id)
+	err := h.db.QueryRow(ctx, `INSERT INTO report_deliveries (report_kind, report_id, rule_id, target_key, target) VALUES ($1, $2::uuid, $3::uuid, $4, $5::jsonb)
+		ON CONFLICT (report_kind, report_id, rule_id, target_key) DO NOTHING RETURNING id::text`, kind, reportID, t.ID, key, string(raw)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// vorhanden: nur ein eindeutiger Fehler mit abgelaufener Wartezeit wird erneut versucht
 		err = h.db.QueryRow(ctx, `UPDATE report_deliveries SET state = 'sending', attempts = attempts + 1, next_try_at = NULL, updated_at = now()
-			WHERE report_kind = 'protocol' AND report_id = $1::uuid AND rule_id = $2::uuid AND target_key = $3
-			AND state = 'error' AND next_try_at IS NOT NULL AND next_try_at <= now() RETURNING id::text, attempts`, p.ID, t.ID, key).Scan(&id, &attempts)
+			WHERE report_kind = $4 AND report_id = $1::uuid AND rule_id = $2::uuid AND target_key = $3
+			AND state = 'error' AND next_try_at IS NOT NULL AND next_try_at <= now() RETURNING id::text, attempts`, reportID, t.ID, key, kind).Scan(&id, &attempts)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return h.deliveryResting(ctx, p.ID, t.ID, key), false, ""
+			return h.deliveryResting(ctx, kind, reportID, t.ID, key), false, ""
 		}
 	}
 	if err != nil {
@@ -142,7 +154,7 @@ func (h *Handler) deliverOne(ctx context.Context, t protoTrigger, owner *http.Re
 		h.deliveryRevert(ctx, id, attempts)
 		return false, false, ""
 	}
-	actErr := h.deliverTarget(ctx, t, owner, p, tg)
+	actErr := act()
 	ctx = context.WithoutCancel(ctx)
 	switch {
 	case actErr == nil:
@@ -195,12 +207,12 @@ func (h *Handler) deliveryRevert(ctx context.Context, id string, attempts int) {
 }
 
 // deliveryResting: Zustand einer schon vorhandenen Zustellung ohne neuen Versuch.
-func (h *Handler) deliveryResting(ctx context.Context, reportID, ruleID, key string) bool {
+func (h *Handler) deliveryResting(ctx context.Context, kind, reportID, ruleID, key string) bool {
 	var state string
 	var next *time.Time
 	var at time.Time
 	if err := h.db.QueryRow(ctx, `SELECT state, next_try_at, updated_at FROM report_deliveries
-		WHERE report_kind = 'protocol' AND report_id = $1::uuid AND rule_id = $2::uuid AND target_key = $3`, reportID, ruleID, key).Scan(&state, &next, &at); err != nil {
+		WHERE report_kind = $4 AND report_id = $1::uuid AND rule_id = $2::uuid AND target_key = $3`, reportID, ruleID, key, kind).Scan(&state, &next, &at); err != nil {
 		return false
 	}
 	switch state {
@@ -208,7 +220,7 @@ func (h *Handler) deliveryResting(ctx context.Context, reportID, ruleID, key str
 		if time.Since(at) > delivStale {
 			// unklar, ob es ankam: nie von selbst wiederholen
 			_, err := h.db.Exec(ctx, `UPDATE report_deliveries SET state = 'unclear', error = 'Zustellung unklar: Der Lauf wurde unterbrochen.', updated_at = now()
-				WHERE report_kind = 'protocol' AND report_id = $1::uuid AND rule_id = $2::uuid AND target_key = $3 AND state = 'sending'`, reportID, ruleID, key)
+				WHERE report_kind = $4 AND report_id = $1::uuid AND rule_id = $2::uuid AND target_key = $3 AND state = 'sending'`, reportID, ruleID, key, kind)
 			return err == nil
 		}
 		return false
