@@ -989,6 +989,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/stocktake/{id}/reverse", h.StocktakeReverseWeb)
 	r.Post("/inventory/scan/{kind:delivery|part}", h.InventoryScanUploadWeb)
 	r.Get("/inventory/scan/{id}", h.InventoryScanDetail)
+	r.Get("/inventory/scan/{id}/file/{n}", h.InventoryScanFile) // Foto/PDF des Scans: nur mit Teile-Recht (nie unter /uploads)
 	r.Post("/inventory/scan/{id}/apply", h.InventoryScanApplyWeb)
 	r.Post("/inventory/scan/{id}/create", h.InventoryScanCreatePartWeb)
 	r.Post("/inventory", h.CreatePart)

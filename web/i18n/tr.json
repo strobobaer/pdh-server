@@ -5554,5 +5554,18 @@
  "Von und bis dürfen nicht gleich sein.": "Başlangıç ve bitiş aynı olamaz.",
  "Gültig von/bis ist kein gültiger Zeitraum.": "Geçerli başlangıç/bitiş geçerli bir dönem değil.",
  "Eine Anzeigezeit braucht mindestens einen Wochentag, eine Uhrzeit oder einen Zeitraum.": "Bir gösterim zamanı en az bir hafta günü, saat veya dönem gerektirir.",
- "Höchstens 20 Anzeigezeiten je Folie.": "Slayt başına en çok 20 gösterim zamanı."
+ "Höchstens 20 Anzeigezeiten je Folie.": "Slayt başına en çok 20 gösterim zamanı.",
+ "Dateien (/uploads)": "Dosyalar (/uploads)",
+ "Fotos, Anhänge und Dokumente liegen unter /uploads. „Durchsetzen“ liefert sie nur mit Anmeldung aus und nur, wenn die Person den zugehörigen Vorgang oder Datensatz sehen darf; öffentlich bleiben nur Firmenlogos und Signaturbilder. „Nur melden“ liefert wie bisher aus und zählt nur, was künftig abgewiesen würde – ohne Namen von Personen oder Dateien. „Aus“ ist die Notbremse (wie vor diesem Schutz, ohne Zählen).": "Fotoğraflar, ekler ve belgeler /uploads altında durur. „Zorunlu kıl” bunları yalnızca oturum açmış kişilere ve yalnızca kişi ilgili kaydı görebiliyorsa sunar; yalnızca şirket logoları ve imza görselleri herkese açık kalır. „Yalnızca bildir” eskisi gibi sunar ve ileride reddedilecekleri sayar – kişi veya dosya adı olmadan. „Kapalı” acil frendir (bu korumadan önceki gibi, saymadan).",
+ "Abrufe der letzten 7 Tage, die beim Durchsetzen abgewiesen würden:": "Zorunlu kılındığında reddedilecek son 7 günün istekleri:",
+ "ohne Anmeldung": "oturumsuz",
+ "ohne Sicht auf den Datensatz": "kayda erişimi olmayan",
+ "verwaist (kein Datensatz)": "sahipsiz (kayıt yok)",
+ "nicht prüfbar": "denetlenemeyen",
+ "Gesperrte Ordner (Profilbilder, Vorlagen):": "Engellenen klasörler (profil resimleri, şablonlar):",
+ "Häufigste Arten:": "En sık türler:",
+ "Dateien unter /uploads": "/uploads altındaki dosyalar",
+ "Nur mit Anmeldung und nur, wenn die Person den zugehörigen Vorgang oder Datensatz sehen darf.": "Yalnızca oturum açıldığında ve kişi ilgili kaydı görebiliyorsa.",
+ "Aus (Notbremse). Jede Datei ist mit ihrer Adresse ohne Anmeldung abrufbar. Bald wieder einschalten.": "Kapalı (acil fren). Her dosya adresiyle oturum açmadan alınabilir. Yakında yeniden açın.",
+ "Nur melden: Es wird nichts gesperrt. Abrufe ohne Anmeldung oder ohne Sicht werden nur gezählt (Einzelheiten unten).": "Yalnızca bildir: hiçbir şey engellenmez. Oturumsuz veya erişimsiz istekler yalnızca sayılır (ayrıntılar aşağıda)."
 }

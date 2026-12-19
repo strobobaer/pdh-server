@@ -281,6 +281,27 @@ func (h *Handler) apiAttachmentList(r *http.Request, refType, refID string) (int
 	if attachmentRefPrivate(refType) {
 		return http.StatusNotFound, "nicht gefunden"
 	}
+	// Sicherheitspaket 7: dieselbe Sichtprüfung wie beim Abruf der Datei unter /uploads. Wer den Datensatz nicht
+	// sehen darf, bekommt dieselbe Antwort wie bei einem unbekannten (404). Im Betrieb „aus“ (Notbremse) bleibt
+	// die Liste wie vorher.
+	if h.secCfg().Uploads == "off" || h.db == nil {
+		return 0, ""
+	}
+	req, code, msg := h.apiReq(r, apiNoPerm)
+	if code != 0 {
+		return code, msg
+	}
+	ok, gone, err := h.AttachmentRefVisible(req, refType, refID, "", "")
+	switch {
+	case err != nil:
+		componentLog("uploads").Error().Err(err).Str("art", refType).Msg("sicht auf die anhangsliste prüfen")
+		return http.StatusServiceUnavailable, "Die Anhänge können gerade nicht geprüft werden"
+	case gone || !ok:
+		if h.secCfg().Uploads == "enforce" {
+			return http.StatusNotFound, "nicht gefunden"
+		}
+		h.uploadsCount(upClassRecord, upReasonNoSight, uploadKnownRef(refType)) // Meldebetrieb: nur zählen
+	}
 	return 0, ""
 }
 

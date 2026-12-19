@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/imaging"
+	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/database"
 )
@@ -236,6 +237,35 @@ func (h *Handler) buildDeliveryLines(ctx context.Context, d *deliveryResult, sup
 		lines = append(lines, l)
 	}
 	return lines
+}
+
+// InventoryScanFile: GET /inventory/scan/{id}/file/{n} – die n-te Datei (Foto oder PDF) eines Scans. Wie die
+// Seite des Scans nur mit dem Recht, Teile zu bearbeiten; unter /uploads/inventory-scans ist der Ordner gesperrt
+// (Sicherheitspaket 7). Typ und Schutz-Kopfzeilen wie bei /uploads.
+func (h *Handler) InventoryScanFile(w http.ResponseWriter, r *http.Request) {
+	if !h.canEditParts(r) {
+		http.NotFound(w, r)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	n, err := strconv.Atoi(chi.URLParam(r, "n"))
+	if !uuidInPathRe.MatchString(id) || err != nil || n < 0 || h.db == nil {
+		http.NotFound(w, r)
+		return
+	}
+	_, files, _, _, lerr := h.loadScan(r.Context(), id)
+	if lerr != nil || n >= len(files) {
+		http.NotFound(w, r)
+		return
+	}
+	rel := uploadsRel("/uploads/" + files[n].Path)
+	if !strings.HasPrefix(rel, "inventory-scans/") {
+		http.NotFound(w, r)
+		return
+	}
+	uploadsHeaders(w, "/uploads/"+rel)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	http.ServeFile(w, r, filepath.Join(attachments.UploadDir, filepath.FromSlash(rel)))
 }
 
 // InventoryScanDetail: GET /inventory/scan/{id}

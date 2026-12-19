@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"pdh/internal/core/users"
 )
 
@@ -117,6 +119,101 @@ func TestUploadsGuardSight(t *testing.T) {
 	}
 	if v := judge(none, "inventory/"+part+"/intern.pdf"); v.reason != upReasonNoSight {
 		t.Errorf("sonstige Teile-Datei ohne Lagerrecht: %+v", v)
+	}
+}
+
+// Gäste am Leitstand: Dokument-Baustein nur über den eigenen Weg, nur für gewählte Dateien.
+func TestUploadsGuardGuestBoardDoc(t *testing.T) {
+	e := newWFEnv(t)
+	t.Chdir(t.TempDir())
+	att := e.id(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, created_by) VALUES ('display', pdh_uuid_v7(), 'Aushang.png', 'display/x/a.png', $1::uuid) RETURNING id::text`, e.other)
+	other := e.id(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, created_by) VALUES ('display', pdh_uuid_v7(), 'Anderes.png', 'display/x/b.png', $1::uuid) RETURNING id::text`, e.other)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM attachments WHERE id = ANY($1::uuid[])`, []string{att, other}) })
+	if err := os.MkdirAll(filepath.Join("uploads", "display", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"a.png", "b.png"} {
+		if err := os.WriteFile(filepath.Join("uploads", "display", "x", n), []byte("\x89PNG\r\n\x1a\nx"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slug := "ugdoc" + strings.ToLower(e.sfx)
+	if len(slug) > 50 {
+		slug = slug[:50]
+	}
+	e.exec(`INSERT INTO leitstaende (slug, name, blocks) VALUES ($1, 'UG', $2::jsonb)`, slug,
+		`[{"id":"d1","type":"dokumente","size":4,"config":{"docs":"`+att+`"}}]`)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM leitstaende WHERE slug = $1`, slug) })
+
+	r := chi.NewRouter()
+	r.Get("/global/doc/{id}", e.h.GlobalDoc)
+	get := func(id, b string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest("GET", "/global/doc/"+id+"?b="+b, nil))
+		return rec
+	}
+	if rec := get(att, slug); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("gewählte Datei: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if rec := get(other, slug); rec.Code != http.StatusNotFound {
+		t.Errorf("nicht gewählte Datei: %d, will 404", rec.Code)
+	}
+	if rec := get(att, "gibtsnicht"); rec.Code != http.StatusNotFound {
+		t.Errorf("unbekannter Leitstand: %d, will 404", rec.Code)
+	}
+	if rec := get("kein-uuid", slug); rec.Code != http.StatusNotFound {
+		t.Errorf("ungültige Kennung: %d, will 404", rec.Code)
+	}
+	v := docView{Docs: []displayDoc{{ID: att, URL: "/uploads/display/x/a.png"}}}
+	guestDocURLs(&v, slug)
+	if v.Docs[0].URL != "/global/doc/"+att+"?b="+slug {
+		t.Errorf("Gast-Adresse: %q", v.Docs[0].URL)
+	}
+}
+
+// Anhangsliste der Schnittstelle: dieselbe Sicht wie die Datei.
+func TestUploadsGuardAPIList(t *testing.T) {
+	e := newWFEnv(t)
+	u := e.roleUser("ugapi", e.deptA)
+	e.warm()
+	inA := e.ticket("Liste A", "open", e.other)
+	inB := e.ticket("Liste B", "open", e.other)
+	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, inA, e.infraA)
+	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, inB, e.infraB)
+	set := func(mode string) {
+		c := defaultSecConfig()
+		c.Uploads = mode
+		e.h.sec.mu.Lock()
+		e.h.sec.cfg, e.h.sec.at = c, time.Now()
+		e.h.sec.mu.Unlock()
+	}
+	list := func(id string) int {
+		req := withUser(httptest.NewRequest("GET", "/api/v1/attachments/ticket/"+id, nil), u)
+		code, _ := e.h.apiAttachmentList(req, "ticket", id)
+		return code
+	}
+	set("enforce")
+	if c := list(inA); c != 0 {
+		t.Errorf("eigene Abteilung: %d, will 0", c)
+	}
+	if c := list(inB); c != http.StatusNotFound {
+		t.Errorf("fremde Abteilung: %d, will 404", c)
+	}
+	set("report")
+	if c := list(inB); c != 0 {
+		t.Errorf("Meldebetrieb darf nichts sperren: %d", c)
+	}
+	set("off")
+	if c := list(inB); c != 0 {
+		t.Errorf("Notbremse: %d", c)
+	}
+}
+
+// Rückmeldung „Wartung erledigt“: keine Dateiadresse mehr.
+func TestUploadsGuardMaintenanceMessageNoFileLink(t *testing.T) {
+	got := maintDoneMessage(&maintProtocol{Title: "X"}, "t1", "/uploads/maint/x.pdf", nil)
+	if strings.Contains(got, "/uploads/") || !strings.Contains(got, "/maintenance/tasks/t1") {
+		t.Errorf("Rückmeldung: %q", got)
 	}
 }
 

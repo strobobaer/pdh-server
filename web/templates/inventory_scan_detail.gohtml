@@ -33,7 +33,7 @@
 {{if .Message}}<div class="sc-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Err}}<div class="sc-msg err"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
-<div class="sc-thumbs">{{range .Files}}<a href="/uploads/{{.Path}}" target="_blank" rel="noopener">{{if eq .Type "application/pdf"}}<span><i class="ti ti-file-type-pdf" style="font-size:26px"></i><br>PDF</span>{{else}}<img src="/uploads/{{.Path}}" alt="{{.Name}}">{{end}}</a>{{end}}</div>
+<div class="sc-thumbs">{{range $i, $f := .Files}}<a href="/inventory/scan/{{$.Scan.ID}}/file/{{$i}}" target="_blank" rel="noopener">{{if eq $f.Type "application/pdf"}}<span><i class="ti ti-file-type-pdf" style="font-size:26px"></i><br>PDF</span>{{else}}<img src="/inventory/scan/{{$.Scan.ID}}/file/{{$i}}" alt="{{$f.Name}}">{{end}}</a>{{end}}</div>
 
 {{if eq .Scan.Status "pending"}}
 <div class="card" id="sc-pending"><i class="ti ti-loader-2 ti-spin"></i> <b>Wird erkannt …</b> <span class="rec-sub">Das dauert meist 20 bis 60 Sekunden. Die Seite aktualisiert sich von selbst.</span></div>

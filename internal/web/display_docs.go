@@ -3,11 +3,13 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"pdh/internal/modules/attachments"
@@ -127,6 +129,57 @@ func (h *Handler) docViewFor(ctx context.Context, cfg map[string]string, defHeig
 		v.Every = n
 	}
 	return v
+}
+
+// guestDocURLs: Gäste öffnen die Dateien eines Bausteins „Dokumente“ über ihren Leitstand (GlobalDoc), weil
+// /uploads nur mit Anmeldung ausliefert (Sicherheitspaket 7).
+func guestDocURLs(v *docView, slug string) {
+	for i := range v.Docs {
+		v.Docs[i].URL = "/global/doc/" + v.Docs[i].ID + "?b=" + url.QueryEscape(slug)
+	}
+}
+
+// GlobalDoc: GET /global/doc/{id}?b=<Leitstand> – eine Datei des Bausteins „Dokumente“ für Gäste. Nur wenn der
+// Leitstand für sie sichtbar ist (boardGuestGate) und die Datei dort in einem Baustein „Dokumente“ gewählt ist;
+// alles andere antwortet 404. Ausgeliefert wird mit denselben festen Typen und Schutz-Kopfzeilen wie /uploads.
+func (h *Handler) GlobalDoc(w http.ResponseWriter, r *http.Request) {
+	if !guestAllowRead(w, r) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !displayDocIDRe.MatchString(id) || h.db == nil {
+		http.NotFound(w, r)
+		return
+	}
+	board := h.boardBySlug(r, r.URL.Query().Get("b"))
+	if board == nil {
+		http.NotFound(w, r)
+		return
+	}
+	listed := false
+	for _, bl := range board.Blocks {
+		if bl.Type != "dokumente" {
+			continue
+		}
+		for _, d := range strings.Split(cleanDocIDs(bl.Config["docs"]), ",") {
+			if d == id {
+				listed = true
+			}
+		}
+	}
+	if !listed {
+		http.NotFound(w, r)
+		return
+	}
+	var rel string
+	if err := h.db.QueryRow(r.Context(), `SELECT filepath FROM attachments WHERE id = $1::uuid AND ref_type = 'display'`, id).Scan(&rel); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	r2 := r.Clone(r.Context())
+	r2.URL = &url.URL{Path: "/uploads/" + uploadsRel("/uploads/"+filepath.ToSlash(rel))}
+	w.Header().Set("Cache-Control", "private, no-cache")
+	newUploadsHandler(attachments.UploadDir, nil).ServeHTTP(w, r2)
 }
 
 // DisplayDocsUploadWeb: POST /display/upload – Dateien für Widget/Baustein
