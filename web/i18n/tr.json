@@ -5554,5 +5554,17 @@
  "Von und bis dürfen nicht gleich sein.": "Başlangıç ve bitiş aynı olamaz.",
  "Gültig von/bis ist kein gültiger Zeitraum.": "Geçerli başlangıç/bitiş geçerli bir dönem değil.",
  "Eine Anzeigezeit braucht mindestens einen Wochentag, eine Uhrzeit oder einen Zeitraum.": "Bir gösterim zamanı en az bir hafta günü, saat veya dönem gerektirir.",
- "Höchstens 20 Anzeigezeiten je Folie.": "Slayt başına en çok 20 gösterim zamanı."
+ "Höchstens 20 Anzeigezeiten je Folie.": "Slayt başına en çok 20 gösterim zamanı.",
+ "E-Mail-Versand (SMTP): Prüfung der Verschlüsselung": "E-posta gönderimi (SMTP): şifrelemenin denetimi",
+ "TLS-Prüfung ist ausgeschaltet": "TLS denetimi kapalı",
+ "übernommen aus PDH_SMTP_INSECURE": "PDH_SMTP_INSECURE değerinden devralındı",
+ "Das PDH meldet sich am Mailserver auch ohne geprüftes TLS an. Das Kennwort kann im Netz mitgelesen werden.": "PDH, doğrulanmış TLS olmadan da posta sunucusuna giriş yapar. Parola ağda okunabilir.",
+ "TLS-Prüfung einschalten": "TLS denetimini aç",
+ "Mit eingeschalteter Prüfung geht die Anmeldung nur über TLS mit einem Zertifikat, dem das PDH vertraut. Danach zählt nur noch diese Einstellung; die Umgebungsvariable PDH_SMTP_INSECURE wird nicht mehr gebraucht.": "Denetim açıkken giriş yalnızca PDH'nin güvendiği bir sertifikayla TLS üzerinden çalışır. Bundan sonra yalnızca bu ayar geçerlidir; PDH_SMTP_INSECURE ortam değişkenine artık gerek yoktur.",
+ "TLS-Prüfung ist eingeschaltet: Die Anmeldung am Mailserver geht nur über TLS mit geprüftem Zertifikat (oder am eigenen Rechner).": "TLS denetimi açık: Posta sunucusuna giriş yalnızca doğrulanmış sertifikalı TLS üzerinden (veya kendi bilgisayarında) çalışır.",
+ "Ich weiß, dass das Kennwort dann im Netz mitgelesen werden kann (nur für ein Relais im Haus ohne TLS).": "Parolanın bu durumda ağda okunabileceğini biliyorum (yalnızca TLS olmayan, bina içindeki bir aktarıcı için).",
+ "TLS-Prüfung ausschalten": "TLS denetimini kapat",
+ "Die TLS-Prüfung für den Mailversand ist eingeschaltet.": "E-posta gönderimi için TLS denetimi açık.",
+ "Die TLS-Prüfung für den Mailversand ist ausgeschaltet. Das Kennwort kann im Netz mitgelesen werden.": "E-posta gönderimi için TLS denetimi kapalı. Parola ağda okunabilir.",
+ "Zum Ausschalten bitte den Haken „Ich weiß, dass …“ setzen.": "Kapatmak için lütfen “Biliyorum …” kutusunu işaretleyin."
 }

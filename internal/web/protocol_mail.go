@@ -180,7 +180,7 @@ func (h *Handler) sendProtocol(ctx context.Context, p *protocol.Protocol, to []s
 	if sendID == "" {
 		return nil // alle Empfänger haben die Mail schon
 	}
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	company := h.company(ctx)
 	// Betreff, Text, Fußzeile und Absendername aus dem Mail-Dokument (ohne Dokument oder im Rückfall wie bisher)
 	subject, text := legacyProtocolMail(p)

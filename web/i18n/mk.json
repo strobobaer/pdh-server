@@ -5554,5 +5554,17 @@
  "Von und bis dürfen nicht gleich sein.": "Од и до не смеат да бидат исти.",
  "Gültig von/bis ist kein gültiger Zeitraum.": "Важи од/до не е важечки период.",
  "Eine Anzeigezeit braucht mindestens einen Wochentag, eine Uhrzeit oder einen Zeitraum.": "Времето на прикажување бара барем еден ден, час или период.",
- "Höchstens 20 Anzeigezeiten je Folie.": "Најмногу 20 времиња на прикажување по фолија."
+ "Höchstens 20 Anzeigezeiten je Folie.": "Најмногу 20 времиња на прикажување по фолија.",
+ "E-Mail-Versand (SMTP): Prüfung der Verschlüsselung": "Испраќање е-пошта (SMTP): проверка на шифрирањето",
+ "TLS-Prüfung ist ausgeschaltet": "Проверката на TLS е исклучена",
+ "übernommen aus PDH_SMTP_INSECURE": "преземено од PDH_SMTP_INSECURE",
+ "Das PDH meldet sich am Mailserver auch ohne geprüftes TLS an. Das Kennwort kann im Netz mitgelesen werden.": "PDH се најавува на поштенскиот сервер и без проверен TLS. Лозинката може да се прочита во мрежата.",
+ "TLS-Prüfung einschalten": "Вклучи проверка на TLS",
+ "Mit eingeschalteter Prüfung geht die Anmeldung nur über TLS mit einem Zertifikat, dem das PDH vertraut. Danach zählt nur noch diese Einstellung; die Umgebungsvariable PDH_SMTP_INSECURE wird nicht mehr gebraucht.": "Со вклучена проверка најавувањето оди само преку TLS со сертификат на кој PDH му верува. Потоа важи само оваа поставка; променливата PDH_SMTP_INSECURE веќе не е потребна.",
+ "TLS-Prüfung ist eingeschaltet: Die Anmeldung am Mailserver geht nur über TLS mit geprüftem Zertifikat (oder am eigenen Rechner).": "Проверката на TLS е вклучена: најавувањето на поштенскиот сервер оди само преку TLS со проверен сертификат (или на сопствениот компјутер).",
+ "Ich weiß, dass das Kennwort dann im Netz mitgelesen werden kann (nur für ein Relais im Haus ohne TLS).": "Знам дека лозинката тогаш може да се прочита во мрежата (само за релеј во зградата без TLS).",
+ "TLS-Prüfung ausschalten": "Исклучи проверка на TLS",
+ "Die TLS-Prüfung für den Mailversand ist eingeschaltet.": "Проверката на TLS за испраќање е-пошта е вклучена.",
+ "Die TLS-Prüfung für den Mailversand ist ausgeschaltet. Das Kennwort kann im Netz mitgelesen werden.": "Проверката на TLS за испраќање е-пошта е исклучена. Лозинката може да се прочита во мрежата.",
+ "Zum Ausschalten bitte den Haken „Ich weiß, dass …“ setzen.": "За исклучување означете „Знам дека …“."
 }

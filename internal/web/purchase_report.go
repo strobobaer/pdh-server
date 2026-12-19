@@ -56,6 +56,15 @@ func (h *Handler) mailConfig() config.MailConfig {
 	return h.mailCfg
 }
 
+// mailSendConfig: wie mailConfig, aber mit der gültigen Wahl „Anmeldung ohne geprüftes TLS“
+// (gespeicherte Einstellung, siehe smtp_tls.go). Nur die Versandwege und die Anzeige der Wahl nutzen sie;
+// alles, was nur Adressen braucht, bleibt bei mailConfig (keine Datenbankabfrage).
+func (h *Handler) mailSendConfig() config.MailConfig {
+	c := h.mailConfig()
+	c.InsecureAuth = h.smtpInsecureAuth(c.InsecureAuth)
+	return c
+}
+
 // PurchaseLine ist eine Position des Bestellvorschlags.
 type PurchaseLine struct {
 	PartID, PartNumber, Name, Manufacturer, SupplierPartNo, Unit string
@@ -289,7 +298,7 @@ func (h *Handler) buildPurchaseSuggestions(ctx context.Context) ([]*PurchaseBuye
 // ── Mailversand ──────────────────────────────────────────────
 
 func (h *Handler) mailConfigured() bool {
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	if h.mailViaGraph() {
 		return c.From != "" && h.microsoftAppConfigured()
 	}
@@ -356,7 +365,7 @@ func (a *loginAuth) Next(fromServer []byte, more bool) ([]byte, error) {
 
 // errSMTPAuthPlain: Anmeldung ohne TLS wird nicht gesendet.
 var errSMTPAuthPlain = errors.New("SMTP-Anmeldung verweigert: der Mailserver bietet kein TLS (STARTTLS) an. " +
-	"Verschlüsselung auf starttls oder tls stellen; nur für ein Relais im Haus ohne TLS PDH_SMTP_INSECURE=1 setzen")
+	"Verschlüsselung auf starttls oder tls stellen; nur für ein Relais im Haus ohne TLS die TLS-Prüfung unter Verwaltung › Server › Security ausschalten")
 
 // smtpLoopbackHost: der eigene Rechner (Mail-Brücke, lokales Relais) – dort geht nichts übers Netz.
 func smtpLoopbackHost(host string) bool {
@@ -369,14 +378,14 @@ func smtpLoopbackHost(host string) bool {
 }
 
 // smtpNeedsVerifiedTLS: Mit Anmeldung geht ohne Verschlüsselung (Modus none) nichts raus, außer ausdrücklich
-// erlaubt (PDH_SMTP_INSECURE) oder am eigenen Rechner. Modus starttls/tls prüfen das Zertifikat ohnehin.
+// erlaubt (Einstellung „TLS-Prüfung ausgeschaltet“, früher PDH_SMTP_INSECURE) oder am eigenen Rechner. Modus starttls/tls prüfen das Zertifikat ohnehin.
 func smtpNeedsVerifiedTLS(c config.MailConfig) bool {
 	return c.User != "" && !c.InsecureAuth && !smtpLoopbackHost(c.Host)
 }
 
 // mailInsecureWarnings: Hinweise für die Server-Einstellungen, wo Kennwörter unverschlüsselt gehen.
 func (h *Handler) mailInsecureWarnings() []string {
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	var out []string
 	if c.Host == "" || h.mailViaGraph() {
 		return out
@@ -384,9 +393,9 @@ func (h *Handler) mailInsecureWarnings() []string {
 	mode := strings.ToLower(strings.TrimSpace(c.TLSMode))
 	if mode == "none" && c.User != "" && !smtpLoopbackHost(c.Host) {
 		if c.InsecureAuth {
-			out = append(out, "SMTP: Anmeldung ohne geprüftes TLS ist erlaubt (PDH_SMTP_INSECURE). Das Kennwort kann im Netz mitgelesen werden.")
+			out = append(out, "SMTP: Die TLS-Prüfung ist ausgeschaltet (Verwaltung › Server › Security). Das Kennwort kann im Netz mitgelesen werden.")
 		} else {
-			out = append(out, "SMTP: Verschlüsselung „none“ mit Anmeldung – der Versand wird abgewiesen, sobald der Server eine Anmeldung verlangt, aber kein geprüftes TLS bietet. Auf starttls oder tls stellen (oder bewusst PDH_SMTP_INSECURE setzen).")
+			out = append(out, "SMTP: Verschlüsselung „none“ mit Anmeldung – der Versand wird abgewiesen, sobald der Server eine Anmeldung verlangt, aber kein geprüftes TLS bietet. Auf starttls oder tls stellen (oder bewusst die TLS-Prüfung unter Security ausschalten).")
 		}
 	}
 	return out
@@ -458,7 +467,7 @@ func (h *Handler) sendRawSMTP(from string, to []string, raw []byte) error {
 	if h.mailRawSMTPFn != nil {
 		return h.mailRawSMTPFn(from, to, raw)
 	}
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	if c.Host == "" || c.From == "" {
 		return errors.New("SMTP ist nicht konfiguriert (PDH_SMTP_HOST / PDH_SMTP_FROM)")
 	}
@@ -569,7 +578,7 @@ func (h *Handler) sendMailReplyTo(to []string, replyTo, subject, html string) er
 // sendMailMessage verschickt über Graph oder SMTP; companyName (Absendername aus den
 // Stammdaten) gilt nur bei SMTP und wird auch erst dort gelesen.
 func (h *Handler) sendMailMessage(to []string, replyTo string, companyName bool, subject, html string) error {
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	if h.mailViaGraph() {
 		return h.sendMailGraph(context.Background(), to, subject, html, replyTo)
 	}
