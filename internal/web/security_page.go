@@ -176,6 +176,14 @@ func (h *Handler) securityRows(r *http.Request, c *secConfig, cspN int64) []secS
 	default:
 		add("warn", "Content-Security-Policy", "Nur melden: Es wird nichts gesperrt. Verstöße gegen die Grundregeln und fremdes Einbetten werden nur gezählt.")
 	}
+	switch c.CSPScript {
+	case cspScriptOff:
+		add("info", "Strenge Skript-Regel", "Aus. Es wird nicht geprüft, wie weit die Seiten ohne Inline-Skripte auskommen.")
+	case cspScriptReportAll:
+		add("info", "Strenge Skript-Regel", "Nur melden (Skript-Blöcke und Ereignis-Attribute). Es wird nichts gesperrt; Verstöße stehen unten bei script-src-elem und script-src-attr.")
+	default:
+		add("info", "Strenge Skript-Regel", "Nur melden (Skript-Blöcke). Es wird nichts gesperrt; Verstöße stehen unten bei script-src-elem.")
+	}
 	switch c.Uploads {
 	case "enforce":
 		add("ok", "Dateien unter /uploads", "Nur mit Anmeldung und nur, wenn die Person den zugehörigen Vorgang oder Datensatz sehen darf.")
@@ -290,12 +298,21 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 		back("invalid")
 		return
 	}
+	// fehlt das Feld (ältere Seite, Skript), bleibt die Skript-Regel wie sie ist
+	script := r.FormValue("csp_script_mode")
+	if script == "" {
+		script = h.secCfg().CSPScript
+	}
+	if script != cspScriptOff && script != cspScriptReport && script != cspScriptReportAll {
+		back("invalid")
+		return
+	}
 	health := "intern"
 	if r.FormValue("health") == "alle" {
 		health = "alle"
 	}
 	vals := map[string]string{
-		keySecCSRF: on("csrf"), keySecCSP: csp, keySecUploads: uploads, keySecHSTS: on("hsts"), keySecHealth: health, keySecBodyMB: body,
+		keySecCSRF: on("csrf"), keySecCSP: csp, keySecUploads: uploads, keySecScript: script, keySecHSTS: on("hsts"), keySecHealth: health, keySecBodyMB: body,
 		keySecFrame: strings.Join(splitOrigins(strings.Join(frame, "\n")), "\n"),
 		keySecCORS:  strings.Join(splitOrigins(strings.Join(cors, "\n")), "\n"),
 		keySecHosts: strings.Join(splitHosts(strings.Join(hosts, "\n")), "\n"),
@@ -346,7 +363,7 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 	h.secForget()
 	if u := getUser(r); u != nil {
 		componentLog("sicherheit").Info().Str("user", u.ID).Bool("csrf_vorher", old.CSRF).Str("csrf", vals[keySecCSRF]).
-			Str("csp", csp).Str("uploads", uploads).Msg("sicherheitseinstellungen geändert")
+			Str("csp", csp).Str("skript_regel", script).Str("uploads", uploads).Msg("sicherheitseinstellungen geändert")
 	}
 	back("saved")
 }

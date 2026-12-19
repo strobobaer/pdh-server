@@ -265,7 +265,13 @@ func (h *Handler) InventoryScanFile(w http.ResponseWriter, r *http.Request) {
 	}
 	uploadsHeaders(w, "/uploads/"+rel)
 	w.Header().Set("Cache-Control", "private, no-cache")
-	http.ServeFile(w, r, filepath.Join(attachments.UploadDir, filepath.FromSlash(rel)))
+	full := filepath.Join(attachments.UploadDir, filepath.FromSlash(rel))
+	// Nur eine gewöhnliche Datei: ServeFile würde bei einem Ordner dessen Inhalt auflisten.
+	if fi, serr := os.Stat(full); serr != nil || !fi.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeFile(w, r, full)
 }
 
 // InventoryScanDetail: GET /inventory/scan/{id}

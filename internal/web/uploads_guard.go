@@ -111,6 +111,17 @@ func (h *Handler) uploadsActor(r *http.Request) *users.User {
 		if err != nil || u == nil {
 			return nil
 		}
+		// Wie sessionUser: eine PDH-Sitzung am Terminal muss noch gelten, ein Gerät muss aktiv und mit dieser
+		// Person gekoppelt sein (Sicherheitspaket 8).
+		device, _ := claims["device"].(string)
+		tsess, _ := claims["tsess"].(string)
+		tdev, _ := claims["tdev"].(string)
+		if tsess != "" && !h.pdhHandoffCheck(r, tsess, sub, tdev) {
+			return nil
+		}
+		if device != "" && !terminalDevices.active(r.Context(), device, sub, h.deviceByID) {
+			return nil
+		}
 		return u
 	}
 	return h.sessionUser(r)
@@ -152,7 +163,7 @@ func (h *Handler) uploadsGuard(w http.ResponseWriter, r *http.Request, rel strin
 	}
 	mode := h.secCfg().Uploads
 	if mode == "off" {
-		return uploadsGrant{}, true
+		return uploadsGrant{cache: "private, no-cache"}, true // Notbremse: keine Prüfung, aber kein gemeinsamer Zwischenspeicher
 	}
 	enforce := mode == "enforce"
 	user := h.uploadsActor(r)
