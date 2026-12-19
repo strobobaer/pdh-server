@@ -496,8 +496,60 @@ func (r *renderer) draw(e Element, y float64) {
 			r.hline(cx, y+e.H-lh-2, w, 150)
 			r.lines(cx, y+e.H-lh-1, w, lh, r.wrap(r.expand(c), w)[:1], "L")
 		}
+	case ElInText, ElInNumber, ElInDate, ElInChoice, ElInCheck, ElInPhoto, ElInSign, ElInRef:
+		r.input(e, x, y)
 	default:
 		r.fixed(e, y-e.Y)
+	}
+}
+
+// input zeichnet ein Eingabeobjekt eines Ausfüllformulars als leeres Feld mit Beschriftung (Vorschau der Vorlage; die
+// Antworten setzt später die Ausfüllseite). Texte der Vorlage werden nur als Text gesetzt.
+func (r *renderer) input(e Element, x, y float64) {
+	in := e.Input
+	if in == nil {
+		return
+	}
+	lh := r.setStyle(Style{Size: 8.5, Bold: true}, true)
+	r.pdf.SetTextColor(70, 70, 70)
+	label := in.Label
+	if in.Required {
+		label += " *"
+	}
+	if in.Unit != "" {
+		label += " [" + in.Unit + "]"
+	}
+	r.cell(x, y, e.W, lh, clean(label), "L")
+	top := y + lh + 0.8
+	h := max(e.H-lh-0.8, 5)
+	r.pdf.SetDrawColor(150, 150, 150)
+	r.setStyle(Style{Size: 8.5}, false)
+	r.pdf.SetTextColor(120, 120, 120)
+	switch e.Type {
+	case ElInCheck:
+		r.pdf.Rect(x, top, 4.5, 4.5, "D")
+	case ElInChoice:
+		mark := "( ) "
+		if in.Multi {
+			mark = "[ ] "
+		}
+		yy := top
+		for _, o := range in.Options {
+			if yy+lh > y+max(e.H, lh*float64(len(in.Options)+1)+1) {
+				break
+			}
+			r.cell(x, yy, e.W, lh, clean(mark+o), "L")
+			yy += lh
+		}
+	case ElInSign:
+		r.hline(x, y+e.H-1, min(e.W, 75), 150)
+	case ElInPhoto:
+		r.pdf.SetDashPattern([]float64{1.5, 1.5}, 0)
+		r.pdf.Rect(x, top, e.W, h, "D")
+		r.pdf.SetDashPattern([]float64{}, 0)
+		r.cell(x+2, top+1.5, e.W-4, lh, "Foto", "L")
+	default:
+		r.pdf.Rect(x, top, e.W, h, "D")
 	}
 }
 

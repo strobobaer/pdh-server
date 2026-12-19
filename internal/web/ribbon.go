@@ -377,6 +377,7 @@ func areaSettings(b *BaseData, area string) []ribbonItem {
 		navLink("serverconfig", "ti-adjustments-cog")
 		navLink("labeldesign", "ti-layout-board-split")
 		navLink("documents", "ti-forms")
+		navLink("formfill", "ti-forms")
 	}
 	return out
 }

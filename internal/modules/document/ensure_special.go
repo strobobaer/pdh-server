@@ -16,6 +16,8 @@ func DefaultDefinition(k Kind) (Definition, bool) {
 			Masters: []Master{std}, Pages: []Page{{Master: standardMaster, Body: nz(nil)}}, Mail: &m}
 	}
 	switch k {
+	case KindFormFill:
+		return DefaultFillDefinition(), true
 	case KindScheduleShift:
 		return DefaultShiftDefinition(), true
 	case KindMailProtocol:

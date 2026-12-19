@@ -67,6 +67,7 @@
   </table>
   </div>
   <p class="de-hint">{{t "Spalten einer Tabelle: je Zeile Schlüssel|Titel|Breite|Ausrichtung (L, C, R). Bedingung: Feld oder Tabelle, die Inhalt haben muss."}}</p>
+  {{if .IsFill}}{{template "docEditFill" .}}{{end}}
   <label>{{t "Änderungsvermerk"}}<input type="text" name="notiz" class="form-input" value="{{.Note}}" maxlength="500"></label>
   <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
 </form>
@@ -92,6 +93,63 @@
   <td class="de-more"><textarea name="e{{.I}}_cols" class="form-input" rows="2" aria-label="{{t "Spalten"}}">{{.Columns}}</textarea></td>
   <td>{{if .Fixed}}<i class="ti ti-lock" aria-label="{{t "Gesperrt"}}"></i>{{else if not .Spare}}<input type="checkbox" name="e{{.I}}_del" value="1" aria-label="{{t "Entfernen"}}">{{end}}</td>
   {{if $.Company}}<td><input type="checkbox" name="e{{.I}}_lock" value="1"{{if .Lock}} checked{{end}} aria-label="{{t "Sperren"}}"></td>{{end}}
+</tr>
+{{end}}
+{{end}}
+{{define "docEditFill"}}
+<fieldset class="de-fill" id="de-fill-refs">
+  <legend>{{t "Bezug des Formulars"}}</legend>
+  <input type="hidden" name="fill_form" value="1">
+  <div class="de-bar">
+    {{range .RefModes}}{{$m := .Mode}}<label>{{t .Label}}
+      <select name="ref_{{.Key}}" class="form-input">{{range $.ModeOpts}}<option value="{{.Type}}"{{if eq .Type $m}} selected{{end}}>{{t .Label}}</option>{{end}}</select>
+    </label>{{end}}
+  </div>
+  <p class="de-hint">{{t "Pflicht: das Formular lässt sich nur mit diesem Bezug abgeben. Erlaubt: der Bezug ist freiwillig."}}</p>
+</fieldset>
+<fieldset class="de-fill" id="de-fill-palette">
+  <legend>{{t "Eingabefelder"}}</legend>
+  <div class="de-bar">
+    {{range .Palette}}<button class="btn btn-small" type="submit" name="aktion" value="eingabe:{{.Type}}" formnovalidate><i class="ti {{.Icon}}"></i> {{t .Label}}</button>{{end}}
+  </div>
+  <p class="de-hint">{{t "Ein Klick hängt das Eingabefeld unten an den Inhalt an. Lage und Größe änderst du auf der Fläche oder in der Liste. Die Schlüsselkennung bleibt über alle Revisionen gleich."}}</p>
+  {{if .HasInputs}}
+  <div class="table-wrap" tabindex="0" role="region" aria-label="{{t "Eingabefelder"}}">
+  <table class="table de-inputs">
+    <thead><tr><th>#</th><th>{{t "Art"}}</th><th>{{t "Beschriftung"}}</th><th>{{t "Schlüsselkennung"}}</th><th>{{t "Pflicht"}}</th><th>{{t "Hilfetext"}}</th><th>{{t "Einstellungen"}}</th><th>{{t "Sichtbar, wenn"}}</th></tr></thead>
+    <tbody>
+    {{range .Rows}}{{if .In}}{{template "docEditInput" dict "R" . "Refs" $.RefTargets "Ops" $.ShowOps}}{{end}}{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+</fieldset>
+{{end}}
+{{define "docEditInput"}}
+{{with .R}}{{$in := .In}}
+<tr data-in="{{.I}}">
+  <td>{{.I}}<input type="hidden" name="e{{.I}}_in" value="1"><input type="hidden" name="e{{.I}}_in_kind" value="{{$in.Kind}}"></td>
+  <td>{{.Type}}</td>
+  <td><input type="text" name="e{{.I}}_in_label" class="form-input" value="{{$in.Label}}" maxlength="200" aria-label="{{t "Beschriftung"}}"></td>
+  <td><input type="text" name="e{{.I}}_in_key" class="form-input" value="{{$in.Key}}" maxlength="40" size="14" pattern="[a-z][a-z0-9_]*"{{if $in.KeyLocked}} readonly title="{{t "Steht schon in einer freigegebenen Revision und bleibt."}}"{{end}} aria-label="{{t "Schlüsselkennung"}}"></td>
+  <td><input type="checkbox" name="e{{.I}}_in_req" value="1"{{if $in.Required}} checked{{end}} aria-label="{{t "Pflicht"}}"></td>
+  <td><input type="text" name="e{{.I}}_in_help" class="form-input" value="{{$in.Help}}" maxlength="500" aria-label="{{t "Hilfetext"}}"></td>
+  <td class="de-more">
+    {{if eq .Type "in.text"}}<label><input type="checkbox" name="e{{.I}}_in_ml" value="1"{{if $in.Multiline}} checked{{end}}> {{t "mehrzeilig"}}</label>{{end}}
+    {{if eq .Type "in.number"}}<label>{{t "Einheit"}} <input type="text" name="e{{.I}}_in_unit" class="form-input" value="{{$in.Unit}}" size="6" maxlength="20"></label>
+      <label>Min <input type="text" inputmode="decimal" name="e{{.I}}_in_min" class="form-input" value="{{$in.Min}}" size="6"></label>
+      <label>Max <input type="text" inputmode="decimal" name="e{{.I}}_in_max" class="form-input" value="{{$in.Max}}" size="6"></label>{{end}}
+    {{if eq .Type "in.choice"}}<label>{{t "Einträge (je Zeile einer)"}} <textarea name="e{{.I}}_in_opts" class="form-input" rows="3">{{$in.Options}}</textarea></label>
+      <label><input type="checkbox" name="e{{.I}}_in_multi" value="1"{{if $in.Multi}} checked{{end}}> {{t "Mehrfachauswahl"}}</label>{{end}}
+    {{if eq .Type "in.photo"}}<label>{{t "Höchstens Fotos"}} <input type="number" min="1" max="10" name="e{{.I}}_in_maxph" class="form-input" value="{{$in.MaxPhotos}}" size="3"></label>{{end}}
+    {{if eq .Type "in.sign"}}<label><input type="checkbox" name="e{{.I}}_in_counter" value="1"{{if $in.Counter}} checked{{end}}> {{t "Gegenzeichnung durch eine andere Person"}}</label>{{end}}
+    {{if eq .Type "in.ref"}}<label>{{t "Bezug auf"}} <select name="e{{.I}}_in_ref" class="form-input">{{$rf := $in.Ref}}{{range $.Refs}}<option value="{{index . 0}}"{{if eq (index . 0) $rf}} selected{{end}}>{{t (index . 1)}}</option>{{end}}</select></label>{{end}}
+  </td>
+  <td class="de-more">
+    <input type="text" name="e{{.I}}_in_showkey" class="form-input" value="{{$in.ShowKey}}" size="12" placeholder="{{t "Schlüsselkennung"}}" aria-label="{{t "Sichtbar, wenn"}}">
+    <select name="e{{.I}}_in_showop" class="form-input" aria-label="{{t "Vergleich"}}">{{$so := $in.ShowOp}}{{range $.Ops}}<option value="{{index . 0}}"{{if eq (index . 0) $so}} selected{{end}}>{{t (index . 1)}}</option>{{end}}</select>
+    <input type="text" name="e{{.I}}_in_showval" class="form-input" value="{{$in.ShowValue}}" size="10" maxlength="80" aria-label="{{t "Vergleichswert"}}">
+  </td>
 </tr>
 {{end}}
 {{end}}

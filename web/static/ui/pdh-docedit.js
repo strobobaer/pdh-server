@@ -30,7 +30,7 @@
     b.style.top = num(i, 'y') * scale + 'px';
     b.style.width = Math.max(num(i, 'w'), 4) * scale + 'px';
     b.style.height = Math.max(num(i, 'h'), 3) * scale + 'px';
-    var t = (field(i, 'text') || {}).value || (field(i, 'field') || {}).value || (field(i, 'source') || {}).value || '';
+    var t = (field(i, 'text') || {}).value || (field(i, 'field') || {}).value || (field(i, 'source') || {}).value || (field(i, 'in_label') || {}).value || '';
     b.firstChild.textContent = f.value + (t ? ': ' + t : '');
   }
   function select(i) {

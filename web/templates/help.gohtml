@@ -1164,7 +1164,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "protokolle") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="dokumente" data-title="Formulare &amp; Dokumente" data-pages="documents">
+<section class="hb-ch" id="dokumente" data-title="Formulare &amp; Dokumente" data-pages="documents formfill">
   <h2><i class="ti ti-forms"></i> Formulare &amp; Dokumente</h2>
   <p>Ein <b>Dokument</b> ist eine Vorlage für Ausdrucke und PDF, zum Beispiel das Wartungsprotokoll. Jedes Dokument hat eine Nummer (FB-0001) und <b>Revisionen</b>. Eine Revision ist zuerst <b>Entwurf</b>, dann <b>In Prüfung</b>, dann <b>Freigegeben</b>. Eine freigegebene Revision lässt sich nie mehr ändern; für Änderungen legst du eine neue Revision an. Die alte heißt dann <b>Ersetzt</b> und bleibt nachlesbar.</p>
   <p><b>Wo:</b> Verwaltung › <b>Formulare</b>. Die Protokollarten (Wartungs- und Zeitprotokoll) sind als mitgelieferte Firmendokumente schon da; ihr Aussehen bleibt unverändert.</p>
@@ -1216,6 +1216,20 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <h3>Scheine und Prüfprotokolle</h3>
   <p><b>Ausgabe-/Übergabeschein, Arbeitsschein und Prüfprotokoll</b> sind eigene Dokumentarten. Du druckst sie mit „Formulare drucken“ als PDF: den Ausgabeschein in der Auswertung der Betriebsmittelausgabe (Link „Beleg“, nur mit dem Ausgaberecht am Lagerort) und im Verlauf eines Messmittels, den Arbeitsschein über „Arbeitsschein“ im Menüband eines Vorgangs und in dessen Kurzansicht (nur im neuen Rahmen, nur mit Sicht auf den Vorgang; ohne „Formulare drucken“ ist die Taste grau, im klassischen Rahmen gibt es sie nicht), das Prüfprotokoll bei den Nachweisen einer Prüfpflicht. Wie jedes Dokument haben sie Revisionen und eine Freigabe; im Schein steht, welche Revision gilt. Unter <b>Formulare › Einstellungen</b> kannst du je Art auf die mitgelieferte Vorlage zurückschalten.</p>
   {{template "hb-shots" (dict "Ref" (index $s "dokumente") "Can" $can)}}
+  <h3 id="ausfuellformulare">Ausfüllformulare</h3>
+  <p>Ein <b>Ausfüllformular</b> ist ein Dokument, das ein Mensch am Bildschirm ausfüllt, zum Beispiel eine Übergabe-Checkliste, eine Begehung oder ein Unterweisungsnachweis. Die Vorlage legt fest, welche <b>Eingabefelder</b> es gibt: Text, Zahl (mit Einheit, Minimum und Maximum), Datum, Auswahl (auch Ja/Nein und Mehrfachauswahl), Haken, Foto, Unterschrift und Bezug auf Anlage, Messmittel, Teil, Person oder Lagerort. Jede Unterschrift wird bei jedem Formular neu gezeichnet; das PDH speichert keine Unterschrift an deiner Person und verwendet nie eine alte wieder.</p>
+  <p><b>Wo:</b> Verwaltung › <b>Ausfüllformulare</b> zeigt die Vorlagen mit Zahl der Eingabefelder und Bezug. Die Vorlagen gestaltest du unter <b>Formulare</b> (Art „Ausfüllformular“). Das Ausfüllen selbst und die Abgabe kommen mit dem nächsten Paket.</p>
+  <div class="hb-howto"><b><i class="ti ti-forms"></i> So legst du ein Ausfüllformular an</b>
+    <ol class="hb-steps">
+      <li>Unter <b>Formulare</b> bei <b>Neues Dokument</b> die Art <b>Ausfüllformular</b> wählen, <b>Anlegen</b>, dann beim Entwurf <b>Bearbeiten</b>.</li>
+      <li>Unter <b>Eingabefelder</b> auf die Art des Feldes klicken. Es erscheint unten im Inhalt; Lage und Größe änderst du auf der Fläche oder in der Liste.</li>
+      <li>In der Tabelle <b>Eingabefelder</b> Beschriftung, Pflicht, Hilfetext und die Einstellungen der Art ausfüllen. Bei einer Auswahl steht ein Eintrag je Zeile.</li>
+      <li>Mit <b>Sichtbar, wenn</b> blendest du ein Feld nur ein, wenn ein weiter oben stehendes Feld passt (zum Beispiel „Mangel“ ist „Ja“).</li>
+      <li>Unter <b>Bezug des Formulars</b> legst du je Art (Anlage, Messmittel, Person, Lagerort, Vorgang) fest, ob der Bezug <b>Pflicht</b>, <b>erlaubt</b> oder <b>kein Bezug</b> ist.</li>
+      <li><b>Speichern</b>, dann <b>Zur Prüfung</b> und <b>Freigeben</b> wie bei jedem Dokument. Die Vorschau zeigt die Felder als leere Kästen.</li>
+    </ol></div>
+  <p><b>Schlüsselkennung:</b> Jedes Eingabefeld hat eine Kennung (Kleinbuchstaben, Ziffern und Unterstrich). Sie bleibt über alle Revisionen gleich, weil ausgefüllte Formulare daran hängen; eine schon freigegebene Kennung lässt sich nicht mehr ändern. Eine freigegebene Revision ist unveränderlich, das Eingabeschema ist Teil ihres Fingerabdrucks.</p>
+  <p><b>Ein- und ausschalten:</b> Der Formular-Administrator kann die Seite unter <b>Formulare › Einstellungen</b> mit „Ausfüllformulare einschalten“ ausschalten. Die Vorlagen bleiben erhalten.</p>
 </section>
 <section class="hb-ch" id="infrastructure" data-title="Infrastruktur &amp; IT" data-pages="infrastructure it it-net it-categories hmi readings-import">
   <h2><i class="ti ti-hierarchy-2"></i> Infrastruktur &amp; IT</h2>
