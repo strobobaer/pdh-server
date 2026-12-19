@@ -27,7 +27,7 @@ func TestUpdateWebhookSecretSQL(t *testing.T) {
 	name := "zz_addin_" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	var uid string
 	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name)
-		VALUES ($1, $1 || '@x', 'x', 'T', 'T') RETURNING id::text`, name).Scan(&uid); err != nil {
+		VALUES ($1::text, $1::text || '@x', 'x', 'T', 'T') RETURNING id::text`, name).Scan(&uid); err != nil {
 		t.Fatal(err)
 	}
 	defer pool.Exec(ctx, `DELETE FROM users WHERE id = $1::uuid`, uid)

@@ -71,6 +71,9 @@ func TestAPIV1ReadTimeRef(t *testing.T) {
 	other := e.user("apiother", e.roleTech, false)
 	boss := e.user("apiboss", e.roleTech, false)
 	e.grant(boss, "timetracking.view_all", "", true)
+	// Recht der Seite (Ansicht) – ohne dieses oder Beteiligung gibt es auch keine Zeiten des Vorgangs
+	e.grant(tech, "tickets.view", "", true)
+	e.grant(boss, "tickets.view", "", true)
 	e.warm()
 	ticket := e.id(`INSERT INTO tickets (title, description, created_by) VALUES ($1, '', $2::uuid) RETURNING id::text`, "zeit"+e.sfx, other)
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE ref_id = $1::uuid`, ticket) })
