@@ -5758,5 +5758,6 @@
  "Im Verbund läuft die Änderung am Spiegel unter Wartung des Ausfallschutzes: Bis zum Bestätigen bzw. zum Rückfall übernimmt kein Server selbst. Währenddessen (höchstens %d Minuten) sieht der Partner diesen Server womöglich nicht.": "Во кластер промената се извршува под одржување на заштитата од испад: до потврдата или враќањето ниту еден сервер не презема сам. Во меѓувреме (најмногу %d минути) партнерот можеби не го гледа овој сервер.",
  "Keine Suchdomäne": "Без домен за пребарување",
  "Trotzdem bestätigen": "Потврди сепак",
- "Vor dem Anwenden prüft der Server per ARP (arping aus iputils-arping), ob die neue Adresse im Netz schon belegt ist – ohne gelungene Prüfung wird nichts geändert.": "Пред примената серверот преку ARP (arping од iputils-arping) проверува дали новата адреса е веќе зафатена во мрежата – без успешна проверка ништо не се менува."
+ "Vor dem Anwenden prüft der Server per ARP (arping aus iputils-arping), ob die neue Adresse im Netz schon belegt ist – ohne gelungene Prüfung wird nichts geändert.": "Пред примената серверот преку ARP (arping од iputils-arping) проверува дали новата адреса е веќе зафатена во мрежата – без успешна проверка ништо не се менува.",
+ "Im Verbund (Ausfallschutz) ist „Zurück auf DHCP“ gesperrt – der Router könnte dem Server eine Adresse des Verbunds geben. Stelle eine feste Adresse ein. Es wurde nichts geändert.": "Во кластер (заштита од испад) „Назад на DHCP“ е блокирано – рутерот може да му даде на серверот адреса на кластерот. Поставете фиксна адреса. Ништо не е променето."
 }

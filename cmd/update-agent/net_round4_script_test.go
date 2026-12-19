@@ -194,11 +194,27 @@ func TestStaticIPDHCPLeaseBinding(t *testing.T) {
 	if code != 1 || !strings.Contains(out, "gehört zum Verbund") || e.stateMap()["state"] != "restored" {
 		t.Errorf("Adresse des Verbunds auf der Karte: %d %s %v", code, out, e.stateMap())
 	}
+	// die Abfrage der Adressen scheitert: nicht bereit, nie „keine Treffer“ – sofortiger Rückfall
+	e, out, code = run("NET_ADDR_FAIL=1")
+	if code != 1 || !strings.Contains(out, "ließen sich nicht lesen") || e.stateMap()["state"] != "restored" {
+		t.Errorf("Adressabfrage scheitert: %d %s %v", code, out, e.stateMap())
+	}
 	// alles stimmt
 	e, out, code = run()
 	if code != 0 || e.stateMap()["applied"] != "1" {
 		t.Errorf("gültiger Lease: %d %s %v", code, out, e.stateMap())
 	}
+}
+
+// Im Verbund (--cluster) gibt es kein „Zurück auf DHCP“: das Skript lehnt es ab und ändert nichts.
+func TestStaticIPDHCPRefusedInCluster(t *testing.T) {
+	t.Parallel()
+	e := newNetSEnv(t)
+	out, code := e.main([]string{"NET_HA_ROLE=passiv"}, append([]string{"--auto", "--if", "eth0", "--dhcp", "--exclude", "192.0.2.15,192.0.2.14", "--cluster"}, netPassiveArgs...)...)
+	if code != 1 || !strings.Contains(out, "gesperrt") {
+		t.Errorf("DHCP im Verbund: %d %s", code, out)
+	}
+	netNothingChanged(t, e, "DHCP im Verbund")
 }
 
 // Rückfall mit Wiederholung: Zustand „restore_failed“ bis es klappt; die Erfolgsmeldung nur bei echtem Erfolg.

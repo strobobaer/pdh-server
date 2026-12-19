@@ -287,13 +287,16 @@ others_inject() {
 # Eine ausgeschlossene Adresse bricht sofort ab, ohne die Wartezeit abzuwarten. Fehlertext in LEASE_ERR.
 LEASE_ERR=""
 dhcp_ready() {
-  local ips all gw a x route lease_ok t0=$SECONDS
+  local ips all raw_all raw_dyn gw a x route lease_ok t0=$SECONDS
   local -a excl
   IFS=, read -r -a excl <<<"$EXCLUDE"
   while :; do
     # Alle Adressen der Karte (auch Reste einer festen Einstellung) gegen die Ausschlussliste – sofort, ohne Wartezeit.
-    all="$(ip -4 -o addr show dev "$IFACE" scope global 2>/dev/null | awk '$4 !~ /\/32$/ {print $4}')"
-    ips="$(ip -4 -o addr show dev "$IFACE" scope global dynamic 2>/dev/null | awk '{print $4}')"
+    # Schlägt die Abfrage fehl, gilt das als „nicht bereit“ – nie als leere Trefferliste.
+    raw_all="$(ip -4 -o addr show dev "$IFACE" scope global 2>/dev/null)" || { LEASE_ERR="Die Adressen der Karte ließen sich nicht lesen"; return 1; }
+    raw_dyn="$(ip -4 -o addr show dev "$IFACE" scope global dynamic 2>/dev/null)" || { LEASE_ERR="Die Adressen der Karte ließen sich nicht lesen"; return 1; }
+    all="$(awk '$4 !~ /\/32$/ {print $4}' <<<"$raw_all")"
+    ips="$(awk '{print $4}' <<<"$raw_dyn")"
     while read -r a; do
       a="${a%/*}"
       for x in "${excl[@]}"; do
@@ -314,7 +317,8 @@ dhcp_ready() {
     done <<<"$ips"
     # Die tatsächlich gewählte Standardroute der Karte (die erste) muss vom DHCP-Client stammen und über ein Gateway im Netz
     # einer vom selben DHCP-Server vergebenen Adresse führen – sonst gehören Adresse und Route nicht zum selben Lease.
-    route="$(ip -4 route show default dev "$IFACE" 2>/dev/null | head -n 1)"
+    route="$(ip -4 route show default dev "$IFACE" 2>/dev/null)" || { LEASE_ERR="Die Routen der Karte ließen sich nicht lesen"; return 1; }
+    route="$(head -n 1 <<<"$route")"
     gw=""
     lease_ok=0
     if [[ -n "$route" ]] && grep -qw 'proto dhcp' <<<"$route"; then
@@ -938,6 +942,10 @@ auto_apply() {
   local out rc cur_ips cur_gw d ids yaml action now dl dl1 phase role id cur seq="" had_yaml=0 had_cloud=0 maint=0 T0 addr_change=0
   local -a dns_list search_list base
   command -v netplan >/dev/null 2>&1 || nfail 1 "netplan fehlt – dieses Skript ist für Ubuntu-Server."
+  # Im Verbund (Ausfallschutz) gibt es kein „Zurück auf DHCP“: der Router könnte eine Adresse des Verbunds vergeben.
+  if (( CLUSTER && DHCP )); then
+    nfail 1 "Im Verbund (Ausfallschutz) ist „Zurück auf DHCP“ gesperrt – es wurde nichts geändert."
+  fi
   net_lock
   # Zuerst, was der Zustand verbietet – vor jedem Aufruf von netplan unter der Sperre
   T0=$SECONDS

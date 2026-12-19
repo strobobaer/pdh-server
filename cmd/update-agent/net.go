@@ -61,6 +61,7 @@ const (
 	netMsgMaint    = "Die Wartung des Ausfallschutzes ist an – bitte zuerst beenden."
 	netMsgSwap     = "Ein Rollentausch läuft – bitte warten, bis er fertig ist."
 	netMsgPeerPending = "Am Partner-Server wartet eine Netzänderung auf Bestätigung – bitte zuerst dort abschließen."
+	netMsgDHCPCluster = "Im Verbund (Ausfallschutz) ist „Zurück auf DHCP“ gesperrt – der Router könnte dem Server eine Adresse des Verbunds geben. Stelle eine feste Adresse ein. Es wurde nichts geändert."
 	netMsgActiveAddr  = "Die Adresse des aktiven Servers im Verbund wird erst nach einem Rollentausch geändert – bitte am Spiegel (passiver Server) bearbeiten."
 	netMsgDNSWait  = "Die DNS-Server werden noch geprüft – bitte gleich erneut bestätigen"
 	netMsgStale    = "Der Zustand hat sich seit der Vorschau geändert – bitte erneut prüfen. Es wurde nichts geändert."
@@ -668,6 +669,10 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 	addrChange := false
 	switch req.Action {
 	case "dhcp":
+		if info.Cluster {
+			netRefuse(w, netMsgDHCPCluster)
+			return
+		}
 		if sum.Mode != hostnet.ModeStatic {
 			netRefuse(w, "Die Adresse ist schon automatisch (DHCP) – es wurde nichts geändert")
 			return
@@ -772,11 +777,6 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 		if x = x.Unmap(); x.Is4() {
 			exl = append(exl, x.String())
 		}
-	}
-	if req.Action == "dhcp" && info.Cluster && len(exl) == 0 {
-		// ohne die Adressen des Verbunds ließe sich nicht prüfen, dass der DHCP-Server keine davon vergibt
-		netRefuse(w, "Die Adressen des Verbunds (gemeinsame Adresse, Partner, Zeuge) sind nicht bekannt – Zurück auf DHCP wird nicht umgestellt. Es wurde nichts geändert.")
-		return
 	}
 	if len(exl) > 0 {
 		env["PDH_NET_EXCLUDE"] = strings.Join(exl, ",")

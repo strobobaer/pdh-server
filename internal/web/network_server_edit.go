@@ -30,6 +30,7 @@ const (
 	netEditModeDHCP   = "dhcp"
 
 	netSrvMsgEditAlreadyDHCP = "Die Adresse ist schon automatisch (DHCP)."
+	netSrvMsgEditDHCPCluster = "Im Verbund (Ausfallschutz) ist „Zurück auf DHCP“ gesperrt – der Router könnte dem Server eine Adresse des Verbunds geben. Stelle eine feste Adresse ein. Es wurde nichts geändert."
 	netSrvMsgEditNeedPass    = "Bitte gib zur Bestätigung dein Kennwort ein."
 	netSrvMsgEditBadPass     = "Das Kennwort stimmt nicht – es wurde nichts geändert."
 	netSrvMsgEditNeedAck     = "Bitte bestätige, dass der Server danach unter der alten Adresse nicht mehr erreichbar ist."
@@ -130,9 +131,9 @@ func (h *Handler) netEditValidate(ctx context.Context, v NetServerView, e *NetEd
 		if cur.Mode != hostnet.ModeStatic {
 			return netTx(L, netSrvMsgEditAlreadyDHCP)
 		}
-		// Im Verbund ändert nur der ausdrücklich passive Server Adresse, Präfix und DHCP.
-		if v.InCluster && !v.PassiveInCluster {
-			return netTx(L, netSrvMsgActiveAddr)
+		// Im Verbund ist „Zurück auf DHCP“ ganz gesperrt (der Router könnte eine Adresse des Verbunds vergeben).
+		if v.InCluster {
+			return netTx(L, netSrvMsgEditDHCPCluster)
 		}
 		fromRouter := netTx(L, "vom Router (DHCP)")
 		row(netTx(L, "Art"), oldMode, netTx(L, "automatisch (DHCP)"))
@@ -229,7 +230,7 @@ func netTx(lang, s string, args ...any) string { return tr(lang, s, args...) }
 
 // netEditTexts: übersetzte Texte, die als Konstanten oder Werte (nicht als Literal im Aufruf) stehen.
 var netEditTexts = []string{
-	netSrvMsgNoAddr, netSrvMsgEditAlreadyDHCP, netSrvMsgActiveAddr, netSrvMsgEditNoChange, netSrvMsgEditNeedPass,
+	netSrvMsgNoAddr, netSrvMsgEditAlreadyDHCP, netSrvMsgEditDHCPCluster, netSrvMsgActiveAddr, netSrvMsgEditNoChange, netSrvMsgEditNeedPass,
 	netSrvMsgEditBadPass, netSrvMsgEditNeedAck, netSrvMsgEditStale, netSrvMsgAgentDown, netSrvMsgAgentNone,
 	netSrvMsgAgentOld, netSrvMsgAgentSlow, netSrvMsgPeerPending, netSrvMsgMaint, netSrvMsgSwap, netSrvMsgUpdate,
 	netSrvMsgPeerGone, netSrvMsgHAUnreach, netSrvMsgPending, netSrvMsgNoAgent, netSrvMsgEditDone, netSrvMsgEditDup, netSrvMsgEditNewAddr,

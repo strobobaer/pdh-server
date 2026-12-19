@@ -57,6 +57,7 @@ ip() {
       elif [[ -n "${NET_NOLINK:-}" ]]; then echo "2: eth0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 state DOWN"
       else echo "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP"; fi ;;
     "-4 -o addr show dev eth0 scope global" | "-4 -o addr show dev eth0 scope global dynamic")
+      [[ -z "${NET_ADDR_FAIL:-}" ]] || return 1
       if [[ -n "$RT_LEASE" ]]; then
         echo "2: eth0    inet $RT_LEASE metric 100 brd 192.0.2.255 scope global dynamic eth0\\       valid_lft 86123sec preferred_lft 86123sec"
       fi

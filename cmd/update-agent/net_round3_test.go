@@ -167,12 +167,20 @@ func TestNetApplyClusterPassiveAndIPv4Exclude(t *testing.T) {
 		s.Mode = hostnet.ModeStatic
 		return s
 	}
+	setBody := func(a *updateAgent) string {
+		return `{"action":"set","ip":"192.0.2.50/24","gw":"192.0.2.1","dns":["192.0.2.1"],"expect":"` +
+			hostnet.Generation(a.netSummary(context.Background(), nil), "") + `"}`
+	}
 	rec := &netRec{}
 	a := netTestAgent(t, rec, nil)
 	a.netCollect = static
 	haInstalled(t)
 	haFakeSocket(t, status("passiv"))
-	if ans := netCall(t, a, http.MethodPost, "/v1/net/apply", `{"action":"dhcp"}`); !ans.OK {
+	// Zurück auf DHCP ist im Verbund ganz gesperrt – auch am passiven Server
+	if ans := netCall(t, a, http.MethodPost, "/v1/net/apply", `{"action":"dhcp"}`); ans.OK || ans.Error != netMsgDHCPCluster || len(rec.all()) != 0 {
+		t.Fatalf("DHCP im Verbund: %+v", ans)
+	}
+	if ans := netCall(t, a, http.MethodPost, "/v1/net/apply", setBody(a)); !ans.OK {
 		t.Fatalf("%+v", ans)
 	}
 	netWaitIdle(t, a)
@@ -191,7 +199,7 @@ func TestNetApplyClusterPassiveAndIPv4Exclude(t *testing.T) {
 		b.netCollect = static
 		haInstalled(t)
 		haFakeSocket(t, status(role))
-		ans := netCall(t, b, http.MethodPost, "/v1/net/apply", `{"action":"dhcp"}`)
+		ans := netCall(t, b, http.MethodPost, "/v1/net/apply", setBody(b))
 		if ans.OK || ans.Error != netMsgActiveAddr || len(rec.all()) != 0 {
 			t.Errorf("Rolle %q: %+v", role, ans)
 		}

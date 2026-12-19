@@ -495,14 +495,14 @@ func TestNetEditCluster(t *testing.T) {
 	if b := f.get(t, "/admin/network/server?edit=1"); !strings.Contains(b, "Dieser Server ist der Spiegel") {
 		t.Error("Hinweis am Spiegel fehlt")
 	}
-	// am Spiegel: DHCP-Rückkehr erlaubt (Adresse darf sich dort ändern)
+	// im Verbund ist „Zurück auf DHCP“ ganz gesperrt – auch am Spiegel
 	f.ag.set(netSrvStatus("static", "", false))
-	if _, b := f.edit(users.RoleAdmin, url.Values{"step": {"check"}, "mode": {"dhcp"}}); !strings.Contains(b, "vom Router (DHCP)") {
+	if _, b := f.edit(users.RoleAdmin, url.Values{"step": {"check"}, "mode": {"dhcp"}}); !strings.Contains(b, "„Zurück auf DHCP“ gesperrt") || strings.Contains(b, "vom Router (DHCP)") {
 		t.Errorf("DHCP am Spiegel:\n%s", b)
 	}
-	// aktiver Server: DHCP gesperrt
+	// aktiver Server: ebenfalls gesperrt
 	f.setHA(netSrvCluster("aktiv", "passiv", "pdh-server"), nil)
-	if _, b := f.edit(users.RoleAdmin, url.Values{"step": {"check"}, "mode": {"dhcp"}}); !strings.Contains(b, "erst nach einem Rollentausch geändert") {
+	if _, b := f.edit(users.RoleAdmin, url.Values{"step": {"check"}, "mode": {"dhcp"}}); !strings.Contains(b, "„Zurück auf DHCP“ gesperrt") {
 		t.Errorf("DHCP am aktiven Server:\n%s", b)
 	}
 
