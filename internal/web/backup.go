@@ -468,7 +468,7 @@ func (h *Handler) restoreBackup(ctx context.Context, name string, comps []string
 			h.stopConnectionJobs(ctx)
 			n, err := h.restoreDatabase(ctx, &zr.Reader, man, current, testCopy)
 			h.startConnectionJobs(context.Background())
-				h.cacheAfterRestore(ctx) // auch nach einem Fehler: die Datenbank kann teilweise geaendert sein
+			h.cacheAfterRestore(ctx) // auch nach einem Fehler: die Datenbank kann teilweise geaendert sein
 			if err != nil {
 				return "", fmt.Errorf("Datenbank: %w", err)
 			}

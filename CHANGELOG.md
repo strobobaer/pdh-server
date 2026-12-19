@@ -16,16 +16,17 @@ im Kapitel „Versionen & Updates“ an.
 
 - Zwischenspeicher Valkey: Nach dem Zurückspielen einer Sicherung wird der Zwischenspeicher geleert und neu eingerichtet; ein Update oder Neustart des PDH beginnt ohnehin immer mit einem leeren Bereich. Das war im Handbuch bereits zugesagt und ist jetzt vollständig umgesetzt.
 - Mehrere PDH-Systeme an einem gemeinsamen (externen) Valkey: Jeder Lauf legt seine Daten in einem eigenen, zufällig benannten Bereich ab. Eine kopierte Datenbank mit gleicher Kennung – etwa eine Testkopie – liest und leert die Daten des Originals nie.
-- Handbuch „Zwischenspeicher (Valkey)“: Hinweise zu kopierten Systemen, zum Wort in `/health` und zu den geprüften Systemen (Debian 13 mit Valkey 8.1.1, Ubuntu 26.04). Erste Nutzer des Zwischenspeichers gibt es bewusst noch nicht: Die vorhandenen Zwischenspeicher des PDH halten Daten länger als wenige Sekunden oder entscheiden über Rechte; dafür bringt der Zwischenspeicher keinen belegbaren Gewinn.
+- Handbuch „Zwischenspeicher (Valkey)“: Hinweise zu kopierten Systemen, zum Wort in `/health` und zu den geprüften Systemen (Debian 13 mit Valkey 8.1.1; unter Ubuntu 26.04 ist die Einrichtung noch nicht abgenommen). Erste Nutzer des Zwischenspeichers gibt es bewusst noch nicht: Die vorhandenen Zwischenspeicher des PDH halten Daten länger als wenige Sekunden oder entscheiden über Rechte; dafür bringt der Zwischenspeicher keinen belegbaren Gewinn.
 
 ### Geändert
 
 - Die Schlüssel der Zwischenspeicher-Bereiche verfallen im Dienst nach spätestens 2 Stunden; frühere Läufe hinterlassen dort nichts Bleibendes.
-- „Wiederherstellen als Testkopie“ übernimmt die Einstellungen des Zwischenspeichers aus der Sicherung nicht mehr; die Testkopie bekommt eigene.
+- „Wiederherstellen als Testkopie“ übernimmt die Einstellungen des Zwischenspeichers aus der Sicherung nicht mehr; in der Testkopie ist der Zwischenspeicher danach aus und muss dort bei Bedarf neu eingerichtet werden.
 
 ### Sicherheit
 
 - `/health` nennt zum Zwischenspeicher nur eines von drei festen Wörtern („aus“, „ok“, „gestört“) – nie Adresse, Benutzer, Kennwort oder Fehlertext – und das nur aus dem eigenen Netz; ein Test sichert das ab.
+
 ## [0.82.292] – 2026-12-19
 
 ### Behoben
