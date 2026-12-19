@@ -315,7 +315,7 @@ func cockpitLoadCluster(h *Handler, ctx context.Context, _ string, _ func(string
 // cockpitLoadMail: Mailversand eingerichtet? (Mail-Einstellung der Server-Einstellungen)
 func cockpitLoadMail(h *Handler, ctx context.Context, _ string, _ func(string) bool) (cockpitData, error) {
 	lang := ctxLang(ctx)
-	c := h.mailConfig()
+	c := h.mailSendConfig()
 	var d cockpitData
 	if h.mailConfigured() {
 		d.Lines = append(d.Lines, cockpitLine{Label: tr(lang, "Versand"), Value: tr(lang, "eingerichtet"), Tone: "ok"})

@@ -81,8 +81,8 @@ var importKindFields = map[string][]string{
 	"excel":  {"source_path", "sheet_name", "has_header"},
 	"csv":    {"source_path", "delimiter", "has_header"},
 	"sqlite": {"file_path"},
-	"mysql":  {"host", "port", "database", "username", "password", "use_tls", "route", "vpn_poll_minutes", "vpn_timeout_seconds"},
-	"mssql":  {"host", "port", "database", "instance_name", "username", "password", "use_tls", "route", "vpn_poll_minutes", "vpn_timeout_seconds", "allow_write", "tls_fingerprint"},
+	"mysql":  {"host", "port", "database", "username", "password", "use_tls", "trust_cert", "route", "vpn_poll_minutes", "vpn_timeout_seconds"},
+	"mssql":  {"host", "port", "database", "instance_name", "username", "password", "use_tls", "trust_cert", "route", "vpn_poll_minutes", "vpn_timeout_seconds", "allow_write", "tls_fingerprint"},
 	"mqtt": {
 		"broker_mode",
 		// externer Broker
@@ -104,8 +104,8 @@ var exportKindFields = map[string][]string{
 	"excel":  {"template_id", "destination_path", "schedule_cron"},
 	"csv":    {"destination_path", "delimiter", "schedule_cron"},
 	"sqlite": {"file_path", "table_name", "schedule_cron"},
-	"mysql":  {"host", "port", "database", "username", "password", "use_tls", "route", "vpn_poll_minutes", "vpn_timeout_seconds", "table_name", "schedule_cron"},
-	"mssql":  {"host", "port", "database", "instance_name", "username", "password", "use_tls", "route", "vpn_poll_minutes", "vpn_timeout_seconds", "allow_write", "tls_fingerprint", "table_name", "schedule_cron"},
+	"mysql":  {"host", "port", "database", "username", "password", "use_tls", "trust_cert", "route", "vpn_poll_minutes", "vpn_timeout_seconds", "table_name", "schedule_cron"},
+	"mssql":  {"host", "port", "database", "instance_name", "username", "password", "use_tls", "trust_cert", "route", "vpn_poll_minutes", "vpn_timeout_seconds", "allow_write", "tls_fingerprint", "table_name", "schedule_cron"},
 	"opcua":  {"endpoint_url", "auth_mode", "username", "password", "schedule_cron"},
 	"modbus": {"host", "port", "unit_id", "schedule_cron"},
 	// Efficio-CSV (Energiedaten): export_efficio.go
@@ -114,7 +114,7 @@ var exportKindFields = map[string][]string{
 }
 
 var booleanConfigFields = map[string]bool{
-	"has_header": true, "use_tls": true, "ext_use_tls": true,
+	"has_header": true, "use_tls": true, "trust_cert": true, "ext_use_tls": true,
 	"int_allow_anonymous": true, "int_persistence_enabled": true, "int_retain_enabled": true,
 	"allow_write": true, "decimal_comma": true, "ftp_tls": true,
 }
@@ -413,6 +413,7 @@ func (h *Handler) createConnection(w http.ResponseWriter, r *http.Request, direc
 		http.Error(w, "Verbindung konnte nicht angelegt werden", http.StatusInternalServerError)
 		return
 	}
+	connTrustLog(r, id, name, kind, false, config)
 	h.reconcileMqttBroker(id, direction, kind, true, config)
 	h.reconcileExportSchedule(id, direction, true, config)
 	h.reconcileImportPoll(id, direction, kind, true, config)
@@ -515,6 +516,7 @@ func (h *Handler) editConnection(w http.ResponseWriter, r *http.Request, directi
 		http.Error(w, "Verbindung konnte nicht gespeichert werden", http.StatusInternalServerError)
 		return
 	}
+	connTrustLog(r, id, name, kind, connTrustCert(stored), config)
 	// Dienste brauchen die Zugangsdaten im Klartext (nur im Speicher)
 	plain, perr := openConnConfig(h.connKey(), sealed)
 	if perr != nil {

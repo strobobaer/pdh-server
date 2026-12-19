@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"pdh/internal/core/users"
+	"pdh/internal/modules/document"
 	"pdh/pkg/database"
 )
 
@@ -159,7 +160,18 @@ func (h *Handler) sendPasswordReset(login, ip, lang string) {
 		esc(link), esc(tr(lang, "Neues Passwort vergeben")),
 		esc(tr(lang, "Funktioniert der Knopf nicht, kopiere diese Adresse in den Browser:")), esc(link),
 		esc(tr(lang, "Du hast nichts angefordert? Dann ignoriere diese E-Mail – dein Passwort bleibt unverändert.")))
-	if err := h.sendMail([]string{u.Email}, app+" – "+tr(lang, "Passwort zurücksetzen"), body); err != nil {
+	subject := app + " – " + tr(lang, "Passwort zurücksetzen")
+	var sendErr error
+	if spec, custom := h.textMailSpec(ctx, document.KindMailReset); custom {
+		button := `<p><a href="` + esc(link) + `" style="display:inline-block;background:#4f6ef7;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">` +
+			esc(tr(lang, "Neues Passwort vergeben")) + `</a></p>`
+		s, text := document.RenderMail(spec, map[string]string{"App": app, "Name": name, "Link": link, "Knopf": button})
+		sendErr = h.sendMailSpec(spec, []string{u.Email}, s,
+			`<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;max-width:520px">`+text+`</div>`, "")
+	} else {
+		sendErr = h.sendMail([]string{u.Email}, subject, body)
+	}
+	if err := sendErr; err != nil {
 		ev(false, u.ID, "e-mail: "+err.Error())
 		return
 	}

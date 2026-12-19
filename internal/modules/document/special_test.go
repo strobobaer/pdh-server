@@ -19,7 +19,7 @@ func textsOf(els []protocol.Element) []string {
 }
 
 func TestDefaultDefinitionsAreValid(t *testing.T) {
-	for _, k := range []Kind{KindScheduleShift, KindMailProtocol, KindMailGeneral} {
+	for _, k := range []Kind{KindScheduleShift, KindMailProtocol, KindMailGeneral, KindMailNotify, KindMailReset, KindMailTest} {
 		def, ok := DefaultDefinition(k)
 		if !ok {
 			t.Fatalf("%s: keine mitgelieferte Definition", k)
@@ -103,6 +103,57 @@ func TestMailValidationAndRender(t *testing.T) {
 	s, b := RenderMail(MailSpec{Subject: "{Titel}", Paragraphs: []string{"<{Titel}>"}}, map[string]string{"Titel": "A & {Nummer} <b>"})
 	if s != "A & {Nummer} <b>" || b != "<p>&lt;A &amp; {Nummer} &lt;b&gt;&gt;</p>" {
 		t.Errorf("%q / %q", s, b)
+	}
+}
+
+func TestMailNotifyKinds(t *testing.T) {
+	for _, k := range []Kind{KindMailNotify, KindMailReset, KindMailTest} {
+		if !IsMailText(k) || !IsSpecial(k) {
+			t.Errorf("%s: kein Mail-Text", k)
+		}
+		def, _ := DefaultDefinition(k)
+		if !def.Mail.Equal(DefaultMailSpec(k)) {
+			t.Errorf("%s: Vorgabe weicht ab", k)
+		}
+		// jede Variable der Vorgabe gibt es
+		for _, p := range append([]string{def.Mail.Subject}, def.Mail.Paragraphs...) {
+			for _, v := range mailVarRe.FindAllStringSubmatch(p, -1) {
+				if _, ok := MailVars(k)[v[1]]; !ok {
+					t.Errorf("%s: Variable %s fehlt", k, v[1])
+				}
+			}
+		}
+		// ohne Betreff abgelehnt
+		def.Mail.Subject = " "
+		if len(Validate(k, def)) == 0 {
+			t.Errorf("%s: ohne Betreff angenommen", k)
+		}
+	}
+	if IsMailText(KindMailGeneral) {
+		t.Error("allgemeine Vorlage hat keinen Text")
+	}
+	// fertiges HTML nur allein in einem Absatz
+	def, _ := DefaultDefinition(KindMailNotify)
+	def.Mail.Paragraphs = []string{"vorher {Meldung}"}
+	if len(Validate(KindMailNotify, def)) == 0 {
+		t.Error("{Meldung} mitten im Text angenommen")
+	}
+	def.Mail.Paragraphs = []string{"{Meldung}"}
+	def.Mail.Subject = "{Meldung}"
+	if len(Validate(KindMailNotify, def)) == 0 {
+		t.Error("{Meldung} im Betreff angenommen")
+	}
+	// Werte anderer Variablen werden maskiert, das fertige HTML nicht
+	s, b := RenderMail(MailSpec{Subject: "{Betreff}", Paragraphs: []string{"{Meldung}", "{Link}"}},
+		map[string]string{"Betreff": "<x>", "Meldung": "<b>fett</b><br>", "Link": "https://a/?b=1&c=<2>"})
+	if s != "<x>" || b != "<b>fett</b><br><p>https://a/?b=1&amp;c=&lt;2&gt;</p>" {
+		t.Errorf("%q / %q", s, b)
+	}
+	// {Meldung} der Protokoll-Mail ist nur Text (es gibt sie dort nicht)
+	def, _ = DefaultDefinition(KindMailProtocol)
+	def.Mail.Paragraphs = []string{"{Meldung}"}
+	if len(Validate(KindMailProtocol, def)) == 0 {
+		t.Error("{Meldung} in der Protokoll-Mail angenommen")
 	}
 }
 

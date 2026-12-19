@@ -25,6 +25,7 @@ type docSpecialData struct {
 	ID, Number, Name, Kind string
 	RevNum                 int
 	Shift, Mail, Protocol  bool
+	MailText               bool
 	A3                     bool
 	Plan                   document.PlanSpec
 	Legend                 []docSpecialLegend
@@ -86,6 +87,7 @@ func (h *Handler) docSpecialEdit(w http.ResponseWriter, r *http.Request, doc *do
 		}
 		d.Legend = append(d.Legend, docSpecialLegend{Key: k, Label: tr(d.Lang, shiftLegendLabels[k]), On: on})
 	}
+	d.MailText = document.IsMailText(document.Kind(doc.Kind))
 	if def.Mail != nil {
 		d.Subject = def.Mail.Subject
 		d.Paragraphs = strings.Join(def.Mail.Paragraphs, "\n")
@@ -124,7 +126,7 @@ func (h *Handler) docSpecialSave(r *http.Request, doc *document.Document, rev *d
 		}
 	case document.ClassMail:
 		m := document.MailSpec{Footer: r.PostFormValue("fusszeile") != "", Sender: r.PostFormValue("absender") != ""}
-		if document.Kind(doc.Kind) == document.KindMailProtocol {
+		if document.IsMailText(document.Kind(doc.Kind)) {
 			m.Subject = strings.TrimSpace(r.PostFormValue("betreff"))
 			for _, l := range strings.Split(strings.ReplaceAll(r.PostFormValue("text"), "\r", ""), "\n") {
 				if strings.TrimSpace(l) != "" {
@@ -203,9 +205,8 @@ func (h *Handler) docSpecialPreview(w http.ResponseWriter, r *http.Request, doc 
 	}
 	if info.Class == document.ClassMail && def.Mail != nil {
 		subject, body := "(Betreff der Mail)", "<p>"+tr(h.requestLang(r), "Dieses Dokument bestimmt nur Fußzeile und Absendername der übrigen Mails.")+"</p>"
-		if doc.Kind == string(document.KindMailProtocol) {
-			subject, body = document.RenderMail(*def.Mail, map[string]string{"Art": "Wartungsprotokoll", "Nummer": "WP-0001",
-				"Titel": "Beispielprotokoll", "Freigabe": "Freigegeben von Beispielperson am 01.01.2027, 08:00 Uhr.", "Firma": h.company(r.Context()).Name})
+		if vars := h.mailPreviewVars(r, document.Kind(doc.Kind)); vars != nil {
+			subject, body = document.RenderMail(*def.Mail, vars)
 		}
 		if def.Mail.Footer {
 			body = mailAppendFooter(body, companyFooterHTML(h.company(r.Context()), h.contactPersonFor(r.Context(), actorIDOf(r))))
@@ -219,6 +220,27 @@ func (h *Handler) docSpecialPreview(w http.ResponseWriter, r *http.Request, doc 
 		return
 	}
 	http.Error(w, "Keine Vorschau", http.StatusUnprocessableEntity)
+}
+
+// mailPreviewVars: Beispielwerte der Variablen einer Mail-Art für die Vorschau; nil für „Absender und Fußzeile“.
+func (h *Handler) mailPreviewVars(r *http.Request, kind document.Kind) map[string]string {
+	app := firstNonEmpty(h.branding().AppName, "PDH")
+	company := h.company(r.Context()).Name
+	switch kind {
+	case document.KindMailProtocol:
+		return map[string]string{"Art": "Wartungsprotokoll", "Nummer": "WP-0001", "Titel": "Beispielprotokoll",
+			"Freigabe": "Freigegeben von Beispielperson am 01.01.2027, 08:00 Uhr.", "Firma": company}
+	case document.KindMailNotify:
+		p := systemMailParts("📌 Neu für dich: Störung **Presse 3 steht**.\n/faults/beispiel", "https://pdh.example", app)
+		return map[string]string{"App": app, "Betreff": p.first, "BetreffApp": p.subjectApp, "Meldung": p.lines, "Link": p.link, "Firma": company}
+	case document.KindMailReset:
+		link := "https://pdh.example/login/reset?token=BEISPIEL"
+		return map[string]string{"App": app, "Name": "Beispielperson", "Link": link,
+			"Knopf": `<p><a href="` + html.EscapeString(link) + `">Neues Passwort vergeben</a></p>`}
+	case document.KindMailTest:
+		return map[string]string{"App": app, "Name": "Beispielperson", "Zeit": "01.01.2027 08:00", "Von": "Beispielperson"}
+	}
+	return nil
 }
 
 func actorIDOf(r *http.Request) string {

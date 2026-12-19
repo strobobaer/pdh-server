@@ -62,7 +62,7 @@ var envGroups = []envGroup{
 		{Key: "PDH_SMTP_HOST", Label: "SMTP-Server", Type: "text"},
 		{Key: "PDH_SMTP_PORT", Label: "Port", Help: "Leer = der übliche Port zur Verschlüsselung (starttls 587, tls 465, none 25).", Type: "number"},
 		{Key: "PDH_SMTP_TLS", Label: "Verschlüsselung", Help: "starttls = Port 587, tls = Port 465.", Type: "select", Options: []string{"starttls", "tls", "none"}, Default: "starttls"},
-		{Key: "PDH_SMTP_INSECURE", Label: "Anmeldung ohne TLS erlauben", Help: "Nur für ein Relais im Haus ohne TLS (Verschlüsselung none): Das Kennwort geht dann unverschlüsselt durchs Netz. Aus = Anmeldung nur über TLS mit geprüftem Zertifikat (oder am eigenen Rechner).", Type: "bool", Default: "false"},
+		{Key: "PDH_SMTP_INSECURE", Label: "Anmeldung ohne TLS erlauben", Help: "Nur noch ein Übergangswert: Er wird einmalig als Einstellung übernommen; danach zählt allein die Einstellung unter Verwaltung › Server › Security (dort auch der aktuelle Stand und der Knopf zum Einschalten der TLS-Prüfung). Diese Variable zu ändern bewirkt dann nichts mehr.", Type: "bool", Default: "false"},
 		{Key: "PDH_SMTP_USER", Label: "Benutzer", Type: "text"},
 		{Key: "PDH_SMTP_PASSWORD", Label: "Passwort", Type: "text", Secret: true},
 		{Key: "PDH_SMTP_FROM", Label: "Absender", Help: "Bei Microsoft 365 (graph) die Adresse des Postfachs, aus dem gesendet wird.", Type: "email"},

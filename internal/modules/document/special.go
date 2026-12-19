@@ -19,7 +19,16 @@ const (
 	KindScheduleShift = Kind("schedule.shift") // Schichtplan als PDF (A4 oder A3, quer)
 	KindMailProtocol  = Kind("mail.protocol")  // Mail zum Versand eines Protokolls
 	KindMailGeneral   = Kind("mail.general")   // Absendername und Fußzeile aller Mails
+	KindMailNotify    = Kind("mail.notify")    // Statusmeldungen per Mail (Erinnerungen, Fälligkeiten, Alarme, Zuweisungen)
+	KindMailReset     = Kind("mail.reset")     // Link zum Zurücksetzen des Passworts
+	KindMailTest      = Kind("mail.test")      // Testmail aus dem Benutzerstamm
 )
+
+// IsMailText: Mail-Art mit eigenem Betreff und Text (alle außer „Absender und Fußzeile“).
+func IsMailText(k Kind) bool {
+	info, ok := Info(k)
+	return ok && info.Class == ClassMail && k != KindMailGeneral
+}
 
 // Klassen der Arten: wie die Ausgabe entsteht.
 const (
@@ -111,6 +120,55 @@ func DefaultMailProtocol() MailSpec {
 // DefaultMailGeneral: Absendername und Fußzeile aller übrigen Mails wie vor D7.
 func DefaultMailGeneral() MailSpec { return MailSpec{Footer: true, Sender: true} }
 
+// Hinweis am Ende jeder Statusmeldung (wie vor der Gestaltbarkeit fest eingebaut).
+const NotifyHint = "Automatische Statusmeldung. Abschalten: im PDH unter Mein Konto → Übersicht → „Statusmeldungen auch per E-Mail“."
+
+// DefaultMailNotify: Betreff und Text der Statusmeldungen wie bisher. „Meldung“ trägt die Zeilen der Meldung samt
+// Fettschrift und Link „Im PDH öffnen“.
+func DefaultMailNotify() MailSpec {
+	return MailSpec{Subject: "{BetreffApp}", Paragraphs: []string{"{Meldung}", NotifyHint}, Footer: true, Sender: true}
+}
+
+// DefaultMailReset: der Text der Mail zum Zurücksetzen des Passworts wie bisher (deutsch; ohne Anpassung nimmt das PDH
+// die übersetzten Texte der Sprache der Person).
+func DefaultMailReset() MailSpec {
+	return MailSpec{Subject: "{App} – Passwort zurücksetzen", Paragraphs: []string{
+		"Hallo {Name},",
+		"für dein Konto bei {App} wurde ein neues Passwort angefordert. Über den Link vergibst du ein neues Passwort. Er gilt eine Stunde und nur einmal.",
+		"{Knopf}",
+		"Funktioniert der Knopf nicht, kopiere diese Adresse in den Browser: {Link}",
+		"Du hast nichts angefordert? Dann ignoriere diese E-Mail – dein Passwort bleibt unverändert."}, Footer: true, Sender: true}
+}
+
+// DefaultMailTest: die Testmail aus dem Benutzerstamm wie bisher.
+func DefaultMailTest() MailSpec {
+	return MailSpec{Subject: "{App} – Testmail", Paragraphs: []string{"Hallo {Name},",
+		"dies ist eine Testmail aus {App}. Der E-Mail-Versand an diese Adresse funktioniert.", "Gesendet am {Zeit} von {Von}."}, Footer: true, Sender: true}
+}
+
+// DefaultMailSpec: die mitgelieferte Mail-Vorlage einer Art.
+func DefaultMailSpec(k Kind) MailSpec {
+	switch k {
+	case KindMailProtocol:
+		return DefaultMailProtocol()
+	case KindMailNotify:
+		return DefaultMailNotify()
+	case KindMailReset:
+		return DefaultMailReset()
+	case KindMailTest:
+		return DefaultMailTest()
+	}
+	return DefaultMailGeneral()
+}
+
+// Equal: gleicher Betreff, gleiche Absätze und Schalter.
+func (s MailSpec) Equal(o MailSpec) bool {
+	return s.Subject == o.Subject && s.Footer == o.Footer && s.Sender == o.Sender && slices.Equal(s.Paragraphs, o.Paragraphs)
+}
+
+// mailRawVars: Variablen, deren Wert fertiges (vom PDH maskiertes) HTML ist. Sie stehen nur allein in einem Absatz.
+var mailRawVars = map[string]bool{"Meldung": true, "Knopf": true}
+
 var mailVarRe = regexp.MustCompile(`\{([A-Za-z][A-Za-z0-9_]*)\}`)
 
 // ExpandMail setzt die Variablen ein (ein Durchgang; Werte werden nicht erneut ausgewertet). Unbekannte Namen ergeben leeren Text.
@@ -123,6 +181,10 @@ func RenderMail(s MailSpec, vars map[string]string) (subject, body string) {
 	subject = ExpandMail(s.Subject, vars)
 	var b strings.Builder
 	for _, p := range s.Paragraphs {
+		if m := mailVarRe.FindStringSubmatch(p); m != nil && m[0] == p && mailRawVars[m[1]] {
+			b.WriteString(vars[m[1]]) // fertiges HTML des PDH
+			continue
+		}
 		b.WriteString("<p>" + html.EscapeString(ExpandMail(p, vars)) + "</p>")
 	}
 	return subject, b.String()
@@ -130,10 +192,31 @@ func RenderMail(s MailSpec, vars map[string]string) (subject, body string) {
 
 // MailVars: die Variablen einer Mail-Art mit Beschriftung (Einfügehilfe und Prüfung).
 func MailVars(k Kind) map[string]string {
-	if k == KindMailProtocol {
+	switch k {
+	case KindMailProtocol:
 		return mailProtocolVars
+	case KindMailNotify:
+		return mailNotifyVars
+	case KindMailReset:
+		return mailResetVars
+	case KindMailTest:
+		return mailTestVars
 	}
 	return nil
+}
+
+var mailNotifyVars = map[string]string{
+	"App": "Name der Anwendung", "Betreff": "erste Zeile der Meldung", "BetreffApp": "Anwendungsname und erste Zeile",
+	"Meldung": "ganze Meldung mit Link (nur allein in einem Absatz)", "Link": "Adresse des Vorgangs", "Firma": "Firmenname",
+}
+
+var mailResetVars = map[string]string{
+	"App": "Name der Anwendung", "Name": "Name der Person", "Link": "Adresse zum Zurücksetzen",
+	"Knopf": "Knopf mit dem Link (nur allein in einem Absatz)",
+}
+
+var mailTestVars = map[string]string{
+	"App": "Name der Anwendung", "Name": "Name der Person", "Zeit": "Datum und Uhrzeit", "Von": "Name der auslösenden Person",
 }
 
 const (
@@ -189,6 +272,8 @@ func validateSpecial(k Kind, info KindInfo, d Definition, add func(string, strin
 			for _, v := range mailVarRe.FindAllStringSubmatch(text, -1) {
 				if _, ok := vars[v[1]]; !ok {
 					add(path, "Die Variable {%s} gibt es für diese Mail nicht.", v[1])
+				} else if mailRawVars[v[1]] && (path == "mail.subject" || v[0] != text) {
+					add(path, "Die Variable {%s} steht allein in einem Absatz.", v[1])
 				}
 			}
 		}
@@ -202,7 +287,7 @@ func validateSpecial(k Kind, info KindInfo, d Definition, add func(string, strin
 		for i, p := range m.Paragraphs {
 			check(fmt.Sprintf("mail.paragraphs[%d]", i), p, maxMailText)
 		}
-		if k == KindMailProtocol && strings.TrimSpace(m.Subject) == "" {
+		if IsMailText(k) && strings.TrimSpace(m.Subject) == "" {
 			add("mail.subject", "Der Betreff fehlt.")
 		}
 		if k == KindMailGeneral && (m.Subject != "" || len(m.Paragraphs) > 0) {

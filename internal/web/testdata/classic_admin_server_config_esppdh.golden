@@ -381,7 +381,7 @@
       
         <label style="font-weight:400"><input type="checkbox" id="f-PDH_SMTP_INSECURE" name="PDH_SMTP_INSECURE" value="true" checked disabled> aktiv</label>
       
-      <div class="help"><code>PDH_SMTP_INSECURE</code> – Nur für ein Relais im Haus ohne TLS (Verschlüsselung none): Das Kennwort geht dann unverschlüsselt durchs Netz. Aus = Anmeldung nur über TLS mit geprüftem Zertifikat (oder am eigenen Rechner).</div>
+      <div class="help"><code>PDH_SMTP_INSECURE</code> – Nur noch ein Übergangswert: Er wird einmalig als Einstellung übernommen; danach zählt allein die Einstellung unter Verwaltung › Server › Security (dort auch der aktuelle Stand und der Knopf zum Einschalten der TLS-Prüfung). Diese Variable zu ändern bewirkt dann nichts mehr.</div>
     </div>
   
     <div class="sc-f">

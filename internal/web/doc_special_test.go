@@ -4,6 +4,7 @@ package web
 // den der Versand vor D7 fest eingebaut hatte.
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +25,41 @@ func TestProtocolMailDefaultEqualsLegacy(t *testing.T) {
 		if gotS != wantS || gotT != wantT {
 			t.Errorf("%s: Betreff/Text weichen ab\nalt: %q | %q\nneu: %q | %q", p.Number, wantS, wantT, gotS, gotT)
 		}
+	}
+}
+
+func TestNotifyMailDefaultIsLegacy(t *testing.T) {
+	h := &Handler{}
+	body := "📌 Neu für dich: Störung **Presse <3>** – & mehr\n/faults/abc\nzweite Zeile **fett**"
+	wantS, wantH := systemMailContent(body, h.passwordResetBaseURL(), h.branding().AppName)
+	gotS, gotH, _, custom := h.notifyMail(t.Context(), body)
+	if custom || gotS != wantS || gotH != wantH {
+		t.Fatalf("ohne Anpassung muss der bisherige Text entstehen: custom=%v\n%q\n%q", custom, gotS, gotH)
+	}
+	if wantS != "PDH – 📌 Neu für dich: Störung Presse <3> – & mehr" {
+		t.Errorf("Betreff: %q", wantS)
+	}
+	if !strings.Contains(wantH, "Im PDH öffnen") || !strings.Contains(wantH, "Presse &lt;3&gt;") || !strings.Contains(wantH, document.NotifyHint) {
+		t.Errorf("Text: %q", wantH)
+	}
+}
+
+func TestNotifyMailCustomRendering(t *testing.T) {
+	h := &Handler{}
+	body := "Fällig: **Wartung** <b>\n/maintenance/tasks/7"
+	spec := document.MailSpec{Subject: "[{App}] {Betreff}", Paragraphs: []string{"Hinweis:", "{Meldung}", "Direkt: {Link}"}, Footer: true}
+	s, text, _, custom := h.notifyMailWith(t.Context(), spec, body, "https://pdh.example", "PDH")
+	if !custom || s != "[PDH] Fällig: Wartung <b>" {
+		t.Fatalf("Betreff: %q", s)
+	}
+	for _, want := range []string{"<p>Hinweis:</p>", "<b>Wartung</b> &lt;b&gt;<br>", `<a href="https://pdh.example/maintenance/tasks/7"`,
+		"<p>Direkt: https://pdh.example/maintenance/tasks/7</p>"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q fehlt in %q", want, text)
+		}
+	}
+	if strings.Contains(text, "<b>Wartung</b> <b>") {
+		t.Error("Wert nicht maskiert")
 	}
 }
 

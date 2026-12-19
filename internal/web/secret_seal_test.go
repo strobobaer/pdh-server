@@ -204,7 +204,7 @@ func TestSMTPNeedsVerifiedTLS(t *testing.T) {
 func TestMailInsecureWarnings(t *testing.T) {
 	h := &Handler{}
 	h.ConfigureMail(config.MailConfig{Transport: "smtp", Host: "mail.firma.de", User: "u", TLSMode: "none", InsecureAuth: true, From: "a@b.de"})
-	if w := h.mailInsecureWarnings(); len(w) != 1 || !strings.Contains(w[0], "PDH_SMTP_INSECURE") {
+	if w := h.mailInsecureWarnings(); len(w) != 1 || !strings.Contains(w[0], "TLS-Prüfung ist ausgeschaltet") {
 		t.Fatalf("Warnung erwartet: %v", w)
 	}
 	h.ConfigureMail(config.MailConfig{Transport: "smtp", Host: "mail.firma.de", User: "u", TLSMode: "starttls", From: "a@b.de"})

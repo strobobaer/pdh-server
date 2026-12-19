@@ -45,6 +45,10 @@ var secMsgs = map[string]string{
 	"body":    "Die Größengrenze muss eine Zahl von 0 bis 1024 sein.",
 	"days":    "Die Anmeldedauer der Systembenutzer muss eine Zahl von 1 bis 3650 Tagen sein.",
 	"error":   "Nicht gespeichert.",
+
+	"smtp_on":      "Die TLS-Prüfung für den Mailversand ist eingeschaltet.",
+	"smtp_off":     "Die TLS-Prüfung für den Mailversand ist ausgeschaltet. Das Kennwort kann im Netz mitgelesen werden.",
+	"smtp_confirm": "Zum Ausschalten bitte den Haken „Ich weiß, dass …“ setzen.",
 }
 
 type secStatusRow struct {
@@ -65,6 +69,7 @@ type SecurityData struct {
 	Exempt                               []string
 	CSRFBlocked, CORSDenied, CSPReports7 int64
 	CSPTop                               []secCSPRow
+	SMTP                                 SMTPCard
 	SysDays                              int // Laufzeit der Anmeldung von Systembenutzern in Tagen (auth.system_session_days)
 }
 
@@ -77,6 +82,7 @@ func (h *Handler) securityRoutes(r chi.Router) {
 	r.Get("/admin/security", h.SecurityPage)
 	r.Post("/admin/security", h.SecuritySave)
 	r.Post(secReportPath, h.CSPReport)
+	h.smtpTLSRoutes(r)
 }
 
 func (h *Handler) securityAllowed(w http.ResponseWriter, r *http.Request) bool {
@@ -112,6 +118,7 @@ func (h *Handler) securityData(r *http.Request) SecurityData {
 	d.CSRFBlocked, d.CORSDenied = h.sec.csrfBlocked.Load(), h.sec.corsDenied.Load()
 	d.CSPReports7, d.CSPTop = h.cspSummary(r)
 	d.Rows = h.securityRows(r, c, d.CSPReports7)
+	d.SMTP = h.smtpCard(r.Context())
 	d.SysDays = int(h.systemSessionTTL() / (24 * time.Hour))
 	return d
 }

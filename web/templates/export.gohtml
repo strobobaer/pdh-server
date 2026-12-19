@@ -86,6 +86,8 @@
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 10px"><input type="checkbox" name="f_mysql_use_tls" checked> TLS-Verschlüsselung</label>
       <p class="conn-tls-warn" role="status">{{t "Ohne TLS laufen Kennwort und Daten unverschlüsselt durchs Netz. Nur in einem abgesicherten Netz verwenden (VPN, Datennetz, getrennter Verbund)."}}</p>
       <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Empfohlen: Ohne TLS gehen Zugangsdaten und Daten unverschlüsselt durchs Netz. Das Zertifikat des Servers wird geprüft; ein selbst erzeugtes wird abgelehnt – dann am Server ein Zertifikat der eigenen Zertifizierungsstelle einspielen.</p>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:0 0 4px"><input type="checkbox" name="f_mysql_trust_cert"> Zertifikat vertrauen (nicht prüfen)</label>
+      <p style="font-size:11px;color:var(--muted);margin:0 0 10px">Vorgabe aus: Das Zertifikat des Servers wird geprüft. Mit Haken bleibt die Verbindung verschlüsselt, aber ein gefälschtes Zertifikat würde nicht erkannt – nur für Server im eigenen Netz mit selbst erzeugtem Zertifikat. Wird die Änderung gespeichert, steht sie im Server-Protokoll.</p>
       {{template "route-select" (dict "Kind" "mysql" "Tunnels" .Tunnels "NetClients" .NetClients)}}
       <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Die Tabelle wird bei Bedarf automatisch angelegt (field_name, value, source, exported_at) - jeder Export hängt neue Zeilen an.</p>
     </div>
@@ -104,6 +106,8 @@
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 10px"><input type="checkbox" name="f_mssql_use_tls" checked> TLS-Verschlüsselung</label>
       <p class="conn-tls-warn" role="status">{{t "Ohne TLS laufen Kennwort und Daten unverschlüsselt durchs Netz. Nur in einem abgesicherten Netz verwenden (VPN, Datennetz, getrennter Verbund)."}}</p>
       <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Empfohlen: Ohne TLS gehen Zugangsdaten und Daten unverschlüsselt durchs Netz. Hat der Server ein selbst erzeugtes Zertifikat, unten „Fingerabdruck lesen und bestätigen“.</p>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:0 0 4px"><input type="checkbox" name="f_mssql_trust_cert"> Zertifikat vertrauen (nicht prüfen)</label>
+      <p style="font-size:11px;color:var(--muted);margin:0 0 10px">Vorgabe aus: Das Zertifikat des Servers wird geprüft. Mit Haken bleibt die Verbindung verschlüsselt, aber ein gefälschtes Zertifikat würde nicht erkannt – nur für Server im eigenen Netz mit selbst erzeugtem Zertifikat. Wird die Änderung gespeichert, steht sie im Server-Protokoll.</p>
       {{template "mssql-route-fields" (dict "Tunnels" .Tunnels "NetClients" .NetClients)}}
       <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Die Tabelle wird bei Bedarf automatisch angelegt (field_name, value, source, exported_at) - jeder Export hängt neue Zeilen an.</p>
     </div>
@@ -241,7 +245,7 @@
 {{define "scripts"}}
 <script>
 // Export-spezifisch; Tabelle, Bearbeiten & Co. kommen aus widgets/connection_list.gohtml
-const CONN_BOOL_FIELDS = ['use_tls','allow_write','decimal_comma','has_header','ftp_tls'];
+const CONN_BOOL_FIELDS = ['use_tls','allow_write','decimal_comma','has_header','ftp_tls','trust_cert'];
 // Efficio: je nach Ablage nur die passenden Felder zeigen
 function efficioTargetChanged(){
   const sel = document.getElementById('f_efficio_target');

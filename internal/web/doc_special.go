@@ -52,10 +52,24 @@ func (h *Handler) mailSpecFor(ctx context.Context, kind document.Kind) document.
 	if def := h.specialDef(ctx, kind); def != nil && def.Mail != nil {
 		return *def.Mail
 	}
-	if kind == document.KindMailProtocol {
-		return document.DefaultMailProtocol()
+	return document.DefaultMailSpec(kind)
+}
+
+// textMailSpec: die Vorlage einer Mail-Art mit eigenem Text und ob sie von der mitgelieferten abweicht. Nur bei einer
+// Abweichung ersetzt das Dokument den eingebauten (übersetzten) Text; sonst bleibt der Versand byteweise wie zuvor.
+func (h *Handler) textMailSpec(ctx context.Context, kind document.Kind) (document.MailSpec, bool) {
+	spec := h.mailSpecFor(ctx, kind)
+	return spec, !spec.Equal(document.DefaultMailSpec(kind))
+}
+
+// sendMailSpec verschickt eine Mail einer Art mit eigenem Text: Fußzeile und Firmenname als Absender nur, wenn die Vorlage
+// der Art und die allgemeine Vorlage („Absender und Fußzeile“) sie erlauben.
+func (h *Handler) sendMailSpec(spec document.MailSpec, to []string, subject, body, actorID string) error {
+	ctx := context.Background()
+	if spec.Footer && h.mailSpecFor(ctx, document.KindMailGeneral).Footer {
+		body = mailAppendFooter(body, companyFooterHTML(h.company(ctx), h.contactPersonFor(ctx, actorID)))
 	}
-	return document.DefaultMailGeneral()
+	return h.sendMailMessage(to, "", spec.Sender, subject, body)
 }
 
 // protocolMailVars: die Werte der Variablen der Protokoll-Mail.

@@ -19,6 +19,28 @@ im Kapitel „Versionen & Updates“ an.
 - Beim Umstellen des Datenschlüssels werden auch alte Klartext-Kennwörter der Verbindungen verschlüsselt; Grafana liest die Einstellungen, die Konfiguration der Verbindungen und die Sitzungs-Verwaltung nicht mehr, und bei SQL-Server- und MySQL-Verbindungen ohne TLS warnt die Verbindungsseite.
 - Ein Rollen- oder Kartenwechsel vergisst die gemerkten Geräte („Angemeldet bleiben“) der Person, und „Passwort vergessen“ begrenzt die Anfragen nach der Adresse des Absenders statt der des Proxys.
 
+## [0.82.277] – 2026-12-19
+
+### Sicherheit
+- Mailversand: Die Umgebungsvariable `PDH_SMTP_INSECURE` (Anmeldung am Mailserver ohne geprüftes TLS) wird einmalig als Einstellung übernommen. Auf der Seite Security zeigt eine neue Karte „E-Mail-Versand (SMTP)“ klar „TLS-Prüfung ist ausgeschaltet“ und den Knopf „TLS-Prüfung einschalten“; Ausschalten verlangt eine Bestätigung. Änderungen stehen im Verlauf der Karte und im Server-Protokoll. Danach zählt nur noch die gespeicherte Einstellung.
+- SQL-Server- und MySQL-Verbindungen: Neuer Haken „Zertifikat vertrauen (nicht prüfen)“ im Verbindungsformular. Vorgabe aus: Das Zertifikat des Servers wird geprüft. Mit Haken bleibt die Verbindung verschlüsselt, das Zertifikat wird aber nicht geprüft; die Verbindungsprüfung warnt dann, und die Änderung steht im Server-Protokoll. Bestehende Verbindungen laufen wie bisher.
+
+## [0.82.276] – 2026-12-19
+
+### Neu
+- Die Benachrichtigungs-Mails sind als Dokumente gestaltbar: „Mail: Statusmeldung“ (alle Erinnerungen, Fälligkeiten, Alarme und Zuweisungen), „Mail: Passwort zurücksetzen“ und „Mail: Testmail“ unter Formulare, mit Betreff, Text und Variablen wie die Protokoll-Mail und einer Vorschau mit Beispielwerten. Ohne Änderung bleibt der bisherige Text; der Rückfall „Schichtplan-PDF und Mails mit den fest eingebauten Texten erzeugen“ gilt auch für sie.
+- Fußzeile und Absendername dieser Mails gelten nur, wenn ihr Dokument und „Mail: Absender und Fußzeile“ sie erlauben.
+
+## [0.82.275] – 2026-12-19
+
+### Geändert
+
+- Das Recht „Folien des Infobildschirms gestalten“ gilt nur noch in allen Abteilungen; wer es bisher nur für eine Abteilung hatte, hat es jetzt überall, ein Verbot bleibt ein Verbot.
+
+### Sicherheit
+
+- Eine Folie samt ihren Freigaben löschst du endgültig nur mit dem Recht „Folien des Infobildschirms gestalten“, der Formular-Administrator allein darf das nicht.
+
 ## [0.82.274] – 2026-12-18
 
 ### Sicherheit
