@@ -68,6 +68,21 @@
     </section>
 
     <section class="card">
+      <h2>{{t "Dateien (/uploads)"}}</h2>
+      <div class="sec-field"><label for="sec-uploads">{{t "Modus"}}</label>
+        <select id="sec-uploads" name="uploads_mode" class="form-input"{{if .Mirror}} disabled{{end}}>
+          <option value="report"{{if eq .Cfg.Uploads "report"}} selected{{end}}>{{t "Nur melden (Vorgabe)"}}</option>
+          <option value="enforce"{{if eq .Cfg.Uploads "enforce"}} selected{{end}}>{{t "Durchsetzen"}}</option>
+          <option value="off"{{if eq .Cfg.Uploads "off"}} selected{{end}}>{{t "Aus"}}</option>
+        </select></div>
+      <p class="sec-note">{{t "Fotos, Anhänge und Dokumente liegen unter /uploads. „Durchsetzen“ liefert sie nur mit Anmeldung aus und nur, wenn die Person den zugehörigen Vorgang oder Datensatz sehen darf; öffentlich bleiben nur Firmenlogos und Signaturbilder. „Nur melden“ liefert wie bisher aus und zählt nur, was künftig abgewiesen würde – ohne Namen von Personen oder Dateien. „Aus“ ist die Notbremse (wie vor diesem Schutz, ohne Zählen)."}}</p>
+      <p class="sec-note">{{t "Abrufe der letzten 7 Tage, die beim Durchsetzen abgewiesen würden:"}}
+        <strong>{{.Uploads.Anon}}</strong> {{t "ohne Anmeldung"}}, <strong>{{.Uploads.NoSight}}</strong> {{t "ohne Sicht auf den Datensatz"}}, <strong>{{.Uploads.Orphan}}</strong> {{t "verwaist (kein Datensatz)"}}, <strong>{{.Uploads.Unchecked}}</strong> {{t "nicht prüfbar"}}.
+        {{t "Gesperrte Ordner (Profilbilder, Vorlagen):"}} <strong>{{.Uploads.Blocked}}</strong>.</p>
+      {{if .Uploads.Top}}<p class="sec-note">{{t "Häufigste Arten:"}} {{range $i, $x := .Uploads.Top}}{{if $i}}, {{end}}<code>{{$x.RefType}}</code> ({{$x.Hits}}){{end}}</p>{{end}}
+    </section>
+
+    <section class="card">
       <h2>{{t "CORS (Aufrufe aus fremden Webseiten)"}}</h2>
       <p class="sec-note">{{t "Die App-Schnittstelle (/api/app) ist immer offen, weil sie einen Zugangsschlüssel statt eines Cookies nutzt. Alle anderen Wege antworten ohne CORS-Kopfzeilen, außer für diese Herkünfte. Anmeldedaten (Cookies) werden nie mitgegeben."}}</p>
       <div class="sec-field"><label for="sec-cors">{{t "Erlaubte Herkünfte (einer je Zeile)"}}</label>

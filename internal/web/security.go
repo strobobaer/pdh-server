@@ -25,6 +25,7 @@ import (
 const (
 	keySecCSRF    = "security.csrf"          // "on" (Vorgabe) | "off" (Notbremse)
 	keySecCSP     = "security.csp_mode"      // "report" (Vorgabe) | "enforce" | "off"
+	keySecUploads = "security.uploads_mode"  // "report" (Vorgabe) | "enforce" | "off" – Dateien unter /uploads (uploads_guard.go)
 	keySecFrame   = "security.frame_origins" // weitere Herkünfte, die das PDH einbetten dürfen
 	keySecCORS    = "security.cors_origins"  // Herkünfte mit CORS-Zugriff auf die Schnittstellen
 	keySecHosts   = "security.trusted_hosts" // weitere Rechnernamen für die Herkunftsprüfung (CSRF)
@@ -45,6 +46,7 @@ const (
 type secConfig struct {
 	CSRF         bool
 	CSP          string // off | report | enforce
+	Uploads      string // off | report | enforce (Dateien unter /uploads)
 	Frame        []string
 	CORS         []string
 	Hosts        []string
@@ -57,7 +59,7 @@ type secConfig struct {
 }
 
 func defaultSecConfig() *secConfig {
-	return &secConfig{CSRF: true, CSP: "report", BodyMB: secDefaultBodyMB}
+	return &secConfig{CSRF: true, CSP: "report", Uploads: "report", BodyMB: secDefaultBodyMB}
 }
 
 // secState: Zwischenspeicher und Zähler im Handler.
@@ -156,6 +158,10 @@ func parseSecConfig(v map[string]string) *secConfig {
 	switch v[keySecCSP] {
 	case "off", "enforce", "report":
 		c.CSP = v[keySecCSP]
+	}
+	switch v[keySecUploads] {
+	case "off", "enforce", "report":
+		c.Uploads = v[keySecUploads]
 	}
 	c.Frame = splitOrigins(v[keySecFrame])
 	c.CORS = splitOrigins(v[keySecCORS])

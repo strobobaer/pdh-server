@@ -619,6 +619,7 @@ type Handler struct {
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 	authNetCache     authNetsCache      // Netze für innen/außen und Karten (auth_nets.go)
 	sec              secState           // Sicherheitsschalter, Zähler, CSP-Meldungen (security.go)
+	uploads          uploadsState       // Prüfung und Zähler der Dateien unter /uploads (uploads_guard.go)
 
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.
 	hasPermHook     func(*http.Request, string) bool

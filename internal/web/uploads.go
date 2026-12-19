@@ -1,6 +1,7 @@
 package web
 
 import (
+	"mime"
 	"net/http"
 	"os"
 	"path"
@@ -18,16 +19,62 @@ import (
 // mit Namen, die Windows wie „esppdh“ öffnet („esppdh.“, „esppdh “, „esppdh::$DATA“), und über
 // einen zweiten Weg zum selben Ordner im Dateisystem (Verweis wie uploads/uploads -> uploads):
 // geprüft werden der bereinigte Pfad und der echte Pfad des Ziels.
-func UploadsHandler(dir string) http.Handler {
+//
+// Diese Fassung liefert ohne Anmeldung aus (Grundbaustein und Tests). Im Server hängt
+// (*Handler).UploadsHandler (uploads_guard.go) die Prüfung von Anmeldung und Sicht davor.
+func UploadsHandler(dir string) http.Handler { return newUploadsHandler(dir, nil) }
+
+// uploadsGrant: Ergebnis der Prüfung (uploads_guard.go) für die Antwort einer Datei.
+type uploadsGrant struct {
+	filename string // ursprünglicher Dateiname für den Download ("" = ohne Namen)
+	cache    string // Cache-Control ("" = keine Angabe)
+}
+
+// uploadsGuard prüft eine Datei vor der Auslieferung. false = die Antwort ist schon geschrieben.
+type uploadsGuard func(w http.ResponseWriter, r *http.Request, rel string) (uploadsGrant, bool)
+
+// newUploadsHandler: der Dateiserver mit den festen Sperren (Ordnerlisten, private Ordner), den Schutz-Kopfzeilen
+// und – wenn gesetzt – der Prüfung guard.
+func newUploadsHandler(dir string, guard uploadsGuard) http.Handler {
 	files := http.StripPrefix("/uploads/", http.FileServer(http.Dir(dir)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if guard != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		if uploadsHidden(r.URL.Path) || uploadsInPrivate(dir, r.URL.Path) || uploadsIsDir(dir, r.URL.Path) {
 			http.NotFound(w, r)
 			return
 		}
+		var gr uploadsGrant
+		if guard != nil {
+			var ok bool
+			if gr, ok = guard(w, r, uploadsRel(r.URL.Path)); !ok {
+				return
+			}
+		}
 		uploadsHeaders(w, r.URL.Path)
+		if gr.cache != "" {
+			w.Header().Set("Cache-Control", gr.cache)
+		}
+		if gr.filename != "" {
+			disp := "attachment"
+			if t, ok := uploadTypes[strings.ToLower(path.Ext(r.URL.Path))]; ok && t.inline {
+				disp = "inline"
+			}
+			if v := mime.FormatMediaType(disp, map[string]string{"filename": gr.filename}); v != "" {
+				w.Header().Set("Content-Disposition", v)
+			}
+		}
 		files.ServeHTTP(w, r)
 	})
+}
+
+// uploadsRel: der bereinigte Pfad unter uploads ("ticket/<id>/1.jpg"); "" für die Wurzel.
+func uploadsRel(urlPath string) string {
+	rest := strings.TrimPrefix(strings.TrimPrefix(urlPath, "/uploads"), "/")
+	return strings.TrimPrefix(path.Clean("/"+strings.ReplaceAll(rest, `\`, "/")), "/")
 }
 
 // uploadType: fester Inhaltstyp je Endung und ob die Datei im Browser angezeigt werden darf (inline).

@@ -66,6 +66,7 @@ type SecurityData struct {
 	CSRFBlocked, CORSDenied, CSPReports7 int64
 	CSPTop                               []secCSPRow
 	SysDays                              int // Laufzeit der Anmeldung von Systembenutzern in Tagen (auth.system_session_days)
+	Uploads                              uploadsSummary
 }
 
 type secCSPRow struct {
@@ -111,6 +112,7 @@ func (h *Handler) securityData(r *http.Request) SecurityData {
 	d.Exempt = csrfExemptPaths
 	d.CSRFBlocked, d.CORSDenied = h.sec.csrfBlocked.Load(), h.sec.corsDenied.Load()
 	d.CSPReports7, d.CSPTop = h.cspSummary(r)
+	d.Uploads = h.uploadsStats(r)
 	d.Rows = h.securityRows(r, c, d.CSPReports7)
 	d.SysDays = int(h.systemSessionTTL() / (24 * time.Hour))
 	return d
@@ -164,6 +166,14 @@ func (h *Handler) securityRows(r *http.Request, c *secConfig, cspN int64) []secS
 		add("bad", "Content-Security-Policy", "Aus. Auch der Schutz vor fremdem Einbetten fehlt (Clickjacking).")
 	default:
 		add("warn", "Content-Security-Policy", "Nur melden: Es wird nichts gesperrt. Verstöße gegen die Grundregeln und fremdes Einbetten werden nur gezählt.")
+	}
+	switch c.Uploads {
+	case "enforce":
+		add("ok", "Dateien unter /uploads", "Nur mit Anmeldung und nur, wenn die Person den zugehörigen Vorgang oder Datensatz sehen darf.")
+	case "off":
+		add("bad", "Dateien unter /uploads", "Aus (Notbremse). Jede Datei ist mit ihrer Adresse ohne Anmeldung abrufbar. Bald wieder einschalten.")
+	default:
+		add("warn", "Dateien unter /uploads", "Nur melden: Es wird nichts gesperrt. Abrufe ohne Anmeldung oder ohne Sicht werden nur gezählt (Einzelheiten unten).")
 	}
 	if cspN > 0 {
 		add("info", "Meldungen der letzten 7 Tage", "Die Content-Security-Policy hat %d Verstöße gemeldet (Einzelheiten unten).", cspN)
@@ -262,12 +272,21 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 		back("invalid")
 		return
 	}
+	// fehlt das Feld (ältere Seite, Skript), bleibt der Modus der Dateien unter /uploads wie er ist
+	uploads := r.FormValue("uploads_mode")
+	if uploads == "" {
+		uploads = h.secCfg().Uploads
+	}
+	if uploads != "off" && uploads != "report" && uploads != "enforce" {
+		back("invalid")
+		return
+	}
 	health := "intern"
 	if r.FormValue("health") == "alle" {
 		health = "alle"
 	}
 	vals := map[string]string{
-		keySecCSRF: on("csrf"), keySecCSP: csp, keySecHSTS: on("hsts"), keySecHealth: health, keySecBodyMB: body,
+		keySecCSRF: on("csrf"), keySecCSP: csp, keySecUploads: uploads,keySecHSTS: on("hsts"), keySecHealth: health, keySecBodyMB: body,
 		keySecFrame: strings.Join(splitOrigins(strings.Join(frame, "\n")), "\n"),
 		keySecCORS:  strings.Join(splitOrigins(strings.Join(cors, "\n")), "\n"),
 		keySecHosts: strings.Join(splitHosts(strings.Join(hosts, "\n")), "\n"),
@@ -318,7 +337,7 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 	h.secForget()
 	if u := getUser(r); u != nil {
 		componentLog("sicherheit").Info().Str("user", u.ID).Bool("csrf_vorher", old.CSRF).Str("csrf", vals[keySecCSRF]).
-			Str("csp", csp).Msg("sicherheitseinstellungen geändert")
+			Str("csp", csp).Str("uploads", uploads).Msg("sicherheitseinstellungen geändert")
 	}
 	back("saved")
 }
