@@ -26,7 +26,9 @@
           <input type="hidden" name="source" value="{{$src.Source}}">
           <input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="ext" value="{{.ExtID}}"><input type="hidden" name="fp" value="{{.Fingerprint}}"><input type="hidden" name="state" value="{{.StateKey}}"><input type="hidden" name="pdh" value="{{.PDHID}}">
           {{if and (eq .Kind "segment") .Subnet}}<label class="nw-note" style="display:block"><input type="checkbox" name="inside" value="1"> als innerhalb übernehmen</label>
-          <label class="nw-note" style="display:block"><input type="checkbox" name="cards" value="1"> Karten erlaubt</label>{{end}}
+          {{if $.InsideFirst}}<span class="nw-note" style="display:block;color:var(--amber)">Das wäre das erste Netz „innerhalb“: Danach zählen nur noch die gewählten Netze (und, solange die Erkennung an ist, das eigene Netz des Servers) als innerhalb – bisher jede private Adresse.</span>{{end}}
+          <label class="nw-note" style="display:block"><input type="checkbox" name="cards" value="1"> Karten erlaubt</label>
+          {{if $.CardsFirst}}<span class="nw-note" style="display:block;color:var(--amber)">Das wäre das erste Kartennetz: Danach dürfen nur noch die gewählten Kartennetze (und gekoppelte Terminals) Karten anmelden – bisher jede private Adresse.</span>{{end}}{{end}}
           <button type="submit" class="btn btn-small btn-primary">{{if eq .State "NEU"}}Übernehmen{{else}}Angleichen{{end}}</button></form>
         <form method="POST" action="/admin/network/suggestions/hide">
           <input type="hidden" name="source" value="{{$src.Source}}">

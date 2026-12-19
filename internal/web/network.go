@@ -96,12 +96,15 @@ type NetworkPageData struct {
 	Origin      string       // „Du kommst gerade aus“ (widgets/origin_hint.gohtml)
 	AutoNets    []string     // eigene Netze des Servers, automatisch innen (auth_autonets.go)
 	AutoDocker  bool         // Docker-Betrieb: keine automatische Erkennung
+	AutoOn      bool         // Schalter „Eigenes Netz automatisch als innen zählen“ (Vorgabe: an)
+	AutoList    bool         // es gibt eine eingestellte Liste „innerhalb“ – sonst zählt jede private Adresse
 }
 
 var networkNotices = map[string]string{
 	"seg-new": "Netz angelegt.", "seg-saved": "Netz gespeichert.", "seg-deleted": "Netz gelöscht.",
 	"wlan-new": "WLAN angelegt.", "wlan-saved": "WLAN gespeichert.", "wlan-deleted": "WLAN gelöscht.",
 	"sugg-adopted": "Vom Controller übernommen.", "sugg-all": "Alle Vorschläge der Quelle übernommen.", "sugg-hidden": "Vorschlag ausgeblendet.",
+	"auto-on": "Das eigene Netz des Servers zählt jetzt automatisch als innen.", "auto-off": "Das eigene Netz des Servers zählt nicht mehr automatisch als innen – es gilt nur noch die eingestellte Liste „innerhalb“ (ohne Liste: jede private Adresse).",
 	"card-on": "Karten gehen jetzt nur noch über das Tailnet.", "card-off": "Karten gehen wieder wie in den Netzen eingestellt.",
 	"cards-private":  "Kein Netz hat mehr den Haken „Karten erlaubt“ – Karte und Namensauswahl gehen jetzt wieder aus jedem privaten Netz. Soll das nicht sein, bei einem Netz den Haken wieder setzen.",
 	"fw-created":     "Freigabe für ESPPDH-Updates in UniFi angelegt (Regel „PDH – ESPPDH-Update …“).",
@@ -184,7 +187,9 @@ func (h *Handler) NetworkPage(w http.ResponseWriter, r *http.Request) {
 		CardMode:  h.cardModeFor(r),
 		Origin:    h.requestOrigin(r).Label(h.requestLang(r)),
 	}
-	for _, np := range h.serverNets() {
+	acfg := h.authNets(r.Context())
+	d.AutoOn, d.AutoList = !acfg.AutoOff, acfg.AnyInside()
+	for _, np := range acfg.Auto {
 		d.AutoNets = append(d.AutoNets, np.P.String())
 	}
 	d.AutoDocker = inDocker()

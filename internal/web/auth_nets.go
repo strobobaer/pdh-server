@@ -59,6 +59,8 @@ type authNetConfig struct {
 	// Auto: die Netze, an denen der Server selbst hängt (auth_autonets.go). Sie gelten zusätzlich zu
 	// Inside und nur für „innerhalb“ – nie als Kartennetz.
 	Auto []namedPrefix
+	// AutoOff: ein Administrator hat die Erkennung des eigenen Netzes ausgeschaltet (keyAuthAutoNets = „0“).
+	AutoOff bool
 }
 
 // AnyInside: gibt es eine ausdrückliche Einstellung für „innerhalb“?
@@ -105,7 +107,7 @@ func (h *Handler) authNets(ctx context.Context) authNetConfig {
 		return authNetConfig{}
 	}
 	cfg := h.authNetsStored(ctx)
-	if !cfg.Broken {
+	if !cfg.Broken && !cfg.AutoOff {
 		cfg.Auto = h.serverNets()
 	}
 	return cfg
@@ -203,14 +205,16 @@ func (h *Handler) loadAuthNets(ctx context.Context) authNetConfig {
 		log.Warn().Err(err).Str("bereich", "auth").Msg("netze für innen/außen nicht lesbar")
 		return authNetConfig{Broken: true}
 	}
-	var tailOnly, explicit *string
-	if err := h.db.QueryRow(ctx, `SELECT (SELECT value FROM app_settings WHERE key = $1), (SELECT value FROM app_settings WHERE key = $2)`,
-		keyAuthCardsTailnetOnly, keyAuthCardNetsExplicit).Scan(&tailOnly, &explicit); err != nil {
+	var tailOnly, explicit, autoSet *string
+	if err := h.db.QueryRow(ctx, `SELECT (SELECT value FROM app_settings WHERE key = $1), (SELECT value FROM app_settings WHERE key = $2),
+		(SELECT value FROM app_settings WHERE key = $3)`,
+		keyAuthCardsTailnetOnly, keyAuthCardNetsExplicit, keyAuthAutoNets).Scan(&tailOnly, &explicit, &autoSet); err != nil {
 		log.Warn().Err(err).Str("bereich", "auth").Msg("einstellungen für karten nicht lesbar")
 		return authNetConfig{Broken: true}
 	}
 	cfg.TailnetOnly = tailOnly != nil && strings.TrimSpace(*tailOnly) == "1"
 	cfg.CardsExplicit = cardNetsExplicit(explicit, cfg)
+	cfg.AutoOff = autoSet != nil && strings.TrimSpace(*autoSet) == "0"
 	return cfg
 }
 

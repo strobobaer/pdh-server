@@ -5689,7 +5689,17 @@
  "Netze dieses Servers (automatisch innen)": "Мрежи на овој сервер (автоматски внатре)",
  "Diese Bereiche erkennt das PDH selbst und zählt sie immer als innerhalb – zusätzlich zu den Netzen unten:": "PDH ги препознава овие опсези самиот и секогаш ги брои како внатре – покрај мрежите подолу:",
  "Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.": "Префиксот на провајдерот (IPv6) може да се промени; PDH го презема новиот опсег сам за неколку минути. Ова не важи за картички – картичните мрежи ги поставувате намерно подолу.",
- "Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst – hier zählt nur, was unten eingestellt ist.": "Во Docker-режим PDH не ја препознава сопствената мрежа – овде важи само она што е поставено подолу.",
- "Das Netz dieses Servers ließ sich nicht erkennen. Es gilt, was unten eingestellt ist.": "Мрежата на овој сервер не можеше да се препознае. Важи она што е поставено подолу.",
- "als innerhalb übernehmen": "преземи како внатре"
+ "als innerhalb übernehmen": "преземи како внатре",
+ "Die automatische Erkennung des eigenen Netzes ist ausgeschaltet.": "Автоматското препознавање на сопствената мрежа е исклучено.",
+ "Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst.": "При работа во Docker PDH не ја препознава сам својата мрежа.",
+ "Das Netz dieses Servers ließ sich nicht erkennen (Näheres steht im Server-Protokoll).": "Мрежата на овој сервер не можеше да се препознае (повеќе во дневникот на серверот).",
+ "Innerhalb ist: was bei einem Netz unten den Haken „Gilt als innerhalb“ hat, und das eigene Netz des Servers. Alles andere ist außen.": "Внатре е: сè што долу кај некоја мрежа има ознака „Важи како внатре“, и сопствената мрежа на серверот. Сè друго е надвор.",
+ "Innerhalb ist nur, was bei einem Netz unten den Haken „Gilt als innerhalb“ hat. Alles andere ist außen.": "Внатре е само она што долу кај некоја мрежа има ознака „Важи како внатре“. Сè друго е надвор.",
+ "Bei keinem Netz unten ist „Gilt als innerhalb“ gesetzt – darum zählt jede private Adresse (10.x, 172.16–31.x, 192.168.x, fd…) als innerhalb. Sobald du ein Netz als innerhalb einstellst, gilt nur noch die Liste.": "Ниту една мрежа долу нема поставено „Важи како внатре“ – затоа секоја приватна адреса важи како внатре (10.x, 172.16–31.x, 192.168.x, fd…). Штом поставиш една мрежа како внатре, важи само листата.",
+ "Eigenes Netz nicht mehr automatisch als innen zählen": "Не ја смета сопствената мрежа автоматски како внатре",
+ "Eigenes Netz automatisch als innen zählen": "Сметај ја сопствената мрежа автоматски како внатре",
+ "Das wäre das erste Netz „innerhalb“: Danach zählen nur noch die gewählten Netze (und, solange die Erkennung an ist, das eigene Netz des Servers) als innerhalb – bisher jede private Adresse.": "Ова би била првата мрежа „внатре“: оттогаш како внатре важат само избраните мрежи (и, додека препознавањето е вклучено, сопствената мрежа на серверот) – досега секоја приватна адреса.",
+ "Das wäre das erste Kartennetz: Danach dürfen nur noch die gewählten Kartennetze (und gekoppelte Terminals) Karten anmelden – bisher jede private Adresse.": "Ова би била првата мрежа за картички: оттогаш картички смеат да се пријавуваат само од избраните мрежи (и од поврзани терминали) – досега од секоја приватна адреса.",
+ "Das eigene Netz des Servers zählt jetzt automatisch als innen.": "Сопствената мрежа на серверот сега автоматски важи како внатре.",
+ "Das eigene Netz des Servers zählt nicht mehr automatisch als innen – es gilt nur noch die eingestellte Liste „innerhalb“ (ohne Liste: jede private Adresse).": "Сопствената мрежа на серверот повеќе не важи автоматски како внатре – важи само поставената листа „внатре“ (без листа: секоја приватна адреса)."
 }

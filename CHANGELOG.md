@@ -14,9 +14,16 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 
-- Das Netz, in dem der Server selbst hängt, zählt jetzt automatisch als „innerhalb“: Auf der Seite „Netzwerk“ zeigt die neue Karte „Netze dieses Servers (automatisch innen)“, welche Bereiche das PDH erkannt hat (IPv4-Netz der Netzwerkkarte mit der Standardroute, IPv6-Präfix des Providers und fd…-Bereich). Du musst dein eigenes Netz nicht mehr von Hand eintragen; weitere Netze fügst du weiter selbst hinzu.
-- Netze aus UniFi (und Omada) lassen sich beim Übernehmen gleich als „innerhalb“ und/oder „Karten erlaubt“ markieren. Beide Haken sind zunächst aus, nichts ändert sich ohne deinen Klick; „Alle übernehmen“ setzt nie einen Haken.
+- Das Netz, in dem der Server selbst hängt, zählt jetzt automatisch als „innerhalb“: Auf der Seite „Netzwerk“ zeigt die neue Karte „Netze dieses Servers (automatisch innen)“, welche Bereiche das PDH erkannt hat (IPv4-Subnetz und IPv6-/64 der echten Netzwerkkarte, über die der Server ins Netz geht – IPv4 nur von der IPv4-Standardroute, IPv6 nur von der IPv6-Standardroute; Brücken, Docker, Tunnel, WireGuard und Tailscale zählen nie). Du musst dein eigenes Netz nicht mehr von Hand eintragen; weitere Netze fügst du weiter selbst hinzu.
+- Neuer Schalter „Eigenes Netz automatisch als innen zählen“ auf der Karte (Vorgabe: an; ändern nur Administratoren mit dem Recht „Server-Einstellungen“, die Änderung steht im Server-Protokoll). Die Karte sagt jetzt genau, was gilt: Ohne ein Netz mit dem Haken „innerhalb“ zählt weiter jede private Adresse.
+- Netze aus UniFi (und Omada) lassen sich beim Übernehmen gleich als „innerhalb“ und/oder „Karten erlaubt“ markieren. Beide Haken sind zunächst aus, nichts ändert sich ohne deinen Klick; „Alle übernehmen“ setzt nie einen Haken. Beim ersten Haken warnt die Seite vorher: Danach gelten nur noch die gewählten Netze statt jeder privaten Adresse.
 - Die Hinweiszeile „Du kommst gerade aus …“ nennt das eigene Netz des Servers als Grund.
+- Das Server-Protokoll meldet jede Änderung der erkannten eigenen Netze und jeden Fehler bei der Erkennung einmal je Änderung; liest das PDH eine der beiden Routendateien nicht, bleibt nur diese Adressart leer.
+
+### Geändert
+
+- Die Nachricht an die Administratoren nach „Angleichen“ eines Netzes nennt genau die Haken, die weggefallen sind („innerhalb“, „Karten erlaubt“ oder beide). Die Übernahme eines Netzes aus dem Controller steht mit Benutzer und gesetzten Haken im Server-Protokoll.
+- Ein IPv6-Netz länger als /64 (z. B. /80) zählt genau so, wie es eingestellt ist – nicht mehr das ganze umgebende /64.
 
 ### Sicherheit
 

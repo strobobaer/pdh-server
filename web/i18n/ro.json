@@ -5689,7 +5689,17 @@
  "Netze dieses Servers (automatisch innen)": "Rețelele acestui server (automat în interior)",
  "Diese Bereiche erkennt das PDH selbst und zählt sie immer als innerhalb – zusätzlich zu den Netzen unten:": "PDH recunoaște singur aceste intervale și le numără mereu ca interioare – pe lângă rețelele de mai jos:",
  "Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.": "Un prefix de furnizor (IPv6) se poate schimba; PDH preia noul interval singur în câteva minute. Nu se aplică cardurilor – rețelele pentru carduri le setezi conștient mai jos.",
- "Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst – hier zählt nur, was unten eingestellt ist.": "În modul Docker, PDH nu își recunoaște singur rețeaua – aici contează doar ce este setat mai jos.",
- "Das Netz dieses Servers ließ sich nicht erkennen. Es gilt, was unten eingestellt ist.": "Rețeaua acestui server nu a putut fi recunoscută. Se aplică ce este setat mai jos.",
- "als innerhalb übernehmen": "preia ca interior"
+ "als innerhalb übernehmen": "preia ca interior",
+ "Die automatische Erkennung des eigenen Netzes ist ausgeschaltet.": "Detectarea automată a rețelei proprii este oprită.",
+ "Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst.": "În modul Docker, PDH nu își detectează singur rețeaua.",
+ "Das Netz dieses Servers ließ sich nicht erkennen (Näheres steht im Server-Protokoll).": "Rețeaua acestui server nu a putut fi detectată (detalii în jurnalul serverului).",
+ "Innerhalb ist: was bei einem Netz unten den Haken „Gilt als innerhalb“ hat, und das eigene Netz des Servers. Alles andere ist außen.": "În interior este: tot ce are bifa „Contează ca interior” la o rețea de mai jos, plus rețeaua proprie a serverului. Tot restul este în exterior.",
+ "Innerhalb ist nur, was bei einem Netz unten den Haken „Gilt als innerhalb“ hat. Alles andere ist außen.": "În interior este doar ce are bifa „Contează ca interior” la o rețea de mai jos. Tot restul este în exterior.",
+ "Bei keinem Netz unten ist „Gilt als innerhalb“ gesetzt – darum zählt jede private Adresse (10.x, 172.16–31.x, 192.168.x, fd…) als innerhalb. Sobald du ein Netz als innerhalb einstellst, gilt nur noch die Liste.": "Nicio rețea de mai jos nu are „Contează ca interior” bifat – de aceea orice adresă privată (10.x, 172.16–31.x, 192.168.x, fd…) contează ca interior. De îndată ce stabilești o rețea ca interior, se aplică doar lista.",
+ "Eigenes Netz nicht mehr automatisch als innen zählen": "Nu mai număra automat rețeaua proprie ca interior",
+ "Eigenes Netz automatisch als innen zählen": "Numără automat rețeaua proprie ca interior",
+ "Das wäre das erste Netz „innerhalb“: Danach zählen nur noch die gewählten Netze (und, solange die Erkennung an ist, das eigene Netz des Servers) als innerhalb – bisher jede private Adresse.": "Aceasta ar fi prima rețea „interior”: de atunci contează ca interior doar rețelele alese (și, cât timp detectarea este pornită, rețeaua proprie a serverului) – până acum orice adresă privată.",
+ "Das wäre das erste Kartennetz: Danach dürfen nur noch die gewählten Kartennetze (und gekoppelte Terminals) Karten anmelden – bisher jede private Adresse.": "Aceasta ar fi prima rețea pentru carduri: de atunci pot autentifica carduri doar rețelele de carduri alese (și terminalele asociate) – până acum orice adresă privată.",
+ "Das eigene Netz des Servers zählt jetzt automatisch als innen.": "Rețeaua proprie a serverului contează acum automat ca interior.",
+ "Das eigene Netz des Servers zählt nicht mehr automatisch als innen – es gilt nur noch die eingestellte Liste „innerhalb“ (ohne Liste: jede private Adresse).": "Rețeaua proprie a serverului nu mai contează automat ca interior – se aplică doar lista „interior” stabilită (fără listă: orice adresă privată)."
 }

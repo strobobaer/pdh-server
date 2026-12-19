@@ -5689,7 +5689,17 @@
  "Netze dieses Servers (automatisch innen)": "Networks of this server (automatically inside)",
  "Diese Bereiche erkennt das PDH selbst und zählt sie immer als innerhalb – zusätzlich zu den Netzen unten:": "The PDH detects these ranges itself and always counts them as inside – in addition to the networks below:",
  "Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.": "A provider prefix (IPv6) can change; the PDH picks up the new range by itself within a few minutes. This does not apply to cards – you set card networks deliberately below.",
- "Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst – hier zählt nur, was unten eingestellt ist.": "In Docker operation the PDH does not detect its network itself – only what is set below counts here.",
- "Das Netz dieses Servers ließ sich nicht erkennen. Es gilt, was unten eingestellt ist.": "The network of this server could not be detected. What is set below applies.",
- "als innerhalb übernehmen": "adopt as inside"
+ "als innerhalb übernehmen": "adopt as inside",
+ "Die automatische Erkennung des eigenen Netzes ist ausgeschaltet.": "The automatic detection of the own network is switched off.",
+ "Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst.": "In Docker operation the PDH does not detect its network itself.",
+ "Das Netz dieses Servers ließ sich nicht erkennen (Näheres steht im Server-Protokoll).": "The network of this server could not be detected (details are in the server log).",
+ "Innerhalb ist: was bei einem Netz unten den Haken „Gilt als innerhalb“ hat, und das eigene Netz des Servers. Alles andere ist außen.": "Inside is: whatever has the tick \"Counts as inside\" on a network below, plus the server's own network. Everything else is outside.",
+ "Innerhalb ist nur, was bei einem Netz unten den Haken „Gilt als innerhalb“ hat. Alles andere ist außen.": "Inside is only what has the tick \"Counts as inside\" on a network below. Everything else is outside.",
+ "Bei keinem Netz unten ist „Gilt als innerhalb“ gesetzt – darum zählt jede private Adresse (10.x, 172.16–31.x, 192.168.x, fd…) als innerhalb. Sobald du ein Netz als innerhalb einstellst, gilt nur noch die Liste.": "No network below has \"Counts as inside\" set – so every private address (10.x, 172.16–31.x, 192.168.x, fd…) counts as inside. As soon as you set one network as inside, only the list applies.",
+ "Eigenes Netz nicht mehr automatisch als innen zählen": "Stop counting the own network as inside automatically",
+ "Eigenes Netz automatisch als innen zählen": "Count the own network as inside automatically",
+ "Das wäre das erste Netz „innerhalb“: Danach zählen nur noch die gewählten Netze (und, solange die Erkennung an ist, das eigene Netz des Servers) als innerhalb – bisher jede private Adresse.": "This would be the first network \"inside\": from then on only the chosen networks (and, while detection is on, the server's own network) count as inside – until now every private address did.",
+ "Das wäre das erste Kartennetz: Danach dürfen nur noch die gewählten Kartennetze (und gekoppelte Terminals) Karten anmelden – bisher jede private Adresse.": "This would be the first card network: from then on only the chosen card networks (and paired terminals) may log cards in – until now every private address could.",
+ "Das eigene Netz des Servers zählt jetzt automatisch als innen.": "The server's own network now counts as inside automatically.",
+ "Das eigene Netz des Servers zählt nicht mehr automatisch als innen – es gilt nur noch die eingestellte Liste „innerhalb“ (ohne Liste: jede private Adresse).": "The server's own network no longer counts as inside automatically – only the configured \"inside\" list applies (without a list: every private address)."
 }

@@ -70,11 +70,19 @@
 
 <div id="nw-auto" class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-shield-lock" aria-hidden="true"></i> Netze dieses Servers (automatisch innen)</span></div>
-  {{if .AutoNets}}<p style="font-size:13px;margin:0 0 6px">Diese Bereiche erkennt das PDH selbst und zählt sie immer als innerhalb – zusätzlich zu den Netzen unten:</p>
+  {{if not .AutoOn}}<p style="font-size:13px;margin:0 0 6px">Die automatische Erkennung des eigenen Netzes ist ausgeschaltet.</p>
+  {{else if .AutoNets}}<p style="font-size:13px;margin:0 0 6px">Diese Bereiche erkennt das PDH selbst und zählt sie immer als innerhalb – zusätzlich zu den Netzen unten:</p>
   <ul class="nw-dlg-list" style="margin:0 0 8px">{{range .AutoNets}}<li><span class="nw-mono">{{.}}</span></li>{{end}}</ul>
-  <p class="nw-note" style="margin:0">Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.</p>
-  {{else if .AutoDocker}}<p style="font-size:13px;margin:0">Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst – hier zählt nur, was unten eingestellt ist.</p>
-  {{else}}<p style="font-size:13px;margin:0">Das Netz dieses Servers ließ sich nicht erkennen. Es gilt, was unten eingestellt ist.</p>{{end}}
+  <p class="nw-note" style="margin:0 0 6px">Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.</p>
+  {{else if .AutoDocker}}<p style="font-size:13px;margin:0 0 6px">Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst.</p>
+  {{else}}<p style="font-size:13px;margin:0 0 6px">Das Netz dieses Servers ließ sich nicht erkennen (Näheres steht im Server-Protokoll).</p>{{end}}
+  {{if and .AutoList .AutoOn}}<p class="nw-note" style="margin:0 0 8px">Innerhalb ist: was bei einem Netz unten den Haken „Gilt als innerhalb“ hat, und das eigene Netz des Servers. Alles andere ist außen.</p>
+  {{else if .AutoList}}<p class="nw-note" style="margin:0 0 8px">Innerhalb ist nur, was bei einem Netz unten den Haken „Gilt als innerhalb“ hat. Alles andere ist außen.</p>
+  {{else}}<p class="nw-note" style="margin:0 0 8px">Bei keinem Netz unten ist „Gilt als innerhalb“ gesetzt – darum zählt jede private Adresse (10.x, 172.16–31.x, 192.168.x, fd…) als innerhalb. Sobald du ein Netz als innerhalb einstellst, gilt nur noch die Liste.</p>{{end}}
+  {{if .CanAuth}}<form method="POST" action="/admin/network/auto-nets" style="margin:0">
+    {{if .AutoOn}}<input type="hidden" name="on" value="0"><button class="btn btn-small" type="submit"><i class="ti ti-power" aria-hidden="true"></i> Eigenes Netz nicht mehr automatisch als innen zählen</button>
+    {{else}}<input type="hidden" name="on" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-power" aria-hidden="true"></i> Eigenes Netz automatisch als innen zählen</button>{{end}}
+  </form>{{end}}
 </div>
 
 <div id="nw-cards" class="card" style="margin-bottom:14px">
