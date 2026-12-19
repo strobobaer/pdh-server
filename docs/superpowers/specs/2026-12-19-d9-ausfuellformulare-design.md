@@ -135,6 +135,10 @@ jede Unterschrift wird bei jedem Formular selbst frisch und neu gezeichnet (kein
 kein „Übernehmen“). Gegenzeichnung durch eine zweite Person bleibt offen (Frage 5 zweiter Teil). Fragen 7 und 8 sind
 noch nicht beantwortet; D9a hängt davon nicht ab.
 
+**Nachtrag (19.12.2026, „Deine Empfehlungen passen“):** 7 Ja (PDF bei Abgabe automatisch, am Bezug im Reiter
+„Dokumente“ abgelegt; Netzlaufwerk und Mail nur über Regeln D4), 8 Ja (Reihenfolge D9a → b → c → d, Terminal und
+Offline zuletzt), Gegenzeichnung durch eine zweite Person optional Ja (Unterschrift trotzdem nie wiederverwendet).
+
 ## 9. Entscheidungsfragen an den Anwender (Antwort „Passt/Ja/Nein“ genügt)
 
 1. **Neue Dokumentart `form.fill`** mit eigenem Menüpunkt „Ausfüllformulare“ (statt die Scheine D8 zu erweitern)? Empfehlung: Ja.
