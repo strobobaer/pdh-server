@@ -1,0 +1,43 @@
+{{template "base" .}}
+{{define "content"}}
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{t "Ausgefüllte Formulare"}}</h1>
+  <div class="proto-actions"><a class="btn btn-small" href="/forms"><i class="ti ti-forms"></i> {{t "Ausfüllformulare"}}</a></div>
+</div>
+{{end}}
+{{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
+<nav class="tabs ff-tabs" aria-label="{{t "Ansicht"}}">
+  <a class="tab{{if eq .View "mine"}} active{{end}}" href="/forms/instances"{{if eq .View "mine"}} aria-current="page"{{end}}>{{t "Meine Formulare"}}</a>
+  <a class="tab{{if eq .View "all"}} active{{end}}" href="/forms/instances?v=all"{{if eq .View "all"}} aria-current="page"{{end}}>{{t "Alle abgegebenen"}}</a>
+</nav>
+<form class="lb-filter" method="GET" action="/forms/instances" aria-label="{{t "Filter"}}">
+  <input type="hidden" name="v" value="{{.View}}">
+  <label class="lb-f"><span>{{t "Suche"}}</span><input type="search" name="q" value="{{.Q}}" class="form-input"></label>
+  <label class="lb-f"><span>{{t "Stand"}}</span>
+    <select name="state" class="form-input">
+      <option value="">{{t "Alle"}}</option>
+      {{if eq .View "mine"}}<option value="draft"{{if eq .State "draft"}} selected{{end}}>{{t "Entwurf"}}</option>{{end}}
+      <option value="submitted"{{if eq .State "submitted"}} selected{{end}}>{{t "Abgegeben"}}</option>
+      <option value="void"{{if eq .State "void"}} selected{{end}}>{{t "Storniert"}}</option>
+    </select></label>
+  <div class="lb-btns"><button type="submit" class="btn btn-primary btn-small"><i class="ti ti-filter"></i> {{t "Anwenden"}}</button></div>
+</form>
+<div class="card">
+  <div class="table-wrap" tabindex="0" role="region" aria-label="{{t "Ausgefüllte Formulare"}}">
+  <table class="data-table">
+    <thead><tr><th>{{t "Formular"}}</th><th>{{t "Bezug"}}</th><th>{{t "Person"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th><th>{{t "Datum"}}</th></tr></thead>
+    <tbody>
+    {{range .Rows}}<tr>
+      <td><a href="/forms/instances/{{.ID}}">{{.Number}} · {{.Name}}</a></td>
+      <td>{{if .Ref}}{{.Ref}}{{else}}<span class="muted">–</span>{{end}}</td>
+      <td>{{.Person}}</td><td>{{.Dept}}</td>
+      <td><span class="badge {{.StateClass}}">{{.StateLabel}}</span></td>
+      <td>{{.When}}</td>
+    </tr>{{else}}<tr><td colspan="6" class="muted">{{t "Keine ausgefüllten Formulare."}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{if .More}}<p class="muted">{{t "Es werden nur die neuesten gezeigt. Bitte filtern."}}</p>{{end}}
+</div>
+{{end}}

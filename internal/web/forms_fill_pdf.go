@@ -1,0 +1,137 @@
+package web
+
+// Ausfüllformulare D9b: das PDF einer abgegebenen Instanz und die Ablage am Bezug.
+// Das PDF entsteht aus dem Schnappschuss der Definition, den Antworten, den Fotos und den frisch gezeichneten
+// Unterschriften; es liegt in der Instanz (pdf_data) und – wenn der Bezug eine Anlage, ein Lagerort oder ein Vorgang
+// ist – als Kopie unter „Dokumente“ des Bezugs (attachments). Netzlaufwerk und Mail laufen nur über die D4-Regeln.
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"pdh/internal/modules/document"
+	"pdh/internal/modules/protocol"
+)
+
+// formInstPDF zeichnet das PDF. answers sind schon auf sichtbare Felder beschränkt.
+func (h *Handler) formInstPDF(ctx context.Context, q document.Q, fi *formInst, answers map[string]any, atts []fiAtt, signs []fiSign, at time.Time, byName string) ([]byte, error) {
+	tmp, err := os.MkdirTemp("", "pdh-form-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmp)
+	paths := map[string]string{}
+	for _, a := range atts {
+		var data []byte
+		var ct string
+		if err := q.QueryRow(ctx, `SELECT data, content_type FROM form_attachments WHERE id = $1::uuid AND instance_id = $2::uuid`, a.ID, fi.ID).Scan(&data, &ct); err != nil {
+			return nil, err
+		}
+		ext := ".jpg"
+		if ct == "image/png" {
+			ext = ".png"
+		}
+		p := filepath.Join(tmp, a.ID+ext)
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			return nil, err
+		}
+		paths[a.ID] = p
+	}
+	schema := document.SchemaOf(fi.Def)
+	out := map[string]protocol.Answer{}
+	for _, in := range schema.Inputs {
+		v := answers[in.Key]
+		var a protocol.Answer
+		switch in.Type {
+		case protocol.ElInText, protocol.ElInDate, protocol.ElInRef:
+			a.Text = document.AnswerString(v)
+			if in.Type == protocol.ElInDate && a.Text != "" {
+				if d, err := time.Parse("2006-01-02", a.Text); err == nil {
+					a.Text = d.Format("02.01.2006")
+				}
+			}
+		case protocol.ElInNumber:
+			if f, ok := v.(float64); ok {
+				a.Text = strings.ReplaceAll(fmt.Sprintf("%g", f), ".", ",")
+				if in.Unit != "" {
+					a.Text += " " + in.Unit
+				}
+			}
+		case protocol.ElInChoice:
+			switch x := v.(type) {
+			case string:
+				a.Chosen = []string{x}
+			case []any:
+				for _, e := range x {
+					a.Chosen = append(a.Chosen, document.AnswerString(e))
+				}
+			case []string:
+				a.Chosen = x
+			}
+		case protocol.ElInCheck:
+			a.Checked = v == true
+		case protocol.ElInPhoto:
+			for _, at := range atts {
+				if at.Kind == "photo" && at.Key == in.Key {
+					a.Photos = append(a.Photos, paths[at.ID])
+				}
+			}
+		case protocol.ElInSign:
+			for _, s := range signs {
+				if s.Key == in.Key {
+					a.SignImage, a.SignedBy, a.SignedAt = paths[s.AttID], s.Name, s.At.In(time.Local).Format("02.01.2006 15:04")
+				}
+			}
+		}
+		out[in.Key] = a
+	}
+	tpl, err := fi.Def.ProtocolTemplate("doc-"+fi.DocNumber, protocol.Kind(document.KindFormFill), fi.DocName)
+	if err != nil {
+		return nil, err
+	}
+	ds, err := h.docStampFor(ctx, fi.DocID, fi.Rev)
+	if err != nil {
+		return nil, err
+	}
+	st := protocol.Stamp{Number: fi.DocNumber, Version: fi.Rev, Doc: ds}
+	data := protocol.Data{Answers: out, Fields: map[string]string{
+		"title": fi.DocName, "subject": fi.DocName, "date": at.In(time.Local).Format("02.01.2006"), "ref": fi.RefLabel, "person": byName,
+	}, Tables: map[string]protocol.Table{}}
+	return protocol.RenderWith(tpl, data, st, protocol.RenderOptions{CreationDate: at})
+}
+
+// formInstFile legt die Kopie des PDFs unter „Dokumente“ des Bezugs ab (in der Transaktion). Gibt die Datei zurück,
+// die bei einem Fehler wieder entfernt werden muss ("" = keine Ablage, Bezug ohne Dokumente-Reiter).
+func (h *Handler) formInstFile(ctx context.Context, q document.Q, fi *formInst, pdf []byte, userID string, at time.Time) (attID, abs string, err error) {
+	rt := formRefObjectType(formRef{Kind: fi.RefKind, Art: fi.RefArt})
+	if rt == "" || rt == gaugeRef || fi.RefID == "" {
+		return "", "", nil
+	}
+	name := "Formular " + fi.DocNumber + " " + safeFileName(fi.DocName) + " " + at.In(time.Local).Format("2006-01-02") + ".pdf"
+	rel := filepath.Join(rt, fi.RefID, "formular-"+strings.ToLower(fi.DocNumber)+"-"+at.In(time.Local).Format("2006-01-02")+"-"+randomHex(4)+".pdf")
+	abs = filepath.Join("uploads", rel)
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(abs, pdf, 0o644); err != nil {
+		return "", "", err
+	}
+	err = q.QueryRow(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by)
+		VALUES (pdh_uuid_v7(), $1, $2::uuid, $3, $4, 'application/pdf', $5, $6, NULLIF($7,'')::uuid) RETURNING id::text`,
+		rt, fi.RefID, name, filepath.ToSlash(rel), len(pdf), "Ausgefülltes Formular "+fi.DocNumber, userID).Scan(&attID)
+	if err != nil {
+		_ = os.Remove(abs)
+		return "", "", err
+	}
+	return attID, abs, nil
+}
+
+func removeFileQuiet(p string) {
+	if p != "" {
+		_ = os.Remove(p)
+	}
+}

@@ -16,6 +16,15 @@ im Kapitel „Versionen & Updates“ an.
 
 - Die Stammabteilung eines Administrators ist jetzt eine echte Grenze (im Modus „on“ von `rights.admin_home`): Sie gilt auch für Schreibwege, die Schnittstelle, KI-Zugang, Copilot sowie Lager und Messmittel, nicht nur für Seiten und Listen. Fremde Abteilungen gibt nur die Kennwort-Freigabe in der Oberfläche frei; ein Listenfilter auf eine fremde Abteilung zeigt den Hinweis „Freigabe nötig“. Die Stammabteilung eines Administrators ändert nur noch die Benutzerverwaltung mit frischer Kennwort-Bestätigung. Im Modus „report“ ändert sich nichts.
 
+## [0.82.283] – 2026-12-19
+
+### Neu
+
+- Ausfüllformulare lassen sich jetzt ausfüllen und abgeben: Unter Ausfüllformulare startest du beim freigegebenen Formular „Ausfüllen“, wählst falls nötig den Bezug (Anlage, Messmittel, Teil, Person, Lagerort oder Vorgang, mit den Rechten und der Abteilung des Bezugs) und füllst die Felder am Bildschirm aus. Pflichtfelder und „Sichtbar, wenn“-Bedingungen prüft das PDH; der Entwurf wird alle paar Sekunden zwischengespeichert und lässt sich auf einem anderen Gerät weiterfüllen.
+- Bis zu 10 Fotos je Formular (jedes wird vor dem Hochladen verkleinert, das Foto-Feld entfällt auf Geräten ohne Kamera) und eine frisch gezeichnete Unterschrift mit Name und Uhrzeit; es wird nie eine Unterschrift gespeichert oder wiederverwendet.
+- Beim Abgeben erzeugt das PDH automatisch ein PDF mit allen Antworten und legt es an Anlage, Lagerort oder Vorgang unter „Dokumente“ ab. Ein abgegebenes Formular ist unveränderlich und wird genau einmal abgegeben, auch bei Doppeltipp oder Funkloch. Zum Berichtigen storniert ein Formular-Administrator es mit Grund, danach wird ein neues ausgefüllt.
+- Neue Listen „Meine Formulare“ und „Alle abgegebenen“ mit Detailseite, PDF und Fotos; Entwürfe kannst du verwerfen. Es gibt keine neuen Rechte: Ausfüllen mit „Formulare ansehen“, Drucken mit „Formulare drucken“, Stornieren nur für Formular-Administratoren.
+
 ## [0.82.282] – 2026-12-19
 
 ### Neu

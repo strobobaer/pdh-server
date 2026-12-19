@@ -525,6 +525,10 @@ func (r *renderer) input(e Element, x, y float64) {
 	r.pdf.SetDrawColor(150, 150, 150)
 	r.setStyle(Style{Size: 8.5}, false)
 	r.pdf.SetTextColor(120, 120, 120)
+	if r.d.Answers != nil {
+		r.inputAnswer(e, in, r.d.Answers[in.Key], x, y, top, h, lh)
+		return
+	}
 	switch e.Type {
 	case ElInCheck:
 		r.pdf.Rect(x, top, 4.5, 4.5, "D")
@@ -550,6 +554,70 @@ func (r *renderer) input(e Element, x, y float64) {
 		r.cell(x+2, top+1.5, e.W-4, lh, "Foto", "L")
 	default:
 		r.pdf.Rect(x, top, e.W, h, "D")
+	}
+}
+
+// inputAnswer zeichnet die Antwort in das Feld (Ausfüllformular nach der Abgabe). Alle Texte stammen von Menschen und
+// werden nur als Text gesetzt; zu lange Antworten laufen in der Feldhöhe zeilenweise weiter und werden dort gekürzt.
+func (r *renderer) inputAnswer(e Element, in *Input, a Answer, x, y, top, h, lh float64) {
+	r.pdf.SetTextColor(20, 20, 20)
+	r.setStyle(Style{Size: 9.5}, false)
+	lh = r.setStyle(Style{Size: 9.5}, false)
+	switch e.Type {
+	case ElInCheck:
+		r.pdf.Rect(x, top, 4.5, 4.5, "D")
+		if a.Checked {
+			r.pdf.SetFont(font, "B", 10)
+			r.cell(x, top, 4.5, 4.5, "X", "C")
+		}
+	case ElInChoice:
+		mark, on := "( ) ", "(x) "
+		if in.Multi {
+			mark, on = "[ ] ", "[x] "
+		}
+		yy := top
+		for _, o := range in.Options {
+			m := mark
+			for _, c := range a.Chosen {
+				if c == o {
+					m = on
+				}
+			}
+			if yy+lh > y+max(e.H, lh*float64(len(in.Options)+1)+1) {
+				break
+			}
+			r.cell(x, yy, e.W, lh, clean(m+o), "L")
+			yy += lh
+		}
+	case ElInPhoto:
+		r.pdf.SetDrawColor(150, 150, 150)
+		r.pdf.Rect(x, top, e.W, h, "D")
+		r.photos(a.Photos, x+1, top+1, e.W-2)
+	case ElInSign:
+		w := min(e.W, 75)
+		if a.SignImage != "" {
+			r.image(a.SignImage, x, y+lh+1, w, max(e.H-2*lh-4, 6))
+		}
+		r.hline(x, y+e.H-lh-1.5, w, 150)
+		r.setStyle(Style{Size: 7.5}, false)
+		r.pdf.SetTextColor(70, 70, 70)
+		capt := strings.TrimSpace(a.SignedBy + " " + a.SignedAt)
+		if capt != "" {
+			r.cell(x, y+e.H-lh-1, w+20, lh, clean(capt), "L")
+		}
+	default:
+		r.pdf.SetDrawColor(150, 150, 150)
+		r.pdf.Rect(x, top, e.W, h, "D")
+		var lines []string
+		for _, part := range strings.Split(a.Text, "\n") {
+			lines = append(lines, r.wrap(part, e.W-3)...)
+		}
+		fit := max(int((h-1)/lh), 1)
+		if len(lines) > fit {
+			lines = lines[:fit]
+			lines[fit-1] += " …"
+		}
+		r.lines(x+1.5, top+0.8, e.W-3, lh, lines, "L")
 	}
 }
 
