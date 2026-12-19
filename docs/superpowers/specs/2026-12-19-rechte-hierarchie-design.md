@@ -549,6 +549,34 @@ Antwort je Frage mit „Ja“, „Nein“ oder „Passt“ genügt; die Empfehlu
 13. **Anzeige:** In Rollenmatrix und Einzelrechten erscheinen abgeleitete Rechte ausgegraut mit
     „durch ‚…‘“ (Teilpaket 3). **Empfehlung: Ja.**
 
+## 6a. Antworten des Anwenders (19.12.2026) und Zusatz Administrator
+
+Alle 13 Fragen mit „Passt“ bestätigt (Empfehlungen gelten). Dazu ein Zusatz:
+
+**Administrator mit Stammabteilung (Wortlaut des Anwenders):** „Der Administrator hat alle Rechte,
+gehört aber primär einer Abteilung an. Für ihn gilt: er sieht seine Abteilung. Für den Aufruf einer
+anderen Abteilung ist eine erneute Passwortabfrage erforderlich.“
+
+Folgerung für den Entwurf (noch zu bestätigen, Fragen A–D unten):
+
+- Rechte bleiben „überall“; neu ist die **Sicht**: Ein Administrator bekommt standardmäßig nur die
+  Datensätze seiner Stammabteilung samt Unterabteilungen (wie eine Rolle mit Abteilungsgrenze).
+- Der Wechsel in eine andere Abteilung (Filter, Aufruf eines fremden Datensatzes) verlangt eine
+  **frische Kennwort-Bestätigung** (Muster `sso_reauth.go`, Sitzung höchstens 10 Minuten alt); danach gilt
+  die fremde Abteilung für eine begrenzte Zeit in dieser Sitzung.
+- Karte, PIN und SSO ersetzen das Kennwort nicht.
+- Gilt für die Rolle `admin` mit gesetzter Stammabteilung; ohne Stammabteilung wie bisher alles.
+
+Offene Fragen:
+
+- **A:** Nur Rolle `admin` oder alle Personen mit „überall“-Rechten? Empfehlung: nur `admin`.
+- **B:** Wie lange gilt die Freigabe einer fremden Abteilung nach der Kennwortabfrage?
+  Empfehlung: 15 Minuten, je Abteilung, danach erneut.
+- **C:** Systemweite Seiten ohne Abteilung (Einstellungen, Rechte, Benutzer, Netzwerk) bleiben ohne Abfrage?
+  Empfehlung: ja; die Abfrage gilt nur für Datensätze und Listen einer anderen Abteilung.
+- **D:** Eigenes Teilpaket nach dem Kern der Rechte-Hierarchie, weil es die Sichtregel (`deptScopeFor`)
+  und eine Kennwort-Abfrage in beiden Rahmen berührt. Empfehlung: ja.
+
 ## 7. Handbuch, Änderungsprotokoll, AGENTS.md
 
 - Handbuch, Kapitel „Administration“: Abschnitt „Was schließt was ein“ mit kurzer Tabelle
