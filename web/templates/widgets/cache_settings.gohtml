@@ -17,7 +17,7 @@
   <div class="card-title"><span><i class="ti ti-bolt"></i> Zwischenspeicher (Valkey)</span><span class="sc-sub">Zusatz – ohne läuft alles wie bisher</span></div>
   {{if .Msg}}<div class="sc-sub" role="status" style="margin-bottom:8px;color:var(--ok)"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
   {{if .Err}}<div class="sc-sub" role="alert" style="margin-bottom:8px;color:var(--err);white-space:pre-line"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
-  <p class="sc-sub" style="margin:0 0 10px">Der Zwischenspeicher merkt sich kurz, was das PDH sonst bei jeder Anfrage aus der Datenbank liest (Freigaben der Abteilungsgrenze, Sicht auf Dateien, Netze innen/außen). Er speichert nichts auf die Festplatte, ist nicht in der Sicherung und wird nach jedem Update und jeder Wiederherstellung geleert. Die Datenbank bleibt immer maßgeblich: Fällt er aus, fragt das PDH wieder die Datenbank – nie wird etwas nur wegen eines Fehlers erlaubt.</p>
+  <p class="sc-sub" style="margin:0 0 10px">Der Zwischenspeicher merkt sich kurz, was das PDH sonst bei jeder Anfrage aus der Datenbank liest (die Sicht auf Dateien und die Einstellung „Netze innen/außen“). Jeder Treffer ist höchstens 5 Sekunden alt. Freigaben der Abteilungsgrenze liegen nie im Zwischenspeicher. Er speichert nichts auf die Festplatte, ist nicht in der Sicherung und wird nach jedem Update und jeder Wiederherstellung geleert. Die Datenbank bleibt immer maßgeblich: Fällt er aus, fragt das PDH wieder die Datenbank – nie wird etwas nur wegen eines Fehlers erlaubt.</p>
 
   <div class="cache-state" role="status">
     {{if .IsOff}}<i class="ti ti-circle-dashed"></i> <b>Zustand: aus.</b> Das PDH fragt allein die Datenbank.
@@ -49,7 +49,7 @@
       <button class="btn btn-small" type="submit"><i class="ti ti-stethoscope"></i> Verbindung prüfen</button>
     </form>
     <form hx-post="/admin/server-config/cache/flush" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button"
-      hx-confirm="Zwischenspeicher leeren? Das PDH liest alles neu aus der Datenbank; Administratoren müssen Freigaben fremder Abteilungen neu mit dem Kennwort bestätigen.">
+      hx-confirm="Zwischenspeicher leeren? Das PDH liest alles neu aus der Datenbank. Freigaben fremder Abteilungen werden dabei ebenfalls verworfen und müssen neu mit dem Kennwort bestätigt werden.">
       <button class="btn btn-small" type="submit"><i class="ti ti-eraser"></i> Leeren</button>
     </form>
     {{end}}
@@ -86,17 +86,17 @@
   {{if not .Mirror}}
   <div class="cache-state">
     <b>Externer Valkey (vom Betrieb gestellt)</b>
-    <div class="sc-sub" style="margin:4px 0 8px">Adresse, Benutzer und Kennwort eines vorhandenen Valkey (oder Redis-kompatiblen Dienstes). Das PDH installiert dann nichts. Gespeichert wird erst nach einer gelungenen Prüfung. Hochverfügbarkeit liegt beim Betreiber; ein gemeinsamer Valkey für beide Server entwertet Abschriften höchstens eine Sekunde später als ein eigener.</div>
+    <div class="sc-sub" style="margin:4px 0 8px">Adresse, Benutzer und Kennwort eines vorhandenen Valkey (oder Redis-kompatiblen Dienstes). Das PDH installiert dann nichts. Die verschlüsselte Verbindung (TLS) ist Pflicht; Ziele im eigenen Gerät, Link-Local- und Metadaten-Adressen sind gesperrt. Das Kennwort gilt nur für die eingetragene Adresse und den Benutzer – ändert sich eines davon, muss das Kennwort neu eingegeben werden. Gespeichert wird erst nach einer gelungenen Prüfung. Hochverfügbarkeit liegt beim Betreiber. Jede Abschrift lebt höchstens 5 Sekunden.</div>
     <form class="cache-form" hx-post="/admin/server-config/cache/mode" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="mode" value="external">
       <label for="cache-addr">Adresse (Rechner:Port)</label>
       <input id="cache-addr" type="text" name="addr" value="{{if .IsExternal}}{{.Addr}}{{end}}" placeholder="valkey.firma.local:6379" autocomplete="off" maxlength="255">
       <label for="cache-user">Benutzer (leer = nur Kennwort)</label>
       <input id="cache-user" type="text" name="user" value="{{if .IsExternal}}{{.User}}{{end}}" autocomplete="off" maxlength="64">
-      <label for="cache-pass">Kennwort{{if and .IsExternal .HasPassword}} (leer = unverändert){{end}}</label>
+      <label for="cache-pass">Kennwort{{if and .IsExternal .HasPassword}} (leer = unverändert, solange Adresse und Benutzer gleich bleiben){{end}}</label>
       <input id="cache-pass" type="password" name="password" value="" autocomplete="new-password" maxlength="256">
-      <label for="cache-tls">Verschlüsselt (TLS)</label>
-      <span><input id="cache-tls" type="checkbox" name="tls" value="1" {{if and .IsExternal .TLS}}checked{{end}}></span>
+      <label for="cache-tls">Verschlüsselte Verbindung (TLS, Pflicht)</label>
+      <span><input id="cache-tls" type="checkbox" name="tls" value="1" {{if or (not .IsExternal) .TLS}}checked{{end}} required></span>
       <span></span>
       <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-plug-connected"></i> Prüfen und einschalten</button>
     </form>

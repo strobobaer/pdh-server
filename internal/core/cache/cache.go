@@ -1,20 +1,26 @@
 // Package cache ist der optionale Zwischenspeicher des PDH (Valkey, Entwurf 2026-12-19-valkey-zwischenspeicher).
 //
-// Grundsätze:
+// Grundsätze (Runde 2: lieber weniger im Cache als eine Lücke):
 //   - Das PDH läuft ohne Valkey voll. Ist der Zwischenspeicher aus oder gestört, fragen die Aufrufer die Datenbank
-//     (Sicherheitsdaten: nie „erlaubt“ aus einem Fehlerpfad) bzw. nutzen ihren Speicher je Server.
-//   - Die Datenbank ist maßgeblich. Valkey hält nur Abschriften mit Ablaufzeit; es speichert nichts auf die
-//     Festplatte und gehört nicht in die Sicherung.
+//     (Sicherheitsdaten: nie „erlaubt“ aus einem Fehlerpfad).
+//   - Die Datenbank ist maßgeblich. Valkey hält nur kurze Abschriften; es speichert nichts auf die Festplatte und gehört
+//     nicht in die Sicherung. Rechte-Freigaben (Abteilungsgrenze) liegen NICHT hier, sondern im Speicher des Servers.
 //   - Jeder Server hat seinen eigenen, unabhängigen Valkey (keine Replikation, kein Sentinel, kein Cluster).
-//   - Schlüssel: pdh:v1:<Installation>:<Bereich>:<Generation>:<Schlüssel>. Eine Änderung, die Abschriften
-//     entwertet, erhöht die Generation des Bereichs (Bump) – erst NACH dem Commit der Datenbankänderung. Scheitert das
-//     Erhöhen, liest dieser Bereich nichts mehr aus dem Zwischenspeicher, bis es gelungen ist (Fail-closed).
-//   - Nach jedem Start des PDH (Update, Wiederherstellung) gilt jeder Bereich als entwertet: beim ersten Zugriff wird
-//     seine Generation erhöht.
+//   - Schlüssel: pdh:v1:<Installation>:<Bereich>:<Generation>:<Schlüssel>. Die Generation ist ein zufälliges 128-Bit-Token
+//     je Bereich. Ein Bump setzt ein NEUES Token (nie einen Zähler, der nach Verdrängung bei 1 beginnt); fehlt das Token,
+//     wird ein neues gesetzt, nie ein altes wiederbelebt. Verdrängung führt so nur zu Fehltreffern.
+//   - Scheitert ein Bump, ist der Bereich gesperrt (Fehler statt Treffer), bis ein neues Token gesetzt werden konnte.
+//   - Nach jedem Start gilt jeder Bereich als entwertet (beim ersten Zugriff wird ein neues Token gesetzt).
+//   - Jeder Eintrag lebt höchstens MaxTTL (5 s): Auch wenn zwei Server getrennte Valkey haben, ist das die Grenze, wie alt
+//     ein sicherheitsrelevanter Treffer werden kann.
+//   - Ein Aufruf hat ein Gesamtzeitbudget (80 ms inklusive Aufbau, Anmeldung und Austausch). Verspätete Antworten einer
+//     alten Konfiguration oder eines älteren Bumps werden verworfen.
 package cache
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"strconv"
 	"strings"
@@ -26,29 +32,39 @@ import (
 var (
 	// ErrDisabled: der Zwischenspeicher ist nicht eingeschaltet.
 	ErrDisabled = errors.New("Zwischenspeicher ist aus")
-	// ErrUnavailable: Valkey ist gerade nicht erreichbar (Schutzschalter offen oder Zugriff gescheitert).
+	// ErrUnavailable: Valkey ist nicht erreichbar (Schutzschalter offen oder Zugriff gescheitert).
 	ErrUnavailable = errors.New("Zwischenspeicher nicht erreichbar")
+	// ErrTimeout: das Zeitbudget war aufgebraucht.
+	ErrTimeout = errors.New("Zwischenspeicher antwortet zu langsam")
+	// ErrStale: die Antwort gehört zu einer älteren Konfiguration oder einem älteren Bump und wurde verworfen.
+	ErrStale = errors.New("Zwischenspeicher: Ergebnis veraltet, verworfen")
 )
 
 const (
-	// DefaultOpTimeout: Zeitgrenze je Zugriff (Entwurf: nicht über etwa 50 ms warten; mit Reserve für den ersten Aufbau).
-	DefaultOpTimeout = 80 * time.Millisecond
-	// breakerOpen: so lange wird nach einem Verbindungsfehler gar nicht erst versucht (Schutzschalter).
+	// DefaultBudget: Gesamtzeit je Aufruf.
+	DefaultBudget = 80 * time.Millisecond
+	// DefaultOpTimeout: Zeitgrenze je Austausch.
+	DefaultOpTimeout = DefaultBudget
+	// MaxTTL: längste Lebensdauer eines Eintrags.
+	MaxTTL      = 5 * time.Second
 	breakerOpen = 5 * time.Second
-	genTTL      = time.Second // so lange gilt die gelesene Generation im Prozess
+	genTTL      = time.Second // so lange gilt das gelesene Token im Prozess
 	maxValue    = 64 << 10
+	maxInflight = 16
 )
 
 // Config: Verbindung zum Zwischenspeicher.
 type Config struct {
-	Enabled    bool
-	Addr       string // host:port
-	User       string // leer = nur Kennwort
-	Password   string
-	TLS        bool
-	Instance   string // Installationskennung im Schlüssel (zwei PDH an einem externen Valkey berühren sich nie)
-	OpTimeout  time.Duration
-	BreakerFor time.Duration // 0 = 5 s
+	Enabled       bool
+	Addr          string // host:port
+	User          string // leer = nur Kennwort
+	Password      string
+	TLS           bool
+	AllowLoopback bool   // lokaler Modus: nur 127.0.0.1/::1, Klartext erlaubt; sonst Loopback verboten und TLS Pflicht
+	Instance      string // Installationskennung im Schlüssel (Pflicht)
+	Budget        time.Duration
+	OpTimeout     time.Duration
+	BreakerFor    time.Duration // 0 = 5 s
 }
 
 type genEntry struct {
@@ -58,14 +74,19 @@ type genEntry struct {
 
 // Manager verwaltet die Verbindung, den Schutzschalter und die Generationen.
 type Manager struct {
-	mu        sync.RWMutex
+	mu        sync.RWMutex // nie während Netzzugriffen gehalten
 	cfg       Config
 	cl        *client
+	epoch     uint64 // zählt Konfigurationen
+	tripped   bool
 	openUntil time.Time
+	probing   atomic.Bool
+	inflight  atomic.Int32 // gleichzeitige Zugriffe auf den Dienst (begrenzt)
 	lastErr   string
 	lastOK    time.Time
 	gens      map[string]genEntry
-	fresh     map[string]bool // Bereich wurde in dieser Konfiguration schon entwertet (Start-Bump erledigt)
+	fresh     map[string]bool   // Token dieses Bereichs wurde in dieser Konfiguration gesetzt/gelesen
+	bumpN     map[string]uint64 // zählt Bumps je Bereich
 
 	hits, misses, errs, fallbacks atomic.Int64
 }
@@ -76,16 +97,22 @@ var def = New()
 func Default() *Manager { return def }
 
 // New liefert einen ausgeschalteten Manager.
-func New() *Manager { return &Manager{gens: map[string]genEntry{}, fresh: map[string]bool{}} }
+func New() *Manager {
+	return &Manager{gens: map[string]genEntry{}, fresh: map[string]bool{}, bumpN: map[string]uint64{}}
+}
 
-// Configure setzt die Verbindung neu. Eine Änderung verwirft Verbindungen, Schutzschalter und alle gemerkten
-// Generationen; jeder Bereich wird beim nächsten Zugriff entwertet.
+// Configure setzt die Verbindung neu. Eine Änderung verwirft Verbindungen, Schutzschalter und alle gemerkten Token;
+// jeder Bereich wird beim nächsten Zugriff mit einem neuen Token entwertet. Ohne Installationskennung bleibt der
+// Zwischenspeicher aus (keine gemeinsame Vorgabe).
 func (m *Manager) Configure(cfg Config) {
+	if cfg.Budget <= 0 {
+		cfg.Budget = DefaultBudget
+	}
 	if cfg.OpTimeout <= 0 {
-		cfg.OpTimeout = DefaultOpTimeout
+		cfg.OpTimeout = cfg.Budget
 	}
 	if strings.TrimSpace(cfg.Instance) == "" {
-		cfg.Instance = "pdh"
+		cfg.Enabled = false
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -94,12 +121,14 @@ func (m *Manager) Configure(cfg Config) {
 		m.cl = nil
 	}
 	m.cfg = cfg
-	m.openUntil = time.Time{}
+	m.epoch++
+	m.tripped, m.openUntil = false, time.Time{}
 	m.lastErr = ""
 	m.gens = map[string]genEntry{}
 	m.fresh = map[string]bool{}
+	m.bumpN = map[string]uint64{}
 	if cfg.Enabled && strings.TrimSpace(cfg.Addr) != "" {
-		m.cl = newClient(cfg.Addr, cfg.User, cfg.Password, cfg.TLS, cfg.OpTimeout)
+		m.cl = newClient(cfg)
 	}
 }
 
@@ -113,42 +142,80 @@ func (m *Manager) Enabled() bool {
 // NoteFallback zählt einen Zugriff, der auf die Datenbank bzw. den Speicher des Servers zurückgefallen ist.
 func (m *Manager) NoteFallback() { m.fallbacks.Add(1) }
 
-func (m *Manager) breakerFor() time.Duration {
-	if m.cfg.BreakerFor > 0 {
-		return m.cfg.BreakerFor
+func (m *Manager) budget(ctx context.Context) (context.Context, context.CancelFunc) {
+	m.mu.RLock()
+	b := m.cfg.Budget
+	m.mu.RUnlock()
+	if b <= 0 {
+		b = DefaultBudget
 	}
-	return breakerOpen
+	return context.WithTimeout(ctx, b)
 }
 
-// run führt einen Befehl aus und pflegt den Schutzschalter.
+// classify macht aus jedem Fehler einen festen, ungefährlichen Text (nie rohe Dienst- oder Netztexte).
+func classify(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrTarget), errors.Is(err, ErrPlain), errors.Is(err, ErrAuth), errors.Is(err, ErrProtocol),
+		errors.Is(err, ErrDisabled), errors.Is(err, ErrUnavailable), errors.Is(err, ErrStale), errors.Is(err, ErrTimeout):
+		return err
+	case IsServerError(err):
+		low := strings.ToLower(err.Error())
+		if strings.Contains(low, "auth") || strings.Contains(low, "wrongpass") || strings.Contains(low, "noperm") {
+			return ErrAuth
+		}
+		return ErrProtocol
+	case errors.Is(err, context.DeadlineExceeded):
+		return ErrTimeout
+	}
+	var ne interface{ Timeout() bool }
+	if errors.As(err, &ne) && ne.Timeout() {
+		return ErrTimeout
+	}
+	return ErrUnavailable
+}
+
+// run führt einen Befehl aus und pflegt den Schutzschalter. Der Schalter öffnet bei jedem Fehler (auch Anmelde- und
+// Protokollfehlern); ist er offen, darf nach Ablauf nur ein Zugriff gleichzeitig prüfen. Kein Netzzugriff unter dem Mutex.
 func (m *Manager) run(ctx context.Context, args ...string) (any, error) {
 	m.mu.RLock()
-	cl, until, on := m.cl, m.openUntil, m.cfg.Enabled
+	cl, ep, on, tripped, until := m.cl, m.epoch, m.cfg.Enabled, m.tripped, m.openUntil
 	m.mu.RUnlock()
 	if !on || cl == nil {
 		return nil, ErrDisabled
 	}
-	if time.Now().Before(until) {
-		return nil, ErrUnavailable
+	if tripped {
+		if time.Now().Before(until) || !m.probing.CompareAndSwap(false, true) {
+			return nil, ErrUnavailable
+		}
+		defer m.probing.Store(false)
+	}
+	if m.inflight.Add(1) > maxInflight {
+		m.inflight.Add(-1)
+		return nil, ErrUnavailable // überlastet: lieber Datenbank als Warteschlange vor dem Zwischenspeicher
 	}
 	v, err := cl.do(ctx, args...)
+	m.inflight.Add(-1)
+	err = classify(err)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.cl != cl { // zwischendurch neu eingerichtet: das Ergebnis gehört zur alten Verbindung
-		return v, err
+	if m.cl != cl || m.epoch != ep { // zwischendurch neu eingerichtet: das Ergebnis gehört zur alten Konfiguration
+		return nil, ErrStale
 	}
-	switch {
-	case err == nil:
-		m.openUntil, m.lastOK, m.lastErr = time.Time{}, time.Now(), ""
-	case IsServerError(err):
-		m.lastErr = err.Error()
-		m.errs.Add(1)
-	default:
-		m.openUntil = time.Now().Add(m.breakerFor())
-		m.lastErr = err.Error()
-		m.errs.Add(1)
+	if err == nil {
+		m.tripped, m.openUntil, m.lastOK, m.lastErr = false, time.Time{}, time.Now(), ""
+		return v, nil
 	}
-	return v, err
+	m.tripped = true
+	bf := m.cfg.BreakerFor
+	if bf <= 0 {
+		bf = breakerOpen
+	}
+	m.openUntil = time.Now().Add(bf)
+	m.lastErr = err.Error()
+	m.errs.Add(1)
+	return nil, err
 }
 
 func (m *Manager) prefix() string {
@@ -157,75 +224,99 @@ func (m *Manager) prefix() string {
 	return "pdh:v1:" + m.cfg.Instance + ":"
 }
 
-// generation liefert die Generation des Bereichs. Beim ersten Zugriff nach (Neu-)Konfiguration oder nach einem
-// gescheiterten Bump wird sie erhöht (alles Frühere gilt als entwertet); scheitert das, gibt es einen Fehler.
+func newToken() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic("zufallsquelle nicht verfügbar: " + err.Error())
+	}
+	return hex.EncodeToString(b)
+}
+
+// invalidate: der Bereich gilt lokal sofort als entwertet und gesperrt, bis ein neues Token steht.
+func (m *Manager) invalidate(area string) {
+	m.mu.Lock()
+	m.bumpN[area]++
+	delete(m.gens, area)
+	m.fresh[area] = false
+	m.mu.Unlock()
+}
+
+// setGenIf übernimmt ein Token nur, wenn sich seit dem Beginn der Operation weder Konfiguration noch Bump geändert haben.
+func (m *Manager) setGenIf(area, val string, ep, bn uint64) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.epoch != ep || m.bumpN[area] != bn {
+		return "", ErrStale
+	}
+	m.gens[area] = genEntry{val: val, at: time.Now()}
+	m.fresh[area] = true
+	return val, nil
+}
+
+// generation liefert das Token des Bereichs. Beim ersten Zugriff nach (Neu-)Konfiguration oder nach einem Bump wird ein
+// NEUES Token gesetzt; scheitert das, gibt es einen Fehler (Bereich gesperrt).
 func (m *Manager) generation(ctx context.Context, area string) (string, error) {
 	m.mu.RLock()
 	e, have := m.gens[area]
-	fresh := m.fresh[area]
+	fresh, ep, bn := m.fresh[area], m.epoch, m.bumpN[area]
 	m.mu.RUnlock()
 	if fresh && have && time.Since(e.at) < genTTL {
 		return e.val, nil
 	}
 	gkey := m.prefix() + "g:" + area
 	if !fresh {
-		return m.incr(ctx, area, gkey)
+		tok := newToken()
+		if _, err := m.run(ctx, "SET", gkey, tok); err != nil {
+			return "", err
+		}
+		return m.setGenIf(area, tok, ep, bn)
 	}
 	v, err := m.run(ctx, "GET", gkey)
 	if err != nil {
 		return "", err
 	}
-	b, _ := v.([]byte)
-	if len(b) == 0 { // Schlüssel fehlt (verdrängt oder geleert): neu entwerten
-		return m.incr(ctx, area, gkey)
+	if b, _ := v.([]byte); len(b) > 0 {
+		return m.setGenIf(area, string(b), ep, bn)
 	}
-	m.setGen(area, string(b))
-	return string(b), nil
-}
-
-func (m *Manager) incr(ctx context.Context, area, gkey string) (string, error) {
-	v, err := m.run(ctx, "INCR", gkey)
-	if err != nil {
-		m.mu.Lock()
-		delete(m.gens, area)
-		m.fresh[area] = false
-		m.mu.Unlock()
+	// Token fehlt (verdrängt oder geleert): ein NEUES setzen, nie ein altes wiederbeleben
+	tok := newToken()
+	if _, err := m.run(ctx, "SET", gkey, tok, "NX"); err != nil {
 		return "", err
 	}
-	n, _ := v.(int64)
-	val := strconv.FormatInt(n, 10)
-	m.mu.Lock()
-	m.gens[area] = genEntry{val: val, at: time.Now()}
-	m.fresh[area] = true
-	m.mu.Unlock()
-	return val, nil
+	v, err = m.run(ctx, "GET", gkey)
+	if err != nil {
+		return "", err
+	}
+	b, _ := v.([]byte)
+	if len(b) == 0 {
+		return "", ErrUnavailable
+	}
+	return m.setGenIf(area, string(b), ep, bn)
 }
 
-func (m *Manager) setGen(area, val string) {
-	m.mu.Lock()
-	m.gens[area] = genEntry{val: val, at: time.Now()}
-	m.fresh[area] = true
-	m.mu.Unlock()
+// Generation liefert das aktuelle Token des Bereichs. Wer einen Wert aus der Datenbank liest und danach
+// zwischenspeichert, holt es VOR dem Lesen und schreibt mit SetAt.
+func (m *Manager) Generation(ctx context.Context, area string) (string, error) {
+	ctx, cancel := m.budget(ctx)
+	defer cancel()
+	return m.generation(ctx, area)
 }
 
-func (m *Manager) dataKey(ctx context.Context, area, key string) (string, error) {
+func (m *Manager) get(ctx context.Context, area, key string) ([]byte, bool, error) {
 	g, err := m.generation(ctx, area)
 	if err != nil {
-		return "", err
+		return nil, false, err
 	}
-	return m.prefix() + area + ":" + g + ":" + key, nil
-}
-
-// Get liest einen Eintrag. ok=false ohne Fehler = nicht vorhanden; mit Fehler = nicht lesbar (der Aufrufer
-// behandelt beides gleich: Datenbank fragen).
-func (m *Manager) Get(ctx context.Context, area, key string) (val []byte, ok bool, err error) {
-	k, err := m.dataKey(ctx, area, key)
+	v, err := m.run(ctx, "GET", m.prefix()+area+":"+g+":"+key)
 	if err != nil {
 		return nil, false, err
 	}
-	v, err := m.run(ctx, "GET", k)
-	if err != nil {
-		return nil, false, err
+	// Das Token darf sich während des Lesens nicht geändert haben (Bump zwischendurch = kein Treffer)
+	m.mu.RLock()
+	cur, ok := m.gens[area]
+	m.mu.RUnlock()
+	if !ok || cur.val != g {
+		return nil, false, ErrStale
 	}
 	b, _ := v.([]byte)
 	if b == nil {
@@ -236,101 +327,130 @@ func (m *Manager) Get(ctx context.Context, area, key string) (val []byte, ok boo
 	return b, true, nil
 }
 
-// Generation liefert die aktuelle Generation des Bereichs. Wer einen Wert aus der Datenbank liest und danach
-// zwischenspeichert, holt sie VOR dem Lesen und schreibt mit SetAt: Hat zwischendurch eine Änderung den Bereich
-// entwertet, landet der (möglicherweise alte) Wert unter der alten Generation und wird nie gelesen.
-func (m *Manager) Generation(ctx context.Context, area string) (string, error) {
-	return m.generation(ctx, area)
+// Get liest einen Eintrag. ok=false ohne Fehler = nicht vorhanden; mit Fehler = nicht lesbar (der Aufrufer
+// behandelt beides gleich: Datenbank fragen).
+func (m *Manager) Get(ctx context.Context, area, key string) ([]byte, bool, error) {
+	ctx, cancel := m.budget(ctx)
+	defer cancel()
+	return m.get(ctx, area, key)
 }
 
-// Set schreibt einen Eintrag mit Ablaufzeit (ttl > 0 Pflicht, Wert höchstens 64 KB).
-func (m *Manager) Set(ctx context.Context, area, key string, val []byte, ttl time.Duration) error {
-	g, err := m.generation(ctx, area)
-	if err != nil {
-		return err
-	}
-	return m.SetAt(ctx, area, g, key, val, ttl)
-}
-
-// SetAt: wie Set, aber unter der vorher mit Generation gelesenen Generation.
-func (m *Manager) SetAt(ctx context.Context, area, gen, key string, val []byte, ttl time.Duration) error {
+func (m *Manager) setAt(ctx context.Context, area, gen, key string, val []byte, ttl time.Duration) error {
 	if ttl <= 0 {
 		return errors.New("Zwischenspeicher: Ablaufzeit fehlt")
+	}
+	if ttl > MaxTTL {
+		ttl = MaxTTL
 	}
 	if len(val) > maxValue {
 		return errors.New("Zwischenspeicher: Wert zu groß")
 	}
-	k := m.prefix() + area + ":" + gen + ":" + key
-	var err error
+	// ein Ergebnis, das zu einem älteren Token gelesen wurde, wird nie abgelegt
+	m.mu.RLock()
+	cur, ok := m.gens[area]
+	fresh := m.fresh[area]
+	m.mu.RUnlock()
+	if !ok || !fresh || cur.val != gen {
+		return ErrStale
+	}
 	ms := ttl.Milliseconds()
 	if ms < 1 {
 		ms = 1
 	}
-	_, err = m.run(ctx, "SET", k, string(val), "PX", strconv.FormatInt(ms, 10))
+	_, err := m.run(ctx, "SET", m.prefix()+area+":"+gen+":"+key, string(val), "PX", strconv.FormatInt(ms, 10))
 	return err
 }
 
-// Del löscht einen Eintrag. Scheitert das, ist der Eintrag unter Umständen noch da: Aufrufer, die damit etwas
-// zurücknehmen (Freigaben), rufen deshalb Bump auf, wenn Del einen Fehler meldet.
-func (m *Manager) Del(ctx context.Context, area, key string) error {
-	k, err := m.dataKey(ctx, area, key)
+// SetAt schreibt unter dem vorher mit Generation gelesenen Token (Lebensdauer höchstens MaxTTL). Hat sich das Token seither
+// geändert, wird nichts abgelegt (ErrStale).
+func (m *Manager) SetAt(ctx context.Context, area, gen, key string, val []byte, ttl time.Duration) error {
+	ctx, cancel := m.budget(ctx)
+	defer cancel()
+	return m.setAt(ctx, area, gen, key, val, ttl)
+}
+
+// Set: Generation holen und schreiben.
+func (m *Manager) Set(ctx context.Context, area, key string, val []byte, ttl time.Duration) error {
+	ctx, cancel := m.budget(ctx)
+	defer cancel()
+	g, err := m.generation(ctx, area)
 	if err != nil {
 		return err
 	}
-	_, err = m.run(ctx, "DEL", k)
+	return m.setAt(ctx, area, g, key, val, ttl)
+}
+
+// Del löscht einen einzelnen Eintrag.
+func (m *Manager) Del(ctx context.Context, area, key string) error {
+	ctx, cancel := m.budget(ctx)
+	defer cancel()
+	g, err := m.generation(ctx, area)
+	if err != nil {
+		return err
+	}
+	_, err = m.run(ctx, "DEL", m.prefix()+area+":"+g+":"+key)
 	return err
 }
 
-// Bump entwertet alle Einträge des Bereichs. Gelingt das nicht, bleibt der Bereich gesperrt (Get/Set melden Fehler),
-// bis ein späterer Zugriff die Generation erhöhen konnte.
+// Bump entwertet alle Einträge des Bereichs: zuerst lokal sperren, dann ein neues Token setzen. Gelingt das nicht, bleibt der
+// Bereich gesperrt (Get/Set melden Fehler), bis ein späterer Zugriff ein neues Token setzen konnte.
 func (m *Manager) Bump(ctx context.Context, area string) error {
 	if !m.Enabled() {
 		return ErrDisabled
 	}
-	_, err := m.incr(ctx, area, m.prefix()+"g:"+area)
+	ctx, cancel := m.budget(ctx)
+	defer cancel()
+	m.invalidate(area)
+	_, err := m.generation(ctx, area)
 	return err
 }
 
 // Ping prüft die Verbindung.
 func (m *Manager) Ping(ctx context.Context) error {
+	ctx, cancel := m.budget(ctx)
+	defer cancel()
 	_, err := m.run(ctx, "PING")
 	return err
 }
 
-// SelfTest: schreiben, lesen, ablaufen lassen – bevor „PDH nutzt Valkey“ eingeschaltet wird.
+// SelfTest: schreiben, lesen, ablaufen lassen – bevor „PDH nutzt Valkey“ eingeschaltet wird. Läuft mit der Frist des
+// Aufrufers (nicht mit dem knappen Budget des Betriebs).
 func (m *Manager) SelfTest(ctx context.Context) error {
-	if err := m.Ping(ctx); err != nil {
+	if _, err := m.run(ctx, "PING"); err != nil {
 		return err
 	}
 	const area = "selftest"
-	if err := m.Set(ctx, area, "probe", []byte("ok"), 300*time.Millisecond); err != nil {
+	g, err := m.generation(ctx, area)
+	if err != nil {
 		return err
 	}
-	b, ok, err := m.Get(ctx, area, "probe")
+	if err := m.setAt(ctx, area, g, "probe", []byte("ok"), 300*time.Millisecond); err != nil {
+		return err
+	}
+	b, ok, err := m.get(ctx, area, "probe")
 	if err != nil {
 		return err
 	}
 	if !ok || string(b) != "ok" {
-		return errors.New("Zwischenspeicher: gelesener Wert stimmt nicht")
+		return ErrProtocol
 	}
 	time.Sleep(400 * time.Millisecond)
-	if _, ok, err := m.Get(ctx, area, "probe"); err != nil {
+	if _, ok, err := m.get(ctx, area, "probe"); err != nil {
 		return err
 	} else if ok {
-		return errors.New("Zwischenspeicher: Eintrag ist nicht abgelaufen")
+		return ErrProtocol
 	}
 	return nil
 }
 
-// HealthWord: Zustand für /health ohne Netzzugriff: "aus", "ok" oder "gestört". „ok“ gilt, solange der letzte
-// Zugriff gelungen ist; vor dem ersten Zugriff ist es „ok“, bis ein Fehler auftritt.
+// HealthWord: Zustand für /health ohne Netzzugriff: "aus", "ok" oder "gestört".
 func (m *Manager) HealthWord() string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	switch {
 	case !m.cfg.Enabled || m.cl == nil:
 		return "aus"
-	case m.lastErr != "" || time.Now().Before(m.openUntil):
+	case m.tripped || m.lastErr != "":
 		return "gestört"
 	}
 	return "ok"
@@ -345,7 +465,7 @@ type Status struct {
 	Role      string    `json:"role,omitempty"`
 	UsedBytes int64     `json:"used_bytes,omitempty"`
 	Keys      int64     `json:"keys,omitempty"`
-	LastError string    `json:"last_error,omitempty"`
+	LastError string    `json:"last_error,omitempty"` // fester Text, nie roh vom Dienst
 	LastOK    time.Time `json:"last_ok,omitempty"`
 	Hits      int64     `json:"hits"`
 	Misses    int64     `json:"misses"`
@@ -362,6 +482,8 @@ func (m *Manager) Status(ctx context.Context) Status {
 	if !st.Enabled {
 		return st
 	}
+	ctx, cancel := m.budget(ctx)
+	defer cancel()
 	v, err := m.run(ctx, "INFO")
 	m.mu.RLock()
 	st.LastError, st.LastOK = m.lastErr, m.lastOK

@@ -3,16 +3,14 @@ package web
 // Zwischenspeicher Valkey (Paket 0.82.289, Entwurf docs/superpowers/specs/2026-12-19-valkey-zwischenspeicher-design.md).
 //
 // Optional: Ohne Valkey läuft das PDH unverändert. Jeder Server hat seinen eigenen, unabhängigen Valkey (lokal, vom
-// Update-Agenten eingerichtet) oder nutzt einen vom Betreiber gestellten (extern). Keine Replikation, kein Sentinel, kein
-// Cluster. Die Datenbank bleibt maßgeblich; bei Ausfall gilt für Sicherheitsdaten „nicht gefunden“ (Datenbank fragen),
-// nie „erlaubt“. Die Ablage der Einstellungen:
+// Update-Agenten eingerichtet) oder nutzt einen vom Betreiber gestellten (extern, nur mit TLS). Keine Replikation, kein
+// Sentinel, kein Cluster. Die Datenbank bleibt maßgeblich; bei Ausfall gilt für Sicherheitsdaten „nicht gefunden“
+// (Datenbank fragen), nie „erlaubt“. Rechte-Freigaben der Abteilungsgrenze liegen nicht im Zwischenspeicher.
 //
-//	cache.mode          "off" (Vorgabe), "local" oder "external"
-//	cache.addr          nur extern: host:port
-//	cache.user          Benutzer (lokal: pdh)
-//	cache.tls           "1" = TLS (nur extern)
-//	cache.password_enc  Kennwort, verschlüsselt (purposeCache)
-//	cache.instance      Installationskennung im Schlüssel
+// Ablage: EIN Datensatz in app_settings (Schlüssel cache.config, JSON) mit Modus, Adresse, Benutzer, TLS,
+// Installationskennung und dem verschlüsselten Kennwort (purposeCache). Das Kennwort ist an Modus, Adresse und Benutzer
+// gebunden (Feld bind): Ändert sich das Ziel, ohne dass ein neues Kennwort eingegeben wird, gilt das alte nicht mehr.
+// Der Datensatz wird immer als Ganzes geschrieben und als Ganzes gelesen.
 //
 // Karte: Server-Einstellungen → Reiter „Zwischenspeicher“ (widgets/cache_settings.gohtml), Recht system.server_config.
 
@@ -21,11 +19,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,12 +35,7 @@ import (
 )
 
 const (
-	cacheSetMode     = "cache.mode"
-	cacheSetAddr     = "cache.addr"
-	cacheSetUser     = "cache.user"
-	cacheSetTLS      = "cache.tls"
-	cacheSetPass     = "cache.password_enc"
-	cacheSetInstance = "cache.instance"
+	cacheSetConfig = "cache.config"
 
 	cacheModeOff      = "off"
 	cacheModeLocal    = "local"
@@ -54,11 +49,36 @@ const (
 	cacheReloadEvery  = 30 * time.Second
 )
 
-var errCacheDocker = errors.New("Die Installation von Valkey gibt es im Docker-Betrieb nicht (Testsystem). Ein externer Valkey lässt sich eintragen.")
+var (
+	errCacheDocker  = errors.New("Die Installation von Valkey gibt es im Docker-Betrieb nicht (Testsystem). Ein externer Valkey lässt sich eintragen.")
+	errCacheSave    = errors.New("Speichern hat nicht geklappt. Näheres steht im Server-Protokoll.")
+	errCacheNewPass = errors.New("Das Ziel hat sich geändert. Bitte das Kennwort neu eingeben – das alte wird nicht übernommen.")
+	cacheInstanceRE = regexp.MustCompile(`^[0-9a-f]{12,32}$`)
+)
 
 func (h *Handler) cacheKey() secretKey { return h.purposeKey(purposeCache, "pdh-cache") }
 
-// cacheStored: gelesene Einstellungen (Kennwort entschlüsselt).
+// cacheRecord: der gespeicherte Datensatz (ein Stück).
+type cacheRecord struct {
+	Mode        string `json:"mode"`
+	Addr        string `json:"addr,omitempty"`
+	User        string `json:"user,omitempty"`
+	TLS         bool   `json:"tls,omitempty"`
+	Instance    string `json:"instance,omitempty"`
+	PasswordEnc string `json:"password_enc,omitempty"`
+	Bind        string `json:"bind,omitempty"` // Ziel, für das das Kennwort gilt
+}
+
+// cacheBind: Bindung des Kennworts an Modus, Adresse und Benutzer (lokal: fest 127.0.0.1:Port und pdh).
+func cacheBind(mode, addr, user string) string {
+	if mode == cacheModeLocal {
+		addr, user = net.JoinHostPort("127.0.0.1", strconv.Itoa(cacheLocalPort)), cacheLocalUser
+	}
+	sum := sha256.Sum256([]byte(mode + "\x00" + strings.ToLower(strings.TrimSpace(addr)) + "\x00" + strings.TrimSpace(user)))
+	return hex.EncodeToString(sum[:])
+}
+
+// cacheStored: gelesene Einstellungen (Kennwort entschlüsselt, nur wenn es zum Ziel passt).
 type cacheStored struct {
 	Mode, Addr, User, Instance string
 	TLS                        bool
@@ -66,38 +86,74 @@ type cacheStored struct {
 	HasPassword                bool
 }
 
-func (h *Handler) cacheLoad(ctx context.Context) cacheStored {
-	var s cacheStored
+func (h *Handler) cacheRecordLoad(ctx context.Context) cacheRecord {
+	var r cacheRecord
 	if h.db == nil {
-		s.Mode = cacheModeOff
-		return s
+		return r
 	}
-	s.Mode = strings.ToLower(strings.TrimSpace(h.appSetting(ctx, cacheSetMode, cacheModeOff)))
+	raw := h.appSetting(ctx, cacheSetConfig, "")
+	if raw == "" || json.Unmarshal([]byte(raw), &r) != nil {
+		return cacheRecord{}
+	}
+	return r
+}
+
+func (h *Handler) cacheRecordSave(ctx context.Context, r cacheRecord) error {
+	b, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	if err := h.setAppSetting(ctx, cacheSetConfig, string(b)); err != nil {
+		componentLog("cache").Error().Err(err).Msg("einstellung speichern")
+		return errCacheSave
+	}
+	return nil
+}
+
+func (h *Handler) cacheLoad(ctx context.Context) cacheStored {
+	r := h.cacheRecordLoad(ctx)
+	s := cacheStored{Mode: strings.ToLower(strings.TrimSpace(r.Mode)), Addr: strings.TrimSpace(r.Addr), User: strings.TrimSpace(r.User),
+		TLS: r.TLS, Instance: r.Instance}
 	if s.Mode != cacheModeLocal && s.Mode != cacheModeExternal {
 		s.Mode = cacheModeOff
 	}
-	s.Addr = strings.TrimSpace(h.appSetting(ctx, cacheSetAddr, ""))
-	s.User = strings.TrimSpace(h.appSetting(ctx, cacheSetUser, ""))
-	s.TLS = h.appSetting(ctx, cacheSetTLS, "") == "1"
-	s.Instance = strings.TrimSpace(h.appSetting(ctx, cacheSetInstance, ""))
-	if enc := h.appSetting(ctx, cacheSetPass, ""); enc != "" {
+	if s.Mode == cacheModeOff {
+		// Aus: kein Kennwort wird benutzt; „Einschalten“ ist möglich, wenn eines für den lokalen Dienst vorliegt
+		s.HasPassword = r.PasswordEnc != "" && r.Bind == cacheBind(cacheModeLocal, "", "")
+		return s
+	}
+	if r.PasswordEnc != "" {
 		s.HasPassword = true
-		if pw, err := decryptSecret(h.cacheKey(), enc); err == nil {
-			s.Password = pw
-		} else {
-			componentLog("cache").Warn().Err(err).Msg("kennwort nicht lesbar – zwischenspeicher bleibt aus")
-			s.Mode = cacheModeOff
+		switch {
+		case r.Bind != cacheBind(s.Mode, s.Addr, s.User):
+			// Das Kennwort gehört zu einem anderen Ziel: nicht übernehmen, der Zwischenspeicher bleibt aus
+			s.HasPassword = false
+			if s.Mode != cacheModeOff {
+				componentLog("cache").Warn().Msg("kennwort gehört zu einem anderen ziel – zwischenspeicher bleibt aus")
+				s.Mode = cacheModeOff
+			}
+		default:
+			pw, err := decryptSecret(h.cacheKey(), r.PasswordEnc)
+			if err != nil {
+				componentLog("cache").Warn().Msg("kennwort nicht lesbar – zwischenspeicher bleibt aus")
+				s.HasPassword = false
+				s.Mode = cacheModeOff
+			} else {
+				s.Password = pw
+			}
 		}
 	}
 	return s
 }
 
-// cacheConfig: die Verbindung, die zu den Einstellungen gehört. Lokal immer nur 127.0.0.1.
+// cacheConfig: die Verbindung, die zu den Einstellungen gehört. Lokal nur 127.0.0.1 (Klartext erlaubt), extern nur mit
+// TLS und ohne Loopback/Link-local-Ziele.
 func cacheConfig(s cacheStored, enabled bool) cache.Config {
 	c := cache.Config{Enabled: enabled, User: s.User, Password: s.Password, Instance: s.Instance}
 	if s.Mode == cacheModeLocal {
 		c.Addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(cacheLocalPort))
 		c.User = cacheLocalUser
+		c.AllowLoopback = true
 		return c
 	}
 	c.Addr, c.TLS = s.Addr, s.TLS
@@ -125,13 +181,20 @@ func (h *Handler) cacheReload(ctx context.Context) {
 	cacheApplied.key = key
 	cache.Default().Configure(cfg)
 	if enabled {
-		componentLog("cache").Info().Str("modus", s.Mode).Str("adresse", cfg.Addr).Msg("zwischenspeicher eingeschaltet")
+		componentLog("cache").Info().Str("modus", s.Mode).Msg("zwischenspeicher eingeschaltet")
 	}
 }
 
+// cacheConfigOK: ist die Einstellung vollständig und zulässig? Ohne Installationskennung nie; extern nur mit TLS.
 func cacheConfigOK(s cacheStored) bool {
+	if !cacheInstanceRE.MatchString(s.Instance) {
+		return false
+	}
 	if s.Mode == cacheModeLocal {
 		return s.Password != ""
+	}
+	if s.Mode != cacheModeExternal || !s.TLS {
+		return false
 	}
 	_, _, err := cacheSplitAddr(s.Addr)
 	return err == nil
@@ -158,16 +221,32 @@ func (h *Handler) StartCache(ctx context.Context) {
 	}()
 }
 
-// cacheInstance: Installationskennung; wird beim ersten Einschalten am aktiven Server angelegt.
-func (h *Handler) cacheEnsureInstance(ctx context.Context) {
-	if h.db == nil || h.Mirror().On || h.appSetting(ctx, cacheSetInstance, "") != "" {
-		return
+// cacheEnsureInstance liefert die Installationskennung; beim ersten Einschalten wird sie am aktiven Server angelegt und im
+// selben Datensatz gespeichert. Gelingt Erzeugen, Speichern oder das Zurücklesen nicht, gibt es einen Fehler – der
+// Zwischenspeicher lässt sich dann nicht einschalten (keine gemeinsame Vorgabe).
+func (h *Handler) cacheEnsureInstance(ctx context.Context) (string, error) {
+	if h.db == nil {
+		return "", errors.New("Ohne Datenbank lässt sich der Zwischenspeicher nicht einstellen")
 	}
-	b := make([]byte, 6)
+	r := h.cacheRecordLoad(ctx)
+	if cacheInstanceRE.MatchString(r.Instance) {
+		return r.Instance, nil
+	}
+	if h.Mirror().On {
+		return "", errors.New("Dieser Server ist der Spiegel. Die Kennung des Zwischenspeichers legt der aktive Server an – bitte dort zuerst einrichten.")
+	}
+	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		return
+		return "", errors.New("Die Kennung des Zwischenspeichers konnte nicht erzeugt werden")
 	}
-	_ = h.setAppSetting(ctx, cacheSetInstance, hex.EncodeToString(b))
+	r.Instance = hex.EncodeToString(b)
+	if err := h.cacheRecordSave(ctx, r); err != nil {
+		return "", err
+	}
+	if back := h.cacheRecordLoad(ctx); back.Instance != r.Instance {
+		return "", errors.New("Die Kennung des Zwischenspeichers ließ sich nicht dauerhaft speichern")
+	}
+	return r.Instance, nil
 }
 
 func cacheSplitAddr(addr string) (string, int, error) {
@@ -197,22 +276,22 @@ func cacheNewPassword() (string, error) {
 
 // ── Gemeinsame Zugriffe für die Stellen, die den Zwischenspeicher nutzen ────────────────────────────
 
-// Bereiche (Generationen) des Zwischenspeichers.
+// Bereiche (Generationen) des Zwischenspeichers. Rechte-Freigaben gehören nicht dazu.
 const (
 	cacheAreaUploads = "uploads"
 	cacheAreaNets    = "nets"
-	cacheAreaGrants  = "grants"
 )
 
 func cacheOn() bool { return cache.Default().Enabled() }
 
-// cacheCtx: kurze Zeitgrenze für jeden Zugriff (Entwurf: nie lange warten).
+// cacheCtx: Zugriffe des Zwischenspeichers haben ihr eigenes Gesamtbudget (cache.DefaultBudget); hier nur eine Obergrenze.
 func cacheCtx(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), 3*cache.DefaultOpTimeout)
+	return context.WithTimeout(context.WithoutCancel(ctx), 3*cache.DefaultBudget)
 }
 
 // cacheBumpSight entwertet die zwischengespeicherte Sicht auf Dateien – nach dem Commit einer Änderung, die sie
-// beeinflussen kann (Abteilung, Rolle, Stammabteilung). Scheitert es, bleibt der Bereich gesperrt (Datenbank entscheidet).
+// beeinflussen kann (Abteilung, Rolle, Stammabteilung). Scheitert es, bleibt der Bereich gesperrt (Datenbank entscheidet);
+// jeder Treffer ist ohnehin höchstens 5 Sekunden alt.
 func cacheBumpSight(ctx context.Context) {
 	if !cacheOn() {
 		return
@@ -334,14 +413,24 @@ func cacheTest(ctx context.Context, cfg cache.Config) error {
 	return m.SelfTest(tctx)
 }
 
+// cacheTestMsg macht aus einem Fehler einen festen Text für die Anzeige. Rohe Antworten des Dienstes, Adressen und
+// Zugangsdaten erscheinen nie.
 func cacheTestMsg(err error) error {
-	if err == nil {
+	switch {
+	case err == nil:
 		return nil
+	case errors.Is(err, cache.ErrTarget):
+		return errors.New("Dieses Ziel ist nicht zulässig (Rechner im eigenen Gerät, Link-Local- und Metadaten-Adressen sind gesperrt).")
+	case errors.Is(err, cache.ErrPlain):
+		return errors.New("Ohne verschlüsselte Verbindung (TLS) wird nicht verbunden.")
+	case errors.Is(err, cache.ErrAuth):
+		return errors.New("Valkey hat die Anmeldung abgewiesen. Stimmen Benutzer und Kennwort?")
+	case errors.Is(err, cache.ErrProtocol):
+		return errors.New("Valkey hat unerwartet geantwortet. Ist das wirklich ein Valkey-Dienst?")
+	case errors.Is(err, cache.ErrTimeout):
+		return errors.New("Valkey antwortet zu langsam.")
 	}
-	if cache.IsServerError(err) {
-		return fmt.Errorf("Valkey antwortet mit einem Fehler (%s). Stimmen Benutzer und Kennwort?", err.Error())
-	}
-	return fmt.Errorf("Valkey ist nicht erreichbar (%s). Läuft der Dienst, stimmen Adresse und Kennwort?", err.Error())
+	return errors.New("Valkey ist nicht erreichbar. Läuft der Dienst, stimmen Adresse und TLS?")
 }
 
 // CacheModeWeb: POST /admin/server-config/cache/mode (mode=off|local|external, bei extern addr, user, password, tls).
@@ -359,29 +448,39 @@ func (h *Handler) CacheModeWeb(w http.ResponseWriter, r *http.Request) {
 	case h.db == nil:
 		err = errors.New("Ohne Datenbank lässt sich der Zwischenspeicher nicht einstellen")
 	case mode == cacheModeOff:
-		if e := h.setAppSetting(ctx, cacheSetMode, cacheModeOff); e != nil {
-			componentLog("cache").Error().Err(e).Msg("schalter speichern")
-			err = errors.New("Speichern hat nicht geklappt. Näheres steht im Server-Protokoll.")
-		} else {
+		rec := h.cacheRecordLoad(ctx)
+		rec.Mode = cacheModeOff
+		if err = h.cacheRecordSave(ctx, rec); err == nil {
 			msg = "Der Zwischenspeicher ist ausgeschaltet. Das PDH fragt wieder allein die Datenbank."
 		}
 	case mode == cacheModeLocal:
 		s := h.cacheLoad(ctx)
+		// Das Kennwort muss zum lokalen Dienst gehören (sonst hat der Agent es nie eingerichtet)
+		stored := h.cacheRecordLoad(ctx)
+		if stored.Bind != cacheBind(cacheModeLocal, "", "") || stored.PasswordEnc == "" {
+			s.Password, s.HasPassword = "", false
+		} else if pw, e := decryptSecret(h.cacheKey(), stored.PasswordEnc); e == nil {
+			s.Password, s.HasPassword = pw, true
+		}
 		s.Mode = cacheModeLocal
-		h.cacheEnsureInstance(ctx)
-		s.Instance = h.appSetting(ctx, cacheSetInstance, "")
 		switch {
 		case inDocker():
 			err = errCacheDocker
 		case !s.HasPassword || s.Password == "":
 			err = errors.New("Valkey ist noch nicht eingerichtet. Bitte zuerst „Valkey installieren“ drücken.")
 		default:
-			if e := cacheTest(ctx, cacheConfig(s, true)); e != nil {
-				err = cacheTestMsg(e)
-			} else if e := h.cacheSaveMode(ctx, cacheModeLocal); e != nil {
-				err = e
-			} else {
-				msg = "Der Zwischenspeicher ist eingeschaltet (Valkey auf diesem Server)."
+			var inst string
+			if inst, err = h.cacheEnsureInstance(ctx); err == nil {
+				s.Instance = inst
+				if e := cacheTest(ctx, cacheConfig(s, true)); e != nil {
+					err = cacheTestMsg(e)
+				} else {
+					stored = h.cacheRecordLoad(ctx)
+					stored.Mode = cacheModeLocal
+					if err = h.cacheRecordSave(ctx, stored); err == nil {
+						msg = "Der Zwischenspeicher ist eingeschaltet (Valkey auf diesem Server)."
+					}
+				}
 			}
 		}
 	case mode == cacheModeExternal:
@@ -399,55 +498,55 @@ func (h *Handler) CacheModeWeb(w http.ResponseWriter, r *http.Request) {
 	h.cacheRender(ctx, w, msg, err)
 }
 
-func (h *Handler) cacheSaveMode(ctx context.Context, mode string) error {
-	if e := h.setAppSetting(ctx, cacheSetMode, mode); e != nil {
-		componentLog("cache").Error().Err(e).Msg("schalter speichern")
-		return errors.New("Speichern hat nicht geklappt. Näheres steht im Server-Protokoll.")
-	}
-	return nil
-}
-
+// cacheSaveExternal: externer Valkey. TLS ist Pflicht. Das Kennwort gilt nur für das Ziel (Modus, Adresse, Benutzer), für
+// das es eingegeben wurde: Ändert sich das Ziel ohne neues Kennwort, gibt es einen Fehler. Alles wird als ein Datensatz
+// gespeichert, erst nach gelungener Prüfung.
 func (h *Handler) cacheSaveExternal(ctx context.Context, r *http.Request, msg *string) error {
-	h.cacheEnsureInstance(ctx)
-	s := h.cacheLoad(ctx)
-	s.Mode = cacheModeExternal
-	s.Addr = strings.TrimSpace(r.FormValue("addr"))
-	s.User = strings.TrimSpace(r.FormValue("user"))
-	s.TLS = r.FormValue("tls") == "1"
-	s.Instance = h.appSetting(ctx, cacheSetInstance, "")
-	if _, _, err := cacheSplitAddr(s.Addr); err != nil {
+	inst, err := h.cacheEnsureInstance(ctx)
+	if err != nil {
 		return err
 	}
-	if len(s.User) > 64 || len(r.FormValue("password")) > 256 || strings.ContainsAny(s.User+r.FormValue("password"), "\r\n\x00") {
+	rec := h.cacheRecordLoad(ctx)
+	addr := strings.TrimSpace(r.FormValue("addr"))
+	user := strings.TrimSpace(r.FormValue("user"))
+	tlsOn := r.FormValue("tls") == "1"
+	newPass := r.FormValue("password")
+	if _, _, err := cacheSplitAddr(addr); err != nil {
+		return err
+	}
+	if !tlsOn {
+		return errors.New("Für einen externen Valkey ist die verschlüsselte Verbindung (TLS) Pflicht. Bitte „Verschlüsselte Verbindung (TLS)“ ankreuzen.")
+	}
+	if len(user) > 64 || len(newPass) > 256 || strings.ContainsAny(user+newPass, "\r\n\x00") {
 		return errors.New("Benutzer oder Kennwort enthält unzulässige Zeichen oder ist zu lang")
 	}
-	newPass := r.FormValue("password")
-	if newPass != "" {
-		s.Password = newPass
+	bind := cacheBind(cacheModeExternal, addr, user)
+	next := rec
+	next.Mode, next.Addr, next.User, next.TLS, next.Instance = cacheModeExternal, addr, user, tlsOn, inst
+	var password string
+	switch {
+	case newPass != "":
+		enc, e := encryptSecret(h.cacheKey(), newPass)
+		if e != nil {
+			return errors.New("Das Kennwort ließ sich nicht verschlüsseln")
+		}
+		next.PasswordEnc, next.Bind, password = enc, bind, newPass
+	case rec.PasswordEnc != "" && rec.Bind == bind:
+		pw, e := decryptSecret(h.cacheKey(), rec.PasswordEnc)
+		if e != nil {
+			return errCacheNewPass
+		}
+		next.PasswordEnc, next.Bind, password = rec.PasswordEnc, rec.Bind, pw
+	case rec.PasswordEnc != "":
+		return errCacheNewPass // anderes Ziel: das alte Kennwort wird nicht übernommen
+	default:
+		next.PasswordEnc, next.Bind = "", ""
 	}
+	s := cacheStored{Mode: cacheModeExternal, Addr: addr, User: user, TLS: tlsOn, Instance: inst, Password: password}
 	if err := cacheTest(ctx, cacheConfig(s, true)); err != nil {
 		return cacheTestMsg(err)
 	}
-	enc := ""
-	if newPass != "" {
-		var err error
-		if enc, err = encryptSecret(h.cacheKey(), newPass); err != nil {
-			return errors.New("Das Kennwort ließ sich nicht verschlüsseln")
-		}
-	}
-	for k, v := range map[string]string{cacheSetAddr: s.Addr, cacheSetUser: s.User, cacheSetTLS: map[bool]string{true: "1", false: "0"}[s.TLS]} {
-		if e := h.setAppSetting(ctx, k, v); e != nil {
-			componentLog("cache").Error().Err(e).Msg("einstellung speichern")
-			return errors.New("Speichern hat nicht geklappt. Näheres steht im Server-Protokoll.")
-		}
-	}
-	if enc != "" {
-		if e := h.setAppSetting(ctx, cacheSetPass, enc); e != nil {
-			componentLog("cache").Error().Err(e).Msg("kennwort speichern")
-			return errors.New("Speichern hat nicht geklappt. Näheres steht im Server-Protokoll.")
-		}
-	}
-	if err := h.cacheSaveMode(ctx, cacheModeExternal); err != nil {
+	if err := h.cacheRecordSave(ctx, next); err != nil {
 		return err
 	}
 	*msg = "Der Zwischenspeicher ist eingeschaltet (externer Valkey)."
@@ -478,30 +577,42 @@ func (h *Handler) CacheInstallWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) cacheInstall(ctx context.Context, uid string) error {
-	s := h.cacheLoad(ctx)
-	if s.Password == "" {
+	inst, err := h.cacheEnsureInstance(ctx)
+	if err != nil {
+		return err
+	}
+	rec := h.cacheRecordLoad(ctx)
+	if rec.Mode == cacheModeExternal {
+		return errors.New("Es ist ein externer Valkey eingetragen. Bitte zuerst den Zwischenspeicher ausschalten.")
+	}
+	localBind := cacheBind(cacheModeLocal, "", "")
+	var pw string
+	if rec.PasswordEnc != "" && rec.Bind == localBind {
+		if p, e := decryptSecret(h.cacheKey(), rec.PasswordEnc); e == nil {
+			pw = p
+		}
+	}
+	if pw == "" {
 		if h.Mirror().On {
 			return errors.New("Dieser Server ist der Spiegel. Das Kennwort für Valkey legt der aktive Server an – bitte dort zuerst „Valkey installieren“ drücken.")
 		}
-		pw, err := cacheNewPassword()
-		if err != nil {
+		if pw, err = cacheNewPassword(); err != nil {
 			return errors.New("Kennwort konnte nicht erzeugt werden")
 		}
-		enc, err := encryptSecret(h.cacheKey(), pw)
-		if err != nil {
+		enc, e := encryptSecret(h.cacheKey(), pw)
+		if e != nil {
 			return errors.New("Das Kennwort ließ sich nicht verschlüsseln")
 		}
-		if e := h.setAppSetting(ctx, cacheSetPass, enc); e != nil {
-			componentLog("cache").Error().Err(e).Msg("kennwort speichern")
-			return errors.New("Speichern hat nicht geklappt. Näheres steht im Server-Protokoll.")
+		// Das neue lokale Kennwort ersetzt ein Kennwort eines anderen Ziels; der Betrieb bleibt solange aus
+		next := rec
+		next.Mode, next.PasswordEnc, next.Bind, next.Addr, next.User, next.TLS = cacheModeOff, enc, localBind, "", "", false
+		if err = h.cacheRecordSave(ctx, next); err != nil {
+			return err
 		}
-		_ = h.setAppSetting(ctx, cacheSetUser, cacheLocalUser)
-		s.Password = pw
 	}
-	h.cacheEnsureInstance(ctx)
 	actx, cancel := context.WithTimeout(ctx, cacheAgentTimeout)
 	defer cancel()
-	e := h.agentJSON(actx, http.MethodPost, "/v1/valkey/install", map[string]any{"password": s.Password, "port": cacheLocalPort}, nil)
+	e := h.agentJSON(actx, http.MethodPost, "/v1/valkey/install", map[string]any{"password": pw, "port": cacheLocalPort, "instance": inst}, nil)
 	lg := componentLog("cache")
 	if e != nil {
 		lg.Warn().Str("von", uid).Str("fehler", e.Error()).Msg("valkey installieren")
@@ -554,8 +665,7 @@ func (h *Handler) CacheFlushWeb(w http.ResponseWriter, r *http.Request) {
 	h.cacheRender(ctx, w, msg, err)
 }
 
-// cacheFlushAll entwertet alle Bereiche (außer den Freigaben je Person, die entwerten sich über ihre eigenen Bereiche und
-// laufen binnen 15 Minuten ab).
+// cacheFlushAll entwertet alle Bereiche (die Freigaben der Abteilungsgrenze liegen nur im Speicher des Servers und werden hier mit verworfen).
 func cacheFlushAll(ctx context.Context) error {
 	cctx, cancel := cacheCtx(ctx)
 	defer cancel()
@@ -584,7 +694,9 @@ func (h *Handler) CacheRemoveWeb(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("Der Update-Agent ist nicht eingerichtet")
 	default:
 		if !h.Mirror().On && h.cacheLoad(ctx).Mode == cacheModeLocal {
-			if e := h.cacheSaveMode(ctx, cacheModeOff); e != nil {
+			rec := h.cacheRecordLoad(ctx)
+				rec.Mode = cacheModeOff
+				if e := h.cacheRecordSave(ctx, rec); e != nil {
 				err = e
 				break
 			}

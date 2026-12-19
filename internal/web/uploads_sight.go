@@ -84,7 +84,7 @@ func (h *Handler) uploadRowSight(r *http.Request, rel string, f uploadFile) (upl
 		h.uploadSightStore(key, res)
 		if useCache {
 			cctx, cancel := cacheCtx(r.Context())
-			_ = cache.Default().SetAt(cctx, cacheAreaUploads, cgen, uploadSightCacheKey(key), []byte{byte('0' + int(res))}, uploadsSightTTL)
+			_ = cache.Default().SetAt(cctx, cacheAreaUploads, cgen, uploadSightCacheKey(key), []byte{byte('0' + int(res))}, cache.MaxTTL)
 			cancel()
 		}
 	}

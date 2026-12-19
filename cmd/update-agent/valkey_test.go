@@ -46,8 +46,11 @@ func TestValkeyInstallRejectsBadInput(t *testing.T) {
 		return nil
 	}}
 	for _, body := range []string{
-		`{"password":"kurz","port":6380}`,
-		`{"password":"` + valkeyTestPass + `;rm","port":6380}`,
+		`{"password":"kurz","port":6380,"instance":"0123456789abcdef"}`,
+		`{"password":"`+valkeyTestPass+`","port":6380}`,
+		`{"password":"`+valkeyTestPass+`","port":6380,"instance":"pdh"}`,
+		`{"password":"`+valkeyTestPass+`","port":6380,"instance":"0123456789abcdef*"}`,
+		`{"password":"` + valkeyTestPass + `;rm","port":6380,"instance":"0123456789abcdef"}`,
 		`{"password":"` + valkeyTestPass + `","port":80}`,
 		`{"password":"` + valkeyTestPass + `","port":70000}`,
 		`kaputt`,
@@ -71,12 +74,12 @@ func TestValkeyInstallRunsAndNeverSendsPasswordToHost(t *testing.T) {
 		return nil
 	}}
 	rec := httptest.NewRecorder()
-	a.valkeyInstallHandler(rec, httptest.NewRequest(http.MethodPost, "/v1/valkey/install", strings.NewReader(`{"password":"`+valkeyTestPass+`","port":6380}`)))
+	a.valkeyInstallHandler(rec, httptest.NewRequest(http.MethodPost, "/v1/valkey/install", strings.NewReader(`{"password":"`+valkeyTestPass+`","port":6380,"instance":"0123456789abcdef"}`)))
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("Start: %d %s", rec.Code, rec.Body.String())
 	}
 	rec = httptest.NewRecorder()
-	a.valkeyInstallHandler(rec, httptest.NewRequest(http.MethodPost, "/v1/valkey/install", strings.NewReader(`{"password":"`+valkeyTestPass+`","port":6380}`)))
+	a.valkeyInstallHandler(rec, httptest.NewRequest(http.MethodPost, "/v1/valkey/install", strings.NewReader(`{"password":"`+valkeyTestPass+`","port":6380,"instance":"0123456789abcdef"}`)))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("zweiter Start: %d %s", rec.Code, rec.Body.String())
 	}
@@ -95,7 +98,7 @@ func TestValkeyInstallRunsAndNeverSendsPasswordToHost(t *testing.T) {
 		t.Fatalf("Status: %+v", st)
 	}
 	sum := sha256.Sum256([]byte(valkeyTestPass))
-	if gotEnv["PDH_VALKEY_HASH"] != hex.EncodeToString(sum[:]) || gotEnv["PDH_VALKEY_PORT"] != "6380" {
+	if gotEnv["PDH_VALKEY_HASH"] != hex.EncodeToString(sum[:]) || gotEnv["PDH_VALKEY_PORT"] != "6380" || gotEnv["PDH_VALKEY_INST"] != "0123456789abcdef" {
 		t.Fatalf("Umgebung: %v", gotEnv)
 	}
 	for k, v := range gotEnv {
@@ -118,15 +121,14 @@ func TestValkeyInstallScriptSafety(t *testing.T) {
 	// Muss: nur lokal, ohne Speichern, begrenzt, ACL ohne gefährliche Befehle, eigener Dienst, klare Meldung ohne Paket
 	for _, want := range []string{
 		"bind 127.0.0.1", `save ""`, "appendonly no", "maxmemory 64mb", "allkeys-lru", "protected-mode yes",
-		"user default off", "-@all +get +set +del +incr +ping +info", "~pdh:*", "valkey-pdh.service", "NoNewPrivileges=true",
+		"user default off", "-@all +get +set +del +ping +info", "~pdh:v1:$INST:*", "PDH-verwaltet", "/usr/bin/valkey-server", ".pdh-managed", "valkey-pdh.service", "NoNewPrivileges=true",
 		"ist in den Paketquellen dieses Servers nicht vorhanden", "Es wurde nichts verändert",
-		"disable --now valkey-server.service",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("Installationsskript ohne %q", want)
 		}
 	}
-	for _, bad := range []string{"flushall", "FLUSHALL", "+@all", "+config", "+keys", "+debug", "bind 0.0.0.0", "requirepass", "docker"} {
+	for _, bad := range []string{"+incr", "valkey-server.service", "command -v valkey-server", "flushall", "FLUSHALL", "+@all", "+config", "+keys", "+debug", "bind 0.0.0.0", "requirepass", "docker"} {
 		if strings.Contains(s, bad) {
 			t.Errorf("Installationsskript enthält %q", bad)
 		}
@@ -138,6 +140,21 @@ func TestValkeyInstallScriptSafety(t *testing.T) {
 }
 
 // Das Skript muss als Bash gültig sein (Syntaxprüfung ohne Ausführung); in Git Bash/Linux vorhanden.
+// Entfernen löscht nur Dateien mit PDH-Marke und rührt den Paketdienst nie an.
+func TestValkeyRemoveScriptOnlyOwnMarkedFiles(t *testing.T) {
+	s := valkeyRemoveInner
+	for _, want := range []string{"PDH-verwaltet", ".pdh-managed", "gehört nicht zum PDH", "Es wurde nichts gelöscht"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("Entfernen ohne %q", want)
+		}
+	}
+	for _, bad := range []string{"rm -rf", "valkey-server.service", "apt-get remove", "apt remove"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("Entfernen enthält %q", bad)
+		}
+	}
+}
+
 func TestValkeyScriptsSyntax(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	if err != nil {

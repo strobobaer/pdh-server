@@ -104,9 +104,6 @@ func adminHomeGranted(uid, fp string) []string {
 
 // adminHomeGrantedUntil: wie adminHomeGranted, dazu der früheste Ablauf der benutzten Freigaben (Null = keine).
 func adminHomeGrantedUntil(uid, fp string) ([]string, time.Time) {
-	if cacheOn() {
-		return adminHomeGrantedCache(uid, fp)
-	}
 	adminHomeGrants.Lock()
 	defer adminHomeGrants.Unlock()
 	now := time.Now()
@@ -132,7 +129,6 @@ func adminHomeGrant(uid, fp, dept string) {
 	adminHomeGrants.Lock()
 	adminHomeGrants.m[adminHomeGrantKey(uid, fp, dept)] = time.Now().Add(adminHomeTTL)
 	adminHomeGrants.Unlock()
-	adminHomeGrantCache(uid, fp, dept)
 	adminHomeCacheClear()
 }
 
@@ -154,7 +150,6 @@ func adminHomeRevoke(uid, fp string) {
 		}
 	}
 	adminHomeGrants.Unlock()
-	adminHomeRevokeCache(uid, fp)
 	adminHomeCacheClear()
 }
 
@@ -355,4 +350,13 @@ func (h *Handler) AdminHomeUnlock(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 	}
 	h.render(w, "abteilung_freigeben", d)
+}
+
+// adminHomeGrantsFlush: „Leeren“ – alle Freigaben dieses Servers gelten als zurückgezogen. Die Freigaben liegen nur im
+// Speicher des Servers (nie im Zwischenspeicher Valkey): Widerruf und Ablauf hängen an keinem Netzdienst.
+func adminHomeGrantsFlush() {
+	adminHomeGrants.Lock()
+	adminHomeGrants.m = map[string]time.Time{}
+	adminHomeGrants.Unlock()
+	adminHomeCacheClear()
 }

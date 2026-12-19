@@ -174,7 +174,7 @@ func (h *Handler) authNetsStored(ctx context.Context) authNetConfig {
 		if useCache && !cfg.Broken {
 			if b, err := json.Marshal(cfg); err == nil {
 				cctx, ccancel := cacheCtx(ctx)
-				_ = cache.Default().SetAt(cctx, cacheAreaNets, cgen, "cfg", b, authNetsTTL)
+				_ = cache.Default().SetAt(cctx, cacheAreaNets, cgen, "cfg", b, cache.MaxTTL)
 				ccancel()
 			}
 		}
@@ -189,19 +189,23 @@ func (h *Handler) authNetsStored(ctx context.Context) authNetConfig {
 }
 
 // forgetAuthNets verwirft den Zwischenspeicher (nach dem Speichern der Netze, in Tests).
+// Reihenfolge: ZUERST den Zwischenspeicher Valkey entwerten (neues Token), DANN den Speicher des Servers leeren. So kann ein
+// Leser dazwischen keinen alten Stand mehr ablegen (SetAt prüft das Token, der Server-Speicher prüft c.gen). Scheitert
+// der Bump, bleibt der Bereich gesperrt; mit getrennten Valkey-Instanzen (Spiegel) gilt als Grenze die Lebensdauer
+// von höchstens 5 Sekunden.
 func (h *Handler) forgetAuthNets() {
-	c := &h.authNetCache
-	c.mu.Lock()
-	c.valid = false
-	c.gen++
-	c.mu.Unlock()
-	if cacheOn() { // nach dem Speichern: die Abschrift im Zwischenspeicher entwerten (scheitert es, liest die Datenbank)
+	if cacheOn() {
 		cctx, cancel := cacheCtx(context.Background())
 		defer cancel()
 		if err := cache.Default().Bump(cctx, cacheAreaNets); err != nil {
 			cache.Default().NoteFallback()
 		}
 	}
+	c := &h.authNetCache
+	c.mu.Lock()
+	c.valid = false
+	c.gen++
+	c.mu.Unlock()
 }
 
 func (h *Handler) loadAuthNets(ctx context.Context) authNetConfig {

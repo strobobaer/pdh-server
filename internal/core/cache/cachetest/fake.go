@@ -1,4 +1,4 @@
-// Package cachetest enthält einen Valkey aus dem Speicher für Tests (AUTH, PING, GET, SET PX, DEL, INCR, INFO).
+// Package cachetest enthält einen Valkey aus dem Speicher für Tests (AUTH, PING, GET, SET PX/NX, DEL, INFO).
 // Nur für Tests: Es gibt Hebel, um Ausfall, Langsamkeit und Fehler nachzustellen.
 package cachetest
 
@@ -121,6 +121,13 @@ func (f *Fake) serve(c net.Conn) {
 			}
 		case "SET":
 			f.mu.Lock()
+			if len(args) == 4 && strings.ToUpper(args[3]) == "NX" {
+				if _, had := f.data[args[1]]; had {
+					f.mu.Unlock()
+					_, _ = c.Write([]byte("$-1\r\n"))
+					continue
+				}
+			}
 			f.data[args[1]] = args[2]
 			delete(f.exp, args[1])
 			if len(args) >= 5 && strings.ToUpper(args[3]) == "PX" {
@@ -143,13 +150,6 @@ func (f *Fake) serve(c net.Conn) {
 			} else {
 				_, _ = c.Write([]byte(":0\r\n"))
 			}
-		case "INCR":
-			f.mu.Lock()
-			n, _ := strconv.Atoi(f.data[args[1]])
-			n++
-			f.data[args[1]] = strconv.Itoa(n)
-			f.mu.Unlock()
-			_, _ = c.Write([]byte(":" + strconv.Itoa(n) + "\r\n"))
 		case "INFO":
 			body := "# Server\r\nvalkey_version:8.0.1\r\nrole:master\r\nused_memory:1048576\r\n# Keyspace\r\ndb0:keys=3,expires=3\r\n"
 			_, _ = c.Write([]byte("$" + strconv.Itoa(len(body)) + "\r\n" + body + "\r\n"))
@@ -192,3 +192,12 @@ func readCmd(br *bufio.Reader) ([]string, error) {
 	}
 	return out, nil
 }
+
+// Evict entfernt einen Schlüssel (wie eine Verdrängung durch allkeys-lru).
+func (f *Fake) Evict(k string) {
+	f.mu.Lock()
+	delete(f.data, k)
+	delete(f.exp, k)
+	f.mu.Unlock()
+}
+

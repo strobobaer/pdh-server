@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ import (
 func useFakeCache(t *testing.T) *cachetest.Fake {
 	t.Helper()
 	f := cachetest.New(t)
-	cache.Default().Configure(cache.Config{Enabled: true, Addr: f.Addr(), Instance: "test", OpTimeout: 300 * time.Millisecond, BreakerFor: 100 * time.Millisecond})
+	cache.Default().Configure(cache.Config{Enabled: true, AllowLoopback: true, Addr: f.Addr(), Instance: "test", Budget: 300 * time.Millisecond, BreakerFor: 100 * time.Millisecond})
 	t.Cleanup(func() {
 		cache.Default().Configure(cache.Config{})
 		adminHomeRevoke("u-cache", "")
@@ -24,12 +25,12 @@ func useFakeCache(t *testing.T) *cachetest.Fake {
 }
 
 func TestCacheConfigLocalAndExternal(t *testing.T) {
-	loc := cacheConfig(cacheStored{Mode: cacheModeLocal, Addr: "fremd:1", User: "x", Password: "pw", Instance: "i"}, true)
-	if loc.Addr != "127.0.0.1:6380" || loc.User != "pdh" || loc.TLS || !loc.Enabled || loc.Password != "pw" {
+	loc := cacheConfig(cacheStored{Mode: cacheModeLocal, Addr: "fremd:1", User: "x", Password: "pw", Instance: "0123456789abcdef"}, true)
+	if loc.Addr != "127.0.0.1:6380" || loc.User != "pdh" || loc.TLS || !loc.Enabled || loc.Password != "pw" || !loc.AllowLoopback {
 		t.Fatalf("lokal muss immer 127.0.0.1 und Benutzer pdh sein: %+v", loc)
 	}
 	ext := cacheConfig(cacheStored{Mode: cacheModeExternal, Addr: "valkey.firma.local:6379", User: "u", Password: "pw", TLS: true}, true)
-	if ext.Addr != "valkey.firma.local:6379" || ext.User != "u" || !ext.TLS {
+	if ext.Addr != "valkey.firma.local:6379" || ext.User != "u" || !ext.TLS || ext.AllowLoopback {
 		t.Fatalf("extern: %+v", ext)
 	}
 	if cacheConfig(cacheStored{Mode: cacheModeOff}, false).Enabled {
@@ -37,19 +38,27 @@ func TestCacheConfigLocalAndExternal(t *testing.T) {
 	}
 }
 
+const testInst = "0123456789abcdef"
+
 func TestCacheConfigOK(t *testing.T) {
-	if cacheConfigOK(cacheStored{Mode: cacheModeLocal}) {
+	if cacheConfigOK(cacheStored{Mode: cacheModeExternal, Addr: "10.0.0.5:6379", Instance: testInst}) {
+		t.Fatal("extern ohne TLS ist nicht zulässig")
+	}
+	if cacheConfigOK(cacheStored{Mode: cacheModeLocal, Password: "x"}) {
+		t.Fatal("ohne Installationskennung nie")
+	}
+	if cacheConfigOK(cacheStored{Mode: cacheModeLocal, Instance: testInst}) {
 		t.Fatal("lokal ohne Kennwort ist nicht einsatzbereit")
 	}
-	if !cacheConfigOK(cacheStored{Mode: cacheModeLocal, Password: "x"}) {
+	if !cacheConfigOK(cacheStored{Mode: cacheModeLocal, Password: "x", Instance: testInst}) {
 		t.Fatal("lokal mit Kennwort ist einsatzbereit")
 	}
 	for _, bad := range []string{"", "nurhost", "host:0", "host:99999", "host:abc", ":6379"} {
-		if cacheConfigOK(cacheStored{Mode: cacheModeExternal, Addr: bad}) {
+		if cacheConfigOK(cacheStored{Mode: cacheModeExternal, Addr: bad, TLS: true, Instance: testInst}) {
 			t.Errorf("Adresse %q darf nicht gelten", bad)
 		}
 	}
-	if !cacheConfigOK(cacheStored{Mode: cacheModeExternal, Addr: "10.0.0.5:6379"}) {
+	if !cacheConfigOK(cacheStored{Mode: cacheModeExternal, Addr: "10.0.0.5:6379", TLS: true, Instance: testInst}) {
 		t.Fatal("gültige Adresse")
 	}
 }
@@ -65,74 +74,31 @@ func TestCacheNewPassword(t *testing.T) {
 	}
 }
 
-// Freigaben der Abteilungsgrenze: Mit Zwischenspeicher gilt nur Valkey; jeder Ausfall heißt „keine Freigabe“.
-func TestAdminGrantsInValkeyFailClosed(t *testing.T) {
+// Freigaben der Abteilungsgrenze liegen nie im Zwischenspeicher: auch bei eingeschaltetem Valkey gilt nur der Speicher
+// des Servers, und ein Ausfall von Valkey ändert nichts (Zurückziehen hängt nicht von Valkey ab).
+func TestAdminGrantsNeverTouchValkey(t *testing.T) {
 	f := useFakeCache(t)
+	before := f.Cmds.Load()
 	adminHomeGrant("u-cache", "fp1", "dept-1")
-	got, until := adminHomeGrantedUntil("u-cache", "fp1")
-	if len(got) != 1 || got[0] != "dept-1" || !until.After(time.Now()) {
-		t.Fatalf("Freigabe aus Valkey erwartet, bekam %v %v", got, until)
+	if got, until := adminHomeGrantedUntil("u-cache", "fp1"); len(got) != 1 || got[0] != "dept-1" || !until.After(time.Now()) {
+		t.Fatalf("Freigabe aus dem Speicher des Servers erwartet, bekam %v %v", got, until)
 	}
-	if other, _ := adminHomeGrantedUntil("u-cache", "fp2"); len(other) != 0 {
-		t.Fatal("eine andere Sitzung darf die Freigabe nicht sehen")
-	}
-	if other, _ := adminHomeGrantedUntil("u-fremd", "fp1"); len(other) != 0 {
-		t.Fatal("eine andere Person darf die Freigabe nicht sehen")
-	}
-
-	// Ausfall: nie eine Freigabe, auch nicht aus dem Speicher des Servers
 	f.Down.Store(true)
-	if got, _ := adminHomeGrantedUntil("u-cache", "fp1"); len(got) != 0 {
-		t.Fatalf("bei Ausfall darf es keine Freigabe geben, bekam %v", got)
+	if got, _ := adminHomeGrantedUntil("u-cache", "fp1"); len(got) != 1 {
+		t.Fatal("Valkey-Ausfall darf die Freigabe nicht berühren")
 	}
-	// Zurückziehen während des Ausfalls scheitert in Valkey – nach der Rückkehr darf die Freigabe NICHT wieder gelten
 	adminHomeRevoke("u-cache", "fp1")
+	if got, _ := adminHomeGrantedUntil("u-cache", "fp1"); len(got) != 0 {
+		t.Fatal("Zurückziehen muss ohne Valkey wirken")
+	}
 	f.Down.Store(false)
-	time.Sleep(150 * time.Millisecond) // Schutzschalter
-	if got, _ := adminHomeGrantedUntil("u-cache", "fp1"); len(got) != 0 {
-		t.Fatalf("zurückgezogene Freigabe kehrte nach dem Ausfall zurück: %v", got)
+	if f.Cmds.Load() != before {
+		t.Fatalf("Freigaben haben Valkey angesprochen (%d Befehle)", f.Cmds.Load()-before)
 	}
-	// und es lässt sich wieder freigeben
-	adminHomeGrant("u-cache", "fp1", "dept-2")
-	if got, _ := adminHomeGrantedUntil("u-cache", "fp1"); len(got) != 1 || got[0] != "dept-2" {
-		t.Fatalf("nach Erholung muss eine neue Freigabe gelten: %v", got)
-	}
-}
-
-func TestAdminGrantsRevokePersonAndSession(t *testing.T) {
-	useFakeCache(t)
-	adminHomeGrant("u-cache", "fpA", "d1")
-	adminHomeGrant("u-cache", "fpB", "d2")
-	adminHomeRevoke("u-cache", "fpA")
-	if got, _ := adminHomeGrantedUntil("u-cache", "fpA"); len(got) != 0 {
-		t.Fatal("Sitzung A zurückgezogen")
-	}
-	if got, _ := adminHomeGrantedUntil("u-cache", "fpB"); len(got) != 1 {
-		t.Fatal("Sitzung B bleibt")
-	}
-	adminHomeRevoke("u-cache", "")
-	if got, _ := adminHomeGrantedUntil("u-cache", "fpB"); len(got) != 0 {
-		t.Fatal("alle Sitzungen der Person zurückgezogen")
-	}
-}
-
-// Nach einem Neustart des PDH (neue Einrichtung) gelten Freigaben aus der Zeit davor nicht mehr – wie im Speicher.
-func TestAdminGrantsDoNotSurviveRestart(t *testing.T) {
-	f := useFakeCache(t)
-	adminHomeGrant("u-cache", "fp1", "dept-1")
-	cache.Default().Configure(cache.Config{Enabled: true, Addr: f.Addr(), Instance: "test", OpTimeout: 300 * time.Millisecond})
-	if got, _ := adminHomeGrantedUntil("u-cache", "fp1"); len(got) != 0 {
-		t.Fatalf("Freigabe überlebte den Neustart: %v", got)
-	}
-}
-
-// Ohne Zwischenspeicher bleibt alles wie bisher (Speicher des Servers).
-func TestAdminGrantsMemoryWhenCacheOff(t *testing.T) {
-	cache.Default().Configure(cache.Config{})
-	adminHomeGrant("u-mem", "fp", "dept-1")
-	t.Cleanup(func() { adminHomeRevoke("u-mem", "") })
-	if got := adminHomeGranted("u-mem", "fp"); len(got) != 1 {
-		t.Fatalf("Speicher des Servers erwartet: %v", got)
+	for _, k := range f.Keys() {
+		if strings.Contains(k, "grant") {
+			t.Fatalf("Freigabe im Zwischenspeicher: %s", k)
+		}
 	}
 }
 
@@ -145,6 +111,26 @@ func TestAdminGrantsFlush(t *testing.T) {
 	}
 }
 
+func TestCacheBindTiesPasswordToTarget(t *testing.T) {
+	a := cacheBind(cacheModeExternal, "valkey.firma.local:6379", "u")
+	if a == cacheBind(cacheModeExternal, "andere.firma.local:6379", "u") || a == cacheBind(cacheModeExternal, "valkey.firma.local:6379", "v") ||
+		a == cacheBind(cacheModeLocal, "valkey.firma.local:6379", "u") {
+		t.Fatal("Adresse, Benutzer und Modus müssen das Kennwort binden")
+	}
+	if cacheBind(cacheModeLocal, "x:1", "y") != cacheBind(cacheModeLocal, "", "") {
+		t.Fatal("lokal ist das Ziel fest")
+	}
+}
+
+func TestCacheErrorTextsAreFixed(t *testing.T) {
+	for _, e := range []error{cache.ErrAuth, cache.ErrTarget, cache.ErrPlain, cache.ErrProtocol, cache.ErrTimeout, cache.ErrUnavailable,
+		errors.New("WRONGPASS invalid password 10.0.0.9:6379 geheim")} {
+		got := cacheTestMsg(e).Error()
+		if strings.Contains(got, "WRONGPASS") || strings.Contains(got, "10.0.0.9") || strings.Contains(got, "geheim") {
+			t.Errorf("rohe Daten in der Anzeige: %q", got)
+		}
+	}
+}
 // Sicht auf Dateien: nur eine der drei bekannten Antworten zählt als Treffer; Fehler und Müll = nicht gefunden.
 func TestUploadSightFromCacheFailClosed(t *testing.T) {
 	f := useFakeCache(t)
@@ -195,7 +181,7 @@ func TestUploadSightLocalTTL(t *testing.T) {
 
 func TestCacheKeysAreVersionedAndNamespaced(t *testing.T) {
 	f := useFakeCache(t)
-	adminHomeGrant("u-cache", "fp", "d")
+	_ = cache.Default().Set(context.Background(), cacheAreaUploads, "k", []byte("0"), time.Second)
 	for _, k := range f.Keys() {
 		if !strings.HasPrefix(k, "pdh:v1:test:") {
 			t.Errorf("Schlüssel ohne Version und Installation: %s", k)

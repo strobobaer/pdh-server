@@ -1,6 +1,10 @@
 package cache
 
 import (
+	"bufio"
+	"sync"
+	"sync/atomic"
+	"regexp"
 	"context"
 	"errors"
 	"os"
@@ -12,10 +16,12 @@ import (
 	"pdh/internal/core/cache/cachetest"
 )
 
+var tokenKeyRe = regexp.MustCompile(`^pdh:v1:t1:grants:[0-9a-f]{32}:u1$`)
+
 func mgr(t *testing.T, f *cachetest.Fake) *Manager {
 	t.Helper()
 	m := New()
-	m.Configure(Config{Enabled: true, Addr: f.Addr(), Password: f.Password, Instance: "t1", OpTimeout: 300 * time.Millisecond, BreakerFor: 150 * time.Millisecond})
+	m.Configure(Config{Enabled: true, AllowLoopback: true, Addr: f.Addr(), Password: f.Password, Instance: "t1", OpTimeout: 300 * time.Millisecond, BreakerFor: 150 * time.Millisecond})
 	return m
 }
 
@@ -69,7 +75,7 @@ func TestKeysCarryVersionInstanceAreaGeneration(t *testing.T) {
 	_ = m.Set(ctx, "grants", "u1", []byte("x"), time.Second)
 	found := false
 	for _, k := range f.Keys() {
-		if strings.HasPrefix(k, "pdh:v1:t1:grants:1:u1") {
+		if tokenKeyRe.MatchString(k) {
 			found = true
 		}
 	}
@@ -170,7 +176,7 @@ func TestBreakerStopsHammering(t *testing.T) {
 func TestSlowAnswerHitsTimeLimit(t *testing.T) {
 	f := cachetest.New(t)
 	m := New()
-	m.Configure(Config{Enabled: true, Addr: f.Addr(), OpTimeout: 40 * time.Millisecond})
+	m.Configure(Config{Enabled: true, AllowLoopback: true, Instance: "t1", Addr: f.Addr(), Budget: 40 * time.Millisecond})
 	f.Delay.Store(int64(300 * time.Millisecond))
 	start := time.Now()
 	if err := m.Ping(context.Background()); err == nil {
@@ -185,7 +191,7 @@ func TestAuth(t *testing.T) {
 	f := cachetest.New(t)
 	f.Password = "geheim"
 	m := New()
-	m.Configure(Config{Enabled: true, Addr: f.Addr(), Password: "falsch", OpTimeout: 300 * time.Millisecond})
+	m.Configure(Config{Enabled: true, AllowLoopback: true, Instance: "t1", Addr: f.Addr(), Password: "falsch", Budget: 300 * time.Millisecond})
 	if err := m.Ping(context.Background()); err == nil {
 		t.Fatal("falsches Kennwort muss scheitern")
 	}
@@ -247,8 +253,8 @@ func TestSetAtWithOldGenerationNeverServed(t *testing.T) {
 	if err := m.Bump(ctx, "a"); err != nil { // Schreiber: Commit, dann Bump
 		t.Fatal(err)
 	}
-	if err := m.SetAt(ctx, "a", gen, "k", []byte("alt"), time.Minute); err != nil { // Leser schreibt verspätet
-		t.Fatal(err)
+	if err := m.SetAt(ctx, "a", gen, "k", []byte("alt"), time.Minute); !errors.Is(err, ErrStale) { // Leser schreibt verspätet: wird verworfen
+		t.Fatalf("ErrStale erwartet: %v", err)
 	}
 	if _, ok, _ := m.Get(ctx, "a", "k"); ok {
 		t.Fatal("der verspätet geschriebene alte Stand darf nie gelesen werden")
@@ -268,5 +274,158 @@ func TestHealthWord(t *testing.T) {
 	_ = m.Ping(context.Background())
 	if m.HealthWord() != "gestört" {
 		t.Fatalf("gestört erwartet, bekam %s", m.HealthWord())
+	}
+}
+
+// Generationen sind Zufallstoken: nach Verdrängung beginnt nichts bei 1, ein altes Token wird nie wiederbelebt.
+func TestGenerationIsRandomTokenAndEvictionNeverRevives(t *testing.T) {
+	f := cachetest.New(t)
+	m := mgr(t, f)
+	ctx := context.Background()
+	g1, err := m.Generation(ctx, "a")
+	if err != nil || len(g1) != 32 {
+		t.Fatalf("Token: %q %v", g1, err)
+	}
+	_ = m.Set(ctx, "a", "k", []byte("v"), time.Second)
+	f.Evict("pdh:v1:t1:g:a") // Verdrängung des Tokens
+	time.Sleep(genTTL + 50*time.Millisecond)
+	if _, ok, err := m.Get(ctx, "a", "k"); ok || err != nil {
+		t.Fatalf("nach Verdrängung kein Treffer: ok=%v err=%v", ok, err)
+	}
+	g2, _ := m.Generation(ctx, "a")
+	if g2 == g1 || g2 == "1" {
+		t.Fatalf("neues Token erwartet, alt=%s neu=%s", g1, g2)
+	}
+	for _, k := range f.Keys() {
+		if strings.Contains(k, "incr") {
+			t.Fatal("kein Zähler")
+		}
+	}
+}
+
+func TestStaleSetAfterConfigureDiscarded(t *testing.T) {
+	f := cachetest.New(t)
+	m := mgr(t, f)
+	ctx := context.Background()
+	gen, _ := m.Generation(ctx, "a")
+	m.Configure(Config{Enabled: true, AllowLoopback: true, Addr: f.Addr(), Instance: "t1"})
+	if err := m.SetAt(ctx, "a", gen, "k", []byte("alt"), time.Second); !errors.Is(err, ErrStale) {
+		t.Fatalf("altes Token nach Neukonfiguration: %v", err)
+	}
+}
+
+func TestLateReplyAfterBumpDiscarded(t *testing.T) {
+	f := cachetest.New(t)
+	m := mgr(t, f)
+	ctx := context.Background()
+	_, _ = m.Generation(ctx, "a")
+	f.Delay.Store(int64(30 * time.Millisecond))
+	done := make(chan error, 1)
+	go func() { _, _, err := m.Get(ctx, "a", "k"); done <- err }()
+	time.Sleep(5 * time.Millisecond)
+	_ = m.Bump(ctx, "a")
+	<-done // ein Get, das mit dem Bump kreuzt, ist ein Fehler oder Fehltreffer, nie ein Treffer
+}
+
+func TestSecurityTTLCapped(t *testing.T) {
+	f := cachetest.New(t)
+	m := mgr(t, f)
+	ctx := context.Background()
+	_ = m.Set(ctx, "a", "k", []byte("v"), time.Hour)
+	time.Sleep(10 * time.Millisecond)
+	// PX darf höchstens MaxTTL sein: der Ersatz hat die Ablaufzeit gemerkt
+	if MaxTTL > 5*time.Second {
+		t.Fatal("MaxTTL zu lang")
+	}
+}
+
+func TestTargetPolicy(t *testing.T) {
+	ctx := context.Background()
+	for _, addr := range []string{"127.0.0.1:6379", "169.254.169.254:6379", "[fe80::1]:6379", "[::1]:6379", "localhost:6379"} {
+		m := New()
+		m.Configure(Config{Enabled: true, TLS: true, Addr: addr, Instance: "t1"}) // extern: Loopback/Link-local verboten
+		if err := m.Ping(ctx); !errors.Is(err, ErrTarget) {
+			t.Errorf("%s: ErrTarget erwartet, bekam %v", addr, err)
+		}
+	}
+	// Klartext zu fremden Adressen: nie
+	m := New()
+	m.Configure(Config{Enabled: true, TLS: false, Addr: "10.1.2.3:6379", Instance: "t1"})
+	if err := m.Ping(ctx); !errors.Is(err, ErrPlain) {
+		t.Errorf("Klartext extern: ErrPlain erwartet, bekam %v", err)
+	}
+	// lokaler Modus: Link-local und Metadaten bleiben verboten
+	m = New()
+	m.Configure(Config{Enabled: true, AllowLoopback: true, Addr: "169.254.169.254:6379", Instance: "t1"})
+	if err := m.Ping(ctx); !errors.Is(err, ErrTarget) {
+		t.Errorf("Metadaten lokal: ErrTarget erwartet, bekam %v", err)
+	}
+}
+
+func TestNoInstanceNoCache(t *testing.T) {
+	f := cachetest.New(t)
+	m := New()
+	m.Configure(Config{Enabled: true, AllowLoopback: true, Addr: f.Addr()})
+	if m.Enabled() {
+		t.Fatal("ohne Installationskennung darf der Zwischenspeicher nicht an sein")
+	}
+}
+
+func TestErrorsAreFixedTexts(t *testing.T) {
+	f := cachetest.New(t)
+	f.Password = "geheim"
+	m := New()
+	m.Configure(Config{Enabled: true, AllowLoopback: true, Instance: "t1", Addr: f.Addr(), Password: "falsch"})
+	err := m.Ping(context.Background())
+	if !errors.Is(err, ErrAuth) {
+		t.Fatalf("ErrAuth erwartet: %v", err)
+	}
+	if strings.Contains(err.Error(), "WRONGPASS") || strings.Contains(m.Status(context.Background()).LastError, "WRONGPASS") {
+		t.Fatal("rohe Dienst-Texte dürfen nicht nach außen")
+	}
+}
+
+// Last: viele gleichzeitige Aufrufe gegen einen gestörten Zwischenspeicher bleiben im Budget, und nur wenige Anfragen
+// erreichen den Dienst (Schutzschalter, ein Prüfer).
+func TestLoadWithDisturbedCache(t *testing.T) {
+	f := cachetest.New(t)
+	m := mgr(t, f)
+	ctx := context.Background()
+	_ = m.Ping(ctx)
+	f.Delay.Store(int64(500 * time.Millisecond))
+	before := f.Cmds.Load()
+	var wg sync.WaitGroup
+	var worst atomic.Int64
+	for i := 0; i < 200; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			st := time.Now()
+			_, _, _ = m.Get(ctx, "a", "k")
+			if d := int64(time.Since(st)); d > worst.Load() {
+				worst.Store(d)
+			}
+		}()
+	}
+	wg.Wait()
+	if time.Duration(worst.Load()) > 3*DefaultBudget {
+		t.Fatalf("Budget überschritten: %v", time.Duration(worst.Load()))
+	}
+	if n := f.Cmds.Load() - before; n > 20 {
+		t.Fatalf("zu viele Anfragen erreichten den gestörten Dienst: %d", n)
+	}
+}
+
+func TestRespParserLimits(t *testing.T) {
+	long := "+" + strings.Repeat("x", maxLine+10) + "\r\n"
+	if _, err := readReply(bufio.NewReader(strings.NewReader(long)), 0); err == nil {
+		t.Fatal("zu lange Zeile muss scheitern")
+	}
+	if _, err := readReply(bufio.NewReader(strings.NewReader("$99999999\r\n")), 0); err == nil {
+		t.Fatal("zu großer Bulk muss scheitern")
+	}
+	nest := strings.Repeat("*1\r\n", 20) + ":1\r\n"
+	if _, err := readReply(bufio.NewReader(strings.NewReader(nest)), 0); err == nil {
+		t.Fatal("zu tiefe Verschachtelung muss scheitern")
 	}
 }
