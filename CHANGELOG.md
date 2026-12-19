@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.278] – 2026-12-19
+
+### Sicherheit
+- Die Lesewege der Schnittstelle prüfen jetzt Recht und Sicht wie die Seiten: Das Verzeichnis der Hersteller und Lieferanten zeigt ohne das Ansichtsrecht nur Name und Nummer (Bankdaten nur mit dem Bearbeiten-Recht), Zeitbuchungen eines Vorgangs und Anhänge gibt es nur mit Sicht auf den Vorgang bzw. den Datensatz, Wartungs-Checklisten nur mit dem Recht „Wartung ansehen“; ein Test erzwingt für jeden neuen lesenden Weg eine Regel.
+- Fremde Seiten dürfen das PDH standardmäßig nicht mehr einbetten (Schutz vor Clickjacking); wer das PDH bewusst einbettet, trägt die Herkunft unter Verwaltung › Server › Security ein oder wählt dort „Nur melden“.
+- Add-in-Webhooks, Drucker (IPP) und die Ollama-Adresse des Copilot erreichen das Firmennetz, aber keine Adressen des Servers selbst (außer Ollama auf demselben Rechner), keine Link-local- und keine Cloud-Daten-Adressen; das Webhook-Geheimnis eines Add-ins zeigt die Schnittstelle nie, nur „gesetzt“, und Fehlermeldungen nennen keine Netzdetails mehr.
+- Beim Umstellen des Datenschlüssels werden auch alte Klartext-Kennwörter der Verbindungen verschlüsselt; Grafana liest die Einstellungen, die Konfiguration der Verbindungen und die Sitzungs-Verwaltung nicht mehr, und bei SQL-Server- und MySQL-Verbindungen ohne TLS warnt die Verbindungsseite.
+- Ein Rollen- oder Kartenwechsel vergisst die gemerkten Geräte („Angemeldet bleiben“) der Person, und „Passwort vergessen“ begrenzt die Anfragen nach der Adresse des Absenders statt der des Proxys.
+
 ## [0.82.274] – 2026-12-18
 
 ### Sicherheit
