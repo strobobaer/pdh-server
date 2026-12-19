@@ -11,6 +11,8 @@ package hostnet
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/netip"
@@ -41,6 +43,45 @@ type Summary struct {
 	DNS     []string `json:"dns,omitempty"`
 	IPv6    []string `json:"v6,omitempty"` // nur zur Anzeige
 	Netplan bool     `json:"np,omitempty"` // Aktionen möglich (Ubuntu, netplan, systemd-networkd)
+	// Pending: eine Änderung der Adresse wartet auf Bestätigung (Zustandsdatei des Skripts).
+	// Der Partner sieht es im Lebenszeichen und ändert dann nichts (eine Änderung zur Zeit).
+	Pending bool `json:"pend,omitempty"`
+	// Search: Suchdomänen der Karte (ohne Routing-Domänen „~…“), für „Adresse bearbeiten“.
+	Search []string `json:"search,omitempty"`
+	// SearchOK: die Suchdomänen ließen sich lesen. Fehlschlag ist nicht „keine Suchdomäne“: Bei unbekanntem
+	// Stand überschreibt „Adresse bearbeiten“ nichts ohne ausdrückliche Entscheidung.
+	SearchOK bool `json:"search_ok,omitempty"`
+}
+
+// Generation ist die Kennung des Ausgangszustands für „Adresse bearbeiten“: Karte, Adresse, Gateway, Art, DNS,
+// Suchdomänen (nur wenn lesbar) und die Kennung der letzten Änderung (Zustandsdatei, "" = keine). Vorschau
+// (PDH) und Update-Agent berechnen sie mit derselben Funktion; der Agent vergleicht unter seiner Sperre und
+// lehnt einen Auftrag ab, dessen Ausgangszustand sich inzwischen geändert hat.
+func Generation(s Summary, lastID string) string {
+	parts := []string{"if=" + s.Iface, "addr=" + s.Addr, "gw=" + s.Gateway, "mode=" + s.Mode,
+		"dns=" + strings.Join(s.DNS, ","), "last=" + lastID}
+	if s.SearchOK {
+		parts = append(parts, "search="+strings.Join(s.Search, ","))
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:12])
+}
+
+// StateFile: Zustandsdatei von scripts/pdh-static-ip.sh.
+const StateFile = "/var/lib/pdh-net/state"
+
+// statePending: wartet laut Zustandsdatei eine Änderung auf Bestätigung?
+func statePending(readFile func(string) ([]byte, error)) bool {
+	b, err := readFile(StateFile)
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.TrimRight(l, "\r") == "state=pending" {
+			return true
+		}
+	}
+	return false
 }
 
 // DNS4 liefert nur die IPv4-DNS-Server.
@@ -58,6 +99,7 @@ func (s Summary) DNS4() []string {
 const (
 	maxDNS  = 5
 	maxIPv6 = 8
+	maxSearch = 3
 )
 
 // RunFunc führt einen Befehl aus und liefert seine Ausgabe.
@@ -90,6 +132,10 @@ func Collect(ctx context.Context, run RunFunc, readFile func(string) ([]byte, er
 		if out, err := run(ctx, "resolvectl", "dns", s.Iface); err == nil {
 			s.DNS = ParseResolvectl(string(out))
 		}
+		if out, err := run(ctx, "resolvectl", "domain", s.Iface); err == nil {
+			s.Search = capList(ParseResolvectlDomains(string(out)), maxSearch)
+				s.SearchOK = true
+		}
 	}
 	if len(s.DNS) == 0 {
 		for _, f := range []string{"/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"} {
@@ -103,6 +149,7 @@ func Collect(ctx context.Context, run RunFunc, readFile func(string) ([]byte, er
 	s.DNS = capList(s.DNS, maxDNS)
 	s.IPv6 = capList(s.IPv6, maxIPv6)
 	s.Netplan = netplanSupported(ctx, run, readFile)
+	s.Pending = statePending(readFile)
 	// ohne Standardroute ist unklar, welche Karte die des Servers ist
 	if s.Netplan && s.Addr != "" && s.Gateway != "" {
 		s.Mode = ModeStatic
@@ -266,6 +313,27 @@ func ParseResolvectl(out string) []string {
 			if a, err := netip.ParseAddr(w); err == nil {
 				res = appendUnique(res, a.String())
 			}
+		}
+	}
+	return res
+}
+
+// ParseResolvectlDomains wertet `resolvectl domain <karte>` aus („Link 2 (eth0): firma.example ~.“).
+// Routing-Domänen („~…“) sind keine Suchdomänen und fallen weg; Namen werden klein geschrieben.
+func ParseResolvectlDomains(out string) []string {
+	var res []string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		i := strings.Index(line, "):")
+		if i < 0 || !strings.HasPrefix(line, "Link") {
+			continue
+		}
+		for _, w := range strings.Fields(line[i+2:]) {
+			w = strings.ToLower(strings.Trim(w, "."))
+			if w == "" || strings.HasPrefix(w, "~") {
+				continue
+			}
+			res = appendUnique(res, w)
 		}
 	}
 	return res

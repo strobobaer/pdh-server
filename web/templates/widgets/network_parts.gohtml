@@ -98,16 +98,20 @@
   <div role="status">{{if $v.Unread}}<b>Laufende Änderung</b>: {{$v.UnreadText}}{{else}}<b>{{.ActionText}}</b>{{with .By}} ({{.}}){{end}}:
   {{if and .Applied (not $v.Running)}}angewendet. Bitte prüfen, ob die Seite noch erreichbar ist.{{else}}wird angewendet …{{end}}{{end}}</div>
   <div class="nw-srv-count" aria-live="off">Noch <b data-nw-deadline="{{.Deadline.Unix}}" data-nw-now="{{$v.Now}}">{{$v.Remaining}}</b> Min. – ohne Bestätigung stellt der Server danach die vorige Einstellung von selbst wieder her.</div>
+  {{with $v.NewLink}}<div class="nw-note" role="status"><i class="ti ti-external-link" aria-hidden="true"></i> Neue Adresse des Servers: <a href="{{.}}">{{.}}</a> – dort die Seite öffnen und „Einstellung behalten“ drücken, wenn diese Seite nicht mehr antwortet.</div>{{end}}
+  {{with $v.DNSWarn}}<div class="nw-note nw-srv-warn" role="status"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.}} {{t "Bitte vor dem Bestätigen prüfen, ob die Namensauflösung funktioniert."}}</div>{{end}}
   {{if and $v.Admin .Applied (not $v.Running)}}{{if $v.VIPMissing}}
   <div class="nw-note" role="status"><i class="ti ti-loader-2" aria-hidden="true"></i> {{$v.VIPWaitText}}</div>
+  {{else if eq .DNSCheck "pending"}}
+  <div class="nw-note" role="status"><i class="ti ti-loader-2" aria-hidden="true"></i> {{t "Die DNS-Server werden mit der neuen Einstellung geprüft – „Einstellung behalten“ erscheint danach."}}</div>
   {{else}}
   <form hx-post="/admin/network/server/confirm" hx-target="#nw-server" hx-swap="outerHTML" hx-disabled-elt="find button">
-    <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dl" value="{{.Deadline.Unix}}">
-    <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-check" aria-hidden="true"></i> Seite erreichbar – Einstellung behalten</button>
+    <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dl" value="{{.Deadline.Unix}}">{{if eq .DNSCheck "warn"}}<input type="hidden" name="dns_override" value="1">{{end}}
+    <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-check" aria-hidden="true"></i> {{if eq .DNSCheck "warn"}}{{t "Trotzdem bestätigen"}}{{else}}Seite erreichbar – Einstellung behalten{{end}}</button>
   </form>{{end}}{{end}}
 </div>
 {{end}}{{else if $v.Running}}
-<div class="nw-srv-state" role="status"><i class="ti ti-loader-2" aria-hidden="true"></i> Die Änderung wird vorbereitet …{{if $v.Unread}} {{$v.UnreadText}}{{end}}</div>
+<div class="nw-srv-state" role="status"><i class="ti ti-loader-2" aria-hidden="true"></i> Die Änderung wird vorbereitet …{{if $v.Unread}} {{$v.UnreadText}}{{end}}{{with $v.NewLink}}<br>Neue Adresse des Servers: <a href="{{.}}">{{.}}</a>{{end}}</div>
 {{end}}
 {{with $v.Last}}<div class="nw-note">{{$v.LastText}}</div>{{end}}
 {{with $v.JobErr}}<div class="nw-srv-state nw-srv-warn" role="status"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Letzter Versuch gescheitert: {{.}}</div>{{end}}
@@ -115,8 +119,10 @@
 {{if $v.Admin}}
 {{if $v.Blocked}}<div class="nw-srv-state nw-srv-warn" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{$v.Blocked}}</div>
 {{else if $v.CanAct}}
+{{if $v.Edit}}{{template "nw-server-edit" (dict "V" $v "C" $c "E" $v.Edit)}}{{else}}
 <div class="nw-srv-acts">
-  {{if $v.CanFix}}<button type="button" class="btn btn-small btn-primary" onclick="document.getElementById('nw-dlg-fix').showModal()"><i class="ti ti-pin" aria-hidden="true"></i> Jetzige Adresse fest einstellen</button>{{end}}
+  <button type="button" class="btn btn-small btn-primary" hx-get="/admin/network/server?edit=1" hx-target="#nw-server" hx-swap="outerHTML"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Adresse bearbeiten"}}</button>
+  {{if $v.CanFix}}<button type="button" class="btn btn-small" onclick="document.getElementById('nw-dlg-fix').showModal()"><i class="ti ti-pin" aria-hidden="true"></i> Jetzige Adresse fest einstellen</button>{{end}}
   <button type="button" class="btn btn-small" onclick="document.getElementById('nw-dlg-dns').showModal()"><i class="ti ti-world" aria-hidden="true"></i> DNS-Server ändern</button>
 </div>
 {{if $v.CanFix}}
@@ -164,6 +170,74 @@
 </dialog>
 {{end}}
 {{end}}
+{{end}}
+{{end}}
+
+{{/* „Adresse bearbeiten“ (internal/web/network_server_edit.go): Formular, danach Vorschau vorher/nachher mit
+     Warnungen, Bestätigung (Kennwort, wenn die Anmeldung älter als 10 Minuten ist) und Anwenden.
+     Daten: V = NetServerView, C = eigene NetServerCard, E = NetEditView. Ohne Dialog und ohne Skript. */}}
+{{define "nw-server-edit"}}{{$v := .V}}{{$c := .C}}{{$e := .E}}
+<section class="nw-edit-panel" aria-labelledby="nw-edit-h">
+  <h3 id="nw-edit-h" class="nw-edit-h"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Adresse bearbeiten"}}</h3>
+  {{if $e.Preview}}
+  <form hx-post="/admin/network/server/edit" hx-vals='{"step":"apply"}' hx-target="#nw-server" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="mode" value="{{$e.Mode}}"><input type="hidden" name="ip" value="{{$e.Addr}}"><input type="hidden" name="gw" value="{{$e.Gateway}}">
+    <input type="hidden" name="dns1" value="{{$e.DNS1}}"><input type="hidden" name="dns2" value="{{$e.DNS2}}"><input type="hidden" name="dns3" value="{{$e.DNS3}}">
+    <input type="hidden" name="search" value="{{$e.Search}}"><input type="hidden" name="preview" value="{{$e.Token}}">{{if $e.SearchClear}}<input type="hidden" name="search_clear" value="1">{{end}}
+    <p class="nw-note" style="margin-top:0">{{t "So sieht es danach aus (%s):" $c.IfaceText}}</p>
+    <div style="overflow-x:auto;max-width:100%"><table class="nw-edit-tab">
+      <thead><tr><th scope="col"></th><th scope="col">{{t "Bisher"}}</th><th scope="col">{{t "Danach"}}</th></tr></thead>
+      <tbody>{{range $e.Rows}}<tr{{if .Changed}} class="nw-edit-chg"{{end}}><th scope="row">{{.Label}}</th><td class="nw-mono">{{.Old}}</td><td class="nw-mono">{{.New}}</td></tr>{{end}}</tbody>
+    </table></div>
+    <ul class="nw-dlg-list">
+      {{range $e.Warn}}<li>{{.}}</li>{{end}}
+      {{if not $e.IsDHCP}}<li>{{t "Die automatische Konfiguration durch cloud-init wird abgeschaltet."}}</li>{{end}}
+      <li>{{t "Danach %d Minuten Zeit zum Bestätigen – sonst stellt der Server die vorige Einstellung von selbst wieder her." $e.Minutes}}</li>
+      <li>{{t "IPv6 und weitere Netzwerkkarten bleiben unverändert."}}</li>
+    </ul>
+    {{if $e.NewSubnet}}<label class="nw-check"><input type="checkbox" name="ack_subnet" value="1"{{if $e.Ack}} checked{{end}} required>
+      <span>{{t "Ich weiß, dass der Server danach unter der alten Adresse nicht mehr erreichbar ist."}}</span></label>{{end}}
+    {{if $e.NeedPass}}<div class="form-group" style="margin-top:10px"><label class="form-label" for="nw-edit-pw">{{t "Dein Kennwort zur Bestätigung"}}</label>
+      <input id="nw-edit-pw" name="reauth_password" type="password" class="form-input" autocomplete="current-password" required></div>
+    {{else}}<p class="nw-note">{{t "Du hast dich gerade erst angemeldet – ein Kennwort ist nicht nötig."}}</p>{{end}}
+    <div class="nw-dlg-btns">
+      <button class="btn" type="button" hx-get="/admin/network/server" hx-target="#nw-server" hx-swap="outerHTML">{{t "Abbrechen"}}</button>
+      <button class="btn" type="button" hx-post="/admin/network/server/edit" hx-vals='{"step":"form"}' hx-target="#nw-server" hx-swap="outerHTML">{{t "Zurück"}}</button>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Anwenden"}}</button>
+    </div>
+  </form>
+  {{else}}
+  <form hx-post="/admin/network/server/edit" hx-vals='{"step":"check"}' hx-target="#nw-server" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+    <dl class="nw-srv-dl" style="margin-bottom:10px"><dt>{{t "Netzwerkkarte"}}</dt><dd>{{$c.IfaceText}}</dd></dl>
+    <fieldset class="nw-edit-mode"><legend class="form-label">{{t "Art der Adresse"}}</legend>
+      <label class="nw-check"><input type="radio" name="mode" value="static"{{if not $e.IsDHCP}} checked{{end}}><span>{{t "Fest"}}</span></label>
+      <label class="nw-check"><input type="radio" name="mode" value="dhcp"{{if $e.IsDHCP}} checked{{end}}><span>{{t "Automatisch (DHCP)"}} <span class="nw-note">{{t "– nur möglich, wenn die Adresse jetzt fest eingestellt ist; die Felder unten zählen dann nicht."}}</span></span></label>
+    </fieldset>
+    <div class="nw-form" style="margin-top:10px">
+      <div class="form-group"><label class="form-label" for="nw-edit-ip">{{t "Adresse mit Präfix"}}</label>
+        <input id="nw-edit-ip" name="ip" class="form-input nw-mono" maxlength="18" inputmode="decimal" autocomplete="off" value="{{$e.Addr}}" placeholder="{{t "z. B. %s" "192.0.2.14/24"}}"></div>
+      <div class="form-group"><label class="form-label" for="nw-edit-gw">{{t "Gateway"}}</label>
+        <input id="nw-edit-gw" name="gw" class="form-input nw-mono" maxlength="15" inputmode="decimal" autocomplete="off" value="{{$e.Gateway}}" placeholder="{{t "z. B. %s" "192.0.2.1"}}"></div>
+      <div class="form-group"><label class="form-label" for="nw-edit-dns1">{{t "DNS-Server 1"}}</label>
+        <input id="nw-edit-dns1" name="dns1" class="form-input nw-mono" maxlength="15" inputmode="decimal" autocomplete="off" value="{{$e.DNS1}}"></div>
+      <div class="form-group"><label class="form-label" for="nw-edit-dns2">{{t "DNS-Server 2"}} <span style="color:var(--muted);font-weight:400">{{t "(optional)"}}</span></label>
+        <input id="nw-edit-dns2" name="dns2" class="form-input nw-mono" maxlength="15" inputmode="decimal" autocomplete="off" value="{{$e.DNS2}}"></div>
+      <div class="form-group"><label class="form-label" for="nw-edit-dns3">{{t "DNS-Server 3"}} <span style="color:var(--muted);font-weight:400">{{t "(optional)"}}</span></label>
+        <input id="nw-edit-dns3" name="dns3" class="form-input nw-mono" maxlength="15" inputmode="decimal" autocomplete="off" value="{{$e.DNS3}}"></div>
+      <div class="form-group"><label class="form-label" for="nw-edit-search">{{t "Suchdomäne"}} <span style="color:var(--muted);font-weight:400">{{t "(optional)"}}</span></label>
+        <input id="nw-edit-search" name="search" class="form-input nw-mono" maxlength="190" autocomplete="off" value="{{$e.Search}}" placeholder="{{t "z. B. %s" "firma.example"}}">
+        {{if $e.SearchUnknown}}<p class="nw-note" style="margin:4px 0 0">{{t "Die jetzigen Suchdomänen ließen sich nicht lesen – das Feld bleibt deshalb leer."}}</p>
+        <label class="nw-check"><input type="checkbox" name="search_clear" value="1"{{if $e.SearchClear}} checked{{end}}><span>{{t "Keine Suchdomäne"}}</span></label>{{end}}</div>
+    </div>
+    {{if $v.InCluster}}<p class="nw-note">{{if $v.PassiveInCluster}}{{t "Dieser Server ist der Spiegel – die Adresse darf hier geändert werden. Den Verbund danach anpassen."}}{{else}}{{t "Dieser Server ist der aktive Server des Verbunds: eine andere Adresse ist erst nach einem Rollentausch möglich (am Spiegel bearbeiten). Gateway, DNS und Suchdomäne gehen auch hier."}}{{end}}</p>{{end}}
+    <p class="nw-note">{{t "„Prüfen“ ändert nichts – du siehst zuerst, was sich ändert."}}</p>
+    <div class="nw-dlg-btns">
+      <button class="btn" type="button" hx-get="/admin/network/server" hx-target="#nw-server" hx-swap="outerHTML">{{t "Abbrechen"}}</button>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-list-check" aria-hidden="true"></i> {{t "Prüfen"}}</button>
+    </div>
+  </form>
+  {{end}}
+</section>
 {{end}}
 
 {{/* Nebenwirkungen in beiden Dialogen. Daten: NetServerView. */}}

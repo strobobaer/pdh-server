@@ -21,12 +21,17 @@ import (
 
 // Seite „Netzwerk“ → Karte „Dieser Server“: das Netzwerk dieses Servers und im Verbund das des
 // Partners; auf der Karte des Servers, auf dem die Seite läuft, die Aktionen „Jetzige Adresse
-// fest einstellen“ und „DNS-Server ändern“ mit Rückfall nach 2 Minuten.
+// fest einstellen“, „DNS-Server ändern“ und „Adresse bearbeiten“ (andere Adresse, Gateway, DNS,
+// Suchdomäne oder zurück auf DHCP, network_server_edit.go) mit Rückfall nach 2 Minuten
+// (5 Minuten bei einem anderen Netz).
 //
 //	GET  /admin/network/server          Karte (system.network); fragt alle 2 s nach, solange eine Änderung
-//	                                    läuft (?wait=Kennung|run&dl=Frist, siehe netSrvWait)
+//	                                    läuft (?wait=Kennung|run&dl=Frist, siehe netSrvWait);
+//	                                    ?edit=1 öffnet das Formular „Adresse bearbeiten“ (nur mit canServerConfig)
 //	POST /admin/network/server/fix      jetzige Adresse fest einstellen (canServerConfig)
 //	POST /admin/network/server/dns      DNS-Server ändern, Felder dns1 bis dns3 (canServerConfig)
+//	POST /admin/network/server/edit     Adresse bearbeiten: step=form|check|apply (canServerConfig, zum
+//	                                    Anwenden zusätzlich frische Anmeldung oder Kennwort)
 //	POST /admin/network/server/confirm  „Seite erreichbar – Einstellung behalten“, Felder id, dl (canServerConfig)
 //
 // Antwort ist immer das Fragment „nw-server“ (widgets/network_parts.gohtml). Ausgeführt wird die
@@ -69,13 +74,18 @@ const (
 	netSrvMsgPeerGone   = "Der Partner-Server ist gerade nicht erreichbar – am aktiven Server erst ändern, wenn beide Server sich sehen."
 	netSrvMsgUnread     = "Stand gerade nicht lesbar – wird weiter abgefragt."
 	netSrvMsgHAUnreach  = "Ausfallschutz nicht erreichbar – bitte später erneut versuchen."
-	netSrvMsgMaintOff   = "Die Wartung des Ausfallschutzes aus der vorigen Änderung wird noch ausgeschaltet – bitte danach erneut versuchen."
+	netSrvMsgPeerPending = "Am Partner-Server wartet eine Netzänderung auf Bestätigung – bitte zuerst dort abschließen."
+	netSrvMsgActiveAddr  = "Die Adresse des aktiven Servers im Verbund wird erst nach einem Rollentausch geändert – bitte am Spiegel (passiver Server) bearbeiten."
+	netSrvMsgMaintOff   ="Die Wartung des Ausfallschutzes aus der vorigen Änderung wird noch ausgeschaltet – bitte danach erneut versuchen."
 	netSrvMsgDocker     = "Im Docker-Testsystem nicht verfügbar"
 	netSrvMsgNetplan    = "Fest einstellen nur auf Ubuntu-Servern mit netplan"
 	netSrvMsgDNSForm    = "DNS-Server: bitte ein bis drei IPv4-Adressen eingeben, z. B. 192.0.2.1."
 	netSrvMsgFixed      = "Die Adresse ist schon fest eingestellt."
 	netSrvMsgPending    = "Eine Änderung läuft noch oder wartet auf Bestätigung."
 	netSrvMsgNoAgent    = "Der Update-Agent antwortet nicht – es wurde nichts geändert."
+	netSrvMsgAgentDown  = "Der Update-Agent ist gerade nicht erreichbar – bitte später erneut versuchen."
+	netSrvMsgAgentNone  = "Der Update-Agent ist auf diesem Server nicht eingerichtet."
+	netSrvMsgAgentOld   = "Der Update-Agent ist zu alt – bitte zuerst das PDH aktualisieren."
 	netSrvMsgNoAddr     = "Adresse oder Gateway dieses Servers nicht erkannt – es wurde nichts geändert."
 	netSrvMsgRestored   = "Nicht bestätigt – vorige Einstellung wiederhergestellt"
 	netSrvMsgStarted    = "Die Änderung wird angewendet. Danach bitte innerhalb von 2 Minuten bestätigen."
@@ -85,6 +95,8 @@ const (
 	netSrvMsgVIPWait = "Die gemeinsame Adresse %s ist noch nicht zurück – „Einstellung behalten“ erscheint, sobald sie wieder da ist (meist nach wenigen Sekunden)."
 	netSrvMsgAgentSlow  = "Der Update-Agent hat nicht rechtzeitig geantwortet – die Karte zeigt den jetzigen Stand."
 	netSrvConfirmFailed = "Bestätigen hat nicht geklappt: "
+	// Text des Agenten, solange die DNS-Prüfung läuft (cmd/update-agent/net.go netMsgDNSWait) – wörtlich gleich
+	netSrvMsgDNSWait = "Die DNS-Server werden noch geprüft – bitte gleich erneut bestätigen"
 )
 
 // errNetNoHA: kein Ausfallschutz auf diesem Server (Socket fehlt) – Einzelserver, nur die eigene Karte.
@@ -101,6 +113,9 @@ var (
 // Anwenden noch ohne Kennung läuft, Run – und kennt deren Frist (DL). Die Karte schickt beides
 // beim Nachfragen mit (wait, dl), damit Countdown und „behalten“ bleiben, auch wenn der Stand
 // beim Agenten einmal nicht lesbar ist. Leer = keine.
+//
+// Den Link auf die neue Adresse nach „Adresse bearbeiten“ baut die Karte nie aus der Adresszeile,
+// sondern aus dem Auftrag, den der Update-Agent gespeichert hat (netAgentPending.NewAddr).
 type netSrvWait struct {
 	ID  string
 	Run bool
@@ -154,6 +169,7 @@ type netAgentStatus struct {
 	Pending *netAgentPending `json:"pending"`
 	Running bool             `json:"running"`
 	JobErr  string           `json:"job_error"`
+	DNSWarn string           `json:"dns_warn"` // DNS-Server antworten mit der neuen Einstellung nicht (anderes Netz)
 }
 
 // netAgentPending: Stand der letzten Änderung laut Zustandsdatei des Skripts (state: pending,
@@ -171,22 +187,39 @@ type netAgentPending struct {
 	Maint           bool      `json:"maint"`
 	MaintOffPending bool      `json:"maint_off_pending"`
 	MaintMsg        string    `json:"maint_msg"`
+	NewAddr         string    `json:"new_ip"` // neue Adresse (ohne Präfix) bei „Adresse bearbeiten“, vom Agenten gespeichert
+	// DNS-Prüfung nach dem Wechsel in ein anderes Netz (Zustand des Skripts): pending = Ergebnis fehlt noch,
+	// ok, warn = nur ausdrücklich („trotzdem“) bestätigen.
+	DNSCheck string `json:"dns_check"`
 }
 
 // ActionText: Name der Aktion für die Anzeige.
 func (p netAgentPending) ActionText() string {
-	if p.Action == "dns" {
+	switch p.Action {
+	case "dns":
 		return "DNS-Server ändern"
+	case "set":
+		return "Adresse bearbeiten"
+	case "dhcp":
+		return "Zurück auf DHCP"
 	}
 	return "Jetzige Adresse fest einstellen"
 }
 
-// netApplyBody: POST /v1/net/apply. DNS fehlt bei „fix“ (der Agent lehnt sonst ab).
+// netApplyBody: POST /v1/net/apply. DNS fehlt bei „fix“ und „dhcp“ (der Agent lehnt sonst ab);
+// „set“ (Adresse bearbeiten) trägt Adresse mit Präfix (ip), Gateway (gw), DNS und Suchdomänen.
 type netApplyBody struct {
 	Action  string   `json:"action"`
 	DNS     []string `json:"dns,omitempty"`
+	IP      string   `json:"ip,omitempty"`
+	GW      string   `json:"gw,omitempty"`
+	Search  []string `json:"search,omitempty"`
 	By      string   `json:"by"`
 	HAMaint bool     `json:"ha_maint"`
+	// Expect: Stand, den die Vorschau gesehen hat (hostnet.Generation). Der Agent vergleicht ihn unter seiner
+	// Sperre mit dem jetzigen; weicht er ab, ändert er nichts. Token: Kennung des Vorgangs (Vorschau-Marke).
+	Expect string `json:"expect,omitempty"`
+	Token  string `json:"token,omitempty"`
 }
 
 // NetServerCard: eine Karte je Server. Net nil = unbekannt (Docker, älterer Partner).
@@ -267,6 +300,7 @@ func (c NetServerCard) DNS4At(i int) string {
 
 // NetServerView: Daten des Fragments „nw-server“.
 type NetServerView struct {
+	Lang                                string // Sprache der Anfrage (Texte von „Adresse bearbeiten“ sind übersetzt)
 	Cards                               []NetServerCard
 	CanAct, CanFix, ActiveInCluster     bool
 	Blocked, Err, Msg, ViaAddr, OwnLink string
@@ -292,10 +326,27 @@ type NetServerView struct {
 	// während sie noch fehlt.
 	VIPMissing bool
 
+	// Adresse bearbeiten (network_server_edit.go): Formular bzw. Vorschau; nil = nicht offen.
+	Edit *NetEditView
+	// NewLink: Link auf die neue Adresse dieses Servers nach „Adresse bearbeiten“ – von dort aus
+	// wird bestätigt, falls die alte nicht mehr antwortet. Nur aus dem Auftrag, den der Agent gespeichert
+	// hat (wartende Änderung dieser Kennung), nie aus der Adresszeile. "" = keiner.
+	NewLink string
+	// DNSWarn: Hinweis des Agenten, dass die DNS-Server mit der neuen Einstellung nicht antworten.
+	DNSWarn string
+	// InCluster: dieser Server gehört zu einem Verbund (nicht Einzelserver); PassiveInCluster: er ist
+	// dort der Spiegel – nur dort darf die Adresse geändert werden.
+	InCluster, PassiveInCluster bool
+
+	node    string           // beständige Kennung dieses Servers (Knoten-ID, sonst Rechnername), nie der Anzeigename
 	agentOK bool             // Stand beim Agenten gelesen
 	agent   *netAgentPending // Stand laut Agent, ohne Altersgrenze (Bestätigen prüft ihn)
 	vip     string           // gemeinsame Adresse (ohne Präfix), "" = keine
+	exclude []netip.Addr     // Adressen, die dieser Server nie bekommen darf (gemeinsame, Partner, Zeuge)
 }
+
+// Language: Sprache für die Vorlage (bindLang in renderFragment).
+func (v NetServerView) Language() string { return v.Lang }
 
 // VIPWaitText: Hinweis, solange die gemeinsame Adresse fehlt (VIPMissing).
 func (v NetServerView) VIPWaitText() string { return fmt.Sprintf(netSrvMsgVIPWait, v.vip) }
@@ -379,12 +430,26 @@ func netServerBlocked(st haStatus, haOK, pdhLocked bool) string {
 		return netSrvMsgMaint
 	case st.Busy || st.Self.Role == string(ha.Fenced) || st.Self.Role == string(ha.Rejoin):
 		return netSrvMsgSwap
+	case netPeerPending(st):
+		// eine Änderung zur Zeit im ganzen Verbund (Teil B): nie an beiden Servern zugleich
+		return netSrvMsgPeerPending
 	case st.Mode != string(ha.Single) && st.Self.Role == string(ha.Active) && !netPeerSeen(st):
 		// Die Wartung gilt nur mit einem Partner, der zustimmt; fällt dazu das Gateway länger aus,
 		// könnte sich der aktive Server sonst abschalten (wie im Agenten).
 		return netSrvMsgPeerGone
 	}
 	return ""
+}
+
+// netPeerPending: am Partner-Server wartet eine Netzänderung auf Bestätigung (Summary.Pending im
+// Lebenszeichen, bis zu 30 s alt).
+func netPeerPending(st haStatus) bool {
+	for _, n := range st.Peers {
+		if n.Kind == "node" && n.Net != nil && n.Net.Pending {
+			return true
+		}
+	}
+	return false
 }
 
 // netPeerSeen: es gibt einen Partner-Server, und jeder wird gerade gesehen (der Zeuge zählt nicht).
@@ -461,7 +526,53 @@ func (h *Handler) netAgentCall(ctx context.Context, timeout time.Duration, metho
 	if err != nil && !errors.Is(err, context.DeadlineExceeded) && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = netAgentSlow{err}
 	}
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		err = netAgentTechErr(path, err)
+	}
 	return err
+}
+
+// netAgentTechError: Verbindungs- oder Protokollfehler beim Update-Agenten. Auf der Karte steht ein fester
+// Text; die technischen Einzelheiten (Adresse, Socket, HTTP-Status) stehen nur im Server-Protokoll.
+type netAgentTechError struct {
+	msg    string
+	Detail error
+}
+
+func (e netAgentTechError) Error() string { return e.msg }
+func (e netAgentTechError) Unwrap() error { return e.Detail }
+
+// netAgentTechErr unterscheidet technische Fehler (Text des Agenten-Clients, siehe agentRaw/agentJSON) von
+// Ablehnungen des Agenten, die für Anwender geschrieben sind und unverändert angezeigt werden.
+func netAgentTechErr(path string, err error) error {
+	s := err.Error()
+	var msg string
+	var ae *agentError
+	if !errors.As(err, &ae) {
+		return err
+	}
+	switch ae.Kind { // nach der Art des Fehlers, nicht nach dem Wortlaut
+	case agentErrDown, agentErrReply:
+		msg = netSrvMsgAgentDown
+	case agentErrNone:
+		msg = netSrvMsgAgentNone
+	case agentErrOld:
+		msg = netSrvMsgAgentOld
+	default:
+		return err // Ablehnung des Agenten: Text für Anwender, unverändert
+	}
+	componentLog("netzwerk").Warn().Str("weg", path).Str("fehler", s).Msg("server-adresse: update-agent nicht nutzbar")
+	return netAgentTechError{msg: msg, Detail: err}
+}
+
+// netAgentOutcomeUnknown: Der Aufruf scheiterte an der Verbindung oder an einer nicht lesbaren Antwort – ob der
+// Agent den Auftrag angenommen hat, ist unbekannt (nicht abgelehnt). Ablehnungen des Agenten gehören nicht dazu.
+func netAgentOutcomeUnknown(err error) bool {
+	var ae *agentError
+	if err == nil || !errors.As(err, &ae) {
+		return false
+	}
+	return ae.Kind == agentErrDown || ae.Kind == agentErrReply
 }
 
 // netHAState: Status des Ausfallschutzes; ohne Socket errNetNoHA (Einzelserver, Docker).
@@ -473,6 +584,12 @@ func (h *Handler) netHAState(ctx context.Context) (haStatus, error) {
 		return haStatus{}, errNetNoHA
 	}
 	return h.haStatusFetch(ctx)
+}
+
+// netValidHost: gültige Einzeladresse (IPv4 oder IPv6, ohne Präfix) – sonst kein Link.
+func netValidHost(s string) bool {
+	a, err := netip.ParseAddr(s)
+	return err == nil && !a.IsUnspecified() && !a.IsMulticast()
 }
 
 // netSameIP: dieselbe Adresse (IPv6 in jeder Schreibweise).
@@ -488,6 +605,31 @@ func (h *Handler) netServerView(r *http.Request) NetServerView {
 	return h.netServerViewWait(r, netSrvWaitFrom(q.Get("wait"), q.Get("dl"), time.Now()))
 }
 
+// netExcludeAddrs: Adressen, die dieser Server nie bekommen darf – gemeinsame Adresse (IPv4 und
+// IPv6), Adressen des Partners und die erreichbaren Adressen aller Mitglieder samt Zeuge.
+func netExcludeAddrs(st haStatus) []netip.Addr {
+	var out []netip.Addr
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if p, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, p.Addr().Unmap())
+		} else if a, err := netip.ParseAddr(hostOnly(s)); err == nil {
+			out = append(out, a.Unmap())
+		}
+	}
+	add(st.Access.VIP)
+	add(st.Access.VIP6)
+	for _, n := range st.Peers {
+		if n.Net != nil {
+			add(n.Net.Addr)
+		}
+		for _, p := range n.Paths {
+			add(p.Addr)
+		}
+	}
+	return out
+}
+
 // netServerViewWait liest Ausfallschutz und Update-Agent und baut die Karten. Sperren gelten nur
 // ohne laufende Änderung (während der Änderung ist die Wartung des Ausfallschutzes absichtlich an).
 // wait: die Karte wartet auf eine Änderung – ist der Stand beim Agenten dann nicht lesbar, fragt
@@ -495,13 +637,18 @@ func (h *Handler) netServerView(r *http.Request) NetServerView {
 func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerView {
 	ctx := r.Context()
 	now := time.Now()
-	v := NetServerView{Now: now.Unix(), ViaAddr: hostOnly(r.Host), Admin: h.canServerConfig(r), Docker: inDocker()}
+	v := NetServerView{Lang: h.requestLang(r), Now: now.Unix(), ViaAddr: hostOnly(r.Host), Admin: h.canServerConfig(r), Docker: inDocker()}
 	st, haErr := h.netHAState(ctx)
 	haOK := haErr == nil && st.Configured
-	v.ActiveInCluster = haOK && st.Mode != string(ha.Single) && st.Self.Role == string(ha.Active)
+	v.InCluster = haOK && st.Mode != string(ha.Single)
+	v.ActiveInCluster = v.InCluster && st.Self.Role == string(ha.Active)
+	v.PassiveInCluster = v.InCluster && st.Self.Role == string(ha.Passive)
 	vip := ""
 	if haOK && st.Access.VIPOn && st.Access.VIP != "" {
 		vip = vipAddr(st.Access.VIP)
+	}
+	if haOK {
+		v.exclude = netExcludeAddrs(st)
 	}
 
 	self := NetServerCard{Self: true, Seen: true, VIP: vip}
@@ -510,6 +657,7 @@ func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerV
 	} else if hn, err := os.Hostname(); err == nil {
 		self.Title = hn
 	}
+	v.node = self.Title
 	if self.Title == "" {
 		self.Title = "Dieser Server"
 	}
@@ -563,6 +711,12 @@ func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerV
 				v.PollURL = netSrvWait{ID: v.Pending.ID, DL: v.Pending.Deadline}.url()
 			case v.Running:
 				v.PollURL = netSrvWait{Run: true, DL: now.Add(netSrvRunWindow)}.url()
+			}
+			v.DNSWarn = as.DNSWarn
+			// Link auf die neue Adresse: nur aus der wartenden Änderung „Adresse bearbeiten“, die der Agent
+			// gespeichert hat (Kennung der Zustandsdatei), nie aus der Anfrage.
+			if p := v.Pending; p != nil && p.Action == "set" && p.ID != "" && netValidHost(p.NewAddr) && !netSameIP(v.ViaAddr, p.NewAddr) {
+				v.NewLink = mirrorActiveLink(r, mirrorPeer{ActiveAddr: p.NewAddr}) + "admin/network"
 			}
 			if v.PollURL != "" {
 				v.PollEvery = netSrvPollEvery
@@ -652,7 +806,11 @@ func (h *Handler) NetworkServerWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	h.netServerRender(w, h.netServerView(r))
+	v := h.netServerView(r)
+	if r.URL.Query().Get("edit") == "1" && v.Admin && v.CanAct {
+		v.Edit = netEditInit(v) // Formular „Adresse bearbeiten“ (network_server_edit.go)
+	}
+	h.netServerRender(w, v)
 }
 
 // NetworkServerFixWeb: POST /admin/network/server/fix.
@@ -804,10 +962,13 @@ func (h *Handler) NetworkServerConfirmWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	u := getUser(r)
+	// „Trotzdem bestätigen“ (dns_override=1) nur ausdrücklich: Der Agent bestätigt bei einer Warnung der
+	// DNS-Prüfung sonst nicht.
 	body := struct {
-		ID string `json:"id"`
-		By string `json:"by"`
-	}{id, netUserName(u)}
+		ID          string `json:"id"`
+		By          string `json:"by"`
+		DNSOverride bool   `json:"dns_override,omitempty"`
+	}{id, netUserName(u), r.FormValue("dns_override") == "1"}
 	err := h.netAgentCall(r.Context(), netSrvConfirmTimeout, http.MethodPost, "/v1/net/confirm", body, nil)
 	var wait netSrvWait
 	if err != nil {

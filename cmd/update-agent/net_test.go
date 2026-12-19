@@ -30,9 +30,44 @@ type netAnswer struct {
 	Net     *hostnet.Summary `json:"net"`
 	Pending *netPending      `json:"pending"`
 	JobErr  string           `json:"job_error"`
+	DNSWarn string           `json:"dns_warn"`
+	Kind    string           `json:"kind"`
+}
+
+// netWithExpect: ergänzt bei set und dhcp den Stand der Vorschau („expect“), wie ihn die Oberfläche mitschickt
+// (jetziger Stand und letzte Änderung) – damit die übrigen Tests nicht an der Prüfung hängen.
+func netWithExpect(a *updateAgent, body string) string {
+	var m map[string]any
+	if json.Unmarshal([]byte(body), &m) != nil || m["expect"] != nil {
+		return body
+	}
+	if act, _ := m["action"].(string); act != "set" && act != "dhcp" {
+		return body
+	}
+	last := ""
+	if p := a.netReadState(); p != nil {
+		last = p.ID
+	}
+	m["expect"] = hostnet.Generation(a.netSummary(context.Background(), nil), last)
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+// netCallRaw: wie netCall, aber ohne ergänzten Stand der Vorschau.
+func netCallRaw(t *testing.T, a *updateAgent, method, path, body string) netAnswer {
+	t.Helper()
+	return netCallDo(t, a, method, path, body)
 }
 
 func netCall(t *testing.T, a *updateAgent, method, path, body string) netAnswer {
+	t.Helper()
+	if path == "/v1/net/apply" {
+		body = netWithExpect(a, body)
+	}
+	return netCallDo(t, a, method, path, body)
+}
+
+func netCallDo(t *testing.T, a *updateAgent, method, path, body string) netAnswer {
 	t.Helper()
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -399,6 +434,7 @@ func TestNetApplyRunsScript(t *testing.T) {
 		"PDH_NET_ACTION": "dns", "PDH_NET_DNS": "192.0.2.1,9.9.9.9", "PDH_NET_BY": "AnnaAdminx", "PDH_NET_HA_MAINT": "1",
 		"PDH_NET_ROLLBACK": "120", "PDH_NET_SCRIPT": "/srv/pdh/scripts/pdh-static-ip.sh",
 		"PDH_NET_IF": "eth0", "PDH_NET_IP": "192.0.2.17/24", "PDH_NET_GW": "192.0.2.1",
+		"PDH_NET_EXPECT": "1", "PDH_NET_EXPECT_ADDR": "192.0.2.17/24", "PDH_NET_EXPECT_GW": "192.0.2.1", "PDH_NET_EXPECT_ID": "",
 	}
 	if !reflect.DeepEqual(calls[0].env, want) {
 		t.Errorf("Umgebung:\n%v\nerwartet:\n%v", calls[0].env, want)

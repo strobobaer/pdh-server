@@ -32,6 +32,39 @@ im Kapitel „Versionen & Updates“ an.
 - Ausfüllformulare: Bedingungen („Sichtbar, wenn“) werten im Browser wie auf dem Server aus (Dezimalkomma, Auswahl und Ja/Nein getrennt).
 - Ausfüllformulare: Gleichzeitiges Abgeben und Verwerfen meldet nicht mehr fälschlich „verworfen“; die Liste „Alle abgegebenen“ zeigt zuerst, was du sehen darfst.
 
+## [0.82.286] – 2026-12-19
+
+### Neu
+
+- Auf der Karte „Dieser Server“ (Verwaltung › Netzwerk) gibt es jetzt „Adresse bearbeiten“: Du stellst eine andere IPv4-Adresse mit Präfix, ein anderes Gateway, ein bis drei DNS-Server und eine Suchdomäne ein oder gehst zurück auf automatisch (DHCP). „Prüfen“ zeigt vorher und nachher nebeneinander, ändert aber noch nichts.
+- Vor dem Anwenden prüft der Server per ARP (arping), ob die neue Adresse im Netz schon belegt ist, und ob das Gateway antwortet; ohne gelungene Prüfung (auch ohne installiertes arping, Hinweis „arping installieren“) wird nichts geändert. Liegt die neue Adresse in einem anderen Netz, musst du das ausdrücklich bestätigen und hast 5 statt 2 Minuten Zeit. Bei einer neuen Adresse bietet die Karte den Link auf die neue Adresse an, von dem aus du bestätigst; ohne Bestätigung kommt die alte Einstellung von selbst zurück.
+- Im Verbund ändern Adresse und Präfix nur Server, die ausdrücklich als passiv gemeldet sind (der aktive Server erst nach einem Rollentausch; eine andere Präfixlänge zählt wie eine neue Adresse; der Server prüft die Rolle unmittelbar vor dem Anwenden noch einmal), und wartet am Partner eine Netzänderung auf Bestätigung, ist jede Änderung hier gesperrt. „Zurück auf DHCP“ gibt es nur am Einzelserver; im Verbund ist es gesperrt, weil der Router dem Server eine Adresse des Verbunds geben könnte. Die Verbundadresse selbst wird mit diesem Paket nicht umgestellt: Partner und Zeuge müssen danach angepasst werden (eigenes Paket).
+- Die Suchdomänen des Servers stehen schon im Formular und werden in der Vorschau mit dem Jetztstand verglichen. Die neuen Texte von „Adresse bearbeiten“ gibt es auch auf Englisch, Mazedonisch, Rumänisch und Türkisch.
+
+### Geändert
+
+- Zurück auf DHCP prüft der Server zusätzlich die zusammengeführte Netzwerk-Einstellung ohne die PDH-Datei und lässt die Bestätigung erst zu, wenn die Karte eine Adresse vom Router und eine Standardroute desselben Leases hat; sonst stellt er sofort die vorige Einstellung wieder her. Lassen sich die Adressen der Karte nicht lesen, gilt sie als nicht bereit.
+- Liegt die neue Adresse in einem anderen Netz, prüft das PDH vorab nur die Schreibweise der DNS-Server; der Server testet sie nach der Änderung und hält die Bestätigung zurück, bis das Ergebnis da ist.
+- Im Verbund liest der Update-Agent die Rolle direkt vor dem Start noch einmal und schaltet bei jeder Änderung von Adresse oder Präfix die Wartung des Ausfallschutzes ein. Der Stand einer wartenden Änderung am Partner kann bis zu etwa 30 Sekunden alt sein (Handbuch: nie an beiden Servern gleichzeitig ändern).
+- Fehler beim Update-Agenten zeigt die Karte mit festen Texten; die technischen Einzelheiten stehen nur im Server-Protokoll.
+- Die Wartung des Ausfallschutzes wird automatisch gesetzt und unter Sperre noch einmal geprüft; greift sie nicht, ändert der Server nichts. Eine Reservierung je Auftrag gibt es nicht: Im Verbund nie an beiden Servern gleichzeitig ändern. Sie wird bei jedem Ausgang (bestätigt, zurückgestellt, abgebrochen, nach einem Neustart) wieder ausgeschaltet, und der Countdown zum Bestätigen beginnt erst, nachdem die neue Einstellung angewendet und geprüft ist.
+- Nach dem Anwenden prüft der Server, ob Adresse samt Präfix, Standardroute und DNS/Suchdomäne wirklich wirken, und lehnt Änderungen ab, bei denen andere Netplan-Dateien der Karte eigene Adressen, Routen oder DNS-Server einschleusen. Beim Zurück auf DHCP zählen alle Netplan-Ordner; eine feste Adresse oder Route als Rest gilt nicht als Erfolg.
+- Die ARP-Prüfung verlangt `arping` aus iputils, eine Karte mit Netzanschluss und tatsächlich gesendete Prüfpakete; ein Ping ersetzt sie nicht.
+- Bei einer neuen Adresse in einem anderen Netz speichert der Server das Ergebnis der DNS-Prüfung. „Einstellung behalten“ erscheint erst danach; antworten die DNS-Server nicht, geht die Bestätigung nur über „Trotzdem bestätigen“.
+- Die Vorschau meldet dem Update-Agenten den erwarteten Zustand: Hat sich seit der Vorschau etwas geändert, wird nichts angewendet („Der Zustand hat sich seit der Vorschau geändert“). Die Vorschau nennt im Verbund das mögliche Zeitfenster, in dem der Partner den Server nicht sieht, und die Texte zu Gateway-Prüfung und Cloud-init stimmen jetzt mit dem tatsächlichen Ablauf überein.
+- Ließen sich die jetzigen Suchdomänen nicht lesen, überschreibt „Adresse bearbeiten“ sie nicht stillschweigend: Du trägst sie ein oder setzt „Keine Suchdomäne“.
+- Der Rückfall hat Vorrang: Ist die Frist einer Änderung abgelaufen, wird zuerst zurückgestellt; die DNS-Prüfung (zeitlich begrenzt) hält den Rückfall nie auf, auch nicht bei wiederholten Speicherfehlern.
+- Eine neue Frist wird zuerst gespeichert und erst danach der Wecker gestellt; ein zu früh ablaufender Wecker stellt sich neu oder löst sofort zurück. Alle Programmaufrufe unter der Sperre (ip, resolvectl, ping, systemctl, pdh-ha, arping) haben je eine Zeitgrenze; dauern die Vorprüfungen insgesamt zu lange, ändert der Server nichts (eine harte Gesamtgrenze ist das nicht).
+- Der Server vergleicht den erwarteten Ausgangszustand noch einmal unter der Sperre. Ändert der Auftrag dann Adresse, Präfix oder DHCP, gilt im Verbund immer „nur passiv“.
+- Zurück auf DHCP ist im Verbund ganz gesperrt (Karte, Update-Agent und Skript lehnen es ab); am Einzelserver müssen Adresse und Standardroute zum selben DHCP-Lease gehören, und lassen sich die Adressen der Karte nicht lesen, gilt sie als nicht bereit.
+- Gelingt der Rückfall nicht, meldet die Karte „Rückfall fehlgeschlagen“ (nicht „wiederhergestellt“). Der Server versucht es weiter, die Wartung bleibt eingeschaltet, bis die vorige Einstellung wirklich wieder gilt.
+- Bricht die Verbindung zum Update-Agenten nach der Annahme ab, zeigt die Karte „Ergebnis unbekannt“ und fragt den Stand weiter ab, statt den Auftrag als abgelehnt zu behandeln.
+
+### Sicherheit
+
+- „Adresse bearbeiten“ geht nur mit dem Recht „Server-Einstellungen“ (Administrator) und verlangt zum Anwenden eine frische Anmeldung (höchstens 10 Minuten) oder dein Kennwort. Jede Änderung steht mit Person sowie alter und neuer Adresse im Server-Protokoll. Der Update-Agent prüft alle Werte noch einmal und lehnt die gemeinsame Adresse des Verbunds, Partner und Zeugen als neue Adresse ab.
+- Die Vorschau bindet den Auftrag: Angewendet wird nur mit einer Marke aus der Vorschau, die 5 Minuten gilt, genau einmal, nur für dieselben Werte, dieselbe Sitzung und denselben Zustand des Servers. Ein zweiter Klick startet nichts doppelt. Den Link auf die neue Adresse baut die Karte nur aus dem Auftrag, den der Update-Agent gespeichert hat, nie aus der Adresszeile. Anfragen von fremden Seiten an „Adresse bearbeiten“ werden auch bei frischer Anmeldung abgewiesen.
+
 ## [0.82.285] – 2026-12-19
 
 ### Neu

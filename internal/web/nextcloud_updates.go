@@ -71,10 +71,30 @@ func (h *Handler) ncDir(ctx context.Context) string {
 	return h.getUpdateSetting(ctx, keyNCDir, "/var/www/nextcloud")
 }
 
+// agentErrKind: Art eines Fehlers beim Update-Agenten. Die Aufrufer unterscheiden danach – nicht am Wortlaut.
+type agentErrKind int
+
+const (
+	agentErrDown    agentErrKind = iota + 1 // nicht erreichbar
+	agentErrNone                            // nicht eingerichtet
+	agentErrOld                             // zu alt (Weg unbekannt)
+	agentErrReply                           // Antwort nicht lesbar oder mit unerwartetem Status
+	agentErrRefused                         // der Agent hat bewusst abgelehnt (Text für Anwender; Reason = Art laut Agent)
+)
+
+// agentError: Fehler beim Update-Agenten mit Art. Reason: Feld "kind" der Ablehnung ("stale", "dns_warn" …).
+type agentError struct {
+	Kind   agentErrKind
+	Reason string
+	msg    string
+}
+
+func (e *agentError) Error() string { return e.msg }
+
 // agentRaw: Anfrage an den Update-Agenten; Statuscode und Rumpf unverändert.
 func (h *Handler) agentRaw(ctx context.Context, method, path string, body any) (int, []byte, error) {
 	if !h.driveAgentConfigured() {
-		return 0, nil, errors.New("Der Update-Agent ist nicht eingerichtet")
+		return 0, nil, &agentError{Kind: agentErrNone, msg: "Der Update-Agent ist nicht eingerichtet"}
 	}
 	var rd io.Reader
 	if body != nil {
@@ -89,7 +109,7 @@ func (h *Handler) agentRaw(ctx context.Context, method, path string, body any) (
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return 0, nil, errors.New("Update-Agent nicht erreichbar: " + err.Error())
+		return 0, nil, &agentError{Kind: agentErrDown, msg: "Update-Agent nicht erreichbar: " + err.Error()}
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
@@ -104,14 +124,15 @@ func (h *Handler) agentJSON(ctx context.Context, method, path string, body, out 
 	}
 	status := fmt.Sprintf("%d %s", code, http.StatusText(code))
 	if code == http.StatusNotFound {
-		return errors.New("Der Update-Agent ist zu alt – zuerst das PDH aktualisieren")
+		return &agentError{Kind: agentErrOld, msg: "Der Update-Agent ist zu alt – zuerst das PDH aktualisieren"}
 	}
 	var base struct {
 		OK    bool   `json:"ok"`
 		Error string `json:"error"`
+		Kind  string `json:"kind"`
 	}
 	if json.Unmarshal(data, &base) != nil {
-		return fmt.Errorf("Update-Agent antwortet mit %s", status)
+		return &agentError{Kind: agentErrReply, msg: fmt.Sprintf("Update-Agent antwortet mit %s", status)}
 	}
 	if out != nil {
 		_ = json.Unmarshal(data, out)
@@ -120,7 +141,7 @@ func (h *Handler) agentJSON(ctx context.Context, method, path string, body, out 
 		if base.Error == "" {
 			base.Error = status
 		}
-		return errors.New(base.Error)
+		return &agentError{Kind: agentErrRefused, Reason: base.Kind, msg: base.Error}
 	}
 	return nil
 }

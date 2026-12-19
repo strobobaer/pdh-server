@@ -611,7 +611,7 @@ var gateRules = []gateRule{
 	gr(wPost, permDevicesAdmin, gateEverywhere, false, `^/admin/geraeteidentitaeten`+gID+`/sperren$`),
 	// Karte „Dieser Server“: Adresse fest einstellen, DNS ändern, bestätigen nur mit system.server_config
 	// (der Handler verlangt zusätzlich die Rolle Administrator, canServerConfig)
-	gr(wPost, "system.server_config", "", false, `^/admin/network/server/(?:fix|dns|confirm)$`),
+	gr(wPost, "system.server_config", "", false, `^/admin/network/server/(?:fix|dns|edit|confirm)$`),
 	gr(wPost, "system.server_config", "", false, `^/admin/network/card-mode$`),
 	gr(wPost, "system.server_config", "", false, `^/admin/network/auto-nets$`),
 	// Reiter „SNMP“: Profil löschen nur Bereichsadministrator, anlegen und ändern mit system.snmp
