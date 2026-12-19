@@ -80,6 +80,31 @@ func TestRewriteSecretsDB(t *testing.T) {
 	}
 }
 
+// Ein altes Klartext-Kennwort in der Verbindung wird beim Umschreiben eingesiegelt (6d).
+func TestRewriteSealsPlaintextConnSecret(t *testing.T) {
+	pool := connTestPool(t)
+	h := sealTestHandler(t)
+	h.db = pool
+	ctx := context.Background()
+	id := insertConnRow(t, pool, map[string]string{"host": "h", "password": "Klartext-Altlast-9"})
+	if _, err := h.RewriteSecrets(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	var raw []byte
+	_ = pool.QueryRow(ctx, `SELECT config FROM import_export_connections WHERE id=$1`, id).Scan(&raw)
+	if strings.Contains(string(raw), "Klartext-Altlast-9") {
+		t.Fatalf("Klartext steht noch in der Konfiguration: %s", raw)
+	}
+	cfg := map[string]string{}
+	_ = json.Unmarshal(raw, &cfg)
+	if cfg["password"] != "" || cfg["password_enc"] == "" {
+		t.Fatalf("Felder: %v", cfg)
+	}
+	if plain, err := openConnConfig(h.connKey(), cfg); err != nil || plain["password"] != "Klartext-Altlast-9" {
+		t.Fatalf("lesen: %v %v", plain, err)
+	}
+}
+
 func waitDataKeyJob(t *testing.T) {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)

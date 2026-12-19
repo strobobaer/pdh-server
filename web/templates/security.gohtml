@@ -81,11 +81,12 @@
       <h2>{{t "Content-Security-Policy und Einbetten"}}</h2>
       <div class="sec-field"><label for="sec-csp">{{t "Modus"}}</label>
         <select id="sec-csp" name="csp_mode" class="form-input"{{if .Mirror}} disabled{{end}}>
-          <option value="report"{{if eq .Cfg.CSP "report"}} selected{{end}}>{{t "Nur melden (Vorgabe)"}}</option>
+          <option value="frame"{{if eq .Cfg.CSP "frame"}} selected{{end}}>{{t "Einbetten sperren, sonst melden (Vorgabe)"}}</option>
+          <option value="report"{{if eq .Cfg.CSP "report"}} selected{{end}}>{{t "Nur melden"}}</option>
           <option value="enforce"{{if eq .Cfg.CSP "enforce"}} selected{{end}}>{{t "Durchsetzen"}}</option>
           <option value="off"{{if eq .Cfg.CSP "off"}} selected{{end}}>{{t "Aus"}}</option>
         </select></div>
-      <p class="sec-note">{{t "Die Grundregeln betreffen fremde Basisadressen und fremdes Einbetten der Seiten (frame-ancestors). „Nur melden“ sperrt nichts und zählt nur Verstöße; erst „Durchsetzen“ sperrt. Prüfe vorher, ob die Nextcloud-App und die Infobildschirme noch eingebettet werden (Liste unten und Meldungen), und beachte, dass ein nginx-Eintrag aus scripts/harden-pdh-frame-embedding.sh zusätzlich gilt. Eine strenge Skript-Regel gibt es bewusst nicht."}}</p>
+      <p class="sec-note">{{t "Die Grundregeln betreffen fremde Basisadressen und fremdes Einbetten der Seiten (frame-ancestors). Die Vorgabe sperrt nur das fremde Einbetten und meldet die übrigen Regeln; „Nur melden“ sperrt nichts; erst „Durchsetzen“ sperrt alle Regeln. Prüfe vorher, ob die Nextcloud-App und die Infobildschirme noch eingebettet werden (Liste unten und Meldungen), und beachte, dass ein nginx-Eintrag aus scripts/harden-pdh-frame-embedding.sh zusätzlich gilt. Eine strenge Skript-Regel gibt es bewusst nicht."}}</p>
       <div class="sec-field"><label for="sec-frame">{{t "Weitere Herkünfte, die das PDH einbetten dürfen (einer je Zeile)"}}</label>
         <textarea id="sec-frame" name="frame_origins" class="form-input" rows="3" placeholder="https://cloud.example.org"{{if .Mirror}} disabled{{end}}>{{.FrameText}}</textarea>
         <span class="sec-note">{{t "Immer erlaubt:"}} <code>{{.OwnOrigins}}</code> ({{t "diese Seite, die öffentliche Adresse und Nextcloud"}})</span></div>

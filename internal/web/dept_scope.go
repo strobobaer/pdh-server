@@ -626,8 +626,10 @@ func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
 	const no = "Kein Zugriff"
 	m := checklistTaskLogRe.FindStringSubmatch(path)
 	if m == nil {
-		if h.hasPerm(r, "maintenance.view") {
-			return ""
+		for _, p := range apiWorkViewPerms["maintenance_task"] { // wie der Menüpunkt der Seite (nav.go)
+			if h.hasPerm(r, p) {
+				return ""
+			}
 		}
 		return no
 	}
@@ -639,7 +641,12 @@ func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
 			return no + ": andere Abteilung"
 		}
 	}
-	if h.mayOnRecord(r, "maintenance.view", "maintenance_task", m[1]) || h.recordInvolved(r.Context(), getUser(r).ID, "maintenance_task", m[1]) {
+	for _, p := range apiWorkViewPerms["maintenance_task"] {
+		if h.mayOnRecord(r, p, "maintenance_task", m[1]) {
+			return ""
+		}
+	}
+	if h.recordInvolved(r.Context(), getUser(r).ID, "maintenance_task", m[1]) {
 		return ""
 	}
 	return no
@@ -670,6 +677,30 @@ func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
 		if isWriteMethod(r.Method) && pendingPartsPathRe.MatchString(path) {
 			next.ServeHTTP(w, r)
 			return
+		}
+		// Lesewege mit eigener Prüfung (api_read_guard.go): Partner, Zeiten eines Vorgangs, Anhänge,
+		// Checklisten-Vorlagen. Erlaubtes läuft unten weiter (Abteilung, Bau-Sperre).
+		// Lesende Wege nur in kanonischer Schreibweise: „%2F“ oder „%68elp“ ließen sonst die Prüfung
+		// (nach dem entschlüsselten Pfad) und das Modul (nach dem Roh-Pfad) verschieden entscheiden.
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.RawPath != "" {
+			http.Error(w, `{"success":false,"error":"Ungültige Adresse"}`, http.StatusBadRequest)
+			return
+		}
+		if apiReadGuarded(r.Method, path) {
+			if uid, valid := h.apiTokenUser(r); valid && h.users != nil {
+				if uid == "" {
+					apiDenyJSON(w, "Kein Zugriff")
+					return
+				}
+				u, err := h.users.GetByID(r.Context(), uid)
+				if err != nil || u == nil {
+					apiDenyJSON(w, "Kein Zugriff")
+					return
+				}
+				if h.apiReadGuard(w, r, path, next, u) {
+					return
+				}
+			}
 		}
 		refType, id, single := scopeTarget(path)
 		listType, isList := apiListModules[strings.TrimSuffix(path, "/")]

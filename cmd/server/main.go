@@ -246,6 +246,7 @@ func main() {
 	// FIX: AnthropicModel wird jetzt aus der Config übergeben statt hardcoded (copilot.go)
 	copilot := faults.NewCopilot(cfg.Copilot.AnthropicKey, cfg.Copilot.OllamaURL, cfg.Copilot.Model, cfg.Copilot.AnthropicModel, faultRepo)
 	copilot.SetAnthropicWorkspace(cfg.Copilot.AnthropicWorkspace)
+	copilot.SetOllamaClient(web.NewFirmennetzClient(300*time.Second, true))
 	faultSvc := faults.NewService(faultRepo, copilot)
 	faultHandler := faults.NewHandler(faultSvc)
 
@@ -277,6 +278,7 @@ func main() {
 	// Add-ins: Ereignis-Bus + Verwaltung (nur Admin, siehe internal/core/addins)
 	addinsRepo := addins.NewRepository(db.Pool)
 	addinsBus := addins.NewEventBus(addinsRepo)
+	addinsBus.SetHTTPClient(web.NewFirmennetzClient(10*time.Second, false))
 	addinsHandler := addins.NewHandler(addinsRepo, addinsBus)
 	tickets.SetEventBus(addinsBus)
 	faults.SetEventBus(addinsBus)

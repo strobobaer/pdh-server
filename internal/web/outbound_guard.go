@@ -477,6 +477,22 @@ func outboundRedirect(pol outboundPolicy, redirects int, sameHost bool) func(*ht
 	}
 }
 
+// NewFirmennetzClient: geschützter Client für Ziele, die ein Administrator einträgt und die
+// meist im Firmennetz stehen (Add-in-Webhooks, Ollama-Adresse des Copilot): private Netze
+// erlaubt, Loopback, link-local, Multicast und Metadaten-Adressen nie, keine Weiterleitung.
+// Für Pakete außerhalb von internal/web (die es nicht importieren können). Die Wartezeit
+// auf die Antwort entspricht der Gesamtzeit, weil Sprachmodelle erst am Ende antworten.
+//
+// allowLoopback nur für Ziele, die der Betreiber selbst in der Server-Konfiguration festlegt
+// (Ollama läuft oft auf demselben Rechner); Link-local und Metadaten bleiben auch dann gesperrt.
+func NewFirmennetzClient(timeout time.Duration, allowLoopback bool) *http.Client {
+	c := newOutboundClient(outboundPolicy{AllowPrivate: true, allowLoopback: allowLoopback}, timeout, 0, true)
+	if t, ok := c.Transport.(*http.Transport); ok {
+		t.ResponseHeaderTimeout = timeout
+	}
+	return c
+}
+
 // ── Import (Web / REST-Schnittstelle) ───────────────────────────
 
 // importOutboundPolicy: Fremdsysteme stehen meist im Firmennetz, deshalb sind private

@@ -32,7 +32,16 @@ type Copilot struct {
 	anthropicURL   string // Basis-URL der API ("" = Standard; Tests lenken sie um)
 	anthropicWS    string // Workspace-ID (Header anthropic-workspace-id), "" = nicht senden
 	httpClient     *http.Client
+	ollamaClient   *http.Client // geschützter Client für die Ollama-Adresse (nil = httpClient, nur Tests)
 	repo           *Repository
+}
+
+// SetOllamaClient setzt den Client für Ollama-Aufrufe. Der Server übergibt den geschützten
+// Client (Firmennetz und der eigene Rechner ja, link-local und Metadaten-Adressen nie).
+func (c *Copilot) SetOllamaClient(h *http.Client) {
+	if h != nil {
+		c.ollamaClient = h
+	}
 }
 
 func NewCopilot(apiKey, ollamaURL, model, anthropicModel string, repo *Repository) *Copilot {
@@ -112,7 +121,11 @@ func (c *Copilot) ollamaChat(ctx context.Context, system, userMsg string, jsonMo
 		return "", err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	resp, err := c.httpClient.Do(httpReq)
+	hc := c.httpClient
+	if c.ollamaClient != nil {
+		hc = c.ollamaClient
+	}
+	resp, err := hc.Do(httpReq)
 	if err != nil {
 		return "", fmt.Errorf("ollama nicht erreichbar (läuft ollama?): %w", err)
 	}
