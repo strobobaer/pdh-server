@@ -1,0 +1,41 @@
+/* Ausfüllformulare (D9b). Nur Werte aus tokens.css; große Tasten für Touch. */
+.ff-meta { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-4); align-items: center; padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-3); }
+.ff-form { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-4); max-width: 46rem; }
+.ff-field { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ff-field[hidden] { display: none; }
+.ff-label { font-weight: 600; }
+.ff-req { color: var(--err); }
+.ff-input { min-height: 2.75rem; font-size: var(--fs-lg); width: 100%; }
+.ff-set { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ff-check { display: flex; align-items: center; gap: var(--sp-3); min-height: 2.75rem; cursor: pointer; }
+.ff-check input { width: 1.5rem; height: 1.5rem; flex: none; }
+.ff-hint { font-size: var(--fs-sm); }
+.ff-err .ff-input, .ff-err .ff-canvas { border-color: var(--err); }
+.ff-errtext { color: var(--err); font-size: var(--fs-sm); }
+.ff-probs { margin: 0; padding-left: var(--sp-4); }
+.ff-progress { margin: 0; color: var(--muted); }
+.ff-thumbs { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.ff-thumbfig { margin: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.ff-thumb { max-width: 9rem; max-height: 9rem; border: 1px solid var(--border); border-radius: var(--r-s); object-fit: cover; background: var(--bg2); }
+.ff-file { min-height: 2.75rem; }
+.ff-canvas { width: 100%; max-width: 40rem; height: auto; aspect-ratio: 640 / 220; border: 1px dashed var(--border); border-radius: var(--r-s); background: white; touch-action: none; }
+.ff-padbtns { display: flex; gap: var(--sp-3); margin: var(--sp-2) 0; flex-wrap: wrap; }
+.ff-signimg { max-width: 16rem; max-height: 6rem; background: white; border: 1px solid var(--border); border-radius: var(--r-s); }
+.ff-signed { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
+.ff-signed[hidden], .ff-pad[hidden] { display: none; }
+.ff-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: flex-end; }
+.ff-actions .ff-status { margin-right: auto; }
+.ff-big { min-height: 3rem; padding-inline: var(--sp-6); font-size: var(--fs-lg); }
+.ff-discard { margin-top: var(--sp-3); }
+.ff-view { padding: var(--sp-4); }
+.ff-dl { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr; gap: var(--sp-2) var(--sp-4); margin: 0; }
+.ff-dl dt { font-weight: 600; }
+.ff-dl dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ff-void { padding: var(--sp-4); max-width: 46rem; margin-top: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.ff-new { padding: var(--sp-4); max-width: 46rem; }
+.ff-drafts { margin: 0; padding-left: var(--sp-4); }
+@media (max-width: 40rem) {
+  .ff-dl { grid-template-columns: 1fr; }
+  .ff-actions { flex-direction: column-reverse; align-items: stretch; }
+  .ff-actions .btn { width: 100%; }
+}

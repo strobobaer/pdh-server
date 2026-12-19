@@ -1,9 +1,13 @@
 {{template "base" .}}
 {{define "content"}}
+<link rel="stylesheet" href="{{uiURL "pdh-formfill.css"}}">
 {{if not .NewFrame}}
 <div class="proto-head">
   <h1>{{t "Ausfüllformulare"}}</h1>
-  <div class="proto-actions"><a class="btn btn-small" href="/documents?art=form.fill"><i class="ti ti-forms"></i> {{t "Vorlagen verwalten"}}</a></div>
+  <div class="proto-actions">
+    <a class="btn btn-small" href="/forms/instances"><i class="ti ti-files"></i> {{t "Ausgefüllte Formulare"}}</a>
+    <a class="btn btn-small" href="/documents?art=form.fill"><i class="ti ti-forms"></i> {{t "Vorlagen verwalten"}}</a>
+  </div>
 </div>
 {{end}}
 {{if .Err}}<div class="alert alert-error" role="alert">{{.Err}}</div>{{end}}
@@ -14,7 +18,7 @@
 <div class="card">
   <div class="table-wrap" tabindex="0" role="region" aria-label="{{t "Ausfüllformulare"}}">
   <table class="data-table">
-    <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Name"}}</th><th>{{t "Geltungsbereich"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th><th>{{t "Eingabefelder"}}</th><th>{{t "Bezug"}}</th><th>{{t "Vorlage"}}</th></tr></thead>
+    <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Name"}}</th><th>{{t "Geltungsbereich"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th><th>{{t "Eingabefelder"}}</th><th>{{t "Bezug"}}</th><th>{{t "Vorlage"}}</th><th>{{t "Ausfüllen"}}</th></tr></thead>
     <tbody>
     {{range .Rows}}<tr>
       <td><a href="/documents/{{.ID}}">{{.Number}}</a></td><td>{{.Name}}</td><td>{{.Scope}}</td><td>{{.Dept}}</td>
@@ -22,11 +26,19 @@
       <td>{{.Inputs}}{{if .Required}} <span class="muted">({{.Required}} {{t "Pflicht"}})</span>{{end}}</td>
       <td>{{if .Refs}}{{.Refs}}{{else}}<span class="muted">–</span>{{end}}</td>
       <td>{{if .Released}}<a href="/documents/{{.ID}}/revisions/{{.Rev}}/preview.pdf" target="_blank" rel="noopener"><i class="ti ti-eye"></i> {{t "Vorschau"}}</a>{{end}}</td>
-    </tr>{{else}}<tr><td colspan="8" class="muted">{{t "Keine Ausfüllformulare."}}</td></tr>{{end}}
+      <td>{{if .Released}}{{if .NeedsRef}}<a class="btn btn-primary btn-small" href="/forms/{{.ID}}/new"><i class="ti ti-player-play"></i> {{t "Ausfüllen"}}</a>
+        {{else}}<form method="post" action="/forms/{{.ID}}/start" class="inline-form"><button type="submit" class="btn btn-primary btn-small"><i class="ti ti-player-play"></i> {{t "Ausfüllen"}}</button></form>{{end}}{{end}}</td>
+    </tr>{{else}}<tr><td colspan="9" class="muted">{{t "Keine Ausfüllformulare."}}</td></tr>{{end}}
     </tbody>
   </table>
   </div>
   {{if .More}}<p class="muted">{{t "Es werden nur die ersten 500 gezeigt. Bitte filtern."}}</p>{{end}}
 </div>
-<p class="muted">{{t "Hier erscheinen die Vorlagen zum Ausfüllen. Das Ausfüllen am Bildschirm folgt mit dem nächsten Paket; heute gestaltest du die Vorlagen unter Formulare."}}</p>
+{{if .Drafts}}
+<div class="card">
+  <h2>{{t "Meine Entwürfe"}}</h2>
+  <ul class="ff-drafts">{{range .Drafts}}<li><a href="/forms/instances/{{.ID}}">{{.Number}} · {{.Name}}</a> <span class="muted">{{if .Ref}}{{.Ref}} · {{end}}{{.When}}</span></li>{{end}}</ul>
+</div>
+{{end}}
+<p class="muted">{{t "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus."}}</p>
 {{end}}

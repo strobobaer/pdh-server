@@ -131,6 +131,9 @@ func recordDeptQuery(refType string) string {
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
+	} else if refType == formInstRef {
+		// Ausgefülltes Formular (Migration 423): die beim Anlegen festgehaltene Abteilung; ohne Abteilung nur mit dem Recht überall
+		q = `SELECT COALESCE(department_id, '` + docNoDept + `'::uuid)::text FROM form_instances WHERE id = $1::uuid`
 	} else if src, ok := recordDeptSource[refType]; ok {
 		q = `SELECT idp.department_id::text FROM ` + src.table + ` r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = $1::uuid`
 		if src.group {
@@ -513,6 +516,10 @@ var gateRules = []gateRule{
 	gr(wPost, permFormsAdmin, "", false, `^/protocols/(?:automatik|zeitplan|trigger)(?:`+gID+`/delete)?$`),
 	gr(wPost, "forms.create", "", false, `^/protocols`+gID+`/send$`),
 	gr(wPost, permFormsCreate, "", false, `^/protocols(?:`+gID+`/(?:regenerate|new-version))?/?$`),
+	// Ausfüllformulare (forms_fill_pages.go): ausfüllen mit forms.view (Abteilung und Besitz prüft der Handler), Storno nur forms.admin
+	gr(wPost, permFormsView, "", false, `^/forms`+gID+`/start$`),
+	gr(wPost, permFormsView, "", false, `^/forms/instances`+gID+`/(?:save|sign|discard)$`),
+	gr(wPost, permFormsAdmin, formInstRef, false, `^/forms/instances`+gID+`/void$`),
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
 	gr(wPost, permFormsAdmin, docRef, false, `^/documents`+gID+`/delete$`),

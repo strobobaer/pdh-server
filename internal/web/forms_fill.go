@@ -8,6 +8,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"pdh/internal/modules/document"
 )
@@ -22,12 +23,13 @@ func (h *Handler) fillEnabled(ctx context.Context) bool {
 type fillRow struct {
 	ID, Number, Name, Scope, Dept, StateLabel, StateClass, Refs string
 	Rev, Inputs, Required                                       int
-	Released                                                    bool
+	Released, NeedsRef                                          bool
 }
 
 type fillListData struct {
 	BaseData
 	Rows      []fillRow
+	Drafts    []fillInstRow
 	Q         string
 	CanCreate bool
 	More      bool
@@ -75,8 +77,10 @@ func (h *Handler) FormFillList(w http.ResponseWriter, r *http.Request) {
 					switch rev.Def.Fill.RefMode(k) {
 					case document.RefRequired:
 						refs = append(refs, tr(d.Lang, docRefLabels[k])+" ("+tr(d.Lang, "Pflicht")+")")
+						row.NeedsRef = true
 					case document.RefAllowed:
 						refs = append(refs, tr(d.Lang, docRefLabels[k]))
+						row.NeedsRef = row.NeedsRef || k != document.RefRecord
 					}
 				}
 				row.Refs = strings.Join(refs, ", ")
@@ -85,6 +89,18 @@ func (h *Handler) FormFillList(w http.ResponseWriter, r *http.Request) {
 			row.StateLabel, row.StateClass = tr(d.Lang, "Noch nicht freigegeben"), "badge-warn"
 		}
 		d.Rows = append(d.Rows, row)
+	}
+	if rows, err := h.db.Query(r.Context(), `SELECT i.id::text, d.doc_number, d.name, i.ref_label, i.updated_at FROM form_instances i JOIN documents d ON d.id = i.document_id
+		WHERE i.created_by = $1::uuid AND i.state = 'draft' ORDER BY i.updated_at DESC LIMIT 20`, getUser(r).ID); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var x fillInstRow
+			var at time.Time
+			if rows.Scan(&x.ID, &x.Number, &x.Name, &x.Ref, &at) == nil {
+				x.When = at.In(time.Local).Format("02.01.2006 15:04")
+				d.Drafts = append(d.Drafts, x)
+			}
+		}
 	}
 	h.render(w, "forms_fill", d)
 }
