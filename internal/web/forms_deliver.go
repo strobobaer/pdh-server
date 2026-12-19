@@ -136,15 +136,25 @@ func (h *Handler) formPDFData(ctx context.Context, id string) ([]byte, error) {
 
 // formRuleDocs: die Vorlagen der Ausfüllformulare für die Regelauswahl (nur, was die Person verwenden darf).
 func (h *Handler) formRuleDocs(r *http.Request, selected string) []protoOption {
-	list, err := h.docStore().List(r.Context(), h.db, document.Filter{Kind: string(document.KindFormFill), Limit: 500, NoSlides: true})
-	if err != nil {
-		return nil
-	}
 	var out []protoOption
-	for _, doc := range list {
-		if h.formsHas(r, permFormsView, doc) {
-			out = append(out, protoOption{ID: doc.ID, Name: doc.Number + " " + doc.Name, Selected: doc.ID == selected})
+	found := false
+	list, err := h.docStore().List(r.Context(), h.db, document.Filter{Kind: string(document.KindFormFill), Limit: 500, NoSlides: true})
+	if err == nil {
+		for _, doc := range list {
+			if h.formsHas(r, permFormsView, doc) {
+				out = append(out, protoOption{ID: doc.ID, Name: doc.Number + " " + doc.Name, Selected: doc.ID == selected})
+				found = found || doc.ID == selected
+			}
 		}
+	}
+	// Eine gespeicherte Vorlage bleibt immer wählbar (Rechteentzug, mehr als 500 Vorlagen, Ladefehler) – sonst stünde die
+	// Regel beim Speichern still auf „Alle“.
+	if selected != "" && !found && isUUIDString(selected) {
+		var label string
+		if h.db.QueryRow(r.Context(), `SELECT doc_number || ' ' || name FROM documents WHERE id = $1::uuid`, selected).Scan(&label) != nil {
+			label = selected
+		}
+		out = append(out, protoOption{ID: selected, Name: label + " (" + tr(h.requestLang(r), "nicht mehr verfügbar") + ")", Selected: true})
 	}
 	return out
 }
@@ -165,13 +175,20 @@ func (h *Handler) deliverFormTarget(ctx context.Context, t protoTrigger, owner *
 		if len(tg.Emails) > 0 && !h.hasPermRec(owner, permFormsRelease, formInstRef, fi.ID) {
 			return protoRefusal("Die Person, die die Regel angelegt hat, darf nicht an Adressen außerhalb der Benutzerliste senden („Formulare freigeben“). Die Regel ruht.")
 		}
+		// Benutzer bekommen das Formular nur, wenn sie es selbst sehen dürften (Abteilung des Formulars)
+		for _, uid := range tg.Users {
+			rr, ok := h.userRequest(ctx, uid)
+			if !ok || !h.hasPermRec(rr, permFormsView, formInstRef, fi.ID) {
+				return protoRefusal("Ein Empfänger darf dieses Formular nicht sehen oder ist nicht mehr aktiv. Die Regel ruht.")
+			}
+		}
 		to, err := h.protoRecipients(ctx, tg.Users, tg.Emails)
 		if err != nil {
 			return err
 		}
 		return h.sendFormMail(ctx, fi, to)
 	case docdelivery.KindDrive:
-		return h.deliverFormDrive(ctx, fi, tg)
+		return h.deliverFormDrive(ctx, owner, fi, tg)
 	case docdelivery.KindPrint:
 		return h.deliverFormPrint(ctx, owner, fi, tg)
 	}
@@ -190,15 +207,16 @@ func (h *Handler) formDrivePath(fi *formInst, pattern string) (dir, name string,
 	if fi.RefKind == document.RefAsset {
 		asset = fi.RefLabel
 	}
-	number := fi.DocNumber
-	if len(fi.ID) >= 8 {
-		number += "-" + fi.ID[:8]
-	}
+	number := fi.DocNumber + "-" + fi.ID // volle Kennung: jedes Formular hat seinen eigenen Dateinamen
 	values := map[string]string{"Art": "Ausfüllformular", "Jahr": day.Format("2006"), "Monat": day.Format("01"), "Anlage": asset, "Nummer": number}
 	return docdelivery.Expand(pattern, values, driveSafeName)
 }
 
-func (h *Handler) deliverFormDrive(ctx context.Context, fi *formInst, tg docdelivery.Target) error {
+func (h *Handler) deliverFormDrive(ctx context.Context, owner *http.Request, fi *formInst, tg docdelivery.Target) error {
+	// Netzlaufwerke als Ziel legt nur fest, wer Netzlaufwerke verwalten darf (buildTargets); das gilt auch jetzt noch
+	if !h.canManageRoles(owner) {
+		return protoRefusal("Die Person, die die Regel angelegt hat, darf Netzlaufwerke nicht mehr als Ziel verwenden. Die Regel ruht.")
+	}
 	d, derr := h.docDrive(ctx, tg.Drive)
 	if derr != nil {
 		return derr
@@ -213,6 +231,17 @@ func (h *Handler) deliverFormDrive(ctx context.Context, fi *formInst, tg docdeli
 	pdf, err := h.formPDFData(ctx, fi.ID)
 	if err != nil {
 		return err
+	}
+	// Vorhandenes Ziel: nie überschreiben und nie doppelt ablegen. Dieselbe Datei (gleicher Inhalt) heißt „schon
+	// abgelegt“; eine andere Datei unter demselben Namen wird abgelehnt (das Muster braucht {Nummer}).
+	if sub, serr := labCleanSubfolder(dir); serr == nil {
+		target := filepath.Join(d.Path(), filepath.FromSlash(sub), name)
+		if old, rerr := os.ReadFile(target); rerr == nil {
+			if sha256Hex(old) == sha256Hex(pdf) {
+				return nil
+			}
+			return protoRefusal("Am Ziel liegt schon eine andere Datei mit diesem Namen. Das Pfadmuster der Regel sollte {Nummer} enthalten.")
+		}
 	}
 	tmp, err := os.MkdirTemp("", "pdh-zustellung-")
 	if err != nil {

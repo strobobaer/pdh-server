@@ -332,19 +332,19 @@ func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 		// fälligen Versuch wieder aufgegriffen und hält so neue Ereignisse nicht auf. Ist aus
 		// einem anderen Grund etwas offen (Spiegel/Wartung, laufender Versand, alte Regel), bleibt
 		// es bei der Wiederaufnahme im nächsten Takt.
-		reportID := ev.ProtocolID
+		reportKind, reportID := "protocol", ev.ProtocolID
 		if reportID == "" {
-			reportID = ev.FormID
+			reportKind, reportID = formDocKind, ev.FormID
 		}
 		if legacyOpen || reportID == "" || h.protoPaused() {
 			return nil
 		}
 		_, err = h.db.Exec(context.WithoutCancel(ctx), `UPDATE doc_events SET retry_at = CASE
-				WHEN EXISTS (SELECT 1 FROM report_deliveries WHERE report_id = $2::uuid AND state = 'sending') THEN NULL
+				WHEN EXISTS (SELECT 1 FROM report_deliveries WHERE report_kind = $3 AND report_id = $2::uuid AND state = 'sending') THEN NULL
 				ELSE (SELECT min(next_try_at) FROM report_deliveries
-					WHERE report_id = $2::uuid AND state = 'error' AND next_try_at IS NOT NULL
+					WHERE report_kind = $3 AND report_id = $2::uuid AND state = 'error' AND next_try_at IS NOT NULL
 					AND EXISTS (SELECT 1 FROM doc_triggers t WHERE t.id = rule_id AND t.active)) END
-			WHERE id = $1::uuid`, ev.ID, reportID)
+			WHERE id = $1::uuid`, ev.ID, reportID, reportKind)
 		return err
 	}
 	_, err = h.db.Exec(ctx, `UPDATE doc_events SET done_at = now() WHERE id = $1::uuid`, ev.ID)

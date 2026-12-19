@@ -168,6 +168,8 @@ func (e *fdEnv) deliveryOf(iid, keyLike string) (state, msg string) {
 func TestFormDeliverRulesIntegration(t *testing.T) {
 	e := newFDEnv(t)
 	e.exec(`UPDATE users SET email = username || '@firma.de' WHERE id = ANY($1::uuid[])`, []string{e.adm, e.other})
+	e.grant(e.adm, "system.manage_roles", "", true) // Netzlaufwerke als Ziel
+	e.warm()
 	addr := e.id(`SELECT email FROM users WHERE id = $1::uuid`, e.other)
 	dir := t.TempDir()
 	drive := e.id(`INSERT INTO network_drives (key, name, kind, source, use_import_export) VALUES ('fdl'||$1::text, 'Lokal', 'local', $2, true) RETURNING id::text`, e.sfx, dir)
@@ -211,6 +213,31 @@ func TestFormDeliverRulesIntegration(t *testing.T) {
 	}
 	if again, _ := filepath.Glob(filepath.Join(dir, "*", "*", "*.pdf")); len(again) != 1 {
 		t.Errorf("Datei doppelt: %v", again)
+	}
+
+	// Ziel schon vorhanden: dieselbe Datei gilt als erledigt (nichts doppelt), eine andere wird nie überschrieben
+	redo := func() {
+		e.exec(`DELETE FROM report_deliveries WHERE report_kind = 'form' AND report_id = $1::uuid AND target_key LIKE 'drive:%'`, iid)
+		e.exec(`UPDATE doc_events SET done_at = NULL, retry_at = NULL WHERE form_instance_id = $1::uuid`, iid)
+		e.h.runProtocolEvents(e.ctx)
+	}
+	redo()
+	if s, m := e.deliveryOf(iid, "drive:%"); s != "sent" {
+		t.Errorf("gleiche Datei vorhanden: %s %q", s, m)
+	}
+	if again, _ := filepath.Glob(filepath.Join(dir, "*", "*", "*.pdf")); len(again) != 1 {
+		t.Errorf("Datei doppelt abgelegt: %v", again)
+	}
+	if !strings.Contains(files[0], iid) {
+		t.Errorf("Dateiname ohne volle Kennung: %s", files[0])
+	}
+	e.must(os.WriteFile(files[0], []byte("andere Datei"), 0o644))
+	redo()
+	if s, m := e.deliveryOf(iid, "drive:%"); s != "skipped" || !strings.Contains(m, "andere Datei") {
+		t.Errorf("andere Datei vorhanden: %s %q", s, m)
+	}
+	if b := mustRead(t, files[0]); string(b) != "andere Datei" {
+		t.Errorf("vorhandene Datei überschrieben")
 	}
 
 	// Regel für eine andere Vorlage trifft dieses Formular nicht

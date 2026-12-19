@@ -647,9 +647,16 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 			if !isUUIDString(x.DocID) {
 				return protoRefusal("Ungültige Auswahl.")
 			}
-			doc, derr := h.docStore().Get(ctx, h.db, x.DocID)
-			if derr != nil || doc.Kind != string(document.KindFormFill) || !h.formsHas(r, permFormsView, doc) {
-				return protoRefusal("Diese Formularvorlage gibt es nicht oder du darfst sie nicht verwenden.")
+			// Die schon gespeicherte Vorlage bleibt erhalten, auch wenn die speichernde Person sie nicht mehr sieht
+			stored := ""
+			if x.ID != "" {
+				_ = h.db.QueryRow(ctx, `SELECT COALESCE(document_id::text, '') FROM doc_triggers WHERE id = $1::uuid`, x.ID).Scan(&stored)
+			}
+			if x.DocID != stored {
+				doc, derr := h.docStore().Get(ctx, h.db, x.DocID)
+				if derr != nil || doc.Kind != string(document.KindFormFill) || !h.formsHas(r, permFormsView, doc) {
+					return protoRefusal("Diese Formularvorlage gibt es nicht oder du darfst sie nicht verwenden.")
+				}
 			}
 		}
 		emails, err := protoParseAddresses(strings.Join(x.Emails, ","))
