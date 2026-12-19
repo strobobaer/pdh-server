@@ -2427,7 +2427,7 @@
  "Dieser Bereich (Loopback, unbestimmt, Multicast oder Link-Local) ist für „innerhalb“ nicht erlaubt.": "This range (loopback, unspecified, multicast or link-local) is not allowed for \"inside\".",
  "Bereiche größer als /8 sind für „innerhalb“ nicht erlaubt.": "Ranges larger than /8 are not allowed for \"inside\".",
  "IPv6-Bereiche größer als /32 sind für „innerhalb“ nicht erlaubt.": "IPv6 ranges larger than /32 are not allowed for \"inside\".",
- "Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…) und das Tailnet sind für „innerhalb“ erlaubt.": "Only private ranges (10.x, 172.16–31.x, 192.168.x, fd…) and the Tailnet are allowed for \"inside\".",
+ "Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…), globale IPv6-Bereiche (2…, höchstens /48 groß) und das Tailnet sind für „innerhalb“ erlaubt.": "Only private ranges (10.x, 172.16–31.x, 192.168.x, fd…), global IPv6 ranges (2…, at most /48 in size) and the Tailnet are allowed for \"inside\".",
  "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "A network with a tick needs at least one address range.",
  "Zu viele Fehlversuche. Bitte in %d Minuten erneut versuchen.": "Too many failed attempts. Please try again in %d minutes.",
  "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.": "Sign-in is not possible right now. Please try again later.",

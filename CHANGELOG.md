@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.291] – 2026-12-19
+
+### Geändert
+
+- Netzwerk: Für „Gilt als innerhalb“ und „Karten erlaubt“ dürfen jetzt auch globale IPv6-Bereiche des eigenen Anschlusses eingetragen werden (beginnen mit 2, höchstens /48 groß). Bisher lehnte das PDH sie als „nicht privat“ ab, sodass Geräte im IPv6-Netz – etwa beim Installieren des Bildschirmschoners – als außerhalb galten. Nur eintragen, wenn das Netz dir allein gehört; größere Bereiche (Provider), Link-Local und fremde IPv4-Bereiche bleiben verboten.
+
 ## [0.82.290] – 2026-12-19
 
 ### Neu

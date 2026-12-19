@@ -264,6 +264,9 @@ func segmentPrefixes(subnet string, extra []string) ([]netip.Prefix, error) {
 	return out, errors.Join(errs...)
 }
 
+// authGlobalV6: globale IPv6-Adressen (Unicast); der Betrieb darf seinen eigenen Anschluss als innerhalb eintragen.
+var authGlobalV6 = netip.MustParsePrefix("2000::/3")
+
 var authPrivateBlocks = []netip.Prefix{
 	netip.MustParsePrefix("10.0.0.0/8"),
 	netip.MustParsePrefix("172.16.0.0/12"),
@@ -282,7 +285,7 @@ var authRangeWhys = []string{
 	"Dieser Bereich (Loopback, unbestimmt, Multicast oder Link-Local) ist für „innerhalb“ nicht erlaubt.",
 	"Bereiche größer als /8 sind für „innerhalb“ nicht erlaubt.",
 	"IPv6-Bereiche größer als /32 sind für „innerhalb“ nicht erlaubt.",
-	"Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…) und das Tailnet sind für „innerhalb“ erlaubt.",
+	"Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…), globale IPv6-Bereiche (2…, höchstens /48 groß) und das Tailnet sind für „innerhalb“ erlaubt.",
 	"Für einen Haken braucht das Netz mindestens einen Adressbereich.",
 }
 
@@ -329,6 +332,11 @@ func authRangeWhy(p netip.Prefix) int {
 		if prefixWithin(p, b) {
 			return -1
 		}
+	}
+	// Globale IPv6-Adressen (2000::/3) gehören dem Betrieb selbst (eigener Anschluss, z. B. /64 oder /56): erlaubt bis /48,
+	// wie die automatische Erkennung des eigenen Netzes. Größere Bereiche (Provider) nicht.
+	if a.Is6() && p.Bits() >= 48 && authGlobalV6.Contains(a) {
+		return -1
 	}
 	return whyNotPrivate
 }
