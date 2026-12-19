@@ -567,7 +567,9 @@ Folgerung für den Entwurf (noch zu bestätigen, Fragen A–D unten):
 - Karte, PIN und SSO ersetzen das Kennwort nicht.
 - Gilt für die Rolle `admin` mit gesetzter Stammabteilung; ohne Stammabteilung wie bisher alles.
 
-Offene Fragen:
+Antworten (19.12.2026): A, B, C "Passt" (Empfehlungen gelten); D: "gleich" - der Zusatz wird im selben Paket mitgebaut, nicht danach.
+
+Früher offene Fragen:
 
 - **A:** Nur Rolle `admin` oder alle Personen mit „überall“-Rechten? Empfehlung: nur `admin`.
 - **B:** Wie lange gilt die Freigabe einer fremden Abteilung nach der Kennwortabfrage?
