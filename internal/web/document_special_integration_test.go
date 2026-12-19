@@ -123,8 +123,33 @@ func TestDocumentSpecialIntegration(t *testing.T) {
 	if rec := do("GET", "/documents/"+mail.ID+"/revisions/1/preview.pdf", nil); rec.Code != 200 && rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("Vorschau Mail: %d", rec.Code)
 	}
+	// Statusmeldung, Passwort-Mail und Testmail: mitgeliefert, mit Vorgabe gleich dem bisherigen Text, Editor und Vorschau
+	for _, kind := range []document.Kind{document.KindMailNotify, document.KindMailReset, document.KindMailTest} {
+		list, err := store.List(e.ctx, e.h.db, document.Filter{Kind: string(kind), Scope: document.ScopeCompany})
+		e.must(err)
+		if len(list) != 1 {
+			t.Fatalf("%s: %d mitgelieferte Dokumente", kind, len(list))
+		}
+		if spec, custom := e.h.textMailSpec(e.ctx, kind); custom || !spec.Equal(document.DefaultMailSpec(kind)) {
+			t.Errorf("%s: ohne Änderung weicht der Text ab: %+v", kind, spec)
+		}
+		d := mk(kind)
+		ep := "/documents/" + d.ID + "/revisions/1/edit"
+		epage := do("GET", ep, nil)
+		if epage.Code != 200 || !strings.Contains(epage.Body.String(), `name="betreff"`) {
+			t.Fatalf("%s: Editor %d", kind, epage.Code)
+		}
+		rec := do("POST", ep, url.Values{"edited": {edited(epage.Body.String())}, "betreff": {"Neu: " + document.DefaultMailSpec(kind).Subject}, "text": {"Eigener Text"},"fusszeile": {"1"}})
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("%s: speichern %d %.300s", kind, rec.Code, rec.Body.String())
+		}
+		pv := do("GET", "/documents/"+d.ID+"/revisions/1/preview.pdf", nil)
+		if pv.Code != 200 || !strings.Contains(pv.Body.String(), "Eigener Text") || !strings.Contains(pv.Body.String(), "Neu: ") {
+			t.Errorf("%s: Vorschau %d %.300s", kind, pv.Code, pv.Body.String())
+		}
+	}
 	// K1: Schichtplan und Mails gibt es nur als Firmendokument – für eine Abteilung lehnt das PDH ab.
-	for _, kind := range []document.Kind{document.KindScheduleShift, document.KindMailProtocol, document.KindMailGeneral} {
+	for _, kind := range []document.Kind{document.KindScheduleShift, document.KindMailProtocol, document.KindMailGeneral, document.KindMailNotify, document.KindMailReset, document.KindMailTest} {
 		rec := do("POST", "/documents", url.Values{"name": {"Abteilung " + string(kind)}, "art": {string(kind)}, "bereich": {document.ScopeDepartment}, "abteilung": {dep}})
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("%s für eine Abteilung: %d, erwartet 400", kind, rec.Code)

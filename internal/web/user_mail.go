@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/modules/document"
 )
 
 // Benutzerstamm → Übersicht → E-Mail: Testmail an die Person und Schalter
@@ -20,27 +22,64 @@ var mailBoldRe = regexp.MustCompile(`\*\*(.+?)\*\*`)
 // systemMailContent: Chat-Hinweis (Markdown-light) als Betreff und HTML.
 // Zeilen, die mit „/“ beginnen, sind Links auf den Vorgang.
 func systemMailContent(body, baseURL, app string) (subject, htmlBody string) {
+	p := systemMailParts(body, baseURL, app)
+	return p.subjectApp, `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#222">` + p.lines +
+		`<p style="color:#888;font-size:12px;margin-top:16px">` + html.EscapeString(document.NotifyHint) + `</p></div>`
+}
+
+// mailParts: die Teile einer Statusmeldung als Mail.
+type mailParts struct {
+	first      string // erste Zeile ohne Fettschrift, höchstens 120 Zeichen
+	subjectApp string // Anwendungsname und erste Zeile
+	lines      string // die Zeilen als HTML (Fettschrift, Link „Im PDH öffnen“)
+	link       string // Adresse des ersten Vorgangslinks, sonst leer
+}
+
+func systemMailParts(body, baseURL, app string) mailParts {
 	lines := strings.Split(strings.TrimSpace(body), "\n")
-	subject = strings.TrimSpace(strings.ReplaceAll(lines[0], "**", ""))
-	if r := []rune(subject); len(r) > 120 {
-		subject = string(r[:119]) + "…"
+	var p mailParts
+	p.first = strings.TrimSpace(strings.ReplaceAll(lines[0], "**", ""))
+	if r := []rune(p.first); len(r) > 120 {
+		p.first = string(r[:119]) + "…"
 	}
+	p.subjectApp = p.first
 	if app != "" {
-		subject = app + " – " + subject
+		p.subjectApp = app + " – " + p.first
 	}
 	var b strings.Builder
-	b.WriteString(`<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#222">`)
 	for _, l := range lines {
 		l = strings.TrimRight(l, "\r")
 		if strings.HasPrefix(l, "/") && !strings.ContainsAny(l, " \t") {
 			href := baseURL + l
+			if p.link == "" {
+				p.link = href
+			}
 			b.WriteString(`<p><a href="` + html.EscapeString(href) + `" style="color:#2563eb">Im PDH öffnen</a></p>`)
 			continue
 		}
 		b.WriteString(mailBoldRe.ReplaceAllString(html.EscapeString(l), "<b>$1</b>") + "<br>")
 	}
-	b.WriteString(`<p style="color:#888;font-size:12px;margin-top:16px">Automatische Statusmeldung. Abschalten: im PDH unter Mein Konto → Übersicht → „Statusmeldungen auch per E-Mail“.</p></div>`)
-	return subject, b.String()
+	p.lines = b.String()
+	return p
+}
+
+// notifyMail: Betreff und Text einer Statusmeldung – nach dem Dokument „Mail: Statusmeldung“, wenn es vom mitgelieferten
+// abweicht, sonst wie bisher.
+func (h *Handler) notifyMail(ctx context.Context, body string) (subject, htmlBody string, spec document.MailSpec, custom bool) {
+	app, base := h.branding().AppName, h.passwordResetBaseURL()
+	spec, custom = h.textMailSpec(ctx, document.KindMailNotify)
+	if !custom {
+		subject, htmlBody = systemMailContent(body, base, app)
+		return subject, htmlBody, spec, false
+	}
+	return h.notifyMailWith(ctx, spec, body, base, app)
+}
+
+func (h *Handler) notifyMailWith(ctx context.Context, spec document.MailSpec, body, base, app string) (string, string, document.MailSpec, bool) {
+	p := systemMailParts(body, base, app)
+	subject, text := document.RenderMail(spec, map[string]string{"App": app, "Betreff": p.first, "BetreffApp": p.subjectApp,
+		"Meldung": p.lines, "Link": p.link, "Firma": h.company(ctx).Name})
+	return subject, `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#222">` + text + `</div>`, spec, true
 }
 
 // mailSystemNotify: Statusmeldung zusätzlich per E-Mail an alle Empfänger mit
@@ -65,11 +104,17 @@ func (h *Handler) mailSystemNotify(ctx context.Context, userIDs []string, body s
 	if len(to) == 0 {
 		return
 	}
-	subject, htmlBody := systemMailContent(body, h.passwordResetBaseURL(), h.branding().AppName)
+	subject, htmlBody, spec, custom := h.notifyMail(ctx, body)
 	go func() {
 		// Einzeln senden: Empfänger sehen einander nicht
 		for _, addr := range to {
-			if err := h.sendMail([]string{addr}, subject, htmlBody); err != nil {
+			var err error
+			if custom {
+				err = h.sendMailSpec(spec, []string{addr}, subject, htmlBody, "")
+			} else {
+				err = h.sendMail([]string{addr}, subject, htmlBody)
+			}
+			if err != nil {
 				componentLog("benachrichtigung").Warn().Err(err).Str("to", addr).Msg("statusmeldung per e-mail")
 			}
 		}
@@ -121,7 +166,16 @@ func (h *Handler) UserTestMailWeb(w http.ResponseWriter, r *http.Request) {
 	body := `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222"><p>Hallo ` + html.EscapeString(name) + `,</p>` +
 		`<p>dies ist eine Testmail aus ` + html.EscapeString(app) + `. Der E-Mail-Versand an diese Adresse funktioniert.</p>` +
 		`<p style="color:#888;font-size:12px">Gesendet am ` + time.Now().Format("02.01.2006 15:04") + ` von ` + html.EscapeString(getUser(r).FirstName+" "+getUser(r).LastName) + `.</p></div>`
-	if err := h.sendMailBy([]string{email}, app+" – Testmail", body, getUser(r).ID); err != nil {
+	subject := app + " – Testmail"
+	var sendErr error
+	if spec, custom := h.textMailSpec(r.Context(), document.KindMailTest); custom {
+		by := strings.TrimSpace(getUser(r).FirstName + " " + getUser(r).LastName)
+		s, text := document.RenderMail(spec, map[string]string{"App": app, "Name": name, "Zeit": time.Now().Format("02.01.2006 15:04"), "Von": by})
+		sendErr = h.sendMailSpec(spec, []string{email}, s, `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">`+text+`</div>`, getUser(r).ID)
+	} else {
+		sendErr = h.sendMailBy([]string{email}, subject, body, getUser(r).ID)
+	}
+	if err := sendErr; err != nil {
 		componentLog("benachrichtigung").Warn().Err(err).Str("user", id).Msg("testmail")
 		mailResult(w, false, "Nicht gesendet: "+err.Error())
 		return

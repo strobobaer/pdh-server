@@ -22,6 +22,8 @@ func DefaultDefinition(k Kind) (Definition, bool) {
 		return mail(DefaultMailProtocol()), true
 	case KindMailGeneral:
 		return mail(DefaultMailGeneral()), true
+	case KindMailNotify, KindMailReset, KindMailTest:
+		return mail(DefaultMailSpec(k)), true
 	}
 	return Definition{}, false
 }
