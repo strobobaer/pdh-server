@@ -6,6 +6,11 @@
 --  * Antworten, Fotos und Unterschriften: die Zuordnung zur Instanz ändert sich nie; die Statusprüfung sperrt die
 --    Elternzeile (FOR SHARE), sodass sich Abgabe (FOR UPDATE) und Änderung an Kindzeilen gegenseitig abwarten.
 --  * Eine Unterschrift zeigt auf einen Anhang derselben Instanz, desselben Feldes und der Art „sign“ mit demselben Bild.
+-- Sperrreihenfolge: Alle Wege der Anwendung sperren zuerst die Instanz (SELECT … FOR UPDATE bzw. DELETE der Instanz) und
+-- erst danach Kindzeilen. Der Kindauslöser fordert die Instanz mit FOR SHARE an: innerhalb derselben Transaktion
+-- ist das ohne Wirkung, von außen wartet er auf eine laufende Abgabe. Direktes SQL an einer Kindzeile (kein unterstützter
+-- Weg) kann dagegen, wenn es zeitgleich mit einem Formularvorgang dieselbe Kindzeile erreicht, von PostgreSQL mit einem
+-- Deadlock-Abbruch beendet werden – die Daten bleiben dabei geschützt, nur eine der Transaktionen wird zurückgerollt.
 -- Wiederholbar (CREATE OR REPLACE, DROP TRIGGER IF EXISTS, ADD COLUMN IF NOT EXISTS).
 
 -- Die Unterschrift ist an den Inhaltsstand (sichtbare Antworten und Fotos) gebunden, den sie bestätigt.
@@ -14,6 +19,8 @@ ALTER TABLE form_signatures ADD COLUMN IF NOT EXISTS content_fp text;
 CREATE OR REPLACE FUNCTION pdh_form_instance_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     allowed text[];
+    n_rest  form_instances;
+    o_rest  form_instances;
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.state <> 'draft' OR NEW.answers_fp IS NOT NULL OR NEW.submitted_at IS NOT NULL OR NEW.submitted_by IS NOT NULL
@@ -73,7 +80,13 @@ BEGIN
 
     -- alles außer den freigegebenen Spalten muss gleich bleiben (Bindung an Dokument, Fassung, Schnappschuss, Ersteller,
     -- Bezug, Abteilung, Abgabe, Storno)
-    IF (to_jsonb(NEW) - allowed) IS DISTINCT FROM (to_jsonb(OLD) - allowed) THEN
+    -- Die große Spalte pdf_data wird direkt verglichen (nicht in JSON umgewandelt)
+    IF NOT ('pdf_data' = ANY(allowed)) AND NEW.pdf_data IS DISTINCT FROM OLD.pdf_data THEN
+        RAISE EXCEPTION 'Ein abgegebenes Formular lässt sich nicht ändern. Berichtigen geht nur durch Stornieren und neu Ausfüllen.' USING ERRCODE = 'P0001';
+    END IF;
+    n_rest := NEW; o_rest := OLD;
+    n_rest.pdf_data := NULL; o_rest.pdf_data := NULL;
+    IF (to_jsonb(n_rest) - allowed) IS DISTINCT FROM (to_jsonb(o_rest) - allowed) THEN
         IF OLD.state = 'draft' THEN
             RAISE EXCEPTION 'Die Bindung eines Formulars an seine Fassung und seinen Bezug lässt sich nicht ändern.' USING ERRCODE = 'P0001';
         END IF;

@@ -7,18 +7,18 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"image"
 	"image/color"
-	"image/draw"
 	"image/jpeg"
 	"image/png"
 )
 
 const (
 	formPhotoMaxSide   = 12000    // Pixel je Seite
-	formPhotoMaxPixels = 40000000 // 40 Megapixel
+	formPhotoMaxPixels = 24000000 // 24 Megapixel
 	formPhotoJPEGQ     = 88
 	formSignMinInk     = 50 // so viele dunkle Pixel muss eine gezeichnete Unterschrift mindestens haben
 )
@@ -33,8 +33,22 @@ var (
 // formImgSem begrenzt, wie viele große Bilder gleichzeitig im Speicher entpackt werden.
 var formImgSem = make(chan struct{}, 2)
 
+// limitedBuf schreibt höchstens max Bytes (danach Fehler): die Kodierausgabe wächst nie über die Grenze hinaus.
+type limitedBuf struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (l *limitedBuf) Write(p []byte) (int, error) {
+	if l.buf.Len()+len(p) > l.max {
+		return 0, errPhotoTooBig
+	}
+	return l.buf.Write(p)
+}
+
 // formSanitizePhoto prüft ein Foto (JPEG oder PNG) und kodiert es neu. ct = erkannter Inhaltstyp.
-func formSanitizePhoto(data []byte, ct string, maxBytes int) ([]byte, string, error) {
+// Das Warten auf einen freien Platz (zwei Bilder gleichzeitig) bricht mit ctx ab.
+func formSanitizePhoto(ctx context.Context, data []byte, ct string, maxBytes int) ([]byte, string, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, "", errPhotoDecode
@@ -43,7 +57,11 @@ func formSanitizePhoto(data []byte, ct string, maxBytes int) ([]byte, string, er
 		int64(cfg.Width)*int64(cfg.Height) > formPhotoMaxPixels {
 		return nil, "", errPhotoDims
 	}
-	formImgSem <- struct{}{}
+	select {
+	case formImgSem <- struct{}{}:
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	}
 	defer func() { <-formImgSem }()
 	var img image.Image
 	switch ct {
@@ -57,19 +75,20 @@ func formSanitizePhoto(data []byte, ct string, maxBytes int) ([]byte, string, er
 	if err != nil {
 		return nil, "", errPhotoDecode
 	}
-	var buf bytes.Buffer
+	buf := &limitedBuf{max: maxBytes}
 	if ct == "image/jpeg" {
 		out := formOrient(img, jpegOrientation(data))
-		if err := jpeg.Encode(&buf, out, &jpeg.Options{Quality: formPhotoJPEGQ}); err != nil {
-			return nil, "", errPhotoDecode
-		}
-	} else if err := png.Encode(&buf, img); err != nil {
-		return nil, "", errPhotoDecode
+		err = jpeg.Encode(buf, out, &jpeg.Options{Quality: formPhotoJPEGQ})
+	} else {
+		err = png.Encode(buf, img)
 	}
-	if buf.Len() == 0 || buf.Len() > maxBytes {
+	if errors.Is(err, errPhotoTooBig) {
 		return nil, "", errPhotoTooBig
 	}
-	return buf.Bytes(), ct, nil
+	if err != nil || buf.buf.Len() == 0 {
+		return nil, "", errPhotoDecode
+	}
+	return buf.buf.Bytes(), ct, nil
 }
 
 // jpegOrientation liest die Drehung (EXIF, Kennung 0x0112, 1–8) aus einem JPEG; 1 = keine Angabe oder unlesbar.
@@ -150,13 +169,12 @@ func formOrient(src image.Image, o int) image.Image {
 	}
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
-	rgba := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(rgba, rgba.Bounds(), src, b.Min, draw.Src)
 	dw, dh := w, h
 	if o >= 5 {
 		dw, dh = h, w
 	}
-	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
+	dst := image.NewRGBA(image.Rect(0, 0, dw, dh)) // einziger Zielpuffer
+	ycc, _ := src.(*image.YCbCr)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			var nx, ny int
@@ -176,9 +194,16 @@ func formOrient(src image.Image, o int) image.Image {
 			default: // 8
 				nx, ny = y, w-1-x
 			}
-			si := rgba.PixOffset(x, y)
 			di := dst.PixOffset(nx, ny)
-			copy(dst.Pix[di:di+4], rgba.Pix[si:si+4])
+			if ycc != nil {
+				yy := ycc.YOffset(b.Min.X+x, b.Min.Y+y)
+				ci := ycc.COffset(b.Min.X+x, b.Min.Y+y)
+				r, g, bl := color.YCbCrToRGB(ycc.Y[yy], ycc.Cb[ci], ycc.Cr[ci])
+				dst.Pix[di], dst.Pix[di+1], dst.Pix[di+2], dst.Pix[di+3] = r, g, bl, 255
+				continue
+			}
+			r, g, bl, a := src.At(b.Min.X+x, b.Min.Y+y).RGBA()
+			dst.Pix[di], dst.Pix[di+1], dst.Pix[di+2], dst.Pix[di+3] = uint8(r>>8), uint8(g>>8), uint8(bl>>8), uint8(a>>8)
 		}
 	}
 	return dst

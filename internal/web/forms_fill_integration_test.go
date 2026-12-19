@@ -125,8 +125,13 @@ func (e *ffEnv) do(uid, method, path string, body io.Reader, ctype string, hdr .
 	req = withUser(req, &users.User{ID: uid, Role: users.Role("viewer"), FirstName: "T", LastName: "U"})
 	rec := httptest.NewRecorder()
 	func() {
-		// Seiten zeichnet der Test nicht (keine Vorlagen): der Status steht dann schon vor dem Zeichnen fest
-		defer func() { _ = recover() }()
+		// Seiten zeichnet der Test nicht (keine Vorlagen): der Status steht dann schon vor dem Zeichnen fest.
+		// Ein Absturz ohne vorher gesetzten Status (oder mit 500) ist ein Fehler des Codes und lässt den Test scheitern.
+		defer func() {
+			if p := recover(); p != nil && (rec.Code == http.StatusOK && rec.Body.Len() == 0 || rec.Code >= 500) {
+				e.t.Errorf("Absturz bei %s %s (Status %d): %v", method, path, rec.Code, p)
+			}
+		}()
 		e.rt.ServeHTTP(rec, req)
 	}()
 	return rec

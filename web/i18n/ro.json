@@ -5691,5 +5691,7 @@
  "Gespeichert. Die Angaben haben sich nach dem Unterschreiben geändert – bitte unterschreibe neu.": "Salvat. Datele s-au schimbat după semnare – semnează din nou.",
  "Die Unterschrift ist leer oder fast leer. Bitte unterschreibe im Feld.": "Semnătura este goală sau aproape goală. Semnează în câmp.",
  "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu.": "Această semnătură a mai fost folosită. Desenează-o din nou.",
- "Dieses Formular lässt sich nicht mehr verwerfen, es wurde inzwischen abgegeben oder geändert.": "Acest formular nu mai poate fi respins; între timp a fost predat sau modificat."
+ "Dieses Formular lässt sich nicht mehr verwerfen, es wurde inzwischen abgegeben oder geändert.": "Acest formular nu mai poate fi respins; între timp a fost predat sau modificat.",
+ "Die Unterschrift wurde zurückgehalten: Deine Eingaben sind noch nicht gespeichert. Bitte prüfe die Hinweise und versuche es noch einmal.": "Semnătura a fost reținută: datele tale nu sunt încă salvate. Verifică indicațiile și încearcă din nou.",
+ "Bitte speichere zuerst die gewählten Fotos mit „Speichern“ und unterschreibe dann.": "Salvează mai întâi fotografiile alese cu „Salvează”, apoi semnează."
 }

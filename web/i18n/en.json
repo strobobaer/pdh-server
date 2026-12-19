@@ -5691,5 +5691,7 @@
  "Gespeichert. Die Angaben haben sich nach dem Unterschreiben geändert – bitte unterschreibe neu.": "Saved. The entries changed after signing – please sign again.",
  "Die Unterschrift ist leer oder fast leer. Bitte unterschreibe im Feld.": "The signature is empty or nearly empty. Please sign in the field.",
  "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu.": "This signature has been used before. Please draw it again.",
- "Dieses Formular lässt sich nicht mehr verwerfen, es wurde inzwischen abgegeben oder geändert.": "This form can no longer be discarded; it has meanwhile been submitted or changed."
+ "Dieses Formular lässt sich nicht mehr verwerfen, es wurde inzwischen abgegeben oder geändert.": "This form can no longer be discarded; it has meanwhile been submitted or changed.",
+ "Die Unterschrift wurde zurückgehalten: Deine Eingaben sind noch nicht gespeichert. Bitte prüfe die Hinweise und versuche es noch einmal.": "The signature was held back: your entries are not saved yet. Please check the notes and try again.",
+ "Bitte speichere zuerst die gewählten Fotos mit „Speichern“ und unterschreibe dann.": "Please save the selected photos first with “Save”, then sign."
 }

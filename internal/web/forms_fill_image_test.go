@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"image"
@@ -44,7 +45,7 @@ func withOrientation(b []byte, o uint16) []byte {
 
 func TestFormSanitizePhoto(t *testing.T) {
 	// gutes Foto: neu kodiert, lesbar
-	out, ct, err := formSanitizePhoto(testJPEG(t, 40, 30), "image/jpeg", 1<<20)
+	out, ct, err := formSanitizePhoto(context.Background(), testJPEG(t, 40, 30), "image/jpeg", 1<<20)
 	if err != nil || ct != "image/jpeg" {
 		t.Fatalf("gutes Foto: %v %s", err, ct)
 	}
@@ -53,19 +54,19 @@ func TestFormSanitizePhoto(t *testing.T) {
 	}
 	// beschädigt: Kopf in Ordnung, Daten abgeschnitten
 	j := testJPEG(t, 200, 200)
-	if _, _, err := formSanitizePhoto(j[:len(j)/3], "image/jpeg", 1<<20); !errors.Is(err, errPhotoDecode) {
+	if _, _, err := formSanitizePhoto(context.Background(), j[:len(j)/3], "image/jpeg", 1<<20); !errors.Is(err, errPhotoDecode) {
 		t.Errorf("beschädigtes Foto: %v", err)
 	}
 	// zu breit (Pixel je Seite)
 	var buf bytes.Buffer
 	_ = png.Encode(&buf, image.NewGray(image.Rect(0, 0, formPhotoMaxSide+1, 1)))
-	if _, _, err := formSanitizePhoto(buf.Bytes(), "image/png", 1<<20); !errors.Is(err, errPhotoDims) {
+	if _, _, err := formSanitizePhoto(context.Background(), buf.Bytes(), "image/png", 1<<20); !errors.Is(err, errPhotoDims) {
 		t.Errorf("zu breit: %v", err)
 	}
 	// zu viele Pixel insgesamt (je Seite erlaubt)
 	buf.Reset()
-	_ = png.Encode(&buf, image.NewGray(image.Rect(0, 0, 8000, 6000)))
-	if _, _, err := formSanitizePhoto(buf.Bytes(), "image/png", 1<<20); !errors.Is(err, errPhotoDims) {
+	_ = png.Encode(&buf, image.NewGray(image.Rect(0, 0, 6000, 5000)))
+	if _, _, err := formSanitizePhoto(context.Background(), buf.Bytes(), "image/png", 1<<20); !errors.Is(err, errPhotoDims) {
 		t.Errorf("zu viele Pixel: %v", err)
 	}
 }
@@ -75,7 +76,7 @@ func TestFormSanitizePhotoOrientation(t *testing.T) {
 	if got := jpegOrientation(src); got != 6 {
 		t.Fatalf("Drehung gelesen = %d", got)
 	}
-	out, _, err := formSanitizePhoto(src, "image/jpeg", 1<<20)
+	out, _, err := formSanitizePhoto(context.Background(), src, "image/jpeg", 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,8 +123,17 @@ eq(m.answerValues('in.check', [{checked: false, value: '1'}]), [], 'Haken aus');
 eq(m.answerValues('in.photo', [{value: 'x'}]), [], 'Foto');
 eq(m.condition(m.answerValues('in.number', [{value: '1,5'}]), 'eq', '1.5'), true, 'eq 1,5');
 eq(m.condition(m.answerValues('in.choice', [{checked: true, value: '1'}]), 'eq', 'true'), false, 'Auswahl 1 ist nicht Ja');
+// gemeinsamer Datensatz mit dem Server (internal/modules/document/testdata)
+const cases = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+for (const c of cases) {
+  let items;
+  if (c.type === 'in.choice' || c.type === 'in.check') items = c.raw.map(v => ({checked: true, value: v}));
+  else items = c.raw.map(v => ({value: v, multiline: !!c.multiline}));
+  eq(m.answerValues(c.type, items), c.out || [], c.name);
+}
 `
-	cmd := exec.Command(node, "-e", script, js)
+	data, _ := filepath.Abs(filepath.Join("..", "modules", "document", "testdata", "fill_norm.json"))
+	cmd := exec.Command(node, "-e", script, js, data)
 	cmd.Env = append(os.Environ(), "NODE_NO_WARNINGS=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)

@@ -18,11 +18,13 @@ im Kapitel „Versionen & Updates“ an.
 - Ausfüllformulare: Die PDF-Kopie am Bezug wird nur abgelegt, wenn die Person dort Dateien ablegen darf; sonst wird trotzdem abgegeben und ein Hinweis gezeigt.
 - Ausfüllformulare: Das Recht wird vor dem Anlegen geprüft, es entsteht kein Entwurf mehr ohne Recht.
 - Ausfüllformulare: Die Datenbank sichert abgegebene Formulare vollständig (nur als Entwurf anlegen, nur die nötigen Spalten je Zustandswechsel, PDF-Prüfsumme, Antworten, Fotos und Unterschriften nie in andere Formulare verschiebbar, Abgabe und gleichzeitige Änderung warten aufeinander, Unterschrift nur auf das eigene Bild).
-- Ausfüllformulare: Fotos werden begrenzt (12000 Pixel je Seite, 40 Megapixel), vollständig geprüft und neu abgelegt; beschädigte Fotos werden abgewiesen.
+- Ausfüllformulare: Fotos werden begrenzt (12000 Pixel je Seite, 24 Megapixel), vollständig geprüft und neu abgelegt; beschädigte Fotos werden abgewiesen. Die Aufbereitung läuft vor dem Speichern, ohne die Formularzeile zu sperren.
 
 ### Behoben
 
 - Ausfüllformulare: Die Unterschrift gilt nur für den bestätigten Stand; ändern sich Antworten oder Fotos, muss neu unterschrieben werden. Leere und schon verwendete Unterschriften werden abgewiesen.
+- Ausfüllformulare: Eine Unterschrift wird erst gesendet, wenn der Stand sicher gespeichert ist (kein Fehler, keine neuen Eingaben, keine offenen Fotos); sonst wartet sie mit Hinweis. Abgeben geht nur einmal zugleich.
+- Ausfüllformulare: Zahlen werden im Browser wie auf dem Server als Text normalisiert (ohne Rundungsfehler).
 - Ausfüllformulare: Bei Eingabe- oder Foto-Problemen wird nicht mehr abgegeben, der Entwurf bleibt mit den Hinweisen.
 - Ausfüllformulare: Das Zwischenspeichern verliert keine Eingaben mehr, die während des Speicherns gemacht wurden, meldet Eingabeprobleme und wartet bei Speichern und Abgeben auf einen laufenden Speichervorgang.
 - Ausfüllformulare: Bedingungen („Sichtbar, wenn“) werten im Browser wie auf dem Server aus (Dezimalkomma, Auswahl und Ja/Nein getrennt).

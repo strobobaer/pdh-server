@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"image"
+	"image/color"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -18,12 +19,28 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"pdh/internal/core/users"
 )
 
 func (e *ffEnv) revoke(uid, perm string) {
 	e.t.Helper()
 	e.exec(`DELETE FROM user_permissions WHERE user_id = $1::uuid AND permission_id = (SELECT id FROM permissions WHERE key = $2)`, uid, perm)
 	e.warm()
+}
+
+// ffPNGAt: eine andere Zeichnung (anderer Strich), damit sie nicht als wiederverwendetes Bild gilt.
+func ffPNGAt(t *testing.T, y int) string {
+	img := image.NewRGBA(image.Rect(0, 0, 200, 80))
+	for x := 10; x < 190; x++ {
+		img.Set(x, y, color.Black)
+		img.Set(x, y+1, color.Black)
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
 }
 
 func (e *ffEnv) signPNG(uid, iid, png string) *httptest.ResponseRecorder {
@@ -157,13 +174,10 @@ func TestFormFillHardenSubmitWithProblems(t *testing.T) {
 	if rec := e.signPNG(e.user, iid, ffPNG(t)); rec.Code != http.StatusOK {
 		t.Fatalf("Unterschrift: %d", rec.Code)
 	}
-	func() {
-		defer func() { _ = recover() }()
-		rec := e.saveMultipart(e.user, iid, map[string]string{"version": e.version(iid), "act": "submit", "f_name": "A", "f_ok": "Ja", "f_menge": "keine zahl"}, nil)
-		if rec.Code == http.StatusSeeOther {
-			t.Errorf("Abgabe trotz Eingabefehler: %s", rec.Header().Get("Location"))
-		}
-	}()
+	rec := e.saveMultipart(e.user, iid, map[string]string{"version": e.version(iid), "act": "submit", "f_name": "A", "f_ok": "Ja", "f_menge": "keine zahl"}, nil)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("Abgabe trotz Eingabefehler: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
 	if st := e.id(`SELECT state FROM form_instances WHERE id = $1::uuid`, iid); st != "draft" {
 		t.Errorf("Zustand = %s, erwartet draft", st)
 	}
@@ -209,11 +223,11 @@ func TestFormFillHardenPhotos(t *testing.T) {
 	_ = png.Encode(&buf, wide)
 	jp := ffJPEG(t)
 	files := []map[string][]byte{{"p_foto": buf.Bytes()}, {"p_foto": jp[:len(jp)/2]}}
-	for _, f := range files {
-		func() {
-			defer func() { _ = recover() }()
-			e.saveMultipart(e.user, iid, map[string]string{"version": e.version(iid), "act": "save", "f_name": "A"}, f)
-		}()
+	for i, f := range files {
+		rec := e.saveMultipart(e.user, iid, map[string]string{"version": e.version(iid), "act": "save", "f_name": "A"}, f)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("unzulässiges Foto %d: HTTP %d, erwartet 422", i, rec.Code)
+		}
 	}
 	if n := e.id(`SELECT count(*)::text FROM form_attachments WHERE instance_id = $1::uuid AND kind = 'photo'`, iid); n != "0" {
 		t.Errorf("unzulässige Fotos gespeichert: %s", n)
@@ -225,6 +239,190 @@ func TestFormFillHardenPhotos(t *testing.T) {
 	if n := e.id(`SELECT count(*)::text FROM form_attachments WHERE instance_id = $1::uuid AND kind = 'photo'`, iid); n != "1" {
 		t.Errorf("Fotos = %s", n)
 	}
+}
+
+// Nachtrag der PDF-Kopie (Datenbank): von „leer“ aus genau einmal; ein normales Anlegen eines Entwurfs bleibt möglich.
+func TestFormFillHardenNachtragAndInsert(t *testing.T) {
+	e := newFFEnv(t)
+	// A: abgegeben mit Kopie an der Anlage; B: abgegeben ohne Kopie (Recht am Bezug fehlt)
+	a, _ := e.start(e.user, url.Values{"ref_asset": {e.asset}})
+	e.auto(e.user, a, "f_name=A&f_ok=Ja")
+	if rec := e.signPNG(e.user, a, ffPNG(t)); rec.Code != http.StatusOK {
+		t.Fatalf("Unterschrift A: %d", rec.Code)
+	}
+	if rec := e.saveMultipart(e.user, a, map[string]string{"version": e.version(a), "act": "submit", "f_name": "A", "f_ok": "Ja"}, nil); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Abgabe A: %d", rec.Code)
+	}
+	attA := e.id(`SELECT COALESCE(pdf_attachment_id::text, '') FROM form_instances WHERE id = $1::uuid`, a)
+	if attA == "" {
+		t.Fatal("A ohne Kopie")
+	}
+	b, _ := e.start(e.user, url.Values{"ref_asset": {e.asset}})
+	e.auto(e.user, b, "f_name=B&f_ok=Ja")
+	if rec := e.signPNG(e.user, b, ffPNGAt(t, 50)); rec.Code != http.StatusOK {
+		t.Fatalf("Unterschrift B: %d", rec.Code)
+	}
+	e.revoke(e.user, "infrastructure.view")
+	e.grant(e.user, "infrastructure.view", "", false)
+	e.warm()
+	if rec := e.saveMultipart(e.user, b, map[string]string{"version": e.version(b), "act": "submit", "f_name": "B", "f_ok": "Ja"}, nil); rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "submittednocopy") {
+		t.Fatalf("Abgabe B: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if x := e.id(`SELECT COALESCE(pdf_attachment_id::text, '') FROM form_instances WHERE id = $1::uuid`, b); x != "" {
+		t.Fatalf("B hat schon eine Kopie: %s", x)
+	}
+	// Nachtrag: gelingt von „leer“ aus ...
+	e.exec(`UPDATE form_instances SET pdf_attachment_id = $2::uuid, version = version + 1 WHERE id = $1::uuid`, b, attA)
+	if x := e.id(`SELECT COALESCE(pdf_attachment_id::text, '') FROM form_instances WHERE id = $1::uuid`, b); x != attA {
+		t.Errorf("Nachtrag nicht gespeichert: %s", x)
+	}
+	// ... aber nicht ein zweites Mal, nicht auf leer und nicht der Inhalt
+	for what, sql := range map[string]string{
+		"zweiter Nachtrag":   `UPDATE form_instances SET pdf_attachment_id = gen_random_uuid() WHERE id = $1::uuid`,
+		"Kopie entfernen":    `UPDATE form_instances SET pdf_attachment_id = NULL WHERE id = $1::uuid`,
+		"Inhalt austauschen": `UPDATE form_instances SET pdf_data = '\x00'::bytea WHERE id = $1::uuid`,
+	} {
+		if _, err := e.pool.Exec(e.ctx, sql, b); err == nil {
+			t.Errorf("%s: wurde zugelassen", what)
+		}
+	}
+	// normales Anlegen eines Entwurfs ohne Angabe der Abgabespalten (nur die Pflichtspalten, Standardwerte der Tabelle)
+	if _, err := e.pool.Exec(e.ctx, `INSERT INTO form_instances (document_id, revision, doc_fingerprint, definition, created_by)
+		SELECT document_id, revision, doc_fingerprint, definition, created_by FROM form_instances WHERE id = $1::uuid`, a); err != nil {
+		t.Errorf("Entwurf anlegen: %v", err)
+	}
+	e.exec(`DELETE FROM form_instances WHERE state = 'draft' AND created_by = $1::uuid`, e.user)
+}
+
+// Verwerfen eines Entwurfs mit Antwort, Foto und Unterschrift entfernt alles; dazu Storno einer abgegebenen Instanz.
+func TestFormFillHardenDiscardAndVoid(t *testing.T) {
+	e := newFFEnv(t)
+	iid, _ := e.start(e.user, url.Values{})
+	if rec := e.saveMultipart(e.user, iid, map[string]string{"version": e.version(iid), "act": "save", "f_name": "A", "f_ok": "Ja"}, map[string][]byte{"p_foto": ffJPEG(t)}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Foto: %d", rec.Code)
+	}
+	if rec := e.signPNG(e.user, iid, ffPNG(t)); rec.Code != http.StatusOK {
+		t.Fatalf("Unterschrift: %d", rec.Code)
+	}
+	for _, q := range []string{`form_answers`, `form_attachments`, `form_signatures`} {
+		if n := e.id(`SELECT count(*)::text FROM `+q+` WHERE instance_id = $1::uuid`, iid); n == "0" {
+			t.Fatalf("%s leer vor dem Verwerfen", q)
+		}
+	}
+	if rec := e.form(e.user, "/forms/instances/"+iid+"/discard", url.Values{}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Verwerfen: %d", rec.Code)
+	}
+	for _, q := range []string{`form_instances`, `form_answers`, `form_attachments`, `form_signatures`} {
+		col := "instance_id"
+		if q == "form_instances" {
+			col = "id"
+		}
+		if n := e.id(`SELECT count(*)::text FROM `+q+` WHERE `+col+` = $1::uuid`, iid); n != "0" {
+			t.Errorf("%s nach dem Verwerfen: %s", q, n)
+		}
+	}
+	// zweites Verwerfen: gibt es nicht mehr
+	if rec := e.form(e.user, "/forms/instances/"+iid+"/discard", url.Values{}); rec.Code != http.StatusNotFound {
+		t.Errorf("zweites Verwerfen: %d", rec.Code)
+	}
+	// Storno einer abgegebenen Instanz
+	s, _ := e.start(e.user, url.Values{})
+	e.auto(e.user, s, "f_name=A&f_ok=Ja")
+	if rec := e.signPNG(e.user, s, ffPNG(t)); rec.Code != http.StatusOK {
+		t.Fatalf("Unterschrift: %d", rec.Code)
+	}
+	if rec := e.saveMultipart(e.user, s, map[string]string{"version": e.version(s), "act": "submit", "f_name": "A", "f_ok": "Ja"}, nil); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Abgabe: %d", rec.Code)
+	}
+	if rec := e.form(e.adm, "/forms/instances/"+s+"/void", url.Values{"reason": {"Irrtum"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Storno: %d", rec.Code)
+	}
+	if st := e.id(`SELECT state FROM form_instances WHERE id = $1::uuid`, s); st != "void" {
+		t.Errorf("Zustand nach Storno: %s", st)
+	}
+}
+
+// Sperrreihenfolge: Anwendungswege sperren erst die Instanz, dann die Kindzeilen. Hält eine Transaktion die Instanz und
+// ändert eine vorhandene Kindzeile, warten Speichern und Verwerfen und enden danach ohne Verklemmung und ohne 500.
+func TestFormFillHardenLockOrder(t *testing.T) {
+	e := newFFEnv(t)
+	for _, op := range []string{"save", "discard"} {
+		iid, _ := e.start(e.user, url.Values{})
+		e.auto(e.user, iid, "f_name=A&f_ok=Ja") // vorhandene Kindzeile
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		if _, err := tx.Exec(e.ctx, `SELECT 1 FROM form_instances WHERE id = $1::uuid FOR UPDATE`, iid); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(e.ctx, `UPDATE form_answers SET value = '"anders"'::jsonb WHERE instance_id = $1::uuid AND key = 'name'`, iid); err != nil {
+			t.Fatal(err)
+		}
+		ver := e.version(iid)
+		codes := make(chan int, 1)
+		go func() {
+			if op == "save" {
+				rec := e.do(e.user, http.MethodPost, "/forms/instances/"+iid+"/save", strings.NewReader("version="+ver+"&f_name=B&f_ok=Ja"), "application/x-www-form-urlencoded", "X-PDH-Auto", "1")
+				codes <- rec.Code
+				return
+			}
+			codes <- e.form(e.user, "/forms/instances/"+iid+"/discard", url.Values{}).Code
+		}()
+		select {
+		case c := <-codes:
+			t.Errorf("%s wartete nicht auf die Sperre (HTTP %d)", op, c)
+		case <-time.After(400 * time.Millisecond):
+		}
+		e.must(tx.Commit(e.ctx))
+		select {
+		case c := <-codes:
+			want := http.StatusOK
+			if op == "discard" {
+				want = http.StatusSeeOther
+			}
+			if c != want {
+				t.Errorf("%s nach der Sperre: HTTP %d, erwartet %d", op, c, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s blieb hängen (Verklemmung?)", op)
+		}
+	}
+}
+
+// B12: Die Abteilungssicht der Listen (SQL) meint dasselbe wie hasPermRec an der Instanz: Unterabteilung, Verbot,
+// Instanz ohne Abteilung.
+func TestFormFillHardenListSightMatchesPermRec(t *testing.T) {
+	e := newFFEnv(t)
+	sub := e.atEnv.dept("FF-A-sub")
+	e.exec(`UPDATE departments SET parent_id = $2::uuid WHERE id = $1::uuid`, sub, e.dept)
+	if _, code := e.start(e.user, url.Values{}); code != http.StatusSeeOther {
+		t.Fatalf("Ausgangsentwurf: %d", code)
+	}
+	mk := func(dept string) string {
+		return e.id(`INSERT INTO form_instances (document_id, revision, doc_fingerprint, definition, created_by, department_id)
+			SELECT document_id, revision, doc_fingerprint, definition, created_by, NULLIF($1,'')::uuid FROM form_instances
+			WHERE id = (SELECT id FROM form_instances WHERE created_by = $2::uuid LIMIT 1) RETURNING id::text`, dept, e.user)
+	}
+	insts := map[string]string{"A": mk(e.dept), "B": mk(e.deptB), "sub": mk(sub), "keine": mk("")}
+	// ein Verbot an der Unterabteilung und ein Recht überall für eine zweite Person
+	deny := e.atEnv.user("ffd", "viewer", false)
+	e.grant(deny, "forms.view", sub, false) // Einzelverbot an der Unterabteilung (ein Eintrag je Recht und Person)
+	subOnly := e.atEnv.user("ffs", "viewer", false)
+	e.grant(subOnly, "forms.view", sub, true)
+	every := e.atEnv.user("ffe", "viewer", false)
+	e.grant(every, "forms.view", "", true)
+	e.warm()
+	for name, uid := range map[string]string{"nur A": e.user, "Verbot an sub": deny, "nur sub": subOnly, "überall": every, "nur B": e.outsider} {
+		req := withUser(httptest.NewRequest(http.MethodGet, "/forms/instances", nil), &users.User{ID: uid, Role: users.Role("viewer")})
+		viewable := e.h.formViewableDepts(req)
+		for k, id := range insts {
+			var inList bool
+			e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(department_id, '`+docNoDept+`'::uuid)::text = ANY($2::text[]) FROM form_instances WHERE id = $1::uuid`, id, viewable).Scan(&inList))
+			if want := e.h.hasPermRec(req, permFormsView, formInstRef, id); inList != want {
+				t.Errorf("%s / Instanz %s: Liste %v, hasPermRec %v", name, k, inList, want)
+			}
+		}
+	}
+	e.exec(`DELETE FROM form_instances WHERE id = ANY($1::uuid[])`, []string{insts["A"], insts["B"], insts["sub"], insts["keine"]})
 }
 
 // B4/B5/B6 (Datenbank): Auslöser der Migration 424.

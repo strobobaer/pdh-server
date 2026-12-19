@@ -5691,5 +5691,7 @@
  "Gespeichert. Die Angaben haben sich nach dem Unterschreiben geändert – bitte unterschreibe neu.": "Зачувано. Податоците се променети по потпишувањето – потпишете повторно.",
  "Die Unterschrift ist leer oder fast leer. Bitte unterschreibe im Feld.": "Потписот е празен или речиси празен. Потпишете во полето.",
  "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu.": "Овој потпис веќе е користен. Нацртајте го повторно.",
- "Dieses Formular lässt sich nicht mehr verwerfen, es wurde inzwischen abgegeben oder geändert.": "Овој образец повеќе не може да се отфрли; во меѓувреме е поднесен или изменет."
+ "Dieses Formular lässt sich nicht mehr verwerfen, es wurde inzwischen abgegeben oder geändert.": "Овој образец повеќе не може да се отфрли; во меѓувреме е поднесен или изменет.",
+ "Die Unterschrift wurde zurückgehalten: Deine Eingaben sind noch nicht gespeichert. Bitte prüfe die Hinweise und versuche es noch einmal.": "Потписот е задржан: вашите внесови сè уште не се зачувани. Проверете ги напомените и обидете се повторно.",
+ "Bitte speichere zuerst die gewählten Fotos mit „Speichern“ und unterschreibe dann.": "Прво зачувајте ги избраните фотографии со „Зачувај“, потоа потпишете."
 }

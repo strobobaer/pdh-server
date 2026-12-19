@@ -5,20 +5,50 @@
 
   /* ── Bedingungen: dieselbe Auswertung wie auf dem Server (document.Visible, fill_answers.go) ──
      Der Wert eines Feldes wird nach seiner Art normalisiert: Zahl mit Dezimalkomma, Haken als „true“,
-     Auswahl und Bezug als Kennung. Reine Funktionen, damit sie ohne Seite prüfbar sind. */
-  function fmtNum(f) {
-    var s = (Math.abs(f) < 1e21) ? f.toFixed(10) : String(f);
-    return s.indexOf('.') >= 0 ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+     Auswahl und Bezug als Kennung. Reine Funktionen, damit sie ohne Seite prüfbar sind (gemeinsamer
+     Datensatz internal/modules/document/testdata/fill_norm.json). */
+  function incr(digits) { /* Dezimalziffern um 1 erhöhen */
+    var a = digits.split(''), i = a.length - 1;
+    while (i >= 0) {
+      if (a[i] === '9') { a[i] = '0'; i--; } else { a[i] = String(+a[i] + 1); return a.join(''); }
+    }
+    return '1' + a.join('');
   }
+  /* Dezimaltext wie der Server: Komma als Punkt, auf 10 Nachkommastellen runden, Endnullen weg, höchstens 1e15.
+     Rein auf dem Text, ohne Gleitkomma (kein Binärrest). */
   function normNumber(raw) {
     var s = String(raw).trim().replace(/,/g, '.');
-    if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s)) { return null; }
-    var f = Number(s);
-    if (!isFinite(f) || Math.abs(f) > 1e15) { return null; }
-    var r = Math.round(Math.abs(f) * 1e10) / 1e10;
-    f = f < 0 ? -r : r;
-    if (f === 0) { f = 0; }
-    return fmtNum(f);
+    var m = /^([+-]?)(\d*)\.?(\d*)(?:[eE]([+-]?\d+))?$/.exec(s);
+    if (!m || (m[2] === '' && m[3] === '')) { return null; }
+    var exp = m[4] ? parseInt(m[4], 10) : 0, digits = m[2] + m[3], point = m[2].length + exp, neg = m[1] === '-';
+    if (point > 40) { return null; }
+    var ip, fp;
+    if (point < -40) { ip = '0'; fp = ''; }
+    else if (point <= 0) { ip = '0'; fp = new Array(-point + 1).join('0') + digits; }
+    else if (point >= digits.length) { ip = digits + new Array(point - digits.length + 1).join('0'); fp = ''; }
+    else { ip = digits.slice(0, point); fp = digits.slice(point); }
+    ip = ip.replace(/^0+(?=\d)/, '');
+    if (ip === '') { ip = '0'; }
+    if (fp.length > 10) {
+      var up = fp.charAt(10) >= '5';
+      fp = fp.slice(0, 10);
+      if (up) {
+        var all = incr(ip + fp);
+        ip = all.slice(0, all.length - 10); fp = all.slice(all.length - 10);
+        if (ip === '') { ip = '0'; }
+      }
+    }
+    fp = fp.replace(/0+$/, '');
+    if (ip.length > 16 || (ip.length === 16 && (ip !== '1000000000000000' || fp !== ''))) { return null; }
+    return (neg ? '-' : '') + ip + (fp ? '.' + fp : '');
+  }
+  function validDate(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) { return false; }
+    var y = +m[1], mo = +m[2], d = +m[3];
+    if (y < 1 || mo < 1 || mo > 12 || d < 1) { return false; }
+    var dim = [31, (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+    return d <= dim;
   }
   function cleanText(raw, multiline) {
     var s = String(raw).replace(/\r\n/g, '\n').replace(/\r/g, '\n'), out = '';
@@ -31,16 +61,17 @@
     }
     return out.trim();
   }
-  /* items: [{type, value, checked, multiline}] der Bedienelemente eines Feldes (disabled schon entfernt) */
+  /* items: [{value, checked, multiline}] der Bedienelemente eines Feldes (disabled schon entfernt) */
   function answerValues(type, items) {
     var out = [];
+    if (type === 'in.text' || type === 'in.number' || type === 'in.date') { items = items.slice(0, 1); } /* wie der Server: nur der erste Wert */
     items.forEach(function (it) {
       switch (type) {
         case 'in.check': if (it.checked) { out.push('true'); } break;
-        case 'in.choice': if (it.checked !== false && it.value !== '') { out.push(it.value.trim()); } break;
+        case 'in.choice': if (it.checked !== false && it.value.trim() !== '') { out.push(it.value.trim()); } break;
         case 'in.number': var n = normNumber(it.value); if (n !== null) { out.push(n); } break;
         case 'in.text': var t = cleanText(it.value, !!it.multiline); if (t !== '') { out.push(t); } break;
-        case 'in.date': if (/^\d{4}-\d{2}-\d{2}$/.test(it.value.trim())) { out.push(it.value.trim()); } break;
+        case 'in.date': if (validDate(it.value.trim())) { out.push(it.value.trim()); } break;
         case 'in.ref': if (it.value.trim() !== '') { out.push(it.value.trim()); } break;
         default: break; /* Foto und Unterschrift: wie auf dem Server nie ein Wert */
       }
@@ -55,7 +86,7 @@
     return false;
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { normNumber: normNumber, cleanText: cleanText, answerValues: answerValues, condition: condition };
+    module.exports = { normNumber: normNumber, cleanText: cleanText, answerValues: answerValues, condition: condition, validDate: validDate };
     return;
   }
 
@@ -63,8 +94,10 @@
   if (!form) { return; }
   var statusEl = form.querySelector('[data-ff-status]');
   var versionEl = form.querySelector('[data-ff-version]');
-  /* rev zählt jede Änderung im Formular; savedRev ist der Stand, der sicher auf dem Server liegt */
-  var rev = 0, savedRev = 0, stopped = false, chain = Promise.resolve(), pending = 0;
+  /* rev zählt jede Änderung im Formular. savedRev = Stand, den der Server bestätigt hat (HTTP 200);
+     rejectedRev = Stand, den der Server beanstandet hat (HTTP 422: nur die gültigen Angaben sind gespeichert) –
+     er wird nicht von selbst noch einmal gesendet, gilt aber nicht als gespeichert. */
+  var rev = 0, savedRev = 0, rejectedRev = -1, stopped = false, chain = Promise.resolve(), pending = 0, submitting = false;
 
   (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function () { return rev !== savedRev || pending > 0; }); // Schoner: sperren statt abmelden
   function t(k) { return form.getAttribute('data-t-' + k) || ''; }
@@ -121,31 +154,36 @@
       });
     });
   }
-  /* Speichert, solange es etwas Ungespeichertes gibt. Was während des Sendens geändert wird, bleibt ungespeichert. */
-  function save() {
-    if (rev === savedRev || stopped) { return Promise.resolve(); }
-    return enqueue(function () {
-      if (rev === savedRev || stopped) { return null; }
-      var snap = rev;
-      say(t('saving'));
-      return fetch(form.getAttribute('action'), { method: 'POST', body: data(), credentials: 'same-origin', headers: { 'X-PDH-Auto': '1' } })
-        .then(function (r) {
-          if (r.status === 409) { stopped = true; say(t('conflict')); return null; }
-          if (r.status === 422) {
-            return r.json().then(function (j) {
-              setVersion(j.version); savedRev = snap; resetSigns(j.signReset);
-              say((j.problems && j.problems[0]) ? j.problems[0] : t('invalid'));
-            });
-          }
-          if (!r.ok) { throw new Error('http'); }
+  /* Nur innerhalb der Warteschlange aufrufen. Ergebnis: {ok, snap}. ok = der Server hat genau den Stand snap bestätigt. */
+  function saveNow() {
+    if (stopped) { return Promise.resolve({ ok: false }); }
+    if (rev === savedRev) { return Promise.resolve({ ok: true, snap: rev }); }
+    var snap = rev;
+    say(t('saving'));
+    return fetch(form.getAttribute('action'), { method: 'POST', body: data(), credentials: 'same-origin', headers: { 'X-PDH-Auto': '1' } })
+      .then(function (r) {
+        if (r.status === 409) { stopped = true; say(t('conflict')); return { ok: false }; }
+        if (r.status === 422) {
           return r.json().then(function (j) {
-            setVersion(j.version);
-            if (rev === snap) { savedRev = snap; say(t('saved')); } else { say(''); }
-            if (j.signReset && j.signReset.length) { resetSigns(j.signReset); say(t('signreset')); }
+            setVersion(j.version); rejectedRev = snap; resetSigns(j.signReset);
+            say((j.problems && j.problems[0]) ? j.problems[0] : t('invalid'));
+            return { ok: false };
           });
-        })
-        .catch(function () { say(t('error')); });
-    });
+        }
+        if (!r.ok) { throw new Error('http'); }
+        return r.json().then(function (j) {
+          setVersion(j.version);
+          savedRev = snap; rejectedRev = -1;
+          if (rev === snap) { say(t('saved')); } else { say(''); }
+          if (j.signReset && j.signReset.length) { resetSigns(j.signReset); say(t('signreset')); }
+          return { ok: true, snap: snap };
+        });
+      })
+      .catch(function () { say(t('error')); return { ok: false }; });
+  }
+  function save() {
+    if (rev === savedRev || rev === rejectedRev || stopped || submitting) { return Promise.resolve(); }
+    return enqueue(saveNow);
   }
   function touched(e) {
     if (e.target && e.target.type === 'file') { return; }
@@ -154,18 +192,19 @@
   form.addEventListener('input', touched);
   form.addEventListener('change', touched);
   setInterval(save, 10000);
-  /* Speichern/Abgeben von Hand: läuft gerade etwas im Hintergrund, erst abwarten, dann mit dem neuen Stand senden */
+
+  /* Speichern/Abgeben von Hand: genau ein Absendeversuch; läuft noch etwas im Hintergrund (Zwischenspeichern, Unterschrift),
+     wird erst alles abgewartet und dann mit dem neuen Stand gesendet. Die gewählte Aktion steht in einem einzigen act-Feld. */
   form.addEventListener('submit', function (e) {
-    if (stopped && pending === 0) { return; }
+    if (submitting) { e.preventDefault(); return; }
+    submitting = true;
     if (pending === 0) { stopped = true; return; }
     e.preventDefault();
-    if (e.submitter && e.submitter.name) {
-      var h = document.createElement('input');
-      h.type = 'hidden'; h.name = e.submitter.name; h.value = e.submitter.value;
-      form.appendChild(h);
-    }
-    stopped = true;
-    chain.then(function () { form.submit(); });
+    var act = form.querySelector('input[type=hidden][data-ff-act]');
+    if (!act) { act = document.createElement('input'); act.type = 'hidden'; act.name = 'act'; act.setAttribute('data-ff-act', '1'); form.appendChild(act); }
+    act.value = (e.submitter && e.submitter.name === 'act') ? e.submitter.value : 'save';
+    say(t('saving'));
+    chain.then(function () { stopped = true; form.submit(); });
   });
   applyConditions();
 
@@ -181,6 +220,9 @@
         if (f) { f.setAttribute('data-nocam', '1'); f.hidden = true; }
       });
     }).catch(function () { /* Kamera unbekannt: Feld bleibt */ });
+  }
+  function photosPending() {
+    return Array.from(form.querySelectorAll('input[type=file]')).some(function (el) { return el.files && el.files.length > 0; });
   }
 
   /* ── Unterschrift ── */
@@ -218,22 +260,30 @@
     canvas.addEventListener('pointerup', stop);
     canvas.addEventListener('pointercancel', stop);
     box.querySelector('[data-ff-signclear]').addEventListener('click', reset);
-    /* Erst alles Ungespeicherte sichern, dann mit dem aktuellen Stand unterschreiben (die Unterschrift gilt für diesen Stand) */
-    function signCall(body, ok) {
-      save().then(function () {
-        return enqueue(function () {
+    /* Die ganze Aktion steht sofort in der Warteschlange: erst alles Ungespeicherte sichern, und nur wenn der Server genau
+       den sichtbaren Stand bestätigt hat (kein Fehler, keine neue Eingabe, keine ausstehenden Fotos), unterschreiben.
+       Entfernen (needsSaved = false) braucht das nicht. */
+    function signCall(body, needsSaved, ok) {
+      if (stopped || submitting) { return; }
+      enqueue(function () {
+        return saveNow().then(function (res) {
+          if (needsSaved) {
+            if (!res.ok || rev !== res.snap) { say(t('signhold')); return null; }
+            if (photosPending()) { say(t('signphotos')); return null; }
+          } else if (stopped) { return null; }
           body.version = versionEl ? versionEl.value : '';
           return post(url, enc(body)).then(function (r) {
             if (r.status === 409) { stopped = true; say(t('conflict')); return null; }
             if (!r.ok) { return r.text().then(function (txt) { throw new Error(txt || 'http'); }); }
             return r.json().then(function (j) { setVersion(j.version); ok(j); });
           });
-        });
-      }).catch(function (err) { say(err && err.message && err.message !== 'http' && err.message.length < 200 ? err.message : t('signfail')); });
+        }).catch(function (err) { say(err && err.message && err.message !== 'http' && err.message.length < 200 ? err.message : t('signfail')); });
+      });
     }
     box.querySelector('[data-ff-signsave]').addEventListener('click', function () {
       if (!drawn) { say(t('signempty')); return; }
-      signCall({ key: key, png: canvas.toDataURL('image/png') }, function (j) {
+      var png = canvas.toDataURL('image/png');
+      signCall({ key: key, png: png }, true, function (j) {
         var img = signed.querySelector('img');
         if (!img) { img = document.createElement('img'); img.className = 'ff-signimg'; img.alt = ''; signed.insertBefore(img, signed.firstChild); }
         img.src = url.replace(/\/sign$/, '/att/') + j.att;
@@ -242,7 +292,7 @@
       });
     });
     box.querySelector('[data-ff-signdel]').addEventListener('click', function () {
-      signCall({ key: key, 'delete': '1' }, function () { signed.hidden = true; pad.hidden = false; reset(); });
+      signCall({ key: key, 'delete': '1' }, false, function () { signed.hidden = true; pad.hidden = false; reset(); });
     });
   });
 

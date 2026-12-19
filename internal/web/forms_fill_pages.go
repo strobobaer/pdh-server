@@ -669,7 +669,13 @@ func (h *Handler) FormInstSave(w http.ResponseWriter, r *http.Request) {
 	if r.MultipartForm != nil {
 		defer r.MultipartForm.RemoveAll()
 	}
-	res := h.formInstStore(r, fi.ID, auto, !auto && r.PostFormValue("act") == "submit")
+	// Fotos zuerst aufbereiten (ohne Transaktion und ohne Sperre), dann speichern
+	var photos []fillPhoto
+	var prepProbs []document.FillProblem
+	if !auto {
+		photos, prepProbs = h.formPrepPhotos(r.Context(), r, document.SchemaOf(fi.Def))
+	}
+	res := h.formInstStore(r, fi.ID, auto, !auto && r.PostFormValue("act") == "submit", photos, prepProbs)
 	lang := h.requestLang(r)
 	if auto {
 		if res.Err != nil || res.Conflict {
@@ -738,7 +744,7 @@ func (h *Handler) FormInstSave(w http.ResponseWriter, r *http.Request) {
 
 // formInstStore speichert Antworten, Fotos und – mit submit – gibt das Formular ab. Alles in einer Transaktion über der
 // gesperrten Zeile; bei Beanstandungen der Abgabe bleibt das Gespeicherte (Entwurf), nur die Abgabe unterbleibt.
-func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool) (res fillStoreResult) {
+func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, photos []fillPhoto, prepProbs []document.FillProblem) (res fillStoreResult) {
 	ctx := r.Context()
 	u := getUser(r)
 	tx, err := h.db.Begin(ctx)
@@ -803,8 +809,9 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool) (
 		}
 	}
 	// Fotos hinzufügen (nicht beim Zwischenspeichern)
-	if !auto && r.MultipartForm != nil {
-		probs = append(probs, h.formAddPhotos(ctx, tx, r, fi, schema)...)
+	if !auto {
+		probs = append(probs, prepProbs...)
+		probs = append(probs, h.formAddPhotos(ctx, tx, r, fi, schema, photos)...)
 	}
 	// Unterschriften gelten nur für den Stand, den sie bestätigt haben: haben sich Antworten oder Fotos geändert, entfallen sie
 	reset, err := h.formSignSync(ctx, tx, fi, schema)
@@ -850,38 +857,38 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool) (
 	return res
 }
 
-// formAddPhotos legt neue Fotos ab: nur JPEG und PNG (Inhalt, nicht Dateiname), je Feld höchstens max_photos, je
-// Formular höchstens 10 Fotos und 60 MB; je Foto höchstens 20 MB. Beanstandungen kommen als Hinweis zurück.
-func (h *Handler) formAddPhotos(ctx context.Context, tx pgx.Tx, r *http.Request, fi *formInst, schema document.FillSchema) []document.FillProblem {
+// fillPhoto: ein vorbereitetes (geprüftes, neu kodiertes) Foto, das noch gespeichert werden muss.
+type fillPhoto struct {
+	Key, Label, Name, CT string
+	Data                 []byte
+}
+
+// formPrepPhotos bereitet die hochgeladenen Fotos VOR der Schreibtransaktion auf: lesen, Inhaltstyp, Abmessungen,
+// vollständig dekodieren, drehen, neu kodieren. So hält die Transaktion (und die Sperre der Instanz) nie die Rechenzeit
+// und den Speicher der Bildverarbeitung. Zählung, Version und Rechte prüft danach die Transaktion.
+// Es werden höchstens so viele Dateien bearbeitet, wie ein Formular Fotos haben darf.
+func (h *Handler) formPrepPhotos(ctx context.Context, r *http.Request, schema document.FillSchema) ([]fillPhoto, []document.FillProblem) {
+	var out []fillPhoto
 	var probs []document.FillProblem
-	var total, bytesAll int
-	_ = tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(size_bytes), 0) FROM form_attachments WHERE instance_id = $1::uuid AND kind = 'photo'`, fi.ID).Scan(&total, &bytesAll)
+	if r.MultipartForm == nil {
+		return nil, nil
+	}
+	budget := document.MaxFormPhotos
 	for _, in := range schema.Inputs {
 		if in.Type != protocol.ElInPhoto {
 			continue
 		}
 		files := r.MultipartForm.File["p_"+in.Key]
-		if len(files) == 0 {
-			continue
-		}
-		var have int
-		_ = tx.QueryRow(ctx, `SELECT count(*) FROM form_attachments WHERE instance_id = $1::uuid AND key = $2 AND kind = 'photo'`, fi.ID, in.Key).Scan(&have)
-		for _, fh := range files {
+		for i, fh := range files {
 			fail := func(text string) {
 				probs = append(probs, document.FillProblem{Key: in.Key, Text: "„" + in.Label + "“: " + text})
 			}
-			switch {
-			case have >= in.MaxPhotos:
+			if budget <= 0 || i >= in.MaxPhotos {
 				fail("Mehr Fotos sind nicht erlaubt.")
 				continue
-			case total >= document.MaxFormPhotos:
-				fail("Ein Formular hat höchstens 10 Fotos.")
-				continue
-			case fh.Size > document.MaxPhotoBytes:
+			}
+			if fh.Size > document.MaxPhotoBytes {
 				fail("Ein Foto ist größer als 20 MB.")
-				continue
-			case bytesAll+int(fh.Size) > document.MaxFormPhotoSize:
-				fail("Die Fotos sind zusammen größer als 60 MB.")
 				continue
 			}
 			f, err := fh.Open()
@@ -900,11 +907,10 @@ func (h *Handler) formAddPhotos(ctx context.Context, tx pgx.Tx, r *http.Request,
 				fail("Es sind nur Fotos als JPEG oder PNG erlaubt.")
 				continue
 			}
-			// Abmessungen prüfen, vollständig lesen und neu kodieren: nur gesundes Bild in vernünftiger Größe wird gespeichert
-			clean, cct, serr := formSanitizePhoto(data, ct, document.MaxPhotoBytes)
+			clean, cct, serr := formSanitizePhoto(ctx, data, ct, document.MaxPhotoBytes)
 			switch {
 			case errors.Is(serr, errPhotoDims):
-				fail("Das Foto ist zu groß (höchstens 12000 Pixel je Seite und 40 Megapixel).")
+				fail("Das Foto ist zu groß (höchstens 12000 Pixel je Seite und 24 Megapixel).")
 				continue
 			case errors.Is(serr, errPhotoTooBig):
 				fail("Ein Foto ist größer als 20 MB.")
@@ -913,23 +919,53 @@ func (h *Handler) formAddPhotos(ctx context.Context, tx pgx.Tx, r *http.Request,
 				fail("Das Foto ist beschädigt.")
 				continue
 			}
-			data, ct = clean, cct
-			if bytesAll+len(data) > document.MaxFormPhotoSize {
-				fail("Die Fotos sind zusammen größer als 60 MB.")
-				continue
-			}
-			name := photoName(fh.Filename, ct)
-			if _, err := tx.Exec(ctx, `INSERT INTO form_attachments (instance_id, key, kind, filename, content_type, size_bytes, sha256, data, position, created_by)
-				VALUES ($1::uuid, $2, 'photo', $3, $4, $5, $6, $7, $8, $9::uuid)`,
-				fi.ID, in.Key, name, ct, len(data), sha256Hex(data), data, have, getUser(r).ID); err != nil {
-				componentLog("formulare").Warn().Err(err).Msg("foto speichern")
-				fail("Das Foto ließ sich nicht speichern.")
-				continue
-			}
-			have++
-			total++
-			bytesAll += len(data)
+			budget--
+			out = append(out, fillPhoto{Key: in.Key, Label: in.Label, Name: photoName(fh.Filename, cct), CT: cct, Data: clean})
 		}
+	}
+	return out, probs
+}
+
+// formAddPhotos legt die vorbereiteten Fotos in der Transaktion ab: je Feld höchstens max_photos, je Formular
+// höchstens 10 Fotos und 60 MB. Beanstandungen kommen als Hinweis zurück.
+func (h *Handler) formAddPhotos(ctx context.Context, tx pgx.Tx, r *http.Request, fi *formInst, schema document.FillSchema, photos []fillPhoto) []document.FillProblem {
+	var probs []document.FillProblem
+	var total, bytesAll int
+	_ = tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(size_bytes), 0) FROM form_attachments WHERE instance_id = $1::uuid AND kind = 'photo'`, fi.ID).Scan(&total, &bytesAll)
+	have := map[string]int{}
+	maxOf := map[string]int{}
+	for _, in := range schema.Inputs {
+		if in.Type == protocol.ElInPhoto {
+			var n int
+			_ = tx.QueryRow(ctx, `SELECT count(*) FROM form_attachments WHERE instance_id = $1::uuid AND key = $2 AND kind = 'photo'`, fi.ID, in.Key).Scan(&n)
+			have[in.Key], maxOf[in.Key] = n, in.MaxPhotos
+		}
+	}
+	for _, p := range photos {
+		fail := func(text string) {
+			probs = append(probs, document.FillProblem{Key: p.Key, Text: "„" + p.Label + "“: " + text})
+		}
+		switch {
+		case have[p.Key] >= maxOf[p.Key]:
+			fail("Mehr Fotos sind nicht erlaubt.")
+			continue
+		case total >= document.MaxFormPhotos:
+			fail("Ein Formular hat höchstens 10 Fotos.")
+			continue
+		case bytesAll+len(p.Data) > document.MaxFormPhotoSize:
+			fail("Die Fotos sind zusammen größer als 60 MB.")
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO form_attachments (instance_id, key, kind, filename, content_type, size_bytes, sha256, data, position, created_by)
+			VALUES ($1::uuid, $2, 'photo', $3, $4, $5, $6, $7, $8, $9::uuid)`,
+			fi.ID, p.Key, p.Name, p.CT, len(p.Data), sha256Hex(p.Data), p.Data, have[p.Key], getUser(r).ID); err != nil {
+			componentLog("formulare").Warn().Err(err).Msg("foto speichern")
+			fail("Das Foto ließ sich nicht speichern.")
+			continue
+		}
+		have[p.Key]++
+		total++
+		bytesAll += len(p.Data)
 	}
 	return probs
 }
