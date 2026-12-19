@@ -41,6 +41,26 @@ type Summary struct {
 	DNS     []string `json:"dns,omitempty"`
 	IPv6    []string `json:"v6,omitempty"` // nur zur Anzeige
 	Netplan bool     `json:"np,omitempty"` // Aktionen möglich (Ubuntu, netplan, systemd-networkd)
+	// Pending: eine Änderung der Adresse wartet auf Bestätigung (Zustandsdatei des Skripts).
+	// Der Partner sieht es im Lebenszeichen und ändert dann nichts (eine Änderung zur Zeit).
+	Pending bool `json:"pend,omitempty"`
+}
+
+// StateFile: Zustandsdatei von scripts/pdh-static-ip.sh.
+const StateFile = "/var/lib/pdh-net/state"
+
+// statePending: wartet laut Zustandsdatei eine Änderung auf Bestätigung?
+func statePending(readFile func(string) ([]byte, error)) bool {
+	b, err := readFile(StateFile)
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.TrimRight(l, "\r") == "state=pending" {
+			return true
+		}
+	}
+	return false
 }
 
 // DNS4 liefert nur die IPv4-DNS-Server.
@@ -103,6 +123,7 @@ func Collect(ctx context.Context, run RunFunc, readFile func(string) ([]byte, er
 	s.DNS = capList(s.DNS, maxDNS)
 	s.IPv6 = capList(s.IPv6, maxIPv6)
 	s.Netplan = netplanSupported(ctx, run, readFile)
+	s.Pending = statePending(readFile)
 	// ohne Standardroute ist unklar, welche Karte die des Servers ist
 	if s.Netplan && s.Addr != "" && s.Gateway != "" {
 		s.Mode = ModeStatic

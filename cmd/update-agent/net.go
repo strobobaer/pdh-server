@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -56,6 +57,8 @@ const (
 	// Sperrgründe – wörtlich wie auf der Karte (internal/web/network_server.go)
 	netMsgMaint    = "Die Wartung des Ausfallschutzes ist an – bitte zuerst beenden."
 	netMsgSwap     = "Ein Rollentausch läuft – bitte warten, bis er fertig ist."
+	netMsgPeerPending = "Am Partner-Server wartet eine Netzänderung auf Bestätigung – bitte zuerst dort abschließen."
+	netMsgActiveAddr  = "Die Adresse des aktiven Servers im Verbund wird erst nach einem Rollentausch geändert – bitte am Spiegel (passiver Server) bearbeiten."
 	netMsgPeerGone = "Der Partner-Server ist gerade nicht erreichbar – am aktiven Server erst ändern, wenn beide Server sich sehen."
 )
 
@@ -98,8 +101,11 @@ type netStatusResp struct {
 
 // netApplyReq: POST /v1/net/apply. Bestätigen: POST /v1/net/confirm {"id": "…", "by": "…"}.
 type netApplyReq struct {
-	Action  string   `json:"action"` // fix (jetzige Adresse fest) oder dns (DNS-Server ändern)
+	Action  string   `json:"action"` // fix (jetzige Adresse fest), dns (DNS-Server ändern), set (Adresse bearbeiten) oder dhcp (zurück auf DHCP)
 	DNS     []string `json:"dns"`
+	IP      string   `json:"ip"`     // nur set: Adresse mit Präfix
+	GW      string   `json:"gw"`     // nur set: Gateway
+	Search  []string `json:"search"` // nur set: Suchdomänen (freiwillig)
 	By      string   `json:"by"`
 	HAMaint bool     `json:"ha_maint"`
 }
@@ -126,8 +132,15 @@ func (j *netJob) get() (bool, string) {
 // netApplyScript: Aufruf des Skripts ohne Rückfrage. Die Werte stehen nur in der Umgebung und
 // gehen als einzelne Argumente an das Skript.
 const netApplyScript = `set -euo pipefail
-args=(--auto --rollback "$PDH_NET_ROLLBACK" --by "$PDH_NET_BY" --if "$PDH_NET_IF" --ip "$PDH_NET_IP" --gw "$PDH_NET_GW")
-if [[ "$PDH_NET_ACTION" == dns ]]; then args+=(--dns "$PDH_NET_DNS"); fi
+args=(--auto --rollback "$PDH_NET_ROLLBACK" --by "$PDH_NET_BY" --if "$PDH_NET_IF")
+case "$PDH_NET_ACTION" in
+  dhcp) args+=(--dhcp) ;;
+  set)
+    args+=(--change --ip "$PDH_NET_IP" --gw "$PDH_NET_GW" --dns "$PDH_NET_DNS")
+    if [[ -n "${PDH_NET_SEARCH:-}" ]]; then args+=(--search "$PDH_NET_SEARCH"); fi ;;
+  dns) args+=(--ip "$PDH_NET_IP" --gw "$PDH_NET_GW" --dns "$PDH_NET_DNS") ;;
+  *) args+=(--ip "$PDH_NET_IP" --gw "$PDH_NET_GW") ;;
+esac
 if [[ "$PDH_NET_HA_MAINT" == 1 ]]; then args+=(--ha-maint); fi
 exec systemd-run --wait --pipe --collect --quiet --unit="pdh-static-ip-apply-$(date +%s)-$$" bash "$PDH_NET_SCRIPT" "${args[@]}"
 `
@@ -298,7 +311,12 @@ type netHA struct {
 	Update     bool // Update im Verbund offen
 	Cluster    bool // Verbund mit Partner (Modus nicht „einzel“)
 	PeerSeen   bool // es gibt einen Partner-Server, und jeder wird gerade gesehen (Zeuge zählt nicht)
-	Exclude    []netip.Addr
+	// PeerPending: am Partner wartet eine Netzänderung auf Bestätigung (Lebenszeichen, Summary.Pending);
+	// Exclude: gemeinsame Adresse (IPv4, IPv6); ExcludePeers: Adressen von Partner und Zeuge –
+	// diese darf der Server mit „Adresse bearbeiten“ nie bekommen.
+	PeerPending  bool
+	Exclude      []netip.Addr
+	ExcludePeers []netip.Addr
 }
 
 // refusal: Sperrgrund laut pdh-ha ("" = frei), Wortlaut wie auf der Karte. Am aktiven Server im
@@ -312,6 +330,8 @@ func (h netHA) refusal() string {
 		return netMsgSwap
 	case h.Update:
 		return "Ein PDH-Update läuft – bitte danach erneut versuchen"
+	case h.PeerPending:
+		return netMsgPeerPending
 	case h.Active && h.Cluster && !h.PeerSeen:
 		return netMsgPeerGone
 	}
@@ -337,8 +357,15 @@ func (a *updateAgent) netHAInfo(ctx context.Context) (netHA, error) {
 			VIP6Held string `json:"vip6_held"`
 		} `json:"self"`
 		Peers []struct {
-			Kind string `json:"kind"`
-			Seen bool   `json:"seen"`
+			Kind  string `json:"kind"`
+			Seen  bool   `json:"seen"`
+			Paths []struct {
+				Addr string `json:"addr"`
+			} `json:"paths"`
+			Net *struct {
+				Addr    string `json:"addr"`
+				Pending bool   `json:"pend"`
+			} `json:"net"`
 		} `json:"peers"`
 		Access struct {
 			VIP  string `json:"vip"`
@@ -367,6 +394,22 @@ func (a *updateAgent) netHAInfo(ctx context.Context) (netHA, error) {
 		if p.Kind == "node" {
 			nodes++
 			info.PeerSeen = info.PeerSeen && p.Seen
+			if p.Net != nil && p.Net.Pending {
+				info.PeerPending = true
+			}
+		}
+		addPeer := func(s string) {
+			if pp, err := netip.ParsePrefix(s); err == nil {
+				info.ExcludePeers = append(info.ExcludePeers, pp.Addr().Unmap())
+			} else if a, err := netip.ParseAddr(hostOnlyAddr(s)); err == nil {
+				info.ExcludePeers = append(info.ExcludePeers, a.Unmap())
+			}
+		}
+		for _, pa := range p.Paths {
+			addPeer(pa.Addr)
+		}
+		if p.Net != nil {
+			addPeer(p.Net.Addr)
 		}
 	}
 	info.PeerSeen = info.PeerSeen && nodes > 0
@@ -389,6 +432,14 @@ func (a *updateAgent) netHAInfo(ctx context.Context) (netHA, error) {
 		}
 	}
 	return info, nil
+}
+
+// hostOnlyAddr: Adresse ohne Port („192.0.2.14:7946“ → „192.0.2.14“).
+func hostOnlyAddr(s string) string {
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		return host
+	}
+	return strings.Trim(s, "[]")
 }
 
 func netRefuse(w http.ResponseWriter, msg string) {
@@ -451,6 +502,17 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 	case "fix":
 		if len(req.DNS) > 0 {
 			netRefuse(w, "DNS-Server nur bei „DNS-Server ändern“")
+			return
+		}
+	case "dhcp":
+		if len(req.DNS) > 0 || req.IP != "" || req.GW != "" || len(req.Search) > 0 {
+			netRefuse(w, "Beim Zurückstellen auf DHCP sind keine Werte erlaubt")
+			return
+		}
+	case "set":
+		// Werte prüft der Agent unten gegen den jetzigen Zustand (hostnet.CheckChange)
+		if req.IP == "" || req.GW == "" {
+			netRefuse(w, "Adresse und Gateway fehlen")
 			return
 		}
 	case "dns":
@@ -521,6 +583,34 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 		netRefuse(w, "Adresse oder Gateway dieses Servers nicht erkannt – es wurde nichts geändert")
 		return
 	}
+	rollback := netRollbackSecs
+	ip, gw := sum.Addr, sum.Gateway
+	var search []string
+	switch req.Action {
+	case "dhcp":
+		if sum.Mode != hostnet.ModeStatic {
+			netRefuse(w, "Die Adresse ist schon automatisch (DHCP) – es wurde nichts geändert")
+			return
+		}
+		// Im Verbund ändert sich die Adresse des aktiven Servers erst nach einem Rollentausch.
+		if info.Active && info.Cluster {
+			netRefuse(w, netMsgActiveAddr)
+			return
+		}
+	case "set":
+		// Adressen von Verbund, Partner und Zeuge sind für diesen Server tabu
+		ex := append(append([]netip.Addr{}, info.Exclude...), info.ExcludePeers...)
+		chk, err := hostnet.CheckChange(hostnet.Change{Addr: req.IP, Gateway: req.GW, DNS: req.DNS, Search: req.Search}, sum, ex)
+		if err != nil {
+			netRefuse(w, err.Error()+" – es wurde nichts geändert")
+			return
+		}
+		if info.Active && info.Cluster && chk.NewAddr {
+			netRefuse(w, netMsgActiveAddr)
+			return
+		}
+		ip, gw, dns, search, rollback = chk.Addr, chk.Gateway, chk.DNS, chk.Search, chk.Rollback()
+	}
 	probe := a.netProbeFn()
 	for _, s := range dns {
 		pctx, pcancel := context.WithTimeout(context.Background(), netProbeTimeout)
@@ -536,8 +626,11 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 	maint := req.HAMaint || info.Active // am aktiven Server immer, auch wenn das PDH es nicht verlangt
 	env := map[string]string{
 		"PDH_NET_ACTION": req.Action, "PDH_NET_DNS": strings.Join(dns, ","), "PDH_NET_BY": by,
-		"PDH_NET_HA_MAINT": "0", "PDH_NET_ROLLBACK": strconv.Itoa(netRollbackSecs), "PDH_NET_SCRIPT": a.netScriptPath(),
-		"PDH_NET_IF": sum.Iface, "PDH_NET_IP": sum.Addr, "PDH_NET_GW": sum.Gateway,
+		"PDH_NET_HA_MAINT": "0", "PDH_NET_ROLLBACK": strconv.Itoa(rollback), "PDH_NET_SCRIPT": a.netScriptPath(),
+		"PDH_NET_IF": sum.Iface, "PDH_NET_IP": ip, "PDH_NET_GW": gw,
+	}
+	if len(search) > 0 {
+		env["PDH_NET_SEARCH"] = strings.Join(search, ",")
 	}
 	if maint {
 		env["PDH_NET_HA_MAINT"] = "1"
@@ -545,7 +638,7 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 	j.mu.Lock()
 	j.running, j.err = true, ""
 	j.mu.Unlock()
-	log.Printf("netzwerk: %s von %q gestartet (%s über %s, DNS %v, Wartung %v)", req.Action, by, sum.Addr, sum.Iface, dns, maint)
+	log.Printf("netzwerk: %s von %q gestartet (jetzt %s über %s, neu %s via %s, DNS %v, Wartung %v, Frist %d s)", req.Action, by, sum.Addr, sum.Iface, ip, gw, dns, maint, rollback)
 	run := a.netRunFn()
 	held = false // das Skript gibt die Sperre am Ende frei
 	go func() {
@@ -679,8 +772,13 @@ func (a *updateAgent) netLogFinal(p *netPending, now time.Time) {
 		return
 	}
 	what := "Jetzige Adresse fest einstellen"
-	if p.Action == "dns" {
+	switch p.Action {
+	case "dns":
 		what = "DNS-Server ändern"
+	case "set":
+		what = "Adresse bearbeiten"
+	case "dhcp":
+		what = "Zurück auf DHCP"
 	}
 	switch p.State {
 	case "confirmed":

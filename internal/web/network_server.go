@@ -21,12 +21,17 @@ import (
 
 // Seite „Netzwerk“ → Karte „Dieser Server“: das Netzwerk dieses Servers und im Verbund das des
 // Partners; auf der Karte des Servers, auf dem die Seite läuft, die Aktionen „Jetzige Adresse
-// fest einstellen“ und „DNS-Server ändern“ mit Rückfall nach 2 Minuten.
+// fest einstellen“, „DNS-Server ändern“ und „Adresse bearbeiten“ (andere Adresse, Gateway, DNS,
+// Suchdomäne oder zurück auf DHCP, network_server_edit.go) mit Rückfall nach 2 Minuten
+// (5 Minuten bei einem anderen Netz).
 //
 //	GET  /admin/network/server          Karte (system.network); fragt alle 2 s nach, solange eine Änderung
-//	                                    läuft (?wait=Kennung|run&dl=Frist, siehe netSrvWait)
+//	                                    läuft (?wait=Kennung|run&dl=Frist&to=neueAdresse, siehe netSrvWait);
+//	                                    ?edit=1 öffnet das Formular „Adresse bearbeiten“ (nur mit canServerConfig)
 //	POST /admin/network/server/fix      jetzige Adresse fest einstellen (canServerConfig)
 //	POST /admin/network/server/dns      DNS-Server ändern, Felder dns1 bis dns3 (canServerConfig)
+//	POST /admin/network/server/edit     Adresse bearbeiten: step=form|check|apply (canServerConfig, zum
+//	                                    Anwenden zusätzlich frische Anmeldung oder Kennwort)
 //	POST /admin/network/server/confirm  „Seite erreichbar – Einstellung behalten“, Felder id, dl (canServerConfig)
 //
 // Antwort ist immer das Fragment „nw-server“ (widgets/network_parts.gohtml). Ausgeführt wird die
@@ -69,7 +74,9 @@ const (
 	netSrvMsgPeerGone   = "Der Partner-Server ist gerade nicht erreichbar – am aktiven Server erst ändern, wenn beide Server sich sehen."
 	netSrvMsgUnread     = "Stand gerade nicht lesbar – wird weiter abgefragt."
 	netSrvMsgHAUnreach  = "Ausfallschutz nicht erreichbar – bitte später erneut versuchen."
-	netSrvMsgMaintOff   = "Die Wartung des Ausfallschutzes aus der vorigen Änderung wird noch ausgeschaltet – bitte danach erneut versuchen."
+	netSrvMsgPeerPending = "Am Partner-Server wartet eine Netzänderung auf Bestätigung – bitte zuerst dort abschließen."
+	netSrvMsgActiveAddr  = "Die Adresse des aktiven Servers im Verbund wird erst nach einem Rollentausch geändert – bitte am Spiegel (passiver Server) bearbeiten."
+	netSrvMsgMaintOff   ="Die Wartung des Ausfallschutzes aus der vorigen Änderung wird noch ausgeschaltet – bitte danach erneut versuchen."
 	netSrvMsgDocker     = "Im Docker-Testsystem nicht verfügbar"
 	netSrvMsgNetplan    = "Fest einstellen nur auf Ubuntu-Servern mit netplan"
 	netSrvMsgDNSForm    = "DNS-Server: bitte ein bis drei IPv4-Adressen eingeben, z. B. 192.0.2.1."
@@ -101,10 +108,23 @@ var (
 // Anwenden noch ohne Kennung läuft, Run – und kennt deren Frist (DL). Die Karte schickt beides
 // beim Nachfragen mit (wait, dl), damit Countdown und „behalten“ bleiben, auch wenn der Stand
 // beim Agenten einmal nicht lesbar ist. Leer = keine.
+//
+// To: neue Adresse des Servers (nur IPv4, ohne Präfix) nach „Adresse bearbeiten“. Die Karte
+// bietet damit den Link auf die neue Adresse an, von der aus bestätigt wird; sie reist mit
+// dem Nachfragen (to) mit.
 type netSrvWait struct {
 	ID  string
 	Run bool
 	DL  time.Time
+	To  string
+}
+
+// netSrvToFrom: Parameter „to“ – nur eine gültige IPv4-Adresse, sonst "".
+func netSrvToFrom(s string) string {
+	if a, ok := hostnet.ValidIPv4Host(s); ok {
+		return a.String()
+	}
+	return ""
 }
 
 func (w netSrvWait) set() bool { return (w.ID != "" || w.Run) && !w.DL.IsZero() }
@@ -122,7 +142,11 @@ func (w netSrvWait) url() string {
 		}
 		id = w.ID
 	}
-	return base + "?wait=" + url.QueryEscape(id) + "&dl=" + strconv.FormatInt(w.DL.Unix(), 10)
+	u := base + "?wait=" + url.QueryEscape(id) + "&dl=" + strconv.FormatInt(w.DL.Unix(), 10)
+	if w.To != "" {
+		u += "&to=" + url.QueryEscape(w.To)
+	}
+	return u
 }
 
 // netSrvWaitFrom: wait und dl aus Abfrage oder Formular, streng geprüft – wait ist „run“ oder eine
@@ -175,16 +199,25 @@ type netAgentPending struct {
 
 // ActionText: Name der Aktion für die Anzeige.
 func (p netAgentPending) ActionText() string {
-	if p.Action == "dns" {
+	switch p.Action {
+	case "dns":
 		return "DNS-Server ändern"
+	case "set":
+		return "Adresse bearbeiten"
+	case "dhcp":
+		return "Zurück auf DHCP"
 	}
 	return "Jetzige Adresse fest einstellen"
 }
 
-// netApplyBody: POST /v1/net/apply. DNS fehlt bei „fix“ (der Agent lehnt sonst ab).
+// netApplyBody: POST /v1/net/apply. DNS fehlt bei „fix“ und „dhcp“ (der Agent lehnt sonst ab);
+// „set“ (Adresse bearbeiten) trägt Adresse mit Präfix (ip), Gateway (gw), DNS und Suchdomänen.
 type netApplyBody struct {
 	Action  string   `json:"action"`
 	DNS     []string `json:"dns,omitempty"`
+	IP      string   `json:"ip,omitempty"`
+	GW      string   `json:"gw,omitempty"`
+	Search  []string `json:"search,omitempty"`
 	By      string   `json:"by"`
 	HAMaint bool     `json:"ha_maint"`
 }
@@ -292,9 +325,19 @@ type NetServerView struct {
 	// während sie noch fehlt.
 	VIPMissing bool
 
+	// Adresse bearbeiten (network_server_edit.go): Formular bzw. Vorschau; nil = nicht offen.
+	Edit *NetEditView
+	// NewLink: Link auf die neue Adresse dieses Servers nach „Adresse bearbeiten“ – von dort aus
+	// wird bestätigt, falls die alte nicht mehr antwortet. "" = keiner.
+	NewLink string
+	// InCluster: dieser Server gehört zu einem Verbund (nicht Einzelserver); PassiveInCluster: er ist
+	// dort der Spiegel – nur dort darf die Adresse geändert werden.
+	InCluster, PassiveInCluster bool
+
 	agentOK bool             // Stand beim Agenten gelesen
 	agent   *netAgentPending // Stand laut Agent, ohne Altersgrenze (Bestätigen prüft ihn)
 	vip     string           // gemeinsame Adresse (ohne Präfix), "" = keine
+	exclude []netip.Addr     // Adressen, die dieser Server nie bekommen darf (gemeinsame, Partner, Zeuge)
 }
 
 // VIPWaitText: Hinweis, solange die gemeinsame Adresse fehlt (VIPMissing).
@@ -379,12 +422,26 @@ func netServerBlocked(st haStatus, haOK, pdhLocked bool) string {
 		return netSrvMsgMaint
 	case st.Busy || st.Self.Role == string(ha.Fenced) || st.Self.Role == string(ha.Rejoin):
 		return netSrvMsgSwap
+	case netPeerPending(st):
+		// eine Änderung zur Zeit im ganzen Verbund (Teil B): nie an beiden Servern zugleich
+		return netSrvMsgPeerPending
 	case st.Mode != string(ha.Single) && st.Self.Role == string(ha.Active) && !netPeerSeen(st):
 		// Die Wartung gilt nur mit einem Partner, der zustimmt; fällt dazu das Gateway länger aus,
 		// könnte sich der aktive Server sonst abschalten (wie im Agenten).
 		return netSrvMsgPeerGone
 	}
 	return ""
+}
+
+// netPeerPending: am Partner-Server wartet eine Netzänderung auf Bestätigung (Summary.Pending im
+// Lebenszeichen, bis zu 30 s alt).
+func netPeerPending(st haStatus) bool {
+	for _, n := range st.Peers {
+		if n.Kind == "node" && n.Net != nil && n.Net.Pending {
+			return true
+		}
+	}
+	return false
 }
 
 // netPeerSeen: es gibt einen Partner-Server, und jeder wird gerade gesehen (der Zeuge zählt nicht).
@@ -485,7 +542,36 @@ func netSameIP(a, b string) bool {
 // netServerView: Karte für GET – wait und dl der Abfrage zählen (Nachfragen während einer Änderung).
 func (h *Handler) netServerView(r *http.Request) NetServerView {
 	q := r.URL.Query()
-	return h.netServerViewWait(r, netSrvWaitFrom(q.Get("wait"), q.Get("dl"), time.Now()))
+	w := netSrvWaitFrom(q.Get("wait"), q.Get("dl"), time.Now())
+	if w.set() {
+		w.To = netSrvToFrom(q.Get("to"))
+	}
+	return h.netServerViewWait(r, w)
+}
+
+// netExcludeAddrs: Adressen, die dieser Server nie bekommen darf – gemeinsame Adresse (IPv4 und
+// IPv6), Adressen des Partners und die erreichbaren Adressen aller Mitglieder samt Zeuge.
+func netExcludeAddrs(st haStatus) []netip.Addr {
+	var out []netip.Addr
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if p, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, p.Addr().Unmap())
+		} else if a, err := netip.ParseAddr(hostOnly(s)); err == nil {
+			out = append(out, a.Unmap())
+		}
+	}
+	add(st.Access.VIP)
+	add(st.Access.VIP6)
+	for _, n := range st.Peers {
+		if n.Net != nil {
+			add(n.Net.Addr)
+		}
+		for _, p := range n.Paths {
+			add(p.Addr)
+		}
+	}
+	return out
 }
 
 // netServerViewWait liest Ausfallschutz und Update-Agent und baut die Karten. Sperren gelten nur
@@ -498,10 +584,15 @@ func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerV
 	v := NetServerView{Now: now.Unix(), ViaAddr: hostOnly(r.Host), Admin: h.canServerConfig(r), Docker: inDocker()}
 	st, haErr := h.netHAState(ctx)
 	haOK := haErr == nil && st.Configured
-	v.ActiveInCluster = haOK && st.Mode != string(ha.Single) && st.Self.Role == string(ha.Active)
+	v.InCluster = haOK && st.Mode != string(ha.Single)
+	v.ActiveInCluster = v.InCluster && st.Self.Role == string(ha.Active)
+	v.PassiveInCluster = v.InCluster && st.Self.Role == string(ha.Passive)
 	vip := ""
 	if haOK && st.Access.VIPOn && st.Access.VIP != "" {
 		vip = vipAddr(st.Access.VIP)
+	}
+	if haOK {
+		v.exclude = netExcludeAddrs(st)
 	}
 
 	self := NetServerCard{Self: true, Seen: true, VIP: vip}
@@ -560,9 +651,9 @@ func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerV
 			h.netLogFinal(v.Last)
 			switch {
 			case v.Pending != nil:
-				v.PollURL = netSrvWait{ID: v.Pending.ID, DL: v.Pending.Deadline}.url()
+				v.PollURL = netSrvWait{ID: v.Pending.ID, DL: v.Pending.Deadline, To: wait.To}.url()
 			case v.Running:
-				v.PollURL = netSrvWait{Run: true, DL: now.Add(netSrvRunWindow)}.url()
+				v.PollURL = netSrvWait{Run: true, DL: now.Add(netSrvRunWindow), To: wait.To}.url()
 			}
 			if v.PollURL != "" {
 				v.PollEvery = netSrvPollEvery
@@ -573,6 +664,9 @@ func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerV
 		}
 	}
 	self.ModeText = netModeText(self.Net)
+	if wait.To != "" && (v.Pending != nil || v.Running) && !netSameIP(v.ViaAddr, wait.To) {
+		v.NewLink = mirrorActiveLink(r, mirrorPeer{ActiveAddr: wait.To}) + "admin/network"
+	}
 	v.Cards = append(v.Cards, self)
 
 	if haOK {
@@ -652,7 +746,11 @@ func (h *Handler) NetworkServerWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	h.netServerRender(w, h.netServerView(r))
+	v := h.netServerView(r)
+	if r.URL.Query().Get("edit") == "1" && v.Admin && v.CanAct {
+		v.Edit = netEditInit(v) // Formular „Adresse bearbeiten“ (network_server_edit.go)
+	}
+	h.netServerRender(w, v)
 }
 
 // NetworkServerFixWeb: POST /admin/network/server/fix.

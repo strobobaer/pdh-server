@@ -29,6 +29,14 @@
 #                   Vor dem Schreiben stellt das Skript einen eigenen systemd-Wecker:
 #                   ohne --confirm kommt nach Ablauf der Frist die vorige
 #                   Einstellung zurück (auch nach einem Neustart, siehe --resume).
+#   --change        (mit --auto) andere Werte erlauben: --ip, --gw und --dns sind dann
+#                   alle Pflicht, --search (Suchdomänen, Komma) freiwillig. Geprüft
+#                   werden Adresse, Präfix (8 bis 30), Gateway im Netz, keine Netz-
+#                   oder Broadcastadresse, die neue Adresse darf nicht belegt sein
+#                   (arping bzw. ping) und das Gateway muss im selben Netz antworten.
+#   --dhcp          (mit --auto) zurück auf DHCP: entfernt die feste Einstellung von
+#                   PDH, sofern eine andere netplan-Datei DHCP für die Karte einschaltet
+#   --search LISTE  Suchdomänen, mit Komma getrennt (nur mit --change)
 #   --rollback SEK  Frist bis zum Rückfall (Standard 120)
 #   --ha-maint      Wartung des Ausfallschutzes bis Bestätigen bzw. Rückfall an;
 #                   ausgeschaltet wird nur, solange niemand sie umgestellt hat
@@ -82,8 +90,11 @@ netplan_id() {
   printf '%s\n' "$iface"
 }
 
-# static_yaml KENNUNG ADRESSE GATEWAY DNS-LISTE
+# static_yaml KENNUNG ADRESSE GATEWAY DNS-LISTE [SUCHDOMÄNEN]
 static_yaml() {
+  local search=""
+  if [[ -n "${5:-}" ]]; then search="
+        search: [$(sed 's/,/, /g' <<<"$5")]"; fi
   printf '%s\n' "# PDH: feste IPv4-Adresse (pdh-static-ip.sh) – entfernen und „netplan apply“ für DHCP
 network:
   version: 2
@@ -95,7 +106,111 @@ network:
         - to: default
           via: $3
       nameservers:
-        addresses: [$(sed 's/,/, /g' <<<"$4")]"
+        addresses: [$(sed 's/,/, /g' <<<"$4")]$search"
+}
+
+# ── Prüfungen für --change (andere Werte) ─────────────────────────────────────
+
+# ipv4_ok ADRESSE: vier Zahlen von 0 bis 255 ohne führende Nullen
+ipv4_ok() {
+  local o x
+  [[ "$1" =~ $ipv4_re ]] || return 1
+  IFS=. read -r -a o <<<"$1"
+  for x in "${o[@]}"; do
+    [[ "$x" == 0 || "$x" =~ ^[1-9][0-9]{0,2}$ ]] || return 1
+    (( x <= 255 )) || return 1
+  done
+}
+
+# ip2int ADRESSE → Zahl
+ip2int() {
+  local a b c d
+  IFS=. read -r a b c d <<<"$1"
+  echo $(( (a << 24) | (b << 16) | (c << 8) | d ))
+}
+
+# net_of ADRESSE/PRÄFIX → Netzadresse als Zahl
+net_of() {
+  local plen="${1#*/}" mask
+  mask=$(( (0xFFFFFFFF << (32 - plen)) & 0xFFFFFFFF ))
+  echo $(( $(ip2int "${1%/*}") & mask ))
+}
+
+# addr_busy ADRESSE: antwortet schon jemand unter dieser Adresse? (0 = belegt)
+addr_busy() {
+  local have=0
+  if command -v arping >/dev/null 2>&1; then
+    have=1
+    arping -D -q -c 2 -w 3 -I "$IFACE" "$1" >/dev/null 2>&1 || return 0
+  fi
+  if command -v ping >/dev/null 2>&1; then
+    have=1
+    ping -c 1 -W 1 "$1" >/dev/null 2>&1 && return 0
+  fi
+  (( have )) || return 2
+  return 1
+}
+
+# gw_alive GATEWAY: antwortet das Gateway (ARP oder Ping)?
+gw_alive() {
+  if command -v arping >/dev/null 2>&1 && arping -q -c 1 -w 2 -I "$IFACE" "$1" >/dev/null 2>&1; then return 0; fi
+  if command -v ping >/dev/null 2>&1 && ping -c 1 -W 2 "$1" >/dev/null 2>&1; then return 0; fi
+  return 1
+}
+
+# dhcp_elsewhere: schaltet eine andere netplan-Datei DHCP ein?
+dhcp_elsewhere() {
+  local f
+  for f in "$NETPLAN_DIR"/*.yaml; do
+    [[ -f "$f" && "$f" != "$FILE" ]] || continue
+    if grep -qE 'dhcp4:[[:space:]]*(true|yes)' "$f" 2>/dev/null; then return 0; fi
+  done
+  return 1
+}
+
+# change_check: prüft IP, GW, DNS, SEARCH (Werte stehen in den globalen Variablen) und
+# setzt CHG_SUBNET=1, wenn die neue Adresse in einem anderen Netz liegt als die jetzige.
+CHG_SUBNET=0
+change_check() {
+  local addr plen mask ai gi net bc cur cur_net d s
+  [[ "$IP" =~ ^([0-9.]+)/([0-9]{1,2})$ ]] || nfail 2 "Adresse bitte mit Präfix angeben, z. B. 192.0.2.14/24."
+  addr="${BASH_REMATCH[1]}" plen="${BASH_REMATCH[2]}"
+  ipv4_ok "$addr" || nfail 2 "Ungültige Adresse: $addr"
+  (( plen >= 8 && plen <= 30 )) || nfail 2 "Der Präfix muss zwischen 8 und 30 liegen (ist: $plen)."
+  ipv4_ok "$GW" || nfail 2 "Ungültiges Gateway: ${GW:-leer}"
+  mask=$(( (0xFFFFFFFF << (32 - plen)) & 0xFFFFFFFF ))
+  ai="$(ip2int "$addr")" gi="$(ip2int "$GW")"
+  net=$(( ai & mask )) bc=$(( (ai & mask) | (~mask & 0xFFFFFFFF) ))
+  (( (ai >> 24) != 0 && (ai >> 24) != 127 && (ai >> 24) < 224 )) || nfail 2 "Die Adresse $addr ist keine Adresse für einen Server."
+  (( ai != net && ai != bc )) || nfail 2 "Die Adresse $addr ist die Netz- oder Broadcastadresse von $IP."
+  (( (gi & mask) == net )) || nfail 2 "Das Gateway $GW liegt nicht im Netz von $IP."
+  (( gi != ai && gi != net && gi != bc )) || nfail 2 "Das Gateway $GW darf nicht die Adresse des Servers, des Netzes oder des Broadcasts sein."
+  IFS=, read -r -a dns_list <<<"$DNS"
+  (( ${#dns_list[@]} >= 1 && ${#dns_list[@]} <= 3 )) || nfail 2 "Bitte ein bis drei DNS-Server angeben."
+  for d in "${dns_list[@]}"; do ipv4_ok "$d" || nfail 2 "Ungültiger DNS-Server: $d"; done
+  if [[ -n "$SEARCH" ]]; then
+    IFS=, read -r -a search_list <<<"$SEARCH"
+    (( ${#search_list[@]} <= 3 )) || nfail 2 "Höchstens drei Suchdomänen."
+    for s in "${search_list[@]}"; do
+      [[ "$s" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,60}[A-Za-z0-9])?$ ]] || nfail 2 "Ungültige Suchdomäne: $s"
+    done
+  fi
+  cur="$(head -n 1 <<<"$cur_ips")"
+  [[ "$cur" =~ ^[0-9.]+/[0-9]{1,2}$ ]] || nfail 1 "Keine jetzige IPv4-Adresse auf $IFACE erkannt – es wurde nichts geändert."
+  cur_net="$(net_of "$cur")"
+  if (( net != cur_net )); then CHG_SUBNET=1; fi
+  # neue Adresse: nicht belegt (nur, wenn sie wirklich neu ist)
+  if ! sed 's#/.*##' <<<"$cur_ips" | grep -qxF -- "$addr"; then
+    addr_busy "$addr"
+    case $? in
+      0) nfail 1 "Die Adresse $addr ist im Netz schon belegt – bitte eine freie Adresse wählen (am besten im Router aus dem DHCP-Bereich nehmen). Es wurde nichts geändert." ;;
+      2) nfail 1 "Weder arping noch ping vorhanden – die Adresse $addr lässt sich nicht auf Belegung prüfen. Es wurde nichts geändert." ;;
+    esac
+  fi
+  # Gateway: im selben Netz muss es antworten; im anderen Netz ist es von hier aus nicht prüfbar
+  if (( ! CHG_SUBNET )); then
+    gw_alive "$GW" || nfail 1 "Das Gateway $GW antwortet nicht – es wurde nichts geändert."
+  fi
 }
 
 # ── Dialog an der Konsole (wie bisher) ─────────────────────────────────────────
@@ -526,7 +641,7 @@ do_maint_off() {
 # Wecker, dann schreiben und anwenden; jeder Fehler danach nimmt alles zurück.
 auto_apply() {
   local out rc cur_ips cur_gw d ids yaml action now dl id cur seq="" had_yaml=0 had_cloud=0 maint=0
-  local -a dns_list base
+  local -a dns_list search_list base
   command -v netplan >/dev/null 2>&1 || nfail 1 "netplan fehlt – dieses Skript ist für Ubuntu-Server."
   net_lock
   # Zuerst, was der Zustand verbietet – vor jedem Aufruf von netplan unter der Sperre
@@ -550,26 +665,35 @@ auto_apply() {
   ip link show "$IFACE" >/dev/null 2>&1 || nfail 1 "Schnittstelle $IFACE gibt es nicht – es wurde nichts geändert."
   # /32 ist die mitwandernde Adresse von pdh-ha, nicht die Adresse des Servers
   cur_ips="$(ip -4 -o addr show dev "$IFACE" scope global | awk '$4 !~ /\/32$/ {print $4}')"
-  grep -qxF -- "$IP" <<<"$cur_ips" || nfail 2 "Eine andere Adresse (--ip $IP) ist mit --auto nicht erlaubt – nur eine jetzige Adresse von $IFACE."
   cur_gw="$(ip -4 route show default dev "$IFACE" | awk '{print $3; exit}')"
-  if [[ -n "$GW" ]]; then
-    [[ "$GW" == "$cur_gw" ]] || nfail 2 "Ein anderes Gateway (--gw $GW) ist mit --auto nicht erlaubt – jetzt: ${cur_gw:-keins}."
+  if (( DHCP )); then
+    action=dhcp
+    [[ -f "$FILE" ]] || nfail 1 "Es gibt keine feste Einstellung von PDH ($FILE) – die Karte nutzt schon DHCP bzw. eine andere Datei. Es wurde nichts geändert."
+    dhcp_elsewhere || nfail 1 "Keine andere Datei unter $NETPLAN_DIR schaltet DHCP für $IFACE ein – ohne feste Einstellung hätte die Karte danach keine Adresse. Es wurde nichts geändert."
+  elif (( CHANGE )); then
+    action=set
+    change_check
   else
-    GW="$cur_gw"
+    grep -qxF -- "$IP" <<<"$cur_ips" || nfail 2 "Eine andere Adresse (--ip $IP) ist mit --auto nicht erlaubt – nur eine jetzige Adresse von $IFACE."
+    if [[ -n "$GW" ]]; then
+      [[ "$GW" == "$cur_gw" ]] || nfail 2 "Ein anderes Gateway (--gw $GW) ist mit --auto nicht erlaubt – jetzt: ${cur_gw:-keins}."
+    else
+      GW="$cur_gw"
+    fi
+    [[ "$IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || nfail 1 "Keine jetzige IPv4-Adresse auf $IFACE erkannt (${IP:-leer}) – es wurde nichts geändert."
+    [[ "$GW" =~ $ipv4_re ]] || nfail 1 "Kein jetziges Gateway auf $IFACE erkannt (${GW:-leer}) – es wurde nichts geändert."
+    if [[ -n "$DNS" ]]; then
+      action=dns
+      IFS=, read -r -a dns_list <<<"$DNS"
+      (( ${#dns_list[@]} >= 1 && ${#dns_list[@]} <= 3 )) || nfail 2 "Bitte ein bis drei DNS-Server angeben."
+    else
+      action=fix
+      DNS="$(resolvectl dns "$IFACE" 2>/dev/null | tr ' ' '\n' | grep -E "$ipv4_re" | paste -sd, -)"
+      [[ -n "$DNS" ]] || DNS="$GW"
+      IFS=, read -r -a dns_list <<<"$DNS"
+    fi
+    for d in "${dns_list[@]}"; do [[ "$d" =~ $ipv4_re ]] || nfail 2 "Ungültiger DNS-Server: $d"; done
   fi
-  [[ "$IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || nfail 1 "Keine jetzige IPv4-Adresse auf $IFACE erkannt (${IP:-leer}) – es wurde nichts geändert."
-  [[ "$GW" =~ $ipv4_re ]] || nfail 1 "Kein jetziges Gateway auf $IFACE erkannt (${GW:-leer}) – es wurde nichts geändert."
-  if [[ -n "$DNS" ]]; then
-    action=dns
-    IFS=, read -r -a dns_list <<<"$DNS"
-    (( ${#dns_list[@]} >= 1 && ${#dns_list[@]} <= 3 )) || nfail 2 "Bitte ein bis drei DNS-Server angeben."
-  else
-    action=fix
-    DNS="$(resolvectl dns "$IFACE" 2>/dev/null | tr ' ' '\n' | grep -E "$ipv4_re" | paste -sd, -)"
-    [[ -n "$DNS" ]] || DNS="$GW"
-    IFS=, read -r -a dns_list <<<"$DNS"
-  fi
-  for d in "${dns_list[@]}"; do [[ "$d" =~ $ipv4_re ]] || nfail 2 "Ungültiger DNS-Server: $d"; done
   # Nur eine Karte, die netplan unter genau diesem Namen als „ethernets“ führt – keine Brücke,
   # kein Bond, kein Raten einer anderen Kennung.
   out="$(np_get ethernets)"
@@ -580,7 +704,7 @@ auto_apply() {
   ids="$(grep -E '^[^ #][^:]*:' <<<"$out" | sed 's/:.*//')"
   grep -qxF -- "$IFACE" <<<"$ids" ||
     nfail 1 "Netzwerkkarte $IFACE steht in netplan nicht unter „ethernets“ (Brücke, Bond oder andere Kennung) – bitte von Hand einstellen, es wurde nichts geändert."
-  yaml="$(static_yaml "$IFACE" "$IP" "$GW" "$DNS")"
+  if [[ "$action" != dhcp ]]; then yaml="$(static_yaml "$IFACE" "$IP" "$GW" "$DNS" "$SEARCH")"; fi
 
   if (( HA_MAINT )); then
     cur="$(ha_maint_status)" || nfail 1 "Ausfallschutz (pdh-ha) antwortet nicht oder nennt keinen Wartungsstand – es wurde nichts geändert."
@@ -640,12 +764,18 @@ auto_apply() {
   fi
 
   # Ab hier ist der Wecker gestellt: auch ein Abbruch des Skripts endet im Rückfall.
-  if ! write_file "$FILE" "$yaml"; then
+  if [[ "$action" == dhcp ]]; then
+    # zurück auf DHCP: die feste Einstellung von PDH entfällt, cloud-init bleibt, wie es ist
+    if ! rm -f -- "$FILE" 2>/dev/null; then
+      do_restore "$FILE ließ sich nicht entfernen – vorige Einstellung wiederhergestellt"
+      nfail 1 "$(state_get msg)"
+    fi
+  elif ! write_file "$FILE" "$yaml"; then
     do_restore "$FILE ließ sich nicht schreiben – vorige Einstellung wiederhergestellt"
     nfail 1 "$(state_get msg)"
   fi
   # cloud-init würde die Netzwerkkonfiguration sonst beim nächsten Start neu schreiben
-  if [[ -d "$CLOUD_DIR" ]] && ! write_file "$CLOUD_FILE" 'network: {config: disabled}'; then
+  if [[ "$action" != dhcp && -d "$CLOUD_DIR" ]] && ! write_file "$CLOUD_FILE" 'network: {config: disabled}'; then
     do_restore "$CLOUD_FILE ließ sich nicht schreiben – vorige Einstellung wiederhergestellt"
     nfail 1 "$(state_get msg)"
   fi
@@ -663,7 +793,11 @@ auto_apply() {
   fi
   # Erst jetzt lässt sich bestätigen
   state_write applied=1 || nfail 1 "Angewendet, aber Zustand nicht speicherbar – ohne Bestätigung kommt die vorige Einstellung zurück."
-  say "Feste Adresse eingestellt: $IP über $IFACE, Gateway $GW, DNS $DNS."
+  if [[ "$action" == dhcp ]]; then
+    say "Zurück auf DHCP gestellt: $IFACE bezieht seine Adresse wieder automatisch."
+  else
+    say "Feste Adresse eingestellt: $IP über $IFACE, Gateway $GW, DNS $DNS."
+  fi
   say "Bitte innerhalb von $ROLLBACK s bestätigen – sonst kommt die vorige Einstellung zurück."
 }
 
@@ -683,13 +817,23 @@ net_main() {
     if ! [[ "$ROLLBACK" =~ ^[0-9]+$ ]] || (( ROLLBACK < 10 || ROLLBACK > 3600 )); then
       nfail 2 "--rollback: Frist in Sekunden, 10 bis 3600 (ist: ${ROLLBACK:-leer})."
     fi
-    [[ -n "$IP" ]] || nfail 2 "--auto braucht --ip mit der jetzigen Adresse."
-    if [[ -n "$IFACE" && ! "$IFACE" =~ ^[A-Za-z0-9_.@:-]{1,15}$ ]]; then nfail 2 "Ungültige Netzwerkkarte: $IFACE"; fi
+    if (( DHCP )); then
+      (( ! CHANGE )) || nfail 2 "--dhcp und --change nicht zusammen angeben."
+      for o in "$IP:--ip" "$GW:--gw" "$DNS:--dns" "$SEARCH:--search"; do
+        if [[ -n "${o%:*}" ]]; then nfail 2 "${o##*:} ist mit --dhcp nicht erlaubt."; fi
+      done
+    elif (( CHANGE )); then
+      [[ -n "$IP" && -n "$GW" && -n "$DNS" ]] || nfail 2 "--change braucht --ip, --gw und --dns."
+    else
+      [[ -n "$IP" ]] || nfail 2 "--auto braucht --ip mit der jetzigen Adresse."
+      [[ -z "$SEARCH" ]] || nfail 2 "--search nur mit --change."
+    fi
+    if [[ -n "$IFACE"&& ! "$IFACE" =~ ^[A-Za-z0-9_.@:-]{1,15}$ ]]; then nfail 2 "Ungültige Netzwerkkarte: $IFACE"; fi
   else
-    for o in "$IFACE:--if" "$IP:--ip" "$GW:--gw" "$DNS:--dns" "$ROLLBACK_SET:--rollback"; do
+    for o in "$IFACE:--if" "$IP:--ip" "$GW:--gw" "$DNS:--dns" "$SEARCH:--search" "$ROLLBACK_SET:--rollback"; do
       if [[ -n "${o%:*}" ]]; then nfail 2 "${o##*:} ist mit --$MODE nicht erlaubt."; fi
     done
-    for o in FORCE:--force YES:--yes DRY:--dry-run HA_MAINT:--ha-maint; do
+    for o in FORCE:--force YES:--yes DRY:--dry-run HA_MAINT:--ha-maint CHANGE:--change DHCP:--dhcp; do
       v="${o%%:*}"
       if (( ${!v} )); then nfail 2 "${o#*:} ist mit --$MODE nicht erlaubt."; fi
     done
@@ -714,7 +858,7 @@ net_main() {
 }
 
 main() {
-  IFACE="" IP="" GW="" DNS="" DRY=0 YES=0 FORCE=0
+  IFACE="" IP="" GW="" DNS="" SEARCH="" DRY=0 YES=0 FORCE=0 CHANGE=0 DHCP=0
   AUTO=0 ROLLBACK=120 ROLLBACK_SET="" HA_MAINT=0 BY="" MODE="" NEWOPT="" CONFIRM_ID=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -722,6 +866,9 @@ main() {
       --ip) IP="${2:-}"; shift 2 ;;
       --gw) GW="${2:-}"; shift 2 ;;
       --dns) DNS="${2:-}"; shift 2 ;;
+      --search) SEARCH="${2:-}"; NEWOPT="--search"; shift 2 ;;
+      --change) CHANGE=1; NEWOPT="--change"; shift ;;
+      --dhcp) DHCP=1; NEWOPT="--dhcp"; shift ;;
       --dry-run) DRY=1; shift ;;
       --yes) YES=1; shift ;;
       --force) FORCE=1; shift ;;

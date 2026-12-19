@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.286] – 2026-12-19
+
+### Neu
+
+- Auf der Karte „Dieser Server“ (Verwaltung › Netzwerk) gibt es jetzt „Adresse bearbeiten“: Du stellst eine andere IPv4-Adresse mit Präfix, ein anderes Gateway, ein bis drei DNS-Server und eine Suchdomäne ein oder gehst zurück auf automatisch (DHCP). „Prüfen“ zeigt vorher und nachher nebeneinander, ändert aber noch nichts.
+- Vor dem Anwenden prüft der Server, ob die neue Adresse im Netz schon belegt ist und ob das Gateway antwortet; liegt die neue Adresse in einem anderen Netz, musst du das ausdrücklich bestätigen und hast 5 statt 2 Minuten Zeit. Bei einer neuen Adresse bietet die Karte den Link auf die neue Adresse an, von dem aus du bestätigst; ohne Bestätigung kommt die alte Einstellung von selbst zurück.
+- Im Verbund ändert nur der Spiegel seine Adresse (der aktive Server erst nach einem Rollentausch), und wartet am Partner eine Netzänderung auf Bestätigung, ist jede Änderung hier gesperrt. Die Verbundadresse selbst wird mit diesem Paket nicht umgestellt: Partner und Zeuge müssen danach angepasst werden (eigenes Paket).
+
+### Sicherheit
+
+- „Adresse bearbeiten“ geht nur mit dem Recht „Server-Einstellungen“ (Administrator) und verlangt zum Anwenden eine frische Anmeldung (höchstens 10 Minuten) oder dein Kennwort. Jede Änderung steht mit Person sowie alter und neuer Adresse im Server-Protokoll. Der Update-Agent prüft alle Werte noch einmal und lehnt die gemeinsame Adresse des Verbunds, Partner und Zeugen als neue Adresse ab.
+
 ## [0.82.283] – 2026-12-19
 
 ### Neu

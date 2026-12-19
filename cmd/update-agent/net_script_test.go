@@ -78,6 +78,14 @@ pdhha() {
   return 0
 }
 am_root() { return 0; }
+# Belegung und Gateway (--change): arping -D scheitert für Adressen in NET_ARP_BUSY; arping ohne -D
+# gelingt nur für Ziele in NET_ARP_UP (Standard: das Gateway); ping gelingt nur für Ziele in NET_PING_UP.
+arping() {
+  stub_log "arping $*"
+  local t="${*: -1}"
+  if [[ " $* " == *" -D "* ]]; then [[ " ${NET_ARP_BUSY:-} " != *" $t "* ]]; else [[ " ${NET_ARP_UP-192.0.2.1} " == *" $t "* ]]; fi
+}
+ping() { stub_log "ping $*"; local t="${*: -1}"; [[ " ${NET_PING_UP:-} " == *" $t "* ]]; }
 `
 
 // netplanStub: netplan als Programm (das Skript ruft es über „timeout“). Zähler je Unterbefehl;

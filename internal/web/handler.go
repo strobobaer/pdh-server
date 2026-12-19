@@ -550,6 +550,9 @@ type Handler struct {
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
 	netProbeHook func(ctx context.Context, server string) error                      // nur Tests; nil = hostnet.ProbeDNS
+	// nur Tests: frische Anmeldung bzw. Kennwort-Bestätigung bei „Adresse bearbeiten“ (nil = freshLogin / ssoReauth)
+	netFreshHook  func(r *http.Request, u *users.User) bool
+	netReauthHook func(r *http.Request, u *users.User) bool
 	netLogged    struct {                                                            // zuletzt protokollierter Rückfall bzw. Fehlschlag (je Änderung einmal)
 		mu sync.Mutex
 		id string
@@ -1408,6 +1411,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/network/server", h.NetworkServerWeb) // Karte „Dieser Server“ (network_server.go)
 	r.Post("/admin/network/server/fix", h.NetworkServerFixWeb)
 	r.Post("/admin/network/server/dns", h.NetworkServerDNSWeb)
+	r.Post("/admin/network/server/edit", h.NetworkServerEditWeb)
 	r.Post("/admin/network/server/confirm", h.NetworkServerConfirmWeb)
 	r.Post("/admin/server-config/snmp/profiles", h.SNMPProfileCreateWeb) // Reiter „SNMP“ (snmp_web.go)
 	r.Post("/admin/server-config/snmp/profiles/{id}", h.SNMPProfileUpdateWeb)
