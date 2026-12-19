@@ -937,6 +937,8 @@ tr.lb-ghead .lb-sum{float:right;font-variant-numeric:tabular-nums}
 .mb-term .btn{margin-left:auto}
 /* Warnkästen der Buchungsseiten: .w11-infobar ist nur auf den Vorgangsseiten (work_board) gestaltet, hier also eigener Rahmen */
 .mb-unsure,.mb-refnote{padding:var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft);color:var(--text);font-size:var(--fs-md);line-height:1.4}
+.conn-tls-warn{display:none;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft);color:var(--text);font-size:var(--fs-sm);line-height:1.4}
+label:has(input[name$="_use_tls"]:not(:checked)) + .conn-tls-warn{display:block}
 .mb-unsure{display:flex;flex-direction:column;gap:var(--sp-1)}
 .mb-unsure[hidden]{display:none}
 .mb-unsure p{margin:0}

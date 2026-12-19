@@ -24,6 +24,33 @@ var sensitive = regexp.MustCompile(`(?i)(password|passwd|secret|token|hash|crede
 // Sensitive meldet, ob eine Spalte für Grafana gesperrt ist.
 func Sensitive(column string) bool { return sensitive.MatchString(column) }
 
+// blockedTables: Tabellen, die Grafana gar nicht liest. app_settings enthält neben
+// harmlosen Werten auch Zugangsdaten und Schlüssel der Zusatzdienste; die übrigen sind
+// Sitzungs- und Anmelde-Verwaltung ohne statistischen Nutzen. Die mitgelieferten
+// Dashboards (grafana/provisioning/dashboards) lesen keine davon (TestGrafanaBlocklist).
+var blockedTables = map[string]bool{
+	"app_settings":        true,
+	"login_devices":       true,
+	"request_once":        true,
+	"auth_throttle":       true,
+	"session_revocations": true,
+}
+
+// blockedColumns: Spalten mit Zugangsdaten in einer Sammelspalte (JSON), deren Name nicht
+// auf ein Geheimnis hinweist („config“ trägt die verschlüsselten Kennwörter der Verbindungen).
+var blockedColumns = map[string]bool{
+	"import_export_connections.config": true,
+	"connection_templates.payload":     true,
+}
+
+// SensitiveColumn: wie Sensitive, zusätzlich mit den Sperren je Tabelle.
+func SensitiveColumn(table, column string) bool {
+	return blockedTables[table] || blockedColumns[table+"."+column] || Sensitive(column)
+}
+
+// TableBlocked meldet, ob Grafana die Tabelle gar nicht lesen darf.
+func TableBlocked(table string) bool { return blockedTables[table] }
+
 // EnsureReader legt den Benutzer an (oder setzt sein Passwort) und vergibt die Leserechte.
 func EnsureReader(ctx context.Context, db *pgxpool.Pool, password string) error {
 	if strings.TrimSpace(password) == "" {
@@ -86,7 +113,7 @@ func restrictSensitive(ctx context.Context, db *pgxpool.Pool) error {
 		if _, ok := cols[table]; !ok {
 			order = append(order, table)
 		}
-		if Sensitive(col) {
+		if SensitiveColumn(table, col) {
 			blocked[table] = true
 			cols[table] = append(cols[table], "")
 			continue
