@@ -73,6 +73,7 @@ type protoRule struct {
 	// Trigger
 	Event, Kind, InfraID, DeptID string
 	DocID, DocNumber             string // nur Formularregeln: bestimmte Vorlage
+	DocKeep                      bool   // Speichern: Vorlagenfeld fehlte, gespeicherten Wert behalten
 	Users, Emails                []string
 
 	// Zeitfenster (Zeitplan und Trigger): Tage als JJJJ-MM-TT, Wochentage 1 = Montag … 7 = Sonntag, leer = alle
@@ -565,6 +566,13 @@ func (h *Handler) ProtocolTriggerSave(w http.ResponseWriter, r *http.Request) {
 	x := protoRule{ID: v("id"), Name: strings.TrimSpace(v("name")), Active: v("active") != "", Event: v("event"),
 		Kind: v("kind"), InfraID: v("infrastructure_id"), DeptID: v("department_id"), DocID: v("document_id"), Users: protoIDs(r.PostForm["user"]),
 		Emails: splitList(v("addresses"))}
+	// Vorlagenfeld: „__all__“ = ausdrücklich alle; fehlt das Feld ganz, bleibt die gespeicherte Einschränkung bestehen.
+	switch {
+	case !r.PostForm.Has("document_id"):
+		x.DocKeep, x.DocID = true, ""
+	case x.DocID == "__all__":
+		x.DocID = ""
+	}
 	x.ValidFrom, x.ValidTo, x.WDays = strings.TrimSpace(v("valid_from")), strings.TrimSpace(v("valid_to")), parseWDays(r.PostForm["win_day"])
 	x.TAttach, x.TDrive, x.TPattern, x.TPrinter = v("t_attachment") != "", v("t_drive"), strings.TrimSpace(v("t_pattern")), v("t_printer")
 	x.TCopies, _ = strconv.Atoi(v("t_copies"))
@@ -643,7 +651,10 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 	case eventFormSubmitted:
 		// Ablage und Versand abgegebener Ausfüllformulare: Laufwerk, Mail, Drucker (der Anhang am Bezug entsteht beim Abgeben)
 		action, x.Kind, x.TAttach = actionDeliver, "", false
-		if x.DocID != "" {
+		if x.DocKeep && x.ID != "" {
+			// Feld nicht übermittelt: bisherige Einschränkung bleibt
+			_ = h.db.QueryRow(ctx, `SELECT COALESCE(document_id::text, '') FROM doc_triggers WHERE id = $1::uuid`, x.ID).Scan(&x.DocID)
+		} else if x.DocID != "" {
 			if !isUUIDString(x.DocID) {
 				return protoRefusal("Ungültige Auswahl.")
 			}

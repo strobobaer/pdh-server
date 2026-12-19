@@ -101,7 +101,7 @@
       <option value="protocol_released"{{if eq .Edit.Event "protocol_released"}} selected{{end}}>{{t "Protokoll freigegeben → per E-Mail senden"}}</option>
       <option value="form_submitted"{{if eq .Edit.Event "form_submitted"}} selected{{end}}>{{t "Formular abgegeben → ablegen oder senden"}}</option>
     </select></label>
-    <label>{{t "Nur Formularvorlage (bei „Formular abgegeben“)"}}<select name="document_id" class="form-input"><option value="">{{t "Alle"}}</option>{{range .FormDocs}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>{{t "Nur Formularvorlage (bei „Formular abgegeben“)"}}<select name="document_id" class="form-input"><option value="__all__"{{if not .Edit.DocID}} selected{{end}}>{{t "Alle"}}</option>{{range .FormDocs}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
     <label>{{t "Art (beim Senden)"}}<select name="kind" class="form-input">
       <option value="">{{t "Alle"}}</option>
       <option value="maintenance"{{if eq .Edit.Kind "maintenance"}} selected{{end}}>{{t "Wartungsprotokoll"}}</option>

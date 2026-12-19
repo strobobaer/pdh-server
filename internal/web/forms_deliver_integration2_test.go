@@ -97,6 +97,21 @@ func TestFormDeliverRuleDocKeptIntegration(t *testing.T) {
 		})
 		return rec
 	}
+	// Feld fehlt ganz: Einschränkung bleibt; „__all__“ hebt sie ausdrücklich auf
+	postNoField := func() *httptest.ResponseRecorder {
+		var rec *httptest.ResponseRecorder
+		e.inRoot(func() {
+			rec = e.form(e.outsider, "/protocols/trigger", url.Values{"id": {rule}, "name": {"Ohne Feld " + e.sfx}, "active": {"1"},
+				"event": {eventFormSubmitted}, "department_id": {e.deptB}, "user": {e.other}})
+		})
+		return rec
+	}
+	if rec := postNoField(); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Post ohne Vorlagenfeld: HTTP %d %s", rec.Code, alertText(rec.Body.String()))
+	}
+	if got := e.id(`SELECT COALESCE(document_id::text, '') FROM doc_triggers WHERE id = $1::uuid`, rule); got != e.docID {
+		t.Errorf("Vorlage nach Post ohne Feld: %q", got)
+	}
 	if rec := save(e.docID); rec.Code != http.StatusSeeOther {
 		t.Fatalf("Speichern mit unveränderter Vorlage: HTTP %d %s", rec.Code, alertText(rec.Body.String()))
 	}
@@ -110,6 +125,12 @@ func TestFormDeliverRuleDocKeptIntegration(t *testing.T) {
 	if got := e.id(`SELECT COALESCE(document_id::text, '') FROM doc_triggers WHERE id = $1::uuid`, rule); got != e.docID {
 		t.Errorf("Vorlage nach abgelehntem Speichern: %q", got)
 	}
+	if rec := save("__all__"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Speichern mit __all__: HTTP %d %s", rec.Code, alertText(rec.Body.String()))
+	}
+	if got := e.id(`SELECT COALESCE(document_id::text, '') FROM doc_triggers WHERE id = $1::uuid`, rule); got != "" {
+		t.Errorf("Vorlage nach __all__: %q", got)
+	}
 }
 
 // Ein Lauf des gemeinsamen Workers bedient ein Protokoll- und ein Formularereignis (Spalten der SELECTs passen zu den Scan-Zielen).
@@ -120,7 +141,6 @@ func TestFormDeliverMixedWorkerIntegration(t *testing.T) {
 	pe.warm()
 	pe.quiet()
 	pe.setting(settingProtoAutoMaint, "1")
-	fd.exec(`UPDATE doc_events SET done_at = now() WHERE done_at IS NULL`) // newFDEnv und protoEnv teilen sich die Datenbank
 	fd.grant(fd.adm, "system.manage_roles", "", true)
 	fd.warm()
 	dirP, dirF := t.TempDir(), t.TempDir()

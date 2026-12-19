@@ -150,11 +150,8 @@ func (h *Handler) formRuleDocs(r *http.Request, selected string) []protoOption {
 	// Eine gespeicherte Vorlage bleibt immer wählbar (Rechteentzug, mehr als 500 Vorlagen, Ladefehler) – sonst stünde die
 	// Regel beim Speichern still auf „Alle“.
 	if selected != "" && !found && isUUIDString(selected) {
-		var label string
-		if h.db.QueryRow(r.Context(), `SELECT doc_number || ' ' || name FROM documents WHERE id = $1::uuid`, selected).Scan(&label) != nil {
-			label = selected
-		}
-		out = append(out, protoOption{ID: selected, Name: label + " (" + tr(h.requestLang(r), "nicht mehr verfügbar") + ")", Selected: true})
+		// Weder Nummer noch Name laden oder anzeigen: die Person darf die Vorlage nicht (mehr) sehen.
+		out = append(out, protoOption{ID: selected, Name: tr(h.requestLang(r), "nicht mehr verfügbar"), Selected: true})
 	}
 	return out
 }
