@@ -1,0 +1,30 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Abteilung freigeben (admin_home.go, 0.82.280): Kennwortabfrage für Administratoren mit Stammabteilung, wenn sie einen
+     Datensatz einer anderen Abteilung öffnen. Nur Farbvariablen und Abstände aus tokens.css. Vorlage Aktion. */}}
+<style>
+.ah{display:flex;flex-direction:column;gap:var(--sp-3);max-width:520px}
+.ah h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.ah-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.ah-err{color:var(--err);font-size:var(--fs-sm);margin:0}
+.ah label{font-size:var(--fs-sm)}
+.ah input[type=password]{width:100%}
+.ah-actions{display:flex;gap:var(--sp-2);flex-wrap:wrap}
+</style>
+<div class="ah">
+  <h1><i class="ti ti-lock-open"></i> Abteilung freigeben</h1>
+  <p>Du öffnest einen Eintrag der Abteilung <b>{{.DeptName}}</b>. Dort bist du nicht Stammadministrator.</p>
+  <p class="ah-note">Gib zur Bestätigung dein Kennwort ein. Danach gilt die Freigabe für diese Abteilung 15 Minuten in dieser Sitzung.</p>
+  {{if .Err}}<p class="ah-err" role="alert">{{.Err}}</p>{{end}}
+  <form method="post" action="/abteilung/freigeben" autocomplete="off">
+    <input type="hidden" name="dept" value="{{.Dept}}">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <p><label for="ah-pw">Kennwort</label><br>
+    <input id="ah-pw" type="password" name="password" autocomplete="current-password" required autofocus></p>
+    <div class="ah-actions">
+      <button class="btn btn-primary" type="submit">Freigeben</button>
+      <a class="btn" href="/">Abbrechen</a>
+    </div>
+  </form>
+</div>
+{{end}}

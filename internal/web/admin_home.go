@@ -1,0 +1,277 @@
+package web
+
+// Administrator mit Stammabteilung (Entwurf Rechte-Hierarchie 6a, 0.82.280).
+//
+// Hat ein Administrator (Rolle „admin“) eine Stammabteilung (users.department_id), sieht er in einer
+// angemeldeten Sitzung standardmäßig nur diese Abteilung samt Unterabteilungen. Für eine andere Abteilung
+// fragt das PDH beim Öffnen eines Datensatzes erneut nach dem Kennwort (Karte, PIN und SSO ersetzen es nicht);
+// danach gilt die Freigabe 15 Minuten für diese Abteilung in dieser Sitzung. Seiten ohne Abteilung (Einstellungen,
+// Rechte, Benutzer, Netz) fragen nie. Ohne Stammabteilung ändert sich nichts.
+//
+// Schalter app_settings „rights.admin_home“: "report" (Vorgabe: nichts ändert sich, das PDH protokolliert nur,
+// wo es fragen würde), "on" (scharf), "off" (aus). Die Freigaben liegen im Speicher je Server (keine
+// Migration): nach einem Neustart oder Rollentausch fragt das PDH einmal neu.
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"pdh/internal/core/users"
+)
+
+const (
+	adminHomeSetting = "rights.admin_home"
+	adminHomeTTL     = 15 * time.Minute
+	adminHomeMethod  = "sso-bestaetigen" // Verfahren im Anmeldeprotokoll (gleiche Regeln wie die Bestätigung mit Kennwort)
+)
+
+type adminSessKey struct{}
+
+var adminHomeGrants = struct {
+	sync.Mutex
+	m map[string]time.Time
+}{m: map[string]time.Time{}}
+
+var adminHomeModeCache = struct {
+	sync.Mutex
+	val string
+	at  time.Time
+}{}
+
+var adminHomeReported = struct {
+	sync.Mutex
+	m map[string]bool
+}{m: map[string]bool{}}
+
+// adminHomeMode: "report" (Vorgabe), "on" oder "off"; zehn Sekunden zwischengespeichert.
+func (h *Handler) adminHomeMode(ctx context.Context) string {
+	adminHomeModeCache.Lock()
+	defer adminHomeModeCache.Unlock()
+	if adminHomeModeCache.val != "" && time.Since(adminHomeModeCache.at) < 10*time.Second {
+		return adminHomeModeCache.val
+	}
+	v := strings.ToLower(strings.TrimSpace(h.appSetting(ctx, adminHomeSetting, "report")))
+	if v != "on" && v != "off" {
+		v = "report"
+	}
+	adminHomeModeCache.val, adminHomeModeCache.at = v, time.Now()
+	return v
+}
+
+func adminHomeGrantKey(uid, fp, dept string) string { return uid + "|" + fp + "|" + dept }
+
+// adminHomeGranted: Abteilungen, die diese Sitzung gerade freigegeben hat.
+func adminHomeGranted(uid, fp string) []string {
+	adminHomeGrants.Lock()
+	defer adminHomeGrants.Unlock()
+	now := time.Now()
+	var out []string
+	prefix := uid + "|" + fp + "|"
+	for k, exp := range adminHomeGrants.m {
+		if !exp.After(now) {
+			delete(adminHomeGrants.m, k)
+			continue
+		}
+		if strings.HasPrefix(k, prefix) {
+			out = append(out, strings.TrimPrefix(k, prefix))
+		}
+	}
+	return out
+}
+
+func adminHomeGrant(uid, fp, dept string) {
+	adminHomeGrants.Lock()
+	adminHomeGrants.m[adminHomeGrantKey(uid, fp, dept)] = time.Now().Add(adminHomeTTL)
+	adminHomeGrants.Unlock()
+}
+
+// sessionFingerprint: Fingerabdruck der Sitzung dieser Anfrage ("" ohne volle Sitzung).
+func sessionFingerprint(ctx context.Context) string {
+	fp, _ := ctx.Value(adminSessKey{}).(string)
+	return fp
+}
+
+// withSessionFingerprint hängt den Fingerabdruck des Sitzungs-Tokens an die Anfrage (authMiddleware).
+func withSessionFingerprint(r *http.Request) *http.Request {
+	c, err := r.Cookie("pdh_token")
+	if err != nil || c.Value == "" {
+		return r
+	}
+	return r.WithContext(context.WithValue(r.Context(), adminSessKey{}, tokenFingerprint(c.Value)))
+}
+
+// adminHomeSubtree: die Abteilungen samt aller aktiven Unterabteilungen.
+func (h *Handler) adminHomeSubtree(ctx context.Context, roots []string) []string {
+	if h.db == nil || len(roots) == 0 {
+		return nil
+	}
+	var out []string
+	err := h.db.QueryRow(ctx, `
+		WITH RECURSIVE d(id, depth) AS (
+			SELECT id, 0 FROM departments WHERE id::text = ANY($1) AND active
+			UNION
+			SELECT c.id, d.depth + 1 FROM departments c JOIN d ON c.parent_id = d.id WHERE c.active AND d.depth < 50
+		) SELECT COALESCE(array_agg(DISTINCT id::text), '{}') FROM d`, roots).Scan(&out)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+// adminHomeDepts: Abteilungen, auf die sich ein Administrator in dieser Sitzung beschränkt (Stammabteilung samt
+// Unterabteilungen plus 15 Minuten freigegebene). nil = keine Beschränkung (Schalter nicht „on“, nicht admin,
+// keine Stammabteilung, keine Sitzung der Anfrage, Lesefehler).
+func (h *Handler) adminHomeDepts(ctx context.Context, userID, roleKey string) []string {
+	if h.db == nil || userID == "" || roleKey != "admin" {
+		return nil
+	}
+	fp := sessionFingerprint(ctx)
+	if fp == "" || h.adminHomeMode(ctx) != "on" {
+		return nil
+	}
+	return h.adminHomeAllowed(ctx, userID, fp)
+}
+
+// adminHomeAllowed: Stammabteilung und Freigaben samt Unterabteilungen; nil ohne Stammabteilung.
+func (h *Handler) adminHomeAllowed(ctx context.Context, userID, fp string) []string {
+	var home *string
+	if h.db.QueryRow(ctx, `SELECT department_id::text FROM users WHERE id = $1::uuid`, userID).Scan(&home) != nil || home == nil || *home == "" {
+		return nil
+	}
+	return h.adminHomeSubtree(ctx, append([]string{*home}, adminHomeGranted(userID, fp)...))
+}
+
+// adminHomeRecordRe: Detailseiten von Datensätzen, die zu einer Abteilung gehören.
+var adminHomeRecordRe = regexp.MustCompile(`^/(faults|tickets|tasks|projects|infrastructure|kvp|it|maintenance/tasks|maintenance/plans)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/.*)?$`)
+
+var adminHomeRefType = map[string]string{
+	"faults": "fault", "tickets": "ticket", "tasks": "task", "projects": "project", "kvp": "kvp",
+	"it": "it_asset", "maintenance/tasks": "maintenance_task", "maintenance/plans": "maintenance_plan",
+}
+
+// adminHomeRecordDepts: Abteilungen des Datensatzes hinter der Adresse (leer = keine oder nicht ermittelbar).
+func (h *Handler) adminHomeRecordDepts(ctx context.Context, path string) []string {
+	m := adminHomeRecordRe.FindStringSubmatch(path)
+	if m == nil {
+		return nil
+	}
+	if m[1] == "infrastructure" {
+		var deps []string
+		if h.db.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT department_id::text), '{}') FROM infrastructure_department WHERE infrastructure_id = $1::uuid AND department_id IS NOT NULL`, m[2]).Scan(&deps) != nil {
+			return nil
+		}
+		return deps
+	}
+	return h.recordDepartments(ctx, adminHomeRefType[m[1]], m[2])
+}
+
+// adminHomeGate: Nachfrage nach dem Kennwort, wenn ein Administrator mit Stammabteilung einen Datensatz einer
+// fremden Abteilung öffnet. true = Antwort ist schon gesendet. Im Modus „report“ wird nur protokolliert.
+func (h *Handler) adminHomeGate(w http.ResponseWriter, r *http.Request, u *users.User) bool {
+	if u == nil || r.Method != http.MethodGet || string(u.Role) != "admin" || h.db == nil {
+		return false
+	}
+	if strings.HasPrefix(r.URL.Path, "/abteilung/") || !adminHomeRecordRe.MatchString(r.URL.Path) {
+		return false
+	}
+	mode := h.adminHomeMode(r.Context())
+	fp := sessionFingerprint(r.Context())
+	if mode == "off" || fp == "" {
+		return false
+	}
+	allowed := h.adminHomeAllowed(r.Context(), u.ID, fp)
+	if len(allowed) == 0 {
+		return false // keine Stammabteilung: wie bisher
+	}
+	recs := h.adminHomeRecordDepts(r.Context(), r.URL.Path)
+	if len(recs) == 0 {
+		return false // Datensatz ohne Abteilung: keine Nachfrage
+	}
+	in := map[string]bool{}
+	for _, d := range allowed {
+		in[d] = true
+	}
+	missing := ""
+	for _, d := range recs {
+		if in[d] {
+			return false // mindestens eine Abteilung des Datensatzes ist freigegeben
+		}
+		if missing == "" {
+			missing = d
+		}
+	}
+	if mode != "on" {
+		key := u.ID + "|" + r.URL.Path
+		adminHomeReported.Lock()
+		seen := adminHomeReported.m[key]
+		if len(adminHomeReported.m) > 2000 {
+			adminHomeReported.m = map[string]bool{}
+		}
+		adminHomeReported.m[key] = true
+		adminHomeReported.Unlock()
+		if !seen {
+			componentLog("rechte").Info().Str("person", u.ID).Str("seite", r.URL.Path).Msg("Stammabteilung: würde nach dem Kennwort fragen")
+		}
+		return false
+	}
+	http.Redirect(w, r, "/abteilung/freigeben?dept="+url.QueryEscape(missing)+"&next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+	return true
+}
+
+// adminHomeNextSafe: nur Adressen dieses Servers (ein Schrägstrich am Anfang, kein „//“, kein Schrägstrich-Rückwärts).
+func adminHomeNextSafe(next string) string {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, "\\") || strings.ContainsAny(next, "\r\n") {
+		return "/"
+	}
+	return next
+}
+
+// AdminHomeData: Daten der Seite „Abteilung freigeben“.
+type AdminHomeData struct {
+	BaseData
+	Dept     string
+	DeptName string
+	Next     string
+	Err      string
+}
+
+var adminHomeDeptRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// AdminHomeUnlock: GET zeigt die Kennwortabfrage, POST prüft das Kennwort und gibt die Abteilung 15 Minuten frei.
+func (h *Handler) AdminHomeUnlock(w http.ResponseWriter, r *http.Request) {
+	u := getUser(r)
+	fp := sessionFingerprint(r.Context())
+	if u == nil || string(u.Role) != "admin" || fp == "" || h.db == nil {
+		http.Error(w, "Nicht verfügbar", http.StatusForbidden)
+		return
+	}
+	dept := r.FormValue("dept")
+	if !adminHomeDeptRe.MatchString(dept) {
+		http.Error(w, "Abteilung unbekannt", http.StatusBadRequest)
+		return
+	}
+	next := adminHomeNextSafe(r.FormValue("next"))
+	d := AdminHomeData{BaseData: h.baseData(r, "dept-unlock", "Abteilung freigeben", "Abteilung freigeben"), Dept: dept, Next: next}
+	if h.db.QueryRow(r.Context(), `SELECT name FROM departments WHERE id = $1::uuid`, dept).Scan(&d.DeptName) != nil {
+		http.Error(w, "Abteilung unbekannt", http.StatusNotFound)
+		return
+	}
+	if r.Method == http.MethodPost {
+		pw := r.FormValue("password")
+		out := h.checkPersonPassword(r, u, pw, "sso-bestaetigen", nil)
+		if pw != "" && out.OK {
+			authLog(r, true, adminHomeMethod, "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "")
+			adminHomeGrant(u.ID, fp, dept)
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+		d.Err = "Das Kennwort stimmt nicht."
+		w.WriteHeader(http.StatusForbidden)
+	}
+	h.render(w, "abteilung_freigeben", d)
+}

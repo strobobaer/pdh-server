@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.280] – 2026-12-19
+
+### Neu
+- Rechte-Hierarchie: Wer eine Tätigkeit ausführen darf (zum Beispiel Störungen bearbeiten), darf dieselben Einträge auch ansehen, und der Bereichsadministrator hat alle Rechte seines Bereichs. Ein ausdrückliches Verbot geht immer vor. Abgeleitete Rechte erscheinen in der Rollenmatrix und bei den Einzelrechten grau mit „durch …“; das Handbuch erklärt es unter „Was schließt was ein“.
+- Administrator mit Stammabteilung: Hat ein Administrator eine Stammabteilung, sieht er standardmäßig nur diese Abteilung samt Unterabteilungen; für eine andere Abteilung fragt das PDH beim Öffnen eines Eintrags nach dem Kennwort, danach gilt die Freigabe 15 Minuten.
+
+### Geändert
+- Die Rechte-Hierarchie ist zunächst im Modus „nur melden“ (Einstellung `rights.hierarchy`): Es ändert sich noch nichts, das Server-Protokoll nennt, wer dadurch etwas Neues dürfte. Ebenso meldet die Stammabteilung (`rights.admin_home`) zunächst nur, wo sie nach dem Kennwort fragen würde.
+- „Externe Datenbanken lesen“ (`mcp.read_external`) gehört nicht mehr zum KI-Administrator. Wer bisher KI-Administrator war, bekommt das Recht per Migration ausdrücklich.
+
+### Sicherheit
+- Empfängerlisten (zum Beispiel für Abwesenheits-Genehmigungen und Meldungen) berücksichtigen die abgeleiteten Rechte und ein ausdrückliches Verbot.
+
 ## [0.82.279] – 2026-12-19
 
 ### Sicherheit

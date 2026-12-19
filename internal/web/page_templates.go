@@ -189,6 +189,7 @@ var pageExtraUses = []pageUse{
 	{"it-categories", "IT-Kategorien", "it-categories", "/it/categories", "it", tplListe},
 	{"it-net", "Netz-Abgleich", "it-net", "/it/net", "it", tplListe},
 	{"hmi", "HMI-Ansicht", "hmi", "/infrastructure/{id}/hmi/{hmiID}", "infrastructure", tplDienst},
+	{"dept-unlock", "Abteilung freigeben", "dept-unlock", "/abteilung/freigeben", "", tplAktion},
 	{"service", "Dienst im Rahmen", "service", "/dienste/{id}", "services", tplDienst},
 	// Abgleich: importierte Vorgänge zurücknehmen (sync_imports.go)
 	{"readings-import", "Messwerte aus Datei", "readings-import", "/readings/import", "infrastructure", tplTabelle},

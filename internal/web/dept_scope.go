@@ -278,6 +278,11 @@ func (h *Handler) deptScopeForErr(ctx context.Context, userID, roleKey string) (
 			s.All, s.Departments = false, deps
 		}
 	}
+	if s.All { // Administrator mit Stammabteilung (admin_home.go): nur Stammabteilung und Freigaben
+		if deps := h.adminHomeDepts(ctx, userID, roleKey); len(deps) > 0 {
+			s.All, s.Departments = false, deps
+		}
+	}
 	sight := h.constructionSightFor(ctx, userID, roleKey)
 	s.Broken = sight.Broken
 	s.Blocked, s.Member = idList(sight.Blocked), idList(sight.Member)
