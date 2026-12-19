@@ -57,7 +57,7 @@
         <div class="form-group"><label class="form-label">Passwort</label><input type="password" name="f_mysql_password" class="form-input" autocomplete="new-password"></div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 10px"><input type="checkbox" name="f_mysql_use_tls" checked> TLS-Verschlüsselung</label>
-      <p class="conn-tls-warn" role="status">Ohne TLS laufen Kennwort und Daten unverschlüsselt durchs Netz. Nur in einem abgesicherten Netz verwenden (VPN, Datennetz, getrennter Verbund).</p>
+      <p class="conn-tls-warn" role="status">{{t "Ohne TLS laufen Kennwort und Daten unverschlüsselt durchs Netz. Nur in einem abgesicherten Netz verwenden (VPN, Datennetz, getrennter Verbund)."}}</p>
       <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Empfohlen: Ohne TLS gehen Zugangsdaten und Daten unverschlüsselt durchs Netz. Das Zertifikat des Servers wird geprüft; ein selbst erzeugtes wird abgelehnt – dann am Server ein Zertifikat der eigenen Zertifizierungsstelle einspielen.</p>
       {{template "route-select" (dict "Kind" "mysql" "Tunnels" .Tunnels "NetClients" .NetClients)}}
     </div>
@@ -72,7 +72,7 @@
         <div class="form-group"><label class="form-label">Passwort</label><input type="password" name="f_mssql_password" class="form-input" autocomplete="new-password"></div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 10px"><input type="checkbox" name="f_mssql_use_tls" checked> TLS-Verschlüsselung</label>
-      <p class="conn-tls-warn" role="status">Ohne TLS laufen Kennwort und Daten unverschlüsselt durchs Netz. Nur in einem abgesicherten Netz verwenden (VPN, Datennetz, getrennter Verbund).</p>
+      <p class="conn-tls-warn" role="status">{{t "Ohne TLS laufen Kennwort und Daten unverschlüsselt durchs Netz. Nur in einem abgesicherten Netz verwenden (VPN, Datennetz, getrennter Verbund)."}}</p>
       <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Empfohlen: Ohne TLS gehen Zugangsdaten und Daten unverschlüsselt durchs Netz. Hat der Server ein selbst erzeugtes Zertifikat, unten „Fingerabdruck lesen und bestätigen“.</p>
       {{template "mssql-route-fields" (dict "Tunnels" .Tunnels "NetClients" .NetClients)}}
     </div>

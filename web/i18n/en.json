@@ -5552,5 +5552,6 @@
  "Höchstens 20 Anzeigezeiten je Folie.": "At most 20 display times per slide.",
  "Einbetten sperren, sonst melden (Vorgabe)": "Block embedding, otherwise report (default)",
  "Nur melden": "Report only",
- "Fremdes Einbetten ist gesperrt (nur diese Seite und die eingetragenen Herkünfte); die übrigen Grundregeln werden nur gemeldet.": "Foreign embedding is blocked (only this site and the registered origins); the other basic rules are only reported."
+ "Fremdes Einbetten ist gesperrt (nur diese Seite und die eingetragenen Herkünfte); die übrigen Grundregeln werden nur gemeldet.": "Foreign embedding is blocked (only this site and the registered origins); the other basic rules are only reported.",
+ "Ohne TLS laufen Kennwort und Daten unverschlüsselt durchs Netz. Nur in einem abgesicherten Netz verwenden (VPN, Datennetz, getrennter Verbund).": "Without TLS, the password and data cross the network unencrypted. Use only in a protected network (VPN, data network, separated segment)."
 }

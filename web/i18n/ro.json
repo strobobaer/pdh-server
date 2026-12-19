@@ -5552,5 +5552,6 @@
  "Höchstens 20 Anzeigezeiten je Folie.": "Cel mult 20 de intervale de afișare per folie.",
  "Einbetten sperren, sonst melden (Vorgabe)": "Blochează încorporarea, în rest doar raportează (implicit)",
  "Nur melden": "Doar raportare",
- "Fremdes Einbetten ist gesperrt (nur diese Seite und die eingetragenen Herkünfte); die übrigen Grundregeln werden nur gemeldet.": "Încorporarea străină este blocată (doar acest site și originile înregistrate); celelalte reguli de bază sunt doar raportate."
+ "Fremdes Einbetten ist gesperrt (nur diese Seite und die eingetragenen Herkünfte); die übrigen Grundregeln werden nur gemeldet.": "Încorporarea străină este blocată (doar acest site și originile înregistrate); celelalte reguli de bază sunt doar raportate.",
+ "Ohne TLS laufen Kennwort und Daten unverschlüsselt durchs Netz. Nur in einem abgesicherten Netz verwenden (VPN, Datennetz, getrennter Verbund).": "Fără TLS, parola și datele circulă necriptat prin rețea. Folosește doar într-o rețea protejată (VPN, rețea de date, segment separat)."
 }

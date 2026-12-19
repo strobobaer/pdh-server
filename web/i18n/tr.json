@@ -5552,5 +5552,6 @@
  "Höchstens 20 Anzeigezeiten je Folie.": "Slayt başına en çok 20 gösterim zamanı.",
  "Einbetten sperren, sonst melden (Vorgabe)": "Gömmeyi engelle, gerisini bildir (varsayılan)",
  "Nur melden": "Yalnızca bildir",
- "Fremdes Einbetten ist gesperrt (nur diese Seite und die eingetragenen Herkünfte); die übrigen Grundregeln werden nur gemeldet.": "Yabancı gömme engellenir (yalnızca bu site ve kayıtlı kaynaklar); diğer temel kurallar yalnızca bildirilir."
+ "Fremdes Einbetten ist gesperrt (nur diese Seite und die eingetragenen Herkünfte); die übrigen Grundregeln werden nur gemeldet.": "Yabancı gömme engellenir (yalnızca bu site ve kayıtlı kaynaklar); diğer temel kurallar yalnızca bildirilir.",
+ "Ohne TLS laufen Kennwort und Daten unverschlüsselt durchs Netz. Nur in einem abgesicherten Netz verwenden (VPN, Datennetz, getrennter Verbund).": "TLS olmadan parola ve veriler ağda şifresiz iletilir. Yalnızca korumalı bir ağda kullanın (VPN, veri ağı, ayrılmış bölüm)."
 }

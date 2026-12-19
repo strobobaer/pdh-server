@@ -107,6 +107,10 @@ func TestAPIV1ReadAttachmentsAndChecklists(t *testing.T) {
 	viewer := e.user("apiview", e.roleTech, false)
 	e.grant(viewer, "tickets.view", "", true)
 	e.grant(viewer, "maintenance.view", "", true)
+	// nur Bearbeiten/Erledigen (Menüpunkt erscheint nach nav.go trotzdem): Galerie und Checklisten gehen
+	editor := e.user("apiedit", e.roleTech, false)
+	e.grant(editor, "tickets.edit", "", true)
+	e.grant(editor, "maintenance.complete", "", true)
 	e.warm()
 	ticket := e.id(`INSERT INTO tickets (title, description, created_by) VALUES ($1, '', $2::uuid) RETURNING id::text`, "anh"+e.sfx, viewer)
 	_ = ticket
@@ -121,6 +125,11 @@ func TestAPIV1ReadAttachmentsAndChecklists(t *testing.T) {
 		{viewer, "/attachments/gibtsnicht/" + other, http.StatusNotFound},  // unbekannte Art
 		{tech, "/maintenance/checklists", http.StatusForbidden},
 		{viewer, "/maintenance/checklists", http.StatusOK},
+		{editor, "/attachments/ticket/" + other, http.StatusOK},            // nur tickets.edit
+		{editor, "/maintenance/checklists", http.StatusOK},                 // nur maintenance.complete
+		{editor, "/time/ref/ticket/" + other, http.StatusOK},               // Zeiten: dasselbe Recht der Seite
+		{tech, "/time/ref/ticket/" + other, http.StatusForbidden},
+		{tech, "/%61ttachments/ticket/" + other, http.StatusBadRequest},    // nicht-kanonische Schreibweise
 	} {
 		if w := e.call("GET", c.path, c.uid, e.roleTech, ""); w.Code != c.want {
 			t.Errorf("GET %s: %d, erwartet %d (%s)", c.path, w.Code, c.want, w.Body.String())

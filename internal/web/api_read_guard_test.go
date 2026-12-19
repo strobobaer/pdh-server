@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -55,6 +56,28 @@ func TestAPIV1ReadsAreGuarded(t *testing.T) {
 	}
 	if seen < 40 {
 		t.Errorf("nur %d lesende Wege gefunden – läuft der Wächter noch über die echten Router?", seen)
+	}
+	// Direkt am Router von cmd/server/main.go eingehängte GETs unter /api/v1 (nicht über ein Modul):
+	// jeder braucht einen begründeten Eintrag.
+	src, err := os.ReadFile("../../cmd/server/main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	if i := strings.Index(s, `r.Route("/api/v1"`); i >= 0 {
+		blk := s[i:]
+		if j := strings.Index(blk, "\n\t})"); j > 0 {
+			blk = blk[:j]
+		}
+		for _, m := range regexp.MustCompile(`\.Get\("(/[^"]+)"`).FindAllStringSubmatch(blk, -1) {
+			key := "GET " + m[1]
+			if _, ok := apiV1OpenReads[key]; !ok {
+				t.Errorf("%s: direkt unter /api/v1 eingehängter lesender Weg ohne begründeten Eintrag in apiV1OpenReads", key)
+			}
+			used[key] = true
+		}
+	} else {
+		t.Error("Router /api/v1 in cmd/server/main.go nicht gefunden")
 	}
 	for key := range apiV1OpenReads {
 		if !used[key] {

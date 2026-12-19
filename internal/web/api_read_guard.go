@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"pdh/internal/core/users"
 )
@@ -42,7 +43,7 @@ func apiReadGuarded(method, path string) bool {
 }
 
 // apiDirectoryOpenFields: was ohne „Partner ansehen“ aus dem Stamm zu sehen bleibt.
-var apiDirectoryOpenFields = map[string]bool{"id": true, "name": true, "short_name": true, "partner_no": true, "kind": true, "active": true}
+var apiDirectoryOpenFields = map[string]bool{"id": true, "name": true, "short_name": true, "partner_no": true, "kind": true, "active": true, "approval_status": true}
 
 // apiDirectoryBankFields: nur mit „Partner bearbeiten“.
 var apiDirectoryBankFields = []string{"iban", "bic", "bank_name"}
@@ -71,7 +72,13 @@ func (h *Handler) apiReadGuard(w http.ResponseWriter, r *http.Request, path stri
 		}
 		return false // erlaubt: Abteilungsprüfung und Modul laufen weiter
 	case apiMaintChecklistR.MatchString(path):
-		if !h.hasPerm(req, "maintenance.view") {
+		ok := false
+		for _, p := range apiWorkViewPerms["maintenance_task"] {
+			if ok = h.hasPerm(req, p); ok {
+				break
+			}
+		}
+		if !ok {
 			apiDenyJSON(w, "Kein Zugriff")
 			return true
 		}
@@ -159,11 +166,32 @@ var apiTimeRefModule = map[string]string{"ticket": "ticket", "fault": "fault", "
 
 func (h *Handler) apiTimeRefRead(w http.ResponseWriter, r, req *http.Request, next http.Handler, refType, refID string) {
 	deny := func(code int) { http.Error(w, `{"success":false,"error":"Kein Zugriff"}`, code) }
-	if refType != "production" {
+	if refType == "production" {
+		// Zeit ohne Vorgang: die Kennung ist die Anlage; eine Anlage im Bau bleibt gesperrt
+		if sight, valid := h.constructionAPISight(r); valid && sight.Active() && sight.Locked(strings.ToLower(refID)) {
+			deny(http.StatusForbidden)
+			return
+		}
+	} else {
 		module, ok := apiTimeRefModule[refType]
 		if !ok || !bareUUIDRe.MatchString(refID) {
 			deny(http.StatusNotFound)
 			return
+		}
+		// Ticket, Störung, Aufgabe, Wartung: Recht der Seite (Ansicht, Bearbeiten, Erledigen) oder Beteiligung
+		if perms, work := apiWorkViewPerms[module]; work {
+			u := getUser(req)
+			seen := u != nil && h.recordInvolved(r.Context(), u.ID, module, refID)
+			for _, p := range perms {
+				if seen {
+					break
+				}
+				seen = h.hasPermRec(req, p, module, refID)
+			}
+			if !seen {
+				deny(http.StatusForbidden)
+				return
+			}
 		}
 		if s := h.requestScope(req); s != nil && !h.recordInScope(r.Context(), s, module, refID) {
 			deny(http.StatusForbidden)
@@ -221,6 +249,15 @@ func (h *Handler) apiTimePeople(req *http.Request, f timeFilter) (map[string]boo
 	return out, nil
 }
 
+// apiWorkViewPerms: Rechte, mit denen die Seite einer Vorgangsart im Menü erscheint (nav.go) – Ansicht
+// oder Bearbeiten/Erledigen. Wer die Seite sieht, sieht auch deren Anhänge.
+var apiWorkViewPerms = map[string][]string{
+	"ticket":           {"tickets.view", "tickets.edit", "tickets.resolve"},
+	"fault":            {"faults.view", "faults.edit", "faults.resolve"},
+	"task":             {"tasks.view", "tasks.edit"},
+	"maintenance_task": {"maintenance.view", "maintenance.edit", "maintenance.complete"},
+}
+
 // apiAttachmentKinds: die Arten mit Anhängen an einer eigenen Seite (dieselben wie beim Hochladen, apiAttachmentWrite).
 var apiAttachmentKinds = map[string]bool{"ticket": true, "fault": true, "task": true, "maintenance_task": true, "project": true, "kvp": true,
 	setupRef: true, "infrastructure": true, "inventory": true, "storage": true, "business_partner": true, "ms_document": true,
@@ -235,9 +272,15 @@ func (h *Handler) apiAttachmentView(req *http.Request, refType, refID string) bo
 	u := getUser(req)
 	switch refType {
 	case "ticket", "fault", "task", "maintenance_task":
-		perm := map[string]string{"ticket": "tickets.view", "fault": "faults.view", "task": "tasks.view", "maintenance_task": "maintenance.view"}[refType]
-		return (h.hasPermRec(req, perm, refType, refID) || h.recordInvolved(req.Context(), u.ID, refType, refID)) &&
-			h.canViewRec(req, refType, refID)
+		// dieselben Rechte wie der Menüpunkt der Seite (nav.go needs(...)): Ansicht ODER Bearbeiten/Erledigen
+		ok := h.recordInvolved(req.Context(), u.ID, refType, refID)
+		for _, perm := range apiWorkViewPerms[refType] {
+			if ok {
+				break
+			}
+			ok = h.hasPermRec(req, perm, refType, refID)
+		}
+		return ok && h.canViewRec(req, refType, refID)
 	case "project", "kvp":
 		return h.canViewRec(req, refType, refID)
 	case setupRef:
@@ -255,7 +298,7 @@ func (h *Handler) apiAttachmentView(req *http.Request, refType, refID string) bo
 	case refPurchase:
 		return h.hasPermRec(req, permPurchaseView, refPurchase, refID)
 	case "maint_check_item":
-		return h.hasPerm(req, "maintenance.view")
+		return h.hasPerm(req, "maintenance.view") || h.hasPerm(req, "maintenance.edit") || h.hasPerm(req, "maintenance.complete")
 	case "help":
 		return true // Bilder der Hilfeseiten: jede angemeldete Person
 	}
@@ -332,6 +375,9 @@ var apiV1OpenReads = map[string]string{
 	// Eigene Daten
 	"GET /time": "eigene Buchungen (user_id aus dem Token)", "GET /time/running": "eigene laufende Zeit", "GET /time/summary": "eigene Summen",
 	"GET /time/monthly/days": "eigene Summen", "GET /time/monthly/categories": "eigene Summen", "GET /time/export.csv": "eigene Buchungen",
+
+	// direkt am Router (cmd/server/main.go)
+	"GET /material/{type}/{id}": "Prüfung im Handler (record_material.go MaterialPickAPI): Sicht auf den Vorgang und Lager-Recht",
 
 	// Add-ins: nur die Rolle admin (RequireRole)
 	"GET /addins": "RequireRole(admin)", "GET /addins/events": "RequireRole(admin)", "GET /addins/{id}": "RequireRole(admin)", "GET /addins/{id}/logs": "RequireRole(admin)",

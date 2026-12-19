@@ -5552,5 +5552,6 @@
  "Höchstens 20 Anzeigezeiten je Folie.": "Најмногу 20 времиња на прикажување по фолија.",
  "Einbetten sperren, sonst melden (Vorgabe)": "Блокирај вградување, инаку пријави (стандардно)",
  "Nur melden": "Само пријавување",
- "Fremdes Einbetten ist gesperrt (nur diese Seite und die eingetragenen Herkünfte); die übrigen Grundregeln werden nur gemeldet.": "Туѓото вградување е блокирано (само оваа страница и внесените потекла); другите основни правила само се пријавуваат."
+ "Fremdes Einbetten ist gesperrt (nur diese Seite und die eingetragenen Herkünfte); die übrigen Grundregeln werden nur gemeldet.": "Туѓото вградување е блокирано (само оваа страница и внесените потекла); другите основни правила само се пријавуваат.",
+ "Ohne TLS laufen Kennwort und Daten unverschlüsselt durchs Netz. Nur in einem abgesicherten Netz verwenden (VPN, Datennetz, getrennter Verbund).": "Без TLS лозинката и податоците поминуваат низ мрежата нешифрирани. Користете само во заштитена мрежа (VPN, податочна мрежа, одвоен сегмент)."
 }

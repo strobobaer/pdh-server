@@ -673,6 +673,12 @@ func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
 		}
 		// Lesewege mit eigener Prüfung (api_read_guard.go): Partner, Zeiten eines Vorgangs, Anhänge,
 		// Checklisten-Vorlagen. Erlaubtes läuft unten weiter (Abteilung, Bau-Sperre).
+		// Lesende Wege nur in kanonischer Schreibweise: „%2F“ oder „%68elp“ ließen sonst die Prüfung
+		// (nach dem entschlüsselten Pfad) und das Modul (nach dem Roh-Pfad) verschieden entscheiden.
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.RawPath != "" {
+			http.Error(w, `{"success":false,"error":"Ungültige Adresse"}`, http.StatusBadRequest)
+			return
+		}
 		if apiReadGuarded(r.Method, path) {
 			if uid, valid := h.apiTokenUser(r); valid && h.users != nil {
 				if uid == "" {

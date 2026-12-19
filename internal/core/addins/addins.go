@@ -88,7 +88,9 @@ type UpdateAddinInput struct {
 	Enabled       bool     `json:"enabled"`
 	WebhookURL    string   `json:"webhook_url"`
 	WebhookSecret string   `json:"webhook_secret"`
-	Events        []string `json:"events"`
+	// ClearWebhookSecret entfernt das Geheimnis ausdrücklich; ein leeres webhook_secret lässt es stehen.
+	ClearWebhookSecret bool     `json:"clear_webhook_secret"`
+	Events             []string `json:"events"`
 }
 
 // ── Repository ───────────────────────────────────────────────
@@ -129,8 +131,8 @@ func (r *Repository) Update(ctx context.Context, id string, in *UpdateAddinInput
 	defer tx.Rollback(ctx)
 
 	if _, err := tx.Exec(ctx, `
-		UPDATE addins SET name=$1, description=$2, enabled=$3, webhook_url=$4, webhook_secret=CASE WHEN $5 = '' THEN webhook_secret ELSE $5 END, updated_at=NOW()
-		WHERE id=$6`, in.Name, in.Description, in.Enabled, in.WebhookURL, in.WebhookSecret, id); err != nil {
+		UPDATE addins SET name=$1, description=$2, enabled=$3, webhook_url=$4, webhook_secret=CASE WHEN $7::boolean THEN '' WHEN $5 = '' THEN webhook_secret ELSE $5 END, updated_at=NOW()
+		WHERE id=$6`, in.Name, in.Description, in.Enabled, in.WebhookURL, in.WebhookSecret, id, in.ClearWebhookSecret); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM addin_event_subscriptions WHERE addin_id=$1`, id); err != nil {
