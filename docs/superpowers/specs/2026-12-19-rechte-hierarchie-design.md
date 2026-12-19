@@ -579,6 +579,15 @@ Früher offene Fragen:
 - **D:** Eigenes Teilpaket nach dem Kern der Rechte-Hierarchie, weil es die Sichtregel (`deptScopeFor`)
   und eine Kennwort-Abfrage in beiden Rahmen berührt. Empfehlung: ja.
 
+## 6b. Entscheidung zur Abteilungssicht des Administrators (19.12.2026)
+
+Prüfbefund W3: Die Stammabteilung wirkt bisher nur als Sichthilfe (Detailseiten und Listen der Oberfläche).
+Entscheidung des Anwenders („Deine Empfehlungen passen“): Sie wird eine **echte Sicherheitsgrenze** in einem
+eigenen Folgepaket nach dem Merge der Rechte-Hierarchie: Schnittstelle `/api/v1` und Sitzungs-Cookie, KI-Zugang
+(`/mcp`), Schreibwege (POST/PUT/DELETE), Lager und Messmittel (`stockPermAll`, `actorIsAdmin`), Listen-Filter auf
+fremde Abteilungen mit Abfrage, und Schutz der eigenen Stammabteilung (Ändern nur mit Kennwort-Abfrage).
+Umfang rund 1,5 bis 2 Tage.
+
 ## 7. Handbuch, Änderungsprotokoll, AGENTS.md
 
 - Handbuch, Kapitel „Administration“: Abschnitt „Was schließt was ein“ mit kurzer Tabelle
