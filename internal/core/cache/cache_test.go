@@ -19,7 +19,7 @@ import (
 	"pdh/internal/core/cache/cachetest"
 )
 
-var tokenKeyRe = regexp.MustCompile(`^pdh:v1:t1:grants:[0-9a-f]{32}:u1$`)
+var tokenKeyRe = regexp.MustCompile(`^pdh:v1:t1:[0-9a-f]{16}:grants:[0-9a-f]{32}:u1$`)
 
 func mgr(t *testing.T, f *cachetest.Fake) *Manager {
 	t.Helper()
@@ -119,19 +119,60 @@ func TestRestartInvalidatesOldEntries(t *testing.T) {
 	}
 }
 
-func TestGenerationVisibleAcrossProcessesWithinTTL(t *testing.T) {
+// Kopierte Datenbank (gleiche Installationskennung) am selben Valkey: Jeder Lauf hat einen eigenen Namensraum. Die Kopie
+// liest weder Einträge des Originals noch entwertet oder leert sie dessen Einträge.
+func TestCopiedInstallationSharesNothingWithOriginal(t *testing.T) {
 	f := cachetest.New(t)
-	a, b := mgr(t, f), mgr(t, f)
+	orig, copyM := mgr(t, f), mgr(t, f) // gleiche Kennung "t1", gleicher Dienst
 	ctx := context.Background()
-	_ = a.Set(ctx, "x", "k", []byte("v"), time.Minute)
-	// b startete nach a und hat den Bereich schon entwertet; a muss nach genTTL die neue Generation sehen
-	_, _, _ = b.Get(ctx, "x", "k")
-	time.Sleep(genTTL + 100*time.Millisecond)
-	if _, ok, _ := a.Get(ctx, "x", "k"); ok {
-		t.Fatal("a muss die Entwertung durch b sehen")
+	if err := orig.Set(ctx, "a", "k", []byte("original"), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if b, ok, err := copyM.Get(ctx, "a", "k"); ok || err != nil {
+		t.Fatalf("die Kopie darf den Eintrag des Originals nicht sehen: %q ok=%v err=%v", b, ok, err)
+	}
+	if err := copyM.Set(ctx, "a", "k", []byte("kopie"), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyM.Bump(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(genTTL + 100*time.Millisecond) // das Original liest sein Token neu
+	b, ok, err := orig.Get(ctx, "a", "k")
+	if err != nil || !ok || string(b) != "original" {
+		t.Fatalf("das Original muss seinen Eintrag behalten und ihn nicht von der Kopie lesen: %q ok=%v err=%v", b, ok, err)
 	}
 }
 
+// Die Token eines Laufs verfallen im Dienst von selbst (kein Anwachsen durch viele Neustarts).
+func TestGenerationTokenHasLifetime(t *testing.T) {
+	f := cachetest.New(t)
+	m := mgr(t, f)
+	if _, err := m.Generation(context.Background(), "a"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.HasExpiry(":g:a") {
+		t.Fatal("das Token eines Bereichs braucht eine Ablaufzeit")
+	}
+}
+
+// /health nennt nur eines von drei festen Wörtern – nie Adresse, Benutzer, Kennwort oder Fehlertext.
+func TestHealthWordNeverLeaksTarget(t *testing.T) {
+	f := cachetest.New(t)
+	m := New()
+	m.Configure(Config{Enabled: true, AllowLoopback: true, Addr: f.Addr(), User: "geheimer-benutzer", Password: "geheimes-kennwort", Instance: "t1", Budget: 100 * time.Millisecond, BreakerFor: time.Hour})
+	f.Down.Store(true)
+	_ = m.Ping(context.Background())
+	w := m.HealthWord()
+	if w != "aus" && w != "ok" && w != "gestört" {
+		t.Fatalf("unerwartetes Wort %q", w)
+	}
+	for _, s := range []string{f.Addr(), "geheim", "127.0.0.1"} {
+		if strings.Contains(w, s) {
+			t.Fatalf("das Wort verrät %q", s)
+		}
+	}
+}
 // Fail-closed: Ist Valkey weg, gibt es nie einen Treffer, nur Fehler; kommt es zurück, gilt nichts aus der Zeit davor.
 func TestOutageNeverYieldsHitAndBumpFailureBlocksArea(t *testing.T) {
 	f := cachetest.New(t)
@@ -290,7 +331,11 @@ func TestGenerationIsRandomTokenAndEvictionNeverRevives(t *testing.T) {
 		t.Fatalf("Token: %q %v", g1, err)
 	}
 	_ = m.Set(ctx, "a", "k", []byte("v"), time.Second)
-	f.Evict("pdh:v1:t1:g:a") // Verdrängung des Tokens
+	for _, k := range f.Keys() {
+		if strings.HasSuffix(k, ":g:a") {
+			f.Evict(k) // Verdrängung des Tokens
+		}
+	}
 	time.Sleep(genTTL + 50*time.Millisecond)
 	if _, ok, err := m.Get(ctx, "a", "k"); ok || err != nil {
 		t.Fatalf("nach Verdrängung kein Treffer: ok=%v err=%v", ok, err)

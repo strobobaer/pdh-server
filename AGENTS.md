@@ -397,7 +397,7 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   des Helfers `pdh-ha-witness-updater-1` stehen Aufbauten „Zeuge wird von … gebracht“ nur bis 10.12.2026, heute nur „Alter Stand
   39520b1d… wieder aufgebaut“ (10:34). Der Zeuge sieht beide Server und die Amtszeit stimmt (307) – Ursache des Stillstands des
   Helfers klären (Updater-Skript im Verbund-Update, Quelle des Soll-Commits).
-- **Valkey (0.82.290, nur Grundlage):** Entwurf `docs/superpowers/specs/2026-12-19-valkey-zwischenspeicher-design.md`. Gebaut:
+- **Valkey (0.82.293 vollendet, bewusst ohne Verbraucher):** Leeren nach Wiederherstellung, Läufer-Namensraum (kopierte Datenbank teilt nichts), `/health` nur ein Wort; Begründung und Folgepunkte in `docs/superpowers/notes/2026-12-19-valkey-fertig.md`. Debian 13 (Valkey 8.1.1) belegt. Ältere Beschreibung (0.82.290): Entwurf `docs/superpowers/specs/2026-12-19-valkey-zwischenspeicher-design.md`. Gebaut:
   `internal/core/cache` (eigener RESP2-Client, zufällige Bereichs-Kennzeichen, 80 ms, Schutzschalter), Reiter „Zwischenspeicher“
   in den Server-Einstellungen, Installation als eigene Einheit `valkey-pdh` über den Update-Agenten (Unix-Socket, ACL), Feld
   `valkey` in `/health`. **Dauerregel: nie Berechtigungsentscheidungen im Cache** (Freigaben, Dateisicht, Netze – Codex hat die
