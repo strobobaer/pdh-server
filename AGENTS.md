@@ -373,8 +373,13 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 
 ### Stand der Umgebungen
 
-- `main` = 0.82.288 (lokal; Push folgt). Testverbund (`pdh` 10.10.0.14, `pdh-server` 10.10.0.17, Zeuge): 0.82.282, Migrationen
-  bis 422, aktiv jetzt `pdh-server` – Verbund-Update auf 0.82.288 (Migrationen 423, 424) und Browserabnahme stehen aus.
+- `main` = 0.82.293 (Merge `91bcb237`, gepusht 19.12.2026). Testverbund (`pdh` 10.10.0.14, `pdh-server` 10.10.0.17, Zeuge): beide Server
+  0.82.292, Migration 425, **VMs aus** (Anwender schaltet sie zum Testen ab); Verbund-Update auf 0.82.293 und Browserabnahme (Karte
+  „Zwischenspeicher“) stehen aus, sobald sie laufen. **10.10.0.202 steht auf 0.82.292** (Anwender hat es eingespielt), Valkey dort
+  auf Debian 13 installiert (8.1.1), Zustand „aus“.
+- **Umzug 202 (Plan 19.12.2026):** Endziel Firmenserver mit Hyper-V, `/srv/pdh-nas` als eigene Freigabe (Dateiserver/NAS); Generalprobe auf
+  dem MiniWin (Ubuntu-VM, interner Switch, `scripts/new-pdh-hyperv-vm.ps1`, Restore mit `pdh-restore.sh` aus dem Ausfallschutz).
+  Die Sicherung liegt bisher **auf 202 selbst** (`/srv/pdh-nas/PDH-Ausfallschutz`); Kopie nach MiniWin (`D:\pdh-nas-sync`) läuft.
 - 10.10.0.202: 0.82.282 – Einspielen nur der Anwender, mit Sicherung.
 - Seit 19.12.2026 gemergt: 0.82.283 D9b Ausfüllseite, 0.82.285 Netz-intern (Automatik „eigenes Netz innen“, UniFi/Omada-Übernahme),
   0.82.286 IP-Adressen des Servers bearbeiten (im Verbund nur am passiven Server, DHCP im Verbund gesperrt; **Abnahme nur am
@@ -393,7 +398,9 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   `formMayFile` folgt `apiAttachmentView`, Foto-Versuche zählen je Datei, Seiten-Rendering mit echten Vorlagen im Test
   `TestFormPagesRenderIntegration`.) Ablage/Versand bei Abgabe läuft über das Ereignis `form_submitted` im Auslöser-Modul
   (`forms_deliver.go`, Regeln unter Verwaltung → Protokolle → Trigger); Ziele Netzlaufwerk, Mail, Drucker – kein neues Recht.
-- **Zeuge zieht nicht nach (19.12.2026):** `pdh-ha-witness-witness-1` meldet 0.82.267, obwohl beide Server auf 0.82.288 stehen; im Protokoll
+- **Zeuge zieht nicht nach – Ursache gefunden (0.82.293):** Dem Bau-Rezept `deploy/ha-witness/Dockerfile` fehlte `COPY pkg/datakey`
+  (`TestDockerfileCopiesAllPdhHaPackages` war rot); behoben, **noch nicht auf dem Zeugen geprüft** (Abnahme: nach dem Verbund-Update
+  meldet der Zeuge die neue Version). Ältere Beobachtung (19.12.2026): `pdh-ha-witness-witness-1` meldet 0.82.267, obwohl beide Server auf 0.82.288 stehen; im Protokoll
   des Helfers `pdh-ha-witness-updater-1` stehen Aufbauten „Zeuge wird von … gebracht“ nur bis 10.12.2026, heute nur „Alter Stand
   39520b1d… wieder aufgebaut“ (10:34). Der Zeuge sieht beide Server und die Amtszeit stimmt (307) – Ursache des Stillstands des
   Helfers klären (Updater-Skript im Verbund-Update, Quelle des Soll-Commits).
