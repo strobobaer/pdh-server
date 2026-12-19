@@ -3158,6 +3158,37 @@ selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
     - Offen: D9 Ausfüllformulare (erst Kurzentwurf, Anwender bestätigt), dann 0.90.0 (Nummer vergibt nur der
       Anwender).
 
+107. **Stand 19.12.2026: 0.82.275 bis 0.82.279 auf `main` und dem Testverbund** (beide Server und Zeuge 0.82.279,
+    Commit `f09c25b8`, Migrationen bis 421, aktiv jetzt `pdh` 10.10.0.14; 10.10.0.202 spielt der Anwender selbst ein,
+    mit Sicherung, derzeit 0.82.266):
+    - 275 Folien-Rechte nur überall (Migration 417); 276 Benachrichtigungs-Mails als Mail-Dokumente (`mail.notify`,
+      `mail.reset`, `mail.test`; Rückfallschalter `forms.fallback.special`); 277 Sicherheitspaket 5c-Folge
+      (`smtp.insecure_auth` aus `PDH_SMTP_INSECURE` übernommen, Haken „Zertifikat vertrauen“ je SQL-Server-/MySQL-Verbindung);
+      278 Sicherheitspaket 6 (Lesewege der Schnittstelle mit Rechten, `security.csp_mode` Vorgabe `frame`, Firmennetz-Client
+      für Webhooks/Drucker/Ollama ohne Loopback, Geheimnisse gesiegelt, Passwort-vergessen-Bremse, Migration 420);
+      279 Sicherheitspaket 7 `/uploads` (Modus `security.uploads_mode` aus/melden/durchsetzen, **Vorgabe melden**, Zähler
+      auf Verwaltung → Security, Ordnersperre immer, `private, no-store` bei Ablehnung, Migration 421).
+    - Am Testverbund im Browser abgenommen (19.12.2026): 52 Ansichten (13 Seiten × hell/dunkel × 390/1366 px) ohne
+      Überlauf und Konsolenfehler; Pfadtricks gegen `/uploads` (Backslash, `%5c`, Großschreibung, gesperrte Ordner,
+      Ordnerliste) antworten 404 mit `private, no-store`. Die SMTP-Karte erscheint nur bei abgeschalteter Prüfung
+      (am Testverbund nicht zu sehen). Prüfkonto wieder gesperrt (beide Server nachgeprüft), Nextcloud-Testreste
+      `zz-b1-fremd`, `zz-tz1`, `zz-tz2` sind alt.
+    - **Vor dem Umschalten von `/uploads` auf „durchsetzen“ (Anwender):** einige Tage bei „Nur melden“ die Zähler lesen
+      (ohne Anmeldung, ohne Sicht, verwaist, nicht prüfbar); danach Cloudflare-Cache leeren und prüfen, dass keine
+      Cache-Regel `/uploads` überstimmt; nginx darf kein eigenes `location /uploads` haben. Notbremse:
+      `UPDATE app_settings SET value='off' WHERE key='security.uploads_mode';` (wirkt nach höchstens 10 s). Gäste am
+      Leitstand bekommen Dokumente nur über `/global/doc/…`.
+    - **Vor dem Einspielen auf 202:** Rollen mit `terminal.slides.edit` nur in einer Abteilung, Relais ohne TLS mit
+      Anmeldung, Loopback-Ziele von Webhooks/Druckern (gehen nicht mehr), `security.csp_mode` (gespeichertes `report`
+      bleibt), Nextcloud-Einbettung braucht exakte `PDH_NEXTCLOUD_BASEURL`.
+    - Geparkt (klein): im Modus „aus“ fehlt `Cache-Control` an `/uploads`; Bearer-Weg von `uploadsActor` prüft
+      Gerätesitzung und widerrufene Terminal-Sitzung nicht; `http.ServeFile` in `InventoryScanFile` ohne Ordnerprüfung;
+      fehlende Tests (Datenbankfehler bei „durchsetzen“, Cache-Control bei 401/302); Wettlauf `forget()` und Hinweistext
+      „übernommen“ bei 277; `/uploads` Teil 4 (Durchsetzen als Vorgabe nach 14 Tagen Messzeit) nicht gebaut.
+    - **Wartet auf den Anwender:** Entwurf Rechte-Hierarchie (`docs/superpowers/specs/2026-12-19-rechte-hierarchie-design.md`
+      auf Branch `docs/rechte-hierarchie`, 13 Fragen, Bau erst nach Bestätigung; Bearbeiten schließt Lesen ein,
+      `<bereich>.admin` schließt den Bereich ein, Rückfallschalter `rights.hierarchy`).
+
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und
