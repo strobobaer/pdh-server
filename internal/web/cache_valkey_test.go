@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"os"
 	"errors"
 	"regexp"
 	"strings"
@@ -26,7 +27,7 @@ func useFakeCache(t *testing.T) *cachetest.Fake {
 
 func TestCacheConfigLocalAndExternal(t *testing.T) {
 	loc := cacheConfig(cacheStored{Mode: cacheModeLocal, Addr: "fremd:1", User: "x", Password: "pw", Instance: "0123456789abcdef"}, true)
-	if loc.Addr != "127.0.0.1:6380" || loc.User != "pdh" || loc.TLS || !loc.Enabled || loc.Password != "pw" || !loc.AllowLoopback {
+	if loc.Socket != "/run/pdh-valkey/valkey.sock" || loc.Addr != "" || loc.User != "pdh" || loc.TLS || !loc.Enabled || loc.Password != "pw" || loc.AllowLoopback {
 		t.Fatalf("lokal muss immer 127.0.0.1 und Benutzer pdh sein: %+v", loc)
 	}
 	ext := cacheConfig(cacheStored{Mode: cacheModeExternal, Addr: "valkey.firma.local:6379", User: "u", Password: "pw", TLS: true}, true)
@@ -102,15 +103,6 @@ func TestAdminGrantsNeverTouchValkey(t *testing.T) {
 	}
 }
 
-func TestAdminGrantsFlush(t *testing.T) {
-	useFakeCache(t)
-	adminHomeGrant("u-cache", "fp", "d1")
-	adminHomeGrantsFlush()
-	if got, _ := adminHomeGrantedUntil("u-cache", "fp"); len(got) != 0 {
-		t.Fatal("nach „Leeren“ keine Freigabe")
-	}
-}
-
 func TestCacheBindTiesPasswordToTarget(t *testing.T) {
 	a := cacheBind(cacheModeExternal, "valkey.firma.local:6379", "u")
 	if a == cacheBind(cacheModeExternal, "andere.firma.local:6379", "u") || a == cacheBind(cacheModeExternal, "valkey.firma.local:6379", "v") ||
@@ -131,57 +123,33 @@ func TestCacheErrorTextsAreFixed(t *testing.T) {
 		}
 	}
 }
-// Sicht auf Dateien: nur eine der drei bekannten Antworten zählt als Treffer; Fehler und Müll = nicht gefunden.
-func TestUploadSightFromCacheFailClosed(t *testing.T) {
-	f := useFakeCache(t)
-	ctx := context.Background()
-	key := "u|ticket|1|"
-	if _, ok := uploadSightFromCache(ctx, key); ok {
-		t.Fatal("leer = kein Treffer")
-	}
-	g, err := cache.Default().Generation(ctx, cacheAreaUploads)
+// Wächter: Berechtigungsentscheidungen liegen nie im Zwischenspeicher. Nur cache_valkey.go (und /health in cmd/server) darf
+// das Cache-Paket ansprechen; vor allem diese Dateien dürfen es nie.
+func TestNoPermissionDecisionsInCache(t *testing.T) {
+	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct {
-		val  string
-		want uploadSight
-		ok   bool
-	}{{"0", sightYes, true}, {"1", sightNo, true}, {"2", sightGone, true}, {"9", 0, false}, {"x", 0, false}, {"00", 0, false}} {
-		_ = cache.Default().SetAt(ctx, cacheAreaUploads, g, uploadSightCacheKey(key), []byte(c.val), time.Minute)
-		got, ok := uploadSightFromCache(ctx, key)
-		if ok != c.ok || (ok && got != c.want) {
-			t.Errorf("Wert %q: %v %v, erwartet %v %v", c.val, got, ok, c.want, c.ok)
+	for _, e := range entries {
+		n := e.Name()
+		if e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") || n == "cache_valkey.go" {
+			continue
+		}
+		b, _ := os.ReadFile(n)
+		if strings.Contains(string(b), "pdh/internal/core/cache") || strings.Contains(string(b), "cacheOn()") || strings.Contains(string(b), "cache.Default()") {
+			t.Errorf("%s nutzt den Zwischenspeicher – Berechtigungsentscheidungen (Freigaben, Dateisicht, Netze, Rechte) dürfen dort nie liegen", n)
 		}
 	}
-	_ = cache.Default().SetAt(ctx, cacheAreaUploads, g, uploadSightCacheKey(key), []byte("0"), time.Minute)
-	f.Down.Store(true)
-	if res, ok := uploadSightFromCache(ctx, key); ok {
-		t.Fatalf("bei Ausfall darf es keinen Treffer geben (bekam %v) – „Ja“ nie aus einem Fehlerpfad", res)
-	}
-}
-
-func TestUploadSightCacheKeyHidesNames(t *testing.T) {
-	k := uploadSightCacheKey("user-123|ticket|abc|pub")
-	if strings.Contains(k, "user") || strings.Contains(k, "ticket") || len(k) != 32 {
-		t.Fatalf("Schlüssel soll ein Hash sein: %s", k)
-	}
-}
-
-func TestUploadSightLocalTTL(t *testing.T) {
-	cache.Default().Configure(cache.Config{})
-	if uploadSightLocalTTL() != uploadsSightTTL {
-		t.Fatal("ohne Zwischenspeicher gilt die bisherige Dauer")
-	}
-	useFakeCache(t)
-	if uploadSightLocalTTL() > 2*time.Second {
-		t.Fatal("mit Zwischenspeicher gilt der Speicher des Servers nur kurz")
+	for _, n := range []string{"uploads_sight.go", "auth_nets.go", "admin_home.go", "perm_gate.go"} {
+		if _, err := os.Stat(n); err != nil {
+			t.Errorf("%s fehlt: Wächter ist veraltet", n)
+		}
 	}
 }
 
 func TestCacheKeysAreVersionedAndNamespaced(t *testing.T) {
 	f := useFakeCache(t)
-	_ = cache.Default().Set(context.Background(), cacheAreaUploads, "k", []byte("0"), time.Second)
+	_ = cache.Default().Set(context.Background(), cacheAreaGeneral, "k", []byte("0"), time.Second)
 	for _, k := range f.Keys() {
 		if !strings.HasPrefix(k, "pdh:v1:test:") {
 			t.Errorf("Schlüssel ohne Version und Installation: %s", k)

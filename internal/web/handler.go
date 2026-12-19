@@ -4955,9 +4955,6 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if homeGuarded {
 		adminHomeCacheClear() // nach dem Speichern: Zwischenspeicher der Grenze und späte Leseergebnisse verwerfen
 	}
-	if roleChanged || homeGuarded {
-		cacheBumpSight(ctx) // Sicht auf Dateien: Rolle oder Stammabteilung können sie ändern
-	}
 	// Kennwort oder Rolle geändert: alle bisherigen Anmeldungen des Kontos enden (Migration 404, session_epoch.go).
 	// Wer das eigene Konto bearbeitet, bleibt auf diesem Gerät angemeldet.
 	h.apiAcc.forget(userID)

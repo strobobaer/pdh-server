@@ -17,7 +17,7 @@
   <div class="card-title"><span><i class="ti ti-bolt"></i> Zwischenspeicher (Valkey)</span><span class="sc-sub">Zusatz – ohne läuft alles wie bisher</span></div>
   {{if .Msg}}<div class="sc-sub" role="status" style="margin-bottom:8px;color:var(--ok)"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
   {{if .Err}}<div class="sc-sub" role="alert" style="margin-bottom:8px;color:var(--err);white-space:pre-line"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
-  <p class="sc-sub" style="margin:0 0 10px">Der Zwischenspeicher merkt sich kurz, was das PDH sonst bei jeder Anfrage aus der Datenbank liest (die Sicht auf Dateien und die Einstellung „Netze innen/außen“). Jeder Treffer ist höchstens 5 Sekunden alt. Freigaben der Abteilungsgrenze liegen nie im Zwischenspeicher. Er speichert nichts auf die Festplatte, ist nicht in der Sicherung und wird nach jedem Update und jeder Wiederherstellung geleert. Die Datenbank bleibt immer maßgeblich: Fällt er aus, fragt das PDH wieder die Datenbank – nie wird etwas nur wegen eines Fehlers erlaubt.</p>
+  <p class="sc-sub" style="margin:0 0 10px">Der Zwischenspeicher ist die Grundlage, damit das PDH unkritische Daten kurz merken kann, statt sie jedes Mal aus der Datenbank zu lesen. Sicherheitsentscheidungen (Freigaben, Dateisicht, Netze innen/außen, Rechte) laufen bewusst nicht darüber; ihre Nutzung für unkritische Daten folgt in späteren Paketen. Er speichert nichts auf die Festplatte, ist nicht in der Sicherung und wird nach jedem Update und jeder Wiederherstellung geleert. Die Datenbank bleibt immer maßgeblich: Fällt er aus, fragt das PDH wieder die Datenbank – nie wird etwas nur wegen eines Fehlers erlaubt.</p>
 
   <div class="cache-state" role="status">
     {{if .IsOff}}<i class="ti ti-circle-dashed"></i> <b>Zustand: aus.</b> Das PDH fragt allein die Datenbank.
@@ -49,7 +49,7 @@
       <button class="btn btn-small" type="submit"><i class="ti ti-stethoscope"></i> Verbindung prüfen</button>
     </form>
     <form hx-post="/admin/server-config/cache/flush" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button"
-      hx-confirm="Zwischenspeicher leeren? Das PDH liest alles neu aus der Datenbank. Freigaben fremder Abteilungen werden dabei ebenfalls verworfen und müssen neu mit dem Kennwort bestätigt werden.">
+      hx-confirm="Zwischenspeicher leeren? Alle gemerkten Daten gelten als ungültig und werden bei Bedarf neu aus der Datenbank gelesen.">
       <button class="btn btn-small" type="submit"><i class="ti ti-eraser"></i> Leeren</button>
     </form>
     {{end}}
@@ -58,13 +58,13 @@
   {{if not .Docker}}
   <div class="cache-state">
     <b>Valkey auf diesem Server</b>
-    <div class="sc-sub" style="margin-top:4px">Der Update-Agent installiert das Paket „valkey-server“ des Betriebssystems und richtet einen eigenen Dienst „valkey-pdh“ ein: nur auf 127.0.0.1 erreichbar, mit Kennwort, ohne Speichern auf die Festplatte, höchstens 64 MB. Im Verbund bekommt jeder Server seinen eigenen – ohne Verbindung untereinander.</div>
+    <div class="sc-sub" style="margin-top:4px">Der Update-Agent installiert das Paket „valkey-server“ des Betriebssystems und richtet einen eigenen Dienst „valkey-pdh“ ein: nur über einen Unix-Socket erreichbar (kein Netzwerkport; Zugriff nur für das PDH-Dienstkonto und den Valkey-Dienst), mit Kennwort, ohne Speichern auf die Festplatte, höchstens 64 MB. Im Verbund bekommt jeder Server seinen eigenen – ohne Verbindung untereinander.</div>
     {{if .Job.Running}}
     <div class="sc-sub" role="status" style="margin-top:6px"><i class="ti ti-loader-2"></i> <b>Wird eingerichtet …</b> Die Karte aktualisiert sich selbst.</div>
     {{end}}
     {{if and .Job.Done (not .Job.Running)}}
       {{if .Job.Error}}<div class="sc-sub" role="alert" style="margin-top:6px;color:var(--err);white-space:pre-line"><i class="ti ti-alert-circle"></i> {{.Job.Error}}</div>
-      {{else}}<div class="sc-sub" role="status" style="margin-top:6px;color:var(--ok)"><i class="ti ti-check"></i> Einrichtung abgeschlossen. Mit „Einschalten“ nutzt das PDH Valkey (vorher wird geprüft, ob schreiben, lesen und ablaufen lassen klappen).</div>{{end}}
+      {{else}}<div class="sc-sub" role="status" style="margin-top:6px;color:var(--ok)"><i class="ti ti-check"></i> Einrichtung abgeschlossen. Verlangt die Ausgabe einen Neustart des PDH-Dienstes, zuerst das PDH neu starten (Zugriff auf den Socket). Mit „Einschalten“ nutzt das PDH Valkey (vorher wird geprüft, ob schreiben, lesen und ablaufen lassen klappen).</div>{{end}}
     {{end}}
     {{if .Job.Log}}<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--accent)">Ausgabe anzeigen</summary><pre>{{.Job.Log}}</pre></details>{{end}}
     <div class="cache-row" style="margin-top:8px">
@@ -86,7 +86,7 @@
   {{if not .Mirror}}
   <div class="cache-state">
     <b>Externer Valkey (vom Betrieb gestellt)</b>
-    <div class="sc-sub" style="margin:4px 0 8px">Adresse, Benutzer und Kennwort eines vorhandenen Valkey (oder Redis-kompatiblen Dienstes). Das PDH installiert dann nichts. Die verschlüsselte Verbindung (TLS) ist Pflicht; Ziele im eigenen Gerät, Link-Local- und Metadaten-Adressen sind gesperrt. Das Kennwort gilt nur für die eingetragene Adresse und den Benutzer – ändert sich eines davon, muss das Kennwort neu eingegeben werden. Gespeichert wird erst nach einer gelungenen Prüfung. Hochverfügbarkeit liegt beim Betreiber. Jede Abschrift lebt höchstens 5 Sekunden.</div>
+    <div class="sc-sub" style="margin:4px 0 8px">Adresse, Benutzer und Kennwort eines vorhandenen Valkey (oder Redis-kompatiblen Dienstes). Das PDH installiert dann nichts. Er ist nur für unkritische Daten gedacht. Die verschlüsselte Verbindung (TLS) ist Pflicht; Ziele im eigenen Gerät (auch die eigenen Adressen dieses Servers), Link-Local- und Metadaten-Adressen sind gesperrt. Das Kennwort gilt nur für die eingetragene Adresse und den Benutzer – ändert sich eines davon, muss das Kennwort neu eingegeben werden. Gespeichert wird erst nach einer gelungenen Prüfung. Hochverfügbarkeit liegt beim Betreiber.</div>
     <form class="cache-form" hx-post="/admin/server-config/cache/mode" hx-target="#cache-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="mode" value="external">
       <label for="cache-addr">Adresse (Rechner:Port)</label>

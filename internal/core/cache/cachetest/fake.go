@@ -29,7 +29,13 @@ type Fake struct {
 // New startet den Ersatz; er endet mit dem Test.
 func New(t testing.TB) *Fake {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	return NewOn(t, "tcp", "127.0.0.1:0")
+}
+
+// NewOn startet den Ersatz auf einem frei wählbaren Netz (tcp oder unix mit Dateipfad).
+func NewOn(t testing.TB, network, addr string) *Fake {
+	t.Helper()
+	ln, err := net.Listen(network, addr)
 	if err != nil {
 		t.Fatal(err)
 	}

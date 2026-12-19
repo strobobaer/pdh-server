@@ -46,13 +46,11 @@ func TestValkeyInstallRejectsBadInput(t *testing.T) {
 		return nil
 	}}
 	for _, body := range []string{
-		`{"password":"kurz","port":6380,"instance":"0123456789abcdef"}`,
-		`{"password":"`+valkeyTestPass+`","port":6380}`,
-		`{"password":"`+valkeyTestPass+`","port":6380,"instance":"pdh"}`,
-		`{"password":"`+valkeyTestPass+`","port":6380,"instance":"0123456789abcdef*"}`,
-		`{"password":"` + valkeyTestPass + `;rm","port":6380,"instance":"0123456789abcdef"}`,
-		`{"password":"` + valkeyTestPass + `","port":80}`,
-		`{"password":"` + valkeyTestPass + `","port":70000}`,
+		`{"password":"kurz","instance":"0123456789abcdef"}`,
+		`{"password":"`+valkeyTestPass+`"}`,
+		`{"password":"`+valkeyTestPass+`","instance":"pdh"}`,
+		`{"password":"`+valkeyTestPass+`","instance":"0123456789abcdef*"}`,
+		`{"password":"`+valkeyTestPass+`;rm","instance":"0123456789abcdef"}`,
 		`kaputt`,
 	} {
 		rec := httptest.NewRecorder()
@@ -74,12 +72,12 @@ func TestValkeyInstallRunsAndNeverSendsPasswordToHost(t *testing.T) {
 		return nil
 	}}
 	rec := httptest.NewRecorder()
-	a.valkeyInstallHandler(rec, httptest.NewRequest(http.MethodPost, "/v1/valkey/install", strings.NewReader(`{"password":"`+valkeyTestPass+`","port":6380,"instance":"0123456789abcdef"}`)))
+	a.valkeyInstallHandler(rec, httptest.NewRequest(http.MethodPost, "/v1/valkey/install", strings.NewReader(`{"password":"`+valkeyTestPass+`","instance":"0123456789abcdef"}`)))
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("Start: %d %s", rec.Code, rec.Body.String())
 	}
 	rec = httptest.NewRecorder()
-	a.valkeyInstallHandler(rec, httptest.NewRequest(http.MethodPost, "/v1/valkey/install", strings.NewReader(`{"password":"`+valkeyTestPass+`","port":6380,"instance":"0123456789abcdef"}`)))
+	a.valkeyInstallHandler(rec, httptest.NewRequest(http.MethodPost, "/v1/valkey/install", strings.NewReader(`{"password":"`+valkeyTestPass+`","instance":"0123456789abcdef"}`)))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("zweiter Start: %d %s", rec.Code, rec.Body.String())
 	}
@@ -98,7 +96,7 @@ func TestValkeyInstallRunsAndNeverSendsPasswordToHost(t *testing.T) {
 		t.Fatalf("Status: %+v", st)
 	}
 	sum := sha256.Sum256([]byte(valkeyTestPass))
-	if gotEnv["PDH_VALKEY_HASH"] != hex.EncodeToString(sum[:]) || gotEnv["PDH_VALKEY_PORT"] != "6380" || gotEnv["PDH_VALKEY_INST"] != "0123456789abcdef" {
+	if gotEnv["PDH_VALKEY_HASH"] != hex.EncodeToString(sum[:]) || gotEnv["PDH_VALKEY_INST"] != "0123456789abcdef" {
 		t.Fatalf("Umgebung: %v", gotEnv)
 	}
 	for k, v := range gotEnv {
@@ -120,15 +118,15 @@ func TestValkeyInstallScriptSafety(t *testing.T) {
 	s := valkeyInstallInner
 	// Muss: nur lokal, ohne Speichern, begrenzt, ACL ohne gefährliche Befehle, eigener Dienst, klare Meldung ohne Paket
 	for _, want := range []string{
-		"bind 127.0.0.1", `save ""`, "appendonly no", "maxmemory 64mb", "allkeys-lru", "protected-mode yes",
-		"user default off", "-@all +get +set +del +ping +info", "~pdh:v1:$INST:*", "PDH-verwaltet", "/usr/bin/valkey-server", ".pdh-managed", "valkey-pdh.service", "NoNewPrivileges=true",
+		"port 0", "SOCK=/run/pdh-valkey/valkey.sock", "unixsocket $SOCK", "unixsocketperm 660", "RuntimeDirectory=pdh-valkey", "usermod -aG pdh-valkey pdh", "/var/lib/pdh-valkey-meta", "chown -h", `save ""`, "appendonly no", "maxmemory 64mb", "allkeys-lru", "protected-mode yes",
+		"user default off", "-@all +get +set +del +ping +info", "~pdh:v1:$INST:*", "PDH-verwaltet", "/usr/bin/valkey-server", "valkey-pdh.service", "NoNewPrivileges=true",
 		"ist in den Paketquellen dieses Servers nicht vorhanden", "Es wurde nichts verändert",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("Installationsskript ohne %q", want)
 		}
 	}
-	for _, bad := range []string{"+incr", "valkey-server.service", "command -v valkey-server", "flushall", "FLUSHALL", "+@all", "+config", "+keys", "+debug", "bind 0.0.0.0", "requirepass", "docker"} {
+	for _, bad := range []string{"+incr", "valkey-server.service", "command -v valkey-server", "flushall", "FLUSHALL", "+@all", "+config", "+keys", "+debug", "bind 0.0.0.0", "bind 127.0.0.1", "MARK=", "requirepass", "docker"} {
 		if strings.Contains(s, bad) {
 			t.Errorf("Installationsskript enthält %q", bad)
 		}
@@ -143,7 +141,7 @@ func TestValkeyInstallScriptSafety(t *testing.T) {
 // Entfernen löscht nur Dateien mit PDH-Marke und rührt den Paketdienst nie an.
 func TestValkeyRemoveScriptOnlyOwnMarkedFiles(t *testing.T) {
 	s := valkeyRemoveInner
-	for _, want := range []string{"PDH-verwaltet", ".pdh-managed", "gehört nicht zum PDH", "Es wurde nichts gelöscht"} {
+	for _, want := range []string{"PDH-verwaltet", "/var/lib/pdh-valkey-meta", "gehört nicht zum PDH", "Es wurde nichts gelöscht", "ist ein Link", "user_new"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("Entfernen ohne %q", want)
 		}

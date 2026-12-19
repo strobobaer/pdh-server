@@ -351,12 +351,3 @@ func (h *Handler) AdminHomeUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 	h.render(w, "abteilung_freigeben", d)
 }
-
-// adminHomeGrantsFlush: „Leeren“ – alle Freigaben dieses Servers gelten als zurückgezogen. Die Freigaben liegen nur im
-// Speicher des Servers (nie im Zwischenspeicher Valkey): Widerruf und Ablauf hängen an keinem Netzdienst.
-func adminHomeGrantsFlush() {
-	adminHomeGrants.Lock()
-	adminHomeGrants.m = map[string]time.Time{}
-	adminHomeGrants.Unlock()
-	adminHomeCacheClear()
-}

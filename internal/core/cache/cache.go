@@ -1,20 +1,23 @@
 // Package cache ist der optionale Zwischenspeicher des PDH (Valkey, Entwurf 2026-12-19-valkey-zwischenspeicher).
 //
-// Grundsätze (Runde 2: lieber weniger im Cache als eine Lücke):
-//   - Das PDH läuft ohne Valkey voll. Ist der Zwischenspeicher aus oder gestört, fragen die Aufrufer die Datenbank
-//     (Sicherheitsdaten: nie „erlaubt“ aus einem Fehlerpfad).
+// REGEL: Im Zwischenspeicher liegen NIE Berechtigungsentscheidungen (Freigaben, Rechte, Sicht auf Dateien, Netzklassifikation
+// innen/außen). Deren Antworten kann das PDH nicht unabhängig prüfen; sie kommen aus der Datenbank bzw. dem Speicher des
+// Servers. Das Paket ist die Grundlage für unkritische Daten (Wächtertest: TestNoPermissionDecisionsInCache in internal/web).
+//
+// Grundsätze:
+//   - Das PDH läuft ohne Valkey voll. Ist der Zwischenspeicher aus oder gestört, fragen die Aufrufer die Datenbank.
 //   - Die Datenbank ist maßgeblich. Valkey hält nur kurze Abschriften; es speichert nichts auf die Festplatte und gehört
-//     nicht in die Sicherung. Rechte-Freigaben (Abteilungsgrenze) liegen NICHT hier, sondern im Speicher des Servers.
+//     nicht in die Sicherung.
 //   - Jeder Server hat seinen eigenen, unabhängigen Valkey (keine Replikation, kein Sentinel, kein Cluster).
+//   - Lokal läuft Valkey nur auf einem Unix-Socket (Config.Socket); extern nur über TCP mit TLS.
 //   - Schlüssel: pdh:v1:<Installation>:<Bereich>:<Generation>:<Schlüssel>. Die Generation ist ein zufälliges 128-Bit-Token
 //     je Bereich. Ein Bump setzt ein NEUES Token (nie einen Zähler, der nach Verdrängung bei 1 beginnt); fehlt das Token,
 //     wird ein neues gesetzt, nie ein altes wiederbelebt. Verdrängung führt so nur zu Fehltreffern.
 //   - Scheitert ein Bump, ist der Bereich gesperrt (Fehler statt Treffer), bis ein neues Token gesetzt werden konnte.
-//   - Nach jedem Start gilt jeder Bereich als entwertet (beim ersten Zugriff wird ein neues Token gesetzt).
-//   - Jeder Eintrag lebt höchstens MaxTTL (5 s): Auch wenn zwei Server getrennte Valkey haben, ist das die Grenze, wie alt
-//     ein sicherheitsrelevanter Treffer werden kann.
+//   - Nach jedem Start gilt jeder Bereich als entwertet.
+//   - Jeder Eintrag lebt höchstens MaxTTL (5 s).
 //   - Ein Aufruf hat ein Gesamtzeitbudget (80 ms inklusive Aufbau, Anmeldung und Austausch). Verspätete Antworten einer
-//     alten Konfiguration oder eines älteren Bumps werden verworfen.
+//     alten Konfiguration oder eines älteren Bumps werden verworfen; eine verspätete Antwort schließt den Schutzschalter nicht.
 package cache
 
 import (
@@ -56,7 +59,8 @@ const (
 // Config: Verbindung zum Zwischenspeicher.
 type Config struct {
 	Enabled       bool
-	Addr          string // host:port
+	Addr          string // host:port (extern)
+	Socket        string // lokaler Modus: Pfad des Unix-Sockets; dann sind Addr, TLS und Zielprüfung ohne Bedeutung
 	User          string // leer = nur Kennwort
 	Password      string
 	TLS           bool
@@ -78,6 +82,7 @@ type Manager struct {
 	cfg       Config
 	cl        *client
 	epoch     uint64 // zählt Konfigurationen
+	tripSeq   uint64 // zählt das Öffnen des Schutzschalters
 	tripped   bool
 	openUntil time.Time
 	probing   atomic.Bool
@@ -127,7 +132,7 @@ func (m *Manager) Configure(cfg Config) {
 	m.gens = map[string]genEntry{}
 	m.fresh = map[string]bool{}
 	m.bumpN = map[string]uint64{}
-	if cfg.Enabled && strings.TrimSpace(cfg.Addr) != "" {
+	if cfg.Enabled && (strings.TrimSpace(cfg.Addr) != "" || cfg.Socket != "") {
 		m.cl = newClient(cfg)
 	}
 }
@@ -180,7 +185,7 @@ func classify(err error) error {
 // Protokollfehlern); ist er offen, darf nach Ablauf nur ein Zugriff gleichzeitig prüfen. Kein Netzzugriff unter dem Mutex.
 func (m *Manager) run(ctx context.Context, args ...string) (any, error) {
 	m.mu.RLock()
-	cl, ep, on, tripped, until := m.cl, m.epoch, m.cfg.Enabled, m.tripped, m.openUntil
+	cl, ep, on, tripped, until, seq := m.cl, m.epoch, m.cfg.Enabled, m.tripped, m.openUntil, m.tripSeq
 	m.mu.RUnlock()
 	if !on || cl == nil {
 		return nil, ErrDisabled
@@ -203,18 +208,25 @@ func (m *Manager) run(ctx context.Context, args ...string) (any, error) {
 	if m.cl != cl || m.epoch != ep { // zwischendurch neu eingerichtet: das Ergebnis gehört zur alten Konfiguration
 		return nil, ErrStale
 	}
+	late := seq < m.tripSeq // gestartet, bevor der Schalter zuletzt öffnete: eine verspätete Antwort
 	if err == nil {
-		m.tripped, m.openUntil, m.lastOK, m.lastErr = false, time.Time{}, time.Now(), ""
+		if !late { // nur eine Antwort, die nach dem Öffnen angefragt wurde, schließt den Schalter
+			m.tripped, m.openUntil, m.lastOK, m.lastErr = false, time.Time{}, time.Now(), ""
+		}
 		return v, nil
 	}
+	m.errs.Add(1)
+	m.lastErr = err.Error()
+	if late && m.tripped {
+		return nil, err // der Schalter ist schon offen; ein verspäteter Fehler verlängert ihn nicht
+	}
+	m.tripSeq++
 	m.tripped = true
 	bf := m.cfg.BreakerFor
 	if bf <= 0 {
 		bf = breakerOpen
 	}
 	m.openUntil = time.Now().Add(bf)
-	m.lastErr = err.Error()
-	m.errs.Add(1)
 	return nil, err
 }
 

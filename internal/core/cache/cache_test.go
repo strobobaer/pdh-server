@@ -1,6 +1,9 @@
 package cache
 
 import (
+	"net/netip"
+	"runtime"
+	"strconv"
 	"bufio"
 	"sync"
 	"sync/atomic"
@@ -427,5 +430,60 @@ func TestRespParserLimits(t *testing.T) {
 	nest := strings.Repeat("*1\r\n", 20) + ":1\r\n"
 	if _, err := readReply(bufio.NewReader(strings.NewReader(nest)), 0); err == nil {
 		t.Fatal("zu tiefe Verschachtelung muss scheitern")
+	}
+}
+func TestUnixSocketMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix-Socket-Test nur unter Linux")
+	}
+	sock := filepath.Join(t.TempDir(), "v.sock")
+	f := cachetest.NewOn(t, "unix", sock)
+	m := New()
+	m.Configure(Config{Enabled: true, Socket: sock, Instance: "t1", Password: f.Password})
+	ctx := context.Background()
+	if err := m.Set(ctx, "a", "k", []byte("v"), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if b, ok, err := m.Get(ctx, "a", "k"); err != nil || !ok || string(b) != "v" {
+		t.Fatalf("Socket: %q %v %v", b, ok, err)
+	}
+}
+
+func TestOwnAddressesAreNoTarget(t *testing.T) {
+	old := ownAddrs
+	defer func() { ownAddrs = old }()
+	ownAddrs = func() map[netip.Addr]bool { return map[netip.Addr]bool{netip.MustParseAddr("10.9.9.9"): true} }
+	m := New()
+	m.Configure(Config{Enabled: true, TLS: true, Addr: "10.9.9.9:6379", Instance: "t1"})
+	if err := m.Ping(context.Background()); !errors.Is(err, ErrTarget) {
+		t.Fatalf("eigene Adresse: ErrTarget erwartet, bekam %v", err)
+	}
+}
+
+func TestResponseTotalLimit(t *testing.T) {
+	one := "$" + strconv.Itoa(1<<20) + "\r\n" + strings.Repeat("x", 1<<20) + "\r\n"
+	in := "*5\r\n" + strings.Repeat(one, 5)
+	if _, err := readReply(bufio.NewReader(strings.NewReader(in)), 0); err == nil {
+		t.Fatal("Antwort über 4 MiB muss scheitern")
+	}
+}
+
+// Eine verspätete Antwort (gestartet, bevor der Schutzschalter öffnete) schließt ihn nicht.
+func TestLateReplyDoesNotCloseBreaker(t *testing.T) {
+	f := cachetest.New(t)
+	m := mgr(t, f)
+	f.Delay.Store(int64(120 * time.Millisecond))
+	done := make(chan error, 1)
+	go func() { done <- m.Ping(context.Background()) }()
+	time.Sleep(30 * time.Millisecond)
+	m.mu.Lock()
+	m.tripped, m.tripSeq, m.openUntil = true, m.tripSeq+1, time.Now().Add(time.Hour)
+	m.mu.Unlock()
+	<-done
+	m.mu.RLock()
+	still := m.tripped
+	m.mu.RUnlock()
+	if !still {
+		t.Fatal("eine verspätete Antwort darf den Schutzschalter nicht schließen")
 	}
 }

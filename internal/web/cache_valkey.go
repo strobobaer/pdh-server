@@ -41,7 +41,9 @@ const (
 	cacheModeLocal    = "local"
 	cacheModeExternal = "external"
 
-	cacheLocalPort = 6380 // eigene Instanz „valkey-pdh“ – nie der Standardport einer anderen Redis-Installation
+	// Der lokale Valkey „valkey-pdh“ hört nur auf einem Unix-Socket (kein TCP-Port): Zugriff haben nur der PDH-Dienstbenutzer
+	// und der Valkey-Dienst (Gruppe pdh-valkey, Verzeichnis 0750, Socket 0660).
+	cacheLocalSocket = "/run/pdh-valkey/valkey.sock"
 	cacheLocalUser = "pdh"
 
 	cacheAgentTimeout = 5 * time.Second
@@ -69,10 +71,10 @@ type cacheRecord struct {
 	Bind        string `json:"bind,omitempty"` // Ziel, für das das Kennwort gilt
 }
 
-// cacheBind: Bindung des Kennworts an Modus, Adresse und Benutzer (lokal: fest 127.0.0.1:Port und pdh).
+// cacheBind: Bindung des Kennworts an Modus, Adresse und Benutzer (lokal: fest der Unix-Socket und pdh).
 func cacheBind(mode, addr, user string) string {
 	if mode == cacheModeLocal {
-		addr, user = net.JoinHostPort("127.0.0.1", strconv.Itoa(cacheLocalPort)), cacheLocalUser
+		addr, user = cacheLocalSocket, cacheLocalUser
 	}
 	sum := sha256.Sum256([]byte(mode + "\x00" + strings.ToLower(strings.TrimSpace(addr)) + "\x00" + strings.TrimSpace(user)))
 	return hex.EncodeToString(sum[:])
@@ -146,14 +148,13 @@ func (h *Handler) cacheLoad(ctx context.Context) cacheStored {
 	return s
 }
 
-// cacheConfig: die Verbindung, die zu den Einstellungen gehört. Lokal nur 127.0.0.1 (Klartext erlaubt), extern nur mit
-// TLS und ohne Loopback/Link-local-Ziele.
+// cacheConfig: die Verbindung, die zu den Einstellungen gehört. Lokal nur der Unix-Socket des eigenen Dienstes, extern nur
+// TCP mit TLS und ohne Loopback-, Link-local- und eigene Adressen des Servers.
 func cacheConfig(s cacheStored, enabled bool) cache.Config {
 	c := cache.Config{Enabled: enabled, User: s.User, Password: s.Password, Instance: s.Instance}
 	if s.Mode == cacheModeLocal {
-		c.Addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(cacheLocalPort))
+		c.Socket = cacheLocalSocket
 		c.User = cacheLocalUser
-		c.AllowLoopback = true
 		return c
 	}
 	c.Addr, c.TLS = s.Addr, s.TLS
@@ -171,7 +172,7 @@ func (h *Handler) cacheReload(ctx context.Context) {
 	s := h.cacheLoad(ctx)
 	enabled := s.Mode != cacheModeOff && cacheConfigOK(s)
 	cfg := cacheConfig(s, enabled)
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%v|%s|%s|%s|%v|%s|%s", cfg.Enabled, cfg.Addr, cfg.User, cfg.Password, cfg.TLS, cfg.Instance, s.Mode)))
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%v|%s|%s|%s|%s|%v|%s|%s", cfg.Enabled, cfg.Socket, cfg.Addr, cfg.User, cfg.Password, cfg.TLS, cfg.Instance, s.Mode)))
 	key := hex.EncodeToString(sum[:])
 	cacheApplied.Lock()
 	defer cacheApplied.Unlock()
@@ -276,32 +277,12 @@ func cacheNewPassword() (string, error) {
 
 // ── Gemeinsame Zugriffe für die Stellen, die den Zwischenspeicher nutzen ────────────────────────────
 
-// Bereiche (Generationen) des Zwischenspeichers. Rechte-Freigaben gehören nicht dazu.
-const (
-	cacheAreaUploads = "uploads"
-	cacheAreaNets    = "nets"
-)
+// Bereiche (Generationen) des Zwischenspeichers. REGEL: Im Zwischenspeicher liegen nie Berechtigungsentscheidungen
+// (Freigaben, Sicht auf Dateien, Netze innen/außen, Rechte). Dafür gibt es Wächtertests (TestNoPermissionDecisionsInCache).
+// Dieses Paket legt die Grundlage; Verbraucher folgen nur für unkritische Daten.
+const cacheAreaGeneral = "general"
 
 func cacheOn() bool { return cache.Default().Enabled() }
-
-// cacheCtx: Zugriffe des Zwischenspeichers haben ihr eigenes Gesamtbudget (cache.DefaultBudget); hier nur eine Obergrenze.
-func cacheCtx(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), 3*cache.DefaultBudget)
-}
-
-// cacheBumpSight entwertet die zwischengespeicherte Sicht auf Dateien – nach dem Commit einer Änderung, die sie
-// beeinflussen kann (Abteilung, Rolle, Stammabteilung). Scheitert es, bleibt der Bereich gesperrt (Datenbank entscheidet);
-// jeder Treffer ist ohnehin höchstens 5 Sekunden alt.
-func cacheBumpSight(ctx context.Context) {
-	if !cacheOn() {
-		return
-	}
-	cctx, cancel := cacheCtx(ctx)
-	defer cancel()
-	if err := cache.Default().Bump(cctx, cacheAreaUploads); err != nil {
-		cache.Default().NoteFallback()
-	}
-}
 
 // ── Karte ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -473,7 +454,7 @@ func (h *Handler) CacheModeWeb(w http.ResponseWriter, r *http.Request) {
 			if inst, err = h.cacheEnsureInstance(ctx); err == nil {
 				s.Instance = inst
 				if e := cacheTest(ctx, cacheConfig(s, true)); e != nil {
-					err = cacheTestMsg(e)
+					err = fmt.Errorf("%w Wurde Valkey gerade erst eingerichtet, muss das PDH einmal neu starten (Zugriff auf den Socket; beim nächsten Update automatisch).", cacheTestMsg(e))
 				} else {
 					stored = h.cacheRecordLoad(ctx)
 					stored.Mode = cacheModeLocal
@@ -554,7 +535,7 @@ func (h *Handler) cacheSaveExternal(ctx context.Context, r *http.Request, msg *s
 }
 
 // CacheInstallWeb: POST /admin/server-config/cache/install – der Update-Agent installiert Valkey auf diesem Server
-// (Betriebssystem-Paket, eigener systemd-Dienst valkey-pdh, nur 127.0.0.1, ohne Speichern auf die Festplatte). Das Kennwort
+// (Betriebssystem-Paket, eigener systemd-Dienst valkey-pdh, nur Unix-Socket, ohne Speichern auf die Festplatte). Das Kennwort
 // legt das PDH an (am aktiven Server) und gibt es dem Agenten; am Spiegelserver wird das vorhandene aus der Datenbank
 // benutzt. Eingeschaltet wird danach mit „Einschalten“.
 func (h *Handler) CacheInstallWeb(w http.ResponseWriter, r *http.Request) {
@@ -612,7 +593,7 @@ func (h *Handler) cacheInstall(ctx context.Context, uid string) error {
 	}
 	actx, cancel := context.WithTimeout(ctx, cacheAgentTimeout)
 	defer cancel()
-	e := h.agentJSON(actx, http.MethodPost, "/v1/valkey/install", map[string]any{"password": pw, "port": cacheLocalPort, "instance": inst}, nil)
+	e := h.agentJSON(actx, http.MethodPost, "/v1/valkey/install", map[string]any{"password": pw, "instance": inst}, nil)
 	lg := componentLog("cache")
 	if e != nil {
 		lg.Warn().Str("von", uid).Str("fehler", e.Error()).Msg("valkey installieren")
@@ -665,17 +646,16 @@ func (h *Handler) CacheFlushWeb(w http.ResponseWriter, r *http.Request) {
 	h.cacheRender(ctx, w, msg, err)
 }
 
-// cacheFlushAll entwertet alle Bereiche (die Freigaben der Abteilungsgrenze liegen nur im Speicher des Servers und werden hier mit verworfen).
+// cacheFlushAll entwertet alle Bereiche (Berechtigungsentscheidungen liegen nie im Zwischenspeicher).
 func cacheFlushAll(ctx context.Context) error {
-	cctx, cancel := cacheCtx(ctx)
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*cache.DefaultBudget)
 	defer cancel()
 	var first error
-	for _, a := range []string{cacheAreaUploads, cacheAreaNets} {
+	for _, a := range []string{cacheAreaGeneral} {
 		if err := cache.Default().Bump(cctx, a); err != nil && first == nil {
 			first = err
 		}
 	}
-	adminHomeGrantsFlush()
 	return first
 }
 

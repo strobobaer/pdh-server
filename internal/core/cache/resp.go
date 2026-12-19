@@ -30,6 +30,7 @@ const (
 	maxLine     = 512     // längste Textzeile einer Antwort
 	maxArray    = 256     // Elemente je Array
 	maxDepth    = 3       // Verschachtelung
+	maxTotal    = 4 << 20 // Gesamtgröße einer Antwort
 	poolSize    = 4
 	dialTimeout = 300 * time.Millisecond
 )
@@ -60,6 +61,7 @@ type conn struct {
 
 type client struct {
 	addr, user, pass string
+	socket           string // lokaler Modus: Unix-Socket statt TCP
 	useTLS           bool
 	allowLoopback    bool
 	opTimeout        time.Duration
@@ -69,7 +71,7 @@ type client struct {
 }
 
 func newClient(cfg Config) *client {
-	return &client{addr: cfg.Addr, user: cfg.User, pass: cfg.Password, useTLS: cfg.TLS, allowLoopback: cfg.AllowLoopback,
+	return &client{socket: cfg.Socket, addr: cfg.Addr, user: cfg.User, pass: cfg.Password, useTLS: cfg.TLS, allowLoopback: cfg.AllowLoopback,
 		opTimeout: cfg.OpTimeout, pool: make(chan *conn, poolSize)}
 }
 
@@ -99,6 +101,23 @@ func targetAllowed(a netip.Addr, allowLoopback bool) bool {
 	return !a.IsLoopback()
 }
 
+// ownAddrs: alle Adressen der Netzwerkkarten dieses Servers (Variable, damit Tests sie ersetzen können).
+var ownAddrs = func() map[netip.Addr]bool {
+	out := map[netip.Addr]bool{}
+	as, err := net.InterfaceAddrs()
+	if err != nil {
+		return out
+	}
+	for _, a := range as {
+		if ipn, ok := a.(*net.IPNet); ok {
+			if ip, ok := netip.AddrFromSlice(ipn.IP); ok {
+				out[ip.Unmap()] = true
+			}
+		}
+	}
+	return out
+}
+
 // resolveChecked löst den Namen auf und liefert eine geprüfte Adresse. Alle Adressen müssen zulässig sein.
 func resolveChecked(ctx context.Context, host string, allowLoopback bool) (netip.Addr, error) {
 	var addrs []netip.Addr
@@ -111,15 +130,27 @@ func resolveChecked(ctx context.Context, host string, allowLoopback bool) (netip
 		}
 		addrs = ips
 	}
+	var own map[netip.Addr]bool
+	if !allowLoopback {
+		own = ownAddrs()
+	}
 	for _, a := range addrs {
-		if !targetAllowed(a, allowLoopback) {
-			return netip.Addr{}, ErrTarget
+		if !targetAllowed(a, allowLoopback) || own[a.Unmap()] {
+			return netip.Addr{}, ErrTarget // auch die eigenen Adressen dieses Servers sind kein zulässiges Ziel
 		}
 	}
 	return addrs[0].Unmap(), nil
 }
 
 func (c *client) dial(ctx context.Context) (*conn, error) {
+	if c.socket != "" { // lokaler Modus: Unix-Socket, kein Netz, keine Namensauflösung
+		d := net.Dialer{Timeout: dialTimeout}
+		nc, err := d.DialContext(ctx, "unix", c.socket)
+		if err != nil {
+			return nil, err
+		}
+		return c.handshake(ctx, nc)
+	}
 	host, port, err := net.SplitHostPort(c.addr)
 	if err != nil || host == "" {
 		return nil, ErrTarget
@@ -147,6 +178,11 @@ func (c *client) dial(ctx context.Context) (*conn, error) {
 		}
 		nc = tc
 	}
+	return c.handshake(ctx, nc)
+}
+
+// handshake meldet sich (falls nötig) an der frisch aufgebauten Verbindung an.
+func (c *client) handshake(ctx context.Context, nc net.Conn) (*conn, error) {
 	cn := &conn{c: nc, br: bufio.NewReaderSize(nc, 4096)}
 	if c.pass != "" || c.user != "" {
 		args := []string{"AUTH"}
@@ -225,6 +261,12 @@ func (c *client) roundTrip(ctx context.Context, cn *conn, args []string) (any, e
 	return readReply(cn.br, 0)
 }
 
+// readReply liest eine Antwort mit Grenzen für Zeile, Bulk, Array, Tiefe und Gesamtgröße (4 MiB).
+func readReply(br *bufio.Reader, depth int) (any, error) {
+	total := 0
+	return readReplyB(br, depth, &total)
+}
+
 // readLine liest eine Zeile mit Längengrenze.
 func readLine(br *bufio.Reader) (string, error) {
 	var sb strings.Builder
@@ -244,8 +286,8 @@ func readLine(br *bufio.Reader) (string, error) {
 	return strings.TrimRight(sb.String(), "\r\n"), nil
 }
 
-// readReply liest eine Antwort: string (einfach), int64, []byte (Bulk), nil (null), []any (Array), sonst Fehler.
-func readReply(br *bufio.Reader, depth int) (any, error) {
+// readReplyB liest eine Antwort: string (einfach), int64, []byte (Bulk), nil (null), []any (Array), sonst Fehler.
+func readReplyB(br *bufio.Reader, depth int, total *int) (any, error) {
 	if depth > maxDepth {
 		return nil, ErrProtocol
 	}
@@ -270,12 +312,13 @@ func readReply(br *bufio.Reader, depth int) (any, error) {
 		return n, nil
 	case '$':
 		n, err := strconv.Atoi(rest)
-		if err != nil || n < -1 || n > maxBulk {
+		if err != nil || n < -1 || n > maxBulk || *total+n > maxTotal {
 			return nil, ErrProtocol
 		}
 		if n == -1 {
 			return nil, nil
 		}
+		*total += n
 		buf := make([]byte, n+2)
 		if _, err := io.ReadFull(br, buf); err != nil {
 			return nil, err
@@ -291,7 +334,7 @@ func readReply(br *bufio.Reader, depth int) (any, error) {
 		}
 		out := make([]any, 0, n)
 		for i := 0; i < n; i++ {
-			v, err := readReply(br, depth+1)
+			v, err := readReplyB(br, depth+1, total)
 			if err != nil && !IsServerError(err) {
 				return nil, err
 			}

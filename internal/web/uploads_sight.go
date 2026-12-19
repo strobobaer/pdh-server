@@ -16,8 +16,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-
-	"pdh/internal/core/cache"
 )
 
 // uploadRefTables: Arten von Anhängen, deren Datensatz es in einer Tabelle gibt (Prüfung „gelöscht = verwaist“).
@@ -61,64 +59,11 @@ func (h *Handler) uploadRowSight(r *http.Request, rel string, f uploadFile) (upl
 	if res, ok := h.uploadSightCached(key); ok {
 		return res, nil
 	}
-	// Zwischenspeicher Valkey (Fail-closed: jeder Fehler = nicht gefunden, dann entscheidet die Datenbank)
-	var cgen string
-	useCache := cacheOn()
-	if useCache {
-		cctx, cancel := cacheCtx(r.Context())
-		if res, ok := uploadSightFromCache(cctx, key); ok {
-			cancel()
-			h.uploadSightStore(key, res)
-			return res, nil
-		}
-		g, err := cache.Default().Generation(cctx, cacheAreaUploads)
-		cancel()
-		if err != nil {
-			useCache = false // gestört: nur die Datenbank, nichts schreiben
-			cache.Default().NoteFallback()
-		}
-		cgen = g
-	}
 	res, err := h.uploadRowSightUncached(r, rel, f)
 	if err == nil {
 		h.uploadSightStore(key, res)
-		if useCache {
-			cctx, cancel := cacheCtx(r.Context())
-			_ = cache.Default().SetAt(cctx, cacheAreaUploads, cgen, uploadSightCacheKey(key), []byte{byte('0' + int(res))}, cache.MaxTTL)
-			cancel()
-		}
 	}
 	return res, err
-}
-
-func uploadSightCacheKey(key string) string {
-	sum := sha256.Sum256([]byte(key))
-	return hex.EncodeToString(sum[:16])
-}
-
-// uploadSightFromCache liest die Sicht aus Valkey; nur eine der drei bekannten Antworten zählt als Treffer.
-func uploadSightFromCache(ctx context.Context, key string) (uploadSight, bool) {
-	b, ok, err := cache.Default().Get(ctx, cacheAreaUploads, uploadSightCacheKey(key))
-	if err != nil {
-		cache.Default().NoteFallback()
-		return 0, false
-	}
-	if !ok || len(b) != 1 {
-		return 0, false
-	}
-	switch v := uploadSight(b[0] - '0'); v {
-	case sightYes, sightNo, sightGone:
-		return v, true
-	}
-	return 0, false
-}
-
-// uploadSightLocalTTL: Mit Zwischenspeicher gilt der Speicher des Servers nur kurz davor (Entwurf: 1–2 s).
-func uploadSightLocalTTL() time.Duration {
-	if cacheOn() {
-		return time.Second
-	}
-	return uploadsSightTTL
 }
 
 func (h *Handler) uploadSightCached(key string) (uploadSight, bool) {
@@ -139,7 +84,7 @@ func (h *Handler) uploadSightStore(key string, res uploadSight) {
 	if s.cache == nil || len(s.cache) >= uploadsSightMax {
 		s.cache = map[string]uploadSightEntry{}
 	}
-	s.cache[key] = uploadSightEntry{res, time.Now().Add(uploadSightLocalTTL())}
+	s.cache[key] = uploadSightEntry{res, time.Now().Add(uploadsSightTTL)}
 }
 
 // uploadPartPublic: Teilebilder (bild-…), Datenblätter und Handbücher eines Ersatzteils sieht jede angemeldete Person
