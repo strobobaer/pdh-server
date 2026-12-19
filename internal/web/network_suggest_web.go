@@ -482,8 +482,14 @@ type netAdoptEffect struct {
 	Inside, Cards bool
 }
 
-// netAdoptIDs wie netAdopt; ids (nicht nil) bekommt die Kennungen der angefassten Netze.
-func (h *Handler) netAdoptIDs(ctx context.Context, rows []netSuggRow, canAuth bool, fl netAdoptFlags, ids *[]string) error {
+// netAdoptIDs wie netAdopt; out (nicht nil) bekommt die angefassten Netze samt ihrer Haken aus der Transaktion.
+// netAdoptOut: Ergebnis einer Übernahme – die angefassten Netze und ihre Haken, wie die Schreib-Transaktion sie hinterlässt.
+type netAdoptOut struct {
+	IDs     []string
+	Effects []netAdoptEffect
+}
+
+func (h *Handler) netAdoptIDs(ctx context.Context, rows []netSuggRow, canAuth bool, fl netAdoptFlags, out *netAdoptOut) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -552,13 +558,13 @@ func (h *Handler) netAdoptIDs(ctx context.Context, rows []netSuggRow, canAuth bo
 			if err != nil {
 				return err
 			}
-			if ids != nil {
-				*ids = append(*ids, id)
+			if out != nil {
+				out.IDs = append(out.IDs, id)
 			}
 			return flag(id)
 		}
-		if ids != nil {
-			*ids = append(*ids, r.PDHID)
+		if out != nil {
+			out.IDs = append(out.IDs, r.PDHID)
 		}
 		// Ändert sich der Adressbereich eines Netzes mit Haken („innerhalb“, „Karten erlaubt“), fallen
 		// beide Haken weg: der Controller darf nicht still ändern, was als sicher markiert wurde.
@@ -695,6 +701,24 @@ func (h *Handler) netAdoptIDs(ctx context.Context, rows []netSuggRow, canAuth bo
 			return err
 		}
 	}
+	if out != nil && len(out.IDs) > 0 { // die Haken, wie diese Transaktion sie hinterlässt (nicht aus einer späteren Abfrage)
+		rs, err := tx.Query(ctx, `SELECT id::text, counts_inside, cards_allowed FROM net_segments WHERE id = ANY($1::uuid[]) ORDER BY id`, out.IDs)
+		if err != nil {
+			return err
+		}
+		for rs.Next() {
+			var e netAdoptEffect
+			if err := rs.Scan(&e.ID, &e.Inside, &e.Cards); err != nil {
+				rs.Close()
+				return err
+			}
+			out.Effects = append(out.Effects, e)
+		}
+		rs.Close()
+		if err := rs.Err(); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
@@ -759,7 +783,7 @@ func netCount(rows []netSuggRow) (nets, wlans int) {
 	return
 }
 
-func (h *Handler) netSuggDone(w http.ResponseWriter, r *http.Request, source string, rows []netSuggRow, notice string, err error, ids ...string) {
+func (h *Handler) netSuggDone(w http.ResponseWriter, r *http.Request, source string, rows []netSuggRow, notice string, err error, eff []netAdoptEffect) {
 	if err != nil {
 		key := netAdoptKey(err, "save")
 		if key == "sugg-stale" {
@@ -772,7 +796,6 @@ func (h *Handler) netSuggDone(w http.ResponseWriter, r *http.Request, source str
 	}
 	n, m := netCount(rows)
 	// die Haken, wie sie nach dem Schreiben wirklich stehen (nicht nur die angeforderten)
-	eff := h.netAdoptEffects(r.Context(), ids)
 	var per []string
 	anyIn, anyCards := false, false
 	for _, e := range eff {
@@ -782,26 +805,6 @@ func (h *Handler) netSuggDone(w http.ResponseWriter, r *http.Request, source str
 	componentLog("netzwerk").Info().Str("benutzer", getUser(r).ID).Str("quelle", source).Int("netze", n).Int("wlans", m).
 		Bool("haken_innerhalb", anyIn).Bool("haken_karten", anyCards).Strs("netz_haken", per).Msg("vom controller übernommen")
 	networkBack(w, r, notice, "")
-}
-
-// netAdoptEffects liest die Haken der übernommenen Netze, wie sie jetzt gespeichert sind.
-func (h *Handler) netAdoptEffects(ctx context.Context, ids []string) []netAdoptEffect {
-	if len(ids) == 0 || h.db == nil {
-		return nil
-	}
-	rows, err := h.db.Query(ctx, `SELECT id::text, counts_inside, cards_allowed FROM net_segments WHERE id = ANY($1::uuid[]) ORDER BY id`, ids)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []netAdoptEffect
-	for rows.Next() {
-		var e netAdoptEffect
-		if rows.Scan(&e.ID, &e.Inside, &e.Cards) == nil {
-			out = append(out, e)
-		}
-	}
-	return out
 }
 
 // netAdoptFlags: Wahl beim Übernehmen eines Netzes – zusätzlich „innerhalb“ und/oder „Karten erlaubt“
@@ -826,9 +829,9 @@ func (h *Handler) NetworkSuggAdoptWeb(w http.ResponseWriter, r *http.Request) {
 		fl.Cards = r.PostForm.Get("cards") == "1"
 		fl.Inside = r.PostForm.Get("inside") == "1"
 	}
-	var ids []string
-	err := h.netAdoptIDs(r.Context(), []netSuggRow{*row}, h.canServerConfig(r), fl, &ids)
-	h.netSuggDone(w, r, r.PostForm.Get("source"), []netSuggRow{*row}, "sugg-adopted", err, ids...)
+	var out netAdoptOut
+	err := h.netAdoptIDs(r.Context(), []netSuggRow{*row}, h.canServerConfig(r), fl, &out)
+	h.netSuggDone(w, r, r.PostForm.Get("source"), []netSuggRow{*row}, "sugg-adopted", err, out.Effects)
 }
 
 // NetworkSuggAdoptAllWeb: POST /admin/network/suggestions/adopt-all (source, set). Übernimmt nur, wenn
@@ -855,9 +858,9 @@ func (h *Handler) NetworkSuggAdoptAllWeb(w http.ResponseWriter, r *http.Request)
 		h.netSuggRefuse(w, r, "sugg-stale")
 		return
 	}
-	var ids []string
-	err := h.netAdoptIDs(r.Context(), todo, h.canServerConfig(r), netAdoptFlags{}, &ids)
-	h.netSuggDone(w, r, src, todo, "sugg-all", err, ids...)
+	var out netAdoptOut
+	err := h.netAdoptIDs(r.Context(), todo, h.canServerConfig(r), netAdoptFlags{}, &out)
+	h.netSuggDone(w, r, src, todo, "sugg-all", err, out.Effects)
 }
 
 // NetworkSuggHideWeb: POST /admin/network/suggestions/hide (source, kind, ext, fp, state, pdh).

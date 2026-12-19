@@ -75,7 +75,7 @@
   <ul class="nw-dlg-list" style="margin:0 0 8px">{{range .AutoNets}}<li><span class="nw-mono">{{.}}</span></li>{{end}}</ul>
   <p class="nw-note" style="margin:0 0 6px">Ein Provider-Präfix (IPv6) kann sich ändern; das PDH übernimmt den neuen Bereich nach wenigen Minuten von selbst. Für Karten gilt das nicht – Kartennetze stellst du unten bewusst ein.</p>
   {{else if .AutoDocker}}<p style="font-size:13px;margin:0 0 6px">Im Docker-Betrieb erkennt das PDH sein Netz nicht selbst.</p>
-  {{else}}<p style="font-size:13px;margin:0 0 6px">Das Netz dieses Servers ließ sich nicht erkennen (Näheres steht im Server-Protokoll).</p>{{end}}
+  {{else}}<p style="font-size:13px;margin:0 0 6px">Das PDH hat für diesen Server kein eindeutiges Netz erkannt (zum Beispiel mehrere Netze auf dem Anschluss oder mehrere gleichrangige Wege): bitte von Hand eintragen. Gab es einen Fehler, steht er im Server-Protokoll.</p>{{end}}
   {{if .AutoBroken}}<p class="nw-note" style="margin:0 0 8px">Die Netze sind gerade nicht lesbar – bis das wieder geht, gilt keine Adresse als innerhalb.</p>
   {{else if and .AutoList .AutoActive}}<p class="nw-note" style="margin:0 0 8px">Innerhalb ist: was bei einem Netz unten den Haken „Gilt als innerhalb“ hat, und das eigene Netz des Servers. Alles andere ist außen.</p>
   {{else if and .AutoActive (not .AutoList)}}<p class="nw-note" style="margin:0 0 8px">Bei keinem Netz unten ist „Gilt als innerhalb“ gesetzt – darum zählt jede private Adresse (10.x, 172.16–31.x, 192.168.x, fd…) als innerhalb, dazu das erkannte eigene Netz des Servers. Sobald du ein Netz als innerhalb einstellst, gelten nur noch die eingestellten Netze und das erkannte eigene Netz.</p>

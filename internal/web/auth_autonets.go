@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"net"
 	"net/http"
@@ -20,10 +21,11 @@ import (
 // Zuerst gilt die Route mit der besten Metrik (gültige, aktive, nicht abgewiesene Zeilen; IPv6 ohne
 // Quelladresse), danach erst wird die Karte geprüft. Führt die bevorzugte Route über einen Tunnel, eine
 // Brücke oder eine nicht nachweisbare Karte, zählt für diese Adressart nichts (nie die nachrangige Route).
-// Bei gleicher Metrik zählt die Adressart nur, wenn alle Karten geeignet sind. Von der Karte zählt nur das
-// Netz, aus dem der Server wirklich ins Netz geht (Quelladresse der Standardroute), nicht jedes andere
-// Netz auf derselben Karte. Aus dem IPv4-Subnetz (nur privat) wird genau dieses Subnetz, aus einem
-// globalen oder ULA-IPv6-Netz das /64 der Adresse (bei einem Netz länger als /64 genau das eingestellte).
+// Gibt es mehrere gleichrangige Routen, bleibt die Adressart leer. Von der Karte zählt nur ein eindeutiges Netz,
+// unabhängig von einem Zielrechner: bei IPv4 das Netz, in dem das Gateway der Standardroute liegt, bei IPv6 das
+// einzige globale oder ULA-Netz der Karte (mehrere Netze: nichts, bitte von Hand eintragen). Aus dem
+// IPv4-Subnetz (nur privat) wird genau dieses Subnetz, aus dem IPv6-Netz das /64 (bei einem Netz länger als /64
+// genau das eingestellte).
 // Eine Karte gilt nur, wenn sie als echte Ethernet-/WLAN-Karte nachgewiesen ist (sysNet.kind).
 // Sie gelten zusätzlich zu den eingestellten Netzen – nie anstelle davon – und nur für „innerhalb“.
 // Als Kartennetz zählen sie nie (Karten bleiben eine bewusste Einstellung, cardPlaceRule).
@@ -61,6 +63,32 @@ func autoNetIfaceSkipped(name string) bool {
 type defaultRoute struct {
 	iface  string
 	metric uint64
+	gw     netip.Addr // Gateway (ungültig/unspezifiziert = keiner)
+}
+
+// gw4: das Gateway einer Zeile aus /proc/net/route (Hexzahl, niedrigstwertiges Byte zuerst).
+func gw4(s string) netip.Addr {
+	v, err := strconv.ParseUint(s, 16, 32)
+	if err != nil {
+		return netip.Addr{}
+	}
+	return netip.AddrFrom4([4]byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)})
+}
+
+// gw6: der nächste Knoten einer Zeile aus /proc/net/ipv6_route (32 Hexzeichen).
+func gw6(s string) netip.Addr {
+	if len(s) != 32 {
+		return netip.Addr{}
+	}
+	var b [16]byte
+	for i := 0; i < 16; i++ {
+		v, err := strconv.ParseUint(s[2*i:2*i+2], 16, 8)
+		if err != nil {
+			return netip.Addr{}
+		}
+		b[i] = byte(v)
+	}
+	return netip.AddrFrom16(b)
 }
 
 // bestRoutes liefert die Routen mit der niedrigsten Metrik (die Route, die wirklich genommen wird).
@@ -97,7 +125,7 @@ func parseDefaultRoutes4(route4 string) (rs []defaultRoute, problems []string) {
 			problems = append(problems, "IPv4-Standardroute mit unlesbarer Metrik verworfen")
 			continue
 		}
-		rs = append(rs, defaultRoute{f[0], m})
+		rs = append(rs, defaultRoute{f[0], m, gw4(f[2])})
 	}
 	return rs, problems
 }
@@ -127,7 +155,7 @@ func parseDefaultRoutes6(route6 string) (rs []defaultRoute, problems []string) {
 		if m == 0xffffffff { // Sperrroute
 			continue
 		}
-		rs = append(rs, defaultRoute{f[9], m})
+		rs = append(rs, defaultRoute{f[9], m, gw6(f[4])})
 	}
 	return rs, problems
 }
@@ -169,42 +197,48 @@ func autoNetPrefix(p netip.Prefix) (netip.Prefix, bool) {
 	return netip.PrefixFrom(a, 64).Masked(), true
 }
 
-// autoNetsFrom bildet die Netze einer Adressart: je Karte nur das Netz, das die Quelladresse src enthält.
-// addrsOf liefert die Adressen einer Karte; ein Fehler dabei kommt als Problem zurück.
-func autoNetsFrom(ifaces []string, src netip.Addr, addrsOf func(string) ([]net.Addr, error)) (out []namedPrefix, problems []string) {
-	src = normAddr(src)
-	if !src.IsValid() {
-		return nil, nil
+// netOnCard bestimmt das eine Netz der Standardroute auf ihrer Karte – eindeutig oder gar keins.
+// IPv4: das private Subnetz der Karte, das das Gateway der Standardroute enthält. IPv6: das einzige
+// erlaubte (globale oder ULA) /64-Netz auf der Karte; gibt es mehrere, bleibt es leer (kein Raten).
+// ok=false mit Problem: mehrdeutig oder Adressen nicht lesbar; ok=false ohne Problem: nichts Passendes.
+func netOnCard(r defaultRoute, v6 bool, addrsOf func(string) ([]net.Addr, error)) (namedPrefix, bool, string) {
+	addrs, err := addrsOf(r.iface)
+	if err != nil {
+		return namedPrefix{}, false, "Adressen der Karte " + r.iface + " nicht lesbar"
 	}
 	seen := map[netip.Prefix]bool{}
-	for _, name := range ifaces {
-		addrs, err := addrsOf(name)
-		if err != nil {
-			problems = append(problems, "Adressen der Karte "+name+" nicht lesbar")
+	var cands []netip.Prefix
+	for _, ad := range addrs {
+		ipn, ok := ad.(*net.IPNet)
+		if !ok {
 			continue
 		}
-		for _, ad := range addrs {
-			ipn, ok := ad.(*net.IPNet)
-			if !ok {
-				continue
-			}
-			ones, bitsTotal := ipn.Mask.Size()
-			if bitsTotal == 0 {
-				continue
-			}
-			ip, ok := netip.AddrFromSlice(ipn.IP)
-			if !ok || normAddr(ip) != src {
-				continue
-			}
-			q, ok := autoNetPrefix(netip.PrefixFrom(src, ones))
-			if !ok || seen[q] {
-				continue
-			}
-			seen[q] = true
-			out = append(out, namedPrefix{P: q, Name: autoNetName})
+		ones, bitsTotal := ipn.Mask.Size()
+		ip, ok := netip.AddrFromSlice(ipn.IP)
+		if bitsTotal == 0 || !ok {
+			continue
 		}
+		ip = normAddr(ip)
+		if ip.Is6() != v6 {
+			continue
+		}
+		q, ok := autoNetPrefix(netip.PrefixFrom(ip, ones))
+		if !ok || seen[q] {
+			continue
+		}
+		if !v6 && !(r.gw.IsValid() && !r.gw.IsUnspecified() && q.Contains(r.gw)) {
+			continue // IPv4: nur das Netz, in dem das Gateway liegt
+		}
+		seen[q] = true
+		cands = append(cands, q)
 	}
-	return out, problems
+	switch len(cands) {
+	case 0:
+		return namedPrefix{}, false, ""
+	case 1:
+		return namedPrefix{P: cands[0], Name: autoNetName}, true, ""
+	}
+	return namedPrefix{}, false, "mehrere Netze auf dem Anschluss " + r.iface + " – bitte von Hand eintragen"
 }
 
 // sysNet: Lesezugriff auf /sys/class/net (Tests tauschen ihn aus).
@@ -300,9 +334,9 @@ func (s sysNet) kindDepth(name string, depth int) (bool, string) {
 		return false, unknown
 	}
 	if devtype == "vlan" || devtype == "bond" || bonding { // nur, wenn die Karten darunter ebenfalls bestehen
-		lowers := s.lowerNames(base)
-		if len(lowers) == 0 {
-			return false, unknown
+		lowers, bad := s.lowerMembers(base, devtype == "vlan" && !bonding)
+		if bad != "" {
+			return false, "Karte " + name + ": " + bad
 		}
 		for _, l := range lowers {
 			if ok, pr := s.kindDepth(l, depth+1); !ok {
@@ -324,22 +358,101 @@ func (s sysNet) kindDepth(name string, depth int) (bool, string) {
 	return true, ""
 }
 
-// lowerNames: die Karten unter einem VLAN oder Bündel (lower_*-Verweise, bonding/slaves).
-func (s sysNet) lowerNames(base string) []string {
-	var out []string
-	if names, ok := s.list(base); ok {
-		for _, n := range names {
-			if v, found := strings.CutPrefix(n, "lower_"); found && v != "" {
-				out = append(out, v)
+// lowerMembers: die Karten unter einem VLAN oder Bündel – positiv nachgewiesen oder abgelehnt (bad ≠ "").
+// Jeder lower_*-Verweis muss lesbar sein, auf eine vorhandene Karte desselben Namens zeigen; ein VLAN hat genau
+// eine Karte darunter. Bei einem Bündel muss bonding/slaves lesbar und nicht leer sein und genau dieselben
+// Karten nennen wie die lower_*-Verweise (fehlende lower_*-Verweise: die Mitglieder aus slaves gelten dann
+// allein, jedes wird einzeln geprüft). Fehlendes, unlesbares oder widersprüchliches lehnt ab.
+func (s sysNet) lowerMembers(base string, isVlan bool) ([]string, string) {
+	names, ok := s.list(base)
+	if !ok {
+		return nil, "Unterkarten nicht lesbar"
+	}
+	set := map[string]bool{}
+	for _, n := range names {
+		v, found := strings.CutPrefix(n, "lower_")
+		if !found || v == "" {
+			continue
+		}
+		target, ok := s.link(base + "/" + n)
+		if !ok {
+			return nil, "Verweis auf Unterkarte " + v + " nicht lesbar"
+		}
+		if t := target[strings.LastIndexAny(target, "/")+1:]; t != v {
+			return nil, "Verweis auf Unterkarte " + v + " widersprüchlich"
+		}
+		if ex, known := s.stat("/sys/class/net/" + v); !known || !ex {
+			return nil, "Unterkarte " + v + " nicht vorhanden"
+		}
+		set[v] = true
+	}
+	if !isVlan { // Bündel: bonding/slaves immer lesen und mit den Verweisen vergleichen
+		sl, ok := s.read(base + "/bonding/slaves")
+		if !ok {
+			return nil, "Mitglieder des Bündels nicht lesbar"
+		}
+		slaves := strings.Fields(sl)
+		if len(slaves) == 0 {
+			return nil, "Bündel ohne Mitglieder"
+		}
+		if len(set) > 0 {
+			if len(set) != len(slaves) {
+				return nil, "Mitglieder des Bündels widersprüchlich"
+			}
+			for _, m := range slaves {
+				if !set[m] {
+					return nil, "Mitglieder des Bündels widersprüchlich"
+				}
 			}
 		}
-	}
-	if len(out) == 0 {
-		if sl, ok := s.read(base + "/bonding/slaves"); ok {
-			out = strings.Fields(sl)
+		set = map[string]bool{}
+		for _, m := range slaves {
+			set[m] = true
 		}
 	}
-	return out
+	if len(set) == 0 {
+		return nil, "keine Unterkarte erkennbar"
+	}
+	if isVlan && len(set) != 1 {
+		return nil, "VLAN mit mehr als einer Unterkarte"
+	}
+	out := make([]string, 0, len(set))
+	for m := range set {
+		out = append(out, m)
+	}
+	sort.Strings(out)
+	return out, ""
+}
+
+// recording: eine Kopie, die jede gelesene Angabe in log festhält (für den Abdruck der Erkennung).
+func (s sysNet) recording(log *[]string) sysNet {
+	if s.stat == nil || s.read == nil || s.link == nil || s.list == nil {
+		return s
+	}
+	return sysNet{
+		stat: func(p string) (bool, bool) {
+			e, k := s.stat(p)
+			*log = append(*log, fmt.Sprintf("S %s %v %v", p, e, k))
+			return e, k
+		},
+		read: func(p string) (string, bool) {
+			v, ok := s.read(p)
+			*log = append(*log, fmt.Sprintf("R %s %q %v", p, v, ok))
+			return v, ok
+		},
+		link: func(p string) (string, bool) {
+			v, ok := s.link(p)
+			*log = append(*log, fmt.Sprintf("L %s %q %v", p, v, ok))
+			return v, ok
+		},
+		list: func(p string) ([]string, bool) {
+			v, ok := s.list(p)
+			c := append([]string(nil), v...)
+			sort.Strings(c)
+			*log = append(*log, fmt.Sprintf("D %s %v %v", p, c, ok))
+			return v, ok
+		},
+	}
 }
 
 // autoNetsSource: woher die Ermittlung ihre Angaben nimmt (Tests tauschen sie aus).
@@ -348,8 +461,6 @@ type autoNetsSource struct {
 	addrsOf  func(string) ([]net.Addr, error)
 	docker   func() bool
 	sys      sysNet
-	// srcOf: die Quelladresse, mit der der Server über die Standardroute ins Netz geht (ungültig = unbekannt).
-	srcOf func(v6 bool) netip.Addr
 }
 
 func systemAutoNetsSource() autoNetsSource {
@@ -364,34 +475,17 @@ func systemAutoNetsSource() autoNetsSource {
 		},
 		docker: inDocker,
 		sys:    systemSysNet(),
-		srcOf: func(v6 bool) netip.Addr {
-			// Verbindungslose Verbindung: es wird nichts gesendet, der Kernel nennt nur die Quelladresse.
-			target := "1.1.1.1:53"
-			if v6 {
-				target = "[2606:4700:4700::1111]:53"
-			}
-			c, err := net.Dial("udp", target)
-			if err != nil {
-				return netip.Addr{}
-			}
-			defer c.Close()
-			if ua, ok := c.LocalAddr().(*net.UDPAddr); ok {
-				if a, ok := netip.AddrFromSlice(ua.IP); ok {
-					return normAddr(a)
-				}
-			}
-			return netip.Addr{}
-		},
 	}
 }
 
-// autoSnapshot: was die Erkennung gerade sieht (Routendateien und Quelladressen).
+// autoSnapshot: was die Erkennung gerade sieht. fp deckt alle Eingaben des Ergebnisses ab: die Routendateien,
+// die Adressen (mit Präfixlängen) der Karten der Standardrouten und den /sys-Nachweis dieser Karten samt
+// ihrer Unterkarten.
 type autoSnapshot struct {
-	docker     bool
-	r4, r6     string
-	e4, e6     error
-	src4, src6 netip.Addr
-	fp         string
+	docker bool
+	r4, r6 string
+	e4, e6 error
+	fp     string
 }
 
 func (s autoNetsSource) snapshot() autoSnapshot {
@@ -404,11 +498,41 @@ func (s autoNetsSource) snapshot() autoSnapshot {
 	b4, e4 := s.readFile("/proc/net/route")
 	b6, e6 := s.readFile("/proc/net/ipv6_route")
 	sn.r4, sn.r6, sn.e4, sn.e6 = string(b4), string(b6), e4, e6
-	if s.srcOf != nil {
-		sn.src4, sn.src6 = s.srcOf(false), s.srcOf(true)
+	var ev []string
+	cards := map[string]bool{}
+	if e4 == nil {
+		rs, _ := parseDefaultRoutes4(sn.r4)
+		for _, r := range bestRoutes(rs) {
+			cards[r.iface] = true
+		}
+	}
+	if e6 == nil {
+		rs, _ := parseDefaultRoutes6(sn.r6)
+		for _, r := range bestRoutes(rs) {
+			cards[r.iface] = true
+		}
+	}
+	names := make([]string, 0, len(cards))
+	for n := range cards {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		rec := s.sys.recording(&ev)
+		rec.kind(n)
+		if ads, err := s.addrsOf(n); err != nil {
+			ev = append(ev, "A "+n+" Fehler")
+		} else {
+			var as []string
+			for _, a := range ads {
+				as = append(as, a.String())
+			}
+			sort.Strings(as)
+			ev = append(ev, "A "+n+" "+strings.Join(as, ","))
+		}
 	}
 	h := fnv.New64a()
-	_, _ = h.Write([]byte(sn.r4 + "\x00" + sn.r6 + "\x00" + sn.src4.String() + "\x00" + sn.src6.String()))
+	_, _ = h.Write([]byte(sn.r4 + "\x00" + sn.r6 + "\x00" + strings.Join(ev, "\n")))
 	sn.fp = strconv.FormatUint(h.Sum64(), 16)
 	return sn
 }
@@ -416,40 +540,43 @@ func (s autoNetsSource) snapshot() autoSnapshot {
 // detect liefert die eigenen Netze und die Probleme der Ermittlung (zum Protokollieren).
 func (s autoNetsSource) detect() ([]namedPrefix, []string) { return s.detectFrom(s.snapshot()) }
 
+// detectFrom: eindeutig oder leer. Je Adressart gilt die Standardroute mit der besten Metrik; gibt es mehrere
+// gleichrangige, bleibt die Adressart leer. Die Karte muss nachgewiesen echt sein; von ihr zählt nur das
+// eine Netz nach netOnCard.
 func (s autoNetsSource) detectFrom(sn autoSnapshot) (nets []namedPrefix, problems []string) {
 	if sn.docker { // Brücken-Adressen sagen nichts über das Netz des Hauses
 		return nil, nil
 	}
-	family := func(rs []defaultRoute, src netip.Addr, label string) {
+	family := func(rs []defaultRoute, v6 bool, label string) {
 		best := bestRoutes(rs)
 		if len(best) == 0 {
 			return
 		}
-		var ifaces []string
-		for _, r := range best {
-			ok, pr := s.sys.kind(r.iface)
-			if pr != "" {
-				problems = append(problems, pr)
-			}
-			if !ok { // die bevorzugte Route ist keine nachgewiesene echte Karte: für diese Adressart nichts
-				return
-			}
-			ifaces = append(ifaces, r.iface)
-		}
-		if !src.IsValid() {
-			problems = append(problems, label+": Quelladresse der Standardroute nicht ermittelbar")
+		if len(best) > 1 {
+			problems = append(problems, label+": mehrere gleichrangige Standardrouten – bitte Netze von Hand eintragen")
 			return
 		}
-		got, pr := autoNetsFrom(ifaces, src, s.addrsOf)
-		problems = append(problems, pr...)
-		nets = append(nets, got...)
+		ok, pr := s.sys.kind(best[0].iface)
+		if pr != "" {
+			problems = append(problems, pr)
+		}
+		if !ok { // die bevorzugte Route ist keine nachgewiesene echte Karte: für diese Adressart nichts
+			return
+		}
+		np, ok, pr := netOnCard(best[0], v6, s.addrsOf)
+		if pr != "" {
+			problems = append(problems, label+": "+pr)
+		}
+		if ok {
+			nets = append(nets, np)
+		}
 	}
 	if sn.e4 != nil {
 		problems = append(problems, "IPv4-Routen nicht lesbar: "+sn.e4.Error())
 	} else {
 		rs, pr := parseDefaultRoutes4(sn.r4)
 		problems = append(problems, pr...)
-		family(rs, sn.src4, "IPv4")
+		family(rs, false, "IPv4")
 	}
 	if sn.e6 != nil {
 		if !errors.Is(sn.e6, os.ErrNotExist) { // fehlt die Datei, ist IPv6 aus – kein Problem
@@ -458,7 +585,7 @@ func (s autoNetsSource) detectFrom(sn autoSnapshot) (nets []namedPrefix, problem
 	} else {
 		rs, pr := parseDefaultRoutes6(sn.r6)
 		problems = append(problems, pr...)
-		family(rs, sn.src6, "IPv6")
+		family(rs, true, "IPv6")
 	}
 	return nets, problems
 }
@@ -502,7 +629,7 @@ func (h *Handler) forgetAutoNets() {
 }
 
 // serverNets liefert die automatisch erkannten eigenen Netze: höchstens autoNetsTTL alt, und bei einem
-// Treffer wird alle autoNetsCheckEvery geprüft, ob sich Routen oder Quelladresse geändert haben. Jede
+// Treffer wird alle autoNetsCheckEvery geprüft, ob sich Routen, Adressen oder der Kartennachweis geändert haben. Jede
 // Änderung des Standes (andere Bereiche, neue oder behobene Fehler) steht genau einmal im Server-Protokoll.
 func (h *Handler) serverNets() []namedPrefix {
 	if h.autoNetsFn != nil { // nur Tests
@@ -583,7 +710,11 @@ func (h *Handler) NetworkAutoNetsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Die Meldung sagt, was jetzt wirklich gilt: bei leerer Erkennung ist nichts dazugekommen.
-	if cfg := h.authNets(r.Context()); cfg.Broken || len(cfg.Auto) == 0 {
+	if cfg := h.authNets(r.Context()); cfg.Broken {
+		networkBack(w, r, "auto-on-broken", "")
+		return
+	}
+	if cfg := h.authNets(r.Context()); len(cfg.Auto) == 0 {
 		networkBack(w, r, "auto-on-none", "")
 		return
 	}

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/netip"
 	"os"
 	"strings"
 	"testing"
@@ -189,54 +188,96 @@ func TestSysKind(t *testing.T) {
 	}
 }
 
-// VLAN und Bündel zählen nur, wenn die Karten darunter ebenfalls echt sind.
-func TestSysKindVlanBond(t *testing.T) {
-	build := func(lowerReal bool) sysNet {
-		f, l := map[string]string{}, map[string]string{}
-		nic(f, l, "eth0")
-		f["/sys/class/net/eth0.10/type"] = "1"
-		f["/sys/class/net/eth0.10/uevent"] = "DEVTYPE=vlan"
-		l["/sys/class/net/eth0.10"] = virtLink + "eth0.10"
-		l["/sys/class/net/eth0.10/lower_eth0"] = "../eth0"
-		if !lowerReal {
-			f["/sys/class/net/eth0/bridge"] = ""
-		}
-		f["/sys/class/net/bond0/type"] = "1"
-		f["/sys/class/net/bond0/uevent"] = "DEVTYPE=bond"
-		f["/sys/class/net/bond0/bonding"] = ""
-		f["/sys/class/net/bond0/bonding/slaves"] = "eth0 eth1"
-		l["/sys/class/net/bond0"] = virtLink + "bond0"
-		nic(f, l, "eth1")
-		return fakeSys(f, l)
+// vlanBond baut /sys für VLAN und Bündel; mod verändert den Aufbau für die Fehlerfälle.
+func vlanBond(mod func(f, l map[string]string)) sysNet {
+	f, l := map[string]string{}, map[string]string{}
+	nic(f, l, "eth0")
+	nic(f, l, "eth1")
+	f["/sys/class/net/eth0.10/type"] = "1"
+	f["/sys/class/net/eth0.10/uevent"] = "DEVTYPE=vlan"
+	l["/sys/class/net/eth0.10"] = virtLink + "eth0.10"
+	l["/sys/class/net/eth0.10/lower_eth0"] = "../eth0"
+	f["/sys/class/net/bond0/type"] = "1"
+	f["/sys/class/net/bond0/uevent"] = "DEVTYPE=bond"
+	f["/sys/class/net/bond0/bonding"] = ""
+	f["/sys/class/net/bond0/bonding/slaves"] = "eth0 eth1"
+	l["/sys/class/net/bond0"] = virtLink + "bond0"
+	l["/sys/class/net/bond0/lower_eth0"] = "../eth0"
+	l["/sys/class/net/bond0/lower_eth1"] = "../eth1"
+	if mod != nil {
+		mod(f, l)
 	}
-	if ok, pr := build(true).kind("eth0.10"); !ok || pr != "" {
+	return fakeSys(f, l)
+}
+
+// VLAN und Bündel zählen nur, wenn die Karten darunter ebenfalls echt sind – und alles lückenlos nachweisbar ist.
+func TestSysKindVlanBond(t *testing.T) {
+	if ok, pr := vlanBond(nil).kind("eth0.10"); !ok || pr != "" {
 		t.Errorf("VLAN über echter Karte: %v %q", ok, pr)
 	}
-	if ok, _ := build(false).kind("eth0.10"); ok {
-		t.Error("VLAN über Brücke")
-	}
-	if ok, pr := build(true).kind("bond0"); !ok || pr != "" {
+	if ok, pr := vlanBond(nil).kind("bond0"); !ok || pr != "" {
 		t.Errorf("Bündel über echten Karten: %v %q", ok, pr)
 	}
-	if ok, _ := build(false).kind("bond0"); ok {
+	bridge := func(f, l map[string]string) { f["/sys/class/net/eth0/bridge"] = "" }
+	if ok, _ := vlanBond(bridge).kind("eth0.10"); ok {
+		t.Error("VLAN über Brücke")
+	}
+	if ok, _ := vlanBond(bridge).kind("bond0"); ok {
 		t.Error("Bündel mit Brücke als Mitglied")
 	}
-	// VLAN ohne erkennbare Karte darunter: nicht nachweisbar
-	f, l := map[string]string{}, map[string]string{}
-	f["/sys/class/net/v0/type"] = "1"
-	f["/sys/class/net/v0/uevent"] = "DEVTYPE=vlan"
-	l["/sys/class/net/v0"] = virtLink + "v0"
-	if ok, pr := fakeSys(f, l).kind("v0"); ok || pr == "" {
-		t.Errorf("VLAN ohne Unterkarte: %v %q", ok, pr)
+	bad := []struct {
+		name, card string
+		mod        func(f, l map[string]string)
+	}{
+		{"VLAN: Verweis zeigt auf andere Karte", "eth0.10", func(f, l map[string]string) { l["/sys/class/net/eth0.10/lower_eth0"] = "../eth1" }},
+		{"VLAN: Karte darunter fehlt", "eth0.10", func(f, l map[string]string) {
+			delete(f, "/sys/class/net/eth0/type")
+			delete(f, "/sys/class/net/eth0/uevent")
+			delete(f, "/sys/class/net/eth0/device")
+			delete(l, "/sys/class/net/eth0")
+		}},
+		{"VLAN: ohne Unterkarte", "eth0.10", func(f, l map[string]string) { delete(l, "/sys/class/net/eth0.10/lower_eth0") }},
+		{"VLAN: zwei Unterkarten", "eth0.10", func(f, l map[string]string) { l["/sys/class/net/eth0.10/lower_eth1"] = "../eth1" }},
+		{"Bündel: Mitglieder unlesbar", "bond0", func(f, l map[string]string) { delete(f, "/sys/class/net/bond0/bonding/slaves") }},
+		{"Bündel: Mitglieder leer", "bond0", func(f, l map[string]string) { f["/sys/class/net/bond0/bonding/slaves"] = "" }},
+		{"Bündel: Mitglieder widersprechen den Verweisen", "bond0", func(f, l map[string]string) { f["/sys/class/net/bond0/bonding/slaves"] = "eth0" }},
+		{"Bündel: anderes Mitglied", "bond0", func(f, l map[string]string) { f["/sys/class/net/bond0/bonding/slaves"] = "eth0 eth9" }},
+		{"Bündel: Verweis falsch", "bond0", func(f, l map[string]string) { l["/sys/class/net/bond0/lower_eth1"] = "../eth0" }},
+		{"Bündel: Mitglied ohne Karte", "bond0", func(f, l map[string]string) {
+			f["/sys/class/net/bond0/bonding/slaves"] = "eth0 eth1 eth2"
+			l["/sys/class/net/bond0/lower_eth2"] = "../eth2"
+		}},
+	}
+	for _, c := range bad {
+		ok, pr := vlanBond(c.mod).kind(c.card)
+		if ok || pr == "" {
+			t.Errorf("%s: ok=%v problem=%q (erwartet: abgelehnt mit Meldung)", c.name, ok, pr)
+		}
+	}
+	// Bündel ohne lower_*-Verweise: die Mitglieder aus slaves gelten, jedes wird einzeln geprüft
+	noLinks := func(f, l map[string]string) {
+		delete(l, "/sys/class/net/bond0/lower_eth0")
+		delete(l, "/sys/class/net/bond0/lower_eth1")
+	}
+	if ok, pr := vlanBond(noLinks).kind("bond0"); !ok || pr != "" {
+		t.Errorf("Bündel nur mit slaves: %v %q", ok, pr)
+	}
+	// Karte darunter nicht prüfbar (Zugriffsfehler beim Nachsehen)
+	s := vlanBond(nil)
+	st := s.stat
+	s.stat = func(p string) (bool, bool) {
+		if p == "/sys/class/net/eth1" {
+			return false, false
+		}
+		return st(p)
+	}
+	if ok, pr := s.kind("bond0"); ok || pr == "" {
+		t.Errorf("Mitglied nicht prüfbar: %v %q", ok, pr)
 	}
 }
 
-// IPv6 länger als /64 ... siehe auth_autonets_test.go. Hier: Auswahl der Route und des Netzes.
-func src(r4, r6 string, addrs map[string][]string, sys sysNet, s4, s6 string) autoNetsSource {
-	parse := func(s string) netip.Addr {
-		a, _ := netip.ParseAddr(s)
-		return a
-	}
+// Auswahl der Route und des Netzes. Das Gateway der Standardroute (def4: 192.168.0.1) bestimmt das IPv4-Netz.
+func src(r4, r6 string, addrs map[string][]string, sys sysNet) autoNetsSource {
 	return autoNetsSource{
 		readFile: func(f string) ([]byte, error) {
 			if strings.HasSuffix(f, "ipv6_route") {
@@ -247,12 +288,6 @@ func src(r4, r6 string, addrs map[string][]string, sys sysNet, s4, s6 string) au
 		addrsOf: fakeAddrs(addrs),
 		docker:  func() bool { return false },
 		sys:     sys,
-		srcOf: func(v6 bool) netip.Addr {
-			if v6 {
-				return parse(s6)
-			}
-			return parse(s4)
-		},
 	}
 }
 
@@ -266,34 +301,36 @@ func prefixes(l []namedPrefix) string {
 
 func TestAutoNetsDetect(t *testing.T) {
 	addrs := map[string][]string{
-		"eth0": {"192.168.1.10/24", "10.77.0.5/24", "2a02:f90:e128:500::14/64", "fd00:20::5/64", "2a02:f90:e128:500::1/128"},
+		"eth0": {"192.168.0.10/24", "10.77.0.5/24", "2a02:f90:e128:500::14/64", "2a02:f90:e128:500::1/128"},
 		"eth1": {"10.5.0.7/24"},
+		"eth2": {"192.168.0.20/24", "2a02:f90:e128:500::14/64", "fd00:20::5/64"},
 	}
 	r4 := route4Lines(def4("eth0", "0003", "100"))
 	r6 := def6("eth0", "00000003", "00000064") + "\n"
-	// Normalfall: je Adressart nur das Netz der Quelladresse – nicht das Gastnetz (10.77.0.0/24) auf derselben Karte
-	got, pr := src(r4, r6, addrs, ethSys(), "192.168.1.10", "2a02:f90:e128:500::14").detect()
-	if prefixes(got) != "192.168.1.0/24 2a02:f90:e128:500::/64" || len(pr) != 0 {
+	// Normalfall: IPv4 nur das Netz mit dem Gateway (nicht das Gastnetz auf derselben Karte), IPv6 das eine Netz
+	got, pr := src(r4, r6, addrs, ethSys()).detect()
+	if prefixes(got) != "192.168.0.0/24 2a02:f90:e128:500::/64" || len(pr) != 0 {
 		t.Fatalf("Normalfall: %q %v", prefixes(got), pr)
 	}
-	// IPv4-Quelladresse im Gastnetz: dann ist es das Netz der Route
-	got, _ = src(r4, "", addrs, ethSys(), "10.77.0.5", "").detect()
-	if prefixes(got) != "10.77.0.0/24" {
-		t.Errorf("Quelladresse im anderen Netz: %q", prefixes(got))
+	// Gateway in keinem Netz der Karte: nichts
+	other := map[string][]string{"eth0": {"10.77.0.5/24"}}
+	if got, _ = src(r4, "", other, ethSys()).detect(); len(got) != 0 {
+		t.Errorf("Gateway fremd: %q", prefixes(got))
 	}
-	// Quelladresse unbekannt: nichts (und ein Problem)
-	got, pr = src(r4, "", addrs, ethSys(), "", "").detect()
-	if len(got) != 0 || len(pr) != 1 {
-		t.Errorf("ohne Quelladresse: %q %v", prefixes(got), pr)
+	// mehrere Netze auf der Karte, beide mit dem Gateway im Netz geht nicht – IPv6: global und ULA = nichts
+	multi := map[string][]string{"eth0": {"192.168.0.10/24", "2a02:f90:e128:500::14/64", "fd00:20::5/64"}}
+	got, pr = src(r4, r6, multi, ethSys()).detect()
+	if prefixes(got) != "192.168.0.0/24" || len(pr) != 1 || !strings.Contains(pr[0], "von Hand") {
+		t.Errorf("mehrere IPv6-Netze: %q %v", prefixes(got), pr)
 	}
-	// Quelladresse gehört nicht zur Karte der Route: nichts
-	if got, _ = src(r4, "", addrs, ethSys(), "172.16.9.9", "").detect(); len(got) != 0 {
-		t.Errorf("fremde Quelladresse: %q", prefixes(got))
+	// zwei Adressen im selben Netz zählen als ein Netz
+	same := map[string][]string{"eth0": {"192.168.0.10/24", "192.168.0.11/24"}}
+	if got, _ = src(r4, "", same, ethSys()).detect(); prefixes(got) != "192.168.0.0/24" {
+		t.Errorf("zwei Adressen, ein Netz: %q", prefixes(got))
 	}
-	// Die bevorzugte Route (Metrik 50) führt über einen Tunnel: KEINE Karte dieser Adressart – nicht die
-	// nachrangige Ethernet-Route (Metrik 100)
+	// Die bevorzugte Route (Metrik 50) führt über einen Tunnel: KEINE Karte dieser Adressart
 	tun := route4Lines(def4("tailscale0", "0001", "50"), def4("eth0", "0003", "100"))
-	if got, _ = src(tun, "", addrs, ethSys(), "192.168.1.10", "").detect(); len(got) != 0 {
+	if got, _ = src(tun, "", addrs, ethSys()).detect(); len(got) != 0 {
 		t.Errorf("bevorzugter Tunnel: %q", prefixes(got))
 	}
 	// Dasselbe mit einer Brücke als bevorzugte Route
@@ -304,38 +341,40 @@ func TestAutoNetsDetect(t *testing.T) {
 	l["/sys/class/net/vmbr0"] = virtLink + "vmbr0"
 	f["/sys/class/net/vmbr0/uevent"] = ""
 	br := route4Lines(def4("vmbr0", "0003", "50"), def4("eth0", "0003", "100"))
-	if got, _ = src(br, "", addrs, fakeSys(f, l), "192.168.1.10", "").detect(); len(got) != 0 {
+	if got, _ = src(br, "", addrs, fakeSys(f, l)).detect(); len(got) != 0 {
 		t.Errorf("bevorzugte Brücke: %q", prefixes(got))
 	}
-	// gleiche Metrik: nur wenn alle Kandidaten geeignet sind
-	tie := route4Lines(def4("eth0", "0003", "100"), def4("eth1", "0003", "100"))
-	got, _ = src(tie, "", addrs, ethSys(), "192.168.1.10", "").detect()
-	if prefixes(got) != "192.168.1.0/24" { // beide geeignet; nur das Netz der Quelladresse
-		t.Errorf("gleiche Metrik, beide echt: %q", prefixes(got))
+	// gleichrangige Routen über zwei Karten: die Adressart bleibt leer, ein Problem steht im Ergebnis
+	tie := route4Lines(def4("eth0", "0003", "100"), def4("eth2", "0003", "100"))
+	tieSys := func() sysNet {
+		f, l := map[string]string{}, map[string]string{}
+		nic(f, l, "eth0")
+		nic(f, l, "eth2")
+		return fakeSys(f, l)
+	}()
+	got, pr = src(tie, "", addrs, tieSys).detect()
+	if len(got) != 0 || len(pr) != 1 || !strings.Contains(pr[0], "gleichrangige") {
+		t.Errorf("gleiche Metrik, zwei Karten: %q %v", prefixes(got), pr)
 	}
-	tie2 := route4Lines(def4("eth0", "0003", "100"), def4("tailscale0", "0001", "100"))
-	if got, _ = src(tie2, "", addrs, ethSys(), "192.168.1.10", "").detect(); len(got) != 0 {
-		t.Errorf("gleiche Metrik mit Tunnel: %q", prefixes(got))
-	}
-	// getrennte Adressarten: Brücke bei IPv6 sperrt IPv4 nicht
+	// getrennte Adressarten: ein Tunnel bei IPv6 sperrt IPv4 nicht
 	mixed6 := def6("tailscale0", "00000003", "00000032") + "\n" + def6("eth0", "00000003", "00000064") + "\n"
-	got, _ = src(r4, mixed6, addrs, ethSys(), "192.168.1.10", "2a02:f90:e128:500::14").detect()
-	if prefixes(got) != "192.168.1.0/24" {
+	got, _ = src(r4, mixed6, addrs, ethSys()).detect()
+	if prefixes(got) != "192.168.0.0/24" {
 		t.Errorf("getrennte Adressarten: %q", prefixes(got))
 	}
 	// Docker: nichts
-	d := src(r4, r6, addrs, ethSys(), "192.168.1.10", "2a02:f90:e128:500::14")
+	d := src(r4, r6, addrs, ethSys())
 	d.docker = func() bool { return true }
 	if got, _ := d.detect(); len(got) != 0 {
 		t.Errorf("Docker: %q", prefixes(got))
 	}
 	// Karte ohne nachweisbare Art: nichts, Problem steht im Ergebnis
-	got, pr = src(r4, "", addrs, fakeSys(map[string]string{"/sys/class/net/eth0/type": "1"}, map[string]string{}), "192.168.1.10", "").detect()
+	got, pr = src(r4, "", addrs, fakeSys(map[string]string{"/sys/class/net/eth0/type": "1"}, map[string]string{})).detect()
 	if len(got) != 0 || len(pr) == 0 {
 		t.Errorf("unbekannte Art: %q %v", prefixes(got), pr)
 	}
 	// Lesefehler: nur diese Adressart bleibt leer, die andere gilt weiter
-	e := src(r4, r6, addrs, ethSys(), "192.168.1.10", "2a02:f90:e128:500::14")
+	e := src(r4, r6, addrs, ethSys())
 	e.readFile = func(f string) ([]byte, error) {
 		if strings.HasSuffix(f, "ipv6_route") {
 			return nil, errors.New("Zugriff verweigert")
@@ -343,10 +382,10 @@ func TestAutoNetsDetect(t *testing.T) {
 		return []byte(r4), nil
 	}
 	got, pr = e.detect()
-	if prefixes(got) != "192.168.1.0/24" || len(pr) != 1 || !strings.Contains(pr[0], "IPv6") {
+	if prefixes(got) != "192.168.0.0/24" || len(pr) != 1 || !strings.Contains(pr[0], "IPv6") {
 		t.Errorf("IPv6-Datei nicht lesbar: %q %v", prefixes(got), pr)
 	}
-	// fehlende IPv6-Datei = IPv6 aus, kein Problem; fehlende IPv4-Datei ist eins
+	// fehlende IPv6-Datei = IPv6 aus, kein Problem
 	e.readFile = func(f string) ([]byte, error) {
 		if strings.HasSuffix(f, "ipv6_route") {
 			return nil, os.ErrNotExist
@@ -363,56 +402,87 @@ func TestAutoNetsDetect(t *testing.T) {
 	}
 }
 
-// Der Erkennungsstand über den echten Erkennungsweg (nicht autoNetsFn): Wechsel der Route oder Adresse wird
+func resetCheck(h *Handler) {
+	h.autoNetCache.mu.Lock()
+	h.autoNetCache.checked = time.Time{}
+	h.autoNetCache.mu.Unlock()
+}
+
+// Der Erkennungsstand über den echten Erkennungsweg: Wechsel der Route, der Adresse oder des /sys-Nachweises wird
 // ohne Ablauf der Zeit bemerkt; Umschalten verwirft ihn sofort.
 func TestServerNetsCache(t *testing.T) {
-	addrs := map[string][]string{"eth0": {"192.168.1.10/24", "192.168.2.10/24"}}
+	addrs := map[string][]string{"eth0": {"192.168.0.10/24"}}
 	r4 := route4Lines(def4("eth0", "0003", "100"))
-	s4 := "192.168.1.10"
+	sys := ethSys()
 	calls := 0
 	h := &Handler{}
 	h.autoNetsSrcFn = func() autoNetsSource {
 		calls++
-		return src(r4, "", addrs, ethSys(), s4, "")
+		return src(r4, "", addrs, sys)
 	}
-	if got := h.serverNets(); prefixes(got) != "192.168.1.0/24" {
+	if got := h.serverNets(); prefixes(got) != "192.168.0.0/24" {
 		t.Fatalf("erste Erkennung: %q", prefixes(got))
 	}
 	// innerhalb der Prüfpause: derselbe Stand ohne neue Abfrage der Quelle
-	s4 = "192.168.2.10"
+	addrs = map[string][]string{"eth0": {"192.168.0.10/16"}}
 	n := calls
-	if got := h.serverNets(); prefixes(got) != "192.168.1.0/24" || calls != n {
+	if got := h.serverNets(); prefixes(got) != "192.168.0.0/24" || calls != n {
 		t.Fatalf("in der Prüfpause neu erkannt: %q (%d Aufrufe)", prefixes(got), calls-n)
 	}
-	// nach der Prüfpause: die geänderte Quelladresse wird bemerkt, obwohl die Zeit nicht abgelaufen ist
+	// nach der Prüfpause: allein die geänderte Präfixlänge wird bemerkt (Route und Adresse gleich)
 	h.autoNetCache.mu.Lock()
 	h.autoNetCache.checked = time.Now().Add(-time.Minute / 2)
 	h.autoNetCache.mu.Unlock()
-	if got := h.serverNets(); prefixes(got) != "192.168.2.0/24" {
-		t.Fatalf("Adresswechsel nicht bemerkt: %q", prefixes(got))
+	if got := h.serverNets(); prefixes(got) != "192.168.0.0/16" {
+		t.Fatalf("Präfixlänge nicht bemerkt: %q", prefixes(got))
 	}
-	// Wechsel der Standardroute (andere Karte, Tunnel bevorzugt): leer
+	// /sys-Nachweis zurückgezogen (Karte wird zur Brücke), Routen und Adressen unverändert: Netz verschwindet
+	f, l := map[string]string{}, map[string]string{}
+	nic(f, l, "eth0")
+	f["/sys/class/net/eth0/bridge"] = ""
+	sys = fakeSys(f, l)
+	resetCheck(h)
+	if got := h.serverNets(); len(got) != 0 {
+		t.Fatalf("Entzug des Nachweises nicht bemerkt: %q", prefixes(got))
+	}
+	// Nachweis der Karte unter einem VLAN zurückgezogen
+	addrs = map[string][]string{"eth0.10": {"192.168.0.10/24"}}
+	r4 = route4Lines(def4("eth0.10", "0003", "100"))
+	sys = vlanBond(nil)
+	resetCheck(h)
+	if got := h.serverNets(); prefixes(got) != "192.168.0.0/24" {
+		t.Fatalf("VLAN: %q", prefixes(got))
+	}
+	sys = vlanBond(func(f, l map[string]string) { f["/sys/class/net/eth0/bridge"] = "" })
+	resetCheck(h)
+	if got := h.serverNets(); len(got) != 0 {
+		t.Fatalf("Entzug unter dem VLAN nicht bemerkt: %q", prefixes(got))
+	}
+	// Wechsel der Standardroute (Tunnel bevorzugt): leer
+	addrs = map[string][]string{"eth0": {"192.168.0.10/24"}}
+	sys = ethSys()
+	r4 = route4Lines(def4("eth0", "0003", "100"))
+	resetCheck(h)
+	if got := h.serverNets(); prefixes(got) != "192.168.0.0/24" {
+		t.Fatalf("Ausgangslage: %q", prefixes(got))
+	}
 	r4 = route4Lines(def4("tailscale0", "0001", "10"), def4("eth0", "0003", "100"))
-	h.autoNetCache.mu.Lock()
-	h.autoNetCache.checked = time.Time{}
-	h.autoNetCache.mu.Unlock()
+	resetCheck(h)
 	if got := h.serverNets(); len(got) != 0 {
 		t.Fatalf("Routenwechsel nicht bemerkt: %q", prefixes(got))
 	}
 	// Umschalten verwirft sofort, auch innerhalb der Prüfpause
 	r4 = route4Lines(def4("eth0", "0003", "100"))
-	s4 = "192.168.1.10"
 	h.forgetAutoNets()
-	if got := h.serverNets(); prefixes(got) != "192.168.1.0/24" {
+	if got := h.serverNets(); prefixes(got) != "192.168.0.0/24" {
 		t.Fatalf("nach dem Umschalten: %q", prefixes(got))
 	}
 	// Ablauf der Zeit: neu erkennen
-	r4 = route4Lines(def4("eth0", "0003", "100"))
-	s4 = "192.168.2.10"
+	addrs = map[string][]string{"eth0": {"192.168.0.10/25"}}
 	h.autoNetCache.mu.Lock()
 	h.autoNetCache.at = time.Now().Add(-2 * autoNetsTTL)
 	h.autoNetCache.mu.Unlock()
-	if got := h.serverNets(); prefixes(got) != "192.168.2.0/24" {
+	if got := h.serverNets(); prefixes(got) != "192.168.0.0/25" {
 		t.Fatalf("nach Ablauf: %q", prefixes(got))
 	}
 }

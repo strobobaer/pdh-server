@@ -138,7 +138,7 @@ func adoptThroughRouter(t *testing.T, source string) {
 
 	// echte Erkennung mit gefälschter Quelle (nicht autoNetsFn): Routen, Karte und Quelladresse
 	h.autoNetsSrcFn = func() autoNetsSource {
-		return src(route4Lines(def4("eth0", "0003", "100")), "", map[string][]string{"eth0": {"192.168.1.10/24"}}, ethSys(), "192.168.1.10", "")
+		return src(route4Lines(def4("eth0", "0003", "100")), "", map[string][]string{"eth0": {"192.168.0.10/24"}}, ethSys())
 	}
 	h.forgetAutoNets()
 
@@ -192,12 +192,12 @@ func adoptThroughRouter(t *testing.T, source string) {
 	if w := send(adm, "/admin/network/auto-nets", url.Values{"on": {"1"}}, same); w.Code != http.StatusSeeOther || val() != "1" {
 		t.Fatalf("Schalter an: %d %q", w.Code, val())
 	}
-	if cfg := h.authNets(e.ctx); cfg.AutoOff || len(cfg.Auto) != 1 || cfg.Auto[0].P != netip.MustParsePrefix("192.168.1.0/24") {
+	if cfg := h.authNets(e.ctx); cfg.AutoOff || len(cfg.Auto) != 1 || cfg.Auto[0].P != netip.MustParsePrefix("192.168.0.0/24") {
 		t.Errorf("eingeschaltet, aber Auto=%v aus=%v", cfg.Auto, cfg.AutoOff)
 	}
 	// Einschalten bei leerer Erkennung: die Meldung verspricht nichts
 	h.autoNetsSrcFn = func() autoNetsSource {
-		return src(route4Lines(def4("tailscale0", "0001", "10")), "", nil, ethSys(), "", "")
+		return src(route4Lines(def4("tailscale0", "0001", "10")), "", nil, ethSys())
 	}
 	send(adm, "/admin/network/auto-nets", url.Values{"on": {"0"}}, same)
 	if w := send(adm, "/admin/network/auto-nets", url.Values{"on": {"1"}}, same); !strings.Contains(w.Header().Get("Location"), "n=auto-on-none") {
