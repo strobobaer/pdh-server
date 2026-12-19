@@ -620,6 +620,7 @@ type Handler struct {
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 	authNetCache     authNetsCache      // Netze für innen/außen und Karten (auth_nets.go)
 	sec              secState           // Sicherheitsschalter, Zähler, CSP-Meldungen (security.go)
+	uploads          uploadsState       // Prüfung und Zähler der Dateien unter /uploads (uploads_guard.go)
 
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.
 	hasPermHook     func(*http.Request, string) bool
@@ -989,6 +990,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/stocktake/{id}/reverse", h.StocktakeReverseWeb)
 	r.Post("/inventory/scan/{kind:delivery|part}", h.InventoryScanUploadWeb)
 	r.Get("/inventory/scan/{id}", h.InventoryScanDetail)
+	r.Get("/inventory/scan/{id}/file/{n}", h.InventoryScanFile) // Foto/PDF des Scans: nur mit Teile-Recht (nie unter /uploads)
 	r.Post("/inventory/scan/{id}/apply", h.InventoryScanApplyWeb)
 	r.Post("/inventory/scan/{id}/create", h.InventoryScanCreatePartWeb)
 	r.Post("/inventory", h.CreatePart)

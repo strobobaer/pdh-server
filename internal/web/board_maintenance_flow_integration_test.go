@@ -179,7 +179,7 @@ func TestBoardMaintenanceFlowIntegration(t *testing.T) {
 	var feedback string
 	_ = pool.QueryRow(ctx, `SELECT m.body FROM chat_messages m JOIN chat_members cm ON cm.conversation_id = m.conversation_id
 		WHERE cm.user_id = $1::uuid AND m.body LIKE '%Wartung erledigt%' ORDER BY m.created_at DESC LIMIT 1`, bossID).Scan(&feedback)
-	if !strings.Contains(feedback, "Tim Technik") || !strings.Contains(feedback, "Nächster Termin") || !strings.Contains(feedback, "Protokoll: /uploads/") {
+	if !strings.Contains(feedback, "Tim Technik") || !strings.Contains(feedback, "Nächster Termin") || !strings.Contains(feedback, "Protokoll: am Auftrag") || strings.Contains(feedback, "/uploads/") {
 		t.Fatalf("Rückmeldung: %q", feedback)
 	}
 	var status string

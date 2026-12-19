@@ -1,6 +1,7 @@
 package web
 
 import (
+	"mime"
 	"net/http"
 	"os"
 	"path"
@@ -18,16 +19,100 @@ import (
 // mit Namen, die Windows wie „esppdh“ öffnet („esppdh.“, „esppdh “, „esppdh::$DATA“), und über
 // einen zweiten Weg zum selben Ordner im Dateisystem (Verweis wie uploads/uploads -> uploads):
 // geprüft werden der bereinigte Pfad und der echte Pfad des Ziels.
-func UploadsHandler(dir string) http.Handler {
+//
+// Diese Fassung liefert ohne Anmeldung aus (Grundbaustein und Tests). Im Server hängt
+// (*Handler).UploadsHandler (uploads_guard.go) die Prüfung von Anmeldung und Sicht davor.
+func UploadsHandler(dir string) http.Handler { return newUploadsHandler(dir, nil) }
+
+// uploadsGrant: Ergebnis der Prüfung (uploads_guard.go) für die Antwort einer Datei.
+type uploadsGrant struct {
+	filename string // ursprünglicher Dateiname für den Download ("" = ohne Namen)
+	cache    string // Cache-Control ("" = keine Angabe)
+}
+
+// uploadsGuard prüft eine Datei vor der Auslieferung. false = die Antwort ist schon geschrieben.
+type uploadsGuard func(w http.ResponseWriter, r *http.Request, rel string) (uploadsGrant, bool)
+
+// newUploadsHandler: der Dateiserver mit den festen Sperren (Ordnerlisten, private Ordner), den Schutz-Kopfzeilen
+// und – wenn gesetzt – der Prüfung guard.
+func newUploadsHandler(dir string, guard uploadsGuard) http.Handler {
 	files := http.StripPrefix("/uploads/", http.FileServer(http.Dir(dir)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if uploadsHidden(r.URL.Path) || uploadsInPrivate(dir, r.URL.Path) || uploadsIsDir(dir, r.URL.Path) {
+		if guard != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if guard != nil && uploadsPathTricky(r.URL.Path) {
+			uploadsDeny(w)
 			http.NotFound(w, r)
 			return
 		}
+		if uploadsHidden(r.URL.Path) || uploadsInPrivate(dir, r.URL.Path) || uploadsIsDir(dir, r.URL.Path) {
+			if guard != nil {
+				uploadsDeny(w)
+			}
+			http.NotFound(w, r)
+			return
+		}
+		var gr uploadsGrant
+		if guard != nil {
+			var ok bool
+			if gr, ok = guard(w, r, uploadsRel(r.URL.Path)); !ok {
+				return
+			}
+		}
 		uploadsHeaders(w, r.URL.Path)
+		if gr.cache != "" {
+			w.Header().Set("Cache-Control", gr.cache)
+		}
+		if gr.filename != "" {
+			disp := "attachment"
+			if t, ok := uploadTypes[strings.ToLower(path.Ext(r.URL.Path))]; ok && t.inline {
+				disp = "inline"
+			}
+			if v := mime.FormatMediaType(disp, map[string]string{"filename": gr.filename}); v != "" {
+				w.Header().Set("Content-Disposition", v)
+			}
+		}
 		files.ServeHTTP(w, r)
 	})
+}
+
+// uploadsRel: der bereinigte Pfad unter uploads ("ticket/<id>/1.jpg"); "" für die Wurzel. Gebildet genau wie
+// http.FileServer ihn bildet (path.Clean, kein Ersetzen von „\“) – sonst prüfte die Klassenregel eine andere Datei
+// als die, die ausgeliefert wird. Pfade mit „\“ oder „..“ lässt uploadsPathTricky schon vorher abweisen.
+func uploadsRel(urlPath string) string {
+	rest := strings.TrimPrefix(strings.TrimPrefix(urlPath, "/uploads"), "/")
+	return strings.TrimPrefix(path.Clean("/"+rest), "/")
+}
+
+// uploadsRelStored: wie uploadsRel für einen in der Datenbank gespeicherten Pfad (kann „\“ oder ein Präfix
+// „uploads/“ enthalten).
+func uploadsRelStored(stored string) string {
+	return uploadsRel("/uploads/" + strings.TrimPrefix(strings.ReplaceAll(stored, `\`, "/"), "uploads/"))
+}
+
+// uploadsPathTricky: Pfade, die nie eine echte Datei meinen: „\“ (nach dem Dekodieren, auch aus %5C) und „..“.
+func uploadsPathTricky(urlPath string) bool {
+	if strings.Contains(urlPath, `\`) {
+		return true
+	}
+	for _, seg := range strings.Split(urlPath, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+// uploadsDirKey: der Ordnername so, wie Windows ihn öffnet (ohne Punkte und Leerzeichen am Ende, ohne „:“-Strom,
+// ohne Rücksicht auf Groß-/Kleinschreibung) – für die Klassenregeln der Ordner.
+func uploadsDirKey(seg string) string {
+	if i := strings.IndexByte(seg, ':'); i >= 0 {
+		seg = seg[:i]
+	}
+	return strings.ToLower(strings.TrimRight(seg, ". "))
 }
 
 // uploadType: fester Inhaltstyp je Endung und ob die Datei im Browser angezeigt werden darf (inline).

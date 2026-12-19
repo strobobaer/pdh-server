@@ -557,7 +557,7 @@ func main() {
 	web.RegisterVendorRoutes(r, webHandler)
 
 	// Static uploads – ohne uploads/esppdh (Firmware nur über die Seiten mit Recht)
-	r.Handle("/uploads/*", web.UploadsHandler(attachments.UploadDir))
+	r.Handle("/uploads/*", webHandler.UploadsHandler(attachments.UploadDir))
 
 	// Zertifizierungsstelle für Nextcloud: CA-Zertifikat und Sperrliste öffentlich
 	// (Geräte installieren die CA, nginx holt die Sperrliste; pki_web.go)

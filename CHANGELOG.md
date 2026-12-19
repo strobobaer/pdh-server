@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.279] – 2026-12-19
+
+### Sicherheit
+
+- Fotos, Anhänge und Dokumente unter `/uploads` liefert das PDH künftig nur noch mit Anmeldung und nur dann aus, wenn die Person den zugehörigen Vorgang oder Datensatz auch auf dessen Seite sehen darf (Abteilung, „Anlage im Bau“, Archiv). Öffentlich bleiben nur Firmenlogos und Signaturbilder.
+- Unter Verwaltung → Server → Security legst du für diese Prüfung fest: „Nur melden“ (Vorgabe, nichts wird gesperrt, nur gezählt, was künftig abgewiesen würde), „Durchsetzen“ oder „Aus“ als Notbremse. Die Zähler der letzten 7 Tage stehen auf derselben Seite, ohne Namen von Personen oder Dateien.
+- Profilbilder, Office-Vorlagen und die Fotos der Lieferschein-Erkennung sind unter `/uploads` immer gesperrt (auch bei „Aus“); sie öffnen sich nur über ihre eigenen Seiten mit Prüfung des Rechts. Pfade mit Rückwärtsstrich oder `..` und andere Schreibweisen dieser Ordner weist das PDH ab; jede Ablehnung wird nicht zwischengespeichert.
+- Gäste am Leitstand öffnen die Dokumente eines Bausteins „Dokumente“ über ihren Leitstand, nicht mehr über die Dateiadresse.
+- Für die Datei unter `/uploads` gilt dieselbe Sichtregel wie für die Anhangsliste der Schnittstelle (`/api/v1/attachments/{art}/{id}`): Ansichtsrecht der Art oder Beteiligung, dazu die Abteilung.
+- Die Rückmeldung „Wartung erledigt“ enthält keine Dateiadresse mehr, sondern verweist auf den Auftrag.
+- Dateien werden mit `Cache-Control: private, no-cache` und dem ursprünglichen Dateinamen ausgeliefert. Nach dem Umschalten auf „Durchsetzen“ kann ein davorgeschalteter Cache (z. B. Cloudflare) noch alte Antworten halten – dort einmal alles aus dem Cache löschen.
+
 ## [0.82.278] – 2026-12-19
 
 ### Sicherheit

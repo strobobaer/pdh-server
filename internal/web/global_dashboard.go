@@ -81,6 +81,7 @@ func (h *Handler) GlobalDashboardRoutes() chi.Router {
 	r.Post("/open", h.GlobalDashboardOpen)
 	r.Post("/create", h.GlobalDashboardCreate)
 	r.Post("/photos/{kind}/{id}", h.GlobalPhotosWeb)                // Fotos zum gerade angelegten Vorgang
+	r.With(h.boardGuestGate).Get("/doc/{id}", h.GlobalDoc)          // Datei eines Bausteins „Dokumente“ für Gäste (display_docs.go)
 	r.With(h.boardGuestGate).Get("/unseen", h.GlobalUnseen)         // Neu-Markierung fuer Gaeste (30 Minuten, ohne Speicher)
 	r.With(h.boardGuestGate).Get("/feed/{kind}/{id}", h.GlobalFeed) // Meldungen für Gäste über den Link (feed_guest.go)
 	// erst Herkunft und Grenze je Absender, dann die Einmal-Sperre (die in die Datenbank schreibt)
@@ -284,6 +285,9 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 		}
 		if bl.Type == "dokumente" {
 			v.Doc = h.docViewFor(ctx, bl.Config, 420)
+			if !loggedIn { // Gäste öffnen die Datei nur über ihren Leitstand (display_docs.go), nie über /uploads
+				guestDocURLs(&v.Doc, board.Slug)
+			}
 		}
 		if bl.Type == "links" {
 			for _, slug := range strings.Split(bl.Config["boards"], ",") {

@@ -281,6 +281,8 @@ func (h *Handler) apiAttachmentList(r *http.Request, refType, refID string) (int
 	if attachmentRefPrivate(refType) {
 		return http.StatusNotFound, "nicht gefunden"
 	}
+	// Die Sichtprüfung der Liste steht in apiReadGuard/apiAttachmentView (immer, unabhängig vom Schalter für
+	// /uploads); die Datei unter /uploads nutzt dieselbe Regel (uploads_sight.go).
 	return 0, ""
 }
 

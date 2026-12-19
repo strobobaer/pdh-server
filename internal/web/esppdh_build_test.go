@@ -845,7 +845,7 @@ func TestUploadsHandlerHidesEsppdh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(src), `r.Handle("/uploads/*", web.UploadsHandler(`) || strings.Contains(string(src), `http.FileServer(http.Dir("uploads"))`) {
+	if !strings.Contains(string(src), `r.Handle("/uploads/*", webHandler.UploadsHandler(`) || strings.Contains(string(src), `http.FileServer(http.Dir("uploads"))`) {
 		t.Error("main.go liefert uploads nicht über UploadsHandler aus")
 	}
 }

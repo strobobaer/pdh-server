@@ -124,7 +124,9 @@ func maintDoneMessage(p *maintProtocol, taskID, pdfURL string, next *maintenance
 		}
 	}
 	if pdfURL != "" {
-		b.WriteString("\nProtokoll: " + pdfURL)
+		// Kein Dateilink mehr (Sicherheitspaket 7): Dateien unter /uploads öffnet nur, wer angemeldet ist und den
+		// Auftrag sehen darf – das Protokoll steht am Auftrag.
+		b.WriteString("\nProtokoll: am Auftrag (Knopf „Protokoll“, Karte „Fotos & Dokumente“)")
 	}
 	b.WriteString("\nAuftrag: /maintenance/tasks/" + taskID)
 	return b.String()

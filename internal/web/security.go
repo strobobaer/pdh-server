@@ -25,6 +25,7 @@ import (
 const (
 	keySecCSRF    = "security.csrf"          // "on" (Vorgabe) | "off" (Notbremse)
 	keySecCSP     = "security.csp_mode"      // "frame" (Vorgabe) | "report" | "enforce" | "off"
+	keySecUploads = "security.uploads_mode"  // "report" (Vorgabe) | "enforce" | "off" – Dateien unter /uploads (uploads_guard.go)
 	keySecFrame   = "security.frame_origins" // weitere Herkünfte, die das PDH einbetten dürfen
 	keySecCORS    = "security.cors_origins"  // Herkünfte mit CORS-Zugriff auf die Schnittstellen
 	keySecHosts   = "security.trusted_hosts" // weitere Rechnernamen für die Herkunftsprüfung (CSRF)
@@ -45,6 +46,7 @@ const (
 type secConfig struct {
 	CSRF         bool
 	CSP          string // off | report | frame | enforce (frame: Einbetten durchsetzen, sonst melden – Vorgabe)
+	Uploads      string // off | report | enforce (Dateien unter /uploads)
 	Frame        []string
 	CORS         []string
 	Hosts        []string
@@ -57,7 +59,7 @@ type secConfig struct {
 }
 
 func defaultSecConfig() *secConfig {
-	return &secConfig{CSRF: true, CSP: "frame", BodyMB: secDefaultBodyMB}
+	return &secConfig{CSRF: true, CSP: "frame", Uploads: "report", BodyMB: secDefaultBodyMB}
 }
 
 // secState: Zwischenspeicher und Zähler im Handler.
@@ -117,6 +119,9 @@ func (h *Handler) secCfg() *secConfig {
 	if err != nil {
 		if s.cfg == nil {
 			s.cfg = defaultSecConfig()
+			// Nie gelesen (Datenbank beim Start nicht erreichbar): die Dateien unter /uploads nicht lockern. Ohne
+			// Datenbank lässt sich ohnehin nichts prüfen (503); war „Durchsetzen“ gespeichert, gilt es weiter.
+			s.cfg.Uploads = "enforce"
 		}
 		s.at = time.Now().Add(secCacheTTL - secRetryAfter) // bald noch einmal versuchen
 		return s.cfg
@@ -156,6 +161,10 @@ func parseSecConfig(v map[string]string) *secConfig {
 	switch v[keySecCSP] {
 	case "off", "enforce", "report":
 		c.CSP = v[keySecCSP]
+	}
+	switch v[keySecUploads] {
+	case "off", "enforce", "report":
+		c.Uploads = v[keySecUploads]
 	}
 	c.Frame = splitOrigins(v[keySecFrame])
 	c.CORS = splitOrigins(v[keySecCORS])
@@ -326,6 +335,7 @@ func (h *Handler) secFrameFallback(hd http.Header, r *http.Request, c *secConfig
 	}
 	hd.Set("X-Frame-Options", "SAMEORIGIN")
 }
+
 const secReportPath = "/security/csp-report"
 
 // secBasePolicy: die Grundregeln. object-src bleibt 'self' (nicht 'none'), weil die PDF-Vorschau des Browsers
