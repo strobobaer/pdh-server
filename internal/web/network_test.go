@@ -166,6 +166,7 @@ func TestNetworkGateRules(t *testing.T) {
 		"/admin/network/server/fix":     "system.server_config",
 		"/admin/network/server/dns":     "system.server_config",
 		"/admin/network/server/confirm": "system.server_config",
+		"/admin/network/auto-nets":      "system.server_config",
 	} {
 		if _, perm, _, _, ok := matchGate("POST", path); !ok || perm != want {
 			t.Errorf("%s: Treffer %v Recht %q, erwartet %q", path, ok, perm, want)

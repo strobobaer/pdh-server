@@ -32,6 +32,27 @@ im Kapitel „Versionen & Updates“ an.
 - Ausfüllformulare: Bedingungen („Sichtbar, wenn“) werten im Browser wie auf dem Server aus (Dezimalkomma, Auswahl und Ja/Nein getrennt).
 - Ausfüllformulare: Gleichzeitiges Abgeben und Verwerfen meldet nicht mehr fälschlich „verworfen“; die Liste „Alle abgegebenen“ zeigt zuerst, was du sehen darfst.
 
+## [0.82.285] – 2026-12-19
+
+### Neu
+
+- Das Netz, in dem der Server selbst hängt, zählt jetzt automatisch als „innerhalb“: Auf der Seite „Netzwerk“ zeigt die neue Karte „Netze dieses Servers (automatisch innen)“, welche Bereiche das PDH erkannt hat (IPv4-Subnetz und IPv6-/64, aus dem der Server wirklich ins Netz geht: Maßgeblich ist die Standardroute mit der besten Metrik je Adressart, und die Karte muss als echte Ethernet-/WLAN-Karte nachweisbar sein. Führt die bevorzugte Route über Brücke, Docker, Tunnel, WireGuard oder Tailscale oder gibt es mehrere gleichrangige Routen, zählt für diese Adressart nichts. Von der Karte zählt nur ein eindeutiges Netz: bei IPv4 das Netz mit dem Gateway der Standardroute, bei IPv6 das einzige globale oder fd…-Netz der Karte. Mehrere Netze auf dem Anschluss: bitte von Hand eintragen). Du musst dein eigenes Netz nicht mehr von Hand eintragen; weitere Netze fügst du weiter selbst hinzu.
+- Neuer Schalter „Eigenes Netz automatisch als innen zählen“ auf der Karte (Vorgabe: an; ändern nur Administratoren mit dem Recht „Server-Einstellungen“, die Änderung steht im Server-Protokoll). Die Karte sagt jetzt genau, was gilt: Ohne ein Netz mit dem Haken „innerhalb“ zählt weiter jede private Adresse.
+- Netze aus UniFi (und Omada) lassen sich beim Übernehmen gleich als „innerhalb“ und/oder „Karten erlaubt“ markieren. Beide Haken sind zunächst aus, nichts ändert sich ohne deinen Klick; „Alle übernehmen“ setzt nie einen Haken. Beim ersten Haken warnt die Seite vorher: Danach gelten nur noch die gewählten Netze statt jeder privaten Adresse.
+- Die Hinweiszeile „Du kommst gerade aus …“ nennt das eigene Netz des Servers als Grund.
+- Das Server-Protokoll meldet jede Änderung der erkannten eigenen Netze und jeden Fehler bei der Erkennung einmal je Änderung; liest das PDH eine der beiden Routendateien nicht, bleibt nur diese Adressart leer.
+
+### Geändert
+
+- Die Nachricht an die Administratoren nach „Angleichen“ eines Netzes nennt genau die Haken, die weggefallen sind („innerhalb“, „Karten erlaubt“ oder beide). Die Übernahme eines Netzes aus dem Controller steht mit Benutzer und gesetzten Haken im Server-Protokoll.
+- Ändert sich die Route, die Adresse (mit Netzlänge) oder der Nachweis der Karte (auch unter VLAN und Bündel), erkennt das PDH sein Netz nach wenigen Sekunden neu (spätestens nach einer Minute); beim Umschalten des Schalters sofort. Die Texte auf der Seite „Netzwerk“, die Warnung vor dem ersten Haken und die Meldung beim Einschalten sagen, was wirklich gilt; das Protokoll der Übernahme nennt die Haken, wie sie danach gespeichert sind.
+- Ein IPv6-Netz länger als /64 (z. B. /80) zählt genau so, wie es eingestellt ist – nicht mehr das ganze umgebende /64.
+
+### Sicherheit
+
+- Eine Anmeldung aus dem eigenen Netz des Servers zählt jetzt auch dann als „innerhalb“, wenn die Adresse öffentlich ist (IPv6-Präfix des Providers): Dort gilt die Anmeldebremse für innen (nicht die strengere für außen), Gäste sehen im Haus mehr am Leitstand, und der Bildschirmschoner-Verteilcode ist erreichbar. Neu eingestellte Netze mit Haken schließen das eigene Netz nicht mehr aus. Karten und Namensauswahl ändert das nie: Das eigene Netz wird nicht automatisch zum Kartennetz. Über Cloudflare, mit gefälschten Weiterleitungs-Kopfzeilen oder von einem anderen /64 aus ist die Anfrage weiterhin außen.
+- Die automatische Erkennung entscheidet nur, wenn das Ergebnis eindeutig ist, und braucht dafür keine Probeverbindung mehr. Ändert sich während der Erkennung etwas, wird das Ergebnis nicht gespeichert und einmal neu ermittelt. Die Karte „Netze dieses Servers“ und das Handbuch warnen: Die Erkennung gilt nur für Netze, die dir allein gehören; bei geteilten Netzen (Hotspot, Rechenzentrum, Mietnetz) ausschalten, bei Policy-Routing eigene Netze von Hand eintragen. VLAN und Bündel zählen nur, wenn alle Karten darunter lückenlos als echt nachgewiesen sind (Linkziele werden aufgelöst); fehlt oder widerspricht sich eine Angabe, bleibt die Adressart leer.
+
 ## [0.82.283] – 2026-12-19
 
 ### Neu

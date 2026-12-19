@@ -56,10 +56,18 @@ type authNetConfig struct {
 	// CardsExplicit: Kartennetze sind ausdrücklich gewählt (keyAuthCardNetsExplicit) – auch wenn gerade
 	// keines den Haken hat. Dann ist kein Netz ein Kartennetz.
 	CardsExplicit bool
+	// Auto: die Netze, an denen der Server selbst hängt (auth_autonets.go). Sie gelten zusätzlich zu
+	// Inside und nur für „innerhalb“ – nie als Kartennetz.
+	Auto []namedPrefix
+	// AutoOff: ein Administrator hat die Erkennung des eigenen Netzes ausgeschaltet (keyAuthAutoNets = „0“).
+	AutoOff bool
 }
 
 // AnyInside: gibt es eine ausdrückliche Einstellung für „innerhalb“?
 func (c authNetConfig) AnyInside() bool { return len(c.Inside) > 0 || c.InsideBad }
+
+// AutoFound: hat die Erkennung ein eigenes Netz des Servers gefunden (nur für Anzeige und Meldungen)?
+func (c authNetConfig) AutoFound() bool { return len(c.Auto) > 0 }
 
 // AnyCards: gibt es eine ausdrückliche Einstellung für Kartennetze?
 func (c authNetConfig) AnyCards() bool { return len(c.Cards) > 0 || c.CardsBad || c.CardsExplicit }
@@ -101,6 +109,16 @@ func (h *Handler) authNets(ctx context.Context) authNetConfig {
 	if h.db == nil {
 		return authNetConfig{}
 	}
+	cfg := h.authNetsStored(ctx)
+	if !cfg.Broken && !cfg.AutoOff {
+		cfg.Auto = h.serverNets()
+	}
+	return cfg
+}
+
+// authNetsStored: der gelesene (zwischengespeicherte) Stand der eingestellten Netze, ohne die
+// automatisch erkannten.
+func (h *Handler) authNetsStored(ctx context.Context) authNetConfig {
 	c := &h.authNetCache
 	c.mu.Lock()
 	if c.valid {
@@ -190,14 +208,16 @@ func (h *Handler) loadAuthNets(ctx context.Context) authNetConfig {
 		log.Warn().Err(err).Str("bereich", "auth").Msg("netze für innen/außen nicht lesbar")
 		return authNetConfig{Broken: true}
 	}
-	var tailOnly, explicit *string
-	if err := h.db.QueryRow(ctx, `SELECT (SELECT value FROM app_settings WHERE key = $1), (SELECT value FROM app_settings WHERE key = $2)`,
-		keyAuthCardsTailnetOnly, keyAuthCardNetsExplicit).Scan(&tailOnly, &explicit); err != nil {
+	var tailOnly, explicit, autoSet *string
+	if err := h.db.QueryRow(ctx, `SELECT (SELECT value FROM app_settings WHERE key = $1), (SELECT value FROM app_settings WHERE key = $2),
+		(SELECT value FROM app_settings WHERE key = $3)`,
+		keyAuthCardsTailnetOnly, keyAuthCardNetsExplicit, keyAuthAutoNets).Scan(&tailOnly, &explicit, &autoSet); err != nil {
 		log.Warn().Err(err).Str("bereich", "auth").Msg("einstellungen für karten nicht lesbar")
 		return authNetConfig{Broken: true}
 	}
 	cfg.TailnetOnly = tailOnly != nil && strings.TrimSpace(*tailOnly) == "1"
 	cfg.CardsExplicit = cardNetsExplicit(explicit, cfg)
+	cfg.AutoOff = autoSet != nil && strings.TrimSpace(*autoSet) == "0"
 	return cfg
 }
 
@@ -362,6 +382,10 @@ func classifyOrigin(a netip.Addr, via originVia, cfg authNetConfig) requestOrigi
 	} else {
 		o.Inside = defaultPrivate(a)
 	}
+	// das eigene Netz des Servers: zusätzlich, nie weniger als eingestellt; nur „innerhalb“, nie Kartennetz
+	if !o.Inside && !o.Tailnet && pickAuto(a, cfg.Auto) {
+		o.Inside, o.Net = true, autoNetName
+	}
 	if cfg.AnyCards() {
 		o.CardNet = pick(cfg.Cards)
 	} else {
@@ -397,6 +421,8 @@ func (o requestOrigin) Label(lang string) string {
 		return tr(lang, "außerhalb über Cloudflare (%s)", addr)
 	case addr == "" || o.Via == viaUnknown:
 		return tr(lang, "außerhalb (Herkunft unbekannt)")
+	case o.Inside && o.Net == autoNetName:
+		return tr(lang, "Firmennetz – eigenes Netz des Servers (%s)", addr)
 	case o.Inside && o.Net != "":
 		return tr(lang, "Firmennetz „%s“ (%s)", o.Net, addr)
 	case o.Inside:
