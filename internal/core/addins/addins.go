@@ -52,8 +52,10 @@ type Addin struct {
 	Type          AddinType `json:"type"`
 	Enabled       bool      `json:"enabled"`
 	WebhookURL    string    `json:"webhook_url,omitempty"`
-	WebhookSecret string    `json:"webhook_secret,omitempty"`
-	ScriptCode    string    `json:"script_code,omitempty"`
+	// WebhookSecret verlässt den Server nie (nur "gesetzt" in WebhookSecretSet).
+	WebhookSecret    string    `json:"-"`
+	WebhookSecretSet bool      `json:"webhook_secret_set"`
+	ScriptCode       string    `json:"script_code,omitempty"`
 	Events        []string  `json:"events"`
 	CreatedBy     string    `json:"created_by"`
 	CreatedAt     time.Time `json:"created_at"`
@@ -127,7 +129,7 @@ func (r *Repository) Update(ctx context.Context, id string, in *UpdateAddinInput
 	defer tx.Rollback(ctx)
 
 	if _, err := tx.Exec(ctx, `
-		UPDATE addins SET name=$1, description=$2, enabled=$3, webhook_url=$4, webhook_secret=$5, updated_at=NOW()
+		UPDATE addins SET name=$1, description=$2, enabled=$3, webhook_url=$4, webhook_secret=CASE WHEN $5 = '' THEN webhook_secret ELSE $5 END, updated_at=NOW()
 		WHERE id=$6`, in.Name, in.Description, in.Enabled, in.WebhookURL, in.WebhookSecret, id); err != nil {
 		return err
 	}
@@ -282,6 +284,15 @@ func NewEventBus(repo *Repository) *EventBus {
 	return &EventBus{repo: repo, httpClient: &http.Client{Timeout: 10 * time.Second}}
 }
 
+// SetHTTPClient setzt den Client für Webhooks. Der Server übergibt hier den geschützten
+// Client (kein Loopback, keine Metadaten-Adressen, keine Weiterleitung); ohne Aufruf
+// bleibt der einfache Client (nur Tests).
+func (b *EventBus) SetHTTPClient(c *http.Client) {
+	if c != nil {
+		b.httpClient = c
+	}
+}
+
 func (b *EventBus) Publish(eventName string, payload map[string]interface{}) {
 	go b.dispatch(eventName, payload)
 }
@@ -337,7 +348,11 @@ func (b *EventBus) sendWebhook(ctx context.Context, a *Addin, eventName string, 
 	}
 	resp, err := b.httpClient.Do(req)
 	if err != nil {
-		return err
+		// Keine Rohmeldung des Netzes (Adressen, Namensauflösung) in Protokoll und Antwort.
+		if strings.Contains(err.Error(), "nicht erlaubt") {
+			return fmt.Errorf("adresse ist nicht erlaubt (Firmennetz ja; Loopback, link-local und Metadaten-Adressen nie)")
+		}
+		return fmt.Errorf("webhook nicht erreichbar")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
@@ -377,8 +392,11 @@ func uid(r *http.Request) string { v, _ := r.Context().Value(middleware.UserIDKe
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	list, err := h.repo.List(r.Context())
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Error(w, 500, "Die Add-ins konnten nicht gelesen werden")
 		return
+	}
+	for _, a := range list {
+		a.WebhookSecretSet = a.WebhookSecret != ""
 	}
 	response.JSON(w, 200, list)
 }
@@ -412,9 +430,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		a.Type = TypeWebhook
 	}
 	if err := h.repo.Create(r.Context(), a); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Error(w, 500, "Das Add-in konnte nicht gespeichert werden")
 		return
 	}
+	a.WebhookSecretSet = a.WebhookSecret != ""
 	response.JSON(w, 201, a)
 }
 
@@ -424,6 +443,7 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 404, "nicht gefunden")
 		return
 	}
+	a.WebhookSecretSet = a.WebhookSecret != ""
 	response.JSON(w, 200, a)
 }
 
@@ -440,7 +460,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := h.repo.Update(r.Context(), chi.URLParam(r, "id"), &in); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Error(w, 500, "Das Add-in konnte nicht gespeichert werden")
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
@@ -448,7 +468,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.repo.Delete(r.Context(), chi.URLParam(r, "id")); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Error(w, 500, "Das Add-in konnte nicht gelöscht werden")
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gelöscht"})
@@ -457,7 +477,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetLogs(w http.ResponseWriter, r *http.Request) {
 	logs, err := h.repo.GetRunLog(r.Context(), chi.URLParam(r, "id"), 50)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Error(w, 500, "Das Protokoll konnte nicht gelesen werden")
 		return
 	}
 	response.JSON(w, 200, logs)
