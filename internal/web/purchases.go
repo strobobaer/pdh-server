@@ -493,7 +493,7 @@ func (h *Handler) PurchaseCreateWeb(w http.ResponseWriter, r *http.Request) {
 	partID := strings.TrimSpace(r.FormValue("part_id"))
 	// Abteilung: die der Person, wenn sie das Recht nur dort hat
 	var dept string
-	if all, depts := h.rbac.Scope(u.ID, string(u.Role), permPurchaseEdit); !all && len(depts) > 0 {
+	if all, depts := h.scopeHome(r, permPurchaseEdit); !all && len(depts) > 0 {
 		dept = depts[0]
 	}
 	var id string

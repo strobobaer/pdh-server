@@ -5690,5 +5690,7 @@
  "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus.": "Изберете одобрен формулар и пополнете го на екранот. Поднесените формулари повеќе не се менуваат; за исправка сторнирајте го и пополнете нов.",
  "Zwischengespeichert.": "Зачувано како скица.",
  "Zwischenspeichern hat nicht geklappt.": "Зачувувањето на скицата не успеа.",
- "– nicht gewählt –": "– не е избрано –"
+ "– nicht gewählt –": "– не е избрано –",
+ "Diese Abteilung gehört zum Bereich eines Administrators mit Stammabteilung. Umhängen, Wiederbeleben und Löschen geht nur mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts geändert.": "Ова одделение припаѓа на подрачјето на администратор со матично одделение. Преместувањето, оживувањето и бришењето бараат свежа потврда со лозинка (внесете ја лозинката во полето \"Лозинка за потврда\" или најавете се повторно). Ништо не е променето.",
+ "Nur nötig beim Umhängen oder Löschen im Bereich eines Administrators mit Stammabteilung.": "Потребно само при преместување или бришење во подрачјето на администратор со матично одделение."
 }

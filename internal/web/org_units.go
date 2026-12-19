@@ -82,6 +82,7 @@ type OrgUnitsData struct {
 	Users       []UserOption
 	Message     string
 	Error       string
+	HomeReauth  bool // Modus "on": Kennwortfeld beim Umhängen/Löschen im Bereich einer Stammabteilung (admin_home_gate.go)
 }
 
 func (h *Handler) loadDepartments(ctx context.Context) []deptView {
@@ -224,6 +225,7 @@ func (h *Handler) OrgUnitsPage(w http.ResponseWriter, r *http.Request) {
 		Users:       h.userOptions(ctx),
 		Message:     r.URL.Query().Get("msg"),
 		Error:       r.URL.Query().Get("err"),
+		HomeReauth:  h.adminHomeMode(ctx) == "on",
 	})
 }
 
@@ -273,6 +275,30 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ctx := r.Context()
+	// Abteilungsbaum im Bereich der Stammabteilung eines Administrators: Umhängen und Wiederbeleben nur mit frischer
+	// Kennwort-Bestätigung (sonst ließe sich die Abteilungsgrenze ohne Kennwort verschieben).
+	if h.adminHomeMode(ctx) == "on" {
+		target := id
+		revive := false
+		if target == "" { // „anlegen“ mit vorhandenem Namen belebt eine frühere Abteilung wieder
+			_ = h.db.QueryRow(ctx, `SELECT id::text FROM departments WHERE lower(name) = lower($1)`, name).Scan(&target)
+			revive = target != ""
+		}
+		if target != "" {
+			var oldParent *string
+			_ = h.db.QueryRow(ctx, `SELECT parent_id::text FROM departments WHERE id = $1::uuid`, target).Scan(&oldParent)
+			if revive || (oldParent == nil && parent != "") || (oldParent != nil && *oldParent != parent) {
+				chain := []string{}
+				if parent != "" {
+					chain = append(chain, parent)
+				}
+				if ok, msg := h.adminHomeDeptTreeGuard(r, []string{target}, chain); !ok {
+					orgRedirect(w, r, "departments", "", errors.New(msg))
+					return
+				}
+			}
+		}
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		orgRedirect(w, r, "departments", "", err)
@@ -319,6 +345,10 @@ func (h *Handler) DepartmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	// Eine Prüfstelle, bei der gerade Messmittel liegen, bleibt: sonst stünden sie als „extern“ ohne
 	// Kalibrierstelle da.
 	id := chi.URLParam(r, "id")
+	if ok, msg := h.adminHomeDeptTreeGuard(r, []string{id}, nil); !ok {
+		orgRedirect(w, r, "departments", "", errors.New(msg))
+		return
+	}
 	tag, err := h.db.Exec(r.Context(), `DELETE FROM departments WHERE id = $1::uuid
 		AND NOT EXISTS (SELECT 1 FROM gauges WHERE calib_department_id = $1::uuid AND status = 'external' AND hidden_at IS NULL)`, id)
 	if err == nil && tag.RowsAffected() == 0 {

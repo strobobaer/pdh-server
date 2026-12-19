@@ -210,8 +210,17 @@ func (h *Handler) adminHomeAllowed(ctx context.Context, userID, fp string) ([]st
 	if role != "admin" || home == nil || *home == "" { // die Grenze gilt nur für die Rolle „admin“ (das Token kann veraltet sein)
 		return nil, nil
 	}
-	// Eine stillgelegte Stammabteilung ergibt eine leere Menge: dann gilt keine Beschränkung (wie ohne Stammabteilung).
-	return h.adminHomeSubtree(ctx, append([]string{*home}, adminHomeGranted(userID, fp)...))
+	deps, err := h.adminHomeSubtree(ctx, append([]string{*home}, adminHomeGranted(userID, fp)...))
+	if err != nil {
+		return nil, err
+	}
+	// Fail-closed (0.82.284): Eine stillgelegte Stammabteilung ergibt eine leere Menge – das heißt „nichts sehen“,
+	// nie „keine Beschränkung“. (Eine gelöschte Abteilung setzt users.department_id auf NULL und ist nicht mehr
+	// erkennbar; deshalb verlangt das Löschen die Kennwort-Bestätigung, siehe adminHomeDeptTreeGuard.)
+	if len(deps) == 0 {
+		return []string{adminHomeNoDept}, nil
+	}
+	return deps, nil
 }
 
 // adminHomeNextSafe: nur Adressen dieses Servers (ein Schrägstrich am Anfang, kein „//“, kein Schrägstrich-Rückwärts).

@@ -3619,10 +3619,14 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 		if bu := h.boardCompleteUser(r); bu != nil {
 			ctx := context.WithValue(r.Context(), "user", bu)
 			ctx = context.WithValue(ctx, boardCompleteKey{}, true)
+			ctx = withAdminActor(ctx, bu.ID, "") // Karte am Leitstand: nur die Stammabteilung, nie eine Freigabe
 			r = r.WithContext(ctx)
 			// Spiegel: Fertigmeldung schreibt – Nicht-Admins gleich abweisen
 			if h.mirrorDenied(r) {
 				h.mirrorRefuse(w, r)
+				return
+			}
+			if h.adminHomeGate(w, r, bu) {
 				return
 			}
 			next.ServeHTTP(w, r)

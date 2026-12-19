@@ -707,6 +707,9 @@ func (h *Handler) ConstructionWriteGuard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r) // nur Schreiben; durchgereichte Dienste kennen keine Anlagen des PDH
 			return
 		}
+		if h.adminHomeBodyGuard(w, r) { // Anlage im Inhalt außerhalb der Stammabteilung eines Administrators
+			return
+		}
 		if snap, err := h.constructionSnap(r.Context()); err == nil && len(snap.Infra) == 0 {
 			next.ServeHTTP(w, r) // keine Anlage im Bau
 			return

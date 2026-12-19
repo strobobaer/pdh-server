@@ -5690,5 +5690,7 @@
  "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus.": "Alege un formular aprobat și completează-l pe ecran. Formularele trimise nu se mai modifică; pentru corectare, anulează-l și completează unul nou.",
  "Zwischengespeichert.": "Salvat ca ciornă.",
  "Zwischenspeichern hat nicht geklappt.": "Salvarea ciornei nu a reușit.",
- "– nicht gewählt –": "– neales –"
+ "– nicht gewählt –": "– neales –",
+ "Diese Abteilung gehört zum Bereich eines Administrators mit Stammabteilung. Umhängen, Wiederbeleben und Löschen geht nur mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts geändert.": "Acest departament aparține zonei unui administrator cu departament de bază. Mutarea, reactivarea și ștergerea cer o confirmare recentă prin parolă (introduceți parola în câmpul \"Parolă pentru confirmare\" sau autentificați-vă din nou). Nu s-a modificat nimic.",
+ "Nur nötig beim Umhängen oder Löschen im Bereich eines Administrators mit Stammabteilung.": "Necesar doar la mutare sau ștergere în zona unui administrator cu departament de bază."
 }

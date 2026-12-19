@@ -182,7 +182,11 @@ Betriebsmittel, Ressourcen und alles, was später dazukommt.
   `adminHomeRecordRe`/`adminHomeRefType` (`admin_home_gate.go`) ein, neue
   Lager-/Messmittel-Abkürzungen für „admin“ gibt es nicht
   (`permScopeOf`, `stockPermAll`). Hintergrundläufe und Benachrichtigungen
-  haben keinen Anfrage-Akteur (`withAdminActor`) und bleiben frei.
+  haben keinen Anfrage-Akteur (`withAdminActor`) und bleiben frei. Jeder neue
+  Weg, auf dem eine Person handelt (neue Anmeldeart, Middleware vor der
+  Anmeldung der Route), setzt den Akteur (`adminActorCtx`, Cookie: Sitzung,
+  Bearer/App/Karte: ohne Freigabe). Kurzschlüsse „Administrator = überall“
+  bei Datensätzen nutzen `adminHomeLimit`/`scopeHome`.
 - **Jeder Bereich hat einen Bereichsadministrator** (`<bereich>.admin`). Er
   hat alle Rechte des Bereichs und darf als Einziger endgültig löschen
   (`h.isAreaAdmin`, Löschrouten in `gateRules`, `perm_gate.go`). Neue

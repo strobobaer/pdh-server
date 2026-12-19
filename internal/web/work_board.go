@@ -972,8 +972,8 @@ func (h *Handler) workBoardMoveFlags(r *http.Request, a *workArea) {
 	// überall: keine Abfrage; ohne rbac (Tests mit hasPermHook) gilt das Recht überall
 	all := some && h.rbac == nil
 	if some && h.rbac != nil {
-		allMove, _ := h.rbac.Scope(u.ID, string(u.Role), permWorkBoardMove)
-		allEdit, _ := h.rbac.Scope(u.ID, string(u.Role), ck.EditPerm)
+		allMove, _ := h.scopeHome(r, permWorkBoardMove)
+		allEdit, _ := h.scopeHome(r, ck.EditPerm)
 		all = allMove && allEdit
 	}
 	a.CanMoveAll = some

@@ -9,8 +9,12 @@ package web
 //   - Schnittstelle /api/v1: dieselbe Regel (admin_home_gate.go, APIDepartmentScope). Ein Cookie kann freigeben
 //     (dieselbe Sitzung), ein Bearer-Token nie: es gilt nur für die Stammabteilung.
 //   - KI-Zugang (/mcp) und Copilot: nur die Stammabteilung, nie eine Freigabe.
-//   - Alle Prüfungen am einzelnen Datensatz (hasPermRec, recordPermFor, PermissionGateMiddleware) und die
-//     Sicht im Lager und bei den Messmitteln (permScopeOf) folgen derselben Regel.
+//   - Das Rechte-Tor (PermissionGateMiddleware, Schreibwege) kennt die handelnde Person selbst (adminActorCtx), weil es vor
+//     der Anmeldung der Route läuft; Anlagen im Inhalt einer Schreibanfrage prüft adminHomeBodyGuard (im Bau-Tor).
+//   - Alle Prüfungen am einzelnen Datensatz (hasPermRec, recordPermFor) und die Sicht im Lager, bei den Messmitteln,
+//     Zeitbuchungen und Ansichtsrechten (permScopeOf, movesScope, timeScope, viewMode, scopeHome) folgen derselben Regel.
+//   - Die PDH-App und die Karte am Leitstand handeln mit der Person, aber nie mit einer Freigabe (fp leer).
+//   - Abteilungsbaum: Umhängen, Wiederbeleben und Löschen im Bereich einer Stammabteilung nur mit Kennwort (W1).
 // Ohne Stammabteilung, für andere Rollen, in Hintergrundläufen und in Benachrichtigungen (keine handelnde Person
 // im Kontext) ändert sich nichts; im Modus „report“ nur das Protokoll.
 
@@ -215,7 +219,7 @@ func (h *Handler) adminHomeGate(w http.ResponseWriter, r *http.Request, u *users
 	}
 	mode := h.adminHomeMode(r.Context())
 	fp := sessionFingerprint(r.Context())
-	if mode == "off" || fp == "" {
+	if mode == "off" { // ohne Cookie (Karte am Leitstand, Bearer): nur die Stammabteilung, keine Freigabe möglich
 		return false
 	}
 	allowed, err := h.adminHomeAllowed(r.Context(), u.ID, fp)
@@ -254,7 +258,11 @@ func (h *Handler) adminHomeGate(w http.ResponseWriter, r *http.Request, u *users
 		adminHomeLog(u.ID, r.URL.Path)
 		return false
 	}
-	if r.Method == http.MethodGet && r.Header.Get("HX-Request") == "" {
+	if fp == "" { // ohne Cookie keine Freigabe möglich
+			h.adminHomeRefuse(w, r, http.StatusForbidden, msgAdminHomeBearer)
+			return true
+		}
+		if r.Method == http.MethodGet && r.Header.Get("HX-Request") == "" {
 		http.Redirect(w, r, adminHomeUnlockURL(missing, r.URL.RequestURI()), http.StatusFound)
 		return true
 	}
@@ -358,4 +366,143 @@ func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, target *users.User, 
 	authLog(r, true, "stammabteilung", target.Username, target.ID, "", "Stammabteilung geändert von „"+strings.TrimSpace(target.Department)+"“ auf „"+strings.TrimSpace(newDept)+"“")
 	adminHomeCacheClear()
 	return true, ""
+}
+
+// ── Schutz des Abteilungsbaums (W1) ──
+
+const msgAdminHomeTree = "Diese Abteilung gehört zum Bereich eines Administrators mit Stammabteilung. Umhängen, Wiederbeleben und Löschen geht nur mit frischer Kennwort-Bestätigung (Kennwort im Feld „Kennwort zur Bestätigung“ eingeben oder neu anmelden). Es wurde nichts geändert."
+
+// adminHomeDeptTreeTouched: Liegt eine der Abteilungen (oder die alte und die neue Kette) im Bereich der Stammabteilung
+// eines Administrators? Betroffen sind Abteilungen, die selbst Stammabteilung sind, ihre Vorfahren und Nachfahren.
+// oldIDs: Abteilungen, deren Teilbaum und Vorfahren betroffen sind; chainIDs: nur deren Vorfahren (neue Ziele).
+func (h *Handler) adminHomeDeptTreeTouched(ctx context.Context, oldIDs, chainIDs []string) (bool, error) {
+	if h.db == nil || len(oldIDs)+len(chainIDs) == 0 {
+		return false, nil
+	}
+	var hit bool
+	err := h.db.QueryRow(ctx, `
+		WITH RECURSIVE ups(id, parent_id, depth) AS (
+			SELECT id, parent_id, 0 FROM departments WHERE id::text = ANY($1)
+			UNION ALL SELECT d.id, d.parent_id, ups.depth + 1 FROM departments d JOIN ups ON d.id = ups.parent_id WHERE ups.depth < 50
+		), downs(id, depth) AS (
+			SELECT id, 0 FROM departments WHERE id::text = ANY($2)
+			UNION ALL SELECT c.id, downs.depth + 1 FROM departments c JOIN downs ON c.parent_id = downs.id WHERE downs.depth < 50
+		)
+		SELECT EXISTS (SELECT 1 FROM users u WHERE u.role = 'admin' AND u.department_id IS NOT NULL
+		               AND (u.department_id IN (SELECT id FROM ups) OR u.department_id IN (SELECT id FROM downs)))`,
+		append(append([]string{}, oldIDs...), chainIDs...), oldIDs).Scan(&hit)
+	return hit, err
+}
+
+// adminHomeDeptTreeGuard: im Modus „on“ verlangen Umhängen, Wiederbeleben und Löschen einer Abteilung im Bereich der
+// Stammabteilung eines Administrators die frische Kennwort-Bestätigung der handelnden Person. ok=false → msg ist
+// die Ablehnung (Lesefehler sperren ebenfalls).
+func (h *Handler) adminHomeDeptTreeGuard(r *http.Request, oldIDs, chainIDs []string) (ok bool, msg string) {
+	if h.adminHomeMode(r.Context()) != "on" {
+		return true, ""
+	}
+	hit, err := h.adminHomeDeptTreeTouched(r.Context(), oldIDs, chainIDs)
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Msg("Stammabteilung: Abteilungsbaum nicht lesbar")
+		return false, tr(h.requestLang(r), msgAdminHomeDeptErr)
+	}
+	if !hit {
+		return true, ""
+	}
+	actor := getUser(r)
+	if actor == nil || !h.ssoReauth(r, actor) {
+		return false, tr(h.requestLang(r), msgAdminHomeTree)
+	}
+	authLog(r, true, "stammabteilung", "", actor.ID, "", "Abteilungsbaum geändert (Bereich einer Stammabteilung)")
+	adminHomeCacheClear()
+	return true, ""
+}
+
+// adminHomeLimit: die Abteilungen (Stammabteilung samt Unterabteilungen plus Freigaben), auf die sich der handelnde
+// Administrator dieser Anfrage beschränkt. nil = keine Beschränkung. Für die Abkürzungen „Administrator sieht alles“.
+func (h *Handler) adminHomeLimit(r *http.Request) []string {
+	u := getUser(r)
+	if u == nil || u.Role != users.RoleAdmin {
+		return nil
+	}
+	return h.adminHomeDepts(r.Context(), u.ID, string(u.Role))
+}
+
+// adminFPOf: Fingerabdruck der Sitzung, die freigeben darf – nur ein Cookie der Oberfläche. Bearer-Token (Schnittstelle,
+// App, KI-Zugang) und der Copilot kennen keine Freigabe ("" = nur die Stammabteilung).
+func adminFPOf(r *http.Request) string {
+	if strings.HasPrefix(r.URL.Path, "/copilot/") || strings.HasPrefix(r.URL.Path, "/api/app/") {
+		return ""
+	}
+	if hd := strings.TrimSpace(r.Header.Get("Authorization")); hd != "" {
+		return ""
+	}
+	if c, err := r.Cookie("pdh_token"); err == nil && strings.TrimSpace(c.Value) != "" {
+		return tokenFingerprint(strings.TrimSpace(c.Value))
+	}
+	return ""
+}
+
+// adminActorCtx: Kontext der Anfrage mit der handelnden Person u (für Prüfungen vor der Anmeldung der Route, etwa das
+// Rechte-Tor; dort steht noch kein Akteur im Kontext).
+func adminActorCtx(r *http.Request, u *users.User) context.Context {
+	if u == nil || u.ID == "" {
+		return r.Context()
+	}
+	return withAdminActor(r.Context(), u.ID, adminFPOf(r))
+}
+
+// adminHomeBodyGuard: schreibende Anfrage mit einer Anlage im Inhalt (Anlegen über die Schnittstelle, Formulare): liegt
+// die Anlage außerhalb der Stammabteilung des Administrators (und ohne Freigabe), wird abgewiesen. true = beantwortet.
+func (h *Handler) adminHomeBodyGuard(w http.ResponseWriter, r *http.Request) bool {
+	if h.db == nil || h.users == nil || h.adminHomeMode(r.Context()) != "on" {
+		return false
+	}
+	uid, _ := h.requestCredentials(r)
+	if uid == "" {
+		return false
+	}
+	u, err := h.users.GetByID(r.Context(), uid)
+	if err != nil || u == nil || u.Role != users.RoleAdmin {
+		return false
+	}
+	ctx := adminActorCtx(r, u)
+	if len(h.adminHomeDepts(ctx, u.ID, string(u.Role))) == 0 {
+		return false
+	}
+	in, ok := constructionRequestValues(r, constructionFieldsFor(r.URL.Path), "")
+	if !ok || len(in.ids) == 0 {
+		return false
+	}
+	fp := adminFPOf(r)
+	for _, id := range in.ids {
+		missing, err := h.adminHomeRecordCheck(ctx, u.ID, fp, "infrastructure", id)
+		if err != nil {
+			gateDeny(w, r, msgAdminHomeDeptErr, msgAdminHomeDeptErr)
+			return true
+		}
+		if missing != "" {
+			msg := msgAdminHomeNeed
+			if fp == "" {
+				msg = msgAdminHomeBearer
+			}
+			gateDeny(w, r, msg, msg)
+			return true
+		}
+	}
+	return false
+}
+
+// scopeHome: wie rbac.Scope für die handelnde Person der Anfrage, aber mit der Stammabteilung eines Administrators
+// (Modus „on“): statt „überall“ nur Stammabteilung samt Unterabteilungen plus Freigaben.
+func (h *Handler) scopeHome(r *http.Request, perm string) (all bool, roots []string) {
+	u := getUser(r)
+	if u == nil || h.rbac == nil {
+		return false, nil
+	}
+	all, roots = h.rbac.Scope(u.ID, string(u.Role), perm)
+	if lim := h.adminHomeLimit(r); all && len(lim) > 0 {
+		return false, lim
+	}
+	return all, roots
 }

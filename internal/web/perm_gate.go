@@ -904,8 +904,9 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 				func(p string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), p) },
 				func(p string) bool { all, _ := h.rbac.Scope(u.ID, string(u.Role), p); return all })
 		}
+		actx := adminActorCtx(r, u) // handelnde Person: die Stammabteilung eines Administrators gilt schon hier
 		if ok && id != "" {
-			ok = h.recordPermFor(r.Context(), u.ID, string(u.Role), perm, refType, id)
+			ok = h.recordPermFor(actx, u.ID, string(u.Role), perm, refType, id)
 		}
 		if !ok && g.involved && id != "" {
 			ok = h.recordInvolved(r.Context(), u.ID, refType, id) // an einer Anlage im Bau nur Mitglieder
@@ -918,9 +919,19 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		// Bearbeiten wirkt nur an Vorgängen, die man sehen darf (Projekt, KVP: Ansichtsrecht
 		// oder beteiligt, view_rights.go) – „bearbeiten“ schließt „ansehen“ nicht ein.
 		if ok && id != "" {
-			if _, viewed := viewRights[refType]; viewed && !h.canViewRec(r.WithContext(context.WithValue(r.Context(), "user", u)), refType, id) {
+			if _, viewed := viewRights[refType]; viewed && !h.canViewRec(r.WithContext(context.WithValue(actx, "user", u)), refType, id) {
 				componentLog("rechte").Info().Str("user", u.ID).Str("typ", refType).Str("pfad", r.URL.Path).Msg("schreibzugriff ohne ansichtsrecht abgelehnt")
 				const msg = "Keine Berechtigung: Diesen Vorgang darfst du nicht ansehen."
+				gateDeny(w, r, msg, msg)
+				return
+			}
+		}
+		if !ok && id != "" && u.Role == users.RoleAdmin && len(h.adminHomeDepts(actx, u.ID, string(u.Role))) > 0 {
+			if missing, err := h.adminHomeRecordCheck(actx, u.ID, adminFPOf(r), refType, id); err == nil && missing != "" {
+				msg := msgAdminHomeNeed
+				if adminFPOf(r) == "" {
+					msg = msgAdminHomeBearer
+				}
 				gateDeny(w, r, msg, msg)
 				return
 			}

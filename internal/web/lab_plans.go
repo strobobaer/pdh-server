@@ -439,8 +439,7 @@ func (h *Handler) labTargetOK(r *http.Request, perm, dept, infra string) (bool, 
 		}
 	}
 	if len(parts) == 0 {
-		u := getUser(r)
-		all, _ := h.rbac.Scope(u.ID, string(u.Role), perm)
+		all, _ := h.scopeHome(r, perm)
 		return all, nil
 	}
 	for _, ds := range parts {

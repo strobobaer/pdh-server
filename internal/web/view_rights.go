@@ -231,6 +231,9 @@ func (h *Handler) viewMode(r *http.Request, perm string) (all bool, depts []stri
 		return false, nil, true
 	}
 	all, depts = h.rbac.Scope(u.ID, string(u.Role), perm)
+	if lim := h.adminHomeLimit(r); all && len(lim) > 0 { // Stammabteilung des Administrators (Modus „on“)
+		return false, lim, true
+	}
 	return all, depts, true
 }
 

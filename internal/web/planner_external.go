@@ -59,7 +59,7 @@ func (h *Handler) canEditExternal(r *http.Request, dept string) bool {
 		return true
 	}
 	if dept == "" {
-		all, _ := h.rbac.Scope(u.ID, string(u.Role), "shifts.edit")
+		all, _ := h.scopeHome(r, "shifts.edit")
 		return all
 	}
 	return h.hasPermIn(r, "shifts.edit", []string{dept}) &&
@@ -145,7 +145,7 @@ func (h *Handler) plannerExternalChoices(r *http.Request, d *PlannerData) {
 		return
 	}
 	ctx := r.Context()
-	all, _ := h.rbac.Scope(u.ID, string(u.Role), "shifts.edit")
+	all, _ := h.scopeHome(r, "shifts.edit")
 	d.ExtAll = all
 	for _, o := range d.PDF.Depts {
 		if h.canEditExternal(r, o.Value) {

@@ -239,6 +239,10 @@ func (h *Handler) movesScope(r *http.Request, f *movesFilter) error {
 	}
 	f.movesRefSight = sight
 	if h.actorIsAdmin(r) {
+		if lim := h.adminHomeLimit(r); len(lim) > 0 { // Stammabteilung des Administrators (Modus „on“)
+			f.deps = lim
+			return nil
+		}
 		f.scopeAll = true
 		return nil
 	}

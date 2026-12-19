@@ -39,7 +39,7 @@ func (h *Handler) assignDeptAllowed(r *http.Request) func(dept string) bool {
 		default:
 			u := getUser(r)
 			for _, perm := range assignPerms {
-				all, depts := h.rbac.Scope(u.ID, string(u.Role), perm)
+				all, depts := h.scopeHome(r, perm)
 				if all || (dept != "" && len(depts) > 0 && h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, []string{dept})) {
 					ok = true
 					break

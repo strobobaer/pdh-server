@@ -124,6 +124,11 @@ func (h *Handler) boardMayAct(ctx context.Context, actor *users.User, kind, id, 
 	if !ok {
 		return false
 	}
+	// Die Person (Karte, Auswahl oder Anmeldung) handelt selbst: die Stammabteilung eines Administrators gilt, nie mit
+	// Freigabe, wenn sie nicht ohnehin mit ihrer Sitzung handelt.
+	if act, has := adminActorOf(ctx); !has || act.uid != actor.ID {
+		ctx = withAdminActor(ctx, actor.ID, "")
+	}
 	uid, role := actor.ID, string(actor.Role)
 	if !h.boardSees(ctx, uid, role, module, id) {
 		return false

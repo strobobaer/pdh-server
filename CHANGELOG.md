@@ -15,6 +15,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - Die Stammabteilung eines Administrators ist jetzt eine echte Grenze (im Modus „on“ von `rights.admin_home`): Sie gilt auch für Schreibwege, die Schnittstelle, KI-Zugang, Copilot sowie Lager und Messmittel, nicht nur für Seiten und Listen. Fremde Abteilungen gibt nur die Kennwort-Freigabe in der Oberfläche frei; ein Listenfilter auf eine fremde Abteilung zeigt den Hinweis „Freigabe nötig“. Die Stammabteilung eines Administrators ändert nur noch die Benutzerverwaltung mit frischer Kennwort-Bestätigung. Im Modus „report“ ändert sich nichts.
+- Nachbesserung zur Grenze: Das Umhängen, Wiederbeleben und Löschen einer Abteilung im Bereich der Stammabteilung eines Administrators verlangt eine frische Kennwort-Bestätigung (Kennwortfeld im Formular), eine stillgelegte Stammabteilung sperrt die Sicht statt alles freizugeben, Lagerbewegungen, Zeitbuchungen, Ansichtsrechte, die PDH-App, die Karte am Leitstand, Dateien und das Rechte-Tor der Schnittstelle (auch Anlegen mit einer Anlage im Inhalt) halten die Stammabteilung ein. Nicht erfasst bleiben Grafana, pgAdmin, n8n, code-server, das Host-Terminal, ein zweites Administratorkonto ohne Stammabteilung und eine eigene Rolle mit allen Rechten; das steht ehrlich im Handbuch.
 
 ## [0.82.283] – 2026-12-19
 

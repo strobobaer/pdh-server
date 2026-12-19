@@ -243,6 +243,9 @@ func (h *Handler) appAuth(next http.Handler) http.Handler {
 		}
 		ctx = context.WithValue(ctx, "user", user)
 		ctx = context.WithValue(ctx, appDeviceKey{}, d)
+		// Die App handelt im Namen der Person, aber nie mit einer Freigabe: ein Administrator mit Stammabteilung
+		// sieht in der App nur diese Abteilung (Modus „on“ von rights.admin_home).
+		ctx = withAdminActor(ctx, user.ID, "")
 		r = r.WithContext(ctx)
 		if !h.hasPerm(r, permAppUse) {
 			appJSONErr(w, http.StatusForbidden, "app_no_permission", "app_no_permission")

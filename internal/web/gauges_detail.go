@@ -529,8 +529,7 @@ func (h *Handler) gaugeTargetOK(r *http.Request, dept, infra, node string) (bool
 		}
 	}
 	if len(parts) == 0 {
-		u := getUser(r)
-		all, _ := h.rbac.Scope(u.ID, string(u.Role), permGaugesEdit)
+		all, _ := h.scopeHome(r, permGaugesEdit)
 		return all, nil
 	}
 	for _, ds := range parts {
