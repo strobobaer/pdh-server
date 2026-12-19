@@ -174,4 +174,22 @@ Binärdatei), nicht als Docker-Container; Docker nur im Testsystem/Entwicklung. 
 
 ## 9. Antworten des Anwenders
 
-(noch offen)
+Bestätigt am 19.12.2026 („Passt“, „Entwurf passt“), mit folgenden Änderungen und Festlegungen:
+
+1. **Verbundmodell (geändert gegenüber Abschnitt 8, Frage 1):** Jeder Server betreibt einen **eigenen, unabhängigen Valkey**
+   – keine Replikation, kein Sentinel, keine Kopplung an die Rolle des Ausfallschutzes. Beide laufen gleichberechtigt.
+   Beim Rollentausch füllt sich der Zwischenspeicher des neuen aktiven Servers aus der Datenbank neu (Datenbank bleibt maßgeblich).
+2. Zeuge ohne Valkey: **Ja.**
+3. Cluster-Modus: **Nein.**
+4. Umfang der kleinen Fassung (Freigaben, Datei-Sicht, Netzerkennung): **Ja.**
+5. Installation über die Aktivierung (Betriebssystem-Paket, vorher am Testverbund prüfen; Produktion systemd, kein Docker): **Ja.**
+6. Recht bleibt `system.server_config`: **Ja.**
+7. Externer Valkey des Betreibers von Anfang an unterstützt: **Ja.**
+8. Reihenfolge A (externer/manueller Valkey), B (Installationsknopf über die Aktivierung), C entfällt in der bisherigen Form
+   (Verbundbetrieb = zwei unabhängige Valkey, nur noch Anzeige und Prüfung je Server); 10.10.0.202 bleibt ohne Valkey: **Ja.**
+
+Ergänzend festgelegt:
+- Valkey läuft **ohne Speichern auf die Festplatte** (kein RDB, kein AOF) und gehört **nicht in die Datensicherung**.
+  Nach Wiederherstellung einer Sicherung und nach jedem Update wird der Zwischenspeicher geleert, damit keine alten
+  Freigaben oder Sichten zurückkehren.
+- Bau erst nach dem Merge der Pakete 0.82.284 bis 0.82.287 (gleiche Dateien).
