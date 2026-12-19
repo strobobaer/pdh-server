@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -276,21 +277,28 @@ func TestFormFillHardenNachtragAndInsert(t *testing.T) {
 	}
 	// Nachtrag: nur mit einer Kopie, die der Anwendungsweg in DERSELBEN Transaktion erzeugt (Herkunft), die zu dieser
 	// Instanz und ihrem Bezug gehört und noch keinem Formular zugeordnet ist.
-	mkAtt := func(refType, refID, mime, caption string) string {
+	mkAtt := func(refType, refID, mime, caption string, size int) string {
 		return e.id(`INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by)
-			VALUES (pdh_uuid_v7(), $1, $2::uuid, 'x.pdf', 'x/x.pdf', $3, 1, $5, $4::uuid) RETURNING id::text`, refType, refID, mime, e.user, caption)
+			VALUES (pdh_uuid_v7(), $1, $2::uuid, 'x.pdf', 'x/x.pdf', $3, $6, $5, $4::uuid) RETURNING id::text`, refType, refID, mime, e.user, caption, size)
 	}
+	var pdfHex string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT encode(pdf_data, 'hex') FROM form_instances WHERE id = $1::uuid`, b).Scan(&pdfHex))
+	pdfB, _ := hex.DecodeString(pdfHex)
+
+	docNo := e.id(`SELECT doc_number FROM documents WHERE id = $1::uuid`, e.docID)
 	other := e.infra("FF-Fremd ", e.dept, "")
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM attachments WHERE ref_id = $1::uuid`, other)
 	})
 	for what, id := range map[string]string{
 		"Kopie einer anderen Instanz (A)": attA,
-		"Kopie an fremdem Bezug":          mkAtt("infrastructure", other, "application/pdf", "Ausgefülltes Formular X"),
-		"falsche Art":                     mkAtt("storage", e.asset, "application/pdf", "Ausgefülltes Formular X"),
-		"kein PDF":                        mkAtt("infrastructure", e.asset, "image/png", "Ausgefülltes Formular X"),
-		"unverknüpfter fremder Anhang am gleichen Bezug":    mkAtt("infrastructure", e.asset, "application/pdf", "Ausgefülltes Formular X"),
-		"Anhang ohne Formularherkunft (andere Bezeichnung)": mkAtt("infrastructure", e.asset, "application/pdf", "Sonstiges"),
+		"Kopie an fremdem Bezug":          mkAtt("infrastructure", other, "application/pdf", "Ausgefülltes Formular X", 1),
+		"falsche Art":                     mkAtt("storage", e.asset, "application/pdf", "Ausgefülltes Formular X", 1),
+		"kein PDF":                        mkAtt("infrastructure", e.asset, "image/png", "Ausgefülltes Formular X", 1),
+		"unverknüpfter fremder Anhang am gleichen Bezug":    mkAtt("infrastructure", e.asset, "application/pdf", "Ausgefülltes Formular X", 1),
+		"gleiche Größe, andere Bezeichnung":                 mkAtt("infrastructure", e.asset, "application/pdf", "Sonstiges", len(pdfB)),
+		"richtige Bezeichnung, andere Größe":                mkAtt("infrastructure", e.asset, "application/pdf", "Ausgefülltes Formular "+docNo, len(pdfB)+1),
+		"Anhang ohne Formularherkunft (andere Bezeichnung)": mkAtt("infrastructure", e.asset, "application/pdf", "Sonstiges", 1),
 	} {
 		if _, err := e.pool.Exec(e.ctx, `UPDATE form_instances SET pdf_attachment_id = $2::uuid, version = version + 1 WHERE id = $1::uuid`, b, id); err == nil {
 			t.Errorf("%s: wurde zugelassen", what)
@@ -300,7 +308,7 @@ func TestFormFillHardenNachtragAndInsert(t *testing.T) {
 	mkCopy := func(tx pgx.Tx, iid string) (attID, abs string) {
 		fi, err := formInstLoad(e.ctx, tx, iid, false)
 		e.must(err)
-		attID, abs, _, err = e.h.formInstFile(e.ctx, tx, fi, []byte("%PDF-1.4 test"), e.user, time.Now(), true)
+		attID, abs, _, err = e.h.formInstFile(e.ctx, tx, fi, pdfB, e.user, time.Now(), true)
 		e.must(err)
 		return attID, abs
 	}

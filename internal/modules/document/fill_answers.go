@@ -153,6 +153,11 @@ func cleanText(s string, multiline bool) string {
 
 func parseNumber(s string) (float64, error) {
 	s = strings.ReplaceAll(strings.TrimSpace(s), ",", ".")
+	for _, c := range s { // keine Hex-Gleitkommazahlen, Unterstriche oder Wörter (Inf, NaN): nur Ziffern, Vorzeichen, Punkt, Exponent
+		if !(c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E') {
+			return 0, fmt.Errorf("keine Zahl")
+		}
+	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || math.Abs(f) > 1e15 {
 		return 0, fmt.Errorf("keine Zahl")
