@@ -34,6 +34,8 @@ type Checked struct {
 	Prefix    netip.Prefix
 	NewSubnet bool // die Adresse liegt in einem anderen Netz als die jetzige
 	NewAddr   bool // die Adresse selbst ist neu (nur dann wird sie auf Belegung geprüft)
+	// AddrChange: Adresse oder Präfix ändern sich. Am aktiven Server des Verbunds gesperrt.
+	AddrChange bool
 }
 
 // Rollback: Frist bis zum Rückfall in Sekunden.
@@ -149,8 +151,9 @@ func CheckChange(c Change, cur Summary, exclude []netip.Addr) (Checked, error) {
 	if cp, err := netip.ParsePrefix(cur.Addr); err == nil {
 		out.NewSubnet = cp.Masked() != net
 		out.NewAddr = cp.Addr() != addr
+		out.AddrChange = out.NewAddr || cp.Bits() != p.Bits()
 	} else {
-		out.NewAddr = true
+		out.NewAddr, out.AddrChange = true, true
 	}
 	return out, nil
 }

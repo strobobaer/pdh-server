@@ -26,7 +26,7 @@ import (
 // (5 Minuten bei einem anderen Netz).
 //
 //	GET  /admin/network/server          Karte (system.network); fragt alle 2 s nach, solange eine Änderung
-//	                                    läuft (?wait=Kennung|run&dl=Frist&to=neueAdresse, siehe netSrvWait);
+//	                                    läuft (?wait=Kennung|run&dl=Frist, siehe netSrvWait);
 //	                                    ?edit=1 öffnet das Formular „Adresse bearbeiten“ (nur mit canServerConfig)
 //	POST /admin/network/server/fix      jetzige Adresse fest einstellen (canServerConfig)
 //	POST /admin/network/server/dns      DNS-Server ändern, Felder dns1 bis dns3 (canServerConfig)
@@ -83,6 +83,9 @@ const (
 	netSrvMsgFixed      = "Die Adresse ist schon fest eingestellt."
 	netSrvMsgPending    = "Eine Änderung läuft noch oder wartet auf Bestätigung."
 	netSrvMsgNoAgent    = "Der Update-Agent antwortet nicht – es wurde nichts geändert."
+	netSrvMsgAgentDown  = "Der Update-Agent ist gerade nicht erreichbar – bitte später erneut versuchen."
+	netSrvMsgAgentNone  = "Der Update-Agent ist auf diesem Server nicht eingerichtet."
+	netSrvMsgAgentOld   = "Der Update-Agent ist zu alt – bitte zuerst das PDH aktualisieren."
 	netSrvMsgNoAddr     = "Adresse oder Gateway dieses Servers nicht erkannt – es wurde nichts geändert."
 	netSrvMsgRestored   = "Nicht bestätigt – vorige Einstellung wiederhergestellt"
 	netSrvMsgStarted    = "Die Änderung wird angewendet. Danach bitte innerhalb von 2 Minuten bestätigen."
@@ -109,22 +112,12 @@ var (
 // beim Nachfragen mit (wait, dl), damit Countdown und „behalten“ bleiben, auch wenn der Stand
 // beim Agenten einmal nicht lesbar ist. Leer = keine.
 //
-// To: neue Adresse des Servers (nur IPv4, ohne Präfix) nach „Adresse bearbeiten“. Die Karte
-// bietet damit den Link auf die neue Adresse an, von der aus bestätigt wird; sie reist mit
-// dem Nachfragen (to) mit.
+// Den Link auf die neue Adresse nach „Adresse bearbeiten“ baut die Karte nie aus der Adresszeile,
+// sondern aus dem Auftrag, den der Update-Agent gespeichert hat (netAgentPending.NewAddr).
 type netSrvWait struct {
 	ID  string
 	Run bool
 	DL  time.Time
-	To  string
-}
-
-// netSrvToFrom: Parameter „to“ – nur eine gültige IPv4-Adresse, sonst "".
-func netSrvToFrom(s string) string {
-	if a, ok := hostnet.ValidIPv4Host(s); ok {
-		return a.String()
-	}
-	return ""
 }
 
 func (w netSrvWait) set() bool { return (w.ID != "" || w.Run) && !w.DL.IsZero() }
@@ -142,11 +135,7 @@ func (w netSrvWait) url() string {
 		}
 		id = w.ID
 	}
-	u := base + "?wait=" + url.QueryEscape(id) + "&dl=" + strconv.FormatInt(w.DL.Unix(), 10)
-	if w.To != "" {
-		u += "&to=" + url.QueryEscape(w.To)
-	}
-	return u
+	return base + "?wait=" + url.QueryEscape(id) + "&dl=" + strconv.FormatInt(w.DL.Unix(), 10)
 }
 
 // netSrvWaitFrom: wait und dl aus Abfrage oder Formular, streng geprüft – wait ist „run“ oder eine
@@ -178,6 +167,7 @@ type netAgentStatus struct {
 	Pending *netAgentPending `json:"pending"`
 	Running bool             `json:"running"`
 	JobErr  string           `json:"job_error"`
+	DNSWarn string           `json:"dns_warn"` // DNS-Server antworten mit der neuen Einstellung nicht (anderes Netz)
 }
 
 // netAgentPending: Stand der letzten Änderung laut Zustandsdatei des Skripts (state: pending,
@@ -195,6 +185,7 @@ type netAgentPending struct {
 	Maint           bool      `json:"maint"`
 	MaintOffPending bool      `json:"maint_off_pending"`
 	MaintMsg        string    `json:"maint_msg"`
+	NewAddr         string    `json:"new_ip"` // neue Adresse (ohne Präfix) bei „Adresse bearbeiten“, vom Agenten gespeichert
 }
 
 // ActionText: Name der Aktion für die Anzeige.
@@ -300,6 +291,7 @@ func (c NetServerCard) DNS4At(i int) string {
 
 // NetServerView: Daten des Fragments „nw-server“.
 type NetServerView struct {
+	Lang                                string // Sprache der Anfrage (Texte von „Adresse bearbeiten“ sind übersetzt)
 	Cards                               []NetServerCard
 	CanAct, CanFix, ActiveInCluster     bool
 	Blocked, Err, Msg, ViaAddr, OwnLink string
@@ -328,8 +320,11 @@ type NetServerView struct {
 	// Adresse bearbeiten (network_server_edit.go): Formular bzw. Vorschau; nil = nicht offen.
 	Edit *NetEditView
 	// NewLink: Link auf die neue Adresse dieses Servers nach „Adresse bearbeiten“ – von dort aus
-	// wird bestätigt, falls die alte nicht mehr antwortet. "" = keiner.
+	// wird bestätigt, falls die alte nicht mehr antwortet. Nur aus dem Auftrag, den der Agent gespeichert
+	// hat (wartende Änderung dieser Kennung), nie aus der Adresszeile. "" = keiner.
 	NewLink string
+	// DNSWarn: Hinweis des Agenten, dass die DNS-Server mit der neuen Einstellung nicht antworten.
+	DNSWarn string
 	// InCluster: dieser Server gehört zu einem Verbund (nicht Einzelserver); PassiveInCluster: er ist
 	// dort der Spiegel – nur dort darf die Adresse geändert werden.
 	InCluster, PassiveInCluster bool
@@ -339,6 +334,9 @@ type NetServerView struct {
 	vip     string           // gemeinsame Adresse (ohne Präfix), "" = keine
 	exclude []netip.Addr     // Adressen, die dieser Server nie bekommen darf (gemeinsame, Partner, Zeuge)
 }
+
+// Language: Sprache für die Vorlage (bindLang in renderFragment).
+func (v NetServerView) Language() string { return v.Lang }
 
 // VIPWaitText: Hinweis, solange die gemeinsame Adresse fehlt (VIPMissing).
 func (v NetServerView) VIPWaitText() string { return fmt.Sprintf(netSrvMsgVIPWait, v.vip) }
@@ -518,7 +516,39 @@ func (h *Handler) netAgentCall(ctx context.Context, timeout time.Duration, metho
 	if err != nil && !errors.Is(err, context.DeadlineExceeded) && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = netAgentSlow{err}
 	}
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		err = netAgentTechErr(path, err)
+	}
 	return err
+}
+
+// netAgentTechError: Verbindungs- oder Protokollfehler beim Update-Agenten. Auf der Karte steht ein fester
+// Text; die technischen Einzelheiten (Adresse, Socket, HTTP-Status) stehen nur im Server-Protokoll.
+type netAgentTechError struct {
+	msg    string
+	Detail error
+}
+
+func (e netAgentTechError) Error() string { return e.msg }
+func (e netAgentTechError) Unwrap() error { return e.Detail }
+
+// netAgentTechErr unterscheidet technische Fehler (Text des Agenten-Clients, siehe agentRaw/agentJSON) von
+// Ablehnungen des Agenten, die für Anwender geschrieben sind und unverändert angezeigt werden.
+func netAgentTechErr(path string, err error) error {
+	s := err.Error()
+	var msg string
+	switch {
+	case strings.HasPrefix(s, "Update-Agent nicht erreichbar"), strings.HasPrefix(s, "Update-Agent antwortet mit"):
+		msg = netSrvMsgAgentDown
+	case strings.HasPrefix(s, "Der Update-Agent ist nicht eingerichtet"):
+		msg = netSrvMsgAgentNone
+	case strings.HasPrefix(s, "Der Update-Agent ist zu alt"):
+		msg = netSrvMsgAgentOld
+	default:
+		return err
+	}
+	componentLog("netzwerk").Warn().Str("weg", path).Str("fehler", s).Msg("server-adresse: update-agent nicht nutzbar")
+	return netAgentTechError{msg: msg, Detail: err}
 }
 
 // netHAState: Status des Ausfallschutzes; ohne Socket errNetNoHA (Einzelserver, Docker).
@@ -532,6 +562,12 @@ func (h *Handler) netHAState(ctx context.Context) (haStatus, error) {
 	return h.haStatusFetch(ctx)
 }
 
+// netValidHost: gültige Einzeladresse (IPv4 oder IPv6, ohne Präfix) – sonst kein Link.
+func netValidHost(s string) bool {
+	a, err := netip.ParseAddr(s)
+	return err == nil && !a.IsUnspecified() && !a.IsMulticast()
+}
+
 // netSameIP: dieselbe Adresse (IPv6 in jeder Schreibweise).
 func netSameIP(a, b string) bool {
 	x, err1 := netip.ParseAddr(a)
@@ -542,11 +578,7 @@ func netSameIP(a, b string) bool {
 // netServerView: Karte für GET – wait und dl der Abfrage zählen (Nachfragen während einer Änderung).
 func (h *Handler) netServerView(r *http.Request) NetServerView {
 	q := r.URL.Query()
-	w := netSrvWaitFrom(q.Get("wait"), q.Get("dl"), time.Now())
-	if w.set() {
-		w.To = netSrvToFrom(q.Get("to"))
-	}
-	return h.netServerViewWait(r, w)
+	return h.netServerViewWait(r, netSrvWaitFrom(q.Get("wait"), q.Get("dl"), time.Now()))
 }
 
 // netExcludeAddrs: Adressen, die dieser Server nie bekommen darf – gemeinsame Adresse (IPv4 und
@@ -581,7 +613,7 @@ func netExcludeAddrs(st haStatus) []netip.Addr {
 func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerView {
 	ctx := r.Context()
 	now := time.Now()
-	v := NetServerView{Now: now.Unix(), ViaAddr: hostOnly(r.Host), Admin: h.canServerConfig(r), Docker: inDocker()}
+	v := NetServerView{Lang: h.requestLang(r), Now: now.Unix(), ViaAddr: hostOnly(r.Host), Admin: h.canServerConfig(r), Docker: inDocker()}
 	st, haErr := h.netHAState(ctx)
 	haOK := haErr == nil && st.Configured
 	v.InCluster = haOK && st.Mode != string(ha.Single)
@@ -651,9 +683,15 @@ func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerV
 			h.netLogFinal(v.Last)
 			switch {
 			case v.Pending != nil:
-				v.PollURL = netSrvWait{ID: v.Pending.ID, DL: v.Pending.Deadline, To: wait.To}.url()
+				v.PollURL = netSrvWait{ID: v.Pending.ID, DL: v.Pending.Deadline}.url()
 			case v.Running:
-				v.PollURL = netSrvWait{Run: true, DL: now.Add(netSrvRunWindow), To: wait.To}.url()
+				v.PollURL = netSrvWait{Run: true, DL: now.Add(netSrvRunWindow)}.url()
+			}
+			v.DNSWarn = as.DNSWarn
+			// Link auf die neue Adresse: nur aus der wartenden Änderung „Adresse bearbeiten“, die der Agent
+			// gespeichert hat (Kennung der Zustandsdatei), nie aus der Anfrage.
+			if p := v.Pending; p != nil && p.Action == "set" && p.ID != "" && netValidHost(p.NewAddr) && !netSameIP(v.ViaAddr, p.NewAddr) {
+				v.NewLink = mirrorActiveLink(r, mirrorPeer{ActiveAddr: p.NewAddr}) + "admin/network"
 			}
 			if v.PollURL != "" {
 				v.PollEvery = netSrvPollEvery
@@ -664,9 +702,6 @@ func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerV
 		}
 	}
 	self.ModeText = netModeText(self.Net)
-	if wait.To != "" && (v.Pending != nil || v.Running) && !netSameIP(v.ViaAddr, wait.To) {
-		v.NewLink = mirrorActiveLink(r, mirrorPeer{ActiveAddr: wait.To}) + "admin/network"
-	}
 	v.Cards = append(v.Cards, self)
 
 	if haOK {

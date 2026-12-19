@@ -44,6 +44,8 @@ type Summary struct {
 	// Pending: eine Änderung der Adresse wartet auf Bestätigung (Zustandsdatei des Skripts).
 	// Der Partner sieht es im Lebenszeichen und ändert dann nichts (eine Änderung zur Zeit).
 	Pending bool `json:"pend,omitempty"`
+	// Search: Suchdomänen der Karte (ohne Routing-Domänen „~…“), für „Adresse bearbeiten“.
+	Search []string `json:"search,omitempty"`
 }
 
 // StateFile: Zustandsdatei von scripts/pdh-static-ip.sh.
@@ -78,6 +80,7 @@ func (s Summary) DNS4() []string {
 const (
 	maxDNS  = 5
 	maxIPv6 = 8
+	maxSearch = 3
 )
 
 // RunFunc führt einen Befehl aus und liefert seine Ausgabe.
@@ -109,6 +112,9 @@ func Collect(ctx context.Context, run RunFunc, readFile func(string) ([]byte, er
 	if s.Iface != "" {
 		if out, err := run(ctx, "resolvectl", "dns", s.Iface); err == nil {
 			s.DNS = ParseResolvectl(string(out))
+		}
+		if out, err := run(ctx, "resolvectl", "domain", s.Iface); err == nil {
+			s.Search = capList(ParseResolvectlDomains(string(out)), maxSearch)
 		}
 	}
 	if len(s.DNS) == 0 {
@@ -287,6 +293,27 @@ func ParseResolvectl(out string) []string {
 			if a, err := netip.ParseAddr(w); err == nil {
 				res = appendUnique(res, a.String())
 			}
+		}
+	}
+	return res
+}
+
+// ParseResolvectlDomains wertet `resolvectl domain <karte>` aus („Link 2 (eth0): firma.example ~.“).
+// Routing-Domänen („~…“) sind keine Suchdomänen und fallen weg; Namen werden klein geschrieben.
+func ParseResolvectlDomains(out string) []string {
+	var res []string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		i := strings.Index(line, "):")
+		if i < 0 || !strings.HasPrefix(line, "Link") {
+			continue
+		}
+		for _, w := range strings.Fields(line[i+2:]) {
+			w = strings.ToLower(strings.Trim(w, "."))
+			if w == "" || strings.HasPrefix(w, "~") {
+				continue
+			}
+			res = appendUnique(res, w)
 		}
 	}
 	return res

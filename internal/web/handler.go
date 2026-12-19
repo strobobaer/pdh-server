@@ -557,6 +557,7 @@ type Handler struct {
 		mu sync.Mutex
 		id string
 	}
+	netPrev netPreviewStore // Marken der Vorschau „Adresse bearbeiten“ (network_server_preview.go)
 	tmpl               *template.Template
 	users              *users.Service
 	shifts             *shifts.Service

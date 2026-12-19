@@ -30,6 +30,7 @@ type netAnswer struct {
 	Net     *hostnet.Summary `json:"net"`
 	Pending *netPending      `json:"pending"`
 	JobErr  string           `json:"job_error"`
+	DNSWarn string           `json:"dns_warn"`
 }
 
 func netCall(t *testing.T, a *updateAgent, method, path, body string) netAnswer {

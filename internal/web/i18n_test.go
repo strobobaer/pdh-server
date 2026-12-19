@@ -39,6 +39,8 @@ func i18nKeys(t *testing.T) map[string][]string {
 	trRe := regexp.MustCompile(`\btr\([^,()]+(?:\([^()]*\))?, "((?:[^"\\]|\\.)*)"`)
 	// uiError("Text"): Fehlermeldungen, die beim Ausgeben uebersetzt werden
 	errRe := regexp.MustCompile(`\buiError\("((?:[^"\\]|\\.)*)"\)`)
+	// netTx(Sprache, "Text", …): Texte der Karte „Adresse bearbeiten“ (network_server_edit.go)
+	netTxRe := regexp.MustCompile(`\bnetTx\([^,()]+, "((?:[^"\\]|\\.)*)"`)
 	goRe := regexp.MustCompile(`h\.baseData\(r, "[^"]*", "((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)`)
 	files, _ := filepath.Glob("*.go")
 	for _, f := range files {
@@ -56,6 +58,12 @@ func i18nKeys(t *testing.T) map[string][]string {
 		for _, m := range errRe.FindAllStringSubmatch(string(b), -1) {
 			add(strings.ReplaceAll(m[1], `\"`, `"`), f)
 		}
+		for _, m := range netTxRe.FindAllStringSubmatch(string(b), -1) {
+			add(strings.ReplaceAll(m[1], `\"`, `"`), f)
+		}
+	}
+	for _, m := range netEditTexts { // Konstanten der Karte „Adresse bearbeiten“
+		add(m, "netEditTexts")
 	}
 	// zur Laufzeit uebersetzte Texte (tr mit Variable)
 	for _, d := range widgetDefs {

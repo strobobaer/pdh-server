@@ -34,9 +34,12 @@ ip() {
     "-4 route show default") echo "default via 192.0.2.1 dev eth0 proto dhcp src 192.0.2.17 metric 100" ;;
     "link show eth0") echo "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP" ;;
     "-4 -o addr show dev eth0 scope global")
-      echo '2: eth0    inet 192.0.2.17/24 metric 100 brd 192.0.2.255 scope global dynamic eth0\       valid_lft 86123sec preferred_lft 86123sec'
+      # NET_NO_LEASE: nur die mitwandernde /32; NET_LEASE_IP: andere Adresse (Standard 192.0.2.17)
+      if [[ -z "${NET_NO_LEASE:-}" ]]; then
+        echo "2: eth0    inet ${NET_LEASE_IP:-192.0.2.17}/24 metric 100 brd 192.0.2.255 scope global dynamic eth0\\       valid_lft 86123sec preferred_lft 86123sec"
+      fi
       echo '2: eth0    inet 192.0.2.15/32 scope global eth0\       valid_lft forever preferred_lft forever' ;;
-    "-4 route show default dev eth0") echo "default via 192.0.2.1 proto dhcp src 192.0.2.17 metric 100" ;;
+    "-4 route show default dev eth0") if [[ -z "${NET_NO_ROUTE:-}" ]]; then echo "default via 192.0.2.1 proto dhcp src 192.0.2.17 metric 100"; fi ;;
     *) return 1 ;;
   esac
 }
@@ -83,9 +86,13 @@ am_root() { return 0; }
 arping() {
   stub_log "arping $*"
   local t="${*: -1}"
+  # NET_ARP_FAIL: arping meldet einen Fehler (Ausgang 2), z. B. Karte ohne Link
+  if [[ " $* " == *" -D "* && " ${NET_ARP_FAIL:-} " == *" $t "* ]]; then return 2; fi
   if [[ " $* " == *" -D "* ]]; then [[ " ${NET_ARP_BUSY:-} " != *" $t "* ]]; else [[ " ${NET_ARP_UP-192.0.2.1} " == *" $t "* ]]; fi
 }
 ping() { stub_log "ping $*"; local t="${*: -1}"; [[ " ${NET_PING_UP:-} " == *" $t "* ]]; }
+# NET_NO_ARPING: arping ist nicht installiert
+if [[ -n "${NET_NO_ARPING:-}" ]]; then unset -f arping; fi
 `
 
 // netplanStub: netplan als Programm (das Skript ruft es über „timeout“). Zähler je Unterbefehl;
@@ -100,6 +107,19 @@ printf 'netplan %s [state=%s yaml=%s]\n' "$*" "${s:--}" "$y" >>"$NET_LOG"
 case "$1" in
   get)
     if [[ -n "${NET_HANG_GET:-}" ]]; then exec sleep 30; fi
+    if [[ "$2" == --root-dir ]]; then
+      # zusammengeführte Einstellung einer Kopie der Dateien: „ethernets.KARTE.dhcp4“. Die Attrappe
+      # liest nur den Block der Karte (Kommentare und andere Karten zählen nicht).
+      key="${4#ethernets.}"; key="${key%.dhcp4}"
+      cat "$3"/etc/netplan/*.yaml 2>/dev/null | awk -v i="$key" '
+        function ind(s) { match(s, /^ */); return RLENGTH }
+        /^ *#/ { next }
+        $0 ~ "^ *" i ":[ ]*$" { on = 1; base = ind($0); next }
+        on && /^ *[^ #][^:]*:/ && ind($0) <= base { on = 0 }
+        on && /dhcp4:[ ]*(true|yes)/ { found = 1 }
+        END { print (found ? "true" : "null") }'
+      exit 0
+    fi
     printf '%s:\n  dhcp4: true\n' "${NET_ETHERNETS:-eth0}" ;;
   generate)
     n=$(( $(cat "$NET_LOG.gen" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$NET_LOG.gen"

@@ -6,7 +6,17 @@ import (
 	"testing"
 )
 
-var changeCur = Summary{Iface: "eth0", Addr: "192.0.2.17/24", Mode: ModeDHCP, Gateway: "192.0.2.1", Netplan: true}
+func TestParseResolvectlDomains(t *testing.T) {
+	got := ParseResolvectlDomains("Link 2 (eth0): Firma.Example. lan.example ~. ~intern\nGlobal:\n")
+	if strings.Join(got, ",") != "firma.example,lan.example" {
+		t.Errorf("%v", got)
+	}
+	if got := ParseResolvectlDomains("Link 2 (eth0):\n"); len(got) != 0 {
+		t.Errorf("leer erwartet: %v", got)
+	}
+}
+
+var changeCur =Summary{Iface: "eth0", Addr: "192.0.2.17/24", Mode: ModeDHCP, Gateway: "192.0.2.1", Netplan: true}
 
 func TestCheckChange(t *testing.T) {
 	ok := Change{Addr: "192.0.2.50/24", Gateway: "192.0.2.1", DNS: []string{"192.0.2.1", " 9.9.9.9", "", "192.0.2.1"}, Search: []string{"Firma.Example, lan.example"}}
@@ -32,6 +42,14 @@ func TestCheckChange(t *testing.T) {
 	same, err := CheckChange(Change{Addr: "192.0.2.17/24", Gateway: "192.0.2.2", DNS: []string{"9.9.9.9"}}, changeCur, nil)
 	if err != nil || same.NewAddr || same.NewSubnet {
 		t.Errorf("gleiche Adresse: %+v %v", same, err)
+	}
+	if same.AddrChange {
+		t.Errorf("gleiche Adresse und Präfix: keine Adressänderung erwartet")
+	}
+	// nur der Präfix ändert sich: gleiche Adresse, aber Adressänderung (am aktiven Server gesperrt)
+	pre, err := CheckChange(Change{Addr: "192.0.2.17/25", Gateway: "192.0.2.1", DNS: []string{"192.0.2.1"}}, changeCur, nil)
+	if err != nil || pre.NewAddr || !pre.AddrChange || !pre.NewSubnet {
+		t.Errorf("Präfixwechsel: %+v %v", pre, err)
 	}
 
 	for name, c := range map[string]struct {

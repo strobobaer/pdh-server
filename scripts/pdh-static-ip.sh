@@ -37,6 +37,10 @@
 #   --dhcp          (mit --auto) zurück auf DHCP: entfernt die feste Einstellung von
 #                   PDH, sofern eine andere netplan-Datei DHCP für die Karte einschaltet
 #   --search LISTE  Suchdomänen, mit Komma getrennt (nur mit --change)
+#   --exclude LISTE (nur mit --dhcp) Adressen des Verbunds, die der DHCP-Server nicht
+#                   vergeben darf; --dhcp prüft vorher, dass ohne die Datei von PDH
+#                   DHCP für die Karte bleibt, und lässt erst bestätigen, wenn Adresse,
+#                   Standardroute und Ausschluss stimmen – sonst Rückfall sofort.
 #   --rollback SEK  Frist bis zum Rückfall (Standard 120)
 #   --ha-maint      Wartung des Ausfallschutzes bis Bestätigen bzw. Rückfall an;
 #                   ausgeschaltet wird nur, solange niemand sie umgestellt hat
@@ -76,6 +80,7 @@ NP_GENERATE_TIMEOUT="${PDH_NET_GENERATE_TIMEOUT:-60}"
 NP_APPLY_TIMEOUT="${PDH_NET_APPLY_TIMEOUT:-90}"
 NP_GET_TIMEOUT="${PDH_NET_GET_TIMEOUT:-30}"
 RESTORE_WAIT="${PDH_NET_RESTORE_WAIT:-600}"
+LEASE_WAIT="${PDH_NET_LEASE_WAIT:-45}" # Zurück auf DHCP: so lange auf Adresse und Route warten
 
 # Netplan führt Dateien zusammen; der Eintrag muss dieselbe Kennung haben wie
 # die bisherige Definition der Schnittstelle (z. B. aus 50-cloud-init.yaml).
@@ -136,18 +141,21 @@ net_of() {
   echo $(( $(ip2int "${1%/*}") & mask ))
 }
 
-# addr_busy ADRESSE: antwortet schon jemand unter dieser Adresse? (0 = belegt)
+# addr_busy ADRESSE: antwortet schon jemand unter dieser Adresse?
+# Ausgang 0 = belegt, 1 = frei (arping -D ohne Antwort), 2 = Prüfung gescheitert (arping meldet einen
+# Fehler, z. B. Karte ohne Link), 3 = arping fehlt. Ohne arping wird nicht geraten: Ping allein
+# übersieht jedes Gerät, das Pings nicht beantwortet. Ping kommt nur als zusätzliches Zeichen dazu.
 addr_busy() {
-  local have=0
-  if command -v arping >/dev/null 2>&1; then
-    have=1
-    arping -D -q -c 2 -w 3 -I "$IFACE" "$1" >/dev/null 2>&1 || return 0
-  fi
-  if command -v ping >/dev/null 2>&1; then
-    have=1
-    ping -c 1 -W 1 "$1" >/dev/null 2>&1 && return 0
-  fi
-  (( have )) || return 2
+  local rc
+  command -v arping >/dev/null 2>&1 || return 3
+  arping -D -q -c 2 -w 3 -I "$IFACE" "$1" >/dev/null 2>&1
+  rc=$?
+  case $rc in
+    0) ;;
+    1) return 0 ;;
+    *) return 2 ;;
+  esac
+  if command -v ping >/dev/null 2>&1 && ping -c 1 -W 1 "$1" >/dev/null 2>&1; then return 0; fi
   return 1
 }
 
@@ -158,14 +166,57 @@ gw_alive() {
   return 1
 }
 
-# dhcp_elsewhere: schaltet eine andere netplan-Datei DHCP ein?
-dhcp_elsewhere() {
-  local f
+# dhcp_remains: Bliebe DHCP für genau diese Karte an, wenn die Datei von PDH fehlt? Netplan führt
+# alle Dateien zusammen; geprüft wird deshalb die zusammengeführte Einstellung einer Kopie aller
+# anderen Dateien (Kommentare und andere Karten zählen nicht).
+# Ausgang 0 = ja, 1 = nein, 2 = nicht prüfbar.
+dhcp_remains() {
+  local tmp f out rc
+  tmp="$(mktemp -d "$STATE_DIR/.dhcp.XXXXXX" 2>/dev/null)" || return 2
+  mkdir -p -- "$tmp/etc/netplan" 2>/dev/null || { rm -rf -- "$tmp"; return 2; }
   for f in "$NETPLAN_DIR"/*.yaml; do
     [[ -f "$f" && "$f" != "$FILE" ]] || continue
-    if grep -qE 'dhcp4:[[:space:]]*(true|yes)' "$f" 2>/dev/null; then return 0; fi
+    cp -- "$f" "$tmp/etc/netplan/" 2>/dev/null || { rm -rf -- "$tmp"; return 2; }
   done
-  return 1
+  out="$(np_get --root-dir "$tmp" "ethernets.$IFACE.dhcp4")"
+  rc=$?
+  rm -rf -- "$tmp"
+  if [[ "$rc" == 124 || "$rc" == 137 ]]; then return 2; fi
+  [[ "$(tr -d '[:space:]' <<<"$out")" == true ]]
+}
+
+# dhcp_ready: Wartet bis zu LEASE_WAIT s auf eine IPv4-Adresse (kein /32), die Standardroute und
+# eine Adresse, die nicht dem Verbund gehört (--exclude). Fehlertext in LEASE_ERR.
+LEASE_ERR=""
+dhcp_ready() {
+  local ips gw a x t0=$SECONDS
+  local -a excl
+  while :; do
+    ips="$(ip -4 -o addr show dev "$IFACE" scope global | awk '$4 !~ /\/32$/ {print $4}')"
+    gw="$(ip -4 route show default dev "$IFACE" | awk '{print $3; exit}')"
+    if [[ -n "$ips" && -n "$gw" ]]; then break; fi
+    if (( SECONDS - t0 >= LEASE_WAIT )); then break; fi
+    sleep 1
+  done
+  if [[ -z "$ips" ]]; then
+    LEASE_ERR="Der DHCP-Server hat keine Adresse vergeben"
+    return 1
+  fi
+  if [[ -z "$gw" ]]; then
+    LEASE_ERR="Der DHCP-Server hat kein Gateway vergeben (keine Standardroute)"
+    return 1
+  fi
+  IFS=, read -r -a excl <<<"$EXCLUDE"
+  while read -r a; do
+    a="${a%/*}"
+    for x in "${excl[@]}"; do
+      if [[ -n "$x" && "$x" == "$a" ]]; then
+        LEASE_ERR="Der DHCP-Server hat $a vergeben – diese Adresse gehört zum Verbund (gemeinsame Adresse, Partner oder Zeuge)"
+        return 1
+      fi
+    done
+  done <<<"$ips"
+  return 0
 }
 
 # change_check: prüft IP, GW, DNS, SEARCH (Werte stehen in den globalen Variablen) und
@@ -204,7 +255,8 @@ change_check() {
     addr_busy "$addr"
     case $? in
       0) nfail 1 "Die Adresse $addr ist im Netz schon belegt – bitte eine freie Adresse wählen (am besten im Router aus dem DHCP-Bereich nehmen). Es wurde nichts geändert." ;;
-      2) nfail 1 "Weder arping noch ping vorhanden – die Adresse $addr lässt sich nicht auf Belegung prüfen. Es wurde nichts geändert." ;;
+      2) nfail 1 "Die Prüfung, ob die Adresse $addr frei ist, ist gescheitert (arping auf $IFACE meldet einen Fehler) – es wurde nichts geändert." ;;
+      3) nfail 1 "Zum Prüfen der Adresse $addr fehlt arping – bitte arping installieren (Paket iputils-arping) und erneut versuchen. Es wurde nichts geändert." ;;
     esac
   fi
   # Gateway: im selben Netz muss es antworten; im anderen Netz ist es von hier aus nicht prüfbar
@@ -669,7 +721,12 @@ auto_apply() {
   if (( DHCP )); then
     action=dhcp
     [[ -f "$FILE" ]] || nfail 1 "Es gibt keine feste Einstellung von PDH ($FILE) – die Karte nutzt schon DHCP bzw. eine andere Datei. Es wurde nichts geändert."
-    dhcp_elsewhere || nfail 1 "Keine andere Datei unter $NETPLAN_DIR schaltet DHCP für $IFACE ein – ohne feste Einstellung hätte die Karte danach keine Adresse. Es wurde nichts geändert."
+    dhcp_remains
+    case $? in
+      0) ;;
+      2) nfail 1 "Ob DHCP für $IFACE ohne die feste Einstellung bleibt, ließ sich nicht prüfen – es wurde nichts geändert." ;;
+      *) nfail 1 "Ohne die feste Einstellung von PDH schaltet keine andere Datei unter $NETPLAN_DIR DHCP für $IFACE ein – die Karte hätte danach keine Adresse. Es wurde nichts geändert." ;;
+    esac
   elif (( CHANGE )); then
     action=set
     change_check
@@ -730,7 +787,8 @@ auto_apply() {
   now="$(date +%s)"
   id="$(date +%Y%m%d%H%M%S)-$$"
   base=(id="$id" action="$action" by="$BY" started="$now" had_yaml="$had_yaml" had_cloud="$had_cloud"
-    applied= bak= confirmed_by= maint_off= maint_msg=)
+    applied= bak= confirmed_by= maint_off= maint_msg= new_ip=)
+  if [[ "$action" == set ]]; then base+=(new_ip="${IP%/*}"); fi
 
   if (( HA_MAINT )); then
     # Vormerkung vor dem Einschalten: stirbt das Skript danach, findet --maint-off die Wartung.
@@ -791,6 +849,11 @@ auto_apply() {
     do_restore "netplan apply ist gescheitert ($(np_err "$rc" "$out")) – vorige Einstellung wiederhergestellt"
     nfail 1 "$(state_get msg)"
   fi
+  # Zurück auf DHCP: erst bestätigen lassen, wenn der Server wirklich eine brauchbare Adresse hat
+  if [[ "$action" == dhcp ]] && ! dhcp_ready; then
+    do_restore "$LEASE_ERR – vorige Einstellung wiederhergestellt"
+    nfail 1 "$(state_get msg)"
+  fi
   # Erst jetzt lässt sich bestätigen
   state_write applied=1 || nfail 1 "Angewendet, aber Zustand nicht speicherbar – ohne Bestätigung kommt die vorige Einstellung zurück."
   if [[ "$action" == dhcp ]]; then
@@ -806,6 +869,7 @@ net_main() {
   set +e
   trap '' PIPE HUP INT TERM
   local o v
+  local -a excl_chk
   if (( AUTO )) && [[ -n "$MODE" ]]; then nfail 2 "--auto und --$MODE nicht zusammen angeben."; fi
   if [[ -n "$CONFIRM_ID" && "$MODE" != confirm ]]; then nfail 2 "--id nur mit --confirm."; fi
   if [[ -n "$CONFIRM_ID" && ! "$CONFIRM_ID" =~ ^[0-9A-Za-z-]{1,64}$ ]]; then nfail 2 "Ungültige Kennung der Änderung."; fi
@@ -829,8 +893,13 @@ net_main() {
       [[ -z "$SEARCH" ]] || nfail 2 "--search nur mit --change."
     fi
     if [[ -n "$IFACE"&& ! "$IFACE" =~ ^[A-Za-z0-9_.@:-]{1,15}$ ]]; then nfail 2 "Ungültige Netzwerkkarte: $IFACE"; fi
+    if [[ -n "$EXCLUDE" ]]; then
+      (( DHCP )) || nfail 2 "--exclude nur mit --dhcp."
+      IFS=, read -r -a excl_chk <<<"$EXCLUDE"
+      for o in "${excl_chk[@]}"; do ipv4_ok "$o" || nfail 2 "Ungültige Adresse in --exclude: $o"; done
+    fi
   else
-    for o in "$IFACE:--if" "$IP:--ip" "$GW:--gw" "$DNS:--dns" "$SEARCH:--search" "$ROLLBACK_SET:--rollback"; do
+    for o in "$EXCLUDE:--exclude" "$IFACE:--if" "$IP:--ip" "$GW:--gw" "$DNS:--dns" "$SEARCH:--search" "$ROLLBACK_SET:--rollback"; do
       if [[ -n "${o%:*}" ]]; then nfail 2 "${o##*:} ist mit --$MODE nicht erlaubt."; fi
     done
     for o in FORCE:--force YES:--yes DRY:--dry-run HA_MAINT:--ha-maint CHANGE:--change DHCP:--dhcp; do
@@ -843,6 +912,7 @@ net_main() {
   [[ "$NP_APPLY_TIMEOUT" =~ ^[0-9]+$ ]] || NP_APPLY_TIMEOUT=90
   [[ "$NP_GET_TIMEOUT" =~ ^[0-9]+$ ]] || NP_GET_TIMEOUT=30
   [[ "$RESTORE_WAIT" =~ ^[0-9]+$ ]] || RESTORE_WAIT=600
+  [[ "$LEASE_WAIT" =~ ^[0-9]+$ ]] || LEASE_WAIT=45
   am_root || nfail 1 "Bitte als root ausführen: sudo bash $0 …"
   case "$MODE" in
     confirm) do_confirm ;;
@@ -858,7 +928,7 @@ net_main() {
 }
 
 main() {
-  IFACE="" IP="" GW="" DNS="" SEARCH="" DRY=0 YES=0 FORCE=0 CHANGE=0 DHCP=0
+  IFACE="" IP="" GW="" DNS="" SEARCH="" EXCLUDE="" DRY=0 YES=0 FORCE=0 CHANGE=0 DHCP=0
   AUTO=0 ROLLBACK=120 ROLLBACK_SET="" HA_MAINT=0 BY="" MODE="" NEWOPT="" CONFIRM_ID=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -869,6 +939,7 @@ main() {
       --search) SEARCH="${2:-}"; NEWOPT="--search"; shift 2 ;;
       --change) CHANGE=1; NEWOPT="--change"; shift ;;
       --dhcp) DHCP=1; NEWOPT="--dhcp"; shift ;;
+      --exclude) EXCLUDE="${2:-}"; NEWOPT="--exclude"; shift 2 ;;
       --dry-run) DRY=1; shift ;;
       --yes) YES=1; shift ;;
       --force) FORCE=1; shift ;;

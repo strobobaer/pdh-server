@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -34,7 +33,11 @@ const (
 	netSrvMsgEditNeedPass    = "Bitte gib zur Bestätigung dein Kennwort ein."
 	netSrvMsgEditBadPass     = "Das Kennwort stimmt nicht – es wurde nichts geändert."
 	netSrvMsgEditNeedAck     = "Bitte bestätige, dass der Server danach unter der alten Adresse nicht mehr erreichbar ist."
-	netSrvMsgEditNoChange    = "Es gibt nichts zu ändern – die Eingaben entsprechen der jetzigen Einstellung."
+	netSrvMsgEditDone        = "Die Änderung wird angewendet. Danach bitte innerhalb von %d Minuten bestätigen – bei einer neuen Adresse über den Link auf die neue Adresse."
+	netSrvMsgEditNewAddr     = "Die neue Adresse lautet %s."
+	netSrvMsgEditDup         = "Dieser Auftrag wurde schon gestartet – die Karte zeigt den aktuellen Stand."
+	netSrvMsgEditStale       ="Die Vorschau gilt nicht mehr (abgelaufen, schon verwendet oder der Zustand hat sich geändert) – bitte die Eingaben erneut prüfen. Es wurde nichts geändert."
+	netSrvMsgEditNoChange    ="Es gibt nichts zu ändern – die Eingaben entsprechen der jetzigen Einstellung."
 )
 
 // NetEditRow: eine Zeile der Vorschau.
@@ -52,6 +55,7 @@ type NetEditView struct {
 	Warn                                    []string
 	NewSubnet, Ack, NeedPass                bool
 	Minutes                                 int // Frist bis zum Rückfall in Minuten
+	Token                                   string // Marke der Vorschau (network_server_preview.go), nur in der Vorschau
 
 	changed bool
 	check   hostnet.Checked
@@ -66,6 +70,7 @@ func netEditInit(v NetServerView) *NetEditView {
 	e := &NetEditView{Mode: netEditModeStatic}
 	if n := v.Cards[0].Net; n != nil {
 		e.Addr, e.Gateway = n.Addr, n.Gateway
+		e.Search = strings.Join(n.Search, ", ")
 		d := n.DNS4()
 		for i, p := range []*string{&e.DNS1, &e.DNS2, &e.DNS3} {
 			if i < len(d) {
@@ -95,8 +100,9 @@ func (e *NetEditView) change() hostnet.Change {
 // füllt Vorschau (Zeilen, Warnungen) – ohne Rückwirkung auf den Server. Ergebnis: Fehlertext oder "".
 func (h *Handler) netEditValidate(ctx context.Context, v NetServerView, e *NetEditView) string {
 	cur := v.Cards[0].Net
+	L := v.Lang
 	if cur == nil {
-		return netSrvMsgNoAddr
+		return netTx(L, netSrvMsgNoAddr)
 	}
 	e.Rows, e.Warn, e.NewSubnet, e.newAddr, e.Minutes = nil, nil, false, "", hostnet.RollbackSameNet/60
 	row := func(label, old, nw string) {
@@ -106,22 +112,24 @@ func (h *Handler) netEditValidate(ctx context.Context, v NetServerView, e *NetEd
 		}
 	}
 	e.changed = false
-	oldMode := netModeText(cur)
-	oldSearch := "–" // die jetzigen Suchdomänen liest die Karte nicht
+	oldMode := netTx(L, netModeText(cur))
+	oldSearch := firstNonEmpty(strings.Join(cur.Search, ", "), "–")
 	if e.IsDHCP() {
 		if cur.Mode != hostnet.ModeStatic {
-			return netSrvMsgEditAlreadyDHCP
+			return netTx(L, netSrvMsgEditAlreadyDHCP)
 		}
 		if v.ActiveInCluster {
-			return netSrvMsgActiveAddr
+			return netTx(L, netSrvMsgActiveAddr)
 		}
-		row("Art", oldMode, "automatisch (DHCP)")
-		row("Adresse", firstNonEmpty(cur.Addr, "–"), "vom Router (DHCP)")
-		row("Gateway", firstNonEmpty(cur.Gateway, "–"), "vom Router (DHCP)")
-		row("DNS", firstNonEmpty(strings.Join(cur.DNS, ", "), "–"), "vom Router (DHCP)")
+		fromRouter := netTx(L, "vom Router (DHCP)")
+		row(netTx(L, "Art"), oldMode, netTx(L, "automatisch (DHCP)"))
+		row(netTx(L, "Adresse"), firstNonEmpty(cur.Addr, "–"), fromRouter)
+		row(netTx(L, "Gateway"), firstNonEmpty(cur.Gateway, "–"), fromRouter)
+		row(netTx(L, "DNS"), firstNonEmpty(strings.Join(cur.DNS, ", "), "–"), fromRouter)
 		e.Warn = append(e.Warn,
-			"Die feste Einstellung von PDH wird entfernt; der Router vergibt danach eine Adresse. Sie kann von der bisherigen abweichen.",
-			"Danach den Server unter der vom Router vergebenen Adresse öffnen – sie steht im Router bzw. an der Konsole des Servers.")
+			netTx(L, "Die feste Einstellung von PDH wird entfernt; der Router vergibt danach eine Adresse. Sie kann von der bisherigen abweichen."),
+			netTx(L, "Danach den Server unter der vom Router vergebenen Adresse öffnen – sie steht im Router bzw. an der Konsole des Servers."),
+			netTx(L, "Der Server prüft nach dem Umstellen, ob er vom Router eine Adresse und ein Gateway bekommen hat und ob die Adresse nicht zum Verbund gehört – sonst stellt er die feste Einstellung sofort wieder her."))
 		e.Minutes = hostnet.RollbackSameNet / 60
 		e.warnCluster(v)
 		return ""
@@ -130,11 +138,17 @@ func (h *Handler) netEditValidate(ctx context.Context, v NetServerView, e *NetEd
 	if err != nil {
 		return err.Error()
 	}
-	if v.ActiveInCluster && chk.NewAddr {
-		return netSrvMsgActiveAddr
+	// Am aktiven Server im Verbund zählt auch ein anderer Präfix wie eine neue Adresse.
+	if v.ActiveInCluster && chk.AddrChange {
+		return netTx(L, netSrvMsgActiveAddr)
 	}
-	if err := h.netProbeAll(ctx, chk.DNS); err != nil {
-		return err.Error()
+	// DNS-Server vorab erreichbar? Nur im selben Netz. In einem anderen Netz sind sie von hier aus womöglich
+	// nicht zu erreichen: vorab nur die Schreibweise (CheckChange), die Erreichbarkeit prüft der Agent mit
+	// der neuen Einstellung innerhalb der Frist und meldet sie auf der Karte (Hinweis, keine Sperre).
+	if !chk.NewSubnet {
+		if err := h.netProbeAll(ctx, chk.DNS); err != nil {
+			return err.Error()
+		}
 	}
 	e.check, e.newAddr, e.NewSubnet = chk, chk.Prefix.Addr().String(), chk.NewSubnet
 	e.Minutes = chk.Rollback() / 60
@@ -147,31 +161,46 @@ func (h *Handler) netEditValidate(ctx context.Context, v NetServerView, e *NetEd
 		}
 	}
 	e.Search = strings.Join(chk.Search, ", ")
-	row("Art", oldMode, "fest")
-	row("Adresse", firstNonEmpty(cur.Addr, "–"), chk.Addr)
-	row("Gateway", firstNonEmpty(cur.Gateway, "–"), chk.Gateway)
-	row("DNS", firstNonEmpty(strings.Join(cur.DNS4(), ", "), "–"), strings.Join(chk.DNS, ", "))
-	row("Suchdomäne", oldSearch, firstNonEmpty(strings.Join(chk.Search, ", "), "–"))
+	row(netTx(L, "Art"), oldMode, netTx(L, "fest"))
+	row(netTx(L, "Adresse"), firstNonEmpty(cur.Addr, "–"), chk.Addr)
+	row(netTx(L, "Gateway"), firstNonEmpty(cur.Gateway, "–"), chk.Gateway)
+	row(netTx(L, "DNS"), firstNonEmpty(strings.Join(cur.DNS4(), ", "), "–"), strings.Join(chk.DNS, ", "))
+	row(netTx(L, "Suchdomäne"), oldSearch, firstNonEmpty(strings.Join(chk.Search, ", "), "–"))
 	if cur.Mode == hostnet.ModeStatic && !e.changed {
-		return netSrvMsgEditNoChange
+		return netTx(L, netSrvMsgEditNoChange)
 	}
 	if chk.NewSubnet {
-		e.Warn = append(e.Warn, fmt.Sprintf("Die neue Adresse liegt in einem anderen Netz. Der Server ist danach unter der alten Adresse nicht mehr erreichbar. "+
-			"Öffne die neue Adresse von einem Rechner, der dieses Netz erreicht; dafür hast du %d Minuten.", e.Minutes))
+		e.Warn = append(e.Warn, netTx(L, "Die neue Adresse liegt in einem anderen Netz. Der Server ist danach unter der alten Adresse nicht mehr erreichbar. Öffne die neue Adresse von einem Rechner, der dieses Netz erreicht; dafür hast du %d Minuten.", e.Minutes),
+			netTx(L, "Die DNS-Server lassen sich von hier aus nicht sicher prüfen. Der Server prüft sie nach dem Umstellen innerhalb der Frist und zeigt auf der Karte einen Hinweis, wenn sie nicht antworten."))
 	} else if chk.NewAddr {
-		e.Warn = append(e.Warn, "Der Server ist danach unter der neuen Adresse erreichbar; deine offene Seite und SSH-Sitzungen reißen ab. Die Karte bietet den Link auf die neue Adresse an.")
+		e.Warn = append(e.Warn, netTx(L, "Der Server ist danach unter der neuen Adresse erreichbar; deine offene Seite und SSH-Sitzungen reißen ab. Die Karte bietet den Link auf die neue Adresse an."))
 	}
 	if chk.NewAddr {
 		e.Warn = append(e.Warn,
-			"Vor dem Anwenden prüft der Server, ob die neue Adresse im Netz schon belegt ist und das Gateway antwortet – sonst wird nichts geändert.",
-			"Die Adresse im Router aus dem DHCP-Bereich nehmen oder reservieren, und den DNS-Namen im Router bzw. UniFi nachziehen.",
-			"Geräte, die diesen Server über die feste Adresse suchen (Terminals, Bildschirmschoner-PCs), melden sich danach neu.")
+			netTx(L, "Vor dem Anwenden prüft der Server per ARP (arping), ob die neue Adresse im Netz schon belegt ist, und ob das Gateway antwortet – ohne gelungene Prüfung wird nichts geändert."),
+			netTx(L, "Die Adresse im Router aus dem DHCP-Bereich nehmen oder reservieren, und den DNS-Namen im Router bzw. UniFi nachziehen."),
+			netTx(L, "Geräte, die diesen Server über die feste Adresse suchen (Terminals, Bildschirmschoner-PCs), melden sich danach neu."))
 		e.warnCluster(v)
 	}
 	if v.ActiveInCluster {
-		e.Warn = append(e.Warn, "Die gemeinsame Adresse ist dabei einige Sekunden weg. Bis zum Bestätigen bzw. zum Rückfall ist die Wartung des Ausfallschutzes an.")
+		e.Warn = append(e.Warn, netTx(L, "Die gemeinsame Adresse ist dabei einige Sekunden weg. Bis zum Bestätigen bzw. zum Rückfall ist die Wartung des Ausfallschutzes an."))
+	} else if v.InCluster && chk.AddrChange {
+		e.Warn = append(e.Warn, netTx(L, "Im Verbund läuft die Änderung unter Wartung des Ausfallschutzes: Bis zum Bestätigen bzw. zum Rückfall übernimmt kein Server selbst."))
 	}
 	return ""
+}
+
+// netTx: Text in der Sprache der Anfrage (Schlüssel ist der deutsche Text; der i18n-Test sammelt die
+// Aufrufe mit wörtlichem Text und die Konstanten aus netEditTexts).
+func netTx(lang, s string, args ...any) string { return tr(lang, s, args...) }
+
+// netEditTexts: übersetzte Texte, die als Konstanten oder Werte (nicht als Literal im Aufruf) stehen.
+var netEditTexts = []string{
+	netSrvMsgNoAddr, netSrvMsgEditAlreadyDHCP, netSrvMsgActiveAddr, netSrvMsgEditNoChange, netSrvMsgEditNeedPass,
+	netSrvMsgEditBadPass, netSrvMsgEditNeedAck, netSrvMsgEditStale, netSrvMsgAgentDown, netSrvMsgAgentNone,
+	netSrvMsgAgentOld, netSrvMsgAgentSlow, netSrvMsgPeerPending, netSrvMsgMaint, netSrvMsgSwap, netSrvMsgUpdate,
+	netSrvMsgPeerGone, netSrvMsgHAUnreach, netSrvMsgPending, netSrvMsgNoAgent, netSrvMsgEditDone, netSrvMsgEditDup, netSrvMsgEditNewAddr,
+	"fest", "unbekannt", "automatisch (DHCP)",
 }
 
 // warnCluster: Hinweise, wenn der Server zu einem Verbund gehört.
@@ -180,7 +209,7 @@ func (e *NetEditView) warnCluster(v NetServerView) {
 		return
 	}
 	e.Warn = append(e.Warn,
-		"Dieser Server gehört zu einem Verbund: Partner und Zeuge kennen die alte Adresse. Den Verbund danach anpassen – bis dahin sieht der Partner diesen Server nicht.")
+		netTx(v.Lang, "Dieser Server gehört zu einem Verbund: Partner und Zeuge kennen die alte Adresse. Den Verbund danach anpassen – bis dahin sieht der Partner diesen Server nicht."))
 }
 
 // NetworkServerEditWeb: POST /admin/network/server/edit (step, mode, ip, gw, dns1–3, search, ack_subnet,
@@ -196,7 +225,16 @@ func (h *Handler) NetworkServerEditWeb(w http.ResponseWriter, r *http.Request) {
 	lg := componentLog("netzwerk")
 	e := netEditFrom(r.PostForm)
 	step := r.PostForm.Get("step")
+	sess := netSessionKey(r)
+	tok := strings.TrimSpace(r.PostForm.Get("preview"))
+	e.Token = tok // bleibt bei Rückfragen (Kennwort, Bestätigung) in der Vorschau erhalten
 	v := h.netServerView(r)
+	// Derselbe Auftrag noch einmal (Doppelklick, Neuladen): nichts erneut starten, den Stand zeigen.
+	if step == "apply" && h.netPrev.usedBy(tok, u.ID, sess) {
+		v.Msg = netTx(v.Lang, netSrvMsgEditDup)
+		h.netServerRender(w, v)
+		return
+	}
 	fail := func(msg string, preview bool) {
 		e.Preview = preview
 		v.Edit = e
@@ -216,7 +254,7 @@ func (h *Handler) NetworkServerEditWeb(w http.ResponseWriter, r *http.Request) {
 	if why != "" {
 		lg.Info().Str("benutzer", u.ID).Str("aktion", "edit").Str("grund", why).Msg("server-adresse: nicht gestartet")
 		if why != v.Blocked && why != v.Cards[0].Note && v.Err == "" {
-			v.Err = why
+			v.Err = netTx(v.Lang, why)
 		}
 		h.netServerRender(w, v)
 		return
@@ -229,27 +267,40 @@ func (h *Handler) NetworkServerEditWeb(w http.ResponseWriter, r *http.Request) {
 	case "check":
 		e.NeedPass = !h.netFresh(r, u)
 		e.Preview = true
+		e.Token = h.netPrev.issue(u.ID, sess, netEditFingerprint(v, e))
 		v.Edit = e
 		h.netServerRender(w, v)
 		return
 	case "apply":
 	default:
-		fail("Unbekannter Schritt.", false)
+		fail(netTx(v.Lang, "Unbekannter Schritt."), false)
 		return
 	}
 	// Anwenden: Kennwort bzw. frische Anmeldung, bei anderem Netz ausdrückliche Bestätigung
 	e.NeedPass = !h.netFresh(r, u)
 	if e.NewSubnet && !e.Ack {
-		fail(netSrvMsgEditNeedAck, true)
+		fail(netTx(v.Lang, netSrvMsgEditNeedAck), true)
 		return
 	}
 	if e.NeedPass && r.PostForm.Get("reauth_password") == "" {
-		fail(netSrvMsgEditNeedPass, true)
+		fail(netTx(v.Lang, netSrvMsgEditNeedPass), true)
 		return
 	}
 	if !h.netReauth(r, u) {
 		lg.Warn().Str("benutzer", u.ID).Str("aktion", "edit").Msg("server-adresse: kennwort-bestätigung abgelehnt")
-		fail(netSrvMsgEditBadPass, true)
+		fail(netTx(v.Lang, netSrvMsgEditBadPass), true)
+		return
+	}
+	// Die Vorschau bindet den Auftrag: gültige, noch unbenutzte Marke zu genau diesen Werten und diesem
+	// Ausgangszustand, sonst nichts senden (kein Anwenden ohne Vorschau, keine geänderten Werte danach).
+	switch h.netPrev.consume(tok, u.ID, sess, netEditFingerprint(v, e)) {
+	case netPreviewUsed:
+		v.Msg = netTx(v.Lang, netSrvMsgEditDup)
+		h.netServerRender(w, v)
+		return
+	case netPreviewBad:
+		lg.Info().Str("benutzer", u.ID).Str("aktion", "edit").Msg("server-adresse: vorschau ungültig oder abgelaufen")
+		fail(netTx(v.Lang, netSrvMsgEditStale), false)
 		return
 	}
 	body := netApplyBody{By: netUserName(u), HAMaint: v.ActiveInCluster}
@@ -271,18 +322,24 @@ func (h *Handler) NetworkServerEditWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	var wait netSrvWait
 	if err == nil || errors.Is(err, context.DeadlineExceeded) {
-		wait = netSrvWait{Run: true, DL: time.Now().Add(netSrvRunWindow), To: netSrvToFrom(e.newAddr)}
+		wait = netSrvWait{Run: true, DL: time.Now().Add(netSrvRunWindow)}
 	}
 	v = h.netServerViewWait(r, wait)
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		v.Err = netSrvMsgAgentSlow
+		v.Err = netTx(v.Lang, netSrvMsgAgentSlow)
 	case err != nil:
-		v.Err = err.Error()
-		v.Edit = e // Eingaben bleiben, damit sie sich korrigieren lassen
-		e.Preview = true
+		// Der Agent hat abgelehnt (nichts geändert): die Marke verfällt, die Eingaben bleiben zum Korrigieren.
+		// Feste Texte des PDH werden übersetzt; Ablehnungen des Agenten stehen so da, wie er sie schreibt.
+		h.netPrev.drop(tok)
+		v.Err = netTx(v.Lang, err.Error())
+		v.Edit = e
+		e.Preview = false
 	default:
-		v.Msg = fmt.Sprintf("Die Änderung wird angewendet. Danach bitte innerhalb von %d Minuten bestätigen – bei einer neuen Adresse über den Link auf die neue Adresse.", e.Minutes)
+		v.Msg = netTx(v.Lang, netSrvMsgEditDone, e.Minutes)
+		if !e.IsDHCP() && e.check.NewAddr {
+			v.Msg += " " + netTx(v.Lang, netSrvMsgEditNewAddr, e.newAddr)
+		}
 	}
 	h.netServerRender(w, v)
 }

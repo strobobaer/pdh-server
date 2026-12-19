@@ -66,6 +66,8 @@ const (
 // sein müssen (Wecker gescheitert) und ob eine Wartung noch aus muss; netWatchGrace: so lange nach
 // Fristende wartet er auf den Wecker; netMaintMaxWait: längster Abstand der Versuche „Wartung aus“.
 var (
+	netDNSTries     = 6               // Versuche, die DNS-Server nach dem Wechsel in ein anderes Netz zu erreichen
+	netDNSPause     = 3 * time.Second // Pause zwischen den Versuchen
 	netWatchEvery   = 30 * time.Second
 	netWatchGrace   = 30 * time.Second
 	netMaintMaxWait = 10 * time.Minute
@@ -87,6 +89,7 @@ type netPending struct {
 	MaintOffPending bool      `json:"maint_off_pending"`
 	MaintMsg        string    `json:"maint_msg,omitempty"`
 	ConfirmedBy     string    `json:"confirmed_by,omitempty"`
+	NewAddr         string    `json:"new_ip,omitempty"` // neue Adresse (ohne Präfix) bei „Adresse bearbeiten“
 }
 
 // netStatusResp: GET /v1/net/status.
@@ -97,6 +100,7 @@ type netStatusResp struct {
 	Pending *netPending      `json:"pending,omitempty"`
 	Running bool             `json:"running"`
 	JobErr  string           `json:"job_error,omitempty"`
+	DNSWarn string           `json:"dns_warn,omitempty"` // DNS-Server mit der neuen Einstellung nicht erreichbar
 }
 
 // netApplyReq: POST /v1/net/apply. Bestätigen: POST /v1/net/confirm {"id": "…", "by": "…"}.
@@ -117,6 +121,7 @@ type netJob struct {
 	mu      sync.Mutex
 	running bool
 	err     string
+	dnsWarn string // Hinweis: DNS-Server nach dem Wechsel in ein anderes Netz nicht erreichbar
 
 	maintNext time.Time     // nächster Versuch „Wartung aus“ (Wache)
 	maintWait time.Duration // Abstand nach dem letzten Fehlschlag
@@ -129,12 +134,20 @@ func (j *netJob) get() (bool, string) {
 	return j.running, j.err
 }
 
+func (j *netJob) warn() string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.dnsWarn
+}
+
 // netApplyScript: Aufruf des Skripts ohne Rückfrage. Die Werte stehen nur in der Umgebung und
 // gehen als einzelne Argumente an das Skript.
 const netApplyScript = `set -euo pipefail
 args=(--auto --rollback "$PDH_NET_ROLLBACK" --by "$PDH_NET_BY" --if "$PDH_NET_IF")
 case "$PDH_NET_ACTION" in
-  dhcp) args+=(--dhcp) ;;
+  dhcp)
+    args+=(--dhcp)
+    if [[ -n "${PDH_NET_EXCLUDE:-}" ]]; then args+=(--exclude "$PDH_NET_EXCLUDE"); fi ;;
   set)
     args+=(--change --ip "$PDH_NET_IP" --gw "$PDH_NET_GW" --dns "$PDH_NET_DNS")
     if [[ -n "${PDH_NET_SEARCH:-}" ]]; then args+=(--search "$PDH_NET_SEARCH"); fi ;;
@@ -258,6 +271,10 @@ func parseNetState(b []byte) *netPending {
 			p.MaintMsg = v
 		case "confirmed_by":
 			p.ConfirmedBy = v
+		case "new_ip":
+			if a, ok := hostnet.ValidIPv4Host(v); ok {
+				p.NewAddr = a.String()
+			}
 		}
 	}
 	if p.State == "" {
@@ -457,7 +474,7 @@ func (a *updateAgent) netStatusHandler(w http.ResponseWriter, r *http.Request) {
 	info, _ := a.netHAInfo(ctx) // nur Anzeige: ohne pdh-ha ohne Ausschluss
 	sum := a.netSummary(ctx, info.Exclude)
 	running, jobErr := a.netJob.get()
-	writeMountJSON(w, http.StatusOK, netStatusResp{OK: true, Net: &sum, Pending: a.netReadState(), Running: running, JobErr: jobErr})
+	writeMountJSON(w, http.StatusOK, netStatusResp{OK: true, Net: &sum, Pending: a.netReadState(), Running: running, JobErr: jobErr, DNSWarn: a.netJob.warn()})
 }
 
 // netValidDNS: ein bis drei verschiedene IPv4-Adressen (hostnet.ValidDNS).
@@ -586,44 +603,70 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 	rollback := netRollbackSecs
 	ip, gw := sum.Addr, sum.Gateway
 	var search []string
+	var chk hostnet.Checked
+	addrChange := false
 	switch req.Action {
 	case "dhcp":
 		if sum.Mode != hostnet.ModeStatic {
 			netRefuse(w, "Die Adresse ist schon automatisch (DHCP) – es wurde nichts geändert")
 			return
 		}
-		// Im Verbund ändert sich die Adresse des aktiven Servers erst nach einem Rollentausch.
-		if info.Active && info.Cluster {
-			netRefuse(w, netMsgActiveAddr)
-			return
-		}
+		addrChange = true
 	case "set":
-		// Adressen von Verbund, Partner und Zeuge sind für diesen Server tabu
-		ex := append(append([]netip.Addr{}, info.Exclude...), info.ExcludePeers...)
-		chk, err := hostnet.CheckChange(hostnet.Change{Addr: req.IP, Gateway: req.GW, DNS: req.DNS, Search: req.Search}, sum, ex)
-		if err != nil {
+		var err error
+		if chk, err = a.netCheckSet(req, sum, info); err != nil {
 			netRefuse(w, err.Error()+" – es wurde nichts geändert")
 			return
 		}
-		if info.Active && info.Cluster && chk.NewAddr {
-			netRefuse(w, netMsgActiveAddr)
-			return
-		}
+		addrChange = chk.AddrChange // Adresse oder Präfix: wie eine neue Adresse
 		ip, gw, dns, search, rollback = chk.Addr, chk.Gateway, chk.DNS, chk.Search, chk.Rollback()
 	}
-	probe := a.netProbeFn()
-	for _, s := range dns {
-		pctx, pcancel := context.WithTimeout(context.Background(), netProbeTimeout)
-		err := probe(pctx, s)
-		pcancel()
-		if err != nil {
+	// Im Verbund ändert sich die Adresse des aktiven Servers erst nach einem Rollentausch.
+	if addrChange && info.Active && info.Cluster {
+		netRefuse(w, netMsgActiveAddr)
+		return
+	}
+	// DNS-Server vorab erreichbar? Nur im selben Netz: In einem anderen Netz sind sie von hier aus
+	// womöglich gar nicht zu erreichen – dann prüft der Agent erst mit der neuen Einstellung.
+	if !chk.NewSubnet {
+		probe := a.netProbeFn()
+		for _, s := range dns {
+			pctx, pcancel := context.WithTimeout(context.Background(), netProbeTimeout)
+			err := probe(pctx, s)
+			pcancel()
+			if err != nil {
+				netRefuse(w, err.Error()+" – es wurde nichts geändert")
+				return
+			}
+		}
+	}
+	// Rolle und Sperren unmittelbar vor dem Start noch einmal frisch lesen (nicht aus dem
+	// Lebenszeichen): Während der Prüfungen kann ein Rollentausch oder eine Änderung am Partner begonnen haben.
+	info2, err := a.netHAInfo(ctx)
+	if err != nil {
+		netRefuse(w, netHAUnreach)
+		return
+	}
+	if why := info2.refusal(); why != "" {
+		netRefuse(w, why)
+		return
+	}
+	if addrChange && info2.Active && info2.Cluster {
+		netRefuse(w, netMsgActiveAddr)
+		return
+	}
+	if req.Action == "set" {
+		if chk, err = a.netCheckSet(req, sum, info2); err != nil {
 			netRefuse(w, err.Error()+" – es wurde nichts geändert")
 			return
 		}
 	}
+	info = info2
 
 	by := netBy(req.By)
-	maint := req.HAMaint || info.Active // am aktiven Server immer, auch wenn das PDH es nicht verlangt
+	// Wartung: am aktiven Server immer; im Verbund bei jeder Änderung von Adresse, Präfix oder DHCP
+	// (pdh-ha übernimmt währenddessen nicht selbst), auch wenn das PDH es nicht verlangt.
+	maint := req.HAMaint || info.Active || (info.Cluster && addrChange)
 	env := map[string]string{
 		"PDH_NET_ACTION": req.Action, "PDH_NET_DNS": strings.Join(dns, ","), "PDH_NET_BY": by,
 		"PDH_NET_HA_MAINT": "0", "PDH_NET_ROLLBACK": strconv.Itoa(rollback), "PDH_NET_SCRIPT": a.netScriptPath(),
@@ -635,8 +678,17 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 	if maint {
 		env["PDH_NET_HA_MAINT"] = "1"
 	}
+	// Adressen, die ein vom DHCP-Server vergebener Wert nie sein darf (Verbund, Partner, Zeuge)
+	var exl []string
+	for _, x := range append(append([]netip.Addr{}, info.Exclude...), info.ExcludePeers...) {
+		exl = append(exl, x.String())
+	}
+	if len(exl) > 0 {
+		env["PDH_NET_EXCLUDE"] = strings.Join(exl, ",")
+	}
+	dnsAfter := chk.NewSubnet && req.Action == "set"
 	j.mu.Lock()
-	j.running, j.err = true, ""
+	j.running, j.err, j.dnsWarn = true, "", ""
 	j.mu.Unlock()
 	log.Printf("netzwerk: %s von %q gestartet (jetzt %s über %s, neu %s via %s, DNS %v, Wartung %v, Frist %d s)", req.Action, by, sum.Addr, sum.Iface, ip, gw, dns, maint, rollback)
 	run := a.netRunFn()
@@ -653,11 +705,50 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 			log.Printf("netzwerk: %s angewendet, wartet auf Bestätigung", req.Action)
 		}
 		release()
+		warn := ""
+		if err == nil && dnsAfter {
+			warn = a.netDNSAfter(dns)
+		}
 		j.mu.Lock()
-		j.running, j.err = false, msg
+		j.running, j.err, j.dnsWarn = false, msg, warn
 		j.mu.Unlock()
 	}()
 	writeMountJSON(w, http.StatusOK, map[string]any{"ok": true, "running": true})
+}
+
+// netCheckSet prüft die Werte von „Adresse bearbeiten“ gegen den jetzigen Zustand. Adressen von
+// Verbund, Partner und Zeuge sind für diesen Server tabu.
+func (a *updateAgent) netCheckSet(req netApplyReq, sum hostnet.Summary, info netHA) (hostnet.Checked, error) {
+	ex := append(append([]netip.Addr{}, info.Exclude...), info.ExcludePeers...)
+	return hostnet.CheckChange(hostnet.Change{Addr: req.IP, Gateway: req.GW, DNS: req.DNS, Search: req.Search}, sum, ex)
+}
+
+// netDNSAfter: Antworten die DNS-Server mit der neuen Einstellung (anderes Netz)? Kurze Wiederholung,
+// weil Netz und Gateway gerade erst umgestellt wurden. "" = erreichbar; sonst ein Hinweis (kein Abbruch:
+// die Frist zum Bestätigen läuft weiter, der Anwender entscheidet).
+func (a *updateAgent) netDNSAfter(dns []string) string {
+	probe := a.netProbeFn()
+	var bad []string
+	for _, s := range dns {
+		var err error
+		for i := 0; i < netDNSTries; i++ {
+			pctx, cancel := context.WithTimeout(context.Background(), netProbeTimeout)
+			err = probe(pctx, s)
+			cancel()
+			if err == nil {
+				break
+			}
+			time.Sleep(netDNSPause)
+		}
+		if err != nil {
+			bad = append(bad, s)
+		}
+	}
+	if len(bad) == 0 {
+		return ""
+	}
+	log.Printf("netzwerk: DNS-Server %s antworten mit der neuen Einstellung nicht", strings.Join(bad, ", "))
+	return "Die DNS-Server " + strings.Join(bad, ", ") + " antworten mit der neuen Einstellung nicht – Namen werden womöglich nicht aufgelöst."
 }
 
 // netConfirmHandler: POST /v1/net/confirm {"id":"…","by":"…"} → Einstellung behalten (synchron).

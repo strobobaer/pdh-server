@@ -146,6 +146,126 @@ func TestStaticIPChangeValidation(t *testing.T) {
 	}
 }
 
+func TestStaticIPChangeStoresNewAddr(t *testing.T) {
+	t.Parallel()
+	e := newNetSEnv(t)
+	if out, code := e.main(nil, netChgArgs("192.0.2.50/24", "192.0.2.1", "192.0.2.1")...); code != 0 {
+		t.Fatalf("Ausgang %d: %s", code, out)
+	}
+	if got := e.stateMap()["new_ip"]; got != "192.0.2.50" {
+		t.Errorf("new_ip = %q", got)
+	}
+}
+
+// Eine neue feste Adresse nur mit gelungener ARP-Prüfung: ohne arping oder bei Fehler von arping
+// wird abgelehnt (Ping allein reicht nicht), mit unterscheidbaren Texten.
+func TestStaticIPChangeNeedsArping(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		env  []string
+		want string
+	}{
+		"arping fehlt":    {[]string{"NET_NO_ARPING=1"}, "arping installieren"},
+		"arping scheitert": {[]string{"NET_ARP_FAIL=192.0.2.50"}, "Prüfung"},
+		"belegt":          {[]string{"NET_ARP_BUSY=192.0.2.50"}, "schon belegt"},
+	} {
+		e := newNetSEnv(t)
+		out, code := e.main(c.env, netChgArgs("192.0.2.50/24", "192.0.2.1", "192.0.2.1")...)
+		if code != 1 || !strings.Contains(out, c.want) {
+			t.Errorf("%s: Ausgang %d: %s", name, code, out)
+		}
+		if name != "belegt" && strings.Contains(out, "schon belegt") {
+			t.Errorf("%s: als belegt gemeldet: %s", name, out)
+		}
+		if name == "arping fehlt" && e.count("ping ") != 0 {
+			t.Errorf("%s: Ping ersetzt arping nicht:\n%s", name, e.dump())
+		}
+		if netExists(e.yaml) || e.count("netplan apply") != 0 || len(e.stateMap()) != 0 {
+			t.Errorf("%s: trotz Ablehnung geändert:\n%s", name, e.dump())
+		}
+	}
+}
+
+func TestStaticIPDHCPBackChecksMergedConfig(t *testing.T) {
+	t.Parallel()
+	fest := "# PDH: feste IPv4-Adresse (pdh-static-ip.sh)\nnetwork:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n"
+	for name, other := range map[string]string{
+		"nur Kommentar":      "# dhcp4: true\nnetwork:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n",
+		"andere Karte":       "network:\n  version: 2\n  ethernets:\n    eth1:\n      dhcp4: true\n    eth0:\n      dhcp4: false\n",
+		"nur andere Karte":   "network:\n  version: 2\n  ethernets:\n    eth1:\n      dhcp4: true\n",
+	} {
+		e := newNetSEnv(t)
+		e.write(e.yaml, fest)
+		e.write(e.netplan+"/50-cloud-init.yaml", other)
+		out, code := e.main(nil, "--auto", "--if", "eth0", "--dhcp")
+		if code != 1 || !strings.Contains(out, "keine andere Datei") {
+			t.Errorf("%s: Ausgang %d: %s", name, code, out)
+		}
+		if !netExists(e.yaml) || e.count("netplan apply") != 0 || len(e.stateMap()) != 0 {
+			t.Errorf("%s: trotz Ablehnung geändert:\n%s", name, e.dump())
+		}
+	}
+	// die Prüfung läuft über eine Kopie ohne die Datei von PDH
+	e := newNetSEnv(t)
+	e.write(e.yaml, fest)
+	e.write(e.netplan+"/50-cloud-init.yaml", "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: true\n")
+	if out, code := e.main(nil, "--auto", "--if", "eth0", "--dhcp"); code != 0 {
+		t.Fatalf("Ausgang %d: %s\n%s", code, out, e.dump())
+	}
+	if e.index("netplan get --root-dir", 0) < 0 {
+		t.Errorf("kein Aufruf mit --root-dir:\n%s", e.dump())
+	}
+}
+
+// Nach dem Anwenden zählt nur ein brauchbarer Lease: Adresse, Standardroute und keine Adresse des
+// Verbunds – sonst sofort zurück (Datei wieder da, Zustand „restored“, nichts zu bestätigen).
+func TestStaticIPDHCPBackNeedsLease(t *testing.T) {
+	t.Parallel()
+	fest := "# PDH: feste IPv4-Adresse (pdh-static-ip.sh)\nnetwork:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n"
+	cloud := "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: true\n"
+	for name, c := range map[string]struct {
+		env  []string
+		args []string
+		want string
+	}{
+		"kein Lease":    {[]string{"NET_NO_LEASE=1"}, nil, "keine Adresse vergeben"},
+		"keine Route":   {[]string{"NET_NO_ROUTE=1"}, nil, "kein Gateway"},
+		"VIP vergeben":  {[]string{"NET_LEASE_IP=192.0.2.15"}, []string{"--exclude", "192.0.2.15,192.0.2.16"}, "gehört zum Verbund"},
+		"Partner":       {nil, []string{"--exclude", "192.0.2.14,192.0.2.17"}, "gehört zum Verbund"},
+	} {
+		e := newNetSEnv(t)
+		e.write(e.yaml, fest)
+		e.write(e.netplan+"/50-cloud-init.yaml", cloud)
+		args := append([]string{"--auto", "--if", "eth0", "--dhcp"}, c.args...)
+		out, code := e.main(append([]string{"PDH_NET_LEASE_WAIT=1"}, c.env...), args...)
+		if code != 1 || !strings.Contains(out, c.want) {
+			t.Errorf("%s: Ausgang %d: %s", name, code, out)
+		}
+		if e.read(e.yaml) != fest || e.stateMap()["state"] != "restored" || e.stateMap()["applied"] == "1" {
+			t.Errorf("%s: nicht zurückgenommen (Datei=%v, Zustand %v)", name, e.read(e.yaml) == fest, e.stateMap())
+		}
+		if e.count("netplan apply") != 2 {
+			t.Errorf("%s: apply %d-mal (erwartet: anwenden und zurück):\n%s", name, e.count("netplan apply"), e.dump())
+		}
+	}
+	// ohne Ausschluss und mit Lease: bestätigbar
+	e := newNetSEnv(t)
+	e.write(e.yaml, fest)
+	e.write(e.netplan+"/50-cloud-init.yaml", cloud)
+	if out, code := e.main([]string{"PDH_NET_LEASE_WAIT=1"}, "--auto", "--if", "eth0", "--dhcp", "--exclude", "192.0.2.15"); code != 0 || e.stateMap()["applied"] != "1" {
+		t.Errorf("Lease in Ordnung: Ausgang %d: %s %v", code, out, e.stateMap())
+	}
+	// --exclude nur mit --dhcp und nur Adressen
+	for _, a := range [][]string{
+		{"--auto", "--if", "eth0", "--ip", "192.0.2.17/24", "--exclude", "192.0.2.15"},
+		{"--auto", "--if", "eth0", "--dhcp", "--exclude", "kein-ip"},
+	} {
+		if _, code := newNetSEnv(t).main(nil, a...); code != 2 {
+			t.Errorf("%v: Ausgang %d", a, code)
+		}
+	}
+}
+
 func TestStaticIPDHCPBack(t *testing.T) {
 	t.Parallel()
 	e := newNetSEnv(t)

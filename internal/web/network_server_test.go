@@ -89,8 +89,10 @@ type netSrvFix struct {
 	h    *Handler
 	ag   *netSrvAgent
 	host string
+	// cookie: Wert des Sitzungs-Cookies der Anfragen (leer = ohne Cookie)
+	cookie string
 
-	mu       sync.Mutex
+	mu      sync.Mutex
 	ha       haStatus
 	haErr    error
 	perms    map[string]bool
@@ -191,6 +193,9 @@ func (f *netSrvFix) doAt(fn http.HandlerFunc, method, target string, role users.
 	r.Host = f.host
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("HX-Request", "true")
+	if f.cookie != "" {
+		r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: f.cookie})
+	}
 	r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: "u-netsrv", FirstName: "Ada", LastName: "Admin", Role: role}))
 	w := httptest.NewRecorder()
 	fn(w, r)
