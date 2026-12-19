@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.287] – 2026-12-19
+
+### Sicherheit
+
+- Ausfüllformulare: Ausfüllen, Fotos, Unterschrift, Abgeben und Verwerfen verlangen das Recht „Formulare lesen und verwenden“ an der Abteilung des Formulars, auch für den Ersteller; eigene abgegebene Formulare bleiben einsehbar.
+- Ausfüllformulare: Die PDF-Kopie am Bezug wird nur abgelegt, wenn die Person dort Dateien ablegen darf; sonst wird trotzdem abgegeben und ein Hinweis gezeigt.
+- Ausfüllformulare: Das Recht wird vor dem Anlegen geprüft, es entsteht kein Entwurf mehr ohne Recht.
+- Ausfüllformulare: Die Datenbank sichert abgegebene Formulare vollständig (nur als Entwurf anlegen, nur die nötigen Spalten je Zustandswechsel, PDF-Prüfsumme, Antworten, Fotos und Unterschriften nie in andere Formulare verschiebbar, Abgabe und gleichzeitige Änderung warten aufeinander, Unterschrift nur auf das eigene Bild).
+- Ausfüllformulare: Fotos werden begrenzt (12000 Pixel je Seite, 40 Megapixel), vollständig geprüft und neu abgelegt; beschädigte Fotos werden abgewiesen.
+
+### Behoben
+
+- Ausfüllformulare: Die Unterschrift gilt nur für den bestätigten Stand; ändern sich Antworten oder Fotos, muss neu unterschrieben werden. Leere und schon verwendete Unterschriften werden abgewiesen.
+- Ausfüllformulare: Bei Eingabe- oder Foto-Problemen wird nicht mehr abgegeben, der Entwurf bleibt mit den Hinweisen.
+- Ausfüllformulare: Das Zwischenspeichern verliert keine Eingaben mehr, die während des Speicherns gemacht wurden, meldet Eingabeprobleme und wartet bei Speichern und Abgeben auf einen laufenden Speichervorgang.
+- Ausfüllformulare: Bedingungen („Sichtbar, wenn“) werten im Browser wie auf dem Server aus (Dezimalkomma, Auswahl und Ja/Nein getrennt).
+- Ausfüllformulare: Gleichzeitiges Abgeben und Verwerfen meldet nicht mehr fälschlich „verworfen“; die Liste „Alle abgegebenen“ zeigt zuerst, was du sehen darfst.
+
 ## [0.82.283] – 2026-12-19
 
 ### Neu

@@ -5684,5 +5684,12 @@
  "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus.": "Choose a released form and fill it in on screen. Submitted forms no longer change; to correct one, void it and fill in a new one.",
  "Zwischengespeichert.": "Saved as draft.",
  "Zwischenspeichern hat nicht geklappt.": "Saving the draft did not work.",
- "– nicht gewählt –": "– not chosen –"
+ "– nicht gewählt –": "– not chosen –",
+ "Nicht alle Eingaben sind gültig. Bitte prüfe die markierten Felder.": "Not all entries are valid. Please check the marked fields.",
+ "Die Angaben haben sich nach dem Unterschreiben geändert – bitte unterschreibe neu.": "The entries changed after signing – please sign again.",
+ "Das Formular ist abgegeben. Das PDF liegt bereit. Eine Kopie am Bezug wurde nicht abgelegt, weil dir dort das Recht dafür fehlt.": "The form has been submitted. The PDF is ready. No copy was filed at the reference because you lack the right to do so there.",
+ "Gespeichert. Die Angaben haben sich nach dem Unterschreiben geändert – bitte unterschreibe neu.": "Saved. The entries changed after signing – please sign again.",
+ "Die Unterschrift ist leer oder fast leer. Bitte unterschreibe im Feld.": "The signature is empty or nearly empty. Please sign in the field.",
+ "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu.": "This signature has been used before. Please draw it again.",
+ "Dieses Formular lässt sich nicht mehr verwerfen, es wurde inzwischen abgegeben oder geändert.": "This form can no longer be discarded; it has meanwhile been submitted or changed."
 }

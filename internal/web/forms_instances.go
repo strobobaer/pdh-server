@@ -58,6 +58,7 @@ type fiAtt struct {
 // fiSign: eine Unterschrift der Instanz.
 type fiSign struct {
 	Key, Name, ImageSha, AttID string
+	ContentFP                  string // Inhaltsstand, den die Unterschrift bestätigt
 	At                         time.Time
 }
 
@@ -137,7 +138,7 @@ func formInstAtts(ctx context.Context, q document.Q, id string) ([]fiAtt, error)
 
 // formInstSigns: die Unterschriften der Instanz.
 func formInstSigns(ctx context.Context, q document.Q, id string) ([]fiSign, error) {
-	rows, err := q.Query(ctx, `SELECT key, signer_name, signed_at, image_sha256, attachment_id::text FROM form_signatures
+	rows, err := q.Query(ctx, `SELECT key, signer_name, signed_at, image_sha256, attachment_id::text, COALESCE(content_fp, '') FROM form_signatures
 		WHERE instance_id = $1::uuid ORDER BY key`, id)
 	if err != nil {
 		return nil, err
@@ -146,7 +147,7 @@ func formInstSigns(ctx context.Context, q document.Q, id string) ([]fiSign, erro
 	var out []fiSign
 	for rows.Next() {
 		var s fiSign
-		if err := rows.Scan(&s.Key, &s.Name, &s.At, &s.ImageSha, &s.AttID); err != nil {
+		if err := rows.Scan(&s.Key, &s.Name, &s.At, &s.ImageSha, &s.AttID, &s.ContentFP); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -277,26 +278,79 @@ func (h *Handler) formInstDept(ctx context.Context, ref formRef, userID string) 
 
 // ── Sicht ───────────────────────────────────────────────────────────────────
 
-// formInstCanView: darf die Person die Instanz ansehen? Entwürfe sehen nur die Person selbst und Formular-
-// Administratoren (überall). Abgegebene und stornierte: die Person selbst oder forms.view an der Abteilung.
+// hasPermDept: das Recht an einer Abteilung ("" = Datensatz ohne Abteilung: nur mit dem Recht überall) – für den
+// Fall, dass es die Zeile noch nicht gibt (wie hasPermRec an der Abteilung des Datensatzes).
+func (h *Handler) hasPermDept(r *http.Request, perm, dept string) bool {
+	u := getUser(r)
+	if h.rbac == nil || u == nil || !h.hasPerm(r, perm) {
+		return false
+	}
+	if dept == "" {
+		dept = docNoDept
+	}
+	return h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, []string{dept})
+}
+
+// formViewableDepts: die Abteilungen (samt „keine Abteilung“ als Platzhalter), in denen die Person das Recht
+// forms.view hat – für die Sicht in der SQL-Abfrage der Listen.
+func (h *Handler) formViewableDepts(r *http.Request) []string {
+	out := []string{}
+	if h.hasPermDept(r, permFormsView, "") {
+		out = append(out, docNoDept)
+	}
+	rows, err := h.db.Query(r.Context(), `SELECT id::text FROM departments`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil && h.hasPermDept(r, permFormsView, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// formInstMayFill: darf die Person an dieser Instanz ausfüllen? Das Ausfüllrecht (forms.view) an der Abteilung
+// der Instanz (hasPermRec) – auch für den Ersteller, damit ein verlorenes Recht nicht durch Besitz umgangen wird.
+func (h *Handler) formInstMayFill(r *http.Request, fi *formInst) bool {
+	return fi != nil && h.hasPermRec(r, permFormsView, formInstRef, fi.ID)
+}
+
+// formInstCanView: darf die Person die Instanz ansehen? Entwürfe sehen nur die Person selbst (mit dem Ausfüllrecht
+// an der Abteilung) und Formular-Administratoren (überall). Abgegebene und stornierte: die Person selbst (eigene
+// Formulare bleiben einsehbar) oder forms.view an der Abteilung.
 func (h *Handler) formInstCanView(r *http.Request, fi *formInst) bool {
 	u := getUser(r)
 	if u == nil || fi == nil {
 		return false
 	}
-	if fi.CreatedBy == u.ID {
-		return true
-	}
 	if fi.State == fiDraft {
-		return h.formsAll(r, permFormsAdmin)
+		return (fi.CreatedBy == u.ID && h.formInstMayFill(r, fi)) || h.formsAll(r, permFormsAdmin)
 	}
-	return h.hasPermRec(r, permFormsView, formInstRef, fi.ID)
+	return fi.CreatedBy == u.ID || h.hasPermRec(r, permFormsView, formInstRef, fi.ID)
 }
 
-// formInstEditable: Entwurf der angemeldeten Person (nur sie füllt aus).
-func formInstEditable(r *http.Request, fi *formInst) bool {
+// formInstEditable: Entwurf der angemeldeten Person, die noch ausfüllen darf (nur sie füllt aus).
+func (h *Handler) formInstEditable(r *http.Request, fi *formInst) bool {
 	u := getUser(r)
-	return u != nil && fi != nil && fi.State == fiDraft && fi.CreatedBy == u.ID
+	return u != nil && fi != nil && fi.State == fiDraft && fi.CreatedBy == u.ID && h.formInstMayFill(r, fi)
+}
+
+// formMayFile: darf die Person am Bezug Dateien ablegen (Reiter „Dokumente“)? Wie beim Hochladen dort: wer den
+// Bezug sehen darf (Abteilung des Bezugs, hasPermRec).
+func (h *Handler) formMayFile(r *http.Request, f formRef) bool {
+	switch f.Kind {
+	case document.RefAsset:
+		return h.hasPermRec(r, "infrastructure.view", "infrastructure", f.ID) && h.canViewInfra(r)
+	case document.RefStorage:
+		return h.canSeeStorage(r, f.ID)
+	case document.RefRecord:
+		ra, known := formRecordArts[f.Art]
+		return known && h.hasPermRec(r, ra.Perm, f.Art, f.ID)
+	}
+	return false
 }
 
 var errFormInstGone = errors.New("formular: nicht gefunden")

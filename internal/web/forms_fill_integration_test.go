@@ -240,13 +240,13 @@ func TestFormFillFlow(t *testing.T) {
 		t.Fatalf("Auto: HTTP %d %s", rec.Code, rec.Body.String())
 	}
 	// Unterschrift frisch zeichnen
-	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {ffPNG(t)}}); rec.Code != http.StatusOK {
+	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {ffPNG(t)}, "version": {e.version(iid)}}); rec.Code != http.StatusOK {
 		t.Fatalf("Unterschrift: HTTP %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"nichtda"}, "png": {ffPNG(t)}}); rec.Code != http.StatusBadRequest {
+	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"nichtda"}, "png": {ffPNG(t)}, "version": {e.version(iid)}}); rec.Code != http.StatusBadRequest {
 		t.Errorf("Unterschrift fremdes Feld: HTTP %d", rec.Code)
 	}
-	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {"data:image/png;base64,AAAA"}}); rec.Code != http.StatusBadRequest {
+	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {"data:image/png;base64,AAAA"}, "version": {e.version(iid)}}); rec.Code != http.StatusBadRequest {
 		t.Errorf("Unterschrift kein PNG: HTTP %d", rec.Code)
 	}
 	var signer string
@@ -352,7 +352,8 @@ func TestFormFillFlow(t *testing.T) {
 func TestFormFillSubmitOnce(t *testing.T) {
 	e := newFFEnv(t)
 	iid, _ := e.start(e.user, url.Values{})
-	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {ffPNG(t)}}); rec.Code != http.StatusOK {
+	e.do(e.user, http.MethodPost, "/forms/instances/"+iid+"/save", strings.NewReader("version="+e.version(iid)+"&f_name=A&f_ok=Ja"), "application/x-www-form-urlencoded", "X-PDH-Auto", "1")
+	if rec := e.form(e.user, "/forms/instances/"+iid+"/sign", url.Values{"key": {"unterschrift"}, "png": {ffPNG(t)}, "version": {e.version(iid)}}); rec.Code != http.StatusOK {
 		t.Fatalf("Unterschrift: HTTP %d", rec.Code)
 	}
 	ver := e.version(iid)
@@ -360,6 +361,9 @@ func TestFormFillSubmitOnce(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		go func() {
 			rec := e.saveMultipart(e.user, iid, map[string]string{"version": ver, "act": "submit", "f_name": "A", "f_ok": "Ja"}, nil)
+			if rec.Code != http.StatusSeeOther && rec.Code != http.StatusConflict {
+				t.Logf("Abgabe: %d %s", rec.Code, rec.Body.String())
+			}
 			codes <- rec.Code
 		}()
 	}

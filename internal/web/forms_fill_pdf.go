@@ -106,28 +106,32 @@ func (h *Handler) formInstPDF(ctx context.Context, q document.Q, fi *formInst, a
 
 // formInstFile legt die Kopie des PDFs unter „Dokumente“ des Bezugs ab (in der Transaktion). Gibt die Datei zurück,
 // die bei einem Fehler wieder entfernt werden muss ("" = keine Ablage, Bezug ohne Dokumente-Reiter).
-func (h *Handler) formInstFile(ctx context.Context, q document.Q, fi *formInst, pdf []byte, userID string, at time.Time) (attID, abs string, err error) {
+// mayFile = die Person darf am Bezug Dateien ablegen; sonst wird nichts abgelegt (skipped = true, die Abgabe gilt trotzdem).
+func (h *Handler) formInstFile(ctx context.Context, q document.Q, fi *formInst, pdf []byte, userID string, at time.Time, mayFile bool) (attID, abs string, skipped bool, err error) {
 	rt := formRefObjectType(formRef{Kind: fi.RefKind, Art: fi.RefArt})
 	if rt == "" || rt == gaugeRef || fi.RefID == "" {
-		return "", "", nil
+		return "", "", false, nil
+	}
+	if !mayFile {
+		return "", "", true, nil
 	}
 	name := "Formular " + fi.DocNumber + " " + safeFileName(fi.DocName) + " " + at.In(time.Local).Format("2006-01-02") + ".pdf"
 	rel := filepath.Join(rt, fi.RefID, "formular-"+strings.ToLower(fi.DocNumber)+"-"+at.In(time.Local).Format("2006-01-02")+"-"+randomHex(4)+".pdf")
 	abs = filepath.Join("uploads", rel)
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	if err := os.WriteFile(abs, pdf, 0o644); err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	err = q.QueryRow(ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by)
 		VALUES (pdh_uuid_v7(), $1, $2::uuid, $3, $4, 'application/pdf', $5, $6, NULLIF($7,'')::uuid) RETURNING id::text`,
 		rt, fi.RefID, name, filepath.ToSlash(rel), len(pdf), "Ausgefülltes Formular "+fi.DocNumber, userID).Scan(&attID)
 	if err != nil {
 		_ = os.Remove(abs)
-		return "", "", err
+		return "", "", false, err
 	}
-	return attID, abs, nil
+	return attID, abs, false, nil
 }
 
 func removeFileQuiet(p string) {

@@ -5684,5 +5684,12 @@
  "Wähle ein freigegebenes Formular und fülle es am Bildschirm aus. Abgegebene Formulare ändern sich nicht mehr; zum Berichtigen stornierst du sie und füllst ein neues aus.": "Изберете одобрен формулар и пополнете го на екранот. Поднесените формулари повеќе не се менуваат; за исправка сторнирајте го и пополнете нов.",
  "Zwischengespeichert.": "Зачувано како скица.",
  "Zwischenspeichern hat nicht geklappt.": "Зачувувањето на скицата не успеа.",
- "– nicht gewählt –": "– не е избрано –"
+ "– nicht gewählt –": "– не е избрано –",
+ "Nicht alle Eingaben sind gültig. Bitte prüfe die markierten Felder.": "Не сите внесови се важечки. Проверете ги означените полиња.",
+ "Die Angaben haben sich nach dem Unterschreiben geändert – bitte unterschreibe neu.": "Податоците се променети по потпишувањето – потпишете повторно.",
+ "Das Formular ist abgegeben. Das PDF liegt bereit. Eine Kopie am Bezug wurde nicht abgelegt, weil dir dort das Recht dafür fehlt.": "Образецот е поднесен. PDF е подготвен. Копија кај референцата не е зачувана, бидејќи таму немате право за тоа.",
+ "Gespeichert. Die Angaben haben sich nach dem Unterschreiben geändert – bitte unterschreibe neu.": "Зачувано. Податоците се променети по потпишувањето – потпишете повторно.",
+ "Die Unterschrift ist leer oder fast leer. Bitte unterschreibe im Feld.": "Потписот е празен или речиси празен. Потпишете во полето.",
+ "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu.": "Овој потпис веќе е користен. Нацртајте го повторно.",
+ "Dieses Formular lässt sich nicht mehr verwerfen, es wurde inzwischen abgegeben oder geändert.": "Овој образец повеќе не може да се отфрли; во меѓувреме е поднесен или изменет."
 }

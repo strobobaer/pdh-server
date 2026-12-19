@@ -52,6 +52,8 @@ const (
 var formNotes = map[string]string{
 	"saved":     "Gespeichert.",
 	"submitted": "Das Formular ist abgegeben. Das PDF liegt bereit.",
+	"submittednocopy": "Das Formular ist abgegeben. Das PDF liegt bereit. Eine Kopie am Bezug wurde nicht abgelegt, weil dir dort das Recht dafür fehlt.",
+	"signreset":       "Gespeichert. Die Angaben haben sich nach dem Unterschreiben geändert – bitte unterschreibe neu.",
 	"voided":    "Das Formular ist storniert.",
 	"discarded": "Der Entwurf ist verworfen.",
 	"noreason":  "Bitte gib einen Grund für das Stornieren an.",
@@ -131,7 +133,7 @@ func (h *Handler) formInstFor(w http.ResponseWriter, r *http.Request, edit bool)
 		http.NotFound(w, r)
 		return nil, false
 	}
-	if edit && !formInstEditable(r, fi) {
+	if edit && !h.formInstEditable(r, fi) {
 		http.Error(w, tr(h.requestLang(r), "Dieses Formular lässt sich nicht mehr ändern."), http.StatusConflict)
 		return nil, false
 	}
@@ -302,6 +304,11 @@ func (h *Handler) FormFillStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dept := h.formInstDept(ctx, ref, u.ID)
+	// Das Recht gilt an der Abteilung der künftigen Instanz: vor dem Anlegen prüfen, damit nie ein Entwurf ohne Recht entsteht.
+	if !h.hasPermDept(r, permFormsView, dept) {
+		http.Error(w, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare lesen und verwenden“."), http.StatusForbidden)
+		return
+	}
 	var id string
 	err = h.db.QueryRow(ctx, `INSERT INTO form_instances (document_id, revision, doc_fingerprint, definition, created_by, created_name, department_id,
 		ref_kind, ref_art, ref_id, ref_label)
@@ -310,12 +317,6 @@ func (h *Handler) FormFillStart(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Msg("formular anlegen")
 		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-		return
-	}
-	// Das Recht gilt an der Abteilung der Instanz (hasPermRec): erst jetzt, mit der Zeile, lässt es sich prüfen.
-	if !h.hasPermRec(r, permFormsView, formInstRef, id) {
-		_, _ = h.db.Exec(ctx, `DELETE FROM form_instances WHERE id = $1::uuid AND state = 'draft'`, id)
-		http.Error(w, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare lesen und verwenden“."), http.StatusForbidden)
 		return
 	}
 	http.Redirect(w, r, "/forms/instances/"+id, http.StatusSeeOther)
@@ -472,7 +473,7 @@ func (h *Handler) formPageData(r *http.Request, fi *formInst, probs []document.F
 	}
 	d := fillPageData{BaseData: h.baseData(r, "formfill", "Ausgefülltes Formular", "Ausgefülltes Formular"), Inst: fi, Problems: probs, Msg: msg}
 	d.Fields = h.formFieldViews(r, fi, answers, atts, signs, d.Lang)
-	d.Editable = formInstEditable(r, fi)
+	d.Editable = h.formInstEditable(r, fi)
 	d.Done, d.Total = document.Progress(document.SchemaOf(fi.Def), answers, formInstExtra(atts, signs))
 	d.Note = formNotes[r.URL.Query().Get("note")]
 	if d.Note != "" {
@@ -555,11 +556,23 @@ func (h *Handler) FormInstList(w http.ResponseWriter, r *http.Request) {
 		COALESCE(i.submitted_at, i.updated_at), i.created_by::text
 		FROM form_instances i JOIN documents d ON d.id = i.document_id LEFT JOIN departments dp ON dp.id = i.department_id WHERE `
 	args := []any{}
+	// Die Abteilungssicht steht in der Abfrage (nicht erst nach dem Begrenzen), damit Fremdes die Treffer nicht verdrängt.
+	deptSight := `COALESCE(i.department_id, '` + docNoDept + `'::uuid) = ANY($2::uuid[])`
+	everywhere := h.formsAll(r, permFormsView)
 	if d.View == "mine" {
+		// eigene Formulare: abgegebene und stornierte immer, Entwürfe nur, wer an der Abteilung noch ausfüllen darf
 		args = append(args, u.ID)
 		sql += `i.created_by = $1::uuid`
+		if !everywhere {
+			args = append(args, h.formViewableDepts(r))
+			sql += ` AND (i.state <> 'draft' OR ` + deptSight + `)`
+		}
 	} else {
 		sql += `i.state <> 'draft'`
+		if !everywhere {
+			args = append(args, u.ID, h.formViewableDepts(r))
+			sql += ` AND (i.created_by = $1::uuid OR ` + deptSight + `)`
+		}
 	}
 	if d.State == fiDraft || d.State == fiSubmitted || d.State == fiVoid {
 		args = append(args, d.State)
@@ -579,7 +592,6 @@ func (h *Handler) FormInstList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
-	everywhere := h.formsAll(r, permFormsView)
 	n := 0
 	for rows.Next() {
 		var row fillInstRow
@@ -592,9 +604,6 @@ func (h *Handler) FormInstList(w http.ResponseWriter, r *http.Request) {
 		if n++; n > formListLimit {
 			d.More = true
 			break
-		}
-		if d.View == "all" && by != u.ID && !everywhere && !h.hasPermRec(r, permFormsView, formInstRef, row.ID) {
-			continue
 		}
 		row.When = at.In(time.Local).Format("02.01.2006 15:04")
 		switch row.State {
@@ -621,6 +630,9 @@ type fillStoreResult struct {
 	Conflict bool
 	Submit   bool // abgegeben
 	Err      error
+	Version  int      // neuer Stand, in derselben Transaktion erzeugt
+	Signs    []string // Felder, deren Unterschrift ungültig wurde (Antworten oder Fotos haben sich geändert)
+	NoCopy   bool     // die Kopie am Bezug wurde nicht abgelegt (kein Recht dort)
 }
 
 // formRefAnswer prüft die Auswahl eines Bezugsfeldes und liefert die Antwort {id,label}.
@@ -668,17 +680,33 @@ func (h *Handler) FormInstSave(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, msg, code)
 			return
 		}
-		var ver int
-		_ = h.db.QueryRow(r.Context(), `SELECT version FROM form_instances WHERE id = $1::uuid`, fi.ID).Scan(&ver)
+		out := map[string]any{"ok": len(res.Problems) == 0, "version": res.Version}
+		if len(res.Signs) > 0 {
+			out["signReset"] = res.Signs
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "version": ver})
+		if len(res.Problems) > 0 {
+			// Beanstandungen als solche melden (der Entwurf ist mit den gültigen Angaben gespeichert, die Version steht)
+			var texts []string
+			for _, p := range res.Problems {
+				texts = append(texts, tr(lang, p.Text))
+			}
+			out["problems"] = texts
+			w.WriteHeader(http.StatusUnprocessableEntity)
+		}
+		_ = json.NewEncoder(w).Encode(out)
 		return
 	}
 	if res.Err == nil && !res.Conflict && len(res.Problems) == 0 {
 		note := "saved"
-		if res.Submit {
+		switch {
+		case res.Submit && res.NoCopy:
+			note = "submittednocopy"
+		case res.Submit:
 			note = "submitted"
+		case len(res.Signs) > 0:
+			note = "signreset"
 		}
 		http.Redirect(w, r, "/forms/instances/"+fi.ID+"?note="+note, http.StatusSeeOther)
 		return
@@ -724,7 +752,7 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool) (
 		res.Err = err
 		return res
 	}
-	if fi.State != fiDraft || fi.CreatedBy != u.ID {
+	if fi.State != fiDraft || fi.CreatedBy != u.ID || !h.formInstMayFill(r, fi) {
 		res.Conflict = true
 		return res
 	}
@@ -778,11 +806,24 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool) (
 	if !auto && r.MultipartForm != nil {
 		probs = append(probs, h.formAddPhotos(ctx, tx, r, fi, schema)...)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE form_instances SET version = version + 1, updated_at = now() WHERE id = $1::uuid`, id); err != nil {
+	// Unterschriften gelten nur für den Stand, den sie bestätigt haben: haben sich Antworten oder Fotos geändert, entfallen sie
+	reset, err := h.formSignSync(ctx, tx, fi, schema)
+	if err != nil {
 		res.Err = err
 		return res
 	}
+	res.Signs = reset
 	if submit {
+		for _, k := range reset {
+			probs = append(probs, document.FillProblem{Key: k, Text: "„" + formInputLabel(schema, k) + "“: Die Angaben haben sich nach dem Unterschreiben geändert. Bitte unterschreibe neu."})
+		}
+	}
+	if err := tx.QueryRow(ctx, `UPDATE form_instances SET version = version + 1, updated_at = now() WHERE id = $1::uuid RETURNING version`, id).Scan(&res.Version); err != nil {
+		res.Err = err
+		return res
+	}
+	if submit && len(probs) == 0 {
+		// Nur ein vollständig und fehlerfrei gelesenes Formular wird abgegeben (sonst bleibt der Entwurf mit den Hinweisen)
 		sp, err := h.formInstSubmit(ctx, tx, r, fi, schema)
 		if err != nil {
 			res.Err = err
@@ -791,7 +832,7 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool) (
 		if len(sp.probs) > 0 {
 			probs = append(probs, sp.probs...)
 		} else {
-			res.Submit = true
+			res.Submit, res.NoCopy = true, sp.noCopy
 		}
 		if err := tx.Commit(ctx); err != nil {
 			sp.cleanup()
@@ -859,8 +900,22 @@ func (h *Handler) formAddPhotos(ctx context.Context, tx pgx.Tx, r *http.Request,
 				fail("Es sind nur Fotos als JPEG oder PNG erlaubt.")
 				continue
 			}
-			if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
+			// Abmessungen prüfen, vollständig lesen und neu kodieren: nur gesundes Bild in vernünftiger Größe wird gespeichert
+			clean, cct, serr := formSanitizePhoto(data, ct, document.MaxPhotoBytes)
+			switch {
+			case errors.Is(serr, errPhotoDims):
+				fail("Das Foto ist zu groß (höchstens 12000 Pixel je Seite und 40 Megapixel).")
+				continue
+			case errors.Is(serr, errPhotoTooBig):
+				fail("Ein Foto ist größer als 20 MB.")
+				continue
+			case serr != nil:
 				fail("Das Foto ist beschädigt.")
+				continue
+			}
+			data, ct = clean, cct
+			if bytesAll+len(data) > document.MaxFormPhotoSize {
+				fail("Die Fotos sind zusammen größer als 60 MB.")
 				continue
 			}
 			name := photoName(fh.Filename, ct)
@@ -901,6 +956,67 @@ func photoName(orig, ct string) string {
 type formSubmitOut struct {
 	probs   []document.FillProblem
 	cleanup func()
+	noCopy  bool // Kopie am Bezug nicht abgelegt (kein Recht dort)
+}
+
+// formInputLabel: Bezeichnung eines Eingabefeldes (für Hinweise).
+func formInputLabel(s document.FillSchema, key string) string {
+	for _, in := range s.Inputs {
+		if in.Key == key {
+			return in.Label
+		}
+	}
+	return key
+}
+
+// formContentFP: der Inhaltsstand, den eine Unterschrift bestätigt – sichtbare Antworten und Fotos (ohne Unterschriften).
+func formContentFP(fi *formInst, schema document.FillSchema, answers map[string]any, atts []fiAtt) (string, error) {
+	extra := formInstExtra(atts, nil)
+	vis := document.Visible(schema, answers, extra)
+	var refs []document.AttachmentRef
+	for _, a := range atts {
+		if a.Kind == "photo" && vis[a.Key] {
+			refs = append(refs, document.AttachmentRef{Key: a.Key, Kind: "photo", SHA256: a.Sha})
+		}
+	}
+	return document.AnswersFingerprint(fi.Fingerprint, document.VisibleOnly(schema, answers, extra), refs)
+}
+
+// formInstContentFP liest den Stand aus der Datenbank (in der Transaktion) und bildet den Inhaltsstand.
+func formInstContentFP(ctx context.Context, q document.Q, fi *formInst, schema document.FillSchema) (string, error) {
+	answers, err := formInstAnswers(ctx, q, fi.ID)
+	if err != nil {
+		return "", err
+	}
+	atts, err := formInstAtts(ctx, q, fi.ID)
+	if err != nil {
+		return "", err
+	}
+	return formContentFP(fi, schema, answers, atts)
+}
+
+// formSignSync entfernt Unterschriften, deren bestätigter Inhaltsstand nicht mehr stimmt (Antworten oder Fotos wurden
+// danach geändert); die Person muss neu zeichnen. Gibt die betroffenen Felder zurück.
+func (h *Handler) formSignSync(ctx context.Context, tx pgx.Tx, fi *formInst, schema document.FillSchema) ([]string, error) {
+	signs, err := formInstSigns(ctx, tx, fi.ID)
+	if err != nil || len(signs) == 0 {
+		return nil, err
+	}
+	fp, err := formInstContentFP(ctx, tx, fi, schema)
+	if err != nil {
+		return nil, err
+	}
+	var reset []string
+	for _, s := range signs {
+		if s.ContentFP == fp {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM form_attachments WHERE id = $1::uuid AND instance_id = $2::uuid AND kind = 'sign'`, s.AttID, fi.ID); err != nil {
+			return nil, err
+		}
+		reset = append(reset, s.Key)
+	}
+	return reset, nil
 }
 
 // formInstSubmit prüft die Pflicht, verwirft Antworten versteckter Felder, bildet den Fingerabdruck, zeichnet das PDF,
@@ -972,10 +1088,13 @@ func (h *Handler) formInstSubmit(ctx context.Context, tx pgx.Tx, r *http.Request
 	if err != nil {
 		return out, err
 	}
-	attID, abs, err := h.formInstFile(ctx, tx, fi, pdf, u.ID, at)
+	// Die Kopie am Bezug nur, wer dort Dateien ablegen darf (sonst bleibt das PDF am Formular, mit Hinweis)
+	mayFile := h.formMayFile(r, formRef{Kind: fi.RefKind, Art: fi.RefArt, ID: fi.RefID})
+	attID, abs, skipped, err := h.formInstFile(ctx, tx, fi, pdf, u.ID, at, mayFile)
 	if err != nil {
 		return out, err
 	}
+	out.noCopy = skipped
 	out.cleanup = func() { removeFileQuiet(abs) }
 	tag, err := tx.Exec(ctx, `UPDATE form_instances SET state = 'submitted', answers_fp = $2, submitted_at = $3, submitted_by = $4::uuid, submitted_name = $5,
 		pdf_sha256 = $6, pdf_data = $7, pdf_attachment_id = NULLIF($8, '')::uuid, version = version + 1, updated_at = $3
@@ -1036,8 +1155,23 @@ func (h *Handler) FormInstSign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		data, err = flattenSignature(b)
+		if errors.Is(err, errSignTooEmpty) {
+			http.Error(w, tr(h.requestLang(r), "Die Unterschrift ist leer oder fast leer. Bitte unterschreibe im Feld."), http.StatusBadRequest)
+			return
+		}
 		if err != nil {
 			http.Error(w, tr(h.requestLang(r), "Die Unterschrift ist nicht lesbar."), http.StatusBadRequest)
+			return
+		}
+		// Ein schon einmal abgegebenes Bild wird nie wiederverwendet (jede Unterschrift wird frisch gezeichnet)
+		var used bool
+		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM form_signatures s JOIN form_instances i ON i.id = s.instance_id WHERE s.image_sha256 = $1 AND s.instance_id <> $2::uuid)`,
+			sha256Hex(data), fi.ID).Scan(&used); err != nil {
+			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+			return
+		}
+		if used {
+			http.Error(w, tr(h.requestLang(r), "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu."), http.StatusBadRequest)
 			return
 		}
 	}
@@ -1049,8 +1183,13 @@ func (h *Handler) FormInstSign(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	cur, err := formInstLoad(ctx, tx, fi.ID, true)
-	if err != nil || cur.State != fiDraft {
+	if err != nil || cur.State != fiDraft || cur.CreatedBy != getUser(r).ID {
 		http.Error(w, tr(h.requestLang(r), "Dieses Formular lässt sich nicht mehr ändern."), http.StatusConflict)
+		return
+	}
+	// Die Unterschrift ist Teil der Versionsprüfung: eine veraltete Seite überschreibt oder entfernt sie nicht
+	if v, _ := strconv.Atoi(r.PostFormValue("version")); v != cur.Version {
+		http.Error(w, tr(h.requestLang(r), "Dieses Formular wurde inzwischen auf einem anderen Gerät geändert. Bitte lade die Seite neu."), http.StatusConflict)
 		return
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM form_attachments WHERE instance_id = $1::uuid AND key = $2 AND kind = 'sign'`, fi.ID, key); err != nil {
@@ -1062,12 +1201,16 @@ func (h *Handler) FormInstSign(w http.ResponseWriter, r *http.Request) {
 		u := getUser(r)
 		now := time.Now()
 		var attID string
-		err = tx.QueryRow(ctx, `INSERT INTO form_attachments (instance_id, key, kind, filename, content_type, size_bytes, sha256, data, created_by)
-			VALUES ($1::uuid, $2, 'sign', 'unterschrift.png', 'image/png', $3, $4, $5, $6::uuid) RETURNING id::text`,
-			fi.ID, key, len(data), sha256Hex(data), data, u.ID).Scan(&attID)
+		// Inhaltsstand, den die Unterschrift bestätigt (ändern sich Antworten oder Fotos, entfällt sie)
+		cfp, err := formInstContentFP(ctx, tx, cur, document.SchemaOf(cur.Def))
 		if err == nil {
-			_, err = tx.Exec(ctx, `INSERT INTO form_signatures (instance_id, key, signer_user_id, signer_name, signed_at, image_sha256, attachment_id)
-				VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7::uuid)`, fi.ID, key, u.ID, userFullName(r), now, sha256Hex(data), attID)
+			err = tx.QueryRow(ctx, `INSERT INTO form_attachments (instance_id, key, kind, filename, content_type, size_bytes, sha256, data, created_by)
+				VALUES ($1::uuid, $2, 'sign', 'unterschrift.png', 'image/png', $3, $4, $5, $6::uuid) RETURNING id::text`,
+				fi.ID, key, len(data), sha256Hex(data), data, u.ID).Scan(&attID)
+		}
+		if err == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO form_signatures (instance_id, key, signer_user_id, signer_name, signed_at, image_sha256, attachment_id, content_fp)
+				VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7::uuid, $8)`, fi.ID, key, u.ID, userFullName(r), now, sha256Hex(data), attID, cfp)
 		}
 		if err != nil {
 			http.Error(w, h.errText(r, err), http.StatusInternalServerError)
@@ -1075,6 +1218,12 @@ func (h *Handler) FormInstSign(w http.ResponseWriter, r *http.Request) {
 		}
 		res["att"], res["name"], res["at"] = attID, userFullName(r), now.In(time.Local).Format("02.01.2006 15:04")
 	}
+	var ver int
+	if err := tx.QueryRow(ctx, `UPDATE form_instances SET version = version + 1, updated_at = now() WHERE id = $1::uuid RETURNING version`, fi.ID).Scan(&ver); err != nil {
+		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+		return
+	}
+	res["version"] = ver
 	if err := tx.Commit(ctx); err != nil {
 		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
 		return
@@ -1098,6 +1247,9 @@ func flattenSignature(b []byte) ([]byte, error) {
 	dst := image.NewRGBA(img.Bounds())
 	draw.Draw(dst, dst.Bounds(), &image.Uniform{C: color.White}, image.Point{}, draw.Src)
 	draw.Draw(dst, dst.Bounds(), img, img.Bounds().Min, draw.Over)
+	if signatureInk(dst) < formSignMinInk { // leeres oder fast leeres Bild
+		return nil, errSignTooEmpty
+	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, dst); err != nil {
 		return nil, err
@@ -1113,8 +1265,13 @@ func (h *Handler) FormInstDiscard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := h.db.Exec(r.Context(), `DELETE FROM form_instances WHERE id = $1::uuid AND state = 'draft' AND created_by = $2::uuid`, fi.ID, getUser(r).ID); err != nil {
+	tag, err := h.db.Exec(r.Context(), `DELETE FROM form_instances WHERE id = $1::uuid AND state = 'draft' AND created_by = $2::uuid`, fi.ID, getUser(r).ID)
+	if err != nil {
 		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+		return
+	}
+	if tag.RowsAffected() != 1 { // gleichzeitig abgegeben (oder schon weg): nicht „verworfen“ melden
+		http.Error(w, tr(h.requestLang(r), "Dieses Formular lässt sich nicht mehr verwerfen, es wurde inzwischen abgegeben oder geändert."), http.StatusConflict)
 		return
 	}
 	http.Redirect(w, r, "/forms/instances?note=discarded", http.StatusSeeOther)
