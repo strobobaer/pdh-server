@@ -1195,6 +1195,12 @@ func (h *Handler) FormInstSign(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	// Die Unterschrift ist Teil der Versionsprüfung (gleich nach der Rechteprüfung, vor der Bildprüfung): eine veraltete
+	// Seite überschreibt oder entfernt sie nicht
+	if v, _ := strconv.Atoi(r.PostFormValue("version")); v != cur.Version {
+		http.Error(w, tr(h.requestLang(r), "Dieses Formular wurde inzwischen auf einem anderen Gerät geändert. Bitte lade die Seite neu."), http.StatusConflict)
+		return
+	}
 	// Ein schon einmal abgegebenes Bild wird nie wiederverwendet (jede Unterschrift wird frisch gezeichnet). Die Prüfung
 	// läuft unter einer Sperre auf dem Bild-Hash in dieser Transaktion: zwei Formulare können dasselbe Bild nicht
 	// gleichzeitig annehmen.
@@ -1214,11 +1220,6 @@ func (h *Handler) FormInstSign(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, tr(h.requestLang(r), "Diese Unterschrift wurde schon einmal verwendet. Bitte zeichne sie neu."), http.StatusBadRequest)
 			return
 		}
-	}
-	// Die Unterschrift ist Teil der Versionsprüfung: eine veraltete Seite überschreibt oder entfernt sie nicht
-	if v, _ := strconv.Atoi(r.PostFormValue("version")); v != cur.Version {
-		http.Error(w, tr(h.requestLang(r), "Dieses Formular wurde inzwischen auf einem anderen Gerät geändert. Bitte lade die Seite neu."), http.StatusConflict)
-		return
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM form_attachments WHERE instance_id = $1::uuid AND key = $2 AND kind = 'sign'`, fi.ID, key); err != nil {
 		http.Error(w, h.errText(r, err), http.StatusInternalServerError)

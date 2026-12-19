@@ -123,6 +123,13 @@ eq(m.answerValues('in.check', [{checked: false, value: '1'}]), [], 'Haken aus');
 eq(m.answerValues('in.photo', [{value: 'x'}]), [], 'Foto');
 eq(m.condition(m.answerValues('in.number', [{value: '1,5'}]), 'eq', '1.5'), true, 'eq 1,5');
 eq(m.condition(m.answerValues('in.choice', [{checked: true, value: '1'}]), 'eq', 'true'), false, 'Auswahl 1 ist nicht Ja');
+// bestehende eq-Bedingung auf einen Halbwert: Browser und Server (Soll im Datensatz) entscheiden gleich
+eq(m.condition(m.answerValues('in.number', [{value: '0.00048828125'}]), 'eq', '0.0004882813'), true, 'eq Halbwert');
+// Unterschrift: Änderung nach dem Klick verwirft, nur bestätigter Stand mit passender Änderungszahl wird gesendet
+eq(m.signDecision({clickRev: 3, rev: 4, saveOk: true, snap: 4, photos: false}), 'changed', 'Klick, Feld geändert');
+eq(m.signDecision({clickRev: 3, rev: 3, saveOk: false, snap: 3, photos: false}), 'hold', 'Speichern fehlgeschlagen');
+eq(m.signDecision({clickRev: 3, rev: 3, saveOk: true, snap: 3, photos: true}), 'photos', 'Fotos offen');
+eq(m.signDecision({clickRev: 3, rev: 3, saveOk: true, snap: 3, photos: false}), 'ok', 'alles gespeichert');
 // gemeinsamer Datensatz mit dem Server (internal/modules/document/testdata)
 const cases = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 for (const c of cases) {

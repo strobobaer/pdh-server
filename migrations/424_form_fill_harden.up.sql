@@ -78,12 +78,16 @@ BEGIN
         RAISE EXCEPTION 'Ein abgegebenes Formular lässt sich nicht ändern. Berichtigen geht nur durch Stornieren und neu Ausfüllen.' USING ERRCODE = 'P0001';
     END IF;
 
-    -- Die Kopie am Bezug gehört zu genau diesem Formular: PDF-Anhang am Bezug dieser Instanz (Art passend), von keinem
-    -- anderen Formular verwendet.
+    -- Die Kopie am Bezug gehört zu genau diesem Formular: PDF-Anhang am Bezug dieser Instanz (Art passend), in DIESER
+    -- Transaktion angelegt (xmin = laufende Transaktion; die Anwendung legt Kopie und Eintrag gemeinsam an, ein schon
+    -- vorhandener oder fremder Anhang erfüllt das nie) und von keinem anderen Formular verwendet (zusätzlich ein
+    -- eindeutiger Index, der auch gleichzeitige Zuordnungen ausschließt).
     IF NEW.pdf_attachment_id IS NOT NULL AND NEW.pdf_attachment_id IS DISTINCT FROM OLD.pdf_attachment_id THEN
         IF NEW.ref_id IS NULL OR NOT EXISTS (
                SELECT 1 FROM attachments a
                 WHERE a.id = NEW.pdf_attachment_id AND a.ref_id = NEW.ref_id AND a.mimetype = 'application/pdf'
+                  AND a.xmin::text::bigint = (txid_current() % 4294967296)
+                  AND a.caption LIKE 'Ausgefülltes Formular %'
                   AND a.ref_type = CASE NEW.ref_kind WHEN 'asset' THEN 'infrastructure' WHEN 'storage' THEN 'storage'
                                                      WHEN 'record' THEN NEW.ref_art ELSE NULL END)
            OR EXISTS (SELECT 1 FROM form_instances x WHERE x.pdf_attachment_id = NEW.pdf_attachment_id AND x.id <> NEW.id) THEN
@@ -171,3 +175,8 @@ END $$;
 DROP TRIGGER IF EXISTS form_signatures_check ON form_signatures;
 CREATE TRIGGER form_signatures_check BEFORE INSERT OR UPDATE ON form_signatures
     FOR EACH ROW EXECUTE FUNCTION pdh_form_sign_check();
+
+-- Eine Kopie gehört höchstens einem Formular (auch bei gleichzeitigen Zuordnungen); Nachschlagen eines Unterschriftsbildes
+-- (Wiederverwendungsprüfung) braucht einen Index.
+CREATE UNIQUE INDEX IF NOT EXISTS form_instances_pdf_attachment_uq ON form_instances (pdf_attachment_id) WHERE pdf_attachment_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS form_signatures_image_sha ON form_signatures (image_sha256);

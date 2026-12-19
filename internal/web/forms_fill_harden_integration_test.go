@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/core/users"
 )
 
@@ -272,10 +274,11 @@ func TestFormFillHardenNachtragAndInsert(t *testing.T) {
 	if x := e.id(`SELECT COALESCE(pdf_attachment_id::text, '') FROM form_instances WHERE id = $1::uuid`, b); x != "" {
 		t.Fatalf("B hat schon eine Kopie: %s", x)
 	}
-	// Nachtrag: nur mit einer Kopie, die zu dieser Instanz und ihrem Bezug gehört
-	mkAtt := func(refType, refID, mime string) string {
+	// Nachtrag: nur mit einer Kopie, die der Anwendungsweg in DERSELBEN Transaktion erzeugt (Herkunft), die zu dieser
+	// Instanz und ihrem Bezug gehört und noch keinem Formular zugeordnet ist.
+	mkAtt := func(refType, refID, mime, caption string) string {
 		return e.id(`INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, caption, created_by)
-			VALUES (pdh_uuid_v7(), $1, $2::uuid, 'x.pdf', 'x/x.pdf', $3, 1, 'Nachtrag', $4::uuid) RETURNING id::text`, refType, refID, mime, e.user)
+			VALUES (pdh_uuid_v7(), $1, $2::uuid, 'x.pdf', 'x/x.pdf', $3, 1, $5, $4::uuid) RETURNING id::text`, refType, refID, mime, e.user, caption)
 	}
 	other := e.infra("FF-Fremd ", e.dept, "")
 	t.Cleanup(func() {
@@ -283,18 +286,66 @@ func TestFormFillHardenNachtragAndInsert(t *testing.T) {
 	})
 	for what, id := range map[string]string{
 		"Kopie einer anderen Instanz (A)": attA,
-		"Kopie an fremdem Bezug":          mkAtt("infrastructure", other, "application/pdf"),
-		"falsche Art":                     mkAtt("storage", e.asset, "application/pdf"),
-		"kein PDF":                        mkAtt("infrastructure", e.asset, "image/png"),
+		"Kopie an fremdem Bezug":          mkAtt("infrastructure", other, "application/pdf", "Ausgefülltes Formular X"),
+		"falsche Art":                     mkAtt("storage", e.asset, "application/pdf", "Ausgefülltes Formular X"),
+		"kein PDF":                        mkAtt("infrastructure", e.asset, "image/png", "Ausgefülltes Formular X"),
+		"unverknüpfter fremder Anhang am gleichen Bezug":    mkAtt("infrastructure", e.asset, "application/pdf", "Ausgefülltes Formular X"),
+		"Anhang ohne Formularherkunft (andere Bezeichnung)": mkAtt("infrastructure", e.asset, "application/pdf", "Sonstiges"),
 	} {
 		if _, err := e.pool.Exec(e.ctx, `UPDATE form_instances SET pdf_attachment_id = $2::uuid, version = version + 1 WHERE id = $1::uuid`, b, id); err == nil {
 			t.Errorf("%s: wurde zugelassen", what)
 		}
 	}
-	attB := mkAtt("infrastructure", e.asset, "application/pdf")
-	e.exec(`UPDATE form_instances SET pdf_attachment_id = $2::uuid, version = version + 1 WHERE id = $1::uuid`, b, attB)
+	// die Kopie, die der Anwendungsweg selbst erzeugt: in einer Transaktion angelegt und eingetragen
+	mkCopy := func(tx pgx.Tx, iid string) (attID, abs string) {
+		fi, err := formInstLoad(e.ctx, tx, iid, false)
+		e.must(err)
+		attID, abs, _, err = e.h.formInstFile(e.ctx, tx, fi, []byte("%PDF-1.4 test"), e.user, time.Now(), true)
+		e.must(err)
+		return attID, abs
+	}
+	setCopy := func(tx pgx.Tx, iid, att string) error {
+		_, err := tx.Exec(e.ctx, `UPDATE form_instances SET pdf_attachment_id = $2::uuid, version = version + 1 WHERE id = $1::uuid`, iid, att)
+		return err
+	}
+	tx1, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx1.Rollback(e.ctx)
+	attB, abs1 := mkCopy(tx1, b)
+	defer removeFileQuiet(abs1)
+	// zweite Transaktion, gleichzeitig, für dieselbe Instanz: wartet auf die Zeilensperre und verliert danach
+	tx2, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx2.Rollback(e.ctx)
+	attB2, abs2 := mkCopy(tx2, b)
+	defer removeFileQuiet(abs2)
+	e.must(setCopy(tx1, b, attB))
+	res2 := make(chan error, 1)
+	go func() { res2 <- setCopy(tx2, b, attB2) }()
+	select {
+	case err := <-res2:
+		t.Errorf("zweite Zuordnung wartete nicht auf die erste (%v)", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	e.must(tx1.Commit(e.ctx))
+	if err := <-res2; err == nil {
+		t.Error("zweite gleichzeitige Zuordnung an dieselbe Instanz wurde zugelassen")
+	}
+	_ = tx2.Rollback(e.ctx)
 	if x := e.id(`SELECT COALESCE(pdf_attachment_id::text, '') FROM form_instances WHERE id = $1::uuid`, b); x != attB {
 		t.Errorf("Nachtrag nicht gespeichert: %s", x)
+	}
+	// dieselbe, nun fertige Kopie lässt sich keiner anderen Instanz zuordnen (A hat schon eine; neue dritte Instanz)
+	c, _ := e.start(e.user, url.Values{})
+	e.auto(e.user, c, "f_name=C&f_ok=Ja")
+	if rec := e.signPNG(e.user, c, ffPNGAt(t, 60)); rec.Code != http.StatusOK {
+		t.Fatalf("Unterschrift C: %d", rec.Code)
+	}
+	if rec := e.saveMultipart(e.user, c, map[string]string{"version": e.version(c), "act": "submit", "f_name": "C", "f_ok": "Ja"}, nil); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Abgabe C: %d", rec.Code)
+	}
+	if _, err := e.pool.Exec(e.ctx, `UPDATE form_instances SET pdf_attachment_id = $2::uuid WHERE id = $1::uuid`, c, attB); err == nil {
+		t.Error("fertige Kopie von B wurde einer anderen Instanz zugeordnet")
 	}
 	// ... aber nicht ein zweites Mal, nicht auf leer und nicht der Inhalt
 	for what, sql := range map[string]string{
@@ -576,6 +627,10 @@ func TestFormFillHardenRevokedRoutes(t *testing.T) {
 	att := e.id(`SELECT id::text FROM form_attachments WHERE instance_id = $1::uuid AND kind = 'photo' LIMIT 1`, sub)
 	get := func(path string) *httptest.ResponseRecorder { return e.do(e.user, http.MethodGet, path, nil, "") }
 	rendered := func(rec *httptest.ResponseRecorder) bool { // die Seite wurde bis zur (hier leeren) Vorlage gebracht
+		// 500 gilt nur, wenn es die (hier leere) Seitenvorlage ist; jeder andere 500 ist ein Fehler
+		if rec.Code == http.StatusInternalServerError && !strings.Contains(rec.Body.String(), "Parse:") {
+			t.Errorf("HTTP 500 ohne Vorlagenfehler: %s", rec.Body.String())
+		}
 		return rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound
 	}
 
