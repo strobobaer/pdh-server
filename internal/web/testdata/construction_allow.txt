@@ -66,3 +66,4 @@ protocol_build.go	kein Vorgang	Protokollierung: Daten eines einzelnen Wartungsau
 stocktake_campaign.go	B2	Lager: Gesamtinventur zeigt Positionen eines Teils nur, wenn die Person die Lagerorte des Teils sehen darf (campaignPartVisible: recordDepartmentsBatch + hasPermIn, wie stocktake_list.go)
 milestones.go	kein Vorgang	Meilensteine: nur Zählung der Aufgaben je Meilenstein (Sperre über projectTaskLock) und Ja/Nein „Automatik aktiv“
 admin_home.go	B2	Stammabteilung: Abteilung einer Anlage fuer die Kennwortabfrage, keine Sichtliste
+forms_instances.go	kein Vorgang	Ausfüllformulare: formInstDept liefert nur die Abteilung eines neuen Formulars (Bezug oder Person), hasPermDept prüft das Recht dafür, bevor die Zeile existiert – kein Titel, kein Inhalt des Bezugs; Sicht auf bestehende Instanzen über die Abteilung der Instanz
