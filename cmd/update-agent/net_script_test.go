@@ -46,7 +46,7 @@ stub_rt() {
     [[ -n "${NET_NO_LEASE:-}" ]] || RT_LEASE="${NET_LEASE_IP:-192.0.2.17}/24"
     [[ -n "${NET_NO_ROUTE:-}" ]] || RT_DHCPGW=192.0.2.1
   fi
-  [[ -z "${NET_STATIC_LEFT:-}" ]] || RT_LEFT=192.0.2.99/24
+  [[ -z "${NET_STATIC_LEFT:-}" ]] || RT_LEFT="${NET_LEFT_IP:-192.0.2.99/24}"
 }
 ip() {
   stub_rt
@@ -87,7 +87,15 @@ resolvectl() {
     domain) echo "Link 2 (eth0): $search ~." ;;
   esac
 }
-systemd-run() { stub_log "systemd-run $*"; [[ -z "${NET_FAIL_RUN:-}" ]]; }
+# NET_DIE_ON_RUN=N: das Skript stirbt (KILL) beim N-ten Aufruf; NET_FAIL_RUN_AT=N: nur der N-te Aufruf scheitert
+systemd-run() {
+  stub_log "systemd-run $*"
+  local n=$(( $(cat "$NET_LOG.run" 2>/dev/null || echo 0) + 1 ))
+  echo "$n" >"$NET_LOG.run"
+  if [[ "${NET_DIE_ON_RUN:-}" == "$n" ]]; then kill -KILL "$(cat "$NET_LOG.pid")"; fi
+  if [[ "${NET_FAIL_RUN_AT:-}" == "$n" ]]; then return 1; fi
+  [[ -z "${NET_FAIL_RUN:-}" ]]
+}
 systemctl() {
   stub_log "systemctl $*"
   if [[ "$1" == show ]]; then
@@ -106,6 +114,7 @@ flock() {
 # pdh-ha mit Wartung und Stand in $NET_LOG.ha („true|false STAND“)
 pdhha() {
   stub_log "pdh-ha $*"
+  [[ -z "${NET_HA_HANG:-}" ]] || exec sleep 30
   local f="$NET_LOG.ha" m s
   [[ -f "$f" ]] || echo "false 7" >"$f"
   read -r m s <"$f"
@@ -118,7 +127,7 @@ pdhha() {
       if [[ -n "${NET_ROLE_AFTER_ON:-}" ]]; then echo "$NET_ROLE_AFTER_ON" >"$NET_LOG.role"; fi
       if [[ -n "${NET_MAINT_NOEFFECT:-}" ]]; then return 0; fi
       echo "true $((s + 1))" >"$f"
-      if [[ -n "${NET_CRASH_AFTER_ON:-}" ]]; then kill -KILL $$; fi ;;
+      if [[ -n "${NET_CRASH_AFTER_ON:-}" ]]; then kill -KILL "$(cat "$NET_LOG.pid")"; fi ;;
     "maintenance off")
       if [[ -n "${NET_FAIL_OFF:-}" ]]; then echo "Update-Auftrag ist offen" >&2; return 1; fi
       echo "false $((s + 1))" >"$f" ;;
@@ -241,13 +250,17 @@ func newNetSEnv(t *testing.T) *netSEnv {
 	if err := os.WriteFile(filepath.Join(bin, "arping"), []byte(arpingStub), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// pdh-ha als Programm (das Skript ruft es unter „timeout“ auf); die Logik steht in netStubs (pdhha)
+	if err := os.WriteFile(filepath.Join(bin, "pdh-ha"), []byte("#!/usr/bin/env bash\nsource \"$NET_STUBS\"\npdhha \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	e.yaml = filepath.Join(e.netplan, "90-pdh-static.yaml")
 	e.cloudFile = filepath.Join(e.cloud, "99-pdh-static-ip.cfg")
 	e.bakYAML = filepath.Join(e.state, "90-pdh-static.yaml.vorher")
 	e.bakCloud = filepath.Join(e.state, "99-pdh-static-ip.cfg.vorher")
 	sl := filepath.ToSlash
 	e.env = append(os.Environ(), "PDH_NET_STATE_DIR="+sl(e.state), "PDH_NETPLAN_DIR="+sl(e.netplan),
-		"PDH_CLOUD_CFG_DIR="+sl(e.cloud), "PDHHA=pdhha",
+		"PDH_CLOUD_CFG_DIR="+sl(e.cloud), "PDHHA="+sl(filepath.Join(bin, "pdh-ha")), "NET_STUBS="+sl(e.stubs),
 		"PDH_NETPLAN_LIB_DIR="+sl(e.libDir), "PDH_NETPLAN_RUN_DIR="+sl(e.runDir), "PDH_NET_RT_WAIT=1", "NET_LOG="+sl(e.log), "PDH_NET_ID=",
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return e
@@ -256,7 +269,9 @@ func newNetSEnv(t *testing.T) *netSEnv {
 // runScript: Skript (oder seine Kopie) einlesen, Attrappen darüber, dann main mit args.
 func (e *netSEnv) runScript(script string, extra []string, args ...string) (string, int) {
 	e.t.Helper()
-	cmd := exec.Command(e.bash, append([]string{"-c", `source "$1"; source "$2"; shift 2; main "$@"`, "net-test", script, filepath.ToSlash(e.stubs)}, args...)...)
+	// Die Prozessnummer des Skripts steht in $NET_LOG.pid: Attrappen, die einen Absturz des Skripts nachstellen,
+	// beenden diesen Prozess (pdh-ha ist ein eigenes Programm, damit es unter „timeout“ läuft).
+	cmd := exec.Command(e.bash, append([]string{"-c", `echo $$ >"$NET_LOG.pid"; source "$1"; source "$2"; shift 2; main "$@"`, "net-test", script, filepath.ToSlash(e.stubs)}, args...)...)
 	cmd.Env = append(append([]string{}, e.env...), extra...)
 	out, err := cmd.CombinedOutput()
 	var ee *exec.ExitError
@@ -859,7 +874,7 @@ func TestStaticIPNetplanHangs(t *testing.T) {
 		start := time.Now()
 		out, code := e.main(append(limit, "NET_HANG_APPLY=all"), "--restore")
 		st := e.stateMap()
-		if code != 1 || st["state"] != "failed" || st["bak"] != "keep" || !strings.Contains(st["msg"], "Zeitgrenze") || time.Since(start) > 25*time.Second {
+		if code != 1 || st["state"] != "restore_failed" || st["bak"] != "keep" || !strings.Contains(st["msg"], "Zeitgrenze") || time.Since(start) > 25*time.Second {
 			t.Errorf("%d %q %v nach %s", code, out, st, time.Since(start))
 		}
 	})
@@ -1034,12 +1049,12 @@ func TestStaticIPRestoreFails(t *testing.T) {
 	}
 	out, code := e.main([]string{"NET_FAIL_APPLY=1"}, "--restore")
 	st := e.stateMap()
-	if code != 1 || st["state"] != "failed" || st["bak"] != "keep" || !strings.Contains(st["msg"], "netplan apply ist gescheitert") || e.read(e.yaml) != prev ||
-		!netExists(e.bakYAML) || e.count("pdh-ha maintenance off") != 1 || !strings.Contains(out, "bitte den Server neu starten") {
+	if code != 1 || st["state"] != "restore_failed" || st["bak"] != "keep" || !strings.Contains(st["msg"], "netplan apply ist gescheitert") || e.read(e.yaml) != prev ||
+		!netExists(e.bakYAML) || e.count("pdh-ha maintenance off") != 0 || st["maint"] != "1" || st["maint_off"] != "" || !strings.Contains(out, "wird wiederholt") {
 		t.Fatalf("%d %q %v", code, out, st)
 	}
 	out, code = e.main(nil, netAutoArgs...)
-	if code != 1 || !strings.Contains(out, "frühere Änderung ließ sich nicht vollständig zurücknehmen") || e.read(e.bakYAML) != prev || e.stateMap()["state"] != "failed" {
+	if code != 1 || !strings.Contains(out, "frühere Änderung ließ sich nicht vollständig zurücknehmen") || e.read(e.bakYAML) != prev || e.stateMap()["state"] != "restore_failed" {
 		t.Errorf("neue Änderung trotz Sicherungen: %d %q", code, out)
 	}
 	// nach dem Löschen der Sicherungen von Hand geht es wieder
@@ -1054,7 +1069,7 @@ func TestStaticIPRestoreFails(t *testing.T) {
 	if err := os.Remove(e2.bakYAML); err != nil {
 		t.Fatal(err)
 	}
-	if _, code := e2.main(nil, "--restore"); code != 1 || e2.stateMap()["state"] != "failed" || !strings.Contains(e2.stateMap()["msg"], "nicht wiederherstellbar") ||
+	if _, code := e2.main(nil, "--restore"); code != 1 || e2.stateMap()["state"] != "restore_failed" || !strings.Contains(e2.stateMap()["msg"], "nicht wiederherstellbar") ||
 		!strings.Contains(e2.read(e2.yaml), "pdh-static-ip.sh") {
 		t.Errorf("ohne Sicherung: %d %v", code, e2.stateMap())
 	}

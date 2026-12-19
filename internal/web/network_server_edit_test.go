@@ -76,7 +76,7 @@ func TestNetEditCheckPreview(t *testing.T) {
 		`hx-vals='{"step":"apply"}'`, `name="reauth_password"`, "Anwenden", "Zurück",
 		"Danach 2 Minuten Zeit zum Bestätigen", "IPv6 und weitere Netzwerkkarten bleiben unverändert",
 		"Vor dem Anwenden prüft der Server per ARP (arping aus iputils-arping), ob die neue Adresse im Netz schon belegt ist",
-			"Das Gateway muss antworten (ARP oder Ping)", "Nach dem Anwenden prüft der Server, ob Adresse, Standardroute und DNS-Server wirklich wirken", `name="preview"`} {
+		"Das Gateway muss antworten (ARP oder Ping)", "Nach dem Anwenden prüft der Server, ob Adresse, Standardroute und DNS-Server wirklich wirken", `name="preview"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("Vorschau ohne %q", want)
 		}
@@ -401,6 +401,21 @@ func TestNetEditAgentTechErrorsFixedText(t *testing.T) {
 	} {
 		if got := netAgentTechErr("/v1/net/apply", c.err).Error(); got != c.want {
 			t.Errorf("%q → %q, erwartet %q", c.err, got, c.want)
+		}
+	}
+}
+
+// Bricht die Verbindung nach der Annahme ab, ist das Ergebnis unbekannt – keine Ablehnung (Marke bleibt verbraucht).
+func TestNetAgentOutcomeUnknown(t *testing.T) {
+	for err, want := range map[error]bool{
+		&agentError{Kind: agentErrDown, msg: "x"}:    true,
+		&agentError{Kind: agentErrReply, msg: "x"}:   true,
+		&agentError{Kind: agentErrRefused, msg: "x"}: false,
+		&agentError{Kind: agentErrOld, msg: "x"}:     false,
+		errors.New("x"):                              false,
+	} {
+		if got := netAgentOutcomeUnknown(err); got != want {
+			t.Errorf("%v: %v, erwartet %v", err, got, want)
 		}
 	}
 }

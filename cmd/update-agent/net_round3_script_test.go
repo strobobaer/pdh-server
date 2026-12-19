@@ -109,11 +109,18 @@ func TestStaticIPMaintenanceEveryExit(t *testing.T) {
 	if e.ha() != "false 9" || e.stateMap()["state"] != "restored" {
 		t.Errorf("--resume: Wartung %q, %v", e.ha(), e.stateMap())
 	}
-	// netplan apply scheitert: zurückgenommen, Wartung aus
+	// netplan apply scheitert, und die Wiederherstellung scheitert ebenfalls: Zustand „restore_failed“, die Wartung
+	// bleibt an; die Wiederholung (--resume) nimmt zurück und schaltet die Wartung erst dann aus
 	e = newNetSEnv(t)
 	out, code := e.main([]string{pas, "NET_FAIL_APPLY=1"}, netChg(netPassiveArgs...)...)
-	if code != 1 || e.ha() != "false 9" {
-		t.Errorf("apply scheitert: Ausgang %d, Wartung %q: %s", code, e.ha(), out)
+	if code != 1 || e.ha() != "true 8" || e.stateMap()["state"] != "restore_failed" || e.stateMap()["maint_off"] != "" {
+		t.Errorf("apply scheitert: Ausgang %d, Wartung %q, %v: %s", code, e.ha(), e.stateMap(), out)
+	}
+	if out, code = e.main([]string{pas, "NET_FAIL_APPLY=1"}, "--maint-off"); code != 0 || e.ha() != "true 8" {
+		t.Errorf("--maint-off bei restore_failed: %d, Wartung %q: %s", code, e.ha(), out)
+	}
+	if out, code = e.main([]string{pas}, "--resume"); code != 0 || e.ha() != "false 9" || e.stateMap()["state"] != "restored" {
+		t.Errorf("Wiederholung: %d, Wartung %q, %v: %s", code, e.ha(), e.stateMap(), out)
 	}
 	// Rückfall-Wecker lässt sich nicht stellen: nichts geändert, Wartung aus
 	e = newNetSEnv(t)

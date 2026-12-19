@@ -31,6 +31,12 @@ im Kapitel „Versionen & Updates“ an.
 - Bei einer neuen Adresse in einem anderen Netz speichert der Server das Ergebnis der DNS-Prüfung. „Einstellung behalten“ erscheint erst danach; antworten die DNS-Server nicht, geht die Bestätigung nur über „Trotzdem bestätigen“.
 - Die Vorschau meldet dem Update-Agenten den erwarteten Zustand: Hat sich seit der Vorschau etwas geändert, wird nichts angewendet („Der Zustand hat sich seit der Vorschau geändert“). Die Vorschau nennt im Verbund das mögliche Zeitfenster, in dem der Partner den Server nicht sieht, und die Texte zu Gateway-Prüfung und Cloud-init stimmen jetzt mit dem tatsächlichen Ablauf überein.
 - Ließen sich die jetzigen Suchdomänen nicht lesen, überschreibt „Adresse bearbeiten“ sie nicht stillschweigend: Du trägst sie ein oder setzt „Keine Suchdomäne“.
+- Der Rückfall hat Vorrang: Ist die Frist einer Änderung abgelaufen, wird zuerst zurückgestellt; die DNS-Prüfung (zeitlich begrenzt) hält den Rückfall nie auf, auch nicht bei wiederholten Speicherfehlern.
+- Eine neue Frist wird zuerst gespeichert und erst danach der Wecker gestellt; ein zu früh ablaufender Wecker stellt sich neu oder löst sofort zurück. Alle Programmaufrufe unter der Sperre (ip, resolvectl, ping, systemctl, pdh-ha, arping) haben eine Zeitgrenze, die Vorprüfungen insgesamt ebenfalls.
+- Der Server vergleicht den erwarteten Ausgangszustand noch einmal unter der Sperre. Ändert der Auftrag dann Adresse, Präfix oder DHCP, gilt im Verbund immer „nur passiv“.
+- Zurück auf DHCP: Im Verbund wird es abgelehnt, wenn die Adressen des Verbunds nicht bekannt sind. Adresse und Standardroute müssen zum selben DHCP-Lease gehören; jede Adresse der Karte wird gegen Verbundadresse, Partner und Zeuge geprüft, bei einem Treffer wird sofort zurückgestellt.
+- Gelingt der Rückfall nicht, meldet die Karte „Rückfall fehlgeschlagen“ (nicht „wiederhergestellt“). Der Server versucht es weiter, die Wartung bleibt eingeschaltet, bis die vorige Einstellung wirklich wieder gilt.
+- Bricht die Verbindung zum Update-Agenten nach der Annahme ab, zeigt die Karte „Ergebnis unbekannt“ und fragt den Stand weiter ab, statt den Auftrag als abgelehnt zu behandeln.
 
 ### Sicherheit
 

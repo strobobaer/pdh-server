@@ -367,12 +367,15 @@ func (h *Handler) NetworkServerEditWeb(w http.ResponseWriter, r *http.Request) {
 			Strs("dns", body.DNS).Strs("suche", body.Search).Bool("wartung", body.HAMaint).Msg("server-adresse: änderung gestartet")
 	}
 	var wait netSrvWait
-	if err == nil || errors.Is(err, context.DeadlineExceeded) {
+	// Brach die Verbindung ab, nachdem der Agent den Auftrag womöglich angenommen hat, ist der Ausgang unbekannt
+	// (nicht „abgelehnt“): die Marke bleibt verbraucht, die Karte fragt den Stand ab.
+	unknown := errors.Is(err, context.DeadlineExceeded) || netAgentOutcomeUnknown(err)
+	if err == nil || unknown {
 		wait = netSrvWait{Run: true, DL: time.Now().Add(netSrvRunWindow)}
 	}
 	v = h.netServerViewWait(r, wait)
 	switch {
-	case errors.Is(err, context.DeadlineExceeded):
+	case unknown:
 		v.Err = netTx(v.Lang, netSrvMsgAgentSlow)
 	case err != nil:
 		// Der Agent hat abgelehnt (nichts geändert): die Marke verfällt, die Eingaben bleiben zum Korrigieren.

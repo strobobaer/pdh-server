@@ -297,6 +297,43 @@ func TestNetWatchCompletesDNSCheck(t *testing.T) {
 	}
 }
 
+// Vierte Runde: Der Rückfall hat Vorrang vor der DNS-Nachprüfung. Auch wenn das Speichern ihres Ergebnisses
+// scheitert, wird nach Fristablauf zurückgestellt (--resume), nicht wieder die DNS-Prüfung versucht.
+func TestNetWatchRestoreBeatsDNSCheck(t *testing.T) {
+	old := netDNSPause
+	netDNSPause = time.Millisecond
+	t.Cleanup(func() { netDNSPause = old })
+	rec := &netRec{}
+	var a *updateAgent
+	fake := netScriptFake(func() *updateAgent { return a })
+	a = netTestAgent(t, rec, func(ctx context.Context, script string, env map[string]string) (string, error) {
+		if strings.Contains(script, "--dns-result") {
+			return "kaputt\n", os.ErrPermission // Speichern scheitert
+		}
+		return fake(ctx, script, env)
+	})
+	a.netProbe = func(context.Context, string) error { return nil }
+	now := time.Now()
+	netWriteState(t, a, "id=x2\nstate=pending\naction=set\napplied=1\ndeadline="+strconv.FormatInt(now.Add(-time.Hour).Unix(), 10)+
+		"\ndns_check=pending\ndns_list=198.51.100.1\n")
+	a.netWatch(context.Background(), now)
+	c := rec.all()
+	if len(c) != 1 || !strings.Contains(c[0].script, "--resume") {
+		t.Fatalf("erwartet genau den Rückfall (--resume), Aufrufe: %+v", c)
+	}
+	// noch innerhalb der Frist: die DNS-Prüfung läuft (Speichern scheitert hier, die Wache geht weiter)
+	netWriteState(t, a, "id=x3\nstate=pending\naction=set\napplied=1\ndeadline="+strconv.FormatInt(now.Add(time.Minute).Unix(), 10)+
+		"\ndns_check=pending\ndns_list=198.51.100.1\n")
+	a.netWatch(context.Background(), now)
+	c = rec.all()
+	if len(c) != 2 || !strings.Contains(c[1].script, "--dns-result") {
+		t.Errorf("innerhalb der Frist: Aufrufe: %+v", c)
+	}
+	if running, _ := a.netJob.get(); running {
+		t.Error("Auftrag bleibt laufend")
+	}
+}
+
 func TestNetParseStateDNSCheck(t *testing.T) {
 	p := parseNetState([]byte("state=pending\ndns_check=warn\ndns_warn=nicht erreichbar\ndns_list=198.51.100.1,kein,198.51.100.53\n"))
 	if p == nil || p.DNSCheck != "warn" || p.DNSWarn != "nicht erreichbar" || !reflect.DeepEqual(p.DNSList, []string{"198.51.100.1", "198.51.100.53"}) {

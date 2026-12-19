@@ -565,6 +565,16 @@ func netAgentTechErr(path string, err error) error {
 	return netAgentTechError{msg: msg, Detail: err}
 }
 
+// netAgentOutcomeUnknown: Der Aufruf scheiterte an der Verbindung oder an einer nicht lesbaren Antwort – ob der
+// Agent den Auftrag angenommen hat, ist unbekannt (nicht abgelehnt). Ablehnungen des Agenten gehören nicht dazu.
+func netAgentOutcomeUnknown(err error) bool {
+	var ae *agentError
+	if err == nil || !errors.As(err, &ae) {
+		return false
+	}
+	return ae.Kind == agentErrDown || ae.Kind == agentErrReply
+}
+
 // netHAState: Status des Ausfallschutzes; ohne Socket errNetNoHA (Einzelserver, Docker).
 func (h *Handler) netHAState(ctx context.Context) (haStatus, error) {
 	if h.netHAHook != nil {

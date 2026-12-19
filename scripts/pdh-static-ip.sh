@@ -97,6 +97,27 @@ RT_WAIT="${PDH_NET_RT_WAIT:-20}"       # Adresse ändern: so lange auf wirksame 
 NETPLAN_LIB_DIR="${PDH_NETPLAN_LIB_DIR:-/lib/netplan}"
 NETPLAN_RUN_DIR="${PDH_NETPLAN_RUN_DIR:-/run/netplan}"
 ARPING="${PDH_NET_ARPING:-arping}" # Programm für die Belegungsprüfung (nur iputils-arping)
+# Jeder Aufruf eines Programms unter der Sperre hat eine Zeitgrenze (nie unbegrenzt unter net_lock). CMD_TIMEOUT gilt für
+# ip, resolvectl, ping, systemctl, systemd-run und sync; HA_TIMEOUT für pdh-ha; ARP_TIMEOUT für arping.
+CMD_TIMEOUT="${PDH_NET_CMD_TIMEOUT:-8}"
+HA_TIMEOUT="${PDH_NET_HA_TIMEOUT:-30}"
+ARP_TIMEOUT="${PDH_NET_ARP_TIMEOUT:-15}"
+# Obergrenze für alle Vorprüfungen unter der Sperre, bevor etwas geändert wird (Sekunden)
+PRE_MAX="${PDH_NET_PRE_MAX:-240}"
+
+# tmo SEK BEFEHL …: Befehl mit harter Zeitgrenze (danach TERM, nach 2 s KILL). Die vom Skript ignorierten Signale gelten
+# für den Befehl wieder (sonst wirkte erst das KILL). Ausgang 124 bzw. 137 = Zeitgrenze.
+tmo() { local t="$1"; shift; ( trap - PIPE HUP INT TERM; exec timeout -k 2 "$t" "$@" ); }
+# Die Befehle unter der Sperre laufen immer mit Zeitgrenze – als Funktion gleichen Namens, nur wenn es das Programm gibt
+# (sonst bliebe „command -v“ immer wahr).
+_bound_cmd() {
+  local c="$1" p
+  p="$(type -P "$c" 2>/dev/null)" || return 0
+  [[ -n "$p" && "$p" != *[\"\$\`\\]* ]] || return 0
+  eval "$c() { tmo \"\$CMD_TIMEOUT\" \"$p\" \"\$@\"; }"
+}
+for _c in ip resolvectl ping systemctl systemd-run; do _bound_cmd "$_c"; done
+unset _c
 
 # Netplan führt Dateien zusammen; der Eintrag muss dieselbe Kennung haben wie
 # die bisherige Definition der Schnittstelle (z. B. aus 50-cloud-init.yaml).
@@ -168,7 +189,7 @@ addr_busy() {
   local out rc sent flags
   ARP_ERR=""
   command -v "$ARPING" >/dev/null 2>&1 || { ARP_ERR="arping nicht gefunden"; return 3; }
-  if ! "$ARPING" -V 2>&1 | grep -qi iputils; then
+  if ! tmo 5 "$ARPING" -V 2>&1 | grep -qi iputils; then
     ARP_ERR="das vorhandene arping stammt nicht aus iputils-arping"
     return 3
   fi
@@ -184,7 +205,7 @@ addr_busy() {
     *,LOWER_UP,*) ;;
     *) ARP_ERR="die Karte $IFACE hat keinen Link"; return 2 ;;
   esac
-  out="$(LC_ALL=C "$ARPING" -D -c 3 -w 5 -I "$IFACE" "$1" 2>&1)"
+  out="$(LC_ALL=C tmo "$ARP_TIMEOUT" "$ARPING" -D -c 3 -w 5 -I "$IFACE" "$1" 2>&1)"
   rc=$?
   case $rc in
     0) ;;
@@ -202,7 +223,7 @@ addr_busy() {
 
 # gw_alive GATEWAY: antwortet das Gateway (ARP oder Ping)?
 gw_alive() {
-  if command -v "$ARPING" >/dev/null 2>&1 && "$ARPING" -q -c 1 -w 2 -I "$IFACE" "$1" >/dev/null 2>&1; then return 0; fi
+  if command -v "$ARPING" >/dev/null 2>&1 && tmo "$ARP_TIMEOUT" "$ARPING" -q -c 1 -w 2 -I "$IFACE" "$1" >/dev/null 2>&1; then return 0; fi
   if command -v ping >/dev/null 2>&1 && ping -c 1 -W 2 "$1" >/dev/null 2>&1; then return 0; fi
   return 1
 }
@@ -266,11 +287,22 @@ others_inject() {
 # Eine ausgeschlossene Adresse bricht sofort ab, ohne die Wartezeit abzuwarten. Fehlertext in LEASE_ERR.
 LEASE_ERR=""
 dhcp_ready() {
-  local ips gw a x t0=$SECONDS
+  local ips all gw a x route lease_ok t0=$SECONDS
   local -a excl
   IFS=, read -r -a excl <<<"$EXCLUDE"
   while :; do
+    # Alle Adressen der Karte (auch Reste einer festen Einstellung) gegen die Ausschlussliste – sofort, ohne Wartezeit.
+    all="$(ip -4 -o addr show dev "$IFACE" scope global 2>/dev/null | awk '$4 !~ /\/32$/ {print $4}')"
     ips="$(ip -4 -o addr show dev "$IFACE" scope global dynamic 2>/dev/null | awk '{print $4}')"
+    while read -r a; do
+      a="${a%/*}"
+      for x in "${excl[@]}"; do
+        if [[ -n "$a" && -n "$x" && "$x" == "$a" ]]; then
+          LEASE_ERR="Die Karte hat $a – diese Adresse gehört zum Verbund (gemeinsame Adresse, Partner oder Zeuge)"
+          return 1
+        fi
+      done
+    done <<<"$all"
     while read -r a; do
       a="${a%/*}"
       for x in "${excl[@]}"; do
@@ -280,15 +312,30 @@ dhcp_ready() {
         fi
       done
     done <<<"$ips"
-    gw="$(ip -4 route show default dev "$IFACE" proto dhcp 2>/dev/null | awk '{print $3; exit}')"
-    if [[ -n "$ips" && -n "$gw" ]]; then return 0; fi
+    # Die tatsächlich gewählte Standardroute der Karte (die erste) muss vom DHCP-Client stammen und über ein Gateway im Netz
+    # einer vom selben DHCP-Server vergebenen Adresse führen – sonst gehören Adresse und Route nicht zum selben Lease.
+    route="$(ip -4 route show default dev "$IFACE" 2>/dev/null | head -n 1)"
+    gw=""
+    lease_ok=0
+    if [[ -n "$route" ]] && grep -qw 'proto dhcp' <<<"$route"; then
+      gw="$(awk '{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}' <<<"$route")"
+      if [[ -n "$gw" ]] && ipv4_ok "$gw"; then
+        while read -r a; do
+          [[ "$a" =~ ^[0-9.]+/[0-9]{1,2}$ ]] || continue
+          if (( $(net_of "$a") == ( $(ip2int "$gw") & ( (0xFFFFFFFF << (32 - ${a#*/})) & 0xFFFFFFFF ) ) )); then lease_ok=1; fi
+        done <<<"$ips"
+      fi
+    fi
+    if (( lease_ok )); then return 0; fi
     if (( SECONDS - t0 >= LEASE_WAIT )); then break; fi
     sleep 1
   done
   if [[ -z "$ips" ]]; then
     LEASE_ERR="Die Karte hat keine vom DHCP-Server vergebene Adresse"
+  elif [[ -z "$route" ]] || ! grep -qw 'proto dhcp' <<<"$route"; then
+    LEASE_ERR="Der DHCP-Server hat kein Gateway vergeben (die Standardroute der Karte stammt nicht vom DHCP)"
   else
-    LEASE_ERR="Der DHCP-Server hat kein Gateway vergeben (keine Standardroute vom DHCP)"
+    LEASE_ERR="Adresse und Standardroute gehören nicht zum selben DHCP-Lease (Gateway ${gw:-unbekannt} liegt nicht im Netz der vergebenen Adresse)"
   fi
   return 1
 }
@@ -492,7 +539,7 @@ nfail() {
 am_root() { (( EUID == 0 )); }
 # oneline TEXT: mehrzeilige Ausgabe eines Befehls für eine Meldung
 oneline() { local s="${1//[$'\r\n\t']/ }"; s="${s#"${s%%[! ]*}"}"; printf '%s' "${s:0:300}"; }
-flush() { sync -- "$@" >/dev/null 2>&1 || true; }
+flush() { tmo 20 sync -- "$@" >/dev/null 2>&1 || true; }
 
 # netplan mit Zeitgrenze: ein hängendes netplan darf weder Anwenden noch Rückfall aufhalten.
 # Die vom Skript ignorierten Signale gelten für netplan wieder (sonst wirkte erst das KILL).
@@ -573,15 +620,23 @@ net_lock_patient() {
 
 # timer_waiting: Wecker gestellt und noch nicht abgelaufen
 timer_waiting() {
-  [[ "$(systemctl show -p SubState --value "$TIMER_UNIT.timer" 2>/dev/null)" == waiting ]]
+  local u
+  for u in "$TIMER_UNIT" "$TIMER_UNIT-b"; do
+    [[ "$(systemctl show -p SubState --value "$u.timer" 2>/dev/null)" == waiting ]] && return 0
+  done
+  return 1
 }
 
 # arm_timer SEK: Rückfall-Wecker als eigener systemd-Auftrag (übersteht Neustart von Agent und
 # PDH). Er ruft eine Kopie dieses Skripts auf, damit ein Update des Repositorys ihn nicht stört.
 ARM_ERR=""
 arm_timer() {
-  local secs="$1" tmp="$STATE_DIR/.restore.sh.$$" out
+  local secs="$1" tmp="$STATE_DIR/.restore.sh.$$" out unit="${2:-$TIMER_UNIT}" other
   ARM_ERR=""
+  # Es gibt zwei Einheiten (Name und Name-b): Ein Aufruf aus dem eigenen Wecker (PDH_NET_TIMER_UNIT) stellt den nächsten
+  # unter dem anderen Namen, weil die laufende Einheit ihren Namen noch belegt.
+  other="$TIMER_UNIT"
+  [[ "$unit" == "$TIMER_UNIT" ]] && other="$TIMER_UNIT-b"
   if ! [[ "$secs" =~ ^[0-9]+$ ]] || (( secs < 1 )); then secs=1; fi
   if ! { cp -- "${BASH_SOURCE[0]}" "$tmp" && chmod 700 -- "$tmp" && mv -f -- "$tmp" "$STATE_DIR/restore.sh"; } >/dev/null 2>&1; then
     rm -f -- "$tmp" 2>/dev/null
@@ -589,11 +644,11 @@ arm_timer() {
     return 1
   fi
   flush "$STATE_DIR/restore.sh"
-  systemctl stop "$TIMER_UNIT.timer" >/dev/null 2>&1
-  systemctl reset-failed "$TIMER_UNIT.service" >/dev/null 2>&1
-  if ! out="$(systemd-run --unit="$TIMER_UNIT" --on-active="${secs}s" --timer-property=AccuracySec=1s \
+  systemctl stop "$unit.timer" "$other.timer" >/dev/null 2>&1
+  systemctl reset-failed "$unit.service" >/dev/null 2>&1
+  if ! out="$(systemd-run --unit="$unit" --on-active="${secs}s" --timer-property=AccuracySec=1s \
     --setenv=PDH_NET_STATE_DIR="$STATE_DIR" --setenv=PDH_NETPLAN_DIR="$NETPLAN_DIR" \
-    --setenv=PDH_CLOUD_CFG_DIR="$CLOUD_DIR" --setenv=PDHHA="$PDHHA" --setenv=PDH_NET_ID="$(state_get id)" --setenv=PDH_NET_TIMER=1 \
+    --setenv=PDH_CLOUD_CFG_DIR="$CLOUD_DIR" --setenv=PDHHA="$PDHHA" --setenv=PDH_NET_ID="$(state_get id)" --setenv=PDH_NET_TIMER=1 --setenv=PDH_NET_TIMER_UNIT="$unit" \
     --setenv=PDH_NETPLAN_LIB_DIR="$NETPLAN_LIB_DIR" --setenv=PDH_NETPLAN_RUN_DIR="$NETPLAN_RUN_DIR" \
     /bin/bash "$STATE_DIR/restore.sh" --restore 2>&1)"; then
     ARM_ERR="$(oneline "$out")"
@@ -602,7 +657,7 @@ arm_timer() {
 }
 
 disarm_timer() {
-  systemctl stop "$TIMER_UNIT.timer" >/dev/null 2>&1
+  systemctl stop "$TIMER_UNIT.timer" "$TIMER_UNIT-b.timer" >/dev/null 2>&1
   return 0
 }
 
@@ -617,7 +672,7 @@ disarm_timer() {
 # keinen Stand nennt (zu alt).
 ha_maint_status() {
   local js m s
-  js="$("$PDHHA" status --json 2>/dev/null)" || return 1
+  js="$(tmo "$HA_TIMEOUT" "$PDHHA" status --json 2>/dev/null)" || return 1
   m="$(grep -oE '"maint":(true|false)' <<<"$js" | head -n 1)"
   s="$(grep -oE '"maint_seq":[0-9]+' <<<"$js" | head -n 1)"
   [[ -n "$m" && -n "$s" ]] || return 1
@@ -628,7 +683,7 @@ ha_maint_status() {
 # „self“ steht im Status vor allen Verschachtelungen: Kennung, Art, Rolle.
 ha_role() {
   local js r
-  js="$("$PDHHA" status --json 2>/dev/null)" || return 1
+  js="$(tmo "$HA_TIMEOUT" "$PDHHA" status --json 2>/dev/null)" || return 1
   r="$(grep -oE '"self":\{[^{}]*"role":"[^"]*"' <<<"$js" | grep -oE '"role":"[^"]*"' | head -n 1)"
   [[ -n "$r" ]] || return 1
   r="${r#\"role\":\"}"
@@ -639,7 +694,7 @@ ha_role() {
 # die noch nicht geklärt ist.
 maint_open() {
   local m o
-  [[ "$(state_get state)" != pending ]] || return 1
+  [[ "$(state_get state)" != pending && "$(state_get state)" != restore_failed ]] || return 1
   m="$(state_get maint)"
   o="$(state_get maint_off)"
   [[ "$o" == pending ]] && return 0
@@ -667,7 +722,7 @@ maint_release() {
     say "$(state_get maint_msg)"
     return 0
   fi
-  if ! out="$("$PDHHA" maintenance off 2>&1)"; then
+  if ! out="$(tmo "$HA_TIMEOUT" "$PDHHA" maintenance off 2>&1)"; then
     state_write maint_msg="Wartung des Ausfallschutzes noch an ($(oneline "$out")) – wird automatisch ausgeschaltet, sobald möglich"
     return 1
   fi
@@ -716,9 +771,11 @@ maint_flag() {
 # Der Zustand wechselt erst nach den Dateien – bricht der Lauf ab, wiederholen Wecker, --resume
 # oder der Update-Agent ihn.
 do_restore() {
-  local msg="${1:-Nicht bestätigt – vorige Einstellung wiederhergestellt}" st=restored out rc bak=""
+  local msg="${1:-Nicht bestätigt – vorige Einstellung wiederhergestellt}" st=restored out rc bak="" cur
   net_lock
-  if [[ "$(state_get state)" != pending ]]; then
+  cur="$(state_get state)"
+  # „restore_failed“: die Wiederherstellung selbst ist früher gescheitert – sie wird wiederholt (Wache, --resume)
+  if [[ "$cur" != pending && "$cur" != restore_failed ]]; then
     say "Keine Änderung wartet – nichts zurückzunehmen."
     maint_finish
     return 0
@@ -729,24 +786,29 @@ do_restore() {
     return 0
   fi
   if ! restore_file "$BAK_YAML" "$(state_get had_yaml)" "$FILE"; then
-    st=failed msg="Vorige Datei $FILE nicht wiederherstellbar (Sicherung in $STATE_DIR) – bitte von Hand prüfen"
+    st=restore_failed msg="Vorige Datei $FILE nicht wiederherstellbar (Sicherung in $STATE_DIR) – wird wiederholt, sonst bitte von Hand prüfen"
   fi
   if ! restore_file "$BAK_CLOUD" "$(state_get had_cloud)" "$CLOUD_FILE"; then
-    st=failed msg="Vorige Datei $CLOUD_FILE nicht wiederherstellbar (Sicherung in $STATE_DIR) – bitte von Hand prüfen"
+    st=restore_failed msg="Vorige Datei $CLOUD_FILE nicht wiederherstellbar (Sicherung in $STATE_DIR) – wird wiederholt, sonst bitte von Hand prüfen"
   fi
   out="$(np_apply)"
   rc=$?
   if (( rc )); then
-    st=failed msg="Vorige Einstellung zurückgelegt, aber netplan apply ist gescheitert ($(np_err "$rc" "$out")) – bitte den Server neu starten"
+    st=restore_failed msg="Vorige Einstellung zurückgelegt, aber netplan apply ist gescheitert ($(np_err "$rc" "$out")) – wird wiederholt, sonst bitte den Server neu starten"
   fi
   [[ "$st" == restored ]] || bak=keep
-  if ! state_write state="$st" msg="$msg" bak="$bak" maint_off="$(maint_flag)"; then
-    nfail 1 "Zustand in $STATE_DIR nicht speicherbar – $msg"
+  # Nur ein gelungener Rückfall gibt die Wartung frei (maint_off); bei „restore_failed“ bleibt sie an, bis es klappt.
+  if [[ "$st" == restored ]]; then
+    state_write state="$st" msg="$msg" bak="$bak" maint_off="$(maint_flag)" || nfail 1 "Zustand in $STATE_DIR nicht speicherbar – $msg"
+  else
+    state_write state="$st" msg="$msg" bak="$bak" applied= || nfail 1 "Zustand in $STATE_DIR nicht speicherbar – $msg"
   fi
-  disarm_timer
-  if [[ "$st" == restored ]]; then rm -f -- "$BAK_YAML" "$BAK_CLOUD"; fi
+  if [[ "$st" == restored ]]; then
+    disarm_timer
+    rm -f -- "$BAK_YAML" "$BAK_CLOUD"
+  fi
   say "$msg"
-  maint_finish
+  [[ "$st" != restored ]] || maint_finish
   [[ "$st" == restored ]]
 }
 
@@ -799,6 +861,10 @@ do_confirm() {
 do_resume() {
   local now dl
   net_lock
+  if [[ "$(state_get state)" == restore_failed ]]; then
+    do_restore # die Wiederherstellung wiederholen
+    return
+  fi
   if [[ "$(state_get state)" != pending ]]; then
     say "Keine Änderung wartet."
     maint_finish
@@ -825,8 +891,8 @@ do_resume() {
 # Ausgang 1: noch an, später erneut versuchen.
 do_maint_off() {
   net_lock
-  if [[ "$(state_get state)" == pending ]]; then
-    say "Eine Änderung wartet – die Wartung bleibt bis zum Bestätigen bzw. Rückfall an."
+  if [[ "$(state_get state)" == pending || "$(state_get state)" == restore_failed ]]; then
+    say "Eine Änderung wartet – die Wartung bleibt bis zum Bestätigen bzw. gelungenen Rückfall an."
     return 0
   fi
   if ! maint_open; then
@@ -869,11 +935,12 @@ do_dns_result() {
 # auto_apply: Reihenfolge bestimmt die Sicherheit – erst Sicherungen, Wartung, Zustand und
 # Wecker, dann schreiben und anwenden; jeder Fehler danach nimmt alles zurück.
 auto_apply() {
-  local out rc cur_ips cur_gw d ids yaml action now dl dl1 phase role id cur seq="" had_yaml=0 had_cloud=0 maint=0
+  local out rc cur_ips cur_gw d ids yaml action now dl dl1 phase role id cur seq="" had_yaml=0 had_cloud=0 maint=0 T0 addr_change=0
   local -a dns_list search_list base
   command -v netplan >/dev/null 2>&1 || nfail 1 "netplan fehlt – dieses Skript ist für Ubuntu-Server."
   net_lock
   # Zuerst, was der Zustand verbietet – vor jedem Aufruf von netplan unter der Sperre
+  T0=$SECONDS
   [[ "$(state_get state)" != pending ]] || nfail 3 "Eine Änderung wartet noch auf Bestätigung"
   if maint_open; then
     nfail 1 "Die Wartung des Ausfallschutzes aus der vorigen Änderung ist noch an – sie wird automatisch ausgeschaltet, bitte danach erneut versuchen. Es wurde nichts geändert."
@@ -895,6 +962,13 @@ auto_apply() {
   # /32 ist die mitwandernde Adresse von pdh-ha, nicht die Adresse des Servers
   cur_ips="$(ip -4 -o addr show dev "$IFACE" scope global | awk '$4 !~ /\/32$/ {print $4}')"
   cur_gw="$(ip -4 route show default dev "$IFACE" | awk '{print $3; exit}')"
+  # Der Ausgangszustand, den die Vorschau und der Agent gesehen haben, muss unter dieser Sperre noch der jetzige sein
+  # (eine lokale Änderung kann zwischen der Prüfung des Agenten und diesem Start fertig geworden sein).
+  if (( EXPECT_GIVEN )); then
+    if ! grep -qxF -- "$EXPECT_ADDR" <<<"$cur_ips" || [[ "$EXPECT_GW" != "$cur_gw" || "$EXPECT_ID" != "$(state_get id)" ]]; then
+      nfail 3 "Der Zustand hat sich seit der Vorschau geändert – bitte erneut prüfen. Es wurde nichts geändert."
+    fi
+  fi
   if (( DHCP )); then
     action=dhcp
     [[ -f "$FILE" ]] || nfail 1 "Es gibt keine feste Einstellung von PDH ($FILE) – die Karte nutzt schon DHCP bzw. eine andere Datei. Es wurde nichts geändert."
@@ -951,6 +1025,18 @@ auto_apply() {
   fi
   if [[ "$action" != dhcp ]]; then yaml="$(static_yaml "$IFACE" "$IP" "$GW" "$DNS" "$SEARCH")"; fi
 
+  # Ändert dieser Auftrag Adresse, Präfix oder DHCP? Das entscheidet hier, an der letzten Stelle unter der Sperre – nicht,
+  # was der Agent vorab gesehen hat. Im Verbund gilt dann immer: nur der passive Server, mit Wartung.
+  case "$action" in
+    dhcp) addr_change=1 ;;
+    set) grep -qxF -- "$IP" <<<"$cur_ips" || addr_change=1 ;;
+  esac
+  if (( CLUSTER && addr_change )); then
+    NEED_PASSIVE=1
+    HA_MAINT=1
+  fi
+  (( SECONDS - T0 <= PRE_MAX )) || nfail 1 "Die Vorprüfungen haben zu lange gedauert (über $PRE_MAX s) – es wurde nichts geändert."
+
   if (( NEED_PASSIVE )); then
     role="$(ha_role)" || nfail 1 "Ausfallschutz (pdh-ha) nennt die Rolle dieses Servers nicht – es wurde nichts geändert."
     [[ "$role" == passiv ]] ||
@@ -991,7 +1077,7 @@ auto_apply() {
       rm -f -- "$BAK_YAML" "$BAK_CLOUD"
       nfail 1 "Zustand in $STATE_DIR nicht speicherbar – es wurde nichts geändert."
     fi
-    if ! out="$("$PDHHA" maintenance on 2>&1)"; then
+    if ! out="$(tmo "$HA_TIMEOUT" "$PDHHA" maintenance on 2>&1)"; then
       rm -f -- "$BAK_YAML" "$BAK_CLOUD"
       out="Wartung des Ausfallschutzes ließ sich nicht einschalten ($(oneline "$out")) – es wurde nichts geändert"
       state_write msg="$out"
@@ -1077,6 +1163,13 @@ auto_apply() {
     nfail 1 "$(state_get msg)"
   fi
   dl=$(( now + ROLLBACK ))
+  # Reihenfolge: ZUERST die neue (frühere) Frist atomar in den Zustand, DANN der Wecker. Stirbt das Skript dazwischen oder
+  # scheitert einer der Schritte, gilt nie eine spätere Frist als der Wecker: Steht die neue Frist im Zustand und fehlt der
+  # Wecker, holt der Update-Agent den Rückfall nach Ablauf nach; scheitert das Schreiben, kommt der Rückfall sofort.
+  if ! state_write deadline="$dl"; then
+    do_restore "Die neue Frist ließ sich nicht speichern – vorige Einstellung wiederhergestellt"
+    nfail 1 "$(state_get msg)"
+  fi
   if ! arm_timer "$ROLLBACK"; then
     do_restore "Der Rückfall-Wecker ließ sich nach dem Anwenden nicht neu stellen ($ARM_ERR) – vorige Einstellung wiederhergestellt"
     nfail 1 "$(state_get msg)"
@@ -1098,7 +1191,7 @@ auto_apply() {
 net_main() {
   set +e
   trap '' PIPE HUP INT TERM
-  local o v dl
+  local o v dl nu
   local -a excl_chk
   if (( AUTO )) && [[ -n "$MODE" ]]; then nfail 2 "--auto und --$MODE nicht zusammen angeben."; fi
   if [[ -n "$CONFIRM_ID" && "$MODE" != confirm && "$MODE" != dns-result ]]; then nfail 2 "--id nur mit --confirm oder --dns-result."; fi
@@ -1106,6 +1199,10 @@ net_main() {
   if [[ -n "$MSG" && "$MODE" != dns-result ]]; then nfail 2 "--msg nur mit --dns-result."; fi
   if [[ "$MODE" == dns-result && "$DNS_RESULT" != ok && "$DNS_RESULT" != warn ]]; then nfail 2 "--dns-result: ok oder warn."; fi
   if (( NEED_PASSIVE )) && (( ! AUTO || ! HA_MAINT )); then nfail 2 "--need-passive nur mit --auto und --ha-maint."; fi
+  if (( CLUSTER || EXPECT_GIVEN )) && (( ! AUTO )); then nfail 2 "--cluster und --expect-… nur mit --auto."; fi
+  if (( EXPECT_GIVEN )) && [[ ! "$EXPECT_ADDR" =~ ^[0-9.]+/[0-9]{1,2}$ || ! "$EXPECT_GW" =~ $ipv4_re || ! "$EXPECT_ID" =~ ^[0-9A-Za-z-]{0,64}$ ]]; then
+    nfail 2 "--expect-addr (Adresse/Präfix), --expect-gw (IPv4) und --expect-id (Kennung oder leer) müssen gültig sein."
+  fi
   if [[ -n "$CONFIRM_ID" && ! "$CONFIRM_ID" =~ ^[0-9A-Za-z-]{1,64}$ ]]; then nfail 2 "Ungültige Kennung der Änderung."; fi
   if (( AUTO )); then
     for o in FORCE:--force YES:--yes DRY:--dry-run; do
@@ -1157,8 +1254,16 @@ net_main() {
       if [[ "${PDH_NET_TIMER:-}" == 1 && "$(state_get state)" == pending ]]; then
         dl="$(state_get deadline)"
         if [[ "$dl" =~ ^[0-9]+$ ]] && (( $(date +%s) + 2 < dl )); then
-          say "Die Frist ist noch nicht abgelaufen – nichts zurückzunehmen."
-          exit 0
+          # Der Wecker kam vor der Frist (z. B. weil sie nach dem Anwenden neu gesetzt wurde): nie ohne neuen Wecker
+          # beenden. Stellen lässt er sich nicht, kommt der Rückfall sofort – lieber zu früh als gar nicht.
+          nu="$TIMER_UNIT"
+          [[ "${PDH_NET_TIMER_UNIT:-$TIMER_UNIT}" == "$TIMER_UNIT" ]] && nu="$TIMER_UNIT-b"
+          if arm_timer "$(( dl - $(date +%s) ))" "$nu"; then
+            say "Die Frist ist noch nicht abgelaufen – Rückfall-Wecker neu gestellt."
+            exit 0
+          fi
+          do_restore "Der Rückfall-Wecker kam vor der Frist und ließ sich nicht neu stellen ($ARM_ERR) – vorige Einstellung wiederhergestellt"
+          exit $?
         fi
       fi
       do_restore
@@ -1174,7 +1279,7 @@ net_main() {
 main() {
   IFACE="" IP="" GW="" DNS="" SEARCH="" EXCLUDE="" DRY=0 YES=0 FORCE=0 CHANGE=0 DHCP=0
   AUTO=0 ROLLBACK=120 ROLLBACK_SET="" HA_MAINT=0 BY="" MODE="" NEWOPT="" CONFIRM_ID=""
-  NEED_PASSIVE=0 ACCEPT_DNS=0 MSG="" DNS_RESULT=""
+  NEED_PASSIVE=0 ACCEPT_DNS=0 MSG="" DNS_RESULT="" CLUSTER=0 EXPECT_GIVEN=0 EXPECT_ADDR="" EXPECT_GW="" EXPECT_ID=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --if) IFACE="${2:-}"; shift 2 ;;
@@ -1193,6 +1298,10 @@ main() {
       --ha-maint) HA_MAINT=1; NEWOPT="--ha-maint"; shift ;;
       --need-passive) NEED_PASSIVE=1; NEWOPT="--need-passive"; shift ;;
       --accept-dns) ACCEPT_DNS=1; NEWOPT="--accept-dns"; shift ;;
+      --cluster) CLUSTER=1; NEWOPT="--cluster"; shift ;;
+      --expect-addr) EXPECT_GIVEN=1; EXPECT_ADDR="${2:-}"; NEWOPT="--expect-addr"; shift 2 ;;
+      --expect-gw) EXPECT_GW="${2:-}"; NEWOPT="--expect-gw"; shift 2 ;;
+      --expect-id) EXPECT_ID="${2:-}"; NEWOPT="--expect-id"; shift 2 ;;
       --msg) MSG="${2:-}"; NEWOPT="--msg"; shift 2 ;;
       --dns-result)
         if [[ -n "$MODE" && "$MODE" != dns-result ]]; then

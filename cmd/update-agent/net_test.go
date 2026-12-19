@@ -434,6 +434,7 @@ func TestNetApplyRunsScript(t *testing.T) {
 		"PDH_NET_ACTION": "dns", "PDH_NET_DNS": "192.0.2.1,9.9.9.9", "PDH_NET_BY": "AnnaAdminx", "PDH_NET_HA_MAINT": "1",
 		"PDH_NET_ROLLBACK": "120", "PDH_NET_SCRIPT": "/srv/pdh/scripts/pdh-static-ip.sh",
 		"PDH_NET_IF": "eth0", "PDH_NET_IP": "192.0.2.17/24", "PDH_NET_GW": "192.0.2.1",
+		"PDH_NET_EXPECT": "1", "PDH_NET_EXPECT_ADDR": "192.0.2.17/24", "PDH_NET_EXPECT_GW": "192.0.2.1", "PDH_NET_EXPECT_ID": "",
 	}
 	if !reflect.DeepEqual(calls[0].env, want) {
 		t.Errorf("Umgebung:\n%v\nerwartet:\n%v", calls[0].env, want)

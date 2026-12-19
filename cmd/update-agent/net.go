@@ -45,9 +45,12 @@ const (
 	netConfirmTimeout = 30 * time.Second
 	netResumeTimeout  = 2 * time.Minute
 	netProbeTimeout   = 3 * time.Second
+	netDNSStoreTimeout = 30 * time.Second // Speichern des DNS-Ergebnisses (Skript unter der Sperre)
 	netCollectTimeout = 15 * time.Second
 
 	netPendingMsg  = "Eine Änderung wartet noch auf Bestätigung"
+	// netMsgRestoreFailed: Die Wiederherstellung der vorigen Einstellung ist gescheitert; der Server versucht es weiter.
+	netMsgRestoreFailed = "Die vorige Einstellung ließ sich noch nicht wiederherstellen – der Server versucht es weiter. Bitte danach erneut versuchen."
 	netHAUnreach   = "Ausfallschutz nicht erreichbar – bitte später erneut versuchen"
 	netNotWaiting  = "Keine Änderung wartet auf Bestätigung"
 	netStillApply  = "Die Änderung wird noch angewendet – bitte gleich erneut bestätigen"
@@ -70,6 +73,7 @@ const (
 var (
 	netDNSTries     = 6               // Versuche, die DNS-Server nach dem Wechsel in ein anderes Netz zu erreichen
 	netDNSPause     = 3 * time.Second // Pause zwischen den Versuchen
+	netRestoreRetry = 60 * time.Second // Abstand zwischen Wiederholungen eines gescheiterten Rückfalls
 	netWatchEvery   = 30 * time.Second
 	netWatchGrace   = 30 * time.Second
 	netMaintMaxWait = 10 * time.Minute
@@ -137,6 +141,7 @@ type netJob struct {
 
 	maintNext time.Time     // nächster Versuch „Wartung aus“ (Wache)
 	maintWait time.Duration // Abstand nach dem letzten Fehlschlag
+	restoreNext time.Time   // nächster Versuch, einen gescheiterten Rückfall zu wiederholen (Wache)
 	logged    string        // Kennung der Änderung, deren Ergebnis schon im Protokoll steht
 }
 
@@ -162,6 +167,8 @@ case "$PDH_NET_ACTION" in
 esac
 if [[ "$PDH_NET_HA_MAINT" == 1 ]]; then args+=(--ha-maint); fi
 if [[ "${PDH_NET_NEED_PASSIVE:-0}" == 1 ]]; then args+=(--need-passive); fi
+if [[ "${PDH_NET_CLUSTER:-0}" == 1 ]]; then args+=(--cluster); fi
+if [[ "${PDH_NET_EXPECT:-0}" == 1 ]]; then args+=(--expect-addr "$PDH_NET_EXPECT_ADDR" --expect-gw "$PDH_NET_EXPECT_GW" --expect-id "${PDH_NET_EXPECT_ID:-}"); fi
 exec systemd-run --wait --pipe --collect --quiet --unit="pdh-static-ip-apply-$(date +%s)-$$" bash "$PDH_NET_SCRIPT" "${args[@]}"
 `
 
@@ -306,7 +313,9 @@ func parseNetState(b []byte) *netPending {
 		return nil
 	}
 	p.Maint = maint == "1"
-	p.MaintOffPending = p.State != "pending" &&
+	// Bei wartender oder nicht zurückgenommener Änderung bleibt die Wartung an (Freigabe erst nach Bestätigen oder
+	// gelungenem Rückfall).
+	p.MaintOffPending = p.State != "pending" && p.State != "restore_failed" &&
 		(maintOff == "pending" || maintOff == "" && (maint == "1" || maint == "on-requested"))
 	return &p
 }
@@ -622,7 +631,10 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 		netRefuse(w, netPendingMsg)
 		return
 	}
-	if p := a.netReadState(); p != nil && p.State == "pending" {
+	if p := a.netReadState(); p != nil && p.State == "restore_failed" {
+		netRefuse(w, netMsgRestoreFailed)
+		return
+	} else if p != nil && p.State == "pending" {
 		netRefuse(w, netPendingMsg)
 		return
 	} else if p != nil && p.MaintOffPending {
@@ -745,6 +757,14 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 	if info.Cluster && addrChange {
 		env["PDH_NET_NEED_PASSIVE"] = "1"
 	}
+	// Der Ausgangszustand wird unter der Sperre des Skripts noch einmal verglichen (zwischen dieser Prüfung und
+	// dem Start kann eine lokale Änderung fertig werden); im Verbund entscheidet das Skript dort selbst, ob die
+	// Änderung Adresse, Präfix oder DHCP berührt – dann gilt „nur passiv“ und die Wartung immer.
+	env["PDH_NET_EXPECT"] = "1"
+	env["PDH_NET_EXPECT_ADDR"], env["PDH_NET_EXPECT_GW"], env["PDH_NET_EXPECT_ID"] = sum2.Addr, sum2.Gateway, lastID
+	if info.Cluster {
+		env["PDH_NET_CLUSTER"] = "1"
+	}
 	// Adressen, die ein vom DHCP-Server vergebener Wert nie sein darf (Verbund, Partner, Zeuge); das Skript
 	// verlangt IPv4 – die gemeinsame IPv6-Adresse käme sonst als ungültig zurück.
 	var exl []string
@@ -752,6 +772,11 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 		if x = x.Unmap(); x.Is4() {
 			exl = append(exl, x.String())
 		}
+	}
+	if req.Action == "dhcp" && info.Cluster && len(exl) == 0 {
+		// ohne die Adressen des Verbunds ließe sich nicht prüfen, dass der DHCP-Server keine davon vergibt
+		netRefuse(w, "Die Adressen des Verbunds (gemeinsame Adresse, Partner, Zeuge) sind nicht bekannt – Zurück auf DHCP wird nicht umgestellt. Es wurde nichts geändert.")
+		return
 	}
 	if len(exl) > 0 {
 		env["PDH_NET_EXCLUDE"] = strings.Join(exl, ",")
@@ -845,7 +870,7 @@ func (a *updateAgent) netDNSCheckStore(p *netPending) {
 	if warn != "" {
 		res = "warn"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), netResumeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), netDNSStoreTimeout) // begrenzt: nie länger als nötig an der Wache
 	defer cancel()
 	out, err := a.netRunFn()(ctx, netDNSResultScript, map[string]string{
 		"PDH_NET_SCRIPT": a.netScriptPath(), "PDH_NET_DNS_RESULT": res, "PDH_NET_CONFIRM_ID": p.ID, "PDH_NET_MSG": warn,
@@ -944,7 +969,7 @@ func (a *updateAgent) netResume(ctx context.Context) {
 	if a.mode != "systemd" {
 		return
 	}
-	if p := a.netReadState(); p != nil && (p.State == "pending" || p.MaintOffPending) {
+	if p := a.netReadState(); p != nil && (p.State == "pending" || p.State == "restore_failed" || p.MaintOffPending) {
 		a.netScriptRun(ctx, "Wiederaufnahme", netResumeScript)
 	}
 	t := time.NewTicker(netWatchEvery)
@@ -965,7 +990,7 @@ func (a *updateAgent) netResume(ctx context.Context) {
 // Karte öffnet (internal/web netLogFinal). Ergebnisse älter als netLogMaxAge nicht mehr; nach
 // einem Neustart des Agenten erscheint das letzte Ergebnis höchstens einmal erneut.
 func (a *updateAgent) netLogFinal(p *netPending, now time.Time) {
-	if p == nil || p.ID == "" || (p.State != "confirmed" && p.State != "restored" && p.State != "failed") {
+	if p == nil || p.ID == "" || (p.State != "confirmed" && p.State != "restored" && p.State != "failed" && p.State != "restore_failed") {
 		return
 	}
 	j := &a.netJob
@@ -1012,7 +1037,10 @@ func (a *updateAgent) netWatch(ctx context.Context, now time.Time) {
 	}
 	a.netLogFinal(p, now)
 	running, _ := a.netJob.get()
-	if p.State == "pending" && p.Applied && p.DNSCheck == "pending" && !running {
+	// Vorrang hat der Rückfall: Ist die Frist vorbei, wird zuerst zurückgestellt – die DNS-Nachprüfung darf ihn nie
+	// verdrängen (auch nicht, wenn das Speichern ihres Ergebnisses wiederholt scheitert).
+	overdue := p.State == "pending" && (p.Deadline.IsZero() || now.After(p.Deadline.Add(netWatchGrace)))
+	if p.State == "pending" && p.Applied && p.DNSCheck == "pending" && !running && !overdue {
 		// Ergebnis der DNS-Prüfung fehlt (Agent neu gestartet oder Speichern gescheitert): nachholen; währenddessen
 		// gilt der Auftrag als laufend, damit nichts anderes startet
 		j := &a.netJob
@@ -1035,6 +1063,24 @@ func (a *updateAgent) netWatch(ctx context.Context, now time.Time) {
 		if over && (!running || now.After(p.Deadline.Add(netWatchGrace+netApplyTimeout))) {
 			log.Printf("netzwerk: Frist der Änderung %s seit %s vorbei – Rückfall wird nachgeholt", p.ID, now.Sub(p.Deadline).Round(time.Second))
 			a.netScriptRun(ctx, "Rückfall", netResumeScript)
+		}
+		return
+	}
+	if p.State == "restore_failed" {
+		// Die Wiederherstellung selbst ist gescheitert: weiter versuchen (Sicherungen liegen noch im Zustandsordner),
+		// die Wartung bleibt bis zum gelungenen Rückfall an.
+		if running {
+			return
+		}
+		j := &a.netJob
+		j.mu.Lock()
+		wait := now.Before(j.restoreNext)
+		if !wait {
+			j.restoreNext = now.Add(netRestoreRetry)
+		}
+		j.mu.Unlock()
+		if !wait {
+			a.netScriptRun(ctx, "Rückfall wiederholen", netResumeScript)
 		}
 		return
 	}
