@@ -85,7 +85,9 @@ func (h *Handler) LoginForgotPost(w http.ResponseWriter, r *http.Request) {
 	if h.ssoOnly(r.Context()) { // „Nur SSO“: für alle dieselbe Antwort – wer nicht ausgenommen ist, bekommt keinen Link
 		d.Notice = tr(d.Lang, "Die Anmeldung läuft über das Firmenkonto (SSO). Ein Passwort gibt es dafür nicht zurückzusetzen. Wenn du eine Ausnahme hast, haben wir dir einen Link geschickt, sonst wende dich an deinen Administrator.")
 	}
-	ip := clientIP(r)
+	// Absender wie bei der Anmeldebremse (auth_origin.go): hinter Proxy oder Cloudflare zählt die
+	// Adresse des Absenders, nicht die des Proxys (sonst teilen sich alle ein Kontingent).
+	ip := senderKey(h.requestOrigin(r))
 	lang := d.Lang
 	go h.sendPasswordReset(login, ip, lang)
 	h.render(w, "login", d)
