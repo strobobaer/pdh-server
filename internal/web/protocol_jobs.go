@@ -214,6 +214,7 @@ type protoTrigger struct {
 	Targets                                                   string // JSON, siehe docdelivery.Target
 	ValidFrom, ValidTo                                        *time.Time
 	Weekdays                                                  []int32
+	DocID                                                     string // nur Formularregeln: bestimmte Vorlage ("" = alle)
 }
 
 // window: Gültigkeitsfenster der Regel (leer = immer).
@@ -228,6 +229,7 @@ func (t protoTrigger) window() docdelivery.Window {
 type protoEvent struct {
 	ID, Event, ProtocolID, TaskID string
 	CreatedAt                     time.Time
+	FormID                        string // abgegebenes Ausfüllformular (Ereignis form_submitted)
 }
 
 func (h *Handler) runProtocolEvents(ctx context.Context) {
@@ -237,7 +239,8 @@ func (h *Handler) runProtocolEvents(ctx context.Context) {
 		return
 	}
 	log := componentLog("protokolle")
-	rows, err := h.db.Query(ctx, `SELECT id::text, event, COALESCE(protocol_id::text, ''), COALESCE(task_id::text, ''), created_at
+	rows, err := h.db.Query(ctx, `SELECT id::text, event, COALESCE(protocol_id::text, ''), COALESCE(task_id::text, ''), created_at,
+			COALESCE(form_instance_id::text, '')
 		FROM doc_events WHERE done_at IS NULL AND (retry_at IS NULL OR retry_at <= now()) ORDER BY created_at LIMIT 100`)
 	if err != nil {
 		log.Warn().Err(err).Msg("ereignisse nicht ladbar")
@@ -261,7 +264,7 @@ func (h *Handler) runProtocolEvents(ctx context.Context) {
 func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 	rows, err := h.db.Query(ctx, `SELECT id::text, name, event, action, kind, COALESCE(infrastructure_id::text, ''),
 			COALESCE(department_id::text, ''), COALESCE(created_by::text, ''), recipient_users::text[], recipient_emails,
-			targets::text, valid_from, valid_to, weekdays
+			targets::text, valid_from, valid_to, weekdays, COALESCE(document_id::text, '')
 		FROM doc_triggers WHERE active AND event = $1 AND created_at <= $2 ORDER BY created_at`, ev.Event, ev.CreatedAt)
 	if err != nil {
 		return err
@@ -276,8 +279,35 @@ func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 			return err
 		}
 	}
+	var fi *formInst
+	if ev.FormID != "" {
+		if fi, err = formInstLoad(ctx, h.db, ev.FormID, false); errors.Is(err, pgx.ErrNoRows) {
+			fi, err = nil, nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 	open, legacyOpen := false, false
 	for _, t := range triggers {
+		if ev.Event == eventFormSubmitted {
+			if fi == nil {
+				continue
+			}
+			match, err := h.formTriggerMatches(ctx, t, ev, fi)
+			if err != nil {
+				return err
+			}
+			if !match {
+				continue
+			}
+			finished, err := h.runFormDeliveries(ctx, t, fi)
+			if err != nil {
+				return err
+			}
+			open = open || !finished
+			continue
+		}
 		match, err := h.protoTriggerMatches(ctx, t, ev, p)
 		if err != nil {
 			return err
@@ -302,7 +332,11 @@ func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 		// fälligen Versuch wieder aufgegriffen und hält so neue Ereignisse nicht auf. Ist aus
 		// einem anderen Grund etwas offen (Spiegel/Wartung, laufender Versand, alte Regel), bleibt
 		// es bei der Wiederaufnahme im nächsten Takt.
-		if legacyOpen || ev.ProtocolID == "" || h.protoPaused() {
+		reportID := ev.ProtocolID
+		if reportID == "" {
+			reportID = ev.FormID
+		}
+		if legacyOpen || reportID == "" || h.protoPaused() {
 			return nil
 		}
 		_, err = h.db.Exec(context.WithoutCancel(ctx), `UPDATE doc_events SET retry_at = CASE
@@ -310,7 +344,7 @@ func (h *Handler) runProtocolEvent(ctx context.Context, ev protoEvent) error {
 				ELSE (SELECT min(next_try_at) FROM report_deliveries
 					WHERE report_id = $2::uuid AND state = 'error' AND next_try_at IS NOT NULL
 					AND EXISTS (SELECT 1 FROM doc_triggers t WHERE t.id = rule_id AND t.active)) END
-			WHERE id = $1::uuid`, ev.ID, ev.ProtocolID)
+			WHERE id = $1::uuid`, ev.ID, reportID)
 		return err
 	}
 	_, err = h.db.Exec(ctx, `UPDATE doc_events SET done_at = now() WHERE id = $1::uuid`, ev.ID)

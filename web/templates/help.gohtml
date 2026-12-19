@@ -1229,6 +1229,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p><b>Rechte:</b> Ausfüllen, Fotos, Unterschrift, Abgeben und Verwerfen verlangen das Recht „Formulare lesen und verwenden“ an der Abteilung des Formulars – auch für den, der es angelegt hat. Verlierst du es, bleiben deine eigenen abgegebenen Formulare sichtbar (auch das PDF), Entwürfe aber nicht. Fremde Formulare siehst du nur mit dem Recht an deren Abteilung.</p>
   <p><b>Berichtigen:</b> Ein abgegebenes Formular ändert sich nie mehr. Zum Berichtigen <b>storniert</b> es ein Formular-Administrator mit Grund (das Original bleibt als storniert sichtbar), danach füllst du ein neues aus. Das PDF druckst oder öffnest du mit dem Recht „Formulare drucken“; <b>Meine Formulare</b> zeigt deine abgegebenen, <b>Alle abgegebenen</b> die, die du sehen darfst.</p>
+  <p><b>Ablage und Versand bei der Abgabe:</b> Beim Abgeben legt das PDH das PDF beim Bezug unter <b>Dokumente</b> ab (Anlage, Lagerort oder Vorgang; Voraussetzung ist, dass du die Anhänge dort sehen und ablegen darfst, genau wie beim Hochladen). Zusätzlich können <b>Regeln</b> das PDF auf ein <b>Netzlaufwerk</b> legen, per <b>E-Mail</b> senden oder auf einem festen <b>Netzwerkdrucker</b> ausgeben. Die Regeln pflegt ein Formular-Administrator.</p>
+  <div class="hb-howto"><b><i class="ti ti-forms"></i> So legst du eine Ablage- oder Versandregel für abgegebene Formulare an</b>
+    <ol class="hb-steps">
+      <li>Verwaltung → Protokolle → <b>Trigger</b>, bei <b>Ereignis und Aktion</b> „Formular abgegeben → ablegen oder senden“ wählen.</li>
+      <li>Wenn die Regel nur für eine Vorlage gelten soll, <b>Nur Formularvorlage</b> wählen. Mit <b>Nur Abteilung</b> und <b>Nur Anlage</b> (der Bezug des Formulars, mit Unteranlagen) schränkst du weiter ein.</li>
+      <li>Ziele wählen: Empfänger (Benutzer oder E-Mail-Adressen), <b>Netzlaufwerk</b> mit Pfadmuster oder Drucker. Im Pfad steht {Art} für „Ausfüllformular“, {Anlage} für die Anlage des Bezugs und {Nummer} für die Formularnummer mit dem Anfang der Kennung; so bekommt jedes Formular seine eigene Datei. „PDF an die Anlage anhängen“ gilt hier nicht – das macht die Abgabe selbst.</li>
+      <li><b>Speichern</b>. Die Regel läuft im Hintergrund kurz nach jeder Abgabe. Jedes Ziel wird je Formular höchstens einmal bedient; ein Fehler wird nach 15 Minuten, 1, 6 und 24 Stunden wiederholt. Ein storniertes Formular wird nicht mehr zugestellt.</li>
+    </ol></div>
+  <p><b>Rechte der Regel:</b> Sie handelt mit den Rechten der Person, die sie zuletzt gespeichert hat: „Formulare verwalten“ an der Abteilung des Formulars, Sicht auf den Bezug, für Adressen außerhalb der Benutzerliste „Formulare freigeben“, für Druck „Formulare drucken“. Fehlt ein Recht später, wird das Ziel abgelehnt und in der Regelliste gezählt („Zustellungen“).</p>
   <div class="hb-howto"><b><i class="ti ti-forms"></i> So legst du ein Ausfüllformular an</b>
     <ol class="hb-steps">
       <li>Unter <b>Formulare</b> bei <b>Neues Dokument</b> die Art <b>Ausfüllformular</b> wählen, <b>Anlegen</b>, dann beim Entwurf <b>Bearbeiten</b>.</li>

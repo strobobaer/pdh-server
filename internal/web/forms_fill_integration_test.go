@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -92,6 +93,8 @@ func newFFEnv(t *testing.T) *ffEnv {
 		}
 		defer tx.Rollback(bg)
 		_, _ = tx.Exec(bg, `SET LOCAL session_replication_role = replica`)
+		_, _ = tx.Exec(bg, `DELETE FROM report_deliveries WHERE report_kind = 'form' AND report_id IN (SELECT id FROM form_instances WHERE document_id = $1::uuid)`, doc.ID)
+		_, _ = tx.Exec(bg, `DELETE FROM doc_events WHERE form_instance_id IN (SELECT id FROM form_instances WHERE document_id = $1::uuid)`, doc.ID)
 		_, _ = tx.Exec(bg, `DELETE FROM form_instances WHERE document_id = $1::uuid`, doc.ID)
 		_, _ = tx.Exec(bg, `DELETE FROM attachments WHERE ref_id = $1::uuid`, e.asset)
 		_, _ = tx.Exec(bg, `UPDATE documents SET current_revision_id = NULL WHERE id = $1::uuid`, doc.ID)
@@ -135,7 +138,7 @@ func (e *ffEnv) do(uid, method, path string, body io.Reader, ctype string, hdr .
 		// Jeder Absturz lässt den Test scheitern (kein Schlucken, auch nicht nach gesetztem Status).
 		defer func() {
 			if p := recover(); p != nil {
-				e.t.Errorf("Absturz bei %s %s (Status %d): %v", method, path, rec.Code, p)
+				e.t.Errorf("Absturz bei %s %s (Status %d): %v\n%s", method, path, rec.Code, p, debug.Stack())
 			}
 		}()
 		e.rt.ServeHTTP(rec, req)

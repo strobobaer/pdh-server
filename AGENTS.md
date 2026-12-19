@@ -389,9 +389,10 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 - **Folgepunkte Server-IP:** Eigentümer-Reservierung der HA-Wartung (`pdh-ha maintenance` kennt nur an/aus, gleichzeitiger
   Rollentausch/Update/zweiter Auftrag am Partner nicht ausgeschlossen); harte Sperre der Bestätigung bei DNS-Fehler; vollständige
   netplan-Hierarchie (`/lib`, `/run`) in der Vorzustandskopie; Policy-Routing nur Hauptroutentabelle bei Netz-intern.
-- **Folgepunkte Ausfüllformulare:** RefRecord-Abgleich von `formMayFile` mit den Sicht-/Uploadregeln, Browser-Regressionstest
-  Unterschrift + verzögerter Autosave, Begrenzung der Foto-Aufbereitungsversuche, Seiten-Rendering mit echten Vorlagen im
-  Integrationstest.
+- **Folgepunkte Ausfüllformulare:** Browser-Regressionstest Unterschrift + verzögerter Autosave. (D9c, 0.82.289: erledigt –
+  `formMayFile` folgt `apiAttachmentView`, Foto-Versuche zählen je Datei, Seiten-Rendering mit echten Vorlagen im Test
+  `TestFormPagesRenderIntegration`.) Ablage/Versand bei Abgabe läuft über das Ereignis `form_submitted` im Auslöser-Modul
+  (`forms_deliver.go`, Regeln unter Verwaltung → Protokolle → Trigger); Ziele Netzlaufwerk, Mail, Drucker – kein neues Recht.
 - **Zeuge zieht nicht nach (19.12.2026):** `pdh-ha-witness-witness-1` meldet 0.82.267, obwohl beide Server auf 0.82.288 stehen; im Protokoll
   des Helfers `pdh-ha-witness-updater-1` stehen Aufbauten „Zeuge wird von … gebracht“ nur bis 10.12.2026, heute nur „Alter Stand
   39520b1d… wieder aufgebaut“ (10:34). Der Zeuge sieht beide Server und die Amtszeit stimmt (307) – Ursache des Stillstands des
@@ -403,7 +404,8 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   Datenbank nach Auswertung des Server-Protokolls („Rechte-Hierarchie: würde neu erlauben“, „Stammabteilung: würde nach
   dem Kennwort fragen“) und mit Freigabe des Anwenders; 0.82.281 Sicherheitspaket 8 (Skript-Regel mit Nonce nur melden,
   `security.csp_script_mode`); 0.82.282 D9a Ausfüllformulare (Modell und Editor, Art `form.fill`, Seite `/forms`).
-- Als Nächstes: D9c (Foto, Unterschrift frisch, PDF, Ablage), D9d (Terminal, Offline); Valkey (siehe unten).
+- Als Nächstes: D9d (Terminal, Offline); Valkey (siehe unten). D9c (Ablage und Versand bei Abgabe, 0.82.289) im Bau/geprüft auf
+  `feature/d9c-ablage` (D:\pdh-d9c); Foto, Unterschrift und PDF waren schon mit D9b da.
 - Entschieden 19.12.2026: Die Abteilungssicht des Administrators wird eine **echte Sicherheitsgrenze** (Folgepaket:
   Schnittstelle `/api/v1`, KI-Zugang, Schreibwege, Lager/Messmittel, Schutz der eigenen Stammabteilung); offene Punkte der
   Rechte-Hierarchie: Investitionen (K5), `printers.manage ⇒ printers.use` bestätigen (K7), Terminal-Rolle und

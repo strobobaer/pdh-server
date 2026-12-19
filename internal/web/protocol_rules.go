@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/modules/docdelivery"
+	"pdh/internal/modules/document"
 	"pdh/internal/modules/protocol"
 )
 
@@ -71,6 +72,7 @@ type protoRule struct {
 	Weekday, Monthday                                int
 	// Trigger
 	Event, Kind, InfraID, DeptID string
+	DocID, DocNumber             string // nur Formularregeln: bestimmte Vorlage
 	Users, Emails                []string
 
 	// Zeitfenster (Zeitplan und Trigger): Tage als JJJJ-MM-TT, Wochentage 1 = Montag … 7 = Sonntag, leer = alle
@@ -96,6 +98,7 @@ type protoRulesData struct {
 	Weekdays, Monthdays                 []protoOption
 	WinDays                             []protoOption // Wochentage des Zeitfensters
 	Drives, Printers                    []protoOption
+	FormDocs                            []protoOption // Vorlagen der Ausfüllformulare (Regel „Formular abgegeben“)
 	Emails                              string
 }
 
@@ -471,8 +474,9 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 	rows, err := h.db.Query(ctx, `SELECT t.id::text, t.name, t.active, t.event, t.kind, COALESCE(t.infrastructure_id::text, ''),
 			COALESCE(t.department_id::text, ''), COALESCE(d.name, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 			t.recipient_users::text[], t.recipient_emails, t.last_run_at, t.last_error, t.targets::text,
-			t.valid_from, t.valid_to, t.weekdays
+			t.valid_from, t.valid_to, t.weekdays, COALESCE(t.document_id::text, ''), COALESCE(dc.doc_number, '')
 		FROM doc_triggers t LEFT JOIN users u ON u.id = t.created_by LEFT JOIN departments d ON d.id = t.department_id
+			LEFT JOIN documents dc ON dc.id = t.document_id
 		ORDER BY t.name, t.created_at`)
 	if err != nil {
 		d.Err = h.errText(r, err)
@@ -488,7 +492,7 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 		var deptName, targets string
 		var wd []int32
 		if err := rows.Scan(&x.ID, &x.Name, &x.Active, &x.Event, &x.Kind, &x.InfraID, &x.DeptID, &deptName, &x.Owner,
-			&x.Users, &x.Emails, &run, &x.LastError, &targets, &vf, &vt, &wd); err != nil {
+			&x.Users, &x.Emails, &run, &x.LastError, &targets, &vf, &vt, &wd, &x.DocID, &x.DocNumber); err != nil {
 			d.Err = h.errText(r, err)
 			break
 		}
@@ -509,6 +513,12 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 		parts := []string{tr(d.Lang, "Wartung abgeschlossen → Freigeber benachrichtigen")}
 		if x.Event == eventReleased {
 			parts[0] = tr(d.Lang, "Protokoll freigegeben → per E-Mail senden")
+		}
+		if x.Event == eventFormSubmitted {
+			parts[0] = tr(d.Lang, "Formular abgegeben → ablegen oder senden")
+			if x.DocNumber != "" {
+				parts = append(parts, x.DocNumber)
+			}
 		}
 		if x.Kind != "" {
 			parts = append(parts, tr(d.Lang, protocol.Kind(x.Kind).Label()))
@@ -538,6 +548,7 @@ func (h *Handler) protocolTriggers(w http.ResponseWriter, r *http.Request, edit 
 	d.Drives, d.Printers = h.docTargetOptions(r, d.Lang, edit)
 	d.Users = h.protoUsers(ctx, edit.Users)
 	d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, edit.DeptID)
+	d.FormDocs = h.formRuleDocs(r, edit.DocID)
 	for id, path := range paths {
 		d.Infras = append(d.Infras, protoOption{ID: id, Name: path, Selected: id == edit.InfraID})
 	}
@@ -552,7 +563,7 @@ func (h *Handler) ProtocolTriggerSave(w http.ResponseWriter, r *http.Request) {
 	}
 	v := r.PostFormValue
 	x := protoRule{ID: v("id"), Name: strings.TrimSpace(v("name")), Active: v("active") != "", Event: v("event"),
-		Kind: v("kind"), InfraID: v("infrastructure_id"), DeptID: v("department_id"), Users: protoIDs(r.PostForm["user"]),
+		Kind: v("kind"), InfraID: v("infrastructure_id"), DeptID: v("department_id"), DocID: v("document_id"), Users: protoIDs(r.PostForm["user"]),
 		Emails: splitList(v("addresses"))}
 	x.ValidFrom, x.ValidTo, x.WDays = strings.TrimSpace(v("valid_from")), strings.TrimSpace(v("valid_to")), parseWDays(r.PostForm["win_day"])
 	x.TAttach, x.TDrive, x.TPattern, x.TPrinter = v("t_attachment") != "", v("t_drive"), strings.TrimSpace(v("t_pattern")), v("t_printer")
@@ -629,8 +640,44 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 		if len(targets) > 0 {
 			action = actionDeliver
 		}
+	case eventFormSubmitted:
+		// Ablage und Versand abgegebener Ausfüllformulare: Laufwerk, Mail, Drucker (der Anhang am Bezug entsteht beim Abgeben)
+		action, x.Kind, x.TAttach = actionDeliver, "", false
+		if x.DocID != "" {
+			if !isUUIDString(x.DocID) {
+				return protoRefusal("Ungültige Auswahl.")
+			}
+			doc, derr := h.docStore().Get(ctx, h.db, x.DocID)
+			if derr != nil || doc.Kind != string(document.KindFormFill) || !h.formsHas(r, permFormsView, doc) {
+				return protoRefusal("Diese Formularvorlage gibt es nicht oder du darfst sie nicht verwenden.")
+			}
+		}
+		emails, err := protoParseAddresses(strings.Join(x.Emails, ","))
+		if err != nil {
+			return err
+		}
+		x.Emails = append([]string{}, emails...)
+		if len(x.Emails) > 0 && !h.hasPerm(r, permFormsRelease) {
+			return protoRefusal("Für Empfänger außerhalb der Benutzerliste fehlt dir das Recht „Formulare freigeben“.")
+		}
+		var terr error
+		if targets, terr = h.buildTargets(r, x); terr != nil {
+			return terr
+		}
+		if len(targets) == 0 && (len(x.Users) > 0 || len(x.Emails) > 0) {
+			targets = []docdelivery.Target{{Kind: docdelivery.KindMail, Users: x.Users, Emails: x.Emails}}
+			if err := docdelivery.ValidateAll(targets); err != nil {
+				return protoRefusal(err.Error())
+			}
+		}
+		if len(targets) == 0 {
+			return protoRefusal("Bitte mindestens ein Ziel angeben: Empfänger, Netzlaufwerk oder Drucker.")
+		}
 	default:
 		return protoRefusal("Bitte das Ereignis wählen.")
+	}
+	if x.Event != eventFormSubmitted {
+		x.DocID = ""
 	}
 	if (x.InfraID != "" && !isUUIDString(x.InfraID)) || (x.DeptID != "" && !isUUIDString(x.DeptID)) {
 		return protoRefusal("Ungültige Auswahl.")
@@ -638,24 +685,30 @@ func (h *Handler) saveProtocolTrigger(r *http.Request, x protoRule) error {
 	if !h.mayTriggerBoth(r, x.DeptID, x.InfraID) {
 		return protoRefusal("Für diese Regel fehlt dir das Recht in der Abteilung.")
 	}
+	docKind := "protocol"
+	if x.Event == eventFormSubmitted {
+		docKind = formDocKind
+	}
 	rawTargets := []byte("[]")
 	if action == actionDeliver {
 		rawTargets, _ = json.Marshal(targets)
 	}
 	args := []any{x.Name, x.Active, x.Event, action, x.Kind, x.InfraID, x.DeptID, x.Users, x.Emails, getUser(r).ID,
-		string(rawTargets), x.ValidFrom, x.ValidTo, int32s(x.WDays)}
+		string(rawTargets), x.ValidFrom, x.ValidTo, int32s(x.WDays), docKind, x.DocID}
 	if x.ID == "" {
 		_, err := h.db.Exec(ctx, `INSERT INTO doc_triggers (name, active, event, action, kind, infrastructure_id,
-				department_id, recipient_users, recipient_emails, created_by, targets, valid_from, valid_to, weekdays)
+				department_id, recipient_users, recipient_emails, created_by, targets, valid_from, valid_to, weekdays,
+				document_kind, document_id)
 			VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8::uuid[], $9, $10::uuid,
-				$11::jsonb, NULLIF($12,'')::date, NULLIF($13,'')::date, $14::int[])`, args...)
+				$11::jsonb, NULLIF($12,'')::date, NULLIF($13,'')::date, $14::int[], $15, NULLIF($16, '')::uuid)`, args...)
 		return err
 	}
 	tag, err := h.db.Exec(ctx, `UPDATE doc_triggers SET name = $1, active = $2, event = $3, action = $4, kind = $5,
 			infrastructure_id = NULLIF($6, '')::uuid, department_id = NULLIF($7, '')::uuid, recipient_users = $8::uuid[],
 			recipient_emails = $9, created_by = $10::uuid, targets = $11::jsonb, valid_from = NULLIF($12,'')::date,
-			valid_to = NULLIF($13,'')::date, weekdays = $14::int[], last_error = '' WHERE id = $15::uuid
-			AND COALESCE(department_id::text, '') = $16 AND COALESCE(infrastructure_id::text, '') = $17`,
+			valid_to = NULLIF($13,'')::date, weekdays = $14::int[], document_kind = $15, document_id = NULLIF($16, '')::uuid,
+			last_error = '' WHERE id = $17::uuid
+			AND COALESCE(department_id::text, '') = $18 AND COALESCE(infrastructure_id::text, '') = $19`,
 		append(args, x.ID, oldDept, oldInfra)...)
 	if err == nil && tag.RowsAffected() == 0 {
 		return errProtoRuleChanged

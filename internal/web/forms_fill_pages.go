@@ -814,6 +814,9 @@ func (h *Handler) formInstStore(r *http.Request, id string, auto, submit bool, p
 			res.Err, res.Submit = err, false
 			return res
 		}
+		if res.Submit {
+			h.protoKick()
+		}
 		res.Problems = probs
 		return res
 	}
@@ -859,6 +862,9 @@ func (h *Handler) formPrepPhotos(ctx context.Context, r *http.Request, schema do
 				fail("Mehr Fotos sind nicht erlaubt.")
 				continue
 			}
+			// Jeder Versuch zählt – auch ein beschädigtes oder zu großes Foto. Sonst ließe sich mit vielen
+			// unbrauchbaren Dateien beliebig oft die teure Aufbereitung auslösen.
+			budget--
 			if fh.Size > document.MaxPhotoBytes {
 				fail("Ein Foto ist größer als 20 MB.")
 				continue
@@ -897,7 +903,6 @@ func (h *Handler) formPrepPhotos(ctx context.Context, r *http.Request, schema do
 				continue
 			}
 			sum += len(clean)
-			budget--
 			out = append(out, fillPhoto{Key: in.Key, Label: in.Label, Name: photoName(fh.Filename, cct), CT: cct, Data: clean})
 		}
 	}
@@ -1122,6 +1127,11 @@ func (h *Handler) formInstSubmit(ctx context.Context, tx pgx.Tx, r *http.Request
 		return out, errors.New("Das Formular ist schon abgegeben.")
 	}
 	if err := h.docStore().RecordUse(ctx, tx, document.Use{DocumentID: fi.DocID, Revision: fi.Rev, Output: "pdf", By: docActor(r), Count: 1}); err != nil {
+		out.cleanup()
+		return out, err
+	}
+	// Ablage und Versand durch Regeln (D4): Ereignis in derselben Transaktion, ausgeführt vom Hintergrundlauf
+	if err := formEventInsert(ctx, tx, fi.ID); err != nil {
 		out.cleanup()
 		return out, err
 	}
