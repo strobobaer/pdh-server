@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -118,7 +119,7 @@ func TestValkeyInstallScriptSafety(t *testing.T) {
 	s := valkeyInstallInner
 	// Muss: nur lokal, ohne Speichern, begrenzt, ACL ohne gefährliche Befehle, eigener Dienst, klare Meldung ohne Paket
 	for _, want := range []string{
-		"port 0", "SOCK=/run/pdh-valkey/valkey.sock", "unixsocket $SOCK", "unixsocketperm 660", "RuntimeDirectory=pdh-valkey", "usermod -aG pdh-valkey pdh", "/var/lib/pdh-valkey-meta", "chown -h", `save ""`, "appendonly no", "maxmemory 64mb", "allkeys-lru", "protected-mode yes",
+		"port 0", "put_file", "mktemp", "owner_ok \"$META\"", "root_ok \"$CONF\"", "user_uid=", "group_gid=", "übernimmt systemd dieses Verzeichnis", "SOCK=/run/pdh-valkey/valkey.sock", "unixsocket $SOCK", "unixsocketperm 660", "RuntimeDirectory=pdh-valkey", "usermod -aG pdh-valkey pdh", "/var/lib/pdh-valkey-meta", `save ""`, "appendonly no", "maxmemory 64mb", "allkeys-lru", "protected-mode yes",
 		"user default off", "-@all +get +set +del +ping +info", "~pdh:v1:$INST:*", "PDH-verwaltet", "/usr/bin/valkey-server", "valkey-pdh.service", "NoNewPrivileges=true",
 		"ist in den Paketquellen dieses Servers nicht vorhanden", "Es wurde nichts verändert",
 	} {
@@ -141,7 +142,7 @@ func TestValkeyInstallScriptSafety(t *testing.T) {
 // Entfernen löscht nur Dateien mit PDH-Marke und rührt den Paketdienst nie an.
 func TestValkeyRemoveScriptOnlyOwnMarkedFiles(t *testing.T) {
 	s := valkeyRemoveInner
-	for _, want := range []string{"PDH-verwaltet", "/var/lib/pdh-valkey-meta", "gehört nicht zum PDH", "Es wurde nichts gelöscht", "ist ein Link", "user_new"} {
+	for _, want := range []string{"PDH-verwaltet", "/var/lib/pdh-valkey-meta", "gehört nicht zum PDH", "Es wurde nichts gelöscht", "ist ein Link", "user_uid", "group_gid", "owner_ok", "failed=1", "Der Besitznachweis bleibt erhalten"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("Entfernen ohne %q", want)
 		}
@@ -163,6 +164,52 @@ func TestValkeyScriptsSyntax(t *testing.T) {
 		cmd.Stdin = strings.NewReader(strings.ReplaceAll(s, "\r\n", "\n"))
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("%s: Syntaxfehler: %v\n%s", name, err, out)
+		}
+	}
+}
+
+// Die Prüffunktionen für den Besitznachweis: nur root:root, nicht für Gruppe/Andere schreibbar, kein Link.
+func TestValkeyOwnerChecks(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash fehlt")
+	}
+	fn, _, _ := strings.Cut(valkeyHelpers, "UNIT=")
+	fn = strings.ReplaceAll(fn, "\r\n", "\n")
+	dir := t.TempDir()
+	file := dir + "/datei"
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		stat, fn string
+		ok       bool
+	}{
+		{"0 0 755", "owner_ok", true},
+		{"0 0 644", "owner_ok", true},
+		{"1000 0 755", "owner_ok", false},
+		{"0 1000 755", "owner_ok", false},
+		{"0 0 775", "owner_ok", false},
+		{"0 0 757", "owner_ok", false},
+		{"0 33 750", "root_ok", true},
+		{"0 33 770", "root_ok", false},
+		{"1000 33 750", "root_ok", false},
+	} {
+		script := fn + "stat() { echo \"" + c.stat + "\"; }\n" + c.fn + " " + file + "\n"
+		cmd := exec.Command(bash, "-s")
+		cmd.Stdin = strings.NewReader(script)
+		err := cmd.Run()
+		if (err == nil) != c.ok {
+			t.Errorf("%s bei %q: erwartet ok=%v, Fehler=%v", c.fn, c.stat, c.ok, err)
+		}
+	}
+	// Links werden immer abgelehnt
+	link := dir + "/link"
+	if os.Symlink(file, link) == nil {
+		cmd := exec.Command(bash, "-s")
+		cmd.Stdin = strings.NewReader(fn + "stat() { echo \"0 0 755\"; }\nowner_ok " + link + "\n")
+		if err := cmd.Run(); err == nil {
+			t.Error("ein Link darf nie als Besitznachweis gelten")
 		}
 	}
 }

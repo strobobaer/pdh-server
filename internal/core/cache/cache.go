@@ -217,8 +217,8 @@ func (m *Manager) run(ctx context.Context, args ...string) (any, error) {
 	}
 	m.errs.Add(1)
 	m.lastErr = err.Error()
-	if late && m.tripped {
-		return nil, err // der Schalter ist schon offen; ein verspäteter Fehler verlängert ihn nicht
+	if late {
+		return nil, err // gestartet, bevor der Schalter zuletzt öffnete: ein verspäteter Fehler öffnet ihn nie (neu)
 	}
 	m.tripSeq++
 	m.tripped = true

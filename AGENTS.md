@@ -397,15 +397,21 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   des Helfers `pdh-ha-witness-updater-1` stehen Aufbauten „Zeuge wird von … gebracht“ nur bis 10.12.2026, heute nur „Alter Stand
   39520b1d… wieder aufgebaut“ (10:34). Der Zeuge sieht beide Server und die Amtszeit stimmt (307) – Ursache des Stillstands des
   Helfers klären (Updater-Skript im Verbund-Update, Quelle des Soll-Commits).
-- Valkey als optionaler Zwischenspeicher: Entwurf bestätigt (`docs/superpowers/specs/2026-12-19-valkey-zwischenspeicher-design.md`),
-  Bau offen; je Server eigener Valkey, Installation über die Aktivierung, auch 10.10.0.202.
+- **Valkey (0.82.290, nur Grundlage):** Entwurf `docs/superpowers/specs/2026-12-19-valkey-zwischenspeicher-design.md`. Gebaut:
+  `internal/core/cache` (eigener RESP2-Client, zufällige Bereichs-Kennzeichen, 80 ms, Schutzschalter), Reiter „Zwischenspeicher“
+  in den Server-Einstellungen, Installation als eigene Einheit `valkey-pdh` über den Update-Agenten (Unix-Socket, ACL), Feld
+  `valkey` in `/health`. **Dauerregel: nie Berechtigungsentscheidungen im Cache** (Freigaben, Dateisicht, Netze – Codex hat die
+  Vertrauensgrenze mehrfach beanstandet; Wächter `TestNoPermissionDecisionsInCache`). Verbraucher gibt es noch keine – Nutzung
+  für unkritische Daten folgt. Abnahme offen: `apt-cache policy valkey-server` auf .14/.17/.202 (202 nur mit dem Anwender),
+  Skript und Socket auf einem echten Ubuntu (Zugriff des Benutzers `pdh` erst nach PDH-Neustart), TLS-Gegenstelle, Browser.
+  Folgepunkte: kopierte Datenbank mit derselben Installationskennung an einem gemeinsamen externen Valkey; Schutz von `/health`.
 - Auf `main` seit 19.12.2026: 0.82.280 Rechte-Hierarchie (`rights.hierarchy`) und Abteilungssicht des Administrators
   (`rights.admin_home`) – **beide Schalter stehen auf „nur melden“**, wirken also noch nicht; Umschalten nur in der
   Datenbank nach Auswertung des Server-Protokolls („Rechte-Hierarchie: würde neu erlauben“, „Stammabteilung: würde nach
   dem Kennwort fragen“) und mit Freigabe des Anwenders; 0.82.281 Sicherheitspaket 8 (Skript-Regel mit Nonce nur melden,
   `security.csp_script_mode`); 0.82.282 D9a Ausfüllformulare (Modell und Editor, Art `form.fill`, Seite `/forms`).
-- Als Nächstes: D9d (Terminal, Offline); Valkey (siehe unten). D9c (Ablage und Versand bei Abgabe, 0.82.289) im Bau/geprüft auf
-  `feature/d9c-ablage` (D:\pdh-d9c); Foto, Unterschrift und PDF waren schon mit D9b da.
+- Als Nächstes: D9d (Terminal, Offline). D9c (Ablage und Versand bei Abgabe, 0.82.289) ist gemergt; Folgepunkte: Mischbetrieb alter
+  Worker mit offenen Formularereignissen, Storno während des Versands, Symlinks im Netzlaufwerk.
 - Entschieden 19.12.2026: Die Abteilungssicht des Administrators wird eine **echte Sicherheitsgrenze** (Folgepaket:
   Schnittstelle `/api/v1`, KI-Zugang, Schreibwege, Lager/Messmittel, Schutz der eigenen Stammabteilung); offene Punkte der
   Rechte-Hierarchie: Investitionen (K5), `printers.manage ⇒ printers.use` bestätigen (K7), Terminal-Rolle und

@@ -487,3 +487,45 @@ func TestLateReplyDoesNotCloseBreaker(t *testing.T) {
 		t.Fatal("eine verspätete Antwort darf den Schutzschalter nicht schließen")
 	}
 }
+
+// Ein verspäteter Fehler (Anfrage vor dem Öffnen gestartet) öffnet den Schalter nach einer erfolgreichen Probe nicht erneut.
+func TestLateErrorDoesNotReopenBreaker(t *testing.T) {
+	f := cachetest.New(t)
+	m := New()
+	m.Configure(Config{Enabled: true, AllowLoopback: true, Addr: f.Addr(), Instance: "t1", Budget: 250 * time.Millisecond})
+	f.Delay.Store(int64(600 * time.Millisecond))
+	done := make(chan error, 1)
+	go func() { done <- m.Ping(context.Background()) }()
+	time.Sleep(50 * time.Millisecond)
+	// Schalter öffnete und eine Probe schloss ihn wieder (Epoche weitergezählt)
+	m.mu.Lock()
+	m.tripSeq++
+	m.tripped = false
+	m.mu.Unlock()
+	if err := <-done; err == nil {
+		t.Fatal("die langsame Anfrage muss scheitern")
+	}
+	m.mu.RLock()
+	open := m.tripped
+	m.mu.RUnlock()
+	if open {
+		t.Fatal("ein verspäteter Fehler darf den Schalter nicht erneut öffnen")
+	}
+}
+
+func TestResponseLinesAndArraysCountTowardBudget(t *testing.T) {
+	// viele kurze Zeilen in verschachtelten Arrays: Elementplatz und Zeilen zählen mit
+	in := strings.Repeat("*256\r\n", 1) + strings.Repeat("+"+strings.Repeat("y", 400)+"\r\n", 256)
+	var big strings.Builder
+	big.WriteString("*256\r\n")
+	for i := 0; i < 256; i++ {
+		big.WriteString("*256\r\n")
+		for j := 0; j < 256; j++ {
+			big.WriteString("+" + strings.Repeat("y", 100) + "\r\n")
+		}
+	}
+	_ = in
+	if _, err := readReply(bufio.NewReader(strings.NewReader(big.String())), 0); err == nil {
+		t.Fatal("Antwort über dem gemeinsamen Byte-Budget muss scheitern")
+	}
+}
