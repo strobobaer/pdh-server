@@ -570,7 +570,8 @@ type Handler struct {
 	rbac               *rbac.Service
 	jwtSecret          string
 	mailCfg            config.MailConfig
-	mailMu             sync.RWMutex                                     // schützt mailCfg: Einstellungen ändern sich im Betrieb (mail_bridge.go liest je Mail frisch)
+	smtpTLS            smtpTLSCache                                     // gespeicherte Wahl „Anmeldung ohne geprüftes TLS“ (smtp_tls.go)
+	mailMu             sync.RWMutex                                   // schützt mailCfg: Einstellungen ändern sich im Betrieb (mail_bridge.go liest je Mail frisch)
 	mailBridge         *mailBridge                                      // lokales SMTP-Relais für Nextcloud (mail_bridge.go)
 	mailBridgeStartErr string                                           // warum die Brücke nicht läuft (fester Text für die Karte)
 	mailRawSMTPFn      func(from string, to []string, raw []byte) error // nur Tests

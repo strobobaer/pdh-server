@@ -269,7 +269,10 @@ func (h *Handler) rewriteColumn(ctx context.Context, c secretColumn, keys []secr
 
 // rewriteConnConfigs: die „<feld>_enc“-Werte in der Konfiguration der Verbindungen.
 func (h *Handler) rewriteConnConfigs(ctx context.Context, keys []secretKey, toV2 bool, st *RewriteStats, note func(string, error)) error {
-	rows, err := h.db.Query(ctx, `SELECT id::text FROM import_export_connections WHERE config::text LIKE '%\_enc"%'`)
+	// Auch alte Klartext-Felder (vor der Verschlüsselung gespeichert) werden hier eingesiegelt;
+	// sie haben sonst nichts verschlüsselt, was dieser Lauf umstellen könnte.
+	rows, err := h.db.Query(ctx, `SELECT id::text FROM import_export_connections
+		WHERE config::text LIKE '%\_enc"%' OR config::jsonb ?| $1::text[]`, sortedSecretFields())
 	if err != nil {
 		return err
 	}
@@ -304,6 +307,31 @@ func (h *Handler) rewriteConnConfigs(ctx context.Context, keys []secretKey, toV2
 			continue
 		}
 		n := 0
+		// Klartext-Kennwörter alter Verbindungen verschlüsseln (ein vorhandenes „_enc“ gilt
+		// weiter, so liest es auch openConnConfig).
+		sealFailed := false
+		for _, f := range sortedSecretFields() {
+			raw, present := cfg[f]
+			if !present {
+				continue
+			}
+			plain, _ := raw.(string)
+			if existing, _ := cfg[f+"_enc"].(string); plain != "" && existing == "" {
+				enc, err := encryptSecret(h.connKey(), plain)
+				if err != nil {
+					note("import_export_connections."+f, err)
+					sealFailed = true
+					continue
+				}
+				cfg[f+"_enc"] = enc
+			}
+			delete(cfg, f)
+			n++
+		}
+		if sealFailed {
+			_ = tx.Rollback(ctx)
+			continue
+		}
 		for k, v := range cfg {
 			s, ok := v.(string)
 			if !ok || !strings.HasSuffix(k, "_enc") || !connSecretFields[strings.TrimSuffix(k, "_enc")] {

@@ -1,10 +1,10 @@
 package web
 
 // Sichtregeln je Art der Datei (Sicherheitspaket 7, Entwurf 2026-12-19-uploads-anmeldung-design.md Abschnitt 7).
-// Grundsatz: Wer die Detailseite (bzw. den Reiter, der die Datei zeigt) sehen darf, darf die Datei sehen. Es gibt
-// keine eigene Parallelregel – aufgerufen werden die Funktionen der Detailseiten.
-//
-// AttachmentRefVisible ist auch der Einstieg für die Anhangsliste der Schnittstelle (GET /api/v1/attachments/{art}/{id}).
+// Grundsatz: Wer die Anhänge eines Datensatzes über die Schnittstelle (GET /api/v1/attachments/{art}/{id}) sehen darf,
+// darf auch die Datei unter /uploads öffnen – beides ist dieselbe Regel (apiAttachmentView, Sicherheitspaket 6a,
+// dazu bei Vorgängen die Abteilung). Die Liste prüft sie unabhängig vom Modus des Uploads-Schalters immer
+// (api_read_guard.go); für die Datei gilt ein Nein als 404, damit nicht erkennbar ist, ob der Datensatz existiert.
 
 import (
 	"context"
@@ -92,7 +92,7 @@ func (h *Handler) uploadRowSightUncached(r *http.Request, rel string, f uploadFi
 	case "help", "display":
 		return sightYes, nil // jede angemeldete Person (Gäste am Leitstand nur über ihren eigenen Weg)
 	case "maint_check_item": // Bild an einem Vorlagen-Punkt: wer Wartung sehen oder bearbeiten darf
-		if h.hasPerm(r, "maintenance.view") || h.hasPerm(r, "maintenance.edit") {
+		if h.apiAttachmentView(r, "maint_check_item", id) {
 			return sightYes, nil
 		}
 		return sightNo, nil
@@ -127,11 +127,13 @@ func (h *Handler) uploadRowSightUncached(r *http.Request, rel string, f uploadFi
 	return sightNo, nil
 }
 
-// uploadRecordVisible: Sichtregel je Art des Datensatzes (Entwurf Abschnitt 7).
+// uploadRecordVisible: Sichtregel je Art des Datensatzes. Es gibt nur EINE Regel für Datei (/uploads) und Liste
+// (/api/v1/attachments/{art}/{id}): apiAttachmentView (api_read_guard.go, Sicherheitspaket 6a) – dazu bei Vorgängen
+// die Abteilung der Person. Eine Ausnahme: Teilebilder, Datenblätter und Handbücher eines Ersatzteils sieht jede
+// angemeldete Person.
 func (h *Handler) uploadRecordVisible(r *http.Request, ctx context.Context, refType, id, rel, docKind string) (bool, error) {
 	switch refType {
 	case "ticket", "fault", "task", "maintenance_task", setupRef, "project":
-		// wie die Kurzansicht (WorkBrief): Abteilung, Bau-Sperre und Ansichtsrecht der Art
 		if s := h.requestScope(r); s != nil {
 			ok, err := h.recordInScopeErr(ctx, s, refType, id)
 			if err != nil {
@@ -141,31 +143,10 @@ func (h *Handler) uploadRecordVisible(r *http.Request, ctx context.Context, refT
 				return false, nil
 			}
 		}
-		if !h.canViewRec(r, refType, id) {
-			return false, nil
-		}
-		if refType == setupRef && !h.setupCan(r, permSetupView, id) {
-			return false, nil
-		}
-		return true, nil
-	case "kvp":
-		return h.canViewRec(r, "kvp", id), nil
-	case "infrastructure":
-		// strenger als die Anlagenseite: Ansichtsrecht in der Abteilung der Anlage, Bau-Sperre
-		return h.hasPermRec(r, "infrastructure.view", "infrastructure", id) || h.hasPermRec(r, "infrastructure.edit", "infrastructure", id), nil
 	case "inventory":
 		if uploadPartPublic(rel, docKind) {
 			return true, nil
 		}
-		return h.canSeePart(r, id), nil
-	case "storage":
-		return h.canSeeStorage(r, id), nil
-	case "business_partner":
-		return h.rbac != nil && h.canViewPartners(r), nil
-	case refPurchase:
-		return h.hasPermRec(r, permPurchaseView, refPurchase, id), nil
-	case "ms_document":
-		return h.canMSView(r), nil
 	}
-	return false, nil
+	return h.apiAttachmentView(r, refType, id), nil
 }

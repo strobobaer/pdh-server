@@ -157,6 +157,16 @@ func TestIPPRoundTrip(t *testing.T) {
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL)
 	cfg := map[string]string{"host": u.Hostname(), "port": u.Port(), "protocol": "ipp", "paper": "A4"}
+	printerAllowLoopback = true // Testserver auf 127.0.0.1
+	defer func() { printerAllowLoopback = false }()
+	if _, err := ippGetPrinter(context.Background(), ippTargetFrom(cfg)); err != nil {
+		t.Fatal(err)
+	}
+	printerAllowLoopback = false
+	if _, err := ippGetPrinter(context.Background(), ippTargetFrom(cfg)); err == nil || !strings.Contains(err.Error(), "nicht erlaubt") {
+		t.Fatalf("Loopback-Drucker müsste abgewiesen werden: %v", err)
+	}
+	printerAllowLoopback = true
 	info, err := ippGetPrinter(context.Background(), ippTargetFrom(cfg))
 	if err != nil {
 		t.Fatal(err)

@@ -153,20 +153,30 @@ func ippTargetFrom(config map[string]string) ippTarget {
 	return ippTarget{"http://" + hp + path, "ipp://" + hp + path, false}
 }
 
+// printerAllowLoopback: nur Tests (Testserver auf 127.0.0.1) setzen es.
+var printerAllowLoopback = false
+
 func ippDo(ctx context.Context, t ippTarget, body io.Reader) (uint16, map[string][]ippValue, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.HTTPURL, body)
 	if err != nil {
 		return 0, nil, err
 	}
 	req.Header.Set("Content-Type", "application/ipp")
-	client := &http.Client{Timeout: 60 * time.Second}
+	// Geschützter Client: Firmennetz ja; Loopback, link-local, Multicast und Metadaten-Adressen
+	// nie (die Adresse trägt ein Administrator ein, sie darf nicht den Server selbst treffen).
+	client := NewFirmennetzClient(60*time.Second, printerAllowLoopback)
 	if t.Insecure {
 		// Drucker haben fast immer selbst signierte Zertifikate
-		client.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec
+		if tr, ok := client.Transport.(*http.Transport); ok {
+			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec
+		}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, nil, fmt.Errorf("Drucker nicht erreichbar: %w", err)
+		if strings.Contains(err.Error(), "nicht erlaubt") {
+			return 0, nil, errors.New("Die Druckeradresse ist nicht erlaubt (Firmennetz ja; der Server selbst, link-local und Metadaten-Adressen nie)")
+		}
+		return 0, nil, errors.New("Drucker nicht erreichbar")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

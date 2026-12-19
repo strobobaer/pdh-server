@@ -323,9 +323,14 @@ func TestKVPAttachmentsNeedView(t *testing.T) {
 	if got := call(none, "GET", "/api/v1/attachments/kvp/"+id); got != http.StatusOK {
 		t.Errorf("beteiligt: %d", got)
 	}
-	// andere Arten bleiben unberührt
-	if got := call(e.person("vf_ka3", e.roleNone), "GET", "/api/v1/attachments/ticket/"+id); got != http.StatusOK {
-		t.Errorf("Anhänge anderer Arten: %d", got)
+	// andere Arten haben ihr eigenes Ansichtsrecht (seit 0.82.278, api_read_guard.go): ohne es 403
+	// (vorher kam jede angemeldete Person durch), mit „Tickets ansehen“ 200
+	if got := call(e.person("vf_ka3", e.roleNone), "GET", "/api/v1/attachments/ticket/"+id); got != http.StatusForbidden {
+		t.Errorf("Anhänge anderer Arten ohne Ansichtsrecht: %d, erwartet 403", got)
+	}
+	roleTickets := e.role("vf_kt", map[string]string{"tickets.view": ""})
+	if got := call(e.person("vf_ka4", roleTickets), "GET", "/api/v1/attachments/ticket/"+id); got != http.StatusOK {
+		t.Errorf("Anhänge anderer Arten mit Ansichtsrecht: %d", got)
 	}
 }
 
@@ -355,7 +360,7 @@ func TestKVPAttachmentsBypassAttempts(t *testing.T) {
 	bare := strings.ReplaceAll(id, "-", "")
 	for _, p := range []string{"/api/v1/attachments/kvp/" + bare, "/api/v1/attachments/kvp/{" + id + "}", "/api/v1/attachments/kvp/" + strings.ToUpper(id) + "x"} {
 		for _, m := range []string{"GET", "POST"} {
-			if got := call("Bearer "+tok, m, p); got != http.StatusForbidden {
+			if got := call("Bearer "+tok, m, p); got != http.StatusForbidden && !(m == "GET" && got == http.StatusBadRequest) { // GET mit %7B…%7D lehnt APIDepartmentScope mit 400 ab
 				t.Errorf("%s %s: %d, erwartet 403", m, p, got)
 			}
 		}

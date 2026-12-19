@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -131,6 +132,9 @@ func (h *Handler) docViewFor(ctx context.Context, cfg map[string]string, defHeig
 	return v
 }
 
+// guestDocRead: Abrufe der Dokumente am Leitstand je Absenderadresse.
+var guestDocRead = newFeedLimiter(120, time.Minute)
+
 // guestDocURLs: Gäste öffnen die Dateien eines Bausteins „Dokumente“ über ihren Leitstand (GlobalDoc), weil
 // /uploads nur mit Anmeldung ausliefert (Sicherheitspaket 7).
 func guestDocURLs(v *docView, slug string) {
@@ -143,7 +147,10 @@ func guestDocURLs(v *docView, slug string) {
 // Leitstand für sie sichtbar ist (boardGuestGate) und die Datei dort in einem Baustein „Dokumente“ gewählt ist;
 // alles andere antwortet 404. Ausgeliefert wird mit denselben festen Typen und Schutz-Kopfzeilen wie /uploads.
 func (h *Handler) GlobalDoc(w http.ResponseWriter, r *http.Request) {
-	if !guestAllowRead(w, r) {
+	// eigenes Kontingent (nicht das der Meldungen und „Neu“-Markierungen): ein Dokument mit vielen Seiten darf
+	// den Gast nicht aussperren und umgekehrt
+	if !guestDocRead.allow(guestKey(r), time.Now()) {
+		http.Error(w, "Zu viele Anfragen – bitte kurz warten.", http.StatusTooManyRequests)
 		return
 	}
 	id := chi.URLParam(r, "id")

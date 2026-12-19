@@ -16,11 +16,26 @@ im Kapitel „Versionen & Updates“ an.
 
 - Fotos, Anhänge und Dokumente unter `/uploads` liefert das PDH künftig nur noch mit Anmeldung und nur dann aus, wenn die Person den zugehörigen Vorgang oder Datensatz auch auf dessen Seite sehen darf (Abteilung, „Anlage im Bau“, Archiv). Öffentlich bleiben nur Firmenlogos und Signaturbilder.
 - Unter Verwaltung → Server → Security legst du für diese Prüfung fest: „Nur melden“ (Vorgabe, nichts wird gesperrt, nur gezählt, was künftig abgewiesen würde), „Durchsetzen“ oder „Aus“ als Notbremse. Die Zähler der letzten 7 Tage stehen auf derselben Seite, ohne Namen von Personen oder Dateien.
-- Profilbilder, Office-Vorlagen und die Fotos der Lieferschein-Erkennung sind unter `/uploads` sofort gesperrt; sie öffnen sich nur über ihre eigenen Seiten mit Prüfung des Rechts.
+- Profilbilder, Office-Vorlagen und die Fotos der Lieferschein-Erkennung sind unter `/uploads` immer gesperrt (auch bei „Aus“); sie öffnen sich nur über ihre eigenen Seiten mit Prüfung des Rechts. Pfade mit Rückwärtsstrich oder `..` und andere Schreibweisen dieser Ordner weist das PDH ab; jede Ablehnung wird nicht zwischengespeichert.
 - Gäste am Leitstand öffnen die Dokumente eines Bausteins „Dokumente“ über ihren Leitstand, nicht mehr über die Dateiadresse.
-- Die Anhangsliste der Schnittstelle (`/api/v1/attachments/{art}/{id}`) zeigt nur Anhänge von Datensätzen, die die Person sehen darf.
+- Für die Datei unter `/uploads` gilt dieselbe Sichtregel wie für die Anhangsliste der Schnittstelle (`/api/v1/attachments/{art}/{id}`): Ansichtsrecht der Art oder Beteiligung, dazu die Abteilung.
 - Die Rückmeldung „Wartung erledigt“ enthält keine Dateiadresse mehr, sondern verweist auf den Auftrag.
 - Dateien werden mit `Cache-Control: private, no-cache` und dem ursprünglichen Dateinamen ausgeliefert. Nach dem Umschalten auf „Durchsetzen“ kann ein davorgeschalteter Cache (z. B. Cloudflare) noch alte Antworten halten – dort einmal alles aus dem Cache löschen.
+
+## [0.82.278] – 2026-12-19
+
+### Sicherheit
+- Die Lesewege der Schnittstelle prüfen jetzt Recht und Sicht wie die Seiten: Das Verzeichnis der Hersteller und Lieferanten zeigt ohne das Ansichtsrecht nur Name und Nummer (Bankdaten nur mit dem Bearbeiten-Recht), Zeitbuchungen eines Vorgangs und Anhänge gibt es nur mit Sicht auf den Vorgang bzw. den Datensatz, Wartungs-Checklisten nur mit dem Recht „Wartung ansehen“; ein Test erzwingt für jeden neuen lesenden Weg eine Regel. Das Recht der Seite genügt (Ansehen, Bearbeiten oder Erledigen). „Anhänge nur mit Sicht“ betrifft nur die Liste über die Schnittstelle; die Dateien selbst unter `/uploads` bleiben bis zum Paket 0.82.279 ohne Anmeldung lesbar.
+- Fremde Seiten dürfen das PDH standardmäßig nicht mehr einbetten (Schutz vor Clickjacking); wer das PDH bewusst einbettet, trägt die Herkunft unter Verwaltung › Server › Security ein oder wählt dort „Nur melden“. Wer seit 0.82.265 dort etwas gespeichert hat, behält seine Wahl (meist „Nur melden“) und stellt selbst auf „Einbetten sperren, sonst melden“ um; die gespeicherte Wahl zeigt `SELECT value FROM app_settings WHERE key='security.csp_mode';`. Die Nextcloud-Einbettung ist nur erlaubt, wenn die Browser-Adresse genau `PDH_NEXTCLOUD_BASEURL` entspricht – sonst die Adresse unter „Weitere Herkünfte“ eintragen, vorher die Melde-Tabelle der Security-Seite ansehen.
+- Add-in-Webhooks, Drucker (IPP) und die Ollama-Adresse des Copilot erreichen das Firmennetz, aber keine Adressen des Servers selbst (außer Ollama auf demselben Rechner), keine Link-local- und keine Cloud-Daten-Adressen; das Webhook-Geheimnis eines Add-ins zeigt die Schnittstelle nie, nur „gesetzt“, und Fehlermeldungen nennen keine Netzdetails mehr; das Geheimnis lässt sich nur noch mit dem ausdrücklichen Parameter `clear_webhook_secret` entfernen. Ziele auf dem Server selbst (`localhost`, `127.0.0.1`, z. B. n8n oder ein Drucker auf dem PDH-Rechner) gehen nicht mehr: den Dienst über die Adresse im Firmennetz ansprechen; wird auch diese abgewiesen, liegt sie im Bereich des Servers selbst – dann den Dienst auf einem anderen Rechner betreiben.
+- Beim Umstellen des Datenschlüssels werden auch alte Klartext-Kennwörter der Verbindungen verschlüsselt; Grafana liest die Einstellungen, die Konfiguration der Verbindungen und die Sitzungs-Verwaltung nicht mehr, und bei SQL-Server- und MySQL-Verbindungen ohne TLS warnt die Verbindungsseite.
+- Ein Rollen- oder Kartenwechsel vergisst die gemerkten Geräte („Angemeldet bleiben“) der Person, und „Passwort vergessen“ begrenzt die Anfragen nach der Adresse des Absenders statt der des Proxys.
+
+## [0.82.277] – 2026-12-19
+
+### Sicherheit
+- Mailversand: Die Umgebungsvariable `PDH_SMTP_INSECURE` (Anmeldung am Mailserver ohne geprüftes TLS) wird einmalig als Einstellung übernommen. Auf der Seite Security zeigt eine neue Karte „E-Mail-Versand (SMTP)“ klar „TLS-Prüfung ist ausgeschaltet“ und den Knopf „TLS-Prüfung einschalten“; Ausschalten verlangt eine Bestätigung. Änderungen stehen im Verlauf der Karte und im Server-Protokoll. Danach zählt nur noch die gespeicherte Einstellung.
+- SQL-Server- und MySQL-Verbindungen: Neuer Haken „Zertifikat vertrauen (nicht prüfen)“ im Verbindungsformular. Vorgabe aus: Das Zertifikat des Servers wird geprüft. Mit Haken bleibt die Verbindung verschlüsselt, das Zertifikat wird aber nicht geprüft; die Verbindungsprüfung warnt dann, und die Änderung steht im Server-Protokoll. Bestehende Verbindungen laufen wie bisher.
 
 ## [0.82.276] – 2026-12-19
 

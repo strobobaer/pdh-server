@@ -45,6 +45,10 @@ var secMsgs = map[string]string{
 	"body":    "Die Größengrenze muss eine Zahl von 0 bis 1024 sein.",
 	"days":    "Die Anmeldedauer der Systembenutzer muss eine Zahl von 1 bis 3650 Tagen sein.",
 	"error":   "Nicht gespeichert.",
+
+	"smtp_on":      "Die TLS-Prüfung für den Mailversand ist eingeschaltet.",
+	"smtp_off":     "Die TLS-Prüfung für den Mailversand ist ausgeschaltet. Das Kennwort kann im Netz mitgelesen werden.",
+	"smtp_confirm": "Zum Ausschalten bitte den Haken „Ich weiß, dass …“ setzen.",
 }
 
 type secStatusRow struct {
@@ -65,6 +69,7 @@ type SecurityData struct {
 	Exempt                               []string
 	CSRFBlocked, CORSDenied, CSPReports7 int64
 	CSPTop                               []secCSPRow
+	SMTP                                 SMTPCard
 	SysDays                              int // Laufzeit der Anmeldung von Systembenutzern in Tagen (auth.system_session_days)
 	Uploads                              uploadsSummary
 }
@@ -78,6 +83,7 @@ func (h *Handler) securityRoutes(r chi.Router) {
 	r.Get("/admin/security", h.SecurityPage)
 	r.Post("/admin/security", h.SecuritySave)
 	r.Post(secReportPath, h.CSPReport)
+	h.smtpTLSRoutes(r)
 }
 
 func (h *Handler) securityAllowed(w http.ResponseWriter, r *http.Request) bool {
@@ -114,6 +120,7 @@ func (h *Handler) securityData(r *http.Request) SecurityData {
 	d.CSPReports7, d.CSPTop = h.cspSummary(r)
 	d.Uploads = h.uploadsStats(r)
 	d.Rows = h.securityRows(r, c, d.CSPReports7)
+	d.SMTP = h.smtpCard(r.Context())
 	d.SysDays = int(h.systemSessionTTL() / (24 * time.Hour))
 	return d
 }
@@ -164,6 +171,8 @@ func (h *Handler) securityRows(r *http.Request, c *secConfig, cspN int64) []secS
 		add("ok", "Content-Security-Policy", "Die Grundregeln werden durchgesetzt.")
 	case "off":
 		add("bad", "Content-Security-Policy", "Aus. Auch der Schutz vor fremdem Einbetten fehlt (Clickjacking).")
+	case "frame":
+		add("ok", "Content-Security-Policy", "Fremdes Einbetten ist gesperrt (nur diese Seite und die eingetragenen Herkünfte); die übrigen Grundregeln werden nur gemeldet.")
 	default:
 		add("warn", "Content-Security-Policy", "Nur melden: Es wird nichts gesperrt. Verstöße gegen die Grundregeln und fremdes Einbetten werden nur gezählt.")
 	}
@@ -268,7 +277,7 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	csp := r.FormValue("csp_mode")
-	if csp != "off" && csp != "report" && csp != "enforce" {
+	if csp != "off" && csp != "report" && csp != "frame" && csp != "enforce" {
 		back("invalid")
 		return
 	}
@@ -286,7 +295,7 @@ func (h *Handler) SecuritySave(w http.ResponseWriter, r *http.Request) {
 		health = "alle"
 	}
 	vals := map[string]string{
-		keySecCSRF: on("csrf"), keySecCSP: csp, keySecUploads: uploads,keySecHSTS: on("hsts"), keySecHealth: health, keySecBodyMB: body,
+		keySecCSRF: on("csrf"), keySecCSP: csp, keySecUploads: uploads, keySecHSTS: on("hsts"), keySecHealth: health, keySecBodyMB: body,
 		keySecFrame: strings.Join(splitOrigins(strings.Join(frame, "\n")), "\n"),
 		keySecCORS:  strings.Join(splitOrigins(strings.Join(cors, "\n")), "\n"),
 		keySecHosts: strings.Join(splitHosts(strings.Join(hosts, "\n")), "\n"),

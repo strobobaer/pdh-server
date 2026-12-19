@@ -217,7 +217,7 @@ func TestImportRequestRefusesInternalTargets(t *testing.T) {
 // nutzt den gemeinsamen Schutz (outbound_guard.go). Neue Stellen mit nutzerbestimmtem Ziel:
 // newOutboundClient nehmen; Stellen mit festem Ziel hier eintragen.
 var outboundCallSites = map[string]string{
-	"internal/core/addins/addins.go":                 "Zusatzmodule: Adresse legt der Administrator fest",
+	"internal/core/addins/addins.go":                 "Zusatzmodule: Adresse legt der Administrator fest; der Server setzt den geschützten Client (NewFirmennetzClient, siehe TestServerWiresGuardedClients)",
 	"internal/integrations/cloudflare/cloudflare.go": "festes Ziel api.cloudflare.com",
 	"internal/integrations/nextcloud/deck.go":        "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/provision.go":   "Nextcloud-Adresse vom Administrator",
@@ -225,7 +225,7 @@ var outboundCallSites = map[string]string{
 	"internal/integrations/nextcloud/webdav.go":      "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/omada/omada.go":           "Controller-Adresse vom Administrator",
 	"internal/integrations/unifi/unifi.go":           "Controller-Adresse vom Administrator",
-	"internal/modules/faults/copilot.go":             "KI-Dienst (Ollama/Claude), Adresse vom Administrator",
+	"internal/modules/faults/copilot.go":             "KI-Dienst: Ollama-Adresse aus der Konfiguration über den geschützten Client (TestServerWiresGuardedClients), Claude fest api.anthropic.com",
 	"internal/web/cloudflare_tunnel.go":              "eigener Rechner (127.0.0.1) und eigene öffentliche Adresse",
 	"internal/web/core_settings.go":                  "feste Ziele (GitHub) und Update-Agent auf 127.0.0.1",
 	"internal/web/dashboard_areas.go":                "nur ein Platzhalter-Request ohne Netz",
@@ -250,7 +250,7 @@ var outboundCallSites = map[string]string{
 	"internal/web/nextcloud_updates.go":              "Update-Agent auf 127.0.0.1",
 	"internal/web/part_documents.go":                 "nutzt externalHTTPClient (gemeinsamer Schutz)",
 	"internal/web/part_images.go":                    "nutzt newOutboundClient (gemeinsamer Schutz)",
-	"internal/web/printer_network.go":                "Drucker im Firmennetz, Adresse vom Administrator",
+	"internal/web/printer_network.go":                "Drucker im Firmennetz, Adresse vom Administrator; NewFirmennetzClient (Loopback, link-local, Metadaten gesperrt)",
 	"internal/web/protocol_jobs.go":                  "nur ein Platzhalter-Request ohne Netz",
 	"internal/web/ssh_cloudflare_web.go":             "Adresse vom Administrator, keine Weiterleitung, nur der Status wird gelesen",
 	"internal/web/sso_admin.go":                      "ssoClient (eigener Schutz, nutzt ipAlwaysBlocked)",
@@ -298,6 +298,34 @@ func TestOutboundCallsGuarded(t *testing.T) {
 	}
 }
 
+// Der Server muss Webhooks und Ollama über den geschützten Client schicken, und der Client
+// muss Loopback und Metadaten-Adressen wirklich abweisen, das Firmennetz aber zulassen.
+func TestServerWiresGuardedClients(t *testing.T) {
+	b, err := os.ReadFile("../../cmd/server/main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, needle := range []string{"addinsBus.SetHTTPClient(web.NewFirmennetzClient(", "copilot.SetOllamaClient(web.NewFirmennetzClient("} {
+		if !strings.Contains(string(b), needle) {
+			t.Errorf("cmd/server/main.go ruft %s nicht auf", needle)
+		}
+	}
+	c := NewFirmennetzClient(2*time.Second, false)
+	for _, u := range []string{"http://127.0.0.1:9/", "http://169.254.169.254/latest/meta-data/", "http://[::1]:9/", "http://localhost:9/"} {
+		if _, err := c.Get(u); err == nil || !strings.Contains(err.Error(), "nicht erlaubt") {
+			t.Errorf("%s müsste abgewiesen werden, Fehler: %v", u, err)
+		}
+	}
+	// Ollama auf dem eigenen Rechner: Loopback ja, Metadaten weiter nein.
+	o := NewFirmennetzClient(2*time.Second, true)
+	if _, err := o.Get("http://169.254.169.254/"); err == nil || !strings.Contains(err.Error(), "nicht erlaubt") {
+		t.Errorf("Metadaten-Adresse müsste auch für Ollama abgewiesen werden: %v", err)
+	}
+	if _, err := o.Get("http://127.0.0.1:9/"); err != nil && strings.Contains(err.Error(), "nicht erlaubt") {
+		t.Errorf("Loopback müsste für Ollama erlaubt sein: %v", err)
+	}
+}
+
 // Die Stellen mit nutzerbestimmtem Ziel müssen den gemeinsamen Schutz wirklich benutzen.
 func TestUserTargetCallsUseGuard(t *testing.T) {
 	for file, needle := range map[string]string{
@@ -305,6 +333,7 @@ func TestUserTargetCallsUseGuard(t *testing.T) {
 		"web_preview.go":        "importClient()",
 		"connection_queries.go": "importClient()",
 		"part_images.go":        "newOutboundClient(",
+		"printer_network.go":    "NewFirmennetzClient(",
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {

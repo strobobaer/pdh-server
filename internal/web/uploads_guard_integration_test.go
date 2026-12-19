@@ -75,9 +75,9 @@ func TestUploadsGuardSight(t *testing.T) {
 	if v := judge(insA, relB); v.reason != upReasonNoSight {
 		t.Errorf("fremde Abteilung: %+v, will nosight", v)
 	}
-	// wie die Detailseite: die Abteilung entscheidet, ein eigenes Ansichtsrecht der Art verlangt sie nicht
-	if v := judge(none, relA); v.reason != upReasonOK {
-		t.Errorf("gleiche Abteilung: %+v, will ok (wie die Detailseite)", v)
+	// dieselbe Regel wie die Anhangsliste (apiAttachmentView): Ansichtsrecht der Art oder Beteiligung nötig
+	if v := judge(none, relA); v.reason != upReasonNoSight {
+		t.Errorf("gleiche Abteilung ohne Recht und Beteiligung: %+v, will nosight", v)
 	}
 	if v := judge(none, relB); v.reason != upReasonNoSight {
 		t.Errorf("fremde Abteilung ohne Recht: %+v, will nosight", v)
@@ -128,7 +128,9 @@ func TestUploadsGuardGuestBoardDoc(t *testing.T) {
 	t.Chdir(t.TempDir())
 	att := e.id(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, created_by) VALUES ('display', pdh_uuid_v7(), 'Aushang.png', 'display/x/a.png', $1::uuid) RETURNING id::text`, e.other)
 	other := e.id(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, created_by) VALUES ('display', pdh_uuid_v7(), 'Anderes.png', 'display/x/b.png', $1::uuid) RETURNING id::text`, e.other)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM attachments WHERE id = ANY($1::uuid[])`, []string{att, other}) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM attachments WHERE id = ANY($1::uuid[])`, []string{att, other})
+	})
 	if err := os.MkdirAll(filepath.Join("uploads", "display", "x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -168,44 +170,6 @@ func TestUploadsGuardGuestBoardDoc(t *testing.T) {
 	guestDocURLs(&v, slug)
 	if v.Docs[0].URL != "/global/doc/"+att+"?b="+slug {
 		t.Errorf("Gast-Adresse: %q", v.Docs[0].URL)
-	}
-}
-
-// Anhangsliste der Schnittstelle: dieselbe Sicht wie die Datei.
-func TestUploadsGuardAPIList(t *testing.T) {
-	e := newWFEnv(t)
-	u := e.roleUser("ugapi", e.deptA)
-	e.warm()
-	inA := e.ticket("Liste A", "open", e.other)
-	inB := e.ticket("Liste B", "open", e.other)
-	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, inA, e.infraA)
-	e.exec(`UPDATE tickets SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, inB, e.infraB)
-	set := func(mode string) {
-		c := defaultSecConfig()
-		c.Uploads = mode
-		e.h.sec.mu.Lock()
-		e.h.sec.cfg, e.h.sec.at = c, time.Now()
-		e.h.sec.mu.Unlock()
-	}
-	list := func(id string) int {
-		req := withUser(httptest.NewRequest("GET", "/api/v1/attachments/ticket/"+id, nil), u)
-		code, _ := e.h.apiAttachmentList(req, "ticket", id)
-		return code
-	}
-	set("enforce")
-	if c := list(inA); c != 0 {
-		t.Errorf("eigene Abteilung: %d, will 0", c)
-	}
-	if c := list(inB); c != http.StatusNotFound {
-		t.Errorf("fremde Abteilung: %d, will 404", c)
-	}
-	set("report")
-	if c := list(inB); c != 0 {
-		t.Errorf("Meldebetrieb darf nichts sperren: %d", c)
-	}
-	set("off")
-	if c := list(inB); c != 0 {
-		t.Errorf("Notbremse: %d", c)
 	}
 }
 
