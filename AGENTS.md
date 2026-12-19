@@ -392,6 +392,10 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 - **Folgepunkte Ausfüllformulare:** RefRecord-Abgleich von `formMayFile` mit den Sicht-/Uploadregeln, Browser-Regressionstest
   Unterschrift + verzögerter Autosave, Begrenzung der Foto-Aufbereitungsversuche, Seiten-Rendering mit echten Vorlagen im
   Integrationstest.
+- **Zeuge zieht nicht nach (19.12.2026):** `pdh-ha-witness-witness-1` meldet 0.82.267, obwohl beide Server auf 0.82.288 stehen; im Protokoll
+  des Helfers `pdh-ha-witness-updater-1` stehen Aufbauten „Zeuge wird von … gebracht“ nur bis 10.12.2026, heute nur „Alter Stand
+  39520b1d… wieder aufgebaut“ (10:34). Der Zeuge sieht beide Server und die Amtszeit stimmt (307) – Ursache des Stillstands des
+  Helfers klären (Updater-Skript im Verbund-Update, Quelle des Soll-Commits).
 - Valkey als optionaler Zwischenspeicher: Entwurf bestätigt (`docs/superpowers/specs/2026-12-19-valkey-zwischenspeicher-design.md`),
   Bau offen; je Server eigener Valkey, Installation über die Aktivierung, auch 10.10.0.202.
 - Auf `main` seit 19.12.2026: 0.82.280 Rechte-Hierarchie (`rights.hierarchy`) und Abteilungssicht des Administrators
