@@ -86,7 +86,14 @@
           <option value="enforce"{{if eq .Cfg.CSP "enforce"}} selected{{end}}>{{t "Durchsetzen"}}</option>
           <option value="off"{{if eq .Cfg.CSP "off"}} selected{{end}}>{{t "Aus"}}</option>
         </select></div>
-      <p class="sec-note">{{t "Die Grundregeln betreffen fremde Basisadressen und fremdes Einbetten der Seiten (frame-ancestors). Die Vorgabe sperrt nur das fremde Einbetten und meldet die übrigen Regeln; „Nur melden“ sperrt nichts; erst „Durchsetzen“ sperrt alle Regeln. Prüfe vorher, ob die Nextcloud-App und die Infobildschirme noch eingebettet werden (Liste unten und Meldungen), und beachte, dass ein nginx-Eintrag aus scripts/harden-pdh-frame-embedding.sh zusätzlich gilt. Eine strenge Skript-Regel gibt es bewusst nicht."}}</p>
+      <p class="sec-note">{{t "Die Grundregeln betreffen fremde Basisadressen und fremdes Einbetten der Seiten (frame-ancestors). Die Vorgabe sperrt nur das fremde Einbetten und meldet die übrigen Regeln; „Nur melden“ sperrt nichts; erst „Durchsetzen“ sperrt alle Regeln. Prüfe vorher, ob die Nextcloud-App und die Infobildschirme noch eingebettet werden (Liste unten und Meldungen), und beachte, dass ein nginx-Eintrag aus scripts/harden-pdh-frame-embedding.sh zusätzlich gilt. Die strenge Skript-Regel (unten) wird nie durchgesetzt."}}</p>
+      <div class="sec-field"><label for="sec-script">{{t "Strenge Skript-Regel (Nonce)"}}</label>
+        <select id="sec-script" name="csp_script_mode" class="form-input"{{if .Mirror}} disabled{{end}}>
+          <option value="report"{{if eq .Cfg.CSPScript "report"}} selected{{end}}>{{t "Nur melden: Skript-Blöcke (Vorgabe)"}}</option>
+          <option value="report-all"{{if eq .Cfg.CSPScript "report-all"}} selected{{end}}>{{t "Nur melden: Skript-Blöcke und Ereignis-Attribute"}}</option>
+          <option value="off"{{if eq .Cfg.CSPScript "off"}} selected{{end}}>{{t "Aus"}}</option>
+        </select>
+        <span class="sec-note">{{t "Jede Seite bekommt eine eigene Nonce; geprüft wird, ob alle Skripte sie tragen. Es wird nichts gesperrt. Bleiben die Meldungen script-src-elem und script-src-attr leer, lässt sich die Regel später durchsetzen."}}</span></div>
       <div class="sec-field"><label for="sec-frame">{{t "Weitere Herkünfte, die das PDH einbetten dürfen (einer je Zeile)"}}</label>
         <textarea id="sec-frame" name="frame_origins" class="form-input" rows="3" placeholder="https://cloud.example.org"{{if .Mirror}} disabled{{end}}>{{.FrameText}}</textarea>
         <span class="sec-note">{{t "Immer erlaubt:"}} <code>{{.OwnOrigins}}</code> ({{t "diese Seite, die öffentliche Adresse und Nextcloud"}})</span></div>

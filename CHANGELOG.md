@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.281] – 2026-12-19
+
+### Sicherheit
+
+- Strenge Skript-Regel mit Nonce, zunächst nur melden: Jede Seite bekommt eine eigene Nonce, und das PDH prüft in der Vorgabe „Nur melden“, ob alle Skript-Blöcke sie tragen. Es wird nichts gesperrt. Unter Verwaltung → Server → Security wählst du „Nur melden: Skript-Blöcke (Vorgabe)“, „Nur melden: Skript-Blöcke und Ereignis-Attribute“ oder „Aus“; die Meldungen (script-src-elem, script-src-attr) stehen in der Tabelle der Content-Security-Policy. Durchgesetzt wird die Regel erst, wenn diese Meldungen leer sind.
+- Dateien unter `/uploads` mit Zugangsschlüssel: Auch hier gelten jetzt eine beendete Terminal-PDH-Sitzung und ein gesperrtes oder entkoppeltes Terminal wie in der Oberfläche.
+- Dateien unter `/uploads` im Modus „Aus“ (Notbremse) bekommen `Cache-Control: private, no-cache` und landen nie in einem gemeinsamen Zwischenspeicher.
+- Die Fotos der Lieferschein-Erkennung werden nur noch ausgeliefert, wenn die Adresse eine Datei und keinen Ordner meint (keine Ordnerliste).
+- Geprüft und schon vorher in Ordnung: Word- und Excel-Vorschau bereinigen den Inhalt (nur erlaubte Tags, keine Skripte, keine fremden Bilder); Schlüssel deaktivierter Benutzer werden an der Schnittstelle höchstens 30 Sekunden lang weiter angenommen; Systembenutzer legt und ändert nur, wer das Recht „Systembenutzer“ hat.
+
 ## [0.82.279] – 2026-12-19
 
 ### Sicherheit

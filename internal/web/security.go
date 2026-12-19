@@ -26,6 +26,7 @@ const (
 	keySecCSRF    = "security.csrf"          // "on" (Vorgabe) | "off" (Notbremse)
 	keySecCSP     = "security.csp_mode"      // "frame" (Vorgabe) | "report" | "enforce" | "off"
 	keySecUploads = "security.uploads_mode"  // "report" (Vorgabe) | "enforce" | "off" – Dateien unter /uploads (uploads_guard.go)
+	keySecScript  = "security.csp_script_mode" // "report" (Vorgabe) | "report-all" | "off" – strenge Skript-Regel mit Nonce, nur melden (csp_nonce.go)
 	keySecFrame   = "security.frame_origins" // weitere Herkünfte, die das PDH einbetten dürfen
 	keySecCORS    = "security.cors_origins"  // Herkünfte mit CORS-Zugriff auf die Schnittstellen
 	keySecHosts   = "security.trusted_hosts" // weitere Rechnernamen für die Herkunftsprüfung (CSRF)
@@ -47,6 +48,7 @@ type secConfig struct {
 	CSRF         bool
 	CSP          string // off | report | frame | enforce (frame: Einbetten durchsetzen, sonst melden – Vorgabe)
 	Uploads      string // off | report | enforce (Dateien unter /uploads)
+	CSPScript    string // off | report | report-all (strenge Skript-Regel, nie durchgesetzt)
 	Frame        []string
 	CORS         []string
 	Hosts        []string
@@ -59,7 +61,16 @@ type secConfig struct {
 }
 
 func defaultSecConfig() *secConfig {
-	return &secConfig{CSRF: true, CSP: "frame", Uploads: "report", BodyMB: secDefaultBodyMB}
+	return &secConfig{CSRF: true, CSP: "frame", Uploads: "report", CSPScript: cspScriptReport, BodyMB: secDefaultBodyMB}
+}
+
+// secFallbackConfig: Stand, solange die Einstellungen noch nie gelesen werden konnten (Datenbank beim Start nicht
+// erreichbar): die Dateien unter /uploads nicht lockern. Ohne Datenbank lässt sich ohnehin nichts prüfen (503);
+// war „Durchsetzen“ gespeichert, gilt es weiter.
+func secFallbackConfig() *secConfig {
+	c := defaultSecConfig()
+	c.Uploads = "enforce"
+	return c
 }
 
 // secState: Zwischenspeicher und Zähler im Handler.
@@ -118,10 +129,7 @@ func (h *Handler) secCfg() *secConfig {
 	s.loading = false
 	if err != nil {
 		if s.cfg == nil {
-			s.cfg = defaultSecConfig()
-			// Nie gelesen (Datenbank beim Start nicht erreichbar): die Dateien unter /uploads nicht lockern. Ohne
-			// Datenbank lässt sich ohnehin nichts prüfen (503); war „Durchsetzen“ gespeichert, gilt es weiter.
-			s.cfg.Uploads = "enforce"
+			s.cfg = secFallbackConfig()
 		}
 		s.at = time.Now().Add(secCacheTTL - secRetryAfter) // bald noch einmal versuchen
 		return s.cfg
@@ -165,6 +173,10 @@ func parseSecConfig(v map[string]string) *secConfig {
 	switch v[keySecUploads] {
 	case "off", "enforce", "report":
 		c.Uploads = v[keySecUploads]
+	}
+	switch v[keySecScript] {
+	case cspScriptOff, cspScriptReport, cspScriptReportAll:
+		c.CSPScript = v[keySecScript]
 	}
 	c.Frame = splitOrigins(v[keySecFrame])
 	c.CORS = splitOrigins(v[keySecCORS])
@@ -339,7 +351,8 @@ func (h *Handler) secFrameFallback(hd http.Header, r *http.Request, c *secConfig
 const secReportPath = "/security/csp-report"
 
 // secBasePolicy: die Grundregeln. object-src bleibt 'self' (nicht 'none'), weil die PDF-Vorschau des Browsers
-// sonst gesperrt würde; keine script-src-Regel – die Seiten tragen eigene Skripte.
+// sonst gesperrt würde; keine script-src-Regel – die Seiten tragen eigene Skripte. Die strenge Skript-Regel mit Nonce
+// kommt getrennt und nur als Report-Only (csp_nonce.go).
 func secBasePolicy(anc []string) string {
 	return "object-src 'self'; base-uri 'self'; frame-ancestors " + strings.Join(anc, " ")
 }
@@ -373,6 +386,13 @@ func (h *Handler) SecurityMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := h.secCfg()
 		h.secHeaders(w, r, c)
+		if c.CSPScript != cspScriptOff && cspNonceWanted(r) { // strenge Skript-Regel nur melden (csp_nonce.go)
+			if n := newCSPNonce(); n != "" {
+				nw := &nonceWriter{ResponseWriter: w, mode: c.CSPScript, nonce: n}
+				defer nw.finish()
+				w = nw
+			}
+		}
 		if writingMethod(r.Method) {
 			if c.CSRF && csrfRefused(r, h.mailConfig().PublicURL, c.Hosts) {
 				h.sec.csrfBlocked.Add(1)
