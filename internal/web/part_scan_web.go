@@ -258,8 +258,8 @@ func (h *Handler) InventoryScanFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	rel := uploadsRel("/uploads/" + files[n].Path)
-	if !strings.HasPrefix(rel, "inventory-scans/") {
+	rel := uploadsRelStored(files[n].Path)
+	if !strings.HasPrefix(rel, "inventory-scans/") || uploadsPathTricky("/"+rel) {
 		http.NotFound(w, r)
 		return
 	}

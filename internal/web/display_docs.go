@@ -177,7 +177,12 @@ func (h *Handler) GlobalDoc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r2 := r.Clone(r.Context())
-	r2.URL = &url.URL{Path: "/uploads/" + uploadsRel("/uploads/"+filepath.ToSlash(rel))}
+	rel = uploadsRelStored(rel)
+	if rel == "" || uploadsPathTricky("/"+rel) {
+		http.NotFound(w, r)
+		return
+	}
+	r2.URL = &url.URL{Path: "/uploads/" + rel}
 	w.Header().Set("Cache-Control", "private, no-cache")
 	newUploadsHandler(attachments.UploadDir, nil).ServeHTTP(w, r2)
 }

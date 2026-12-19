@@ -132,20 +132,29 @@ func uploadsIn(first string, list []string) bool {
 
 // uploadsGuard: die Prüfung vor der Auslieferung (uploadsGuard in uploads.go).
 func (h *Handler) uploadsGuard(w http.ResponseWriter, r *http.Request, rel string) (uploadsGrant, bool) {
+	first := uploadsFirst(rel)
+	key := uploadsDirKey(first)
+	// Gesperrte Ordner gelten immer – auch in der Notbremse „aus“ (die betrifft nur Anmeldung und Sicht). Verglichen
+	// wird wie Windows den Ordner öffnet (Groß-/Kleinschreibung, Punkte und Leerzeichen am Ende, „:“-Strom).
+	if uploadsIn(key, uploadsBlockedDirs) {
+		h.uploadsCount(upClassPrivate, upReasonBlocked, "")
+		uploadsDeny(w)
+		http.NotFound(w, r)
+		return uploadsGrant{}, false
+	}
+	if uploadsIn(key, uploadsPublicDirs) {
+		if first != key { // eine andere Schreibweise desselben Ordners ist keine öffentliche Datei
+			uploadsDeny(w)
+			http.NotFound(w, r)
+			return uploadsGrant{}, false
+		}
+		return uploadsGrant{cache: "public, max-age=3600"}, true
+	}
 	mode := h.secCfg().Uploads
 	if mode == "off" {
 		return uploadsGrant{}, true
 	}
 	enforce := mode == "enforce"
-	first := uploadsFirst(rel)
-	if uploadsIn(first, uploadsPublicDirs) {
-		return uploadsGrant{cache: "public, max-age=3600"}, true
-	}
-	if uploadsIn(first, uploadsBlockedDirs) {
-		h.uploadsCount(upClassPrivate, upReasonBlocked, "")
-		http.NotFound(w, r)
-		return uploadsGrant{}, false
-	}
 	user := h.uploadsActor(r)
 	v := h.uploadJudge(r, user, rel)
 	grant := uploadsGrant{filename: v.filename, cache: "private, no-cache"}
@@ -157,6 +166,7 @@ func (h *Handler) uploadsGuard(w http.ResponseWriter, r *http.Request, rel strin
 	if !enforce {
 		return grant, true
 	}
+	uploadsDeny(w)
 	switch {
 	case v.reason == upReasonUnchecked:
 		w.Header().Set("Retry-After", "5")
@@ -169,6 +179,12 @@ func (h *Handler) uploadsGuard(w http.ResponseWriter, r *http.Request, rel strin
 		http.NotFound(w, r)
 	}
 	return uploadsGrant{}, false
+}
+
+// uploadsDeny: jede Ablehnung (Umleitung, 401, 404, 503) darf kein Zwischenspeicher (z. B. Cloudflare) behalten –
+// sonst bekäme auch die berechtigte Person später dieselbe Ablehnung.
+func uploadsDeny(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "private, no-store")
 }
 
 // uploadsIsDocumentRequest: öffnet der Browser die Datei als Seite (Adresse eingetippt oder angeklickt) statt sie in

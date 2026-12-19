@@ -43,7 +43,15 @@ func newUploadsHandler(dir string, guard uploadsGuard) http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		if guard != nil && uploadsPathTricky(r.URL.Path) {
+			uploadsDeny(w)
+			http.NotFound(w, r)
+			return
+		}
 		if uploadsHidden(r.URL.Path) || uploadsInPrivate(dir, r.URL.Path) || uploadsIsDir(dir, r.URL.Path) {
+			if guard != nil {
+				uploadsDeny(w)
+			}
 			http.NotFound(w, r)
 			return
 		}
@@ -71,10 +79,40 @@ func newUploadsHandler(dir string, guard uploadsGuard) http.Handler {
 	})
 }
 
-// uploadsRel: der bereinigte Pfad unter uploads ("ticket/<id>/1.jpg"); "" für die Wurzel.
+// uploadsRel: der bereinigte Pfad unter uploads ("ticket/<id>/1.jpg"); "" für die Wurzel. Gebildet genau wie
+// http.FileServer ihn bildet (path.Clean, kein Ersetzen von „\“) – sonst prüfte die Klassenregel eine andere Datei
+// als die, die ausgeliefert wird. Pfade mit „\“ oder „..“ lässt uploadsPathTricky schon vorher abweisen.
 func uploadsRel(urlPath string) string {
 	rest := strings.TrimPrefix(strings.TrimPrefix(urlPath, "/uploads"), "/")
-	return strings.TrimPrefix(path.Clean("/"+strings.ReplaceAll(rest, `\`, "/")), "/")
+	return strings.TrimPrefix(path.Clean("/"+rest), "/")
+}
+
+// uploadsRelStored: wie uploadsRel für einen in der Datenbank gespeicherten Pfad (kann „\“ oder ein Präfix
+// „uploads/“ enthalten).
+func uploadsRelStored(stored string) string {
+	return uploadsRel("/uploads/" + strings.TrimPrefix(strings.ReplaceAll(stored, `\`, "/"), "uploads/"))
+}
+
+// uploadsPathTricky: Pfade, die nie eine echte Datei meinen: „\“ (nach dem Dekodieren, auch aus %5C) und „..“.
+func uploadsPathTricky(urlPath string) bool {
+	if strings.Contains(urlPath, `\`) {
+		return true
+	}
+	for _, seg := range strings.Split(urlPath, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+// uploadsDirKey: der Ordnername so, wie Windows ihn öffnet (ohne Punkte und Leerzeichen am Ende, ohne „:“-Strom,
+// ohne Rücksicht auf Groß-/Kleinschreibung) – für die Klassenregeln der Ordner.
+func uploadsDirKey(seg string) string {
+	if i := strings.IndexByte(seg, ':'); i >= 0 {
+		seg = seg[:i]
+	}
+	return strings.ToLower(strings.TrimRight(seg, ". "))
 }
 
 // uploadType: fester Inhaltstyp je Endung und ob die Datei im Browser angezeigt werden darf (inline).

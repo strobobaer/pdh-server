@@ -119,6 +119,9 @@ func (h *Handler) secCfg() *secConfig {
 	if err != nil {
 		if s.cfg == nil {
 			s.cfg = defaultSecConfig()
+			// Nie gelesen (Datenbank beim Start nicht erreichbar): die Dateien unter /uploads nicht lockern. Ohne
+			// Datenbank lässt sich ohnehin nichts prüfen (503); war „Durchsetzen“ gespeichert, gilt es weiter.
+			s.cfg.Uploads = "enforce"
 		}
 		s.at = time.Now().Add(secCacheTTL - secRetryAfter) // bald noch einmal versuchen
 		return s.cfg
