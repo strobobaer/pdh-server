@@ -21,7 +21,10 @@ type Override struct {
 // services.terminal ist Hostzugriff (Shell auf dem Server) – es gibt ihn nur einzeln und nur
 // überall (Terminal zum Linux-Host, Migration 393). forms.slides (Folien des Infobildschirms gestalten, D6) wird nur
 // ausdrücklich vergeben: der Formular-Administrator (forms.admin) schließt es nicht ein.
-var notInAreaAdmin = map[string]bool{"services.terminal": true, "forms.slides": true}
+//
+// mcp.read_external (Daten gehen an den KI-Anbieter, Rechte-Hierarchie 10c): wer es bisher über mcp.admin
+// hatte, bekommt es per Migration 422 ausdrücklich.
+var notInAreaAdmin = map[string]bool{"services.terminal": true, "forms.slides": true, "mcp.read_external": true}
 
 // AreaAdminKey: das Bereichsadministrator-Recht, das permissionKey
 // einschließt ("" = keins, z. B. für die Admin-Rechte selbst).
@@ -40,6 +43,26 @@ func AreaAdminKey(permissionKey string) string {
 func (s *Service) Scope(userID, roleKey, permissionKey string) (all bool, departments []string) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	switch s.hierMode {
+	case HierarchyOn:
+		return s.scopeCalc(userID, roleKey, permissionKey, true)
+	case HierarchyReport:
+		all, departments = s.scopeCalc(userID, roleKey, permissionKey, false)
+		if _, ok := impliedBy[permissionKey]; ok {
+			nAll, nDepts := s.scopeCalc(userID, roleKey, permissionKey, true)
+			if widens(all, departments, nAll, nDepts) {
+				s.reportWiden(userID, roleKey, permissionKey)
+			}
+		}
+		return all, departments
+	}
+	return s.scopeCalc(userID, roleKey, permissionKey, false)
+}
+
+// scopeCalc rechnet Scope ohne Sperre (der Aufrufer hält s.mu). hier = Rechte-Hierarchie einrechnen:
+// die Tätigkeitsrechte, die permissionKey einschließen, zählen mit; ein Verbot von permissionKey
+// an der Person geht allem vor.
+func (s *Service) scopeCalc(userID, roleKey, permissionKey string, hier bool) (all bool, departments []string) {
 	add := func(key string) {
 		if all {
 			return
@@ -64,10 +87,15 @@ func (s *Service) Scope(userID, roleKey, permissionKey string) (all bool, depart
 		}
 	}
 	add(permissionKey)
-	if admin := AreaAdminKey(permissionKey); admin != "" {
-		// ein ausdrückliches Verbot des Einzelrechts gilt auch gegen den Bereichsadmin
-		if o, ok := s.userOverrides[userID][permissionKey]; !(ok && userID != "" && !o.Granted) {
+	// ein ausdrückliches Verbot des Einzelrechts gilt auch gegen den Bereichsadmin und gegen jede Ableitung
+	if !s.deniedLocked(userID, permissionKey) {
+		if admin := AreaAdminKey(permissionKey); admin != "" {
 			add(admin)
+		}
+		if hier {
+			for _, k := range impliedBy[permissionKey] {
+				add(k)
+			}
 		}
 	}
 	if all {

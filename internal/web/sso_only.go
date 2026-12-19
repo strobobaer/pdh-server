@@ -37,6 +37,7 @@ var ssoPasswordRules = map[string]bool{
 	"passwort-aendern":     false, // Mein Konto: Kennwort ändern
 	ssoReauthMethod:        true,  // Bestätigung vor Verbinden/Lösen (sso_reauth.go): bei „Nur SSO“ nur für Ausnahmen
 	saverUnlockMethod:      false, // Bildschirmschoner entsperren (F1)
+	adminHomeMethod:        false, // Abteilung freigeben (admin_home.go): bestätigt nur die eigene, schon angemeldete Sitzung
 	hostTermPasswordMethod: true,  // Terminal zum Host: Kennwort vor jedem Öffnen; bei „Nur SSO“ nur Ausnahmen, sonst SSO-Neuanmeldung
 }
 

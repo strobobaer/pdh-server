@@ -400,6 +400,9 @@ type Service struct {
 	deptParent       map[string]string              // Abteilung -> übergeordnete Abteilung
 	roleLevels       map[string]int                 // roleKey -> Rangstufe
 	maxRoleLevel     int
+	hierMode         HierarchyMode // Rückfallschalter rights.hierarchy (hierarchy.go)
+	repMu            sync.Mutex
+	reported         map[string]bool
 	idleTimeoutMin   int
 	overrideTimeoutM int
 }
@@ -456,7 +459,13 @@ func (s *Service) RefreshCache(ctx context.Context) error {
 		}
 	}
 
+	hierMode := HierarchyReport
+	if v, herr := s.repo.GetSetting(ctx, HierarchySetting); herr == nil {
+		hierMode = ParseHierarchyMode(v)
+	}
+
 	s.mu.Lock()
+	s.hierMode = hierMode
 	s.permCache = m
 	s.userOverrides = overrides
 	s.deptParent = parents

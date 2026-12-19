@@ -1670,7 +1670,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)              // Firmenvorgabe des Lesebereichs (feed_columns.go)
 	r.Get("/admin/geraeteidentitaeten", h.DeviceIdentitiesPage)             // Pipinet: Geraeteidentitaeten (device_identity_page.go)
 	r.Post("/admin/geraeteidentitaeten/{id}/sperren", h.DeviceIdentityRevoke)
-	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)
+	r.Get("/abteilung/freigeben", h.AdminHomeUnlock)                        // Kennwort für fremde Abteilung (admin_home.go)
+	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
+	r.Get("/admin/direktlinks", h.DirectLinksPage)                         // Direktlinks fuer Geraete-Seiten (direktlinks.go)
 	h.securityRoutes(r)                                                     // Seite Security, Sammelweg fuer CSP-Meldungen (security_page.go)
 	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
@@ -3654,8 +3656,11 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), "user", user)
-		r = r.WithContext(ctx)
+		r = withSessionFingerprint(r.WithContext(ctx)) // Sitzung für die Stammabteilung der Administratoren (admin_home.go)
 		if h.mirrorGate(w, r) { // Spiegel: Regel C, eingeschränkter Modus (mirror.go)
+			return
+		}
+		if h.adminHomeGate(w, r, user) { // Administrator mit Stammabteilung: Kennwort für fremde Abteilung
 			return
 		}
 		h.presenceTouch(user.ID) // Anwesenheit (Seitenleiste „Aktivität“)
@@ -5032,6 +5037,7 @@ type RolesPageData struct {
 	PermissionCount  int
 	Matrix           map[string]map[string]bool   // roleID -> permissionID -> granted
 	MatrixDept       map[string]map[string]string // roleID -> permissionID -> Abteilung ("" = alle)
+	RoleVia          map[string]map[string]string // roleID -> permissionID -> „‚…‘“ (abgeleitet durch, Rechte-Hierarchie)
 	CanGrant         map[string]bool              // permKey -> darf die handelnde Person vergeben (rbac_guard.go)
 	NextRoleLevel    int
 	Departments      []deptView
@@ -5167,6 +5173,7 @@ func (h *Handler) RolesPage(w http.ResponseWriter, r *http.Request) {
 		PermissionCount:  len(perms),
 		Matrix:           matrix,
 		MatrixDept:       matrixDept,
+		RoleVia:          h.roleViaLabels(roles, perms, matrix),
 		CanGrant:         canGrant,
 		NextRoleLevel:    nextRoleLevel,
 		Departments:      depts,

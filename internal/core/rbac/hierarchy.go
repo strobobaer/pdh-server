@@ -1,0 +1,301 @@
+package rbac
+
+import (
+	"log/slog"
+	"sort"
+	"strings"
+)
+
+// Rechte-Hierarchie (Entwurf docs/superpowers/specs/2026-12-19-rechte-hierarchie-design.md):
+// Lesen ist die unterste Stufe eines Bereichs. Jedes Tätigkeitsrecht schließt das Lesen desselben
+// Bereichs in derselben Abteilung ein, der Bereichsadministrator (<bereich>.admin, siehe scope.go)
+// schließt jedes Recht seines Bereichs ein, ein ausdrückliches Verbot an der Person geht immer vor.
+//
+// Diese Tabelle ist die einzige Stelle, an der festgelegt wird, was was einschließt. Jedes neue
+// Recht wird hier eingeordnet: als Glied einer Kette (permImplies), als Spitze (<bereich>.admin)
+// oder als eigenständiges Recht mit Begründung (permStandalone). TestPermHierarchyCoversAllPermissions
+// schlägt sonst fehl.
+
+// HierarchyMode: Rückfallschalter rights.hierarchy (app_settings).
+type HierarchyMode int
+
+const (
+	// HierarchyReport: Prüfungen liefern das alte Ergebnis; wo die Hierarchie ein anderes
+	// Ergebnis brächte, steht einmal je Prozess eine Zeile im Server-Protokoll (Vorgabe).
+	HierarchyReport HierarchyMode = iota
+	// HierarchyOn: die Hierarchie gilt.
+	HierarchyOn
+	// HierarchyOff: wie früher, keine Berechnung.
+	HierarchyOff
+)
+
+// HierarchySetting: Schlüssel in app_settings.
+const HierarchySetting = "rights.hierarchy"
+
+// ParseHierarchyMode: "on" | "report" | "off"; alles andere (auch leer) gilt als „nur melden“.
+func ParseHierarchyMode(v string) HierarchyMode {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "on", "an", "1", "true":
+		return HierarchyOn
+	case "off", "aus", "0", "false":
+		return HierarchyOff
+	}
+	return HierarchyReport
+}
+
+func (m HierarchyMode) String() string {
+	switch m {
+	case HierarchyOn:
+		return "on"
+	case HierarchyOff:
+		return "off"
+	}
+	return "report"
+}
+
+// permImplies: Tätigkeitsrecht -> Rechte, die es direkt einschließt. Nur Glieder desselben Bereichs.
+// Der Bereichsadministrator steht nicht hier (er folgt dem Präfix, AreaAdminKey).
+var permImplies = map[string][]string{
+	// Vorgänge
+	"faults.edit": {"faults.view"}, "faults.resolve": {"faults.view"}, "faults.reopen": {"faults.view"},
+	"tickets.edit": {"tickets.view"}, "tickets.resolve": {"tickets.view"}, "tickets.reopen": {"tickets.view"},
+	"tasks.edit": {"tasks.view"}, "tasks.reopen": {"tasks.view"},
+	"projects.edit":    {"projects.view"},
+	"maintenance.edit": {"maintenance.view"}, "maintenance.complete": {"maintenance.view"}, "maintenance.reopen": {"maintenance.view"},
+	"setup.edit": {"setup.view"}, "setup.reopen": {"setup.view"},
+	"downtime.edit": {"downtime.view"}, "downtime.reopen": {"downtime.view"},
+	"kvp.manage": {"kvp.view"},
+	// Formulare (forms.slides bleibt eigenständig)
+	"forms.create": {"forms.view"}, "forms.print": {"forms.view"}, "forms.release": {"forms.view"}, "forms.labels": {"forms.view"},
+	// Anlagen, IT, Lager, Beschaffung, Stammdaten
+	"infrastructure.edit": {"infrastructure.view"}, "infrastructure.obligations": {"infrastructure.view"},
+	"infrastructure.readings": {"infrastructure.view"}, "infrastructure.cyber": {"infrastructure.view"},
+	"infrastructure.watch": {"infrastructure.view"},
+	"it.edit":              {"it.view"}, "it.categories": {"it.view"}, "it.netsync": {"it.view"},
+	"inventory.create": {"inventory.view"}, "inventory.edit": {"inventory.view"}, "inventory.book": {"inventory.view"},
+	"inventory.correct": {"inventory.view"}, "inventory.storno": {"inventory.view"}, "inventory.audit": {"inventory.view"},
+	"inventory.review":      {"inventory.view"},
+	"procurement.contracts": {"procurement.view"}, "procurement.kanban": {"procurement.view"}, "procurement.order": {"procurement.view"},
+	"procurement.purchase": {"procurement.view"}, "procurement.receive": {"procurement.view"}, "procurement.invoice": {"procurement.view"},
+	"directory.edit": {"directory.view"}, "directory.credentials": {"directory.view"},
+	"gauges.edit": {"gauges.view"}, "gauges.issue": {"gauges.view"}, "gauges.calibrate": {"gauges.view"},
+	"lab.edit": {"lab.view"}, "lab.test": {"lab.view"}, "lab.release": {"lab.view"},
+	"legal.edit": {"legal.view"},
+	"ms.edit":    {"ms.view"}, "ms.manage": {"ms.view"}, "ms.approve": {"ms.view"},
+	"energy.edit": {"energy.view"}, "energy.thresholds": {"energy.view"},
+	"esppdh.edit": {"esppdh.view"}, "esppdh.ota": {"esppdh.view"},
+	"sync.edit": {"sync.view"}, "sync.run": {"sync.view"},
+	"datanet.edit": {"datanet.view"},
+	"shifts.edit":  {"shifts.view"}, "shifts.duties": {"shifts.view"},
+	"attendance.edit": {"attendance.view"},
+	"hmi.manage":      {"hmi.view"}, "hmi.control": {"hmi.view"},
+	"import.write": {"import.read"}, "import.execute": {"import.read"}, "import.tia": {"import.read"},
+	"export.write": {"export.read"}, "export.execute": {"export.read"},
+	"printers.manage": {"printers.use"},
+	// Unter-Administratoren der Verwaltung schließen ihr Grundrecht ein
+	"system.network_admin": {"system.network"}, "system.certs_admin": {"system.certs"},
+	"system.snmp_admin": {"system.snmp"}, "system.file_mirror_admin": {"system.file_mirror"},
+	"system.nextcloud_drives_write": {"system.nextcloud_drives"},
+}
+
+// permStandalone: Rechte ohne Kette – mit Begründung (Entwurf 3.3 und Bereiche ohne Leserecht).
+var permStandalone = map[string]string{
+	"forms.slides":                "Öffentliche Anzeige ohne Anmeldung: nur ausdrücklich, nur überall",
+	"services.view":               "Dienste: nur Lesestufe, es gibt kein Tätigkeitsrecht darüber",
+	"services.terminal":           "Shell auf dem Linux-Host: nur einzeln, nur überall",
+	"lab.request":                 "Antrag stellen: schließt nicht ein, alle Prüfaufträge der Abteilung zu sehen",
+	"app.use":                     "Zugang eines Telefons",
+	"app.create":                  "App: keine Lesestufe, eigener Zugang",
+	"app.cockpit":                 "App: eigene Funktion",
+	"app.sensors.view":            "App: eigene Sensorsicht",
+	"mcp.use":                     "KI-Zugang: Außenwirkung, bewusst vergeben",
+	"mcp.write":                   "KI-Zugang: Außenwirkung, bewusst vergeben",
+	"mcp.read_external":           "KI-Zugang: Daten gehen an den KI-Anbieter, nur ausdrücklich",
+	"vpn.use":                     "Eigene Zugänge ins Maschinennetz: bewusst vergeben",
+	"vpn.manage":                  "Eigene Zugänge ins Maschinennetz: bewusst vergeben",
+	"hmi.kiosk":                   "Kennzeichen von Geräten, keine Lesestufe",
+	"terminal.selectable":         "Kennzeichen von Geräten, keine Lesestufe",
+	"terminal.test":               "Prüfzugang am Terminal",
+	"terminal.slides.edit":        "abgelöst durch forms.slides (Migration 416), nirgends mehr geprüft",
+	"esppdh.values":               "Eigenes Leserecht für Sensorwerte am Terminal",
+	"attendance.correct_own":      "betrifft nur die eigene Person",
+	"absences.request":            "betrifft nur die eigene Person",
+	"absences.approve":            "Abwesenheit: Bereich ohne Leserecht",
+	"absences.view_all":           "Lesestufe für fremde Daten, nichts schließt sie ein",
+	"timetracking.view_all":       "Lesestufe für fremde Daten, nichts schließt sie ein",
+	"bm.issue":                    "Betriebsmittelausgabe: Bereich ohne Leserecht",
+	"bm.order":                    "Betriebsmittelausgabe: Bereich ohne Leserecht",
+	"bm.approve":                  "Betriebsmittelausgabe: Bereich ohne Leserecht",
+	"leitstand.manage":            "Leitstand: Bereich ohne Leserecht",
+	"leitstand.upload":            "Leitstand: Bereich ohne Leserecht",
+	"infrastructure.construction": "Sonderrecht des Projektmodus, wirkt nur zusammen mit einem Fachrecht",
+	"infrastructure.invest":       "Sonderrecht des Projektmodus, wirkt nur zusammen mit einem Fachrecht",
+	"screensaver.assign":          "Bildschirmschoner: Bereich ohne Leserecht",
+	"screensaver.release":         "Bildschirmschoner: Bereich ohne Leserecht",
+	"screensaver.windows":         "Bildschirmschoner: Bereich ohne Leserecht",
+	"devices.admin":               "Geräteidentitäten: nur Administratoren",
+	"calendar.view":               "Einzelrecht ohne Bereich",
+	"statistics.view":             "Einzelrecht ohne Bereich",
+	"categories.manage":           "Einzelrecht ohne Bereich",
+	"chat.use":                    "Einzelrecht ohne Bereich",
+	"company.edit":                "Einzelrecht ohne Bereich",
+	"costcenters.manage":          "Einzelrecht ohne Bereich",
+	"fieldsets.manage":            "Einzelrecht ohne Bereich",
+	"fieldsets.options":           "Einzelrecht ohne Bereich",
+	"m365.templates.manage":       "Einzelrecht ohne Bereich",
+	"pki.manage":                  "Einzelrecht ohne Bereich",
+	"support.manage":              "Einzelrecht ohne Bereich",
+	"trainings.manage":            "Einzelrecht ohne Bereich",
+	"users.private_data":          "Einzelrecht ohne Bereich",
+	"users.system":                "Einzelrecht ohne Bereich",
+	"work.board_move":             "Einzelrecht ohne Bereich",
+	"labels.design":               "abgelöst durch forms.labels, nirgends mehr geprüft",
+	"protocols.admin":             "abgelöst durch forms.*, nirgends mehr geprüft",
+	"protocols.create":            "abgelöst durch forms.*, nirgends mehr geprüft",
+	"protocols.release":           "abgelöst durch forms.*, nirgends mehr geprüft",
+	"protocols.send":              "abgelöst durch forms.*, nirgends mehr geprüft",
+	"protocols.view":              "abgelöst durch forms.*, nirgends mehr geprüft",
+}
+
+// standaloneByPrefix: ganze Gruppen ohne Kette (Verwaltung und Bereichs-Anzeige).
+var standaloneByPrefix = map[string]string{
+	"system":  "Verwaltung: keine gemeinsame Lesestufe, kein Sammelrecht system.admin",
+	"bereich": "blendet nur Bereiche der Seitenleiste aus, nie Teil einer Kette",
+}
+
+// impliedBy: Recht -> alle Rechte, die es direkt oder über mehrere Stufen einschließen
+// (ohne den Bereichsadministrator, der folgt dem Präfix).
+var impliedBy = func() map[string][]string {
+	closure := map[string]map[string]bool{}
+	var walk func(from, cur string, seen map[string]bool)
+	walk = func(from, cur string, seen map[string]bool) {
+		for _, nxt := range permImplies[cur] {
+			if seen[nxt] {
+				continue
+			}
+			seen[nxt] = true
+			if closure[nxt] == nil {
+				closure[nxt] = map[string]bool{}
+			}
+			closure[nxt][from] = true
+			walk(from, nxt, seen)
+		}
+	}
+	for from := range permImplies {
+		walk(from, from, map[string]bool{from: true})
+	}
+	out := map[string][]string{}
+	for perm, set := range closure {
+		for k := range set {
+			out[perm] = append(out[perm], k)
+		}
+		sort.Strings(out[perm])
+	}
+	return out
+}()
+
+// Impliers: alle Rechte, aus denen sich perm ergibt (perm selbst, die Tätigkeitsrechte, die es
+// einschließen, und der Bereichsadministrator) – z. B. für `p.key = ANY($1)` in Empfängerlisten.
+func Impliers(perm string) []string {
+	out := []string{perm}
+	out = append(out, impliedBy[perm]...)
+	if admin := AreaAdminKey(perm); admin != "" {
+		out = append(out, admin)
+	}
+	return out
+}
+
+// HierarchyMode: aktueller Schalter (aus der Datenbank geladen).
+func (s *Service) HierarchyMode() HierarchyMode {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.hierMode
+}
+
+// SetHierarchyMode setzt den Schalter im Zwischenspeicher (Tests; sonst RefreshCache).
+func (s *Service) SetHierarchyMode(m HierarchyMode) {
+	s.mu.Lock()
+	s.hierMode = m
+	s.mu.Unlock()
+}
+
+// EffectiveImpliers: wie Impliers, aber nur, wenn die Hierarchie wirkt; sonst nur perm selbst
+// (so verhalten sich die Empfängerlisten wie vorher, solange sie „nur melden“ oder aus ist).
+func (s *Service) EffectiveImpliers(perm string) []string {
+	if s.HierarchyMode() == HierarchyOn {
+		return Impliers(perm)
+	}
+	return []string{perm}
+}
+
+// ImpliedVia: hat die Person perm selbst (direct) und über welche Rechte zusätzlich (via, nur bei
+// wirkender Hierarchie). Für die Anzeige „durch ‚…‘“. userID "" prüft nur die Rolle.
+func (s *Service) ImpliedVia(userID, roleKey, perm string) (direct bool, via []string) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	direct = s.hasDirect(userID, roleKey, perm)
+	if s.hierMode != HierarchyOn || s.deniedLocked(userID, perm) {
+		return direct, nil
+	}
+	cands := append([]string(nil), impliedBy[perm]...)
+	if admin := AreaAdminKey(perm); admin != "" {
+		cands = append(cands, admin)
+	}
+	for _, k := range cands {
+		if s.hasDirect(userID, roleKey, k) {
+			via = append(via, k)
+		}
+	}
+	return direct, via
+}
+
+// hasDirect: hat die Person das Recht ausdrücklich (Einzelrecht vor Rolle), ohne Ableitung.
+func (s *Service) hasDirect(userID, roleKey, key string) bool {
+	if o, ok := s.userOverrides[userID][key]; ok && userID != "" {
+		return o.Granted
+	}
+	_, ok := s.permCache[roleKey][key]
+	return ok
+}
+
+func (s *Service) deniedLocked(userID, key string) bool {
+	o, ok := s.userOverrides[userID][key]
+	return ok && userID != "" && !o.Granted
+}
+
+// reportWiden schreibt einmal je Prozess, Person und Recht eine Zeile, wenn die Hierarchie ein
+// Ergebnis ändern würde (Modus „nur melden“).
+func (s *Service) reportWiden(userID, roleKey, perm string) {
+	key := userID + "|" + roleKey + "|" + perm
+	s.repMu.Lock()
+	if s.reported == nil {
+		s.reported = map[string]bool{}
+	}
+	if s.reported[key] || len(s.reported) > 20000 {
+		s.repMu.Unlock()
+		return
+	}
+	s.reported[key] = true
+	s.repMu.Unlock()
+	slog.Info("Rechte-Hierarchie: würde neu erlauben", "person", userID, "rolle", roleKey, "recht", perm)
+}
+
+// widens: erlaubt das neue Ergebnis mehr als das alte?
+func widens(oldAll bool, oldDepts []string, newAll bool, newDepts []string) bool {
+	if oldAll {
+		return false
+	}
+	if newAll {
+		return true
+	}
+	have := map[string]bool{}
+	for _, d := range oldDepts {
+		have[d] = true
+	}
+	for _, d := range newDepts {
+		if !have[d] {
+			return true
+		}
+	}
+	return false
+}

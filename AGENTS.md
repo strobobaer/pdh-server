@@ -180,6 +180,10 @@ Betriebsmittel, Ressourcen und alles, was später dazukommt.
   (`h.isAreaAdmin`, Löschrouten in `gateRules`, `perm_gate.go`). Neue
   Bereiche bekommen ein eigenes `.admin`-Recht, neue Lösch-Aktionen prüfen es.
 - Rechte nur weitergeben, die man selbst hat (`mayGrant` / `mayGrantIn`).
+- **Jedes neue Recht wird in `internal/core/rbac/hierarchy.go` eingeordnet**
+  (Tätigkeitsrecht → Leserecht desselben Bereichs, oder begründet „eigenständig“;
+  `TestPermHierarchyCoversAllPermissions` schlägt sonst fehl). Eine Seite prüft
+  zum Lesen nur das Leserecht, nie „Lesen oder Bearbeiten“ von Hand.
 - **Bereiche der Seitenleiste** haben je ein Anzeigerecht `bereich.<bereich>`
   (`area_rights.go`, „Start“ ausgenommen). Es blendet nur aus und sperrt nichts.
   Ein neuer Bereich braucht sein Recht per Migration; eine Migration, die eine

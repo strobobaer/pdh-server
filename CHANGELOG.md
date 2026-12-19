@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.280] – 2026-12-19
+
+### Neu
+- Beide folgenden Funktionen wirken in dieser Version nur im Meldemodus: Sie ändern nichts, das Server-Protokoll nennt nur, wo sie etwas ändern würden. Umgeschaltet wird nur in der Datenbank (Tabelle `app_settings`, Schlüssel `rights.hierarchy` und `rights.admin_home`; je Server nach spätestens 10 Sekunden bzw. nach dem Neuladen der Rechte wirksam). Die Abteilungssicht der Stammabteilung gilt für Detailseiten und Listen der Oberfläche, nicht für Schnittstelle, KI-Zugang und Schreibwege.
+- Rechte-Hierarchie: Wer eine Tätigkeit ausführen darf (zum Beispiel Störungen bearbeiten), darf dieselben Einträge auch ansehen, und der Bereichsadministrator hat alle Rechte seines Bereichs. Ein ausdrückliches Verbot geht immer vor. Abgeleitete Rechte erscheinen in der Rollenmatrix und bei den Einzelrechten grau mit „durch …“; das Handbuch erklärt es unter „Was schließt was ein“.
+- Administrator mit Stammabteilung: Hat ein Administrator eine Stammabteilung, sieht er standardmäßig nur diese Abteilung samt Unterabteilungen; für eine andere Abteilung fragt das PDH beim Öffnen eines Eintrags nach dem Kennwort, danach gilt die Freigabe 15 Minuten.
+
+### Geändert
+- „Fremddatenbanken lesen“ (`mcp.read_external`) gehört nicht mehr zum KI-Administrator. Wer bisher KI-Administrator war, behält das Recht: Rollen und Personen bekommen es per Migration ausdrücklich; wem „KI-Administrator“ ausdrücklich verboten war, bekommt dafür ein Verbot, außer die Rolle hat das Recht schon.
+
+### Sicherheit
+- Empfängerlisten (zum Beispiel für Abwesenheits-Genehmigungen und Meldungen) berücksichtigen die abgeleiteten Rechte und ein ausdrückliches Verbot – erst, wenn `rights.hierarchy` auf „on“ steht. Im Modus „on“ antwortet das PDH bei einem Datenbankfehler lieber mit „503, später noch einmal versuchen“, als ohne Prüfung zu öffnen.
+
 ## [0.82.279] – 2026-12-19
 
 ### Sicherheit

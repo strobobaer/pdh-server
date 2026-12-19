@@ -881,17 +881,37 @@ func (h *Handler) MSActionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// permImpliers: die Rechte, aus denen sich perm ergibt (für Empfängerlisten in SQL). Wirkt die
+// Rechte-Hierarchie noch nicht, nur perm selbst.
+func (h *Handler) permImpliers(perm string) []string {
+	if h.rbac == nil {
+		return []string{perm}
+	}
+	return h.rbac.EffectiveImpliers(perm)
+}
+
+// permRecipientSQL: Bedingung für Empfängerlisten (Alias u = users): Die Person hat das Zielrecht (target) oder
+// ein Recht, aus dem es sich ergibt (keys, Liste aus permImpliers) – durch Rolle oder persönliche Freigabe.
+// Ein Verbot am Zielrecht gilt immer, ein Verbot am Ableitungsrecht nimmt nur dieses weg. Abgeleitete Rechte
+// zählen nur ohne Abteilungsbegrenzung („Tickets bearbeiten in Halle 1“ macht niemanden zum Empfänger für
+// alle); das Zielrecht selbst zählt wie bisher.
+func permRecipientSQL(keys, target string) string {
+	return strings.NewReplacer("$K", keys, "$T", target).Replace(`NOT EXISTS (SELECT 1 FROM user_permissions d JOIN permissions dp ON dp.id = d.permission_id
+		            WHERE d.user_id = u.id AND dp.key = $T AND NOT d.granted)
+		  AND EXISTS (SELECT 1 FROM permissions p WHERE p.key = ANY($K) AND (
+		    EXISTS (SELECT 1 FROM user_permissions up WHERE up.user_id = u.id AND up.permission_id = p.id AND up.granted
+		            AND (p.key = $T OR up.department_id IS NULL))
+		    OR (EXISTS (SELECT 1 FROM roles ro JOIN role_permissions rp ON rp.role_id = ro.id
+		                WHERE ro.key = u.role AND rp.permission_id = p.id AND (p.key = $T OR rp.department_id IS NULL))
+		        AND NOT EXISTS (SELECT 1 FROM user_permissions dn WHERE dn.user_id = u.id AND dn.permission_id = p.id
+		                          AND (NOT dn.granted OR (p.key <> $T AND dn.department_id IS NOT NULL)))))) -- Einzelrecht mit Abteilung engt die Rolle ein`)
+}
+
 // usersWithPerm: aktive Personen mit einem Recht (Rolle oder persönliche Freigabe), ohne exclude.
 func (h *Handler) usersWithPerm(ctx context.Context, perm, exclude string) []string {
 	rows, err := h.db.Query(ctx, `SELECT u.id::text FROM users u
-		WHERE u.active AND u.id::text <> $2 AND u.id <> $3::uuid AND (
-		  EXISTS (SELECT 1 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
-		          WHERE up.user_id = u.id AND p.key = $1 AND up.granted)
-		  OR (EXISTS (SELECT 1 FROM roles ro JOIN role_permissions rp ON rp.role_id = ro.id JOIN permissions p ON p.id = rp.permission_id
-		              WHERE ro.key = u.role AND p.key = $1)
-		      AND NOT EXISTS (SELECT 1 FROM user_permissions up JOIN permissions p ON p.id = up.permission_id
-		                      WHERE up.user_id = u.id AND p.key = $1 AND NOT up.granted)))
-		LIMIT 200`, perm, exclude, pdhSystemUserID)
+		WHERE u.active AND u.id::text <> $2 AND u.id <> $3::uuid AND `+permRecipientSQL("$1", "$4")+`
+		LIMIT 200`, h.permImpliers(perm), exclude, pdhSystemUserID, perm)
 	if err != nil {
 		return nil
 	}
