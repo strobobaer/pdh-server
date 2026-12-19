@@ -37,15 +37,27 @@
 #   --dhcp          (mit --auto) zurück auf DHCP: entfernt die feste Einstellung von
 #                   PDH, sofern eine andere netplan-Datei DHCP für die Karte einschaltet
 #   --search LISTE  Suchdomänen, mit Komma getrennt (nur mit --change)
-#   --exclude LISTE (nur mit --dhcp) Adressen des Verbunds, die der DHCP-Server nicht
-#                   vergeben darf; --dhcp prüft vorher, dass ohne die Datei von PDH
-#                   DHCP für die Karte bleibt, und lässt erst bestätigen, wenn Adresse,
-#                   Standardroute und Ausschluss stimmen – sonst Rückfall sofort.
-#   --rollback SEK  Frist bis zum Rückfall (Standard 120)
+#   --exclude LISTE (nur mit --dhcp) IPv4-Adressen des Verbunds, die der DHCP-Server nicht
+#                   vergeben darf; --dhcp prüft vorher die zusammengeführte netplan-
+#                   Einstellung aller Ordner (/lib, /etc, /run) ohne die Datei von PDH
+#                   (DHCP muss für die Karte bleiben) und lässt erst bestätigen, wenn
+#                   ein vom DHCP-Server vergebener Lease (Adresse „dynamic“), die DHCP-
+#                   Standardroute und der Ausschluss stimmen – sonst Rückfall sofort.
+#   --rollback SEK  Frist bis zum Rückfall (Standard 120); sie beginnt erst, wenn das
+#                   Anwenden und die Prüfungen danach fertig sind (vorher gilt ein
+#                   Gesamtbudget aus den Zeitgrenzen)
 #   --ha-maint      Wartung des Ausfallschutzes bis Bestätigen bzw. Rückfall an;
 #                   ausgeschaltet wird nur, solange niemand sie umgestellt hat
+#   --need-passive  (mit --ha-maint) nur auf dem passiven Server (Rolle „passiv“); die
+#                   Rolle wird unter der Sperre vor und nach dem Einschalten der Wartung
+#                   geprüft, sonst Abbruch ohne Änderung
 #   --by TEXT       wer die Änderung ausgelöst bzw. bestätigt hat
-#   --confirm       wartende, angewendete Änderung behalten (--id KENNUNG: nur diese)
+#   --confirm       wartende, angewendete Änderung behalten (--id KENNUNG: nur diese);
+#                   nach einem Wechsel in ein anderes Netz erst nach der DNS-Prüfung,
+#                   bei Warnung nur mit --accept-dns
+#   --accept-dns    (mit --confirm) trotz Warnung „DNS-Server antworten nicht“ behalten
+#   --dns-result E  (E = ok oder warn, mit --id und --msg TEXT) Ergebnis der DNS-Prüfung
+#                   nach dem Wechsel in ein anderes Netz in den Zustand schreiben
 #   --restore       wartende Änderung zurücknehmen (ruft der Wecker auf)
 #   --resume        nach einem Neustart: abgelaufene Änderung zurücknehmen, sonst
 #                   den Wecker mit der Restzeit neu stellen; offene Wartung ausschalten
@@ -81,6 +93,10 @@ NP_APPLY_TIMEOUT="${PDH_NET_APPLY_TIMEOUT:-90}"
 NP_GET_TIMEOUT="${PDH_NET_GET_TIMEOUT:-30}"
 RESTORE_WAIT="${PDH_NET_RESTORE_WAIT:-600}"
 LEASE_WAIT="${PDH_NET_LEASE_WAIT:-45}" # Zurück auf DHCP: so lange auf Adresse und Route warten
+RT_WAIT="${PDH_NET_RT_WAIT:-20}"       # Adresse ändern: so lange auf wirksame Adresse, Route, DNS warten
+NETPLAN_LIB_DIR="${PDH_NETPLAN_LIB_DIR:-/lib/netplan}"
+NETPLAN_RUN_DIR="${PDH_NETPLAN_RUN_DIR:-/run/netplan}"
+ARPING="${PDH_NET_ARPING:-arping}" # Programm für die Belegungsprüfung (nur iputils-arping)
 
 # Netplan führt Dateien zusammen; der Eintrag muss dieselbe Kennung haben wie
 # die bisherige Definition der Schnittstelle (z. B. aus 50-cloud-init.yaml).
@@ -142,42 +158,82 @@ net_of() {
 }
 
 # addr_busy ADRESSE: antwortet schon jemand unter dieser Adresse?
-# Ausgang 0 = belegt, 1 = frei (arping -D ohne Antwort), 2 = Prüfung gescheitert (arping meldet einen
-# Fehler, z. B. Karte ohne Link), 3 = arping fehlt. Ohne arping wird nicht geraten: Ping allein
-# übersieht jedes Gerät, das Pings nicht beantwortet. Ping kommt nur als zusätzliches Zeichen dazu.
+# Ausgang 0 = belegt, 1 = frei, 2 = Prüfung gescheitert, 3 = brauchbares arping fehlt; Grund in ARP_ERR.
+# Unterstützt ist nur arping aus iputils-arping: „arping -D -c 3 -w 5 -I KARTE ADRESSE“ (Ausgang 0 = keine
+# Antwort, 1 = Antwort). Verlangt werden eine aktive Karte mit Link, die ARP kann (kein NOARP), und
+# tatsächlich gesendete Proben („Sent N probes“, N >= 2). Ohne das ist die Adresse nicht als frei belegt
+# bewiesen. Ping ersetzt arping nie; er kommt nur als zusätzliches Zeichen für „belegt“ dazu.
+ARP_ERR=""
 addr_busy() {
-  local rc
-  command -v arping >/dev/null 2>&1 || return 3
-  arping -D -q -c 2 -w 3 -I "$IFACE" "$1" >/dev/null 2>&1
+  local out rc sent flags
+  ARP_ERR=""
+  command -v "$ARPING" >/dev/null 2>&1 || { ARP_ERR="arping nicht gefunden"; return 3; }
+  if ! "$ARPING" -V 2>&1 | grep -qi iputils; then
+    ARP_ERR="das vorhandene arping stammt nicht aus iputils-arping"
+    return 3
+  fi
+  flags="$(ip link show "$IFACE" 2>/dev/null | head -n 1 | sed -n 's/.*<\([^>]*\)>.*/\1/p')"
+  case ",$flags," in
+    *,NOARP,*) ARP_ERR="die Karte $IFACE kann kein ARP (NOARP)"; return 2 ;;
+  esac
+  case ",$flags," in
+    *,UP,*) ;;
+    *) ARP_ERR="die Karte $IFACE ist nicht aktiv"; return 2 ;;
+  esac
+  case ",$flags," in
+    *,LOWER_UP,*) ;;
+    *) ARP_ERR="die Karte $IFACE hat keinen Link"; return 2 ;;
+  esac
+  out="$(LC_ALL=C "$ARPING" -D -c 3 -w 5 -I "$IFACE" "$1" 2>&1)"
   rc=$?
   case $rc in
     0) ;;
     1) return 0 ;;
-    *) return 2 ;;
+    *) ARP_ERR="arping meldete einen Fehler: $(oneline "$out")"; return 2 ;;
   esac
+  sent="$(sed -n 's/^Sent \([0-9][0-9]*\) probes.*/\1/p' <<<"$out" | tail -n 1)"
+  if [[ -z "$sent" ]] || (( sent < 2 )); then
+    ARP_ERR="arping hat keine Proben gesendet"
+    return 2
+  fi
   if command -v ping >/dev/null 2>&1 && ping -c 1 -W 1 "$1" >/dev/null 2>&1; then return 0; fi
   return 1
 }
 
 # gw_alive GATEWAY: antwortet das Gateway (ARP oder Ping)?
 gw_alive() {
-  if command -v arping >/dev/null 2>&1 && arping -q -c 1 -w 2 -I "$IFACE" "$1" >/dev/null 2>&1; then return 0; fi
+  if command -v "$ARPING" >/dev/null 2>&1 && "$ARPING" -q -c 1 -w 2 -I "$IFACE" "$1" >/dev/null 2>&1; then return 0; fi
   if command -v ping >/dev/null 2>&1 && ping -c 1 -W 2 "$1" >/dev/null 2>&1; then return 0; fi
   return 1
 }
 
-# dhcp_remains: Bliebe DHCP für genau diese Karte an, wenn die Datei von PDH fehlt? Netplan führt
-# alle Dateien zusammen; geprüft wird deshalb die zusammengeführte Einstellung einer Kopie aller
-# anderen Dateien (Kommentare und andere Karten zählen nicht).
+# np_root_copy: Kopie der netplan-Dateien aller drei Ordner (/lib, /etc, /run) ohne die Datei von PDH in
+# ein Wurzelverzeichnis für „netplan get --root-dir“ (<Wurzel>/{lib,etc,run}/netplan). Die gleiche
+# Ordnerstruktur lässt netplan selbst zusammenführen (gleicher Dateiname: /run vor /etc vor /lib,
+# danach alphabetisch). Gibt den Pfad aus; der Aufrufer löscht ihn.
+np_root_copy() {
+  local tmp sub d f
+  local -a pairs=(lib "$NETPLAN_LIB_DIR" etc "$NETPLAN_DIR" run "$NETPLAN_RUN_DIR")
+  tmp="$(mktemp -d "$STATE_DIR/.np.XXXXXX" 2>/dev/null)" || return 1
+  local i
+  for ((i = 0; i < ${#pairs[@]}; i += 2)); do
+    sub="${pairs[i]}" d="${pairs[i + 1]}"
+    mkdir -p -- "$tmp/$sub/netplan" 2>/dev/null || { rm -rf -- "$tmp"; return 1; }
+    [[ -d "$d" ]] || continue
+    for f in "$d"/*.yaml; do
+      [[ -f "$f" && "$f" != "$FILE" ]] || continue
+      cp -- "$f" "$tmp/$sub/netplan/" 2>/dev/null || { rm -rf -- "$tmp"; return 1; }
+    done
+  done
+  printf '%s' "$tmp"
+}
+
+# dhcp_remains: Bliebe DHCP für genau diese Karte an, wenn die Datei von PDH fehlt? Geprüft wird die von
+# netplan zusammengeführte Einstellung der ganzen Dateihierarchie (/lib, /etc, /run) ohne diese Datei.
 # Ausgang 0 = ja, 1 = nein, 2 = nicht prüfbar.
 dhcp_remains() {
-  local tmp f out rc
-  tmp="$(mktemp -d "$STATE_DIR/.dhcp.XXXXXX" 2>/dev/null)" || return 2
-  mkdir -p -- "$tmp/etc/netplan" 2>/dev/null || { rm -rf -- "$tmp"; return 2; }
-  for f in "$NETPLAN_DIR"/*.yaml; do
-    [[ -f "$f" && "$f" != "$FILE" ]] || continue
-    cp -- "$f" "$tmp/etc/netplan/" 2>/dev/null || { rm -rf -- "$tmp"; return 2; }
-  done
+  local tmp out rc
+  tmp="$(np_root_copy)" || return 2
   out="$(np_get --root-dir "$tmp" "ethernets.$IFACE.dhcp4")"
   rc=$?
   rm -rf -- "$tmp"
@@ -185,38 +241,99 @@ dhcp_remains() {
   [[ "$(tr -d '[:space:]' <<<"$out")" == true ]]
 }
 
-# dhcp_ready: Wartet bis zu LEASE_WAIT s auf eine IPv4-Adresse (kein /32), die Standardroute und
-# eine Adresse, die nicht dem Verbund gehört (--exclude). Fehlertext in LEASE_ERR.
+# others_inject: Legen andere netplan-Dateien für die Karte IPv4-Adressen, Routen oder DNS-Server fest?
+# Netplan hängt Listen aus mehreren Dateien aneinander: sie kämen zur neuen Einstellung hinzu und blieben
+# wirksam. Ausgang 0 = nein, 1 = ja, 2 = nicht prüfbar.
+others_inject() {
+  local tmp out rc
+  tmp="$(np_root_copy)" || return 2
+  out="$(np_get --root-dir "$tmp" "ethernets.$IFACE")"
+  rc=$?
+  rm -rf -- "$tmp"
+  if [[ "$rc" == 124 || "$rc" == 137 ]]; then return 2; fi
+  grep -qE '^[[:space:]]*gateway4:' <<<"$out" && return 1
+  # jede IPv4-Angabe im zusammengeführten Block der Karte ist eine feste Adresse, Route oder ein DNS-Server
+  # (Blockliste oder Kurzschreibweise); dhcp4/dhcp6 und Namen enthalten keine
+  grep -vE '^[[:space:]]*#' <<<"$out" | grep -qE '([0-9]{1,3}\.){3}[0-9]{1,3}' && return 1
+  grep -qE '^[[:space:]]*(-[[:space:]]*)?(to|via):[[:space:]]*["'\'']?([0-9]{1,3}\.|default)' <<<"$out" && return 1
+  return 0
+}
+
+# dhcp_ready: Wartet bis zu LEASE_WAIT s auf einen wirklich bezogenen Lease und prüft ihn. Verlangt:
+# eine IPv4-Adresse der Karte mit endlicher Laufzeit („dynamic“ – eine verbliebene feste Adresse zählt
+# nicht), die vom DHCP-Client gesetzte Standardroute der Karte („proto dhcp“ – eine verbliebene feste
+# Route zählt nicht) und keine Adresse aus --exclude (gemeinsame Adresse, Partner, Zeuge; nur IPv4).
+# Eine ausgeschlossene Adresse bricht sofort ab, ohne die Wartezeit abzuwarten. Fehlertext in LEASE_ERR.
 LEASE_ERR=""
 dhcp_ready() {
   local ips gw a x t0=$SECONDS
   local -a excl
+  IFS=, read -r -a excl <<<"$EXCLUDE"
   while :; do
-    ips="$(ip -4 -o addr show dev "$IFACE" scope global | awk '$4 !~ /\/32$/ {print $4}')"
-    gw="$(ip -4 route show default dev "$IFACE" | awk '{print $3; exit}')"
-    if [[ -n "$ips" && -n "$gw" ]]; then break; fi
+    ips="$(ip -4 -o addr show dev "$IFACE" scope global dynamic 2>/dev/null | awk '{print $4}')"
+    while read -r a; do
+      a="${a%/*}"
+      for x in "${excl[@]}"; do
+        if [[ -n "$a" && -n "$x" && "$x" == "$a" ]]; then
+          LEASE_ERR="Der DHCP-Server hat $a vergeben – diese Adresse gehört zum Verbund (gemeinsame Adresse, Partner oder Zeuge)"
+          return 1
+        fi
+      done
+    done <<<"$ips"
+    gw="$(ip -4 route show default dev "$IFACE" proto dhcp 2>/dev/null | awk '{print $3; exit}')"
+    if [[ -n "$ips" && -n "$gw" ]]; then return 0; fi
     if (( SECONDS - t0 >= LEASE_WAIT )); then break; fi
     sleep 1
   done
   if [[ -z "$ips" ]]; then
-    LEASE_ERR="Der DHCP-Server hat keine Adresse vergeben"
-    return 1
+    LEASE_ERR="Die Karte hat keine vom DHCP-Server vergebene Adresse"
+  else
+    LEASE_ERR="Der DHCP-Server hat kein Gateway vergeben (keine Standardroute vom DHCP)"
   fi
-  if [[ -z "$gw" ]]; then
-    LEASE_ERR="Der DHCP-Server hat kein Gateway vergeben (keine Standardroute)"
-    return 1
-  fi
-  IFS=, read -r -a excl <<<"$EXCLUDE"
-  while read -r a; do
-    a="${a%/*}"
-    for x in "${excl[@]}"; do
-      if [[ -n "$x" && "$x" == "$a" ]]; then
-        LEASE_ERR="Der DHCP-Server hat $a vergeben – diese Adresse gehört zum Verbund (gemeinsame Adresse, Partner oder Zeuge)"
-        return 1
+  return 1
+}
+
+# verify_set: Nach „netplan apply“ (--change) muss die Einstellung wirklich wirken: die Adresse mit Präfix auf
+# der Karte, die Standardroute über das neue Gateway und – wenn resolvectl da ist – die DNS-Server und
+# Suchdomänen. Wartet bis zu RT_WAIT s (Namensauflösung folgt dem Netz verzögert). Fehlertext in VERIFY_ERR.
+VERIFY_ERR=""
+verify_set() {
+  local t0=$SECONDS a r d s out toks
+  local -a dl sl
+  IFS=, read -r -a dl <<<"$DNS"
+  IFS=, read -r -a sl <<<"$SEARCH"
+  while :; do
+    VERIFY_ERR=""
+    a="$(ip -4 -o addr show dev "$IFACE" scope global 2>/dev/null | awk '{print $4}')"
+    r="$(ip -4 route show default dev "$IFACE" 2>/dev/null | awk '{print $3; exit}')"
+    if ! grep -qxF -- "$IP" <<<"$a"; then
+      VERIFY_ERR="Die Adresse $IP ist auf $IFACE nach dem Anwenden nicht wirksam"
+    elif [[ "$r" != "$GW" ]]; then
+      VERIFY_ERR="Die Standardroute über $GW ist auf $IFACE nach dem Anwenden nicht wirksam (jetzt: ${r:-keine})"
+    elif command -v resolvectl >/dev/null 2>&1; then
+      if ! out="$(resolvectl dns "$IFACE" 2>/dev/null)"; then
+        VERIFY_ERR="Die DNS-Server von $IFACE ließen sich nach dem Anwenden nicht lesen"
+      else
+        toks=" $(sed 's/^[^:]*://' <<<"$out" | tr '\n' ' ') "
+        for d in "${dl[@]}"; do
+          if [[ "$toks" != *" $d "* ]]; then VERIFY_ERR="Der DNS-Server $d ist auf $IFACE nach dem Anwenden nicht wirksam"; break; fi
+        done
       fi
-    done
-  done <<<"$ips"
-  return 0
+      if [[ -z "$VERIFY_ERR" && -n "$SEARCH" ]]; then
+        if ! out="$(resolvectl domain "$IFACE" 2>/dev/null)"; then
+          VERIFY_ERR="Die Suchdomänen von $IFACE ließen sich nach dem Anwenden nicht lesen"
+        else
+          toks=" $(sed 's/^[^:]*://' <<<"$out" | tr '\n' ' ' | tr 'A-Z' 'a-z') "
+          for s in "${sl[@]}"; do
+            if [[ "$toks" != *" $s "* ]]; then VERIFY_ERR="Die Suchdomäne $s ist auf $IFACE nach dem Anwenden nicht wirksam"; break; fi
+          done
+        fi
+      fi
+    fi
+    [[ -z "$VERIFY_ERR" ]] && return 0
+    if (( SECONDS - t0 >= RT_WAIT )); then return 1; fi
+    sleep 1
+  done
 }
 
 # change_check: prüft IP, GW, DNS, SEARCH (Werte stehen in den globalen Variablen) und
@@ -245,7 +362,10 @@ change_check() {
     for s in "${search_list[@]}"; do
       [[ "$s" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,60}[A-Za-z0-9])?$ ]] || nfail 2 "Ungültige Suchdomäne: $s"
     done
+    # nur die geprüften Listenelemente werden später in die YAML geschrieben (klein, ohne Reste der Eingabe)
+    SEARCH="$(IFS=,; printf '%s' "${search_list[*],,}")"
   fi
+  DNS="$(IFS=,; printf '%s' "${dns_list[*]}")"
   cur="$(head -n 1 <<<"$cur_ips")"
   [[ "$cur" =~ ^[0-9.]+/[0-9]{1,2}$ ]] || nfail 1 "Keine jetzige IPv4-Adresse auf $IFACE erkannt – es wurde nichts geändert."
   cur_net="$(net_of "$cur")"
@@ -255,8 +375,8 @@ change_check() {
     addr_busy "$addr"
     case $? in
       0) nfail 1 "Die Adresse $addr ist im Netz schon belegt – bitte eine freie Adresse wählen (am besten im Router aus dem DHCP-Bereich nehmen). Es wurde nichts geändert." ;;
-      2) nfail 1 "Die Prüfung, ob die Adresse $addr frei ist, ist gescheitert (arping auf $IFACE meldet einen Fehler) – es wurde nichts geändert." ;;
-      3) nfail 1 "Zum Prüfen der Adresse $addr fehlt arping – bitte arping installieren (Paket iputils-arping) und erneut versuchen. Es wurde nichts geändert." ;;
+      2) nfail 1 "Die Prüfung, ob die Adresse $addr frei ist, ist gescheitert ($ARP_ERR) – es wurde nichts geändert." ;;
+      3) nfail 1 "Zum Prüfen der Adresse $addr fehlt arping aus iputils – bitte arping installieren (Paket iputils-arping) und erneut versuchen ($ARP_ERR). Es wurde nichts geändert." ;;
     esac
   fi
   # Gateway: im selben Netz muss es antworten; im anderen Netz ist es von hier aus nicht prüfbar
@@ -473,7 +593,8 @@ arm_timer() {
   systemctl reset-failed "$TIMER_UNIT.service" >/dev/null 2>&1
   if ! out="$(systemd-run --unit="$TIMER_UNIT" --on-active="${secs}s" --timer-property=AccuracySec=1s \
     --setenv=PDH_NET_STATE_DIR="$STATE_DIR" --setenv=PDH_NETPLAN_DIR="$NETPLAN_DIR" \
-    --setenv=PDH_CLOUD_CFG_DIR="$CLOUD_DIR" --setenv=PDHHA="$PDHHA" --setenv=PDH_NET_ID="$(state_get id)" \
+    --setenv=PDH_CLOUD_CFG_DIR="$CLOUD_DIR" --setenv=PDHHA="$PDHHA" --setenv=PDH_NET_ID="$(state_get id)" --setenv=PDH_NET_TIMER=1 \
+    --setenv=PDH_NETPLAN_LIB_DIR="$NETPLAN_LIB_DIR" --setenv=PDH_NETPLAN_RUN_DIR="$NETPLAN_RUN_DIR" \
     /bin/bash "$STATE_DIR/restore.sh" --restore 2>&1)"; then
     ARM_ERR="$(oneline "$out")"
     return 1
@@ -501,6 +622,17 @@ ha_maint_status() {
   s="$(grep -oE '"maint_seq":[0-9]+' <<<"$js" | head -n 1)"
   [[ -n "$m" && -n "$s" ]] || return 1
   if [[ "$m" == '"maint":true' ]]; then printf 'on %s\n' "${s#*:}"; else printf 'off %s\n' "${s#*:}"; fi
+}
+
+# ha_role → Rolle dieses Servers laut pdh-ha („aktiv“, „passiv“ …); Fehler, wenn pdh-ha sie nicht nennt.
+# „self“ steht im Status vor allen Verschachtelungen: Kennung, Art, Rolle.
+ha_role() {
+  local js r
+  js="$("$PDHHA" status --json 2>/dev/null)" || return 1
+  r="$(grep -oE '"self":\{[^{}]*"role":"[^"]*"' <<<"$js" | grep -oE '"role":"[^"]*"' | head -n 1)"
+  [[ -n "$r" ]] || return 1
+  r="${r#\"role\":\"}"
+  printf '%s\n' "${r%\"}"
 }
 
 # maint_open: Die Änderung wartet nicht mehr, hat aber eine Wartung eingeschaltet (oder wollte es),
@@ -635,6 +767,23 @@ do_confirm() {
     timer_waiting || arm_timer 1
     nfail 3 "Frist abgelaufen – die vorige Einstellung wird wiederhergestellt"
   fi
+  # Wechsel in ein anderes Netz: erst nach der DNS-Prüfung; bei Warnung nur mit ausdrücklichem „trotzdem“
+  case "$(state_get dns_check)" in
+    pending) nfail 3 "Die DNS-Server werden noch geprüft – bitte gleich erneut bestätigen" ;;
+    warn)
+      if (( ! ACCEPT_DNS )); then
+        nfail 3 "Die DNS-Server antworten mit der neuen Einstellung nicht ($(state_get dns_warn)) – bestätigen geht nur ausdrücklich („trotzdem bestätigen“); sonst kommt die vorige Einstellung zurück"
+      fi
+      ;;
+  esac
+  # Zurück auf DHCP: der Lease muss beim Bestätigen noch stimmen, sonst sofort zurück
+  if [[ "$(state_get action)" == dhcp ]]; then
+    IFACE="$(state_get iface)" EXCLUDE="$(state_get exclude)" LEASE_WAIT=0
+    if [[ -n "$IFACE" ]] && ! dhcp_ready; then
+      do_restore "$LEASE_ERR – vorige Einstellung wiederhergestellt"
+      nfail 1 "$(state_get msg)"
+    fi
+  fi
   state_write state=confirmed confirmed_by="$BY" msg= maint_off="$(maint_flag)" ||
     nfail 1 "Zustand in $STATE_DIR nicht speicherbar – nicht bestätigt"
   disarm_timer
@@ -689,10 +838,38 @@ do_maint_off() {
   return 1
 }
 
+# abort_after_maint TEXT: Abbruch nach dem Einschalten der Wartung, bevor etwas geändert wurde – nur die
+# eigene Wartung wieder aus (maint_finish; gelingt das nicht, holt der Update-Agent es nach).
+abort_after_maint() {
+  local msg="$1 – es wurde nichts geändert"
+  rm -f -- "$BAK_YAML" "$BAK_CLOUD"
+  state_write state=failed msg="$msg"
+  maint_finish
+  nfail 1 "$msg"
+}
+
+# do_dns_result: Ergebnis der DNS-Prüfung des Update-Agenten nach einem Wechsel in ein anderes Netz
+# (dns_check=pending) in den Zustand schreiben; erst danach lässt sich bestätigen.
+do_dns_result() {
+  local m
+  net_lock 30
+  [[ "$(state_get state)" == pending ]] || nfail 3 "Keine Änderung wartet auf Bestätigung"
+  if [[ -n "$CONFIRM_ID" && "$CONFIRM_ID" != "$(state_get id)" ]]; then
+    nfail 3 "Diese Änderung wartet nicht mehr auf Bestätigung"
+  fi
+  [[ "$(state_get dns_check)" == pending ]] || nfail 3 "Für diese Änderung wird keine DNS-Prüfung erwartet"
+  m="$(oneline "${MSG//[[:cntrl:]]/ }")"
+  case "$DNS_RESULT" in
+    ok) state_write dns_check=ok dns_warn= || nfail 1 "Zustand in $STATE_DIR nicht speicherbar" ;;
+    *) state_write dns_check=warn dns_warn="${m:-Die DNS-Server antworten nicht}" || nfail 1 "Zustand in $STATE_DIR nicht speicherbar" ;;
+  esac
+  say "Ergebnis der DNS-Prüfung gespeichert ($DNS_RESULT)."
+}
+
 # auto_apply: Reihenfolge bestimmt die Sicherheit – erst Sicherungen, Wartung, Zustand und
 # Wecker, dann schreiben und anwenden; jeder Fehler danach nimmt alles zurück.
 auto_apply() {
-  local out rc cur_ips cur_gw d ids yaml action now dl id cur seq="" had_yaml=0 had_cloud=0 maint=0
+  local out rc cur_ips cur_gw d ids yaml action now dl dl1 phase role id cur seq="" had_yaml=0 had_cloud=0 maint=0
   local -a dns_list search_list base
   command -v netplan >/dev/null 2>&1 || nfail 1 "netplan fehlt – dieses Skript ist für Ubuntu-Server."
   net_lock
@@ -749,7 +926,8 @@ auto_apply() {
       [[ -n "$DNS" ]] || DNS="$GW"
       IFS=, read -r -a dns_list <<<"$DNS"
     fi
-    for d in "${dns_list[@]}"; do [[ "$d" =~ $ipv4_re ]] || nfail 2 "Ungültiger DNS-Server: $d"; done
+    for d in "${dns_list[@]}"; do ipv4_ok "$d" || nfail 2 "Ungültiger DNS-Server: $d"; done
+    DNS="$(IFS=,; printf '%s' "${dns_list[*]}")" # nur die geprüften Elemente gehen in die YAML
   fi
   # Nur eine Karte, die netplan unter genau diesem Namen als „ethernets“ führt – keine Brücke,
   # kein Bond, kein Raten einer anderen Kennung.
@@ -761,8 +939,23 @@ auto_apply() {
   ids="$(grep -E '^[^ #][^:]*:' <<<"$out" | sed 's/:.*//')"
   grep -qxF -- "$IFACE" <<<"$ids" ||
     nfail 1 "Netzwerkkarte $IFACE steht in netplan nicht unter „ethernets“ (Brücke, Bond oder andere Kennung) – bitte von Hand einstellen, es wurde nichts geändert."
+  if [[ "$action" == set ]]; then
+    # netplan hängt Listen aus mehreren Dateien aneinander: Adressen, Routen und DNS-Server anderer Dateien
+    # blieben neben der neuen Einstellung wirksam
+    others_inject
+    case $? in
+      0) ;;
+      2) nfail 1 "Ob andere netplan-Dateien für $IFACE Adressen, Routen oder DNS-Server festlegen, ließ sich nicht prüfen – es wurde nichts geändert." ;;
+      *) nfail 1 "Eine andere netplan-Datei unter $NETPLAN_DIR (oder $NETPLAN_LIB_DIR, $NETPLAN_RUN_DIR) legt für $IFACE Adressen, Routen oder DNS-Server fest; sie blieben neben der neuen Einstellung wirksam. Bitte zuerst von Hand bereinigen – es wurde nichts geändert." ;;
+    esac
+  fi
   if [[ "$action" != dhcp ]]; then yaml="$(static_yaml "$IFACE" "$IP" "$GW" "$DNS" "$SEARCH")"; fi
 
+  if (( NEED_PASSIVE )); then
+    role="$(ha_role)" || nfail 1 "Ausfallschutz (pdh-ha) nennt die Rolle dieses Servers nicht – es wurde nichts geändert."
+    [[ "$role" == passiv ]] ||
+      nfail 1 "Adresse, Präfix und DHCP ändert nur der passive Server (Spiegel) – dieser Server ist „$role“. Es wurde nichts geändert."
+  fi
   if (( HA_MAINT )); then
     cur="$(ha_maint_status)" || nfail 1 "Ausfallschutz (pdh-ha) antwortet nicht oder nennt keinen Wartungsstand – es wurde nichts geändert."
     [[ "${cur%% *}" == off ]] || nfail 1 "Die Wartung des Ausfallschutzes ist schon an – bitte danach erneut versuchen, es wurde nichts geändert."
@@ -787,7 +980,8 @@ auto_apply() {
   now="$(date +%s)"
   id="$(date +%Y%m%d%H%M%S)-$$"
   base=(id="$id" action="$action" by="$BY" started="$now" had_yaml="$had_yaml" had_cloud="$had_cloud"
-    applied= bak= confirmed_by= maint_off= maint_msg= new_ip=)
+    applied= bak= confirmed_by= maint_off= maint_msg= new_ip= dns_check= dns_warn= dns_list=
+    iface="$IFACE" exclude="$EXCLUDE")
   if [[ "$action" == set ]]; then base+=(new_ip="${IP%/*}"); fi
 
   if (( HA_MAINT )); then
@@ -805,15 +999,30 @@ auto_apply() {
       nfail 1 "$out"
     fi
     maint=1
-    if cur="$(ha_maint_status)" && [[ "${cur%% *}" == on ]]; then seq="${cur#* }"; fi
+    # Die Wartung hält pdh-ha davon ab, die Rollen von selbst zu tauschen. Steht sie nicht, oder ist der Server
+    # in der Zwischenzeit nicht mehr passiv, wird abgebrochen – bevor etwas geändert wurde.
+    if cur="$(ha_maint_status)" && [[ "${cur%% *}" == on ]]; then
+      seq="${cur#* }"
+    else
+      abort_after_maint "Die Wartung des Ausfallschutzes ist nach dem Einschalten nicht an"
+    fi
+    if (( NEED_PASSIVE )); then
+      role="$(ha_role)" || abort_after_maint "Die Rolle dieses Servers ließ sich nach dem Einschalten der Wartung nicht lesen"
+      [[ "$role" == passiv ]] || abort_after_maint "Dieser Server ist inzwischen nicht mehr passiv („$role“)"
+    fi
   fi
-  dl=$(( $(date +%s) + ROLLBACK ))
-  if ! state_write "${base[@]}" state=pending deadline="$dl" maint="$maint" maint_seq="$seq" msg=; then
+  # Zeitplan: Der Wecker steht schon vor dem Anwenden. Bis zum Ende des Anwendens und der Prüfungen danach gilt
+  # ein Gesamtbudget aus den Zeitgrenzen (Frist 1); die Frist zum Bestätigen beginnt erst danach neu (siehe unten).
+  phase=$(( NP_GENERATE_TIMEOUT + NP_APPLY_TIMEOUT + 20 ))
+  if [[ "$action" == dhcp ]]; then phase=$(( phase + LEASE_WAIT )); fi
+  if [[ "$action" == set ]]; then phase=$(( phase + RT_WAIT )); fi
+  dl1=$(( $(date +%s) + ROLLBACK + phase ))
+  if ! state_write "${base[@]}" state=pending deadline="$dl1" maint="$maint" maint_seq="$seq" msg=; then
     rm -f -- "$BAK_YAML" "$BAK_CLOUD"
     maint_finish
     nfail 1 "Zustand in $STATE_DIR nicht speicherbar – es wurde nichts geändert."
   fi
-  if ! arm_timer "$ROLLBACK"; then
+  if ! arm_timer "$(( ROLLBACK + phase ))"; then
     out="Rückfall-Wecker ließ sich nicht stellen ($ARM_ERR) – es wurde nichts geändert"
     state_write state=failed msg="$out" maint_off="$(maint_flag)"
     rm -f -- "$BAK_YAML" "$BAK_CLOUD"
@@ -849,13 +1058,34 @@ auto_apply() {
     do_restore "netplan apply ist gescheitert ($(np_err "$rc" "$out")) – vorige Einstellung wiederhergestellt"
     nfail 1 "$(state_get msg)"
   fi
-  # Zurück auf DHCP: erst bestätigen lassen, wenn der Server wirklich eine brauchbare Adresse hat
+  # Zurück auf DHCP: erst bestätigen lassen, wenn der Server wirklich einen brauchbaren Lease hat
   if [[ "$action" == dhcp ]] && ! dhcp_ready; then
     do_restore "$LEASE_ERR – vorige Einstellung wiederhergestellt"
     nfail 1 "$(state_get msg)"
   fi
-  # Erst jetzt lässt sich bestätigen
-  state_write applied=1 || nfail 1 "Angewendet, aber Zustand nicht speicherbar – ohne Bestätigung kommt die vorige Einstellung zurück."
+  # Adresse bearbeiten: „netplan apply“ ohne Fehler heißt nicht, dass genau die Vorschau wirkt
+  if [[ "$action" == set ]] && ! verify_set; then
+    do_restore "$VERIFY_ERR – vorige Einstellung wiederhergestellt"
+    nfail 1 "$(state_get msg)"
+  fi
+  # Jetzt – unter derselben Sperre wie Bestätigen und Rückfall – beginnt die Frist zum Bestätigen. War das
+  # Gesamtbudget schon um, kommt der Rückfall statt „applied“. Der Wecker wird neu gestellt, der alte (länger
+  # gestellte) ersetzt; kommt er doch in diesem Moment, wartet er auf die Sperre und sieht die neue Frist.
+  now="$(date +%s)"
+  if (( now >= dl1 )); then
+    do_restore "Das Anwenden hat länger als die Zeitgrenzen erlaubt gedauert – vorige Einstellung wiederhergestellt"
+    nfail 1 "$(state_get msg)"
+  fi
+  dl=$(( now + ROLLBACK ))
+  if ! arm_timer "$ROLLBACK"; then
+    do_restore "Der Rückfall-Wecker ließ sich nach dem Anwenden nicht neu stellen ($ARM_ERR) – vorige Einstellung wiederhergestellt"
+    nfail 1 "$(state_get msg)"
+  fi
+  # Erst jetzt lässt sich bestätigen; nach einem Wechsel in ein anderes Netz erst nach der DNS-Prüfung des Agenten
+  local -a extra=()
+  if [[ "$action" == set && "$CHG_SUBNET" == 1 ]]; then extra=(dns_check=pending dns_list="$DNS"); fi
+  state_write deadline="$dl" applied=1 ${extra[@]+"${extra[@]}"} ||
+    nfail 1 "Angewendet, aber Zustand nicht speicherbar – ohne Bestätigung kommt die vorige Einstellung zurück."
   if [[ "$action" == dhcp ]]; then
     say "Zurück auf DHCP gestellt: $IFACE bezieht seine Adresse wieder automatisch."
   else
@@ -868,10 +1098,14 @@ auto_apply() {
 net_main() {
   set +e
   trap '' PIPE HUP INT TERM
-  local o v
+  local o v dl
   local -a excl_chk
   if (( AUTO )) && [[ -n "$MODE" ]]; then nfail 2 "--auto und --$MODE nicht zusammen angeben."; fi
-  if [[ -n "$CONFIRM_ID" && "$MODE" != confirm ]]; then nfail 2 "--id nur mit --confirm."; fi
+  if [[ -n "$CONFIRM_ID" && "$MODE" != confirm && "$MODE" != dns-result ]]; then nfail 2 "--id nur mit --confirm oder --dns-result."; fi
+  if (( ACCEPT_DNS )) && [[ "$MODE" != confirm ]]; then nfail 2 "--accept-dns nur mit --confirm."; fi
+  if [[ -n "$MSG" && "$MODE" != dns-result ]]; then nfail 2 "--msg nur mit --dns-result."; fi
+  if [[ "$MODE" == dns-result && "$DNS_RESULT" != ok && "$DNS_RESULT" != warn ]]; then nfail 2 "--dns-result: ok oder warn."; fi
+  if (( NEED_PASSIVE )) && (( ! AUTO || ! HA_MAINT )); then nfail 2 "--need-passive nur mit --auto und --ha-maint."; fi
   if [[ -n "$CONFIRM_ID" && ! "$CONFIRM_ID" =~ ^[0-9A-Za-z-]{1,64}$ ]]; then nfail 2 "Ungültige Kennung der Änderung."; fi
   if (( AUTO )); then
     for o in FORCE:--force YES:--yes DRY:--dry-run; do
@@ -902,7 +1136,7 @@ net_main() {
     for o in "$EXCLUDE:--exclude" "$IFACE:--if" "$IP:--ip" "$GW:--gw" "$DNS:--dns" "$SEARCH:--search" "$ROLLBACK_SET:--rollback"; do
       if [[ -n "${o%:*}" ]]; then nfail 2 "${o##*:} ist mit --$MODE nicht erlaubt."; fi
     done
-    for o in FORCE:--force YES:--yes DRY:--dry-run HA_MAINT:--ha-maint CHANGE:--change DHCP:--dhcp; do
+    for o in FORCE:--force YES:--yes DRY:--dry-run HA_MAINT:--ha-maint NEED_PASSIVE:--need-passive CHANGE:--change DHCP:--dhcp; do
       v="${o%%:*}"
       if (( ${!v} )); then nfail 2 "${o#*:} ist mit --$MODE nicht erlaubt."; fi
     done
@@ -918,8 +1152,18 @@ net_main() {
     confirm) do_confirm ;;
     restore)
       net_lock_patient
+      # Vom Wecker aufgerufen: Wurde die Frist inzwischen neu gesetzt (nach dem Anwenden), ist sie noch nicht
+      # abgelaufen – nichts zurücknehmen; der neu gestellte Wecker kommt zur neuen Frist.
+      if [[ "${PDH_NET_TIMER:-}" == 1 && "$(state_get state)" == pending ]]; then
+        dl="$(state_get deadline)"
+        if [[ "$dl" =~ ^[0-9]+$ ]] && (( $(date +%s) + 2 < dl )); then
+          say "Die Frist ist noch nicht abgelaufen – nichts zurückzunehmen."
+          exit 0
+        fi
+      fi
       do_restore
       ;;
+    dns-result) do_dns_result ;;
     resume) do_resume ;;
     maint-off) do_maint_off ;;
     *) auto_apply ;;
@@ -930,6 +1174,7 @@ net_main() {
 main() {
   IFACE="" IP="" GW="" DNS="" SEARCH="" EXCLUDE="" DRY=0 YES=0 FORCE=0 CHANGE=0 DHCP=0
   AUTO=0 ROLLBACK=120 ROLLBACK_SET="" HA_MAINT=0 BY="" MODE="" NEWOPT="" CONFIRM_ID=""
+  NEED_PASSIVE=0 ACCEPT_DNS=0 MSG="" DNS_RESULT=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --if) IFACE="${2:-}"; shift 2 ;;
@@ -946,6 +1191,14 @@ main() {
       --auto) AUTO=1; shift ;;
       --rollback) ROLLBACK="${2:-}"; ROLLBACK_SET=1; NEWOPT="--rollback"; shift 2 ;;
       --ha-maint) HA_MAINT=1; NEWOPT="--ha-maint"; shift ;;
+      --need-passive) NEED_PASSIVE=1; NEWOPT="--need-passive"; shift ;;
+      --accept-dns) ACCEPT_DNS=1; NEWOPT="--accept-dns"; shift ;;
+      --msg) MSG="${2:-}"; NEWOPT="--msg"; shift 2 ;;
+      --dns-result)
+        if [[ -n "$MODE" && "$MODE" != dns-result ]]; then
+          usage; printf 'Nur eine von --confirm, --restore, --resume, --maint-off, --dns-result angeben.\n' >&2; exit 2
+        fi
+        MODE=dns-result; DNS_RESULT="${2:-}"; shift 2 ;;
       --by) BY="${2:-}"; NEWOPT="--by"; shift 2 ;;
       --id) CONFIRM_ID="${2:-}"; NEWOPT="--id"; shift 2 ;;
       --confirm|--restore|--resume|--maint-off)

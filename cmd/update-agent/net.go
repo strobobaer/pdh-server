@@ -41,7 +41,7 @@ const (
 	netDockerMsg    = "Im Docker-Testsystem nicht verfügbar"
 	netRollbackSecs = 120
 
-	netApplyTimeout   = 5 * time.Minute // Sperre des Skripts (bis 120 s) plus netplan
+	netApplyTimeout   = 10 * time.Minute // Sperre des Skripts (bis 120 s), netplan, Lease- und Laufzeitprüfung
 	netConfirmTimeout = 30 * time.Second
 	netResumeTimeout  = 2 * time.Minute
 	netProbeTimeout   = 3 * time.Second
@@ -59,6 +59,8 @@ const (
 	netMsgSwap     = "Ein Rollentausch läuft – bitte warten, bis er fertig ist."
 	netMsgPeerPending = "Am Partner-Server wartet eine Netzänderung auf Bestätigung – bitte zuerst dort abschließen."
 	netMsgActiveAddr  = "Die Adresse des aktiven Servers im Verbund wird erst nach einem Rollentausch geändert – bitte am Spiegel (passiver Server) bearbeiten."
+	netMsgDNSWait  = "Die DNS-Server werden noch geprüft – bitte gleich erneut bestätigen"
+	netMsgStale    = "Der Zustand hat sich seit der Vorschau geändert – bitte erneut prüfen. Es wurde nichts geändert."
 	netMsgPeerGone = "Der Partner-Server ist gerade nicht erreichbar – am aktiven Server erst ändern, wenn beide Server sich sehen."
 )
 
@@ -90,6 +92,11 @@ type netPending struct {
 	MaintMsg        string    `json:"maint_msg,omitempty"`
 	ConfirmedBy     string    `json:"confirmed_by,omitempty"`
 	NewAddr         string    `json:"new_ip,omitempty"` // neue Adresse (ohne Präfix) bei „Adresse bearbeiten“
+	// DNS-Prüfung nach dem Wechsel in ein anderes Netz (im Zustand des Skripts, übersteht einen Neustart des
+	// Agenten): pending = Ergebnis fehlt noch (bestätigen geht noch nicht), ok, warn (nur ausdrücklich bestätigen).
+	DNSCheck string   `json:"dns_check,omitempty"`
+	DNSWarn  string   `json:"dns_warn,omitempty"`
+	DNSList  []string `json:"-"`
 }
 
 // netStatusResp: GET /v1/net/status.
@@ -112,6 +119,11 @@ type netApplyReq struct {
 	Search  []string `json:"search"` // nur set: Suchdomänen (freiwillig)
 	By      string   `json:"by"`
 	HAMaint bool     `json:"ha_maint"`
+	// Expect: der Stand, den die Vorschau gesehen hat (hostnet.Generation mit der Kennung der letzten
+	// Änderung). Weicht der Stand beim Start ab, wird nichts geändert. Pflicht bei set und dhcp.
+	Expect string `json:"expect"`
+	// Token: Kennung des Vorgangs (Vorschau-Token der Oberfläche); dieselbe Kennung startet nie zweimal.
+	Token string `json:"token"`
 }
 
 // netJob: Anwenden im Hintergrund, nur im Speicher. start serialisiert Prüfung und Start, damit
@@ -121,7 +133,7 @@ type netJob struct {
 	mu      sync.Mutex
 	running bool
 	err     string
-	dnsWarn string // Hinweis: DNS-Server nach dem Wechsel in ein anderes Netz nicht erreichbar
+	token   string // Kennung des zuletzt gestarteten Vorgangs (Doppelklick, Wiederholung)
 
 	maintNext time.Time     // nächster Versuch „Wartung aus“ (Wache)
 	maintWait time.Duration // Abstand nach dem letzten Fehlschlag
@@ -132,12 +144,6 @@ func (j *netJob) get() (bool, string) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.running, j.err
-}
-
-func (j *netJob) warn() string {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return j.dnsWarn
 }
 
 // netApplyScript: Aufruf des Skripts ohne Rückfrage. Die Werte stehen nur in der Umgebung und
@@ -155,11 +161,20 @@ case "$PDH_NET_ACTION" in
   *) args+=(--ip "$PDH_NET_IP" --gw "$PDH_NET_GW") ;;
 esac
 if [[ "$PDH_NET_HA_MAINT" == 1 ]]; then args+=(--ha-maint); fi
+if [[ "${PDH_NET_NEED_PASSIVE:-0}" == 1 ]]; then args+=(--need-passive); fi
 exec systemd-run --wait --pipe --collect --quiet --unit="pdh-static-ip-apply-$(date +%s)-$$" bash "$PDH_NET_SCRIPT" "${args[@]}"
 `
 
 const netConfirmScript = `set -euo pipefail
-exec systemd-run --wait --pipe --collect --quiet --unit="pdh-static-ip-confirm-$(date +%s)-$$" bash "$PDH_NET_SCRIPT" --confirm --id "$PDH_NET_CONFIRM_ID" --by "$PDH_NET_BY"
+args=(--confirm --id "$PDH_NET_CONFIRM_ID" --by "$PDH_NET_BY")
+if [[ "${PDH_NET_ACCEPT_DNS:-0}" == 1 ]]; then args+=(--accept-dns); fi
+exec systemd-run --wait --pipe --collect --quiet --unit="pdh-static-ip-confirm-$(date +%s)-$$" bash "$PDH_NET_SCRIPT" "${args[@]}"
+`
+
+// netDNSResultScript: Ergebnis der DNS-Prüfung (ok|warn) in den Zustand des Skripts schreiben – dort überlebt es
+// einen Neustart des Agenten und sperrt das Bestätigen, solange es fehlt.
+const netDNSResultScript = `set -euo pipefail
+exec systemd-run --wait --pipe --collect --quiet --unit="pdh-static-ip-dns-$(date +%s)-$$" bash "$PDH_NET_SCRIPT" --dns-result "$PDH_NET_DNS_RESULT" --id "$PDH_NET_CONFIRM_ID" --msg "$PDH_NET_MSG"
 `
 
 const netResumeScript = `set -euo pipefail
@@ -275,6 +290,16 @@ func parseNetState(b []byte) *netPending {
 			if a, ok := hostnet.ValidIPv4Host(v); ok {
 				p.NewAddr = a.String()
 			}
+		case "dns_check":
+			p.DNSCheck = v
+		case "dns_warn":
+			p.DNSWarn = v
+		case "dns_list":
+			for _, s := range strings.Split(v, ",") {
+				if s = strings.TrimSpace(s); hostnet.ValidDNS(s) {
+					p.DNSList = append(p.DNSList, s)
+				}
+			}
 		}
 	}
 	if p.State == "" {
@@ -321,6 +346,7 @@ func netLastLine(out string, err error) string {
 type netHA struct {
 	Configured bool
 	Active     bool // dieser Server ist der aktive (Wartung während der Aktion)
+	Passive    bool // dieser Server ist ausdrücklich der passive (Spiegel): nur hier ändern sich Adresse, Präfix und DHCP
 	Maint      bool
 	Busy       bool // pdh-ha führt eine Aktion aus (Rollentausch, Übernahme …)
 	Rejoin     bool
@@ -403,7 +429,7 @@ func (a *updateAgent) netHAInfo(ctx context.Context) (netHA, error) {
 	case !st.Configured:
 		return netHA{}, nil
 	}
-	info := netHA{Configured: true, Active: st.Self.Role == string(ha.Active), Maint: st.Maint, Busy: st.Busy,
+	info := netHA{Configured: true, Active: st.Self.Role == string(ha.Active), Passive: st.Self.Role == string(ha.Passive), Maint: st.Maint, Busy: st.Busy,
 		Rejoin: st.Self.Role == string(ha.Rejoin), Fenced: st.Self.Role == string(ha.Fenced), Update: st.Update.Active,
 		Cluster: st.Mode != string(ha.Single), PeerSeen: true}
 	nodes := 0
@@ -459,8 +485,18 @@ func hostOnlyAddr(s string) string {
 	return strings.Trim(s, "[]")
 }
 
-func netRefuse(w http.ResponseWriter, msg string) {
-	writeMountJSON(w, http.StatusOK, map[string]any{"ok": false, "error": msg})
+// Arten einer Ablehnung (Feld "kind" der Antwort): Die Oberfläche unterscheidet danach, nicht am Text.
+const (
+	netKindRefused = "refused"  // bewusste Ablehnung, Text für Anwender
+	netKindStale   = "stale"    // der Stand hat sich seit der Vorschau geändert
+	netKindDNSWarn = "dns_warn" // DNS-Prüfung mit Warnung: nur ausdrücklich bestätigen
+	netKindDNSWait = "dns_wait" // DNS-Prüfung läuft noch
+)
+
+func netRefuse(w http.ResponseWriter, msg string) { netRefuseKind(w, netKindRefused, msg) }
+
+func netRefuseKind(w http.ResponseWriter, kind, msg string) {
+	writeMountJSON(w, http.StatusOK, map[string]any{"ok": false, "kind": kind, "error": msg})
 }
 
 // netStatusHandler: GET /v1/net/status → Netzwerkzustand, Stand der Änderung, laufender Auftrag.
@@ -474,7 +510,12 @@ func (a *updateAgent) netStatusHandler(w http.ResponseWriter, r *http.Request) {
 	info, _ := a.netHAInfo(ctx) // nur Anzeige: ohne pdh-ha ohne Ausschluss
 	sum := a.netSummary(ctx, info.Exclude)
 	running, jobErr := a.netJob.get()
-	writeMountJSON(w, http.StatusOK, netStatusResp{OK: true, Net: &sum, Pending: a.netReadState(), Running: running, JobErr: jobErr, DNSWarn: a.netJob.warn()})
+	p := a.netReadState()
+	warn := ""
+	if p != nil && p.State == "pending" && p.DNSCheck == "warn" {
+		warn = p.DNSWarn
+	}
+	writeMountJSON(w, http.StatusOK, netStatusResp{OK: true, Net: &sum, Pending: p, Running: running, JobErr: jobErr, DNSWarn: warn})
 }
 
 // netValidDNS: ein bis drei verschiedene IPv4-Adressen (hostnet.ValidDNS).
@@ -569,6 +610,14 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 	j := &a.netJob
 	j.start.Lock()
 	defer j.start.Unlock()
+	// derselbe Vorgang (Vorschau-Token) startet nie zweimal – eine Wiederholung bekommt dieselbe Antwort
+	j.mu.Lock()
+	dup := req.Token != "" && req.Token == j.token
+	j.mu.Unlock()
+	if dup {
+		writeMountJSON(w, http.StatusOK, map[string]any{"ok": true, "running": true, "duplicate": true})
+		return
+	}
 	if running, _ := j.get(); running {
 		netRefuse(w, netPendingMsg)
 		return
@@ -621,8 +670,9 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 		addrChange = chk.AddrChange // Adresse oder Präfix: wie eine neue Adresse
 		ip, gw, dns, search, rollback = chk.Addr, chk.Gateway, chk.DNS, chk.Search, chk.Rollback()
 	}
-	// Im Verbund ändert sich die Adresse des aktiven Servers erst nach einem Rollentausch.
-	if addrChange && info.Active && info.Cluster {
+	// Im Verbund ändert nur der ausdrücklich passive Server Adresse, Präfix und DHCP; am aktiven ändert sie sich
+	// erst nach einem Rollentausch.
+	if addrChange && info.Cluster && !info.Passive {
 		netRefuse(w, netMsgActiveAddr)
 		return
 	}
@@ -651,8 +701,20 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 		netRefuse(w, why)
 		return
 	}
-	if addrChange && info2.Active && info2.Cluster {
+	if addrChange && info2.Cluster && !info2.Passive {
 		netRefuse(w, netMsgActiveAddr)
+		return
+	}
+	// Der Stand, den die Vorschau gesehen hat, muss noch der jetzige sein (Adresse, Gateway, Modus, DNS,
+	// Suchdomänen, letzte Änderung) – sonst wurde in der Zwischenzeit etwas anderes geändert.
+	sum2 := a.netSummary(ctx, info2.Exclude)
+	lastID := ""
+	if p := a.netReadState(); p != nil {
+		lastID = p.ID
+	}
+	if sum2.Iface != sum.Iface || sum2.Addr != sum.Addr || sum2.Gateway != sum.Gateway ||
+		(req.Expect != "" || req.Action == "set" || req.Action == "dhcp") && hostnet.Generation(sum2, lastID) != req.Expect {
+		netRefuseKind(w, netKindStale, netMsgStale)
 		return
 	}
 	if req.Action == "set" {
@@ -678,17 +740,24 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 	if maint {
 		env["PDH_NET_HA_MAINT"] = "1"
 	}
-	// Adressen, die ein vom DHCP-Server vergebener Wert nie sein darf (Verbund, Partner, Zeuge)
+	// Im Verbund bei Adresse, Präfix und DHCP: das Skript prüft die Rolle noch einmal unter seiner Sperre,
+	// nachdem die Wartung (Reservierung) steht – ist der Server dann nicht mehr passiv, ändert es nichts.
+	if info.Cluster && addrChange {
+		env["PDH_NET_NEED_PASSIVE"] = "1"
+	}
+	// Adressen, die ein vom DHCP-Server vergebener Wert nie sein darf (Verbund, Partner, Zeuge); das Skript
+	// verlangt IPv4 – die gemeinsame IPv6-Adresse käme sonst als ungültig zurück.
 	var exl []string
 	for _, x := range append(append([]netip.Addr{}, info.Exclude...), info.ExcludePeers...) {
-		exl = append(exl, x.String())
+		if x = x.Unmap(); x.Is4() {
+			exl = append(exl, x.String())
+		}
 	}
 	if len(exl) > 0 {
 		env["PDH_NET_EXCLUDE"] = strings.Join(exl, ",")
 	}
-	dnsAfter := chk.NewSubnet && req.Action == "set"
 	j.mu.Lock()
-	j.running, j.err, j.dnsWarn = true, "", ""
+	j.running, j.err, j.token = true, "", req.Token
 	j.mu.Unlock()
 	log.Printf("netzwerk: %s von %q gestartet (jetzt %s über %s, neu %s via %s, DNS %v, Wartung %v, Frist %d s)", req.Action, by, sum.Addr, sum.Iface, ip, gw, dns, maint, rollback)
 	run := a.netRunFn()
@@ -705,12 +774,15 @@ func (a *updateAgent) netApplyHandler(w http.ResponseWriter, r *http.Request) {
 			log.Printf("netzwerk: %s angewendet, wartet auf Bestätigung", req.Action)
 		}
 		release()
-		warn := ""
-		if err == nil && dnsAfter {
-			warn = a.netDNSAfter(dns)
+		// Wechsel in ein anderes Netz: die DNS-Prüfung gehört zur Änderung. Ihr Ergebnis steht danach im Zustand
+		// des Skripts (übersteht einen Neustart des Agenten); bis dahin lässt sich nicht bestätigen.
+		if err == nil && req.Action == "set" {
+			if p := a.netReadState(); p != nil && p.State == "pending" && p.DNSCheck == "pending" {
+				a.netDNSCheckStore(p)
+			}
 		}
 		j.mu.Lock()
-		j.running, j.err, j.dnsWarn = false, msg, warn
+		j.running, j.err = false, msg
 		j.mu.Unlock()
 	}()
 	writeMountJSON(w, http.StatusOK, map[string]any{"ok": true, "running": true})
@@ -727,20 +799,34 @@ func (a *updateAgent) netCheckSet(req netApplyReq, sum hostnet.Summary, info net
 // weil Netz und Gateway gerade erst umgestellt wurden. "" = erreichbar; sonst ein Hinweis (kein Abbruch:
 // die Frist zum Bestätigen läuft weiter, der Anwender entscheidet).
 func (a *updateAgent) netDNSAfter(dns []string) string {
+	if len(dns) == 0 {
+		return "Die DNS-Server dieser Änderung sind nicht bekannt – ihre Erreichbarkeit wurde nicht geprüft."
+	}
 	probe := a.netProbeFn()
-	var bad []string
-	for _, s := range dns {
-		var err error
-		for i := 0; i < netDNSTries; i++ {
-			pctx, cancel := context.WithTimeout(context.Background(), netProbeTimeout)
-			err = probe(pctx, s)
-			cancel()
-			if err == nil {
-				break
+	// alle Server gleichzeitig: die Prüfung darf die Frist zum Bestätigen nicht aufbrauchen
+	failed := make([]bool, len(dns))
+	var wg sync.WaitGroup
+	for i, s := range dns {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var err error
+			for try := 0; try < netDNSTries; try++ {
+				pctx, cancel := context.WithTimeout(context.Background(), netProbeTimeout)
+				err = probe(pctx, s)
+				cancel()
+				if err == nil {
+					break
+				}
+				time.Sleep(netDNSPause)
 			}
-			time.Sleep(netDNSPause)
-		}
-		if err != nil {
+			failed[i] = err != nil
+		}()
+	}
+	wg.Wait()
+	var bad []string
+	for i, s := range dns {
+		if failed[i] {
 			bad = append(bad, s)
 		}
 	}
@@ -749,6 +835,25 @@ func (a *updateAgent) netDNSAfter(dns []string) string {
 	}
 	log.Printf("netzwerk: DNS-Server %s antworten mit der neuen Einstellung nicht", strings.Join(bad, ", "))
 	return "Die DNS-Server " + strings.Join(bad, ", ") + " antworten mit der neuen Einstellung nicht – Namen werden womöglich nicht aufgelöst."
+}
+
+// netDNSCheckStore: DNS-Server der wartenden Änderung prüfen und das Ergebnis im Zustand des Skripts speichern
+// (--dns-result, unter derselben Sperre wie Bestätigen). Erst danach lässt sich bestätigen.
+func (a *updateAgent) netDNSCheckStore(p *netPending) {
+	warn := a.netDNSAfter(p.DNSList)
+	res := "ok"
+	if warn != "" {
+		res = "warn"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), netResumeTimeout)
+	defer cancel()
+	out, err := a.netRunFn()(ctx, netDNSResultScript, map[string]string{
+		"PDH_NET_SCRIPT": a.netScriptPath(), "PDH_NET_DNS_RESULT": res, "PDH_NET_CONFIRM_ID": p.ID, "PDH_NET_MSG": warn,
+	})
+	if err != nil {
+		// Das Ergebnis fehlt weiter: bestätigen bleibt gesperrt, die Wache versucht es erneut.
+		log.Printf("netzwerk: Ergebnis der DNS-Prüfung nicht gespeichert: %s", netLastLine(out, err))
+	}
 }
 
 // netConfirmHandler: POST /v1/net/confirm {"id":"…","by":"…"} → Einstellung behalten (synchron).
@@ -760,8 +865,9 @@ func (a *updateAgent) netConfirmHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var req struct {
-		ID string `json:"id"`
-		By string `json:"by"`
+		ID          string `json:"id"`
+		By          string `json:"by"`
+		DNSOverride bool   `json:"dns_override"` // „trotzdem bestätigen“ trotz Warnung der DNS-Prüfung
 	}
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
 	if len(bytes.TrimSpace(body)) > 0 {
@@ -788,13 +894,21 @@ func (a *updateAgent) netConfirmHandler(w http.ResponseWriter, r *http.Request) 
 	case !p.Applied:
 		netRefuse(w, netStillApply)
 		return
+	case p.DNSCheck == "pending":
+		netRefuseKind(w, netKindDNSWait, netMsgDNSWait)
+		return
+	case p.DNSCheck == "warn" && !req.DNSOverride:
+		netRefuseKind(w, netKindDNSWarn, p.DNSWarn)
+		return
 	}
 	by := netBy(req.By)
 	ctx, cancel := context.WithTimeout(r.Context(), netConfirmTimeout)
 	defer cancel()
-	out, err := a.netRunFn()(ctx, netConfirmScript, map[string]string{
-		"PDH_NET_SCRIPT": a.netScriptPath(), "PDH_NET_BY": by, "PDH_NET_CONFIRM_ID": req.ID,
-	})
+	cenv := map[string]string{"PDH_NET_SCRIPT": a.netScriptPath(), "PDH_NET_BY": by, "PDH_NET_CONFIRM_ID": req.ID}
+	if req.DNSOverride {
+		cenv["PDH_NET_ACCEPT_DNS"] = "1"
+	}
+	out, err := a.netRunFn()(ctx, netConfirmScript, cenv)
 	if err != nil {
 		msg := netLastLine(out, err)
 		log.Printf("netzwerk: Bestätigung von %q abgelehnt: %s", by, msg)
@@ -898,6 +1012,23 @@ func (a *updateAgent) netWatch(ctx context.Context, now time.Time) {
 	}
 	a.netLogFinal(p, now)
 	running, _ := a.netJob.get()
+	if p.State == "pending" && p.Applied && p.DNSCheck == "pending" && !running {
+		// Ergebnis der DNS-Prüfung fehlt (Agent neu gestartet oder Speichern gescheitert): nachholen; währenddessen
+		// gilt der Auftrag als laufend, damit nichts anderes startet
+		j := &a.netJob
+		j.mu.Lock()
+		if j.running {
+			j.mu.Unlock()
+			return
+		}
+		j.running = true
+		j.mu.Unlock()
+		a.netDNSCheckStore(p)
+		j.mu.Lock()
+		j.running = false
+		j.mu.Unlock()
+		return
+	}
 	if p.State == "pending" {
 		// ohne gültige Frist nimmt das Skript die Änderung ebenfalls zurück
 		over := p.Deadline.IsZero() || now.After(p.Deadline.Add(netWatchGrace))

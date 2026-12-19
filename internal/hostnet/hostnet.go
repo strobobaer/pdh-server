@@ -11,6 +11,8 @@ package hostnet
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/netip"
@@ -46,6 +48,23 @@ type Summary struct {
 	Pending bool `json:"pend,omitempty"`
 	// Search: Suchdomänen der Karte (ohne Routing-Domänen „~…“), für „Adresse bearbeiten“.
 	Search []string `json:"search,omitempty"`
+	// SearchOK: die Suchdomänen ließen sich lesen. Fehlschlag ist nicht „keine Suchdomäne“: Bei unbekanntem
+	// Stand überschreibt „Adresse bearbeiten“ nichts ohne ausdrückliche Entscheidung.
+	SearchOK bool `json:"search_ok,omitempty"`
+}
+
+// Generation ist die Kennung des Ausgangszustands für „Adresse bearbeiten“: Karte, Adresse, Gateway, Art, DNS,
+// Suchdomänen (nur wenn lesbar) und die Kennung der letzten Änderung (Zustandsdatei, "" = keine). Vorschau
+// (PDH) und Update-Agent berechnen sie mit derselben Funktion; der Agent vergleicht unter seiner Sperre und
+// lehnt einen Auftrag ab, dessen Ausgangszustand sich inzwischen geändert hat.
+func Generation(s Summary, lastID string) string {
+	parts := []string{"if=" + s.Iface, "addr=" + s.Addr, "gw=" + s.Gateway, "mode=" + s.Mode,
+		"dns=" + strings.Join(s.DNS, ","), "last=" + lastID}
+	if s.SearchOK {
+		parts = append(parts, "search="+strings.Join(s.Search, ","))
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:12])
 }
 
 // StateFile: Zustandsdatei von scripts/pdh-static-ip.sh.
@@ -115,6 +134,7 @@ func Collect(ctx context.Context, run RunFunc, readFile func(string) ([]byte, er
 		}
 		if out, err := run(ctx, "resolvectl", "domain", s.Iface); err == nil {
 			s.Search = capList(ParseResolvectlDomains(string(out)), maxSearch)
+				s.SearchOK = true
 		}
 	}
 	if len(s.DNS) == 0 {

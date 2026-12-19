@@ -27,7 +27,7 @@ import (
 // agentJSON), Ausfallschutz und DNS-Prüfung über Haken. Kein Docker, keine Datenbank.
 
 const (
-	netSrvNet       = `"net":{"if":"eth0","addr":"192.0.2.17/24","mode":"%s","gw":"192.0.2.1","dns":["192.0.2.1","1.1.1.1"],"v6":["2a02:db8::17"],"np":true}`
+	netSrvNet       = `"net":{"if":"eth0","addr":"192.0.2.17/24","mode":"%s","gw":"192.0.2.1","dns":["192.0.2.1","1.1.1.1"],"v6":["2a02:db8::17"],"np":true,"search_ok":true}`
 	netSrvNoNetplan = `{"ok":true,"net":{"if":"eth0","addr":"192.0.2.17/24","mode":"unknown","gw":"192.0.2.1","dns":["192.0.2.1"]},"running":false}`
 	netSrvApplyOK   = `{"ok":true,"running":true}`
 	netSrvConfirmOK = `{"ok":true}`
@@ -150,7 +150,7 @@ func netSrvEnv(t *testing.T) *netSrvFix {
 		io.WriteString(w, answer)
 	}))
 	t.Cleanup(srv.Close)
-	f := &netSrvFix{ag: ag, host: "192.0.2.17:8090", haErr: errNetNoHA,
+	f := &netSrvFix{ag: ag, host: "192.0.2.17:8090", haErr: errNetNoHA, cookie: "sitzung-a",
 		perms: map[string]bool{permNetwork: true, "system.server_config": true}, probeBad: map[string]bool{}}
 	f.h = &Handler{tmpl: loadTestTemplates(t), updateAgentURL: srv.URL, updateAgentToken: "tok"}
 	f.h.hasPermHook = func(_ *http.Request, p string) bool { f.mu.Lock(); defer f.mu.Unlock(); return f.perms[p] }

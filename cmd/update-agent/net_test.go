@@ -31,9 +31,43 @@ type netAnswer struct {
 	Pending *netPending      `json:"pending"`
 	JobErr  string           `json:"job_error"`
 	DNSWarn string           `json:"dns_warn"`
+	Kind    string           `json:"kind"`
+}
+
+// netWithExpect: ergänzt bei set und dhcp den Stand der Vorschau („expect“), wie ihn die Oberfläche mitschickt
+// (jetziger Stand und letzte Änderung) – damit die übrigen Tests nicht an der Prüfung hängen.
+func netWithExpect(a *updateAgent, body string) string {
+	var m map[string]any
+	if json.Unmarshal([]byte(body), &m) != nil || m["expect"] != nil {
+		return body
+	}
+	if act, _ := m["action"].(string); act != "set" && act != "dhcp" {
+		return body
+	}
+	last := ""
+	if p := a.netReadState(); p != nil {
+		last = p.ID
+	}
+	m["expect"] = hostnet.Generation(a.netSummary(context.Background(), nil), last)
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+// netCallRaw: wie netCall, aber ohne ergänzten Stand der Vorschau.
+func netCallRaw(t *testing.T, a *updateAgent, method, path, body string) netAnswer {
+	t.Helper()
+	return netCallDo(t, a, method, path, body)
 }
 
 func netCall(t *testing.T, a *updateAgent, method, path, body string) netAnswer {
+	t.Helper()
+	if path == "/v1/net/apply" {
+		body = netWithExpect(a, body)
+	}
+	return netCallDo(t, a, method, path, body)
+}
+
+func netCallDo(t *testing.T, a *updateAgent, method, path, body string) netAnswer {
 	t.Helper()
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(method, path, strings.NewReader(body))

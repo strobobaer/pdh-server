@@ -38,6 +38,10 @@ const (
 	netSrvMsgEditDup         = "Dieser Auftrag wurde schon gestartet – die Karte zeigt den aktuellen Stand."
 	netSrvMsgEditStale       ="Die Vorschau gilt nicht mehr (abgelaufen, schon verwendet oder der Zustand hat sich geändert) – bitte die Eingaben erneut prüfen. Es wurde nichts geändert."
 	netSrvMsgEditNoChange    ="Es gibt nichts zu ändern – die Eingaben entsprechen der jetzigen Einstellung."
+	netSrvMsgSearchUnknown   = "Die jetzigen Suchdomänen ließen sich nicht lesen. Bitte trage sie ein oder setze das Häkchen „Keine Suchdomäne“, wenn keine gelten sollen."
+	netSrvMsgNoSession       = "Die Sitzung ist nicht eindeutig – bitte neu anmelden. Es wurde nichts geändert."
+	// Text des Agenten bei abweichendem Stand (cmd/update-agent/net.go netMsgStale) – wörtlich gleich
+	netSrvMsgAgentStale = "Der Zustand hat sich seit der Vorschau geändert – bitte erneut prüfen. Es wurde nichts geändert."
 )
 
 // NetEditRow: eine Zeile der Vorschau.
@@ -54,6 +58,9 @@ type NetEditView struct {
 	Rows                                    []NetEditRow
 	Warn                                    []string
 	NewSubnet, Ack, NeedPass                bool
+	// SearchUnknown: die jetzigen Suchdomänen ließen sich nicht lesen – das Feld bleibt leer, und ein leeres Feld
+	// gilt nur mit ausdrücklichem Häkchen (SearchClear) als „keine Suchdomäne“.
+	SearchUnknown, SearchClear bool
 	Minutes                                 int // Frist bis zum Rückfall in Minuten
 	Token                                   string // Marke der Vorschau (network_server_preview.go), nur in der Vorschau
 
@@ -71,6 +78,7 @@ func netEditInit(v NetServerView) *NetEditView {
 	if n := v.Cards[0].Net; n != nil {
 		e.Addr, e.Gateway = n.Addr, n.Gateway
 		e.Search = strings.Join(n.Search, ", ")
+		e.SearchUnknown = !n.SearchOK // „unbekannt“ ist nicht „leer“: nichts vorbelegen
 		d := n.DNS4()
 		for i, p := range []*string{&e.DNS1, &e.DNS2, &e.DNS3} {
 			if i < len(d) {
@@ -85,7 +93,7 @@ func netEditInit(v NetServerView) *NetEditView {
 func netEditFrom(f url.Values) *NetEditView {
 	g := func(k string) string { return strings.TrimSpace(f.Get(k)) }
 	e := &NetEditView{Mode: netEditModeStatic, Addr: g("ip"), Gateway: g("gw"), DNS1: g("dns1"), DNS2: g("dns2"), DNS3: g("dns3"),
-		Search: g("search"), Ack: f.Get("ack_subnet") == "1"}
+		Search: g("search"), Ack: f.Get("ack_subnet") == "1", SearchClear: f.Get("search_clear") == "1"}
 	if f.Get("mode") == netEditModeDHCP {
 		e.Mode = netEditModeDHCP
 	}
@@ -113,12 +121,17 @@ func (h *Handler) netEditValidate(ctx context.Context, v NetServerView, e *NetEd
 	}
 	e.changed = false
 	oldMode := netTx(L, netModeText(cur))
+	e.SearchUnknown = !cur.SearchOK
 	oldSearch := firstNonEmpty(strings.Join(cur.Search, ", "), "–")
+	if e.SearchUnknown {
+		oldSearch = netTx(L, "unbekannt")
+	}
 	if e.IsDHCP() {
 		if cur.Mode != hostnet.ModeStatic {
 			return netTx(L, netSrvMsgEditAlreadyDHCP)
 		}
-		if v.ActiveInCluster {
+		// Im Verbund ändert nur der ausdrücklich passive Server Adresse, Präfix und DHCP.
+		if v.InCluster && !v.PassiveInCluster {
 			return netTx(L, netSrvMsgActiveAddr)
 		}
 		fromRouter := netTx(L, "vom Router (DHCP)")
@@ -132,15 +145,20 @@ func (h *Handler) netEditValidate(ctx context.Context, v NetServerView, e *NetEd
 			netTx(L, "Der Server prüft nach dem Umstellen, ob er vom Router eine Adresse und ein Gateway bekommen hat und ob die Adresse nicht zum Verbund gehört – sonst stellt er die feste Einstellung sofort wieder her."))
 		e.Minutes = hostnet.RollbackSameNet / 60
 		e.warnCluster(v)
+		e.warnWindow(v)
 		return ""
 	}
 	chk, err := hostnet.CheckChange(e.change(), *cur, v.exclude)
 	if err != nil {
 		return err.Error()
 	}
-	// Am aktiven Server im Verbund zählt auch ein anderer Präfix wie eine neue Adresse.
-	if v.ActiveInCluster && chk.AddrChange {
+	// Im Verbund zählt auch ein anderer Präfix wie eine neue Adresse – und nur der passive Server darf sie ändern.
+	if v.InCluster && !v.PassiveInCluster && chk.AddrChange {
 		return netTx(L, netSrvMsgActiveAddr)
+	}
+	// Suchdomänen unbekannt: ein leeres Feld ist nicht „keine“, sondern muss ausdrücklich so gewollt sein.
+	if e.SearchUnknown && e.Search == "" && !e.SearchClear {
+		return netTx(L, netSrvMsgSearchUnknown)
 	}
 	// DNS-Server vorab erreichbar? Nur im selben Netz. In einem anderen Netz sind sie von hier aus womöglich
 	// nicht zu erreichen: vorab nur die Schreibweise (CheckChange), die Erreichbarkeit prüft der Agent mit
@@ -171,23 +189,38 @@ func (h *Handler) netEditValidate(ctx context.Context, v NetServerView, e *NetEd
 	}
 	if chk.NewSubnet {
 		e.Warn = append(e.Warn, netTx(L, "Die neue Adresse liegt in einem anderen Netz. Der Server ist danach unter der alten Adresse nicht mehr erreichbar. Öffne die neue Adresse von einem Rechner, der dieses Netz erreicht; dafür hast du %d Minuten.", e.Minutes),
-			netTx(L, "Die DNS-Server lassen sich von hier aus nicht sicher prüfen. Der Server prüft sie nach dem Umstellen innerhalb der Frist und zeigt auf der Karte einen Hinweis, wenn sie nicht antworten."))
+			netTx(L, "Die DNS-Server lassen sich von hier aus nicht sicher prüfen. Der Server prüft sie nach dem Umstellen; bestätigen geht erst danach, und antworten sie nicht, nur über „Trotzdem bestätigen“."))
 	} else if chk.NewAddr {
 		e.Warn = append(e.Warn, netTx(L, "Der Server ist danach unter der neuen Adresse erreichbar; deine offene Seite und SSH-Sitzungen reißen ab. Die Karte bietet den Link auf die neue Adresse an."))
 	}
 	if chk.NewAddr {
 		e.Warn = append(e.Warn,
-			netTx(L, "Vor dem Anwenden prüft der Server per ARP (arping), ob die neue Adresse im Netz schon belegt ist, und ob das Gateway antwortet – ohne gelungene Prüfung wird nichts geändert."),
+			netTx(L, "Vor dem Anwenden prüft der Server per ARP (arping aus iputils-arping), ob die neue Adresse im Netz schon belegt ist – ohne gelungene Prüfung wird nichts geändert."))
+		if chk.NewSubnet {
+			e.Warn = append(e.Warn, netTx(L, "Das Gateway im anderen Netz lässt sich von hier aus nicht vorab prüfen. Der Server prüft nach dem Anwenden, ob Adresse, Standardroute und DNS-Server wirklich wirken – sonst stellt er die vorige Einstellung sofort wieder her."))
+		} else {
+			e.Warn = append(e.Warn, netTx(L, "Das Gateway muss antworten (ARP oder Ping), sonst wird nichts geändert. Nach dem Anwenden prüft der Server, ob Adresse, Standardroute und DNS-Server wirklich wirken – sonst stellt er die vorige Einstellung sofort wieder her."))
+		}
+		e.Warn = append(e.Warn,
 			netTx(L, "Die Adresse im Router aus dem DHCP-Bereich nehmen oder reservieren, und den DNS-Namen im Router bzw. UniFi nachziehen."),
 			netTx(L, "Geräte, die diesen Server über die feste Adresse suchen (Terminals, Bildschirmschoner-PCs), melden sich danach neu."))
 		e.warnCluster(v)
 	}
 	if v.ActiveInCluster {
 		e.Warn = append(e.Warn, netTx(L, "Die gemeinsame Adresse ist dabei einige Sekunden weg. Bis zum Bestätigen bzw. zum Rückfall ist die Wartung des Ausfallschutzes an."))
-	} else if v.InCluster && chk.AddrChange {
-		e.Warn = append(e.Warn, netTx(L, "Im Verbund läuft die Änderung unter Wartung des Ausfallschutzes: Bis zum Bestätigen bzw. zum Rückfall übernimmt kein Server selbst."))
+	} else if chk.AddrChange {
+		e.warnWindow(v)
 	}
 	return ""
+}
+
+// warnWindow: im Verbund läuft die Änderung am Spiegel unter Wartung des Ausfallschutzes. Der Partner sieht den
+// Server währenddessen nicht unter der bisherigen Adresse – Hinweis auf das Zeitfenster bis zum Bestätigen.
+func (e *NetEditView) warnWindow(v NetServerView) {
+	if !v.InCluster {
+		return
+	}
+	e.Warn = append(e.Warn, netTx(v.Lang, "Im Verbund läuft die Änderung am Spiegel unter Wartung des Ausfallschutzes: Bis zum Bestätigen bzw. zum Rückfall übernimmt kein Server selbst. Währenddessen (höchstens %d Minuten) sieht der Partner diesen Server womöglich nicht.", e.Minutes))
 }
 
 // netTx: Text in der Sprache der Anfrage (Schlüssel ist der deutsche Text; der i18n-Test sammelt die
@@ -200,6 +233,7 @@ var netEditTexts = []string{
 	netSrvMsgEditBadPass, netSrvMsgEditNeedAck, netSrvMsgEditStale, netSrvMsgAgentDown, netSrvMsgAgentNone,
 	netSrvMsgAgentOld, netSrvMsgAgentSlow, netSrvMsgPeerPending, netSrvMsgMaint, netSrvMsgSwap, netSrvMsgUpdate,
 	netSrvMsgPeerGone, netSrvMsgHAUnreach, netSrvMsgPending, netSrvMsgNoAgent, netSrvMsgEditDone, netSrvMsgEditDup, netSrvMsgEditNewAddr,
+	netSrvMsgSearchUnknown, netSrvMsgNoSession, netSrvMsgAgentStale,
 	"fest", "unbekannt", "automatisch (DHCP)",
 }
 
@@ -229,6 +263,9 @@ func (h *Handler) NetworkServerEditWeb(w http.ResponseWriter, r *http.Request) {
 	tok := strings.TrimSpace(r.PostForm.Get("preview"))
 	e.Token = tok // bleibt bei Rückfragen (Kennwort, Bestätigung) in der Vorschau erhalten
 	v := h.netServerView(r)
+	if n := v.Cards[0].Net; n != nil {
+		e.SearchUnknown = !n.SearchOK
+	}
 	// Derselbe Auftrag noch einmal (Doppelklick, Neuladen): nichts erneut starten, den Stand zeigen.
 	if step == "apply" && h.netPrev.usedBy(tok, u.ID, sess) {
 		v.Msg = netTx(v.Lang, netSrvMsgEditDup)
@@ -248,6 +285,11 @@ func (h *Handler) NetworkServerEditWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Edit = e
 		h.netServerRender(w, v)
+		return
+	}
+	// Ohne eindeutige Sitzung gibt es keine Vorschau-Marke (sie wäre an keine Sitzung gebunden).
+	if sess == "" {
+		fail(netTx(v.Lang, netSrvMsgNoSession), false)
 		return
 	}
 	why := netSrvRefusal(v, "edit")
@@ -303,12 +345,16 @@ func (h *Handler) NetworkServerEditWeb(w http.ResponseWriter, r *http.Request) {
 		fail(netTx(v.Lang, netSrvMsgEditStale), false)
 		return
 	}
-	body := netApplyBody{By: netUserName(u), HAMaint: v.ActiveInCluster}
+	// Stand und Vorgang: Der Agent vergleicht den Stand unter seiner Sperre (ändert sich etwas zwischen Vorschau und
+	// Start, ändert er nichts) und startet dieselbe Marke nie zweimal.
+	body := netApplyBody{By: netUserName(u), HAMaint: v.ActiveInCluster, Expect: netExpect(v), Token: tok}
 	if e.IsDHCP() {
 		body.Action = "dhcp"
+		body.HAMaint = body.HAMaint || v.InCluster
 	} else {
 		body.Action = "set"
 		body.IP, body.GW, body.DNS, body.Search = e.check.Addr, e.check.Gateway, e.check.DNS, e.check.Search
+		body.HAMaint = body.HAMaint || v.InCluster && e.check.AddrChange
 	}
 	cur := v.Cards[0].Net
 	err := h.netAgentCall(ctx, netSrvApplyTimeout, http.MethodPost, "/v1/net/apply", body, nil)

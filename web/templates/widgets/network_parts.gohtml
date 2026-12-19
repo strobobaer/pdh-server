@@ -97,10 +97,12 @@
   {{with $v.DNSWarn}}<div class="nw-note nw-srv-warn" role="status"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.}} {{t "Bitte vor dem Bestätigen prüfen, ob die Namensauflösung funktioniert."}}</div>{{end}}
   {{if and $v.Admin .Applied (not $v.Running)}}{{if $v.VIPMissing}}
   <div class="nw-note" role="status"><i class="ti ti-loader-2" aria-hidden="true"></i> {{$v.VIPWaitText}}</div>
+  {{else if eq .DNSCheck "pending"}}
+  <div class="nw-note" role="status"><i class="ti ti-loader-2" aria-hidden="true"></i> {{t "Die DNS-Server werden mit der neuen Einstellung geprüft – „Einstellung behalten“ erscheint danach."}}</div>
   {{else}}
   <form hx-post="/admin/network/server/confirm" hx-target="#nw-server" hx-swap="outerHTML" hx-disabled-elt="find button">
-    <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dl" value="{{.Deadline.Unix}}">
-    <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-check" aria-hidden="true"></i> Seite erreichbar – Einstellung behalten</button>
+    <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dl" value="{{.Deadline.Unix}}">{{if eq .DNSCheck "warn"}}<input type="hidden" name="dns_override" value="1">{{end}}
+    <button type="submit" class="btn btn-primary btn-small"><i class="ti ti-check" aria-hidden="true"></i> {{if eq .DNSCheck "warn"}}{{t "Trotzdem bestätigen"}}{{else}}Seite erreichbar – Einstellung behalten{{end}}</button>
   </form>{{end}}{{end}}
 </div>
 {{end}}{{else if $v.Running}}
@@ -176,7 +178,7 @@
   <form hx-post="/admin/network/server/edit" hx-vals='{"step":"apply"}' hx-target="#nw-server" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
     <input type="hidden" name="mode" value="{{$e.Mode}}"><input type="hidden" name="ip" value="{{$e.Addr}}"><input type="hidden" name="gw" value="{{$e.Gateway}}">
     <input type="hidden" name="dns1" value="{{$e.DNS1}}"><input type="hidden" name="dns2" value="{{$e.DNS2}}"><input type="hidden" name="dns3" value="{{$e.DNS3}}">
-    <input type="hidden" name="search" value="{{$e.Search}}"><input type="hidden" name="preview" value="{{$e.Token}}">
+    <input type="hidden" name="search" value="{{$e.Search}}"><input type="hidden" name="preview" value="{{$e.Token}}">{{if $e.SearchClear}}<input type="hidden" name="search_clear" value="1">{{end}}
     <p class="nw-note" style="margin-top:0">{{t "So sieht es danach aus (%s):" $c.IfaceText}}</p>
     <div style="overflow-x:auto;max-width:100%"><table class="nw-edit-tab">
       <thead><tr><th scope="col"></th><th scope="col">{{t "Bisher"}}</th><th scope="col">{{t "Danach"}}</th></tr></thead>
@@ -184,7 +186,7 @@
     </table></div>
     <ul class="nw-dlg-list">
       {{range $e.Warn}}<li>{{.}}</li>{{end}}
-      <li>{{t "Die automatische Konfiguration durch cloud-init wird abgeschaltet."}}</li>
+      {{if not $e.IsDHCP}}<li>{{t "Die automatische Konfiguration durch cloud-init wird abgeschaltet."}}</li>{{end}}
       <li>{{t "Danach %d Minuten Zeit zum Bestätigen – sonst stellt der Server die vorige Einstellung von selbst wieder her." $e.Minutes}}</li>
       <li>{{t "IPv6 und weitere Netzwerkkarten bleiben unverändert."}}</li>
     </ul>
@@ -218,7 +220,9 @@
       <div class="form-group"><label class="form-label" for="nw-edit-dns3">{{t "DNS-Server 3"}} <span style="color:var(--muted);font-weight:400">{{t "(optional)"}}</span></label>
         <input id="nw-edit-dns3" name="dns3" class="form-input nw-mono" maxlength="15" inputmode="decimal" autocomplete="off" value="{{$e.DNS3}}"></div>
       <div class="form-group"><label class="form-label" for="nw-edit-search">{{t "Suchdomäne"}} <span style="color:var(--muted);font-weight:400">{{t "(optional)"}}</span></label>
-        <input id="nw-edit-search" name="search" class="form-input nw-mono" maxlength="190" autocomplete="off" value="{{$e.Search}}" placeholder="{{t "z. B. %s" "firma.example"}}"></div>
+        <input id="nw-edit-search" name="search" class="form-input nw-mono" maxlength="190" autocomplete="off" value="{{$e.Search}}" placeholder="{{t "z. B. %s" "firma.example"}}">
+        {{if $e.SearchUnknown}}<p class="nw-note" style="margin:4px 0 0">{{t "Die jetzigen Suchdomänen ließen sich nicht lesen – das Feld bleibt deshalb leer."}}</p>
+        <label class="nw-check"><input type="checkbox" name="search_clear" value="1"{{if $e.SearchClear}} checked{{end}}><span>{{t "Keine Suchdomäne"}}</span></label>{{end}}</div>
     </div>
     {{if $v.InCluster}}<p class="nw-note">{{if $v.PassiveInCluster}}{{t "Dieser Server ist der Spiegel – die Adresse darf hier geändert werden. Den Verbund danach anpassen."}}{{else}}{{t "Dieser Server ist der aktive Server des Verbunds: eine andere Adresse ist erst nach einem Rollentausch möglich (am Spiegel bearbeiten). Gateway, DNS und Suchdomäne gehen auch hier."}}{{end}}</p>{{end}}
     <p class="nw-note">{{t "„Prüfen“ ändert nichts – du siehst zuerst, was sich ändert."}}</p>

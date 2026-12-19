@@ -5,9 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"pdh/internal/hostnet"
 )
 
 // Bindung von Vorschau und Auftrag bei „Adresse bearbeiten“: Die Vorschau (step=check) stellt eine
@@ -120,16 +123,33 @@ func netSessionKey(r *http.Request) string {
 // Ausgangszustand (Karte, Adresse, Gateway, DNS, Suchdomänen, Art, Rolle im Verbund). Ändert sich der Zustand
 // zwischen Vorschau und Anwenden, gilt die Vorschau nicht mehr.
 func netEditFingerprint(v NetServerView, e *NetEditView) string {
-	cur := v.Cards[0]
-	parts := []string{"server=" + cur.Title, "mode=" + e.Mode, "ip=" + e.Addr, "gw=" + e.Gateway,
-		"dns=" + strings.Join([]string{e.DNS1, e.DNS2, e.DNS3}, ","), "search=" + e.Search}
-	if n := cur.Net; n != nil {
-		parts = append(parts, "if="+n.Iface, "from="+n.Addr, "fromgw="+n.Gateway, "frommode="+n.Mode,
-			"fromdns="+strings.Join(n.DNS, ","), "fromsearch="+strings.Join(n.Search, ","))
+	// Server: beständige Kennung (Knoten-ID bzw. Rechnername), nicht der Anzeigename der Karte.
+	parts := []string{"server=" + v.node, "mode=" + e.Mode, "ip=" + e.Addr, "gw=" + e.Gateway,
+		"dns=" + strings.Join([]string{e.DNS1, e.DNS2, e.DNS3}, ","), "search=" + e.Search,
+		"searchclear=" + strconv.FormatBool(e.SearchClear), "expect=" + netExpect(v)}
+	if n := v.Cards[0].Net; n != nil {
+		parts = append(parts, "if="+n.Iface)
 	}
-	if v.ActiveInCluster {
-		parts = append(parts, "active")
+	switch {
+	case v.PassiveInCluster:
+		parts = append(parts, "passive")
+	case v.InCluster:
+		parts = append(parts, "cluster")
 	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(sum[:])
+}
+
+// netExpect: der Stand dieses Servers (Adresse, Gateway, Art, DNS, Suchdomänen, letzte Änderung) in der Form, die
+// der Update-Agent beim Start noch einmal nachrechnet (hostnet.Generation). "" = unbekannt.
+func netExpect(v NetServerView) string {
+	n := v.Cards[0].Net
+	if n == nil {
+		return ""
+	}
+	last := ""
+	if v.agent != nil {
+		last = v.agent.ID
+	}
+	return hostnet.Generation(*n, last)
 }

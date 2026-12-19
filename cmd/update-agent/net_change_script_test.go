@@ -165,9 +165,13 @@ func TestStaticIPChangeNeedsArping(t *testing.T) {
 		env  []string
 		want string
 	}{
-		"arping fehlt":    {[]string{"NET_NO_ARPING=1"}, "arping installieren"},
+		"arping fehlt":     {[]string{"PDH_NET_ARPING=arping-gibt-es-nicht"}, "arping installieren"},
+		"arping fremd":     {[]string{"NET_ARP_HABETS=1"}, "iputils"},
 		"arping scheitert": {[]string{"NET_ARP_FAIL=192.0.2.50"}, "Prüfung"},
-		"belegt":          {[]string{"NET_ARP_BUSY=192.0.2.50"}, "schon belegt"},
+		"Karte ohne ARP":   {[]string{"NET_NOARP=1"}, "NOARP"},
+		"Karte ohne Link":  {[]string{"NET_NOLINK=1"}, "keinen Link"},
+		"keine Proben":     {[]string{"NET_ARP_NOSEND=1"}, "keine Proben"},
+		"belegt":           {[]string{"NET_ARP_BUSY=192.0.2.50"}, "schon belegt"},
 	} {
 		e := newNetSEnv(t)
 		out, code := e.main(c.env, netChgArgs("192.0.2.50/24", "192.0.2.1", "192.0.2.1")...)
@@ -177,7 +181,7 @@ func TestStaticIPChangeNeedsArping(t *testing.T) {
 		if name != "belegt" && strings.Contains(out, "schon belegt") {
 			t.Errorf("%s: als belegt gemeldet: %s", name, out)
 		}
-		if name == "arping fehlt" && e.count("ping ") != 0 {
+		if name != "belegt" && e.count("ping ") != 0 {
 			t.Errorf("%s: Ping ersetzt arping nicht:\n%s", name, e.dump())
 		}
 		if netExists(e.yaml) || e.count("netplan apply") != 0 || len(e.stateMap()) != 0 {
@@ -228,7 +232,8 @@ func TestStaticIPDHCPBackNeedsLease(t *testing.T) {
 		args []string
 		want string
 	}{
-		"kein Lease":    {[]string{"NET_NO_LEASE=1"}, nil, "keine Adresse vergeben"},
+		"kein Lease":    {[]string{"NET_NO_LEASE=1"}, nil, "keine vom DHCP-Server vergebene Adresse"},
+		"feste Reste":  {[]string{"NET_NO_LEASE=1", "NET_STATIC_LEFT=1"}, nil, "keine vom DHCP-Server vergebene Adresse"},
 		"keine Route":   {[]string{"NET_NO_ROUTE=1"}, nil, "kein Gateway"},
 		"VIP vergeben":  {[]string{"NET_LEASE_IP=192.0.2.15"}, []string{"--exclude", "192.0.2.15,192.0.2.16"}, "gehört zum Verbund"},
 		"Partner":       {nil, []string{"--exclude", "192.0.2.14,192.0.2.17"}, "gehört zum Verbund"},

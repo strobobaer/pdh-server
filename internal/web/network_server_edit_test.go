@@ -75,7 +75,8 @@ func TestNetEditCheckPreview(t *testing.T) {
 	for _, want := range []string{"So sieht es danach aus", "192.0.2.17/24", "192.0.2.50/24", "firma.example", "Bisher", "Danach",
 		`hx-vals='{"step":"apply"}'`, `name="reauth_password"`, "Anwenden", "Zurück",
 		"Danach 2 Minuten Zeit zum Bestätigen", "IPv6 und weitere Netzwerkkarten bleiben unverändert",
-		"Vor dem Anwenden prüft der Server per ARP (arping), ob die neue Adresse im Netz schon belegt ist", `name="preview"`} {
+		"Vor dem Anwenden prüft der Server per ARP (arping aus iputils-arping), ob die neue Adresse im Netz schon belegt ist",
+			"Das Gateway muss antworten (ARP oder Ping)", "Nach dem Anwenden prüft der Server, ob Adresse, Standardroute und DNS-Server wirklich wirken", `name="preview"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("Vorschau ohne %q", want)
 		}
@@ -385,14 +386,20 @@ func TestNetEditAgentTechErrorsFixedText(t *testing.T) {
 	if !strings.Contains(b, netSrvMsgAgentDown) || strings.Contains(b, "127.0.0.1") || strings.Contains(b, "connection") || strings.Contains(b, "refused") {
 		t.Errorf("technischer Fehler auf der Karte:\n%s", b)
 	}
-	for _, c := range []struct{ err, want string }{
-		{"Update-Agent nicht erreichbar: Get \"http://10.0.0.5:9000/v1\": dial tcp 10.0.0.5:9000: connect: refused", netSrvMsgAgentDown},
-		{"Update-Agent antwortet mit 502 Bad Gateway", netSrvMsgAgentDown},
-		{"Der Update-Agent ist nicht eingerichtet", netSrvMsgAgentNone},
-		{"Der Update-Agent ist zu alt – zuerst das PDH aktualisieren", netSrvMsgAgentOld},
-		{"Die Adresse 192.0.2.50 ist im Netz schon belegt.", "Die Adresse 192.0.2.50 ist im Netz schon belegt."}, // Ablehnung des Agenten: unverändert
+	// nach der Art des Fehlers, nicht nach dem Wortlaut: gleicher Text als Ablehnung des Agenten bleibt unverändert
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{&agentError{Kind: agentErrDown, msg: "Update-Agent nicht erreichbar: Get \"http://10.0.0.5:9000/v1\": dial tcp 10.0.0.5:9000: connect: refused"}, netSrvMsgAgentDown},
+		{&agentError{Kind: agentErrReply, msg: "Update-Agent antwortet mit 502 Bad Gateway"}, netSrvMsgAgentDown},
+		{&agentError{Kind: agentErrNone, msg: "Der Update-Agent ist nicht eingerichtet"}, netSrvMsgAgentNone},
+		{&agentError{Kind: agentErrOld, msg: "Der Update-Agent ist zu alt – zuerst das PDH aktualisieren"}, netSrvMsgAgentOld},
+		{&agentError{Kind: agentErrRefused, msg: "Die Adresse 192.0.2.50 ist im Netz schon belegt."}, "Die Adresse 192.0.2.50 ist im Netz schon belegt."}, // Ablehnung des Agenten: unverändert
+		{&agentError{Kind: agentErrRefused, msg: "Update-Agent nicht erreichbar: von Anwendern so geschrieben"}, "Update-Agent nicht erreichbar: von Anwendern so geschrieben"},
+		{errors.New("Update-Agent nicht erreichbar: ohne Art"), "Update-Agent nicht erreichbar: ohne Art"},
 	} {
-		if got := netAgentTechErr("/v1/net/apply", errors.New(c.err)).Error(); got != c.want {
+		if got := netAgentTechErr("/v1/net/apply", c.err).Error(); got != c.want {
 			t.Errorf("%q → %q, erwartet %q", c.err, got, c.want)
 		}
 	}
@@ -526,6 +533,7 @@ func TestNetEditEnglish(t *testing.T) {
 	r.Host = f.host
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("Accept-Language", "en")
+	r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: f.cookie})
 	r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: "u-netsrv", FirstName: "Ada", LastName: "Admin", Role: users.RoleAdmin}))
 	w := httptest.NewRecorder()
 	f.h.NetworkServerEditWeb(w, r)

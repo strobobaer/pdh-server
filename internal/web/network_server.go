@@ -95,6 +95,8 @@ const (
 	netSrvMsgVIPWait = "Die gemeinsame Adresse %s ist noch nicht zurück – „Einstellung behalten“ erscheint, sobald sie wieder da ist (meist nach wenigen Sekunden)."
 	netSrvMsgAgentSlow  = "Der Update-Agent hat nicht rechtzeitig geantwortet – die Karte zeigt den jetzigen Stand."
 	netSrvConfirmFailed = "Bestätigen hat nicht geklappt: "
+	// Text des Agenten, solange die DNS-Prüfung läuft (cmd/update-agent/net.go netMsgDNSWait) – wörtlich gleich
+	netSrvMsgDNSWait = "Die DNS-Server werden noch geprüft – bitte gleich erneut bestätigen"
 )
 
 // errNetNoHA: kein Ausfallschutz auf diesem Server (Socket fehlt) – Einzelserver, nur die eigene Karte.
@@ -186,6 +188,9 @@ type netAgentPending struct {
 	MaintOffPending bool      `json:"maint_off_pending"`
 	MaintMsg        string    `json:"maint_msg"`
 	NewAddr         string    `json:"new_ip"` // neue Adresse (ohne Präfix) bei „Adresse bearbeiten“, vom Agenten gespeichert
+	// DNS-Prüfung nach dem Wechsel in ein anderes Netz (Zustand des Skripts): pending = Ergebnis fehlt noch,
+	// ok, warn = nur ausdrücklich („trotzdem“) bestätigen.
+	DNSCheck string `json:"dns_check"`
 }
 
 // ActionText: Name der Aktion für die Anzeige.
@@ -211,6 +216,10 @@ type netApplyBody struct {
 	Search  []string `json:"search,omitempty"`
 	By      string   `json:"by"`
 	HAMaint bool     `json:"ha_maint"`
+	// Expect: Stand, den die Vorschau gesehen hat (hostnet.Generation). Der Agent vergleicht ihn unter seiner
+	// Sperre mit dem jetzigen; weicht er ab, ändert er nichts. Token: Kennung des Vorgangs (Vorschau-Marke).
+	Expect string `json:"expect,omitempty"`
+	Token  string `json:"token,omitempty"`
 }
 
 // NetServerCard: eine Karte je Server. Net nil = unbekannt (Docker, älterer Partner).
@@ -329,6 +338,7 @@ type NetServerView struct {
 	// dort der Spiegel – nur dort darf die Adresse geändert werden.
 	InCluster, PassiveInCluster bool
 
+	node    string           // beständige Kennung dieses Servers (Knoten-ID, sonst Rechnername), nie der Anzeigename
 	agentOK bool             // Stand beim Agenten gelesen
 	agent   *netAgentPending // Stand laut Agent, ohne Altersgrenze (Bestätigen prüft ihn)
 	vip     string           // gemeinsame Adresse (ohne Präfix), "" = keine
@@ -537,15 +547,19 @@ func (e netAgentTechError) Unwrap() error { return e.Detail }
 func netAgentTechErr(path string, err error) error {
 	s := err.Error()
 	var msg string
-	switch {
-	case strings.HasPrefix(s, "Update-Agent nicht erreichbar"), strings.HasPrefix(s, "Update-Agent antwortet mit"):
+	var ae *agentError
+	if !errors.As(err, &ae) {
+		return err
+	}
+	switch ae.Kind { // nach der Art des Fehlers, nicht nach dem Wortlaut
+	case agentErrDown, agentErrReply:
 		msg = netSrvMsgAgentDown
-	case strings.HasPrefix(s, "Der Update-Agent ist nicht eingerichtet"):
+	case agentErrNone:
 		msg = netSrvMsgAgentNone
-	case strings.HasPrefix(s, "Der Update-Agent ist zu alt"):
+	case agentErrOld:
 		msg = netSrvMsgAgentOld
 	default:
-		return err
+		return err // Ablehnung des Agenten: Text für Anwender, unverändert
 	}
 	componentLog("netzwerk").Warn().Str("weg", path).Str("fehler", s).Msg("server-adresse: update-agent nicht nutzbar")
 	return netAgentTechError{msg: msg, Detail: err}
@@ -633,6 +647,7 @@ func (h *Handler) netServerViewWait(r *http.Request, wait netSrvWait) NetServerV
 	} else if hn, err := os.Hostname(); err == nil {
 		self.Title = hn
 	}
+	v.node = self.Title
 	if self.Title == "" {
 		self.Title = "Dieser Server"
 	}
@@ -937,10 +952,13 @@ func (h *Handler) NetworkServerConfirmWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	u := getUser(r)
+	// „Trotzdem bestätigen“ (dns_override=1) nur ausdrücklich: Der Agent bestätigt bei einer Warnung der
+	// DNS-Prüfung sonst nicht.
 	body := struct {
-		ID string `json:"id"`
-		By string `json:"by"`
-	}{id, netUserName(u)}
+		ID          string `json:"id"`
+		By          string `json:"by"`
+		DNSOverride bool   `json:"dns_override,omitempty"`
+	}{id, netUserName(u), r.FormValue("dns_override") == "1"}
 	err := h.netAgentCall(r.Context(), netSrvConfirmTimeout, http.MethodPost, "/v1/net/confirm", body, nil)
 	var wait netSrvWait
 	if err != nil {

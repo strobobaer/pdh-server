@@ -29,21 +29,64 @@ stub_snap() {
   printf '[state=%s yaml=%s]' "${s:--}" "$y"
 }
 stub_log() { printf '%s %s\n' "$*" "$(stub_snap)" >>"$NET_LOG"; }
+# Laufzeit des Servers: Was „netplan apply“ angewendet hat, folgt der YAML von PDH (feste Adresse, Route,
+# DNS, Suchdomänen); ohne diese Datei bezieht die Karte einen DHCP-Lease.
+#   NET_NO_LEASE: kein Lease; NET_LEASE_IP: andere Lease-Adresse (Standard 192.0.2.17); NET_NO_ROUTE: keine
+#   DHCP-Route; NET_STATIC_LEFT: eine feste Adresse 192.0.2.99/24 samt fester Route bleibt auf der Karte;
+#   NET_RT_STALE: „netplan apply“ wirkt nicht (alter Stand bleibt); NET_NOARP/NET_NOLINK: Karte ohne ARP / Link;
+#   NET_RESOLV_FAIL: resolvectl scheitert
+stub_yaml_val() { sed -n "$1" "$PDH_NETPLAN_DIR/90-pdh-static.yaml" 2>/dev/null | head -n 1; }
+stub_rt() {
+  RT_STATIC="" RT_VIA="" RT_LEASE="" RT_DHCPGW="" RT_LEFT=""
+  if [[ -z "${NET_RT_STALE:-}" ]]; then
+    RT_STATIC="$(stub_yaml_val 's/^ *addresses: \[\([0-9.]*\/[0-9]*\)\].*/\1/p')"
+    RT_VIA="$(stub_yaml_val 's/^ *via: \([0-9.]*\).*/\1/p')"
+  fi
+  if [[ -z "$RT_STATIC" ]]; then
+    [[ -n "${NET_NO_LEASE:-}" ]] || RT_LEASE="${NET_LEASE_IP:-192.0.2.17}/24"
+    [[ -n "${NET_NO_ROUTE:-}" ]] || RT_DHCPGW=192.0.2.1
+  fi
+  [[ -z "${NET_STATIC_LEFT:-}" ]] || RT_LEFT=192.0.2.99/24
+}
 ip() {
+  stub_rt
   case "$*" in
     "-4 route show default") echo "default via 192.0.2.1 dev eth0 proto dhcp src 192.0.2.17 metric 100" ;;
-    "link show eth0") echo "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP" ;;
-    "-4 -o addr show dev eth0 scope global")
-      # NET_NO_LEASE: nur die mitwandernde /32; NET_LEASE_IP: andere Adresse (Standard 192.0.2.17)
-      if [[ -z "${NET_NO_LEASE:-}" ]]; then
-        echo "2: eth0    inet ${NET_LEASE_IP:-192.0.2.17}/24 metric 100 brd 192.0.2.255 scope global dynamic eth0\\       valid_lft 86123sec preferred_lft 86123sec"
+    "link show eth0")
+      if [[ -n "${NET_NOARP:-}" ]]; then echo "2: eth0: <BROADCAST,NOARP,UP,LOWER_UP> mtu 1500 state UP"
+      elif [[ -n "${NET_NOLINK:-}" ]]; then echo "2: eth0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 state DOWN"
+      else echo "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP"; fi ;;
+    "-4 -o addr show dev eth0 scope global" | "-4 -o addr show dev eth0 scope global dynamic")
+      if [[ -n "$RT_LEASE" ]]; then
+        echo "2: eth0    inet $RT_LEASE metric 100 brd 192.0.2.255 scope global dynamic eth0\\       valid_lft 86123sec preferred_lft 86123sec"
       fi
-      echo '2: eth0    inet 192.0.2.15/32 scope global eth0\       valid_lft forever preferred_lft forever' ;;
-    "-4 route show default dev eth0") if [[ -z "${NET_NO_ROUTE:-}" ]]; then echo "default via 192.0.2.1 proto dhcp src 192.0.2.17 metric 100"; fi ;;
+      if [[ "$*" != *dynamic ]]; then
+        [[ -z "$RT_STATIC" ]] || echo "2: eth0    inet $RT_STATIC brd 192.0.2.255 scope global eth0\\       valid_lft forever preferred_lft forever"
+        [[ -z "$RT_LEFT" ]] || echo "2: eth0    inet $RT_LEFT brd 192.0.2.255 scope global eth0\\       valid_lft forever preferred_lft forever"
+        echo '2: eth0    inet 192.0.2.15/32 scope global eth0\       valid_lft forever preferred_lft forever'
+      fi ;;
+    "-4 route show default dev eth0" | "-4 route show default dev eth0 proto dhcp")
+      [[ -z "$RT_DHCPGW" ]] || echo "default via $RT_DHCPGW proto dhcp src 192.0.2.17 metric 100"
+      if [[ "$*" != *dhcp ]]; then
+        [[ -z "$RT_VIA" ]] || echo "default via $RT_VIA proto static metric 100"
+        [[ -z "$RT_LEFT" ]] || echo "default via 192.0.2.254 proto static metric 200"
+      fi ;;
     *) return 1 ;;
   esac
 }
-resolvectl() { echo "Link 2 (eth0): 192.0.2.1 1.1.1.1"; }
+resolvectl() {
+  [[ -z "${NET_RESOLV_FAIL:-}" ]] || return 1
+  local dns="192.0.2.1 1.1.1.1" search=""
+  if [[ -z "${NET_RT_STALE:-}" && -f "$PDH_NETPLAN_DIR/90-pdh-static.yaml" ]]; then
+    dns="$(stub_yaml_val 's/^ *addresses: \[\([0-9., ]*\)\] *$/\1/p' | tr -d ',')"
+    search="$(stub_yaml_val 's/^ *search: \[\(.*\)\] *$/\1/p' | tr -d ',')"
+    [[ -n "$dns" ]] || dns="192.0.2.1 1.1.1.1"
+  fi
+  case "$1" in
+    dns) echo "Link 2 (eth0): $dns" ;;
+    domain) echo "Link 2 (eth0): $search ~." ;;
+  esac
+}
 systemd-run() { stub_log "systemd-run $*"; [[ -z "${NET_FAIL_RUN:-}" ]]; }
 systemctl() {
   stub_log "systemctl $*"
@@ -69,9 +112,11 @@ pdhha() {
   case "$*" in
     "status --json")
       if [[ -n "${NET_HA_DOWN:-}" ]]; then echo "pdh-ha: Dienst nicht erreichbar" >&2; return 1; fi
-      printf '{"ok":true,"configured":true,"self":{"id":"a","role":"aktiv"},"maint":%s,"maint_seq":%s,"update":{"active":false}}\n' "$m" "$s" ;;
+      printf '{"ok":true,"configured":true,"self":{"id":"a","kind":"node","role":"%s"},"maint":%s,"maint_seq":%s,"update":{"active":false}}\n' "$(cat "$NET_LOG.role" 2>/dev/null || echo "${NET_HA_ROLE:-aktiv}")" "$m" "$s" ;;
     "maintenance on")
       if [[ -n "${NET_FAIL_MAINT:-}" ]]; then echo "Update-Auftrag ist offen" >&2; return 1; fi
+      if [[ -n "${NET_ROLE_AFTER_ON:-}" ]]; then echo "$NET_ROLE_AFTER_ON" >"$NET_LOG.role"; fi
+      if [[ -n "${NET_MAINT_NOEFFECT:-}" ]]; then return 0; fi
       echo "true $((s + 1))" >"$f"
       if [[ -n "${NET_CRASH_AFTER_ON:-}" ]]; then kill -KILL $$; fi ;;
     "maintenance off")
@@ -83,16 +128,32 @@ pdhha() {
 am_root() { return 0; }
 # Belegung und Gateway (--change): arping -D scheitert für Adressen in NET_ARP_BUSY; arping ohne -D
 # gelingt nur für Ziele in NET_ARP_UP (Standard: das Gateway); ping gelingt nur für Ziele in NET_PING_UP.
-arping() {
-  stub_log "arping $*"
-  local t="${*: -1}"
-  # NET_ARP_FAIL: arping meldet einen Fehler (Ausgang 2), z. B. Karte ohne Link
-  if [[ " $* " == *" -D "* && " ${NET_ARP_FAIL:-} " == *" $t "* ]]; then return 2; fi
-  if [[ " $* " == *" -D "* ]]; then [[ " ${NET_ARP_BUSY:-} " != *" $t "* ]]; else [[ " ${NET_ARP_UP-192.0.2.1} " == *" $t "* ]]; fi
-}
+# arping ist ein Programm im PATH (arpingStub), nicht hier.
 ping() { stub_log "ping $*"; local t="${*: -1}"; [[ " ${NET_PING_UP:-} " == *" $t "* ]]; }
-# NET_NO_ARPING: arping ist nicht installiert
-if [[ -n "${NET_NO_ARPING:-}" ]]; then unset -f arping; fi
+`
+
+// arpingStub: arping aus iputils als Programm (-V nennt iputils; -D = Doppelprüfung). NET_ARP_HABETS:
+// anderes arping (Thomas Habets); NET_ARP_FAIL / NET_ARP_BUSY: Adressen mit Fehler (Ausgang 2) bzw. Antwort
+// (Ausgang 1); NET_ARP_NOSEND: keine Proben gesendet; ohne -D gelingt arping nur für Ziele in NET_ARP_UP.
+const arpingStub = `#!/usr/bin/env bash
+s="-" y="-"
+if [[ -f "$PDH_NET_STATE_DIR/state" ]]; then s="$(sed -n 's/^state=//p' "$PDH_NET_STATE_DIR/state")"; fi
+if [[ -f "$PDH_NETPLAN_DIR/90-pdh-static.yaml" ]]; then
+  if grep -q 'pdh-static-ip.sh' "$PDH_NETPLAN_DIR/90-pdh-static.yaml"; then y=neu; else y=alt; fi
+fi
+printf 'arping %s [state=%s yaml=%s]\n' "$*" "${s:--}" "$y" >>"$NET_LOG"
+if [[ " $* " == *" -V "* ]]; then
+  if [[ -n "${NET_ARP_HABETS:-}" ]]; then echo "arping 2.21"; else echo "arping from iputils 20221126"; fi
+  exit 0
+fi
+t="${*: -1}"
+if [[ " $* " == *" -D "* ]]; then
+  if [[ " ${NET_ARP_FAIL:-} " == *" $t "* ]]; then echo "arping: Network is down" >&2; exit 2; fi
+  if [[ " ${NET_ARP_BUSY:-} " == *" $t "* ]]; then echo "Sent 1 probes (1 broadcast(s))"; echo "Received 1 response(s)"; exit 1; fi
+  if [[ -n "${NET_ARP_NOSEND:-}" ]]; then echo "Sent 0 probes (0 broadcast(s))"; echo "Received 0 response(s)"; exit 0; fi
+  echo "Sent 3 probes (3 broadcast(s))"; echo "Received 0 response(s)"; exit 0
+fi
+[[ " ${NET_ARP_UP-192.0.2.1} " == *" $t "* ]]
 `
 
 // netplanStub: netplan als Programm (das Skript ruft es über „timeout“). Zähler je Unterbefehl;
@@ -110,14 +171,21 @@ case "$1" in
     if [[ "$2" == --root-dir ]]; then
       # zusammengeführte Einstellung einer Kopie der Dateien: „ethernets.KARTE.dhcp4“. Die Attrappe
       # liest nur den Block der Karte (Kommentare und andere Karten zählen nicht).
-      key="${4#ethernets.}"; key="${key%.dhcp4}"
-      cat "$3"/etc/netplan/*.yaml 2>/dev/null | awk -v i="$key" '
+      # Reihenfolge wie bei netplan: gleicher Dateiname: /run vor /etc vor /lib; dann nach Namen sortiert.
+      key="${4#ethernets.}"; mode=block
+      if [[ "$key" == *.dhcp4 ]]; then key="${key%.dhcp4}"; mode=dhcp4; fi
+      files="$(for d in lib etc run; do for f in "$3/$d/netplan"/*.yaml; do [[ -f "$f" ]] && echo "$(basename "$f") $d $f"; done; done \
+        | awk '{ rank = ($2 == "run" ? 3 : ($2 == "etc" ? 2 : 1)); if (rank > best[$1]) { best[$1] = rank; path[$1] = $3 } } END { for (n in path) print n, path[n] }' | sort | awk '{print $2}')"
+      [[ -z "$files" ]] || cat $files | awk -v i="$key" -v mode="$mode" '
         function ind(s) { match(s, /^ */); return RLENGTH }
         /^ *#/ { next }
         $0 ~ "^ *" i ":[ ]*$" { on = 1; base = ind($0); next }
         on && /^ *[^ #][^:]*:/ && ind($0) <= base { on = 0 }
-        on && /dhcp4:[ ]*(true|yes)/ { found = 1 }
-        END { print (found ? "true" : "null") }'
+        on && /dhcp4:[ ]*(true|yes)/ { val = "true" }
+        on && /dhcp4:[ ]*(false|no)/ { val = "false" }
+        on && mode == "block" { print }
+        END { if (mode == "dhcp4") print (val == "" ? "null" : val) }'
+      [[ -n "$files" || "$mode" == block ]] || echo null
       exit 0
     fi
     printf '%s:\n  dhcp4: true\n' "${NET_ETHERNETS:-eth0}" ;;
@@ -138,6 +206,7 @@ type netSEnv struct {
 	t                                  *testing.T
 	bash, script, stubs                string
 	state, netplan, cloud, log         string
+	libDir, runDir                     string
 	yaml, cloudFile, bakYAML, bakCloud string
 	env                                []string
 }
@@ -157,7 +226,8 @@ func newNetSEnv(t *testing.T) *netSEnv {
 	e := &netSEnv{t: t, bash: bash, script: filepath.ToSlash(script),
 		state: filepath.Join(dir, "pdh-net"), netplan: filepath.Join(dir, "netplan"),
 		cloud: filepath.Join(dir, "cloud.cfg.d"), log: filepath.Join(dir, "protokoll"), stubs: filepath.Join(dir, "stubs.sh")}
-	for _, d := range []string{e.netplan, e.cloud, bin} {
+	e.libDir, e.runDir = filepath.Join(dir, "lib-netplan"), filepath.Join(dir, "run-netplan")
+	for _, d := range []string{e.netplan, e.cloud, bin, e.libDir, e.runDir} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -168,13 +238,17 @@ func newNetSEnv(t *testing.T) *netSEnv {
 	if err := os.WriteFile(filepath.Join(bin, "netplan"), []byte(netplanStub), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(bin, "arping"), []byte(arpingStub), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	e.yaml = filepath.Join(e.netplan, "90-pdh-static.yaml")
 	e.cloudFile = filepath.Join(e.cloud, "99-pdh-static-ip.cfg")
 	e.bakYAML = filepath.Join(e.state, "90-pdh-static.yaml.vorher")
 	e.bakCloud = filepath.Join(e.state, "99-pdh-static-ip.cfg.vorher")
 	sl := filepath.ToSlash
 	e.env = append(os.Environ(), "PDH_NET_STATE_DIR="+sl(e.state), "PDH_NETPLAN_DIR="+sl(e.netplan),
-		"PDH_CLOUD_CFG_DIR="+sl(e.cloud), "PDHHA=pdhha", "NET_LOG="+sl(e.log), "PDH_NET_ID=",
+		"PDH_CLOUD_CFG_DIR="+sl(e.cloud), "PDHHA=pdhha",
+		"PDH_NETPLAN_LIB_DIR="+sl(e.libDir), "PDH_NETPLAN_RUN_DIR="+sl(e.runDir), "PDH_NET_RT_WAIT=1", "NET_LOG="+sl(e.log), "PDH_NET_ID=",
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return e
 }
@@ -374,11 +448,17 @@ func TestStaticIPAutoOrder(t *testing.T) {
 	}
 	l := e.lines()
 	maint := e.index("pdh-ha maintenance on", 0)
-	timer := e.index("systemd-run --unit=pdh-static-ip-rollback --on-active=120s --timer-property=AccuracySec=1s", 0)
+	// erster Wecker: Rückfallzeit plus Zeitbudget für das Anwenden (länger als 120 s); danach, nach dem
+	// Anwenden und Prüfen, neu gestellt auf die volle Rückfallzeit von 120 s
+	timer := e.index("systemd-run --unit=pdh-static-ip-rollback --on-active=", 0)
 	gen := e.index("netplan generate", timer)
 	apply := e.index("netplan apply", gen)
-	if maint < 0 || timer < 0 || gen < 0 || apply < 0 || !(maint < timer && timer < gen && gen < apply) {
-		t.Fatalf("Reihenfolge falsch (Wartung %d, Wecker %d, generate %d, apply %d):\n%s", maint, timer, gen, apply, e.dump())
+	rearm := e.index("systemd-run --unit=pdh-static-ip-rollback --on-active=120s --timer-property=AccuracySec=1s", apply)
+	if maint < 0 || timer < 0 || gen < 0 || apply < 0 || rearm < 0 || !(maint < timer && timer < gen && gen < apply && apply < rearm) {
+		t.Fatalf("Reihenfolge falsch (Wartung %d, Wecker %d, generate %d, apply %d, neu gestellt %d):\n%s", maint, timer, gen, apply, rearm, e.dump())
+	}
+	if strings.Contains(l[timer], "--on-active=120s") {
+		t.Errorf("erster Wecker muss das Zeitbudget des Anwendens einschließen: %s", l[timer])
 	}
 	if strings.Contains(l[maint], "state=pending") || !strings.HasSuffix(l[maint], "yaml=-]") {
 		t.Errorf("Wartung nicht vor dem Zustand: %s", l[maint])
@@ -817,7 +897,7 @@ func TestStaticIPConfirm(t *testing.T) {
 		t.Fatal("keine Sicherung der vorigen YAML")
 	}
 	out, code := e.main(nil, netArgs("--dns", "9.9.9.9")...)
-	if code != 3 || !strings.Contains(out, "Eine Änderung wartet noch auf Bestätigung") || e.count("systemd-run") != 1 {
+	if code != 3 || !strings.Contains(out, "Eine Änderung wartet noch auf Bestätigung") || e.count("systemd-run") != 2 {
 		t.Fatalf("zweite Änderung: %d %q", code, out)
 	}
 	if !strings.Contains(e.read(e.yaml), "pdh-static-ip.sh") || e.stateMap()["by"] != "Anna" {

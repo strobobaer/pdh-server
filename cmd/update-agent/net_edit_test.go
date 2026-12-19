@@ -281,7 +281,8 @@ func TestNetApplySetOtherSubnetProbesDNSAfterwards(t *testing.T) {
 	t.Cleanup(func() { netDNSPause = old })
 	var calls atomic.Int32
 	rec := &netRec{}
-	a := netTestAgent(t, rec, nil)
+	var a *updateAgent
+	a = netTestAgent(t, rec, netScriptFake(func() *updateAgent { return a }))
 	a.netProbe = func(_ context.Context, s string) error {
 		calls.Add(1)
 		if s == "198.51.100.53" {
@@ -294,18 +295,23 @@ func TestNetApplySetOtherSubnetProbesDNSAfterwards(t *testing.T) {
 		t.Fatalf("anderes Netz abgelehnt: %+v", ans)
 	}
 	st := netWaitIdle(t, a)
-	if len(rec.all()) != 1 {
+	if len(rec.all()) != 2 { // Anwenden und Ergebnis der DNS-Prüfung speichern
 		t.Fatalf("%d Läufe", len(rec.all()))
 	}
 	if !strings.Contains(st.DNSWarn, "198.51.100.53") || strings.Contains(st.DNSWarn, "198.51.100.1,") {
 		t.Errorf("DNSWarn = %q", st.DNSWarn)
+	}
+	// das Ergebnis steht im Zustand (übersteht einen Neustart des Agenten), nicht nur im Speicher
+	if p := a.netReadState(); p == nil || p.DNSCheck != "warn" || !strings.Contains(p.DNSWarn, "198.51.100.53") {
+		t.Errorf("Zustand: %+v", p)
 	}
 	if int(calls.Load()) != netDNSTries+1 { // 198.51.100.1 einmal, der tote Server netDNSTries-mal – nach dem Anwenden
 		t.Errorf("Proben: %d", calls.Load())
 	}
 	// im selben Netz bleibt die Vorprüfung (kein Hinweis, Ablehnung vorab – siehe TestNetApplySetProbesDNS)
 	rec2 := &netRec{}
-	b := netTestAgent(t, rec2, nil)
+	var b *updateAgent
+	b = netTestAgent(t, rec2, netScriptFake(func() *updateAgent { return b }))
 	if ans := netCall(t, b, http.MethodPost, "/v1/net/apply", netSetBody("192.0.2.50/24", "192.0.2.1", "192.0.2.1")); !ans.OK {
 		t.Fatal(ans.Error)
 	}
