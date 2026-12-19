@@ -110,6 +110,38 @@ func adoptThroughRouter(t *testing.T, source string) {
 		t.Errorf("ohne Recht: %d, Netze %d", w.Code, segCount())
 	}
 
+	// Administrator ohne das Recht „Server-Einstellungen“ und Person mit dem Recht ohne Administratorrolle:
+	// weder der Schalter noch Haken bei der Übernahme gehen; die Übernahme ohne Haken ginge, ändert aber nichts an Haken
+	admNo := e.user("nadmno", "admin", false)
+	e.grant(admNo, permNetwork, "", true)
+	e.grant(admNo, "system.server_config", "", false)
+	wkSC := e.user("nwksc", "worker", false)
+	e.grant(wkSC, permNetwork, "", true)
+	e.grant(wkSC, "system.server_config", "", true)
+	e.warm()
+	for name, uid := range map[string]string{"Administrator ohne Recht": admNo, "Recht ohne Administratorrolle": wkSC} {
+		if w := send(uid, "/admin/network/auto-nets", url.Values{"on": {"0"}}, same); w.Code != http.StatusForbidden {
+			t.Errorf("%s: Schalter %d statt 403", name, w.Code)
+		}
+		w := send(uid, "/admin/network/suggestions/adopt", form(), same)
+		if loc := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.Contains(loc, "e=auth-perm") || segCount() != 0 {
+			t.Errorf("%s: Übernahme mit Haken: %d %q, Netze %d", name, w.Code, loc, segCount())
+		}
+	}
+	if v := func() string {
+		var v string
+		_ = e.pool.QueryRow(e.ctx, `SELECT value FROM app_settings WHERE key = $1`, keyAuthAutoNets).Scan(&v)
+		return v
+	}(); v != "" {
+		t.Errorf("Schalter verändert: %q", v)
+	}
+
+	// echte Erkennung mit gefälschter Quelle (nicht autoNetsFn): Routen, Karte und Quelladresse
+	h.autoNetsSrcFn = func() autoNetsSource {
+		return src(route4Lines(def4("eth0", "0003", "100")), "", map[string][]string{"eth0": {"192.168.1.10/24"}}, ethSys(), "192.168.1.10", "")
+	}
+	h.forgetAutoNets()
+
 	// eigene Seite, mit Recht: übernommen, mit Haken „innerhalb“, Eintrag mit Benutzer und Haken im Protokoll
 	w := send(adm, "/admin/network/suggestions/adopt", form(), same)
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "n=sugg-adopted") {
@@ -126,7 +158,7 @@ func adoptThroughRouter(t *testing.T, source string) {
 			line = l
 		}
 	}
-	for _, want := range []string{`"benutzer":"` + adm + `"`, `"quelle":"` + source + `"`, `"haken_innerhalb":true`, `"haken_karten":false`, `"netze":1`} {
+	for _, want := range []string{`"benutzer":"` + adm + `"`, `"quelle":"` + source + `"`, `"haken_innerhalb":true`, `"haken_karten":false`, `"netze":1`, `:innerhalb=true,karten=false"`} {
 		if !strings.Contains(line, want) {
 			t.Errorf("Protokoll ohne %s: %s", want, line)
 		}
@@ -156,13 +188,19 @@ func adoptThroughRouter(t *testing.T, source string) {
 	if !strings.Contains(buf.String(), `"automatisch":false`) || !strings.Contains(buf.String(), `"benutzer":"`+adm+`"`) {
 		t.Errorf("Schalter nicht protokolliert: %s", buf.String())
 	}
-	h.autoNetsFn = func() []namedPrefix {
-		return []namedPrefix{{P: netip.MustParsePrefix("192.168.1.0/24"), Name: autoNetName}}
-	}
+	// Wieder an: sofort wirksam (Erkennungsstand wurde beim Umschalten verworfen), Meldung nennt den Fall
 	if w := send(adm, "/admin/network/auto-nets", url.Values{"on": {"1"}}, same); w.Code != http.StatusSeeOther || val() != "1" {
 		t.Fatalf("Schalter an: %d %q", w.Code, val())
 	}
-	if cfg := h.authNets(e.ctx); cfg.AutoOff || len(cfg.Auto) != 1 {
+	if cfg := h.authNets(e.ctx); cfg.AutoOff || len(cfg.Auto) != 1 || cfg.Auto[0].P != netip.MustParsePrefix("192.168.1.0/24") {
 		t.Errorf("eingeschaltet, aber Auto=%v aus=%v", cfg.Auto, cfg.AutoOff)
+	}
+	// Einschalten bei leerer Erkennung: die Meldung verspricht nichts
+	h.autoNetsSrcFn = func() autoNetsSource {
+		return src(route4Lines(def4("tailscale0", "0001", "10")), "", nil, ethSys(), "", "")
+	}
+	send(adm, "/admin/network/auto-nets", url.Values{"on": {"0"}}, same)
+	if w := send(adm, "/admin/network/auto-nets", url.Values{"on": {"1"}}, same); !strings.Contains(w.Header().Get("Location"), "n=auto-on-none") {
+		t.Errorf("Einschalten bei leerer Erkennung: %q", w.Header().Get("Location"))
 	}
 }

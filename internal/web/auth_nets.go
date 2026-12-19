@@ -66,6 +66,9 @@ type authNetConfig struct {
 // AnyInside: gibt es eine ausdrückliche Einstellung für „innerhalb“?
 func (c authNetConfig) AnyInside() bool { return len(c.Inside) > 0 || c.InsideBad }
 
+// AutoFound: hat die Erkennung ein eigenes Netz des Servers gefunden (nur für Anzeige und Meldungen)?
+func (c authNetConfig) AutoFound() bool { return len(c.Auto) > 0 }
+
 // AnyCards: gibt es eine ausdrückliche Einstellung für Kartennetze?
 func (c authNetConfig) AnyCards() bool { return len(c.Cards) > 0 || c.CardsBad || c.CardsExplicit }
 
