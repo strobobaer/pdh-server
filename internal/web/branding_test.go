@@ -4,7 +4,12 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/color/palette"
+	"image/gif"
 	"image/png"
+	"html/template"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,5 +121,101 @@ func TestBackupPageShowsUpdateOption(t *testing.T) {
 	}
 	if atoiDefault("x", 5) != 5 || atoiDefault("7", 5) != 7 || atoiDefault("0", 5) != 5 {
 		t.Error("atoiDefault")
+	}
+}
+
+func TestValidateLoginBG(t *testing.T) {
+	if ext, err := validateLoginBG(testPNG(t, 640, 480)); err != nil || ext != ".png" {
+		t.Errorf("PNG: %q %v", ext, err)
+	}
+	if ext, err := validateLoginBG(testJPEG(t, 640, 480)); err != nil || ext != ".jpg" {
+		t.Errorf("JPEG: %q %v", ext, err)
+	}
+	var gifBuf bytes.Buffer
+	_ = gif.Encode(&gifBuf, image.NewPaletted(image.Rect(0, 0, 640, 480), palette.Plan9), nil)
+	for name, data := range map[string][]byte{
+		"SVG":      []byte(`<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>`),
+		"GIF":      gifBuf.Bytes(),
+		"Text":     []byte("kein Bild"),
+		"leer":     nil,
+		"zu klein": testPNG(t, 100, 100),
+		"zu groß":  append(testPNG(t, 640, 480), make([]byte, loginBGMaxBytes+1)...),
+		"zu breit": testPNG(t, 7000, 320),
+		"Skript":   []byte("GIF89a<script>"),
+	} {
+		if _, err := validateLoginBG(data); err == nil {
+			t.Errorf("%s akzeptiert", name)
+		}
+	}
+}
+
+func TestLoginBGURLOnlyBrandingPath(t *testing.T) {
+	good := "/uploads/branding/login-bg-0123abcd.jpg"
+	if loginBGURL(good) != good {
+		t.Error("gültiger Pfad abgelehnt")
+	}
+	for _, bad := range []string{"", "https://evil.example/x.png", "//evil.example/x.png", "/uploads/ticket/x.png",
+		"/uploads/branding/../ticket/x.png", "/uploads/branding/a/b.png", "/uploads/branding/x.svg", "/uploads/branding/x.gif",
+		"/uploads/branding/x.png?a=1", "/uploads/branding/x.png\")", "/uploads/branding/.png", "/uploads/branding/", "/uploads/branding%2f..%2fx.png",
+		"javascript:alert(1)", "/uploads/branding/x y.png"} {
+		if loginBGURL(bad) != "" {
+			t.Errorf("%q nicht abgelehnt", bad)
+		}
+	}
+}
+
+func TestParseLoginBGDim(t *testing.T) {
+	for in, want := range map[string]int{"0": 0, "35": 35, "80": 80, " 50 ": 50} {
+		if n, ok := parseLoginBGDim(in); !ok || n != want {
+			t.Errorf("%q: %d %v", in, n, ok)
+		}
+	}
+	for _, bad := range []string{"", "-1", "81", "100", "1e1", "35%", "abc", "3.5", "0x10", "99999"} {
+		if _, ok := parseLoginBGDim(bad); ok {
+			t.Errorf("%q akzeptiert", bad)
+		}
+	}
+}
+
+func TestLoginPageBackground(t *testing.T) {
+	root := filepath.Join("..", "..", "web", "templates")
+	lt, err := template.New("login.gohtml").Funcs(TemplateFuncs()).ParseFiles(filepath.Join(root, "login.gohtml"), filepath.Join(root, "widgets", "lang_switch.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := func(b Branding) string {
+		var buf bytes.Buffer
+		if err := lt.Execute(&buf, LoginData{Lang: defaultLang, Brand: b}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	out := login(Branding{AppName: "PDH", LoginBG: "/uploads/branding/login-bg-1.jpg", LoginBGDim: 50})
+	for _, want := range []string{`class="login-bg"`, "/uploads/branding/login-bg-1.jpg", "black 50%"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Anmeldeseite mit Bild enthält %q nicht", want)
+		}
+	}
+	out = login(Branding{AppName: "PDH", LoginBGDim: 35})
+	if strings.Contains(out, "login-bg") || strings.Contains(out, "/uploads/branding/login") {
+		t.Error("Anmeldeseite ohne Bild zeigt Hintergrund")
+	}
+	tmpl := loadTestTemplates(t)
+	out = renderPage(t, tmpl, "server_config", ServerConfigData{})
+	for _, want := range []string{"Anmelde-Hintergrund", "/admin/branding/login-bg/upload", "/admin/branding/login-bg/dim", `name="dim" min="0" max="80"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Server-Einstellungen enthalten %q nicht", want)
+		}
+	}
+}
+
+func TestLoginBGWritePathsGated(t *testing.T) {
+	h := &Handler{}
+	for name, fn := range map[string]http.HandlerFunc{"upload": h.BrandingLoginBGUploadWeb, "delete": h.BrandingLoginBGDeleteWeb, "dim": h.BrandingLoginBGDimWeb} {
+		rec := httptest.NewRecorder()
+		fn(rec, httptest.NewRequest("POST", "/admin/branding/login-bg/"+name, nil))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s ohne Recht: %d", name, rec.Code)
+		}
 	}
 }
