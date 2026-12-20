@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.297] – 2026-12-20
+
+### Neu
+
+- Neues Hilfsskript `scripts/export-pdh-vm.ps1`: sichert die PDH-VM von Hand auf ein USB-Laufwerk (mit Prüfsummen, Größenkontrolle und Aufräumen nur eigener älterer Exporte).
+- Neues Hilfsskript `scripts/import-pdh-vm.ps1`: spielt einen solchen Export auf einem anderen Hyper-V-Server ein, startet die VM ohne Netz und lässt dich zwischen alter und neuer Adresse wählen; am Ende steht eine Checkliste.
+- Handbuch, Kapitel „Ausfallschutz & Wiederaufbau“: neuer Abschnitt „So sicherst du die VM auf ein USB-Laufwerk und ziehst um“.
+
 ## [0.82.296] – 2026-12-20
 
 ### Neu
@@ -24,6 +32,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Neues Recht „Zusatzdienste aktualisieren“ (`system.service_update_run`) für Knopf und Haken, nur überall vergeben; Rollen mit „Betriebssystem aktualisieren“ haben es durch das Update bekommen. Die Zielversion bestimmt allein der Update-Agent, die Schritte sind fest vorgegeben und laufen außerhalb des Agenten.
 - Die Installationsskripte laufen mit Administratorrechten: Das PDH führt sie nur aus, wenn Skript und Dockerfile genau dem Stand der Versionsverwaltung entsprechen. Der Rückfall wartet auf alle noch laufenden Schritte, bevor er beginnt, und die Sicherungen sind nur für Administratoren lesbar.
+
 ## [0.82.295] – 2026-12-20
 
 ### Behoben
