@@ -19,6 +19,7 @@ import (
 var uiTypes = map[string]string{
 	".css": "text/css; charset=utf-8",
 	".js":  "text/javascript; charset=utf-8",
+	".wav": "audio/wav", // Standardklänge (sounds.go)
 }
 
 // uiURL: Adresse einer Oberflächen-Datei, z. B. "pdh.css".

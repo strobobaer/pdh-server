@@ -57,6 +57,8 @@ type UICatalogData struct {
 	DoneSaved bool
 	// Bildschirmschoner (screensaver_settings.go); eigener Name, damit BaseData.Saver (pdh-boot) sichtbar bleibt.
 	SaverCard saverCardData
+	// Klänge (sounds.go)
+	SoundCard soundCardData
 }
 
 // navAssignViews: Zuordnung für die Anzeige – je Zeile der Name des Eintrags in
@@ -135,5 +137,6 @@ func (h *Handler) UICatalogPage(w http.ResponseWriter, r *http.Request) {
 	d.FeedCanEdit = h.hasPermEverywhere(r, permUIDefaults)
 	d.DoneTints, d.DoneSaved = doneTintViews(), r.URL.Query().Get("saved") == "erledigt"
 	d.SaverCard = h.saverCard(r)
+	d.SoundCard = h.soundCard(r)
 	h.render(w, "ui_catalog", d)
 }

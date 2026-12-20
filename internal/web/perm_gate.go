@@ -588,6 +588,8 @@ var gateRules = []gateRule{
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/(?:lesebereich|erledigt)$`),
 	// Karte „Bildschirmschoner“: Firmeneinstellung, Profile, Geräte – nur mit dem Recht überall (screensaver_settings.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/schoner(?:/profil(?:`+gID+`/delete)?|/geraet`+gID+`(?:/delete)?)?$`),
+	// Karte „Klänge“: eigene Klangdateien hochladen und entfernen – gelten für die ganze Firma, darum nur überall (sounds.go)
+	gr(wPost, permBrandingSounds, gateEverywhere, false, `^/admin/gestaltung/klaenge/(?:welcome|fault)(?:/delete)?$`),
 	// Cockpit der Core-Einstellungen: Firmenvorgabe nur mit Oberflächen-Vorgaben überall (cockpit.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/core/settings/cockpit/default$`),
 	// Übersicht eines Bereichs: Firmenvorgabe ebenso (area_overview.go)

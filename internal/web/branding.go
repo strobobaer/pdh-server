@@ -91,6 +91,7 @@ type Branding struct {
 	LabelLogo                      bool
 	LoginBG                        string // Anmelde-Hintergrund (/uploads/branding/...) oder leer
 	LoginBGDim                     int    // Abdunklung 0-80 %
+	SoundWelcome, SoundFault       string // eigene Klangdateien (/uploads/branding/...) oder leer = Standardklang (sounds.go)
 	Theme                         string         // Firmenstandard-Farbschema (theme.go)
 	ThemeColor                     string         // eigene Firmenfarbe #rrggbb oder leer
 	ThemeUserChoice                bool           // Benutzer duerfen ein eigenes Schema waehlen
@@ -129,6 +130,8 @@ func (h *Handler) branding() Branding {
 		if n, ok := parseLoginBGDim(h.appSetting(ctx, keyLoginBGDim, "")); ok {
 			b.LoginBGDim = n
 		}
+		b.SoundWelcome = soundFileURL(h.appSetting(ctx, keySoundWelcomeFile, ""))
+		b.SoundFault = soundFileURL(h.appSetting(ctx, keySoundFaultFile, ""))
 		b.AppName = h.appSetting(ctx, keyBrandName, "PDH")
 		b.AppLogo = h.appSetting(ctx, "branding.logo.app", "")
 		b.ExportLogo = h.appSetting(ctx, "branding.logo.export", "")

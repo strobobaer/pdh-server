@@ -106,6 +106,9 @@ type BaseData struct {
 	IsBoardVisit           bool         // Kurzsitzung per Karte aus dem Leitstand (endet nach der Override-Zeit)
 	IdleTimeoutMinutes     int          // globale Auto-Logout-Zeit (Minuten)
 	Saver                  saverBoot    // Bildschirmschoner: Eintrag "saver" in pdh-boot (screensaver_settings.go)
+	Sound                  soundBoot    // Klänge: Eintrag "sound" in pdh-boot (sounds.go)
+	SoundWelcomeOwn        string       // eigene Wahl Willkommensklang: login | day | off (Mein Konto)
+	SoundFaultOwn          string       // eigene Wahl Störungsklang: off | all | maint (Mein Konto)
 	OverrideTimeoutMinutes int          // Zeit bis zur automatischen Rückkehr zum Systemnutzer
 	IsAdmin                bool         // Auto-Logout wartet, solange code-server/n8n/pgAdmin offen sind
 	CanManageUsers         bool         // Benutzerverwaltung anzeigen
@@ -795,6 +798,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/ui/raster/{page}/firm", h.RasterFirmWeb)
 	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/start-page", h.StartPageSaveWeb)
+	r.Post("/account/sounds", h.SoundsSaveWeb) // Willkommens- und Störungsklang (sounds.go)
 	r.Post("/account/devices/forget", h.AccountDevicesForgetWeb) // gemerkte Geräte (remember_device.go)
 	r.Post("/account/feed-rows", h.FeedRowsSaveWeb)              // Zeilen im Lesebereich (feed_columns.go)
 	r.Get("/quickstart", h.QuickstartPage)                       // Schnellstart je Bereich auswählen (quickstart.go)
@@ -1714,6 +1718,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/gestaltung/zuordnen/reset", h.NavAssignmentResetWeb)     // zurück auf die Vorgabe
 	// Bildschirmschoner: Firmeneinstellung, Profile, Geräte (screensaver_settings.go)
 	r.Post("/admin/gestaltung/schoner", h.SaverSettingsSave)
+	// Klänge: eigene Klangdateien hochladen und entfernen (sounds.go, Recht branding.sounds)
+	r.Post("/admin/gestaltung/klaenge/{slot}", h.SoundUploadWeb)
+	r.Post("/admin/gestaltung/klaenge/{slot}/delete", h.SoundDeleteWeb)
 	r.Post("/admin/gestaltung/schoner/profil", h.SaverProfileSave)
 	r.Post("/admin/gestaltung/schoner/profil/{id}/delete", h.SaverProfileDelete)
 	r.Post("/admin/gestaltung/schoner/geraet/{id}", h.SaverDeviceAdminSave)
@@ -2003,6 +2010,7 @@ func (h *Handler) Routes() chi.Router {
 
 	// HTMX partials
 	r.Get("/api/activity", h.ActivityFeed)
+	r.Get("/api/klang/stoerung", h.SoundFaultPoll) // neue Störung für den Störungsklang (sounds.go)
 	r.Get("/api/presence", h.PresenceWeb)
 	r.Get("/api/search", h.Search)
 	r.Get("/api/palette", h.PaletteWeb) // Befehlszeile Strg+K des neuen Rahmens (palette.go)
@@ -2374,6 +2382,11 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		}
 	}
 	b.Saver = h.saverBootFor(r, &b) // nach Seite, Systembenutzer und Kurzsitzung; Datenbank nur über den Zwischenspeicher
+	if u.ID != "" && !u.IsSystemUser {
+		own := h.ownAreaPrefs(r.Context(), u.ID)
+		b.SoundWelcomeOwn, b.SoundFaultOwn = normWelcome(own.SndWelcome), normFault(own.SndFault)
+		b.Sound = h.soundBootFor(r, &b, own)
+	}
 	if h.deviceRemembered(r, u.ID) {
 		b.IdleTimeoutMinutes = 0 // wer angemeldet bleiben will, wird nicht nach Leerlauf abgemeldet
 	}
@@ -3373,6 +3386,7 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	}
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	markWelcome(w) // Willkommensklang (sounds.go)
 	authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	h.forgetDevice(w, r) // der Haken entscheidet jedes Mal neu
 	if r.FormValue("merken") == "1" && !user.IsSystemUser {
@@ -3424,6 +3438,7 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	markWelcome(w) // Willkommensklang (sounds.go)
 	authLog(r, true, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	h.resumeOwnDevice(r, user.ID)
 	http.Redirect(w, r, h.afterLogin(r.Context(), user.ID, loginNext(r.FormValue("next"))), http.StatusFound)

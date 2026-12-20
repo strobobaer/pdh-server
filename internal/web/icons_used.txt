@@ -492,6 +492,7 @@ ti-users-minus
 ti-users-plus
 ti-variable
 ti-versions
+ti-volume
 ti-wall
 ti-wand
 ti-wifi

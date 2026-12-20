@@ -583,6 +583,7 @@ func (h *Handler) ssoFinish(w http.ResponseWriter, r *http.Request, user *users.
 	}
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	markWelcome(w) // Willkommensklang (sounds.go)
 	authLog(r, true, method, login, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	h.resumeOwnDevice(r, user.ID)
 	http.Redirect(w, r, h.afterLogin(r.Context(), user.ID, loginNext(next)), http.StatusFound)

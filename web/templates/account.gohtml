@@ -34,6 +34,30 @@
   </form>
 </div>
 
+<div class="card" style="max-width:680px;margin-bottom:14px" id="account-sounds">
+  <div class="card-title"><i class="ti ti-volume"></i> Klänge</div>
+  <p style="font-size:13px;color:var(--muted);margin-bottom:8px">Ein kurzer Klang nach dem Anmelden und bei einer neuen Störung. Er spielt nur im Browser, solange die Seite offen ist – nie am Terminal oder Handscanner. Browser erlauben Klänge erst nach dem ersten Klick oder Tippen auf der Seite.</p>
+  <form method="post" action="/account/sounds" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin:0">
+    <div><label class="form-label" for="snd-welcome">Willkommensklang</label>
+      <select class="form-input" id="snd-welcome" name="welcome">
+        <option value="login"{{if eq .SoundWelcomeOwn "login"}} selected{{end}}>Bei jeder Anmeldung</option>
+        <option value="day"{{if eq .SoundWelcomeOwn "day"}} selected{{end}}>Einmal am Tag</option>
+        <option value="off"{{if eq .SoundWelcomeOwn "off"}} selected{{end}}>Aus</option>
+      </select></div>
+    <div><label class="form-label" for="snd-fault">Störungsklang</label>
+      <select class="form-input" id="snd-fault" name="fault">
+        <option value="off"{{if eq .SoundFaultOwn "off"}} selected{{end}}>Aus</option>
+        <option value="all"{{if eq .SoundFaultOwn "all"}} selected{{end}}>Alle Störungen, die ich sehen darf</option>
+        <option value="maint"{{if eq .SoundFaultOwn "maint"}} selected{{end}}>Nur Instandhaltung (mir oder meiner Gruppe zugewiesen, oder noch ohne Zuständigen, wenn ich Störungen verteile)</option>
+      </select></div>
+    <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+  </form>
+  {{if .Sound.WelcomeURL}}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+    <button class="btn btn-small" type="button" data-snd-test="welcome"><i class="ti ti-player-play"></i> Willkommensklang anhören</button>
+    <button class="btn btn-small" type="button" data-snd-test="fault"><i class="ti ti-player-play"></i> Störungsklang anhören</button>
+  </div>{{end}}
+</div>
+
 <div class="card" style="max-width:680px;margin-bottom:14px" id="account-devices">
   <div class="card-title"><i class="ti ti-devices"></i> {{t "Angemeldete Geräte"}}</div>
   <p style="font-size:13px;color:var(--muted);margin-bottom:8px">{{t "Geräte, auf denen du bei der Anmeldung „angemeldet bleiben“ gewählt hast. Entfernst du eines, muss man sich dort wieder anmelden, spätestens nach Ende der laufenden Sitzung."}}</p>

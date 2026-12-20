@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.302] – 2026-12-20
+
+### Neu
+
+- Das PDH spielt nach der Anmeldung einen kurzen Willkommensklang und kann bei einer neuen Störung läuten. Beides stellt jede Person unter Mein Konto → Klänge selbst ein: Willkommensklang bei jeder Anmeldung (Vorgabe), einmal am Tag oder aus; Störungsklang aus (Vorgabe), für alle Störungen, die man sehen darf, oder nur für die Instandhaltung.
+- Unter Verwaltung → Gestaltung gibt es die Karte Klänge: Dort lassen sich eigene Klangdateien (MP3, OGG oder WAV, höchstens 1 MB) hochladen, anhören und wieder entfernen; ohne eigene Datei gelten zwei mitgelieferte Standardklänge.
+- Am Terminal, am Handscanner, am Leitstand und in Druckansichten bleibt es still; Browser spielen Klänge erst nach dem ersten Klick oder Tippen.
+
+### Sicherheit
+
+- Neues Recht „Klänge hochladen“ (nur für alle Abteilungen); wer die Gestaltung ändern durfte, hat es mit dem Update bekommen. Der Upload prüft den Inhalt der Datei statt des Namens.
+- Der Störungsklang zeigt nur Störungen, die die Person auch in der Störungsliste sieht; eigene Meldungen läuten nie.
 ## [0.82.301] – 2026-12-20
 
 ### Neu

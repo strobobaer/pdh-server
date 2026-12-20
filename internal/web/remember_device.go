@@ -180,6 +180,7 @@ func (h *Handler) restoreRemembered(w http.ResponseWriter, r *http.Request, targ
 	}
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	markWelcome(w) // Willkommensklang (sounds.go)
 	setRememberCookie(w, r, v)
 	authLog(r, true, "gerät", user.Username, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	w.Header().Set("Cache-Control", "no-store")
