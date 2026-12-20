@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.296] – 2026-12-20
+
+### Neu
+
+- Zusatzdienste aktualisiert das PDH jetzt selbst: In Server-Einstellungen › Cloudflare-Tunnel gibt es bei Grafana, code-server, n8n und pgAdmin den Knopf „Jetzt aktualisieren“ – das PDH sichert die Daten des Dienstes, tauscht das Image, prüft 60 Sekunden lang den Start und die Gesundheitsadresse und geht bei einem Fehler von selbst auf die vorige Version zurück.
+- Pro Dienst gibt es den Haken „beim PDH-Update mit aktualisieren“ (Vorgabe: aus): Nach einem erfolgreichen PDH-Update werden diese Dienste nacheinander aktualisiert; Hauptversionen und früher gescheiterte Versionen fasst der Haken nie an.
+- Eine Version, die gescheitert ist, steht als „gescheitert“ an der Karte und wird nie von selbst erneut versucht; das Ergebnis des letzten Laufs steht je Dienst unter „Zuletzt“.
+- Bei zwei Servern im Verbund zeigt die Karte nur an (kein Knopf, kein Haken), wie bisher. Für n8n weist das Handbuch darauf hin, erst nach dem Einspielen gesicherter Daten zu aktualisieren.
+
+### Sicherheit
+
+- Neues Recht „Zusatzdienste aktualisieren“ (`system.service_update_run`) für Knopf und Haken, nur überall vergeben; Rollen mit „Betriebssystem aktualisieren“ haben es durch das Update bekommen. Die Zielversion bestimmt allein der Update-Agent, die Schritte sind fest vorgegeben und laufen außerhalb des Agenten.
 ## [0.82.295] – 2026-12-20
 
 ### Behoben
