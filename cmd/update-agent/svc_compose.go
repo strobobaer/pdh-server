@@ -60,38 +60,59 @@ func svcEnvExtDB(e string) bool {
 // svcPgDBRe: Name einer lokalen Postgres-Datenbank, die das PDH sichern darf (nie ein Name mit Sonderzeichen).
 var svcPgDBRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 
-// svcPgLocalHosts: Datenbank-Rechner, die den Postgres dieses Servers meinen (die Bridge-Adresse des Hosts ist die
-// Vorgabe von Docker). Alles andere gilt als externe Datenbank.
-var svcPgLocalHosts = map[string]bool{"127.0.0.1": true, "localhost": true, "host.docker.internal": true, "172.17.0.1": true}
+// svcPgSystemDB: Datenbanken, die nie gesichert oder überschrieben werden.
+var svcPgSystemDB = map[string]bool{"postgres": true, "template0": true, "template1": true}
+
+// svcIsN8NImage: Der Postgres-Weg gilt nur für n8n (Image n8nio/n8n); jeder andere Dienst bleibt extern.
+func svcIsN8NImage(image string) bool {
+	r, ok := svcParseImage(image)
+	return ok && r.Repo == "n8nio/n8n"
+}
 
 // svcLocalPG wertet die DB_*-Umgebungsangaben eines Dienstes (Namen mit Wert, ohne das Kennwort) aus: Ist es n8n mit
-// Postgres auf diesem Server, kommen Datenbankname und Port zurück. Ein Kennwort wird nie gelesen. ok=false: extern oder
-// nicht eindeutig.
-func svcLocalPG(env map[string]string) (db string, port int, ok bool) {
+// Postgres auf diesem Server, kommen Datenbankname, Rolle und Port zurück. Der Rechnername zählt aus Sicht des
+// Containers: „localhost“, „127.0.0.1“ und „::1“ meinen nur mit Host-Netz den Server; „host.docker.internal“ nur mit
+// Host-Netz oder Eintrag „host-gateway“ (extra_hosts); die Bridge-Adresse 172.17.0.1 immer. Ein Kennwort wird nie gelesen.
+// ok=false: extern oder nicht eindeutig.
+func svcLocalPG(env map[string]string, hostNet bool, extraHosts []string) (db, user string, port int, ok bool) {
 	if strings.ToLower(strings.TrimSpace(env["DB_TYPE"])) != "postgresdb" {
-		return "", 0, false
+		return "", "", 0, false
 	}
 	for k := range env {
 		if strings.HasSuffix(k, "_FILE") || strings.HasPrefix(k, "DB_MYSQLDB_") || strings.HasPrefix(k, "DB_MARIADB_") {
-			return "", 0, false
+			return "", "", 0, false
 		}
 	}
-	if !svcPgLocalHosts[strings.ToLower(strings.TrimSpace(env["DB_POSTGRESDB_HOST"]))] {
-		return "", 0, false
+	local := false
+	switch strings.ToLower(strings.TrimSpace(env["DB_POSTGRESDB_HOST"])) {
+	case "127.0.0.1", "localhost", "::1":
+		local = hostNet
+	case "host.docker.internal":
+		local = hostNet
+		for _, h := range extraHosts {
+			if v, has := strings.CutPrefix(strings.ToLower(strings.TrimSpace(h)), "host.docker.internal:"); has && (v == "host-gateway" || v == "172.17.0.1") {
+				local = true
+			}
+		}
+	case "172.17.0.1":
+		local = true
 	}
-	db = env["DB_POSTGRESDB_DATABASE"]
-	if !svcPgDBRe.MatchString(db) {
-		return "", 0, false
+	if !local {
+		return "", "", 0, false
+	}
+	db, user = env["DB_POSTGRESDB_DATABASE"], env["DB_POSTGRESDB_USER"]
+	if !svcPgDBRe.MatchString(db) || svcPgSystemDB[db] || !svcPgDBRe.MatchString(user) {
+		return "", "", 0, false
 	}
 	port = 5432
 	if p, has := env["DB_POSTGRESDB_PORT"]; has {
 		n, err := strconv.Atoi(strings.TrimSpace(p))
 		if err != nil || n < 1 || n > 65535 {
-			return "", 0, false
+			return "", "", 0, false
 		}
 		port = n
 	}
-	return db, port, true
+	return db, user, port, true
 }
 
 // svcDataPathOK: darf dieser Ordner gesichert und im Fehlerfall geleert und zurückgespielt werden? repo = Ordner des PDH

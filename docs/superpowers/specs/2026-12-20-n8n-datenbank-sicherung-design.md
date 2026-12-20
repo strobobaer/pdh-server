@@ -10,9 +10,11 @@ ohne Sicherung ließe sich ein Rückfall nicht rückgängig machen.
 
 ## Erkennung
 
-- Verwaltet, wenn `DB_TYPE=postgresdb`, `DB_POSTGRESDB_HOST` lokal ist (`127.0.0.1`, `localhost`, `host.docker.internal`,
-  `172.17.0.1`) und `DB_POSTGRESDB_DATABASE` streng `^[a-z][a-z0-9_]{0,62}$` entspricht. Port aus `DB_POSTGRESDB_PORT`
-  (Vorgabe 5432, 1–65535).
+- Nur für n8n (Image `n8nio/n8n`; Erkennung, Planung und Auftragsprüfung). Verwaltet, wenn `DB_TYPE=postgresdb` und der
+  Rechner **aus Sicht des Containers** der Server ist: `172.17.0.1` immer, `host.docker.internal` mit `extra_hosts`
+  `host-gateway` (oder Host-Netz), `127.0.0.1`/`localhost`/`::1` nur im Host-Netz (`NetworkMode=host`).
+- `DB_POSTGRESDB_DATABASE` und `DB_POSTGRESDB_USER` streng `^[a-z][a-z0-9_]{0,62}$`, Datenbank nicht `postgres`,
+  `template0`, `template1`. Port aus `DB_POSTGRESDB_PORT` (Vorgabe 5432, 1–65535).
 - Alles andere bleibt „extern“ (Befehle wie bisher): Fremd-Host, MySQL/MariaDB, Angaben aus Dateien (`*_FILE`),
   ungültiger Name oder Port.
 - Das Kennwort wird nie gelesen oder gespeichert; es gibt keinen Kennwortweg. Gesichert wird als Superuser `postgres`
@@ -35,6 +37,15 @@ ohne Sicherung ließe sich ein Rückfall nicht rückgängig machen.
 - Scheitert etwas, bleibt n8n gestoppt, es folgt kein Start auf halb zurückgespielten Daten; die Karte nennt den Ordner
   der Sicherung („von Hand prüfen“).
 
+## Bindung an den Auftrag und Stopp (Prüfung 20.12.)
+
+- Vor dem Sichern und vor dem Zurückspielen: `psql` als `postgres` prüft, dass die Datenbank existiert, keine
+  Systemdatenbank ist und ihr Eigentümer (`datdba`) die Rolle aus `DB_POSTGRESDB_USER` ist (im Auftrag gespeichert).
+- Beim Sichern werden SHA-256 des Dumps und der Datenbankname im Archivkopf (`pg_restore -l`, „dbname:“) im Auftrag
+  gespeichert; vor dem Zurückspielen wird beides neu geprüft. Abweichung: kein Restore, Dienst bleibt gestoppt.
+- Der Auftrag merkt sich die Container-ID. „Gestoppt“ gilt nur, wenn kein Container mit dieser ID, mit dem Namen des
+  Dienstes oder mit demselben Compose-Projekt und -Dienst läuft oder neu startet; Docker nicht lesbar = nicht gestoppt.
+
 ## Aufbewahrung und Rechte
 
 Die letzten zwei Sicherungen je Dienst bleiben (der Dump liegt im Ordner der Sicherung und wird mit ihm entfernt). Der
@@ -42,4 +53,5 @@ Sicherungsordner ist nur für root lesbar. Knopf und Haken verlangen wie bisher 
 
 ## Grenzen
 
-Kein Platz-Vorabcheck für den Dump (nur für die Ordner). Nur Postgres, nur n8n (Compose); externe Datenbanken bleiben von Hand.
+Gemischtes Schema nach `--clean` (Folgepunkt): neue Tabellen eines gescheiterten Updates können im alten Stand
+zurückbleiben, weil nur Objekte aus dem Dump ersetzt werden. Kein Platz-Vorabcheck für den Dump (nur für die Ordner). Nur Postgres, nur n8n (Compose); externe Datenbanken bleiben von Hand.

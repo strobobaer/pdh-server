@@ -106,6 +106,7 @@ type svcMount struct {
 // (außer dem Port von Grafana, siehe EnvPort) – sie enthalten Kennwörter. Config.Cmd dient nur dem Port von code-server
 // und wird nie gespeichert oder weitergegeben.
 type svcContainer struct {
+	ID            string // Container-ID (docker inspect „Id“)
 	Name          string
 	Image         string // Config.Image, wie angelegt
 	ImageID       string // ID des laufenden Images
@@ -121,8 +122,9 @@ type svcContainer struct {
 	EnvPort       int  // GF_SERVER_HTTP_PORT, wenn gesetzt
 	ExtDB         bool // n8n u. a.: die Datenbank liegt außerhalb des Dienstes (nur Ja/Nein, nie ein Wert aus der Umgebung)
 	PgDB          string // n8n mit Postgres auf diesem Server: Name der Datenbank (nie das Kennwort); dann ist ExtDB false
+	PgUser        string // Rolle, der die Datenbank gehören muss (DB_POSTGRESDB_USER, nie ein Kennwort)
 	PgPort        int
-	Project       string
+	Project      string
 	Service       string
 	WorkingDir   string
 	ConfigFiles   []string
