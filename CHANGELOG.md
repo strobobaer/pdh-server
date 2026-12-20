@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.294] – 2026-12-20
+
+### Neu
+
+- Neues Hilfsskript `scripts/pdh-firewall.sh`: richtet die Firewall (ufw) des Servers ein. Es erlaubt SSH, Web und PDH nur aus den gewählten Netzen, hält die Datenbank und die Hilfsdienste von außen gesperrt, sichert die alten Regeln und schaltet die Firewall nach 120 Sekunden von selbst wieder aus, wenn du sie nicht bestätigst – so sperrst du dich nicht aus.
+
 ## [0.82.293] – 2026-12-19
 
 ### Neu
