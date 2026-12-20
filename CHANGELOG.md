@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.299] – 2026-12-20
+
+### Neu
+
+- Neues Hilfsskript `scripts/setup-pdh-server.ps1`: richtet einen Windows Server nur für die PDH-VM (Hyper-V) und `pdhnas` ein (mit `-Plan` nur anzeigen, ändert nur nach Bestätigung, löscht nichts).
+- `pdhnas` besteht aus vier verschlüsselten Freigaben: `Datensicherung` (hartes Kontingent, Vorgabe 500 GB) und `Import_Export` für den Benutzer `pdhsync`, `Daten` und `Dokumentenablage` für die Gruppe `PDH-Nutzer`.
+- Das Handbuch (Ausfallschutz) beschreibt Plattenaufteilung, Reihenfolge der Einrichtung und den Hinweis auf das zweite Sicherungsziel.
+
 ## [0.82.298] – 2026-12-20
 
 ### Neu
