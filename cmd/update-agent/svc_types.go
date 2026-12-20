@@ -4,9 +4,10 @@ package main
 // Alles, was nach außen greift, steht hinter svcOps und svcSource – Tests setzen Attrappen ein (svc_fake_test.go),
 // es läuft nie ein echtes Docker und nie ein Netzzugriff.
 //
-// Der Agent MELDET nur: Er erkennt die Dienste, fragt die neueste Version ab und nennt für jeden Dienst mit neuer Version
-// den fertigen Befehl, den der Anwender selbst ausführt (svc_cmd.go). Er ändert nichts am Rechner – kein Update, kein
-// Zurück, keine Sicherung, kein Schreiben von Compose- oder .env-Dateien.
+// Der Agent erkennt die Dienste, fragt die neueste Version ab und nennt für jeden Dienst mit neuer Version den fertigen
+// Befehl zum Kopieren (svc_cmd.go). Grafana, code-server, n8n (ohne externe Datenbank) und pgAdmin aktualisiert er auf
+// Knopfdruck oder per Haken selbst (svc_job.go: Sicherung, Austausch, Prüfung, Rückfall); alles andere und der Verbund
+// bleiben bei der Meldung. Erkennung und Abfrage der Versionen verändern nichts am Rechner.
 
 import (
 	"context"
@@ -117,7 +118,8 @@ type svcContainer struct {
 	HostNet       bool
 	Ports         map[int]int // Port im Container → Port am Host
 	Cmd           []string
-	EnvPort       int // GF_SERVER_HTTP_PORT, wenn gesetzt
+	EnvPort       int  // GF_SERVER_HTTP_PORT, wenn gesetzt
+	ExtDB         bool // n8n u. a.: die Datenbank liegt außerhalb des Dienstes (nur Ja/Nein, nie ein Wert aus der Umgebung)
 	Project       string
 	Service       string
 	WorkingDir    string
@@ -226,6 +228,8 @@ type svcRuntime struct {
 	jobSaveMu sync.Mutex
 	jobSeq    atomic.Int64
 	autoMu    sync.Mutex // höchstens ein Lauf „nach dem PDH-Update“
+	unitMu    sync.Mutex // Einheiten (pdh-svc-…) dieses Auftrags: der Rückfall wartet auf sie
+	units     []string
 }
 
 type svcVerEntry struct {

@@ -26,6 +26,10 @@ type svcExec interface {
 	Run(ctx context.Context, label string, env []string, argv ...string) error
 	// Stat: gibt es den Pfad, und ist er ein Ordner? (ohne Symlinks zu folgen)
 	Stat(path string) (exists, isDir bool)
+	// NotReal: der Pfad ist ein Ordner, der selbst oder über einen Teil des Pfades ein Symlink ist (Dateien und Sockets: nein).
+	NotReal(path string) bool
+	// WaitIdle wartet, bis keine Einheit dieses Auftrags (pdh-svc-…) mehr läuft – vor dem Rückfall.
+	WaitIdle(ctx context.Context)
 	DirSize(ctx context.Context, path string) (int64, error)
 	ReadFile(path string) ([]byte, error)
 	ReadDir(path string) ([]string, error)
@@ -66,6 +70,9 @@ func (r svcRealExec) Run(ctx context.Context, label string, env []string, argv .
 		}
 	}
 	unit := fmt.Sprintf("pdh-svc-%s-%d-%d", strings.Trim(svcLabelRe.ReplaceAllString(strings.ToLower(label), "-"), "-"), time.Now().Unix(), r.a.os.unitSeq.Add(1))
+	r.a.svc.unitMu.Lock()
+	r.a.svc.units = append(r.a.svc.units, unit)
+	r.a.svc.unitMu.Unlock()
 	out, err := r.a.execUnit(ctx, unitCall{Unit: unit, OutFile: filepath.Join(r.outDir(), unit+".out"), Label: label,
 		Env: env, Argv: argv, Timeout: svcStepTimeout})
 	_ = out // die Rohausgabe wird nie ausgewertet oder protokolliert
@@ -89,6 +96,37 @@ func (r svcRealExec) Run(ctx context.Context, label string, env []string, argv .
 	}
 	log.Printf("zusatzdienste: Schritt „%s“ fehlgeschlagen (Exit-Code %d)", label, osExitCode(err))
 	return &svcOutErr{}
+}
+
+func (svcRealExec) NotReal(path string) bool {
+	res, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	if res == path {
+		return false
+	}
+	fi, err := os.Stat(res)
+	return err == nil && fi.IsDir()
+}
+
+// WaitIdle: höchstens 40 Minuten; danach gilt es als „nicht mehr abwartbar“ (der Rückfall läuft trotzdem).
+func (r svcRealExec) WaitIdle(ctx context.Context) {
+	r.a.svc.unitMu.Lock()
+	units := r.a.svc.units
+	r.a.svc.units = nil
+	r.a.svc.unitMu.Unlock()
+	for _, u := range units {
+		for i := 0; i < 240 && ctx.Err() == nil; i++ {
+			actx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			active := r.a.osUnitIsActive(actx, u)
+			cancel()
+			if !active {
+				break
+			}
+			r.a.sleepFn()(10 * time.Second)
+		}
+	}
 }
 
 func (svcRealExec) Stat(path string) (bool, bool) {

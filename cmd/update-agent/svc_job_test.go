@@ -23,6 +23,11 @@ type svcFakeX struct {
 	staged  map[string]string
 	pruned  []string
 	listing map[string][]string
+	links   map[string]bool // Pfade, die Symlink-Ordner sind
+	failNth map[string]int  // Bezeichnung → der n-te Aufruf scheitert
+	calls   map[string]int
+	// Läufe, die zum Zeitpunkt jedes Wartens auf die Einheiten schon gemacht waren
+	idleWaits []int
 }
 
 type svcRun struct {
@@ -33,7 +38,7 @@ type svcRun struct {
 
 func newSvcFakeX() *svcFakeX {
 	return &svcFakeX{files: map[string]string{}, dirs: map[string]bool{}, sizes: map[string]int64{}, failOn: map[string]bool{},
-		staged: map[string]string{}, listing: map[string][]string{}}
+		staged: map[string]string{}, listing: map[string][]string{}, links: map[string]bool{}, failNth: map[string]int{}, calls: map[string]int{}}
 }
 
 func (x *svcFakeX) Run(_ context.Context, label string, env []string, argv ...string) error {
@@ -46,7 +51,8 @@ func (x *svcFakeX) Run(_ context.Context, label string, env []string, argv ...st
 			}
 		}
 	}
-	fail := x.failOn[label]
+	x.calls[label]++
+	fail := x.failOn[label] || (x.failNth[label] > 0 && x.calls[label] == x.failNth[label])
 	hook := x.onRun
 	x.mu.Unlock()
 	if hook != nil {
@@ -56,6 +62,18 @@ func (x *svcFakeX) Run(_ context.Context, label string, env []string, argv ...st
 		return &svcOutErr{}
 	}
 	return nil
+}
+
+func (x *svcFakeX) NotReal(p string) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.links[p]
+}
+
+func (x *svcFakeX) WaitIdle(context.Context) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.idleWaits = append(x.idleWaits, len(x.runs)) // wie viele Läufe bis dahin gemacht waren
 }
 
 func (x *svcFakeX) Stat(p string) (bool, bool) {
@@ -210,7 +228,7 @@ func TestSvcUpdateComposeOK(t *testing.T) {
 		t.Fatalf("Auftrag: %+v", j)
 	}
 	// feste Reihenfolge: Sicherung, Image, anhalten, tar, austauschen
-	want := "mkdir,cp-orig,cp-neu,tag-alt,pull,stop,tar,tar-pruefen,up"
+	want := "mkdir,cp-orig,cp-neu,zwischen-weg,tag-alt,pull,stop,tar,tar-pruefen,up"
 	if got := x.labels(); got != want {
 		t.Errorf("Schritte:\n got %s\nwant %s", got, want)
 	}
@@ -459,7 +477,7 @@ func TestSvcUpdateMovingTagNoFileChange(t *testing.T) {
 	if !it.CanUpdate || !strings.HasPrefix(it.Target, "digest:") {
 		t.Fatalf("Ansicht: %+v", it)
 	}
-	if _, err := a.svcStart(context.Background(), svcUpdateReq{Service: "pdh-admin-n8n", Expect: it.Target}); err != nil {
+	if _, err := a.svcStart(context.Background(), svcUpdateReq{Service: "pdh-admin-n8n", Expect: it.Target, Confirm: true}); err != nil {
 		t.Fatal(err)
 	}
 	if x.has("cp-neu") || len(x.staged) != 0 {
@@ -699,7 +717,12 @@ func TestSvcComposeEdit(t *testing.T) {
 
 func TestSvcPickMounts(t *testing.T) {
 	dirs := map[string]bool{"/srv/admin/data": true, "/etc/x": true}
-	stat := func(p string) (bool, bool) { return dirs[p], dirs[p] }
+	stat := func(p string) (bool, bool) {
+		if p == "/var/run/docker.sock" { // ein Socket: gibt es, ist aber kein Ordner
+			return true, false
+		}
+		return dirs[p], dirs[p]
+	}
 	ms := []svcMount{
 		{Type: "volume", Name: "v1", Source: "/var/lib/docker/volumes/v1/_data", RW: true},
 		{Type: "bind", Source: "/srv/admin/data", RW: true},
@@ -707,14 +730,14 @@ func TestSvcPickMounts(t *testing.T) {
 		{Type: "bind", Source: "/var/run/docker.sock", RW: true}, // Socket: keine Daten
 		{Type: "bind", Source: "/home/pdh/pdh", RW: true},        // Arbeitskopie des PDH
 	}
-	got, why := svcPickMounts(ms, "/home/pdh/pdh", stat)
+	got, why := svcPickMounts(ms, "/home/pdh/pdh", stat, nil)
 	if why != "" || strings.Join(got, ",") != "/srv/admin/data,/var/lib/docker/volumes/v1/_data" {
 		t.Errorf("Auswahl: %v %q", got, why)
 	}
-	if _, why := svcPickMounts([]svcMount{{Type: "bind", Source: "/etc/x", RW: true}}, "", stat); why == "" {
+	if _, why := svcPickMounts([]svcMount{{Type: "bind", Source: "/etc/x", RW: true}}, "", stat, nil); why == "" {
 		t.Error("/etc/x wurde nicht abgewiesen")
 	}
-	if _, why := svcPickMounts([]svcMount{{Type: "bind", Source: "/srv/../etc", RW: true}}, "", stat); why == "" {
+	if _, why := svcPickMounts([]svcMount{{Type: "bind", Source: "/srv/../etc", RW: true}}, "", stat, nil); why == "" {
 		t.Error("unsauberer Pfad nicht abgewiesen")
 	}
 	if !svcDataPathOK("/var/lib/docker/volumes/v1/_data", "") || svcDataPathOK("/srv", "") || svcDataPathOK("/", "") {

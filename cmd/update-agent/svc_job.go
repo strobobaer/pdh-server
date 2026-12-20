@@ -184,7 +184,7 @@ func (a *updateAgent) svcManaged(s svcService) string {
 		if s.Script == svcScriptCodeBuild {
 			return "Das Image dieses Dienstes wird lokal gebaut – das PDH aktualisiert es nicht."
 		}
-		if _, ok := svcSpecOf(s.Ref); !ok || !s.RefOK {
+		if spec, ok := svcSpecOf(s.Ref); !ok || !s.RefOK || !svcUpdatableTitle[spec.Title] {
 			return "Das PDH aktualisiert nur bekannte Dienste (n8n, pgAdmin, Grafana, code-server)."
 		}
 		if !svcSafeName(s.C.Project) || !svcSafeName(s.C.Service) || !svcComposeFilesOK(s.C.WorkingDir, s.C.ConfigFiles) {
@@ -196,10 +196,47 @@ func (a *updateAgent) svcManaged(s svcService) string {
 	if !svcSafeName(s.C.Name) || !svcImageIDRe.MatchString(s.C.ImageID) {
 		return "Der Container ist nicht eindeutig erkannt."
 	}
-	if _, p := svcPickMounts(s.C.Mounts, repo, a.svcXOf().Stat); p != "" {
+	if s.C.ExtDB {
+		return "Die Datenbank liegt außerhalb des Dienstes – bitte erst die Datenbank sichern und den Dienst dann von Hand aktualisieren (Befehle unten)."
+	}
+	x := a.svcXOf()
+	src, p := svcPickMounts(s.C.Mounts, repo, x.Stat, x.NotReal)
+	if p != "" {
 		return p + "."
 	}
+	if a.svcSharesMount(s, src) {
+		return "Ein Ordner des Dienstes wird auch von einem anderen Container benutzt – das PDH würde dessen Daten beim Rückfall überschreiben."
+	}
+	if svcHealthURL(s) == "" && s.C.Health == "" {
+		return "Für diesen Dienst ist weder eine Gesundheitsadresse noch eine Gesundheitsprüfung von Docker bekannt – das PDH könnte den Start nicht prüfen."
+	}
 	return ""
+}
+
+// svcUpdatableTitle: die Dienste, die das PDH selbst aktualisieren darf (Ollama und andere nie).
+var svcUpdatableTitle = map[string]bool{"Grafana": true, "code-server": true, "n8n": true, "pgAdmin": true}
+
+// svcSharesMount: benutzt ein anderer Container einen der Ordner oder Volumes dieses Dienstes (auch lesend)?
+func (a *updateAgent) svcSharesMount(s svcService, src []string) bool {
+	if len(src) == 0 {
+		return false
+	}
+	a.svc.statMu.Lock()
+	others := a.svc.statSvcs
+	a.svc.statMu.Unlock()
+	for _, o := range others {
+		if o.C.Name == s.C.Name || o.C.Name == s.C.Name+"-pdhold" {
+			continue
+		}
+		for _, m := range o.C.Mounts {
+			for _, p := range src {
+				if m.Source != "" && (m.Source == p || strings.HasPrefix(m.Source, p+"/") || strings.HasPrefix(p, m.Source+"/")) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // svcNewImage: die Image-Angabe des Ziels – nur Tag oder Version ändern sich, nie Registry oder Repository.
@@ -306,6 +343,14 @@ func (a *updateAgent) svcPlanFor(ctx context.Context, s svcService, req svcUpdat
 	}
 	target := v.Target
 	var reasons []string
+	moving := s.Moving || strings.HasPrefix(target, "digest:") || !svcNumberedTagRe.MatchString(s.Ref.Tag)
+	if req.Source == svcSrcAuto && (moving || v.Major) {
+		// Der Haken fasst nur feste, nummerierte Tags und nur Neben- und Korrekturversionen an.
+		return nil, svcFixed("Beweglicher Tag oder Hauptversion – nur per Knopf")
+	}
+	if moving {
+		reasons = append(reasons, "Der Dienst läuft mit einem beweglichen Tag – das PDH weiß vorher nicht, welcher Stand geladen wird.")
+	}
 	if v.Major {
 		reasons = append(reasons, "Das ist ein Hauptversionssprung – Hinweise des Herstellers vorher lesen, Daten können umgebaut werden.")
 	}
@@ -324,7 +369,7 @@ func (a *updateAgent) svcPlanFor(ctx context.Context, s svcService, req svcUpdat
 	}
 	newImg, _ := svcNewImage(s, target)
 	editFile, edited, _ := a.svcPlanEdit(s, target)
-	src, _ := svcPickMounts(s.C.Mounts, a.repoDir, x.Stat)
+	src, _ := svcPickMounts(s.C.Mounts, a.repoDir, x.Stat, x.NotReal)
 	var total int64
 	for _, p := range src {
 		n, err := x.DirSize(ctx, p)
@@ -356,6 +401,9 @@ func (a *updateAgent) svcPlanFor(ctx context.Context, s svcService, req svcUpdat
 		if ex, dir := x.Stat(spath.Join(a.repoDir, "scripts", name)); !ex || dir {
 			return nil, svcFixed("Das Installationsskript des Dienstes fehlt im PDH-Ordner")
 		}
+		if err := a.svcScriptsClean(ctx, s.Script); err != nil {
+			return nil, err
+		}
 	}
 	now := a.now()
 	id := strconv.FormatInt(now.UnixNano(), 36) + "-" + strconv.FormatInt(a.svc.jobSeq.Add(1), 10)
@@ -383,6 +431,23 @@ func (a *updateAgent) svcPlanFor(ctx context.Context, s svcService, req svcUpdat
 		}
 	}
 	return &svcPlan{job: j, s: s, edited: edited}, nil
+}
+
+// svcNumberedTagRe: ein fester, nummerierter Tag („1.70.0“, „v8.12“, „11.2.0-ubuntu“), kein „latest“ und keine bloße Zahl.
+var svcNumberedTagRe = regexp.MustCompile(`^v?[0-9]+\.[0-9]+(?:\.[0-9]+)*(?:[-_.][A-Za-z0-9._-]+)?$`)
+
+// svcScriptsClean: Das Installationsskript (und für code-server das Dockerfile) läuft als root, kann aber von code-server aus
+// (Arbeitskopie des PDH) geändert werden. Deshalb muss es vorher dem Stand der Versionsverwaltung (HEAD) entsprechen.
+func (a *updateAgent) svcScriptsClean(ctx context.Context, script string) error {
+	files := []string{"scripts/install-grafana.sh"}
+	if script == "codeserver" {
+		files = []string{"scripts/install-code-server.sh", "Dockerfile"}
+	}
+	argv := append([]string{"git", "-c", "safe.directory=" + a.repoDir, "-C", a.repoDir, "diff", "--quiet", "HEAD", "--"}, files...)
+	if err := a.svcXOf().Run(ctx, "skript-pruefen", nil, argv...); err != nil {
+		return svcFixed("Das Installationsskript oder das Dockerfile im PDH-Ordner weicht vom Stand der Versionsverwaltung ab – aus Sicherheitsgründen wird nichts ausgeführt")
+	}
+	return nil
 }
 
 var svcTagishRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,200}$`)
@@ -559,9 +624,17 @@ func (a *updateAgent) svcDoUpdate(ctx context.Context, j *svcJob, p *svcPlan) er
 		}
 		return nil
 	}
-	// 1. Ordner der Sicherung, Kopie der Compose-Datei, neue Image-Zeile
+	// 1. Ordner der Sicherung (nur für root lesbar), Kopie der Compose-Datei, neue Image-Zeile
+	a.svc.unitMu.Lock()
+	a.svc.units = nil
+	a.svc.unitMu.Unlock()
+	if j.Script != "" { // das Skript läuft als root: es muss dem Stand der Versionsverwaltung entsprechen
+		if err := a.svcScriptsClean(ctx, j.Script); err != nil {
+			return &svcStepErr{"Prüfung der Skripte"}
+		}
+	}
 	a.svcStep(j, "Sicherung wird vorbereitet")
-	if err := run("Sicherung vorbereiten", "mkdir", "mkdir", "-p", "-m", "0700", "--", j.BackupDir); err != nil {
+	if err := run("Sicherung vorbereiten", "mkdir", "install", "-d", "-m", "0700", "--", a.svcBackupBase(), spath.Join(a.svcBackupBase(), svcSanitize(j.Service)), j.BackupDir); err != nil {
 		return err
 	}
 	if j.EditFile != "" {
@@ -576,7 +649,9 @@ func (a *updateAgent) svcDoUpdate(ctx context.Context, j *svcJob, p *svcPlan) er
 		j.Phase = svcPhChanged
 		j.Edited = true
 		a.svcJobPut(*j)
-		if err := run("Compose-Datei ändern", "cp-neu", "cp", "--", staged, j.EditFile); err != nil {
+		err = run("Compose-Datei ändern", "cp-neu", "cp", "--", staged, j.EditFile)
+		_ = x.Run(ctx, "zwischen-weg", nil, "rm", "-f", "--", staged) // die Zwischendatei bleibt nicht liegen
+		if err != nil {
 			return err
 		}
 	}
@@ -603,7 +678,7 @@ func (a *updateAgent) svcDoUpdate(ctx context.Context, j *svcJob, p *svcPlan) er
 		return err
 	}
 	a.svcStep(j, "Daten werden gesichert")
-	src, _ := svcPickMounts(p.s.C.Mounts, a.repoDir, x.Stat)
+	src, _ := svcPickMounts(p.s.C.Mounts, a.repoDir, x.Stat, x.NotReal)
 	for i, dir := range src {
 		tar := spath.Join(j.BackupDir, strconv.Itoa(i)+".tar")
 		if err := run("Daten sichern", "tar", "tar", "--numeric-owner", "-C", dir, "-cpf", tar, "."); err != nil {
@@ -638,6 +713,9 @@ func (a *updateAgent) svcDoUpdate(ctx context.Context, j *svcJob, p *svcPlan) er
 			if j.Port > 0 {
 				env = append(env, "PDH_CODESERVER_PORT="+strconv.Itoa(j.Port))
 			}
+		}
+		if err := a.svcScriptsClean(ctx, j.Script); err != nil { // noch einmal unmittelbar vor dem Lauf
+			return &svcStepErr{"Prüfung der Skripte"}
 		}
 		if err := x.Run(ctx, "skript", env, "/bin/bash", script); err != nil {
 			return &svcStepErr{"Austausch"}
@@ -730,6 +808,11 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 	if !a.svcValidJob(*j) {
 		return errors.New("ungültiger Auftrag")
 	}
+	// Frischer Kontext, unabhängig davon, warum der Auftrag abbrach (Zeitablauf!), und erst wenn keine Einheit des
+	// Auftrags mehr läuft: Der Rückfall überlappt nie mit einem noch laufenden Schritt.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
+	defer cancel()
+	x.WaitIdle(ctx)
 	var firstErr error
 	note := func(err error) {
 		if err != nil && firstErr == nil {
@@ -791,16 +874,24 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 			note(errors.New("alter Container nicht gefunden"))
 		}
 		if j.Swapped && j.Script != "" {
-			script := spath.Join(a.repoDir, "scripts", "install-grafana.sh")
-			flag := "--pin"
+			// Die Festlegung der Version wird ohne das Skript zurückgesetzt (das Skript läuft nur nach der Prüfung der Dateien).
+			pinFile := "/etc/pdh/grafana.image"
 			if j.Script == "codeserver" {
-				script, flag = spath.Join(a.repoDir, "scripts", "install-code-server.sh"), "--pin-version"
+				pinFile = "/etc/pdh/code-server.version"
 			}
-			pin := j.OldPin
-			if pin == "" {
-				pin = "-"
+			switch {
+			case j.OldPin == "":
+				run("pin-zurueck", false, "rm", "-f", "--", pinFile)
+			case svcTagishRe.MatchString(j.OldPin):
+				if staged, err := x.Stage("svc-pin-"+svcSanitize(j.ID), []byte(j.OldPin+"\n")); err != nil {
+					note(err)
+				} else {
+					run("pin-zurueck", false, "cp", "--", staged, pinFile)
+					run("zwischen-weg", true, "rm", "-f", "--", staged)
+				}
+			default:
+				note(errors.New("ungültige Festlegung"))
 			}
-			run("pin-zurueck", true, "/bin/bash", script, flag, pin)
 		}
 	}
 	// läuft der alte Stand wieder?
@@ -894,7 +985,7 @@ func (a *updateAgent) svcPruneBackups(j *svcJob) {
 // ── Wiederanlauf nach Neustart des Agenten ────────────────────────────────
 
 // svcResume: beim Start des Agenten. Ein offener Auftrag wird zurückgestellt (der Agent weiß nicht, wie weit der Austausch
-// kam); die Dienste mit Haken, die nach einem PDH-Update noch anstehen, laufen weiter.
+// kam); ein Lauf für die Dienste mit Haken, der nach einem PDH-Update noch anstand, wird verworfen und vermerkt.
 func (a *updateAgent) svcResume() {
 	b, err := os.ReadFile(svcJobFile())
 	if err == nil {
@@ -909,8 +1000,8 @@ func (a *updateAgent) svcResume() {
 			}
 		}
 	}
-	if a.svcSnapshot().AutoPending {
-		go a.svcAutoRun()
+	if a.svcSnapshot().AutoPending { // der Lauf wird nicht nachgeholt, sondern verworfen und vermerkt
+		a.svcAutoDiscard("Der Agent wurde vor dem Lauf neu gestartet – bitte den Dienst per Knopf aktualisieren")
 	}
 }
 
@@ -938,8 +1029,9 @@ func (a *updateAgent) svcResumeJob(j svcJob) {
 
 // ── Haken: nach dem PDH-Update ────────────────────────────────────────────
 
-// svcAfterPDHUpdate: ein PDH-Update ist erfolgreich beendet – die Dienste mit Haken folgen. Der Auftrag überlebt den
-// Neustart des Agenten (AutoPending).
+// svcAfterPDHUpdate: ein PDH-Update ist erfolgreich beendet – die Dienste mit Haken folgen. Der Lauf wird nur in diesem
+// Agenten und nur einmal versucht: Wird er ausgelassen (Sperre belegt, Docker nicht lesbar) oder der Agent startet vorher
+// neu, wird er verworfen und je Dienst unter „Zuletzt“ vermerkt – er läuft nie Tage später von selbst nach.
 func (a *updateAgent) svcAfterPDHUpdate() {
 	if a.mode != "systemd" {
 		return
@@ -960,9 +1052,35 @@ func (a *updateAgent) svcAfterPDHUpdate() {
 	go a.svcAutoRun()
 }
 
-// svcAutoRun aktualisiert nacheinander alle Dienste mit Haken, die ein neues Ziel (keine Hauptversion, nicht schon
-// gescheitert) haben. Ein Fehler stoppt nie das PDH-Update (es ist längst fertig) und rollt nur den betroffenen Dienst
-// zurück; das Ergebnis steht je Dienst in „Last“.
+// svcAutoDiscard: der Lauf nach dem PDH-Update findet nicht statt – verwerfen und bei den Diensten mit Haken vermerken.
+func (a *updateAgent) svcAutoDiscard(reason string) {
+	log.Printf("zusatzdienste: Lauf nach dem PDH-Update ausgelassen")
+	now := a.now()
+	a.svcStateUpdate(func(st *svcState) {
+		st.AutoPending = false
+		for k, e := range st.Services {
+			if e != nil && e.Auto {
+				a.svcEntryOf(st, k).Last = &svcLastRun{At: now, OK: false, Source: svcSrcAuto, Message: "Nicht aktualisiert: " + reason}
+			}
+		}
+	})
+}
+
+// svcAutoOK: darf der Haken diesen Dienst anfassen? Nur feste, nummerierte Tags, nur Neben- und Korrekturversionen,
+// nichts, was schon einmal gescheitert ist.
+func svcAutoOK(s svcService, v svcItemView, e *svcEntry) bool {
+	if v.Target == "" || v.State != svcStNeu || v.Major || s.Moving || strings.HasPrefix(v.Target, "digest:") || !svcNumberedTagRe.MatchString(s.Ref.Tag) {
+		return false
+	}
+	if _, bad := e.Failed[v.Target]; bad {
+		return false
+	}
+	return true
+}
+
+// svcAutoRun aktualisiert nacheinander alle Dienste mit Haken, die ein neues Ziel nach svcAutoOK haben. Ein Fehler
+// stoppt nie das PDH-Update (es ist längst fertig) und rollt nur den betroffenen Dienst zurück; das Ergebnis steht je
+// Dienst in „Last“.
 func (a *updateAgent) svcAutoRun() {
 	if !a.svc.autoMu.TryLock() {
 		return
@@ -983,10 +1101,14 @@ func (a *updateAgent) svcAutoRun() {
 		a.sleepFn()(svcAutoLockWait)
 	}
 	if release == nil {
-		log.Printf("zusatzdienste: Lauf nach dem PDH-Update: Sperre blieb belegt – Wiederholung beim nächsten Start des Agenten")
+		a.svcAutoDiscard("Die Sperre war belegt (anderes Update) – bitte den Dienst per Knopf aktualisieren")
 		return
 	}
 	defer release()
+	if a.svcJobOpen() { // ein offener Auftrag wird nie überschrieben (svc-job.json)
+		a.svcAutoDiscard("Ein anderer Auftrag war noch offen – bitte den Dienst per Knopf aktualisieren")
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Hour)
 	defer cancel()
 	if a.svcAvailableForJob(ctx) != nil {
@@ -996,7 +1118,7 @@ func (a *updateAgent) svcAutoRun() {
 	_, _ = a.svcCheck(ctx, true)
 	svcs, err := a.svcDetect(ctx, true)
 	if err != nil {
-		log.Printf("zusatzdienste: Lauf nach dem PDH-Update: Docker nicht abfragbar – Wiederholung beim nächsten Start des Agenten")
+		a.svcAutoDiscard("Docker war nicht abfragbar – bitte den Dienst per Knopf aktualisieren")
 		return
 	}
 	for _, s := range svcs {
@@ -1006,11 +1128,11 @@ func (a *updateAgent) svcAutoRun() {
 			continue
 		}
 		v := a.svcView(s, e)
-		if v.Target == "" || v.State != svcStNeu { // Hauptversionen nie per Haken
+		if !svcAutoOK(s, v, e) {
 			continue
 		}
-		if _, bad := e.Failed[v.Target]; bad {
-			continue // nie automatisch erneut
+		if a.svcJobOpen() {
+			break
 		}
 		plan, err := a.svcPlanFor(ctx, s, svcUpdateReq{Service: s.Key, Expect: v.Target, By: "PDH-Update", Source: svcSrcAuto})
 		if err != nil {

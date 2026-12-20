@@ -174,7 +174,7 @@ func main() {
 		agent.loadOSJob()                                  // offener Auftrag „Betriebssystem“ läuft weiter (os_job.go)
 		agent.cfdLoad()                                    // offener cloudflared-Auftrag läuft weiter (cfd_job.go)
 		agent.svcLoad()                                    // Zusatzdienste: gemerkter Stand der Versionsabfrage (svc_types.go)
-		agent.svcResume()                                  // Zusatzdienste: offener Auftrag wird zurückgestellt, Haken-Lauf geht weiter (svc_job.go)
+		agent.svcResume()                                  // Zusatzdienste: offener Auftrag wird zurückgestellt, ein offener Haken-Lauf wird verworfen (svc_job.go)
 		go agent.pruneVersionOrphans(context.Background()) // verwaiste ESPHome-Kandidaten (esppdh_versions.go)
 		go agent.netResume(context.Background())           // wartende Netzwerk-Änderung nach Neustart (net.go)
 	}

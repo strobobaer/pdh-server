@@ -2,7 +2,7 @@ package main
 
 // Zusatzdienste: Erkennung („alle und neu dazukommende“), Abfrage neuer Versionen und Stand für die Karte. Der Agent
 // listet bei jeder Statusabfrage (Zwischenspeicher svcStatTTL) alle Docker-Container außer denen mit eigenem Update und
-// kurzlebigen, dazu Ollama als Programm. Er meldet nur – verändert wird nichts.
+// kurzlebigen, dazu Ollama als Programm. Erkennung und Abfrage verändern nichts; das Aktualisieren steht in svc_job.go.
 
 import (
 	"context"

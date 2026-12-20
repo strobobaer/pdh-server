@@ -34,13 +34,37 @@ func svcSafePath(p string) bool {
 }
 
 // svcForbiddenData: Orte, die nie gesichert oder zurückgespielt werden (Systemordner, Wurzel).
-var svcForbiddenData = []string{"/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/proc", "/sys", "/dev", "/run", "/root", "/var/run"}
+// Dazu Orte, die mit anderen geteilt werden (Heimordner, Freigaben, Daten des PDH und seiner Sicherungen, Datenbanken des
+// Servers): Würde der Rückfall dort „leeren und zurückspielen“, gingen Änderungen anderer verloren.
+var svcForbiddenData = []string{"/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/proc", "/sys", "/dev", "/run", "/root", "/var/run",
+	"/home", "/mnt", "/media", "/srv/pdh-nas", "/var/lib/pdh", "/var/lib/pdh-dr", "/var/lib/docker", "/var/lib/postgresql", "/var/lib/mysql"}
+
+// svcEnvExtDB: sagt diese Umgebungsangabe („NAME=Wert“), dass die Datenbank außerhalb des Dienstes liegt? Es zählt nur
+// die Antwort, der Wert wird nie weitergegeben: DB_TYPE ≠ sqlite oder ein Datenbank-Rechner (DB_POSTGRESDB_HOST usw.).
+func svcEnvExtDB(e string) bool {
+	k, v, ok := strings.Cut(e, "=")
+	if !ok {
+		return false
+	}
+	switch {
+	case k == "DB_TYPE" || k == "DB_TYPE_FILE":
+		t := strings.ToLower(strings.TrimSpace(v))
+		return k == "DB_TYPE_FILE" || (t != "" && !strings.HasPrefix(t, "sqlite"))
+	case strings.HasPrefix(k, "DB_POSTGRESDB_") || strings.HasPrefix(k, "DB_MYSQLDB_") || strings.HasPrefix(k, "DB_MARIADB_"):
+		return strings.HasSuffix(k, "_HOST") || strings.HasSuffix(k, "_HOST_FILE")
+	}
+	return false
+}
 
 // svcDataPathOK: darf dieser Ordner gesichert und im Fehlerfall geleert und zurückgespielt werden? repo = Ordner des PDH
 // (nie ein Datenordner eines Dienstes: die Arbeitskopie von code-server).
 func svcDataPathOK(p, repo string) bool {
 	if !svcSafePath(p) || strings.Count(p, "/") < 3 { // „/srv/x“ ist das Mindeste, nie „/“ oder „/srv“
 		return false
+	}
+	if rest, ok := strings.CutPrefix(p, svcDockerVolumeRoot); ok { // Volume im Standardordner von Docker
+		name, tail, _ := strings.Cut(rest, "/")
+		return svcSafeName(name) && tail == "_data"
 	}
 	for _, f := range svcForbiddenData {
 		if p == f || strings.HasPrefix(p, f+"/") {
@@ -63,7 +87,7 @@ type svcBackupItem struct {
 // von Docker und beschreibbare Ordner (bind), die wirklich Ordner sind. Dateien und Sockets (z. B. docker.sock) sind
 // keine Daten und bleiben außen vor; die Arbeitskopie des PDH (code-server) ebenso. Problem ≠ "": der Dienst lässt sich
 // nicht sicher sichern – dann wird nicht aktualisiert.
-func svcPickMounts(ms []svcMount, repo string, isDir func(string) (exists, dir bool)) (src []string, problem string) {
+func svcPickMounts(ms []svcMount, repo string, isDir func(string) (exists, dir bool), notReal func(string) bool) (src []string, problem string) {
 	seen := map[string]bool{}
 	for _, m := range ms {
 		if !m.RW {
@@ -82,8 +106,14 @@ func svcPickMounts(ms []svcMount, repo string, isDir func(string) (exists, dir b
 				continue // die Arbeitskopie des PDH gehört nicht zu den Daten des Dienstes
 			}
 			ex, dir := isDir(m.Source)
-			if !ex || !dir {
-				continue // Datei, Socket oder fehlt: keine Daten zum Sichern
+			if !ex {
+				return nil, "Ein eingebundener Ordner fehlt auf dem Server – er lässt sich nicht sichern"
+			}
+			if notReal != nil && notReal(m.Source) {
+				return nil, "Ein eingebundener Ordner ist (oder liegt hinter) einem Symlink – er lässt sich nicht sicher sichern und zurückspielen"
+			}
+			if !dir {
+				continue // Datei oder Socket (z. B. docker.sock): keine Daten zum Sichern
 			}
 			if !svcDataPathOK(m.Source, repo) {
 				return nil, "Ein eingebundener Ordner liegt an einem Ort, den das PDH nicht sichert"
