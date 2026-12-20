@@ -5918,6 +5918,28 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <p>Meldet das Skript „keiner, und /setup startet nicht“, folge den Befehlen unter der Meldung. Das betrifft eine leere Datenbank in dieser Version.</p></div>
   <div class="hb-howto"><b><i class="ti ti-server"></i> VM-Sicherung</b>
     Läuft das PDH in einer VM, sollte zusätzlich der Hypervisor (z. B. Proxmox, Hyper-V) die ganze VM regelmäßig auf ein anderes Ziel sichern. Im Reiter das Datum der letzten VM-Sicherung eintragen – oder eine Datei auf dem Netzlaufwerk nennen, die die VM-Sicherung bei jedem Lauf aktualisiert. Ist sie älter als eingestellt (Standard 7 Tage), meldet das PDH es den Administratoren.</div>
+  <div class="hb-howto"><b><i class="ti ti-usb"></i> So sicherst du die VM auf ein USB-Laufwerk und ziehst um</b>
+    <p>Zwei Skripte im Ordner <code>scripts</code> übernehmen das – nur von Hand, es läuft nichts automatisch. <b>export-pdh-vm.ps1</b> sichert die ganze VM auf ein externes Laufwerk, <b>import-pdh-vm.ps1</b> spielt sie auf einem anderen Hyper-V-Server wieder ein. Beide laufen in PowerShell als Administrator auf dem Hyper-V-Rechner. Mit <code>-Plan</code> zeigen sie nur an, was sie tun würden.</p>
+    <ol class="hb-steps">
+      <li>Das USB-Laufwerk mit <b>BitLocker verschlüsseln</b>. Der Export enthält alle Daten und Schlüssel des PDH.</li>
+      <li>Auf dem alten Hyper-V-Rechner: <code>powershell -ExecutionPolicy Bypass -File .\export-pdh-vm.ps1 -Name pipi -Ziel E:\PDH-VM -Gestoppt</code>. Für einen Umzug immer mit <code>-Gestoppt</code>: Die VM wird vorher heruntergefahren. Ein Export der laufenden VM geht nur mit Produktionskontrollpunkten.</li>
+      <li>Das Skript prüft Platz und Zugriff, exportiert nach <code>E:\PDH-VM\pipi\&lt;Zeitstempel&gt;\</code>, schreibt <code>export.json</code> mit den Prüfsummen und kontrolliert die Dateigrößen. Die zwei neuesten Exporte bleiben; ältere eigene Exporte zeigt es vorher an und löscht sie erst nach deiner Bestätigung.</li>
+      <li>Auf dem neuen Hyper-V-Rechner: <code>powershell -ExecutionPolicy Bypass -File .\import-pdh-vm.ps1 -Quelle E:\PDH-VM\pipi\&lt;Zeitstempel&gt;</code>. Es prüft den Export, legt eine Kopie der VM mit neuer Kennung an und hängt die Netzwerkkarte <b>ab</b>: Die VM startet ohne Netz.</li>
+      <li><b>Adresse wählen.</b> <i>Alt</i>: Die VM behält Adresse und MAC – nur, wenn die alte VM sicher aus ist. <i>Neu</i>: Du änderst die Adresse in der VM (<code>scripts/pdh-static-ip.sh</code> oder netplan) und verbindest danach die Karte.</li>
+      <li>Die Checkliste unten abarbeiten, bevor die alte VM gelöscht wird.</li>
+    </ol>
+    <p><b>Checkliste nach dem Einspielen:</b></p>
+    <ul>
+      <li><code>/health</code> meldet „ok“ und die erwartete Version.</li>
+      <li>Es läuft nur <b>ein</b> Cloudflare-Tunnel-Connector: <code>cloudflared</code> auf der alten Maschine ist gestoppt.</li>
+      <li>Nextcloud antwortet unter <code>status.php</code>.</li>
+      <li>Zwischenspeicher (Valkey) zeigt „läuft“, falls er genutzt wird.</li>
+      <li>Die Freigabe für Sicherung und Spiegel (z. B. MiniWin) ist erreichbar.</li>
+      <li>Firewall prüfen: <code>sudo ufw status</code>.</li>
+      <li>Der Ausfallschutz zeigt einen erfolgreichen Lauf.</li>
+      <li>Uhrzeit und Zeitzone stimmen: <code>timedatectl</code>.</li>
+    </ul>
+    <p><b>Wichtig:</b> Nie zwei VMs mit derselben Adresse und demselben Cloudflare-Tunnel gleichzeitig betreiben. Das Laufwerk gehört nach dem Export an einen sicheren Ort. Die Datei <code>letzte-vm-sicherung.txt</code> neben den Exporten kannst du oben unter „VM-Sicherung“ als Datei für die Überwachung angeben.</p></div>
   <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> Wenn etwas nicht stimmt</b>
     <ul>
       <li><b>„WAL-Dateien stauen sich“:</b> Das Netzlaufwerk ist nicht erreichbar oder voll. Die Änderungen warten auf dem Server und werden nachgeholt, sobald das Laufwerk wieder da ist.</li>

@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.297] – 2026-12-20
+
+### Neu
+
+- Neues Hilfsskript `scripts/export-pdh-vm.ps1`: sichert die PDH-VM von Hand auf ein USB-Laufwerk (mit Prüfsummen, Größenkontrolle und Aufräumen nur eigener älterer Exporte).
+- Neues Hilfsskript `scripts/import-pdh-vm.ps1`: spielt einen solchen Export auf einem anderen Hyper-V-Server ein, startet die VM ohne Netz und lässt dich zwischen alter und neuer Adresse wählen; am Ende steht eine Checkliste.
+- Handbuch, Kapitel „Ausfallschutz & Wiederaufbau“: neuer Abschnitt „So sicherst du die VM auf ein USB-Laufwerk und ziehst um“.
+
 ## [0.82.295] – 2026-12-20
 
 ### Behoben
