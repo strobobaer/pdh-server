@@ -256,6 +256,7 @@ ti-hand-click
 ti-hand-finger
 ti-hand-grab
 ti-hand-move
+ti-hand-stop
 ti-hash
 ti-heart-broken
 ti-heart-off
