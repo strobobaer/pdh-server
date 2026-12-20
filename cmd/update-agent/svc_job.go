@@ -30,6 +30,7 @@ const (
 	svcBackupRoot       = "/var/lib/pdh/svc-backup"
 	svcKeepBackups      = 2
 	svcMinFree          = int64(1) << 30
+	svcMinArchive       = int64(1024) // kleiner kann ein gültiges tar-Archiv (mit Endblock) nicht sein
 	svcStartPolls       = 36 // so oft auf den Start warten (36 × 5 s = 180 s)
 	svcStablePolls      = 12 // so oft danach prüfen, dass er läuft (12 × 5 s = 60 s)
 	svcPoll             = 5 * time.Second
@@ -123,7 +124,9 @@ func (a *updateAgent) svcJobSnapshot() svcJob {
 func (a *updateAgent) svcJobOpen() bool { return a.svcJobSnapshot().open() }
 
 // svcJobPut übernimmt den Stand des Auftrags und speichert ihn (0600).
-func (a *updateAgent) svcJobPut(j svcJob) {
+// Der Fehler wird protokolliert und zurückgegeben; an den Stellen, an denen der Wiederanlauf vom gespeicherten Stand
+// abhängt (Sicherung fertig, Austausch beginnt), bricht der Aufrufer ab.
+func (a *updateAgent) svcJobPut(j svcJob) error {
 	a.svc.jobSaveMu.Lock()
 	defer a.svc.jobSaveMu.Unlock()
 	a.svc.jobMu.Lock()
@@ -131,7 +134,9 @@ func (a *updateAgent) svcJobPut(j svcJob) {
 	a.svc.jobMu.Unlock()
 	if err := a.writeState(svcJobFile(), j); err != nil {
 		log.Printf("zusatzdienste: svc-job.json nicht gespeichert (%s)", svcErrKind(err))
+		return err
 	}
+	return nil
 }
 
 func (a *updateAgent) svcJobViewNow() *svcJobView {
@@ -678,7 +683,12 @@ func (a *updateAgent) svcDoUpdate(ctx context.Context, j *svcJob, p *svcPlan) er
 		return err
 	}
 	a.svcStep(j, "Daten werden gesichert")
-	src, _ := svcPickMounts(p.s.C.Mounts, a.repoDir, x.Stat, x.NotReal)
+	// Die Auswahl gilt nach dem Anhalten noch einmal; ein Problem (Ordner fehlt, ist ein Symlink geworden) bricht ab,
+	// bevor etwas ausgetauscht wird – der Rückfall startet dann den alten Dienst wieder.
+	src, pickProblem := svcPickMounts(p.s.C.Mounts, a.repoDir, x.Stat, x.NotReal)
+	if pickProblem != "" {
+		return &svcStepErr{"Daten sichern"}
+	}
 	for i, dir := range src {
 		tar := spath.Join(j.BackupDir, strconv.Itoa(i)+".tar")
 		if err := run("Daten sichern", "tar", "tar", "--numeric-owner", "-C", dir, "-cpf", tar, "."); err != nil {
@@ -688,12 +698,17 @@ func (a *updateAgent) svcDoUpdate(ctx context.Context, j *svcJob, p *svcPlan) er
 			return err
 		}
 		j.Backups = append(j.Backups, svcBackupItem{Src: dir, Tar: tar})
-		a.svcJobPut(*j)
+		if err := a.svcJobPut(*j); err != nil {
+			return &svcStepErr{"Auftrag speichern"}
+		}
 	}
-	// 4. austauschen
+	// 4. austauschen – erst, wenn „Swapped“ gespeichert ist (sonst überspränge ein Wiederanlauf die Wiederherstellung)
 	a.svcStep(j, "Neue Version wird eingerichtet")
 	j.Swapped = true
-	a.svcJobPut(*j)
+	if err := a.svcJobPut(*j); err != nil {
+		j.Swapped = false // nichts ist ausgetauscht: der Rückfall startet nur den alten Dienst
+		return &svcStepErr{"Auftrag speichern"}
+	}
 	switch j.Art {
 	case svcArtCompose:
 		if err := run("Austausch", "up", append(svcCompose(*j), "up", "-d", "--no-deps", "--force-recreate", "--", j.ComposeSvc)...); err != nil {
@@ -824,23 +839,50 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 			note(err)
 		}
 	}
-	restoreData := func() {
+	// restoreData spielt die Sicherung zurück. Erst werden alle Archive und Pfade geprüft, erst danach wird irgendein
+	// Ordner geleert. false: die Wiederherstellung ist nicht gelungen (bei Prüffehlern ohne etwas zu leeren) – der Aufrufer startet den alten
+	// Dienst dann nicht auf halb zurückgespielten oder bereits migrierten Daten.
+	restoreData := func() bool {
 		if !j.Swapped {
-			return
+			return true
 		}
 		for _, b := range j.Backups {
 			if !(svcDataPathOK(b.Src, a.repoDir)) || !strings.HasPrefix(b.Tar, j.BackupDir+"/") || !svcSafePath(b.Tar) {
 				note(errors.New("ungültiger Eintrag der Sicherung"))
-				continue
+				return false
+			}
+			// Kein Symlink in irgendeiner Pfadkomponente (sonst träfe das Leeren ein anderes Verzeichnis des Rechners)
+			if x.NotReal(b.Src) {
+				note(errors.New("Datenordner ist (oder liegt hinter) einem Symlink"))
+				return false
 			}
 			ex, _ := x.Stat(b.Tar)
 			if !ex {
 				note(errors.New("Sicherung fehlt"))
-				continue
+				return false
 			}
-			run("daten-leeren", false, "find", b.Src, "-mindepth", "1", "-delete")
-			run("daten-zurueck", false, "tar", "--numeric-owner", "-C", b.Src, "-xpf", b.Tar)
+			if n, err := x.DirSize(ctx, b.Tar); err != nil || n < svcMinArchive {
+				note(errors.New("Sicherung zu klein"))
+				return false
+			}
+			if err := x.Run(ctx, "tar-pruefen-rueck", nil, "tar", "-tf", b.Tar); err != nil {
+				note(errors.New("Sicherung nicht lesbar"))
+				return false
+			}
 		}
+		ok := true
+		for _, b := range j.Backups {
+			// -xdev: nie über eine Einhängegrenze hinweg löschen
+			if err := x.Run(ctx, "daten-leeren", nil, "find", b.Src, "-xdev", "-mindepth", "1", "-delete"); err != nil {
+				note(err)
+				return false
+			}
+			if err := x.Run(ctx, "daten-zurueck", nil, "tar", "--numeric-owner", "-C", b.Src, "-xpf", b.Tar); err != nil {
+				note(err)
+				ok = false
+			}
+		}
+		return ok
 	}
 	// Compose-Datei zuerst, damit der Neustart das alte Image meint
 	if j.Edited && j.EditCopy != "" && j.EditFile != "" {
@@ -849,10 +891,20 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 	switch j.Art {
 	case svcArtCompose:
 		if j.Swapped {
-			run("neu-anhalten", true, "docker", "stop", "-t", "60", j.Service)
-			restoreData()
-			run("tag-zurueck", false, "docker", "tag", j.OldImageID, j.OldImage)
-			run("alt-start", false, append(svcCompose(*j), "up", "-d", "--no-deps", "--force-recreate", "--pull", "never", "--", j.ComposeSvc)...)
+			// Läuft der neue Container nach dem Anhalten-Versuch noch (oder lässt sich das nicht feststellen), wird nichts
+			// geleert und nichts gestartet: die Daten blieben sonst unter einem laufenden Dienst gelöscht.
+			stopped := true
+			if err := x.Run(ctx, "neu-anhalten", nil, "docker", "stop", "-t", "60", j.Service); err != nil {
+				c, found, ferr := a.svcFindContainer(ctx, j.Service)
+				if ferr != nil || (found && c.Running) {
+					note(errors.New("Dienst ließ sich nicht anhalten – bitte von Hand: docker stop " + j.Service + ", dann Daten aus der Sicherung zurückspielen"))
+					stopped = false
+				}
+			}
+			if stopped && restoreData() {
+				run("tag-zurueck", false, "docker", "tag", j.OldImageID, j.OldImage)
+				run("alt-start", false, append(svcCompose(*j), "up", "-d", "--no-deps", "--force-recreate", "--pull", "never", "--", j.ComposeSvc)...)
+			}
 		} else {
 			run("alt-start", true, "docker", "start", j.Service)
 		}
@@ -861,15 +913,22 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 		held, heldOK, _ := a.svcFindContainer(ctx, j.Held)
 		switch {
 		case heldOK && held.ImageID == j.OldImageID:
+			removed := true
 			if curOK && cur.ImageID != j.OldImageID {
-				run("neu-entfernen", false, "docker", "rm", "-f", j.Service) // nur der neue Container, nie der alte
+				// nur der neue Container, nie der alte; scheitert das Entfernen, wird nichts geleert und nichts gestartet
+				if err := x.Run(ctx, "neu-entfernen", nil, "docker", "rm", "-f", j.Service); err != nil {
+					note(errors.New("neuer Container ließ sich nicht entfernen – bitte von Hand: docker rm -f " + j.Service))
+					removed = false
+				}
 			}
-			restoreData()
-			run("alt-umbenennen", false, "docker", "rename", j.Held, j.Service)
-			run("alt-start", false, "docker", "start", j.Service)
+			if removed && restoreData() {
+				run("alt-umbenennen", false, "docker", "rename", j.Held, j.Service)
+				run("alt-start", false, "docker", "start", j.Service)
+			}
 		case curOK && cur.ImageID == j.OldImageID:
-			restoreData()
-			run("alt-start", false, "docker", "start", j.Service)
+			if restoreData() {
+				run("alt-start", false, "docker", "start", j.Service)
+			}
 		default:
 			note(errors.New("alter Container nicht gefunden"))
 		}

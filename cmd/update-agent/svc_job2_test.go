@@ -341,3 +341,153 @@ func TestSvcRollbackResetsPinWithoutScript(t *testing.T) {
 		}
 	}
 }
+
+// ── Nachbesserungen nach der unabhängigen Prüfung: Rückfall und Austausch ─────────────────────────────────────────
+
+// svcSwappedN8N: ein Auftrag für n8n im Zustand „Austausch begonnen“ mit einer vorhandenen Sicherung.
+func svcSwappedN8N(a *updateAgent, x *svcFakeX) svcJob {
+	dir := "/var/lib/pdh/svc-backup/pdh-admin-n8n/20261220-010101"
+	j := svcJob{ID: "r1", Service: "pdh-admin-n8n", Held: "pdh-admin-n8n-pdhold", Art: svcArtCompose, OldImageID: svcTID("1"), OldImage: "n8nio/n8n:1.70.0",
+		Project: "admin", ComposeSvc: "n8n", WorkDir: "/srv/admin", Files: []string{"/srv/admin/docker-compose.yml"}, Phase: svcPhChanged, Swapped: true,
+		Target: "1.71.0", BackupDir: dir, StartedAt: a.now(),
+		Backups: []svcBackupItem{{Src: "/var/lib/docker/volumes/n8n_data/_data", Tar: dir + "/0.tar"}}}
+	x.files[dir+"/0.tar"] = "tar"
+	return j
+}
+
+func svcNoDataTouched(t *testing.T, x *svcFakeX) {
+	t.Helper()
+	for _, l := range []string{"daten-leeren", "daten-zurueck", "alt-start", "alt-umbenennen"} {
+		if x.has(l) {
+			t.Errorf("trotz Prüffehler gelaufen: %s (%s)", l, x.labels())
+		}
+	}
+}
+
+// Befund 3: Ein Symlink im Datenpfad (auch in einer übergeordneten Komponente) verhindert das Leeren; sonst wird nie über
+// eine Einhängegrenze hinweg gelöscht (find -xdev).
+func TestSvcRollbackRefusesSymlinkedDataPath(t *testing.T) {
+	a, _, x, _ := svcJobEnv(t)
+	j := svcSwappedN8N(a, x)
+	x.links[j.Backups[0].Src] = true
+	if err := a.svcRollback(context.Background(), &j); err == nil {
+		t.Fatal("Rückfall meldet trotz Symlink keinen Fehler")
+	}
+	svcNoDataTouched(t, x)
+}
+
+func TestSvcRollbackFindStaysOnOneFilesystem(t *testing.T) {
+	a, _, x, _ := svcJobEnv(t)
+	j := svcSwappedN8N(a, x)
+	if err := a.svcRollback(context.Background(), &j); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(x.find("daten-leeren").Argv, " "); got != "find /var/lib/docker/volumes/n8n_data/_data -xdev -mindepth 1 -delete" {
+		t.Errorf("daten-leeren: %s", got)
+	}
+}
+
+// Befund 6: Scheitert das Anhalten bzw. Entfernen des laufenden Containers, wird nichts geleert und nichts gestartet.
+func TestSvcRollbackComposeStopFailsKeepsData(t *testing.T) {
+	a, f, x, _ := svcJobEnv(t)
+	f.cs["pdh-admin-n8n"].Running = true // das Anhalten gelingt nicht: der Container läuft weiter
+	x.failOn["neu-anhalten"] = true
+	j := svcSwappedN8N(a, x)
+	err := a.svcRollback(context.Background(), &j)
+	if err == nil || !strings.Contains(err.Error(), "docker stop") {
+		t.Fatalf("Fehler mit Anleitung erwartet: %v", err)
+	}
+	svcNoDataTouched(t, x)
+	if x.has("tag-zurueck") {
+		t.Errorf("Image zurückgetaggt: %s", x.labels())
+	}
+}
+
+func TestSvcRollbackScriptRemoveFailsKeepsData(t *testing.T) {
+	a, f, x := svcGrafanaEnv(t)
+	old := f.cs["pdh-grafana"]
+	delete(f.cs, "pdh-grafana")
+	old.Name, old.Running = "pdh-grafana-pdhold", false
+	f.cs["pdh-grafana-pdhold"] = old
+	f.cs["pdh-grafana"] = &svcContainer{Name: "pdh-grafana", Image: "grafana/grafana-oss:11.3.0", ImageID: svcTID("2"), Running: true, StartedAt: "t1", HostNet: true, EnvPort: 3000}
+	dir := "/var/lib/pdh/svc-backup/pdh-grafana/20261220-010101"
+	x.files[dir+"/0.tar"] = "tar"
+	x.failOn["neu-entfernen"] = true
+	j := svcJob{ID: "g1", Service: "pdh-grafana", Art: svcArtScript, Script: "grafana", OldImageID: svcTID("1"), OldImage: "grafana/grafana-oss:11.2.0",
+		Held: "pdh-grafana-pdhold", Swapped: true, Phase: svcPhChanged, BackupDir: dir,
+		Backups: []svcBackupItem{{Src: "/var/lib/docker/volumes/pdh_grafana/_data", Tar: dir + "/0.tar"}}}
+	err := a.svcRollback(context.Background(), &j)
+	if err == nil || !strings.Contains(err.Error(), "docker rm -f") {
+		t.Fatalf("Fehler mit Anleitung erwartet: %v", err)
+	}
+	svcNoDataTouched(t, x)
+}
+
+// Befund 9: Ein beschädigtes oder zu kleines Archiv wird vor dem Leeren erkannt – die Daten bleiben unberührt.
+func TestSvcRollbackChecksArchiveBeforeClearing(t *testing.T) {
+	a, _, x, _ := svcJobEnv(t)
+	j := svcSwappedN8N(a, x)
+	x.failOn["tar-pruefen-rueck"] = true
+	if err := a.svcRollback(context.Background(), &j); err == nil {
+		t.Fatal("beschädigtes Archiv ohne Fehler")
+	}
+	svcNoDataTouched(t, x)
+
+	a2, _, x2, _ := svcJobEnv(t)
+	j2 := svcSwappedN8N(a2, x2)
+	x2.sizes[j2.Backups[0].Tar] = 10
+	if err := a2.svcRollback(context.Background(), &j2); err == nil {
+		t.Fatal("zu kleines Archiv ohne Fehler")
+	}
+	svcNoDataTouched(t, x2)
+}
+
+// Befund 4: Lässt sich „Austausch begonnen“ nicht speichern, wird nicht ausgetauscht; der alte Dienst läuft wieder.
+func TestSvcSwappedNotSavedAbortsBeforeSwap(t *testing.T) {
+	a, f, x, _ := svcJobEnv(t)
+	a.stateWrite = func(path string, v any) error {
+		if j, ok := v.(svcJob); ok && j.Swapped {
+			return errors.New("Platte voll")
+		}
+		return writeStateJSON(path, v)
+	}
+	if _, err := a.svcStart(context.Background(), svcUpdateReq{Service: "pdh-admin-n8n", Expect: "1.71.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if x.has("up") {
+		t.Errorf("trotz fehlendem Speichern ausgetauscht: %s", x.labels())
+	}
+	if j := a.svcJobSnapshot(); j.Phase != svcPhBack || j.Swapped {
+		t.Errorf("Auftrag: %+v", j)
+	}
+	if x.has("daten-leeren") || !x.has("alt-start") || !f.cs["pdh-admin-n8n"].Running {
+		t.Errorf("Rückfall: %s", x.labels())
+	}
+}
+
+// Befund 8: Wird ein Datenordner nach dem Anhalten zum Symlink, wird nichts gesichert oder ausgetauscht; der alte Dienst startet wieder.
+func TestSvcMountProblemAfterStopAbortsSwap(t *testing.T) {
+	a, f, x, _ := svcJobEnv(t)
+	c := f.cs["pdh-admin-n8n"]
+	c.Mounts = append(c.Mounts, svcMount{Type: "bind", Source: "/srv/admin/data", Dest: "/d", RW: true})
+	x.dirs["/srv/admin/data"] = true
+	a.svc.statAt = time.Time{}
+	hook := x.onRun
+	x.onRun = func(label string, env, argv []string) {
+		if label == "stop" {
+			x.mu.Lock()
+			x.links["/srv/admin/data"] = true
+			x.mu.Unlock()
+		}
+		hook(label, env, argv)
+	}
+	if _, err := a.svcStart(context.Background(), svcUpdateReq{Service: "pdh-admin-n8n", Expect: "1.71.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if x.has("tar") || x.has("up") || x.has("daten-leeren") {
+		t.Errorf("trotz Problem weitergemacht: %s", x.labels())
+	}
+	if j := a.svcJobSnapshot(); j.Phase != svcPhBack || !x.has("alt-start") || !f.cs["pdh-admin-n8n"].Running {
+		t.Errorf("Rückfall: %+v %s", j, x.labels())
+	}
+}

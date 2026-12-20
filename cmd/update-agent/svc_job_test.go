@@ -277,7 +277,7 @@ func TestSvcUpdateRollbackOnFailedVerify(t *testing.T) {
 	if r := x.find("tag-zurueck"); strings.Join(r.Argv, " ") != "docker tag "+svcTID("1")+" n8nio/n8n:1.70.0" {
 		t.Errorf("tag-zurueck: %v", r.Argv)
 	}
-	if r := x.find("daten-leeren"); strings.Join(r.Argv, " ") != "find /var/lib/docker/volumes/n8n_data/_data -mindepth 1 -delete" {
+	if r := x.find("daten-leeren"); strings.Join(r.Argv, " ") != "find /var/lib/docker/volumes/n8n_data/_data -xdev -mindepth 1 -delete" {
 		t.Errorf("daten-leeren: %v", r.Argv)
 	}
 	if f.cs["pdh-admin-n8n"].ImageID != svcTID("1") {
