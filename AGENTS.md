@@ -393,6 +393,16 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   Nicht auf einem echten Server abgenommen (Verbundtest wartet, bis der Verbund läuft). Folgepunkte aus der Codex-Prüfung:
   Skripte aus der Arbeitskopie laufen als Root (Vertrauensquelle `git HEAD`), Compose-Projekt aus Container-Labels,
   Namen laufender Einheiten nur im Arbeitsspeicher, vollständige Mount-Inventur bei geteilten Pfaden, Zielversion bei beweglichen Tags.
+- **Stand 20.12.2026 (spät):** `pipi` läuft auf 0.82.299; auf `main` zusätzlich 0.82.298 (Gitea im Ausfallschutz), 0.82.299
+  (`scripts/setup-pdh-server.ps1`: Windows Server mit Hyper-V und vier Freigaben `Datensicherung`, `Daten`, `Dokumentenablage`,
+  `Import_Export`), 0.82.300 (n8n mit lokaler Postgres-Datenbank: Sicherung und Rückspielen im Zusatzdienste-Update) und 0.82.301
+  (Hintergrundbild der Anmeldeseite). Pläne des Anwenders: 202 wird ein Windows Server (Testversion 180 Tage, 1,9-TB-Platte:
+  C 150 GB, D 450 GB VM, E Rest) nur mit der PDH-VM und den Freigaben; Umzug der VM per USB-Export (430 GB), danach Rücksicherungsprobe
+  auf MiniWin; zweites Sicherungsziel bleibt Pflicht. Neu gewünscht, Entwurf bestätigt (Frage 1 offen): Willkommensklang nach der
+  Anmeldung und Störungsklang bei neuer Störung, je Benutzer ein-/ausschaltbar (Vorgabe Willkommen an, Störung aus).
+- **Folgepunkte n8n-Datenbank-Sicherung (Codex-Prüfung):** zwei PostgreSQL-Cluster auf demselben Port (Endpunkt der Befehle nicht an
+  den des Containers gebunden), Datenbank zwischen Sicherung und Rückfall ausgetauscht, Stoppnachweis nur als Momentaufnahme (von Hand
+  gestartete Compose-Sitzung), gemischtes Schema nach `--clean`, keine Platzprüfung für den Dump. Voraussetzung im Handbuch: ein Cluster.
 - 10.10.0.202: 0.82.282 – Einspielen nur der Anwender, mit Sicherung.
 - Seit 19.12.2026 gemergt: 0.82.283 D9b Ausfüllseite, 0.82.285 Netz-intern (Automatik „eigenes Netz innen“, UniFi/Omada-Übernahme),
   0.82.286 IP-Adressen des Servers bearbeiten (im Verbund nur am passiven Server, DHCP im Verbund gesperrt; **Abnahme nur am
