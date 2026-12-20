@@ -4,20 +4,27 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
 
 // Server-Einstellungen → Reiter „Cloudflare-Tunnel“ → Karte „Zusatzdienste und Updates“: Grafana, code-server,
-// n8n, pgAdmin, Ollama und weitere Dienste auf diesem Server. Die Karte MELDET nur: was läuft, welche Version die
-// neueste ist und – bei einer neuen Version – den fertigen Befehl zum Aktualisieren von Hand (Kopieren-Knopf). Das PDH
-// führt nichts davon selbst aus (Aktualisieren per Knopf folgt in einer späteren Version). Gelesen wird vom
-// Update-Agenten (cmd/update-agent/svc_api.go), der die Befehle baut.
-// Die Karte sieht, wer die Server-Einstellungen öffnen darf und das Recht system.service_update überall hat. Aufbau wie
-// cloudflared_update.go; die Karte ist ein htmx-Baustein (Fragment „service-update-card“). Der Agent nennt nie Inhalte
-// von Compose- oder .env-Dateien; das PDH reicht nur Dienstname, Image-Angabe, Versionen und die fertigen Befehle durch.
+// n8n, pgAdmin, Ollama und weitere Dienste auf diesem Server. Die Karte zeigt, was läuft und welche Version die neueste
+// ist. Für Grafana, code-server, n8n und pgAdmin aktualisiert der Update-Agent selbst (Knopf „Jetzt aktualisieren“ und
+// Haken „beim PDH-Update mit aktualisieren“, cmd/update-agent/svc_job.go): Daten sichern, Image tauschen, prüfen, bei
+// einem Fehler selbst zurück. Das Ziel bestimmt allein der Agent – die Anfrage trägt nur den Dienstnamen, das gezeigte
+// Ziel (zum Vergleich) und die Bestätigung. Alle anderen Dienste und der Verbund bleiben bei der Meldung mit fertigem
+// Befehl zum Kopieren.
+// Die Karte sieht, wer die Server-Einstellungen öffnen darf und das Recht system.service_update überall hat; Knopf und
+// Haken verlangen zusätzlich system.service_update_run (überall). Aufbau wie cloudflared_update.go; die Karte ist ein
+// htmx-Baustein (Fragment „service-update-card“). Der Agent nennt nie Inhalte von Compose- oder .env-Dateien; das PDH
+// reicht nur Dienstname, Image-Angabe, Versionen, feste Texte und die fertigen Befehle durch.
 
-const permServiceUpdate = "system.service_update"
+const (
+	permServiceUpdate    = "system.service_update"
+	permServiceUpdateRun = "system.service_update_run"
+)
 
 const (
 	svuNoRightHint = "Das darf, wer das Recht ‚Updates der Zusatzdienste sehen‘ hat."
@@ -54,6 +61,35 @@ type svuAgentItem struct {
 	CheckErr    string         `json:"check_err"`
 	Steps       []svuAgentStep `json:"steps"`
 	StepsErr    string         `json:"steps_err"`
+	Managed     bool           `json:"managed"`
+	CanUpdate   bool           `json:"can_update"`
+	NoUpdate    string         `json:"no_update"`
+	Auto        bool           `json:"auto"`
+	FailedWhy   string         `json:"failed_why"`
+	Last        *svuAgentLast  `json:"last"`
+}
+
+type svuAgentLast struct {
+	At      time.Time `json:"at"`
+	From    string    `json:"from"`
+	Target  string    `json:"target"`
+	OK      bool      `json:"ok"`
+	Source  string    `json:"source"`
+	Message string    `json:"message"`
+}
+
+type svuAgentJob struct {
+	Active  bool      `json:"active"`
+	Service string    `json:"service"`
+	Title   string    `json:"title"`
+	From    string    `json:"from"`
+	Target  string    `json:"target"`
+	Step    string    `json:"step"`
+	Phase   string    `json:"phase"`
+	OK      bool      `json:"ok"`
+	Result  string    `json:"result"`
+	Source  string    `json:"source"`
+	EndedAt time.Time `json:"ended_at"`
 }
 
 // svuAgentStatus: Spiegel von svcStatusResp des Agenten, nur die gelesenen Felder.
@@ -71,6 +107,7 @@ type svuAgentStatus struct {
 	Err       string         `json:"err"`
 	CheckedAt time.Time      `json:"checked_at"`
 	Hint      string         `json:"hint"` // nur bei POST /check
+	Job       *svuAgentJob   `json:"job"`
 }
 
 // ── Ansichtsdaten ─────────────────────────────────────────────────────────
@@ -88,7 +125,23 @@ type svuItem struct {
 	HasManual                                                                         bool // ein Pflichtschritt von Hand steht davor (Hinweis über der Befehlsfolge)
 	Steps                                                                             []svuStep
 	StepsErr                                                                          string
+
+	// Aktualisieren durch das PDH
+	Managed, Auto, Button, ShowSteps bool   // Haken möglich, Haken gesetzt, Knopf „Jetzt aktualisieren“, Befehle von Hand zeigen
+	NoUpdate, FailedWhy              string // warum nicht / früher gescheitert (feste Sätze des Agenten)
+	LastText, LastKind               string // letztes Update dieses Dienstes
+	Busy                             bool   // an diesem Dienst läuft gerade ein Auftrag
 }
+
+// svuJob: laufender oder zuletzt beendeter Auftrag (Anzeige oben auf der Karte).
+type svuJob struct {
+	Active, OK        bool
+	Title, Step, Text string
+	Kind              string
+}
+
+// svuAsk: Rückfrage vor einem Update (Hauptversion, früher gescheitert).
+type svuAsk struct{ Key, Title, Expect, Reason string }
 
 // svuView: Daten der Karte.
 type svuView struct {
@@ -99,6 +152,11 @@ type svuView struct {
 	Items                              []svuItem
 	Newer                              int
 	Total, Unsure                      int // Zahlen des Agenten: alle erkannten Dienste, davon nicht (sicher) geprüft
+
+	CanRun  bool    // Knopf und Haken (Recht system.service_update_run überall)
+	Job     *svuJob // laufender Auftrag (die Karte lädt sich dann alle 5 Sekunden neu) oder zuletzt beendeter
+	Polling bool    // ein Auftrag läuft
+	Ask     *svuAsk // Rückfrage
 
 	CanTerminal bool   // Knopf „Im Terminal öffnen“ (Recht services.terminal überall, keine Systembenutzer)
 	Lang        string // Sprache der Person (Übersetzung der Kartentexte)
@@ -170,6 +228,7 @@ func svuTargetText(it *svuAgentItem) string {
 // svuViewFor stellt die Karte zusammen. Fehler des Agenten stehen in Err – die Karte rendert immer.
 func (h *Handler) svuViewFor(ctx context.Context, r *http.Request) *svuView {
 	v := &svuView{CanAct: h.svuMayAct(r), NoRightHint: tr(h.requestLang(r), svuNoRightHint), Lang: h.requestLang(r), HelpLink: svuHelpLink}
+	v.CanRun = v.CanAct && h.osEverywhere(r, permServiceUpdateRun)
 	if u := getUser(r); u != nil && u.ID != "" && !u.IsSystemUser {
 		v.CanTerminal = h.hasPermEverywhere(r, permHostTerminal)
 	}
@@ -207,6 +266,19 @@ func (h *Handler) svuFill(v *svuView, st *svuAgentStatus) {
 	if st.Err != "" {
 		v.Err = st.Err
 	}
+	if j := st.Job; j != nil && j.Service != "" {
+		v.Job = &svuJob{Active: j.Active, OK: j.OK, Title: j.Title, Step: j.Step, Text: j.Result, Kind: "info"}
+		v.Polling = j.Active
+		if !j.Active {
+			v.Job.Kind = "ok"
+			if !j.OK {
+				v.Job.Kind = "err"
+			}
+			if !j.EndedAt.IsZero() && time.Since(j.EndedAt) > 24*time.Hour {
+				v.Job = nil // ältere Ergebnisse stehen nur noch beim Dienst („Zuletzt“)
+			}
+		}
+	}
 	for i := range st.Items {
 		a := &st.Items[i]
 		it := svuItem{Key: a.Key, Title: a.Title, Art: a.Art, ArtText: svuArtText(a.Art), Reason: a.Reason, Image: a.Image,
@@ -216,6 +288,23 @@ func (h *Handler) svuFill(v *svuView, st *svuAgentStatus) {
 			CheckedAt: svuShowTime(a.CheckedAt, "02.01.2006 15:04"), CheckErr: a.CheckErr, StepsErr: a.StepsErr}
 		it.StateText, it.Kind = svuStateText(a)
 		it.Update = a.State == "neu" || a.State == "hauptversion"
+		it.Managed, it.Auto, it.NoUpdate, it.FailedWhy = a.Managed, a.Auto, a.NoUpdate, a.FailedWhy
+		jobOn := st.Job != nil && st.Job.Active
+		it.Busy = jobOn && st.Job.Service == a.Key
+		// Knopf nur ohne Verbund, mit dem Recht, ohne laufenden Auftrag; sonst bleibt der Befehl von Hand
+		it.Button = v.CanRun && !st.Cluster && a.CanUpdate && !jobOn
+		it.ShowSteps = it.Update && !(a.CanUpdate && !st.Cluster)
+		if l := a.Last; l != nil && !l.At.IsZero() {
+			src := "Knopf"
+			if l.Source == "haken" {
+				src = "beim PDH-Update"
+			}
+			it.LastText = svuShowTime(l.At, "02.01.2006 15:04") + " · " + src + " · " + l.Message
+			it.LastKind = "ok"
+			if !l.OK {
+				it.LastKind = "err"
+			}
+		}
 		for _, s := range a.Steps {
 			it.Steps = append(it.Steps, svuStep{Label: s.Label, Cmd: s.Cmd, Text: s.Text, Optional: s.Optional, Manual: s.Manual})
 			if s.Manual {
@@ -383,4 +472,133 @@ func (h *Handler) ServiceUpdateCheckWeb(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.svuRender(w, r, "Geprüft.", "ok")
+}
+
+// ── Aktualisieren und Haken ───────────────────────────────────────────────
+
+var (
+	svuNameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+	svuExpectRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$`)
+)
+
+// svuMayRun: Knopf „Jetzt aktualisieren“ und Haken – zusätzlich zum Sehen-Recht das Recht „Zusatzdienste aktualisieren“,
+// beide überall (der Update-Agent greift in den ganzen Server ein).
+func (h *Handler) svuMayRun(r *http.Request) bool {
+	return h.svuMayAct(r) && h.osEverywhere(r, permServiceUpdateRun)
+}
+
+// svuRenderAsk: die Karte mit einer Rückfrage zu einem Dienst.
+func (h *Handler) svuRenderAsk(w http.ResponseWriter, r *http.Request, key, expect, reason string) {
+	v := h.svuViewFor(r.Context(), r)
+	title := key
+	for _, it := range v.Items {
+		if it.Key == key {
+			title = it.Title
+		}
+	}
+	v.Ask = &svuAsk{Key: key, Title: title, Expect: expect, Reason: reason}
+	h.renderFragment(w, "service-update-card", v)
+}
+
+// ServiceUpdateStartWeb: POST /admin/server-config/services/update (service, expect, confirm=1)
+// Das Ziel bestimmt allein der Update-Agent; „expect“ ist das gezeigte Ziel und dient nur dem Vergleich.
+func (h *Handler) ServiceUpdateStartWeb(w http.ResponseWriter, r *http.Request) {
+	if h.refuseForeignSite(w, r) {
+		return
+	}
+	if !h.svuMayRun(r) {
+		h.svuForbidden(w, r)
+		return
+	}
+	lang := h.requestLang(r)
+	if !h.driveAgentConfigured() {
+		h.svuRender(w, r, cfdNoAgentMsg, "error")
+		return
+	}
+	_ = r.ParseForm()
+	svc, expect, confirm := strings.TrimSpace(r.FormValue("service")), strings.TrimSpace(r.FormValue("expect")), r.FormValue("confirm") == "1"
+	if !svuNameRe.MatchString(svc) || (expect != "" && !svuExpectRe.MatchString(expect)) {
+		h.svuRender(w, r, tr(lang, "Ungültige Anfrage."), "error")
+		return
+	}
+	uid := getUser(r).ID
+	componentLog("zusatzdienste").Info().Str("user", uid).Str("aktion", "update").Str("dienst", svc).Bool("bestaetigt", confirm).Msg("zusatzdienste-knopf")
+	ctx, cancel := context.WithTimeout(r.Context(), cfdActionTimeout)
+	defer cancel()
+	code, raw, err := h.agentRaw(ctx, http.MethodPost, "/v1/services/update", map[string]any{"service": svc, "expect": expect, "confirm": confirm, "by": uid})
+	if err != nil {
+		componentLog("zusatzdienste").Warn().Err(err).Msg("update-agent antwortet nicht (update)")
+		h.svuRender(w, r, cfdAgentGone, "error")
+		return
+	}
+	if code == http.StatusNotFound {
+		h.svuRender(w, r, cfdAgentOld, "error")
+		return
+	}
+	var rep struct {
+		OK      bool   `json:"ok"`
+		Confirm bool   `json:"confirm"`
+		Error   string `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &rep)
+	switch {
+	case code == http.StatusOK && rep.OK:
+		h.svuRender(w, r, tr(lang, "Das Update wurde gestartet. Die Karte zeigt den Stand."), "ok")
+	case code == http.StatusConflict && rep.Confirm:
+		h.svuRenderAsk(w, r, svc, expect, rep.Error)
+	default:
+		msg := strings.TrimSpace(rep.Error)
+		if msg == "" {
+			msg = tr(lang, "Der Update-Agent hat die Anfrage abgelehnt (HTTP %d).", code)
+		}
+		h.svuRender(w, r, msg, "error")
+	}
+}
+
+// ServiceUpdateConfigWeb: POST /admin/server-config/services/config (service, with=1) – der Haken „beim PDH-Update
+// mit aktualisieren“ (Vorgabe: aus, je Dienst).
+func (h *Handler) ServiceUpdateConfigWeb(w http.ResponseWriter, r *http.Request) {
+	if h.refuseForeignSite(w, r) {
+		return
+	}
+	if !h.svuMayRun(r) {
+		h.svuForbidden(w, r)
+		return
+	}
+	lang := h.requestLang(r)
+	if !h.driveAgentConfigured() {
+		h.svuRender(w, r, cfdNoAgentMsg, "error")
+		return
+	}
+	_ = r.ParseForm()
+	svc, with := strings.TrimSpace(r.FormValue("service")), r.FormValue("with") == "1"
+	if !svuNameRe.MatchString(svc) {
+		h.svuRender(w, r, tr(lang, "Ungültige Anfrage."), "error")
+		return
+	}
+	componentLog("zusatzdienste").Info().Str("user", getUser(r).ID).Str("aktion", "haken").Str("dienst", svc).Bool("an", with).Msg("zusatzdienste-knopf")
+	ctx, cancel := context.WithTimeout(r.Context(), cfdActionTimeout)
+	defer cancel()
+	code, raw, err := h.agentRaw(ctx, http.MethodPost, "/v1/services/config", map[string]any{"service": svc, "with_pdh_update": with})
+	if err != nil {
+		h.svuRender(w, r, cfdAgentGone, "error")
+		return
+	}
+	if code == http.StatusNotFound && len(raw) == 0 {
+		h.svuRender(w, r, cfdAgentOld, "error")
+		return
+	}
+	if code != http.StatusOK {
+		var rep struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(raw, &rep)
+		h.svuRender(w, r, firstNonEmpty(strings.TrimSpace(rep.Error), tr(lang, "Einstellung nicht gespeichert.")), "error")
+		return
+	}
+	if with {
+		h.svuRender(w, r, tr(lang, "Gespeichert: Das PDH-Update spielt auch dieses Zusatzprogramm ein (keine Hauptversionen)."), "ok")
+		return
+	}
+	h.svuRender(w, r, tr(lang, "Gespeichert: Das PDH-Update lässt dieses Zusatzprogramm in Ruhe."), "ok")
 }

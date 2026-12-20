@@ -96,6 +96,7 @@ var permImplies = map[string][]string{
 	"system.network_admin": {"system.network"}, "system.certs_admin": {"system.certs"},
 	"system.snmp_admin": {"system.snmp"}, "system.file_mirror_admin": {"system.file_mirror"},
 	"system.nextcloud_drives_write": {"system.nextcloud_drives"},
+	"system.service_update_run":     {"system.service_update"}, // Zusatzdienste aktualisieren schließt das Sehen der Updates ein
 }
 
 // permStandalone: Rechte ohne Kette – mit Begründung (Entwurf 3.3 und Bereiche ohne Leserecht).

@@ -22,6 +22,7 @@ system.override
 system.security
 system.server_config
 system.service_update
+system.service_update_run
 system.snmp
 system.snmp_admin
 system.ssh

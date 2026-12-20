@@ -114,7 +114,7 @@ func TestServiceUpdateCardStates(t *testing.T) {
 		{"aktuell", nil, nil, "aktuell", []string{"Alle Dienste sind aktuell", "Jetzt prüfen", "n8n"}, []string{"Alle Befehle kopieren", "<pre"}},
 		{"neu", map[string]any{"newer": 1}, []map[string]any{svuNewItem()}, "neu",
 			[]string{"Für 1 Dienst ist ein Update verfügbar", "Update verfügbar", "1.71.0", "cd &#39;/opt/pdh/n8n&#39;", "Kopieren",
-				"Aktualisieren per Knopf folgt in einer späteren Version.", `href="/help#hb-svc-von-hand"`, "So aktualisierst du einen Dienst von Hand",
+				"Grafana, code-server, n8n und pgAdmin aktualisiert das PDH selbst", `href="/help#hb-svc-von-hand"`, "So aktualisierst du einen Dienst von Hand",
 				"Trage in der Compose-Datei hinter image:", "(optional)", "data-svu-optional"},
 			[]string{"Alle Befehle kopieren", "data-svu-copy-all", "Jetzt aktualisieren", "Zurück zu", "Trotzdem fortfahren", "hx-confirm", `name="version"`, "/services/start", "/services/rollback"}},
 		{"Hauptversion", map[string]any{"newer": 1}, []map[string]any{svuItemJSON(map[string]any{"state": "hauptversion", "major": true, "latest": "2.0.0", "target": "2.0.0"})}, "neu",
@@ -136,7 +136,7 @@ func TestServiceUpdateCardStates(t *testing.T) {
 		{"leer", map[string]any{"items": []any{}}, nil, "leer", []string{"keine Zusatzdienste gefunden"}, nil},
 		{"Docker", map[string]any{"docker": true, "available": false, "reason": "Im Docker-Betrieb nicht verfügbar"}, nil, "docker", []string{"Docker"}, []string{"Jetzt prüfen", "<pre"}},
 		{"Verbund", map[string]any{"cluster": true, "newer": 1}, []map[string]any{svuNewItem()}, "neu",
-			[]string{"Aktualisiere zuerst den passiven Server und danach den aktiven."}, nil},
+			[]string{"Im Verbund gilt die Karte nur für diesen Server und es gibt keinen Knopf."}, []string{"Jetzt aktualisieren", "beim PDH-Update mit aktualisieren"}},
 		{"Docker nicht lesbar", map[string]any{"err": "Docker lässt sich nicht abfragen: x", "items": []any{}}, nil, "fehler", []string{"Docker lässt sich nicht abfragen"}, nil},
 	}
 	for _, c := range cases {
@@ -243,7 +243,7 @@ func TestServiceUpdateCheckAllowedAtMirror(t *testing.T) {
 	if !mirrorAllowedWrite("/admin/server-config/services/check") {
 		t.Error("Jetzt prüfen muss am Spiegel gehen – sonst wäre der Knopf da, aber gesperrt")
 	}
-	for _, p := range []string{"start", "rollback", "ask-cancel", "card"} {
+	for _, p := range []string{"start", "rollback", "ask-cancel", "card", "update", "config"} {
 		if mirrorAllowedWrite("/admin/server-config/services/" + p) {
 			t.Errorf("%s darf am Spiegel nicht gehen", p)
 		}
@@ -255,7 +255,14 @@ func TestServiceUpdateGateRules(t *testing.T) {
 	if !ok || perm != permServiceUpdate || refType != gateEverywhere {
 		t.Errorf("check: Gate %q %q %v", perm, refType, ok)
 	}
-	// die entfernten Wege haben keine Schreibregel mehr, die Karte (GET) auch nicht
+	// Aktualisieren und Haken: eigenes Recht, überall
+	for _, p := range []string{"update", "config"} {
+		_, perm, refType, _, ok := matchGate("POST", "/admin/server-config/services/"+p)
+		if !ok || perm != permServiceUpdateRun || refType != gateEverywhere {
+			t.Errorf("%s: Gate %q %q %v", p, perm, refType, ok)
+		}
+	}
+	// die alten Wege haben keine Schreibregel, die Karte (GET) auch nicht
 	for _, p := range []string{"start", "rollback", "ask-cancel", "card"} {
 		if _, _, _, _, ok := matchGate("POST", "/admin/server-config/services/"+p); ok {
 			t.Errorf("%s hat noch eine Schreibregel", p)
@@ -263,8 +270,8 @@ func TestServiceUpdateGateRules(t *testing.T) {
 	}
 }
 
-// Router-Test: Handler.Routes() kennt nur noch die Karte und die Prüfung – keine Wege zum Aktualisieren, Zurücksetzen
-// oder Bestätigen (nichts nur versteckt).
+// Router-Test: Handler.Routes() kennt die Karte, die Prüfung, das Aktualisieren und den Haken – keine Wege zum
+// Zurücksetzen oder Bestätigen mit Marke (nichts nur versteckt).
 func TestServiceUpdateRoutesOnlyReport(t *testing.T) {
 	got := map[string]bool{}
 	err := chi.Walk((&Handler{}).Routes(), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
@@ -276,7 +283,8 @@ func TestServiceUpdateRoutesOnlyReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"GET /admin/server-config/services/card": true, "POST /admin/server-config/services/check": true}
+	want := map[string]bool{"GET /admin/server-config/services/card": true, "POST /admin/server-config/services/check": true,
+		"POST /admin/server-config/services/update": true, "POST /admin/server-config/services/config": true}
 	for k := range want {
 		if !got[k] {
 			t.Errorf("Weg fehlt: %s", k)
