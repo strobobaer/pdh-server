@@ -14,9 +14,13 @@
 set -Eeuo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-image="${PDH_GRAFANA_IMAGE:-grafana/grafana-oss:11.2.0}"
 name="pdh-grafana"
 conf_dir="/etc/pdh"
+# Festgelegte Version (vom Update-Agenten nach einem geprüften Austausch geschrieben)
+pin_file="$conf_dir/grafana.image"
+pin_image=""
+[[ ! -r "$pin_file" ]] || pin_image="$(head -n 1 "$pin_file" | tr -d '\r')"
+image="${PDH_GRAFANA_IMAGE:-${pin_image:-grafana/grafana-oss:11.2.0}}"
 grafana_env="$conf_dir/grafana.env"
 pdh_env="$conf_dir/pdh.env"
 
@@ -25,6 +29,22 @@ warn() { printf '\033[1;33mWarnung:\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[1;31mFehler:\033[0m %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "Bitte mit sudo ausführen: sudo bash scripts/install-grafana.sh"
+
+# Nur die Festlegung ändern (Rücksetzen durch den Update-Agenten): --pin <Image|->
+if [[ "${1:-}" == "--pin" ]]; then
+    value="${2:-}"
+    if [[ "$value" == "-" ]]; then
+        rm -f "$pin_file"
+    elif [[ "$value" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]]; then
+        mkdir -p "$conf_dir"
+        printf '%s\n' "$value" > "$pin_file"
+        chmod 644 "$pin_file"
+    else
+        die "Ungültiges Image für --pin."
+    fi
+    exit 0
+fi
+
 command -v docker >/dev/null || die "Docker fehlt (apt install docker.io)."
 [[ -d "$repo_dir/grafana/provisioning" ]] || die "grafana/provisioning fehlt in $repo_dir – zuerst das PDH aktualisieren."
 
@@ -170,6 +190,11 @@ done
 echo
 [[ "${ok:-0}" -eq 1 ]] || { docker logs --tail 40 "$name" >&2 || true; die "Grafana antwortet nicht – siehe Protokoll oben (docker logs ${name})."; }
 log "Grafana läuft auf http://127.0.0.1:${port}/grafana/"
+# Wurde die Version ausdrücklich vorgegeben (Update), erst jetzt – nach der Gesundheitsprüfung – festlegen
+if [[ -n "${PDH_GRAFANA_IMAGE:-}" && "$PDH_GRAFANA_IMAGE" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]]; then
+    printf '%s\n' "$PDH_GRAFANA_IMAGE" > "$pin_file"
+    chmod 644 "$pin_file"
+fi
 
 # ── PDH verbinden ─────────────────────────────────────────────
 log "Trage Grafana in ${pdh_env} ein und starte das PDH neu"

@@ -107,11 +107,14 @@ func svcFromRaw(r svcRawInspect) svcContainer {
 	if r.State.Health != nil {
 		c.Health = r.State.Health.Status
 	}
-	for _, e := range r.Config.Env { // nur der Port von Grafana, nie ein anderer Wert
+	for _, e := range r.Config.Env { // nur der Port von Grafana und ob eine externe Datenbank gemeint ist, nie ein Wert
 		if v, ok := strings.CutPrefix(e, "GF_SERVER_HTTP_PORT="); ok {
 			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 && n < 65536 {
 				c.EnvPort = n
 			}
+		}
+		if svcEnvExtDB(e) {
+			c.ExtDB = true
 		}
 	}
 	l := r.Config.Labels

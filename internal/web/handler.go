@@ -485,9 +485,9 @@ type Handler struct {
 	authNowFn         func() time.Time                                                  // nur Tests: Uhr der Passwortprüfung; nil → time.Now
 	cardLookupFn      func(ctx context.Context, uid string) (*users.User, error)        // Person zur Karte; nil → users.GetByRFID (Tests)
 	boardPickFn       func(ctx context.Context) bool                                    // nur Tests: Rückfall „Auswahl ohne Karte“ (security.board_pick_without_card); nil → Einstellung
-	authNetsFn        func(ctx context.Context) authNetConfig                          // nur Tests: Netz-Einstellungen; nil → authNets aus der Datenbank
-	autoNetsSrcFn     func() autoNetsSource                                            // nur Tests: Quelle der echten Erkennung (Routen, Karten, Adressen)
-	autoNetsFn        func() []namedPrefix                                            // nur Tests: eigene Netze des Servers; nil → aus den Netzwerkkarten
+	authNetsFn        func(ctx context.Context) authNetConfig                           // nur Tests: Netz-Einstellungen; nil → authNets aus der Datenbank
+	autoNetsSrcFn     func() autoNetsSource                                             // nur Tests: Quelle der echten Erkennung (Routen, Karten, Adressen)
+	autoNetsFn        func() []namedPrefix                                              // nur Tests: eigene Netze des Servers; nil → aus den Netzwerkkarten
 	authNoticeFn      func(ctx context.Context, body string)                            // nur Tests: Hinweis an die Administratoren; nil → notifyAdmins
 	authUnknownNotice struct {                                                          // Sammelhinweis zu unbekannten Anmeldenamen (auth_check.go)
 		mu sync.Mutex
@@ -555,11 +555,11 @@ type Handler struct {
 	// nur Tests: frische Anmeldung bzw. Kennwort-Bestätigung bei „Adresse bearbeiten“ (nil = freshLogin / ssoReauth)
 	netFreshHook  func(r *http.Request, u *users.User) bool
 	netReauthHook func(r *http.Request, u *users.User) bool
-	netLogged    struct {                                                            // zuletzt protokollierter Rückfall bzw. Fehlschlag (je Änderung einmal)
+	netLogged     struct { // zuletzt protokollierter Rückfall bzw. Fehlschlag (je Änderung einmal)
 		mu sync.Mutex
 		id string
 	}
-	netPrev netPreviewStore // Marken der Vorschau „Adresse bearbeiten“ (network_server_preview.go)
+	netPrev            netPreviewStore // Marken der Vorschau „Adresse bearbeiten“ (network_server_preview.go)
 	tmpl               *template.Template
 	users              *users.Service
 	shifts             *shifts.Service
@@ -1362,7 +1362,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb) // Rückfrage verwerfen
 	r.Get("/admin/server-config/services/card", h.ServiceUpdateCardWeb)              // Karte „Zusatzdienste und Updates“ (service_update.go)
 	r.Post("/admin/server-config/services/check", h.ServiceUpdateCheckWeb)
-	r.Get("/admin/server-config/ssh/card", h.SSHCardWeb) // Karte „SSH-Zugang über Cloudflare“ (ssh_cloudflare_web.go)
+	r.Post("/admin/server-config/services/update", h.ServiceUpdateStartWeb)  // Knopf „Jetzt aktualisieren“ (system.service_update_run)
+	r.Post("/admin/server-config/services/config", h.ServiceUpdateConfigWeb) // Haken „beim PDH-Update mit aktualisieren“
+	r.Get("/admin/server-config/ssh/card", h.SSHCardWeb)                     // Karte „SSH-Zugang über Cloudflare“ (ssh_cloudflare_web.go)
 	r.Post("/admin/server-config/ssh/check", h.SSHCheckWeb)
 	r.Post("/admin/server-config/ssh/enable", h.SSHEnableWeb)
 	r.Post("/admin/server-config/ssh/disable", h.SSHDisableWeb)
@@ -1404,8 +1406,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/network/segments/{id}/delete", h.NetworkSegmentDeleteWeb)
 	r.Post("/admin/network/segments/{id}/esppdh-fw", h.NetworkESPPDHFwWeb) // Freigabe für ESPPDH-Updates in UniFi, sonst Ticket (esppdh_fw.go)
 	r.Get("/admin/network/tailnet", h.TailnetPage)                         // Seite „Tailnet“ (tailnet_page.go)
-	r.Post("/admin/network/auto-nets", h.NetworkAutoNetsWeb)                // eigenes Netz des Servers automatisch innen (auth_autonets.go)
-	r.Post("/admin/network/card-mode", h.NetworkCardModeWeb)              // Karten nur über das Tailnet (auth_card_mode.go)
+	r.Post("/admin/network/auto-nets", h.NetworkAutoNetsWeb)               // eigenes Netz des Servers automatisch innen (auth_autonets.go)
+	r.Post("/admin/network/card-mode", h.NetworkCardModeWeb)               // Karten nur über das Tailnet (auth_card_mode.go)
 	r.Post("/admin/network/wlans", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}/delete", h.NetworkWLANDeleteWeb)

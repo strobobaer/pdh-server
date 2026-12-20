@@ -106,22 +106,19 @@ func TestSvcComposeOriginHint(t *testing.T) {
 	}
 }
 
-// code-server: gebaut und genau geprüft VOR dem Start; das Skript steht als eigener, späterer Schritt.
+// code-server: ein Schritt – das PDH-Skript baut mit der angegebenen Version, prüft den Start und legt die Version fest.
 func TestSvcCodeServerChecksBeforeStart(t *testing.T) {
 	a, _, _, _ := newSvcAgent(t)
 	a.repoDir = "/srv/pdh"
 	s := svcService{Key: "pdh-codeserver", Art: svcArtScript, Script: "codeserver", Ref: svcImageRef{"docker.io", "codercom/code-server", "4.96.4"}, RefOK: true,
 		C: svcContainer{Name: "pdh-codeserver", Image: "pdh-codeserver:local"}}
 	steps, why := a.svcSteps(s, "4.97.0")
-	if why != "" || len(steps) < 2 {
+	if why != "" || len(steps) != 1 {
 		t.Fatalf("%v %q", steps, why)
 	}
 	c := steps[0].Cmd
-	if strings.Contains(c, "install-code-server.sh") || strings.Contains(c, "--version |") || !strings.Contains(c, `f="$(printf '%s\n' "$v" | awk 'NR==1{print $1}')"`) || !strings.Contains(c, `[ "$f" = '4.97.0' ]`) {
-		t.Errorf("Prüfschritt: %q", c)
-	}
-	if !strings.HasSuffix(steps[1].Cmd, "install-code-server.sh") {
-		t.Errorf("Startschritt: %q", steps[1].Cmd)
+	if c != "cd '/srv/pdh' && sudo env PDH_CODESERVER_VERSION='4.97.0' bash scripts/install-code-server.sh" || strings.Contains(c, "sed -i") {
+		t.Errorf("Schritt: %q", c)
 	}
 }
 

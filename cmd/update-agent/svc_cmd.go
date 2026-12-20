@@ -1,6 +1,6 @@
 package main
 
-// Zusatzdienste: der fertige Befehl zum Aktualisieren von Hand. Der Agent führt ihn NIE selbst aus – er baut ihn nur als
+// Zusatzdienste: der fertige Befehl zum Aktualisieren von Hand (für Dienste, die das PDH nicht selbst aktualisiert, und im Verbund). Der Agent führt diesen Text NIE aus – er baut ihn nur als
 // Text für die Karte: genau für diesen Server, genau für die gemeldete Zielversion, ohne Platzhalter. Jeder Wert aus der
 // Erkennung (Namen, Pfade, Image-Angaben) steht in einfachen Anführungszeichen; enthält ein Wert Steuerzeichen oder
 // Zeilenumbrüche, wird der Befehl nicht gezeigt („Befehl nicht sicher darstellbar“). Zugangsdaten, Umgebungswerte und
@@ -176,19 +176,11 @@ func (a *updateAgent) svcSteps(s svcService, target string) ([]svcCmdStep, strin
 			if moving || !svcVerStrictRe.MatchString(target) {
 				return nil, svcCmdUnsafe
 			}
-			from := "^FROM codercom/code-server:[0-9.]* AS codeserver"
-			// EIN Befehl: jeder Teil läuft nur, wenn der davor gelungen ist; vor dem Start prüft er, dass das gebaute Image die
-			// Zielversion meldet (exakter Vergleich des ersten Feldes von code-server --version), bevor das Skript startet.
-			steps = append(steps,
-				svcCmdStep{Label: "code-server auf Version " + target + " bringen",
-					Cmd: cd + "grep -q " + q.q(from) + " Dockerfile && sudo sed -i " + q.q("s|"+from+"|FROM codercom/code-server:"+target+" AS codeserver|") + " Dockerfile" +
-						" && grep -q " + q.q("^FROM codercom/code-server:"+target+" AS codeserver") + " Dockerfile" +
-						" && sudo docker build -q --target codeserver -t pdh-codeserver:pruefung . >/dev/null" +
-						" && v=\"$(sudo docker run --rm --entrypoint code-server pdh-codeserver:pruefung --version)\" && f=\"$(printf '%s\\n' \"$v\" | awk 'NR==1{print $1}')\" && [ \"$f\" = " + q.q(target) + " ]",
-					Text: "Ändert die Zeile ‚FROM codercom/code-server:… AS codeserver‘ in der Datei Dockerfile des PDH-Ordners, baut ein Prüf-Abbild und vergleicht VOR dem Start genau die Version: Das erste Feld von code-server --version muss " + target + " sein (dafür läuft kurz ein Wegwerf-Container). Der Exit-Code von docker run geht nicht verloren (erst die Zuweisung, dann das erste Feld, auch bei Tabulatoren); jeder Teil läuft nur, wenn der davor gelungen ist. Findet er die Zeile im Dockerfile nicht oder stimmt die Version nicht, endet er mit einem Fehler und das laufende code-server bleibt unberührt. Ein späteres PDH-Update kann die Zeile wieder auf die Vorgabe des PDH setzen."},
-				svcCmdStep{Label: "Dann: code-server neu starten", Cmd: cd + "sudo bash scripts/install-code-server.sh",
-					Text: "Erst ausführen, wenn der Schritt davor ohne Fehler endete. Das Skript baut aus derselben Dockerfile (der Zwischenspeicher macht das schnell) und startet code-server neu; es behält den Port und die Einstellungen, Volume pdh_codeserver. Es nutzt nicht das Abbild des Prüfschritts, sondern baut ein eigenes aus derselben Datei – ändere die Dockerfile deshalb zwischen den beiden Schritten nicht. Die Daten liegen im Volume und bleiben erhalten; sichere sie vorher nach dem Handbuch."},
-				svcCmdStep{Label: "Falls ein PDH-Update wegen der geänderten Datei Dockerfile meldet", Cmd: cd + "sudo git checkout -- Dockerfile", Optional: true})
+			// Das Skript baut das Image mit der gewünschten Basisversion (Build-Argument), startet code-server neu und merkt
+			// sich die Version für spätere PDH-Updates (/etc/pdh/code-server.version).
+			steps = append(steps, svcCmdStep{Label: "code-server auf Version " + target + " bringen",
+				Cmd:  cd + "sudo env PDH_CODESERVER_VERSION=" + q.q(target) + " bash scripts/install-code-server.sh",
+				Text: "Baut das Image mit code-server " + target + " und startet den Dienst neu; Port, Einstellungen und Erweiterungen (Volume pdh_codeserver) bleiben. Die Version gilt auch für spätere PDH-Updates. Sichere die Daten vorher nach dem Handbuch."})
 		default:
 			return nil, "Für diesen Dienst gibt es keinen fertigen Befehl – bitte nach dem Handbuch aktualisieren"
 		}

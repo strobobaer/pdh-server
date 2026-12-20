@@ -1,12 +1,14 @@
 {{/* Server-Einstellungen → Reiter „Cloudflare-Tunnel“: Karte „Zusatzdienste und Updates“ (Daten: svuView,
-     internal/web/service_update.go). Die Karte MELDET nur: laufende und neueste Version, bei einer neuen Version der
-     fertige Befehl zum Aktualisieren von Hand mit Kopieren-Knopf. htmx-Baustein (GET …/services/card);
+     internal/web/service_update.go). Die Karte zeigt laufende und neueste Version; Grafana, code-server, n8n und pgAdmin
+     aktualisiert das PDH selbst (Knopf „Jetzt aktualisieren“, Haken „beim PDH-Update mit aktualisieren“), für alle anderen Dienste und im Verbund
+     steht der fertige Befehl zum Aktualisieren von Hand mit Kopieren-Knopf da. htmx-Baustein (GET …/services/card);
      pdh-svu.js kopiert Befehle und meldet das Ergebnis von „Jetzt prüfen“ in der Statusleiste. Texte über die
      Funktion t (en, ro, tr, mk in web/i18n); Farben nur über die Variablen aus tokens.css
      (--ok/--warn/--err/--info samt -soft). Je Dienst eine Zeile (am Handy untereinander). */}}
 {{define "service-update-card"}}
 {{- $k := .StateKind -}}
 <div class="card svu-card" id="svu-card" tabindex="-1" data-svu-card data-svu-state="{{.State}}" data-svu-text="{{.StateText}}" data-svu-copied="{{t "Befehl kopiert."}}" data-svu-copyfail="{{t "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren."}}" data-svu-termed="{{t "Befehl ans offene Terminal übergeben – dort „Befehl einsetzen“ drücken."}}" data-svu-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
+  {{- if .Polling}} hx-get="/admin/server-config/services/card" hx-trigger="every 5s" hx-swap="outerHTML"{{end}}
   {{- if .Notice}} data-svu-done="{{.Notice}}" data-svu-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}>
   <style>
     .svu-card{margin-top:var(--sp-3)}
@@ -39,10 +41,31 @@
     .svu-card .svu-top{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-3)}
     .svu-card .svu-top form{margin:0}
     .svu-card .svu-later{color:var(--muted)}
+    .svu-card .svu-act{display:flex;gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;align-items:center;margin-top:var(--sp-3)}
+    .svu-card .svu-act form{margin:0}
+    .svu-card .svu-auto{display:inline-flex;gap:var(--sp-2);align-items:center;font-size:var(--fs-sm)}
+    .svu-card .svu-job{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-sm);overflow-wrap:anywhere}
+    .svu-card .svu-j-info{background:var(--info-soft)}.svu-card .svu-j-ok{background:var(--ok-soft)}.svu-card .svu-j-err{background:var(--err-soft)}
+    .svu-card .svu-ask{margin:0 0 var(--sp-3);padding:var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft)}
+    .svu-card .svu-ask p{margin:0 0 var(--sp-2);overflow-wrap:anywhere}
   </style>
   <div class="card-title"><span><i class="ti ti-packages" aria-hidden="true"></i> {{t "Zusatzdienste und Updates"}}</span>{{if .CheckedAt}}<span class="sc-sub">{{t "geprüft"}} {{.CheckedAt}}</span>{{end}}</div>
 
   <p class="svu-state svu-s-{{$k}}"><i class="ti {{if eq $k "ok"}}ti-circle-check{{else if eq $k "err"}}ti-alert-circle{{else if eq $k "info"}}ti-info-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
+
+  {{with .Job}}
+  <p class="svu-job svu-j-{{.Kind}}" data-svu-job role="status"><i class="ti {{if .Active}}ti-loader-2{{else if .OK}}ti-circle-check{{else}}ti-alert-circle{{end}}" aria-hidden="true"></i> <span>{{if .Active}}<strong>{{.Title}}</strong>: {{t .Step}}{{else}}<strong>{{.Title}}</strong>: {{.Text}}{{end}}</span></p>
+  {{end}}
+
+  {{with .Ask}}
+  <div class="svu-ask" data-svu-ask role="alert">
+    <p><strong>{{.Title}}</strong>: {{.Reason}}</p>
+    <form hx-post="/admin/server-config/services/update" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="expect" value="{{.Expect}}"><input type="hidden" name="confirm" value="1">
+      <button class="btn" type="submit" data-svu-id="confirm-{{.Key}}"><i class="ti ti-refresh-alert" aria-hidden="true"></i> {{t "Trotzdem aktualisieren"}}</button>
+    </form>
+  </div>
+  {{end}}
 
   {{if .Notice}}<p class="svu-note svu-n-{{.NoticeKind}}"><i class="ti {{if eq .NoticeKind "ok"}}ti-circle-check{{else if eq .NoticeKind "error"}}ti-alert-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.Notice}}</span></p>{{end}}
 
@@ -63,7 +86,24 @@
       {{if .CheckErr}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Die letzte Abfrage nach neuen Versionen ist fehlgeschlagen:"}} {{.CheckErr}}</span></p>{{end}}
       {{if .Major}}{{if .TargetText}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Hauptversion – Hinweise des Herstellers lesen, bevor du aktualisierst."}}</span></p>{{end}}{{end}}
 
-      {{if and $.CanAct .Update}}
+      {{if .FailedWhy}}<p class="svu-note svu-warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>{{t "Diese Version ist schon einmal gescheitert – das PDH versucht sie nicht von selbst erneut:"}} {{.FailedWhy}}</span></p>{{end}}
+      {{if .LastText}}<p class="svu-note {{if eq .LastKind "err"}}svu-err{{end}}"><i class="ti {{if eq .LastKind "err"}}ti-alert-circle{{else}}ti-history{{end}}" aria-hidden="true"></i> <span>{{t "Zuletzt:"}} {{.LastText}}</span></p>{{end}}
+      {{if and $.CanRun .Managed (not $.Cluster) (not $.Docker)}}
+      <div class="svu-act" data-svu-act>
+        {{if .Button}}
+        <form hx-post="/admin/server-config/services/update" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="expect" value="{{.Target}}">
+          <button class="btn btn-primary" type="submit" data-svu-id="update-{{.Key}}" title="{{t "Das PDH sichert die Daten des Dienstes, tauscht das Image und prüft den Start. Bei einem Fehler geht es selbst auf die vorige Version zurück. Grafana und code-server richtet das PDH-Skript ein; dabei startet das PDH kurz neu."}}"><i class="ti ti-download" aria-hidden="true"></i> {{t "Jetzt aktualisieren"}}</button>
+        </form>
+        {{else if and .Update .NoUpdate}}<span class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.NoUpdate}}</span></span>{{end}}
+        <form hx-post="/admin/server-config/services/config" hx-trigger="change" hx-target="closest .svu-card" hx-swap="outerHTML">
+          <input type="hidden" name="service" value="{{.Key}}">
+          <label class="svu-auto"><input type="checkbox" name="with" value="1" data-svu-id="auto-{{.Key}}"{{if .Auto}} checked{{end}}> {{t "beim PDH-Update mit aktualisieren"}}</label>
+        </form>
+      </div>
+      {{else if and .Update .NoUpdate}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.NoUpdate}}</span></p>{{end}}
+
+      {{if and $.CanAct .ShowSteps}}
       <div class="svu-how" data-svu-how>
         <p class="svu-note"><i class="ti ti-terminal-2" aria-hidden="true"></i> <span>{{t "So aktualisierst du von Hand: Öffne eine Shell auf diesem Server (als Benutzer mit sudo) und führe die Schritte der Reihe nach aus."}} <a href="{{$.HelpLink}}" target="_blank" rel="noopener">{{t "So aktualisierst du einen Dienst von Hand"}}</a></span></p>
         {{if .StepsErr}}
@@ -98,8 +138,8 @@
   <p class="svu-note"><i class="ti ti-lock" aria-hidden="true"></i> <span>{{.NoRightHint}}</span></p>
   {{else}}
   {{if and .Items (not .Docker) (not .Gone)}}
-  <p class="svu-note svu-later"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Aktualisieren per Knopf folgt in einer späteren Version."}} <a href="{{.HelpLink}}" target="_blank" rel="noopener">{{t "So aktualisierst du einen Dienst von Hand"}}</a></span></p>
-  {{if .Cluster}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Im Verbund gilt die Karte nur für diesen Server. Aktualisiere zuerst den passiven Server und danach den aktiven."}}</span></p>{{end}}
+  <p class="svu-note svu-later"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{if .CanRun}}{{t "Grafana, code-server, n8n und pgAdmin aktualisiert das PDH selbst; für andere Dienste gibt es den Befehl zum Kopieren."}}{{else}}{{t "Aktualisieren per Knopf braucht das Recht „Zusatzdienste aktualisieren“."}}{{end}} <a href="{{.HelpLink}}" target="_blank" rel="noopener">{{t "So aktualisierst du einen Dienst von Hand"}}</a></span></p>
+  {{if .Cluster}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Im Verbund gilt die Karte nur für diesen Server und es gibt keinen Knopf. Aktualisiere zuerst den passiven Server und danach den aktiven – nach dem Handbuch von Hand."}}</span></p>{{end}}
   {{end}}
   {{if and (not .Docker) (not .Gone)}}
   <div class="svu-top">

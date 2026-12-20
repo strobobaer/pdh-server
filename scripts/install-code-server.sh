@@ -23,6 +23,14 @@ image="pdh-codeserver:local"
 name="pdh-codeserver"
 pdh_env="/etc/pdh/pdh.env"
 port="${PDH_CODESERVER_PORT:-}"
+# Festgelegte Version (vom Update-Agenten nach einem geprüften Austausch geschrieben)
+pin_file="/etc/pdh/code-server.version"
+version_re='^[0-9]+\.[0-9]+\.[0-9]+$'
+pin_version=""
+[[ ! -r "$pin_file" ]] || pin_version="$(head -n 1 "$pin_file" | tr -d '\r')"
+[[ "$pin_version" =~ $version_re ]] || pin_version=""
+cs_version="${PDH_CODESERVER_VERSION:-$pin_version}"
+[[ -z "$cs_version" || "$cs_version" =~ $version_re ]] || { printf 'Fehler: Ungültige code-server-Version.\n' >&2; exit 1; }
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mWarnung:\033[0m %s\n' "$*" >&2; }
@@ -62,6 +70,22 @@ Hinweise:
   * Lauscht er auf 0.0.0.0, ist er weiterhin auch direkt über den Port erreichbar – für nur /code/
     in seiner config.yaml „bind-addr: 127.0.0.1:PORT“ setzen.
 EOF
+    exit 0
+fi
+
+# Nur die Festlegung ändern (Rücksetzen durch den Update-Agenten): --pin-version <x.y.z|->
+if [[ "${1:-}" == "--pin-version" ]]; then
+    [[ $EUID -eq 0 ]] || die "Bitte mit sudo ausführen."
+    value="${2:-}"
+    if [[ "$value" == "-" ]]; then
+        rm -f "$pin_file"
+    elif [[ "$value" =~ $version_re ]]; then
+        mkdir -p "$(dirname "$pin_file")"
+        printf '%s\n' "$value" > "$pin_file"
+        chmod 644 "$pin_file"
+    else
+        die "Ungültige Version für --pin-version."
+    fi
     exit 0
 fi
 
@@ -134,7 +158,9 @@ proxy_args=()
 for v in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
     [[ -z "${!v:-}" ]] || proxy_args+=(--build-arg "$v")
 done
-docker build -q ${proxy_args[@]+"${proxy_args[@]}"} --target codeserver -t "$image" "$repo_dir" >/dev/null
+version_args=()
+[[ -z "$cs_version" ]] || version_args+=(--build-arg "CODESERVER_VERSION=${cs_version}")
+docker build -q ${proxy_args[@]+"${proxy_args[@]}"} ${version_args[@]+"${version_args[@]}"} --target codeserver -t "$image" "$repo_dir" >/dev/null
 
 log "Starte ${name} auf 127.0.0.1:${port}"
 docker rm -f "$name" >/dev/null 2>&1 || true
@@ -157,6 +183,12 @@ for _ in $(seq 1 45); do
 done
 echo
 [[ "${ok:-0}" -eq 1 ]] || { docker logs --tail 40 "$name" >&2 || true; die "code-server antwortet nicht – siehe Protokoll oben (docker logs ${name})."; }
+
+# Wurde die Version ausdrücklich vorgegeben (Update), erst jetzt – nach der Gesundheitsprüfung – festlegen
+if [[ -n "${PDH_CODESERVER_VERSION:-}" ]]; then
+    printf '%s\n' "$PDH_CODESERVER_VERSION" > "$pin_file"
+    chmod 644 "$pin_file"
+fi
 
 log "Trage code-server in ${pdh_env} ein und starte das PDH neu"
 register "http://127.0.0.1:${port}"
