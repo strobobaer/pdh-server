@@ -293,7 +293,7 @@ func (h *Handler) svuFill(v *svuView, st *svuAgentStatus) {
 		it.Busy = jobOn && st.Job.Service == a.Key
 		// Knopf nur ohne Verbund, mit dem Recht, ohne laufenden Auftrag; sonst bleibt der Befehl von Hand
 		it.Button = v.CanRun && !st.Cluster && a.CanUpdate && !jobOn
-		it.ShowSteps = it.Update && !(a.CanUpdate && !st.Cluster)
+		it.ShowSteps = it.Update && !(v.CanRun && a.CanUpdate && !st.Cluster)
 		if l := a.Last; l != nil && !l.At.IsZero() {
 			src := "Knopf"
 			if l.Source == "haken" {

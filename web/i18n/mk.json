@@ -5811,7 +5811,7 @@
  "Im Verbund gilt die Karte nur für diesen Server und es gibt keinen Knopf. Aktualisiere zuerst den passiven Server und danach den aktiven – nach dem Handbuch von Hand.": "Во кластер картичката важи само за овој сервер и нема копче. Прво ажурирај го пасивниот сервер, потоа активниот – рачно, според прирачникот.",
  "Diese Version ist schon einmal gescheitert – das PDH versucht sie nicht von selbst erneut:": "Оваа верзија веќе еднаш не успеа – PDH не ја обидува повторно самиот:",
  "Zuletzt:": "Последно:",
- "Das PDH sichert die Daten des Dienstes, tauscht das Image und prüft den Start. Bei einem Fehler geht es selbst auf die vorige Version zurück.": "PDH ги сочувува податоците на услугата, ја заменува сликата и проверува дали стартува. При грешка самиот се враќа на претходната верзија.",
+ "Das PDH sichert die Daten des Dienstes, tauscht das Image und prüft den Start. Bei einem Fehler geht es selbst auf die vorige Version zurück. Grafana und code-server richtet das PDH-Skript ein; dabei startet das PDH kurz neu.": "PDH ги сочувува податоците на услугата, ја заменува сликата и проверува дали стартува. При грешка самиот се враќа на претходната верзија. Grafana и code-server ги поставува скриптата на PDH; при тоа PDH накусо се рестартира.",
  "Jetzt aktualisieren": "Ажурирај сега",
  "Das Update wurde gestartet. Die Karte zeigt den Stand.": "Ажурирањето започна. Картичката го прикажува напредокот.",
  "Gespeichert: Das PDH-Update spielt auch dieses Zusatzprogramm ein (keine Hauptversionen).": "Зачувано: ажурирањето на PDH ја ажурира и оваа дополнителна програма (без главни верзии).",

@@ -5811,7 +5811,7 @@
  "Im Verbund gilt die Karte nur für diesen Server und es gibt keinen Knopf. Aktualisiere zuerst den passiven Server und danach den aktiven – nach dem Handbuch von Hand.": "In a cluster the card only covers this server and there is no button. Update the passive server first, then the active one – by hand, following the manual.",
  "Diese Version ist schon einmal gescheitert – das PDH versucht sie nicht von selbst erneut:": "This version has failed before – PDH does not try it again on its own:",
  "Zuletzt:": "Last:",
- "Das PDH sichert die Daten des Dienstes, tauscht das Image und prüft den Start. Bei einem Fehler geht es selbst auf die vorige Version zurück.": "PDH backs up the service's data, swaps the image and checks that it starts. On an error it goes back to the previous version by itself.",
+ "Das PDH sichert die Daten des Dienstes, tauscht das Image und prüft den Start. Bei einem Fehler geht es selbst auf die vorige Version zurück. Grafana und code-server richtet das PDH-Skript ein; dabei startet das PDH kurz neu.": "PDH backs up the service's data, swaps the image and checks that it starts. On an error it goes back to the previous version by itself. Grafana and code-server are set up by the PDH script; the PDH restarts briefly while it runs.",
  "Jetzt aktualisieren": "Update now",
  "Das Update wurde gestartet. Die Karte zeigt den Stand.": "The update has started. The card shows the progress.",
  "Gespeichert: Das PDH-Update spielt auch dieses Zusatzprogramm ein (keine Hauptversionen).": "Saved: the PDH update also updates this additional program (no major versions).",

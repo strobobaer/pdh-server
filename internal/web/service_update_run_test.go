@@ -32,7 +32,7 @@ func TestServiceUpdateRunButtonAndCheckbox(t *testing.T) {
 	// Ohne das Recht zum Aktualisieren: Sehen und Befehle ja, Knopf und Haken nein
 	h, _ = svuTestHandler(t, status, permServiceUpdateRun)
 	out = svuRender(t, h)
-	cfdHas(t, "ohne Run-Recht", out, "n8n", "Zusatzdienste aktualisieren")
+	cfdHas(t, "ohne Run-Recht", out, "n8n", "Zusatzdienste aktualisieren", "Kopieren") // die Befehle bleiben, wenn der Knopf fehlt
 	cfdHasNot(t, "ohne Run-Recht", out, "Jetzt aktualisieren", "beim PDH-Update mit aktualisieren", "/services/update", "/services/config")
 
 	// Im Verbund nur Anzeige, auch mit dem Recht
