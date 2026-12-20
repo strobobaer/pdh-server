@@ -15,13 +15,15 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 
 - Zusatzdienste aktualisiert das PDH jetzt selbst: In Server-Einstellungen › Cloudflare-Tunnel gibt es bei Grafana, code-server, n8n und pgAdmin den Knopf „Jetzt aktualisieren“ – das PDH sichert die Daten des Dienstes, tauscht das Image, prüft 60 Sekunden lang den Start und die Gesundheitsadresse und geht bei einem Fehler von selbst auf die vorige Version zurück.
-- Pro Dienst gibt es den Haken „beim PDH-Update mit aktualisieren“ (Vorgabe: aus): Nach einem erfolgreichen PDH-Update werden diese Dienste nacheinander aktualisiert; Hauptversionen und früher gescheiterte Versionen fasst der Haken nie an.
+- Pro Dienst gibt es den Haken „beim PDH-Update mit aktualisieren“ (Vorgabe: aus): Nach einem erfolgreichen PDH-Update werden diese Dienste nacheinander aktualisiert. Der Haken fasst nur Dienste mit festem, nummeriertem Tag an und nur Neben- und Korrekturversionen – Hauptversionen, bewegliche Tags (z. B. latest) und früher gescheiterte Versionen gibt es nur per Knopf mit Rückfrage. Kann der Lauf nicht stattfinden, wird er nicht später nachgeholt, sondern unter „Zuletzt“ vermerkt.
 - Eine Version, die gescheitert ist, steht als „gescheitert“ an der Karte und wird nie von selbst erneut versucht; das Ergebnis des letzten Laufs steht je Dienst unter „Zuletzt“.
-- Bei zwei Servern im Verbund zeigt die Karte nur an (kein Knopf, kein Haken), wie bisher. Für n8n weist das Handbuch darauf hin, erst nach dem Einspielen gesicherter Daten zu aktualisieren.
+- Dienste mit Datenbank außerhalb des Dienstes aktualisiert das PDH nicht selbst, weil es die Datenbank weder sichert noch zurückspielt: Das betrifft n8n mit Postgres (auch auf diesem Server). Die Karte zeigt dort „Datenbank liegt außerhalb des Dienstes – bitte erst die Datenbank sichern“ und die Befehle zum Kopieren. Dasselbe gilt für Dienste mit geteilten Ordnern (z. B. unter /home, /mnt, /srv/pdh-nas), Symlink-Ordnern, ohne Gesundheitsprüfung und für Ollama.
+- Bei zwei Servern im Verbund zeigt die Karte nur an (kein Knopf, kein Haken), wie bisher. Für n8n weist das Handbuch darauf hin, erst nach dem Einspielen gesicherter Daten zu aktualisieren; Grafana und code-server richtet das PDH-Skript ein, dabei startet das PDH kurz neu.
 
 ### Sicherheit
 
 - Neues Recht „Zusatzdienste aktualisieren“ (`system.service_update_run`) für Knopf und Haken, nur überall vergeben; Rollen mit „Betriebssystem aktualisieren“ haben es durch das Update bekommen. Die Zielversion bestimmt allein der Update-Agent, die Schritte sind fest vorgegeben und laufen außerhalb des Agenten.
+- Die Installationsskripte laufen mit Administratorrechten: Das PDH führt sie nur aus, wenn Skript und Dockerfile genau dem Stand der Versionsverwaltung entsprechen. Der Rückfall wartet auf alle noch laufenden Schritte, bevor er beginnt, und die Sicherungen sind nur für Administratoren lesbar.
 ## [0.82.295] – 2026-12-20
 
 ### Behoben
