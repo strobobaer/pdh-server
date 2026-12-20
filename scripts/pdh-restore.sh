@@ -217,6 +217,18 @@ if compgen -G "$FROM/files/systemd/pdh*.service" >/dev/null; then
     [[ "$(basename "$f")" == pdh-ha.service ]] || cp "$f" /etc/systemd/system/
   done
 fi
+if [[ -f "$FROM/files/systemd/gitea.service" ]]; then cp "$FROM/files/systemd/gitea.service" /etc/systemd/system/; fi
+GITEA_RESTORED=0
+if [[ -d "$FROM/files/gitea" ]]; then
+  # Gitea: Repositories und Einstellungen zurück; die Datenbank "gitea" kam mit der Grundsicherung.
+  # Das Programm (/usr/local/bin/gitea) liegt nicht in der Sicherung.
+  id git >/dev/null 2>&1 || useradd --system --home-dir /var/lib/gitea --shell /bin/bash --comment "Git Version Control" git
+  restore_dir gitea /var/lib/gitea --exclude=/log/
+  mkdir -p /var/lib/gitea/log
+  chown -R git:git /var/lib/gitea
+  chmod 0750 /var/lib/gitea
+  GITEA_RESTORED=1
+fi
 if [[ -f "$FROM/files/wireguard-bin" ]]; then install -m 755 "$FROM/files/wireguard-bin" /usr/local/bin/pdh-wireguard; fi
 if [[ ! -f /etc/systemd/system/pdh.service ]]; then
   cat >/etc/systemd/system/pdh.service <<UNIT
@@ -280,6 +292,16 @@ if [[ -f "$SOURCES" ]] && python3 -c 'import json,sys; sys.exit(0 if json.load(o
     ok "n8n läuft"
   else
     warn "n8n: Compose-Ordner fehlt – Container von Hand starten."
+  fi
+fi
+
+systemctl daemon-reload
+if (( GITEA_RESTORED )); then
+  if [[ -x /usr/local/bin/gitea ]]; then
+    systemctl enable --now gitea >/dev/null 2>&1 || warn "Gitea: Dienst ließ sich nicht starten – systemctl status gitea prüfen."
+    ok "Gitea zurückgespielt"
+  else
+    warn "Gitea: Daten sind zurück, aber /usr/local/bin/gitea fehlt. Dieselbe Version wie auf dem alten Server von Hand installieren, dann: systemctl enable --now gitea"
   fi
 fi
 

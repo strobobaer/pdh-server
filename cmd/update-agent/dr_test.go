@@ -341,8 +341,36 @@ func TestDRFileSources(t *testing.T) {
 		if s.Label == "env" && !s.File {
 			t.Error(".env muss als Datei abgeglichen werden")
 		}
-		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --include=pdh*.service --exclude=*" {
+		if s.Label == "systemd" && strings.Join(s.Filter, " ") != "--exclude=pdh-ha.service --include=pdh*.service --include=gitea.service --exclude=*" {
 			t.Errorf("systemd-Filter %v", s.Filter)
+		}
+	}
+}
+
+// Gitea: Quelle nur bei vorhandenem Ordner, Protokolle bleiben draußen, Dienst und Wiederherstellung dabei.
+func TestDRFileSourcesGitea(t *testing.T) {
+	base := []string{"/opt/pdh/uploads", "/etc/systemd/system"}
+	got := drFileSources("/opt/pdh", drFakeExists(append(base, "/var/lib/gitea")...))
+	if l := drLabels(got); l != "uploads,systemd,gitea" {
+		t.Fatalf("mit Gitea: %s", l)
+	}
+	for _, s := range got {
+		if s.Label == "gitea" && (s.Path != "/var/lib/gitea" || s.File || strings.Join(s.Filter, " ") != "--exclude=/log/") {
+			t.Errorf("gitea: %+v", s)
+		}
+		if s.Label == "systemd" {
+			f := strings.Join(s.Filter, " ")
+			if !strings.Contains(f, "--include=gitea.service") || strings.Contains(f, "--include=pdh-ha") {
+				t.Errorf("systemd-Filter %s", f)
+			}
+		}
+	}
+	if l := drLabels(drFileSources("/opt/pdh", drFakeExists(base...))); strings.Contains(l, "gitea") {
+		t.Fatalf("ohne /var/lib/gitea keine Quelle: %s", l)
+	}
+	for _, want := range []string{"restore_dir gitea /var/lib/gitea", "systemctl enable --now gitea"} {
+		if !strings.Contains(pdh.RestoreScript, want) {
+			t.Errorf("pdh-restore.sh ohne %q", want)
 		}
 	}
 }

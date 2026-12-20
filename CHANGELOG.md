@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.298] – 2026-12-20
+
+### Neu
+
+- Gitea (Repositories und Einstellungen) wird jetzt im Ausfallschutz mitgesichert und beim Wiederaufbau zurückgespielt.
+
 ## [0.82.297] – 2026-12-20
 
 ### Neu
