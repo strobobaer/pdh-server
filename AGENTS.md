@@ -380,6 +380,19 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 - **Umzug 202 (Plan 19.12.2026):** Endziel Firmenserver mit Hyper-V, `/srv/pdh-nas` als eigene Freigabe (Dateiserver/NAS); Generalprobe auf
   dem MiniWin (Ubuntu-VM, interner Switch, `scripts/new-pdh-hyperv-vm.ps1`, Restore mit `pdh-restore.sh` aus dem Ausfallschutz).
   Die Sicherung liegt bisher **auf 202 selbst** (`/srv/pdh-nas/PDH-Ausfallschutz`); Kopie nach MiniWin (`D:\pdh-nas-sync`) läuft.
+- **Umzug auf `pipi` (Stand 20.12.2026):** Neue VM `pipi` = 10.10.0.3 (Ubuntu 26.04, PG 18, PDH in `/opt/pdh`, 0.82.294) hat 202
+  abgelöst: PDH, n8n, Nextcloud (mit Collabora, Valkey, ClamAV), Gitea (Unterpfad `https://pdh.strobl-home.net/git/`, Port 3001,
+  nginx-Snippet `/etc/nginx/snippets/pdh-git.conf`; Grafana belegt 3000), Firewall (`pdh-firewall.sh`, LAN 10.10.0/10/20 + Tailnet),
+  Tunnel nur noch auf `pipi` (`cloudflared` auf 202 aus). Sicherung: Netzlaufwerk `pdh-nas` → MiniWin `\\10.10.0.130\pdh-pipi`
+  (`/mnt/pdh/pdhnas`, Ausfallschutz-Dateiabgleich lief nach dem Neustart neu an, Abschluss offen). Offen: Halle-Verbindungen auf
+  `10.10.0.3:1898` umstellen, `/var/tmp/apps-neu` und `~/umzug` aufräumen, `git.strobl-home.net` auf 202 abschalten oder umleiten,
+  Gitea-SSH-Domain, n8n-Daten mit externer Datenbank (Update nur von Hand). 202 bleibt als Rückweg gestoppt (nur der Anwender ändert dort).
+- **VM-Umzug (0.82.297):** `scripts/export-pdh-vm.ps1` / `import-pdh-vm.ps1` (USB-Laufwerk, alte oder neue IP, nur von Hand),
+  Handbuch Kapitel „Ausfallschutz“; nicht auf echtem Hyper-V getestet. Folgepunkt: Anzeige „letzte VM-Sicherung“ im PDH.
+- **Zusatzdienste selbst aktualisieren (0.82.296):** Knopf + Haken (Vorgabe aus), Recht `system.service_update_run`, Migration 426.
+  Nicht auf einem echten Server abgenommen (Verbundtest wartet, bis der Verbund läuft). Folgepunkte aus der Codex-Prüfung:
+  Skripte aus der Arbeitskopie laufen als Root (Vertrauensquelle `git HEAD`), Compose-Projekt aus Container-Labels,
+  Namen laufender Einheiten nur im Arbeitsspeicher, vollständige Mount-Inventur bei geteilten Pfaden, Zielversion bei beweglichen Tags.
 - 10.10.0.202: 0.82.282 – Einspielen nur der Anwender, mit Sicherung.
 - Seit 19.12.2026 gemergt: 0.82.283 D9b Ausfüllseite, 0.82.285 Netz-intern (Automatik „eigenes Netz innen“, UniFi/Omada-Übernahme),
   0.82.286 IP-Adressen des Servers bearbeiten (im Verbund nur am passiven Server, DHCP im Verbund gesperrt; **Abnahme nur am
