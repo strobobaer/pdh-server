@@ -9,6 +9,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -54,6 +55,43 @@ func svcEnvExtDB(e string) bool {
 		return strings.HasSuffix(k, "_HOST") || strings.HasSuffix(k, "_HOST_FILE")
 	}
 	return false
+}
+
+// svcPgDBRe: Name einer lokalen Postgres-Datenbank, die das PDH sichern darf (nie ein Name mit Sonderzeichen).
+var svcPgDBRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+// svcPgLocalHosts: Datenbank-Rechner, die den Postgres dieses Servers meinen (die Bridge-Adresse des Hosts ist die
+// Vorgabe von Docker). Alles andere gilt als externe Datenbank.
+var svcPgLocalHosts = map[string]bool{"127.0.0.1": true, "localhost": true, "host.docker.internal": true, "172.17.0.1": true}
+
+// svcLocalPG wertet die DB_*-Umgebungsangaben eines Dienstes (Namen mit Wert, ohne das Kennwort) aus: Ist es n8n mit
+// Postgres auf diesem Server, kommen Datenbankname und Port zurück. Ein Kennwort wird nie gelesen. ok=false: extern oder
+// nicht eindeutig.
+func svcLocalPG(env map[string]string) (db string, port int, ok bool) {
+	if strings.ToLower(strings.TrimSpace(env["DB_TYPE"])) != "postgresdb" {
+		return "", 0, false
+	}
+	for k := range env {
+		if strings.HasSuffix(k, "_FILE") || strings.HasPrefix(k, "DB_MYSQLDB_") || strings.HasPrefix(k, "DB_MARIADB_") {
+			return "", 0, false
+		}
+	}
+	if !svcPgLocalHosts[strings.ToLower(strings.TrimSpace(env["DB_POSTGRESDB_HOST"]))] {
+		return "", 0, false
+	}
+	db = env["DB_POSTGRESDB_DATABASE"]
+	if !svcPgDBRe.MatchString(db) {
+		return "", 0, false
+	}
+	port = 5432
+	if p, has := env["DB_POSTGRESDB_PORT"]; has {
+		n, err := strconv.Atoi(strings.TrimSpace(p))
+		if err != nil || n < 1 || n > 65535 {
+			return "", 0, false
+		}
+		port = n
+	}
+	return db, port, true
 }
 
 // svcDataPathOK: darf dieser Ordner gesichert und im Fehlerfall geleert und zurückgespielt werden? repo = Ordner des PDH

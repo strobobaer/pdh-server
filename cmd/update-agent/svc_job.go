@@ -86,6 +86,29 @@ type svcJob struct {
 	Port       int             `json:"port"`
 	HealthURL  string          `json:"health_url"`
 	OldPin     string          `json:"old_pin"` // Skript-Dienste: vorige Festlegung der Version ("" = keine)
+	PgDB       string          `json:"pg_db"`   // n8n mit lokaler Postgres-Datenbank: Name (nie das Kennwort)
+	PgPort     int             `json:"pg_port"`
+	DBDump     string          `json:"db_dump"` // geprüfte Sicherung der Datenbank (erst gesetzt, wenn sie in Ordnung ist)
+}
+
+// Die Datenbank wird als Superuser „postgres“ gesichert und zurückgespielt (runuser, kein Kennwort). Die Datei öffnet die
+// Shell als root (Sicherungsordner 0700), darum Umleitung statt Dateiargument. Name, Port und Pfad kommen nur als
+// Positionsargumente, nie als Teil des Skripttexts.
+const (
+	svcPgDumpScript    = `umask 077; runuser -u postgres -- pg_dump -p "$1" -Fc "$2" > "$3"`
+	svcPgListScript    = `runuser -u postgres -- pg_restore -l < "$1" > /dev/null`
+	svcPgRestoreScript = `runuser -u postgres -- pg_restore -p "$1" --clean --if-exists --single-transaction -d "$2" < "$3"`
+)
+
+// svcPgOK: sind Datenbankname, Port und Pfad der Sicherung in einem Auftrag gültig?
+func (a *updateAgent) svcPgOK(j svcJob) bool {
+	if j.PgDB == "" {
+		return j.DBDump == "" && j.PgPort == 0
+	}
+	if !svcPgDBRe.MatchString(j.PgDB) || j.PgPort < 1 || j.PgPort > 65535 {
+		return false
+	}
+	return j.DBDump == "" || (j.BackupDir != "" && j.DBDump == j.BackupDir+"/db.dump" && svcSafePath(j.DBDump))
 }
 
 func (j svcJob) open() bool { return j.ID != "" && (j.Phase == svcPhPrep || j.Phase == svcPhChanged) }
@@ -424,6 +447,9 @@ func (a *updateAgent) svcPlanFor(ctx context.Context, s svcService, req svcUpdat
 		j.Port = svcPortOf(s, spec)
 	}
 	j.HealthURL = svcHealthURL(s)
+	if s.Art == svcArtCompose && s.C.PgDB != "" {
+		j.PgDB, j.PgPort = s.C.PgDB, s.C.PgPort
+	}
 	if s.Script != "" {
 		pin := "/etc/pdh/grafana.image"
 		if s.Script == "codeserver" {
@@ -589,6 +615,9 @@ func (a *updateAgent) svcValidJob(j svcJob) bool {
 	if j.BackupDir != "" && !strings.HasPrefix(j.BackupDir, a.svcBackupBase()+"/") {
 		return false
 	}
+	if !a.svcPgOK(j) || (j.PgDB != "" && j.Art != svcArtCompose) {
+		return false
+	}
 	return true
 }
 
@@ -698,6 +727,29 @@ func (a *updateAgent) svcDoUpdate(ctx context.Context, j *svcJob, p *svcPlan) er
 			return err
 		}
 		j.Backups = append(j.Backups, svcBackupItem{Src: dir, Tar: tar})
+		if err := a.svcJobPut(*j); err != nil {
+			return &svcStepErr{"Auftrag speichern"}
+		}
+	}
+	// 3b. lokale Datenbank (n8n mit Postgres auf diesem Server): sichern und prüfen, solange der Dienst steht. Scheitert
+	// etwas, bricht der Auftrag ab, bevor etwas ausgetauscht wird; der Rückfall startet nur den alten Dienst.
+	if j.PgDB != "" {
+		a.svcStep(j, "Datenbank wird gesichert")
+		dump := spath.Join(j.BackupDir, "db.dump")
+		port := strconv.Itoa(j.PgPort)
+		if err := run("Datenbank sichern", "db-sichern", "/bin/sh", "-c", svcPgDumpScript, "sh", port, j.PgDB, dump); err != nil {
+			return err
+		}
+		if ex, dir := x.Stat(dump); !ex || dir {
+			return &svcStepErr{"Datenbank sichern"}
+		}
+		if n, err := x.DirSize(ctx, dump); err != nil || n < 1 {
+			return &svcStepErr{"Datenbank sichern"}
+		}
+		if err := run("Datenbanksicherung prüfen", "db-pruefen", "/bin/sh", "-c", svcPgListScript, "sh", dump); err != nil {
+			return err
+		}
+		j.DBDump = dump
 		if err := a.svcJobPut(*j); err != nil {
 			return &svcStepErr{"Auftrag speichern"}
 		}
@@ -846,6 +898,25 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 		if !j.Swapped {
 			return true
 		}
+		// Die Datenbanksicherung wird vor allem anderen geprüft: vorhanden, nicht leer, von pg_restore lesbar.
+		if j.PgDB != "" {
+			if j.DBDump == "" || !a.svcPgOK(*j) {
+				note(errors.New("Datenbanksicherung fehlt – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+			if ex, dir := x.Stat(j.DBDump); !ex || dir {
+				note(errors.New("Datenbanksicherung fehlt – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+			if n, err := x.DirSize(ctx, j.DBDump); err != nil || n < 1 {
+				note(errors.New("Datenbanksicherung leer – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+			if err := x.Run(ctx, "db-pruefen-rueck", nil, "/bin/sh", "-c", svcPgListScript, "sh", j.DBDump); err != nil {
+				note(errors.New("Datenbanksicherung nicht lesbar – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+		}
 		for _, b := range j.Backups {
 			if !(svcDataPathOK(b.Src, a.repoDir)) || !strings.HasPrefix(b.Tar, j.BackupDir+"/") || !svcSafePath(b.Tar) {
 				note(errors.New("ungültiger Eintrag der Sicherung"))
@@ -867,6 +938,14 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 			}
 			if err := x.Run(ctx, "tar-pruefen-rueck", nil, "tar", "-tf", b.Tar); err != nil {
 				note(errors.New("Sicherung nicht lesbar"))
+				return false
+			}
+		}
+		// Erst die Datenbank (eine Transaktion: ganz oder gar nicht), danach die Ordner. Scheitert sie, bleiben die Ordner
+		// unberührt und der Dienst gestoppt.
+		if j.PgDB != "" {
+			if err := x.Run(ctx, "db-zurueck", nil, "/bin/sh", "-c", svcPgRestoreScript, "sh", strconv.Itoa(j.PgPort), j.PgDB, j.DBDump); err != nil {
+				note(errors.New("Datenbank ließ sich nicht zurückspielen – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
 				return false
 			}
 		}
@@ -898,6 +977,13 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 				c, found, ferr := a.svcFindContainer(ctx, j.Service)
 				if ferr != nil || (found && c.Running) {
 					note(errors.New("Dienst ließ sich nicht anhalten – bitte von Hand: docker stop " + j.Service + ", dann Daten aus der Sicherung zurückspielen"))
+					stopped = false
+				}
+			}
+			if stopped && j.PgDB != "" {
+				// Mit Datenbank gilt „gestoppt“ nur, wenn es belegt ist: nie zurückspielen unter einem laufenden n8n.
+				if c, found, ferr := a.svcFindContainer(ctx, j.Service); ferr != nil || (found && c.Running) {
+					note(errors.New("Dienst läuft noch – bitte von Hand: docker stop " + j.Service + ", dann Daten und Datenbank aus der Sicherung zurückspielen (Sicherung: " + j.BackupDir + ")"))
 					stopped = false
 				}
 			}

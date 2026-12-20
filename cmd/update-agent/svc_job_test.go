@@ -51,6 +51,9 @@ func (x *svcFakeX) Run(_ context.Context, label string, env []string, argv ...st
 			}
 		}
 	}
+	if label == "db-sichern" && !x.failOn[label] && len(argv) > 0 { // die Sicherung der Datenbank entsteht wirklich
+		x.files[argv[len(argv)-1]] = "dump"
+	}
 	x.calls[label]++
 	fail := x.failOn[label] || (x.failNth[label] > 0 && x.calls[label] == x.failNth[label])
 	hook := x.onRun

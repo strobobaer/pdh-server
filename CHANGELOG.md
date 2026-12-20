@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.300] – 2026-12-20
+
+### Neu
+
+- n8n mit Postgres-Datenbank auf diesem Server bekommt jetzt Knopf und Haken: Das PDH sichert die Datenbank vor dem Update mit (als Datenbank-Administrator, ohne Kennwort), prüft die Sicherung und tauscht erst danach aus.
+- Geht das Update schief, spielt das PDH die Datenbank selbst zurück; Datenbank-Änderungen der neuen n8n-Version lassen sich dadurch rückgängig machen.
+- Gelingt das Zurückspielen nicht, bleibt n8n gestoppt und die Karte nennt den Ordner der Sicherung zum Prüfen von Hand.
+
+### Sicherheit
+
+- Die Datenbanksicherung liegt im Ordner der Sicherung (nur für Administratoren lesbar, Datei 0600); n8n mit Datenbank auf einem anderen Rechner, mit ungewöhnlichem Datenbanknamen oder mit Zugangsdaten aus Dateien bleibt bei den Befehlen zum Kopieren.
+
 ## [0.82.299] – 2026-12-20
 
 ### Neu
