@@ -131,6 +131,9 @@ var uploadTypes = map[string]uploadType{
 	".gif":  {"image/gif", true},
 	".webp": {"image/webp", true},
 	".pdf":  {"application/pdf", true},
+	".mp3":  {"audio/mpeg", true}, // Klänge (sounds.go)
+	".ogg":  {"audio/ogg", true},
+	".wav":  {"audio/wav", true},
 	".txt":  {"text/plain; charset=utf-8", false},
 	".csv":  {"text/plain; charset=utf-8", false},
 	".doc":  {"application/msword", false},

@@ -234,3 +234,37 @@ func TestSoundBootAndScript(t *testing.T) {
 		t.Error("uiTypes ohne .wav: Standardklänge würden nicht ausgeliefert")
 	}
 }
+
+// Ohne Leserecht für Störungen gibt es keine Störungen zu läuten.
+func TestSoundFaultPollNeedsFaultRight(t *testing.T) {
+	granted := map[string]bool{}
+	h := &Handler{hasPermHook: func(_ *http.Request, p string) bool { return granted[p] }}
+	r := saverReq("GET", "/api/klang/stoerung", &users.User{ID: "u1"})
+	if h.soundMaySeeFaults(r) {
+		t.Fatal("ohne Recht darf keine Störung sichtbar sein")
+	}
+	for _, p := range []string{"faults.view", "faults.edit", "faults.resolve"} {
+		granted = map[string]bool{p: true}
+		if !h.soundMaySeeFaults(r) {
+			t.Errorf("%s müsste genügen", p)
+		}
+	}
+	granted = map[string]bool{"tickets.view": true}
+	if h.soundMaySeeFaults(r) {
+		t.Error("ein fremdes Recht darf nicht genügen")
+	}
+}
+
+// Klangdateien unter /uploads kommen mit festem Audio-Typ und nosniff.
+func TestSoundUploadsDelivery(t *testing.T) {
+	for ext, mime := range map[string]string{".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav"} {
+		w := httptest.NewRecorder()
+		uploadsHeaders(w, "/uploads/branding/sound-welcome-ab12"+ext)
+		if got := w.Header().Get("Content-Type"); got != mime {
+			t.Errorf("%s: Typ %q, erwartet %q", ext, got, mime)
+		}
+		if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s: nosniff fehlt", ext)
+		}
+	}
+}

@@ -22,6 +22,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Neues Recht „Klänge hochladen“ (nur für alle Abteilungen); wer die Gestaltung ändern durfte, hat es mit dem Update bekommen. Der Upload prüft den Inhalt der Datei statt des Namens.
 - Der Störungsklang zeigt nur Störungen, die die Person auch in der Störungsliste sieht; eigene Meldungen läuten nie.
+
 ## [0.82.301] – 2026-12-20
 
 ### Neu

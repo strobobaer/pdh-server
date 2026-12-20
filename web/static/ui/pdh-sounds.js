@@ -4,9 +4,10 @@
    - Willkommen: der Server setzt bei jeder Anmeldung das Cookie pdh_welcome. Browser dürfen erst nach einer
      Bedienung abspielen; scheitert das Abspielen, wartet das Skript auf die erste Berührung. Das Cookie fällt erst
      weg, wenn der Klang wirklich läuft (ein Seitenwechsel davor verliert ihn nicht).
-   - Störung: alle 30 s (nur bei sichtbarer Seite) fragt das Skript GET /api/klang/stoerung; der Server liefert nur
-     Störungen, die diese Person sehen darf. Gemerkt wird, was schon geläutet hat (localStorage), damit ein
-     Seitenwechsel oder ein zweites Fenster nicht doppelt klingt. */
+   - Störung: höchstens alle 30 s im ganzen Browser (nur aus der sichtbaren Seite, Zeitstempel in localStorage)
+     fragt das Skript GET /api/klang/stoerung; der Server liefert nur Störungen, die diese Person sehen darf.
+     Gemerkt wird, was schon geläutet hat (localStorage, sonst Arbeitsspeicher), damit ein Seitenwechsel oder
+     ein zweites Fenster nicht doppelt klingt. */
 (function(){
   'use strict';
   var boot = window.PDH_BOOT || {};
@@ -64,13 +65,26 @@
 
   // ── neue Störung ──
   var key = 'pdh-snd-fault:' + user;
+  // Ohne Zugriff auf localStorage (Datenschutzmodus o. Ä.) bleibt der Stand nur im Arbeitsspeicher: der Klang
+  // läutet trotzdem, je Störung höchstens einmal je geöffneter Seite.
+  var mem = {t: 0, ids: []};
   function load(){
     try { var o = JSON.parse(get(key) || 'null'); if(o && typeof o.t === 'number' && Array.isArray(o.ids)) return o; } catch(e){}
-    return {t: 0, ids: []};
+    return mem;
+  }
+  function save(o){ mem = o; set(key, JSON.stringify(o)); }
+  // Höchstens eine Abfrage je 30 s im ganzen Browser: ein Zeitstempel in localStorage, den alle Fenster teilen.
+  var lockKey = 'pdh-snd-lock:' + user, lastOwn = 0;
+  function mayPoll(){
+    var now = Date.now(), last = parseInt(get(lockKey) || '0', 10) || 0;
+    if(!ls()) last = lastOwn;                 // ohne Speicher zählt nur die eigene Seite
+    if(now - last < 28000 && now >= last) return false;
+    lastOwn = now; set(lockKey, String(now));
+    return true;
   }
   var busy = false;
   function poll(){
-    if(busy || document.visibilityState === 'hidden') return;
+    if(busy || document.visibilityState !== 'visible' || !mayPoll()) return;
     busy = true;
     var st = load();
     var q = st.t > 0 ? '?seit=' + Math.max(0, st.t - 60000) : '';
@@ -80,7 +94,7 @@
         if(!j || typeof j.now !== 'number') return;
         var cur = load();                      // ein anderes Fenster kann inzwischen geläutet haben
         var fresh = (j.ids || []).filter(function(id){ return cur.ids.indexOf(id) < 0; });
-        set(key, JSON.stringify({t: j.now, ids: cur.ids.concat(fresh).slice(-100)}));
+        save({t: j.now, ids: cur.ids.concat(fresh).slice(-100)});
         if(st.t > 0 && fresh.length) play('fault').catch(function(){});
       })
       .catch(function(){})

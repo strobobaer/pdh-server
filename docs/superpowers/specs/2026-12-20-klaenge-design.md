@@ -4,7 +4,7 @@ Stand 20.12.2026, Entscheidung des Anwenders: beides je Benutzer auswählbar, je
 
 ## Einstellungen je Benutzer (Profil)
 - **Willkommensklang:** aus | bei jeder Anmeldung | einmal am Tag. Vorgabe: bei jeder Anmeldung.
-- **Störungsklang** (bei neuer Störung, solange die Seite offen ist): aus | für alle Störungen, die ich sehen darf | nur Instandhaltung (Störungen meiner Abteilung/Zuständigkeit). Vorgabe: aus.
+- **Störungsklang** (bei neuer Störung, solange die Seite offen ist): aus | für alle Störungen, die ich sehen darf | nur Instandhaltung (Störungen, die mir oder meiner Gruppe zugewiesen sind, oder ohne Zuständigen, wenn ich Verteiler für Störungen bin). Vorgabe: aus.
 - Browser spielt Klänge erst nach einer Bedienung ab (Autoplay-Sperre); der Willkommensklang startet daher bei der ersten Berührung nach dem Laden der Startseite.
 
 ## Klangdateien

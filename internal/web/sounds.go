@@ -220,6 +220,11 @@ type soundFaultAnswer struct {
 	IDs []string `json:"ids"` // neue Störungen, die die Person sehen darf und die zu ihrer Wahl passen
 }
 
+// soundMaySeeFaults: Leserecht für Störungen wie der Menüeintrag in nav.go.
+func (h *Handler) soundMaySeeFaults(r *http.Request) bool {
+	return h.hasPerm(r, "faults.view") || h.hasPerm(r, "faults.edit") || h.hasPerm(r, "faults.resolve")
+}
+
 // SoundFaultPoll: GET /api/klang/stoerung?seit=<ms>. Ohne „seit“ oder bei ausgeschaltetem Störungsklang kommt nur die
 // Zeit zurück. Sichtbarkeit wie in der Störungsliste (workCards: Abteilung, Kategorie); eigene Meldungen zählen
 // nicht. „Nur Instandhaltung“ = mir zugewiesen oder an meine Gruppe, oder noch ohne Zuständigen, wenn ich Verteiler
@@ -240,6 +245,10 @@ func (h *Handler) SoundFaultPoll(w http.ResponseWriter, r *http.Request) {
 	ans.Now = nowMs
 	mode := normFault(h.ownAreaPrefs(ctx, u.ID).SndFault)
 	since, _ := strconv.ParseInt(r.URL.Query().Get("seit"), 10, 64)
+	// Leserecht für Störungen wie der Menüeintrag (nav.go): ohne Recht kommt nur die Zeit zurück
+	if !h.soundMaySeeFaults(r) {
+		mode = soundFaultOff
+	}
 	if mode != soundFaultOff && since > 0 {
 		if oldest := nowMs - soundPollWindow.Milliseconds(); since < oldest {
 			since = oldest
