@@ -203,6 +203,53 @@ func (h *Handler) syncTreeRows(r *http.Request) []SyncListRow {
 	return out
 }
 
+// syncProfileBand: die Betriebsknöpfe des gewählten Profils im Menüband (scharf schalten, anhalten,
+// jetzt abgleichen, Takt, löschen). Dieselben Wege wie der Reiter „Betrieb“ (sync_ops.go); die
+// Prüfung der Rechte und der Sperrgründe macht weiterhin der jeweilige Weg selbst. Ohne Recht
+// bleibt der Knopf ausgegraut mit Grund.
+func (h *Handler) syncProfileBand(r *http.Request, b *BaseData, id string) ribbonGroup {
+	l := func(s string) string { return tr(b.Lang, s) }
+	base := "/sync/" + url.PathEscape(id)
+	canRun := h.syncCan(r, permSyncRun, id)
+	canEdit := h.syncCan(r, permSyncEdit, id)
+	canDel := h.syncCan(r, permSyncAdmin, id)
+	state := ""
+	if p, err := h.syncStore().GetProfile(r.Context(), id); err == nil && p != nil {
+		state = p.State
+	}
+	gate := func(it ribbonItem, ok bool, perm string) ribbonItem {
+		if !ok {
+			it.Post, it.Href, it.Confirm = "", "", ""
+			it.Why = stdNoRight(b, perm)
+		}
+		return it
+	}
+	var items []ribbonItem
+	if state == extsync.StateArmed {
+		items = append(items,
+			gate(ribbonItem{Key: "sync-run", Label: l("Jetzt abgleichen"), Icon: "ti-refresh", Post: base + "/run-web", Primary: true,
+				Tip: l("Einen hereinkommenden Lauf sofort starten")}, canRun, permSyncRun),
+			gate(ribbonItem{Key: "sync-pause", Label: l("Unscharf schalten"), Icon: "ti-player-pause", Post: base + "/pause-web",
+				Tip: l("Das Profil anhalten – es läuft erst nach dem Fortsetzen weiter")}, canRun, permSyncRun))
+	} else {
+		label := l("Scharf schalten")
+		if state == extsync.StateHalted {
+			label = l("Fortsetzen (scharf schalten)")
+		}
+		items = append(items, gate(ribbonItem{Key: "sync-arm", Label: label, Icon: "ti-bolt", Post: base + "/arm-web", Primary: true,
+			Tip: l("Vor dem ersten Scharfschalten zeigt das PDH, was der erste Lauf anlegen würde")}, canRun, permSyncRun))
+	}
+	items = append(items,
+		gate(ribbonItem{Key: "sync-interval", Label: l("Takt ändern"), Icon: "ti-clock", Href: base + "?tab=ops#sy-interval",
+			Tip: l("Wie oft der Abgleich hereinholt (Minuten)")}, canEdit, permSyncEdit),
+		gate(ribbonItem{Key: "sync-ops", Label: l("Betrieb"), Icon: "ti-activity", Href: base + "?tab=ops",
+			Tip: l("Zustand, Warteliste und Läufe des Profils")}, true, ""),
+		gate(ribbonItem{Key: "sync-delete", Label: l("Profil löschen"), Icon: "ti-trash", Post: base + "/delete-web",
+			Confirm: l("Profil löschen? Zuordnungen, Verknüpfungen, Warteliste und Läufe werden entfernt. Tickets und Störmeldungen im PDH und alle Daten im Fremdsystem bleiben."),
+			Tip:     l("Das Profil mit seinen Zuordnungen und Läufen entfernen")}, canDel, permSyncAdmin))
+	return ribbonGroup{Label: l("Profil"), Items: items}
+}
+
 // attachSyncFrame: Baum und Menüband des Abgleichs (nur neuer Rahmen). rows nil und sel gesetzt:
 // die Profile werden geladen.
 func (h *Handler) attachSyncFrame(r *http.Request, b *BaseData, rows []SyncListRow, canEdit bool, sel string) {
@@ -230,6 +277,9 @@ func (h *Handler) attachSyncFrame(r *http.Request, b *BaseData, rows []SyncListR
 	acts.Band = []ribbonGroup{{Label: l("Abgleich"), Items: []ribbonItem{
 		{Key: "sync-imports", Label: l("Importe verwalten"), Icon: "ti-eraser", Href: "/sync/imports",
 			Tip: l("Importierte Vorgänge nach einem Fehlimport zurücknehmen")}}}}
+	if sel != "" {
+		acts.Band = append([]ribbonGroup{h.syncProfileBand(r, b, sel)}, acts.Band...)
+	}
 	f := &areaFrame{Key: "sync", Acts: acts}
 	if areaTreeWanted(r, b) {
 		if rows == nil && sel != "" {

@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.295] – 2026-12-20
+
+### Behoben
+
+- Datenabgleich (neue Oberfläche): Scharf schalten, Unscharf schalten (Anhalten), Jetzt abgleichen, Takt ändern, Betrieb und Profil löschen stehen jetzt im Menüband in der Gruppe „Profil“, sobald ein Profil gewählt ist. Bisher gab es sie nur im Reiter „Betrieb“ und waren im Menüband nicht zu finden.
+
 ## [0.82.294] – 2026-12-20
 
 ### Neu
