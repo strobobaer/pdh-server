@@ -72,8 +72,13 @@ html[data-style="fiori"] .error{color:#aa0808}
 html[data-style="fiori"] .sso-btn{border-color:var(--muted);border-radius:8px;font-weight:700}
 html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-visible{border-color:var(--accent)}
 </style>
+{{if .Brand.LoginBG}}<style>
+.login-bg{position:fixed;inset:0;z-index:0;background:linear-gradient(color-mix(in srgb,black {{.Brand.LoginBGDim}}%,transparent),color-mix(in srgb,black {{.Brand.LoginBGDim}}%,transparent)),url({{.Brand.LoginBG}}) center/cover no-repeat fixed;pointer-events:none}
+.card{position:relative;z-index:1}
+</style>{{end}}
 </head>
 <body>
+{{if .Brand.LoginBG}}<div class="login-bg" aria-hidden="true"></div>{{end}}
 <div class="card">
   <form class="langs" method="post" action="/lang" aria-label="{{t "Sprache"}}">
     <input type="hidden" name="back" value="{{if eq .Mode "forgot"}}/login/forgot{{else if eq .Mode "change"}}/login/change{{else}}/login{{end}}">

@@ -18,6 +18,7 @@ import (
 	"sync"
 
 	"github.com/go-chi/chi/v5"
+	_ "golang.org/x/image/webp" // WebP fuer den Anmelde-Hintergrund
 )
 
 // Erscheinungsbild: Firmenname, Farbschema (theme.go) und Logos fuer
@@ -36,7 +37,51 @@ const (
 	keyBrandExportSame = "branding.export_same"
 	keyBrandPrintSame  = "branding.print_same"
 	keyBrandLabelLogo  = "branding.label_logo"
+	keyLoginBG         = "branding.login_bg"
+	keyLoginBGDim      = "branding.login_bg_dim"
 )
+
+const (
+	loginBGDimDefault = 35 // Abdunklung in Prozent
+	loginBGDimMax     = 80
+	loginBGMaxBytes   = 2 << 20
+)
+
+// loginBGURL gibt die URL nur zurueck, wenn sie ein einfacher Dateiname unter
+// /uploads/branding/ mit Bildendung ist; sonst "" (wird ignoriert).
+func loginBGURL(u string) string {
+	const pre = "/" + brandingDir + "/"
+	if !strings.HasPrefix(u, pre) {
+		return ""
+	}
+	name := u[len(pre):]
+	if name == "" || len(name) > 80 || strings.HasPrefix(name, ".") {
+		return ""
+	}
+	for _, c := range name {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
+			return ""
+		}
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".png", ".jpg", ".webp":
+		return u
+	}
+	return ""
+}
+
+// parseLoginBGDim: Abdunklung als ganze Zahl 0-80; leer/ungueltig -> ok=false.
+func parseLoginBGDim(s string) (int, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" || len(s) > 3 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 || n > loginBGDimMax {
+		return 0, false
+	}
+	return n, true
+}
 
 // Branding ist das aufgeloeste Erscheinungsbild.
 type Branding struct {
@@ -44,7 +89,9 @@ type Branding struct {
 	AppLogo, ExportLogo, PrintLogo string // URL (/uploads/branding/...) oder leer
 	ExportSame, PrintSame          bool
 	LabelLogo                      bool
-	Theme                          string         // Firmenstandard-Farbschema (theme.go)
+	LoginBG                        string // Anmelde-Hintergrund (/uploads/branding/...) oder leer
+	LoginBGDim                     int    // Abdunklung 0-80 %
+	Theme                         string         // Firmenstandard-Farbschema (theme.go)
 	ThemeColor                     string         // eigene Firmenfarbe #rrggbb oder leer
 	ThemeUserChoice                bool           // Benutzer duerfen ein eigenes Schema waehlen
 	HAThemes                       []ThemePalette // aus Home Assistant importiert
@@ -75,9 +122,13 @@ func (h *Handler) branding() Branding {
 	if c != nil {
 		return *c
 	}
-	b := Branding{AppName: "PDH", ExportSame: true, PrintSame: true, Theme: defaultTheme, ThemeUserChoice: true, Timeline: defaultTimelineStyle}
+	b := Branding{AppName: "PDH", ExportSame: true, PrintSame: true, Theme: defaultTheme, ThemeUserChoice: true, Timeline: defaultTimelineStyle, LoginBGDim: loginBGDimDefault}
 	if h.db != nil {
 		ctx := context.Background()
+		b.LoginBG = loginBGURL(h.appSetting(ctx, keyLoginBG, ""))
+		if n, ok := parseLoginBGDim(h.appSetting(ctx, keyLoginBGDim, "")); ok {
+			b.LoginBGDim = n
+		}
 		b.AppName = h.appSetting(ctx, keyBrandName, "PDH")
 		b.AppLogo = h.appSetting(ctx, "branding.logo.app", "")
 		b.ExportLogo = h.appSetting(ctx, "branding.logo.export", "")
@@ -239,6 +290,107 @@ func (h *Handler) BrandingDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	err := h.setAppSetting(r.Context(), key, "")
 	resetBrandingCache()
 	brandingRedirect(w, r, label+" entfernt.", err)
+}
+
+// validateLoginBG prueft den Anmelde-Hintergrund: nur PNG/JPEG/WebP (kein SVG,
+// kein GIF), hoechstens 2 MB, Inhalt wird dekodiert, nicht der Dateiname geglaubt.
+func validateLoginBG(data []byte) (string, error) {
+	if len(data) == 0 {
+		return "", errors.New("Keine Datei ausgewählt.")
+	}
+	if len(data) > loginBGMaxBytes {
+		return "", errors.New("Das Hintergrundbild darf höchstens 2 MB groß sein.")
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return "", errors.New("Bitte ein PNG-, JPG- oder WebP-Bild hochladen (SVG wird aus Sicherheitsgründen nicht unterstützt).")
+	}
+	if cfg.Width < 320 || cfg.Height < 240 || cfg.Width > 6000 || cfg.Height > 6000 {
+		return "", fmt.Errorf("Bildgröße %d×%d Pixel – erlaubt sind mindestens 320×240 und höchstens 6000 Pixel je Seite.", cfg.Width, cfg.Height)
+	}
+	switch format {
+	case "png":
+		return ".png", nil
+	case "jpeg":
+		return ".jpg", nil
+	case "webp":
+		return ".webp", nil
+	}
+	return "", errors.New("Bitte ein PNG-, JPG- oder WebP-Bild hochladen.")
+}
+
+// BrandingLoginBGUploadWeb: POST /admin/branding/login-bg/upload
+func (h *Handler) BrandingLoginBGUploadWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.canBranding(r) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, loginBGMaxBytes+(1<<20))
+	err := func() error {
+		file, _, err := r.FormFile("logo")
+		if err != nil {
+			return errors.New("Keine Datei empfangen (max. 2 MB).")
+		}
+		defer file.Close()
+		data, err := io.ReadAll(io.LimitReader(file, loginBGMaxBytes+1))
+		if err != nil {
+			return err
+		}
+		ext, err := validateLoginBG(data)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(brandingDir, 0o755); err != nil {
+			return err
+		}
+		name := "login-bg-" + randomHex(8) + ext
+		if err := os.WriteFile(filepath.Join(brandingDir, name), data, 0o644); err != nil {
+			return err
+		}
+		old := h.appSetting(r.Context(), keyLoginBG, "")
+		if err := h.setAppSetting(r.Context(), keyLoginBG, "/"+brandingDir+"/"+name); err != nil {
+			_ = os.Remove(filepath.Join(brandingDir, name))
+			return err
+		}
+		if old = loginBGURL(old); old != "" {
+			_ = os.Remove(brandFile(old))
+		}
+		resetBrandingCache()
+		componentLog("konfiguration").Info().Str("bild", "anmelde-hintergrund").Str("user", getUser(r).ID).Msg("hintergrund hochgeladen")
+		return nil
+	}()
+	brandingRedirect(w, r, "Anmelde-Hintergrund gespeichert.", err)
+}
+
+// BrandingLoginBGDeleteWeb: POST /admin/branding/login-bg/delete
+func (h *Handler) BrandingLoginBGDeleteWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.canBranding(r) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if old := loginBGURL(h.appSetting(r.Context(), keyLoginBG, "")); old != "" {
+		_ = os.Remove(brandFile(old))
+	}
+	err := h.setAppSetting(r.Context(), keyLoginBG, "")
+	resetBrandingCache()
+	brandingRedirect(w, r, "Anmelde-Hintergrund entfernt.", err)
+}
+
+// BrandingLoginBGDimWeb: POST /admin/branding/login-bg/dim (Zahl 0-80)
+func (h *Handler) BrandingLoginBGDimWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.canBranding(r) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	_ = r.ParseForm()
+	n, ok := parseLoginBGDim(r.FormValue("dim"))
+	if !ok {
+		brandingRedirect(w, r, "", fmt.Errorf("Die Abdunklung muss eine ganze Zahl von 0 bis %d sein.", loginBGDimMax))
+		return
+	}
+	err := h.setAppSetting(r.Context(), keyLoginBGDim, strconv.Itoa(n))
+	resetBrandingCache()
+	brandingRedirect(w, r, "Abdunklung gespeichert.", err)
 }
 
 // BrandingSettingsWeb: POST /admin/branding/settings (Name, "wie App-Logo", Etiketten)

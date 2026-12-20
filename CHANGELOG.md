@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.301] – 2026-12-20
+
+### Neu
+
+- Für die Anmeldeseite lässt sich ein Hintergrundbild wählen (Server-Einstellungen → Erscheinungsbild → Anmelde-Hintergrund) mit Vorschau, Entfernen und einem Regler für die Abdunklung (0 bis 80 %, Vorgabe 35 %).
+- Das Handbuch erklärt im Kapitel „Server-Einstellungen“, wie man das Hintergrundbild wählt und worauf bei der Lesbarkeit zu achten ist.
+
+### Sicherheit
+
+- Der Upload des Anmelde-Hintergrunds nimmt nur PNG, JPG und WebP bis 2 MB an, prüft den Inhalt des Bildes statt der Dateiendung, lehnt SVG ab und zeigt nur Bilder aus dem Ordner für Firmenlogos an.
+
 ## [0.82.299] – 2026-12-20
 
 ### Neu

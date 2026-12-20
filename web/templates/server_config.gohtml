@@ -519,6 +519,25 @@
   </div>
   <div class="sc-sub" style="margin-top:10px">PNG, JPG oder GIF, höchstens 2 MB. SVG wird aus Sicherheitsgründen nicht angenommen. Transparenter Hintergrund (PNG) sieht in hellem und dunklem Design am besten aus.</div>
 </div>
+<div class="card" id="login-bg" style="margin-top:12px">
+  <div class="card-title"><span><i class="ti ti-photo"></i> Anmelde-Hintergrund</span><span class="sc-sub">Bild hinter der Anmeldekarte</span></div>
+  <div class="br-slot">
+    <div class="br-prev">{{if .Brand.LoginBG}}<img src="{{.Brand.LoginBG}}" alt="Anmelde-Hintergrund">{{else}}<span class="none">kein Hintergrundbild – die Anmeldeseite zeigt die Grundfarbe</span>{{end}}</div>
+    <div class="sc-sub" style="margin-bottom:8px">Empfohlen: 1920×1080 Pixel, unter 1 MB (höchstens 2 MB), PNG, JPG oder WebP. Ruhige Bilder ohne feine Muster lesen sich am besten.</div>
+    <form method="post" action="/admin/branding/login-bg/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
+      <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
+      <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
+    </form>
+    <form method="post" action="/admin/branding/login-bg/dim" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"{{if $.NewFrame}} data-settings-form="Anmelde-Hintergrund"{{end}}>
+      <label for="login-bg-dim" style="font-size:12px">Abdunklung</label>
+      <input id="login-bg-dim" type="range" name="dim" min="0" max="80" step="1" value="{{.Brand.LoginBGDim}}" oninput="this.nextElementSibling.textContent=this.value+' %'" style="max-width:220px">
+      <output style="font-size:12px;min-width:3em">{{.Brand.LoginBGDim}} %</output>
+      {{if not $.NewFrame}}<button class="btn btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
+    </form>
+    <div class="sc-sub" style="margin-top:6px">0 % zeigt das Bild unverändert, 80 % ist sehr dunkel (Vorgabe 35 %). Die Anmeldekarte bleibt immer gut lesbar.</div>
+    {{if .Brand.LoginBG}}<form method="post" action="/admin/branding/login-bg/delete" style="margin-top:6px" onsubmit="return confirm('Hintergrundbild entfernen?')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form>{{end}}
+  </div>
+</div>
 </div>
 {{end}}
 
