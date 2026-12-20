@@ -110,10 +110,13 @@ type updateAgent struct {
 	cfdExeOf     func(pid int) string                                                   // nil = Readlink(<procRoot>/<pid>/exe)
 
 	// Zusatzdienste (svc_*.go): nur neue Versionen melden; Zustand und Nähte, alle leer = Betrieb
-	svc       svcRuntime
-	svcOps    svcOps    // nil = svcShell (Docker, systemd im Host-Namensraum)
-	svcSrc    svcSource // nil = Registries und GitHub
-	svcGoArch string    // "" = runtime.GOARCH
+	svc          svcRuntime
+	svcOps       svcOps        // nil = svcShell (Docker, systemd im Host-Namensraum)
+	svcSrc       svcSource     // nil = Registries und GitHub
+	svcGoArch    string        // "" = runtime.GOARCH
+	svcX         svcExec       // nil = systemd-run außerhalb der Sandbox (svc_exec.go); Test-Haken
+	svcAutoDelay time.Duration // Wartezeit vor dem Lauf nach dem PDH-Update; 0 = svcAutoDelayDefault
+	svcBackupDir string        // "" = /var/lib/pdh/svc-backup; Test-Haken
 
 	// Terminal zum Linux-Host (term_*.go): Sitzungen und Nähte, alle leer = Betrieb
 	term      termRuntime
@@ -171,6 +174,7 @@ func main() {
 		agent.loadOSJob()                                  // offener Auftrag „Betriebssystem“ läuft weiter (os_job.go)
 		agent.cfdLoad()                                    // offener cloudflared-Auftrag läuft weiter (cfd_job.go)
 		agent.svcLoad()                                    // Zusatzdienste: gemerkter Stand der Versionsabfrage (svc_types.go)
+		agent.svcResume()                                  // Zusatzdienste: offener Auftrag wird zurückgestellt, Haken-Lauf geht weiter (svc_job.go)
 		go agent.pruneVersionOrphans(context.Background()) // verwaiste ESPHome-Kandidaten (esppdh_versions.go)
 		go agent.netResume(context.Background())           // wartende Netzwerk-Änderung nach Neustart (net.go)
 	}

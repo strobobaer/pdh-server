@@ -240,7 +240,7 @@ func (a *updateAgent) startSingleJob(ctx context.Context, source string, force b
 			Phase: ha.UpPrepare, PhaseAt: now, StartedAt: now},
 		CountdownMin: win.CountdownMin, LockMaxMin: win.LockMaxMin,
 		WithOS: a.osPlanned(ctx), // Haken gilt, wie er beim Start steht
-		Dump: filepath.Join(drStateDir(), "vor-update-"+target+".dump"),
+		Dump:   filepath.Join(drStateDir(), "vor-update-"+target+".dump"),
 	}
 	a.sj.mu.Lock()
 	if !jobEnded(a.sj.job.Job) {
@@ -585,6 +585,9 @@ func (a *updateAgent) jobFinish(s *singleJob, p ha.UpdatePhase, result string, f
 		a.osRecordLastRun(now, s.OS, !s.OS.Failed, s.OS.Msg) // Anzeige „letzter Lauf“ der Pakete
 	}
 	a.jobReleaseLock(s.OS.Unit)
+	if p == ha.UpDone {
+		a.svcAfterPDHUpdate() // Zusatzdienste mit Haken „beim PDH-Update mit aktualisieren“ (svc_job.go)
+	}
 }
 
 // jobReleaseLock gibt die gemeinsame Sperre des Auftrags frei (einmal). Läuft die Einheit der

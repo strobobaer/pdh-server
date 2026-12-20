@@ -182,13 +182,27 @@ type svcCheckRes struct {
 	ForRef    string    `json:"for_ref"`  // volle Image-Angabe (Registry/Repository:Tag), mit der verglichen wurde
 }
 
+// svcLastRun: Ergebnis des letzten Updates eines Dienstes (für die Karte). Nur feste Texte.
+type svcLastRun struct {
+	At      time.Time `json:"at"`
+	From    string    `json:"from"`
+	Target  string    `json:"target"`
+	OK      bool      `json:"ok"`
+	Source  string    `json:"source"` // knopf | haken
+	Message string    `json:"message"`
+}
+
 type svcEntry struct {
 	FirstSeen map[string]time.Time `json:"first_seen"`
 	Check     svcCheckRes          `json:"check"`
+	Auto      bool                 `json:"auto"`   // Haken „beim PDH-Update mit aktualisieren“ (Vorgabe: aus)
+	Failed    map[string]string    `json:"failed"` // gescheiterte Ziele (Version bzw. digest:…) → fester Grund; nie automatisch erneut
+	Last      *svcLastRun          `json:"last"`
 }
 
 type svcState struct {
-	Services map[string]*svcEntry `json:"services"`
+	Services    map[string]*svcEntry `json:"services"`
+	AutoPending bool                 `json:"auto_pending"` // nach einem PDH-Update stehen die Dienste mit Haken noch an
 }
 
 type svcRuntime struct {
@@ -202,8 +216,16 @@ type svcRuntime struct {
 	statSvcs   []svcService
 	logDay     string
 	verMu      sync.Mutex
-	builtCache map[string]bool // Image-ID|Projekt|Dienst → mit Compose gebaut
+	builtCache map[string]bool        // Image-ID|Projekt|Dienst → mit Compose gebaut
 	verCache   map[string]svcVerEntry // Image-ID → Version (code-server); Fehlschläge nur kurz gemerkt
+
+	// Aufträge (svc_job.go): höchstens einer; Stand in svc-job.json
+	startMu   sync.Mutex
+	jobMu     sync.Mutex
+	job       svcJob
+	jobSaveMu sync.Mutex
+	jobSeq    atomic.Int64
+	autoMu    sync.Mutex // höchstens ein Lauf „nach dem PDH-Update“
 }
 
 type svcVerEntry struct {
@@ -229,12 +251,22 @@ func (a *updateAgent) svcEntryOf(s *svcState, key string) *svcEntry {
 }
 
 func svcCopyState(s svcState) svcState {
-	out := svcState{Services: make(map[string]*svcEntry, len(s.Services))}
+	out := svcState{Services: make(map[string]*svcEntry, len(s.Services)), AutoPending: s.AutoPending}
 	for k, e := range s.Services {
 		c := *e
 		c.FirstSeen = make(map[string]time.Time, len(e.FirstSeen))
 		for v, t := range e.FirstSeen {
 			c.FirstSeen[v] = t
+		}
+		if e.Failed != nil {
+			c.Failed = make(map[string]string, len(e.Failed))
+			for v, r := range e.Failed {
+				c.Failed[v] = r
+			}
+		}
+		if e.Last != nil {
+			l := *e.Last
+			c.Last = &l
 		}
 		out.Services[k] = &c
 	}

@@ -277,35 +277,11 @@ func TestSvcStepsPerArt(t *testing.T) {
 	for _, st := range steps {
 		joined += st.Cmd + "\n"
 	}
-	if why != "" || !strings.Contains(joined, "FROM codercom/code-server:4.99.0 AS codeserver|' Dockerfile") || !strings.Contains(joined, "sudo bash scripts/install-code-server.sh") ||
-		!strings.Contains(joined, "grep -q '^FROM codercom/code-server:[0-9.]* AS codeserver' Dockerfile && sudo sed -i ") {
+	// Das PDH-Skript baut mit der Versionsangabe und legt sie fest; die Dockerfile-Datei wird nicht mehr per sed geändert.
+	if why != "" || len(steps) != 1 || steps[0].Cmd != "cd '/home/pdh/pdh' && sudo env PDH_CODESERVER_VERSION='4.99.0' bash scripts/install-code-server.sh" ||
+		strings.Contains(joined, "sed -i") || strings.Contains(joined, "Dockerfile") {
 		t.Errorf("code-server: %q %q", joined, why)
-	}
-	// Schritt 1: Dockerfile ändern, bauen, Version prüfen – ohne Pipe (Exit-Code von docker run geht nicht verloren);
-	// Schritt 2 (getrennt): das Skript, das erst danach gestartet wird.
-	n, m := 0, 0
-	for _, st := range steps {
-		if strings.Contains(st.Cmd, "sed -i ") {
-			n++
-			if strings.Contains(st.Cmd, "install-code-server.sh") || strings.Contains(st.Cmd, "--version |") ||
-				!strings.Contains(st.Cmd, `v="$(sudo docker run --rm --entrypoint code-server pdh-codeserver:pruefung --version)"`) ||
-				!strings.HasSuffix(st.Cmd, `[ "$f" = '4.99.0' ]`) || strings.Contains(st.Cmd, "${v%%") ||
-				!strings.Contains(st.Cmd, `f="$(printf '%s\n' "$v" | awk 'NR==1{print $1}')"`) ||
-				strings.Index(st.Cmd, "docker build") > strings.Index(st.Cmd, "--version") {
-				t.Errorf("code-server: Prüfschritt: %q", st.Cmd)
-			}
-		}
-		if strings.Contains(st.Cmd, "install-code-server.sh") {
-			m++
-			if strings.Contains(st.Cmd, "sed -i ") || !strings.HasSuffix(st.Cmd, "sudo bash scripts/install-code-server.sh") {
-				t.Errorf("code-server: Startschritt: %q", st.Cmd)
-			}
-		}
-	}
-	if n != 1 || m != 1 {
-		t.Errorf("je ein Prüf- und ein Startschritt erwartet: %d %d", n, m)
-	}
-	// Ollama
+	} // Ollama
 	o := svcService{Key: "ollama", Art: svcArtBinary}
 	steps, why = a.svcSteps(o, "0.6.1")
 	if why == "" && !strings.Contains(steps[0].Text, "erst beim Ausführen geladen") {

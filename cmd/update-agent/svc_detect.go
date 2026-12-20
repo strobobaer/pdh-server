@@ -570,6 +570,14 @@ type svcItemView struct {
 	CheckErr    string       `json:"check_err"`
 	Steps       []svcCmdStep `json:"steps"`     // fertiger Befehl bzw. Schritte (nur bei neuer Version)
 	StepsErr    string       `json:"steps_err"` // z. B. „Befehl nicht sicher darstellbar“
+
+	// Aktualisieren durch das PDH (svc_job.go)
+	Managed   bool        `json:"managed"`    // das PDH kann diese Art Dienst selbst aktualisieren (Haken möglich)
+	CanUpdate bool        `json:"can_update"` // jetzt: neue Version da und alle Voraussetzungen erfüllt (Knopf)
+	NoUpdate  string      `json:"no_update"`  // warum nicht (fester Satz)
+	Auto      bool        `json:"auto"`       // Haken „beim PDH-Update mit aktualisieren“
+	FailedWhy string      `json:"failed_why"` // das aktuelle Ziel ist schon einmal gescheitert
+	Last      *svcLastRun `json:"last"`
 }
 
 type svcStatusResp struct {
@@ -585,6 +593,7 @@ type svcStatusResp struct {
 	Unsure    int           `json:"unsure"`  // davon nicht (sicher) geprüft: ungeprüft, Prüfung fehlgeschlagen, nur Anzeige
 	Err       string        `json:"err"`
 	CheckedAt time.Time     `json:"checked_at"`
+	Job       *svcJobView   `json:"job"` // laufender oder zuletzt beendeter Auftrag
 }
 
 // svcVerRetry: ein Fehlschlag beim Lesen der Image-Version wird so lange gemerkt, bevor der Agent noch einmal fragt.
@@ -704,7 +713,10 @@ func (a *updateAgent) svcView(s svcService, e *svcEntry) svcItemView {
 	}
 	if v.Target != "" {
 		v.Steps, v.StepsErr = a.svcSteps(s, v.Target)
+		v.FailedWhy = e.Failed[v.Target]
 	}
+	v.Managed, v.CanUpdate, v.NoUpdate = a.svcCanUpdate(s, v)
+	v.Auto, v.Last = e.Auto, e.Last
 	return v
 }
 
@@ -760,6 +772,7 @@ func (a *updateAgent) svcBuildStatus(ctx context.Context, short bool) svcStatusR
 		}
 	}
 	r.CheckedAt = newest
+	r.Job = a.svcJobViewNow()
 	if due && a.svc.bgChecking.CompareAndSwap(false, true) {
 		go func() {
 			defer a.svc.bgChecking.Store(false)
