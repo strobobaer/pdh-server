@@ -31,6 +31,10 @@ type svcExec interface {
 	// WaitIdle wartet, bis keine Einheit dieses Auftrags (pdh-svc-…) mehr läuft – vor dem Rückfall.
 	WaitIdle(ctx context.Context)
 	DirSize(ctx context.Context, path string) (int64, error)
+	// FileSHA256: Prüfsumme einer Datei (hex, 64 Zeichen) – bindet die Datenbanksicherung an den Auftrag.
+	FileSHA256(ctx context.Context, path string) (string, error)
+	// DumpDBName: der Datenbankname im Kopf eines pg_dump-Archivs („pg_restore -l“, Zeile „dbname:“).
+	DumpDBName(ctx context.Context, path string) (string, error)
 	ReadFile(path string) ([]byte, error)
 	ReadDir(path string) ([]string, error)
 	// Stage legt Inhalt in einer Zwischendatei ab (für „cp“ durch eine Einheit); der Name steht fest.
@@ -151,6 +155,34 @@ func (r svcRealExec) DirSize(ctx context.Context, path string) (int64, error) {
 		return 0, svcFixed("Die Größe eines Ordners ließ sich nicht lesen")
 	}
 	return n, nil
+}
+
+var (
+	svcDumpDBRe = regexp.MustCompile(`(?m)^;\s+dbname:\s*(\S+)\s*$`)
+)
+
+func (r svcRealExec) FileSHA256(ctx context.Context, path string) (string, error) {
+	out, err := svcShell{a: r.a}.out(ctx, `sha256sum -- "$SVC_P"`, map[string]string{"SVC_P": path}, nil)
+	if err != nil {
+		return "", err
+	}
+	f := strings.Fields(out)
+	if len(f) == 0 || !svcSHARe.MatchString(f[0]) {
+		return "", svcFixed("Die Prüfsumme einer Datei ließ sich nicht lesen")
+	}
+	return f[0], nil
+}
+
+func (r svcRealExec) DumpDBName(ctx context.Context, path string) (string, error) {
+	out, err := svcShell{a: r.a}.out(ctx, `runuser -u postgres -- pg_restore -l < "$SVC_P"`, map[string]string{"SVC_P": path}, nil)
+	if err != nil {
+		return "", err
+	}
+	m := svcDumpDBRe.FindStringSubmatch(out)
+	if m == nil {
+		return "", svcFixed("Der Datenbankname der Sicherung ließ sich nicht lesen")
+	}
+	return m[1], nil
 }
 
 func (svcRealExec) ReadFile(path string) ([]byte, error) {

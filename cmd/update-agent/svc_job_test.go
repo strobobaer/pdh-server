@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	spath "path"
 	"strings"
 	"sync"
@@ -26,6 +28,7 @@ type svcFakeX struct {
 	links   map[string]bool // Pfade, die Symlink-Ordner sind
 	failNth map[string]int  // Bezeichnung → der n-te Aufruf scheitert
 	calls   map[string]int
+	dbNames map[string]string // Datenbankname im Kopf eines Dumps (Standard „n8n“)
 	// Läufe, die zum Zeitpunkt jedes Wartens auf die Einheiten schon gemacht waren
 	idleWaits []int
 }
@@ -38,7 +41,7 @@ type svcRun struct {
 
 func newSvcFakeX() *svcFakeX {
 	return &svcFakeX{files: map[string]string{}, dirs: map[string]bool{}, sizes: map[string]int64{}, failOn: map[string]bool{},
-		staged: map[string]string{}, listing: map[string][]string{}, links: map[string]bool{}, failNth: map[string]int{}, calls: map[string]int{}}
+		staged: map[string]string{}, listing: map[string][]string{}, links: map[string]bool{}, failNth: map[string]int{}, calls: map[string]int{}, dbNames: map[string]string{}}
 }
 
 func (x *svcFakeX) Run(_ context.Context, label string, env []string, argv ...string) error {
@@ -50,6 +53,9 @@ func (x *svcFakeX) Run(_ context.Context, label string, env []string, argv ...st
 				x.files[argv[i+1]] = "tar"
 			}
 		}
+	}
+	if label == "db-sichern" && !x.failOn[label] && len(argv) > 0 { // die Sicherung der Datenbank entsteht wirklich
+		x.files[argv[len(argv)-1]] = "dump"
 	}
 	x.calls[label]++
 	fail := x.failOn[label] || (x.failNth[label] > 0 && x.calls[label] == x.failNth[label])
@@ -95,6 +101,28 @@ func (x *svcFakeX) DirSize(_ context.Context, p string) (int64, error) {
 		return n, nil
 	}
 	return 1 << 20, nil
+}
+
+func (x *svcFakeX) FileSHA256(_ context.Context, p string) (string, error) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	s, ok := x.files[p]
+	if !ok {
+		return "", errors.New("fehlt")
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(s))), nil
+}
+
+func (x *svcFakeX) DumpDBName(_ context.Context, p string) (string, error) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if n, ok := x.dbNames[p]; ok {
+		return n, nil
+	}
+	if _, ok := x.files[p]; !ok {
+		return "", errors.New("fehlt")
+	}
+	return "n8n", nil
 }
 
 func (x *svcFakeX) ReadFile(p string) ([]byte, error) {

@@ -62,6 +62,7 @@ func (s svcShell) out(ctx context.Context, script string, env map[string]string,
 }
 
 type svcRawInspect struct {
+	ID    string `json:"Id"`
 	Name  string `json:"Name"`
 	Image string `json:"Image"`
 	State struct {
@@ -80,7 +81,8 @@ type svcRawInspect struct {
 		Labels map[string]string `json:"Labels"`
 	} `json:"Config"`
 	HostConfig struct {
-		NetworkMode   string `json:"NetworkMode"`
+		NetworkMode   string   `json:"NetworkMode"`
+		ExtraHosts    []string `json:"ExtraHosts"`
 		RestartPolicy struct {
 			Name string `json:"Name"`
 		} `json:"RestartPolicy"`
@@ -100,13 +102,14 @@ type svcRawInspect struct {
 }
 
 func svcFromRaw(r svcRawInspect) svcContainer {
-	c := svcContainer{Name: strings.TrimPrefix(r.Name, "/"), Image: r.Config.Image, ImageID: r.Image,
+	c := svcContainer{ID: r.ID, Name: strings.TrimPrefix(r.Name, "/"), Image: r.Config.Image, ImageID: r.Image,
 		Running: r.State.Running, Restarting: r.State.Restarting, StartedAt: r.State.StartedAt, Restarts: r.RestartCount,
 		RestartPolicy: r.HostConfig.RestartPolicy.Name, HostNet: r.HostConfig.NetworkMode == "host", Cmd: r.Config.Cmd,
 		Ports: map[int]int{}}
 	if r.State.Health != nil {
 		c.Health = r.State.Health.Status
 	}
+	dbEnv := map[string]string{}
 	for _, e := range r.Config.Env { // nur der Port von Grafana und ob eine externe Datenbank gemeint ist, nie ein Wert
 		if v, ok := strings.CutPrefix(e, "GF_SERVER_HTTP_PORT="); ok {
 			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 && n < 65536 {
@@ -115,6 +118,14 @@ func svcFromRaw(r svcRawInspect) svcContainer {
 		}
 		if svcEnvExtDB(e) {
 			c.ExtDB = true
+		}
+		if k, v, ok := strings.Cut(e, "="); ok && strings.HasPrefix(k, "DB_") && k != "DB_POSTGRESDB_PASSWORD" {
+			dbEnv[k] = v // nie das Kennwort
+		}
+	}
+	if c.ExtDB && svcIsN8NImage(c.Image) {
+		if db, user, port, ok := svcLocalPG(dbEnv, c.HostNet, r.HostConfig.ExtraHosts); ok {
+			c.ExtDB, c.PgDB, c.PgUser, c.PgPort = false, db, user, port
 		}
 	}
 	l := r.Config.Labels

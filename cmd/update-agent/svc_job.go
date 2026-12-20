@@ -86,6 +86,61 @@ type svcJob struct {
 	Port       int             `json:"port"`
 	HealthURL  string          `json:"health_url"`
 	OldPin     string          `json:"old_pin"` // Skript-Dienste: vorige Festlegung der Version ("" = keine)
+	PgDB       string          `json:"pg_db"`   // n8n mit lokaler Postgres-Datenbank: Name (nie das Kennwort)
+	PgPort     int             `json:"pg_port"`
+	DBDump     string          `json:"db_dump"` // geprüfte Sicherung der Datenbank (erst gesetzt, wenn sie in Ordnung ist)
+	DBSHA      string          `json:"db_sha"`  // SHA-256 des Dumps beim Sichern: bindet ihn an den Auftrag
+	PgUser     string          `json:"pg_user"` // Rolle, der die Datenbank gehören muss
+	ContainerID string         `json:"container_id"` // Container-ID beim Start des Auftrags (Prüfung „läuft nicht“)
+}
+
+// Die Datenbank wird als Superuser „postgres“ gesichert und zurückgespielt (runuser, kein Kennwort). Die Datei öffnet die
+// Shell als root (Sicherungsordner 0700), darum Umleitung statt Dateiargument. Name, Port und Pfad kommen nur als
+// Positionsargumente, nie als Teil des Skripttexts.
+const (
+	svcPgDumpScript    = `umask 077; runuser -u postgres -- pg_dump -p "$1" -Fc "$2" > "$3"`
+	svcPgListScript    = `runuser -u postgres -- pg_restore -l < "$1" > /dev/null`
+	svcPgRestoreScript = `runuser -u postgres -- pg_restore -p "$1" --clean --if-exists --single-transaction -d "$2" < "$3"`
+	// Die Datenbank muss es geben, darf keine Systemdatenbank sein und muss der Rolle des Dienstes gehören; sonst endet
+	// die Abfrage mit einem Fehler (Division durch null bei ON_ERROR_STOP) und damit mit einem Exit-Code ≠ 0.
+	svcPgOwnerScript = `printf '%s\n' "SELECT 1/count(*) FROM pg_database WHERE datname = :'db' AND datname NOT IN ('postgres','template0','template1') AND pg_get_userbyid(datdba) = :'owner';" | runuser -u postgres -- psql -p "$1" -X -q -v ON_ERROR_STOP=1 -v db="$2" -v owner="$3" -f - > /dev/null`
+)
+
+var (
+	svcCIDRe = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
+	svcShaRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// svcPgOK: sind Datenbankname, Rolle, Port, Container-ID und Pfad der Sicherung in einem Auftrag gültig?
+func (a *updateAgent) svcPgOK(j svcJob) bool {
+	if j.PgDB == "" {
+		return j.DBDump == "" && j.PgPort == 0 && j.DBSHA == "" && j.PgUser == "" && j.ContainerID == ""
+	}
+	if !svcPgDBRe.MatchString(j.PgDB) || svcPgSystemDB[j.PgDB] || !svcPgDBRe.MatchString(j.PgUser) || j.PgPort < 1 || j.PgPort > 65535 || !svcCIDRe.MatchString(j.ContainerID) {
+		return false
+	}
+	if j.DBSHA != "" && !svcShaRe.MatchString(j.DBSHA) {
+		return false
+	}
+	return j.DBDump == "" || (j.BackupDir != "" && j.DBDump == j.BackupDir+"/db.dump" && svcSafePath(j.DBDump))
+}
+
+// svcPgStopped: ist der Dienst nachweislich nicht mehr am Schreiben? Weder der Container mit der gespeicherten ID noch ein
+// Container mit dem Namen des Dienstes noch einer mit demselben Compose-Projekt und -Dienst läuft (auch nicht neu startend).
+// Lässt sich das nicht feststellen, gilt der Dienst als nicht gestoppt.
+func (a *updateAgent) svcPgStopped(ctx context.Context, j *svcJob) bool {
+	cs, err := a.svcOpsOf().Containers(ctx)
+	if err != nil || !svcCIDRe.MatchString(j.ContainerID) {
+		return false
+	}
+	for _, c := range cs {
+		same := (c.ID != "" && (c.ID == j.ContainerID || strings.HasPrefix(c.ID, j.ContainerID) || strings.HasPrefix(j.ContainerID, c.ID))) ||
+			c.Name == j.Service || (c.Project == j.Project && c.Service == j.ComposeSvc && j.Project != "")
+		if same && (c.Running || c.Restarting) {
+			return false
+		}
+	}
+	return true
 }
 
 func (j svcJob) open() bool { return j.ID != "" && (j.Phase == svcPhPrep || j.Phase == svcPhChanged) }
@@ -203,6 +258,9 @@ func (a *updateAgent) svcManaged(s svcService) string {
 	}
 	if s.C.ExtDB {
 		return "Die Datenbank liegt außerhalb des Dienstes – bitte erst die Datenbank sichern und den Dienst dann von Hand aktualisieren (Befehle unten)."
+	}
+	if s.C.PgDB != "" && (s.Art != svcArtCompose || !svcIsN8NImage(s.C.Image) || !svcCIDRe.MatchString(s.C.ID)) {
+		return "Die Datenbank dieses Dienstes lässt sich vom PDH nicht sichern – bitte erst die Datenbank sichern und den Dienst dann von Hand aktualisieren (Befehle unten)."
 	}
 	x := a.svcXOf()
 	src, p := svcPickMounts(s.C.Mounts, repo, x.Stat, x.NotReal)
@@ -424,6 +482,9 @@ func (a *updateAgent) svcPlanFor(ctx context.Context, s svcService, req svcUpdat
 		j.Port = svcPortOf(s, spec)
 	}
 	j.HealthURL = svcHealthURL(s)
+	if s.Art == svcArtCompose && s.C.PgDB != "" {
+		j.PgDB, j.PgUser, j.PgPort, j.ContainerID = s.C.PgDB, s.C.PgUser, s.C.PgPort, s.C.ID
+	}
 	if s.Script != "" {
 		pin := "/etc/pdh/grafana.image"
 		if s.Script == "codeserver" {
@@ -589,6 +650,9 @@ func (a *updateAgent) svcValidJob(j svcJob) bool {
 	if j.BackupDir != "" && !strings.HasPrefix(j.BackupDir, a.svcBackupBase()+"/") {
 		return false
 	}
+	if !a.svcPgOK(j) || (j.PgDB != "" && (j.Art != svcArtCompose || !svcIsN8NImage(j.OldImage))) {
+		return false
+	}
 	return true
 }
 
@@ -698,6 +762,41 @@ func (a *updateAgent) svcDoUpdate(ctx context.Context, j *svcJob, p *svcPlan) er
 			return err
 		}
 		j.Backups = append(j.Backups, svcBackupItem{Src: dir, Tar: tar})
+		if err := a.svcJobPut(*j); err != nil {
+			return &svcStepErr{"Auftrag speichern"}
+		}
+	}
+	// 3b. lokale Datenbank (n8n mit Postgres auf diesem Server): sichern und prüfen, solange der Dienst steht. Scheitert
+	// etwas, bricht der Auftrag ab, bevor etwas ausgetauscht wird; der Rückfall startet nur den alten Dienst.
+	if j.PgDB != "" {
+		a.svcStep(j, "Datenbank wird gesichert")
+		dump := spath.Join(j.BackupDir, "db.dump")
+		port := strconv.Itoa(j.PgPort)
+		// Die Datenbank muss es geben, keine Systemdatenbank sein und der Rolle des Dienstes gehören.
+		if err := run("Datenbank prüfen", "db-besitzer", "/bin/sh", "-c", svcPgOwnerScript, "sh", port, j.PgDB, j.PgUser); err != nil {
+			return err
+		}
+		if err := run("Datenbank sichern", "db-sichern", "/bin/sh", "-c", svcPgDumpScript, "sh", port, j.PgDB, dump); err != nil {
+			return err
+		}
+		if ex, dir := x.Stat(dump); !ex || dir {
+			return &svcStepErr{"Datenbank sichern"}
+		}
+		if n, err := x.DirSize(ctx, dump); err != nil || n < 1 {
+			return &svcStepErr{"Datenbank sichern"}
+		}
+		if err := run("Datenbanksicherung prüfen", "db-pruefen", "/bin/sh", "-c", svcPgListScript, "sh", dump); err != nil {
+			return err
+		}
+		// Der Dump gehört zu diesem Auftrag: Prüfsumme merken, Datenbankname im Kopf muss stimmen.
+		sha, err := x.FileSHA256(ctx, dump)
+		if err != nil || !svcShaRe.MatchString(sha) {
+			return &svcStepErr{"Datenbank sichern"}
+		}
+		if name, err := x.DumpDBName(ctx, dump); err != nil || name != j.PgDB {
+			return &svcStepErr{"Datenbanksicherung prüfen"}
+		}
+		j.DBDump, j.DBSHA = dump, sha
 		if err := a.svcJobPut(*j); err != nil {
 			return &svcStepErr{"Auftrag speichern"}
 		}
@@ -846,6 +945,39 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 		if !j.Swapped {
 			return true
 		}
+		// Die Datenbanksicherung wird vor allem anderen geprüft: vorhanden, nicht leer, von pg_restore lesbar.
+		if j.PgDB != "" {
+			if j.DBDump == "" || j.DBSHA == "" || !a.svcPgOK(*j) {
+				note(errors.New("Datenbanksicherung fehlt – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+			if ex, dir := x.Stat(j.DBDump); !ex || dir {
+				note(errors.New("Datenbanksicherung fehlt – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+			if n, err := x.DirSize(ctx, j.DBDump); err != nil || n < 1 {
+				note(errors.New("Datenbanksicherung leer – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+			if err := x.Run(ctx, "db-pruefen-rueck", nil, "/bin/sh", "-c", svcPgListScript, "sh", j.DBDump); err != nil {
+				note(errors.New("Datenbanksicherung nicht lesbar – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+			// Der Dump muss genau der sein, der in diesem Auftrag gesichert wurde (Prüfsumme) und zur Datenbank des Auftrags gehören.
+			if sha, err := x.FileSHA256(ctx, j.DBDump); err != nil || sha != j.DBSHA {
+				note(errors.New("Datenbanksicherung stimmt nicht mit dem Auftrag überein – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+			if name, err := x.DumpDBName(ctx, j.DBDump); err != nil || name != j.PgDB {
+				note(errors.New("Datenbanksicherung gehört zu einer anderen Datenbank – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+			// Die Datenbank gibt es noch, ist keine Systemdatenbank und gehört weiterhin der Rolle des Dienstes.
+			if err := x.Run(ctx, "db-besitzer-rueck", nil, "/bin/sh", "-c", svcPgOwnerScript, "sh", strconv.Itoa(j.PgPort), j.PgDB, j.PgUser); err != nil {
+				note(errors.New("Datenbank oder Eigentümer stimmt nicht – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
+				return false
+			}
+		}
 		for _, b := range j.Backups {
 			if !(svcDataPathOK(b.Src, a.repoDir)) || !strings.HasPrefix(b.Tar, j.BackupDir+"/") || !svcSafePath(b.Tar) {
 				note(errors.New("ungültiger Eintrag der Sicherung"))
@@ -867,6 +999,14 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 			}
 			if err := x.Run(ctx, "tar-pruefen-rueck", nil, "tar", "-tf", b.Tar); err != nil {
 				note(errors.New("Sicherung nicht lesbar"))
+				return false
+			}
+		}
+		// Erst die Datenbank (eine Transaktion: ganz oder gar nicht), danach die Ordner. Scheitert sie, bleiben die Ordner
+		// unberührt und der Dienst gestoppt.
+		if j.PgDB != "" {
+			if err := x.Run(ctx, "db-zurueck", nil, "/bin/sh", "-c", svcPgRestoreScript, "sh", strconv.Itoa(j.PgPort), j.PgDB, j.DBDump); err != nil {
+				note(errors.New("Datenbank ließ sich nicht zurückspielen – bitte von Hand prüfen (Sicherung: " + j.BackupDir + ")"))
 				return false
 			}
 		}
@@ -898,6 +1038,13 @@ func (a *updateAgent) svcRollback(ctx context.Context, j *svcJob) error {
 				c, found, ferr := a.svcFindContainer(ctx, j.Service)
 				if ferr != nil || (found && c.Running) {
 					note(errors.New("Dienst ließ sich nicht anhalten – bitte von Hand: docker stop " + j.Service + ", dann Daten aus der Sicherung zurückspielen"))
+					stopped = false
+				}
+			}
+			if stopped && j.PgDB != "" {
+				// Mit Datenbank gilt „gestoppt“ nur, wenn es belegt ist: nie zurückspielen unter einem laufenden n8n.
+				if !a.svcPgStopped(ctx, j) {
+					note(errors.New("Dienst läuft noch – bitte von Hand: docker stop " + j.Service + ", dann Daten und Datenbank aus der Sicherung zurückspielen (Sicherung: " + j.BackupDir + ")"))
 					stopped = false
 				}
 			}
