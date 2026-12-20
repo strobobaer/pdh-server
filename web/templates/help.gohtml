@@ -5963,6 +5963,26 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Uhrzeit und Zeitzone stimmen: <code>timedatectl</code>.</li>
     </ul>
     <p><b>Wichtig:</b> Nie zwei VMs mit derselben Adresse und demselben Cloudflare-Tunnel gleichzeitig betreiben. Das Laufwerk gehört nach dem Export an einen sicheren Ort. Die Datei <code>letzte-vm-sicherung.txt</code> neben den Exporten kannst du oben unter „VM-Sicherung“ als Datei für die Überwachung angeben.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-brand-windows"></i> So richtest du einen Windows-Server für die PDH-VM und pdhnas ein</b>
+    <p>Der Server soll nur zwei Aufgaben haben: die PDH-VM (Hyper-V) und <b>pdhnas</b>. Das Skript <b>setup-pdh-server.ps1</b> im Ordner <code>scripts</code> richtet das ein. Es läuft nur von Hand, in PowerShell als Administrator, und ändert nichts, was schon richtig eingestellt ist. Es löscht nichts.</p>
+    <p><b>Plattenaufteilung</b> (bei der Windows-Installation, Beispiel 1,9-TB-Platte): <code>C:</code> 150 GB für das System, <code>D:</code> 450 GB für die VM, <code>E:</code> der Rest (etwa 1,3 TB) für <code>pdhnas</code>. Eine Testversion von Windows Server läuft 180 Tage, danach ist ein Schlüssel nötig.</p>
+    <p><b>pdhnas</b> besteht aus vier Freigaben auf <code>E:\pdhnas</code>:</p>
+    <ul>
+      <li><b>Datensicherung</b> – Ziel des Ausfallschutzes. Benutzer <code>pdhsync</code>. Auf diese Freigabe legt das Skript ein hartes Kontingent (Vorgabe 500 GB, mit <code>-DatensicherungGB</code> änderbar); dafür installiert es die Rolle „Dateiserver-Ressourcen-Manager“. Gelingt das nicht, bekommst du einen Hinweis und die Freigaben laufen trotzdem.</li>
+      <li><b>Import_Export</b> – für Import- und Export-Verbindungen des PDH. Benutzer <code>pdhsync</code>.</li>
+      <li><b>Daten</b> und <b>Dokumentenablage</b> – für die Anwender. Zugriff hat die lokale Gruppe <code>PDH-Nutzer</code>; die Mitglieder trägst du selbst ein.</li>
+    </ul>
+    <p>Alle Freigaben erlauben nur SMB 3 mit Verschlüsselung, keinen Gastzugriff und zeigen jedem nur, was er sehen darf. Jede Freigabe gehört nur ihrem Konto (Ändern) und den Administratoren (Vollzugriff); „Jeder“ ist entfernt.</p>
+    <ol class="hb-steps">
+      <li><b>Wiederherstellungsprobe zuerst.</b> Bevor der alte Server überschrieben wird, die Sicherung der VM <code>pipi</code> probeweise wiederherstellen und alle noch benötigten Daten geprüft kopieren (z. B. mit <code>export-pdh-vm.ps1</code> auf das USB-Laufwerk).</li>
+      <li><b>Windows Server installieren</b> mit der oben genannten Aufteilung. Das Skript installiert Windows nicht selbst.</li>
+      <li><b>Skript zuerst nur ansehen:</b> <code>powershell -ExecutionPolicy Bypass -File .\setup-pdh-server.ps1 -Plan</code>. Es zeigt, was es ändern würde (Hyper-V-Rolle, Ordner <code>D:\Hyper-V</code>, die vier Freigaben mit Benutzer <code>pdhsync</code>, Gruppe <code>PDH-Nutzer</code> und Kontingent, Firewall, Energieplan, Defender-Ausnahmen, Start der VM mit dem Server).</li>
+      <li><b>Skript ausführen:</b> dasselbe ohne <code>-Plan</code>. Das Kennwort für <code>pdhsync</code> gibst du verdeckt ein; es wird nie angezeigt oder gespeichert. Nach der Hyper-V-Rolle ist ein <b>Neustart</b> nötig, danach das Skript noch einmal starten.</li>
+      <li><b>VM importieren</b> mit <code>import-pdh-vm.ps1</code> (siehe oben) und die Checkliste abarbeiten.</li>
+      <li><b>Netzlaufwerk im PDH umstellen:</b> Unter Ausfallschutz das bisherige Ziel (<code>\\10.10.0.130\pdh-pipi</code>) durch <code>\\&lt;Server&gt;\Datensicherung</code> ersetzen, Benutzer <code>pdhsync</code>, und einen Lauf anstoßen. Import- und Export-Verbindungen zeigen auf <code>\\&lt;Server&gt;\Import_Export</code>. Danach die Anwender in die Gruppe <code>PDH-Nutzer</code> eintragen; sie arbeiten mit <code>Daten</code> und <code>Dokumentenablage</code>.</li>
+    </ol>
+    <p>Die Firewall lässt SMB und Remotedesktop nur aus den Firmennetzen zu. Das Skript schreibt das Ablaufdatum der Testversion nach <code>C:\pdh-server-info.txt</code> und legt eine Aufgabe an, die 30 Tage vorher im Ereignisprotokoll warnt.</p>
+    <p><b>Wichtig – zweites Sicherungsziel:</b> VM und Sicherung liegen auf demselben Gerät. Fällt der Server aus, ist beides weg. Behalte deshalb ein zweites Ziel (MiniWin und/oder das USB-Laufwerk mit dem VM-Export) und prüfe regelmäßig, dass dort aktuelle Stände liegen.</p></div>
   <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> Wenn etwas nicht stimmt</b>
     <ul>
       <li><b>„WAL-Dateien stauen sich“:</b> Das Netzlaufwerk ist nicht erreichbar oder voll. Die Änderungen warten auf dem Server und werden nachgeholt, sobald das Laufwerk wieder da ist.</li>
