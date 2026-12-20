@@ -229,7 +229,7 @@ func (h *Handler) syncProfileBand(r *http.Request, b *BaseData, id string) ribbo
 		items = append(items,
 			gate(ribbonItem{Key: "sync-run", Label: l("Jetzt abgleichen"), Icon: "ti-refresh", Post: base + "/run-web", Primary: true,
 				Tip: l("Einen hereinkommenden Lauf sofort starten")}, canRun, permSyncRun),
-			gate(ribbonItem{Key: "sync-pause", Label: l("Unscharf schalten"), Icon: "ti-player-pause", Post: base + "/pause-web",
+			gate(ribbonItem{Key: "sync-pause", Label: l("Unscharf schalten"), Icon: "ti-hand-stop", Post: base + "/pause-web",
 				Tip: l("Das Profil anhalten – es läuft erst nach dem Fortsetzen weiter")}, canRun, permSyncRun))
 	} else {
 		label := l("Scharf schalten")
