@@ -954,6 +954,15 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 			gateDeny(w, r, "Keine Berechtigung: Recht "+perm+" fehlt", "Keine Berechtigung: dafür brauchst du das Recht „"+h.permLabel(r, perm)+"“")
 			return
 		}
+		// Sitzung über den QR-Sprung: Fertigmelden und Statuswechsel einer Störung oder eines Tickets an der
+		// Schnittstelle nur wie im Abschluss-Assistenten (scan_jump.go); andere Sitzungen laufen unverändert durch
+		if kind, rid, fin := scanFinishAPIRoute(r.URL.Path); fin {
+			sr := r.WithContext(context.WithValue(actx, "user", u))
+			if h.scanStrict(sr) && !h.scanMayFinish(sr, completionKinds[kind], rid) {
+				gateDeny(w, r, msgScanFinishDenied, msgScanFinishDenied)
+				return
+			}
+		}
 		// Leitung, Zuständige und Gruppe eines Projekts mit Anlagen im Bau: zusätzlich nur Projekt-
 		// leitung und Sonderrecht (mayManageMembers) – Beteiligt-Sein allein genügt dort nicht
 		// (Projektmodus B1, Aufgabe 9 N1), sonst verteilte jede beteiligte Person den Zugang zum Bau.

@@ -5870,5 +5870,18 @@
  "Der Kommentar konnte nicht gespeichert werden – vielleicht ist die Meldung inzwischen abgeschlossen.": "Yorum kaydedilemedi – bildirim bu arada kapatılmış olabilir.",
  "Fertigmelden über den QR-Code dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "QR kod üzerinden yalnızca kapatma yetkisi olan bakım ekibi ve makineden sorumlu kişiler tamamlandı bildirebilir.",
  "Fertig gemeldet.": "Tamamlandı olarak bildirildi.",
- "Du wirst gleich automatisch abgemeldet.": "Birazdan otomatik olarak çıkış yapılacak."
+ "Du wirst gleich automatisch abgemeldet.": "Birazdan otomatik olarak çıkış yapılacak.",
+ "Das hat nicht geklappt.": "Bu işe yaramadı.",
+ "Bitte mindestens 3 Zeichen eingeben.": "Lütfen en az 3 karakter girin.",
+ "Zu dieser Anlage gibt es offene Meldungen. Was möchtest du tun?": "Bu tesisin açık bildirimleri var. Ne yapmak istersiniz?",
+ "Zu dieser Anlage gibt es keine offenen Meldungen.": "Bu tesisin açık bildirimi yok.",
+ "Meldung wählen": "Bir bildirim seçin",
+ "Kommentar (freiwillig beim Fertigmelden)": "Yorum (tamamlarken isteğe bağlı)",
+ "Fertigmelden dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "Yalnızca bakım personeli ve tamamlama yetkisi olan tesis sorumluları bunu tamamlandı olarak işaretleyebilir.",
+ "Assistent": "Sihirbaz",
+ "Oder kurz melden – in deinem Namen:": "Ya da kısaca bildirin – kendi adınıza:",
+ "Fehlerart": "Arıza türü",
+ "elektrisch": "elektrik",
+ "mechanisch": "mekanik",
+ "Melden": "Bildir"
 }

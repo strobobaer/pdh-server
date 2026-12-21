@@ -36,6 +36,20 @@
 .ai-qr .code{width:150px;height:150px;background:#fff;border-radius:8px;padding:4px;flex-shrink:0}
 .ai-qr .code svg{width:100%;height:100%;display:block}
 .ai-qr code{font-size:11.5px;word-break:break-all}
+.ai-scan{margin-bottom:var(--sp-3)}
+.ai-scan-modes,.ai-scan-actions{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.ai-scan-modes .btn{flex:1 1 180px;min-height:48px;justify-content:center}
+.ai-scan-panel{margin-top:var(--sp-3)}
+.ai-scan-list{display:flex;flex-direction:column;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.ai-scan-item{display:flex;gap:var(--sp-3);align-items:center;text-align:left;width:100%;min-height:48px;padding:var(--sp-2) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);color:var(--text);cursor:pointer;font:inherit}
+.ai-scan-item .t{flex:1;min-width:0}
+.ai-scan-item .t b{display:block;font-size:var(--fs-md);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.ai-scan-item .t small{display:block;font-size:var(--fs-xs);color:var(--muted);margin-top:2px}
+.ai-scan-item[aria-checked="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ai-scan textarea{width:100%;box-sizing:border-box;margin:var(--sp-1) 0 var(--sp-2);padding:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg);color:var(--text);font:inherit;font-size:var(--fs-md)}
+.ai-scan-choice{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin:var(--sp-1) 0 var(--sp-2);font-size:var(--fs-sm)}
+.ai-scan-msg{margin:var(--sp-3) 0 0;font-size:var(--fs-sm)}
+.ai-scan-msg.err{color:var(--err)}
 @media (max-width:600px){.ai-head h1{font-size:18px}.ai-new{grid-template-columns:1fr 1fr}}
 </style>
 
@@ -69,7 +83,7 @@
     function $e(i){ return document.getElementById(i); }
     // ?fertig= aus der Adresse nehmen: ein Neuladen öffnet den Assistenten nicht noch einmal
     function dropParam(){ try{ const u = new URL(location.href); u.searchParams.delete('fertig'); history.replaceState(null, '', u.pathname + u.search + u.hash); }catch(e){} }
-    function arm(mins){ if(timer) clearTimeout(timer); timer = setTimeout(() => { location.href = '/logout'; }, mins * 60000); }
+    function arm(mins){ if(timer) clearTimeout(timer); timer = setTimeout(() => { location.href = '/logout?auto=1'; }, mins * 60000); }
     {{if .Fertig.Strict}}arm({{.Fertig.OpenMin}});{{end}}
     function after(json){
       dropParam();
@@ -85,6 +99,69 @@
     window.addEventListener('load', () => { if(typeof window.pdhComplete === 'function') window.pdhComplete(kind, id, after, {comment: draft}); });
   })();
   </script>
+  {{end}}
+
+  {{if .Scan.On}}
+  {{/* Angemeldet gescannt (?scan=1): Kommentar / Fertigmelden / Neu – gehandelt wird über die Sitzung, nie über den Code (scan_widget.go, pdh-scan.js) */}}
+  <section class="card ai-scan" id="scan-pick" data-asset="{{.Scan.AssetID}}" aria-label="{{t "Gescannt"}}"
+    data-t-sent="{{t "Gespeichert."}}" data-t-fail="{{t "Das hat nicht geklappt."}}" data-t-short="{{t "Bitte mindestens 3 Zeichen eingeben."}}" data-t-denied="{{t "Dafür fehlt die Berechtigung."}}">
+    <div class="card-title"><span><i class="ti ti-scan"></i> {{t "Gescannt"}}: {{.Asset.Name}}</span></div>
+    <p class="rec-sub" style="font-size:13px;margin:0 0 10px">{{if .Scan.Items}}{{t "Zu dieser Anlage gibt es offene Meldungen. Was möchtest du tun?"}}{{else}}{{t "Zu dieser Anlage gibt es keine offenen Meldungen."}}{{end}}</p>
+    <div class="ai-scan-modes" role="group">
+      {{if .Scan.Items}}<button type="button" class="btn btn-primary" data-scan-mode="comment"><i class="ti ti-message-plus"></i> {{t "Kommentar zu einer Meldung"}}</button>{{end}}
+      {{if or .Scan.NewFaultURL .Scan.NewTicketURL .Scan.ReportFault .Scan.ReportTicket}}<button type="button" class="btn" data-scan-mode="new"><i class="ti ti-plus"></i> {{t "Neue Meldung"}}</button>{{end}}
+    </div>
+
+    {{if .Scan.Items}}
+    <div class="ai-scan-panel" data-scan-panel="comment" hidden>
+      <div class="ai-scan-list" role="radiogroup" aria-label="{{t "Meldung wählen"}}">
+        {{range .Scan.Items}}
+        <button type="button" class="ai-scan-item" role="radio" aria-checked="false" data-scan-item="{{.Kind}}:{{.ID}}" data-kind="{{.Kind}}" data-id="{{.ID}}" data-comment="{{if .CanComment}}1{{end}}" data-finish="{{if .CanFinish}}1{{end}}">
+          <span class="t"><b>{{.Title}}</b><small>{{.TypeLabel}}{{if .Where}} · {{.Where}}{{end}}</small></span>
+          <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
+        </button>
+        {{end}}
+      </div>
+      <div class="ai-scan-form" hidden>
+        <label for="scan-text" class="rec-sub" style="font-size:12px">{{t "Kommentar (freiwillig beim Fertigmelden)"}}</label>
+        <textarea id="scan-text" rows="3" maxlength="2000" placeholder="{{t "Kommentar"}}"></textarea>
+        <div class="ai-scan-actions">
+          <button type="button" class="btn btn-primary" data-scan-add><i class="ti ti-plus"></i> {{t "Hinzufügen"}}</button>
+          <button type="button" class="btn" data-scan-finish hidden><i class="ti ti-circle-check"></i> {{t "Fertigmelden"}}</button>
+        </div>
+        <p class="rec-sub" style="font-size:12px;margin:6px 0 0" data-scan-finish-note hidden>{{t "Fertigmelden dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen."}}</p>
+      </div>
+    </div>
+    {{end}}
+
+    <div class="ai-scan-panel" data-scan-panel="new" hidden>
+      <div class="ai-scan-actions">
+        {{if .Scan.NewFaultURL}}<a class="btn" href="{{.Scan.NewFaultURL}}"><i class="ti {{kindIcon "fault"}}"></i> {{t "Störung melden"}} ({{t "Assistent"}})</a>{{end}}
+        {{if .Scan.NewTicketURL}}<a class="btn" href="{{.Scan.NewTicketURL}}"><i class="ti ti-plus"></i> {{t "Ticket"}} ({{t "Assistent"}})</a>{{end}}
+      </div>
+      {{if or .Scan.ReportFault .Scan.ReportTicket}}
+      <form class="ai-scan-short" data-scan-short onsubmit="return false">
+        <p class="rec-sub" style="font-size:12px;margin:10px 0 6px">{{t "Oder kurz melden – in deinem Namen:"}}</p>
+        <div class="ai-scan-choice" role="radiogroup" aria-label="{{t "Art"}}">
+          {{if .Scan.ReportFault}}<label><input type="radio" name="type" value="fault" checked> {{t "Störung"}}</label>{{end}}
+          {{if .Scan.ReportTicket}}<label><input type="radio" name="type" value="ticket"{{if not .Scan.ReportFault}} checked{{end}}> {{t "Ticket"}}</label>{{end}}
+        </div>
+        <textarea name="text" rows="3" maxlength="2000" placeholder="{{t "Was ist zu melden?"}}" aria-label="{{t "Was ist zu melden?"}}"></textarea>
+        <div class="ai-scan-choice" role="radiogroup" aria-label="{{t "Fehlerart"}}">
+          <label><input type="radio" name="kind" value="electrical" checked> {{t "elektrisch"}}</label>
+          <label><input type="radio" name="kind" value="mechanical"> {{t "mechanisch"}}</label>
+        </div>
+        <div class="ai-scan-choice" role="radiogroup" aria-label="{{t "Zustand"}}">
+          <label><input type="radio" name="state" value="running" checked> {{t "Anlage läuft"}}</label>
+          <label><input type="radio" name="state" value="stopped"> {{t "Anlage steht"}}</label>
+        </div>
+        <div class="ai-scan-actions"><button type="submit" class="btn btn-primary" data-scan-report><i class="ti ti-send"></i> {{t "Melden"}}</button></div>
+      </form>
+      {{end}}
+    </div>
+    <p class="ai-scan-msg" role="status" aria-live="polite" data-scan-msg hidden></p>
+  </section>
+  <script src="{{uiURL "pdh-scan.js"}}"></script>
   {{end}}
 
   <div class="ai-new" aria-label="Neuen Vorgang anlegen">

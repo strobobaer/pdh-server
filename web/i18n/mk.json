@@ -5870,5 +5870,18 @@
  "Der Kommentar konnte nicht gespeichert werden – vielleicht ist die Meldung inzwischen abgeschlossen.": "Коментарот не може да се зачува – пријавата можеби е веќе затворена.",
  "Fertigmelden über den QR-Code dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "Преку QR-кодот можат да пријават завршено само одржувањето и одговорните за машината со право на затворање.",
  "Fertig gemeldet.": "Пријавено како завршено.",
- "Du wirst gleich automatisch abgemeldet.": "Наскоро автоматски ќе бидеш одјавен."
+ "Du wirst gleich automatisch abgemeldet.": "Наскоро автоматски ќе бидеш одјавен.",
+ "Das hat nicht geklappt.": "Не успеа.",
+ "Bitte mindestens 3 Zeichen eingeben.": "Внесете најмалку 3 знаци.",
+ "Zu dieser Anlage gibt es offene Meldungen. Was möchtest du tun?": "Оваа машина има отворени пријави. Што сакате да направите?",
+ "Zu dieser Anlage gibt es keine offenen Meldungen.": "Оваа машина нема отворени пријави.",
+ "Meldung wählen": "Изберете пријава",
+ "Kommentar (freiwillig beim Fertigmelden)": "Коментар (по избор при завршување)",
+ "Fertigmelden dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "Само персоналот за одржување и одговорните за машината со право за завршување можат да го означат ова како завршено.",
+ "Assistent": "Асистент",
+ "Oder kurz melden – in deinem Namen:": "Или пријавете накратко – во ваше име:",
+ "Fehlerart": "Вид на дефект",
+ "elektrisch": "електрично",
+ "mechanisch": "механичко",
+ "Melden": "Пријави"
 }
