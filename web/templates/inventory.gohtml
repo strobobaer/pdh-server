@@ -116,9 +116,13 @@ function inventoryDeepLinks(){
   var q;try{q=new URLSearchParams(location.search);}catch(e){q=null;}
   if(f&&q&&q.get('neu')==='1'){
     f.style.display='block';
+    // Vorbelegung aus der Stückliste im Vorgang („Im Lager anlegen“): ?nummer=…&name=…
+    var pn=document.getElementById('new-part-number'),pm=document.getElementById('new-part-name');
+    if(pn&&q.get('nummer'))pn.value=q.get('nummer').slice(0,100);
+    if(pm&&q.get('name'))pm.value=q.get('name').slice(0,200);
     try{f.scrollIntoView({block:'center'});}catch(e){}
-    var i=f.querySelector('input:not([type="hidden"])');if(i)i.focus();
-    try{q.delete('neu');var s=q.toString();history.replaceState(history.state,'',location.pathname+(s?'?'+s:'')+location.hash);}catch(e){}
+    var i=(pn&&!pn.value?pn:(pm&&!pm.value?pm:f.querySelector('input:not([type="hidden"])')));if(i)i.focus();
+    try{q.delete('neu');q.delete('nummer');q.delete('name');var s=q.toString();history.replaceState(history.state,'',location.pathname+(s?'?'+s:'')+location.hash);}catch(e){}
   }
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',inventoryDeepLinks);else inventoryDeepLinks();

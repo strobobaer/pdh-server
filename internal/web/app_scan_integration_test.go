@@ -77,6 +77,39 @@ func TestAppScan(t *testing.T) {
 			}
 		}
 	})
+	t.Run("Auswahl choice nur auf Wunsch", func(t *testing.T) {
+		e := newAppScanEnv(t)
+		e.seed()
+		e.warm()
+		if _, m := e.scan(e.infra); m["choice"] != nil {
+			t.Errorf("choice ohne Wunsch: %v", m["choice"])
+		}
+		status, m := e.scan(appScanBase + "/a/" + e.infra + "?scan=1")
+		if status != 200 {
+			t.Fatalf("%d %v", status, m)
+		}
+		c, ok := m["choice"].(map[string]any)
+		if !ok {
+			t.Fatalf("choice fehlt: %v", m)
+		}
+		for _, k := range []string{"items", "new_fault", "new_ticket"} {
+			if _, has := c[k]; !has {
+				t.Errorf("choice ohne %q: %v", k, c)
+			}
+		}
+		for _, it := range c["items"].([]any) {
+			x := it.(map[string]any)
+			if x["type"] != "fault" && x["type"] != "ticket" {
+				t.Errorf("nur Störung/Ticket: %v", x)
+			}
+			if _, has := x["comment"].(bool); !has {
+				t.Errorf("comment fehlt: %v", x)
+			}
+			if _, has := x["finish"].(bool); !has {
+				t.Errorf("finish fehlt: %v", x)
+			}
+		}
+	})
 	t.Run("Unteranlage zählt zur Anlage", func(t *testing.T) {
 		e := newAppScanEnv(t)
 		sub := e.atEnv.infra("Unter ", "", e.infra)

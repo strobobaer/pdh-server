@@ -37,7 +37,7 @@
       <td>{{.BomName}}</td>
       <td class="bom-num">
         {{if and $.CanApply (not .Free)}}<button type="button" class="btn" data-bom-act="reserve" data-bom-nid="{{.ID}}">{{t "Reservieren"}}</button>{{end}}
-        {{if and .Free $.CanCreate}}<a class="btn" href="/inventory">{{t "Im Lager anlegen"}}</a>{{end}}
+        {{if and .Free $.CanCreate}}<a class="btn" href="/inventory?neu=1{{with .Number}}&amp;nummer={{.}}{{end}}&amp;name={{.Name}}">{{t "Im Lager anlegen"}}</a>{{end}}
         {{if $.CanRemove}}<button type="button" class="btn" data-bom-act="delete" data-bom-nid="{{.ID}}" aria-label="{{t "Bedarf entfernen"}}" title="{{t "Bedarf entfernen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button>{{end}}
       </td>
     </tr>{{end}}

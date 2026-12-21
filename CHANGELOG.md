@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.318] – 2026-12-21
+
+### Neu
+- Der Wartungsauftrag hat jetzt wie Störung, Ticket und Aufgabe einen Reiter „Ersatzteile“: Material reservieren oder zurücknehmen und Stücklisten übernehmen oder speichern.
+- Die App-Schnittstelle für den Scan liefert auf Wunsch (`choice=1` oder `?scan=1` im Code) die Auswahl wie im Web: je offener Störung und je offenem Ticket, ob Kommentieren und Fertigmelden erlaubt ist, und ob an der Anlage neu gemeldet werden darf. Bestehende Apps sind nicht betroffen.
+
+### Geändert
+- In der Stückliste eines Vorgangs öffnet „Im Lager anlegen“ bei einem Teil, das nicht im Lager ist, das Formular „Teil anlegen“ mit Teilenummer und Bezeichnung schon eingetragen (nur mit dem Recht zum Anlegen).
+
 ## [0.82.316] – 2026-12-21
 
 ### Neu

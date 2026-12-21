@@ -817,6 +817,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		data.Templates, _ = h.maint.Repo().ListTemplates(ctx)
 		data.Pending, _ = h.maint.GetPendingParts(ctx, id)
 	}
+	data.Material = h.materialView(r, "maintenance", id)
 	data.PartsUsed, _ = h.maint.GetPartsUsage(ctx, id)
 	if !v.IsOpen && t.PlanID != nil {
 		h.maintDetailNext(ctx, &data, id)

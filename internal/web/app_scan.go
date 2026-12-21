@@ -280,12 +280,51 @@ func (h *Handler) AppScanAPI(w http.ResponseWriter, r *http.Request) {
 		appUnavailable(w, err, "asset", id, "scan: vorgänge laden")
 		return
 	}
-	terminalJSON(w, http.StatusOK, map[string]any{
+	res := map[string]any{
 		"kind":       "asset",
 		"asset":      map[string]string{"id": id, "name": a.Name, "path": a.Path},
 		"items":      items,
 		"may_report": kind == "infra" && h.appMayReport(r), // gemeldet wird an Anlagen (IT-Assets haben hier keine Störung)
-	})
+	}
+	// Auswahl Kommentar / Fertigmelden / Neu wie nach „Scannen“ im Web (?scan=1, scan_widget.go) – nur auf Wunsch
+	// (choice=1 oder scan=1 im Code), nur an Anlagen; ältere Apps lesen das zusätzliche Feld „choice“ nicht.
+	if kind == "infra" && (r.URL.Query().Get("choice") == "1" || appQueryHas(rawQuery, "scan", "1")) {
+		res["choice"] = h.appScanChoice(r, id, items)
+	}
+	terminalJSON(w, http.StatusOK, res)
+}
+
+// appQueryHas: steht key=want in der Abfrage (Text hinter „?“)?
+func appQueryHas(rawQuery, key, want string) bool {
+	q, err := url.ParseQuery(rawQuery)
+	return err == nil && q.Get(key) == want
+}
+
+// appScanChoice: die Auswahl nach dem Scan für die App. Je offene Störung und je offenes Ticket der Liste
+// „comment“ (Kommentar schreiben) und „finish“ (Fertigmelden über den strengen Scan-Weg: Instandhaltung oder
+// Anlagenverantwortliche mit dem Recht zum Abschließen) sowie, ob die Person an dieser Anlage im eigenen Namen
+// eine Störung oder ein Ticket neu melden darf. Rechte und Abteilung wie in der Weboberfläche (scanViewFor).
+// Die Liste enthält nur Arten, die die App ohnehin zeigt; die Prüfung selbst hängt nie am Gerät, sondern an der Person.
+func (h *Handler) appScanChoice(r *http.Request, assetID string, items []map[string]any) map[string]any {
+	out := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		typ, _ := it["type"].(string)
+		id, _ := it["id"].(string)
+		if typ != "fault" && typ != "ticket" || id == "" {
+			continue
+		}
+		cm := commentModules[workKinds[typ].Module]
+		out = append(out, map[string]any{
+			"type": typ, "id": id,
+			"comment": cm.Add != nil && (cm.Write == nil || cm.Write(h, r, id)),
+			"finish":  h.scanMayFinish(r, completionKinds[typ], id),
+		})
+	}
+	return map[string]any{
+		"items":      out,
+		"new_fault":  h.scanMayReport(r, "fault", assetID),
+		"new_ticket": h.scanMayReport(r, "ticket", assetID),
+	}
 }
 
 // appUUIDv7Re: Kennungen vom Telefon sind UUIDv7 (Version 7, Variante 8–b), kleingeschrieben.

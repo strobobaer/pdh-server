@@ -2393,12 +2393,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Gibt es das Teil im Lager noch nicht, gib zusätzlich eine <b>Bezeichnung</b> ein. Die Position steht dann mit der Marke <b>nicht im Lager</b> in der Liste und bleibt als Bedarf stehen. Wird das Teil später im Lager angelegt, trägst du seine Nummer in der Position ein.</li>
       <li>Mit dem Stift änderst du eine Position, mit dem Papierkorb entfernst du sie. Über <b>Name, Abteilung, Zustand</b> oben setzt du die Stückliste auf <b>inaktiv</b>, wenn du sie nicht mehr brauchst.</li>
     </ol>
-    <p><b>Stückliste im Vorgang:</b> In Störung, Ticket und Aufgabe zeigt der Reiter <b>Ersatzteile</b> den Kasten <b>Stücklisten</b>, wenn du dort Material nehmen darfst.</p>
+    <p><b>Stückliste im Vorgang:</b> In Störung, Ticket, Aufgabe und Wartungsauftrag zeigt der Reiter <b>Ersatzteile</b> den Kasten <b>Stücklisten</b>, wenn du dort Material nehmen darfst.</p>
     <ol class="hb-steps">
       <li><b>Übernehmen:</b> Stückliste wählen, bei Bedarf den <b>Faktor</b> ändern (2 = alles doppelt), <b>Gleich reservieren</b> an- oder abhaken, dann <b>Übernehmen</b>. Mit Haken reserviert PDH jedes Teil aus den Lagerorten, aus denen du für diesen Vorgang nehmen darfst – zuerst dort, wo am meisten liegt.</li>
       <li><b>Reicht der Bestand nicht</b>, reserviert PDH, was da ist. Der Rest und alle Teile <b>nicht im Lager</b> stehen oben als <b>Bedarf</b> („noch nicht reserviert“). Ein Bedarf bucht nichts. Ist das Teil im Lager angelegt, reservierst du den Bedarf später mit <b>Reservieren</b>; mit dem Papierkorb entfernst du ihn.</li>
       <li><b>Speichern:</b> <b>Teile dieses Vorgangs als Stückliste speichern</b> macht aus den reservierten, verbrauchten und vorgemerkten Teilen eine neue Stückliste (dafür brauchst du das Recht <b>Stücklisten anlegen und pflegen</b>).</li>
-      <li>Wurde dieselbe Stückliste schon übernommen, sagt PDH es dir; die Mengen kommen dann dazu. An einem abgeschlossenen Vorgang lässt sich keine Stückliste mehr übernehmen. Freitext-Teile sperren den Abschluss nicht. Neu im Lager anlegen darf sie, wer das Recht dazu hat.</li>
+      <li>Wurde dieselbe Stückliste schon übernommen, sagt PDH es dir; die Mengen kommen dann dazu. An einem abgeschlossenen Vorgang lässt sich keine Stückliste mehr übernehmen. Freitext-Teile sperren den Abschluss nicht. Neu im Lager anlegen darf sie, wer das Recht dazu hat: Bei einem Teil „nicht im Lager“ öffnet <b>Im Lager anlegen</b> das Formular <b>Teil anlegen</b> mit Teilenummer und Bezeichnung schon eingetragen.</li>
     </ol>
     <p><b>Stückliste an der Anlage:</b> Eine Stückliste kann an eine Anlage gehängt werden, zum Beispiel der Wartungssatz an die Pumpe. Die Anlage zeigt sie im Reiter <b>Ersatzteile</b>.</p>
     <ol class="hb-steps">
@@ -6651,6 +6651,7 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
       <li>Bei einer <b>Anlage</b> öffnet die App die Anlage mit ihren offenen Vorgängen; von dort kannst du einen Vorgang öffnen oder eine Störung melden.</li>
       <li>Bei <b>Lager</b>- und <b>Kanban</b>-Codes öffnet die App den <b>Browser</b> mit der passenden PDH-Seite; dort meldest du dich wie gewohnt an.</li>
       <li>Eine Anlage <b>außerhalb deines Bereichs</b> (Abteilung) lässt sich nicht per Scan öffnen; die App meldet, dass dir das Recht dafür fehlt. Ein Code, den dieser Server nicht kennt oder der auf eine fremde Adresse zeigt, wird nicht geöffnet.</li>
+      <li>Für App-Entwickler: Der Scan-Aufruf liefert auf Wunsch (<code>choice=1</code> oder <code>?scan=1</code> im Code) zusätzlich die Auswahl wie im Web – je offener Störung und je offenem Ticket, ob du <b>kommentieren</b> und <b>fertigmelden</b> darfst, und ob du an der Anlage eine Störung oder ein Ticket <b>neu melden</b> darfst. Es gelten dieselben Rechte wie im Web; ältere Apps sind nicht betroffen.</li>
     </ol>
   </div>
   <div class="hb-howto"><b><i class="ti {{kindIcon "fault"}}"></i> So meldest du eine Störung aus der App</b>
