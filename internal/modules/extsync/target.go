@@ -843,6 +843,38 @@ func (t *recordTarget) syncDowntimeTx(ctx context.Context, tx pgx.Tx, id string,
 	case !errors.Is(err, pgx.ErrNoRows):
 		return fmt.Errorf("abgleich: stillstand: %w", err)
 	}
+	// Ein neuer Stillstand entsteht nur, wenn Beschreibung oder ein Kommentar der
+	// Störmeldung ein Stillstandswort nennt (Anwender 22.12.2026). Ein schon
+	// erfasster Stillstand wird weiter nachgeführt. Kommentare kommen erst nach dem
+	// Abgleich der Felder; der nächste Lauf holt den Stillstand dann nach.
+	var haveRow bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM downtimes WHERE fault_id = $1::uuid AND archived_at IS NULL)`,
+		id).Scan(&haveRow); err != nil {
+		return fmt.Errorf("abgleich: stillstand: %w", err)
+	}
+	if !haveRow {
+		var texts []string
+		rows, err := tx.Query(ctx, `SELECT COALESCE(description, '') FROM faults WHERE id = $1::uuid
+			UNION ALL SELECT text FROM fault_comments WHERE fault_id = $1::uuid`, id)
+		if err != nil {
+			return fmt.Errorf("abgleich: stillstand: %w", err)
+		}
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				rows.Close()
+				return fmt.Errorf("abgleich: stillstand: %w", err)
+			}
+			texts = append(texts, s)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("abgleich: stillstand: %w", err)
+		}
+		if !mentionsDowntime(texts...) {
+			return nil
+		}
+	}
 	if infra == "" {
 		return t.note(ctx, tx, id, actionSync, "downtime_start", "", startText, noteDowntimeNoAsset, user)
 	}
