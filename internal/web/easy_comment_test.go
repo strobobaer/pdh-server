@@ -289,16 +289,81 @@ func TestEasyLimiterSweepAndCaps(t *testing.T) {
 	if len(l.hits) != 0 {
 		t.Error("forget")
 	}
-	// Obergrenze: neue Schlüssel werden abgewiesen, bekannte laufen weiter
+	// Obergrenze: neue Schlüssel verdrängen den ältesten, bekannte laufen weiter
 	full := &easyLimiter{hits: map[string][]time.Time{}, maxPer: time.Hour, lastSweep: t0}
 	for i := 0; i < easyLimitMaxKeys; i++ {
-		full.hits["x"+strconv.Itoa(i)] = []time.Time{t0}
+		full.hits["x"+strconv.Itoa(i)] = []time.Time{t0.Add(time.Duration(i) * time.Millisecond)}
 	}
-	if full.allow("fremd", 5, time.Hour, t0) {
-		t.Error("neuer Schlüssel über der Obergrenze angenommen")
+	if !full.allow("fremd", 5, time.Hour, t0.Add(time.Second)) {
+		t.Error("neuer Schlüssel über der Obergrenze abgewiesen")
 	}
-	if !full.allow("x1", 5, time.Hour, t0) {
+	if len(full.hits) != easyLimitMaxKeys {
+		t.Errorf("Schlüssel = %d", len(full.hits))
+	}
+	if _, ok := full.hits["x0"]; ok {
+		t.Error("ältester Schlüssel nicht verdrängt")
+	}
+	if !full.allow("x1", 5, time.Hour, t0.Add(time.Second)) {
 		t.Error("bekannter Schlüssel abgewiesen")
+	}
+}
+
+// Überlauf über allow(): Verdrängen in Einfügereihenfolge, nie Abweisen, Größe bleibt begrenzt.
+func TestEasyLimiterOverflowEvictsOldest(t *testing.T) {
+	l := &easyLimiter{hits: map[string][]time.Time{}}
+	now := time.Now()
+	for i := 0; i < easyLimitMaxKeys+10; i++ {
+		if !l.allow("k"+strconv.Itoa(i), 5, time.Hour, now) {
+			t.Fatalf("Schlüssel %d abgewiesen", i)
+		}
+	}
+	if len(l.hits) != easyLimitMaxKeys {
+		t.Fatalf("Schlüssel = %d", len(l.hits))
+	}
+	if _, ok := l.hits["k0"]; ok {
+		t.Error("k0 nicht verdrängt")
+	}
+	if _, ok := l.hits["k"+strconv.Itoa(easyLimitMaxKeys+9)]; !ok {
+		t.Error("neuester Schlüssel fehlt")
+	}
+}
+
+// Die Zähler der Terminals sind ein eigener Namensraum: Fremde können sie weder füllen noch verdrängen.
+func TestTerminalLimitIndependentOfGuestFlood(t *testing.T) {
+	if terminalLimit == easyLimit {
+		t.Fatal("Terminal-Zähler teilt sich den Zähler der Gäste")
+	}
+	key := "asset:" + strings.Repeat("a", 8) + "-flood"
+	terminalLimit.forget(key)
+	defer terminalLimit.forget(key)
+	now := time.Now()
+	for i := 0; i < 30; i++ {
+		if !terminalLimit.allow(key, 30, time.Hour, now) {
+			t.Fatalf("Terminal-Zähler zu früh voll: %d", i)
+		}
+	}
+	for i := 0; i < easyLimitMaxKeys+100; i++ { // Gäste fluten ihren Zähler
+		easyLimit.allow("flood"+strconv.Itoa(i), 5, time.Hour, now)
+	}
+	if terminalLimit.allow(key, 30, time.Hour, now) {
+		t.Error("Zähler des Terminals wurde durch Gäste zurückgesetzt")
+	}
+	for i := 0; i < easyLimitMaxKeys+100; i++ {
+		easyLimit.forget("flood" + strconv.Itoa(i))
+	}
+}
+
+// IPv6 zählt je /64, IPv4 je Adresse; die Bremse der Meldungen und der Gast-Wege nutzen denselben Schlüssel.
+func TestGuestAddrKeyIPv6Prefix(t *testing.T) {
+	a, b := guestAddrKey("2001:db8:1:2:aaaa::1"), guestAddrKey("2001:db8:1:2:bbbb::9")
+	if a != b || a != "2001:db8:1:2::/64" {
+		t.Errorf("gleiches /64: %q %q", a, b)
+	}
+	if c := guestAddrKey("2001:db8:1:3::1"); c == a {
+		t.Error("anderes /64 hat denselben Schlüssel")
+	}
+	if guestAddrKey("203.0.113.7") != "203.0.113.7" || guestAddrKey("::ffff:203.0.113.7") != "203.0.113.7" {
+		t.Error("IPv4")
 	}
 }
 

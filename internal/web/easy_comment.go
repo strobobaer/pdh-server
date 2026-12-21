@@ -297,8 +297,10 @@ func (h *Handler) EasyCommentWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusTooManyRequests, "too many")
 		return
 	}
-	// derselbe Originaltext am selben Vorgang binnen 10 Minuten: verworfen (still als gespeichert gemeldet),
-	// noch vor der Übersetzung; das Kontingent geht zurück
+	// derselbe Originaltext am selben Vorgang binnen 10 Minuten ist schon gespeichert (echte Dublette, als gespeichert
+	// gemeldet), noch vor der Übersetzung; das Kontingent geht zurück. Der Zähler verdrängt bei Überlauf den ältesten
+	// Eintrag und lehnt nie ab – ein Treffer heißt immer: wirklich schon gespeichert. Scheitert das Speichern
+	// unten, gibt der aufgeschobene Aufruf den Eintrag wieder frei (jeder Fehlerweg und jede Panik).
 	dupKey := "ccdup:" + in.ID + ":" + easyTextHash(in.Name+"|"+in.Text)
 	if !easyLimit.allow(dupKey, 1, 10*time.Minute, now) {
 		booking.refund()

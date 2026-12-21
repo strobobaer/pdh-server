@@ -327,7 +327,7 @@ func (h *Handler) TerminalReportSubmit(typ string) http.HandlerFunc {
 				return
 			}
 		}
-		if !easyLimit.allow("asset:"+infra, 30, time.Hour, time.Now()) {
+		if !terminalLimit.allow("asset:"+infra, 30, time.Hour, time.Now()) {
 			back("rate")
 			return
 		}
@@ -437,7 +437,7 @@ func (h *Handler) terminalReportSubmitJSON(w http.ResponseWriter, r *http.Reques
 			a.Name = kurz
 		}
 		in.Name = a.Name
-		if !easyLimit.allow("asset:"+infra, 30, time.Hour, time.Now()) {
+		if !terminalLimit.allow("asset:"+infra, 30, time.Hour, time.Now()) {
 			return terminalReportWizFail("rate", nil)
 		}
 		title, desc := easyComposeFrom(in, in.Text, "Deutsch", true, "Gemeldet am Anlagenterminal")

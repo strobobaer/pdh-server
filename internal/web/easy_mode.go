@@ -222,13 +222,19 @@ type easyLimiter struct {
 	hits      map[string][]time.Time
 	maxPer    time.Duration // längstes bisher verlangtes Fenster
 	lastSweep time.Time
+	order     []string // Einfügereihenfolge der Schlüssel (für das Verdrängen des ältesten)
 }
 
-// easyLimitMaxKeys: Obergrenze der gemerkten Schlüssel; darüber werden neue Schlüssel abgewiesen (Schutz
-// vor Speicherwachstum durch erfundene Schlüssel).
+// easyLimitMaxKeys: Obergrenze der gemerkten Schlüssel (Schutz vor Speicherwachstum durch erfundene
+// Schlüssel). Darüber wird der älteste Schlüssel verdrängt – neue Absender werden nie abgewiesen,
+// nur weil jemand die Liste gefüllt hat.
 const easyLimitMaxKeys = 50000
 
 var easyLimit = &easyLimiter{hits: map[string][]time.Time{}}
+
+// terminalLimit: eigener Zähler der angemeldeten Anlagenterminals (Schlüssel "asset:<Anlage>"),
+// getrennt von den Zählern ohne Anmeldung – Fremde können ihn weder füllen noch verdrängen.
+var terminalLimit = &easyLimiter{hits: map[string][]time.Time{}}
 
 // forget vergisst einen Schlüssel (z. B. wenn der gezählte Versuch nicht gespeichert wurde).
 func (l *easyLimiter) forget(key string) {
@@ -245,6 +251,40 @@ func (l *easyLimiter) sweep(now time.Time) {
 		}
 	}
 	l.lastSweep = now
+	if len(l.order) > 2*len(l.hits)+1024 { // Warteschlange von Altlasten befreien
+		l.order = l.order[:0]
+		for k := range l.hits {
+			l.order = append(l.order, k)
+		}
+	}
+}
+
+// evictOldest verdrängt den ältesten Schlüssel (Sperre l.mu); amortisiert O(1) über die Einfügereihenfolge.
+func (l *easyLimiter) evictOldest() {
+	for len(l.order) > 0 {
+		k := l.order[0]
+		l.order = l.order[1:]
+		if _, ok := l.hits[k]; ok {
+			delete(l.hits, k)
+			return
+		}
+	}
+	// keine Reihenfolge bekannt (Schlüssel von außen eingetragen): den mit dem ältesten letzten Treffer nehmen
+	var oldest string
+	var at time.Time
+	first := true
+	for k, ts := range l.hits {
+		var last time.Time
+		if len(ts) > 0 {
+			last = ts[len(ts)-1]
+		}
+		if first || last.Before(at) {
+			oldest, at, first = k, last, false
+		}
+	}
+	if !first {
+		delete(l.hits, oldest)
+	}
 }
 
 func (l *easyLimiter) allow(key string, max int, per time.Duration, now time.Time) bool {
@@ -253,11 +293,14 @@ func (l *easyLimiter) allow(key string, max int, per time.Duration, now time.Tim
 	if per > l.maxPer {
 		l.maxPer = per
 	}
-	if now.Sub(l.lastSweep) >= time.Minute || len(l.hits) >= easyLimitMaxKeys {
+	if now.Sub(l.lastSweep) >= time.Minute { // nur gelegentlich: nicht bei jedem Aufruf alle Schlüssel durchlaufen
 		l.sweep(now)
 	}
-	if _, known := l.hits[key]; !known && len(l.hits) >= easyLimitMaxKeys {
-		return false
+	if _, known := l.hits[key]; !known {
+		if len(l.hits) >= easyLimitMaxKeys {
+			l.evictOldest()
+		}
+		l.order = append(l.order, key)
 	}
 	keep := l.hits[key][:0]
 	for _, t := range l.hits[key] {
@@ -404,13 +447,14 @@ func (h *Handler) EasyReportWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	if !easyLimit.allow("ip:"+easyClient(r), 6, 10*time.Minute, now) || !easyLimit.allow("asset:"+strings.ToLower(id), 30, time.Hour, now) {
-		fail(http.StatusTooManyRequests, "too many")
-		return
-	}
+	// erst prüfen, ob die Anlage existiert: erfundene Kennungen legen keinen Zähler an
 	name, _, _ := h.easyAsset(ctx, id)
 	if name == "" {
 		fail(http.StatusNotFound, "asset")
+		return
+	}
+	if !easyLimit.allow("ip:"+guestAddrKey(easyClient(r)), 6, 10*time.Minute, now) || !easyLimit.allow("asset:"+strings.ToLower(id), 30, time.Hour, now) {
+		fail(http.StatusTooManyRequests, "too many")
 		return
 	}
 	lang := h.requestLang(r)
