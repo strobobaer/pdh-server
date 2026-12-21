@@ -278,7 +278,7 @@ func TestAdminGate3ReportDryRun(t *testing.T) {
 	found := false
 	adminHomeReported.Lock()
 	for k := range adminHomeReported.m {
-		if strings.HasPrefix(k, u.ID+"|datensatz:") {
+		if strings.HasPrefix(k, u.ID+"|Datensatz ") {
 			found = true
 		}
 	}

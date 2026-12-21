@@ -1,3 +1,4 @@
+system.admin_home_switch
 system.backup
 system.certs
 system.certs_admin

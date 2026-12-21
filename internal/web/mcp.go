@@ -200,7 +200,7 @@ func (h *Handler) MCPServe(w http.ResponseWriter, r *http.Request) {
 	}
 	r = r.WithContext(context.WithValue(r.Context(), "user", user))
 	// Administrator mit Stammabteilung: der Schlüssel sieht nur diese (nie eine Freigabe, admin_home_gate.go)
-	r = r.WithContext(withAdminActor(r.Context(), user.ID, ""))
+	r = r.WithContext(withAdminActorWay(r.Context(), user.ID, "", adminWayMCP, r.URL.Path))
 	if !h.hasPerm(r, permMCPUse) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Kein Recht „KI-Zugang (MCP)“."})
 		return

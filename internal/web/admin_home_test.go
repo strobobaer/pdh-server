@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -57,6 +58,55 @@ func TestAdminHomeRecordRe(t *testing.T) {
 		if adminHomeRecordRe.MatchString(p) != ok {
 			t.Errorf("%s: erwartet %v", p, ok)
 		}
+	}
+}
+
+// Der Schalter der Abteilungsgrenze hat sein eigenes Recht (nur überall) im Rechte-Tor.
+func TestAdminHomeSwitchGateRule(t *testing.T) {
+	_, perm, refType, _, ok := matchGate("POST", "/admin/security/admin-home")
+	if !ok || perm != permAdminHomeSwitch || refType != gateEverywhere {
+		t.Fatalf("Regel fehlt oder falsch: ok=%v perm=%q ref=%q", ok, perm, refType)
+	}
+	if _, p, _, _, ok := matchGate("POST", "/admin/security"); !ok || p != permSecurity {
+		t.Fatal("Regel der Security-Seite darf sich nicht ändern")
+	}
+}
+
+// Zugangsweg im Protokoll des Probelaufs: ohne Sitzung Bearer, mit Cookie-Sitzung Cookie, ausdrücklich gesetzte Wege bleiben.
+func TestAdminActorWay(t *testing.T) {
+	if a, _ := adminActorOf(withAdminActor(context.Background(), "u", "")); a.way != adminWayBearer {
+		t.Errorf("ohne Fingerabdruck: %q", a.way)
+	}
+	if a, _ := adminActorOf(withAdminActor(context.Background(), "u", "fp")); a.way != adminWayCookie {
+		t.Errorf("mit Fingerabdruck: %q", a.way)
+	}
+	if a, _ := adminActorOf(withAdminActorWay(context.Background(), "u", "", adminWayMCP, "/mcp")); a.way != adminWayMCP || a.path != "/mcp" {
+		t.Errorf("gesetzter Weg: %+v", a)
+	}
+	for path, want := range map[string]string{"/copilot/x": adminWayCopilot, "/api/app/x": adminWayApp, "/api/v1/faults": adminWayBearer} {
+		if got := adminWayOf(httptest.NewRequest("GET", path, nil)); got != want {
+			t.Errorf("%s: %q, erwartet %q", path, got, want)
+		}
+	}
+	r := httptest.NewRequest("GET", "/faults", nil)
+	r.AddCookie(&http.Cookie{Name: "pdh_token", Value: "a.b.c"})
+	if adminWayOf(r) != adminWayCookie {
+		t.Error("Cookie-Anfrage")
+	}
+}
+
+// Das Protokoll fasst Adressen mit Kennungen zusammen und meldet je Person, Adresse und Weg einmal.
+func TestAdminHomeLogDedupe(t *testing.T) {
+	adminHomeReported.Lock()
+	adminHomeReported.m = map[string]bool{}
+	adminHomeReported.Unlock()
+	before := adminHomeReports.Load()
+	id1, id2 := "01a1f566-b4d2-783f-b0f7-e6e42ee3deae", "11a1f566-b4d2-783f-b0f7-e6e42ee3deae"
+	adminHomeLogWay("p", "/faults/"+id1, adminWayCookie)
+	adminHomeLogWay("p", "/faults/"+id2, adminWayCookie) // gleiche Art der Adresse
+	adminHomeLogWay("p", "/faults/"+id2, adminWayApp)    // anderer Weg
+	if got := adminHomeReports.Load() - before; got != 2 {
+		t.Fatalf("erwartet 2 Meldungen, gezählt %d", got)
 	}
 }
 

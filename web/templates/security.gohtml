@@ -39,6 +39,46 @@
     {{end}}
   </section>
 
+  <section class="card" id="admin-home">
+    <h2>{{t "Abteilungsgrenze für Administratoren"}}</h2>
+    <p class="sec-note">{{t "Ein Administrator mit Stammabteilung sieht standardmäßig nur diese Abteilung samt Unterabteilungen. Für eine andere Abteilung fragt das PDH beim Öffnen mit dem Kennwort nach (15 Minuten gültig)."}}</p>
+    {{if eq .AdminHome.Mode "on"}}
+    <div class="sec-row ok"><i class="ti ti-circle-check" aria-hidden="true"></i><b>{{t "An"}}</b><span>{{t "Die Grenze gilt. Administratoren mit Stammabteilung kommen an fremde Abteilungen nur mit ihrem Kennwort."}}</span></div>
+    {{else if eq .AdminHome.Mode "report"}}
+    <div class="sec-row warn"><i class="ti ti-eye" aria-hidden="true"></i><b>{{t "Nur melden"}}</b><span>{{t "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde: bei Seiten, gefilterten Listen und Live-Verbindungen, mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte)."}}</span></div>
+    {{else}}
+    <div class="sec-row info"><i class="ti ti-info-circle" aria-hidden="true"></i><b>{{t "Aus"}}</b><span>{{t "Die Grenze ist ausgeschaltet. Administratoren sehen wie bisher alle Abteilungen."}}</span></div>
+    {{end}}
+    <p class="sec-note">{{t "Meldungen des Probelaufs seit dem Start dieses Servers:"}} <strong>{{.AdminHome.Reports}}</strong></p>
+    <h3 class="sec-note">{{t "Administratoren mit Stammabteilung"}}</h3>
+    {{if .AdminHome.Admins}}
+    <table class="sec-table"><thead><tr><th>{{t "Name"}}</th><th>{{t "Stammabteilung"}}</th></tr></thead><tbody>
+      {{range .AdminHome.Admins}}<tr><td>{{.Name}}</td><td>{{.Dept}}</td></tr>{{end}}
+    </tbody></table>
+    {{else}}
+    <p class="sec-note">{{t "Kein Administrator hat eine Stammabteilung. Dann ändert die Grenze nichts."}}</p>
+    {{end}}
+    {{if .AdminHome.NoHome}}<p class="sec-note">{{t "Administratoren ohne Stammabteilung (für sie ändert sich nichts):"}} <strong>{{.AdminHome.NoHome}}</strong></p>{{end}}
+    {{if .AdminHome.CanSwitch}}
+    <form method="post" action="/admin/security/admin-home">
+      <div class="sec-grid">
+        <div class="sec-field"><label for="ah-mode">{{t "Neuer Stand"}}</label>
+          <select id="ah-mode" name="mode" class="form-input">
+            <option value="off"{{if eq .AdminHome.Mode "off"}} selected{{end}}>{{t "Aus"}}</option>
+            <option value="report"{{if eq .AdminHome.Mode "report"}} selected{{end}}>{{t "Nur melden"}}</option>
+            <option value="on"{{if eq .AdminHome.Mode "on"}} selected{{end}}>{{t "An"}}</option>
+          </select></div>
+        <div class="sec-field"><label for="ah-pw">{{t "Dein Kennwort zur Bestätigung"}}</label>
+          <input id="ah-pw" name="password" type="password" class="form-input" autocomplete="current-password" required></div>
+      </div>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-shield-check"></i> {{t "Abteilungsgrenze umschalten"}}</button>
+    </form>
+    <p class="sec-note">{{t "Jedes Umschalten steht im Anmeldeprotokoll, alle Administratoren bekommen eine Nachricht. Vor „An“ zuerst einige Tage „Nur melden“ laufen lassen und das Server-Protokoll lesen."}}</p>
+    {{else}}
+    <p class="sec-note">{{t "Umschalten darf nur, wer das Recht „Abteilungsgrenze der Administratoren umschalten“ hat (überall vergeben), und nur am aktiven Server."}}</p>
+    {{end}}
+  </section>
+
   {{if .SMTP.Show}}
   <section class="card" id="smtp-tls">
     <h2>{{t "E-Mail-Versand (SMTP): Prüfung der Verschlüsselung"}}</h2>

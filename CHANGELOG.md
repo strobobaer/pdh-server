@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.303] – 2026-12-21
+
+### Neu
+
+- Verwaltung → Security hat die neue Karte „Abteilungsgrenze für Administratoren“: Sie zeigt den Stand (aus, nur melden, an), die Administratoren mit Stammabteilung und die Zahl der Meldungen des Probelaufs. Der Schalter lässt sich dort umlegen – mit dem eigenen Kennwort als Bestätigung; jedes Umschalten steht im Anmeldeprotokoll und alle Administratoren bekommen eine Nachricht.
+- Der Probelauf („Nur melden“) meldet jetzt auch gefilterte Listen, Auswahlen und Live-Verbindungen im Server-Protokoll und nennt den Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte, Copilot).
+
+### Geändert
+
+- Neue Installationen starten mit der Abteilungsgrenze „aus“ (bisher „nur melden“). Bestehende Installationen behalten ihren Stand „nur melden“.
+
+### Sicherheit
+
+- Neues Recht „Abteilungsgrenze der Administratoren umschalten“ (`system.admin_home_switch`, nur für alle Abteilungen). Rollen mit „Rollen verwalten“ haben es mit dem Update bekommen. Auch ein Administrator mit Stammabteilung braucht für das Umschalten sein Kennwort, damit die Grenze nicht still umgangen wird. Die Notbremse in der Datenbank bleibt (`UPDATE app_settings SET value='off' WHERE key='rights.admin_home';`).
+
 ## [0.82.302] – 2026-12-20
 
 ### Neu

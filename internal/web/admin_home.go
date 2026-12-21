@@ -8,8 +8,10 @@ package web
 // danach gilt die Freigabe 15 Minuten für diese Abteilung in dieser Sitzung. Seiten ohne Abteilung (Einstellungen,
 // Rechte, Benutzer, Netz) fragen nie. Ohne Stammabteilung ändert sich nichts.
 //
-// Schalter app_settings „rights.admin_home“: "report" (Vorgabe: nichts ändert sich, das PDH protokolliert nur,
-// wo es fragen würde), "on" (scharf), "off" (aus). Die Freigaben liegen im Speicher je Server (keine
+// Schalter app_settings „rights.admin_home“: "off" (Ersteinstellung bei neuen Installationen), "report" (nichts ändert
+// sich, das PDH protokolliert nur, wo es fragen würde – auch bei gefilterten Listen und Live-Verbindungen, mit
+// Zugangsweg), "on" (scharf). Umschalten in der Oberfläche (Verwaltung → Security, Karte „Abteilungsgrenze“, Recht
+// system.admin_home_switch, Kennwortbestätigung) oder – Notbremse – in der Datenbank. Die Freigaben liegen im Speicher je Server (keine
 // Migration): nach einem Neustart oder Rollentausch fragt das PDH einmal neu.
 
 import (
@@ -38,11 +40,32 @@ type adminSessKey struct{}
 // dort gilt nur die Stammabteilung, Freigaben fremder Abteilungen gibt es nur in der Oberfläche.
 type adminActorKey struct{}
 
-type adminActor struct{ uid, fp string }
+// way: Zugangsweg der Anfrage (nur fürs Protokoll des Probelaufs); path: Adresse der Anfrage (ebenso, darf leer sein).
+type adminActor struct{ uid, fp, way, path string }
 
-// withAdminActor hängt die handelnde Person an den Kontext.
+// Zugangswege im Protokoll des Probelaufs (Modus „report“).
+const (
+	adminWayCookie  = "Cookie"
+	adminWayBearer  = "Bearer"
+	adminWayApp     = "App"
+	adminWayMCP     = "KI-Zugang"
+	adminWayCard    = "Karte"
+	adminWayCopilot = "Copilot"
+)
+
+// withAdminActor hängt die handelnde Person an den Kontext. Der Zugangsweg folgt dem Fingerabdruck: mit Sitzung
+// „Cookie“, ohne „Bearer“; wer es genauer weiß, nimmt withAdminActorWay.
 func withAdminActor(ctx context.Context, uid, fp string) context.Context {
-	return context.WithValue(ctx, adminActorKey{}, adminActor{uid: uid, fp: fp})
+	way := adminWayBearer
+	if fp != "" {
+		way = adminWayCookie
+	}
+	return withAdminActorWay(ctx, uid, fp, way, "")
+}
+
+// withAdminActorWay: wie withAdminActor, dazu Zugangsweg und Adresse der Anfrage (für das Protokoll des Probelaufs).
+func withAdminActorWay(ctx context.Context, uid, fp, way, path string) context.Context {
+	return context.WithValue(ctx, adminActorKey{}, adminActor{uid: uid, fp: fp, way: way, path: path})
 }
 
 func adminActorOf(ctx context.Context) (adminActor, bool) {
@@ -72,14 +95,15 @@ var adminHomeReported = struct {
 	m map[string]bool
 }{m: map[string]bool{}}
 
-// adminHomeMode: "report" (Vorgabe), "on" oder "off"; zehn Sekunden zwischengespeichert.
+// adminHomeMode: "off" (Ersteinstellung: fehlt die Zeile, gilt „aus“), "report" oder "on"; zehn Sekunden zwischengespeichert.
+// Bestehende Installationen behalten ihren bisherigen Stand: Migration 428 legt die Zeile mit „report“ an, wo sie fehlte.
 func (h *Handler) adminHomeMode(ctx context.Context) string {
 	adminHomeModeCache.Lock()
 	defer adminHomeModeCache.Unlock()
 	if adminHomeModeCache.val != "" && time.Since(adminHomeModeCache.at) < 10*time.Second {
 		return adminHomeModeCache.val
 	}
-	v := "report"
+	v := "off"
 	if err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, adminHomeSetting).Scan(&v); err != nil && !isNoRows(err) {
 		// Lesefehler: nie „report“ oder „off“ daraus ableiten (0.82.284, Fail-closed). Ohne gültigen Zwischenspeicher gilt
 		// „on“ (nur Administratoren mit Stammabteilung werden dadurch eingeschränkt); der Fehler wird nicht zwischengespeichert.
@@ -87,8 +111,8 @@ func (h *Handler) adminHomeMode(ctx context.Context) string {
 		return "on"
 	}
 	v = strings.ToLower(strings.TrimSpace(v))
-	if v != "on" && v != "off" {
-		v = "report"
+	if v != "on" && v != "report" {
+		v = "off" // fehlt, leer oder unbekannt: wie „aus“ (die Ersteinstellung)
 	}
 	adminHomeModeCache.val, adminHomeModeCache.at = v, time.Now()
 	return v
@@ -171,9 +195,9 @@ func withSessionFingerprint(r *http.Request) *http.Request {
 	if u := getUser(r); u != nil && u.ID != "" {
 		if strings.HasPrefix(r.URL.Path, "/copilot/") { // Copilot: wie der KI-Zugang nur die Stammabteilung, keine Freigaben
 			ctx = context.WithValue(ctx, adminSessKey{}, "")
-			ctx = withAdminActor(ctx, u.ID, "")
+			ctx = withAdminActorWay(ctx, u.ID, "", adminWayCopilot, r.URL.Path)
 		} else {
-			ctx = withAdminActor(ctx, u.ID, fp)
+			ctx = withAdminActorWay(ctx, u.ID, fp, adminWayCookie, r.URL.Path)
 		}
 	}
 	return r.WithContext(ctx)
@@ -203,9 +227,22 @@ func (h *Handler) adminHomeSubtree(ctx context.Context, roots []string) ([]strin
 func (h *Handler) adminHomeDepts(ctx context.Context, userID, roleKey string) []string {
 	deps, mode := h.adminHomeDeptsMode(ctx, userID, roleKey)
 	if mode != "on" {
+		if mode == "report" && len(deps) > 0 {
+			// Probelauf: gefilterte Listen, Auswahlen und Live-Verbindungen gehen hier durch. Nichts ändert sich, aber das
+			// Protokoll nennt, wo die Sicht im Modus „on“ auf die Stammabteilung enger würde.
+			adminHomeLogCtx(ctx, userID, adminHomeViewLabel(ctx))
+		}
 		return nil
 	}
 	return deps
+}
+
+// adminHomeViewLabel: Bezeichnung der gefilterten Sicht im Protokoll des Probelaufs („Sicht <Adresse>“).
+func adminHomeViewLabel(ctx context.Context) string {
+	if a, ok := adminActorOf(ctx); ok && a.path != "" {
+		return "Sicht " + a.path
+	}
+	return "Sicht (Liste, Auswahl oder Live-Verbindung)"
 }
 
 // adminHomeDeptsMode: wie adminHomeDepts, aber auch im Modus „report“ berechnet (für den vollständigen Probelauf:
