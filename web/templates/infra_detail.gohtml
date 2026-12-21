@@ -88,6 +88,7 @@
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-clock-hour-4"></i> Arbeitszeiten{{if .WorkTab.Count}} <b>{{.WorkTab.Count}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="records" href="?tab=records"><i class="ti ti-list-details"></i> Vorgänge</a>
   <a class="rec-tab" data-tab="timebook" href="?tab=timebook"><i class="ti ti-clock-hour-4"></i> {{t "Zeitbuchungen"}}</a>
+  <a class="rec-tab" data-tab="parts" href="?tab=parts"><i class="ti ti-package"></i> {{t "Ersatzteile"}}</a>
   <a class="rec-tab" data-tab="events" href="?tab=events"><i class="ti ti-timeline"></i> Anlagen-Historie</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
@@ -368,6 +369,14 @@
   <div class="card" id="infra-timebook">
     <div class="card-title"><span><i class="ti ti-clock-hour-4"></i> {{t "Zeitbuchungen"}}</span></div>
     <div class="tt-wrap" hx-get="/time/ziel/infra/{{.Node.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div>
+  </div>
+</div>
+
+<!-- ── Ersatzteile: Stücklisten der Anlage und bisher verwendete Teile (infra_parts_tab.go) ── -->
+<div class="rec-pane" data-pane="parts">
+  <div class="card" id="infra-parts">
+    <div class="card-title"><span><i class="ti ti-package"></i> {{t "Ersatzteile"}}</span></div>
+    <div hx-get="/infrastructure/{{.Node.ID}}/parts-tab" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div>
   </div>
 </div>
 

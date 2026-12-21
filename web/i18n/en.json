@@ -5916,5 +5916,21 @@
  "Stückliste übernehmen": "Apply bill of materials",
  "Stücklisten": "Bills of materials",
  "Teile dieses Vorgangs als Stückliste speichern": "Save the parts of this record as a bill of materials",
- "Teilweise reserviert: es fehlen noch %s.": "Partly reserved: %s still missing."
+ "Teilweise reserviert: es fehlen noch %s.": "Partly reserved: %s still missing.",
+ "Alternativartikel": "Alternative item",
+ "An dieser Anlage hängt noch keine Stückliste.": "No bill of materials is attached to this asset yet.",
+ "Bestätigung": "Confirmation",
+ "Bestätigung zurücknehmen": "Withdraw confirmation",
+ "Bisher verwendete Teile": "Parts used so far",
+ "Das sind die Teile, die bisher über Vorgänge dieser Anlage gebucht wurden – ein Vorschlag, gebucht wird hier nichts. Die verantwortliche Person bestätigt, ob es das Originalteil oder ein Alternativartikel ist.": "These are the parts that have been booked so far through records of this asset. This is only a suggestion; nothing is booked here. The responsible person confirms whether it is the original part or an alternative item.",
+ "Die Ersatzteile konnten nicht geladen werden. Bitte erneut versuchen.": "The spare parts could not be loaded. Please try again.",
+ "Im Editor der Stückliste unter „Anlage“ wählen. Eine Stückliste bucht nichts.": "Choose the asset in the editor of the bill of materials under \"Asset\". A bill of materials books nothing.",
+ "Lagerbewegungen dieser Anlage": "Stock movements of this asset",
+ "Menge gesamt": "Total quantity",
+ "Originalteil": "Original part",
+ "Stückliste": "Bill of materials",
+ "Stückliste anhängen oder anlegen": "Attach or create a bill of materials",
+ "Stücklisten dieser Anlage": "Bills of materials of this asset",
+ "Von den Einzelbuchungen siehst du nur deine eigenen.": "Of the individual bookings you only see your own.",
+ "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "No spare part has been booked through records of this asset yet."
 }

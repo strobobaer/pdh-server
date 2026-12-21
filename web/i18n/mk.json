@@ -5916,5 +5916,21 @@
  "Stückliste übernehmen": "Преземи список на материјали",
  "Stücklisten": "Списоци на материјали",
  "Teile dieses Vorgangs als Stückliste speichern": "Зачувај ги деловите од овој запис како список на материјали",
- "Teilweise reserviert: es fehlen noch %s.": "Делумно резервирано: сè уште недостасува %s."
+ "Teilweise reserviert: es fehlen noch %s.": "Делумно резервирано: сè уште недостасува %s.",
+ "Alternativartikel": "Алтернативен артикл",
+ "An dieser Anlage hängt noch keine Stückliste.": "На оваа постројка сè уште не е закачен список на материјали.",
+ "Bestätigung": "Потврда",
+ "Bestätigung zurücknehmen": "Повлечи ја потврдата",
+ "Bisher verwendete Teile": "Досега употребени делови",
+ "Das sind die Teile, die bisher über Vorgänge dieser Anlage gebucht wurden – ein Vorschlag, gebucht wird hier nichts. Die verantwortliche Person bestätigt, ob es das Originalteil oder ein Alternativartikel ist.": "Ова се деловите што досега се книжени преку записите на оваа постројка. Тоа е само предлог; овде ништо не се книжи. Одговорното лице потврдува дали станува збор за оригинален дел или за алтернативен артикл.",
+ "Die Ersatzteile konnten nicht geladen werden. Bitte erneut versuchen.": "Резервните делови не можеа да се вчитаат. Обидете се повторно.",
+ "Im Editor der Stückliste unter „Anlage“ wählen. Eine Stückliste bucht nichts.": "Изберете ја постројката во уредникот на списокот на материјали, под „Постројка“. Списокот на материјали ништо не книжи.",
+ "Lagerbewegungen dieser Anlage": "Движења на залиха на оваа постројка",
+ "Menge gesamt": "Вкупна количина",
+ "Originalteil": "Оригинален дел",
+ "Stückliste": "Список на материјали",
+ "Stückliste anhängen oder anlegen": "Закачи или создај список на материјали",
+ "Stücklisten dieser Anlage": "Списоци на материјали на оваа постројка",
+ "Von den Einzelbuchungen siehst du nur deine eigenen.": "Од поединечните книжења ги гледате само вашите.",
+ "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Преку записите на оваа постројка сè уште не е книжен резервен дел."
 }

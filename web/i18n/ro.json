@@ -5916,5 +5916,21 @@
  "Stückliste übernehmen": "Preia lista de materiale",
  "Stücklisten": "Liste de materiale",
  "Teile dieses Vorgangs als Stückliste speichern": "Salvează piesele acestei intrări ca listă de materiale",
- "Teilweise reserviert: es fehlen noch %s.": "Rezervat parțial: mai lipsesc %s."
+ "Teilweise reserviert: es fehlen noch %s.": "Rezervat parțial: mai lipsesc %s.",
+ "Alternativartikel": "Articol alternativ",
+ "An dieser Anlage hängt noch keine Stückliste.": "La acest utilaj nu este atașată încă nicio listă de materiale.",
+ "Bestätigung": "Confirmare",
+ "Bestätigung zurücknehmen": "Retrage confirmarea",
+ "Bisher verwendete Teile": "Piese folosite până acum",
+ "Das sind die Teile, die bisher über Vorgänge dieser Anlage gebucht wurden – ein Vorschlag, gebucht wird hier nichts. Die verantwortliche Person bestätigt, ob es das Originalteil oder ein Alternativartikel ist.": "Acestea sunt piesele înregistrate până acum prin intrările acestui utilaj. Este doar o sugestie; aici nu se înregistrează nimic. Persoana responsabilă confirmă dacă este piesa originală sau un articol alternativ.",
+ "Die Ersatzteile konnten nicht geladen werden. Bitte erneut versuchen.": "Piesele de schimb nu au putut fi încărcate. Încearcă din nou.",
+ "Im Editor der Stückliste unter „Anlage“ wählen. Eine Stückliste bucht nichts.": "Alege utilajul în editorul listei de materiale, la „Utilaj”. O listă de materiale nu înregistrează nimic.",
+ "Lagerbewegungen dieser Anlage": "Mișcările de stoc ale acestui utilaj",
+ "Menge gesamt": "Cantitate totală",
+ "Originalteil": "Piesă originală",
+ "Stückliste": "Listă de materiale",
+ "Stückliste anhängen oder anlegen": "Atașează sau creează o listă de materiale",
+ "Stücklisten dieser Anlage": "Listele de materiale ale acestui utilaj",
+ "Von den Einzelbuchungen siehst du nur deine eigenen.": "Dintre înregistrările individuale le vezi doar pe ale tale.",
+ "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Nu a fost înregistrată încă nicio piesă de schimb prin intrările acestui utilaj."
 }

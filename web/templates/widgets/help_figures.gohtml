@@ -319,6 +319,26 @@
 </figure>
 {{end}}
 
+{{/* Reiter „Ersatzteile“ an der Anlage (0.82.315) */}}
+{{define "hb-fig-anlageteile"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 200" role="img" aria-label="Reiter Ersatzteile an der Anlage: Stücklisten, bisher verwendete Teile als Vorschlag, Originalteil oder Alternativartikel bestätigen">
+  <rect class="bg3" x="10" y="10" width="620" height="28" rx="6"/>
+  <text x="20" y="28" class="t-m">Übersicht</text><text x="85" y="28" class="t-m">Vorgänge</text><text x="150" y="28" class="t-m">Zeitbuchungen</text>
+  <rect class="acl" x="240" y="14" width="90" height="20" rx="5"/><text x="285" y="28" class="t-c t-b">Ersatzteile</text>
+  <text x="350" y="28" class="t-m">Anlagen-Historie</text>
+  <text x="14" y="60" class="t-b">Stücklisten dieser Anlage</text>
+  <rect class="bg" x="10" y="68" width="620" height="28" rx="6"/><text x="20" y="86">Wartungssatz Pumpe P-12</text><text x="420" y="86" class="t-m">5 Positionen · 1 nicht im Lager</text>
+  <text x="14" y="118" class="t-b">Bisher verwendete Teile</text>
+  <rect class="am" x="10" y="126" width="620" height="28" rx="6"/><text x="20" y="144" class="t-b">6205-2RS</text><text x="120" y="144">Rillenkugellager</text><text x="330" y="144" class="t-m">4 Stk · 2 Vorgänge</text>
+  <rect class="bg" x="460" y="131" width="80" height="18" rx="5"/><text x="500" y="144" class="t-c">Originalteil</text>
+  <rect class="bg" x="546" y="131" width="78" height="18" rx="5"/><text x="585" y="144" class="t-c">Alternativ</text>
+  <rect class="gr" x="10" y="160" width="620" height="28" rx="6"/><text x="20" y="178" class="t-b">K-4711</text><text x="120" y="178">Keilriemen</text><text x="330" y="178" class="t-m">Alternativartikel · bestätigt von der Verantwortlichen</text>
+</svg>
+<figcaption>Oben die Stücklisten der Anlage, darunter die bisher verwendeten Teile: gelb noch ein Vorschlag, grün bestätigt. Bestätigen kann die verantwortliche Person oder der Bereichsadministrator; gebucht wird dabei nichts.</figcaption>
+</figure>
+{{end}}
+
 {{/* Umbuchen (0.82.103) */}}
 {{define "hb-fig-transfer"}}
 <figure class="hb-fig">

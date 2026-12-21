@@ -5916,5 +5916,21 @@
  "Stückliste übernehmen": "Malzeme listesini al",
  "Stücklisten": "Malzeme listeleri",
  "Teile dieses Vorgangs als Stückliste speichern": "Bu kaydın parçalarını malzeme listesi olarak kaydet",
- "Teilweise reserviert: es fehlen noch %s.": "Kısmen rezerve edildi: %s eksik."
+ "Teilweise reserviert: es fehlen noch %s.": "Kısmen rezerve edildi: %s eksik.",
+ "Alternativartikel": "Alternatif ürün",
+ "An dieser Anlage hängt noch keine Stückliste.": "Bu tesise henüz bir malzeme listesi bağlanmadı.",
+ "Bestätigung": "Onay",
+ "Bestätigung zurücknehmen": "Onayı geri al",
+ "Bisher verwendete Teile": "Şimdiye kadar kullanılan parçalar",
+ "Das sind die Teile, die bisher über Vorgänge dieser Anlage gebucht wurden – ein Vorschlag, gebucht wird hier nichts. Die verantwortliche Person bestätigt, ob es das Originalteil oder ein Alternativartikel ist.": "Bunlar, bu tesisin kayıtları üzerinden şimdiye kadar işlenen parçalardır. Yalnızca bir öneridir; burada hiçbir şey işlenmez. Sorumlu kişi, bunun orijinal parça mı yoksa alternatif ürün mü olduğunu onaylar.",
+ "Die Ersatzteile konnten nicht geladen werden. Bitte erneut versuchen.": "Yedek parçalar yüklenemedi. Lütfen tekrar dene.",
+ "Im Editor der Stückliste unter „Anlage“ wählen. Eine Stückliste bucht nichts.": "Tesisi malzeme listesi düzenleyicisinde „Tesis” alanından seç. Malzeme listesi hiçbir şey işlemez.",
+ "Lagerbewegungen dieser Anlage": "Bu tesisin stok hareketleri",
+ "Menge gesamt": "Toplam miktar",
+ "Originalteil": "Orijinal parça",
+ "Stückliste": "Malzeme listesi",
+ "Stückliste anhängen oder anlegen": "Malzeme listesi bağla veya oluştur",
+ "Stücklisten dieser Anlage": "Bu tesisin malzeme listeleri",
+ "Von den Einzelbuchungen siehst du nur deine eigenen.": "Tekil kayıtlardan yalnızca kendi kayıtlarını görürsün.",
+ "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Bu tesisin kayıtları üzerinden henüz yedek parça işlenmedi."
 }

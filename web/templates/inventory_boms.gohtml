@@ -82,6 +82,11 @@
             <select id="bl-dept" class="form-input" name="department_id">
               <option value="">Alle (ohne Abteilung)</option>
               {{$cur := .DeptID}}{{range $.Depts}}<option value="{{.Value}}"{{if eq .Value $cur}} selected{{end}}>{{.Label}}</option>{{end}}            </select></div>
+          <div><label class="form-label" for="bl-infra">Anlage</label>
+            <select id="bl-infra" class="form-input" name="infrastructure_id">
+              <option value="">Keine Anlage</option>
+              {{$ci := .InfraID}}{{range $.Infras}}<option value="{{.Value}}"{{if eq .Value $ci}} selected{{end}}>{{.Label}}</option>{{end}}
+            </select></div>
           <div><label class="form-label" for="bl-active">Zustand</label>
             <select id="bl-active" class="form-input" name="active"><option value="1"{{if .Active}} selected{{end}}>aktiv</option><option value="0"{{if not .Active}} selected{{end}}>inaktiv (nicht mehr zur Übernahme angeboten)</option></select></div>
         </div>
@@ -91,6 +96,7 @@
       </form>
       {{else}}
       {{if .DeptName}}<p class="bl-sub">Abteilung: {{.DeptName}}</p>{{end}}
+      {{if .InfraID}}<p class="bl-sub">Anlage: <a href="/infrastructure/{{.InfraID}}?tab=parts" style="color:var(--accent)">{{.InfraPath}}</a></p>{{end}}
       {{if .Description}}<p>{{.Description}}</p>{{end}}
       {{end}}
     </div>

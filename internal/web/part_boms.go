@@ -59,6 +59,7 @@ type bomItemView struct {
 // bomView: die gewählte Stückliste samt Positionen.
 type bomView struct {
 	ID, Name, Description, DeptID, DeptName string
+	InfraID, InfraPath                      string // Anlage, an der die Stückliste hängt (Migration 434), "" = keine
 	Active, CanEdit, CanDelete              bool
 	Items                                   []bomItemView
 	FreeCount                               int
@@ -71,6 +72,7 @@ type PartBomsPageData struct {
 	Boms      []bomListRow
 	Cur       *bomView
 	Depts     []partnerOption
+	Infras    []partnerOption // Anlagen, an die die Person die gewählte Stückliste hängen darf (infrastructure.edit)
 	Query     string
 	All       bool // auch inaktive zeigen
 	NewMode   bool
@@ -195,6 +197,9 @@ func (h *Handler) PartBomsPage(w http.ResponseWriter, r *http.Request) {
 			if cur.DeptID != "" && !slices.ContainsFunc(d.Depts, func(o partnerOption) bool { return o.Value == cur.DeptID }) {
 				d.Depts = append(d.Depts, partnerOption{Value: cur.DeptID, Label: cur.DeptName}) // die jetzige Abteilung bleibt wählbar
 			}
+			if cur.CanEdit {
+				d.Infras = h.bomInfraOptions(r, cur)
+			}
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -205,9 +210,10 @@ func (h *Handler) PartBomsPage(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) bomLoad(r *http.Request, id, edit string) (*bomView, error) {
 	ctx := r.Context()
 	v := &bomView{ID: id}
-	err := h.db.QueryRow(ctx, `SELECT b.name, b.description, COALESCE(b.department_id::text, ''), COALESCE(dp.name, ''), b.active
+	err := h.db.QueryRow(ctx, `SELECT b.name, b.description, COALESCE(b.department_id::text, ''), COALESCE(dp.name, ''), b.active,
+			COALESCE(b.infrastructure_id::text, ''), COALESCE(`+assetPathExpr("b.infrastructure_id")+`, '')
 		FROM part_boms b LEFT JOIN departments dp ON dp.id = b.department_id WHERE b.id = $1::uuid`, id).
-		Scan(&v.Name, &v.Description, &v.DeptID, &v.DeptName, &v.Active)
+		Scan(&v.Name, &v.Description, &v.DeptID, &v.DeptName, &v.Active, &v.InfraID, &v.InfraPath)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -288,6 +294,8 @@ func bomIsUnique(err error) bool {
 // bomHeader: die gelesenen Felder des Kopfes.
 type bomHeader struct {
 	name, desc, dept string
+	infra            string // Anlage ("" = keine); nur gültig mit infraSet
+	infraSet         bool   // das Formular nennt die Anlage (ältere Formulare tun es nicht: dann bleibt sie unverändert)
 	active           bool
 }
 
@@ -298,7 +306,12 @@ func bomHeaderFrom(r *http.Request) (bomHeader, string) {
 		dept:   strings.ToLower(strings.TrimSpace(r.PostFormValue("department_id"))),
 		active: r.PostFormValue("active") != "0",
 	}
+	if _, ok := r.PostForm["infrastructure_id"]; ok {
+		f.infraSet, f.infra = true, strings.ToLower(strings.TrimSpace(r.PostFormValue("infrastructure_id")))
+	}
 	switch {
+	case f.infra != "" && !bareUUIDRe.MatchString(f.infra):
+		return f, "Die Anlage ist ungültig."
 	case f.name == "":
 		return f, "Bitte einen Namen für die Stückliste eingeben."
 	case utf8.RuneCountInString(f.name) > bomNameMax:
@@ -416,9 +429,26 @@ func (h *Handler) PartBomEditWeb(w http.ResponseWriter, r *http.Request) {
 		bomBack(w, r, id, "", "Dafür fehlt dir das Recht in dieser Abteilung.")
 		return
 	}
+	// Anlage anhängen oder lösen: zusätzlich infrastructure.edit an der alten und der neuen Anlage (am Datensatz)
+	var curInfra string
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM part_boms WHERE id = $1::uuid`, id).Scan(&curInfra); err != nil {
+		bomBack(w, r, id, "", plainErr(err))
+		return
+	}
+	newInfra := curInfra
+	if f.infraSet && f.infra != curInfra {
+		if msg := h.bomInfraChangeOK(r, curInfra, f.infra); msg != "" {
+			bomBack(w, r, id, "", msg)
+			return
+		}
+		newInfra = f.infra
+	}
 	_, err = tx.Exec(ctx, `UPDATE part_boms SET name = $2, description = $3, department_id = NULLIF($4,'')::uuid, active = $5,
-			updated_at = NOW(), updated_by = NULLIF($6,'')::uuid WHERE id = $1::uuid`,
-		id, f.name, f.desc, f.dept, f.active, getUser(r).ID)
+			infrastructure_id = NULLIF($7,'')::uuid, updated_at = NOW(), updated_by = NULLIF($6,'')::uuid WHERE id = $1::uuid`,
+		id, f.name, f.desc, f.dept, f.active, getUser(r).ID, newInfra)
+	if err == nil && newInfra != curInfra {
+		err = h.bomInfraHistory(ctx, tx, getUser(r).ID, f.name, curInfra, newInfra)
+	}
 	if err == nil {
 		err = tx.Commit(ctx)
 	}

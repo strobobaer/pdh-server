@@ -1,0 +1,75 @@
+{{/* Reiter „Ersatzteile“ am Anlagenstamm (0.82.315, infra_parts_tab.go): Stücklisten der Anlage und bisher verwendete Teile.
+     Der gelbe Vorschlag kommt aus den bisherigen Buchungen; bestätigt wird als Originalteil oder Alternativartikel.
+     Nur Farben und Maße aus den Gestaltungswerten (tokens.css), damit Fiori und Fluent, hell und dunkel passen. */}}
+{{define "infra-parts"}}<style>
+.ip-box{margin-bottom:var(--sp-4, 16px)}
+.ip-box h4{margin:0 0 var(--sp-2, 8px);font-size:var(--fs-md, 14px)}
+.ip-hint{margin:0 0 var(--sp-2, 8px);font-size:var(--fs-xs, 12px);color:var(--muted)}
+.ip-tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm, 13px)}
+.ip-tbl th,.ip-tbl td{text-align:left;padding:var(--sp-1, 4px) var(--sp-2, 8px);border-bottom:1px solid var(--border);vertical-align:middle}
+.ip-tbl th{color:var(--muted);font-weight:600;font-size:var(--fs-xs, 12px)}
+.ip-tbl td.ip-num{white-space:nowrap}
+.ip-sug{background:var(--warn-soft)}
+.ip-badge{display:inline-block;padding:0 var(--sp-2, 8px);border-radius:var(--r-s, 4px);font-size:var(--fs-xs, 12px)}
+.ip-badge[data-kind="original"]{background:var(--ok-soft);color:var(--ok)}
+.ip-badge[data-kind="alternative"]{background:var(--info-soft);color:var(--info)}
+.ip-badge[data-kind="suggest"]{background:var(--warn-soft);color:var(--warn)}
+.ip-free{display:inline-block;padding:0 var(--sp-2, 8px);border-radius:var(--r-s, 4px);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-xs, 12px)}
+.ip-acts{display:flex;gap:var(--sp-1, 4px);flex-wrap:wrap}
+.ip-acts form{margin:0}
+.ip-moves{margin:var(--sp-1, 4px) 0 0;padding:0;list-style:none;font-size:var(--fs-xs, 12px);color:var(--muted)}
+.ip-moves li{padding:2px 0}
+.ip-err{color:var(--err)}
+</style>
+{{if .Err}}<p class="ip-err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</p>{{else}}
+<div class="ip-box" data-infra-boms>
+  <h4>{{t "Stücklisten dieser Anlage"}}</h4>
+  {{if .Boms}}
+  <table class="ip-tbl">
+    <thead><tr><th>{{t "Stückliste"}}</th><th>{{t "Positionen"}}</th><th>{{t "Abteilung"}}</th></tr></thead>
+    <tbody>
+    {{range .Boms}}<tr>
+      <td>{{if .Link}}<a href="/inventory/boms?bom={{.ID}}" style="color:var(--accent)">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Via}} <span class="ip-hint">· {{.Via}}</span>{{end}}</td>
+      <td class="ip-num">{{.Items}}{{if .Free}} <span class="ip-free">{{.Free}} {{t "nicht im Lager"}}</span>{{end}}</td>
+      <td>{{.Dept}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="ip-hint">{{t "An dieser Anlage hängt noch keine Stückliste."}}</p>
+  {{end}}
+  {{if .CanAttach}}<p><a class="btn btn-small" href="/inventory/boms"><i class="ti ti-list-details" aria-hidden="true"></i> {{t "Stückliste anhängen oder anlegen"}}</a></p>
+  <p class="ip-hint">{{t "Im Editor der Stückliste unter „Anlage“ wählen. Eine Stückliste bucht nichts."}}</p>{{end}}
+</div>
+
+<div class="ip-box" data-infra-used>
+  <h4>{{t "Bisher verwendete Teile"}}</h4>
+  <p class="ip-hint">{{t "Das sind die Teile, die bisher über Vorgänge dieser Anlage gebucht wurden – ein Vorschlag, gebucht wird hier nichts. Die verantwortliche Person bestätigt, ob es das Originalteil oder ein Alternativartikel ist."}}</p>
+  {{if .Parts}}
+  <div style="overflow-x:auto"><table class="ip-tbl">
+    <thead><tr><th>{{t "Teil"}}</th><th>{{t "Menge gesamt"}}</th><th>{{t "Vorgänge"}}</th><th>{{t "Zuletzt"}}</th><th>{{t "Bestätigung"}}</th>{{if .CanConfirm}}<th></th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Parts}}{{$p := .}}<tr{{if not .Kind}} class="ip-sug"{{end}} data-part="{{.PartID}}">
+      <td>{{if .Link}}<a href="/inventory/{{.PartID}}" style="color:var(--accent)"><strong>{{.Number}}</strong></a>{{else}}<strong>{{.Number}}</strong>{{end}} {{.Name}}
+        {{if .Moves}}<details><summary class="ip-hint">{{len .Moves}} {{t "Buchungen"}}</summary>
+          <ul class="ip-moves">{{range .Moves}}<li>{{.When}} · {{.Who}} · {{.Qty}} {{$p.Unit}}{{if .Title}} · {{if .URL}}<a href="{{.URL}}" style="color:var(--accent)">{{.Title}}</a>{{else}}{{.Title}}{{end}}{{end}}</li>{{end}}</ul>
+        </details>{{end}}</td>
+      <td class="ip-num">{{if .QtyText}}{{.QtyText}} {{.Unit}}{{else}}–{{end}}</td>
+      <td class="ip-num">{{if .Records}}{{.Records}}{{else}}–{{end}}</td>
+      <td class="ip-num">{{if .Last}}{{.Last}}{{else}}–{{end}}</td>
+      <td>{{if .Kind}}<span class="ip-badge" data-kind="{{.Kind}}">{{t .KindLabel}}</span>{{if .By}} <span class="ip-hint">{{.By}}</span>{{end}}{{else}}<span class="ip-badge" data-kind="suggest">{{t "Vorschlag"}}</span>{{end}}</td>
+      {{if $.CanConfirm}}<td><div class="ip-acts">
+        <form method="post" action="/infrastructure/{{$.ID}}/parts-confirm"><input type="hidden" name="part_id" value="{{.PartID}}"><input type="hidden" name="kind" value="original"><button class="btn btn-small" type="submit"{{if eq .Kind "original"}} disabled{{end}}>{{t "Originalteil"}}</button></form>
+        <form method="post" action="/infrastructure/{{$.ID}}/parts-confirm"><input type="hidden" name="part_id" value="{{.PartID}}"><input type="hidden" name="kind" value="alternative"><button class="btn btn-small" type="submit"{{if eq .Kind "alternative"}} disabled{{end}}>{{t "Alternativartikel"}}</button></form>
+        {{if .Kind}}<form method="post" action="/infrastructure/{{$.ID}}/parts-confirm"><input type="hidden" name="part_id" value="{{.PartID}}"><input type="hidden" name="kind" value="clear"><button class="btn btn-small" type="submit" aria-label="{{t "Bestätigung zurücknehmen"}}" title="{{t "Bestätigung zurücknehmen"}}"><i class="ti ti-x" aria-hidden="true"></i></button></form>{{end}}
+      </div></td>{{end}}
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{if not .Others}}<p class="ip-hint">{{t "Von den Einzelbuchungen siehst du nur deine eigenen."}}</p>{{end}}
+  {{else}}
+  <p class="ip-hint">{{t "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht."}}</p>
+  {{end}}
+  {{if .Others}}<p><a class="btn btn-small" href="/inventory/movements?anlage={{.ID}}"><i class="ti ti-list" aria-hidden="true"></i> {{t "Lagerbewegungen dieser Anlage"}}</a></p>{{end}}
+</div>
+{{end}}{{end}}

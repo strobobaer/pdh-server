@@ -53,6 +53,7 @@ func infraDetailTabs(f infraTabFlags) []workTab {
 		{true, workTab{"work", "Arbeitszeiten", "ti-clock-hour-4"}},
 		{true, workTab{"records", "Vorgänge", "ti-list-details"}},
 		{true, workTab{"timebook", "Zeitbuchungen", "ti-clock-hour-4"}},
+		{true, workTab{"parts", "Ersatzteile", "ti-package"}},
 		{true, workTab{"events", "Anlagen-Historie", "ti-timeline"}},
 		{true, workTab{"fields", "Feldsätze", "ti-forms"}},
 		{true, workTab{"docs", "Dokumente", "ti-paperclip"}},
