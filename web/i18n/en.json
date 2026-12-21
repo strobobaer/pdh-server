@@ -571,6 +571,8 @@
  "Neues Passwort": "New password",
  "Neues Passwort vergeben": "Set a new password",
  "Neues Passwort wiederholen": "Repeat new password",
+ "Aktuelles Passwort": "Current password",
+ "Gib dein aktuelles Passwort und zweimal das neue ein. Du bleibst auf diesem Gerät angemeldet, auf allen anderen meldest du dich neu an.": "Enter your current password and the new one twice. You stay signed in on this device; on all other devices you sign in again.",
  "Passwort anzeigen": "Show password",
  "Passwort verbergen": "Hide password",
  "Karte erkannt – Anmeldung läuft …": "Card recognized – signing in …",

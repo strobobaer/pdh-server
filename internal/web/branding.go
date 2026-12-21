@@ -439,6 +439,8 @@ type LoginData struct {
 	Token  string
 	Next   string   // Ziel nach der Anmeldung (z. B. gescannte QR-Infoseite)
 	Rules  []string // Passwort-Richtlinie ("reset", "change")
+	// Self: "change" aus dem Benutzermenü (angemeldet): fragt das aktuelle Passwort, Abbrechen führt zu Next.
+	Self bool
 	// Spiegel: Anmeldung abgewiesen (?spiegel=1, mirror.go)
 	Mirror    bool
 	MirrorURL string // aktiver Server; "" = unbekannt

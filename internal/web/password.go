@@ -313,3 +313,74 @@ func (h *Handler) AccountPasswordWeb(w http.ResponseWriter, r *http.Request) {
 func accountPasswordErrText(lang string, err error) string {
 	return tr(lang, database.UserError(err).Error())
 }
+
+// canChangeOwnPassword: zeigt das Benutzermenü „Passwort ändern“? Nur Personen mit lokalem Passwort;
+// Konten nur mit Karte/SSO, Systembenutzer (Terminal, Leitstand), Gast und die kurze
+// Override-Anmeldung haben keinen Knopf.
+func canChangeOwnPassword(u *users.User, override bool) bool {
+	return u != nil && u.ID != "" && !u.IsSystemUser && !override && u.PasswordHash != ""
+}
+
+// AccountPasswordPage: GET /account/password – Benutzermenü „Passwort ändern“. Zeigt dieselbe
+// Maske wie der Pflichtwechsel (login.gohtml, Modus „change“), im angemeldeten Zustand zusätzlich
+// mit dem aktuellen Passwort. Kein eigenes Recht: jede Person ändert nur ihr eigenes Passwort,
+// wie die Karte unter „Mein Konto“ (POST /users/me/password).
+func (h *Handler) AccountPasswordPage(w http.ResponseWriter, r *http.Request) {
+	if u := getUser(r); !canChangeOwnPassword(u, false) {
+		http.Redirect(w, r, "/users/me", http.StatusSeeOther)
+		return
+	}
+	d := h.loginDataFor(r, "")
+	d.Mode, d.Self = "change", true
+	d.Next = loginNext(r.URL.Query().Get("next"))
+	d.Rules = h.passwordRules(r, d.Lang)
+	h.render(w, "login", d)
+}
+
+// AccountPasswordPost: POST /account/password – wie „Mein Konto → Passwort ändern“: aktuelles
+// Passwort gebremst prüfen, Richtlinie über users.ChangePassword, dieses Gerät bleibt angemeldet.
+func (h *Handler) AccountPasswordPost(w http.ResponseWriter, r *http.Request) {
+	r.ParseForm()
+	u := getUser(r)
+	if !canChangeOwnPassword(u, false) {
+		http.Redirect(w, r, "/users/me", http.StatusSeeOther)
+		return
+	}
+	d := h.loginDataFor(r, "")
+	d.Mode, d.Self = "change", true
+	d.Next = loginNext(r.FormValue("next"))
+	d.Rules = h.passwordRules(r, d.Lang)
+	fail := func(msg string) {
+		d.Error = tr(d.Lang, msg)
+		h.render(w, "login", d)
+	}
+	pw := r.FormValue("password")
+	if pw != r.FormValue("password2") {
+		fail("Die beiden Passwörter stimmen nicht überein.")
+		return
+	}
+	cur, err := h.users.GetByID(r.Context(), u.ID)
+	if err != nil || cur == nil {
+		componentLog("auth").Error().Err(err).Str("user", u.ID).Msg("passwort ändern: konto nicht lesbar")
+		fail("Anmeldung gerade nicht möglich. Bitte später erneut versuchen.")
+		return
+	}
+	if out := h.checkCurrentPassword(r, cur, r.FormValue("current")); !out.OK {
+		if out.Blocked() || out.Down() || out.Place() {
+			d.Error = out.Text(d.Lang)
+			h.render(w, "login", d)
+		} else {
+			fail(users.ErrWrongPassword.Error())
+		}
+		return
+	}
+	if err := h.users.ChangePassword(r.Context(), u.ID, r.FormValue("current"), pw); err != nil {
+		d.Error = accountPasswordErrText(d.Lang, err)
+		h.render(w, "login", d)
+		return
+	}
+	authLog(r, true, "passwort-aendern", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "")
+	h.apiAcc.forget(u.ID)
+	h.keepOwnSession(w, r, cur)
+	http.Redirect(w, r, d.Next, http.StatusSeeOther)
+}

@@ -101,6 +101,7 @@ type BaseData struct {
 	Material materialView
 
 	// Auto-Logout / Systemnutzer-Override (siehe base.gohtml Script-Block)
+	CanChangePassword      bool         // Benutzermenü: Knopf „Passwort ändern“ (nur Konten mit lokalem Passwort)
 	IsSystemUser           bool         // Session bleibt dauerhaft eingeloggt, kein Inaktivitäts-Timer
 	IsOverrideSession      bool         // aktuell per Override auf einem Systemnutzer angemeldet
 	IsBoardVisit           bool         // Kurzsitzung per Karte aus dem Leitstand (endet nach der Override-Zeit)
@@ -774,6 +775,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/work/{kind}/{id}/wait", h.WorkWaitWeb)    // Warten mit Wiedervorlage (wait.go)
 	r.Get("/work/{kind}/{id}/wait", h.WorkWaitBox)     // Wartet/Wiedervorlage auf der Detailseite
 	r.Get("/account", h.AccountPage)
+	r.Get("/account/password", h.AccountPasswordPage)   // Benutzermenü „Passwort ändern“: dieselbe Maske wie der Pflichtwechsel (password_policy.go)
+	r.Post("/account/password", h.AccountPasswordPost) // …mit Abfrage des aktuellen Passworts, Sitzung bleibt
 	// Profilbilder (avatar.go); "me" = eigenes
 	r.Get("/avatar/{id}", h.AvatarWeb)
 	r.Post("/users/{id}/avatar", h.AvatarUploadWeb)
@@ -2273,6 +2276,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		UserLastName:  u.LastName,
 
 		IsSystemUser:           u.IsSystemUser,
+		CanChangePassword:      canChangeOwnPassword(u, isOverride),
 		IsOverrideSession:      isOverride,
 		IsBoardVisit:           isBoardVisit(r),
 		IdleTimeoutMinutes:     h.rbac.IdleTimeoutMinutes(),
