@@ -1580,6 +1580,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/users/me/password", h.AccountPasswordWeb)
 	r.Post("/users/{id}/password-change", h.UserRequirePasswordChangeWeb)
 	r.Post("/users/{id}/end-sessions", h.UserEndSessionsWeb) // alle Anmeldungen beenden (session_epoch.go)
+	r.Post("/users/{id}/extra-role", h.UserExtraRoleSave)    // Zusatzrolle Keyuser/Administrator (extra_role.go; Recht und Vorgesetzte prüft der Handler)
 	r.Post("/users/{id}/terminal-pin", h.UserTerminalPINWeb)
 	r.Post("/users/{id}/nextcloud-account", h.UserNextcloudAccountWeb)
 	r.Post("/users/{id}/nextcloud-password", h.UserNextcloudPasswordWeb)
@@ -4972,10 +4973,12 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	common(currentUser, managerID)
 	roleChanged := role != currentUser.Role
 	currentUser.Role = role
+	extraBefore := h.extraKindOf(ctx, userID) // Zusatzrolle vor dem Speichern: ein Abteilungswechsel entzieht sie (extra_role.go)
 	if err := h.users.UpdateWithPassword(ctx, currentUser, password); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	h.extraAfterSave(r, userID, extraBefore)
 	if homeGuarded {
 		adminHomeCacheClear() // nach dem Speichern: Zwischenspeicher der Grenze und späte Leseergebnisse verwerfen
 	}

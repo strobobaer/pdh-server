@@ -33,6 +33,7 @@
   <a class="rec-tab" data-tab="trainings" href="?tab=trainings"><i class="ti ti-school"></i> Schulungen</a>
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-briefcase"></i> Zuständigkeiten <b>{{len .Responsibilities}}</b>{{if .BrokerWaitingCount}} <b style="background:var(--amber);color:#111" title="wartet auf Zuweisung (als Broker)">{{.BrokerWaitingCount}}</b>{{end}}</a>
   {{if .CanPermissions}}<a class="rec-tab" data-tab="perms" href="?tab=perms"><i class="ti ti-shield-lock"></i> Einzelrechte</a>{{end}}
+  {{if .Extra.Show}}<a class="rec-tab" data-tab="extrarole" href="?tab=extrarole"><i class="ti ti-user-star"></i> Zusatzrolle{{if .Extra.Kind}} <b>{{.Extra.KindLabel}}</b>{{end}}</a>{{end}}
   {{if .IsSelf}}<a class="rec-tab" data-tab="account" href="?tab=account"><i class="ti ti-plug-connected"></i> Konto & Dienste</a>{{end}}
   {{if .CanFields}}<a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>{{end}}
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
@@ -565,6 +566,35 @@
     <div class="card-title"><span><i class="ti ti-shield-lock"></i> Einzelrechte</span><span class="rec-sub">Abweichungen von der Rolle „{{$u.RoleLabel}}“</span></div>
     <p class="rec-sub" style="margin-bottom:8px">„Rolle“ übernimmt die Einstellung der Rolle; „Erlaubt“/„Verboten“ gelten nur für diese Person und haben Vorrang. Änderungen werden sofort gespeichert.</p>
     <div id="perm-list" data-user="{{$u.ID}}" style="font-size:13px">Wird geladen…</div>
+  </div>
+</div>
+{{end}}
+
+<!-- ── Zusatzrolle (extra_role.go): Keyuser oder Administrator mit Stammabteilung ── -->
+{{if .Extra.Show}}
+<div class="rec-pane" data-pane="extrarole">
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-user-star"></i> Zusatzrolle</span><span class="rec-sub">neben der Rolle „{{$u.RoleLabel}}“ – die Rechte beider gelten zusammen</span></div>
+    <p class="rec-sub">Jetzt: <b>{{.Extra.KindLabel}}</b>{{if .Extra.Kind}} für die Abteilung <b>{{.Extra.DeptName}}</b>{{if .Extra.At}} · seit {{.Extra.At}}{{if .Extra.By}} von {{.Extra.By}}{{end}}{{end}}{{end}}</p>
+    {{if .Extra.Locked}}<p class="rec-sub" style="color:var(--warn)"><i class="ti ti-info-circle"></i> {{.Extra.Locked}}</p>{{end}}
+    <form method="post" action="/users/{{$u.ID}}/extra-role" id="extra-role-form" style="display:flex;flex-direction:column;gap:var(--sp-3)">
+      <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="radio" name="kind" value="none"{{if not .Extra.Kind}} checked{{end}}> Keine</label>
+      {{if or .Extra.CanKeyuser (eq .Extra.Kind "keyuser")}}
+      <label style="display:flex;gap:var(--sp-2);align-items:flex-start"><input type="radio" name="kind" value="keyuser"{{if eq .Extra.Kind "keyuser"}} checked{{end}}{{if and .Extra.Locked (not .Extra.Kind)}} disabled{{end}}{{if not .Extra.CanKeyuser}} disabled{{end}}>
+        <span><b>Keyuser</b><br><span class="rec-sub">Bereichsadministrator der Abteilung der Person (samt Unterabteilungen) für die gewählten Bereiche. Vergeben dürfen nur der Vorgesetzte der Abteilung und Administratoren.</span></span></label>
+      <fieldset id="extra-areas" style="border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--sp-2)">
+        <legend class="rec-sub">Bereiche des Keyusers</legend>
+        <input type="hidden" name="areas_sent" value="1">
+        {{range .Extra.Choices}}<label style="display:flex;gap:var(--sp-2);align-items:center;font-size:var(--fs-sm)"><input type="checkbox" name="areas" value="{{.Area}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>{{end}}
+      </fieldset>
+      {{end}}
+      {{if or .Extra.CanAdmin (eq .Extra.Kind "admin")}}
+      <label style="display:flex;gap:var(--sp-2);align-items:flex-start"><input type="radio" name="kind" value="admin"{{if eq .Extra.Kind "admin"}} checked{{end}}{{if and .Extra.Locked (not .Extra.Kind)}} disabled{{end}}{{if not .Extra.CanAdmin}} disabled{{end}}>
+        <span><b>Administrator</b><br><span class="rec-sub">Alle Rechte, aber nur in der Abteilung der Person. Außerhalb fragt das PDH immer nach dem Kennwort – auch wenn die Abteilungsgrenze der Administratoren ausgeschaltet ist. Vergeben und entziehen darf nur ein Administrator ohne Stammabteilung.</span></span></label>
+      {{end}}
+      <div><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+    </form>
+    <p class="rec-sub" style="margin-top:var(--sp-3)">Wechselt die Person die Abteilung, endet die Zusatzrolle von selbst. Jede Änderung steht im Protokoll; die Administratoren bekommen eine Nachricht. Die eigene Zusatzrolle ändert niemand selbst.</p>
   </div>
 </div>
 {{end}}

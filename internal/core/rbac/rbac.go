@@ -397,6 +397,7 @@ type Service struct {
 	mu               sync.RWMutex
 	permCache        map[string]map[string]string   // roleKey -> permissionKey -> Abteilung ("" = alle)
 	userOverrides    map[string]map[string]Override // userID -> permissionKey -> Allow/Deny (+ Abteilung)
+	extras           map[string]ExtraRole           // userID -> Zusatzrolle (extra.go)
 	deptParent       map[string]string              // Abteilung -> übergeordnete Abteilung
 	roleLevels       map[string]int                 // roleKey -> Rangstufe
 	maxRoleLevel     int
@@ -438,6 +439,10 @@ func (s *Service) RefreshCache(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	extras, err := s.repo.loadExtraRoles(ctx)
+	if err != nil {
+		return err
+	}
 	maxLevel := 0
 	for _, level := range levels {
 		if level > maxLevel {
@@ -468,6 +473,7 @@ func (s *Service) RefreshCache(ctx context.Context) error {
 	s.hierMode = hierMode
 	s.permCache = m
 	s.userOverrides = overrides
+	s.extras = extras
 	s.deptParent = parents
 	s.roleLevels = levels
 	s.maxRoleLevel = maxLevel

@@ -917,7 +917,7 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		if !ok && g.involved && id != "" {
 			ok = h.recordInvolved(r.Context(), u.ID, refType, id) // an einer Anlage im Bau nur Mitglieder
 			// Beteiligt-Sein gilt erst innerhalb der Abteilungsgrenze eines Administrators mit Stammabteilung
-			if ok && u.Role == users.RoleAdmin && h.adminHomeRecordBlocked(actx, u.ID, string(u.Role), refType, id) {
+			if ok && h.gateSubject(u.ID, string(u.Role)) && h.adminHomeRecordBlocked(actx, u.ID, string(u.Role), refType, id) {
 				ok = false
 			}
 		}
@@ -936,7 +936,7 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 				return
 			}
 		}
-		if !ok && id != "" && u.Role == users.RoleAdmin && len(h.adminHomeDepts(actx, u.ID, string(u.Role))) > 0 {
+		if !ok && id != "" && h.gateSubject(u.ID, string(u.Role)) && len(h.adminHomeDepts(actx, u.ID, string(u.Role))) > 0 {
 			if missing, err := h.adminHomeRecordCheck(actx, u.ID, adminFPOf(r), refType, id); err == nil && missing != "" {
 				msg := msgAdminHomeNeed
 				if adminFPOf(r) == "" {
