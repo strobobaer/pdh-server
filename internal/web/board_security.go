@@ -127,7 +127,7 @@ func (h *Handler) boardMayAct(ctx context.Context, actor *users.User, kind, id, 
 	// Die Person (Karte, Auswahl oder Anmeldung) handelt selbst: die Stammabteilung eines Administrators gilt, nie mit
 	// Freigabe – auch nicht, wenn gleichzeitig eine Cookie-Sitzung derselben Person besteht (Freigaben gibt es nur in der
 	// Oberfläche, nicht am Leitstand).
-	ctx = withAdminActor(ctx, actor.ID, "")
+	ctx = withAdminActorWay(ctx, actor.ID, "", adminWayCard, "")
 	uid, role := actor.ID, string(actor.Role)
 	if !h.boardSees(ctx, uid, role, module, id) {
 		return false

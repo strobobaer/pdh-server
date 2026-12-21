@@ -26,6 +26,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pdh/internal/core/users"
@@ -174,7 +175,7 @@ func (h *Handler) adminHomeBlocksResolved(ctx context.Context, uid, role string,
 		return false
 	}
 	if mode != "on" {
-		adminHomeLog(uid, "datensatz:"+strings.Join(depts, ","))
+		adminHomeLogCtx(ctx, uid, adminHomeRecLabel(ctx))
 		return false
 	}
 	return true
@@ -202,7 +203,7 @@ func (h *Handler) adminHomeBatchBlocks(ctx context.Context, uid, role string) fu
 			return false
 		}
 		if mode != "on" {
-			adminHomeLog(uid, "datensatz:"+strings.Join(depts, ","))
+			adminHomeLogCtx(ctx, uid, adminHomeRecLabel(ctx))
 			return false
 		}
 		return true
@@ -218,9 +219,64 @@ func (h *Handler) adminHomeRestricted(r *http.Request) bool {
 	return len(h.adminHomeDepts(r.Context(), u.ID, string(u.Role))) > 0
 }
 
-// adminHomeLog: im Modus „report“ nur protokollieren (einmal je Person und Adresse).
-func adminHomeLog(uid, path string) {
-	key := uid + "|" + path
+// adminHomeRecLabel: Bezeichnung einer Datensatz-Entscheidung im Protokoll („Datensatz <Adresse>“).
+func adminHomeRecLabel(ctx context.Context) string {
+	if a, ok := adminActorOf(ctx); ok && a.path != "" {
+		return "Datensatz " + a.path
+	}
+	return "Datensatz (ohne Adresse)"
+}
+
+// adminHomeReports: Zahl der Meldungen des Probelaufs seit dem Start dieses Servers (Karte „Abteilungsgrenze“).
+var adminHomeReports atomic.Int64
+
+var adminHomeIDInPath = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// adminHomeLog: im Modus „report“ nur protokollieren (einmal je Person, Adresse und Zugangsweg), ohne Zugangsweg.
+func adminHomeLog(uid, path string) { adminHomeLogWay(uid, path, "", adminHomeMsgAsk) }
+
+// adminHomeLogCtx: wie adminHomeLog, mit dem Zugangsweg der handelnden Person aus dem Kontext (Cookie, Bearer, App,
+// KI-Zugang, Karte, Copilot).
+func adminHomeLogCtx(ctx context.Context, uid, path string) {
+	way := ""
+	if a, ok := adminActorOf(ctx); ok && a.uid == uid {
+		way = a.way
+	}
+	adminHomeLogWay(uid, path, way, adminHomeMsgAsk)
+}
+
+// Meldetexte des Probelaufs: „fragen“ nur bei echter Ablehnung im Modus „an“, „Sicht“ bei einer gefilterten Sicht,
+// die tatsächlich Abteilungen wegnähme.
+const (
+	adminHomeMsgAsk  = "Stammabteilung: würde nach dem Kennwort fragen"
+	adminHomeMsgView = "Stammabteilung: Sicht würde eingeschränkt"
+)
+
+var (
+	adminHomeNumInPath  = regexp.MustCompile(`/[0-9]+(/|$)`)
+	adminHomeFileInPath = regexp.MustCompile(`^(/uploads/).+$`)
+)
+
+// adminHomeCleanPath: die Adresse fürs Protokoll – Kennungen, Zahlen und Dateinamen unter /uploads werden zu
+// Platzhaltern (je Art der Adresse, nicht je Datensatz; keine Dateinamen im Protokoll).
+func adminHomeCleanPath(p string) string {
+	label, rest := "", p
+	for _, pre := range []string{"Sicht ", "Datensatz "} {
+		if strings.HasPrefix(p, pre) {
+			label, rest = pre, strings.TrimPrefix(p, pre)
+		}
+	}
+	rest = adminHomeFileInPath.ReplaceAllString(rest, "${1}{datei}")
+	rest = adminHomeIDInPath.ReplaceAllString(rest, "{id}")
+	for i := 0; i < 3; i++ { // überlappende Treffer („/1/2“) in mehreren Durchgängen
+		rest = adminHomeNumInPath.ReplaceAllString(rest, "/{id}$1")
+	}
+	return label + rest
+}
+
+func adminHomeLogWay(uid, path, way, msg string) {
+	path = adminHomeCleanPath(path)
+	key := uid + "|" + path + "|" + way
 	adminHomeReported.Lock()
 	seen := adminHomeReported.m[key]
 	if len(adminHomeReported.m) > 2000 {
@@ -229,7 +285,53 @@ func adminHomeLog(uid, path string) {
 	adminHomeReported.m[key] = true
 	adminHomeReported.Unlock()
 	if !seen {
-		componentLog("rechte").Info().Str("person", uid).Str("seite", path).Msg("Stammabteilung: würde nach dem Kennwort fragen")
+		adminHomeReports.Add(1)
+		ev := componentLog("rechte").Info().Str("person", uid).Str("seite", path)
+		if way != "" {
+			ev = ev.Str("weg", way)
+		}
+		ev.Msg(msg)
+	}
+}
+
+var adminHomeViewChecked = struct {
+	sync.Mutex
+	m map[string]time.Time
+}{m: map[string]time.Time{}}
+
+// adminHomeLogView: Probelauf einer gefilterten Sicht (Liste, Auswahl, Live-Verbindung). Gemeldet wird nur, wenn der Filter
+// tatsächlich etwas wegnähme: mindestens eine aktive Abteilung liegt außerhalb der erlaubten. Die Prüfung läuft je Person,
+// Adresse und Weg höchstens einmal je Minute.
+func (h *Handler) adminHomeLogView(ctx context.Context, uid string, allowed []string) {
+	label := adminHomeCleanPath(adminHomeViewLabel(ctx))
+	way := ""
+	if a, ok := adminActorOf(ctx); ok && a.uid == uid {
+		way = a.way
+	}
+	key := uid + "|" + label + "|" + way
+	adminHomeReported.Lock()
+	seen := adminHomeReported.m[key]
+	adminHomeReported.Unlock()
+	if seen || h.db == nil {
+		return
+	}
+	adminHomeViewChecked.Lock()
+	if t, ok := adminHomeViewChecked.m[key]; ok && time.Since(t) < time.Minute {
+		adminHomeViewChecked.Unlock()
+		return
+	}
+	if len(adminHomeViewChecked.m) > 2000 {
+		adminHomeViewChecked.m = map[string]time.Time{}
+	}
+	adminHomeViewChecked.m[key] = time.Now()
+	adminHomeViewChecked.Unlock()
+	var foreign bool
+	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM departments WHERE active AND id::text <> ALL($1::text[]))`, allowed).Scan(&foreign); err != nil {
+		componentLog("rechte").Error().Err(err).Msg("Stammabteilung: Probelauf der Sicht nicht lesbar")
+		return
+	}
+	if foreign {
+		adminHomeLogWay(uid, label, way, adminHomeMsgView)
 	}
 }
 
@@ -318,7 +420,7 @@ func (h *Handler) adminHomeGate(w http.ResponseWriter, r *http.Request, u *users
 		return false
 	}
 	if mode != "on" {
-		adminHomeLog(u.ID, r.URL.Path)
+		adminHomeLogCtx(r.Context(), u.ID, r.URL.Path)
 		return false
 	}
 	if fp == "" { // ohne Cookie keine Freigabe möglich
@@ -365,7 +467,11 @@ func (h *Handler) withAPIAdminActor(r *http.Request) *http.Request {
 			fp = tokenFingerprint(strings.TrimSpace(c.Value))
 		}
 	}
-	return r.WithContext(withAdminActor(r.Context(), sub, fp))
+	way := adminWayBearer
+	if fp != "" {
+		way = adminWayCookie
+	}
+	return r.WithContext(withAdminActorWay(r.Context(), sub, fp, way, r.URL.Path))
 }
 
 // adminHomeAPIGate: Datensatzwege der Schnittstelle (alle Methoden) gegen die Abteilungsgrenze. true = beantwortet.
@@ -392,7 +498,7 @@ func (h *Handler) adminHomeAPIGate(w http.ResponseWriter, r *http.Request, path 
 		return false
 	}
 	if mode != "on" { // Probelauf: dieselbe Entscheidung, nur protokolliert
-		adminHomeLog(act.uid, path)
+		adminHomeLogCtx(r.Context(), act.uid, path)
 		return false
 	}
 	if act.fp == "" {
@@ -558,7 +664,7 @@ func (h *Handler) adminHomeDeptTreeGuard(r *http.Request, q adminHomeQ, op admin
 	}
 	if dmsg != "" {
 		if mode != "on" {
-			adminHomeLog(actorID, r.URL.Path+" (Abteilungsbaum)")
+			adminHomeLogCtx(r.Context(), actorID, r.URL.Path+" (Abteilungsbaum)")
 			return true, ""
 		}
 		return false, tr(h.requestLang(r), dmsg)
@@ -567,7 +673,7 @@ func (h *Handler) adminHomeDeptTreeGuard(r *http.Request, q adminHomeQ, op admin
 		return true, ""
 	}
 	if mode != "on" {
-		adminHomeLog(actorID, r.URL.Path+" (Abteilungsbaum)")
+		adminHomeLogCtx(r.Context(), actorID, r.URL.Path+" (Abteilungsbaum)")
 		return true, ""
 	}
 	if actor == nil || !h.ssoReauth(r, actor) {
@@ -627,7 +733,7 @@ func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, q adminHomeQ, target
 	}
 	deny := func(m string) (bool, string) {
 		if mode != "on" {
-			adminHomeLog(targetID, r.URL.Path+" (Stammabteilung)")
+			adminHomeLogCtx(ctx, targetID, r.URL.Path+" (Stammabteilung)")
 			return true, ""
 		}
 		return false, tr(h.requestLang(r), m)
@@ -690,7 +796,20 @@ func adminActorCtx(r *http.Request, u *users.User) context.Context {
 	if u == nil || u.ID == "" {
 		return r.Context()
 	}
-	return withAdminActor(r.Context(), u.ID, adminFPOf(r))
+	return withAdminActorWay(r.Context(), u.ID, adminFPOf(r), adminWayOf(r), r.URL.Path)
+}
+
+// adminWayOf: Zugangsweg einer Anfrage fürs Protokoll des Probelaufs.
+func adminWayOf(r *http.Request) string {
+	switch {
+	case adminFPOf(r) != "":
+		return adminWayCookie
+	case strings.HasPrefix(r.URL.Path, "/copilot/"):
+		return adminWayCopilot
+	case strings.HasPrefix(r.URL.Path, "/api/app/"):
+		return adminWayApp
+	}
+	return adminWayBearer
 }
 
 // adminHomeBodyDeptFields: Felder einer Schreibanfrage, die unmittelbar eine Abteilung nennen.
@@ -715,7 +834,7 @@ func (h *Handler) adminHomeBodyGuard(w http.ResponseWriter, r *http.Request) boo
 	}
 	deny := func(msg string) bool {
 		if mode != "on" {
-			adminHomeLog(uid, r.URL.Path+" (Inhalt)")
+			adminHomeLogCtx(r.Context(), uid, r.URL.Path+" (Inhalt)")
 			return false
 		}
 		gateDeny(w, r, msg, msg)

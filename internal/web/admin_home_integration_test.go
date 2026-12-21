@@ -32,6 +32,8 @@ func (e *atEnv) adminHome(t *testing.T) (*Handler, *users.User, string, string, 
 	e.must(err)
 	e.exec(`UPDATE users SET password_hash = $2, department_id = $3::uuid WHERE id = $1::uuid`, uid, string(hash), dA)
 	e.setting(adminHomeSetting, "on")
+	// Die Netz-Erkennung eines früheren Tests darf nicht nachwirken: Zeile fehlt = Vorgabe (0.82.303).
+	e.exec(`DELETE FROM app_settings WHERE key = $1`, keyAuthAutoNets)
 	adminHomeModeCache.Lock()
 	adminHomeModeCache.val = "" // Zwischenspeicher des Schalters leeren
 	adminHomeModeCache.Unlock()
