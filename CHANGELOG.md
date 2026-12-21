@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.304] – 2026-12-21
+
+### Neu
+- Im Benutzermenü gibt es den Knopf „Passwort ändern“: Er öffnet dieselbe Maske wie der Passwortwechsel bei der Erstanmeldung (mit Abfrage des aktuellen Passworts); danach geht es zur vorherigen Seite zurück und dieses Gerät bleibt angemeldet.
+
 ## [0.82.303] – 2026-12-21
 
 ### Neu

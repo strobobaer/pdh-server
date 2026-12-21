@@ -124,12 +124,17 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
   <h2>{{t "Passwort ändern"}}</h2>
   {{if .Notice}}<div class="notice">{{.Notice}}</div>{{end}}
   {{if .Error}}<div class="error">{{.Error}}</div>{{end}}
-  <p class="hint">{{t "Erst mit dem neuen Passwort geht es weiter. Merke es dir gut – ab jetzt meldest du dich damit an."}}</p>
-  <form method="POST" action="/login/change">
+  {{if .Self}}<p class="hint">{{t "Gib dein aktuelles Passwort und zweimal das neue ein. Du bleibst auf diesem Gerät angemeldet, auf allen anderen meldest du dich neu an."}}</p>
+  {{else}}<p class="hint">{{t "Erst mit dem neuen Passwort geht es weiter. Merke es dir gut – ab jetzt meldest du dich damit an."}}</p>{{end}}
+  <form method="POST" action="{{if .Self}}/account/password{{else}}/login/change{{end}}">
     <input type="hidden" name="next" value="{{.Next}}">
+    {{if .Self}}<div class="form-group">
+      <label>{{t "Aktuelles Passwort"}}</label>
+      <input type="password" name="current" required autocomplete="current-password" autofocus>
+    </div>{{end}}
     <div class="form-group">
       <label>{{t "Neues Passwort"}}</label>
-      <input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password" autofocus>
+      <input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password" {{if not .Self}}autofocus{{end}}>
     </div>
     <div class="form-group">
       <label>{{t "Neues Passwort wiederholen"}}</label>
@@ -138,7 +143,9 @@ html[data-style="fiori"] .sso-btn:hover,html[data-style="fiori"] .sso-btn:focus-
     {{template "login-rules" .Rules}}
     <button type="submit" class="btn">{{t "Passwort speichern"}} →</button>
   </form>
-  <a class="link" href="/login">← {{t "Zurück zur Anmeldung"}}</a>
+  {{if .Self}}<a class="link" id="pw-cancel" href="{{.Next}}">← {{t "Abbrechen"}}</a>
+  <script>document.addEventListener('keydown',function(e){if(e.key==='Escape'){location.href=document.getElementById('pw-cancel').getAttribute('href');}});</script>
+  {{else}}<a class="link" href="/login">← {{t "Zurück zur Anmeldung"}}</a>{{end}}
   {{else}}
   <h2>{{t "Anmelden"}}</h2>
   {{if .Mirror}}<div class="error">{{t "Am Spiegel melden sich nur Administratoren an. Anmeldedaten ungültig oder bitte den aktiven Server nutzen"}}{{with .MirrorURL}}: <a href="{{.}}">{{.}}</a>{{else}}.{{end}}</div>{{end}}

@@ -754,7 +754,7 @@ document.addEventListener('submit', function (e) {
   </div>{{end}}
 {{/* Einträge des Benutzermenüs – klassisch in der Kopfleiste, neu links unten (frame_new.gohtml) */}}
 {{define "ui-usermenu-items"}}
-          <a href="/users/me" class="menu-item"><i class="ti ti-user-cog"></i>{{t "Mein Konto"}}</a>
+          <a href="/users/me" class="menu-item"><i class="ti ti-user-cog"></i>{{t "Mein Konto"}}</a>{{if .CanChangePassword}}<a href="/account/password" class="menu-item" onclick="this.href='/account/password?next='+encodeURIComponent(location.pathname+location.search)"><i class="ti ti-key"></i>{{t "Passwort ändern"}}</a>{{end}}
           {{if and .CanAppUse .AppStoreSet}}<a href="/app/install" class="menu-item"><i class="ti ti-device-mobile"></i>{{t "App installieren"}}</a>{{end}}
           <a href="/help" class="menu-item"><i class="ti ti-book"></i>{{t "Handbuch"}}</a>
           <a href="#" class="menu-item" onclick="pdhTour.start('basics'); return false;"><i class="ti ti-map-2"></i>{{t "Rundgang durch PDH"}}</a>
