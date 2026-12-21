@@ -55,6 +55,7 @@
   <a class="rec-tab" data-tab="perms" href="?tab=perms"><i class="ti ti-shield-lock"></i> Einzelrechte</a>
   
   
+  
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
@@ -492,6 +493,9 @@ if(!window.__pdhCostCenters){
     <div id="perm-list" data-user="u1" style="font-size:13px">Wird geladen…</div>
   </div>
 </div>
+
+
+
 
 
 

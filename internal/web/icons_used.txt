@@ -486,6 +486,7 @@ ti-user-plus
 ti-user-question
 ti-user-share
 ti-user-shield
+ti-user-star
 ti-users
 ti-users-group
 ti-users-minus

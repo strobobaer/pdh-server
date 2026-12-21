@@ -304,7 +304,7 @@ func TestExtraRoleBoundaryIgnoresSwitch(t *testing.T) {
 		pr := sessionReq("GET", "/infrastructure/"+infB, p, nil)
 		pr.Header.Set("Accept", "text/html")
 		if !h.adminHomeGate(w, pr, p) || w.Code != http.StatusForbidden || w.Header().Get("Location") != "" || w.Header().Get("X-PDH-Unlock") != x.dB { // die Seite selbst prüft TestExtraRolePopupPage
-			t.Fatalf("%s: Seitenaufruf muss das Popup zeigen: %d %q", mode, w.Code, w.Header().Get("Location"))
+			t.Fatalf("%s: Seitenaufruf muss das Popup zeigen: %d %q hdr=%v", mode, w.Code, w.Header().Get("Location"), w.Header())
 		}
 		// Bearer: nur Stammabteilung, nie Freigabe
 		w = httptest.NewRecorder()

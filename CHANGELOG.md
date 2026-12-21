@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.306] – 2026-12-21
+
+### Neu
+- In der Benutzerstammdaten gibt es den Reiter „Zusatzrolle“ mit der Auswahl keine, Keyuser oder Administrator.
+- Ein Keyuser ist Bereichsadministrator für die Abteilung der Person; die Bereiche werden aus einer Liste gewählt (Vorgabe: alle). Ernennen und Entziehen dürfen nur der Abteilungsleiter und ein Administrator.
+- Ein Zusatz-Administrator hat alle Rechte, aber nur in seiner Stammabteilung. Außerhalb fragt ein Fenster nach dem eigenen Kennwort (15 Minuten je Abteilung und Sitzung); danach läuft die Aktion weiter.
+- Die Zusatzrolle wird im Protokoll festgehalten, die Administratoren werden benachrichtigt. Bei einem Abteilungswechsel entfällt sie automatisch.
+
+### Sicherheit
+- Neue Rechte „Zusatzrolle Administrator vergeben“ und „Zusatzrolle Keyuser vergeben“ (`users.extra_role_admin`, `users.extra_role_keyuser`); den Zusatz-Administrator ernennt oder entzieht nur ein Administrator ohne Stammabteilung, nie für sich selbst.
+- Die Abteilungsgrenze des Zusatz-Administrators gilt immer, auch wenn der Schalter „Abteilungsgrenze“ auf „aus“ oder „nur melden“ steht; Zugangsschlüssel bleiben in der Stammabteilung.
+
 ## [0.82.305] – 2026-12-21
 
 ### Behoben
