@@ -1,0 +1,47 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Seite „Karten“ unter Personal (user_cards.go): Person, Anzahl, letzte Anmeldung mit Karte – nie der Karteninhalt. */}}
+<style>
+.cd-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm, 13px)}
+.cd-table th,.cd-table td{text-align:left;padding:var(--sp-2, 8px) var(--sp-3, 12px);border-bottom:1px solid var(--border);vertical-align:top}
+.cd-table th{color:var(--muted);font-weight:600;white-space:nowrap}
+.cd-sub{font-size:11.5px;color:var(--muted)}
+.cd-detail summary{cursor:pointer;color:var(--accent)}
+.cd-cards{margin:var(--sp-2, 8px) 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:var(--sp-2, 8px)}
+.cd-cards li{display:flex;gap:var(--sp-3, 12px);align-items:center;flex-wrap:wrap}
+</style>
+<div style="margin-bottom:14px">
+  <h1 style="font-size:19px;font-weight:600"><i class="ti ti-id-badge-2"></i> Karten</h1>
+  <p class="rec-sub" style="margin-top:3px">Angelernte RFID-Karten je Person. Die Nummer einer Karte wird nirgends angezeigt und nur als Prüfsumme gespeichert. Personen lernen ihre Karten an einem dafür freigegebenen Terminal selbst an; löschen kann nur, wer das Recht dazu hat.</p>
+</div>
+{{if .Notice}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+<div class="card">
+  {{if .People}}
+  <div style="overflow-x:auto"><table class="cd-table" data-cards-table>
+    <thead><tr><th>Person</th><th>Karten</th><th>Letzte Verwendung</th></tr></thead>
+    <tbody>
+    {{range .People}}
+    <tr>
+      <td><a href="/users/{{.UserID}}" style="color:var(--accent)">{{.Name}}</a>{{if .Dept}}<div class="cd-sub">{{.Dept}}</div>{{end}}</td>
+      <td>
+        <details class="cd-detail"><summary>{{.Count}}</summary>
+          <ul class="cd-cards">
+          {{range .Cards}}
+            <li><span>angelernt {{.Enrolled}}{{if .Terminal}} · {{.Terminal}}{{end}}</span><span class="cd-sub">zuletzt benutzt {{.LastUsed}}</span>
+              {{if .CanDelete}}<form method="post" action="/cards/{{.ID}}/delete" onsubmit="return confirm('Diese Karte von {{.PersonName}} löschen? Die Person kann sich damit nicht mehr anmelden.')"><button class="btn btn-small" type="submit" style="color:var(--err)" title="Karte löschen" aria-label="Karte löschen"><i class="ti ti-trash"></i></button></form>{{end}}
+            </li>
+          {{end}}
+          </ul>
+        </details>
+      </td>
+      <td>{{.LastUsed}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}
+  <p class="rec-sub"><i class="ti ti-info-circle"></i> Noch keine Karte angelernt.</p>
+  {{end}}
+</div>
+{{end}}

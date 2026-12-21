@@ -420,7 +420,7 @@ func (h *Handler) DepartmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = tx.Commit(ctx)
 		if err == nil {
-			h.extraRefresh(ctx) // Zusatzrollen der Personen dieser Abteilung entfallen mit ihr (Migration 429)
+			h.extraRefresh(ctx) // Zusatzrollen der Personen dieser Abteilung entfallen mit ihr (Migration 430)
 		}
 	}
 	if err == nil && tag.RowsAffected() == 0 {

@@ -35,7 +35,7 @@ func visibleSettingsLeaves(t *testing.T, v treeView) map[string][]string {
 
 func TestSettingsTreeCoversAdminArea(t *testing.T) {
 	want := map[string]bool{}
-	skip := map[string]bool{"users": true, "orgunits": true, "orgchart": true, "roles": true, "core": true, "serverconfig": true}
+	skip := map[string]bool{"users": true, "orgunits": true, "orgchart": true, "cards": true, "roles": true, "core": true, "serverconfig": true}
 	found := false
 	for _, a := range navAreaDefs {
 		if a.Key != "verwaltung" {

@@ -215,7 +215,8 @@
         <div style="font-size:12px;color:var(--muted)">Wirkt nur zusammen mit der Rolle Administrator. Ohne Haken nimmt der Abgleich der Person die Administrator-Rechte in Nextcloud.</div>
         {{else if .NextcloudAdmin}}<div style="font-size:12px;color:var(--muted);margin-top:6px"><i class="ti ti-shield-check"></i> Administrator in Nextcloud</div>{{end}}
       </div>
-      <div class="form-group"><label class="form-label">RFID-Karte</label><input name="rfid_uid" class="form-input" value="{{maskCard $u.RFIDUID}}" autocomplete="off"></div>
+      <div class="form-group"><label class="form-label">RFID-Karte</label><input name="rfid_uid" class="form-input" value="{{maskCard $u.RFIDUID}}" autocomplete="off">{{if $u.CardCount}}
+        <div class="rec-sub" style="font-size:11.5px;margin-top:3px" data-card-hint><i class="ti ti-id-badge-2"></i> {{$u.CardCount}} angelernte Karte{{if ne $u.CardCount 1}}n{{end}} – verlorene Karten unter Personal → Karten löschen{{if $u.CanDeleteCards}} (<a href="/cards" style="color:var(--accent)">Seite Karten</a>){{end}}. Das Feld ersetzt nur die Karte im alten Feld.</div>{{end}}</div>
     </div>
     <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" name="is_system_user" id="ud-system-user" {{if $u.IsSystemUser}}checked{{end}} onchange="var t=document.getElementById('ud-terminal-loc'); if(t) t.style.display=this.checked?'':'none'"> Systemnutzer (Terminal, bleibt dauerhaft angemeldet)</label>
     <div id="ud-terminal-loc" style="{{if not $u.IsSystemUser}}display:none;{{end}}margin:4px 0 10px">

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 
@@ -65,6 +66,9 @@ func (s *Service) Register(ctx context.Context, in *CreateUserInput) (*User, err
 	}
 
 	if err := s.repo.Create(ctx, u); err != nil {
+		if errors.Is(err, ErrCardTaken) || errors.Is(err, ErrCardInvalid) {
+			return nil, err // Text für die Anzeige, ohne Vorspann
+		}
 		return nil, fmt.Errorf("user anlegen: %w", err)
 	}
 	if in.Password != "" {
@@ -156,6 +160,9 @@ func (s *Service) SubordinateIDs(ctx context.Context, managerID string) ([]strin
 func (s *Service) GetByRFID(ctx context.Context, uid string) (*User, error) {
 	return s.repo.GetByRFID(ctx, uid)
 }
+
+// TouchCard hält die letzte Anmeldung mit einer angelernten Karte fest (Seite „Karten“).
+func (s *Service) TouchCard(ctx context.Context, uid string) { s.repo.TouchCard(ctx, uid) }
 
 func (s *Service) List(ctx context.Context) ([]*User, error) {
 	return s.repo.List(ctx)

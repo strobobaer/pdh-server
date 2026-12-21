@@ -9,7 +9,7 @@ import (
 )
 
 // Zusatzrolle (0.82.306, Entwurf 2026-12-21-zusatzrolle-keyuser-design.md): neben der normalen Rolle trägt eine Person
-// eine zweite – „keyuser“ oder „admin“ (users.extra_role, Migration 429). Beide gelten zusammen mit der normalen Rolle.
+// eine zweite – „keyuser“ oder „admin“ (users.extra_role, Migration 430). Beide gelten zusammen mit der normalen Rolle.
 //
 //   - Keyuser: die Bereichsadministrator-Rechte (<bereich>.admin und damit alle Rechte des Bereichs) der gewählten
 //     Bereiche, nur in der Abteilung der Person samt Unterabteilungen. Keine Systemrechte, keine Rechtevergabe.

@@ -30,6 +30,7 @@ func (h *Handler) kioskRoutes(r chi.Router) {
 	r.Post("/core/settings/kiosk-terminals", h.KioskTerminalSaveWeb)
 	r.Post("/core/settings/kiosk-terminals/{tid}/delete", h.KioskTerminalDeleteWeb)
 	r.Post("/core/settings/kiosk-terminals/{tid}/check", h.KioskTerminalCheckWeb)
+	r.Post("/core/settings/pdh-terminals/{did}/cards", h.TerminalCardsEnrollWeb) // „Karten anlernen erlaubt“ je PDH-Terminal (user_cards.go)
 	r.Post("/infrastructure/{id}/hmis/{hmiID}/kiosk", h.HMIKioskOpen)
 }
 
@@ -83,6 +84,7 @@ var kioskMessages = map[string]string{
 	"delete_failed":  "Terminal konnte nicht gelöscht werden.",
 	"load_failed":    "Kiosk-Terminals konnten nicht geladen werden.",
 	"busy":           "An dieses Terminal läuft gerade ein Befehl – bitte kurz warten.",
+	"cards_saved":    "Einstellung „Karten anlernen“ gespeichert.",
 }
 
 // kioskNotices: Meldungen aus der Adresse – nur bekannte Codes.

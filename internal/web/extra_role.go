@@ -13,7 +13,7 @@ package web
 //     mit dem Recht users.extra_role_admin; den Keyuser außerdem der Vorgesetzte der Abteilung der Person (oder einer
 //     übergeordneten Abteilung). Nie die eigene Zusatzrolle; ein Zusatz-Administrator vergibt nie eine Zusatzrolle.
 //   - Eine Zusatzrolle verlangt eine Stammabteilung der Person und endet mit einem Abteilungswechsel (Datenbankauslösung
-//     aus Migration 429, der Lader prüft es zusätzlich).
+//     aus Migration 430, der Lader prüft es zusätzlich).
 //   - Jede Vergabe und jeder Entzug steht im Anmeldeprotokoll und in der Historie der Person; die Administratoren und die
 //     betroffene Person bekommen eine Nachricht.
 
@@ -30,7 +30,7 @@ import (
 	"pdh/internal/core/users"
 )
 
-// Rechte der Zusatzrolle (Migration 429, nur überall).
+// Rechte der Zusatzrolle (Migration 430, nur überall).
 const (
 	permExtraAdmin   = "users.extra_role_admin"
 	permExtraKeyuser = "users.extra_role_keyuser"
@@ -377,7 +377,7 @@ func (h *Handler) extraKindOf(ctx context.Context, id string) string {
 }
 
 // extraAfterSave: nach dem Speichern eines Benutzers – hat ein Abteilungswechsel die Zusatzrolle entzogen (Auslösung aus
-// Migration 429), werden Rechte und Grenze neu geladen und die Administratoren benachrichtigt (die Historie schreibt die
+// Migration 430), werden Rechte und Grenze neu geladen und die Administratoren benachrichtigt (die Historie schreibt die
 // Auslösung selbst).
 func (h *Handler) extraAfterSave(r *http.Request, id, before string) {
 	if before == "" || h.extraKindOf(r.Context(), id) != "" {
