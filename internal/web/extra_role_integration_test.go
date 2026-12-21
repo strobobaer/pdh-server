@@ -59,6 +59,9 @@ func newXR(t *testing.T) *xrEnv {
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
 	r.Post("/admin/departments", h.DepartmentSaveWeb)
 	r.Post("/admin/departments/{id}/delete", h.DepartmentDeleteWeb)
+	r.Post("/admin/groups", h.GroupSaveWeb)
+	r.Post("/admin/groups/{id}/delete", h.GroupDeleteWeb)
+	r.Post("/users/{id}/groups", h.UserGroupsSaveWeb)
 	x.router = r
 	e.warm()
 	return x

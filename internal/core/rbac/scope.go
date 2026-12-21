@@ -87,11 +87,7 @@ func (s *Service) scopeCalc(userID, roleKey, permissionKey string, hier bool) (a
 			departments = append(departments, dept)
 		}
 		// Zusatzrolle (extra.go): zählt nur ohne ausdrückliche Einzelberechtigung zu diesem Recht (die steht oben vorn).
-		if xAll, xDept := s.extraAdds(userID, key); xAll {
-			all = true
-		} else if xDept != "" {
-			departments = append(departments, xDept)
-		}
+		departments = append(departments, s.extraAdds(userID, key, permissionKey)...)
 	}
 	add(permissionKey)
 	// ein ausdrückliches Verbot des Einzelrechts gilt auch gegen den Bereichsadmin und gegen jede Ableitung

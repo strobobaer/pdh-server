@@ -411,14 +411,14 @@ func (h *Handler) extraAfterSave(r *http.Request, id, before string) {
 
 // ExtraCard: Daten des Reiters „Zusatzrolle“ am Benutzerstamm.
 type ExtraCard struct {
-	Show      bool
-	Kind      string // aktuelle Zusatzrolle: "", keyuser, admin
-	KindLabel string
-	DeptName  string
+	Show                 bool
+	Kind                 string // aktuelle Zusatzrolle: "", keyuser, admin
+	KindLabel            string
+	DeptName             string
 	CanKeyuser, CanAdmin bool
-	Locked    string // Grund, warum die Person keine Zusatzrolle tragen kann (leer = möglich)
-	Choices   []ExtraAreaOption
-	By, At    string
+	Locked               string // Grund, warum die Person keine Zusatzrolle tragen kann (leer = möglich)
+	Choices              []ExtraAreaOption
+	By, At               string
 }
 
 // ExtraAreaOption: ein wählbarer Bereich des Keyusers.

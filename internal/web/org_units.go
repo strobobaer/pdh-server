@@ -454,6 +454,18 @@ func (h *Handler) GroupSaveWeb(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	id := strings.TrimSpace(r.FormValue("id"))
 	desc := strings.TrimSpace(r.FormValue("description"))
+	// Zusatz-Administrator: Gruppe, Abteilung, Leiter und Mitglieder nur aus dem eigenen Abteilungsbaum
+	extraTree := []string(nil)
+	if actor := h.extraActor(r); actor != nil {
+		dept := strings.TrimSpace(r.FormValue("department_id"))
+		persons := append([]string{r.FormValue("lead_id")}, r.Form["member_ids"]...)
+		if h.extraGroupGuard(w, r, id, &dept, persons) {
+			return
+		}
+		for d := range h.extraTreeIDs(ctx, actor.ID) {
+			extraTree = append(extraTree, d)
+		}
+	}
 	if id != "" {
 		_, err = tx.Exec(ctx, `UPDATE user_groups SET name=$1, description=$2, department_id=$3, lead_id=$4 WHERE id=$5::uuid`,
 			name, desc, nullID(r.FormValue("department_id")), nullID(r.FormValue("lead_id")), id)
@@ -461,7 +473,11 @@ func (h *Handler) GroupSaveWeb(w http.ResponseWriter, r *http.Request) {
 		err = tx.QueryRow(ctx, `INSERT INTO user_groups (name, description, department_id, lead_id) VALUES ($1, $2, $3, $4) RETURNING id::text`,
 			name, desc, nullID(r.FormValue("department_id")), nullID(r.FormValue("lead_id"))).Scan(&id)
 	}
-	if err == nil {
+	if err == nil && extraTree != nil {
+		// nur Mitglieder aus dem eigenen Baum ersetzen; Mitglieder anderer Abteilungen bleiben unberührt
+		_, err = tx.Exec(ctx, `DELETE FROM user_group_members m USING users u
+			WHERE m.group_id = $1::uuid AND u.id = m.user_id AND u.department_id::text = ANY($2::text[])`, id, extraTree)
+	} else if err == nil {
 		_, err = tx.Exec(ctx, `DELETE FROM user_group_members WHERE group_id = $1::uuid`, id)
 	}
 	for _, uid := range r.Form["member_ids"] {
@@ -484,6 +500,9 @@ func (h *Handler) GroupSaveWeb(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GroupDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.canManageUsers(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	if h.extraGroupGuard(w, r, chi.URLParam(r, "id"), nil, nil) { // Zusatz-Administrator: nur Gruppen des eigenen Baums
 		return
 	}
 	_, err := h.db.Exec(r.Context(), `DELETE FROM user_groups WHERE id = $1::uuid`, chi.URLParam(r, "id"))
@@ -515,7 +534,34 @@ func (h *Handler) UserGroupsSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	_, err = tx.Exec(ctx, `DELETE FROM user_group_members WHERE user_id = $1::uuid`, id)
+	// Zusatz-Administrator: nur Gruppen des eigenen Abteilungsbaums wählen und entfernen (Mitgliedschaften in anderen bleiben)
+	var extraTree []string
+	if actor := h.extraActor(r); actor != nil {
+		tree := h.extraTreeIDs(ctx, actor.ID)
+		if len(tree) == 0 {
+			http.Error(w, tr(h.requestLang(r), msgExtraGroup), http.StatusForbidden)
+			return
+		}
+		for d := range tree {
+			extraTree = append(extraTree, d)
+		}
+		for _, gid := range r.Form["group_ids"] {
+			if gid = strings.TrimSpace(gid); gid == "" {
+				continue
+			}
+			var d string
+			if e := tx.QueryRow(ctx, `SELECT COALESCE(department_id::text, '') FROM user_groups WHERE id = $1::uuid`, gid).Scan(&d); e != nil || !tree[strings.ToLower(d)] {
+				http.Error(w, tr(h.requestLang(r), msgExtraGroup), http.StatusForbidden)
+				return
+			}
+		}
+	}
+	if extraTree != nil {
+		_, err = tx.Exec(ctx, `DELETE FROM user_group_members m USING user_groups g
+			WHERE m.user_id = $1::uuid AND g.id = m.group_id AND g.department_id::text = ANY($2::text[])`, id, extraTree)
+	} else {
+		_, err = tx.Exec(ctx, `DELETE FROM user_group_members WHERE user_id = $1::uuid`, id)
+	}
 	for _, gid := range r.Form["group_ids"] {
 		if err != nil {
 			break

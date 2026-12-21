@@ -108,8 +108,8 @@ type UserDetailData struct {
 	QualWarn                                                int
 	QualKinds                                               interface{}
 	CanMakeAdmin                                            bool
-	Extra                                                   ExtraCard // Reiter „Zusatzrolle“ (extra_role.go)
-	HomeDeptReauth                                         bool // Stammabteilung eines Administrators: Kennwort-Bestätigung nötig (admin_home_gate.go)
+	Extra                                                   ExtraCard      // Reiter „Zusatzrolle“ (extra_role.go)
+	HomeDeptReauth                                          bool           // Stammabteilung eines Administrators: Kennwort-Bestätigung nötig (admin_home_gate.go)
 	CanDeactivate                                           bool
 	CanNextcloud                                            bool           // Knopf „Nextcloud-Konto anlegen“ (nextcloud_account.go)
 	NextcloudAdmin                                          bool           // Kennzeichen „Administrator in Nextcloud“ (nextcloud_sync.go)

@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode"
 
+	"pdh/internal/core/rbac"
 )
 
 const (
@@ -153,6 +154,8 @@ func adminHomeGrant(uid, fp, dept string) {
 	adminHomeGrants.Lock()
 	adminHomeGrants.m[adminHomeGrantKey(uid, fp, dept)] = time.Now().Add(adminHomeTTL)
 	adminHomeGrants.Unlock()
+	// Der Zusatz-Administrator hat die erlaubten Rechte nur in Stammabteilung und kurz freigegebenen Abteilungen (rbac/extra.go).
+	rbac.ExtraGrantDept(uid, dept, time.Now().Add(adminHomeTTL))
 	adminHomeCacheClear()
 }
 
@@ -174,6 +177,9 @@ func adminHomeRevoke(uid, fp string) {
 		}
 	}
 	adminHomeGrants.Unlock()
+	if fp == "" {
+		rbac.ExtraRevokeGrants(uid)
+	}
 	adminHomeCacheClear()
 }
 

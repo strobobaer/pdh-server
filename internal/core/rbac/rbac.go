@@ -399,7 +399,6 @@ type Service struct {
 	permCache        map[string]map[string]string   // roleKey -> permissionKey -> Abteilung ("" = alle)
 	userOverrides    map[string]map[string]Override // userID -> permissionKey -> Allow/Deny (+ Abteilung)
 	extras           map[string]ExtraRole           // userID -> Zusatzrolle (extra.go)
-	extraDeny        map[string]bool                // Rechte, die der Zusatz-Administrator nie bekommt (extra.go)
 	extrasStamp      atomic.Int64                   // Zeitpunkt (UnixNano) des letzten Ladens der Zusatzrollen (extra.go)
 	extrasBusy       atomic.Bool                    // ein Nachladen im Hintergrund läuft (extra.go)
 	deptParent       map[string]string              // Abteilung -> übergeordnete Abteilung
@@ -447,10 +446,6 @@ func (s *Service) RefreshCache(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	extraDeny, err := s.repo.loadExtraAdminDeny(ctx)
-	if err != nil {
-		return err
-	}
 	maxLevel := 0
 	for _, level := range levels {
 		if level > maxLevel {
@@ -482,7 +477,6 @@ func (s *Service) RefreshCache(ctx context.Context) error {
 	s.permCache = m
 	s.userOverrides = overrides
 	s.extras = extras
-	s.extraDeny = extraDeny
 	s.extrasStamp.Store(time.Now().UnixNano())
 	s.deptParent = parents
 	s.roleLevels = levels

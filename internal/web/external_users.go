@@ -285,6 +285,7 @@ func (h *Handler) UserExternalSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if h.extraUserGuard(w, r, id, f.Department) { // Zusatz-Administrator: Person und neue Abteilung im eigenen Baum
 		return
 	}
+	hadExtra := h.extraKindOf(ctx, id) != "" // nur wer eine Zusatzrolle trug, braucht danach ein Neuladen der Rechte
 	role := cur.Role
 	if f.Role != string(cur.Role) {
 		if ok, why := h.externalRoleOK(r, f.Role); !ok {
@@ -310,7 +311,7 @@ func (h *Handler) UserExternalSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if h.extraKindOf(ctx, id) == "" {
+	if hadExtra {
 		h.extraRefresh(ctx) // ein Abteilungswechsel entzieht die Zusatzrolle (Migration 429): Rechte neu laden
 	}
 	h.addHistory(ctx, "user", id, "update", "", "", "",

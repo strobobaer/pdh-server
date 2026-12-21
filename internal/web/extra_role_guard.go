@@ -22,6 +22,10 @@ const (
 	msgExtraTree       = "Als Administrator mit Zusatzrolle änderst du den Abteilungsbaum nur unterhalb deiner Stammabteilung; die eigene Stammabteilung, übergeordnete Abteilungen, Vorgesetzte und „global“ ändert ein Administrator ohne Stammabteilung. Es wurde nichts geändert."
 	msgExtraUserNoDept = "Diese Person gehört zu keiner Abteilung. Sie ändert ein Administrator ohne Stammabteilung."
 	msgExtraUserAdmin  = "Administratoren ändert nur ein Administrator ohne Stammabteilung."
+
+	msgExtraUserDeptNone    = "Bitte eine Abteilung angeben: Als Administrator mit Zusatzrolle legst du Personen nur in bestehenden Abteilungen an."
+	msgExtraUserDeptUnknown = "Diese Abteilung gibt es nicht oder sie ist stillgelegt. Als Administrator mit Zusatzrolle legst du keine Abteilung über den Personennamen an."
+	msgExtraGroup           = "Als Administrator mit Zusatzrolle änderst du Gruppen nur mit Personen und Abteilungen deines Abteilungsbaums."
 )
 
 var extraUserPathRe = regexp.MustCompile(`(?i)^/users/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/.*)?$`)
@@ -112,54 +116,127 @@ func (h *Handler) extraTreeCheck(r *http.Request, kind, target, newParent string
 // newDeptName: die neue Abteilung (Name, "" = nicht angegeben). true = die Antwort ist schon gesendet (Popup oder 403).
 // Für andere Personen immer false.
 func (h *Handler) extraUserGuard(w http.ResponseWriter, r *http.Request, targetID, newDeptName string) bool {
+	return h.extraUserGuardDept(w, r, targetID, &newDeptName)
+}
+
+// extraUserGuardDept: wie extraUserGuard; newDept == nil: die Abteilung wird nicht geändert (Kennwort, Rolle …).
+// Bei der Neuanlage und beim Speichern der Stammdaten (newDept gesetzt) muss die Abteilung eine bestehende, aktive
+// sein: ein unbekannter Name legt keine neue an (Auslöser Migration 084), eine stillgelegte und eine leere gelten nicht.
+func (h *Handler) extraUserGuardDept(w http.ResponseWriter, r *http.Request, targetID string, newDept *string) bool {
 	actor := h.extraActor(r)
 	if actor == nil || h.db == nil {
 		return false
 	}
 	ctx := r.Context()
-	allowed, err := h.adminHomeAllowed(ctx, actor.ID, sessionFingerprint(ctx))
-	if err != nil || len(allowed) == 0 {
-		h.adminHomeRefuse(w, r, http.StatusForbidden, msgAdminHomeUnread) // Fail-closed
-		return true
-	}
 	fp := sessionFingerprint(ctx)
-	popup := func(dept string) bool {
+	status, msg, unlock := h.extraUserDecide(ctx, actor.ID, fp, targetID, newDept)
+	switch {
+	case unlock != "":
 		if fp == "" { // Bearer, Karte, App: keine Freigabe möglich
 			h.adminHomeRefuse(w, r, http.StatusForbidden, msgAdminHomeBearer)
 			return true
 		}
-		h.extraUnlockPopup(w, r, dept)
+		h.extraUnlockPopup(w, r, unlock)
+		return true
+	case status != 0:
+		h.adminHomeRefuse(w, r, status, tr(h.requestLang(r), msg))
 		return true
 	}
-	if targetID != "" && !strings.EqualFold(targetID, actor.ID) {
+	return false
+}
+
+// extraUserDecide: darf der Zusatz-Administrator diese Änderung an einer Person machen? status 0 = ja; sonst Ablehnung
+// (status, Text) oder unlock = die Abteilung, die ein Kennwort-Fenster braucht (nur im Browser; über die Schnittstelle 403).
+func (h *Handler) extraUserDecide(ctx context.Context, actorID, fp, targetID string, newDept *string) (status int, msg, unlock string) {
+	allowed, err := h.adminHomeAllowed(ctx, actorID, fp)
+	if err != nil || len(allowed) == 0 {
+		return http.StatusForbidden, msgAdminHomeUnread, "" // Fail-closed
+	}
+	if targetID != "" && !strings.EqualFold(targetID, actorID) {
 		var dept, role string
 		if err := h.db.QueryRow(ctx, `SELECT COALESCE(department_id::text, ''), role::text FROM users WHERE id = $1::uuid`, targetID).Scan(&dept, &role); err != nil {
-			h.adminHomeRefuse(w, r, http.StatusForbidden, msgAdminHomeDeptErr)
-			return true
+			return http.StatusForbidden, msgAdminHomeDeptErr, ""
 		}
 		if role == string(users.RoleAdmin) {
-			h.adminHomeRefuse(w, r, http.StatusForbidden, msgExtraUserAdmin)
-			return true
+			return http.StatusForbidden, msgExtraUserAdmin, ""
 		}
 		if dept == "" {
-			h.adminHomeRefuse(w, r, http.StatusForbidden, msgExtraUserNoDept)
-			return true
+			return http.StatusForbidden, msgExtraUserNoDept, ""
 		}
 		if m := adminHomeMissing(allowed, []string{strings.ToLower(dept)}); m != "" {
-			return popup(m)
+			return http.StatusForbidden, msgAdminHomeDeptErr, m
 		}
 	}
-	if newDeptName = strings.TrimSpace(newDeptName); newDeptName != "" {
+	if newDept != nil {
+		name := strings.TrimSpace(*newDept)
+		if name == "" {
+			return http.StatusForbidden, msgExtraUserDeptNone, ""
+		}
 		var id string
-		if err := h.db.QueryRow(ctx, `SELECT id::text FROM departments WHERE lower(name) = lower($1) AND active`, newDeptName).Scan(&id); err != nil {
+		if err := h.db.QueryRow(ctx, `SELECT id::text FROM departments WHERE lower(name) = lower($1) AND active`, name).Scan(&id); err != nil {
 			if isNoRows(err) {
-				return false // unbekannte Abteilung lehnt die Speicherung selbst ab
+				return http.StatusForbidden, msgExtraUserDeptUnknown, "" // unbekannt oder stillgelegt: nie neu anlegen
 			}
-			h.adminHomeRefuse(w, r, http.StatusForbidden, msgAdminHomeDeptErr)
-			return true
+			return http.StatusForbidden, msgAdminHomeDeptErr, ""
 		}
 		if m := adminHomeMissing(allowed, []string{strings.ToLower(id)}); m != "" {
-			return popup(m)
+			return http.StatusForbidden, msgAdminHomeDeptErr, m
+		}
+	}
+	return 0, "", ""
+}
+
+// extraTreeIDs: Stammabteilung und alle Unterabteilungen des Zusatz-Administrators (Kleinschreibung); leer = nichts.
+func (h *Handler) extraTreeIDs(ctx context.Context, actorID string) map[string]bool {
+	out := map[string]bool{}
+	home, err := h.extraHome(ctx, actorID)
+	if err != nil || home == "" {
+		return out
+	}
+	list, err := h.adminHomeSubtree(ctx, []string{home})
+	if err != nil {
+		return out
+	}
+	for _, d := range list {
+		out[strings.ToLower(d)] = true
+	}
+	return out
+}
+
+// extraGroupGuard: Gruppen und deren Mitglieder ändert der Zusatz-Administrator nur im eigenen Abteilungsbaum
+// (kein Kennwort-Fenster, nur 403). groupID: bestehende Gruppe ("" = neu), deptID: neue Abteilung der Gruppe
+// (nil = unverändert), persons: Leiter und Mitglieder. true = abgelehnt, Antwort gesendet.
+func (h *Handler) extraGroupGuard(w http.ResponseWriter, r *http.Request, groupID string, deptID *string, persons []string) bool {
+	actor := h.extraActor(r)
+	if actor == nil || h.db == nil {
+		return false
+	}
+	ctx := r.Context()
+	tree := h.extraTreeIDs(ctx, actor.ID)
+	deny := func() bool {
+		h.adminHomeRefuse(w, r, http.StatusForbidden, tr(h.requestLang(r), msgExtraGroup))
+		return true
+	}
+	if len(tree) == 0 {
+		return deny()
+	}
+	if groupID != "" {
+		var d string
+		if err := h.db.QueryRow(ctx, `SELECT COALESCE(department_id::text, '') FROM user_groups WHERE id = $1::uuid`, groupID).Scan(&d); err != nil || !tree[strings.ToLower(d)] {
+			return deny()
+		}
+	}
+	if deptID != nil && !tree[strings.ToLower(strings.TrimSpace(*deptID))] {
+		return deny()
+	}
+	for _, p := range persons {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		var d string
+		if err := h.db.QueryRow(ctx, `SELECT COALESCE(department_id::text, '') FROM users WHERE id = $1::uuid`, p).Scan(&d); err != nil || !tree[strings.ToLower(d)] {
+			return deny()
 		}
 	}
 	return false
@@ -174,5 +251,5 @@ func (h *Handler) extraUserRouteGuard(w http.ResponseWriter, r *http.Request) bo
 	if m == nil {
 		return false
 	}
-	return h.extraUserGuard(w, r, strings.ToLower(m[1]), "")
+	return h.extraUserGuardDept(w, r, strings.ToLower(m[1]), nil)
 }

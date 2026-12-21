@@ -1,6 +1,9 @@
 package rbac
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func extraService() *Service {
 	s := hierService(HierarchyOn)
@@ -62,9 +65,9 @@ func TestExtraAdminHasAdminRights(t *testing.T) {
 	if !s.IsExtraAdmin("adm") || s.IsExtraAdmin("key") || s.IsExtraAdmin("niemand") || s.IsExtraAdmin("") {
 		t.Fatal("IsExtraAdmin")
 	}
-	all, _ := s.Scope("adm", "staff", "system.manage_users")
-	if !all {
-		t.Fatal("Zusatz-Administrator hat die Rechte der Rolle admin")
+	all, depts := s.Scope("adm", "staff", "tickets.edit")
+	if all || len(depts) != 1 || depts[0] != "A" {
+		t.Fatalf("Zusatz-Administrator hat die Rechte der Abteilungsarbeit nur in seiner Abteilung: %v %v", all, depts)
 	}
 	if s.HasPermissionForUser("niemand", "staff", "system.manage_users") {
 		t.Fatal("ohne Zusatzrolle keine Adminrechte")
@@ -87,18 +90,59 @@ func TestExtraAdminNoSystemRights(t *testing.T) {
 			t.Errorf("%s darf der Zusatz-Administrator nicht haben", k)
 		}
 		if !ExtraAdminDenied(k) {
-			t.Errorf("%s fehlt in der Sperrliste", k)
+			t.Errorf("%s steht nicht auf der Erlaubnisliste und muss fehlen", k)
 		}
 	}
-	// aus der Datenbank gelesene Kategorie-Sperre
+	// ein künftig neu angelegtes Recht fehlt automatisch (Erlaubnisliste statt Sperrliste)
 	s.permCache["admin"]["irgendwas.neu"] = ""
-	s.extraDeny = map[string]bool{"irgendwas.neu": true}
 	if s.HasPermissionForUser("adm", "staff", "irgendwas.neu") {
-		t.Error("Recht der gesperrten Kategorie darf nicht ankommen")
+		t.Error("neues Recht darf nicht ankommen")
+	}
+	// Bereichsadministrator-Ableitung öffnet kein Recht außerhalb der Liste
+	s.permCache["admin"]["infrastructure.admin"] = ""
+	s.permCache["admin"]["infrastructure.cyber"] = ""
+	if s.HasPermissionForUser("adm", "staff", "infrastructure.cyber") {
+		t.Error("infrastructure.cyber steht nicht auf der Liste, die Ableitung über .admin darf es nicht öffnen")
 	}
 	for _, k := range []string{"tickets.edit", "system.manage_users"} {
-		if all, _ := s.Scope("adm", "staff", k); !all {
-			t.Errorf("%s soll der Zusatz-Administrator haben", k)
+		all, depts := s.Scope("adm", "staff", k)
+		if all || len(depts) != 1 || depts[0] != "A" {
+			t.Errorf("%s soll der Zusatz-Administrator nur in A haben: %v %v", k, all, depts)
+		}
+	}
+	if s.HasPermissionInDepartment("adm", "staff", "tickets.edit", []string{"B"}) {
+		t.Error("fremde Abteilung ohne Freigabe")
+	}
+}
+
+// Kurze Freigabe fremder Abteilungen erweitert nur die Abteilungen der erlaubten Rechte, nie die Liste.
+func TestExtraAdminGrantsOnlyAllowedRights(t *testing.T) {
+	s := extraService()
+	s.permCache["admin"]["system.backup"] = ""
+	ExtraGrantDept("adm", "B", time.Now().Add(time.Minute))
+	defer ExtraRevokeGrants("adm")
+	if !s.HasPermissionInDepartment("adm", "staff", "tickets.edit", []string{"B"}) {
+		t.Fatal("freigegebene Abteilung muss zählen")
+	}
+	if s.HasPermissionForUser("adm", "staff", "system.backup") {
+		t.Fatal("Systemfunktionen bleiben auch nach der Freigabe gesperrt")
+	}
+	ExtraGrantDept("adm", "C", time.Now().Add(-time.Second))
+	if s.HasPermissionInDepartment("adm", "staff", "tickets.edit", []string{"C"}) {
+		t.Fatal("abgelaufene Freigabe zählt nicht")
+	}
+	ExtraRevokeGrants("adm")
+	if s.HasPermissionInDepartment("adm", "staff", "tickets.edit", []string{"B"}) {
+		t.Fatal("zurückgezogene Freigabe zählt nicht")
+	}
+}
+
+// Jedes Recht der Erlaubnisliste ist ein Recht der Abteilungsarbeit: nie Systemfunktionen (Wächter gegen Schleichen).
+func TestExtraAdminAllowlistNoSystemFunctions(t *testing.T) {
+	for _, bad := range []string{"import.write", "sync.edit", "esppdh.ota", "hmi.manage", "printers.manage", "directory.credentials",
+		"company.edit", "fieldsets.manage", "categories.manage", "costcenters.manage", "forms.slides", "system.manage_roles", "system.backup"} {
+		if ExtraAdminAllowed(bad) {
+			t.Errorf("%s darf nie auf die Erlaubnisliste", bad)
 		}
 	}
 }

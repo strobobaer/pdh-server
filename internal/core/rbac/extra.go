@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -40,49 +41,93 @@ var extraAreaDeny = map[string]bool{
 	"system": true, "security": true, "backup": true, "users": true,
 }
 
-// extraAdminDenyPrefixes / extraAdminDenyKeys: Rechte, die der Zusatz-Administrator nie bekommt – Systemfunktionen ohne
-// Abteilungsbezug. Dazu kommen alle Rechte der Kategorien in extraAdminDenyCategories (aus der Datenbank gelesen).
-// Ausnahme extraAdminKeep: die Benutzerverwaltung (nur innerhalb seines Abteilungsbaums, siehe Web-Paket).
-var (
-	extraAdminDenyPrefixes   = []string{"system.", "services.", "mcp.", "security.", "backup."}
-	extraAdminDenyKeys       = map[string]bool{"users.system": true, "devices.admin": true, "users.extra_role_admin": true, "users.extra_role_keyuser": true}
-	extraAdminDenyCategories = map[string]bool{"System & Sicherheit": true, "Dienste": true, "KI-Zugang": true, "VPN": true, "Datennetz": true}
-	extraAdminKeep           = map[string]bool{"system.manage_users": true}
-)
+// extraAdminAllowed: die ERLAUBNISLISTE des Zusatz-Administrators – nur diese Rechte der Abteilungsarbeit (Lesen und
+// Tätigkeiten an Datensätzen, die zu einer Abteilung gehören) bekommt er, und nur in seiner Stammabteilung samt
+// Unterabteilungen (plus kurz freigegebene Abteilungen, siehe ExtraGrantDept). Alles andere – Systemfunktionen,
+// firmenweite Stammdaten und Einstellungen, Schnittstellen, Außenwirkung, Bereichsadministratoren des Systems und
+// jedes künftig neu angelegte Recht – fehlt ihm automatisch, auch nach einer Kennwort-Freigabe. Ein neues Recht der
+// Abteilungsarbeit wird hier ausdrücklich eingetragen (TestExtraAdminAllowlistCoversWork).
+var extraAdminAllowed = map[string]bool{}
 
-// extraAdminDenied: bekommt der Zusatz-Administrator dieses Recht nicht? (category: Kategorie aus der Datenbank, "" = unbekannt)
-func extraAdminDenied(key, category string) bool {
-	if extraAdminKeep[key] {
-		return false
+func init() {
+	for _, k := range []string{
+		// Benutzerverwaltung: nur im eigenen Abteilungsbaum (Web-Paket: extra_role_guard.go); keine Rollen, kein Systembenutzer
+		"system.manage_users",
+		// Aufgaben, Projekte, Tickets, Störungen, Wartung, KVP, Vorgänge
+		"tasks.view", "tasks.edit", "tasks.reopen", "tasks.admin", "projects.view", "projects.edit", "projects.admin",
+		"tickets.view", "tickets.edit", "tickets.reopen", "tickets.resolve", "tickets.admin",
+		"faults.view", "faults.edit", "faults.reopen", "faults.resolve", "faults.admin",
+		"maintenance.view", "maintenance.edit", "maintenance.complete", "maintenance.reopen", "maintenance.admin",
+		"kvp.view", "kvp.manage", "kvp.admin", "work.board_move",
+		// Anlagen, Stillstände, Rüsten
+		"infrastructure.view", "infrastructure.edit", "infrastructure.readings", "infrastructure.obligations", "infrastructure.watch",
+		"infrastructure.construction", "infrastructure.admin", "downtime.view", "downtime.edit", "downtime.reopen", "downtime.admin",
+		"setup.view", "setup.edit", "setup.reopen", "setup.admin", "hmi.view", "hmi.control",
+		// Lager, Messmittel, Labor, Beschaffung, Betriebsmittel (ohne die firmenweiten Verwaltungsrechte)
+		"inventory.view", "inventory.create", "inventory.edit", "inventory.book", "inventory.audit",
+		"gauges.view", "gauges.edit", "gauges.issue", "gauges.calibrate",
+		"lab.view", "lab.edit", "lab.request", "lab.test", "lab.release",
+		"procurement.view", "procurement.kanban", "procurement.order", "procurement.purchase", "procurement.receive",
+		"bm.issue", "bm.order", "bm.approve",
+		// Schichten und Abwesenheit
+		"shifts.view", "shifts.edit", "shifts.duties", "absences.request", "absences.view_all", "absences.approve",
+		// Protokolle, Formulare, Managementsysteme, IT (nur Datensätze), Drucken, Auswertung
+		"protocols.view", "protocols.create", "protocols.release", "forms.view", "forms.create", "forms.print", "forms.release",
+		"ms.view", "ms.edit", "ms.approve", "legal.view", "legal.edit", "it.view", "it.edit", "printers.use",
+		"calendar.view", "statistics.view", "energy.view", "chat.use",
+		// Anzeige der Bereiche in der Seitenleiste (blenden nur aus)
+		"bereich.anlagen", "bereich.labor", "bereich.material", "bereich.messmittel", "bereich.planung", "bereich.vorgaenge", "bereich.wissen",
+	} {
+		extraAdminAllowed[k] = true
 	}
-	if extraAdminDenyKeys[key] || extraAdminDenyCategories[category] {
-		return true
-	}
-	for _, p := range extraAdminDenyPrefixes {
-		if strings.HasPrefix(key, p) {
-			return true
-		}
-	}
-	return false
 }
 
-// loadExtraAdminDeny: die Rechte, die der Zusatz-Administrator nie bekommt (nach Kategorie und Namen).
-func (r *Repository) loadExtraAdminDeny(ctx context.Context) (map[string]bool, error) {
-	perms, err := r.ListPermissions(ctx)
-	if err != nil {
-		return nil, err
+// ExtraAdminAllowed: steht das Recht auf der Erlaubnisliste des Zusatz-Administrators?
+func ExtraAdminAllowed(key string) bool { return extraAdminAllowed[key] }
+
+// ExtraAdminDenied: gehört das Recht NICHT zur Abteilungsarbeit (Systemfunktion, firmenweit, Schnittstelle …)?
+func ExtraAdminDenied(key string) bool { return !extraAdminAllowed[key] }
+
+// Kurze Freigaben fremder Abteilungen (Kennwort-Fenster): Person → Abteilung → Ablauf. Sie erweitern nur die Abteilungen
+// der erlaubten Rechte, nie die Liste selbst. Die Freigabe der Sitzung prüft weiter das Web-Paket je Datensatz.
+var extraGrants = struct {
+	sync.Mutex
+	m map[string]map[string]time.Time
+}{m: map[string]map[string]time.Time{}}
+
+// ExtraGrantDept: der Person bis zum Ablauf die erlaubten Rechte auch in dieser Abteilung geben.
+func ExtraGrantDept(uid, dept string, until time.Time) {
+	if uid == "" || dept == "" {
+		return
 	}
-	out := map[string]bool{}
-	for _, p := range perms {
-		if extraAdminDenied(p.Key, p.Category) {
-			out[p.Key] = true
-		}
+	extraGrants.Lock()
+	defer extraGrants.Unlock()
+	if extraGrants.m[uid] == nil {
+		extraGrants.m[uid] = map[string]time.Time{}
 	}
-	return out, nil
+	extraGrants.m[uid][dept] = until
 }
 
-// ExtraAdminDenied: gehört das Recht zu den Systemfunktionen, die der Zusatz-Administrator nicht bekommt?
-func ExtraAdminDenied(key string) bool { return extraAdminDenied(key, "") }
+// ExtraRevokeGrants: alle kurzen Freigaben der Person entfernen.
+func ExtraRevokeGrants(uid string) {
+	extraGrants.Lock()
+	delete(extraGrants.m, uid)
+	extraGrants.Unlock()
+}
+
+func extraGrantedDepts(uid string) []string {
+	extraGrants.Lock()
+	defer extraGrants.Unlock()
+	var out []string
+	for d, until := range extraGrants.m[uid] {
+		if time.Now().Before(until) {
+			out = append(out, d)
+		} else {
+			delete(extraGrants.m[uid], d)
+		}
+	}
+	return out
+}
 
 // extrasMaxAge: so alt darf der Stand der Zusatzrollen höchstens werden, bevor ein Zugriff ihn im Hintergrund neu liest
 // (Sicherheitsnetz für Wege, die Abteilung oder Zusatzrolle ändern, ohne RefreshCache zu rufen, und für andere Server).
@@ -100,14 +145,15 @@ func (s *Service) touchExtras() {
 	if !s.extrasBusy.CompareAndSwap(false, true) {
 		return
 	}
-	go func() {
+	reload := func() {
 		defer s.extrasBusy.Store(false)
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		started := time.Now().UnixNano()
 		m, err := s.repo.loadExtraRoles(ctx)
 		if err != nil {
-			return
+			// Fail-closed: Lesefehler → die Zusatzrollen ruhen, bis das Lesen wieder gelingt (nie ein veralteter Stand).
+			m = nil
 		}
 		s.mu.Lock()
 		if s.extrasStamp.Load() < started { // ein vollständiges Neuladen währenddessen gewinnt
@@ -115,8 +161,16 @@ func (s *Service) touchExtras() {
 			s.extrasStamp.Store(started)
 		}
 		s.mu.Unlock()
-	}()
+	}
+	if time.Since(time.Unix(0, last)) > extrasPauseAge {
+		reload() // nach einer Pause sofort und vor der Prüfung neu lesen (nie mit einem alten Stand entscheiden)
+		return
+	}
+	go reload()
 }
+
+// extrasPauseAge: ist der Stand älter, wartet der Zugriff auf das Neulesen, statt mit dem alten Stand zu entscheiden.
+const extrasPauseAge = 30 * time.Second
 
 // ExtraAreaChoices: die Bereiche, aus denen ein Keyuser gewählt werden kann (jeder Bereich mit einem
 // <bereich>.admin-Recht), mit Anzeigename aus dem Recht.
@@ -197,31 +251,35 @@ func (s *Service) IsExtraAdmin(userID string) bool {
 // extraAdds: Zusatzrolle der Person → Abteilungen/„überall“ für dieses Recht (der Aufrufer hält s.mu).
 // Administrator: die Rechte der Rolle „admin“. Keyuser: Rechte der gewählten Bereiche in der Abteilung der Person,
 // nie die Rechte, die der Bereichsadministrator ausdrücklich nicht einschließt, und nie ein Recht ohne Bereich.
-func (s *Service) extraAdds(userID, permissionKey string) (all bool, dept string) {
+//
+// requested ist das ursprünglich geprüfte Recht (permissionKey kann ein abgeleitetes sein, z. B. das Bereichsadmin-Recht):
+// Der Administrator bekommt es nur, wenn BEIDE auf der Erlaubnisliste stehen – so öffnet „infrastructure.admin“ nie
+// „infrastructure.cyber“. Ergebnis: nie „überall“, sondern die Stammabteilung (samt Unterabteilungen, das lösen die
+// Verbraucher auf) und die kurz freigegebenen Abteilungen.
+func (s *Service) extraAdds(userID, permissionKey, requested string) (depts []string) {
 	e, ok := s.extras[userID]
 	if !ok || userID == "" {
-		return false, ""
+		return nil
 	}
 	switch e.Kind {
 	case ExtraAdmin:
-		// Systemfunktionen ohne Abteilungsbezug bleiben den Administratoren vorbehalten. Ist die Sperrliste nicht
-		// geladen (kein RefreshCache), gilt nur die Namensregel – nie „alles erlaubt“.
-		if s.extraDeny[permissionKey] || extraAdminDenied(permissionKey, "") {
-			return false, ""
+		if e.Dept == "" || !extraAdminAllowed[permissionKey] || !extraAdminAllowed[requested] {
+			return nil
 		}
-		if d, ok := s.permCache["admin"][permissionKey]; ok {
-			return d == "", d
+		// Nur Rechte, die die Rolle „admin“ überall hat (ein Recht mit Abteilung dort wird nicht erweitert).
+		if d, ok := s.permCache["admin"][permissionKey]; ok && d == "" {
+			return append([]string{e.Dept}, extraGrantedDepts(userID)...)
 		}
 	case ExtraKeyuser:
 		i := strings.IndexByte(permissionKey, '.')
 		if i <= 0 || notInAreaAdmin[permissionKey] || e.Dept == "" {
-			return false, ""
+			return nil
 		}
 		for _, a := range e.Areas {
 			if a == permissionKey[:i] && !extraAreaDeny[a] {
-				return false, e.Dept
+				return []string{e.Dept}
 			}
 		}
 	}
-	return false, ""
+	return nil
 }
