@@ -373,6 +373,15 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 
 ### Stand der Umgebungen
 
+- **Stand 21.12.2026:** `main` = 0.82.308 (gepusht). Seit 0.82.302 gemergt: Klänge (302), Abteilungsgrenze Paket A mit Schalter
+  (303), Passwort-Knopf im Benutzermenü (304), Kachel „Offene Vorgänge“ nutzt die Kachelhöhe (305), RFID-Karten einlernen
+  (306, Migration 429, Seite `/cards`; Folgepaket: Pepper und altes Feld `users.rfid_uid` entfernen), Zusatzrolle Keyuser und
+  Zusatz-Administrator (307, Migration 430, Erlaubnisliste in `internal/core/rbac/extra.go`; Vorgesetzte setzt nur ein
+  Administrator ohne Stammabteilung), Anlagen-Scan Gast-Kommentar und Fertigmelden mit Anmeldesprung (308, Cookie `pdh_jump`).
+  In Arbeit: Kiosk-Terminals über Cloudflare (Entwurf `2026-12-21-kiosk-cloudflare-design.md`) und Anlagen-Scan Teil C
+  (angemeldet scannen, Tafel/`/api/v1` am Fertigmelden-Gate). Browserabnahmen aller neuen Pakete und das Verbund-Update
+  stehen aus (Testverbund aus). `pipi` (10.10.0.3) läuft auf 0.82.301 – Update stößt der Anwender an.
+
 - `main` = 0.82.293 (Merge `91bcb237`, gepusht 19.12.2026). Testverbund (`pdh` 10.10.0.14, `pdh-server` 10.10.0.17, Zeuge): beide Server
   0.82.292, Migration 425, **VMs aus** (Anwender schaltet sie zum Testen ab); Verbund-Update auf 0.82.293 und Browserabnahme (Karte
   „Zwischenspeicher“) stehen aus, sobald sie laufen. **10.10.0.202 steht auf 0.82.292** (Anwender hat es eingespielt), Valkey dort
