@@ -87,8 +87,9 @@ var permImplies = map[string][]string{
 	"sync.edit": {"sync.view"}, "sync.run": {"sync.view"},
 	"datanet.edit": {"datanet.view"},
 	"shifts.edit":  {"shifts.view"}, "shifts.duties": {"shifts.view"},
-	"attendance.edit": {"attendance.view"},
-	"hmi.manage":      {"hmi.view"}, "hmi.control": {"hmi.view"},
+	"attendance.edit":     {"attendance.view"},
+	"people.cards.delete": {"people.cards.view"}, // Karten löschen schließt die Seite „Karten“ ein (user_cards.go)
+	"hmi.manage":          {"hmi.view"}, "hmi.control": {"hmi.view"},
 	"import.write": {"import.read"}, "import.execute": {"import.read"}, "import.tia": {"import.read"},
 	"export.write": {"export.read"}, "export.execute": {"export.read"},
 	"printers.manage": {"printers.use"},

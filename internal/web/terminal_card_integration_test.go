@@ -255,12 +255,13 @@ func TestTerminalCardUIDCaseInsensitive(t *testing.T) {
 			t.Fatalf("%q: %v %v", q, p, err)
 		}
 	}
-	// Zwei aktive Konten nur in Schreibweise verschieden: mehrdeutig -> nicht gefunden.
+	// Zwei aktive Konten nur in Schreibweise verschieden (Altbestand im alten Feld): es gilt das ältere Konto (b),
+	// mit Warnung im Protokoll; ab 0.82.306 scheitert die Anmeldung nicht mehr still.
 	set(b, "ab12"+e.sfx)
 	set(c, "AB12"+e.sfx)
 	for _, q := range []string{"ab12" + e.sfx, "AB12" + e.sfx} {
-		if p, err := h.users.GetByRFID(e.ctx, q); err == nil || !isNoRows(err) {
-			t.Fatalf("%q mehrdeutig: %v %v", q, p, err)
+		if p, err := h.users.GetByRFID(e.ctx, q); err != nil || p == nil || p.ID != b {
+			t.Fatalf("%q mehrdeutig, ältestes Konto erwartet: %v %v", q, p, err)
 		}
 	}
 	// Ist eines der beiden inaktiv, ist die Karte wieder eindeutig.

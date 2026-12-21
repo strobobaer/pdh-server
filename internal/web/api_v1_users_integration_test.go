@@ -206,8 +206,12 @@ func TestAPIV1RegisterAndDeactivateRank(t *testing.T) {
 			t.Errorf("%s: %s Konten angelegt", c.what, n)
 		}
 	}
-	if got := e.id(`SELECT rfid_uid FROM users WHERE username = $1`, "apin5"+e.sfx); got != "Kapin5"+e.sfx {
+	// Die Karte kommt als angelernte Karte (Hash) in user_cards; das alte Feld bleibt leer.
+	if got := e.id(`SELECT count(*)::text FROM user_cards c JOIN users u ON u.id = c.user_id WHERE u.username = $1 AND c.uid_hash = pdh_card_hash($2)`, "apin5"+e.sfx, "Kapin5"+e.sfx); got != "1" {
 		t.Errorf("Kartennummer wird beim Anlegen nicht mehr übernommen: %q", got)
+	}
+	if got := e.id(`SELECT (rfid_uid IS NULL)::text FROM users WHERE username = $1`, "apin5"+e.sfx); got != "true" {
+		t.Error("das alte Kartenfeld wird beschrieben")
 	}
 	for _, c := range []struct {
 		what, uid, role, target string

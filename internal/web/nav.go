@@ -107,6 +107,7 @@ var navDefs = []navDef{
 	{navItem{"attendance", "/attendance", "ti-clock-check", "Anwesenheit & Arbeitszeit", "attendance", false}, "people", needs(permAttendanceView, permAttendanceEdit, permAttendanceOwn)},
 	{navItem{"orgunits", "/admin/org-units", "ti-users-group", "Abteilungen & Gruppen", "org_units", false}, "people", func(b *BaseData) bool { return b.CanManageUsers }},
 	{navItem{"orgchart", "/admin/orgchart", "ti-sitemap", "Organigramm", "orgchart", false}, "people", func(b *BaseData) bool { return b.CanManageRoles }},
+	{navItem{"cards", "/cards", "ti-id-badge-2", "Karten", "cards", false}, "people", needs(permCardsView)}, // angelernte RFID-Karten (user_cards.go)
 
 	{navItem{"roles", "/admin/roles", "ti-shield-lock", "Rollen & Rechte", "roles", false}, "admin", func(b *BaseData) bool { return b.CanManageRoles }},
 	{navItem{"core", "/core/settings", "ti-settings", "Core-Einstellungen", "core-settings", false}, "admin", func(b *BaseData) bool { return b.CanCoreSettings }},
