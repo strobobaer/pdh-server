@@ -56,6 +56,9 @@ func (h *Handler) canChat(r *http.Request) bool {
 
 func (h *Handler) isChatAdmin(r *http.Request) bool {
 	u := getUser(r)
+	if h.rbac.IsExtraAdmin(u.ID) {
+		return false // Zusatz-Administrator: keine firmenweite Moderation (nur Abteilungsarbeit)
+	}
 	return h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.manage_users")
 }
 

@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.307] – 2026-12-21
+
+### Neu
+- In der Benutzerstammdaten gibt es den Reiter „Zusatzrolle“ mit der Auswahl keine, Keyuser oder Administrator.
+- Ein Keyuser ist Bereichsadministrator für die Abteilung der Person; die Bereiche werden aus einer Liste gewählt (Vorgabe: alle). Ernennen und Entziehen dürfen nur der Vorgesetzte der Abteilung und ein Administrator ohne Stammabteilung. Den Vorgesetzten einer Abteilung setzt nur noch ein Administrator ohne Stammabteilung.
+- Ein Zusatz-Administrator hat die Rechte der Abteilungsarbeit in seiner Stammabteilung samt Unterabteilungen (feste Erlaubnisliste), nicht „Administrator überall“. Fremde Abteilungen gibt ein Fenster mit dem eigenen Kennwort frei (15 Minuten je Abteilung; Datensätze und Schreibwege prüfen die Freigabe je Sitzung, die Rechte selbst gelten für die Person 15 Minuten auch in einer zweiten Sitzung); Systemfunktionen bleiben den Administratoren vorbehalten.
+- Die Zusatzrolle wird im Protokoll festgehalten, die Administratoren werden benachrichtigt. Bei einem Abteilungswechsel entfällt sie automatisch.
+
+### Sicherheit
+- Neue Rechte „Zusatzrolle Administrator vergeben“ und „Zusatzrolle Keyuser vergeben“ (`users.extra_role_admin`, `users.extra_role_keyuser`); den Zusatz-Administrator ernennt oder entzieht nur ein Administrator ohne Stammabteilung, nie für sich selbst.
+- Die Abteilungsgrenze des Zusatz-Administrators gilt immer, auch wenn der Schalter „Abteilungsgrenze“ auf „aus“ oder „nur melden“ steht; Zugangsschlüssel bleiben in der Stammabteilung.
+- Der Zusatz-Administrator bekommt nur Rechte von einer Erlaubnisliste (Lesen und Tätigkeiten der Abteilungsarbeit, Benutzerverwaltung im eigenen Baum) und nur in seiner Stammabteilung samt Unterabteilungen. Alles andere – Systemfunktionen, Import, Export, Sync, ESPPDH, HMI- und Drucker-Verwaltung, Verzeichnis-Zugangsdaten, Firma, Feldsätze, Kategorien, Kostenstellen, Folien, Rollenverwaltung, Sicherung und jedes künftig neue Recht – fehlt ihm auch nach einer Kennwort-Freigabe. Firmenweite Regeln, Einstellungen und Freigaben legt er nie an.
+- Personen legt der Zusatz-Administrator nur in bestehenden, aktiven Abteilungen seines Baums an (ein unbekannter Name legt keine Abteilung an, nie ohne Abteilung); die Schnittstelle (Benutzer anlegen und deaktivieren) bleibt für ihn in der Stammabteilung (403 ohne Fenster). Gruppen und deren Mitglieder ändert er nur aus seinem Baum.
+- Nach einer Pause liest der Rechte-Zwischenspeicher die Zusatzrollen vor der Prüfung neu; ein Lesefehler lässt die Zusatzrollen ruhen.
+- Der Zusatz-Administrator ändert den Abteilungsbaum nur unterhalb seiner Stammabteilung (nie die eigene, nie mit Kennwort) und Personen nur im eigenen Abteilungsbaum; Administratoren und Personen ohne Abteilung nie, fremde Abteilungen nur nach Kennwort-Freigabe.
+- Fällt die Stammabteilung, die Abteilung der Person oder das Konto weg oder wird die Rolle „Administrator“ vergeben, wird die Zusatzrolle sofort geleert (sie lebt später nicht wieder auf); der Rechte-Zwischenspeicher liest die Zusatzrollen spätestens nach wenigen Sekunden neu.
+- Den Vorgesetzten einer Abteilung setzt nur ein Administrator ohne Stammabteilung; ein Vorgesetzter vergibt Keyuser-Bereiche nur, wenn er dort selbst Bereichsadministrator der Abteilung ist. Bereiche ohne Datensatzbezug (Sync, Datennetz, Geräte, ESPPDH, App, Verzeichnis, Leitstand, IT, Energie, Dienste, KI-Zugang) sind für Keyuser nicht wählbar.
+
 ## [0.82.306] – 2026-12-21
 
 ### Neu

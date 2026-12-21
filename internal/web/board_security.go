@@ -143,7 +143,7 @@ func (h *Handler) boardMayAct(ctx context.Context, actor *users.User, kind, id, 
 		return false
 	}
 	involved := h.recordInvolved(ctx, uid, module, id)
-	if involved && role == "admin" && h.adminHomeRecordBlocked(ctx, uid, role, module, id) {
+	if involved && h.gateSubject(uid, role) && h.adminHomeRecordBlocked(ctx, uid, role, module, id) {
 		involved = false // Beteiligt-Sein gilt erst innerhalb der Abteilungsgrenze
 	}
 	switch action {

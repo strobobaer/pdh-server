@@ -53,6 +53,7 @@
   <a class="rec-tab" data-tab="trainings" href="?tab=trainings"><i class="ti ti-school"></i> Schulungen</a>
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-briefcase"></i> Zuständigkeiten <b>0</b></a>
   
+  
   <a class="rec-tab" data-tab="account" href="?tab=account"><i class="ti ti-plug-connected"></i> Konto & Dienste</a>
   
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
@@ -138,6 +139,9 @@
   </div>
   
 </div>
+
+
+
 
 
 

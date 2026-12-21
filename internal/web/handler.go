@@ -1586,6 +1586,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/users/me/password", h.AccountPasswordWeb)
 	r.Post("/users/{id}/password-change", h.UserRequirePasswordChangeWeb)
 	r.Post("/users/{id}/end-sessions", h.UserEndSessionsWeb) // alle Anmeldungen beenden (session_epoch.go)
+	r.Post("/users/{id}/extra-role", h.UserExtraRoleSave)    // Zusatzrolle Keyuser/Administrator (extra_role.go; Recht und Vorgesetzte prüft der Handler)
 	r.Post("/users/{id}/terminal-pin", h.UserTerminalPINWeb)
 	r.Post("/users/{id}/nextcloud-account", h.UserNextcloudAccountWeb)
 	r.Post("/users/{id}/nextcloud-password", h.UserNextcloudPasswordWeb)
@@ -4795,6 +4796,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	userID := strings.TrimSpace(r.FormValue("user_id"))
+	// Zusatz-Administrator: nur Personen seines Abteilungsbaums, nur in Abteilungen daraus (extra_role_guard.go)
+	if dept := r.FormValue("department"); h.extraUserGuardRole(w, r, userID, &dept, r.FormValue("role")) {
+		return
+	}
 	username := strings.TrimSpace(r.FormValue("username"))
 	email := strings.TrimSpace(r.FormValue("email"))
 	firstName := strings.TrimSpace(r.FormValue("first_name"))
@@ -4984,10 +4989,17 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	common(currentUser, managerID)
 	roleChanged := role != currentUser.Role
 	currentUser.Role = role
+	// Zusatzrolle vor dem Speichern: ein Abteilungswechsel entzieht sie (extra_role.go). Der Stand kommt aus dem
+	// Zwischenspeicher der Rechte, nicht aus einem ungesperrten Lesen der Zeile (kein Wettlauf mit einer Vergabe).
+	extraBefore := ""
+	if e, ok := h.rbac.ExtraRoleOf(userID); ok {
+		extraBefore = e.Kind
+	}
 	if err := h.users.UpdateWithPassword(ctx, currentUser, password); err != nil {
 		http.Error(w, database.UserError(err).Error(), http.StatusBadRequest)
 		return
 	}
+	h.extraAfterSave(r, userID, extraBefore)
 	if homeGuarded {
 		adminHomeCacheClear() // nach dem Speichern: Zwischenspeicher der Grenze und späte Leseergebnisse verwerfen
 	}
