@@ -42,6 +42,11 @@
 .uc-saver-dev{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
 .uc-saver-note{margin:0}
 .uc-saver-new{margin-top:var(--sp-3)}
+.uc-snd-name{flex:0 1 160px;min-width:0}
+.uc-snd-form{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);flex:1 1 260px;min-width:0}
+.uc-snd-form input[type=file]{flex:1 1 180px;min-width:0;max-width:100%}
+.uc-snd-row audio{max-width:100%;height:32px}
+.uc-err{color:var(--err);font-size:var(--fs-sm);margin:0 0 var(--sp-2)}
 </style>
 <div class="rec-head">
   <div class="t"><h1>Gestaltung</h1>
@@ -160,6 +165,7 @@
     </form>
   </section>
   {{template "screensaver_card" .SaverCard}}
+  {{template "sounds_card" .SoundCard}}
   <section class="card">
     <h2>Farben</h2>
     <p class="rule">Farbe nur mit Bedeutung: Akzent für Auswahl und Hauptknopf, Statusfarben nur für Zustände. Flächen und Linien bleiben neutral.</p>

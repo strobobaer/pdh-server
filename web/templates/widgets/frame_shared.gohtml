@@ -19,6 +19,7 @@
     "copilotConn" .CopilotConn
     "copilotRef" .CopilotRef
     "saver" .Saver
+    "sound" .Sound
     "t" (dict
       "Haupt" (t "Haupt")
       "nach vorn" (t "nach vorn")
@@ -626,6 +627,7 @@ table,.li,.act-item,.rec-row{zoom:var(--row-scale,1)}
 <script src="{{uiURL "pdh-ssh.js"}}"></script>
 <script src="{{uiURL "pdh-proposal.js"}}"></script>
 <script src="{{uiURL "pdh-camera.js"}}"></script>
+<script src="{{uiURL "pdh-sounds.js"}}"></script>
 {{if and .CanChat (ne .Page "chat")}}
 <script src="{{uiURL "pdh-chat-sidebar.js"}}"></script>
 {{end}}

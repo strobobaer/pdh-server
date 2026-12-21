@@ -1,0 +1,32 @@
+{{/* Karte „Klänge“ unter Verwaltung → Gestaltung (sounds.go, Daten: soundCardData).
+     Hochladen und Entfernen nur mit branding.sounds überall (CanEdit); sonst nur anhören. Die eigene Wahl
+     (wann welcher Klang spielt) trifft jede Person unter „Mein Konto“. */}}
+{{define "sounds_card"}}
+<section class="card" id="klaenge">
+  <h2>Klänge</h2>
+  <p class="rule">Willkommensklang nach der Anmeldung und Störungsklang bei einer neuen Störung. Ob und wann ein Klang spielt, wählt jede Person selbst unter „Mein Konto“. Auf Terminals, am Leitstand und am Handscanner bleibt es still.</p>
+  {{if .Msg}}<p class="{{if .MsgErr}}uc-err{{else}}uc-saved{{end}}" role="status"><i class="ti {{if .MsgErr}}ti-alert-circle{{else}}ti-check{{end}}"></i> {{.Msg}}</p>{{end}}
+  <div class="uc-saver-rows">
+    {{range .Rows}}
+    <div class="uc-saver-row uc-snd-row">
+      <b class="uc-snd-name">{{.Label}}</b>
+      <span class="rule uc-saver-note">{{if .Custom}}eigene Datei{{else}}Standardklang{{end}}</span>
+      <audio controls preload="none" src="{{.URL}}" aria-label="{{.Label}} anhören"></audio>
+      {{if $.CanEdit}}
+      <form method="post" action="/admin/gestaltung/klaenge/{{.Key}}" enctype="multipart/form-data" class="uc-snd-form">
+        <input type="file" name="sound" accept=".mp3,.ogg,.wav,audio/mpeg,audio/ogg,audio/wav" required aria-label="Klangdatei für {{.Label}}">
+        <button type="submit" class="btn btn-small"><i class="ti ti-upload"></i> Hochladen</button>
+      </form>
+      {{if .Custom}}
+      <form method="post" action="/admin/gestaltung/klaenge/{{.Key}}/delete" onsubmit="return confirm('Eigenen Klang entfernen? Danach gilt wieder der Standardklang.')">
+        <button type="submit" class="btn btn-small" aria-label="Eigenen Klang entfernen" title="Eigenen Klang entfernen"><i class="ti ti-trash"></i> Entfernen</button>
+      </form>
+      {{end}}
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+  {{if .CanEdit}}<p class="rule">MP3, OGG oder WAV, höchstens 1 MB, am besten kürzer als 3 Sekunden.</p>
+  {{else}}<p class="rule"><i class="ti ti-lock"></i> Nur anhören: Hochladen dürfen Personen mit dem Recht „Klänge hochladen“ für alle Abteilungen.</p>{{end}}
+</section>
+{{end}}
