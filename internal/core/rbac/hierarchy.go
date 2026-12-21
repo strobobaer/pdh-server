@@ -75,6 +75,7 @@ var permImplies = map[string][]string{
 	"inventory.create": {"inventory.view"}, "inventory.edit": {"inventory.view"}, "inventory.book": {"inventory.view"},
 	"inventory.correct": {"inventory.view"}, "inventory.storno": {"inventory.view"}, "inventory.audit": {"inventory.view"},
 	"inventory.review":      {"inventory.view"},
+	"inventory.bom":         {"inventory.view"}, // Stücklisten pflegen (part_boms.go)
 	"procurement.contracts": {"procurement.view"}, "procurement.kanban": {"procurement.view"}, "procurement.order": {"procurement.view"},
 	"procurement.purchase": {"procurement.view"}, "procurement.receive": {"procurement.view"}, "procurement.invoice": {"procurement.view"},
 	"directory.edit": {"directory.view"}, "directory.credentials": {"directory.view"},

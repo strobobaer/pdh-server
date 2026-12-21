@@ -302,6 +302,7 @@ if(!window.__pdhCostCenters){
       <p style="font-size:11px;color:var(--muted);margin-bottom:8px">Reservierte Teile werden sofort vom Lagerplatz abgebucht und beim Lösen zum Verbrauch. Nicht benötigte Mengen zurückbuchen.</p>
       <div data-material="fault:f1" data-remove class="mat-list">Lädt…</div>
       <button type="button" class="btn" data-material-open><i class="ti ti-package"></i> Ersatzteil reservieren</button>
+      <div data-bom-card="fault:f1" class="bom-card" hidden></div><script src="/vendor/V/ui/pdh-bom.js" defer></script>
     </div>
     <div id="material-dialog" class="w11-dialog mat-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="material-dialog-title">
   <div class="w11-dialog-box">

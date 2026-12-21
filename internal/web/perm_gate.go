@@ -131,6 +131,9 @@ func recordDeptQuery(refType string) string {
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
+	} else if refType == partBomRef {
+		// Stückliste (Migration 432): die eigene Abteilung; ohne Abteilung gilt sie für alle mit dem Recht irgendwo
+		q = `SELECT department_id::text FROM part_boms WHERE id = $1::uuid AND department_id IS NOT NULL`
 	} else if refType == formInstRef {
 		// Ausgefülltes Formular (Migration 423): die beim Anlegen festgehaltene Abteilung; ohne Abteilung nur mit dem Recht überall
 		q = `SELECT COALESCE(department_id, '` + docNoDept + `'::uuid)::text FROM form_instances WHERE id = $1::uuid`
@@ -160,6 +163,8 @@ func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, id
 		q = `SELECT d.id::text, COALESCE(d.department_id, '` + docNoDept + `'::uuid)::text FROM documents d WHERE d.id = ANY($1::uuid[]) AND d.scope <> 'personal'`
 	case gaugeRef:
 		q = `SELECT gauge_id::text, department_id::text FROM gauge_department WHERE gauge_id = ANY($1::uuid[])`
+	case partBomRef:
+		q = `SELECT id::text, department_id::text FROM part_boms WHERE id = ANY($1::uuid[]) AND department_id IS NOT NULL`
 	case labOrderRef:
 		q = `SELECT r.id::text, unnest(CASE WHEN cardinality(r.dept_ids) = 0 THEN ARRAY['` + labNoDept + `'::uuid] ELSE r.dept_ids END)::text FROM lab_orders r WHERE r.id = ANY($1::uuid[])`
 	default:
@@ -440,7 +445,7 @@ var areaAdminPerm = map[string]string{
 	"ticket": "tickets.admin", "fault": "faults.admin", "maintenance_task": "maintenance.admin", "maintenance": "maintenance.admin",
 	"task": "tasks.admin", "project": "projects.admin", "kvp": "kvp.admin", "infrastructure": "infrastructure.admin", setupRef: permSetupAdmin, meterRef: permEnergyAdmin,
 	"downtime": permDowntimeAdmin, // Stillstände: Importe löschen (Importe verwalten)
-	"part":     "inventory.admin", "storage": "inventory.admin", "purchase_order": "procurement.admin", "business_partner": "directory.admin", "it_asset": "it.admin",
+	"part":     "inventory.admin", partBomRef: "inventory.admin", "storage": "inventory.admin", "purchase_order": "procurement.admin", "business_partner": "directory.admin", "it_asset": "it.admin",
 	"certs":     permCertsAdmin,   // Zertifikate (Let's Encrypt): nur dieses Recht, nicht alle system.*
 	syncRef:     permSyncAdmin,    // Abgleich mit Fremdsystemen: Profile löschen
 	dataNetRef:  permDataNetAdmin, // Datennetz: Clients endgültig entfernen
@@ -542,6 +547,12 @@ var gateRules = []gateRule{
 	// und Ändern prüft der Handler ──
 	gr(wPost, permGaugesAdmin, gaugeRef, false, `^/gauges`+gID+`/delete$`),
 	gr(wPost, permGaugesEdit, "", false, `^/gauges(?:/kinds)?/?$`),
+	// ── Stücklisten (part_boms.go): anlegen und pflegen mit inventory.bom an der Abteilung der Stückliste, endgültig
+	// löschen nur Bereichsadministrator Lager. Übernehmen in einen Vorgang folgt „Material am Vorgang“ (record_material.go) ──
+	gr(wPost, "inventory.admin", partBomRef, false, `^/inventory/boms`+gID+`/delete$`),
+	gr(wPost, permPartBom, "", false, `^/inventory/boms/?$`),
+	gr(wPost, permPartBom, "", false, `^/inventory/boms/from-record$`),
+	gr(wPost, permPartBom, partBomRef, false, `^/inventory/boms`+gID+`/(?:edit|items(?:`+gID+`/(?:edit|delete))?)$`),
 	gr(wPost, permGaugesEdit, gaugeRef, false, `^/gauges`+gID+`/(?:edit|retire)$`),
 	gr(wPost, permGaugesCalibrate, gaugeRef, false, `^/gauges`+gID+`/(?:calibrate|ticket)$`),
 	gr(wPost, permGaugesIssue, gaugeRef, false, `^/gauges`+gID+`/(?:issue|return|send|receive)$`),

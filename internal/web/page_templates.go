@@ -85,7 +85,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	// Liste
 	"assignments": tplListe, "chat": tplListe, "tickets": tplListe, "faults": tplListe, "maintenance": tplListe,
 	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "time": tplListe,
-	"attendance": tplListe, "inventory": tplListe, "inventory-movements": tplListe, "gauges": tplListe, "lab": tplListe, "lab-plans": tplListe, "it": tplListe, "vpn": tplListe, "directory": tplListe,
+	"attendance": tplListe, "inventory": tplListe, "inventory-boms": tplListe, "inventory-movements": tplListe, "gauges": tplListe, "lab": tplListe, "lab-plans": tplListe, "it": tplListe, "vpn": tplListe, "directory": tplListe,
 	"procurement": tplListe, "purchases": tplListe, "m365": tplListe, "users": tplListe, "trainings": tplListe,
 	"orgunits": tplListe, "cards": tplListe, "leitstaende": tplListe, "costcenters": tplListe, "icons": tplListe, "categories": tplListe,
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
