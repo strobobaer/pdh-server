@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.310] – 2026-12-21
+
+### Geändert
+- Detailseite von Störung, Ticket und Aufgabe: Der Reiter „Maßnahmen & Ersatzteile“ und der Reiter „Kommentare“ sind jetzt der Reiter „Meldungen“ und der Reiter „Ersatzteile“. „Meldungen“ zeigt Maßnahmen, Ursache und Lösung, Kommentare und Chat in einer Liste (neueste zuerst), jeder Eintrag mit Vermerk, was es ist, und die Eingabe „Neue Meldung“ mit Wahl der Art; die Ersatzteile stehen getrennt im eigenen Reiter. Alte Adressen mit „?tab=work“ und „?tab=comments“ führen auf „Meldungen“.
+
 ## [0.82.309] – 2026-12-21
 
 ### Neu

@@ -37,8 +37,8 @@
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
-  <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-tool"></i> Maßnahmen & Ersatzteile</a>
-  <a class="rec-tab" data-tab="comments" href="?tab=comments"><i class="ti ti-message"></i> Kommentare</a>
+  <a class="rec-tab" data-tab="msgs" href="?tab=msgs"><i class="ti ti-message"></i> Meldungen</a>
+  <a class="rec-tab" data-tab="parts" href="?tab=parts"><i class="ti ti-package"></i> Ersatzteile</a>
   <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit <b>0</b></a>
   <a class="rec-tab" data-tab="copilot" href="?tab=copilot"><i class="ti ti-brain"></i> Copilot</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
@@ -285,13 +285,16 @@ if(!window.__pdhCostCenters){
 </div>
 
 
-<div class="rec-pane" data-pane="work">
+<div class="rec-pane" data-pane="msgs">
     
-    
-<div hx-get="/records/actions/fault/f1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Maßnahmen">
-  <div style="font-size:12px;color:var(--muted);padding:8px 0">Maßnahmen werden geladen…</div>
+<div class="card rec-msgs" hx-get="/work/fault/f1/feed?view=msgs" hx-trigger="intersect once" hx-swap="innerHTML">
+  <div class="rec-sub">Meldungen werden geladen…</div>
 </div>
 
+</div>
+
+
+<div class="rec-pane" data-pane="parts">
 
     
     <div class="card">
@@ -329,17 +332,6 @@ if(!window.__pdhCostCenters){
     </div>
   </div>
 </div>
-</div>
-
-
-<div class="rec-pane" data-pane="comments">
-  <div class="card">
-    
-<div hx-get="/records/comments/fault/f1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Kommentare">
-  <div style="font-size:12px;color:var(--muted);padding:8px 0">Kommentare werden geladen…</div>
-</div>
-
-  </div>
 </div>
 
 

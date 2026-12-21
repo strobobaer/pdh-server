@@ -78,6 +78,7 @@ type workFeedData struct {
 	Reload    bool   // „…“ lädt die Spalte nach (Gerätekonto, Leitstand), statt die Detailseite zu öffnen
 	AllLoaded string // Spalte (msgs|hist), die schon bis zur Grenze feedAllRows nachgeladen ist: „…“ wäre sinnlos, die Grenze wird genannt
 	Guest     bool   // Gast über den Link des Leitstands (nur Maßnahme und Kommentar)
+	View      string // "msgs": nur die Meldungsliste samt „Neue Meldung“ (Reiter „Meldungen“ der Detailseite, ?view=msgs)
 
 	// Rüstzeit, Stillstand, KVP und Projekt (feed_more.go, 0.82.222)
 	Props      []feedProp // Infos-Spalte statt der festen Eckdaten eines Vorgangs
@@ -183,6 +184,13 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	all := r.URL.Query().Get("all") // „…“ am Gerät: msgs | hist laden alle Zeilen der Spalte
 	if all != "" && all != "msgs" && all != "hist" {
 		all = ""
+	}
+	// Reiter „Meldungen“ der Detailseite (0.82.309): nur die Meldungsliste, alle Zeilen, Eingabe an dieselbe Adresse
+	if r.URL.Query().Get("view") == "msgs" {
+		d.View, d.PostURL, all = "msgs", d.PostURL+"?view=msgs", "msgs"
+		if n == nil {
+			n = map[string]int{"actions": feedAllRows, "comments": feedAllRows}
+		}
 	}
 	if all != "" && n == nil {
 		n = map[string]int{"actions": feedAllRows, "comments": feedAllRows, "history": feedAllRows}
@@ -300,7 +308,7 @@ func (h *Handler) feedColumns(r *http.Request, d *workFeedData, all string) {
 	d.HistTotal = hs.Total
 	d.Hist, d.HistMore = feedMerge(histRows, hs.Total, hs.Entries)
 	d.Links, _ = feedMerge(d.Rows, 0, d.sec("links").Entries)
-	d.MsgsHref = d.URL + "?tab=" + feedDetailTab(d.Kind.Key, "work", "overview")
+	d.MsgsHref = d.URL + "?tab=" + feedDetailTab(d.Kind.Key, "msgs", "overview")
 	d.HistHref = d.URL + "?tab=" + feedDetailTab(d.Kind.Key, "history", "overview")
 	d.EditHref = d.URL + "?tab=edit"
 	d.Reload = h.feedReload(r)
