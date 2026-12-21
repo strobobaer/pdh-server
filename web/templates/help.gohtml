@@ -2393,6 +2393,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Gibt es das Teil im Lager noch nicht, gib zusätzlich eine <b>Bezeichnung</b> ein. Die Position steht dann mit der Marke <b>nicht im Lager</b> in der Liste und bleibt als Bedarf stehen. Wird das Teil später im Lager angelegt, trägst du seine Nummer in der Position ein.</li>
       <li>Mit dem Stift änderst du eine Position, mit dem Papierkorb entfernst du sie. Über <b>Name, Abteilung, Zustand</b> oben setzt du die Stückliste auf <b>inaktiv</b>, wenn du sie nicht mehr brauchst.</li>
     </ol>
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-file-import"></i> So importierst du eine Stückliste</b>
+    <ol class="hb-steps">
+      <li>Lege eine Tabelle in Excel (XLSX) oder als CSV-Datei an. In der <b>ersten Zeile</b> stehen die Überschriften <b>Nummer, Bezeichnung, Menge, Einheit, Bemerkung</b> (die Reihenfolge ist egal; nötig sind Menge sowie Nummer oder Bezeichnung). Eine CSV-Datei darf mit Semikolon oder Komma getrennt sein.</li>
+      <li>Öffne die Stückliste und wähle unter <b>Positionen</b> die Datei, dann <b>Importieren</b>. Für eine ganz neue Stückliste nimmst du links die Karte <b>Neue Stückliste aus Datei</b>.</li>
+      <li>PDH zeigt eine <b>Vorschau</b> und speichert noch nichts. Zeilen mit bekannter Teilenummer sind <b>Teil gefunden</b>, die übrigen stehen als <b>nicht im Lager</b> da, Zeilen mit <b>Fehler</b> (zum Beispiel fehlende Menge) werden nicht übernommen.</li>
+      <li>Mit <b>Übernehmen</b> kommen alle gültigen Zeilen auf einmal in die Stückliste. Bei einer bestehenden Stückliste werden sie <b>angehängt</b>; nichts wird ersetzt. Der Import steht im Verlauf der Stückliste. Die Datei darf bis 2 MB und 500 Zeilen groß sein.</li>
+    </ol>
+  </div>
+  <div class="hb-howto">
     <p><b>Stückliste im Vorgang:</b> In Störung, Ticket, Aufgabe und Wartungsauftrag zeigt der Reiter <b>Ersatzteile</b> den Kasten <b>Stücklisten</b>, wenn du dort Material nehmen darfst.</p>
     <ol class="hb-steps">
       <li><b>Übernehmen:</b> Stückliste wählen, bei Bedarf den <b>Faktor</b> ändern (2 = alles doppelt), <b>Gleich reservieren</b> an- oder abhaken, dann <b>Übernehmen</b>. Mit Haken reserviert PDH jedes Teil aus den Lagerorten, aus denen du für diesen Vorgang nehmen darfst – zuerst dort, wo am meisten liegt.</li>

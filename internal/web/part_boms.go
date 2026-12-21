@@ -73,6 +73,7 @@ type PartBomsPageData struct {
 	Cur       *bomView
 	Depts     []partnerOption
 	Infras    []partnerOption // Anlagen, an die die Person die gewählte Stückliste hängen darf (infrastructure.edit)
+	Import    *bomImportView // Vorschau eines Datei-Imports (part_bom_import.go), nil = keine
 	Query     string
 	All       bool // auch inaktive zeigen
 	NewMode   bool
@@ -89,6 +90,7 @@ var bomPageMessages = map[string]string{
 	"item_saved":   "Die Position ist gespeichert.",
 	"item_added":   "Die Position ist hinzugefügt.",
 	"item_deleted": "Die Position ist entfernt.",
+	"imported":     "Der Import ist übernommen.",
 }
 
 // bomCheck: Recht je Stückliste (Abteilung beachtet) für viele Stücklisten mit wenigen Abfragen; fällt bei einem Fehler auf
@@ -127,6 +129,12 @@ func (h *Handler) bomDeptOptions(r *http.Request) []partnerOption {
 
 // PartBomsPage: GET /inventory/boms[?bom=<id>|neu=1&q=…&alle=1]
 func (h *Handler) PartBomsPage(w http.ResponseWriter, r *http.Request) {
+	h.partBomsRender(w, r, nil)
+}
+
+// partBomsRender zeigt die Seite; imp ≠ nil: zusätzlich die Vorschau eines Imports (part_bom_import.go) und – bei einer
+// bestehenden Stückliste – diese als gewählte.
+func (h *Handler) partBomsRender(w http.ResponseWriter, r *http.Request, imp *bomImportView) {
 	lang := h.requestLang(r)
 	if u := getUser(r); u == nil || u.IsSystemUser || !h.hasPerm(r, "inventory.view") {
 		http.Error(w, tr(lang, "Keine Berechtigung"), http.StatusForbidden)
@@ -139,6 +147,10 @@ func (h *Handler) PartBomsPage(w http.ResponseWriter, r *http.Request) {
 		All:      q.Get("alle") == "1",
 		NewMode:  q.Get("neu") == "1",
 		Notice:   tr(lang, bomPageMessages[q.Get("ok")]),
+		Import:   imp,
+	}
+	if q.Get("ok") == "imported" {
+		d.Notice = bomImportNotice(q)
 	}
 	if m := strings.TrimSpace(q.Get("fehler")); m != "" {
 		d.Err = truncateRunes(m, 300)
@@ -186,7 +198,11 @@ func (h *Handler) PartBomsPage(w http.ResponseWriter, r *http.Request) {
 		d.Depts = h.bomDeptOptions(r)
 		d.CanCreate = d.CanCreate && (len(d.Depts) > 0 || h.bomTargetOK(r, ""))
 	}
-	if id := strings.ToLower(q.Get("bom")); bareUUIDRe.MatchString(id) {
+	bomQ := q.Get("bom")
+	if imp != nil && imp.BomID != "" {
+		bomQ = imp.BomID
+	}
+	if id := strings.ToLower(bomQ); bareUUIDRe.MatchString(id) {
 		if cur, err := h.bomLoad(r, id, q.Get("pos")); err != nil {
 			fail(err)
 			return

@@ -19,6 +19,11 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 - In der Stückliste eines Vorgangs öffnet „Im Lager anlegen“ bei einem Teil, das nicht im Lager ist, das Formular „Teil anlegen“ mit Teilenummer und Bezeichnung schon eingetragen (nur mit dem Recht zum Anlegen).
 
+## [0.82.317] – 2026-12-21
+
+### Neu
+- Stücklisten lassen sich aus einer Excel- (XLSX) oder CSV-Datei importieren (Spalten Nummer, Bezeichnung, Menge, Einheit, Bemerkung): erst eine Vorschau mit „Teil gefunden“, „nicht im Lager“ und „Fehler“, dann „Übernehmen“. Die gültigen Zeilen werden an eine bestehende Stückliste angehängt oder in einer neuen angelegt; nichts wird ohne Bestätigung gespeichert, Fehlerzeilen werden nicht übernommen. Der Import steht im Verlauf der Stückliste.
+
 ## [0.82.316] – 2026-12-21
 
 ### Neu

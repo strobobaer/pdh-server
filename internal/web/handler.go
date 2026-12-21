@@ -864,6 +864,8 @@ func (h *Handler) Routes() chi.Router {
 	// Stücklisten (part_boms.go; Rechte je Route in perm_gate.go)
 	r.Get("/inventory/boms", h.PartBomsPage)
 	r.Post("/inventory/boms", h.PartBomCreateWeb)
+	r.Post("/inventory/boms/import", h.PartBomImportWeb)
+	r.Post("/inventory/boms/import/apply", h.PartBomImportApplyWeb)
 	r.Post("/inventory/boms/{id}/edit", h.PartBomEditWeb)
 	r.Post("/inventory/boms/{id}/delete", h.PartBomDeleteWeb)
 	r.Post("/inventory/boms/{id}/items", h.PartBomItemSaveWeb)

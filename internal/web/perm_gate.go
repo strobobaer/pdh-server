@@ -552,6 +552,7 @@ var gateRules = []gateRule{
 	gr(wPost, "inventory.admin", partBomRef, false, `^/inventory/boms`+gID+`/delete$`),
 	gr(wPost, permPartBom, "", false, `^/inventory/boms/?$`),
 	gr(wPost, permPartBom, "", false, `^/inventory/boms/from-record$`),
+	gr(wPost, permPartBom, "", false, `^/inventory/boms/import(?:/apply)?$`), // Datei-Import (part_bom_import.go): Ziel prüft der Handler
 	gr(wPost, permPartBom, partBomRef, false, `^/inventory/boms`+gID+`/(?:edit|items(?:`+gID+`/(?:edit|delete))?)$`),
 	gr(wPost, permGaugesEdit, gaugeRef, false, `^/gauges`+gID+`/(?:edit|retire)$`),
 	gr(wPost, permGaugesCalibrate, gaugeRef, false, `^/gauges`+gID+`/(?:calibrate|ticket)$`),
