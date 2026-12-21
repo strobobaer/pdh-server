@@ -142,6 +142,8 @@ function recTab(tab){
   if(!document.querySelector('.rec-pane[data-pane="'+tab+'"]')) tab = tabs[0].dataset.tab;
   tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
   document.querySelectorAll('.rec-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
+  // Vorgänge: in Übersicht und Bearbeiten stehen Dokumente und Meldungen links neben den Eigenschaften
+  document.querySelectorAll('.rec-split[data-split]').forEach(s => s.classList.toggle('on', s.dataset.split.split(' ').indexOf(tab) >= 0));
   const u = new URL(location.href);
   u.searchParams.set('tab', tab); u.searchParams.delete('msg'); u.searchParams.delete('err');
   history.replaceState(null, '', u);

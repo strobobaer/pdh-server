@@ -28,6 +28,7 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+<div class="rec-split" data-split="overview edit">
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
 {{template "work-do" (dict "Kind" "fault" "ID" $f.ID "Open" $open "Title" "Störung beheben" "Label" "Beheben & abschließen" "Icon" "ti-tool" "Due" $f.DueDate "DoneTitle" $f.StatusLabel "Base" "/faults" "Archived" .RecArchived "OpenAgain" .RecOpenAgain)}}
@@ -233,6 +234,7 @@
 
 <!-- ── Historie ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "fault" "ID" .Fault.ID)}}</div>
+</div>
 {{end}}
 
 {{define "context-list"}}

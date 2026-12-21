@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.315] – 2026-12-21
+## [0.82.316] – 2026-12-21
 
 ### Neu
 - Neuer Reiter „Ersatzteile“ an der Anlage: Er zeigt die Stücklisten, die an der Anlage hängen (bei einem Gebäude auch die der Linien darunter), und darunter gelb als Vorschlag die Teile, die bisher über Vorgänge dieser Anlage gebucht wurden – mit Summe, Zahl der Vorgänge und den einzelnen Buchungen. Es zählt dasselbe wie in der Ersatzteil-Auswertung der Anlagen-Historie; Reservierungen zählen nicht.
@@ -20,6 +20,11 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Wer die Anlage sehen darf, sieht im Reiter „Ersatzteile“ Stücklisten und Summen. Die Einzelbuchungen anderer Personen sieht nur, wer Lagerbewegungen an der Abteilung der Anlage ansehen darf; die eigenen sieht jede Person. Teile aus Vorgängen einer Art ohne Ansichtsrecht zählen wie in der Anlagen-Historie nicht mit.
 - Eine Stückliste an eine Anlage hängen oder von ihr lösen darf nur, wer das Recht „Stücklisten anlegen und pflegen“ hat und die Anlage bearbeiten darf („Infrastruktur bearbeiten“ an der alten und der neuen Anlage). Teile bestätigen darf nur die verantwortliche Person der Anlage oder deren Bereichsadministrator, zusätzlich mit „Infrastruktur bearbeiten“ an der Anlage.
+
+## [0.82.315] – 2026-12-21
+
+### Geändert
+- Bei Störung, Ticket und Aufgabe stehen in den Reitern „Übersicht“ und „Bearbeiten“ die Dokumente und Meldungen jetzt auf breiten Bildschirmen automatisch links neben den Eigenschaften; auf schmalen Bildschirmen bleibt es bei den Reitern.
 
 ## [0.82.314] – 2026-12-21
 

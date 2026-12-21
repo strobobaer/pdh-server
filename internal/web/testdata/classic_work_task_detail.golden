@@ -43,6 +43,7 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+<div class="rec-split" data-split="overview edit">
 
 <div class="rec-pane" data-pane="overview">
 
@@ -296,6 +297,7 @@
 <div class="rec-pane" data-pane="history">
 <div hx-get="/records/history/task/a1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
 </div>
 </div>
 
