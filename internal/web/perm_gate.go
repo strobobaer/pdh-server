@@ -551,6 +551,7 @@ var gateRules = []gateRule{
 	// löschen nur Bereichsadministrator Lager. Übernehmen in einen Vorgang folgt „Material am Vorgang“ (record_material.go) ──
 	gr(wPost, "inventory.admin", partBomRef, false, `^/inventory/boms`+gID+`/delete$`),
 	gr(wPost, permPartBom, "", false, `^/inventory/boms/?$`),
+	gr(wPost, permPartBom, "", false, `^/inventory/boms/from-record$`),
 	gr(wPost, permPartBom, partBomRef, false, `^/inventory/boms`+gID+`/(?:edit|items(?:`+gID+`/(?:edit|delete))?)$`),
 	gr(wPost, permGaugesEdit, gaugeRef, false, `^/gauges`+gID+`/(?:edit|retire)$`),
 	gr(wPost, permGaugesCalibrate, gaugeRef, false, `^/gauges`+gID+`/(?:calibrate|ticket)$`),

@@ -128,6 +128,7 @@
   <div class="card"{{if not $t.CanResolve}} data-material-rest hidden{{end}}>
     <div class="card-title">Ersatzteile</div>
     {{template "record-material" (dict "Type" "task" "ID" .Task.ID "Closed" (not $t.CanResolve) "M" .Material)}}
+    {{template "record-bom" (dict "Type" "task" "ID" .Task.ID)}}
   </div>
   {{if .Material.Reserve}}{{template "work-part-dialog"}}{{end}}
 </div>

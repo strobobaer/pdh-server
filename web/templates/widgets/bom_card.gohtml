@@ -1,0 +1,86 @@
+{{/* Stücklisten im Vorgang (0.82.313): Kasten im Reiter „Ersatzteile“ von Störung, Ticket und Aufgabe.
+     „record-bom“ ist nur der Platzhalter mit dem Skript (pdh-bom.js lädt den Kasten); „bom-card“ ist der Kasten selbst
+     (BomCard in part_bom_apply.go). Alle Texte stehen hier, das Skript enthält keine. */}}
+
+{{define "record-bom"}}<div data-bom-card="{{.Type}}:{{.ID}}" class="bom-card" hidden></div><script src="{{uiURL "pdh-bom.js"}}" defer></script>{{end}}
+
+{{define "bom-card"}}<style>
+.bom-box{margin-top:var(--sp-3, 12px);padding-top:var(--sp-3, 12px);border-top:1px solid var(--border)}
+.bom-box h4{margin:0 0 var(--sp-2, 8px);font-size:var(--fs-md, 14px)}
+.bom-box p.bom-hint{margin:0 0 var(--sp-2, 8px);font-size:var(--fs-xs, 12px);color:var(--muted)}
+.bom-tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm, 13px);margin-bottom:var(--sp-3, 12px)}
+.bom-tbl th,.bom-tbl td{text-align:left;padding:var(--sp-1, 4px) var(--sp-2, 8px);border-bottom:1px solid var(--border);vertical-align:middle}
+.bom-tbl th{color:var(--muted);font-weight:600;font-size:var(--fs-xs, 12px)}
+.bom-tbl td.bom-num{white-space:nowrap}
+.bom-free{display:inline-block;padding:0 var(--sp-2, 8px);border-radius:var(--r-s, 4px);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-xs, 12px)}
+.bom-row{display:flex;gap:var(--sp-2, 8px);align-items:flex-end;flex-wrap:wrap;margin-bottom:var(--sp-3, 12px)}
+.bom-row > div{min-width:120px}
+.bom-row .bom-wide{flex:1 1 220px}
+.bom-chk{display:flex;align-items:center;gap:var(--sp-1, 4px);font-size:var(--fs-sm, 13px);padding-bottom:var(--sp-2, 8px)}
+.bom-msg{font-size:var(--fs-sm, 13px);margin:var(--sp-1, 4px) 0 var(--sp-2, 8px);color:var(--muted)}
+.bom-msg[data-kind="error"]{color:var(--err)}
+.bom-msg[data-kind="ok"]{color:var(--ok)}
+.bom-uses{margin:0;padding-left:var(--sp-4, 16px);font-size:var(--fs-xs, 12px);color:var(--muted)}
+</style>
+<div class="bom-box" data-bom-type="{{.Type}}" data-bom-id="{{.ID}}">
+  <h4>{{t "Stücklisten"}}</h4>
+  <div class="bom-msg" data-bom="msg" role="status" aria-live="polite"></div>
+
+  {{if .Needs}}
+  <p class="bom-hint">{{t "Noch nicht reserviert: Diese Teile fehlen im Lager oder sind dort nicht angelegt. Sie sind nur vorgemerkt, gebucht ist nichts."}}</p>
+  <table class="bom-tbl">
+    <thead><tr><th>{{t "Teil"}}</th><th>{{t "Menge"}}</th><th>{{t "Aus Stückliste"}}</th><th></th></tr></thead>
+    <tbody>
+    {{range .Needs}}<tr data-bom-need="{{.ID}}">
+      <td>{{if .Number}}<strong>{{.Number}}</strong> {{end}}{{.Name}}{{if .Free}} <span class="bom-free">{{t "nicht im Lager"}}</span>{{end}}</td>
+      <td class="bom-num">{{.QtyText}} {{.Unit}}</td>
+      <td>{{.BomName}}</td>
+      <td class="bom-num">
+        {{if and $.CanApply (not .Free)}}<button type="button" class="btn" data-bom-act="reserve" data-bom-nid="{{.ID}}">{{t "Reservieren"}}</button>{{end}}
+        {{if and .Free $.CanCreate}}<a class="btn" href="/inventory">{{t "Im Lager anlegen"}}</a>{{end}}
+        {{if $.CanRemove}}<button type="button" class="btn" data-bom-act="delete" data-bom-nid="{{.ID}}" aria-label="{{t "Bedarf entfernen"}}" title="{{t "Bedarf entfernen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button>{{end}}
+      </td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{end}}
+
+  {{if and .CanApply .Boms}}
+  <form class="bom-row" data-bom-form="apply" autocomplete="off">
+    <div class="bom-wide">
+      <label class="form-label" for="bom-pick">{{t "Stückliste übernehmen"}}</label>
+      <select id="bom-pick" name="bom" class="form-input" required>
+        {{range .Boms}}<option value="{{.ID}}">{{.Name}}{{if .Dept}} ({{.Dept}}){{end}} – {{.Items}} {{t "Positionen"}}{{if .Free}}, {{.Free}} {{t "nicht im Lager"}}{{end}}</option>{{end}}
+      </select>
+    </div>
+    <div>
+      <label class="form-label" for="bom-factor">{{t "Faktor"}}</label>
+      <input id="bom-factor" name="factor" class="form-input" inputmode="decimal" value="1" autocomplete="off" style="width:80px">
+    </div>
+    <label class="bom-chk"><input type="checkbox" name="reserve" value="1" checked> {{t "Gleich reservieren"}}</label>
+    <button type="submit" class="btn btn-primary"><i class="ti ti-list-details" aria-hidden="true"></i> {{t "Übernehmen"}}</button>
+  </form>
+  <p class="bom-hint">{{t "Mit „Gleich reservieren“ werden die Teile aus dem Lager reserviert, soweit Bestand da ist. Der Rest und Teile, die nicht im Lager angelegt sind, bleiben oben als Bedarf stehen."}}</p>
+  {{end}}
+
+  {{if .CanSave}}
+  <form class="bom-row" data-bom-form="save" autocomplete="off">
+    <div class="bom-wide">
+      <label class="form-label" for="bom-save-name">{{t "Teile dieses Vorgangs als Stückliste speichern"}}</label>
+      <input id="bom-save-name" name="name" class="form-input" maxlength="200" required placeholder="{{t "Name der neuen Stückliste"}}">
+    </div>
+    {{if .Depts}}<div>
+      <label class="form-label" for="bom-save-dept">{{t "Abteilung"}}</label>
+      <select id="bom-save-dept" name="department_id" class="form-input">
+        <option value="">{{t "(keine)"}}</option>
+        {{range .Depts}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
+      </select>
+    </div>{{end}}
+    <button type="submit" class="btn"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+  </form>
+  {{end}}
+
+  {{if .Uses}}
+  <ul class="bom-uses">{{range .Uses}}<li>{{.Name}} × {{.Factor}} – {{.When}}</li>{{end}}</ul>
+  {{end}}
+</div>{{end}}

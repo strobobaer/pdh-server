@@ -83,6 +83,9 @@ var polyRefs = []polyRef{
 	{"work_sessions", "ref_type", "ref_id", otherBlock, false, "zieht mit; andere Zielart gesperrt", DelNever},
 	{"terminal_vorgang_people", "ref_type", "ref_id", otherDelete, false, "zieht mit; andere Zielart: entfällt (nur Terminal-Auswahl)", DelRows},
 	{"push_alerts", "ref_type", "ref_id", otherDelete, false, "zieht mit; andere Zielart: Alarm entfällt", DelRows},
+	// Stücklisten im Vorgang (Migration 433): Bedarf und Verlauf – gebucht ist daran nichts
+	{"record_part_needs", "kind", "ref_id", otherDelete, false, "zieht mit; andere Zielart: Bedarf entfällt (Reservierungen ziehen mit)", DelRows},
+	{"part_bom_uses", "kind", "ref_id", otherDelete, false, "zieht mit; andere Zielart: Verlauf entfällt", DelRows},
 	{"global_dashboard_actions", "ref_type", "ref_id", otherHistory, false, "zieht mit; andere Zielart: Verlaufseintrag", DelRows},
 	{"record_external_parties", "ref_type", "ref_id", otherMove, false, "zieht mit", DelRows},
 	{"infrastructure_comments", "ref_type", "ref_id", otherMove, false, "zieht mit", DelRows},

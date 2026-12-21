@@ -869,6 +869,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/boms/{id}/items", h.PartBomItemSaveWeb)
 	r.Post("/inventory/boms/{id}/items/{iid}/edit", h.PartBomItemSaveWeb)
 	r.Post("/inventory/boms/{id}/items/{iid}/delete", h.PartBomItemDeleteWeb)
+	// Stücklisten im Vorgang (0.82.313): Kasten im Reiter „Ersatzteile“, Übernehmen, Bedarf, als Stückliste speichern
+	r.Get("/inventory/boms/card/{type}/{id}", h.BomCard)
+	r.Post("/inventory/boms/apply", h.BomApply)
+	r.Post("/inventory/boms/from-record", h.BomFromRecord)
+	r.Post("/inventory/boms/needs/{nid}/reserve", h.BomNeedReserve)
+	r.Post("/inventory/boms/needs/{nid}/delete", h.BomNeedDelete)
 	// Messmittel und Kalibrierung (gauges.go, gauges_detail.go; Rechte je Route in perm_gate.go)
 	r.Get("/gauges", h.GaugesPage)
 	r.Get("/gauges/new", h.GaugeNewPage)

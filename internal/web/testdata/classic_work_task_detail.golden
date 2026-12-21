@@ -212,6 +212,7 @@
     <div class="card-title">Ersatzteile</div>
     <div data-material="task:a1" data-remove class="mat-list">Lädt…</div>
       <button type="button" class="btn" data-material-open><i class="ti ti-package"></i> Ersatzteil reservieren</button>
+    <div data-bom-card="task:a1" class="bom-card" hidden></div><script src="/vendor/V/ui/pdh-bom.js" defer></script>
   </div>
   <div id="material-dialog" class="w11-dialog mat-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="material-dialog-title">
   <div class="w11-dialog-box">

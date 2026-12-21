@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.313] – 2026-12-21
+
+### Neu
+- Im Reiter „Ersatzteile“ von Störung, Ticket und Aufgabe gibt es den Kasten „Stücklisten“: Du übernimmst eine Stückliste (auf Wunsch mit Faktor) und reservierst ihre Teile gleich. Reicht der Bestand nicht, reserviert PDH, was da ist; der Rest und Teile, die es im Lager nicht gibt, bleiben als Bedarf „noch nicht reserviert“ am Vorgang stehen und lassen sich später reservieren oder entfernen.
+- Aus den Teilen eines Vorgangs (reserviert, verbraucht, vorgemerkt) speicherst du mit einem Klick eine neue Stückliste.
+- Wurde dieselbe Stückliste an einem Vorgang schon übernommen, weist PDH darauf hin; welche Stücklisten übernommen wurden, steht im Kasten.
+
+### Sicherheit
+- Eine Stückliste übernehmen darf, wer an dem Vorgang Material nehmen darf (wie bei „Ersatzteil reservieren“), nur an offenen Vorgängen und nur Stücklisten, die er sehen darf; reserviert wird nur aus Lagerorten, aus denen er für diesen Vorgang nehmen darf. „Als Stückliste speichern“ braucht zusätzlich das Recht „Stücklisten anlegen und pflegen“ an der gewählten Abteilung.
+
 ## [0.82.312] – 2026-12-21
 
 ### Neu
