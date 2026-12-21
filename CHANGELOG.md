@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.319] – 2026-12-22
+
+### Geändert
+- Abgleich: Ein neuer Stillstand an einer importierten Störung entsteht nur noch, wenn in der Beschreibung oder in einem Kommentar „Stillstand“ oder ein ähnliches Wort steht.
+
 ## [0.82.318] – 2026-12-21
 
 ### Neu

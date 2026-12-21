@@ -593,7 +593,7 @@ func TestRetroFaultDowntimeFromArchive(t *testing.T) {
 	})
 	must(t, f.s.SetMapEntry(ctx, f.p.ID, KindAsset, "7", infra))
 	from, to := wrongEnd, wrongEnd.Add(time.Hour)
-	f.ff.put(map[string]any{"Nr": int64(1), "Titel": f.title("S"), "Beschreibung": "x", "Prio": "hoch", "Zustand": "erledigt",
+	f.ff.put(map[string]any{"Nr": int64(1), "Titel": f.title("S"), "Beschreibung": "Anlage im Stillstand", "Prio": "hoch", "Zustand": "erledigt",
 		"Von": from, "Bis": to, "AnlageNr": int64(7)})
 	f.mustRun()
 	id, _, _, _, _ := f.rec(k(1))
