@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.311] – 2026-12-21
+
+### Neu
+- Kiosk-Terminals lassen sich wahlweise direkt (wie bisher) oder über Cloudflare koppeln: Bei „Kopplung: Über Cloudflare“ trägst du eine https-Adresse mit öffentlichem Namen und den Access-Service-Token (Client-ID und Client-Secret) ein; einen Fingerabdruck gibt es dann nicht. Der Terminal-Schlüssel gilt zusätzlich.
+- „Verbindung prüfen“ unterscheidet bei Cloudflare Access-Fehler (Token oder Richtlinie, Anmeldeseite) von Tunnel-Fehlern (Tunnel offline, 1033, 502, 530) und nennt jeweils, was zu prüfen ist.
+- Das Handbuch (Kapitel „Kiosk-Terminals“) erklärt Schritt für Schritt, wie du Tunnel, Access-Anwendung und Service-Token in Cloudflare Zero Trust anlegst und in PDH einträgst.
+
+### Geändert
+- Terminals werden beim Löschen genauer behandelt: Ein bereits gelöschtes Terminal meldet „nicht gefunden“ statt „gelöscht“, und läuft gerade ein Befehl an das Terminal, bittet PDH, kurz zu warten.
+
+### Sicherheit
+- Client-ID und Client-Secret des Service-Tokens werden verschlüsselt gespeichert (wie der Terminal-Schlüssel), nie angezeigt und nie protokolliert. Ändern sich Adresse oder Kopplungsart, verlangt PDH den Token neu.
+- Auf dem Weg über Cloudflare prüft PDH das Zertifikat normal (kein Fingerabdruck), erlaubt nur öffentliche Namen (keine IP-Adressen, kein Firmennetz, kein Loopback) und folgt keinen Weiterleitungen.
+
 ## [0.82.310] – 2026-12-21
 
 ### Geändert

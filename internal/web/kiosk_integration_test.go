@@ -9,6 +9,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -166,7 +167,7 @@ func TestKioskIntegration(t *testing.T) {
 	// SQL-Schutz: Ziel geändert und kein Schlüssel (z. B. gleichzeitige Änderung) → Schlüssel verworfen
 	_, err = pool.Exec(ctx, `UPDATE kiosk_terminals SET base_url = 'https://10.77.77.77:8443' WHERE id = $1::uuid`, tid)
 	must(err)
-	_, err = pool.Exec(ctx, kioskUpdateSQL, tid, name, srv.URL, kioskPin(srv), true, "")
+	_, err = pool.Exec(ctx, kioskUpdateSQL, tid, name, srv.URL, kioskPin(srv), true, "", "", "", kioskLinkDirect)
 	must(err)
 	if keyOf() != "" {
 		t.Error("Schlüssel trotz geändertem Ziel behalten (SQL)")
@@ -352,5 +353,219 @@ func TestKioskIntegration(t *testing.T) {
 	must(pool.QueryRow(ctx, `SELECT COUNT(*) FROM infrastructure_hmi_sessions WHERE hmi_id = $1::uuid AND kiosk_terminal_name = $2 AND kiosk_terminal_id IS NULL`, hmiID, name).Scan(&n))
 	if n != 2 {
 		t.Errorf("Protokoll nach dem Löschen: %d Zeilen mit Namen", n)
+	}
+}
+
+// Kopplung über Cloudflare gegen eine echte PostgreSQL (Migration 431): Anlegen, verschlüsselte Spalten,
+// Ändern mit und ohne Token, Wechsel der Kopplungsart, Prüfen über „Cloudflare“, Löschen.
+func TestKioskCloudflareIntegration(t *testing.T) {
+	dsn := os.Getenv("PDH_TEST_DSN")
+	if dsn == "" {
+		t.Skip("PDH_TEST_DSN nicht gesetzt")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(database.RunMigrations(ctx, pool, "../../migrations"))
+	sfx := strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
+	var adminID string
+	must(pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, role, department, phone)
+		VALUES ($1::text, $1::text || '@x', 'x', 'Anna', 'Muster', 'admin', '', '') RETURNING id::text`, "kcf"+sfx).Scan(&adminID))
+	defer pool.Exec(ctx, `DELETE FROM users WHERE id = $1::uuid`, adminID)
+	admin := &users.User{ID: adminID, Role: users.RoleAdmin, FirstName: "Anna", LastName: "Muster"}
+	rb := rbac.NewService(rbac.NewRepository(pool))
+	must(rb.Warm(ctx))
+	h := &Handler{db: pool, rbac: rb, jwtSecret: "test-geheim"}
+	r := chi.NewRouter()
+	h.kioskRoutes(r)
+	const formCT = "application/x-www-form-urlencoded"
+	do := func(method, target string, body url.Values, hdr map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, strings.NewReader(body.Encode()))
+		req.Header.Set("Content-Type", formCT)
+		for k, v := range hdr {
+			req.Header.Set(k, v)
+		}
+		req = req.WithContext(context.WithValue(req.Context(), "user", admin))
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+	loc := func(rec *httptest.ResponseRecorder) string { return rec.Header().Get("Location") }
+
+	name := "CF-Terminal " + sfx
+	form := cfForm(func(v url.Values) { v.Set("name", name) })
+	if rec := do("POST", "/core/settings/kiosk-terminals", form, nil); rec.Code != http.StatusSeeOther || strings.Contains(loc(rec), "err=") {
+		t.Fatalf("anlegen: %d %s", rec.Code, loc(rec))
+	}
+	var tid, mode, pin, keyEnc, idEnc, secEnc string
+	scan := func() {
+		t.Helper()
+		must(pool.QueryRow(ctx, `SELECT id::text, link_mode, pubkey_sha256, api_key_enc, cf_client_id_enc, cf_client_secret_enc
+			FROM kiosk_terminals WHERE name = $1`, name).Scan(&tid, &mode, &pin, &keyEnc, &idEnc, &secEnc))
+	}
+	scan()
+	defer pool.Exec(ctx, `DELETE FROM kiosk_terminals WHERE id = $1::uuid`, tid)
+	if mode != kioskLinkCloudflare || pin != "" {
+		t.Fatalf("gespeichert: mode=%q pin=%q", mode, pin)
+	}
+	for what, enc := range map[string]string{"Schlüssel": keyEnc, "Client-ID": idEnc, "Client-Secret": secEnc} {
+		if enc == "" || strings.Contains(enc, testCFID) || strings.Contains(enc, testCFSecret) || strings.Contains(enc, testKioskKey) {
+			t.Errorf("%s nicht verschlüsselt gespeichert: %q", what, enc)
+		}
+	}
+	if v, err := decryptSecret(h.kioskKey(), idEnc); err != nil || v != testCFID {
+		t.Errorf("Client-ID nicht entschlüsselbar: %v", err)
+	}
+	if v, err := decryptSecret(h.kioskKey(), secEnc); err != nil || v != testCFSecret {
+		t.Errorf("Client-Secret nicht entschlüsselbar: %v", err)
+	}
+	// Seite zeigt den Token nie
+	req := httptest.NewRequest("GET", "/core/settings/kiosk-terminals", nil)
+	req = req.WithContext(context.WithValue(req.Context(), "user", admin))
+	list, lerr := h.loadKioskTerminals(ctx, false)
+	must(lerr)
+	for _, v := range list {
+		if v.Name == name && (!v.Cloudflare || !v.HasCFToken || v.Fingerprint != "") {
+			t.Errorf("Ansicht: %+v", v)
+		}
+	}
+	_ = req
+
+	// ändern ohne Token und Schlüssel, gleiche Adresse: alles bleibt
+	form.Set("terminal_id", tid)
+	for _, k := range []string{"api_key", "cf_client_id", "cf_client_secret"} {
+		form.Del(k)
+	}
+	form.Set("name", name)
+	if rec := do("POST", "/core/settings/kiosk-terminals", form, nil); strings.Contains(loc(rec), "err=") {
+		t.Fatalf("ändern: %s", loc(rec))
+	}
+	var k2, i2, s2 string
+	must(pool.QueryRow(ctx, `SELECT api_key_enc, cf_client_id_enc, cf_client_secret_enc FROM kiosk_terminals WHERE id = $1::uuid`, tid).Scan(&k2, &i2, &s2))
+	if k2 != keyEnc || i2 != idEnc || s2 != secEnc {
+		t.Error("Schlüssel oder Token beim Ändern ohne neue Eingabe verändert")
+	}
+	// neue Adresse ohne Schlüssel → key_required, mit Schlüssel aber ohne Token → cf_required; nichts geändert
+	moved := url.Values{}
+	for k, v := range form {
+		moved[k] = v
+	}
+	moved.Set("base_url", "https://anders.example.com")
+	if rec := do("POST", "/core/settings/kiosk-terminals", moved, nil); !strings.Contains(loc(rec), "err=key_required") {
+		t.Errorf("neue Adresse ohne Schlüssel: %s", loc(rec))
+	}
+	moved.Set("api_key", testKioskKey)
+	if rec := do("POST", "/core/settings/kiosk-terminals", moved, nil); !strings.Contains(loc(rec), "err=cf_required") {
+		t.Errorf("neue Adresse ohne Token: %s", loc(rec))
+	}
+	var base string
+	must(pool.QueryRow(ctx, `SELECT base_url FROM kiosk_terminals WHERE id = $1::uuid`, tid).Scan(&base))
+	if base != "https://terminal-halle.example.com" {
+		t.Errorf("Adresse trotz Abweisung geändert: %s", base)
+	}
+	// SQL-Schutz: Adresse geändert ohne neuen Token (gleichzeitige Änderung) → Token verworfen
+	_, err = pool.Exec(ctx, kioskUpdateSQL, tid, name, "https://anders.example.com", "", true, "", "", "", kioskLinkCloudflare)
+	must(err)
+	must(pool.QueryRow(ctx, `SELECT api_key_enc, cf_client_id_enc, cf_client_secret_enc FROM kiosk_terminals WHERE id = $1::uuid`, tid).Scan(&k2, &i2, &s2))
+	if k2 != "" || i2 != "" || s2 != "" {
+		t.Error("Schlüssel oder Token trotz geänderter Adresse behalten (SQL)")
+	}
+	// Wechsel auf „direkt“ braucht Fingerabdruck und Schlüssel; Token wird dabei geleert
+	toDirect := url.Values{"terminal_id": {tid}, "name": {name}, "link_mode": {"direct"}, "base_url": {"https://10.1.2.3:8443"},
+		"api_key": {testKioskKey}, "pubkey_sha256": {strings.Repeat("ab", 32)}, "active": {"on"}}
+	if rec := do("POST", "/core/settings/kiosk-terminals", toDirect, nil); strings.Contains(loc(rec), "err=") {
+		t.Fatalf("auf direkt wechseln: %s", loc(rec))
+	}
+	scan()
+	if mode != kioskLinkDirect || pin != strings.Repeat("ab", 32) || idEnc != "" || secEnc != "" || keyEnc == "" {
+		t.Errorf("nach Wechsel auf direkt: mode=%q pin=%q id=%q sec=%q", mode, pin, idEnc, secEnc)
+	}
+	// zurück auf Cloudflare: ohne Token abgewiesen, mit Token gespeichert, Fingerabdruck leer
+	back := cfForm(func(v url.Values) { v.Set("name", name); v.Set("terminal_id", tid); v.Del("cf_client_id"); v.Del("cf_client_secret") })
+	if rec := do("POST", "/core/settings/kiosk-terminals", back, nil); !strings.Contains(loc(rec), "err=cf_required") {
+		t.Errorf("zurück auf Cloudflare ohne Token: %s", loc(rec))
+	}
+	back.Set("cf_client_id", testCFID)
+	back.Set("cf_client_secret", testCFSecret)
+	if rec := do("POST", "/core/settings/kiosk-terminals", back, nil); strings.Contains(loc(rec), "err=") {
+		t.Fatalf("zurück auf Cloudflare: %s", loc(rec))
+	}
+	scan()
+	if mode != kioskLinkCloudflare || pin != "" || idEnc == "" || secEnc == "" {
+		t.Errorf("nach Wechsel auf Cloudflare: mode=%q pin=%q", mode, pin)
+	}
+	// Datenbank-Regel: Cloudflare mit Fingerabdruck und direkt ohne Fingerabdruck sind unmöglich
+	if _, err := pool.Exec(ctx, `UPDATE kiosk_terminals SET pubkey_sha256 = $2 WHERE id = $1::uuid`, tid, strings.Repeat("ab", 32)); err == nil {
+		t.Error("Cloudflare mit Fingerabdruck von der Datenbank angenommen")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE kiosk_terminals SET link_mode = 'direct' WHERE id = $1::uuid`, tid); err == nil {
+		t.Error("direkt ohne Fingerabdruck von der Datenbank angenommen")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE kiosk_terminals SET link_mode = 'tailscale' WHERE id = $1::uuid`, tid); err == nil {
+		t.Error("unbekannte Kopplungsart von der Datenbank angenommen")
+	}
+
+	// Verbindung prüfen über „Cloudflare“: Adresse auf den Testserver setzen (Test-Richtlinie erlaubt Loopback)
+	cs := startCFServer(t, reply(200, "application/json", `{"version":"0.1.9","terminal":"Halle 3","busy":false}`))
+	_, err = pool.Exec(ctx, `UPDATE kiosk_terminals SET base_url = $2 WHERE id = $1::uuid`, tid, cs.URL)
+	must(err)
+	rec := do("POST", "/core/settings/kiosk-terminals/"+tid+"/check", url.Values{}, nil)
+	if !strings.Contains(loc(rec), "notice=checked") {
+		t.Fatalf("prüfen: %d %s", rec.Code, loc(rec))
+	}
+	if res, ok := kioskLastCheck(tid); !ok || !res.OK || !strings.Contains(res.Message, "0.1.9") {
+		t.Errorf("Prüfergebnis: %+v", res)
+	}
+	if cs.header("CF-Access-Client-Id") != testCFID || cs.header("CF-Access-Client-Secret") != testCFSecret || cs.header("Authorization") != "Bearer "+testKioskKey {
+		t.Error("Prüfung sendet nicht alle Kopfzeilen")
+	}
+	// Access verweigert / Tunnel offline: Meldungen am Terminal unterscheiden sich
+	for _, c := range []struct {
+		code int
+		body string
+		want string
+	}{{403, "<html>Forbidden</html>", "Cloudflare Access"}, {530, "error code: 1033", "Cloudflare erreicht das Terminal nicht"}} {
+		cs.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(c.code); _, _ = io.WriteString(w, c.body) })
+		do("POST", "/core/settings/kiosk-terminals/"+tid+"/check", url.Values{}, nil)
+		if res, _ := kioskLastCheck(tid); res.OK || !strings.Contains(res.Message, c.want) {
+			t.Errorf("HTTP %d: %+v", c.code, res)
+		}
+	}
+	// ohne lesbaren Token: Hinweis statt Absturz
+	_, err = pool.Exec(ctx, `UPDATE kiosk_terminals SET cf_client_secret_enc = '' WHERE id = $1::uuid`, tid)
+	must(err)
+	if rec = do("POST", "/core/settings/kiosk-terminals/"+tid+"/check", url.Values{}, nil); !strings.Contains(loc(rec), "err=cf_unreadable") {
+		t.Errorf("Token fehlt: %s", loc(rec))
+	}
+
+	// Löschen mit zugeordneter Anlage: Zuordnung verschwindet, zweiter Klick meldet „nicht gefunden“, htmx bekommt HX-Redirect
+	var plant string
+	must(pool.QueryRow(ctx, `INSERT INTO infrastructure (name, type) VALUES ($1, 'plant') RETURNING id::text`, "Presse CF "+sfx).Scan(&plant))
+	defer pool.Exec(ctx, `DELETE FROM infrastructure WHERE id = $1::uuid`, plant)
+	_, err = pool.Exec(ctx, `UPDATE infrastructure SET kiosk_terminal_id = $2::uuid WHERE id = $1::uuid`, plant, tid)
+	must(err)
+	rec = do("POST", "/core/settings/kiosk-terminals/"+tid+"/delete", url.Values{}, map[string]string{"HX-Request": "true"})
+	if rec.Code != http.StatusNoContent || !strings.Contains(rec.Header().Get("HX-Redirect"), "notice=deleted") {
+		t.Fatalf("löschen (htmx): %d %q", rec.Code, rec.Header().Get("HX-Redirect"))
+	}
+	var cur string
+	must(pool.QueryRow(ctx, `SELECT COALESCE(kiosk_terminal_id::text, '') FROM infrastructure WHERE id = $1::uuid`, plant).Scan(&cur))
+	if cur != "" {
+		t.Error("Zuordnung nach dem Löschen nicht entfernt")
+	}
+	if rec = do("POST", "/core/settings/kiosk-terminals/"+tid+"/delete", url.Values{}, nil); !strings.Contains(loc(rec), "err=not_found") {
+		t.Errorf("zweites Löschen: %s", loc(rec))
+	}
+	if _, ok := kioskLastCheck(tid); ok {
+		t.Error("Prüfergebnis nach dem Löschen nicht entfernt")
 	}
 }

@@ -54,6 +54,8 @@ var secretColumns = []secretColumn{
 	{"it_snmp_profiles", "id", "auth_secret_enc"},
 	{"it_snmp_profiles", "id", "priv_secret_enc"},
 	{"kiosk_terminals", "id", "api_key_enc"},
+	{"kiosk_terminals", "id", "cf_client_id_enc"},
+	{"kiosk_terminals", "id", "cf_client_secret_enc"},
 	{"net_wlans", "id", "password_enc"},
 	{"esppdh_devices", "id", "mqtt_password_enc"},
 	{"esppdh_devices", "id", "ap_password_enc"},

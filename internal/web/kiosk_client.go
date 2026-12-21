@@ -41,8 +41,33 @@ const (
 	kioskTimeDisplay = "02.01.2006 15:04"
 )
 
+// Kopplungsart eines Terminals (kiosk_terminals.link_mode).
+const (
+	kioskLinkDirect     = "direct"     // wie bisher: Adresse im Netz, Vertrauen über den Fingerabdruck
+	kioskLinkCloudflare = "cloudflare" // Tunnel mit Access-Anwendung: https, normale Zertifikatsprüfung, Service-Token
+)
+
+// Kopfzeilen des Cloudflare-Access-Service-Tokens.
+const (
+	kioskCFHeaderID     = "CF-Access-Client-Id"
+	kioskCFHeaderSecret = "CF-Access-Client-Secret"
+)
+
+// kioskCFPolicy: Adressregel des Weges über Cloudflare (nur öffentliche Ziele, Schutz vor
+// Server-seitiger Anfragefälschung). kioskCFTestTLS: nur Tests (eigene Wurzel für den Testserver).
+var (
+	kioskCFPolicy  = outboundPublic
+	kioskCFTestTLS *tls.Config
+)
+
 // errKioskPin: Zertifikat des Terminals passt nicht zum eingetragenen Fingerabdruck.
 var errKioskPin = errors.New("fingerabdruck des terminal-zertifikats stimmt nicht")
+
+// kioskCFNetError: Netzwerkfehler auf dem Weg über Cloudflare (nicht das Terminal selbst).
+type kioskCFNetError struct{ Err error }
+
+func (e *kioskCFNetError) Error() string { return e.Err.Error() }
+func (e *kioskCFNetError) Unwrap() error { return e.Err }
 
 var (
 	kioskHexRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -89,6 +114,48 @@ func normalizeKioskBaseURL(s string) (string, error) {
 	return "https://" + net.JoinHostPort(strings.ToLower(host), port), nil
 }
 
+// normalizeKioskCFURL: Adresse für den Weg über Cloudflare – nur https, ein öffentlicher Rechnername
+// (keine IP-Adresse, kein localhost, keine Namen aus dem Firmennetz), Anschluss nur wenn er nicht 443 ist.
+// Ohne Pfad, Anmeldedaten und Abfrage.
+func normalizeKioskCFURL(s string) (string, error) {
+	bad := errors.New("Adresse über Cloudflare: https://<öffentlicher Name>, z. B. https://terminal-halle.example.com")
+	u, err := url.Parse(strings.TrimSpace(s))
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+		return "", bad
+	}
+	if u.Path != "" && u.Path != "/" {
+		return "", bad
+	}
+	host, err := hostASCII(u.Hostname())
+	if err != nil || host == "" || !strings.Contains(host, ".") {
+		return "", bad
+	}
+	if _, numeric := parseHostIP(host); numeric || outboundHostOK(host, kioskCFPolicy) != nil {
+		return "", bad
+	}
+	for _, suf := range []string{".local", ".lan", ".internal", ".intranet", ".home.arpa", ".localdomain", ".corp", ".home"} {
+		if strings.HasSuffix(host, suf) {
+			return "", bad
+		}
+	}
+	port := u.Port()
+	if port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return "", bad
+		}
+	}
+	if port == "" || port == "443" {
+		return "https://" + host, nil
+	}
+	return "https://" + net.JoinHostPort(host, port), nil
+}
+
+// kioskCFTokenRe: Client-ID und Client-Secret des Service-Tokens – sichtbare ASCII-Zeichen ohne Leerraum
+// (kommen in Kopfzeilen; Zeilenumbrüche wären eine Einschleusung).
+var kioskCFTokenRe = regexp.MustCompile(`^[\x21-\x7e]{1,512}$`)
+
+func validKioskCFToken(s string) bool { return kioskCFTokenRe.MatchString(s) }
+
 func validKioskAPIKey(s string) bool { return kioskKeyRe.MatchString(s) }
 
 func kioskValidName(s string) bool {
@@ -107,6 +174,9 @@ func kioskValidName(s string) bool {
 type kioskTerminalInput struct {
 	ID, Name, BaseURL, APIKey, Fingerprint string
 	Active                                 bool
+	// LinkMode: kioskLinkDirect oder kioskLinkCloudflare; CFClientID/CFClientSecret nur bei Cloudflare
+	// (leer beim Ändern = unverändert). Ohne Fingerabdruck bei Cloudflare.
+	LinkMode, CFClientID, CFClientSecret string
 }
 
 // kioskFormError: Prüffehler mit Meldungscode (Text in kioskMessages); in der
@@ -131,7 +201,20 @@ func parseKioskTerminalForm(f url.Values) (kioskTerminalInput, error) {
 		return in, kioskFormError{"name_invalid"}
 	}
 	var err error
-	if in.BaseURL, err = normalizeKioskBaseURL(f.Get("base_url")); err != nil {
+	switch strings.TrimSpace(f.Get("link_mode")) {
+	case "", kioskLinkDirect:
+		in.LinkMode = kioskLinkDirect
+	case kioskLinkCloudflare:
+		in.LinkMode = kioskLinkCloudflare
+	default:
+		return in, kioskFormError{"mode_invalid"}
+	}
+	cf := in.LinkMode == kioskLinkCloudflare
+	if cf {
+		if in.BaseURL, err = normalizeKioskCFURL(f.Get("base_url")); err != nil {
+			return in, kioskFormError{"cf_url_invalid"}
+		}
+	} else if in.BaseURL, err = normalizeKioskBaseURL(f.Get("base_url")); err != nil {
 		return in, kioskFormError{"url_invalid"}
 	}
 	if in.APIKey == "" && in.ID == "" {
@@ -139,6 +222,21 @@ func parseKioskTerminalForm(f url.Values) (kioskTerminalInput, error) {
 	}
 	if in.APIKey != "" && !validKioskAPIKey(in.APIKey) {
 		return in, kioskFormError{"key_invalid"}
+	}
+	if cf {
+		// Fingerabdruck gibt es auf dem Weg über Cloudflare nicht (Cloudflare liefert sein eigenes Zertifikat).
+		in.CFClientID = strings.TrimSpace(f.Get("cf_client_id"))
+		in.CFClientSecret = strings.TrimSpace(f.Get("cf_client_secret"))
+		if (in.CFClientID == "") != (in.CFClientSecret == "") {
+			return in, kioskFormError{"cf_incomplete"}
+		}
+		if in.CFClientID == "" && in.ID == "" {
+			return in, kioskFormError{"cf_missing"}
+		}
+		if in.CFClientID != "" && (!validKioskCFToken(in.CFClientID) || !validKioskCFToken(in.CFClientSecret)) {
+			return in, kioskFormError{"cf_invalid"}
+		}
+		return in, nil
 	}
 	if in.Fingerprint, err = normalizeKioskFingerprint(f.Get("pubkey_sha256")); err != nil {
 		return in, kioskFormError{"fp_invalid"}
@@ -150,8 +248,25 @@ func parseKioskTerminalForm(f url.Values) (kioskTerminalInput, error) {
 // gespeicherte Schlüssel nicht weiter – sonst ginge er (und mit ihm jedes
 // VNC-Passwort) an ein anderes Gerät. Dann muss ein neuer Schlüssel her.
 func kioskKeyRequired(oldURL, oldPin string, in kioskTerminalInput) error {
-	if in.APIKey == "" && (in.BaseURL != oldURL || in.Fingerprint != oldPin) {
+	return kioskKeyRequiredMode(oldURL, oldPin, in.LinkMode, in)
+}
+
+// kioskKeyRequiredMode: wie kioskKeyRequired, zusätzlich für die bisherige Kopplungsart
+// (leer = gleich der neuen). Bei Cloudflare gilt dasselbe für den Service-Token: Wechselt Adresse oder
+// Kopplungsart, müssen Client-ID und Client-Secret neu eingegeben werden.
+func kioskKeyRequiredMode(oldURL, oldPin, oldMode string, in kioskTerminalInput) error {
+	if in.LinkMode == "" {
+		in.LinkMode = kioskLinkDirect
+	}
+	if oldMode == "" {
+		oldMode = in.LinkMode
+	}
+	modeChanged := oldMode != in.LinkMode
+	if in.APIKey == "" && (in.BaseURL != oldURL || in.Fingerprint != oldPin || modeChanged) {
 		return kioskFormError{"key_required"}
+	}
+	if in.LinkMode == kioskLinkCloudflare && in.CFClientID == "" && (in.BaseURL != oldURL || modeChanged) {
+		return kioskFormError{"cf_required"}
 	}
 	return nil
 }
@@ -161,6 +276,24 @@ func kioskKeyRequired(oldURL, oldPin string, in kioskTerminalInput) error {
 type kioskClient struct {
 	base, key string
 	hc        *http.Client
+	// Weg über Cloudflare: Service-Token als Kopfzeilen, normale Zertifikatsprüfung, nur öffentliche Ziele.
+	cf             bool
+	cfID, cfSecret string
+}
+
+// newKioskCFClient: Client für den Weg über Cloudflare (Tunnel mit Access-Anwendung). Kein
+// Fingerabdruck-Pinning: Cloudflare liefert sein eigenes Zertifikat, die Kette wird normal geprüft.
+// Der Terminal-Schlüssel (Bearer) bleibt zusätzlich. Namensauflösung und Ziel laufen durch die
+// gemeinsame Adressregel (kein Loopback, kein Firmennetz); keine Weiterleitungen.
+func newKioskCFClient(baseURL, apiKey, cfID, cfSecret string) *kioskClient {
+	hc := newOutboundClient(kioskCFPolicy, kioskTimeout, 0, true)
+	if tr, ok := hc.Transport.(*http.Transport); ok {
+		tr.DisableKeepAlives = true
+		if kioskCFTestTLS != nil {
+			tr.TLSClientConfig = kioskCFTestTLS.Clone()
+		}
+	}
+	return &kioskClient{base: strings.TrimRight(baseURL, "/"), key: apiKey, hc: hc, cf: true, cfID: cfID, cfSecret: cfSecret}
 }
 
 // newKioskClient: TLS ohne CA-Prüfung, aber das Blatt-Zertifikat muss den
@@ -203,33 +336,86 @@ func newKioskClient(baseURL, apiKey, pinHex string) *kioskClient {
 
 // do: Anfrage mit Schlüssel; liefert Status und (begrenzten) Rumpf.
 func (c *kioskClient) do(ctx context.Context, method, path string, body any) (int, []byte, error) {
+	code, b, _, err := c.doFull(ctx, method, path, body)
+	return code, b, err
+}
+
+// doFull: wie do, zusätzlich mit den Antwortkopfzeilen (für die Unterscheidung Access/Tunnel).
+func (c *kioskClient) doFull(ctx context.Context, method, path string, body any) (int, []byte, http.Header, error) {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return 0, nil, err
+			return 0, nil, nil, err
 		}
 		rd = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, rd)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.key)
 	req.Header.Set("Accept", "application/json")
+	if c.cf {
+		req.Header.Set(kioskCFHeaderID, c.cfID)
+		req.Header.Set(kioskCFHeaderSecret, c.cfSecret)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	}
 	res, err := c.hc.Do(req)
 	if err != nil {
 		if errors.Is(err, errKioskPin) {
-			return 0, nil, errKioskPin
+			return 0, nil, nil, errKioskPin
 		}
-		return 0, nil, err
+		if c.cf {
+			// Fehlertext der Bibliothek kann die Adresse enthalten, nie die Kopfzeilen – trotzdem nur der Typ
+			return 0, nil, nil, &kioskCFNetError{Err: err}
+		}
+		return 0, nil, nil, err
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(res.Body, kioskMaxReply))
-	return res.StatusCode, b, err
+	return res.StatusCode, b, res.Header, err
+}
+
+// Kennungen der Cloudflare-Fehlerarten (kioskHTTPError.CF, kioskOutcome.Kind „cf_access“/„cf_tunnel“).
+const (
+	kioskCFAccess = "access" // Access verweigert (401/403 ohne Antwort des Terminals, Anmeldeseite, Umleitung zur Anmeldung)
+	kioskCFTunnel = "tunnel" // Tunnel offline oder Terminal dahinter nicht erreichbar (502, 504, 520–530, 1033)
+)
+
+// kioskCFClass ordnet die Antwort ein: Access-Fehler, Tunnel-Fehler oder „“ (Antwort des Terminals
+// selbst, z. B. 401 mit JSON = Terminal-Schlüssel abgelehnt, 503 mit JSON = Terminal nicht bereit).
+func kioskCFClass(code int, hdr http.Header, body []byte) string {
+	jsonBody := bytes.HasPrefix(bytes.TrimSpace(body), []byte("{"))
+	switch {
+	case code >= 300 && code < 400:
+		loc := strings.ToLower(hdr.Get("Location"))
+		if strings.Contains(loc, "cloudflareaccess.com") || strings.Contains(loc, "/cdn-cgi/access/") {
+			return kioskCFAccess
+		}
+	case code == http.StatusForbidden, code == http.StatusUnauthorized && !jsonBody:
+		return kioskCFAccess
+	case code == http.StatusOK && !jsonBody:
+		return kioskCFAccess // Anmeldeseite von Access statt der Antwort des Terminals
+	case code == http.StatusBadGateway, code == http.StatusGatewayTimeout, code >= 520 && code <= 530:
+		return kioskCFTunnel
+	case code == http.StatusServiceUnavailable && !jsonBody:
+		return kioskCFTunnel
+	}
+	return ""
+}
+
+// kioskCFMessage: Meldung für einen Cloudflare-Fehler in Anwendersprache; nie Token, Schlüssel oder Antwortrumpf.
+func kioskCFMessage(class string, code int) string {
+	switch class {
+	case kioskCFAccess:
+		return fmt.Sprintf("Cloudflare Access hat die Anfrage abgewiesen (HTTP %d oder Anmeldeseite). Bitte Client-ID und Client-Secret des Service-Tokens sowie die Richtlinie „Service Auth“ der Access-Anwendung prüfen.", code)
+	case kioskCFTunnel:
+		return fmt.Sprintf("Cloudflare erreicht das Terminal nicht (HTTP %d, Tunnel offline oder Fehler 1033). Bitte prüfen, ob „cloudflared“ am Terminal läuft und der Hostname auf den Tunnel zeigt.", code)
+	}
+	return ""
 }
 
 // kioskStatus: Antwort von GET /api/remote/v1/status.
@@ -246,6 +432,7 @@ type kioskStatus struct {
 type kioskHTTPError struct {
 	Code int
 	Text string
+	CF   string // Weg über Cloudflare: kioskCFAccess, kioskCFTunnel oder „“
 }
 
 func (e *kioskHTTPError) Error() string { return fmt.Sprintf("HTTP %d %s", e.Code, e.Text) }
@@ -268,9 +455,14 @@ func kioskErrorText(b []byte) string {
 
 func (c *kioskClient) status(ctx context.Context) (kioskStatus, error) {
 	var st kioskStatus
-	code, b, err := c.do(ctx, http.MethodGet, kioskPathStatus, nil)
+	code, b, hdr, err := c.doFull(ctx, http.MethodGet, kioskPathStatus, nil)
 	if err != nil {
 		return st, err
+	}
+	if c.cf {
+		if cls := kioskCFClass(code, hdr, b); cls != "" {
+			return st, &kioskHTTPError{Code: code, CF: cls}
+		}
 	}
 	if code != http.StatusOK {
 		return st, &kioskHTTPError{Code: code, Text: kioskErrorText(b)}
@@ -304,7 +496,12 @@ type kioskOutcome struct {
 }
 
 func (c *kioskClient) open(ctx context.Context, req kioskOpenRequest, terminalName string) kioskOutcome {
-	code, b, err := c.do(ctx, http.MethodPost, kioskPathOpen, req)
+	code, b, hdr, err := c.doFull(ctx, http.MethodPost, kioskPathOpen, req)
+	if err == nil && c.cf {
+		if cls := kioskCFClass(code, hdr, b); cls != "" {
+			return kioskOutcome{Kind: "cf_" + cls, HTTPCode: code, Message: "Terminal „" + terminalName + "“: " + kioskCFMessage(cls, code)}
+		}
+	}
 	return kioskMapOpen(terminalName, code, b, err)
 }
 
@@ -314,6 +511,10 @@ func kioskMapOpen(terminal string, code int, body []byte, err error) kioskOutcom
 	if err != nil {
 		if errors.Is(err, errKioskPin) {
 			return kioskOutcome{Kind: "pin", Message: "Terminal " + q + " abgewiesen: Der Fingerabdruck des Zertifikats stimmt nicht mit dem eingetragenen überein. Bitte unter Kiosk-Terminals prüfen."}
+		}
+		var ce *kioskCFNetError
+		if errors.As(err, &ce) {
+			return kioskOutcome{Kind: "unreachable", Message: "Terminal " + q + ": Cloudflare ist nicht erreichbar (" + kioskNetErrText(err) + ")."}
 		}
 		return kioskOutcome{Kind: "unreachable", Message: "Terminal " + q + " ist nicht erreichbar (" + kioskNetErrText(err) + ")."}
 	}
@@ -385,12 +586,18 @@ func kioskStatusMessage(st kioskStatus, err error) (string, bool) {
 		switch {
 		case errors.Is(err, errKioskPin):
 			return "Verbindung abgewiesen: Der Fingerabdruck des Zertifikats stimmt nicht mit dem eingetragenen überein.", false
+		case errors.As(err, &he) && he.CF != "":
+			return kioskCFMessage(he.CF, he.Code), false
 		case errors.As(err, &he) && he.Code == http.StatusUnauthorized:
 			return "Das Terminal hat den Schlüssel abgelehnt – bitte neu erzeugen und eintragen.", false
 		case errors.As(err, &he) && he.Code == http.StatusTooManyRequests:
 			return "Das Terminal sperrt PDH nach zu vielen Fehlversuchen – bitte später erneut versuchen.", false
 		case errors.As(err, &he):
 			return fmt.Sprintf("Das Terminal antwortet mit einem Fehler (HTTP %d).", he.Code), false
+		}
+		var ce *kioskCFNetError
+		if errors.As(err, &ce) {
+			return "Cloudflare ist nicht erreichbar (" + kioskNetErrText(err) + "). Bitte Adresse (öffentlicher Name) und Internetzugang des PDH-Servers prüfen.", false
 		}
 		return "Terminal nicht erreichbar (" + kioskNetErrText(err) + ").", false
 	}
@@ -421,6 +628,10 @@ func kioskNetErrText(err error) string {
 		return "Verbindung abgelehnt"
 	case strings.Contains(err.Error(), "no such host"):
 		return "Name unbekannt"
+	case errors.Is(err, errOutboundBlocked):
+		return "Adresse nicht erlaubt"
+	case strings.Contains(err.Error(), "x509"), strings.Contains(err.Error(), "certificate"):
+		return "Zertifikat nicht vertrauenswürdig"
 	}
 	return "Netzwerkfehler"
 }

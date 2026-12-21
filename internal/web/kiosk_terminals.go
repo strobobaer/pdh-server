@@ -75,6 +75,15 @@ var kioskMessages = map[string]string{
 	"name_invalid":   "Name: 1 bis 120 Zeichen, keine Steuerzeichen.",
 	"name_taken":     "Ein Terminal mit diesem Namen gibt es schon.",
 	"url_invalid":    "Adresse: https://<Terminal>:<Port>, z. B. https://10.1.2.3:8443.",
+	"cf_url_invalid": "Adresse über Cloudflare: https://<öffentlicher Name>, z. B. https://terminal-halle.example.com – kein http, keine IP-Adresse, kein Name aus dem Firmennetz.",
+	"mode_invalid":   "Kopplung: „direkt“ oder „über Cloudflare“ wählen.",
+	"cf_missing":     "Bitte Client-ID und Client-Secret des Cloudflare-Access-Service-Tokens eintragen.",
+	"cf_incomplete":  "Client-ID und Client-Secret des Service-Tokens gehören zusammen – bitte beide eintragen (oder beide leer lassen = unverändert).",
+	"cf_invalid":     "Client-ID oder Client-Secret des Service-Tokens enthält ungültige Zeichen (keine Leerzeichen oder Zeilenumbrüche) – bitte vollständig kopieren.",
+	"cf_required":    "Adresse oder Kopplungsart wurden geändert: Der bisherige Service-Token gilt dafür nicht. Bitte Client-ID und Client-Secret neu eintragen.",
+	"cf_unreadable":  "Service-Token für Cloudflare nicht lesbar oder nicht gesetzt – bitte neu eintragen.",
+	"delete_busy":    "An dieses Terminal läuft gerade ein Befehl – bitte kurz warten und noch einmal löschen.",
+	"delete_in_use":  "Terminal wird noch verwendet und kann nicht gelöscht werden.",
 	"key_missing":    "Bitte den Schlüssel eintragen (Terminal: Admin-Seite → Netzwerk → Fernsteuerung (PDH)).",
 	"key_invalid":    "Schlüssel ungültig: beginnt mit hmik_ und hat danach 43 Zeichen – bitte vollständig kopieren.",
 	"key_required":   "Adresse oder Fingerabdruck wurden geändert: Der bisherige Schlüssel gilt dafür nicht. Bitte am Terminal einen neuen Schlüssel erzeugen und hier eintragen.",
@@ -123,6 +132,8 @@ func kioskAcquire(tid string) (release func(), ok bool) {
 
 type kioskTerminalView struct {
 	ID, Name, BaseURL, Fingerprint, FingerprintColons string
+	LinkMode                                          string // kioskLinkDirect / kioskLinkCloudflare
+	Cloudflare, HasCFToken                            bool   // Weg über Cloudflare; Service-Token (ID und Secret) gesetzt
 	HasKey, Active                                    bool
 	Plants                                            int
 	UpdatedAt                                         string
@@ -144,7 +155,8 @@ func kioskColons(hexs string) string {
 func (h *Handler) loadKioskTerminals(ctx context.Context, onlyActive bool) ([]kioskTerminalView, error) {
 	q := `SELECT k.id::text, k.name, k.base_url, k.pubkey_sha256, k.api_key_enc <> '', k.active,
 		(SELECT COUNT(*) FROM infrastructure i WHERE i.kiosk_terminal_id = k.id),
-		to_char(k.updated_at, 'DD.MM.YYYY HH24:MI')
+		to_char(k.updated_at, 'DD.MM.YYYY HH24:MI'),
+		k.link_mode, k.cf_client_id_enc <> '' AND k.cf_client_secret_enc <> ''
 		FROM kiosk_terminals k`
 	if onlyActive {
 		q += ` WHERE k.active`
@@ -157,9 +169,10 @@ func (h *Handler) loadKioskTerminals(ctx context.Context, onlyActive bool) ([]ki
 	var out []kioskTerminalView
 	for rows.Next() {
 		var v kioskTerminalView
-		if err := rows.Scan(&v.ID, &v.Name, &v.BaseURL, &v.Fingerprint, &v.HasKey, &v.Active, &v.Plants, &v.UpdatedAt); err != nil {
+		if err := rows.Scan(&v.ID, &v.Name, &v.BaseURL, &v.Fingerprint, &v.HasKey, &v.Active, &v.Plants, &v.UpdatedAt, &v.LinkMode, &v.HasCFToken); err != nil {
 			return nil, err
 		}
+		v.Cloudflare = v.LinkMode == kioskLinkCloudflare
 		v.FingerprintColons = kioskColons(v.Fingerprint)
 		if c, ok := kioskLastCheck(v.ID); ok {
 			v.Check, v.CheckAt = &c, c.At.Local().Format(kioskTimeDisplay)
@@ -216,6 +229,13 @@ func kioskBack(w http.ResponseWriter, r *http.Request, noticeCode, errCode, anch
 	if anchor != "" {
 		p += "#" + url.PathEscape(anchor)
 	}
+	// htmx-Anfrage (z. B. hx-post an einer Schaltfläche): ein 303 würde die ganze Seite in einen
+	// Teilbereich laden – stattdessen die Seite im Browser neu öffnen, damit Meldung und Liste sichtbar sind.
+	if r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("HX-Redirect", p)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	http.Redirect(w, r, p, http.StatusSeeOther)
 }
 
@@ -230,8 +250,17 @@ func kioskErrCode(err error) string {
 // kioskUpdateSQL: Ändern. Der Schlüssel bleibt nur, wenn Adresse und
 // Fingerabdruck gleich bleiben (zweite Sicherung neben kioskKeyRequired, auch
 // bei gleichzeitigen Änderungen); sonst wird er verworfen.
+//
+// Seit 0.82.309 mit Kopplungsart ($9: direct|cloudflare) und Service-Token ($7 Client-ID, $8 Client-Secret,
+// verschlüsselt): Der Token bleibt nur, wenn Adresse und Kopplungsart gleich bleiben und es ein Cloudflare-
+// Terminal ist; bei „direkt“ wird er immer geleert. Der Schlüssel bleibt zusätzlich nur bei gleicher Kopplungsart.
 const kioskUpdateSQL = `UPDATE kiosk_terminals SET name = $2, base_url = $3, pubkey_sha256 = $4, active = $5,
-		api_key_enc = CASE WHEN $6 <> '' THEN $6 WHEN base_url = $3 AND pubkey_sha256 = $4 THEN api_key_enc ELSE '' END,
+		api_key_enc = CASE WHEN $6 <> '' THEN $6 WHEN base_url = $3 AND pubkey_sha256 = $4 AND link_mode = $9 THEN api_key_enc ELSE '' END,
+		cf_client_id_enc = CASE WHEN $9 <> 'cloudflare' THEN '' WHEN $7 <> '' THEN $7
+			WHEN base_url = $3 AND link_mode = $9 THEN cf_client_id_enc ELSE '' END,
+		cf_client_secret_enc = CASE WHEN $9 <> 'cloudflare' THEN '' WHEN $8 <> '' THEN $8
+			WHEN base_url = $3 AND link_mode = $9 THEN cf_client_secret_enc ELSE '' END,
+		link_mode = $9,
 		updated_at = NOW()
 	WHERE id = $1::uuid`
 
@@ -248,30 +277,40 @@ func (h *Handler) KioskTerminalSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	var oldURL, oldPin string
+	var oldURL, oldPin, oldMode string
 	if in.ID != "" {
-		if err := h.db.QueryRow(ctx, `SELECT base_url, pubkey_sha256 FROM kiosk_terminals WHERE id = $1::uuid`, in.ID).Scan(&oldURL, &oldPin); err != nil {
+		if err := h.db.QueryRow(ctx, `SELECT base_url, pubkey_sha256, link_mode FROM kiosk_terminals WHERE id = $1::uuid`, in.ID).Scan(&oldURL, &oldPin, &oldMode); err != nil {
 			kioskBack(w, r, "", "not_found", "")
 			return
 		}
-		if err := kioskKeyRequired(oldURL, oldPin, in); err != nil {
+		if err := kioskKeyRequiredMode(oldURL, oldPin, oldMode, in); err != nil {
 			kioskBack(w, r, "", kioskErrCode(err), "k-"+in.ID)
 			return
 		}
 	}
-	keyEnc := ""
+	keyEnc, cfIDEnc, cfSecretEnc := "", "", ""
 	if in.APIKey != "" {
 		if keyEnc, err = encryptSecret(h.kioskKey(), in.APIKey); err != nil {
 			kioskBack(w, r, "", "save_failed", "")
 			return
 		}
 	}
+	if in.LinkMode == kioskLinkCloudflare && in.CFClientID != "" {
+		if cfIDEnc, err = encryptSecret(h.kioskKey(), in.CFClientID); err == nil {
+			cfSecretEnc, err = encryptSecret(h.kioskKey(), in.CFClientSecret)
+		}
+		if err != nil {
+			kioskBack(w, r, "", "save_failed", "")
+			return
+		}
+	}
 	if in.ID == "" {
-		err = h.db.QueryRow(ctx, `INSERT INTO kiosk_terminals (name, base_url, api_key_enc, pubkey_sha256, active)
-			VALUES ($1, $2, $3, $4, $5) RETURNING id::text`, in.Name, in.BaseURL, keyEnc, in.Fingerprint, in.Active).Scan(&in.ID)
+		err = h.db.QueryRow(ctx, `INSERT INTO kiosk_terminals (name, base_url, api_key_enc, pubkey_sha256, active, link_mode, cf_client_id_enc, cf_client_secret_enc)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id::text`, in.Name, in.BaseURL, keyEnc, in.Fingerprint, in.Active,
+			in.LinkMode, cfIDEnc, cfSecretEnc).Scan(&in.ID)
 	} else {
 		var tag pgconn.CommandTag
-		tag, err = h.db.Exec(ctx, kioskUpdateSQL, in.ID, in.Name, in.BaseURL, in.Fingerprint, in.Active, keyEnc)
+		tag, err = h.db.Exec(ctx, kioskUpdateSQL, in.ID, in.Name, in.BaseURL, in.Fingerprint, in.Active, keyEnc, cfIDEnc, cfSecretEnc, in.LinkMode)
 		if err == nil && tag.RowsAffected() == 0 {
 			kioskBack(w, r, "", "not_found", "")
 			return
@@ -290,7 +329,7 @@ func (h *Handler) KioskTerminalSaveWeb(w http.ResponseWriter, r *http.Request) {
 	componentLog("kiosk").Info().Str("terminal", in.ID).Str("user", getUser(r).ID).
 		Str("adresse_alt", oldURL).Str("adresse", in.BaseURL).
 		Str("fingerabdruck_alt", oldPin).Str("fingerabdruck", in.Fingerprint).
-		Bool("schluessel_neu", in.APIKey != "").Msg("kiosk-terminal gespeichert")
+		Str("kopplung", in.LinkMode).Bool("schluessel_neu", in.APIKey != "").Bool("cf_token_neu", in.CFClientID != "").Msg("kiosk-terminal gespeichert")
 	kioskBack(w, r, "saved", "", "k-"+in.ID)
 }
 
@@ -301,8 +340,31 @@ func (h *Handler) KioskTerminalDeleteWeb(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	tid := chi.URLParam(r, "tid")
-	if _, err := h.db.Exec(r.Context(), `DELETE FROM kiosk_terminals WHERE id::text = $1`, tid); err != nil {
-		kioskBack(w, r, "", "delete_failed", "")
+	if !kioskUUIDRe.MatchString(tid) {
+		kioskBack(w, r, "", "not_found", "")
+		return
+	}
+	// Läuft gerade ein Befehl an dieses Terminal, nicht darunter wegziehen (Zugriffsprotokoll, Meldungen).
+	release, ok := kioskAcquire(tid)
+	if !ok {
+		kioskBack(w, r, "", "delete_busy", "k-"+tid)
+		return
+	}
+	defer release()
+	tag, err := h.db.Exec(r.Context(), `DELETE FROM kiosk_terminals WHERE id = $1::uuid`, tid)
+	if err != nil {
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23503" { // Fremdschlüssel: noch verwendet
+			componentLog("kiosk").Warn().Err(err).Str("terminal", tid).Msg("kiosk-terminal löschen: noch verwendet")
+			kioskBack(w, r, "", "delete_in_use", "k-"+tid)
+			return
+		}
+		componentLog("kiosk").Error().Err(err).Str("terminal", tid).Msg("kiosk-terminal löschen")
+		kioskBack(w, r, "", "delete_failed", "k-"+tid)
+		return
+	}
+	if tag.RowsAffected() == 0 { // schon gelöscht (zweiter Klick, andere Sitzung): nicht „gelöscht“ melden
+		kioskBack(w, r, "", "not_found", "")
 		return
 	}
 	kioskChecks.Delete(tid)
@@ -313,13 +375,29 @@ func (h *Handler) KioskTerminalDeleteWeb(w http.ResponseWriter, r *http.Request)
 type kioskTarget struct {
 	ID, Name, BaseURL, KeyEnc, Fingerprint string
 	Active                                 bool
+	LinkMode, CFIDEnc, CFSecretEnc         string
 }
 
 func (h *Handler) loadKioskTerminal(ctx context.Context, id string) (*kioskTarget, error) {
 	t := &kioskTarget{}
-	err := h.db.QueryRow(ctx, `SELECT id::text, name, base_url, api_key_enc, pubkey_sha256, active FROM kiosk_terminals WHERE id::text = $1`, id).
-		Scan(&t.ID, &t.Name, &t.BaseURL, &t.KeyEnc, &t.Fingerprint, &t.Active)
+	err := h.db.QueryRow(ctx, `SELECT id::text, name, base_url, api_key_enc, pubkey_sha256, active, link_mode, cf_client_id_enc, cf_client_secret_enc
+		FROM kiosk_terminals WHERE id::text = $1`, id).
+		Scan(&t.ID, &t.Name, &t.BaseURL, &t.KeyEnc, &t.Fingerprint, &t.Active, &t.LinkMode, &t.CFIDEnc, &t.CFSecretEnc)
 	return t, err
+}
+
+// kioskClientFor: Client für das Terminal – direkt (Fingerabdruck) oder über Cloudflare (Service-Token).
+// Fehler (cf_unreadable): Service-Token nicht lesbar oder nicht gesetzt; der Text nennt nie einen Wert.
+func (h *Handler) kioskClientFor(t *kioskTarget, key string) (*kioskClient, error) {
+	if t.LinkMode != kioskLinkCloudflare {
+		return newKioskClient(t.BaseURL, key, t.Fingerprint), nil
+	}
+	id, err1 := decryptSecret(h.kioskKey(), t.CFIDEnc)
+	secret, err2 := decryptSecret(h.kioskKey(), t.CFSecretEnc)
+	if err1 != nil || err2 != nil || id == "" || secret == "" {
+		return nil, kioskFormError{"cf_unreadable"}
+	}
+	return newKioskCFClient(t.BaseURL, key, id, secret), nil
 }
 
 // KioskTerminalCheckWeb: „Verbindung prüfen“ – GET /api/remote/v1/status.
@@ -341,6 +419,11 @@ func (h *Handler) KioskTerminalCheckWeb(w http.ResponseWriter, r *http.Request) 
 		kioskBack(w, r, "", "key_unreadable", "k-"+t.ID)
 		return
 	}
+	client, err := h.kioskClientFor(t, key)
+	if err != nil {
+		kioskBack(w, r, "", kioskErrCode(err), "k-"+t.ID)
+		return
+	}
 	release, ok := kioskAcquire(t.ID)
 	if !ok {
 		kioskBack(w, r, "", "busy", "k-"+t.ID)
@@ -349,9 +432,9 @@ func (h *Handler) KioskTerminalCheckWeb(w http.ResponseWriter, r *http.Request) 
 	defer release()
 	ctx, cancel := context.WithTimeout(r.Context(), kioskTimeout)
 	defer cancel()
-	msg, ok := kioskStatusMessage(newKioskClient(t.BaseURL, key, t.Fingerprint).status(ctx))
+	msg, ok := kioskStatusMessage(client.status(ctx))
 	kioskChecks.Store(t.ID, kioskCheckResult{OK: ok, Message: msg, At: time.Now()})
-	componentLog("kiosk").Info().Str("terminal", t.ID).Bool("ok", ok).Msg("kiosk-terminal geprüft")
+	componentLog("kiosk").Info().Str("terminal", t.ID).Str("kopplung", t.LinkMode).Bool("ok", ok).Msg("kiosk-terminal geprüft")
 	kioskBack(w, r, "checked", "", "k-"+t.ID)
 }
 
@@ -505,6 +588,12 @@ func (h *Handler) HMIKioskOpen(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusInternalServerError, "Schlüssel des Terminals nicht lesbar oder nicht gesetzt – bitte unter Kiosk-Terminals neu eintragen")
 		return
 	}
+	client, err := h.kioskClientFor(term, key)
+	if err != nil {
+		logSession("Service-Token für Cloudflare nicht lesbar oder nicht gesetzt")
+		fail(http.StatusInternalServerError, kioskMessages[kioskErrCode(err)]+" (Kiosk-Terminals)")
+		return
+	}
 	if plantPath == "" {
 		plantPath = t.InfraName
 	}
@@ -514,7 +603,7 @@ func (h *Handler) HMIKioskOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	cctx, cancel := context.WithTimeout(ctx, kioskTimeout+2*time.Second)
 	defer cancel()
-	out := newKioskClient(term.BaseURL, key, term.Fingerprint).open(cctx, req, term.Name)
+	out := client.open(cctx, req, term.Name)
 	if out.OK {
 		logSession("")
 		log.Info().Msg("hmi am kiosk-terminal geöffnet")

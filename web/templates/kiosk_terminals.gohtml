@@ -26,7 +26,7 @@
     <button class="btn btn-small btn-primary" type="button" onclick="ktNew()"><i class="ti ti-plus"></i> Terminal hinzufügen</button></div>
   <ol class="rec-sub" style="font-size:12px;padding-left:18px;display:flex;flex-direction:column;gap:3px;margin:0">
     <li>Am Terminal die Admin-Seite öffnen (<code>https://&lt;Terminal&gt;:8443</code>) → <b>Netzwerk → Fernsteuerung (PDH)</b> → Schlüssel erzeugen. Der Schlüssel (beginnt mit <code>hmik_</code>) wird nur einmal angezeigt.</li>
-    <li>Hier „Terminal hinzufügen“: Name, Adresse, den Schlüssel und den dort angezeigten <b>Fingerabdruck</b> eintragen.</li>
+    <li>Hier „Terminal hinzufügen“: Name, Adresse, den Schlüssel und den dort angezeigten <b>Fingerabdruck</b> eintragen. Steht das Terminal hinter einem Cloudflare-Tunnel, <b>Kopplung: Über Cloudflare</b> wählen und statt des Fingerabdrucks den <b>Access-Service-Token</b> eintragen (Anleitung im Handbuch).</li>
     <li><b>Verbindung prüfen</b>. Dann die Anlage öffnen → Stammdaten → <b>Kiosk-Terminal</b> wählen.</li>
   </ol>
 </div>
@@ -36,14 +36,14 @@
   <div class="kt-head">
     <div class="ico"><i class="ti ti-device-desktop"></i></div>
     <div style="min-width:0">
-      <b>{{.Name}}</b> {{if not .Active}}<span class="badge" style="background:var(--muted)">inaktiv</span>{{end}}
-      <div class="sub">{{.BaseURL}} · Schlüssel {{if .HasKey}}gesetzt{{else}}<span style="color:var(--red)">fehlt</span>{{end}} · {{.Plants}} Anlage(n) · geändert {{.UpdatedAt}}</div>
-      <div class="sub kt-fp" title="SHA-256 des öffentlichen Schlüssels">{{.FingerprintColons}}</div>
+      <b>{{.Name}}</b> {{if not .Active}}<span class="badge" style="background:var(--muted)">inaktiv</span>{{end}}{{if .Cloudflare}} <span class="badge" style="background:var(--accent)" title="Kopplung über Cloudflare (Tunnel mit Access)"><i class="ti ti-cloud"></i> Cloudflare</span>{{end}}
+      <div class="sub">{{.BaseURL}} · Schlüssel {{if .HasKey}}gesetzt{{else}}<span style="color:var(--red)">fehlt</span>{{end}}{{if .Cloudflare}} · Access-Token {{if .HasCFToken}}gesetzt{{else}}<span style="color:var(--red)">fehlt</span>{{end}}{{end}} · {{.Plants}} Anlage(n) · geändert {{.UpdatedAt}}</div>
+      {{if not .Cloudflare}}<div class="sub kt-fp" title="SHA-256 des öffentlichen Schlüssels">{{.FingerprintColons}}</div>{{end}}
       {{with .Check}}<div class="sub" role="status" style="color:{{if .OK}}var(--green){{else}}var(--red){{end}}"><i class="ti {{if .OK}}ti-circle-check{{else}}ti-alert-circle{{end}}"></i> {{.Message}} <span style="color:var(--muted)">({{$t.CheckAt}})</span></div>{{end}}
     </div>
     <div class="kt-actions">
       <form method="POST" action="/core/settings/kiosk-terminals/{{.ID}}/check" onsubmit="ktBusy(this,'Prüfe…')"><button class="btn btn-small" type="submit"><i class="ti ti-plug-connected"></i> Verbindung prüfen</button></form>
-      <button class="btn btn-small" type="button" onclick="ktEdit(this)" data-id="{{.ID}}" data-name="{{.Name}}" data-url="{{.BaseURL}}" data-fp="{{.FingerprintColons}}" data-active="{{.Active}}" title="Bearbeiten" aria-label="Bearbeiten"><i class="ti ti-edit"></i></button>
+      <button class="btn btn-small" type="button" onclick="ktEdit(this)" data-id="{{.ID}}" data-name="{{.Name}}" data-url="{{.BaseURL}}" data-fp="{{.FingerprintColons}}" data-mode="{{.LinkMode}}" data-cftoken="{{.HasCFToken}}" data-active="{{.Active}}" title="Bearbeiten" aria-label="Bearbeiten"><i class="ti ti-edit"></i></button>
       <form method="POST" action="/core/settings/kiosk-terminals/{{.ID}}/delete" onsubmit="return confirm('Terminal „{{.Name}}“ löschen? {{.Plants}} Anlage(n) verlieren die Zuordnung.')"><button class="btn btn-small" type="submit" style="color:var(--red)" title="Löschen" aria-label="Löschen"><i class="ti ti-trash"></i></button></form>
     </div>
   </div>
@@ -84,11 +84,21 @@
     <input type="hidden" name="terminal_id" id="kt-id">
     <div class="grid2" style="gap:10px">
       <div class="form-group"><label class="form-label" for="kt-name">Name *</label><input class="form-input" name="name" id="kt-name" required maxlength="120" placeholder="z. B. Terminal Presse 2"></div>
-      <div class="form-group"><label class="form-label" for="kt-url">Adresse *</label><input class="form-input" name="base_url" id="kt-url" required placeholder="https://10.1.2.3:8443" pattern="https://.+:[0-9]{1,5}/?"></div>
+      <div class="form-group"><label class="form-label" for="kt-mode">Kopplung *</label>
+        <select class="form-input" name="link_mode" id="kt-mode" onchange="ktMode()">
+          <option value="direct">Direkt (Adresse im Netz, Fingerabdruck)</option>
+          <option value="cloudflare">Über Cloudflare (Tunnel mit Access)</option>
+        </select>
+        <div class="rec-sub" id="kt-mode-hint" style="font-size:11.5px;margin-top:3px"></div></div>
+      <div class="form-group"><label class="form-label" for="kt-url">Adresse *</label><input class="form-input" name="base_url" id="kt-url" required placeholder="https://10.1.2.3:8443" pattern="https://.+"></div>
       <div class="form-group"><label class="form-label" for="kt-key">Schlüssel <span id="kt-key-req">*</span></label><input class="form-input" type="password" name="api_key" id="kt-key" autocomplete="new-password" placeholder="hmik_…" spellcheck="false">
         <div class="rec-sub" id="kt-key-hint" style="font-size:11.5px;margin-top:3px">Wird verschlüsselt gespeichert und nie wieder angezeigt.</div></div>
-      <div class="form-group"><label class="form-label" for="kt-fp">Fingerabdruck (SHA-256) *</label><input class="form-input kt-fp" name="pubkey_sha256" id="kt-fp" required spellcheck="false" placeholder="ab:cd:… oder abcd…">
+      <div class="form-group" id="kt-fp-group"><label class="form-label" for="kt-fp">Fingerabdruck (SHA-256) *</label><input class="form-input kt-fp" name="pubkey_sha256" id="kt-fp" required spellcheck="false" placeholder="ab:cd:… oder abcd…">
         <div class="rec-sub" style="font-size:11.5px;margin-top:3px">Wie auf der Admin-Seite des Terminals, mit oder ohne Doppelpunkte. Nur einem Terminal mit genau diesem Schlüssel vertraut PDH.</div></div>
+      <div class="form-group" id="kt-cfid-group" hidden><label class="form-label" for="kt-cfid">Client-ID (Access-Service-Token) <span id="kt-cf-req">*</span></label><input class="form-input" type="password" name="cf_client_id" id="kt-cfid" autocomplete="new-password" spellcheck="false" placeholder="….access">
+        <div class="rec-sub" id="kt-cf-hint" style="font-size:11.5px;margin-top:3px">Aus Cloudflare Zero Trust → Access → Service-Tokens. Wird verschlüsselt gespeichert und nie wieder angezeigt.</div></div>
+      <div class="form-group" id="kt-cfsecret-group" hidden><label class="form-label" for="kt-cfsecret">Client-Secret (Access-Service-Token) <span id="kt-cfs-req">*</span></label><input class="form-input" type="password" name="cf_client_secret" id="kt-cfsecret" autocomplete="new-password" spellcheck="false" placeholder="Client-Secret">
+        <div class="rec-sub" style="font-size:11.5px;margin-top:3px">Cloudflare zeigt das Secret nur einmal bei der Erstellung. Eine Schritt-für-Schritt-Anleitung steht im Handbuch (Kapitel „Kiosk-Terminals“).</div></div>
       <label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="checkbox" name="active" id="kt-active" checked> Aktiv (in den Anlagen auswählbar, Befehle erlaubt)</label>
     </div>
     <button class="btn btn-primary" type="submit" style="margin-top:10px"><i class="ti ti-device-floppy"></i> Speichern</button>
@@ -106,9 +116,32 @@ function ktOpen(title){
   setTimeout(() => document.getElementById('kt-name').focus(), 250);
 }
 function ktClose(){ document.getElementById('kt-form-card').hidden = true; }
+// Kopplung: direkt (Fingerabdruck) oder über Cloudflare (Service-Token, kein Fingerabdruck)
+function ktMode(){
+  const cf = document.getElementById('kt-mode').value === 'cloudflare';
+  const isNew = document.getElementById('kt-id').value === '';
+  const hadToken = document.getElementById('kt-form').dataset.cftoken === 'true';
+  document.getElementById('kt-fp-group').hidden = cf;
+  document.getElementById('kt-fp').required = !cf;
+  document.getElementById('kt-cfid-group').hidden = !cf;
+  document.getElementById('kt-cfsecret-group').hidden = !cf;
+  const need = cf && (isNew || !hadToken);
+  document.getElementById('kt-cfid').required = need;
+  document.getElementById('kt-cfsecret').required = need;
+  document.getElementById('kt-cf-req').hidden = !need;
+  document.getElementById('kt-cfs-req').hidden = !need;
+  document.getElementById('kt-url').placeholder = cf ? 'https://terminal-halle.example.com' : 'https://10.1.2.3:8443';
+  document.getElementById('kt-mode-hint').textContent = cf
+    ? 'Nur https mit öffentlichem Namen. Cloudflare liefert das Zertifikat (kein Fingerabdruck). Der Terminal-Schlüssel gilt zusätzlich zum Service-Token.'
+    : '';
+  document.getElementById('kt-cfid').placeholder = (!isNew && hadToken) ? 'gesetzt – leer lassen = unverändert' : '….access';
+  document.getElementById('kt-cfsecret').placeholder = (!isNew && hadToken) ? 'gesetzt – leer lassen = unverändert' : 'Client-Secret';
+}
 function ktNew(){
   document.getElementById('kt-form').reset();
+  document.getElementById('kt-form').dataset.cftoken = 'false';
   document.getElementById('kt-id').value = '';
+  ktMode();
   const k = document.getElementById('kt-key'); k.required = true; k.placeholder = 'hmik_…';
   document.getElementById('kt-key-hint').textContent = 'Wird verschlüsselt gespeichert und nie wieder angezeigt.';
   document.getElementById('kt-key-req').hidden = false;
@@ -120,9 +153,12 @@ function ktEdit(btn){
   document.getElementById('kt-name').value = btn.dataset.name;
   document.getElementById('kt-url').value = btn.dataset.url;
   document.getElementById('kt-fp').value = btn.dataset.fp;
+  document.getElementById('kt-mode').value = btn.dataset.mode === 'cloudflare' ? 'cloudflare' : 'direct';
+  document.getElementById('kt-form').dataset.cftoken = btn.dataset.mode === 'cloudflare' && btn.dataset.cftoken === 'true' ? 'true' : 'false';
+  ktMode();
   document.getElementById('kt-active').checked = btn.dataset.active === 'true';
   const k = document.getElementById('kt-key'); k.required = false; k.placeholder = 'gesetzt – leer lassen = unverändert';
-  document.getElementById('kt-key-hint').textContent = 'Leer lassen = unverändert. Änderst du Adresse oder Fingerabdruck, verwirft PDH den bisherigen Schlüssel – dann hier einen neuen eintragen.';
+  document.getElementById('kt-key-hint').textContent = 'Leer lassen = unverändert. Änderst du Adresse, Fingerabdruck oder Kopplung, verwirft PDH den bisherigen Schlüssel – dann hier einen neuen eintragen.';
   document.getElementById('kt-key-req').hidden = true;
   ktOpen('Terminal bearbeiten');
 }
