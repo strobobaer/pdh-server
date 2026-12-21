@@ -67,9 +67,59 @@
         <div style="margin-top:var(--sp-3, 12px)"><button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i> Anlegen</button></div>
       </form>
     </div>
+    <div class="card" style="margin-top:var(--sp-3, 12px)">
+      <div class="card-title">Neue Stückliste aus Datei</div>
+      <form method="post" action="/inventory/boms/import" enctype="multipart/form-data" data-bom-import-new>
+        <label class="form-label" for="bl-imp-name">Name</label>
+        <input id="bl-imp-name" class="form-input" name="name" maxlength="200" required>
+        <label class="form-label" for="bl-imp-dept" style="margin-top:var(--sp-2, 8px)">Abteilung</label>
+        <select id="bl-imp-dept" class="form-input" name="department_id">
+          <option value="">Alle (ohne Abteilung)</option>
+          {{range .Depts}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
+        </select>
+        <label class="form-label" for="bl-imp-nfile" style="margin-top:var(--sp-2, 8px)">Datei (CSV oder XLSX)</label>
+        <input id="bl-imp-nfile" class="form-input" type="file" name="file" accept=".csv,.txt,.xlsx" required>
+        <div style="margin-top:var(--sp-3, 12px)"><button class="btn" type="submit"><i class="ti ti-file-import"></i> Importieren</button></div>
+      </form>
+    </div>
     {{end}}
   </div>
   <div class="bl-main">
+  {{with .Import}}
+  <div class="card" data-bom-import-preview style="margin-bottom:var(--sp-3, 12px)">
+    <div class="card-title"><i class="ti ti-file-import"></i> Import aus Datei: Vorschau</div>
+    <p class="bl-sub">Datei „{{.FileName}}“ · Ziel: {{if .New}}neue Stückliste „{{.BomName}}“{{else}}die gewählte Stückliste (die Positionen werden angehängt, nichts wird ersetzt){{end}}. Es ist noch nichts gespeichert.</p>
+    <p style="margin:var(--sp-2, 8px) 0"><strong>{{.Parts}}</strong> Teile gefunden · <strong>{{.Frees}}</strong> nicht im Lager · <strong>{{.Errors}}</strong> mit Fehler (werden nicht übernommen)</p>
+    {{if .Limit}}<div class="bl-msg" role="alert" style="color:var(--err)"><i class="ti ti-alert-circle"></i> {{.Limit}}</div>{{end}}
+    <div style="overflow-x:auto"><table class="bl-table" data-bom-import-table>
+      <thead><tr><th>Zeile</th><th>Nummer</th><th>Bezeichnung</th><th style="text-align:right">Menge</th><th>Einheit</th><th>Bemerkung</th><th>Ergebnis</th></tr></thead>
+      <tbody>
+      {{range .Lines}}
+      <tr>
+        <td>{{.Line}}</td>
+        <td>{{if eq .Status "part"}}{{.PartNum}}{{else}}{{.Number}}{{end}}</td>
+        <td>{{if eq .Status "part"}}{{.PartNam}}{{else}}{{.Name}}{{end}}</td>
+        <td class="bl-q">{{.Qty}}</td>
+        <td>{{.UnitVal}}</td>
+        <td>{{.Note}}</td>
+        <td>{{if eq .Status "part"}}<span style="color:var(--ok)"><i class="ti ti-circle-check"></i> Teil gefunden</span>
+          {{else if eq .Status "free"}}<span class="bl-free" title="Dieses Teil ist im Lager nicht angelegt. Es bleibt als Bedarf stehen.">nicht im Lager</span>
+          {{else}}<span style="color:var(--err)"><i class="ti ti-alert-circle"></i> Fehler: {{.Reason}}</span>{{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table></div>
+    <form method="post" action="/inventory/boms/import/apply" class="bl-actions" style="margin-top:var(--sp-3, 12px)" data-bom-import-apply>
+      <input type="hidden" name="rows" value="{{.Rows}}">
+      <input type="hidden" name="file" value="{{.FileName}}">
+      <input type="hidden" name="bom" value="{{.BomID}}">
+      <input type="hidden" name="name" value="{{.BomName}}">
+      <input type="hidden" name="department_id" value="{{.DeptID}}">
+      <a class="btn" href="/inventory/boms{{if .BomID}}?bom={{.BomID}}{{end}}">Abbrechen</a>
+      <button class="btn btn-primary" type="submit"{{if not .CanApply}} disabled{{end}}><i class="ti ti-check"></i> Übernehmen ({{.Total}} Positionen)</button>
+    </form>
+  </div>
+  {{end}}
   {{if .Cur}}
     {{with .Cur}}
     <div class="card">
@@ -148,6 +198,12 @@
         <div><button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i> Hinzufügen</button></div>
       </form>
       <p class="bl-sub" style="margin-top:var(--sp-2, 8px)">Ist die Teilenummer im Lager bekannt, wird das Teil verknüpft. Sonst die Bezeichnung eingeben: Das Teil steht dann als „nicht im Lager“ in der Liste und kann später im Lager angelegt werden.</p>
+      <form method="post" action="/inventory/boms/import" enctype="multipart/form-data" class="bl-actions" style="margin-top:var(--sp-3, 12px);justify-content:flex-start;align-items:flex-end" data-bom-import>
+        <input type="hidden" name="bom" value="{{.ID}}">
+        <div><label class="form-label" for="bl-imp-file">Positionen aus Datei importieren (CSV oder XLSX)</label><input id="bl-imp-file" class="form-input" type="file" name="file" accept=".csv,.txt,.xlsx" required></div>
+        <button class="btn" type="submit"><i class="ti ti-file-import"></i> Importieren</button>
+      </form>
+      <p class="bl-sub" style="margin-top:var(--sp-1, 4px)">Erste Zeile: Spaltenüberschriften Nummer, Bezeichnung, Menge, Einheit, Bemerkung. Es wird erst eine Vorschau gezeigt; die Positionen werden angehängt.</p>
       {{end}}
     </div>
     {{if .CanDelete}}

@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.317] – 2026-12-21
+
+### Neu
+- Stücklisten lassen sich aus einer Excel- (XLSX) oder CSV-Datei importieren (Spalten Nummer, Bezeichnung, Menge, Einheit, Bemerkung): erst eine Vorschau mit „Teil gefunden“, „nicht im Lager“ und „Fehler“, dann „Übernehmen“. Die gültigen Zeilen werden an eine bestehende Stückliste angehängt oder in einer neuen angelegt; nichts wird ohne Bestätigung gespeichert, Fehlerzeilen werden nicht übernommen. Der Import steht im Verlauf der Stückliste.
+
 ## [0.82.316] – 2026-12-21
 
 ### Neu
