@@ -102,6 +102,7 @@ type BaseData struct {
 
 	// Auto-Logout / Systemnutzer-Override (siehe base.gohtml Script-Block)
 	CanChangePassword      bool         // Benutzermenü: Knopf „Passwort ändern“ (nur Konten mit lokalem Passwort)
+	CanEnrollCard          bool         // Benutzermenü: „Meine Karten“ (nur am Terminal, an dem das Anlernen erlaubt ist, user_cards.go)
 	IsSystemUser           bool         // Session bleibt dauerhaft eingeloggt, kein Inaktivitäts-Timer
 	IsOverrideSession      bool         // aktuell per Override auf einem Systemnutzer angemeldet
 	IsBoardVisit           bool         // Kurzsitzung per Karte aus dem Leitstand (endet nach der Override-Zeit)
@@ -488,6 +489,7 @@ type Handler struct {
 	authLock          keyedLock                                                         // Passwortprüfung je Absender und Konto nacheinander (auth_serial.go)
 	authNowFn         func() time.Time                                                  // nur Tests: Uhr der Passwortprüfung; nil → time.Now
 	cardLookupFn      func(ctx context.Context, uid string) (*users.User, error)        // Person zur Karte; nil → users.GetByRFID (Tests)
+	cardEnrollFn      func(r *http.Request) (string, bool)                              // Terminal, an dem Karten angelernt werden dürfen; nil → Sitzung am Terminal (Tests)
 	boardPickFn       func(ctx context.Context) bool                                    // nur Tests: Rückfall „Auswahl ohne Karte“ (security.board_pick_without_card); nil → Einstellung
 	authNetsFn        func(ctx context.Context) authNetConfig                           // nur Tests: Netz-Einstellungen; nil → authNets aus der Datenbank
 	autoNetsSrcFn     func() autoNetsSource                                             // nur Tests: Quelle der echten Erkennung (Routen, Karten, Adressen)
@@ -775,8 +777,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/work/{kind}/{id}/wait", h.WorkWaitWeb)    // Warten mit Wiedervorlage (wait.go)
 	r.Get("/work/{kind}/{id}/wait", h.WorkWaitBox)     // Wartet/Wiedervorlage auf der Detailseite
 	r.Get("/account", h.AccountPage)
-	r.Get("/account/password", h.AccountPasswordPage)   // Benutzermenü „Passwort ändern“: dieselbe Maske wie der Pflichtwechsel (password_policy.go)
+	r.Get("/account/password", h.AccountPasswordPage)  // Benutzermenü „Passwort ändern“: dieselbe Maske wie der Pflichtwechsel (password_policy.go)
 	r.Post("/account/password", h.AccountPasswordPost) // …mit Abfrage des aktuellen Passworts, Sitzung bleibt
+	r.Get("/account/cards", h.AccountCardsPage)        // Benutzermenü „Meine Karten“: nur an einem freigegebenen Terminal (user_cards.go)
+	r.Post("/account/cards", h.AccountCardsEnroll)     // …Karte mit dem Kennwort der Person anlernen
+	r.Get("/cards", h.CardsPage)                       // Seite „Karten“ unter Personal (people.cards.view)
+	r.Post("/cards/{id}/delete", h.CardDeleteWeb)      // …Karte löschen (people.cards.delete)
 	// Profilbilder (avatar.go); "me" = eigenes
 	r.Get("/avatar/{id}", h.AvatarWeb)
 	r.Post("/users/{id}/avatar", h.AvatarUploadWeb)
@@ -801,7 +807,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/ui/raster/{page}/firm", h.RasterFirmWeb)
 	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/start-page", h.StartPageSaveWeb)
-	r.Post("/account/sounds", h.SoundsSaveWeb) // Willkommens- und Störungsklang (sounds.go)
+	r.Post("/account/sounds", h.SoundsSaveWeb)                   // Willkommens- und Störungsklang (sounds.go)
 	r.Post("/account/devices/forget", h.AccountDevicesForgetWeb) // gemerkte Geräte (remember_device.go)
 	r.Post("/account/feed-rows", h.FeedRowsSaveWeb)              // Zeilen im Lesebereich (feed_columns.go)
 	r.Get("/quickstart", h.QuickstartPage)                       // Schnellstart je Bereich auswählen (quickstart.go)
@@ -2277,6 +2283,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 
 		IsSystemUser:           u.IsSystemUser,
 		CanChangePassword:      canChangeOwnPassword(u, isOverride),
+		CanEnrollCard:          isOverride && h.canEnrollCardHere(r, u),
 		IsOverrideSession:      isOverride,
 		IsBoardVisit:           isBoardVisit(r),
 		IdleTimeoutMinutes:     h.rbac.IdleTimeoutMinutes(),

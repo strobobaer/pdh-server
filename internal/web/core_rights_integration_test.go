@@ -401,6 +401,8 @@ var coreWriteOther = map[string]string{
 	"POST /core/settings/kiosk-terminals":              "Kiosk-Terminals",
 	"POST /core/settings/kiosk-terminals/{tid}/delete": "Kiosk-Terminals",
 	"POST /core/settings/kiosk-terminals/{tid}/check":  "Kiosk-Terminals",
+	// Karten anlernen je PDH-Terminal erlauben (user_cards.go): hmi.manage überall wie die übrigen Terminal-Einstellungen
+	"POST /core/settings/pdh-terminals/{did}/cards": "Kiosk-Terminals",
 	// Cockpit (cockpit.go): eigene Zusammenstellung je Person (mindestens ein Cockpit-Widget) und
 	// Firmenvorgabe nur mit system.ui_defaults überall – geprüft in TestCockpitStoreIntegration.
 	"POST /core/settings/cockpit/widgets": "Cockpit",

@@ -207,12 +207,12 @@ func (r *Repository) GetByIdentifier(ctx context.Context, identifier string) (*U
 }
 
 // GetByRFID findet einen Nutzer per RFID-Tag-UID - für die
-// Karten-/Transponder-Anmeldung. Der Vergleich ignoriert Groß-/Kleinschreibung
-// und Leerraum (das Terminal sendet Großbuchstaben, ältere Einträge können
-// klein geschrieben sein). Passen mehrere aktive Konten (nur in der
-// Schreibweise verschieden), ist die Karte mehrdeutig: dann wird gewarnt und
-// pgx.ErrNoRows geliefert, es wird nie still ein Konto gewählt. Eine leere Nummer
-// passt zu keinem Konto, auch nicht zu einem mit leer gespeicherter Nummer.
+// Karten-/Transponder-Anmeldung. Gesucht wird in den angelernten Karten (user_cards, nur Hash der
+// Karten-ID, Migration 430) und – bis zur Folgeversion – im alten Feld users.rfid_uid. Der Vergleich
+// ignoriert Groß-/Kleinschreibung und Leerraum (das Terminal sendet Großbuchstaben, ältere Einträge
+// können klein geschrieben sein). Passen mehrere aktive Konten, ist die Karte mehrdeutig: dann wird
+// gewarnt und pgx.ErrNoRows geliefert, es wird nie still ein Konto gewählt. Dieselbe Person in beiden
+// Quellen zählt einmal. Eine leere Nummer passt zu keinem Konto.
 func (r *Repository) GetByRFID(ctx context.Context, uid string) (*User, error) {
 	if strings.TrimSpace(uid) == "" {
 		return nil, pgx.ErrNoRows
@@ -220,7 +220,10 @@ func (r *Repository) GetByRFID(ctx context.Context, uid string) (*User, error) {
 	query := `SELECT id, username, COALESCE(email, ''), password_hash, first_name, last_name,
 		role, COALESCE(department, ''), COALESCE(phone, ''), active, is_system_user, rfid_uid, created_at, updated_at,
 		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader, is_external, agency_name, valid_until, login_mode
-		FROM users WHERE upper(btrim(rfid_uid)) = upper(btrim($1)) AND btrim(rfid_uid) <> '' AND active = true LIMIT 2`
+		FROM users WHERE active = true AND (
+			id IN (SELECT c.user_id FROM user_cards c WHERE c.uid_hash = pdh_card_hash($1))
+			OR (btrim(rfid_uid) <> '' AND pdh_card_hash(rfid_uid) = pdh_card_hash($1))
+		) LIMIT 2`
 	rows, err := r.db.Query(ctx, query, uid)
 	if err != nil {
 		return nil, err
@@ -285,6 +288,9 @@ func (r *Repository) List(ctx context.Context) ([]*User, error) {
 // Update speichert das Profil. Das Passwort steht bewusst nicht in der Anweisung (dafuer storePassword):
 // Aendert die Person es, waehrend jemand ihr Konto bearbeitet, bleibt das neue.
 func (r *Repository) Update(ctx context.Context, u *User) error {
+	if err := r.dropReplacedCard(ctx, u.ID, u.RFIDUID); err != nil {
+		return err
+	}
 	query := `UPDATE users SET username=COALESCE(NULLIF($1,''),username), email=COALESCE(NULLIF($2,''),email),
 		nextcloud_user_id=COALESCE(NULLIF($3,''),nextcloud_user_id),
 		first_name=$4, last_name=$5, role=$6, department=$7, phone=$8, is_system_user=$9, rfid_uid=$10,
@@ -300,9 +306,31 @@ func (r *Repository) Update(ctx context.Context, u *User) error {
 	return err
 }
 
+// dropReplacedCard: Wer die Karte im Benutzerformular ändert oder leert, nimmt damit die bisherige
+// Karte weg. Die Migration 430 hat sie als angelernte Karte (user_cards) übernommen; ohne diesen
+// Schritt gälte sie nach dem Leeren des Feldes weiter. Andere angelernte Karten der Person bleiben.
+func (r *Repository) dropReplacedCard(ctx context.Context, id string, next *string) error {
+	_, err := r.db.Exec(ctx, `DELETE FROM user_cards c USING users u
+		WHERE u.id = $1::uuid AND c.user_id = u.id AND u.rfid_uid IS NOT NULL AND btrim(u.rfid_uid) <> ''
+		  AND c.uid_hash = pdh_card_hash(u.rfid_uid)
+		  AND ($2::text IS NULL OR btrim($2::text) = '' OR pdh_card_hash($2::text) <> c.uid_hash)`, id, next)
+	return err
+}
+
+// TouchCard hält die letzte Anmeldung mit der Karte fest (nur Hash; Fehler sind unwichtig).
+func (r *Repository) TouchCard(ctx context.Context, uid string) {
+	if strings.TrimSpace(uid) == "" {
+		return
+	}
+	_, _ = r.db.Exec(ctx, `UPDATE user_cards SET last_used_at = now() WHERE uid_hash = pdh_card_hash($1)`, uid)
+}
+
 // UpdateExternal speichert die Felder einer Zeitarbeitskraft (Stamm ohne E-Mail, Telefon, Privatdaten). Die
 // E-Mail wird hier nie angefasst. false: kein solches Konto (oder keine Zeitarbeitskraft).
 func (r *Repository) UpdateExternal(ctx context.Context, u *User) (bool, error) {
+	if err := r.dropReplacedCard(ctx, u.ID, u.RFIDUID); err != nil {
+		return false, err
+	}
 	tag, err := r.db.Exec(ctx, `UPDATE users SET first_name=$1, last_name=$2, department=$3, role=$4, rfid_uid=$5,
 		agency_name=$6, valid_until=$7, login_mode=$8, updated_at=NOW()
 		WHERE id=$9 AND is_external`,

@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.306] – 2026-12-21
+
+### Neu
+- Personen lernen ihre RFID-Karte selbst an: Im Benutzermenü gibt es „Meine Karten“ – aber nur an einem Terminal, an dem ein Administrator das Anlernen erlaubt hat (Verwaltung → Kiosk-Terminals, Knopf „Karten anlernen“, Vorgabe gesperrt). Die Karte wird am USB-Leser gehalten, zur Bestätigung fragt PDH das Kennwort der Person ab. Mehrere Karten je Person sind möglich.
+- Neue Seite „Karten“ unter Personal: Sie zeigt je Person die Zahl der angelernten Karten und die letzte Anmeldung mit Karte – nie die Kartennummer. Administratoren können Karten dort löschen; das steht im Verlauf der Person.
+- Neue Rechte „Karten: Seite ‚Karten‘ ansehen“ und „Karten: angelernte Karten löschen“ (Kategorie Personal) sowie „Personal: Bereichsadministrator“. Wer bisher Benutzer verwalten durfte, bekommt die beiden Karten-Rechte mit dem Update.
+
+### Geändert
+- Die Kartenanmeldung sucht in den angelernten Karten. Die bisher am Benutzer eingetragene Karte wurde als Karte der Person übernommen und gilt unverändert weiter; das alte Feld bleibt bis zur nächsten Version bestehen. Ändert oder leert ein Administrator das Kartenfeld am Benutzer, gilt die bisherige Karte nicht mehr.
+
+### Sicherheit
+- Eine Karte gehört genau einer Person. Eine schon vergebene Karte meldet nur „bereits vergeben“ – nie, bei wem; wiederholte Versuche werden gebremst.
+- Kartennummern werden nur als Prüfsumme gespeichert und stehen nirgends im Protokoll, im Verlauf, in Listen oder in Exporten. Personen können ihre Karten nicht selbst entfernen.
+
 ## [0.82.304] – 2026-12-21
 
 ### Neu

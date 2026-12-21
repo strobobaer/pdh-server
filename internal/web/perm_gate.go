@@ -525,6 +525,9 @@ var gateRules = []gateRule{
 	gr(wPost, permFormsView, "", false, `^/forms`+gID+`/start$`),
 	gr(wPost, permFormsView, "", false, `^/forms/instances`+gID+`/(?:save|sign|discard)$`),
 	gr(wPost, permFormsAdmin, formInstRef, false, `^/forms/instances`+gID+`/void$`),
+	// Karten (user_cards.go): löschen mit people.cards.delete – die Abteilung der Person prüft der Handler. Anlernen hat
+	// keine Regel: Es ist die eigene Sache der Person (Kennwort, nur am freigegebenen Terminal) und prüft der Handler selbst.
+	gr(wPost, permCardsDelete, "", false, `^/cards`+gID+`/delete$`),
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
 	gr(wPost, permFormsAdmin, docRef, false, `^/documents`+gID+`/delete$`),

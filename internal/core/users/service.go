@@ -157,6 +157,9 @@ func (s *Service) GetByRFID(ctx context.Context, uid string) (*User, error) {
 	return s.repo.GetByRFID(ctx, uid)
 }
 
+// TouchCard hält die letzte Anmeldung mit einer angelernten Karte fest (Seite „Karten“).
+func (s *Service) TouchCard(ctx context.Context, uid string) { s.repo.TouchCard(ctx, uid) }
+
 func (s *Service) List(ctx context.Context) ([]*User, error) {
 	return s.repo.List(ctx)
 }
