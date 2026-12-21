@@ -86,6 +86,8 @@ type CoreSettingsPageData struct {
 	TimeRegularDay        string       // Regelarbeitszeit je Tag, formatiert (z. B. 8:00)
 	DowntimeArchiveDays   int          // Stillstände: Tage bis zum automatischen Archivieren (0 = nie)
 	EasyMode              bool         // QR-Meldung ohne Anmeldung (easy_mode.go)
+	EasyComments          bool         // Kommentare ohne Anmeldung (easy_comment.go)
+	EasyJumpMin           int          // Abmeldung nach dem Fertigmelden über den QR-Sprung, Minuten (scan_jump.go)
 	TerminalIdle          int          // globale Rückkehrzeit des Anlagenterminals (terminal_settings.go)
 	CanTerminalSettings   bool         // Karte „Anlagenterminal“: nur wer sie speichern darf (Benutzer verwalten)
 	CanTailnetPage        bool         // Verweis auf die Seite „Tailnet“ (tailnet_page.go); die Namen stehen dort
@@ -287,6 +289,8 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if secOK["easy"] {
 		data.EasyMode = h.easyModeEnabled(ctx)
+		data.EasyComments = strings.TrimSpace(h.getUpdateSetting(ctx, KeyEasyComments, "")) != "0"
+		data.EasyJumpMin = h.scanJumpMinutes(ctx)
 	}
 	data.CanTerminalSettings = secOK["terminal"]
 	if secOK["terminal"] {

@@ -1283,6 +1283,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/a/{id}", h.AssetInfoPage)
 	r.Get("/e/{id}", h.EasyPage) // Easy-Mode: öffentlich (authMiddleware)
 	r.Post("/e/{id}/report", h.EasyReportWeb)
+	r.With(h.guestWriteGate).Post("/e/{id}/comment", h.EasyCommentWeb) // Kommentar ohne Anmeldung (easy_comment.go)
 	r.Post("/e/{id}/setup/start", h.EasySetupStartWeb)   // Rüsten per Easy-Modus (setup_easy.go)
 	r.Post("/e/{id}/setup/finish", h.EasySetupFinishWeb) // öffentlich wie die Meldungen
 	r.Post("/e/{id}/setup/add", h.EasySetupAddWeb)       // Nachtragen einer beendeten Rüstzeit
@@ -3392,6 +3393,7 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	markWelcome(w) // Willkommensklang (sounds.go)
 	authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
+	h.scanJumpMark(w, r, loginNext(r.FormValue("next"))) // Sitzung über den Sprung vom QR-Code (scan_jump.go)
 	h.forgetDevice(w, r) // der Haken entscheidet jedes Mal neu
 	if r.FormValue("merken") == "1" && !user.IsSystemUser {
 		h.rememberDevice(w, r, user.ID)
@@ -3445,6 +3447,7 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	markWelcome(w) // Willkommensklang (sounds.go)
 	authLog(r, true, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	h.resumeOwnDevice(r, user.ID)
+	h.scanJumpMark(w, r, loginNext(r.FormValue("next"))) // Sitzung über den Sprung vom QR-Code (scan_jump.go)
 	http.Redirect(w, r, h.afterLogin(r.Context(), user.ID, loginNext(r.FormValue("next"))), http.StatusFound)
 }
 
@@ -3718,6 +3721,10 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), "user", user)
 		r = withSessionFingerprint(r.WithContext(ctx)) // Sitzung für die Stammabteilung der Administratoren (admin_home.go)
+		if scanJumpDue(r) {                            // über den QR-Sprung begonnen, Fertigmeldung länger als X Minuten her: abmelden
+			h.Logout(w, r)
+			return
+		}
 		if h.mirrorGate(w, r) {                        // Spiegel: Regel C, eingeschränkter Modus (mirror.go)
 			return
 		}

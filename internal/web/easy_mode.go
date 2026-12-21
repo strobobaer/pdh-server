@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +58,8 @@ type EasyPageData struct {
 	LoginURL                                string
 	Test                                    bool // Testansicht für Admins (Knopf an der Anlage)
 	CanTranslate                            bool
+	Open                                    []easyOpenItem // offene Störungen/Tickets zum Kommentieren (easy_comment.go)
+	CanComment                              bool           // Kommentar ohne Anmeldung möglich (Schalter an, offene Meldungen da)
 	Setup                                   setupBarView // Abschnitt „Rüsten“ (setup_easy.go)
 }
 
@@ -117,6 +120,10 @@ func (h *Handler) EasyPage(w http.ResponseWriter, r *http.Request) {
 	d.Look = h.appearance(r, d.Brand)
 	d.Recent = h.easyRecent(ctx, lang, h.easyOpenIDs(ctx, h.infraSubtreeIDs(ctx, id)))
 	d.Texts = h.easyTextOptions(ctx, lang, h.easyTextsFor(ctx, id))
+	if h.easyCommentsEnabled(ctx) {
+		d.Open = h.easyOpenRecords(ctx, lang, id)
+		d.CanComment = len(d.Open) > 0
+	}
 	d.Setup = h.setupBarFor(ctx, lang, id, "/e/"+id+"/setup", "", test, r.URL.Query().Get("setup"))
 	d.Setup.Easy = true
 	w.Header().Set("Cache-Control", "no-store")
@@ -445,6 +452,22 @@ func (h *Handler) EasyModeSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.setUpdateSetting(r.Context(), KeyEasyMode, v); err != nil {
 		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
 		return
+	}
+	if r.FormValue("extra") == "1" { // Kommentare ohne Anmeldung und Abmeldezeit nach dem Fertigmelden (0.82.308)
+		c := "0"
+		if r.FormValue("comments") == "on" {
+			c = "1"
+		}
+		if err := h.setUpdateSetting(r.Context(), KeyEasyComments, c); err != nil {
+			http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+			return
+		}
+		if n, err := strconv.Atoi(strings.TrimSpace(r.FormValue("jump_min"))); err == nil && n >= 1 && n <= scanJumpLogoutMax {
+			if err := h.setUpdateSetting(r.Context(), KeyScanJumpLogoutMin, strconv.Itoa(n)); err != nil {
+				http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+				return
+			}
+		}
 	}
 	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=easy&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 }

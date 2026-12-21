@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.308] – 2026-12-21
+
+### Neu
+- QR-Code scannen ohne Anmeldung: Gibt es an der Anlage offene Störungen oder Tickets, fragt die Easy-Seite zuerst „Kommentar zu einer Meldung“ oder „Neue Meldung“. Der Kommentar (Kürzel oder Name freiwillig, bei Eingabe mindestens 3 Buchstaben) wird als „Gast“ an die Meldung angehängt, wie die Meldung ins Deutsche übersetzt und geht nie an ein Fremdsystem.
+- „Fertigmelden“ auf der Easy-Seite springt zur Anmeldung und öffnet danach den Abschluss-Assistenten für genau diese Meldung, der eingegebene Text ist schon als Kommentar eingetragen. Nach dem Fertigmelden gibt es „Abmelden“, und nach einigen Minuten (Vorgabe 2, einstellbar) meldet PDH die Sitzung automatisch ab – nur wenn sie über diesen Weg begonnen wurde.
+- Neue Einstellungen unter Core-Einstellungen → Easy-Mode: „Kommentare ohne Anmeldung“ (Vorgabe an) und die Minuten bis zur automatischen Abmeldung.
+
+### Sicherheit
+- Über den QR-Sprung dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen fertigmelden; die Regel „ohne Zuständige darf jeder“ gilt dort nicht.
+- Kommentare ohne Anmeldung sind begrenzt: Herkunftsprüfung, 10 je Minute und Gerät, 200 je Stunde insgesamt, 20 je Anlage und 10 je Meldung in der Stunde, höchstens 2000 Zeichen, doppelter Text wird verworfen, gesperrt während der Wartung und für Anlagen im Bau.
+- Die Seiten „/a/…“ (QR-Infoseite), „/work/…“ (Lesebereich) und „/complete/…“ (Abschluss) prüfen jetzt auch die Stammabteilung der Administratoren.
 ## [0.82.305] – 2026-12-21
 
 ### Behoben

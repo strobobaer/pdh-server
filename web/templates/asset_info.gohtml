@@ -54,6 +54,33 @@
     <a class="btn btn-small" href="{{.Asset.DetailURL}}" title="Alle Stammdaten bearbeiten"><i class="ti ti-file-description"></i> Stammdaten</a>
   </div>
 
+  {{if .Fertig.Denied}}<div class="card" role="alert" style="margin-bottom:12px"><i class="ti ti-lock"></i> {{t "Fertigmelden über den QR-Code dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen."}}</div>{{end}}
+  {{if .Fertig.ID}}
+  <div class="card" id="scan-end" hidden style="margin-bottom:12px">
+    <div class="card-title"><span><i class="ti ti-circle-check" style="color:var(--green)"></i> {{t "Fertig gemeldet."}}</span></div>
+    <p id="scan-end-note" class="rec-sub" style="font-size:13px;margin:0 0 10px" hidden></p>
+    <a class="btn btn-primary" href="/logout"><i class="ti ti-logout"></i> {{t "Abmelden"}}</a>
+  </div>
+  <script>
+  (function(){
+    const kind = '{{.Fertig.Kind}}', id = '{{.Fertig.ID}}';
+    let draft = '';
+    try{ const d = JSON.parse(sessionStorage.getItem('pdh_scan_draft') || '{}'); if(d.id === id) draft = d.text || ''; sessionStorage.removeItem('pdh_scan_draft'); }catch(e){}
+    function after(json){
+      const mins = json && json.logout_min ? json.logout_min : 0;
+      if(!mins){ location.reload(); return; }
+      $e('scan-end').hidden = false;
+      const n = $e('scan-end-note'); n.hidden = false;
+      n.textContent = {{t "Du wirst gleich automatisch abgemeldet."}} + ' (' + mins + ' min)';
+      setTimeout(() => { location.href = '/logout'; }, mins * 60000);
+      window.scrollTo(0, 0);
+    }
+    function $e(i){ return document.getElementById(i); }
+    window.addEventListener('load', () => { if(typeof window.pdhComplete === 'function') window.pdhComplete(kind, id, after, {comment: draft}); });
+  })();
+  </script>
+  {{end}}
+
   <div class="ai-new" aria-label="Neuen Vorgang anlegen">
     {{range .Groups}}
       {{if .NewURL}}<a href="{{.NewURL}}" class="{{if eq .Key "fault"}}fault{{end}}"><i class="ti {{if eq .Key "fault"}}{{kindIcon "fault"}}{{else}}ti-plus{{end}}"></i> {{.NewLabel}}</a>

@@ -5848,5 +5848,19 @@
  "Grenze an": "Açık",
  "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde und wo eine gefilterte Sicht enger würde (Seiten, Listen, Live-Verbindungen), mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte, Copilot).": "Hiçbir şey engellenmez. Sunucu günlüğü (\"rechte\" bileşeni), PDH'nin gelecekte nerede parola soracağını ve süzülmüş bir görünümün nerede daralacağını gösterir (sayfalar, listeler, canlı bağlantılar), erişim yoluyla (çerez, Bearer, uygulama, YZ erişimi, kart, Copilot).",
  "Du bist Administrator mit Stammabteilung: Die Grenze legt nur ein Administrator ohne Stammabteilung um. Für dich ist diese Karte nur lesbar.": "Ana bölümü olan bir yöneticisiniz: sınırı yalnızca ana bölümü olmayan bir yönetici değiştirebilir. Bu kart sizin için salt okunurdur.",
- "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "Ana bölümü olan bir yönetici bölüm sınırını değiştiremez."
+ "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "Ana bölümü olan bir yönetici bölüm sınırını değiştiremez.",
+ "Kommentar zu einer Meldung": "Bir bildirime yorum",
+ "Tippe die Meldung an, zu der du etwas schreiben willst.": "Hakkında yazmak istediğin bildirime dokun.",
+ "Dein Kommentar": "Yorumun",
+ "Kürzel oder Name (freiwillig, mindestens 3 Buchstaben)": "Kısaltma veya ad (isteğe bağlı, en az 3 harf)",
+ "Fertigmelden": "Tamamlandı bildir",
+ "Fertigmelden geht nur mit Anmeldung – du wirst zur Anmeldung weitergeleitet.": "Tamamlandı bildirmek için giriş gerekir – giriş sayfasına yönlendirileceksin.",
+ "Bitte mindestens 3 Zeichen schreiben.": "Lütfen en az 3 karakter yaz.",
+ "Bitte zuerst eine Meldung antippen.": "Lütfen önce bir bildirime dokun.",
+ "Kürzel oder Name: mindestens 3 Buchstaben – oder leer lassen.": "Kısaltma veya ad: en az 3 harf – ya da boş bırak.",
+ "Dein Kommentar wurde hinzugefügt.": "Yorumun eklendi.",
+ "Der Kommentar konnte nicht gespeichert werden – vielleicht ist die Meldung inzwischen abgeschlossen.": "Yorum kaydedilemedi – bildirim bu arada kapatılmış olabilir.",
+ "Fertigmelden über den QR-Code dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "QR kod üzerinden yalnızca kapatma yetkisi olan bakım ekibi ve makineden sorumlu kişiler tamamlandı bildirebilir.",
+ "Fertig gemeldet.": "Tamamlandı olarak bildirildi.",
+ "Du wirst gleich automatisch abgemeldet.": "Birazdan otomatik olarak çıkış yapılacak."
 }

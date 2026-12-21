@@ -35,12 +35,16 @@ import (
 )
 
 // adminHomeRecordRe: Adressen von Datensätzen, die zu einer Abteilung gehören (Oberfläche und Schnittstelle).
-var adminHomeRecordRe = regexp.MustCompile(`(?i)^/(faults|tickets|tasks|projects|infrastructure|kvp|it|maintenance/tasks|maintenance/plans|storage|inventory|gauges)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/.*)?$`)
+var adminHomeRecordRe = regexp.MustCompile(`(?i)^/(faults|tickets|tasks|projects|infrastructure|kvp|it|maintenance/tasks|maintenance/plans|storage|inventory|gauges|a|(?:work|complete)/(?:fault|ticket|task|maintenance))/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/.*)?$`)
 
 var adminHomeRefType = map[string]string{
 	"faults": "fault", "tickets": "ticket", "tasks": "task", "projects": "project", "kvp": "kvp",
 	"it": "it_asset", "maintenance/tasks": "maintenance_task", "maintenance/plans": "maintenance_plan",
 	"infrastructure": "infrastructure", "storage": "storage", "inventory": "part", "gauges": gaugeRef,
+	// QR-Infoseite, Lesebereich und Abschluss-Assistent (0.82.308): /a/ ist eine Anlage, /work und /complete der Vorgang
+	"a": "infrastructure",
+	"work/fault": "fault", "work/ticket": "ticket", "work/task": "task", "work/maintenance": "maintenance_task",
+	"complete/fault": "fault", "complete/ticket": "ticket", "complete/task": "task", "complete/maintenance": "maintenance_task",
 }
 
 // adminHomeFilterKeys: Listenfilter, die auf eine Anlage (Abteilung über die Anlage) zeigen.
