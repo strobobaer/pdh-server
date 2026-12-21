@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.305] – 2026-12-21
+
+### Behoben
+- Die Kachel „Offene Vorgänge“ auf der Startseite nutzt jetzt die ganze Höhe der Kachel: Tabelle, Kacheln und Board füllen den Platz, statt nach etwa der Hälfte zu enden. Bei Bedarf rollt die Liste unter der Kopfzeile. Auf Tablet und Handy bleibt es bei der bisherigen Höhe.
+
 ## [0.82.304] – 2026-12-21
 
 ### Neu
