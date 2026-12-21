@@ -3229,18 +3229,18 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Meldest du dich bisher nur per Karte oder Microsoft an, heißt die Karte <b>Passwort festlegen</b> – dann ist kein aktuelles Passwort nötig.</div>
   <div class="hb-howto" id="hb-cards"><b><i class="ti ti-id-badge-2"></i> So lernst du deine RFID-Karte an</b>
     <ol class="hb-steps">
-      <li>Melde dich am Terminal mit deiner Karte an und öffne <b>PDH öffnen</b>. Den Eintrag <b>Meine Karten</b> im Benutzermenü (Name oben rechts, in der neuen Oberfläche links unten) gibt es <b>nur an Terminals, an denen ein Administrator das Anlernen erlaubt hat</b> – am Schreibtisch-PC oder Handy nicht.</li>
-      <li>Gib dein <b>Kennwort</b> ein. Ohne eigenes Kennwort geht es nicht.</li>
-      <li>Klicke in das Feld <b>Neue Karte</b> und halte die Karte an den USB-Leser. Der Leser tippt die Nummer und bestätigt von selbst. <b>Karte anlernen</b> speichert sie.</li>
+      <li>Melde dich am Terminal an und öffne <b>PDH öffnen</b>. Hast du noch keine Karte, meldest du dich dafür mit deinem <b>Kennwort</b> an – mit einer schon angelernten Karte geht es auch damit. Den Eintrag <b>Meine Karten</b> im Benutzermenü (Name oben rechts, in der neuen Oberfläche links unten) gibt es <b>nur an Terminals, an denen ein Administrator das Anlernen erlaubt hat</b> – am Schreibtisch-PC oder Handy nicht.</li>
+      <li>Der Cursor steht schon im Feld <b>Neue Karte</b>: Halte die Karte an den USB-Leser. Der Leser tippt die Nummer und bestätigt von selbst, danach springt der Cursor ins Feld <b>Dein Kennwort</b>. Ohne eigenes Kennwort geht es nicht.</li>
+      <li>Gib dein <b>Kennwort</b> ein und wähle <b>Karte anlernen</b>. Zu viele Fehlversuche (falsches Kennwort, ungültige oder vergebene Karte) sperren das Anlernen für einige Minuten.</li>
       <li>Du kannst mehrere Karten anlernen (höchstens zehn). Eine Karte gehört immer genau einer Person: Ist sie schon vergeben, steht dort „bereits vergeben“ – nicht, bei wem.</li>
-      <li>Die Nummer deiner Karte zeigt PDH nirgends an; gespeichert wird nur eine Prüfsumme. <b>Entfernen</b> kannst du eine Karte nicht selbst – wende dich an einen Administrator.</li>
+      <li>Die Nummer deiner Karte zeigt PDH nirgends an; gespeichert wird nur eine Prüfsumme. <b>Entfernen</b> kannst du eine Karte nicht selbst – wende dich an jemanden mit dem Recht <i>Karten löschen</i> (Seite <b>Personal → Karten</b>).</li>
     </ol></div>
   <div class="hb-howto" id="hb-cards-admin"><b><i class="ti ti-id-badge-2"></i> Karten verwalten (Administratoren)</b>
     <ol class="hb-steps">
       <li><b>Anlernen erlauben:</b> Öffne <b>Verwaltung → Kiosk-Terminals</b>. Beim Terminal zeigt der Knopf <b>Karten anlernen</b> „gesperrt“ oder „erlaubt“; ein Klick schaltet um. Vorgabe ist „gesperrt“.</li>
-      <li><b>Überblick:</b> Unter <b>Personal → Karten</b> (Recht <i>Karten: Seite „Karten“ ansehen</i>) steht je Person die Zahl der Karten und die letzte Anmeldung mit Karte. Die Kartennummer steht nirgends.</li>
-      <li><b>Löschen:</b> Klappe die Karten einer Person auf und wähle das Papierkorb-Symbol (Recht <i>Karten: angelernte Karten löschen</i>). Das Löschen steht im Verlauf der Person. Das Recht gilt für Personen in der eigenen Abteilung, wenn es dort vergeben wurde.</li>
-      <li>Wer bisher <i>Benutzer verwalten</i> durfte, hat beide Rechte mit dem Update bekommen. Die bisher am Benutzer eingetragene Karte wurde als angelernte Karte übernommen. Ändert oder leert ein Administrator das Kartenfeld am Benutzer, gilt die frühere Karte nicht mehr.</li>
+      <li><b>Überblick:</b> Unter <b>Personal → Karten</b> (Recht <i>Karten: Seite „Karten“ ansehen</i>) steht je Person die Zahl der Karten und die <b>letzte Verwendung</b> (auch an Leitstand, Terminal oder beim Öffnen von PDH). Die Kartennummer steht nirgends.</li>
+      <li><b>Löschen:</b> Klappe die Karten einer Person auf und wähle das Papierkorb-Symbol (Recht <i>Karten: angelernte Karten löschen</i>). Das Löschen steht im Verlauf der Person; alle Anmeldungen der Person enden dabei (auch „Dieses Gerät merken“). Das Recht gilt für Personen in der eigenen Abteilung, wenn es dort vergeben wurde.</li>
+      <li>Wer bisher <i>Benutzer verwalten</i> durfte, hat beide Rechte mit dem Update bekommen. Die bisher am Benutzer eingetragene Karte wurde als angelernte Karte übernommen (das alte Feld bleibt bis zu einer Folgeversion lesbar). Trägst du im Kartenfeld am Benutzer (oder bei Zeitarbeitskräften) eine Karte ein, wird sie als angelernte Karte gespeichert; ist sie schon vergeben, steht dort „bereits vergeben“. Ändert oder leert ein Administrator das Feld, gilt die frühere Karte nicht mehr.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-password"></i> Passwort ändern müssen</b>In diesen Fällen fragt PDH bei der Anmeldung mit Passwort zuerst nach einem neuen Passwort:
     <ul>

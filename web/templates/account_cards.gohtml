@@ -7,22 +7,24 @@
   {{if .Msg}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{.Msg}}</div>{{end}}
   {{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
   <div class="card">
-    <p class="rec-sub" style="margin-bottom:10px">Du hast <b data-card-count>{{.Count}}</b> angelernte Karte{{if ne .Count 1}}n{{end}} (höchstens {{.Max}}). Die Nummer einer Karte siehst du nirgends – sie wird nur als Prüfsumme gespeichert. Eine angelernte Karte entfernt nur ein Administrator.</p>
+    <p class="rec-sub" style="margin-bottom:10px">Du hast <b data-card-count>{{.Count}}</b> angelernte Karte{{if ne .Count 1}}n{{end}} (höchstens {{.Max}}). Die Nummer einer Karte siehst du nirgends – sie wird nur als Prüfsumme gespeichert. Eine angelernte Karte entfernt nur, wer dazu berechtigt ist (Seite „Karten“ unter Personal).</p>
     {{if .NeedsLogin}}
     <p class="rec-sub"><i class="ti ti-info-circle"></i> Dein Konto hat noch kein eigenes Kennwort. Lege zuerst im Benutzermenü unter „Mein Konto“ ein Kennwort fest.</p>
     {{else}}
     <form method="post" action="/account/cards" autocomplete="off" data-card-form>
       <div class="form-group">
-        <label class="form-label" for="card-pw">Dein Kennwort</label>
-        <input class="form-input" type="password" id="card-pw" name="password" autocomplete="current-password" required autofocus>
+        <label class="form-label" for="card-uid">Neue Karte</label>
+        <input class="form-input" type="text" id="card-uid" name="card" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="100" required autofocus
+               data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Karte an den Leser halten">
+        <div class="rec-sub" style="font-size:11.5px;margin-top:3px">Halte die Karte an den USB-Leser. Der Leser tippt die Nummer und bestätigt von selbst – danach gibst du dein Kennwort ein.</div>
       </div>
       <div class="form-group">
-        <label class="form-label" for="card-uid">Neue Karte</label>
-        <input class="form-input" type="password" id="card-uid" name="card" autocomplete="off" spellcheck="false" maxlength="100" required placeholder="Karte an den Leser halten">
-        <div class="rec-sub" style="font-size:11.5px;margin-top:3px">Klicke in das Feld und halte die Karte an den USB-Leser. Der Leser tippt die Nummer und bestätigt von selbst.</div>
+        <label class="form-label" for="card-pw">Dein Kennwort</label>
+        <input class="form-input" type="password" id="card-pw" name="password" autocomplete="current-password" required>
       </div>
       <button class="btn btn-primary" type="submit"><i class="ti ti-id-badge-2"></i> Karte anlernen</button>
     </form>
+    <script>(function(){var c=document.getElementById('card-uid'),p=document.getElementById('card-pw');if(!c||!p)return;c.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();if(c.value.trim()!=='')p.focus();}});})();</script>
     {{end}}
   </div>
 </div>

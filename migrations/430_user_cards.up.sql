@@ -39,6 +39,20 @@ SELECT DISTINCT ON (pdh_card_hash(u.rfid_uid)) u.id, pdh_card_hash(u.rfid_uid), 
  ORDER BY pdh_card_hash(u.rfid_uid), u.created_at, u.id
 ON CONFLICT (uid_hash) DO NOTHING;
 
+-- Wird eine Karte gelöscht (Seite „Karten“, Benutzerformular, Löschen des Benutzers), enden alle Anmeldungen der Person:
+-- Sitzungen vor diesem Zeitpunkt gelten nicht mehr (users.tokens_valid_after, Migration 404) und gemerkte Geräte
+-- (login_devices) werden vergessen – unabhängig vom alten Feld users.rfid_uid.
+CREATE OR REPLACE FUNCTION pdh_card_deleted() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE users SET tokens_valid_after = date_trunc('second', now()) WHERE id = OLD.user_id;
+    DELETE FROM login_devices WHERE user_id = OLD.user_id;
+    RETURN OLD;
+END
+$$;
+DROP TRIGGER IF EXISTS user_cards_deleted ON user_cards;
+CREATE TRIGGER user_cards_deleted AFTER DELETE ON user_cards
+    FOR EACH ROW EXECUTE FUNCTION pdh_card_deleted();
+
 ALTER TABLE terminal_devices ADD COLUMN IF NOT EXISTS cards_enroll boolean NOT NULL DEFAULT false;
 
 INSERT INTO permissions (key, label, category) VALUES
@@ -52,6 +66,12 @@ SELECT DISTINCT rp.role_id, p.id, NULL::uuid FROM role_permissions rp
   JOIN permissions o ON o.id = rp.permission_id AND o.key = 'system.manage_users'
   CROSS JOIN permissions p WHERE p.key IN ('people.cards.view', 'people.cards.delete') AND rp.department_id IS NULL
 ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+-- Bereichsadministrator Personal: wie bei den anderen Bereichen (147, 153) anfangs nur die Rolle admin.
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
+WHERE r.key = 'admin' AND p.key = 'people.admin'
+ON CONFLICT DO NOTHING;
 
 INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
 SELECT DISTINCT up.user_id, p.id, up.granted, NULL::uuid FROM user_permissions up

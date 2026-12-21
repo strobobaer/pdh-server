@@ -47,7 +47,7 @@ const (
 	msgCardTaken      = "Diese Karte ist bereits vergeben."
 	msgCardEmpty      = "Bitte die Karte an den Leser halten – das Feld bleibt sonst leer."
 	msgCardInvalid    = "Die Karten-ID ist ungültig."
-	msgCardMax        = "Es sind schon so viele Karten angelernt, wie erlaubt sind. Weitere Karten sind nur über die Verwaltung möglich."
+	msgCardMax        = "Es sind schon so viele Karten angelernt, wie erlaubt sind. Nicht mehr benötigte Karten löscht auf der Seite „Karten“ (Personal), wer dazu berechtigt ist."
 	msgCardNoPw       = "Für das Anlernen ist ein eigenes Kennwort nötig. Bitte zuerst im Benutzermenü ein Kennwort festlegen."
 	msgCardEnrollMany = "Zu viele Versuche. Bitte in einigen Minuten erneut versuchen."
 	msgCardSaveFail   = "Die Karte konnte nicht gespeichert werden. Bitte später erneut versuchen."
@@ -188,18 +188,20 @@ func (h *Handler) AccountCardsEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2. Karte prüfen
+	// 2. Karte prüfen. Jeder Fehlversuch zählt in dieselbe Bremse (5 in 15 Minuten je Person) – ob „ungültig“, „zu viele
+	// Karten“ oder „vergeben“ –, damit sich über die Antworten nicht ausprobieren lässt, welche Karten vergeben sind.
+	now := h.authNow()
+	if cardTakenLimit.blocked(u.ID, now) {
+		fail(http.StatusTooManyRequests, msgCardEnrollMany)
+		return
+	}
 	if card == "" {
 		fail(http.StatusUnprocessableEntity, msgCardEmpty)
 		return
 	}
 	if !cardValid(card) {
+		cardTakenLimit.fail(u.ID, now)
 		fail(http.StatusUnprocessableEntity, msgCardInvalid)
-		return
-	}
-	now := h.authNow()
-	if cardTakenLimit.blocked(u.ID, now) {
-		fail(http.StatusTooManyRequests, msgCardEnrollMany)
 		return
 	}
 	name := strings.TrimSpace(cur.FirstName + " " + cur.LastName)
@@ -209,8 +211,10 @@ func (h *Handler) AccountCardsEnroll(w http.ResponseWriter, r *http.Request) {
 		authLog(r, false, "karte-anlernen", "", u.ID, name, "karte bereits vergeben")
 		fail(http.StatusConflict, msgCardTaken)
 	case errors.Is(err, errCardMax):
+		cardTakenLimit.fail(u.ID, now)
 		fail(http.StatusConflict, msgCardMax)
 	case err != nil:
+		cardTakenLimit.fail(u.ID, now)
 		componentLog("auth").Error().Err(err).Str("user", u.ID).Msg("karte anlernen fehlgeschlagen")
 		fail(http.StatusInternalServerError, msgCardSaveFail)
 	default:
@@ -237,20 +241,21 @@ func (h *Handler) enrollCard(ctx context.Context, userID, device, card string) e
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('user_cards'))`); err != nil {
 		return err
 	}
-	var taken bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_cards WHERE uid_hash = pdh_card_hash($1))
-		OR EXISTS (SELECT 1 FROM users WHERE btrim(rfid_uid) <> '' AND pdh_card_hash(rfid_uid) = pdh_card_hash($1))`, card).Scan(&taken); err != nil {
-		return err
-	}
-	if taken {
-		return errCardTaken
-	}
+	// Zuerst die Obergrenze: Wer schon die höchste Zahl Karten hat, erfährt nie, ob eine Karte vergeben ist.
 	var n int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM user_cards WHERE user_id = $1::uuid`, userID).Scan(&n); err != nil {
 		return err
 	}
 	if n >= cardsPerPerson {
 		return errCardMax
+	}
+	var taken bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_cards WHERE uid_hash = pdh_card_hash($1))
+		OR EXISTS (SELECT 1 FROM users WHERE btrim(rfid_uid) <> '' AND upper(btrim(rfid_uid)) = upper(btrim($1)))`, card).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return errCardTaken
 	}
 	tag, err := tx.Exec(ctx, `INSERT INTO user_cards (user_id, uid_hash, enrolled_at_terminal)
 		VALUES ($1::uuid, pdh_card_hash($2), NULLIF($3, '')::uuid) ON CONFLICT (uid_hash) DO NOTHING`, userID, card, device)

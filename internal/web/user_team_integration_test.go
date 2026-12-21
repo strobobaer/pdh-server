@@ -305,8 +305,8 @@ func TestUserTeamManagerUnchanged(t *testing.T) {
 			if w.Code != way.done || refused(w) != "" {
 				t.Fatalf("%s: %d %s", way.name, w.Code, refused(w))
 			}
-			got := e.id(`SELECT concat_ws('|', email, rfid_uid, nextcloud_user_id, first_name) FROM users WHERE id = $1::uuid`, target)
-			if want := tag + "@neu.test|NEU" + tag + "|ncneu" + tag + "|Neu"; got != want {
+			got := e.id(`SELECT concat_ws('|', email, (SELECT count(*)::text FROM user_cards c WHERE c.user_id = users.id AND c.uid_hash = pdh_card_hash($2)), nextcloud_user_id, first_name) FROM users WHERE id = $1::uuid`, target, "NEU"+tag) // die Karte steht als angelernte Karte (Hash) in user_cards
+			if want := tag + "@neu.test|1|ncneu" + tag + "|Neu"; got != want {
 				t.Errorf("%s: %s, erwartet %s", way.name, got, want)
 			}
 			if !users.VerifyPassword(e.id(`SELECT password_hash FROM users WHERE id = $1::uuid`, target), "Neues-Geheimnis-2026!") {

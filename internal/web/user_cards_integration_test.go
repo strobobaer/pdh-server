@@ -3,6 +3,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +14,137 @@ import (
 
 	"pdh/internal/core/users"
 )
+
+// Nachprüfung 0.82.306: Obergrenze vor „vergeben“, jeder Fehlversuch zählt, Löschen beendet Anmeldungen, das Kartenfeld
+// am Benutzer schreibt in user_cards, Altbestand bleibt lesbar.
+func TestUserCardsFollowUp(t *testing.T) {
+	e := newATEnv(t)
+	h := authDBHandler(e)
+	h.users = users.NewService(users.NewRepository(e.pool), h.jwtSecret, 1)
+	h.tmpl = loadTestTemplates(t)
+	t.Chdir("../..")
+	a := runAddrs(e)
+	h.cardEnrollFn = func(*http.Request) (string, bool) { return "", true }
+	enroll := func(uid, card string) *httptest.ResponseRecorder {
+		body := url.Values{"password": {"richtig"}, "card": {card}}.Encode()
+		r := httptest.NewRequest(http.MethodPost, "/account/cards", strings.NewReader(body))
+		r.RemoteAddr = a.inR(8) + ":5000"
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.AccountCardsEnroll(rec, withUser(r, &users.User{ID: uid, Role: users.Role("user")}))
+		return rec
+	}
+
+	t.Run("Obergrenze vor vergeben, Bremse zählt alles", func(t *testing.T) {
+		full, _ := authAccount(e, "zz-kfull", "user", "richtig", false)
+		foreign := "ZZ-F" + e.sfx
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ((SELECT id FROM users WHERE username = $1), pdh_card_hash($2))`, "zz-kfull"+e.sfx, foreign)
+		for i := 1; i < cardsPerPerson; i++ {
+			e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, full, "ZZ-FULL"+e.sfx+strings.Repeat("b", i))
+		}
+		other, _ := authAccount(e, "zz-kown", "user", "richtig", false)
+		taken := "ZZ-T" + e.sfx
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, other, taken)
+		// Person mit voller Liste: vergebene und freie Karte bekommen dieselbe Antwort
+		r1, r2 := enroll(full, taken), enroll(full, "ZZ-FREI"+e.sfx)
+		if r1.Code != http.StatusConflict || r2.Code != r1.Code || !strings.Contains(r1.Body.String(), "so viele Karten") || !strings.Contains(r2.Body.String(), "so viele Karten") {
+			t.Fatalf("volle Liste: %d / %d", r1.Code, r2.Code)
+		}
+		// fünf Fehlversuche (vergeben, zu viele, ungültig) sperren, danach 429 auch für die freie Karte
+		enroll(full, taken)
+		enroll(full, "ab\x00")
+		enroll(full, "ZZ-FREI2"+e.sfx)
+		if rec := enroll(full, "ZZ-FREI3"+e.sfx); rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("nach fünf Fehlversuchen: %d", rec.Code)
+		}
+	})
+
+	t.Run("Löschen beendet Anmeldungen", func(t *testing.T) {
+		pid, _ := authAccount(e, "zz-kdel", "user", "richtig", false)
+		adm := e.user("zz-kdeladm", "user", false)
+		e.grant(adm, permCardsDelete, "", true)
+		e.warm()
+		e.exec(`UPDATE users SET tokens_valid_after = NULL WHERE id = $1::uuid`, pid)
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, pid, "ZZ-DEL"+e.sfx)
+		e.exec(`INSERT INTO login_devices (user_id, token_hash, label, paused, expires_at) VALUES ($1::uuid, $2, 'Test', false, now() + interval '1 day')`, pid, "hash-"+e.sfx)
+		cid := e.id(`SELECT id::text FROM user_cards WHERE user_id = $1::uuid`, pid)
+		r := chi.NewRouter()
+		r.Post("/cards/{id}/delete", h.CardDeleteWeb)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, withUser(httptest.NewRequest(http.MethodPost, "/cards/"+cid+"/delete", nil), &users.User{ID: adm, Role: users.Role("user")}))
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("Löschen: %d", rec.Code)
+		}
+		if got := e.id(`SELECT (tokens_valid_after IS NOT NULL AND tokens_valid_after > now() - interval '1 minute')::text FROM users WHERE id = $1::uuid`, pid); got != "true" {
+			t.Error("Sitzungen der Person gelten nach dem Löschen weiter (tokens_valid_after)")
+		}
+		if n := e.id(`SELECT count(*)::text FROM login_devices WHERE user_id = $1::uuid`, pid); n != "0" {
+			t.Error("gemerkte Geräte bleiben")
+		}
+	})
+
+	t.Run("Kartenfeld am Benutzer schreibt in user_cards", func(t *testing.T) {
+		card := "ZZ-USR" + e.sfx
+		in := &users.CreateUserInput{Username: "zz-kreg" + e.sfx, Email: "zz-kreg" + e.sfx + "@x.test", FirstName: "A", LastName: "B", Role: users.Role("user"), RFIDUID: &card}
+		u, err := h.users.Register(e.ctx, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM users WHERE id = $1::uuid`, u.ID) })
+		if e.id(`SELECT (rfid_uid IS NULL)::text FROM users WHERE id = $1::uuid`, u.ID) != "true" {
+			t.Error("altes Feld wurde beschrieben")
+		}
+		if e.id(`SELECT count(*)::text FROM user_cards WHERE user_id = $1::uuid AND uid_hash = pdh_card_hash($2)`, u.ID, card) != "1" {
+			t.Fatal("Karte nicht in user_cards")
+		}
+		// dieselbe Karte bei einer zweiten Person: bereits vergeben, auch gegen das alte Feld
+		in2 := &users.CreateUserInput{Username: "zz-kreg2" + e.sfx, Email: "zz-kreg2" + e.sfx + "@x.test", FirstName: "A", LastName: "B", Role: users.Role("user"), RFIDUID: &card}
+		if _, err := h.users.Register(e.ctx, in2); !errors.Is(err, users.ErrCardTaken) {
+			t.Fatalf("doppelte Karte: %v", err)
+		}
+		if e.id(`SELECT count(*)::text FROM users WHERE username = $1`, in2.Username) != "0" {
+			t.Error("Konto trotz Fehler angelegt")
+		}
+		legacyOwner := e.user("zz-kleg", "user", false)
+		leg := "ZZ-LEG" + e.sfx
+		e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, legacyOwner, strings.ToLower(leg))
+		in3 := &users.CreateUserInput{Username: "zz-kreg3" + e.sfx, Email: "zz-kreg3" + e.sfx + "@x.test", FirstName: "A", LastName: "B", Role: users.Role("user"), RFIDUID: &leg}
+		if _, err := h.users.Register(e.ctx, in3); !errors.Is(err, users.ErrCardTaken) {
+			t.Fatalf("Karte im alten Feld: %v", err)
+		}
+		// Ändern: neue Karte kommt dazu, das Feld bleibt leer, Leeren ändert die angelernte Karte nicht
+		cur, err := h.users.GetByID(e.ctx, u.ID)
+		e.must(err)
+		neu := "ZZ-NEU" + e.sfx
+		cur.RFIDUID = &neu
+		e.must(h.users.Update(e.ctx, cur))
+		if e.id(`SELECT count(*)::text FROM user_cards WHERE user_id = $1::uuid`, u.ID) != "2" {
+			t.Error("neue Karte nicht ergänzt")
+		}
+		taken := leg
+		cur.RFIDUID = &taken
+		if err := h.users.Update(e.ctx, cur); !errors.Is(err, users.ErrCardTaken) {
+			t.Fatalf("Update mit vergebener Karte: %v", err)
+		}
+	})
+
+	t.Run("Altbestand: Vorrang angelernte Karte, sonst ältestes Konto", func(t *testing.T) {
+		old := e.user("zz-kold", "user", false)
+		young := e.user("zz-kyoung", "user", false)
+		dup := "ZZ-DUP" + e.sfx
+		e.exec(`UPDATE users SET rfid_uid = $2, created_at = now() - interval '10 days' WHERE id = $1::uuid`, old, dup)
+		e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, young, strings.ToLower(dup)) // das alte Feld ist nur je Schreibweise eindeutig
+		got, err := h.users.GetByRFID(e.ctx, dup)
+		if err != nil || got.ID != old {
+			t.Fatalf("ohne angelernte Karte soll das älteste Konto gelten: %v %v", got, err)
+		}
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, young, dup)
+		got, err = h.users.GetByRFID(e.ctx, dup)
+		if err != nil || got.ID != young {
+			t.Fatalf("angelernte Karte soll Vorrang haben: %v %v", got, err)
+		}
+	})
+}
 
 // Karten einlernen (0.82.306): Anlernen am Terminal, Doppelte, Obergrenze, Löschen mit Recht und Abteilung,
 // Liste ohne Karteninhalt, Anmeldung über die neue Tabelle.
