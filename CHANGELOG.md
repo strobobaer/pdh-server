@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.312] – 2026-12-21
+
+### Neu
+- Neue Seite „Stücklisten“ unter Material: eine Stückliste ist eine benannte Liste von Ersatzteilen mit Menge, zum Beispiel ein Wartungssatz. Du legst sie an, ergänzt Positionen mit Teilenummer und Menge, änderst oder entfernst sie und setzt eine Stückliste auf „inaktiv“, wenn du sie nicht mehr brauchst. Eine Stückliste bucht nichts.
+- Teile, die es im Lager noch nicht gibt, kannst du mit Bezeichnung in die Stückliste schreiben; sie stehen mit der Marke „nicht im Lager“ in der Liste und bleiben als Bedarf stehen.
+- Neues Recht „Stücklisten anlegen und pflegen“ (Lager): Alle Rollen und Personen, die bisher Ersatzteile bearbeiten durften, haben es mit derselben Abteilungsebene. Ansehen darf, wer Ersatzteile ansehen darf.
+
+### Sicherheit
+- Stücklisten gehören zu einer Abteilung (oder zu keiner): Du siehst und pflegst nur die deiner Abteilungen; auch eine Abteilung für eine neue Stückliste kannst du nur wählen, wenn du dort Stücklisten pflegen darfst. Endgültig löschen darf nur der Bereichsadministrator Lager.
+
 ## [0.82.311] – 2026-12-21
 
 ### Neu

@@ -65,7 +65,7 @@ func init() {
 		"infrastructure.construction", "infrastructure.admin", "downtime.view", "downtime.edit", "downtime.reopen", "downtime.admin",
 		"setup.view", "setup.edit", "setup.reopen", "setup.admin", "hmi.view", "hmi.control",
 		// Lager, Messmittel, Labor, Beschaffung, Betriebsmittel (ohne die firmenweiten Verwaltungsrechte)
-		"inventory.view", "inventory.create", "inventory.edit", "inventory.book", "inventory.audit",
+		"inventory.view", "inventory.create", "inventory.edit", "inventory.bom", "inventory.book", "inventory.audit",
 		"gauges.view", "gauges.edit", "gauges.issue", "gauges.calibrate",
 		"lab.view", "lab.edit", "lab.request", "lab.test", "lab.release",
 		"procurement.view", "procurement.kanban", "procurement.order", "procurement.purchase", "procurement.receive",

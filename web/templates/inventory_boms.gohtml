@@ -1,0 +1,160 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Seite „Stücklisten“ unter Material (part_boms.go): links die Listen, rechts Kopf und Positionen der gewählten Stückliste.
+     Eine Stückliste ist Planung und bucht nichts. */}}
+<style>
+.bl-wrap{display:flex;gap:var(--sp-4, 16px);align-items:flex-start;flex-wrap:wrap}
+.bl-side{flex:1 1 260px;max-width:360px;min-width:240px}
+.bl-main{flex:3 1 460px;min-width:0}
+.bl-list{list-style:none;margin:var(--sp-2, 8px) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1, 4px)}
+.bl-list a{display:flex;justify-content:space-between;gap:var(--sp-2, 8px);align-items:baseline;padding:var(--sp-2, 8px) var(--sp-3, 12px);border:1px solid var(--border);border-radius:var(--r-s, 4px);color:inherit;text-decoration:none;font-size:var(--fs-sm, 13px)}
+.bl-list a:hover{background:var(--bg2)}
+.bl-list a[aria-current="page"]{border-color:var(--accent);background:var(--info-soft)}
+.bl-list .bl-off{color:var(--muted)}
+.bl-sub{font-size:var(--fs-xs, 12px);color:var(--muted)}
+.bl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--sp-3, 12px);margin-bottom:var(--sp-3, 12px)}
+.bl-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm, 13px)}
+.bl-table th,.bl-table td{text-align:left;padding:var(--sp-2, 8px) var(--sp-3, 12px);border-bottom:1px solid var(--border);vertical-align:top}
+.bl-table th{color:var(--muted);font-weight:600;white-space:nowrap}
+.bl-table td.bl-q{white-space:nowrap;text-align:right}
+.bl-free{display:inline-block;padding:0 var(--sp-2, 8px);border-radius:var(--r-s, 4px);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-xs, 12px)}
+.bl-add{display:grid;grid-template-columns:minmax(120px,1fr) minmax(160px,2fr) 90px 80px minmax(120px,1.5fr) auto;gap:var(--sp-2, 8px);align-items:end;margin-top:var(--sp-3, 12px)}
+.bl-actions{display:flex;gap:var(--sp-2, 8px);flex-wrap:wrap;justify-content:flex-end}
+.bl-msg{margin-bottom:var(--sp-3, 12px)}
+@media (max-width:760px){.bl-add{grid-template-columns:1fr 1fr}}
+</style>
+<div style="margin-bottom:14px">
+  <h1 style="font-size:19px;font-weight:600"><i class="ti ti-list-details"></i> Stücklisten</h1>
+  <p class="rec-sub" style="margin-top:3px">Eine Stückliste ist eine benannte Liste von Ersatzteilen mit Menge, zum Beispiel ein Wartungssatz. Sie bucht nichts: Erst wenn eine Stückliste in einen Vorgang übernommen wird, werden die Teile dort vorgemerkt oder reserviert. Teile, die es im Lager noch nicht gibt, stehen als „nicht im Lager“ in der Liste.</p>
+</div>
+{{if .Notice}}<div class="card bl-msg" role="status" style="border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{.Notice}}</div>{{end}}
+{{if .Err}}<div class="card bl-msg" role="alert" style="border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+<div class="bl-wrap">
+  <div class="bl-side">
+    <div class="card">
+      <div class="card-title">Stücklisten</div>
+      <form method="get" action="/inventory/boms" style="display:flex;gap:var(--sp-2, 8px);flex-wrap:wrap">
+        <input class="form-input" type="search" name="q" value="{{.Query}}" placeholder="Suchen" aria-label="Stücklisten suchen" style="flex:1 1 120px">
+        {{if .Cur}}<input type="hidden" name="bom" value="{{.Cur.ID}}">{{end}}
+        <label class="bl-sub" style="display:flex;align-items:center;gap:var(--sp-1, 4px)"><input type="checkbox" name="alle" value="1" {{if .All}}checked{{end}}> auch inaktive</label>
+        <button class="btn" type="submit">Suchen</button>
+      </form>
+      {{if .Boms}}
+      <ul class="bl-list" data-bom-list>
+        {{range .Boms}}
+        <li><a href="/inventory/boms?bom={{.ID}}{{if $.Query}}&q={{$.Query}}{{end}}{{if $.All}}&alle=1{{end}}"{{if and $.Cur (eq $.Cur.ID .ID)}} aria-current="page"{{end}}>
+          <span{{if not .Active}} class="bl-off"{{end}}>{{.Name}}{{if not .Active}} (inaktiv){{end}}{{if .Dept}}<span class="bl-sub"> · {{.Dept}}</span>{{end}}</span>
+          <span class="bl-sub">{{.Items}} Pos.</span></a></li>
+        {{end}}
+      </ul>
+      {{else}}
+      <p class="rec-sub" style="margin-top:var(--sp-3, 12px)"><i class="ti ti-info-circle"></i> Noch keine Stückliste{{if .Query}} zu dieser Suche{{end}}.</p>
+      {{end}}
+    </div>
+    {{if .CanCreate}}
+    <div class="card" style="margin-top:var(--sp-3, 12px)">
+      <div class="card-title">Neue Stückliste</div>
+      <form method="post" action="/inventory/boms" data-bom-new>
+        <label class="form-label" for="bl-new-name">Name</label>
+        <input id="bl-new-name" class="form-input" name="name" maxlength="200" required placeholder="z. B. Wartungssatz Pumpe P-12">
+        <label class="form-label" for="bl-new-desc" style="margin-top:var(--sp-2, 8px)">Beschreibung (freiwillig)</label>
+        <textarea id="bl-new-desc" class="form-input" name="description" rows="2" maxlength="2000"></textarea>
+        <label class="form-label" for="bl-new-dept" style="margin-top:var(--sp-2, 8px)">Abteilung</label>
+        <select id="bl-new-dept" class="form-input" name="department_id">
+          <option value="">Alle (ohne Abteilung)</option>
+          {{range .Depts}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
+        </select>
+        <div style="margin-top:var(--sp-3, 12px)"><button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i> Anlegen</button></div>
+      </form>
+    </div>
+    {{end}}
+  </div>
+  <div class="bl-main">
+  {{if .Cur}}
+    {{with .Cur}}
+    <div class="card">
+      <div class="card-title">{{.Name}}{{if not .Active}} <span class="bl-sub">(inaktiv)</span>{{end}}</div>
+      {{if .CanEdit}}
+      <form method="post" action="/inventory/boms/{{.ID}}/edit" data-bom-head>
+        <div class="bl-grid">
+          <div><label class="form-label" for="bl-name">Name</label><input id="bl-name" class="form-input" name="name" value="{{.Name}}" maxlength="200" required></div>
+          <div><label class="form-label" for="bl-dept">Abteilung</label>
+            <select id="bl-dept" class="form-input" name="department_id">
+              <option value="">Alle (ohne Abteilung)</option>
+              {{$cur := .DeptID}}{{range $.Depts}}<option value="{{.Value}}"{{if eq .Value $cur}} selected{{end}}>{{.Label}}</option>{{end}}            </select></div>
+          <div><label class="form-label" for="bl-active">Zustand</label>
+            <select id="bl-active" class="form-input" name="active"><option value="1"{{if .Active}} selected{{end}}>aktiv</option><option value="0"{{if not .Active}} selected{{end}}>inaktiv (nicht mehr zur Übernahme angeboten)</option></select></div>
+        </div>
+        <label class="form-label" for="bl-desc">Beschreibung</label>
+        <textarea id="bl-desc" class="form-input" name="description" rows="2" maxlength="2000">{{.Description}}</textarea>
+        <div class="bl-actions" style="margin-top:var(--sp-3, 12px)"><button class="btn btn-primary" type="submit">Speichern</button></div>
+      </form>
+      {{else}}
+      {{if .DeptName}}<p class="bl-sub">Abteilung: {{.DeptName}}</p>{{end}}
+      {{if .Description}}<p>{{.Description}}</p>{{end}}
+      {{end}}
+    </div>
+    <div class="card" style="margin-top:var(--sp-3, 12px)">
+      <div class="card-title">Positionen{{if .FreeCount}} <span class="bl-sub">· {{.FreeCount}} nicht im Lager</span>{{end}}</div>
+      {{if .Items}}
+      <div style="overflow-x:auto"><table class="bl-table" data-bom-items>
+        <thead><tr><th>Nummer</th><th>Bezeichnung</th><th style="text-align:right">Menge</th><th>Einheit</th><th>Bemerkung</th>{{if .CanEdit}}<th></th>{{end}}</tr></thead>
+        <tbody>
+        {{$bom := .}}
+        {{range .Items}}
+        {{if and $bom.CanEdit (eq $bom.EditItem .ID)}}
+        <tr><td colspan="6">
+          <form method="post" action="/inventory/boms/{{$bom.ID}}/items/{{.ID}}/edit" class="bl-add" style="margin-top:0">
+            <div><label class="form-label" for="bl-e-num">Nummer</label><input id="bl-e-num" class="form-input" name="number" value="{{.Number}}" maxlength="120"></div>
+            <div><label class="form-label" for="bl-e-name">Bezeichnung</label><input id="bl-e-name" class="form-input" name="name" value="{{.Name}}" maxlength="200"></div>
+            <div><label class="form-label" for="bl-e-qty">Menge</label><input id="bl-e-qty" class="form-input" name="qty" value="{{.QtyInput}}" inputmode="decimal" required></div>
+            <div><label class="form-label" for="bl-e-unit">Einheit</label><input id="bl-e-unit" class="form-input" name="unit" value="{{.Unit}}" maxlength="30"></div>
+            <div><label class="form-label" for="bl-e-note">Bemerkung</label><input id="bl-e-note" class="form-input" name="note" value="{{.Note}}" maxlength="500"></div>
+            <div class="bl-actions"><button class="btn btn-primary" type="submit">Speichern</button><a class="btn" href="/inventory/boms?bom={{$bom.ID}}">Abbrechen</a></div>
+          </form>
+        </td></tr>
+        {{else}}
+        <tr>
+          <td>{{if .Link}}<a href="/inventory/{{.PartID}}" style="color:var(--accent)">{{.Number}}</a>{{else}}{{.Number}}{{end}}</td>
+          <td>{{.Name}}{{if .Free}} <span class="bl-free" title="Dieses Teil ist im Lager nicht angelegt. Es bleibt als Bedarf stehen.">nicht im Lager</span>{{end}}</td>
+          <td class="bl-q">{{.QtyText}}</td>
+          <td>{{.Unit}}</td>
+          <td>{{.Note}}</td>
+          {{if $bom.CanEdit}}<td class="bl-actions">
+            <a class="btn btn-small" href="/inventory/boms?bom={{$bom.ID}}&pos={{.ID}}" title="Position ändern" aria-label="Position ändern"><i class="ti ti-edit"></i></a>
+            <form method="post" action="/inventory/boms/{{$bom.ID}}/items/{{.ID}}/delete" onsubmit="return confirm('Diese Position aus der Stückliste entfernen?')"><button class="btn btn-small" type="submit" style="color:var(--err)" title="Position entfernen" aria-label="Position entfernen"><i class="ti ti-trash"></i></button></form>
+          </td>{{end}}
+        </tr>
+        {{end}}
+        {{end}}
+        </tbody>
+      </table></div>
+      {{else}}
+      <p class="rec-sub"><i class="ti ti-info-circle"></i> Noch keine Position.</p>
+      {{end}}
+      {{if .CanEdit}}
+      <form method="post" action="/inventory/boms/{{.ID}}/items" class="bl-add" data-bom-add>
+        <div><label class="form-label" for="bl-a-num">Teilenummer</label><input id="bl-a-num" class="form-input" name="number" maxlength="120" autocomplete="off"></div>
+        <div><label class="form-label" for="bl-a-name">Bezeichnung (nur bei neuem Teil)</label><input id="bl-a-name" class="form-input" name="name" maxlength="200" autocomplete="off"></div>
+        <div><label class="form-label" for="bl-a-qty">Menge</label><input id="bl-a-qty" class="form-input" name="qty" value="1" inputmode="decimal" required></div>
+        <div><label class="form-label" for="bl-a-unit">Einheit</label><input id="bl-a-unit" class="form-input" name="unit" maxlength="30"></div>
+        <div><label class="form-label" for="bl-a-note">Bemerkung</label><input id="bl-a-note" class="form-input" name="note" maxlength="500"></div>
+        <div><button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i> Hinzufügen</button></div>
+      </form>
+      <p class="bl-sub" style="margin-top:var(--sp-2, 8px)">Ist die Teilenummer im Lager bekannt, wird das Teil verknüpft. Sonst die Bezeichnung eingeben: Das Teil steht dann als „nicht im Lager“ in der Liste und kann später im Lager angelegt werden.</p>
+      {{end}}
+    </div>
+    {{if .CanDelete}}
+    <div class="card" style="margin-top:var(--sp-3, 12px)">
+      <div class="card-title">Endgültig löschen</div>
+      <p class="bl-sub">Löscht die Stückliste mit allen Positionen. Nur der Bereichsadministrator Lager darf das. Wer die Liste nur nicht mehr braucht, setzt sie oben auf „inaktiv“.</p>
+      <form method="post" action="/inventory/boms/{{.ID}}/delete" onsubmit="return confirm('Diese Stückliste endgültig löschen?')"><button class="btn" type="submit" style="color:var(--err)"><i class="ti ti-trash"></i> Stückliste löschen</button></form>
+    </div>
+    {{end}}
+    {{end}}
+  {{else}}
+    <div class="card"><p class="rec-sub"><i class="ti ti-info-circle"></i> Links eine Stückliste wählen{{if .CanCreate}} oder eine neue anlegen{{end}}.</p></div>
+  {{end}}
+  </div>
+</div>
+{{end}}
