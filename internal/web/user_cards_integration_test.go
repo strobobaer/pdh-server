@@ -4,10 +4,12 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -142,6 +144,125 @@ func TestUserCardsFollowUp(t *testing.T) {
 		got, err = h.users.GetByRFID(e.ctx, dup)
 		if err != nil || got.ID != young {
 			t.Fatalf("angelernte Karte soll Vorrang haben: %v %v", got, err)
+		}
+	})
+}
+
+// Dritte Nachprüfung 0.82.306: Kartenzahl am Benutzer, atomare Bremse, keine Verklemmung, Löschen bei allen Konten.
+func TestUserCardsRound3(t *testing.T) {
+	e := newATEnv(t)
+	h := authDBHandler(e)
+	h.users = users.NewService(users.NewRepository(e.pool), h.jwtSecret, 1)
+	h.tmpl = loadTestTemplates(t)
+	t.Chdir("../..")
+	a := runAddrs(e)
+	h.cardEnrollFn = func(*http.Request) (string, bool) { return "", true }
+	enroll := func(uid, card string) *httptest.ResponseRecorder {
+		body := url.Values{"password": {"richtig"}, "card": {card}}.Encode()
+		r := httptest.NewRequest(http.MethodPost, "/account/cards", strings.NewReader(body))
+		r.RemoteAddr = a.inR(9) + ":5000"
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.AccountCardsEnroll(rec, withUser(r, &users.User{ID: uid, Role: users.Role("user")}))
+		return rec
+	}
+
+	t.Run("Kartenzahl", func(t *testing.T) {
+		pid := e.user("zz-kcnt", "user", false)
+		if n := h.userCardCount(e.ctx, pid, ""); n != 0 {
+			t.Fatalf("keine Karte: %d", n)
+		}
+		if n := h.userCardCount(e.ctx, pid, "ZZ-ALT"+e.sfx); n != 1 {
+			t.Fatalf("nur Altkarte: %d", n)
+		}
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2)), ($1::uuid, pdh_card_hash($3))`, pid, "ZZ-C1"+e.sfx, "ZZ-C2"+e.sfx)
+		if n := h.userCardCount(e.ctx, pid, ""); n != 2 {
+			t.Fatalf("nur angelernte: %d", n)
+		}
+		if n := h.userCardCount(e.ctx, pid, "zz-c1"+e.sfx); n != 2 {
+			t.Fatalf("Altkarte schon angelernt wird doppelt gezählt: %d", n)
+		}
+		if n := h.userCardCount(e.ctx, pid, "ZZ-ALT"+e.sfx); n != 3 {
+			t.Fatalf("angelernt plus Altkarte: %d", n)
+		}
+	})
+
+	t.Run("Bremse ist atomar", func(t *testing.T) {
+		pid, _ := authAccount(e, "zz-kpar", "user", "richtig", false)
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		codes := map[int]int{}
+		for i := 0; i < 16; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				rec := enroll(pid, "ab\x00")
+				mu.Lock()
+				codes[rec.Code]++
+				mu.Unlock()
+			}()
+		}
+		wg.Wait()
+		if codes[http.StatusUnprocessableEntity] > 5 {
+			t.Fatalf("mehr als 5 Versuche durchgelassen: %v", codes)
+		}
+	})
+
+	t.Run("keine Verklemmung zwischen Anlernen und Benutzerformular", func(t *testing.T) {
+		pid, _ := authAccount(e, "zz-kdl", "user", "richtig", false)
+		var wg sync.WaitGroup
+		errs := make(chan error, 40)
+		for i := 0; i < 10; i++ {
+			i := i
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				rec := enroll(pid, "ZZ-DL"+e.sfx+strings.Repeat("c", i+1))
+				if rec.Code >= 500 {
+					errs <- fmt.Errorf("anlernen: %d", rec.Code)
+				}
+			}()
+			go func() {
+				defer wg.Done()
+				cur, err := h.users.GetByID(e.ctx, pid)
+				if err != nil {
+					errs <- err
+					return
+				}
+				c := "ZZ-FORM" + e.sfx + strings.Repeat("d", i+1)
+				cur.RFIDUID = &c
+				if err := h.users.Update(e.ctx, cur); err != nil && !errors.Is(err, users.ErrCardTaken) {
+					errs <- err
+				}
+			}()
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Error(err)
+		}
+	})
+
+	t.Run("Löschen leert die Altkarte bei allen Konten", func(t *testing.T) {
+		one := e.user("zz-kall1", "user", false)
+		two := e.user("zz-kall2", "user", false)
+		card := "ZZ-ALL" + e.sfx
+		e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, one, card)
+		e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, two, strings.ToLower(card))
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, one, card)
+		adm := e.user("zz-kalladm", "user", false)
+		e.grant(adm, permCardsDelete, "", true)
+		e.warm()
+		cid := e.id(`SELECT id::text FROM user_cards WHERE user_id = $1::uuid`, one)
+		r := chi.NewRouter()
+		r.Post("/cards/{id}/delete", h.CardDeleteWeb)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, withUser(httptest.NewRequest(http.MethodPost, "/cards/"+cid+"/delete", nil), &users.User{ID: adm, Role: users.Role("user")}))
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("Löschen: %d", rec.Code)
+		}
+		if n := e.id(`SELECT count(*)::text FROM users WHERE id = ANY($1::uuid[]) AND rfid_uid IS NOT NULL`, []string{one, two}); n != "0" {
+			t.Errorf("Altkarte gilt bei %s Konten weiter", n)
 		}
 	})
 }

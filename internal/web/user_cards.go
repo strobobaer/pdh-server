@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -37,6 +38,9 @@ const (
 
 // cardTakenLimit zählt „bereits vergeben“ je Person: Wer Kartennummern durchprobiert, erfährt sonst, welche vergeben sind.
 var cardTakenLimit = newFailLimiter(5, 15*time.Minute)
+
+// cardSiteLimit: Fehlversuche je Terminal (bzw. Absender), über alle Konten zusammen.
+var cardSiteLimit = newFailLimiter(20, 15*time.Minute)
 
 // Texte der Seite „Meine Karten“ (in der Adresse stehen nur die Kürzel, nie Freitext).
 var cardMessages = map[string]string{
@@ -92,6 +96,28 @@ func (h *Handler) canEnrollCardHere(r *http.Request, u *users.User) bool {
 	}
 	_, ok := h.cardEnrollDevice(r)
 	return ok
+}
+
+// userCardCount: Zahl der Karten einer Person – die angelernten (user_cards) und die Karte im alten Feld users.rfid_uid,
+// soweit sie dort noch allein steht (nicht doppelt zählen). Nie der Inhalt.
+func (h *Handler) userCardCount(ctx context.Context, userID, legacy string) int {
+	legacy = strings.TrimSpace(legacy)
+	if h.db == nil || userID == "" {
+		if legacy != "" {
+			return 1
+		}
+		return 0
+	}
+	var n int
+	if err := h.db.QueryRow(ctx, `SELECT count(*)::int + CASE WHEN btrim($2) <> '' AND NOT EXISTS
+			(SELECT 1 FROM user_cards WHERE user_id = $1::uuid AND uid_hash = pdh_card_hash($2)) THEN 1 ELSE 0 END
+		FROM user_cards WHERE user_id = $1::uuid`, userID, legacy).Scan(&n); err != nil {
+		if legacy != "" {
+			return 1
+		}
+		return 0
+	}
+	return n
 }
 
 // cardValid: eine brauchbare Karten-ID – nicht leer, nicht zu lang, keine Steuerzeichen.
@@ -190,34 +216,47 @@ func (h *Handler) AccountCardsEnroll(w http.ResponseWriter, r *http.Request) {
 
 	// 2. Karte prüfen. Jeder Fehlversuch zählt in dieselbe Bremse (5 in 15 Minuten je Person) – ob „ungültig“, „zu viele
 	// Karten“ oder „vergeben“ –, damit sich über die Antworten nicht ausprobieren lässt, welche Karten vergeben sind.
+	// Der Platz in der Bremse wird atomar vor der Prüfung reserviert (parallele Anfragen umgehen sie so nicht) und nur bei
+	// Erfolg oder leerem Feld zurückgegeben. Zusätzlich je Terminal (bzw. Absender), damit nicht über viele Konten geraten wird.
 	now := h.authNow()
-	if cardTakenLimit.blocked(u.ID, now) {
+	siteKey := dev
+	if siteKey == "" {
+		siteKey = r.RemoteAddr
+		if host, _, err := net.SplitHostPort(siteKey); err == nil {
+			siteKey = host
+		}
+	}
+	if !cardTakenLimit.tryAcquire(u.ID, now) {
 		fail(http.StatusTooManyRequests, msgCardEnrollMany)
 		return
 	}
+	if !cardSiteLimit.tryAcquire(siteKey, now) {
+		cardTakenLimit.release(u.ID, now)
+		fail(http.StatusTooManyRequests, msgCardEnrollMany)
+		return
+	}
+	giveBack := func() { cardTakenLimit.release(u.ID, now); cardSiteLimit.release(siteKey, now) }
 	if card == "" {
+		giveBack()
 		fail(http.StatusUnprocessableEntity, msgCardEmpty)
 		return
 	}
 	if !cardValid(card) {
-		cardTakenLimit.fail(u.ID, now)
 		fail(http.StatusUnprocessableEntity, msgCardInvalid)
 		return
 	}
 	name := strings.TrimSpace(cur.FirstName + " " + cur.LastName)
 	switch err := h.enrollCard(r.Context(), u.ID, dev, card); {
 	case errors.Is(err, errCardTaken):
-		cardTakenLimit.fail(u.ID, now)
 		authLog(r, false, "karte-anlernen", "", u.ID, name, "karte bereits vergeben")
 		fail(http.StatusConflict, msgCardTaken)
 	case errors.Is(err, errCardMax):
-		cardTakenLimit.fail(u.ID, now)
 		fail(http.StatusConflict, msgCardMax)
 	case err != nil:
-		cardTakenLimit.fail(u.ID, now)
 		componentLog("auth").Error().Err(err).Str("user", u.ID).Msg("karte anlernen fehlgeschlagen")
 		fail(http.StatusInternalServerError, msgCardSaveFail)
 	default:
+		giveBack()
 		authLog(r, true, "karte-anlernen", "", u.ID, name, "")
 		h.addHistory(r.Context(), "user", u.ID, "card_added", "", "", "", "Karte am Terminal angelernt", u.ID)
 		http.Redirect(w, r, "/account/cards?ok=angelernt", http.StatusSeeOther)
@@ -439,8 +478,9 @@ func (h *Handler) CardDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		defer tx.Rollback(ctx) //nolint:errcheck // nach Commit wirkungslos
 		if _, err = tx.Exec(ctx, `DELETE FROM user_cards WHERE id = $1::uuid`, id); err == nil {
 			// Steht dieselbe Karte noch im alten Feld am Benutzer, würde sie sonst weiter gelten.
+			// (bei allen Konten, auch bei Altbestand in anderer Schreibweise)
 			_, err = tx.Exec(ctx, `UPDATE users SET rfid_uid = NULL, updated_at = NOW()
-				WHERE id = $1::uuid AND btrim(rfid_uid) <> '' AND pdh_card_hash(rfid_uid) = $2`, uid, hash)
+				WHERE btrim(rfid_uid) <> '' AND pdh_card_hash(rfid_uid) = $1`, hash)
 		}
 		if err == nil {
 			err = tx.Commit(ctx)
@@ -452,6 +492,7 @@ func (h *Handler) CardDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	by := getUser(r).ID
+	h.apiAcc.forget(uid) // die Schnittstelle merkt sich Konten kurz: gelöschte Karte endet sofort
 	h.addHistory(ctx, "user", uid, "card_removed", "", "", "", "Karte gelöscht", by)
 	componentLog("auth").Info().Str("user", uid).Str("von", by).Msg("karte gelöscht")
 	back("deleted", false)

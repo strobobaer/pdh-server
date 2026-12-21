@@ -1,4 +1,4 @@
--- 430_user_cards.up.sql
+-- 429_user_cards.up.sql
 -- RFID-Karten einlernen (0.82.306, Entwurf docs/superpowers/specs/2026-12-21-rfid-karten-einlernen-design.md).
 --
 -- 1. Tabelle user_cards: mehrere Karten je Person. Gespeichert wird nur der Hash der Karten-ID (nie die ID selbst); der

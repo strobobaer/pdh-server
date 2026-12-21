@@ -4527,7 +4527,9 @@ type UserView struct {
 	Department      string
 	Phone           string
 	Active          bool
-	HasCard         bool // Karte hinterlegt; die Nummer selbst (RFIDUID) nur bei CanAccount
+	HasCard         bool // Karte hinterlegt (angelernt oder im alten Feld); die Nummer selbst (RFIDUID) nur bei CanAccount
+	CardCount       int  // Zahl der Karten der Person (nie ihr Inhalt)
+	CanDeleteCards  bool // darf die Karten der Person unter Personal → Karten löschen
 	CanManage       bool // „Benutzer verwalten“ und höherer Rang: Rolle ändern, deaktivieren
 	CanAccount      bool // darf das Konto verwalten (mayManageAccount): Anmeldedaten sehen und ändern
 	CanEditProfile  bool // CanAccount ODER dieser Nutzer ist ein (indirekter) Unteruser (user_team.go)
@@ -4606,6 +4608,8 @@ func (h *Handler) userView(r *http.Request, u *users.User, roleLabels, userNames
 	if canAccount {
 		card, nextcloudID = derefOr(u.RFIDUID, ""), u.NextcloudUserID
 	}
+	// Karten: angelernte (user_cards) plus die Karte im alten Feld, falls sie dort noch allein steht
+	cardCount := h.userCardCount(r.Context(), u.ID, derefOr(u.RFIDUID, ""))
 
 	return UserView{
 		ID: u.ID, Username: u.Username, Email: u.Email,
@@ -4618,7 +4622,8 @@ func (h *Handler) userView(r *http.Request, u *users.User, roleLabels, userNames
 		RoleClass:    roleClass,
 		IsSystemUser: u.IsSystemUser,
 		RFIDUID:      card,
-		HasCard:      derefOr(u.RFIDUID, "") != "",
+		HasCard:      cardCount > 0,
+		CardCount:    cardCount, CanDeleteCards: canAccount && h.hasPerm(r, permCardsDelete),
 		Department:   u.Department, Phone: u.Phone, Active: u.Active,
 		CanManage:      canManage,
 		CanAccount:     canAccount,
@@ -4885,7 +4890,7 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 			ShiftLocksmith1: r.FormValue("shift_locksmith_1") == "on", ShiftLocksmith2: r.FormValue("shift_locksmith_2") == "on",
 		}
 		if _, err := h.users.Register(ctx, in); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			http.Error(w, database.UserError(err).Error(), http.StatusBadRequest)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -4980,7 +4985,7 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	roleChanged := role != currentUser.Role
 	currentUser.Role = role
 	if err := h.users.UpdateWithPassword(ctx, currentUser, password); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, database.UserError(err).Error(), http.StatusBadRequest)
 		return
 	}
 	if homeGuarded {

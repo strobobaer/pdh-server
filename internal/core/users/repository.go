@@ -234,8 +234,13 @@ func addCardTx(ctx context.Context, tx pgx.Tx, userID, card string) error {
 // übernommene Kopie in user_cards, andere angelernte Karten bleiben); eine neue Karte kommt als angelernte Karte dazu.
 // Das alte Feld wird nie neu beschrieben.
 func applyCardTx(ctx context.Context, tx pgx.Tx, userID string, next *string) error {
+	// Sperrreihenfolge wie beim Anlernen am Terminal: erst die Kartensperre, dann die Zeile der Person (und nur als
+	// „NO KEY UPDATE“, damit der Fremdschlüssel eines gleichzeitigen Anlernens nicht aufeinander wartet).
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('user_cards'))`); err != nil {
+		return err
+	}
 	var old *string
-	if err := tx.QueryRow(ctx, `SELECT rfid_uid FROM users WHERE id = $1::uuid FOR UPDATE`, userID).Scan(&old); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT rfid_uid FROM users WHERE id = $1::uuid FOR NO KEY UPDATE`, userID).Scan(&old); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
