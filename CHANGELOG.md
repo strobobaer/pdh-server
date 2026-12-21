@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.315] – 2026-12-21
+
+### Geändert
+- Bei Störung, Ticket und Aufgabe stehen in den Reitern „Übersicht“ und „Bearbeiten“ die Dokumente und Meldungen jetzt auf breiten Bildschirmen automatisch links neben den Eigenschaften; auf schmalen Bildschirmen bleibt es bei den Reitern.
+
 ## [0.82.314] – 2026-12-21
 
 ### Neu

@@ -25,6 +25,7 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+<div class="rec-split" data-split="overview edit">
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
 {{template "work-do" (dict "Kind" "task" "ID" $t.ID "Open" $t.CanResolve "Title" "Aufgabe erledigen" "Label" "Erledigen" "Icon" "ti-circle-check" "Due" $t.DueDate "DoneTitle" $t.StatusLabel "Base" "/tasks" "Archived" .RecArchived "OpenAgain" .RecOpenAgain)}}
@@ -170,6 +171,7 @@
 
 <!-- ── Historie ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "task" "ID" .Task.ID)}}</div>
+</div>
 {{end}}
 
 {{define "scripts"}}

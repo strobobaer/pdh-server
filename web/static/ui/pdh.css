@@ -40,6 +40,14 @@ html.pdh-embedded .main{padding:14px}
 .rec-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
 .rec-tab b{font-weight:500;font-size:10px;background:var(--bg3);border-radius:999px;padding:1px 6px;color:var(--muted)}
 .rec-pane{display:none}.rec-pane.active{display:block}
+/* Vorgänge (Störung, Ticket, Aufgabe): in Übersicht und Bearbeiten stehen Dokumente (oben) und Meldungen links
+   neben den Eigenschaften; auf schmalen Anzeigen bleibt es bei den Reitern. */
+@media (min-width:1360px){
+  .rec-split.on{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:var(--sp-4,16px);align-items:start}
+  .rec-split.on>.rec-pane[data-pane="docs"]{display:block;grid-column:1;grid-row:1}
+  .rec-split.on>.rec-pane[data-pane="msgs"]{display:block;grid-column:1;grid-row:2}
+  .rec-split.on>.rec-pane.active{grid-column:2;grid-row:1 / span 2}
+}
 .rec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;align-items:start}
 .rec-f{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12.5px}
 .rec-f:last-child{border:0}
