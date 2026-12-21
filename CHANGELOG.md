@@ -25,6 +25,11 @@ im Kapitel „Versionen & Updates“ an.
 - Neu angelernte Karten werden nur als Prüfsumme gespeichert; Kartennummern stehen nirgends im Protokoll, im Verlauf, in Listen oder in Exporten. Bereits vorhandene Karten bleiben im alten Feld am Benutzer lesbar, bis eine Folgeversion sie endgültig entfernt (zusammen mit einer zusätzlichen Absicherung der Prüfsumme). Personen können ihre Karten nicht selbst entfernen.
 - Wird eine Karte gelöscht, enden alle Anmeldungen der Person (auch „Dieses Gerät merken“). Jeder Anlernversuch ohne Erfolg zählt in die Bremse (5 Versuche in 15 Minuten); die Obergrenze von zehn Karten wird vor der Prüfung auf „vergeben“ geprüft, sodass sich vergebene Karten nicht ausprobieren lassen.
 
+## [0.82.305] – 2026-12-21
+
+### Behoben
+- Die Kachel „Offene Vorgänge“ auf der Startseite nutzt jetzt die ganze Höhe der Kachel: Tabelle, Kacheln und Board füllen den Platz, statt nach etwa der Hälfte zu enden. Bei Bedarf rollt die Liste unter der Kopfzeile. Auf Tablet und Handy bleibt es bei der bisherigen Höhe.
+
 ## [0.82.304] – 2026-12-21
 
 ### Neu

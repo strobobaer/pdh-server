@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Migration 430: Die bisher am Benutzer hinterlegte Karte (users.rfid_uid) wird als angelernte Karte übernommen – nichts
+// Migration 429: Die bisher am Benutzer hinterlegte Karte (users.rfid_uid) wird als angelernte Karte übernommen – nichts
 // geht verloren, nur der Hash steht in user_cards; die Migration lässt sich wiederholen; wer Benutzer verwalten darf,
 // bekommt die Karten-Rechte (Rolle und Einzelrecht), alle anderen nicht.
 func TestMigrationUserCards(t *testing.T) {
@@ -28,7 +28,7 @@ func TestMigrationUserCards(t *testing.T) {
 	if err := RunMigrations(ctx, pool, migrationsDir); err != nil {
 		t.Fatal(err)
 	}
-	sqlText, err := os.ReadFile(filepath.Join(migrationsDir, "430_user_cards.up.sql"))
+	sqlText, err := os.ReadFile(filepath.Join(migrationsDir, "429_user_cards.up.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}

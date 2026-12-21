@@ -295,7 +295,7 @@ func (r *Repository) GetByIdentifier(ctx context.Context, identifier string) (*U
 
 // GetByRFID findet einen Nutzer per RFID-Tag-UID - für die
 // Karten-/Transponder-Anmeldung. Gesucht wird in den angelernten Karten (user_cards, nur Hash der
-// Karten-ID, Migration 430) und – bis zur Folgeversion – im alten Feld users.rfid_uid. Der Vergleich
+// Karten-ID, Migration 429) und – bis zur Folgeversion – im alten Feld users.rfid_uid. Der Vergleich
 // ignoriert Groß-/Kleinschreibung und Leerraum (das Terminal sendet Großbuchstaben, ältere Einträge
 // können klein geschrieben sein). Passen mehrere aktive Konten (nur durch Altbestand im alten Feld
 // möglich), gewinnt der Treffer in den angelernten Karten, sonst das älteste Konto – mit Warnung im Protokoll, ohne
