@@ -5855,5 +5855,19 @@
  "Grenze an": "On",
  "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde und wo eine gefilterte Sicht enger würde (Seiten, Listen, Live-Verbindungen), mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte, Copilot).": "Nothing is blocked. The server log (component \"rechte\") shows where PDH would ask for the password in future and where a filtered view would become narrower (pages, lists, live connections), with the access route (cookie, bearer, app, AI access, card, copilot).",
  "Du bist Administrator mit Stammabteilung: Die Grenze legt nur ein Administrator ohne Stammabteilung um. Für dich ist diese Karte nur lesbar.": "You are an administrator with a home department: only an administrator without a home department can switch the boundary. This card is read-only for you.",
- "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "An administrator with a home department cannot switch the department boundary."
+ "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "An administrator with a home department cannot switch the department boundary.",
+ "Kommentar zu einer Meldung": "Comment on a report",
+ "Tippe die Meldung an, zu der du etwas schreiben willst.": "Tap the report you want to write about.",
+ "Dein Kommentar": "Your comment",
+ "Kürzel oder Name (freiwillig, mindestens 3 Buchstaben)": "Initials or name (optional, at least 3 letters)",
+ "Fertigmelden": "Mark as done",
+ "Fertigmelden geht nur mit Anmeldung – du wirst zur Anmeldung weitergeleitet.": "Marking as done needs a login – you will be taken to the login page.",
+ "Bitte mindestens 3 Zeichen schreiben.": "Please write at least 3 characters.",
+ "Bitte zuerst eine Meldung antippen.": "Please tap a report first.",
+ "Kürzel oder Name: mindestens 3 Buchstaben – oder leer lassen.": "Initials or name: at least 3 letters – or leave empty.",
+ "Dein Kommentar wurde hinzugefügt.": "Your comment has been added.",
+ "Der Kommentar konnte nicht gespeichert werden – vielleicht ist die Meldung inzwischen abgeschlossen.": "The comment could not be saved – the report may have been closed in the meantime.",
+ "Fertigmelden über den QR-Code dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "Only maintenance staff and people responsible for the machine who have the right to close items may mark them as done via the QR code.",
+ "Fertig gemeldet.": "Marked as done.",
+ "Du wirst gleich automatisch abgemeldet.": "You will be logged out automatically shortly."
 }

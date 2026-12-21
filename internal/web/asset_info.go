@@ -66,6 +66,7 @@ type AssetInfoData struct {
 	CanLabel bool
 	Setup    setupBarView // Abschnitt „Rüsten“ (setup_easy.go)
 	Plant    string       // Kennzeichen "running" / "fault" / ""
+	Fertig   scanFinishView // Fertigmelden nach dem Sprung vom QR-Code (scan_jump.go)
 }
 
 const assetOpenLimit = 50
@@ -195,6 +196,9 @@ func (h *Handler) AssetInfoPage(w http.ResponseWriter, r *http.Request) {
 			}
 			rows.Close()
 		}
+	}
+	if kind == "infra" {
+		d.Fertig = h.scanFinishFor(r, id, r.URL.Query().Get("fertig"))
 	}
 	h.render(w, "asset_info", d)
 }

@@ -144,7 +144,11 @@ main .rz-btn,main .rz-in{font-size:1.05em;min-height:64px}.rz-h{font-size:.9em}
       <div class="ic"><i class="ti {{.TypeIcon}}"></i></div>
       <div><h1>{{.AssetName}}</h1>{{if .AssetPath}}<div class="p">{{.AssetPath}}</div>{{end}}</div>
     </div>
-    <div class="ez-actions">
+    {{if .CanComment}}<div class="ez-actions" id="ez-choose">
+      <button type="button" class="ez-big t" id="ez-go-comment"><i class="ti ti-message"></i>{{t "Kommentar zu einer Meldung"}}</button>
+      <button type="button" class="ez-big f" id="ez-go-new"><i class="ti ti-plus"></i>{{t "Neue Meldung"}}</button>
+    </div>{{end}}
+    <div class="ez-actions" id="ez-new"{{if .CanComment}} hidden{{end}}>
       <button type="button" class="ez-big f" data-start="fault"><i class="ti {{kindIcon "fault"}}"></i>{{t "Störung"}} +</button>
       <button type="button" class="ez-big t" data-start="ticket"><i class="ti {{kindIcon "ticket"}}"></i>{{t "Ticket"}} +</button>
     </div>
@@ -197,6 +201,26 @@ main .rz-btn,main .rz-in{font-size:1.05em;min-height:64px}.rz-h{font-size:.9em}
       <button type="button" class="ez-btn go" id="ez-next">{{t "Weiter"}} <i class="ti ti-arrow-right"></i></button>
     </div>
   </section>
+
+  {{if .CanComment}}<!-- Kommentar zu einer offenen Meldung (easy_comment.go) -->
+  <section id="ez-comment" hidden>
+    <div class="ez-q">{{t "Kommentar zu einer Meldung"}}</div>
+    <div class="ez-hint">{{t "Tippe die Meldung an, zu der du etwas schreiben willst."}}</div>
+    <div class="ez-presets" id="ezc-open">
+      {{range .Open}}<button type="button" class="ez-preset" data-kind="{{.Kind}}" data-id="{{.ID}}"><i class="ti ti-circle"></i><span>{{.Title}}<br><small>{{.Type}} · {{.Since}} · {{.Status}}{{if .Where}} · {{.Where}}{{end}}</small></span></button>{{end}}
+    </div>
+    <textarea class="ez-in" id="ezc-text" maxlength="2000" placeholder="{{t "Dein Kommentar"}}"></textarea>
+    <input class="ez-in" id="ezc-name" maxlength="80" autocomplete="off" placeholder="{{t "Kürzel oder Name (freiwillig, mindestens 3 Buchstaben)"}}" style="margin-top:10px">
+    <input class="ez-hp" id="ezc-website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div class="ez-msg" id="ezc-msg" role="alert"></div>
+    <div class="ez-nav">
+      <button type="button" class="ez-btn go" id="ezc-add"><i class="ti ti-send"></i> {{t "Hinzufügen"}}</button>
+      <button type="button" class="ez-btn" id="ezc-finish"><i class="ti ti-circle-check"></i> {{t "Fertigmelden"}}</button>
+    </div>
+    <div class="ez-hint" style="margin-top:8px">{{t "Fertigmelden geht nur mit Anmeldung – du wirst zur Anmeldung weitergeleitet."}}</div>
+    <div class="ez-nav"><button type="button" class="ez-btn" id="ezc-back"><i class="ti ti-arrow-left"></i> {{t "Zurück"}}</button></div>
+  </section>
+  {{end}}
 
   <!-- Fertig -->
   <section id="ez-done" class="ez-done" hidden>
@@ -260,6 +284,54 @@ main .rz-btn,main .rz-in{font-size:1.05em;min-height:64px}.rz-h{font-size:.9em}
     $('ez-msg').textContent = '';
   }
   presets.forEach(p => p.addEventListener('click', () => pickPreset(p)));
+  // Kommentar zu einer offenen Meldung (ohne Anmeldung) und Fertigmelden mit Sprung zur Anmeldung
+  (function(){
+    const box = $('ez-comment'); if(!box) return;
+    const C = {text: {{t "Bitte mindestens 3 Zeichen schreiben."}}, pick: {{t "Bitte zuerst eine Meldung antippen."}},
+      name: {{t "Kürzel oder Name: mindestens 3 Buchstaben – oder leer lassen."}}, ok: {{t "Dein Kommentar wurde hinzugefügt."}},
+      fail: {{t "Der Kommentar konnte nicht gespeichert werden – vielleicht ist die Meldung inzwischen abgeschlossen."}},
+      many: {{t "Zu viele Meldungen – bitte kurz warten."}}, sending: {{t "Wird gesendet …"}}};
+    const items = [...box.querySelectorAll('#ezc-open .ez-preset')];
+    let sel = null;
+    function pick(p){
+      sel = p;
+      items.forEach(x => { const on = x === p; x.classList.toggle('sel', on); x.querySelector('i').className = 'ti ' + (on ? 'ti-circle-check-filled' : 'ti-circle'); });
+      $('ezc-msg').textContent = '';
+    }
+    items.forEach(p => p.addEventListener('click', () => pick(p)));
+    const show = which => { $('ez-home').hidden = which !== 'home'; box.hidden = which !== 'comment'; $('ez-flow').hidden = true; window.scrollTo(0, 0); };
+    $('ez-go-comment').addEventListener('click', () => { show('comment'); if(items.length === 1) pick(items[0]); });
+    $('ez-go-new').addEventListener('click', () => { $('ez-choose').hidden = true; $('ez-new').hidden = false; });
+    $('ezc-back').addEventListener('click', () => show('home'));
+    function bad(){
+      const text = $('ezc-text').value.trim(), name = $('ezc-name').value.trim();
+      if(!sel) return C.pick;
+      if([...text].length < 3) return C.text;
+      if(name && ((name.match(/\p{L}/gu) || []).length < 3 || !/^[\p{L}\p{N} .'’-]+$/u.test(name))) return C.name;
+      return '';
+    }
+    function say(m, ok){ const e = $('ezc-msg'); e.textContent = m; e.style.color = ok ? 'var(--green)' : ''; }
+    $('ezc-add').addEventListener('click', async () => {
+      const err = bad(); if(err){ say(err, false); return; }
+      const btn = $('ezc-add'); btn.disabled = true; say(C.sending, true);
+      try{
+        const res = await fetch('/e/' + ASSET + '/comment', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-PDH-Easy': '1'},
+          body: JSON.stringify({kind: sel.dataset.kind, id: sel.dataset.id, text: $('ezc-text').value.trim(), name: $('ezc-name').value.trim(), website: $('ezc-website').value})});
+        const j = await res.json().catch(() => ({}));
+        if(!res.ok || !j.success) throw new Error(res.status === 429 ? C.many : C.fail);
+        $('ezc-text').value = ''; say(C.ok, true);
+      }catch(e){ say(e.message || C.fail, false); }
+      btn.disabled = false;
+    });
+    // Fertigmelden: Entwurf nur im Browser (sessionStorage) merken, dann zur Anmeldung; danach öffnet /a/ den Assistenten
+    $('ezc-finish').addEventListener('click', () => {
+      if(!sel){ say(C.pick, false); return; }
+      const name = $('ezc-name').value.trim();
+      if(name && ((name.match(/\p{L}/gu) || []).length < 3 || !/^[\p{L}\p{N} .'’-]+$/u.test(name))){ say(C.name, false); return; }
+      try{ sessionStorage.setItem('pdh_scan_draft', JSON.stringify({id: sel.dataset.id, text: $('ezc-text').value.trim()})); }catch(e){}
+      location.href = '/login?next=' + encodeURIComponent('/a/' + ASSET + '?fertig=' + sel.dataset.kind + ':' + sel.dataset.id);
+    });
+  })();
   const panes = [...document.querySelectorAll('.ez-pane')];
   try{ localStorage.removeItem('pdh_easy_name'); }catch(e){} // frueher gemerkter Name (Schritt entfallen)
 

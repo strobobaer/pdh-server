@@ -510,6 +510,33 @@ func TestConstructionFinalEasy(t *testing.T) {
 	}
 }
 
+// Eine unbekannte Anlage legt keinen Zähler an (erfundene Kennungen füllen die Bremse nicht).
+func TestEasyReportUnknownAssetCreatesNoKey(t *testing.T) {
+	_, h, _ := newFinalEnv(t)
+	const ghost = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f"
+	body := `{"type":"fault","text":"abc","kind":"electrical","state":"stopped"}`
+	req := httptest.NewRequest(http.MethodPost, "/e/"+ghost+"/report", strings.NewReader(body))
+	req.Header.Set("X-PDH-Easy", "1")
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = "[2001:db8:77:88::5]:1234"
+	rc := chi.NewRouteContext()
+	rc.URLParams.Add("id", ghost)
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc))
+	rec := httptest.NewRecorder()
+	h.EasyReportWeb(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("unbekannte Anlage: %d %s", rec.Code, rec.Body.String())
+	}
+	easyLimit.mu.Lock()
+	defer easyLimit.mu.Unlock()
+	if _, ok := easyLimit.hits["asset:"+ghost]; ok {
+		t.Error("Zähler der unbekannten Anlage angelegt")
+	}
+	if _, ok := easyLimit.hits["ip:2001:db8:77:88::/64"]; ok {
+		t.Error("Zähler der Adresse für unbekannte Anlage angelegt")
+	}
+}
+
 func TestConstructionFinalWatch(t *testing.T) {
 	e, h, out := newFinalEnv(t)
 	mem := e.user("fnmem11", "viewer", false)

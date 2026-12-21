@@ -159,6 +159,7 @@ func (h *Handler) LoginChangePost(w http.ResponseWriter, r *http.Request) {
 	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: u.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	markWelcome(w) // Willkommensklang (sounds.go)
+	h.scanJumpMark(w, r, u.ID, d.Next) // Sprung vom QR-Code (scan_jump.go)
 	authLog(r, true, "passwort-pflichtwechsel", "", u.ID, name, "")
 	http.Redirect(w, r, h.afterLogin(r.Context(), u.ID, d.Next), http.StatusFound)
 }

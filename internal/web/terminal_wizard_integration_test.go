@@ -368,18 +368,18 @@ func terminalWizReportCase(t *testing.T, typ string) {
 		t.Errorf("Ablehnungen haben %d Einträge angelegt", count()-before)
 	}
 	// Bremse: 429 am Schritt Prüfen
-	easyLimit.mu.Lock()
+	terminalLimit.mu.Lock()
 	for i := 0; i < 30; i++ {
-		easyLimit.hits["asset:"+sub] = append(easyLimit.hits["asset:"+sub], time.Now())
+		terminalLimit.hits["asset:"+sub] = append(terminalLimit.hits["asset:"+sub], time.Now())
 	}
-	easyLimit.mu.Unlock()
+	terminalLimit.mu.Unlock()
 	rec = post(form(map[string]string{"once": "f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7"}), true, true)
 	if rep := reply(rec); rec.Code != 429 || rep.Step != "pruefen" || rep.Error != terminalReportNotices["rate"] || count() != before {
 		t.Errorf("Bremse: %d %+v", rec.Code, rep)
 	}
-	easyLimit.mu.Lock()
-	delete(easyLimit.hits, "asset:"+sub)
-	easyLimit.mu.Unlock()
+	terminalLimit.mu.Lock()
+	delete(terminalLimit.hits, "asset:"+sub)
+	terminalLimit.mu.Unlock()
 
 	// zu große Fotos (Körper über der Grenze): 413 mit dem einen Text am Schritt Foto, nichts angelegt, die Kennung bleibt frei
 	var bigBody bytes.Buffer

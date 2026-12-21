@@ -5855,5 +5855,19 @@
  "Grenze an": "Вклучено",
  "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde und wo eine gefilterte Sicht enger würde (Seiten, Listen, Live-Verbindungen), mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte, Copilot).": "Ништо не се блокира. Серверскиот дневник (компонента „rechte“) покажува каде PDH би побарал лозинка во иднина и каде филтрираниот приказ би се стеснил (страници, листи, жива врска), со патот на пристап (колаче, Bearer, апликација, пристап на ВИ, картичка, Copilot).",
  "Du bist Administrator mit Stammabteilung: Die Grenze legt nur ein Administrator ohne Stammabteilung um. Für dich ist diese Karte nur lesbar.": "Вие сте администратор со матично одделение: границата ја префрла само администратор без матично одделение. За вас оваа картичка е само за читање.",
- "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "Администратор со матично одделение не може да ја префрли границата на одделението."
+ "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "Администратор со матично одделение не може да ја префрли границата на одделението.",
+ "Kommentar zu einer Meldung": "Коментар на пријава",
+ "Tippe die Meldung an, zu der du etwas schreiben willst.": "Допри ја пријавата за која сакаш да пишуваш.",
+ "Dein Kommentar": "Твој коментар",
+ "Kürzel oder Name (freiwillig, mindestens 3 Buchstaben)": "Иницијали или име (по желба, најмалку 3 букви)",
+ "Fertigmelden": "Пријави како завршено",
+ "Fertigmelden geht nur mit Anmeldung – du wirst zur Anmeldung weitergeleitet.": "Пријавата како завршено бара најава – ќе бидеш префрлен на најава.",
+ "Bitte mindestens 3 Zeichen schreiben.": "Напиши најмалку 3 знаци.",
+ "Bitte zuerst eine Meldung antippen.": "Прво допри пријава.",
+ "Kürzel oder Name: mindestens 3 Buchstaben – oder leer lassen.": "Иницијали или име: најмалку 3 букви – или остави празно.",
+ "Dein Kommentar wurde hinzugefügt.": "Твојот коментар е додаден.",
+ "Der Kommentar konnte nicht gespeichert werden – vielleicht ist die Meldung inzwischen abgeschlossen.": "Коментарот не може да се зачува – пријавата можеби е веќе затворена.",
+ "Fertigmelden über den QR-Code dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "Преку QR-кодот можат да пријават завршено само одржувањето и одговорните за машината со право на затворање.",
+ "Fertig gemeldet.": "Пријавено како завршено.",
+ "Du wirst gleich automatisch abgemeldet.": "Наскоро автоматски ќе бидеш одјавен."
 }

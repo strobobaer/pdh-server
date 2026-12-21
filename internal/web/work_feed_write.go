@@ -207,23 +207,11 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 	var werr error
 	switch art {
 	case "comment":
-		cm := commentModules[k.Module]
-		if cm.Add == nil {
+		if commentModules[k.Module].Add == nil {
 			refuse(http.StatusConflict, "Hier können keine Kommentare eingetragen werden.", raw, art)
 			return
 		}
-		if k.Key == "ticket" { // über den Dienst (Verknüpfung), der den Vorgang selbst prüft
-			if werr = h.feedRecheck(ctx, k, id); werr == nil {
-				werr = feedGuardErr(cm.Add(h, ctx, id, uid, text))
-			}
-			break
-		}
-		// direkt in die Kommentartabelle: Vorgang gesperrt, offen und nicht archiviert (Wettlauf mit
-		// dem Archivieren und dem Abschluss zwischen Prüfung und Schreiben)
-		werr = h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `INSERT INTO `+cm.CommentsTable+` (`+cm.FK+`, user_id, text, origin) VALUES ($1::uuid, $2::uuid, $3, NULLIF($4, ''))`, id, uid, text, rowtag.Origin(ctx))
-			return err
-		})
+		werr = h.feedInsertComment(ctx, k, id, uid, text)
 	case "action":
 		am := actionModules[k.Module]
 		switch {
@@ -297,6 +285,28 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "wa-feed", nd)
+}
+
+// feedInsertComment legt einen Kommentar an einem offenen Vorgang an – gemeinsam für „Meldung ergänzen“
+// und den Kommentar aus dem Easy-Modus (easy_comment.go). Die Herkunft (z. B. guest_link) steht im Kontext
+// (rowtag.WithOrigin). Ticket: über den Dienst (Verknüpfung), der den Vorgang selbst prüft; sonst direkt in
+// die Kommentartabelle, mit gesperrtem, offenem und nicht archiviertem Vorgang (Wettlauf mit dem Archivieren
+// und dem Abschluss zwischen Prüfung und Schreiben).
+func (h *Handler) feedInsertComment(ctx context.Context, k workKind, id, uid, text string) error {
+	cm := commentModules[k.Module]
+	if cm.Add == nil {
+		return errors.New("keine kommentare")
+	}
+	if k.Key == "ticket" {
+		if err := h.feedRecheck(ctx, k, id); err != nil {
+			return err
+		}
+		return feedGuardErr(cm.Add(h, ctx, id, uid, text))
+	}
+	return h.feedLocked(ctx, k, id, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO `+cm.CommentsTable+` (`+cm.FK+`, user_id, text, origin) VALUES ($1::uuid, $2::uuid, $3, NULLIF($4, ''))`, id, uid, text, rowtag.Origin(ctx))
+		return err
+	})
 }
 
 // feedUserName: Anzeigename der Person für den Kopf eines Eintrags in Ursache/Lösung.

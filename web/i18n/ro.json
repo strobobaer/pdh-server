@@ -5855,5 +5855,19 @@
  "Grenze an": "Pornit",
  "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde und wo eine gefilterte Sicht enger würde (Seiten, Listen, Live-Verbindungen), mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte, Copilot).": "Nimic nu este blocat. Jurnalul serverului (componenta \"rechte\") arată unde ar cere PDH parola în viitor și unde o vedere filtrată s-ar restrânge (pagini, liste, conexiuni live), cu calea de acces (cookie, Bearer, aplicație, acces AI, card, Copilot).",
  "Du bist Administrator mit Stammabteilung: Die Grenze legt nur ein Administrator ohne Stammabteilung um. Für dich ist diese Karte nur lesbar.": "Ești administrator cu departament de bază: limita o comută doar un administrator fără departament de bază. Pentru tine cardul este doar de citit.",
- "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "Un administrator cu departament de bază nu poate comuta limita departamentului."
+ "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "Un administrator cu departament de bază nu poate comuta limita departamentului.",
+ "Kommentar zu einer Meldung": "Comentariu la o raportare",
+ "Tippe die Meldung an, zu der du etwas schreiben willst.": "Atinge raportarea despre care vrei să scrii.",
+ "Dein Kommentar": "Comentariul tău",
+ "Kürzel oder Name (freiwillig, mindestens 3 Buchstaben)": "Inițiale sau nume (opțional, cel puțin 3 litere)",
+ "Fertigmelden": "Marchează ca terminat",
+ "Fertigmelden geht nur mit Anmeldung – du wirst zur Anmeldung weitergeleitet.": "Marcarea ca terminat necesită autentificare – vei fi redirecționat la autentificare.",
+ "Bitte mindestens 3 Zeichen schreiben.": "Scrie cel puțin 3 caractere.",
+ "Bitte zuerst eine Meldung antippen.": "Atinge mai întâi o raportare.",
+ "Kürzel oder Name: mindestens 3 Buchstaben – oder leer lassen.": "Inițiale sau nume: cel puțin 3 litere – sau lasă gol.",
+ "Dein Kommentar wurde hinzugefügt.": "Comentariul tău a fost adăugat.",
+ "Der Kommentar konnte nicht gespeichert werden – vielleicht ist die Meldung inzwischen abgeschlossen.": "Comentariul nu a putut fi salvat – raportarea ar putea fi închisă între timp.",
+ "Fertigmelden über den QR-Code dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "Prin codul QR pot marca ca terminat doar personalul de întreținere și responsabilii instalației care au dreptul de a închide.",
+ "Fertig gemeldet.": "Marcat ca terminat.",
+ "Du wirst gleich automatisch abgemeldet.": "Vei fi deconectat automat în curând."
 }

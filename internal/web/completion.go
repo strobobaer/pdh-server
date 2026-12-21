@@ -142,6 +142,17 @@ func (h *Handler) completionDepartments(ctx context.Context) []string {
 	return out
 }
 
+// deptEquals: Abteilung heißt genau wie ein eingestellter Begriff (ohne Groß-/Kleinschreibung).
+func deptEquals(dept string, wanted []string) bool {
+	d := strings.TrimSpace(dept)
+	for _, w := range wanted {
+		if w != "" && strings.EqualFold(d, strings.TrimSpace(w)) {
+			return true
+		}
+	}
+	return false
+}
+
 // deptMatches: Abteilung passt, wenn ein eingestellter Begriff darin vorkommt
 // ("Elektro" passt auf "Elektrowerkstatt", Gross/klein egal).
 func deptMatches(dept string, wanted []string) bool {
@@ -173,6 +184,12 @@ func (h *Handler) completionKind(w http.ResponseWriter, r *http.Request) (comple
 	// Fertigmeldung per Karte am Leitstand: das Token gilt nur fuer genau diesen
 	// Vorgang und die Person ist schon als Instandhaltung/IT geprueft – das
 	// Bearbeiten-Recht der Rolle (z. B. maintenance.edit) ist dort nicht noetig.
+	// Sitzung über den Sprung vom QR-Code (scan_jump.go): nur Instandhaltung und Anlagenverantwortliche mit dem Recht
+	// zum Abschließen – nicht die Regel „ohne Zuständige darf jede angemeldete Person“
+	if h.scanStrict(r) && !h.scanMayFinish(r, k, id) {
+		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": tr(lang, msgScanFinishDenied)})
+		return k, "", false
+	}
 	if !h.hasPermRec(r, k.EditPerm, k.RefType, id) && !boardCompleteFrom(r.Context()) && !h.completionInvolved(r, k, id) {
 		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": tr(lang, "Keine Berechtigung, diesen Vorgang zu bearbeiten.")})
 		return k, "", false
@@ -782,6 +799,9 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := map[string]any{"success": true, "closed": true, "message": withNote(msg)}
+	if min := h.scanJumpStart(w, r); min > 0 { // über den QR-Sprung begonnene Sitzung: Abmeldung nach min Minuten
+		out["logout_min"] = min
+	}
 	if obligation != nil {
 		out["check"] = h.completionCheckFollowUp(r, obligation, in.CheckResult)
 	}
@@ -1195,6 +1215,9 @@ func (h *Handler) completionMoveAllowed(r *http.Request, k completionKind, id st
 }
 
 func (h *Handler) canFinish(r *http.Request, k completionKind, id string) bool {
+	if h.scanStrict(r) {
+		return h.scanMayFinish(r, k, id)
+	}
 	return h.hasPermRec(r, k.DonePerm, k.RefType, id) || boardCompleteFrom(r.Context()) || h.completionInvolved(r, k, id)
 }
 

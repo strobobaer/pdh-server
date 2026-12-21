@@ -46,8 +46,10 @@ func guestAllowRead(w http.ResponseWriter, r *http.Request) bool {
 
 // guestKey: Schlüssel der Begrenzung je Absender. IPv6 zählt je /64 (ein Anschluss hat das ganze Netz),
 // IPv4 je Adresse. Fehlt eine Adresse, teilen sich alle Unbekannten einen Schlüssel.
-func guestKey(r *http.Request) string {
-	ip := easyClient(r)
+func guestKey(r *http.Request) string { return guestAddrKey(easyClient(r)) }
+
+// guestAddrKey: wie guestKey, für eine bereits ermittelte Absenderadresse.
+func guestAddrKey(ip string) string {
 	if a, err := netip.ParseAddr(ip); err == nil {
 		if a.Is4In6() {
 			a = a.Unmap()

@@ -86,9 +86,9 @@ func (f *setupFx) limiterReset(infra string) {
 		setupLimiter.mu.Lock()
 		delete(setupLimiter.hits, "asset:"+infra)
 		setupLimiter.mu.Unlock()
-		easyLimit.mu.Lock()
-		delete(easyLimit.hits, "asset:"+infra)
-		easyLimit.mu.Unlock()
+		terminalLimit.mu.Lock()
+		delete(terminalLimit.hits, "asset:"+infra)
+		terminalLimit.mu.Unlock()
 	})
 }
 
@@ -287,7 +287,7 @@ func TestSetupLimiterSeparate(t *testing.T) {
 		t.Error("Hinweis zur Grenze fehlt")
 	}
 	// Die Meldungen der Anlage sind davon unabhängig.
-	if !easyLimit.allow("asset:"+infra, 30, time.Hour, time.Now()) {
+	if !terminalLimit.allow("asset:"+infra, 30, time.Hour, time.Now()) {
 		t.Error("„Störung +“ an derselben Anlage wird durch das Rüsten gebremst")
 	}
 }

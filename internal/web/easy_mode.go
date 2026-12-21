@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -57,7 +58,9 @@ type EasyPageData struct {
 	LoginURL                                string
 	Test                                    bool // Testansicht für Admins (Knopf an der Anlage)
 	CanTranslate                            bool
-	Setup                                   setupBarView // Abschnitt „Rüsten“ (setup_easy.go)
+	Open                                    []easyOpenItem // offene Störungen/Tickets zum Kommentieren (easy_comment.go)
+	CanComment                              bool           // Kommentar ohne Anmeldung möglich (Schalter an, offene Meldungen da)
+	Setup                                   setupBarView   // Abschnitt „Rüsten“ (setup_easy.go)
 }
 
 // easyAsset: Name und Pfad einer aktiven Anlage ("" = unbekannt).
@@ -117,6 +120,10 @@ func (h *Handler) EasyPage(w http.ResponseWriter, r *http.Request) {
 	d.Look = h.appearance(r, d.Brand)
 	d.Recent = h.easyRecent(ctx, lang, h.easyOpenIDs(ctx, h.infraSubtreeIDs(ctx, id)))
 	d.Texts = h.easyTextOptions(ctx, lang, h.easyTextsFor(ctx, id))
+	if h.easyCommentsEnabled(ctx) {
+		d.Open = h.easyOpenRecords(ctx, lang, id)
+		d.CanComment = len(d.Open) > 0
+	}
 	d.Setup = h.setupBarFor(ctx, lang, id, "/e/"+id+"/setup", "", test, r.URL.Query().Get("setup"))
 	d.Setup.Easy = true
 	w.Header().Set("Cache-Control", "no-store")
@@ -211,15 +218,90 @@ var easyStateDE = map[string]string{"running": "Anlage läuft", "stopped": "Anla
 
 // easyLimiter bremst Massen-Meldungen (öffentliches Formular).
 type easyLimiter struct {
-	mu   sync.Mutex
-	hits map[string][]time.Time
+	mu        sync.Mutex
+	hits      map[string][]time.Time
+	maxPer    time.Duration // längstes bisher verlangtes Fenster
+	lastSweep time.Time
+	order     []string // Einfügereihenfolge der Schlüssel (für das Verdrängen des ältesten)
 }
 
+// easyLimitMaxKeys: Obergrenze der gemerkten Schlüssel (Schutz vor Speicherwachstum durch erfundene
+// Schlüssel). Darüber wird der älteste Schlüssel verdrängt – neue Absender werden nie abgewiesen,
+// nur weil jemand die Liste gefüllt hat.
+const easyLimitMaxKeys = 50000
+
 var easyLimit = &easyLimiter{hits: map[string][]time.Time{}}
+
+// terminalLimit: eigener Zähler der angemeldeten Anlagenterminals (Schlüssel "asset:<Anlage>"),
+// getrennt von den Zählern ohne Anmeldung – Fremde können ihn weder füllen noch verdrängen.
+var terminalLimit = &easyLimiter{hits: map[string][]time.Time{}}
+
+// forget vergisst einen Schlüssel (z. B. wenn der gezählte Versuch nicht gespeichert wurde).
+func (l *easyLimiter) forget(key string) {
+	l.mu.Lock()
+	delete(l.hits, key)
+	l.mu.Unlock()
+}
+
+// sweep räumt Schlüssel auf, deren letzter Treffer länger als das längste Fenster her ist (Sperre l.mu).
+func (l *easyLimiter) sweep(now time.Time) {
+	for k, ts := range l.hits {
+		if len(ts) == 0 || now.Sub(ts[len(ts)-1]) >= l.maxPer {
+			delete(l.hits, k)
+		}
+	}
+	l.lastSweep = now
+	if len(l.order) > 2*len(l.hits)+1024 { // Warteschlange von Altlasten befreien
+		l.order = l.order[:0]
+		for k := range l.hits {
+			l.order = append(l.order, k)
+		}
+	}
+}
+
+// evictOldest verdrängt den ältesten Schlüssel (Sperre l.mu); amortisiert O(1) über die Einfügereihenfolge.
+func (l *easyLimiter) evictOldest() {
+	for len(l.order) > 0 {
+		k := l.order[0]
+		l.order = l.order[1:]
+		if _, ok := l.hits[k]; ok {
+			delete(l.hits, k)
+			return
+		}
+	}
+	// keine Reihenfolge bekannt (Schlüssel von außen eingetragen): den mit dem ältesten letzten Treffer nehmen
+	var oldest string
+	var at time.Time
+	first := true
+	for k, ts := range l.hits {
+		var last time.Time
+		if len(ts) > 0 {
+			last = ts[len(ts)-1]
+		}
+		if first || last.Before(at) {
+			oldest, at, first = k, last, false
+		}
+	}
+	if !first {
+		delete(l.hits, oldest)
+	}
+}
 
 func (l *easyLimiter) allow(key string, max int, per time.Duration, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if per > l.maxPer {
+		l.maxPer = per
+	}
+	if now.Sub(l.lastSweep) >= time.Minute { // nur gelegentlich: nicht bei jedem Aufruf alle Schlüssel durchlaufen
+		l.sweep(now)
+	}
+	if _, known := l.hits[key]; !known {
+		if len(l.hits) >= easyLimitMaxKeys {
+			l.evictOldest()
+		}
+		l.order = append(l.order, key)
+	}
 	keep := l.hits[key][:0]
 	for _, t := range l.hits[key] {
 		if now.Sub(t) < per {
@@ -365,13 +447,14 @@ func (h *Handler) EasyReportWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	if !easyLimit.allow("ip:"+easyClient(r), 6, 10*time.Minute, now) || !easyLimit.allow("asset:"+id, 30, time.Hour, now) {
-		fail(http.StatusTooManyRequests, "too many")
-		return
-	}
+	// erst prüfen, ob die Anlage existiert: erfundene Kennungen legen keinen Zähler an
 	name, _, _ := h.easyAsset(ctx, id)
 	if name == "" {
 		fail(http.StatusNotFound, "asset")
+		return
+	}
+	if !easyLimit.allow("ip:"+guestAddrKey(easyClient(r)), 6, 10*time.Minute, now) || !easyLimit.allow("asset:"+strings.ToLower(id), 30, time.Hour, now) {
+		fail(http.StatusTooManyRequests, "too many")
 		return
 	}
 	lang := h.requestLang(r)
@@ -445,6 +528,22 @@ func (h *Handler) EasyModeSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.setUpdateSetting(r.Context(), KeyEasyMode, v); err != nil {
 		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
 		return
+	}
+	if r.FormValue("extra") == "1" { // Kommentare ohne Anmeldung und Abmeldezeit nach dem Fertigmelden (0.82.308)
+		c := "0"
+		if r.FormValue("comments") == "on" {
+			c = "1"
+		}
+		if err := h.setUpdateSetting(r.Context(), KeyEasyComments, c); err != nil {
+			http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+			return
+		}
+		if n, err := strconv.Atoi(strings.TrimSpace(r.FormValue("jump_min"))); err == nil && n >= 1 && n <= scanJumpLogoutMax {
+			if err := h.setUpdateSetting(r.Context(), KeyScanJumpLogoutMin, strconv.Itoa(n)); err != nil {
+				http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+				return
+			}
+		}
 	}
 	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=easy&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 }
