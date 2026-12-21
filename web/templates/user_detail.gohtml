@@ -581,7 +581,7 @@
       <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="radio" name="kind" value="none"{{if not .Extra.Kind}} checked{{end}}> Keine</label>
       {{if or .Extra.CanKeyuser (eq .Extra.Kind "keyuser")}}
       <label style="display:flex;gap:var(--sp-2);align-items:flex-start"><input type="radio" name="kind" value="keyuser"{{if eq .Extra.Kind "keyuser"}} checked{{end}}{{if and .Extra.Locked (not .Extra.Kind)}} disabled{{end}}{{if not .Extra.CanKeyuser}} disabled{{end}}>
-        <span><b>Keyuser</b><br><span class="rec-sub">Bereichsadministrator der Abteilung der Person (samt Unterabteilungen) für die gewählten Bereiche. Vergeben dürfen nur der Vorgesetzte der Abteilung und Administratoren.</span></span></label>
+        <span><b>Keyuser</b><br><span class="rec-sub">Bereichsadministrator der Abteilung der Person (samt Unterabteilungen) für die gewählten Bereiche. Vergeben dürfen nur der Vorgesetzte der Abteilung (den ein Administrator ohne Stammabteilung festlegt) und ein Administrator ohne Stammabteilung.</span></span></label>
       <fieldset id="extra-areas" style="border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--sp-2)">
         <legend class="rec-sub">Bereiche des Keyusers</legend>
         <input type="hidden" name="areas_sent" value="1">
@@ -590,7 +590,7 @@
       {{end}}
       {{if or .Extra.CanAdmin (eq .Extra.Kind "admin")}}
       <label style="display:flex;gap:var(--sp-2);align-items:flex-start"><input type="radio" name="kind" value="admin"{{if eq .Extra.Kind "admin"}} checked{{end}}{{if and .Extra.Locked (not .Extra.Kind)}} disabled{{end}}{{if not .Extra.CanAdmin}} disabled{{end}}>
-        <span><b>Administrator</b><br><span class="rec-sub">Alle Rechte, aber nur in der Abteilung der Person. Außerhalb fragt das PDH immer nach dem Kennwort – auch wenn die Abteilungsgrenze der Administratoren ausgeschaltet ist. Vergeben und entziehen darf nur ein Administrator ohne Stammabteilung.</span></span></label>
+        <span><b>Administrator</b><br><span class="rec-sub">Die Rechte der Abteilungsarbeit, aber nur in der Abteilung der Person samt Unterabteilungen; Systemfunktionen bleiben den Administratoren vorbehalten. Für Datensätze anderer Abteilungen fragt das PDH nach dem Kennwort – auch wenn die Abteilungsgrenze der Administratoren ausgeschaltet ist. Vergeben und entziehen darf nur ein Administrator ohne Stammabteilung.</span></span></label>
       {{end}}
       <div><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
     </form>

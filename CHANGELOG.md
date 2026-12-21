@@ -14,8 +14,8 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - In der Benutzerstammdaten gibt es den Reiter „Zusatzrolle“ mit der Auswahl keine, Keyuser oder Administrator.
-- Ein Keyuser ist Bereichsadministrator für die Abteilung der Person; die Bereiche werden aus einer Liste gewählt (Vorgabe: alle). Ernennen und Entziehen dürfen nur der Abteilungsleiter und ein Administrator.
-- Ein Zusatz-Administrator hat die Rechte der Abteilungsarbeit in seiner Stammabteilung samt Unterabteilungen (feste Erlaubnisliste), nicht „Administrator überall“. Fremde Abteilungen gibt ein Fenster mit dem eigenen Kennwort frei (15 Minuten je Abteilung und Sitzung); Systemfunktionen bleiben den Administratoren vorbehalten.
+- Ein Keyuser ist Bereichsadministrator für die Abteilung der Person; die Bereiche werden aus einer Liste gewählt (Vorgabe: alle). Ernennen und Entziehen dürfen nur der Vorgesetzte der Abteilung und ein Administrator ohne Stammabteilung. Den Vorgesetzten einer Abteilung setzt nur noch ein Administrator ohne Stammabteilung.
+- Ein Zusatz-Administrator hat die Rechte der Abteilungsarbeit in seiner Stammabteilung samt Unterabteilungen (feste Erlaubnisliste), nicht „Administrator überall“. Fremde Abteilungen gibt ein Fenster mit dem eigenen Kennwort frei (15 Minuten je Abteilung; Datensätze und Schreibwege prüfen die Freigabe je Sitzung, die Rechte selbst gelten für die Person 15 Minuten auch in einer zweiten Sitzung); Systemfunktionen bleiben den Administratoren vorbehalten.
 - Die Zusatzrolle wird im Protokoll festgehalten, die Administratoren werden benachrichtigt. Bei einem Abteilungswechsel entfällt sie automatisch.
 
 ### Sicherheit

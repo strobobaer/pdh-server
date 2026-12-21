@@ -25,7 +25,8 @@ const (
 
 	msgExtraUserDeptNone    = "Bitte eine Abteilung angeben: Als Administrator mit Zusatzrolle legst du Personen nur in bestehenden Abteilungen an."
 	msgExtraUserDeptUnknown = "Diese Abteilung gibt es nicht oder sie ist stillgelegt. Als Administrator mit Zusatzrolle legst du keine Abteilung über den Personennamen an."
-	msgExtraGroup           = "Als Administrator mit Zusatzrolle änderst du Gruppen nur mit Personen und Abteilungen deines Abteilungsbaums."
+	msgExtraRights          = "Diese Person oder Rolle hat Rechte, die du selbst nicht hast. Als Administrator mit Zusatzrolle änderst du sie nicht – das macht ein Administrator ohne Stammabteilung."
+	msgExtraGroup           ="Als Administrator mit Zusatzrolle änderst du Gruppen nur mit Personen und Abteilungen deines Abteilungsbaums."
 )
 
 var extraUserPathRe = regexp.MustCompile(`(?i)^/users/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/.*)?$`)
@@ -123,13 +124,18 @@ func (h *Handler) extraUserGuard(w http.ResponseWriter, r *http.Request, targetI
 // Bei der Neuanlage und beim Speichern der Stammdaten (newDept gesetzt) muss die Abteilung eine bestehende, aktive
 // sein: ein unbekannter Name legt keine neue an (Auslöser Migration 084), eine stillgelegte und eine leere gelten nicht.
 func (h *Handler) extraUserGuardDept(w http.ResponseWriter, r *http.Request, targetID string, newDept *string) bool {
+	return h.extraUserGuardRole(w, r, targetID, newDept, "")
+}
+
+// extraUserGuardRole: wie extraUserGuardDept, dazu die neue Rolle (leer = keine Rollenvergabe).
+func (h *Handler) extraUserGuardRole(w http.ResponseWriter, r *http.Request, targetID string, newDept *string, newRole string) bool {
 	actor := h.extraActor(r)
 	if actor == nil || h.db == nil {
 		return false
 	}
 	ctx := r.Context()
 	fp := sessionFingerprint(ctx)
-	status, msg, unlock := h.extraUserDecide(ctx, actor.ID, fp, targetID, newDept)
+	status, msg, unlock := h.extraUserDecide(ctx, actor.ID, fp, targetID, newDept, newRole)
 	switch {
 	case unlock != "":
 		if fp == "" { // Bearer, Karte, App: keine Freigabe möglich
@@ -147,10 +153,20 @@ func (h *Handler) extraUserGuardDept(w http.ResponseWriter, r *http.Request, tar
 
 // extraUserDecide: darf der Zusatz-Administrator diese Änderung an einer Person machen? status 0 = ja; sonst Ablehnung
 // (status, Text) oder unlock = die Abteilung, die ein Kennwort-Fenster braucht (nur im Browser; über die Schnittstelle 403).
-func (h *Handler) extraUserDecide(ctx context.Context, actorID, fp, targetID string, newDept *string) (status int, msg, unlock string) {
+func (h *Handler) extraUserDecide(ctx context.Context, actorID, fp, targetID string, newDept *string, newRole string) (status int, msg, unlock string) {
 	allowed, err := h.adminHomeAllowed(ctx, actorID, fp)
 	if err != nil || len(allowed) == 0 {
 		return http.StatusForbidden, msgAdminHomeUnread, "" // Fail-closed
+	}
+	var actorRole string
+	if err := h.db.QueryRow(ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, actorID).Scan(&actorRole); err != nil || h.rbac == nil {
+		return http.StatusForbidden, msgAdminHomeDeptErr, ""
+	}
+	// Eine neue oder geänderte Rolle darf nichts enthalten, was der Handelnde nicht selbst hat (Kontoübernahme)
+	if newRole = strings.TrimSpace(newRole); newRole != "" {
+		if newRole == string(users.RoleAdmin) || !h.rbac.RightsWithin(actorID, actorRole, "", newRole) {
+			return http.StatusForbidden, msgExtraRights, ""
+		}
 	}
 	if targetID != "" && !strings.EqualFold(targetID, actorID) {
 		var dept, role string
@@ -159,6 +175,10 @@ func (h *Handler) extraUserDecide(ctx context.Context, actorID, fp, targetID str
 		}
 		if role == string(users.RoleAdmin) {
 			return http.StatusForbidden, msgExtraUserAdmin, ""
+		}
+		// Kontoübernahme: Kennwort, E-Mail, Rolle … einer Person mit mehr Rechten (Rolle oder Einzelrecht), als der Handelnde hat, nie
+		if !h.rbac.RightsWithin(actorID, actorRole, targetID, role) {
+			return http.StatusForbidden, msgExtraRights, ""
 		}
 		if dept == "" {
 			return http.StatusForbidden, msgExtraUserNoDept, ""
@@ -251,5 +271,5 @@ func (h *Handler) extraUserRouteGuard(w http.ResponseWriter, r *http.Request) bo
 	if m == nil {
 		return false
 	}
-	return h.extraUserGuardDept(w, r, strings.ToLower(m[1]), nil)
+	return h.extraUserGuardRole(w, r, strings.ToLower(m[1]), nil, r.FormValue("role"))
 }

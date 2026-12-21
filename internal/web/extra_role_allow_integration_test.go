@@ -123,10 +123,10 @@ func TestExtraRoleAllowAPIUsers(t *testing.T) {
 	if c, _ := reg("XRAPI-gibt-es-nicht"); c != http.StatusForbidden {
 		t.Fatalf("Anlegen mit unbekannter Abteilung: 403 erwartet, bekam %d", c)
 	}
-	if c, m := x.h.apiExtraUserGuard(withUser(httptest.NewRequest("DELETE", "/api/v1/users/"+inA.ID, nil), p), inA.ID, nil); c != 0 {
+	if c, m := x.h.apiExtraUserGuard(withUser(httptest.NewRequest("DELETE", "/api/v1/users/"+inA.ID, nil), p), inA.ID, nil, ""); c != 0 {
 		t.Fatalf("Deaktivieren in der Stammabteilung muss gehen: %d %s", c, m)
 	}
-	if c, m := x.h.apiExtraUserGuard(withUser(httptest.NewRequest("DELETE", "/api/v1/users/"+inB.ID, nil), p), inB.ID, nil); c != http.StatusForbidden {
+	if c, m := x.h.apiExtraUserGuard(withUser(httptest.NewRequest("DELETE", "/api/v1/users/"+inB.ID, nil), p), inB.ID, nil, ""); c != http.StatusForbidden {
 		t.Fatalf("Schutz: fremde Abteilung muss 403 geben, bekam %d %s", c, m)
 	}
 	if _, _, c, _ := x.h.apiUserDeactivate(withUser(httptest.NewRequest("DELETE", "/api/v1/users/"+inB.ID, nil), p), inB.ID); c != http.StatusForbidden {
@@ -231,5 +231,49 @@ func TestExtraRoleAllowGroups(t *testing.T) {
 	}
 	if e.id(`SELECT count(*)::text FROM user_group_members WHERE user_id = $1::uuid AND group_id = $2::uuid`, inA.ID, gA) != "1" {
 		t.Fatal("die gewählte Gruppe im eigenen Baum muss gesetzt sein")
+	}
+}
+
+// Kontoübernahme: Kennwort, E-Mail, Rolle einer Person mit mehr Rechten, als der Zusatz-Administrator hat, und die Vergabe
+// einer stärkeren Rolle sind gesperrt; Chat-Moderation bleibt ihm verwehrt.
+func TestExtraRoleAllowAccountTakeoverAndChat(t *testing.T) {
+	x := newXR(t)
+	e := x.e
+	p := xrExtraAdmin(t, x, "xrtake")
+	weak := x.person("xrtweak", "viewer", x.dA)
+	strong := x.person("xrtstrong", "viewer", x.dA)
+	e.exec(`INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
+		SELECT $1::uuid, id, true, NULL FROM permissions WHERE key = 'system.backup'`, strong.ID)
+	e.warm()
+	guard := func(target string, role string) (bool, int) {
+		w := httptest.NewRecorder()
+		r := sessionReq("POST", "/users/"+target+"/password-change", p, url.Values{"role": {role}})
+		return x.h.extraUserGuardRole(w, r, target, nil, role), w.Code
+	}
+	if b, c := guard(weak.ID, ""); b {
+		t.Fatalf("Person mit geringeren Rechten muss änderbar sein: %d", c)
+	}
+	if b, c := guard(weak.ID, "viewer"); b {
+		t.Fatalf("Rolle mit geringeren Rechten muss vergebbar sein: %d", c)
+	}
+	if b, c := guard(strong.ID, ""); !b || c != http.StatusForbidden {
+		t.Fatalf("Person mit Einzelrecht außerhalb der eigenen Rechte: 403 erwartet, bekam blocked=%v %d", b, c)
+	}
+	if b, c := guard(weak.ID, "admin"); !b || c != http.StatusForbidden {
+		t.Fatalf("Rolle admin vergeben: 403 erwartet, bekam blocked=%v %d", b, c)
+	}
+	// Neuanlage mit der Rolle admin über die Schnittstelle
+	x.h.users = users.NewService(users.NewRepository(e.pool), "test", 1)
+	nameA := e.id(`SELECT name FROM departments WHERE id = $1::uuid`, x.dA)
+	if c, _ := x.h.apiUserRegister(withUser(httptest.NewRequest("POST", "/api/v1/users/register", nil), p),
+		&users.CreateUserInput{Username: "xrtake" + e.sfx, FirstName: "A", LastName: "B", Role: "admin", Department: nameA}); c != http.StatusForbidden {
+		t.Fatalf("Neuanlage mit Rolle admin: 403 erwartet, bekam %d", c)
+	}
+	// Chat-Moderation: nur Administratoren, nicht der Zusatz-Administrator
+	if x.h.isChatAdmin(withUser(httptest.NewRequest("GET", "/chat", nil), p)) {
+		t.Fatal("Zusatz-Administrator darf den Chat nicht firmenweit moderieren")
+	}
+	if !x.h.isChatAdmin(withUser(httptest.NewRequest("GET", "/chat", nil), x.free)) {
+		t.Fatal("Administrator moderiert weiter")
 	}
 }

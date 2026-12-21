@@ -224,7 +224,7 @@ func (h *Handler) UserExternalCreateWeb(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
-	if h.extraUserGuard(w, r, "", f.Department) { // Zusatz-Administrator: nur in Abteilungen seines Baums
+	if h.extraUserGuardRole(w, r, "", &f.Department, f.Role) { // Zusatz-Administrator: nur in Abteilungen seines Baums
 		return
 	}
 	if ok, why := h.externalRoleOK(r, f.Role); !ok {
@@ -282,7 +282,7 @@ func (h *Handler) UserExternalSaveWeb(w http.ResponseWriter, r *http.Request) {
 		back("", errors.New(msg))
 		return
 	}
-	if h.extraUserGuard(w, r, id, f.Department) { // Zusatz-Administrator: Person und neue Abteilung im eigenen Baum
+	if h.extraUserGuardRole(w, r, id, &f.Department, f.Role) { // Zusatz-Administrator: Person und neue Abteilung im eigenen Baum
 		return
 	}
 	hadExtra := h.extraKindOf(ctx, id) != "" // nur wer eine Zusatzrolle trug, braucht danach ein Neuladen der Rechte

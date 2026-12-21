@@ -4785,7 +4785,7 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	userID := strings.TrimSpace(r.FormValue("user_id"))
 	// Zusatz-Administrator: nur Personen seines Abteilungsbaums, nur in Abteilungen daraus (extra_role_guard.go)
-	if h.extraUserGuard(w, r, userID, r.FormValue("department")) {
+	if dept := r.FormValue("department"); h.extraUserGuardRole(w, r, userID, &dept, r.FormValue("role")) {
 		return
 	}
 	username := strings.TrimSpace(r.FormValue("username"))

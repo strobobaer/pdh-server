@@ -105,7 +105,7 @@ func (h *Handler) apiUserRegister(r *http.Request, in *users.CreateUserInput) (i
 	if in.Role == users.RoleAdmin && !h.actorIsAdmin(req) {
 		return http.StatusForbidden, "nur administratoren dürfen die admin-rolle vergeben"
 	}
-	if code, msg := h.apiExtraUserGuard(req, "", &in.Department); code != 0 {
+	if code, msg := h.apiExtraUserGuard(req, "", &in.Department, string(in.Role)); code != 0 {
 		return code, msg
 	}
 	in.RFIDUID = optionalID(derefOr(in.RFIDUID, ""))
@@ -118,12 +118,12 @@ func (h *Handler) apiUserRegister(r *http.Request, in *users.CreateUserInput) (i
 
 // apiExtraUserGuard: Zusatz-Administrator an der Schnittstelle – Personen nur in der eigenen Stammabteilung samt
 // Unterabteilungen, nie ein Kennwort-Fenster (Bearer hat keine Sitzung): außerhalb nur 403. Für andere: 0.
-func (h *Handler) apiExtraUserGuard(req *http.Request, targetID string, newDept *string) (int, string) {
+func (h *Handler) apiExtraUserGuard(req *http.Request, targetID string, newDept *string, newRole string) (int, string) {
 	actor := h.extraActor(req)
 	if actor == nil || h.db == nil {
 		return 0, ""
 	}
-	status, msg, unlock := h.extraUserDecide(req.Context(), actor.ID, "", targetID, newDept)
+	status, msg, unlock := h.extraUserDecide(req.Context(), actor.ID, "", targetID, newDept, newRole)
 	if unlock != "" {
 		return http.StatusForbidden, msgAdminHomeBearer
 	}
@@ -158,7 +158,7 @@ func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, fun
 	if !h.outranksRole(req, string(target.Role)) || (target.IsSystemUser && !h.mayManageSystemUsers(req)) {
 		return "", nil, http.StatusForbidden, "keine berechtigung, diesen benutzer zu deaktivieren"
 	}
-	if code, msg := h.apiExtraUserGuard(req, id, nil); code != 0 {
+	if code, msg := h.apiExtraUserGuard(req, id, nil, ""); code != 0 {
 		return "", nil, code, msg
 	}
 	if h.db == nil {

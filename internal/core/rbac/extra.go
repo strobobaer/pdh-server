@@ -46,7 +46,8 @@ var extraAreaDeny = map[string]bool{
 // Unterabteilungen (plus kurz freigegebene Abteilungen, siehe ExtraGrantDept). Alles andere – Systemfunktionen,
 // firmenweite Stammdaten und Einstellungen, Schnittstellen, Außenwirkung, Bereichsadministratoren des Systems und
 // jedes künftig neu angelegte Recht – fehlt ihm automatisch, auch nach einer Kennwort-Freigabe. Ein neues Recht der
-// Abteilungsarbeit wird hier ausdrücklich eingetragen (TestExtraAdminAllowlistCoversWork).
+// Abteilungsarbeit wird hier ausdrücklich eingetragen; TestExtraAdminAllowlistNoSystemFunctions wacht nur darüber,
+// dass nie ein Systemrecht auf die Liste gerät (ein vergessener Eintrag sperrt, er öffnet nichts).
 var extraAdminAllowed = map[string]bool{}
 
 func init() {
@@ -87,6 +88,37 @@ func ExtraAdminAllowed(key string) bool { return extraAdminAllowed[key] }
 
 // ExtraAdminDenied: gehört das Recht NICHT zur Abteilungsarbeit (Systemfunktion, firmenweit, Schnittstelle …)?
 func ExtraAdminDenied(key string) bool { return !extraAdminAllowed[key] }
+
+// RightsWithin: liegen alle Rechte (Rolle roleKey plus gewährte Einzelrechte der Person userID, "" = nur Rolle) im Bereich
+// dessen, was der Handelnde selbst hat – überall, wo das Recht überall gilt, nur in eigenen Abteilungen, wo es an eine
+// Abteilung gebunden ist? Gegen Kontoübernahme: Der Zusatz-Administrator ändert Kennwort, E-Mail und Rolle einer Person
+// oder vergibt eine Rolle nur, wenn er damit nichts erreicht, was er nicht selbst darf.
+func (s *Service) RightsWithin(actorID, actorRole, userID, roleKey string) bool {
+	type pd struct{ perm, dept string }
+	var need []pd
+	s.mu.RLock()
+	for p, d := range s.permCache[roleKey] {
+		need = append(need, pd{p, d})
+	}
+	if userID != "" {
+		for p, o := range s.userOverrides[userID] {
+			if o.Granted {
+				need = append(need, pd{p, o.Department})
+			}
+		}
+	}
+	s.mu.RUnlock()
+	for _, n := range need {
+		all, depts := s.Scope(actorID, actorRole, n.perm)
+		if all {
+			continue
+		}
+		if n.dept == "" || len(depts) == 0 || !s.HasPermissionInDepartment(actorID, actorRole, n.perm, []string{n.dept}) {
+			return false
+		}
+	}
+	return true
+}
 
 // Kurze Freigaben fremder Abteilungen (Kennwort-Fenster): Person → Abteilung → Ablauf. Sie erweitern nur die Abteilungen
 // der erlaubten Rechte, nie die Liste selbst. Die Freigabe der Sitzung prüft weiter das Web-Paket je Datensatz.
