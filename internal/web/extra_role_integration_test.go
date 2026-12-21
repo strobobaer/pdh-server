@@ -1,6 +1,6 @@
 //go:build integration
 
-// Zusatzrolle Keyuser/Administrator (0.82.305): Vergabe nur durch Berechtigte, Abteilungsgrenze des Zusatz-Administrators
+// Zusatzrolle Keyuser/Administrator (0.82.306): Vergabe nur durch Berechtigte, Abteilungsgrenze des Zusatz-Administrators
 // auch bei ausgeschaltetem Schalter, Popup-Freigabe, Abteilungswechsel entzieht.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'ExtraRole' ./internal/web/
 package web
@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -56,6 +57,8 @@ func newXR(t *testing.T) *xrEnv {
 	r := chi.NewRouter()
 	r.Post("/users/{id}/extra-role", h.UserExtraRoleSave)
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
+	r.Post("/admin/departments", h.DepartmentSaveWeb)
+	r.Post("/admin/departments/{id}/delete", h.DepartmentDeleteWeb)
 	x.router = r
 	e.warm()
 	return x
@@ -156,7 +159,17 @@ func TestExtraRoleKeyuserBySupervisorAndAreas(t *testing.T) {
 	plain := x.person("xrplain", "manager", x.dA)
 	x.e.exec(`UPDATE departments SET manager_id = $1::uuid WHERE id = $2::uuid`, sup.ID, x.dA)
 	x.e.exec(`UPDATE departments SET manager_id = $1::uuid WHERE id = $2::uuid`, foreignSup.ID, x.dB)
+	// W2: der Vorgesetzte vergibt nur Bereiche, in denen er selbst Bereichsadministrator der Abteilung ist (hier nur faults)
+	x.e.exec(`INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
+		SELECT $1::uuid, id, true, $2::uuid FROM permissions WHERE key = 'faults.admin'`, sup.ID, x.dA)
 	x.e.warm()
+	// ein Bereich, den er nicht hat: abgelehnt, nichts gespeichert
+	if w := x.post(sup, target.ID, url.Values{"kind": {"keyuser"}, "areas_sent": {"1"}, "areas": {"faults", "tickets"}}); !strings.Contains(w.Header().Get("Location"), "err=") {
+		t.Fatalf("Bereich ohne eigenes Recht muss abgelehnt werden: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if k, _ := x.extra(target.ID); k != "" {
+		t.Fatal("nichts darf gespeichert sein")
+	}
 
 	if w := x.post(foreignSup, target.ID, url.Values{"kind": {"keyuser"}}); w.Code != http.StatusForbidden {
 		t.Fatalf("Vorgesetzte einer fremden Abteilung: %d", w.Code)
@@ -193,12 +206,24 @@ func TestExtraRoleKeyuserBySupervisorAndAreas(t *testing.T) {
 	if _, areas := x.extra(target.ID); len(areas) != 1 {
 		t.Fatal("Bereiche dürfen sich nicht ändern")
 	}
-	// Vorgabe: alle Bereiche (ohne areas_sent)
+	// Vorgabe: alle Bereiche (ohne areas_sent) – für den Vorgesetzten die, die er selbst hat; der Administrator ohne
+	// Stammabteilung vergibt alle wählbaren
 	if w := x.post(sup, target.ID, url.Values{"kind": {"keyuser"}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("Vorgabe: %d", w.Code)
 	}
+	if _, areas := x.extra(target.ID); len(areas) != 1 || areas[0] != "faults" {
+		t.Fatalf("Vorgabe des Vorgesetzten: nur eigene Bereiche: %v", areas)
+	}
+	if w := x.post(x.free, target.ID, url.Values{"kind": {"keyuser"}}); w.Code != http.StatusSeeOther || strings.Contains(w.Header().Get("Location"), "err=") {
+		t.Fatalf("Vorgabe Administrator: %d", w.Code)
+	}
 	if _, areas := x.extra(target.ID); len(areas) < 5 {
 		t.Fatalf("Vorgabe: alle Bereiche: %v", areas)
+	}
+	for _, a := range []string{"sync", "datanet", "devices", "esppdh", "app", "directory", "leitstand", "mcp", "services"} {
+		if _, areas := x.extra(target.ID); slices.Contains(areas, a) {
+			t.Fatalf("Bereich %s darf nie vergeben werden: %v", a, areas)
+		}
 	}
 	// Vorgesetzte darf den Zusatz-Administrator weder vergeben noch entziehen
 	x.e.exec(`UPDATE users SET extra_role='admin', extra_role_dept_id=department_id WHERE id=$1::uuid`, plain.ID)

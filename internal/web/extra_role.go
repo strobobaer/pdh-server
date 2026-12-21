@@ -1,6 +1,6 @@
 package web
 
-// Zusatzrolle (0.82.305, Entwurf docs/superpowers/specs/2026-12-21-zusatzrolle-keyuser-design.md).
+// Zusatzrolle (0.82.306, Entwurf docs/superpowers/specs/2026-12-21-zusatzrolle-keyuser-design.md).
 //
 // Neben der normalen Rolle trägt eine Person eine Zusatzrolle: „Keyuser“ (Bereichsadministrator ihrer Abteilung für die
 // gewählten Bereiche) oder „Administrator“ (alle Rechte, aber immer mit Stammabteilung). Die Rechte rechnet
@@ -43,6 +43,7 @@ const (
 	msgExtraNoDept    = "Die Person hat keine Stammabteilung. Zuerst eine Abteilung eintragen."
 	msgExtraTarget    = "Für diese Person gibt es keine Zusatzrolle (Konto stillgelegt, Systembenutzer oder schon Administrator)."
 	msgExtraAreas     = "Mindestens einen Bereich auswählen."
+	msgExtraAreasOwn  = "Du kannst nur Bereiche vergeben, in denen du selbst Bereichsadministrator dieser Abteilung bist."
 	msgExtraKind      = "Unbekannte Zusatzrolle."
 	msgExtraSaveError = "Die Zusatzrolle konnte nicht gespeichert werden. Es wurde nichts geändert."
 )
@@ -278,6 +279,22 @@ func (h *Handler) UserExtraRoleSave(w http.ResponseWriter, r *http.Request) {
 				areas = append(areas, c.Area)
 			}
 		}
+	}
+	// Vorgesetzte (ohne Administrator ohne Stammabteilung) vergeben nur Bereiche, deren Bereichsadministrator-Recht sie
+	// in dieser Abteilung selbst haben – wie überall: nur weitergeben, was man selbst hat (mayGrantIn).
+	if kind == rbac.ExtraKeyuser && !h.extraActorFull(ctx, actor) {
+		explicit := r.FormValue("areas_sent") == "1"
+		var own []string
+		for _, a := range areas {
+			if h.mayGrantIn(r, a+".admin", t.Dept) {
+				own = append(own, a)
+			}
+		}
+		if len(own) == 0 || (explicit && len(own) != len(areas)) {
+			back("extrarole", "", msgExtraAreasOwn)
+			return
+		}
+		areas = own
 	}
 	if kind == t.Kind && kind != rbac.ExtraKeyuser { // unverändert
 		back("extrarole", "Die Zusatzrolle ist unverändert.", "")

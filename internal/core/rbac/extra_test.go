@@ -74,6 +74,51 @@ func TestExtraAdminHasAdminRights(t *testing.T) {
 	}
 }
 
+// K2: Systemfunktionen ohne Abteilungsbezug kommen beim Zusatz-Administrator nie an (auch nicht „überall“),
+// die Abteilungsarbeit samt Benutzerverwaltung schon.
+func TestExtraAdminNoSystemRights(t *testing.T) {
+	s := extraService()
+	denied := []string{"system.backup", "system.admin_home_switch", "system.server_config", "system.manage_roles", "system.security",
+		"services.terminal", "mcp.admin", "mcp.use", "security.audit", "backup.restore", "users.system", "devices.admin",
+		"users.extra_role_admin", "users.extra_role_keyuser"}
+	for _, k := range denied {
+		s.permCache["admin"][k] = ""
+		if s.HasPermissionForUser("adm", "staff", k) {
+			t.Errorf("%s darf der Zusatz-Administrator nicht haben", k)
+		}
+		if !ExtraAdminDenied(k) {
+			t.Errorf("%s fehlt in der Sperrliste", k)
+		}
+	}
+	// aus der Datenbank gelesene Kategorie-Sperre
+	s.permCache["admin"]["irgendwas.neu"] = ""
+	s.extraDeny = map[string]bool{"irgendwas.neu": true}
+	if s.HasPermissionForUser("adm", "staff", "irgendwas.neu") {
+		t.Error("Recht der gesperrten Kategorie darf nicht ankommen")
+	}
+	for _, k := range []string{"tickets.edit", "system.manage_users"} {
+		if all, _ := s.Scope("adm", "staff", k); !all {
+			t.Errorf("%s soll der Zusatz-Administrator haben", k)
+		}
+	}
+}
+
+// W3: Keyuser-Bereiche ohne Datensatzbezug sind nicht wählbar und kommen nie an.
+func TestExtraKeyuserSystemAreasDenied(t *testing.T) {
+	for _, a := range []string{"sync", "datanet", "devices", "esppdh", "app", "directory", "leitstand", "mcp", "services", "it", "energy", "system"} {
+		if ValidExtraArea(a) {
+			t.Errorf("Bereich %s darf nicht wählbar sein", a)
+		}
+	}
+	s := extraService()
+	s.extras["keysync"] = ExtraRole{Kind: ExtraKeyuser, Dept: "A", Areas: []string{"sync", "directory", "leitstand"}}
+	for _, k := range []string{"sync.admin", "directory.edit", "leitstand.view"} {
+		if s.HasPermissionForUser("keysync", "staff", k) {
+			t.Errorf("%s darf der Keyuser nicht bekommen", k)
+		}
+	}
+}
+
 func TestValidExtraArea(t *testing.T) {
 	for a, want := range map[string]bool{"faults": true, "mcp": false, "": false, "a.b": false, "A": false, "x y": false, "ms": true} {
 		if ValidExtraArea(a) != want {

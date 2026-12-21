@@ -378,6 +378,11 @@ func (h *Handler) adminHomeGate(w http.ResponseWriter, r *http.Request, u *users
 	if u == nil || !h.gateSubject(u.ID, string(u.Role)) || h.db == nil || strings.HasPrefix(r.URL.Path, "/abteilung/") {
 		return false
 	}
+	// Zusatz-Administrator: Personen ändert er nur im eigenen Abteilungsbaum (extra_role_guard.go), immer – auch bei
+	// Schalter „aus“ – und auf den Seiten ohne Abteilungsbezug, die sonst unbeschränkt sind.
+	if u.Role != users.RoleAdmin && h.rbac != nil && h.rbac.IsExtraAdmin(u.ID) && h.extraUserRouteGuard(w, r) {
+		return true
+	}
 	targets := adminHomeGateTargets(r)
 	if len(targets) == 0 {
 		return false
@@ -649,14 +654,14 @@ func (h *Handler) adminHomeTreeDecide(ctx context.Context, q adminHomeQ, actorID
 // Transaktion nach adminHomeLockTx (q = tx). ok=false → msg ist die Ablehnung (Lesefehler sperren ebenfalls). Im Modus
 // „report“ dieselbe Entscheidung, nur protokolliert. Der Aufrufer ruft nach dem Commit adminHomeCacheClear.
 func (h *Handler) adminHomeDeptTreeGuard(r *http.Request, q adminHomeQ, op adminHomeTreeOp) (ok bool, msg string) {
-	mode := h.adminHomeMode(r.Context())
-	if mode == "off" {
-		return true, ""
-	}
 	actor := getUser(r)
 	actorID := ""
 	if actor != nil {
 		actorID = actor.ID
+	}
+	mode := h.adminHomeModeFor(r.Context(), actorID) // Zusatz-Administrator: immer „on“
+	if mode == "off" {
+		return true, ""
 	}
 	dmsg, need, err := h.adminHomeTreeDecide(r.Context(), q, actorID, op)
 	if err != nil {

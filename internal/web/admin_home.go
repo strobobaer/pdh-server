@@ -299,6 +299,10 @@ func (h *Handler) adminHomeAllowedUntil(ctx context.Context, userID, fp string) 
 	if err := h.db.QueryRow(ctx, `SELECT department_id::text, role::text FROM users WHERE id = $1::uuid`, userID).Scan(&home, &role); err != nil {
 		return nil, time.Time{}, err
 	}
+	if role != "admin" && h.gateSubject(userID, role) && (home == nil || *home == "") {
+		// Zusatz-Administrator ohne Stammabteilung (gelöscht, Zwischenspeicher noch nicht neu): keine Rechte, nie „überall“
+		return []string{adminHomeNoDept}, time.Time{}, nil
+	}
 	if !h.gateSubject(userID, role) || home == nil || *home == "" { // die Grenze gilt nur für die Rolle „admin“ und die Zusatzrolle „Administrator“ (das Token kann veraltet sein)
 		return nil, time.Time{}, nil
 	}

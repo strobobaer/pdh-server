@@ -224,6 +224,9 @@ func (h *Handler) UserExternalCreateWeb(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
+	if h.extraUserGuard(w, r, "", f.Department) { // Zusatz-Administrator: nur in Abteilungen seines Baums
+		return
+	}
 	if ok, why := h.externalRoleOK(r, f.Role); !ok {
 		http.Error(w, why, http.StatusForbidden)
 		return
@@ -279,6 +282,9 @@ func (h *Handler) UserExternalSaveWeb(w http.ResponseWriter, r *http.Request) {
 		back("", errors.New(msg))
 		return
 	}
+	if h.extraUserGuard(w, r, id, f.Department) { // Zusatz-Administrator: Person und neue Abteilung im eigenen Baum
+		return
+	}
 	role := cur.Role
 	if f.Role != string(cur.Role) {
 		if ok, why := h.externalRoleOK(r, f.Role); !ok {
@@ -303,6 +309,9 @@ func (h *Handler) UserExternalSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
+	}
+	if h.extraKindOf(ctx, id) == "" {
+		h.extraRefresh(ctx) // ein Abteilungswechsel entzieht die Zusatzrolle (Migration 429): Rechte neu laden
 	}
 	h.addHistory(ctx, "user", id, "update", "", "", "",
 		"Zeitarbeitskraft geändert (Firma "+f.Agency+", Einsatzende "+vu.Format("02.01.2006")+", Anmeldeart "+externalModeLabel(f.Mode)+")", getUser(r).ID)

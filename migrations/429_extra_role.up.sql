@@ -1,10 +1,11 @@
 -- 429_extra_role.up.sql
--- Zusatzrolle (0.82.305): neben der normalen Rolle eine zweite Auswahl am Benutzer – „Keyuser“ (Bereichsadministrator seiner
+-- Zusatzrolle (0.82.306): neben der normalen Rolle eine zweite Auswahl am Benutzer – „Keyuser“ (Bereichsadministrator seiner
 -- Abteilung) oder „Administrator“ (alle Rechte, aber immer mit Stammabteilung und Kennwortabfrage außerhalb davon).
 --
 -- 1. Spalten am Benutzer: Art der Zusatzrolle, die Abteilung, für die sie vergeben wurde, die gewählten Bereiche (nur Keyuser),
 --    wer sie wann vergeben hat. Die Zusatzrolle gilt nur, solange users.department_id noch die Abteilung der Vergabe ist.
--- 2. Ein Abteilungswechsel (auch das Löschen der Abteilung) entzieht die Zusatzrolle sofort – in der Datenbank, nicht erst im Programm.
+-- 2. Ein Abteilungswechsel (auch das Löschen der Abteilung), das Stilllegen des Kontos und die Rolle „admin“ entziehen die
+--    Zusatzrolle sofort – in der Datenbank, nicht erst im Programm (die Spalten werden geleert: sie lebt nie still wieder auf).
 -- 3. Neue Rechte: Zusatzrolle „Administrator“ ernennen/entziehen (users.extra_role_admin) und Zusatzrolle „Keyuser“
 --    ernennen/entziehen (users.extra_role_keyuser). Beide nur überall, nur Rolle admin (neue Funktion: niemand verliert etwas).
 --    Die Vorgesetzten einer Abteilung ernennen Keyuser ihrer Abteilung auch ohne das Recht (Prüfung im Programm).
@@ -25,9 +26,12 @@ END $$;
 CREATE OR REPLACE FUNCTION users_extra_role_dept_guard() RETURNS trigger AS $$
 BEGIN
     IF OLD.extra_role IS NOT NULL AND NEW.extra_role IS NOT DISTINCT FROM OLD.extra_role
-       AND NEW.department_id IS DISTINCT FROM OLD.department_id THEN
+       AND (NEW.department_id IS DISTINCT FROM OLD.department_id OR NEW.active IS NOT TRUE OR NEW.role::text = 'admin') THEN
         INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message)
-        VALUES ('user', OLD.id, 'update', 'Zusatzrolle', OLD.extra_role, '', 'Zusatzrolle automatisch entzogen (Abteilungswechsel)');
+        VALUES ('user', OLD.id, 'update', 'Zusatzrolle', OLD.extra_role, '',
+                CASE WHEN NEW.department_id IS DISTINCT FROM OLD.department_id THEN 'Zusatzrolle automatisch entzogen (Abteilungswechsel)'
+                     WHEN NEW.role::text = 'admin' THEN 'Zusatzrolle automatisch entzogen (Rolle Administrator)'
+                     ELSE 'Zusatzrolle automatisch entzogen (Konto stillgelegt)' END);
         NEW.extra_role := NULL;
         NEW.extra_role_dept_id := NULL;
         NEW.extra_role_areas := '{}';
@@ -41,7 +45,8 @@ END $$ LANGUAGE plpgsql;
 -- erst die Auslösung trg_pdh_users_department_sync nach. Diese hier heißt später im Alphabet und sieht damit das Endergebnis.
 DROP TRIGGER IF EXISTS users_extra_role_dept ON users;
 CREATE TRIGGER users_extra_role_dept BEFORE UPDATE ON users
-    FOR EACH ROW WHEN (OLD.extra_role IS NOT NULL AND OLD.department_id IS DISTINCT FROM NEW.department_id)
+    FOR EACH ROW WHEN (OLD.extra_role IS NOT NULL AND (OLD.department_id IS DISTINCT FROM NEW.department_id
+                       OR NEW.active IS NOT TRUE OR NEW.role::text = 'admin'))
     EXECUTE FUNCTION users_extra_role_dept_guard();
 
 INSERT INTO permissions (key, label, category) VALUES

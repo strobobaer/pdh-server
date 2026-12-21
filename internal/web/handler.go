@@ -4784,6 +4784,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	userID := strings.TrimSpace(r.FormValue("user_id"))
+	// Zusatz-Administrator: nur Personen seines Abteilungsbaums, nur in Abteilungen daraus (extra_role_guard.go)
+	if h.extraUserGuard(w, r, userID, r.FormValue("department")) {
+		return
+	}
 	username := strings.TrimSpace(r.FormValue("username"))
 	email := strings.TrimSpace(r.FormValue("email"))
 	firstName := strings.TrimSpace(r.FormValue("first_name"))
@@ -4973,7 +4977,12 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 	common(currentUser, managerID)
 	roleChanged := role != currentUser.Role
 	currentUser.Role = role
-	extraBefore := h.extraKindOf(ctx, userID) // Zusatzrolle vor dem Speichern: ein Abteilungswechsel entzieht sie (extra_role.go)
+	// Zusatzrolle vor dem Speichern: ein Abteilungswechsel entzieht sie (extra_role.go). Der Stand kommt aus dem
+	// Zwischenspeicher der Rechte, nicht aus einem ungesperrten Lesen der Zeile (kein Wettlauf mit einer Vergabe).
+	extraBefore := ""
+	if e, ok := h.rbac.ExtraRoleOf(userID); ok {
+		extraBefore = e.Kind
+	}
 	if err := h.users.UpdateWithPassword(ctx, currentUser, password); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

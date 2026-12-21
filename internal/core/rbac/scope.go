@@ -41,6 +41,7 @@ func AreaAdminKey(permissionKey string) string {
 // Einzelberechtigung hat Vorrang vor der Rolle; das Bereichsadministrator-
 // Recht kommt hinzu. userID "" prüft nur die Rolle.
 func (s *Service) Scope(userID, roleKey, permissionKey string) (all bool, departments []string) {
+	s.touchExtras()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	switch s.hierMode {

@@ -290,9 +290,45 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Zusatz-Administrator: nur unterhalb der eigenen Stammabteilung, nie mit Kennwort (extra_role_guard.go).
+	if h.extraActor(r) != nil {
+		t, k := id, "save"
+		if t == "" {
+			k = "create"
+			if err := tx.QueryRow(ctx, `SELECT id::text FROM departments WHERE lower(name) = lower($1)`, name).Scan(&t); err != nil && !isNoRows(err) {
+				orgRedirect(w, r, "departments", "", err)
+				return
+			} else if t != "" {
+				k = "revive"
+			}
+		}
+		if msg := h.extraTreeCheck(r, k, t, parent, global, strings.TrimSpace(r.FormValue("manager_id"))); msg != "" {
+			orgRedirect(w, r, "departments", "", errors.New(msg))
+			return
+		}
+	}
+	// Der Vorgesetzte einer Abteilung ernennt Keyuser (extra_role.go): ihn setzen oder wechseln nur Administratoren ohne
+	// Stammabteilung (sonst könnte sich jeder mit „Benutzer verwalten“ selbst zum Vorgesetzten machen).
+	{
+		t := id
+		if t == "" {
+			_ = tx.QueryRow(ctx, `SELECT id::text FROM departments WHERE lower(name) = lower($1)`, name).Scan(&t)
+		}
+		curManager := ""
+		if t != "" {
+			if err := tx.QueryRow(ctx, `SELECT COALESCE(manager_id::text, '') FROM departments WHERE id = $1::uuid`, t).Scan(&curManager); err != nil && !isNoRows(err) {
+				orgRedirect(w, r, "departments", "", err)
+				return
+			}
+		}
+		if !strings.EqualFold(strings.TrimSpace(r.FormValue("manager_id")), curManager) && !h.extraActorFull(ctx, getUser(r)) {
+			orgRedirect(w, r, "departments", "", errors.New("Den Vorgesetzten einer Abteilung setzt oder wechselt nur ein Administrator ohne Stammabteilung. Es wurde nichts geändert."))
+			return
+		}
+	}
 	// Abteilungsbaum im Bereich der Stammabteilung eines Administrators: Umhängen und Wiederbeleben nur mit frischer
 	// Kennwort-Bestätigung (sonst ließe sich die Abteilungsgrenze ohne Kennwort verschieben). Lesefehler lehnen ab.
-	if h.adminHomeMode(ctx) != "off" {
+	if h.adminHomeModeFor(ctx, getUser(r).ID) != "off" {
 		target, kind := id, "move"
 		if target == "" { // „anlegen“ mit vorhandenem Namen belebt eine frühere Abteilung wieder
 			if err := tx.QueryRow(ctx, `SELECT id::text FROM departments WHERE lower(name) = lower($1)`, name).Scan(&target); err != nil && !isNoRows(err) {
@@ -345,7 +381,7 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 		err = tx.Commit(ctx)
 	}
 	if err == nil {
-		adminHomeCacheClear() // erst nach dem Commit: der Zwischenspeicher der Grenze liest den neuen Stand
+		h.extraRefresh(ctx) // erst nach dem Commit: Zwischenspeicher der Grenze und der Zusatzrollen lesen den neuen Stand
 	}
 	orgRedirect(w, r, "departments", "Abteilung gespeichert", err)
 }
@@ -371,6 +407,10 @@ func (h *Handler) DepartmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		orgRedirect(w, r, "departments", "", err)
 		return
 	}
+	if msg := h.extraTreeCheck(r, "delete", id, "", false, ""); msg != "" { // Zusatz-Administrator: nur unterhalb der Stammabteilung
+		orgRedirect(w, r, "departments", "", errors.New(msg))
+		return
+	}
 	if ok, msg := h.adminHomeDeptTreeGuard(r, tx, adminHomeTreeOp{kind: "delete", target: id}); !ok {
 		orgRedirect(w, r, "departments", "", errors.New(msg))
 		return
@@ -380,7 +420,7 @@ func (h *Handler) DepartmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = tx.Commit(ctx)
 		if err == nil {
-			adminHomeCacheClear()
+			h.extraRefresh(ctx) // Zusatzrollen der Personen dieser Abteilung entfallen mit ihr (Migration 429)
 		}
 	}
 	if err == nil && tag.RowsAffected() == 0 {

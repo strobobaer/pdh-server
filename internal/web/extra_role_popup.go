@@ -1,6 +1,6 @@
 package web
 
-// Kennwortabfrage als Popup für den Zusatz-Administrator (0.82.305, Entwurf Zusatzrolle).
+// Kennwortabfrage als Popup für den Zusatz-Administrator (0.82.306, Entwurf Zusatzrolle).
 //
 // Statt der Weiterleitung auf /abteilung/freigeben antwortet die Abteilungsgrenze (admin_home_gate.go) einer Person mit der
 // Zusatzrolle „Administrator“ mit der Abfrage selbst:

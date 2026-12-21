@@ -15,12 +15,16 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 - In der Benutzerstammdaten gibt es den Reiter „Zusatzrolle“ mit der Auswahl keine, Keyuser oder Administrator.
 - Ein Keyuser ist Bereichsadministrator für die Abteilung der Person; die Bereiche werden aus einer Liste gewählt (Vorgabe: alle). Ernennen und Entziehen dürfen nur der Abteilungsleiter und ein Administrator.
-- Ein Zusatz-Administrator hat alle Rechte, aber nur in seiner Stammabteilung. Außerhalb fragt ein Fenster nach dem eigenen Kennwort (15 Minuten je Abteilung und Sitzung); danach läuft die Aktion weiter.
+- Ein Zusatz-Administrator hat alle Rechte der Abteilungsarbeit, aber nur in seiner Stammabteilung. Außerhalb fragt ein Fenster nach dem eigenen Kennwort (15 Minuten je Abteilung und Sitzung); danach läuft die Aktion weiter.
 - Die Zusatzrolle wird im Protokoll festgehalten, die Administratoren werden benachrichtigt. Bei einem Abteilungswechsel entfällt sie automatisch.
 
 ### Sicherheit
 - Neue Rechte „Zusatzrolle Administrator vergeben“ und „Zusatzrolle Keyuser vergeben“ (`users.extra_role_admin`, `users.extra_role_keyuser`); den Zusatz-Administrator ernennt oder entzieht nur ein Administrator ohne Stammabteilung, nie für sich selbst.
 - Die Abteilungsgrenze des Zusatz-Administrators gilt immer, auch wenn der Schalter „Abteilungsgrenze“ auf „aus“ oder „nur melden“ steht; Zugangsschlüssel bleiben in der Stammabteilung.
+- System- und Sicherheitsfunktionen bleiben den Administratoren vorbehalten: Der Zusatz-Administrator bekommt keine Rechte der Kategorien „System & Sicherheit“, Dienste, KI-Zugang, VPN und Datennetz, keine Rollenverwaltung, keine Sicherung und keinen Schalter „Abteilungsgrenze“.
+- Der Zusatz-Administrator ändert den Abteilungsbaum nur unterhalb seiner Stammabteilung (nie die eigene, nie mit Kennwort) und Personen nur im eigenen Abteilungsbaum; Administratoren und Personen ohne Abteilung nie, fremde Abteilungen nur nach Kennwort-Freigabe.
+- Fällt die Stammabteilung, die Abteilung der Person oder das Konto weg oder wird die Rolle „Administrator“ vergeben, wird die Zusatzrolle sofort geleert (sie lebt später nicht wieder auf); der Rechte-Zwischenspeicher liest die Zusatzrollen spätestens nach wenigen Sekunden neu.
+- Den Vorgesetzten einer Abteilung setzt nur ein Administrator ohne Stammabteilung; ein Vorgesetzter vergibt Keyuser-Bereiche nur, wenn er dort selbst Bereichsadministrator der Abteilung ist. Bereiche ohne Datensatzbezug (Sync, Datennetz, Geräte, ESPPDH, App, Verzeichnis, Leitstand, IT, Energie, Dienste, KI-Zugang) sind für Keyuser nicht wählbar.
 
 ## [0.82.305] – 2026-12-21
 
