@@ -239,6 +239,11 @@ func (h *Handler) workMoveOne(r *http.Request, k workKind, id, target string, wa
 	if !h.recordInScope(ctx, h.requestScope(r), k.Module, id) {
 		return workMoveOutcome{code: http.StatusNotFound, err: uiError("Vorgang nicht gefunden")}
 	}
+	// Sitzung über den QR-Sprung: Störungen und Tickets nur wie im Abschluss-Assistenten (scan_jump.go); andere
+	// Sitzungen laufen unverändert durch
+	if (k.Key == "fault" || k.Key == "ticket") && h.scanStrict(r) && !h.scanMayFinish(r, completionKinds[k.Key], id) {
+		return workMoveOutcome{code: http.StatusForbidden, err: uiError(msgScanFinishDenied)}
+	}
 	// Rechte vor den Status-Prüfungen (ohne Recht: 403, nicht „unverändert“ oder 409).
 	// Ohne Abfrage nur mit work.board_move UND dem Bearbeiten-Recht der Art am Vorgang,
 	// nach „Erledigt“ zusätzlich mit ihrem Abschluss-Recht – wie einzeln über die Seite.

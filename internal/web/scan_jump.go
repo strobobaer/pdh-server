@@ -222,6 +222,18 @@ func (h *Handler) scanFinishFor(r *http.Request, assetID, q string) scanFinishVi
 	return v
 }
 
+var scanFinishAPIRe = regexp.MustCompile(`(?i)^/api/v1/(faults|tickets)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/(?:resolve|status)/?$`)
+
+// scanFinishAPIRoute: Weg der Schnittstelle, der eine Störung oder ein Ticket löst oder ihren Status ändert
+// (art fault | ticket, Vorgang). Die Oberflächenwege sichert scanFinishGate (handler.go), die Tafel workMoveOne.
+func scanFinishAPIRoute(path string) (kind, id string, ok bool) {
+	m := scanFinishAPIRe.FindStringSubmatch(path)
+	if m == nil {
+		return "", "", false
+	}
+	return map[string]string{"faults": "fault", "tickets": "ticket"}[strings.ToLower(m[1])], strings.ToLower(m[2]), true
+}
+
 // scanFinishGate: Sperre vor den übrigen Wegen, einen Störungs- oder Ticketstatus zu ändern oder zu lösen. In einer
 // Sprung-Sitzung gilt dieselbe strenge Regel wie im Abschluss-Assistenten (scanMayFinish); andere Sitzungen laufen
 // unverändert durch.

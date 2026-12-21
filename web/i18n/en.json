@@ -5869,5 +5869,18 @@
  "Der Kommentar konnte nicht gespeichert werden – vielleicht ist die Meldung inzwischen abgeschlossen.": "The comment could not be saved – the report may have been closed in the meantime.",
  "Fertigmelden über den QR-Code dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "Only maintenance staff and people responsible for the machine who have the right to close items may mark them as done via the QR code.",
  "Fertig gemeldet.": "Marked as done.",
- "Du wirst gleich automatisch abgemeldet.": "You will be logged out automatically shortly."
+ "Du wirst gleich automatisch abgemeldet.": "You will be logged out automatically shortly.",
+ "Das hat nicht geklappt.": "That did not work.",
+ "Bitte mindestens 3 Zeichen eingeben.": "Please enter at least 3 characters.",
+ "Zu dieser Anlage gibt es offene Meldungen. Was möchtest du tun?": "This machine has open reports. What would you like to do?",
+ "Zu dieser Anlage gibt es keine offenen Meldungen.": "This machine has no open reports.",
+ "Meldung wählen": "Choose a report",
+ "Kommentar (freiwillig beim Fertigmelden)": "Comment (optional when completing)",
+ "Fertigmelden dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "Only maintenance staff and plant owners with the right to complete may mark this as done.",
+ "Assistent": "Wizard",
+ "Oder kurz melden – in deinem Namen:": "Or report briefly – in your name:",
+ "Fehlerart": "Type of fault",
+ "elektrisch": "electrical",
+ "mechanisch": "mechanical",
+ "Melden": "Report"
 }
