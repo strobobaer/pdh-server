@@ -373,7 +373,13 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 
 ### Stand der Umgebungen
 
-- **Stand 21.12.2026:** `main` = 0.82.308 (gepusht). Seit 0.82.302 gemergt: Klänge (302), Abteilungsgrenze Paket A mit Schalter
+- **Stand 21.12.2026 (abends):** `main` = 0.82.314 (gepusht). Seit 0.82.309 gemergt: Anlagen-Scan Teil C (309), Reiter
+  „Meldungen“ und „Ersatzteile“ im Vorgangsstamm (310), Kiosk-Terminals über Cloudflare (311, Migration 431), Dokumente statt
+  Verlauf in der dritten Spalte des Lesebereichs (312; Gäste behalten den Verlauf), Stücklisten für Ersatzteile (313/314,
+  Migrationen 432/433, Recht `inventory.bom`, Seite Material → Stücklisten, Kasten im Reiter „Ersatzteile“). Offen:
+  Stücklisten Paket 3/4 (Verknüpfung Anlage, Import), Wartungs-Detailseite ohne Reiter „Ersatzteile“, Browserabnahme
+  der Dokumentenspalte und des Stücklisten-Kastens, Integrationslauf auf frischer Postgres für 432/433.
+- **Stand 21.12.2026 (früher):** `main` = 0.82.308. Seit 0.82.302 gemergt: Klänge (302), Abteilungsgrenze Paket A mit Schalter
   (303), Passwort-Knopf im Benutzermenü (304), Kachel „Offene Vorgänge“ nutzt die Kachelhöhe (305), RFID-Karten einlernen
   (306, Migration 429, Seite `/cards`; Folgepaket: Pepper und altes Feld `users.rfid_uid` entfernen), Zusatzrolle Keyuser und
   Zusatz-Administrator (307, Migration 430, Erlaubnisliste in `internal/core/rbac/extra.go`; Vorgesetzte setzt nur ein

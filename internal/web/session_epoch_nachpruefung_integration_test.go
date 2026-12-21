@@ -207,6 +207,7 @@ func TestSystemUserWriteRoutesNeedUsersSystem(t *testing.T) {
 		"/users/{id}/qualifications/{qid}/delete": "wie /qualifications: Verwaltung des Kontos oder Vorgesetzte (userAccess)",
 		"/users/{id}/mail-notifications":          "mayManageAccount (user_mail.go)",
 		"/users/{id}/test-mail":                   "mayManageAccount (user_mail.go)",
+		"/users/{id}/extra-role":                  "Zusatzrolle: Handler lehnt Systembenutzer selbst ab (extraTargetOK, extra_role.go)",
 	}
 	have := map[string]bool{}
 	for _, rt := range routes {
