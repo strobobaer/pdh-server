@@ -217,7 +217,7 @@ func (h *Handler) adminHomeBatchBlocks(ctx context.Context, uid, role string) fu
 // adminHomeRestricted: gilt für die handelnde Person der Anfrage die Abteilungsgrenze?
 func (h *Handler) adminHomeRestricted(r *http.Request) bool {
 	u := getUser(r)
-	if u == nil || u.Role != users.RoleAdmin {
+	if u == nil || !h.gateSubject(u.ID, string(u.Role)) {
 		return false
 	}
 	return len(h.adminHomeDepts(r.Context(), u.ID, string(u.Role))) > 0
@@ -379,14 +379,19 @@ func adminHomeGateTargets(r *http.Request) []adminHomeTarget {
 // nur protokolliert. Lesende Aufrufe leiten zur Kennwortabfrage, schreibende (und Teilabrufe von htmx) antworten
 // 403 mit Hinweis.
 func (h *Handler) adminHomeGate(w http.ResponseWriter, r *http.Request, u *users.User) bool {
-	if u == nil || string(u.Role) != "admin" || h.db == nil || strings.HasPrefix(r.URL.Path, "/abteilung/") {
+	if u == nil || !h.gateSubject(u.ID, string(u.Role)) || h.db == nil || strings.HasPrefix(r.URL.Path, "/abteilung/") {
 		return false
+	}
+	// Zusatz-Administrator: Personen ändert er nur im eigenen Abteilungsbaum (extra_role_guard.go), immer – auch bei
+	// Schalter „aus“ – und auf den Seiten ohne Abteilungsbezug, die sonst unbeschränkt sind.
+	if u.Role != users.RoleAdmin && h.rbac != nil && h.rbac.IsExtraAdmin(u.ID) && h.extraUserRouteGuard(w, r) {
+		return true
 	}
 	targets := adminHomeGateTargets(r)
 	if len(targets) == 0 {
 		return false
 	}
-	mode := h.adminHomeMode(r.Context())
+	mode := h.adminHomeModeFor(r.Context(), u.ID)
 	fp := sessionFingerprint(r.Context())
 	if mode == "off" { // ohne Cookie (Karte am Leitstand, Bearer): nur die Stammabteilung, keine Freigabe möglich
 		return false
@@ -431,6 +436,10 @@ func (h *Handler) adminHomeGate(w http.ResponseWriter, r *http.Request, u *users
 		h.adminHomeRefuse(w, r, http.StatusForbidden, msgAdminHomeBearer)
 		return true
 	}
+	if h.rbac != nil && h.rbac.IsExtraAdmin(u.ID) { // Zusatz-Administrator: Kennwortabfrage als Popup, die Aktion läuft danach weiter
+		h.extraUnlockPopup(w, r, missing)
+		return true
+	}
 	if r.Method == http.MethodGet && r.Header.Get("HX-Request") == "" {
 		http.Redirect(w, r, adminHomeUnlockURL(missing, r.URL.RequestURI()), http.StatusFound)
 		return true
@@ -462,7 +471,7 @@ func (h *Handler) withAPIAdminActor(r *http.Request) *http.Request {
 		return r
 	}
 	sub, _ := claims["sub"].(string)
-	if role, _ := claims["role"].(string); sub == "" || role != "admin" {
+	if role, _ := claims["role"].(string); sub == "" || !h.gateSubject(sub, role) {
 		return r
 	}
 	fp := ""
@@ -485,7 +494,7 @@ func (h *Handler) adminHomeAPIGate(w http.ResponseWriter, r *http.Request, path 
 		return false
 	}
 	m := adminHomeRecordRe.FindStringSubmatch(path)
-	mode := h.adminHomeMode(r.Context())
+	mode := h.adminHomeModeFor(r.Context(), act.uid)
 	if m == nil || mode == "off" {
 		return false
 	}
@@ -649,14 +658,14 @@ func (h *Handler) adminHomeTreeDecide(ctx context.Context, q adminHomeQ, actorID
 // Transaktion nach adminHomeLockTx (q = tx). ok=false → msg ist die Ablehnung (Lesefehler sperren ebenfalls). Im Modus
 // „report“ dieselbe Entscheidung, nur protokolliert. Der Aufrufer ruft nach dem Commit adminHomeCacheClear.
 func (h *Handler) adminHomeDeptTreeGuard(r *http.Request, q adminHomeQ, op adminHomeTreeOp) (ok bool, msg string) {
-	mode := h.adminHomeMode(r.Context())
-	if mode == "off" {
-		return true, ""
-	}
 	actor := getUser(r)
 	actorID := ""
 	if actor != nil {
 		actorID = actor.ID
+	}
+	mode := h.adminHomeModeFor(r.Context(), actorID) // Zusatz-Administrator: immer „on“
+	if mode == "off" {
+		return true, ""
 	}
 	dmsg, need, err := h.adminHomeTreeDecide(r.Context(), q, actorID, op)
 	if err != nil {
@@ -773,7 +782,7 @@ func (h *Handler) adminHomeDeptChangeGuard(r *http.Request, q adminHomeQ, target
 // Administrator dieser Anfrage beschränkt. nil = keine Beschränkung. Für die Abkürzungen „Administrator sieht alles“.
 func (h *Handler) adminHomeLimit(r *http.Request) []string {
 	u := getUser(r)
-	if u == nil || u.Role != users.RoleAdmin {
+	if u == nil || !h.gateSubject(u.ID, string(u.Role)) {
 		return nil
 	}
 	return h.adminHomeDepts(r.Context(), u.ID, string(u.Role))
@@ -828,13 +837,13 @@ func (h *Handler) adminHomeBodyGuard(w http.ResponseWriter, r *http.Request) boo
 	if h.db == nil || h.users == nil {
 		return false
 	}
-	mode := h.adminHomeMode(r.Context())
-	if mode == "off" {
-		return false
-	}
 	uid, _ := h.requestCredentials(r)
 	if uid == "" {
 		return false // ohne Anmeldedaten lehnt die Route selbst ab
+	}
+	mode := h.adminHomeModeFor(r.Context(), uid)
+	if mode == "off" {
+		return false
 	}
 	deny := func(msg string) bool {
 		if mode != "on" {
@@ -849,7 +858,7 @@ func (h *Handler) adminHomeBodyGuard(w http.ResponseWriter, r *http.Request) boo
 		componentLog("rechte").Error().Err(err).Str("person", uid).Msg("Stammabteilung: Person der Schreibanfrage nicht ladbar")
 		return deny(msgAdminHomeUnread)
 	}
-	if u.Role != users.RoleAdmin {
+	if !h.gateSubject(u.ID, string(u.Role)) {
 		return false
 	}
 	ctx := adminActorCtx(r, u)

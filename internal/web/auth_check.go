@@ -564,6 +564,11 @@ func (h *Handler) checkCardAt(r *http.Request, uid, method string, accept authAc
 	if !allowed {
 		return h.authFailSender(r, store, skeys, now, unknown(denied), reject)
 	}
+	// Letzte Anmeldung mit der Karte festhalten (Seite „Karten“; nur Hash, nie die Nummer). Nicht am Spiegel
+	// (nur lesende Datenbank) und nie mit einer Testprüfung der Karte.
+	if h.cardLookupFn == nil && h.db != nil && h.users != nil && !h.Mirror().On {
+		h.users.TouchCard(context.WithoutCancel(ctx), uid)
+	}
 	out.OK, out.User = true, u
 	return out
 }

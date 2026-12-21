@@ -87,8 +87,9 @@ var permImplies = map[string][]string{
 	"sync.edit": {"sync.view"}, "sync.run": {"sync.view"},
 	"datanet.edit": {"datanet.view"},
 	"shifts.edit":  {"shifts.view"}, "shifts.duties": {"shifts.view"},
-	"attendance.edit": {"attendance.view"},
-	"hmi.manage":      {"hmi.view"}, "hmi.control": {"hmi.view"},
+	"attendance.edit":     {"attendance.view"},
+	"people.cards.delete": {"people.cards.view"}, // Karten löschen schließt die Seite „Karten“ ein (user_cards.go)
+	"hmi.manage":          {"hmi.view"}, "hmi.control": {"hmi.view"},
 	"import.write": {"import.read"}, "import.execute": {"import.read"}, "import.tia": {"import.read"},
 	"export.write": {"export.read"}, "export.execute": {"export.read"},
 	"printers.manage": {"printers.use"},
@@ -101,6 +102,8 @@ var permImplies = map[string][]string{
 
 // permStandalone: Rechte ohne Kette – mit Begründung (Entwurf 3.3 und Bereiche ohne Leserecht).
 var permStandalone = map[string]string{
+	"users.extra_role_admin":      "Zusatzrolle Administrator vergeben: Außenwirkung, nur überall und nur für die Rolle admin ohne Stammabteilung",
+	"users.extra_role_keyuser":    "Zusatzrolle Keyuser vergeben: eigenständig (die Vorgesetzten der Abteilung dürfen es auch ohne dieses Recht)",
 	"forms.slides":                "Öffentliche Anzeige ohne Anmeldung: nur ausdrücklich, nur überall",
 	"services.view":               "Dienste: nur Lesestufe, es gibt kein Tätigkeitsrecht darüber",
 	"services.terminal":           "Shell auf dem Linux-Host: nur einzeln, nur überall",

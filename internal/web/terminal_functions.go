@@ -752,6 +752,7 @@ type pdhTerminalView struct {
 	Route                                           string // Verbindungsweg: „LAN“ oder „Tailnet“
 	TailnetHint                                     bool   // seit über 3 Tagen nur Firmennetz trotz Tailnet-Name (terminal_tailnet_hint.go)
 	Online, Revoked                                 bool
+	CardsEnroll                                     bool // Karten anlernen erlaubt (user_cards.go)
 	LastSeen, Paired, RevokedAt, Link               string
 }
 
@@ -759,7 +760,7 @@ type pdhTerminalView struct {
 func (h *Handler) loadPDHTerminals(ctx context.Context) ([]pdhTerminalView, error) {
 	nameSet := h.terminalTailnetNameSetAt(ctx, h.tailnetTopologyOf(ctx)) // eine Abfrage je Aufruf
 	rows, err := h.db.Query(ctx, `SELECT d.id::text, d.name, u.id::text, u.first_name, u.last_name, u.username,
-			d.client_version, d.admin_url, d.local_port, d.route, d.created_at, d.last_seen_at, d.revoked_at, s.updated_at
+			d.client_version, d.admin_url, d.local_port, d.route, d.created_at, d.last_seen_at, d.revoked_at, s.updated_at, d.cards_enroll
 		FROM terminal_devices d JOIN users u ON u.id = d.user_id
 		LEFT JOIN app_settings s ON s.key = $1 || d.id::text
 		WHERE d.client_kind = 'terminal'
@@ -777,7 +778,7 @@ func (h *Handler) loadPDHTerminals(ctx context.Context) ([]pdhTerminalView, erro
 		var seen, revoked, tailnetSeen *time.Time
 		var lport *int
 		var route *string
-		if err := rows.Scan(&v.DeviceID, &v.Name, &v.UserID, &first, &last, &uname, &v.Version, &v.AdminURL, &lport, &route, &created, &seen, &revoked, &tailnetSeen); err != nil {
+		if err := rows.Scan(&v.DeviceID, &v.Name, &v.UserID, &first, &last, &uname, &v.Version, &v.AdminURL, &lport, &route, &created, &seen, &revoked, &tailnetSeen, &v.CardsEnroll); err != nil {
 			return nil, err
 		}
 		if p := terminalLocalPortOrDefault(lport); p != terminalDefaultLocalPort {

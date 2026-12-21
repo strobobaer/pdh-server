@@ -67,7 +67,11 @@
       <div class="sub">Gekoppelt am {{.Paired}}{{if .Revoked}} · gesperrt am {{.RevokedAt}}{{else}} · zuletzt gemeldet {{.LastSeen}}{{end}}</div>
       {{if .TailnetHint}}<div class="sub" style="color:var(--warn)"><i class="ti ti-alert-triangle"></i> Seit über 3 Tagen nur über das Firmennetz, obwohl ein Tailnet-Name hinterlegt ist. Am Terminal prüfen, ob Tailscale angemeldet ist.</div>{{end}}
     </div>
-    <div class="kt-actions">{{template "terminal-gear" .}} <a class="btn btn-small" href="{{.Link}}"><i class="ti ti-settings"></i> Einstellungen</a></div>
+    <div class="kt-actions">{{template "terminal-gear" .}} <a class="btn btn-small" href="{{.Link}}"><i class="ti ti-settings"></i> Einstellungen</a>
+      {{if not .Revoked}}<form method="POST" action="/core/settings/pdh-terminals/{{.DeviceID}}/cards" style="display:inline">
+        <input type="hidden" name="enabled" value="{{if .CardsEnroll}}0{{else}}1{{end}}">
+        <button class="btn btn-small" type="submit" title="{{if .CardsEnroll}}Personen dürfen an diesem Terminal ihre RFID-Karte anlernen. Zum Sperren klicken.{{else}}Personen können an diesem Terminal keine Karte anlernen. Zum Erlauben klicken.{{end}}"><i class="ti ti-id-badge-2"></i> Karten anlernen: {{if .CardsEnroll}}erlaubt{{else}}gesperrt{{end}}</button>
+      </form>{{end}}</div>
   </div>
 </div>
 {{else}}

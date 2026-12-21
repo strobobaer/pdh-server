@@ -27,7 +27,8 @@
         <input id="ux-pw" type="password" name="password" class="form-input" autocomplete="new-password" minlength="8">
         {{if .AdminPasswordHint}}<div class="rec-sub" style="font-size:11px;margin-top:3px">{{.AdminPasswordHint}}</div>{{end}}</div>
       <div class="form-group" id="ux-card-row"{{if eq $u.LoginMode "password"}} style="display:none"{{end}}><label class="form-label" for="ux-card">Karte (RFID)</label>
-        <input id="ux-card" name="rfid_uid" class="form-input" value="{{maskCard $u.RFIDUID}}" maxlength="100"></div>
+        <input id="ux-card" name="rfid_uid" class="form-input" value="{{maskCard $u.RFIDUID}}" maxlength="100">{{if $u.CardCount}}
+        <div class="rec-sub" style="font-size:11.5px;margin-top:3px" data-card-hint><i class="ti ti-id-badge-2"></i> {{$u.CardCount}} angelernte Karte{{if ne $u.CardCount 1}}n{{end}} – verlorene Karten unter Personal → Karten löschen{{if $u.CanDeleteCards}} (<a href="/cards" style="color:var(--accent)">Seite Karten</a>){{end}}.</div>{{end}}</div>
     </div>
     <p class="rec-sub" style="margin:8px 0 0"><i class="ti ti-info-circle"></i> Zeitarbeitskräfte haben keine E-Mail-Adresse, kein Telefon, keine Privatdaten und keinen Urlaubsanspruch.</p>
     <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>

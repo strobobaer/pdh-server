@@ -24,6 +24,39 @@ im Kapitel „Versionen & Updates“ an.
 - Hinweis: Mit der Vorgabe „Kommentare ohne Anmeldung: an“ sehen Personen ohne Anmeldung nach dem Update über den QR-Code die Titel der offenen Störungen und Tickets der Anlage; wer das nicht möchte, schaltet den Schalter in den Core-Einstellungen aus.
 - Die Seiten „/a/…“ (QR-Infoseite), „/work/…“ (Lesebereich) und „/complete/…“ (Abschluss) prüfen jetzt auch die Stammabteilung der Administratoren.
 
+## [0.82.307] – 2026-12-21
+
+### Neu
+- In der Benutzerstammdaten gibt es den Reiter „Zusatzrolle“ mit der Auswahl keine, Keyuser oder Administrator.
+- Ein Keyuser ist Bereichsadministrator für die Abteilung der Person; die Bereiche werden aus einer Liste gewählt (Vorgabe: alle). Ernennen und Entziehen dürfen nur der Vorgesetzte der Abteilung und ein Administrator ohne Stammabteilung. Den Vorgesetzten einer Abteilung setzt nur noch ein Administrator ohne Stammabteilung.
+- Ein Zusatz-Administrator hat die Rechte der Abteilungsarbeit in seiner Stammabteilung samt Unterabteilungen (feste Erlaubnisliste), nicht „Administrator überall“. Fremde Abteilungen gibt ein Fenster mit dem eigenen Kennwort frei (15 Minuten je Abteilung; Datensätze und Schreibwege prüfen die Freigabe je Sitzung, die Rechte selbst gelten für die Person 15 Minuten auch in einer zweiten Sitzung); Systemfunktionen bleiben den Administratoren vorbehalten.
+- Die Zusatzrolle wird im Protokoll festgehalten, die Administratoren werden benachrichtigt. Bei einem Abteilungswechsel entfällt sie automatisch.
+
+### Sicherheit
+- Neue Rechte „Zusatzrolle Administrator vergeben“ und „Zusatzrolle Keyuser vergeben“ (`users.extra_role_admin`, `users.extra_role_keyuser`); den Zusatz-Administrator ernennt oder entzieht nur ein Administrator ohne Stammabteilung, nie für sich selbst.
+- Die Abteilungsgrenze des Zusatz-Administrators gilt immer, auch wenn der Schalter „Abteilungsgrenze“ auf „aus“ oder „nur melden“ steht; Zugangsschlüssel bleiben in der Stammabteilung.
+- Der Zusatz-Administrator bekommt nur Rechte von einer Erlaubnisliste (Lesen und Tätigkeiten der Abteilungsarbeit, Benutzerverwaltung im eigenen Baum) und nur in seiner Stammabteilung samt Unterabteilungen. Alles andere – Systemfunktionen, Import, Export, Sync, ESPPDH, HMI- und Drucker-Verwaltung, Verzeichnis-Zugangsdaten, Firma, Feldsätze, Kategorien, Kostenstellen, Folien, Rollenverwaltung, Sicherung und jedes künftig neue Recht – fehlt ihm auch nach einer Kennwort-Freigabe. Firmenweite Regeln, Einstellungen und Freigaben legt er nie an.
+- Personen legt der Zusatz-Administrator nur in bestehenden, aktiven Abteilungen seines Baums an (ein unbekannter Name legt keine Abteilung an, nie ohne Abteilung); die Schnittstelle (Benutzer anlegen und deaktivieren) bleibt für ihn in der Stammabteilung (403 ohne Fenster). Gruppen und deren Mitglieder ändert er nur aus seinem Baum.
+- Nach einer Pause liest der Rechte-Zwischenspeicher die Zusatzrollen vor der Prüfung neu; ein Lesefehler lässt die Zusatzrollen ruhen.
+- Der Zusatz-Administrator ändert den Abteilungsbaum nur unterhalb seiner Stammabteilung (nie die eigene, nie mit Kennwort) und Personen nur im eigenen Abteilungsbaum; Administratoren und Personen ohne Abteilung nie, fremde Abteilungen nur nach Kennwort-Freigabe.
+- Fällt die Stammabteilung, die Abteilung der Person oder das Konto weg oder wird die Rolle „Administrator“ vergeben, wird die Zusatzrolle sofort geleert (sie lebt später nicht wieder auf); der Rechte-Zwischenspeicher liest die Zusatzrollen spätestens nach wenigen Sekunden neu.
+- Den Vorgesetzten einer Abteilung setzt nur ein Administrator ohne Stammabteilung; ein Vorgesetzter vergibt Keyuser-Bereiche nur, wenn er dort selbst Bereichsadministrator der Abteilung ist. Bereiche ohne Datensatzbezug (Sync, Datennetz, Geräte, ESPPDH, App, Verzeichnis, Leitstand, IT, Energie, Dienste, KI-Zugang) sind für Keyuser nicht wählbar.
+
+## [0.82.306] – 2026-12-21
+
+### Neu
+- Personen lernen ihre RFID-Karte selbst an: Im Benutzermenü gibt es „Meine Karten“ – aber nur an einem Terminal, an dem ein Administrator das Anlernen erlaubt hat (Verwaltung → Kiosk-Terminals, Knopf „Karten anlernen“, Vorgabe gesperrt). Die Karte wird am USB-Leser gehalten, zur Bestätigung fragt PDH das Kennwort der Person ab. Mehrere Karten je Person sind möglich.
+- Neue Seite „Karten“ unter Personal: Sie zeigt je Person die Zahl der angelernten Karten und die letzte Verwendung der Karte (Anmeldung, Leitstand, Terminal) – nie die Kartennummer. Administratoren können Karten dort löschen; das steht im Verlauf der Person.
+- Neue Rechte „Karten: Seite ‚Karten‘ ansehen“ und „Karten: angelernte Karten löschen“ (Kategorie Personal) sowie „Personal: Bereichsadministrator“. Wer bisher Benutzer verwalten durfte, bekommt die beiden Karten-Rechte mit dem Update.
+
+### Geändert
+- Die Kartenanmeldung sucht in den angelernten Karten. Die bisher am Benutzer eingetragene Karte wurde als Karte der Person übernommen und gilt unverändert weiter. Das Kartenfeld am Benutzer (auch bei Zeitarbeitskräften und über die Schnittstelle) speichert neue Karten jetzt als angelernte Karte und prüft sie gegen alle vergebenen; das alte Feld wird nicht mehr beschrieben. Ändert oder leert ein Administrator das Kartenfeld am Benutzer, gilt nur die frühere Altkarte nicht mehr; angelernte Karten löscht man unter Personal → Karten. Am Benutzer steht dazu die Zahl der angelernten Karten mit Hinweis und Link. Steht dieselbe Altkarte bei mehreren Konten, gilt die angelernte Karte, sonst das älteste Konto (Warnung im Server-Protokoll).
+
+### Sicherheit
+- Eine Karte gehört genau einer Person. Eine schon vergebene Karte meldet nur „bereits vergeben“ – nie, bei wem; wiederholte Versuche werden gebremst.
+- Neu angelernte Karten werden nur als Prüfsumme gespeichert; Kartennummern stehen nirgends im Protokoll, im Verlauf, in Listen oder in Exporten. Bereits vorhandene Karten bleiben im alten Feld am Benutzer lesbar, bis eine Folgeversion sie endgültig entfernt (zusammen mit einer zusätzlichen Absicherung der Prüfsumme). Personen können ihre Karten nicht selbst entfernen.
+- Wird eine Karte gelöscht, enden alle Anmeldungen der Person (auch „Dieses Gerät merken“). Jeder Anlernversuch ohne Erfolg zählt in die Bremse (5 Versuche in 15 Minuten); die Obergrenze von zehn Karten wird vor der Prüfung auf „vergeben“ geprüft, sodass sich vergebene Karten nicht ausprobieren lassen.
+
 ## [0.82.305] – 2026-12-21
 
 ### Behoben

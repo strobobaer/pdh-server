@@ -117,7 +117,14 @@ func (h *Handler) externalRead(r *http.Request, creating bool, current *users.Us
 	}
 	if f.Mode != users.LoginPassword {
 		if f.Card == "" {
-			return f, "Für die Anmeldung mit Karte bitte die Kartennummer eintragen"
+			// schon angelernte Karten der Person genügen (das Formular zeigt nur das alte Feld)
+			var has bool
+			if current != nil {
+				_ = h.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM user_cards WHERE user_id = $1::uuid)`, current.ID).Scan(&has)
+			}
+			if !has {
+				return f, "Für die Anmeldung mit Karte bitte die Kartennummer eintragen"
+			}
 		}
 		if utf8.RuneCountInString(f.Card) > authCardMax {
 			return f, "Die Kartennummer ist zu lang"
@@ -127,12 +134,13 @@ func (h *Handler) externalRead(r *http.Request, creating bool, current *users.Us
 		if current != nil {
 			self = current.ID
 		}
-		if err := h.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE upper(btrim(rfid_uid)) = upper(btrim($1)) AND ($2 = '' OR id::text <> $2))`,
+		if err := h.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE upper(btrim(rfid_uid)) = upper(btrim($1)) AND ($2 = '' OR id::text <> $2))
+				OR EXISTS(SELECT 1 FROM user_cards WHERE uid_hash = pdh_card_hash($1) AND ($2 = '' OR user_id::text <> $2))`,
 			f.Card, self).Scan(&other); err != nil {
 			return f, "Die Karte konnte nicht geprüft werden"
 		}
 		if other {
-			return f, "Diese Karte gehört schon einer anderen Person"
+			return f, users.ErrCardTaken.Error() // sagt nie, bei wem
 		}
 	} else {
 		f.Card = "" // nur Kennwort: eine Karte gilt hier nicht
@@ -224,6 +232,9 @@ func (h *Handler) UserExternalCreateWeb(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
+	if h.extraUserGuardRole(w, r, "", &f.Department, f.Role) { // Zusatz-Administrator: nur in Abteilungen seines Baums
+		return
+	}
 	if ok, why := h.externalRoleOK(r, f.Role); !ok {
 		http.Error(w, why, http.StatusForbidden)
 		return
@@ -279,6 +290,10 @@ func (h *Handler) UserExternalSaveWeb(w http.ResponseWriter, r *http.Request) {
 		back("", errors.New(msg))
 		return
 	}
+	if h.extraUserGuardRole(w, r, id, &f.Department, f.Role) { // Zusatz-Administrator: Person und neue Abteilung im eigenen Baum
+		return
+	}
+	hadExtra := h.extraKindOf(ctx, id) != "" // nur wer eine Zusatzrolle trug, braucht danach ein Neuladen der Rechte
 	role := cur.Role
 	if f.Role != string(cur.Role) {
 		if ok, why := h.externalRoleOK(r, f.Role); !ok {
@@ -303,6 +318,9 @@ func (h *Handler) UserExternalSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
+	}
+	if hadExtra {
+		h.extraRefresh(ctx) // ein Abteilungswechsel entzieht die Zusatzrolle (Migration 430): Rechte neu laden
 	}
 	h.addHistory(ctx, "user", id, "update", "", "", "",
 		"Zeitarbeitskraft geändert (Firma "+f.Agency+", Einsatzende "+vu.Format("02.01.2006")+", Anmeldeart "+externalModeLabel(f.Mode)+")", getUser(r).ID)

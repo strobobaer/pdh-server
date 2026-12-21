@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode"
 
+	"pdh/internal/core/rbac"
 )
 
 const (
@@ -153,6 +154,8 @@ func adminHomeGrant(uid, fp, dept string) {
 	adminHomeGrants.Lock()
 	adminHomeGrants.m[adminHomeGrantKey(uid, fp, dept)] = time.Now().Add(adminHomeTTL)
 	adminHomeGrants.Unlock()
+	// Der Zusatz-Administrator hat die erlaubten Rechte nur in Stammabteilung und kurz freigegebenen Abteilungen (rbac/extra.go).
+	rbac.ExtraGrantDept(uid, dept, time.Now().Add(adminHomeTTL))
 	adminHomeCacheClear()
 }
 
@@ -174,6 +177,9 @@ func adminHomeRevoke(uid, fp string) {
 		}
 	}
 	adminHomeGrants.Unlock()
+	if fp == "" {
+		rbac.ExtraRevokeGrants(uid)
+	}
 	adminHomeCacheClear()
 }
 
@@ -248,14 +254,14 @@ func adminHomeViewLabel(ctx context.Context) string {
 // adminHomeDeptsMode: wie adminHomeDepts, aber auch im Modus „report“ berechnet (für den vollständigen Probelauf:
 // dieselbe Entscheidung, nur die Ablehnung entfällt) und mit dem Modus. Modus „off“ und keine handelnde Person: nil.
 func (h *Handler) adminHomeDeptsMode(ctx context.Context, userID, roleKey string) ([]string, string) {
-	if h.db == nil || userID == "" || roleKey != "admin" {
+	if h.db == nil || userID == "" || !h.gateSubject(userID, roleKey) {
 		return nil, ""
 	}
 	act, ok := adminActorOf(ctx)
 	if !ok || act.uid != userID {
 		return nil, "" // nur die handelnde Person dieser Anfrage; nie Empfänger, Hintergrundläufe oder andere Personen
 	}
-	mode := h.adminHomeMode(ctx)
+	mode := h.adminHomeModeFor(ctx, userID) // Zusatz-Administrator: immer „on“, unabhängig vom Schalter (extra_role.go)
 	if mode == "off" {
 		return nil, mode
 	}
@@ -299,7 +305,11 @@ func (h *Handler) adminHomeAllowedUntil(ctx context.Context, userID, fp string) 
 	if err := h.db.QueryRow(ctx, `SELECT department_id::text, role::text FROM users WHERE id = $1::uuid`, userID).Scan(&home, &role); err != nil {
 		return nil, time.Time{}, err
 	}
-	if role != "admin" || home == nil || *home == "" { // die Grenze gilt nur für die Rolle „admin“ (das Token kann veraltet sein)
+	if role != "admin" && h.gateSubject(userID, role) && (home == nil || *home == "") {
+		// Zusatz-Administrator ohne Stammabteilung (gelöscht, Zwischenspeicher noch nicht neu): keine Rechte, nie „überall“
+		return []string{adminHomeNoDept}, time.Time{}, nil
+	}
+	if !h.gateSubject(userID, role) || home == nil || *home == "" { // die Grenze gilt nur für die Rolle „admin“ und die Zusatzrolle „Administrator“ (das Token kann veraltet sein)
 		return nil, time.Time{}, nil
 	}
 	granted, until := adminHomeGrantedUntil(userID, fp)
@@ -347,6 +357,7 @@ type AdminHomeData struct {
 	DeptName string
 	Next     string
 	Err      string
+	Popup    *extraPopup // Zusatz-Administrator: Kennwortabfrage als Popup über dieser Seite (extra_role_popup.go)
 }
 
 var adminHomeDeptRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -355,12 +366,20 @@ var adminHomeDeptRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[
 func (h *Handler) AdminHomeUnlock(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	fp := sessionFingerprint(r.Context())
-	if h.db == nil || h.adminHomeMode(r.Context()) != "on" {
+	uid := ""
+	if u != nil {
+		uid = u.ID
+	}
+	if h.db == nil || h.adminHomeModeFor(r.Context(), uid) != "on" {
 		http.NotFound(w, r) // außerhalb des Modus „on“ gibt es die Seite nicht
 		return
 	}
-	if u == nil || string(u.Role) != "admin" || fp == "" {
+	if u == nil || !h.gateSubject(u.ID, string(u.Role)) || fp == "" {
 		http.Error(w, "Nicht verfügbar", http.StatusForbidden)
+		return
+	}
+	if r.FormValue("popup") == "1" { // Kennwortabfrage als Popup (pdh-unlock.js, extra_role_popup.go): Antwort als JSON
+		h.adminHomeUnlockPopup(w, r, u, fp)
 		return
 	}
 	dept := r.FormValue("dept")

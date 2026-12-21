@@ -87,7 +87,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "time": tplListe,
 	"attendance": tplListe, "inventory": tplListe, "inventory-movements": tplListe, "gauges": tplListe, "lab": tplListe, "lab-plans": tplListe, "it": tplListe, "vpn": tplListe, "directory": tplListe,
 	"procurement": tplListe, "purchases": tplListe, "m365": tplListe, "users": tplListe, "trainings": tplListe,
-	"orgunits": tplListe, "leitstaende": tplListe, "costcenters": tplListe, "icons": tplListe, "categories": tplListe,
+	"orgunits": tplListe, "cards": tplListe, "leitstaende": tplListe, "costcenters": tplListe, "icons": tplListe, "categories": tplListe,
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
 	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe, "legal": tplListe,
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
@@ -185,6 +185,7 @@ var pageExtraUses = []pageUse{
 	{"support-print", "Supportvertrag drucken", "support-print", "/admin/support/druck/{doc}", "support", tplDruck},
 	// Weitere Seiten
 	{"account", "Mein Konto", "account", "/account", "", tplEinst},
+	{"account-cards", "Meine Karten (Karte am Terminal anlernen)", "account-cards", "/account/cards", "", tplAktion},
 	{"app-install", "App installieren", "app_install", "/app/install", "", tplAktion},
 	{"quickstart", "Schnellstart anpassen", "quickstart", "/quickstart", "", tplEinst},
 	{"pki", "Zertifikate (PKI)", "pki", "/core/settings/pki", "core", tplEinst},

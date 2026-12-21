@@ -1,0 +1,13 @@
+/* Popup „Abteilung freigeben“ (pdh-unlock.js). Nur Farben, Abstände, Schriftgrößen und Ecken aus tokens.css –
+   gilt damit in Fiori und Fluent, hell und dunkel. */
+dialog.pdh-unlock{border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);color:var(--text);
+  box-shadow:var(--shadow-float);padding:var(--sp-4);width:min(92vw,440px);max-width:92vw}
+dialog.pdh-unlock::backdrop{background:color-mix(in srgb,var(--text) 45%,transparent)}
+.pdh-unlock-form{display:flex;flex-direction:column;gap:var(--sp-3)}
+.pdh-unlock-title{font-size:var(--fs-lg);margin:0}
+.pdh-unlock-text{margin:0;font-size:var(--fs-md)}
+.pdh-unlock-note{margin:0;font-size:var(--fs-sm);color:var(--muted)}
+.pdh-unlock-label{font-size:var(--fs-sm)}
+.pdh-unlock-pw{width:100%;box-sizing:border-box}
+.pdh-unlock-err{margin:0;font-size:var(--fs-sm);color:var(--err)}
+.pdh-unlock-actions{display:flex;gap:var(--sp-2);flex-wrap:wrap;justify-content:flex-end}

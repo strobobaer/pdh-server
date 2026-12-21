@@ -525,6 +525,9 @@ var gateRules = []gateRule{
 	gr(wPost, permFormsView, "", false, `^/forms`+gID+`/start$`),
 	gr(wPost, permFormsView, "", false, `^/forms/instances`+gID+`/(?:save|sign|discard)$`),
 	gr(wPost, permFormsAdmin, formInstRef, false, `^/forms/instances`+gID+`/void$`),
+	// Karten (user_cards.go): löschen mit people.cards.delete – die Abteilung der Person prüft der Handler. Anlernen hat
+	// keine Regel: Es ist die eigene Sache der Person (Kennwort, nur am freigegebenen Terminal) und prüft der Handler selbst.
+	gr(wPost, permCardsDelete, "", false, `^/cards`+gID+`/delete$`),
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
 	gr(wPost, permFormsAdmin, docRef, false, `^/documents`+gID+`/delete$`),
@@ -917,7 +920,7 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		if !ok && g.involved && id != "" {
 			ok = h.recordInvolved(r.Context(), u.ID, refType, id) // an einer Anlage im Bau nur Mitglieder
 			// Beteiligt-Sein gilt erst innerhalb der Abteilungsgrenze eines Administrators mit Stammabteilung
-			if ok && u.Role == users.RoleAdmin && h.adminHomeRecordBlocked(actx, u.ID, string(u.Role), refType, id) {
+			if ok && h.gateSubject(u.ID, string(u.Role)) && h.adminHomeRecordBlocked(actx, u.ID, string(u.Role), refType, id) {
 				ok = false
 			}
 		}
@@ -936,7 +939,7 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 				return
 			}
 		}
-		if !ok && id != "" && u.Role == users.RoleAdmin && len(h.adminHomeDepts(actx, u.ID, string(u.Role))) > 0 {
+		if !ok && id != "" && h.gateSubject(u.ID, string(u.Role)) && len(h.adminHomeDepts(actx, u.ID, string(u.Role))) > 0 {
 			if missing, err := h.adminHomeRecordCheck(actx, u.ID, adminFPOf(r), refType, id); err == nil && missing != "" {
 				msg := msgAdminHomeNeed
 				if adminFPOf(r) == "" {

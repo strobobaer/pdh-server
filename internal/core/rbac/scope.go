@@ -41,6 +41,7 @@ func AreaAdminKey(permissionKey string) string {
 // Einzelberechtigung hat Vorrang vor der Rolle; das Bereichsadministrator-
 // Recht kommt hinzu. userID "" prüft nur die Rolle.
 func (s *Service) Scope(userID, roleKey, permissionKey string) (all bool, departments []string) {
+	s.touchExtras()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	switch s.hierMode {
@@ -85,6 +86,8 @@ func (s *Service) scopeCalc(userID, roleKey, permissionKey string, hier bool) (a
 			}
 			departments = append(departments, dept)
 		}
+		// Zusatzrolle (extra.go): zählt nur ohne ausdrückliche Einzelberechtigung zu diesem Recht (die steht oben vorn).
+		departments = append(departments, s.extraAdds(userID, key, permissionKey)...)
 	}
 	add(permissionKey)
 	// ein ausdrückliches Verbot des Einzelrechts gilt auch gegen den Bereichsadmin und gegen jede Ableitung

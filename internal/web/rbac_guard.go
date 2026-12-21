@@ -33,6 +33,10 @@ func (h *Handler) permKeyByID(r *http.Request, id string) (string, error) {
 
 // mayGrant: darf die handelnde Person dieses Recht vergeben?
 func (h *Handler) mayGrant(r *http.Request, key string) bool {
+	// Zusatz-Administrator (extra_role.go): gibt nie „überall“ weiter, nur in seiner Abteilung (mayGrantIn).
+	if u := getUser(r); u != nil && h.rbac != nil && h.rbac.IsExtraAdmin(u.ID) {
+		return false
+	}
 	return h.actorIsAdmin(r) || h.hasPerm(r, key)
 }
 
@@ -44,11 +48,17 @@ func (h *Handler) mayGrantIn(r *http.Request, key, dept string) bool {
 		return true
 	}
 	u := getUser(r)
-	all, depts := h.rbac.Scope(u.ID, string(u.Role), key)
+	all, depts := h.scopeHome(r, key) // Zusatz-Administrator und Administrator mit Stammabteilung: nur innerhalb der Grenze
 	if all {
 		return true
 	}
-	return dept != "" && len(depts) > 0 && h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), key, []string{dept})
+	if dept == "" || len(depts) == 0 {
+		return false
+	}
+	if lim := h.adminHomeLimit(r); len(lim) > 0 && adminHomeMissing(lim, []string{dept}) != "" {
+		return false
+	}
+	return h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), key, []string{dept})
 }
 
 // hasPermIn: hat die angemeldete Person das Recht für einen Datensatz dieser
