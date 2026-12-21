@@ -34,5 +34,8 @@ func scanTarget(code string, kind func(id string) string) string {
 // ScanWeb: GET /scan?code=
 func (h *Handler) ScanWeb(w http.ResponseWriter, r *http.Request) {
 	target := scanTarget(r.URL.Query().Get("code"), func(id string) string { return h.assetKindOf(r.Context(), id) })
+	if strings.HasPrefix(target, "/a/") { // Anlage oder IT-Asset: mit Auswahl Kommentar / Fertigmelden / Neu (scan_widget.go)
+		target += "?scan=1"
+	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }

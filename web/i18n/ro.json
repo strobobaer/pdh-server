@@ -5869,5 +5869,18 @@
  "Der Kommentar konnte nicht gespeichert werden – vielleicht ist die Meldung inzwischen abgeschlossen.": "Comentariul nu a putut fi salvat – raportarea ar putea fi închisă între timp.",
  "Fertigmelden über den QR-Code dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "Prin codul QR pot marca ca terminat doar personalul de întreținere și responsabilii instalației care au dreptul de a închide.",
  "Fertig gemeldet.": "Marcat ca terminat.",
- "Du wirst gleich automatisch abgemeldet.": "Vei fi deconectat automat în curând."
+ "Du wirst gleich automatisch abgemeldet.": "Vei fi deconectat automat în curând.",
+ "Das hat nicht geklappt.": "Nu a funcționat.",
+ "Bitte mindestens 3 Zeichen eingeben.": "Introdu cel puțin 3 caractere.",
+ "Zu dieser Anlage gibt es offene Meldungen. Was möchtest du tun?": "Acest utilaj are raportări deschise. Ce vrei să faci?",
+ "Zu dieser Anlage gibt es keine offenen Meldungen.": "Acest utilaj nu are raportări deschise.",
+ "Meldung wählen": "Alege o raportare",
+ "Kommentar (freiwillig beim Fertigmelden)": "Comentariu (opțional la finalizare)",
+ "Fertigmelden dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen.": "Doar personalul de mentenanță și responsabilii de instalație cu dreptul de a finaliza pot marca aceasta ca finalizată.",
+ "Assistent": "Asistent",
+ "Oder kurz melden – in deinem Namen:": "Sau raportează pe scurt – în numele tău:",
+ "Fehlerart": "Tipul defecțiunii",
+ "elektrisch": "electric",
+ "mechanisch": "mecanic",
+ "Melden": "Raportează"
 }
