@@ -380,7 +380,7 @@ func TestBMPersonSearchAndFields(t *testing.T) {
 	b := newBMEnv(t)
 	e := b.e
 	h := b.ctxHandler()
-	e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, b.person, "BMCARD"+e.sfx)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2)) ON CONFLICT (uid_hash) DO UPDATE SET user_id = EXCLUDED.user_id`, b.person, "BMCARD"+e.sfx)
 	post := func(f url.Values) string {
 		req := withUser(httptest.NewRequest(http.MethodPost, "/bm/person", strings.NewReader(f.Encode())), &users.User{ID: b.issuer, Role: users.Role(b.role)})
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

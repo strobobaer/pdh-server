@@ -148,7 +148,6 @@
         
         
       </div>
-      <div class="form-group"><label class="form-label">RFID-Karte</label><input name="rfid_uid" class="form-input" value="…1B2C" autocomplete="off"></div>
     </div>
     <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" name="is_system_user" id="ud-system-user"  onchange="var t=document.getElementById('ud-terminal-loc'); if(t) t.style.display=this.checked?'':'none'"> Systemnutzer (Terminal, bleibt dauerhaft angemeldet)</label>
     <div id="ud-terminal-loc" style="display:none;margin:4px 0 10px">
@@ -396,6 +395,13 @@ if(!window.__pdhCostCenters){
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </div>
   </form>
+  
+  <div class="card rec-form" id="ud-cards" style="margin-top:12px">
+    <div class="rec-sec" style="margin-top:0"><i class="ti ti-id-badge-2"></i> RFID-Karten</div>
+    <div class="rec-sub" style="margin-bottom:8px" data-card-hint>2 angelernte Karten Die Karten-ID wird nie angezeigt, das PDH speichert nur eine Prüfsumme.</div>
+    
+  </div>
+  
   
   <div class="card rec-form" id="ud-terminal-pin" style="margin-top:12px">
     <div class="rec-sec" style="margin-top:0">Terminal-PIN</div>

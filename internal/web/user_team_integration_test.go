@@ -36,9 +36,10 @@ func newTeamEnv(t *testing.T) *teamEnv {
 	e := &teamEnv{apiEnv: a, role: map[string]string{}}
 	mk := func(name, role, manager string) string {
 		id := a.user(name, role, false)
-		a.exec(`UPDATE users SET manager_id = NULLIF($2, '')::uuid, rfid_uid = $3, nextcloud_user_id = $4, email = $5, first_name = 'Vor', last_name = 'Nach',
-			department = '', phone = '111', personnel_no = $6, job_title = 'Schlosser', master_notes = 'Notiz' WHERE id = $1::uuid`,
-			id, manager, e.card(name), "nc-"+name+a.sfx, name+a.sfx+"@werk.test", name+a.sfx)
+		a.exec(`UPDATE users SET manager_id = NULLIF($2, '')::uuid, nextcloud_user_id = $3, email = $4, first_name = 'Vor', last_name = 'Nach',
+			department = '', phone = '111', personnel_no = $5, job_title = 'Schlosser', master_notes = 'Notiz' WHERE id = $1::uuid`,
+			id, manager, "nc-"+name+a.sfx, name+a.sfx+"@werk.test", name+a.sfx)
+		a.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, id, e.card(name))
 		e.role[id] = role
 		return id
 	}
@@ -101,7 +102,7 @@ func (e *teamEnv) do(uid string, req *http.Request, ctype string) *httptest.Resp
 // row: Anmeldedaten, Rechte und übrige Stammdaten eines Kontos, wie sie gespeichert sind.
 func (e *teamEnv) row(id string) string {
 	e.t.Helper()
-	return e.id(`SELECT concat_ws('|', username, email, password_hash, role, is_system_user, rfid_uid, nextcloud_user_id, nextcloud_admin,
+	return e.id(`SELECT concat_ws('|', username, email, password_hash, role, is_system_user, (SELECT string_agg(uid_hash, ',' ORDER BY uid_hash) FROM user_cards WHERE user_id = users.id), nextcloud_user_id, nextcloud_admin,
 		personnel_no, job_title, cost_center_id, work_location, entry_date, exit_date, language, master_notes, live_translate, translate_lang,
 		broker_tickets, broker_faults, broker_tasks, broker_maintenance, terminal_infrastructure_id, leitstand_id, mail_notifications)
 		FROM users WHERE id = $1::uuid`, id)
@@ -208,9 +209,6 @@ func TestUserTeamLeadDeniedFields(t *testing.T) {
 			{"email", "angreifer@x.test", "E-Mail"},
 			{"email", "", "E-Mail"},
 			{"password", "Neues-Geheimnis-2026!", "Passwort"},
-			{"rfid_uid", "ANGREIFERKARTE", "RFID-Karte"},
-			{"rfid_uid", "", "RFID-Karte"},
-			{"rfid_uid", "<gespeichert>", "RFID-Karte"}, // auch der richtige Wert: sonst ließe er sich erraten
 			{"nextcloud_user_id", "angreifer", "Nextcloud-Benutzer"},
 			{"nextcloud_user_id", "<gespeichert>", "Nextcloud-Benutzer"},
 			{"nextcloud_admin", "on", "Administrator in Nextcloud"},
@@ -231,7 +229,7 @@ func TestUserTeamLeadDeniedFields(t *testing.T) {
 				f := allowedForm("")
 				value := c.value
 				if value == "<gespeichert>" {
-					value = e.id(`SELECT CASE WHEN $2 = 'rfid_uid' THEN rfid_uid ELSE nextcloud_user_id END FROM users WHERE id = $1::uuid`, p[1], c.key)
+					value = e.id(`SELECT nextcloud_user_id FROM users WHERE id = $1::uuid`, p[1])
 				}
 				f.Set(c.key, value)
 				w := way.send(e, p[0], p[1], f)
@@ -298,15 +296,14 @@ func TestUserTeamManagerUnchanged(t *testing.T) {
 			f.Set("username", e.id(`SELECT username FROM users WHERE id = $1::uuid`, target))
 			f.Set("email", tag+"@neu.test")
 			f.Set("password", "Neues-Geheimnis-2026!")
-			f.Set("rfid_uid", "NEU"+tag)
 			f.Set("nextcloud_user_id", "ncneu"+tag)
 			f.Set("role", e.role[target])
 			w := way.send(e, e.mgr, target, f)
 			if w.Code != way.done || refused(w) != "" {
 				t.Fatalf("%s: %d %s", way.name, w.Code, refused(w))
 			}
-			got := e.id(`SELECT concat_ws('|', email, (SELECT count(*)::text FROM user_cards c WHERE c.user_id = users.id AND c.uid_hash = pdh_card_hash($2)), nextcloud_user_id, first_name) FROM users WHERE id = $1::uuid`, target, "NEU"+tag) // die Karte steht als angelernte Karte (Hash) in user_cards
-			if want := tag + "@neu.test|1|ncneu" + tag + "|Neu"; got != want {
+			got := e.id(`SELECT concat_ws('|', email, nextcloud_user_id, first_name) FROM users WHERE id = $1::uuid`, target)
+			if want := tag + "@neu.test|ncneu" + tag + "|Neu"; got != want {
 				t.Errorf("%s: %s, erwartet %s", way.name, got, want)
 			}
 			if !users.VerifyPassword(e.id(`SELECT password_hash FROM users WHERE id = $1::uuid`, target), "Neues-Geheimnis-2026!") {
@@ -386,15 +383,20 @@ func TestUserTeamPagesHideLogin(t *testing.T) {
 	}
 	// Verwalter: Liste mit dem Bearbeiten-Fenster; die Karte der ranghöheren Person bleibt weg, die des eigenen Kontos ist da
 	list = e.as(e.mgr, "GET", "/users", nil).Body.String()
-	for s, want := range map[string]bool{maskUID(e.card("vemp")): true, e.card("vemp"): false, e.card("vmgr"): false, e.card("vchief"): false, e.card("vhigh"): false, `id="user-form"`: true} {
+	for s, want := range map[string]bool{maskUID(e.card("vemp")): false, e.card("vemp"): false, e.card("vmgr"): false, e.card("vchief"): false, e.card("vhigh"): false, `id="user-form"`: true} {
 		if strings.Contains(list, s) != want {
 			t.Errorf("Benutzerliste des Verwalters, %q: erwartet %v", s, want)
 		}
 	}
 	page := e.as(e.mgr, "GET", "/users/"+e.emp, nil).Body.String()
-	for _, s := range []string{maskUID(e.card("vemp")), `name="password"`, `name="email"`, `name="is_system_user"`, "/users/" + e.emp + "/groups"} {
+	for _, s := range []string{`name="password"`, `name="email"`, `name="is_system_user"`, "/users/" + e.emp + "/groups"} {
 		if !strings.Contains(page, s) {
 			t.Errorf("Detailseite des Verwalters: %q fehlt", s)
+		}
+	}
+	for _, s := range []string{maskUID(e.card("vemp")), e.card("vemp"), `name="rfid_uid"`} { // nie ein Karteninhalt, nie ein Kartenfeld
+		if strings.Contains(page, s) {
+			t.Errorf("Detailseite des Verwalters enthält %q", s)
 		}
 	}
 	// Person selbst ohne Recht: kein Stammdaten-Formular, keine Karte (wie bisher)

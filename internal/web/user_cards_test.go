@@ -70,6 +70,13 @@ func TestCardDeleteGateRule(t *testing.T) {
 	if _, _, _, _, ok := matchGate("POST", "/account/cards"); ok {
 		t.Error("Anlernen soll keine Gate-Regel haben (Prüfung im Handler)")
 	}
+	if _, _, _, _, ok := matchGate("POST", "/account/cards/8f7c3f0e-6b0a-4b57-9b1a-0a2d3c4e5f60/delete"); ok {
+		t.Error("Die eigene Karte löschen soll keine Gate-Regel haben (eigene Zeile, Prüfung im Handler)")
+	}
+	// Karten für andere anlernen: Recht people.cards.add, Abteilung der Person prüft der Handler
+	if _, perm, _, _, ok := matchGate("POST", "/users/8f7c3f0e-6b0a-4b57-9b1a-0a2d3c4e5f60/cards"); !ok || perm != permCardsAdd {
+		t.Errorf("Anlernen für andere: ok=%v perm=%q", ok, perm)
+	}
 }
 
 func TestCardRightsInHierarchy(t *testing.T) {
@@ -107,14 +114,25 @@ func TestCardPagesShowNoCardContent(t *testing.T) {
 	if out := renderPage(t, loadTestTemplates(t), "cards", d); strings.Contains(out, "/delete") {
 		t.Error("Löschknopf ohne Recht sichtbar")
 	}
-	a := AccountCardsData{Count: 1, Max: cardsPerPerson}
+	a := AccountCardsData{Count: 1, Max: cardsPerPerson,
+		Cards: []accountCard{{ID: "22222222-2222-4222-8222-222222222222", Enrolled: "01.01.2027 10:00", LastUsed: "nie"}}}
 	a.Title = "Meine Karten"
 	out = renderPage(t, loadTestTemplates(t), "account_cards", a)
 	if !strings.Contains(out, `name="card"`) || !strings.Contains(out, `name="password"`) {
 		t.Error("Anlernformular unvollständig")
 	}
-	if strings.Contains(out, "/delete") {
-		t.Error("Personen dürfen ihre Karten nicht selbst entfernen")
+	// Personen löschen ihre eigenen Karten selbst – nur die eigene Zeile, nie ein Karteninhalt
+	if !strings.Contains(out, `/account/cards/22222222-2222-4222-8222-222222222222/delete`) {
+		t.Error("Löschknopf der eigenen Karte fehlt")
+	}
+	for _, bad := range []string{"uid_hash", "pdh-card:"} {
+		if strings.Contains(strings.ToLower(out), bad) {
+			t.Errorf("Seite Meine Karten enthält %q", bad)
+		}
+	}
+	a.Cards, a.Count = nil, 0
+	if out := renderPage(t, loadTestTemplates(t), "account_cards", a); strings.Contains(out, "/delete") {
+		t.Error("Löschknopf ohne Karte sichtbar")
 	}
 }
 

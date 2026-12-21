@@ -74,7 +74,7 @@ func TestSessionWaysClearSaverPass(t *testing.T) {
 
 	t.Run("Kurzsitzung mit Karte", func(t *testing.T) {
 		uid, _ := account("scOvK", "Richtig-123")
-		e.exec(`UPDATE users SET rfid_uid = 'SC-OV-`+e.sfx+`' WHERE id = $1::uuid`, uid)
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('SC-OV-`+e.sfx+`'))`, uid)
 		r := form("/override-login/rfid", url.Values{"uid": {"SC-OV-" + e.sfx}})
 		r.AddCookie(&http.Cookie{Name: "pdh_token", Value: "systemsitzung"})
 		w := httptest.NewRecorder()
@@ -108,7 +108,7 @@ func TestSessionWaysClearSaverPass(t *testing.T) {
 		h.boardPickFn = func(context.Context) bool { return true } // privates Netz zählt am Leitstand nur mit dem Rückfall als Kartennetz
 		defer func() { h.boardPickFn = nil }()
 		uid, _ := account("scBoard", "Richtig-123")
-		e.exec(`UPDATE users SET rfid_uid = 'SC-LS-`+e.sfx+`' WHERE id = $1::uuid`, uid)
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('SC-LS-`+e.sfx+`'))`, uid)
 		r := from(httptest.NewRequest(http.MethodPost, "/global/open", strings.NewReader(`{"rfid_uid":"SC-LS-`+e.sfx+`","next":"/"}`)))
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -160,8 +160,8 @@ func TestSaverUnlockMirrorCard(t *testing.T) {
 	e.setting("screensaver.on", "true")
 	plain := e.saverPerson("suMcP", "")
 	admin := e.saverPerson("suMcA", "")
-	e.exec(`UPDATE users SET rfid_uid = 'MC-P-`+e.sfx+`' WHERE id = $1::uuid`, plain)
-	e.exec(`UPDATE users SET rfid_uid = 'MC-A-`+e.sfx+`' WHERE id = $1::uuid`, admin)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('MC-P-`+e.sfx+`'))`, plain)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('MC-A-`+e.sfx+`'))`, admin)
 	_, plainPass := e.saverLocked(h, plain)
 	adminTok, adminPass := e.saverLockedLost(h, admin)
 	fp := tokenFingerprint(adminTok)

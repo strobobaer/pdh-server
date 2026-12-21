@@ -7,7 +7,15 @@
   {{if .Msg}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{.Msg}}</div>{{end}}
   {{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
   <div class="card">
-    <p class="rec-sub" style="margin-bottom:10px">Du hast <b data-card-count>{{.Count}}</b> angelernte Karte{{if ne .Count 1}}n{{end}} (höchstens {{.Max}}). Die Nummer einer Karte siehst du nirgends – sie wird nur als Prüfsumme gespeichert. Eine angelernte Karte entfernt nur, wer dazu berechtigt ist (Seite „Karten“ unter Personal).</p>
+    <p class="rec-sub" style="margin-bottom:10px">Du hast <b data-card-count>{{.Count}}</b> angelernte Karte{{if ne .Count 1}}n{{end}} (höchstens {{.Max}}). Die Nummer einer Karte siehst du nirgends – sie wird nur als Prüfsumme gespeichert. Eine Karte, die du nicht mehr brauchst oder verloren hast, löschst du hier selbst und legst sie später einfach wieder auf, um sie neu anzulernen.</p>
+    {{if .Cards}}
+    <ul class="rec-sub" style="list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:6px" data-card-list>
+      {{range .Cards}}<li style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+        <span><i class="ti ti-id-badge-2"></i> {{t "angelernt am"}} {{.Enrolled}}{{if .Terminal}} ({{.Terminal}}){{end}} · {{t "letzte Anmeldung"}}: {{.LastUsed}}</span>
+        <form method="post" action="/account/cards/{{.ID}}/delete" style="margin:0" onsubmit="return confirm({{t "Diese Karte löschen? Danach melden sich alle Geräte der Person ab."}})"><button class="btn btn-small" type="submit" style="color:var(--err)"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>
+      </li>{{end}}
+    </ul>
+    {{end}}
     {{if .NeedsLogin}}
     <p class="rec-sub"><i class="ti ti-info-circle"></i> Dein Konto hat noch kein eigenes Kennwort. Lege zuerst im Benutzermenü unter „Mein Konto“ ein Kennwort fest.</p>
     {{else}}

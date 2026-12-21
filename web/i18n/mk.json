@@ -5932,5 +5932,16 @@
  "Stückliste anhängen oder anlegen": "Закачи или создај список на материјали",
  "Stücklisten dieser Anlage": "Списоци на материјали на оваа постројка",
  "Von den Einzelbuchungen siehst du nur deine eigenen.": "Од поединечните книжења ги гледате само вашите.",
- "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Преку записите на оваа постројка сè уште не е книжен резервен дел."
+ "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Преку записите на оваа постројка сè уште не е книжен резервен дел.",
+ "Die Karten-ID wird nie angezeigt, das PDH speichert nur eine Prüfsumme.": "ИД на картичката никогаш не се прикажува, PDH чува само контролен збир.",
+ "Diese Karte löschen? Danach melden sich alle Geräte der Person ab.": "Да се избрише ли оваа картичка? Потоа сите уреди на лицето се одјавуваат.",
+ "Karte anlernen": "Запиши картичка",
+ "Karten löschen: Seite Karten (Personal)": "Бришење картички: страница Картички (Персонал)",
+ "Keine Karte angelernt.": "Нема запишана картичка.",
+ "Neue Karte": "Нова картичка",
+ "RFID-Karten": "RFID картички",
+ "angelernt am": "запишана на",
+ "angelernte Karte": "запишана картичка",
+ "angelernte Karten": "запишани картички",
+ "letzte Anmeldung": "последна најава"
 }

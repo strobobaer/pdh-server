@@ -16,7 +16,8 @@ func TestLoginDevicesRoleTrigger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// ein zweites Mal ausführen (wiederholbar)
+	// ein zweites Mal ausführen (wiederholbar); 420 kennt noch das alte Feld, das 435 entfernt hat
+	e.exec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS rfid_uid VARCHAR(100)`)
 	e.exec(string(sqlText))
 
 	dev := func() int {
@@ -49,11 +50,15 @@ func TestLoginDevicesRoleTrigger(t *testing.T) {
 	if dev() != 0 {
 		t.Fatal("Rollenwechsel muss die Geräte löschen")
 	}
-	// neue Karte: weg
+	// neue Karte: Geräte bleiben (Anlernen beendet keine Anmeldung); Karte löschen: weg (Auslöser aus 429)
 	add("b")
-	e.exec(`UPDATE users SET rfid_uid = 'zz-6f-karte' WHERE id = $1::uuid`, e.user)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('zz-6f-karte'))`, e.user)
+	if dev() != 1 {
+		t.Fatal("Anlernen einer Karte darf die Geräte nicht löschen")
+	}
+	e.exec(`DELETE FROM user_cards WHERE user_id = $1::uuid`, e.user)
 	if dev() != 0 {
-		t.Fatal("neue Kartennummer muss die Geräte löschen")
+		t.Fatal("Löschen einer Karte muss die Geräte löschen")
 	}
 	// neues Kennwort: weiter weg (Bestand)
 	add("c")

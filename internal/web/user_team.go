@@ -43,7 +43,6 @@ func teamLockedFields(u *users.User, m userMaster, nextcloudAdmin bool) []teamLo
 		{key: "email", label: "E-Mail", stored: u.Email},
 		{key: "password", label: "Passwort", secret: true}, // leer = unverändert
 		{key: "role", label: "Rolle", stored: string(u.Role)},
-		{key: "rfid_uid", label: "RFID-Karte", stored: derefOr(u.RFIDUID, ""), secret: true},
 		{key: "nextcloud_user_id", label: "Nextcloud-Benutzer", stored: u.NextcloudUserID, secret: true},
 		{key: "nextcloud_admin", label: "Administrator in Nextcloud", stored: boxValue(nextcloudAdmin), box: true, marker: "nextcloud_admin_shown"},
 		{key: "is_system_user", label: "Systemnutzer", stored: boxValue(u.IsSystemUser), box: true},

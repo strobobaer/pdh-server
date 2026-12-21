@@ -783,6 +783,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/cards", h.AccountCardsEnroll)     // …Karte mit dem Kennwort der Person anlernen
 	r.Get("/cards", h.CardsPage)                       // Seite „Karten“ unter Personal (people.cards.view)
 	r.Post("/cards/{id}/delete", h.CardDeleteWeb)      // …Karte löschen (people.cards.delete)
+	r.Post("/account/cards/{id}/delete", h.AccountCardDelete) // „Meine Karten“: eigene Karte selbst löschen (nur am freigegebenen Terminal)
+	r.Post("/users/{id}/cards", h.CardAddWeb)          // Benutzerseite: Karte für die Person anlernen (people.cards.add)
 	// Profilbilder (avatar.go); "me" = eigenes
 	r.Get("/avatar/{id}", h.AvatarWeb)
 	r.Post("/users/{id}/avatar", h.AvatarUploadWeb)
@@ -4564,13 +4566,13 @@ type UserView struct {
 	RoleLabel       string
 	RoleClass       string
 	IsSystemUser    bool
-	RFIDUID         string
 	Department      string
 	Phone           string
 	Active          bool
-	HasCard         bool // Karte hinterlegt (angelernt oder im alten Feld); die Nummer selbst (RFIDUID) nur bei CanAccount
+	HasCard         bool // mindestens eine Karte angelernt (user_cards); die Karten-ID selbst kennt das PDH nicht, nur ihren Hash
 	CardCount       int  // Zahl der Karten der Person (nie ihr Inhalt)
 	CanDeleteCards  bool // darf die Karten der Person unter Personal → Karten löschen
+	CanAddCards     bool // darf der Person eine Karte anlernen (people.cards.add für ihre Abteilung)
 	CanManage       bool // „Benutzer verwalten“ und höherer Rang: Rolle ändern, deaktivieren
 	CanAccount      bool // darf das Konto verwalten (mayManageAccount): Anmeldedaten sehen und ändern
 	CanEditProfile  bool // CanAccount ODER dieser Nutzer ist ein (indirekter) Unteruser (user_team.go)
@@ -4644,13 +4646,13 @@ func (h *Handler) userView(r *http.Request, u *users.User, roleLabels, userNames
 	canManage := h.canManageUsers(r) && h.outranksRole(r, string(u.Role)) && h.mayTouchSystemUser(r, u)
 	canAccount := h.mayManageAccount(r, u.ID, string(u.Role))
 	managerID := derefOr(u.ManagerID, "")
-	// Kartennummer und Nextcloud-Kennung gehören zur Anmeldung: nur für die Verwaltung dieses Kontos
-	card, nextcloudID := "", ""
+	// Nextcloud-Kennung gehört zur Anmeldung: nur für die Verwaltung dieses Kontos
+	nextcloudID := ""
 	if canAccount {
-		card, nextcloudID = derefOr(u.RFIDUID, ""), u.NextcloudUserID
+		nextcloudID = u.NextcloudUserID
 	}
-	// Karten: angelernte (user_cards) plus die Karte im alten Feld, falls sie dort noch allein steht
-	cardCount := h.userCardCount(r.Context(), u.ID, derefOr(u.RFIDUID, ""))
+	// Karten: die angelernten (user_cards)
+	cardCount := h.userCardCount(r.Context(), u.ID)
 
 	return UserView{
 		ID: u.ID, Username: u.Username, Email: u.Email,
@@ -4662,9 +4664,9 @@ func (h *Handler) userView(r *http.Request, u *users.User, roleLabels, userNames
 		RoleLabel:    label,
 		RoleClass:    roleClass,
 		IsSystemUser: u.IsSystemUser,
-		RFIDUID:      card,
 		HasCard:      cardCount > 0,
 		CardCount:    cardCount, CanDeleteCards: canAccount && h.hasPerm(r, permCardsDelete),
+		CanAddCards: canAccount && h.hasPerm(r, permCardsAdd),
 		Department:   u.Department, Phone: u.Phone, Active: u.Active,
 		CanManage:      canManage,
 		CanAccount:     canAccount,
@@ -4867,10 +4869,6 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		u.Department = strings.TrimSpace(r.FormValue("department"))
 		u.Phone = strings.TrimSpace(r.FormValue("phone"))
 		u.IsSystemUser = r.FormValue("is_system_user") == "on"
-		// Das Formular zeigt die Karte nur maskiert (maskUID): unverändert = bleibt.
-		if cur := derefOr(u.RFIDUID, ""); cur == "" || strings.TrimSpace(r.FormValue("rfid_uid")) != maskUID(cur) {
-			u.RFIDUID = optionalID(r.FormValue("rfid_uid"))
-		}
 		u.ManagerID = managerID
 		u.OnCallDuty = r.FormValue("on_call_duty") == "on"
 		u.ShiftLocksmith1 = r.FormValue("shift_locksmith_1") == "on"
@@ -4928,7 +4926,7 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 			FirstName:       firstName, LastName: lastName, Role: role,
 			Department:   strings.TrimSpace(r.FormValue("department")),
 			Phone:        strings.TrimSpace(r.FormValue("phone")),
-			IsSystemUser: r.FormValue("is_system_user") == "on", RFIDUID: optionalID(r.FormValue("rfid_uid")),
+			IsSystemUser: r.FormValue("is_system_user") == "on",
 			ManagerID:  managerID,
 			OnCallDuty: r.FormValue("on_call_duty") == "on", Sharpening: r.FormValue("sharpening") == "on",
 			HeatingFill: r.FormValue("heating_fill") == "on", ShiftLeader: r.FormValue("shift_leader") == "on",

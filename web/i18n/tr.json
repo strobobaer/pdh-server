@@ -5932,5 +5932,16 @@
  "Stückliste anhängen oder anlegen": "Malzeme listesi bağla veya oluştur",
  "Stücklisten dieser Anlage": "Bu tesisin malzeme listeleri",
  "Von den Einzelbuchungen siehst du nur deine eigenen.": "Tekil kayıtlardan yalnızca kendi kayıtlarını görürsün.",
- "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Bu tesisin kayıtları üzerinden henüz yedek parça işlenmedi."
+ "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Bu tesisin kayıtları üzerinden henüz yedek parça işlenmedi.",
+ "Die Karten-ID wird nie angezeigt, das PDH speichert nur eine Prüfsumme.": "Kart kimliği asla gösterilmez, PDH yalnızca bir sağlama toplamı saklar.",
+ "Diese Karte löschen? Danach melden sich alle Geräte der Person ab.": "Bu kart silinsin mi? Ardından kişinin tüm cihazlarının oturumu kapanır.",
+ "Karte anlernen": "Kartı tanımla",
+ "Karten löschen: Seite Karten (Personal)": "Kartları silme: Kartlar sayfası (Personel)",
+ "Keine Karte angelernt.": "Tanımlı kart yok.",
+ "Neue Karte": "Yeni kart",
+ "RFID-Karten": "RFID kartları",
+ "angelernt am": "tanımlanma tarihi",
+ "angelernte Karte": "tanımlı kart",
+ "angelernte Karten": "tanımlı kartlar",
+ "letzte Anmeldung": "son oturum açma"
 }

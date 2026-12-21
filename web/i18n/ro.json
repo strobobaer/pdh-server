@@ -5932,5 +5932,16 @@
  "Stückliste anhängen oder anlegen": "Atașează sau creează o listă de materiale",
  "Stücklisten dieser Anlage": "Listele de materiale ale acestui utilaj",
  "Von den Einzelbuchungen siehst du nur deine eigenen.": "Dintre înregistrările individuale le vezi doar pe ale tale.",
- "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Nu a fost înregistrată încă nicio piesă de schimb prin intrările acestui utilaj."
+ "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Nu a fost înregistrată încă nicio piesă de schimb prin intrările acestui utilaj.",
+ "Die Karten-ID wird nie angezeigt, das PDH speichert nur eine Prüfsumme.": "ID-ul cardului nu este afișat niciodată, PDH stochează doar o sumă de control.",
+ "Diese Karte löschen? Danach melden sich alle Geräte der Person ab.": "Ștergeți acest card? Ulterior toate dispozitivele persoanei vor fi deconectate.",
+ "Karte anlernen": "Înrolează cardul",
+ "Karten löschen: Seite Karten (Personal)": "Ștergere carduri: pagina Carduri (Personal)",
+ "Keine Karte angelernt.": "Niciun card înrolat.",
+ "Neue Karte": "Card nou",
+ "RFID-Karten": "Carduri RFID",
+ "angelernt am": "înrolat la",
+ "angelernte Karte": "card înrolat",
+ "angelernte Karten": "carduri înrolate",
+ "letzte Anmeldung": "ultima autentificare"
 }

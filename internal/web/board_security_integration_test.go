@@ -225,7 +225,7 @@ func TestBoardSecCardInCardNet(t *testing.T) {
 	e, h, _ := newFinalEnv(t)
 	card := "bsk" + e.sfx
 	u := boardSecUser(e, "bskp")
-	e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, u, card)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2)) ON CONFLICT (uid_hash) DO UPDATE SET user_id = EXCLUDED.user_id`, u, card)
 	e.grant(u, "tickets.edit", "", true)
 	e.grant(u, "tickets.view", "", true)
 	e.warm()

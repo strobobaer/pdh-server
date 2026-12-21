@@ -26,7 +26,7 @@ func classicPeopleCases(t *testing.T) map[string][]classicCase {
 	uv := []UserView{
 		{ID: "u1", Username: "eva", Email: "eva@example.org", FirstName: "Eva", LastName: "Muster", FullName: "Eva Muster", Initials: "EM", AvatarBg: "#3457d5",
 			RoleValue: "manager", RoleLabel: "Manager", RoleClass: "b-blue", Department: "Instandhaltung", Phone: "123", Active: true, CanManage: true, CanAccount: true,
-			CanEditProfile: true, ManagerID: "u2", ManagerName: "Max Chef", Groups: "Bereitschaft", HasCard: true, RFIDUID: "0A1B2C"},
+			CanEditProfile: true, ManagerID: "u2", ManagerName: "Max Chef", Groups: "Bereitschaft", HasCard: true, CardCount: 2},
 		{ID: "u2", Username: "max", Email: "max@example.org", FirstName: "Max", LastName: "Chef", FullName: "Max Chef", Initials: "MC", AvatarBg: "#aa3333",
 			RoleValue: "worker", RoleLabel: "Mitarbeiter", RoleClass: "b-gray", Department: "Elektro", Active: true, CanEditProfile: true},
 		{ID: "u3", Username: "ina", Email: "ina@example.org", FirstName: "Ina", LastName: "Alt", FullName: "Ina Alt", Initials: "IA", AvatarBg: "#228855",

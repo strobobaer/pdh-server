@@ -19,11 +19,11 @@ func hashesDirectly(src string) bool {
 
 func TestHashesDirectlyDetector(t *testing.T) {
 	cases := map[string]bool{
-		"import \"golang.org/x/crypto/bcrypt\"\nbcrypt.GenerateFromPassword(a, 10)":      true,
-		"import bc \"golang.org/x/crypto/bcrypt\"\nbc.GenerateFromPassword(a, 10)":      true,
-		"import . \"golang.org/x/crypto/bcrypt\"\nGenerateFromPassword(a, 10)":          true,
-		"import \"golang.org/x/crypto/bcrypt\"\nbcrypt.CompareHashAndPassword(a, b)":    false,
-		"// GenerateFromPassword steht nur im Kommentar, kein bcrypt-Import":            false,
+		"import \"golang.org/x/crypto/bcrypt\"\nbcrypt.GenerateFromPassword(a, 10)":  true,
+		"import bc \"golang.org/x/crypto/bcrypt\"\nbc.GenerateFromPassword(a, 10)":   true,
+		"import . \"golang.org/x/crypto/bcrypt\"\nGenerateFromPassword(a, 10)":       true,
+		"import \"golang.org/x/crypto/bcrypt\"\nbcrypt.CompareHashAndPassword(a, b)": false,
+		"// GenerateFromPassword steht nur im Kommentar, kein bcrypt-Import":         false,
 	}
 	for src, want := range cases {
 		if got := hashesDirectly(src); got != want {

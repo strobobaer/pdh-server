@@ -65,7 +65,6 @@
           </select>
         </div>
         <div class="form-group"><label class="form-label" for="uf-department">Abteilung</label><select id="uf-department" name="department" class="form-input"><option value="">– keine –</option><option value="Instandhaltung">Instandhaltung</option><option value="Elektro">Elektro</option></select></div>
-        <div class="form-group"><label class="form-label" for="uf-rfid">RFID-Karte</label><input id="uf-rfid" name="rfid_uid" class="form-input" placeholder="UID oder Karte scannen"></div>
         <label class="form-group" style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" name="is_system_user"> Systemnutzer (dauerhaft angemeldet)</label>
       </div>
 
@@ -147,7 +146,7 @@
         <a hidden href="/users/u1?tab=master" tabindex="-1" aria-hidden="true"
           data-id="u1" data-first-name="Eva" data-last-name="Muster" data-account="true"
           data-username="eva" data-email="eva@example.org" data-role="manager" data-nextcloud-user-id=""
-          data-department="Instandhaltung" data-phone="123" data-rfid="…1B2C" data-manager-id="u2"
+          data-department="Instandhaltung" data-phone="123" data-manager-id="u2"
           data-system-user="false" data-on-call=" false " data-can-change-role="true"
           data-shift-locksmith1="false" data-shift-locksmith2="false"
           data-sharpening="false" data-heating-fill="false" data-shift-leader="false"></a>
@@ -296,7 +295,6 @@ function editUser(button){
   userForm.elements.namedItem('manager_id').value = data.managerId || '';
   userForm.elements.namedItem('department').value = data.department || '';
   userForm.elements.namedItem('phone').value = data.phone || '';
-  userForm.elements.namedItem('rfid_uid').value = data.rfid || '';
   ['is_system_user','on_call_duty','shift_locksmith_1','shift_locksmith_2','sharpening','heating_fill','shift_leader'].forEach(function(name){
     userForm.elements.namedItem(name).checked = dataFieldFor(name, data) === 'true';
   });
@@ -462,7 +460,6 @@ function editUser(button){
   userForm.elements.namedItem('manager_id').value = data.managerId || '';
   userForm.elements.namedItem('department').value = data.department || '';
   userForm.elements.namedItem('phone').value = data.phone || '';
-  userForm.elements.namedItem('rfid_uid').value = data.rfid || '';
   ['is_system_user','on_call_duty','shift_locksmith_1','shift_locksmith_2','sharpening','heating_fill','shift_leader'].forEach(function(name){
     userForm.elements.namedItem(name).checked = dataFieldFor(name, data) === 'true';
   });

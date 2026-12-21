@@ -45,7 +45,8 @@ func TestCardPaths(t *testing.T) {
 
 	pid := e.user("zz-kperson", "user", false)
 	card := "ZZ-K1" + e.sfx
-	e.exec(`UPDATE users SET rfid_uid = $2, department = 'Instandhaltung', first_name = 'Karl', last_name = 'Karte' WHERE id = $1::uuid`, pid, card)
+	e.exec(`UPDATE users SET department = 'Instandhaltung', first_name = 'Karl', last_name = 'Karte' WHERE id = $1::uuid`, pid)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, pid, card)
 
 	outside := func(path string, body string) *http.Request {
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))

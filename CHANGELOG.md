@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.319] – 2026-12-22
+
+### Geändert
+- Das alte Kartenfeld an den Benutzern ist entfallen: Karten werden nur noch über „Meine Karten“ am Terminal oder von Administratoren auf der Seite der Person angelernt.
+- Auf „Meine Karten“ kannst du deine angelernten Karten jetzt selbst löschen und danach wieder anlernen; dabei melden sich alle Geräte von dir ab.
+- Beim Update werden Karten aus dem alten Feld als angelernte Karten übernommen; steht dieselbe Karte bei zwei Personen, bricht das Update mit einer klaren Meldung ab, statt Karten zu verlieren.
+
+### Neu
+- Neues Recht „Karten anlernen“ (Personal): Wer Karten löschen durfte, hat es mit dem Update bekommen und kann Karten auf der Seite der Person anlernen, auch für Zeitarbeitskräfte ohne Kennwort.
+
+### Sicherheit
+- Das Anlernen für andere Personen prüft das Recht je Abteilung der Person und zählt Fehlversuche mit; die Kartennummer steht nirgends im Verlauf.
+
 ## [0.82.318] – 2026-12-21
 
 ### Neu

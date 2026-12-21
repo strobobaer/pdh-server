@@ -23,19 +23,18 @@ func TestHandlerFailClosed(t *testing.T) {
 	}
 }
 
-// Die Karte allein genügt zur Anmeldung: Ihre Nummer steht in keiner JSON-Antwort.
-func TestUserJSONHidesCard(t *testing.T) {
-	card := "KARTE-1"
-	b, err := json.Marshal(User{RFIDUID: &card, PasswordHash: "GEHEIM"})
+// Das alte Kartenfeld gibt es nicht mehr: Weder die Antwort noch die Eingabe kennt eine Kartennummer, der Hash steht nie darin.
+func TestUserJSONHasNoCard(t *testing.T) {
+	b, err := json.Marshal(User{PasswordHash: "GEHEIM"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := string(b); strings.Contains(s, card) || strings.Contains(s, "rfid") || strings.Contains(s, "GEHEIM") {
+	if s := string(b); strings.Contains(s, "rfid") || strings.Contains(s, "GEHEIM") {
 		t.Errorf("Antwort enthält Kartennummer oder Hash: %s", s)
 	}
 	var in CreateUserInput
-	if err := json.Unmarshal([]byte(`{"rfid_uid":"KARTE-1"}`), &in); err != nil || in.RFIDUID == nil || *in.RFIDUID != card {
-		t.Errorf("Anlegen nimmt die Kartennummer nicht mehr an: %v", err)
+	if err := json.Unmarshal([]byte(`{"rfid_uid":"KARTE-1","username":"x"}`), &in); err != nil || in.Username != "x" {
+		t.Errorf("Anlegen mit unbekanntem Feld: %v", err)
 	}
 }
 
