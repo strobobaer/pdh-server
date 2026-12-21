@@ -233,7 +233,7 @@ var adminHomeReports atomic.Int64
 var adminHomeIDInPath = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
 // adminHomeLog: im Modus „report“ nur protokollieren (einmal je Person, Adresse und Zugangsweg), ohne Zugangsweg.
-func adminHomeLog(uid, path string) { adminHomeLogWay(uid, path, "") }
+func adminHomeLog(uid, path string) { adminHomeLogWay(uid, path, "", adminHomeMsgAsk) }
 
 // adminHomeLogCtx: wie adminHomeLog, mit dem Zugangsweg der handelnden Person aus dem Kontext (Cookie, Bearer, App,
 // KI-Zugang, Karte, Copilot).
@@ -242,11 +242,40 @@ func adminHomeLogCtx(ctx context.Context, uid, path string) {
 	if a, ok := adminActorOf(ctx); ok && a.uid == uid {
 		way = a.way
 	}
-	adminHomeLogWay(uid, path, way)
+	adminHomeLogWay(uid, path, way, adminHomeMsgAsk)
 }
 
-func adminHomeLogWay(uid, path, way string) {
-	path = adminHomeIDInPath.ReplaceAllString(path, "{id}") // je Art der Adresse, nicht je Datensatz
+// Meldetexte des Probelaufs: „fragen“ nur bei echter Ablehnung im Modus „an“, „Sicht“ bei einer gefilterten Sicht,
+// die tatsächlich Abteilungen wegnähme.
+const (
+	adminHomeMsgAsk  = "Stammabteilung: würde nach dem Kennwort fragen"
+	adminHomeMsgView = "Stammabteilung: Sicht würde eingeschränkt"
+)
+
+var (
+	adminHomeNumInPath  = regexp.MustCompile(`/[0-9]+(/|$)`)
+	adminHomeFileInPath = regexp.MustCompile(`^(/uploads/).+$`)
+)
+
+// adminHomeCleanPath: die Adresse fürs Protokoll – Kennungen, Zahlen und Dateinamen unter /uploads werden zu
+// Platzhaltern (je Art der Adresse, nicht je Datensatz; keine Dateinamen im Protokoll).
+func adminHomeCleanPath(p string) string {
+	label, rest := "", p
+	for _, pre := range []string{"Sicht ", "Datensatz "} {
+		if strings.HasPrefix(p, pre) {
+			label, rest = pre, strings.TrimPrefix(p, pre)
+		}
+	}
+	rest = adminHomeFileInPath.ReplaceAllString(rest, "${1}{datei}")
+	rest = adminHomeIDInPath.ReplaceAllString(rest, "{id}")
+	for i := 0; i < 3; i++ { // überlappende Treffer („/1/2“) in mehreren Durchgängen
+		rest = adminHomeNumInPath.ReplaceAllString(rest, "/{id}$1")
+	}
+	return label + rest
+}
+
+func adminHomeLogWay(uid, path, way, msg string) {
+	path = adminHomeCleanPath(path)
 	key := uid + "|" + path + "|" + way
 	adminHomeReported.Lock()
 	seen := adminHomeReported.m[key]
@@ -261,7 +290,48 @@ func adminHomeLogWay(uid, path, way string) {
 		if way != "" {
 			ev = ev.Str("weg", way)
 		}
-		ev.Msg("Stammabteilung: würde nach dem Kennwort fragen")
+		ev.Msg(msg)
+	}
+}
+
+var adminHomeViewChecked = struct {
+	sync.Mutex
+	m map[string]time.Time
+}{m: map[string]time.Time{}}
+
+// adminHomeLogView: Probelauf einer gefilterten Sicht (Liste, Auswahl, Live-Verbindung). Gemeldet wird nur, wenn der Filter
+// tatsächlich etwas wegnähme: mindestens eine aktive Abteilung liegt außerhalb der erlaubten. Die Prüfung läuft je Person,
+// Adresse und Weg höchstens einmal je Minute.
+func (h *Handler) adminHomeLogView(ctx context.Context, uid string, allowed []string) {
+	label := adminHomeCleanPath(adminHomeViewLabel(ctx))
+	way := ""
+	if a, ok := adminActorOf(ctx); ok && a.uid == uid {
+		way = a.way
+	}
+	key := uid + "|" + label + "|" + way
+	adminHomeReported.Lock()
+	seen := adminHomeReported.m[key]
+	adminHomeReported.Unlock()
+	if seen || h.db == nil {
+		return
+	}
+	adminHomeViewChecked.Lock()
+	if t, ok := adminHomeViewChecked.m[key]; ok && time.Since(t) < time.Minute {
+		adminHomeViewChecked.Unlock()
+		return
+	}
+	if len(adminHomeViewChecked.m) > 2000 {
+		adminHomeViewChecked.m = map[string]time.Time{}
+	}
+	adminHomeViewChecked.m[key] = time.Now()
+	adminHomeViewChecked.Unlock()
+	var foreign bool
+	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM departments WHERE active AND id::text <> ALL($1::text[]))`, allowed).Scan(&foreign); err != nil {
+		componentLog("rechte").Error().Err(err).Msg("Stammabteilung: Probelauf der Sicht nicht lesbar")
+		return
+	}
+	if foreign {
+		adminHomeLogWay(uid, label, way, adminHomeMsgView)
 	}
 }
 

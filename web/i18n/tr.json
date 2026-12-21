@@ -5828,7 +5828,6 @@
  "Abteilungsgrenze für Administratoren": "Yöneticiler için bölüm sınırı",
  "Ein Administrator mit Stammabteilung sieht standardmäßig nur diese Abteilung samt Unterabteilungen. Für eine andere Abteilung fragt das PDH beim Öffnen mit dem Kennwort nach (15 Minuten gültig).": "Ana bölümü olan bir yönetici varsayılan olarak yalnızca bu bölümü ve alt bölümlerini görür. Başka bir bölüm için PDH açarken parola sorar (15 dakika geçerli).",
  "Die Grenze gilt. Administratoren mit Stammabteilung kommen an fremde Abteilungen nur mit ihrem Kennwort.": "Sınır geçerlidir. Ana bölümü olan yöneticiler başka bölümlere yalnızca parolalarıyla ulaşır.",
- "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde: bei Seiten, gefilterten Listen und Live-Verbindungen, mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte).": "Hiçbir şey engellenmez. Sunucu günlüğü (\"rechte\" bileşeni), PDH'nin gelecekte nerede parola soracağını gösterir: sayfalarda, süzülmüş listelerde ve canlı bağlantılarda, erişim yoluyla (çerez, Bearer, uygulama, YZ erişimi, kart).",
  "Die Grenze ist ausgeschaltet. Administratoren sehen wie bisher alle Abteilungen.": "Sınır kapalıdır. Yöneticiler eskisi gibi tüm bölümleri görür.",
  "Meldungen des Probelaufs seit dem Start dieses Servers:": "Bu sunucunun başlangıcından beri deneme çalıştırması bildirimleri:",
  "Administratoren mit Stammabteilung": "Ana bölümü olan yöneticiler",
@@ -5843,5 +5842,9 @@
  "Die Abteilungsgrenze stand schon so.": "Bölüm sınırı zaten böyleydi.",
  "Die Abteilungsgrenze ist jetzt aus.": "Bölüm sınırı artık kapalı.",
  "Die Abteilungsgrenze meldet jetzt nur (nichts wird gesperrt).": "Bölüm sınırı artık yalnızca bildiriyor (hiçbir şey engellenmiyor).",
- "Die Abteilungsgrenze ist jetzt an: Administratoren mit Stammabteilung sehen nur diese Abteilung.": "Bölüm sınırı artık açık: ana bölümü olan yöneticiler yalnızca bu bölümü görür."
+ "Die Abteilungsgrenze ist jetzt an: Administratoren mit Stammabteilung sehen nur diese Abteilung.": "Bölüm sınırı artık açık: ana bölümü olan yöneticiler yalnızca bu bölümü görür.",
+ "Grenze an": "Açık",
+ "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde und wo eine gefilterte Sicht enger würde (Seiten, Listen, Live-Verbindungen), mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte, Copilot).": "Hiçbir şey engellenmez. Sunucu günlüğü (\"rechte\" bileşeni), PDH'nin gelecekte nerede parola soracağını ve süzülmüş bir görünümün nerede daralacağını gösterir (sayfalar, listeler, canlı bağlantılar), erişim yoluyla (çerez, Bearer, uygulama, YZ erişimi, kart, Copilot).",
+ "Du bist Administrator mit Stammabteilung: Die Grenze legt nur ein Administrator ohne Stammabteilung um. Für dich ist diese Karte nur lesbar.": "Ana bölümü olan bir yöneticisiniz: sınırı yalnızca ana bölümü olmayan bir yönetici değiştirebilir. Bu kart sizin için salt okunurdur.",
+ "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "Ana bölümü olan bir yönetici bölüm sınırını değiştiremez."
 }

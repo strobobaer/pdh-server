@@ -5828,7 +5828,6 @@
  "Abteilungsgrenze für Administratoren": "Граница на одделението за администратори",
  "Ein Administrator mit Stammabteilung sieht standardmäßig nur diese Abteilung samt Unterabteilungen. Für eine andere Abteilung fragt das PDH beim Öffnen mit dem Kennwort nach (15 Minuten gültig).": "Администратор со матично одделение по подразбирање го гледа само ова одделение и неговите поддеоделенија. За друго одделение PDH бара лозинка при отворање (важи 15 минути).",
  "Die Grenze gilt. Administratoren mit Stammabteilung kommen an fremde Abteilungen nur mit ihrem Kennwort.": "Границата важи. Администраторите со матично одделение до други одделенија стигнуваат само со лозинка.",
- "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde: bei Seiten, gefilterten Listen und Live-Verbindungen, mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte).": "Ништо не се блокира. Серверскиот дневник (компонента „rechte“) покажува каде PDH би побарал лозинка во иднина: кај страници, филтрирани листи и жива врска, со патот на пристап (колаче, Bearer, апликација, пристап на ВИ, картичка).",
  "Die Grenze ist ausgeschaltet. Administratoren sehen wie bisher alle Abteilungen.": "Границата е исклучена. Администраторите ги гледаат сите одделенија како досега.",
  "Meldungen des Probelaufs seit dem Start dieses Servers:": "Известувања од пробното работење од стартот на овој сервер:",
  "Administratoren mit Stammabteilung": "Администратори со матично одделение",
@@ -5843,5 +5842,9 @@
  "Die Abteilungsgrenze stand schon so.": "Границата на одделението веќе беше така.",
  "Die Abteilungsgrenze ist jetzt aus.": "Границата на одделението сега е исклучена.",
  "Die Abteilungsgrenze meldet jetzt nur (nichts wird gesperrt).": "Границата на одделението сега само известува (ништо не се блокира).",
- "Die Abteilungsgrenze ist jetzt an: Administratoren mit Stammabteilung sehen nur diese Abteilung.": "Границата на одделението сега е вклучена: администраторите со матично одделение го гледаат само ова одделение."
+ "Die Abteilungsgrenze ist jetzt an: Administratoren mit Stammabteilung sehen nur diese Abteilung.": "Границата на одделението сега е вклучена: администраторите со матично одделение го гледаат само ова одделение.",
+ "Grenze an": "Вклучено",
+ "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde und wo eine gefilterte Sicht enger würde (Seiten, Listen, Live-Verbindungen), mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte, Copilot).": "Ништо не се блокира. Серверскиот дневник (компонента „rechte“) покажува каде PDH би побарал лозинка во иднина и каде филтрираниот приказ би се стеснил (страници, листи, жива врска), со патот на пристап (колаче, Bearer, апликација, пристап на ВИ, картичка, Copilot).",
+ "Du bist Administrator mit Stammabteilung: Die Grenze legt nur ein Administrator ohne Stammabteilung um. Für dich ist diese Karte nur lesbar.": "Вие сте администратор со матично одделение: границата ја префрла само администратор без матично одделение. За вас оваа картичка е само за читање.",
+ "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "Администратор со матично одделение не може да ја префрли границата на одделението."
 }

@@ -230,7 +230,7 @@ func (h *Handler) adminHomeDepts(ctx context.Context, userID, roleKey string) []
 		if mode == "report" && len(deps) > 0 {
 			// Probelauf: gefilterte Listen, Auswahlen und Live-Verbindungen gehen hier durch. Nichts ändert sich, aber das
 			// Protokoll nennt, wo die Sicht im Modus „on“ auf die Stammabteilung enger würde.
-			adminHomeLogCtx(ctx, userID, adminHomeViewLabel(ctx))
+			h.adminHomeLogView(ctx, userID, deps)
 		}
 		return nil
 	}

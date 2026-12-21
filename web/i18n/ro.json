@@ -5828,7 +5828,6 @@
  "Abteilungsgrenze für Administratoren": "Limita departamentului pentru administratori",
  "Ein Administrator mit Stammabteilung sieht standardmäßig nur diese Abteilung samt Unterabteilungen. Für eine andere Abteilung fragt das PDH beim Öffnen mit dem Kennwort nach (15 Minuten gültig).": "Un administrator cu departament de bază vede implicit doar acest departament și subdepartamentele sale. Pentru alt departament, PDH cere parola la deschidere (valabilă 15 minute).",
  "Die Grenze gilt. Administratoren mit Stammabteilung kommen an fremde Abteilungen nur mit ihrem Kennwort.": "Limita se aplică. Administratorii cu departament de bază ajung la alte departamente doar cu parola.",
- "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde: bei Seiten, gefilterten Listen und Live-Verbindungen, mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte).": "Nimic nu este blocat. Jurnalul serverului (componenta \"rechte\") arată unde ar cere PDH parola în viitor: la pagini, liste filtrate și conexiuni live, cu calea de acces (cookie, Bearer, aplicație, acces AI, card).",
  "Die Grenze ist ausgeschaltet. Administratoren sehen wie bisher alle Abteilungen.": "Limita este oprită. Administratorii văd ca până acum toate departamentele.",
  "Meldungen des Probelaufs seit dem Start dieses Servers:": "Raportări ale probei de la pornirea acestui server:",
  "Administratoren mit Stammabteilung": "Administratori cu departament de bază",
@@ -5843,5 +5842,9 @@
  "Die Abteilungsgrenze stand schon so.": "Limita departamentului era deja așa.",
  "Die Abteilungsgrenze ist jetzt aus.": "Limita departamentului este acum oprită.",
  "Die Abteilungsgrenze meldet jetzt nur (nichts wird gesperrt).": "Limita departamentului doar raportează acum (nimic nu este blocat).",
- "Die Abteilungsgrenze ist jetzt an: Administratoren mit Stammabteilung sehen nur diese Abteilung.": "Limita departamentului este acum pornită: administratorii cu departament de bază văd doar acest departament."
+ "Die Abteilungsgrenze ist jetzt an: Administratoren mit Stammabteilung sehen nur diese Abteilung.": "Limita departamentului este acum pornită: administratorii cu departament de bază văd doar acest departament.",
+ "Grenze an": "Pornit",
+ "Es wird nichts gesperrt. Das Server-Protokoll (Komponente „rechte“) nennt, wo das PDH künftig nach dem Kennwort fragen würde und wo eine gefilterte Sicht enger würde (Seiten, Listen, Live-Verbindungen), mit dem Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte, Copilot).": "Nimic nu este blocat. Jurnalul serverului (componenta \"rechte\") arată unde ar cere PDH parola în viitor și unde o vedere filtrată s-ar restrânge (pagini, liste, conexiuni live), cu calea de acces (cookie, Bearer, aplicație, acces AI, card, Copilot).",
+ "Du bist Administrator mit Stammabteilung: Die Grenze legt nur ein Administrator ohne Stammabteilung um. Für dich ist diese Karte nur lesbar.": "Ești administrator cu departament de bază: limita o comută doar un administrator fără departament de bază. Pentru tine cardul este doar de citit.",
+ "Ein Administrator mit Stammabteilung kann die Abteilungsgrenze nicht umschalten.": "Un administrator cu departament de bază nu poate comuta limita departamentului."
 }

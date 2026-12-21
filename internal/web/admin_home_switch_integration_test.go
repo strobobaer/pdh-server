@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"pdh/internal/core/users"
 )
 
@@ -107,7 +109,8 @@ func TestAdminHomeProbeRecordWay(t *testing.T) {
 
 type switchEnv struct {
 	h      *Handler
-	u      *users.User
+	u      *users.User // Administrator MIT Stammabteilung
+	free   *users.User // Administrator ohne Stammabteilung
 	notice map[string]string
 	mu     sync.Mutex
 }
@@ -116,6 +119,11 @@ func (e *atEnv) switchEnv(t *testing.T) *switchEnv {
 	t.Helper()
 	h, u, _, _, _, _ := e.adminHome(t)
 	s := &switchEnv{h: h, u: u, notice: map[string]string{}}
+	fid := e.user("ahfree", "admin", false)
+	hash, err := bcrypt.GenerateFromPassword([]byte(adminHomePw), bcrypt.MinCost)
+	e.must(err)
+	e.exec(`UPDATE users SET password_hash = $2, department_id = NULL WHERE id = $1::uuid`, fid, string(hash))
+	s.free = &users.User{ID: fid, Role: users.Role("admin"), PasswordHash: string(hash), Active: true, FirstName: "F", LastName: "R"}
 	h.ssoPersonNoticeFn = func(uid, body string) { s.mu.Lock(); s.notice[uid] = body; s.mu.Unlock() }
 	e.adminMode("report")
 	return s
@@ -134,7 +142,7 @@ func TestAdminHomeSwitchNeedsPassword(t *testing.T) {
 	cur := func() string { return s.h.adminHomeMode(context.Background()) }
 
 	for _, pw := range []string{"", "falsch"} {
-		w := s.post(s.u, "on", pw)
+		w := s.post(s.free, "on", pw)
 		if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "msg=admin_home_pw") {
 			t.Fatalf("falsches Kennwort %q: %d %s", pw, w.Code, w.Header().Get("Location"))
 		}
@@ -142,29 +150,29 @@ func TestAdminHomeSwitchNeedsPassword(t *testing.T) {
 			t.Fatalf("ohne richtiges Kennwort darf nichts umgeschaltet werden: %q", cur())
 		}
 	}
-	if w := s.post(s.u, "quatsch", adminHomePw); !strings.Contains(w.Header().Get("Location"), "msg=invalid") || cur() != "report" {
+	if w := s.post(s.free, "quatsch", adminHomePw); !strings.Contains(w.Header().Get("Location"), "msg=invalid") || cur() != "report" {
 		t.Fatalf("unbekannter Modus: %s %q", w.Header().Get("Location"), cur())
 	}
-	w := s.post(s.u, "on", adminHomePw)
+	w := s.post(s.free, "on", adminHomePw)
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "msg=admin_home_on") {
 		t.Fatalf("richtiges Kennwort: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	if cur() != "on" {
 		t.Fatalf("Modus nicht umgeschaltet: %q", cur())
 	}
-	if !strings.Contains(s.notice[s.u.ID], "Nur melden") || !strings.Contains(s.notice[s.u.ID], "An") {
+	if !strings.Contains(s.notice[s.free.ID], "Nur melden") || !strings.Contains(s.notice[s.free.ID], "An") {
 		t.Fatalf("Administratoren müssen benachrichtigt werden: %v", s.notice)
 	}
 	// dasselbe noch einmal: keine Änderung, keine neue Nachricht
 	s.notice = map[string]string{}
-	if w := s.post(s.u, "on", adminHomePw); !strings.Contains(w.Header().Get("Location"), "msg=admin_home_same") || len(s.notice) != 0 {
+	if w := s.post(s.free, "on", adminHomePw); !strings.Contains(w.Header().Get("Location"), "msg=admin_home_same") || len(s.notice) != 0 {
 		t.Fatalf("unverändert: %s %v", w.Header().Get("Location"), s.notice)
 	}
-	// ein Administrator mit Stammabteilung darf die Grenze wieder ausschalten – aber nur mit Kennwort
-	if w := s.post(s.u, "off", "falsch"); cur() != "on" || !strings.Contains(w.Header().Get("Location"), "admin_home_pw") {
+	// auch das Ausschalten geht nur mit Kennwort
+	if w := s.post(s.free, "off", "falsch"); cur() != "on" || !strings.Contains(w.Header().Get("Location"), "admin_home_pw") {
 		t.Fatalf("Ausschalten ohne Kennwort darf nicht gehen: %q", cur())
 	}
-	if w := s.post(s.u, "off", adminHomePw); cur() != "off" || !strings.Contains(w.Header().Get("Location"), "admin_home_off") {
+	if w := s.post(s.free, "off", adminHomePw); cur() != "off" || !strings.Contains(w.Header().Get("Location"), "admin_home_off") {
 		t.Fatalf("Ausschalten mit Kennwort: %q %s", cur(), w.Header().Get("Location"))
 	}
 }
@@ -198,8 +206,11 @@ func TestAdminHomeSwitchCard(t *testing.T) {
 	s := e.switchEnv(t)
 	r := sessionReq("GET", "/admin/security", s.u, nil)
 	c := s.h.adminHomeCard(r)
-	if c.Mode != "report" || !c.CanSwitch {
-		t.Fatalf("Karte: %+v", c)
+	if c.Mode != "report" || c.CanSwitch || !c.HomeAdmin {
+		t.Fatalf("Administrator mit Stammabteilung sieht die Karte nur lesend: %+v", c)
+	}
+	if cf := s.h.adminHomeCard(sessionReq("GET", "/admin/security", s.free, nil)); !cf.CanSwitch || cf.HomeAdmin {
+		t.Fatalf("Administrator ohne Stammabteilung darf umschalten: %+v", cf)
 	}
 	found := false
 	for _, a := range c.Admins {

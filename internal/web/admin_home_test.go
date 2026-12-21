@@ -102,11 +102,27 @@ func TestAdminHomeLogDedupe(t *testing.T) {
 	adminHomeReported.Unlock()
 	before := adminHomeReports.Load()
 	id1, id2 := "01a1f566-b4d2-783f-b0f7-e6e42ee3deae", "11a1f566-b4d2-783f-b0f7-e6e42ee3deae"
-	adminHomeLogWay("p", "/faults/"+id1, adminWayCookie)
-	adminHomeLogWay("p", "/faults/"+id2, adminWayCookie) // gleiche Art der Adresse
-	adminHomeLogWay("p", "/faults/"+id2, adminWayApp)    // anderer Weg
+	adminHomeLogWay("p", "/faults/"+id1, adminWayCookie, adminHomeMsgAsk)
+	adminHomeLogWay("p", "/faults/"+id2, adminWayCookie, adminHomeMsgAsk) // gleiche Art der Adresse
+	adminHomeLogWay("p", "/faults/"+id2, adminWayApp, adminHomeMsgAsk)    // anderer Weg
 	if got := adminHomeReports.Load() - before; got != 2 {
 		t.Fatalf("erwartet 2 Meldungen, gezählt %d", got)
+	}
+}
+
+// Keine Kennungen, Zahlen und Dateinamen im Protokoll des Probelaufs.
+func TestAdminHomeCleanPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"/faults/01a1f566-b4d2-783f-b0f7-e6e42ee3deae":     "/faults/{id}",
+		"Sicht /uploads/faults/2026/geheim-rechnung.pdf":   "Sicht /uploads/{datei}",
+		"Datensatz /api/v1/parts/42/stock":                 "Datensatz /api/v1/parts/{id}/stock",
+		"/a/1/2/3":                                         "/a/{id}/{id}/{id}",
+		"Sicht (Liste, Auswahl oder Live-Verbindung)":      "Sicht (Liste, Auswahl oder Live-Verbindung)",
+		"/api/v1/faults":                                   "/api/v1/faults",
+	} {
+		if got := adminHomeCleanPath(in); got != want {
+			t.Errorf("%q: %q, erwartet %q", in, got, want)
+		}
 	}
 }
 
