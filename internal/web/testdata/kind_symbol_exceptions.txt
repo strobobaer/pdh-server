@@ -51,8 +51,6 @@ internal/web/work_board.go|1|ti-tool", "wird behoben"}, {"p|Status der Spalte (I
 internal/web/work_board.go|1|ti-tool", "wird erledigt"},|Status der Spalte (In Arbeit/Erkannt), ein Zustand und keine Art
 internal/web/work_board.go|1|ti-tool", PrioExpr: "r.severit|Aktionstaste „Beheben“, keine Art
 internal/web/work_frame.go|1|ti-list-check", "Checklisten"}|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
-internal/web/work_tree.go|1|ti-tool"}, {"comments", "Komme|Reiter „Maßnahmen & Ersatzteile“, kein Vorgangsart-Symbol
-internal/web/work_tree.go|2|ti-tool"}, {"time", "Zeit", "t|Reiter „Maßnahmen & Ersatzteile“, kein Vorgangsart-Symbol
 web/static/ui/pdh-app.js|1|ti-bulb'), document.createText|Copilot-Knopf der App (Idee/Glühbirne), keine Vorgangsart
 web/templates/account.gohtml|1|ti-briefcase"></i> Microsoft 3|Sammelsymbol Vorgänge/Zuständigkeiten/Geschäftlich; nicht die Art Projekt
 web/templates/app_request.gohtml|1|ti-alert-triangle"></i> {{t "D|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
@@ -83,7 +81,6 @@ web/templates/esppdh_device.gohtml|1|ti-list-check" aria-hidden="tr|Checkliste, 
 web/templates/esppdh_device.gohtml|1|ti-tool" aria-hidden="true"></|Aktion, Tätigkeit, Wartungsmodus oder Werkzeug-Reiter; nicht die Art Wartung
 web/templates/export_efficio.gohtml|1|ti-alert-triangle" style="colo|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/fault_detail.gohtml|1|ti-tool" "Due" $f.DueDate "Don|Aktionstaste „Beheben & abschließen“, keine Art
-web/templates/fault_detail.gohtml|1|ti-tool"></i> Maßnahmen & Ersa|Reiter „Maßnahmen & Ersatzteile“, kein Vorgangsart-Symbol
 web/templates/help.gohtml|1|ti-alert-triangle"></i> <b>Man|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-alert-triangle"></i> So läu|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-alert-triangle"></i> So lös|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
@@ -179,7 +176,6 @@ web/templates/server_config.gohtml|4|ti-alert-triangle"></i> Zuerst|Warn- oder F
 web/templates/server_config.gohtml|1|ti-alert-triangle"></i> steht |Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/server_config.gohtml|1|ti-player-pause"></i> Ausschal|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
 web/templates/server_config.gohtml|1|ti-timeline"></i> Zeitstrahl</|Zeitstrahl bzw. Historie, keine Vorgangsart
-web/templates/task_detail.gohtml|1|ti-tool"></i> Maßnahmen & Ersa|Reiter „Maßnahmen & Ersatzteile“, kein Vorgangsart-Symbol
 web/templates/terminal.gohtml|1|ti-alert-triangle" aria-hidden|Hinweis „Höchstdauer überschritten“ (Zeile 526): reine Warnung, keine Vorgangsart
 web/templates/terminal.gohtml|1|ti-arrows-exchange-2" aria-hid|Material buchen/Umbuchen, keine Vorgangsart
 web/templates/terminal.gohtml|3|ti-player-pause" aria-hidden="|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
@@ -187,7 +183,6 @@ web/templates/terminal.gohtml|2|ti-tool" aria-hidden="true"></|„Arbeitet an“
 web/templates/terminal_slide_form.gohtml|1|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/terminal_slides.gohtml|1|ti-alert-triangle" style="colo|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/ticket_detail.gohtml|1|ti-alert-triangle" style="colo|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
-web/templates/ticket_detail.gohtml|1|ti-tool"></i> Maßnahmen & Ersa|Reiter „Maßnahmen & Ersatzteile“, kein Vorgangsart-Symbol
 web/templates/timetracking.gohtml|1|ti-tool"></i> {{$e.ActivityNam|Aktion, Tätigkeit, Wartungsmodus oder Werkzeug-Reiter; nicht die Art Wartung
 web/templates/training_session.gohtml|1|ti-alert-triangle"></i> Ändern|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/training_session.gohtml|1|ti-list-check"></i> Zum Abschl|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe

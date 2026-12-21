@@ -31,7 +31,7 @@ func feedTestData() workFeedData {
 			{Kind: "comment", Text: "<script>alert(1)</script>", Who: "C. D."},
 		},
 		Links:     []feedEntry{{Kind: "link", Text: "Störung X", URL: "/faults/abc"}},
-		MsgsHref:  "/tickets/" + wfID + "?tab=work",
+		MsgsHref:  "/tickets/" + wfID + "?tab=msgs",
 		HistHref:  "/tickets/" + wfID + "?tab=history",
 		HistTotal: 0,
 	}
@@ -63,6 +63,30 @@ func TestWorkFeedRender(t *testing.T) {
 	}
 }
 
+// Reiter „Meldungen“ der Detailseite (0.82.309): nur die Meldungsliste mit Vermerk je Eintrag und
+// Eingabe „Neue Meldung“ (htmx, ohne Fenster), keine Spalten Infos und Verlauf; Reiter laden den Baustein.
+func TestWorkFeedMsgsView(t *testing.T) {
+	d := feedTestData()
+	d.View, d.PostURL = "msgs", d.PostURL+"?view=msgs"
+	d.Kinds = []feedWriteKind{{"action", "Maßnahme"}, {"comment", "Kommentar"}, {"cause", "Ursache"}, {"resolution", "Lösung"}}
+	out := feedRender(t, "wa-feed", d)
+	for _, want := range []string{`wa-cols wa-cols-one`, `wa-col wa-col-msgs`, `wa-tag t-action`, `wa-tag t-cause`, `wa-tag t-comment`, "Maßnahme", "Ursache/Lösung", "Kommentar",
+		`class="wa-feed-add wa-feed-inline"`, `hx-post="/work/ticket/` + wfID + `/feed?view=msgs"`, `hx-target="closest .wa-feed"`, `<option value="comment" selected>`, "Gezeigt werden die neuesten 200 Einträge."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ohne %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{`wa-col-info`, `wa-col-hist`, `<dialog`, `data-wa-new`, `wa-more`} {
+		if strings.Contains(out, bad) {
+			t.Errorf("Meldungsansicht enthält %q", bad)
+		}
+	}
+	slot := feedRender(t, "record-msgs-slot", map[string]any{"Kind": "fault", "ID": wfID})
+	if !strings.Contains(slot, `hx-get="/work/fault/`+wfID+`/feed?view=msgs"`) {
+		t.Errorf("Reiter lädt den Baustein nicht:\n%s", slot)
+	}
+}
+
 // „…“ nur bei mehr Einträgen als Zeilen; Detailseite mit Rücksprung-Anker, am Gerät eine Taste zum Nachladen.
 func TestWorkFeedMoreButton(t *testing.T) {
 	d := feedTestData()
@@ -72,7 +96,7 @@ func TestWorkFeedMoreButton(t *testing.T) {
 	}
 	d.MsgMore, d.HistMore, d.HistTotal = true, true, 9
 	out := feedRender(t, "wa-feed", d)
-	for _, want := range []string{`class="btn btn-small wa-more" href="/tickets/` + wfID + `?tab=work" data-wa-back title="Alle Meldungen" aria-label="Alle Meldungen"`, `?tab=history" data-wa-back title="Ganzer Verlauf" aria-label="Ganzer Verlauf"`, `ti-dots`} {
+	for _, want := range []string{`class="btn btn-small wa-more" href="/tickets/` + wfID + `?tab=msgs" data-wa-back title="Alle Meldungen" aria-label="Alle Meldungen"`, `?tab=history" data-wa-back title="Ganzer Verlauf" aria-label="Ganzer Verlauf"`, `ti-dots`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("ohne %q:\n%s", want, out)
 		}

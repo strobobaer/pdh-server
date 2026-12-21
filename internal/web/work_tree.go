@@ -88,15 +88,15 @@ type workFrame struct {
 // in der Vorlage nur mit .CanEdit.
 var workDetailTabs = map[string][]workTab{
 	"fault": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
-		{"work", "Maßnahmen & Ersatzteile", "ti-tool"}, {"comments", "Kommentare", "ti-message"}, {"time", "Zeit", "ti-clock"},
+		{"msgs", "Meldungen", "ti-message"}, {"parts", "Ersatzteile", "ti-package"}, {"time", "Zeit", "ti-clock"},
 		{"copilot", "Copilot", "ti-brain"}, {"fields", "Feldsätze", "ti-forms"}, {"docs", "Dokumente", "ti-paperclip"},
 		{"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
 	"ticket": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
-		{"work", "Maßnahmen & Ersatzteile", "ti-tool"}, {"time", "Zeit", "ti-clock"}, {"comments", "Kommentare", "ti-message"},
+		{"msgs", "Meldungen", "ti-message"}, {"parts", "Ersatzteile", "ti-package"}, {"time", "Zeit", "ti-clock"},
 		{"fields", "Feldsätze", "ti-forms"}, {"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"},
 		{"history", "Historie", "ti-history"}},
 	"task": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
-		{"work", "Maßnahmen & Ersatzteile", "ti-tool"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
+		{"msgs", "Meldungen", "ti-message"}, {"parts", "Ersatzteile", "ti-package"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
 		{"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
 	"maintenance": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
 		{"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
