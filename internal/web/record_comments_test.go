@@ -339,8 +339,12 @@ func TestCommentsSlotOnPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := string(b)
-		if !strings.Contains(s, `template "record-comments-slot" (dict "Module" "`+module+`"`) {
-			t.Errorf("%s_detail: record-comments-slot fehlt", page)
+		want := `template "record-comments-slot" (dict "Module" "` + module + `"`
+		if page == "ticket" { // Reiter „Meldungen“ (0.82.309) zeigt die Kommentare mit
+			want = `template "record-msgs-slot" (dict "Kind" "ticket"`
+		}
+		if !strings.Contains(s, want) {
+			t.Errorf("%s_detail: %s fehlt", page, want)
 		}
 		if strings.Contains(s, "comments-list") || strings.Contains(s, "/comment\"") {
 			t.Errorf("%s_detail: altes Kommentarformular ist noch da", page)

@@ -137,6 +137,8 @@ async function pdhScanPhoto(fileInput){
 function recTab(tab){
   const tabs = document.querySelectorAll('.rec-tab[data-tab]');
   if(!tabs.length) return;
+  // alte Adressen: ?tab=work und ?tab=comments gibt es an Störung, Ticket und Aufgabe nicht mehr (Reiter Meldungen)
+  if((tab === 'work' || tab === 'comments') && !document.querySelector('.rec-pane[data-pane="'+tab+'"]') && document.querySelector('.rec-pane[data-pane="msgs"]')) tab = 'msgs';
   if(!document.querySelector('.rec-pane[data-pane="'+tab+'"]')) tab = tabs[0].dataset.tab;
   tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
   document.querySelectorAll('.rec-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));

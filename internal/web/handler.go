@@ -1287,6 +1287,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/a/labels", h.AssetLabelsPage)
 	r.Post("/a/labels/print", h.AssetLabelsPrintWeb)
 	r.Get("/a/{id}", h.AssetInfoPage)
+	r.Post("/a/{id}/report", h.AssetReportWeb) // kurze Meldung im eigenen Namen nach „Scannen“ (scan_widget.go)
 	r.Get("/e/{id}", h.EasyPage) // Easy-Mode: öffentlich (authMiddleware)
 	r.Post("/e/{id}/report", h.EasyReportWeb)
 	r.With(h.guestWriteGate).Post("/e/{id}/comment", h.EasyCommentWeb) // Kommentar ohne Anmeldung (easy_comment.go)
@@ -3460,6 +3461,14 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
+	// ?auto=1: der Zeitgeber der Sprung-Sitzung (asset_info.gohtml) – nur dort bleibt ein gemerktes Gerät gemerkt
+	h.logoutSession(w, r, r.URL.Query().Get("auto") == "1" && h.scanStrict(r))
+}
+
+// logoutSession beendet die Sitzung. keepDevice (automatische Abmeldung nach dem Fertigmelden über den QR-Sprung,
+// scan_jump.go): ein per „Dieses Gerät merken“ gemerktes Gerät bleibt gemerkt (Eintrag und Cookie bleiben); es
+// meldet aber niemanden von selbst wieder an, bis sich die Person selbst wieder anmeldet (pauseDevice).
+func (h *Handler) logoutSession(w http.ResponseWriter, r *http.Request, keepDevice bool) {
 	h.pdhHandoffRevokeCookie(r) // PDH-Sitzung am Terminal serverseitig beenden (terminal_pdh.go)
 	// Benutzer vor dem Rückzug lesen – danach hat die Anfrage keinen mehr
 	uid := h.requestActor(r)
@@ -3469,7 +3478,13 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	// genau dieses Token am Server zurückziehen – ein kopiertes Token gilt danach nicht
 	// mehr (session_revoke.go); das Rückkehr-Token des Terminals bleibt gültig
 	h.revokeRequestSession(r)
-	h.forgetDevice(w, r) // Abmelden vergisst auch das gemerkte Gerät
+	if keepDevice {
+		if err := h.pauseDevice(r, true); err != nil {
+			log.Warn().Err(err).Str("bereich", "auth").Msg("gerät: nicht angehalten")
+		}
+	} else {
+		h.forgetDevice(w, r) // Abmelden vergisst auch das gemerkte Gerät
+	}
 	if uid != "" {
 		log.Info().Str("bereich", "auth").Str("user", uid).Str("user_name", h.cachedUserName(r.Context(), uid)).Str("ip", r.RemoteAddr).Msg("abmeldung")
 	}
@@ -3730,7 +3745,7 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 		ctx := context.WithValue(r.Context(), "user", user)
 		r = withSessionFingerprint(r.WithContext(ctx)) // Sitzung für die Stammabteilung der Administratoren (admin_home.go)
 		if h.scanJumpDue(r) {                            // über den QR-Sprung begonnen, Fertigmeldung länger als X Minuten her: abmelden
-			h.Logout(w, r)
+			h.logoutSession(w, r, true) // gemerktes Gerät bleibt gemerkt (nur die Sitzung endet)
 			return
 		}
 		if h.mirrorGate(w, r) {                        // Spiegel: Regel C, eingeschränkter Modus (mirror.go)

@@ -373,6 +373,15 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 
 ### Stand der Umgebungen
 
+- **Stand 21.12.2026:** `main` = 0.82.308 (gepusht). Seit 0.82.302 gemergt: Klänge (302), Abteilungsgrenze Paket A mit Schalter
+  (303), Passwort-Knopf im Benutzermenü (304), Kachel „Offene Vorgänge“ nutzt die Kachelhöhe (305), RFID-Karten einlernen
+  (306, Migration 429, Seite `/cards`; Folgepaket: Pepper und altes Feld `users.rfid_uid` entfernen), Zusatzrolle Keyuser und
+  Zusatz-Administrator (307, Migration 430, Erlaubnisliste in `internal/core/rbac/extra.go`; Vorgesetzte setzt nur ein
+  Administrator ohne Stammabteilung), Anlagen-Scan Gast-Kommentar und Fertigmelden mit Anmeldesprung (308, Cookie `pdh_jump`).
+  In Arbeit: Kiosk-Terminals über Cloudflare (Entwurf `2026-12-21-kiosk-cloudflare-design.md`) und Anlagen-Scan Teil C
+  (angemeldet scannen, Tafel/`/api/v1` am Fertigmelden-Gate). Browserabnahmen aller neuen Pakete und das Verbund-Update
+  stehen aus (Testverbund aus). `pipi` (10.10.0.3) läuft auf 0.82.301 – Update stößt der Anwender an.
+
 - `main` = 0.82.293 (Merge `91bcb237`, gepusht 19.12.2026). Testverbund (`pdh` 10.10.0.14, `pdh-server` 10.10.0.17, Zeuge): beide Server
   0.82.292, Migration 425, **VMs aus** (Anwender schaltet sie zum Testen ab); Verbund-Update auf 0.82.293 und Browserabnahme (Karte
   „Zwischenspeicher“) stehen aus, sobald sie laufen. **10.10.0.202 steht auf 0.82.292** (Anwender hat es eingespielt), Valkey dort
@@ -405,6 +414,7 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   gestartete Compose-Sitzung), gemischtes Schema nach `--clean`, keine Platzprüfung für den Dump. Voraussetzung im Handbuch: ein Cluster.
 - 10.10.0.202: 0.82.282 – Einspielen nur der Anwender, mit Sicherung.
 - **Abteilungsgrenze Paket A (0.82.303, Branch abt-a, lokal):** Probelauf meldet Listen/Live-Verbindungen mit Zugangsweg; Schalter in Verwaltung → Security (Recht `system.admin_home_switch`, Migration 428, Kennwort nötig); Ersteinstellung „aus“, bestehende Installationen „report“. Folgepunkte der Liste „vor dem Einschalten“ bleiben.
+- **Anlagen-Scan Teil C (0.82.309, Branch scan-c, lokal):** Widget „Scannen“ → `/a/<id>?scan=1` mit Auswahl Kommentar / Fertigmelden / Neu (`scan_widget.go`, `pdh-scan.js`, kurze Meldung `POST /a/{id}/report`); strenge Fertigmelde-Regel jetzt auch auf der Tafel (`workMoveOne`) und an `/api/v1/(faults|tickets)/{id}/(resolve|status)` (`permissionGate`); automatische Abmeldung (`/logout?auto=1`) hält ein gemerktes Gerät an statt es zu vergessen. Offen: App-Scan (`/api/app/v1/scan`) kennt `?scan=1` noch nicht, Browser-Abnahme der Karte in Fiori/Fluent hell/dunkel, IT-Assets zeigen die Auswahl nicht (nur Anlagen), ein angehaltenes Gerät wird nur durch Karte/SSO wieder angeschaltet (Kennwort-Anmeldung legt ein neues an).
 - Seit 19.12.2026 gemergt: 0.82.283 D9b Ausfüllseite, 0.82.285 Netz-intern (Automatik „eigenes Netz innen“, UniFi/Omada-Übernahme),
   0.82.286 IP-Adressen des Servers bearbeiten (im Verbund nur am passiven Server, DHCP im Verbund gesperrt; **Abnahme nur am
   passiven Testserver**: echtes netplan/DHCP, Wecker-Rückfall, `arping`, Rollentausch/Update während eines Auftrags),

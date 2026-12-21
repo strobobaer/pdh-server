@@ -52,3 +52,5 @@
 /* Infos im Lesebereich auch dort, wo worktree.css fehlt (Leitstand) */
 .wa-feed .wa-brief-props{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3)}
 .wa-feed .wa-brief-props dt{color:var(--muted);margin:0}.wa-feed .wa-brief-props dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.wa-cols.wa-cols-one{grid-template-columns:minmax(0,1fr)}
+.wa-feed-inline{padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}

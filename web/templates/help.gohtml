@@ -194,7 +194,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Code scannen</b> antippen und den Kamerazugriff erlauben. QR-Code oder Barcode in den Rahmen halten – PDH erkennt ihn von selbst und öffnet das Passende.</li>
       <li>Kann der Browser nicht live scannen (z. B. iPhone), öffnet sich stattdessen die Kamera für ein Foto; PDH liest den Code daraus. Klappt auch das nicht, die Nummer unter dem Strichcode eintippen.</li>
     </ol>
-    Der QR-Code einer Anlage öffnet ihre Infoseite mit den offenen Vorgängen, ein Etikett oder eine Kanban-Karte die Buchung, eine EAN oder Teilenummer das Ersatzteil. Ein <b>Handscanner</b> (Tastatur-Modus) schreibt einfach ins Feld darunter – mit Enter geht es weiter.</div>
+    Der QR-Code einer Anlage öffnet ihre Infoseite mit den offenen Vorgängen und der Auswahl <b>Kommentar / Fertigmelden / Neue Meldung</b> (<a href="#hb-scan-login">mehr</a>), ein Etikett oder eine Kanban-Karte die Buchung, eine EAN oder Teilenummer das Ersatzteil. Ein <b>Handscanner</b> (Tastatur-Modus) schreibt einfach ins Feld darunter – mit Enter geht es weiter.</div>
   <h3><i class="ti ti-device-mobile"></i> Am Smartphone und Tablet</h3>
   {{template "hb-fig-mobile"}}
   <p>Das PDH passt sich der Bildschirmgröße an – es gibt keine eigene App, der Browser genügt.</p>
@@ -566,7 +566,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-check"></i> So löst du eine Störung</b>
     <ol class="hb-steps">
       <li>Störung öffnen, im Reiter <b>Copilot</b> bei Bedarf eine Analyse starten oder Fragen stellen.</li>
-      <li>Im Reiter <b>Maßnahmen &amp; Ersatzteile</b> zwischendurch festhalten, was gemacht wurde, und benötigte Teile <b>reservieren</b> – sie sind damit sofort für dich aus dem Lager gebucht (<a href="#reservation">so geht's</a>).</li>
+      <li>Im Reiter <b>Meldungen</b> zwischendurch festhalten, was gemacht wurde, und im Reiter <b>Ersatzteile</b> benötigte Teile <b>reservieren</b> – sie sind damit sofort für dich aus dem Lager gebucht (<a href="#reservation">so geht's</a>).</li>
       <li><b>Beheben &amp; abschließen</b> (Karte oben in der Übersicht, in der Liste oder auf dem Board): Der <a href="#completion">Abschluss-Assistent</a> fragt Material, Zeit, wer dabei war und den Kommentar ab.</li>
       <li><b>Fertig</b> – die reservierten Teile werden zum Verbrauch der Störung, die Störung ist erledigt und kommt nach der eingestellten Zahl von Tagen von selbst ins Archiv. Oder <b>Geht noch weiter</b>, wenn die Arbeit noch nicht beendet ist, bzw. <b>Warten</b>, wenn ein Teil oder eine Antwort fehlt.</li>
     </ol>
@@ -589,11 +589,11 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-users"></i> Verantwortlich und Zugewiesen</b>Jeder Vorgang hat zwei Zuständigkeiten: <b>Verantwortlich</b> – wer dafür geradesteht und den Überblick behält – und <b>Zugewiesen</b> – wer die Arbeit macht. Das gilt einheitlich für Tickets, Störungen, Wartungspläne und -aufträge, Aufgaben (hier auch mehrere Zugewiesene), Projekte und IT-Assets. Aufträge aus einem Wartungsplan übernehmen beide Personen und die Gruppe aus dem Plan. Zusätzlich lässt sich eine <b>Gruppe</b> zuweisen (Feld „Zugewiesene Gruppe“): Alle Mitglieder sehen den Vorgang im Dashboard unter <b>Mir zugewiesen</b> und bekommen die Änderungshinweise im Chat. Auf der Seite <b>Neu anlegen</b> stehen im Feld „Zugewiesen an“ unter den Personen auch die <b>Gruppen</b> – so landet ein neuer Auftrag direkt bei einem Team.</div>
   <p>Die <b>Maßnahmen</b> einer Störung lassen sich über der Liste sortieren, z. B. nach Person oder „Häufigste zuerst“ (<a href="#sort">mehr</a>).</p>
   <h3 id="hb-fault-comments"><i class="ti ti-message"></i> Kommentare an der Störmeldung</h3>
-  <p>Die Störmeldung hat den Reiter <b>Kommentare</b> – wie das Ticket. Kurze Zwischenstände, Rückfragen und Absprachen stehen dort in der Reihenfolge, in der sie geschrieben wurden; die Leiste <b>Sortieren:</b> über den Kommentaren ordnet sie um (z. B. <b>Nach Person</b> oder <b>Gleiches zusammen</b>, <a href="#sort">mehr</a>).</p>
+  <p>Die Störmeldung hat den Reiter <b>Meldungen</b> – wie Ticket und Aufgabe. Dort stehen <b>Maßnahmen</b>, <b>Ursache und Lösung</b>, <b>Kommentare</b> und Chat-Nachrichten in <b>einer</b> Liste, die neueste zuerst. Vor jedem Eintrag steht ein Vermerk, was es ist (<b>Maßnahme</b>, <b>Ursache/Lösung</b>, <b>Kommentar</b>, <b>Chat</b>). Kurze Zwischenstände, Rückfragen und Absprachen schreibst du hier als Kommentar. Die <b>Ersatzteile</b> haben einen eigenen Reiter.</p>
   <div class="hb-howto"><b><i class="ti ti-message-plus"></i> So schreibst du einen Kommentar an die Störung</b>
     <ol class="hb-steps">
-      <li>Störung öffnen → Reiter <b>Kommentare</b>.</li>
-      <li>Text ins Feld schreiben (bis 4000 Zeichen) und <b>Kommentar speichern</b> antippen.</li>
+      <li>Störung öffnen → Reiter <b>Meldungen</b>.</li>
+      <li>Unter <b>Neue Meldung</b> die Art <b>Kommentar</b> wählen (Vorgabe), den Text schreiben (bis 4000 Zeichen) und <b>Hinzufügen</b> antippen. Dieselbe Eingabe nimmt auch <b>Maßnahme</b>, <b>Ursache</b> und <b>Lösung</b> auf, soweit du dafür das Recht hast.</li>
       <li>Der Kommentar erscheint sofort mit deinem Namen und der Uhrzeit; die Seite muss nicht neu geladen werden. Er steht auch in der Historie der Anlage.</li>
     </ol>
     Kommentare dürfen alle schreiben, die die Störung sehen – auch ohne Bearbeiten-Recht. Gespeicherte Kommentare lassen sich nicht ändern, nur lesen; korrigiere dich im nächsten Kommentar.</div>
@@ -694,7 +694,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Das Raster gilt ab <b>1024 Pixel</b> Bildschirmbreite; nur dort kannst du anordnen. Am <b>Tablet</b> bleibt die feste Anordnung (Baum links, einklappbar). Am <b>Handy</b> (schmaler als 761 Pixel) bleiben Baum und Inhalt eigene Seiten, eingeblendete Bausteine stehen in fester Reihenfolge über der Liste. Wird das Fenster beim Anordnen schmaler als 1024 Pixel, endet das Anordnen; nicht gespeicherte Schritte sind dann verworfen, die Statusleiste sagt es. Auf Einstellseiten ordnest du genauso an: Speichern und Verwerfen der Gruppe <b>Seite anordnen</b> gelten nur dem Seitenaufbau, nie den Einstellungen – hast du dort schon etwas geändert, speichere oder verwirf es zuerst. Solange du anordnest, ruhen Speichern und Verwerfen der Einstellungen (die Tasten sind blass, die Statusleiste nennt den Grund). Am Terminal des Systembenutzers und in der Kurzsitzung am Leitstand lässt sich nichts anordnen.</div>
   <p>Wer das Recht <b>Oberfläche: Vorgaben für Firma und Rollen</b> in allen Abteilungen hat, setzt mit <b>Als Firmenvorgabe</b> den gerade gezeigten Seitenaufbau als Vorgabe für alle, die die Seite nicht selbst angeordnet haben; die eigene Anordnung der Person, die die Vorgabe setzt, entfällt dabei. <b>Firmenvorgabe entfernen</b> stellt die Grundanordnung wieder her. Gleicht der Seitenaufbau der Grundanordnung, braucht es keine Firmenvorgabe: PDH sagt es dir bzw. entfernt eine vorhandene. Ohne das Recht ist die Taste grau und nennt den Grund.</p>
   <h3 id="work-feed"><i class="ti ti-message-2"></i> Meldungen des Vorgangs lesen und ergänzen</h3>
-  <p>Zu jedem Vorgang gehören <b>Meldungen</b>: Maßnahmen, Ursache und Lösung, Kommentare, Chat-Nachrichten, Verknüpfungen und der Verlauf. In der <a href="#neue-oberflaeche">neuen Oberfläche</a> liest du sie, ohne die Seite zu wechseln: Klappst du eine Zeile, eine Kachel oder eine Board-Karte auf, erscheinen darunter <b>drei Spalten</b> – links <b>Infos</b> mit den Knöpfen, in der Mitte die <b>Meldungen</b>, rechts der <b>Verlauf</b>. Auf schmalen Bildschirmen stehen die Spalten untereinander. Du siehst nur, was du auch auf der Detailseite sehen dürftest. Die klassische Oberfläche bleibt, wie sie ist.</p>
+  <p>Zu jedem Vorgang gehören <b>Meldungen</b>: Maßnahmen, Ursache und Lösung, Kommentare, Chat-Nachrichten, Verknüpfungen und der Verlauf. In der <a href="#neue-oberflaeche">neuen Oberfläche</a> liest du sie, ohne die Seite zu wechseln: Klappst du eine Zeile, eine Kachel oder eine Board-Karte auf, erscheinen darunter <b>drei Spalten</b> – links <b>Infos</b> mit den Knöpfen, in der Mitte die <b>Meldungen</b>, rechts der <b>Verlauf</b>. Auf schmalen Bildschirmen stehen die Spalten untereinander. Du siehst nur, was du auch auf der Detailseite sehen dürftest. Auf der Detailseite von Störung, Ticket und Aufgabe steht dieselbe Liste im Reiter <b>Meldungen</b> (mit <b>Neue Meldung</b>), die Ersatzteile im Reiter <b>Ersatzteile</b>. Die klassische Oberfläche bleibt, wie sie ist.</p>
   {{template "hb-fig-lesebereich"}}
   <div class="hb-howto"><b><i class="ti ti-book"></i> So liest du die Meldungen</b>
     <ol class="hb-steps">
@@ -779,9 +779,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Die <b>Detailseite</b> eines Tickets, einer Störung oder Aufgabe ist aufgebaut wie ein KVP-Vorschlag. In der <b>Übersicht</b> steht oben die Karte <b>Ticket bearbeiten</b> (bei Störungen <b>Störung beheben</b>, bei Aufgaben <b>Aufgabe erledigen</b>). Daneben steht die Karte <b>Details</b> zum Nachlesen. Ist der Vorgang abgeschlossen, zeigt die Karte das an und führt ins Archiv. Alles Änderbare liegt in eigenen Reitern:</p>
   <ul>
     <li><b>Bearbeiten</b> – <a href="#people">Verantwortlich und Zuständige</a>, Gruppe, Termin, Anlage und Kostenstelle. Bei Tickets auch der Status, bei Aufgaben die Farbe im Gantt.</li>
-    <li><b>Maßnahmen &amp; Ersatzteile</b> – festhalten, was gemacht wurde, und Teile <a href="#reservation">reservieren</a>. An erledigten Vorgängen stehen hier die verwendeten Teile.</li>
+    <li><b>Meldungen</b> – Maßnahmen, Ursache und Lösung, Kommentare und Chat in einer Liste (neueste zuerst, jeder Eintrag mit Vermerk, was es ist), dazu <b>Neue Meldung</b> mit Wahl der Art. Für die Abstimmung im Team und um festzuhalten, was gemacht wurde.</li>
+    <li><b>Ersatzteile</b> – Teile <a href="#reservation">reservieren</a>. An erledigten Vorgängen stehen hier die verwendeten Teile. Die alten Adressen <b>?tab=work</b> und <b>?tab=comments</b> öffnen den Reiter <b>Meldungen</b>.</li>
     <li><b>Zeit</b> – Zeit starten und stoppen, darunter alle Zeiteinträge.</li>
-    <li><b>Kommentare</b> (Tickets) – für die Abstimmung im Team.</li>
   </ul>
   <div class="hb-howto"><b><i class="ti ti-edit"></i> So änderst du Zuständigkeit, Termin oder Anlage</b>
     <ol class="hb-steps">
@@ -801,7 +801,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-inbox"></i> Tipp für Broker</b>
     Dein Eingang ist die Seite <b>Zuweisung</b> (Navigation oben). Dort weist du direkt zu (<a href="#dashboard">mehr</a>). In der Ticketliste zeigt der Filter <b>Ohne Zuweisung</b> dieselben Tickets.</div>
-  <p><b>Maßnahmen</b> und <b>Kommentare</b> eines Tickets haben eine Sortier-Leiste (<a href="#sort">mehr</a>). Ein Kommentar darf bis zu 4000 Zeichen lang sein.</p>
+  <p>Eine Meldung (Maßnahme, Kommentar …) darf bis zu 4000 Zeichen lang sein. Am Ticket stehen alle Meldungen im Reiter <b>Meldungen</b>, die Ersatzteile im Reiter <b>Ersatzteile</b>.</p>
   {{template "hb-shots" (dict "Ref" (index $s "tickets") "Can" $can)}}
 </section>
 
@@ -2216,6 +2216,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Fertigmelden</b> geht nur mit Anmeldung: Du wirst zur Anmeldung geschickt, danach öffnet sich der Abschluss-Assistent genau für diese Meldung – dein Text ist schon als Kommentar eingetragen.</li>
     </ol>
     Fertigmelden über diesen Weg (und in einer so begonnenen Sitzung auch das Lösen oder Ändern des Status von Störung und Ticket) dürfen nur Mitarbeitende der <b>Instandhaltung</b> und der <b>Verantwortliche der Anlage</b>, und nur mit dem Recht zum Abschließen in der Abteilung des Vorgangs. Zur Instandhaltung zählt hier, wer einer Abteilung zugeordnet ist, die genau so heißt wie ein Begriff im Abschnitt „Abschluss-Assistent“ der Core-Einstellungen (Abteilungen) (oder eine Unterabteilung davon) – Teilnamen wie „Elektrowerkstatt“ für „Elektro“ zählen für diesen Weg nicht, dort den vollen Namen eintragen. Die Regel „ohne Zuständige darf jeder“ gilt hier nicht. Eine über diesen Weg begonnene Sitzung endet nach höchstens 30 Minuten von selbst; nach dem Fertigmelden erscheint <b>Abmelden</b>, und nach einigen Minuten (Vorgabe 2) meldet PDH die Sitzung ab. Das gilt für alle Anmeldearten (Kennwort, Karte, SSO, gemerktes Gerät). Wer schon angemeldet war, bleibt angemeldet. Der Name beim Kommentar ist eine Zeile aus Buchstaben, Ziffern, Leerzeichen, Bindestrich, Punkt und Apostroph.</div>
+  <div class="hb-howto" id="hb-scan-login"><b><i class="ti ti-scan"></i> So scannst du angemeldet (Widget „Scannen“)</b>
+    <ol class="hb-steps">
+      <li>Im PDH mit dem Widget <b>Scannen</b> den QR-Code der Anlage lesen. Die Infoseite öffnet sich im <b>eigenen Namen</b> – der Code selbst enthält keinen Namen und gibt keine Rechte.</li>
+      <li>Oben erscheint die Karte <b>Gescannt</b>. Gibt es offene Störungen oder Tickets an der Anlage (samt Unteranlagen), wählst du <b>Kommentar zu einer Meldung</b> oder <b>Neue Meldung</b>.</li>
+      <li><b>Kommentar:</b> Meldung antippen (gibt es nur eine, ist sie schon gewählt), Text schreiben, <b>Hinzufügen</b>. Der Kommentar steht unter deinem Namen an der Meldung.</li>
+      <li><b>Fertigmelden:</b> öffnet den Abschluss-Assistenten für diese Meldung, dein Text ist schon als Kommentar eingetragen. Der Knopf erscheint nur, wenn du es darfst: Instandhaltung oder Anlagenverantwortliche mit dem Recht zum Abschließen (dieselbe Regel wie nach dem Sprung vom QR-Code).</li>
+      <li><b>Neue Meldung:</b> entweder der gewohnte Assistent (<b>Störung melden</b>, <b>Ticket</b>) mit vorbelegter Anlage oder darunter <b>kurz melden</b>: Art, Text, elektrisch/mechanisch und „Anlage läuft/steht“ – die Meldung läuft auf deinen Namen.</li>
+    </ol>
+    Wer nur ansehen darf, sieht die Auswahl ohne Knöpfe, die er nicht nutzen darf. Ein per <b>Dieses Gerät merken</b> gemerktes Gerät bleibt nach der automatischen Abmeldung (Sprung vom QR-Code, siehe oben) gemerkt; es meldet dich aber erst wieder von selbst an, wenn du dich selbst neu angemeldet hast.</div>
   <p>Schalter unter <b>Core-Einstellungen → Easy-Mode</b>: <b>Kommentare ohne Anmeldung</b> (Vorgabe an) und die Minuten bis zur automatischen Abmeldung. Zum Schutz nimmt PDH je Gerät höchstens 10 Kommentare in der Minute, je Anlage 20 und je Meldung 10 in der Stunde an; derselbe Text an derselben Meldung wird innerhalb von 10 Minuten nur einmal gespeichert. In der Wartung des Servers sind Kommentare gesperrt.</p>
   <p><b>Rüsten im Easy-Mode:</b> Sind der Anlage Rüsttasten zugeordnet, stehen sie zusätzlich unter <b>Rüsten</b>. Eine Taste antippen startet die Rüstzeit, <b>Fertig</b> beendet sie, <b>Rüstzeit nachtragen</b> erfasst eine schon beendete (<a href="#ruestzeiten">mehr</a>).</p>
   <div class="hb-howto" id="hb-easy-texts"><b><i class="ti ti-message-2"></i> So hinterlegst du Meldetexte für den Easy-Mode</b>

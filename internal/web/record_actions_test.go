@@ -417,8 +417,12 @@ func TestActionsSlotOnPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := string(b)
-		if !strings.Contains(s, `template "record-actions-slot" (dict "Module" "`+module+`"`) {
-			t.Errorf("%s_detail: record-actions-slot fehlt", page)
+		want := `template "record-actions-slot" (dict "Module" "` + module + `"`
+		if page != "maintenance" { // Störung, Ticket, Aufgabe: Reiter „Meldungen“ (0.82.309) lädt Maßnahmen mit
+			want = `template "record-msgs-slot" (dict "Kind" "` + module + `"`
+		}
+		if !strings.Contains(s, want) {
+			t.Errorf("%s_detail: %s fehlt", page, want)
 		}
 		for _, old := range []string{"loadFaultActions", "addFaultAction", "loadTicketActions", "addTicketAction", "loadTaskActions", "addTaskAction", "-actions-list", "-new-action"} {
 			if strings.Contains(s, old) {

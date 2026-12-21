@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.309] – 2026-12-21
+## [0.82.311] – 2026-12-21
 
 ### Neu
 - Kiosk-Terminals lassen sich wahlweise direkt (wie bisher) oder über Cloudflare koppeln: Bei „Kopplung: Über Cloudflare“ trägst du eine https-Adresse mit öffentlichem Namen und den Access-Service-Token (Client-ID und Client-Secret) ein; einen Fingerabdruck gibt es dann nicht. Der Terminal-Schlüssel gilt zusätzlich.
@@ -23,6 +23,23 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Client-ID und Client-Secret des Service-Tokens werden verschlüsselt gespeichert (wie der Terminal-Schlüssel), nie angezeigt und nie protokolliert. Ändern sich Adresse oder Kopplungsart, verlangt PDH den Token neu.
 - Auf dem Weg über Cloudflare prüft PDH das Zertifikat normal (kein Fingerabdruck), erlaubt nur öffentliche Namen (keine IP-Adressen, kein Firmennetz, kein Loopback) und folgt keinen Weiterleitungen.
+
+## [0.82.310] – 2026-12-21
+
+### Geändert
+- Detailseite von Störung, Ticket und Aufgabe: Der Reiter „Maßnahmen & Ersatzteile“ und der Reiter „Kommentare“ sind jetzt der Reiter „Meldungen“ und der Reiter „Ersatzteile“. „Meldungen“ zeigt Maßnahmen, Ursache und Lösung, Kommentare und Chat in einer Liste (neueste zuerst), jeder Eintrag mit Vermerk, was es ist, und die Eingabe „Neue Meldung“ mit Wahl der Art; die Ersatzteile stehen getrennt im eigenen Reiter. Alte Adressen mit „?tab=work“ und „?tab=comments“ führen auf „Meldungen“.
+
+## [0.82.309] – 2026-12-21
+
+### Neu
+- Angemeldet scannen: Liest das Widget „Scannen“ den QR-Code einer Anlage, zeigt die Infoseite oben die Karte „Gescannt“. Bei offenen Störungen oder Tickets wählst du „Kommentar zu einer Meldung“ (Text, „Hinzufügen“ – der Kommentar steht unter deinem Namen) oder „Fertigmelden“ (öffnet den Abschluss-Assistenten) oder „Neue Meldung“ (gewohnter Assistent mit vorbelegter Anlage oder kurze Meldung in deinem Namen).
+
+### Geändert
+- Meldet PDH eine über den QR-Sprung begonnene Sitzung nach dem Fertigmelden automatisch ab, bleibt ein per „Dieses Gerät merken“ gemerktes Gerät gemerkt; es meldet danach aber niemanden von selbst an, bis du dich selbst wieder anmeldest. Der Knopf „Abmelden“ vergisst das Gerät wie bisher.
+
+### Sicherheit
+- In einer über den QR-Sprung begonnenen Sitzung gilt die strengere Fertigmelde-Regel (nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen) jetzt auch auf der Tafel (Verschieben einer Störung oder eines Tickets) und an der Schnittstelle (Lösen und Statuswechsel von Störung und Ticket). Normale Sitzungen bleiben unberührt.
+- Die kurze Meldung nach dem Scannen („/a/…/report“) läuft in der Sitzung der Person: Ersteller ist die Person, Abteilungssicht, Bau-Sperre und Recht der Art gelten, höchstens 20 Meldungen in 10 Minuten.
 
 ## [0.82.308] – 2026-12-21
 

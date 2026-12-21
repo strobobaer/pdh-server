@@ -63,9 +63,9 @@ func TestTicketDetailShowsComments(t *testing.T) {
 		Ticket:       TicketView{ID: "t1", Title: "T", Status: "open"},
 		CommentCount: 2,
 	})
-	// die Liste kommt über den Baustein (record_comments.go, geprüft in record_comments_test.go);
-	// die Seite zeigt nur die Zahl am Reiter und den Platzhalter, der den Baustein nachlädt
-	for _, w := range []string{"Kommentare <b>2</b>", `hx-get="/records/comments/ticket/t1"`} {
+	// die Liste kommt über den Baustein „Meldungen“ (work_feed.go, ?view=msgs, 0.82.309);
+	// die Seite zeigt nur den Reiter und den Platzhalter, der den Baustein nachlädt
+	for _, w := range []string{`data-tab="msgs"`, `hx-get="/work/ticket/t1/feed?view=msgs"`} {
 		if !strings.Contains(out, w) {
 			t.Errorf("%q fehlt", w)
 		}

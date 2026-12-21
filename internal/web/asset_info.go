@@ -67,6 +67,7 @@ type AssetInfoData struct {
 	Setup    setupBarView // Abschnitt „Rüsten“ (setup_easy.go)
 	Plant    string       // Kennzeichen "running" / "fault" / ""
 	Fertig   scanFinishView // Fertigmelden nach dem Sprung vom QR-Code (scan_jump.go)
+	Scan     scanView       // Auswahl Kommentar / Fertigmelden / Neu nach „Scannen“ (?scan=1, scan_widget.go)
 }
 
 const assetOpenLimit = 50
@@ -199,6 +200,7 @@ func (h *Handler) AssetInfoPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if kind == "infra" {
 		d.Fertig = h.scanFinishFor(r, id, r.URL.Query().Get("fertig"))
+		d.Scan = h.scanViewFor(r, id, d.Groups) // Auswahl nach „Scannen“ im PDH (scan_widget.go)
 	}
 	h.render(w, "asset_info", d)
 }
