@@ -183,7 +183,9 @@ func (h *Handler) restoreRemembered(w http.ResponseWriter, r *http.Request, targ
 	setRememberCookie(w, r, v)
 	authLog(r, true, "gerät", user.Username, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, target(user.ID), http.StatusFound)
+	dest := target(user.ID)
+	h.scanJumpMark(w, r, user.ID, dest) // Sprung vom QR-Code (scan_jump.go)
+	http.Redirect(w, r, dest, http.StatusFound)
 	return true
 }
 

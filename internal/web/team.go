@@ -14,12 +14,18 @@ type teamDept struct{ name, parent string }
 
 // teamDeptSet: Abteilungen, die selbst oder über eine übergeordnete passen.
 func teamDeptSet(depts map[string]teamDept, wanted []string) map[string]bool {
+	return teamDeptSetBy(depts, wanted, false)
+}
+
+// teamDeptSetBy: wie teamDeptSet; mit exact=true muss der Abteilungsname (oder der einer übergeordneten) genau einem
+// Begriff entsprechen (ohne Groß-/Kleinschreibung) statt ihn nur zu enthalten.
+func teamDeptSetBy(depts map[string]teamDept, wanted []string, exact bool) map[string]bool {
 	out := map[string]bool{}
 	for id := range depts {
 		seen := map[string]bool{} // Schutz vor Kreisen in den Stammdaten
 		for cur := id; cur != "" && !seen[cur]; cur = depts[cur].parent {
 			seen[cur] = true
-			if deptMatches(depts[cur].name, wanted) {
+			if (exact && deptEquals(depts[cur].name, wanted)) || (!exact && deptMatches(depts[cur].name, wanted)) {
 				out[id] = true
 				break
 			}
@@ -30,6 +36,12 @@ func teamDeptSet(depts map[string]teamDept, wanted []string) map[string]bool {
 
 // teamMembers: Kennungen aller Personen, die zur Instandhaltung gehören.
 func (h *Handler) teamMembers(ctx context.Context, wanted []string) (map[string]bool, error) {
+	return h.teamMembersBy(ctx, wanted, false)
+}
+
+// teamMembersBy: wie teamMembers; mit strict=true zählt nur die Abteilung über ihre Kennung (users.department_id) und
+// nur bei genau passendem Namen (kein Teilstring, kein Freitext – strenge Regel des QR-Fertigmeldens, scan_jump.go).
+func (h *Handler) teamMembersBy(ctx context.Context, wanted []string, strict bool) (map[string]bool, error) {
 	rows, err := h.db.Query(ctx, `SELECT id::text, name, COALESCE(parent_id::text, '') FROM departments`)
 	if err != nil {
 		return nil, err
@@ -48,7 +60,7 @@ func (h *Handler) teamMembers(ctx context.Context, wanted []string) (map[string]
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	ok := teamDeptSet(depts, wanted)
+	ok := teamDeptSetBy(depts, wanted, strict)
 	urows, err := h.db.Query(ctx, `SELECT id::text, COALESCE(department_id::text, ''), COALESCE(department, '') FROM users`)
 	if err != nil {
 		return nil, err
@@ -60,7 +72,7 @@ func (h *Handler) teamMembers(ctx context.Context, wanted []string) (map[string]
 		if err := urows.Scan(&id, &deptID, &text); err != nil {
 			return nil, err
 		}
-		if ok[deptID] || deptMatches(text, wanted) {
+		if ok[deptID] || (!strict && deptMatches(text, wanted)) {
 			out[id] = true
 		}
 	}

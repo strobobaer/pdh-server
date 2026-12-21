@@ -168,8 +168,13 @@ func TestEasyCommentLimitsAndSwitch(t *testing.T) {
 	resetGuestLimits(t, 1000, 1000)
 	id := e.ticketAt("EC Grenzen", "open", e.infraA)
 	h := easyCommentRouter(e)
+	// Groß- und Kleinschreibung der Kennungen darf die Zähler nicht umgehen: jeder zweite Aufruf in Großbuchstaben
 	post := func(i int) ecResp {
-		return easyCommentPost(h, e.infraA, map[string]any{"kind": "ticket", "id": id, "text": fmt.Sprintf("Kommentar Nummer %d", i)}, nil)
+		asset, rec := e.infraA, id
+		if i%2 == 0 {
+			asset, rec = strings.ToUpper(asset), strings.ToUpper(rec)
+		}
+		return easyCommentPost(h, asset, map[string]any{"kind": "ticket", "id": rec, "text": fmt.Sprintf("Kommentar Nummer %d", i)}, nil)
 	}
 	for i := 1; i <= 10; i++ {
 		if r := post(i); r.Code != 200 {
@@ -227,20 +232,28 @@ func TestEasyCommentLimitsAndSwitch(t *testing.T) {
 func TestScanFinishRules(t *testing.T) {
 	e := newWFEnv(t)
 	e.h.tmpl = loadTestTemplates(t)
+	e.h.jwtSecret = "test-geheim"
+	scanTeamForget()
+	t.Cleanup(scanTeamForget)
+	instDept := e.instandhaltung()
+	otherDept := e.dept("Verwaltung")
 	id := e.ticketAt("SF Vorgang", "open", e.infraA) // ohne Zuständige: normal darf jeder
 	other := e.ticketAt("SF Vorgang B", "open", e.infraB)
 	mk := func(name, dept string, resolve bool) *users.User {
 		u := e.roleUser(name, "")
-		e.exec(`UPDATE users SET department = $2 WHERE id = $1::uuid`, u.ID, dept)
+		e.exec(`UPDATE users SET department_id = NULLIF($2,'')::uuid WHERE id = $1::uuid`, u.ID, dept)
 		if resolve {
 			e.grant(u.ID, "tickets.resolve", "", true)
 		}
 		return u
 	}
-	maint := mk("sfmaint", "Instandhaltung", true)
-	maintNoRight := mk("sfnoright", "Instandhaltung", false)
-	outsider := mk("sfout", "Verwaltung", true)
-	resp := mk("sfresp", "Verwaltung", true)
+	maint := mk("sfmaint", instDept, true)
+	maintNoRight := mk("sfnoright", instDept, false)
+	outsider := mk("sfout", otherDept, true)
+	resp := mk("sfresp", otherDept, true)
+	// nur der Freitext „Instandhaltung“ am Konto genügt für die strenge Regel nicht
+	textOnly := mk("sftext", "", true)
+	e.exec(`UPDATE users SET department = $2 WHERE id = $1::uuid`, textOnly.ID, "Externe Instandhaltung") // passt auf keine Abteilung genau: department_id bleibt leer
 	e.exec(`UPDATE infrastructure SET responsible_to = $2::uuid WHERE id = $1::uuid`, e.infraA, resp.ID)
 	e.warm()
 	k := completionKinds["ticket"]
@@ -255,6 +268,7 @@ func TestScanFinishRules(t *testing.T) {
 		"Instandhaltung mit Recht": {maint, id, true}, "Anlagenverantwortlicher mit Recht": {resp, id, true},
 		"Instandhaltung ohne Recht": {maintNoRight, id, false}, "fremde Abteilung ohne Verantwortung": {outsider, id, false},
 		"Verantwortlicher einer anderen Anlage": {resp, other, false},
+		"nur Freitext Instandhaltung":           {textOnly, id, false},
 	} {
 		if got := may(c.u, c.rec); got != c.want {
 			t.Errorf("%s: %v, erwartet %v", name, got, c.want)
@@ -265,8 +279,7 @@ func TestScanFinishRules(t *testing.T) {
 	if !e.h.canFinish(req, k, id) {
 		t.Error("Vorbedingung: im normalen Weg darf eine beteiligte Person fertigmelden")
 	}
-	strictReq := withUser(httptest.NewRequest("GET", "/", nil), maintNoRight)
-	strictReq.AddCookie(&http.Cookie{Name: scanJumpCookie, Value: "1"})
+	strictReq := e.jumpReq(withUser(httptest.NewRequest("GET", "/", nil), maintNoRight), maintNoRight)
 	if e.h.canFinish(strictReq, k, id) {
 		t.Error("Sprung-Sitzung: Fertigmelden ohne Recht erlaubt")
 	}
@@ -275,7 +288,7 @@ func TestScanFinishRules(t *testing.T) {
 	view := func(u *users.User, asset, q string, jump bool) scanFinishView {
 		r := withUser(httptest.NewRequest("GET", "/a/"+asset+"?fertig="+q, nil), u)
 		if jump {
-			r.AddCookie(&http.Cookie{Name: scanJumpCookie, Value: "1"})
+			r = e.jumpReq(r, u)
 		}
 		return e.h.scanFinishFor(r, asset, q)
 	}
@@ -303,11 +316,10 @@ func TestScanFinishRules(t *testing.T) {
 	open := e.ticketAt("SF Assistent", "open", e.infraA)
 	call := func(u *users.User, method string) int {
 		req := httptest.NewRequest(method, "/complete/ticket/"+open, strings.NewReader(`{"finish":true,"comment":"erledigt"}`))
-		req.AddCookie(&http.Cookie{Name: scanJumpCookie, Value: "1"})
 		rc := chi.NewRouteContext()
 		rc.URLParams.Add("type", "ticket")
 		rc.URLParams.Add("id", open)
-		req = withUser(req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc)), u)
+		req = e.jumpReq(withUser(req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc)), u), u)
 		w := httptest.NewRecorder()
 		if method == http.MethodGet {
 			e.h.CompletionInfoWeb(w, req)
@@ -325,4 +337,66 @@ func TestScanFinishRules(t *testing.T) {
 	if c := call(maint, http.MethodGet); c != 200 {
 		t.Errorf("Auskunft mit Instandhaltung: %d", c)
 	}
+}
+
+// jumpReq: die Anfrage als Sitzung der Person u, die über den QR-Sprung angemeldet wurde (gültiges Sitzungs-Cookie
+// und signierter Merker, wie ihn scanJumpMark setzt).
+func (e *wfEnv) jumpReq(r *http.Request, u *users.User) *http.Request {
+	e.t.Helper()
+	sr := scanTestReq(e.t, e.h, "GET", u.ID)
+	for _, c := range sr.Cookies() {
+		r.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	e.h.scanJumpMark(rec, httptest.NewRequest("POST", "/login", nil), u.ID, "/a/11111111-1111-4111-8111-111111111111?fertig=ticket:22222222-2222-4222-8222-222222222222")
+	r.AddCookie(scanJumpCookieOf(rec))
+	return r
+}
+
+// Strenge Regel auch an den übrigen Wegen, Störung oder Ticket zu lösen, und bei den Anmeldewegen.
+func TestScanFinishGateOtherRoutes(t *testing.T) {
+	e := newWFEnv(t)
+	e.h.tmpl = loadTestTemplates(t)
+	e.h.jwtSecret = "test-geheim"
+	scanTeamForget()
+	t.Cleanup(scanTeamForget)
+	inst := e.instandhaltung()
+	id := e.ticketAt("SG Vorgang", "open", e.infraA)
+	u := e.roleUser("sgout", "")
+	e.exec(`UPDATE users SET department_id = NULL WHERE id = $1::uuid`, u.ID)
+	e.grant(u.ID, "tickets.resolve", "", true)
+	m := e.roleUser("sgmaint", "")
+	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, m.ID, inst)
+	e.grant(m.ID, "tickets.resolve", "", true)
+	e.warm()
+	reached := 0
+	h := e.h.scanFinishGate("ticket")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++ }))
+	call := func(r *http.Request) int {
+		rc := chi.NewRouteContext()
+		rc.URLParams.Add("id", id)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rc)))
+		return w.Code
+	}
+	if c := call(e.jumpReq(withUser(httptest.NewRequest("POST", "/tickets/x/resolve-web", nil), u), u)); c != 403 || reached != 0 {
+		t.Errorf("Sprung-Sitzung ohne Instandhaltung: %d", c)
+	}
+	if c := call(e.jumpReq(withUser(httptest.NewRequest("POST", "/tickets/x/resolve-web", nil), m), m)); c != 200 || reached != 1 {
+		t.Errorf("Sprung-Sitzung mit Instandhaltung: %d", c)
+	}
+	if c := call(withUser(httptest.NewRequest("POST", "/tickets/x/resolve-web", nil), u)); c != 200 || reached != 2 {
+		t.Errorf("normale Sitzung bleibt unberührt: %d", c)
+	}
+}
+
+// instandhaltung: die Abteilung genau „Instandhaltung“ (Vorgabe von completion.departments), bei Bedarf angelegt.
+func (e *wfEnv) instandhaltung() string {
+	e.t.Helper()
+	var id string
+	if err := e.pool.QueryRow(e.ctx, `SELECT id::text FROM departments WHERE lower(name) = 'instandhaltung' LIMIT 1`).Scan(&id); err == nil {
+		return id
+	}
+	id = e.id(`INSERT INTO departments (name) VALUES ('Instandhaltung') RETURNING id::text`)
+	e.t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM departments WHERE id = $1::uuid`, id) })
+	return id
 }

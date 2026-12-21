@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -182,10 +184,28 @@ func easyLetters(s string) int {
 	return n
 }
 
+// easyNameChars: der Name ist eine Zeile aus Buchstaben, Ziffern, Leerzeichen und - . ' ’ (keine
+// Umbrüche, keine Steuerzeichen).
+func easyNameChars(s string) bool {
+	for _, r := range s {
+		if !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == ' ' || r == '-' || r == '.' || r == '\'' || r == '’') {
+			return false
+		}
+	}
+	return true
+}
+
+// easyTextHash: kurzer Schlüssel für den Duplikatfilter (ohne Groß-/Kleinschreibung und Leerraum am Rand).
+func easyTextHash(s string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(s))))
+	return hex.EncodeToString(sum[:8])
+}
+
 // easyCommentValidate prüft die Eingaben (ohne Datenbank). Kürzel oder Name ist freiwillig, wenn aber
 // etwas eingegeben wird, mindestens easyNameMinLetters Buchstaben.
 func easyCommentValidate(in *easyCommentIn) error {
 	in.Name, in.Text = strings.TrimSpace(in.Name), strings.TrimSpace(in.Text)
+	in.ID = strings.ToLower(strings.TrimSpace(in.ID)) // Zähler und Schlüssel nie nach Schreibweise getrennt
 	switch {
 	case in.Kind != "fault" && in.Kind != "ticket":
 		return errors.New("kind")
@@ -193,7 +213,7 @@ func easyCommentValidate(in *easyCommentIn) error {
 		return errors.New("id")
 	case utf8.RuneCountInString(in.Text) < easyCommentMinLen || utf8.RuneCountInString(in.Text) > easyCommentMaxLen:
 		return errors.New("text")
-	case in.Name != "" && (easyLetters(in.Name) < easyNameMinLetters || utf8.RuneCountInString(in.Name) > easyNameMaxLen):
+	case in.Name != "" && (easyLetters(in.Name) < easyNameMinLetters || utf8.RuneCountInString(in.Name) > easyNameMaxLen || !easyNameChars(in.Name)):
 		return errors.New("name")
 	}
 	return nil
@@ -226,7 +246,7 @@ func easyCommentCompose(in easyCommentIn, german, langName string, translated bo
 // Davor läuft guestWriteGate (Herkunft der Anfrage, Grenze je Absender), noch vor jeder Datenbankabfrage.
 func (h *Handler) EasyCommentWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	asset := chi.URLParam(r, "id")
+	asset := strings.ToLower(chi.URLParam(r, "id"))
 	fail := func(code int, msg string) { writeJSON(w, code, map[string]any{"success": false, "error": msg}) }
 	if !uuidInPathRe.MatchString(asset) || len(asset) != 36 {
 		fail(http.StatusNotFound, "not available")
@@ -277,10 +297,19 @@ func (h *Handler) EasyCommentWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusTooManyRequests, "too many")
 		return
 	}
+	// derselbe Originaltext am selben Vorgang binnen 10 Minuten: verworfen (still als gespeichert gemeldet),
+	// noch vor der Übersetzung; das Kontingent geht zurück
+	dupKey := "ccdup:" + in.ID + ":" + easyTextHash(in.Name+"|"+in.Text)
+	if !easyLimit.allow(dupKey, 1, 10*time.Minute, now) {
+		booking.refund()
+		writeJSON(w, http.StatusOK, map[string]any{"success": true})
+		return
+	}
 	saved := false
 	defer func() {
 		if !saved {
 			booking.refund()
+			easyLimit.forget(dupKey) // ein späterer Versuch darf wieder durch
 		}
 	}()
 	lang := h.requestLang(r)
@@ -291,7 +320,7 @@ func (h *Handler) EasyCommentWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	german, translated := in.Text, false
-	if h.faults != nil {
+	if h.faults != nil && lang != "de" { // deutscher Text braucht keine Übersetzung
 		tctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 		if de, terr := h.faults.Translate(tctx, in.Text); terr == nil && de != "" {
 			german, translated = de, true
@@ -301,15 +330,6 @@ func (h *Handler) EasyCommentWeb(w http.ResponseWriter, r *http.Request) {
 		cancel()
 	}
 	text := easyCommentCompose(in, german, langName, translated || lang == "de")
-	// derselbe Text am selben Vorgang binnen 10 Minuten: verworfen (still als gespeichert gemeldet)
-	cm := commentModules[k.Module]
-	var dup bool
-	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+cm.CommentsTable+` WHERE `+cm.FK+` = $1::uuid AND origin = $2 AND text = $3
-		AND created_at > now() - interval '10 minutes')`, in.ID, feedOriginGuest, text).Scan(&dup); err == nil && dup {
-		// nichts gespeichert: das Kontingent geht über refund (defer) zurück
-		writeJSON(w, http.StatusOK, map[string]any{"success": true})
-		return
-	}
 	wctx := rowtag.WithOrigin(ctx, feedOriginGuest) // Herkunft wandert bis in den INSERT
 	if werr := h.feedInsertComment(wctx, k, in.ID, pdhGuestUserID, text); werr != nil {
 		switch {

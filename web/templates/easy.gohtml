@@ -307,7 +307,7 @@ main .rz-btn,main .rz-in{font-size:1.05em;min-height:64px}.rz-h{font-size:.9em}
       const text = $('ezc-text').value.trim(), name = $('ezc-name').value.trim();
       if(!sel) return C.pick;
       if([...text].length < 3) return C.text;
-      if(name && (name.match(/\p{L}/gu) || []).length < 3) return C.name;
+      if(name && ((name.match(/\p{L}/gu) || []).length < 3 || !/^[\p{L}\p{N} .'’-]+$/u.test(name))) return C.name;
       return '';
     }
     function say(m, ok){ const e = $('ezc-msg'); e.textContent = m; e.style.color = ok ? 'var(--green)' : ''; }
@@ -327,7 +327,7 @@ main .rz-btn,main .rz-in{font-size:1.05em;min-height:64px}.rz-h{font-size:.9em}
     $('ezc-finish').addEventListener('click', () => {
       if(!sel){ say(C.pick, false); return; }
       const name = $('ezc-name').value.trim();
-      if(name && (name.match(/\p{L}/gu) || []).length < 3){ say(C.name, false); return; }
+      if(name && ((name.match(/\p{L}/gu) || []).length < 3 || !/^[\p{L}\p{N} .'’-]+$/u.test(name))){ say(C.name, false); return; }
       try{ sessionStorage.setItem('pdh_scan_draft', JSON.stringify({id: sel.dataset.id, text: $('ezc-text').value.trim()})); }catch(e){}
       location.href = '/login?next=' + encodeURIComponent('/a/' + ASSET + '?fertig=' + sel.dataset.kind + ':' + sel.dataset.id);
     });

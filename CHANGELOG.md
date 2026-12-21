@@ -18,9 +18,12 @@ im Kapitel „Versionen & Updates“ an.
 - Neue Einstellungen unter Core-Einstellungen → Easy-Mode: „Kommentare ohne Anmeldung“ (Vorgabe an) und die Minuten bis zur automatischen Abmeldung.
 
 ### Sicherheit
-- Über den QR-Sprung dürfen nur Instandhaltung und Anlagenverantwortliche mit dem Recht zum Abschließen fertigmelden; die Regel „ohne Zuständige darf jeder“ gilt dort nicht.
-- Kommentare ohne Anmeldung sind begrenzt: Herkunftsprüfung, 10 je Minute und Gerät, 200 je Stunde insgesamt, 20 je Anlage und 10 je Meldung in der Stunde, höchstens 2000 Zeichen, doppelter Text wird verworfen, gesperrt während der Wartung und für Anlagen im Bau.
+- In einer über den QR-Sprung begonnenen Sitzung dürfen nur Instandhaltung (Abteilung heißt genau wie in den Core-Einstellungen oder ist eine Unterabteilung davon, kein Teilstring) und Anlagenverantwortliche mit dem Recht zum Abschließen fertigmelden – im Assistenten und beim Lösen oder Ändern des Status von Störung und Ticket; die Regel „ohne Zuständige darf jeder“ gilt dort nicht.
+- Eine Sitzung über den QR-Sprung endet serverseitig nach höchstens 30 Minuten, nach dem Fertigmelden schon nach der eingestellten Zeit (Merker ist signiert, nicht verlängerbar); das gilt für alle Anmeldearten, auch SSO, Kennwortwechsel und gemerktes Gerät.
+- Kommentare ohne Anmeldung sind begrenzt: Herkunftsprüfung, 10 je Minute und Gerät, 200 je Stunde insgesamt, 20 je Anlage und 10 je Meldung in der Stunde, höchstens 2000 Zeichen, doppelter Text wird verworfen (auch bei anderer Groß-/Kleinschreibung der Adresse), der Name ist eine Zeile mit Buchstaben, Ziffern, Leerzeichen, - . und Apostroph, gesperrt während der Wartung und für Anlagen im Bau.
+- Hinweis: Mit der Vorgabe „Kommentare ohne Anmeldung: an“ sehen Personen ohne Anmeldung nach dem Update über den QR-Code die Titel der offenen Störungen und Tickets der Anlage; wer das nicht möchte, schaltet den Schalter in den Core-Einstellungen aus.
 - Die Seiten „/a/…“ (QR-Infoseite), „/work/…“ (Lesebereich) und „/complete/…“ (Abschluss) prüfen jetzt auch die Stammabteilung der Administratoren.
+
 ## [0.82.305] – 2026-12-21
 
 ### Behoben

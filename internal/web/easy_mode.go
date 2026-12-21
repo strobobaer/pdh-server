@@ -60,7 +60,7 @@ type EasyPageData struct {
 	CanTranslate                            bool
 	Open                                    []easyOpenItem // offene Störungen/Tickets zum Kommentieren (easy_comment.go)
 	CanComment                              bool           // Kommentar ohne Anmeldung möglich (Schalter an, offene Meldungen da)
-	Setup                                   setupBarView // Abschnitt „Rüsten“ (setup_easy.go)
+	Setup                                   setupBarView   // Abschnitt „Rüsten“ (setup_easy.go)
 }
 
 // easyAsset: Name und Pfad einer aktiven Anlage ("" = unbekannt).
@@ -218,15 +218,47 @@ var easyStateDE = map[string]string{"running": "Anlage läuft", "stopped": "Anla
 
 // easyLimiter bremst Massen-Meldungen (öffentliches Formular).
 type easyLimiter struct {
-	mu   sync.Mutex
-	hits map[string][]time.Time
+	mu        sync.Mutex
+	hits      map[string][]time.Time
+	maxPer    time.Duration // längstes bisher verlangtes Fenster
+	lastSweep time.Time
 }
 
+// easyLimitMaxKeys: Obergrenze der gemerkten Schlüssel; darüber werden neue Schlüssel abgewiesen (Schutz
+// vor Speicherwachstum durch erfundene Schlüssel).
+const easyLimitMaxKeys = 50000
+
 var easyLimit = &easyLimiter{hits: map[string][]time.Time{}}
+
+// forget vergisst einen Schlüssel (z. B. wenn der gezählte Versuch nicht gespeichert wurde).
+func (l *easyLimiter) forget(key string) {
+	l.mu.Lock()
+	delete(l.hits, key)
+	l.mu.Unlock()
+}
+
+// sweep räumt Schlüssel auf, deren letzter Treffer länger als das längste Fenster her ist (Sperre l.mu).
+func (l *easyLimiter) sweep(now time.Time) {
+	for k, ts := range l.hits {
+		if len(ts) == 0 || now.Sub(ts[len(ts)-1]) >= l.maxPer {
+			delete(l.hits, k)
+		}
+	}
+	l.lastSweep = now
+}
 
 func (l *easyLimiter) allow(key string, max int, per time.Duration, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if per > l.maxPer {
+		l.maxPer = per
+	}
+	if now.Sub(l.lastSweep) >= time.Minute || len(l.hits) >= easyLimitMaxKeys {
+		l.sweep(now)
+	}
+	if _, known := l.hits[key]; !known && len(l.hits) >= easyLimitMaxKeys {
+		return false
+	}
 	keep := l.hits[key][:0]
 	for _, t := range l.hits[key] {
 		if now.Sub(t) < per {
@@ -372,7 +404,7 @@ func (h *Handler) EasyReportWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	if !easyLimit.allow("ip:"+easyClient(r), 6, 10*time.Minute, now) || !easyLimit.allow("asset:"+id, 30, time.Hour, now) {
+	if !easyLimit.allow("ip:"+easyClient(r), 6, 10*time.Minute, now) || !easyLimit.allow("asset:"+strings.ToLower(id), 30, time.Hour, now) {
 		fail(http.StatusTooManyRequests, "too many")
 		return
 	}

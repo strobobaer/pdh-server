@@ -586,6 +586,7 @@ func (h *Handler) ssoFinish(w http.ResponseWriter, r *http.Request, user *users.
 	markWelcome(w) // Willkommensklang (sounds.go)
 	authLog(r, true, method, login, user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	h.resumeOwnDevice(r, user.ID)
+	h.scanJumpMark(w, r, user.ID, loginNext(next)) // Sprung vom QR-Code (scan_jump.go)
 	http.Redirect(w, r, h.afterLogin(r.Context(), user.ID, loginNext(next)), http.StatusFound)
 }
 

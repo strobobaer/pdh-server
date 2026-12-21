@@ -836,8 +836,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/tickets", h.Tickets)
 	r.Post("/tickets", h.CreateTicket)
 	r.Get("/tickets/{id}", h.seenOnOpen("ticket", h.TicketDetail))
-	r.Post("/tickets/{id}/status-web", h.TicketStatusWeb) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
-	r.Post("/tickets/{id}/resolve-web", h.TicketResolve)
+	r.With(h.scanFinishGate("ticket")).Post("/tickets/{id}/status-web", h.TicketStatusWeb) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
+	r.With(h.scanFinishGate("ticket")).Post("/tickets/{id}/resolve-web", h.TicketResolve)
 	r.Post("/tickets/{id}/infrastructure-web", h.TicketInfrastructureWeb) // war PUT, wird von Cloudflare/Nginx blockiert
 	r.Post("/tickets/{id}/comment", h.TicketCommentLegacy)                // alter Weg, läuft über den Baustein
 	r.Post("/tickets/{id}/time/start", h.TicketStartTime)
@@ -845,7 +845,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/faults", h.CreateFault)
 	r.Get("/faults/{id}", h.seenOnOpen("fault", h.FaultDetail))
 	r.Post("/faults/{id}/analyze", h.AnalyzeFault)
-	r.Post("/faults/{id}/resolve", h.FaultResolve)
+	r.With(h.scanFinishGate("fault")).Post("/faults/{id}/resolve", h.FaultResolve)
 	r.Post("/faults/{id}/infrastructure-web", h.FaultInfrastructureWeb) // war PUT, wird von Cloudflare/Nginx blockiert
 	r.Post("/faults/{id}/time/start", h.FaultStartTime)
 	r.Get("/inventory", h.Inventory)
@@ -3393,7 +3393,7 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	markWelcome(w) // Willkommensklang (sounds.go)
 	authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
-	h.scanJumpMark(w, r, loginNext(r.FormValue("next"))) // Sitzung über den Sprung vom QR-Code (scan_jump.go)
+	h.scanJumpMark(w, r, user.ID, loginNext(r.FormValue("next"))) // Sitzung über den Sprung vom QR-Code (scan_jump.go)
 	h.forgetDevice(w, r) // der Haken entscheidet jedes Mal neu
 	if r.FormValue("merken") == "1" && !user.IsSystemUser {
 		h.rememberDevice(w, r, user.ID)
@@ -3447,7 +3447,7 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	markWelcome(w) // Willkommensklang (sounds.go)
 	authLog(r, true, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	h.resumeOwnDevice(r, user.ID)
-	h.scanJumpMark(w, r, loginNext(r.FormValue("next"))) // Sitzung über den Sprung vom QR-Code (scan_jump.go)
+	h.scanJumpMark(w, r, user.ID, loginNext(r.FormValue("next"))) // Sitzung über den Sprung vom QR-Code (scan_jump.go)
 	http.Redirect(w, r, h.afterLogin(r.Context(), user.ID, loginNext(r.FormValue("next"))), http.StatusFound)
 }
 
@@ -3721,7 +3721,7 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), "user", user)
 		r = withSessionFingerprint(r.WithContext(ctx)) // Sitzung für die Stammabteilung der Administratoren (admin_home.go)
-		if scanJumpDue(r) {                            // über den QR-Sprung begonnen, Fertigmeldung länger als X Minuten her: abmelden
+		if h.scanJumpDue(r) {                            // über den QR-Sprung begonnen, Fertigmeldung länger als X Minuten her: abmelden
 			h.Logout(w, r)
 			return
 		}
@@ -5540,6 +5540,7 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	maxAge := int(overrideTTL.Seconds())
 	setSessionCookie(w, r, &http.Cookie{Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+	scanJumpClear(w) // Override-Sitzung ist keine Sprung-Sitzung (scan_jump.go)
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: overrideUser.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "override-rfid", ovLogin, overrideUser.ID, ovName, "")
 	http.Redirect(w, r, "/", http.StatusFound)
@@ -5601,6 +5602,7 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	maxAge := int(overrideTTL.Seconds())
 	setSessionCookie(w, r, &http.Cookie{Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+	scanJumpClear(w) // Override-Sitzung ist keine Sprung-Sitzung (scan_jump.go)
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: overrideUser.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "override", ovLogin, overrideUser.ID, ovName, "")
 	http.Redirect(w, r, "/", http.StatusFound)
