@@ -46,6 +46,12 @@ var secMsgs = map[string]string{
 	"days":    "Die Anmeldedauer der Systembenutzer muss eine Zahl von 1 bis 3650 Tagen sein.",
 	"error":   "Nicht gespeichert.",
 
+	"admin_home_pw":     "Das Kennwort stimmt nicht. Die Abteilungsgrenze wurde nicht umgeschaltet.",
+	"admin_home_same":   "Die Abteilungsgrenze stand schon so.",
+	"admin_home_off":    "Die Abteilungsgrenze ist jetzt aus.",
+	"admin_home_report": "Die Abteilungsgrenze meldet jetzt nur (nichts wird gesperrt).",
+	"admin_home_on":     "Die Abteilungsgrenze ist jetzt an: Administratoren mit Stammabteilung sehen nur diese Abteilung.",
+
 	"smtp_on":      "Die TLS-Prüfung für den Mailversand ist eingeschaltet.",
 	"smtp_off":     "Die TLS-Prüfung für den Mailversand ist ausgeschaltet. Das Kennwort kann im Netz mitgelesen werden.",
 	"smtp_confirm": "Zum Ausschalten bitte den Haken „Ich weiß, dass …“ setzen.",
@@ -72,6 +78,7 @@ type SecurityData struct {
 	SMTP                                 SMTPCard
 	SysDays                              int // Laufzeit der Anmeldung von Systembenutzern in Tagen (auth.system_session_days)
 	Uploads                              uploadsSummary
+	AdminHome                            AdminHomeCard // Karte „Abteilungsgrenze“ (admin_home_switch.go)
 }
 
 type secCSPRow struct {
@@ -82,6 +89,7 @@ type secCSPRow struct {
 func (h *Handler) securityRoutes(r chi.Router) {
 	r.Get("/admin/security", h.SecurityPage)
 	r.Post("/admin/security", h.SecuritySave)
+	r.Post("/admin/security/admin-home", h.AdminHomeSwitch) // Schalter der Abteilungsgrenze (admin_home_switch.go)
 	r.Post(secReportPath, h.CSPReport)
 	h.smtpTLSRoutes(r)
 }
@@ -119,6 +127,7 @@ func (h *Handler) securityData(r *http.Request) SecurityData {
 	d.CSRFBlocked, d.CORSDenied = h.sec.csrfBlocked.Load(), h.sec.corsDenied.Load()
 	d.CSPReports7, d.CSPTop = h.cspSummary(r)
 	d.Uploads = h.uploadsStats(r)
+	d.AdminHome = h.adminHomeCard(r)
 	d.Rows = h.securityRows(r, c, d.CSPReports7)
 	d.SMTP = h.smtpCard(r.Context())
 	d.SysDays = int(h.systemSessionTTL() / (24 * time.Hour))

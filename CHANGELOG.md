@@ -15,6 +15,21 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 - Im Benutzermenü gibt es den Knopf „Passwort ändern“: Er öffnet dieselbe Maske wie der Passwortwechsel bei der Erstanmeldung (mit Abfrage des aktuellen Passworts); danach geht es zur vorherigen Seite zurück und dieses Gerät bleibt angemeldet.
 
+## [0.82.303] – 2026-12-21
+
+### Neu
+
+- Verwaltung → Security hat die neue Karte „Abteilungsgrenze für Administratoren“: Sie zeigt den Stand (aus, nur melden, an), die Administratoren mit Stammabteilung und die Zahl der Meldungen des Probelaufs. Der Schalter lässt sich dort umlegen – mit dem eigenen Kennwort als Bestätigung; jedes Umschalten steht im Anmeldeprotokoll und alle Administratoren bekommen eine Nachricht.
+- Der Probelauf („Nur melden“) meldet jetzt auch gefilterte Listen, Auswahlen und Live-Verbindungen im Server-Protokoll und nennt den Zugangsweg (Cookie, Bearer, App, KI-Zugang, Karte, Copilot). „Sicht würde eingeschränkt“ steht nur dort, wo die Sicht tatsächlich Abteilungen wegnähme; „würde nach dem Kennwort fragen“ nur bei einer echten Ablehnung. Kennungen, Zahlen und Dateinamen kommen nicht ins Protokoll.
+
+### Geändert
+
+- Neue Installationen starten mit der Abteilungsgrenze „aus“ (bisher „nur melden“). Bestehende Installationen behalten ihren Stand „nur melden“.
+
+### Sicherheit
+
+- Neues Recht „Abteilungsgrenze der Administratoren umschalten“ (`system.admin_home_switch`, nur für alle Abteilungen). Rollen mit „Rollen verwalten“ haben es mit dem Update bekommen. Umschalten geht nur mit dem ausdrücklich vergebenen Recht (überall), immer mit dem eigenen Kennwort und nie als Administrator mit Stammabteilung: Er sieht die Karte nur lesend (403 beim Umschalten), damit die Grenze nicht von ihr selbst gelöst wird. Fehlversuche stehen im Anmeldeprotokoll (Verfahren „stammabteilung-fehler“). Die Notbremse in der Datenbank bleibt (`UPDATE app_settings SET value='off' WHERE key='rights.admin_home';`).
+
 ## [0.82.302] – 2026-12-20
 
 ### Neu

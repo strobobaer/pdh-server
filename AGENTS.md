@@ -404,6 +404,7 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   den des Containers gebunden), Datenbank zwischen Sicherung und Rückfall ausgetauscht, Stoppnachweis nur als Momentaufnahme (von Hand
   gestartete Compose-Sitzung), gemischtes Schema nach `--clean`, keine Platzprüfung für den Dump. Voraussetzung im Handbuch: ein Cluster.
 - 10.10.0.202: 0.82.282 – Einspielen nur der Anwender, mit Sicherung.
+- **Abteilungsgrenze Paket A (0.82.303, Branch abt-a, lokal):** Probelauf meldet Listen/Live-Verbindungen mit Zugangsweg; Schalter in Verwaltung → Security (Recht `system.admin_home_switch`, Migration 428, Kennwort nötig); Ersteinstellung „aus“, bestehende Installationen „report“. Folgepunkte der Liste „vor dem Einschalten“ bleiben.
 - Seit 19.12.2026 gemergt: 0.82.283 D9b Ausfüllseite, 0.82.285 Netz-intern (Automatik „eigenes Netz innen“, UniFi/Omada-Übernahme),
   0.82.286 IP-Adressen des Servers bearbeiten (im Verbund nur am passiven Server, DHCP im Verbund gesperrt; **Abnahme nur am
   passiven Testserver**: echtes netplan/DHCP, Wecker-Rückfall, `arping`, Rollentausch/Update während eines Auftrags),
