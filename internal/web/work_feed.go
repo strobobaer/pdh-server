@@ -89,6 +89,13 @@ type workFeedData struct {
 	NoEdit     bool       // keine Taste „Bearbeiten“ im Lesebereich
 	MsgsReload bool       // „…“ der Meldungen lädt die Spalte nach (keine Meldungsseite)
 	HistReload bool       // „…“ des Verlaufs lädt die Spalte nach
+
+	// Dokumente statt Verlauf (0.82.312, feed_docs.go): dritte Spalte zeigt Bilder und Dateien des Vorgangs
+	DocsOn    bool      // true: Spalte „Dokumente“ statt „Verlauf“ (Art mit Anhängen und Sicht darauf)
+	Docs      []feedDoc // neueste zuerst, höchstens Rows
+	DocsTotal int
+	DocsMore  bool
+	DocsHref  string // Reiter „Dokumente“ der Detailseite ("" = „…“ lädt die Spalte nach)
 }
 
 func (d workFeedData) Language() string { return d.Lang }
@@ -311,6 +318,7 @@ func (h *Handler) feedColumns(r *http.Request, d *workFeedData, all string) {
 	d.MsgsHref = d.URL + "?tab=" + feedDetailTab(d.Kind.Key, "msgs", "overview")
 	d.HistHref = d.URL + "?tab=" + feedDetailTab(d.Kind.Key, "history", "overview")
 	d.EditHref = d.URL + "?tab=edit"
+	h.feedDocs(r, d, histRows)
 	d.Reload = h.feedReload(r)
 	d.AllLoaded = all
 	if ck, ok := completionKinds[d.Kind.Key]; ok {

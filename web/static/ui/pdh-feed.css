@@ -19,6 +19,11 @@
 .wa-feed-count{margin-left:var(--sp-1);color:var(--muted);font-weight:400}
 .wa-feed-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .wa-feed-item{display:flex;gap:var(--sp-2);align-items:flex-start}
+.wa-docs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:var(--sp-2)}
+.wa-doc a{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding:var(--sp-1);border:1px solid var(--border);border-radius:var(--r-2,6px);background:var(--bg2);color:var(--text);text-decoration:none;min-width:0}
+.wa-doc img{width:100%;height:56px;object-fit:cover;border-radius:var(--r-1,4px)}
+.wa-doc i{font-size:var(--fs-xl,28px);line-height:56px;color:var(--muted)}
+.wa-doc-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs,11px);color:var(--muted)}
 .wa-feed-body{min-width:0;display:flex;flex-direction:column;gap:var(--sp-1)}
 .wa-feed-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .wa-feed-body a{overflow-wrap:anywhere}

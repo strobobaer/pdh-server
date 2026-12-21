@@ -63,6 +63,28 @@ func TestWorkFeedRender(t *testing.T) {
 	}
 }
 
+// Dokumente statt Verlauf (0.82.312): mit DocsOn zeigt die dritte Spalte Bilder und Dateien, ohne
+// (Gäste, Arten ohne Anhänge, keine Sicht) bleibt der Verlauf.
+func TestWorkFeedDocsColumn(t *testing.T) {
+	d := feedTestData()
+	d.DocsOn, d.DocsTotal, d.DocsMore = true, 7, true
+	d.DocsHref = "/tickets/" + wfID + "?tab=docs"
+	d.Docs = []feedDoc{{Name: "Schaden.jpg", URL: "/uploads/a/Schaden.jpg", Image: true}, {Name: "Datenblatt.pdf", URL: "/uploads/a/Datenblatt.pdf"}}
+	out := feedRender(t, "wa-feed", d)
+	for _, want := range []string{`wa-col wa-col-docs`, `<img src="/uploads/a/Schaden.jpg"`, `ti-file-description`, "Datenblatt.pdf", `?tab=docs" data-wa-back title="Alle Dokumente"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ohne %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, `wa-col-hist`) {
+		t.Error("mit Dokumenten kein Verlauf in der dritten Spalte")
+	}
+	d.DocsOn = false
+	if out := feedRender(t, "wa-feed", d); !strings.Contains(out, `wa-col-hist`) || strings.Contains(out, `wa-col-docs`) {
+		t.Error("ohne Dokumente bleibt der Verlauf")
+	}
+}
+
 // Reiter „Meldungen“ der Detailseite (0.82.309): nur die Meldungsliste mit Vermerk je Eintrag und
 // Eingabe „Neue Meldung“ (htmx, ohne Fenster), keine Spalten Infos und Verlauf; Reiter laden den Baustein.
 func TestWorkFeedMsgsView(t *testing.T) {

@@ -374,6 +374,9 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 	d.MsgsHref, d.HistHref = msgsHref, histHref
 	d.MsgsReload = msgsHref == "" // keine Meldungsseite: „…“ lädt die Spalte nach
 	d.HistReload = histHref == ""
+	if d.DocsOn { // dritte Spalte zeigt Dokumente: „…“ folgt deren Ziel
+		d.HistReload = d.DocsHref == ""
+	}
 	return d, nil
 }
 

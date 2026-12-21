@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.312] – 2026-12-21
+
+### Geändert
+- Im Lesebereich unter einer aufgeklappten Zeile (Leitstand, Dashboard, Listen) zeigt die dritte Spalte jetzt die **Dokumente** des Vorgangs mit Vorschaubildern statt des Verlaufs. Der Verlauf steht weiter auf der Detailseite im Reiter „Historie“. Wer die Anhänge nicht sehen darf, und Gäste über den Leitstand-Link, sehen wie bisher den Verlauf.
+
 ## [0.82.311] – 2026-12-21
 
 ### Neu

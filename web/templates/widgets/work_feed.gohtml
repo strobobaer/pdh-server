@@ -65,7 +65,13 @@
     {{if .MsgMore}}{{if eq .View "msgs"}}<p class="rec-sub wa-feed-note">{{t "Gezeigt werden die neuesten 200 Einträge."}}</p>{{else}}{{template "wa-feed-more" (dict "D" . "Col" "msgs" "Href" .MsgsHref "Label" "Alle Meldungen")}}{{end}}{{end}}
   </section>
 
-  {{if ne .View "msgs"}}<section class="wa-col wa-col-hist" aria-label="{{t "Verlauf"}}">
+  {{if and (ne .View "msgs") .DocsOn}}<section class="wa-col wa-col-docs" aria-label="{{t "Dokumente"}}">
+    <div class="wa-col-bar"><h4 class="wa-feed-title">{{t "Dokumente"}} <span class="wa-feed-count">{{.DocsTotal}}</span></h4></div>
+    {{if .Docs}}<ul class="wa-docs">
+      {{range .Docs}}<li class="wa-doc"><a href="{{.URL}}" target="_blank" rel="noopener" title="{{.Name}}">{{if .Image}}<img src="{{.URL}}" alt="{{.Name}}" loading="lazy">{{else}}<i class="ti ti-file-description" aria-hidden="true"></i>{{end}}<span class="wa-doc-name">{{.Name}}</span></a></li>{{end}}
+    </ul>{{else}}<p class="rec-sub wa-feed-empty">{{t "keine"}}</p>{{end}}
+    {{if .DocsMore}}{{template "wa-feed-more" (dict "D" . "Col" "hist" "Href" .DocsHref "Label" "Alle Dokumente")}}{{end}}
+  </section>{{else if ne .View "msgs"}}<section class="wa-col wa-col-hist" aria-label="{{t "Verlauf"}}">
     <div class="wa-col-bar"><h4 class="wa-feed-title">{{t "Verlauf"}} <span class="wa-feed-count">{{.HistTotal}}</span></h4></div>
     {{template "wa-feed-list" (dict "Es" .Hist "Empty" .HistTotal)}}
     {{if .HistMore}}{{template "wa-feed-more" (dict "D" . "Col" "hist" "Href" .HistHref "Label" "Ganzer Verlauf")}}{{end}}
