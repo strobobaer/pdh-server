@@ -988,6 +988,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/design/d/{id}/edit", h.DesignEdit)           // Zeichenfläche je Art: Folie (design_slide.go) oder Etikett (design_label.go)
 	r.Post("/design/d/{id}/label-save", h.DesignLabelSave)       // Profil Etikett: speichern (neue Revision)
 	r.Post("/design/d/{id}/label-preview", h.DesignLabelPreview) // Profil Etikett: Vorschau je Drucker
+	r.Post("/design/d/{id}/doc-save", h.DesignDocSave)           // Profil Protokoll, Schein, Mail, Plan: Entwurf speichern (design_doc.go)
 	r.Post("/design/d/{id}/form-save", h.DesignFormSave)         // Profil Formular: Entwurf speichern (design_form.go)
 	r.Post("/design/d/{id}/save", h.DesignSlideSave)     // Folie speichern (neue Revision)
 	r.Post("/design/d/{id}/duplicate", h.DesignSlideDuplicate)

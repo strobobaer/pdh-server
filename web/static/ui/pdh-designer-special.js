@@ -1,0 +1,242 @@
+// Schichtplan und Mail im Designer (Paket 5, 0.82.356). Die Seite /design/d/{id}/edit lädt dieses Skript für Dokumente, die keine
+// Zeichenfläche brauchen:
+//   - Schichtplan (schedule.shift): Skizze der Seite mit dem Sonderobjekt „Planraster“; Schalter für Überschrift, Logo, Firma, Anschrift,
+//     Stand, Auswahl, Verantwortliche, Pflichtangaben, Seitenzahl, Legende und das Format A4/A3.
+//   - Mail (mail.*): Betreff und Text mit Variablen in {Klammern}, Fußzeile, Absendername und eine Vorschau mit Beispielwerten.
+// Gespeichert wird in den Entwurf der Revision (POST doc-save, Stand gegen gleichzeitiges Speichern, Änderungsvermerk ab Revision 2).
+// Alle Texte kommen über T() (Datenblock ds-t der Seite, sonst pdhT). Keine Vorlagen-Syntax in dieser Datei.
+(function (G) {
+  'use strict';
+
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function copy(v) { return JSON.parse(JSON.stringify(v)); }
+
+  // ---------- reine Hilfen (der Node-Test prüft sie) ----------
+
+  // Absätze einer Mail: ein Absatz je nicht leerer Zeile, getrimmt (wie der alte Editor).
+  function paragraphs(text) {
+    return String(text || '').replace(/\r/g, '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+  // Variablen {Name} ersetzen; ohne Beispielwert bleibt die Klammer stehen.
+  function expand(text, samples) {
+    return String(text || '').replace(/\{([A-Za-z0-9_]+)\}/g, function (m, k) { return own(samples || {}, k) && samples[k] !== '' ? samples[k] : m; });
+  }
+  // Legende in fester Reihenfolge der Schlüssel.
+  function legendOrdered(on, all) {
+    return (all || []).filter(function (k) { return (on || []).indexOf(k) >= 0; });
+  }
+  // Blöcke der Seitenskizze in der Reihenfolge des PDF; nur, was eingeschaltet ist.
+  function planBlocks(plan, title) {
+    var out = [];
+    if (plan.logo) out.push('logo');
+    out.push('title');
+    if (plan.company) out.push('company');
+    if (plan.address) out.push('address');
+    if (plan.filters) out.push('filters');
+    if (plan.stand) out.push('stand');
+    if (plan.responsible) out.push('responsible');
+    out.push('grid');
+    if (plan.legend && plan.legend.length) out.push('legend');
+    if (plan.legal) out.push('legal');
+    if (plan.page_numbers) out.push('pages');
+    return out;
+  }
+
+  var pure = { paragraphs: paragraphs, expand: expand, legendOrdered: legendOrdered, planBlocks: planBlocks };
+  G.PDHDesignerSpecial = pure;
+  if (typeof module === 'object' && module && module.exports) module.exports = pure;
+
+  // ---------- Oberfläche (nur auf der Seite des Designers) ----------
+
+  if (typeof document === 'undefined' || !document.getElementById('ds-boot')) return;
+
+  var DST = {};
+  try { DST = JSON.parse(document.getElementById('ds-t').textContent) || {}; } catch (e) { DST = {}; }
+  var baseT = typeof G.pdhT === 'function' ? G.pdhT : function (k) { return k; };
+  function T(k) { return own(DST, k) && DST[k] ? DST[k] : baseT(k); }
+  var B = JSON.parse(document.getElementById('ds-boot').textContent);
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  var form = document.getElementById('ds-form'), preview = document.getElementById('ds-preview'), hint = document.getElementById('ds-hint');
+  var statusEl = document.getElementById('ds-status'), saveBtn = document.getElementById('ds-save'), noteIn = document.getElementById('ds-note');
+  var probEl = document.getElementById('ds-problems');
+  noteIn.value = B.note || '';
+  var dirty = false, saving = false, edited = B.edited || '';
+  function say(msg, bad) { statusEl.textContent = msg || ''; statusEl.className = 'df-status' + (bad ? ' df-bad' : ''); }
+  function setDirty(v) { dirty = v; saveBtn.disabled = saving || !v; if (v) say(T('Nicht gespeichert')); }
+
+  function check(label, on, fn) {
+    var l = el('label', 'check'), i = el('input');
+    i.type = 'checkbox'; i.checked = !!on;
+    i.addEventListener('change', function () { fn(i.checked); setDirty(true); draw(); });
+    l.appendChild(i); l.appendChild(el('span', null, label));
+    return l;
+  }
+  function group(title) { var f = el('fieldset'); f.appendChild(el('legend', null, title)); return f; }
+
+  var PLAN = B.plan ? copy(B.plan) : null, SIZE = B.size || 'a4';
+  var MAIL = B.mail ? copy(B.mail) : null;
+  if (PLAN && !PLAN.legend) PLAN.legend = [];
+  var paraText = MAIL ? (MAIL.paragraphs || []).join('\n') : '';
+  var subjectIn = null, textIn = null;
+
+  // ---------- Schichtplan ----------
+
+  function buildPlanForm() {
+    var g = group(T('Seite'));
+    var l = el('label', 'df-row'); l.appendChild(el('span', 'df-lab', T('Format')));
+    var s = el('select', 'form-input');
+    [['a4', T('A4 quer')], ['a3', T('A3 quer')]].forEach(function (o) { var x = el('option', null, o[1]); x.value = o[0]; s.appendChild(x); });
+    s.value = SIZE;
+    s.addEventListener('change', function () { SIZE = s.value; setDirty(true); draw(); });
+    l.appendChild(s); g.appendChild(l);
+    form.appendChild(g);
+    g = group(T('Kopf und Fuß'));
+    var tl = el('label', 'df-row'); tl.appendChild(el('span', 'df-lab', T('Überschrift')));
+    var ti = el('input', 'form-input'); ti.type = 'text'; ti.maxLength = 80; ti.value = PLAN.title || ''; ti.placeholder = T('Schichtplan');
+    ti.addEventListener('input', function () { PLAN.title = ti.value; setDirty(true); draw(); });
+    tl.appendChild(ti); g.appendChild(tl);
+    [['logo', 'Logo der Firma'], ['company', 'Firmenname'], ['address', 'Anschrift'], ['filters', 'Auswahl (Gruppe, Plan, Schichtmodell)'],
+      ['stand', 'Stand mit Datum und Person'], ['responsible', 'Verantwortliche'], ['legal', 'Pflichtangaben im Fuß'], ['page_numbers', 'Seitenzahl']].forEach(function (f) {
+      g.appendChild(check(T(f[1]), PLAN[f[0]], function (v) { PLAN[f[0]] = v; }));
+    });
+    form.appendChild(g);
+    g = group(T('Legende'));
+    (B.legend || []).forEach(function (lg) {
+      g.appendChild(check(lg.label, PLAN.legend.indexOf(lg.key) >= 0, function (v) {
+        var i = PLAN.legend.indexOf(lg.key);
+        if (v && i < 0) PLAN.legend.push(lg.key);
+        if (!v && i >= 0) PLAN.legend.splice(i, 1);
+      }));
+    });
+    g.appendChild(el('p', 'df-hint', T('Einträge für externe, beantragte und Entwurfs-Einträge erscheinen nur, wenn es solche im Plan gibt.')));
+    form.appendChild(g);
+    form.appendChild(el('p', 'df-hint', T('Das Planraster (Wochen, Schichten, Dienste, Abwesende) zeichnet das PDH selbst und bleibt unverändert.')));
+  }
+  var BLOCK_TEXT = { logo: 'Logo der Firma', title: 'Überschrift', company: 'Firmenname', address: 'Anschrift', filters: 'Auswahl (Gruppe, Plan, Schichtmodell)',
+    stand: 'Stand mit Datum und Person', responsible: 'Verantwortliche', grid: 'Planraster', legend: 'Legende', legal: 'Pflichtangaben im Fuß', pages: 'Seitenzahl' };
+  function drawPlan() {
+    preview.textContent = '';
+    var sheet = el('div', 'ds-sheet');
+    sheet.style.aspectRatio = SIZE === 'a3' ? '420 / 297' : '297 / 210';
+    planBlocks(PLAN).forEach(function (k) {
+      if (k === 'grid') { sheet.appendChild(el('div', 'ds-grid-blk', T(BLOCK_TEXT.grid))); return; }
+      var b = el('div', 'ds-blk');
+      if (k === 'title') b.appendChild(el('b', null, PLAN.title || T('Schichtplan')));
+      else if (k === 'legend') b.textContent = T('Legende') + ': ' + (B.legend || []).filter(function (x) { return PLAN.legend.indexOf(x.key) >= 0; }).map(function (x) { return x.label; }).join(' · ');
+      else b.textContent = T(BLOCK_TEXT[k]);
+      sheet.appendChild(b);
+    });
+    preview.appendChild(sheet);
+    hint.textContent = T('Skizze der Seite: Die Blöcke zeigen, was im PDF steht und wo. Das Planraster füllt den Rest der Seite.');
+  }
+
+  // ---------- Mail ----------
+
+  function buildMailForm() {
+    var g = el('div');
+    if (B.text) {
+      var sl = el('label', 'df-row'); sl.appendChild(el('span', 'df-lab', T('Betreff')));
+      subjectIn = el('input', 'form-input'); subjectIn.type = 'text'; subjectIn.maxLength = 200; subjectIn.value = MAIL.subject || '';
+      subjectIn.addEventListener('input', function () { MAIL.subject = subjectIn.value; setDirty(true); draw(); });
+      sl.appendChild(subjectIn); g.appendChild(sl);
+      var tl = el('label', 'df-row'); tl.appendChild(el('span', 'df-lab', T('Text (ein Absatz je Zeile)')));
+      textIn = el('textarea', 'form-input'); textIn.rows = 8; textIn.maxLength = 4000; textIn.value = paraText;
+      textIn.addEventListener('input', function () { paraText = textIn.value; setDirty(true); draw(); });
+      tl.appendChild(textIn); g.appendChild(tl);
+      g.appendChild(el('p', 'df-lab', T('Variablen')));
+      var vars = el('div', 'ds-vars');
+      (B.vars || []).forEach(function (v) {
+        var b = el('button', 'btn btn-small', '{' + v.key + '}');
+        b.type = 'button'; b.title = v.label;
+        b.setAttribute('aria-label', T('Variable einfügen') + ': ' + v.label);
+        b.addEventListener('click', function () {
+          var ins = '{' + v.key + '}', s = textIn.selectionStart == null ? textIn.value.length : textIn.selectionStart, e = textIn.selectionEnd == null ? s : textIn.selectionEnd;
+          textIn.value = textIn.value.slice(0, s) + ins + textIn.value.slice(e);
+          textIn.focus(); textIn.setSelectionRange(s + ins.length, s + ins.length);
+          paraText = textIn.value; setDirty(true); draw();
+        });
+        vars.appendChild(b);
+      });
+      g.appendChild(vars);
+    } else {
+      g.appendChild(el('p', 'df-hint', T('Dieses Dokument bestimmt, ob die Mails Fußzeile und Absendernamen der Firma tragen. Die Mails mit eigenem Text (Protokoll, Statusmeldung, Passwort, Testmail) haben dazu noch einen eigenen Schalter; beide müssen es erlauben.')));
+    }
+    g.appendChild(check(T('Fußzeile der Firma anhängen (Ansprechpartner, Anschrift, Pflichtangaben)'), MAIL.footer, function (v) { MAIL.footer = v; }));
+    g.appendChild(check(T('Firmenname als Absendername (nur bei SMTP; bei Microsoft 365 bestimmt das Postfach den Namen)'), MAIL.sender, function (v) { MAIL.sender = v; }));
+    if (B.text && B.kind !== 'mail.protocol') g.appendChild(el('p', 'df-hint', T('Fußzeile und Absendername gelten nur, wenn auch das Dokument „Mail: Absender und Fußzeile“ sie erlaubt.')));
+    form.appendChild(g);
+  }
+  function drawMail() {
+    preview.textContent = '';
+    var m = el('div', 'ds-mail');
+    var samples = B.samples || {};
+    if (B.text) {
+      m.appendChild(el('p', 'ds-mail-subject', expand(MAIL.subject, samples) || T('(Betreff der Mail)')));
+      m.appendChild(el('hr'));
+      paragraphs(paraText).forEach(function (p) {
+        var only = /^\{([A-Za-z0-9_]+)\}$/.exec(p);
+        var d = el('p', null, expand(p, samples));
+        if (only && !own(samples, only[1])) d.className = 'ds-raw';
+        m.appendChild(d);
+      });
+    }
+    if (MAIL.footer) m.appendChild(el('div', 'ds-foot', T('Fußzeile der Firma (Ansprechpartner, Anschrift, Pflichtangaben)')));
+    if (MAIL.sender) m.appendChild(el('div', 'ds-foot', T('Absender') + ': ' + T('Firmenname')));
+    preview.appendChild(m);
+    hint.textContent = T('Vorschau mit Beispielwerten. Die echte Mail setzt die Werte beim Versand ein; Platzhalter ohne Beispiel bleiben in Klammern stehen.');
+  }
+
+  function draw() { if (PLAN) drawPlan(); else drawMail(); }
+
+  // ---------- Prüfung und Speichern ----------
+
+  var problems = (B.problems || []).slice();
+  function showProblems() {
+    probEl.textContent = '';
+    if (!problems.length) { probEl.appendChild(el('p', 'df-hint', T('Nichts offen: das Dokument lässt sich zur Prüfung einreichen.'))); return; }
+    probEl.appendChild(el('p', 'df-hint', T('Das muss vor der Prüfung noch behoben werden:')));
+    var ul = el('ul', 'df-hints');
+    problems.forEach(function (p) { ul.appendChild(el('li', null, p.text)); });
+    probEl.appendChild(ul);
+  }
+
+  function save() {
+    if (saving) return;
+    if (B.needNote && !noteIn.value.trim()) { say(T('Bitte einen Änderungsvermerk eintragen.'), true); noteIn.focus(); return; }
+    var body = { edited: edited, note: noteIn.value };
+    if (PLAN) { body.plan = PLAN; body.size = SIZE; }
+    else { var m = copy(MAIL); m.paragraphs = paragraphs(paraText); body.mail = m; }
+    saving = true; saveBtn.disabled = true; say(T('Speichert …'));
+    fetch(B.urls.save, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (res) {
+        saving = false;
+        if (res.s === 200 && res.j.ok) {
+          edited = res.j.edited || ''; problems = res.j.problems || [];
+          setDirty(false); showProblems(); say(T('Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
+        } else {
+          saveBtn.disabled = false;
+          say((res.j && res.j.error) || T('Das Speichern ist fehlgeschlagen.'), true);
+          if (res.j && res.j.needNote) noteIn.focus();
+        }
+      })
+      .catch(function () { saving = false; saveBtn.disabled = false; say(T('Keine Verbindung zum Server.'), true); });
+  }
+  saveBtn.addEventListener('click', save);
+  noteIn.addEventListener('input', function () { if (!dirty) setDirty(true); });
+  (G.pdhDirtyChecks = G.pdhDirtyChecks || []).push(function () { return dirty || saving; });
+  G.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
+  document.addEventListener('keydown', function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && (ev.key === 's' || ev.key === 'S')) { ev.preventDefault(); if (!saveBtn.disabled) save(); }
+  });
+
+  if (PLAN) buildPlanForm(); else buildMailForm();
+  draw();
+  showProblems();
+})(typeof window !== 'undefined' ? window : globalThis);

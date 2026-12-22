@@ -58,6 +58,9 @@ func (h *Handler) DesignEdit(w http.ResponseWriter, r *http.Request) {
 			case document.IsFill(document.Kind(doc.Kind)):
 				h.DesignFormEdit(w, r)
 				return
+			case document.DesignKind(document.Kind(doc.Kind)) != "":
+				h.DesignDocEdit(w, r)
+				return
 			}
 		}
 	}

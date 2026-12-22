@@ -160,7 +160,8 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 		counts[doc.Kind]++
 		visible = append(visible, doc)
 	}
-	migrated := map[string]int{string(document.KindFormFill): h.formMigrated(r.Context(), visible)}
+	migrated := h.docMigrated(r.Context(), visible)
+	migrated[string(document.KindFormFill)] = h.formMigrated(r.Context(), visible)
 	for _, p := range document.Profiles() {
 		href, label := designKindOld(string(p.Kind))
 		d.Kinds = append(d.Kinds, designKindRow{Key: string(p.Kind), Label: tr(d.Lang, p.Label), Unit: p.Unit,
@@ -184,8 +185,8 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 			dept = "Alle Abteilungen"
 		}
 		oldHref, _ := designOldEditor(doc.Kind, doc.ID)
-		if document.IsFill(document.Kind(doc.Kind)) && formDraftRev(doc) > 0 {
-			oldHref = "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(formDraftRev(doc)) + "/edit?alt=1" // ohne ?alt=1 führt „Bearbeiten“ in den neuen Editor
+		if (document.IsFill(document.Kind(doc.Kind)) || document.DesignKind(document.Kind(doc.Kind)) != "") && formDraftRev(doc) > 0 {
+			oldHref ="/documents/" + doc.ID + "/revisions/" + strconv.Itoa(formDraftRev(doc)) + "/edit?alt=1" // ohne ?alt=1 führt „Bearbeiten“ in den neuen Editor
 		}
 		row := designDocRow{ID: doc.ID, Number: doc.Number, Name: doc.Name, KindLabel: tr(d.Lang, kl), Dept: tr(d.Lang, dept),
 			State: tr(d.Lang, label), Old: oldHref, Rev: rev,
@@ -195,6 +196,9 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 		}
 		if document.IsFill(document.Kind(doc.Kind)) && row.CanEdit && formDraftRev(doc) > 0 && !h.formEditorLegacy(r.Context()) && h.formEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
 			row.Edit = "/design/d/" + doc.ID + "/edit" // nur mit offenem Entwurf; sonst legt man auf der Seite des Dokuments eine Revision an
+		}
+		if document.DesignKind(document.Kind(doc.Kind)) != "" && row.CanEdit && formDraftRev(doc) > 0 && !h.docEditorLegacy(r.Context()) && h.docEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
+			row.Edit = "/design/d/" + doc.ID + "/edit" // Protokolle, Scheine, Plan, Mail: nur mit offenem Entwurf
 		}
 		d.Rows = append(d.Rows, row)
 		if doc.ID == selID {
