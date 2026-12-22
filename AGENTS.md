@@ -373,6 +373,9 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 
 ### Stand der Umgebungen
 
+- **Eingereiht 22.12.2026 (Anwender):** Telegram M2 (`/melden`, `/status`, Antwort = Kommentar; nur Telegram, WhatsApp
+  wird nicht gebaut); Browserabnahme stößt der Anwender selbst an, wenn „alles steht und wieder läuft“ (Testverbund/`pipi`).
+  Mail-Eingang E2 und Designer Pakete 3–6 folgen nach den laufenden Paketen.
 - **Stand 22.12.2026 (mittags):** `main` = 0.82.342, gepusht; Testverbund aus, **keine Browserabnahme** der Pakete 0.82.302–342.
   Seit 0.82.322: 0.82.328 Reiter mit Haken (`rec_pins`, ersetzt die Kartenreihe von 0.82.321), 0.82.330 Messwert-Info,
   0.82.331 Textfolie Farben/Schrift, 0.82.332 Aufklappzeile, 0.82.333 „Umbau“ im Meldetext = Rüstzeit, 0.82.334 Designer
