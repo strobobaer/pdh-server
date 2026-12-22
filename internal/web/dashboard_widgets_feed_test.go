@@ -97,7 +97,11 @@ func TestListLoadersFeedKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(src)
-	for _, want := range []string{`FeedKind: "fault", FeedID: id`, `FeedKind: "maintenance", FeedID: id`, `it.FeedKind, it.FeedID = k, id`, `k != setupRef`} {
+	vsrc, verr := os.ReadFile("widget_vorgaenge.go") // Widget Aktuelle Störungen (alle vier Arten)
+	if verr != nil || !strings.Contains(string(vsrc), `FeedKind: k.Key, FeedID: r.id`) {
+		t.Error("widget_vorgaenge.go ohne FeedKind")
+	}
+	for _, want := range []string{`FeedKind: "maintenance", FeedID: id`, `it.FeedKind, it.FeedID = k, id`, `k != setupRef`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("Lader ohne %q", want)
 		}
