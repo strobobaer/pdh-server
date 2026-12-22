@@ -69,7 +69,7 @@ func TestUserMasterFormSendsAllCoreFields(t *testing.T) {
 	}
 	out := renderPage(t, tmpl, "user_detail", d)
 	for _, f := range []string{"core_submitted", "username", "first_name", "last_name", "email", "role", "password",
-		"nextcloud_user_id", "rfid_uid", "is_system_user", "department", "phone", "manager_id",
+		"nextcloud_user_id", "is_system_user", "department", "phone", "manager_id",
 		"on_call_duty", "shift_locksmith_1", "shift_locksmith_2", "sharpening", "heating_fill", "shift_leader"} {
 		if !strings.Contains(out, `name="`+f+`"`) {
 			t.Errorf("Stammdaten-Formular sendet %q nicht", f)
@@ -77,6 +77,10 @@ func TestUserMasterFormSendsAllCoreFields(t *testing.T) {
 	}
 	if !strings.Contains(out, `enctype="multipart/form-data"`) {
 		t.Error("UserSaveWeb erwartet multipart/form-data")
+	}
+	// Karten gehören nicht ins Stammdaten-Formular (users.rfid_uid entfiel mit Migration 435): sie werden angelernt oder gelöscht
+	if strings.Contains(out, `name="rfid_uid"`) {
+		t.Error("Das Stammdaten-Formular hat kein Kartenfeld mehr")
 	}
 	// eigenes Konto: Reiter "Konto & Dienste", Rolle ohne Aenderungsrecht nur als Hidden-Feld
 	checkTabs(t, "user_detail(self)", out, "overview", "master", "private", "work", "account", "fields", "history")

@@ -41,8 +41,11 @@ func TestBoardVisitIntegration(t *testing.T) {
 	sfx := strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
 	card := "card" + sfx
 	var userID string
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, department, phone, rfid_uid)
-		VALUES ($1::text, $1::text || '@x', 'x', 'Kurt', 'Karte', '', '', $2) RETURNING id::text`, "bv"+sfx, card).Scan(&userID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, department, phone)
+		VALUES ($1::text, $1::text || '@x', 'x', 'Kurt', 'Karte', '', '') RETURNING id::text`, "bv"+sfx).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, userID, card); err != nil {
 		t.Fatal(err)
 	}
 

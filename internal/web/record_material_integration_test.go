@@ -622,7 +622,8 @@ func TestMaterialToken(t *testing.T) {
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, role) })
 	worker, other := e.user("mtwork", role, false), e.person("mtother")
 	card := "MT" + e.sfx
-	e.exec(`UPDATE users SET department = 'Instandhaltung', department_id = $2::uuid, rfid_uid = $3 WHERE id = $1::uuid`, worker, dC, card)
+	e.exec(`UPDATE users SET department = 'Instandhaltung', department_id = $2::uuid WHERE id = $1::uuid`, worker, dC)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, worker, card)
 	viewer := e.user("mtview", "viewer", false)
 	e.warm()
 	e.h.boardPickFn = func(context.Context) bool { return true } // privates Netz zählt nur mit dem Rückfall als Kartennetz

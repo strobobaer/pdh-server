@@ -5952,5 +5952,21 @@
  "läuft, bisher %s": "în curs, până acum %s",
  "ohne Grund": "fără motiv",
  "An der Anlage läuft schon ein anderer Stillstand (seit %s). Überschneidet sich die Zeit damit, wird kein zweiter angelegt.": "La instalație rulează deja o altă oprire (din %s). Dacă timpul se suprapune cu ea, nu se creează a doua.",
- "Die Stillstandszeit muss zwischen 0 und %d Minuten liegen.": "Timpul de oprire trebuie să fie între 0 și %d minute."
+ "Die Stillstandszeit muss zwischen 0 und %d Minuten liegen.": "Timpul de oprire trebuie să fie între 0 și %d minute.",
+ "Ursachen": "Cauze",
+ "Anzeige wählen": "Alege afișarea",
+ "Dauerhaft anzeigen": "Afișează permanent",
+ "Wird geladen…": "Se încarcă…",
+ "Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen": "Măsuri, mesaje, comentarii, documente și cauze",
+ "Die Karten-ID wird nie angezeigt, das PDH speichert nur eine Prüfsumme.": "ID-ul cardului nu este afișat niciodată, PDH stochează doar o sumă de control.",
+ "Diese Karte löschen? Danach melden sich alle Geräte der Person ab.": "Ștergeți acest card? Ulterior toate dispozitivele persoanei vor fi deconectate.",
+ "Karte anlernen": "Înrolează cardul",
+ "Karten löschen: Seite Karten (Personal)": "Ștergere carduri: pagina Carduri (Personal)",
+ "Keine Karte angelernt.": "Niciun card înrolat.",
+ "Neue Karte": "Card nou",
+ "RFID-Karten": "Carduri RFID",
+ "angelernt am": "înrolat la",
+ "angelernte Karte": "card înrolat",
+ "angelernte Karten": "carduri înrolate",
+ "letzte Anmeldung": "ultima autentificare"
 }

@@ -181,8 +181,8 @@ func TestSaverUnlockCardOtherPerson(t *testing.T) {
 	e.setting("screensaver.on", "true")
 	locked := e.saverPerson("suCardA", "")
 	other := e.saverPerson("suCardB", "")
-	e.exec(`UPDATE users SET rfid_uid = 'KARTE-A-`+e.sfx+`' WHERE id = $1::uuid`, locked)
-	e.exec(`UPDATE users SET rfid_uid = 'KARTE-B-`+e.sfx+`' WHERE id = $1::uuid`, other)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('KARTE-A-`+e.sfx+`'))`, locked)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('KARTE-B-`+e.sfx+`'))`, other)
 	_, pass := e.saverLocked(h, locked)
 	w := saverUnlockFrom(h, a.inR(1), `{"art":"karte","karte":"KARTE-B-`+e.sfx+`"}`, pass)
 	if w.Code == http.StatusOK || cookieOf(w, "pdh_token") != nil {
@@ -214,8 +214,8 @@ func TestSaverUnlockRefusalsLookAlike(t *testing.T) {
 	noPw := e.saverPerson("suLaNo", "")
 	carded := e.saverPerson("suLaCa", "")
 	stranger := e.saverPerson("suLaFr", "")
-	e.exec(`UPDATE users SET rfid_uid = 'LA-EIGEN-`+e.sfx+`' WHERE id = $1::uuid`, carded)
-	e.exec(`UPDATE users SET rfid_uid = 'LA-FREMD-`+e.sfx+`' WHERE id = $1::uuid`, stranger)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('LA-EIGEN-`+e.sfx+`'))`, carded)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('LA-FREMD-`+e.sfx+`'))`, stranger)
 	type answer struct {
 		code       int
 		body, ct   string
@@ -335,7 +335,7 @@ func TestSaverPassClearedOnLoginAndLogout(t *testing.T) {
 	e.setting("screensaver.on", "true")
 	pa := e.saverPerson("suClA", "Richtig-123")
 	pb := e.saverPerson("suClB", "Anders-456")
-	e.exec(`UPDATE users SET rfid_uid = 'CL-B-`+e.sfx+`' WHERE id = $1::uuid`, pb)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('CL-B-`+e.sfx+`'))`, pb)
 	_, pass := e.saverLocked(h, pa)
 	cleared := func(name string, w *httptest.ResponseRecorder) {
 		t.Helper()

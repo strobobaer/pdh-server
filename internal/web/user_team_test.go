@@ -14,7 +14,7 @@ import (
 func teamTestDetail(account bool) UserDetailData {
 	return UserDetailData{
 		User: UserView{ID: "u1", Username: "eva", FirstName: "Eva", LastName: "Muster", Email: "eva@firma.example", RoleValue: "worker", RoleLabel: "Werker",
-			RFIDUID: "KARTE-4711", HasCard: true, NextcloudUserID: "nc-eva"},
+			HasCard: true, CardCount: 1, NextcloudUserID: "nc-eva"},
 		Master: userMaster{Language: "de", PersonnelNo: "P-1"}, CanEditMaster: true, CanAccount: account,
 		AllGroups: []groupView{{ID: "g1", Name: "Ersthelfer"}},
 	}
@@ -25,7 +25,7 @@ func TestUserMasterFormForSupervisor(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	out := renderPage(t, tmpl, "user_detail", teamTestDetail(false))
 	form := masterForm(t, out)
-	for _, bad := range []string{"KARTE-4711", "nc-eva", `type="password"`, `name="password"`, `name="rfid_uid"`, `name="role"`, "/users/u1/groups", "/password-change"} {
+	for _, bad := range []string{"nc-eva", `type="password"`, `name="password"`, `name="rfid_uid"`, `name="card"`, `name="role"`, "/users/u1/groups", "/password-change"} {
 		if strings.Contains(form, bad) || bad != `type="password"` && strings.Contains(out, bad) {
 			t.Errorf("Seite für Vorgesetzte enthält %q", bad)
 		}
@@ -81,9 +81,9 @@ func formNames(form string) map[string]bool {
 // Benutzerliste: Anmeldedaten nur bei Konten, die man verwalten darf; Vorgesetzte haben kein Bearbeiten-Fenster.
 func TestUsersListHidesLogin(t *testing.T) {
 	tmpl := loadTestTemplates(t)
-	u := UserView{ID: "u3", FullName: "Eva Muster", FirstName: "Eva", Username: "eva", CanEditProfile: true, Active: true, HasCard: true, RFIDUID: "KARTE-4711", NextcloudUserID: "nc-eva"}
+	u := UserView{ID: "u3", FullName: "Eva Muster", FirstName: "Eva", Username: "eva", CanEditProfile: true, Active: true, HasCard: true, NextcloudUserID: "nc-eva"}
 	out := renderPage(t, tmpl, "users", UsersPageData{ScopedToOwnTeam: true, Users: []UserView{u}})
-	for _, bad := range []string{"KARTE-4711", "nc-eva", `name="password"`, `id="user-form"`, "data-rfid", "openNewUserModal"} {
+	for _, bad := range []string{"nc-eva", `name="password"`, `id="user-form"`, "data-rfid", `name="rfid_uid"`, "openNewUserModal"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("Benutzerliste für Vorgesetzte enthält %q", bad)
 		}
@@ -93,7 +93,7 @@ func TestUsersListHidesLogin(t *testing.T) {
 	}
 	u.CanAccount, u.CanManage = true, true
 	out = renderPage(t, tmpl, "users", UsersPageData{Users: []UserView{u}})
-	for _, want := range []string{`data-rfid="…4711"`, `data-account="true"`, `id="user-form"`} {
+	for _, want := range []string{`data-account="true"`, `id="user-form"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Benutzerliste der Verwaltung: %q fehlt", want)
 		}
@@ -101,8 +101,7 @@ func TestUsersListHidesLogin(t *testing.T) {
 }
 
 func TestTeamDenied(t *testing.T) {
-	card := "K1"
-	fields := teamLockedFields(&users.User{Username: "eva", Email: "a@b.example", RFIDUID: &card, IsSystemUser: true}, userMaster{Notes: "Zeile 1\nZeile 2", LiveTranslate: true}, false)
+	fields := teamLockedFields(&users.User{Username: "eva", Email: "a@b.example", IsSystemUser: true}, userMaster{Notes: "Zeile 1\nZeile 2", LiveTranslate: true}, false)
 	for _, c := range []struct {
 		form url.Values
 		want string
@@ -113,8 +112,6 @@ func TestTeamDenied(t *testing.T) {
 		{url.Values{"email": {"a@b.example", "x@b.example"}}, "E-Mail"}, // zweiter Wert darf nicht durchrutschen
 		{url.Values{"email": {""}}, "E-Mail"},
 		{url.Values{"password": {" "}}, "Passwort"},
-		{url.Values{"rfid_uid": {""}}, "RFID-Karte"},
-		{url.Values{"rfid_uid": {"K1"}}, "RFID-Karte"}, // der richtige Wert wie ein falscher
 		{url.Values{"nextcloud_user_id": {""}}, ""},
 		{url.Values{"nextcloud_user_id": {"irgendwas"}}, "Nextcloud-Benutzer"},
 		{url.Values{"nextcloud_admin": {"on"}}, "Administrator in Nextcloud"},

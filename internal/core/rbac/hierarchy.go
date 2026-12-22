@@ -90,6 +90,7 @@ var permImplies = map[string][]string{
 	"shifts.edit":  {"shifts.view"}, "shifts.duties": {"shifts.view"},
 	"attendance.edit":     {"attendance.view"},
 	"people.cards.delete": {"people.cards.view"}, // Karten löschen schließt die Seite „Karten“ ein (user_cards.go)
+	"people.cards.add":    {"people.cards.view"}, // Karten anlernen (Benutzerseite) ebenso
 	"hmi.manage":          {"hmi.view"}, "hmi.control": {"hmi.view"},
 	"import.write": {"import.read"}, "import.execute": {"import.read"}, "import.tia": {"import.read"},
 	"export.write": {"export.read"}, "export.execute": {"export.read"},

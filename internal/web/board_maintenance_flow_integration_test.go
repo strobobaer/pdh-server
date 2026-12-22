@@ -60,8 +60,10 @@ func TestBoardMaintenanceFlowIntegration(t *testing.T) {
 	card := "flow" + sfx
 	var userID, infraID string
 	// Techniker ohne Rechte (Rollen starten leer) aus der Instandhaltung
-	must(pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, role, department, phone, rfid_uid)
-		VALUES ($1::text, $1::text || '@x', 'x', 'Tim', 'Technik', 'technician', 'Instandhaltung', '', $2) RETURNING id::text`, "fl"+sfx, card).Scan(&userID))
+	must(pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, role, department, phone)
+		VALUES ($1::text, $1::text || '@x', 'x', 'Tim', 'Technik', 'technician', 'Instandhaltung', '') RETURNING id::text`, "fl"+sfx).Scan(&userID))
+	_, err = pool.Exec(ctx, `INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, userID, card)
+	must(err)
 	must(pool.QueryRow(ctx, `INSERT INTO infrastructure (name, type) VALUES ('Presse '||$1::text, 'plant') RETURNING id::text`, sfx).Scan(&infraID))
 	var bossID string // Verantwortliche(r) des Plans bekommt die Rueckmeldung
 	must(pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, department, phone)

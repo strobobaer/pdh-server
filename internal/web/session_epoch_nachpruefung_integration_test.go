@@ -207,6 +207,7 @@ func TestSystemUserWriteRoutesNeedUsersSystem(t *testing.T) {
 		"/users/{id}/qualifications/{qid}/delete": "wie /qualifications: Verwaltung des Kontos oder Vorgesetzte (userAccess)",
 		"/users/{id}/mail-notifications":          "mayManageAccount (user_mail.go)",
 		"/users/{id}/test-mail":                   "mayManageAccount (user_mail.go)",
+		"/users/{id}/cards":                       "Karte anlernen: Handler lehnt Systembenutzer selbst ab (CardAddWeb, user_cards.go)",
 		"/users/{id}/extra-role":                  "Zusatzrolle: Handler lehnt Systembenutzer selbst ab (extraTargetOK, extra_role.go)",
 	}
 	have := map[string]bool{}
@@ -219,7 +220,7 @@ func TestSystemUserWriteRoutesNeedUsersSystem(t *testing.T) {
 		}
 	}
 	snapshot := func() string {
-		return e.id(`SELECT concat_ws('|', password_hash, role::text, active::text, is_system_user::text, coalesce(rfid_uid,''), coalesce(tokens_valid_after::text,''), first_name,
+		return e.id(`SELECT concat_ws('|', password_hash, role::text, active::text, is_system_user::text, (SELECT count(*) FROM user_cards WHERE user_id = u.id)::text, coalesce(tokens_valid_after::text,''), first_name,
 			(SELECT count(*) FROM user_permissions WHERE user_id = u.id)::text) FROM users u WHERE id = $1::uuid`, term)
 	}
 	before := snapshot()
@@ -313,13 +314,18 @@ func TestSessionEpochSystemFlagAndCard(t *testing.T) {
 	valid := func() string {
 		return e.id(`SELECT coalesce(tokens_valid_after::text, '') FROM users WHERE id = $1::uuid`, uid)
 	}
-	e.exec(`UPDATE users SET is_system_user = false, rfid_uid = NULL, first_name = 'Gleich' WHERE id = $1::uuid`, uid)
+	e.exec(`UPDATE users SET is_system_user = false, first_name = 'Gleich' WHERE id = $1::uuid`, uid)
 	if v := valid(); v != "" {
 		t.Fatalf("unveränderte Werte beenden Anmeldungen: %s", v)
 	}
-	e.exec(`UPDATE users SET rfid_uid = 'AA11BB22' || $2 WHERE id = $1::uuid`, uid, e.sfx)
+	// Eine Karte anlernen beendet nichts, eine Karte löschen schon (Auslöser pdh_card_deleted, Migration 429)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash('AA11BB22' || $2))`, uid, e.sfx)
+	if v := valid(); v != "" {
+		t.Fatalf("Anlernen einer Karte beendet Anmeldungen: %s", v)
+	}
+	e.exec(`DELETE FROM user_cards WHERE user_id = $1::uuid`, uid)
 	if valid() == "" {
-		t.Error("Kartentausch beendet keine Anmeldungen")
+		t.Error("Löschen einer Karte beendet keine Anmeldungen")
 	}
 	e.exec(`UPDATE users SET tokens_valid_after = NULL WHERE id = $1::uuid`, uid)
 	e.exec(`UPDATE users SET is_system_user = true WHERE id = $1::uuid`, uid)

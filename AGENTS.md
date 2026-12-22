@@ -377,7 +377,7 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   „Meldungen“ und „Ersatzteile“ im Vorgangsstamm (310), Kiosk-Terminals über Cloudflare (311, Migration 431), Dokumente statt
   Verlauf in der dritten Spalte des Lesebereichs (312; Gäste behalten den Verlauf), Stücklisten für Ersatzteile (313/314,
   Migrationen 432/433, Recht `inventory.bom`, Seite Material → Stücklisten, Kasten im Reiter „Ersatzteile“), Vorgänge: Dokumente/Meldungen links neben den Eigenschaften (315, `.rec-split`), Stücklisten Paket 3 an der Anlage (316, Migration 434, Reiter „Ersatzteile“ am Anlagenstamm, Bestätigung Originalteil/Alternativartikel), Stücklisten-Import aus XLSX/CSV mit Vorschau (317, mit Integrationstest), Reiter „Ersatzteile“ am Wartungsauftrag, „Im Lager anlegen“ mit Vorbelegung und App-Scan mit Auswahl `choice=1` (318). Offen:
-  RFID-Altfeld `users.rfid_uid` entfernen (kein Pepper vorhanden; Fallback in `GetByRFID`, Vergabeprüfungen und Benutzerformular hängen noch daran, Mehrfachkarten gingen bei DROP verloren – Bedienungsentscheidung des Anwenders nötig), Browserabnahme
+  RFID-Altfeld entfernt (0.82.319, Branch rfid-alt, Migration 435: Übernahme nach `user_cards`, Abbruch bei doppelter Karte; Recht `people.cards.add`; Pepper gibt es weiter nicht), Browserabnahme
   der Dokumentenspalte und des Stücklisten-Kastens, Integrationslauf auf frischer Postgres für 432/433.
 - **Stand 21.12.2026 (früher):** `main` = 0.82.308. Seit 0.82.302 gemergt: Klänge (302), Abteilungsgrenze Paket A mit Schalter
   (303), Passwort-Knopf im Benutzermenü (304), Kachel „Offene Vorgänge“ nutzt die Kachelhöhe (305), RFID-Karten einlernen

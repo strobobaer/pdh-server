@@ -15,6 +15,30 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 - Im Abschluss-Assistenten einer Störung gibt es im letzten Schritt das Feld „Stillstandszeit“ (Minuten, mit Schnellwahl und freiwilligem Grund): Mit „Fertig“ entsteht an der Anlage ein Stillstand, der beim Fertigmelden endet; leer oder 0 heißt kein Stillstand. Das Feld gibt es am Rechner, auf der Tafel und am Terminal, nur mit dem Recht „Stillstände bearbeiten“ für die Anlage. Ist zur Störung schon ein Stillstand da oder überschneidet sich einer an der Anlage, wird kein zweiter angelegt.
 
+## [0.82.321] – 2026-12-22
+
+### Neu
+- In der Übersicht von Störung, Ticket, Aufgabe und Wartungsauftrag steht links neben den Details eine Leiste mit den Knöpfen „Maßnahmen“, „Meldungen“, „Kommentare“, „Dokumente“ und „Ursachen“; jeder Knopf zeigt ein eigenes Feld (mit Zähler, ohne Neuladen, per Tastatur bedienbar, die Wahl wird gemerkt). Beim ersten Öffnen ist das erste Feld mit Inhalt gewählt. Unter 900 Pixel Breite steht die Kartenreihe unter den Details.
+
+- Die Reiter von Störung, Ticket, Aufgabe und Wartungsauftrag sehen aus wie Browser-Reiter und haben links ein Kästchen „Dauerhaft anzeigen“: Angehakte Reiter stehen immer in der linken Spalte neben dem gewählten Reiter; die Haken merkt sich der Browser je Vorgangsart.
+
+### Geändert
+- Die Auswahlliste „Reiter“ entfällt bei diesen vier Vorgangsarten, die Reiterleiste bleibt auch in der Baumansicht sichtbar.
+- Die feste Zweispaltenansicht ab 1360 Pixel (Dokumente und Meldungen neben den Eigenschaften) entfällt; die Kartenreihe der Übersicht ersetzt sie auch auf kleineren Fenstern. Im Wartungsauftrag stehen Maßnahmen und Dokumente jetzt ebenfalls in dieser Kartenreihe.
+
+## [0.82.320] – 2026-12-22
+
+### Geändert
+- Das alte Kartenfeld an den Benutzern ist entfallen: Karten werden nur noch über „Meine Karten“ am Terminal oder von Administratoren auf der Seite der Person angelernt.
+- Auf „Meine Karten“ kannst du deine angelernten Karten jetzt selbst löschen und danach wieder anlernen; dabei melden sich alle Geräte von dir ab.
+- Beim Update werden Karten aus dem alten Feld als angelernte Karten übernommen; steht dieselbe Karte bei zwei Personen, bricht das Update mit einer klaren Meldung ab, statt Karten zu verlieren.
+
+### Neu
+- Neues Recht „Karten anlernen“ (Personal): Wer Karten löschen durfte, hat es mit dem Update bekommen und kann Karten auf der Seite der Person anlernen, auch für Zeitarbeitskräfte ohne Kennwort.
+
+### Sicherheit
+- Das Anlernen für andere Personen prüft das Recht je Abteilung der Person und zählt Fehlversuche mit; die Kartennummer steht nirgends im Verlauf.
+
 ## [0.82.319] – 2026-12-22
 
 ### Geändert

@@ -52,13 +52,6 @@ func TemplateFuncs() template.FuncMap {
 		"uploadBoot": uploadBoot,
 		// Symbol einer Vorgangsart (Modul) aus dem Register – für Vorlagen (record_symbols.go)
 		"kindIcon": recordIcon,
-		// Kartennummern erscheinen in Seiten nie im Klartext (leer bleibt leer)
-		"maskCard": func(s string) string {
-			if strings.TrimSpace(s) == "" {
-				return ""
-			}
-			return maskUID(strings.TrimSpace(s))
-		},
 		// Verweis auf einen KVP-Vorschlag mit den Filtern der Liste (kvp_tree.go)
 		"kvpDetailURL": kvpDetailURL,
 		"kvpBriefURL":  kvpBriefURL,

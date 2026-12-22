@@ -26,13 +26,22 @@
       <div class="form-group" id="ux-pw-row"{{if eq $u.LoginMode "card"}} style="display:none"{{end}}><label class="form-label" for="ux-pw">Neues Kennwort <span class="rec-sub">(leer = unverändert)</span></label>
         <input id="ux-pw" type="password" name="password" class="form-input" autocomplete="new-password" minlength="8">
         {{if .AdminPasswordHint}}<div class="rec-sub" style="font-size:11px;margin-top:3px">{{.AdminPasswordHint}}</div>{{end}}</div>
-      <div class="form-group" id="ux-card-row"{{if eq $u.LoginMode "password"}} style="display:none"{{end}}><label class="form-label" for="ux-card">Karte (RFID)</label>
-        <input id="ux-card" name="rfid_uid" class="form-input" value="{{maskCard $u.RFIDUID}}" maxlength="100">{{if $u.CardCount}}
-        <div class="rec-sub" style="font-size:11.5px;margin-top:3px" data-card-hint><i class="ti ti-id-badge-2"></i> {{$u.CardCount}} angelernte Karte{{if ne $u.CardCount 1}}n{{end}} – verlorene Karten unter Personal → Karten löschen{{if $u.CanDeleteCards}} (<a href="/cards" style="color:var(--accent)">Seite Karten</a>){{end}}.</div>{{end}}</div>
+      <div class="form-group" id="ux-card-row"{{if eq $u.LoginMode "password"}} style="display:none"{{end}}><label class="form-label">Karte (RFID)</label>
+        <div class="rec-sub" style="font-size:11.5px" data-card-hint><i class="ti ti-id-badge-2"></i> {{if $u.CardCount}}{{$u.CardCount}} angelernte Karte{{if ne $u.CardCount 1}}n{{end}}{{else}}Noch keine Karte angelernt{{end}} – anlernen unter „RFID-Karten“ weiter unten{{if $u.CanDeleteCards}}, löschen auf der <a href="/cards" style="color:var(--accent)">Seite Karten</a>{{end}}.</div></div>
     </div>
     <p class="rec-sub" style="margin:8px 0 0"><i class="ti ti-info-circle"></i> Zeitarbeitskräfte haben keine E-Mail-Adresse, kein Telefon, keine Privatdaten und keinen Urlaubsanspruch.</p>
     <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
   </form>
+  <div class="card rec-form" id="ud-cards" style="margin-top:12px">
+    <div class="rec-sec" style="margin-top:0"><i class="ti ti-id-badge-2"></i> RFID-Karten</div>
+    <div class="rec-sub" style="margin-bottom:8px">Die Karten-ID wird nie angezeigt, das PDH speichert nur eine Prüfsumme.</div>
+    {{if $u.CanAddCards}}
+    <form method="post" action="/users/{{$u.ID}}/cards" autocomplete="off" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:0">
+      <div><label class="form-label" for="ux-card-add">Neue Karte</label><input class="form-input" id="ux-card-add" name="card" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="100" required data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Karte an den Leser halten"></div>
+      <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-id-badge-2"></i> Karte anlernen</button>
+    </form>
+    {{else}}<div class="rec-sub"><i class="ti ti-lock"></i> Karten lernt an, wer das Recht „Karten für andere Personen anlernen“ hat.</div>{{end}}
+  </div>
   {{else}}
   <div class="card"><p class="rec-sub"><i class="ti ti-lock"></i> Zeitarbeitskräfte ändert die Benutzerverwaltung.</p></div>
   {{end}}

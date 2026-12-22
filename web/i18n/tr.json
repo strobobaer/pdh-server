@@ -5952,5 +5952,21 @@
  "läuft, bisher %s": "sürüyor, şimdiye kadar %s",
  "ohne Grund": "nedensiz",
  "An der Anlage läuft schon ein anderer Stillstand (seit %s). Überschneidet sich die Zeit damit, wird kein zweiter angelegt.": "Tesiste zaten başka bir duruş sürüyor (%s'den beri). Süre onunla çakışırsa ikincisi oluşturulmaz.",
- "Die Stillstandszeit muss zwischen 0 und %d Minuten liegen.": "Duruş süresi 0 ile %d dakika arasında olmalıdır."
+ "Die Stillstandszeit muss zwischen 0 und %d Minuten liegen.": "Duruş süresi 0 ile %d dakika arasında olmalıdır.",
+ "Ursachen": "Nedenler",
+ "Anzeige wählen": "Görünümü seçin",
+ "Dauerhaft anzeigen": "Her zaman göster",
+ "Wird geladen…": "Yükleniyor…",
+ "Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen": "Önlemler, bildirimler, yorumlar, belgeler ve nedenler",
+ "Die Karten-ID wird nie angezeigt, das PDH speichert nur eine Prüfsumme.": "Kart kimliği asla gösterilmez, PDH yalnızca bir sağlama toplamı saklar.",
+ "Diese Karte löschen? Danach melden sich alle Geräte der Person ab.": "Bu kart silinsin mi? Ardından kişinin tüm cihazlarının oturumu kapanır.",
+ "Karte anlernen": "Kartı tanımla",
+ "Karten löschen: Seite Karten (Personal)": "Kartları silme: Kartlar sayfası (Personel)",
+ "Keine Karte angelernt.": "Tanımlı kart yok.",
+ "Neue Karte": "Yeni kart",
+ "RFID-Karten": "RFID kartları",
+ "angelernt am": "tanımlanma tarihi",
+ "angelernte Karte": "tanımlı kart",
+ "angelernte Karten": "tanımlı kartlar",
+ "letzte Anmeldung": "son oturum açma"
 }

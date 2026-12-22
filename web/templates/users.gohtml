@@ -51,7 +51,6 @@
           </select>
         </div>
         <div class="form-group"><label class="form-label" for="uf-department">Abteilung</label><select id="uf-department" name="department" class="form-input"><option value="">– keine –</option>{{range .Departments}}<option value="{{.}}">{{.}}</option>{{end}}</select></div>
-        <div class="form-group"><label class="form-label" for="uf-rfid">RFID-Karte</label><input id="uf-rfid" name="rfid_uid" class="form-input" placeholder="UID oder Karte scannen"></div>
         <label class="form-group" style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" name="is_system_user"> Systemnutzer (dauerhaft angemeldet)</label>
       </div>
 
@@ -95,7 +94,7 @@
           <select id="ue-mode" name="login_mode" class="form-input" onchange="externalModeChanged()">
             <option value="password">Kennwort</option><option value="card">Karte</option><option value="both">Kennwort und Karte</option></select></div>
         <div class="form-group" id="ue-pw-row"><label class="form-label" for="ue-password">Kennwort *</label><input id="ue-password" name="password" type="password" class="form-input" autocomplete="new-password" minlength="8">{{if .PasswordHint}}<div class="rec-sub" style="font-size:11px;margin-top:3px">{{.PasswordHint}}</div>{{end}}</div>
-        <div class="form-group" id="ue-card-row" style="display:none"><label class="form-label" for="ue-card">Karte (RFID) *</label><input id="ue-card" name="rfid_uid" class="form-input" placeholder="UID oder Karte scannen" maxlength="100"></div>
+        <div class="form-group" id="ue-card-row" style="display:none"><div class="rec-sub" style="font-size:11.5px"><i class="ti ti-id-badge-2"></i> Die Karte wird nach dem Anlegen auf der Seite der Person angelernt.</div></div>
       </div>
       <p class="rec-sub" style="margin:8px 0 0">Eine E-Mail-Adresse, Telefon und Privatdaten gibt es bei Zeitarbeitskräften nicht.</p>
       <p id="ext-form-error" role="alert" style="display:none;color:var(--err);font-size:12px;margin:12px 0 0"></p>
@@ -172,7 +171,7 @@
           data-id="{{.ID}}" data-first-name="{{.FirstName}}" data-last-name="{{.LastName}}"
           {{- if .CanAccount}} data-account="true"
           data-username="{{.Username}}" data-email="{{.Email}}" data-role="{{.RoleValue}}" data-nextcloud-user-id="{{.NextcloudUserID}}"
-          data-department="{{.Department}}" data-phone="{{.Phone}}" data-rfid="{{maskCard .RFIDUID}}" data-manager-id="{{.ManagerID}}"
+          data-department="{{.Department}}" data-phone="{{.Phone}}" data-manager-id="{{.ManagerID}}"
           data-system-user="{{.IsSystemUser}}" data-on-call="{{.OnCallDuty}}" data-can-change-role="{{.CanManage}}"
           data-shift-locksmith1="{{.ShiftLocksmith1}}" data-shift-locksmith2="{{.ShiftLocksmith2}}"
           data-sharpening="{{.Sharpening}}" data-heating-fill="{{.HeatingFill}}" data-shift-leader="{{.ShiftLeader}}"{{end}}></a>
@@ -279,7 +278,6 @@ function editUser(button){
   userForm.elements.namedItem('manager_id').value = data.managerId || '';
   userForm.elements.namedItem('department').value = data.department || '';
   userForm.elements.namedItem('phone').value = data.phone || '';
-  userForm.elements.namedItem('rfid_uid').value = data.rfid || '';
   ['is_system_user','on_call_duty','shift_locksmith_1','shift_locksmith_2','sharpening','heating_fill','shift_leader'].forEach(function(name){
     userForm.elements.namedItem(name).checked = dataFieldFor(name, data) === 'true';
   });
@@ -343,10 +341,10 @@ const extForm = document.getElementById('ext-form');
 const extModal = document.getElementById('ext-modal');
 function externalModeChanged(){
   const m = extForm.elements.namedItem('login_mode').value;
-  const pw = extForm.elements.namedItem('password'), card = extForm.elements.namedItem('rfid_uid');
+  const pw = extForm.elements.namedItem('password');
   document.getElementById('ue-pw-row').style.display = m === 'card' ? 'none' : '';
   document.getElementById('ue-card-row').style.display = m === 'password' ? 'none' : '';
-  pw.required = m !== 'card'; card.required = m !== 'password';
+  pw.required = m !== 'card';
 }
 function openExternalModal(){
   extForm.reset();

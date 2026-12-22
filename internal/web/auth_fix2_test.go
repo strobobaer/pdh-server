@@ -267,7 +267,7 @@ func TestTerminalBlockedText(t *testing.T) {
 
 func TestAuthLimitsMatchColumns(t *testing.T) {
 	if authIdentMax != 255 || authCardMax != 100 {
-		t.Fatalf("Grenzen %d/%d – Spalten users.email VARCHAR(255), users.rfid_uid VARCHAR(100)", authIdentMax, authCardMax)
+		t.Fatalf("Grenzen %d/%d – Spalten users.email VARCHAR(255), Karten-ID höchstens 100 Zeichen", authIdentMax, authCardMax)
 	}
 	h, ct, _ := authTestHandler(t)
 	// 255 Zeichen mit Umlauten (mehr als 255 Byte) gehen normal weiter
