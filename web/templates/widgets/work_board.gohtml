@@ -278,7 +278,7 @@ function waToggleGroup(btn){
   <div class="col" data-col="{{.Key}}" data-label="{{.Label}}">
     <div class="ch"><i class="ti {{.Icon}}"></i> {{.Label}} <b class="wa-col-n" data-more="{{.More}}">{{len .Cards}}{{if .More}}+{{.More}}{{end}}</b><div class="rec-sub">{{.Hint}}</div></div>
     {{range .Cards}}
-    <div class="kvp-card wa-card{{if .Overdue}} overdue{{end}}{{if .New}} new{{end}}" data-id="{{.ID}}" data-kind="{{$k.Key}}" data-status="{{.Status}}"{{if .Movable}} data-move="{{if .MoveDirect}}direct{{else}}wizard{{end}}"{{else if $a.MoveOK}} title="{{if .Upcoming}}Anstehende Wartungen lassen sich nicht verschieben.{{else if $a.CanMoveAll}}Nicht in deiner Abteilung – verschieben nur, wenn es dein Vorgang ist{{else}}Nur eigene Vorgänge – dir oder deiner Gruppe zugewiesen oder von dir verantwortet{{end}}"{{end}}>
+    <div class="kvp-card wa-card{{if .HighRow}} sev-high-row{{end}}{{if .Overdue}} overdue{{end}}{{if .New}} new{{end}}" data-id="{{.ID}}" data-kind="{{$k.Key}}" data-status="{{.Status}}"{{if .Movable}} data-move="{{if .MoveDirect}}direct{{else}}wizard{{end}}"{{else if $a.MoveOK}} title="{{if .Upcoming}}Anstehende Wartungen lassen sich nicht verschieben.{{else if $a.CanMoveAll}}Nicht in deiner Abteilung – verschieben nur, wenn es dein Vorgang ist{{else}}Nur eigene Vorgänge – dir oder deiner Gruppe zugewiesen oder von dir verantwortet{{end}}"{{end}}>
       <div class="wa-card-top">
       {{if and $a.CanMoveAll .MoveDirect}}<label class="wa-sel"><input type="checkbox" class="wa-sel-box" aria-label="Auswählen: {{.Title}}"></label>{{end}}
       <a href="{{$k.Detail}}{{.ID}}" class="wa-card-link"{{if .Movable}} draggable="false"{{end}}>

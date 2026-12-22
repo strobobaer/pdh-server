@@ -110,4 +110,19 @@ func TestHighRowStyle(t *testing.T) {
 	if strings.Contains(string((Appearance{}).CSS()), "sev-hi") {
 		t.Error("ohne Einstellung keine Regel")
 	}
+	// Vorgabe: Rot des Farbschemas (--err), Stärke 22 %; eigene Stärke wird begrenzt
+	d := (HighRowStyle{On: true, Alpha: 22}).CSS()
+	if !strings.Contains(d, "--sev-hi:var(--err)") || !strings.Contains(d, "var(--sev-hi) 22%") {
+		t.Errorf("Vorgabe: %q", d)
+	}
+	if c := (HighRowStyle{On: true, Color: "#aa0000", Alpha: 40}).CSS(); !strings.Contains(c, "var(--sev-hi) 40%") {
+		t.Errorf("Stärke: %q", c)
+	}
+	for _, bad := range []int{0, 4, 61, 900} {
+		s := HighRowStyle{On: true, Alpha: bad}
+		s.sanitize()
+		if s.Alpha != 22 || !strings.Contains(s.CSS(), "var(--sev-hi) 22%") {
+			t.Errorf("Stärke %d wird nicht begrenzt", bad)
+		}
+	}
 }

@@ -186,9 +186,16 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 	marks := h.waitMarks(ctx, waiting)
 	today := localDayStart(time.Now())
 	// Fertigstellen: nur mit dem Recht der Art (der Abschluss-Assistent prüft je Vorgang noch einmal)
-	canDone := false
-	if ck, ok := completionKinds[k.Key]; ok && (can == nil || can(ck.DonePerm) || can(ck.EditPerm)) {
-		canDone = true
+	// Wie im Leitstand (work_row_acts.go): ohne Recht bleibt der Knopf sichtbar, aber ausgegraut; „Zuweisen“
+	// steht bei Vorgängen ohne Person und Gruppe.
+	rowDone, rowAssign := rowBtnNone, rowBtnNone
+	canAssign := false
+	if ck, ok := completionKinds[k.Key]; ok {
+		rowDone = rowBtnOff
+		if can == nil || can(ck.DonePerm) || can(ck.EditPerm) {
+			rowDone = rowBtnOn
+		}
+		canAssign = can == nil || can(ck.EditPerm)
 	}
 	var out []listItem
 	for _, r := range got {
@@ -201,7 +208,14 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 			sub = r.infra + " · " + sub
 		}
 		it := listItem{Icon: recordIcon(k.Icon), Title: r.title, Sub: sub, URL: k.URL + r.id, FeedKind: k.Key, FeedID: r.id, Status: r.status,
-			Who: r.who, Last: r.last, StatusText: tr(lang, statusLabel(r.status)), Infra: r.infra, CanDone: canDone}
+			Who: r.who, Last: r.last, StatusText: tr(lang, statusLabel(r.status)), Infra: r.infra, RowDone: rowDone}
+		if rowDone != rowBtnNone && r.who == "" {
+			rowAssign = rowBtnOff
+			if canAssign {
+				rowAssign = rowBtnOn
+			}
+			it.RowAssign = rowAssign
+		}
 		if r.due != nil {
 			it.Due, it.DueClass = r.due.Format("02.01."), "b-gray"
 			if r.status != waitStatus {

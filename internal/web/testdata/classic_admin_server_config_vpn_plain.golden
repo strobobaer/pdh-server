@@ -1519,7 +1519,11 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
       <div class="sc-f"><label><input type="checkbox" name="on" value="1"> Zeilen mit Schweregrad hoch einfärben</label>
         <div class="help">Aus: nichts ändert sich. Ein: die gesamte Zeile von Vorgängen mit Schweregrad hoch oder kritisch trägt die Farbe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt).</div></div>
       <div class="sc-f"><label for="hr-color">Farbe</label>
-        <input type="color" id="hr-color" name="color" value="" style="width:60px;height:34px;padding:0;border:0;background:none;cursor:pointer"></div>
+        <input type="color" id="hr-color" name="color" value="#ef4444" style="width:60px;height:34px;padding:0;border:0;background:none;cursor:pointer">
+        <label class="help"><input type="checkbox" name="defcolor" value="1" checked> Rot des Farbschemas (Vorgabe)</label></div>
+      <div class="sc-f"><label for="hr-alpha">Stärke (Transparenz) in Prozent</label>
+        <input type="number" id="hr-alpha" name="alpha" min="5" max="60" step="1" value="0" style="width:80px">
+        <div class="help">5 = sehr zart, 60 = kräftig; Vorgabe 22.</div></div>
     </div>
     <div class="sc-actions">
       <button class="btn" type="submit" name="reset" value="1"><i class="ti ti-restore"></i> Standard</button>

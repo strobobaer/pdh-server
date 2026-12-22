@@ -4,17 +4,33 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
 // CSS: Variable und Regel für Zeilen mit der Klasse sev-high-row (nur wenn eingeschaltet; die Farbe ist geprüft #rrggbb).
 // Die Farbe wird mit dem Grund der Zeile gemischt, damit Text in hell und dunkel lesbar bleibt.
+// Ohne eigene Farbe (Vorgabe) gilt Rot aus dem Farbschema (--err); Stärke Alpha in Prozent (5–60, Vorgabe 22).
 func (s HighRowStyle) CSS() string {
-	if !s.On || !hexColorRe.MatchString(s.Color) {
+	if !s.On || (s.Color != "" && !hexColorRe.MatchString(s.Color)) {
 		return ""
 	}
-	return ":root{--sev-hi:" + s.Color + "}.sev-high-row,.sev-high-row>td{background:color-mix(in srgb,var(--sev-hi) 22%,var(--bg2))}"
+	col := s.Color
+	if col == "" {
+		col = "var(--err)"
+	}
+	a := s.Alpha
+	if a < highRowAlphaMin || a > highRowAlphaMax {
+		a = highRowAlphaDefault
+	}
+	return ":root{--sev-hi:" + col + "}.sev-high-row,.sev-high-row>td{background:color-mix(in srgb,var(--sev-hi) " + strconv.Itoa(a) + "%,var(--bg2))}"
 }
+
+const (
+	highRowAlphaMin     = 5
+	highRowAlphaMax     = 60
+	highRowAlphaDefault = 22 // bisherige Mischung
+)
 
 // Farbe der Zeile bei Schweregrad hoch (Anwender 22.12.2026: „bei Schweregrad Hoch soll eine auswählbare
 // Farbe die gesamte Zeile eingefärbt werden, Einstellung unter Verwaltung → Darstellung“). Einstellbar unter
@@ -28,16 +44,28 @@ const keyBrandHighRow = "branding.high_row"
 // HighRowStyle: Schalter und Farbe (#rrggbb).
 type HighRowStyle struct {
 	On    bool   `json:"on"`
-	Color string `json:"color"`
+	Color string `json:"color"` // leer = Rot des Farbschemas (--err)
+	Alpha int    `json:"alpha"` // Stärke in Prozent (5–60)
 }
 
-var defaultHighRowStyle = HighRowStyle{On: false, Color: "#ef4444"} // aus: nichts ändert sich ungefragt
+var defaultHighRowStyle = HighRowStyle{On: false, Color: "", Alpha: highRowAlphaDefault} // aus: nichts ändert sich ungefragt
 
 func (s *HighRowStyle) sanitize() {
 	s.Color = strings.ToLower(strings.TrimSpace(s.Color))
-	if !hexColorRe.MatchString(s.Color) {
+	if s.Color != "" && !hexColorRe.MatchString(s.Color) {
 		s.Color = defaultHighRowStyle.Color
 	}
+	if s.Alpha < highRowAlphaMin || s.Alpha > highRowAlphaMax {
+		s.Alpha = highRowAlphaDefault
+	}
+}
+
+// ColorInput: Wert für das Farbfeld (bei „Rot des Farbschemas“ nur Vorbelegung).
+func (s HighRowStyle) ColorInput() string {
+	if s.Color == "" {
+		return "#ef4444"
+	}
+	return s.Color
 }
 
 func (h *Handler) loadHighRowStyle(ctx context.Context) HighRowStyle {
@@ -60,6 +88,10 @@ func (h *Handler) BrandingHighRowWeb(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("reset") == "" {
 		s.On = r.FormValue("on") == "1"
 		s.Color = r.FormValue("color")
+		if r.FormValue("defcolor") == "1" {
+			s.Color = ""
+		}
+		s.Alpha, _ = strconv.Atoi(strings.TrimSpace(r.FormValue("alpha"))) // außerhalb 5–60: Vorgabe (sanitize)
 		s.sanitize()
 	}
 	data, _ := json.Marshal(s)

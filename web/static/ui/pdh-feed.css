@@ -59,6 +59,9 @@
 .wa-feed .wa-brief-props dt{color:var(--muted);margin:0}.wa-feed .wa-brief-props dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .wa-cols.wa-cols-one{grid-template-columns:minmax(0,1fr)}
 .wa-feed-inline{padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
+/* Gemeinsame Fläche jeder aufgeklappten Listenzeile: Leitstand-Liste (Aufklappzeile der Tabelle) und Widgets (.wa-exp) */
+.wa-exp,.wt tr.wa-brief-row > td{background:var(--bg2);border-bottom:1px solid var(--border);padding:var(--sp-3) var(--sp-4)}
+.wa-exp .wa-feed{max-width:none}
 /* Aufgeklappte Listenzeile (Layout „row“, 0.82.332): zwei Spalten Infos | Meldungen, darunter die Reiter der Detailseite */
 @container (min-width:760px){.wa-feed-row .wa-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}}
 .wa-rowtabs{display:flex;flex-wrap:wrap;gap:var(--sp-1);margin-top:var(--sp-4);border-bottom:1px solid var(--border)}

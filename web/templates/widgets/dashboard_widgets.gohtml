@@ -137,8 +137,11 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 .wv-c-s{flex:0 0 84px}
 .wv-c-p{flex:0 0 76px}
 .wv-c-d{flex:0 0 62px}
-.wv-done{flex:none;white-space:nowrap}
-.wv-exp{padding:8px 6px 10px;border-bottom:1px solid var(--border)}
+.wv-acts{margin-left:auto;display:inline-flex;align-items:center;gap:var(--sp-2);flex:none}
+.wv-btn{white-space:nowrap}
+.wv-btn.off,.wv-btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.wv-row[aria-expanded="true"]{background:var(--fill-hover)}
+/* aufgeklappt: Fläche wie im Leitstand über die gemeinsame Klasse .wa-exp (pdh-feed.css) */
 @media (max-width:720px){.wv-head{display:none}.wv-row{flex-wrap:wrap}.wv-c-w,.wv-c-s,.wv-c-p,.wv-c-d{flex:0 0 auto}}
 .wv-card .t{font-weight:600;overflow-wrap:anywhere}
 .wv-card .s{color:var(--muted);font-size:11.5px}
@@ -322,7 +325,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     const item = row.parentNode, open = item.querySelector(':scope > .wv-exp');
     if(open){ if(window.pdhFeed) window.pdhFeed.close(open); open.remove(); row.setAttribute('aria-expanded', 'false'); return; }
     if(!window.pdhFeed){ location.href = row.dataset.wvUrl; return; }
-    const host = document.createElement('div'); host.className = 'wv-exp'; host.setAttribute('data-feed-host', ''); host.setAttribute('aria-live', 'polite');
+    const host = document.createElement('div'); host.className = 'wv-exp wa-exp'; host.setAttribute('data-feed-host', ''); host.setAttribute('aria-live', 'polite');
     item.appendChild(host); row.setAttribute('aria-expanded', 'true');
     window.pdhFeed.open(host, row.dataset.wvKind, row.dataset.wvId, {layout: 'row'});
   }
@@ -713,7 +716,11 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <div class="wv-item"><div class="wv-row{{if .HighRow}} sev-high-row{{end}}" data-wv-kind="{{.FeedKind}}" data-wv-id="{{.FeedID}}" data-wv-url="{{.URL}}" tabindex="0" aria-expanded="false">
         <span class="wv-c-t"><i class="ti {{.Icon}}"></i><span class="tx"><a class="t" href="{{.URL}}">{{.Title}}</a>{{with .Infra}}<span class="s">{{.}}</span>{{end}}{{with .Last}}<span class="s wv-last">{{.}}</span>{{end}}{{with .Origin}}<span class="s"><span class="dw-org">{{.}}</span></span>{{end}}</span></span>
         <span class="wv-c-w">{{.Who}}</span><span class="wv-c-s">{{.StatusText}}</span><span class="wv-c-p">{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</span><span class="wv-c-d">{{if .Due}}<span class="badge {{.DueClass}}">{{.Due}}</span>{{end}}</span>
-        {{if .CanDone}}<button type="button" class="btn btn-small btn-primary wv-done" data-wv-done="{{.FeedKind}}:{{.FeedID}}" data-wv-url="{{.URL}}" title="{{t "Fertigstellen"}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>{{end}}
+        {{if or (eq .RowDone 1) (eq .RowDone 2) (eq .RowAssign 1) (eq .RowAssign 2)}}<span class="wv-acts">
+          {{if eq .RowAssign 1}}<a class="btn btn-small wv-btn" href="{{.URL}}?tab=edit&amp;focus=assign" title="{{t "Zuweisen"}}"><i class="ti ti-user-plus" aria-hidden="true"></i> {{t "Zuweisen"}}</a>
+          {{else if eq .RowAssign 2}}<button type="button" class="btn btn-small wv-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti ti-user-plus" aria-hidden="true"></i> {{t "Zuweisen"}}</button>{{end}}
+          {{if eq .RowDone 1}}<button type="button" class="btn btn-small btn-primary wv-btn wv-done" data-wv-done="{{.FeedKind}}:{{.FeedID}}" data-wv-url="{{.URL}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>
+          {{else if eq .RowDone 2}}<button type="button" class="btn btn-small wv-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>{{end}}</span>{{end}}
       </div></div>
     {{else}}<div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{with $.Def.Empty}}{{t .}}{{else}}{{t "Nichts offen – alles erledigt."}}{{end}}</div>{{end}}</div>    {{if listRows .Data}}<div class="wv-tiles">{{range listRows .Data}}<a class="wv-card{{if .HighRow}} sev-high-row{{end}}" href="{{.URL}}"><span class="wv-ct"><i class="ti {{.Icon}}"></i>{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</span><span class="t">{{.Title}}</span>{{if or .Sub .Origin}}<span class="s">{{with .Origin}}<span class="dw-org">{{.}}</span> {{end}}{{.Sub}}</span>{{end}}</a>{{end}}</div>
     <div class="wv-board">{{range listCols .Data}}<div class="wv-col"><div class="wv-colh">{{.Title}} <span class="wv-n">{{len .Items}}</span></div>{{range .Items}}<a class="wv-card{{if .HighRow}} sev-high-row{{end}}" href="{{.URL}}"><span class="wv-ct"><i class="ti {{.Icon}}"></i>{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</span><span class="t">{{.Title}}</span>{{if .Sub}}<span class="s">{{.Sub}}</span>{{end}}</a>{{end}}</div>{{end}}</div>{{end}}
