@@ -23,6 +23,19 @@ im Kapitel „Versionen & Updates“ an.
 
 - Ein Klick auf die Zeile (oder Eingabe- bzw. Leertaste) klappt sie auf; der Knopf „Ansehen“ entfällt, „Bearbeiten“ steht im Menüband.
 - Der Link „Zuweisen“ öffnet die Detailseite und springt zum Feld „Zuweisen“.
+## [0.82.331] – 2026-12-22
+
+### Neu
+- Bei Textfolien (Infobildschirm, Terminal, Bildschirmschoner) lassen sich jetzt Hintergrund, Schriftfarbe und Schriftart wählen: mit Schnellfarben (Schwarz, Dunkelgrau, Hellgrau, Weiß, Blau, Grün, Rot, Gelb, Orange), Farbwähler oder eigener Farbe als `#RRGGBB`, dazu fünf Systemschriften ohne Internet. Der Editor zeigt eine Vorschau und warnt bei zu wenig Kontrast (unter 3 : 1).
+
+### Geändert
+- Standard der Textfolie ist jetzt Hellgrau auf Schwarz mit der Systemschrift. Das gilt auch für alle bestehenden Textfolien, bei denen nichts gewählt ist: Sie erscheinen nicht mehr in den hellen oder dunklen Farben des Terminals, sondern hellgrau auf Schwarz, bis am Formular etwas anderes gewählt wird.
+
+## [0.82.330] – 2026-12-22
+
+### Neu
+- Messwerte an der Anlage haben jetzt ein Feld „Beschreibung / Info“ (was gemessen wird, wo, Hinweise zur Messung; bis 2000 Zeichen): beim Anlegen und Aufnehmen eines Messwerts sowie unter „Angaben an dieser Anlage“. Es steht als aufklappbares „Info“ an der Messgröße im Reiter „Messwerte“ und als Hinweis unter dem Punkt in der Checkliste der Wartung.
+- Zu jedem Messwert lassen sich bis zu 12 Vergleichsbilder hinterlegen (Sollzustand, Zeigerstellung, Foto der Messstelle), mit Bildunterschrift: per Knopf „Vergleichsbild hinzufügen“ oder per Drag-and-drop auf die Karte der Messgröße. Die Vorschaubilder öffnen sich mit einem Tipp groß; Hochladen, Beschriften und Entfernen geht mit dem Recht „Infrastruktur bearbeiten“, sehen darf sie, wer die Messwerte der Anlage sehen darf.
 
 ## [0.82.329] – 2026-12-22
 

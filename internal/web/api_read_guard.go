@@ -288,6 +288,8 @@ func (h *Handler) apiAttachmentView(req *http.Request, refType, refID string) bo
 		return h.setupCan(req, permSetupView, refID)
 	case "infrastructure":
 		return h.canViewInfra(req) && h.hasPermRec(req, "infrastructure.view", "infrastructure", refID)
+	case refInfraMeasure: // Vergleichsbilder eines Messwerts: wer die Messwerte der Anlage sehen darf (measure_images.go)
+		return h.measureImageView(req, refID)
 	case "inventory":
 		return h.canSeePart(req, refID)
 	case "storage":

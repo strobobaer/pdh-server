@@ -94,6 +94,10 @@ type terminalSlideFormData struct {
 	MaxBody      int
 	MaxTitle     int
 	MaxMB        int
+	Fonts        []slideTextFont // Schriftarten der Textfolie
+	Colors       []struct{ Name, Hex string }
+	DefaultBG    string
+	DefaultFG    string
 	NoStatsUsers []string
 	Dashboards   []grafanaDashboard // vorhandene Grafana-Dashboards (Statistik-Kacheln) als Vorschläge
 	Departments  []slideDeptOption  // Abteilungen zur Auswahl (Planungsfolien)
@@ -355,6 +359,8 @@ func (h *Handler) slideFormPage(w http.ResponseWriter, r *http.Request, s termin
 		IsNew:    isNew, Slide: s, HasImage: hasImage, Err: errMsg,
 		InfraCSV: strings.Join(s.InfraIDs, ","),
 		MaxBody:  slideMaxBody, MaxTitle: slideMaxTitle, MaxMB: slideMaxImageBytes >> 20,
+		Fonts: slideTextFonts, Colors: slideTextColors,
+		DefaultBG: slideTextDefaultBG, DefaultFG: slideTextDefaultFG,
 	}
 	labels := map[string]string{}
 	if len(s.InfraIDs) > 0 {
@@ -457,6 +463,9 @@ func slideFromRequest(w http.ResponseWriter, r *http.Request) (terminalSlide, st
 	switch s.Kind {
 	case slideKindText:
 		s.Body = strings.TrimSpace(strings.ReplaceAll(r.FormValue("body"), "\r\n", "\n"))
+		s.TextBG = strings.TrimSpace(r.FormValue("text_bg"))
+		s.TextFG = strings.TrimSpace(r.FormValue("text_fg"))
+		s.TextFont = strings.TrimSpace(r.FormValue("text_font"))
 	case slideKindGrafana:
 		s.URL = strings.TrimSpace(r.FormValue("url"))
 	case slideKindWebsite:

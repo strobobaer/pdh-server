@@ -81,6 +81,8 @@ type terminalSlide struct {
 	UpdatedAt    time.Time
 	// DocumentID: das Dokument (Art Folie) dieser Folie (Migration 415).
 	DocumentID string
+	// Aussehen der Textfolie (Migration 437): "" = Standard (Schwarz, Hellgrau, Systemschrift).
+	TextBG, TextFG, TextFont string
 }
 
 // errSlideNeedsImage: Bildfolie ohne (vorhandenes) Bild – ein Eingabefehler, kein Datenbankfehler.
@@ -201,6 +203,9 @@ func validateTerminalSlide(s *terminalSlide) error {
 	if s.Kind == slideKindText && s.Title == "" && s.Body == "" {
 		return errors.New("Die Textfolie braucht einen Titel oder einen Text")
 	}
+	if err := validateSlideTextStyle(s); err != nil {
+		return err
+	}
 	if len(s.Image) > 0 {
 		if len(s.Image) > slideMaxImageBytes {
 			return errors.New("Das Bild darf höchstens 5 MB groß sein")
@@ -288,13 +293,15 @@ func validateTerminalSlide(s *terminalSlide) error {
 const slideColumns = `id::text, position, kind, title, body, image_type, COALESCE(infra_ids, '{}')::text[],
 	show_faults, show_tickets, duration_seconds, active, stats_days, url, reload_minutes,
 	plan_range, plan_days, COALESCE(department_ids, '{}')::text[], COALESCE(shift_plan_id::text, ''),
-	task_range, COALESCE(task_until::text, ''), year_mode, only_active, screensaver_release, updated_at, COALESCE(document_id::text, '')`
+	task_range, COALESCE(task_until::text, ''), year_mode, only_active, screensaver_release, updated_at, COALESCE(document_id::text, ''),
+		text_bg, text_fg, text_font`
 
 func scanSlide(row pgx.Row) (terminalSlide, error) {
 	var s terminalSlide
 	err := row.Scan(&s.ID, &s.Position, &s.Kind, &s.Title, &s.Body, &s.ImageType, &s.InfraIDs,
 		&s.ShowFaults, &s.ShowTickets, &s.DurationSeconds, &s.Active, &s.StatsDays, &s.URL, &s.ReloadMinutes, &s.PlanRange, &s.PlanDays, &s.DepartmentIDs, &s.ShiftPlanID,
-		&s.TaskRange, &s.TaskUntil, &s.YearMode, &s.OnlyActive, &s.SaverRelease, &s.UpdatedAt, &s.DocumentID)
+		&s.TaskRange, &s.TaskUntil, &s.YearMode, &s.OnlyActive, &s.SaverRelease, &s.UpdatedAt, &s.DocumentID,
+		&s.TextBG, &s.TextFG, &s.TextFont)
 	return s, err
 }
 
@@ -380,11 +387,11 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 		err := tx.QueryRow(ctx, `
 			INSERT INTO terminal_slides (position, kind, title, body, image, image_type, infra_ids,
 				show_faults, show_tickets, duration_seconds, active, stats_days, url, reload_minutes, plan_range, plan_days, department_ids,
-				task_range, task_until, year_mode, only_active, shift_plan_id)
-			VALUES ((SELECT COALESCE(MAX(position), 0) + 1 FROM terminal_slides), $1, $2, $3, $4, $5, $6::uuid[], $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::uuid[], $17, NULLIF($18, '')::date, $19, $20, NULLIF($21, '')::uuid)
+				task_range, task_until, year_mode, only_active, shift_plan_id, text_bg, text_fg, text_font)
+			VALUES ((SELECT COALESCE(MAX(position), 0) + 1 FROM terminal_slides), $1, $2, $3, $4, $5, $6::uuid[], $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::uuid[], $17, NULLIF($18, '')::date, $19, $20, NULLIF($21, '')::uuid, $22, $23, $24)
 			RETURNING id::text, position, updated_at`,
 			s.Kind, s.Title, s.Body, img, imgType, infra, s.ShowFaults, s.ShowTickets, s.DurationSeconds, s.Active, s.StatsDays, s.URL, s.ReloadMinutes,
-			s.PlanRange, s.PlanDays, depts, s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive, s.ShiftPlanID).
+			s.PlanRange, s.PlanDays, depts, s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive, s.ShiftPlanID, s.TextBG, s.TextFG, s.TextFont).
 			Scan(&s.ID, &s.Position, &s.UpdatedAt)
 		if err != nil {
 			return err
@@ -410,7 +417,7 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 				image_type = CASE WHEN $2 <> 'image' THEN '' WHEN $5::bytea IS NOT NULL THEN $6 ELSE image_type END,
 				infra_ids = $7::uuid[], show_faults = $8, show_tickets = $9, duration_seconds = $10, active = $11,
 				stats_days = $12, url = $13, reload_minutes = $14, plan_range = $15, plan_days = $16, department_ids = $17::uuid[],
-				task_range = $18, task_until = NULLIF($19, '')::date, year_mode = $20, only_active = $21, shift_plan_id = NULLIF($22, '')::uuid, updated_at = NOW(),
+				task_range = $18, task_until = NULLIF($19, '')::date, year_mode = $20, only_active = $21, shift_plan_id = NULLIF($22, '')::uuid, text_bg = $24, text_fg = $25, text_font = $26, updated_at = NOW(),
 				-- Freigabe für den Bildschirmschoner: ohne das Recht nimmt jede Änderung am Inhalt sie zurück
 				-- (nur „aktiv“ und die Reihenfolge zählen nicht). Die rechten Seiten sehen noch die alten Werte.
 				screensaver_release = CASE WHEN $23::boolean THEN screensaver_release
@@ -430,7 +437,7 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 			WHERE id = $1::uuid
 				RETURNING prev.was, screensaver_release`,
 			s.ID, s.Kind, s.Title, s.Body, img, imgType, infra, s.ShowFaults, s.ShowTickets, s.DurationSeconds, s.Active, s.StatsDays, s.URL, s.ReloadMinutes,
-			s.PlanRange, s.PlanDays, depts, s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive, s.ShiftPlanID, s.SaverKeep).Scan(&was, &now)
+			s.PlanRange, s.PlanDays, depts, s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive, s.ShiftPlanID, s.SaverKeep, s.TextBG, s.TextFG, s.TextFont).Scan(&was, &now)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return pgx.ErrNoRows
 		}

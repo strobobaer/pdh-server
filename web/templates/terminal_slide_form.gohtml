@@ -16,6 +16,14 @@
 .sf-chip{background:var(--bg3);color:var(--text);border:1px solid var(--border);display:inline-flex;gap:6px;align-items:center;max-width:100%;overflow-wrap:anywhere}
 .sf-chip button{border:0;background:none;color:var(--muted);cursor:pointer}
 .sf-acts{display:flex;gap:8px;flex-wrap:wrap}
+.sf-colorrow{display:flex;gap:8px;align-items:center}
+.sf-colorrow input[type=color]{width:44px;height:36px;padding:2px;flex-shrink:0;border:1px solid var(--border);border-radius:6px;background:var(--bg3);cursor:pointer}
+.sf-sw{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.sf-swatch{width:26px;height:26px;border-radius:50%;border:2px solid var(--border);cursor:pointer;padding:0}
+.sf-swatch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sf-tprev{aspect-ratio:16/9;max-width:420px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:12px;border:1px solid var(--border);border-radius:6px;overflow:hidden;container-type:inline-size}
+.sf-tprev b{font-size:9cqw;line-height:1.1;overflow-wrap:anywhere}
+.sf-tprev span{font-size:5cqw;line-height:1.3;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 
 <div class="sf-head">
@@ -65,6 +73,29 @@
       <div class="form-group"><label class="form-label" for="sf-body">Text</label>
         <textarea id="sf-body" name="body" class="form-input" rows="8" maxlength="{{.MaxBody}}">{{.Slide.Body}}</textarea>
         <div class="sf-hint">Nur Text, höchstens {{.MaxBody}} Zeichen. Zeilenumbrüche bleiben erhalten.</div></div>
+      <div class="sf-row" id="sf-tstyle" data-def-bg="{{.DefaultBG}}" data-def-fg="{{.DefaultFG}}">
+        <div class="form-group"><label class="form-label" for="sf-bg">Hintergrund</label>
+          <div class="sf-colorrow">
+            <input type="color" id="sf-bg-pick" value="{{.Slide.EffBG}}" aria-label="Hintergrundfarbe wählen">
+            <input id="sf-bg" name="text_bg" class="form-input" maxlength="7" autocomplete="off" spellcheck="false" value="{{if .Slide.TextBG}}{{.Slide.TextBG}}{{else}}{{.Slide.EffBG}}{{end}}" placeholder="{{.DefaultBG}}">
+          </div>
+          <div class="sf-sw" data-for="sf-bg">{{range .Colors}}<button type="button" class="sf-swatch" data-hex="{{.Hex}}" title="{{.Name}}" aria-label="{{.Name}}"></button>{{end}}</div></div>
+        <div class="form-group"><label class="form-label" for="sf-fg">Schriftfarbe</label>
+          <div class="sf-colorrow">
+            <input type="color" id="sf-fg-pick" value="{{.Slide.EffFG}}" aria-label="Schriftfarbe wählen">
+            <input id="sf-fg" name="text_fg" class="form-input" maxlength="7" autocomplete="off" spellcheck="false" value="{{if .Slide.TextFG}}{{.Slide.TextFG}}{{else}}{{.Slide.EffFG}}{{end}}" placeholder="{{.DefaultFG}}">
+          </div>
+          <div class="sf-sw" data-for="sf-fg">{{range .Colors}}<button type="button" class="sf-swatch" data-hex="{{.Hex}}" title="{{.Name}}" aria-label="{{.Name}}"></button>{{end}}</div></div>
+        <div class="form-group"><label class="form-label" for="sf-font">Schriftart</label>
+          <select id="sf-font" name="text_font" class="form-input">
+            {{$eff := .Slide.EffFont}}{{range .Fonts}}<option value="{{.Key}}" data-css="{{.CSS}}"{{if eq .Key $eff}} selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </select></div>
+      </div>
+      <div class="sf-hint">Standard: Hellgrau auf Schwarz mit der Systemschrift. Farben als <code>#RRGGBB</code>; die Schriften sind Systemschriften und brauchen kein Internet. <button type="button" class="btn btn-small" id="sf-tdefault">Standard setzen</button></div>
+      <div id="sf-contrast" class="sf-hint" role="alert" style="color:var(--amber)" hidden>Schrift und Hintergrund haben kaum Kontrast (unter 3 : 1). Der Text ist am Bildschirm schwer zu lesen.</div>
+      <div class="form-group"><span class="form-label">Vorschau</span>
+        <div id="sf-tprev" class="sf-tprev" aria-live="off"><b id="sf-tprev-t"></b><span id="sf-tprev-b"></span></div></div>
     </div>
 
     <div data-sf-kind="stats_faults stats_tickets stats_setup stats_downtime" class="form-group"><label class="form-label" for="sf-days">Zeitraum</label>
@@ -317,6 +348,58 @@ function sfPreview(){
     const name = btn ? (btn.dataset.infraName || '') : '';
     setTimeout(function(){ sfInfraAdd(name); }, 0);
   });
+})();
+// Textfolie: Hintergrund, Schriftfarbe und Schriftart mit Vorschau und Kontrastwarnung (WCAG, Warnung unter 3 : 1).
+(function(){
+  const bg = document.getElementById('sf-bg'), fg = document.getElementById('sf-fg'), font = document.getElementById('sf-font');
+  if(!bg || !fg || !font) return;
+  const box = document.getElementById('sf-tstyle'), prev = document.getElementById('sf-tprev'), warn = document.getElementById('sf-contrast');
+  const hexRe = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+  function norm(v){
+    v = (v || '').trim().toLowerCase();
+    if(!hexRe.test(v)) return '';
+    return v.length === 4 ? '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v;
+  }
+  function lum(h){
+    const c = [1, 3, 5].map(function(i){
+      const f = parseInt(h.substr(i, 2), 16) / 255;
+      return f <= 0.03928 ? f / 12.92 : Math.pow((f + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function update(){
+    const b = norm(bg.value) || box.dataset.defBg, f = norm(fg.value) || box.dataset.defFg;
+    prev.style.background = b;
+    prev.style.color = f;
+    const o = font.options[font.selectedIndex];
+    prev.style.fontFamily = o ? o.dataset.css : '';
+    document.getElementById('sf-tprev-t').textContent = document.getElementById('sf-title').value || 'Titel';
+    document.getElementById('sf-tprev-b').textContent = document.getElementById('sf-body').value || 'Text der Folie';
+    const l1 = lum(b), l2 = lum(f);
+    warn.hidden = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05) >= 3;
+    const pb = document.getElementById('sf-bg-pick'), pf = document.getElementById('sf-fg-pick');
+    if(norm(bg.value).length === 7) pb.value = norm(bg.value);
+    if(norm(fg.value).length === 7) pf.value = norm(fg.value);
+  }
+  function link(pickId, input){
+    document.getElementById(pickId).addEventListener('input', function(e){ input.value = e.target.value; update(); });
+    input.addEventListener('input', update);
+  }
+  link('sf-bg-pick', bg);
+  link('sf-fg-pick', fg);
+  font.addEventListener('change', update);
+  ['sf-title', 'sf-body'].forEach(function(id){ document.getElementById(id).addEventListener('input', update); });
+  document.querySelectorAll('.sf-sw').forEach(function(sw){
+    const target = document.getElementById(sw.dataset.for);
+    sw.querySelectorAll('.sf-swatch').forEach(function(btn){
+      btn.style.background = btn.dataset.hex;
+      btn.addEventListener('click', function(){ target.value = btn.dataset.hex; update(); });
+    });
+  });
+  document.getElementById('sf-tdefault').addEventListener('click', function(){
+    bg.value = box.dataset.defBg; fg.value = box.dataset.defFg; font.value = 'system'; update();
+  });
+  update();
 })();
 sfKind();
 sfInfraRender();

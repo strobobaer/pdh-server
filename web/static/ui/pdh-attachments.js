@@ -183,7 +183,7 @@ else initAttachmentGalleries();
 // danach läuft alles wie beim Auswählen (Verkleinern, Rechte, Hochladen). Auf der ganzen Seite
 // nur für Anhänge (uploadFiles); andere Felder nur in ihrer Karte oder ihrem Formular.
 (function(){
-  const AREA = '.card, form, dialog, .modal, label, .mt-item, .composer';
+  const AREA = '.card, form, dialog, .modal, label, .mt-item, .composer, .ar-card'; // .ar-card: Karte eines Messwerts (Vergleichsbilder)
   // Fenster über der Seite: ein Ablegen darin landet nie bei der Seite dahinter
   const isOverlay = el => el.matches('dialog, [role=dialog], [aria-modal=true], .modal') ||
     (el !== document.body && el !== document.documentElement && getComputedStyle(el).position === 'fixed' && el.offsetWidth >= innerWidth && el.offsetHeight >= innerHeight);
