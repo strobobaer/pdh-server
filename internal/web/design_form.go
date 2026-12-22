@@ -451,6 +451,10 @@ func (h *Handler) DesignFormEdit(w http.ResponseWriter, r *http.Request) {
 		"urls": map[string]string{"save": base + "/form-save", "preview": "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/preview.pdf",
 			"old": old, "detail": "/documents/" + doc.ID},
 	}
+	if h.oldEditorsHidden(r.Context()) {
+		old = "" // Schalter „Alte Editoren ausblenden“ (design_migrate.go): keine Verweise in den alten Editor
+		boot["urls"].(map[string]string)["old"] = ""
+	}
 	d := designFormData{BaseData: h.baseData(r, designFormPage, "Formular gestalten", "Design"), Boot: boot, Name: doc.Name, Number: doc.Number, Rev: rev.Rev, Alt: old, Detail: "/documents/" + doc.ID, Title: tr(lang, "Formular gestalten")}
 	h.attachDesignFormFrame(r, &d.BaseData, doc.ID, old)
 	h.render(w, "design_form", d)
@@ -471,8 +475,10 @@ func (h *Handler) attachDesignFormFrame(r *http.Request, b *BaseData, docID, old
 		{Label: l("Design"), Items: []ribbonItem{{Key: "design-back", Label: l("Arbeitsplatz"), Icon: "ti-palette", Href: "/design?art=form.fill&doc=" + docID}}},
 		{Label: l("Formulare"), Items: []ribbonItem{
 			{Key: "design-doc", Label: l("Dokument"), Icon: "ti-file-text", Href: "/documents/" + docID, Tip: l("Revisionen, Prüfung und Freigabe des Formulars")},
-			{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: old, Tip: l("Das Formular im bisherigen Editor öffnen")},
 		}},
+	}
+	if old != "" {
+		acts.Band[1].Items = append(acts.Band[1].Items, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: old, Tip: l("Das Formular im bisherigen Editor öffnen")})
 	}
 	attachAreaFrame(b, &areaFrame{Key: designFormPage, Acts: acts})
 }
@@ -561,7 +567,7 @@ func (h *Handler) formMigrated(ctx context.Context, docs []*document.Document) i
 			num = d.OpenRev
 		}
 		rev, err := h.docStore().Revision(ctx, h.db, d.ID, num)
-		if err == nil && document.UsesDesignerFields(rev.Def) {
+		if err == nil && designFormatDone(rev.Def) {
 			n++
 		}
 	}

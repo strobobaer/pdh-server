@@ -15,19 +15,68 @@
       <h2 id="dw-kinds">{{t "Dokumentarten"}}</h2>
       <p class="dw-lead">{{t "Ein Platz für alle Vorlagen: Folien, Etiketten, Formulare, Protokolle, Scheine und Mails. Der neue gemeinsame Editor wird Art für Art eingeführt; bis dahin gestaltest du in den bisherigen Editoren, die weiter funktionieren."}}</p>
       <table class="dw-table">
-        <thead><tr><th>{{t "Art"}}</th><th class="dw-num">{{t "Dokumente"}}</th><th class="dw-num">{{t "im neuen Format"}}</th><th>{{t "Neuer Editor"}}</th><th>{{t "Alter Editor"}}</th></tr></thead>
+        <thead><tr><th>{{t "Art"}}</th><th class="dw-num">{{t "Dokumente"}}</th><th class="dw-num">{{t "im neuen Format"}}</th><th>{{t "Neuer Editor"}}</th>{{if not .HideOld}}<th>{{t "Alter Editor"}}</th>{{end}}</tr></thead>
         <tbody>
         {{range .Kinds}}<tr>
           <td><a href="/design?art={{.Key}}">{{.Label}}</a></td>
           <td class="dw-num">{{.Total}}</td>
           <td class="dw-num">{{.Migrated}} {{t "von"}} {{.Total}}</td>
           <td>{{if .Active}}<span class="badge badge-ok">{{t "aktiv"}}</span>{{else}}<span class="badge badge-muted">{{t "noch nicht aktiv"}}</span>{{end}}</td>
-          <td><a href="{{.Old}}">{{.OldLabel}}</a></td>
+          {{if not $.HideOld}}<td><a href="{{.Old}}">{{.OldLabel}}</a></td>{{end}}
         </tr>{{end}}
         </tbody>
       </table>
-      <p class="dw-lead">{{t "Die alten Editoren werden erst abgeschaltet, wenn der neue Editor einer Art aktiv ist und alle Vorlagen dieser Art im neuen Format vorliegen."}}</p>
+      <p class="dw-lead">{{t "Die alten Editoren werden erst ausgeblendet, wenn die neuen Editoren aktiv sind und alle Vorlagen im neuen Format vorliegen. Das legst du unten fest; die Rückfall-Schalter bleiben als Notbremse."}}</p>
     </section>
+
+    {{with .Mig}}
+    <section class="dw-card" id="migrate" aria-labelledby="dw-mig">
+      <h2 id="dw-mig">{{t "Alte Vorlagen übernehmen"}}</h2>
+      <p class="dw-lead">{{t "Hier übernimmst du bestehende Vorlagen ins neue Format. Das PDH rechnet jede Vorlage um und prüft, dass sie danach unverändert aussieht und gleich druckt; sonst bleibt sie unberührt und steht mit dem Grund in der Liste. Freigegebenes wird nie überschrieben: Es entsteht eine neue Revision im Entwurf, die du wie gewohnt prüfst und freigibst."}}</p>
+      {{if .HasResult}}<p class="dw-lead" role="status"><strong>{{t "Übernommen"}}: {{.OK}}</strong> · {{t "nicht übernommen"}}: {{.Skip}}</p>{{end}}
+      {{if eq .Flash "hide_on"}}<p class="dw-lead" role="status"><strong>{{t "Die alten Editoren sind ausgeblendet."}}</strong></p>{{end}}
+      {{if eq .Flash "hide_off"}}<p class="dw-lead" role="status"><strong>{{t "Die alten Editoren werden wieder angezeigt."}}</strong></p>{{end}}
+      {{if eq .Flash "hide_denied"}}<p class="dw-lead" role="alert"><strong>{{t "Das Ausblenden geht erst, wenn alle Vorlagen im neuen Format vorliegen und die neuen Editoren aktiv sind."}}</strong></p>{{end}}
+      <table class="dw-table">
+        <thead><tr><th>{{t "Art"}}</th><th class="dw-num">{{t "Dokumente"}}</th><th class="dw-num">{{t "im neuen Format"}}</th><th class="dw-num">{{t "zu übernehmen"}}</th><th class="dw-num">{{t "bleiben im alten Weg"}}</th><th></th></tr></thead>
+        <tbody>
+        {{range .Rows}}<tr>
+          <td>{{.Label}}</td>
+          <td class="dw-num">{{.Total}}</td>
+          <td class="dw-num">{{.Done}} {{t "von"}} {{.Total}}</td>
+          <td class="dw-num">{{.TodoN}}</td>
+          <td class="dw-num">{{.BlockedN}}</td>
+          <td>{{if .Pending}}<form method="post" action="/design/migrate"><input type="hidden" name="art" value="{{.Key}}"><button type="submit" class="btn btn-small">{{t "Übernehmen"}}</button></form>{{end}}</td>
+        </tr>{{else}}<tr><td colspan="6" class="muted">{{t "Keine Dokumente."}}</td></tr>{{end}}
+        </tbody>
+      </table>
+      {{if .SomethingToDo}}
+      <form method="post" action="/design/migrate" class="dw-acts"><input type="hidden" name="art" value="all"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-arrow-right" aria-hidden="true"></i> {{t "Alle übernehmen"}}</button></form>
+      {{end}}
+      {{range .Rows}}{{if .Todo}}
+      <details class="dw-lead"><summary>{{t "Vorschau"}}: {{.Label}} – {{t "wird übernommen"}} ({{.TodoN}})</summary>
+        <ul>{{range .Todo}}<li>{{if .Number}}{{.Number}} {{end}}{{.Name}}{{if .Reason}} <span class="muted">– {{.Reason}}</span>{{end}}</li>{{end}}</ul>
+      </details>{{end}}
+      {{if .Blocked}}
+      <details class="dw-lead" open><summary>{{.Label}} – {{t "bleiben im alten Weg"}} ({{.BlockedN}})</summary>
+        <ul>{{range .Blocked}}<li>{{if .Number}}{{.Number}} {{end}}{{.Name}} <span class="muted">– {{.Reason}}</span></li>{{end}}</ul>
+      </details>{{end}}
+      {{end}}
+      <h3>{{t "Alte Editoren ausblenden"}}</h3>
+      <ul class="dw-lead">
+        <li>{{t "Neue Editoren aktiv"}}: {{if .Active}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</li>
+        <li>{{t "Alle Vorlagen im neuen Format"}}: {{if .Complete}}{{t "ja"}}{{else}}{{t "nein"}}{{end}}</li>
+      </ul>
+      {{if .Fallbacks}}<p class="dw-lead">{{t "Diese Rückfall-Schalter sind eingeschaltet"}}: {{range $i, $f := .Fallbacks}}{{if $i}}; {{end}}{{$f}}{{end}}</p>{{end}}
+      {{if .CanSwitch}}
+      <form method="post" action="/design/migrate/hide" class="dw-acts">
+        <label class="check"><input type="checkbox" name="hide" value="1"{{if .Hide}} checked{{end}}{{if and (not .Hide) (not (and .Active .Complete))}} disabled{{end}}> {{t "Alte Editoren ausblenden"}}</label>
+        <button type="submit" class="btn btn-small">{{t "Speichern"}}</button>
+      </form>
+      <p class="dw-lead">{{t "Der Schalter wirkt nur, solange alles migriert und aktiv ist. Schaltest du einen Rückfall ein oder kommt eine Vorlage im alten Format dazu, erscheinen die Verweise in die alten Editoren sofort wieder."}}{{if and .Hide (not .Effective)}} <strong>{{t "Gerade wirkt er nicht."}}</strong>{{end}}</p>
+      {{else}}<p class="dw-lead">{{t "Den Schalter stellt die Design-Administration ein."}}</p>{{end}}
+    </section>
+    {{end}}
 
     <section class="dw-card" aria-labelledby="dw-docs">
       <h2 id="dw-docs">{{t "Bibliothek"}}</h2>
@@ -56,7 +105,7 @@
     </dl>
     <div class="dw-acts">
       {{if .Edit}}<a class="btn btn-small btn-primary" href="{{.Edit}}"><i class="ti ti-pencil"></i> {{t "Im Designer öffnen"}}</a>{{end}}
-      <a class="btn btn-small{{if not .Edit}} btn-primary{{end}}" href="{{.Old}}"><i class="ti ti-pencil"></i> {{t "Im alten Editor öffnen"}}</a>
+      {{if .Old}}<a class="btn btn-small{{if not .Edit}} btn-primary{{end}}" href="{{.Old}}"><i class="ti ti-pencil"></i> {{t "Im alten Editor öffnen"}}</a>{{end}}
     </div>
     <p class="dw-why">{{if .CanEdit}}{{t "Gestalten: erlaubt"}}{{else}}{{t "Gestalten: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
     <p class="dw-why">{{if .CanRelease}}{{t "Freigeben: erlaubt"}}{{else}}{{t "Freigeben: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>

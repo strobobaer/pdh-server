@@ -19,7 +19,7 @@
     <span id="ds-status" class="df-status" role="status" aria-live="polite"></span>
     <a class="btn btn-small" href="{{.Detail}}"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Dokument"}}</a>
     <a class="btn btn-small" href="{{index (index .Boot "urls") "preview"}}" target="_blank" rel="noopener"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Vorschau"}}</a>
-    <a class="btn btn-small" href="{{.Alt}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>
+    {{if .Alt}}<a class="btn btn-small" href="{{.Alt}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>{{end}}
   </div>
   <div class="df-note">
     <label for="ds-note">{{t "Änderungsvermerk"}}</label>

@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.358] – 2026-12-22
+
+### Neu
+
+- Designer, Paket 6 „Aufräumen“: Im Design-Arbeitsplatz gibt es die Karte „Alte Vorlagen übernehmen“. Sie zeigt je Dokumentart, wie viele Vorlagen schon im neuen Format vorliegen, was noch zu übernehmen ist (Vorschau mit Namen) und was im alten Weg bleibt (mit Grund, z. B. Ableitung der Firmenvorlage, mehrere Master, gesperrte Teile). „Übernehmen“ gibt es je Art und für alle.
+- Jede Vorlage wird vor der Übernahme umgerechnet und geprüft: Öffnen und Speichern darf nichts außer den Kennungen der Objekte ändern, und die Prüfung der Freigabe muss dasselbe melden. Besteht eine Vorlage die Prüfung nicht, bleibt sie unberührt. Freigegebenes wird nie überschrieben: Es entsteht eine neue Revision im Entwurf mit dem Vermerk „Übernahme ins neue Format“, die du wie gewohnt prüfst und freigibst; ein offener Entwurf wird an Ort und Stelle ergänzt. Etiketten aus der alten Tabelle und Folien ohne Dokument werden über dieselbe Karte als Dokumente angelegt.
+- Neuer Schalter „Alte Editoren ausblenden“ (Voreinstellung aus, Verwaltung des Bereichs Design): Er lässt sich nur einschalten, wenn die neuen Editoren aktiv sind (kein Rückfall-Schalter an) und alle Vorlagen im neuen Format vorliegen. Dann verschwinden die Verweise „Alter Editor“ und der Weg über `?alt=1`. Schaltest du einen Rückfall ein oder kommt eine Vorlage im alten Format dazu, erscheinen die Verweise sofort wieder.
+
+### Geändert
+
+- Die Zähler „im neuen Format“ im Design-Arbeitsplatz zählen jetzt auch Etiketten und Folien (sie sind schon Dokumente) und Vorlagen ohne Objekte als übernommen.
+- Die alten Editoren, die Rückfall-Schalter und die alte Tabelle `label_templates` bleiben erhalten; sie werden erst entfernt, wenn der Anwender das nach der Abnahme entscheidet.
+
 ## [0.82.357] – 2026-12-22
 
 ### Geändert

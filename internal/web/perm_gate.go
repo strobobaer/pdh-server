@@ -548,6 +548,9 @@ var gateRules = []gateRule{
 	// Profil Folie (design_slide.go): Kopie und neue Folie legen eine Zeile des Infobildschirms an (forms.slides überall, im Handler
 	// über slidesAllowed); die Kopie braucht dazu das Gestalten des Dokuments
 	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/duplicate$`),
+	// Bestandsmigration der Vorlagen (design_migrate.go): design.edit überall; je Dokument prüft der Handler Abteilung und Bearbeiten-Recht
+	gr(wPost, permDesignEdit, gateEverywhere, false, `^/design/migrate$`),
+	gr(wPost, permDesignAdmin, gateEverywhere, false, `^/design/migrate/hide$`),
 	gr(wPost, permTerminalSlides, gateEverywhere, false, `^/design/slides/new$`),
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
