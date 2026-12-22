@@ -2,6 +2,7 @@ package document
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -53,7 +54,8 @@ func slideCatalog() Catalog {
 
 // slideElements: Objekttypen einer frei gestalteten Folie (und des Live-Objekts). Bilder (Bild-Asset oder Firmenlogo) und die
 // laufende Uhr/Datum zeichnet der Player seit Paket 1 des Designers (0.82.344).
-var slideElements = []string{protocol.ElText, protocol.ElField, protocol.ElLine, protocol.ElBox, protocol.ElDate, protocol.ElImage, protocol.ElClock, protocol.ElLive}
+var slideElements = []string{protocol.ElText, protocol.ElField, protocol.ElLine, protocol.ElBox, protocol.ElDate, protocol.ElImage, protocol.ElClock, protocol.ElLive,
+	protocol.ElValue, protocol.ElQR}
 
 // ClockFormats: die Formate des Objekts Uhr/Datum (Schlüssel im Feld „field“). Der Bildschirm rechnet sie mit der Ortszeit
 // des Geräts.
@@ -66,16 +68,52 @@ func isSlideInfo(info KindInfo) bool { return info.Size == nil && slices.Contain
 var LiveKinds = []string{"image", "text", "vorgaenge", "stats_faults", "stats_tickets", "stats_setup", "stats_downtime", "grafana", "website",
 	"plan_shifts", "plan_absences", "plan_duties", "plan_maint", "tasks", "projects_year"}
 
-// IsLiveSlide: besteht die Definition aus einem Live-Objekt, das die ganze Folie füllt? Liefert es.
+// EmbedLiveKinds: die Arten, die als Live-Objekt in einer frei gestalteten Folie stehen dürfen (Paket 2 des Designers). Rahmen
+// (Grafana, Website) und die Bildfolie gehören nicht dazu: ihre frame-src-Regel hängt an den Zeilen des Infobildschirms.
+var EmbedLiveKinds = []string{"vorgaenge", "stats_faults", "stats_tickets", "stats_setup", "stats_downtime",
+	"plan_shifts", "plan_absences", "plan_duties", "plan_maint", "tasks", "projects_year"}
+
+// MaxDataObjects: so viele Daten-Objekte (Live und Messwert) trägt eine Folie höchstens; jedes fragt beim Anzeigen Daten ab.
+const MaxDataObjects = 12
+
+// IsLiveSlide: besteht die Definition aus einem Live-Objekt, das die ganze Folie füllt? Liefert es. Ein Live-Objekt mit Kennung
+// (Designer, Paket 2) ist ein Objekt einer frei gestalteten Folie, auch wenn es allein steht und alles füllt.
 func (d Definition) IsLiveSlide() (*protocol.Live, bool) {
 	if len(d.Pages) != 1 || len(d.Pages[0].Body) != 1 {
 		return nil, false
 	}
 	e := d.Pages[0].Body[0]
-	if e.Type != protocol.ElLive || e.Live == nil {
+	if e.Type != protocol.ElLive || e.Live == nil || e.ID != "" {
 		return nil, false
 	}
 	return e.Live, true
+}
+
+// DataObject: ein Objekt einer Folie, das beim Anzeigen Daten liest (Live-Objekt oder Messwert). OID ist die Kennung des Objekts.
+type DataObject struct {
+	OID   string
+	Live  *protocol.Live
+	Value *protocol.ValueSpec
+}
+
+// DataObjects: die sichtbaren Daten-Objekte der ersten Seite (nur sie zeigt der Bildschirm) in der Reihenfolge der Seite.
+func (d Definition) DataObjects() []DataObject {
+	var out []DataObject
+	if len(d.Pages) == 0 {
+		return out
+	}
+	for _, e := range d.Pages[0].Body {
+		if e.Hidden || e.ID == "" {
+			continue
+		}
+		switch {
+		case e.Type == protocol.ElLive && e.Live != nil:
+			out = append(out, DataObject{OID: e.ID, Live: e.Live})
+		case e.Type == protocol.ElValue && e.Value != nil:
+			out = append(out, DataObject{OID: e.ID, Value: e.Value})
+		}
+	}
+	return out
 }
 
 func maintenanceCatalog() Catalog {
@@ -224,29 +262,48 @@ func Validate(k Kind, d Definition) []Problem {
 	return out
 }
 
-// slideLiveChecks: ein Live-Objekt füllt die ganze Folie und steht allein; sonst gibt es keines.
+// slideLiveChecks: ein Live-Objekt ohne Kennung füllt die ganze Folie und steht allein (alte Folienarten des Infobildschirms).
+// Live-Objekte und Messwerte mit Kennung (Designer, Paket 2) stehen frei auf der Fläche; je Folie höchstens MaxDataObjects.
 func slideLiveChecks(d Definition, add func(string, string, ...any)) {
-	live := 0
-	for _, pg := range d.Pages {
-		for _, e := range pg.Body {
-			if e.Type == protocol.ElLive {
-				live++
+	legacy, data := 0, 0
+	for pi, pg := range d.Pages {
+		for i, e := range pg.Body {
+			p := fmt.Sprintf("pages[%d].body[%d]", pi, i)
+			switch e.Type {
+			case protocol.ElLive:
+				if e.ID == "" {
+					legacy++
+					continue
+				}
+				data++
+				switch {
+				case e.Live == nil:
+					add(p+".live", "Dem Live-Objekt fehlt seine Art.")
+				case !slices.Contains(EmbedLiveKinds, e.Live.Kind):
+					add(p+".live.kind", "Diese Art von Live-Objekt gibt es auf einer frei gestalteten Folie nicht.")
+				}
+			case protocol.ElValue:
+				data++
+				checkValueSpec(e, p, add)
 			}
 		}
+	}
+	if data > MaxDataObjects {
+		add("pages", "Zu viele Objekte mit Daten (%d, höchstens %d je Folie).", data, MaxDataObjects)
 	}
 	for _, m := range d.Masters {
 		for _, e := range append(append([]protocol.Element(nil), m.Header...), m.Footer...) {
-			if e.Type == protocol.ElLive {
-				add("masters", "Ein Live-Objekt gehört in den Inhalt der Folie, nicht in Kopf oder Fuß.")
+			if e.Type == protocol.ElLive || e.Type == protocol.ElValue {
+				add("masters", "Ein Objekt mit Daten gehört in den Inhalt der Folie, nicht in Kopf oder Fuß.")
 			}
 		}
 	}
-	if live == 0 {
+	if legacy == 0 {
 		return
 	}
 	l, ok := d.IsLiveSlide()
 	if !ok {
-		add("pages", "Ein Live-Objekt füllt die ganze Folie aus und steht allein auf einer Seite.")
+		add("pages", "Ein Live-Objekt ohne Kennung füllt die ganze Folie aus und steht allein auf einer Seite.")
 		return
 	}
 	if !slices.Contains(LiveKinds, l.Kind) {
@@ -303,6 +360,10 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 			if !slices.Contains(ClockFormats, e.Field) {
 				add(p+".field", "Dieses Format für Uhr oder Datum gibt es nicht.")
 			}
+		case protocol.ElQR:
+			if isSlideInfo(info) && (strings.TrimSpace(e.Text) == "" || len([]rune(e.Text)) > MaxQRText) {
+				add(p+".text", "Der Text des QR-Codes fehlt oder ist zu lang (höchstens %d Zeichen).", MaxQRText)
+			}
 		case protocol.ElImage:
 			if isSlideInfo(info) && (e.Asset != "" || e.Field == "") { // Bild-Asset oder noch kein Bild gewählt
 				if e.Asset != "" && e.Field != "" {
@@ -339,6 +400,65 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 	}
 }
 
+// MaxQRText: längster Text eines QR-Codes auf einer Folie (Zeichen).
+const MaxQRText = 500
+
+// Grenzen des Messwert-Objekts.
+const (
+	maxValueLabel   = 80
+	maxValueUnit    = 20
+	maxValueDecimal = 6
+	maxValueStale   = 7 * 24 * 60
+)
+
+// ValueDirs: Richtung der Schwellen eines Messwerts: „above“ = ab dem Wert, „below“ = bis zum Wert (leer = above).
+var ValueDirs = []string{"above", "below"}
+
+// checkValueSpec prüft ein Messwert-Objekt: Quelle aus fester Liste, Kennungen als UUID, Zahlen in Grenzen. Ob die Quelle
+// besteht und die Person sie sehen darf, prüft der Server beim Speichern und bei jedem Anzeigen.
+func checkValueSpec(e protocol.Element, p string, add func(string, string, ...any)) {
+	v := e.Value
+	if e.ID == "" {
+		add(p+".id", "Dem Messwert fehlt seine Kennung.")
+	}
+	if v == nil {
+		add(p+".value", "Dem Messwert fehlt seine Quelle.")
+		return
+	}
+	switch v.Src {
+	case protocol.ValueSrcMeter, protocol.ValueSrcMapping:
+		if v.Field != "" {
+			add(p+".value.field", "Diese Quelle hat keine Messgröße.")
+		}
+	case protocol.ValueSrcMeasure:
+		if !ValidAssetID(v.Field) {
+			add(p+".value.field", "Die Messgröße ist ungültig.")
+		}
+	default:
+		add(p+".value.src", "Diese Quelle für einen Messwert gibt es nicht.")
+	}
+	if !ValidAssetID(v.Ref) {
+		add(p+".value.ref", "Die Quelle des Messwerts ist ungültig.")
+	}
+	if len([]rune(v.Label)) > maxValueLabel || strings.ContainsAny(v.Label, "\x00\r\n") || len([]rune(v.Unit)) > maxValueUnit || strings.ContainsAny(v.Unit, "\x00\r\n") {
+		add(p+".value", "Bezeichnung oder Einheit sind zu lang oder enthalten unzulässige Zeichen.")
+	}
+	if v.Decimals < 0 || v.Decimals > maxValueDecimal {
+		add(p+".value.decimals", "Die Nachkommastellen liegen zwischen 0 und %d.", maxValueDecimal)
+	}
+	if v.StaleMin < 0 || v.StaleMin > maxValueStale {
+		add(p+".value.stale_min", "Die Zeit bis „veraltet“ liegt zwischen 0 und %d Minuten.", maxValueStale)
+	}
+	if v.Dir != "" && !slices.Contains(ValueDirs, v.Dir) {
+		add(p+".value.dir", "Unbekannte Richtung der Schwellen.")
+	}
+	for _, f := range []*float64{v.Warn, v.Crit} {
+		if f != nil && (math.IsNaN(*f) || math.IsInf(*f, 0) || math.Abs(*f) > 1e12) {
+			add(p+".value", "Eine Schwelle ist keine gültige Zahl.")
+		}
+	}
+}
+
 // AllowedElements: die Elementarten, die ein Dokument enthalten darf (Auswahl im Editor).
 func AllowedElements() []string { return append([]string(nil), allowedElements...) }
 
@@ -351,7 +471,7 @@ func ElementsFor(k Kind) []string {
 		out = AllowedElements()
 	} else {
 		for _, t := range info.Elements {
-			if t != protocol.ElLive {
+			if t != protocol.ElLive && t != protocol.ElValue && t != protocol.ElQR {
 				out = append(out, t)
 			}
 		}

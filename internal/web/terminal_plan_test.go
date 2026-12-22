@@ -97,7 +97,7 @@ func TestPlanKindsNotCacheable(t *testing.T) {
 		t.Skip("node fehlt")
 	}
 	var fns []string
-	for _, name := range []string{"showableIndex", "cachePayload"} {
+	for _, name := range []string{"slideHasData", "showableIndex", "cachePayload"} {
 		m := regexp.MustCompile(`(?s)\n  function ` + name + `\(.*?\n  \}\n`).Find(src)
 		if m == nil {
 			t.Fatalf("Funktion %s nicht gefunden", name)

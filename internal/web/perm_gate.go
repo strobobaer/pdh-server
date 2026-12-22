@@ -536,7 +536,7 @@ var gateRules = []gateRule{
 	gr(wPost, permCardsDelete, "", false, `^/cards`+gID+`/delete$`),
 	gr(wPost, permCardsAdd, "", false, `^/users`+gID+`/cards$`),
 	// Bereich Design (design_assets.go): Bild-Assets hochladen – design.edit an der Abteilung des Dokuments
-	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/(?:assets|save)$`),
+	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/(?:assets|save|preview)$`),
 	// Profil Folie (design_slide.go): Kopie und neue Folie legen eine Zeile des Infobildschirms an (forms.slides überall, im Handler
 	// über slidesAllowed); die Kopie braucht dazu das Gestalten des Dokuments
 	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/duplicate$`),

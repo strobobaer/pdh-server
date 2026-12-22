@@ -14,7 +14,9 @@ import (
 // bereitet den Stand für die Person auf (gi.withoutBlocked).
 var loadGlobalInfraAllowed = map[string]string{
 	"terminal_global.go:":            "Terminal-Folien (B2, construction_allow.txt: terminal_*.go) – das Terminal zeigt Vorgänge nach seinem Recht, nicht nach der Person",
-	"plant_color.go:plantColors":     "Farbvergabe (G2): liest nur die Kennungen aller Anlagen, damit die Farben stabil bleiben – keine Namen, keine Pfade",
+	"slide_fill.go:":                 "Folien-Objekte im Terminal und Schoner (wie terminal_global.go): gezeigt wird nach dem Recht des Betrachters je Abteilung der Anlage, nicht nach der Person",
+	"slide_data.go:slideValue":       "Messwert-Objekt einer Folie: nur mit Recht des Betrachters an den Abteilungen der Quelle-Anlage; die Anlage selbst wird nicht ausgegeben",
+	"plant_color.go:plantColors":    "Farbvergabe (G2): liest nur die Kennungen aller Anlagen, damit die Farben stabil bleiben – keine Namen, keine Pfade",
 	"setup_report.go:setupSlidePies": "Folie des Terminals (B2): die Anlagen kommen aus terminal_stats.go, schon auf das Terminal-Recht begrenzt; nur Namen dieser Anlagen",
 }
 

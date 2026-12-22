@@ -167,8 +167,10 @@ func (h *Handler) DesignSlideEdit(w http.ResponseWriter, r *http.Request) {
 		"doc": doc.ID, "slide": slide.ID, "name": slide.Title, "rev": rev, "def": json.RawMessage(raw),
 		"vars": h.slideSampleVars(ctx, slide.Title), "catalog": catalog, "templates": templates, "fonts": fonts,
 		"clocks": document.ClockFormats, "slides": rows, "canCreate": d.CanCreate, "active": slide.Active,
+		"liveKinds": designSlideLiveKinds(lang), "valueSources": designSlideValueSources(lang), "maxData": document.MaxDataObjects,
+		"canRelease": h.mayReleaseSaver(r), "saverOn": slide.SaverRelease,
 		"urls": map[string]string{"save": base + "/save", "assets": base + "/assets", "duplicate": base + "/duplicate",
-			"new": "/design/slides/new", "list": "/terminal-slides", "old": "/documents/" + doc.ID, "edit": "/design/d/"},
+			"pick": base + "/pick", "preview": base + "/preview", "new": "/design/slides/new", "list": "/terminal-slides", "old": "/documents/" + doc.ID, "edit": "/design/d/"},
 	}
 	h.attachDesignSlideFrame(r, &d.BaseData, doc.ID)
 	h.render(w, "design_slide", d)
@@ -249,6 +251,15 @@ func (h *Handler) DesignSlideSave(w http.ResponseWriter, r *http.Request) {
 		slideJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": tr(lang, "Die Folie ist nicht gültig: ") + ps[0].Text, "path": ps[0].Path})
 		return
 	}
+	prev, _, err := h.docStore().ReadDefinition(ctx, h.db, doc.ID)
+	if err != nil {
+		slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
+		return
+	}
+	if msg := h.designSlideCheckData(r, prev, def); msg != "" {
+		slideJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": msg})
+		return
+	}
 	own, err := h.docStore().AssetsOwned(ctx, h.db, doc.ID, def.AssetIDs())
 	if err != nil {
 		slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
@@ -290,6 +301,16 @@ func (h *Handler) DesignSlideSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Datenobjekte ändern, ohne die Schoner-Freigabe erteilen zu dürfen: die Freigabe fällt (im Zweifel verschließen).
+	revoked := false
+	if key := slideDataKey(def); key != "" && key != slideDataKey(prev) && !h.mayReleaseSaver(r) {
+		tag, err := tx.Exec(ctx, `UPDATE terminal_slides SET screensaver_release = false, updated_at = NOW() WHERE document_id = $1::uuid AND screensaver_release`, doc.ID)
+		if err != nil {
+			slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
+			return
+		}
+		revoked = tag.RowsAffected() > 0
+	}
 	if err := tx.QueryRow(ctx, `SELECT r.rev FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id WHERE d.id = $1::uuid`, doc.ID).Scan(&cur); err != nil {
 		slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
 		return
@@ -298,10 +319,10 @@ func (h *Handler) DesignSlideSave(w http.ResponseWriter, r *http.Request) {
 		slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
 		return
 	}
-	if changed {
+	if changed || revoked {
 		h.notifySlideTerminals()
 	}
-	slideJSON(w, http.StatusOK, map[string]any{"ok": true, "rev": cur, "changed": changed})
+	slideJSON(w, http.StatusOK, map[string]any{"ok": true, "rev": cur, "changed": changed, "saverRevoked": revoked})
 }
 
 // slideTitleFromForm: Titel aus einem Formularfeld (gekürzt, ohne Steuerzeichen).

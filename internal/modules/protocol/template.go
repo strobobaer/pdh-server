@@ -51,6 +51,7 @@ const (
 	ElLive      = "live"      // Live-Objekt einer Folie: Daten, die beim Anzeigen frisch gelesen werden (Live)
 	ElQR        = "qr"        // QR-Code (nur Etiketten): Field nennt das Feld der Art
 	ElClock     = "clock"     // Uhr oder Datum (nur Folien): Field nennt das Format (document.ClockFormats), läuft am Bildschirm mit
+	ElValue     = "value"     // Kennzahl/Messwert (nur Folien, Paket 2): Value nennt die Quelle; der Wert wird beim Anzeigen frisch gelesen
 
 	// Eingabeobjekte der Ausfüllformulare (Dokumentart form.fill, D9a). Jedes trägt eine Input-Beschreibung.
 	ElInText   = "in.text"   // Text, kurz oder mehrzeilig
@@ -152,6 +153,31 @@ type Element struct {
 	Asset  string `json:"asset,omitempty"`
 	Fit    string `json:"fit,omitempty"`
 	Alt    string `json:"alt,omitempty"`
+	// Nur Folien (Paket 2): Kennzahl/Messwert (Type „value“).
+	Value *ValueSpec `json:"value,omitempty"`
+}
+
+// Quellen eines Messwert-Objekts einer Folie.
+const (
+	ValueSrcMeter   = "meter"   // Messstelle der Energiedaten (Ref = Messstelle)
+	ValueSrcMeasure = "measure" // Messgröße einer Anlage (Ref = Anlage, Field = Messgröße)
+	ValueSrcMapping = "mapping" // Wert einer Import-Zuordnung, z. B. aus dem Explorer (Ref = Zuordnung, an eine Anlage gebunden)
+)
+
+// ValueSpec beschreibt ein Messwert-Objekt: woher der Wert kommt und wie er angezeigt wird. Der Wert steht nicht im Dokument; er wird
+// bei jedem Anzeigen mit den Rechten des Betrachters gelesen (an der Anlage der Quelle). Warn und Crit sind Schwellen (Richtung
+// Dir: „above“ = ab dem Wert, „below“ = bis zum Wert); StaleMin: nach so vielen Minuten ohne neuen Wert wird er grau (0 = nie).
+type ValueSpec struct {
+	Src      string   `json:"src"`
+	Ref      string   `json:"ref"`
+	Field    string   `json:"field,omitempty"`
+	Label    string   `json:"label,omitempty"`
+	Unit     string   `json:"unit,omitempty"`
+	Decimals int      `json:"decimals,omitempty"`
+	Warn     *float64 `json:"warn,omitempty"`
+	Crit     *float64 `json:"crit,omitempty"`
+	Dir      string   `json:"dir,omitempty"`
+	StaleMin int      `json:"stale_min,omitempty"`
 }
 
 // Run: ein Textabschnitt eines Textobjekts (kein HTML). Para ist die Absatzart (p, h1, h2, li, ol) und gilt ab dem

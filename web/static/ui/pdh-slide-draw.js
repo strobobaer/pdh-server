@@ -120,6 +120,50 @@
     if (!clockTimer) clockTimer = setInterval(tickClocks, 1000);
   }
 
+  // QR-Code aus dem Modulraster des Servers (ScreenQR: n und bits, 1 = dunkel). Ungültige Angaben ergeben nichts.
+  function qrNode(q) {
+    if (!q || typeof q !== 'object') return null;
+    var n = Number(q.n), bits = typeof q.bits === 'string' ? q.bits : '';
+    if (!(n >= 1 && n <= 200) || n !== Math.floor(n) || bits.length !== n * n || !/^[01]+$/.test(bits)) return null;
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + n + ' ' + n);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.setAttribute('role', 'img');
+    var d = [];
+    for (var y = 0; y < n; y++) {
+      var x = 0;
+      while (x < n) {
+        if (bits.charAt(y * n + x) !== '1') { x++; continue; }
+        var x0 = x;
+        while (x < n && bits.charAt(y * n + x) === '1') x++;
+        d.push('M' + x0 + ' ' + y + 'h' + (x - x0) + 'v1h-' + (x - x0) + 'z');
+      }
+    }
+    var p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', d.join(''));
+    p.setAttribute('fill', 'black');
+    svg.appendChild(p);
+    return svg;
+  }
+
+  // Ein Messwert des Servers (slideValueJSON: label, text, unit, state, age) als Element. Der Zustand färbt nur die Zahl; Warnung
+  // und Alarm tragen zusätzlich ein Zeichen (siehe CSS), die Farbe ist also nie der einzige Hinweis.
+  var STATES = { ok: 1, warn: 1, crit: 1, stale: 1 };
+  function drawValue(v) {
+    v = v && typeof v === 'object' ? v : {};
+    var state = typeof v.state === 'string' && Object.prototype.hasOwnProperty.call(STATES, v.state) ? v.state : 'ok';
+    var box = el('div', 'sd-val sd-val-' + state);
+    var cut = function (s, k) { return String(s == null ? '' : s).slice(0, k); };
+    if (v.label) box.appendChild(el('div', 'sd-val-label', cut(v.label, 120)));
+    var num = el('div', 'sd-val-num');
+    num.appendChild(el('span', 'sd-val-text', cut(v.text, 40)));
+    if (v.unit) num.appendChild(el('span', 'sd-val-unit', cut(v.unit, 30)));
+    box.appendChild(num);
+    if (v.age) box.appendChild(el('div', 'sd-val-age', cut(v.age, 40)));
+    return box;
+  }
+
   function draw(doc, opts) {
     opts = opts || {};
     var d = doc && typeof doc === 'object' ? doc : {};
@@ -137,10 +181,23 @@
     }
     (Array.isArray(d.objects) ? d.objects : []).forEach(function (o) {
       if (!o || typeof o !== 'object') return;
-      var t = o.type === 'text' ? 'text' : o.type === 'clock' ? 'clock' : o.type === 'line' ? 'line' : o.type === 'box' ? 'box' : o.type === 'image' ? 'image' : '';
+      var t = o.type === 'text' ? 'text' : o.type === 'clock' ? 'clock' : o.type === 'line' ? 'line' : o.type === 'box' ? 'box' : o.type === 'image' ? 'image' : o.type === 'qr' ? 'qr' : o.type === 'live' ? 'live' : o.type === 'value' ? 'value' : '';
       if (!t) return;
       var n;
-      if (t === 'image') {
+      if (t === 'qr') {
+        var qn = qrNode(o.qr);
+        if (!qn) return;
+        n = el('div', 'sd-o sd-qr');
+        n.setAttribute('aria-label', typeof o.alt === 'string' ? o.alt.slice(0, 200) : '');
+        n.appendChild(qn);
+      } else if (t === 'live') {
+        // Datenobjekt: Inhalt kommt vom Player (renderLive) oder vom Designer (placeholder); ohne beides bleibt das Feld leer
+        n = el('div', 'sd-o sd-live');
+        if (!(typeof opts.renderLive === 'function' && opts.renderLive(n, o)) && typeof opts.placeholder === 'function') opts.placeholder(n, o);
+      } else if (t === 'value') {
+        n = el('div', 'sd-o sd-value');
+        if (!(typeof opts.renderValue === 'function' && opts.renderValue(n, o)) && typeof opts.placeholder === 'function') opts.placeholder(n, o);
+      } else if (t === 'image') {
         if (typeof o.asset !== 'string' || !UUID.test(o.asset)) return; // Logo und Firmenbilder liefert weiter der Player
         n = el('img', 'sd-o sd-image');
         n.src = assetURL(o.asset);
@@ -181,5 +238,5 @@
     return box;
   }
 
-  window.pdhSlideDraw = { draw: draw, FONTS: FONTS, paragraphs: paragraphs, drawText: drawText, clockText: clockText };
+  window.pdhSlideDraw = { draw: draw, drawValue: drawValue, qrNode: qrNode, FONTS: FONTS, paragraphs: paragraphs, drawText: drawText, clockText: clockText };
 })();
