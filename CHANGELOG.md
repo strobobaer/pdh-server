@@ -15,6 +15,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 
 - Widget „Aktuelle Vorgänge“: Die aufgeklappte Zeile sieht jetzt aus wie im Leitstand bei den Vorgängen (gleiche Fläche, markierte Zeile, „Zuweisen“ bei Vorgängen ohne Zuständigen, „Fertigstellen“ und „Zuweisen“ ohne Recht ausgegraut statt versteckt).
+- Alle aufgeklappten Zeilen (Leitstand und Widgets) nutzen dieselbe Fläche. Vorgänge mit Schweregrad oder Priorität hoch/kritisch werden jetzt auch auf den Board-Karten eingefärbt; die Farbe ist standardmäßig das Rot des Farbschemas, und unter Server-Einstellungen › Erscheinungsbild lässt sich die Stärke (Transparenz, 5–60 %) neben der Farbe einstellen.
 
 ## [0.82.355] – 2026-12-22
 
