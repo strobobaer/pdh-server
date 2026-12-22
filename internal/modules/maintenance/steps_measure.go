@@ -396,6 +396,10 @@ func decorateMeasures(ctx context.Context, q readings.Querier, taskID string, st
 		if s.Description == "" {
 			s.Description = c.CycleLabel()
 		}
+		// Beschreibung/Info des Messwerts als Hinweis zur Messung (nur Anzeige, nicht gespeichert)
+		if c.Description != "" && !strings.Contains(s.Description, c.Description) {
+			s.Description = strings.TrimSpace(s.Description + "\n" + c.Description)
+		}
 		stepRow := ""
 		if uuidRe.MatchString(s.ID) {
 			stepRow = s.ID

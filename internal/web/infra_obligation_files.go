@@ -40,7 +40,8 @@ var errObligationFileUnreadable = errors.New("Die Datei konnte nicht gelesen wer
 func attachmentRefPrivate(refType string) bool {
 	t := strings.ToLower(strings.TrimSpace(refType))
 	return t == refObligation || t == refObligationLog || t == refGaugeCalibration || t == refLabOrder || // Kalibrierscheine: nur /gauges/{id}/files/{aid}
-		t == refStocktake // Inventur: nur /inventory/stocktake/{id}/documents/{att}
+		t == refStocktake || // Inventur: nur /inventory/stocktake/{id}/documents/{att}
+		t == refInfraMeasure // Vergleichsbilder eines Messwerts: nur /infrastructure/{id}/measures/{field}/images (measure_images.go)
 }
 
 // obligationUUID: Kennung aus der Adresse in der üblichen Schreibweise (klein); sonst nicht gültig.

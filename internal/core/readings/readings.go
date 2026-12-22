@@ -91,6 +91,17 @@ type Config struct {
 	// Plausibilität: ab dem zweiten Wert Abweichung zum Vorwert (Prozent, absolut) und Min/Max prüfen.
 	Plausible          bool
 	PlausPct, PlausAbs *float64
+	// Beschreibung/Info zum Messwert an dieser Anlage (was, wo, Hinweise zur Messung); leer = keine.
+	Description string
+}
+
+// MaxDescription: längste Beschreibung eines Messwerts (Zeichen).
+const MaxDescription = 2000
+
+// CleanDescription: Beschreibung vereinheitlichen (Zeilenenden, Ränder) und auf die Grenze prüfen.
+func CleanDescription(s string) (string, bool) {
+	s = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n"))
+	return s, len([]rune(s)) <= MaxDescription
 }
 
 // Numeric: Wert ist eine Zahl.
@@ -213,7 +224,8 @@ const configSQL = `SELECT i.id::text, i.name, f.id::text, f.name, fs.name, f.fie
 		COALESCE(o.required, m.required), COALESCE(o.ticket, m.ticket), COALESCE(o.active, true),
 		COALESCE(m.ticket_group_id::text, o.ticket_group_id::text, ''), COALESCE(o.auto_task, m.auto_task),
 		COALESCE(o.allow_backward, m.allow_backward),
-		COALESCE(o.plausible, m.plausible), COALESCE(o.plausible_pct, m.plausible_pct), COALESCE(o.plausible_abs, m.plausible_abs)` + configFrom + `
+		COALESCE(o.plausible, m.plausible), COALESCE(o.plausible_pct, m.plausible_pct), COALESCE(o.plausible_abs, m.plausible_abs),
+		COALESCE(o.description, '')` + configFrom + `
 	WHERE i.id = $1::uuid AND ($2 = '' OR f.id::text = $2)`
 
 // configFrom: Anlagen und ihre aktiven Messgrößen (i, f, m, Abweichung o).
@@ -245,7 +257,7 @@ func configs(ctx context.Context, q Querier, infraID, fieldID string, all bool) 
 		if err := rows.Scan(&c.InfraID, &c.InfraName, &c.FieldID, &c.Name, &c.SetName, &c.FieldType, &c.Unit, &opts,
 			&c.Kind, &c.Min, &c.Max, &c.MaxRise, &bad, &c.CycleType, &c.CycleUnit, &c.CycleCount,
 			&c.CycleFieldID, &c.CycleName, &c.CycleFieldUnit, &c.Required, &c.Ticket, &c.Active, &c.TicketGroupID, &c.Auto, &c.Backward,
-			&c.Plausible, &c.PlausPct, &c.PlausAbs); err != nil {
+			&c.Plausible, &c.PlausPct, &c.PlausAbs, &c.Description); err != nil {
 			return nil, err
 		}
 		c.Options, c.Bad = lines(opts), lines(bad)

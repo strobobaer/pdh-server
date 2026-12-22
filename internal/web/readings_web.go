@@ -163,9 +163,13 @@ func (h *Handler) InfraMeasureNewWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	mn, err1 := formNum(r, "min")
 	mx, err2 := formNum(r, "max")
+	desc, descOK := readings.CleanDescription(r.FormValue("description"))
 	switch {
 	case name == "" || len([]rune(name)) > 100 || len([]rune(unit)) > 30:
 		h.renderInfraReadings(w, r, id, "", "Bitte einen Namen (höchstens 100 Zeichen) und eine Einheit (höchstens 30) angeben.", nil)
+		return
+	case !descOK:
+		h.renderInfraReadings(w, r, id, "", "Die Beschreibung darf höchstens 2000 Zeichen lang sein.", nil)
 		return
 	case errors.Join(err1, err2) != nil:
 		h.renderInfraReadings(w, r, id, "", errors.Join(err1, err2).Error(), nil)
@@ -235,7 +239,7 @@ func (h *Handler) InfraMeasureNewWeb(w http.ResponseWriter, r *http.Request) {
 			field, kind, mn, mx, cyc, cunit, cnt, required, plausible, ppct, pabs)
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked) VALUES ($1::uuid, $2::uuid, true, true)`, id, field)
+		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked, description) VALUES ($1::uuid, $2::uuid, true, true, $3)`, id, field, desc)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
@@ -277,6 +281,11 @@ func (h *Handler) InfraMeasureAddWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderInfraReadings(w, r, id, "", cmsg, nil)
 		return
 	}
+	desc, descOK := readings.CleanDescription(r.FormValue("description"))
+	if !descOK {
+		h.renderInfraReadings(w, r, id, "", "Die Beschreibung darf höchstens 2000 Zeichen lang sein.", nil)
+		return
+	}
 	var cycArg, unitArg any
 	if cyc != "" {
 		cycArg = cyc
@@ -310,12 +319,13 @@ func (h *Handler) InfraMeasureAddWeb(w http.ResponseWriter, r *http.Request) {
 	if _, err = tx.Exec(ctx, `INSERT INTO field_measures (field_id, active, kind, opt_in) VALUES ($1::uuid, true, $2, true)
 		ON CONFLICT (field_id) DO NOTHING`, field, cands[0].Kind); err == nil {
 		_, err = tx.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, picked, cycle_type, cycle_unit, cycle_count, required,
-				plausible, plausible_pct, plausible_abs)
-			VALUES ($1::uuid, $2::uuid, true, true, $3, $4, $5, $6, $7, $8, $9)
+				plausible, plausible_pct, plausible_abs, description)
+			VALUES ($1::uuid, $2::uuid, true, true, $3, $4, $5, $6, $7, $8, $9, $10)
 			ON CONFLICT (infrastructure_id, field_id) DO UPDATE SET active = true, picked = true, cycle_type = EXCLUDED.cycle_type,
 				cycle_unit = EXCLUDED.cycle_unit, cycle_count = EXCLUDED.cycle_count, required = EXCLUDED.required,
-				plausible = EXCLUDED.plausible, plausible_pct = EXCLUDED.plausible_pct, plausible_abs = EXCLUDED.plausible_abs, updated_at = now()`,
-			id, field, cycArg, unitArg, ccount, reqArg, plausArg, ppct, pabs)
+				plausible = EXCLUDED.plausible, plausible_pct = EXCLUDED.plausible_pct, plausible_abs = EXCLUDED.plausible_abs,
+				description = CASE WHEN EXCLUDED.description <> '' THEN EXCLUDED.description ELSE infra_measures.description END, updated_at = now()`,
+			id, field, cycArg, unitArg, ccount, reqArg, plausArg, ppct, pabs, desc)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
@@ -369,6 +379,7 @@ type readingCard struct {
 	Event               bool        // Zyklus „nur bei Ereignis“: wird in der Wartung nicht abgefragt
 	Tank                bool        // die Messgröße „Tankmenge“: Spalte und Hinweis zum Verbrauch
 	LastRate            string      // Verbrauch der letzten Tankung (leer = keiner)
+	Images              []measureImage // Vergleichsbilder zum Messwert (measure_images.go)
 }
 
 type infraMeasureOverride struct {
@@ -566,6 +577,7 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 	if err != nil {
 		return d, err
 	}
+	images := h.loadMeasureImages(r, infraID)
 	for _, c := range cfgs {
 		if !c.Active && !d.CanCfg {
 			continue
@@ -573,7 +585,8 @@ func (h *Handler) loadInfraReadings(r *http.Request, infraID string) (infraReadi
 		if c.Kind == readings.KindCounter {
 			d.Counters = append(d.Counters, c)
 		}
-		card := readingCard{Config: c, CycleSummary: c.CycleLabel(), Limit: limitText(c), Counter: c.Kind == readings.KindCounter}
+		card := readingCard{Config: c, CycleSummary: c.CycleLabel(), Limit: limitText(c), Counter: c.Kind == readings.KindCounter,
+			Images: images[strings.ToLower(c.FieldID)]}
 		rs, err := readings.History(ctx, h.db, infraID, c.FieldID, 500)
 		if err != nil {
 			return d, err
@@ -973,18 +986,23 @@ func (h *Handler) InfraMeasureSaveWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderInfraReadings(w, r, id, "", "Plausibilität prüfen: Bitte die zulässige Abweichung zum Vorwert (Prozent oder absolut) oder Min und Max angeben.", nil)
 		return
 	}
+	desc, descOK := readings.CleanDescription(r.FormValue("description"))
+	if !descOK {
+		h.renderInfraReadings(w, r, id, "", "Die Beschreibung darf höchstens 2000 Zeichen lang sein.", nil)
+		return
+	}
 	_, err := h.db.Exec(ctx, `INSERT INTO infra_measures (infrastructure_id, field_id, active, min_value, max_value, cycle_type, cycle_unit,
-			cycle_count, cycle_field_id, required, ticket, ticket_group_id, auto_task, allow_backward, plausible, plausible_pct, plausible_abs)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11, (SELECT id FROM user_groups WHERE id = $12::uuid), $13, $14, $15, $16, $17)
+			cycle_count, cycle_field_id, required, ticket, ticket_group_id, auto_task, allow_backward, plausible, plausible_pct, plausible_abs, description)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11, (SELECT id FROM user_groups WHERE id = $12::uuid), $13, $14, $15, $16, $17, $18)
 		ON CONFLICT (infrastructure_id, field_id) DO UPDATE SET active = EXCLUDED.active, min_value = EXCLUDED.min_value,
 			max_value = EXCLUDED.max_value, cycle_type = EXCLUDED.cycle_type, cycle_unit = EXCLUDED.cycle_unit,
 			cycle_count = EXCLUDED.cycle_count, cycle_field_id = EXCLUDED.cycle_field_id, required = EXCLUDED.required,
 			ticket = EXCLUDED.ticket, ticket_group_id = EXCLUDED.ticket_group_id, auto_task = EXCLUDED.auto_task, allow_backward = EXCLUDED.allow_backward,
 			plausible = EXCLUDED.plausible, plausible_pct = EXCLUDED.plausible_pct, plausible_abs = EXCLUDED.plausible_abs,
-			updated_at = now()`,
+			description = EXCLUDED.description, updated_at = now()`,
 		id, field, r.FormValue("active") == "1", mn, mx, cycleType, cycleUnit, count, cycleField,
 		formTri(r, "required"), formTri(r, "ticket"), formUUID(r, "group"), formTri(r, "auto_task"), formTri(r, "backward"),
-		formTri(r, "plausible"), ppct, pabs)
+		formTri(r, "plausible"), ppct, pabs, desc)
 	if err != nil {
 		h.renderInfraReadings(w, r, id, "", readingErrText(err), nil)
 		return
