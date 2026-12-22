@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.333] – 2026-12-22
+
+### Neu
+
+- Neuer Bereich **Design** mit dem Design-Arbeitsplatz: ein Baum der Dokumentarten, die Bibliothek aller Vorlagen und die Eigenschaften des gewählten Dokuments; die bisherigen Editoren öffnest du von dort weiter.
+- Neue Prüfseite unter Design zeigt ein Beispieldokument mit der gemeinsamen Zeichenfunktion; sie legt nichts an und speichert nichts.
+- Dokumente können Bilder (PNG, JPEG, GIF, WebP bis 10 MB) im Dokument selbst speichern; das Anzeigen folgt der Sicht auf das Dokument.
+- Das Dokumentmodell kennt jetzt Ebenen, Namen, Drehung, Sperre, formatierten Text, Farben, Schriftart, Rahmen und Bildanpassung; bestehende Dokumente bleiben unverändert.
+
+### Sicherheit
+
+- Neue Rechte „Design: ansehen“, „gestalten und speichern“, „freigeben“, „löschen“, „Design-Administrator“, „globale Dashboards freigeben“ und das Anzeigerecht „Bereich Design“; beim Update übernehmen Rollen und Personen sie aus ihren bisherigen Rechten für Formulare, Infobildschirm und Etiketten, ein Verbot wird nie zum Anzeigerecht.
+- Bilder werden nur nach Inhaltsprüfung gespeichert (SVG, HTML und PDF werden abgelehnt) und mit Sperrheadern ausgeliefert; Foliendokumente sieht nur, wer gestalten darf.
+
 ## [0.82.331] – 2026-12-22
 
 ### Neu

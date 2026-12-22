@@ -973,6 +973,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/protocols/{id}/delete", h.ProtocolDelete)
 	// Formulare und Dokumente (documents.go)
 	r.Get("/documents", h.DocumentList)
+	// Bereich Design (design_workplace.go, design_assets.go): Arbeitsplatz, Prüfseite des Kerns, Bild-Assets der Dokumente
+	r.Get("/design", h.DesignWorkplace)
+	r.Get("/design/check", h.DesignCheck)
+	r.Post("/design/d/{id}/assets", h.DesignAssetUpload)
+	r.Get("/design/assets/{id}", h.DesignAssetFile)
 	r.Get("/forms", h.FormFillList)
 	r.Get("/forms/instances", h.FormInstList)
 	r.Get("/forms/instances/{id}", h.FormInstPage)

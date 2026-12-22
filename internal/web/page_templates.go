@@ -97,7 +97,10 @@ var pageTemplateOf = map[string]pageTemplate{
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
 	"help": tplDetail,
 	// Einstellungen
-	"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
+	"core": tplEinst, "serverconfig": tplEinst,
+	"network": tplEinst, "tailnet": tplEinst, "backup": tplEinst, "roles": tplEinst,
+	// Bereich Design: Arbeitsplatz mit Baum der Bibliothek (design_workplace.go)
+	"design": tplBaum,
 	"cleanup": tplEinst, "direktlinks": tplEinst, "masterdata": tplEinst, "support": tplEinst, "ui-catalog": tplEinst, "saver-device": tplEinst, "saver-windows": tplEinst, "device-identities": tplEinst,
 	// Planung
 	"shifts": tplPlanung, "calendar": tplPlanung,
@@ -172,6 +175,8 @@ var pageExtraUses = []pageUse{
 	// Formulare und Dokumente (documents.go)
 	{"document-detail", "Dokument", "documents", "/documents/{id}", "documents", tplDetail},
 	{"document-settings", "Formulare: Einstellungen", "documents", "/documents/settings", "documents", tplEinst},
+	// Bereich Design (design_workplace.go): Prüfseite des Kerns
+	{"design-check", "Design: Prüfseite des Kerns", "design-check", "/design/check", "design", tplDetail},
 	// Ausfüllformulare (forms_fill_pages.go)
 	{"form-instances", "Ausgefüllte Formulare", "formfill", "/forms/instances", "formfill", tplListe},
 	{"form-instance", "Ausgefülltes Formular", "formfill", "/forms/instances/{id}", "formfill", tplDetail},
