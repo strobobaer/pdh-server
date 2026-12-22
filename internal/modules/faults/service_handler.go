@@ -459,6 +459,16 @@ type Handler struct {
 	// PendingPartAllowed: Material am Vorgang reservieren und entfernen (internal/web/record_material.go);
 	// nicht verdrahtet = niemand darf es.
 	PendingPartAllowed inventory.PendingPartCheck
+	// Downtime: Stillstandszeit beim Beheben über die Schnittstelle (internal/web/resolve_downtime.go);
+	// nicht verdrahtet = Angabe wird abgelehnt statt stillschweigend verworfen.
+	Downtime DowntimeHook
+}
+
+// DowntimeHook: Prüfung vor und Anlegen nach dem Beheben. Check liefert (Plan, 0, "") oder (nil, Statuscode,
+// Meldung); ein Plan ist nil, wenn nichts anzulegen ist.
+type DowntimeHook struct {
+	Check  func(r *http.Request, id string, minutes int, reasonID string) (plan any, code int, msg string)
+	Create func(ctx context.Context, r *http.Request, plan any, id, userID string) (ok bool, text string)
 }
 
 func NewHandler(svc *Service) *Handler {
@@ -573,11 +583,33 @@ func (h *Handler) Resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
+	// Stillstandszeit vor dem ersten Schreiben prüfen: Fehler = Abbruch, die Störung bleibt offen
+	var plan any
+	if in.DowntimeMinutes != 0 {
+		if h.Downtime.Check == nil || h.Downtime.Create == nil {
+			response.Error(w, http.StatusBadRequest, "Stillstandszeit wird hier nicht unterstützt.")
+			return
+		}
+		p, code, msg := h.Downtime.Check(r, id, in.DowntimeMinutes, in.DowntimeReasonID)
+		if code != 0 {
+			response.Error(w, code, msg)
+			return
+		}
+		plan = p
+	}
 	if err := h.svc.Resolve(r.Context(), id, in.Resolution, in.RootCause, userID, in.NoPartsNeeded); err != nil {
 		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	response.JSON(w, http.StatusOK, map[string]string{"status": "resolved"})
+	out := map[string]string{"status": "resolved"}
+	if plan != nil { // scheitert das Anlegen, bleibt das Beheben gültig (Hinweis "warning")
+		if ok, text := h.Downtime.Create(context.WithoutCancel(r.Context()), r, plan, id, userID); ok {
+			out["downtime"] = text
+		} else if text != "" {
+			out["warning"] = text
+		}
+	}
+	response.JSON(w, http.StatusOK, out)
 }
 
 // UpdateDueDate setzt/löscht das Fälligkeitsdatum einer Störung, z.B. per

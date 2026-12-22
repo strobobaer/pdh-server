@@ -125,26 +125,27 @@
   }
 
   // ── Dialog: Grund für die Löschvormerkung ──────────────────────
-  function askReason(name) {
+  function askReason(name, o) {
+    o = o || {}; // title, text, label, ok, required (Vorgabe: Grund Pflicht, Löschvormerkung)
     return new Promise(function (resolve) {
       var d = document.createElement('dialog');
       d.className = 'frame-dialog';
       d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'std-mark-title');
       var f = document.createElement('form'); f.method = 'dialog';
-      var h = document.createElement('h3'); h.id = 'std-mark-title'; h.textContent = T('Zum Löschen vormerken');
-      var p = document.createElement('p'); p.textContent = '„' + name + '“';
-      var lab = document.createElement('label'); lab.className = 'form-label'; lab.htmlFor = 'std-mark-reason'; lab.textContent = T('Grund für die Löschvormerkung');
-      var ta = document.createElement('textarea'); ta.id = 'std-mark-reason'; ta.className = 'form-input'; ta.rows = 2; ta.maxLength = 500; ta.required = true;
+      var h = document.createElement('h3'); h.id = 'std-mark-title'; h.textContent = o.title || T('Zum Löschen vormerken');
+      var p = document.createElement('p'); p.textContent = o.text || (name ? '„' + name + '“' : '');
+      var lab = document.createElement('label'); lab.className = 'form-label'; lab.htmlFor = 'std-mark-reason'; lab.textContent = o.label || T('Grund für die Löschvormerkung');
+      var ta = document.createElement('textarea'); ta.id = 'std-mark-reason'; ta.className = 'form-input'; ta.rows = 2; ta.maxLength = 500; ta.required = o.required !== false;
       var bar = document.createElement('div'); bar.className = 'frame-dialog-bar';
       var no = document.createElement('button'); no.type = 'button'; no.className = 'btn'; no.textContent = T('Abbrechen');
-      var ok = document.createElement('button'); ok.type = 'submit'; ok.className = 'btn btn-primary'; ok.textContent = T('Vormerken');
+      var ok = document.createElement('button'); ok.type = 'submit'; ok.className = 'btn btn-primary'; ok.textContent = o.ok || T('Vormerken');
       no.onclick = function () { d.close('cancel'); };
       bar.appendChild(no); bar.appendChild(ok);
       [h, p, lab, ta, bar].forEach(function (x) { f.appendChild(x); });
       d.appendChild(f); document.body.appendChild(d);
       f.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (!ta.value.trim()) { ta.focus(); status('error', T('Bitte einen Grund eintragen.')); return; }
+        if (ta.required && !ta.value.trim()) { ta.focus(); status('error', T('Bitte einen Grund eintragen.')); return; }
         d.close('ok');
       });
       d.addEventListener('close', function () {
@@ -275,6 +276,36 @@
   window.pdhStd = {
     register: function (o) { reg = Object.assign(reg, o || {}); refresh(); },
     sel: sel,
+    // Taste „Status“ im Menüband (record_status_ribbon.go): arg = „<Modul>:<id>:<Aktion>“, Aktionen wie
+    // POST /records/state/{Modul}/{id} (lock, unlock, deactivate, activate, mark, unmark, delete_now)
+    state: function (arg, el) {
+      var p = String(arg || '').split(':');
+      if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return;
+      var module = p[0], id = p[1], action = p[2];
+      var go = function (reason) {
+        var fields = { action: action };
+        if (reason) fields.reason = reason;
+        var send = function () {
+          window.pdhFrame.formPost('/records/state/' + encodeURIComponent(module) + '/' + encodeURIComponent(id), fields)
+            .then(function (r) {
+              var to = r && r.headers ? r.headers.get('HX-Redirect') : ''; // endgültig gelöscht: zurück zur Liste
+              if (to && /^\/(?![\/\\])/.test(to)) { note(T('Datensatz gelöscht.')); location.href = to; return null; }
+              return r.text().then(function (html) {
+                var n = new DOMParser().parseFromString(html, 'text/html').querySelector('.rm-note'); // Meldung des Servers
+                note((n && n.textContent.trim()) || T('Status geändert.'));
+                location.reload();
+              });
+            })
+            .catch(function (err) { status('error', err && err.message ? err.message : String(err)); });
+        };
+        if (window.pdhEdit && window.pdhEdit.guard) window.pdhEdit.guard(send); else send();
+      };
+      if (['lock', 'deactivate', 'mark', 'delete_now'].indexOf(action) < 0) { go(''); return; }
+      askReason('', {
+        title: (el && el.getAttribute('aria-label')) || T('Status'), text: (el && el.getAttribute('data-ribbon-confirm')) || '',
+        label: T('Grund (optional, erscheint in der Historie)'), ok: T('Ausführen'), required: false
+      }).then(function (reason) { if (reason !== null) go(reason); });
+    },
     clip: clip,
     refresh: refresh,
     run: function (key, arg, el) { if (run[key]) run[key](arg, el); window.setTimeout(refresh, 60); }

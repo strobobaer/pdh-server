@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.325] – 2026-12-22
+## [0.82.329] – 2026-12-22
 
 ### Neu
 - In den Listen der neuen Oberfläche (Vorgänge, KVP, Projekte, Rüstzeiten, Stillstände, Messmittel, Anlagen und weitere), auf den Kacheln des Dashboards und auf den Terminalseiten ist jede zweite Zeile leicht abgesetzt; die aufgeklappte Zeile behält ihre Hervorhebung. Die Farbe folgt Stil (Fiori/Fluent) und hell/dunkel.
@@ -20,6 +20,16 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Entwurf „Detail als Aufklappelement“: Entscheidungen des Anwenders vom 22.12.2026 eingetragen (in allen Ansichten ist immer nur ein Element offen; nur neuer Rahmen; Zustand nur für die Sitzung). Eine aufgeklappte Listenzeile klappt beim Öffnen einer anderen von selbst zu – das Handbuch sagt es jetzt ausdrücklich.
+
+## [0.82.327] – 2026-12-22
+
+### Geändert
+- Im neuen Rahmen steht der Knopf „Status“ (Sperren, Deaktivieren, Zum Löschen vormerken, Endgültig löschen) jetzt im Menüband, in der Gruppe „Datensatz“ – bei Anlagen, Ersatzteilen, Lagerorten und Herstellern & Lieferanten, auf der Detailseite und in Liste und Baum für den gewählten Eintrag. Ohne Auswahl oder ohne Recht ist er grau mit Hinweis; das Menü zeigt zuerst den aktuellen Zustand, die Taste ist hervorgehoben, solange der Datensatz gesperrt, deaktiviert oder vorgemerkt ist. Die Leiste auf der Detailseite zeigt dort nur noch das Kennzeichen; der klassische Rahmen behält den Knopf wie bisher. Die frühere Taste „Sperren/Ausblenden“ der Gruppe „Ersatzteil“ entfällt (dieselbe Funktion).
+
+## [0.82.323] – 2026-12-22
+
+### Neu
+- Die Stillstandszeit gibt es jetzt auch an den anderen Wegen, eine Störung zu beheben: auf der Seite „Beheben“ (Feld Stillstandszeit in Minuten), in der Schnittstelle (`POST /api/v1/faults/{id}/resolve` mit `downtime_minutes` und optional `downtime_reason_id`) und beim Abschluss in der App (dieselben Felder). Es gelten dieselben Regeln wie im Assistenten: leer oder 0 heißt kein Stillstand, ein Stillstand braucht das Recht „Stillstände bearbeiten“ für die Anlage, ungültige Werte oder ein fehlendes Recht lehnen das Beheben ab, bevor etwas gespeichert wird, und bei einem vorhandenen oder überschneidenden Stillstand wird kein zweiter angelegt.
 
 ## [0.82.322] – 2026-12-22
 

@@ -129,7 +129,8 @@ func (h *Handler) attachStockTree(r *http.Request, b *BaseData, page string, sel
 	case "storage-node":
 		f.Tabs = storageNodeTabs(true)
 	}
-	b.Ribbon = ribbonFor(b) // baseData hat das Band schon ohne Stock gebaut
+	b.RecState = h.stockRecState(r, f) // Taste „Status“ (record_status_ribbon.go)
+	b.Ribbon = ribbonFor(b)            // baseData hat das Band schon ohne Stock gebaut
 }
 
 // stockCanKanban: Reiter „Kanban“ am Ersatzteil – dieselbe Freigabe wie die Detailseite.

@@ -117,6 +117,8 @@
       if (typeof window.pdhComplete === 'function') window.pdhComplete(p[0], p[1]);
       else failed(new Error(T('Der Assistent ist nicht geladen – bitte die Seite neu laden.')));
     },
+    // Taste Status der Stammdaten (record_status_ribbon.go, pdh-std.js)
+    'rec-state': function (arg, el) { if (window.pdhStd && window.pdhStd.state) window.pdhStd.state(arg, el); },
     'rec-post': function (arg, el) { recPost(arg, el && el.dataset ? el.dataset.ribbonConfirm : ''); },
     // laufenden Stillstand beenden (downtime_tree.go): bestätigen, senden, Seite neu laden
     'rec-end': function (arg, el) {

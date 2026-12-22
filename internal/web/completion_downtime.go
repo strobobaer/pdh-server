@@ -110,7 +110,16 @@ func (h *Handler) completionDowntimeCheck(r *http.Request, k completionKind, id 
 	if k.Type != "fault" || !in.Finish || in.DowntimeMin == 0 {
 		return nil, 0, nil
 	}
-	if in.DowntimeMin < 0 || in.DowntimeMin > completionDowntimeMaxMin {
+	return h.faultDowntimeCheck(r, id, in.DowntimeMin, in.DowntimeReason)
+}
+
+// faultDowntimeCheck: die Prüfung selbst, gemeinsam für den Assistenten, die Seite „Beheben“, die Schnittstelle
+// /api/v1 und die App (0.82.323). minutes == 0 = nichts zu tun (nil).
+func (h *Handler) faultDowntimeCheck(r *http.Request, id string, minutes int, reasonID string) (*completionDowntimePlan, int, error) {
+	if minutes == 0 {
+		return nil, 0, nil
+	}
+	if minutes < 0 || minutes > completionDowntimeMaxMin {
 		return nil, http.StatusBadRequest, uiError("Die Stillstandszeit muss zwischen 0 Minuten und 31 Tagen liegen.")
 	}
 	ctx := r.Context()
@@ -125,7 +134,7 @@ func (h *Handler) completionDowntimeCheck(r *http.Request, k completionKind, id 
 	if st == nil {
 		return nil, http.StatusInternalServerError, uiError("Die Stillstandszeit konnte nicht geprüft werden.")
 	}
-	plan := &completionDowntimePlan{Infra: infra, Reason: strings.TrimSpace(in.DowntimeReason), Min: in.DowntimeMin}
+	plan := &completionDowntimePlan{Infra: infra, Reason: strings.TrimSpace(reasonID), Min: minutes}
 	if plan.Reason != "" {
 		if !uuidInPathRe.MatchString(plan.Reason) {
 			return nil, http.StatusBadRequest, uiError("Diesen Stillstandsgrund gibt es an der Anlage nicht.")
