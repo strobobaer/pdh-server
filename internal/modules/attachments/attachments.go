@@ -34,7 +34,8 @@ var safePathPart = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
 // Nachweise der Einträge einer Anlage (Cybersecurity, Pflichtenhefte): Sie gibt nur der geprüfte
 // Weg an der Anlage heraus, in Nextcloud gälten andere Rechte. Ebenso die Unterlagen der Inventur.
 func Mirrored(refType string) bool {
-	return refType != "obligation" && refType != "obligation_log" && refType != "gauge_calibration" && refType != "lab_order" && refType != "stocktake"
+	return refType != "obligation" && refType != "obligation_log" && refType != "gauge_calibration" && refType != "lab_order" && refType != "stocktake" &&
+		refType != "infra_measure" // Vergleichsbilder eines Messwerts: nur über die Wege an der Anlage
 }
 
 type Attachment struct {

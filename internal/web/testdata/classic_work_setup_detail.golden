@@ -37,12 +37,18 @@
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
+  <a class="rec-tab" data-tab="msgs" href="?tab=msgs"><i class="ti ti-message"></i> Meldungen</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+
+<span hidden data-pins data-kind="setup" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden."></span>
+<script src="/vendor/V/ui/pdh-pins.js"></script>
+
+<div class="rec-panes">
 
 <div class="rec-pane" data-pane="overview">
 <div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
@@ -51,6 +57,7 @@
       <div class="card-title">Notiz</div>
       <p style="font-size:13px;line-height:1.6;color:var(--muted)">Düse getauscht</p>
     </div>
+    <div class="rec-pin-dock" data-pin-dock></div>
     
     <div class="card">
       <div class="card-title">Rüstzeit beenden</div>
@@ -147,6 +154,13 @@
 
 
 
+<div class="rec-pane" data-pane="msgs">
+<div class="card rec-msgs" hx-get="/work/setup/11111111-1111-4111-8111-111111111111/feed?view=msgs" hx-trigger="intersect once" hx-swap="innerHTML">
+  <div class="rec-sub">Meldungen werden geladen…</div>
+</div>
+</div>
+
+
 <div class="rec-pane" data-pane="fields">
   <div class="card">
 <div id="rf-setup-11111111-1111-4111-8111-111111111111" hx-get="/records/fields/setup/11111111-1111-4111-8111-111111111111" hx-trigger="load" hx-swap="innerHTML">
@@ -181,6 +195,7 @@
 <div class="rec-pane" data-pane="history">
 <div hx-get="/records/history/setup/11111111-1111-4111-8111-111111111111" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
 </div>
 </div>
 
@@ -224,12 +239,18 @@
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   
+  <a class="rec-tab" data-tab="msgs" href="?tab=msgs"><i class="ti ti-message"></i> Meldungen</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+
+<span hidden data-pins data-kind="setup" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden."></span>
+<script src="/vendor/V/ui/pdh-pins.js"></script>
+
+<div class="rec-panes">
 
 <div class="rec-pane" data-pane="overview">
 <div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
@@ -238,6 +259,7 @@
       <div class="card-title">Notiz</div>
       <p style="font-size:13px;line-height:1.6;color:var(--muted)">Düse getauscht</p>
     </div>
+    <div class="rec-pin-dock" data-pin-dock></div>
     
     
   </div>
@@ -263,6 +285,13 @@
 </div>
 
 
+
+
+<div class="rec-pane" data-pane="msgs">
+<div class="card rec-msgs" hx-get="/work/setup/11111111-1111-4111-8111-111111111111/feed?view=msgs" hx-trigger="intersect once" hx-swap="innerHTML">
+  <div class="rec-sub">Meldungen werden geladen…</div>
+</div>
+</div>
 
 
 <div class="rec-pane" data-pane="fields">
@@ -293,6 +322,7 @@
 <div class="rec-pane" data-pane="history">
 <div hx-get="/records/history/setup/11111111-1111-4111-8111-111111111111" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
 </div>
 </div>
 

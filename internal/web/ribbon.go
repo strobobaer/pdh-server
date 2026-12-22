@@ -59,13 +59,13 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 // ribbonActions: alle Aktionen, die pdh-frame.js ausführt (Test prüft beide Seiten).
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
 	"dashboard-edit", "areas-firm", "tree-edit", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
-	"undo", "rec-reopen", "rec-open-again", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
+	"undo", "rec-attach", "rec-reopen", "rec-open-again", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
 	"planner-pdf", "person-save", "list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
 	// Inventur (stock_stocktake.go, pdh-stocktake.js)
 	"st-save", "st-book", "st-cancel", "st-scan",
 	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,
 	// Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer
-	"rec-tab", "rec-focus", "rec-edit", "rec-wait", "complete", "rec-post", "rec-end", "rec-time", "tree-mode", "feed-rows",
+	"rec-tab", "rec-focus", "rec-edit", "rec-wait", "complete", "rec-post", "rec-end", "rec-time", "tree-mode", "feed-rows", "pins-default", "pins-clear",
 	// Lagerseiten (Baum und Detail Paket 2, stock_ribbon.go): Element zeigen, Lagerort verschieben
 	"show", "tree-move",
 	// Einstellseiten (settings_ribbon.go, pdh-settings.js)
@@ -312,6 +312,14 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	// Gestaltung und Seitenaufbau stehen seit 0.82.126 im Einstellbaum (Verwaltung › Systemeinstellungen),
 	// nicht mehr als Gruppe „Oberfläche“ unter Ansicht.
 	viewItems = append(viewItems, pa.View...) // Ansichten der Seite (z. B. „Baum“ auf den Vorgangsseiten)
+	if !b.IsSystemUser && b.UserName != "" { // Kombinationsansicht der Detailansichten (pdh-pins.js); ohne Reiter der Seite ausgegraut (pdh-frame.js)
+		def := act("pins-default", "Kombinationsansicht als Standard", "ti-columns", "pins-default", "")
+		def.Tip = l("Die jetzt angehakten Reiter („Dauerhaft anzeigen“) gelten als Standard für alle Detailansichten, die einen Reiter dieses Namens haben. Noch einmal wählen, wenn dasselbe schon gilt: Standard aus.")
+		def.On = len(b.PinDefault) > 0
+		end := act("pins-clear", "Kombinationsansicht beenden", "ti-columns", "pins-clear", "")
+		end.Tip = l("Alle Haken „Dauerhaft anzeigen“ dieser Seite wegnehmen")
+		viewItems = append(viewItems, def, end)
+	}
 	// „Protokollierung“ steht in jedem Bereich rechts neben dessen Bändern (protocol_pages.go)
 	if can(permFormsView) {
 		tabs = append(tabs, protocolTab(b))

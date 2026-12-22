@@ -156,6 +156,7 @@ type BaseData struct {
 	TestTerminal           string       // Testansicht eines Terminals: dessen Name (Hinweisleiste), sonst leer
 	Look                   Appearance   // Farbschema, Schrift und Groesse dieses Benutzers
 	FeedRowsOwn            int          // eigene Zeilenzahl im Lesebereich (0 = wie die Firma)
+	PinDefault             []string     // eigener Standard der Kombinationsansicht (Reiternamen, nav_areas.go)
 	RibbonText             bool         // Menüband mit Text unter den Symbolen (ribbon_text.go)
 	StartLeitstand         bool         // nach der Anmeldung zum Leitstand (start_page.go)
 	Lang                   string       // Sprache der Oberflaeche (i18n.go)
@@ -813,7 +814,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/start-page", h.StartPageSaveWeb)
 	r.Post("/account/sounds", h.SoundsSaveWeb)                   // Willkommens- und Störungsklang (sounds.go)
 	r.Post("/account/devices/forget", h.AccountDevicesForgetWeb) // gemerkte Geräte (remember_device.go)
-	r.Post("/account/feed-rows", h.FeedRowsSaveWeb)              // Zeilen im Lesebereich (feed_columns.go)
+	r.Post("/account/pin-default", h.PinDefaultSaveWeb)          // Standard der Kombinationsansicht (nav_areas.go)
+	r.Post("/account/feed-rows", h.FeedRowsSaveWeb)             // Zeilen im Lesebereich (feed_columns.go)
 	r.Get("/quickstart", h.QuickstartPage)                       // Schnellstart je Bereich auswählen (quickstart.go)
 	r.Get("/dienste", h.ServicesPage)                            // Dienste im Mittelrahmen (services.go)
 	r.Get("/dienste/{id}", h.ServicePage)
@@ -1204,6 +1206,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/readings/import/preview", h.ReadingsFilePreviewWeb)
 	r.Post("/readings/import/apply", h.ReadingsFileApplyWeb)
 	r.Post("/infrastructure/{id}/measures/{field}", h.InfraMeasureSaveWeb)
+	r.Post("/infrastructure/{id}/measures/{field}/images", h.InfraMeasureImageUploadWeb) // Vergleichsbilder (measure_images.go)
+	r.Post("/infrastructure/{id}/measures/{field}/images/{aid}", h.InfraMeasureImageCaptionWeb)
+	r.Post("/infrastructure/{id}/measures/{field}/images/{aid}/delete", h.InfraMeasureImageDeleteWeb)
 	r.Post("/infrastructure/{id}/measures-add", h.InfraMeasureAddWeb)
 	r.Post("/infrastructure/{id}/measures-new", h.InfraMeasureNewWeb)
 	r.Post("/infrastructure/{id}/sources/{field}", h.InfraSourceSaveWeb) // Quelle der Messgröße (measure_sources.go)
@@ -2353,6 +2358,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	if u.ID != "" && !u.IsSystemUser { // eigene Zeilenzahl im Lesebereich: das Menüband zeigt die Wahl (ribbon.go)
 		own := h.ownAreaPrefs(r.Context(), u.ID)
 		b.FeedRowsOwn, b.RibbonText, b.StartLeitstand = own.FeedRows, own.RibbonText, own.Start == startPageLeitstand
+		b.PinDefault = own.PinDefault
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
 	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")

@@ -109,6 +109,8 @@
       if (typeof window.mdToggleEdit === 'function') window.mdToggleEdit();
       else if (typeof window.recTab === 'function') window.recTab('edit');
     },
+    // Büroklammer (0.82.325, pdh-drop.js): Dateien an den markierten bzw. aufgeklappten Vorgang hängen
+    'rec-attach': function (arg) { if (window.pdhDrop && arg) window.pdhDrop.pick(arg); },
     'complete': function (arg) {
       var p = splitRef(arg);
       if (!p) return;
@@ -153,6 +155,15 @@
     'tree-edit': function () { treeEdit(!document.documentElement.classList.contains('tree-edit')); },
     // Zeilen je Spalte im Lesebereich: je Benutzer gespeichert (users.ui_areas), 0 = wie die Firma
     'feed-rows': function (arg) { var n = parseInt(arg, 10); if ([0, 3, 5, 10, 20].indexOf(n) >= 0) withGuard(function () { save('/account/feed-rows', { rows: n }, true); }); },
+    // Kombinationsansicht (pdh-pins.js): angehakte Reiter als eigener Standard für alle Detailansichten
+    // (users.ui_areas, „pindef“); gilt schon genau dasselbe, wird der Standard gelöscht
+    'pins-default': function () {
+      var p = window.pdhPins; if (!p) return;
+      var cur = p.current(), def = p.defaults();
+      var same = cur.length === def.length && cur.every(function (k) { return def.indexOf(k) >= 0; });
+      withGuard(function () { save('/account/pin-default', { tabs: same ? [] : cur }, true); });
+    },
+    'pins-clear': function () { if (window.pdhPins) window.pdhPins.clear(); },
     'share-chat': function () { if (typeof window.pdhShareToChat === 'function') window.pdhShareToChat(); },
     'override-login': function () { var m = document.getElementById('override-login-modal'); if (m) m.style.display = 'flex'; },
     'undo': function () { if (window.pdhEdit) window.pdhEdit.undo(); },
@@ -407,6 +418,10 @@
     });
     $$('[data-ribbon-action="rec-focus"]').forEach(function (b) {
       if (fields.indexOf(b.dataset.ribbonArg || '') < 0) ribbonOff(b, T('Diese Funktion gibt es hier nicht.'));
+      else ribbonOn(b);
+    });
+    $$('[data-ribbon-action="pins-default"],[data-ribbon-action="pins-clear"]').forEach(function (b) {
+      if (!$('[data-pins]')) ribbonOff(b, T('Diese Funktion gibt es hier nicht.'));
       else ribbonOn(b);
     });
     var act = $('.rec-tabs > .rec-tab.active[data-tab]');

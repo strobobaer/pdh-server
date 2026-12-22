@@ -44,6 +44,9 @@ type workRecActs struct {
 	Ref                                                                   string // Bezug, z. B. fault:<id>
 	Complete, Finish, Assign, Status, Time, Material, Print, Delete, Edit workAct
 	Wait                                                                  workAct // „Warten“ bzw. „Weiter warten“ (wait.go)
+	// Attach: Büroklammer „Dokument/Bild hinzufügen“ (0.82.325; Arg = Anhangsbezug art:id). Recht wie die Anhangsroute
+	// (apiAttachmentWrite): Vorgänge – wer sie sieht, Rüstzeiten – Bearbeiten-Recht der Rüstzeit.
+	Attach workAct
 	// Reopen: „Aus dem Archiv zurückholen“ – nur an archivierten Vorgängen mit Recht
 	// (Arg = Adresse des Fensters, record_reopen.go); sonst leer (die Taste fehlt).
 	Reopen workAct
@@ -98,9 +101,9 @@ var workDetailTabs = map[string][]workTab{
 	"task": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
 		{"msgs", "Meldungen", "ti-message"}, {"parts", "Ersatzteile", "ti-package"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
 		{"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
-	"maintenance": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"parts", "Ersatzteile", "ti-package"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
-		{"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
-	"setup": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
+	"maintenance": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"msgs", "Meldungen", "ti-message"}, {"parts", "Ersatzteile", "ti-package"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
+		{"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
+	"setup": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"}, {"msgs", "Meldungen", "ti-message"},
 		{"fields", "Feldsätze", "ti-forms"}, {"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"},
 		{"history", "Historie", "ti-history"}},
 }

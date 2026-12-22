@@ -259,4 +259,4 @@
 {{end}}
 {{end}}
 
-{{define "kvp-row"}}<tr data-wa-row="{{.K.ID}}" data-wa-brief="{{kvpBriefURL .K.ID .Q}}" data-wa-detail="{{kvpDetailURL .K.ID .Q}}" data-wa-feed="kvp" tabindex="0" aria-expanded="false">{{template "kvp-cells" (dict "K" .K "Cols" true)}}</tr>{{end}}
+{{define "kvp-row"}}<tr data-wa-row="{{.K.ID}}" data-drop-ref="kvp:{{.K.ID}}" data-wa-brief="{{kvpBriefURL .K.ID .Q}}" data-wa-detail="{{kvpDetailURL .K.ID .Q}}" data-wa-feed="kvp" tabindex="0" aria-expanded="false">{{template "kvp-cells" (dict "K" .K "Cols" true)}}</tr>{{end}}

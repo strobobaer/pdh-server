@@ -18,6 +18,34 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 - Standard der Textfolie ist jetzt Hellgrau auf Schwarz mit der Systemschrift. Das gilt auch für alle bestehenden Textfolien, bei denen nichts gewählt ist: Sie erscheinen nicht mehr in den hellen oder dunklen Farben des Terminals, sondern hellgrau auf Schwarz, bis am Formular etwas anderes gewählt wird.
 
+## [0.82.330] – 2026-12-22
+
+### Neu
+- Messwerte an der Anlage haben jetzt ein Feld „Beschreibung / Info“ (was gemessen wird, wo, Hinweise zur Messung; bis 2000 Zeichen): beim Anlegen und Aufnehmen eines Messwerts sowie unter „Angaben an dieser Anlage“. Es steht als aufklappbares „Info“ an der Messgröße im Reiter „Messwerte“ und als Hinweis unter dem Punkt in der Checkliste der Wartung.
+- Zu jedem Messwert lassen sich bis zu 12 Vergleichsbilder hinterlegen (Sollzustand, Zeigerstellung, Foto der Messstelle), mit Bildunterschrift: per Knopf „Vergleichsbild hinzufügen“ oder per Drag-and-drop auf die Karte der Messgröße. Die Vorschaubilder öffnen sich mit einem Tipp groß; Hochladen, Beschriften und Entfernen geht mit dem Recht „Infrastruktur bearbeiten“, sehen darf sie, wer die Messwerte der Anlage sehen darf.
+
+## [0.82.329] – 2026-12-22
+
+### Neu
+- In den Listen der neuen Oberfläche (Vorgänge, KVP, Projekte, Rüstzeiten, Stillstände, Messmittel, Anlagen und weitere), auf den Kacheln des Dashboards und auf den Terminalseiten ist jede zweite Zeile leicht abgesetzt; die aufgeklappte Zeile behält ihre Hervorhebung. Die Farbe folgt Stil (Fiori/Fluent) und hell/dunkel.
+
+- Im Menüband der Vorgangslisten gibt es eine Büroklammer „Dokument/Bild hinzufügen“ für den markierten bzw. aufgeklappten Eintrag (mehrere Dateien, am Handy auch Kamera, Bilder werden wie bisher verkleinert); ohne Eintrag oder ohne Recht ist sie ausgegraut.
+- Dateien lassen sich per Ziehen und Ablegen direkt auf einen Listeneintrag (auch zugeklappt), eine Kachel der Startseite oder eine Boardkarte legen; sie hängen dann an genau diesem Vorgang. Beim Darüberziehen erscheint „Datei hier ablegen“; das Verschieben der Boardkarten bleibt unverändert, ohne Recht kommt der Hinweis „Dafür fehlt dir das Recht“.
+
+### Geändert
+- Entwurf „Detail als Aufklappelement“: Entscheidungen des Anwenders vom 22.12.2026 eingetragen (in allen Ansichten ist immer nur ein Element offen; nur neuer Rahmen; Zustand nur für die Sitzung). Eine aufgeklappte Listenzeile klappt beim Öffnen einer anderen von selbst zu – das Handbuch sagt es jetzt ausdrücklich.
+
+## [0.82.328] – 2026-12-22
+
+### Neu
+- Die Reiter aller Detailansichten sehen aus wie Browser-Reiter und haben das Kästchen „Dauerhaft anzeigen“ (Kombinationsansicht): Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, KVP-Vorschlag, Projekt, Anlage, Fuhrpark, IT-Gerät, Teil, Lagerort, Person, Partner, Messmittel und Prüfauftrag. Angehakte Reiter stehen links neben dem gewählten Reiter, in der Übersicht als eigene Karten unter Beschreibung und Meldungen. Die Haken merkt sich der Browser je Datenart.
+- Im Menüband unter „Ansicht“ gibt es „Kombinationsansicht als Standard“ (die jetzt angehakten Reiter gelten für alle Detailansichten mit einem Reiter dieses Namens; eigene Haken an einer Seite gehen vor) und „Kombinationsansicht beenden“ (nimmt alle Haken der Seite zurück). Der Standard gilt je Benutzer und bleibt auf allen Geräten erhalten.
+- Wartungsauftrag, Rüstzeit, KVP-Vorschlag und Projekt haben jetzt wie die Störung einen Reiter „Meldungen“; der Wartungsauftrag außerdem einen Reiter „Dokumente“.
+
+### Geändert
+- In der Übersicht von Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, KVP-Vorschlag und Projekt stehen links unter der Beschreibung immer die Meldungen (ohne Kästchen, denn sie sind immer da), darunter die angehakten Reiter. Die Leiste „Maßnahmen | Meldungen | Kommentare | Dokumente | Ursachen“ aus 0.82.321 entfällt; Dokumente sind jetzt ein Reiter, den man anhaken kann.
+- Die Auswahlliste „Reiter“ in der Baumansicht entfällt bei allen Detailansichten; die Reiterleiste bleibt sichtbar. Beim Partner sehen die Reiter wie die der übrigen Detailansichten aus.
+
 ## [0.82.327] – 2026-12-22
 
 ### Geändert

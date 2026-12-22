@@ -72,12 +72,18 @@
 <div hx-get="/work/maintenance/m1/wait" hx-trigger="load" hx-swap="outerHTML"></div>
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="msgs" href="?tab=msgs"><i class="ti ti-message"></i> Meldungen</a>
   <a class="rec-tab" data-tab="parts" href="?tab=parts"><i class="ti ti-package"></i> Ersatzteile</a>
   <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
+
+
+<span hidden data-pins data-kind="maintenance" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden."></span>
+<script src="/vendor/V/ui/pdh-pins.js"></script>
 
 <div class="rec-panes">
 <div class="rec-pane" data-pane="overview">
@@ -161,31 +167,7 @@
     
 
     
-    
-<section class="rec-side" data-pin-label="Dauerhaft anzeigen" data-side="maintenance:m1" data-side-cause="0" aria-label="Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen">
-  <div class="rec-side-bar" role="tablist" aria-label="Anzeige wählen">
-    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-actions-m1" data-side-tab="actions" aria-controls="rec-side-actions-m1" aria-selected="false" tabindex="-1">Maßnahmen <b data-side-n></b></button>
-    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-chat-m1" data-side-tab="chat" aria-controls="rec-side-chat-m1" aria-selected="false" tabindex="-1">Meldungen <b data-side-n></b></button>
-    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-comments-m1" data-side-tab="comments" aria-controls="rec-side-comments-m1" aria-selected="false" tabindex="-1">Kommentare <b data-side-n></b></button>
-    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-docs-m1" data-side-tab="docs" aria-controls="rec-side-docs-m1" aria-selected="false" tabindex="-1">Dokumente <b data-side-n></b></button>
-    
-  </div>
-  <div class="card rec-side-card">
-    <div class="rec-sub rec-side-load" data-side-loader hx-get="/work/maintenance/m1/feed?view=side" hx-trigger="intersect once" hx-swap="outerHTML">Wird geladen…</div>
-    <div class="rec-side-pane" role="tabpanel" id="rec-side-docs-m1" aria-labelledby="rec-side-tab-docs-m1" data-side-pane="docs" tabindex="0" hidden>
-      <div id="attachments-m1" data-attach-ref="maintenance_task:m1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
-      
-<div style="display:flex;gap:8px;flex-wrap:wrap">
-  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="maintenance_task" data-id="m1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
-  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="maintenance_task" data-id="m1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
-  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="maintenance_task" data-id="m1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
-</div>
-
-    </div>
-  </div>
-</section>
-<script src="/vendor/V/ui/pdh-side.js"></script>
-
+    <div class="rec-pin-dock" data-pin-dock></div>
   </div>
 
   <div>
@@ -252,6 +234,26 @@
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>
 </div>
 </div></div>
+<div class="rec-pane" data-pane="msgs">
+  
+<div class="card rec-msgs" hx-get="/work/maintenance/m1/feed?view=msgs" hx-trigger="intersect once" hx-swap="innerHTML">
+  <div class="rec-sub">Meldungen werden geladen…</div>
+</div>
+
+</div>
+<div class="rec-pane" data-pane="docs">
+  <div class="card">
+    <div class="card-title"><i class="ti ti-paperclip"></i> Fotos &amp; Dokumente</div>
+    <div id="attachments-m1" data-attach-ref="maintenance_task:m1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
+    
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="maintenance_task" data-id="m1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="maintenance_task" data-id="m1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="maintenance_task" data-id="m1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
+</div>
+
+  </div>
+</div>
 <div class="rec-pane" data-pane="links">
 <div hx-get="/records/links/maintenance_task/m1" hx-trigger="intersect once" hx-swap="innerHTML">
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Verknüpfungen werden geladen…</div>

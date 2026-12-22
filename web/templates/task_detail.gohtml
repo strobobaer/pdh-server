@@ -25,6 +25,7 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+{{template "rec-pins" "task"}}
 <div class="rec-panes">
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
@@ -43,7 +44,7 @@
       {{if $t.RootCause}}<p style="font-size:13px;color:var(--muted)"><strong>Grundursache:</strong> {{$t.RootCause}}</p>{{end}}
     </div>
     {{end}}
-    {{template "rec-side-tabs" (dict "Kind" "task" "ID" $t.ID "Module" "task" "Cause" true "DocsID" false)}}
+    <div class="rec-pin-dock" data-pin-dock></div>
   </div>
 
   <div>

@@ -293,8 +293,8 @@
   // ── Auswahl „Reiter“ unter dem Detailkopf (die Reiterleiste ist im Baum-Modus ausgeblendet) ──
   var bar = wt.querySelector('.wt-main .rec-tabs');
   var tabs = bar ? arr(bar.children).filter(function (c) { return c.classList.contains('rec-tab') && c.hasAttribute('data-tab'); }) : [];
-  // Vorgänge mit Kartenreihe (Störung, Ticket, Aufgabe, Wartung) behalten die Reiterleiste mit Haken (pdh-side.js): keine Auswahlliste
-  if (tabs.length && !wt.querySelector('[data-side]')) {
+  // Alle Detailansichten behalten die Reiterleiste mit Haken „Dauerhaft anzeigen“ (pdh-pins.js, Platzhalter [data-pins]): keine Auswahlliste
+  if (tabs.length && !wt.querySelector('[data-pins]')) {
     var lab = document.createElement('label');
     lab.className = 'wt-tabsel';
     var cap = document.createElement('span');
@@ -369,6 +369,16 @@
   function rowById(id) {
     return main ? arr(main.querySelectorAll('tr[data-wa-row]')).filter(function (r) { return r.getAttribute('data-wa-row') === id; })[0] : null;
   }
+  // Jede zweite Zeile der Liste abgesetzt (0.82.325): .wa-alt an jeder zweiten Listenzeile je Tabelle; die
+  // Aufklappzeile (tr.wa-brief-row) und Gruppenköpfe zählen nicht, das Muster bleibt also beim Aufklappen.
+  function zebra() {
+    if (!main) return;
+    arr(main.querySelectorAll('table')).forEach(function (t) {
+      var n = 0;
+      arr(t.querySelectorAll('tr[data-wa-row]')).forEach(function (r) { r.classList.toggle('wa-alt', (n++ % 2) === 1); });
+    });
+  }
+  zebra();
   // Liste sichtbar? Am Handy zeigt die Baum-Ansicht nur den Baum – dann lädt ein Blatt die
   // Seite mit ?open= (der Server stellt auf die Liste um), statt unsichtbar aufzuklappen.
   function listShown() { return !!(main && main.getClientRects().length); }
