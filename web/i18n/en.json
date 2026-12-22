@@ -5937,5 +5937,16 @@
  "Anzeige wählen": "Choose view",
  "Dauerhaft anzeigen": "Always show",
  "Wird geladen…": "Loading…",
- "Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen": "Actions, messages, comments, documents and causes"
+ "Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen": "Actions, messages, comments, documents and causes",
+ "Die Karten-ID wird nie angezeigt, das PDH speichert nur eine Prüfsumme.": "The card ID is never shown, PDH only stores a checksum.",
+ "Diese Karte löschen? Danach melden sich alle Geräte der Person ab.": "Delete this card? All devices of the person will be signed out afterwards.",
+ "Karte anlernen": "Enroll card",
+ "Karten löschen: Seite Karten (Personal)": "Delete cards: Cards page (Personnel)",
+ "Keine Karte angelernt.": "No card enrolled.",
+ "Neue Karte": "New card",
+ "RFID-Karten": "RFID cards",
+ "angelernt am": "enrolled on",
+ "angelernte Karte": "enrolled card",
+ "angelernte Karten": "enrolled cards",
+ "letzte Anmeldung": "last sign-in"
 }

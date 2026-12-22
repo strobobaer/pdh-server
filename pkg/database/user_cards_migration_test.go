@@ -43,6 +43,8 @@ func TestMigrationUserCards(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
+	// Migration 435 hat das alte Feld inzwischen entfernt: Für diesen Test steht es – nur in dieser Transaktion – wieder da.
+	must(`ALTER TABLE users ADD COLUMN IF NOT EXISTS rfid_uid VARCHAR(100)`)
 	user := func(name string, card *string) (id string) {
 		t.Helper()
 		if err := tx.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, role, first_name, last_name, rfid_uid)

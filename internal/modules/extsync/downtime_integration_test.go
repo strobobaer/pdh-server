@@ -19,6 +19,7 @@ func TestFaultDowntimeEndsWithFault(t *testing.T) {
 		{ForeignColumn: "Prio", PDHField: "severity", Direction: DirIn, Translate: stdTranslatePrio, Position: 1},
 		{ForeignColumn: "AnlageNr", PDHField: "infrastructure_id", Direction: DirIn, Position: 2},
 		{ForeignColumn: "Beginn", PDHField: "downtime_start", Direction: DirIn, Position: 3},
+		{ForeignColumn: "Beschreibung", PDHField: "description", Direction: DirIn, Position: 4},
 	}
 	f := newInFix(t, fixOpt{target: RefFault, info: info, maps: maps})
 	ctx := context.Background()
@@ -34,7 +35,7 @@ func TestFaultDowntimeEndsWithFault(t *testing.T) {
 	must(t, f.s.SetMapEntry(ctx, f.p.ID, KindAsset, "7", infra))
 	begin := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Second)
 	f.ff.put(map[string]any{"Nr": int64(1), "Titel": "Läuft " + f.tag, "Prio": "hoch", "Zustand": "offen",
-		"AnlageNr": int64(7), "Beginn": begin})
+		"AnlageNr": int64(7), "Beginn": begin, "Beschreibung": "Anlage im Stillstand"})
 	if r := f.run(RunOptions{}); r.New != 1 || r.Failed != 0 {
 		t.Fatalf("Lauf: %+v", r)
 	}
@@ -69,6 +70,7 @@ func TestInboundFaultDowntime(t *testing.T) {
 		{ForeignColumn: "GrundNr", PDHField: "downtime_reason_id", Direction: DirIn, Position: 3},
 		{ForeignColumn: "Beginn", PDHField: "downtime_start", Direction: DirIn, Position: 4},
 		{ForeignColumn: "Ende", PDHField: "downtime_end", Direction: DirIn, Position: 5},
+		{ForeignColumn: "Beschreibung", PDHField: "description", Direction: DirIn, Position: 6},
 	}
 	f := newInFix(t, fixOpt{target: RefFault, info: info, maps: maps})
 	ctx := context.Background()
@@ -92,7 +94,8 @@ func TestInboundFaultDowntime(t *testing.T) {
 	begin := time.Date(2026, 11, 30, 6, 0, 0, 0, time.UTC)
 	put := func(nr int64, titel string, anlage any, beginn, ende any) {
 		f.ff.put(map[string]any{"Nr": nr, "Titel": titel + " " + f.tag, "Prio": "hoch", "Zustand": "offen",
-			"AnlageNr": anlage, "GrundNr": int64(3), "Beginn": beginn, "Ende": ende})
+			"AnlageNr": anlage, "GrundNr": int64(3), "Beginn": beginn, "Ende": ende,
+			"Beschreibung": "Anlage im Stillstand"})
 	}
 	put(1, "Mit Stillstand", int64(7), begin, nil)          // läuft noch
 	put(2, "Ohne Beginn", int64(7), nil, nil)               // kein Stillstand
@@ -297,5 +300,26 @@ func TestInboundFaultDowntime(t *testing.T) {
 	d, ok = read(k(5))
 	if !ok || d.end != nil || !d.start.Equal(begin.Add(5*time.Hour)) {
 		t.Errorf("Ende vor Beginn: %v %+v", ok, d)
+	}
+
+	// Ohne Stillstandswort in Beschreibung und Kommentar entsteht kein Stillstand;
+	// nennt die Beschreibung später das Wort, holt der nächste Lauf ihn nach.
+	// (Anlage B: der laufende Stillstand von Zeile 4 wird vorher beendet.)
+	_, err = pool.Exec(ctx, `UPDATE downtimes SET ended_at = started_at + interval '1 minute' WHERE fault_id = $1::uuid`, id4)
+	must(t, err)
+	put(8, "Ohne Wort", int64(8), begin.Add(20*time.Hour), nil)
+	f.ff.set(8, "Beschreibung", "Klimagerät defekt")
+	if r = f.run(RunOptions{}); r.Failed != 0 {
+		t.Fatalf("Lauf Zeile 8: %+v", r)
+	}
+	if _, ok := read(k(8)); ok {
+		t.Error("Stillstand ohne Stillstandswort angelegt")
+	}
+	f.ff.set(8, "Beschreibung", "Klimagerät defekt, Anlage steht still")
+	if r = f.run(RunOptions{}); r.Failed != 0 {
+		t.Fatalf("Lauf Zeile 8 mit Wort: %+v", r)
+	}
+	if _, ok := read(k(8)); !ok {
+		t.Error("Stillstand mit Stillstandswort nicht angelegt")
 	}
 }

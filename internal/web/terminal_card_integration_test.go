@@ -164,7 +164,9 @@ func TestTerminalCardHandler(t *testing.T) {
 	inactive := e.user("khinact", "user", false)
 	sys := e.user("khsys", "user", true)
 	t.Cleanup(func() { e.exec(`DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term) })
-	uidOf := func(id, uid string) { e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, id, uid+e.sfx) }
+	uidOf := func(id, uid string) {
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2)) ON CONFLICT (uid_hash) DO UPDATE SET user_id = EXCLUDED.user_id`, id, uid+e.sfx)
+	}
 	uidOf(p1, "card-p1") // Kleinschreibung hinterlegt, Terminal sendet Großbuchstaben
 	uidOf(p2, "CARD-P2")
 	uidOf(inactive, "CARD-INACT")
@@ -247,7 +249,9 @@ func TestTerminalCardUIDCaseInsensitive(t *testing.T) {
 	a := e.user("kci1", "user", false)
 	b := e.user("kci2", "user", false)
 	c := e.user("kci3", "user", false)
-	set := func(id, uid string) { e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, id, uid) }
+	set := func(id, uid string) {
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2)) ON CONFLICT (uid_hash) DO UPDATE SET user_id = EXCLUDED.user_id`, id, uid)
+	}
 	set(a, "deadbeef"+e.sfx)
 	for _, q := range []string{"DEADBEEF" + e.sfx, " deadbeef" + e.sfx + " ", "deadbeef" + e.sfx} {
 		p, err := h.users.GetByRFID(e.ctx, q)
@@ -255,19 +259,15 @@ func TestTerminalCardUIDCaseInsensitive(t *testing.T) {
 			t.Fatalf("%q: %v %v", q, p, err)
 		}
 	}
-	// Zwei aktive Konten nur in Schreibweise verschieden (Altbestand im alten Feld): es gilt das ältere Konto (b),
-	// mit Warnung im Protokoll; ab 0.82.306 scheitert die Anmeldung nicht mehr still.
+	// Dieselbe Karte in anderer Schreibweise ist nur einer Person zuzuordnen (Prüfsumme ohne Groß-/Kleinschreibung).
 	set(b, "ab12"+e.sfx)
-	set(c, "AB12"+e.sfx)
-	for _, q := range []string{"ab12" + e.sfx, "AB12" + e.sfx} {
-		if p, err := h.users.GetByRFID(e.ctx, q); err != nil || p == nil || p.ID != b {
-			t.Fatalf("%q mehrdeutig, ältestes Konto erwartet: %v %v", q, p, err)
-		}
+	if _, err := e.pool.Exec(e.ctx, `INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, c, "AB12"+e.sfx); err == nil {
+		t.Fatalf("zweite Person mit gleicher Karte hätte scheitern müssen")
 	}
-	// Ist eines der beiden inaktiv, ist die Karte wieder eindeutig.
-	e.exec(`UPDATE users SET active = false WHERE id = $1::uuid`, c)
-	if p, err := h.users.GetByRFID(e.ctx, "Ab12"+e.sfx); err != nil || p == nil || p.ID != b {
-		t.Fatalf("eindeutig: %v %v", p, err)
+	for _, q := range []string{"ab12" + e.sfx, "AB12" + e.sfx, " Ab12" + e.sfx} {
+		if p, err := h.users.GetByRFID(e.ctx, q); err != nil || p == nil || p.ID != b {
+			t.Fatalf("%q: %v %v", q, p, err)
+		}
 	}
 }
 

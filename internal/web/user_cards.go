@@ -24,13 +24,17 @@ import (
 //     tippt die Karten-ID in ein Feld; verlangt wird das Kennwort der Person (Bremse wie bei der Anmeldung).
 //   - Mehrere Karten je Person, jede Karte gehört genau einer Person (Hash, eindeutig). Eine doppelte Karte heißt immer
 //     „bereits vergeben“ – nie, bei wem.
-//   - Personen entfernen ihre Karten nicht selbst. Die Seite „Karten“ unter Personal (people.cards.view) zeigt Person, Anzahl
-//     und letzte Anmeldung, nie den Karteninhalt; Löschen nur mit people.cards.delete.
+//   - Personen löschen ihre eigenen Karten selbst auf „Meine Karten“ (nur dort, am freigegebenen Terminal) und lernen sie durch
+//     Auflegen wieder an. Das Benutzerformular hat kein Kartenfeld mehr (das alte Feld users.rfid_uid entfiel mit Migration 435).
+//   - Verwaltende: Die Seite „Karten“ unter Personal (people.cards.view) zeigt Person, Anzahl und letzte Anmeldung, nie den
+//     Karteninhalt; Löschen mit people.cards.delete, Anlernen für andere (Benutzerseite) mit people.cards.add – je für die
+//     Abteilung der Person.
 //   - Die Karten-ID steht nirgends im Protokoll, im Verlauf, im Export oder in einer Seite – gespeichert wird nur ihr Hash.
 
 const (
 	permCardsView   = "people.cards.view"
 	permCardsDelete = "people.cards.delete"
+	permCardsAdd    = "people.cards.add"
 
 	// cardsPerPerson: so viele Karten darf eine Person anlernen.
 	cardsPerPerson = 10
@@ -45,13 +49,19 @@ var cardSiteLimit = newFailLimiter(20, 15*time.Minute)
 // Texte der Seite „Meine Karten“ (in der Adresse stehen nur die Kürzel, nie Freitext).
 var cardMessages = map[string]string{
 	"angelernt": "Die Karte ist angelernt.",
+	"geloescht": "Die Karte ist gelöscht. Aus Sicherheitsgründen endet damit jede Anmeldung – bitte neu anmelden.",
+}
+
+var cardErrMessages = map[string]string{
+	"not_found":   "Die Karte gibt es nicht mehr.",
+	"delete_fail": "Die Karte konnte nicht gelöscht werden.",
 }
 
 const (
 	msgCardTaken      = "Diese Karte ist bereits vergeben."
 	msgCardEmpty      = "Bitte die Karte an den Leser halten – das Feld bleibt sonst leer."
 	msgCardInvalid    = "Die Karten-ID ist ungültig."
-	msgCardMax        = "Es sind schon so viele Karten angelernt, wie erlaubt sind. Nicht mehr benötigte Karten löscht auf der Seite „Karten“ (Personal), wer dazu berechtigt ist."
+	msgCardMax        = "Es sind schon so viele Karten angelernt, wie erlaubt sind. Nicht mehr benötigte Karten lassen sich löschen."
 	msgCardNoPw       = "Für das Anlernen ist ein eigenes Kennwort nötig. Bitte zuerst im Benutzermenü ein Kennwort festlegen."
 	msgCardEnrollMany = "Zu viele Versuche. Bitte in einigen Minuten erneut versuchen."
 	msgCardSaveFail   = "Die Karte konnte nicht gespeichert werden. Bitte später erneut versuchen."
@@ -98,23 +108,13 @@ func (h *Handler) canEnrollCardHere(r *http.Request, u *users.User) bool {
 	return ok
 }
 
-// userCardCount: Zahl der Karten einer Person – die angelernten (user_cards) und die Karte im alten Feld users.rfid_uid,
-// soweit sie dort noch allein steht (nicht doppelt zählen). Nie der Inhalt.
-func (h *Handler) userCardCount(ctx context.Context, userID, legacy string) int {
-	legacy = strings.TrimSpace(legacy)
+// userCardCount: Zahl der angelernten Karten einer Person (user_cards). Nie der Inhalt.
+func (h *Handler) userCardCount(ctx context.Context, userID string) int {
 	if h.db == nil || userID == "" {
-		if legacy != "" {
-			return 1
-		}
 		return 0
 	}
 	var n int
-	if err := h.db.QueryRow(ctx, `SELECT count(*)::int + CASE WHEN btrim($2) <> '' AND NOT EXISTS
-			(SELECT 1 FROM user_cards WHERE user_id = $1::uuid AND uid_hash = pdh_card_hash($2)) THEN 1 ELSE 0 END
-		FROM user_cards WHERE user_id = $1::uuid`, userID, legacy).Scan(&n); err != nil {
-		if legacy != "" {
-			return 1
-		}
+	if err := h.db.QueryRow(ctx, `SELECT count(*)::int FROM user_cards WHERE user_id = $1::uuid`, userID).Scan(&n); err != nil {
 		return 0
 	}
 	return n
@@ -139,7 +139,13 @@ type AccountCardsData struct {
 	Count      int
 	Max        int
 	Msg, Err   string
-	NeedsLogin bool // das Konto hat noch kein eigenes Kennwort
+	NeedsLogin bool          // das Konto hat noch kein eigenes Kennwort
+	Cards      []accountCard // die eigenen Karten (nie der Inhalt)
+}
+
+// accountCard: eine eigene Karte auf „Meine Karten“ – nur Zeile, Zeitpunkte und Terminal, nie die Karten-ID.
+type accountCard struct {
+	ID, Enrolled, LastUsed, Terminal string
 }
 
 func (h *Handler) accountCardsData(r *http.Request, u *users.User) AccountCardsData {
@@ -148,10 +154,116 @@ func (h *Handler) accountCardsData(r *http.Request, u *users.User) AccountCardsD
 		Max:      cardsPerPerson,
 	}
 	if h.db != nil {
-		_ = h.db.QueryRow(r.Context(), `SELECT count(*) FROM user_cards WHERE user_id = $1::uuid`, u.ID).Scan(&d.Count)
+		rows, err := h.db.Query(r.Context(), `SELECT c.id::text, c.created_at, c.last_used_at, COALESCE(t.name, '')
+			FROM user_cards c LEFT JOIN terminal_devices t ON t.id = c.enrolled_at_terminal
+			WHERE c.user_id = $1::uuid ORDER BY c.created_at`, u.ID)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id, term string
+				var created time.Time
+				var used *time.Time
+				if rows.Scan(&id, &created, &used, &term) != nil {
+					break
+				}
+				c := accountCard{ID: id, Enrolled: created.Local().Format(cardsTimeDisplay), LastUsed: "nie", Terminal: term}
+				if used != nil {
+					c.LastUsed = used.Local().Format(cardsTimeDisplay)
+				}
+				d.Cards = append(d.Cards, c)
+			}
+		}
 	}
+	d.Count = len(d.Cards)
 	d.NeedsLogin = u.PasswordHash == ""
 	return d
+}
+
+// AccountCardDelete: POST /account/cards/{id}/delete – die Person löscht eine ihrer eigenen Karten (nur am freigegebenen
+// Terminal, wo die Seite „Meine Karten“ erreichbar ist). Eine fremde Karte gibt es hier nie: gelöscht wird nur, was der
+// angemeldeten Person gehört. Wie bei jedem Löschen enden danach alle Anmeldungen der Person (Auslöser pdh_card_deleted).
+func (h *Handler) AccountCardDelete(w http.ResponseWriter, r *http.Request) {
+	u := getUser(r)
+	id := chi.URLParam(r, "id")
+	if _, ok := h.cardEnrollDevice(r); !ok || u == nil || u.ID == "" || u.IsSystemUser || foreignSite(r) || !slideUUIDRe.MatchString(id) {
+		http.Error(w, "Karten lassen sich nur an einem dafür freigegebenen Terminal verwalten.", http.StatusForbidden)
+		return
+	}
+	tag, err := h.db.Exec(r.Context(), `DELETE FROM user_cards WHERE id = $1::uuid AND user_id = $2::uuid`, id, u.ID)
+	if err != nil {
+		componentLog("auth").Error().Err(err).Str("user", u.ID).Msg("eigene karte löschen")
+		http.Redirect(w, r, "/account/cards?err=delete_fail", http.StatusSeeOther)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		http.Redirect(w, r, "/account/cards?err=not_found", http.StatusSeeOther)
+		return
+	}
+	h.apiAcc.forget(u.ID)
+	h.addHistory(r.Context(), "user", u.ID, "card_removed", "", "", "", "Karte von der Person selbst gelöscht", u.ID)
+	componentLog("auth").Info().Str("user", u.ID).Str("von", u.ID).Msg("karte selbst gelöscht")
+	http.Redirect(w, r, "/account/cards?ok=geloescht", http.StatusSeeOther)
+}
+
+// CardAddWeb: POST /users/{id}/cards {card} – Verwaltende lernen einer Person eine Karte an (Benutzerseite). Nur mit
+// people.cards.add für die Abteilung der Person; Fehlversuche zählen in dieselbe Bremse wie beim Anlernen am Terminal, damit
+// sich über „bereits vergeben“ nicht ausprobieren lässt, welche Karten vergeben sind. Die Karten-ID steht nie im Protokoll.
+func (h *Handler) CardAddWeb(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	actor := getUser(r)
+	if actor == nil || !slideUUIDRe.MatchString(id) || foreignSite(r) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	var dept string
+	var isBot, isSys bool
+	if err := h.db.QueryRow(r.Context(), `SELECT COALESCE(department_id::text, ''), is_bot, is_system_user FROM users WHERE id = $1::uuid`, id).Scan(&dept, &isBot, &isSys); err != nil {
+		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
+		return
+	}
+	var depts []string
+	if dept != "" {
+		depts = []string{dept}
+	}
+	if !h.hasPermIn(r, permCardsAdd, depts) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	back := func(msg string, e error) { userRedirect(w, r, id, "master", msg, e) }
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	_ = r.ParseForm()
+	card := strings.TrimSpace(r.PostFormValue("card"))
+	if isBot || isSys { // Karten von Systembenutzern gelten nie zum Anmelden
+		back("", errors.New(msgCardInvalid))
+		return
+	}
+	if card == "" {
+		back("", errors.New(msgCardEmpty))
+		return
+	}
+	now := h.authNow()
+	if !cardTakenLimit.tryAcquire(actor.ID, now) {
+		back("", errors.New(msgCardEnrollMany))
+		return
+	}
+	if !cardValid(card) {
+		back("", errors.New(msgCardInvalid))
+		return
+	}
+	switch err := h.enrollCard(r.Context(), id, "", card); {
+	case errors.Is(err, errCardTaken):
+		back("", errors.New(msgCardTaken))
+	case errors.Is(err, errCardMax):
+		back("", errors.New(msgCardMax))
+	case err != nil:
+		componentLog("auth").Error().Err(err).Str("user", id).Msg("karte anlernen (verwaltung) fehlgeschlagen")
+		back("", errors.New(msgCardSaveFail))
+	default:
+		cardTakenLimit.release(actor.ID, now)
+		h.addHistory(r.Context(), "user", id, "card_added", "", "", "", "Karte durch die Verwaltung angelernt", actor.ID)
+		componentLog("auth").Info().Str("user", id).Str("von", actor.ID).Msg("karte angelernt (verwaltung)")
+		back("Die Karte ist angelernt.", nil)
+	}
 }
 
 // AccountCardsPage: GET /account/cards – nur an einem freigegebenen Terminal; sonst zurück zu „Mein Konto“.
@@ -167,7 +279,8 @@ func (h *Handler) AccountCardsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := h.accountCardsData(r, cur)
-	d.Msg = cardMessages[r.URL.Query().Get("ok")]
+	d.Msg = tr(d.Lang, cardMessages[r.URL.Query().Get("ok")])
+	d.Err = tr(d.Lang, cardErrMessages[r.URL.Query().Get("err")])
 	w.Header().Set("Cache-Control", "no-store")
 	h.render(w, "account_cards", d)
 }
@@ -269,8 +382,7 @@ var (
 )
 
 // enrollCard speichert die Karte (nur Hash). Prüfung und Eintrag laufen unter einer Sperre, damit zwei gleichzeitige
-// Anlernvorgänge nie dieselbe Karte bekommen; zusätzlich ist der Hash in der Tabelle eindeutig. Auch das alte Feld
-// users.rfid_uid zählt als vergeben.
+// Anlernvorgänge nie dieselbe Karte bekommen; zusätzlich ist der Hash in der Tabelle eindeutig.
 func (h *Handler) enrollCard(ctx context.Context, userID, device, card string) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -289,8 +401,7 @@ func (h *Handler) enrollCard(ctx context.Context, userID, device, card string) e
 		return errCardMax
 	}
 	var taken bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_cards WHERE uid_hash = pdh_card_hash($1))
-		OR EXISTS (SELECT 1 FROM users WHERE btrim(rfid_uid) <> '' AND upper(btrim(rfid_uid)) = upper(btrim($1)))`, card).Scan(&taken); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_cards WHERE uid_hash = pdh_card_hash($1))`, card).Scan(&taken); err != nil {
 		return err
 	}
 	if taken {
@@ -449,9 +560,9 @@ func (h *Handler) CardDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	var uid, dept, hash string
-	err := h.db.QueryRow(ctx, `SELECT c.user_id::text, COALESCE(u.department_id::text, ''), c.uid_hash
-		FROM user_cards c JOIN users u ON u.id = c.user_id WHERE c.id = $1::uuid`, id).Scan(&uid, &dept, &hash)
+	var uid, dept string
+	err := h.db.QueryRow(ctx, `SELECT c.user_id::text, COALESCE(u.department_id::text, '')
+		FROM user_cards c JOIN users u ON u.id = c.user_id WHERE c.id = $1::uuid`, id).Scan(&uid, &dept)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if !h.hasPermIn(r, permCardsDelete, nil) {
 			http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -473,20 +584,7 @@ func (h *Handler) CardDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	tx, err := h.db.Begin(ctx)
-	if err == nil {
-		defer tx.Rollback(ctx) //nolint:errcheck // nach Commit wirkungslos
-		if _, err = tx.Exec(ctx, `DELETE FROM user_cards WHERE id = $1::uuid`, id); err == nil {
-			// Steht dieselbe Karte noch im alten Feld am Benutzer, würde sie sonst weiter gelten.
-			// (bei allen Konten, auch bei Altbestand in anderer Schreibweise)
-			_, err = tx.Exec(ctx, `UPDATE users SET rfid_uid = NULL, updated_at = NOW()
-				WHERE btrim(rfid_uid) <> '' AND pdh_card_hash(rfid_uid) = $1`, hash)
-		}
-		if err == nil {
-			err = tx.Commit(ctx)
-		}
-	}
-	if err != nil {
+	if _, err = h.db.Exec(ctx, `DELETE FROM user_cards WHERE id = $1::uuid`, id); err != nil {
 		componentLog("auth").Error().Err(err).Msg("karte löschen")
 		back("delete_fail", true)
 		return

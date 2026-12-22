@@ -42,7 +42,7 @@ const authReasonQueue = "gebremst_warteschlange"
 
 // Längste Eingaben in Zeichen (ohne Leerzeichen am Rand), wie die Spalten: Anmeldename höchstens so
 // lang wie users.email (VARCHAR(255); users.username ist VARCHAR(50)), Kartennummer wie
-// users.rfid_uid (VARCHAR(100)). Was länger ist, kann zu keinem Konto passen: immer ungültig, ein
+// user_cards/Karten-ID (höchstens 100 Zeichen). Was länger ist, kann zu keinem Konto passen: immer ungültig, ein
 // Fehlversuch des Absenders – ohne Nachschlagen.
 const (
 	authIdentMax = 255

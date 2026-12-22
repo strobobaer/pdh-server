@@ -215,8 +215,6 @@
         <div style="font-size:12px;color:var(--muted)">Wirkt nur zusammen mit der Rolle Administrator. Ohne Haken nimmt der Abgleich der Person die Administrator-Rechte in Nextcloud.</div>
         {{else if .NextcloudAdmin}}<div style="font-size:12px;color:var(--muted);margin-top:6px"><i class="ti ti-shield-check"></i> Administrator in Nextcloud</div>{{end}}
       </div>
-      <div class="form-group"><label class="form-label">RFID-Karte</label><input name="rfid_uid" class="form-input" value="{{maskCard $u.RFIDUID}}" autocomplete="off">{{if $u.CardCount}}
-        <div class="rec-sub" style="font-size:11.5px;margin-top:3px" data-card-hint><i class="ti ti-id-badge-2"></i> {{$u.CardCount}} angelernte Karte{{if ne $u.CardCount 1}}n{{end}} – verlorene Karten unter Personal → Karten löschen{{if $u.CanDeleteCards}} (<a href="/cards" style="color:var(--accent)">Seite Karten</a>){{end}}. Das Feld ersetzt nur die Karte im alten Feld.</div>{{end}}</div>
     </div>
     <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" name="is_system_user" id="ud-system-user" {{if $u.IsSystemUser}}checked{{end}} onchange="var t=document.getElementById('ud-terminal-loc'); if(t) t.style.display=this.checked?'':'none'"> Systemnutzer (Terminal, bleibt dauerhaft angemeldet)</label>
     <div id="ud-terminal-loc" style="{{if not $u.IsSystemUser}}display:none;{{end}}margin:4px 0 10px">
@@ -403,6 +401,18 @@
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </div>
   </form>
+  {{if and .CanAccount (not $u.IsSystemUser)}}
+  <div class="card rec-form" id="ud-cards" style="margin-top:12px">
+    <div class="rec-sec" style="margin-top:0"><i class="ti ti-id-badge-2"></i> {{t "RFID-Karten"}}</div>
+    <div class="rec-sub" style="margin-bottom:8px" data-card-hint>{{if $u.CardCount}}{{$u.CardCount}} {{if eq $u.CardCount 1}}{{t "angelernte Karte"}}{{else}}{{t "angelernte Karten"}}{{end}}{{else}}{{t "Keine Karte angelernt."}}{{end}} {{t "Die Karten-ID wird nie angezeigt, das PDH speichert nur eine Prüfsumme."}}{{if $u.CanDeleteCards}} <a href="/cards" style="color:var(--accent)">{{t "Karten löschen: Seite Karten (Personal)"}}</a>{{end}}</div>
+    {{if $u.CanAddCards}}
+    <form method="post" action="/users/{{$u.ID}}/cards" autocomplete="off" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:0">
+      <div><label class="form-label" for="ud-card-add">{{t "Neue Karte"}}</label><input class="form-input" id="ud-card-add" name="card" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="100" required data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="{{t "Karte an den Leser halten"}}"></div>
+      <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-id-badge-2"></i> {{t "Karte anlernen"}}</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
   {{if and .CanSetPIN (not $u.IsSystemUser)}}
   <div class="card rec-form" id="ud-terminal-pin" style="margin-top:12px">
     <div class="rec-sec" style="margin-top:0">Terminal-PIN</div>

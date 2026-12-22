@@ -72,7 +72,7 @@ func externalExpiresText(lang string, u *users.User) string {
 // externalForm: die geprüften Eingaben des Formulars.
 type externalForm struct {
 	First, Last, Username, Agency, Department, Role string
-	Mode, Password, Card                            string
+	Mode, Password                                  string
 	ValidUntil                                      time.Time
 }
 
@@ -88,10 +88,6 @@ func (h *Handler) externalRead(r *http.Request, creating bool, current *users.Us
 	f.Role = strings.TrimSpace(r.FormValue("role"))
 	f.Mode = strings.TrimSpace(r.FormValue("login_mode"))
 	f.Password = r.FormValue("password")
-	f.Card = strings.TrimSpace(r.FormValue("rfid_uid"))
-	if current != nil && current.RFIDUID != nil && *current.RFIDUID != "" && f.Card == maskUID(*current.RFIDUID) {
-		f.Card = *current.RFIDUID // Formular zeigt die Karte nur maskiert: unverändert lassen
-	}
 	if f.First == "" || f.Last == "" || f.Agency == "" || (creating && f.Username == "") {
 		return f, "Vorname, Nachname, Benutzername und Zeitarbeitsfirma sind Pflichtfelder"
 	}
@@ -115,36 +111,8 @@ func (h *Handler) externalRead(r *http.Request, creating bool, current *users.Us
 	if !users.ValidLoginMode(f.Mode) {
 		return f, "Bitte die Anmeldeart wählen (Kennwort, Karte oder beides)"
 	}
-	if f.Mode != users.LoginPassword {
-		if f.Card == "" {
-			// schon angelernte Karten der Person genügen (das Formular zeigt nur das alte Feld)
-			var has bool
-			if current != nil {
-				_ = h.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM user_cards WHERE user_id = $1::uuid)`, current.ID).Scan(&has)
-			}
-			if !has {
-				return f, "Für die Anmeldung mit Karte bitte die Kartennummer eintragen"
-			}
-		}
-		if utf8.RuneCountInString(f.Card) > authCardMax {
-			return f, "Die Kartennummer ist zu lang"
-		}
-		var other bool
-		self := ""
-		if current != nil {
-			self = current.ID
-		}
-		if err := h.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE upper(btrim(rfid_uid)) = upper(btrim($1)) AND ($2 = '' OR id::text <> $2))
-				OR EXISTS(SELECT 1 FROM user_cards WHERE uid_hash = pdh_card_hash($1) AND ($2 = '' OR user_id::text <> $2))`,
-			f.Card, self).Scan(&other); err != nil {
-			return f, "Die Karte konnte nicht geprüft werden"
-		}
-		if other {
-			return f, users.ErrCardTaken.Error() // sagt nie, bei wem
-		}
-	} else {
-		f.Card = "" // nur Kennwort: eine Karte gilt hier nicht
-	}
+	// Die Karte selbst gehört nicht ins Formular: Sie wird nach dem Speichern auf der Seite der Person angelernt
+	// (people.cards.add) oder von der Person selbst am Terminal („Meine Karten“).
 	if f.Mode != users.LoginCard {
 		hasPassword := current != nil && current.PasswordHash != ""
 		if f.Password == "" && !hasPassword {
@@ -239,20 +207,16 @@ func (h *Handler) UserExternalCreateWeb(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, why, http.StatusForbidden)
 		return
 	}
-	var card *string
-	if f.Card != "" {
-		card = &f.Card
-	}
 	vu := f.ValidUntil
 	u, err := h.users.Register(r.Context(), &users.CreateUserInput{
 		Username: f.Username, Password: f.Password, FirstName: f.First, LastName: f.Last, Role: users.Role(f.Role),
-		Department: f.Department, RFIDUID: card,
+		Department: f.Department,
 		IsExternal: true, AgencyName: f.Agency, ValidUntil: &vu, LoginMode: f.Mode,
 	})
 	if err != nil {
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" {
-			http.Error(w, "Benutzername oder Karte sind schon vergeben", http.StatusConflict)
+			http.Error(w, "Dieser Benutzername ist schon vergeben", http.StatusConflict)
 			return
 		}
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -302,14 +266,10 @@ func (h *Handler) UserExternalSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		role = users.Role(f.Role)
 	}
-	var card *string
-	if f.Card != "" {
-		card = &f.Card
-	}
 	vu := f.ValidUntil
 	upd := *cur
 	upd.FirstName, upd.LastName, upd.Department, upd.Role = f.First, f.Last, f.Department, role
-	upd.RFIDUID, upd.AgencyName, upd.ValidUntil, upd.LoginMode = card, f.Agency, &vu, f.Mode
+	upd.AgencyName, upd.ValidUntil, upd.LoginMode = f.Agency, &vu, f.Mode
 	ok, err := h.users.UpdateExternal(ctx, &upd, f.Password)
 	if err != nil {
 		back("", err)

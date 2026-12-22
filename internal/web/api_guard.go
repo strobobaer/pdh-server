@@ -108,7 +108,6 @@ func (h *Handler) apiUserRegister(r *http.Request, in *users.CreateUserInput) (i
 	if code, msg := h.apiExtraUserGuard(req, "", &in.Department, string(in.Role)); code != 0 {
 		return code, msg
 	}
-	in.RFIDUID = optionalID(derefOr(in.RFIDUID, ""))
 	in.ManagerID = optionalID(derefOr(in.ManagerID, ""))
 	if in.ManagerID != nil && !bareUUIDRe.MatchString(*in.ManagerID) {
 		return http.StatusBadRequest, "ungültiger vorgesetzter"

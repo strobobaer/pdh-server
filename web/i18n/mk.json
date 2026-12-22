@@ -5937,5 +5937,16 @@
  "Anzeige wählen": "Изберете приказ",
  "Dauerhaft anzeigen": "Прикажувај постојано",
  "Wird geladen…": "Се вчитува…",
- "Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen": "Мерки, пријави, коментари, документи и причини"
+ "Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen": "Мерки, пријави, коментари, документи и причини",
+ "Die Karten-ID wird nie angezeigt, das PDH speichert nur eine Prüfsumme.": "ИД на картичката никогаш не се прикажува, PDH чува само контролен збир.",
+ "Diese Karte löschen? Danach melden sich alle Geräte der Person ab.": "Да се избрише ли оваа картичка? Потоа сите уреди на лицето се одјавуваат.",
+ "Karte anlernen": "Запиши картичка",
+ "Karten löschen: Seite Karten (Personal)": "Бришење картички: страница Картички (Персонал)",
+ "Keine Karte angelernt.": "Нема запишана картичка.",
+ "Neue Karte": "Нова картичка",
+ "RFID-Karten": "RFID картички",
+ "angelernt am": "запишана на",
+ "angelernte Karte": "запишана картичка",
+ "angelernte Karten": "запишани картички",
+ "letzte Anmeldung": "последна најава"
 }

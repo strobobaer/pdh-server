@@ -41,7 +41,7 @@ func TestTerminalLoginHandler(t *testing.T) {
 	inactive := e.user("lginact", "user", false)
 	sys := e.user("lgsys", "user", true)
 	pw := e.user("lgpw", "user", false)
-	uidOf := func(id, uid string) { e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, id, uid+e.sfx) }
+	uidOf := func(id, uid string) { e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2)) ON CONFLICT (uid_hash) DO UPDATE SET user_id = EXCLUDED.user_id`, id, uid+e.sfx) }
 	uidOf(pin, "DEADBEEF")
 	uidOf(nopin, "NOPIN-CARD")
 	uidOf(inactive, "INACT-CARD")

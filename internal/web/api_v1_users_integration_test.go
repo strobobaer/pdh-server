@@ -116,7 +116,7 @@ func TestAPIV1UsersReadNeedsRight(t *testing.T) {
 	victim := e.user("apivictim", e.roleTech, false)
 	mgr := e.user("apimgr", e.roleMgr, false)
 	card := "KARTEGEHEIM" + e.sfx
-	e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, victim, card)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2)) ON CONFLICT (uid_hash) DO UPDATE SET user_id = EXCLUDED.user_id`, victim, card)
 
 	if w := e.call("GET", "/users", tech, e.roleTech, ""); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), card) {
 		t.Errorf("Liste ohne Recht: %d, Karte sichtbar: %v", w.Code, strings.Contains(w.Body.String(), card))
@@ -206,12 +206,9 @@ func TestAPIV1RegisterAndDeactivateRank(t *testing.T) {
 			t.Errorf("%s: %s Konten angelegt", c.what, n)
 		}
 	}
-	// Die Karte kommt als angelernte Karte (Hash) in user_cards; das alte Feld bleibt leer.
-	if got := e.id(`SELECT count(*)::text FROM user_cards c JOIN users u ON u.id = c.user_id WHERE u.username = $1 AND c.uid_hash = pdh_card_hash($2)`, "apin5"+e.sfx, "Kapin5"+e.sfx); got != "1" {
-		t.Errorf("Kartennummer wird beim Anlegen nicht mehr übernommen: %q", got)
-	}
-	if got := e.id(`SELECT (rfid_uid IS NULL)::text FROM users WHERE username = $1`, "apin5"+e.sfx); got != "true" {
-		t.Error("das alte Kartenfeld wird beschrieben")
+	// Das Anlegen kennt keine Karte mehr (das alte Feld entfiel): eine mitgeschickte Kartennummer wird nirgends gespeichert.
+	if got := e.id(`SELECT count(*)::text FROM user_cards c JOIN users u ON u.id = c.user_id WHERE u.username = $1`, "apin5"+e.sfx); got != "0" {
+		t.Errorf("beim Anlegen wurde eine Karte angelernt: %q", got)
 	}
 	for _, c := range []struct {
 		what, uid, role, target string
@@ -277,7 +274,8 @@ func TestAPIV1LoginAnswerUniform(t *testing.T) {
 	u := e.user("apilogin", e.roleTech, false)
 	hash, err := bcrypt.GenerateFromPassword([]byte("Richtig-2026!"), bcrypt.DefaultCost)
 	e.must(err)
-	e.exec(`UPDATE users SET password_hash = $2, rfid_uid = $3 WHERE id = $1::uuid`, u, string(hash), "KLOGIN"+e.sfx)
+	e.exec(`UPDATE users SET password_hash = $2 WHERE id = $1::uuid`, u, string(hash))
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2))`, u, "KLOGIN"+e.sfx)
 	nopw := e.user("apinopw", e.roleTech, false)
 	e.exec(`UPDATE users SET password_hash = '' WHERE id = $1::uuid`, nopw)
 	login := func(name, pw string) (*httptest.ResponseRecorder, time.Duration) {
@@ -371,7 +369,7 @@ func TestEmptyCardNeverLogsIn(t *testing.T) {
 	e.grant(person, "system.override", "", true)
 	e.warm()
 	for _, stored := range []string{"", "  "} {
-		e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, person, stored)
+		e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2)) ON CONFLICT (uid_hash) DO UPDATE SET user_id = EXCLUDED.user_id`, person, stored)
 		for _, uid := range []string{"", " ", "\t", "\u00a0"} {
 			if u, err := e.h.users.GetByRFID(context.Background(), uid); err == nil {
 				t.Errorf("Karte %q trifft das Konto %s (gespeichert %q)", uid, u.Username, stored)
@@ -397,7 +395,7 @@ func TestEmptyCardNeverLogsIn(t *testing.T) {
 	}
 	// Gegenprobe: eine echte Nummer findet das Konto weiterhin, auch klein geschrieben und mit Leerzeichen
 	card := "KARTE" + e.sfx
-	e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, person, card)
+	e.exec(`INSERT INTO user_cards (user_id, uid_hash) VALUES ($1::uuid, pdh_card_hash($2)) ON CONFLICT (uid_hash) DO UPDATE SET user_id = EXCLUDED.user_id`, person, card)
 	if u, err := e.h.users.GetByRFID(context.Background(), " "+strings.ToLower(card)+" "); err != nil || u.ID != person {
 		t.Errorf("echte Karte nicht gefunden: %v", err)
 	}
