@@ -44,6 +44,7 @@ func (h *Handler) notifyMaintAssigned(ctx context.Context, assignee, title strin
 		return
 	}
 	h.systemNotify(ctx, to, maintAssignedText(title, due, taskID))
+	h.messengerNotify(ctx, msgEvAssigned, "maintenance_task", taskID, "", to)
 }
 
 // planTaskRecipients: zugewiesene Person und Mitglieder der zugewiesenen
@@ -92,6 +93,7 @@ func (h *Handler) notifyPlanTaskCreated(ctx context.Context, taskID, actorID str
 		return
 	}
 	h.systemNotify(ctx, to, maintAssignedText(title, due, taskID))
+	h.messengerNotify(ctx, msgEvAssigned, "maintenance_task", taskID, "", to)
 }
 
 // maintDetailNext: nächster Termin auf der Seite eines abgeschlossenen

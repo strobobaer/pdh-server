@@ -26,18 +26,19 @@ import (
 
 // Zwecke der Unterschlüssel (Teil der Ableitung – nie umbenennen).
 const (
-	purposePartner = "partner-credentials"
-	purposeConn    = "connections"
-	purposeDataNet = "datanet"
-	purposeESPPDH  = "esppdh"
-	purposeCache   = "cache"
-	purposeHMI     = "hmi-vnc"
-	purposeKiosk   = "kiosk-terminal"
-	purposeMailBr  = "mailbridge"
-	purposeNetwork = "network"
-	purposePKI     = "pki"
-	purposeVPN     = "vpn"
-	purposeMSToken = "microsoft-token" // eigenes Textformat (Base64 ohne Präfix), siehe microsoft_account.go
+	purposePartner   = "partner-credentials"
+	purposeConn      = "connections"
+	purposeDataNet   = "datanet"
+	purposeESPPDH    = "esppdh"
+	purposeCache     = "cache"
+	purposeHMI       = "hmi-vnc"
+	purposeKiosk     = "kiosk-terminal"
+	purposeMailBr    = "mailbridge"
+	purposeNetwork   = "network"
+	purposePKI       = "pki"
+	purposeVPN       = "vpn"
+	purposeMessenger = "messenger"       // Bot-Token und Chat-Adressen der Messenger-Anbindung (messenger.go)
+	purposeMSToken   = "microsoft-token" // eigenes Textformat (Base64 ohne Präfix), siehe microsoft_account.go
 )
 
 // secretKey bündelt den Zweck und den bisherigen (v1-)Schlüssel.

@@ -803,6 +803,7 @@ func (h *Handler) runObligationReminders(ctx context.Context) (int, error) {
 			continue
 		}
 		h.systemNotify(ctx, to, obligationReminderText(o, base))
+		h.messengerNotify(ctx, msgEvDue, "infrastructure", o.InfraID, o.ID+":"+o.State+":"+time.Now().Format("2006-01-02"), to)
 		sent++
 	}
 	return sent, nil

@@ -1,8 +1,11 @@
 package document
 
 import (
+	"slices"
 	"sort"
 	"strings"
+
+	"rsc.io/qr"
 
 	"pdh/internal/modules/protocol"
 )
@@ -44,6 +47,37 @@ type ScreenObj struct {
 	Fit         string      `json:"fit,omitempty"`
 	Alt         string      `json:"alt,omitempty"`
 	Format      string      `json:"format,omitempty"` // Uhr/Datum: Format (ClockFormats), der Bildschirm rechnet mit seiner Ortszeit
+	// Paket 2: Daten-Objekte. Live: Folienart des Live-Objekts, Label: Bezeichnung des Messwerts. Die Daten stehen nicht hier,
+	// sondern je Kennung (ID) in „lives“ und „values“ der Folienliste – sie hängen an den Rechten des Betrachters. QR: fertig
+	// berechnete Module (kein Aufruf nach außen, auch offline darstellbar).
+	LiveKind string    `json:"live,omitempty"`
+	Label    string    `json:"label,omitempty"`
+	QR       *ScreenQR `json:"qr,omitempty"`
+}
+
+// ScreenQR: ein QR-Code als Quadrat aus N × N Modulen; Bits hat N·N Zeichen „0“ oder „1“ (zeilenweise, 1 = dunkel).
+type ScreenQR struct {
+	N    int    `json:"n"`
+	Bits string `json:"bits"`
+}
+
+// qrScreen berechnet die Module eines QR-Codes (Fehlerkorrektur M); false, wenn der Text sich nicht kodieren lässt.
+func qrScreen(text string) (*ScreenQR, bool) {
+	code, err := qr.Encode(text, qr.M)
+	if err != nil || code.Size <= 0 {
+		return nil, false
+	}
+	b := make([]byte, 0, code.Size*code.Size)
+	for y := 0; y < code.Size; y++ {
+		for x := 0; x < code.Size; x++ {
+			if code.Black(x, y) {
+				b = append(b, '1')
+			} else {
+				b = append(b, '0')
+			}
+		}
+	}
+	return &ScreenQR{N: code.Size, Bits: string(b)}, true
 }
 
 // ScreenRun: ein Textabschnitt (Size in Prozent der Breite, 0 = die Größe des Objekts).
@@ -169,6 +203,27 @@ func screenObject(e protocol.Element, vars map[string]string, W, H, margin, y0 f
 		o.Type, o.Format = "clock", e.Field
 	case protocol.ElImage:
 		o.Type, o.Image = "image", e.Field
+	case protocol.ElLive:
+		// Nur Live-Objekte mit Kennung stehen frei auf der Folie; die ganze-Fläche-Folien der alten Arten zeichnet der Player selbst.
+		if e.Live == nil || e.ID == "" || !slices.Contains(EmbedLiveKinds, e.Live.Kind) {
+			return ScreenObj{}, false
+		}
+		o.Type, o.LiveKind = "live", e.Live.Kind
+	case protocol.ElValue:
+		if e.Value == nil || e.ID == "" {
+			return ScreenObj{}, false
+		}
+		o.Type, o.Label = "value", strings.TrimSpace(fillVars(e.Value.Label, vars))
+	case protocol.ElQR:
+		text := strings.TrimSpace(fillVars(e.Text, vars))
+		if text == "" || len([]rune(text)) > MaxQRText {
+			return ScreenObj{}, false
+		}
+		q, ok := qrScreen(text)
+		if !ok {
+			return ScreenObj{}, false
+		}
+		o.Type, o.QR, o.Text = "qr", q, ""
 	default:
 		return ScreenObj{}, false
 	}

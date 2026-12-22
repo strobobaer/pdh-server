@@ -103,6 +103,8 @@ var permImplies = map[string][]string{
 	"system.snmp_admin": {"system.snmp"}, "system.file_mirror_admin": {"system.file_mirror"},
 	"system.nextcloud_drives_write": {"system.nextcloud_drives"},
 	"system.service_update_run":     {"system.service_update"}, // Zusatzdienste aktualisieren schließt das Sehen der Updates ein
+	// Messenger: Einrichten und Sperren schließen das Ansehen der Kopplungen ein (messenger.use ist eigenständig)
+	"messenger.setup": {"messenger.view"}, "messenger.block": {"messenger.view"},
 }
 
 // permStandalone: Rechte ohne Kette – mit Begründung (Entwurf 3.3 und Bereiche ohne Leserecht).
@@ -114,6 +116,7 @@ var permStandalone = map[string]string{
 	"services.view":               "Dienste: nur Lesestufe, es gibt kein Tätigkeitsrecht darüber",
 	"services.terminal":           "Shell auf dem Linux-Host: nur einzeln, nur überall",
 	"lab.request":                 "Antrag stellen: schließt nicht ein, alle Prüfaufträge der Abteilung zu sehen",
+	"messenger.use":               "eigene Kanäle koppeln („Meine Kanäle“): betrifft nur die eigene Person, geht an alle Rollen und schließt kein Ansehen fremder Kopplungen ein",
 	"app.use":                     "Zugang eines Telefons",
 	"app.create":                  "App: keine Lesestufe, eigener Zugang",
 	"app.cockpit":                 "App: eigene Funktion",

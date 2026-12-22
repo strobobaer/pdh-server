@@ -36,6 +36,41 @@ im Kapitel „Versionen & Updates“ an.
 
 - Neue Rechte „E-Mail-Eingang: Prüfliste ansehen und entscheiden“ und „E-Mail-Eingang: Administrator“ (Kategorie Vorgänge, nur überall). Sie sind zunächst nur der Rolle Administrator gegeben. Der Haken „Broker für E-Mail-Eingang“ gibt allein keinen Zugriff.
 - Anhänge aus Mails liegen in einem Ordner, den /uploads nie herausgibt; die Prüfliste liefert nur geprüfte Anhänge und nur als Download.
+## [0.82.350] – 2026-12-22
+
+### Neu
+
+- Designer, Paket 2 „Folie: Datenobjekte“: Auf einer Eigenen Folie setzt du jetzt Vorgänge, Statistik, Plan, Aufgaben und Projekte als frei verschiebbare und skalierbare Objekte auf die Fläche (Werkzeugleiste „Daten …“). Die Zahlen werden bei jedem Anzeigen neu geholt.
+- Neues Objekt „Messwert“: zeigt eine Kennzahl aus einem Energiezähler, einer Messung an einer Anlage oder einem Import, mit Einheit, Nachkommastellen, Warn- und Kritisch-Schwelle und dem Hinweis „veraltet“.
+- Neues Objekt „QR-Code“ für Links und kurze Texte.
+- Fünf neue Folienvorlagen (Störungen und Tickets, Zwei Statistiken, Plan und Aufgaben, Tafel, Info mit QR-Code) und sechs fertige Bausteine zum Einfügen.
+- „Echte Daten zeigen“ ersetzt in der Vorschau des Editors die Platzhalter durch die Daten, die du selbst sehen darfst.
+
+### Geändert
+
+- Bildschirmschoner: Eine Eigene Folie mit Datenobjekten zählt als Datenfolie. Sie braucht die Freigabe, es gilt die Abteilungsgrenze des Schoners, und Objekte ohne erlaubte Daten werden weggelassen.
+
+### Sicherheit
+
+- Ein Messwert wird nur gezeigt, wenn seine Quelle zu einer Anlage gehört, die der Betrachter sehen darf; im Editor lassen sich nur Quellen wählen, die du selbst sehen darfst. Die Quelle selbst gelangt nie in die Anzeige.
+- Ändert jemand ohne das Recht „Folien für den Bildschirmschoner freigeben“ die Datenobjekte einer freigegebenen Folie, nimmt PDH die Freigabe zurück.
+
+## [0.82.347] – 2026-12-22
+
+### Neu
+
+- Messenger (Telegram): Hinweise „Mir zugewiesen“, Alarm bei Störungen, Fälligkeiten und Antworten kommen auf Wunsch als kurze Telegram-Nachricht mit Link. Einrichtung unter Verwaltung → Messenger, Kopplung unter Meine Kanäle (Code, 10 Minuten gültig). Die Nachrichten nennen nur die Art und den Link, keinen Titel.
+
+### Sicherheit
+
+- Bot-Token verschlüsselt gespeichert und nie wieder angezeigt. Kopplung nur mit einmaligem Code; fremde Chats, falsche oder abgelaufene Codes und gesperrte Personen werden abgewiesen. Die Kopplung endet mit dem Konto bzw. dem Einsatzende.
+
+## [0.82.346] – 2026-12-22
+
+### Neu
+
+- Grundlage für den Messenger: Kanalschnittstelle, Warteschlangen für Ein- und Ausgang, Protokoll und die Rechte „Messenger nutzen/ansehen/einrichten/sperren/verwalten“.
+
 ## [0.82.345] – 2026-12-22
 
 ### Neu

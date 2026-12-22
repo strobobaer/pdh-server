@@ -102,6 +102,7 @@ type BaseData struct {
 
 	// Auto-Logout / Systemnutzer-Override (siehe base.gohtml Script-Block)
 	CanChangePassword      bool         // Benutzermenü: Knopf „Passwort ändern“ (nur Konten mit lokalem Passwort)
+	CanUseMessenger        bool         // Benutzermenü: „Meine Kanäle“ (messenger.use, messenger_pages.go)
 	CanEnrollCard          bool         // Benutzermenü: „Meine Karten“ (nur am Terminal, an dem das Anlernen erlaubt ist, user_cards.go)
 	IsSystemUser           bool         // Session bleibt dauerhaft eingeloggt, kein Inaktivitäts-Timer
 	IsOverrideSession      bool         // aktuell per Override auf einem Systemnutzer angemeldet
@@ -507,6 +508,7 @@ type Handler struct {
 	userByIDFn    func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
 	saverReadFn   func(context.Context) (saverSettings, error)       // nil → app_settings lesen (Tests)
 	db            *pgxpool.Pool
+	messenger     messengerState // Messenger-Anbindung (messenger.go)
 	saverCache    saverSettingsCache
 	saverDocCache saverDocStore // Folien des Bildschirmschoners je Profil und Zone, 60 s (screensaver.go)
 	throttleOnce  sync.Once     // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
@@ -986,6 +988,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/design/d/{id}/edit", h.DesignSlideEdit)      // Profil Folie: Zeichenfläche (design_slide.go)
 	r.Post("/design/d/{id}/save", h.DesignSlideSave)     // Folie speichern (neue Revision)
 	r.Post("/design/d/{id}/duplicate", h.DesignSlideDuplicate)
+	r.Get("/design/d/{id}/pick", h.DesignSlidePick)        // Datenobjekte: Auswahl der Quellen (design_slide_data.go)
+	r.Post("/design/d/{id}/preview", h.DesignSlidePreview) // Datenobjekte: echte Werte für die Zeichenfläche
 	r.Post("/design/slides/new", h.DesignSlideNew)       // neue eigene Folie aus einer Vorlage
 	r.Get("/forms", h.FormFillList)
 	r.Get("/forms/instances", h.FormInstList)
@@ -1782,6 +1786,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/abteilung/freigeben", h.AdminHomeUnlock) // Kennwort für fremde Abteilung (admin_home.go)
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)
+	h.messengerRoutes(r) // Messenger: Meine Kanäle, Verwaltung → Messenger (messenger_pages.go)
 	h.securityRoutes(r)                                                     // Seite Security, Sammelweg fuer CSP-Meldungen (security_page.go)
 	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
@@ -2349,6 +2354,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		IsSystemUser:           u.IsSystemUser,
 		CanChangePassword:      canChangeOwnPassword(u, isOverride),
 		CanEnrollCard:          isOverride && h.canEnrollCardHere(r, u),
+		CanUseMessenger:        h.rbac.HasPermissionForUser(u.ID, string(u.Role), permMessengerUse) && !u.IsSystemUser,
 		IsOverrideSession:      isOverride,
 		IsBoardVisit:           isBoardVisit(r),
 		IdleTimeoutMinutes:     h.rbac.IdleTimeoutMinutes(),

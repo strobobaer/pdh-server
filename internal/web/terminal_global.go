@@ -256,25 +256,27 @@ func (h *Handler) terminalPermittedInfra(gi *globalInfra, v slideViewer, perm st
 // ---- slides.json ----
 
 type terminalSlideJSON struct {
-	ID           string            `json:"id"`
-	Kind         string            `json:"kind"`
-	Title        string            `json:"title"`
-	Body         string            `json:"body"`
-	Duration     int               `json:"duration"`
-	ImageURL     string            `json:"image_url"`
-	Faults       []terminalItem    `json:"faults"`
-	Tickets      []terminalItem    `json:"tickets"`
-	FaultsTotal  int               `json:"faults_total"`
-	TicketsTotal int               `json:"tickets_total"`
-	Stats        *terminalStats    `json:"stats,omitempty"`
-	Days         int               `json:"days,omitempty"`
-	URL          string            `json:"url,omitempty"`
-	Reload       int               `json:"reload,omitempty"` // Art website: Minuten bis zum Neuladen
-	Plan         *planSlideData    `json:"plan,omitempty"`   // Planungsfolien (plan_*)
-	Tasks        *tasksSlideData   `json:"tasks,omitempty"`  // Aufgabenfolie
-	Year         *projectsYearData `json:"year,omitempty"`   // Projekt-Jahresband
-	Doc          json.RawMessage   `json:"doc,omitempty"`    // frei gestaltete Folie (Art dokument): Objekte in Prozent der Folie
-	AssetBase    string            `json:"asset_base,omitempty"` // Adresse der Bilder einer frei gestalteten Folie (Bildkennung anhängen)
+	ID           string                       `json:"id"`
+	Kind         string                       `json:"kind"`
+	Title        string                       `json:"title"`
+	Body         string                       `json:"body"`
+	Duration     int                          `json:"duration"`
+	ImageURL     string                       `json:"image_url"`
+	Faults       []terminalItem               `json:"faults"`
+	Tickets      []terminalItem               `json:"tickets"`
+	FaultsTotal  int                          `json:"faults_total"`
+	TicketsTotal int                          `json:"tickets_total"`
+	Stats        *terminalStats               `json:"stats,omitempty"`
+	Days         int                          `json:"days,omitempty"`
+	URL          string                       `json:"url,omitempty"`
+	Reload       int                          `json:"reload,omitempty"`     // Art website: Minuten bis zum Neuladen
+	Plan         *planSlideData               `json:"plan,omitempty"`       // Planungsfolien (plan_*)
+	Tasks        *tasksSlideData              `json:"tasks,omitempty"`      // Aufgabenfolie
+	Year         *projectsYearData            `json:"year,omitempty"`       // Projekt-Jahresband
+	Lives        map[string]terminalSlideJSON `json:"lives,omitempty"`      // Live-Objekte einer frei gestalteten Folie je Objektkennung
+	Values       map[string]slideValueJSON    `json:"values,omitempty"`     // Messwerte einer frei gestalteten Folie je Objektkennung
+	Doc          json.RawMessage              `json:"doc,omitempty"`        // frei gestaltete Folie (Art dokument): Objekte in Prozent der Folie
+	AssetBase    string                       `json:"asset_base,omitempty"` // Adresse der Bilder einer frei gestalteten Folie (Bildkennung anhängen)
 	// Aussehen der Textfolie (immer die wirksamen Werte, Standard Schwarz/Hellgrau/Systemschrift; nur Art text)
 	TextBG   string `json:"bg,omitempty"`
 	TextFG   string `json:"fg,omitempty"`
@@ -347,7 +349,7 @@ func (h *Handler) buildSlidesDoc(ctx context.Context, v slideViewer) (terminalSl
 	if err != nil {
 		return doc, err
 	}
-	slides, screens, err := h.slideDocView(ctx, slides, time.Now())
+	slides, screens, dataObjs, err := h.slideDocView(ctx, slides, time.Now())
 	if err != nil {
 		return doc, err
 	}
@@ -355,7 +357,8 @@ func (h *Handler) buildSlidesDoc(ctx context.Context, v slideViewer) (terminalSl
 	sum := sha256.New()
 	shown := []terminalSlide{}
 	for _, s := range slides {
-		if v.Saver && (!s.SaverRelease || (slideIsData(s.Kind) && !v.dataAllowed())) {
+		// Eine frei gestaltete Folie mit Datenobjekten (Live, Messwert) ist beim Schoner eine Datenfolie.
+		if v.Saver && (!s.SaverRelease || ((slideIsData(s.Kind) || len(dataObjs[s.ID]) > 0) && !v.dataAllowed())) {
 			continue
 		}
 		js := terminalSlideJSON{ID: s.ID, Kind: s.Kind, Title: s.Title, Body: s.Body, Duration: s.DurationSeconds,
@@ -371,93 +374,20 @@ func (h *Handler) buildSlidesDoc(ctx context.Context, v slideViewer) (terminalSl
 		// Beitrag dieser Folie zur Version; erst übernommen, wenn die Folie bleibt
 		var hash bytes.Buffer
 		fmt.Fprintf(&hash, "S|%s|%s|%d|%d|%d\n", s.ID, s.Kind, s.UpdatedAt.UnixNano(), s.Position, s.DurationSeconds)
-		if s.Kind == slideKindVorgaenge {
-			if gi == nil {
-				if gi, err = h.loadGlobalInfra(ctx); err != nil {
-					return doc, err
-				}
-			}
-			set := gi.infraSet(s)
-			allowed := 0
-			if s.ShowFaults {
-				ids := h.terminalPermittedInfra(gi, v, "faults.view", set)
-				allowed += len(ids)
-				if js.Faults, js.FaultsTotal, err = h.slideItems(ctx, gi, "faults", terminalFaultOpenCond, ids); err != nil {
-					return doc, err
-				}
-			}
-			if s.ShowTickets {
-				ids := h.terminalPermittedInfra(gi, v, "tickets.view", set)
-				allowed += len(ids)
-				if js.Tickets, js.TicketsTotal, err = h.slideItems(ctx, gi, "tickets", terminalTicketOpenCond, ids); err != nil {
-					return doc, err
-				}
-			}
-			if v.Saver && allowed == 0 {
-				continue // keine erlaubte Anlage: leere Folie entfällt
-			}
-			for _, it := range js.Faults {
-				fmt.Fprintf(&hash, "F|%s|%s|%s|%s\n", it.ID, it.Status, it.Title, it.Path)
-			}
-			for _, it := range js.Tickets {
-				fmt.Fprintf(&hash, "T|%s|%s|%s|%s\n", it.ID, it.Status, it.Title, it.Path)
-			}
-			fmt.Fprintf(&hash, "N|%d|%d\n", js.FaultsTotal, js.TicketsTotal)
+		keep, err := h.slideFill(ctx, v, &gi, s, &js, &hash)
+		if err != nil {
+			return doc, err
 		}
-		if slideIsStats(s.Kind) {
-			if gi == nil {
-				if gi, err = h.loadGlobalInfra(ctx); err != nil {
-					return doc, err
-				}
-			}
-			perm := map[string]string{slideKindStatsFaults: "faults.view", slideKindStatsTickets: "tickets.view", slideKindStatsSetup: "setup.view", slideKindStatsDown: permDowntimeView}[s.Kind]
-			ids := h.terminalPermittedInfra(gi, v, perm, gi.infraSet(s))
-			if v.Saver && len(ids) == 0 {
-				continue
-			}
-			if js.Stats, err = h.slideStatsCached(ctx, v.UserID, s.Kind, s.StatsDays, ids); err != nil {
+		if !keep {
+			continue
+		}
+		if objs := dataObjs[s.ID]; len(objs) > 0 {
+			if js.Lives, js.Values, err = h.slideDataObjects(ctx, v, &gi, s, objs, &hash); err != nil {
 				return doc, err
 			}
-			js.Days = s.StatsDays
-		}
-		if slideIsPlan(s.Kind) {
-			// Wie bei den Statistikfolien nicht in der Version: die Folie holt ihre Daten beim Erscheinen neu.
-			if js.Plan, err = h.planSlide(ctx, v, s, time.Now()); err != nil {
-				return doc, err
+			if v.Saver && len(js.Lives)+len(js.Values) == 0 {
+				continue // beim Schoner nichts Erlaubtes übrig: die Folie entfällt
 			}
-			if js.Plan == nil {
-				continue
-			}
-		}
-		if s.Kind == slideKindTasks {
-			if js.Tasks, err = h.tasksSlide(ctx, v, s, time.Now()); err != nil {
-				return doc, err
-			}
-			if js.Tasks == nil {
-				continue
-			}
-		}
-		if s.Kind == slideKindProjectsYear {
-			if js.Year, err = h.projectsYearSlide(ctx, v, s, time.Now()); err != nil {
-				return doc, err
-			}
-			if js.Year == nil {
-				continue
-			}
-			js.Duration = js.Year.Seconds
-		}
-		if s.Kind == slideKindGrafana {
-			// Nie im Schoner (Weg 1): Er läuft ohne Sitzung – /grafana/… führte zum Leitstand –, und Grafana kennt
-			// weder Anlagen noch Abteilungen (auch externe Dashboards nicht). Eine alte Freigabe wirkt nicht.
-			if v.Saver {
-				continue
-			}
-			js.URL = slideGrafanaSrc(s.URL)
-			fmt.Fprintf(&hash, "G|%s|%s\n", s.ID, js.URL)
-		}
-		if s.Kind == slideKindWebsite {
-			js.URL, js.Reload = s.URL, s.ReloadMinutes
-			fmt.Fprintf(&hash, "W|%s|%s|%d\n", s.ID, s.URL, s.ReloadMinutes)
 		}
 		sum.Write(hash.Bytes())
 		shown = append(shown, s)

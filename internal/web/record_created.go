@@ -70,6 +70,7 @@ func (h *Handler) notifyRecordCreated(ctx context.Context, module, rec string) {
 			who = "PDH"
 		}
 		h.systemNotify(ctx, assignees, fmt.Sprintf("📌 Neu für dich: %s **%s** – angelegt von %s.\n%s", mi.Label, ci.title, who, link))
+		h.messengerNotify(ctx, msgEvAssigned, module, rec, "", h.constructionRecipients(ctx, module, rec, assignees))
 	}
 
 	// Broker-Verteilung, falls niemand zugewiesen ist

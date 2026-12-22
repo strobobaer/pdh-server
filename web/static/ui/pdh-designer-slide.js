@@ -12,7 +12,10 @@
   var CLOCKS = ['time', 'time_s', 'date', 'date_long', 'weekday_date', 'datetime'];
   var PARAS = ['', 'p', 'h1', 'h2', 'li', 'ol'];
   var HEX = /^#[0-9a-f]{6}$/;
-  var TYPES = ['stext', 'rect', 'line', 'image', 'clock', 'keep'];
+  var TYPES = ['stext', 'rect', 'line', 'image', 'clock', 'live', 'value', 'qr', 'keep'];
+  var VALUE_SRC = ['meter', 'measure', 'mapping'];
+  var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  var MAX_QR = 500;
   var CLOCK_LABELS = { time: 'Uhrzeit', time_s: 'Uhrzeit mit Sekunden', date: 'Datum', date_long: 'Datum ausgeschrieben', weekday_date: 'Wochentag und Datum', datetime: 'Datum und Uhrzeit' };
 
   function r2(v) { return Math.round(v * 100) / 100; }
@@ -52,6 +55,13 @@
   function kernObject(e, i) {
     var o = { id: e.id || 'o' + (i + 1), name: e.name || '', x: e.x, y: e.y, w: e.w, h: e.h, locked: !!e.locked, hidden: !!e.hidden };
     switch (e.type) {
+      case 'live': // Datenobjekt (Paket 2): Einstellungen wie bei einer Datenfolie
+        if (e.live && typeof e.live === 'object') { o.type = 'live'; o.style = {}; o.live = copy(e.live); return o; }
+        break;
+      case 'value': // Messwert
+        if (e.value && typeof e.value === 'object') { o.type = 'value'; o.style = kernStyle(e.style); o.value = copy(e.value); return o; }
+        break;
+      case 'qr': o.type = 'qr'; o.style = kernStyle(e.style); o.text = e.text || ''; return o;
       case 'text':
         o.type = 'stext'; o.style = kernStyle(e.style);
         o.sruns = Array.isArray(e.runs) && e.runs.length ? copy(e.runs) : [{ text: e.text || '', para: 'p' }];
@@ -137,6 +147,9 @@
       case 'rect': e.type = 'box'; e.style = serverStyle(o.style); break;
       case 'line': e.type = 'line'; e.style = serverStyle(o.style, true); break;
       case 'clock': e.type = 'clock'; e.field = CLOCKS.indexOf(o.format) >= 0 ? o.format : 'time'; e.style = serverStyle(o.style); break;
+      case 'live': e.type = 'live'; e.live = copy(o.live || {}); e.style = serverStyle(o.style); break;
+      case 'value': e.type = 'value'; e.value = copy(o.value || {}); e.style = serverStyle(o.style); break;
+      case 'qr': e.type = 'qr'; e.text = String(o.text || ''); e.style = serverStyle(o.style); break;
       case 'image':
         e.type = 'image'; e.style = serverStyle(o.style);
         if (o.asset) e.asset = o.asset; else delete e.asset;
@@ -291,6 +304,125 @@
     props: []
   });
 
+  // ---------- Datenobjekte (Paket 2, 0.82.350) ----------
+  // Live-Objekte (Vorgangsliste, Statistik, Plan, Aufgaben, Projektband), Messwert und QR-Code. Hier steht nur Ort, Größe und
+  // Einstellung; die Daten holt der Server beim Anzeigen mit den Rechten des Betrachters (slides.json). Die Vorschau lädt sie
+  // mit den Rechten des Gestaltenden (B.urls.preview). Der Browser entscheidet nichts über Rechte.
+
+  var preview = { lives: {}, values: {} };   // Daten der Vorschau je Objektkennung
+  var NAMES = {};                            // gewählte Quellen und Anlagen: Kennung -> Name (nur Anzeige)
+  var LIVE_LABEL = {};
+  (B.liveKinds || []).forEach(function (k) { LIVE_LABEL[k.key] = k.label; });
+  function isStats(k) { return /^stats_/.test(k); }
+  function isPlan(k) { return /^plan_/.test(k); }
+  function liveDefaults(kind) {
+    var l = { kind: kind };
+    if (kind === 'vorgaenge') { l.show_faults = true; l.show_tickets = true; }
+    else if (isStats(kind)) l.stats_days = 7;
+    else if (isPlan(kind)) l.plan_range = 'today';
+    else if (kind === 'tasks') l.task_range = 'week';
+    else if (kind === 'projects_year') l.year_mode = 'current';
+    return l;
+  }
+  var ENUM = {
+    plan_range: { today: 'Heute', week: 'Diese Woche', next_week: 'Nächste Woche', days: 'Nächste N Tage' },
+    task_range: { week: 'Bis Ende dieser Woche', '2w': '2 Wochen', '4w': '4 Wochen', '8w': '8 Wochen', '12w': '12 Wochen', date: 'Bis zu einem Datum' },
+    year_mode: { current: 'Aktuelles Jahr', next: 'Nächstes Jahr', rolling: 'Ab heute 12 Monate' },
+    stats_days: { 7: '7 Tage (je Tag)', 30: 'Letzte 5 Wochen (je Woche)' }
+  };
+  function cleanIds(a) { return (Array.isArray(a) ? a : []).filter(function (x) { return typeof x === 'string' && UUID.test(x); }).slice(0, 200); }
+  function sanitizeLive(r) {
+    var l = { kind: typeof r.kind === 'string' && LIVE_LABEL[r.kind] ? r.kind : 'vorgaenge' };
+    if (typeof r.title === 'string' && r.title) l.title = r.title.slice(0, 120);
+    var ii = cleanIds(r.infra_ids); if (ii.length) l.infra_ids = ii;
+    var dd = cleanIds(r.department_ids); if (dd.length) l.department_ids = dd;
+    if (r.show_faults === true) l.show_faults = true;
+    if (r.show_tickets === true) l.show_tickets = true;
+    if (r.stats_days === 7 || r.stats_days === 30) l.stats_days = r.stats_days;
+    if (own(ENUM.plan_range, r.plan_range)) l.plan_range = r.plan_range;
+    if (r.plan_days >= 1 && r.plan_days <= 31) l.plan_days = Math.round(r.plan_days);
+    if (own(ENUM.task_range, r.task_range)) l.task_range = r.task_range;
+    if (typeof r.task_until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.task_until)) l.task_until = r.task_until;
+    if (own(ENUM.year_mode, r.year_mode)) l.year_mode = r.year_mode;
+    if (r.only_active === true) l.only_active = true;
+    if (typeof r.shift_plan_id === 'string' && UUID.test(r.shift_plan_id)) l.shift_plan_id = r.shift_plan_id;
+    return l;
+  }
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+  function sanitizeValue(r) {
+    var v = { src: VALUE_SRC.indexOf(r.src) >= 0 ? r.src : 'meter' };
+    if (typeof r.ref === 'string' && UUID.test(r.ref)) v.ref = r.ref;
+    if (typeof r.field === 'string' && UUID.test(r.field)) v.field = r.field;
+    if (typeof r.label === 'string' && r.label) v.label = r.label.slice(0, 80);
+    if (typeof r.unit === 'string' && r.unit) v.unit = r.unit.slice(0, 20);
+    if (r.decimals >= 1 && r.decimals <= 6) v.decimals = Math.round(r.decimals);
+    if (num(r.warn) != null) v.warn = r.warn;
+    if (num(r.crit) != null) v.crit = r.crit;
+    if (r.dir === 'above' || r.dir === 'below') v.dir = r.dir;
+    if (r.stale_min >= 1 && r.stale_min <= 10080) v.stale_min = Math.round(r.stale_min);
+    return v;
+  }
+  var DATA_PROPS = [];
+  function placeholderFor(e, text) { e.classList.add('pdh-d-ph'); e.setAttribute('data-ph', text); }
+
+  K.register('live', {
+    label: 'Daten',
+    defaults: function () { return { x: 12, y: 30, w: 296, h: 130, style: {}, live: liveDefaults('vorgaenge') }; },
+    ownKeys: ['live'],
+    sanitize: function (o, r) { o.live = sanitizeLive(r.live && typeof r.live === 'object' ? r.live : {}); },
+    draw: function (e, o) {
+      var pv = own(preview.lives, o.id) ? preview.lives[o.id] : null;
+      var body = pv && G.pdhSlides && G.pdhSlides.drawLive ? G.pdhSlides.drawLive(pv) : null;
+      if (body) { e.classList.add('sd-live'); e.appendChild(body); return; }
+      placeholderFor(e, (LIVE_LABEL[o.live && o.live.kind] || T('Daten der Folie')) + (o.live && o.live.title ? ': ' + o.live.title : ''));
+    },
+    props: DATA_PROPS
+  });
+  K.register('value', {
+    label: 'Messwert',
+    defaults: function () { return { x: 24, y: 40, w: 90, h: 50, style: {}, value: { src: 'meter', decimals: 1 } }; },
+    ownKeys: ['value'],
+    sanitize: function (o, r) { o.value = sanitizeValue(r.value && typeof r.value === 'object' ? r.value : {}); },
+    draw: function (e, o, ctx) {
+      ctx.applyBoxStyle(e, o.style, ctx);
+      var pv = own(preview.values, o.id) ? preview.values[o.id] : null;
+      if (pv) { e.classList.add('sd-value'); e.appendChild(D.drawValue(pv)); return; }
+      placeholderFor(e, (o.value && o.value.label) || T('Messwert'));
+    },
+    props: [
+      { key: 'style.bg', kind: 'color', label: 'Hintergrund' },
+      { key: 'style.radius', kind: 'number', label: 'Eckenradius (mm)', min: 0, max: 50 }
+    ]
+  });
+  K.register('qr', {
+    label: 'QR-Code',
+    defaults: function () { return { x: 24, y: 40, w: 50, h: 50, style: {}, text: '' }; },
+    ownKeys: ['text'],
+    sanitize: function (o, r) { o.text = typeof r.text === 'string' ? r.text.slice(0, MAX_QR) : ''; },
+    draw: function (e, o, ctx) {
+      ctx.applyBoxStyle(e, o.style, ctx);
+      e.classList.add('sd-qr');
+      var NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg');
+      s.setAttribute('viewBox', '0 0 21 21'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', T('QR-Code'));
+      // Bild des Platzhalters: drei Suchquadrate; der echte Code entsteht beim Anzeigen aus dem Text
+      [[0, 0], [14, 0], [0, 14]].forEach(function (c) {
+        var r1 = document.createElementNS(NS, 'path');
+        r1.setAttribute('d', 'M' + c[0] + ' ' + c[1] + 'h7v7h-7z M' + (c[0] + 1) + ' ' + (c[1] + 1) + 'v5h5v-5z M' + (c[0] + 2) + ' ' + (c[1] + 2) + 'h3v3h-3z');
+        r1.setAttribute('fill', 'black'); r1.setAttribute('fill-rule', 'evenodd');
+        s.appendChild(r1);
+      });
+      var dots = document.createElementNS(NS, 'path');
+      dots.setAttribute('d', 'M9 0h2v2h-2z M12 3h2v2h-2z M9 6h3v2h-3z M0 9h2v2h-2z M3 9h3v2h-3z M8 9h2v3h-2z M12 9h4v2h-4z M18 9h3v3h-3z M9 14h3v2h-3z M14 14h2v3h-2z M17 17h4v2h-4z M9 18h2v3h-2z');
+      dots.setAttribute('fill', 'black');
+      s.appendChild(dots);
+      e.appendChild(s);
+    },
+    props: [
+      { key: 'text', kind: 'text', label: 'Text oder Adresse im QR-Code' },
+      { key: 'style.bg', kind: 'color', label: 'Hintergrund' }
+    ]
+  });
+
   var master = { bg: '', fg: '', font: '' };
   var m0 = (B.def.masters && B.def.masters[0]) || {};
   master.bg = hex(m0.bg) || '#000000'; master.fg = hex(m0.fg) || '#d0d0d0'; master.font = m0.font || 'system';
@@ -333,7 +465,9 @@
       .then(function (res) {
         saving = false;
         if (res.s === 200 && res.j.ok) {
-          rev = res.j.rev; setDirty(false); say(T('Gespeichert – die Folie läuft jetzt in dieser Fassung auf den Bildschirmen.'));
+          rev = res.j.rev; setDirty(false);
+          say(res.j.saverRevoked ? T('Gespeichert. Die Freigabe für den Bildschirmschoner ist zurückgenommen, weil die Daten der Folie geändert sind – wer sie freigeben darf, schaltet sie in der Folienliste wieder frei.') : T('Gespeichert – die Folie läuft jetzt in dieser Fassung auf den Bildschirmen.'));
+          if (res.j.saverRevoked) B.saverOn = false;
           B.def = currentDef();
           refreshThumb();
         } else if (res.s === 409 && res.j.conflict) {
@@ -376,7 +510,8 @@
 
   tools.appendChild(btn(T('Text'), 'ti-text-size', function () { addObj('stext'); }));
   tools.appendChild(btn(T('Bild'), 'ti-photo', function () { pickImage(function (id) { addObj('image', { asset: id, x: 24, y: 40, w: 100, h: 80 }); }); }));
-  tools.appendChild(btn(T('Rechteck'), 'ti-square', function () { addObj('rect', { x: 24, y: 40, w: 80, h: 40, style: { bg: '#2f6fed' } }); }));
+  var BOX_BG = '#2f6fed';
+  tools.appendChild(btn(T('Rechteck'), 'ti-square', function () { addObj('rect', { x: 24, y: 40, w: 80, h: 40, style: { bg: BOX_BG } }); }));
   tools.appendChild(btn(T('Linie'), 'ti-minus', function () { addObj('line', { style: { fg: master.fg, border: 0.6 } }); }));
   var clockSel = el('select', 'form-input ds-sel');
   clockSel.setAttribute('aria-label', T('Uhr oder Datum einfügen'));
@@ -384,6 +519,52 @@
   CLOCKS.forEach(function (c) { var o = el('option', null, T(CLOCK_LABELS[c])); o.value = c; clockSel.appendChild(o); });
   clockSel.addEventListener('change', function () { if (clockSel.value) addObj('clock', { format: clockSel.value }); clockSel.value = ''; });
   tools.appendChild(clockSel);
+  // Datenobjekte einfügen: Live-Arten, Messwert, QR-Code (höchstens B.maxData Objekte mit Daten je Folie)
+  function dataCount() { return api.serialize().pages[0].body.filter(function (o) { return o.type === 'live' || o.type === 'value'; }).length; }
+  var dataSel = el('select', 'form-input ds-sel');
+  dataSel.setAttribute('aria-label', T('Daten oder QR-Code einfügen'));
+  var d0 = el('option', null, T('Daten …')); d0.value = ''; dataSel.appendChild(d0);
+  (B.liveKinds || []).forEach(function (k) { var op = el('option', null, k.label); op.value = 'live:' + k.key; dataSel.appendChild(op); });
+  var dv = el('option', null, T('Messwert')); dv.value = 'value'; dataSel.appendChild(dv);
+  var dq = el('option', null, T('QR-Code')); dq.value = 'qr'; dataSel.appendChild(dq);
+  dataSel.addEventListener('change', function () {
+    var v = dataSel.value; dataSel.value = '';
+    if (!v) return;
+    if (v !== 'qr' && dataCount() >= (B.maxData || 12)) { say(T('Mehr Datenobjekte hat eine Folie nicht.'), true); return; }
+    if (v.indexOf('live:') === 0) addObj('live', { live: liveDefaults(v.slice(5)) });
+    else if (v === 'value') addObj('value');
+    else addObj('qr', { text: T('Bitte hier die Adresse eintragen') });
+  });
+  tools.appendChild(dataSel);
+  // Bausteine: kleine Gruppen von Objekten, die man oft braucht
+  var BLOCKS = [
+    ['Titelzeile', function () {
+      addObj('stext', { x: 12, y: 8, w: 250, h: 22, style: { size: r2(32 * PT), bold: true }, sruns: [{ text: T('Überschrift'), para: 'p' }] });
+      addObj('line', { x: 12, y: 32, w: 296, h: 1, style: { fg: master.fg, border: 0.6 } });
+    }],
+    ['Firmenfuß', function () {
+      addObj('stext', { x: 12, y: 168, w: 296, h: 8, style: { size: r2(12 * PT), align: 'center' }, sruns: [{ text: '{company_line}', para: 'p' }] });
+    }],
+    ['Kontaktblock', function () {
+      addObj('stext', { x: 12, y: 120, w: 140, h: 40, style: { size: r2(16 * PT) }, sruns: [{ text: T('Ansprechpartner'), para: 'h2' }, { text: T('Name, Telefon, E-Mail'), para: 'p' }] });
+    }],
+    ['Hinweisbox', function () {
+      addObj('rect', { x: 12, y: 120, w: 296, h: 40, style: { bg: BOX_BG, radius: 2 } });
+      addObj('stext', { x: 16, y: 124, w: 288, h: 32, style: { size: r2(20 * PT), valign: 'middle', fg: master.fg }, sruns: [{ text: T('Hinweis'), para: 'p' }] });
+    }],
+    ['Uhr-Ecke', function () { addObj('clock', { format: 'time' }); }],
+    ['Information mit QR-Code', function () {
+      addObj('stext', { x: 12, y: 40, w: 190, h: 100, style: { size: r2(22 * PT) }, sruns: [{ text: T('Mehr Informationen'), para: 'h1' }, { text: T('Bitte den Code scannen.'), para: 'p' }] });
+      addObj('qr', { x: 222, y: 50, w: 70, h: 70, text: T('Bitte hier die Adresse eintragen') });
+    }]
+  ];
+  var blockSel = el('select', 'form-input ds-sel');
+  blockSel.setAttribute('aria-label', T('Baustein einfügen'));
+  var b0 = el('option', null, T('Baustein …')); b0.value = ''; blockSel.appendChild(b0);
+  BLOCKS.forEach(function (b, i) { var op = el('option', null, T(b[0])); op.value = String(i); blockSel.appendChild(op); });
+  blockSel.addEventListener('change', function () { var i = blockSel.value; blockSel.value = ''; if (i !== '') BLOCKS[Number(i)][1](); });
+  tools.appendChild(blockSel);
+  tools.appendChild(btn(T('Echte Daten zeigen'), 'ti-refresh', function () { loadPreview(); }, T('Zeigt Datenobjekte mit den Werten, die du selbst sehen darfst')));
   tools.appendChild(el('span', 'ds-sep'));
   tools.appendChild(btn(T('Rückgängig'), 'ti-arrow-back-up', function () { api.undo(); }));
   tools.appendChild(btn(T('Wiederholen'), 'ti-arrow-forward-up', function () { api.redo(); }));
@@ -528,6 +709,190 @@
     return wrap;
   }
 
+  // ---------- Datenobjekte: Auswahl und Einstellungen ----------
+
+  // Suchfeld mit Trefferliste (GET B.urls.pick). what: infra | dept | meter | measure | mapping; extra: weitere Abfrage-Teile.
+  function picker(what, extra, onPick, placeholder) {
+    var wrap = el('div', 'ds-pick');
+    var inp = el('input', 'form-input'); inp.type = 'search'; inp.placeholder = placeholder || T('Suchen …'); inp.setAttribute('aria-label', placeholder || T('Suchen …'));
+    var ul = el('ul', 'ds-pick-list'); ul.hidden = true;
+    var timer = 0, seq = 0;
+    function run() {
+      var my = ++seq;
+      fetch(B.urls.pick + '?what=' + what + '&q=' + encodeURIComponent(inp.value) + (extra || ''), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+        .then(function (j) {
+          if (my !== seq) return;
+          ul.textContent = '';
+          (j.items || []).forEach(function (it) {
+            var li = el('li'); var b = el('button', 'ds-pick-item'); b.type = 'button';
+            b.appendChild(el('span', 'ds-pick-name', it.label + (it.unit ? ' (' + it.unit + ')' : '')));
+            if (it.sub) b.appendChild(el('small', 'ds-pick-sub', it.sub));
+            b.addEventListener('click', function () { NAMES[it.id] = it.label; ul.hidden = true; inp.value = ''; onPick(it); });
+            li.appendChild(b); ul.appendChild(li);
+          });
+          if (!ul.children.length) ul.appendChild(el('li', 'ds-pick-none', T('Nichts gefunden – oder du darfst es nicht sehen.')));
+          ul.hidden = false;
+        })
+        .catch(function () { ul.hidden = true; });
+    }
+    inp.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 250); });
+    inp.addEventListener('focus', run);
+    wrap.appendChild(inp); wrap.appendChild(ul);
+    return wrap;
+  }
+  // Namen schon gewählter Anlagen/Abteilungen nachladen (nur sichtbare kommen zurück).
+  function loadNames(what, ids, done) {
+    var miss = ids.filter(function (i) { return !own(NAMES, i); });
+    if (!miss.length) { done(); return; }
+    fetch(B.urls.pick + '?what=' + what + '&ids=' + encodeURIComponent(miss.join(',')), { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+      .then(function (j) { (j.items || []).forEach(function (it) { NAMES[it.id] = it.label; }); done(); })
+      .catch(function () { done(); });
+  }
+  function chips(what, ids, onChange) {
+    var box = el('div', 'ds-chips');
+    function paint() {
+      box.textContent = '';
+      ids.forEach(function (id, i) {
+        var c = el('span', 'ds-chip');
+        c.appendChild(document.createTextNode(own(NAMES, id) ? NAMES[id] : T('(nicht sichtbar)')));
+        var x = btn('✕', null, function () { ids.splice(i, 1); onChange(); paint(); }, T('Entfernen'));
+        x.setAttribute('aria-label', T('Entfernen'));
+        c.appendChild(x); box.appendChild(c);
+      });
+      if (!ids.length) box.appendChild(el('span', 'ds-hint', what === 'dept' ? T('alle Abteilungen') : T('alle Anlagen')));
+    }
+    paint();
+    loadNames(what, ids, paint);
+    box.add = function (id) { if (ids.indexOf(id) < 0 && ids.length < 50) { ids.push(id); onChange(); paint(); } };
+    return box;
+  }
+  function selectOf(options, cur, onChange, label) {
+    var s = el('select', 'form-input');
+    if (label) s.setAttribute('aria-label', label);
+    options.forEach(function (op) { var x = el('option', null, op[1]); x.value = op[0]; s.appendChild(x); });
+    s.value = String(cur);
+    s.addEventListener('change', function () { onChange(s.value); });
+    return s;
+  }
+  function enumOptions(map) { return Object.keys(map).map(function (k) { return [k, T(map[k])]; }); }
+  function checkbox(cur, onChange) {
+    var c = el('input'); c.type = 'checkbox'; c.checked = !!cur;
+    c.addEventListener('change', function () { onChange(c.checked); });
+    return c;
+  }
+
+  function liveEditor(o) {
+    var L = copy(o.live || liveDefaults('vorgaenge'));
+    var wrap = el('div', 'ds-data');
+    function commit(redraw) { delete preview.lives[o.id]; api.update([o.id], { live: copy(L) }); if (redraw) render(); }
+    wrap.appendChild(fieldRow(T('Art'), selectOf((B.liveKinds || []).map(function (k) { return [k.key, k.label]; }), L.kind, function (v) {
+      var t = L.title; L = liveDefaults(v); if (t) L.title = t; commit(true);
+    })));
+    var ti = el('input', 'form-input'); ti.type = 'text'; ti.maxLength = 120; ti.value = L.title || '';
+    ti.addEventListener('change', function () { if (ti.value) L.title = ti.value; else delete L.title; commit(false); });
+    wrap.appendChild(fieldRow(T('Überschrift (leer = Standard)'), ti));
+    var k = L.kind;
+    if (k === 'vorgaenge') {
+      wrap.appendChild(fieldRow(T('Störungen zeigen'), checkbox(L.show_faults, function (v) { L.show_faults = v; commit(false); })));
+      wrap.appendChild(fieldRow(T('Tickets zeigen'), checkbox(L.show_tickets, function (v) { L.show_tickets = v; commit(false); })));
+    }
+    if (isStats(k)) wrap.appendChild(fieldRow(T('Zeitraum'), selectOf(enumOptions(ENUM.stats_days), L.stats_days || 7, function (v) { L.stats_days = Number(v); commit(false); })));
+    if (k === 'vorgaenge' || isStats(k)) {
+      L.infra_ids = L.infra_ids || [];
+      var ic = chips('infra', L.infra_ids, function () { if (!L.infra_ids.length) delete L.infra_ids; commit(false); });
+      var ip = picker('infra', '', function (it) { ic.add(it.id); }, T('Anlage suchen …'));
+      var row = el('div', 'ds-row ds-rowcol'); row.appendChild(el('span', 'ds-lab', T('Anlagen (samt Unteranlagen)'))); row.appendChild(ic); row.appendChild(ip);
+      wrap.appendChild(row);
+    }
+    if (isPlan(k)) {
+      wrap.appendChild(fieldRow(T('Zeitraum'), selectOf(enumOptions(ENUM.plan_range), L.plan_range || 'today', function (v) { L.plan_range = v; commit(true); })));
+      if (L.plan_range === 'days') {
+        var pd = el('input', 'form-input'); pd.type = 'number'; pd.min = 1; pd.max = 31; pd.value = L.plan_days || 7;
+        pd.addEventListener('change', function () { L.plan_days = Number(pd.value) || 7; commit(false); });
+        wrap.appendChild(fieldRow(T('Anzahl Tage (1 bis 31)'), pd));
+      }
+    }
+    if (k === 'tasks') {
+      wrap.appendChild(fieldRow(T('Zeitraum'), selectOf(enumOptions(ENUM.task_range), L.task_range || 'week', function (v) { L.task_range = v; commit(true); })));
+      if (L.task_range === 'date') {
+        var td = el('input', 'form-input'); td.type = 'date'; td.value = L.task_until || '';
+        td.addEventListener('change', function () { if (td.value) L.task_until = td.value; else delete L.task_until; commit(false); });
+        wrap.appendChild(fieldRow(T('Letzter Fälligkeitstag'), td));
+      }
+    }
+    if (k === 'projects_year') {
+      wrap.appendChild(fieldRow(T('Jahresband'), selectOf(enumOptions(ENUM.year_mode), L.year_mode || 'current', function (v) { L.year_mode = v; commit(false); })));
+      wrap.appendChild(fieldRow(T('Nur aktive Projekte'), checkbox(L.only_active, function (v) { if (v) L.only_active = true; else delete L.only_active; commit(false); })));
+    }
+    if (isPlan(k) || k === 'tasks' || k === 'projects_year') {
+      L.department_ids = L.department_ids || [];
+      var dc = chips('dept', L.department_ids, function () { if (!L.department_ids.length) delete L.department_ids; commit(false); });
+      var dp = picker('dept', '', function (it) { dc.add(it.id); }, T('Abteilung suchen …'));
+      var drow = el('div', 'ds-row ds-rowcol'); drow.appendChild(el('span', 'ds-lab', T('Abteilungen'))); drow.appendChild(dc); drow.appendChild(dp);
+      wrap.appendChild(drow);
+    }
+    wrap.appendChild(el('p', 'ds-hint', T('Was jemand sieht, hängt von seinen Rechten ab: Die Folie zeigt nur Daten, die der Betrachter selbst sehen darf. Vorgänge in diesem Feld sind nicht antippbar.')));
+    return wrap;
+  }
+
+  function valueEditor(o) {
+    var V = copy(o.value || { src: 'meter' });
+    var wrap = el('div', 'ds-data');
+    function commit(redraw) { delete preview.values[o.id]; api.update([o.id], { value: copy(V) }); if (redraw) render(); }
+    wrap.appendChild(fieldRow(T('Quelle'), selectOf((B.valueSources || []).map(function (s) { return [s.key, s.label]; }), V.src, function (v) {
+      V = { src: v, label: V.label, unit: V.unit, decimals: V.decimals }; commit(true);
+    })));
+    var chosen = el('div', 'ds-chosen');
+    var nm = V.ref && own(NAMES, V.ref) ? NAMES[V.ref] : '';
+    if (V.src === 'measure' && V.field && own(NAMES, V.field)) nm += (nm ? ' – ' : '') + NAMES[V.field];
+    chosen.textContent = (V.ref ? (nm || T('Quelle gewählt')) : T('Noch keine Quelle gewählt'));
+    wrap.appendChild(fieldRow(T('Gewählt'), chosen));
+    if (V.src === 'meter') {
+      wrap.appendChild(picker('meter', '', function (it) { V.ref = it.id; delete V.field; if (it.unit && !V.unit) V.unit = it.unit; commit(true); }, T('Messstelle suchen …')));
+    } else if (V.src === 'mapping') {
+      wrap.appendChild(picker('mapping', '', function (it) { V.ref = it.id; delete V.field; commit(true); }, T('Zuordnung suchen …')));
+    } else {
+      wrap.appendChild(picker('infra', '', function (it) { V.ref = it.id; delete V.field; commit(true); }, T('Anlage suchen …')));
+      if (V.ref) wrap.appendChild(picker('measure', '&infra=' + encodeURIComponent(V.ref), function (it) { V.field = it.id; if (it.unit && !V.unit) V.unit = it.unit; commit(true); }, T('Messgröße suchen …')));
+    }
+    function text(label, key, max) {
+      var i = el('input', 'form-input'); i.type = 'text'; i.maxLength = max; i.value = V[key] || '';
+      i.addEventListener('change', function () { if (i.value) V[key] = i.value; else delete V[key]; commit(false); });
+      return fieldRow(label, i);
+    }
+    function numField(label, key, min, max, step) {
+      var i = el('input', 'form-input'); i.type = 'number'; i.step = step || 'any'; if (min != null) i.min = min; if (max != null) i.max = max;
+      i.value = V[key] == null ? '' : V[key];
+      i.addEventListener('change', function () { var n = Number(i.value); if (i.value !== '' && isFinite(n)) V[key] = n; else delete V[key]; commit(false); });
+      return fieldRow(label, i);
+    }
+    wrap.appendChild(text(T('Beschriftung (leer = Name der Quelle)'), 'label', 80));
+    wrap.appendChild(text(T('Einheit (leer = Einheit der Quelle)'), 'unit', 20));
+    wrap.appendChild(numField(T('Nachkommastellen (0 bis 6)'), 'decimals', 0, 6, 1));
+    wrap.appendChild(numField(T('Warnung ab Wert'), 'warn'));
+    wrap.appendChild(numField(T('Alarm ab Wert'), 'crit'));
+    wrap.appendChild(fieldRow(T('Schwelle gilt'), selectOf([['above', T('ab dem Wert aufwärts')], ['below', T('bis zum Wert abwärts')]], V.dir || 'above', function (v) { V.dir = v; commit(false); })));
+    wrap.appendChild(numField(T('Veraltet nach (Minuten, 0 = nie)'), 'stale_min', 0, 10080, 1));
+    wrap.appendChild(el('p', 'ds-hint', T('Der Wert erscheint nur bei Betrachtern, die die Quelle sehen dürfen (Recht an der Abteilung der Anlage).')));
+    return wrap;
+  }
+
+  // Vorschau mit echten Daten: Rechte des Gestaltenden (POST B.urls.preview), nur für diese Sitzung.
+  function loadPreview() {
+    say(T('Daten werden geladen …'));
+    fetch(B.urls.preview, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rev: rev, def: currentDef() }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) { say((res.j && res.j.error) || T('Die Daten lassen sich nicht laden.'), true); return; }
+        preview = { lives: res.j.lives || {}, values: res.j.values || {} };
+        api.refresh();
+        say(dirty ? T('Nicht gespeichert') : '');
+      })
+      .catch(function () { say(T('Keine Verbindung zum Server.'), true); });
+  }
+
   function pageProps() {
     panel.textContent = '';
     panel.appendChild(el('h3', 'ds-h', T('Folie')));
@@ -557,12 +922,15 @@
     var o = api.get(ids[0]);
     if (!o) { pageProps(); return; }
     panel.textContent = '';
-    panel.appendChild(el('h3', 'ds-h', T(o.type === 'stext' ? 'Text' : o.type === 'rect' ? 'Rechteck' : o.type === 'line' ? 'Linie' : o.type === 'image' ? 'Bild' : o.type === 'clock' ? 'Uhr und Datum' : 'Weiteres Objekt')));
+    panel.appendChild(el('h3', 'ds-h', T(o.type === 'stext' ? 'Text' : o.type === 'rect' ? 'Rechteck' : o.type === 'line' ? 'Linie' : o.type === 'image' ? 'Bild' : o.type === 'clock' ? 'Uhr und Datum' : o.type === 'live' ? 'Daten' : o.type === 'value' ? 'Messwert' : o.type === 'qr' ? 'QR-Code' : 'Weiteres Objekt')));
+    if (o.type === 'live') panel.appendChild(liveEditor(o));
+    if (o.type === 'value') panel.appendChild(valueEditor(o));
     if (o.type === 'keep') panel.appendChild(el('p', 'ds-hint', T('Dieses Objekt lässt sich hier verschieben und in der Größe ändern; seinen Inhalt stellst du im alten Editor ein.')));
     if (o.type === 'stext') panel.appendChild(runsEditor(o));
     api.props(o.type).forEach(function (p) {
       if (p.key === 'rot') return;
       if (o.type === 'keep' && p.key.indexOf('style.') === 0) return;
+      if (o.type === 'live') return;
       panel.appendChild(fieldRow(p.label, propInput(o, p)));
     });
   }
@@ -591,8 +959,10 @@
       var bg = hex(o.style && o.style.bg) || master.bg;
       if (contrast(fg, bg) < 3) msgs.push(T('Geringer Kontrast: „{n}“ ist schwer zu lesen.').replace('{n}', o.name || T('Text')));
     });
+    if (dataCount() > 0 && B.saverOn && !B.canRelease) msgs.push(T('Ändern sich Datenobjekte, nimmt das Speichern die Freigabe für den Bildschirmschoner zurück: Dir fehlt das Recht, sie zu erteilen.'));
+    else if (dataCount() > 0) msgs.push(T('Diese Folie zeigt Daten: Der Bildschirmschoner zeigt sie nur innerhalb der Abteilung seines Profils und nur, wenn die Folie dafür freigegeben ist.'));
     hints.textContent = '';
-    msgs.slice(0, 5).forEach(function (m) { var li = el('li', null, m); hints.appendChild(li); });
+    msgs.slice(0, 6).forEach(function (m) { var li = el('li', null, m); hints.appendChild(li); });
     hints.hidden = !msgs.length;
   }
 

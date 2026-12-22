@@ -293,7 +293,7 @@
     var start = typeof i === 'number' && i >= 0 && i < n ? i : 0;
     for (var k = 0; k < n; k++) {
       var j = (start + k) % n;
-      if (!(offline && slides[j] && (slides[j].kind === 'website' || /^(plan_.*|tasks|projects_year)$/.test(String(slides[j].kind))))) return j;
+      if (!(offline && slides[j] && (slides[j].kind === 'website' || /^(plan_.*|tasks|projects_year)$/.test(String(slides[j].kind)) || slideHasData(slides[j])))) return j;
     }
     return -1;
   }
@@ -313,6 +313,298 @@
     mono: 'ui-monospace, Consolas, "Courier New", "Liberation Mono", monospace'
   };
 
+  var el = function (tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  var fillList = function (tile, kind, items, total) {
+    var ul = el('ul', 't-list');
+    items.forEach(function (it) {
+      var li = el('li', it.done ? 'is-done' : null);
+      li.setAttribute('data-kind', kind);
+      li.setAttribute('data-id', it.id);
+      li.appendChild(el('span', 'ti-title', it.title));
+      li.appendChild(el('span', 'ti-st', it.statusLabel));
+      li.appendChild(el('span', 'ti-meta', (it.path ? it.path + ' · ' : '') + it.age));
+      ul.appendChild(li);
+    });
+    if (items.length) tile.appendChild(ul);
+    else tile.appendChild(el('div', 't-empty', kind === 'fault' ? T('Keine offenen Störungen') : T('Keine offenen Tickets')));
+    // gerade Gelöstes steht in der Liste, zählt aber nicht zu „total“
+    var rest = Math.max(0, total - items.filter(function (it) { return !it.done; }).length);
+    if (rest) tile.appendChild(el('div', 't-more', T('… und %d weitere').replace('%d', rest)));
+  };
+  var tileFor = function (kind, items, total) {
+    var t = el('section', 't-tile ' + (kind === 'fault' ? 'faults' : 'tickets'));
+    var h = el('h2', null, kind === 'fault' ? T('Offene Störungen') + ' ' : T('Offene Tickets') + ' ');
+    h.appendChild(el('span', 'n' + (total ? ' has' : ''), String(total)));
+    t.appendChild(h);
+    fillList(t, kind, items, total);
+    return t;
+  };
+  // Statistikfolie: Kennzahlen und Säulendiagramm (SVG, Beschriftungen nur über textContent).
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var svgEl = function (tag, attrs, text) {
+    var e = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, String(attrs[k])); });
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  var drawChart = function (st) {
+    var labels = st.labels || [], series = st.series || [];
+    // Bei Rüstzeiten (Einheit min) zeigt das Diagramm nur die Anzahl; die Minuten stehen bei den Kennzahlen.
+    if (st.unit === 'min') series = series.slice(0, 1);
+    var W = 1000, H = 420, L = 50, B = 50, T = 20, R = 10;
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet', 'class': 'g-chart', role: 'img' });
+    var max = 1;
+    series.forEach(function (se) { (se.values || []).forEach(function (v) { if (v > max) max = v; }); });
+    max = Math.ceil(max);
+    var plotH = H - T - B, plotW = W - L - R, n = labels.length || 1;
+    for (var i = 0; i <= 4; i++) {
+      var y = T + plotH - plotH * i / 4;
+      svg.appendChild(svgEl('line', { x1: L, x2: W - R, y1: y, y2: y, 'class': 'g-grid' }));
+      svg.appendChild(svgEl('text', { x: L - 8, y: y + 6, 'text-anchor': 'end', 'class': 'g-axis' }, String(Math.round(max * i / 4 * 10) / 10)));
+    }
+    var slot = plotW / n, bw = Math.min(60, slot / (series.length + 1));
+    labels.forEach(function (lb, li) {
+      var cx = L + slot * li + slot / 2;
+      svg.appendChild(svgEl('text', { x: cx, y: H - 16, 'text-anchor': 'middle', 'class': 'g-axis' }, lb));
+      series.forEach(function (se, si) {
+        var v = (se.values || [])[li] || 0, bh = plotH * v / max;
+        var x = cx - bw * series.length / 2 + bw * si;
+        svg.appendChild(svgEl('rect', { x: x, y: T + plotH - bh, width: Math.max(bw - 4, 2), height: bh, 'class': 'g-bar s' + si }));
+      });
+    });
+    return svg;
+  };
+  var drawStats = function (s) {
+    var st = s.stats || { numbers: [], labels: [], series: [] };
+    var box = el('div', 'g-stats');
+    if (s.title) box.appendChild(el('h1', null, s.title));
+    var nums = el('div', 'g-nums');
+    (st.numbers || []).forEach(function (n) {
+      var c = el('div', 'g-num');
+      c.appendChild(el('b', null, n.value));
+      c.appendChild(el('span', null, n.label));
+      nums.appendChild(c);
+    });
+    box.appendChild(nums);
+    var wrap = el('div', 'g-chartbox');
+    wrap.appendChild(drawChart(st));
+    var leg = el('div', 'g-legend');
+    var legSeries = st.unit === 'min' ? (st.series || []).slice(0, 1) : (st.series || []);
+    legSeries.forEach(function (se, i) { leg.appendChild(el('span', 'k s' + i, se.name)); });
+    wrap.appendChild(leg);
+    if (Array.isArray(st.pies) && st.pies.length) {
+      // Rüstzeiten: Säulen und Kreisdiagramm nebeneinander
+      var row = el('div', 'g-statrow');
+      row.appendChild(wrap);
+      row.appendChild(drawPieSet(st.pies));
+      box.appendChild(row);
+    } else {
+      box.appendChild(wrap);
+    }
+    return box;
+  };
+  // Planungsfolie (Schichtplan, Abwesenheiten, Dienste, Wartung): je Tag eine Spalte mit Gruppen und Einträgen.
+  // Alles über textContent; die Farbe einer Gruppe nur, wenn sie ein Hexwert ist.
+  var PLAN_TITLES = { plan_shifts: 'Schichtplan', plan_absences: 'Abwesenheiten', plan_duties: 'Dienste und Bereitschaft', plan_maint: 'Wartungsplanung' };
+  var drawPlan = function (s) {
+    var pl = s.plan || { days: [] };
+    var box = el('div', 'g-plan');
+    box.appendChild(el('h1', null, (s.title || (PLAN_TITLES[s.kind] ? T(PLAN_TITLES[s.kind]) : T('Planung'))) + (pl.label ? ' – ' + pl.label : '')));
+    var days = Array.isArray(pl.days) ? pl.days : [];
+    var any = days.some(function (d) { return d && Array.isArray(d.groups) && d.groups.length > 0; });
+    if (!any) {
+      box.appendChild(el('div', 'g-plan-empty', T('Keine Einträge')));
+      return box;
+    }
+    var grid = el('div', 'g-plan-days' + (days.length === 1 ? ' one' : ''));
+    days.forEach(function (d) {
+      var col = el('section', 'g-plan-day' + (d.today ? ' today' : ''));
+      col.appendChild(el('h2', null, String(d.label || '')));
+      var groups = Array.isArray(d.groups) ? d.groups : [];
+      if (!groups.length) col.appendChild(el('div', 'g-plan-none', '–'));
+      groups.forEach(function (g) {
+        var gr = el('div', 'g-plan-group');
+        var gh = el('h3', null, String(g.name || ''));
+        if (typeof g.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(g.color)) gh.style.borderLeftColor = g.color;
+        gr.appendChild(gh);
+        (Array.isArray(g.items) ? g.items : []).forEach(function (it) { gr.appendChild(el('div', 'g-plan-item', String(it))); });
+        if (g.more > 0) gr.appendChild(el('div', 'g-plan-item more', T('+%d weitere').replace('%d', g.more)));
+        col.appendChild(gr);
+      });
+      grid.appendChild(col);
+    });
+    box.appendChild(grid);
+    return box;
+  };
+  // Aufgabenfolie: überfällige offene Aufgaben oben, darunter je Woche und Tag. Nur textContent; die Farbe einer
+  // Aufgabe nur, wenn sie ein Hexwert ist.
+  var drawTasks = function (s) {
+    var tk = s.tasks || {};
+    var box = el('div', 'g-tk');
+    box.appendChild(el('h1', null, (s.title || T('Aufgaben')) + (tk.label ? ' – ' + tk.label : '')));
+    var overdue = Array.isArray(tk.overdue) ? tk.overdue : [];
+    var weeks = Array.isArray(tk.weeks) ? tk.weeks : [];
+    var any = overdue.length > 0 || weeks.some(function (w) { return w && Array.isArray(w.days) && w.days.length > 0; });
+    if (!any) {
+      box.appendChild(el('div', 'g-plan-empty', T('Keine offenen Aufgaben')));
+      return box;
+    }
+    var item = function (it, late) {
+      var row = el('div', 'g-tk-item' + (late ? ' late' : ''));
+      if (typeof it.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(it.color)) row.style.borderLeftColor = it.color;
+      var head = el('div', 'g-tk-title');
+      if (late) head.appendChild(el('span', 'g-tk-badge', T('überfällig')));
+      head.appendChild(document.createTextNode(String(it.title || '')));
+      row.appendChild(head);
+      var meta = [];
+      if (it.plant) meta.push(String(it.plant));
+      if (Array.isArray(it.assignees) && it.assignees.length) meta.push(it.assignees.map(String).join(', '));
+      if (late && it.due) meta.push('fällig ' + String(it.due));
+      if (it.status_label) meta.push(String(it.status_label));
+      if (meta.length) row.appendChild(el('div', 'g-tk-meta', meta.join(' · ')));
+      return row;
+    };
+    var cols = el('div', 'g-tk-cols');
+    if (overdue.length) {
+      var ob = el('section', 'g-tk-block late');
+      ob.appendChild(el('h2', null, T('Überfällig')));
+      overdue.forEach(function (it) { ob.appendChild(item(it, true)); });
+      if (tk.overdue_more > 0) ob.appendChild(el('div', 'g-tk-meta', T('+%d weitere').replace('%d', tk.overdue_more)));
+      cols.appendChild(ob);
+    }
+    weeks.forEach(function (w) {
+      var wb = el('section', 'g-tk-block');
+      wb.appendChild(el('h2', null, String(w.label || '')));
+      (Array.isArray(w.days) ? w.days : []).forEach(function (d) {
+        wb.appendChild(el('h3', d.today ? 'today' : null, String(d.label || '')));
+        (Array.isArray(d.items) ? d.items : []).forEach(function (it) { wb.appendChild(item(it, false)); });
+      });
+      cols.appendChild(wb);
+    });
+    if (tk.more > 0) cols.appendChild(el('div', 'g-tk-meta', T('+%d weitere').replace('%d', tk.more)));
+    box.appendChild(cols);
+    return box;
+  };
+  // Projektfolie: Jahresband mit Monatsspalten, je Projekt ein Balken von Start bis Ende, Linie für heute. Die Seiten
+  // (höchstens 14 Balken) wechseln innerhalb der Anzeigedauer der Folie; die Seite bleibt beim Neuzeichnen erhalten.
+  // Alles über textContent; Zahlen werden auf 0 bis 100 begrenzt, Farben nur als Hexwert.
+  // Zustand der Jahresbänder je Folie bzw. Objekt (Seite) und laufende Seitenwechsel; clearTimers() beim Neuzeichnen.
+  var yearState = {};
+  var timers = [];
+  var clearTimers = function () { timers.forEach(function (x) { clearInterval(x); }); timers = []; };
+  var pct = function (v) { v = Number(v); return isFinite(v) ? Math.max(0, Math.min(100, v)) : 0; };
+  var drawYear = function (s) {
+    var yr = s.year || {};
+    var box = el('div', 'g-yr');
+    box.appendChild(el('h1', null, (s.title || T('Projekte')) + (yr.label ? ' – ' + yr.label : '')));
+    var pages = Array.isArray(yr.pages) ? yr.pages : [];
+    if (!pages.length) {
+      box.appendChild(el('div', 'g-plan-empty', T('Keine Projekte')));
+      return box;
+    }
+    var ys = yearState[s.id] || (yearState[s.id] = { page: 0 });
+    var body = el('div', 'g-yr-body');
+    var info = el('div', 'g-yr-info');
+    box.appendChild(body);
+    box.appendChild(info);
+    var months = Array.isArray(yr.months) ? yr.months : [];
+    var paint = function () {
+      body.textContent = '';
+      var page = pages[ys.page % pages.length] || { bars: [] };
+      var bars = Array.isArray(page.bars) ? page.bars.slice(0, 14) : [];
+      body.style.gridTemplateRows = 'auto repeat(' + Math.max(bars.length, 1) + ', minmax(0, 1fr))';
+      var head = el('div', 'g-yr-months');
+      head.style.gridColumn = '2';
+      head.style.gridRow = '1';
+      months.forEach(function (m) {
+        var c = el('span', 'g-yr-month', String(m.label || ''));
+        c.style.left = pct(m.l) + '%';
+        c.style.width = pct(m.w) + '%';
+        head.appendChild(c);
+      });
+      body.appendChild(head);
+      var plot = el('div', 'g-yr-plot');
+      plot.style.gridColumn = '2';
+      plot.style.gridRow = '2 / -1';
+      months.forEach(function (m) {
+        var ln = el('i', 'g-yr-line');
+        ln.style.left = pct(m.l) + '%';
+        plot.appendChild(ln);
+      });
+      if (typeof yr.today === 'number') {
+        var td = el('i', 'g-yr-today');
+        td.style.left = pct(yr.today) + '%';
+        plot.appendChild(td);
+      }
+      body.appendChild(plot);
+      bars.forEach(function (b, i) {
+        var nm = el('div', 'g-yr-name');
+        nm.style.gridColumn = '1';
+        nm.style.gridRow = String(i + 2);
+        nm.appendChild(el('b', null, String(b.name || '')));
+        nm.appendChild(el('small', null, String(b.status_label || '')));
+        body.appendChild(nm);
+        var tr = el('div', 'g-yr-track');
+        tr.style.gridColumn = '2';
+        tr.style.gridRow = String(i + 2);
+        var bar = el('div', 'g-yr-bar' + (b.clip_l ? ' cl' : '') + (b.clip_r ? ' cr' : ''), String(b.start || '') + ' – ' + String(b.end || ''));
+        bar.style.left = pct(b.l) + '%';
+        bar.style.width = pct(b.w) + '%';
+        if (typeof b.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.color)) bar.style.background = b.color;
+        tr.appendChild(bar);
+        body.appendChild(tr);
+      });
+      info.textContent = '';
+      (Array.isArray(yr.legend) ? yr.legend : []).forEach(function (l) {
+        var k = el('span', 'k', String(l.label || ''));
+        if (typeof l.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(l.color)) k.style.setProperty('--k', l.color);
+        info.appendChild(k);
+      });
+      if (pages.length > 1) info.appendChild(el('span', 'pg', T('Seite %d von %d').replace('%d', (ys.page % pages.length) + 1).replace('%d', pages.length)));
+    };
+    paint();
+    if (pages.length > 1) {
+      var sec = typeof yr.page_seconds === 'number' && yr.page_seconds >= 1 ? yr.page_seconds : 5;
+      timers.push(setInterval(function () { ys.page = (ys.page + 1) % pages.length; paint(); }, sec * 1000));
+    }
+    return box;
+  };
+  // Vorgänge-Folie: Kacheln Störungen und Tickets.
+  var drawVorg = function (s) {
+    var g = el('div', 'g-vorg');
+    var f = s.faults || [], t = s.tickets || [];
+    var hasF = f.length > 0 || (s.faults_total || 0) > 0, hasT = t.length > 0 || (s.tickets_total || 0) > 0;
+    // Eine Art ohne jeden Eintrag nur zeigen, wenn auch die andere leer ist (dann beide, mit Leer-Hinweis)
+    if (hasF || !hasT) g.appendChild(tileFor('fault', f, s.faults_total || 0));
+    if (hasT || !hasF) g.appendChild(tileFor('ticket', t, s.tickets_total || 0));
+    if (g.children.length === 1) g.className += ' one';
+    return g;
+  };
+  // Der Inhalt einer Datenart (Vorgänge, Statistik, Planung, Aufgaben, Projektband) als Element, sonst null. Gemeinsam für ganze
+  // Folien, Live-Objekte frei gestalteter Folien und die Vorschau im Designer.
+  var liveBody = function (s) {
+    var k = s && typeof s.kind === 'string' ? s.kind : '';
+    if (k === 'vorgaenge') return drawVorg(s);
+    if (/^stats_(faults|tickets|setup|downtime)$/.test(k)) return drawStats(s);
+    if (/^plan_/.test(k)) return drawPlan(s);
+    if (k === 'tasks') return drawTasks(s);
+    if (k === 'projects_year') return drawYear(s);
+    return null;
+  };
+
+  // Messwert-Objekt: gezeichnet von der gemeinsamen Zeichenfunktion (pdh-slide-draw.js).
+  var drawValue = function (v) { return window.pdhSlideDraw && window.pdhSlideDraw.drawValue ? window.pdhSlideDraw.drawValue(v) : document.createTextNode(String((v && v.text) || '')); };
+
+  // Frei gestaltete Folie mit Datenobjekten (Live, Messwert): wird wie eine Datenfolie regelmäßig aufgefrischt und fällt ohne Verbindung weg.
+  function slideHasData(s) {
+    return !!s && s.kind === 'dokument' && ((s.lives && Object.keys(s.lives).length > 0) || (s.values && Object.keys(s.values).length > 0));
+  }
+
   // Den Player auf der Bühne (stage) starten und gleich die erste Folienliste laden.
   function mount(stage, opts) {
     opts = opts || {};
@@ -322,264 +614,6 @@
     var slides = [], version = '', cur = -1, slideTimer = null, refreshTimer = null, stopped = false;
     var loadFails = 0; // Abfragen der Folienliste ohne Antwort in Folge
 
-    var el = function (tag, cls, text) {
-      var e = document.createElement(tag);
-      if (cls) e.className = cls;
-      if (text !== undefined) e.textContent = text;
-      return e;
-    };
-    var fillList = function (tile, kind, items, total) {
-      var ul = el('ul', 't-list');
-      items.forEach(function (it) {
-        var li = el('li', it.done ? 'is-done' : null);
-        li.setAttribute('data-kind', kind);
-        li.setAttribute('data-id', it.id);
-        li.appendChild(el('span', 'ti-title', it.title));
-        li.appendChild(el('span', 'ti-st', it.statusLabel));
-        li.appendChild(el('span', 'ti-meta', (it.path ? it.path + ' · ' : '') + it.age));
-        ul.appendChild(li);
-      });
-      if (items.length) tile.appendChild(ul);
-      else tile.appendChild(el('div', 't-empty', kind === 'fault' ? T('Keine offenen Störungen') : T('Keine offenen Tickets')));
-      // gerade Gelöstes steht in der Liste, zählt aber nicht zu „total“
-      var rest = Math.max(0, total - items.filter(function (it) { return !it.done; }).length);
-      if (rest) tile.appendChild(el('div', 't-more', T('… und %d weitere').replace('%d', rest)));
-    };
-    var tileFor = function (kind, items, total) {
-      var t = el('section', 't-tile ' + (kind === 'fault' ? 'faults' : 'tickets'));
-      var h = el('h2', null, kind === 'fault' ? T('Offene Störungen') + ' ' : T('Offene Tickets') + ' ');
-      h.appendChild(el('span', 'n' + (total ? ' has' : ''), String(total)));
-      t.appendChild(h);
-      fillList(t, kind, items, total);
-      return t;
-    };
-    // Statistikfolie: Kennzahlen und Säulendiagramm (SVG, Beschriftungen nur über textContent).
-    var SVGNS = 'http://www.w3.org/2000/svg';
-    var svgEl = function (tag, attrs, text) {
-      var e = document.createElementNS(SVGNS, tag);
-      Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, String(attrs[k])); });
-      if (text !== undefined) e.textContent = text;
-      return e;
-    };
-    var drawChart = function (st) {
-      var labels = st.labels || [], series = st.series || [];
-      // Bei Rüstzeiten (Einheit min) zeigt das Diagramm nur die Anzahl; die Minuten stehen bei den Kennzahlen.
-      if (st.unit === 'min') series = series.slice(0, 1);
-      var W = 1000, H = 420, L = 50, B = 50, T = 20, R = 10;
-      var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet', 'class': 'g-chart', role: 'img' });
-      var max = 1;
-      series.forEach(function (se) { (se.values || []).forEach(function (v) { if (v > max) max = v; }); });
-      max = Math.ceil(max);
-      var plotH = H - T - B, plotW = W - L - R, n = labels.length || 1;
-      for (var i = 0; i <= 4; i++) {
-        var y = T + plotH - plotH * i / 4;
-        svg.appendChild(svgEl('line', { x1: L, x2: W - R, y1: y, y2: y, 'class': 'g-grid' }));
-        svg.appendChild(svgEl('text', { x: L - 8, y: y + 6, 'text-anchor': 'end', 'class': 'g-axis' }, String(Math.round(max * i / 4 * 10) / 10)));
-      }
-      var slot = plotW / n, bw = Math.min(60, slot / (series.length + 1));
-      labels.forEach(function (lb, li) {
-        var cx = L + slot * li + slot / 2;
-        svg.appendChild(svgEl('text', { x: cx, y: H - 16, 'text-anchor': 'middle', 'class': 'g-axis' }, lb));
-        series.forEach(function (se, si) {
-          var v = (se.values || [])[li] || 0, bh = plotH * v / max;
-          var x = cx - bw * series.length / 2 + bw * si;
-          svg.appendChild(svgEl('rect', { x: x, y: T + plotH - bh, width: Math.max(bw - 4, 2), height: bh, 'class': 'g-bar s' + si }));
-        });
-      });
-      return svg;
-    };
-    var drawStats = function (s) {
-      var st = s.stats || { numbers: [], labels: [], series: [] };
-      var box = el('div', 'g-stats');
-      if (s.title) box.appendChild(el('h1', null, s.title));
-      var nums = el('div', 'g-nums');
-      (st.numbers || []).forEach(function (n) {
-        var c = el('div', 'g-num');
-        c.appendChild(el('b', null, n.value));
-        c.appendChild(el('span', null, n.label));
-        nums.appendChild(c);
-      });
-      box.appendChild(nums);
-      var wrap = el('div', 'g-chartbox');
-      wrap.appendChild(drawChart(st));
-      var leg = el('div', 'g-legend');
-      var legSeries = st.unit === 'min' ? (st.series || []).slice(0, 1) : (st.series || []);
-      legSeries.forEach(function (se, i) { leg.appendChild(el('span', 'k s' + i, se.name)); });
-      wrap.appendChild(leg);
-      if (Array.isArray(st.pies) && st.pies.length) {
-        // Rüstzeiten: Säulen und Kreisdiagramm nebeneinander
-        var row = el('div', 'g-statrow');
-        row.appendChild(wrap);
-        row.appendChild(drawPieSet(st.pies));
-        box.appendChild(row);
-      } else {
-        box.appendChild(wrap);
-      }
-      return box;
-    };
-    // Planungsfolie (Schichtplan, Abwesenheiten, Dienste, Wartung): je Tag eine Spalte mit Gruppen und Einträgen.
-    // Alles über textContent; die Farbe einer Gruppe nur, wenn sie ein Hexwert ist.
-    var PLAN_TITLES = { plan_shifts: 'Schichtplan', plan_absences: 'Abwesenheiten', plan_duties: 'Dienste und Bereitschaft', plan_maint: 'Wartungsplanung' };
-    var drawPlan = function (s) {
-      var pl = s.plan || { days: [] };
-      var box = el('div', 'g-plan');
-      box.appendChild(el('h1', null, (s.title || (PLAN_TITLES[s.kind] ? T(PLAN_TITLES[s.kind]) : T('Planung'))) + (pl.label ? ' – ' + pl.label : '')));
-      var days = Array.isArray(pl.days) ? pl.days : [];
-      var any = days.some(function (d) { return d && Array.isArray(d.groups) && d.groups.length > 0; });
-      if (!any) {
-        box.appendChild(el('div', 'g-plan-empty', T('Keine Einträge')));
-        return box;
-      }
-      var grid = el('div', 'g-plan-days' + (days.length === 1 ? ' one' : ''));
-      days.forEach(function (d) {
-        var col = el('section', 'g-plan-day' + (d.today ? ' today' : ''));
-        col.appendChild(el('h2', null, String(d.label || '')));
-        var groups = Array.isArray(d.groups) ? d.groups : [];
-        if (!groups.length) col.appendChild(el('div', 'g-plan-none', '–'));
-        groups.forEach(function (g) {
-          var gr = el('div', 'g-plan-group');
-          var gh = el('h3', null, String(g.name || ''));
-          if (typeof g.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(g.color)) gh.style.borderLeftColor = g.color;
-          gr.appendChild(gh);
-          (Array.isArray(g.items) ? g.items : []).forEach(function (it) { gr.appendChild(el('div', 'g-plan-item', String(it))); });
-          if (g.more > 0) gr.appendChild(el('div', 'g-plan-item more', T('+%d weitere').replace('%d', g.more)));
-          col.appendChild(gr);
-        });
-        grid.appendChild(col);
-      });
-      box.appendChild(grid);
-      return box;
-    };
-    // Aufgabenfolie: überfällige offene Aufgaben oben, darunter je Woche und Tag. Nur textContent; die Farbe einer
-    // Aufgabe nur, wenn sie ein Hexwert ist.
-    var drawTasks = function (s) {
-      var tk = s.tasks || {};
-      var box = el('div', 'g-tk');
-      box.appendChild(el('h1', null, (s.title || T('Aufgaben')) + (tk.label ? ' – ' + tk.label : '')));
-      var overdue = Array.isArray(tk.overdue) ? tk.overdue : [];
-      var weeks = Array.isArray(tk.weeks) ? tk.weeks : [];
-      var any = overdue.length > 0 || weeks.some(function (w) { return w && Array.isArray(w.days) && w.days.length > 0; });
-      if (!any) {
-        box.appendChild(el('div', 'g-plan-empty', T('Keine offenen Aufgaben')));
-        return box;
-      }
-      var item = function (it, late) {
-        var row = el('div', 'g-tk-item' + (late ? ' late' : ''));
-        if (typeof it.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(it.color)) row.style.borderLeftColor = it.color;
-        var head = el('div', 'g-tk-title');
-        if (late) head.appendChild(el('span', 'g-tk-badge', T('überfällig')));
-        head.appendChild(document.createTextNode(String(it.title || '')));
-        row.appendChild(head);
-        var meta = [];
-        if (it.plant) meta.push(String(it.plant));
-        if (Array.isArray(it.assignees) && it.assignees.length) meta.push(it.assignees.map(String).join(', '));
-        if (late && it.due) meta.push('fällig ' + String(it.due));
-        if (it.status_label) meta.push(String(it.status_label));
-        if (meta.length) row.appendChild(el('div', 'g-tk-meta', meta.join(' · ')));
-        return row;
-      };
-      var cols = el('div', 'g-tk-cols');
-      if (overdue.length) {
-        var ob = el('section', 'g-tk-block late');
-        ob.appendChild(el('h2', null, T('Überfällig')));
-        overdue.forEach(function (it) { ob.appendChild(item(it, true)); });
-        if (tk.overdue_more > 0) ob.appendChild(el('div', 'g-tk-meta', T('+%d weitere').replace('%d', tk.overdue_more)));
-        cols.appendChild(ob);
-      }
-      weeks.forEach(function (w) {
-        var wb = el('section', 'g-tk-block');
-        wb.appendChild(el('h2', null, String(w.label || '')));
-        (Array.isArray(w.days) ? w.days : []).forEach(function (d) {
-          wb.appendChild(el('h3', d.today ? 'today' : null, String(d.label || '')));
-          (Array.isArray(d.items) ? d.items : []).forEach(function (it) { wb.appendChild(item(it, false)); });
-        });
-        cols.appendChild(wb);
-      });
-      if (tk.more > 0) cols.appendChild(el('div', 'g-tk-meta', T('+%d weitere').replace('%d', tk.more)));
-      box.appendChild(cols);
-      return box;
-    };
-    // Projektfolie: Jahresband mit Monatsspalten, je Projekt ein Balken von Start bis Ende, Linie für heute. Die Seiten
-    // (höchstens 14 Balken) wechseln innerhalb der Anzeigedauer der Folie; die Seite bleibt beim Neuzeichnen erhalten.
-    // Alles über textContent; Zahlen werden auf 0 bis 100 begrenzt, Farben nur als Hexwert.
-    var yearState = { id: null, page: 0 };
-    var pct = function (v) { v = Number(v); return isFinite(v) ? Math.max(0, Math.min(100, v)) : 0; };
-    var drawYear = function (s) {
-      var yr = s.year || {};
-      var box = el('div', 'g-yr');
-      box.appendChild(el('h1', null, (s.title || T('Projekte')) + (yr.label ? ' – ' + yr.label : '')));
-      var pages = Array.isArray(yr.pages) ? yr.pages : [];
-      if (!pages.length) {
-        box.appendChild(el('div', 'g-plan-empty', T('Keine Projekte')));
-        return box;
-      }
-      if (yearState.id !== s.id) { yearState.id = s.id; yearState.page = 0; }
-      var body = el('div', 'g-yr-body');
-      var info = el('div', 'g-yr-info');
-      box.appendChild(body);
-      box.appendChild(info);
-      var months = Array.isArray(yr.months) ? yr.months : [];
-      var paint = function () {
-        body.textContent = '';
-        var page = pages[yearState.page % pages.length] || { bars: [] };
-        var bars = Array.isArray(page.bars) ? page.bars.slice(0, 14) : [];
-        body.style.gridTemplateRows = 'auto repeat(' + Math.max(bars.length, 1) + ', minmax(0, 1fr))';
-        var head = el('div', 'g-yr-months');
-        head.style.gridColumn = '2';
-        head.style.gridRow = '1';
-        months.forEach(function (m) {
-          var c = el('span', 'g-yr-month', String(m.label || ''));
-          c.style.left = pct(m.l) + '%';
-          c.style.width = pct(m.w) + '%';
-          head.appendChild(c);
-        });
-        body.appendChild(head);
-        var plot = el('div', 'g-yr-plot');
-        plot.style.gridColumn = '2';
-        plot.style.gridRow = '2 / -1';
-        months.forEach(function (m) {
-          var ln = el('i', 'g-yr-line');
-          ln.style.left = pct(m.l) + '%';
-          plot.appendChild(ln);
-        });
-        if (typeof yr.today === 'number') {
-          var td = el('i', 'g-yr-today');
-          td.style.left = pct(yr.today) + '%';
-          plot.appendChild(td);
-        }
-        body.appendChild(plot);
-        bars.forEach(function (b, i) {
-          var nm = el('div', 'g-yr-name');
-          nm.style.gridColumn = '1';
-          nm.style.gridRow = String(i + 2);
-          nm.appendChild(el('b', null, String(b.name || '')));
-          nm.appendChild(el('small', null, String(b.status_label || '')));
-          body.appendChild(nm);
-          var tr = el('div', 'g-yr-track');
-          tr.style.gridColumn = '2';
-          tr.style.gridRow = String(i + 2);
-          var bar = el('div', 'g-yr-bar' + (b.clip_l ? ' cl' : '') + (b.clip_r ? ' cr' : ''), String(b.start || '') + ' – ' + String(b.end || ''));
-          bar.style.left = pct(b.l) + '%';
-          bar.style.width = pct(b.w) + '%';
-          if (typeof b.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.color)) bar.style.background = b.color;
-          tr.appendChild(bar);
-          body.appendChild(tr);
-        });
-        info.textContent = '';
-        (Array.isArray(yr.legend) ? yr.legend : []).forEach(function (l) {
-          var k = el('span', 'k', String(l.label || ''));
-          if (typeof l.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(l.color)) k.style.setProperty('--k', l.color);
-          info.appendChild(k);
-        });
-        if (pages.length > 1) info.appendChild(el('span', 'pg', T('Seite %d von %d').replace('%d', (yearState.page % pages.length) + 1).replace('%d', pages.length)));
-      };
-      paint();
-      if (pages.length > 1) {
-        var sec = typeof yr.page_seconds === 'number' && yr.page_seconds >= 1 ? yr.page_seconds : 5;
-        reloadTimer = setInterval(function () { yearState.page = (yearState.page + 1) % pages.length; paint(); }, sec * 1000);
-      }
-      return box;
-    };
     // Frei gestaltete Folie (Art dokument): Objekte in Prozent der Folie, Schrift in Prozent der Breite (cqw).
     var drawDoc = function (s) {
       var d = s.doc || {};
@@ -589,7 +623,25 @@
       if (window.pdhSlideDraw && typeof window.pdhSlideDraw.draw === 'function') {
         // Gemeinsame Zeichenfunktion des Designers (Text, Bilder, Formen, Uhr): Vorschau und Wiedergabe sind dieselbe.
         var base = typeof s.asset_base === 'string' && /^\/[^\/]/.test(s.asset_base) ? s.asset_base : '';
-        box.appendChild(window.pdhSlideDraw.draw(d, { assetURL: function (id) { return base + id; } }));
+        var lives = s.lives && typeof s.lives === 'object' ? s.lives : {}, values = s.values && typeof s.values === 'object' ? s.values : {};
+        box.appendChild(window.pdhSlideDraw.draw(d, {
+          assetURL: function (id) { return base + id; },
+          // Datenobjekte: nur, was der Server für diesen Betrachter geliefert hat (fehlt es, bleibt das Feld leer)
+          renderLive: function (host, o) {
+            var data = Object.prototype.hasOwnProperty.call(lives, o.id) ? lives[o.id] : null;
+            var body = data ? liveBody(data) : null;
+            if (!body) return false;
+            body.querySelectorAll('[data-kind]').forEach(function (x) { x.removeAttribute('data-kind'); x.removeAttribute('data-id'); }); // nur im Objekt: keine Vorgangsansicht
+            host.appendChild(body);
+            return true;
+          },
+          renderValue: function (host, o) {
+            var v = Object.prototype.hasOwnProperty.call(values, o.id) ? values[o.id] : null;
+            if (!v) return false;
+            host.appendChild(drawValue(v));
+            return true;
+          }
+        }));
         return box;
       }
       var pct =function (v) { return (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(100, v)) : 0) + '%'; };
@@ -613,6 +665,7 @@
     // Eine Folie anzeigen (nur textContent, nie HTML aus den Daten).
     var draw = function (s) {
       if (reloadTimer) { clearInterval(reloadTimer); reloadTimer = null; }
+      clearTimers();
       stage.textContent = ''; // entfernt auch einen Website-Rahmen: er lädt nur, solange seine Folie läuft
       stage.style.background = ''; // Aussehen der Textfolie zurücknehmen (Rückfall: Farben der Seite)
       if (!s) {
@@ -659,14 +712,7 @@
       } else if (s.kind === 'dokument') {
         stage.appendChild(drawDoc(s));
       } else if (s.kind === 'vorgaenge') {
-        var g = el('div', 'g-vorg');
-        var f = s.faults || [], t = s.tickets || [];
-        var hasF = f.length > 0 || (s.faults_total || 0) > 0, hasT = t.length > 0 || (s.tickets_total || 0) > 0;
-        // Eine Art ohne jeden Eintrag nur zeigen, wenn auch die andere leer ist (dann beide, mit Leer-Hinweis)
-        if (hasF || !hasT) g.appendChild(tileFor('fault', f, s.faults_total || 0));
-        if (hasT || !hasF) g.appendChild(tileFor('ticket', t, s.tickets_total || 0));
-        if (g.children.length === 1) g.className += ' one';
-        stage.appendChild(g);
+        stage.appendChild(drawVorg(s));
       } else {
         var box = el('div', 'g-text');
         // Aussehen der Textfolie: Farben nur als #rrggbb, Schrift nur aus der festen Liste (nie freies CSS).
@@ -682,7 +728,7 @@
     // Keine Verbindung zu PDH (oder zum Netz): Website-Folien werden übersprungen statt als Fehler gezeigt.
     var isOffline = function () { return navigator.onLine === false || loadFails > 0 || !!(opts.isOffline && opts.isOffline()); };
     var skipWebsiteIfOffline = function () {
-      if (cur >= 0 && slides[cur] && (slides[cur].kind === 'website' || /^(plan_.*|tasks|projects_year)$/.test(String(slides[cur].kind))) && isOffline()) show(nextSlideIndex(slides, cur));
+      if (cur >= 0 && slides[cur] && (slides[cur].kind === 'website' || /^(plan_.*|tasks|projects_year)$/.test(String(slides[cur].kind)) || slideHasData(slides[cur])) && isOffline()) show(nextSlideIndex(slides, cur));
     };
     var show = function (i) {
       if (stopped) return;
@@ -698,11 +744,11 @@
         i = ok;
       }
       cur = slides.length ? i : -1;
-      yearState.id = null; // Projektfolie beginnt beim Erscheinen mit der ersten Seite
+      yearState = {}; // Projektfolie beginnt beim Erscheinen mit der ersten Seite
       draw(slides.length ? slides[cur] : null);
       if (slides.length) {
         slideTimer = setTimeout(function () { show(nextSlideIndex(slides, cur)); }, slideDurationMs(slides[cur]));
-        if (slides[cur].kind === 'vorgaenge' || /^(stats_|plan_)/.test(slides[cur].kind) || slides[cur].kind === 'tasks' || slides[cur].kind === 'projects_year') load(true); // Liste beim Erscheinen neu holen
+        if (slides[cur].kind === 'vorgaenge' || /^(stats_|plan_)/.test(slides[cur].kind) || slides[cur].kind === 'tasks' || slides[cur].kind === 'projects_year' || slideHasData(slides[cur])) load(true); // Liste beim Erscheinen neu holen
       }
     };
 
@@ -739,7 +785,7 @@
             if (keep && curId) for (var k = 0; k < slides.length; k++) if (slides[k].id === curId) { idx = k; break; }
             if (keep && idx >= 0) { cur = idx; draw(slides[cur]); } // gleiche Folie weiter, nur neu zeichnen
             else show(0);
-          } else if (cur >= 0 && slides[cur] && (/^(stats|plan)_/.test(slides[cur].kind) || slides[cur].kind === 'tasks' || slides[cur].kind === 'projects_year')) {
+          } else if (cur >= 0 && slides[cur] && (/^(stats|plan)_/.test(slides[cur].kind) || slides[cur].kind === 'tasks' || slides[cur].kind === 'projects_year' || slideHasData(slides[cur]))) {
             draw(slides[cur]); // Zahlen der laufenden Statistik-, Planungs-, Aufgaben- bzw. Projektfolie erneuern; die Reihenfolge bleibt
           }
           if (opts.onData) opts.onData(d);
@@ -791,6 +837,7 @@
         stopped = true;
         if (slideTimer) { clearTimeout(slideTimer); slideTimer = null; }
         if (reloadTimer) { clearInterval(reloadTimer); reloadTimer = null; }
+        clearTimers();
         if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
         stage.removeEventListener('pointerdown', onDown);
         stage.removeEventListener('pointercancel', onCancel);
@@ -800,5 +847,5 @@
     };
   }
 
-  window.pdhSlides = { mount: mount };
+  window.pdhSlides = { mount: mount, drawLive: liveBody, drawValue: drawValue, clearTimers: clearTimers };
 })();

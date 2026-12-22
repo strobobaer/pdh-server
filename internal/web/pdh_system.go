@@ -452,6 +452,7 @@ func (h *Handler) notifyRecordChange(ctx context.Context, changes []queuedChange
 		}
 	}
 	actor := changeActors.actor(rec)
+	h.messengerChangeHooks(ctx, module, rec, actor, changes)
 	recipients := h.changeRecipients(ctx, module, rec)
 	var to []string
 	for _, u := range recipients {

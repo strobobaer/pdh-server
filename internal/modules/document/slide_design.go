@@ -19,6 +19,12 @@ var SlideTemplates = []SlideTemplate{
 	{"title", "Titel"},
 	{"title_image", "Titel und Bild"},
 	{"two_columns", "Zwei Spalten"},
+	// Paket 2: Vorlagen mit Daten-Objekten (die Daten stellt der Anwender an den Objekten ein; Anlagen und Abteilungen leer = alle)
+	{"faults_tickets", "Störungen und Tickets"},
+	{"stats_pair", "Statistik Störungen und Tickets"},
+	{"plan_tasks", "Schichtplan und Aufgaben"},
+	{"board", "Betriebstafel mit Uhr"},
+	{"info_qr", "Information mit QR-Code"},
 }
 
 // ValidSlideTemplate: gibt es die Vorlage?
@@ -64,7 +70,43 @@ func SlideTemplateDefinition(key, title string) Definition {
 			},
 			Style: protocol.Style{Size: 20, LineH: 1.3}}
 	}
+	liveObj := func(id, name string, x, y, w, h float64, l protocol.Live) protocol.Element {
+		return protocol.Element{Type: protocol.ElLive, ID: id, Name: name, X: x, Y: y, W: w, H: h, Live: &l}
+	}
 	switch key {
+	case "faults_tickets":
+		d.Pages[0].Body = []protocol.Element{
+			head(6, 26, "L"),
+			liveObj("vorgaenge", "Störungen und Tickets", 8, 36, 304, 136, protocol.Live{Kind: "vorgaenge", ShowFaults: true, ShowTickets: true}),
+		}
+	case "stats_pair":
+		d.Pages[0].Body = []protocol.Element{
+			head(6, 26, "L"),
+			liveObj("stoerungen", "Statistik Störungen", 8, 36, 150, 136, protocol.Live{Kind: "stats_faults", StatsDays: 7}),
+			liveObj("tickets", "Statistik Tickets", 162, 36, 150, 136, protocol.Live{Kind: "stats_tickets", StatsDays: 7}),
+		}
+	case "plan_tasks":
+		d.Pages[0].Body = []protocol.Element{
+			head(6, 26, "L"),
+			liveObj("schichtplan", "Schichtplan", 8, 36, 150, 136, protocol.Live{Kind: "plan_shifts", PlanRange: "today"}),
+			liveObj("aufgaben", "Aufgaben", 162, 36, 150, 136, protocol.Live{Kind: "tasks", TaskRange: "week"}),
+		}
+	case "board":
+		clock := protocol.Element{Type: protocol.ElClock, ID: "uhr", Name: "Uhrzeit", Field: "time", X: 232, Y: 6, W: 80, H: 20,
+			Style: protocol.Style{Size: 22, Align: "R", VAlign: "middle"}}
+		title := head(6, 26, "L")
+		title.W = 212
+		d.Pages[0].Body = []protocol.Element{
+			title, clock,
+			liveObj("vorgaenge", "Störungen und Tickets", 8, 36, 196, 136, protocol.Live{Kind: "vorgaenge", ShowFaults: true, ShowTickets: true}),
+			liveObj("aufgaben", "Aufgaben", 208, 36, 104, 136, protocol.Live{Kind: "tasks", TaskRange: "week"}),
+		}
+	case "info_qr":
+		d.Pages[0].Body = []protocol.Element{
+			head(12, 30, "L"),
+			list("text", "Text", 16, 170),
+			{Type: protocol.ElQR, ID: "qr", Name: "QR-Code", Text: "Bitte hier die Adresse eintragen", X: 214, Y: 54, W: 90, H: 90},
+		}
 	case "title":
 		d.Pages[0].Body = []protocol.Element{
 			head(52, 44, "C"),

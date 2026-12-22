@@ -478,6 +478,9 @@ func (h *Handler) pushNewRecords(ctx context.Context, s pushSettings) {
 		if err != nil || len(recipients) == 0 {
 			continue // schon von einer anderen Instanz verschickt oder niemand zu benachrichtigen
 		}
+		if x.typ == "fault" {
+			h.messengerNotify(ctx, msgEvAlarm, "fault", x.id, "", recipients) // Telegram: nur wer den Alarm-Hinweis eingeschaltet hat
+		}
 		h.sendAlert(ctx, pushAlert{ID: id, RefType: x.typ, RefID: x.id, Title: title, Body: body, Urgent: x.urgent, Recipients: recipients}, 0)
 		h.addHistory(ctx, x.typ, x.id, "push", "push", "", fmt.Sprintf("%d Personen", len(recipients)), pushHistoryNote(x.urgent), "")
 	}
