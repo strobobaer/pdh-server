@@ -447,6 +447,131 @@ diesen Arbeitsplatz. Einzelne Aufwände: Paket 0 etwa +3 Tage (gesamt 9 bis 11),
 Echtdaten-Vorschau und Testdruck** gehören zu Paket 3 (Etikett) und 5 (Protokoll), die **Bausteinbibliothek** zu
 Paket 2. Gesamt dann rund 45 bis 58 Arbeitstage.
 
+## 5b. Ergänzung des Anwenders: Grafana-Bild, bei jedem Druck neu erzeugt
+
+Wunsch (wörtlich, „Deich“ gemeint als Druck): „Lass uns auch Grafana Dashboard Snapshots einfügen als Bild, bei jedem
+Druck neu erzeugt“. Neues Objekt **„Grafana-Bild“** im gemeinsamen Kern.
+
+### Bestand (am Code und an den Skripten gelesen)
+
+- Grafana läuft als **Docker-Container `pdh-grafana`**, nur lokal (`127.0.0.1`), unter dem Unterpfad `/grafana/`, mit
+  **Auth-Proxy** (Kopf `X-WEBAUTH-USER`; `scripts/install-grafana.sh`). Das PDH reicht Anfragen über `grafana_proxy.go` durch
+  und verlangt dafür `statistics.view`. Die interne Adresse steht in `PDH_GRAFANA_INTERNAL_URL`.
+- Verzeichnis der Dashboards: Tabelle `grafana_dashboards` (Migration 120, `grafana.go`, Auswahl im Folienformular über
+  `grafanaDiscover`). Nur-Lese-Datenbankbenutzer für Grafana: `internal/core/grafanadb` (sperrt Spalten und Tabellen mit
+  Geheimnissen).
+- Die Grafana-Folie zeigt das Dashboard als **Rahmen** (`grafanaFrameUrl` im Player). Der Schoner zeigt sie bewusst **nie**
+  (Entwurf `2026-12-08-schoner-grafana-folie-design.md`: Grafana kennt keine Anlagen und Abteilungen, ein Betrachter dürfte
+  alle Datenquellen abfragen; der dort empfohlene Weg „öffentliches Dashboard“ ist die Alternative für Rahmen, nicht für
+  Bilder). Für Bilder nennt der Entwurf den „Grafana-Renderer“ als „spätere Ausbaustufe“.
+- **Kein Bildrenderer vorhanden:** Weder `grafana-image-renderer` noch ein Headless-Browser sind im Code oder in den
+  Installationsskripten (`pdh-install.sh`, `install-grafana.sh`) zu finden. PDF zeichnet `go-pdf/fpdf` (kein Browser).
+- Zusatzdienste lassen sich vom PDH aus aktualisieren (Karte unter Server-Einstellungen, Update-Agent). Ein Renderer wäre
+  ein weiterer solcher Dienst.
+- Jede Stelle, die selbst eine Anfrage ins Netz sendet, steht im Wächter `outbound_guard_test.go` mit Begründung.
+
+### Auswahl: Wie entsteht das Bild?
+
+**R: Grafana-Image-Renderer** (Container `grafana/grafana-image-renderer`, nur `127.0.0.1`, Verbindung Grafana zu
+Renderer mit gemeinsamem Token). Das PDH ruft `/render/d-solo/<uid>/<name>?panelId=…&from=…&to=…&width=…&height=…&var-…`
+**in Grafana** ab und bekommt ein PNG. Vorteil: genau das Bild, das der Anwender in Grafana sieht (Farben, Schwellen,
+Legende). Nachteil: ein weiterer Dienst mit Chromium (etwa 400 bis 600 MB Speicher je Lauf), Betrieb und Updates,
+im Verbund auf zwei Servern.
+
+**H: Headless-Browser (Chromium) im PDH selbst.** Nachteil: große Angriffsfläche im Hauptprogramm, schwerer Betrieb, eigener
+Sandbox-Aufwand. **Nicht empfohlen.**
+
+**S: PDH zeichnet das Diagramm selbst** aus den Daten des Panels (Abfrage über die Grafana-Schnittstelle oder die
+Nur-Lese-Datenbank, Zeichnen als SVG oder PNG mit `go-pdf/fpdf`/eigenem Zeichner). Vorteil: kein Zusatzdienst, ohne
+Grafana nutzbar, pixelgenau im PDF und für ZPL-Vorstufen. Nachteil: bildet Grafana-Einstellungen nicht ab, nur einfache
+Liniendiagramme/Balken/Kennzahl; jedes Panel einzeln nachbauen.
+
+**Empfehlung: R als optionaler Zusatzdienst** („Integrationen sind optional“, PDH muss ohne laufen); wo R fehlt oder
+ausfällt, gilt der Fallback: **Platzhalterbild mit Hinweis** (Abschnitt „Fehlerfall“). **S** als spätere zweite Stufe für
+einfache Kennzahlen und Verläufe, wenn jemand ohne Renderer drucken muss. Entscheidung offen (Frage G1).
+
+### Das Objekt „Grafana-Bild“
+
+- Eigenschaften: **Dashboard** (aus der Freigabeliste, nie Freitext), **Panel** (Nummer oder „ganzes Dashboard“),
+  Breite und Höhe (aus Objektgröße, begrenzt, Auflösung nach Ausgabe: Schirm 1×, Druck 2×), Alternativtext,
+  Beschriftung („Verlauf Temperatur, 7 Tage“ automatisch), Rahmen.
+- **Zeitbereich**, immer **relativ zum Zeitpunkt des Erzeugens** (Druckzeitpunkt): letzte 1 h, 8 h, 24 h, 7 Tage, 30 Tage,
+  „aktuelle Schicht“ und „letzte Schicht“ (aus dem Schichtplan), heute, gestern, diese Woche, dieser Monat; oder fest von
+  bis; bei Protokollen zusätzlich „Zeitraum des Protokolls“ (Ausführungszeitraum bzw. Berichtszeitraum). Zeitzone des
+  Servers, Grenzen als Zeitstempel in der Anfrage.
+- **Variablen aus dem Dokumentkontext:** Eine feste Abbildung `var-<name>` zu Kontextwert (Anlage, Anlagen-Kennung,
+  Messstelle, Abteilung, Person, Schicht). Die Werte stammen aus dem Datensatz des Dokuments, nie aus Eingabe; sie werden
+  kodiert angehängt. Nicht belegte Variablen bleiben auf dem Standard des Dashboards.
+- **Profile:** Protokoll, Schein, Bericht/Druckblatt: ja. Formular: ja (Bild wird beim Abgeben erzeugt und mit der
+  Instanz festgehalten, nicht beim Ansehen). Mail/geplanter Bericht: ja (erzeugt zum Versandzeitpunkt). Folie: ja, aber
+  mit **Auffrischung im Intervall** statt „bei jedem Druck“ (s. u.). **Etikett: nein** (zu klein, Drucker).
+
+### Wann wird gerendert
+
+Beim **Erzeugen** der Ausgabe: PDF, Ausdruck, Testdruck, Vorschau (nur auf Wunsch, mit Hinweis „Vorschau, nicht archiviert“),
+Protokoll-Abschluss, geplanter Bericht, Formular-Abgabe. **Nie zwischengespeichert alt:** Jeder Erzeugungsvorgang ruft
+Grafana neu ab. Ausnahme Folie: Der Server hält ein Bild je Dashboard, Panel, Zeitbereich und Größe und frischt es im
+Intervall auf (Vorgabe 5 min, mindestens 60 s). So fragen viele Bildschirme nicht je Anzeige. Der Zwischenspeicher
+enthält **nur Bilddaten**; ob jemand das Bild sehen darf, wird **bei jeder Auslieferung** neu geprüft (Dauerregel: nie
+Berechtigungsentscheidungen im Cache).
+
+**Ablauf (nicht im Anfragepfad):** Der Weg „Drucken/Erzeugen“ legt einen Auftrag an; ein Hintergrundlauf
+(Auftragsschlange wie die Protokollaufträge, `protocol_jobs.go`) rendert die Bilder, setzt sie ein und erzeugt erst dann das
+PDF. Der Anwender sieht „Bild wird erzeugt“. Gleichzeitige Renderings **begrenzt** (Vorgabe 2, einstellbar), Wartende
+reihen sich ein, Zeitlimit **je Bild 20 s**, Gesamtlimit je Dokument (z. B. 6 Bilder, 60 s).
+
+### Sicherheit
+
+- **Zugang nur über ein Dienstkonto mit Nur-Lese-Rolle** (Grafana-Rolle „Viewer“, Dienstkonto-Token). Das Token steht in der
+  **verschlüsselten Einstellungsablage** des PDH (wie andere Zugangsdaten, Datenschlüssel), nie im Dokument, nie im Chat, nie
+  in Protokoll- oder Fehlertexten, nie im Klartext in der Oberfläche (nur „gesetzt“ und „neu setzen“).
+- **Nur freigegebene Dashboards:** Der Administrator wählt im Verzeichnis `grafana_dashboards` je Dashboard „für Bilder
+  freigeben“ (neue Spalten, Migration beim Bau; Nummer nach `origin/main`), optional mit Abteilungsliste und erlaubten
+  Panels. Nicht freigegebenes lässt sich im Designer nicht einfügen und wird beim Erzeugen abgelehnt.
+- **Rechteprüfung:** Wer ein Grafana-Bild **einfügt**, braucht das Gestaltungsrecht der Art und sieht nur freigegebene
+  Dashboards. Wer **druckt oder erzeugt**, bekommt das Bild nur, wenn das Dashboard für die Abteilung des Bezugs freigegeben ist
+  und die Person die Ausgabe selbst darf (`hasPermRec`, z. B. Protokoll abschließen, `forms.print`). **Ehrliche Grenze:**
+  Grafana trennt die Daten nicht nach Abteilungen; die Freigabeliste ist die Grenze, nicht die Grafana-Rolle. Ein neues
+  Recht (Vorschlag `statistics.render`, ordnet sich in `hierarchy.go` unter `statistics.view`) steuert, wer Dashboards für
+  Bilder freigeben darf (`bereich`-Anzeigerechte bleiben unverändert).
+- **Kein Freitext, kein SSRF:** Das PDH baut die Adresse selbst aus der **einen konfigurierten internen Grafana-Adresse**
+  (`PDH_GRAFANA_INTERNAL_URL`), der `uid` aus der Freigabeliste, ganzen Zahlen und kodierten Werten. Weiterleitungen werden
+  nicht verfolgt, Antworttyp nur `image/png`, Bildinhalt wird geprüft (Typ, Größe, Maße), Antwortgröße höchstens 5 MB. Die
+  neue Stelle kommt mit Begründung in `outbound_guard_test.go`.
+- **Grenzen:** Zeitlimit, Größenlimit, Zahl gleichzeitiger Läufe, Zahl Bilder je Dokument, Mindestintervall der Folie.
+- **Nachweisbarkeit:** Das Bild wird **mit dem Dokument archiviert** (Protokolle: im PDF und als Asset der Revision mit
+  Prüfsumme), damit es später unveränderlich bleibt. Vermerk im Dokument: „Bild erzeugt am TT.MM.JJJJ HH:MM Uhr, Zeitbereich von
+  bis, Dashboard und Panel“ (kleine Zeile unter dem Bild, im Protokoll nicht abschaltbar).
+- **Fehlerfall:** Grafana oder Renderer nicht erreichbar, Zeitlimit, ungültige Antwort: **Platzhalterbild** mit Hinweis
+  („Grafana-Bild nicht verfügbar, erzeugt am …, Grund …“) und gleicher Vermerk im Dokument; **der Druck wird nicht blockiert**
+  und das Ereignis kommt ins Server-Protokoll. Optional je Objekt „Abschluss nur mit Bild“ (Frage G3). **Terminal offline:**
+  Folien zeigen das **letzte erzeugte** Bild des Zwischenspeichers mit sichtbarem Alter („Stand vor 12 min“, grau, nach einer
+  Stunde „veraltet“); Formulare erzeugen das Bild erst bei der Abgabe, nie auf dem Gerät.
+- **Last:** Hintergrundauftrag, Warteschlange, Begrenzung, Wiederverwendung gleicher Anfragen innerhalb weniger Sekunden
+  (ein Lauf, mehrere Wartende, nur Bilddaten). Im Verbund rendert der **aktive** Server.
+
+### Pakete (Ergänzung zu Abschnitt 4)
+
+| Nr. | Paket | Inhalt | Aufwand | Version |
+|---|---|---|---|---|
+| G1 | Renderdienst und Freigabe | Installationsskript für den Renderer (eigener Container, nur lokal, Token), Eintrag unter Zusatzdiensten mit Aktualisieren, Dienstkonto-Token in der verschlüsselten Ablage, Freigabeliste der Dashboards (Migration), Recht `statistics.render`, Verbindungsprüfung („Testbild erzeugen“), `/health`-Feld, Wächter, Handbuch | 5 bis 6 | 0.82.341 |
+| G2 | Objekt „Grafana-Bild“ in Dokumenten | Objekt im Kern (Eigenschaften, Zeitbereiche, Variablen), Erzeugung im Hintergrundauftrag, Platzhalter und Vermerk, Archiv mit Protokoll-PDF, Testdruck, Gleichheits- und Fehlerfalltests; nach Paket 5 (Protokoll) oder für Berichte vorab | 5 bis 7 | 0.82.342 |
+| G3 | Grafana-Bild in Folien | Intervall-Auffrischung, Zwischenspeicher mit Alter, Datenfolie-Regel (Schoner nie), Offline-Anzeige | 3 bis 4 | 0.82.343 |
+
+G1 hängt nur an Paket 0 (Kern) und kann vorgezogen werden. Versionsnummern gelten nach der Reihenfolge der Merges
+(Entwurf nennt sie vorläufig). Gesamt dann rund 58 bis 75 Arbeitstage.
+
+### Fragen an den Anwender zum Grafana-Bild (mit Empfehlung)
+
+- **G1.** Renderer als Zusatzdienst (R) oder zuerst PDH-eigene Diagramme (S)? Empfehlung: **R**, S später für einfache
+  Kennzahlen.
+- **G2.** Wer gibt Dashboards für Bilder frei, und darf die Freigabe an Abteilungen gebunden werden? Empfehlung: neues Recht
+  `statistics.render`, Freigabe mit Abteilungsliste (Grafana selbst trennt nicht).
+- **G3.** Soll ein Protokoll **ohne** Bild abschließbar sein, wenn Grafana ausfällt? Empfehlung: **ja** mit Platzhalter und
+  Vermerk; je Objekt schaltbar „nur mit Bild“ für strenge Prüfprotokolle.
+- **G4.** Zeitbereiche: reichen die Vorgaben (Stunden, Tage, Schicht, Tag/Woche/Monat, fest, Protokollzeitraum)? Empfehlung: ja.
+- **G5.** Folie: Auffrischung alle 5 Minuten, im Schoner nie. Recht so? Empfehlung: ja.
+
 ## 6. Zusammenfassung
 
 1. Modell, Freigabe und Rechte sind schon gemeinsam (`document`, `forms.*`); es fehlt der gemeinsame **Editor**.
@@ -457,6 +582,6 @@ Paket 2. Gesamt dann rund 45 bis 58 Arbeitstage.
 6. Vorschau und Wiedergabe nutzen dieselbe Zeichenfunktion (pixelgleich); Offline-Zwischenspeicher bleibt.
 7. 0.82.331 (Hintergrund, Schriftfarbe, Schriftart der Textfolie) ist Vorarbeit; Farbregel, Schriftliste, Kontrastprüfung werden übernommen.
 8. Pakete 0 bis 6 ab 0.82.333 (Kern, Folie, Folie-Daten, Etikett, Formular, Protokoll, Aufräumen), etwa 41 bis 54 Tage.
-9. Alte Editoren bleiben, bis das Profil gleichwertig ist; 0.90.0 vergibt nur der Anwender.
+9. Neues Objekt „Grafana-Bild“ (frisch je Druck, Renderer als optionaler Zusatzdienst, Platzhalter bei Ausfall, Archiv mit Protokoll; Pakete G1 bis G3, Abschnitt 5b). Alte Editoren bleiben, bis das Profil gleichwertig ist; 0.90.0 vergibt nur der Anwender.
 10. Design-Arbeitsplatz: Empfehlung ist ein Ausbau von `/documents` (Baum, Zeichenfläche, Eigenschaften, Menüband) ohne
     neuen Bereich und ohne neues Recht; ein eigener Bereich `design` bleibt Option (Abschnitt 5a). Zehn Fragen in Abschnitt 5.
