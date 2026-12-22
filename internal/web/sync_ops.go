@@ -783,7 +783,7 @@ func (h *Handler) SyncRunWeb(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// SyncIntervalWeb: POST /sync/{id}/interval-web – Takt (5 bis 30 Minuten) speichern.
+// SyncIntervalWeb: POST /sync/{id}/interval-web – Takt (1 bis 30 Minuten) speichern.
 func (h *Handler) SyncIntervalWeb(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.syncProfile(w, r, permSyncEdit)
 	if !ok {
