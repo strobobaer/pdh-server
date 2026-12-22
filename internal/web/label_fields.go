@@ -5,6 +5,7 @@ package web
 
 import (
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -529,6 +530,14 @@ func scaleLayout(l labelLayout, from, to labelSize) labelLayout {
 	for i, e := range l.Elements {
 		e.X, e.W = e.X*sx, e.W*sx
 		e.Y, e.H = e.Y*sy, e.H*sy
+		if e.Rot == 90 || e.Rot == 270 { // gedreht: Länge läuft entlang der anderen Achse
+			cx, cy := e.X+e.W/2, e.Y+e.H/2
+			e.W, e.H = e.W/sx*sy, e.H/sy*sx
+			e.X, e.Y = cx-e.W/2, cy-e.H/2
+		}
+		if e.Th > 0 {
+			e.Th = math.Round(e.Th*k*10) / 10
+		}
 		if e.Size > 0 {
 			e.Size = math.Max(4, math.Min(40, math.Round(e.Size*k*10)/10))
 		}
@@ -557,12 +566,41 @@ func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key st
 	}
 	clamp := func(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
 	seen := map[string]bool{}
+	ids := map[string]bool{}
+	extras := 0
 	var out []labelElement
 	for _, e := range l.Elements {
+		if isLabelExtraKey(e.Key) { // Zusatzelement: beliebig oft, aber mit eigener Kennung
+			if extras >= labelMaxExtras || !labelIDRe.MatchString(e.ID) || ids[e.ID] {
+				continue
+			}
+			ids[e.ID], extras = true, extras+1
+			if e.Key == labelKeyBarcode {
+				e.Src = strings.TrimSpace(e.Src)
+				if e.Src != "" && (!known[e.Src] || e.Src == "qr" || e.Src == "logo") {
+					e.Src = ""
+				}
+				e.Rot = labelRot(e.Rot)
+			}
+			e.Th = labelThickness(e.Th, e.Key)
+			e.Name = truncateRunes(printSafe(e.Name), 60)
+			e.Max, e.Lines, e.Prefix = 0, 1, ""
+			if e.Key != labelKeyXText && e.Key != labelKeyBarcode {
+				e.Text = ""
+			}
+			e = clampLabelElement(e, s)
+			out = append(out, roundElement(e))
+			continue
+		}
 		if !known[e.Key] || seen[e.Key] {
 			continue
 		}
 		seen[e.Key] = true
+		e.ID, e.Src, e.Hri, e.Th, e.Name = "", "", false, 0, ""
+		e.Rot = labelRot(e.Rot)
+		if e.Key == "qr" || e.Key == "logo" {
+			e.Rot = 0
+		}
 		e.X, e.Y = clamp(e.X, 0, s.W-1), clamp(e.Y, 0, s.H-1)
 		e.W, e.H = clamp(e.W, 1, s.W-e.X), clamp(e.H, 1, s.H-e.Y)
 		e.Size = clamp(e.Size, 4, 40)
@@ -592,6 +630,41 @@ func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key st
 		}
 	}
 	l.Size, l.Elements = s.Key, out
+}
+
+const labelMaxExtras = 40
+
+var labelIDRe = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+
+// labelRot: nur 0/90/180/270.
+func labelRot(r int) int {
+	r = ((r % 360) + 360) % 360
+	if r%90 != 0 {
+		return 0
+	}
+	return r
+}
+
+// labelThickness: Strichstärke in mm (0,1–5; Vorgabe 0,3) – nur für Linie und Kasten.
+func labelThickness(t float64, key string) float64 {
+	if key != labelKeyLine && key != labelKeyBox {
+		return 0
+	}
+	if t <= 0 {
+		return 0.3
+	}
+	return math.Max(0.1, math.Min(5, math.Round(t*10)/10))
+}
+
+func clampLabelElement(e labelElement, s labelSize) labelElement {
+	clamp := func(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
+	e.X, e.Y = clamp(e.X, 0, s.W-1), clamp(e.Y, 0, s.H-1)
+	e.W, e.H = clamp(e.W, 1, s.W-e.X), clamp(e.H, 1, s.H-e.Y)
+	e.Size = clamp(e.Size, 4, 40)
+	if e.Align != "center" && e.Align != "right" {
+		e.Align = "left"
+	}
+	return e
 }
 
 // isPathKey: Felder mit Pfad, lange werden kleiner gesetzt statt abgeschnitten.
