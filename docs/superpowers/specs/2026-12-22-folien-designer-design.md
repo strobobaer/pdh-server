@@ -40,8 +40,20 @@ Frage 4 und 10, Abschnitt 5a „Empfehlung Y“, Abschnitt 5b Freigabeliste, Abs
 | 12 | Wissen W1 | **Beides behalten:** alte Textfassungen bleiben unverändert, Neues bekommt eine **neue Revisionsnummer**. |
 | S | Signaturen | **Gebaut werden E-Mail-Signaturen und handschriftliche Unterschriften** ((b) und (a)); die **digitale Signatur (c) nur als Freigabevermerk** mit Prüfsumme. |
 
-**Noch nicht entschieden** (bleiben Empfehlung, unbestätigt): K1 bis K9 (globale Kopf-/Fußvorlage, Pflichtangaben, Renderer-
-Installation, Abschnitt 5d), G1 (Renderer oder eigene Diagramme), G3 bis G5, W2, W3 und Frage 9 (Messwert-Quellen).
+**Nachtrag 22.12.2026: K1 bis K9 sind bestätigt** (jeweils wie empfohlen, Abschnitt 5d.5; K2 gilt mit **`design.admin`**
+statt `forms.admin`). Damit gelten verbindlich: Quelle als Pflichtfeld je Dokument plus automatisch System und Bezug; Pflichtzeile
+der Fußzeile (Nr., Revision, gedruckt von, Druckzeit, Seite x von y, kurze Quellzeile); Folien ohne Fußzeile am Wandbildschirm;
+Ausgabeprotokoll für jede Ausgabe (Testdruck ja, Vorschau nein, Etiketten: Protokoll ohne Aufdruck); Renderer-Fehler warnt nur und
+bricht das Update nie ab; Imagekopie im Ausfallschutz; Renderer als Docker-Zusatzdienst wie Grafana; im Verbund auf beiden
+Servern vorgehalten, nur der aktive rendert.
+
+**Signaturen (Nachtrag, Antwort „a d und c“, gelesen als a, b und c):** **Alle drei sind gewollt:** (a) handschriftliche
+Unterschrift, (b) E-Mail-Signatur, (c) digitale Signatur. Bei (c) ist der **Umfang offen**: Einstieg ist der Freigabevermerk mit
+Prüfsumme; ob eine **echte kryptografische Signatur** (PAdES mit Firmenzertifikat und Zeitstempel) dazukommt, steht als Frage S2
+in Abschnitt 5c (Empfehlung dort). Falls „d“ etwas anderes meinte, bitte bestätigen.
+
+**Noch nicht entschieden** (bleiben Empfehlung, unbestätigt): G1 (Renderer oder eigene Diagramme), G3 bis G5, W2, W3, S2 und
+Frage 9 (Messwert-Quellen).
 
 ### 0b. Rechte des neuen Bereichs „Design“ (Vorschlag zur Umsetzung der Entscheidung 4 und G)
 
@@ -800,7 +812,12 @@ Arbeitstage; jedes Paket einzeln nutzbar.
   Entscheidung zum Managementsystem; bis dahin firmenweit wie heute.
 - **W3.** Welche Seiten sind zuerst gewünscht (Betriebsanweisung, Arbeitsanweisung, Anleitung mit Bildern, Checkliste)?
   Empfehlung: Arbeitsanweisung und Betriebsanweisung als erste Vorlagen.
-- **S1.** Was ist mit „Signaturen“ gemeint: (a) handschriftliche Unterschrift, (b) E-Mail-Signatur, (c) digitale
+- **S2 (neu, 22.12.2026).** Soll zur digitalen Signatur (c) über den Freigabevermerk mit Prüfsumme hinaus eine **echte
+  kryptografische Signatur** (PAdES, Firmenzertifikat, Zeitstempel) gebaut werden? Empfehlung: **zuerst nur Freigabevermerk
+  mit Prüfsumme (Paket W3)**, die kryptografische Signatur als **eigenes Paket danach** mit eigenem Entwurf (Zertifikatsverwaltung
+  in den Core-Einstellungen, Schlüsselablage verschlüsselt, Zeitstempeldienst, Prüfung beim Öffnen, Aufbewahrung, Recht
+  `design.release` plus eigene Freigabe). Betroffen wären Protokolle, Scheine und abgegebene Formulare; nicht Folien und Etiketten.
+- **S1 (beantwortet 22.12.2026: alle drei gewollt, (c) mit offenem Umfang, siehe S2).** Was war mit „Signaturen“ gemeint: (a) handschriftliche Unterschrift, (b) E-Mail-Signatur, (c) digitale
   Dokumentsignatur? Empfehlung: **(a) und (b) bauen, (c) zunächst nur als Freigabevermerk mit Prüfsumme.**
 
 ## 5d. Ergänzung des Anwenders: globale Kopf-/Fußvorlage, Pflichtangaben, Renderer-Installation
