@@ -36,7 +36,7 @@ import (
 const (
 	// MinIntervalMinutes und MaxIntervalMinutes begrenzen den Takt
 	// hereinkommender Läufe (Profil und VPN).
-	MinIntervalMinutes = 5
+	MinIntervalMinutes = 1 // Anwender 22.12.2026: Takt ab 1 Minute (vorher 5)
 	MaxIntervalMinutes = 30
 
 	inboundTick  = 30 * time.Second // fällige Profile suchen
@@ -196,8 +196,11 @@ func (r *Runner) overloaded(ctx context.Context) (bool, string) {
 	return r.c.Load(ctx).Overloaded()
 }
 
-// interval: Takt des Profils auf der Verbindung, immer 5 bis 30 Minuten.
+// interval: Takt des Profils auf der Verbindung, immer 1 bis 30 Minuten (0 = nicht gesetzt: Vorgabe 5).
 func (r *Runner) interval(cfg map[string]string, profileMinutes int) time.Duration {
+	if profileMinutes <= 0 {
+		profileMinutes = DefaultIntervalMinutes
+	}
 	d := time.Duration(profileMinutes) * time.Minute
 	if r.c.Interval != nil {
 		d = r.c.Interval(cfg, profileMinutes)

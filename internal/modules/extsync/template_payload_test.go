@@ -42,7 +42,7 @@ func TestParseTemplateValidates(t *testing.T) {
 		"Liste":                `{"target_type":"ticket","source":{"table":"x","key_columns":["a"]},"map_entries":[{"kind":"lieferant","foreign_key":"1"}]}`,
 		"Zeitzone":             `{"target_type":"ticket","source":{"table":"x","key_columns":["a"]},"time_zone":"Mars/Olymp"}`,
 		"Änderung ohne Spalte": `{"target_type":"ticket","source":{"table":"x","key_columns":["a"],"change_kind":"timestamp"}}`,
-		"Takt":                 `{"target_type":"ticket","source":{"table":"x","key_columns":["a"]},"interval_minutes":1}`,
+		"Takt":                 `{"target_type":"ticket","source":{"table":"x","key_columns":["a"]},"interval_minutes":31}`,
 	}
 	for name, raw := range bad {
 		if _, err := ParseTemplate([]byte(raw)); err == nil {

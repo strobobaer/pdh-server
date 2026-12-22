@@ -84,12 +84,18 @@ func connQueryTimeout(cfg map[string]string) time.Duration {
 	return time.Duration(clampConnInt(cfg["vpn_timeout_seconds"], int(connTimeoutVPN/time.Second), connTimeoutMin, connTimeoutMax)) * time.Second
 }
 
-// connPollInterval: Takt hereinkommender Abfragen, immer 5 bis 30 Minuten.
+// connPollInterval: Takt hereinkommender Abfragen, immer 1 bis 30 Minuten (0 = nicht gesetzt: Vorgabe 5).
 // Direkt zählt der Wert des Profils; über VPN ersetzt der Wert der Verbindung
 // den der Profile.
 func connPollInterval(cfg map[string]string, profileMinutes int) time.Duration {
 	if !parseConnRoute(cfg).Remote() {
+		if profileMinutes <= 0 {
+			profileMinutes = connPollVPNDefault
+		}
 		return time.Duration(min(max(profileMinutes, connPollVPNMin), connPollVPNMax)) * time.Minute
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(cfg["vpn_poll_minutes"])); err == nil && n <= 0 {
+		return time.Duration(connPollVPNDefault) * time.Minute
 	}
 	return time.Duration(clampConnInt(cfg["vpn_poll_minutes"], connPollVPNDefault, connPollVPNMin, connPollVPNMax)) * time.Minute
 }
