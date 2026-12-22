@@ -5968,5 +5968,11 @@
  "angelernt am": "enrolled on",
  "angelernte Karte": "enrolled card",
  "angelernte Karten": "enrolled cards",
- "letzte Anmeldung": "last sign-in"
+ "letzte Anmeldung": "last sign-in",
+ "Dokument/Bild hinzufügen": "Add document or picture",
+ "Erst einen Eintrag der Liste anklicken.": "Click an entry in the list first.",
+ "Dateien hochgeladen.": "Files uploaded.",
+ "Datei hier ablegen": "Drop file here",
+ "Dafür fehlt dir das Recht": "You lack the permission for this.",
+ "Dateien werden hochgeladen …": "Uploading files …"
 }

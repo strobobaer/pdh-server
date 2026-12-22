@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.325] – 2026-12-22
+
+### Neu
+- In den Listen der neuen Oberfläche (Vorgänge, KVP, Projekte, Rüstzeiten, Stillstände, Messmittel, Anlagen und weitere), auf den Kacheln des Dashboards und auf den Terminalseiten ist jede zweite Zeile leicht abgesetzt; die aufgeklappte Zeile behält ihre Hervorhebung. Die Farbe folgt Stil (Fiori/Fluent) und hell/dunkel.
+
+- Im Menüband der Vorgangslisten gibt es eine Büroklammer „Dokument/Bild hinzufügen“ für den markierten bzw. aufgeklappten Eintrag (mehrere Dateien, am Handy auch Kamera, Bilder werden wie bisher verkleinert); ohne Eintrag oder ohne Recht ist sie ausgegraut.
+- Dateien lassen sich per Ziehen und Ablegen direkt auf einen Listeneintrag (auch zugeklappt), eine Kachel der Startseite oder eine Boardkarte legen; sie hängen dann an genau diesem Vorgang. Beim Darüberziehen erscheint „Datei hier ablegen“; das Verschieben der Boardkarten bleibt unverändert, ohne Recht kommt der Hinweis „Dafür fehlt dir das Recht“.
+
+### Geändert
+- Entwurf „Detail als Aufklappelement“: Entscheidungen des Anwenders vom 22.12.2026 eingetragen (in allen Ansichten ist immer nur ein Element offen; nur neuer Rahmen; Zustand nur für die Sitzung). Eine aufgeklappte Listenzeile klappt beim Öffnen einer anderen von selbst zu – das Handbuch sagt es jetzt ausdrücklich.
+
 ## [0.82.322] – 2026-12-22
 
 ### Neu

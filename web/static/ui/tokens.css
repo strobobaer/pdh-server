@@ -56,5 +56,7 @@ html[data-style="fiori"][data-theme="light"]{
   --ok:var(--green);--warn:var(--amber);--err:var(--red);--info:var(--accent);
   --ok-soft:color-mix(in srgb,var(--ok) 14%,transparent);--warn-soft:color-mix(in srgb,var(--warn) 16%,transparent);
   --err-soft:color-mix(in srgb,var(--err) 14%,transparent);--info-soft:color-mix(in srgb,var(--info) 12%,transparent);
+  /* Jede zweite Zeile einer Liste (Vorgangslisten, Dashboard, Terminal): leicht abgesetzt, folgt Stil und Helligkeit über --text */
+  --row-alt:color-mix(in srgb,var(--text) 5%,transparent);
   --chat:var(--accent2);--chat-soft:color-mix(in srgb,var(--chat) 14%,transparent)
 }

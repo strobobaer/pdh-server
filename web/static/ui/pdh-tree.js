@@ -369,6 +369,16 @@
   function rowById(id) {
     return main ? arr(main.querySelectorAll('tr[data-wa-row]')).filter(function (r) { return r.getAttribute('data-wa-row') === id; })[0] : null;
   }
+  // Jede zweite Zeile der Liste abgesetzt (0.82.325): .wa-alt an jeder zweiten Listenzeile je Tabelle; die
+  // Aufklappzeile (tr.wa-brief-row) und Gruppenköpfe zählen nicht, das Muster bleibt also beim Aufklappen.
+  function zebra() {
+    if (!main) return;
+    arr(main.querySelectorAll('table')).forEach(function (t) {
+      var n = 0;
+      arr(t.querySelectorAll('tr[data-wa-row]')).forEach(function (r) { r.classList.toggle('wa-alt', (n++ % 2) === 1); });
+    });
+  }
+  zebra();
   // Liste sichtbar? Am Handy zeigt die Baum-Ansicht nur den Baum – dann lädt ein Blatt die
   // Seite mit ?open= (der Server stellt auf die Liste um), statt unsichtbar aufzuklappen.
   function listShown() { return !!(main && main.getClientRects().length); }

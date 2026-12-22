@@ -264,6 +264,9 @@ a.v-row.v-nope{opacity:.7}
 .v-st.work{color:var(--accent)}.v-st.wait{color:var(--amber-text)}
 /* gerade gelöst (solved_screens.go): grün hinterlegt wie in den Vorgangslisten */
 .v-row.is-done,.vb-row.is-done,.t-info .t-list li.is-done{background:var(--done-tint,color-mix(in srgb,var(--green) 14%,transparent))}
+/* jede zweite Zeile abgesetzt (0.82.325): Vorgangsliste, Vorgangsleiste, Messstellen/Wartung */
+.v-list>.v-row:nth-child(even):not(.is-done){background:var(--bg3)}
+li.vb-row:nth-child(even):not(.is-done):not(.mine){background:var(--bg2)}
 .v-act{display:flex;gap:1vw;margin:0}
 .v-act form{margin:0}
 .t-dialog .v-dlg{width:min(94vw,44em);max-height:92vh;overflow-y:auto}
@@ -316,7 +319,7 @@ a.v-row.v-nope{opacity:.7}
 .t-new .t-xrow .t-rzlink{flex:1;grid-column:auto;min-width:0}
 .t-new .t-hmilink{background:var(--tile-hmi-bg);border-color:var(--tile-hmi-bd);color:var(--tile-hmi-fg)}
 .t-new .t-mlink{background:var(--tile-m-bg);border-color:var(--tile-m-bd);color:var(--tile-m-fg)}
-.t-mlist li.t-mrow{display:flex;align-items:center;gap:1.2vw;padding:1.1vh 0}
+.t-mlist li.t-mrow{display:flex;align-items:center;gap:1.2vw;padding:1.1vh .8vw}
 .t-mrow .m-t{flex:1;min-width:0;display:flex;flex-direction:column}
 .t-mrow .m-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .t-mrow form{margin:0}

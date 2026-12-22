@@ -5,6 +5,27 @@ Auftrag des Anwenders (22.12.2026, wörtlich): „baue die Detailansicht um, nic
 breite Seitenleiste, sondern als Aufklappelement in Liste, Kachel und Board Ansicht“.
 Mit „Empfehlung“ markierte Punkte hat Claude vorgeschlagen; entscheidet der Anwender.
 
+## 0. Entscheidungen des Anwenders (22.12.2026)
+
+Alle sechs Empfehlungen aus Abschnitt 5 gelten: 1 Schalter im Menüband „Ansicht“ (Standard Aufklappen, Seitenleiste
+bleibt vorerst), 3 volle Kartenreihe in der Liste, 4 vorhandene Kacheln, 5 Zustand nur in der Browser-Sitzung,
+6 nur neuer Rahmen. **Abweichung bei Frage 2 (wörtlich: „es ist immer nur eine offen“):** in **allen** Ansichten
+(Liste, Kachel, Board) ist genau ein Element gleichzeitig offen; öffnet man ein anderes, klappt das offene zu. Ein
+Knopf „Alle zuklappen“ ist deshalb nicht nötig, `?open=` trägt den einen offenen Eintrag vollständig.
+
+Weitere Vorgaben:
+- Jede zweite Zeile der Listen, des Dashboards und der Terminalseiten ist farblich abgesetzt (Token `--row-alt`).
+- Reiter ohne Recht bleiben sichtbar, aber ausgegraut (Tooltip „Dafür fehlt dir das Recht“, nichts wird geladen).
+- Kein Knopf „Ansehen“: ein Klick auf die Zeile klappt auf; „Bearbeiten“ steht im Menüband; „Fertigstellen“ bleibt
+  in der obersten Zeile des Eintrags; bei nicht zugewiesenen Einträgen erscheint „Zuweisen“, wenn das Recht besteht.
+- Büroklammer im Menüband („Dokument/Bild hinzufügen“) und **Querschnittsanforderung für alle drei Ansichten:**
+  Dateien lassen sich immer per Drag-and-drop auf Listeneintrag, Kachel oder Boardkarte ziehen (auch zugeklappt);
+  nur Datei-Drags lösen den Upload aus, das Ziehen der Karten im Board bleibt unberührt (gemeinsamer Baustein
+  `pdh-drop.js`, `data-drop-ref`).
+
+Stand Umsetzung: Paket 1 (0.82.325) – Zebra, Büroklammer, Drop auf Listenzeile, Kachel und Boardkarte; offen
+(Folgepunkte): Kartenreihe in der Aufklappzeile und ausgegraute Reiter (hängt am Reiterbaustein 0.82.324),
+Zuweisen/Fertigstellen als Knöpfe in der Zeile, Schalter „Ansicht“, Kachel-/Board-Aufklappen (Pakete 2 und 3).
 ## 1. Bestandsaufnahme: Wo und wie öffnet sich das Detail heute?
 
 Es gibt heute **drei verschiedene Wege**, ein Detail neben oder unter einer Liste zu
@@ -116,7 +137,7 @@ Reiter ist offen. Der Inhalt wird beim ersten Aufklappen nachgeladen (htmx
 
 | Frage | Empfehlung | Alternative |
 |---|---|---|
-| **Eines oder mehrere offen?** | In Liste und Board **mehrere** gleichzeitig offen (Akkordeon aus), Knopf „Alle zuklappen“ im Band; in der Kachelansicht **eines** (weil das Feld die Rasterzeile sprengt) | immer nur eines (Akkordeon) |
+| **Eines oder mehrere offen?** | **Entschieden (22.12.2026): in allen Ansichten immer nur eines offen** (Akkordeon); ein anderes zu öffnen klappt das offene zu | – |
 | **Tastatur** | Pfeil-Aufklappen per Enter/Leertaste am Zeilenkopf (`aria-expanded`, `aria-controls`); Pfeil hoch/runter wechselt die Zeile, Esc schließt, Reiter mit Pfeil links/rechts wie `pdh-side.js` | – |
 | **Mobil** | volle Breite, ein Reiter sichtbar, Zeilenhöhe mindestens 44 px (`pointer:coarse`), Aufklappen scrollt die Zeile an den Rand | – |
 | **Zustand merken** | geöffnete Zeilen und gewählter Reiter je Benutzer im Browser (sessionStorage, wie `pdh-tree.js` und `pdh-side.js`); nicht serverseitig | je Benutzer dauerhaft in der Datenbank |
