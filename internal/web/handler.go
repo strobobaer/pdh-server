@@ -772,6 +772,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/work/{kind}/settings", h.WorkSettingsWeb) // Standard-Frist im Reiter „Regeln & Einstellungen“
 	r.Get("/work/{kind}/{id}/peek", h.WorkPeek)        // Vorschau rechts in der Liste (Entwurf 5.3)
 	r.Get("/work/{kind}/{id}/brief", h.WorkBrief)      // Kurzansicht unter der Zeile im neuen Rahmen (work_brief.go)
+	r.Get("/work/{kind}/{id}/pane/{tab}", h.WorkRowPane) // Flächen „Dokumente“ und „Ersatzteile“ der aufgeklappten Zeile (row_panel.go)
 	r.Get("/work/unseen", h.WorkUnseen)                // „Neu“ auf Kacheln (feed_seen.go)
 	r.Get("/work/{kind}/{id}/feed", h.WorkFeed)        // Meldungen des Vorgangs (work_feed.go)
 	r.Post("/work/{kind}/{id}/feed", h.WorkFeedAdd)    // Meldung ergänzen (work_feed_write.go)

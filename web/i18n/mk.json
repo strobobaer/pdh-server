@@ -6026,5 +6026,11 @@
  "Status geändert.": "Статусот е променет.",
  "Datensatz gelöscht.": "Записот е избришан.",
  "Ausführen": "Изврши",
- "Grund (optional, erscheint in der Historie)": "Причина (по избор, се појавува во историјата)"
+ "Grund (optional, erscheint in der Historie)": "Причина (по избор, се појавува во историјата)",
+ "Dateien kannst du auf die Zeile ziehen oder über die Büroklammer im Menüband hinzufügen.": "Датотеките можеш да ги повлечеш на редот или да ги додадеш со спојувалката во лентата.",
+ "Der Reiter konnte nicht geladen werden.": "Картичката не можеше да се вчита.",
+ "Ersatzteile öffnen": "Отвори резервни делови",
+ "Material und Ersatzteile buchst und reservierst du auf der Detailseite.": "Материјал и резервни делови резервираш и книжиш на страницата со детали.",
+ "Noch keine Dokumente oder Bilder.": "Сè уште нема документи или слики.",
+ "Reiter des Eintrags": "Картички на записот"
 }

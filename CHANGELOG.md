@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.332] – 2026-12-22
+
+### Neu
+
+- Aufgeklappte Zeilen in den Listen (Störungen, Tickets, Aufgaben, Wartungsaufträge, Rüstzeiten, KVP, Projekte) zeigen unter den Meldungen dieselben Reiter wie die Detailseite; ein Reiter lädt erst beim Anklicken.
+- Reiter, für die dir das Recht fehlt, bleiben sichtbar, sind aber ausgegraut und tragen den Hinweis „Dafür fehlt dir das Recht“.
+- In der obersten Zeile eines Eintrags stehen „Fertigstellen“ (auch zugeklappt) und bei nicht zugewiesenen Einträgen „Zuweisen“; ohne Recht sind die Knöpfe ausgegraut.
+- Reiter, die du an der Detailseite angeheftet hast, sind auch in der aufgeklappten Zeile gleich offen.
+
+### Geändert
+
+- Ein Klick auf die Zeile (oder Eingabe- bzw. Leertaste) klappt sie auf; der Knopf „Ansehen“ entfällt, „Bearbeiten“ steht im Menüband.
+- Der Link „Zuweisen“ öffnet die Detailseite und springt zum Feld „Zuweisen“.
+
 ## [0.82.331] – 2026-12-22
 
 ### Neu

@@ -430,6 +430,18 @@
   document.addEventListener('pdh:rectab', function (e) { recMark((e.detail && e.detail.tab) || ''); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', recCheck); else recCheck();
   document.addEventListener('htmx:afterSettle', recCheck);
+  // ?focus=<Feld> (Knopf „Zuweisen“ in der Listenzeile, 0.82.332): nach dem Laden das Feld wie die Taste
+  // „Diesen Vorgang zuweisen“ anspringen und den Parameter aus der Adresse nehmen.
+  function recFocusParam() {
+    try {
+      var u = new URL(location.href), f = u.searchParams.get('focus');
+      if (!f || !/^[a-z_-]{1,24}$/.test(f)) return;
+      u.searchParams.delete('focus');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      recFocus(f);
+    } catch (e) { /* nur Komfort */ }
+  }
+  window.addEventListener('load', function () { window.setTimeout(recFocusParam, 0); });
   // Die gemerkte Meldung (noteAfterReload) zeigt nach dem Neuladen pdh-app.js (für beide Rahmen).
 
   // Laufende Dauer an

@@ -418,7 +418,7 @@
     td.appendChild(wait);
     panel.appendChild(td);
     row.after(panel);
-    if (feed) window.pdhFeed.open(td, fm[1], fm[2]);
+    if (feed) window.pdhFeed.open(td, fm[1], fm[2], { layout: 'row' }); // Infos | Meldungen, darunter die Reiter (row_panel.go)
     row.classList.add('wa-open');
     row.setAttribute('aria-expanded', 'true');
     markLeaf(id);
@@ -446,6 +446,15 @@
     });
   }
   if (main) {
+    // Fertigstellen in der obersten Zeile des Eintrags (work_row_acts.go): der Abschluss-Assistent wie die
+    // Menüband-Taste; ausgegraute Knöpfe tun nichts
+    main.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-wa-rowdone]');
+      if (!b || b.getAttribute('aria-disabled') === 'true') return;
+      e.preventDefault();
+      var p = String(b.getAttribute('data-wa-rowdone') || '').split(':');
+      if (p.length === 2 && typeof window.pdhComplete === 'function') window.pdhComplete(p[0], p[1]);
+    });
     main.addEventListener('click', function (e) {
       var row = e.target.closest('tr[data-wa-row]');
       if (!row || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;

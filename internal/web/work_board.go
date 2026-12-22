@@ -176,6 +176,8 @@ type workCard struct {
 	Done                          bool
 	Closed, Resolution, RootCause string
 	Recent                        bool // gerade gelöst, in der offenen Ansicht (workSolved)
+	// Knöpfe in der obersten Zeile der Listenzeile (work_row_acts.go): rowBtnNone | rowBtnOn | rowBtnOff
+	RowDone, RowAssign int
 }
 
 type workChip struct {
@@ -420,6 +422,9 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 			last := h.workLastEntries(r, k, ids) // eine Abfrage für alle Zeilen
 			for i := range a.Items {
 				a.Items[i].Last = last[a.Items[i].ID]
+			}
+			if newFrame {
+				h.workRowActs(r, k, a.Items) // Fertigstellen/Zuweisen in der Zeile (nur Baum-Modus im neuen Rahmen)
 			}
 			a.InfraTree = infraTreeRows(tree, counts, a.Infra)
 			for i := range a.InfraTree { // Adresse je Anlage (Vorlage braucht keine Methoden)
