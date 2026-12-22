@@ -212,10 +212,19 @@ cat >"$TMPJ" <<JSON
   "Comment": "Vom Skript reset-pdh-pgadmin.sh eingetragen; Kennwort wird beim Verbinden abgefragt."
 }}}
 JSON
+# mktemp legt die Datei mit Modus 600 an und docker cp behaelt Besitzer root: der pgAdmin-Benutzer im
+# Container konnte sie nicht lesen. Deshalb lesbar machen; die Ausgabe von load-servers bei Fehlern zeigen.
+chmod 0644 "$TMPJ"
 docker cp "$TMPJ" "$CONTAINER:/tmp/pdh-server.json" >/dev/null
-docker exec "$CONTAINER" "$PY" "$SETUP" load-servers /tmp/pdh-server.json --user "$EMAIL" >/dev/null \
-  || { docker exec "$CONTAINER" rm -f /tmp/pdh-server.json; die "Verbindung konnte nicht geladen werden (setup.py load-servers)"; }
-docker exec "$CONTAINER" rm -f /tmp/pdh-server.json
+docker exec -u 0 "$CONTAINER" chmod 0644 /tmp/pdh-server.json || true
+if ! LOADOUT="$(docker exec "$CONTAINER" "$PY" "$SETUP" load-servers /tmp/pdh-server.json --user "$EMAIL" 2>&1)"; then
+  docker exec -u 0 "$CONTAINER" rm -f /tmp/pdh-server.json || true
+  printf '%s\n' "$LOADOUT" | tail -n 15 >&2
+  die "Verbindung konnte nicht geladen werden (setup.py load-servers)"
+fi
+# docker cp legt die Datei als root an; /tmp hat das Sticky-Bit, der pgAdmin-Benutzer darf sie nicht
+# loeschen. Aufraeumen als root und nie als Fehler werten (sonst bricht das Skript vor der Anzeige ab).
+docker exec -u 0 "$CONTAINER" rm -f /tmp/pdh-server.json || true
 log "Verbindung        : $CONN_NAME eingetragen"
 
 # ── 4. .env nachziehen (optional) ──────────────────────────

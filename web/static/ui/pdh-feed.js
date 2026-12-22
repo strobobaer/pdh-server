@@ -46,6 +46,7 @@
     var q = [];
     if (host.pdhFeedGuest && host.pdhFeedBoard) q.push('b=' + encodeURIComponent(host.pdhFeedBoard));
     if (all) q.push('all=' + encodeURIComponent(all));
+    if (host.pdhFeedLayout === 'row' && !host.pdhFeedGuest) q.push('layout=row'); // aufgeklappte Listenzeile (row_panel.go)
     return u + (q.length ? '?' + q.join('&') : '');
   }
 
@@ -72,7 +73,87 @@
       if (nb && typeof nb.focus === 'function') nb.focus();
     }
     ask(feed);
+    rowMount(feed);
   }
+
+  // ── Reiter der aufgeklappten Listenzeile (row_panel.go, Layout „row“) ──
+  // Reiter ohne Recht sind ausgegraut (aria-disabled, kein data-src) und laden nichts. Die Flächen laden beim ersten
+  // Anklicken (Fragmente der Detailseite); ein zweiter Klick klappt sie zu. Reiter, die an der Detailseite dauerhaft
+  // angehakt sind (localStorage „pdh.pins.<art>“, sonst der Standard der Person), stehen von Anfang an offen.
+  function pinsOf(kind) {
+    var raw = null;
+    try { raw = window.localStorage.getItem('pdh.pins.' + kind); } catch (e) { /* kein Speicher */ }
+    var list = null;
+    if (raw !== null) { try { list = JSON.parse(raw); } catch (e) { list = null; } }
+    if (!Array.isArray(list)) list = (window.PDH_BOOT && window.PDH_BOOT.pinDefault) || [];
+    return list.filter(function (x) { return typeof x === 'string'; });
+  }
+  function rowPane(strip, tab) {
+    var feed = strip.closest('.wa-feed'), key = tab.getAttribute('data-rt');
+    var panes = feed && feed.querySelector('.wa-rowpanes');
+    var src = tab.getAttribute('data-src') || '';
+    if (!panes || !key || !/^\/[^/\\]/.test(src)) return null;
+    var p = null;
+    Array.prototype.forEach.call(panes.children, function (c) { if (c.getAttribute('data-rt') === key) p = c; });
+    if (p) return p;
+    p = document.createElement('section');
+    p.className = 'wa-rowpane';
+    p.setAttribute('data-rt', key);
+    p.setAttribute('role', 'tabpanel');
+    p.setAttribute('aria-labelledby', tab.id);
+    var h = document.createElement('h4'), body = document.createElement('div');
+    h.className = 'wa-feed-title';
+    h.textContent = tab.getAttribute('data-label') || '';
+    body.className = 'wa-rowbody rec-sub';
+    body.textContent = strip.getAttribute('data-loading') || '…';
+    p.appendChild(h);
+    p.appendChild(body);
+    panes.appendChild(p);
+    window.fetch(src, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } }).then(function (res) {
+      if (res.status === 403) { body.textContent = strip.getAttribute('data-denied') || ''; return null; }
+      if (!res.ok) throw new Error(String(res.status));
+      return res.text();
+    }).then(function (html) {
+      if (html === null) return;
+      body.className = 'wa-rowbody';
+      body.innerHTML = html; // vom eigenen Server, mit html/template erzeugt
+      if (window.htmx && typeof window.htmx.process === 'function') window.htmx.process(body);
+    }).catch(function () { body.textContent = strip.getAttribute('data-failed') || '!'; });
+    return p;
+  }
+  function rowSync(strip) {
+    var feed = strip.closest('.wa-feed'), panes = feed && feed.querySelector('.wa-rowpanes');
+    Array.prototype.forEach.call(strip.querySelectorAll('.wa-rowtab'), function (t) {
+      if (t.getAttribute('aria-disabled') === 'true') return;
+      var key = t.getAttribute('data-rt');
+      var on = t.getAttribute('data-open') === '1' || t.getAttribute('data-pin') === '1';
+      if (on) rowPane(strip, t); // lädt beim ersten Mal
+      t.setAttribute('aria-selected', t.getAttribute('data-open') === '1' ? 'true' : 'false');
+      t.classList.toggle('pinned', t.getAttribute('data-pin') === '1');
+      if (panes) Array.prototype.forEach.call(panes.children, function (c) { if (c.getAttribute('data-rt') === key) c.hidden = !on; });
+    });
+  }
+  function rowMount(feed) {
+    var strip = feed && feed.querySelector ? feed.querySelector('.wa-rowtabs') : null;
+    if (!strip || strip.pdhMounted) return;
+    strip.pdhMounted = true;
+    var pins = pinsOf(strip.getAttribute('data-pin-kind') || '');
+    Array.prototype.forEach.call(strip.querySelectorAll('.wa-rowtab'), function (t) {
+      if (t.getAttribute('aria-disabled') !== 'true' && pins.indexOf(t.getAttribute('data-rt')) >= 0) t.setAttribute('data-pin', '1');
+    });
+    rowSync(strip);
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('.wa-rowtab') : null;
+    if (!t) return;
+    e.preventDefault();
+    if (t.getAttribute('aria-disabled') === 'true') return; // ohne Recht: nichts laden
+    var strip = t.closest('.wa-rowtabs');
+    var was = t.getAttribute('data-open') === '1';
+    Array.prototype.forEach.call(strip.querySelectorAll('.wa-rowtab'), function (x) { x.removeAttribute('data-open'); });
+    if (!was) t.setAttribute('data-open', '1');
+    rowSync(strip);
+  });
 
   function open(host, kind, id, opts) {
     var mine = bump(host);
@@ -83,6 +164,8 @@
     if (opts && opts.board !== undefined) host.pdhFeedBoard = opts.board || '';
     if (opts && opts.guest !== undefined) host.pdhFeedGuest = !!opts.guest;
     else if (!(opts && opts.keep)) host.pdhFeedGuest = false;
+    if (opts && opts.layout !== undefined) host.pdhFeedLayout = opts.layout || '';
+    else if (!(opts && opts.keep)) host.pdhFeedLayout = '';
     host.hidden = false;
     if (!(opts && opts.all)) note(host, T('Lädt …'));
     return window.fetch(feedURL(host, kind, id, opts && opts.all), { credentials: 'same-origin', headers: heads(host, { 'Accept': 'text/html' }) }).then(function (res) {

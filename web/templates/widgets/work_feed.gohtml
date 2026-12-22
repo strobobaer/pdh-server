@@ -8,7 +8,7 @@
 */}}
 {{define "wa-feed"}}
 {{$d := .}}
-<div class="wa-feed" data-wa-feed-for="{{.ID}}" data-wa-feed-kind="{{.Kind.Key}}" data-wa-feed-write="{{if .CanWrite}}1{{else}}0{{end}}" data-wa-rows="{{.Rows}}"{{if .CanComplete}} data-can-complete="1"{{end}}{{if .Posted}} data-posted="{{.Posted}}"{{end}}{{if .Guest}} data-wa-guest="1"{{end}}>
+<div class="wa-feed{{if eq .Layout "row"}} wa-feed-row{{end}}"{{if eq .Layout "row"}} data-wa-layout="row"{{end}} data-wa-feed-for="{{.ID}}" data-wa-feed-kind="{{.Kind.Key}}" data-wa-feed-write="{{if .CanWrite}}1{{else}}0{{end}}" data-wa-rows="{{.Rows}}"{{if .CanComplete}} data-can-complete="1"{{end}}{{if .Posted}} data-posted="{{.Posted}}"{{end}}{{if .Guest}} data-wa-guest="1"{{end}}>
   {{if eq .View "msgs"}}<link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">{{end}}
   <div class="wa-cols{{if eq .View "msgs"}} wa-cols-one{{end}}">
   {{if ne .View "msgs"}}<section class="wa-col wa-col-info" aria-label="{{t "Infos"}}">
@@ -35,9 +35,11 @@
     {{if .Links}}<ul class="wa-feed-list wa-feed-links" aria-label="{{t "Verknüpfungen"}}">{{range .Links}}<li class="wa-feed-item"><span class="wa-tag t-{{.Kind}}">{{template "wa-feed-tag" .Kind}}</span><div class="wa-feed-body">{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span class="wa-feed-text">{{.Text}}</span>{{end}}{{if .Who}}<span class="rec-sub wa-feed-meta">{{.Who}}</span>{{end}}</div></li>{{end}}</ul>{{end}}
     <div class="wa-feed-btns">
       {{if not .Reload}}<a class="btn btn-small" href="{{.URL}}" data-wa-back><i class="ti ti-external-link" aria-hidden="true"></i> {{t "Stammdaten"}}</a>
-      {{if .NoEdit}}{{else if .CanEdit}}<a class="btn btn-small" href="{{.EditHref}}" data-wa-back><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>
+      {{if eq .Layout "row"}}{{/* aufgeklappte Zeile: Bearbeiten steht im Menüband, Fertigstellen in der obersten Zeile */}}
+      {{else if .NoEdit}}{{else if .CanEdit}}<a class="btn btn-small" href="{{.EditHref}}" data-wa-back><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>
       {{else if not .Archived}}<button type="button" class="btn btn-small" disabled aria-disabled="true" title="{{t "Dafür fehlt die Berechtigung."}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</button>{{end}}{{end}}
-      {{if .CanComplete}}<button type="button" class="btn btn-small btn-primary" data-wa-complete><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>
+      {{if eq .Layout "row"}}
+      {{else if .CanComplete}}<button type="button" class="btn btn-small btn-primary" data-wa-complete><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>
       {{else if and .Open (not .Archived) (not .Kind.NoCompletion) (not .Guest)}}<button type="button" class="btn btn-small" disabled aria-disabled="true" title="{{t "Dafür fehlt die Berechtigung."}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>{{end}}
     </div>
   </section>{{end}}
@@ -65,7 +67,7 @@
     {{if .MsgMore}}{{if eq .View "msgs"}}<p class="rec-sub wa-feed-note">{{t "Gezeigt werden die neuesten 200 Einträge."}}</p>{{else}}{{template "wa-feed-more" (dict "D" . "Col" "msgs" "Href" .MsgsHref "Label" "Alle Meldungen")}}{{end}}{{end}}
   </section>
 
-  {{if and (ne .View "msgs") .DocsOn}}<section class="wa-col wa-col-docs" aria-label="{{t "Dokumente"}}">
+  {{if eq .Layout "row"}}{{/* aufgeklappte Zeile: Dokumente und Historie sind Reiter darunter */}}{{else if and (ne .View "msgs") .DocsOn}}<section class="wa-col wa-col-docs" aria-label="{{t "Dokumente"}}">
     <div class="wa-col-bar"><h4 class="wa-feed-title">{{t "Dokumente"}} <span class="wa-feed-count">{{.DocsTotal}}</span></h4></div>
     {{if .Docs}}<ul class="wa-docs">
       {{range .Docs}}<li class="wa-doc"><a href="{{.URL}}" target="_blank" rel="noopener" title="{{.Name}}">{{if .Image}}<img src="{{.URL}}" alt="{{.Name}}" loading="lazy">{{else}}<i class="ti ti-file-description" aria-hidden="true"></i>{{end}}<span class="wa-doc-name">{{.Name}}</span></a></li>{{end}}
@@ -77,6 +79,7 @@
     {{if .HistMore}}{{template "wa-feed-more" (dict "D" . "Col" "hist" "Href" .HistHref "Label" "Ganzer Verlauf")}}{{end}}
   </section>{{end}}
   </div>
+  {{if .RowTabs}}{{template "wa-row-tabs" .}}{{end}}
 
   {{if and .Kinds (ne .View "msgs")}}
   <dialog class="wa-new-dlg" aria-label="{{t "Neue Meldung"}}"{{if .Error}} data-reopen="1"{{end}}>
@@ -147,4 +150,31 @@
 <div class="card rec-msgs" hx-get="/work/{{.Kind}}/{{.ID}}/feed?view=msgs" hx-trigger="intersect once" hx-swap="innerHTML">
   <div class="rec-sub">{{t "Meldungen werden geladen…"}}</div>
 </div>
+{{end}}
+
+{{/*
+  Reiterleiste der aufgeklappten Listenzeile (0.82.332, row_panel.go, pdh-feed.js): dieselben Reiter wie die
+  Detailseite. Reiter ohne Recht sind ausgegraut (aria-disabled, ohne data-src – dann lädt nichts); die Flächen
+  laden beim ersten Anklicken. Angehakte Reiter der Detailseite (localStorage „pdh.pins.<art>“ bzw. Standard der
+  Person) stehen dauerhaft offen. Texte als data-Werte, die Skriptdatei enthält keine Vorlagen-Syntax.
+*/}}
+{{define "wa-row-tabs"}}
+<div class="wa-rowtabs" role="tablist" aria-label="{{t "Reiter des Eintrags"}}" data-pin-kind="{{.Kind.Key}}" data-loading="{{t "Wird geladen…"}}" data-failed="{{t "Der Reiter konnte nicht geladen werden."}}" data-denied="{{t "Dafür fehlt dir das Recht"}}">
+  {{range .RowTabs}}<button type="button" class="wa-rowtab{{if .Off}} off{{end}}" role="tab" id="wa-rt-{{$.ID}}-{{.Key}}" aria-selected="false" data-rt="{{.Key}}" data-label="{{t .Label}}"{{if .Off}} aria-disabled="true" title="{{.Why}}"{{else}} data-src="{{.Src}}"{{end}}><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</button>{{end}}
+</div>
+<div class="wa-rowpanes"></div>
+{{end}}
+
+{{/* Fläche „Dokumente“ der aufgeklappten Zeile: Bilder als Vorschau (zum Vergleichen nebeneinander), sonst Dateisymbol */}}
+{{define "wa-row-docs"}}
+{{if .Docs}}<ul class="wa-docs wa-docs-grid">
+  {{range .Docs}}<li class="wa-doc"><a href="{{.URL}}" target="_blank" rel="noopener" title="{{.Name}}">{{if .Image}}<img src="{{.URL}}" alt="{{.Name}}" loading="lazy">{{else}}<i class="ti ti-file-description" aria-hidden="true"></i>{{end}}<span class="wa-doc-name">{{.Name}}</span></a></li>{{end}}
+</ul>{{else}}<p class="rec-sub wa-feed-empty">{{t "Noch keine Dokumente oder Bilder."}}</p>{{end}}
+<p class="rec-sub">{{t "Dateien kannst du auf die Zeile ziehen oder über die Büroklammer im Menüband hinzufügen."}}</p>
+{{end}}
+
+{{/* Fläche „Ersatzteile“ der aufgeklappten Zeile: Buchen und Reservieren brauchen die Fenster der Detailseite */}}
+{{define "wa-row-parts"}}
+<p class="rec-sub">{{t "Material und Ersatzteile buchst und reservierst du auf der Detailseite."}}</p>
+{{if .Detail}}<a class="btn btn-small" href="{{.Detail}}?tab=parts"><i class="ti ti-package" aria-hidden="true"></i> {{t "Ersatzteile öffnen"}}</a>{{end}}
 {{end}}

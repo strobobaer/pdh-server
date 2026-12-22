@@ -6072,5 +6072,11 @@
  "erlaubt": "izinli",
  "im neuen Format": "yeni biçimde",
  "nicht erlaubt": "izinli değil",
- "noch nicht aktiv": "henüz etkin değil"
+ "noch nicht aktiv": "henüz etkin değil",
+ "Dateien kannst du auf die Zeile ziehen oder über die Büroklammer im Menüband hinzufügen.": "Dosyaları satırın üzerine sürükleyebilir veya şeritteki ataç ile ekleyebilirsin.",
+ "Der Reiter konnte nicht geladen werden.": "Sekme yüklenemedi.",
+ "Ersatzteile öffnen": "Yedek parçaları aç",
+ "Material und Ersatzteile buchst und reservierst du auf der Detailseite.": "Malzeme ve yedek parçaları ayrıntı sayfasında rezerve eder ve kaydedersin.",
+ "Noch keine Dokumente oder Bilder.": "Henüz belge veya görsel yok.",
+ "Reiter des Eintrags": "Kaydın sekmeleri"
 }

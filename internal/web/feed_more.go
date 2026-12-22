@@ -112,6 +112,9 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 	l := func(s string) string { return tr(d.Lang, s) }
 	d.Kind, d.ID = k, id
 	d.PostURL = "/work/" + k.Key + "/" + id + "/feed"
+	if rowLayout(r) && len(rowTabKeys[k.Key]) > 0 && r.URL.Query().Get("view") == "" { // aufgeklappte Listenzeile (row_panel.go)
+		d.Layout, d.PostURL = "row", d.PostURL+"?layout=row"
+	}
 	d.MaxLen = feedMaxLen
 	d.Open = true
 	d.NoEdit = true
@@ -381,6 +384,7 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 	if d.DocsOn { // dritte Spalte zeigt Dokumente: „…“ folgt deren Ziel
 		d.HistReload = d.DocsHref == ""
 	}
+	h.rowTabsFill(r, &d)
 	return d, nil
 }
 

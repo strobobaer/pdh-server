@@ -23,9 +23,13 @@ Weitere Vorgaben:
   nur Datei-Drags lösen den Upload aus, das Ziehen der Karten im Board bleibt unberührt (gemeinsamer Baustein
   `pdh-drop.js`, `data-drop-ref`).
 
-Stand Umsetzung: Paket 1 (0.82.325) – Zebra, Büroklammer, Drop auf Listenzeile, Kachel und Boardkarte; offen
-(Folgepunkte): Kartenreihe in der Aufklappzeile und ausgegraute Reiter (hängt am Reiterbaustein 0.82.324),
-Zuweisen/Fertigstellen als Knöpfe in der Zeile, Schalter „Ansicht“, Kachel-/Board-Aufklappen (Pakete 2 und 3).
+Stand Umsetzung: Paket 1 (0.82.325) – Zebra, Büroklammer, Drop auf Listenzeile, Kachel und Boardkarte.
+Paket 1 Rest (0.82.332): Reiter in der aufgeklappten Listenzeile (aus `workDetailTabs`, ausgegraut ohne Recht,
+Pins nur lesend), Fertigstellen und Zuweisen in der obersten Zeile (ausgegraut ohne Recht, Rechte je Liste gebündelt
+über `recordPermBatch`). **Nicht gebaut: der Schalter „Aufklappen | Seitenleiste“** – in der neuen Oberfläche ist die
+Seitenleiste (`wa-peek`) ausgeblendet, der Schalter hätte nichts zu schalten. Offen: Kachel-/Board-Aufklappen
+(Pakete 2 und 3), Anheften der Reiter direkt in der Zeile, Reiter „Ersatzteile“ als vollwertiger Inhalt (heute Hinweis
+und Link zur Detailseite).
 ## 1. Bestandsaufnahme: Wo und wie öffnet sich das Detail heute?
 
 Es gibt heute **drei verschiedene Wege**, ein Detail neben oder unter einer Liste zu
