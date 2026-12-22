@@ -304,6 +304,15 @@
     return dx >= 60 && dy < 40;
   }
 
+  // Schriftarten der Textfolie (Schlüssel wie slideTextFonts in slide_text_style.go): nur Systemschriften, keine Webfonts.
+  var TEXT_FONTS = {
+    system: 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+    arial: 'Arial, Helvetica, "Liberation Sans", sans-serif',
+    verdana: 'Verdana, Geneva, "DejaVu Sans", sans-serif',
+    serif: 'Georgia, "Times New Roman", "Liberation Serif", serif',
+    mono: 'ui-monospace, Consolas, "Courier New", "Liberation Mono", monospace'
+  };
+
   // Den Player auf der Bühne (stage) starten und gleich die erste Folienliste laden.
   function mount(stage, opts) {
     opts = opts || {};
@@ -599,6 +608,7 @@
     var draw = function (s) {
       if (reloadTimer) { clearInterval(reloadTimer); reloadTimer = null; }
       stage.textContent = ''; // entfernt auch einen Website-Rahmen: er lädt nur, solange seine Folie läuft
+      stage.style.background = ''; // Aussehen der Textfolie zurücknehmen (Rückfall: Farben der Seite)
       if (!s) {
         var e = el('div', 'g-empty', T('Keine Folien eingerichtet'));
         e.appendChild(el('small', null, pdhName));
@@ -653,6 +663,11 @@
         stage.appendChild(g);
       } else {
         var box = el('div', 'g-text');
+        // Aussehen der Textfolie: Farben nur als #rrggbb, Schrift nur aus der festen Liste (nie freies CSS).
+        // Ohne Angaben (z. B. Leerlauf-Bildschirm) bleiben die Farben der Seite.
+        if (typeof s.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.bg)) stage.style.background = s.bg;
+        if (typeof s.fg === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.fg)) box.style.color = s.fg;
+        if (typeof s.font === 'string' && Object.prototype.hasOwnProperty.call(TEXT_FONTS, s.font)) box.style.fontFamily = TEXT_FONTS[s.font];
         if (s.title) box.appendChild(el('h1', null, s.title));
         if (s.body) box.appendChild(el('p', null, s.body));
         stage.appendChild(box);
