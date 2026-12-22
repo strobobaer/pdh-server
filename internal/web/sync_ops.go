@@ -332,7 +332,9 @@ func syncDryView(p *extsync.Profile, res extsync.DryStageResult) *SyncDryView {
 			target = pv.Target
 		}
 		// Ziel je Zeile: welche Zielart und welche Gruppe der Störungsregel (Entwurf 3.2).
-		if p.PerRowTarget() {
+		if pv.Umbau {
+			kind += " · Zielart: " + extsync.TargetKindLabel(target) + " (" + extsync.SetupWordNote + ")"
+		} else if p.PerRowTarget() {
 			kind += " · " + extsync.TargetKindLabel(target)
 			if pv.Kept {
 				kind += " (schon verknüpft – bleibt es, obwohl die Regel jetzt anders entscheidet"

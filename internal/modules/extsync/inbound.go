@@ -207,6 +207,8 @@ type Preview struct {
 	RuleGroup int
 	// Kept: Zielart der Verknüpfung beibehalten, obwohl die Regel anders entscheidet.
 	Kept bool
+	// Umbau: Zeile gilt wegen des Wortes „Umbau“ im Meldetext als Rüstzeit (SetupWordNote).
+	Umbau bool
 }
 
 // DayStart liefert den Beginn des Tages von now am Ort loc (nil = time.Local),
@@ -311,6 +313,8 @@ type candidate struct {
 	// kept: schon verknüpft, die Regeln ergäben eine andere Zielart; target ist
 	// die der Verknüpfung (rule/ruleGroup bleiben die zutreffenden).
 	kept bool
+	// umbau: Zielart Rüstzeit wegen des Wortes „Umbau“ im Meldetext (setup_words.go).
+	umbau bool
 	// assign: Zuständigkeit aus dem Eintrag der Zuordnungsliste „Kategorie“
 	// (resolveRefs); geht vor die Angaben der Kategorie (Festlegung 10).
 	assign MapTarget
@@ -518,6 +522,54 @@ func (r *inboundRun) targetOf(target string) Target {
 		return t
 	}
 	return r.baseTarget
+}
+
+// umbauKind wendet die Regel „Umbau im Meldetext = Rüstzeit“ auf eine Zeile an,
+// deren Regeln die Zielart kind ergaben. Meldetext: die auf Titel und
+// Beschreibung abgebildeten Spalten (Kommentare zählen nicht). Instandhaltung:
+// die auf die Kategorie abgebildete Spalte (Rohwert und übersetzter Wert) nennt
+// Instandhaltung, elektrisch oder mechanisch. Ohne eingerichtetes Rüstzeit-Ziel
+// bleibt die Art.
+func (r *inboundRun) umbauKind(row map[string]any, kind string) (string, bool) {
+	if kind != RefFault && kind != RefTicket {
+		return kind, false
+	}
+	if !r.kindReady(RefSetup) || !r.setupFeasible() {
+		return kind, false
+	}
+	var report, assign []string
+	for _, m := range r.baseMaps {
+		if m.FixedValue != nil || (m.Direction != DirIn && m.Direction != DirBoth) {
+			continue
+		}
+		switch m.PDHField {
+		case "title", "description":
+			report = append(report, foreignText(row[m.ForeignColumn]))
+		case "category_id":
+			raw := foreignText(row[m.ForeignColumn])
+			assign = append(assign, raw)
+			if v, hit := lookupTranslate(m.Translate, raw); hit {
+				assign = append(assign, v)
+			}
+		}
+	}
+	return umbauKind(kind, report, assign)
+}
+
+// setupFeasible sagt, ob das Profil die Pflichtangaben einer Rüstzeit liefern kann:
+// Rüstgrund, Anlage (Zuordnung oder Vorgabewert) und Beginn (Zuordnung, Vorgabe
+// oder Anlagedatum-Spalte). Fehlt eine, bleibt es bei Störmeldung/Ticket – sonst
+// würden bisher gut laufende Zeilen mit „Umbau“ im Text zu Zeilenfehlern.
+func (r *inboundRun) setupFeasible() bool {
+	have := map[string]bool{}
+	for _, m := range r.mapsOf(RefSetup) {
+		if m.FixedValue != nil || m.Direction == DirIn || m.Direction == DirBoth {
+			have[m.PDHField] = true
+		}
+	}
+	has := func(key string) bool { return have[key] || strings.TrimSpace(r.p.Defaults[key]) != "" }
+	return has("setup_reason_id") && (has("infrastructure_id") || has("asset_part_id")) &&
+		(has("started_at") || r.p.CreatedColumn != "")
 }
 
 // kindReady sagt, ob Zeilen der Zielart kind in diesem Lauf bearbeitet werden
@@ -1175,7 +1227,7 @@ func (r *inboundRun) kindNotReady(ctx context.Context, c candidate, link *Link, 
 		r.run.Failed++
 		r.run.Errors = append(r.run.Errors, withKey(c.fk, errs)...)
 		r.addPreview(Preview{ForeignKey: c.fk, Errors: withKey(c.fk, errs), Target: c.target, Rule: c.rule,
-			RuleGroup: c.ruleGroup, Kept: c.kept})
+			RuleGroup: c.ruleGroup, Kept: c.kept, Umbau: c.umbau})
 		return nil
 	}
 	if !retried && link.LastError == msg {
@@ -1234,6 +1286,14 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 	if link != nil && link.LastError == LinkErrPurged {
 		r.setState(pos, rowOK)
 		return nil
+	}
+	// „Umbau“ im Meldetext: neue Zeilen (und Zeilen, die schon als Rüstzeit
+	// verknüpft sind) werden Rüstzeit. Eine bestehende Störung/ein bestehendes
+	// Ticket bleibt, was es ist – die Verknüpfung bestimmt die Art.
+	if link == nil || link.RefID == nil || link.RefType == RefSetup {
+		if k, ok := r.umbauKind(row, c.target); ok {
+			c.target, c.rule, c.ruleGroup, c.umbau = k, 0, 0, true
+		}
 	}
 	if r.retro != nil {
 		return r.retroRow(ctx, row, c, link, pos)
@@ -2078,7 +2138,7 @@ func (r *inboundRun) previewNew(ctx context.Context, c candidate) {
 		}
 	}
 	r.addPreview(Preview{ForeignKey: c.fk, Values: values, Errors: withKey(c.fk, errs), IsNew: true,
-		Backfill: c.backfill, Archive: archive, Reporter: reporter, Target: c.target, Rule: c.rule, RuleGroup: c.ruleGroup, Kept: c.kept})
+		Backfill: c.backfill, Archive: archive, Reporter: reporter, Target: c.target, Rule: c.rule, RuleGroup: c.ruleGroup, Kept: c.kept, Umbau: c.umbau})
 }
 
 func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link) error {
@@ -2110,6 +2170,6 @@ func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link
 		r.run.Changed++
 	}
 	r.addPreview(Preview{ForeignKey: c.fk, Values: apply, Errors: withKey(c.fk, errs), IsNew: false,
-		Target: c.target, Rule: c.rule, RuleGroup: c.ruleGroup, Kept: c.kept})
+		Target: c.target, Rule: c.rule, RuleGroup: c.ruleGroup, Kept: c.kept, Umbau: c.umbau})
 	return nil
 }
