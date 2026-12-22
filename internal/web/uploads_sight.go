@@ -26,6 +26,7 @@ var uploadRefTables = map[string]string{
 	setupRef: "setup_times", "project": "projects", "kvp": "kvp_ideas", "infrastructure": "infrastructure",
 	"inventory": "spare_parts", "storage": "storage_nodes", "business_partner": "business_partners",
 	"ms_document": "ms_documents", refPurchase: "purchase_orders",
+	refInfraMeasure: "infra_measures", // Vergleichsbilder eines Messwerts (measure_images.go)
 }
 
 // uploadRefsWithoutRecord: Arten ohne eigenen Datensatz (jede angemeldete Person bzw. nach Recht).

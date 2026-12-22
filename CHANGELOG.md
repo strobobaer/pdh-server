@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.330] – 2026-12-22
+
+### Neu
+- Messwerte an der Anlage haben jetzt ein Feld „Beschreibung / Info“ (was gemessen wird, wo, Hinweise zur Messung; bis 2000 Zeichen): beim Anlegen und Aufnehmen eines Messwerts sowie unter „Angaben an dieser Anlage“. Es steht als aufklappbares „Info“ an der Messgröße im Reiter „Messwerte“ und als Hinweis unter dem Punkt in der Checkliste der Wartung.
+- Zu jedem Messwert lassen sich bis zu 12 Vergleichsbilder hinterlegen (Sollzustand, Zeigerstellung, Foto der Messstelle), mit Bildunterschrift: per Knopf „Vergleichsbild hinzufügen“ oder per Drag-and-drop auf die Karte der Messgröße. Die Vorschaubilder öffnen sich mit einem Tipp groß; Hochladen, Beschriften und Entfernen geht mit dem Recht „Infrastruktur bearbeiten“, sehen darf sie, wer die Messwerte der Anlage sehen darf.
+
 ## [0.82.329] – 2026-12-22
 
 ### Neu
