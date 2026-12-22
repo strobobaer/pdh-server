@@ -294,6 +294,14 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/documents/"+doc.ID, http.StatusSeeOther)
 		return
 	}
+	if q := r.URL.Query(); r.Method == http.MethodGet && document.IsFill(document.Kind(doc.Kind)) && rev.Rev == formDraftRev(doc) &&
+		q.Get("alt") == "" && q.Get("teil") == "" && q.Get("seite") == "" && q.Get("ok") == "" {
+		// Ausfüllformulare gestaltet der Designer (Paket 4); ?alt=1 öffnet den bisherigen Editor
+		if href := h.formEditHref(r, doc, &rev.Def); href == "/design/d/"+doc.ID+"/edit" {
+			http.Redirect(w, r, href, http.StatusSeeOther)
+			return
+		}
+	}
 	teil := r.URL.Query().Get("teil")
 	seite, _ := strconv.Atoi(r.URL.Query().Get("seite"))
 	errMsg := ""

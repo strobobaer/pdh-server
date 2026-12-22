@@ -6502,5 +6502,11 @@
  "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Tesis ve sayaçla bir türün en yeni açık kayıtları – arıza, bakım, bilet veya görev Ayarlar altında seçilebilir (varsayılan: arızalar); liste, kutucuk veya pano olarak",
  "Fällig innerhalb von": "Vadesi şu süre içinde",
  "alle (keine Begrenzung)": "tümü (sınırsız)",
- "%d Tage": "%d gün"
+ "%d Tage": "%d gün",
+ "Formular gestalten": "Formu tasarla",
+ "Was hat sich geändert?": "Ne değişti?",
+ "Seiten, Kopf und Fuß": "Sayfalar, üst ve alt bilgi",
+ "Gestaltung des Formulars": "Formun düzeni",
+ "Ausfüllformulare im alten Editor gestalten (Rückfall)": "Doldurulacak formları eski düzenleyicide tasarla (yedek çözüm)",
+ "Nur einschalten, wenn die Zeichenfläche des Designers für Ausfüllformulare Probleme macht. Die Formulare bleiben dieselben; nur der Editor wechselt.": "Yalnızca tasarımcının çizim alanı doldurulacak formlarda sorun çıkarıyorsa açın. Formlar aynı kalır; yalnızca düzenleyici değişir."
 }

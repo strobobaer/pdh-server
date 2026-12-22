@@ -1,0 +1,60 @@
+// Logiktests der Formular-Umsetzung (ohne Browser): node --test web/static/ui/pdh-designer-form.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const F = createRequire(import.meta.url)('./pdh-designer-form.js');
+
+test('neue Schlüsselkennung: Grundname, bei Belegung nummeriert (wie document.NewInput)', () => {
+  assert.equal(F.newKey('in.text', {}), 'text');
+  assert.equal(F.newKey('in.text', { text: true }), 'text_2');
+  assert.equal(F.newKey('in.text', { text: true, text_2: true }), 'text_3');
+  assert.equal(F.newKey('in.sign', {}), 'unterschrift');
+  assert.equal(F.newKey('in.ref', {}), 'bezug');
+  assert.ok(F.KEY_RE.test(F.newKey('in.choice', { auswahl: true })));
+});
+
+test('neues Eingabeobjekt: Vorgaben je Art', () => {
+  const labels = { 'in.choice': 'Auswahl', 'in.photo': 'Foto' };
+  assert.deepEqual(F.newInput('in.choice', {}, labels), { key: 'auswahl', label: 'Auswahl', options: ['Ja', 'Nein'] });
+  assert.equal(F.newInput('in.photo', {}, labels).max_photos, 1);
+  assert.equal(F.newInput('in.ref', {}, {}).ref, 'asset');
+});
+
+test('Vorgabehöhe wie docInputHeight', () => {
+  assert.equal(F.inputHeight('in.text', { multiline: true }), 22);
+  assert.equal(F.inputHeight('in.text', {}), 11);
+  assert.equal(F.inputHeight('in.check', {}), 8);
+  assert.equal(F.inputHeight('in.choice', { options: ['a', 'b', 'c'] }), 22);
+  assert.equal(F.inputHeight('in.choice', { options: [] }), 12);
+  assert.equal(F.inputHeight('in.photo', {}), 32);
+  assert.equal(F.inputHeight('in.sign', {}), 24);
+  assert.equal(F.inputHeight('in.date', {}), 11);
+});
+
+test('Fläche wächst in Seitenhöhen', () => {
+  assert.equal(F.extFor([], 200), 1);
+  assert.equal(F.extFor([{ y: 10, h: 190 }], 200), 1);
+  assert.equal(F.extFor([{ y: 10, h: 191 }], 200), 2);
+  assert.equal(F.extFor([{ y: 390, h: 20 }], 200), 3);
+});
+
+test('Reihenfolge folgt der Lage nur, wenn sich etwas bewegt hat oder oben etwas dazukam', () => {
+  const orig = { a: { x: 0, y: 0 }, b: { x: 0, y: 20 } };
+  assert.equal(F.geomChanged(orig, [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 0, y: 20 }]), false);
+  assert.equal(F.geomChanged(orig, [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 0, y: 20 }, { id: 'n', x: 0, y: 40 }]), false, 'neues Feld unten');
+  assert.equal(F.geomChanged(orig, [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 0, y: 20 }, { id: 'n', x: 0, y: 5 }]), true, 'neues Feld oben');
+  assert.equal(F.geomChanged(orig, [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 3, y: 20 }]), true, 'verschoben');
+});
+
+test('Objekt für den Server ohne Namen, Drehung, Ausblenden, Gruppe', () => {
+  const w = F.toWire({ id: 'x', type: 'in.text', name: 'Text 1', x: 1, y: 2, w: 3, h: 4, rot: 0, locked: false, hidden: false, group: 'g', style: {}, input: { key: 'k', label: 'L' } });
+  assert.deepEqual(Object.keys(w).sort(), ['h', 'id', 'input', 'style', 'type', 'w', 'x', 'y']);
+  assert.equal(F.toWire({ id: 'y', type: 'box', locked: true, x: 0, y: 0, w: 1, h: 1 }).locked, true);
+});
+
+test('Spalten: Text und Liste ineinander', () => {
+  const cols = F.parseColumns('a|Titel A|30|right\n\nb|Titel B|20|');
+  assert.deepEqual(cols, [{ key: 'a', title: 'Titel A', w: 30, align: 'right' }, { key: 'b', title: 'Titel B', w: 20, align: '' }]);
+  assert.equal(F.columnsText(cols), 'a|Titel A|30|right\nb|Titel B|20|');
+});

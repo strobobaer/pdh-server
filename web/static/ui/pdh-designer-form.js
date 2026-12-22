@@ -1,0 +1,621 @@
+// Zeichenfläche des Ausfüllformulars (Gemeinsamer Designer, Profil Formular, Paket 4, 0.82.355).
+// Die Seite /design/d/{id}/edit lädt für Ausfüllformulare den Kern (pdh-designer.js); dieses Skript
+//   - registriert die Objektarten des Formulars (Eingabeobjekte in.*, Feld, Kasten, Unterschriftslinien, Tabelle …),
+//   - hält die Seiten (Seitenarten), Kopf und Fuß des Masters und baut je Ansicht eine Fläche in mm,
+//   - baut Werkzeuge, Eigenschaften, Bezug des Formulars, Objektliste, Prüfliste und das Speichern in den Entwurf.
+// Die Definition kommt und geht als Objekte des Protokoll-Modells (Schriftgröße für die Fläche in mm; der Server rechnet zurück).
+// Alle Texte kommen über T() (Datenblock df-t der Seite, sonst pdhT). Keine Vorlagen-Syntax in dieser Datei.
+(function (G) {
+  'use strict';
+
+  var PT = 25.4 / 72;
+  var IN_TYPES = ['in.text', 'in.number', 'in.date', 'in.choice', 'in.check', 'in.photo', 'in.sign', 'in.ref'];
+  var PLAIN_TYPES = ['text', 'field', 'table', 'line', 'box', 'signature'];
+  var OTHER_TYPES = ['photos', 'kpi', 'image', 'docheader', 'history', 'pagenumber', 'date'];
+  var KEY_BASE = { 'in.text': 'text', 'in.number': 'zahl', 'in.date': 'datum', 'in.choice': 'auswahl', 'in.check': 'haken', 'in.photo': 'foto', 'in.sign': 'unterschrift', 'in.ref': 'bezug' };
+  var KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
+
+  function r2(v) { return Math.round(v * 100) / 100; }
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function copy(v) { return JSON.parse(JSON.stringify(v)); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  // ---------- reine Hilfen (wie documents_edit.go / fill.go; der Go-Test und der Node-Test prüfen sie) ----------
+
+  // Neue Schlüsselkennung: Grundname, bei Belegung mit _2, _3 … (wie document.NewInput).
+  function newKey(type, taken) {
+    var base = KEY_BASE[type] || 'feld', key = base;
+    for (var i = 2; taken && taken[key]; i++) key = base + '_' + i;
+    return key;
+  }
+  // Ein neues Eingabeobjekt mit Vorgaben (wie document.NewInput).
+  function newInput(type, taken, labels) {
+    var inp = { key: newKey(type, taken), label: (labels && labels[type]) || '' };
+    if (type === 'in.choice') inp.options = ['Ja', 'Nein'];
+    if (type === 'in.photo') inp.max_photos = 1;
+    if (type === 'in.ref') inp.ref = 'asset';
+    return inp;
+  }
+  // Vorgabehöhe in mm (wie docInputHeight).
+  function inputHeight(type, inp) {
+    switch (type) {
+      case 'in.text': return inp && inp.multiline ? 22 : 11;
+      case 'in.check': return 8;
+      case 'in.choice': return 7 + 5 * Math.max((inp && inp.options ? inp.options.length : 0), 1);
+      case 'in.photo': return 32;
+      case 'in.sign': return 24;
+    }
+    return 11;
+  }
+  function bottomOf(els) { return (els || []).reduce(function (m, o) { return Math.max(m, o.y + o.h); }, 0); }
+  // Wie viele Seitenhöhen braucht die Fläche, damit alle Objekte darauf liegen (mindestens 1)?
+  function extFor(els, bodyH) { return Math.max(1, Math.ceil((bottomOf(els) - 0.001) / Math.max(bodyH, 1))); }
+  // Hat sich die Lage eines Objekts einer Seite gegenüber dem Stand beim Öffnen geändert, oder steht ein neues Objekt oberhalb eines
+  // früheren? Dann folgt die Reihenfolge der Objekte ihrer Lage (sonst bleibt sie, wie sie war: ein neues Feld unten ändert nichts).
+  function geomChanged(orig, els) {
+    var maxY = -Infinity;
+    for (var i = 0; i < els.length; i++) {
+      var o = els[i], g = orig[o.id];
+      if (g) { if (Math.abs(g.x - o.x) > 0.001 || Math.abs(g.y - o.y) > 0.001) return true; } else if (o.y + 0.5 < maxY) return true;
+      maxY = Math.max(maxY, o.y);
+    }
+    return false;
+  }
+  // Objekt für den Server: nichts, was der Server nicht kennt (Name, Drehung, ausgeblendet, Gruppe bleiben auf der Fläche).
+  function toWire(o) {
+    var w = copy(o);
+    delete w.name; delete w.rot; delete w.hidden; delete w.group;
+    if (!w.locked) delete w.locked;
+    return w;
+  }
+  function parseColumns(s) {
+    var out = [];
+    String(s || '').replace(/\r/g, '').split('\n').forEach(function (line) {
+      if (!line.trim()) return;
+      var p = line.split('|');
+      out.push({ key: (p[0] || '').trim(), title: (p[1] || '').trim(), w: Number(String(p[2] || '0').replace(',', '.')) || 0, align: (p[3] || '').trim() });
+    });
+    return out;
+  }
+  function columnsText(cols) { return (cols || []).map(function (c) { return [c.key, c.title, c.w, c.align || ''].join('|'); }).join('\n'); }
+
+  var pure = { PT: PT, newKey: newKey, newInput: newInput, inputHeight: inputHeight, bottomOf: bottomOf, extFor: extFor,
+    geomChanged: geomChanged, toWire: toWire, parseColumns: parseColumns, columnsText: columnsText, IN_TYPES: IN_TYPES, KEY_RE: KEY_RE };
+  G.PDHFormDesigner = pure;
+  if (typeof module === 'object' && module && module.exports) module.exports = pure;
+
+  // ---------- Oberfläche (nur auf der Seite der Zeichenfläche) ----------
+
+  if (typeof document === 'undefined' || !document.getElementById('df-boot')) return;
+
+  var DFT = {};
+  try { DFT = JSON.parse(document.getElementById('df-t').textContent) || {}; } catch (e) { DFT = {}; }
+  var baseT = typeof G.pdhT === 'function' ? G.pdhT : function (k) { return k; };
+  function T(k) { return own(DFT, k) && DFT[k] ? DFT[k] : baseT(k); }
+  G.pdhT = T;
+  var B = JSON.parse(document.getElementById('df-boot').textContent);
+  var K = G.PDHDesigner;
+  if (!K) return;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function btn(label, icon, fn, title) {
+    var b = el('button', 'btn btn-small');
+    b.type = 'button';
+    if (icon) { var i = el('i', 'ti ' + icon); i.setAttribute('aria-hidden', 'true'); b.appendChild(i); b.appendChild(document.createTextNode(' ')); }
+    b.appendChild(document.createTextNode(label));
+    if (title) b.title = title;
+    b.addEventListener('click', fn);
+    return b;
+  }
+
+  var PALETTE = {};
+  (B.palette || []).forEach(function (p) { PALETTE[p.type] = p; });
+  var FIELD_LABEL = {};
+  (B.fields || []).forEach(function (f) { FIELD_LABEL[f.key] = f.label; });
+  var REF_LABEL = {};
+  (B.refTargets || []).forEach(function (f) { REF_LABEL[f.key] = f.label; });
+  var TYPE_LABEL = { text: 'Text', field: 'Feld', table: 'Tabelle', line: 'Linie', box: 'Kasten', signature: 'Unterschriftslinien', photos: 'Fotoreihe', kpi: 'Kennzahl',
+    image: 'Bild', docheader: 'Dokumentenkopf', history: 'Änderungshistorie', pagenumber: 'Seitenzahl', date: 'Datum' };
+  function typeLabel(t) { return PALETTE[t] ? PALETTE[t].label : T(TYPE_LABEL[t] || 'Objekt'); }
+
+  // ---------- Zeichner ----------
+
+  var INK = '#000', PAPER = '#fff', SOFT = '#666', RULE = '#999';
+  function sampleOf(key) { return own(FIELD_LABEL, key) ? '{' + FIELD_LABEL[key] + '}' : '{' + key + '}'; }
+  function paper(e) { e.style.background = PAPER; e.style.color = INK; e.style.overflow = 'hidden'; }
+  function label(parent, ctx, text, bold) {
+    var d = el('div', null, text);
+    d.style.cssText = 'font-size:' + ctx.len(2.8) + ';line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (bold ? 'font-weight:700;' : '');
+    parent.appendChild(d);
+    return d;
+  }
+  function drawInput(e, o, ctx) {
+    var inp = o.input || {}, t = o.type, lab = (inp.label || T('Ohne Beschriftung')) + (inp.required ? ' *' : '');
+    paper(e);
+    e.style.border = ctx.len(0.25) + ' solid ' + RULE;
+    e.style.padding = ctx.len(0.8);
+    if (t === 'in.check') { label(e, ctx, '☐ ' + lab, false); return; }
+    label(e, ctx, lab, true);
+    var hint = null;
+    if (t === 'in.text') hint = inp.multiline ? T('Text, mehrere Zeilen') : T('Text');
+    else if (t === 'in.number') hint = T('Zahl') + (inp.unit ? ' [' + inp.unit + ']' : '');
+    else if (t === 'in.date') hint = T('TT.MM.JJJJ');
+    else if (t === 'in.photo') hint = T('Foto (bis zu {n})').replace('{n}', String(inp.max_photos || 1));
+    else if (t === 'in.sign') hint = (inp.counter ? T('Unterschrift mit Gegenzeichnung') : T('Unterschrift'));
+    else if (t === 'in.ref') hint = T('Bezug: {ziel}').replace('{ziel}', REF_LABEL[inp.ref] || inp.ref || '');
+    if (t === 'in.choice') {
+      (inp.options || []).forEach(function (op) { label(e, ctx, (inp.multi ? '☐ ' : '○ ') + op, false).style.color = SOFT; });
+    } else if (hint) {
+      var h = label(e, ctx, hint, false); h.style.color = SOFT;
+      if (t === 'in.text' || t === 'in.number' || t === 'in.date') { var l = el('div'); l.style.cssText = 'border-bottom:' + ctx.len(0.2) + ' solid ' + RULE + ';height:' + ctx.len(3.2); e.appendChild(l); }
+    }
+    if (inp.show_if) { var c = label(e, ctx, T('nur wenn {feld}').replace('{feld}', inp.show_if.key), false); c.style.color = SOFT; c.style.fontStyle = 'italic'; }
+  }
+  IN_TYPES.forEach(function (t) {
+    K.register(t, {
+      label: (PALETTE[t] && PALETTE[t].label) || t,
+      defaults: function (p) { return { x: 0, y: 0, w: p.w, h: inputHeight(t, null), style: {} }; },
+      draw: drawInput
+    });
+  });
+  K.register('field', {
+    label: 'Feld',
+    defaults: function (p) { return { x: 0, y: 0, w: p.w / 2, h: 6, text: T('Bezeichnung'), field: B.fields && B.fields[0] ? B.fields[0].key : '', style: { size: r2(10 * PT) } }; },
+    draw: function (e, o, ctx) { paper(e); ctx.applyTextStyle(e, o.style, ctx); e.style.whiteSpace = 'nowrap'; e.textContent = (o.text ? o.text + ' ' : '') + sampleOf(o.field); }
+  });
+  K.register('box', {
+    label: 'Kasten',
+    defaults: function (p) { return { x: 0, y: 0, w: p.w, h: 20, style: { border: 0.3 } }; },
+    draw: function (e, o, ctx) { e.style.background = 'transparent'; e.style.border = ctx.len(o.style && o.style.border > 0 ? o.style.border : 0.3) + ' solid ' + INK; }
+  });
+  K.register('signature', {
+    label: 'Unterschriftslinien',
+    defaults: function (p) { return { x: 0, y: 0, w: p.w, h: 18, text: T('Erstellt|Geprüft'), style: {} }; },
+    draw: function (e, o, ctx) {
+      paper(e);
+      var names = String(o.text || '').split('|'), row = el('div'), i;
+      row.style.cssText = 'display:flex;gap:' + ctx.len(4) + ';height:100%;align-items:flex-end';
+      for (i = 0; i < names.length; i++) {
+        var c = el('div'); c.style.cssText = 'flex:1;border-top:' + ctx.len(0.3) + ' solid ' + INK + ';font-size:' + ctx.len(2.8) + ';text-align:center';
+        c.textContent = names[i]; row.appendChild(c);
+      }
+      e.appendChild(row);
+    }
+  });
+  K.register('table', {
+    label: 'Tabelle',
+    defaults: function (p) { var t = B.tables && B.tables[0]; return { x: 0, y: 0, w: p.w, h: 30, source: t ? t.key : '', columns: [], style: {} }; },
+    draw: function (e, o, ctx) {
+      paper(e); e.style.border = ctx.len(0.25) + ' solid ' + RULE;
+      var cols = (o.columns && o.columns.length ? o.columns : [{ title: o.source || T('Tabelle') }]);
+      var row = el('div'); row.style.cssText = 'display:flex;font-weight:700;font-size:' + ctx.len(2.8) + ';border-bottom:' + ctx.len(0.25) + ' solid ' + RULE;
+      cols.forEach(function (c) { var d = el('div', null, c.title || c.key || ''); d.style.cssText = 'flex:' + (c.w > 0 ? c.w : 1) + ';padding:' + ctx.len(0.6) + ';overflow:hidden'; row.appendChild(d); });
+      e.appendChild(row);
+    }
+  });
+  OTHER_TYPES.forEach(function (t) {
+    K.register(t, {
+      label: TYPE_LABEL[t] || t,
+      defaults: function (p) { return { x: 0, y: 0, w: p.w / 3, h: 6, style: {} }; },
+      draw: function (e, o, ctx) { paper(e); e.style.border = ctx.len(0.25) + ' dashed ' + RULE; label(e, ctx, T(TYPE_LABEL[o.type] || o.type), false).style.color = SOFT; }
+    });
+  });
+
+  // ---------- Zustand ----------
+
+  var fmt = B.format;
+  var S = { pages: copy(B.pages), header: copy(B.header), footer: copy(B.footer), refs: copy(B.refs), margin: B.margin, headerH: B.headerH, footerH: B.footerH, ext: [] };
+  var view = { part: 'body', page: 0 };
+  var api = null;
+  var dirty = false, saving = false, edited = B.edited || '';
+  var orig = {};
+  function origin() { orig = {}; S.pages.forEach(function (p) { p.forEach(function (o) { orig[o.id] = { x: o.x, y: o.y }; }); }); }
+  origin();
+  var canvas = document.getElementById('df-canvas');
+  var statusEl = document.getElementById('df-status'), saveBtn = document.getElementById('df-save'), noteIn = document.getElementById('df-note');
+  noteIn.value = B.note || '';
+  function say(msg, bad) { statusEl.textContent = msg || ''; statusEl.className = 'df-status' + (bad ? ' df-bad' : ''); }
+  function setDirty(v) { dirty = v; saveBtn.disabled = saving || !v; if (v) say(T('Nicht gespeichert')); }
+
+  function bodyW() { return Math.max(10, r2(fmt.w - 2 * S.margin)); }
+  function bodyH() { return Math.max(10, r2(fmt.h - 2 * S.margin - S.headerH - S.footerH)); }
+  function viewList() { return view.part === 'header' ? S.header : view.part === 'footer' ? S.footer : S.pages[view.page]; }
+  function setViewList(l) { if (view.part === 'header') S.header = l; else if (view.part === 'footer') S.footer = l; else S.pages[view.page] = l; }
+  function canvasSize() {
+    if (view.part === 'header') return { w: bodyW(), h: S.headerH };
+    if (view.part === 'footer') return { w: bodyW(), h: S.footerH };
+    var ext = Math.max(S.ext[view.page] || 1, extFor(S.pages[view.page], bodyH()));
+    S.ext[view.page] = ext;
+    return { w: bodyW(), h: r2(bodyH() * ext) };
+  }
+  function kernTypes() { return view.part === 'body' ? IN_TYPES.concat(PLAIN_TYPES, OTHER_TYPES) : PLAIN_TYPES.concat(OTHER_TYPES); }
+
+  function stash() {
+    if (!api) return;
+    var body = api.serialize().pages[0].body;
+    setViewList(body.map(function (o) { var c = copy(o); return c; }));
+  }
+  function wireList(list) { return list.map(toWire); }
+  // Alle Eingabeobjekte des Formulars; die Seite in der Ansicht aus der Fläche (der Stand in S ist erst nach stash() aktuell).
+  function liveInputs() {
+    var out = [];
+    S.pages.forEach(function (p, pi) {
+      var list = api && view.part === 'body' && view.page === pi ? api.serialize().pages[0].body : p;
+      list.forEach(function (o) { if (o.input) out.push(o); });
+    });
+    return out;
+  }
+  function takenKeys() { var t = {}; liveInputs().forEach(function (o) { if (o.input.key) t[o.input.key] = true; }); return t; }
+  function labelMap() { var m = {}; IN_TYPES.forEach(function (t) { m[t] = PALETTE[t] ? PALETTE[t].label : ''; }); return m; }
+
+  // ---------- Fläche ----------
+
+  // build baut die Fläche der Ansicht neu aus S auf; wer S ändert oder die Ansicht wechselt, ruft vorher stash().
+  function build() {
+    if (api) { api.destroy(); api = null; }
+    var cs = canvasSize();
+    canvas.textContent = '';
+    if (cs.h <= 0) {
+      canvas.appendChild(el('p', 'df-hint df-pad', view.part === 'header' ? T('Der Kopf hat die Höhe 0. Trage unter „Seite“ rechts eine Höhe ein.') : T('Der Fuß hat die Höhe 0. Trage unter „Seite“ rechts eine Höhe ein.')));
+      render(); outline(); tabs();
+      return;
+    }
+    var kdoc = { schema: 1, page: { w: cs.w, h: cs.h, unit: 'mm' }, pages: [{ id: 'p1', bg: '#ffffff', body: copy(viewList()) }] };
+    api = K.create(canvas, { doc: kdoc, page: { w: cs.w, h: cs.h, unit: 'mm' }, types: kernTypes(), rotate: false, snap: true, step: 0.5, minSize: 0 });
+    if (view.part === 'body') {
+      for (var k = 1; k < (S.ext[view.page] || 1); k++) { try { api.addGuide('y', r2(bodyH() * k)); } catch (e) { /* Hilfslinie nur Anzeige */ } }
+    }
+    api.on('select', function () { render(); outline(); });
+    api.on('change', function (e) {
+      if (e && (e.kind === 'commit' || e.kind === 'restore')) { setDirty(true); refreshValues(); outline(); if (e.kind === 'restore') render(); }
+    });
+    render(); outline(); tabs();
+  }
+
+  // ---------- Seiten, Kopf, Fuß ----------
+
+  var tabsEl = document.getElementById('df-tabs');
+  function show(part, page) { stash(); view.part = part; view.page = clamp(page || 0, 0, S.pages.length - 1); build(); }
+  function tabs() {
+    tabsEl.textContent = '';
+    S.pages.forEach(function (p, i) {
+      var b = btn(T('Seite {n}').replace('{n}', i + 1), null, function () { show('body', i); });
+      if (view.part === 'body' && view.page === i) { b.classList.add('df-on'); b.setAttribute('aria-current', 'page'); }
+      tabsEl.appendChild(b);
+    });
+    tabsEl.appendChild(btn(T('Seite hinzufügen'), 'ti-plus', function () {
+      stash(); S.pages.push([]); setDirty(true); view.part = 'body'; view.page = S.pages.length - 1; build();
+    }));
+    var rm = btn(T('Seite entfernen'), 'ti-trash', function () {
+      if (S.pages.length < 2) { say(T('Die letzte Seite bleibt.'), true); return; }
+      if (view.part !== 'body') { say(T('Wähle zuerst eine Seite.'), true); return; }
+      stash();
+      var n = S.pages[view.page].length;
+      if (n && !G.confirm(T('Die Seite hat {n} Objekte. Wirklich entfernen?').replace('{n}', n))) return;
+      S.pages.splice(view.page, 1); S.ext.splice(view.page, 1); view.page = Math.max(0, view.page - 1); setDirty(true); build();
+    });
+    tabsEl.appendChild(rm);
+    tabsEl.appendChild(el('span', 'df-sep'));
+    [['header', 'Kopf'], ['footer', 'Fuß']].forEach(function (p) {
+      var b = btn(T(p[1]), null, function () { show(p[0], view.page); });
+      if (view.part === p[0]) { b.classList.add('df-on'); b.setAttribute('aria-current', 'page'); }
+      tabsEl.appendChild(b);
+    });
+  }
+
+  // ---------- Werkzeuge ----------
+
+  var tools = document.getElementById('df-tools');
+  function place(type, p) {
+    if (!api) { say(T('Hier gibt es keine Fläche.'), true); return null; }
+    var cs = canvasSize(), cur = api.serialize().pages[0].body, y = cur.length ? bottomOf(cur) + 3 : 0;
+    var base = p || {};
+    if (view.part === 'body' && !own(base, 'y')) {
+      base.y = r2(y);
+      if (y + (base.h || 8) > cs.h) { S.ext[view.page] = (S.ext[view.page] || 1) + 1; stash(); api.destroy(); api = null; build(); }
+    }
+    var o = api.add(type, base);
+    if (o) api.focus(o.id);
+    return o;
+  }
+  function addInput(type) {
+    var inp = newInput(type, takenKeys(), labelMap());
+    stash();
+    place(type, { w: bodyW(), h: inputHeight(type, inp), input: inp });
+  }
+  function toolButtons() {
+    tools.textContent = '';
+    if (view.part === 'body') {
+      (B.palette || []).forEach(function (p) { tools.appendChild(btn(p.label, p.icon, function () { addInput(p.type); }, T('Eingabefeld einfügen'))); });
+      tools.appendChild(el('span', 'df-sep'));
+    }
+    tools.appendChild(btn(T('Text'), 'ti-text-size', function () { place('text', { w: bodyW() }); }));
+    tools.appendChild(btn(T('Feld'), 'ti-forms', function () { place('field'); }));
+    if ((B.tables || []).length) tools.appendChild(btn(T('Tabelle'), 'ti-table', function () { place('table'); }));
+    tools.appendChild(btn(T('Linie'), 'ti-minus', function () { place('line', { w: bodyW(), h: 1 }); }));
+    tools.appendChild(btn(T('Kasten'), 'ti-square', function () { place('box'); }));
+    tools.appendChild(btn(T('Unterschriftslinien'), 'ti-signature', function () { place('signature'); }));
+    if (view.part !== 'body') {
+      tools.appendChild(btn(T('Seitenzahl'), 'ti-number', function () { place('pagenumber'); }));
+      tools.appendChild(btn(T('Datum'), 'ti-calendar', function () { place('date'); }));
+    } else {
+      tools.appendChild(btn(T('Fläche verlängern'), 'ti-arrow-bar-down', function () {
+        stash(); S.ext[view.page] = (S.ext[view.page] || 1) + 1; if (api) { api.destroy(); api = null; } build();
+      }, T('Eine weitere Seitenhöhe unter der Fläche; gestrichelte Linien zeigen die Seitenwechsel')));
+    }
+    tools.appendChild(el('span', 'df-sep'));
+    tools.appendChild(btn(T('Rückgängig'), 'ti-arrow-back-up', function () { if (api) api.undo(); }));
+    tools.appendChild(btn(T('Wiederholen'), 'ti-arrow-forward-up', function () { if (api) api.redo(); }));
+    tools.appendChild(btn(T('Duplizieren'), 'ti-copy', function () { if (api) dup(); }));
+    tools.appendChild(btn(T('Löschen'), 'ti-trash', function () { if (api) api.remove(); }));
+    tools.appendChild(btn(T('Nach vorn'), 'ti-stack-front', function () { if (api) api.order('front'); }));
+    tools.appendChild(btn(T('Nach hinten'), 'ti-stack-back', function () { if (api) api.order('back'); }));
+    tools.appendChild(btn(T('Ganze Seite'), 'ti-zoom-reset', function () { if (api) api.zoomFit(); }));
+  }
+  // Duplizieren: eine Kopie eines Eingabeobjekts braucht eine neue Schlüsselkennung.
+  function dup() {
+    var s = api.get(api.selection()[0]);
+    if (!s) return;
+    if (!s.input) { api.duplicate(); return; }
+    stash();
+    var inp = copy(s.input); inp.key = newKey(s.type, takenKeys());
+    var o = api.add(s.type, { x: s.x, y: s.y + s.h + 2, w: s.w, h: s.h, input: inp, style: copy(s.style || {}) });
+    if (o) api.focus(o.id);
+  }
+
+  // ---------- Eigenschaften ----------
+
+  var panel = document.getElementById('df-props');
+  function row(labelText, input) {
+    var r = el('label', 'df-row');
+    r.appendChild(el('span', 'df-lab', labelText));
+    r.appendChild(input);
+    return r;
+  }
+  function inp(type, val, fn, attrs) {
+    var i = el('input', type === 'checkbox' ? '' : 'form-input');
+    i.type = type;
+    if (type === 'checkbox') i.checked = !!val; else i.value = val == null ? '' : String(val);
+    if (attrs) Object.keys(attrs).forEach(function (k) { i.setAttribute(k, attrs[k]); });
+    i.addEventListener('change', function () { fn(type === 'checkbox' ? i.checked : i.value, i); });
+    return i;
+  }
+  function area(val, fn, rows) {
+    var a = el('textarea', 'form-input'); a.rows = rows || 3; a.value = val == null ? '' : String(val);
+    a.addEventListener('change', function () { fn(a.value); });
+    return a;
+  }
+  function sel(options, val, fn) {
+    var s = el('select', 'form-input');
+    options.forEach(function (o) { var x = el('option', null, o[1]); x.value = o[0]; s.appendChild(x); });
+    s.value = val == null ? '' : String(val);
+    s.addEventListener('change', function () { fn(s.value); });
+    return s;
+  }
+  function patch(o, p) { api.update([o.id], p); }
+  function stylePatch(o, k, v) { var s = {}; s[k] = v; patch(o, { style: s }); }
+  function numIn(o, key, min, max) {
+    var i = inp('number', r2(o[key]), function (v) { var n = Number(v); if (!isFinite(n)) return; var p = {}; p[key] = clamp(n, min, max); patch(o, p); }, { min: min, max: max, step: 'any' });
+    i.dataset.key = key;
+    return i;
+  }
+  function setIn(o, p) {
+    var n = copy(o.input || {});
+    Object.keys(p).forEach(function (k) { var v = p[k]; if (v === undefined || v === '' || v === false || v === null) delete n[k]; else n[k] = v; });
+    patch(o, { input: n });
+  }
+  var released = {};
+  (B.locked || []).forEach(function (k) { released[k] = true; });
+
+  function pageProps() {
+    panel.textContent = '';
+    panel.appendChild(el('h3', 'df-h', T('Seite')));
+    panel.appendChild(el('p', 'df-hint', T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Eingabefelder fügst du über den Werkzeugen ein.')));
+    [['margin', 'Rand (mm)', 0, 50], ['headerH', 'Höhe des Kopfs (mm)', 0, 80], ['footerH', 'Höhe des Fußes (mm)', 0, 80]].forEach(function (f) {
+      panel.appendChild(row(T(f[1]), inp('number', S[f[0]], function (v) {
+        var n = clamp(Number(v), f[2], f[3]);
+        if (!isFinite(n)) return;
+        stash(); S[f[0]] = r2(n); setDirty(true); build();
+      }, { min: f[2], max: f[3], step: '0.5' })));
+    });
+    panel.appendChild(el('h3', 'df-h', T('Bezug des Formulars')));
+    (B.refKinds || []).forEach(function (rk) {
+      panel.appendChild(row(rk.label, sel((B.refModes || []).map(function (m) { return [m.key, m.label]; }), S.refs[rk.key] || 'none', function (v) { S.refs[rk.key] = v; setDirty(true); })));
+    });
+  }
+  function inputProps(o) {
+    var t = o.type, i = o.input || {}, lock = !!released[i.key];
+    panel.appendChild(row(T('Beschriftung'), inp('text', i.label, function (v) { setIn(o, { label: v.replace(/[\r\n]+/g, ' ').slice(0, 200) }); outline(); })));
+    var key = inp('text', i.key, function (v) { setIn(o, { key: v.trim() }); }, { maxlength: '40', pattern: '[a-z][a-z0-9_]*' });
+    if (lock) { key.readOnly = true; key.title = T('Die Kennung steht schon in einer freigegebenen Revision und bleibt.'); }
+    panel.appendChild(row(T('Schlüsselkennung'), key));
+    panel.appendChild(row(T('Pflichtfeld'), inp('checkbox', i.required, function (v) { setIn(o, { required: v }); })));
+    panel.appendChild(row(T('Hilfetext'), area(i.help, function (v) { setIn(o, { help: v.slice(0, 500) }); }, 2)));
+    if (t === 'in.text') panel.appendChild(row(T('Mehrere Zeilen'), inp('checkbox', i.multiline, function (v) { setIn(o, { multiline: v }); patch(o, { h: inputHeight(t, { multiline: v }) }); })));
+    if (t === 'in.number') {
+      panel.appendChild(row(T('Einheit'), inp('text', i.unit, function (v) { setIn(o, { unit: v.slice(0, 20) }); })));
+      panel.appendChild(row(T('Kleinster Wert'), inp('number', i.min, function (v) { setIn(o, { min: v === '' ? null : Number(v) }); }, { step: 'any' })));
+      panel.appendChild(row(T('Größter Wert'), inp('number', i.max, function (v) { setIn(o, { max: v === '' ? null : Number(v) }); }, { step: 'any' })));
+    }
+    if (t === 'in.choice') {
+      panel.appendChild(row(T('Auswahlwerte (einer je Zeile)'), area((i.options || []).join('\n'), function (v) {
+        var opts = v.replace(/\r/g, '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+        setIn(o, { options: opts }); patch(o, { h: inputHeight(t, { options: opts }) });
+      }, 4)));
+      panel.appendChild(row(T('Mehrfachauswahl'), inp('checkbox', i.multi, function (v) { setIn(o, { multi: v }); })));
+    }
+    if (t === 'in.photo') panel.appendChild(row(T('Höchstens Fotos (1–10)'), inp('number', i.max_photos || 1, function (v) { setIn(o, { max_photos: clamp(Math.round(Number(v) || 1), 1, 10) }); }, { min: 1, max: 10 })));
+    if (t === 'in.sign') panel.appendChild(row(T('Gegenzeichnung durch eine andere Person'), inp('checkbox', i.counter, function (v) { setIn(o, { counter: v }); })));
+    if (t === 'in.ref') panel.appendChild(row(T('Bezug auf'), sel((B.refTargets || []).map(function (x) { return [x.key, x.label]; }), i.ref, function (v) { setIn(o, { ref: v }); })));
+    // Sichtbar, wenn: nur auf ein früheres Feld (kein Foto, keine Unterschrift)
+    var cand = liveInputs().filter(function (c) { return c.id !== o.id && c.type !== 'in.photo' && c.type !== 'in.sign' && c.input.key; });
+    var si = i.show_if || {};
+    var opts = [['', T('immer')]].concat(cand.map(function (c) { return [c.input.key, c.input.label || c.input.key]; }));
+    panel.appendChild(row(T('Sichtbar, wenn'), sel(opts, si.key || '', function (v) {
+      setIn(o, { show_if: v ? { key: v, op: si.op || 'eq', value: si.value || '' } : null }); render();
+    })));
+    if (si.key) {
+      panel.appendChild(row(T('Bedingung'), sel([['eq', T('ist gleich')], ['ne', T('ist nicht gleich')], ['set', T('ist ausgefüllt')], ['unset', T('ist leer')]], si.op || 'eq', function (v) {
+        setIn(o, { show_if: { key: si.key, op: v, value: si.value || '' } }); render();
+      })));
+      if (si.op !== 'set' && si.op !== 'unset') panel.appendChild(row(T('Wert'), inp('text', si.value, function (v) { setIn(o, { show_if: { key: si.key, op: si.op || 'eq', value: v.slice(0, 80) } }); })));
+      panel.appendChild(el('p', 'df-hint', T('Das Feld, auf das sich die Bedingung bezieht, muss in der Reihenfolge weiter oben stehen.')));
+    }
+  }
+  function textProps(o) {
+    var t = o.type;
+    if (t === 'text') {
+      panel.appendChild(row(T('Text'), area(o.text, function (v) { patch(o, { text: v.slice(0, 4000) }); }, 3)));
+      var ph = [['', T('Platzhalter einfügen')]].concat((B.fields || []).map(function (f) { return [f.key, f.label]; }));
+      panel.appendChild(row(T('Platzhalter'), sel(ph, '', function (v, s) { if (v) patch(o, { text: (o.text || '') + '{' + v + '}' }); render(); })));
+    }
+    if (t === 'field') {
+      panel.appendChild(row(T('Bezeichnung'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 200) }); })));
+      panel.appendChild(row(T('Feld'), sel((B.fields || []).map(function (f) { return [f.key, f.label]; }), o.field, function (v) { patch(o, { field: v }); })));
+    }
+    if (t === 'signature') panel.appendChild(row(T('Beschriftungen (mit | getrennt)'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 400) }); })));
+    if (t === 'table') {
+      panel.appendChild(row(T('Quelle'), sel((B.tables || []).map(function (x) { return [x.key, x.key]; }), o.source, function (v) { patch(o, { source: v }); })));
+      panel.appendChild(row(T('Spalten (Schlüssel|Titel|Breite|Ausrichtung)'), area(columnsText(o.columns), function (v) { patch(o, { columns: parseColumns(v) }); }, 4)));
+    }
+    if (t === 'text' || t === 'field') {
+      panel.appendChild(row(T('Schriftgröße (pt)'), inp('number', Math.round((o.style.size || 0) / PT * 10) / 10 || '', function (v) {
+        var n = Number(v); stylePatch(o, 'size', isFinite(n) && n > 0 ? r2(clamp(n, 4, 72) * PT) : null);
+      }, { min: 4, max: 72, step: '0.5' })));
+      panel.appendChild(row(T('Fett'), inp('checkbox', o.style.bold, function (v) { stylePatch(o, 'bold', v ? true : null); })));
+      panel.appendChild(row(T('Kursiv'), inp('checkbox', o.style.italic, function (v) { stylePatch(o, 'italic', v ? true : null); })));
+      panel.appendChild(row(T('Ausrichtung'), sel([['left', T('Links')], ['center', T('Zentriert')], ['right', T('Rechts')]], o.style.align || 'left', function (v) { stylePatch(o, 'align', v === 'left' ? null : v); })));
+    }
+  }
+  function render() {
+    toolButtons();
+    if (!api) { pageProps(); return; }
+    var ids = api.selection();
+    if (ids.length !== 1) {
+      if (!ids.length) { pageProps(); return; }
+      panel.textContent = '';
+      panel.appendChild(el('h3', 'df-h', T('{n} Objekte gewählt').replace('{n}', ids.length)));
+      return;
+    }
+    var o = api.get(ids[0]);
+    if (!o) { pageProps(); return; }
+    panel.textContent = '';
+    panel.appendChild(el('h3', 'df-h', typeLabel(o.type)));
+    var prob = problemsFor(o.id);
+    if (prob.length) { var ul = el('ul', 'df-hints'); prob.forEach(function (p) { ul.appendChild(el('li', null, p.text)); }); panel.appendChild(ul); }
+    [['x', T('Links (mm)')], ['y', T('Oben (mm)')], ['w', T('Breite (mm)')], ['h', T('Höhe (mm)')]].forEach(function (p) {
+      panel.appendChild(row(p[1], numIn(o, p[0], p[0] === 'w' || p[0] === 'h' ? 0 : 0, 400)));
+    });
+    if (o.input) inputProps(o);
+    textProps(o);
+  }
+  function refreshValues() {
+    if (!api) return;
+    var ids = api.selection();
+    if (ids.length !== 1) return;
+    var o = api.get(ids[0]);
+    if (!o) return;
+    panel.querySelectorAll('input[data-key]').forEach(function (i) {
+      if (i === document.activeElement) return;
+      i.value = String(r2(o[i.dataset.key]));
+    });
+  }
+
+  // ---------- Objektliste ----------
+
+  var listEl = document.getElementById('df-objects');
+  function outline() {
+    listEl.textContent = '';
+    if (!api) return;
+    var sel1 = api.selection();
+    api.serialize().pages[0].body.forEach(function (o) {
+      var li = el('li', 'df-obj' + (sel1.indexOf(o.id) >= 0 ? ' df-on' : ''));
+      var name = typeLabel(o.type) + (o.input && o.input.label ? ': ' + o.input.label : o.type === 'text' && o.text ? ': ' + String(o.text).slice(0, 24) : '');
+      var b = btn(name, null, function () { api.select([o.id]); api.focus(o.id); });
+      if (problemsFor(o.id).length) { var w = el('span', 'df-warn', ' ⚠'); b.appendChild(w); }
+      li.appendChild(b);
+      listEl.appendChild(li);
+    });
+  }
+
+  // ---------- Prüfung ----------
+
+  var problems = (B.problems || []).slice();
+  var probEl = document.getElementById('df-problems');
+  function problemsFor(id) { return problems.filter(function (p) { return p.id === id; }); }
+  function locate(id) {
+    for (var pi = 0; pi < S.pages.length; pi++) {
+      if (S.pages[pi].some(function (o) { return o.id === id; })) {
+        if (view.part !== 'body' || view.page !== pi) show('body', pi);
+        if (api) { api.select([id]); api.focus(id); }
+        return;
+      }
+    }
+  }
+  function showProblems() {
+    probEl.textContent = '';
+    if (!problems.length) { probEl.appendChild(el('p', 'df-hint', T('Nichts offen: das Formular lässt sich zur Prüfung einreichen.'))); return; }
+    probEl.appendChild(el('p', 'df-hint', T('Das muss vor der Prüfung noch behoben werden:')));
+    var ul = el('ul', 'df-hints');
+    problems.forEach(function (p) {
+      var li = el('li');
+      if (p.id) { var b = btn(p.text, null, function () { locate(p.id); }); li.appendChild(b); } else li.textContent = p.text;
+      ul.appendChild(li);
+    });
+    probEl.appendChild(ul);
+  }
+
+  // ---------- Speichern ----------
+
+  function save() {
+    if (saving) return;
+    stash();
+    var needNote = B.needNote && !noteIn.value.trim();
+    if (needNote) { say(T('Bitte einen Änderungsvermerk eintragen.'), true); noteIn.focus(); return; }
+    var body = {
+      edited: edited, note: noteIn.value, reflow: S.pages.some(function (p) { return geomChanged(orig, p); }), margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: S.refs,
+      pages: S.pages.map(function (p) { return { body: wireList(p) }; }), header: wireList(S.header), footer: wireList(S.footer)
+    };
+    saving = true; saveBtn.disabled = true; say(T('Speichert …'));
+    fetch(B.urls.save, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (res) {
+        saving = false;
+        if (res.s === 200 && res.j.ok) {
+          edited = res.j.edited || ''; problems = res.j.problems || [];
+          if (body.reflow) { S.pages.forEach(function (p) { sortLikeServer(p); }); }
+          origin(); setDirty(false); showProblems(); say(T('Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.'));
+          if (body.reflow && api) { var keep = api.selection(); build(); if (keep.length && api) api.select(keep); } else { render(); outline(); }
+        } else {
+          saveBtn.disabled = false;
+          say((res.j && res.j.error) || T('Das Speichern ist fehlgeschlagen.'), true);
+          if (res.j && res.j.needNote) noteIn.focus();
+        }
+      })
+      .catch(function () { saving = false; saveBtn.disabled = false; say(T('Keine Verbindung zum Server.'), true); });
+  }
+  // Die Reihenfolge nach dem Speichern wie auf dem Server (Zeilen von 2 mm, links vor rechts).
+  function sortLikeServer(list) {
+    var idx = list.map(function (o, i) { return { o: o, i: i }; });
+    idx.sort(function (a, b) {
+      var ra = Math.floor(a.o.y / 2), rb = Math.floor(b.o.y / 2);
+      return ra !== rb ? ra - rb : (a.o.x !== b.o.x ? a.o.x - b.o.x : a.i - b.i);
+    });
+    idx.forEach(function (e, i) { list[i] = e.o; });
+  }
+  saveBtn.addEventListener('click', save);
+  noteIn.addEventListener('input', function () { if (!dirty) setDirty(true); });
+  (G.pdhDirtyChecks = G.pdhDirtyChecks || []).push(function () { return dirty || saving; });
+  G.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
+  document.addEventListener('keydown', function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && (ev.key === 's' || ev.key === 'S')) { ev.preventDefault(); if (!saveBtn.disabled) save(); }
+  });
+
+  build();
+  showProblems();
+})(typeof window !== 'undefined' ? window : globalThis);

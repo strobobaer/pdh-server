@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 
 	"pdh/internal/modules/document"
 )
@@ -159,10 +160,11 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 		counts[doc.Kind]++
 		visible = append(visible, doc)
 	}
+	migrated := map[string]int{string(document.KindFormFill): h.formMigrated(r.Context(), visible)}
 	for _, p := range document.Profiles() {
 		href, label := designKindOld(string(p.Kind))
 		d.Kinds = append(d.Kinds, designKindRow{Key: string(p.Kind), Label: tr(d.Lang, p.Label), Unit: p.Unit,
-			Old: href, OldLabel: tr(d.Lang, label), Total: counts[string(p.Kind)], Migrated: 0, Active: p.EditorActive})
+			Old: href, OldLabel: tr(d.Lang, label), Total: counts[string(p.Kind)], Migrated: migrated[string(p.Kind)], Active: p.EditorActive})
 	}
 	for _, doc := range visible {
 		if d.Kind != "" && doc.Kind != d.Kind {
@@ -182,11 +184,17 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 			dept = "Alle Abteilungen"
 		}
 		oldHref, _ := designOldEditor(doc.Kind, doc.ID)
+		if document.IsFill(document.Kind(doc.Kind)) && formDraftRev(doc) > 0 {
+			oldHref = "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(formDraftRev(doc)) + "/edit?alt=1" // ohne ?alt=1 führt „Bearbeiten“ in den neuen Editor
+		}
 		row := designDocRow{ID: doc.ID, Number: doc.Number, Name: doc.Name, KindLabel: tr(d.Lang, kl), Dept: tr(d.Lang, dept),
 			State: tr(d.Lang, label), Old: oldHref, Rev: rev,
 			CanEdit: h.designHas(r, permDesignEdit, doc), CanRelease: h.designHas(r, permDesignRelease, doc), CanDelete: h.designHas(r, permDesignDelete, doc)}
 		if document.IsLabel(document.Kind(doc.Kind)) && row.CanEdit && h.canLabelDesign(r) && !h.labelEditorLegacy(r.Context()) {
 			row.Edit = "/design/d/" + doc.ID + "/edit"
+		}
+		if document.IsFill(document.Kind(doc.Kind)) && row.CanEdit && formDraftRev(doc) > 0 && !h.formEditorLegacy(r.Context()) && h.formEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
+			row.Edit = "/design/d/" + doc.ID + "/edit" // nur mit offenem Entwurf; sonst legt man auf der Seite des Dokuments eine Revision an
 		}
 		d.Rows = append(d.Rows, row)
 		if doc.ID == selID {
