@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.362] – 2026-12-22
+
+### Neu
+
+- Neues Widget „Grafana“ für das Dashboard, die Übersichten der Bereiche und den Leitstand: Ein ganzes Grafana-Dashboard oder ein einzelnes Panel (Diagramm, Kennzahl) erscheint direkt in der Kachel. Unter den Einstellungen wählst du das Dashboard und das Panel aus der Liste aus Grafana (oder trägst die Kennung ein), dazu Zeitraum, Aktualisierung und eine Variable wie die Anlage.
+- Im Widget-Katalog gibt es die neue Gruppe „Vorlagen“: fertige Widgets zum Einfügen mit einem Klick (+) oder per Ziehen, mit Vorschau über das Auge. Dabei sind „Wartungen diese Woche“, „Offene Tickets“, „Aufgaben der Woche“, „Mir zugewiesen“, Zähler und weitere Widgets des PDH sowie alle Panels des mitgelieferten Grafana-Dashboards „PDH Übersicht“. Im Leitstand-Raster stehen die Grafana-Vorlagen als Bausteine bereit.
+
+### Sicherheit
+
+- Das Grafana-Widget bettet nie eine frei eingegebene Adresse ein: Das PDH baut sie selbst aus der eingetragenen Grafana-Adresse und geprüften Angaben (Kennung, Panel-Nummer, Zeitraum, Variable). Gezeigt wird es nur mit dem Recht „Statistik ansehen“ (überall); ohne eingerichtetes Grafana oder ohne das Recht steht nur ein Hinweis in der Kachel, nie ein Rahmen und nie ein Zugangsdatum.
+
 ## [0.82.359] – 2026-12-22
 
 ### Geändert

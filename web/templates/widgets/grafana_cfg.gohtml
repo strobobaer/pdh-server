@@ -1,0 +1,22 @@
+{{/*
+  Einstellungen des Widgets bzw. Bausteins „Grafana“ (grafana_widget.go): Dashboard (Kennung oder aus der Liste),
+  Panel, Zeitraum, Aktualisierung und eine Variable. Die Felder tragen data-cfg; Raster-Editor der Startseite und des
+  Leitstands sammeln sie beim Speichern ein. Die Auswahllisten füllt pdh-grafana.js lazy aus /dashboard/grafana/…;
+  geht das nicht (fremde Grafana-Adresse), bleibt die Eingabe der Kennung von Hand. Aufruf mit dict "ID" (eindeutig) und "Cfg".
+*/}}
+{{define "grafana-cfg"}}
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="{{t "aus Grafana wählen …"}}" data-t-all="{{t "ganzes Dashboard"}}">
+  <label for="gf-d-{{.ID}}">{{t "Dashboard (Kennung)"}}</label>
+  <input id="gf-d-{{.ID}}" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="{{index .Cfg "dash"}}">
+  <select class="form-input" data-gf-dash-pick aria-label="{{t "Dashboard aus Grafana wählen"}}" hidden></select>
+  <label for="gf-p-{{.ID}}">{{t "Panel (Nummer – leer = ganzes Dashboard)"}}</label>
+  <input id="gf-p-{{.ID}}" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="{{index .Cfg "panel"}}">
+  <select class="form-input" data-gf-panel-pick aria-label="{{t "Panel wählen"}}" hidden></select>
+  {{$rg := index .Cfg "range"}}<label for="gf-r-{{.ID}}">{{t "Zeitraum"}}</label>
+  <select id="gf-r-{{.ID}}" class="form-input" data-cfg="range"><option value="">{{t "wie im Dashboard"}}</option>{{range grafanaRanges}}<option value="{{.Key}}"{{if eq .Key $rg}} selected{{end}}>{{t .Label}}</option>{{end}}</select>
+  {{$rf := index .Cfg "refresh"}}<label for="gf-f-{{.ID}}">{{t "Aktualisieren"}}</label>
+  <select id="gf-f-{{.ID}}" class="form-input" data-cfg="refresh"><option value="">{{t "wie im Dashboard"}}</option>{{range grafanaRefreshes}}<option value="{{.}}"{{if eq . $rf}} selected{{end}}>{{.}}</option>{{end}}</select>
+  <label for="gf-vn-{{.ID}}">{{t "Variable (optional): Name und Wert, z. B. anlage = Presse 2"}}</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-{{.ID}}" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value="{{index .Cfg "vname"}}"><input class="form-input" data-cfg="vval" maxlength="60" aria-label="{{t "Wert der Variable"}}" autocomplete="off" value="{{index .Cfg "vval"}}"></div>
+</div>
+{{end}}

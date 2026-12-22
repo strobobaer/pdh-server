@@ -111,6 +111,8 @@ func sanitizeWidgetsFor(wb widgetBoard, in []WidgetInstance) ([]WidgetInstance, 
 			if w.Config["zaehler"] == "0" {
 				cfg["zaehler"] = "0"
 			}
+		case "grafana":
+			grafanaCleanConfig(w.Config, cfg)
 		case "watch":
 			if b := strings.TrimSpace(w.Config["board"]); b != "" && len(b) <= 40 && strings.Trim(b, "0123456789abcdef-") == "" {
 				cfg["board"] = b
@@ -175,6 +177,9 @@ func (h *Handler) widgetViewsFor(r *http.Request, wb widgetBoard, can func(strin
 			cat = append(cat, g)
 		}
 	}
+	if g := h.tplCatalogGroup(r, wb.def, can); g != nil {
+		cat = append(cat, *g)
+	}
 	data, _ := json.Marshal(views)
 	return views, cat, string(data)
 }
@@ -195,6 +200,7 @@ func (h *Handler) widgetFragment(w http.ResponseWriter, r *http.Request, wb widg
 	if inst == nil && id == "new" {
 		if d, ok := wb.def(r.URL.Query().Get("type")); ok {
 			inst = &WidgetInstance{ID: "new", Type: d.Type, Size: d.Size}
+			applyWidgetTemplate(inst, r.URL.Query().Get("tpl")) // Vorschau einer Vorlage (widget_templates.go)
 		}
 	}
 	if inst == nil {

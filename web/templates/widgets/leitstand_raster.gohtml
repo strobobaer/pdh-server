@@ -20,6 +20,11 @@
     <span><label for="lsr-h-{{.DomID}}">{{t "Höhe in Pixeln"}}</label><input id="lsr-h-{{.DomID}}" class="form-input" type="number" min="150" max="2000" data-cfg="height" value="{{index .Block.Config "height"}}"></span>
     <span><label for="lsr-r-{{.DomID}}">{{t "Neu laden alle … Minuten"}}</label><input id="lsr-r-{{.DomID}}" class="form-input" type="number" min="0" max="1440" data-cfg="reload" value="{{index .Block.Config "reload"}}"></span>
   </div>
+  {{else if eq .Def.Config "grafana"}}
+  <input type="hidden" data-cfg="_lsr" value="1">
+  {{template "grafana-cfg" (dict "ID" .DomID "Cfg" .Block.Config)}}
+  <label for="lsr-gh-{{.DomID}}">{{t "Höhe in Pixeln"}}</label>
+  <input id="lsr-gh-{{.DomID}}" class="form-input" type="number" min="150" max="2000" data-cfg="height" value="{{index .Block.Config "height"}}">
   {{else if eq .Def.Config "boards"}}
   <input type="hidden" data-cfg="_lsr" value="1">
   <label for="lsr-b-{{.DomID}}">{{t "Andere Leitstände (mehrere mit Strg oder Umschalt)"}}</label>

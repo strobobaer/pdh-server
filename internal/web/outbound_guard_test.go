@@ -242,6 +242,7 @@ var outboundCallSites = map[string]string{
 	"internal/web/kvp.go":                            "nur ein Platzhalter-Request ohne Netz",
 	"internal/web/legal_updates.go":                  "fester Host gesetze-im-internet.de",
 	"internal/web/leitstand_grafana.go":              "Grafana-Adresse vom Administrator",
+	"internal/web/grafana_widget.go":                 "nur der interne Grafana-Weg (PDH_GRAFANA_INTERNAL_URL), nie eine Adresse aus der Widget-Einstellung",
 	"internal/web/live_translate.go":                 "fester Host (DeepL)",
 	"internal/web/m365_sharepoint.go":                "fester Host (Microsoft Graph)",
 	"internal/web/mail_graph.go":                     "fester Host (Microsoft Graph)",

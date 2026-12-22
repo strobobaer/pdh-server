@@ -26,7 +26,7 @@ import (
 // boardBlockHeights: Höhe eines Bausteins in Rasterzeilen, wenn keine eigene gespeichert ist.
 var boardBlockHeights = map[string]int{
 	"create": 1, "vorgaenge": 4, "zeitstrahl": 3, "kennzahlen": 1, "stoerungen": 3, "wartung": 3,
-	"schichtplan": 4, "kalender": 4, "hinweis": 2, "links": 1, "dokumente": 4, "webseite": 4,
+	"schichtplan": 4, "kalender": 4, "hinweis": 2, "links": 1, "dokumente": 4, "webseite": 4, "grafana": 4,
 }
 
 func boardBlockHeight(b BoardBlock) int {
@@ -315,7 +315,12 @@ func leitRasterViews(lang string, b *leitstand) ([]DashboardWidgetView, []Widget
 		d.Name, d.Desc = tr(lang, d.Name), tr(lang, d.Desc)
 		g.Items = append(g.Items, d)
 	}
-	return views, []WidgetCatalogGroup{g}
+	cat := []WidgetCatalogGroup{g}
+	// Vorlagen: nur die Grafana-Bausteine (widget_templates.go); die Prüfung der Rechte geschieht beim Anzeigen
+	if tpls := leitstandGrafanaTemplates(lang); len(tpls) > 0 {
+		cat = append(cat, WidgetCatalogGroup{Name: tr(lang, tplCategory), Templates: tpls, NoPreview: true})
+	}
+	return views, cat
 }
 
 // leitstandByID: Leitstand zur Kennung aus dem Pfad (nil = unbekannt).
@@ -360,6 +365,12 @@ func (h *Handler) LeitstandRasterWidgetWeb(w http.ResponseWriter, r *http.Reques
 	if blk == nil && bid == "new" {
 		if d, ok := boardBlockDefFor(r.URL.Query().Get("type")); ok {
 			blk = &BoardBlock{ID: "new", Type: d.Type, Size: d.Size}
+			if t, ok := widgetTemplateByKey(r.URL.Query().Get("tpl")); ok && t.Type == d.Type { // Vorlage (widget_templates.go)
+				blk.Config = map[string]string{}
+				for k, v := range t.Config {
+					blk.Config[k] = v
+				}
+			}
 		}
 	}
 	if blk == nil {
@@ -395,7 +406,8 @@ var leitDomIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 const leitBodyLoaded = "_lsr"
 
 // leitBodyKeys: Einstellungen, die nur im nachgeladenen Kachelinhalt stehen.
-var leitBodyKeys = map[string][]string{"text": {"text"}, "url": {"url", "height", "reload"}, "boards": {"boards"}}
+var leitBodyKeys = map[string][]string{"text": {"text"}, "url": {"url", "height", "reload"}, "boards": {"boards"},
+	"grafana": {"dash", "panel", "range", "refresh", "vname", "vval", "height"}}
 
 // LeitstandRasterSaveWeb: POST /leitstaende/{id}/raster/widgets – Zusammenstellung des Rasters
 // (JSON wie die Startseite; {"reset":true} = Aufbau ab Werk).

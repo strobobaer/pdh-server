@@ -76,6 +76,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "stat_my_tasks", Name: "Meine Aufgaben", Kind: "task", Category: catStats, Size: 1, Refresh: 120, Desc: "Deine offenen Aufgaben, davon überfällig", load: loadStatMyTasks},
 	{Type: "stat_my_hours", Name: "Meine Stunden", icon: "ti-clock", Category: catStats, Size: 1, Refresh: 120, Desc: "Erfasste Zeit diese Woche und heute", load: loadStatMyHours},
 	{Type: "chart_trend", Name: "Verlauf 14 Tage", icon: "ti-chart-bar", Category: catStats, Size: 2, Refresh: 600, Desc: "Neue Tickets und Störungen pro Tag der letzten zwei Wochen", load: loadChartTrend},
+	{Type: "grafana", Name: "Grafana", icon: "ti-chart-line", Category: catStats, Size: 2, Perm: permGrafanaWidget, Config: "grafana", Single: false, Desc: "Ein Grafana-Dashboard oder einzelnes Panel (Diagramm, Kennzahl) eingebettet – Zeitraum, Aktualisierung und eine Variable wählbar; nur mit Recht „Statistik ansehen“", load: loadGrafanaWidget},
 	{Type: "vg_table", Name: "Offene Vorgänge", icon: "ti-table", Category: catLists, Size: 4, Single: true, Desc: "Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar", load: loadOpenView},
 	{Type: "vg_timeline", Name: "Zeitstrahl", icon: "ti-timeline", Category: catLists, Size: 4, Single: true, Desc: "Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet", load: loadNone},
 	{Type: "list_mine", Name: "Mir zugewiesen", icon: "ti-user-check", Category: catLists, Size: 2, Refresh: 60, Desc: "Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst", load: loadListMine},
@@ -264,8 +265,10 @@ func dwBgColorList() []struct{ Key, Name string } { return widgetBgColors }
 
 // WidgetCatalogGroup: Katalog nach Kategorien (nur erlaubte Widgets).
 type WidgetCatalogGroup struct {
-	Name  string
-	Items []WidgetDef
+	Name      string
+	Items     []WidgetDef
+	Templates []widgetTemplateView // Gruppe „Vorlagen“ (widget_templates.go); sonst leer
+	NoPreview bool                 // Leitstand: Vorlagen ohne Vorschau-Knopf
 }
 
 func (h *Handler) canFn(r *http.Request) func(string) bool {

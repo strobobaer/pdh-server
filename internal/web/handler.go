@@ -1757,6 +1757,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/time/ziel/{kind}/{id}", h.TimeTargetWeb) // gebuchte Zeit am Ziel (time_target.go)
 	r.Get("/time/ziel/{kind}/{id}/csv", h.TimeTargetCSV)
 	r.Get("/dashboard/w/{id}", h.DashboardWidgetWeb)
+	r.Get("/dashboard/grafana/dashboards", h.GrafanaPickDashboards) // Auswahl für das Widget „Grafana“ (grafana_widget.go)
+	r.Get("/dashboard/grafana/panels", h.GrafanaPickPanels)
 	r.Get("/complete/{type}/{id}", h.CompletionInfoWeb)
 	r.Post("/complete/{type}/{id}", h.CompletionWeb)
 	r.Post("/complete/{type}/{id}/steps/{stepID}", h.CompletionStepWeb)

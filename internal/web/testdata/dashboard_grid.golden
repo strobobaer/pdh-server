@@ -145,6 +145,18 @@ html[data-theme="light"] .dw[class*="dw-bg-"] .dw-head,html[data-theme="light"] 
 .dw-cat-item i{font-size:18px;color:var(--accent);margin-top:2px}
 .dw-cat-item b{font-size:12.5px;display:block}
 .dw-cat-item small{font-size:11px;color:var(--muted);line-height:1.35;display:block}
+.dw-tpl-hint{font-size:11.5px;color:var(--muted);margin:0 0 8px}
+.dw-tpl-item{flex-wrap:wrap}
+.dw-tpl-item > div:nth-child(2){flex:1;min-width:0}
+.dw-tpl-item .dw-tpl-eye{margin-left:auto}
+.dw-tpl-item .dw-tpl-eye + .add{margin-left:0}
+.dw-tpl-prev{flex-basis:100%;border:1px solid var(--border);border-radius:8px;background:var(--bg2);height:200px;overflow:hidden;cursor:default}
+.dw-tpl-prev[hidden]{display:none}
+.dw-tpl-prev .dw-body{height:100%;overflow:auto;padding:6px 8px}
+.dw-body:has(>.gf-frame){padding:0;display:flex;overflow:hidden}
+.gf-frame{flex:1;display:block;width:100%;min-height:140px;border:0;background:transparent}
+.gf-cfg{display:flex;flex-direction:column;gap:4px}
+.gf-cfg label{font-size:11px;color:var(--muted)}
 .dw-cat-item .add{margin-left:auto;flex-shrink:0;width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--bg2);color:var(--accent);cursor:pointer}
  
 .dw-stat{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit}
@@ -379,6 +391,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-d1">Dashboard (Kennung)</label>
+  <input id="gf-d-d1" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-d1">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-d1" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-d1">Zeitraum</label>
+  <select id="gf-r-d1" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-d1">Aktualisieren</label>
+  <select id="gf-f-d1" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-d1">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-d1" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-d1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-d1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -445,6 +473,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-d2">Dashboard (Kennung)</label>
+  <input id="gf-d-d2" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-d2">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-d2" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-d2">Zeitraum</label>
+  <select id="gf-r-d2" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-d2">Aktualisieren</label>
+  <select id="gf-f-d2" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-d2">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-d2" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-d2">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-d2" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -511,6 +555,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-n1">Dashboard (Kennung)</label>
+  <input id="gf-d-n1" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-n1">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-n1" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-n1">Zeitraum</label>
+  <select id="gf-r-n1" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-n1">Aktualisieren</label>
+  <select id="gf-f-n1" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-n1">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-n1" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-n1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-n1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -577,6 +637,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-l1">Dashboard (Kennung)</label>
+  <input id="gf-d-l1" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-l1">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-l1" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-l1">Zeitraum</label>
+  <select id="gf-r-l1" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-l1">Aktualisieren</label>
+  <select id="gf-f-l1" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-l1">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-l1" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-l1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-l1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -643,6 +719,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-t1">Dashboard (Kennung)</label>
+  <input id="gf-d-t1" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-t1">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-t1" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-t1">Zeitraum</label>
+  <select id="gf-r-t1" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-t1">Aktualisieren</label>
+  <select id="gf-f-t1" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-t1">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-t1" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-t1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-t1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -709,6 +801,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1" selected>Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-w1">Dashboard (Kennung)</label>
+  <input id="gf-d-w1" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-w1">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-w1" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-w1">Zeitraum</label>
+  <select id="gf-r-w1" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-w1">Aktualisieren</label>
+  <select id="gf-f-w1" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-w1">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-w1" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-w1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-w1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -781,6 +889,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-">Dashboard (Kennung)</label>
+  <input id="gf-d-" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-">Zeitraum</label>
+  <select id="gf-r-" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-">Aktualisieren</label>
+  <select id="gf-f-" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -809,6 +933,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 </template>
 
 <script src="/vendor/V/sortablejs/Sortable.min.js"></script>
+<script src="/vendor/V/ui/pdh-grafana.js" defer></script>
 <script>…</script>
 
 ===== newFrame=true =====
@@ -958,6 +1083,18 @@ html[data-theme="light"] .dw[class*="dw-bg-"] .dw-head,html[data-theme="light"] 
 .dw-cat-item i{font-size:18px;color:var(--accent);margin-top:2px}
 .dw-cat-item b{font-size:12.5px;display:block}
 .dw-cat-item small{font-size:11px;color:var(--muted);line-height:1.35;display:block}
+.dw-tpl-hint{font-size:11.5px;color:var(--muted);margin:0 0 8px}
+.dw-tpl-item{flex-wrap:wrap}
+.dw-tpl-item > div:nth-child(2){flex:1;min-width:0}
+.dw-tpl-item .dw-tpl-eye{margin-left:auto}
+.dw-tpl-item .dw-tpl-eye + .add{margin-left:0}
+.dw-tpl-prev{flex-basis:100%;border:1px solid var(--border);border-radius:8px;background:var(--bg2);height:200px;overflow:hidden;cursor:default}
+.dw-tpl-prev[hidden]{display:none}
+.dw-tpl-prev .dw-body{height:100%;overflow:auto;padding:6px 8px}
+.dw-body:has(>.gf-frame){padding:0;display:flex;overflow:hidden}
+.gf-frame{flex:1;display:block;width:100%;min-height:140px;border:0;background:transparent}
+.gf-cfg{display:flex;flex-direction:column;gap:4px}
+.gf-cfg label{font-size:11px;color:var(--muted)}
 .dw-cat-item .add{margin-left:auto;flex-shrink:0;width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--bg2);color:var(--accent);cursor:pointer}
  
 .dw-stat{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit}
@@ -1190,6 +1327,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-d1">Dashboard (Kennung)</label>
+  <input id="gf-d-d1" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-d1">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-d1" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-d1">Zeitraum</label>
+  <select id="gf-r-d1" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-d1">Aktualisieren</label>
+  <select id="gf-f-d1" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-d1">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-d1" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-d1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-d1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -1256,6 +1409,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-d2">Dashboard (Kennung)</label>
+  <input id="gf-d-d2" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-d2">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-d2" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-d2">Zeitraum</label>
+  <select id="gf-r-d2" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-d2">Aktualisieren</label>
+  <select id="gf-f-d2" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-d2">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-d2" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-d2">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-d2" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -1322,6 +1491,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-n1">Dashboard (Kennung)</label>
+  <input id="gf-d-n1" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-n1">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-n1" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-n1">Zeitraum</label>
+  <select id="gf-r-n1" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-n1">Aktualisieren</label>
+  <select id="gf-f-n1" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-n1">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-n1" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-n1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-n1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -1388,6 +1573,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-l1">Dashboard (Kennung)</label>
+  <input id="gf-d-l1" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-l1">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-l1" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-l1">Zeitraum</label>
+  <select id="gf-r-l1" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-l1">Aktualisieren</label>
+  <select id="gf-f-l1" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-l1">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-l1" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-l1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-l1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -1454,6 +1655,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-t1">Dashboard (Kennung)</label>
+  <input id="gf-d-t1" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-t1">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-t1" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-t1">Zeitraum</label>
+  <select id="gf-r-t1" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-t1">Aktualisieren</label>
+  <select id="gf-f-t1" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-t1">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-t1" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-t1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-t1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -1520,6 +1737,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1" selected>Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-w1">Dashboard (Kennung)</label>
+  <input id="gf-d-w1" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-w1">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-w1" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-w1">Zeitraum</label>
+  <select id="gf-r-w1" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-w1">Aktualisieren</label>
+  <select id="gf-f-w1" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-w1">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-w1" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-w1">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-w1" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -1592,6 +1825,22 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">
+<div class="gf-cfg" data-gf-cfg data-gf-url="/dashboard/grafana" data-t-pick="aus Grafana wählen …" data-t-all="ganzes Dashboard">
+  <label for="gf-d-">Dashboard (Kennung)</label>
+  <input id="gf-d-" class="form-input" data-cfg="dash" data-gf-dash maxlength="40" placeholder="pdh-overview" autocomplete="off" value="">
+  <select class="form-input" data-gf-dash-pick aria-label="Dashboard aus Grafana wählen" hidden></select>
+  <label for="gf-p-">Panel (Nummer – leer = ganzes Dashboard)</label>
+  <input id="gf-p-" class="form-input" data-cfg="panel" data-gf-panel inputmode="numeric" maxlength="5" autocomplete="off" value="">
+  <select class="form-input" data-gf-panel-pick aria-label="Panel wählen" hidden></select>
+  <label for="gf-r-">Zeitraum</label>
+  <select id="gf-r-" class="form-input" data-cfg="range"><option value="">wie im Dashboard</option><option value="today">Heute</option><option value="6h">Letzte 6 Stunden</option><option value="24h">Letzte 24 Stunden</option><option value="week">Diese Woche</option><option value="7d">Letzte 7 Tage</option><option value="month">Dieser Monat</option><option value="30d">Letzte 30 Tage</option><option value="90d">Letzte 90 Tage</option><option value="1y">Letztes Jahr</option></select>
+  <label for="gf-f-">Aktualisieren</label>
+  <select id="gf-f-" class="form-input" data-cfg="refresh"><option value="">wie im Dashboard</option><option value="30s">30s</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option></select>
+  <label for="gf-vn-">Variable (optional): Name und Wert, z. B. anlage = Presse 2</label>
+  <div style="display:flex;gap:4px"><input id="gf-vn-" class="form-input" data-cfg="vname" maxlength="31" placeholder="anlage" autocomplete="off" value=""><input class="form-input" data-cfg="vval" maxlength="60" aria-label="Wert der Variable" autocomplete="off" value=""></div>
+</div>
+</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-">Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)</label>
       <select id="dw-scope-" class="form-input" multiple size="5" data-cfg="scope" data-val=""></select>
@@ -1620,5 +1869,6 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 </template>
 
 <script src="/vendor/V/sortablejs/Sortable.min.js"></script>
+<script src="/vendor/V/ui/pdh-grafana.js" defer></script>
 <script>…</script>
 

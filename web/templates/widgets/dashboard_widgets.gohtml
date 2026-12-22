@@ -90,6 +90,18 @@ html[data-theme="light"] .dw[class*="dw-bg-"] .dw-head,html[data-theme="light"] 
 .dw-cat-item i{font-size:18px;color:var(--accent);margin-top:2px}
 .dw-cat-item b{font-size:12.5px;display:block}
 .dw-cat-item small{font-size:11px;color:var(--muted);line-height:1.35;display:block}
+.dw-tpl-hint{font-size:11.5px;color:var(--muted);margin:0 0 8px}
+.dw-tpl-item{flex-wrap:wrap}
+.dw-tpl-item > div:nth-child(2){flex:1;min-width:0}
+.dw-tpl-item .dw-tpl-eye{margin-left:auto}
+.dw-tpl-item .dw-tpl-eye + .add{margin-left:0}
+.dw-tpl-prev{flex-basis:100%;border:1px solid var(--border);border-radius:8px;background:var(--bg2);height:200px;overflow:hidden;cursor:default}
+.dw-tpl-prev[hidden]{display:none}
+.dw-tpl-prev .dw-body{height:100%;overflow:auto;padding:6px 8px}
+.dw-body:has(>.gf-frame){padding:0;display:flex;overflow:hidden}
+.gf-frame{flex:1;display:block;width:100%;min-height:140px;border:0;background:transparent}
+.gf-cfg{display:flex;flex-direction:column;gap:4px}
+.gf-cfg label{font-size:11px;color:var(--muted)}
 .dw-cat-item .add{margin-left:auto;flex-shrink:0;width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--bg2);color:var(--accent);cursor:pointer}
 /* Inhalte */
 .dw-stat{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit}
@@ -223,12 +235,21 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div style="font-size:13px;font-weight:600"><i class="ti ti-apps"></i> {{t "Widget-Katalog"}}</div>
     {{range .WidgetCatalog}}
     <h4>{{.Name}}</h4>
-    <div class="dw-cat-list" data-dw-catalog>
+    {{if .Templates}}{{$np := .NoPreview}}<p class="dw-tpl-hint">{{t "Fertige Einstellungen zum Einfügen – anschauen mit dem Auge, einfügen mit + oder per Ziehen. Danach lässt sich alles in den Einstellungen des Widgets ändern."}}</p>
+    <div class="dw-cat-list dw-tpl-list" data-dw-catalog>
+      {{range .Templates}}<div class="dw-cat-item dw-tpl-item" data-type="{{.Type}}" data-name="{{.Name}}" data-icon="{{.Icon}}" data-size="{{.Size}}" data-span="{{.Span}}" data-height="{{.Height}}" data-refresh="{{.Refresh}}" data-tpl="{{.Key}}" data-tpl-cfg="{{.CfgJSON}}" data-config="{{.CfgKind}}">
+        <i class="ti {{.Icon}}"></i><div><b>{{.Name}}</b><small>{{.Desc}}</small></div>
+        {{if not $np}}<button type="button" class="add dw-tpl-eye" data-tpl-preview title="{{t "Vorschau"}}" aria-label="{{t "Vorschau von %s" .Name}}" aria-expanded="false"><i class="ti ti-eye" style="font-size:15px;margin:0"></i></button>{{end}}
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="{{t "Hinzufügen"}}" aria-label="{{t "%s hinzufügen" .Name}}"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+        <div class="dw-tpl-prev" hidden></div>
+      </div>{{end}}
+    </div>
+    {{else}}<div class="dw-cat-list" data-dw-catalog>
       {{range .Items}}<div class="dw-cat-item" data-type="{{.Type}}" data-name="{{.Name}}" data-icon="{{.Icon}}" data-size="{{.Size}}" data-refresh="{{.Refresh}}" data-config="{{.Config}}" data-dev="{{.DevDefault}}"{{if .Single}} data-single="1"{{end}}>
         <i class="ti {{.Icon}}"></i><div><b>{{.Name}}</b><small>{{.Desc}}</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="{{t "Hinzufügen"}}" aria-label="{{t "%s hinzufügen" .Name}}"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>{{end}}
-    </div>
+    </div>{{end}}
     {{end}}
   </div>
 
@@ -242,6 +263,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 <template id="dw-tpl">{{template "dw-card" gridCard}}</template>
 
 <script src="{{vendorURL "sortablejs/Sortable.min.js"}}"></script>
+<script src="{{uiURL "pdh-grafana.js"}}" defer></script>
 <script>
 (function(){
   const root = document.getElementById('dw-root');
@@ -264,7 +286,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     if(devHidden(el)){ el.dataset.devwait = '1'; return; }
     const b = body(el);
     const id = el.dataset.id, type = el.dataset.type;
-    const url = el.dataset.saved === '1' ? dwBase + '/w/' + encodeURIComponent(id) : dwBase + '/w/new?type=' + encodeURIComponent(type);
+    const url = el.dataset.saved === '1' ? dwBase + '/w/' + encodeURIComponent(id) : dwBase + '/w/new?type=' + encodeURIComponent(type) + (el.dataset.tpl ? '&tpl=' + encodeURIComponent(el.dataset.tpl) : '');
     b.setAttribute('hx-get', url);
     b.setAttribute('hx-trigger', 'load' + (+el.dataset.refresh > 0 ? ', every ' + el.dataset.refresh + 's' : ''));
     // Beim Seitenaufbau übernimmt htmx die Widgets selbst (DOMContentLoaded).
@@ -302,8 +324,34 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     const dv = item.dataset.dev || '';
     if(dv){ el.dataset.dev = dv; const ds = el.querySelector('select[data-cfg="dev"]'); if(ds) ds.value = dv; }
     prepCfg(el);
+    if(item.dataset.tpl) applyTpl(el, item);
     return el;
   }
+  // Vorlage (widget_templates.go): Breite, Höhe und Einstellungen der Karte setzen; im Leitstand füllt der Server die Felder des Inhalts (tpl in der Adresse)
+  function applyTpl(el, item){
+    el.dataset.tpl = item.dataset.tpl;
+    if(+item.dataset.span > 0){ el.dataset.span = item.dataset.span; }
+    if(+item.dataset.height > 0){ el.dataset.height = item.dataset.height; }
+    let cfg = {}; try { cfg = JSON.parse(item.dataset.tplCfg || '{}'); } catch(e){}
+    Object.keys(cfg).forEach(k => {
+      const f = el.querySelector('[data-cfg="' + k + '"]'); if(!f) return;
+      f.value = cfg[k];
+      if(k === 'title'){ const t = el.querySelector('.dw-title'); t.textContent = cfg[k]; }
+    });
+  }
+  // Vorschau einer Vorlage im Katalog: der Inhalt des Widgets mit den Einstellungen der Vorlage, nur zum Ansehen
+  document.getElementById('dw-cat').addEventListener('click', function(e){
+    const eye = e.target.closest('[data-tpl-preview]'); if(!eye) return;
+    const item = eye.closest('.dw-cat-item'), box = item.querySelector('.dw-tpl-prev');
+    const open = box.hidden; box.hidden = !open; eye.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if(open && !box.dataset.loaded){
+      box.dataset.loaded = '1';
+      const b = document.createElement('div'); b.className = 'dw-body';
+      b.setAttribute('hx-get', dwBase + '/w/new?type=' + encodeURIComponent(item.dataset.type) + '&tpl=' + encodeURIComponent(item.dataset.tpl));
+      b.setAttribute('hx-trigger', 'load');
+      box.appendChild(b); if(window.htmx && document.readyState !== 'loading') htmx.process(b);
+    }
+  });
   // Einstellungsfelder je nach Widget-Art
   function prepCfg(el){
     const kind = el.dataset.cfgkind;
@@ -687,6 +735,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <label>{{t "Übersicht"}}</label><select class="form-input" data-cfg="board" data-val="{{with .Config}}{{index . "board"}}{{end}}"></select>
       <label>{{t "Anzeigen"}}</label><select class="form-input" data-cfg="only"><option value="">{{t "Alle Anlagen"}}</option><option value="1"{{with .Config}}{{if eq (index . "only") "1"}} selected{{end}}{{end}}>{{t "Nur Auffälliges"}}</option></select>
     </div>
+    <div data-cfg-kind="grafana" style="display:flex;flex-direction:column;gap:4px">{{template "grafana-cfg" (dict "ID" .ID "Cfg" .Config)}}</div>
     <div data-cfg-kind="mstl" style="display:flex;flex-direction:column;gap:4px">
       <label for="dw-scope-{{.ID}}">{{t "Projekte (keine Auswahl = alle offenen, die du sehen darfst; mehrere mit Strg oder Umschalt)"}}</label>
       <select id="dw-scope-{{.ID}}" class="form-input" multiple size="5" data-cfg="scope" data-val="{{with .Config}}{{index . "scope"}}{{end}}"></select>
@@ -744,6 +793,11 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 {{else if eq .Def.Type "chart_trend"}}
   {{with .Data}}<div class="dw-chart">{{range .Days}}<div class="d" title="{{t "%s: %d Tickets, %d Störungen" .Label .Tickets .Faults}}"><div class="bars">{{if $.Data.ShowTickets}}<span class="b bt" style="height:{{.HT}}%"></span>{{end}}{{if $.Data.ShowFaults}}<span class="b bf" style="height:{{.HF}}%"></span>{{end}}</div><span class="l">{{.Label}}</span></div>{{end}}</div>
   <div class="dw-legend">{{if .ShowTickets}}<span class="lt">{{t "Tickets (%d)" .SumTickets}}</span>{{end}}{{if .ShowFaults}}<span class="lf">{{t "Störungen (%d)" .SumFaults}}</span>{{end}}</div>{{end}}
+{{else if eq .Def.Type "grafana"}}
+  {{with .Data}}{{if eq .State "ok"}}<iframe class="gf-frame" src="{{.Src}}" title="{{$.Def.Name}}" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms" allow="fullscreen"></iframe>
+  {{else if eq .State "unset"}}<div class="dw-none"><i class="ti ti-plug-off"></i> {{th "Grafana ist nicht eingerichtet – Adresse unter <a href='/core/settings/grafana'>Core → Grafana &amp; Statistik</a> eintragen."}}</div>
+  {{else if eq .State "noaccess"}}<div class="dw-none"><i class="ti ti-lock"></i> {{t "Dafür fehlt dir das Recht „Statistik ansehen“ (überall)."}}</div>
+  {{else}}<div class="dw-none"><i class="ti ti-chart-line"></i> {{th "Noch kein Dashboard gewählt – unter <i class='ti ti-settings'></i> Einstellungen die Kennung oder ein Panel wählen."}}</div>{{end}}{{end}}
 {{else if eq .Def.Type "scan"}}
   <div class="dw-scan">
     <button type="button" class="dw-scan-btn" onclick="pdhScanLive(this.parentNode.querySelector('input[type=file]'))"><i class="ti ti-scan"></i>{{t "Code scannen"}}</button>
