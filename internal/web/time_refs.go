@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"pdh/internal/core/vorgnr"
 	"pdh/internal/modules/timetracking"
 )
 
@@ -145,7 +146,7 @@ func (h *Handler) TimeRefsWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, x := range rows {
-			cands = append(cands, cand{timeRefOption{Kind: x.Type, ID: x.ID, Title: x.Title, Status: x.Status}, x.AssetID})
+			cands = append(cands, cand{timeRefOption{Kind: x.Type, ID: x.ID, Title: joinSub(vorgNrOf(x.Type, x.Number), x.Title), Status: x.Status}, x.AssetID})
 		}
 	} else if utf8.RuneCountInString(q) >= 2 {
 		pat := "%" + escapeLike(q) + "%"
@@ -153,9 +154,15 @@ func (h *Handler) TimeRefsWeb(w http.ResponseWriter, r *http.Request) {
 		for _, k := range timeRefKinds {
 			cond, extra := sightSQL(scope, myWorkKind[k].scopeRef, "r", 2)
 			args := append([]any{pat, q}, extra...)
-			rows, err := h.db.Query(ctx, `SELECT r.id::text, COALESCE(r.title, ''), r.status::text, COALESCE(r.infrastructure_id::text, '')
+			// Titel mit Vorgangsnummer („ST-0012 · …“); Suche auch nach der Nummer
+			titleSQL, numSQL := `COALESCE(r.title, '')`, `''`
+			if art, ok := vorgnr.ArtOf(k); ok {
+				numSQL = vorgnr.SQL(art, "r")
+				titleSQL = numSQL + ` || ' · ' || ` + titleSQL
+			}
+			rows, err := h.db.Query(ctx, `SELECT r.id::text, `+titleSQL+`, r.status::text, COALESCE(r.infrastructure_id::text, '')
 				FROM `+timeRefTable[k]+` r
-				WHERE (r.title ILIKE $1 OR r.id::text = lower($2)) AND r.archived_at IS NULL`+cond+`
+				WHERE (r.title ILIKE $1 OR `+numSQL+` ILIKE $1 OR r.id::text = lower($2)) AND r.archived_at IS NULL`+cond+`
 				ORDER BY r.updated_at DESC LIMIT 100`, args...)
 			if err != nil {
 				componentLog("zeit").Error().Err(err).Str("art", k).Msg("vorgänge suchen")

@@ -134,7 +134,7 @@ async function submitProjectForm(form){
 {{end}}
 
 {{define "project-row"}}<tr data-wa-row="{{.P.ID}}" data-drop-ref="project:{{.P.ID}}" data-wa-brief="{{.Brief}}" data-wa-detail="{{.URL}}" data-wa-feed="project" tabindex="0" aria-expanded="false">
-  <td><a class="wa-title-link" href="{{.URL}}" style="font-weight:500">{{.P.Name}}</a>{{with .P.InfraName}}<div class="rec-sub"><i class="ti ti-building-factory-2"></i> {{.}}</div>{{end}}</td>
+  <td><a class="wa-title-link" href="{{.URL}}" style="font-weight:500">{{with vorgNr "project" .P.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{.P.Name}}</a>{{with .P.InfraName}}<div class="rec-sub"><i class="ti ti-building-factory-2"></i> {{.}}</div>{{end}}</td>
   <td data-col="status"><span class="badge {{.P.StatusClass}}">{{t .P.StatusLabel}}</span></td>
   <td data-col="zeitraum">{{if or .P.StartDate .P.EndDate}}{{.P.StartDate}} – {{.P.EndDate}}{{else}}–{{end}}</td>
   <td data-col="verantwortlich">{{if .P.ResponsibleName}}{{.P.ResponsibleName}}{{else}}–{{end}}</td>

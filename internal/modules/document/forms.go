@@ -69,7 +69,7 @@ func issueCatalog() Catalog {
 
 func workCatalog() Catalog {
 	return catalogOf(map[string]string{
-		"form_title": "Titel des Scheins", "subject": "Überschrift", "kind_label": "Art des Vorgangs", "infra": "Anlage", "status": "Status",
+		"form_title": "Titel des Scheins", "subject": "Überschrift", "kind_label": "Art des Vorgangs", "number": "Vorgangsnummer", "infra": "Anlage", "status": "Status",
 		"priority": "Priorität", "assignee": "Zuständig", "due": "Fällig am", "created": "Gemeldet am", "printed_by": "Gedruckt von",
 		"description": "Beschreibung",
 	}, map[string][]string{"actions": {"when", "who", "text"}})
@@ -105,7 +105,7 @@ func sampleIssue(rows int) protocol.Data {
 }
 
 func sampleWork(rows int) protocol.Data {
-	return sampleData(map[string]string{"subject": "Störung: Öldruck zu niedrig", "kind_label": "Störung", "infra": "Halle › Presse", "status": "In Arbeit",
+	return sampleData(map[string]string{"subject": "Störung: ST-0012 · Öldruck zu niedrig", "kind_label": "Störung", "number": "ST-0012", "infra": "Halle › Presse", "status": "In Arbeit",
 		"priority": "Hoch", "assignee": "Tim Technik", "due": "03.02.2027", "created": "01.02.2027", "printed_by": "Max Muster",
 		"description": "Der Öldruck fällt nach dem Anlaufen unter den Sollwert."},
 		"actions", rows, map[string]string{"when": "01.02.2027", "who": "Tim Technik", "text": "Ölstand geprüft"})

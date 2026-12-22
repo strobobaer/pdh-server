@@ -585,7 +585,7 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 		if k == setupRef {
 			stat = setupStatusText(status)
 		}
-		it := listItem{Icon: m[0], Kind: tr(lang, m[1]), Title: title, URL: m[2] + id, Sub: tr(lang, m[1]) + " · " + tr(lang, stat)}
+		it := listItem{Icon: m[0], Kind: tr(lang, m[1]), Title: title, URL: m[2] + id, Sub: joinSub(vorgNrOf(k, w.Number), tr(lang, m[1]), tr(lang, stat))}
 		if k == "ticket" || k == "fault" {
 			it.refType, it.id = k, id
 		}

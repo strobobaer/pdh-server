@@ -20,6 +20,7 @@ const (
 
 type Project struct {
 	ID               string     `json:"id"`
+	Number           int        `json:"number"` // fortlaufende Nummer (PR-0001, Migration 447)
 	Name             string     `json:"name"`
 	Description      string     `json:"description,omitempty"`
 	StartDate        *time.Time `json:"start_date,omitempty"`
@@ -84,14 +85,14 @@ func (r *Repository) Create(ctx context.Context, p *Project) error {
 		INSERT INTO projects (id, name, description, start_date, end_date, responsible_to,
 			infrastructure_id, cost_center_id, created_by, assigned_to)
 		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
-		RETURNING id, status, created_at, updated_at`,
+		RETURNING id, number, status, created_at, updated_at`,
 		p.Name, p.Description, p.StartDate, p.EndDate, p.ResponsibleTo,
 		p.InfrastructureID, p.CostCenterID, p.CreatedBy, p.AssignedTo,
-	).Scan(&p.ID, &p.Status, &p.CreatedAt, &p.UpdatedAt)
+	).Scan(&p.ID, &p.Number, &p.Status, &p.CreatedAt, &p.UpdatedAt)
 }
 
 const selectProjectColumns = `
-	p.id, p.name, COALESCE(p.description,''), p.start_date, p.end_date, p.status,
+	p.id, p.number, p.name, COALESCE(p.description,''), p.start_date, p.end_date, p.status,
 	p.responsible_to, p.infrastructure_id, p.cost_center_id, p.created_by, p.created_at, p.updated_at,
 	COALESCE(u.first_name || ' ' || u.last_name, ''), COALESCE(i.name, ''),
 	COALESCE(cc.number, ''), COALESCE(cc.name, ''),
@@ -107,7 +108,7 @@ const projectJoins = `
 
 func scanProject(row interface{ Scan(...interface{}) error }) (*Project, error) {
 	p := &Project{}
-	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.StartDate, &p.EndDate, &p.Status,
+	err := row.Scan(&p.ID, &p.Number, &p.Name, &p.Description, &p.StartDate, &p.EndDate, &p.Status,
 		&p.ResponsibleTo, &p.InfrastructureID, &p.CostCenterID, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt,
 		&p.ResponsibleName, &p.InfraName, &p.CostCenterNumber, &p.CostCenterName, &p.TaskCount,
 		&p.AssignedTo, &p.AssigneeName)

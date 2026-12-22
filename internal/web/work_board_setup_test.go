@@ -25,7 +25,13 @@ var workSQLArts = []string{"ticket", "fault", "task", "maintenance"}
 
 func TestWorkKindsUnchanged(t *testing.T) {
 	for _, key := range workSQLArts {
-		want, err := os.ReadFile(filepath.Join("testdata", "work_base_"+key+".sql"))
+		file := filepath.Join("testdata", "work_base_"+key+".sql")
+		if os.Getenv("PDH_GOLDEN_UPDATE") == "1" { // nur bewusst; 0.82.360: Titel mit Vorgangsnummer
+			if err := os.WriteFile(file, []byte((&Handler{}).workBaseSQL(workKinds[key])), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}

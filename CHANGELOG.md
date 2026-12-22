@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.360] – 2026-12-22
+
+### Neu
+
+- Fortlaufende Vorgangsnummer für alle Vorgänge: Störungen (ST-0012), Tickets (TK-0007), Aufgaben (AU-0031), Wartungsaufträge (WA-0004) und Projekte (PR-0002) bekommen beim Anlegen automatisch eine eigene, nie wieder vergebene Nummer – auf jedem Weg (Oberfläche, App, Abgleich, E-Mail-Eingang, Wartungspläne). Jede Art zählt für sich; Rüstzeiten (RZ-) und KVP-Vorschläge behalten ihre bisherige Nummer.
+- Die Nummer steht vor dem Titel im Kopf des Vorgangs, in den Listen und auf den Tafeln, in „Meine Aufgaben“, in der Suche (Strg+K, Listensuche, Zeitbuchung: „ST-0012“ findet den Vorgang), in Telegram-Hinweisen, Push- und Systemnachrichten, im Arbeitsschein und im Wartungsprotokoll (neue Variable „Vorgangsnummer“ für eigene Vorlagen) sowie als eigene Spalte „Nummer“ in den CSV-Listen von Vorgängen und Projekten.
+- Der Text der Eingangsbestätigung im Abgleich kennt den neuen Platzhalter `{pdh_nummer}` (PDH-Nummer des angelegten Vorgangs); `{nummer}` bleibt die Nummer der Meldung im Fremdsystem.
+- Die Schnittstelle (`/api/v1`) liefert die laufende Zahl im neuen Feld `number` der Vorgänge; nichts wurde entfernt.
+
+### Geändert
+
+- Beim Einspielen werden alle vorhandenen Vorgänge nach ihrem Anlegedatum durchnummeriert (der älteste bekommt die 1); Änderungsdaten und Verläufe bleiben unberührt (Migration 447).
+
 ## [0.82.359] – 2026-12-22
 
 ### Geändert

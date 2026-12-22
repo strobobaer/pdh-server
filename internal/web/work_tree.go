@@ -260,7 +260,7 @@ func buildWorkTree(in workTreeInput) workTreeView {
 		for _, c := range cs {
 			sym := singleKindSymbol(in.Lang, in.Kind, c.Priority)
 			title, line2 := c.Title, workLeafLine2(in.Lang, c)
-			if m := setupNumberRe.FindStringSubmatch(c.Title); m != nil && in.Kind == "setup" {
+			if m := setupNumberRe.FindStringSubmatch(c.Title); m != nil {
 				title, line2 = m[2], m[1]+" · "+line2
 			}
 			out = append(out, treeLeaf{ID: c.ID, Title: title, URL: linkFor(in.LeafURL, c.ID),
@@ -347,7 +347,7 @@ func finishWorkNodes(nodes []workTreeNode, level int) {
 }
 
 // setupNumberRe: Titel einer Rüstzeit „RZ-0012 · Werkzeugwechsel“ – Nummer und Name getrennt.
-var setupNumberRe = regexp.MustCompile(`^(RZ-\d+) · (.+)$`)
+var setupNumberRe = regexp.MustCompile(`^((?:RZ|ST|TK|AU|WA|PR)-\d+) · (.+)$`)
 
 // workLeafLine2: zweite Zeile eines Vorgangs im Baum (F8): „Zuständig“ bzw. „Ohne Zuweisung“,
 // dann „fällig 12.12.“, „überfällig seit 03.12.“ (auch ohne Farbe lesbar) oder, ohne Fälligkeit,
