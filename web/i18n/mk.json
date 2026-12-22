@@ -5988,6 +5988,8 @@
  "Wird geladen…": "Се вчитува…",
  "In der Kombinationsansicht neben dem gewählten Reiter anzeigen": "Прикажи во комбинираниот приказ покрај избраниот таб",
  "Kombinationsansicht beenden": "Заврши го комбинираниот приказ",
+ "Breite der angehakten Reiter": "Ширина на закачените картички",
+ "Ziehen zum Verschieben, Doppelklick setzt die Breite zurück": "Влечете за поместување, двоен клик ја враќа ширината",
  "Fotos & Dokumente": "Фотографии и документи",
  "Kombinationsansicht als Standard": "Комбиниран приказ како стандард",
  "Die jetzt angehakten Reiter („Dauerhaft anzeigen“) gelten als Standard für alle Detailansichten, die einen Reiter dieses Namens haben. Noch einmal wählen, wenn dasselbe schon gilt: Standard aus.": "Табовите означени сега („Прикажувај постојано“) стануваат стандард за сите детални прикази што имаат таб со тоа име. Избери повторно ако истото веќе важи: стандардот е исклучен.",

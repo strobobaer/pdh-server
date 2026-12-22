@@ -34,7 +34,7 @@
 </div>
 
 
-<span hidden data-pins data-kind="part" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden."></span>
+<span hidden data-pins data-kind="part" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden." data-split="Breite der angehakten Reiter" data-split-tip="Ziehen zum Verschieben, Doppelklick setzt die Breite zurück"></span>
 <script src="/vendor/V/ui/pdh-pins.js"></script>
 
 <div class="rec-panes">
@@ -718,7 +718,7 @@ if(!window.__directoryPickerInitialized){
 </div>
 
 
-<span hidden data-pins data-kind="part" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden."></span>
+<span hidden data-pins data-kind="part" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden." data-split="Breite der angehakten Reiter" data-split-tip="Ziehen zum Verschieben, Doppelklick setzt die Breite zurück"></span>
 <script src="/vendor/V/ui/pdh-pins.js"></script>
 
 <div class="rec-panes">

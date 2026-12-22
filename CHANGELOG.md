@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.343] – 2026-12-22
+
+### Neu
+
+- Detailseiten mit angehakten Reitern (Kombinationsansicht): Der Trenner zwischen den angehakten Reitern und dem offenen Reiter lässt sich jetzt verschieben – mit der Maus ziehen, mit den Pfeiltasten bewegen, Doppelklick setzt die Grundbreite zurück. Die Breite bleibt im Browser gespeichert.
+
 ## [0.82.342] – 2026-12-22
 
 ### Geändert

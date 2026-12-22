@@ -112,6 +112,109 @@
     p.classList.toggle('pin-left', left);
   }
 
+  // ── Trenner zwischen angehakten Reitern und offenem Reiter (verschiebbar, Breite wird gemerkt) ──
+  var WKEY = 'pdh.pinw', WMIN = 220;
+  function savedW() {
+    try { var v = parseInt(localStorage.getItem(WKEY), 10); return v > 0 ? v : 0; } catch (e) { return 0; }
+  }
+  function saveW(w) {
+    try { if (w) localStorage.setItem(WKEY, String(w)); else localStorage.removeItem(WKEY); } catch (e) { /* Speicher gesperrt: Breite gilt nur für diese Seite */ }
+  }
+  function clampW(panes, w) {
+    var max = Math.max(WMIN, Math.floor(panes.clientWidth * 0.65));
+    return Math.min(Math.max(w, WMIN), max);
+  }
+  function placeSplit(panes) {
+    var s = one(':scope > .rec-pin-split', panes);
+    var first = one(':scope > .rec-pane.pin-left', panes);
+    if (!s || !first) return;
+    var gap = parseFloat(getComputedStyle(panes).columnGap) || 0;
+    var w = first.offsetWidth;
+    s.style.left = (first.offsetLeft - panes.offsetLeft + w + gap / 2) + 'px';
+    s.setAttribute('aria-valuenow', String(Math.round(w)));
+  }
+  function setW(panes, w, keep) {
+    if (w) {
+      w = clampW(panes, w);
+      panes.style.setProperty('--pin-w', w + 'px');
+    } else {
+      panes.style.removeProperty('--pin-w');
+    }
+    if (keep) saveW(w || 0);
+    placeSplit(panes);
+  }
+  function ensureSplit(panes) {
+    var s = one(':scope > .rec-pin-split', panes);
+    if (s) return s;
+    s = document.createElement('div');
+    s.className = 'rec-pin-split';
+    s.setAttribute('role', 'separator');
+    s.setAttribute('aria-orientation', 'vertical');
+    s.setAttribute('aria-valuemin', String(WMIN));
+    s.tabIndex = 0;
+    s.title = say('splitTip', 'Ziehen zum Verschieben, Doppelklick setzt die Breite zurück');
+    s.setAttribute('aria-label', say('split', 'Breite der angehakten Reiter'));
+    s.addEventListener('pointerdown', function (e) {
+      if (e.button) return;
+      var first = one(':scope > .rec-pane.pin-left', panes);
+      if (!first) return;
+      var x0 = e.clientX, w0 = first.offsetWidth;
+      s.setPointerCapture(e.pointerId);
+      s.classList.add('drag');
+      document.documentElement.classList.add('pin-dragging');
+      function mv(ev) { setW(panes, w0 + ev.clientX - x0, false); }
+      function up() {
+        s.removeEventListener('pointermove', mv);
+        s.removeEventListener('pointerup', up);
+        s.removeEventListener('pointercancel', up);
+        s.classList.remove('drag');
+        document.documentElement.classList.remove('pin-dragging');
+        var f = one(':scope > .rec-pane.pin-left', panes);
+        if (f) saveW(Math.round(f.offsetWidth));
+      }
+      s.addEventListener('pointermove', mv);
+      s.addEventListener('pointerup', up);
+      s.addEventListener('pointercancel', up);
+      e.preventDefault();
+    });
+    s.addEventListener('dblclick', function () { setW(panes, 0, true); });
+    s.addEventListener('keydown', function (e) {
+      var first = one(':scope > .rec-pane.pin-left', panes);
+      if (!first) return;
+      var step = e.shiftKey ? 80 : 20, w = first.offsetWidth;
+      if (e.key === 'ArrowLeft') w -= step;
+      else if (e.key === 'ArrowRight') w += step;
+      else if (e.key === 'Home' || e.key === 'Escape') { setW(panes, 0, true); e.preventDefault(); return; }
+      else return;
+      e.preventDefault();
+      setW(panes, w, true);
+    });
+    panes.appendChild(s);
+    return s;
+  }
+  function syncSplit(panes, has) {
+    if (!has) {
+      panes.style.removeProperty('--pin-w');
+      return;
+    }
+    ensureSplit(panes);
+    var w = savedW();
+    if (w) panes.style.setProperty('--pin-w', clampW(panes, w) + 'px');
+    else panes.style.removeProperty('--pin-w');
+    placeSplit(panes);
+  }
+  var splitTimer = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(splitTimer);
+    splitTimer = setTimeout(function () {
+      var p = one('.rec-panes.has-pins');
+      if (!p) return;
+      var w = savedW();
+      if (w) p.style.setProperty('--pin-w', clampW(p, w) + 'px');
+      placeSplit(p);
+    }, 60);
+  });
+
   function layout(bar) {
     var panes = one('.rec-panes');
     if (!panes) return;
@@ -150,6 +253,7 @@
       });
     }
     panes.classList.toggle('has-pins', left > 0);
+    syncSplit(panes, left > 0);
     var any = 0;
     tabs.forEach(function (t) {
       var on = pins.indexOf(keyOf(t)) >= 0 && pinnable(keyOf(t));

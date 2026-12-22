@@ -7,6 +7,6 @@
   Texte kommen als data-Werte hier herein (die Skriptdateien enthalten keine Vorlagen-Syntax).
 */}}
 {{define "rec-pins"}}
-<span hidden data-pins data-kind="{{.}}" data-label="{{t "Dauerhaft anzeigen"}}" data-tip="{{t "In der Kombinationsansicht neben dem gewählten Reiter anzeigen"}}" data-clear="{{t "Kombinationsansicht beenden"}}" data-loading="{{t "Wird geladen…"}}" data-failed="{{t "Konnte nicht geladen werden."}}"></span>
+<span hidden data-pins data-kind="{{.}}" data-label="{{t "Dauerhaft anzeigen"}}" data-tip="{{t "In der Kombinationsansicht neben dem gewählten Reiter anzeigen"}}" data-clear="{{t "Kombinationsansicht beenden"}}" data-loading="{{t "Wird geladen…"}}" data-failed="{{t "Konnte nicht geladen werden."}}" data-split="{{t "Breite der angehakten Reiter"}}" data-split-tip="{{t "Ziehen zum Verschieben, Doppelklick setzt die Breite zurück"}}"></span>
 <script src="{{uiURL "pdh-pins.js"}}"></script>
 {{end}}

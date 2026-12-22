@@ -5988,6 +5988,8 @@
  "Wird geladen…": "Loading…",
  "In der Kombinationsansicht neben dem gewählten Reiter anzeigen": "Show next to the selected tab in the combined view",
  "Kombinationsansicht beenden": "End combined view",
+ "Breite der angehakten Reiter": "Width of the pinned tabs",
+ "Ziehen zum Verschieben, Doppelklick setzt die Breite zurück": "Drag to move, double-click resets the width",
  "Fotos & Dokumente": "Photos & documents",
  "Kombinationsansicht als Standard": "Combined view as default",
  "Die jetzt angehakten Reiter („Dauerhaft anzeigen“) gelten als Standard für alle Detailansichten, die einen Reiter dieses Namens haben. Noch einmal wählen, wenn dasselbe schon gilt: Standard aus.": "The tabs ticked now (“Always show”) become the default for all detail views that have a tab of that name. Choose again when the same already applies: default off.",

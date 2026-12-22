@@ -5988,6 +5988,8 @@
  "Wird geladen…": "Yükleniyor…",
  "In der Kombinationsansicht neben dem gewählten Reiter anzeigen": "Birleşik görünümde seçili sekmenin yanında göster",
  "Kombinationsansicht beenden": "Birleşik görünümü bitir",
+ "Breite der angehakten Reiter": "Sabitlenen sekmelerin genişliği",
+ "Ziehen zum Verschieben, Doppelklick setzt die Breite zurück": "Taşımak için sürükleyin, çift tıklama genişliği sıfırlar",
  "Fotos & Dokumente": "Fotoğraflar ve belgeler",
  "Kombinationsansicht als Standard": "Birleşik görünümü varsayılan yap",
  "Die jetzt angehakten Reiter („Dauerhaft anzeigen“) gelten als Standard für alle Detailansichten, die einen Reiter dieses Namens haben. Noch einmal wählen, wenn dasselbe schon gilt: Standard aus.": "Şimdi işaretli sekmeler („Her zaman göster“) bu adda sekmesi olan tüm ayrıntı görünümleri için varsayılan olur. Aynısı zaten geçerliyse tekrar seçin: varsayılan kapalı.",

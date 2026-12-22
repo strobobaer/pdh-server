@@ -5988,6 +5988,8 @@
  "Wird geladen…": "Se încarcă…",
  "In der Kombinationsansicht neben dem gewählten Reiter anzeigen": "Afișează în vizualizarea combinată lângă fila selectată",
  "Kombinationsansicht beenden": "Încheie vizualizarea combinată",
+ "Breite der angehakten Reiter": "Lățimea filelor fixate",
+ "Ziehen zum Verschieben, Doppelklick setzt die Breite zurück": "Trage pentru a muta, dublu clic resetează lățimea",
  "Fotos & Dokumente": "Fotografii și documente",
  "Kombinationsansicht als Standard": "Vizualizare combinată ca implicită",
  "Die jetzt angehakten Reiter („Dauerhaft anzeigen“) gelten als Standard für alle Detailansichten, die einen Reiter dieses Namens haben. Noch einmal wählen, wenn dasselbe schon gilt: Standard aus.": "Filele bifate acum („Afișează permanent”) devin implicite pentru toate vizualizările de detaliu care au o filă cu acest nume. Alege din nou dacă se aplică deja același lucru: implicit oprit.",

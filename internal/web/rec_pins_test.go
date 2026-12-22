@@ -151,3 +151,21 @@ func TestPinDefaultPerUser(t *testing.T) {
 		t.Errorf("kaputt: HTTP %d, will 400", rec.Code)
 	}
 }
+
+// Verschiebbarer Trenner (0.82.343): Skript, Stil und Texte hängen zusammen.
+func TestRecPinsSplitter(t *testing.T) {
+	js := recSrc(t, "web", "static", "ui", "pdh-pins.js")
+	css := recSrc(t, "web", "static", "ui", "pdh.css")
+	tpl := recSrc(t, "web", "templates", "widgets", "rec_pins.gohtml")
+	for _, s := range []string{"rec-pin-split", "--pin-w", "pdh.pinw", "ArrowLeft", "dblclick"} {
+		if !strings.Contains(js, s) {
+			t.Errorf("pdh-pins.js: %q fehlt", s)
+		}
+	}
+	if !strings.Contains(css, ".rec-pin-split") || !strings.Contains(css, "var(--pin-w") {
+		t.Error("pdh.css: Trenner oder --pin-w fehlt")
+	}
+	if !strings.Contains(tpl, "data-split-tip=") {
+		t.Error("rec_pins.gohtml: Text für den Trenner fehlt")
+	}
+}
