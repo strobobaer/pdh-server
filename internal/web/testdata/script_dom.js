@@ -31,6 +31,7 @@ class Node {
   replaceChildren(...ns) { this.kids.forEach(k => { k.parent = null; }); this.kids = []; ns.forEach(n => this.appendChild(n)); }
   appendChild(n) { n.parent = this; this.kids.push(n); return n; }
   detach() { if (this.parent) { this.parent.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = null; } }
+  remove() { this.detach(); }
   after(n) { n.detach(); n.parent = this.parent; this.parent.kids.splice(this.parent.kids.indexOf(this) + 1, 0, n); }
   replaceWith(...ns) { ns.forEach(n => { if (n.detach) n.detach(); }); const p = this.parent; p.kids.splice(p.kids.indexOf(this), 1, ...ns); ns.forEach(n => { n.parent = p; }); this.parent = null; }
   contains(n) { for (; n; n = n.parent) if (n === this) return true; return false; }
