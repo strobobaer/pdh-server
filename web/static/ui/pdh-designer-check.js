@@ -18,12 +18,19 @@
   if (preview) { preview.textContent = ''; preview.appendChild(window.pdhSlideDraw.draw(screen)); }
   var canvas = document.getElementById('dc-canvas');
   var kern = window.PDHDesigner;
-  if (canvas && kern && typeof kern.mount === 'function') {
+  if (canvas && kern && typeof kern.create === 'function') {
     try {
-      kern.mount(canvas, { doc: def, screen: screen, profile: profile, readOnly: host.getAttribute('data-edit') !== '1' });
+      // Der Kern kennt seine eigene Seitenbeschreibung (page + pages[].body); die Elemente des Dokumentmodells sind dort die Objekte.
+      var pg = def && def.pages && def.pages[0] ? def.pages[0] : {};
+      var unit = profile && profile.Unit === 'mm' ? 'mm' : 'pct';
+      var doc = { page: unit === 'mm' ? { w: 210, h: 297, unit: 'mm' } : { w: 100, h: 56.25, unit: 'pct' }, pages: [{ body: pg.body || [] }] };
+      kern.create(canvas, {
+        doc: doc, page: doc.page, readOnly: host.getAttribute('data-edit') !== '1',
+        fonts: window.pdhSlideDraw.FONTS || {},
+        assetURL: function (id) { return '/design/assets/' + encodeURIComponent(id); }
+      });
       say('mounted');
     } catch (e) { say('kernerr'); }
   } else {
     say('nokern');
-  }
-})();
+  }})();

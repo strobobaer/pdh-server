@@ -15,7 +15,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 
 - Neuer Bereich **Design** mit dem Design-Arbeitsplatz: ein Baum der Dokumentarten, die Bibliothek aller Vorlagen und die Eigenschaften des gewählten Dokuments; die bisherigen Editoren öffnest du von dort weiter.
-- Neue Prüfseite unter Design zeigt ein Beispieldokument mit der gemeinsamen Zeichenfunktion; sie legt nichts an und speichert nichts.
+- Neue Prüfseite unter Design zeigt ein Beispieldokument mit der gemeinsamen Zeichenfunktion und dem Kern des Designers (Zeichenfläche mit Auswahl, Verschieben, Größe ändern, Ausrichten, Ebenen und Rückgängig); sie legt nichts an und speichert nichts.
 - Dokumente können Bilder (PNG, JPEG, GIF, WebP bis 10 MB) im Dokument selbst speichern; das Anzeigen folgt der Sicht auf das Dokument.
 - Das Dokumentmodell kennt jetzt Ebenen, Namen, Drehung, Sperre, formatierten Text, Farben, Schriftart, Rahmen und Bildanpassung; bestehende Dokumente bleiben unverändert.
 
