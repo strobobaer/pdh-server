@@ -261,6 +261,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td><b>Verknüpfungen</b></td><td>alles, was mit dem Datensatz zusammenhängt – Anlage, Vorgänge, Ersatzteile, Firmen, Chat</td></tr>
     <tr><td><b>Historie</b></td><td>wer hat wann was geändert</td></tr>
   </table>
+  <div class="hb-howto" id="vorgangsnummer"><b><i class="ti ti-hash"></i> Vorgangsnummern: jeder Vorgang hat eine feste Nummer</b>
+    Störungen, Tickets, Aufgaben, Wartungsaufträge und Projekte bekommen beim Anlegen automatisch eine fortlaufende Nummer – egal ob über die Oberfläche, die App, den Abgleich, eine E-Mail oder einen Wartungsplan. Jede Art zählt für sich:
+    <table>
+      <tr><td><b>ST-0012</b></td><td>Störung</td></tr>
+      <tr><td><b>TK-0007</b></td><td>Ticket</td></tr>
+      <tr><td><b>AU-0031</b></td><td>Aufgabe</td></tr>
+      <tr><td><b>WA-0004</b></td><td>Wartungsauftrag</td></tr>
+      <tr><td><b>PR-0002</b></td><td>Projekt</td></tr>
+    </table>
+    Rüstzeiten (<b>RZ-</b>) und KVP-Vorschläge (<b>KVP-</b>) hatten schon eine Nummer und behalten sie.
+    <ol class="hb-steps">
+      <li><b>Wo du sie siehst:</b> vor dem Titel im Kopf des Vorgangs, in den Listen und auf den Tafeln (vor dem Titel, im Baum in der zweiten Zeile), in „Meine Aufgaben“, bei der Suche, in Telegram-Hinweisen und Benachrichtigungen, im Arbeitsschein und im Wartungsprotokoll (Variable „Vorgangsnummer“ für eigene Vorlagen) und in den CSV-Auflistungen (eigene Spalte „Nummer“).</li>
+      <li><b>Suchen:</b> Gib die Nummer (z. B. <code>ST-0012</code>) in die Suche der Liste, in Strg+K oder in die Zeitbuchung ein – der Vorgang erscheint. Groß- und Kleinschreibung ist egal; ein Teil der Nummer genügt.</li>
+      <li><b>Nie neu vergeben:</b> Eine Nummer wird nie wieder verwendet, auch nicht, wenn der Vorgang gelöscht oder archiviert wird. In der Nummernfolge können deshalb Lücken sein.</li>
+      <li><b>Bestand:</b> Beim Einspielen dieser Version wurden alle vorhandenen Vorgänge nach ihrem Anlegedatum durchnummeriert (der älteste bekommt die 1).</li>
+      <li><b>Schnittstelle:</b> In den JSON-Antworten steht die laufende Zahl im Feld <code>number</code> (z. B. 12 für ST-0012).</li>
+    </ol></div>
   <div class="hb-howto" id="photo-upload"><b><i class="ti ti-photo"></i> So lädst du Fotos und Dateien hoch</b>
     <ol class="hb-steps">
       <li>Unter <b>Dokumente</b> (oder im Abschluss-Assistenten, im Chat, bei Prüfpunkten) <b>Galerie</b>, <b>Kamera</b> oder <b>Dokument</b> wählen und die Datei aussuchen.</li>
@@ -1373,9 +1390,18 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-mail"></i> So gestaltest du eine Mail-Vorlage</b>
     <ol class="hb-steps">
       <li><b>Design</b> › Mail-Vorlage › Entwurf › <b>Im Designer öffnen</b>. Links stehen Betreff und Text, rechts eine <b>Vorschau</b> mit Beispielwerten.</li>
-      <li>Der Text hat einen Absatz je Zeile. Mit den Knöpfen unter <b>Variablen</b> (zum Beispiel <code>{Nummer}</code>) fügst du Werte ein, die das PDH beim Versand einsetzt. Die Mail geht wie bisher als HTML-Mail hinaus; Freigabe und Versand ändern sich nicht.</li>
+      <li>Der Text hat einen Absatz je Zeile. Mit <b>Variable einfügen</b> in der Leiste über dem Text (zum Beispiel <code>{Nummer}</code>) fügst du Werte ein, die das PDH beim Versand einsetzt; die Variable landet an der Schreibmarke in Betreff oder Text. Die Mail geht wie bisher als HTML-Mail hinaus; Freigabe und Versand ändern sich nicht.</li>
       <li>Unter dem Text schaltest du <b>Fußzeile der Firma</b> und <b>Firmenname als Absendername</b> ein oder aus. Die Vorlage „Absender und Fußzeile“ hat nur diese beiden Schalter und gilt für alle Mails mit.</li>
       <li><b>Speichern</b> legt den Stand im Entwurf ab, ab der zweiten Revision mit einem <b>Änderungsvermerk</b>. Der Knopf <b>Vorschau</b> zeigt die gespeicherte Mail mit den Werten des Systems.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-braces"></i> So fügst du Felder und Variablen ein</b>
+    <ol class="hb-steps">
+      <li>In jedem Designer (Etikett, Folie, Formular, Protokoll, Schein, Mail) steht über der Fläche die <b>Menü- und Knopfleiste</b>: die Menüs <b>Datei</b> (Speichern, Vorschau), <b>Bearbeiten</b> (Rückgängig, Wiederholen, Duplizieren, Löschen, nach vorn oder hinten, Ausrichten), <b>Einfügen</b> und <b>Ansicht</b>, daneben <b>Variable einfügen</b>, <b>Mit KI vorschlagen</b>, die Schriftwahl und <b>Vorschau</b>. Menüs bedienst du auch mit der Tastatur: Pfeil auf und ab wählt, Esc schließt.</li>
+      <li><b>Einfügen</b> legt ein Objekt an: Textfeld, Linie, Kasten, Bild, Tabelle, Unterschriftslinien, Eingabefelder, Seitenzahl und Datum, Barcode – jeweils die, die die Art kennt. Bei der Folie gibt es <b>Bild hochladen</b> und <b>Bild aus dem PDH</b> (Firmenlogo, Logo für Druck oder Export, Hintergrundbild der Anmeldeseite), jeweils als Bild oder als Hintergrund der Folie. Beim Etikett legen <b>Logo</b> und <b>QR-Code</b> die schon vorhandenen Felder auf das Etikett.</li>
+      <li><b>Variable einfügen</b> öffnet die Liste aller Variablen der Art, nach Gruppen geordnet, mit Beispielwert; oben suchst du nach Beschriftung, Schlüssel oder Beispiel. Steht der Cursor in einem Text, setzt ein Klick die Variable <code>{schlüssel}</code> dorthin; sonst entsteht ein neues Textfeld. Beim Etikett macht der Klick das Feld sichtbar. Die Liste bleibt offen, du kannst mehrere nacheinander einfügen. Steht dort „keine Variablen“, kennt die Art keine.</li>
+      <li><b>Schrift:</b> Wähle ein Textobjekt, dann stellst du Größe, fett, kursiv, Ausrichtung und Textfarbe in der Leiste ein; die <b>Schriftart</b> nur bei der Folie (feste Liste). Das Etikett kennt Größe, fett und Ausrichtung, Formular, Protokoll und Schein zusätzlich kursiv – es gibt nur, was die Ausgabe auch zeichnen kann.</li>
+      <li><b>Vorschau</b> zeigt das Ergebnis wie die Ausgabe: PDF bei Formular, Protokoll und Schein (ein offener Entwurf wird dafür gespeichert), die Druckervorschau beim Etikett, die Daten der Folie bei der Folie, die Mailvorschau bei der Mail.</li>
+      <li><b>Mit KI vorschlagen:</b> Beschreibe in einem Satz, was du brauchst (zum Beispiel „Kopf mit Anlage und Datum“) und drücke <b>Vorschlag holen</b>. Du siehst die Liste der vorgeschlagenen Objekte und übernimmst sie mit <b>Übernehmen</b> oder verwirfst sie. Die KI bekommt nur deine Beschreibung und die Namen der Variablen – keine Datensätze, Personen- oder Firmendaten – und darf nur Variablen und Objektarten der Vorlage verwenden; alles andere verwirft das PDH. Sie nutzt den Copilot aus den Server-Einstellungen; ist keiner eingerichtet, ist der Knopf ausgegraut und alles andere funktioniert wie sonst. Mail und Schichtplan haben keinen KI-Vorschlag.</li>
     </ol></div>
   <p><b>Prüfseite:</b> Unter <b>Design › Prüfseite</b> zeigt das PDH ein Beispieldokument mit der gemeinsamen Zeichenfunktion. Sie legt nichts an und speichert nichts; sie dient dazu, den Kern des Editors zu prüfen.</p>
   <p><b>Bilder:</b> Bilder in Dokumenten (PNG, JPEG, GIF, WebP, höchstens 10 MB) werden im Dokument selbst gespeichert, nicht als Datei auf dem Server. Wer das Dokument sehen darf, sieht auch das Bild; andere erhalten „gibt es nicht“.</p>
@@ -5858,7 +5884,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto" id="hb-sync-eingangsbestaetigung"><b><i class="ti ti-message"></i> Eingangsbestätigung – automatisch antworten</b>
     <ol class="hb-steps">
       <li>Im Schritt <b>Rückmeldung</b> ganz unten den Block <b>Eingangsbestätigung</b> öffnen und <b>Beim Anlegen automatisch antworten</b> ankreuzen.</li>
-      <li>Bei <b>Text der Antwort</b> schreiben, was die Meldenden lesen sollen (bis 2000 Zeichen, Pflicht, solange es eingeschaltet ist). Mit <code>{nummer}</code> setzt das PDH die Nummer der Meldung im Fremdsystem ein, mit <code>{titel}</code> den Titel. Andere Wörter in geschweiften Klammern bleiben unverändert stehen.</li>
+      <li>Bei <b>Text der Antwort</b> schreiben, was die Meldenden lesen sollen (bis 2000 Zeichen, Pflicht, solange es eingeschaltet ist). Mit <code>{nummer}</code> setzt das PDH die Nummer der Meldung im Fremdsystem ein, mit <code>{pdh_nummer}</code> die fortlaufende PDH-Nummer des angelegten Vorgangs (z. B. ST-0012 oder TK-0007), mit <code>{titel}</code> den Titel. Andere Wörter in geschweiften Klammern bleiben unverändert stehen.</li>
       <li><b>Eingangsbestätigung speichern</b>. Das Profil bleibt dabei im Zustand – neu testen ist nicht nötig.</li>
     </ol>
     <ul>

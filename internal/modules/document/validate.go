@@ -30,6 +30,10 @@ var common = map[string]string{
 	"doc_reviewed": "Geprüft von", "doc_released": "Freigegeben von", "doc_valid_from": "Gültig ab", "doc_scope": "Ebene",
 }
 
+// IsCommonField: gehört der Schlüssel zu den allgemeinen Angaben (Stempel, Briefkopf, Dokumentenkopf) aller Arten?
+// Der Designer gliedert damit seine Variablenliste.
+func IsCommonField(key string) bool { _, ok := common[key]; return ok }
+
 func catalogOf(fields map[string]string, tables map[string][]string) Catalog {
 	c := Catalog{Fields: map[string]string{}, Tables: tables, Images: map[string]string{"logo": "Firmenlogo"}, Photos: map[string]string{}}
 	for k, v := range common {
@@ -118,7 +122,7 @@ func (d Definition) DataObjects() []DataObject {
 
 func maintenanceCatalog() Catalog {
 	return catalogOf(map[string]string{
-		"infra": "Anlage", "plan": "Wartungsplan", "type": "Art", "due": "Fällig am", "completed": "Ausgeführt am",
+		"number": "Vorgangsnummer", "infra": "Anlage", "plan": "Wartungsplan", "type": "Art", "due": "Fällig am", "completed": "Ausgeführt am",
 		"executor": "Ausführende(r)", "participants": "Beteiligt", "duration": "Dauer", "notes": "Bemerkung",
 	}, map[string][]string{
 		"checklist": {"nr", "label", "result", "spec", "rating"},

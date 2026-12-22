@@ -4,7 +4,22 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"pdh/internal/core/vorgnr"
 )
+
+// PDHNumber liefert die fortlaufende Vorgangsnummer („ST-0012“) des Vorgangs (leer, wenn unbekannt).
+func (t *recordTarget) PDHNumber(ctx context.Context, id string) string {
+	art, ok := vorgnr.ArtOf(t.refType)
+	if !ok {
+		return ""
+	}
+	var n int
+	if err := t.db.QueryRow(ctx, `SELECT number FROM `+t.table+` WHERE id = $1::uuid`, id).Scan(&n); err != nil {
+		return ""
+	}
+	return vorgnr.Format(art, n)
+}
 
 // AddAck legt die Eingangsbestätigung als Kommentar am Vorgang an (siehe ackTarget).
 // Verfasser ist der Systembenutzer. Die Transaktion läuft mit pdh.sync_origin und

@@ -21,6 +21,38 @@ im Kapitel „Versionen & Updates“ an.
 
 - Das Grafana-Widget bettet nie eine frei eingegebene Adresse ein: Das PDH baut sie selbst aus der eingetragenen Grafana-Adresse und geprüften Angaben (Kennung, Panel-Nummer, Zeitraum, Variable). Gezeigt wird es nur mit dem Recht „Statistik ansehen“ (überall); ohne eingerichtetes Grafana oder ohne das Recht steht nur ein Hinweis in der Kachel, nie ein Rahmen und nie ein Zugangsdatum.
 
+## [0.82.361] – 2026-12-22
+
+### Neu
+
+- Alle Designer (Etikett, Folie, Formular, Protokoll, Schein, Mail) haben jetzt oben eine sichtbare Menü- und Knopfleiste: die Menüs „Datei“, „Bearbeiten“, „Einfügen“ und „Ansicht“ (Speichern, Vorschau, Rückgängig, Wiederholen, Duplizieren, Löschen, nach vorn und hinten, Ausrichten, Textfeld, Linie, Kasten, Bild, Tabelle, Barcode, Unterschriftslinien, Seitenzahl, Datum je nach Art) und daneben die Knöpfe „Variable einfügen“, „Mit KI vorschlagen“ und „Vorschau“.
+- „Variable einfügen“ öffnet eine durchsuchbare Liste aller Variablen der Art, nach Gruppen geordnet und mit Beispielwert. Ein Klick setzt die Variable an der Schreibmarke in den Text, sonst legt er ein neues Textfeld an (beim Etikett wird das Feld sichtbar gemacht). Gibt es für die Art keine Variablen, steht das mit Grund in der Liste.
+- „Mit KI vorschlagen“: Du beschreibst in einem Satz, was du brauchst; der Copilot schlägt Objekte aus den vorhandenen Variablen vor. Du siehst den Vorschlag und übernimmst oder verwirfst ihn. Die KI bekommt nur deine Beschreibung und die Namen der Variablen, keine Daten; ihre Antwort wird geprüft (nur Variablen und Objektarten der Vorlage, kein HTML). Ohne eingerichteten Copilot ist der Knopf ausgegraut, alles andere funktioniert wie bisher.
+- Folie: „Einfügen → Bild aus dem PDH“ legt Firmenlogo, Logo für Druck oder Export und das Hintergrundbild der Anmeldeseite als Bild oder als Folienhintergrund an.
+- Schriftleiste: Schriftart (Folie), Größe, Fett, Kursiv, Ausrichtung und Textfarbe für das gewählte Textobjekt – nur, was die Art auch ausgeben kann.
+
+### Geändert
+
+- Der „Vorschau“-Knopf der Leiste zeigt das Ergebnis wie die Ausgabe: beim Formular, Protokoll und Schein als PDF (ein offener Entwurf wird vorher gespeichert), beim Etikett die Druckervorschau, bei der Folie die Daten der Folie, bei der Mail die Mailvorschau.
+- Das kleine Auswahlfeld „Platzhalter einfügen“ im Textobjekt des Formulars und die Variablenknöpfe der Mail sind in die Variablenliste der Leiste aufgegangen.
+
+### Sicherheit
+
+- Der KI-Vorschlag nutzt den vorhandenen Copilot-Zugang und das Recht „Design: gestalten und speichern“ am Dokument (kein neues Recht); er ist je Person auf 12 Anfragen in 10 Minuten begrenzt. Bilder des Erscheinungsbilds werden nur über die geprüfte Bildroute des Dokuments ausgeliefert.
+
+## [0.82.360] – 2026-12-22
+
+### Neu
+
+- Fortlaufende Vorgangsnummer für alle Vorgänge: Störungen (ST-0012), Tickets (TK-0007), Aufgaben (AU-0031), Wartungsaufträge (WA-0004) und Projekte (PR-0002) bekommen beim Anlegen automatisch eine eigene, nie wieder vergebene Nummer – auf jedem Weg (Oberfläche, App, Abgleich, E-Mail-Eingang, Wartungspläne). Jede Art zählt für sich; Rüstzeiten (RZ-) und KVP-Vorschläge behalten ihre bisherige Nummer.
+- Die Nummer steht vor dem Titel im Kopf des Vorgangs, in den Listen und auf den Tafeln, in „Meine Aufgaben“, in der Suche (Strg+K, Listensuche, Zeitbuchung: „ST-0012“ findet den Vorgang), in Telegram-Hinweisen, Push- und Systemnachrichten, im Arbeitsschein und im Wartungsprotokoll (neue Variable „Vorgangsnummer“ für eigene Vorlagen) sowie als eigene Spalte „Nummer“ in den CSV-Listen von Vorgängen und Projekten.
+- Der Text der Eingangsbestätigung im Abgleich kennt den neuen Platzhalter `{pdh_nummer}` (PDH-Nummer des angelegten Vorgangs); `{nummer}` bleibt die Nummer der Meldung im Fremdsystem.
+- Die Schnittstelle (`/api/v1`) liefert die laufende Zahl im neuen Feld `number` der Vorgänge; nichts wurde entfernt.
+
+### Geändert
+
+- Beim Einspielen werden alle vorhandenen Vorgänge nach ihrem Anlegedatum durchnummeriert (der älteste bekommt die 1); Änderungsdaten und Verläufe bleiben unberührt (Migration 447).
+
 ## [0.82.359] – 2026-12-22
 
 ### Geändert

@@ -354,6 +354,7 @@ type FaultView struct {
 type TicketView struct {
 	Assigned         []assignees.Person // Zuständige in Reihenfolge (nur Detailseite)
 	ID               string
+	Number           int // fortlaufende Nummer (TK-0001, Migration 447)
 	Title            string
 	Description      string
 	InfraID          string
@@ -995,6 +996,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/design/d/{id}/label-preview", h.DesignLabelPreview) // Profil Etikett: Vorschau je Drucker
 	r.Post("/design/d/{id}/doc-save", h.DesignDocSave)           // Profil Protokoll, Schein, Mail, Plan: Entwurf speichern (design_doc.go)
 	r.Post("/design/d/{id}/form-save", h.DesignFormSave)         // Profil Formular: Entwurf speichern (design_form.go)
+	r.Post("/design/d/{id}/brand-image", h.DesignBrandImage)     // Firmenlogo/Anmelde-Hintergrund als Bild des Dokuments (design_insert.go)
+	r.Post("/design/d/{id}/insert-ai", h.DesignInsertAI)         // Einfügen-Leiste: KI-Vorschlag aus Katalog und Objektarten (design_insert.go)
 	r.Post("/design/d/{id}/save", h.DesignSlideSave)     // Folie speichern (neue Revision)
 	r.Post("/design/d/{id}/duplicate", h.DesignSlideDuplicate)
 	r.Get("/design/d/{id}/pick", h.DesignSlidePick)        // Datenobjekte: Auswahl der Quellen (design_slide_data.go)
@@ -3875,6 +3878,7 @@ type FaultDetailData struct {
 type FaultDetailView struct {
 	Assigned      []assignees.Person // Zuständige in Reihenfolge, erste = hauptzuständig
 	ID            string
+	Number        int // fortlaufende Nummer (ST-0001, Migration 447)
 	TicketPending bool // automatisches Ticket wartet auf die Zuweisung (migrations/111)
 	Title         string
 	Description   string
@@ -3935,7 +3939,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 		BaseData: base,
 		Users:    h.assigneeOptions(ctx),
 		Fault: FaultDetailView{
-			ID: fault.ID, Title: fault.Title,
+			ID: fault.ID, Number: fault.Number, Title: fault.Title,
 			Description:      fault.Description,
 			Symptoms:         fault.Symptoms,
 			Status:           string(fault.Status),
@@ -4143,7 +4147,7 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 		BaseData: tbase,
 		Users:    h.assigneeOptions(ctx),
 		Ticket: TicketView{
-			ID: t.ID, Title: t.Title, Description: t.Description,
+			ID: t.ID, Number: t.Number, Title: t.Title, Description: t.Description,
 			InfraName: h.infraName(ctx, t.InfrastructureID),
 			Priority:  string(t.Priority), PriorityClass: priorityClass(string(t.Priority)),
 			PriorityDot: priorityDot(string(t.Priority)),

@@ -48,6 +48,7 @@ const (
 // Ticket - Hauptmodell
 type Ticket struct {
 	ID               string             `json:"id"`
+	Number           int                `json:"number"` // fortlaufende Nummer (TK-0001, Migration 447), vergibt die Datenbank
 	Title            string             `json:"title"`
 	Description      string             `json:"description"`
 	Priority         Priority           `json:"priority"`
@@ -155,18 +156,18 @@ func insertTicket(ctx context.Context, q rowQuerier, t *Ticket) error {
 		INSERT INTO tickets (id, title, description, priority, status, assigned_to, responsible_to, created_by, infrastructure_id, due_date, tags, cost_center_id,
 			assigned_group_id, requires_root_cause, origin, origin_label, reporter_name)
 		VALUES (pdh_uuid_v7(), $1, $2, $3, 'open', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULLIF($15, ''))
-		RETURNING id, created_at, updated_at`
+		RETURNING id, number, created_at, updated_at`
 	return q.QueryRow(ctx, query,
 		t.Title, t.Description, t.Priority,
 		t.AssignedTo, t.ResponsibleTo, t.CreatedBy, t.InfrastructureID, t.DueDate, tags, t.CostCenterID,
 		t.AssignedGroupID, t.RequiresRootCause, t.Origin, t.OriginLabel, t.ReporterName,
-	).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt)
+	).Scan(&t.ID, &t.Number, &t.CreatedAt, &t.UpdatedAt)
 }
 
 func (r *Repository) GetByID(ctx context.Context, id string) (*Ticket, error) {
 	t := &Ticket{}
 	var tags []byte
-	query := `SELECT t.id, t.title, COALESCE(t.description, ''), t.priority, t.status, t.assigned_to, t.responsible_to,
+	query := `SELECT t.id, t.number, t.title, COALESCE(t.description, ''), t.priority, t.status, t.assigned_to, t.responsible_to,
 		t.created_by, t.infrastructure_id, t.record_image_attachment_id, t.due_date, t.resolved_at, t.archived_at, t.created_at, t.updated_at, t.tags,
 		t.cost_center_id, COALESCE(cc.number,''), COALESCE(cc.name,''), t.assigned_group_id::text, t.requires_root_cause,
 		COALESCE(t.reporter_name, '')
@@ -174,7 +175,7 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*Ticket, error) {
 		LEFT JOIN cost_centers cc ON t.cost_center_id = cc.id
 		WHERE t.id = $1`
 	err := r.db.QueryRow(ctx, query, id).Scan(
-		&t.ID, &t.Title, &t.Description, &t.Priority, &t.Status,
+		&t.ID, &t.Number, &t.Title, &t.Description, &t.Priority, &t.Status,
 		&t.AssignedTo, &t.ResponsibleTo, &t.CreatedBy, &t.InfrastructureID,
 		&t.RecordImageID, &t.DueDate, &t.ResolvedAt, &t.ArchivedAt, &t.CreatedAt, &t.UpdatedAt, &tags,
 		&t.CostCenterID, &t.CostCenterNumber, &t.CostCenterName, &t.AssignedGroupID, &t.RequiresRootCause,
@@ -188,7 +189,7 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*Ticket, error) {
 }
 
 func (r *Repository) List(ctx context.Context, status Status) ([]*Ticket, error) {
-	query := `SELECT t.id, t.title, COALESCE(t.description, ''), t.priority, t.status, t.assigned_to, t.responsible_to,
+	query := `SELECT t.id, t.number, t.title, COALESCE(t.description, ''), t.priority, t.status, t.assigned_to, t.responsible_to,
 		t.created_by, t.infrastructure_id, t.due_date, t.archived_at, t.created_at, t.updated_at, t.tags,
 		t.cost_center_id, COALESCE(cc.number,''), COALESCE(cc.name,''), t.assigned_group_id::text, t.requires_root_cause,
 		COALESCE(t.reporter_name, '')
@@ -222,7 +223,7 @@ func (r *Repository) List(ctx context.Context, status Status) ([]*Ticket, error)
 		t := &Ticket{}
 		var tags []byte
 		err := rows.Scan(
-			&t.ID, &t.Title, &t.Description, &t.Priority, &t.Status,
+			&t.ID, &t.Number, &t.Title, &t.Description, &t.Priority, &t.Status,
 			&t.AssignedTo, &t.ResponsibleTo, &t.CreatedBy, &t.InfrastructureID, &t.DueDate, &t.ArchivedAt,
 			&t.CreatedAt, &t.UpdatedAt, &tags,
 			&t.CostCenterID, &t.CostCenterNumber, &t.CostCenterName, &t.AssignedGroupID, &t.RequiresRootCause,

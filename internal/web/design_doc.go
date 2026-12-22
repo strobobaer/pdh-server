@@ -459,6 +459,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		}
 		mst := def.Masters[0]
 		boot["profile"] = "doc"
+		boot["insert"] = h.designInsertBoot(lang, doc)
 		boot["format"] = map[string]float64{"w": def.Format.W, "h": def.Format.H}
 		boot["margin"], boot["headerH"], boot["footerH"] = mst.Margin, mst.HeaderH, mst.FooterH
 		boot["pages"], boot["header"], boot["footer"] = pages, header, footer

@@ -108,7 +108,7 @@
     <label class="sy-fb-switch" for="sy-ack-on"><input type="checkbox" id="sy-ack-on" name="ack_enabled" value="1"{{if $a.Enabled}} checked{{end}}{{if not $edit}} disabled{{end}}> {{t "Beim Anlegen automatisch antworten"}}</label>
     <div class="form-group"><label class="form-label" for="sy-ack-text">{{t "Text der Antwort"}}</label>
       <textarea id="sy-ack-text" name="ack_text" class="form-input" rows="4" maxlength="{{$a.MaxLen}}" placeholder="{{t "z. B. Danke, Ihre Meldung {nummer} ist eingegangen und wird bearbeitet."}}"{{if not $edit}} disabled{{end}}>{{$a.Text}}</textarea>
-      <div class="sy-note">{{t "Pflicht, solange eingeschaltet. Platzhalter: {nummer} = Nummer der Meldung im Fremdsystem, {titel} = Titel der Meldung. Der Text wird als reiner Text gespeichert."}}</div></div>
+      <div class="sy-note">{{t "Pflicht, solange eingeschaltet. Platzhalter: {nummer} = Nummer der Meldung im Fremdsystem, {titel} = Titel der Meldung. Der Text wird als reiner Text gespeichert."}} {{t "Außerdem: {pdh_nummer} = fortlaufende PDH-Nummer des angelegten Vorgangs (z. B. ST-0012 oder TK-0007)."}}</div></div>
     {{if $a.Reports}}
       <div class="sy-note"><i class="ti ti-arrow-back-up"></i> {{t "Der Kommentar geht auch ins Fremdsystem zurück: Das Profil schreibt Kommentare dorthin zurück (Schritt Kommentare)."}}</div>
     {{else}}

@@ -85,11 +85,31 @@ func TestPaletteMoreKindsSight(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/palette", nil)
 	req = req.WithContext(context.WithValue(req.Context(), "user", &users.User{ID: me, Role: users.Role(role)}))
 	var got []string
+	var taskNr string
 	for _, p := range h.paletteRecords(req, mark) {
-		got = append(got, strings.TrimPrefix(p.Title, mark+" "))
+		// Aufgaben, Wartungen und Projekte tragen ihre Vorgangsnummer vor dem Titel („AU-0037 · …“)
+		title := p.Title
+		if m := setupNumberRe.FindStringSubmatch(title); m != nil {
+			title = m[2]
+			if strings.HasPrefix(m[1], "AU-") {
+				taskNr = m[1]
+			}
+		}
+		got = append(got, strings.TrimPrefix(title, mark+" "))
 	}
 	sort.Strings(got)
 	if want := "Aufgabe A,KVP meins,Projekt fremd,Projekt meins,Wartung A"; strings.Join(got, ",") != want {
 		t.Errorf("Treffer %v, erwartet %s", got, want)
+	}
+	// Die Suche nach der Nummer findet den Vorgang
+	if taskNr == "" {
+		t.Fatal("Aufgabe ohne Vorgangsnummer")
+	}
+	found := false
+	for _, p := range h.paletteRecords(req, taskNr) {
+		found = found || strings.HasPrefix(p.Title, taskNr+" · ")
+	}
+	if !found {
+		t.Errorf("Suche nach %s findet die Aufgabe nicht", taskNr)
 	}
 }

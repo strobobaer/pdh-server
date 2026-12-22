@@ -20,9 +20,11 @@ ti-archive
 ti-archive-off
 ti-armchair
 ti-arrow-back-up
+ti-arrow-bar-down
 ti-arrow-bar-to-up
 ti-arrow-down
 ti-arrow-down-to-arc
+ti-arrow-forward-up
 ti-arrow-left
 ti-arrow-right
 ti-arrow-right-circle
@@ -286,6 +288,12 @@ ti-key
 ti-key-off
 ti-keyboard
 ti-language
+ti-layout-align-bottom
+ti-layout-align-center
+ti-layout-align-left
+ti-layout-align-middle
+ti-layout-align-right
+ti-layout-align-top
 ti-layout-board-split
 ti-layout-dashboard
 ti-layout-grid
@@ -336,11 +344,13 @@ ti-message-plus
 ti-message-question
 ti-messages
 ti-microphone
+ti-minus
 ti-mood-smile
 ti-moon
 ti-network
 ti-note
 ti-notes
+ti-number
 ti-package
 ti-package-import
 ti-package-off
@@ -431,6 +441,8 @@ ti-square-check
 ti-square-filled
 ti-square-rounded-plus
 ti-stack-2
+ti-stack-back
+ti-stack-front
 ti-stack-push
 ti-stairs
 ti-star
@@ -509,4 +521,5 @@ ti-world-download
 ti-world-search
 ti-world-www
 ti-x
+ti-zoom-reset
 ti-zzz

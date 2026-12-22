@@ -98,7 +98,7 @@ func (h *Handler) maintDraft(ctx context.Context, taskID string) (*protocol.Prot
 		}
 	}
 	d := protocol.Data{Fields: map[string]string{
-		"title": m.Title, "infra": m.InfraPath, "plan": m.PlanName, "type": m.TypeLabel,
+		"title": m.Title, "number": h.recordNumber(ctx, "maintenance_task", taskID), "infra": m.InfraPath, "plan": m.PlanName, "type": m.TypeLabel,
 		"due": m.DueDate.Format("02.01.2006"), "completed": m.CompletedAt.Format("02.01.2006, 15:04 Uhr"),
 		"executor": executor, "participants": strings.Join(participants, ", "), "notes": strings.TrimSpace(m.Notes),
 		"date": m.CompletedAt.Format("02.01.2006"),

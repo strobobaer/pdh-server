@@ -165,7 +165,7 @@ func (h *Handler) DesignSlideEdit(w http.ResponseWriter, r *http.Request) {
 	base := "/design/d/" + doc.ID
 	d.Boot = map[string]any{
 		"doc": doc.ID, "slide": slide.ID, "name": slide.Title, "rev": rev, "def": json.RawMessage(raw),
-		"vars": h.slideSampleVars(ctx, slide.Title), "catalog": catalog, "templates": templates, "fonts": fonts,
+		"insert": h.designInsertBoot(lang, doc), "vars": h.slideSampleVars(ctx, slide.Title), "catalog": catalog, "templates": templates, "fonts": fonts,
 		"clocks": document.ClockFormats, "slides": rows, "canCreate": d.CanCreate, "active": slide.Active,
 		"liveKinds": designSlideLiveKinds(lang), "valueSources": designSlideValueSources(lang), "maxData": document.MaxDataObjects,
 		"canRelease": h.mayReleaseSaver(r), "saverOn": slide.SaverRelease,

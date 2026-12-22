@@ -41,6 +41,7 @@ type Assignee struct {
 
 type Task struct {
 	ID               string     `json:"id"`
+	Number           int        `json:"number"` // fortlaufende Nummer (AU-0001, Migration 447)
 	Title            string     `json:"title"`
 	Description      string     `json:"description,omitempty"`
 	Status           Status     `json:"status"`
@@ -119,10 +120,10 @@ func (r *Repository) Create(ctx context.Context, t *Task) error {
 		INSERT INTO tasks (id, title, description, priority, responsible_to,
 			due_date, start_date, project_id, infrastructure_id, created_by, color)
 		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10,''))
-		RETURNING id, status, created_at, updated_at`,
+		RETURNING id, number, status, created_at, updated_at`,
 			t.Title, t.Description, t.Priority, t.ResponsibleTo,
 			t.DueDate, t.StartDate, t.ProjectID, t.InfrastructureID, t.CreatedBy, t.Color,
-		).Scan(&t.ID, &t.Status, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		).Scan(&t.ID, &t.Number, &t.Status, &t.CreatedAt, &t.UpdatedAt); err != nil {
 			return err
 		}
 		_, err := setAssigneesTx(ctx, tx, t.ID, t.AssignedToIDs)
@@ -141,7 +142,7 @@ func setAssigneesTx(ctx context.Context, tx pgx.Tx, taskID string, userIDs []str
 func scanTask(row interface{ Scan(...interface{}) error }) (*Task, error) {
 	t := &Task{}
 	var assigneesJSON []byte
-	err := row.Scan(&t.ID, &t.Title, &t.Description, &t.Status, &t.Priority,
+	err := row.Scan(&t.ID, &t.Number, &t.Title, &t.Description, &t.Status, &t.Priority,
 		&t.ResponsibleTo, &t.DueDate, &t.StartDate, &t.ProjectID, &t.InfrastructureID,
 		&t.LinkedFaultID, &t.LinkedTicketID, &t.Resolution, &t.RootCause, &t.NoPartsNeeded,
 		&t.ResolvedAt, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt,
@@ -154,7 +155,7 @@ func scanTask(row interface{ Scan(...interface{}) error }) (*Task, error) {
 }
 
 const selectTaskColumns = `
-	t.id, t.title, COALESCE(t.description,''), t.status, t.priority,
+	t.id, t.number, t.title, COALESCE(t.description,''), t.status, t.priority,
 	t.responsible_to, t.due_date, t.start_date, t.project_id, t.infrastructure_id,
 	t.linked_fault_id, t.linked_ticket_id, COALESCE(t.resolution,''), COALESCE(t.root_cause,''), t.no_parts_needed,
 	t.resolved_at, t.created_by, t.created_at, t.updated_at,

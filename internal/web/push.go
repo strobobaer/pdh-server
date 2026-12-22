@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"pdh/internal/core/vorgnr"
+
 	"github.com/go-chi/chi/v5"
 )
 
@@ -415,14 +417,14 @@ func (h *Handler) pushNewRecords(ctx context.Context, s pushSettings) {
 		since = time.Now().Add(-time.Minute)
 	}
 	rows, err := h.db.Query(ctx, `
-		SELECT 'fault', f.id::text, f.title, COALESCE(f.description, ''), COALESCE(f.severity::text, ''), f.plant_stopped,
+		SELECT 'fault', f.id::text, `+vorgnr.SQLTitle(vorgnr.Stoerung, "f", "f.title")+`, COALESCE(f.description, ''), COALESCE(f.severity::text, ''), f.plant_stopped,
 		       COALESCE(f.created_by::text, ''), COALESCE(f.assigned_to::text, ''), COALESCE(i.name, ''), COALESCE(f.infrastructure_id::text, '')
 		FROM faults f LEFT JOIN infrastructure i ON i.id = f.infrastructure_id
 		WHERE f.created_at > GREATEST(NOW() - INTERVAL '10 minutes', $1::timestamptz) AND f.created_at < NOW() - $2::interval
 		  AND f.status IN `+pushOpenFault+` AND f.archived_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM push_alerts a WHERE a.ref_type = 'fault' AND a.ref_id = f.id)
 		UNION ALL
-		SELECT 'ticket', t.id::text, t.title, COALESCE(t.description, ''), COALESCE(t.priority::text, ''), t.plant_stopped,
+		SELECT 'ticket', t.id::text, `+vorgnr.SQLTitle(vorgnr.Ticket, "t", "t.title")+`, COALESCE(t.description, ''), COALESCE(t.priority::text, ''), t.plant_stopped,
 		       COALESCE(t.created_by::text, ''), COALESCE(t.assigned_to::text, ''), COALESCE(i.name, ''), COALESCE(t.infrastructure_id::text, '')
 		FROM tickets t LEFT JOIN infrastructure i ON i.id = t.infrastructure_id
 		WHERE t.created_at > GREATEST(NOW() - INTERVAL '10 minutes', $1::timestamptz) AND t.created_at < NOW() - $2::interval

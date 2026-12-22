@@ -127,7 +127,7 @@
     <div class="mt-done-row" data-rx data-rx-title="{{.Task.Title}}" data-rx-view="/maintenance/tasks/{{.Task.ID}}" data-rx-edit="/maintenance/tasks/{{.Task.ID}}">
       <button type="button" class="mt-arch-toggle" onclick="mtArchToggle(this)" aria-expanded="false" title="Checkliste ansehen"{{if not .Points}} disabled{{end}}><i class="ti ti-chevron-right"></i></button>
       <div class="mt-done-main">
-        <b>{{.Task.Title}}</b>
+        <b>{{with vorgNr "maintenance" .Task.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{.Task.Title}}</b>
         <small>{{.Task.InfraName}} · {{if eq .Task.Status "skipped"}}übersprungen{{else}}erledigt{{end}} {{.Completed}}{{if .Duration}} · {{.Duration}}{{end}}{{if .Executors}} · <i class="ti ti-user"></i> {{.Executors}}{{end}}</small>
       </div>
       <div class="mt-done-flags">

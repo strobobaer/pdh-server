@@ -1,0 +1,67 @@
+// Logiktests der Menü- und Knopfleiste (ohne Browser): node --test web/static/ui/pdh-designer-insert.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const P = createRequire(import.meta.url)('./pdh-designer-insert.js');
+
+const fields = [
+  { key: 'infra', label: 'Anlage', sample: 'Presse 3', group: 'Inhalt' },
+  { key: 'today', label: 'Heutiges Datum', sample: '01.02.2027', group: 'Allgemein' },
+  { key: 'doc_number', label: 'Formblatt-Nr.', sample: '', group: 'Allgemein' },
+];
+
+test('Gruppen behalten die Reihenfolge des ersten Auftretens', () => {
+  const g = P.groups(fields);
+  assert.deepEqual(g.map((x) => x.name), ['Inhalt', 'Allgemein']);
+  assert.deepEqual(g[1].items.map((x) => x.key), ['today', 'doc_number']);
+  assert.deepEqual(P.groups([]), []);
+});
+
+test('Suche: Beschriftung, Schlüssel und Beispielwert, alle Wörter', () => {
+  assert.equal(P.filter(fields, '').length, 3);
+  assert.deepEqual(P.filter(fields, 'ANLAGE').map((f) => f.key), ['infra']);
+  assert.deepEqual(P.filter(fields, 'doc_n').map((f) => f.key), ['doc_number']);
+  assert.deepEqual(P.filter(fields, 'presse 3').map((f) => f.key), ['infra']);
+  assert.deepEqual(P.filter(fields, 'anlage datum'), []);
+});
+
+test('Einfügen an der Schreibmarke, über der Auswahl und am Ende', () => {
+  assert.deepEqual(P.insertText('Anlage: ', 8, 8, '{infra}'), { value: 'Anlage: {infra}', caret: 15 });
+  assert.deepEqual(P.insertText('abcdef', 2, 4, 'X'), { value: 'abXef', caret: 3 });
+  assert.deepEqual(P.insertText('ab', null, null, 'X'), { value: 'abX', caret: 3 });
+  assert.deepEqual(P.insertText('ab', 4, 1, 'X'), { value: 'aX', caret: 2 });
+  assert.equal(P.insertText('', 0, 0, '{a}').value, '{a}');
+  assert.equal(P.token('infra'), '{infra}');
+});
+
+test('Vorschläge der KI: nur Katalog und erlaubte Arten, kein HTML', () => {
+  const types = ['text', 'field', 'line', 'box'];
+  const ok = P.safeItems([
+    { type: 'text', text: 'Anlage: {infra}' },
+    { type: 'field', field: 'today', text: 'Datum' },
+    { type: 'line' },
+    { type: 'box' },
+  ], fields, types);
+  assert.equal(ok.length, 4);
+  const bad = P.safeItems([
+    { type: 'text', text: '<script>x</script>' },
+    { type: 'text', text: 'Fremd {geheim}' },
+    { type: 'field', field: 'geheim' },
+    { type: 'barcode', field: 'infra' },
+    { type: 'image' },
+    null,
+  ], fields, types);
+  assert.deepEqual(bad, []);
+  const many = Array.from({ length: 30 }, () => ({ type: 'line' }));
+  assert.equal(P.safeItems(many, fields, types).length, 12);
+});
+
+test('Beschreibung des Vorschlags nennt Beschriftungen statt Schlüssel', () => {
+  const T = (k) => k;
+  const labels = { infra: 'Anlage' };
+  assert.equal(P.describeItem({ type: 'text', text: 'Für {infra}' }, labels, T), 'Text: Für {Anlage}');
+  assert.equal(P.describeItem({ type: 'field', field: 'infra', text: 'A' }, labels, T), 'Feld: A {Anlage}');
+  assert.equal(P.describeItem({ type: 'line' }, labels, T), 'Linie');
+  assert.equal(P.describeItem({ type: 'barcode', field: 'infra' }, labels, T), 'Barcode: Anlage');
+});

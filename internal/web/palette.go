@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"pdh/internal/core/infrastructure"
+	"pdh/internal/core/vorgnr"
 )
 
 // Befehlszeile Strg+K des neuen Rahmens (0.90.0 Teil 2, Entwurf 5.2): Aktionen, Seiten
@@ -170,8 +171,9 @@ func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 		// Datensatz läuft nur für wenige Kandidaten.
 		cond, extra := sightSQL(scope, myWorkKind[k.Kind].scopeRef, "r", 1)
 		args := append([]any{pat}, extra...)
-		rows, err := h.db.Query(ctx, `SELECT r.id::text, r.title, r.status::text FROM `+k.Table+` r
-			WHERE r.title ILIKE $1`+cond+` ORDER BY (r.archived_at IS NULL) DESC, r.created_at DESC LIMIT 10`, args...)
+		art, _ := vorgnr.ArtOf(k.Kind)
+			rows, err := h.db.Query(ctx, `SELECT r.id::text, `+vorgnr.SQLTitle(art, "r", "r.title")+`, r.status::text FROM `+k.Table+` r
+			WHERE (r.title ILIKE $1 OR `+vorgnr.SQL(art, "r")+` ILIKE $1)`+cond+` ORDER BY (r.archived_at IS NULL) DESC, r.created_at DESC LIMIT 10`, args...)
 		if err != nil {
 			componentLog("system").Warn().Err(err).Str("art", k.Kind).Msg("strg+k vorgänge")
 			continue
@@ -213,9 +215,11 @@ func (h *Handler) paletteViewRecords(r *http.Request, kind, table, pat string) [
 		componentLog("system").Warn().Err(err).Str("art", kind).Msg("strg+k sicht")
 		return nil
 	}
-	title := "r.title"
+	shown, match := "r.title", "r.title ILIKE $1"
 	if kind == "project" {
-		title = "r.name"
+		// mit Vorgangsnummer („PR-0003 · Name“); die Suche findet auch die Nummer
+		shown = vorgnr.SQLTitle(vorgnr.Projekt, "r", "r.name")
+		match = "(r.name ILIKE $1 OR " + vorgnr.SQL(vorgnr.Projekt, "r") + " ILIKE $1)"
 	}
 	args := []any{pat}
 	cond := ""
@@ -224,8 +228,8 @@ func (h *Handler) paletteViewRecords(r *http.Request, kind, table, pat string) [
 	}
 	// Abteilung der Rolle und Bau-Sperre wie in der Projektliste (KVP hat keine: leer).
 	cond += h.scopeAllowedIDs(r, kind).SQL("r.id::text", &args)
-	rows, err := h.db.Query(r.Context(), `SELECT r.id::text, `+title+`::text, r.status::text FROM `+table+` r
-		WHERE `+title+` ILIKE $1`+cond+` ORDER BY r.created_at DESC LIMIT 10`, args...)
+	rows, err := h.db.Query(r.Context(), `SELECT r.id::text, `+shown+`::text, r.status::text FROM `+table+` r
+		WHERE `+match+cond+` ORDER BY r.created_at DESC LIMIT 10`, args...)
 	if err != nil {
 		componentLog("system").Warn().Err(err).Str("art", kind).Msg("strg+k vorgänge")
 		return nil

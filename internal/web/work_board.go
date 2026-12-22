@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/vorgnr"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,7 +60,7 @@ func (k workKind) src() string {
 var workKinds = map[string]workKind{
 	"ticket": {Key: "ticket", Module: "ticket", Table: "tickets", Base: "/tickets", Detail: "/tickets/", Page: "tickets",
 		Title: "Tickets", Context: "Kritische Tickets", Label: "Ticket", Plural: "Tickets", Items: "Tickets",
-		DoLabel: "Abschließen", DoIcon: "ti-circle-check", PrioExpr: "r.priority::text",
+		DoLabel: "Abschließen", DoIcon: "ti-circle-check", PrioExpr: "r.priority::text", TitleExpr: vorgnr.SQLTitle(vorgnr.Ticket, "r", "r.title"),
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysTicket, BrokerColumn: "broker_tickets",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
 		Flow: []workStatus{{"open", "Offen", "ti-circle", "neu, noch nicht begonnen"}, {"in_progress", "In Arbeit", "ti-tool", "wird bearbeitet"},
@@ -74,7 +75,7 @@ var workKinds = map[string]workKind{
 		}},
 	"fault": {Key: "fault", Module: "fault", Table: "faults", Base: "/faults", Detail: "/faults/", Page: "faults",
 		Title: "Störungen", Context: "Copilot-Analysen", Label: "Störung", Plural: "Störungen", Items: "Störungen",
-		DoLabel: "Beheben", DoIcon: "ti-tool", PrioExpr: "r.severity::text",
+		DoLabel: "Beheben", DoIcon: "ti-tool", PrioExpr: "r.severity::text", TitleExpr: vorgnr.SQLTitle(vorgnr.Stoerung, "r", "r.title"),
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysFault, BrokerColumn: "broker_faults",
 		OpenStatuses: []string{"detected", "analyzing", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
 		Flow: []workStatus{{"detected", "Erkannt", "ti-alert-triangle", "frisch gemeldet"}, {"analyzing", "Analysiert", "ti-brain", "Ursache wird gesucht"},
@@ -89,7 +90,7 @@ var workKinds = map[string]workKind{
 		}},
 	"task": {Key: "task", Module: "task", Table: "tasks", Base: "/tasks", Detail: "/tasks/", Page: "tasks",
 		Title: "Aufgaben", Context: "Aufgaben", Label: "Aufgabe", Plural: "Aufgaben", Items: "Aufgaben",
-		DoLabel: "Erledigen", DoIcon: "ti-circle-check", PrioExpr: "r.priority::text",
+		DoLabel: "Erledigen", DoIcon: "ti-circle-check", PrioExpr: "r.priority::text", TitleExpr: vorgnr.SQLTitle(vorgnr.Aufgabe, "r", "r.title"),
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysTask, BrokerColumn: "broker_tasks",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
 		Flow: []workStatus{{"open", "Offen", "ti-circle", "noch nicht begonnen"}, {"in_progress", "In Arbeit", "ti-tool", "wird erledigt"},
@@ -103,7 +104,7 @@ var workKinds = map[string]workKind{
 		}},
 	"maintenance": {Key: "maintenance", Module: "maintenance_task", Table: "maintenance_tasks", Base: "/maintenance", Detail: "/maintenance/tasks/", Page: "maintenance",
 		Title: "Wartung", Context: "Anstehend", Label: "Wartung", Plural: "Wartungen", Items: "Aufträge",
-		DoLabel: "Durchführen", DoIcon: "ti-player-play", PrioExpr: "r.priority::text",
+		DoLabel: "Durchführen", DoIcon: "ti-player-play", PrioExpr: "r.priority::text", TitleExpr: vorgnr.SQLTitle(vorgnr.Wartung, "r", "r.title"),
 		ClosedExpr: "COALESCE(r.completed_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysMaintenance, BrokerColumn: "broker_maintenance",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"done"},
 		Flow: []workStatus{{"open", "Anstehend", "ti-calendar-event", "im Vorlauf oder fällig"}, {"in_progress", "In Arbeit", "ti-tool", "Checkliste läuft"},

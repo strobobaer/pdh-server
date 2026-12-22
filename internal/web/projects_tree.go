@@ -357,7 +357,7 @@ func projectRecordGroups(b *BaseData) []ribbonGroup {
 
 // projectCSV: die gefilterte Liste als CSV. paths: Anlagenpfade, wie die Person sie lesen darf.
 func projectCSV(w http.ResponseWriter, views []ProjectView, paths map[string]string, lang string) {
-	head := []string{tr(lang, "Projekt"), tr(lang, "Anlage"), tr(lang, "Status"), tr(lang, "Start"), tr(lang, "Ende"),
+	head := []string{tr(lang, "Nummer"), tr(lang, "Projekt"), tr(lang, "Anlage"), tr(lang, "Status"), tr(lang, "Start"), tr(lang, "Ende"),
 		tr(lang, "Verantwortlich"), tr(lang, "Zugewiesen"), tr(lang, "Aufgaben"), tr(lang, "Erledigt"), tr(lang, "Überfällig"), tr(lang, "Nächster Termin")}
 	rows := make([][]string, 0, len(views))
 	for _, p := range views {
@@ -365,7 +365,7 @@ func projectCSV(w http.ResponseWriter, views []ProjectView, paths map[string]str
 		if infra == "" {
 			infra = p.InfraName
 		}
-		rows = append(rows, []string{p.Name, infra, tr(lang, p.StatusLabel), p.StartDate, p.EndDate, p.ResponsibleName, p.AssigneeName,
+		rows = append(rows, []string{vorgNr("project", p.Number), p.Name, infra, tr(lang, p.StatusLabel), p.StartDate, p.EndDate, p.ResponsibleName, p.AssigneeName,
 			strconv.Itoa(p.TaskCount), strconv.Itoa(p.TasksDone), strconv.Itoa(p.TasksOverdue), p.NextDue})
 	}
 	writeListCSV(w, "projekte_"+listToday().Format("2006-01-02")+".csv", head, rows)

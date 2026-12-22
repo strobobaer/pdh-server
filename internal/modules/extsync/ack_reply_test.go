@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+func TestExpandAckTextPDHNumber(t *testing.T) {
+	if got := ExpandAckTextFull("Danke, {pdh_nummer} (extern {nummer}): {titel}", "17", "Pumpe", "ST-0012"); got != "Danke, ST-0012 (extern 17): Pumpe" {
+		t.Errorf("ExpandAckTextFull = %q", got)
+	}
+	// ohne bekannte PDH-Nummer entfällt der Platzhalter ersatzlos; ExpandAckText lässt ihn stehen
+	if got := ExpandAckTextFull("{pdh_nummer}|{nummer}", "5", "T", ""); got != "|5" {
+		t.Errorf("leere PDH-Nummer: %q", got)
+	}
+	if got := ExpandAckText("{pdh_nummer}", "5", "T"); got != "{pdh_nummer}" {
+		t.Errorf("ExpandAckText ändert {pdh_nummer}: %q", got)
+	}
+	// Titel, der wie ein Platzhalter aussieht, wird nicht nochmals ersetzt
+	if got := ExpandAckTextFull("{titel}", "1", "{pdh_nummer}", "ST-0001"); got != "{pdh_nummer}" {
+		t.Errorf("Titel wurde ersetzt: %q", got)
+	}
+}
+
 func TestExpandAckText(t *testing.T) {
 	cases := []struct{ in, nr, title, want string }{
 		{"Danke für {nummer}", "17", "Pumpe", "Danke für 17"},

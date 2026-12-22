@@ -4,7 +4,7 @@
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
   {{if not .PrjFrame}}<a href="/projects" class="btn btn-icon"><i class="ti ti-arrow-left"></i></a>{{end}}
   <div style="flex:1">
-    {{if .PrjFrame}}<h2 class="wt-dtitle">{{.Project.Name}}</h2>{{else}}<h1 style="font-size:18px;font-weight:600">{{.Project.Name}}</h1>{{end}}
+    {{if .PrjFrame}}<h2 class="wt-dtitle">{{with vorgNr "project" .Project.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{.Project.Name}}</h2>{{else}}<h1 style="font-size:18px;font-weight:600">{{with vorgNr "project" .Project.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{.Project.Name}}</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px">
       {{if .Project.StartDate}}{{.Project.StartDate}} – {{.Project.EndDate}}{{end}}
     </p>
