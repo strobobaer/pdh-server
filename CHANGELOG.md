@@ -23,6 +23,15 @@ im Kapitel „Versionen & Updates“ an.
 
 - Beim Einspielen werden alle vorhandenen Vorgänge nach ihrem Anlegedatum durchnummeriert (der älteste bekommt die 1); Änderungsdaten und Verläufe bleiben unberührt (Migration 447).
 
+## [0.82.359] – 2026-12-22
+
+### Geändert
+
+- Alle aufgeklappten Zeilen sehen jetzt aus wie im Leitstand: Ein Klick auf einen Eintrag der Startseiten-Karten („Mir zugewiesen“ u. a.) klappt direkt darunter Infos, Meldungen, Reiter und Aktionen auf, statt die Meldungen unter der Liste zu zeigen.
+- Die Aufklappfläche der Listen mit „Ansehen/Bearbeiten/Fertigstellen“ und der Leseblock unter dem Board haben dieselbe Fläche wie die Leitstand-Zeile; die geöffnete Zeile ist hervorgehoben, „Fertigstellen“ steht immer zuletzt.
+- Unter dem Board zeigt der Leseblock jetzt Infos | Meldungen und die Reiter wie die aufgeklappte Zeile.
+- In der Tafel „Offene Vorgänge“ des Leitstands werden Zeilen und Kacheln mit hohem oder kritischem Schweregrad in der eingestellten Zeilenfarbe getönt.
+
 ## [0.82.358] – 2026-12-22
 
 ### Neu

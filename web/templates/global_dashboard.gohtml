@@ -1000,11 +1000,13 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     const cols = getComputedStyle(entriesTiles).gridTemplateColumns;
     return cols && cols !== 'none' ? Math.max(1, cols.trim().split(/ +/).length) : 1;
   }
+  // Schweregrad bzw. Priorität hoch/kritisch: Zeilenfarbe wie in den Widgets (Klasse sev-high-row, Farbe aus der Verwaltung)
+  function isHighPrio(item){ return !item.done && (item.priority === 'high' || item.priority === 'critical'); }
   function makeTile(item, isSelected, overdue){
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.setAttribute('role', 'listitem');
-    tile.className = 'entry-tile ' + item.type_key + (isSelected ? ' selected' : '') + (overdue ? ' is-overdue' : '') + (item.done ? ' is-done' : '');
+    tile.className = 'entry-tile ' + item.type_key + (isSelected ? ' selected' : '') + (overdue ? ' is-overdue' : '') + (item.done ? ' is-done' : '') + (isHighPrio(item) ? ' sev-high-row' : '');
     tile.dataset.lsref = item.type_key + ':' + item.id;
     const top = makeEl('span', 'et-top');
     top.appendChild(makeEl('span', 'kind ' + item.type_key, item.type));
@@ -1128,6 +1130,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       const isSelected = itemKey(item) === selectedKey;
       if(isSelected) tr.classList.add('selected');
       if(item.done) tr.classList.add('is-done');
+      if(isHighPrio(item)) tr.classList.add('sev-high-row');
       const kindCell = document.createElement('td');
       const kindSpan = document.createElement('span');
       kindSpan.className = 'kind ' + item.type_key;
