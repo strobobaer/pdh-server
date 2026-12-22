@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="{{uiURL "pdh-design-form.css"}}">
 {{if not .NewFrame}}
 <div class="proto-head">
-  <h1>{{t "Formular gestalten"}}</h1>
+  <h1>{{.Title}}</h1>
   <div class="proto-actions">
     <a class="btn btn-small" href="/design"><i class="ti ti-palette" aria-hidden="true"></i> {{t "Arbeitsplatz"}}</a>
     <a class="btn btn-small" href="{{.Detail}}"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Dokument"}}</a>
@@ -32,7 +32,7 @@
       <h3 class="df-h">{{t "Objekte"}}</h3>
       <ul id="df-objects" class="df-objects"></ul>
     </aside>
-    <section class="df-main" aria-label="{{t "Gestaltung des Formulars"}}">
+    <section class="df-main" aria-label="{{.Title}}">
       <div id="df-canvas" class="df-canvas"></div>
     </section>
     <aside id="df-props" class="df-props" aria-label="{{t "Eigenschaften"}}"></aside>
@@ -149,6 +149,14 @@
     "Dir fehlt das Recht „Design: gestalten und speichern“." (t "Dir fehlt das Recht „Design: gestalten und speichern“.")
     "Es gibt keinen Entwurf. Lege auf der Seite des Dokuments eine neue Revision an." (t "Es gibt keinen Entwurf. Lege auf der Seite des Dokuments eine neue Revision an.")
     "Die Seitenzahl ist ungültig." (t "Die Seitenzahl ist ungültig.")
+    "Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Tabellen und Texte rücken im PDF nach, wenn sie wachsen." (t "Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Tabellen und Texte rücken im PDF nach, wenn sie wachsen.")
+    "Nur, wenn Inhalt da ist" (t "Nur, wenn Inhalt da ist")
+    "Ohne Inhalt weglassen" (t "Ohne Inhalt weglassen")
+    "Gitternetz mit Kopfzeile" (t "Gitternetz mit Kopfzeile")
+    "Linie darunter" (t "Linie darunter")
+    "Zusammen mit dem nächsten Objekt" (t "Zusammen mit dem nächsten Objekt")
+    "Schriftgrau (0 schwarz bis 200)" (t "Schriftgrau (0 schwarz bis 200)")
+    "Nichts offen: das Dokument lässt sich zur Prüfung einreichen." (t "Nichts offen: das Dokument lässt sich zur Prüfung einreichen.")
     "Revisionen, Prüfung und Freigabe des Formulars" (t "Revisionen, Prüfung und Freigabe des Formulars")
     "Das Formular im bisherigen Editor öffnen" (t "Das Formular im bisherigen Editor öffnen")
 }}</script>

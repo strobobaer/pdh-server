@@ -15,7 +15,7 @@
 <nav class="tabs" aria-label="{{t "Teil des Dokuments"}}">
 {{range .Teile}}<a class="tab{{if eq .Key $.Teil}} active{{end}}" href="/documents/{{$.ID}}/revisions/{{$.RevNum}}/edit?seite={{$.Seite}}&teil={{.Key}}"{{if eq .Key $.Teil}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
 <a class="tab" href="/documents/{{.ID}}/revisions/{{.RevNum}}/preview.pdf" target="_blank" rel="noopener"><i class="ti ti-eye"></i> {{t "Vorschau"}}</a>
-{{if .IsFill}}<a class="tab" href="/design/d/{{.ID}}/edit"><i class="ti ti-palette"></i> {{t "Im Designer öffnen"}}</a>{{end}}
+{{if or .IsFill .InDesigner}}<a class="tab" href="/design/d/{{.ID}}/edit"><i class="ti ti-palette"></i> {{t "Im Designer öffnen"}}</a>{{end}}
 </nav>
 {{if .Problems}}<div class="alert alert-warning" role="status"><b>{{t "Das muss vor der Prüfung noch behoben werden:"}}</b><ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 <form method="POST" action="/documents/{{.ID}}/revisions/{{.RevNum}}/edit" class="card" id="de-form">

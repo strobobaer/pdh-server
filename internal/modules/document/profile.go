@@ -80,11 +80,37 @@ func ProfileFor(k Kind) (Profile, bool) {
 		p.EditorActive = true
 		p.Props = append([]string{PropFont, PropColor, PropBg, PropBorder, PropAsset}, commonProps...)
 	default:
+		// Paket 5 (0.82.356): Protokolle, Scheine, Schichtplan und Mails werden im gemeinsamen Designer gestaltet
+		// (Zeichenfläche für Protokolle und Scheine; Planraster-Skizze und Mailtext für Plan und Mail).
+		p.EditorActive = true
 		p.Props = append([]string{PropFont, PropColor, PropBg, PropBorder, PropAsset}, commonProps...)
 	}
 	slices.Sort(p.Elements)
 	p.Elements = slices.Compact(p.Elements)
 	return p, true
+}
+
+// Gestaltungsweisen im Designer für Paket 5.
+const (
+	DesignCanvas = "canvas" // Zeichenfläche: Protokolle und Scheine
+	DesignPlan   = "plan"   // Schichtplan: Planraster-Skizze mit Schaltern
+	DesignMail   = "mail"   // Mail: Betreff und Text mit Variablen
+)
+
+// DesignKind: wie eine Art im Designer gestaltet wird (DesignCanvas, DesignPlan, DesignMail); leer bei Folie, Etikett und Formular.
+func DesignKind(k Kind) string {
+	info, ok := Info(k)
+	switch {
+	case !ok:
+		return ""
+	case info.Class == ClassProtocol || IsForm(k):
+		return DesignCanvas
+	case info.Class == ClassShift:
+		return DesignPlan
+	case info.Class == ClassMail:
+		return DesignMail
+	}
+	return ""
 }
 
 // Profiles: die Profile aller Dokumentarten (Arten des Programms plus Folie) in fester Reihenfolge.

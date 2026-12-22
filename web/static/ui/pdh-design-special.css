@@ -1,0 +1,24 @@
+/* Schichtplan-Skizze und Mail im Designer (design_special.gohtml, pdh-designer-special.js). Farben, Abstände, Ecken nur aus den
+   Gestaltungswerten (tokens.css); Skizze und Mail-Vorschau folgen dem Farbschema. */
+.ds-grid{display:grid;grid-template-columns:minmax(14rem,24rem) minmax(0,1fr);gap:var(--sp-3);align-items:start}
+.ds-form{max-height:none}
+.ds-form fieldset{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);margin:0 0 var(--sp-3)}
+.ds-form legend{font-weight:600;font-size:var(--fs-sm);padding:0 var(--sp-1)}
+.ds-form .check{display:flex;gap:var(--sp-2);align-items:flex-start;margin:var(--sp-1) 0;font-size:var(--fs-sm)}
+.ds-form textarea{width:100%;min-height:9rem}
+.ds-vars{display:flex;flex-wrap:wrap;gap:var(--sp-1);margin:var(--sp-1) 0 var(--sp-2)}
+.ds-preview{border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg3);padding:var(--sp-3);overflow:auto}
+.ds-sheet{background:var(--bg2);color:var(--text);border:1px solid var(--border);box-shadow:var(--shadow-card);margin:0 auto;max-width:100%;display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-3)}
+.ds-blk{border:1px dashed var(--border);border-radius:var(--r-s);padding:var(--sp-1) var(--sp-2);font-size:var(--fs-sm);color:var(--muted);background:var(--bg2)}
+.ds-blk b{color:var(--text)}
+.ds-grid-blk{flex:1 1 auto;min-height:7rem;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--bg3);color:var(--muted);font-weight:600}
+.ds-row{display:flex;gap:var(--sp-2);flex-wrap:wrap}
+.ds-mail{max-width:42rem;margin:0 auto;background:var(--bg2);color:var(--text);border:1px solid var(--border);padding:var(--sp-3)}
+.ds-mail-subject{font-weight:700;margin:0 0 var(--sp-2);overflow-wrap:anywhere}
+.ds-mail hr{border:0;border-top:1px solid var(--border);margin:var(--sp-2) 0}
+.ds-mail p{margin:0 0 var(--sp-2);overflow-wrap:anywhere}
+.ds-mail .ds-raw{font-style:italic;color:var(--muted)}
+.ds-mail .ds-foot{border-top:1px solid var(--border);padding-top:var(--sp-2);color:var(--muted);font-size:var(--fs-sm)}
+@media (max-width:1100px){
+  .ds-grid{grid-template-columns:minmax(0,1fr)}
+}
