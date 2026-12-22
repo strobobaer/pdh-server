@@ -20,6 +20,12 @@ im Kapitel „Versionen & Updates“ an.
 - Infobildschirm, Terminal und Bildschirmschoner zeigen Bilder, Formen und die laufende Uhr von Eigenen Folien. Die Vorschau im Editor und die Wiedergabe nutzen dieselbe Zeichenfunktion.
 - Hinweis unter der Zeichenfläche, wenn Schrift und Hintergrund kaum Kontrast haben.
 
+## [0.82.344] – 2026-12-22
+
+### Geändert
+
+- Easy-Modus: Beim Melden ist „Zustand der Anlage“ schon vorbelegt – bei einem Ticket „Anlage läuft“, bei einer Störung „Anlage steht“. Wer etwas anderes meint, tippt die andere Antwort an.
+
 ## [0.82.343] – 2026-12-22
 
 ### Neu
