@@ -985,7 +985,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/design/check", h.DesignCheck)
 	r.Post("/design/d/{id}/assets", h.DesignAssetUpload)
 	r.Get("/design/assets/{id}", h.DesignAssetFile)
-	r.Get("/design/d/{id}/edit", h.DesignSlideEdit)      // Profil Folie: Zeichenfläche (design_slide.go)
+	r.Get("/design/d/{id}/edit", h.DesignEdit)           // Zeichenfläche je Art: Folie (design_slide.go) oder Etikett (design_label.go)
+	r.Post("/design/d/{id}/label-save", h.DesignLabelSave)       // Profil Etikett: speichern (neue Revision)
+	r.Post("/design/d/{id}/label-preview", h.DesignLabelPreview) // Profil Etikett: Vorschau je Drucker
 	r.Post("/design/d/{id}/save", h.DesignSlideSave)     // Folie speichern (neue Revision)
 	r.Post("/design/d/{id}/duplicate", h.DesignSlideDuplicate)
 	r.Get("/design/d/{id}/pick", h.DesignSlidePick)        // Datenobjekte: Auswahl der Quellen (design_slide_data.go)

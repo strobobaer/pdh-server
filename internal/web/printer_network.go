@@ -337,6 +337,18 @@ func pdfText(p *fpdf.Fpdf, s string) string {
 	return p.UnicodeTranslatorFromDescriptor("")(s)
 }
 
+// pdfLatin1: wie pdfText, aber als UTF-8 für Aufrufe, die Zeichen als Zahl nachschlagen (SplitText): Typografisches wird
+// ersetzt, alles außerhalb von Latin-1 wird zu „?“. pdfText selbst bleibt unverändert, damit bestehende PDF gleich bleiben.
+func pdfLatin1(s string) string {
+	s = strings.NewReplacer("–", "-", "—", "-", "„", "\"", "“", "\"", "”", "\"", "‚", "'", "‘", "'", "’", "'", "…", "...", "›", ">", "×", "x", "•", "-").Replace(s)
+	return strings.Map(func(r rune) rune {
+		if r > 255 {
+			return '?'
+		}
+		return r
+	}, s)
+}
+
 func pdfQR(p *fpdf.Fpdf, text string, x, y, size float64) {
 	code, err := qr.Encode(text, qr.M)
 	if err != nil {

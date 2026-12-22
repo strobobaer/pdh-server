@@ -443,6 +443,7 @@ ti-sun-moon
 ti-table
 ti-table-export
 ti-tag
+ti-tags
 ti-target
 ti-target-arrow
 ti-telescope

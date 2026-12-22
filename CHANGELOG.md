@@ -16,6 +16,23 @@ im Kapitel „Versionen & Updates“ an.
 
 - Dashboard-Widget „Aktuelle Störungen“: Unter Einstellungen wählst du den Vorgang – Störung, Wartung, Ticket oder Aufgabe –, die Kachel heißt dann „Aktuelle Wartungen“, „Aktuelle Tickets“ usw. Die Liste hat keine feste Obergrenze mehr: je höher du die Kachel ziehst, desto mehr Einträge zeigt sie. Oben steht der Zähler aller offenen Vorgänge dieser Art (abschaltbar), und mit drei Symbolen schaltest du zwischen Liste, Kacheln und Board (Spalten nach Status) um.
 
+## [0.82.353] – 2026-12-22
+
+### Neu
+
+- Designer, Paket 3 „Etikett“: Etikettenvorlagen gestaltest du jetzt auf der Zeichenfläche des Bereichs Design – maßstäblich in mm, mit Beispieltexten, Größe aus der Liste oder frei, Felder ein- und ausblendbar, Rückgängig und Wiederholen.
+- Etiketten lassen sich drehen (0°, 90°, 180°, 270°) und bekommen neue Objekte: Freitext, Linie, Kasten und Barcode (Code 128, mit oder ohne Klartext darunter, Inhalt fest oder aus einem Feld).
+- „Vorschau je Drucker“ zeigt, was Zebra (203 und 300 dpi), DYMO und PDF aus dem Etikett machen, mit dem echten Druckcode und Hinweisen (Schrift, QR-Code oder Barcode zu fein, Element ragt über den Rand).
+- Neuer Schalter unter Formulare › Einstellungen: „Etiketten im alten Editor gestalten (Rückfall)“; der bisherige Editor bleibt außerdem über „Alter Editor“ erreichbar.
+
+### Geändert
+
+- „Bearbeiten“ einer Etikettenvorlage öffnet die Zeichenfläche des Designers (mit dem Recht „Design: gestalten und speichern“; wer „Etiketten gestalten“ hatte, hat es bekommen). Browser, PDF, Zebra und DYMO drucken ein Etikett ohne gedrehte oder zusätzliche Objekte Zeichen für Zeichen wie vorher; ein Prüftest hält das fest.
+
+### Behoben
+
+- Das PDF-Etikett konnte mit einer Fehlermeldung abbrechen, wenn ein mehrzeiliges Feld Zeichen außerhalb von Latin-1 enthielt (z. B. typografische Anführungszeichen).
+
 ## [0.82.352] – 2026-12-22
 
 ### Neu
@@ -29,6 +46,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Die Absenderprüfung zählt nur die oberste Zeile „Authentication-Results“ des vertrauten Microsoft-Servers; weiter unten eingefügte, gefälschte Zeilen gelten nicht. Besteht sie nicht, legt auch ein bekannter Absender nichts selbst an.
 - Ausführbare Dateien, Archive und Webseiten als Anhang werden nie übernommen; verseuchte oder nicht prüfbare Anhänge bleiben gesperrt und halten die Mail in der Prüfliste.
+
 ## [0.82.351] – 2026-12-22
 
 ### Neu
@@ -42,6 +60,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Neue Rechte „E-Mail-Eingang: Prüfliste ansehen und entscheiden“ und „E-Mail-Eingang: Administrator“ (Kategorie Vorgänge, nur überall). Sie sind zunächst nur der Rolle Administrator gegeben. Der Haken „Broker für E-Mail-Eingang“ gibt allein keinen Zugriff.
 - Anhänge aus Mails liegen in einem Ordner, den /uploads nie herausgibt; die Prüfliste liefert nur geprüfte Anhänge und nur als Download.
+
 ## [0.82.350] – 2026-12-22
 
 ### Neu

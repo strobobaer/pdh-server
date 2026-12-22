@@ -56,11 +56,20 @@ func labelElementToDoc(e labelElement) protocol.Element {
 		Style:  protocol.Style{Size: e.Size, Bold: e.Bold, Mono: e.Mono, Align: e.Align, Underline: e.Line},
 		Lines:  e.Lines, Max: e.Max, Prefix: e.Prefix, Hidden: !e.Visible,
 	}
+	el.ID, el.Name, el.Rot = e.ID, e.Name, e.Rot
 	switch e.Key {
 	case "qr":
 		el.Type = protocol.ElQR
 	case "logo":
 		el.Type, el.Field = "image", "logo"
+	case labelKeyXText:
+		el.Type = protocol.ElText
+	case labelKeyLine:
+		el.Type, el.Style.BorderW = protocol.ElLine, e.Th
+	case labelKeyBox:
+		el.Type, el.Style.BorderW = protocol.ElBox, e.Th
+	case labelKeyBarcode:
+		el.Type, el.Field, el.Hri = protocol.ElBarcode, e.Src, e.Hri
 	default:
 		el.Type, el.Field = "field", e.Key
 	}
@@ -69,14 +78,33 @@ func labelElementToDoc(e labelElement) protocol.Element {
 
 func labelElementFromDoc(el protocol.Element) labelElement {
 	key := el.Field
-	if el.Type == protocol.ElQR {
+	switch el.Type {
+	case protocol.ElQR:
 		key = "qr"
+	case protocol.ElText:
+		key = labelKeyXText
+	case protocol.ElLine:
+		key = labelKeyLine
+	case protocol.ElBox:
+		key = labelKeyBox
+	case protocol.ElBarcode:
+		key = labelKeyBarcode
 	}
-	return labelElement{
+	e := labelElement{
 		Key: key, X: el.X, Y: el.Y, W: el.W, H: el.H, Size: el.Style.Size, Bold: el.Style.Bold, Mono: el.Style.Mono,
 		Align: el.Style.Align, Max: el.Max, Lines: el.Lines, Line: el.Style.Underline, Prefix: el.Prefix, Text: el.Text,
-		Visible: !el.Hidden,
+		Visible: !el.Hidden, Rot: el.Rot,
 	}
+	if isLabelExtraKey(key) {
+		e.ID, e.Name = el.ID, el.Name
+		switch key {
+		case labelKeyLine, labelKeyBox:
+			e.Th = el.Style.BorderW
+		case labelKeyBarcode:
+			e.Src, e.Hri = el.Field, el.Hri
+		}
+	}
+	return e
 }
 
 // labelFromDefinition: Größe und Elemente aus einer Definition.

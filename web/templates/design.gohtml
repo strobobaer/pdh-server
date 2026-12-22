@@ -55,7 +55,8 @@
       <dt>{{t "Stand"}}</dt><dd>{{.State}} · {{t "Revision"}} {{.Rev}}</dd>
     </dl>
     <div class="dw-acts">
-      <a class="btn btn-small btn-primary" href="{{.Old}}"><i class="ti ti-pencil"></i> {{t "Im alten Editor öffnen"}}</a>
+      {{if .Edit}}<a class="btn btn-small btn-primary" href="{{.Edit}}"><i class="ti ti-pencil"></i> {{t "Im Designer öffnen"}}</a>{{end}}
+      <a class="btn btn-small{{if not .Edit}} btn-primary{{end}}" href="{{.Old}}"><i class="ti ti-pencil"></i> {{t "Im alten Editor öffnen"}}</a>
     </div>
     <p class="dw-why">{{if .CanEdit}}{{t "Gestalten: erlaubt"}}{{else}}{{t "Gestalten: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
     <p class="dw-why">{{if .CanRelease}}{{t "Freigeben: erlaubt"}}{{else}}{{t "Freigeben: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>

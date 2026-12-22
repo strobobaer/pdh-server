@@ -60,7 +60,7 @@ func fitLayout(l labelLayout, from labelSize, w, h float64) labelLayout {
 	out := labelLayout{Elements: append([]labelElement(nil), l.Elements...)}
 	for i := range out.Elements {
 		e := &out.Elements[i]
-		e.X, e.Y, e.W, e.H, e.Size = e.X*k, e.Y*k, e.W*k, e.H*k, e.Size*k
+		e.X, e.Y, e.W, e.H, e.Size, e.Th = e.X*k, e.Y*k, e.W*k, e.H*k, e.Size*k, e.Th*k
 	}
 	return out
 }

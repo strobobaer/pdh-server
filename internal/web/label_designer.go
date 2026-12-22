@@ -40,6 +40,27 @@ type labelElement struct {
 	Prefix  string  `json:"prefix"`
 	Text    string  `json:"text"` // Freitext
 	Visible bool    `json:"visible"`
+
+	// Seit 0.82.353 (Designer Paket 3): Drehung und frei platzierbare Zusatzelemente.
+	// Alles omitempty – ältere Layouts und ihre Ausgaben bleiben byte-gleich.
+	ID   string  `json:"id,omitempty"`   // Kennung eines Zusatzelements (a-z, 0-9, _ -)
+	Name string  `json:"name,omitempty"` // Anzeigename im Designer
+	Rot  int     `json:"rot,omitempty"`  // Drehung im Uhrzeigersinn: 0, 90, 180, 270 (nicht bei QR/Logo)
+	Th   float64 `json:"th,omitempty"`   // Strichstärke Linie/Kasten in mm
+	Src  string  `json:"src,omitempty"`  // Barcode: Feld, dessen Wert kodiert wird (leer = Text)
+	Hri  bool    `json:"hri,omitempty"`  // Barcode: Klartext darunter
+}
+
+// Zusatzelemente: gibt es beliebig oft, ohne Katalogfeld.
+const (
+	labelKeyXText   = "xtext"   // weiterer Freitext
+	labelKeyLine    = "line"    // Linie
+	labelKeyBox     = "box"     // Kasten (Rahmen)
+	labelKeyBarcode = "barcode" // Code 128
+)
+
+func isLabelExtraKey(k string) bool {
+	return k == labelKeyXText || k == labelKeyLine || k == labelKeyBox || k == labelKeyBarcode
 }
 
 type labelLayout struct {
@@ -140,7 +161,7 @@ func (l *labelLayout) shows(key string) bool {
 func (e labelElement) text(it labelItem) string {
 	var v string
 	key := e.Key
-	if it.Values != nil && key != "text" { // Anlage, IT, Kanban: die Werte stehen fertig im Etikett
+	if it.Values != nil && key != "text" && key != labelKeyXText { //Anlage, IT, Kanban: die Werte stehen fertig im Etikett
 		v, key = it.Values[key], ""
 	}
 	switch key {
@@ -164,7 +185,7 @@ func (e labelElement) text(it labelItem) string {
 		v = it.EAN
 	case "min":
 		v = strings.TrimSpace(it.MinQty + " " + it.Unit)
-	case "text":
+	case "text", labelKeyXText:
 		v = e.Text
 	}
 	v = strings.TrimSpace(printSafe(v))
@@ -189,9 +210,10 @@ func (e labelElement) wrapsPath(t string) bool {
 // ── Browser-Druck ─────────────────────────────────────────────
 
 type labelPart struct {
-	Kind  string // qr|logo|text
+	Kind  string // qr|logo|text|html
 	Style template.CSS
 	Text  string
+	HTML  template.HTML // nur Kind "html": Barcode, Linie, Kasten (vom Server erzeugt, Werte maskiert)
 }
 
 func (l *labelLayout) parts(it labelItem, logo string) []labelPart {
@@ -201,6 +223,15 @@ func (l *labelLayout) parts(it labelItem, logo string) []labelPart {
 			continue
 		}
 		css := fmt.Sprintf("left:%.2fmm;top:%.2fmm;width:%.2fmm;height:%.2fmm;", e.X, e.Y, e.W, e.H)
+		if e.Rot != 0 {
+			css += fmt.Sprintf("transform:rotate(%ddeg);", e.Rot)
+		}
+		if isLabelExtraKey(e.Key) && e.Key != labelKeyXText {
+			if p, ok := e.extraPart(it, css); ok {
+				out = append(out, p)
+			}
+			continue
+		}
 		switch e.Key {
 		case "qr":
 			if it.URL != "" {
@@ -252,19 +283,36 @@ func drawLayoutPDF(p *fpdf.Fpdf, l *labelLayout, it labelItem, x0, y0 float64) {
 		if !e.Visible {
 			continue
 		}
+		if e.Rot != 0 { // im Uhrzeigersinn um die Mitte des Rahmens (fpdf dreht gegen den Uhrzeigersinn)
+			p.TransformBegin()
+			p.TransformRotate(-float64(e.Rot), x0+e.X+e.W/2, y0+e.Y+e.H/2)
+			drawElementPDF(p, e, it, x0, y0)
+			p.TransformEnd()
+			continue
+		}
+		drawElementPDF(p, e, it, x0, y0)
+	}
+}
+
+func drawElementPDF(p *fpdf.Fpdf, e labelElement, it labelItem, x0, y0 float64) {
+	{
 		x, y := x0+e.X, y0+e.Y
+		if isLabelExtraKey(e.Key) && e.Key != labelKeyXText {
+			drawExtraPDF(p, e, it, x, y)
+			return
+		}
 		switch e.Key {
 		case "qr":
 			if it.URL != "" {
 				pdfQR(p, it.URL, x, y, math.Min(e.W, e.H))
 			}
-			continue
+			return
 		case "logo":
-			continue // Logo nur im Browser-Druck
+			return // Logo nur im Browser-Druck
 		}
 		t := e.text(it)
 		if t == "" {
-			continue
+			return
 		}
 		family, style := "Helvetica", ""
 		if e.Mono {
@@ -280,7 +328,7 @@ func drawLayoutPDF(p *fpdf.Fpdf, l *labelLayout, it labelItem, x0, y0 float64) {
 			}
 			if p.GetStringWidth(pdfText(p, t)) > e.W && e.wrapsPath(t) {
 				drawPathPDF(p, t, x, y, e.W, 2, e.H)
-				continue
+				return
 			}
 		}
 		lh := e.Size * 0.3528 * 1.15 // pt → mm, Zeilenabstand
@@ -292,9 +340,9 @@ func drawLayoutPDF(p *fpdf.Fpdf, l *labelLayout, it labelItem, x0, y0 float64) {
 		if e.Lines <= 1 {
 			p.SetXY(x, y)
 			p.CellFormat(e.W, math.Min(e.H, lh), pdfText(p, fitPDF(p, t, e.W)), border, 0, align, false, 0, "")
-			continue
+			return
 		}
-		lines := p.SplitText(t, e.W)
+		lines := p.SplitText(pdfLatin1(t), e.W) // SplitText schlägt Zeichen als Zahl nach: vorher auf Latin-1 bringen
 		if len(lines) > e.Lines {
 			lines = lines[:e.Lines]
 			lines[e.Lines-1] = fitPDF(p, lines[e.Lines-1]+"…", e.W)
@@ -322,6 +370,10 @@ func zplLayoutLabel(l *labelLayout, it labelItem, s labelSize, z zebraSettings, 
 			continue
 		}
 		x, y, w, hgt := dots(e.X*sx), dots(e.Y*sy), dots(e.W*sx), dots(e.H*sy)
+		if isLabelExtraKey(e.Key) && e.Key != labelKeyXText {
+			zplExtra(&b, e, it, z, sx, sy)
+			continue
+		}
 		switch e.Key {
 		case "qr":
 			if it.URL != "" {
@@ -334,6 +386,11 @@ func zplLayoutLabel(l *labelLayout, it labelItem, s labelSize, z zebraSettings, 
 		t := e.text(it)
 		if t == "" {
 			continue
+		}
+		orient := "N"
+		if e.Rot != 0 { // gedreht: Orientierung R/I/B, Ursprung links oben im gedrehten Rahmen
+			orient = zplOrient(e.Rot)
+			x, y = zplRotBox(e.Rot, x, y, w, hgt)
 		}
 		fh := int(e.Size * math.Min(sx, sy) * float64(z.DPI) / 72)
 		if e.Lines == 1 { // lange Texte kleiner setzen statt abschneiden
@@ -348,8 +405,8 @@ func zplLayoutLabel(l *labelLayout, it labelItem, s labelSize, z zebraSettings, 
 		if e.Bold {
 			fw = fh * 11 / 10
 		}
-		fmt.Fprintf(&b, "^FO%d,%d^A0N,%d,%d^FB%d,%d,0,%s^FD%s^FS", x, y, fh, fw, w, e.Lines, align, zplText(t))
-		if e.Line {
+		fmt.Fprintf(&b, "^FO%d,%d^A0%s,%d,%d^FB%d,%d,0,%s^FD%s^FS", x, y, orient, fh, fw, w, e.Lines, align, zplText(t))
+		if e.Line && e.Rot == 0 {
 			fmt.Fprintf(&b, "^FO%d,%d^GB%d,%d,%d^FS", x, y+hgt, w, 2, 2)
 		}
 	}
@@ -368,6 +425,10 @@ func dymoLayoutLabel(l *labelLayout, it labelItem, s labelSize, t dymoLabelType,
 			continue
 		}
 		x, y, w, hgt := twips(e.X*sx), twips(e.Y*sy), twips(e.W*sx), twips(e.H*sy)
+		if isLabelExtraKey(e.Key) && e.Key != labelKeyXText {
+			b.WriteString(dymoExtra(e, it, sx, sy))
+			continue
+		}
 		switch e.Key {
 		case "qr":
 			if it.URL != "" {
@@ -382,7 +443,14 @@ func dymoLayoutLabel(l *labelLayout, it labelItem, s labelSize, t dymoLabelType,
 			continue
 		}
 		align := map[string]string{"left": "Left", "center": "Center", "right": "Right"}[e.Align]
-		b.WriteString(dymoText(strings.ToUpper(e.Key), txt, e.Size*math.Min(sx, sy), e.Bold, x, y, w, hgt, align))
+		name := strings.ToUpper(e.Key)
+		if e.ID != "" {
+			name = strings.ToUpper(e.ID)
+		}
+		if e.Rot != 0 { // Bounds sind der gedrehte Umriss um die Mitte
+			x, y, w, hgt = rotBounds(e.Rot, x, y, w, hgt)
+		}
+		b.WriteString(dymoRotate(dymoText(name, txt, e.Size*math.Min(sx, sy), e.Bold, x, y, w, hgt, align), e.Rot))
 	}
 	b.WriteString(`</DieCutLabel>`)
 	return b.String()
@@ -421,6 +489,17 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	// Paket 3 (0.82.353): Standard ist die Zeichenfläche des Designers; ?alt=1 öffnet den alten Editor, der Rückfall-Schalter
+	// (Dokumente-Einstellungen) und ein fehlendes Recht design.edit lassen es beim alten Editor.
+	if q.Get("alt") != "1" && t.Rev > 0 {
+		if href := h.labelEditHref(r, t.ID); !strings.HasPrefix(href, "/labels/") {
+			if p := q.Get("part"); p != "" {
+				href += "?part=" + url.QueryEscape(p)
+			}
+			http.Redirect(w, r, href, http.StatusSeeOther)
+			return
+		}
+	}
 	d := LabelDesignerData{
 		BaseData: h.baseData(r, "labels-designer", "Etiketten-Designer", "Verwaltung"),
 		ID:       t.ID, Kind: t.Kind, KindLabel: labelKindLabel(t.Kind), Name: t.Name, Version: labelVersion(t.UpdatedAt),
