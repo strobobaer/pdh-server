@@ -5937,6 +5937,7 @@
  "Die Störung hat keine Anlage – eine Stillstandszeit lässt sich nicht eintragen.": "Arızanın bir tesisi yok – duruş süresi girilemez.",
  "Keine Berechtigung, eine Stillstandszeit zu erfassen.": "Duruş süresi kaydetme yetkiniz yok.",
  "Die Stillstandszeit konnte nicht geprüft werden.": "Duruş süresi denetlenemedi.",
+ "Die Stillstandszeit muss eine ganze Zahl in Minuten sein.": "Duruş süresi tam sayı olarak dakika cinsinden girilmelidir.",
  "Diesen Stillstandsgrund gibt es an der Anlage nicht.": "Bu duruş nedeni bu tesiste yok.",
  "Zu dieser Störung gibt es schon einen Stillstand – es wurde kein zweiter angelegt.": "Bu arıza için zaten bir duruş var – ikincisi oluşturulmadı.",
  "An der Anlage gibt es in diesem Zeitraum schon einen Stillstand – es wurde kein zweiter angelegt.": "Tesiste bu dönemde zaten bir duruş var – ikincisi oluşturulmadı.",

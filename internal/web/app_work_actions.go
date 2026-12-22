@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -40,6 +41,20 @@ const (
 type appInputErr struct{ msg string }
 
 func (e appInputErr) Error() string { return e.msg }
+
+// appForbiddenErr: fehlendes Recht für eine Angabe (z. B. Stillstandszeit) mit Meldung (→ 403 app_no_permission).
+type appForbiddenErr struct{ msg string }
+
+func (e appForbiddenErr) Error() string { return e.msg }
+
+// appNoteKey: Zeiger auf einen Hinweis, den ein schreibender Weg für die Antwort hinterlässt (Feld "hint").
+type appNoteKey struct{}
+
+func appSetNote(ctx context.Context, note string) {
+	if p, ok := ctx.Value(appNoteKey{}).(*string); ok {
+		*p = note
+	}
+}
 
 // appNotFoundErr: Teil des Vorgangs (z. B. Checklistenpunkt) gibt es nicht (→ 404 app_not_found).
 type appNotFoundErr struct{}
@@ -141,7 +156,8 @@ func (h *Handler) appWorkWrite(w http.ResponseWriter, r *http.Request, only, op 
 		appJSONErr(w, http.StatusRequestEntityTooLarge, "app_too_large", "app_too_large")
 		return
 	}
-	if err := run(ctx, completionKinds[kind], id, getUser(r).ID, body); err != nil {
+	note := ""
+	if err := run(context.WithValue(ctx, appNoteKey{}, &note), completionKinds[kind], id, getUser(r).ID, body); err != nil {
 		h.appWorkRunErr(w, err, kind, id)
 		return
 	}
@@ -153,7 +169,7 @@ func (h *Handler) appWorkWrite(w http.ResponseWriter, r *http.Request, only, op 
 	if appWorkDenied(w, p) {
 		return
 	}
-	h.appWorkRespond(w, r, kind, id, p)
+	h.appWorkRespondHint(w, r, kind, id, p, note)
 }
 
 // appWorkRunErr beantwortet einen Fehler beim Schreiben: 404 (Teil fehlt), 409 (Konflikt), 423 (Auftrag
@@ -161,6 +177,11 @@ func (h *Handler) appWorkWrite(w http.ResponseWriter, r *http.Request, only, op 
 func (h *Handler) appWorkRunErr(w http.ResponseWriter, err error, kind, id string) {
 	if errors.As(err, new(appNotFoundErr)) {
 		appJSONErr(w, http.StatusNotFound, "app_not_found", "app_not_found")
+		return
+	}
+	var fe appForbiddenErr
+	if errors.As(err, &fe) {
+		appJSONErr(w, http.StatusForbidden, "app_no_permission", fe.msg)
 		return
 	}
 	if errors.Is(err, maintenance.ErrStepGone) { // Checkliste geändert: neu laden
@@ -329,6 +350,9 @@ func (h *Handler) AppWorkFinishAPI(w http.ResponseWriter, r *http.Request) {
 				Text      string `json:"text"`
 				NoParts   bool   `json:"no_parts"`
 				RootCause string `json:"root_cause"`
+				// Stillstandszeit einer Störung (Minuten, leer/0 = keine) und optional der Grund (resolve_downtime.go)
+				DowntimeMinutes  int    `json:"downtime_minutes"`
+				DowntimeReasonID string `json:"downtime_reason_id"`
 			}
 			if err := appDecode(body, &in); err != nil {
 				return err
@@ -344,6 +368,22 @@ func (h *Handler) AppWorkFinishAPI(w http.ResponseWriter, r *http.Request) {
 			if !h.completionService(k.Type) {
 				return errNoService
 			}
+			// Stillstandszeit vor dem ersten Schreiben prüfen: Fehler = Abbruch, die Störung bleibt offen
+			var dtPlan *completionDowntimePlan
+			if k.Type == "fault" {
+				var code int
+				var perr error
+				if dtPlan, code, perr = h.faultDowntimeCheck(r, id, in.DowntimeMinutes, in.DowntimeReasonID); perr != nil {
+					msg := h.downtimeFailText(r, code, perr)
+					if code == http.StatusForbidden {
+						return appForbiddenErr{msg}
+					}
+					if code == http.StatusInternalServerError {
+						return perr
+					}
+					return appInputErr{msg}
+				}
+			}
 			if text != "" {
 				dup, err := h.appSameActionRecent(ctx, k, id, uid, text)
 				if err != nil {
@@ -355,7 +395,14 @@ func (h *Handler) AppWorkFinishAPI(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			return h.completionFinish(ctx, k, id, &completionRequest{Comment: text, NoParts: in.NoParts, RootCause: cause}, uid, 0)
+			if err := h.completionFinish(ctx, k, id, &completionRequest{Comment: text, NoParts: in.NoParts, RootCause: cause}, uid, 0); err != nil {
+				return err
+			}
+			// Ende = jetzt; scheitert das Anlegen, bleibt der Abschluss gültig (Hinweis "hint" der Antwort)
+			if _, note := h.completionDowntimeCreate(context.WithoutCancel(ctx), h.requestLang(r), dtPlan, id, uid, time.Now()); note != "" {
+				appSetNote(ctx, note)
+			}
+			return nil
 		})
 }
 

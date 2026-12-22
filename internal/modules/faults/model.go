@@ -134,4 +134,8 @@ type ResolveInput struct {
 	Resolution    string `json:"resolution"`
 	RootCause     string `json:"root_cause"`
 	NoPartsNeeded bool   `json:"no_parts_needed"`
+	// Stillstandszeit in Minuten (leer/0 = kein Stillstand, höchstens 31 Tage) und optional der Grund
+	// (Kennung aus den Gründen der Anlage); braucht das Recht downtime.edit an der Anlage (0.82.323).
+	DowntimeMinutes  int    `json:"downtime_minutes"`
+	DowntimeReasonID string `json:"downtime_reason_id"`
 }
