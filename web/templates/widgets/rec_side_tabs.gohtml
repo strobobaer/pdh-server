@@ -1,0 +1,30 @@
+{{/*
+  Kartenreihe „Maßnahmen | Meldungen | Kommentare | Dokumente | Ursachen“ in der Übersicht von Störung,
+  Ticket, Aufgabe und Wartungsauftrag (0.82.320, Wunsch des Anwenders 22.12.2026: links neben den Details,
+  in eigenen Feldern, darüber Auswahlknöpfe). Eine Leiste (role=tablist), darunter genau ein Feld (Karte).
+  Parameter: Kind (Art im Baustein: fault, ticket, task, maintenance), ID, Module (Anhangsart: fault, ticket,
+  task, maintenance_task), Cause (true: Feld „Ursachen“), DocsID (true: das Feld „Dokumente“ trägt die
+  Galerie mit id attachments-<ID> – nur, wo die Seite keinen eigenen Reiter „Dokumente“ hat).
+  Die Felder Maßnahmen, Meldungen, Kommentare und Ursachen lädt ein einziger Aufruf (…/feed?view=side,
+  Vorlage wa-side) beim ersten Sichtbarwerden; das Feld „Dokumente“ ist die Galerie samt Hochladen
+  (pdh-attachments.js füllt jede Galerie mit data-attach-ref). Auswahl und Zähler: pdh-side.js.
+*/}}
+{{define "rec-side-tabs"}}
+<section class="rec-side" data-pin-label="{{t "Dauerhaft anzeigen"}}" data-side="{{.Kind}}:{{.ID}}" data-side-cause="{{if .Cause}}1{{else}}0{{end}}" aria-label="{{t "Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen"}}">
+  <div class="rec-side-bar" role="tablist" aria-label="{{t "Anzeige wählen"}}">
+    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-actions-{{.ID}}" data-side-tab="actions" aria-controls="rec-side-actions-{{.ID}}" aria-selected="false" tabindex="-1">{{t "Maßnahmen"}} <b data-side-n></b></button>
+    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-chat-{{.ID}}" data-side-tab="chat" aria-controls="rec-side-chat-{{.ID}}" aria-selected="false" tabindex="-1">{{t "Meldungen"}} <b data-side-n></b></button>
+    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-comments-{{.ID}}" data-side-tab="comments" aria-controls="rec-side-comments-{{.ID}}" aria-selected="false" tabindex="-1">{{t "Kommentare"}} <b data-side-n></b></button>
+    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-docs-{{.ID}}" data-side-tab="docs" aria-controls="rec-side-docs-{{.ID}}" aria-selected="false" tabindex="-1">{{t "Dokumente"}} <b data-side-n></b></button>
+    {{if .Cause}}<button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-cause-{{.ID}}" data-side-tab="cause" aria-controls="rec-side-cause-{{.ID}}" aria-selected="false" tabindex="-1">{{t "Ursachen"}} <b data-side-n></b></button>{{end}}
+  </div>
+  <div class="card rec-side-card">
+    <div class="rec-sub rec-side-load" data-side-loader hx-get="/work/{{.Kind}}/{{.ID}}/feed?view=side" hx-trigger="intersect once" hx-swap="outerHTML">{{t "Wird geladen…"}}</div>
+    <div class="rec-side-pane" role="tabpanel" id="rec-side-docs-{{.ID}}" aria-labelledby="rec-side-tab-docs-{{.ID}}" data-side-pane="docs" tabindex="0" hidden>
+      <div{{if .DocsID}} id="attachments-{{.ID}}"{{end}} data-attach-ref="{{.Module}}:{{.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
+      {{template "work-upload-buttons" (dict "Module" .Module "ID" .ID)}}
+    </div>
+  </div>
+</section>
+<script src="{{uiURL "pdh-side.js"}}"></script>
+{{end}}

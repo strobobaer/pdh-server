@@ -73,6 +73,7 @@
 
 /* Mitte im Baum-Modus: Reiter im Band und als Auswahl „Reiter“, ohne alte Filter-Spalte und Vorschau */
 .wt-main .rec-tabs{display:none}
+.wt-main .rec-tabs.rec-tabs-pin{display:flex}
 .wt .wa-split{display:block}
 .wt .wa-tree,.wt .wa-peek,.wt .kvp-chips{display:none}
 .wt-tabsel{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-3);font-size:var(--fs-sm);color:var(--muted)}

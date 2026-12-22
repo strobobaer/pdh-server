@@ -33,22 +33,29 @@ function attachmentCard(a, refType, refId){
   </div>`;
 }
 async function loadAttachmentGallery(refType, refId) {
-  const container = document.getElementById('attachments-'+refId);
-  if(!container) return;
-  container.classList.add('attachment-gallery');
-  container.style.display = 'grid';
-  container.style.flexWrap = '';
-  container.style.gap = '10px';
-  container.innerHTML = '<div style="font-size:12px;color:var(--muted)">Lade Galerie...</div>';
+  // jede Galerie dieses Datensatzes (die Seite kann dieselbe zweimal zeigen, z. B. Reiter und Kartenreihe der Übersicht)
+  const found = [...document.querySelectorAll('[data-attach-ref]')].filter(el => el.dataset.attachRef === refType+':'+refId);
+  const byId = document.getElementById('attachments-'+refId);
+  if(byId && !found.includes(byId)) found.push(byId);
+  if(!found.length) return;
+  found.forEach(container => {
+    container.classList.add('attachment-gallery');
+    container.style.display = 'grid';
+    container.style.flexWrap = '';
+    container.style.gap = '10px';
+    container.innerHTML = '<div style="font-size:12px;color:var(--muted)">Lade Galerie...</div>';
+  });
+  const show = html => found.forEach(container => { container.innerHTML = html; });
   try {
     const res = await fetch('/api/v1/attachments/'+refType+'/'+refId, {headers:attachmentAuth()});
     const json = await res.json();
     if(!res.ok || !json.success) throw new Error(json.error || 'Galerie konnte nicht geladen werden');
     const files = json.data || [];
-    container.innerHTML = files.length ? files.map(a => attachmentCard(a, refType, refId)).join('') : '<div style="font-size:12px;color:var(--muted)">Keine Bilder oder Dokumente vorhanden</div>';
+    show(files.length ? files.map(a => attachmentCard(a, refType, refId)).join('') : '<div style="font-size:12px;color:var(--muted)">Keine Bilder oder Dokumente vorhanden</div>');
   } catch(err) {
-    container.innerHTML = '<div style="font-size:12px;color:var(--red)">Fehler: '+escapeAttr(err.message || err)+'</div>';
+    show('<div style="font-size:12px;color:var(--red)">Fehler: '+escapeAttr(err.message || err)+'</div>');
   }
+  document.dispatchEvent(new CustomEvent('pdh:gallery', {detail:{refType:refType, refId:refId}}));
 }
 async function uploadFiles(input, refType, refId) {
   if(!input.files.length) return;
@@ -164,9 +171,10 @@ async function pdhRefreshDoc(partId, attId, btn) {
   if(btn) btn.disabled = false;
 }
 function initAttachmentGalleries(){
+  const seen = new Set(); // ein Datensatz, ein Aufruf – auch wenn die Seite die Galerie zweimal zeigt
   document.querySelectorAll('[data-attach-ref]').forEach(el => {
     const [refType, refId] = String(el.dataset.attachRef || '').split(':');
-    if(refType && refId) loadAttachmentGallery(refType, refId);
+    if(refType && refId && !seen.has(el.dataset.attachRef)){ seen.add(el.dataset.attachRef); loadAttachmentGallery(refType, refId); }
   });
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAttachmentGalleries);
