@@ -84,7 +84,7 @@ func TestConnPollInterval(t *testing.T) {
 	}
 }
 
-// Vorgabe zur Serverlast: Takt nur 5 bis 30 Minuten, für Profil und VPN.
+// Takt nur 1 bis 30 Minuten (seit 0.82.336, vorher 5 bis 30), für Profil und VPN.
 func TestConnPollIntervalBounds5to30(t *testing.T) {
 	vpn := func(v string) map[string]string { return map[string]string{"route": "vpn:abc", "vpn_poll_minutes": v} }
 	cases := []struct {
@@ -94,13 +94,13 @@ func TestConnPollIntervalBounds5to30(t *testing.T) {
 		want    time.Duration
 	}{
 		{"Profil 0 -> 5", nil, 0, 5 * time.Minute},
-		{"Profil 1 -> 5", nil, 1, 5 * time.Minute},
+		{"Profil 1", nil, 1, 1 * time.Minute},
 		{"Profil 5", nil, 5, 5 * time.Minute},
 		{"Profil 30", nil, 30, 30 * time.Minute},
 		{"Profil 31 -> 30", nil, 31, 30 * time.Minute},
 		{"Profil 1440 -> 30", nil, 1440, 30 * time.Minute},
 		{"VPN 0 -> 5", vpn("0"), 10, 5 * time.Minute},
-		{"VPN 4 -> 5", vpn("4"), 10, 5 * time.Minute},
+		{"VPN 4", vpn("4"), 10, 4 * time.Minute},
 		{"VPN 30", vpn("30"), 10, 30 * time.Minute},
 		{"VPN 31 -> 30", vpn("31"), 10, 30 * time.Minute},
 		{"VPN 99999 -> 30", vpn("99999"), 10, 30 * time.Minute},

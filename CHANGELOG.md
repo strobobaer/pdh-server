@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.335] – 2026-12-22
+## [0.82.339] – 2026-12-22
 
 ### Neu
 
@@ -23,6 +23,14 @@ im Kapitel „Versionen & Updates“ an.
 - Das PDH löscht bei jeder Anfrage an pgAdmin alle vom Browser gesendeten Kopfzeilen mit einem Benutzernamen (auch in der Schreibweise mit Unterstrich) und setzt die Kopfzeile nur selbst – nur für angemeldete PDH-Administratoren, nur bei eingeschaltetem Haken und nur mit einem sicheren Benutzernamen (Buchstaben, Ziffern, `. _ - @`, höchstens 64 Zeichen); sonst wird die Anfrage abgewiesen.
 - Der Haken lässt sich nur einschalten, wenn pgAdmin ausschließlich über 127.0.0.1 erreichbar ist (das PDH prüft Adresse und die anderen Adressen des Servers); wird die Anbindung später unsicher, setzt das PDH die Kopfzeile nicht mehr.
 - Neues Recht „pgAdmin-Anmeldung über das PDH ein- und ausschalten“ (nur überall); Rollen und Personen mit „Server-Einstellungen“ übernehmen es beim Update. Ein- und Ausschalten steht im Server-Protokoll.
+
+## [0.82.336] – 2026-12-22
+
+### Geändert
+- Der hereinkommende Takt eines Abgleich-Profils (und der Abfragetakt über VPN) lässt sich jetzt auf 1 bis 30 Minuten einstellen (bisher 5 bis 30). Ist nichts gesetzt, bleibt es bei 5 Minuten.
+
+### Behoben
+- Im Abgleich (neuer Rahmen) stehen die sieben Schritte eines Profils (Quelle, Ziel, Zuordnungen, Kommentare, Rückmeldung, Test, Betrieb) wieder als Knöpfe oben im Profil; sie waren dort ausgeblendet.
 
 ## [0.82.334] – 2026-12-22
 
