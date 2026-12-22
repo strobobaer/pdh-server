@@ -286,6 +286,10 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 		d.Note = "Am Gerät nur lesen."
 	}
 
+	// view=msgs: Reiter „Meldungen“ der Detailseite (und Block in der Übersicht): nur die Meldungsliste, alle Zeilen
+	if r.URL.Query().Get("view") == "msgs" {
+		d.View, d.PostURL, all = "msgs", d.PostURL+"?view=msgs", "msgs"
+	}
 	n := feedStep
 	if all != "" {
 		n = feedAllRows

@@ -101,6 +101,8 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Änderungen</a>
 </div>
 
+{{template "rec-pins" "infra"}}
+<div class="rec-panes">
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
   {{if .CanEditInfra}}
@@ -170,6 +172,7 @@
   </div>
 </div>
 
+<div class="rec-pin-dock" data-pin-dock></div>
 <!-- ── Stammdaten (alles in einem Formular) ── -->
 {{if .CanEditInfra}}
 <div class="rec-pane" data-pane="master">
@@ -574,6 +577,7 @@
 
 <!-- ── Änderungen ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "infrastructure" "ID" .Node.ID)}}</div>
+</div>
 {{end}}
 
 {{/* Eintrag im Reiter „Prüfungen & Nachweise“: O = obligationView, K = obligationKindView (Art mit Rechten).
