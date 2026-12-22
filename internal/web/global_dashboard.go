@@ -199,6 +199,8 @@ type boardBlockView struct {
 	FrameH int
 	Reload int
 	Doc    docView // Baustein „Dokumente“
+	// Baustein „Grafana“ (grafana_widget.go): Zustand und geprüfte Adresse des Rahmens
+	Grafana grafanaWidgetData
 }
 
 func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board *leitstand) {
@@ -282,6 +284,14 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 				v.FrameH = 480
 			}
 			v.Reload, _ = strconv.Atoi(bl.Config["reload"])
+		}
+		if bl.Type == "grafana" {
+			// Grafana verlangt eine Anmeldung mit „Statistik ansehen“ (überall): Gäste und Wandbildschirme ohne Anmeldung sehen nur einen Hinweis
+			v.Grafana = h.grafanaState(ctx, bl.Config, loggedIn && h.statisticsAllForUID(ctx, h.sessionUserID(r)))
+			v.FrameH, _ = strconv.Atoi(bl.Config["height"])
+			if v.FrameH == 0 {
+				v.FrameH = 360
+			}
 		}
 		if bl.Type == "dokumente" {
 			v.Doc = h.docViewFor(ctx, bl.Config, 420)

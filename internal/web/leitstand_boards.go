@@ -77,6 +77,7 @@ var boardBlockDefs = []boardBlockDef{
 	{"hinweis", "Hinweistext", "ti-info-circle", "Freier Text, z. B. Ansprechpartner, Schichtinfo oder Sicherheitshinweis", 2, false, "text"},
 	{"links", "Andere Leitstände", "ti-arrows-exchange", "Knöpfe, die andere Leitstände öffnen", 2, false, "boards"},
 	{"dokumente", "Dokumente", "ti-files", "Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab, z. B. Arbeitsanweisungen oder Aushänge", 2, false, "docs"},
+	{"grafana", "Grafana", "ti-chart-line", "Ein Grafana-Dashboard oder einzelnes Panel eingebettet (nur für angemeldete Personen mit Recht „Statistik ansehen“)", 2, false, "grafana"},
 	{"webseite", "Webseite", "ti-world-www", "Externe Seite eingebettet, z. B. Anlagenvisualisierung, Wetter oder Intranet (die Seite muss das Einbetten erlauben)", 4, false, "url"},
 }
 
@@ -148,6 +149,12 @@ func sanitizeBoardBlocks(in []BoardBlock) []BoardBlock {
 			cfg["boards"] = strings.Join(ids, ",")
 		case "docs":
 			cleanDocConfig(b.Config, cfg)
+		case "grafana":
+			grafanaCleanConfig(b.Config, cfg)
+			// Höhe in Pixeln, 150–2000 (wie „Webseite“)
+			if hgt, err := strconv.Atoi(strings.TrimSpace(b.Config["height"])); err == nil {
+				cfg["height"] = strconv.Itoa(min(max(hgt, 150), 2000))
+			}
 		case "url":
 			if u := boardEmbedURL(b.Config["url"]); u != "" {
 				cfg["url"] = u

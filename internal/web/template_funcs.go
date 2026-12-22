@@ -34,6 +34,8 @@ func TemplateFuncs() template.FuncMap {
 		"wvDays":       widgetDays,        // Zeitspanne der Fälligkeit (Tage)
 		"dwDevices":    dwDeviceList,     // „Anzeigen auf“ der Startseiten-Kacheln (dashboard_widgets.go)
 		"dwBgColors":   dwBgColorList,     // Hintergrund der Startseiten-Kacheln (dashboard_widgets.go)
+		"grafanaRanges":    grafanaRangeList,   // Zeitraum des Widgets „Grafana“ (grafana_widget.go)
+		"grafanaRefreshes": grafanaRefreshList, // Aktualisierung des Widgets „Grafana“
 		"quickAreas":   quickAreaChoices,  // Bereiche für das Widget Schnellstart (quickstart.go)
 		"gridCard":     gridTemplateCard,  // leere Kachel für die Rastervorlage (widget_grid.go)
 		"obOptions":    obligationOptions, // Auswahllisten der Angaben je Art im Reiter „Prüfungen & Nachweise“

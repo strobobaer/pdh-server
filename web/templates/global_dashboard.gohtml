@@ -508,6 +508,10 @@ body{padding-bottom:64px}</style>{{end}}
     {{else if eq .Type "kalender"}}<div class="ls-calbox" data-ls-calbox><span style="color:var(--muted);font-size:13px">Kalender lädt …</span></div>
     {{else if eq .Type "hinweis"}}<div class="ls-note">{{index .Config "text"}}</div>
     {{else if eq .Type "webseite"}}{{if .URL}}<div class="ls-web" style="height:{{.FrameH}}px"><iframe src="{{.URL}}" title="{{.Title}}" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" allow="fullscreen" data-ls-reload="{{.Reload}}"></iframe></div>{{else}}<span style="color:var(--muted);font-size:13px">Keine Adresse eingetragen.</span>{{end}}
+    {{else if eq .Type "grafana"}}{{if eq .Grafana.State "ok"}}<div class="ls-web" style="height:{{.FrameH}}px"><iframe src="{{.Grafana.Src}}" title="{{.Title}}" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms" allow="fullscreen"></iframe></div>
+      {{else if eq .Grafana.State "unset"}}<span style="color:var(--muted);font-size:13px">{{t "Grafana ist nicht eingerichtet."}}</span>
+      {{else if eq .Grafana.State "noaccess"}}<span style="color:var(--muted);font-size:13px">{{t "Grafana zeigt sich nur nach der Anmeldung mit dem Recht „Statistik ansehen“."}}</span>
+      {{else}}<span style="color:var(--muted);font-size:13px">{{t "Noch kein Grafana-Dashboard gewählt."}}</span>{{end}}
     {{else if eq .Type "dokumente"}}{{template "doc-view" .Doc}}
     {{else if eq .Type "links"}}<div class="ls-links">{{range .Links}}<a class="header-button" href="/global/b/{{.Slug}}">{{.Name}}</a>{{else}}<span style="color:var(--muted);font-size:13px">Keine anderen Leitstände ausgewählt.</span>{{end}}</div>
     {{end}}
