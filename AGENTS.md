@@ -373,11 +373,26 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 
 ### Stand der Umgebungen
 
+- **Stand 22.12.2026:** `main` = 0.82.322 (gepusht, Testverbund aus, Browserabnahmen stehen aus). Seit 0.82.318 gemergt:
+  0.82.319 Abgleich legt einen neuen Stillstand an einer importierten Störung nur an, wenn Beschreibung oder Kommentar ein
+  Stillstandswort nennen (`mentionsDowntime`, `downtime_words.go`, geprüft in `syncDowntimeTx`; bestehende Stillstände werden
+  weiter nachgeführt); 0.82.320 RFID-Altfeld `users.rfid_uid` entfernt (Migration 435 übernimmt nach `user_cards`, Abbruch bei
+  doppelter Karte; Recht `people.cards.add`; Benutzer löscht eigene Karten auf „Meine Karten“ und lernt sie am Terminal neu an,
+  Verwaltende lernen auf der Personenseite an; einen Pepper gibt es nicht); 0.82.321 Vorgangsseiten (Störung, Ticket, Aufgabe,
+  Wartungsauftrag): Kartenreihe Maßnahmen/Meldungen/Kommentare/Dokumente/Ursachen links neben den Details
+  (`widgets/rec_side_tabs.gohtml`, `pdh-side.js`, `.rec-ov-grid`), Reiter wie Browser-Tabs mit Haken „Dauerhaft anzeigen“
+  (localStorage `pdh.pins.<art>`), Auswahlliste „Reiter“ entfällt, `.rec-split` entfernt; 0.82.322 Stillstandszeit im
+  Abschluss-Assistenten der Störung (`completion_downtime.go`, Recht `downtime.edit` an der Anlage, leer/0 = nichts; kein zweiter
+  Stillstand bei vorhandenem oder überschneidendem). Dazu `scripts/reset-pdh-pgadmin.sh` (pgAdmin-Kennwort, Sperren und
+  Verbindung „PDH“ zurücksetzen). Offen: Browserabnahme der Kartenreihe/Haken (320–1366 px, Fiori/Fluent hell/dunkel), der
+  Karten-Kästen (RFID) und des Feldes „Stillstandszeit“; Handbuch-Skizze zur Kartenreihe fehlt; Stillstandszeit fehlt noch an
+  `/faults/{id}/resolve`, `/api/v1/faults/{id}/resolve` und in der App; Zeitarbeitskräfte nur mit Karte lernen nicht selbst an;
+  Update eines Bestands mit doppelter Karte bricht bis zur Bereinigung ab; Integrationstests von 0.82.318–322 nicht auf
+  frischer Postgres im Gesamtlauf; `pipi` (10.10.0.3) läuft noch auf 0.82.314 (Update stößt der Anwender an).
 - **Stand 21.12.2026 (abends):** `main` = 0.82.316. Seit 0.82.309 gemergt: Anlagen-Scan Teil C (309), Reiter
   „Meldungen“ und „Ersatzteile“ im Vorgangsstamm (310), Kiosk-Terminals über Cloudflare (311, Migration 431), Dokumente statt
   Verlauf in der dritten Spalte des Lesebereichs (312; Gäste behalten den Verlauf), Stücklisten für Ersatzteile (313/314,
-  Migrationen 432/433, Recht `inventory.bom`, Seite Material → Stücklisten, Kasten im Reiter „Ersatzteile“), Vorgänge: Dokumente/Meldungen links neben den Eigenschaften (315, `.rec-split`), Stücklisten Paket 3 an der Anlage (316, Migration 434, Reiter „Ersatzteile“ am Anlagenstamm, Bestätigung Originalteil/Alternativartikel), Stücklisten-Import aus XLSX/CSV mit Vorschau (317, mit Integrationstest), Reiter „Ersatzteile“ am Wartungsauftrag, „Im Lager anlegen“ mit Vorbelegung und App-Scan mit Auswahl `choice=1` (318). Offen:
-  RFID-Altfeld entfernt (0.82.319, Branch rfid-alt, Migration 435: Übernahme nach `user_cards`, Abbruch bei doppelter Karte; Recht `people.cards.add`; Pepper gibt es weiter nicht), Browserabnahme
+  Migrationen 432/433, Recht `inventory.bom`, Seite Material → Stücklisten, Kasten im Reiter „Ersatzteile“), Vorgänge: Dokumente/Meldungen links neben den Eigenschaften (315, `.rec-split`), Stücklisten Paket 3 an der Anlage (316, Migration 434, Reiter „Ersatzteile“ am Anlagenstamm, Bestätigung Originalteil/Alternativartikel), Stücklisten-Import aus XLSX/CSV mit Vorschau (317, mit Integrationstest), Reiter „Ersatzteile“ am Wartungsauftrag, „Im Lager anlegen“ mit Vorbelegung und App-Scan mit Auswahl `choice=1` (318). Offen: Browserabnahme
   der Dokumentenspalte und des Stücklisten-Kastens, Integrationslauf auf frischer Postgres für 432/433.
 - **Stand 21.12.2026 (früher):** `main` = 0.82.308. Seit 0.82.302 gemergt: Klänge (302), Abteilungsgrenze Paket A mit Schalter
   (303), Passwort-Knopf im Benutzermenü (304), Kachel „Offene Vorgänge“ nutzt die Kachelhöhe (305), RFID-Karten einlernen
