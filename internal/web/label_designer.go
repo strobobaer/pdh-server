@@ -294,7 +294,7 @@ func drawLayoutPDF(p *fpdf.Fpdf, l *labelLayout, it labelItem, x0, y0 float64) {
 			p.CellFormat(e.W, math.Min(e.H, lh), pdfText(p, fitPDF(p, t, e.W)), border, 0, align, false, 0, "")
 			continue
 		}
-		lines := p.SplitText(t, e.W)
+		lines := p.SplitText(pdfLatin1(t), e.W) // SplitText schlägt Zeichen als Zahl nach: vorher auf Latin-1 bringen
 		if len(lines) > e.Lines {
 			lines = lines[:e.Lines]
 			lines[e.Lines-1] = fitPDF(p, lines[e.Lines-1]+"…", e.W)
