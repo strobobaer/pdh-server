@@ -16,6 +16,14 @@ im Kapitel „Versionen & Updates“ an.
 
 - Abgleich: Neue **Eingangsbestätigung** im Schritt „Rückmeldung“ – mit einem Haken und einem frei eingegebenen Text (Platzhalter `{nummer}` und `{titel}`) legt der Abgleich an jeder neu angelegten Störung und jedem neuen Ticket genau einen Kommentar an; er geht ins Fremdsystem zurück, wenn das Profil Kommentare dorthin schreibt, sonst bleibt er im PDH.
 
+## [0.82.336] – 2026-12-22
+
+### Geändert
+- Der hereinkommende Takt eines Abgleich-Profils (und der Abfragetakt über VPN) lässt sich jetzt auf 1 bis 30 Minuten einstellen (bisher 5 bis 30). Ist nichts gesetzt, bleibt es bei 5 Minuten.
+
+### Behoben
+- Im Abgleich (neuer Rahmen) stehen die sieben Schritte eines Profils (Quelle, Ziel, Zuordnungen, Kommentare, Rückmeldung, Test, Betrieb) wieder als Knöpfe oben im Profil; sie waren dort ausgeblendet.
+
 ## [0.82.334] – 2026-12-22
 
 ### Neu
