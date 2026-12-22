@@ -50,8 +50,12 @@ func kindMaps() []FieldMap {
 }
 
 func newKindFix(t *testing.T, createdCol string) *kindFix {
+	return newKindFixWith(t, createdCol, kindInfo(), kindMaps())
+}
+
+func newKindFixWith(t *testing.T, createdCol string, info *TableInfo, maps []FieldMap) *kindFix {
 	t.Helper()
-	f := newInFix(t, fixOpt{target: RefTicket, info: kindInfo(), maps: kindMaps(), createdCol: createdCol})
+	f := newInFix(t, fixOpt{target: RefTicket, info: info, maps: maps, createdCol: createdCol})
 	ctx := context.Background()
 	pool := f.sf.pool
 	f.p.RowRules = []TargetRule{

@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.333] – 2026-12-22
+
+### Neu
+
+- Steht im Meldetext einer importierten Zeile „Umbau“, legt der Abgleich sie als Rüstzeit an – außer sie ist der Instandhaltung (elektrisch, mechanisch) zugeordnet; ausdrückliche Regeln gehen vor, bestehende Vorgänge bleiben.
+
 ## [0.82.332] – 2026-12-22
 
 ### Neu
