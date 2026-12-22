@@ -1,5 +1,6 @@
 # Entwurf: Gemeinsamer Designer für Folien, Etiketten, Formulare und Protokolle (22.12.2026)
 
+**Status: bestätigt, bereit zum Bau von Paket 0 (Entscheidungen des Anwenders vom 22.12.2026, Abschnitt 0a; keine Frage offen).**
 Stand: reiner Entwurf, kein Code. Branch `entwurf-folien-designer`, Stand von `main`: 0.82.329.
 Auftrag des Anwenders (22.12.2026, wörtlich): „Fährst du anschließend mit dem Folien Designer im PowerPoint oder
 Word Style fort“ und ergänzend „Kannst du dazu den Formular Designer mit integrieren, ein Designer für alles:
@@ -52,8 +53,20 @@ Unterschrift, (b) E-Mail-Signatur, (c) digitale Signatur. Bei (c) ist der **Umfa
 Prüfsumme; ob eine **echte kryptografische Signatur** (PAdES mit Firmenzertifikat und Zeitstempel) dazukommt, steht als Frage S2
 in Abschnitt 5c (Empfehlung dort). Falls „d“ etwas anderes meinte, bitte bestätigen.
 
-**Noch nicht entschieden** (bleiben Empfehlung, unbestätigt): G1 (Renderer oder eigene Diagramme), G3 bis G5, W2, W3, S2 und
-Frage 9 (Messwert-Quellen).
+**Nachtrag 22.12.2026 (letzte Antworten, alles bestätigt):**
+
+| Frage | Entscheidung |
+|---|---|
+| S2 | Wie empfohlen: **zuerst nur Freigabevermerk mit Prüfsumme**; die kryptografische Signatur (PAdES) später als **eigenes Paket mit eigenem Entwurf**. |
+| G1 | Wie empfohlen: **Grafana-Image-Renderer als Zusatzdienst** (eigene Diagramme S später nur als Zusatz). |
+| G3 bis G5 | Wie empfohlen (Protokoll darf mit Platzhalter und Vermerk abgeschlossen werden, Schalter „nur mit Bild“ je Objekt; Zeitbereiche wie vorgeschlagen; Folien mit Intervall-Auffrischung 5 Minuten), **mit einer Änderung: im Schoner werden Folien mit Grafana-Bild stündlich aufgefrischt, der Wert ist einstellbar** (statt „im Schoner nie“). Normale Folien (Terminal, Wandbildschirm) bleiben bei 5 Minuten. Die Abteilungsgrenze des Schoners gilt weiter. |
+| W2 | **Abteilungsebene im Wissen als Sortiermöglichkeit**, **nicht** als Sichtgrenze (Sicht im Wissen bleibt firmenweit wie heute). |
+| W3 | **Alle Wissensseiten-Arten** von Anfang an (Betriebsanweisung, Arbeitsanweisung, Anleitung mit Bildern, Checkliste, Notfallplan, weitere des Managementsystems). |
+| 9 | **Messwert-Quellen: alle** (Messwerte der Anlagen, Energiedaten, Explorer-Werte und weitere). |
+
+**Offene Fragen: keine.** Der Entwurf ist **bestätigt und bereit zum Bau von Paket 0** (Kern und Modell, Bereich „Design“ mit Rechten,
+Arbeitsplatz-Rahmen). Annahmen, die beim Bau noch bestätigt werden dürfen (keine Blocker): Auslegung „erweiterbar durch Import“ als
+Datenpakete (Abschnitt 0c) und „a d und c“ als Unterschrift, E-Mail-Signatur und digitale Signatur.
 
 ### 0b. Rechte des neuen Bereichs „Design“ (Vorschlag zur Umsetzung der Entscheidung 4 und G)
 
