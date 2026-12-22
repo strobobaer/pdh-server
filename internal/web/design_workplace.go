@@ -1,0 +1,332 @@
+package web
+
+// Bereich „Design“ – Arbeitsplatz des gemeinsamen Designers (Entwurf docs/superpowers/specs/2026-12-22-folien-designer-design.md,
+// Abschnitt 0b, 4a; Paket 0, 0.82.333). Links der Baum der Bibliothek (Dokumentart → Dokument), Mitte der Arbeitsplatz mit den
+// Zählern „im neuen Format“ je Art, rechts die Eigenschaften des gewählten Dokuments, im Menüband die Aktionen. Noch keine Art ist
+// umgestellt: gestaltet wird in den alten Editoren, bis das jeweilige Profil (Pakete 1 bis 5) gleichwertig ist. Die Prüfseite
+// (/design/check) zeigt den Kern mit einem Beispieldokument.
+//
+// Rechte: design.view (lesen), design.edit, design.release, design.delete, design.admin (Bereichsadministrator),
+// design.dashboards_global. Jedes mit Abteilungsebene; Aktionen an einem Dokument prüfen die Abteilung des Dokuments.
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"slices"
+	"sort"
+
+	"pdh/internal/modules/document"
+)
+
+// Rechte des Bereichs Design (Migration 438).
+const (
+	permDesignView       = "design.view"
+	permDesignEdit       = "design.edit"
+	permDesignRelease    = "design.release"
+	permDesignDelete     = "design.delete"
+	permDesignAdmin      = "design.admin"
+	permDesignDashGlobal = "design.dashboards_global"
+	designCheckPage      = "design-check"
+	designTreeLimit      = 500
+	msgDesignNeedView    = "Dir fehlt das Recht „Design: Vorlagen und Dokumente lesen“."
+)
+
+// designAll: Recht in allen Abteilungen (Firmendokument, Einstellungen).
+func (h *Handler) designAll(r *http.Request, perm string) bool { return h.hasPermEverywhere(r, perm) }
+
+// designHas: das Recht für dieses Dokument. Firmendokumente (ohne Abteilung): lesen mit dem Recht irgendwo, alles andere nur mit
+// dem Recht überall. Persönliche Dokumente: nur die Eigentümerin mit dem Recht, sonst der Design-Administrator überall.
+func (h *Handler) designHas(r *http.Request, perm string, d *document.Document) bool {
+	if d == nil {
+		return false
+	}
+	if d.Scope == document.ScopePersonal {
+		if d.OwnerID != "" && d.OwnerID == formsUserID(r) {
+			return h.hasPerm(r, perm)
+		}
+		return h.designAll(r, permDesignAdmin)
+	}
+	if d.DepartmentID == "" {
+		if perm == permDesignView {
+			return h.hasPerm(r, perm)
+		}
+		return h.designAll(r, perm)
+	}
+	return h.hasPermIn(r, perm, []string{d.DepartmentID})
+}
+
+// designSees: sieht die Person das Dokument im Arbeitsplatz? Folien-Dokumente enthalten die Einstellungen der Live-Objekte und
+// bleiben denen vorbehalten, die gestalten dürfen (wie im alten Editor: forms.slides überall).
+func (h *Handler) designSees(r *http.Request, d *document.Document) bool {
+	if d.Kind == string(document.KindSlide) {
+		return h.designHas(r, permDesignEdit, d)
+	}
+	return h.designHas(r, permDesignView, d)
+}
+
+// designKindRow: eine Zeile des Zählers „migriert x von y“ (Entwurf 4b).
+type designKindRow struct {
+	Key, Label, Unit, Old, OldLabel string
+	Total, Migrated                 int
+	Active                          bool
+}
+
+// designDocRow: ein Dokument des Arbeitsplatzes.
+type designDocRow struct {
+	ID, Number, Name, KindLabel, Dept, State, Old string
+	Rev                                           int
+	CanEdit, CanRelease, CanDelete                bool
+}
+
+type designPageData struct {
+	BaseData
+	Kinds                       []designKindRow
+	Rows                        []designDocRow
+	Sel                         *designDocRow
+	Kind                        string
+	More                        bool
+	CanEdit, CanRelease         bool
+	CanDelete, CanAdmin         bool
+	CanDashGlobal, ExtraProfile bool
+}
+
+// designOldEditor: Adresse des alten Editors einer Dokumentart (bleibt bis zur Abschaltung, Entscheidung 3).
+func designOldEditor(kind, id string) (href, label string) {
+	switch {
+	case kind == string(document.KindSlide):
+		return "/terminal-slides", "Infobildschirm"
+	case document.IsLabel(document.Kind(kind)):
+		return "/labels/designer/" + id, "Etiketten-Designer"
+	}
+	return "/documents/" + id, "Formulare"
+}
+
+// designKindOld: Adresse der Liste des alten Editors je Art.
+func designKindOld(kind string) (href, label string) {
+	switch {
+	case kind == string(document.KindSlide):
+		return "/terminal-slides", "Infobildschirm"
+	case document.IsLabel(document.Kind(kind)):
+		return "/labels/designer", "Etiketten-Designer"
+	}
+	return "/documents?art=" + url.QueryEscape(kind), "Formulare"
+}
+
+func designLink(kind, doc string) string {
+	q := url.Values{}
+	if kind != "" {
+		q.Set("art", kind)
+	}
+	if doc != "" {
+		q.Set("doc", doc)
+	}
+	if s := q.Encode(); s != "" {
+		return "/design?" + s
+	}
+	return "/design"
+}
+
+// DesignWorkplace: GET /design – Arbeitsplatz.
+func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, permDesignView) {
+		http.Error(w, tr(h.requestLang(r), msgDesignNeedView), http.StatusForbidden)
+		return
+	}
+	q := r.URL.Query()
+	d := designPageData{BaseData: h.baseData(r, "design", "Design-Arbeitsplatz", "Design")}
+	d.Kind = q.Get("art")
+	if !slices.ContainsFunc(document.Profiles(), func(p document.Profile) bool { return string(p.Kind) == d.Kind }) {
+		d.Kind = ""
+	}
+	selID := q.Get("doc")
+	d.CanEdit, d.CanRelease = h.hasPerm(r, permDesignEdit), h.hasPerm(r, permDesignRelease)
+	d.CanDelete, d.CanAdmin = h.hasPerm(r, permDesignDelete), h.hasPerm(r, permDesignAdmin)
+	d.CanDashGlobal = h.designAll(r, permDesignDashGlobal)
+
+	list, err := h.docStore().List(r.Context(), h.db, document.Filter{Limit: designTreeLimit})
+	if err != nil {
+		componentLog("design").Error().Err(err).Msg("bibliothek laden")
+	}
+	d.More = len(list) == designTreeLimit
+	counts := map[string]int{}
+	var visible []*document.Document
+	for _, doc := range list {
+		if !h.designSees(r, doc) {
+			continue
+		}
+		counts[doc.Kind]++
+		visible = append(visible, doc)
+	}
+	for _, p := range document.Profiles() {
+		href, label := designKindOld(string(p.Kind))
+		d.Kinds = append(d.Kinds, designKindRow{Key: string(p.Kind), Label: tr(d.Lang, p.Label), Unit: p.Unit,
+			Old: href, OldLabel: tr(d.Lang, label), Total: counts[string(p.Kind)], Migrated: 0, Active: p.EditorActive})
+	}
+	for _, doc := range visible {
+		if d.Kind != "" && doc.Kind != d.Kind {
+			continue
+		}
+		state, rev := document.StateReleased, doc.CurrentRev
+		if doc.OpenRev > 0 {
+			state, rev = doc.OpenState, doc.OpenRev
+		}
+		label, _ := docStateLabel(state)
+		kl := doc.Kind
+		if info, ok := document.Info(document.Kind(doc.Kind)); ok {
+			kl = info.Label
+		}
+		dept := doc.DepartmentName
+		if dept == "" {
+			dept = "Alle Abteilungen"
+		}
+		oldHref, _ := designOldEditor(doc.Kind, doc.ID)
+		row := designDocRow{ID: doc.ID, Number: doc.Number, Name: doc.Name, KindLabel: tr(d.Lang, kl), Dept: tr(d.Lang, dept),
+			State: tr(d.Lang, label), Old: oldHref, Rev: rev,
+			CanEdit: h.designHas(r, permDesignEdit, doc), CanRelease: h.designHas(r, permDesignRelease, doc), CanDelete: h.designHas(r, permDesignDelete, doc)}
+		d.Rows = append(d.Rows, row)
+		if doc.ID == selID {
+			c := row
+			d.Sel = &c
+		}
+	}
+	sort.SliceStable(d.Rows, func(i, j int) bool { return d.Rows[i].Number < d.Rows[j].Number })
+	h.attachDesignFrame(r, &d.BaseData, &d, visible, selID)
+	h.render(w, "design", d)
+}
+
+// attachDesignFrame: Baum und Menüband (nur neuer Rahmen; der klassische Rahmen zeigt dieselbe Seite ohne Baum).
+func (h *Handler) attachDesignFrame(r *http.Request, b *BaseData, d *designPageData, docs []*document.Document, sel string) {
+	if b == nil || !b.NewFrame {
+		return
+	}
+	f := &areaFrame{Key: "design", Acts: designPageActs(b, d, sel != "")}
+	if areaTreeWanted(r, b) {
+		view := "list"
+		if sel != "" {
+			view = "detail"
+		} else if d.Kind == "" {
+			view = "tree"
+		}
+		v := buildDesignTree(b.Lang, docs, d.Kind, sel)
+		areaTreeHead(&v, "design", "/design", tr(b.Lang, "Bibliothek"), tr(b.Lang, "Alle Dokumentarten"), "ti-palette", designLink("", ""), view)
+		v.BackURL = designLink(d.Kind, "")
+		f.Tree = &v
+	}
+	attachAreaFrame(b, f)
+}
+
+// buildDesignTree: Dokumentart → Dokument (nur Arten mit sichtbaren Dokumenten; die Zähler stehen im Arbeitsplatz).
+func buildDesignTree(lang string, docs []*document.Document, kind, sel string) treeView {
+	byKind := map[string][]*document.Document{}
+	for _, doc := range docs {
+		byKind[doc.Kind] = append(byKind[doc.Kind], doc)
+	}
+	var groups []areaGroup
+	for _, p := range document.Profiles() {
+		list := byKind[string(p.Kind)]
+		if len(list) == 0 {
+			continue
+		}
+		g := areaGroup{ID: "k:" + string(p.Kind), Name: tr(lang, p.Label), Icon: "ti-palette", URL: designLink(string(p.Kind), "")}
+		for _, doc := range list {
+			l := treeLeaf{ID: doc.ID, Title: doc.Number + " " + doc.Name, URL: designLink(string(p.Kind), doc.ID), Icon: "ti-file", IconTone: "muted", Active: doc.ID == sel}
+			if doc.OpenRev > 0 {
+				lab, _ := docStateLabel(doc.OpenState)
+				l.StatusLabel, l.StatusTone = tr(lang, lab), "accent"
+			}
+			g.Leaves = append(g.Leaves, l)
+		}
+		groups = append(groups, g)
+	}
+	selNode := ""
+	if kind != "" {
+		selNode = "k:" + kind
+	}
+	return buildAreaTree(areaTreeInput{Groups: groups, SelNode: selNode, SelLeaf: sel, LeafLimit: 200})
+}
+
+// designPageActs: Menüband des Arbeitsplatzes. Tasten ohne Recht sind grau mit Grund (Seitenaufbau Baum + Detail).
+func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
+	l := func(s string) string { return tr(b.Lang, s) }
+	acts := pageActs{Std: defaultStd(b, tplBaum)}
+	if b.navCan == nil || b.navCan(permFormsCreate) {
+		acts.Std.Item[stdNew] = stdItem{Label: l("Neues Dokument"), Href: "/documents#neu", Tip: l("Neue Dokumente legt bis zur Umstellung der Editoren die Formularverwaltung an")}
+	} else {
+		acts.Std.Item[stdNew] = stdItem{Label: l("Neues Dokument"), Why: permWhy(b.Lang, l("Formulare erstellen"), false, nil)}
+	}
+	acts.Std.Item[stdSave] = stdItem{Why: l("Gestaltet und gespeichert wird im Editor der Dokumentart.")}
+	acts.Std.Item[stdCancel] = stdItem{Why: l("Gestaltet und gespeichert wird im Editor der Dokumentart.")}
+	check := ribbonItem{Key: "design-check", Label: l("Prüfseite"), Icon: "ti-ruler-2", Href: "/design/check", Tip: l("Der Kern des Designers mit einem Beispieldokument")}
+	forms := ribbonItem{Key: "design-forms", Label: l("Formulare"), Icon: "ti-forms", Href: "/documents", Tip: l("Alter Editor: Protokolle, Scheine, Mails, Formulare")}
+	if !needs(permFormsView, permFormsCreate)(b) {
+		forms = areaGate(b.Lang, ribbonItem{Key: "design-forms", Label: l("Formulare"), Icon: "ti-forms"}, workAct{Why: permWhy(b.Lang, l("Formulare lesen und verwenden"), false, nil)})
+	}
+	labels := ribbonItem{Key: "design-labels", Label: l("Etiketten"), Icon: "ti-layout-board-split", Href: "/labels/designer", Tip: l("Alter Editor: Etikettenvorlagen")}
+	if !(b.navCan == nil || b.labelDesign) {
+		labels = areaGate(b.Lang, ribbonItem{Key: "design-labels", Label: l("Etiketten"), Icon: "ti-layout-board-split"}, workAct{Why: permWhy(b.Lang, l("Etiketten gestalten"), false, nil)})
+	}
+	slides := ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow", Href: "/terminal-slides", Tip: l("Alter Editor: Folien")}
+	if !(b.navCan == nil || b.slidesAll) {
+		slides = areaGate(b.Lang, ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow"}, workAct{Why: permWhy(b.Lang, l("Folien des Infobildschirms gestalten"), false, nil)})
+	}
+	acts.Band = []ribbonGroup{{Label: l("Design"), Items: []ribbonItem{check}}, {Label: l("Alte Editoren"), Items: []ribbonItem{forms, labels, slides}}}
+	return acts
+}
+
+// designSample: das Beispieldokument der Prüfseite – eine Folie mit Text (Absätze, Farben, Schrift), Kasten und Linie. Es
+// liegt nur im Programm; die Prüfseite legt nichts in der Datenbank an.
+func designSample() (document.Definition, document.ScreenDoc) {
+	def := document.DesignSample()
+	vars := map[string]string{"company_line": "Beispiel GmbH", "today": "22.12.2026", "date": "22.12.2026", "title": "Prüfseite", "doc_name": "Beispieldokument"}
+	return def, document.RenderScreen(def, vars)
+}
+
+type designCheckData struct {
+	BaseData
+	Profile                          document.Profile
+	DefJSON, ScreenJSON, ProfileJSON string
+	Problems                         []string
+	CanEdit                          bool
+}
+
+// DesignCheck: GET /design/check – Prüfseite des Kerns mit dem Beispieldokument.
+func (h *Handler) DesignCheck(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, permDesignView) {
+		http.Error(w, tr(h.requestLang(r), msgDesignNeedView), http.StatusForbidden)
+		return
+	}
+	d := designCheckData{BaseData: h.baseData(r, designCheckPage, "Design: Prüfseite", "Design")}
+	def, screen := designSample()
+	d.Profile, _ = document.ProfileFor(document.KindSlide)
+	for _, p := range document.Validate(document.KindSlide, def) {
+		d.Problems = append(d.Problems, p.Error())
+	}
+	db, _ := json.Marshal(def)
+	sb, _ := json.Marshal(screen)
+	pb, _ := json.Marshal(struct {
+		Kind     string   `json:"kind"`
+		Unit     string   `json:"unit"`
+		Elements []string `json:"elements"`
+		Props    []string `json:"props"`
+		Rotation []int    `json:"rotation"`
+	}{string(d.Profile.Kind), d.Profile.Unit, d.Profile.Elements, d.Profile.Props, d.Profile.Rotation})
+	d.DefJSON, d.ScreenJSON, d.ProfileJSON = string(db), string(sb), string(pb)
+	d.CanEdit = h.hasPerm(r, permDesignEdit)
+	h.attachDesignCheckFrame(r, &d.BaseData)
+	h.render(w, "design_check", d)
+}
+
+// attachDesignCheckFrame: Menüband der Prüfseite (kein Baum).
+func (h *Handler) attachDesignCheckFrame(r *http.Request, b *BaseData) {
+	if b == nil || !b.NewFrame {
+		return
+	}
+	l := func(s string) string { return tr(b.Lang, s) }
+	acts := pageActs{Std: defaultStd(b, tplDetail)}
+	acts.Std.Item[stdNew] = stdItem{Why: l("Die Prüfseite legt nichts an.")}
+	acts.Std.Item[stdSave] = stdItem{Why: l("Die Prüfseite speichert nichts.")}
+	acts.Std.Item[stdCancel] = stdItem{Why: l("Die Prüfseite speichert nichts.")}
+	acts.Band = []ribbonGroup{{Label: l("Design"), Items: []ribbonItem{{Key: "design-back", Label: l("Arbeitsplatz"), Icon: "ti-palette", Href: "/design"}}}}
+	attachAreaFrame(b, &areaFrame{Key: designCheckPage, Acts: acts})
+}

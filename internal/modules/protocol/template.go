@@ -140,6 +140,30 @@ type Element struct {
 	Hidden bool   `json:"hidden,omitempty"`
 	// Nur Ausfüllformulare (Dokumentart form.fill): Beschreibung des Eingabeobjekts.
 	Input *Input `json:"input,omitempty"`
+	// Gemeinsamer Designer (Schema 1, alles optional; Prüfung in document/profile.go): stabile Kennung, Ebene,
+	// im Designer gesperrt, Anzeigename, Drehung in Grad, Text als Abschnitte, Bild-Asset samt Anpassung und Alternativtext.
+	ID     string `json:"id,omitempty"`
+	Z      int    `json:"z,omitempty"`
+	Locked bool   `json:"locked,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Rot    int    `json:"rot,omitempty"`
+	Runs   []Run  `json:"runs,omitempty"`
+	Asset  string `json:"asset,omitempty"`
+	Fit    string `json:"fit,omitempty"`
+	Alt    string `json:"alt,omitempty"`
+}
+
+// Run: ein Textabschnitt eines Textobjekts (kein HTML). Para ist die Absatzart (p, h1, h2, li, ol) und gilt ab dem
+// Abschnitt bis zum nächsten Abschnitt mit eigener Absatzart; Size ist die Schriftgröße in Punkt (0 = die des Objekts).
+type Run struct {
+	Text   string  `json:"text"`
+	Para   string  `json:"para,omitempty"`
+	Bold   bool    `json:"b,omitempty"`
+	Italic bool    `json:"i,omitempty"`
+	Under  bool    `json:"u,omitempty"`
+	Fg     string  `json:"fg,omitempty"`
+	Hl     string  `json:"hl,omitempty"`
+	Size   float64 `json:"size,omitempty"`
 }
 
 // Live beschreibt ein Live-Objekt einer Folie: die Art (Vorgänge, Statistik, Planung, Aufgaben …) und ihre
@@ -184,6 +208,17 @@ type Style struct {
 	Grid         bool    `json:"grid,omitempty"`      // Tabelle mit Rahmen und Kopfzeile
 	KeepWithNext bool    `json:"keep_with_next,omitempty"`
 	Mono         bool    `json:"mono,omitempty"` // Festbreite (Etiketten)
+	// Gemeinsamer Designer (optional): Schrift- und Hintergrundfarbe (#rrggbb), Schriftart (Schlüssel der festen Liste),
+	// Zeilenabstand (Faktor), senkrechte Ausrichtung, Rand (Breite, Farbe), Ecken, Deckkraft 0 bis 100 (0 = voll).
+	Fg          string  `json:"fg,omitempty"`
+	Bg          string  `json:"bg,omitempty"`
+	Font        string  `json:"font,omitempty"`
+	LineH       float64 `json:"line,omitempty"`
+	VAlign      string  `json:"valign,omitempty"`
+	BorderW     float64 `json:"border,omitempty"`
+	BorderColor string  `json:"border_color,omitempty"`
+	Radius      float64 `json:"radius,omitempty"`
+	Opacity     int     `json:"opacity,omitempty"`
 }
 
 // Data ist der Stand, aus dem ein Protokoll gedruckt wird.

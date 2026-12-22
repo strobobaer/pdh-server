@@ -1268,6 +1268,21 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Schlüsselkennung:</b> Jedes Eingabefeld hat eine Kennung (Kleinbuchstaben, Ziffern und Unterstrich). Sie bleibt über alle Revisionen gleich, weil ausgefüllte Formulare daran hängen; eine schon freigegebene Kennung lässt sich nicht mehr ändern. Eine freigegebene Revision ist unveränderlich, das Eingabeschema ist Teil ihres Fingerabdrucks.</p>
   <p><b>Ein- und ausschalten:</b> Der Formular-Administrator kann die Seite unter <b>Formulare › Einstellungen</b> mit „Ausfüllformulare einschalten“ ausschalten. Die Vorlagen bleiben erhalten.</p>
 </section>
+<section class="hb-ch" id="design" data-title="Design-Arbeitsplatz" data-pages="design design-check">
+  <h2><i class="ti ti-palette"></i> Design-Arbeitsplatz</h2>
+  <p>Der Bereich <b>Design</b> ist ein gemeinsamer Platz für alle Vorlagen: Folien, Etiketten, Formulare, Protokolle, Scheine und Mails. Links steht der <b>Baum</b> der Dokumentarten mit ihren Vorlagen, in der Mitte die <b>Bibliothek</b>, rechts die <b>Eigenschaften</b> des gewählten Dokuments.</p>
+  <p><b>Stand:</b> Der neue gemeinsame Editor wird Art für Art eingeführt. Bis eine Art umgestellt ist, öffnest du ihre Vorlagen mit <b>Im alten Editor öffnen</b>; die bisherigen Editoren (Formulare, Etiketten, Infobildschirm) arbeiten unverändert weiter und werden erst abgeschaltet, wenn der neue Editor der Art aktiv ist und alle Vorlagen dieser Art im neuen Format vorliegen. Die Tabelle <b>Dokumentarten</b> zeigt, wie viele Vorlagen schon im neuen Format sind.</p>
+  <div class="hb-howto"><b><i class="ti ti-palette"></i> So öffnest du eine Vorlage</b>
+    <ol class="hb-steps">
+      <li>Navigation › <b>Design</b>. Du siehst nur Dokumente, die du sehen darfst.</li>
+      <li>Im Baum eine Dokumentart wählen, dann in der Bibliothek das Dokument anklicken. Rechts erscheinen die Eigenschaften.</li>
+      <li><b>Im alten Editor öffnen</b>, solange der neue Editor für die Art noch nicht aktiv ist. Ist das Recht dafür nicht vorhanden, steht der Knopf ausgegraut mit dem Grund.</li>
+    </ol></div>
+  <p><b>Prüfseite:</b> Unter <b>Design › Prüfseite</b> zeigt das PDH ein Beispieldokument mit der gemeinsamen Zeichenfunktion. Sie legt nichts an und speichert nichts; sie dient dazu, den Kern des Editors zu prüfen.</p>
+  <p><b>Bilder:</b> Bilder in Dokumenten (PNG, JPEG, GIF, WebP, höchstens 10 MB) werden im Dokument selbst gespeichert, nicht als Datei auf dem Server. Wer das Dokument sehen darf, sieht auch das Bild; andere erhalten „gibt es nicht“.</p>
+  <p><b>Rechte:</b> <b>Design: ansehen</b> (Bereich und Bibliothek), <b>gestalten und speichern</b>, <b>freigeben</b>, <b>löschen</b>, <b>Design-Administrator</b> und <b>globale Dashboards freigeben</b>. Gestalten, Freigeben und Löschen schließen das Ansehen ein; Löschen schließt das Gestalten ein. Die Rechte gelten überall oder nur in einer Abteilung samt Unterabteilungen. Foliendokumente erscheinen nur mit dem Recht zum Gestalten, weil sie Einstellungen der Bildschirme enthalten. Persönliche Dokumente sieht nur die Eigentümerin oder der Eigentümer und der Design-Administrator. Beim Update wurden die Rechte aus Formulare, Infobildschirm und Etiketten übernommen; niemand verliert dadurch einen Zugang.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "design") "Can" $can)}}
+</section>
 <section class="hb-ch" id="infrastructure" data-title="Infrastruktur &amp; IT" data-pages="infrastructure it it-net it-categories hmi readings-import">
   <h2><i class="ti ti-hierarchy-2"></i> Infrastruktur &amp; IT</h2>
   <p>Der Anlagenbaum bildet euren Betrieb ab: Gebäude → Linien → Anlagen → Geräte. Er startet zugeklappt; mit dem Pfeil klappst du einen Ast auf, die übrigen Äste klappen dabei zu. Kommst du zurück, ist der zuletzt geöffnete Ast wieder offen. <b>Alle aufklappen</b> zeigt den ganzen Baum. In der Anlagenauswahl (z. B. beim Melden) gilt das genauso; beim Suchen werden alle Treffer aufgeklappt.</p>
@@ -4375,6 +4390,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="admin" data-title="Administration" data-pages="roles dept-unlock icons ui-catalog ui-layout direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">
   <h2><i class="ti ti-settings"></i> Administration</h2>
+  <p><b>Rechte des Bereichs Design:</b> <b>Design: ansehen</b>, <b>gestalten und speichern</b>, <b>freigeben</b>, <b>löschen</b>, <b>Design-Administrator</b> und <b>globale Dashboards freigeben</b> (Kategorie „Design“ unter Rollen &amp; Rechte). Beim Update bekamen Rollen und Personen sie aus ihren bisherigen Rechten für Formulare, Infobildschirm und Etiketten; das Anzeigerecht <b>Bereich Design</b> blendet den Bereich nur ein oder aus. Mehr dazu im Kapitel <a href="#design">Design-Arbeitsplatz</a>.</p>
   <div class="hb-howto" id="hb-sounds"><b><i class="ti ti-volume"></i> So geht's: eigene Klänge hochladen</b>
     <p>Das PDH spielt im Browser einen kurzen Klang nach der Anmeldung (Willkommensklang) und, wenn jemand es möchte, bei einer neuen Störung (Störungsklang). Mitgeliefert sind zwei einfache Standardklänge. Eigene Klänge legst du für die ganze Firma fest.</p>
     <ol class="hb-steps">

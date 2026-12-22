@@ -67,6 +67,9 @@ var permImplies = map[string][]string{
 	"kvp.manage": {"kvp.view"},
 	// Formulare (forms.slides bleibt eigenständig)
 	"forms.create": {"forms.view"}, "forms.print": {"forms.view"}, "forms.release": {"forms.view"}, "forms.labels": {"forms.view"},
+	// Design (Gemeinsamer Designer): design.view ist die Wurzel; design.admin folgt dem Präfix
+	"design.edit": {"design.view"}, "design.release": {"design.view"}, "design.delete": {"design.edit"},
+	"design.dashboards_global": {"design.view"},
 	// Anlagen, IT, Lager, Beschaffung, Stammdaten
 	"infrastructure.edit": {"infrastructure.view"}, "infrastructure.obligations": {"infrastructure.view"},
 	"infrastructure.readings": {"infrastructure.view"}, "infrastructure.cyber": {"infrastructure.view"},

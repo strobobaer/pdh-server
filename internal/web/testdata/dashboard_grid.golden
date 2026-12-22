@@ -323,7 +323,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -377,7 +377,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -431,7 +431,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -485,7 +485,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links">PDH | /</textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -539,7 +539,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -593,7 +593,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -653,7 +653,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -1012,7 +1012,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -1066,7 +1066,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -1120,7 +1120,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -1174,7 +1174,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links">PDH | /</textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -1228,7 +1228,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -1282,7 +1282,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -1342,7 +1342,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code></label><textarea class="form-input" data-cfg="links"></textarea></div>
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
-      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+      <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>

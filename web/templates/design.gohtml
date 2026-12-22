@@ -1,0 +1,75 @@
+{{template "base" .}}
+{{define "content"}}
+<link rel="stylesheet" href="{{uiURL "pdh-design-wp.css"}}">
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{t "Design-Arbeitsplatz"}}</h1>
+  <div class="proto-actions">
+    <a class="btn btn-small" href="/design/check"><i class="ti ti-ruler-2"></i> {{t "Prüfseite"}}</a>
+  </div>
+</div>
+{{end}}
+<div class="dw-grid">
+  <div class="dw-main">
+    <section class="dw-card" aria-labelledby="dw-kinds">
+      <h2 id="dw-kinds">{{t "Dokumentarten"}}</h2>
+      <p class="dw-lead">{{t "Ein Platz für alle Vorlagen: Folien, Etiketten, Formulare, Protokolle, Scheine und Mails. Der neue gemeinsame Editor wird Art für Art eingeführt; bis dahin gestaltest du in den bisherigen Editoren, die weiter funktionieren."}}</p>
+      <table class="dw-table">
+        <thead><tr><th>{{t "Art"}}</th><th class="dw-num">{{t "Dokumente"}}</th><th class="dw-num">{{t "im neuen Format"}}</th><th>{{t "Neuer Editor"}}</th><th>{{t "Alter Editor"}}</th></tr></thead>
+        <tbody>
+        {{range .Kinds}}<tr>
+          <td><a href="/design?art={{.Key}}">{{.Label}}</a></td>
+          <td class="dw-num">{{.Total}}</td>
+          <td class="dw-num">{{.Migrated}} {{t "von"}} {{.Total}}</td>
+          <td>{{if .Active}}<span class="badge badge-ok">{{t "aktiv"}}</span>{{else}}<span class="badge badge-muted">{{t "noch nicht aktiv"}}</span>{{end}}</td>
+          <td><a href="{{.Old}}">{{.OldLabel}}</a></td>
+        </tr>{{end}}
+        </tbody>
+      </table>
+      <p class="dw-lead">{{t "Die alten Editoren werden erst abgeschaltet, wenn der neue Editor einer Art aktiv ist und alle Vorlagen dieser Art im neuen Format vorliegen."}}</p>
+    </section>
+
+    <section class="dw-card" aria-labelledby="dw-docs">
+      <h2 id="dw-docs">{{t "Bibliothek"}}</h2>
+      <table class="dw-table">
+        <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Name"}}</th><th>{{t "Art"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th></tr></thead>
+        <tbody>
+        {{range .Rows}}<tr>
+          <td><a href="/design?{{if $.Kind}}art={{$.Kind}}&amp;{{end}}doc={{.ID}}">{{.Number}}</a></td><td>{{.Name}}</td><td>{{.KindLabel}}</td><td>{{.Dept}}</td>
+          <td>{{.State}} <span class="muted">{{t "Revision"}} {{.Rev}}</span></td>
+        </tr>{{else}}<tr><td colspan="5" class="muted">{{t "Keine Dokumente."}}</td></tr>{{end}}
+        </tbody>
+      </table>
+      {{if .More}}<p class="muted">{{t "Es werden nur die ersten 500 gezeigt. Bitte im Baum eine Art wählen."}}</p>{{end}}
+    </section>
+  </div>
+
+  <aside class="dw-card dw-props" aria-labelledby="dw-props">
+    <h2 id="dw-props">{{t "Eigenschaften"}}</h2>
+    {{with .Sel}}
+    <dl>
+      <dt>{{t "Nummer"}}</dt><dd>{{.Number}}</dd>
+      <dt>{{t "Name"}}</dt><dd>{{.Name}}</dd>
+      <dt>{{t "Art"}}</dt><dd>{{.KindLabel}}</dd>
+      <dt>{{t "Abteilung"}}</dt><dd>{{.Dept}}</dd>
+      <dt>{{t "Stand"}}</dt><dd>{{.State}} · {{t "Revision"}} {{.Rev}}</dd>
+    </dl>
+    <div class="dw-acts">
+      <a class="btn btn-small btn-primary" href="{{.Old}}"><i class="ti ti-pencil"></i> {{t "Im alten Editor öffnen"}}</a>
+    </div>
+    <p class="dw-why">{{if .CanEdit}}{{t "Gestalten: erlaubt"}}{{else}}{{t "Gestalten: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
+    <p class="dw-why">{{if .CanRelease}}{{t "Freigeben: erlaubt"}}{{else}}{{t "Freigeben: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
+    <p class="dw-why">{{if .CanDelete}}{{t "Löschen: erlaubt"}}{{else}}{{t "Löschen: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
+    {{else}}
+    <p class="dw-lead">{{t "Wähle links im Baum ein Dokument. Hier erscheinen dann seine Eigenschaften."}}</p>
+    <dl>
+      <dt>{{t "Gestalten"}}</dt><dd>{{if .CanEdit}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</dd>
+      <dt>{{t "Freigeben"}}</dt><dd>{{if .CanRelease}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</dd>
+      <dt>{{t "Löschen"}}</dt><dd>{{if .CanDelete}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</dd>
+      <dt>{{t "Verwalten"}}</dt><dd>{{if .CanAdmin}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</dd>
+      <dt>{{t "Globale Dashboards freigeben"}}</dt><dd>{{if .CanDashGlobal}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</dd>
+    </dl>
+    {{end}}
+  </aside>
+</div>
+{{end}}

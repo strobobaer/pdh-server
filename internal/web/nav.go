@@ -77,6 +77,7 @@ var navDefs = []navDef{
 	{navItem{"time", "/time", "ti-clock", "Zeitbuchungen", "time", false}, "work", always},
 	{navItem{"protocols", "/protocols", "ti-file-certificate", "Protokolle", "protocols", false}, "work", needs(permFormsView, permFormsCreate)},
 	{navItem{"documents", "/documents", "ti-forms", "Formulare", "documents", false}, "admin", needs(permFormsView, permFormsCreate)},
+	{navItem{"design", "/design", "ti-palette", "Design-Arbeitsplatz", "design", false}, "admin", needs(permDesignView)},
 	{navItem{"formfill", "/forms", "ti-forms", "Ausfüllformulare", "formfill", false}, "admin", func(b *BaseData) bool { return needs(permFormsView, permFormsCreate)(b) && (b.navCan == nil || b.fillOn) }},
 	{navItem{"shifts", "/planner", "ti-calendar-time", "Planer", "planner", false}, "work", func(b *BaseData) bool { return b.CanPlanner }},
 	{navItem{"calendar", "/calendar", "ti-calendar-event", "Kalender", "calendar", false}, "work", needs("calendar.view")},

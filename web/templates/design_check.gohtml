@@ -1,0 +1,36 @@
+{{template "base" .}}
+{{define "content"}}
+<link rel="stylesheet" href="{{uiURL "pdh-design-wp.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-designer.css"}}">
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{t "Design: Prüfseite"}}</h1>
+  <div class="proto-actions"><a class="btn btn-small" href="/design"><i class="ti ti-palette"></i> {{t "Arbeitsplatz"}}</a></div>
+</div>
+{{end}}
+<section class="dw-card" aria-labelledby="dc-h">
+  <h2 id="dc-h">{{t "Kern des Designers mit einem Beispieldokument"}}</h2>
+  <p class="dw-lead">{{t "Diese Seite legt nichts an und speichert nichts. Sie zeigt das Beispieldokument mit der gemeinsamen Zeichenfunktion und – sobald der Kern geladen ist – auf der Zeichenfläche."}}</p>
+  {{if .Problems}}<ul class="dc-problems">{{range .Problems}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  <div id="dc-host" data-screen="{{.ScreenJSON}}" data-def="{{.DefJSON}}" data-profile="{{.ProfileJSON}}" data-edit="{{if .CanEdit}}1{{end}}"
+       data-msg-mounted="{{t "Kern geladen."}}" data-msg-nokern="{{t "Der Kern ist noch nicht geladen; gezeigt wird nur die Vorschau."}}"
+       data-msg-kernerr="{{t "Der Kern meldet einen Fehler."}}" data-msg-bad="{{t "Das Beispieldokument ist nicht lesbar."}}"
+       data-msg-nodraw="{{t "Die Zeichenfunktion fehlt."}}">
+    <h3>{{t "Vorschau (wie am Bildschirm)"}}</h3>
+    <div class="dc-stage"><div id="dc-preview" role="img" aria-label="{{t "Vorschau des Beispieldokuments"}}"></div></div>
+    <h3>{{t "Zeichenfläche"}}</h3>
+    <div id="dc-canvas" class="dc-canvas dc-stage"></div>
+    <p id="dc-status" class="dc-status" role="status"></p>
+  </div>
+  <div class="dw-props">
+    <dl>
+      <dt>{{t "Profil"}}</dt><dd>{{.Profile.Label}}</dd>
+      <dt>{{t "Einheit"}}</dt><dd>{{.Profile.Unit}}</dd>
+      <dt>{{t "Objekte"}}</dt><dd>{{range $i, $e := .Profile.Elements}}{{if $i}}, {{end}}{{$e}}{{end}}</dd>
+    </dl>
+  </div>
+</section>
+<script src="{{uiURL "pdh-slide-draw.js"}}"></script>
+<script src="{{uiURL "pdh-designer.js"}}"></script>
+<script src="{{uiURL "pdh-designer-check.js"}}"></script>
+{{end}}
