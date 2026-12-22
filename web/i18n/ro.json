@@ -5937,6 +5937,7 @@
  "Die Störung hat keine Anlage – eine Stillstandszeit lässt sich nicht eintragen.": "Defecțiunea nu are instalație – timpul de oprire nu poate fi introdus.",
  "Keine Berechtigung, eine Stillstandszeit zu erfassen.": "Nu aveți permisiunea de a înregistra un timp de oprire.",
  "Die Stillstandszeit konnte nicht geprüft werden.": "Timpul de oprire nu a putut fi verificat.",
+ "Die Stillstandszeit muss eine ganze Zahl in Minuten sein.": "Timpul de oprire trebuie să fie un număr întreg de minute.",
  "Diesen Stillstandsgrund gibt es an der Anlage nicht.": "Acest motiv de oprire nu există la această instalație.",
  "Zu dieser Störung gibt es schon einen Stillstand – es wurde kein zweiter angelegt.": "Există deja o oprire pentru această defecțiune – nu a fost creată a doua.",
  "An der Anlage gibt es in diesem Zeitraum schon einen Stillstand – es wurde kein zweiter angelegt.": "Instalația are deja o oprire în această perioadă – nu a fost creată a doua.",

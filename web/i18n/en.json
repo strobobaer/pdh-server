@@ -5937,6 +5937,7 @@
  "Die Störung hat keine Anlage – eine Stillstandszeit lässt sich nicht eintragen.": "The fault has no asset – a downtime cannot be entered.",
  "Keine Berechtigung, eine Stillstandszeit zu erfassen.": "No permission to record a downtime.",
  "Die Stillstandszeit konnte nicht geprüft werden.": "The downtime could not be checked.",
+ "Die Stillstandszeit muss eine ganze Zahl in Minuten sein.": "The downtime must be a whole number of minutes.",
  "Diesen Stillstandsgrund gibt es an der Anlage nicht.": "This downtime reason does not exist for this asset.",
  "Zu dieser Störung gibt es schon einen Stillstand – es wurde kein zweiter angelegt.": "There is already a downtime for this fault – no second one was created.",
  "An der Anlage gibt es in diesem Zeitraum schon einen Stillstand – es wurde kein zweiter angelegt.": "The asset already has a downtime in this period – no second one was created.",

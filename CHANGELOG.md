@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.323] – 2026-12-22
+
+### Neu
+- Die Stillstandszeit gibt es jetzt auch an den anderen Wegen, eine Störung zu beheben: auf der Seite „Beheben“ (Feld Stillstandszeit in Minuten), in der Schnittstelle (`POST /api/v1/faults/{id}/resolve` mit `downtime_minutes` und optional `downtime_reason_id`) und beim Abschluss in der App (dieselben Felder). Es gelten dieselben Regeln wie im Assistenten: leer oder 0 heißt kein Stillstand, ein Stillstand braucht das Recht „Stillstände bearbeiten“ für die Anlage, ungültige Werte oder ein fehlendes Recht lehnen das Beheben ab, bevor etwas gespeichert wird, und bei einem vorhandenen oder überschneidenden Stillstand wird kein zweiter angelegt.
+
 ## [0.82.322] – 2026-12-22
 
 ### Neu
