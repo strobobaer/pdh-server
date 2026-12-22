@@ -42,12 +42,12 @@ func insertFault(ctx context.Context, q rowQuerier, f *Fault) error {
 			assigned_group_id)
 		VALUES (COALESCE(NULLIF($13, '')::uuid, pdh_uuid_v7()), $1, $2, $3, $4, 'detected', $5, $6, $7, $8, NOW(), $9, $10, $11, $12, NULLIF($14, ''),
 			$15::uuid)
-		RETURNING id, status, detected_at, created_at, updated_at`
+		RETURNING id, number, status, detected_at, created_at, updated_at`
 	return q.QueryRow(ctx, query,
 		f.Title, f.Description, symptoms, f.Severity,
 		f.InfrastructureID, f.AssignedTo, f.ResponsibleTo, f.CreatedBy, f.DueDate, f.CostCenterID, f.Origin, f.OriginLabel, f.ID,
 		f.ReporterName, f.AssignedGroupID,
-	).Scan(&f.ID, &f.Status, &f.DetectedAt, &f.CreatedAt, &f.UpdatedAt)
+	).Scan(&f.ID, &f.Number, &f.Status, &f.DetectedAt, &f.CreatedAt, &f.UpdatedAt)
 }
 
 func (r *Repository) CreateTicketFromFault(ctx context.Context, f *Fault, priority string) (string, error) {
@@ -130,7 +130,7 @@ func (r *Repository) AddActionDirect(ctx context.Context, faultID, description, 
 func (r *Repository) GetByID(ctx context.Context, id string) (*Fault, error) {
 	f := &Fault{}
 	var symptoms []byte
-	query := `SELECT fl.id, fl.title, COALESCE(fl.description, ''), fl.symptoms, fl.severity, fl.status,
+	query := `SELECT fl.id, fl.number, fl.title, COALESCE(fl.description, ''), fl.symptoms, fl.severity, fl.status,
 		fl.infrastructure_id, fl.assigned_to, fl.responsible_to, fl.created_by, fl.record_image_attachment_id, fl.resolution, fl.root_cause,
 		fl.detected_at, fl.due_date, fl.resolved_at, fl.archived_at, fl.created_at, fl.updated_at,
 		fl.cost_center_id, COALESCE(cc.number,''), COALESCE(cc.name,''), COALESCE(fl.reporter_name, '')
@@ -138,7 +138,7 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*Fault, error) {
 		LEFT JOIN cost_centers cc ON fl.cost_center_id = cc.id
 		WHERE fl.id = $1`
 	err := r.db.QueryRow(ctx, query, id).Scan(
-		&f.ID, &f.Title, &f.Description, &symptoms, &f.Severity, &f.Status,
+		&f.ID, &f.Number, &f.Title, &f.Description, &symptoms, &f.Severity, &f.Status,
 		&f.InfrastructureID, &f.AssignedTo, &f.ResponsibleTo, &f.CreatedBy, &f.RecordImageID,
 		&f.Resolution, &f.RootCause,
 		&f.DetectedAt, &f.DueDate, &f.ResolvedAt, &f.ArchivedAt, &f.CreatedAt, &f.UpdatedAt,
@@ -152,7 +152,7 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*Fault, error) {
 }
 
 func (r *Repository) List(ctx context.Context, status FaultStatus) ([]*Fault, error) {
-	query := `SELECT fl.id, fl.title, COALESCE(fl.description, ''), fl.symptoms, fl.severity, fl.status,
+	query := `SELECT fl.id, fl.number, fl.title, COALESCE(fl.description, ''), fl.symptoms, fl.severity, fl.status,
 		fl.infrastructure_id, fl.assigned_to, fl.responsible_to, fl.created_by, fl.detected_at, fl.due_date, fl.archived_at, fl.created_at, fl.updated_at,
 		fl.cost_center_id, COALESCE(cc.number,''), COALESCE(cc.name,''), COALESCE(fl.reporter_name, '')
 		FROM faults fl
@@ -185,7 +185,7 @@ func (r *Repository) List(ctx context.Context, status FaultStatus) ([]*Fault, er
 		f := &Fault{}
 		var symptoms []byte
 		err := rows.Scan(
-			&f.ID, &f.Title, &f.Description, &symptoms, &f.Severity, &f.Status,
+			&f.ID, &f.Number, &f.Title, &f.Description, &symptoms, &f.Severity, &f.Status,
 			&f.InfrastructureID, &f.AssignedTo, &f.ResponsibleTo, &f.CreatedBy,
 			&f.DetectedAt, &f.DueDate, &f.ArchivedAt, &f.CreatedAt, &f.UpdatedAt,
 			&f.CostCenterID, &f.CostCenterNumber, &f.CostCenterName, &f.ReporterName,

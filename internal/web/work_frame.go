@@ -568,7 +568,7 @@ func workExportWanted(r *http.Request, a *workArea) bool {
 // writeWorkCSV: die gefilterte Liste (Abteilung, Kategorie, Anlage, Chip, Suche) als
 // CSV – dieselben Spalten wie die Tabelle, die Anlage mit Pfad.
 func writeWorkCSV(w http.ResponseWriter, k workKind, items []workCard) {
-	head := []string{k.Label, "Anlage", "Zuständig", "Status"}
+	head := []string{"Nummer", k.Label, "Anlage", "Zuständig", "Status"}
 	if !k.NoPrio {
 		if k.Key == "fault" {
 			head = append(head, "Schweregrad")
@@ -585,7 +585,12 @@ func writeWorkCSV(w http.ResponseWriter, k workKind, items []workCard) {
 		if infra == "" {
 			infra = c.InfraName
 		}
-		rec := []string{c.Title, infra, c.Who, c.StatusLabel}
+		// „ST-0012 · Titel“ in Nummer und Titel trennen (Rüstzeiten: RZ-…)
+		nr, title := "", c.Title
+		if m := setupNumberRe.FindStringSubmatch(c.Title); m != nil {
+			nr, title = m[1], m[2]
+		}
+		rec := []string{nr, title, infra, c.Who, c.StatusLabel}
 		if !k.NoPrio {
 			rec = append(rec, c.PriorityLabel)
 		}

@@ -6152,6 +6152,7 @@
  "Text der Antwort": "Textul răspunsului",
  "z. B. Danke, Ihre Meldung {nummer} ist eingegangen und wird bearbeitet.": "de ex. Mulțumim, sesizarea dvs. {nummer} a fost primită și este în lucru.",
  "Pflicht, solange eingeschaltet. Platzhalter: {nummer} = Nummer der Meldung im Fremdsystem, {titel} = Titel der Meldung. Der Text wird als reiner Text gespeichert.": "Obligatoriu cât timp este activat. Substituenți: {nummer} = numărul sesizării în sistemul extern, {titel} = titlul sesizării. Textul se salvează ca text simplu.",
+ "Außerdem: {pdh_nummer} = fortlaufende PDH-Nummer des angelegten Vorgangs (z. B. ST-0012 oder TK-0007).": "De asemenea: {pdh_nummer} = numărul PDH consecutiv al fișei create (de ex. ST-0012 sau TK-0007).",
  "Der Kommentar geht auch ins Fremdsystem zurück: Das Profil schreibt Kommentare dorthin zurück (Schritt Kommentare).": "Comentariul ajunge și în sistemul extern: profilul scrie comentarii înapoi acolo (pasul Comentarii).",
  "Der Kommentar bleibt nur im PDH: Das Profil schreibt keine Kommentare ins Fremdsystem zurück. Das richtest du im Schritt Kommentare ein (Schreiben erlaubt).": "Comentariul rămâne doar în PDH: profilul nu scrie comentarii înapoi în sistemul extern. Se configurează în pasul Comentarii (scriere permisă).",
  "Eingangsbestätigung speichern": "Salvează confirmarea de primire",

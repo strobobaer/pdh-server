@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"pdh/internal/core/vorgnr"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 )
@@ -30,11 +32,11 @@ type chatLinkType struct {
 // In Nachrichten erkannte PDH-Pfade -> Datensatz-Karte (Titel wird beim
 // Senden als Momentaufnahme gespeichert).
 var chatLinkTypes = []chatLinkType{
-	{"tickets", "ticket", "tickets", "title", "Ticket", ""},
-	{"faults", "fault", "faults", "title", "Störung", ""},
-	{"tasks", "task", "tasks", "title", "Aufgabe", ""},
-	{"projects", "project", "projects", "name", "Projekt", ""},
-	{"maintenance/tasks", "maintenance_task", "maintenance_tasks", "title", "Wartung", ""},
+	{"tickets", "ticket", "tickets", vorgnr.SQLTitle(vorgnr.Ticket, "", "title"), "Ticket", ""},
+	{"faults", "fault", "faults", vorgnr.SQLTitle(vorgnr.Stoerung, "", "title"), "Störung", ""},
+	{"tasks", "task", "tasks", vorgnr.SQLTitle(vorgnr.Aufgabe, "", "title"), "Aufgabe", ""},
+	{"projects", "project", "projects", vorgnr.SQLTitle(vorgnr.Projekt, "", "name"), "Projekt", ""},
+	{"maintenance/tasks", "maintenance_task", "maintenance_tasks", vorgnr.SQLTitle(vorgnr.Wartung, "", "title"), "Wartung", ""},
 	{"infrastructure", "infrastructure", "infrastructure", "name", "Anlage", "ti-hierarchy-2"},
 	{"inventory", "spare_part", "spare_parts", "part_number || ' · ' || name", "Ersatzteil", "ti-package"},
 	{"it", "it_asset", "it_assets", "name", "IT-Asset", "ti-server-2"},

@@ -377,6 +377,34 @@
   // die Meldungen im Wirt [data-feed-host] des nächsten [data-feed-scope]; erneuter Klick auf dieselbe
   // Zeile schließt. Der Verweis auf den Titel öffnet weiter die Detailseite. Die Sicht entscheidet
   // allein das Fragment (404 → Hinweis).
+  // Kachel einer Widget-Liste: klappt direkt darunter eine Zeile mit derselben Fläche und Gestalt wie im
+  // Leitstand auf (Infos | Meldungen, Reiter, Aktionen: row_panel.go); je Liste ist eine Zeile offen.
+  function tileShut(tile) {
+    var h = tile.pdhExp;
+    tile.pdhExp = null;
+    tile.classList.remove('wa-reading');
+    tile.setAttribute('aria-expanded', 'false');
+    if (!h) return;
+    close(h);
+    if (typeof h.remove === 'function') h.remove();
+  }
+  function tileToggle(tile) {
+    var list = tile.closest('.dw-list');
+    if (!list) return;
+    var was = list.pdhOpenTile;
+    if (was) { tileShut(was); list.pdhOpenTile = null; }
+    if (was === tile) return;
+    var h = document.createElement('div');
+    h.className = 'wa-exp';
+    h.setAttribute('data-feed-host', '');
+    h.setAttribute('aria-live', 'polite');
+    tile.after(h);
+    tile.pdhExp = h;
+    tile.classList.add('wa-reading');
+    tile.setAttribute('aria-expanded', 'true');
+    list.pdhOpenTile = tile;
+    open(h, tile.getAttribute('data-feed-kind'), tile.getAttribute('data-feed-id'), { layout: 'row' });
+  }
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
@@ -388,6 +416,8 @@
     if (tile) {
       if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
+      tileToggle(row);
+      return;
     } else if (t.closest('a, button, input, select, label, form, dialog')) return;
     var scope = row.closest('[data-feed-scope]');
     var host = scope ? scope.querySelector('[data-feed-host]') : null;

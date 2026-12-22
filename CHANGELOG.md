@@ -28,6 +28,29 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - Der KI-Vorschlag nutzt den vorhandenen Copilot-Zugang und das Recht „Design: gestalten und speichern“ am Dokument (kein neues Recht); er ist je Person auf 12 Anfragen in 10 Minuten begrenzt. Bilder des Erscheinungsbilds werden nur über die geprüfte Bildroute des Dokuments ausgeliefert.
+
+## [0.82.360] – 2026-12-22
+
+### Neu
+
+- Fortlaufende Vorgangsnummer für alle Vorgänge: Störungen (ST-0012), Tickets (TK-0007), Aufgaben (AU-0031), Wartungsaufträge (WA-0004) und Projekte (PR-0002) bekommen beim Anlegen automatisch eine eigene, nie wieder vergebene Nummer – auf jedem Weg (Oberfläche, App, Abgleich, E-Mail-Eingang, Wartungspläne). Jede Art zählt für sich; Rüstzeiten (RZ-) und KVP-Vorschläge behalten ihre bisherige Nummer.
+- Die Nummer steht vor dem Titel im Kopf des Vorgangs, in den Listen und auf den Tafeln, in „Meine Aufgaben“, in der Suche (Strg+K, Listensuche, Zeitbuchung: „ST-0012“ findet den Vorgang), in Telegram-Hinweisen, Push- und Systemnachrichten, im Arbeitsschein und im Wartungsprotokoll (neue Variable „Vorgangsnummer“ für eigene Vorlagen) sowie als eigene Spalte „Nummer“ in den CSV-Listen von Vorgängen und Projekten.
+- Der Text der Eingangsbestätigung im Abgleich kennt den neuen Platzhalter `{pdh_nummer}` (PDH-Nummer des angelegten Vorgangs); `{nummer}` bleibt die Nummer der Meldung im Fremdsystem.
+- Die Schnittstelle (`/api/v1`) liefert die laufende Zahl im neuen Feld `number` der Vorgänge; nichts wurde entfernt.
+
+### Geändert
+
+- Beim Einspielen werden alle vorhandenen Vorgänge nach ihrem Anlegedatum durchnummeriert (der älteste bekommt die 1); Änderungsdaten und Verläufe bleiben unberührt (Migration 447).
+
+## [0.82.359] – 2026-12-22
+
+### Geändert
+
+- Alle aufgeklappten Zeilen sehen jetzt aus wie im Leitstand: Ein Klick auf einen Eintrag der Startseiten-Karten („Mir zugewiesen“ u. a.) klappt direkt darunter Infos, Meldungen, Reiter und Aktionen auf, statt die Meldungen unter der Liste zu zeigen.
+- Die Aufklappfläche der Listen mit „Ansehen/Bearbeiten/Fertigstellen“ und der Leseblock unter dem Board haben dieselbe Fläche wie die Leitstand-Zeile; die geöffnete Zeile ist hervorgehoben, „Fertigstellen“ steht immer zuletzt.
+- Unter dem Board zeigt der Leseblock jetzt Infos | Meldungen und die Reiter wie die aufgeklappte Zeile.
+- In der Tafel „Offene Vorgänge“ des Leitstands werden Zeilen und Kacheln mit hohem oder kritischem Schweregrad in der eingestellten Zeilenfarbe getönt.
+
 ## [0.82.358] – 2026-12-22
 
 ### Neu

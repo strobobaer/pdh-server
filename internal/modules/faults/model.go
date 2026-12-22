@@ -29,6 +29,7 @@ type Fault struct {
 	Origin           string             `json:"origin,omitempty"`
 	OriginLabel      string             `json:"origin_label,omitempty"`
 	ID               string             `json:"id"`
+	Number           int                `json:"number"` // fortlaufende Nummer (ST-0001, Migration 447)
 	Title            string             `json:"title"`
 	Description      string             `json:"description"`
 	Symptoms         []string           `json:"symptoms"`

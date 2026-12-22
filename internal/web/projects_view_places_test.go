@@ -411,10 +411,10 @@ func TestChatLinkTitleNeedsView(t *testing.T) {
 	if v, ok := got[p.other]; !ok || v != "" {
 		t.Errorf("fremdes Projekt ohne Recht: Verweis da=%v, Titel %q (erwartet ohne Titel)", ok, v)
 	}
-	if got[p.mine] != p.mineName {
+	if got[p.mine] != p.mineName && !strings.HasSuffix(got[p.mine], " · "+p.mineName) {
 		t.Errorf("beteiligtes Projekt: Titel %q", got[p.mine])
 	}
-	if got := titles(p.view.ID); got[p.other] != p.otherName {
+	if got := titles(p.view.ID); got[p.other] != p.otherName && !strings.HasSuffix(got[p.other], " · "+p.otherName) {
 		t.Errorf("mit Recht: Titel %q", got[p.other])
 	}
 }

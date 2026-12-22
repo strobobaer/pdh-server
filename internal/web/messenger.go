@@ -582,7 +582,9 @@ func (h *Handler) messengerText(ctx context.Context, row msgrChannelRow, o msgrO
 	}
 	title := ""
 	if row.ShowTitles && o.RefID != "" {
-		title = h.recordTitle(ctx, o.RefType, o.RefID)
+		title = h.recordTitle(ctx, o.RefType, o.RefID) // mit Vorgangsnummer („ST-0012 · …“)
+	} else if o.RefID != "" {
+		title = h.recordNumber(ctx, o.RefType, o.RefID) // ohne Titel nur die Nummer, kein Inhalt
 	}
 	if link == "" {
 		link = "(PDH)"

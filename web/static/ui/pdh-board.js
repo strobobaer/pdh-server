@@ -425,7 +425,7 @@
       box.hidden = false;
       if (shown === id) return;
       shown = id;
-      window.pdhFeed.open(host, card.getAttribute('data-kind'), id);
+      window.pdhFeed.open(host, card.getAttribute('data-kind'), id, { layout: 'row' }); // Infos | Meldungen, Reiter, Aktionen wie in der aufgeklappten Zeile
     }
     board.__waReaderSync = sync;
 

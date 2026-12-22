@@ -122,7 +122,7 @@ func (d Definition) DataObjects() []DataObject {
 
 func maintenanceCatalog() Catalog {
 	return catalogOf(map[string]string{
-		"infra": "Anlage", "plan": "Wartungsplan", "type": "Art", "due": "Fällig am", "completed": "Ausgeführt am",
+		"number": "Vorgangsnummer", "infra": "Anlage", "plan": "Wartungsplan", "type": "Art", "due": "Fällig am", "completed": "Ausgeführt am",
 		"executor": "Ausführende(r)", "participants": "Beteiligt", "duration": "Dauer", "notes": "Bemerkung",
 	}, map[string][]string{
 		"checklist": {"nr", "label", "result", "spec", "rating"},

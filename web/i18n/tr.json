@@ -6152,6 +6152,7 @@
  "Text der Antwort": "Yanıt metni",
  "z. B. Danke, Ihre Meldung {nummer} ist eingegangen und wird bearbeitet.": "örn. Teşekkürler, {nummer} numaralı bildiriminiz alındı ve işleme alındı.",
  "Pflicht, solange eingeschaltet. Platzhalter: {nummer} = Nummer der Meldung im Fremdsystem, {titel} = Titel der Meldung. Der Text wird als reiner Text gespeichert.": "Açıkken zorunludur. Yer tutucular: {nummer} = bildirimin dış sistemdeki numarası, {titel} = bildirimin başlığı. Metin düz metin olarak kaydedilir.",
+ "Außerdem: {pdh_nummer} = fortlaufende PDH-Nummer des angelegten Vorgangs (z. B. ST-0012 oder TK-0007).": "Ayrıca: {pdh_nummer} = oluşturulan kaydın ardışık PDH numarası (ör. ST-0012 veya TK-0007).",
  "Der Kommentar geht auch ins Fremdsystem zurück: Das Profil schreibt Kommentare dorthin zurück (Schritt Kommentare).": "Yorum dış sisteme de geri gider: Profil yorumları oraya geri yazar (Yorumlar adımı).",
  "Der Kommentar bleibt nur im PDH: Das Profil schreibt keine Kommentare ins Fremdsystem zurück. Das richtest du im Schritt Kommentare ein (Schreiben erlaubt).": "Yorum yalnızca PDH'de kalır: Profil yorumları dış sisteme geri yazmaz. Bunu Yorumlar adımında ayarlarsınız (yazmaya izin verildi).",
  "Eingangsbestätigung speichern": "Alındı bildirimini kaydet",
