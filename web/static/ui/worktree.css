@@ -200,3 +200,7 @@ html.pdh-embedded .wt.wt-raster>.wt-main{border:0}
 .dt-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 /* Baum der Personen/Teams (plan_tree.go): der im Baum gewählte Eintrag in der Liste */
 .wt-main tr:target>td{box-shadow:inset 0 2px 0 var(--accent),inset 0 -2px 0 var(--accent)}
+/* Fertigstellen und Zuweisen in der obersten Zeile der Listenzeile (0.82.332, work_row_acts.go); ohne Recht ausgegraut */
+.wt .wa-row-acts{margin-left:auto;display:inline-flex;align-items:center;gap:var(--sp-2);flex:none}
+.wt .wa-row-form{margin:0;display:inline}
+.wt .wa-row-btn.off,.wt .wa-row-btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}

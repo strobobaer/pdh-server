@@ -124,7 +124,7 @@ Lösung: {{.}}{{end}}"
     data-rx-view="{{$k.Detail}}{{$c.ID}}" data-rx-edit="{{$k.Detail}}{{$c.ID}}"{{if not (or $k.NoCompletion $c.Done $arch)}} data-rx-done="{{$k.Key}}:{{$c.ID}}" data-rx-done-label="{{$k.DoLabel}}" data-rx-done-icon="{{$k.DoIcon}}"{{end}}>{{end}}
   <td><div class="wa-main">
     {{/* Entwurf 11.10: ganz oben Anlage (Infrastruktur) und Prioritaet, darunter Titel und Zeit. */}}
-    <div class="rec-sub wa-row-top">{{if not $k.NoPrio}}<span class="act-dot {{$c.PriorityDot}}" title="Prioritaet: {{$c.PriorityLabel}}"></span>{{end}}{{if $c.InfraPath}}<span class="wa-row-infra" title="{{$c.InfraPath}}">{{$c.InfraPath}}</span>{{end}}{{with $c.Origin}} <span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span>{{end}}</div>
+    <div class="rec-sub wa-row-top">{{if not $k.NoPrio}}<span class="act-dot {{$c.PriorityDot}}" title="Prioritaet: {{$c.PriorityLabel}}"></span>{{end}}{{if $c.InfraPath}}<span class="wa-row-infra" title="{{$c.InfraPath}}">{{$c.InfraPath}}</span>{{end}}{{with $c.Origin}} <span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span>{{end}}{{if and $t (not $arch)}}{{template "wa-row-acts" (dict "C" $c "K" $k)}}{{end}}</div>
     <div class="wa-title">{{if or $t $arch}}<a class="wa-title-link" href="{{$k.Detail}}{{$c.ID}}">{{$c.Title}}</a>{{else}}<a class="wa-title-link" href="{{$k.Detail}}{{$c.ID}}" hx-get="/work/{{$k.Key}}/{{$c.ID}}/peek" hx-target="#wa-peek" hx-swap="innerHTML" hx-push-url="false" title="Vorschau rechts">{{$c.Title}}</a>{{end}}</div>
     <div class="rec-sub">{{if $c.ProjectName}}<i class="ti {{kindIcon "project"}}"></i> {{$c.ProjectName}} · {{end}}{{$c.CreatedAgo}}</div>{{with $c.RootCause}}<div class="rec-sub wa-last" title="{{.}}"><b>Ursache:</b> {{.}}</div>{{end}}{{with $c.Resolution}}<div class="rec-sub wa-last" title="{{.}}"><b>Lösung:</b> {{.}}</div>{{end}}{{with $c.Last}}<div class="rec-sub wa-last" title="{{.Text}}"><span class="wa-last-meta"><b>{{t .Kind}}</b> · {{.When}} · {{.Who}}:</span> {{.Text}}</div>{{end}}</div></td>
   <td{{if $t}} data-col="who"{{end}} style="font-size:12px">{{if $c.Who}}{{$c.Who}}{{else}}<span style="color:var(--amber)"><i class="ti ti-inbox"></i> niemand</span>{{end}}</td>
@@ -134,6 +134,21 @@ Lösung: {{.}}{{end}}"
   {{if and $k.DoPath (not $c.Done) (not $arch)}}<template class="rx-more"><form method="post" action="{{$k.DoURL $c.ID}}"><button type="submit" class="btn btn-small cw-finish"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button></form></template>{{end}}
 </tr>
 {{end}}
+
+{{/* Oberste Zeile der Listenzeile im Baum-Modus (work_row_acts.go, 0.82.332): Fertigstellen (Rüstzeit: Beenden) und,
+     wenn niemand zuständig ist, Zuweisen. Ohne Recht ausgegraut mit Hinweis; zugeklappt und aufgeklappt sichtbar. */}}
+{{define "wa-row-acts"}}{{$c := .C}}{{$k := .K}}
+{{if or (eq $c.RowDone 1) (eq $c.RowDone 2) (eq $c.RowAssign 1) (eq $c.RowAssign 2)}}<span class="wa-row-acts">
+  {{if eq $c.RowAssign 1}}<a class="btn btn-small wa-row-btn" href="{{$k.Detail}}{{$c.ID}}?tab=edit&amp;focus=assign" title="{{t "Zuweisen"}}"><i class="ti ti-user-plus" aria-hidden="true"></i> {{t "Zuweisen"}}</a>
+  {{else if eq $c.RowAssign 2}}<button type="button" class="btn btn-small wa-row-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti ti-user-plus" aria-hidden="true"></i> {{t "Zuweisen"}}</button>{{end}}
+  {{if $k.DoPath}}
+    {{if eq $c.RowDone 1}}<form class="wa-row-form" method="post" action="{{$k.DoURL $c.ID}}"><button type="submit" class="btn btn-small btn-primary wa-row-btn"><i class="ti {{$k.DoIcon}}" aria-hidden="true"></i> {{t $k.DoLabel}}</button></form>
+    {{else if eq $c.RowDone 2}}<button type="button" class="btn btn-small wa-row-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti {{$k.DoIcon}}" aria-hidden="true"></i> {{t $k.DoLabel}}</button>{{end}}
+  {{else}}
+    {{if eq $c.RowDone 1}}<button type="button" class="btn btn-small btn-primary wa-row-btn" data-wa-rowdone="{{$k.Key}}:{{$c.ID}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>
+    {{else if eq $c.RowDone 2}}<button type="button" class="btn btn-small wa-row-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>{{end}}
+  {{end}}
+</span>{{end}}{{end}}
 
 {{define "wa-grp-script"}}<script>
 // Gruppenkopf klappt die Zeilen seiner Gruppe zu (Entwurf 5.3: aufklappbar).

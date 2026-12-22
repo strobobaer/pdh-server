@@ -5998,5 +5998,11 @@
  "Status geändert.": "Durum değiştirildi.",
  "Datensatz gelöscht.": "Kayıt silindi.",
  "Ausführen": "Çalıştır",
- "Grund (optional, erscheint in der Historie)": "Gerekçe (isteğe bağlı, geçmişte görünür)"
+ "Grund (optional, erscheint in der Historie)": "Gerekçe (isteğe bağlı, geçmişte görünür)",
+ "Dateien kannst du auf die Zeile ziehen oder über die Büroklammer im Menüband hinzufügen.": "Dosyaları satırın üzerine sürükleyebilir veya şeritteki ataç ile ekleyebilirsin.",
+ "Der Reiter konnte nicht geladen werden.": "Sekme yüklenemedi.",
+ "Ersatzteile öffnen": "Yedek parçaları aç",
+ "Material und Ersatzteile buchst und reservierst du auf der Detailseite.": "Malzeme ve yedek parçaları ayrıntı sayfasında rezerve eder ve kaydedersin.",
+ "Noch keine Dokumente oder Bilder.": "Henüz belge veya görsel yok.",
+ "Reiter des Eintrags": "Kaydın sekmeleri"
 }

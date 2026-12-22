@@ -5998,5 +5998,11 @@
  "Status geändert.": "Status changed.",
  "Datensatz gelöscht.": "Record deleted.",
  "Ausführen": "Run",
- "Grund (optional, erscheint in der Historie)": "Reason (optional, appears in the history)"
+ "Grund (optional, erscheint in der Historie)": "Reason (optional, appears in the history)",
+ "Dateien kannst du auf die Zeile ziehen oder über die Büroklammer im Menüband hinzufügen.": "You can drag files onto the row or add them with the paperclip in the ribbon.",
+ "Der Reiter konnte nicht geladen werden.": "The tab could not be loaded.",
+ "Ersatzteile öffnen": "Open spare parts",
+ "Material und Ersatzteile buchst und reservierst du auf der Detailseite.": "You book and reserve material and spare parts on the detail page.",
+ "Noch keine Dokumente oder Bilder.": "No documents or images yet.",
+ "Reiter des Eintrags": "Tabs of this entry"
 }

@@ -96,6 +96,11 @@ type workFeedData struct {
 	DocsTotal int
 	DocsMore  bool
 	DocsHref  string // Reiter „Dokumente“ der Detailseite ("" = „…“ lädt die Spalte nach)
+
+	// Aufgeklappte Listenzeile (0.82.332, row_panel.go): Layout "row" = Infos | Meldungen und darunter die Reiter
+	// der Detailseite (RowTabs, ohne Recht ausgegraut) statt der dritten Spalte und ohne Knöpfe in den Infos.
+	Layout  string
+	RowTabs []rowTab
 }
 
 func (d workFeedData) Language() string { return d.Lang }
@@ -162,6 +167,9 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	d.workPeekData = peek
 	d.Lang = h.requestLang(r)
 	d.PostURL = "/work/" + k.Key + "/" + id + "/feed"
+	if rowLayout(r) && len(rowTabKeys[k.Key]) > 0 && r.URL.Query().Get("view") == "" { // aufgeklappte Listenzeile: das Layout bleibt beim Absenden
+		d.Layout, d.PostURL = "row", d.PostURL+"?layout=row"
+	}
 	d.MaxLen = feedMaxLen
 	var desc string
 	if err := h.db.QueryRow(ctx, `SELECT COALESCE(`+exprOr(k.DescExpr, `r.description`)+`, '') FROM `+k.Table+` r WHERE r.id = $1::uuid`, id).Scan(&desc); err == nil {
@@ -284,6 +292,7 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	}
 	d.Sections = append(d.Sections, hs)
 	h.feedColumns(r, &d, all)
+	h.rowTabsFill(r, &d)
 	return d, nil
 }
 
