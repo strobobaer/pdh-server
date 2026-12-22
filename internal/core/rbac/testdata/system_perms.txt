@@ -20,6 +20,7 @@ system.nextcloud_sync
 system.omada
 system.os_update
 system.override
+system.pgadmin_sso
 system.security
 system.server_config
 system.service_update

@@ -353,7 +353,8 @@ func TestRunnerVPNIntervalOverridesProfile(t *testing.T) {
 	rf := newRunFix(t, nil, f)
 	for _, c := range []struct{ conn, want time.Duration }{
 		{7 * time.Minute, 7 * time.Minute},
-		{time.Minute, 5 * time.Minute},
+		{time.Minute, time.Minute},
+		{30 * time.Second, time.Minute},
 		{2 * time.Hour, 30 * time.Minute},
 	} {
 		rf.set(func() { rf.interval = func(map[string]string, int) time.Duration { return c.conn } })

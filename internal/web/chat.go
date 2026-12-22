@@ -407,9 +407,11 @@ func (h *Handler) chatConversations(ctx context.Context, me string) ([]*chatConv
 		       c.last_message_at, m.last_read_at, m.muted,
 		       (SELECT COUNT(*) FROM chat_messages x
 		         WHERE x.conversation_id = c.id AND x.created_at > m.last_read_at AND x.kind = 'text'
-		           AND x.user_id IS DISTINCT FROM m.user_id AND x.deleted_at IS NULL),
+		           AND x.user_id IS DISTINCT FROM m.user_id AND x.deleted_at IS NULL
+			           AND NOT EXISTS (SELECT 1 FROM chat_message_hidden xh WHERE xh.message_id = x.id AND xh.user_id = m.user_id)),
 		       (SELECT COUNT(*) FROM chat_mentions mm JOIN chat_messages x ON x.id = mm.message_id
-		         WHERE x.conversation_id = c.id AND mm.user_id = m.user_id AND x.created_at > m.last_read_at AND x.deleted_at IS NULL),
+		         WHERE x.conversation_id = c.id AND mm.user_id = m.user_id AND x.created_at > m.last_read_at AND x.deleted_at IS NULL
+			           AND NOT EXISTS (SELECT 1 FROM chat_message_hidden xh WHERE xh.message_id = x.id AND xh.user_id = m.user_id)),
 		       COALESCE(p.user_id::text, ''), COALESCE(p.body, ''), COALESCE(p.kind, ''), p.created_at,
 		       ARRAY(SELECT mb.user_id::text FROM chat_members mb
 		              WHERE mb.conversation_id = c.id AND mb.left_at IS NULL AND c.kind <> 'channel' ORDER BY mb.joined_at)
@@ -417,7 +419,8 @@ func (h *Handler) chatConversations(ctx context.Context, me string) ([]*chatConv
 		JOIN chat_conversations c ON c.id = m.conversation_id AND c.archived_at IS NULL
 		LEFT JOIN LATERAL (
 			SELECT user_id, CASE WHEN deleted_at IS NULL THEN body ELSE '' END AS body, kind, created_at
-			FROM chat_messages WHERE conversation_id = c.id
+			FROM chat_messages pm WHERE pm.conversation_id = c.id
+			  AND NOT EXISTS (SELECT 1 FROM chat_message_hidden ph WHERE ph.message_id = pm.id AND ph.user_id = $1::uuid)
 			ORDER BY created_at DESC LIMIT 1) p ON true
 		WHERE m.user_id = $1::uuid AND m.left_at IS NULL
 		ORDER BY c.last_message_at DESC`, me)
@@ -520,6 +523,7 @@ func (h *Handler) ChatUnread(w http.ResponseWriter, r *http.Request) {
 		JOIN chat_conversations c ON c.id = m.conversation_id AND c.archived_at IS NULL
 		JOIN chat_messages x ON x.conversation_id = m.conversation_id AND x.created_at > m.last_read_at
 		     AND x.kind = 'text' AND x.deleted_at IS NULL AND x.user_id IS DISTINCT FROM m.user_id
+			     AND NOT EXISTS (SELECT 1 FROM chat_message_hidden xh WHERE xh.message_id = x.id AND xh.user_id = m.user_id)
 		WHERE m.user_id = $1::uuid AND m.left_at IS NULL`, me).Scan(&total, &mentions)
 	writeJSON(w, http.StatusOK, map[string]int{"unread": total, "mentions": mentions})
 }
@@ -660,8 +664,8 @@ func (h *Handler) ChatMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.db.Query(ctx, `
 		SELECT `+chatMessageColumns+` FROM chat_messages m
-		WHERE m.conversation_id = $1::uuid AND ($2::timestamptz IS NULL OR m.created_at < $2::timestamptz)`+topLevel+`
-		ORDER BY m.created_at DESC LIMIT `+strconv.Itoa(chatPageSize+1), convID, before)
+		WHERE m.conversation_id = $1::uuid AND ($2::timestamptz IS NULL OR m.created_at < $2::timestamptz)`+topLevel+chatNotHidden("$3::uuid")+`
+		ORDER BY m.created_at DESC LIMIT `+strconv.Itoa(chatPageSize+1), convID, before, me)
 	if err != nil {
 		chatError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -682,7 +686,7 @@ func (h *Handler) ChatMessages(w http.ResponseWriter, r *http.Request) {
 			parentIDs[i] = m.ID
 		}
 		if rrows, err := h.db.Query(ctx, `SELECT `+chatMessageColumns+` FROM chat_messages m
-			WHERE m.parent_id = ANY($1::uuid[]) ORDER BY m.created_at`, parentIDs); err == nil {
+			WHERE m.parent_id = ANY($1::uuid[])`+chatNotHidden("$2::uuid")+` ORDER BY m.created_at`, parentIDs, me); err == nil {
 			if replies, err := scanChatMessages(rrows); err == nil {
 				msgs = append(msgs, replies...)
 			}

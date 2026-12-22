@@ -296,7 +296,8 @@ func (h *Handler) ChatFileDownload(w http.ResponseWriter, r *http.Request) {
 		SELECT f.filename, f.storage_path, f.mimetype FROM chat_files f
 		JOIN chat_members m ON m.conversation_id = f.conversation_id AND m.user_id = $2::uuid AND m.left_at IS NULL
 		JOIN chat_messages msg ON msg.id = f.message_id AND msg.deleted_at IS NULL
-		WHERE f.id = $1::uuid`, chi.URLParam(r, "id"), me).Scan(&name, &rel, &mimetype)
+		WHERE f.id = $1::uuid
+			  AND NOT EXISTS (SELECT 1 FROM chat_message_hidden xh WHERE xh.message_id = msg.id AND xh.user_id = $2::uuid AND xh.purged_at IS NOT NULL)`, chi.URLParam(r, "id"), me).Scan(&name, &rel, &mimetype)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -345,7 +346,7 @@ func (h *Handler) ChatFilesList(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.db.Query(r.Context(), `
 		SELECT f.id::text, f.filename, f.size_bytes, f.mimetype, f.created_at, COALESCE(f.created_by::text, '')
 		FROM chat_files f JOIN chat_messages m ON m.id = f.message_id AND m.deleted_at IS NULL
-		WHERE f.conversation_id = $1::uuid ORDER BY f.created_at DESC LIMIT 300`, convID)
+		WHERE f.conversation_id = $1::uuid`+chatNotHidden("$2::uuid")+` ORDER BY f.created_at DESC LIMIT 300`, convID, me)
 	if err != nil {
 		chatError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -419,43 +420,6 @@ func (h *Handler) ChatEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.chatResolveLinks(ctx, msgID, in.Body, me)
-	msg, err := h.chatPublishUpdate(ctx, convID, msgID)
-	if err != nil {
-		chatError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, msg)
-}
-
-func (h *Handler) ChatDelete(w http.ResponseWriter, r *http.Request) {
-	me, ok := h.chatGuard(w, r)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	msgID := chi.URLParam(r, "id")
-	convID, author, deleted, found := h.chatMessageContext(ctx, msgID, me)
-	if !found || deleted || (author != me && !h.isChatAdmin(r)) {
-		chatError(w, http.StatusForbidden, "Nachricht kann nicht gelöscht werden")
-		return
-	}
-	// Dateien physisch entfernen, Nachricht als geloescht markieren
-	if rows, err := h.db.Query(ctx, `DELETE FROM chat_files WHERE message_id = $1::uuid RETURNING storage_path`, msgID); err == nil {
-		for rows.Next() {
-			var rel string
-			if rows.Scan(&rel) == nil {
-				_ = os.Remove(filepath.Join(chatFileDir, filepath.FromSlash(rel)))
-			}
-		}
-		rows.Close()
-	}
-	if _, err := h.db.Exec(ctx, `
-		UPDATE chat_messages SET deleted_at = NOW(), body = '' WHERE id = $1::uuid;`, msgID); err != nil {
-		chatError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	_, _ = h.db.Exec(ctx, `DELETE FROM chat_reactions WHERE message_id = $1::uuid`, msgID)
-	_, _ = h.db.Exec(ctx, `DELETE FROM chat_message_links WHERE message_id = $1::uuid`, msgID)
 	msg, err := h.chatPublishUpdate(ctx, convID, msgID)
 	if err != nil {
 		chatError(w, http.StatusInternalServerError, err.Error())
@@ -1041,7 +1005,7 @@ func (h *Handler) ChatSearch(w http.ResponseWriter, r *http.Request) {
 		       m.body, m.created_at
 		FROM chat_messages m
 		JOIN chat_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $1::uuid AND cm.left_at IS NULL
-		WHERE m.deleted_at IS NULL AND m.kind = 'text' AND m.body ILIKE $2
+		WHERE m.deleted_at IS NULL AND m.kind = 'text' AND m.body ILIKE $2`+chatNotHidden("$1::uuid")+`
 		ORDER BY m.created_at DESC LIMIT 50`, me, likePattern(q))
 	if err != nil {
 		chatError(w, http.StatusInternalServerError, err.Error())

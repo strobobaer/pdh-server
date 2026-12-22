@@ -575,6 +575,9 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 	// Rückmeldung (0.82.109): nur, wenn die Vorlage sie nennt – ältere Vorlagen lassen
 	// sie, wie sie ist. Ohne „Schreiben erlaubt“ wird sie ausgeschaltet übernommen
 	// (auch eine, die am Profil schon eingeschaltet war).
+	if tpl.AckReply != nil {
+		p.AckReply = tpl.AckReply.Copy()
+	}
 	var notes []string
 	kept := tpl.Feedback == nil // Rückmeldung des Profils bleibt (ältere Vorlage, Entwurf ohne feedback)
 	if fb := tpl.FeedbackFor(src); fb != nil {

@@ -81,7 +81,9 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Protokolle (protocol_pages.go, pdh-protocol.js): Aktion auf die Auswahl der Liste
 	"proto-bulk",
 	// Stammdaten hinzufügen (page_actions.go masterDataGroup, pdh-masterdata.js)
-	"md-add"}
+	"md-add",
+	// Chat-Archiv (page_actions.go, pdh-chat-archive.js)
+	"chat-arch"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {

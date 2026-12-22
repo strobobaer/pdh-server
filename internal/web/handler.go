@@ -624,6 +624,9 @@ type Handler struct {
 	// syncForeignHook ersetzt in Tests die Fremddatenbank für Test und Lauf (sync_ops.go); nil = echt.
 	syncForeignHook  func(ctx context.Context, connectionID string) (extsync.Foreign, extsync.Dialect, map[string]string, error)
 	toolAct          toolActivity       // offene Admin-Werkzeuge je Sitzung (admin_tool_activity.go)
+	// pgAdmin-Anmeldung über das PDH (pgadmin_sso.go): Tests ersetzen die Sitzung des Proxys und die Prüfung „pgAdmin hört auch woanders“.
+	toolUserHook     func(r *http.Request) *users.User
+	pgadminProbeHook func(port string) string
 	streams          context.Context    // endet beim Beenden: Dauerverbindungen (streams.go)
 	closeStreams     context.CancelFunc // beendet streams
 	streamsMu        sync.Mutex         // schützt streams/closeStreams (cutStreams ersetzt sie)
@@ -1412,6 +1415,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/services/check", h.ServiceUpdateCheckWeb)
 	r.Post("/admin/server-config/services/update", h.ServiceUpdateStartWeb)  // Knopf „Jetzt aktualisieren“ (system.service_update_run)
 	r.Post("/admin/server-config/services/config", h.ServiceUpdateConfigWeb) // Haken „beim PDH-Update mit aktualisieren“
+	r.Get("/admin/server-config/pgadmin-sso/card", h.PgadminSSOCardWeb)      // Karte „pgAdmin-Anmeldung über das PDH“ (pgadmin_sso.go)
+	r.Post("/admin/server-config/pgadmin-sso", h.PgadminSSOSaveWeb)          // Schalter (system.pgadmin_sso)
 	r.Get("/admin/server-config/ssh/card", h.SSHCardWeb)                     // Karte „SSH-Zugang über Cloudflare“ (ssh_cloudflare_web.go)
 	r.Post("/admin/server-config/ssh/check", h.SSHCheckWeb)
 	r.Post("/admin/server-config/ssh/enable", h.SSHEnableWeb)
@@ -1581,11 +1586,14 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/chat/api/conversations/{id}/typing", h.ChatTyping)
 	r.Post("/chat/api/conversations/{id}/mute", h.ChatMute)
 	r.Post("/chat/api/conversations/{id}/rename", h.ChatRename)
+	r.Get("/chat/api/conversations/{id}/archive", h.ChatArchiveList)
+	r.Post("/chat/api/conversations/{id}/archive-messages", h.ChatArchiveMessages)
+	r.Post("/chat/api/conversations/{id}/restore-messages", h.ChatRestoreMessages)
+	r.Post("/chat/api/conversations/{id}/purge-archive", h.ChatPurgeArchive)
 	r.Post("/chat/api/conversations/{id}/members", h.ChatAddMembers)
 	r.Post("/chat/api/conversations/{id}/leave", h.ChatLeave)
 	r.Post("/chat/api/channels/{id}/archive", h.ChatArchiveChannel)
 	r.Post("/chat/api/messages/{id}/edit", h.ChatEdit)
-	r.Post("/chat/api/messages/{id}/delete", h.ChatDelete)
 	r.Post("/chat/api/messages/{id}/react", h.ChatReact)
 	r.Post("/chat/api/direct", h.ChatDirect)
 	r.Post("/chat/api/groups", h.ChatCreateGroup)
@@ -1919,6 +1927,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/sync/{id}/maps-web", h.SyncMapsWeb)
 	r.Post("/sync/{id}/comments-web", h.SyncCommentsWeb) // Kommentartabelle und Kommentar-Regeln (sync_comments.go)
 	r.Post("/sync/{id}/feedback-web", h.SyncFeedbackWeb) // Schritt „Rückmeldung“ (sync_feedback.go)
+	r.Post("/sync/{id}/ack-web", h.SyncAckWeb)           // Eingangsbestätigung (sync_ack.go)
 	r.Post("/sync/{id}/delete-web", h.SyncDeleteWeb)
 	r.Post("/sync/{id}/template-web", h.SyncTemplateSaveWeb) // „Als Vorlage speichern“ (sync_templates.go)
 	r.Post("/sync/{id}/test-dry-web", h.SyncTestDryWeb)

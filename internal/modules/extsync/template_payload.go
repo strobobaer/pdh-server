@@ -64,6 +64,9 @@ type TemplatePayload struct {
 	// Profil. Fehlt die Angabe (ältere Vorlage), bleibt die Rückmeldung des Profils,
 	// wie sie ist.
 	Feedback *Feedback `json:"feedback,omitempty"`
+	// AckReply: Eingangsbestätigung (0.82.337). Fehlt die Angabe (ältere Vorlage), bleibt
+	// die des Profils, wie sie ist.
+	AckReply *AckReply `json:"ack_reply,omitempty"`
 	// MapEntries: Einträge der Zuordnungslisten (Nummer → Pfad bzw. Name im PDH).
 	MapEntries      []TemplateMapEntry `json:"map_entries,omitempty"`
 	FilterSQL       string             `json:"filter_sql,omitempty"`
@@ -399,6 +402,12 @@ func (t *TemplatePayload) Validate() error {
 			return fmt.Errorf("Rückmeldung: ‚Nur wenn …‘ – %v", err)
 		}
 	}
+	if t.AckReply != nil {
+		t.AckReply = t.AckReply.Normalized()
+		if err := t.AckReply.Validate(); err != nil {
+			return err
+		}
+	}
 	if len(t.CommentRules) > 0 {
 		if t.CommentTable == nil {
 			return errors.New("comment_rules brauchen eine comment_table")
@@ -511,6 +520,7 @@ func TemplateFromProfile(p *Profile, lookups []Lookup, maps []FieldMap) Template
 		t.CommentRules = copyCommentRules(p.CommentRules)
 	}
 	t.Feedback = p.Feedback.Copy()
+	t.AckReply = p.AckReply.Copy()
 	return t
 }
 

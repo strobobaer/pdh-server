@@ -1,0 +1,22 @@
+/* Chat: Kontextmenü am Chat-Titel und Archiv-Ansicht (pdh-chat-archive.js).
+   Nur Gestaltungswerte aus tokens.css – gilt für Fiori und Fluent, hell und dunkel. */
+.chat-ctx{position:fixed;z-index:700;min-width:220px;max-width:min(320px,92vw);padding:var(--sp-1);
+  background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);
+  box-shadow:var(--shadow-flyout);display:flex;flex-direction:column}
+.chat-ctx button{display:flex;align-items:center;gap:var(--sp-2);width:100%;padding:var(--sp-2) var(--sp-3);
+  border:0;background:none;color:inherit;font:inherit;font-size:var(--fs-sm);text-align:left;cursor:pointer;border-radius:var(--r-s)}
+.chat-ctx button:hover,.chat-ctx button:focus-visible{background:var(--row-alt);outline:2px solid var(--accent);outline-offset:-2px}
+.chat-ctx button.danger{color:var(--err)}
+.chat-ctx hr{border:0;border-top:1px solid var(--border);margin:var(--sp-1) 0;width:100%}
+
+.chat-arch-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);
+  background:var(--bg2);border-bottom:1px solid var(--border);font-size:var(--fs-sm)}
+.chat-arch-bar .grow{flex:1;min-width:140px}
+.chat-arch-list{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-3)}
+.chat-arch-row{display:flex;gap:var(--sp-2);align-items:flex-start;padding:var(--sp-2) var(--sp-3);
+  border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
+.chat-arch-row input{margin-top:var(--sp-1)}
+.chat-arch-row .b{flex:1;min-width:0;overflow-wrap:anywhere}
+.chat-arch-row .who{font-size:var(--fs-xs);color:var(--muted)}
+.chat-arch-empty{padding:var(--sp-6);color:var(--muted);text-align:center;font-size:var(--fs-sm)}
+.chat-arch-more{align-self:center}

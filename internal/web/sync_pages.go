@@ -493,6 +493,7 @@ type SyncProfileData struct {
 	Maps                   *SyncMapsView
 	Comments               *SyncCommentsView // Reiter „Kommentare“ (0.82.101)
 	Feedback               *SyncFeedbackView // Reiter „Rückmeldung“ (0.82.109)
+	Ack                    *SyncAckView      // Eingangsbestätigung im Reiter „Rückmeldung“ (0.82.337)
 	Test                   *SyncTestView
 	Ops                    *SyncOpsView
 	Retro                  *SyncRetroView // „Auf alle bisherigen Importe anwenden“ (Ziel und Felder, nur mit sync.run)
@@ -717,6 +718,7 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		d.Comments = syncCommentsView(ctx, rd, p, table, tables, d.AllowWrite)
 	case "feedback":
 		d.Feedback = syncFeedbackView(p, table, d.AllowWrite)
+		d.Ack = syncAckView(p)
 	case "test":
 		d.Test = h.syncTestView(ctx, p, maps, d.AllowWrite, d.CanEdit)
 	case "ops":

@@ -132,22 +132,9 @@
       else if(m.body) bubble = '<div class="sc-bubble">' + renderBody(m) + '</div>';
       const au = S.users[m.user_id];
       const who = mine ? '' : '<div class="sc-who">' + (au && au.avatar ? '<img class="sc-who-av" src="' + esc(au.avatar) + '" alt=""> ' : '') + esc(userName(m.user_id)) + (m.parent_id ? ' <i class="ti ti-arrow-back-up"></i>' : '') + '</div>';
-      const canDel = !m.deleted && (mine || S.isAdmin);
-      const del = canDel ? '<button type="button" class="sc-del" data-del="' + esc(m.id) + '" title="Nachricht löschen" aria-label="Nachricht löschen"><i class="ti ti-trash"></i></button>' : '';
-      return '<div class="sc-msg' + (mine ? ' mine' : '') + (canDel && S.actId === m.id ? ' act' : '') + '" data-mid="' + esc(m.id) + '">' + del + who + bubble + links + files + '<div class="sc-time">' + time(m.created_at) + '</div></div>';
+      return '<div class="sc-msg' + (mine ? ' mine' : '') + '" data-mid="' + esc(m.id) + '">' + who + bubble + links + files + '<div class="sc-time">' + time(m.created_at) + '</div></div>';
     }).join('') || '<div class="sc-empty">Noch keine Nachrichten</div>';
     box.scrollTop = box.scrollHeight;
-  }
-
-  async function delMsg(id){
-    if(!confirm('Nachricht löschen?')) return;
-    try {
-      const m = await api('POST', '/chat/api/messages/' + encodeURIComponent(id) + '/delete');
-      S.actId = null;
-      const i = S.msgs.findIndex(function(x){ return x.id === id; });
-      if(i >= 0 && m) S.msgs[i] = m; else if(i >= 0) S.msgs[i].deleted = true;
-      renderMsgs();
-    } catch(e){ alert(e.message); }
   }
 
   let readTimer = null;
@@ -210,14 +197,6 @@
     $('sc-back').onclick = renderList;
     $('sc-body').addEventListener('click', function(e){
       const it = e.target.closest('[data-conv]'); if(it){ openConv(it.dataset.conv); return; }
-      const db = e.target.closest('[data-del]');
-      if(db){ delMsg(db.dataset.del); return; }
-      if(e.target.closest('a, button, img')) return;
-      // Touch: Antippen einer Nachricht zeigt/versteckt den Papierkorb, Antippen woanders schließt ihn
-      const el = e.target.closest('.sc-msg[data-mid]');
-      const prev = $('sc-body').querySelector('.sc-msg.act');
-      if(prev) prev.classList.remove('act');
-      if(el && el.querySelector('.sc-del') && S.actId !== el.dataset.mid){ S.actId = el.dataset.mid; el.classList.add('act'); } else S.actId = null;
     });
     $('sc-send').onclick = send;
     $('sc-input').addEventListener('keydown', function(e){ if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } });

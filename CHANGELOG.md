@@ -10,10 +10,39 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.340] – 2026-12-22
+## [0.82.342] – 2026-12-22
 
 ### Geändert
 - Im Export der Zeitbuchungen (CSV) steht die Kostenstelle jetzt in einer eigenen Spalte „Kostenstelle“ als Nummer und Name (z. B. „4711 Presswerk“, ohne Kostenstelle „ohne Kostenstelle“); die bisherige Spalte „Anlage / Kostenstelle“ heißt „Anlage“. Die Kostenstelle ist dieselbe wie in Filter, Summen und Monatsauswertung. Die Monatsauswertung zeigt Nummer und Name wie bisher in den Spalten „Kostenstelle“ und „Bezeichnung“.
+
+## [0.82.341] – 2026-12-22
+
+### Neu
+- Chat: Rechtsklick auf den Titel eines Chats (am Handy langes Drücken, mit der Tastatur Menütaste oder Umschalt+F10, dazu das Symbol ⋮ und das Menüband „Nachrichten“) bietet „Nachrichten archivieren“, „Archiv ansehen“ und „Archiv leeren“; archivierte Nachrichten verschwinden nur aus der eigenen Sicht und lassen sich wiederherstellen.
+- Chat: Endgültig gelöscht werden können nur archivierte Nachrichten (einzeln ausgewählt oder „Archiv leeren“ mit Anzahl in der Rückfrage); der Server lehnt das Löschen nicht archivierter Nachrichten ab, und Nachrichten samt Anhängen verschwinden erst ganz, wenn alle Teilnehmenden sie gelöscht haben.
+
+### Geändert
+- Chat: Nachrichten lassen sich nur noch über das Archiv löschen; der Papierkorb an einzelnen Nachrichten (Chat-Seite und Seitenleiste) entfällt.
+
+## [0.82.340] – 2026-12-22
+
+### Neu
+
+- Abgleich: Neue **Eingangsbestätigung** im Schritt „Rückmeldung“ – mit einem Haken und einem frei eingegebenen Text (Platzhalter `{nummer}` und `{titel}`) legt der Abgleich an jeder neu angelegten Störung und jedem neuen Ticket genau einen Kommentar an; er geht ins Fremdsystem zurück, wenn das Profil Kommentare dorthin schreibt, sonst bleibt er im PDH.
+
+## [0.82.339] – 2026-12-22
+
+### Neu
+
+- pgAdmin lässt sich ohne zweite Anmeldung öffnen: In den Server-Einstellungen (Reiter „Cloudflare-Tunnel“) gibt es die Karte „pgAdmin-Anmeldung über das PDH“ (Vorgabe aus). Ist der Haken gesetzt, meldet das PDH den angemeldeten Administrator mit seinem PDH-Benutzernamen bei pgAdmin an; ein Kennwort steht nie in einer Adresse.
+- Das Skript `scripts/reset-pdh-pgadmin.sh` richtet pgAdmin dafür mit `--webserver-auth` ein (und mit `--no-webserver-auth` wieder zurück); es sichert vorher, schreibt nur eine eigene Compose-Datei und zeigt mit `--dry-run` die Änderung.
+- Das Handbuch beschreibt die Einrichtung und die Grenze: Automatisch angelegte pgAdmin-Benutzer sehen die Verbindung „PDH“ nur, wenn sie gemeinsam genutzt ist oder selbst angelegt wird.
+
+### Sicherheit
+
+- Das PDH löscht bei jeder Anfrage an pgAdmin alle vom Browser gesendeten Kopfzeilen mit einem Benutzernamen (auch in der Schreibweise mit Unterstrich) und setzt die Kopfzeile nur selbst – nur für angemeldete PDH-Administratoren, nur bei eingeschaltetem Haken und nur mit einem sicheren Benutzernamen (Buchstaben, Ziffern, `. _ - @`, höchstens 64 Zeichen); sonst wird die Anfrage abgewiesen.
+- Der Haken lässt sich nur einschalten, wenn pgAdmin ausschließlich über 127.0.0.1 erreichbar ist (das PDH prüft Adresse und die anderen Adressen des Servers); wird die Anbindung später unsicher, setzt das PDH die Kopfzeile nicht mehr.
+- Neues Recht „pgAdmin-Anmeldung über das PDH ein- und ausschalten“ (nur überall); Rollen und Personen mit „Server-Einstellungen“ übernehmen es beim Update. Ein- und Ausschalten steht im Server-Protokoll.
 
 ## [0.82.336] – 2026-12-22
 
