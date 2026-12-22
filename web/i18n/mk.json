@@ -6123,5 +6123,15 @@
  "Verschoben": "Преместено",
  "Wiederholt": "Повторено",
  "Zeilenabstand": "Растојание меѓу редови",
- "Zentriert": "Центрирано"
+ "Zentriert": "Центрирано",
+ "Eingangsbestätigung": "Потврда за прием",
+ "Wird eine Störung oder ein Ticket aus dem Fremdsystem neu im PDH angelegt, schreibt der Abgleich einmal diesen Kommentar dazu. Bei Änderungen, bei früher angelegten Meldungen und beim Anwenden auf bisherige Importe kommt er nicht.": "Кога дефект или тикет од надворешниот систем ќе се создаде ново во PDH, усогласувањето го додава овој коментар еднаш. Не се додава при ажурирања, кај претходно создадени пријави или при примена врз претходни увози.",
+ "Beim Anlegen automatisch antworten": "Автоматски одговори при создавање",
+ "Text der Antwort": "Текст на одговорот",
+ "z. B. Danke, Ihre Meldung {nummer} ist eingegangen und wird bearbeitet.": "на пр. Ви благодариме, вашата пријава {nummer} е примена и се обработува.",
+ "Pflicht, solange eingeschaltet. Platzhalter: {nummer} = Nummer der Meldung im Fremdsystem, {titel} = Titel der Meldung. Der Text wird als reiner Text gespeichert.": "Задолжително додека е вклучено. Местодржачи: {nummer} = број на пријавата во надворешниот систем, {titel} = наслов на пријавата. Текстот се зачувува како обичен текст.",
+ "Der Kommentar geht auch ins Fremdsystem zurück: Das Profil schreibt Kommentare dorthin zurück (Schritt Kommentare).": "Коментарот оди и во надворешниот систем: профилот ги запишува коментарите таму (чекор Коментари).",
+ "Der Kommentar bleibt nur im PDH: Das Profil schreibt keine Kommentare ins Fremdsystem zurück. Das richtest du im Schritt Kommentare ein (Schreiben erlaubt).": "Коментарот останува само во PDH: профилот не ги запишува коментарите назад во надворешниот систем. Тоа се поставува во чекорот Коментари (запишувањето е дозволено).",
+ "Eingangsbestätigung speichern": "Зачувај ја потврдата за прием",
+ "Das Profil bleibt dabei in seinem Zustand.": "Профилот ја задржува својата состојба."
 }

@@ -1966,6 +1966,9 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 		// Der Datensatz hat seinen Herkunftseintrag: die Wiederholung bindet ihn an.
 		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 	}
+	if !c.backfill {
+		r.sendAck(ctx, c, link, id, vals)
+	}
 	switch {
 	case !c.backfill:
 		r.run.New++

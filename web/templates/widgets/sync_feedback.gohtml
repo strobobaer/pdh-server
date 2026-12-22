@@ -96,5 +96,32 @@
   <span class="sy-note">{{t "Die Angaben bleiben stehen. Das Profil läuft unverändert weiter."}}</span>
 </form>
 {{end}}
+
+{{/* Eingangsbestätigung (0.82.337): eigenes Formular, ändert nur diesen Block und lässt den Zustand
+     des Profils unberührt. Speichern: POST /sync/{id}/ack-web. */}}
+{{$a := .Ack}}
+<form method="POST" action="/sync/{{$p.ID}}/ack-web" class="sy-ack-form">
+<fieldset class="sy-fb-set"{{if not $edit}} disabled{{end}}>
+  <div class="card sy-fb-card">
+    <div class="card-title"><span><i class="ti ti-message-reply"></i> {{t "Eingangsbestätigung"}}</span></div>
+    <div class="sy-note sy-fb-gap">{{t "Wird eine Störung oder ein Ticket aus dem Fremdsystem neu im PDH angelegt, schreibt der Abgleich einmal diesen Kommentar dazu. Bei Änderungen, bei früher angelegten Meldungen und beim Anwenden auf bisherige Importe kommt er nicht."}}</div>
+    <label class="sy-fb-switch" for="sy-ack-on"><input type="checkbox" id="sy-ack-on" name="ack_enabled" value="1"{{if $a.Enabled}} checked{{end}}{{if not $edit}} disabled{{end}}> {{t "Beim Anlegen automatisch antworten"}}</label>
+    <div class="form-group"><label class="form-label" for="sy-ack-text">{{t "Text der Antwort"}}</label>
+      <textarea id="sy-ack-text" name="ack_text" class="form-input" rows="4" maxlength="{{$a.MaxLen}}" placeholder="{{t "z. B. Danke, Ihre Meldung {nummer} ist eingegangen und wird bearbeitet."}}"{{if not $edit}} disabled{{end}}>{{$a.Text}}</textarea>
+      <div class="sy-note">{{t "Pflicht, solange eingeschaltet. Platzhalter: {nummer} = Nummer der Meldung im Fremdsystem, {titel} = Titel der Meldung. Der Text wird als reiner Text gespeichert."}}</div></div>
+    {{if $a.Reports}}
+      <div class="sy-note"><i class="ti ti-arrow-back-up"></i> {{t "Der Kommentar geht auch ins Fremdsystem zurück: Das Profil schreibt Kommentare dorthin zurück (Schritt Kommentare)."}}</div>
+    {{else}}
+      <div class="sy-note"><i class="ti ti-info-circle"></i> {{t "Der Kommentar bleibt nur im PDH: Das Profil schreibt keine Kommentare ins Fremdsystem zurück. Das richtest du im Schritt Kommentare ein (Schreiben erlaubt)."}}</div>
+    {{end}}
+  </div>
+</fieldset>
+{{if .CanEdit}}
+<div class="sy-fb-actions">
+  <button class="btn btn-primary" type="submit"{{if not $edit}} disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Eingangsbestätigung speichern"}}</button>
+  <span class="sy-note">{{t "Das Profil bleibt dabei in seinem Zustand."}}</span>
+</div>
+{{end}}
+</form>
 {{end}}
 {{end}}
