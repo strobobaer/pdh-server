@@ -23,6 +23,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Ein Klick auf die Zeile (oder Eingabe- bzw. Leertaste) klappt sie auf; der Knopf „Ansehen“ entfällt, „Bearbeiten“ steht im Menüband.
 - Der Link „Zuweisen“ öffnet die Detailseite und springt zum Feld „Zuweisen“.
+
 ## [0.82.331] – 2026-12-22
 
 ### Neu
