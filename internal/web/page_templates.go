@@ -179,6 +179,7 @@ var pageExtraUses = []pageUse{
 	// Bereich Design (design_workplace.go): Prüfseite des Kerns
 	{"design-check", "Design: Prüfseite des Kerns", "design-check", "/design/check", "design", tplDetail},
 	{"design-slide", "Design: Folie gestalten", "design-slide", "/design/d/{id}/edit", "design", tplDetail},
+	{"design-label", "Design: Etikett gestalten", "design-label", "/design/d/{id}/edit", "design", tplDetail},
 	// Ausfüllformulare (forms_fill_pages.go)
 	{"form-instances", "Ausgefüllte Formulare", "formfill", "/forms/instances", "formfill", tplListe},
 	{"form-instance", "Ausgefülltes Formular", "formfill", "/forms/instances/{id}", "formfill", tplDetail},

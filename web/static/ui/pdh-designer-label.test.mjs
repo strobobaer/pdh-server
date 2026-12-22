@@ -1,0 +1,73 @@
+// Logiktests der Etiketten-Umsetzung (ohne Browser): node --test web/static/ui/pdh-designer-label.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const L = createRequire(import.meta.url)('./pdh-designer-label.js');
+
+const els = () => [
+  { key: 'qr', x: 1.5, y: 1.5, w: 26, h: 26, size: 0, bold: false, mono: false, align: 'left', max: 0, lines: 1, line: false, prefix: '', text: '', visible: true },
+  { key: 'loc', x: 30, y: 1.5, w: 28, h: 4.4, size: 11, bold: true, mono: false, align: 'center', max: 12, lines: 1, line: true, prefix: 'Platz ', text: '', visible: true, rot: 90 },
+  { key: 'ean', x: 30, y: 10, w: 28, h: 4, size: 6, bold: false, mono: true, align: 'left', max: 0, lines: 2, line: false, prefix: '', text: '', visible: false },
+  { key: 'box', id: 'k1', name: 'Rahmen', x: 1, y: 1, w: 60, h: 27, size: 0, bold: false, mono: false, align: 'left', max: 0, lines: 1, line: false, prefix: '', text: '', visible: true, th: 0.5 },
+  { key: 'barcode', id: 'b1', x: 30, y: 18, w: 30, h: 9, size: 0, bold: false, mono: false, align: 'left', max: 0, lines: 1, line: false, prefix: '', text: '12345678', visible: true, src: 'pn', hri: true },
+  { key: 'xtext', id: 't1', x: 2, y: 20, w: 20, h: 4, size: 8, bold: false, mono: false, align: 'right', max: 0, lines: 1, line: false, prefix: '', text: 'Neu', visible: true, rot: 270 },
+];
+
+test('Code 128: Muster summieren auf 11 (Stopp 13), Beispiel von Hand gerechnet', () => {
+  L.PATTERNS.forEach((p, v) => {
+    const sum = [...p].reduce((a, c) => a + Number(c), 0);
+    assert.equal(sum, v === 106 ? 13 : 11, 'Muster ' + v);
+  });
+  assert.equal(new Set(L.PATTERNS).size, 107);
+  // Start B (104), „A“ (33), Prüfzeichen (104 + 33) mod 103 = 34, Stopp
+  assert.equal(L.code128('A'), '211214' + '111323' + '131123' + '2331112');
+  // Ziffern gerader Länge: Zeichensatz C
+  assert.equal(L.code128('1234').slice(0, 6), '211232');
+  assert.equal(L.code128(''), null);
+  assert.equal(L.code128('Ä'), null);
+  assert.equal(L.code128('x'.repeat(41)), null);
+});
+
+test('Hin und zurück: Felder, Drehung, Zusatzelemente bleiben gleich', () => {
+  const fields = [{ key: 'loc', label: 'Lagerplatz' }, { key: 'ean', label: 'EAN' }];
+  const k = L.toKern(els(), fields);
+  assert.equal(k[1].type, 'lfield');
+  assert.equal(k[1].id, 'f_loc');
+  assert.equal(k[1].name, 'Lagerplatz');
+  assert.equal(k[1].rot, 90);
+  assert.ok(Math.abs(k[1].style.size - 11 * L.PT) < 0.01);
+  assert.equal(k[2].hidden, true);
+  assert.equal(k[3].type, 'lbox');
+  assert.equal(k[3].style.border, 0.5);
+  assert.equal(k[4].type, 'lbarcode');
+  const back = L.toElements(k);
+  const want = els();
+  want[0].rot = undefined;
+  assert.equal(back.length, want.length);
+  back.forEach((e, i) => {
+    const w = want[i];
+    assert.equal(e.key, w.key);
+    assert.equal(e.visible, w.visible);
+    assert.equal(e.x, w.x);
+    assert.equal(e.rot || 0, w.rot || 0);
+    assert.equal(e.prefix, w.prefix);
+    assert.equal(e.max, w.max);
+    assert.equal(e.size, w.size);
+    assert.equal(!!e.line, !!w.line);
+    assert.equal(e.id, w.id);
+    assert.equal(e.th, w.th);
+    assert.equal(e.src, w.src);
+    assert.equal(!!e.hri, !!w.hri);
+  });
+});
+
+test('Größe wechseln: gedrehte Elemente tauschen die Achsen, Schrift folgt dem kleineren Faktor', () => {
+  const out = L.scaleElements(els(), { w: 62, h: 29 }, { w: 100, h: 50 });
+  const sx = 100 / 62, sy = 50 / 29;
+  const loc = out[1];
+  assert.ok(Math.abs(loc.w - 28 * sy) < 0.05, 'Länge des gedrehten Feldes folgt y: ' + loc.w);
+  assert.ok(Math.abs(loc.h - 4.4 * sx) < 0.05);
+  assert.ok(Math.abs(loc.size - Math.round(11 * Math.min(sx, sy) * 10) / 10) < 0.01);
+  assert.equal(out[0].rot, undefined);
+});

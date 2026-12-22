@@ -94,6 +94,7 @@ type docSettingsData struct {
 	BaseData
 	Pattern, Example, Msg, Err string
 	Fallback, FallbackLabels   bool
+	FallbackLabelEditor        bool
 	FallbackSlides             bool
 	FallbackSpecial            bool
 	FillEnabled                bool
@@ -705,6 +706,10 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 				d.Err = h.docMsg(r, err)
 			}
 		}
+		if _, err := h.db.Exec(r.Context(), `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, settingLabelEditorFallback, map[bool]string{true: "1", false: "0"}[r.FormValue("rueckfall_etikett_editor") == "1"]); err != nil {
+			d.Err = h.docMsg(r, err)
+		}
 		fbl := "0"
 		if r.FormValue("rueckfall_etiketten") == "1" {
 			fbl = "1"
@@ -720,6 +725,7 @@ func (h *Handler) DocumentSettings(w http.ResponseWriter, r *http.Request) {
 	d.CanSlides = h.formsAll(r, permFormsSlides)
 	d.FallbackSlides = h.appSetting(r.Context(), settingFormsFallbackSlides, "0") == "1"
 	d.FallbackLabels = h.appSetting(r.Context(), settingLabelsFallback, "0") == "1"
+	d.FallbackLabelEditor = h.appSetting(r.Context(), settingLabelEditorFallback, "0") == "1"
 	for _, ff := range formFallbackKeys {
 		d.FormFallbacks = append(d.FormFallbacks, formFallbackOpt{Field: ff.FieldName, Label: ff.Label, On: h.appSetting(r.Context(), ff.Setting, "0") == "1"})
 	}

@@ -330,7 +330,7 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 		if e.Live != nil && e.Type != protocol.ElLive {
 			add(p+".live", "Nur ein Live-Objekt trägt Einstellungen einer Live-Art.")
 		}
-		if !slices.Contains(allowed, e.Type) && !(info.Size != nil && e.Type == protocol.ElQR) {
+		if !slices.Contains(allowed, e.Type) && !(info.Size != nil && (e.Type == protocol.ElQR || e.Type == protocol.ElBarcode)) {
 			add(p+".type", "Der Objekttyp „%s“ ist nicht erlaubt.", e.Type)
 			continue
 		}

@@ -52,6 +52,7 @@ const (
 	ElQR        = "qr"        // QR-Code (nur Etiketten): Field nennt das Feld der Art
 	ElClock     = "clock"     // Uhr oder Datum (nur Folien): Field nennt das Format (document.ClockFormats), läuft am Bildschirm mit
 	ElValue     = "value"     // Kennzahl/Messwert (nur Folien, Paket 2): Value nennt die Quelle; der Wert wird beim Anzeigen frisch gelesen
+	ElBarcode   = "barcode"   // Strichcode Code 128 (nur Etiketten, Paket 3): Field nennt das Feld der Art, sonst gilt Text; Hri = Klartext darunter
 
 	// Eingabeobjekte der Ausfüllformulare (Dokumentart form.fill, D9a). Jedes trägt eine Input-Beschreibung.
 	ElInText   = "in.text"   // Text, kurz oder mehrzeilig
@@ -140,6 +141,7 @@ type Element struct {
 	Max    int    `json:"max,omitempty"`
 	Prefix string `json:"prefix,omitempty"`
 	Hidden bool   `json:"hidden,omitempty"`
+	Hri    bool   `json:"hri,omitempty"` // nur Barcode: Klartext unter den Strichen
 	// Nur Ausfüllformulare (Dokumentart form.fill): Beschreibung des Eingabeobjekts.
 	Input *Input `json:"input,omitempty"`
 	// Gemeinsamer Designer (Schema 1, alles optional; Prüfung in document/profile.go): stabile Kennung, Ebene,
