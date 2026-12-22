@@ -5969,5 +5969,22 @@
  "angelernt am": "enrolled on",
  "angelernte Karte": "enrolled card",
  "angelernte Karten": "enrolled cards",
- "letzte Anmeldung": "last sign-in"
+ "letzte Anmeldung": "last sign-in",
+ "Datensatz": "Record",
+ "Sperren, deaktivieren oder zum Löschen vormerken": "Lock, deactivate or mark for deletion",
+ "Erst einen Eintrag wählen – in der Liste oder im Baum.": "Select an entry first – in the list or in the tree.",
+ "Ausgeblendet (noch verwendet)": "Hidden (still in use)",
+ "Zum Löschen vorgemerkt": "Marked for deletion",
+ "Sperre aufheben": "Remove lock",
+ "Sperren – keine Änderungen mehr": "Lock – no more changes",
+ "Deaktivieren – aus Listen ausblenden": "Deactivate – hide from lists",
+ "Wieder aktivieren": "Reactivate",
+ "Löschvormerkung aufheben": "Cancel deletion mark",
+ "Nur für Bereichsadministratoren.": "Area administrators only.",
+ "Datensatz zum Löschen vormerken? Er wird sofort deaktiviert; der Bereinigungslauf löscht ihn oder blendet ihn aus, falls er noch verwendet wird.": "Mark the record for deletion? It is deactivated immediately; the cleanup run deletes it or hides it if it is still in use.",
+ "Datensatz jetzt endgültig löschen? Das lässt sich nicht rückgängig machen. Wird er noch verwendet, wird er stattdessen ausgeblendet.": "Delete the record permanently now? This cannot be undone. If it is still in use, it is hidden instead.",
+ "Status geändert.": "Status changed.",
+ "Datensatz gelöscht.": "Record deleted.",
+ "Ausführen": "Run",
+ "Grund (optional, erscheint in der Historie)": "Reason (optional, appears in the history)"
 }

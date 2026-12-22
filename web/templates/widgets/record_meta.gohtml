@@ -49,7 +49,7 @@
     {{if $s.Hidden}}<span class="rm-state rm-hidden"><i class="ti ti-eye-off"></i> Ausgeblendet (noch verwendet)</span>
     {{else if $s.Marked}}<span class="rm-state rm-del" title="{{$s.MarkReason}}"><i class="ti ti-trash-x"></i> Zum Löschen vorgemerkt{{if $s.MarkedBy}} von {{$s.MarkedBy}}{{end}} · {{$s.MarkedAt}}</span>
     {{else if not $s.Active}}<span class="rm-state rm-off"><i class="ti ti-circle-off"></i> Deaktiviert</span>{{end}}
-    {{if or .CanEdit .CanDelete}}
+    {{if and (not .NewFrame) (or .CanEdit .CanDelete)}}
     <details>
       <summary><i class="ti ti-adjustments"></i> Status</summary>
       <form class="rm-menu" hx-post="/records/state/{{.Module}}/{{.ID}}" hx-target="#rmeta-{{.ID}}" hx-swap="innerHTML">

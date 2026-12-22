@@ -148,6 +148,7 @@ type recordMetaData struct {
 	CanEdit    bool
 	CanDelete  bool // Bereichsadministrator: endgültig löschen
 	Master     bool
+	NewFrame   bool // neuer Rahmen: der Knopf „Status“ steht im Menüband (record_status_ribbon.go), hier nur das Kennzeichen
 	State      recordState
 	Categories []categoryChip
 	Msg, Err   string
@@ -167,7 +168,7 @@ func (h *Handler) recordMetaContext(w http.ResponseWriter, r *http.Request) (fie
 
 func (h *Handler) renderRecordMeta(w http.ResponseWriter, r *http.Request, m fieldModule, id, msg, errMsg string) {
 	ctx := r.Context()
-	d := recordMetaData{Module: m.Key, ID: id, CanEdit: h.hasPermRec(r, masterEditPerm(m), m.Key, id), Master: masterModules[m.Key], Msg: msg, Err: errMsg}
+	d := recordMetaData{Module: m.Key, ID: id, CanEdit: h.hasPermRec(r, masterEditPerm(m), m.Key, id), Master: masterModules[m.Key], NewFrame: h.newFrameFor(r), Msg: msg, Err: errMsg}
 	d.CanDelete = d.Master && h.isAreaAdmin(r, m.Key, id)
 	d.Categories = h.recordCategoryChips(ctx, m.Key, id)
 	if d.Master {

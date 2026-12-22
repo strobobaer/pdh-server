@@ -183,6 +183,8 @@ type BaseData struct {
 	Gauge *gaugeFrame
 	// Infrastrukturseiten (infra_tree.go): Anlagenbaum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	InfraFrame *infraFrame
+	// Taste „Status“ im Menüband für Stammdaten (record_status_ribbon.go) – nur im neuen Rahmen, sonst nil
+	RecState *recStateRibbon
 	// Messstellen und Schnellübersicht (plant_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	Plant *plantFrame
 	// Labor-Seiten (lab_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil

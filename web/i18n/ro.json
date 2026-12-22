@@ -5969,5 +5969,22 @@
  "angelernt am": "înrolat la",
  "angelernte Karte": "card înrolat",
  "angelernte Karten": "carduri înrolate",
- "letzte Anmeldung": "ultima autentificare"
+ "letzte Anmeldung": "ultima autentificare",
+ "Datensatz": "Înregistrare",
+ "Sperren, deaktivieren oder zum Löschen vormerken": "Blocare, dezactivare sau marcare pentru ștergere",
+ "Erst einen Eintrag wählen – in der Liste oder im Baum.": "Alege mai întâi o intrare – în listă sau în arbore.",
+ "Ausgeblendet (noch verwendet)": "Ascuns (încă folosit)",
+ "Zum Löschen vorgemerkt": "Marcat pentru ștergere",
+ "Sperre aufheben": "Ridică blocarea",
+ "Sperren – keine Änderungen mehr": "Blocare – fără modificări",
+ "Deaktivieren – aus Listen ausblenden": "Dezactivare – ascunde din liste",
+ "Wieder aktivieren": "Reactivează",
+ "Löschvormerkung aufheben": "Anulează marcarea pentru ștergere",
+ "Nur für Bereichsadministratoren.": "Doar pentru administratorii de domeniu.",
+ "Datensatz zum Löschen vormerken? Er wird sofort deaktiviert; der Bereinigungslauf löscht ihn oder blendet ihn aus, falls er noch verwendet wird.": "Marchezi înregistrarea pentru ștergere? Este dezactivată imediat; rularea de curățare o șterge sau o ascunde dacă este încă folosită.",
+ "Datensatz jetzt endgültig löschen? Das lässt sich nicht rückgängig machen. Wird er noch verwendet, wird er stattdessen ausgeblendet.": "Ștergi definitiv înregistrarea acum? Aceasta nu poate fi anulată. Dacă este încă folosită, va fi ascunsă.",
+ "Status geändert.": "Stare modificată.",
+ "Datensatz gelöscht.": "Înregistrare ștearsă.",
+ "Ausführen": "Execută",
+ "Grund (optional, erscheint in der Historie)": "Motiv (opțional, apare în istoric)"
 }
