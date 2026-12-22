@@ -45,7 +45,17 @@ Ereignisse an, die heute schon Push-Alarm oder Chat-Hinweis auslösen (Zuweisung
 
 **Bot-API** (`https://api.telegram.org/bot<TOKEN>/…`), ein Bot je Betrieb, Token vom „BotFather“. Nur ausgehende HTTPS-Anfragen – im LAN kein Problem.
 
-**Empfangsweg – Empfehlung: Long-Polling (`getUpdates`)** zuerst, Webhook später optional.
+**Empfangsweg – BESCHLOSSEN (Anwender 22.12.2026, „die sicherere Variante“): Long-Polling (`getUpdates`).**
+
+| Sicherheitsabwägung | Polling (beschlossen) | Webhook |
+|---|---|---|
+| Öffentlicher Eingang | keiner, nur ausgehende HTTPS-Verbindung zu `api.telegram.org` | öffentlicher Pfad nötig (Tunnel/Firewall) |
+| Anonyme Angriffsfläche | keine: nichts kann das PDH von außen ansprechen | jeder kann den Pfad aufrufen; Schutz nur durch Secret-Token-Kopfzeile, Größen- und Ratenbegrenzung |
+| Fälschung von Nachrichten | Telegram liefert nur über die TLS-Verbindung mit dem Bot-Token | Prüfung `X-Telegram-Bot-Api-Secret-Token` nötig, bei Fehler Missbrauch möglich |
+| Verbund | nur der aktive Server fragt ab, Offset in der Datenbank | beide Server nehmen an, nur der aktive verarbeitet |
+| Nachteil | Verzögerung bis zu wenigen Sekunden, Dauerverbindung | keiner für die Sicherheit, aber mehr Betrieb |
+
+Webhook für Telegram wird nicht gebaut. Der Abschnitt darunter bleibt nur als Begründung.
 - Polling braucht **keinen öffentlichen Weg**; der Server ist im LAN/hinter dem Cloudflare-Tunnel nur teilweise von außen erreichbar. Kein neuer Eingang ohne Anmeldung nötig – das ist sicherheitlich der größte Gewinn.
 - Im Verbund fragt **nur der aktive Server** ab (wie die übrigen Läufer; **zu prüfen:** Muster der Läufersperre im Verbund, z. B. wie `StartPushNotifier` auf dem Spiegelserver ruht). Offset (`update_id`) in der Datenbank → nach Rollentausch nichts doppelt.
 - Webhook (`setWebhook`) nur, wenn ein öffentlicher HTTPS-Weg schon besteht: Prüfung der Kopfzeile `X-Telegram-Bot-Api-Secret-Token` (zufällig, in der Ablage), Konstantzeit-Vergleich, höchstens 1 MB Rumpf. Nicht in der ersten Fassung.
@@ -87,6 +97,8 @@ des Kontos wird die `chat_id` entfernt (nicht nur markiert). Telegram selbst spe
   Erste Benachrichtigung außerhalb des Fensters nur über Vorlage; die Person ist durch ihre Nachricht ohnehin im Fenster.
 - **Befehle Stufe 2:** dieselben wie Telegram (`melden`, `status`, `stopp`, Antwort = Kommentar). WhatsApp-Antworten auf eine Nachricht liefern die Bezugs-ID (`context.id`) – genutzt wie Telegram-„Antworten“.
 
+**Webhook-Absicherung WhatsApp (Meta bietet kein Polling, nur Webhook):** `X-Hub-Signature-256` vor jeder Verarbeitung (Roh-Rumpf, Konstantzeit), Verifizierungs-Token beim Einrichten, nur ein kleiner Pfad (`/hooks/whatsapp`), Rumpfgrenze 1 MB, Ratenbegrenzung je Quelle, Antworten ohne Inhalt (nur 200/403 ohne Text), Cloudflare-Regel nur für diesen Pfad (alles andere bleibt zu). **Empfehlung: WhatsApp erst nach Telegram** (M3/M4), weil es den einzigen neuen öffentlichen Eingang einführt.
+
 **Alternativen (kurz):**
 - *Twilio/MessageBird u. a. als Vermittler:* gleiche Meta-Regeln, zusätzlich Gebühren und ein weiterer Auftragsverarbeiter – nur sinnvoll, wenn der Betrieb schon Kunde ist. Nicht empfohlen als Standard.
 - *WhatsApp-Business-App mit Weiterleitung / Browser-Automatisierung (z. B. Web-Bibliotheken):* verstößt gegen die Nutzungsbedingungen, Sperrrisiko der Nummer, instabil – **nicht empfehlen**.
@@ -114,6 +126,17 @@ Läufer nur auf dem aktiven Server (Verbund), Wartungssperre und Spiegelserver s
 **Idempotenz:** `dedupe_key` (Ereignisart + Vorgang + Version), `ext_msg_id` beim Empfang, Telegram-Offset erst nach Verarbeitung. Wiederholte Meta-Aufrufe liefern 200 ohne neue Wirkung.
 
 **Abschalten je Kanal:** Schalter `enabled` je Anbieter. Aus = Läufer ruht, Webhook antwortet 404/503, Kopplungen bleiben, Outbox wird nicht gesendet (Zeilen bleiben 24 h, danach „aufgegeben“). Das PDH läuft ohne Messenger unverändert (Zusatzfunktion).
+
+## 5a. Einrichtungsassistent im PDH (Entscheidung 22.12.2026)
+
+Der Anwender hat **noch keinen Telegram-Bot und kein Meta-Konto**. Die Einrichtung wird aus dem PDH heraus geführt: Verwaltung → Messenger → „Einrichten“ (Recht `messenger.setup`), je Anbieter ein Assistent mit Zustandsanzeige (offen / geprüft / aktiv / Fehler).
+
+**Telegram:** (1) Anleitung mit Link zu `t.me/BotFather`: `/newbot`, Name wählen, Token kopieren; (2) Token eintragen (verschlüsselt, nie wieder angezeigt); (3) Prüfung `getMe` zeigt Botname; (4) „Testnachricht an mich“ (nach eigener Kopplung); (5) Schalter „aktiv“ startet das Polling. Status: Botname, letzte Abfrage, Fehler.
+
+**WhatsApp:** (1) Anleitung mit Links: Meta-Business-Konto, Unternehmensprüfung, App „Business“ mit Produkt WhatsApp, Telefonnummer hinzufügen; (2) eintragen: Telefonnummer-ID, Business-Konto-ID, Zugriffstoken, App-Secret; (3) Prüfung per Abfrage der Nummer (Name, Qualität, Status) und des Tokens; (4) das PDH **erzeugt und zeigt** Webhook-Adresse und Verifizierungs-Token (zum Kopieren in die Meta-App) und die Anleitung für die Cloudflare-Regel nur für `/hooks/whatsapp`; (5) Vorlagen: Standardtexte je Sprache, Status von Meta; (6) Testnachricht; (7) aktiv.
+
+**Grenze, ehrlich:** Das PDH kann **nicht** selbst: den Bot bei Telegram anlegen (BotFather ist ein manueller Chat), das Meta-Business-Konto eröffnen, die Unternehmensprüfung bestehen, die Telefonnummer bei Meta bestätigen, die Meta-App anlegen, den Webhook in der Meta-App eintragen oder die Cloudflare-Regel setzen. Es **führt nur** durch die Schritte, prüft, was prüfbar ist, und zeigt Fehler im Klartext.
+**Automatisierbar (zu prüfen gegen die Meta-Dokumentation):** Vorlagen per API bei Meta **einreichen** und deren Freigabestatus abfragen (Message-Templates-Schnittstelle des Business-Kontos); die Freigabe selbst entscheidet Meta. Bei Ablehnung zeigt das PDH den Grund und erlaubt Anpassen und erneutes Einreichen.
 
 ## 6. Benachrichtigungs-Einstellungen und Inhalt
 
@@ -194,9 +217,9 @@ Nachrichteninhalt enthält nie Titel/Beschreibung (Wächter auf die Vorlagen); G
 
 ## 11. Entscheidungen für den Anwender
 
-1. **Telegram: Polling oder Webhook?** *Empfehlung:* Polling (kein öffentlicher Eingang, einfacher im Verbund); Webhook später nur auf Wunsch.
+1. **Telegram: Polling oder Webhook?** **BEANTWORTET (22.12.2026): Polling** (sicherer, kein öffentlicher Eingang).
 2. **Ein Bot je Betrieb oder je Abteilung?** *Empfehlung:* ein Bot je Betrieb (ein Token, eine Kopplung je Person); Abteilungen unterscheiden sich über Rechte, nicht über Bots.
-3. **WhatsApp: Gibt es ein Meta-Business-Konto und eine freie Nummer, und sind die Kosten je Nachricht in Ordnung?** *Empfehlung:* erst Telegram fertigstellen und WhatsApp nur bauen, wenn Konto und Nummer vorhanden sind; Monatsgrenze einführen.
+3. **WhatsApp: Gibt es ein Meta-Business-Konto und eine freie Nummer, und sind die Kosten je Nachricht in Ordnung?** *Stand 22.12.2026: noch kein Konto (und kein Telegram-Bot) – Einrichtung über den Assistenten im PDH (Abschnitt 5a). Offen bleibt die Kostenfreigabe.* *Empfehlung:* erst Telegram fertigstellen und WhatsApp nur bauen, wenn Konto und Nummer vorhanden sind; Monatsgrenze einführen.
 4. **Dürfen Titel/Anlagennamen in Nachrichten stehen?** *Empfehlung:* nein (nur Art, Nummer, Link); Schalter je Betrieb, Vorgabe aus.
 5. **Vorgabe nach der Kopplung:** nur „mir zugewiesen“ an, alles andere aus? *Empfehlung:* ja, so braucht niemand etwas einzustellen und es gibt keine Überraschung.
 6. **Zeitarbeitskräfte (nur Karte, ohne E-Mail):** Dürfen sie selbst koppeln, und sollen sie dafür überhaupt Stufe 2 (melden) bekommen? *Empfehlung:* ja zu Stufe 1 und `/melden` mit gleichen Rechten wie am Terminal; Kopplung endet automatisch mit dem Einsatzende. Hinweis: Zeitarbeitskräfte, die nur mit Karte anmelden, sehen „Meine Kanäle“ erst nach Anmeldung am Bildschirm – Alternative: Kopplung am Terminal per Karte (mehr Aufwand, **zu prüfen**).
