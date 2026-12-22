@@ -1,6 +1,7 @@
 package web
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -127,25 +128,29 @@ func TestChatPageRenders(t *testing.T) {
 	}
 }
 
-// Nachrichten löschen: Touch-Bedienung auf der Chat-Seite und Papierkorb in der Seitenleiste.
-func TestChatDeleteControls(t *testing.T) {
+// Nachrichten löschen nur über das Archiv (0.82.338): kein Papierkorb an einzelnen Nachrichten,
+// keine Löschroute mehr; die Chat-Seite kennt nur noch die Archiv-Wege.
+func TestChatDeleteOnlyViaArchive(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	page := renderPage(t, tmpl, "chat", ChatPageData{
 		BaseData: BaseData{Page: "chat", CanChat: true}, MeID: "me-1", QuickEmojis: chatQuickEmojis,
 	})
-	for _, want := range []string{"confirm('Nachricht löschen?')", "(hover:none)", ".msg.act .msg-actions", "classList.add('act')", "Chat.del("} {
-		if !strings.Contains(page, want) {
-			t.Errorf("Chat-Seite enthält %q nicht", want)
+	for _, bad := range []string{"Chat.del(", "/delete`", "Nachricht löschen?"} {
+		if strings.Contains(page, bad) {
+			t.Errorf("Chat-Seite enthält noch %q", bad)
 		}
 	}
 	side := withUIScripts(t, renderPage(t, tmpl, "purchase_report", PurchaseReportData{BaseData: BaseData{Page: "directory", CanChat: true}}))
-	for _, want := range []string{`class="sc-del"`, `title="Nachricht löschen"`, `aria-label="Nachricht löschen"`, "d.is_admin", "/delete'", "Nachricht gelöscht"} {
-		if !strings.Contains(side, want) {
-			t.Errorf("Seitenleiste enthält %q nicht", want)
+	for _, bad := range []string{"sc-del", "data-del", "/delete'", "Nachricht löschen"} {
+		if strings.Contains(side, bad) {
+			t.Errorf("Seitenleiste enthält noch %q", bad)
 		}
 	}
-	// Regel für Touch steht seit 0.82.61 in der ausgelagerten Stildatei des Rahmens
-	if !strings.Contains(baseWithUI(t), "(hover:none)") {
-		t.Error("Rahmen ohne Regel (hover:none) für den Papierkorb")
+	src, err := os.ReadFile("handler.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), "/chat/api/messages/{id}/delete") {
+		t.Error("Löschroute für einzelne Nachrichten ist noch registriert")
 	}
 }

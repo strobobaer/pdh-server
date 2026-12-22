@@ -1589,7 +1589,6 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/chat/api/conversations/{id}/leave", h.ChatLeave)
 	r.Post("/chat/api/channels/{id}/archive", h.ChatArchiveChannel)
 	r.Post("/chat/api/messages/{id}/edit", h.ChatEdit)
-	r.Post("/chat/api/messages/{id}/delete", h.ChatDelete)
 	r.Post("/chat/api/messages/{id}/react", h.ChatReact)
 	r.Post("/chat/api/direct", h.ChatDirect)
 	r.Post("/chat/api/groups", h.ChatCreateGroup)

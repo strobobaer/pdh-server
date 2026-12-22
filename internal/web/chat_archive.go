@@ -28,8 +28,8 @@ import (
 // gelöscht haben – Beiträge anderer verschwinden nie für andere.
 //
 // Recht: chat.use genügt, denn jede Person ändert nur ihre eigene Sicht
-// (Mitgliedschaft wird je Aufruf geprüft). Das Löschen einzelner eigener Nachrichten
-// (ChatDelete, für alle) bleibt unverändert.
+// (Mitgliedschaft wird je Aufruf geprüft). Einzelne Nachrichten lassen sich seit 0.82.338 nicht mehr
+// direkt löschen – endgültig weg geht nur aus dem Archiv.
 
 // chatArchiveBatch: Obergrenze je Aufruf; der Rest kommt per Wiederholung.
 const chatArchiveBatch = 5000

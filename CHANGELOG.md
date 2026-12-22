@@ -15,6 +15,10 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 - Chat: Rechtsklick auf den Titel eines Chats (am Handy langes Drücken, mit der Tastatur Menütaste oder Umschalt+F10, dazu das Symbol ⋮ und das Menüband „Nachrichten“) bietet „Nachrichten archivieren“, „Archiv ansehen“ und „Archiv leeren“; archivierte Nachrichten verschwinden nur aus der eigenen Sicht und lassen sich wiederherstellen.
 - Chat: Endgültig gelöscht werden können nur archivierte Nachrichten (einzeln ausgewählt oder „Archiv leeren“ mit Anzahl in der Rückfrage); der Server lehnt das Löschen nicht archivierter Nachrichten ab, und Nachrichten samt Anhängen verschwinden erst ganz, wenn alle Teilnehmenden sie gelöscht haben.
+
+### Geändert
+- Chat: Nachrichten lassen sich nur noch über das Archiv löschen; der Papierkorb an einzelnen Nachrichten (Chat-Seite und Seitenleiste) entfällt.
+
 ## [0.82.336] – 2026-12-22
 
 ### Geändert

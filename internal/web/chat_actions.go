@@ -428,43 +428,6 @@ func (h *Handler) ChatEdit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, msg)
 }
 
-func (h *Handler) ChatDelete(w http.ResponseWriter, r *http.Request) {
-	me, ok := h.chatGuard(w, r)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	msgID := chi.URLParam(r, "id")
-	convID, author, deleted, found := h.chatMessageContext(ctx, msgID, me)
-	if !found || deleted || (author != me && !h.isChatAdmin(r)) {
-		chatError(w, http.StatusForbidden, "Nachricht kann nicht gelöscht werden")
-		return
-	}
-	// Dateien physisch entfernen, Nachricht als geloescht markieren
-	if rows, err := h.db.Query(ctx, `DELETE FROM chat_files WHERE message_id = $1::uuid RETURNING storage_path`, msgID); err == nil {
-		for rows.Next() {
-			var rel string
-			if rows.Scan(&rel) == nil {
-				_ = os.Remove(filepath.Join(chatFileDir, filepath.FromSlash(rel)))
-			}
-		}
-		rows.Close()
-	}
-	if _, err := h.db.Exec(ctx, `
-		UPDATE chat_messages SET deleted_at = NOW(), body = '' WHERE id = $1::uuid;`, msgID); err != nil {
-		chatError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	_, _ = h.db.Exec(ctx, `DELETE FROM chat_reactions WHERE message_id = $1::uuid`, msgID)
-	_, _ = h.db.Exec(ctx, `DELETE FROM chat_message_links WHERE message_id = $1::uuid`, msgID)
-	msg, err := h.chatPublishUpdate(ctx, convID, msgID)
-	if err != nil {
-		chatError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, msg)
-}
-
 func (h *Handler) ChatReact(w http.ResponseWriter, r *http.Request) {
 	me, ok := h.chatGuard(w, r)
 	if !ok {

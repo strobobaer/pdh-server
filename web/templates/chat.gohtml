@@ -468,8 +468,7 @@ function msgHtml(m, prev, inPost){
     actions = (S.emojis.slice(0,4).map(e => `<button title="Reagieren" onclick="Chat.react('${m.id}','${e}')">${e}</button>`).join(''))
       + (c && c.kind === 'channel' && !m.parent_id ? `<button title="Antworten" onclick="Chat.reply('${m.id}')"><i class="ti ti-arrow-back-up"></i></button>` : '')
       + `<button title="Zitieren" onclick="Chat.quote('${m.id}')"><i class="ti ti-quote"></i></button>`
-      + (m.user_id === ME ? `<button title="Bearbeiten" onclick="Chat.edit('${m.id}')"><i class="ti ti-pencil"></i></button>` : '')
-      + (m.user_id === ME || S.isAdmin ? `<button title="Löschen" onclick="Chat.del('${m.id}')"><i class="ti ti-trash"></i></button>` : '');
+      + (m.user_id === ME ? `<button title="Bearbeiten" onclick="Chat.edit('${m.id}')"><i class="ti ti-pencil"></i></button>` : '');
   }
   return `<div class="msg ${mine ? 'mine' : ''} ${S.actId === m.id ? 'act' : ''} ${cont ? 'cont' : ''} ${mentioned ? 'mentioned' : ''} ${m.deleted ? 'deleted' : ''}" id="m-${m.id}">
     ${inPost || !mine ? avatar(m.user_id, inPost && m.parent_id ? 'sm' : '') : ''}
@@ -707,10 +706,6 @@ function edit(id){
   const m = (S.msgs[S.current]||[]).find(x => x.id === id); if(!m) return;
   touch(); S.editing = id; S.replyTo = null; composer.value = m.body; renderBanner(); autosize(); composer.focus();
 }
-async function del(id){
-  if(!confirm('Nachricht löschen?')) return;
-  try { const m = await api('POST', `/chat/api/messages/${id}/delete`); upsertMessage(m); renderMessages(); } catch(e){ toast(e.message, true); }
-}
 function toggleEmoji(){
   const pop = $('emoji-pop');
   if(pop.style.display === 'none'){
@@ -916,7 +911,7 @@ function connect(){
 }
 
 // ── Oeffentliche API fuer onclick ────────────────────────
-window.Chat = { open, send, react, reply, quote, edit, del, toggleEmoji, insertEmoji, toggleMute, direct, toggleSide, jump,
+window.Chat = { open, send, react, reply, quote, edit, toggleEmoji, insertEmoji, toggleMute, direct, toggleSide, jump,
   openNewChat, openNewTeam, openNewChannel, teamMembers, removeTeamMember, addToGroup, rename, leave, leaveTeam, archive, closeModal,
   pickMention, back: () => { root.classList.remove('show-main'); },
   cancel: () => { touch(); S.replyTo = null; S.editing = null; composer.value = ''; renderBanner(); autosize(); },
