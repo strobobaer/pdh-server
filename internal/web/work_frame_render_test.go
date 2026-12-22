@@ -283,7 +283,7 @@ func TestWorkPagesEveryButtonPresent(t *testing.T) {
 					free := g == "Neu" && i < len(workNewDefs[kind]) && workNewDefs[kind][i].Perm == ""
 					// Drucken und Zeit starten prüfen kein Recht am Vorgang (Plan A3, Tabelle) –
 					// am gewählten, offenen Vorgang ohne laufende Zeit also bunt.
-					if detail && g == "Bearbeiten" && (it.Key == "rec-print" || it.Key == "rec-time" || it.Key == "rec-attach") { // Büroklammer: wer den Vorgang sieht (apiAttachmentWrite)
+					if detail && g == "Bearbeiten" && (it.Key == "rec-print" || it.Key == "rec-time" || (it.Key == "rec-attach" && kind != setupRef)) { // Büroklammer: wer den Vorgang sieht (apiAttachmentWrite)
 						free = true
 					}
 					if free {
