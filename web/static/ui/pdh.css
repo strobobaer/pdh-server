@@ -259,12 +259,6 @@ html.ctx-chat-open:not(.sidebar-right-collapsed){--right-sidebar-w:max(380px, va
 .sc-card{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11.5px;border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:7px;padding:4px 8px;background:var(--bg2);text-align:left}
 .sc-time{font-size:9.5px;color:var(--muted);margin-top:1px}
 .sc-msg{position:relative}
-.sc-del{display:none;position:absolute;top:-8px;right:0;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:3px 6px;font-size:13px;line-height:1;color:var(--text);cursor:pointer;box-shadow:var(--shadow-card);z-index:2}
-.sc-msg.mine .sc-del{right:auto;left:0}
-.sc-del:hover{background:var(--bg3);color:var(--red)}
-.sc-msg.act .sc-del{display:block}
-@media (hover:hover){.sc-msg:hover .sc-del{display:block}}
-@media (hover:none){.sc-del{padding:7px 10px;font-size:16px}}
 .sc-sys{align-self:center;font-size:10.5px;color:var(--muted);margin:6px 0;text-align:center}
 .sc-compose{display:flex;gap:6px;align-items:flex-end;padding:8px 10px;border-top:1px solid var(--border)}
 .sc-compose textarea{flex:1;resize:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:var(--font);font-size:12.5px;padding:6px 8px;max-height:120px}

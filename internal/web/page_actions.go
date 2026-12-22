@@ -306,6 +306,15 @@ func pageActionsByPage(b *BaseData) pageActs {
 			it("service-reload", "Neu laden", "ti-refresh", ""),
 			{Key: "service-open", Label: l("In neuem Fenster öffnen"), Icon: "ti-external-link", Action: "service-open"},
 		}}}}
+	case "chat": // Chat (chat.go): Nachrichten des geöffneten Chats archivieren, Archiv ansehen/leeren (chat_archive.go, pdh-chat-archive.js)
+		arch := func(key, label, icon, arg, tip string) ribbonItem {
+			return ribbonItem{Key: key, Label: l(label), Icon: icon, Action: "chat-arch", Arg: arg, Tip: l(tip)}
+		}
+		return pageActs{Band: []ribbonGroup{{Label: l("Nachrichten"), Items: []ribbonItem{
+			arch("chat-archive", "Nachrichten archivieren", "ti-archive", "archive", "Alle Nachrichten des geöffneten Chats in dein Archiv verschieben – für die anderen ändert sich nichts"),
+			arch("chat-archive-view", "Archiv ansehen", "ti-archive-off", "view", "Archivierte Nachrichten ansehen, wiederherstellen oder endgültig löschen"),
+			arch("chat-archive-empty", "Archiv leeren", "ti-trash", "empty", "Alle archivierten Nachrichten des geöffneten Chats endgültig löschen"),
+		}}}}
 	case "leitstand": // Vorlage Cockpit: das Raster wird im Mittelfeld bearbeitet (leitstand_raster.go)
 		return leitstandPageActs(b)
 	}

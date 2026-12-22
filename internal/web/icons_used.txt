@@ -17,6 +17,7 @@ ti-app-window
 ti-app-window-filled
 ti-apps
 ti-archive
+ti-archive-off
 ti-armchair
 ti-arrow-back-up
 ti-arrow-bar-to-up
@@ -196,6 +197,7 @@ ti-devices-plus
 ti-diamond
 ti-door
 ti-dots
+ti-dots-vertical
 ti-download
 ti-droplet
 ti-edit
@@ -219,6 +221,7 @@ ti-file-download
 ti-file-export
 ti-file-import
 ti-file-invoice
+ti-file-minus
 ti-file-off
 ti-file-plus
 ti-file-search
@@ -358,6 +361,7 @@ ti-pin
 ti-pinned-off
 ti-player-pause
 ti-player-play
+ti-player-skip-forward
 ti-player-stop
 ti-player-track-next
 ti-playlist
@@ -504,8 +508,4 @@ ti-world-download
 ti-world-search
 ti-world-www
 ti-x
-ti-microphone
-ti-player-skip-forward
-ti-diamond
 ti-zzz
-ti-file-minus
