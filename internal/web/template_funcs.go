@@ -26,7 +26,12 @@ func TemplateFuncs() template.FuncMap {
 		"uiURL":        uiURL, // eigene Oberfläche: /vendor/<Version>/ui/<Datei> (ui_assets.go)
 		"css":          templateCSS,
 		"grafanaColor": grafanaColorCSS,   // Kachelfarbe Statistik (grafana.go)
-		"dwDevices":    dwDeviceList,      // „Anzeigen auf“ der Startseiten-Kacheln (dashboard_widgets.go)
+		"listRows":     listRows,          // Zeilen eines Listen-Widgets (widget_vorgaenge.go)
+		"listCounter":  listCounter,       // Zählzeile des Widgets „Aktuelle Störungen“
+		"listCols":     listCols,          // Board-Spalten des Widgets
+		"wvArt":        widgetArt,         // gewählte Art des Widgets „Aktuelle Störungen“
+		"wvCounterOn":  widgetCounterOn,   // Zähler angeschaltet?
+		"dwDevices":    dwDeviceList,     // „Anzeigen auf“ der Startseiten-Kacheln (dashboard_widgets.go)
 		"dwBgColors":   dwBgColorList,     // Hintergrund der Startseiten-Kacheln (dashboard_widgets.go)
 		"quickAreas":   quickAreaChoices,  // Bereiche für das Widget Schnellstart (quickstart.go)
 		"gridCard":     gridTemplateCard,  // leere Kachel für die Rastervorlage (widget_grid.go)

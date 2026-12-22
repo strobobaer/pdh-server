@@ -6447,5 +6447,11 @@
  "Störungen und Tickets": "Defecțiuni și tichete",
  "Statistik Störungen und Tickets": "Statistică defecțiuni și tichete",
  "Schichtplan und Aufgaben": "Plan de ture și sarcini",
- "Betriebstafel mit Uhr": "Tablou de operare cu ceas"
+ "Betriebstafel mit Uhr": "Tablou de operare cu ceas",
+ "Aktuelle Wartungen": "Mentenanțe curente",
+ "Aktuelle Tickets": "Tichete curente",
+ "Aktuelle Aufgaben": "Sarcini curente",
+ "Angezeigter Vorgang": "Tip afișat",
+ "Zähler offener Vorgänge": "Contor al elementelor deschise",
+ "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Cele mai noi elemente deschise ale unui tip, cu instalația și contor – defecțiune, mentenanță, tichet sau sarcină, la alegere în Setări (implicit: defecțiuni); ca listă, plăci sau panou"
 }
