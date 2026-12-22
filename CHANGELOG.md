@@ -10,11 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.326] – 2026-12-22
+## [0.82.330] – 2026-12-22
 
 ### Neu
 - Messwerte an der Anlage haben jetzt ein Feld „Beschreibung / Info“ (was gemessen wird, wo, Hinweise zur Messung; bis 2000 Zeichen): beim Anlegen und Aufnehmen eines Messwerts sowie unter „Angaben an dieser Anlage“. Es steht als aufklappbares „Info“ an der Messgröße im Reiter „Messwerte“ und als Hinweis unter dem Punkt in der Checkliste der Wartung.
 - Zu jedem Messwert lassen sich bis zu 12 Vergleichsbilder hinterlegen (Sollzustand, Zeigerstellung, Foto der Messstelle), mit Bildunterschrift: per Knopf „Vergleichsbild hinzufügen“ oder per Drag-and-drop auf die Karte der Messgröße. Die Vorschaubilder öffnen sich mit einem Tipp groß; Hochladen, Beschriften und Entfernen geht mit dem Recht „Infrastruktur bearbeiten“, sehen darf sie, wer die Messwerte der Anlage sehen darf.
+
+## [0.82.327] – 2026-12-22
+
+### Geändert
+- Im neuen Rahmen steht der Knopf „Status“ (Sperren, Deaktivieren, Zum Löschen vormerken, Endgültig löschen) jetzt im Menüband, in der Gruppe „Datensatz“ – bei Anlagen, Ersatzteilen, Lagerorten und Herstellern & Lieferanten, auf der Detailseite und in Liste und Baum für den gewählten Eintrag. Ohne Auswahl oder ohne Recht ist er grau mit Hinweis; das Menü zeigt zuerst den aktuellen Zustand, die Taste ist hervorgehoben, solange der Datensatz gesperrt, deaktiviert oder vorgemerkt ist. Die Leiste auf der Detailseite zeigt dort nur noch das Kennzeichen; der klassische Rahmen behält den Knopf wie bisher. Die frühere Taste „Sperren/Ausblenden“ der Gruppe „Ersatzteil“ entfällt (dieselbe Funktion).
 
 ## [0.82.323] – 2026-12-22
 

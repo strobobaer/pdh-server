@@ -54,7 +54,7 @@ func TestStockRibbonGroups(t *testing.T) {
 	a := pageActions(srBase("parts", stockSel{}, true, 0))
 	for g, want := range map[string]string{
 		"Buchen":     "stock-book,stock-transfer,stock-stocktake,stock-labels",
-		"Ersatzteil": "part-open,part-edit,part-book,part-buy,part-state",
+		"Ersatzteil": "part-open,part-edit,part-book,part-buy",
 		"Ansichten":  "view-parts,view-storage,view-moves,view-order",
 	} {
 		if got := wrItemKeys(wrGroupItems(a, g)); got != want {
@@ -206,11 +206,10 @@ func TestStockRibbonLinks(t *testing.T) {
 	a = pageActions(srBase("part", stockSel{PartID: srPart}, true, 0))
 	ed, _ := wrItemByKey(wrGroupItems(a, "Ersatzteil"), "part-edit")
 	buy, _ := wrItemByKey(wrGroupItems(a, "Ersatzteil"), "part-buy")
-	stt, _ := wrItemByKey(wrGroupItems(a, "Ersatzteil"), "part-state")
 	bk, _ = wrItemByKey(wrGroupItems(a, "Buchen"), "stock-book")
-	if ed.Action != "rec-tab" || ed.Arg != "master" || buy.Arg != "purchasing" || stt.Action != "rec-focus" || stt.Arg != "state" ||
+	if ed.Action != "rec-tab" || ed.Arg != "master" || buy.Arg != "purchasing" ||
 		bk.Href != "/inventory/book?teil="+srPart {
-		t.Errorf("Teil: %+v %+v %+v %+v", ed, buy, stt, bk)
+		t.Errorf("Teil: %+v %+v %+v", ed, buy, bk)
 	}
 	if _, has := wrItemByKey(wrGroupItems(a, "Ersatzteil"), "part-open"); has {
 		t.Error("„Öffnen“ nur in der Liste")

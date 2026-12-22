@@ -393,6 +393,10 @@ func (h *Handler) PartnerDetail(w http.ResponseWriter, r *http.Request) {
 		data.ITOptions = partnerITOptionsVisible(itVisible, h.partnerSimpleOptions(ctx, `SELECT id::text, name || COALESCE(' · ' || NULLIF(model, ''), '') FROM it_assets ORDER BY name LIMIT 3000`))
 		data.RecordOptions = h.partnerRecordOptions(r)
 	}
+	if data.NewFrame { // Taste Status im Menueband (record_status_ribbon.go)
+		data.RecState = h.recStateFor(r, "business_partner", id)
+		data.Ribbon = ribbonFor(&data.BaseData)
+	}
 	h.render(w, "partner_detail", data)
 }
 
