@@ -121,7 +121,7 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
    die aufgeklappte Zeile behält ihre Hervorhebung */
 .wt tr[data-wa-row].wa-alt > td{background:var(--row-alt)}
 .wt tr[data-wa-row].wa-open > td{background:var(--fill-hover)}
-.wt tr.wa-brief-row > td{background:var(--bg2);border-bottom:1px solid var(--border);padding:var(--sp-3) var(--sp-4)}
+/* Fläche der aufgeklappten Zeile: .wa-exp / tr.wa-brief-row > td gemeinsam in pdh-feed.css */
 .wa-brief-load{color:var(--muted);font-size:var(--fs-sm)}
 @media print{.wt tr.wa-brief-row{display:none}}
 @media (forced-colors:active){.wt-pill{border:1px solid CanvasText}}

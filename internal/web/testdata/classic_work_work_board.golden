@@ -764,7 +764,7 @@ Lösung: geschmiert"
   <div class="col" data-col="detected" data-label="Erkannt">
     <div class="ch"><i class="ti ti-alert-triangle"></i> Erkannt <b class="wa-col-n" data-more="0">1</b><div class="rec-sub">frisch gemeldet</div></div>
     
-    <div class="kvp-card wa-card overdue" data-id="c1" data-kind="fault" data-status="detected">
+    <div class="kvp-card wa-card sev-high-row overdue" data-id="c1" data-kind="fault" data-status="detected">
       <div class="wa-card-top">
       
       <a href="/faults/c1" class="wa-card-link">
@@ -1617,7 +1617,7 @@ Lösung: geschmiert"
   <div class="col" data-col="open" data-label="Offen">
     <div class="ch"><i class="ti ti-circle"></i> Offen <b class="wa-col-n" data-more="0">1</b><div class="rec-sub">neu, noch nicht begonnen</div></div>
     
-    <div class="kvp-card wa-card overdue" data-id="c1" data-kind="ticket" data-status="open">
+    <div class="kvp-card wa-card sev-high-row overdue" data-id="c1" data-kind="ticket" data-status="open">
       <div class="wa-card-top">
       
       <a href="/tickets/c1" class="wa-card-link">
@@ -2485,7 +2485,7 @@ Lösung: geschmiert"
   <div class="col" data-col="open" data-label="Offen">
     <div class="ch"><i class="ti ti-circle"></i> Offen <b class="wa-col-n" data-more="0">1</b><div class="rec-sub">noch nicht begonnen</div></div>
     
-    <div class="kvp-card wa-card overdue" data-id="c1" data-kind="task" data-status="open">
+    <div class="kvp-card wa-card sev-high-row overdue" data-id="c1" data-kind="task" data-status="open">
       <div class="wa-card-top">
       
       <a href="/tasks/c1" class="wa-card-link">
@@ -3296,7 +3296,7 @@ Lösung: geschmiert"
   <div class="col" data-col="running" data-label="Rüsten">
     <div class="ch"><i class="ti ti-arrows-exchange-2"></i> Rüsten <b class="wa-col-n" data-more="0">1</b><div class="rec-sub">läuft</div></div>
     
-    <div class="kvp-card wa-card overdue" data-id="c1" data-kind="setup" data-status="running">
+    <div class="kvp-card wa-card sev-high-row overdue" data-id="c1" data-kind="setup" data-status="running">
       <div class="wa-card-top">
       
       <a href="/setup/c1" class="wa-card-link">

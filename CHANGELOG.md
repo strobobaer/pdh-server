@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.357] – 2026-12-22
+
+### Geändert
+
+- Widget „Aktuelle Vorgänge“: Die aufgeklappte Zeile sieht jetzt aus wie im Leitstand bei den Vorgängen (gleiche Fläche, markierte Zeile, „Zuweisen“ bei Vorgängen ohne Zuständigen, „Fertigstellen“ und „Zuweisen“ ohne Recht ausgegraut statt versteckt).
+
 ## [0.82.355] – 2026-12-22
 
 ### Neu

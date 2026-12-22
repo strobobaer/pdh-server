@@ -532,7 +532,7 @@ type listItem struct {
 	Status                                         string // Rohstatus (Board-Spalten)
 	Who, Last, StatusText, Infra, Due, DueClass    string // Zuständig, letzte Maßnahme, Status, Anlage, Termin (widget_vorgaenge.go)
 	HighRow                                        bool   // Schweregrad hoch: Klasse sev-high-row (Farbe aus highrow_style.go)
-	CanDone                                        bool   // Knopf „Fertigstellen“ zeigen
+	RowDone, RowAssign                             int    // Knöpfe „Fertigstellen“ / „Zuweisen“ wie im Leitstand (rowBtnNone/On/Off, work_row_acts.go)
 	FeedKind, FeedID                               string // Baustein „Meldungen“ (/work/<art>/<id>/feed); leer = keiner
 }
 
