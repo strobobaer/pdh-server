@@ -53,6 +53,16 @@ func TestParseMailinForm(t *testing.T) {
 	}
 }
 
+func TestMailinAckBody(t *testing.T) {
+	got := mailinAckBody("", "Tür klemmt", "fault", "[PDH-S-ABCD2345]")
+	if !strings.Contains(got, "Tür klemmt") || !strings.Contains(got, "Störung") || !strings.Contains(got, "[PDH-S-ABCD2345]") {
+		t.Fatalf("Standardtext: %q", got)
+	}
+	if got := mailinAckBody("{art} {code}", "x", "ticket", "C"); got != "Ticket C" {
+		t.Fatalf("eigener Text: %q", got)
+	}
+}
+
 func TestMailinOriginAndUploadsBlocked(t *testing.T) {
 	if !uploadsIn(uploadsFirst("mailin/abc/1-x.pdf"), uploadsBlockedDirs) {
 		t.Fatal("/uploads muss den Ordner der Mail-Anhänge sperren")

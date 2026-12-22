@@ -217,6 +217,7 @@ func TestImportRequestRefusesInternalTargets(t *testing.T) {
 // nutzt den gemeinsamen Schutz (outbound_guard.go). Neue Stellen mit nutzerbestimmtem Ziel:
 // newOutboundClient nehmen; Stellen mit festem Ziel hier eintragen.
 var outboundCallSites = map[string]string{
+	"internal/web/mailin_graph.go": "festes Ziel Microsoft Graph (microsoftGraphBase), nie eine nutzerbestimmte Adresse",
 	"internal/core/addins/addins.go":                 "Zusatzmodule: Adresse legt der Administrator fest; der Server setzt den geschützten Client (NewFirmennetzClient, siehe TestServerWiresGuardedClients)",
 	"internal/integrations/cloudflare/cloudflare.go": "festes Ziel api.cloudflare.com",
 	"internal/integrations/nextcloud/deck.go":        "Nextcloud-Adresse vom Administrator",

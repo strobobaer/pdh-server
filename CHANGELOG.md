@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.352] – 2026-12-22
+
+### Neu
+
+- E-Mail-Eingang (Paket E1, Abholung): Das PDH holt Mails des Postfachs über Microsoft Graph ab (Takt 1–30 Minuten, „Jetzt abholen“ und „Postfach prüfen“ in der Einrichtung) und legt daraus Tickets oder Störungen an. Steht „Störung“ im Betreff, entsteht eine Störung, sonst ein Ticket.
+- Bekannte Absender (E-Mail-Adresse eines aktiven Benutzers) mit bestandener Absenderprüfung legen sofort an und bekommen eine Eingangsbestätigung mit Bezugscode im Betreff (z. B. [PDH-T-ABCD2345]). Alle anderen Mails kommen in die Prüfliste; dort geht keine Bestätigung hinaus.
+- Automatische Antworten, Mails von der eigenen Adresse, doppelte Mails, gesperrte Absender und Absender mit zu vielen Mails pro Stunde werden verworfen. Verarbeitete Mails wandern in den Ordner „PDH verarbeitet“ des Postfachs.
+- Anhänge werden auf Dateiart und Größe geprüft und über einen ClamAV-Dienst (clamd) untersucht. Ohne eingetragenen Virenscanner bleiben Anhänge gesperrt; die Mail wird trotzdem angelegt.
+
+### Sicherheit
+
+- Die Absenderprüfung zählt nur die oberste Zeile „Authentication-Results“ des vertrauten Microsoft-Servers; weiter unten eingefügte, gefälschte Zeilen gelten nicht. Besteht sie nicht, legt auch ein bekannter Absender nichts selbst an.
+- Ausführbare Dateien, Archive und Webseiten als Anhang werden nie übernommen; verseuchte oder nicht prüfbare Anhänge bleiben gesperrt und halten die Mail in der Prüfliste.
 ## [0.82.351] – 2026-12-22
 
 ### Neu
