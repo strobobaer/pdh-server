@@ -535,6 +535,11 @@ var gateRules = []gateRule{
 	// Sache der Person (Kennwort bzw. eigene Zeile, nur am freigegebenen Terminal) und prüft der Handler selbst.
 	gr(wPost, permCardsDelete, "", false, `^/cards`+gID+`/delete$`),
 	gr(wPost, permCardsAdd, "", false, `^/users`+gID+`/cards$`),
+	// Messenger (messenger.go): eigene Kanäle koppeln (messenger.use, nur die eigene Person), Einrichten betriebsweit (überall),
+	// Sperren und Freigeben je Abteilung der Person (prüft der Handler)
+	gr(wPost, permMessengerUse, "", false, `^/account/channels(?:/.*)?$`),
+	gr(wPost, permMessengerSetup, gateEverywhere, false, `^/admin/messenger/telegram/(?:token|check|enable|disable|options)$`),
+	gr(wPost, permMessengerBlock, "", false, `^/admin/messenger/links`+gID+`/(?:block|unblock)$`),
 	// Bereich Design (design_assets.go): Bild-Assets hochladen – design.edit an der Abteilung des Dokuments
 	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/(?:assets|save)$`),
 	// Profil Folie (design_slide.go): Kopie und neue Folie legen eine Zeile des Infobildschirms an (forms.slides überall, im Handler

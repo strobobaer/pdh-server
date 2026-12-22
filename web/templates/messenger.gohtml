@@ -1,0 +1,109 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Verwaltung → Messenger (messenger_pages.go): Telegram einrichten, Kopplungen und Protokoll. Das Bot-Token wird nie angezeigt. */}}
+<style>
+.mg-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm, 13px)}
+.mg-table th,.mg-table td{text-align:left;padding:var(--sp-2, 8px) var(--sp-3, 12px);border-bottom:1px solid var(--border);vertical-align:top}
+.mg-table th{color:var(--muted);font-weight:600;white-space:nowrap}
+.mg-sub{font-size:11.5px;color:var(--muted)}
+.mg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--sp-3, 12px);margin:var(--sp-3, 12px) 0}
+.mg-num{font-size:20px;font-weight:600}
+.mg-steps li{margin-bottom:var(--sp-2, 8px)}
+.mg-row{display:flex;gap:var(--sp-2, 8px);flex-wrap:wrap;align-items:center;margin:var(--sp-2, 8px) 0}
+.mg-state{display:inline-block;padding:1px 8px;border-radius:var(--r-sm, 6px);background:var(--bg2);border:1px solid var(--border)}
+</style>
+<div style="margin-bottom:14px">
+  <h1 style="font-size:19px;font-weight:600"><i class="ti ti-brand-telegram"></i> Messenger</h1>
+  <p class="rec-sub" style="margin-top:3px">Kurzhinweise aufs Handy über Telegram. Es gehen nur Kurzhinweise mit einem Link hinaus – nie Beschreibungen, Kommentare oder Namen. Das PDH fragt Telegram selbst ab; es gibt keinen öffentlichen Eingang.</p>
+</div>
+{{if eq .Notice "token_saved"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> Das Token ist gespeichert. Jetzt „Verbindung prüfen“.</div>{{end}}
+{{if eq .Notice "checked"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> Verbindung geprüft. Der Bot ist erreichbar.</div>{{end}}
+{{if eq .Notice "enabled"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> Telegram ist eingeschaltet. Personen können jetzt unter „Meine Kanäle“ koppeln.</div>{{end}}
+{{if eq .Notice "disabled"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> Telegram ist ausgeschaltet. Kopplungen bleiben erhalten, es wird nichts gesendet.</div>{{end}}
+{{if eq .Notice "options"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> Einstellung gespeichert.</div>{{end}}
+{{if eq .Notice "blocked"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> Kopplung gesperrt, die Chat-Adresse ist gelöscht.</div>{{end}}
+{{if eq .Notice "unblocked"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> Freigegeben. Die Person kann neu koppeln.</div>{{end}}
+{{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i>
+  {{if eq .Err "token_invalid"}}Das Token hat nicht die Form, die der BotFather liefert (Zahl, Doppelpunkt, Buchstaben und Ziffern).
+  {{else if eq .Err "no_token"}}Es ist noch kein lesbares Token eingetragen.
+  {{else if eq .Err "check_failed"}}Telegram hat die Prüfung abgelehnt oder ist nicht erreichbar. Details stehen unter „Zustand“.
+  {{else if eq .Err "not_checked"}}Bitte zuerst die Verbindung prüfen.
+  {{else if eq .Err "gone"}}Die Kopplung gibt es nicht mehr.
+  {{else}}Das hat nicht geklappt. Bitte später erneut versuchen.{{end}}</div>{{end}}
+
+<div class="card" style="margin-bottom:14px">
+  <h2 style="font-size:15px;font-weight:600;margin-bottom:8px"><i class="ti ti-brand-telegram"></i> Telegram</h2>
+  <div class="mg-row"><span>Zustand:</span>
+    <span class="mg-state">{{if .Enabled}}{{if eq .State "active"}}aktiv – Abruf läuft{{else if eq .State "error"}}Fehler{{else}}eingeschaltet, wartet auf den ersten Abruf{{end}}{{else if eq .State "error"}}Fehler{{else if .Bot}}geprüft, ausgeschaltet{{else if .HasToken}}Token gespeichert, noch nicht geprüft{{else}}nicht eingerichtet{{end}}</span>
+    {{if .Bot}}<span>Bot: <b>@{{.Bot}}</b></span>{{end}}</div>
+  <div class="mg-sub">Letzter Abruf: {{.LastPoll}} · Letzte Prüfung: {{.LastCheck}}</div>
+  {{if .LastError}}<div class="mg-sub" style="color:var(--err)">Letzter Fehler: {{.LastError}}</div>{{end}}
+  <div class="mg-grid">
+    <div><div class="mg-num">{{.Active}}</div><div class="mg-sub">gekoppelt</div></div>
+    <div><div class="mg-num">{{.Blocked}}</div><div class="mg-sub">gesperrt</div></div>
+    <div><div class="mg-num">{{.Sent24}}</div><div class="mg-sub">gesendet (24 Std.)</div></div>
+    <div><div class="mg-num">{{.Failed24}}</div><div class="mg-sub">aufgegeben (24 Std.)</div></div>
+    <div><div class="mg-num">{{.Waiting}}</div><div class="mg-sub">wartet auf Versand</div></div>
+  </div>
+  {{if .CanSetup}}
+  <details {{if not .HasToken}}open{{end}} style="margin-top:var(--sp-3, 12px)"><summary style="cursor:pointer;color:var(--accent)">Einrichten: Bot anlegen und Token eintragen</summary>
+    <ol class="mg-steps" style="margin:var(--sp-3, 12px) 0 var(--sp-3, 12px) 18px">
+      <li>In Telegram den Kontakt <b>@BotFather</b> öffnen (<a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">t.me/BotFather</a>).</li>
+      <li><code>/newbot</code> senden, einen Namen und einen Benutzernamen (endet auf „bot“) wählen.</li>
+      <li>Das <b>Token</b>, das der BotFather zurückgibt, hier eintragen und speichern. Es wird verschlüsselt abgelegt und nie wieder angezeigt.</li>
+      <li><b>Verbindung prüfen</b> drücken. Danach <b>Einschalten</b>.</li>
+    </ol>
+    <form method="post" action="/admin/messenger/telegram/token" autocomplete="off" class="mg-row">
+      <input class="form-input" type="password" name="token" autocomplete="off" spellcheck="false" maxlength="120" placeholder="{{if .HasToken}}Neues Token (ersetzt das gespeicherte){{else}}Bot-Token{{end}}" style="max-width:360px" data-lpignore="true" data-1p-ignore required>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Token speichern</button>
+    </form>
+  </details>
+  <div class="mg-row">
+    <form method="post" action="/admin/messenger/telegram/check" style="margin:0"><button class="btn" type="submit" {{if not .HasToken}}disabled{{end}}><i class="ti ti-plug-connected"></i> Verbindung prüfen</button></form>
+    {{if .Enabled}}
+    <form method="post" action="/admin/messenger/telegram/disable" style="margin:0"><button class="btn" type="submit"><i class="ti ti-power"></i> Ausschalten</button></form>
+    {{else}}
+    <form method="post" action="/admin/messenger/telegram/enable" style="margin:0"><button class="btn btn-primary" type="submit" {{if not .Bot}}disabled{{end}}><i class="ti ti-player-play"></i> Einschalten</button></form>
+    {{end}}
+  </div>
+  <form method="post" action="/admin/messenger/telegram/options" class="mg-row">
+    <label><input type="checkbox" name="show_titles" value="1" {{if .ShowTitles}}checked{{end}}> Titel in Nachrichten zeigen</label>
+    <button class="btn btn-small" type="submit">Speichern</button>
+    <span class="mg-sub">Vorgabe aus: Nachrichten nennen nur die Art des Vorgangs und den Link. Ein Titel kann Betriebsgeheimnisse enthalten und liegt dann bei Telegram im Ausland.</span>
+  </form>
+  {{end}}
+  <p class="mg-sub" style="margin-top:var(--sp-3, 12px)"><i class="ti ti-shield-lock"></i> Datenschutz: Die Chat-Adresse der Person wird nur für die Zustellung gespeichert (verschlüsselt) und beim Lösen, Sperren oder Einsatzende sofort gelöscht. Telegram speichert Nachrichten auf eigenen Servern. Die Nutzung ist freiwillig; Datenschutzbeauftragte und Betriebsrat vor dem ersten Einsatz einbinden.</p>
+</div>
+
+{{if .CanView}}
+<div class="card" style="margin-bottom:14px">
+  <h2 style="font-size:15px;font-weight:600;margin-bottom:8px">Kopplungen</h2>
+  {{if .Links}}
+  <div style="overflow-x:auto"><table class="mg-table">
+    <thead><tr><th>Person</th><th>Zustand</th><th>Gekoppelt seit</th><th>Letzte Aktivität</th><th></th></tr></thead>
+    <tbody>
+    {{range .Links}}<tr>
+      <td>{{.Name}}{{if .Dept}}<div class="mg-sub">{{.Dept}}</div>{{end}}</td>
+      <td>{{if .Blocked}}<span class="mg-state" style="color:var(--err)">gesperrt</span>{{else}}<span class="mg-state">aktiv</span>{{end}}</td>
+      <td>{{.Created}}</td><td>{{.Seen}}</td>
+      <td>{{if .CanBlock}}{{if .Blocked}}
+        <form method="post" action="/admin/messenger/links/{{.ID}}/unblock" style="margin:0"><button class="btn btn-small" type="submit"><i class="ti ti-lock-open"></i> Freigeben</button></form>
+        {{else}}
+        <form method="post" action="/admin/messenger/links/{{.ID}}/block" style="margin:0" onsubmit="return confirm('Diese Kopplung sperren? Die Chat-Adresse wird gelöscht.')"><button class="btn btn-small" type="submit" style="color:var(--err)"><i class="ti ti-lock"></i> Sperren</button></form>
+        {{end}}{{end}}</td>
+    </tr>{{end}}
+    </tbody></table></div>
+  {{else}}<p class="rec-sub"><i class="ti ti-info-circle"></i> Noch niemand gekoppelt.</p>{{end}}
+</div>
+<div class="card">
+  <h2 style="font-size:15px;font-weight:600;margin-bottom:8px">Protokoll</h2>
+  <p class="mg-sub" style="margin-bottom:8px">Wer gekoppelt, gelöst oder gesperrt hat – ohne Chat-Adressen und ohne Nachrichteninhalte. Einträge werden nach 90 Tagen gelöscht.</p>
+  {{if .Log}}
+  <div style="overflow-x:auto"><table class="mg-table">
+    <thead><tr><th>Zeit</th><th>Ereignis</th><th>Person</th><th>Durch</th><th>Hinweis</th></tr></thead>
+    <tbody>{{range .Log}}<tr><td>{{.At}}</td><td>{{.Event}}</td><td>{{.Person}}</td><td>{{.Actor}}</td><td>{{.Note}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<p class="rec-sub">Noch keine Einträge.</p>{{end}}
+</div>
+{{end}}
+{{end}}

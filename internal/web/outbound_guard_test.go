@@ -218,6 +218,7 @@ func TestImportRequestRefusesInternalTargets(t *testing.T) {
 // newOutboundClient nehmen; Stellen mit festem Ziel hier eintragen.
 var outboundCallSites = map[string]string{
 	"internal/core/addins/addins.go":                 "Zusatzmodule: Adresse legt der Administrator fest; der Server setzt den geschützten Client (NewFirmennetzClient, siehe TestServerWiresGuardedClients)",
+	"internal/core/messenger/telegram.go":            "festes Ziel api.telegram.org; der Server setzt den geschützten Client (msgrHTTP), nur Tests nutzen eine Attrappe",
 	"internal/integrations/cloudflare/cloudflare.go": "festes Ziel api.cloudflare.com",
 	"internal/integrations/nextcloud/deck.go":        "Nextcloud-Adresse vom Administrator",
 	"internal/integrations/nextcloud/provision.go":   "Nextcloud-Adresse vom Administrator",

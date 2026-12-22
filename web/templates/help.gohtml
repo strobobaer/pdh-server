@@ -6751,6 +6751,28 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
   {{template "hb-shots" (dict "Ref" (index $s "pdh-app") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="messenger" data-title="Messenger (Telegram)" data-pages="messenger account-channels">
+  <h2><i class="ti ti-brand-telegram"></i> Messenger (Telegram)</h2>
+  <p>Mit dem <b>Messenger</b> bekommst du Hinweise aus dem PDH auch aufs Handy – als kurze Telegram-Nachricht mit Link. Telegram ist kostenlos. Das PDH holt die Nachrichten selbst beim Telegram-Dienst ab; der Server braucht <b>keinen öffentlichen Zugang</b>.</p>
+  <p><b>Was in den Nachrichten steht:</b> nur die Art (z. B. „Störung“) und der Link – <b>kein Titel und kein Anlagenname</b>. Ein Administrator kann „Titel in Nachrichten“ einschalten; Vorgabe ist aus. Wer den Link öffnet, meldet sich wie gewohnt im PDH an und sieht nur, was er sehen darf.</p>
+  <div class="hb-howto"><b><i class="ti ti-plug"></i> So richtest du den Bot ein (Verwaltung)</b>
+    <ol class="hb-steps">
+      <li>Öffne in Telegram den Kontakt <b>@BotFather</b>, sende <code>/newbot</code> und vergib Namen und Benutzernamen. Du bekommst einen <b>Token</b>.</li>
+      <li>Im PDH <b>Verwaltung → Messenger</b> öffnen (Recht „Messenger einrichten“, <code>messenger.setup</code>). Token eintragen und speichern. Er wird verschlüsselt abgelegt und nie wieder angezeigt.</li>
+      <li><b>Prüfen</b> drücken – das PDH nennt den Namen des Bots. Dann <b>Einschalten</b>.</li>
+      <li>Gib den Bot-Namen an deine Kollegen weiter. Mit dem Recht „Verbindungen sperren“ (<code>messenger.block</code>) sperrst du einzelne Personen.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-link"></i> So koppelst du dein Telegram (Meine Kanäle)</b>
+    <ol class="hb-steps">
+      <li>Im Benutzermenü <b>Meine Kanäle</b> öffnen und <b>Code erzeugen</b> drücken.</li>
+      <li>Den Bot über den angezeigten Link in Telegram öffnen und die angezeigte Nachricht mit dem Code senden. Der Code gilt <b>10 Minuten</b> und nur einmal.</li>
+      <li>Der Bot bestätigt die Kopplung. Danach ist nur „Mir zugewiesen“ eingeschaltet; weitere Hinweise (Alarm bei Störungen, Fälligkeiten, Antworten) stellst du selbst ein.</li>
+      <li><b>Lösen</b> beendet die Kopplung; die Telegram-Kennung wird sofort gelöscht. Im Chat gehen auch <code>/stopp</code> und <code>/hilfe</code>.</li>
+    </ol></div>
+  <p><b>Gut zu wissen:</b> Die Kopplung endet automatisch, wenn dein Konto gesperrt wird oder dein Einsatz (bei Zeitarbeitskräften) endet. Die Nachrichten erscheinen in deiner Sprache. Protokolle liegen 90 Tage, Warteschlangen 30 Tage. Pro Chat werden höchstens 30 Nachrichten pro Stunde gesendet; darüber fasst das PDH zusammen.</p>
+  <p><b>Rechte:</b> „Messenger nutzen“ (<code>messenger.use</code>, alle Rollen), „Messenger ansehen“, „einrichten“, „Verbindungen sperren“ und „Messenger verwalten“ (<code>messenger.admin</code>) für Verwaltende. Telegram erfährt die Kennung deines Chats und den Inhalt der Nachrichten – schreibe im Chat mit dem Bot nichts Vertrauliches.</p>
+  {{template "hb-shots" (dict "Ref" (index $s "messenger") "Can" $can)}}
+</section>
 <section class="hb-ch" id="faq" data-title="Tipps &amp; häufige Fragen" data-pages="">
   <h2><i class="ti ti-help-circle"></i> Tipps &amp; häufige Fragen</h2>
   <h3>Ich sehe einen Reiter oder Knopf nicht.</h3>

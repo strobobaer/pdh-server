@@ -161,6 +161,8 @@ var navDefs = []navDef{
 	{navItem{"services-admin", "/admin/dienste", "ti-apps", "Dienste verwalten", "services-admin", false}, "admin", func(b *BaseData) bool { return b.CanServicesAdmin }},
 	{navItem{"sso", "/admin/sso", "ti-key", "Anmeldung per SSO", "sso", false}, "admin", needs(permSSO)},
 	{navItem{"security", "/admin/security", "ti-shield-lock", "Security", "security", false}, "admin", needs(permSecurity)},
+	// Messenger (messenger.go): Telegram einrichten, Kopplungen ansehen und sperren
+	{navItem{"messenger", "/admin/messenger", "ti-brand-telegram", "Messenger", "messenger", false}, "admin", needs(permMessengerView, permMessengerSetup, permMessengerBlock)},
 	// KI-Zugang (MCP, mcp_tokens.go): eigene Zugangsschlüssel bzw. alle (mcp.admin)
 	{navItem{"mcp", "/mcp-zugang", "ti-plug-connected", "KI-Zugang (MCP)", "mcp", false}, "admin", needs(permMCPUse, permMCPAdmin)},
 	// Liste der KI-Vorschläge (mcp_proposals.go): wie canOpenMCPProposals

@@ -10,6 +10,22 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.347] – 2026-12-22
+
+### Neu
+
+- Messenger (Telegram): Hinweise „Mir zugewiesen“, Alarm bei Störungen, Fälligkeiten und Antworten kommen auf Wunsch als kurze Telegram-Nachricht mit Link. Einrichtung unter Verwaltung → Messenger, Kopplung unter Meine Kanäle (Code, 10 Minuten gültig). Die Nachrichten nennen nur die Art und den Link, keinen Titel.
+
+### Sicherheit
+
+- Bot-Token verschlüsselt gespeichert und nie wieder angezeigt. Kopplung nur mit einmaligem Code; fremde Chats, falsche oder abgelaufene Codes und gesperrte Personen werden abgewiesen. Die Kopplung endet mit dem Konto bzw. dem Einsatzende.
+
+## [0.82.346] – 2026-12-22
+
+### Neu
+
+- Grundlage für den Messenger: Kanalschnittstelle, Warteschlangen für Ein- und Ausgang, Protokoll und die Rechte „Messenger nutzen/ansehen/einrichten/sperren/verwalten“.
+
 ## [0.82.345] – 2026-12-22
 
 ### Neu
