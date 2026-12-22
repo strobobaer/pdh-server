@@ -373,7 +373,17 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 
 ### Stand der Umgebungen
 
-- **Stand 22.12.2026:** `main` = 0.82.322 (gepusht, Testverbund aus, Browserabnahmen stehen aus). Seit 0.82.318 gemergt:
+- **Stand 22.12.2026 (mittags):** `main` = 0.82.342, gepusht; Testverbund aus, **keine Browserabnahme** der Pakete 0.82.302–342.
+  Seit 0.82.322: 0.82.328 Reiter mit Haken (`rec_pins`, ersetzt die Kartenreihe von 0.82.321), 0.82.330 Messwert-Info,
+  0.82.331 Textfolie Farben/Schrift, 0.82.332 Aufklappzeile, 0.82.333 „Umbau“ im Meldetext = Rüstzeit, 0.82.334 Designer
+  Paket 0 (Entwurf `docs/superpowers/specs/2026-12-22-folien-designer-design.md`, Bereich Design, Migrationen 438/439; Folien-Recht
+  heißt seit Migration 416 `forms.slides`, nicht mehr `terminal.slides.edit`), 0.82.336 Abgleich-Takt 1–30 Minuten,
+  0.82.339 pgAdmin-Anmeldung über das PDH (Migration 440, Recht `system.pgadmin_sso`, Schalter aus), 0.82.340
+  Eingangsbestätigung im Abgleich (Migration 441), 0.82.341 Chat-Nachrichten archivieren, Löschen nur über das Archiv
+  (Migration 442), 0.82.342 Kostenstelle in der Zeitbuchungen-CSV. Offen: Designer Paket 1 (Anwender startet),
+  Messenger-Entwurf (`entwurf-messenger`, wartet auf Bestätigung), Umbau-Rückfragen (Kategorie-Spalte, Rüstgrund),
+  Handbuch-Skizzen, `pipi` auf 0.82.314.
+- **Stand 22.12.2026 (früh):** `main` = 0.82.322 (gepusht, Testverbund aus, Browserabnahmen stehen aus). Seit 0.82.318 gemergt:
   0.82.319 Abgleich legt einen neuen Stillstand an einer importierten Störung nur an, wenn Beschreibung oder Kommentar ein
   Stillstandswort nennen (`mentionsDowntime`, `downtime_words.go`, geprüft in `syncDowntimeTx`; bestehende Stillstände werden
   weiter nachgeführt); 0.82.320 RFID-Altfeld `users.rfid_uid` entfernt (Migration 435 übernimmt nach `user_cards`, Abbruch bei
