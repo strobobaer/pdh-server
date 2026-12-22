@@ -1,0 +1,36 @@
+/* Gemeinsamer Designer – Kern. Nur Variablen aus tokens.css; die Seite selbst (Nutzdaten) hat eigene Farben. */
+.pdh-d{position:relative;display:flex;flex-direction:column;min-height:0;height:100%;color:var(--text)}
+.pdh-d-scroll{flex:1;min-height:200px;overflow:auto;background:var(--bg);border:1px solid var(--border);border-radius:var(--r-m)}
+.pdh-d-stage{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+.pdh-d-host{position:absolute;inset:0;box-shadow:var(--shadow-card);background:var(--bg2)}
+.pdh-d-page{outline:none}
+.pdh-d-page:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pdh-d-page[data-empty]::after{content:attr(data-empty);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:var(--fs-md);pointer-events:none}
+.pdh-d-obj{touch-action:none;cursor:move}
+.pdh-d-obj:focus-visible{outline:2px dashed var(--accent);outline-offset:1px}
+.pdh-d-obj.pdh-d-locked{cursor:default}
+.pdh-d-hid{opacity:.25}
+.pdh-d-unknown,.pdh-d-err{display:flex;align-items:center;justify-content:center;border:1px dashed var(--err);color:var(--err);font-size:var(--fs-xs)}
+.pdh-d-ph{display:flex;align-items:center;justify-content:center;text-align:center;border:1px dashed var(--muted);color:var(--muted);background:var(--bg3);font-size:var(--fs-xs)}
+.pdh-d-ph::after{content:attr(data-ph)}
+.pdh-d-line{min-height:6px}
+.pdh-d-ov{position:absolute;inset:0;pointer-events:none}
+.pdh-d-sel{position:absolute;box-sizing:border-box;border:1px solid var(--accent);pointer-events:none}
+.pdh-d-sel-locked{border-style:dashed}
+.pdh-d-hbox{position:absolute;box-sizing:border-box;pointer-events:none}
+.pdh-d-hbox-multi{border:1px dashed var(--accent)}
+.pdh-d-h{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;pointer-events:auto;touch-action:none;border-radius:var(--r-s)}
+.pdh-d-h::after{content:"";position:absolute;left:6px;top:6px;width:12px;height:12px;box-sizing:border-box;background:var(--bg2);border:2px solid var(--accent);border-radius:2px}
+.pdh-d-h-nw,.pdh-d-h-se{cursor:nwse-resize}
+.pdh-d-h-ne,.pdh-d-h-sw{cursor:nesw-resize}
+.pdh-d-h-n,.pdh-d-h-s{cursor:ns-resize}
+.pdh-d-h-e,.pdh-d-h-w{cursor:ew-resize}
+.pdh-d-h-rot{top:-28px;cursor:grab}
+.pdh-d-h-rot::after{border-radius:50%}
+@media (pointer:coarse){.pdh-d-h{width:32px;height:32px;margin:-16px 0 0 -16px}.pdh-d-h::after{left:10px;top:10px}.pdh-d-h-rot{top:-36px}}
+.pdh-d-guide,.pdh-d-snap{position:absolute;pointer-events:none}
+.pdh-d-guide-x,.pdh-d-snap-x{top:0;bottom:0;width:0;border-left:1px solid var(--info)}
+.pdh-d-guide-y,.pdh-d-snap-y{left:0;right:0;height:0;border-top:1px solid var(--info)}
+.pdh-d-snap-x,.pdh-d-snap-y{border-color:var(--err)}
+.pdh-d-marquee{position:absolute;box-sizing:border-box;border:1px dashed var(--accent);background:var(--accent-soft,transparent);pointer-events:none}
+.pdh-d-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
