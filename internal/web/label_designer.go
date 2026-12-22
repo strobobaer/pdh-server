@@ -491,7 +491,7 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	// Paket 3 (0.82.353): Standard ist die Zeichenfläche des Designers; ?alt=1 öffnet den alten Editor, der Rückfall-Schalter
 	// (Dokumente-Einstellungen) und ein fehlendes Recht design.edit lassen es beim alten Editor.
-	if q.Get("alt") != "1" && t.Rev > 0 {
+	if (q.Get("alt") != "1" || h.oldEditorsHidden(r.Context())) && t.Rev > 0 {
 		if href := h.labelEditHref(r, t.ID); !strings.HasPrefix(href, "/labels/") {
 			if p := q.Get("part"); p != "" {
 				href += "?part=" + url.QueryEscape(p)

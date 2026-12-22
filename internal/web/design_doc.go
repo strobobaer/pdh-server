@@ -429,6 +429,10 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		"old": old, "detail": "/documents/" + doc.ID}
 	boot := map[string]any{"doc": doc.ID, "kind": doc.Kind, "rev": rev.Rev, "name": doc.Name, "number": doc.Number, "edited": edited, "note": rev.ChangeNote,
 		"needNote": rev.Rev > 1, "problems": docProblems(lang, kind, def), "urls": urls}
+	if h.oldEditorsHidden(r.Context()) {
+		old = "" // Schalter „Alte Editoren ausblenden“ (design_migrate.go)
+		urls["old"] = ""
+	}
 	page := designDocPage
 	if cls := document.DesignKind(kind); cls == document.DesignPlan || cls == document.DesignMail {
 		page = designSpecialPage
@@ -533,8 +537,10 @@ func (h *Handler) attachDesignDocFrame(r *http.Request, b *BaseData, page, docID
 		{Label: l("Design"), Items: []ribbonItem{{Key: "design-back", Label: l("Arbeitsplatz"), Icon: "ti-palette", Href: "/design?art=" + string(kind) + "&doc=" + docID}}},
 		{Label: l("Formulare"), Items: []ribbonItem{
 			{Key: "design-doc", Label: l("Dokument"), Icon: "ti-file-text", Href: "/documents/" + docID, Tip: l("Revisionen, Prüfung und Freigabe des Dokuments")},
-			{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: old, Tip: l("Das Dokument im bisherigen Editor öffnen")},
 		}},
+	}
+	if old != "" {
+		acts.Band[1].Items = append(acts.Band[1].Items, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: old, Tip: l("Das Dokument im bisherigen Editor öffnen")})
 	}
 	attachAreaFrame(b, &areaFrame{Key: page, Acts: acts})
 }
@@ -557,7 +563,7 @@ func (h *Handler) docMigrated(ctx context.Context, docs []*document.Document) ma
 			num = d.OpenRev
 		}
 		rev, err := h.docStore().Revision(ctx, h.db, d.ID, num)
-		if err == nil && document.UsesDesignerFields(rev.Def) {
+		if err == nil && designFormatDone(rev.Def) {
 			out[d.Kind]++
 		}
 	}

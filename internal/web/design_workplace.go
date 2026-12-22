@@ -91,6 +91,8 @@ type designPageData struct {
 	CanEdit, CanRelease         bool
 	CanDelete, CanAdmin         bool
 	CanDashGlobal, ExtraProfile bool
+	Mig                         *designMigView // Bestandsmigration und Schalter (nur mit design.edit überall)
+	HideOld                     bool           // Alte Editoren ausgeblendet (design_migrate.go)
 }
 
 // designOldEditor: Adresse des alten Editors einer Dokumentart (bleibt bis zur Abschaltung, Entscheidung 3).
@@ -163,6 +165,14 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 	migrated := h.docMigrated(r.Context(), visible)
 	migrated[string(document.KindFormFill)] = h.formMigrated(r.Context(), visible)
 	for _, p := range document.Profiles() {
+		// Etiketten und Folien sind schon Dokumente (Übernahme aus label_templates und terminal_slides in design_migrate.go): gleiches Format
+		if document.IsLabel(p.Kind) || p.Kind == document.KindSlide {
+			migrated[string(p.Kind)] = counts[string(p.Kind)]
+		}
+	}
+	d.HideOld = h.oldEditorsHidden(r.Context())
+	d.Mig = h.designMigViewFor(r, d.Lang)
+	for _, p := range document.Profiles() {
 		href, label := designKindOld(string(p.Kind))
 		d.Kinds = append(d.Kinds, designKindRow{Key: string(p.Kind), Label: tr(d.Lang, p.Label), Unit: p.Unit,
 			Old: href, OldLabel: tr(d.Lang, label), Total: counts[string(p.Kind)], Migrated: migrated[string(p.Kind)], Active: p.EditorActive})
@@ -186,7 +196,10 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 		}
 		oldHref, _ := designOldEditor(doc.Kind, doc.ID)
 		if (document.IsFill(document.Kind(doc.Kind)) || document.DesignKind(document.Kind(doc.Kind)) != "") && formDraftRev(doc) > 0 {
-			oldHref ="/documents/" + doc.ID + "/revisions/" + strconv.Itoa(formDraftRev(doc)) + "/edit?alt=1" // ohne ?alt=1 führt „Bearbeiten“ in den neuen Editor
+			oldHref = "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(formDraftRev(doc)) + "/edit?alt=1" // ohne ?alt=1 führt „Bearbeiten“ in den neuen Editor
+		}
+		if d.HideOld {
+			oldHref = ""
 		}
 		row := designDocRow{ID: doc.ID, Number: doc.Number, Name: doc.Name, KindLabel: tr(d.Lang, kl), Dept: tr(d.Lang, dept),
 			State: tr(d.Lang, label), Old: oldHref, Rev: rev,

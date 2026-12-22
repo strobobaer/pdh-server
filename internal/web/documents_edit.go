@@ -288,8 +288,9 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	h.docEditEffective(r.Context(), doc, rev)
 	if q := r.URL.Query(); r.Method == http.MethodGet && document.DesignKind(document.Kind(doc.Kind)) != "" && rev.Rev == formDraftRev(doc) &&
-		q.Get("alt") == "" && q.Get("teil") == "" && q.Get("seite") == "" && q.Get("ok") == "" {
+		(q.Get("alt") == "" || h.oldEditorsHidden(r.Context())) && q.Get("teil") == "" && q.Get("seite") == "" && q.Get("ok") == "" {
 		// Protokolle, Scheine, Schichtplan und Mails gestaltet der Designer (Paket 5); ?alt=1 öffnet den bisherigen Editor
+		// (nicht bei „Alte Editoren ausblenden“, design_migrate.go)
 		if href := h.docEditHref(r, doc, &rev.Def); href == "/design/d/"+doc.ID+"/edit" {
 			http.Redirect(w, r, href, http.StatusSeeOther)
 			return
@@ -304,8 +305,8 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q := r.URL.Query(); r.Method == http.MethodGet && document.IsFill(document.Kind(doc.Kind)) && rev.Rev == formDraftRev(doc) &&
-		q.Get("alt") == "" && q.Get("teil") == "" && q.Get("seite") == "" && q.Get("ok") == "" {
-		// Ausfüllformulare gestaltet der Designer (Paket 4); ?alt=1 öffnet den bisherigen Editor
+		(q.Get("alt") == "" || h.oldEditorsHidden(r.Context())) && q.Get("teil") == "" && q.Get("seite") == "" && q.Get("ok") == "" {
+		// Ausfüllformulare gestaltet der Designer (Paket 4); ?alt=1 öffnet den bisherigen Editor (nicht bei „Alte Editoren ausblenden“)
 		if href := h.formEditHref(r, doc, &rev.Def); href == "/design/d/"+doc.ID+"/edit" {
 			http.Redirect(w, r, href, http.StatusSeeOther)
 			return

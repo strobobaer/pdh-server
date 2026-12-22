@@ -460,6 +460,9 @@ type PartView struct {
 // ── Handler ──────────────────────────────────────────────────
 
 type Handler struct {
+	designMigMu       sync.Mutex      // Stand der Bestandsmigration des Designers, kurz zwischengespeichert (design_migrate.go)
+	designMig         *designMigState // ebenda
+	designMigAt       time.Time       // ebenda
 	devSig            *devicesig.Verifier // Geräteidentität (Pipinet, device_identity.go); Nonce-Speicher je Server
 	devSigOnce        sync.Once
 	devDir            *deviceDir                                                  // bekannte Kennungen und Fingerabdrücke im Speicher (device_identity.go)
@@ -983,6 +986,8 @@ func (h *Handler) Routes() chi.Router {
 	// Bereich Design (design_workplace.go, design_assets.go): Arbeitsplatz, Prüfseite des Kerns, Bild-Assets der Dokumente
 	r.Get("/design", h.DesignWorkplace)
 	r.Get("/design/check", h.DesignCheck)
+	r.Post("/design/migrate", h.DesignMigrate)          // Bestandsmigration: Vorlagen ins neue Format übernehmen (design_migrate.go)
+	r.Post("/design/migrate/hide", h.DesignMigrateHide) // Schalter „Alte Editoren ausblenden“ (nur wenn alles migriert und aktiv)
 	r.Post("/design/d/{id}/assets", h.DesignAssetUpload)
 	r.Get("/design/assets/{id}", h.DesignAssetFile)
 	r.Get("/design/d/{id}/edit", h.DesignEdit)           // Zeichenfläche je Art: Folie (design_slide.go) oder Etikett (design_label.go)

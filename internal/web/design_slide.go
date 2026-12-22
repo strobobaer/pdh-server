@@ -172,7 +172,11 @@ func (h *Handler) DesignSlideEdit(w http.ResponseWriter, r *http.Request) {
 		"urls": map[string]string{"save": base + "/save", "assets": base + "/assets", "duplicate": base + "/duplicate",
 			"pick": base + "/pick", "preview": base + "/preview", "new": "/design/slides/new", "list": "/terminal-slides", "old": "/documents/" + doc.ID, "edit": "/design/d/"},
 	}
-	h.attachDesignSlideFrame(r, &d.BaseData, doc.ID)
+	hideOld := h.oldEditorsHidden(ctx)
+	if hideOld {
+		d.Boot["urls"].(map[string]string)["old"] = "" // Schalter „Alte Editoren ausblenden“ (design_migrate.go)
+	}
+	h.attachDesignSlideFrame(r, &d.BaseData, doc.ID, hideOld)
 	h.render(w, "design_slide", d)
 }
 
@@ -185,7 +189,7 @@ func (h *Handler) slideEditorURL(r *http.Request, docID string) string {
 }
 
 // attachDesignSlideFrame: Menüband der Zeichenfläche (kein Baum). Gestaltet und gespeichert wird mit den Knöpfen der Seite.
-func (h *Handler) attachDesignSlideFrame(r *http.Request, b *BaseData, docID string) {
+func (h *Handler) attachDesignSlideFrame(r *http.Request, b *BaseData, docID string, hideOld bool) {
 	if b == nil || !b.NewFrame {
 		return
 	}
@@ -199,8 +203,10 @@ func (h *Handler) attachDesignSlideFrame(r *http.Request, b *BaseData, docID str
 		{Label: l("Design"), Items: []ribbonItem{{Key: "design-back", Label: l("Arbeitsplatz"), Icon: "ti-palette", Href: "/design?art=slide&doc=" + docID}}},
 		{Label: l("Infobildschirm"), Items: []ribbonItem{
 			{Key: "design-slides", Label: l("Folienliste"), Icon: "ti-slideshow", Href: "/terminal-slides", Tip: l("Reihenfolge, Dauer, Anzeigezeiten und Schoner-Freigabe")},
-			{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: "/documents/" + docID, Tip: l("Die Folie in der Tabelle des Dokumenten-Designers öffnen")},
 		}},
+	}
+	if !hideOld {
+		acts.Band[1].Items = append(acts.Band[1].Items, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: "/documents/" + docID, Tip: l("Die Folie in der Tabelle des Dokumenten-Designers öffnen")})
 	}
 	attachAreaFrame(b, &areaFrame{Key: designSlidePage, Acts: acts})
 }

@@ -153,6 +153,7 @@ type designLabelData struct {
 	Name      string
 	KindLabel string
 	PrintURL  string
+	HideOld   bool // Alte Editoren ausgeblendet (design_migrate.go)
 }
 
 // DesignLabelEdit: GET /design/d/{id}/edit für Etiketten – die Zeichenfläche.
@@ -192,12 +193,13 @@ func (h *Handler) DesignLabelEdit(w http.ResponseWriter, r *http.Request) {
 	if t.Kind == "part" {
 		d.PrintURL = "/inventory/labels?tpl=" + url.QueryEscape(doc.ID)
 	}
-	h.attachDesignLabelFrame(r, &d.BaseData, doc.ID)
+	d.HideOld = h.oldEditorsHidden(r.Context())
+	h.attachDesignLabelFrame(r, &d.BaseData, doc.ID, d.HideOld)
 	h.render(w, "design_label", d)
 }
 
 // attachDesignLabelFrame: Menüband der Zeichenfläche (kein Baum).
-func (h *Handler) attachDesignLabelFrame(r *http.Request, b *BaseData, docID string) {
+func (h *Handler) attachDesignLabelFrame(r *http.Request, b *BaseData, docID string, hideOld bool) {
 	if b == nil || !b.NewFrame {
 		return
 	}
@@ -211,8 +213,10 @@ func (h *Handler) attachDesignLabelFrame(r *http.Request, b *BaseData, docID str
 		{Label: l("Design"), Items: []ribbonItem{{Key: "design-back", Label: l("Arbeitsplatz"), Icon: "ti-palette", Href: "/design?art=label&doc=" + docID}}},
 		{Label: l("Etiketten"), Items: []ribbonItem{
 			{Key: "design-labels", Label: l("Vorlagenliste"), Icon: "ti-tags", Href: "/labels/designer", Tip: l("Alle Etikettenvorlagen, Kopien und Standards")},
-			{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: "/labels/designer/" + docID + "?alt=1", Tip: l("Das Etikett im bisherigen Editor öffnen")},
 		}},
+	}
+	if !hideOld {
+		acts.Band[1].Items = append(acts.Band[1].Items, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: "/labels/designer/" + docID + "?alt=1", Tip: l("Das Etikett im bisherigen Editor öffnen")})
 	}
 	attachAreaFrame(b, &areaFrame{Key: designLabelPage, Acts: acts})
 }

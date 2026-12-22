@@ -76,25 +76,6 @@ func formRoundTrip(t *testing.T, def document.Definition) formSaveIn {
 	return in
 }
 
-func stripFormIDs(d document.Definition) document.Definition {
-	raw, _ := document.Canonical(d)
-	d, _ = document.Decode(raw)
-	for i := range d.Pages {
-		for j := range d.Pages[i].Body {
-			d.Pages[i].Body[j].ID = ""
-		}
-	}
-	for i := range d.Masters {
-		for j := range d.Masters[i].Header {
-			d.Masters[i].Header[j].ID = ""
-		}
-		for j := range d.Masters[i].Footer {
-			d.Masters[i].Footer[j].ID = ""
-		}
-	}
-	return d
-}
-
 // Gleichheitsnachweis: Öffnen und Speichern im Designer ohne Änderung ändert an der Definition nichts außer den Kennungen der
 // Objekte – damit ist auch alles gleich, was daraus entsteht (Ausfüllseite, Schema und Antworten, PDF, Ablage, Terminal).
 func TestFormMergeIdentity(t *testing.T) {
