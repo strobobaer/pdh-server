@@ -19,6 +19,85 @@ Der Dateiname bleibt (`folien-designer`), der Entwurf gilt für **einen** gemein
   nur innerhalb eines Textobjekts. Kein Big Bang: Folie zuerst, dann Etikett, Formular, Protokoll.
 - Das Datenmodell wird **erweitert, nicht ersetzt**. Alte Folien, Etiketten und Protokolle bleiben lesbar.
 
+## 0a. Entscheidungen des Anwenders (22.12.2026, bestätigt)
+
+Diese Entscheidungen **gelten vor allen Empfehlungen weiter unten**. Wo ein Abschnitt etwas anderes empfiehlt (Abschnitt 5
+Frage 4 und 10, Abschnitt 5a „Empfehlung Y“, Abschnitt 5b Freigabeliste, Abschnitt 5c Signaturen), gilt diese Liste.
+
+| Nr. | Frage | Entscheidung |
+|---|---|---|
+| 1 | Kern oder angleichen? | **Ein Kern** (nicht nur angleichen). |
+| 2 | Reihenfolge | **Alle Dokumentarten**; die Pakete **bauen aufeinander auf**, Reihenfolge wie im Entwurf (Kern, Folie, Folie-Daten, Etikett, Formular, Protokoll, Aufräumen). |
+| 3 | Alte Editoren abschalten | **Sobald die neuen aktiv sind UND die bisherigen Vorlagen, Formulare usw. migriert sind.** Beides wird im Arbeitsplatz als Zähler angezeigt (Abschnitt 4a). |
+| 4 | Rechte | **Eigene Rechte: Designer admin, lesen, bearbeiten, freigeben, löschen** (Abschnitt 0b). |
+| 5 | Word-Funktionen im Textobjekt | **Etwa 10 Grundfunktionen**, **erweiterbar durch Import unter Einstellungen** (Abschnitt 0c). |
+| 6 | Schriften | **Beides: mitgelieferte Schriften und Systemschriften.** |
+| 7 | Gemeinsame Vorlagen- und Bausteinbibliothek | **Ja.** |
+| 8 | Live-Objekte in freien Folien im Schoner | **Ja** (innerhalb der Abteilungsgrenze des Schoners, Abschnitt 0c). |
+| 9 | Messwert-Objekt: Quellen | Antwort: **Bei Wissen sind die Quellen der Vorschriften anzugeben (Pflicht).** Das gilt als bestätigt für Wissensseiten (Abschnitt 5c). Die Wahl der **Messwert-Quellen** selbst bleibt offen (Empfehlung unverändert: Messwerte der Anlagen und Energiedaten). |
+| 10 | Eigener Bereich oder Aufruf | **Eigener Bereich „Design“ mit Ansichtsrecht** (`bereich.design` und `design.admin`). |
+| G | Grafana-Dashboards | **Dashboards der Abteilungen sind immer frei.** **Globale Dashboards** gibt das neue Recht **„Globale Dashboards freigeben“** frei (Abschnitt 0b). |
+| 12 | Wissen W1 | **Beides behalten:** alte Textfassungen bleiben unverändert, Neues bekommt eine **neue Revisionsnummer**. |
+| S | Signaturen | **Gebaut werden E-Mail-Signaturen und handschriftliche Unterschriften** ((b) und (a)); die **digitale Signatur (c) nur als Freigabevermerk** mit Prüfsumme. |
+
+**Noch nicht entschieden** (bleiben Empfehlung, unbestätigt): K1 bis K9 (globale Kopf-/Fußvorlage, Pflichtangaben, Renderer-
+Installation, Abschnitt 5d), G1 (Renderer oder eigene Diagramme), G3 bis G5, W2, W3 und Frage 9 (Messwert-Quellen).
+
+### 0b. Rechte des neuen Bereichs „Design“ (Vorschlag zur Umsetzung der Entscheidung 4 und G)
+
+Neuer Bereich nach AGENTS.md: Anzeigerecht **`bereich.design`** (`area_rights.go`, blendet nur aus) und Bereichsadministrator
+**`design.admin`** (hat alle Rechte des Bereichs, darf als Einziger **endgültig** löschen, Löschrouten in `gateRules`).
+
+| Recht | Bedeutung | Einordnung in `hierarchy.go` |
+|---|---|---|
+| `design.view` | Vorlagen und Dokumente der Bibliothek lesen, Vorschau | Leserecht des Bereichs (Wurzel) |
+| `design.edit` | gestalten, speichern (Entwurf), Bausteine, Import | ⇒ `design.view` |
+| `design.release` | prüfen und freigeben (wie `forms.release`) | ⇒ `design.view` |
+| `design.delete` | löschen in den Papierkorb, archivieren (nicht endgültig) | ⇒ `design.edit` |
+| `design.admin` | alles im Bereich, endgültig löschen, globale Kopf-/Fußvorlage ändern, Einstellungen | ⇒ alle `design.*` |
+| `design.dashboards_global` | „Globale Dashboards freigeben“ | ⇒ `design.view` (und setzt `statistics.view` überall voraus) |
+
+Jedes Recht hat die **Abteilungsebene** (überall oder Abteilung samt Unterabteilungen); Aktionen an einem Dokument prüfen
+`hasPermRec` auf die Abteilung des Dokuments. `TestPermHierarchyCoversAllPermissions` muss grün bleiben. Neue Schreibwege in
+`gateRules`, Datensatzpfade in `adminHomeRecordRe`/`adminHomeRefType`.
+
+**Abbildung der bisherigen Rechte (niemand wird ausgesperrt).** Wie bei Migration 416 (`terminal.slides.edit` → `forms.slides`)
+kopiert **eine Migration** Rollen- und Einzelrechte **1:1 mit derselben Abteilungsebene, denselben Erlaubnissen und Verboten**:
+
+| Heute | Bekommt zusätzlich |
+|---|---|
+| `forms.create`, `forms.slides`, das Recht des Etiketten-Designers | `design.edit` und `design.view` |
+| `forms.release` | `design.release` und `design.view` |
+| `forms.admin` | `design.admin` und `design.delete` |
+| Rolle Administrator | alle `design.*` (Administratoren mit Stammabteilung nur dort) |
+
+**`forms.view` (Formulare ausfüllen und verwenden) wird nicht abgebildet:** Wer ausfüllt, ist kein Gestalter und sieht den
+Bereich nicht. `forms.print` und die Rechte `ms.*` (Wissen: ablegen, prüfen, freigeben) bleiben **unverändert** und eigenständig.
+**Übergang:** Solange ein alter Editor noch aktiv ist, prüft sein Weg **das alte oder das neue Recht** (beides erlaubt). Erst mit
+Abschaltung des Editors (Paket 6) entfallen die alten Rechte für die Gestaltung; `forms.view`, `forms.print` bleiben. Rechte nur
+weitergeben, die man selbst hat (`mayGrant`/`mayGrantIn`). Handbuch „Administration“ und `### Sicherheit` im Änderungsprotokoll.
+
+**Grafana-Freigabe:** In `grafana_dashboards` bekommt ein Dashboard eine **Abteilungszuordnung** (neue Spalte, Migration). Ein Dashboard
+**mit Abteilung** ist für Dokumente dieser Abteilung (samt Unterabteilungen) **immer frei**; ein Dashboard **ohne Abteilung**
+(global) ist erst nach **„Globale Dashboards freigeben“** (`design.dashboards_global`) für Bilder frei. Das Recht
+`statistics.render` aus Abschnitt 5b entfällt. Hinweis: Grafana selbst trennt weiter nicht nach Abteilungen; die Zuordnung
+muss gepflegt werden und ist die Grenze.
+
+### 0c. Folgen für Textobjekt, Schriften, Schoner
+
+- **Zehn Grundfunktionen des Textobjekts** (Vorschlag): Überschrift (zwei Stufen), Absatz, Aufzählung, Nummerierung, fett,
+  kursiv, unterstrichen, Schriftgröße, Schriftfarbe, Hervorhebung (Markierung); Ausrichtung gehört zum Absatz. Das ist ein fester
+  Satz, nie HTML. **Erweiterbar durch Import** unter Einstellungen des Designers (`design.admin`): importiert werden **Daten**,
+  keine Skripte: Formatvorlagen (Absatz- und Zeichenstile), weitere Schriften (Dateien, Lizenz wird angezeigt), Bausteine und Vorlagen.
+  Jede Datei läuft durch die Prüfung (feste Werte, Größen, Farben `#rrggbb`). (Annahme zur Auslegung von „erweiterbar“; bitte bei
+  Gelegenheit bestätigen.)
+- **Schriften beides:** Systemschriften (Liste aus 0.82.331) **und mitgelieferte, lizenzfreie Schriften** (z. B. OFL), die das PDH
+  selbst ausliefert (kein CDN, offline). Mitgelieferte Schriften werden auch in die PDF-Ausgabe (`fpdf`) eingebettet, damit
+  Bildschirm und PDF gleich aussehen. Größe und Lizenzvermerk im Handbuch; Aufwand in Paket 1.
+- **Live-Objekte im Schoner:** erlaubt, aber **mit der bestehenden Abteilungsgrenze** des Schoners (`slideViewer.deptOK`,
+  `DeptLimit`): ein Gerät von außen zeigt weiterhin nur Folien ohne Daten. Eine Folie mit Live-Objekt zählt als Datenfolie
+  (`slideIsData`). **Grafana-Rahmen und Grafana-Bilder** bleiben im Schoner offen (Folgefrage, siehe Schoner-Entwurf 08.12.2026).
+
 ## 1. Bestandsaufnahme
 
 ### 1.1 Folien (Infobildschirm, Terminal, Wandbildschirm, Bildschirmschoner)
@@ -342,7 +421,34 @@ umgestellt, wenn deren Profil die heutigen Funktionen abdeckt (Abnahmeliste je A
 Goldens grün). Alte Editoren bleiben bis Paket 6 erreichbar (Link „Alter Editor“), dann entfallen sie. Kein Zwang zur
 Umwandlung vorhandener Dokumente: sie werden beim ersten Speichern im neuen Editor (wenn nötig) umgewandelt.
 
-## 5. Offene Fragen an den Anwender (mit Empfehlung)
+### 4a. Pakete nach den Entscheidungen (gilt vor der Tabelle oben)
+
+Reihenfolge bleibt, die Pakete bauen aufeinander auf. Änderungen durch die Entscheidungen:
+
+| Paket | Änderung | Aufwand neu |
+|---|---|---|
+| 0 Kern und Modell | zusätzlich **Bereich „Design“** (Navigation, `bereich.design`, fünf `design.*`-Rechte und `design.dashboards_global`, Einordnung in `hierarchy.go`, Migration mit 1:1-Abbildung der bisherigen Rechte, Handbuch „Administration“, Rollenvorgabe) und Arbeitsplatz-Rahmen (Baum, Menüband, Eigenschaften); Alt-Seiten verweisen darauf, alte Rechte gelten im Übergang mit | 12 bis 15 Tage |
+| 1 Profil Folie | zehn Grundfunktionen im Textobjekt, **mitgelieferte Schrift** samt PDF-Einbettung, Import-Seite unter Einstellungen (Formatvorlagen, Schriften, Bausteine) | 9 bis 12 Tage |
+| 2 Folie: Datenobjekte | Live-Objekte auch im **Schoner** innerhalb der Abteilungsgrenze (Datenfolie-Regel bleibt); Vorlagen-/Bausteinbibliothek gemeinsam (Entscheidung 7) | 6 bis 8 Tage |
+| 3, 4, 5 Etikett, Formular, Protokoll | je mit **Bestandsmigration**: Werkzeug und Zähler „X von Y Vorlagen im neuen Format“, Gleichheitsnachweis | wie Tabelle |
+| 6 Aufräumen | alte Editoren, Rückfallschalter und die alten Rechte für die Gestaltung erst, wenn **(neue Editoren aktiv) UND (Zähler im Arbeitsplatz zeigt: alle Vorlagen, Formulare usw. migriert)**; vorher nur Hinweis „Alter Editor“ | 3 bis 4 Tage |
+| G1 bis G3 | Freigabe nach **Abteilungszuordnung und `design.dashboards_global`** statt `statistics.render` | wie 5b |
+| W1 bis W3 | Wissensfassungen: **alte Textfassungen bleiben**, neue gestaltete Fassungen bekommen **neue Revisionsnummer**; **Quellen der Vorschriften Pflicht** (Objekt Rechtsquelle); Signaturen: **Unterschrift und E-Mail-Signatur bauen**, digitale Signatur nur als Freigabevermerk | wie 5c |
+| K1 | unbestätigt (Empfehlung), Rechte der globalen Vorlage nun `design.admin` statt `forms.admin` | wie 5d |
+
+Gesamtaufwand ungefähr 93 bis 120 Arbeitstage; jedes Paket einzeln prüf- und merge-fähig. Versionen ab 0.82.333 nach Reihenfolge der
+Merges; **0.90.0 vergibt nur der Anwender.**
+
+### 4b. Migration des Bestands und Abschaltung
+
+Jedes Profilpaket (1, 3, 4, 5) liefert ein **Migrationswerkzeug** (wiederholbar, je Dokument eine Transaktion, Gleichheitsnachweis:
+neu gezeichnetes Ergebnis gleich altem). Der Arbeitsplatz zeigt je Art „migriert x von y“ und „neuer Editor aktiv: ja/nein“. Ein
+Dokument, das nicht migrierbar ist, bleibt im alten Weg und blockiert die Abschaltung dieser Art mit Namen in der Liste.
+
+## 5. Fragen an den Anwender (beantwortet am 22.12.2026, siehe Abschnitt 0a; Wortlaut der Fragen zur Nachvollziehbarkeit)
+
+Alle zehn Hauptfragen sind beantwortet (Frage 9 nur zur Pflicht der Quellen bei Wissen; Messwert-Quellen offen). Die Empfehlungen
+unter den Fragen 4 und 10 sind durch die Entscheidungen **ersetzt** (eigene Rechte, eigener Bereich).
 
 1. **Ein Kern oder Editoren nur angleichen?** Empfehlung: **ein Kern** mit Profilen. Angleichen führt zu vier Editoren,
    die auseinanderlaufen.
@@ -370,6 +476,10 @@ Umwandlung vorhandener Dokumente: sie werden beim ersten Speichern im neuen Edit
     (Folien bleiben **eine Seite** ohne Animationen und Übergänge; die Wiedergabeliste ordnet die Folien.)
 
 ## 5a. Präzisierung des Anwenders: „Quasi Druck Design Workplace“ (Design-Arbeitsplatz)
+
+**Entschieden (22.12.2026): Variante X, eigener Bereich „Design“** mit `bereich.design` und `design.admin` (Abschnitt 0a, 0b). Die
+Empfehlung „Y“ am Ende dieses Abschnitts ist überholt; `/documents` und die Seiten der alten Editoren bleiben bis zur
+Abschaltung (Entscheidung 3) erreichbar und verweisen auf den Bereich.
 
 Wunsch (wörtlich): „Quasi Druck Design Workplace“. Gemeint ist **ein zentraler Platz im PDH**, an dem man alle
 Vorlagen **verwaltet, gestaltet und druckt** (Arbeitstitel: Druck- und Design-Arbeitsplatz, englisch Design-Workplace).
