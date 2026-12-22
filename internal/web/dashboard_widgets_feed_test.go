@@ -85,7 +85,7 @@ func TestWidgetFragmentFeedOnlyNewFrame(t *testing.T) {
 	if err := h.setUserUIFrame(context.Background(), "u1", "new"); err != nil {
 		t.Fatal(err)
 	}
-	if out := get(); !strings.Contains(out, `data-feed-kind="ticket" data-feed-id="7"`) || !strings.Contains(out, "data-feed-host") {
+	if out := get(); !strings.Contains(out, `data-feed-kind="ticket" data-feed-id="7"`) {
 		t.Errorf("neuer Rahmen: %s", out)
 	}
 }
@@ -155,13 +155,16 @@ func TestDashboardListFeedAttrs(t *testing.T) {
 		{Icon: "ti-package", Title: "Dichtung", URL: "/inventory/3"},
 	}
 	neu := renderWidgetBody(t, widgetBody{Def: def("list_mine"), Data: items, Feed: true})
-	for _, want := range []string{`data-feed-scope`, `data-feed-kind="ticket" data-feed-id="7"`, `data-feed-host`, `href="/tickets/7"`} {
+	for _, want := range []string{`data-feed-kind="ticket" data-feed-id="7"`, `href="/tickets/7"`} {
 		if !strings.Contains(neu, want) {
 			t.Errorf("neuer Rahmen ohne %q: %s", want, neu)
 		}
 	}
 	if n := strings.Count(neu, "data-feed-kind"); n != 1 {
 		t.Errorf("nur die Zeile mit Baustein trägt data-feed-kind, %d: %s", n, neu)
+	}
+	if strings.Contains(neu, "data-feed-host") {
+		t.Errorf("der Wirt der aufgeklappten Zeile entsteht erst beim Klick (pdh-feed.js): %s", neu)
 	}
 	klassisch := renderWidgetBody(t, widgetBody{Def: def("list_mine"), Data: items})
 	if strings.Contains(klassisch, "data-feed") {

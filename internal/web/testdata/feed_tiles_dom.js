@@ -29,7 +29,7 @@ function load(page, withHtmx) {
     (listeners[type] || []).forEach(f => f(e));
     return e;
   };
-  return { window, body, calls, fire, host: body.querySelector('[data-feed-host]') };
+  return { window, body, calls, fire, get host() { return body.querySelector('[data-feed-host]'); } };
 }
 const feedFor = (id, text) => fx.feed.replace(/data-wa-feed-for="[^"]*"/, 'data-wa-feed-for="' + id + '"') + (text || '');
 const tile = (p, kind) => p.body.querySelector('a.dw-li[data-feed-kind="' + kind + '"]');
@@ -38,14 +38,15 @@ const inner = a => a.querySelector('.t');
 (async () => {
   // ── einfacher Klick liest; Baustein und „Öffnen“ (Berührung kennt keinen Doppelklick) ──
   let p = load(fx.tiles);
-  assert.ok(p.host && p.host.hidden, 'Wirt anfangs verborgen');
+  assert.strictEqual(p.host, null, 'ohne Klick kein Wirt in der Liste');
   const a = tile(p, 'ticket');
   let e = p.fire('click', inner(a));
   assert.ok(e.prevented, 'Klick auf die Kachel navigiert nicht');
   assert.strictEqual(p.calls.length, 1);
-  assert.strictEqual(p.calls[0].url, '/work/ticket/7/feed', 'Kachel lädt den Baustein');
+  assert.strictEqual(p.calls[0].url, '/work/ticket/7/feed?layout=row', 'Kachel lädt den Baustein als aufgeklappte Zeile');
   assert.strictEqual(p.calls[0].opt.headers.Authorization, undefined, 'Cookie-Anmeldung ohne Token-Kopf');
   assert.strictEqual(p.host.hidden, false);
+  assert.ok(p.host.classList.contains('wa-exp'), 'gemeinsame Fläche wa-exp');
   assert.ok(a.classList.contains('wa-reading'), 'gelesene Kachel markiert');
   await p.calls[0].answer(200, feedFor('7'));
   assert.ok(p.host.querySelector('.wa-feed'), 'Baustein eingesetzt');
@@ -75,7 +76,7 @@ const inner = a => a.querySelector('.t');
   p.fire('submit', f2);
   assert.strictEqual(p.calls.length, nCalls, 'nach verlorener Antwort wird nicht erneut gesendet');
   reload.fire('click');
-  assert.strictEqual(p.calls[p.calls.length - 1].url, '/work/ticket/7/feed', 'lädt den Stand neu');
+  assert.strictEqual(p.calls[p.calls.length - 1].url, '/work/ticket/7/feed?layout=row', 'lädt den Stand neu');
 
   // ── Strg, Meta, Umschalt, Alt, Mittelklick: normale Navigation, nichts geladen ──
   const n = p.calls.length;
@@ -100,7 +101,7 @@ const inner = a => a.querySelector('.t');
 
   // ── zweiter Klick auf dieselbe Kachel schließt ──
   p.fire('click', inner(a));
-  assert.strictEqual(p.host.hidden, true);
+  assert.strictEqual(p.host, null, 'Zeile ist weg');
   assert.ok(!a.classList.contains('wa-reading'));
 
   // ── Token der Kurzsitzung geht in die Anfrage, auch beim Hinzufügen und Weiterladen (ohne htmx) ──

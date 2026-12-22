@@ -1104,7 +1104,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if(d.rxDone){
       const [kind, id] = d.rxDone.split(':');
-      const b = btn('button', 'cw-finish', d.rxDoneIcon || 'ti-circle-check', d.rxDoneLabel || pdhT("Fertigstellen"));
+      const b = btn('button', 'cw-finish btn-primary', d.rxDoneIcon || 'ti-circle-check', d.rxDoneLabel || pdhT("Fertigstellen"));
       b.addEventListener('click', () => window.pdhComplete && window.pdhComplete(kind, id));
       box.appendChild(b);
     }
