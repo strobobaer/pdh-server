@@ -10,7 +10,9 @@
 .t-tile.faults h2 .n.has{background:var(--red);color:var(--on-accent)}
 .t-tile.tickets h2 .n.has{background:var(--amber);color:#1b1500}
 .t-list{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;list-style:none}
-.t-list li{display:grid;grid-template-columns:1fr auto;column-gap:1em;padding:1.1vh 0;border-bottom:1px solid var(--border)}
+.t-list li{display:grid;grid-template-columns:1fr auto;column-gap:1em;padding:1.1vh .8vw;border-bottom:1px solid var(--border)}
+/* jede zweite Zeile leicht abgesetzt (0.82.325); gelöste Zeilen behalten ihr Grün */
+.t-list li:nth-child(even):not(.is-done){background:var(--row-alt,color-mix(in srgb,var(--text) 5%,transparent))}
 .t-list .ti-title{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .t-list .ti-meta{grid-column:1/-1;color:var(--muted);font-size:.8em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .t-list .ti-st{color:var(--muted);font-size:.85em;white-space:nowrap}

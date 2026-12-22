@@ -15,6 +15,7 @@
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   <a class="rec-tab" data-tab="milestones" href="?tab=milestones"><i class="ti ti-diamond"></i> {{t "Meilensteine"}}{{if and .MSLoaded .MS.Total}} <b>{{.MS.Reached}}/{{.MS.Total}}</b>{{end}}</a>
+  <a class="rec-tab" data-tab="msgs" href="?tab=msgs"><i class="ti ti-message"></i> {{t "Meldungen"}}</a>
   <a class="rec-tab" data-tab="plan" href="?tab=plan"><i class="ti ti-chart-bar"></i> {{t "Zeitplan"}}</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
@@ -22,10 +23,14 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+{{template "rec-pins" "project"}}
+<div class="rec-panes">
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
 
 {{template "project-ms-card" .}}
+
+<div class="rec-pin-dock" data-pin-dock></div>
 
 <div class="card" id="project-people-card">
   <div class="card-title">Beteiligte</div>
@@ -233,6 +238,7 @@
 <div class="rec-pane" data-pane="milestones">
   <div id="ms-pane" hx-get="/projects/{{.Project.ID}}/milestones" hx-trigger="load" hx-swap="outerHTML"><p class="ms-empty">{{t "Lädt…"}}</p></div>
 </div>
+<div class="rec-pane" data-pane="msgs">{{template "record-msgs-slot" (dict "Kind" "project" "ID" .Project.ID)}}</div>
 <div class="rec-pane" data-pane="plan">
   <div id="ms-plan" hx-get="/projects/{{.Project.ID}}/plan" hx-trigger="intersect once" hx-swap="outerHTML"><p class="ms-empty">{{t "Lädt…"}}</p></div>
 </div>
@@ -261,6 +267,7 @@
 
 <!-- ── Historie ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "project" "ID" .Project.ID)}}</div>
+</div>
 {{end}}
 
 {{define "context-list"}}

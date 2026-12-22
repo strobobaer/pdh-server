@@ -28,6 +28,8 @@
   <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>{{end}}
 </div>
 
+{{template "rec-pins" "storage"}}
+<div class="rec-panes">
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
   <div class="kpis">
@@ -55,6 +57,7 @@
   </div>
 </div>
 
+<div class="rec-pin-dock" data-pin-dock></div>
 <!-- ── Bestand ── -->
 <div class="rec-pane" data-pane="stock">
   <div class="card" style="padding:0;overflow-x:auto">
@@ -121,6 +124,7 @@
 <!-- ── Historie ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "storage" "ID" .ID)}}</div>{{if $tree}}
 {{template "storage-edit-pane" .}}{{end}}
+</div>
 {{end}}
 
 {{define "context-list"}}

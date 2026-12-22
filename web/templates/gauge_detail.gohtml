@@ -16,26 +16,19 @@
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
 
-  {{if and .NewFrame (not .New)}}{{/* neuer Rahmen: Reiter im Menüband und als Auswahl, wie beim Material */}}
-  <label class="wt-tabsel"><span>{{t "Reiter"}}</span><select class="form-input" onchange="location.href=this.value">
-    <option value="/gauges/{{.G.ID}}"{{if eq .Tab "overview"}} selected{{end}}>{{t "Übersicht"}}</option>
-    {{if .Brief.CanEdit}}<option value="/gauges/{{.G.ID}}?tab=master"{{if eq .Tab "master"}} selected{{end}}>{{t "Stammdaten"}}</option>{{end}}
-    <option value="/gauges/{{.G.ID}}?tab=calib"{{if eq .Tab "calib"}} selected{{end}}>{{t "Kalibrierungen"}}</option>
-    <option value="/gauges/{{.G.ID}}?tab=moves"{{if eq .Tab "moves"}} selected{{end}}>{{t "Ausgaben und Verlauf"}}</option>
-    <option value="/gauges/{{.G.ID}}?tab=docs"{{if eq .Tab "docs"}} selected{{end}}>{{t "Dokumente"}}</option>
-    <option value="/gauges/{{.G.ID}}?tab=history"{{if eq .Tab "history"}} selected{{end}}>{{t "Historie"}}</option>
-  </select></label>
-  {{else if not .New}}
-  <div class="list-tabs" role="tablist">
-    <a href="/gauges/{{.G.ID}}" class="{{if eq .Tab "overview"}}active{{end}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
-    {{if .Brief.CanEdit}}<a href="/gauges/{{.G.ID}}?tab=master" class="{{if eq .Tab "master"}}active{{end}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Stammdaten"}}</a>{{end}}
-    <a href="/gauges/{{.G.ID}}?tab=calib" class="{{if eq .Tab "calib"}}active{{end}}"><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Kalibrierungen"}}</a>
-    <a href="/gauges/{{.G.ID}}?tab=moves" class="{{if eq .Tab "moves"}}active{{end}}"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> {{t "Ausgaben und Verlauf"}}</a>
-    <a href="/gauges/{{.G.ID}}?tab=docs" class="{{if eq .Tab "docs"}}active{{end}}"><i class="ti ti-files" aria-hidden="true"></i> {{t "Dokumente"}}</a>
-    <a href="/gauges/{{.G.ID}}?tab=history" class="{{if eq .Tab "history"}}active{{end}}"><i class="ti ti-history" aria-hidden="true"></i> {{t "Historie"}}</a>
+  {{if not .New}}{{/* Reiter wie in einem Browser mit Haken „Dauerhaft anzeigen“ (Kombinationsansicht, pdh-pins.js); jeder Reiter lädt die Seite neu */}}
+  <div class="rec-tabs rec-tabs-pin" role="tablist">
+    <a class="rec-tab{{if eq .Tab "overview"}} active{{end}}" data-pin-tab="overview" href="/gauges/{{.G.ID}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
+    {{if .Brief.CanEdit}}<a class="rec-tab{{if eq .Tab "master"}} active{{end}}" data-pin-tab="master" href="/gauges/{{.G.ID}}?tab=master"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Stammdaten"}}</a>{{end}}
+    <a class="rec-tab{{if eq .Tab "calib"}} active{{end}}" data-pin-tab="calib" href="/gauges/{{.G.ID}}?tab=calib"><i class="ti ti-ruler-measure" aria-hidden="true"></i> {{t "Kalibrierungen"}}</a>
+    <a class="rec-tab{{if eq .Tab "moves"}} active{{end}}" data-pin-tab="moves" href="/gauges/{{.G.ID}}?tab=moves"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> {{t "Ausgaben und Verlauf"}}</a>
+    <a class="rec-tab{{if eq .Tab "docs"}} active{{end}}" data-pin-tab="docs" href="/gauges/{{.G.ID}}?tab=docs"><i class="ti ti-files" aria-hidden="true"></i> {{t "Dokumente"}}</a>
+    <a class="rec-tab{{if eq .Tab "history"}} active{{end}}" data-pin-tab="history" href="/gauges/{{.G.ID}}?tab=history"><i class="ti ti-history" aria-hidden="true"></i> {{t "Historie"}}</a>
   </div>
+  {{template "rec-pins" "gauge"}}
   {{end}}
 
+  <div class="rec-panes" data-pins-fetch><div class="rec-pane active" data-pins-body>
   {{if or .New (eq .Tab "master")}}
     {{template "gauge-form" .}}
   {{else if eq .Tab "overview"}}
@@ -57,6 +50,7 @@
       </ul>
     {{else}}<p class="rec-sub">{{t "Noch keine Einträge."}}</p>{{end}}
   {{end}}
+  </div></div>
 </div>
 {{end}}
 
@@ -227,6 +221,7 @@
 <div class="lb-scroll"><table class="lb-table">
   <thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Vorgang"}}</th><th>{{t "Person oder Stelle"}}</th><th>{{t "Notiz"}}</th><th>{{t "Gebucht von"}}</th>{{if .CanForm}}<th>{{t "Beleg"}}</th>{{end}}</tr></thead>
   <tbody>{{range .Moves}}<tr><td>{{.At}}</td><td>{{t .ActionLabel}}</td><td>{{or .Person .Partner "–"}}</td><td class="lb-wrap">{{if .Note}}{{.Note}}{{else}}–{{end}}</td><td>{{or .By "–"}}</td>{{if $.CanForm}}<td><a href="/forms/ausgabeschein/messmittel/{{.ID}}" target="_blank" rel="noopener"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Beleg"}}</a></td>{{end}}</tr>{{end}}</tbody>
-</table></div>
+</table>
+</div>
 {{else}}<p class="rec-sub">{{t "Noch keine Ausgabe oder Versendung."}}</p>{{end}}
 {{end}}
