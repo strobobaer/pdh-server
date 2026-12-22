@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,6 +177,45 @@ func TestTimeCostCenterRule(t *testing.T) {
 	for _, row := range export("") {
 		if row[4] != "Summe" && row[1] != "Gesamtsumme" {
 			csvByNumber[row[3]] = row[5]
+		}
+	}
+
+	// Export der Zeitbuchungen: je Buchung „Nummer Name“ derselben Kostenstelle wie Filter und Summe
+	ids := make([]string, 0, len(bookings))
+	for _, b := range bookings {
+		ids = append(ids, b.id)
+	}
+	labels, err := h.loadTimeCostCenterLabels(e.ctx, ids)
+	e.must(err)
+	for _, b := range bookings {
+		want := ""
+		if b.want != "" {
+			var number, name string
+			e.must(e.pool.QueryRow(e.ctx, `SELECT number, name FROM cost_centers WHERE id = $1::uuid`, b.want).Scan(&number, &name))
+			want = number + " " + name
+		}
+		if labels[b.id] != want {
+			t.Errorf("Export-Kostenstelle %s: %q, will %q", b.name, labels[b.id], want)
+		}
+	}
+	{
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/time?export=csv&von=2024-05-01&bis=2024-05-31", nil)
+		h.TimeTracking(rec, withUser(req, &users.User{ID: owner, Role: users.Role(role)}))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("CSV Zeitbuchungen: HTTP %d: %s", rec.Code, rec.Body.String())
+		}
+		all := csvRows(t, rec.Body.String())
+		without, with := 0, 0
+		for _, row := range all {
+			if row[8] == timeNoCostCenter {
+				without++
+			} else if strings.Contains(row[8], " ") {
+				with++
+			}
+		}
+		if without != len(check[""]) || with != len(bookings)-len(check[""]) {
+			t.Errorf("CSV Zeitbuchungen: %d mit, %d ohne Kostenstelle, will %d/%d", with, without, len(bookings)-len(check[""]), len(check[""]))
 		}
 	}
 

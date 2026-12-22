@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.342] – 2026-12-22
+
+### Geändert
+- Im Export der Zeitbuchungen (CSV) steht die Kostenstelle jetzt in einer eigenen Spalte „Kostenstelle“ als Nummer und Name (z. B. „4711 Presswerk“, ohne Kostenstelle „ohne Kostenstelle“); die bisherige Spalte „Anlage / Kostenstelle“ heißt „Anlage“. Die Kostenstelle ist dieselbe wie in Filter, Summen und Monatsauswertung. Die Monatsauswertung zeigt Nummer und Name wie bisher in den Spalten „Kostenstelle“ und „Bezeichnung“.
+
 ## [0.82.341] – 2026-12-22
 
 ### Neu
