@@ -10,6 +10,25 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.361] – 2026-12-22
+
+### Neu
+
+- Alle Designer (Etikett, Folie, Formular, Protokoll, Schein, Mail) haben jetzt oben eine sichtbare Menü- und Knopfleiste: die Menüs „Datei“, „Bearbeiten“, „Einfügen“ und „Ansicht“ (Speichern, Vorschau, Rückgängig, Wiederholen, Duplizieren, Löschen, nach vorn und hinten, Ausrichten, Textfeld, Linie, Kasten, Bild, Tabelle, Barcode, Unterschriftslinien, Seitenzahl, Datum je nach Art) und daneben die Knöpfe „Variable einfügen“, „Mit KI vorschlagen“ und „Vorschau“.
+- „Variable einfügen“ öffnet eine durchsuchbare Liste aller Variablen der Art, nach Gruppen geordnet und mit Beispielwert. Ein Klick setzt die Variable an der Schreibmarke in den Text, sonst legt er ein neues Textfeld an (beim Etikett wird das Feld sichtbar gemacht). Gibt es für die Art keine Variablen, steht das mit Grund in der Liste.
+- „Mit KI vorschlagen“: Du beschreibst in einem Satz, was du brauchst; der Copilot schlägt Objekte aus den vorhandenen Variablen vor. Du siehst den Vorschlag und übernimmst oder verwirfst ihn. Die KI bekommt nur deine Beschreibung und die Namen der Variablen, keine Daten; ihre Antwort wird geprüft (nur Variablen und Objektarten der Vorlage, kein HTML). Ohne eingerichteten Copilot ist der Knopf ausgegraut, alles andere funktioniert wie bisher.
+- Folie: „Einfügen → Bild aus dem PDH“ legt Firmenlogo, Logo für Druck oder Export und das Hintergrundbild der Anmeldeseite als Bild oder als Folienhintergrund an.
+- Schriftleiste: Schriftart (Folie), Größe, Fett, Kursiv, Ausrichtung und Textfarbe für das gewählte Textobjekt – nur, was die Art auch ausgeben kann.
+
+### Geändert
+
+- Der „Vorschau“-Knopf der Leiste zeigt das Ergebnis wie die Ausgabe: beim Formular, Protokoll und Schein als PDF (ein offener Entwurf wird vorher gespeichert), beim Etikett die Druckervorschau, bei der Folie die Daten der Folie, bei der Mail die Mailvorschau.
+- Das kleine Auswahlfeld „Platzhalter einfügen“ im Textobjekt des Formulars und die Variablenknöpfe der Mail sind in die Variablenliste der Leiste aufgegangen.
+
+### Sicherheit
+
+- Der KI-Vorschlag nutzt den vorhandenen Copilot-Zugang und das Recht „Design: gestalten und speichern“ am Dokument (kein neues Recht); er ist je Person auf 12 Anfragen in 10 Minuten begrenzt. Bilder des Erscheinungsbilds werden nur über die geprüfte Bildroute des Dokuments ausgeliefert.
+
 ## [0.82.360] – 2026-12-22
 
 ### Neu

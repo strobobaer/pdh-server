@@ -297,6 +297,10 @@ func (c *Copilot) chatJSON(ctx context.Context, system, userMsg string) (string,
 }
 
 // Ask: allgemeine Frage an den Copilot (ohne bestimmte Stoerung).
+func (c *Copilot) CompleteJSON(ctx context.Context, system, userMsg string) (string, error) {
+	return c.chatJSON(ctx, system, userMsg)
+}
+
 func (c *Copilot) Ask(ctx context.Context, question string) (string, error) {
 	return c.chat(ctx, `Du bist der Instandhaltungs-Copilot eines Industriebetriebs. Antworte knapp, praxisnah und auf Deutsch.
 Arbeitssicherheit zuerst (Freischalten, Sichern). Wenn dir Angaben fehlen, frag nach statt zu raten.`, question)

@@ -149,21 +149,6 @@
       textIn = el('textarea', 'form-input'); textIn.rows = 8; textIn.maxLength = 4000; textIn.value = paraText;
       textIn.addEventListener('input', function () { paraText = textIn.value; setDirty(true); draw(); });
       tl.appendChild(textIn); g.appendChild(tl);
-      g.appendChild(el('p', 'df-lab', T('Variablen')));
-      var vars = el('div', 'ds-vars');
-      (B.vars || []).forEach(function (v) {
-        var b = el('button', 'btn btn-small', '{' + v.key + '}');
-        b.type = 'button'; b.title = v.label;
-        b.setAttribute('aria-label', T('Variable einfügen') + ': ' + v.label);
-        b.addEventListener('click', function () {
-          var ins = '{' + v.key + '}', s = textIn.selectionStart == null ? textIn.value.length : textIn.selectionStart, e = textIn.selectionEnd == null ? s : textIn.selectionEnd;
-          textIn.value = textIn.value.slice(0, s) + ins + textIn.value.slice(e);
-          textIn.focus(); textIn.setSelectionRange(s + ins.length, s + ins.length);
-          paraText = textIn.value; setDirty(true); draw();
-        });
-        vars.appendChild(b);
-      });
-      g.appendChild(vars);
     } else {
       g.appendChild(el('p', 'df-hint', T('Dieses Dokument bestimmt, ob die Mails Fußzeile und Absendernamen der Firma tragen. Die Mails mit eigenem Text (Protokoll, Statusmeldung, Passwort, Testmail) haben dazu noch einen eigenen Schalter; beide müssen es erlauben.')));
     }
@@ -237,6 +222,33 @@
   });
 
   if (PLAN) buildPlanForm(); else buildMailForm();
+  // Menü- und Knopfleiste (pdh-designer-insert.js): Datei, Variable einfügen (Betreff und Text der Mail), Vorschau.
+  (function () {
+    var PI = G.PDHInsert, host = document.getElementById('pdi-bar');
+    if (!PI || !host) return;
+    var PX = PI.T, samples = B.samples || {};
+    var last = null;
+    form.addEventListener('focusin', function (e) { if (e.target === subjectIn || e.target === textIn) last = e.target; });
+    function item(label, ic, fn) { return { label: label, icon: ic, fn: fn }; }
+    var cfg = {
+      say: function (m) { say(m); },
+      menus: [{ label: PX('Datei'), items: [item(PX('Speichern'), 'ti-device-floppy', function () { if (!saveBtn.disabled) save(); })] }],
+      preview: function () { preview.scrollIntoView({ block: 'nearest' }); draw(); }
+    };
+    if (!PLAN && B.text) {
+      cfg.vars = {
+        fields: (B.vars || []).map(function (v) { return { key: v.key, label: v.label, sample: own(samples, v.key) ? String(samples[v.key]).replace(/\s+/g, ' ').slice(0, 80) : '', group: PX('Variablen') }; }),
+        pick: function (f) {
+          var t = last && form.contains(last) ? last : textIn, ins = PI.token(f.key);
+          var r = PI.insertText(t.value, t.selectionStart, t.selectionEnd, ins);
+          t.value = r.value; t.dispatchEvent(new Event('input', { bubbles: true }));
+          try { t.focus(); t.setSelectionRange(r.caret, r.caret); } catch (e) { /* Schreibmarke nur Komfort */ }
+          return PX('{name} steht jetzt im Text.').replace('{name}', f.label);
+        }
+      };
+    }
+    PI.mount(host, cfg);
+  })();
   draw();
   showProblems();
 })(typeof window !== 'undefined' ? window : globalThis);

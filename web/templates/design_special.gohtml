@@ -1,6 +1,7 @@
 {{template "base" .}}
 {{define "content"}}
 {{/* Schichtplan (Planraster-Skizze) und Mail (Betreff, Text, Vorschau) im Designer (design_doc.go, pdh-designer-special.js). Farben nur über die Variablen. */}}
+<link rel="stylesheet" href="{{uiURL "pdh-designer.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh-design-form.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh-design-special.css"}}">
 {{if not .NewFrame}}
@@ -25,6 +26,7 @@
     <label for="ds-note">{{t "Änderungsvermerk"}}</label>
     <input id="ds-note" class="form-input" maxlength="500" placeholder="{{t "Was hat sich geändert?"}}">
   </div>
+  {{template "insert_bar" .}}
   <div class="ds-grid">
     <aside id="ds-form" class="df-props ds-form" aria-label="{{t "Einstellungen"}}"></aside>
     <section class="df-main" aria-label="{{.Title}}">

@@ -25,6 +25,7 @@
     {{end}}
     {{with index (index .Boot "urls") "old"}}<a class="btn btn-small" href="{{.}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>{{end}}
   </div>
+  {{template "insert_bar" .}}
   <div id="ds-tools" class="ds-tools" role="toolbar" aria-label="{{t "Werkzeuge"}}"></div>
   <div class="ds-grid">
     <aside class="ds-side" aria-label="{{t "Folienübersicht"}}">

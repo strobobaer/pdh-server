@@ -447,7 +447,7 @@ func (h *Handler) DesignFormEdit(w http.ResponseWriter, r *http.Request) {
 		"format": map[string]float64{"w": def.Format.W, "h": def.Format.H},
 		"margin": mst.Margin, "headerH": mst.HeaderH, "footerH": mst.FooterH,
 		"pages": pages, "header": header, "footer": footer, "refs": refs, "refKinds": refKinds, "refModes": modes, "refTargets": refTargets,
-		"locked": lockedKeys, "fields": fields, "tables": tables, "palette": formPalette(lang), "problems": formProblems(lang, def),
+		"locked": lockedKeys, "insert": h.designInsertBoot(lang, doc), "fields": fields, "tables": tables, "palette": formPalette(lang), "problems": formProblems(lang, def),
 		"urls": map[string]string{"save": base + "/form-save", "preview": "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/preview.pdf",
 			"old": old, "detail": "/documents/" + doc.ID},
 	}
