@@ -99,6 +99,8 @@ type completionInfo struct {
 	Waiting    bool   `json:"waiting,omitempty"`
 	WaitUntil  string `json:"wait_until,omitempty"`
 	WaitReason string `json:"wait_reason,omitempty"`
+	// Störung: Feld „Stillstandszeit“ (completion_downtime.go); nil = nicht zeigen
+	Downtime *completionDowntimeInfo `json:"downtime,omitempty"`
 }
 
 // completionRecordBooked: auf dem Vorgang insgesamt erfasste Zeit (alle Personen).
@@ -269,6 +271,9 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 	if info.Target == "" {
 		h.completionWaitInfo(r, k, id, &info)
 	}
+	if info.Target == "" || info.Target == completionTargetDone {
+		info.Downtime = h.completionDowntimeFor(r, k, id)
+	}
 	mat := h.materialView(r, k.Type, id)
 	info.CanReserve, info.CanRemove, info.MaterialNote = mat.Reserve, mat.Remove, mat.Note
 	if k.Type == "maintenance" && h.maint != nil {
@@ -338,6 +343,10 @@ type completionRequest struct {
 	// Auftrag aus einer Prüfpflicht: Ergebnis ("ok" / "defects") und Notiz zum Nachweis
 	CheckResult string `json:"check_result"`
 	CheckNote   string `json:"check_note"`
+	// Störung, nur beim Fertigmelden: Stillstandszeit in Minuten (0/leer = keine, es entsteht nichts) und
+	// optional der Grund aus dem Katalog der Anlage (completion_downtime.go)
+	DowntimeMin    int    `json:"downtime_min"`
+	DowntimeReason string `json:"downtime_reason"`
 }
 
 // validateCompletion prueft die Eingaben ohne Datenbank.
@@ -599,6 +608,12 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, err)
 		return
 	}
+	// Störung: Stillstandszeit vor dem ersten Schreiben prüfen (completion_downtime.go)
+	dtPlan, dtCode, dtErr := h.completionDowntimeCheck(r, k, id, &in)
+	if dtErr != nil {
+		fail(dtCode, dtErr)
+		return
+	}
 
 	// ── Zeit planen und vorab prüfen (Zeit 1) ──
 	// Vor dem Verschieben und vor jedem Schreiben: Überschneidet sich die eigene Zeit oder die einer
@@ -798,7 +813,15 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			msg += " " + nextTermText(lang, next)
 		}
 	}
+	// Stillstandszeit der Störung: Ende = jetzt; scheitert das Anlegen, bleibt die Fertigmeldung gültig (Hinweis)
+	dtOK, dtText := h.completionDowntimeCreate(context.WithoutCancel(ctx), lang, dtPlan, id, u.ID, time.Now())
+	if dtOK {
+		msg += " " + dtText
+	}
 	out := map[string]any{"success": true, "closed": true, "message": withNote(msg)}
+	if !dtOK && dtText != "" {
+		out["warning"] = dtText
+	}
 	if min := h.scanJumpStart(w, r); min > 0 { // über den QR-Sprung begonnene Sitzung: Abmeldung nach min Minuten
 		out["logout_min"] = min
 	}

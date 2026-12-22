@@ -224,6 +224,20 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
           <input class="form-input" id="cw-check-note" maxlength="500">
           <div id="cw-check-files"><label class="form-label" for="cw-check-file">{{t "Prüfbericht (Datei, optional)"}}</label><input class="form-input" id="cw-check-file" type="file" multiple></div>
         </div>
+        <!-- Störung: Stillstandszeit (completion_downtime.go) – leer = 0, dann entsteht kein Stillstand -->
+        <div class="cw-info" id="cw-down" hidden>
+          <div class="form-label"><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{t "Stillstandszeit"}} <span id="cw-down-infra"></span></div>
+          <div id="cw-down-have" hidden></div>
+          <div id="cw-down-new">
+            <p class="hint" style="margin-bottom:var(--sp-2,8px)">{{t "Wie lange stand die Anlage wegen dieser Störung? Leer lassen = 0, dann wird kein Stillstand angelegt. Gilt mit „Fertig“."}}</p>
+            <div class="cw-time">
+              <div><label class="form-label" for="cw-down-min">{{t "Dauer (Minuten)"}}</label><input class="form-input" id="cw-down-min" type="number" min="0" max="44640" step="5" inputmode="numeric" placeholder="0"></div>
+              <div id="cw-down-reason-box"><label class="form-label" for="cw-down-reason">{{t "Grund (freiwillig)"}}</label><select class="form-input" id="cw-down-reason"></select></div>
+            </div>
+            <div class="cw-chips" id="cw-down-quick"><button type="button" data-min="0">{{t "kein Stillstand"}}</button><button type="button" data-min="15">15 min</button><button type="button" data-min="30">30 min</button><button type="button" data-min="60">1 h</button><button type="button" data-min="120">2 h</button><button type="button" data-min="240">4 h</button><button type="button" data-min="480">8 h</button></div>
+            <small id="cw-down-other" style="display:none;color:var(--muted)"></small>
+          </div>
+        </div>
         <dl class="cw-sum" id="cw-sum"></dl>
         <p class="hint" id="cw-hint-finish">{{th "<b>Fertig</b> bucht das Material und schließt den Vorgang ab. <b>Geht noch weiter</b> speichert Zeit und Kommentar, der Vorgang bleibt in Bearbeitung."}}</p>
         <p class="hint" id="cw-hint-wait" style="display:none">{{th "<b>Warten</b> speichert ebenfalls alles und setzt den Vorgang auf „Wartet“ mit Wiedervorlage."}}</p>
@@ -310,6 +324,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     clearMat();
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
     $('cw-noparts').checked = false; $('cw-comment').value = typeof opts.comment === 'string' ? opts.comment : ''; $('cw-cause').value = '';
+    $('cw-down-min').value = ''; $('cw-down-reason').innerHTML = ''; $('cw-down').hidden = true; syncDown();
     $('cw-min').value = '0'; $('cw-people-q').value = ''; $('cw-all-depts').checked = $('cw-all-depts').disabled = false;
     document.querySelectorAll('input[name="cw-result"]').forEach(x => x.checked = false);
     $('cw-wait-until').value = ''; $('cw-wait-reason').value = '';
@@ -350,6 +365,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-wait-reason').value = i.wait_reason || '';
     $('cw-wait-lbl').textContent = i.waiting ? {{t "Weiter warten"}} : {{t "Warten"}};
     markWait();
+    downSetup(i.downtime);
     // Auftrag aus einer Prüfpflicht: Ergebnis abfragen; Dateien nur mit Anmeldung (nicht per Karte)
     $('cw-check').hidden = !i.obligation || isMove();
     $('cw-check-title').textContent = i.obligation ? '– ' + i.obligation.title : '';
@@ -415,6 +431,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-wait').style.display = step === 4 && canWait && !waiting ? '' : 'none';
     $('cw-waitsave').style.display = waiting ? '' : 'none';
     $('cw-wait-box').hidden = !waiting;
+    $('cw-down').hidden = !(step === 4 && !waiting && !isMove() && S.info && S.info.downtime);
     $('cw-hint-wait').style.display = step === 4 && canWait && !waiting ? '' : 'none';
     $('cw-move').style.display = step === 4 && isMove() ? '' : 'none';
     $('cw-hint-finish').style.display = isMove() || waiting ? 'none' : '';
@@ -554,6 +571,37 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
   $('cw-quick').addEventListener('click', e => { const b = e.target.closest('[data-min]'); if(!b) return; $('cw-min').value = b.dataset.min; syncQuick(); retroStart(); availNow(); });
   $('cw-min').addEventListener('input', () => { syncQuick(); retroStart(); availNow(); });
   function syncQuick(){ document.querySelectorAll('#cw-quick button').forEach(b => b.classList.toggle('on', b.dataset.min === $('cw-min').value)); }
+
+  // ── Stillstandszeit (Störung, completion_downtime.go) ──
+  // Leer = 0: es entsteht kein Stillstand. Gibt es zur Störung schon einen, steht seine Dauer da und es kommt kein zweiter.
+  function downSetup(d){
+    const have = $('cw-down-have'), fresh = $('cw-down-new');
+    if(!d){ have.hidden = true; fresh.hidden = true; return; }
+    $('cw-down-infra').textContent = d.infra_name ? '· ' + d.infra_name : '';
+    $('cw-down-min').max = String(d.max_min || 44640);
+    if(d.existing){
+      const e = d.existing;
+      have.hidden = false; fresh.hidden = true;
+      have.innerHTML = '<i class="ti ti-info-circle"></i> ' + esc(F({{t "Zu dieser Störung gibt es schon einen Stillstand: %s%s – es wird kein zweiter angelegt."}}, e.running ? F({{t "läuft, bisher %s"}}, hm(e.minutes)) : hm(e.minutes), e.reason ? ' · ' + e.reason : ''));
+      return;
+    }
+    have.hidden = true; fresh.hidden = false;
+    const sel = $('cw-down-reason');
+    sel.innerHTML = '<option value="">' + esc({{t "ohne Grund"}}) + '</option>' + (d.reasons || []).map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join('');
+    $('cw-down-reason-box').style.display = (d.reasons || []).length ? '' : 'none';
+    const o = $('cw-down-other');
+    o.style.display = d.other_running ? '' : 'none';
+    o.textContent = d.other_running ? F({{t "An der Anlage läuft schon ein anderer Stillstand (seit %s). Überschneidet sich die Zeit damit, wird kein zweiter angelegt."}}, d.other_running) : '';
+  }
+  // Minuten der Stillstandszeit: 0, wenn das Feld nicht gilt (kein Fertig, keine Anlage, schon vorhanden)
+  function downMin(){
+    const d = S && S.info && S.info.downtime;
+    if(!d || d.existing || $('cw-down').hidden) return 0;
+    return Math.round(+$('cw-down-min').value || 0);
+  }
+  function syncDown(){ document.querySelectorAll('#cw-down-quick button').forEach(b => b.classList.toggle('on', b.dataset.min === String(+$('cw-down-min').value || 0))); }
+  $('cw-down-quick').addEventListener('click', e => { const b = e.target.closest('[data-min]'); if(!b) return; $('cw-down-min').value = b.dataset.min === '0' ? '' : b.dataset.min; syncDown(); });
+  $('cw-down-min').addEventListener('input', syncDown);
 
   // ── Wer war dabei? ──
   let deptFilter = '';
@@ -848,6 +896,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     $('cw-sum').innerHTML = (S.target ? '<dt>' + {{t "Ziel"}} + '</dt><dd>' + esc(i.target_label || S.target) + '</dd>' : '')
       + (isMove() ? '' : '<dt>' + {{t "Material"}} + '</dt><dd>' + (S.parts.length ? S.parts.map(p => esc(ckNum(p.qty) + ' × ' + p.part_name)).join('<br>') : S.partsErr ? esc(S.partsErr) : {{t "kein Material"}}) + '</dd>')
       + '<dt>' + {{t "Zeit"}} + '</dt><dd>' + esc(time) + '</dd>'
+      + (downMin() > 0 ? '<dt>' + {{t "Stillstand"}} + '</dt><dd>' + esc(hm(downMin())) + '</dd>' : '')
       + '<dt>' + {{t "Dabei"}} + '</dt><dd>' + (names.length ? esc(names.join(', ')) + ' <span style="color:var(--amber)">(' + {{t "gelb, zur Bestätigung"}} + ')</span>' : (S.who ? esc(S.who) : {{t "nur du"}})) + '</dd>'
       + (S.ck ? '<dt>' + {{t "Checkliste"}} + '</dt><dd>' + esc(F({{t "%d von %d erfasst"}}, S.ck.items.filter(ckFilled).length, S.ck.items.length)) + '</dd>' : '')
       + '<dt>' + {{t "Kommentar"}} + '</dt><dd>' + esc($('cw-comment').value.trim()) + '</dd>'
@@ -866,6 +915,11 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     if(finish && S.info.root_cause_required && !$('cw-cause').value.trim()){ show(3); msg('err', {{t "Bitte beschreiben, warum der Alarm kam (Feld Ursache)."}}); $('cw-cause').focus(); return; }
     const result = (document.querySelector('input[name="cw-result"]:checked') || {}).value || '';
     if(finish && S.info.obligation && !result){ show(4); msg('err', {{t "Bitte das Ergebnis der Prüfung wählen (in Ordnung oder Mängel)."}}); return; }
+    // Stillstandszeit nur mit „Fertig“ (sonst steht das Feld nicht da bzw. zählt nicht)
+    const dmin = finish ? downMin() : 0, dmax = (S.info.downtime && S.info.downtime.max_min) || 44640;
+    if(finish && S.info.downtime && !S.info.downtime.existing && ($('cw-down-min').value !== '' && !(+$('cw-down-min').value >= 0 && +$('cw-down-min').value <= dmax))){
+      show(4); msg('err', F({{t "Die Stillstandszeit muss zwischen 0 und %d Minuten liegen."}}, dmax)); $('cw-down-min').focus(); return;
+    }
     const until = $('cw-wait-until').value;
     if(wait && (!until || until < dayIn(0))){ msg('err', {{t "Bitte ein Datum für die Wiedervorlage ab heute wählen."}}); $('cw-wait-until').focus(); return; }
     const files = S.info.obligation && !S.token ? [...$('cw-check-file').files] : [];
@@ -874,6 +928,7 @@ html.pdh-kb .cw-foot .btn{min-height:0;height:max(26px,min(40px,calc(var(--pdh-v
     const body = {no_parts: $('cw-noparts').checked, start: $('cw-start').value, minutes: S.info.running_since ? 0 : (+$('cw-min').value || 0),
       colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target,
       check_result: result, check_note: $('cw-check-note').value};
+    if(dmin > 0){ body.downtime_min = dmin; body.downtime_reason = $('cw-down-reason').value; }
     if(cur.wait){ body.wait_until = cur.wait.wait_until; body.wait_reason = cur.wait.wait_reason; }
     if(wait){ body.wait = true; body.wait_until = until; body.wait_reason = $('cw-wait-reason').value.trim(); }
     try{

@@ -475,6 +475,113 @@ func (s *Store) SetEndTx(ctx context.Context, tx pgx.Tx, id string, end *time.Ti
 	return sp.Commit(ctx)
 }
 
+// ── Stillstandszeit beim Fertigmelden einer Störung ──────────────────────
+
+// ErrFaultHasDowntime: zu der Störung gibt es schon einen Stillstand (auch einen archivierten).
+var ErrFaultHasDowntime = errors.New("zu dieser Störung gibt es schon einen Stillstand")
+
+// FaultDowntime ist der Stillstand, der zu einer Störung gehört (downtimes.fault_id).
+type FaultDowntime struct {
+	ID, ReasonName string
+	StartedAt      time.Time
+	EndedAt        *time.Time // nil = läuft
+	Archived       bool
+}
+
+// Minutes: Dauer in vollen Minuten (laufende zählen bis jetzt).
+func (d FaultDowntime) Minutes(now time.Time) int {
+	end := now
+	if d.EndedAt != nil {
+		end = *d.EndedAt
+	}
+	if m := int(end.Sub(d.StartedAt) / time.Minute); m > 0 {
+		return m
+	}
+	return 0
+}
+
+// ForFault liefert den Stillstand zur Störung (nil = keiner).
+func (s *Store) ForFault(ctx context.Context, faultID string) (*FaultDowntime, error) {
+	var d FaultDowntime
+	err := s.DB.QueryRow(ctx, `SELECT id::text, reason_name, started_at, ended_at, archived_at IS NOT NULL
+		  FROM downtimes WHERE fault_id = $1::uuid`, faultID).Scan(&d.ID, &d.ReasonName, &d.StartedAt, &d.EndedAt, &d.Archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// Overlapping liefert einen nicht archivierten Stillstand der Anlage, der sich mit start–end überschneidet
+// (laufende reichen bis jetzt); nil = keiner. Grundlage, damit eine Zeit nicht doppelt gezählt wird.
+func (s *Store) Overlapping(ctx context.Context, infraID string, start, end time.Time) (*FaultDowntime, error) {
+	var d FaultDowntime
+	err := s.DB.QueryRow(ctx, `SELECT id::text, reason_name, started_at, ended_at, false
+		  FROM downtimes WHERE infrastructure_id = $1::uuid AND archived_at IS NULL
+		   AND started_at < $3 AND COALESCE(ended_at, 'infinity'::timestamptz) > $2
+		 ORDER BY started_at LIMIT 1`, infraID, start, end).Scan(&d.ID, &d.ReasonName, &d.StartedAt, &d.EndedAt, &d.Archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// FaultInput: ein abgeschlossener Stillstand zu einer Störung (von Hand im Fertigmelde-Assistenten).
+type FaultInput struct {
+	InfraID, FaultID, ReasonID, ActorID string // ReasonID leer = ohne Grund
+	Start, End                          time.Time
+}
+
+// CreateForFault legt zu einer Störung einen abgeschlossenen Stillstand an (Herkunft manuell, fault_id gesetzt).
+// Der Grund (wenn angegeben) muss an der Anlage gelten (auch geerbt), sonst ErrReasonNotAllowed. Gibt es zur
+// Störung schon einen Stillstand, kommt ErrFaultHasDowntime.
+func (s *Store) CreateForFault(ctx context.Context, in FaultInput) (string, error) {
+	if strings.TrimSpace(in.InfraID) == "" || strings.TrimSpace(in.FaultID) == "" {
+		return "", errors.New("die Anlage oder die Störung fehlt")
+	}
+	start, end := in.Start.Truncate(time.Microsecond), in.End.Truncate(time.Microsecond)
+	if !end.After(start) {
+		return "", errors.New("das Ende muss nach dem Beginn liegen")
+	}
+	var reason any
+	name := ""
+	if r := strings.TrimSpace(in.ReasonID); r != "" {
+		reasons, err := s.InfraReasons(ctx, in.InfraID)
+		if err != nil {
+			return "", err
+		}
+		for _, x := range reasons {
+			if x.ID == r {
+				reason, name = r, x.Name
+			}
+		}
+		if reason == nil {
+			return "", ErrReasonNotAllowed
+		}
+	}
+	var id string
+	err := s.DB.QueryRow(ctx, `INSERT INTO downtimes (infrastructure_id, reason_id, reason_name, started_at, ended_at,
+			origin, fault_id, created_by, ended_by)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7::uuid, NULLIF($8, '')::uuid, NULLIF($8, '')::uuid) RETURNING id::text`,
+		in.InfraID, reason, trimRunes(name, 80), start, end, OriginManual, in.FaultID, in.ActorID).Scan(&id)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		if pe.ConstraintName == "uq_downtimes_fault" {
+			return "", ErrFaultHasDowntime
+		}
+		return "", ErrAlreadyRunning
+	}
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
 // ── Auswertung ───────────────────────────────────────────────────────────
 
 // ReasonStat: Stillstand je Grund (Anzahl und Gesamtdauer; laufende zählen bis jetzt).
