@@ -1,0 +1,67 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Vorgänge › E-Mail-Eingang einrichten (mailin_web.go): Vorlage Einstellungen */}}
+<div class="lb-page st-list-page">
+  {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-settings" aria-hidden="true"></i> {{t "E-Mail-Eingang einrichten"}}</h1>{{end}}
+  <p class="mb-hint">{{t "Das PDH liest das Postfach über Microsoft Graph mit der bestehenden Microsoft-Anbindung. Voraussetzung: Die Anwendung darf nur dieses eine Postfach lesen und aus ihm senden (Anwendungsrichtlinie in Exchange Online, Rechte Mail.ReadWrite und Mail.Send). Ohne Virenscanner bleiben Anhänge gesperrt."}}</p>
+  {{if not .Configured}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Microsoft-Anbindung ist noch nicht eingerichtet."}}</div>{{end}}
+  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+
+  {{with .Form}}{{$f := .}}
+  <form class="lb-filter lg-form" method="post" action="/mailin/settings" aria-label="{{t "Postfach"}}">
+    <input type="hidden" name="id" value="{{$f.ID}}">
+    <label class="lb-f grow"><span>{{t "Name"}}</span><input class="form-input" name="name" maxlength="100" required value="{{$f.Name}}"></label>
+    <label class="lb-f lg-wide"><span>{{t "Adresse des Postfachs"}}</span><input class="form-input" type="email" name="address" maxlength="200" required value="{{$f.Address}}"></label>
+    <label class="lb-f"><span>{{t "Abholen alle … Minuten"}}</span><input class="form-input" type="number" name="poll_minutes" min="1" max="30" value="{{$f.PollMinutes}}"></label>
+    <label class="lb-f"><span>{{t "Vorgabe"}}</span><select class="form-input" name="default_kind">
+      <option value="ticket"{{if ne $f.DefaultKind "fault"}} selected{{end}}>{{t "Ticket"}}</option>
+      <option value="fault"{{if eq $f.DefaultKind "fault"}} selected{{end}}>{{t "Störung"}}</option>
+    </select></label>
+    <label class="lb-f"><span>{{t "Anlage (Vorgabe)"}}</span><select class="form-input" name="default_infrastructure_id">
+      <option value="">{{t "– keine –"}}</option>
+      {{range $.Infra}}<option value="{{.ID}}"{{if eq .ID $f.DefaultInfrastructure}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select></label>
+    <label class="lb-f lg-wide"><input type="checkbox" name="enabled"{{if $f.Enabled}} checked{{end}}> {{t "Postfach eingeschaltet"}}</label>
+    <label class="lb-f lg-wide"><input type="checkbox" name="fault_keyword"{{if $f.FaultKeyword}} checked{{end}}> {{t "„Störung“ im Betreff legt eine Störung an"}}</label>
+    <label class="lb-f lg-wide"><input type="checkbox" name="strict_sender"{{if $f.StrictSender}} checked{{end}}> {{t "Bekannte Absender nur mit bestandener Absenderprüfung (SPF/DKIM/DMARC)"}}</label>
+    <label class="lb-f lg-wide"><span>{{t "Vertrauter Prüfserver"}}</span><input class="form-input" name="trusted_authserv" maxlength="100" value="{{$f.TrustedAuthServ}}"></label>
+    <label class="lb-f"><span>{{t "Anhang höchstens (MB)"}}</span><input class="form-input" type="number" name="max_attachment_mb" min="1" max="50" value="{{$f.MaxAttachmentMB}}"></label>
+    <label class="lb-f"><span>{{t "Mail höchstens (MB)"}}</span><input class="form-input" type="number" name="max_mail_mb" min="1" max="100" value="{{$f.MaxMailMB}}"></label>
+    <label class="lb-f"><span>{{t "Mails je Absender und Stunde"}}</span><input class="form-input" type="number" name="per_sender_hour" min="1" max="1000" value="{{$f.PerSenderHour}}"></label>
+    <label class="lb-f lg-wide"><span>{{t "Virenscanner (host:port oder unix:/pfad, leer = Anhänge gesperrt)"}}</span><input class="form-input" name="clamd_addr" maxlength="200" value="{{$f.ClamdAddr}}"></label>
+    <label class="lb-f lg-wide"><span>{{t "Ordner für verarbeitete Mails"}}</span><input class="form-input" name="processed_folder" maxlength="100" value="{{$f.ProcessedFolder}}"></label>
+    <label class="lb-f lg-wide"><input type="checkbox" name="ack_enabled"{{if $f.AckEnabled}} checked{{end}}> {{t "Eingangsbestätigung mit Bezugscode an bekannte Absender senden"}}</label>
+    <label class="lb-f lg-wide"><span>{{t "Text der Eingangsbestätigung (leer = Standardtext; {titel}, {art}, {code})"}}</span><textarea class="form-input" name="ack_text" rows="4" maxlength="2000">{{$f.AckText}}</textarea></label>
+    <div class="lb-btns">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+      <a class="btn" href="/mailin/settings">{{t "Abbrechen"}}</a>
+    </div>
+  </form>
+  {{end}}
+
+  <div class="lb-scroll">
+    <table class="lb-table lg-table">
+      <thead><tr><th>{{t "Name"}}</th><th>{{t "Adresse"}}</th><th>{{t "Stand"}}</th><th></th></tr></thead>
+      <tbody>{{range .Boxes}}<tr>
+        <td class="lb-wrap" data-label="{{t "Name"}}"><b>{{.Name}}</b></td>
+        <td class="lb-wrap" data-label="{{t "Adresse"}}">{{.Address}}</td>
+        <td class="lb-wrap" data-label="{{t "Stand"}}">
+          <span class="badge {{if .Enabled}}b-green{{else}}b-gray{{end}}">{{if .Enabled}}{{t "eingeschaltet"}}{{else}}{{t "aus"}}{{end}}</span>
+          {{with index $.LastOKText .ID}}<br><span class="lg-muted">{{t "zuletzt erfolgreich"}} {{.}}</span>{{end}}
+          {{with .LastError}}<br><span class="lg-muted">{{.}}</span>{{end}}
+        </td>
+        <td class="lg-acts">
+          <a class="btn btn-small" href="/mailin/settings?id={{.ID}}"><i class="ti ti-edit" aria-hidden="true"></i> {{t "Bearbeiten"}}</a>
+          <form method="post" action="/mailin/settings/{{.ID}}/check"><button type="submit" class="btn btn-small"><i class="ti ti-plug-connected" aria-hidden="true"></i> {{t "Postfach prüfen"}}</button></form>
+          <form method="post" action="/mailin/settings/{{.ID}}/poll"><button type="submit" class="btn btn-small"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Jetzt abholen"}}</button></form>
+          <form method="post" action="/mailin/settings/{{.ID}}/testmail"><button type="submit" class="btn btn-small"><i class="ti ti-send" aria-hidden="true"></i> {{t "Testmail an mich"}}</button></form>
+          <form method="post" action="/mailin/settings/{{.ID}}/delete" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Postfach mit allen gemerkten Mails löschen? Angelegte Tickets und Störungen bleiben."}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Löschen"}}</button></form>
+        </td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Boxes}}<p class="lb-empty">{{t "Noch kein Postfach eingerichtet."}}</p>{{end}}
+  </div>
+  {{if not .Form}}<p><a class="btn btn-primary" href="/mailin/settings?neu=1"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neues Postfach"}}</a></p>{{end}}
+</div>
+{{end}}

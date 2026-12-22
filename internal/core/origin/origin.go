@@ -15,6 +15,7 @@ const (
 	Sync     = "sync"     // Abgleich mit einem Fremdsystem (Profil über sync_links)
 	Alarm    = "alarm"    // Alarm-Ticket; Label z. B. „Energiedaten“, „IT-Netz“
 	System   = "system"   // vom PDH selbst; Label z. B. „Firewall-Freigabe“, „Rüstzeit“
+	Mail     = "mail"     // E-Mail-Eingang (Migration 446); Label = Name des Postfachs
 )
 
 const maxLabel = 120
@@ -23,7 +24,7 @@ const maxLabel = 120
 // Fehlermeldung beim Anlegen), der Zusatz wird gekürzt und ohne Steuerzeichen.
 func Clean(o, label string) (string, string) {
 	switch o {
-	case Web, Easy, Terminal, App, Sync, Alarm, System:
+	case Web, Easy, Terminal, App, Sync, Alarm, System, Mail:
 	default:
 		return "", ""
 	}

@@ -388,6 +388,7 @@ func main() {
 		webHandler.StartSync(context.Background())                            // Abgleich mit Fremdsystemen (optional): ohne scharfes Profil geschieht nichts
 		maintSvc.StartScheduler(context.Background(), webHandler.MaintLocked) // je Wartungsplan genau ein offener Auftrag (stuendlich)
 		webHandler.StartTrainingScheduler(context.Background())
+		webHandler.StartMailIn(context.Background())
 		webHandler.StartLegalUpdates(context.Background())
 		webHandler.StartObligationReminders(context.Background())
 		webHandler.StartGaugeTasks(context.Background()) // Kalibrier-Aufgaben der Messmittel (gauges_job.go)

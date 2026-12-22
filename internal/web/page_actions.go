@@ -231,6 +231,16 @@ func pageActionsByPage(b *BaseData) pageActs {
 			set.Href, set.Why = "", l("Dir fehlt das Recht „Formulare verwalten“.")
 		}
 		return pageActs{Band: []ribbonGroup{{Label: l("Formulare"), Items: []ribbonItem{neu, set}}}, Start: []ribbonItem{neu}}
+	case "mailin": // E-Mail-Eingang (mailin_web.go)
+		if !b.MailinAdmin {
+			return pageActs{}
+		}
+		set := ribbonItem{Key: "mailin-settings", Label: l("Postfach einrichten"), Icon: "ti-settings", Href: "/mailin/settings", Primary: true}
+		return pageActs{Band: []ribbonGroup{{Label: l("E-Mail-Eingang"), Items: []ribbonItem{set}}}, Start: []ribbonItem{set}}
+	case "mailin-settings":
+		back := ribbonItem{Key: "mailin-back", Label: l("Prüfliste"), Icon: "ti-mail-opened", Href: "/mailin", Primary: true}
+		add := ribbonItem{Key: "mailin-new", Label: l("Neues Postfach"), Icon: "ti-plus", Href: "/mailin/settings?neu=1"}
+		return pageActs{Band: []ribbonGroup{{Label: l("E-Mail-Eingang"), Items: []ribbonItem{back, add}}}, Start: []ribbonItem{back}}
 	case "legal": // Rechtsquellen (legal.go)
 		if !b.LegalEditAll {
 			return pageActs{}

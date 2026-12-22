@@ -31,6 +31,7 @@ type userMaster struct {
 	EntryDate, ExitDate, Notes                          string
 	BrokerTickets, BrokerFaults                         bool
 	BrokerTasks, BrokerMaintenance                      bool
+	BrokerMail                                          bool // Haken „Broker für E-Mail-Eingang“ (mailin.go, Migration 446)
 	TerminalInfraID, TerminalInfraPath                  string            // Standort des Terminals (Systembenutzer)
 	LeitstandID, LeitstandName                          string            // direkt gewählter Leitstand des Terminals
 	LiveTranslate                                       bool              // Live-Übersetzung (live_translate.go)
@@ -285,11 +286,11 @@ func (h *Handler) loadUserMasterErr(ctx context.Context, id string) (userMaster,
 		SELECT u.personnel_no, u.job_title, COALESCE(u.cost_center_id::text, ''),
 		       COALESCE(cc.number || ' – ' || cc.name, ''), u.work_location, u.phone_internal, u.phone_mobile, u.language,
 		       COALESCE(to_char(u.entry_date, 'YYYY-MM-DD'), ''), COALESCE(to_char(u.exit_date, 'YYYY-MM-DD'), ''),
-		       u.master_notes, u.broker_tickets, u.broker_faults, u.broker_tasks, u.broker_maintenance
+		       u.master_notes, u.broker_tickets, u.broker_faults, u.broker_tasks, u.broker_maintenance, u.broker_mail
 		FROM users u LEFT JOIN cost_centers cc ON cc.id = u.cost_center_id
 		WHERE u.id = $1::uuid`, id).Scan(&m.PersonnelNo, &m.JobTitle, &m.CostCenterID, &m.CostCenterName,
 		&m.WorkLocation, &m.PhoneInternal, &m.PhoneMobile, &m.Language, &m.EntryDate, &m.ExitDate,
-		&m.Notes, &m.BrokerTickets, &m.BrokerFaults, &m.BrokerTasks, &m.BrokerMaintenance)
+		&m.Notes, &m.BrokerTickets, &m.BrokerFaults, &m.BrokerTasks, &m.BrokerMaintenance, &m.BrokerMail)
 	if err == nil {
 		_ = h.db.QueryRow(ctx, `SELECT COALESCE(u.terminal_infrastructure_id::text, ''), u.live_translate, u.translate_lang,
 			COALESCE(u.leitstand_id::text, ''), COALESCE(l.name, '')
@@ -662,13 +663,14 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	old := h.loadUserMaster(ctx, id)
 	brokerT, brokerF := r.FormValue("broker_tickets") == "on", r.FormValue("broker_faults") == "on"
 	brokerA, brokerM := r.FormValue("broker_tasks") == "on", r.FormValue("broker_maintenance") == "on"
+	brokerMail := r.FormValue("broker_mail") == "on"
 	if _, err := h.db.Exec(ctx, `
 		UPDATE users SET personnel_no=$1, job_title=$2, cost_center_id=NULLIF($3, '')::uuid, work_location=$4,
 		       phone_internal=$5, phone_mobile=$6, entry_date=$7::date, exit_date=$8::date, language=$9, master_notes=$10,
-		       broker_tickets=$11, broker_faults=$12, broker_tasks=$14, broker_maintenance=$15, updated_at=NOW()
+		       broker_tickets=$11, broker_faults=$12, broker_tasks=$14, broker_maintenance=$15, broker_mail=$16, updated_at=NOW()
 		WHERE id=$13::uuid`,
 		v("personnel_no"), v("job_title"), v("cost_center_id"), v("work_location"), v("phone_internal"), v("phone_mobile"),
-		entry, exit, v("language"), v("notes"), brokerT, brokerF, id, brokerA, brokerM); err != nil {
+		entry, exit, v("language"), v("notes"), brokerT, brokerF, id, brokerA, brokerM, brokerMail); err != nil {
 		userRedirect(w, r, id, "master", "", err)
 		return
 	}
@@ -860,6 +862,7 @@ func (h *Handler) logMasterChanges(r *http.Request, id string, old userMaster) {
 		{"Eintritt", old.EntryDate, n.EntryDate}, {"Austritt", old.ExitDate, n.ExitDate}, {"Sprache", old.Language, n.Language},
 		{"Broker Tickets", yes(old.BrokerTickets), yes(n.BrokerTickets)}, {"Broker Störungen", yes(old.BrokerFaults), yes(n.BrokerFaults)},
 		{"Broker Aufgaben", yes(old.BrokerTasks), yes(n.BrokerTasks)}, {"Broker Wartungen", yes(old.BrokerMaintenance), yes(n.BrokerMaintenance)},
+		{"Broker E-Mail-Eingang", yes(old.BrokerMail), yes(n.BrokerMail)},
 		{"Terminal-Standort", old.TerminalInfraPath, n.TerminalInfraPath},
 		{"Leitstand", old.LeitstandName, n.LeitstandName},
 	}

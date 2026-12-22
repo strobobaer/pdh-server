@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.351] – 2026-12-22
+
+### Neu
+
+- E-Mail-Eingang (Paket E0, Grundlage): Unter Vorgänge → E-Mail-Eingang gibt es eine Prüfliste für Mails, aus denen Tickets oder Störungen werden sollen. Du siehst Absender, Betreff und Text, warum die Mail wartet, und entscheidest: Ticket anlegen, Störung anlegen, Verwerfen oder Absender sperren. Mails sind nur Text, Formatierung und Skripte werden nicht übernommen.
+- Neuer Haken „Broker für E-Mail-Eingang“ in den Stammdaten des Benutzers (neben den vier bisherigen Brokern). Neue Mails in der Prüfliste melden sich bei diesen Personen; ist niemand gesetzt, bei den Brokern für Tickets und Störungen, danach bei den Administratoren.
+- Unter „Postfach einrichten“ legst du das Postfach fest (Takt, Vorgabe Ticket oder Störung, Grenzen für Mail- und Anhanggröße, Mails je Absender und Stunde, Virenscanner, Text der Eingangsbestätigung). Es sind mehrere Postfächer möglich.
+- Tickets und Störungen aus Mails tragen die Herkunft „E-Mail“. Neues Handbuch-Kapitel „E-Mail-Eingang“ (mit der Voraussetzung in Microsoft 365).
+
+### Sicherheit
+
+- Neue Rechte „E-Mail-Eingang: Prüfliste ansehen und entscheiden“ und „E-Mail-Eingang: Administrator“ (Kategorie Vorgänge, nur überall). Sie sind zunächst nur der Rolle Administrator gegeben. Der Haken „Broker für E-Mail-Eingang“ gibt allein keinen Zugriff.
+- Anhänge aus Mails liegen in einem Ordner, den /uploads nie herausgibt; die Prüfliste liefert nur geprüfte Anhänge und nur als Download.
 ## [0.82.345] – 2026-12-22
 
 ### Neu

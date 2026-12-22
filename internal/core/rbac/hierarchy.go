@@ -144,6 +144,7 @@ var permStandalone = map[string]string{
 	"screensaver.release":         "Bildschirmschoner: Bereich ohne Leserecht",
 	"screensaver.windows":         "Bildschirmschoner: Bereich ohne Leserecht",
 	"devices.admin":               "Geräteidentitäten: nur Administratoren",
+	"mailin.review":               "E-Mail-Eingang: Prüfliste ansehen und entscheiden – ein einziges Tätigkeitsrecht, es gibt keine Lesestufe darunter (der Bereichsadministrator mailin.admin schließt es ein)",
 	"branding.sounds":             "Klänge hochladen (Verwaltung → Gestaltung): eigenes Recht, nur überall; das Lesen der Gestaltung (system.ui_defaults) liegt in der Gruppe system und lässt sich nicht verketten",
 	"calendar.view":               "Einzelrecht ohne Bereich",
 	"statistics.view":             "Einzelrecht ohne Bereich",
