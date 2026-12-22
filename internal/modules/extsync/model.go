@@ -157,6 +157,9 @@ type Profile struct {
 	// nicht übernommen. Die Auslöser (Migration 253) stellen nur Einträge ein,
 	// solange er gesetzt ist – vorher Erledigtes geht nie hinaus.
 	FeedbackFrom *time.Time
+	// AckReply: Eingangsbestätigung (0.82.337) – ein Kommentar am neu angelegten
+	// Vorgang. nil = nie eingerichtet (aus). Ändern setzt das Profil nicht auf Entwurf.
+	AckReply *AckReply
 	// TimeZone: Zeitzone der Datums-/Zeitwerte im Fremdsystem (Spec 4.11): '' =
 	// Ortszeit des PDH-Servers, 'UTC' oder ein IANA-Name. Gilt für das
 	// Anlagedatum und zugeordnete Zeitfelder, nicht für reine Datumsspalten und

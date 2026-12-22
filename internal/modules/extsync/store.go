@@ -65,17 +65,17 @@ const profileCols = `id::text, name, connection_id::text, department_id::text, t
 	source_schema, source_table, key_columns, COALESCE(change_column, ''), change_kind, created_column,
 	filter_sql, window_days, defaults, comment_table, interval_minutes, max_new,
 	state, state_note, test_dry_at, test_write_at, next_run_at, cursor, fail_count, notify_from, time_zone,
-	template, row_target_rules, row_target_default, comment_rules, comments_from, feedback, feedback_from`
+	template, row_target_rules, row_target_default, comment_rules, comments_from, feedback, feedback_from, ack_reply`
 
 func scanProfile(row pgx.Row) (*Profile, error) {
 	var p Profile
-	var defaults, comment, rule, rules, crules, feedback []byte
+	var defaults, comment, rule, rules, crules, feedback, ack []byte
 	if err := row.Scan(&p.ID, &p.Name, &p.ConnectionID, &p.DepartmentID, &p.TargetType,
 		&p.RowTargetColumn, &p.RowTargetFaultValue, &rule,
 		&p.SourceSchema, &p.SourceTable, &p.KeyColumns, &p.ChangeColumn, &p.ChangeKind, &p.CreatedColumn,
 		&p.FilterSQL, &p.WindowDays, &defaults, &comment, &p.IntervalMinutes, &p.MaxNew,
 		&p.State, &p.StateNote, &p.TestDryAt, &p.TestWriteAt, &p.NextRunAt, &p.Cursor, &p.FailCount, &p.NotifyFrom, &p.TimeZone,
-		&p.Template, &rules, &p.RowDefault, &crules, &p.CommentsFrom, &feedback, &p.FeedbackFrom); err != nil {
+		&p.Template, &rules, &p.RowDefault, &crules, &p.CommentsFrom, &feedback, &p.FeedbackFrom, &ack); err != nil {
 		return nil, err
 	}
 	p.RowRule = parseRowRule(rule)
@@ -86,6 +86,9 @@ func scanProfile(row pgx.Row) (*Profile, error) {
 		return nil, fmt.Errorf("vorgaben: %w", err)
 	}
 	if p.Feedback, err = parseFeedback(feedback); err != nil {
+		return nil, err
+	}
+	if p.AckReply, err = parseAckReply(ack); err != nil {
 		return nil, err
 	}
 	if len(comment) > 0 && string(comment) != "null" {
@@ -231,6 +234,13 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 	if err != nil {
 		return fmt.Errorf("abgleich: profil speichern: %w", err)
 	}
+	if err := p.AckReply.Validate(); err != nil {
+		return err
+	}
+	ack, err := marshalAckReply(p.AckReply)
+	if err != nil {
+		return fmt.Errorf("abgleich: profil speichern: %w", err)
+	}
 
 	if p.ID == "" {
 		err := tx.QueryRow(ctx, `INSERT INTO sync_profiles
@@ -238,15 +248,15 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 			 change_column, change_kind, filter_sql, window_days, defaults, comment_table,
 			 interval_minutes, max_new, created_by, created_column, time_zone,
 			 row_target_column, row_target_fault_value, template, row_target_rule,
-			 row_target_rules, row_target_default, comment_rules, feedback, feedback_from)
+			 row_target_rules, row_target_default, comment_rules, feedback, feedback_from, ack_reply)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15,$16,$17,$18,$19,$20,$21,$22::jsonb,
-			 $23::jsonb,$24,$25::jsonb,$26::jsonb,CASE WHEN $27::boolean THEN now() END)
+			 $23::jsonb,$24,$25::jsonb,$26::jsonb,CASE WHEN $27::boolean THEN now() END,$28::jsonb)
 			RETURNING id::text`,
 			p.Name, p.ConnectionID, p.DepartmentID, p.TargetType, p.SourceSchema, p.SourceTable, keys,
 			nilIfEmpty(p.ChangeColumn), p.ChangeKind, p.FilterSQL, p.WindowDays, defaults, comment,
 			p.IntervalMinutes, p.MaxNew, nilIfEmpty(userID), p.CreatedColumn, p.TimeZone,
 			p.RowTargetColumn, p.RowTargetFaultValue, p.Template, rule, rules, p.RowDefault, crules,
-			feedback, p.Feedback.Active()).Scan(&p.ID)
+			feedback, p.Feedback.Active(), ack).Scan(&p.ID)
 		if err != nil {
 			return fmt.Errorf("abgleich: profil anlegen: %w", err)
 		}
@@ -312,13 +322,14 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 				<> jsonb_build_array($13::jsonb->'Schema', $13::jsonb->'Table', $13::jsonb->'FKColumn', $13::jsonb->'TextColumn'))
 				THEN now() ELSE comments_from END,
 			feedback_from = CASE WHEN $27::boolean THEN COALESCE(feedback_from, now()) END,
+			ack_reply = $29::jsonb,
 			updated_at = now()
 		WHERE id = $1`,
 		p.ID, p.ConnectionID, p.DepartmentID, p.TargetType, p.SourceSchema, p.SourceTable, keys,
 		p.ChangeColumn, p.ChangeKind, p.FilterSQL, p.WindowDays, defaults, comment,
 		p.Name, p.IntervalMinutes, p.MaxNew, p.CreatedColumn, p.TimeZone,
 		p.RowTargetColumn, p.RowTargetFaultValue, p.Template, rule, rules, p.RowDefault, crules,
-		feedback, p.Feedback.Active(), onlyOff)
+		feedback, p.Feedback.Active(), onlyOff, ack)
 	if err != nil {
 		return fmt.Errorf("abgleich: profil speichern: %w", err)
 	}

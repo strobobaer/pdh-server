@@ -186,7 +186,7 @@ var historyActionLabels = map[string]string{
 	"card_added": "Karte angelernt", "card_removed": "Karte gelöscht", "terminal_cards": "Karten anlernen am Terminal",
 	"terminal_deleted": "Terminal gelöscht", "terminal_moved": "Terminal umgezogen", "terminal_taken_over": "Terminal übernommen",
 	"tia_download": "TIA-Baustein geladen", "sync": "Abgleich", "sync_out": "Abgleich nach außen",
-	"sync_origin": "Herkunft Abgleich", "credentials_update": "Zugangsdaten geändert",
+	"sync_origin": "Herkunft Abgleich", "sync_ack": "Eingangsbestätigung Abgleich", "credentials_update": "Zugangsdaten geändert",
 	"credentials_view":    "Zugangsdaten angezeigt",
 	"app_device_approved": "App-Gerät freigegeben", "app_request_rejected": "App-Zugang abgelehnt", "app_device_revoked": "App-Gerät gesperrt",
 	// Umwandeln zwischen Arten (recmove, 0.82.101): Kommentare, Maßnahmen und

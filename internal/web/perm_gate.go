@@ -589,6 +589,8 @@ var gateRules = []gateRule{
 	// Zusatzdienste (Grafana, code-server, n8n, Ollama …): neue Versionen prüfen (service_update.go)
 	gr(wPost, permServiceUpdate, gateEverywhere, false, `^/admin/server-config/services/check$`),
 	gr(wPost, permServiceUpdateRun, gateEverywhere, false, `^/admin/server-config/services/(?:update|config)$`), // Knopf und Haken
+	// pgAdmin-Anmeldung über das PDH (pgadmin_sso.go): Schalter nur überall; zusätzlich verlangt der Handler system.server_config
+	gr(wPost, permPgadminSSO, gateEverywhere, false, `^/admin/server-config/pgadmin-sso$`),
 	gr(wPost, permCerts, "", false, `^/admin/server-config/certs/(?:settings|add|issue)$`),
 	gr(wPost, permUnifi, "", false, `^/admin/server-config/(?:unifi|unifi/confirm|certs/lan|certs/lan6)$`), // Reiter „UniFi“ und Namen im Haus
 	gr(wPost, permOmada, "", false, `^/admin/server-config/omada(?:/confirm|/check)?$`),                    // Reiter „Omada“
@@ -684,7 +686,7 @@ var gateRules = []gateRule{
 	gr(wPost, "export.write", "", false, `^/export/connections`+gID+`/explorer/(?:mqtt/publish|opcua/write|modbus/write)$`),
 	// ── Abgleich mit Fremdsystemen: löschen nur Bereichsadministrator, einrichten mit sync.edit ──
 	gr(wPost, permSyncAdmin, syncRef, false, `^/sync`+gID+`/delete-web$`),
-	gr(wPost, permSyncEdit, syncRef, false, `^/sync`+gID+`/(?:source|target|maps|comments|feedback|test-dry|test-write|interval|template)-web$`),
+	gr(wPost, permSyncEdit, syncRef, false, `^/sync`+gID+`/(?:source|target|maps|comments|feedback|ack|test-dry|test-write|interval|template)-web$`),
 	gr(wPost, permSyncRun, syncRef, false, `^/sync`+gID+`/(?:arm|pause|run|retro-preview|retro)-web$`),
 	gr(wPost, permSyncRun, syncRef, false, `^/sync`+gID+`/outbox/[0-9]+/retry-web$`),
 	// Importe verwalten (Löschen importierter Vorgänge): sync.admin am Profil; gelöschte Profile nur überall.
