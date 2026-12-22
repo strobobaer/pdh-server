@@ -5745,6 +5745,17 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Rückmeldung speichern</b>. Nach dem Einschalten oder Ändern steht das Profil auf <b>Entwurf</b>: Neu testen (Schritt 6) und scharf schalten (Schritt 7). Ein bestehendes Profil schreibt also erst Neues zurück, wenn du den Schritt gespeichert, getestet und scharf geschaltet hast.</li>
       <li>Danach im Schritt <b>Kommentare</b> bei <b>Spalte für „Lösung“</b> (freiwillig) die Ja/Nein-Spalte der Kommentartabelle eintragen, in der das Fremdsystem die Lösung markiert. Das PDH schlägt eine passende Spalte vor. Vor dem Speichern der Rückmeldung ist das Feld gesperrt, weil die Spalte zur Rückmeldung gehört.</li>
     </ol></div>
+  <div class="hb-howto" id="hb-sync-eingangsbestaetigung"><b><i class="ti ti-message"></i> Eingangsbestätigung – automatisch antworten</b>
+    <ol class="hb-steps">
+      <li>Im Schritt <b>Rückmeldung</b> ganz unten den Block <b>Eingangsbestätigung</b> öffnen und <b>Beim Anlegen automatisch antworten</b> ankreuzen.</li>
+      <li>Bei <b>Text der Antwort</b> schreiben, was die Meldenden lesen sollen (bis 2000 Zeichen, Pflicht, solange es eingeschaltet ist). Mit <code>{nummer}</code> setzt das PDH die Nummer der Meldung im Fremdsystem ein, mit <code>{titel}</code> den Titel. Andere Wörter in geschweiften Klammern bleiben unverändert stehen.</li>
+      <li><b>Eingangsbestätigung speichern</b>. Das Profil bleibt dabei im Zustand – neu testen ist nicht nötig.</li>
+    </ol>
+    <ul>
+      <li>Der Kommentar entsteht <b>genau einmal</b>, wenn der Abgleich eine <b>Störung oder ein Ticket neu</b> anlegt – mit dem Systembenutzer als Verfasser, ohne Benachrichtigung. Im Verlauf steht „Eingangsbestätigung automatisch als Kommentar angelegt“.</li>
+      <li>Er kommt <b>nicht</b> bei Änderungen an einer schon importierten Meldung, bei rückwirkend (still) übernommenen älteren Meldungen, bei Rüstzeit, Ordnung &amp; Sauberkeit und Stillstand, im Probelauf und bei „Auf alle bisherigen Importe anwenden“. Wer die Bestätigung einschaltet, erreicht nur Meldungen, die danach neu hereinkommen.</li>
+      <li><b>Ins Fremdsystem</b> geht der Kommentar nur, wenn das Profil Kommentare dorthin zurückschreibt (Schritt Kommentare mit Kommentartabelle, an der Verbindung <b>Schreiben erlaubt</b>). Er steht dort mit dem Verfasser „PDH“ und kommt nicht als Fremdkommentar zurück. Sonst bleibt er nur im PDH; das Formular sagt, welcher Fall gilt.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-ban"></i> Was nicht hinausgeht</b>
     <ul>
       <li>Was das PDH selbst setzt: der Abgleich, die Überwachung (eine von ihr beendete Rüstzeit gilt nicht als von einer Person erledigt) und alles, was <b>vor dem Einschalten</b> erledigt wurde.</li>

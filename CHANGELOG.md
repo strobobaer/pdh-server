@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.340] – 2026-12-22
+
+### Neu
+
+- Abgleich: Neue **Eingangsbestätigung** im Schritt „Rückmeldung“ – mit einem Haken und einem frei eingegebenen Text (Platzhalter `{nummer}` und `{titel}`) legt der Abgleich an jeder neu angelegten Störung und jedem neuen Ticket genau einen Kommentar an; er geht ins Fremdsystem zurück, wenn das Profil Kommentare dorthin schreibt, sonst bleibt er im PDH.
+
 ## [0.82.339] – 2026-12-22
 
 ### Neu
