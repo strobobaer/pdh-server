@@ -5932,5 +5932,10 @@
  "Stückliste anhängen oder anlegen": "Attach or create a bill of materials",
  "Stücklisten dieser Anlage": "Bills of materials of this asset",
  "Von den Einzelbuchungen siehst du nur deine eigenen.": "Of the individual bookings you only see your own.",
- "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "No spare part has been booked through records of this asset yet."
+ "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "No spare part has been booked through records of this asset yet.",
+ "Ursachen": "Causes",
+ "Anzeige wählen": "Choose view",
+ "Dauerhaft anzeigen": "Always show",
+ "Wird geladen…": "Loading…",
+ "Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen": "Actions, messages, comments, documents and causes"
 }

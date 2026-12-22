@@ -115,7 +115,11 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		if r.Header.Get("HX-Request") == "true" {
 			d.Error, d.Draft, d.DraftKind, d.Focus = msg, draft, art, true
 			w.Header().Set("Cache-Control", "no-store")
-			h.renderFragment(w, "wa-feed", d)
+			if d.View == "side" { // Kartenreihe: Entwurf und Fehler gehören ins passende Feld
+				d.Side = nil
+				feedSideFill(&d)
+			}
+			h.renderFragment(w, feedFragmentName(d), d)
 			return
 		}
 		http.Error(w, msg, code)
@@ -284,7 +288,7 @@ func (h *Handler) feedAdd(w http.ResponseWriter, r *http.Request, guest bool) {
 		nd.PostedText = text
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	h.renderFragment(w, "wa-feed", nd)
+	h.renderFragment(w, feedFragmentName(nd), nd)
 }
 
 // feedInsertComment legt einen Kommentar an einem offenen Vorgang an – gemeinsam für „Meldung ergänzen“

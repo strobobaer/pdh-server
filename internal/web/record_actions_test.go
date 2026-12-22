@@ -417,7 +417,7 @@ func TestActionsSlotOnPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := string(b)
-		want := `template "record-actions-slot" (dict "Module" "` + module + `"`
+		want := `template "rec-side-tabs" (dict "Kind" "maintenance"` // Wartungsauftrag: Kartenreihe der Übersicht (0.82.320)
 		if page != "maintenance" { // Störung, Ticket, Aufgabe: Reiter „Meldungen“ (0.82.309) lädt Maßnahmen mit
 			want = `template "record-msgs-slot" (dict "Kind" "` + module + `"`
 		}

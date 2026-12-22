@@ -5932,5 +5932,10 @@
  "Stückliste anhängen oder anlegen": "Закачи или создај список на материјали",
  "Stücklisten dieser Anlage": "Списоци на материјали на оваа постројка",
  "Von den Einzelbuchungen siehst du nur deine eigenen.": "Од поединечните книжења ги гледате само вашите.",
- "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Преку записите на оваа постројка сè уште не е книжен резервен дел."
+ "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Преку записите на оваа постројка сè уште не е книжен резервен дел.",
+ "Ursachen": "Причини",
+ "Anzeige wählen": "Изберете приказ",
+ "Dauerhaft anzeigen": "Прикажувај постојано",
+ "Wird geladen…": "Се вчитува…",
+ "Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen": "Мерки, пријави, коментари, документи и причини"
 }

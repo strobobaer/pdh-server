@@ -78,7 +78,9 @@ type workFeedData struct {
 	Reload    bool   // „…“ lädt die Spalte nach (Gerätekonto, Leitstand), statt die Detailseite zu öffnen
 	AllLoaded string // Spalte (msgs|hist), die schon bis zur Grenze feedAllRows nachgeladen ist: „…“ wäre sinnlos, die Grenze wird genannt
 	Guest     bool   // Gast über den Link des Leitstands (nur Maßnahme und Kommentar)
-	View      string // "msgs": nur die Meldungsliste samt „Neue Meldung“ (Reiter „Meldungen“ der Detailseite, ?view=msgs)
+	View      string // "msgs": nur die Meldungsliste samt „Neue Meldung“ (Reiter „Meldungen“ der Detailseite, ?view=msgs); "side": Kartenreihe der Übersicht
+	Side      []feedSideTab // View "side": Felder Maßnahmen, Meldungen, Kommentare, Ursachen
+	SideErr   string        // View "side": Fehler ohne passendes Feld
 
 	// Rüstzeit, Stillstand, KVP und Projekt (feed_more.go, 0.82.222)
 	Props      []feedProp // Infos-Spalte statt der festen Eckdaten eines Vorgangs
@@ -193,8 +195,9 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 		all = ""
 	}
 	// Reiter „Meldungen“ der Detailseite (0.82.309): nur die Meldungsliste, alle Zeilen, Eingabe an dieselbe Adresse
-	if r.URL.Query().Get("view") == "msgs" {
-		d.View, d.PostURL, all = "msgs", d.PostURL+"?view=msgs", "msgs"
+	// view=side (0.82.320): Kartenreihe der Übersicht – Maßnahmen, Meldungen, Kommentare, Ursachen je in einem Feld
+	if v := r.URL.Query().Get("view"); v == "msgs" || v == "side" {
+		d.View, d.PostURL, all = v, d.PostURL+"?view="+v, "msgs"
 		if n == nil {
 			n = map[string]int{"actions": feedAllRows, "comments": feedAllRows}
 		}
@@ -284,7 +287,81 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	}
 	d.Sections = append(d.Sections, hs)
 	h.feedColumns(r, &d, all)
+	if d.View == "side" {
+		feedSideFill(&d)
+	}
 	return d, nil
+}
+
+// feedSideTab: ein Feld der Kartenreihe in der Übersicht (Vorlage wa-side).
+type feedSideTab struct {
+	Key     string
+	Total   int
+	Entries []feedEntry
+	Arts    []feedWriteKind // Arten, die die Person hier eintragen darf (leer = nur lesen)
+	Art     string          // vorgewählte Art (Entwurf nach einem Fehler)
+	Draft   string
+	Error   string
+	Note    string // warum es keine Eingabe gibt (wird übersetzt)
+}
+
+// feedSideDefs: Felder der Kartenreihe in der Reihenfolge der Leiste (Dokumente stehen in der Seite selbst).
+var feedSideDefs = []struct {
+	key, sec string
+	arts     []string
+}{
+	{"actions", "actions", []string{"action"}},
+	{"chat", "chat", nil},
+	{"comments", "comments", []string{"comment"}},
+	{"cause", "cause", []string{"cause", "resolution"}},
+}
+
+// feedSideFill ordnet die gelesenen Abschnitte den Feldern zu – aus denselben Daten wie die Spalte
+// „Meldungen“ (nichts wird doppelt gelesen), nur nach Art getrennt.
+func feedSideFill(d *workFeedData) {
+	for _, def := range feedSideDefs {
+		if def.key == "cause" && !feedHasCause(d.Kind) {
+			continue
+		}
+		s := d.sec(def.sec)
+		t := feedSideTab{Key: def.key, Total: s.Total, Entries: s.Entries}
+		for _, a := range def.arts {
+			for _, k := range d.Kinds {
+				if k.Key == a {
+					t.Arts = append(t.Arts, k)
+				}
+			}
+		}
+		if len(def.arts) > 0 && len(t.Arts) == 0 {
+			if d.Archived {
+				t.Note = "Archivierter Vorgang – nur lesen."
+			} else {
+				t.Note = d.Note
+			}
+		}
+		if d.Error != "" {
+			for _, k := range t.Arts {
+				if k.Key == d.DraftKind {
+					t.Error, t.Draft, t.Art = d.Error, d.Draft, d.DraftKind
+				}
+			}
+		}
+		d.Side = append(d.Side, t)
+	}
+	for _, t := range d.Side {
+		if t.Error != "" {
+			return
+		}
+	}
+	d.SideErr = d.Error // Fehler ohne passendes Feld (z. B. archiviert): über den Feldern
+}
+
+// feedFragmentName: Vorlage zum Antworten – die Kartenreihe oder der ganze Baustein.
+func feedFragmentName(d workFeedData) string {
+	if d.View == "side" {
+		return "wa-side"
+	}
+	return "wa-feed"
 }
 
 // feedSecOf: der Abschnitt mit diesem Schlüssel (leer, wenn es ihn nicht gibt).
@@ -419,5 +496,5 @@ func (h *Handler) WorkFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	h.markSeenRequest(r, k.Module, id) // Lesebereich aufgeklappt: „Neu“ erlischt (feed_seen.go)
 	w.Header().Set("Cache-Control", "no-store")
-	h.renderFragment(w, "wa-feed", d)
+	h.renderFragment(w, feedFragmentName(d), d)
 }

@@ -81,7 +81,7 @@ func TestBaseScriptsExternal(t *testing.T) {
 	}
 	r := iconTestRouter()
 	// Skripte, die nur Seiten mit eigenem Kopf laden (Terminal, Bildschirmschoner), oder nur eine Seite (Startseite: offene Vorgänge).
-	ownHeadOnly := map[string]bool{"pdh-slides.js": true, "pdh-schoner.js": true, "pdh-bm.js": true, "pdh-signature.js": true, "pdh-open-items.js": true, "pdh-purge.js": true, "pdh-milestones.js": true, "pdh-mstl.js": true, "pdh-hostterm.js": true, "pdh-docedit.js": true, "pdh-sanitize.js": true, "pdh-formfill.js": true, "pdh-scan.js": true, "pdh-bom.js": true}
+	ownHeadOnly := map[string]bool{"pdh-slides.js": true, "pdh-schoner.js": true, "pdh-bm.js": true, "pdh-signature.js": true, "pdh-open-items.js": true, "pdh-purge.js": true, "pdh-milestones.js": true, "pdh-mstl.js": true, "pdh-hostterm.js": true, "pdh-docedit.js": true, "pdh-sanitize.js": true, "pdh-formfill.js": true, "pdh-scan.js": true, "pdh-bom.js": true, "pdh-side.js": true}
 	for _, f := range files {
 		name := filepath.Base(f)
 		if !ownHeadOnly[name] && !strings.Contains(src, `<script src="{{uiURL "`+name+`"}}"></script>`) {

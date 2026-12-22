@@ -29,6 +29,7 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+<div class="rec-panes">
 <div class="rec-pane" data-pane="overview">
 <div id="md-edit" class="card" style="display:none">
   <div class="card-title">Auftrag bearbeiten</div>
@@ -112,23 +113,14 @@
     <div class="card"><div class="card-title"><i class="ti ti-file-description"></i> Beschreibung</div><p class="md-notes">{{.Task.Description}}</p></div>
     {{end}}
 
-    {{/* Maßnahmen: immer, nur lesend – eingetragen wird beim Abschließen */}}
-    {{template "record-actions-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}
-
     {{if and .Task.IsOpen .Pending}}
     <div class="card"><div class="card-title"><i class="ti ti-package"></i> Reserviertes Material</div>
       {{range .Pending}}<div class="md-line"><span>{{.PartName}} <small>{{.PartNumber}} · {{.StorageName}}</small></span><b>{{.Qty}}</b></div>{{end}}
     </div>
     {{end}}
 
-    <div class="card">
-      <div class="card-title"><i class="ti ti-paperclip"></i> Fotos &amp; Dokumente</div>
-      <div id="attachments-{{.Task.ID}}" data-attach-ref="maintenance_task:{{.Task.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <label class="md-upload"><i class="ti ti-photo"></i>Galerie<input type="file" accept="image/*" multiple hidden onchange="uploadFiles(this,'maintenance_task','{{.Task.ID}}')" data-max-total-mb="60"></label>
-        <label class="md-upload"><i class="ti ti-camera"></i>Kamera<input type="file" accept="image/*" capture="environment" hidden onchange="uploadFiles(this,'maintenance_task','{{.Task.ID}}')" data-max-total-mb="60"></label>
-      </div>
-    </div>
+    {{/* Maßnahmen, Meldungen, Kommentare und Dokumente (Fotos, Hochladen) in einer Kartenreihe mit Auswahlknöpfen */}}
+    {{template "rec-side-tabs" (dict "Kind" "maintenance" "ID" .Task.ID "Module" "maintenance_task" "Cause" false "DocsID" true)}}
   </div>
 
   <div>
@@ -175,6 +167,7 @@
 <div class="rec-pane" data-pane="fields"><div class="card">{{template "record-fields-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}</div></div>
 <div class="rec-pane" data-pane="links">{{template "record-links-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}</div>
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}</div>
+</div>
 {{end}}
 
 {{define "context-list"}}

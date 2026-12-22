@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.320] – 2026-12-22
+
+### Neu
+- In der Übersicht von Störung, Ticket, Aufgabe und Wartungsauftrag steht links neben den Details eine Leiste mit den Knöpfen „Maßnahmen“, „Meldungen“, „Kommentare“, „Dokumente“ und „Ursachen“; jeder Knopf zeigt ein eigenes Feld (mit Zähler, ohne Neuladen, per Tastatur bedienbar, die Wahl wird gemerkt). Beim ersten Öffnen ist das erste Feld mit Inhalt gewählt. Unter 900 Pixel Breite steht die Kartenreihe unter den Details.
+
+- Die Reiter von Störung, Ticket, Aufgabe und Wartungsauftrag sehen aus wie Browser-Reiter und haben links ein Kästchen „Dauerhaft anzeigen“: Angehakte Reiter stehen immer in der linken Spalte neben dem gewählten Reiter; die Haken merkt sich der Browser je Vorgangsart.
+
+### Geändert
+- Die Auswahlliste „Reiter“ entfällt bei diesen vier Vorgangsarten, die Reiterleiste bleibt auch in der Baumansicht sichtbar.
+- Die feste Zweispaltenansicht ab 1360 Pixel (Dokumente und Meldungen neben den Eigenschaften) entfällt; die Kartenreihe der Übersicht ersetzt sie auch auf kleineren Fenstern. Im Wartungsauftrag stehen Maßnahmen und Dokumente jetzt ebenfalls in dieser Kartenreihe.
+
 ## [0.82.318] – 2026-12-21
 
 ### Neu

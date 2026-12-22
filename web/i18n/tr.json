@@ -5932,5 +5932,10 @@
  "Stückliste anhängen oder anlegen": "Malzeme listesi bağla veya oluştur",
  "Stücklisten dieser Anlage": "Bu tesisin malzeme listeleri",
  "Von den Einzelbuchungen siehst du nur deine eigenen.": "Tekil kayıtlardan yalnızca kendi kayıtlarını görürsün.",
- "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Bu tesisin kayıtları üzerinden henüz yedek parça işlenmedi."
+ "Über Vorgänge dieser Anlage wurde noch kein Ersatzteil gebucht.": "Bu tesisin kayıtları üzerinden henüz yedek parça işlenmedi.",
+ "Ursachen": "Nedenler",
+ "Anzeige wählen": "Görünümü seçin",
+ "Dauerhaft anzeigen": "Her zaman göster",
+ "Wird geladen…": "Yükleniyor…",
+ "Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen": "Önlemler, bildirimler, yorumlar, belgeler ve nedenler"
 }
