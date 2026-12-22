@@ -26,6 +26,9 @@ func pageActions(b *BaseData) pageActs {
 	if g, ok := masterDataGroup(b); ok {
 		pa.Band = append(pa.Band, g)
 	}
+	if g, ok := recStateGroup(b); ok { // Taste „Status“ der Stammdaten (record_status_ribbon.go)
+		pa.Band = append(pa.Band, g)
+	}
 	return pa
 }
 

@@ -97,6 +97,7 @@ func (h *Handler) partBriefRibbon(r *http.Request, b *BaseData, id string) []rib
 	}
 	b.Stock = &stockFrame{Page: "parts", Sel: sel, ListQuery: stockListQuery(r.URL.Query()), CanKanban: h.stockCanKanban(r)}
 	b.Stock.Acts = h.stockActsFor(r, b, sel)
+	b.RecState = h.recStateFor(r, "part", id) // Taste „Status“ der aufgeklappten Zeile
 	return stockBriefGroups(b)
 }
 
@@ -104,7 +105,7 @@ func (h *Handler) partBriefRibbon(r *http.Request, b *BaseData, id string) []rib
 func stockBriefGroups(b *BaseData) []ribbonGroup {
 	var out []ribbonGroup
 	for _, g := range stockPageActs(b).Band {
-		if g.Label == tr(b.Lang, "Ersatzteil") || g.Label == tr(b.Lang, "Reiter") {
+		if g.Label == tr(b.Lang, "Ersatzteil") || g.Label == tr(b.Lang, "Reiter") || g.Label == tr(b.Lang, recStateGroupLabel) {
 			out = append(out, g)
 		}
 	}

@@ -5989,5 +5989,22 @@
  "angelernt am": "запишана на",
  "angelernte Karte": "запишана картичка",
  "angelernte Karten": "запишани картички",
- "letzte Anmeldung": "последна најава"
+ "letzte Anmeldung": "последна најава",
+ "Datensatz": "Запис",
+ "Sperren, deaktivieren oder zum Löschen vormerken": "Заклучи, деактивирај или означи за бришење",
+ "Erst einen Eintrag wählen – in der Liste oder im Baum.": "Прво изберете запис – во листата или во дрвото.",
+ "Ausgeblendet (noch verwendet)": "Скриено (сè уште во употреба)",
+ "Zum Löschen vorgemerkt": "Означено за бришење",
+ "Sperre aufheben": "Отстрани го заклучувањето",
+ "Sperren – keine Änderungen mehr": "Заклучи – без понатамошни промени",
+ "Deaktivieren – aus Listen ausblenden": "Деактивирај – скриј од листите",
+ "Wieder aktivieren": "Повторно активирај",
+ "Löschvormerkung aufheben": "Откажи ја ознаката за бришење",
+ "Nur für Bereichsadministratoren.": "Само за администратори на областа.",
+ "Datensatz zum Löschen vormerken? Er wird sofort deaktiviert; der Bereinigungslauf löscht ihn oder blendet ihn aus, falls er noch verwendet wird.": "Да се означи записот за бришење? Веднаш се деактивира; чистењето го брише или го скрива ако сè уште се користи.",
+ "Datensatz jetzt endgültig löschen? Das lässt sich nicht rückgängig machen. Wird er noch verwendet, wird er stattdessen ausgeblendet.": "Да се избрише записот засекогаш сега? Тоа не може да се врати. Ако сè уште се користи, наместо тоа се скрива.",
+ "Status geändert.": "Статусот е променет.",
+ "Datensatz gelöscht.": "Записот е избришан.",
+ "Ausführen": "Изврши",
+ "Grund (optional, erscheint in der Historie)": "Причина (по избор, се појавува во историјата)"
 }

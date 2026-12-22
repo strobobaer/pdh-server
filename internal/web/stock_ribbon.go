@@ -111,7 +111,6 @@ func stockPageActs(b *BaseData) pageActs {
 		}
 		edit := ribbonItem{Key: "part-edit", Label: l("Bearbeiten"), Icon: "ti-edit"}
 		buy := ribbonItem{Key: "part-buy", Label: l("Einkauf"), Icon: "ti-truck"}
-		state := ribbonItem{Key: "part-state", Label: l("Sperren/Ausblenden"), Icon: "ti-lock"}
 		partBook := ribbonItem{Key: "part-book", Label: l("Buchen für dieses Teil"), Icon: "ti-package-import"}
 		if part != "" {
 			partBook.Href = stockURL("/inventory/book", url.Values{"teil": {part}, "loc": {node}}) // mit festem Ort wie „Material buchen“
@@ -119,12 +118,11 @@ func stockPageActs(b *BaseData) pageActs {
 		if onPart {
 			edit.Action, edit.Arg = "rec-tab", "master"
 			buy.Action, buy.Arg = "rec-tab", "purchasing"
-			state.Action, state.Arg = "rec-focus", "state"
 		} else if part != "" {
-			edit.Href, buy.Href, state.Href = partURL("master"), partURL("purchasing"), partURL("")
+			edit.Href, buy.Href = partURL("master"), partURL("purchasing")
 			edit.Tip = l("Auf der Detailseite im Reiter Stammdaten")
 		}
-		items = append(items, gate(edit, acts.PartEdit), gate(partBook, acts.PartBook), gate(buy, acts.PartBuy), gate(state, acts.PartState))
+		items = append(items, gate(edit, acts.PartEdit), gate(partBook, acts.PartBook), gate(buy, acts.PartBuy)) // „Status“ steht in der Gruppe „Datensatz“ (record_status_ribbon.go)
 		a.Band = append(a.Band, ribbonGroup{Label: l("Ersatzteil"), Items: items})
 	}
 

@@ -10,13 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.328] – 2026-12-22
+## [0.82.331] – 2026-12-22
 
 ### Neu
 - Bei Textfolien (Infobildschirm, Terminal, Bildschirmschoner) lassen sich jetzt Hintergrund, Schriftfarbe und Schriftart wählen: mit Schnellfarben (Schwarz, Dunkelgrau, Hellgrau, Weiß, Blau, Grün, Rot, Gelb, Orange), Farbwähler oder eigener Farbe als `#RRGGBB`, dazu fünf Systemschriften ohne Internet. Der Editor zeigt eine Vorschau und warnt bei zu wenig Kontrast (unter 3 : 1).
 
 ### Geändert
 - Standard der Textfolie ist jetzt Hellgrau auf Schwarz mit der Systemschrift. Das gilt auch für alle bestehenden Textfolien, bei denen nichts gewählt ist: Sie erscheinen nicht mehr in den hellen oder dunklen Farben des Terminals, sondern hellgrau auf Schwarz, bis am Formular etwas anderes gewählt wird.
+
+## [0.82.327] – 2026-12-22
+
+### Geändert
+- Im neuen Rahmen steht der Knopf „Status“ (Sperren, Deaktivieren, Zum Löschen vormerken, Endgültig löschen) jetzt im Menüband, in der Gruppe „Datensatz“ – bei Anlagen, Ersatzteilen, Lagerorten und Herstellern & Lieferanten, auf der Detailseite und in Liste und Baum für den gewählten Eintrag. Ohne Auswahl oder ohne Recht ist er grau mit Hinweis; das Menü zeigt zuerst den aktuellen Zustand, die Taste ist hervorgehoben, solange der Datensatz gesperrt, deaktiviert oder vorgemerkt ist. Die Leiste auf der Detailseite zeigt dort nur noch das Kennzeichen; der klassische Rahmen behält den Knopf wie bisher. Die frühere Taste „Sperren/Ausblenden“ der Gruppe „Ersatzteil“ entfällt (dieselbe Funktion).
 
 ## [0.82.323] – 2026-12-22
 

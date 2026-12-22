@@ -186,6 +186,7 @@ func (h *Handler) attachInfraFrame(r *http.Request, b *BaseData, f *infraFrame, 
 		f.Tree = &v
 	}
 	b.InfraFrame = f
+	b.RecState = h.infraRecState(r, f) // Taste Status (record_status_ribbon.go)
 	b.Settings = nil // nie zwei Bäume (settings_frame.go)
 	b.Ribbon = ribbonFor(b)
 }
@@ -269,7 +270,7 @@ func infraBriefGroups(b *BaseData) []ribbonGroup {
 	a := infraFramePageActs(b)
 	out := []ribbonGroup{standardEditGroup(b, a.Std)}
 	for _, g := range a.Band {
-		if g.Label == tr(b.Lang, infraBandGroup) || g.Label == tr(b.Lang, infraTabsGroup) {
+		if g.Label == tr(b.Lang, infraBandGroup) || g.Label == tr(b.Lang, infraTabsGroup) || g.Label == tr(b.Lang, recStateGroupLabel) {
 			out = append(out, g)
 		}
 	}
@@ -374,6 +375,7 @@ func (h *Handler) InfraBrief(w http.ResponseWriter, r *http.Request) {
 	edit := b.CanEditInfra && h.hasPermRec(r, "infrastructure.edit", "infrastructure", id)
 	b.InfraFrame = &infraFrame{Page: "list", ID: id, Name: d.Node.Name, Edit: edit,
 		Tabs: h.infraTabsFor(r, id, d.Node.Type, d.Node.ParentID, b.CanEditInfra)}
+	b.RecState = h.recStateFor(r, "infrastructure", id) // Taste „Status“ der aufgeklappten Zeile
 	d.Groups = infraBriefGroups(&b)
 	// Partnerverweise ohne den Hersteller, der schon als eigene Zeile steht
 	d.Partners = slices.DeleteFunc(d.Partners, func(p PartnerLink) bool { return strings.EqualFold(p.Role, "manufacturer") })
