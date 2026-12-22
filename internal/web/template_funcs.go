@@ -59,6 +59,8 @@ func TemplateFuncs() template.FuncMap {
 		// Symbol einer Vorgangsart (Modul) aus dem Register – für Vorlagen (record_symbols.go)
 		"kindIcon": recordIcon,
 		// Verweis auf einen KVP-Vorschlag mit den Filtern der Liste (kvp_tree.go)
+		// Fortlaufende Vorgangsnummer „ST-0012“ (Migration 447): vorgNr "fault" .Number
+		"vorgNr":       vorgNr,
 		"kvpDetailURL": kvpDetailURL,
 		"kvpBriefURL":  kvpBriefURL,
 	}

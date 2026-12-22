@@ -750,6 +750,7 @@ type MaintenanceTaskDetailData struct {
 }
 
 type MaintenanceTaskDetailView struct {
+	Number                                                                                int // fortlaufende Nummer (WA-0001, Migration 447)
 	ID, Title, Description, TypeLabel, InfraID, InfraName, PlanID, PlanName, PlanInterval string
 	Priority, PriorityClass, PriorityDot, Status, StatusLabel, StatusClass                string
 	DueDate, DueDateISO, StartedAt, CompletedAt, DurationStr, Notes, CreatedAt            string
@@ -766,7 +767,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	v := MaintenanceTaskDetailView{
-		ID: t.ID, Title: t.Title, Description: t.Description, TypeLabel: maintenanceTypeLabel(t.Type),
+		ID: t.ID, Number: t.Number, Title: t.Title, Description: t.Description, TypeLabel: maintenanceTypeLabel(t.Type),
 		InfraID: t.InfrastructureID, InfraName: t.InfraName, PlanID: derefOr(t.PlanID, ""), PlanName: t.PlanName,
 		Priority: string(t.Priority), PriorityClass: priorityClass(string(t.Priority)), PriorityDot: priorityDot(string(t.Priority)),
 		Status: string(t.Status), StatusLabel: statusLabel(string(t.Status)), StatusClass: statusClass(string(t.Status)),

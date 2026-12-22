@@ -14,7 +14,7 @@ import (
 )
 
 const taskSelect = `
-	SELECT mt.id::text, mt.plan_id::text, mt.title, COALESCE(mt.description,''), mt.type, mt.infrastructure_id::text,
+	SELECT mt.id::text, mt.number, mt.plan_id::text, mt.title, COALESCE(mt.description,''), mt.type, mt.infrastructure_id::text,
 	       mt.priority, mt.status, mt.assigned_to::text, mt.responsible_to::text, mt.assigned_group_id::text,
 	       mt.due_date, mt.started_at, mt.completed_at, mt.duration_min, COALESCE(mt.notes,''),
 	       mt.created_by::text, mt.created_at, mt.cost_center_id::text,
@@ -31,7 +31,7 @@ const taskSelect = `
 
 func scanTask(row interface{ Scan(...interface{}) error }) (*MaintenanceTask, error) {
 	t := &MaintenanceTask{}
-	err := row.Scan(&t.ID, &t.PlanID, &t.Title, &t.Description, &t.Type, &t.InfrastructureID,
+	err := row.Scan(&t.ID, &t.Number, &t.PlanID, &t.Title, &t.Description, &t.Type, &t.InfrastructureID,
 		&t.Priority, &t.Status, &t.AssignedTo, &t.ResponsibleTo, &t.AssignedGroupID,
 		&t.DueDate, &t.StartedAt, &t.CompletedAt, &t.DurationMin, &t.Notes,
 		&t.CreatedBy, &t.CreatedAt, &t.CostCenterID,
@@ -194,9 +194,9 @@ func (r *Repository) createTaskRow(ctx context.Context, t *MaintenanceTask) erro
 		VALUES ($1::uuid, $2, $3, $4, $5::uuid, $6, 'open', $7::uuid, $8, $9::uuid, $10::uuid,
 		        (SELECT mp.responsible_to FROM maintenance_plans mp WHERE mp.id = $1::uuid),
 		        (SELECT mp.assigned_group_id FROM maintenance_plans mp WHERE mp.id = $1::uuid))
-		RETURNING id::text, status, created_at`,
+		RETURNING id::text, number, status, created_at`,
 		t.PlanID, t.Title, t.Description, t.Type, t.InfrastructureID, t.Priority, nullID(t.AssignedTo), t.DueDate, t.CreatedBy,
-		nullID(t.CostCenterID)).Scan(&t.ID, &t.Status, &t.CreatedAt)
+		nullID(t.CostCenterID)).Scan(&t.ID, &t.Number, &t.Status, &t.CreatedAt)
 }
 
 // UpdateTask: Titel, Beschreibung, Anlage, Prioritaet, Termin, Bemerkung, Kostenstelle.

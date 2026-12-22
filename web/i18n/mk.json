@@ -6152,6 +6152,7 @@
  "Text der Antwort": "Текст на одговорот",
  "z. B. Danke, Ihre Meldung {nummer} ist eingegangen und wird bearbeitet.": "на пр. Ви благодариме, вашата пријава {nummer} е примена и се обработува.",
  "Pflicht, solange eingeschaltet. Platzhalter: {nummer} = Nummer der Meldung im Fremdsystem, {titel} = Titel der Meldung. Der Text wird als reiner Text gespeichert.": "Задолжително додека е вклучено. Местодржачи: {nummer} = број на пријавата во надворешниот систем, {titel} = наслов на пријавата. Текстот се зачувува како обичен текст.",
+ "Außerdem: {pdh_nummer} = fortlaufende PDH-Nummer des angelegten Vorgangs (z. B. ST-0012 oder TK-0007).": "Исто така: {pdh_nummer} = последователен PDH-број на создадениот запис (на пр. ST-0012 или TK-0007).",
  "Der Kommentar geht auch ins Fremdsystem zurück: Das Profil schreibt Kommentare dorthin zurück (Schritt Kommentare).": "Коментарот оди и во надворешниот систем: профилот ги запишува коментарите таму (чекор Коментари).",
  "Der Kommentar bleibt nur im PDH: Das Profil schreibt keine Kommentare ins Fremdsystem zurück. Das richtest du im Schritt Kommentare ein (Schreiben erlaubt).": "Коментарот останува само во PDH: профилот не ги запишува коментарите назад во надворешниот систем. Тоа се поставува во чекорот Коментари (запишувањето е дозволено).",
  "Eingangsbestätigung speichern": "Зачувај ја потврдата за прием",

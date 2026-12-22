@@ -377,20 +377,20 @@ func TestWorkRecActsNoRBACNoPanic(t *testing.T) {
 
 func TestWorkExportCSV(t *testing.T) {
 	items := []workCard{
-		{Title: "=SUMME(A1)", InfraName: "Presse", InfraPath: "Halle 1 › Presse", Who: "Anna", StatusLabel: "Erkannt", PriorityLabel: "kritisch", Due: "01.12.2026"},
+		{Title: "ST-0007 · =SUMME(A1)", InfraName: "Presse", InfraPath: "Halle 1 › Presse", Who: "Anna", StatusLabel: "Erkannt", PriorityLabel: "kritisch", Due: "01.12.2026"},
 		{Title: "Lager", InfraName: "Regal", Who: "", StatusLabel: "In Bearbeitung", PriorityLabel: "mittel"},
 	}
 	rec := httptest.NewRecorder()
 	writeWorkCSV(rec, workKinds["fault"], items)
 	body := strings.TrimPrefix(rec.Body.String(), "\xEF\xBB\xBF")
 	lines := strings.Split(strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n")), "\n")
-	if len(lines) != 3 || lines[0] != "Störung;Anlage;Zuständig;Status;Schweregrad;Termin" {
+	if len(lines) != 3 || lines[0] != "Nummer;Störung;Anlage;Zuständig;Status;Schweregrad;Termin" {
 		t.Fatalf("Kopf/Zeilen: %q", lines)
 	}
-	if lines[1] != "'=SUMME(A1);Halle 1 › Presse;Anna;Erkannt;kritisch;01.12.2026" {
+	if lines[1] != "ST-0007;'=SUMME(A1);Halle 1 › Presse;Anna;Erkannt;kritisch;01.12.2026" {
 		t.Errorf("Formelschutz und Pfad: %q", lines[1])
 	}
-	if lines[2] != "Lager;Regal;;In Bearbeitung;mittel;" {
+	if lines[2] != ";Lager;Regal;;In Bearbeitung;mittel;" {
 		t.Errorf("ohne Pfad: %q", lines[2])
 	}
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
@@ -402,7 +402,7 @@ func TestWorkExportCSV(t *testing.T) {
 	// Rüstzeiten: ohne Priorität und Termin
 	rec = httptest.NewRecorder()
 	writeWorkCSV(rec, workKinds[setupRef], items[:1])
-	if head := strings.SplitN(strings.TrimPrefix(rec.Body.String(), "\xEF\xBB\xBF"), "\n", 2)[0]; head != "Rüstzeit;Anlage;Zuständig;Status" {
+	if head := strings.SplitN(strings.TrimPrefix(rec.Body.String(), "\xEF\xBB\xBF"), "\n", 2)[0]; head != "Nummer;Rüstzeit;Anlage;Zuständig;Status" {
 		t.Errorf("Rüstzeiten-Kopf: %q", head)
 	}
 	// nur die Liste exportiert, nie das Archiv

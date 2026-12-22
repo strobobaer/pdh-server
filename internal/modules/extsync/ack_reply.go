@@ -81,11 +81,18 @@ func (a *AckReply) Validate() error {
 	return nil
 }
 
-// ExpandAckText ersetzt {nummer} (Nummer des Vorgangs) und {titel}. Unbekannte Platzhalter
+// ExpandAckText ersetzt {nummer} (Nummer der Meldung im Fremdsystem) und {titel}. {pdh_nummer} (PDH-Nummer des
+// Vorgangs, z. B. ST-0012) bleibt hier stehen – sendAck setzt sie über ExpandAckTextFull ein. Unbekannte Platzhalter
 // bleiben stehen. Die Ersetzung läuft in einem Durchgang: ein Titel, der selbst wie ein
 // Platzhalter aussieht, wird nicht nochmals ersetzt. Das Ergebnis ist reiner Text.
 func ExpandAckText(text, number, title string) string {
-	return strings.NewReplacer("{nummer}", number, "{titel}", title).Replace(text)
+	return ExpandAckTextFull(text, number, title, "{pdh_nummer}")
+}
+
+// ExpandAckTextFull wie ExpandAckText, zusätzlich {pdh_nummer} = fortlaufende PDH-Nummer des angelegten
+// Vorgangs („ST-0012“, „TK-0007“). Ist sie nicht bekannt (leer), entfällt der Platzhalter ersatzlos.
+func ExpandAckTextFull(text, number, title, pdhNumber string) string {
+	return strings.NewReplacer("{nummer}", number, "{titel}", title, "{pdh_nummer}", pdhNumber).Replace(text)
 }
 
 func marshalAckReply(a *AckReply) ([]byte, error) {
@@ -131,7 +138,13 @@ func (r *inboundRun) sendAck(ctx context.Context, c candidate, link *Link, id st
 	if !ok {
 		return
 	}
-	text := ExpandAckText(r.p.AckReply.Text, strings.Join(c.keyVals, ", "), vals["title"])
+	pdhNr := ""
+	if np, ok := r.target.(interface {
+		PDHNumber(ctx context.Context, id string) string
+	}); ok {
+		pdhNr = np.PDHNumber(ctx, id)
+	}
+	text := ExpandAckTextFull(r.p.AckReply.Text, strings.Join(c.keyVals, ", "), vals["title"], pdhNr)
 	added, err := at.AddAck(ctx, id, text, r.in.SystemUser)
 	if err != nil {
 		r.hint("ack", "Eingangsbestätigung nicht angelegt: "+database.UserError(err).Error())

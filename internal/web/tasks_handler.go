@@ -17,6 +17,7 @@ type AssigneeView struct {
 
 type TaskView struct {
 	ID              string
+	Number          int // fortlaufende Nummer (AU-0001, Migration 447)
 	Title           string
 	Description     string
 	Status          string
@@ -47,7 +48,7 @@ type TaskView struct {
 
 func taskView(t *tasks.Task) TaskView {
 	v := TaskView{
-		ID: t.ID, Title: t.Title, Description: t.Description,
+		ID: t.ID, Number: t.Number, Title: t.Title, Description: t.Description,
 		Status: string(t.Status), StatusLabel: statusLabel(string(t.Status)),
 		StatusClass: statusClass(string(t.Status)),
 		Priority:    string(t.Priority), PriorityClass: priorityClass(string(t.Priority)),

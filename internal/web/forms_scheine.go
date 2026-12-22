@@ -456,6 +456,7 @@ func (h *Handler) FormWorkOrderWeb(w http.ResponseWriter, r *http.Request) {
 	subject := tr(lang, k.Label) + ": " + peek.Title
 	d := protocol.Data{Fields: map[string]string{
 		"subject": subject, "title": subject, "kind_label": tr(lang, k.Label), "infra": infra, "status": tr(lang, peek.StatusLabel),
+		"number": h.recordNumber(ctx, k.Module, id),
 		"assignee": peek.Who, "due": peek.Due, "created": peek.Created, "description": strings.TrimSpace(desc),
 		"printed_by": userFullName(r), "date": formDate(time.Now()), "form_title": "Arbeitsschein",
 	}, Tables: map[string]protocol.Table{}}

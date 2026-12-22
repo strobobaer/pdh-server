@@ -21,6 +21,7 @@ import (
 
 type ProjectView struct {
 	ID               string
+	Number           int // fortlaufende Nummer (PR-0001, Migration 447)
 	Name             string
 	Description      string
 	StartDate        string
@@ -152,7 +153,7 @@ func projectStatusClass(s string) string {
 
 func projectView(p *projects.Project) ProjectView {
 	v := ProjectView{
-		ID: p.ID, Name: p.Name, Description: p.Description,
+		ID: p.ID, Number: p.Number, Name: p.Name, Description: p.Description,
 		Status: string(p.Status), StatusLabel: projectStatusLabel(string(p.Status)),
 		StatusClass:      projectStatusClass(string(p.Status)),
 		ResponsibleName:  p.ResponsibleName,

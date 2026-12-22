@@ -6152,6 +6152,7 @@
  "Text der Antwort": "Reply text",
  "z. B. Danke, Ihre Meldung {nummer} ist eingegangen und wird bearbeitet.": "e.g. Thank you, your report {nummer} has been received and is being processed.",
  "Pflicht, solange eingeschaltet. Platzhalter: {nummer} = Nummer der Meldung im Fremdsystem, {titel} = Titel der Meldung. Der Text wird als reiner Text gespeichert.": "Required while switched on. Placeholders: {nummer} = number of the report in the external system, {titel} = title of the report. The text is stored as plain text.",
+ "Außerdem: {pdh_nummer} = fortlaufende PDH-Nummer des angelegten Vorgangs (z. B. ST-0012 oder TK-0007).": "Also: {pdh_nummer} = consecutive PDH number of the record that was created (e.g. ST-0012 or TK-0007).",
  "Der Kommentar geht auch ins Fremdsystem zurück: Das Profil schreibt Kommentare dorthin zurück (Schritt Kommentare).": "The comment also goes back to the external system: the profile writes comments back there (step Comments).",
  "Der Kommentar bleibt nur im PDH: Das Profil schreibt keine Kommentare ins Fremdsystem zurück. Das richtest du im Schritt Kommentare ein (Schreiben erlaubt).": "The comment stays in the PDH only: the profile does not write comments back to the external system. You set that up in the Comments step (writing allowed).",
  "Eingangsbestätigung speichern": "Save acknowledgement",

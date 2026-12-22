@@ -254,6 +254,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td><b>Verknüpfungen</b></td><td>alles, was mit dem Datensatz zusammenhängt – Anlage, Vorgänge, Ersatzteile, Firmen, Chat</td></tr>
     <tr><td><b>Historie</b></td><td>wer hat wann was geändert</td></tr>
   </table>
+  <div class="hb-howto" id="vorgangsnummer"><b><i class="ti ti-hash"></i> Vorgangsnummern: jeder Vorgang hat eine feste Nummer</b>
+    Störungen, Tickets, Aufgaben, Wartungsaufträge und Projekte bekommen beim Anlegen automatisch eine fortlaufende Nummer – egal ob über die Oberfläche, die App, den Abgleich, eine E-Mail oder einen Wartungsplan. Jede Art zählt für sich:
+    <table>
+      <tr><td><b>ST-0012</b></td><td>Störung</td></tr>
+      <tr><td><b>TK-0007</b></td><td>Ticket</td></tr>
+      <tr><td><b>AU-0031</b></td><td>Aufgabe</td></tr>
+      <tr><td><b>WA-0004</b></td><td>Wartungsauftrag</td></tr>
+      <tr><td><b>PR-0002</b></td><td>Projekt</td></tr>
+    </table>
+    Rüstzeiten (<b>RZ-</b>) und KVP-Vorschläge (<b>KVP-</b>) hatten schon eine Nummer und behalten sie.
+    <ol class="hb-steps">
+      <li><b>Wo du sie siehst:</b> vor dem Titel im Kopf des Vorgangs, in den Listen und auf den Tafeln (vor dem Titel, im Baum in der zweiten Zeile), in „Meine Aufgaben“, bei der Suche, in Telegram-Hinweisen und Benachrichtigungen, im Arbeitsschein und im Wartungsprotokoll (Variable „Vorgangsnummer“ für eigene Vorlagen) und in den CSV-Auflistungen (eigene Spalte „Nummer“).</li>
+      <li><b>Suchen:</b> Gib die Nummer (z. B. <code>ST-0012</code>) in die Suche der Liste, in Strg+K oder in die Zeitbuchung ein – der Vorgang erscheint. Groß- und Kleinschreibung ist egal; ein Teil der Nummer genügt.</li>
+      <li><b>Nie neu vergeben:</b> Eine Nummer wird nie wieder verwendet, auch nicht, wenn der Vorgang gelöscht oder archiviert wird. In der Nummernfolge können deshalb Lücken sein.</li>
+      <li><b>Bestand:</b> Beim Einspielen dieser Version wurden alle vorhandenen Vorgänge nach ihrem Anlegedatum durchnummeriert (der älteste bekommt die 1).</li>
+      <li><b>Schnittstelle:</b> In den JSON-Antworten steht die laufende Zahl im Feld <code>number</code> (z. B. 12 für ST-0012).</li>
+    </ol></div>
   <div class="hb-howto" id="photo-upload"><b><i class="ti ti-photo"></i> So lädst du Fotos und Dateien hoch</b>
     <ol class="hb-steps">
       <li>Unter <b>Dokumente</b> (oder im Abschluss-Assistenten, im Chat, bei Prüfpunkten) <b>Galerie</b>, <b>Kamera</b> oder <b>Dokument</b> wählen und die Datei aussuchen.</li>
@@ -5843,7 +5860,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto" id="hb-sync-eingangsbestaetigung"><b><i class="ti ti-message"></i> Eingangsbestätigung – automatisch antworten</b>
     <ol class="hb-steps">
       <li>Im Schritt <b>Rückmeldung</b> ganz unten den Block <b>Eingangsbestätigung</b> öffnen und <b>Beim Anlegen automatisch antworten</b> ankreuzen.</li>
-      <li>Bei <b>Text der Antwort</b> schreiben, was die Meldenden lesen sollen (bis 2000 Zeichen, Pflicht, solange es eingeschaltet ist). Mit <code>{nummer}</code> setzt das PDH die Nummer der Meldung im Fremdsystem ein, mit <code>{titel}</code> den Titel. Andere Wörter in geschweiften Klammern bleiben unverändert stehen.</li>
+      <li>Bei <b>Text der Antwort</b> schreiben, was die Meldenden lesen sollen (bis 2000 Zeichen, Pflicht, solange es eingeschaltet ist). Mit <code>{nummer}</code> setzt das PDH die Nummer der Meldung im Fremdsystem ein, mit <code>{pdh_nummer}</code> die fortlaufende PDH-Nummer des angelegten Vorgangs (z. B. ST-0012 oder TK-0007), mit <code>{titel}</code> den Titel. Andere Wörter in geschweiften Klammern bleiben unverändert stehen.</li>
       <li><b>Eingangsbestätigung speichern</b>. Das Profil bleibt dabei im Zustand – neu testen ist nicht nötig.</li>
     </ol>
     <ul>

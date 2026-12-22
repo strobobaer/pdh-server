@@ -6,7 +6,7 @@
 <div class="md-head">
   {{if not $.Work}}{{template "icon-button" (dict "Action" "back" "Href" "/maintenance")}}{{end}}
   <div style="flex:1;min-width:0">
-    {{if $.Work}}<h2 class="wt-dtitle">{{.Task.Title}}</h2>{{else}}<h1>{{.Task.Title}}</h1>{{end}}
+    {{if $.Work}}<h2 class="wt-dtitle">{{with vorgNr "maintenance" .Task.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{.Task.Title}}</h2>{{else}}<h1>{{with vorgNr "maintenance" .Task.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{.Task.Title}}</h1>{{end}}
     <p>{{.Task.TypeLabel}} · fällig <span class="{{if .Task.Overdue}}md-red{{end}}">{{.Task.DueDate}}</span>{{if .Task.InfraName}} · {{.Task.InfraName}}{{end}}</p>
   </div>
   <span class="badge {{.Task.PriorityClass}}">{{.Task.Priority}}</span>

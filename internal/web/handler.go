@@ -354,6 +354,7 @@ type FaultView struct {
 type TicketView struct {
 	Assigned         []assignees.Person // Zuständige in Reihenfolge (nur Detailseite)
 	ID               string
+	Number           int // fortlaufende Nummer (TK-0001, Migration 447)
 	Title            string
 	Description      string
 	InfraID          string
@@ -3873,6 +3874,7 @@ type FaultDetailData struct {
 type FaultDetailView struct {
 	Assigned      []assignees.Person // Zuständige in Reihenfolge, erste = hauptzuständig
 	ID            string
+	Number        int // fortlaufende Nummer (ST-0001, Migration 447)
 	TicketPending bool // automatisches Ticket wartet auf die Zuweisung (migrations/111)
 	Title         string
 	Description   string
@@ -3933,7 +3935,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 		BaseData: base,
 		Users:    h.assigneeOptions(ctx),
 		Fault: FaultDetailView{
-			ID: fault.ID, Title: fault.Title,
+			ID: fault.ID, Number: fault.Number, Title: fault.Title,
 			Description:      fault.Description,
 			Symptoms:         fault.Symptoms,
 			Status:           string(fault.Status),
@@ -4141,7 +4143,7 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 		BaseData: tbase,
 		Users:    h.assigneeOptions(ctx),
 		Ticket: TicketView{
-			ID: t.ID, Title: t.Title, Description: t.Description,
+			ID: t.ID, Number: t.Number, Title: t.Title, Description: t.Description,
 			InfraName: h.infraName(ctx, t.InfrastructureID),
 			Priority:  string(t.Priority), PriorityClass: priorityClass(string(t.Priority)),
 			PriorityDot: priorityDot(string(t.Priority)),

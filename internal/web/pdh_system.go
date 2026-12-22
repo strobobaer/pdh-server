@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"pdh/internal/core/storage"
+	"pdh/internal/core/vorgnr"
 	"pdh/pkg/middleware"
 )
 
@@ -32,11 +33,11 @@ type recordModuleInfo struct {
 }
 
 var recordModules = map[string]recordModuleInfo{
-	"ticket":           {"Ticket", "/tickets/", "tickets", "title", ""},
-	"fault":            {"Störung", "/faults/", "faults", "title", ""},
-	"task":             {"Aufgabe", "/tasks/", "tasks", "title", ""},
-	"project":          {"Projekt", "/projects/", "projects", "name", ""},
-	"maintenance_task": {"Wartung", "/maintenance/tasks/", "maintenance_tasks", "title", ""},
+	"ticket":           {"Ticket", "/tickets/", "tickets", vorgnr.SQLTitle(vorgnr.Ticket, "", "title"), ""},
+	"fault":            {"Störung", "/faults/", "faults", vorgnr.SQLTitle(vorgnr.Stoerung, "", "title"), ""},
+	"task":             {"Aufgabe", "/tasks/", "tasks", vorgnr.SQLTitle(vorgnr.Aufgabe, "", "title"), ""},
+	"project":          {"Projekt", "/projects/", "projects", vorgnr.SQLTitle(vorgnr.Projekt, "", "name"), ""},
+	"maintenance_task": {"Wartung", "/maintenance/tasks/", "maintenance_tasks", vorgnr.SQLTitle(vorgnr.Wartung, "", "title"), ""},
 	"infrastructure":   {"Anlage", "/infrastructure/", "infrastructure", "name", "ti-building-factory-2"},
 	"part":             {"Ersatzteil", "/inventory/", "spare_parts", "part_number || ' · ' || name", "ti-package"},
 	"storage":          {"Lagerplatz", "/storage/", "storage_nodes", "name", "ti-building-warehouse"},

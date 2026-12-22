@@ -122,6 +122,7 @@ type MaintenancePlan struct {
 // MaintenanceTask: ein Wartungstermin (mit oder ohne Plan).
 type MaintenanceTask struct {
 	ID               string     `json:"id"`
+	Number           int        `json:"number"` // fortlaufende Nummer (WA-0001, Migration 447)
 	PlanID           *string    `json:"plan_id,omitempty"`
 	Title            string     `json:"title"`
 	Description      string     `json:"description,omitempty"`
