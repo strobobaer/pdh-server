@@ -46,7 +46,7 @@ func TestAdminToolProxy(t *testing.T) {
 	tool := adminTools[1]
 	target := mustURL(t, up.URL)
 	rec = httptest.NewRecorder()
-	newPrefixProxy(target, tool, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/pgadmin/login", nil))
+	newPrefixProxy(target, tool, false, "").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/pgadmin/login", nil))
 	if gotScript != "/pgadmin" || gotPath != "/login" || rec.Header().Get("Location") != "/pgadmin/browser/" {
 		t.Errorf("pgAdmin: script %q path %q location %q", gotScript, gotPath, rec.Header().Get("Location"))
 	}
@@ -119,7 +119,7 @@ func TestAdminToolPublicSandbox(t *testing.T) {
 	}
 	// Nicht-öffentliche Wege (Editor hinter der Anmeldung) bleiben ohne Sandbox
 	rec = httptest.NewRecorder()
-	newPrefixProxy(mustURL(t, up.URL), adminTools[0], false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/n8n/home", nil))
+	newPrefixProxy(mustURL(t, up.URL), adminTools[0], false, "").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/n8n/home", nil))
 	if strings.Contains(strings.Join(rec.Header().Values("Content-Security-Policy"), ";"), "sandbox") {
 		t.Error("Editor in der Sandbox")
 	}

@@ -71,8 +71,9 @@ func (h *Handler) AdminToolProxy(key string) http.Handler {
 		if pub && toolPublicPreflight(w, r) {
 			return
 		}
+		ssoUser := "" // Benutzername für pgAdmin (pgadmin_sso.go); leer = keine Kopfzeile
 		if !pub {
-			u := h.sessionUser(r)
+			u := h.toolSessionUser(r)
 			if u == nil {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 				return
@@ -82,6 +83,15 @@ func (h *Handler) AdminToolProxy(key string) http.Handler {
 				return
 			}
 			defer h.toolAct.begin(sessionKey(r))() // hält den Auto-Logout an (admin_tool_activity.go)
+			if tool.ScriptName && h.pgadminSSOOn(r.Context()) {
+				name, ok := pgadminSSOName(u)
+				if !ok {
+					componentLog("sicherheit").Warn().Str("user", u.ID).Msg("pgadmin-anmeldung über das pdh: benutzername nicht verwendbar (nur Buchstaben, Ziffern, . _ - @, höchstens 64 Zeichen)")
+					http.Error(w, "pgAdmin-Anmeldung über das PDH nicht möglich – der Benutzername enthält Zeichen, die dafür nicht erlaubt sind (erlaubt: Buchstaben, Ziffern, . _ - @)", http.StatusForbidden)
+					return
+				}
+				ssoUser = name
+			}
 		}
 		if !tool.Enabled() {
 			http.Error(w, tool.Label+" ist nicht eingerichtet ("+tool.EnvVar+" fehlt – siehe scripts/configure-pdh-admin-tools.sh)", http.StatusNotFound)
@@ -101,7 +111,7 @@ func (h *Handler) AdminToolProxy(key string) http.Handler {
 			_ = rc.SetReadDeadline(time.Time{})
 			_ = rc.SetWriteDeadline(time.Time{})
 		}
-		newPrefixProxy(target, tool, pub).ServeHTTP(w, r)
+		newPrefixProxy(target, tool, pub, ssoUser).ServeHTTP(w, r)
 	})
 }
 
@@ -132,7 +142,9 @@ func toolPublicPreflight(w http.ResponseWriter, r *http.Request) bool {
 
 // newPrefixProxy: Präfix entfernen, PDH-Anmeldung nicht weitergeben,
 // Weiterleitungen unter dem Präfix halten. public: Anfrage an einen öffentlichen Weg (Sandbox, toolPublicCSP).
-func newPrefixProxy(target *url.URL, tool adminTool, public bool) *httputil.ReverseProxy {
+// ssoUser: Benutzername für die Kopfzeile pgadminSSOHeader (nur pgAdmin, pgadmin_sso.go); leer = keine. Kopfzeilen, die
+// der Browser mit einem Benutzernamen schickt, werden immer entfernt.
+func newPrefixProxy(target *url.URL, tool adminTool, public bool, ssoUser string) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
@@ -148,6 +160,12 @@ func newPrefixProxy(target *url.URL, tool adminTool, public bool) *httputil.Reve
 				pr.Out.Header.Set("X-Script-Name", tool.Prefix)
 			}
 			pr.Out.Header.Del("Authorization")
+			if tool.ScriptName { // pgAdmin: nie eine Namens-Kopfzeile des Browsers durchlassen, auch bei ausgeschaltetem Schalter
+				pgadminStripIdentity(pr.Out.Header)
+				if ssoUser != "" {
+					pr.Out.Header.Set(pgadminSSOHeader, ssoUser)
+				}
+			}
 			var keep []string
 			for _, c := range pr.In.Cookies() {
 				if !strings.HasPrefix(c.Name, "pdh_") {

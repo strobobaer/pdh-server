@@ -6123,5 +6123,19 @@
  "Verschoben": "Moved",
  "Wiederholt": "Redone",
  "Zeilenabstand": "Line spacing",
- "Zentriert": "Centred"
+ "Zentriert": "Centred",
+ "pgAdmin ist nicht eingerichtet (PDH_PGADMIN_INTERNAL_URL fehlt).": "pgAdmin is not set up (PDH_PGADMIN_INTERNAL_URL is missing).",
+ "Die Anmeldung an pgAdmin über das PDH ist aus.": "Sign-in to pgAdmin through the PDH is off.",
+ "Das PDH entfernt diese Kopfzeile bei jeder Anfrage des Browsers.": "The PDH removes this header from every request sent by the browser.",
+ "pgAdmin-Anmeldung wird geladen …": "Loading pgAdmin sign-in …",
+ "pgAdmin-Anmeldung über das PDH": "pgAdmin sign-in through the PDH",
+ "an": "on",
+ "pgAdmin ist nicht über die Loopback-Adresse (127.0.0.1) angebunden.": "pgAdmin is not connected through the loopback address (127.0.0.1).",
+ "Einstellung konnte nicht gespeichert werden.": "The setting could not be saved.",
+ "pgAdmin antwortet auch an einer anderen Adresse dieses Servers.": "pgAdmin also answers on another address of this server.",
+ "Die Anmeldung an pgAdmin über das PDH ist an.": "Sign-in to pgAdmin through the PDH is on.",
+ "pgAdmin-Anmeldung über das PDH einschalten": "Switch on pgAdmin sign-in through the PDH",
+ "Solange das so ist, lässt sich die Anmeldung über das PDH nicht einschalten; ist sie schon an, setzt das PDH die Kopfzeile nicht. Einrichten: scripts/reset-pdh-pgadmin.sh --webserver-auth, siehe Handbuch.": "As long as this is the case, the sign-in through the PDH cannot be switched on; if it is already on, the PDH does not send the header. Set-up: scripts/reset-pdh-pgadmin.sh --webserver-auth, see the manual.",
+ "Ist der Schalter an, öffnet /pgadmin/ ohne zweite Anmeldung: Das PDH meldet den angemeldeten Administrator mit seinem PDH-Benutzernamen bei pgAdmin an. Kein Kennwort steht in einer Adresse.": "When the switch is on, /pgadmin/ opens without a second sign-in: the PDH signs the logged-in administrator in to pgAdmin with their PDH user name. No password appears in any address.",
+ "Voraussetzung: pgAdmin hört nur auf 127.0.0.1 und ist mit Webserver-Anmeldung eingerichtet (Kopfzeile": "Requirement: pgAdmin listens on 127.0.0.1 only and is set up with web-server authentication (header"
 }

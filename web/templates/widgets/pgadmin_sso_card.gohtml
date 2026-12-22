@@ -1,0 +1,20 @@
+{{/* Server-Einstellungen → Reiter „Cloudflare-Tunnel“: Karte „pgAdmin-Anmeldung über das PDH“ (Daten: pgadminSSOView,
+     internal/web/pgadmin_sso.go). htmx-Baustein (GET …/pgadmin-sso/card, POST …/pgadmin-sso). Texte über die Funktion t
+     (en, ro, tr, mk in web/i18n); Farben nur über die Variablen aus tokens.css. */}}
+{{define "pgadmin-sso-card"}}
+<div class="card" id="pgadmin-sso-card" tabindex="-1" style="margin-top:var(--sp-3)">
+  <div class="card-title"><span><i class="ti ti-database-cog" aria-hidden="true"></i> {{t "pgAdmin-Anmeldung über das PDH"}}</span><span class="sc-sub">{{if .On}}{{t "an"}}{{else}}{{t "aus"}}{{end}}</span></div>
+  <p class="sc-sub" style="margin:0 0 var(--sp-2)">{{t "Ist der Schalter an, öffnet /pgadmin/ ohne zweite Anmeldung: Das PDH meldet den angemeldeten Administrator mit seinem PDH-Benutzernamen bei pgAdmin an. Kein Kennwort steht in einer Adresse."}}</p>
+  {{if .Notice}}<p role="status" style="margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-sm);background:{{if eq .NoticeKind "ok"}}var(--ok-soft){{else}}var(--err-soft){{end}}">{{.Notice}}</p>{{end}}
+  {{if .Blocker}}
+  <p style="margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-sm);background:var(--warn-soft)"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t .Blocker}}{{if .Exposed}} ({{.Exposed}}){{end}} {{t "Solange das so ist, lässt sich die Anmeldung über das PDH nicht einschalten; ist sie schon an, setzt das PDH die Kopfzeile nicht. Einrichten: scripts/reset-pdh-pgadmin.sh --webserver-auth, siehe Handbuch."}}</p>
+  {{end}}
+  <form hx-post="/admin/server-config/pgadmin-sso" hx-target="#pgadmin-sso-card" hx-swap="outerHTML" hx-trigger="change">
+    <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-size:13px">
+      <input type="checkbox" name="on" value="1"{{if .On}} checked{{end}}{{if and (not .On) (not .CanSwitch)}} disabled{{end}} style="margin-top:3px">
+      <span>{{t "pgAdmin-Anmeldung über das PDH einschalten"}}</span>
+    </label>
+  </form>
+  <p class="sc-sub" style="margin:var(--sp-2) 0 0">{{t "Voraussetzung: pgAdmin hört nur auf 127.0.0.1 und ist mit Webserver-Anmeldung eingerichtet (Kopfzeile"}} <code>{{.Header}}</code>, <code>WEBSERVER_REMOTE_USER={{.Env}}</code>). {{t "Das PDH entfernt diese Kopfzeile bei jeder Anfrage des Browsers."}}</p>
+</div>
+{{end}}

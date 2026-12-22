@@ -6123,5 +6123,19 @@
  "Verschoben": "Преместено",
  "Wiederholt": "Повторено",
  "Zeilenabstand": "Растојание меѓу редови",
- "Zentriert": "Центрирано"
+ "Zentriert": "Центрирано",
+ "pgAdmin ist nicht eingerichtet (PDH_PGADMIN_INTERNAL_URL fehlt).": "pgAdmin не е поставен (недостасува PDH_PGADMIN_INTERNAL_URL).",
+ "Die Anmeldung an pgAdmin über das PDH ist aus.": "Најавата во pgAdmin преку PDH е исклучена.",
+ "Das PDH entfernt diese Kopfzeile bei jeder Anfrage des Browsers.": "PDH го отстранува ова заглавие од секое барање на прелистувачот.",
+ "pgAdmin-Anmeldung wird geladen …": "Се вчитува најавата во pgAdmin …",
+ "pgAdmin-Anmeldung über das PDH": "Најава во pgAdmin преку PDH",
+ "an": "вклучено",
+ "pgAdmin ist nicht über die Loopback-Adresse (127.0.0.1) angebunden.": "pgAdmin не е поврзан преку loopback адресата (127.0.0.1).",
+ "Einstellung konnte nicht gespeichert werden.": "Поставката не можеше да се зачува.",
+ "pgAdmin antwortet auch an einer anderen Adresse dieses Servers.": "pgAdmin одговара и на друга адреса на овој сервер.",
+ "Die Anmeldung an pgAdmin über das PDH ist an.": "Најавата во pgAdmin преку PDH е вклучена.",
+ "pgAdmin-Anmeldung über das PDH einschalten": "Вклучи најава во pgAdmin преку PDH",
+ "Solange das so ist, lässt sich die Anmeldung über das PDH nicht einschalten; ist sie schon an, setzt das PDH die Kopfzeile nicht. Einrichten: scripts/reset-pdh-pgadmin.sh --webserver-auth, siehe Handbuch.": "Додека е така, најавата преку PDH не може да се вклучи; ако е веќе вклучена, PDH не го испраќа заглавието. Поставување: scripts/reset-pdh-pgadmin.sh --webserver-auth, види прирачник.",
+ "Ist der Schalter an, öffnet /pgadmin/ ohne zweite Anmeldung: Das PDH meldet den angemeldeten Administrator mit seinem PDH-Benutzernamen bei pgAdmin an. Kein Kennwort steht in einer Adresse.": "Кога прекинувачот е вклучен, /pgadmin/ се отвора без втора најава: PDH го најавува најавениот администратор во pgAdmin со неговото корисничко име во PDH. Ниедна лозинка не е во адреса.",
+ "Voraussetzung: pgAdmin hört nur auf 127.0.0.1 und ist mit Webserver-Anmeldung eingerichtet (Kopfzeile": "Услов: pgAdmin слуша само на 127.0.0.1 и е поставен со најава преку веб-сервер (заглавие"
 }
