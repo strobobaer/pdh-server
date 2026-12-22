@@ -10,6 +10,25 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.350] – 2026-12-22
+
+### Neu
+
+- Designer, Paket 2 „Folie: Datenobjekte“: Auf einer Eigenen Folie setzt du jetzt Vorgänge, Statistik, Plan, Aufgaben und Projekte als frei verschiebbare und skalierbare Objekte auf die Fläche (Werkzeugleiste „Daten …“). Die Zahlen werden bei jedem Anzeigen neu geholt.
+- Neues Objekt „Messwert“: zeigt eine Kennzahl aus einem Energiezähler, einer Messung an einer Anlage oder einem Import, mit Einheit, Nachkommastellen, Warn- und Kritisch-Schwelle und dem Hinweis „veraltet“.
+- Neues Objekt „QR-Code“ für Links und kurze Texte.
+- Fünf neue Folienvorlagen (Störungen und Tickets, Zwei Statistiken, Plan und Aufgaben, Tafel, Info mit QR-Code) und sechs fertige Bausteine zum Einfügen.
+- „Echte Daten zeigen“ ersetzt in der Vorschau des Editors die Platzhalter durch die Daten, die du selbst sehen darfst.
+
+### Geändert
+
+- Bildschirmschoner: Eine Eigene Folie mit Datenobjekten zählt als Datenfolie. Sie braucht die Freigabe, es gilt die Abteilungsgrenze des Schoners, und Objekte ohne erlaubte Daten werden weggelassen.
+
+### Sicherheit
+
+- Ein Messwert wird nur gezeigt, wenn seine Quelle zu einer Anlage gehört, die der Betrachter sehen darf; im Editor lassen sich nur Quellen wählen, die du selbst sehen darfst. Die Quelle selbst gelangt nie in die Anzeige.
+- Ändert jemand ohne das Recht „Folien für den Bildschirmschoner freigeben“ die Datenobjekte einer freigegebenen Folie, nimmt PDH die Freigabe zurück.
+
 ## [0.82.347] – 2026-12-22
 
 ### Neu

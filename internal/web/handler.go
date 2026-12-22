@@ -987,6 +987,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/design/d/{id}/edit", h.DesignSlideEdit)      // Profil Folie: Zeichenfläche (design_slide.go)
 	r.Post("/design/d/{id}/save", h.DesignSlideSave)     // Folie speichern (neue Revision)
 	r.Post("/design/d/{id}/duplicate", h.DesignSlideDuplicate)
+	r.Get("/design/d/{id}/pick", h.DesignSlidePick)        // Datenobjekte: Auswahl der Quellen (design_slide_data.go)
+	r.Post("/design/d/{id}/preview", h.DesignSlidePreview) // Datenobjekte: echte Werte für die Zeichenfläche
 	r.Post("/design/slides/new", h.DesignSlideNew)       // neue eigene Folie aus einer Vorlage
 	r.Get("/forms", h.FormFillList)
 	r.Get("/forms/instances", h.FormInstList)

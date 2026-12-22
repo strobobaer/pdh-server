@@ -1,0 +1,363 @@
+package web
+
+// Datenobjekte im Profil Folie (Designer Paket 2, 0.82.350): Auswahl der Quellen, Vorschau mit echten Daten, Prüfung beim
+// Speichern und die Rücknahme der Schoner-Freigabe, wenn jemand ohne das Recht Datenobjekte ändert. Gestaltet wird mit
+// design.edit; was später gezeigt wird, entscheiden allein die Rechte des Betrachters (slide_data.go).
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/readings"
+	"pdh/internal/modules/document"
+	"pdh/internal/modules/protocol"
+)
+
+const designSlidePickMax = 40 // Treffer je Auswahl
+
+// designSlideLiveKinds: die Arten, die als Live-Objekt auf eine Folie dürfen, mit Anzeigenamen (für den Editor).
+func designSlideLiveKinds(lang string) []map[string]string {
+	out := make([]map[string]string, 0, len(document.EmbedLiveKinds))
+	for _, k := range document.EmbedLiveKinds {
+		out = append(out, map[string]string{"key": k, "label": tr(lang, slideKindLabels[k])})
+	}
+	return out
+}
+
+// designSlideValueSources: Quellen der Messwerte (Schlüssel wie protocol.ValueSrc*).
+func designSlideValueSources(lang string) []map[string]string {
+	return []map[string]string{
+		{"key": protocol.ValueSrcMeter, "label": tr(lang, "Messstelle (Energie)")},
+		{"key": protocol.ValueSrcMeasure, "label": tr(lang, "Messgröße einer Anlage")},
+		{"key": protocol.ValueSrcMapping, "label": tr(lang, "Zuordnung (Schnittstelle)")},
+	}
+}
+
+// slideValuePerm: das Recht, das für die Quelle gilt (an der Abteilung der Anlage).
+func slideValuePerm(src string) string {
+	switch src {
+	case protocol.ValueSrcMeter:
+		return "energy.view"
+	case protocol.ValueSrcMapping:
+		return "import.read"
+	}
+	return "infrastructure.view"
+}
+
+// slideValueInfra: die Anlage der Quelle; ok=false, wenn es die Quelle nicht (mehr) gibt.
+func (h *Handler) slideValueInfra(ctx context.Context, spec protocol.ValueSpec) (string, bool, error) {
+	var infra *string
+	switch spec.Src {
+	case protocol.ValueSrcMeter:
+		if err := h.db.QueryRow(ctx, `SELECT (SELECT infrastructure_id::text FROM energy_meters WHERE id = $1::uuid AND active)`, spec.Ref).Scan(&infra); err != nil {
+			return "", false, err
+		}
+	case protocol.ValueSrcMapping:
+		if err := h.db.QueryRow(ctx, `SELECT (SELECT infrastructure_id::text FROM import_mappings WHERE id = $1::uuid)`, spec.Ref).Scan(&infra); err != nil {
+			return "", false, err
+		}
+	case protocol.ValueSrcMeasure:
+		cfgs, err := readings.Configs(ctx, h.db, spec.Ref, true)
+		if err != nil {
+			return "", false, err
+		}
+		for _, c := range cfgs {
+			if c.FieldID == spec.Field {
+				return spec.Ref, true, nil
+			}
+		}
+		return "", false, nil
+	}
+	if infra == nil || *infra == "" {
+		return "", false, nil
+	}
+	return *infra, true, nil
+}
+
+// slideDataKey: Fingerabdruck der Datenobjekte einer Folie (Einstellungen, Quellen, Schwellen).
+func slideDataKey(def document.Definition) string {
+	objs := def.DataObjects()
+	if len(objs) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(objs)
+	if err != nil {
+		return "?"
+	}
+	return string(b)
+}
+
+// designSlideCheckData prüft die Datenobjekte, die gegenüber dem bisherigen Stand neu oder geändert sind: Einstellungen
+// eines Live-Objekts müssen die Prüfung der Datenfolien bestehen, eine Quelle muss es geben und die Person muss sie sehen
+// dürfen. Unveränderte Objekte bleiben unberührt – wer ohne das Recht an der Quelle andere Teile der Folie ändert, soll
+// nicht blockiert werden. Liefert den Text des Fehlers oder "".
+func (h *Handler) designSlideCheckData(r *http.Request, prev, def document.Definition) string {
+	lang := h.requestLang(r)
+	before := map[string]string{}
+	for _, o := range prev.DataObjects() {
+		b, _ := json.Marshal(o)
+		before[o.OID] = string(b)
+	}
+	for _, o := range def.DataObjects() {
+		b, _ := json.Marshal(o)
+		same := before[o.OID] == string(b)
+		switch {
+		case o.Live != nil:
+			ps := terminalSlide{ID: "x", Active: true}
+			applyLive(&ps, *o.Live)
+			if !slices.Contains(document.EmbedLiveKinds, ps.Kind) {
+				return tr(lang, "Diese Art von Datenobjekt gibt es nicht.")
+			}
+			if err := validateTerminalSlide(&ps); err != nil {
+				return tr(lang, "Die Einstellungen eines Datenobjekts sind nicht gültig: ") + h.errText(r, err)
+			}
+		case o.Value != nil && !same:
+			infra, ok, err := h.slideValueInfra(r.Context(), *o.Value)
+			if err != nil {
+				return h.errText(r, err)
+			}
+			if !ok {
+				return tr(lang, "Die Quelle eines Messwerts gibt es nicht.")
+			}
+			if !h.hasPermRec(r, slideValuePerm(o.Value.Src), "infrastructure", infra) ||
+				(o.Value.Src == protocol.ValueSrcMeasure && !h.maySeeReadings(r, infra)) {
+				return tr(lang, "Diese Quelle darfst du nicht verwenden: Dir fehlt das Recht, den Wert zu sehen.")
+			}
+		}
+	}
+	return ""
+}
+
+// DesignSlidePick: GET /design/d/{id}/pick?what=infra|meter|measure|mapping&q=&infra= – Auswahl für die Datenobjekte. Nur,
+// was die Person selbst sehen darf (Recht an der Abteilung der Anlage, Sperre im Bau).
+func (h *Handler) DesignSlidePick(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.designSlideDoc(w, r); !ok {
+		return
+	}
+	ctx := r.Context()
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if rs := []rune(q); len(rs) > 60 {
+		q = string(rs[:60])
+	}
+	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
+	type item struct {
+		ID    string `json:"id"`
+		Label string `json:"label"`
+		Sub   string `json:"sub,omitempty"`
+		Unit  string `json:"unit,omitempty"`
+	}
+	items := []item{}
+	fail := func(err error) {
+		componentLog("design").Error().Err(err).Msg("folie: auswahl")
+		slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
+	}
+	switch what := r.URL.Query().Get("what"); what {
+	case "infra":
+		var gi *globalInfra
+		{
+			g, err := h.loadGlobalInfra(ctx)
+			if err != nil {
+				fail(err)
+				return
+			}
+			g.withoutBlocked(h.requestScope(r)) // Anlagen im Bau, die die Person nicht sehen darf, fehlen
+			gi = g
+		}
+		var rows pgx.Rows
+		var err error
+		if ids := slideIDList(r.URL.Query().Get("ids")); len(ids) > 0 { // Namen schon gewählter Anlagen
+			rows, err = h.db.Query(ctx, `SELECT id::text FROM infrastructure WHERE active AND hidden_at IS NULL AND id = ANY($1::uuid[])`, ids)
+		} else {
+			rows, err = h.db.Query(ctx, `SELECT id::text FROM infrastructure WHERE active AND hidden_at IS NULL AND name ILIKE $1 ORDER BY name LIMIT 300`, like)
+		}
+		if err != nil {
+			fail(err)
+			return
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				fail(err)
+				return
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+		for _, id := range ids {
+			if len(items) >= designSlidePickMax {
+				break
+			}
+			if h.maySeeReadings(r, id) {
+				items = append(items, item{ID: id, Label: gi.nodes[id].Name, Sub: gi.path(id)})
+			}
+		}
+	case "dept":
+		// Abteilungen: nur Namen, die der Baum ohnehin allen Angemeldeten zeigt; gezeigt wird später nach den Rechten des Betrachters
+		var rows pgx.Rows
+		var err error
+		if ids := slideIDList(r.URL.Query().Get("ids")); len(ids) > 0 {
+			rows, err = h.db.Query(ctx, `SELECT id::text, name FROM departments WHERE active AND id = ANY($1::uuid[]) ORDER BY name`, ids)
+		} else {
+			rows, err = h.db.Query(ctx, `SELECT id::text, name FROM departments WHERE active AND name ILIKE $1 ORDER BY name LIMIT $2`, like, designSlidePickMax)
+		}
+		if err != nil {
+			fail(err)
+			return
+		}
+		for rows.Next() {
+			var it item
+			if err := rows.Scan(&it.ID, &it.Label); err != nil {
+				rows.Close()
+				fail(err)
+				return
+			}
+			items = append(items, it)
+		}
+		rows.Close()
+	case "meter":
+		rows, err := h.db.Query(ctx, `SELECT m.id::text, m.name, m.unit, m.infrastructure_id::text, i.name
+			FROM energy_meters m JOIN infrastructure i ON i.id = m.infrastructure_id
+			WHERE m.active AND m.name ILIKE $1 ORDER BY m.name LIMIT 300`, like)
+		if err != nil {
+			fail(err)
+			return
+		}
+		type raw struct{ id, name, unit, infra, iname string }
+		var all []raw
+		for rows.Next() {
+			var x raw
+			if err := rows.Scan(&x.id, &x.name, &x.unit, &x.infra, &x.iname); err != nil {
+				rows.Close()
+				fail(err)
+				return
+			}
+			all = append(all, x)
+		}
+		rows.Close()
+		for _, x := range all {
+			if len(items) >= designSlidePickMax {
+				break
+			}
+			if h.energyCanInfra(r, "energy.view", x.infra) && h.maySeeInfraRec(r, x.infra) {
+				items = append(items, item{ID: x.id, Label: x.name, Sub: x.iname, Unit: x.unit})
+			}
+		}
+	case "measure":
+		infra := r.URL.Query().Get("infra")
+		if !h.maySeeReadings(r, infra) {
+			slideJSON(w, http.StatusOK, map[string]any{"items": items})
+			return
+		}
+		cfgs, err := readings.Configs(ctx, h.db, infra, true)
+		if err != nil {
+			fail(err)
+			return
+		}
+		for _, c := range cfgs {
+			if !c.Active || (c.FieldType != "number") || (q != "" && !strings.Contains(strings.ToLower(c.Name), strings.ToLower(q))) {
+				continue
+			}
+			if len(items) >= designSlidePickMax {
+				break
+			}
+			items = append(items, item{ID: c.FieldID, Label: c.Name, Sub: c.SetName, Unit: c.Unit})
+		}
+	case "mapping":
+		rows, err := h.db.Query(ctx, `SELECT m.id::text, m.name, c.name, m.infrastructure_id::text
+			FROM import_mappings m JOIN import_export_connections c ON c.id = m.connection_id
+			WHERE m.infrastructure_id IS NOT NULL AND m.name ILIKE $1 ORDER BY m.name LIMIT 300`, like)
+		if err != nil {
+			fail(err)
+			return
+		}
+		type raw struct{ id, name, cname, infra string }
+		var all []raw
+		for rows.Next() {
+			var x raw
+			if err := rows.Scan(&x.id, &x.name, &x.cname, &x.infra); err != nil {
+				rows.Close()
+				fail(err)
+				return
+			}
+			all = append(all, x)
+		}
+		rows.Close()
+		for _, x := range all {
+			if len(items) >= designSlidePickMax {
+				break
+			}
+			if h.hasPermRec(r, "import.read", "infrastructure", x.infra) && h.maySeeInfraRec(r, x.infra) {
+				items = append(items, item{ID: x.id, Label: x.name, Sub: x.cname})
+			}
+		}
+	default:
+		slideJSON(w, http.StatusBadRequest, map[string]any{"error": tr(h.requestLang(r), "Die Eingabe ist ungültig.")})
+		return
+	}
+	slideJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// slideIDList: bis zu 12 Kennungen aus einer Kommaliste (nur gültige UUIDs).
+func slideIDList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); slideUUIDRe.MatchString(p) && len(out) < 12 {
+			out = append(out, strings.ToLower(p))
+		}
+	}
+	return out
+}
+
+// maySeeInfraRec: darf die Person die Anlage sehen (nicht im Bau gesperrt, in ihrer Abteilungssicht)?
+func (h *Handler) maySeeInfraRec(r *http.Request, infraID string) bool {
+	return bareUUIDRe.MatchString(infraID) && !h.constructionSight(r).Locked(strings.ToLower(infraID))
+}
+
+// DesignSlidePreview: POST /design/d/{id}/preview – die Daten der Objekte, so wie die Person sie selbst sähe (Rechte der
+// Person, keine Abteilungsgrenze eines Schoners). Die Zeichenfläche zeigt damit echte Werte statt Platzhaltern.
+func (h *Handler) DesignSlidePreview(w http.ResponseWriter, r *http.Request) {
+	lang := h.requestLang(r)
+	doc, ok := h.designSlideDoc(w, r)
+	if !ok {
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, designSlideMaxBody))
+	var body designSlideSaveBody
+	if err == nil {
+		err = json.Unmarshal(raw, &body)
+	}
+	if err != nil || len(body.Def) == 0 {
+		slideJSON(w, http.StatusBadRequest, map[string]any{"error": tr(lang, "Die Folie ist zu groß oder nicht lesbar.")})
+		return
+	}
+	def, err := document.Decode(body.Def)
+	if err != nil || len(document.Validate(document.KindSlide, def)) > 0 {
+		slideJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": tr(lang, "Die Folie ist nicht lesbar.")})
+		return
+	}
+	slide, err := h.slideByDocument(r.Context(), doc.ID)
+	if err != nil {
+		slideJSON(w, http.StatusNotFound, map[string]any{"error": tr(lang, "Das Dokument gibt es nicht.")})
+		return
+	}
+	u := getUser(r)
+	v := slideViewer{UserID: u.ID, Role: string(u.Role)}
+	var gi *globalInfra
+	var sink bytes.Buffer
+	lives, vals, err := h.slideDataObjects(r.Context(), v, &gi, slide, def.DataObjects(), &sink)
+	if err != nil {
+		componentLog("design").Error().Err(err).Msg("folie: vorschau")
+		slideJSON(w, http.StatusInternalServerError, map[string]any{"error": h.errText(r, err)})
+		return
+	}
+	slideJSON(w, http.StatusOK, map[string]any{"lives": lives, "values": vals})
+}

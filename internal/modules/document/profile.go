@@ -66,7 +66,8 @@ func ProfileFor(k Kind) (Profile, bool) {
 	case k == KindSlide:
 		p.Unit = UnitPercent
 		p.EditorActive = true // Paket 1 (0.82.344): „Eigene Folie“ wird im Designer gestaltet
-		p.Elements = append(append([]string(nil), p.Elements...), protocol.ElImage)
+		// Paket 2 (0.82.350): Daten-Objekte (Live, Messwert) und QR-Code stehen frei auf der Fläche
+		p.Elements = append(append([]string(nil), p.Elements...), protocol.ElImage, protocol.ElLive, protocol.ElValue, protocol.ElQR)
 		p.Props = append([]string{PropFont, PropColor, PropBg, PropLineH, PropVAlign, PropBorder, PropRadius, PropOpacity, PropRuns, PropAsset}, commonProps...)
 	case IsLabel(k):
 		p.Elements = append(append([]string(nil), p.Elements...), protocol.ElQR)

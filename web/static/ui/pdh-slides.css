@@ -108,3 +108,58 @@
 .g-do{position:absolute;overflow:hidden;overflow-wrap:anywhere;line-height:1.15;white-space:pre-wrap}
 .g-do-line{height:0;border-top:.3cqw solid var(--text)}
 .g-do-box{border:.3cqw solid var(--text)}
+
+/* Datenobjekte frei gestalteter Folien (Designer Paket 2): Live-Objekt, Messwert und QR-Code liegen im Rahmen des Objekts.
+   Der Rahmen ist ein Größen-Container: die Widgets der Datenfolien rechnen hier in cqw/cqh statt vw/vh, damit sie mit dem
+   Objekt wachsen und schrumpfen. Farben nur über die Gestaltungswerte (--ok/--warn/--err). */
+.sd-live{container-type:size;overflow:hidden;font-size:1.4cqw;color:var(--text)}
+.sd-live .g-vorg,.sd-live .g-stats,.sd-live .g-plan,.sd-live .g-tk,.sd-live .g-yr{position:absolute;inset:0;padding:max(1.5cqh,2px) max(1.5cqw,4px);gap:1.5cqh}
+.sd-live .g-vorg{display:grid;grid-template-columns:1fr 1fr;gap:1.6cqw}
+.sd-live .g-vorg.one{grid-template-columns:1fr}
+.sd-live .t-tile{border-radius:1.6cqw;padding:1.4cqh 1.4cqw;border-width:1px}
+.sd-live .t-list li{padding:.8cqh .8cqw}
+.sd-live .t-more{padding:.6cqh 0}
+.sd-live .g-stats h1,.sd-live .g-plan h1,.sd-live .g-tk h1,.sd-live .g-yr h1{font-size:3.6cqw}
+.sd-live .g-nums{gap:1.4cqw}
+.sd-live .g-num{border-radius:1cqw;padding:1.2cqh 2cqw;min-width:12cqw}
+.sd-live .g-num b{font-size:5cqw}
+.sd-live .g-num span,.sd-live .g-legend{font-size:1.8cqw}
+.sd-live .g-legend{gap:2cqw}
+.sd-live .g-statrow{gap:2cqw}
+.sd-live .pie-legend{font-size:1.5cqw;gap:.4cqh 1.4cqw}
+.sd-live .g-plan-days{grid-template-columns:repeat(auto-fit,minmax(min(100%,22cqw),1fr));gap:1.2cqw}
+.sd-live .g-plan-days.one{grid-template-columns:minmax(0,60cqw)}
+.sd-live .g-plan-day,.sd-live .g-tk-block{border-radius:1cqw;padding:1.2cqh 1.2cqw}
+.sd-live .g-plan-day h2{font-size:2.4cqw;margin-bottom:1cqh}
+.sd-live .g-plan-group h3{font-size:1.9cqw}
+.sd-live .g-plan-item{font-size:2.2cqw}
+.sd-live .g-plan-empty{font-size:4cqw}
+.sd-live .g-tk-cols{column-width:26cqw;column-gap:1.4cqw}
+.sd-live .g-tk-block h2{font-size:2.2cqw}
+.sd-live .g-tk-block h3{font-size:1.8cqw}
+.sd-live .g-tk-title{font-size:2cqw}
+.sd-live .g-tk-meta,.sd-live .g-yr-info{font-size:1.5cqw}
+.sd-live .g-yr-body{grid-template-columns:minmax(14cqw,22cqw) minmax(0,1fr);column-gap:1cqw}
+.sd-live .g-yr-months{height:3.4cqh}
+.sd-live .g-yr-month{font-size:1.5cqw}
+.sd-live .g-yr-name b{font-size:1.7cqw}
+.sd-live .g-yr-name small{font-size:1.2cqw}
+.sd-live .g-yr-bar{font-size:1.3cqw}
+.sd-live-empty{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:var(--muted);font-size:2cqw;text-align:center}
+/* Messwert: Beschriftung, Zahl mit Einheit, Alter; die Farbe zeigt den Zustand (ok, warn, crit, stale) */
+.sd-value{container-type:size;overflow:hidden}
+.sd-val{width:100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:4cqh 4cqw;gap:2cqh;--sv:var(--text)}
+.sd-val-ok{--sv:var(--ok,var(--text))}
+.sd-val-warn{--sv:var(--warn,var(--text))}
+.sd-val-crit{--sv:var(--err,var(--text))}
+.sd-val-stale{--sv:var(--muted)}
+.sd-val-label{font-size:min(14cqh,6cqw);color:var(--muted);line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sd-val-num{display:flex;align-items:baseline;justify-content:center;gap:.3em;max-width:100%;color:var(--sv);font-weight:800}
+.sd-val-text{font-size:min(42cqh,18cqw);line-height:1;font-variant-numeric:tabular-nums}
+.sd-val-unit{font-size:min(18cqh,7cqw);font-weight:600}
+.sd-val-age{font-size:min(10cqh,4.5cqw);color:var(--muted)}
+.sd-val-crit .sd-val-text::before,.sd-val-warn .sd-val-text::before{content:"\25B2\00a0";font-size:.5em;vertical-align:.3em}
+.sd-val-stale .sd-val-age{text-decoration:underline}
+/* QR-Code: immer dunkel auf hell, damit er sich scannen lässt (kein Farbschema) */
+.sd-qr{background:white;padding:3%;box-sizing:border-box;display:flex;align-items:center;justify-content:center}
+.sd-qr svg{display:block;width:100%;height:100%;shape-rendering:crispEdges}

@@ -171,7 +171,7 @@ func TestTerminalScriptWebsiteFunctions(t *testing.T) {
 	}
 	src := slidePlayerSource(t) // websiteFrameUrl und showableIndex im Player, cachePayload im Terminal
 	var fns []string
-	for _, name := range []string{"websiteFrameUrl", "showableIndex", "cachePayload"} {
+	for _, name := range []string{"websiteFrameUrl", "slideHasData", "showableIndex", "cachePayload"} {
 		m := regexp.MustCompile(`(?s)\n  function ` + name + `\(.*?\n  \}\n`).Find(src)
 		if m == nil {
 			t.Fatalf("Funktion %s nicht gefunden", name)

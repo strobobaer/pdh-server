@@ -102,3 +102,46 @@ test('Ein einziger schlichter Absatz wird wieder zu text, gestaltete bleiben run
   e = S.toDef(d, k, {}).pages[0].body.find((x) => x.id === 'einfach');
   assert.equal(e.text, undefined); assert.equal(e.runs[0].para, 'li');
 });
+
+// ---- Datenobjekte (Paket 2) ----
+
+const dataDef = () => {
+  const d = def();
+  d.pages[0].body = [
+    { type: 'live', id: 'vorgang', x: 10, y: 40, w: 150, h: 100, live: { kind: 'vorgaenge', show_faults: true, show_tickets: true, infra_ids: ['01a18200-0000-7000-8000-0000000000ab'] } },
+    { type: 'value', id: 'wert', x: 170, y: 40, w: 60, h: 40, value: { src: 'meter', ref: '01a18200-0000-7000-8000-0000000000cd', decimals: 1, warn: 80, crit: 95, dir: 'above' }, style: { bg: '#112233' } },
+    { type: 'qr', id: 'qr', x: 240, y: 40, w: 50, h: 50, text: 'https://example.org/x' },
+  ];
+  return d;
+};
+
+test('Datenobjekte: Live, Messwert und QR werden eigene Arten des Kerns, nicht „keep“', () => {
+  const b = S.toKernDoc(dataDef()).pages[0].body;
+  assert.equal(b.find((o) => o.id === 'vorgang').type, 'live');
+  assert.equal(b.find((o) => o.id === 'vorgang').live.kind, 'vorgaenge');
+  assert.equal(b.find((o) => o.id === 'wert').type, 'value');
+  assert.equal(b.find((o) => o.id === 'wert').value.crit, 95);
+  assert.equal(b.find((o) => o.id === 'wert').style.bg, '#112233');
+  assert.equal(b.find((o) => o.id === 'qr').type, 'qr');
+  assert.equal(b.find((o) => o.id === 'qr').text, 'https://example.org/x');
+});
+
+test('Datenobjekte: hin und zurück bleibt gleich, auch Schwellen und Quellen', () => {
+  const d = dataDef();
+  const out = S.toDef(d, S.toKernDoc(d), { bg: '#000000', fg: '#d0d0d0', font: 'system' });
+  const get = (doc, id) => doc.pages[0].body.find((o) => o.id === id);
+  assert.deepEqual(get(out, 'vorgang').live, get(d, 'vorgang').live);
+  assert.deepEqual(get(out, 'wert').value, get(d, 'wert').value);
+  assert.equal(get(out, 'qr').text, 'https://example.org/x');
+  assert.equal(get(out, 'vorgang').type, 'live');
+  assert.equal(get(out, 'wert').style.bg, '#112233');
+});
+
+test('Datenobjekte: ein Live-Objekt ohne Einstellungen bleibt ein unverändertes Fremdobjekt', () => {
+  const d = def();
+  d.pages[0].body = [{ type: 'live', id: 'alt', x: 0, y: 0, w: 320, h: 180 }];
+  const k = S.toKernDoc(d);
+  assert.equal(k.pages[0].body[0].type, 'keep');
+  const out = S.toDef(d, k, {});
+  assert.deepEqual(out.pages[0].body[0], d.pages[0].body[0]);
+});

@@ -105,7 +105,8 @@ var constructionLabelSites = map[string]map[string]string{
 // („Datei Funktion“ → Grund).
 var constructionLabelSQLExempt = map[string]string{
 	"assignment_new.go AssignmentNewPage": "liest vom IT-Gerät nur den Namen; die Anlagen-Joins gehören zu Vorgängen (sightSQL, Aufgabe 3)",
-	"perm_gate.go recordDeptQuery":        "nur Abteilungen über die Anlage für die Rechteprüfung (Abfragen aus recordDeptQuery), keine Ausgabe einer Anlage",
+	"design_slide_data.go DesignSlidePick": "Auswahl für Folienobjekte: Messstellen und Anlagen im Bau, die die Person nicht sehen darf, werden vor der Ausgabe verworfen (maySeeInfraRec / withoutBlocked)",
+	"perm_gate.go recordDeptQuery":       "nur Abteilungen über die Anlage für die Rechteprüfung (Abfragen aus recordDeptQuery), keine Ausgabe einer Anlage",
 	"perm_gate.go recordDepartmentsBatch": "nur Abteilungen über die Anlage für die Rechteprüfung (Abfragen aus recordDeptQuery), keine Ausgabe einer Anlage",
 	"view_rights.go viewDepartments":      "nur Abteilungen über die Anlage für die Rechteprüfung (Abfragen aus recordDeptQuery), keine Ausgabe einer Anlage",
 	"view_rights.go allRecordDepartments": "nur Abteilungen über die Anlage für die Rechteprüfung (Abfragen aus recordDeptQuery), keine Ausgabe einer Anlage",

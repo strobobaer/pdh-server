@@ -396,7 +396,7 @@ func TestWorkKindsNotCacheable(t *testing.T) {
 		t.Skip("node fehlt")
 	}
 	var fns []string
-	for _, name := range []string{"showableIndex", "cachePayload"} {
+	for _, name := range []string{"slideHasData", "showableIndex", "cachePayload"} {
 		m := regexp.MustCompile(`(?s)\n  function ` + name + `\(.*?\n  \}\n`).Find(src)
 		if m == nil {
 			t.Fatalf("Funktion %s nicht gefunden", name)
@@ -432,7 +432,7 @@ console.log(out.join('\n'));
 func TestWorkPlayerSafe(t *testing.T) {
 	js := string(slidePlayerSource(t))
 	i := strings.Index(js, "var drawTasks = function")
-	j := strings.Index(js, "var draw = function")
+	j := strings.Index(js, "function mount(")
 	if i < 0 || j < i {
 		t.Fatal("drawTasks/drawYear nicht gefunden")
 	}
@@ -443,7 +443,7 @@ func TestWorkPlayerSafe(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"/^#[0-9a-fA-F]{6}$/.test(it.color)", "/^#[0-9a-fA-F]{6}$/.test(b.color)", "/^#[0-9a-fA-F]{6}$/.test(l.color)",
-		"slice(0, 14)", "pct(b.l)", "pct(b.w)", "reloadTimer = setInterval"} {
+		"slice(0, 14)", "pct(b.l)", "pct(b.w)", "timers.push(setInterval", "clearTimers = function"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("fehlt: %s", want)
 		}

@@ -212,8 +212,9 @@ func (h *Handler) loadSlideDocs(ctx context.Context, docIDs []string) (slideDocs
 // slideDocView: die Folien so, wie der Bildschirm sie zeigt. Aus der freigegebenen Revision kommen die Einstellungen der
 // Live-Folien und der Inhalt der frei gestalteten; Anzeigezeiten blenden Folien aus. Mit dem Rückfallschalter
 // (forms.fallback.slides) gelten die alten Spalten und keine Anzeigezeiten. Freie Folien ohne lesbares Dokument entfallen.
-func (h *Handler) slideDocView(ctx context.Context, slides []terminalSlide, now time.Time) ([]terminalSlide, map[string]document.ScreenDoc, error) {
+func (h *Handler) slideDocView(ctx context.Context, slides []terminalSlide, now time.Time) ([]terminalSlide, map[string]document.ScreenDoc, map[string][]document.DataObject, error) {
 	screens := map[string]document.ScreenDoc{}
+	objs := map[string][]document.DataObject{} // Datenobjekte (Live, Messwert) der frei gestalteten Folien je Folie
 	if h.appSetting(ctx, settingFormsFallbackSlides, "0") == "1" {
 		out := slides[:0:0]
 		for _, s := range slides {
@@ -221,7 +222,7 @@ func (h *Handler) slideDocView(ctx context.Context, slides []terminalSlide, now 
 				out = append(out, s)
 			}
 		}
-		return out, screens, nil
+		return out, screens, objs, nil
 	}
 	var ids []string
 	for _, s := range slides {
@@ -231,11 +232,11 @@ func (h *Handler) slideDocView(ctx context.Context, slides []terminalSlide, now 
 	}
 	docs, err := h.loadSlideDocs(ctx, ids)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	rules, err := h.loadShowRules(ctx, ids)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	vars := h.slideScreenVars(ctx, now)
 	var out []terminalSlide
@@ -267,6 +268,12 @@ func (h *Handler) slideDocView(ctx context.Context, slides []terminalSlide, now 
 			}
 			v["title"], v["doc_name"] = s.Title, s.Title
 			screens[s.ID] = document.RenderScreen(def, v)
+				if d := def.DataObjects(); len(d) > 0 {
+					objs[s.ID] = d
+				}
+				if d := def.DataObjects(); len(d) > 0 {
+					objs[s.ID] = d
+				}
 			if at := docs.released[s.DocumentID]; at.After(s.UpdatedAt) {
 				s.UpdatedAt = at
 			}
@@ -286,7 +293,7 @@ func (h *Handler) slideDocView(ctx context.Context, slides []terminalSlide, now 
 		}
 		out = append(out, s)
 	}
-	return out, screens, nil
+	return out, screens, objs, nil
 }
 
 // slideScreenVars: die Platzhalter einer frei gestalteten Folie – keine Daten des Betriebs, nur Firmenzeile und Datum.
@@ -307,3 +314,4 @@ func screenJSON(d document.ScreenDoc) json.RawMessage {
 	}
 	return b
 }
+

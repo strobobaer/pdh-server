@@ -16,6 +16,7 @@ const testSlideDocID = "01a18200-0000-7000-8000-0000000000cd"
 func TestDesignSlideWritesAreGated(t *testing.T) {
 	for _, path := range []string{
 		"/design/d/" + testSlideDocID + "/save",
+		"/design/d/" + testSlideDocID + "/preview",
 		"/design/d/" + testSlideDocID + "/duplicate",
 		"/design/d/" + testSlideDocID + "/assets",
 		"/design/slides/new",

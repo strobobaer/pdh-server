@@ -28,7 +28,7 @@ func slidePlayerSource(t *testing.T) []byte {
 // Die Erwartungswerte der Helfer sind das Verhalten, das das Terminal schon vor der Auslagerung hatte.
 func TestSlidePlayerShared(t *testing.T) {
 	src := slidePlayerSource(t)
-	harness := extractJSFuncs(t, src, "nextSlideIndex", "slideDurationMs", "showableIndex") + `
+	harness := extractJSFuncs(t, src, "nextSlideIndex", "slideDurationMs", "slideHasData", "showableIndex") + `
 const out = [];
 const eq = (got, want, what) => { if (got !== want) out.push(what + ': ' + got + ' statt ' + want); };
 const three = [{id: 'a'}, {id: 'b'}, {id: 'c'}];
@@ -43,6 +43,8 @@ eq(showableIndex([leer, text], 0, false), 0, 'leere Vorgänge-Folie bleibt zeigb
 eq(showableIndex([web, text], 0, true), 1, 'offline überspringt Website');
 eq(showableIndex([web, text], 0, false), 0, 'online zeigt Website');
 eq(showableIndex([web], 0, true), -1, 'nur Website, offline');
+eq(showableIndex([{kind:'dokument',values:{o1:{text:'1'}}}, text], 0, true), 1, 'Folie mit Datenobjekten entfällt offline');
+eq(showableIndex([{kind:'dokument'}, text], 0, true), 0, 'freie Folie ohne Daten bleibt offline zeigbar');
 if (out.length) console.log(out.join('\n'));`
 	runNode(t, harness)
 	ui := readStatic(t, "../../web/static/ui/pdh-slides.js")
