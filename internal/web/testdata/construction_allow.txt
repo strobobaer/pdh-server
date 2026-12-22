@@ -66,3 +66,4 @@ protocol_build.go	kein Vorgang	Protokollierung: Daten eines einzelnen Wartungsau
 stocktake_campaign.go	B2	Lager: Gesamtinventur zeigt Positionen eines Teils nur, wenn die Person die Lagerorte des Teils sehen darf (campaignPartVisible: recordDepartmentsBatch + hasPermIn, wie stocktake_list.go)
 milestones.go	kein Vorgang	Meilensteine: nur Zählung der Aufgaben je Meilenstein (Sperre über projectTaskLock) und Ja/Nein „Automatik aktiv“
 forms_instances.go	kein Vorgang	Ausfüllformulare: Abteilung der Instanz (formInstDept) und Recht dort (hasPermDept über hasPermIn, damit die Stammabteilung eines Administrators gilt); die Instanz ist kein Vorgang mit Anlage, die Bau-Sperre trifft sie nicht
+completion_downtime.go	kein Vorgang	Stillstandszeit im Abschluss-Assistenten: liest nur die Anlagenkennung der Störung, die schon completionKind (Recht, Bau-Sperre, Beteiligung) durchlaufen hat; das Recht downtime.edit prüft hasPermRec an der Anlage

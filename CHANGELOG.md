@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.322] – 2026-12-22
+
+### Neu
+- Im Abschluss-Assistenten einer Störung gibt es im letzten Schritt das Feld „Stillstandszeit“ (Minuten, mit Schnellwahl und freiwilligem Grund): Mit „Fertig“ entsteht an der Anlage ein Stillstand, der beim Fertigmelden endet; leer oder 0 heißt kein Stillstand. Das Feld gibt es am Rechner, auf der Tafel und am Terminal, nur mit dem Recht „Stillstände bearbeiten“ für die Anlage. Ist zur Störung schon ein Stillstand da oder überschneidet sich einer an der Anlage, wird kein zweiter angelegt.
+
 ## [0.82.319] – 2026-12-22
 
 ### Geändert
