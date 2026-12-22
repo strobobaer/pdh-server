@@ -103,7 +103,7 @@
 <form method="POST" action="/sync/{{$p.ID}}/ack-web" class="sy-ack-form">
 <fieldset class="sy-fb-set"{{if not $edit}} disabled{{end}}>
   <div class="card sy-fb-card">
-    <div class="card-title"><span><i class="ti ti-message-reply"></i> {{t "Eingangsbestätigung"}}</span></div>
+    <div class="card-title"><span><i class="ti ti-message"></i> {{t "Eingangsbestätigung"}}</span></div>
     <div class="sy-note sy-fb-gap">{{t "Wird eine Störung oder ein Ticket aus dem Fremdsystem neu im PDH angelegt, schreibt der Abgleich einmal diesen Kommentar dazu. Bei Änderungen, bei früher angelegten Meldungen und beim Anwenden auf bisherige Importe kommt er nicht."}}</div>
     <label class="sy-fb-switch" for="sy-ack-on"><input type="checkbox" id="sy-ack-on" name="ack_enabled" value="1"{{if $a.Enabled}} checked{{end}}{{if not $edit}} disabled{{end}}> {{t "Beim Anlegen automatisch antworten"}}</label>
     <div class="form-group"><label class="form-label" for="sy-ack-text">{{t "Text der Antwort"}}</label>
