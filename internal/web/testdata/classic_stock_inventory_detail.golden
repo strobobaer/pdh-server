@@ -34,6 +34,11 @@
 </div>
 
 
+<span hidden data-pins data-kind="part" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden."></span>
+<script src="/vendor/V/ui/pdh-pins.js"></script>
+
+<div class="rec-panes">
+
 <div class="rec-pane" data-pane="overview">
   <div class="kpis">
     <div class="kpi"><div class="v" style="color:var(--green)">6 <span class="res-q" title="reserviert (bereits abgebucht)">(4)</span></div><div class="l">Bestand (Stk) · in Klammern reserviert</div></div>
@@ -109,6 +114,7 @@
   </div>
 </div>
 
+<div class="rec-pin-dock" data-pin-dock></div>
 
 
 <div class="rec-pane" data-pane="master">
@@ -674,6 +680,7 @@ if(!window.__directoryPickerInitialized){
 </div>
 
 </div>
+</div>
 
 ===== readonly_stock =====
 
@@ -710,6 +717,11 @@ if(!window.__directoryPickerInitialized){
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+
+<span hidden data-pins data-kind="part" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden."></span>
+<script src="/vendor/V/ui/pdh-pins.js"></script>
+
+<div class="rec-panes">
 
 <div class="rec-pane" data-pane="overview">
   <div class="kpis">
@@ -765,6 +777,7 @@ if(!window.__directoryPickerInitialized){
   </div>
 </div>
 
+<div class="rec-pin-dock" data-pin-dock></div>
 
 
 
@@ -866,5 +879,6 @@ if(!window.__directoryPickerInitialized){
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
 </div>
 
+</div>
 </div>
 

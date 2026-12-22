@@ -31,24 +31,17 @@
   </form>
   {{else}}
 
-  {{if .NewFrame}}{{/* neuer Rahmen: Reiter im Menüband und als Auswahl, wie beim Material */}}
-  <label class="wt-tabsel"><span>{{t "Reiter"}}</span><select class="form-input" onchange="location.href=this.value">
-    <option value="/lab/{{.O.ID}}"{{if eq .Tab "overview"}} selected{{end}}>{{t "Übersicht"}}</option>
-    <option value="/lab/{{.O.ID}}?tab=values"{{if eq .Tab "values"}} selected{{end}}>{{t "Werte"}}</option>
-    {{if .MayEdit}}<option value="/lab/{{.O.ID}}?tab=import"{{if eq .Tab "import"}} selected{{end}}>{{t "Import"}}</option>{{end}}
-    <option value="/lab/{{.O.ID}}?tab=protocol"{{if eq .Tab "protocol"}} selected{{end}}>{{t "Protokoll"}}</option>
-    <option value="/lab/{{.O.ID}}?tab=history"{{if eq .Tab "history"}} selected{{end}}>{{t "Historie"}}</option>
-  </select></label>
-  {{else}}
-  <div class="list-tabs" role="tablist">
-    <a href="/lab/{{.O.ID}}" class="{{if eq .Tab "overview"}}active{{end}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
-    <a href="/lab/{{.O.ID}}?tab=values" class="{{if eq .Tab "values"}}active{{end}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Werte"}}</a>
-    {{if .MayEdit}}<a href="/lab/{{.O.ID}}?tab=import" class="{{if eq .Tab "import"}}active{{end}}"><i class="ti ti-file-import" aria-hidden="true"></i> {{t "Import"}}</a>{{end}}
-    <a href="/lab/{{.O.ID}}?tab=protocol" class="{{if eq .Tab "protocol"}}active{{end}}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Protokoll"}}</a>
-    <a href="/lab/{{.O.ID}}?tab=history" class="{{if eq .Tab "history"}}active{{end}}"><i class="ti ti-history" aria-hidden="true"></i> {{t "Historie"}}</a>
+  {{/* Reiter wie in einem Browser mit Haken „Dauerhaft anzeigen“ (Kombinationsansicht, pdh-pins.js); jeder Reiter lädt die Seite neu */}}
+  <div class="rec-tabs rec-tabs-pin" role="tablist">
+    <a class="rec-tab{{if eq .Tab "overview"}} active{{end}}" data-pin-tab="overview" href="/lab/{{.O.ID}}"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Übersicht"}}</a>
+    <a class="rec-tab{{if eq .Tab "values"}} active{{end}}" data-pin-tab="values" href="/lab/{{.O.ID}}?tab=values"><i class="ti ti-table" aria-hidden="true"></i> {{t "Werte"}}</a>
+    {{if .MayEdit}}<a class="rec-tab{{if eq .Tab "import"}} active{{end}}" data-pin-tab="import" href="/lab/{{.O.ID}}?tab=import"><i class="ti ti-file-import" aria-hidden="true"></i> {{t "Import"}}</a>{{end}}
+    <a class="rec-tab{{if eq .Tab "protocol"}} active{{end}}" data-pin-tab="protocol" href="/lab/{{.O.ID}}?tab=protocol"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Protokoll"}}</a>
+    <a class="rec-tab{{if eq .Tab "history"}} active{{end}}" data-pin-tab="history" href="/lab/{{.O.ID}}?tab=history"><i class="ti ti-history" aria-hidden="true"></i> {{t "Historie"}}</a>
   </div>
-  {{end}}
+  {{template "rec-pins" "lab"}}
 
+  <div class="rec-panes" data-pins-fetch><div class="rec-pane active" data-pins-body>
   {{if eq .Tab "overview"}}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--sp-3);align-items:start">
       <div class="card">{{template "lab-brief" .Brief}}
@@ -126,6 +119,7 @@
       {{range .Events}}<li><b>{{.When}}</b> · {{.Text}}{{if .By}} <span class="rec-sub">· {{.By}}</span>{{end}}</li>{{end}}</ul>
     {{else}}<p class="rec-sub">{{t "Noch keine Einträge."}}</p>{{end}}</div>
   {{end}}
+  </div></div>
   {{end}}
 </div>
 {{end}}

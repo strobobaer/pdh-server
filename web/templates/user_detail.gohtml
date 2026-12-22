@@ -39,6 +39,8 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+{{template "rec-pins" "user"}}
+<div class="rec-panes">
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
   <div class="rec-grid">
@@ -162,6 +164,7 @@
   {{end}}
 </div>
 
+<div class="rec-pin-dock" data-pin-dock></div>
 <!-- ── Stammdaten (alles in einem Formular, wie bei den übrigen Modulen) ── -->
 {{if .CanEditMaster}}{{if $u.IsExternal}}{{template "user-external-pane" .}}{{else}}
 <div class="rec-pane" data-pane="master">
@@ -683,6 +686,7 @@
 
 <!-- ── Historie ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "user" "ID" $u.ID)}}</div>
+</div>
 {{end}}
 
 {{define "user-qual-form"}}

@@ -293,8 +293,8 @@
   // ── Auswahl „Reiter“ unter dem Detailkopf (die Reiterleiste ist im Baum-Modus ausgeblendet) ──
   var bar = wt.querySelector('.wt-main .rec-tabs');
   var tabs = bar ? arr(bar.children).filter(function (c) { return c.classList.contains('rec-tab') && c.hasAttribute('data-tab'); }) : [];
-  // Vorgänge mit Kartenreihe (Störung, Ticket, Aufgabe, Wartung) behalten die Reiterleiste mit Haken (pdh-side.js): keine Auswahlliste
-  if (tabs.length && !wt.querySelector('[data-side]')) {
+  // Alle Detailansichten behalten die Reiterleiste mit Haken „Dauerhaft anzeigen“ (pdh-pins.js, Platzhalter [data-pins]): keine Auswahlliste
+  if (tabs.length && !wt.querySelector('[data-pins]')) {
     var lab = document.createElement('label');
     lab.className = 'wt-tabsel';
     var cap = document.createElement('span');

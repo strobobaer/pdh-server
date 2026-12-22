@@ -49,6 +49,8 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+{{template "rec-pins" "part"}}
+<div class="rec-panes">
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
   <div class="kpis">
@@ -100,6 +102,7 @@
   </div>
 </div>
 
+<div class="rec-pin-dock" data-pin-dock></div>
 <!-- ── Stammdaten ── -->
 {{if .CanEdit}}
 <div class="rec-pane" data-pane="master">
@@ -431,6 +434,7 @@
 <!-- ── Historie ── -->
 <div class="rec-pane" data-pane="history">
   {{template "record-history-slot" (dict "Module" "part" "ID" $p.ID)}}
+</div>
 </div>
 {{end}}
 

@@ -101,9 +101,9 @@ var workDetailTabs = map[string][]workTab{
 	"task": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
 		{"msgs", "Meldungen", "ti-message"}, {"parts", "Ersatzteile", "ti-package"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
 		{"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
-	"maintenance": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"parts", "Ersatzteile", "ti-package"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
-		{"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
-	"setup": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"},
+	"maintenance": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"msgs", "Meldungen", "ti-message"}, {"parts", "Ersatzteile", "ti-package"}, {"time", "Zeit", "ti-clock"}, {"fields", "Feldsätze", "ti-forms"},
+		{"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"}, {"history", "Historie", "ti-history"}},
+	"setup": {{"overview", "Übersicht", "ti-layout-dashboard"}, {"edit", "Bearbeiten", "ti-edit"}, {"msgs", "Meldungen", "ti-message"},
 		{"fields", "Feldsätze", "ti-forms"}, {"docs", "Dokumente", "ti-paperclip"}, {"links", "Verknüpfungen", "ti-link"},
 		{"history", "Historie", "ti-history"}},
 }

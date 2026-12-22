@@ -22,13 +22,16 @@
 <div hx-get="/work/maintenance/{{.Task.ID}}/wait" hx-trigger="load" hx-swap="outerHTML"></div>
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="msgs" href="?tab=msgs"><i class="ti ti-message"></i> Meldungen</a>
   <a class="rec-tab" data-tab="parts" href="?tab=parts"><i class="ti ti-package"></i> Ersatzteile</a>
   <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+{{template "rec-pins" "maintenance"}}
 <div class="rec-panes">
 <div class="rec-pane" data-pane="overview">
 <div id="md-edit" class="card" style="display:none">
@@ -119,8 +122,8 @@
     </div>
     {{end}}
 
-    {{/* Maßnahmen, Meldungen, Kommentare und Dokumente (Fotos, Hochladen) in einer Kartenreihe mit Auswahlknöpfen */}}
-    {{template "rec-side-tabs" (dict "Kind" "maintenance" "ID" .Task.ID "Module" "maintenance_task" "Cause" false "DocsID" true)}}
+    {{/* hier docken die Meldungen (immer) und die angehakten Reiter an (pdh-pins.js) */}}
+    <div class="rec-pin-dock" data-pin-dock></div>
   </div>
 
   <div>
@@ -165,6 +168,16 @@
 <!-- ── Zeit: gebuchte Zeit am Auftrag (gebucht wird im Fertigstellen-Assistenten) ── -->
 <div class="rec-pane" data-pane="time"><div class="card"><div class="tt-wrap" hx-get="/time/ziel/maintenance/{{.Task.ID}}" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">Wird geladen …</p></div></div></div>
 <div class="rec-pane" data-pane="fields"><div class="card">{{template "record-fields-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}</div></div>
+<div class="rec-pane" data-pane="msgs">
+  {{template "record-msgs-slot" (dict "Kind" "maintenance" "ID" .Task.ID)}}
+</div>
+<div class="rec-pane" data-pane="docs">
+  <div class="card">
+    <div class="card-title"><i class="ti ti-paperclip"></i> {{t "Fotos & Dokumente"}}</div>
+    <div id="attachments-{{.Task.ID}}" data-attach-ref="maintenance_task:{{.Task.ID}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
+    {{template "work-upload-buttons" (dict "Module" "maintenance_task" "ID" .Task.ID)}}
+  </div>
+</div>
 <div class="rec-pane" data-pane="links">{{template "record-links-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}</div>
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}</div>
 </div>

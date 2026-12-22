@@ -60,6 +60,11 @@
 </div>
 
 
+<span hidden data-pins data-kind="user" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden."></span>
+<script src="/vendor/V/ui/pdh-pins.js"></script>
+
+<div class="rec-panes">
+
 <div class="rec-pane" data-pane="overview">
   <div class="rec-grid">
     <div class="card" style="margin:0">
@@ -106,6 +111,7 @@
   
 </div>
 
+<div class="rec-pin-dock" data-pin-dock></div>
 
 
 
@@ -201,6 +207,7 @@
 <div class="rec-pane" data-pane="history">
 <div hx-get="/records/history/user/u1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
   <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
 </div>
 </div>
 |

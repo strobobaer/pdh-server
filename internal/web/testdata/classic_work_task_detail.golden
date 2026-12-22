@@ -43,6 +43,10 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+
+<span hidden data-pins data-kind="task" data-label="Dauerhaft anzeigen" data-tip="In der Kombinationsansicht neben dem gewählten Reiter anzeigen" data-clear="Kombinationsansicht beenden" data-loading="Wird geladen…" data-failed="Konnte nicht geladen werden."></span>
+<script src="/vendor/V/ui/pdh-pins.js"></script>
+
 <div class="rec-panes">
 
 <div class="rec-pane" data-pane="overview">
@@ -65,31 +69,7 @@
     </div>
 
     
-    
-<section class="rec-side" data-pin-label="Dauerhaft anzeigen" data-side="task:a1" data-side-cause="1" aria-label="Maßnahmen, Meldungen, Kommentare, Dokumente und Ursachen">
-  <div class="rec-side-bar" role="tablist" aria-label="Anzeige wählen">
-    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-actions-a1" data-side-tab="actions" aria-controls="rec-side-actions-a1" aria-selected="false" tabindex="-1">Maßnahmen <b data-side-n></b></button>
-    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-chat-a1" data-side-tab="chat" aria-controls="rec-side-chat-a1" aria-selected="false" tabindex="-1">Meldungen <b data-side-n></b></button>
-    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-comments-a1" data-side-tab="comments" aria-controls="rec-side-comments-a1" aria-selected="false" tabindex="-1">Kommentare <b data-side-n></b></button>
-    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-docs-a1" data-side-tab="docs" aria-controls="rec-side-docs-a1" aria-selected="false" tabindex="-1">Dokumente <b data-side-n></b></button>
-    <button type="button" role="tab" class="rec-side-tab" id="rec-side-tab-cause-a1" data-side-tab="cause" aria-controls="rec-side-cause-a1" aria-selected="false" tabindex="-1">Ursachen <b data-side-n></b></button>
-  </div>
-  <div class="card rec-side-card">
-    <div class="rec-sub rec-side-load" data-side-loader hx-get="/work/task/a1/feed?view=side" hx-trigger="intersect once" hx-swap="outerHTML">Wird geladen…</div>
-    <div class="rec-side-pane" role="tabpanel" id="rec-side-docs-a1" aria-labelledby="rec-side-tab-docs-a1" data-side-pane="docs" tabindex="0" hidden>
-      <div data-attach-ref="task:a1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
-      
-<div style="display:flex;gap:8px;flex-wrap:wrap">
-  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
-  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
-  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)" data-max-total-mb="60"></label>
-</div>
-
-    </div>
-  </div>
-</section>
-<script src="/vendor/V/ui/pdh-side.js"></script>
-
+    <div class="rec-pin-dock" data-pin-dock></div>
   </div>
 
   <div>

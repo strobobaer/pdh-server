@@ -143,38 +143,6 @@
   je mit Vermerk der Art) samt Eingabe „Neue Meldung“. Die Ersatzteile haben einen eigenen Reiter.
   Läuft ohne pdh-feed.js (htmx), also auch im klassischen Rahmen.
 */}}
-{{/*
-  Kartenreihe der Übersicht (0.82.320, ?view=side): Felder Maßnahmen, Meldungen (Chat), Kommentare und
-  Ursachen/Lösung – je ein Feld (role=tabpanel, zunächst hidden). Leiste, Auswahl, Zähler und das Feld
-  „Dokumente“ gehören zum Baustein rec-side-tabs; pdh-side.js schaltet um. Die Eingabe sendet an dieselbe
-  Adresse und ersetzt diesen Block (hx-target closest .rec-side-data).
-*/}}
-{{define "wa-side"}}
-{{$d := .}}
-<div class="rec-side-data" data-side-for="{{.ID}}"{{if .DocsOn}} data-side-docs="{{.DocsTotal}}"{{end}}>
-  <link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">
-  {{if .SideErr}}<p class="wa-feed-err" role="alert">{{t .SideErr}}</p>{{end}}
-  {{range .Side}}
-  <div class="rec-side-pane" role="tabpanel" id="rec-side-{{.Key}}-{{$d.ID}}" aria-labelledby="rec-side-tab-{{.Key}}-{{$d.ID}}" data-side-pane="{{.Key}}" data-n="{{.Total}}" tabindex="0" hidden>
-    {{if .Arts}}
-    <form class="wa-feed-add wa-feed-inline" method="post" action="{{$d.PostURL}}" hx-post="{{$d.PostURL}}" hx-target="closest .rec-side-data" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
-      {{$art := .Art}}
-      {{if eq (len .Arts) 1}}{{range .Arts}}<input type="hidden" name="art" value="{{.Key}}">{{end}}
-      {{else}}<label class="wa-new-lbl" for="rec-side-art-{{.Key}}-{{$d.ID}}">{{t "Art der Meldung"}}</label>
-      <select id="rec-side-art-{{.Key}}-{{$d.ID}}" name="art" class="wa-feed-art">{{range .Arts}}<option value="{{.Key}}"{{if eq .Key $art}} selected{{end}}>{{t .Label}}</option>{{end}}</select>{{end}}
-      <label class="wa-new-lbl" for="rec-side-text-{{.Key}}-{{$d.ID}}">{{t "Text"}}</label>
-      <textarea id="rec-side-text-{{.Key}}-{{$d.ID}}" name="text" class="wa-feed-text-in" rows="3" maxlength="{{$d.MaxLen}}" required>{{.Draft}}</textarea>
-      {{if .Error}}<p class="wa-feed-err" role="alert">{{t .Error}}</p>{{end}}
-      <div class="wa-new-btns"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Hinzufügen"}}</button></div>
-    </form>
-    {{else if .Note}}<p class="rec-sub wa-feed-note">{{t .Note}}</p>{{end}}
-    {{template "wa-feed-list" (dict "Es" .Entries "Empty" .Total)}}
-    {{if gt .Total (len .Entries)}}<p class="rec-sub wa-feed-note">{{t "Gezeigt werden die neuesten 200 Einträge."}}</p>{{end}}
-  </div>
-  {{end}}
-</div>
-{{end}}
-
 {{define "record-msgs-slot"}}
 <div class="card rec-msgs" hx-get="/work/{{.Kind}}/{{.ID}}/feed?view=msgs" hx-trigger="intersect once" hx-swap="innerHTML">
   <div class="rec-sub">{{t "Meldungen werden geladen…"}}</div>

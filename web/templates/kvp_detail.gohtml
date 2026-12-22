@@ -216,6 +216,7 @@
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti {{kindIcon "kvp"}}"></i> Vorschlag</a>
   <a class="rec-tab" data-tab="assess" href="?tab=assess"><i class="ti ti-scale"></i> Bewertung</a>
   <a class="rec-tab" data-tab="pdca" href="?tab=pdca"><i class="ti ti-refresh"></i> PDCA &amp; Maßnahmen <b>{{$k.ActionsDone}}/{{$k.ActionsTotal}}</b></a>
+  <a class="rec-tab" data-tab="msgs" href="?tab=msgs"><i class="ti ti-message"></i> Meldungen</a>
   <a class="rec-tab" data-tab="comments" href="?tab=comments"><i class="ti ti-message"></i> Kommentare <b>{{.CommentCount}}</b></a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Vorher/Nachher</a>
@@ -223,6 +224,8 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+{{template "rec-pins" "kvp"}}
+<div class="rec-panes">
 <!-- ── Vorschlag ── -->
 <div class="rec-pane" data-pane="overview">
 <div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
@@ -247,6 +250,7 @@
       </form>
     </details>
     {{end}}
+    <div class="rec-pin-dock" data-pin-dock></div>
   </div>
   <div class="card">
     <div class="card-title">Details</div>
@@ -376,6 +380,9 @@
 </div>
 </div>
 
+<!-- ── Meldungen ── -->
+<div class="rec-pane" data-pane="msgs">{{template "record-msgs-slot" (dict "Kind" "kvp" "ID" $k.ID)}}</div>
+
 <!-- ── Kommentare ── -->
 <div class="rec-pane" data-pane="comments">
   <p class="rec-sub" style="margin-bottom:8px">Fragen und Ideen zum Vorschlag gehören hierher.</p>
@@ -406,6 +413,7 @@
 
 <!-- ── Historie ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "kvp" "ID" $k.ID)}}</div>
+</div>
 {{end}}
 
 {{/* Eine Maßnahme der Karte „Do“; Abhaken und Löschen bleiben in jeder Zeile, auch in aufgeklappten Gruppen. */}}
