@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"pdh/internal/modules/document"
 )
 
 func TestCode128Patterns(t *testing.T) {
@@ -172,6 +174,31 @@ func TestLabelRotatedExtrasOutputs(t *testing.T) {
 	pdf0, _ := labelsPDF([]labelItem{it}, s, 1, 0, true, labelLayouts{"part": &l0})
 	if pdfPageContent(t, pdf) == pdfPageContent(t, pdf0) {
 		t.Fatal("PDF zeigt keine Drehung")
+	}
+}
+
+// Dokument-Abbildung: hin und zurück, und die Prüfung des Dokumentenmoduls lässt die neuen Objekte zu.
+func TestLabelDocRoundTripExtras(t *testing.T) {
+	s, l := extrasLayout()
+	l.sanitize(s)
+	def := labelDocDefinition(s, l.Elements)
+	if ps := document.Validate(document.Kind("label.part"), def); len(ps) > 0 {
+		t.Fatalf("Prüfung: %+v", ps)
+	}
+	raw, _ := json.Marshal(def)
+	var back document.Definition
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, els := labelFromDefinition(back)
+	if len(els) != len(l.Elements) {
+		t.Fatalf("Anzahl %d statt %d", len(els), len(l.Elements))
+	}
+	for i, e := range els {
+		w := l.Elements[i]
+		if e.Key != w.Key || e.ID != w.ID || e.Rot != w.Rot || e.Th != w.Th || e.Src != w.Src || e.Hri != w.Hri || e.Visible != w.Visible || e.Text != w.Text {
+			t.Errorf("Element %d weicht ab:\n  hin  %+v\n  rück %+v", i, w, e)
+		}
 	}
 }
 
