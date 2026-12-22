@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.336] – 2026-12-22
+
+### Geändert
+- Der hereinkommende Takt eines Abgleich-Profils (und der Abfragetakt über VPN) lässt sich jetzt auf 1 bis 30 Minuten einstellen (bisher 5 bis 30). Ist nichts gesetzt, bleibt es bei 5 Minuten.
+
+### Behoben
+- Im Abgleich (neuer Rahmen) stehen die sieben Schritte eines Profils (Quelle, Ziel, Zuordnungen, Kommentare, Rückmeldung, Test, Betrieb) wieder als Knöpfe oben im Profil; sie waren dort ausgeblendet.
+
 ## [0.82.334] – 2026-12-22
 
 ### Neu

@@ -175,7 +175,7 @@ func TestRunnerBackoffCapsAt15Min(t *testing.T) {
 
 func TestRunnerIntervalBounds5to30(t *testing.T) {
 	r := NewRunner(RunnerConfig{})
-	for minutes, want := range map[int]time.Duration{0: 5 * time.Minute, 1: 5 * time.Minute, 5: 5 * time.Minute,
+	for minutes, want := range map[int]time.Duration{0: 5 * time.Minute, 1: 1 * time.Minute, 3: 3 * time.Minute, 5: 5 * time.Minute,
 		12: 12 * time.Minute, 30: 30 * time.Minute, 31: 30 * time.Minute, 1440: 30 * time.Minute} {
 		if got := r.interval(nil, minutes); got != want {
 			t.Errorf("Takt %d min = %v, erwartet %v", minutes, got, want)
