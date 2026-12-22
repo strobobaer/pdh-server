@@ -489,6 +489,17 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	// Paket 3 (0.82.351): Standard ist die Zeichenfläche des Designers; ?alt=1 öffnet den alten Editor, der Rückfall-Schalter
+	// (Dokumente-Einstellungen) und ein fehlendes Recht design.edit lassen es beim alten Editor.
+	if q.Get("alt") != "1" && t.Rev > 0 {
+		if href := h.labelEditHref(r, t.ID); !strings.HasPrefix(href, "/labels/") {
+			if p := q.Get("part"); p != "" {
+				href += "?part=" + url.QueryEscape(p)
+			}
+			http.Redirect(w, r, href, http.StatusSeeOther)
+			return
+		}
+	}
 	d := LabelDesignerData{
 		BaseData: h.baseData(r, "labels-designer", "Etiketten-Designer", "Verwaltung"),
 		ID:       t.ID, Kind: t.Kind, KindLabel: labelKindLabel(t.Kind), Name: t.Name, Version: labelVersion(t.UpdatedAt),

@@ -1,0 +1,106 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Zeichenfläche des Etiketts (design_label.go): Kern des Designers + Profil Etikett. Farben nur über die Variablen (pdh-design-label.css). */}}
+<link rel="stylesheet" href="{{uiURL "pdh-designer.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-design-label.css"}}">
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{t "Etikett gestalten"}}</h1>
+  <div class="proto-actions">
+    <a class="btn btn-small" href="/design"><i class="ti ti-palette" aria-hidden="true"></i> {{t "Arbeitsplatz"}}</a>
+    <a class="btn btn-small" href="/labels/designer"><i class="ti ti-tags" aria-hidden="true"></i> {{t "Vorlagenliste"}}</a>
+  </div>
+</div>
+{{end}}
+<div class="dl-wrap" data-doc="{{index .Boot "id"}}">
+  <div class="dl-bar">
+    <input id="dl-name" class="form-input dl-name" maxlength="80" value="{{.Name}}" aria-label="{{t "Name der Vorlage"}}">
+    <span class="dl-kind">{{.KindLabel}}</span>
+    <button type="button" id="dl-save" class="btn btn-primary btn-small" disabled><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+    <span id="dl-status" class="dl-status" role="status" aria-live="polite"></span>
+    {{if .PrintURL}}<a class="btn btn-small" href="{{.PrintURL}}" target="_blank" rel="noopener"><i class="ti ti-printer" aria-hidden="true"></i> {{t "Etiketten drucken"}}</a>{{end}}
+    <a class="btn btn-small" href="/labels/designer/{{index .Boot "id"}}?alt=1"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>
+  </div>
+  <div class="dl-size">
+    <label for="dl-size">{{t "Größe"}}</label>
+    <select id="dl-size" class="form-input"></select>
+    <input id="dl-w" class="form-input dl-num" type="number" step="0.1" aria-label="{{t "Breite (mm)"}}"> ×
+    <input id="dl-h" class="form-input dl-num" type="number" step="0.1" aria-label="{{t "Höhe (mm)"}}"> mm
+  </div>
+  <div id="dl-tools" class="dl-tools" role="toolbar" aria-label="{{t "Werkzeuge"}}"></div>
+  <div class="dl-grid">
+    <aside class="dl-side" aria-label="{{t "Felder"}}">
+      <h3 class="dl-h">{{t "Felder"}}</h3>
+      <ul id="dl-fields" class="dl-fields"></ul>
+    </aside>
+    <section class="dl-main" aria-label="{{t "Gestaltung des Etiketts"}}">
+      <div id="dl-canvas" class="dl-canvas"></div>
+    </section>
+    <aside id="dl-props" class="dl-props" aria-label="{{t "Eigenschaften"}}"></aside>
+  </div>
+  <section class="dl-preview" aria-label="{{t "Vorschau je Drucker"}}">
+    <h3 class="dl-h">{{t "Vorschau je Drucker"}}</h3>
+    <div id="dl-preview" role="status" aria-live="polite"></div>
+  </section>
+</div>
+<script id="dl-boot" type="application/json">{{.Boot}}</script>
+<script id="dl-t" type="application/json">{{dict
+    "Text" (t "Text")
+    "Nicht gespeichert" (t "Nicht gespeichert")
+    "Speichert …" (t "Speichert …")
+    "Gespeichert – das Etikett druckt jetzt in dieser Fassung." (t "Gespeichert – das Etikett druckt jetzt in dieser Fassung.")
+    "Das Speichern ist fehlgeschlagen." (t "Das Speichern ist fehlgeschlagen.")
+    "Keine Verbindung zum Server." (t "Keine Verbindung zum Server.")
+    "Eigene Größe" (t "Eigene Größe")
+    "Mehr Zusatzelemente hat ein Etikett nicht." (t "Mehr Zusatzelemente hat ein Etikett nicht.")
+    "Freitext" (t "Freitext")
+    "Linie" (t "Linie")
+    "Kasten" (t "Kasten")
+    "Barcode" (t "Barcode")
+    "Rückgängig" (t "Rückgängig")
+    "Wiederholen" (t "Wiederholen")
+    "Duplizieren" (t "Duplizieren")
+    "Löschen" (t "Löschen")
+    "Felder lassen sich ausblenden, nicht löschen." (t "Felder lassen sich ausblenden, nicht löschen.")
+    "Nach vorn" (t "Nach vorn")
+    "Nach hinten" (t "Nach hinten")
+    "Ganzes Etikett" (t "Ganzes Etikett")
+    "Name" (t "Name")
+    "Sichtbar" (t "Sichtbar")
+    "Links (mm)" (t "Links (mm)")
+    "Oben (mm)" (t "Oben (mm)")
+    "Breite (mm)" (t "Breite (mm)")
+    "Höhe (mm)" (t "Höhe (mm)")
+    "Drehung" (t "Drehung")
+    "Schriftgröße (pt)" (t "Schriftgröße (pt)")
+    "Fett" (t "Fett")
+    "Festbreite" (t "Festbreite")
+    "Ausrichtung" (t "Ausrichtung")
+    "Links" (t "Links")
+    "Zentriert" (t "Zentriert")
+    "Rechts" (t "Rechts")
+    "Zeilen (1–4)" (t "Zeilen (1–4)")
+    "Höchstens Zeichen (0 = egal)" (t "Höchstens Zeichen (0 = egal)")
+    "Vorsatz" (t "Vorsatz")
+    "Linie darunter" (t "Linie darunter")
+    "Strichstärke (mm)" (t "Strichstärke (mm)")
+    "Inhalt" (t "Inhalt")
+    "Fester Text" (t "Fester Text")
+    "Klartext darunter" (t "Klartext darunter")
+    "Code 128: nur Zeichen ohne Umlaute, höchstens 40." (t "Code 128: nur Zeichen ohne Umlaute, höchstens 40.")
+    "Etikett" (t "Etikett")
+    "Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Felder blendest du in der Liste links ein und aus." (t "Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Felder blendest du in der Liste links ein und aus.")
+    "Feld" (t "Feld")
+    "QR-Code" (t "QR-Code")
+    "Logo" (t "Logo")
+    "Objekt" (t "Objekt")
+    "{n} Objekte gewählt" (t "{n} Objekte gewählt")
+    "Wählen" (t "Wählen")
+    "Zusatzelemente" (t "Zusatzelemente")
+    "Die Vorschau lässt sich nicht laden." (t "Die Vorschau lässt sich nicht laden.")
+    "Keine Auffälligkeiten." (t "Keine Auffälligkeiten.")
+    "Barcode: kein gültiger Text" (t "Barcode: kein gültiger Text")
+}}</script>
+<script src="{{uiURL "pdh-designer.js"}}"></script>
+<script src="{{uiURL "pdh-designer-label.js"}}"></script>
+{{end}}

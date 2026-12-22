@@ -2,6 +2,9 @@ package web
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -26,6 +29,30 @@ func TestCode128Patterns(t *testing.T) {
 			t.Errorf("Muster %d = %d (%s)", v, o, p)
 		}
 		seen[p] = v
+	}
+}
+
+// Die Muster im Browser-Skript sind dieselben wie im Server (sonst zeigt der Designer andere Striche als der Druck).
+func TestCode128PatternsMatchScript(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh-designer-label.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)var PATTERNS = \[(.*?)\];`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("PATTERNS im Skript nicht gefunden")
+	}
+	got := regexp.MustCompile(`'(\d+)'`).FindAllSubmatch(m[1], -1)
+	if len(got) != len(code128Patterns) {
+		t.Fatalf("%d Muster im Skript, %d im Server", len(got), len(code128Patterns))
+	}
+	for i, g := range got {
+		if string(g[1]) != code128Patterns[i] {
+			t.Errorf("Muster %d: Skript %s, Server %s", i, g[1], code128Patterns[i])
+		}
+	}
+	if w, _ := code128Widths("A"); len(w) != 6*3+7 || w[0] != 2 || w[1] != 1 {
+		t.Errorf("Breiten von A: %v", w)
 	}
 }
 

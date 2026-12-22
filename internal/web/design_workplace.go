@@ -75,6 +75,7 @@ type designKindRow struct {
 // designDocRow: ein Dokument des Arbeitsplatzes.
 type designDocRow struct {
 	ID, Number, Name, KindLabel, Dept, State, Old string
+	Edit                                          string // Zeichenfläche des Designers (leer: noch keine für diese Art oder kein Recht)
 	Rev                                           int
 	CanEdit, CanRelease, CanDelete                bool
 }
@@ -97,7 +98,7 @@ func designOldEditor(kind, id string) (href, label string) {
 	case kind == string(document.KindSlide):
 		return "/terminal-slides", "Infobildschirm"
 	case document.IsLabel(document.Kind(kind)):
-		return "/labels/designer/" + id, "Etiketten-Designer"
+		return "/labels/designer/" + id + "?alt=1", "Etiketten-Designer"
 	}
 	return "/documents/" + id, "Formulare"
 }
@@ -184,6 +185,9 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 		row := designDocRow{ID: doc.ID, Number: doc.Number, Name: doc.Name, KindLabel: tr(d.Lang, kl), Dept: tr(d.Lang, dept),
 			State: tr(d.Lang, label), Old: oldHref, Rev: rev,
 			CanEdit: h.designHas(r, permDesignEdit, doc), CanRelease: h.designHas(r, permDesignRelease, doc), CanDelete: h.designHas(r, permDesignDelete, doc)}
+		if document.IsLabel(document.Kind(doc.Kind)) && row.CanEdit && h.canLabelDesign(r) && !h.labelEditorLegacy(r.Context()) {
+			row.Edit = "/design/d/" + doc.ID + "/edit"
+		}
 		d.Rows = append(d.Rows, row)
 		if doc.ID == selID {
 			c := row
