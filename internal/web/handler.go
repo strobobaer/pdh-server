@@ -624,6 +624,9 @@ type Handler struct {
 	// syncForeignHook ersetzt in Tests die Fremddatenbank für Test und Lauf (sync_ops.go); nil = echt.
 	syncForeignHook  func(ctx context.Context, connectionID string) (extsync.Foreign, extsync.Dialect, map[string]string, error)
 	toolAct          toolActivity       // offene Admin-Werkzeuge je Sitzung (admin_tool_activity.go)
+	// pgAdmin-Anmeldung über das PDH (pgadmin_sso.go): Tests ersetzen die Sitzung des Proxys und die Prüfung „pgAdmin hört auch woanders“.
+	toolUserHook     func(r *http.Request) *users.User
+	pgadminProbeHook func(port string) string
 	streams          context.Context    // endet beim Beenden: Dauerverbindungen (streams.go)
 	closeStreams     context.CancelFunc // beendet streams
 	streamsMu        sync.Mutex         // schützt streams/closeStreams (cutStreams ersetzt sie)
@@ -1407,6 +1410,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/services/check", h.ServiceUpdateCheckWeb)
 	r.Post("/admin/server-config/services/update", h.ServiceUpdateStartWeb)  // Knopf „Jetzt aktualisieren“ (system.service_update_run)
 	r.Post("/admin/server-config/services/config", h.ServiceUpdateConfigWeb) // Haken „beim PDH-Update mit aktualisieren“
+	r.Get("/admin/server-config/pgadmin-sso/card", h.PgadminSSOCardWeb)      // Karte „pgAdmin-Anmeldung über das PDH“ (pgadmin_sso.go)
+	r.Post("/admin/server-config/pgadmin-sso", h.PgadminSSOSaveWeb)          // Schalter (system.pgadmin_sso)
 	r.Get("/admin/server-config/ssh/card", h.SSHCardWeb)                     // Karte „SSH-Zugang über Cloudflare“ (ssh_cloudflare_web.go)
 	r.Post("/admin/server-config/ssh/check", h.SSHCheckWeb)
 	r.Post("/admin/server-config/ssh/enable", h.SSHEnableWeb)
