@@ -353,8 +353,9 @@
   var tools = document.getElementById('dl-tools');
   function extras() { return api.serialize().pages[0].body.filter(function (o) { return !!BACK[o.type]; }).length; }
   function addObj(type, p) {
-    if (extras() >= MAX_EXTRAS) { say(T('Mehr Zusatzelemente hat ein Etikett nicht.'), true); return; }
+    if (extras() >= MAX_EXTRAS) { say(T('Mehr Zusatzelemente hat ein Etikett nicht.'), true); return null; }
     var o = api.add(type, p); if (o) api.focus(o.id);
+    return o;
   }
   tools.appendChild(btn(T('Freitext'), 'ti-text-size', function () { addObj('ltext'); }));
   tools.appendChild(btn(T('Linie'), 'ti-minus', function () { addObj('lline'); }));
@@ -407,7 +408,9 @@
     panel.appendChild(el('p', 'dl-hint', T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Felder blendest du in der Liste links ein und aus.')));
   }
   var TITLES = { lfield: 'Feld', ltext: 'Freitext', lline: 'Linie', lbox: 'Kasten', lbarcode: 'Barcode', lqr: 'QR-Code', llogo: 'Logo' };
+  var pdiBar = null;
   function render() {
+    if (pdiBar) pdiBar.refresh();
     var ids = api.selection();
     if (ids.length !== 1) {
       if (!ids.length) { pageProps(); return; }
@@ -518,5 +521,82 @@
       .catch(function () { if (seq === prevSeq) { prevEl.textContent = ''; prevEl.appendChild(el('p', 'dl-hint', T('Keine Verbindung zum Server.'))); } });
   }
 
+  // ---------- Menü- und Knopfleiste (pdh-designer-insert.js) ----------
+
+  (function () {
+    var PI = G.PDHInsert, host = document.getElementById('pdi-bar');
+    if (!PI || !host) return;
+    var PX = PI.T, ins = B.insert || {};
+    function selObj() { var ids = api ? api.selection() : []; return ids.length === 1 ? api.get(ids[0]) : null; }
+    function textObj() { var o = selObj(); return o && (o.type === 'lfield' || o.type === 'ltext') ? o : null; }
+    function item(label, ic, fn) { return { label: label, icon: ic, fn: fn }; }
+    // Ein Feld des Etiketts „einfügen“ heißt: es sichtbar machen und wählen (die Felder der Art sind fest).
+    function showField(key) {
+      var o = api.serialize().pages[0].body.filter(function (x) { return x.type === 'lfield' && x.fkey === key; })[0];
+      if (!o) return null;
+      var was = !o.hidden;
+      if (!was) api.update([o.id], { hidden: false });
+      api.select([o.id]); api.focus(o.id);
+      return was;
+    }
+    function showItem(key, label, ic) { return item(label, ic, function () { var w = showField(key); if (w !== null) say(PX(w ? '{name} steht schon auf dem Etikett.' : '{name} ist jetzt auf dem Etikett sichtbar.').replace('{name}', label)); }); }
+    function insertItems() {
+      var it = [item(PX('Freitext'), 'ti-text-size', function () { addObj('ltext'); }), item(PX('Linie'), 'ti-minus', function () { addObj('lline'); }),
+        item(PX('Kasten'), 'ti-square', function () { addObj('lbox'); }), item(PX('Barcode'), 'ti-barcode', function () { addObj('lbarcode'); })];
+      (B.fields || []).forEach(function (f) {
+        if (f.key === 'logo') it.push(showItem('logo', PX('Logo'), 'ti-photo'));
+        if (f.key === 'qr') it.push(showItem('qr', PX('QR-Code'), 'ti-qrcode'));
+      });
+      return it;
+    }
+    var aligns = [['left', 'Links'], ['hcenter', 'Mitte waagrecht'], ['right', 'Rechts'], ['top', 'Oben'], ['vcenter', 'Mitte senkrecht'], ['bottom', 'Unten']];
+    function previewNow() {
+      loadPreview();
+      prevEl.scrollIntoView({ block: 'nearest' });
+      var d = prevEl.querySelector('details'); if (d) d.open = true;
+    }
+    pdiBar = PI.mount(host, {
+      selected: textObj,
+      say: function (m) { say(m); },
+      menus: [
+        { label: PX('Datei'), items: [item(PX('Speichern'), 'ti-device-floppy', function () { if (!saveBtn.disabled) save(); }), item(PX('Vorschau'), 'ti-eye', previewNow)] },
+        { label: PX('Bearbeiten'), items: [
+          item(PX('Rückgängig'), 'ti-arrow-back-up', function () { api.undo(); }), item(PX('Wiederholen'), 'ti-arrow-forward-up', function () { api.redo(); }),
+          item(PX('Duplizieren'), 'ti-copy', function () { var s = selObj(); if (s && BACK[s.type]) api.duplicate(); }),
+          item(PX('Löschen'), 'ti-trash', function () { var s = selObj(); if (s && BACK[s.type]) api.remove(); else say(T('Felder lassen sich ausblenden, nicht löschen.')); }),
+          { sep: true }, item(PX('Nach vorn'), 'ti-stack-front', function () { api.order('front'); }), item(PX('Nach hinten'), 'ti-stack-back', function () { api.order('back'); }), { sep: true }
+        ].concat(aligns.map(function (a) { return item(PX('Ausrichten') + ': ' + PX(a[1]), 'ti-layout-align-' + (a[0] === 'hcenter' ? 'center' : a[0] === 'vcenter' ? 'middle' : a[0]), function () { api.align(a[0]); }); })) },
+        { label: PX('Einfügen'), items: insertItems },
+        { label: PX('Ansicht'), items: [item(PX('Ganze Seite'), 'ti-zoom-reset', function () { api.zoomFit(); })] }
+      ],
+      vars: {
+        fields: ins.fields || [],
+        pick: function (f) {
+          var w = showField(f.key);
+          if (w === null) return '';
+          return PX(w ? '{name} steht schon auf dem Etikett.' : '{name} ist jetzt auf dem Etikett sichtbar.').replace('{name}', f.label);
+        }
+      },
+      ai: ins.ai ? { ok: !!ins.ai.ok, why: ins.ai.why, url: ins.ai.url, fields: ins.fields || [], types: ins.types || [], apply: function (items) {
+        var n = 0;
+        items.forEach(function (x) {
+          var o = null;
+          if (x.type === 'text') o = addObj('ltext', { text: x.text });
+          else if (x.type === 'field') { if (showField(x.field) !== null) n++; return; }
+          else if (x.type === 'line') o = addObj('lline');
+          else if (x.type === 'box') o = addObj('lbox');
+          else if (x.type === 'barcode') o = addObj('lbarcode', { src: x.field });
+          if (o) n++;
+        });
+        return PX('{n} Objekte aus dem KI-Vorschlag angelegt.').replace('{n}', n);
+      } } : null,
+      fonts: {
+        size: { min: 4, max: 40, step: 0.5, get: function (o) { return Math.round((o.style.size || 0) / PT * 10) / 10 || ''; }, set: function (n) { var o = textObj(); if (o) stylePatch(o, 'size', r2(clamp(n, 4, 40) * PT)); } },
+        bold: { get: function (o) { return !!o.style.bold; }, set: function (v) { var o = textObj(); if (o) stylePatch(o, 'bold', v ? true : null); } },
+        align: { get: function (o) { return o.style.align || 'left'; }, set: function (v) { var o = textObj(); if (o) stylePatch(o, 'align', v === 'left' ? null : v); } }
+      },
+      preview: previewNow
+    });
+  })();
   build(B.elements);
 })(typeof window !== 'undefined' ? window : globalThis);

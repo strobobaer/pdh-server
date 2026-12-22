@@ -538,8 +538,6 @@
     var t = o.type;
     if (t === 'text') {
       panel.appendChild(row(T('Text'), area(o.text, function (v) { patch(o, { text: v.slice(0, 4000) }); }, 3)));
-      var ph = [['', T('Platzhalter einfügen')]].concat((B.fields || []).map(function (f) { return [f.key, f.label]; }));
-      panel.appendChild(row(T('Platzhalter'), sel(ph, '', function (v, s) { if (v) patch(o, { text: (o.text || '') + '{' + v + '}' }); render(); })));
     }
     if (t === 'field') {
       panel.appendChild(row(T('Bezeichnung'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 200) }); })));
@@ -586,6 +584,7 @@
   }
   function render() {
     toolButtons();
+    if (pdiBar) pdiBar.refresh();
     if (!api) { pageProps(); return; }
     var ids = api.selection();
     if (ids.length !== 1) {
@@ -664,6 +663,7 @@
 
   // ---------- Speichern ----------
 
+  var savePromise = null, pdiBar = null;
   function save() {
     if (saving) return;
     stash();
@@ -674,7 +674,7 @@
       pages: S.pages.map(function (p) { return { body: wireList(p) }; }), header: wireList(S.header), footer: wireList(S.footer)
     };
     saving = true; saveBtn.disabled = true; say(T('Speichert …'));
-    fetch(B.urls.save, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    savePromise = fetch(B.urls.save, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (res) {
         saving = false;
@@ -708,6 +708,89 @@
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === 's' || ev.key === 'S')) { ev.preventDefault(); if (!saveBtn.disabled) save(); }
   });
 
+  // ---------- Menü- und Knopfleiste (pdh-designer-insert.js) ----------
+
+  (function () {
+    var PI = G.PDHInsert, host = document.getElementById('pdi-bar');
+    if (!PI || !host) return;
+    var PX = PI.T;
+    function selObj() { var ids = api ? api.selection() : []; return ids.length === 1 ? api.get(ids[0]) : null; }
+    function styleObj() { var o = selObj(); return o && (o.type === 'text' || o.type === 'field' || o.type === 'kpi') ? o : null; }
+    function item(label, ic, fn) { return { label: label, icon: ic, fn: fn }; }
+    function insertItems() {
+      var it = [], body = view.part === 'body';
+      it.push(item(PX('Textfeld'), 'ti-text-size', function () { place('text', { w: bodyW() }); }));
+      if ((B.fields || []).length) it.push(item(PX('Feld'), 'ti-forms', function () { place('field'); }));
+      if (body && (!DOC || allowed('table')) && (B.tables || []).length) it.push(item(PX('Tabelle'), 'ti-table', function () { place('table'); }));
+      if (DOC && allowed('image') && (B.images || []).length) it.push(item(PX('Bild'), 'ti-photo', function () { place('image'); }));
+      it.push(item(PX('Linie'), 'ti-minus', function () { place('line', { w: bodyW(), h: 1 }); }));
+      it.push(item(PX('Kasten'), 'ti-square', function () { place('box'); }));
+      if (!DOC || allowed('signature')) it.push(item(PX('Unterschriftslinien'), 'ti-signature', function () { place('signature'); }));
+      if (!body) {
+        it.push(item(PX('Seitenzahl'), 'ti-number', function () { place('pagenumber'); }));
+        it.push(item(PX('Datum'), 'ti-calendar', function () { place('date'); }));
+      }
+      if (!DOC && body) (B.palette || []).forEach(function (p) { it.push(item(p.label, p.icon, function () { addInput(p.type); })); });
+      return it;
+    }
+    var ins = B.insert || {};
+    function previewPdf() {
+      var win = G.open('', '_blank');
+      var go = function () { if (win) win.location = B.urls.preview; };
+      if (dirty && !saving) {
+        save();
+        (savePromise || Promise.resolve()).then(function () { if (dirty) { if (win) win.close(); } else go(); });
+      } else go();
+    }
+    var aligns = [['left', 'Links'], ['hcenter', 'Mitte waagrecht'], ['right', 'Rechts'], ['top', 'Oben'], ['vcenter', 'Mitte senkrecht'], ['bottom', 'Unten']];
+    pdiBar = PI.mount(host, {
+      selected: styleObj,
+      say: function (m) { say(m); },
+      menus: [
+        { label: PX('Datei'), items: [item(PX('Speichern'), 'ti-device-floppy', function () { if (!saveBtn.disabled) save(); }), item(PX('Vorschau'), 'ti-eye', previewPdf)] },
+        { label: PX('Bearbeiten'), items: [
+          item(PX('Rückgängig'), 'ti-arrow-back-up', function () { if (api) api.undo(); }), item(PX('Wiederholen'), 'ti-arrow-forward-up', function () { if (api) api.redo(); }),
+          item(PX('Duplizieren'), 'ti-copy', function () { if (api) dup(); }), item(PX('Löschen'), 'ti-trash', function () { if (api) api.remove(); }),
+          { sep: true }, item(PX('Nach vorn'), 'ti-stack-front', function () { if (api) api.order('front'); }), item(PX('Nach hinten'), 'ti-stack-back', function () { if (api) api.order('back'); })
+        ].concat([{ sep: true }], aligns.map(function (a) { return item(PX('Ausrichten') + ': ' + PX(a[1]), 'ti-layout-align-' + (a[0] === 'hcenter' ? 'center' : a[0] === 'vcenter' ? 'middle' : a[0]), function () { if (api) api.align(a[0]); }); })) },
+        { label: PX('Einfügen'), items: insertItems },
+        { label: PX('Ansicht'), items: [item(PX('Ganze Seite'), 'ti-zoom-reset', function () { if (api) api.zoomFit(); })] }
+      ],
+      vars: {
+        fields: ins.fields || [],
+        pick: function (f) {
+          var o = selObj(), ta = o && o.type === 'text' ? panel.querySelector('textarea') : null;
+          if (ta) {
+            var r = PI.insertText(ta.value, ta.selectionStart, ta.selectionEnd, PI.token(f.key));
+            ta.value = r.value; ta.dispatchEvent(new Event('change', { bubbles: true }));
+            try { ta.focus(); ta.setSelectionRange(r.caret, r.caret); } catch (e) { /* Schreibmarke nur Komfort */ }
+            return PX('{name} steht jetzt im Text.').replace('{name}', f.label);
+          }
+          var n = place('text', { w: bodyW(), text: PI.token(f.key) });
+          return n ? PX('{name} liegt als neues Textfeld auf der Fläche.').replace('{name}', f.label) : '';
+        }
+      },
+      ai: ins.ai ? { ok: !!ins.ai.ok, why: ins.ai.why, url: ins.ai.url, fields: ins.fields || [], types: ins.types || [], apply: function (items) {
+        var n = 0;
+        items.forEach(function (x) {
+          var o = null;
+          if (x.type === 'text') o = place('text', { w: bodyW(), text: x.text });
+          else if (x.type === 'field') o = place('field', { field: x.field, text: x.text || '' });
+          else if (x.type === 'line') o = place('line', { w: bodyW(), h: 1 });
+          else if (x.type === 'box') o = place('box');
+          if (o) n++;
+        });
+        return PX('{n} Objekte aus dem KI-Vorschlag angelegt.').replace('{n}', n);
+      } } : null,
+      fonts: {
+        size: { min: 4, max: 72, step: 0.5, get: function (o) { return Math.round((o.style.size || 0) / PT * 10) / 10 || ''; }, set: function (n) { var o = styleObj(); if (o) stylePatch(o, 'size', r2(clamp(n, 4, 72) * PT)); } },
+        bold: { get: function (o) { return !!o.style.bold; }, set: function (v) { var o = styleObj(); if (o) stylePatch(o, 'bold', v ? true : null); } },
+        italic: { get: function (o) { return !!o.style.italic; }, set: function (v) { var o = styleObj(); if (o) stylePatch(o, 'italic', v ? true : null); } },
+        align: { get: function (o) { return o.style.align || 'left'; }, set: function (v) { var o = styleObj(); if (o) stylePatch(o, 'align', v === 'left' ? null : v); } }
+      },
+      preview: previewPdf
+    });
+  })();
   build();
   showProblems();
 })(typeof window !== 'undefined' ? window : globalThis);
