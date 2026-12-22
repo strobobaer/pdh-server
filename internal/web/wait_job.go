@@ -139,6 +139,7 @@ func (h *Handler) waitNotifyDue(ctx context.Context) {
 				body += " – " + d.reason
 			}
 			h.systemNotify(ctx, to, body+"\n"+k.Detail+d.id)
+			h.messengerNotify(ctx, msgEvDue, historyRef(kind), d.id, localDate(time.Now()).Format("2006-01-02"), to)
 		}
 	}
 }
