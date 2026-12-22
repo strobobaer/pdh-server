@@ -109,6 +109,8 @@
       if (typeof window.mdToggleEdit === 'function') window.mdToggleEdit();
       else if (typeof window.recTab === 'function') window.recTab('edit');
     },
+    // Büroklammer (0.82.325, pdh-drop.js): Dateien an den markierten bzw. aufgeklappten Vorgang hängen
+    'rec-attach': function (arg) { if (window.pdhDrop && arg) window.pdhDrop.pick(arg); },
     'complete': function (arg) {
       var p = splitRef(arg);
       if (!p) return;

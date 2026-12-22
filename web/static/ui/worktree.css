@@ -115,6 +115,9 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
    die Zeile klappt Eckdaten, Beschreibung und letzte Maßnahmen auf; Knöpfe im Menüband */
 .wt tr[data-wa-row]{cursor:pointer}
 .wt tr[data-wa-row]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* Jede zweite Zeile abgesetzt (0.82.325, pdh-tree.js setzt .wa-alt nach Zeilen der Liste, nicht nach Aufklappzeilen);
+   die aufgeklappte Zeile behält ihre Hervorhebung */
+.wt tr[data-wa-row].wa-alt > td{background:var(--row-alt)}
 .wt tr[data-wa-row].wa-open > td{background:var(--fill-hover)}
 .wt tr.wa-brief-row > td{background:var(--bg2);border-bottom:1px solid var(--border);padding:var(--sp-3) var(--sp-4)}
 .wa-brief-load{color:var(--muted);font-size:var(--fs-sm)}

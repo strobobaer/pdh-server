@@ -430,6 +430,11 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 	editOK := can(edit) || (k.Key != setupRef && in.InvolvedGate) // Beteiligte wie gateRule.involved
 
 	out.Edit = act(editOK, why(edit), "edit")
+	if k.Key == setupRef { // Anhänge an Rüstzeiten: wie apiAttachmentWrite (permSetupEdit); sonst reicht die Sicht auf den Vorgang
+		out.Attach = act(can(permSetupEdit), why(permSetupEdit), k.Module+":"+id)
+	} else {
+		out.Attach = workAct{OK: true, Arg: k.Module + ":" + id}
+	}
 	out.Print = workAct{OK: true, Arg: in.ProtocolURL} // Arg leer = Seite drucken (list-print)
 	if k.Key != setupRef {
 		out.PrintForm = act(in.FormPrintOK, tr(lang, "Dir fehlt das Recht „Formulare drucken“."), "/forms/arbeitsschein/"+k.Key+"/"+url.PathEscape(id))
@@ -499,7 +504,7 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 // greyArchived: an einem archivierten Vorgang ist jede Funktion grau mit dem Sperrtext –
 // außer Drucken (nur lesen). Funktionen, die es bei der Art nicht gibt, bleiben leer.
 func greyArchived(out *workRecActs, why string) {
-	for _, a := range []*workAct{&out.Complete, &out.Finish, &out.Assign, &out.Status, &out.Wait, &out.Time, &out.Material, &out.Delete, &out.Edit} {
+	for _, a := range []*workAct{&out.Complete, &out.Finish, &out.Assign, &out.Status, &out.Wait, &out.Time, &out.Material, &out.Delete, &out.Edit, &out.Attach} {
 		if a.OK || a.Why != "" {
 			*a = workAct{Why: why, Arg: a.Arg}
 		}

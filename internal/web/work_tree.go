@@ -44,6 +44,9 @@ type workRecActs struct {
 	Ref                                                                   string // Bezug, z. B. fault:<id>
 	Complete, Finish, Assign, Status, Time, Material, Print, Delete, Edit workAct
 	Wait                                                                  workAct // „Warten“ bzw. „Weiter warten“ (wait.go)
+	// Attach: Büroklammer „Dokument/Bild hinzufügen“ (0.82.325; Arg = Anhangsbezug art:id). Recht wie die Anhangsroute
+	// (apiAttachmentWrite): Vorgänge – wer sie sieht, Rüstzeiten – Bearbeiten-Recht der Rüstzeit.
+	Attach workAct
 	// Reopen: „Aus dem Archiv zurückholen“ – nur an archivierten Vorgängen mit Recht
 	// (Arg = Adresse des Fensters, record_reopen.go); sonst leer (die Taste fehlt).
 	Reopen workAct

@@ -336,6 +336,18 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		}
 		out = append(out, gate(it, rec.Material))
 	}
+	// Büroklammer: Dokumente und Bilder an den markierten bzw. aufgeklappten Vorgang hängen (0.82.325, pdh-frame.js
+	// „rec-attach“, Upload wie pdh-attachments.js). Ohne markierten Eintrag grau, ohne Recht grau mit Grund.
+	{
+		it := ribbonItem{Key: "rec-attach", Label: tr(b.Lang, "Dokument/Bild hinzufügen"), Icon: "ti-paperclip", Action: "rec-attach"}
+		if id != "" {
+			it.Arg = rec.Attach.Arg
+			it = gate(it, rec.Attach)
+		} else {
+			it.Why = tr(b.Lang, "Erst einen Eintrag der Liste anklicken.")
+		}
+		out = append(out, it)
+	}
 	// Drucken: darf jeder, der die Seite sieht – grau nur mit Grund. Wartung: das Protokoll (Arg = Adresse).
 	pr := ribbonItem{Key: "rec-print", Label: tr(b.Lang, "Drucken"), Icon: "ti-printer", Action: "list-print"}
 	if p := rec.Print.Arg; p != "" && strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//") {
