@@ -693,6 +693,194 @@ Arbeitstage; jedes Paket einzeln nutzbar.
 - **S1.** Was ist mit „Signaturen“ gemeint: (a) handschriftliche Unterschrift, (b) E-Mail-Signatur, (c) digitale
   Dokumentsignatur? Empfehlung: **(a) und (b) bauen, (c) zunächst nur als Freigabevermerk mit Prüfsumme.**
 
+## 5d. Ergänzung des Anwenders: globale Kopf-/Fußvorlage, Pflichtangaben, Renderer-Installation
+
+Drei Wünsche des Anwenders (22.12.2026, sinngemäß): (1) Es soll eine **globale Vorlage für Kopf und Fuß** geben, die allem
+außer Etiketten zugrunde liegt und die bearbeitet werden kann. (2) Jede Vorlage, jedes Formular und jedes Druckerzeugnis braucht
+**zwingend** Quellenangabe, Druckzeit, Revision und den Benutzer, der erstellt bzw. gedruckt hat, mindestens in den Metadaten, teils
+in der Fußzeile. (3) Der **Renderer** muss beim Update automatisch mit seinen Voraussetzungen installiert und vollständig
+eingebunden werden.
+
+### 5d.1 Globale Kopf-/Fußvorlage
+
+**Bestand:** Jede Definition hat `Masters` mit Kopf, Fuß und Rand (`document.Master`); dazu den ISO-Dokumentenkopf
+(`HeaderSpec`, Objekt `docheader`) und die Liste `Locked` (gesperrte Teile) mit Vererbung Firma, Abteilung, Person (D3,
+`inherit*.go`). Das Zeichnen kennt `DocStamp` (Nummer, Name, Revision, Stand, erstellt/geprüft/freigegeben von, gültig ab,
+Historie). Was fehlt: **ein** firmenweiter Master, den alle Arten benutzen, statt je Art einen eigenen Kopf.
+
+**Zielbild:**
+
+- Neue Dokumentart **„Globaler Kopf und Fuß“** (Firmendokument, Ableitung je Abteilung möglich, Revisionen, Freigabe). Sie hat genau
+  einen Master `global` mit Kopf, Fuß und Rand für A4 hoch, A4 quer, A3 quer und Folie 16:9; je Seitenformat ein Layout.
+- Jede Art außer Etiketten **verweist** auf diesen Master (`master_ref: "global"`) statt eine Kopie zu tragen. Die Art darf nur
+  **freigegebene (nicht gesperrte) Teile überschreiben**: z. B. Seitenrand, Logo austauschen, Zusatzzeile. Gesperrt ist im Fuß
+  die **Pflichtzeile** (5d.2), im Kopf Firmenname und Dokumentennummer. Das nutzt die vorhandene Technik `Locked`.
+- Die Vorlage ist im Arbeitsplatz **bearbeitbar** (eigener Eintrag in der Bibliothek „Grundlagen“), mit Fassungen, Vorschau je
+  Seitenformat und Vorschau mit Beispieldokument.
+- **Wirkung einer Änderung:** Die Vorlage hat Revisionen. Ein neu erzeugtes Dokument nimmt die **jeweils gültige** Revision;
+  archivierte PDFs (abgeschlossene Protokolle, abgegebene Formulare) ändern sich **nie**. Im Ausgabeprotokoll (5d.2) steht die
+  verwendete Revision der globalen Vorlage, damit eine Ausgabe jederzeit **identisch** neu erzeugt werden kann (Fingerabdruck
+  über aufgelöstes Dokument inklusive Master).
+- **Rechte:** Bearbeiten nur mit `forms.admin` **überall** (Firmenvorlage). Eine Abteilung darf eine **Ableitung** nur mit
+  `forms.admin` an der Abteilung und nur in den nicht gesperrten Teilen anlegen (Vorrang wie in D3). Sehen und Verwenden: alle, die
+  Dokumente der Art sehen. Kein neues Recht (Frage K2). Schreibwege tragen sich in `gateRules` ein.
+- **Etiketten sind ausgenommen** (Platz, eigene Zeichner, Drucker): Profil „Etikett“ hat `UsesGlobalMaster: false`. Etikett-Pflichten
+  siehe 5d.2.
+- **Folien:** Der Master liefert Hintergrund, Logo und optional einen **schmalen Fuß** (Firma, Stand). Die Fußzeile mit
+  Pflichtangaben erscheint auf dem Wandbildschirm **nicht** (die Anzeige ist kein Ausdruck), die Metadaten und das
+  Ausgabeprotokoll gelten trotzdem (Frage K4).
+- **Betroffene Dateien (Bestand):** `internal/modules/document/model.go`, `inherit*.go`, `validate.go`, `internal/modules/protocol/
+  render.go` und `render_doc.go` (DocStamp, Kopf), `internal/web/documents_edit.go`, `documents_inherit.go`, Migration für die
+  neue Art und den Verweis, Handbuch („Dokumente“, „Designer“).
+
+### 5d.2 Pflichtangaben jeder Ausgabe
+
+**Begriffe:** *Quelle* = woher der Inhalt kommt: (a) bei **Vorlagen** die Herkunft (Eigenerstellung, Norm, Gesetz mit Rechtsquelle
+aus der Liste, Hersteller, Import mit Dateiname) und (b) bei **Ausgaben** die Datenquelle (System „PDH <Name> <Version>“, Bezug wie
+Anlage oder Vorgang, bei Grafana-Bildern Dashboard und Zeitbereich). *Druckzeit* = Zeitpunkt des Erzeugens (Server, Zeitzone des
+Servers, auch als UTC in den Metadaten). *Revision* = Nummer der Dokumentenrevision (und der globalen Vorlage). *Benutzer* =
+Person, die das **Dokument erstellt** hat (Revision), und Person, die es **erzeugt oder gedruckt** hat (kann abweichen).
+
+| Art | Pflicht in den Metadaten | Pflicht in der Fußzeile | Anmerkung |
+|---|---|---|---|
+| Protokoll, Schein, Bericht, Druckblatt (PDF) | Quelle, Dokument-Nr., Revision, Titel, erstellt von, gedruckt von, Druckzeit, Prüfsumme, verwendete Revision der globalen Vorlage | Dokument-Nr., Revision, gedruckt von, Druckzeit, Seite x von y; Quelle als kurze Zeile | Archiv: Metadaten zusätzlich im Ausgabeprotokoll |
+| Formular (abgegeben) | wie Protokoll, dazu ausgefüllt von, Abgabezeit, Instanz-Kennung | wie Protokoll, dazu „ausgefüllt von … am …“ | Unterschriften mit Name und Zeit stehen im Dokument |
+| Mail-Vorlage und Mail | Vorlagen-Nr., Revision, Quelle der Daten, Versandzeit, auslösende Person oder Regel | Absenderfußzeile wie bisher; Vorlagen-Nr. und Revision nur in den Kopfzeilen der Mail (`X-PDH-…`) | keine Pflichtzeile im Text |
+| Wissensseite | Quelle, Nr., Fassung, erstellt von, freigegeben von, Druckzeit; bei Rechtsaussage Rechtsquelle (Gesetz, §, Link, Stand) | Nr., Fassung, Stand, Seite | Rechtsquelle ist hier Pflicht |
+| Folie | Quelle, Nr., Revision, erstellt von (Anzeige hat keine Druckzeit) | keine (Wandbildschirm) | Druckt jemand eine Folie, gilt die Zeile „Protokoll“ |
+| Plan (Schichtplan) | wie Protokoll | wie Protokoll | A3 quer |
+| **Etikett** | **ausgenommen** | **ausgenommen** | Ausgabeprotokoll (wer druckte wann welche Vorlage) bleibt Pflicht, ohne Aufdruck |
+
+**Wo die Metadaten stehen:**
+
+- **PDF-Metadaten:** `go-pdf/fpdf` setzt Titel, Autor, Thema, Stichwörter, Ersteller und Erstellzeit (heute nur
+  `SetCreationDate`). Belegung: Titel = „Nr. Name, Revision“; Autor = **erstellt von**; Ersteller = „PDH <Version>“; Thema =
+  Quelle; Stichwörter = feste Schlüssel `rev=…; printed_by=…; printed_at=…; template_rev=…; sha=…`. Eigene XMP-Felder kann
+  `fpdf` nicht; die vollständigen Angaben liegen deshalb **zusätzlich** im Archiv (nächster Punkt).
+- **Ausgabeprotokoll** (neue Tabelle `doc_outputs`, Migration beim Bau; nur anhängend, unveränderlich): Dokument, Revision,
+  Revision der globalen Vorlage, Ausgabeart (PDF, Druck, Mail, Bildschirm, Testdruck), Ziel (Drucker), Person, Zeit, Prüfsumme der
+  Datei, Quelle, Bezug (Datensatz). Jede Ausgabe schreibt genau eine Zeile (Wächter unten). Das ist der **Nachweis**; die
+  PDF-Metadaten sind die Lesehilfe außerhalb des PDH.
+- **Fußzeile:** feste Felder des gesperrten Teils der globalen Vorlage (`doc_number`, `doc_rev`, `printed_by`, `printed_at`,
+  `page`, `pages`, `source_line`). `printed_by` und `printed_at` kommen beim Zeichnen von **Server und Anmeldung**, nie aus der
+  Eingabe.
+
+**Wie Speichern ohne Pflichtangaben verhindert wird:**
+
+1. **Quelle ist ein Pflichtfeld der Dokumentdaten** (Anlegen und Speichern verlangen es; Vorgabe je Art, bei Vorlagen aus
+   Vorlagenpaketen „Import: <Datei>“). Server-Prüfung in `document.Validate`; ohne Quelle gibt es **keine** Revision, keine
+   Freigabe, keine Ausgabe. Die Oberfläche markiert das Feld und erklärt es.
+2. **Fußzeile und Metadaten hängen nicht am Design:** Der Ausgabezeichner setzt Metadaten **immer**, auch wenn ein Dokument ohne
+   Fußobjekte gestaltet wurde. Die Pflichtzeile der Fußzeile liegt im **gesperrten Teil** des globalen Masters und lässt sich
+   in der Art weder löschen noch verdecken (`Validate` prüft Ebene und Überdeckung).
+3. **Eine einzige Ausgabefunktion:** Jede PDF-, Druck- und Mailausgabe läuft durch `document.Output` (neu). Sie verlangt Person,
+   Quelle und Revision (Pflichtparameter, kein Zero-Wert) und schreibt `doc_outputs`. Wer anders erzeugt, schlägt im Wächter an.
+4. **Anmeldung:** Ausgaben ohne Anwender (geplante Berichte) tragen die auslösende Regel und als Person den **Systemnamen der
+   Regel** („Regel: Wochenbericht, angelegt von …“), nie leer.
+
+**Wächter und Tests:**
+
+- `TestEveryKindHasStampProfile`: jede Dokumentart aus `document.Kinds()` außer `label.*` steht im Profil mit
+  `Stamped: true`, nennt ihre Pflichtfelder und verweist auf den globalen Master (Struktur; neue Art ohne Eintrag macht den Test rot).
+- `TestOutputsSingleWriter` (wie `TestTimeEntriesSingleWriter`): `fpdf.New`, PDF- und Mail-Erzeugung nur in `document.Output`
+  und im Zeichner selbst; `doc_outputs` wird nur dort beschrieben.
+- `TestRenderedPDFHasMetadata`: je Art ein Beispiel, PDF lesen, Titel, Autor, Thema, Stichwörter und Fußzeilentext prüfen
+  (Druckzeit fest über `RenderOptions.CreationDate`, wie in `render_equal_test.go`).
+- `TestValidateRejectsMissingSource`, `TestFooterLineLocked`, `TestGlobalMasterChangeKeepsArchive` (archivierte PDF-Prüfsumme bleibt),
+  `TestLabelsExempt` (Etiketten haben keine Pflichtzeile, aber ein Ausgabeprotokoll).
+- Integration: Ausgabe ohne Quelle wird abgelehnt; Protokollabschluss schreibt Zeile mit Person, Zeit, Revision, Prüfsumme.
+
+**Rechte und Archiv:** Das Ausgabeprotokoll sehen Personen mit Sicht auf das Dokument an der Abteilung des Bezugs
+(`hasPermRec`); Löschen gibt es nicht (nur `forms.admin` überall im Rahmen der Aufbewahrung, später). Abgeschlossene Protokolle bleiben
+unveränderlich.
+
+### 5d.3 Renderer wird beim Update automatisch installiert und eingebunden
+
+**Ziel:** Kein manueller Schritt. Das gilt für **jeden** Weg: Erstinstallation (`pdh-install.sh`, `install-grafana.sh`), PDH-Update
+(Core-Einstellungen, Update-Agent), Verbund-Update (`pdh-ha update start`) und Rücksicherung (`pdh-restore.sh`).
+
+**Voraussetzungen („Requirements“) des Renderers** (bei Wahl R, Grafana-Image-Renderer): Docker (läuft bei Grafana schon),
+freier Speicher (mindestens 1,5 GB für das Image, mindestens 1 GB RAM frei), freier Port nur auf `127.0.0.1`, eine feste Imageversion
+(Tag mit Prüfsumme, in einer Versionsdatei im Repository, nie `latest`), Verbindung zum Image-Quellserver, gemeinsames Token
+zwischen Grafana und Renderer, passende Grafana-Version, Schriften für Umlaute (im Image). Für Wahl S (PDH zeichnet selbst) gibt es
+**keinen** Zusatzdienst; für H ein Browser (nicht empfohlen). Der Entwurf legt die Rückfallfähigkeit zuerst fest: **PDH läuft ohne
+Renderer vollständig** (Platzhalter), ein Fehler beim Renderer bricht das PDH-Update **nie** ab.
+
+**Vorbilder im Bestand (zu übernehmen):**
+
+- **Valkey (0.82.290 bis 0.82.293):** `cmd/update-agent/valkey.go` (Installation als Hintergrundauftrag mit eigenem cgroup via
+  `systemd-run`, `POST /v1/valkey/install`, `GET` Stand, Idempotenz, klare Meldung bei fehlendem Paket, Kennwort bleibt im
+  Agenten), Seite `internal/web/cache_valkey.go` (Reiter, Stand, Aktivierung), Feld `valkey` in `/health` (ein Wort), Leeren nach
+  Wiederherstellung.
+- **Zusatzdienste selbst aktualisieren (0.82.296):** `internal/web/service_update.go`, `service_update_watch.go`,
+  `cmd/update-agent/svc_job.go` (Daten sichern, Image tauschen, prüfen, bei Fehler zurück; Ziel bestimmt allein der Agent; Knopf
+  und Haken „beim PDH-Update mit aktualisieren“; Recht `system.service_update_run`, Migration 426).
+- **Grafana-Installer** `scripts/install-grafana.sh` (Container `pdh-grafana`, nur `127.0.0.1`, Unterpfad, Auth-Proxy).
+
+**Ablauf beim PDH-Update (Vorschlag):**
+
+1. Die neue Programmversion bringt eine Datei `deploy/renderer/versions.txt` (Image mit Prüfsumme, Mindestgrafana, Port) und das
+   Installationsskript mit. Der Update-Agent liest sie aus dem **geprüften** Stand (`git HEAD`, wie bei den Zusatzdiensten).
+2. Nach dem Neustart des PDH und erfolgreicher Prüfung des PDH selbst führt der Agent den Schritt **„Renderer sicherstellen“**
+   aus (`POST /v1/services/renderer/ensure`, idempotent, Hintergrundauftrag): Voraussetzungen prüfen (Docker, Speicher, Port),
+   Image holen, **neuen Container neben dem alten** starten, `GF_RENDERING_*` an Grafana setzen (Token aus der verschlüsselten
+   Ablage des PDH, nie im Befehl sichtbar), Grafana neu starten, **Testbild erzeugen** (PNG mit Magic-Bytes, Größe, Maße).
+3. Erst bei bestandenem Test wird der alte Container entfernt; sonst **Rückfall**: neuer Container weg, alter bleibt (oder keiner),
+   `render.status = fehler` mit Grund, Meldung im Server-Protokoll und rote Zeile in der Karte „Zusatzdienste und Updates“. Das PDH
+   zeigt Platzhalter statt Bild (5b) und der Update-Lauf bleibt **grün mit Warnung**.
+4. **Prüfung im Betrieb:** `/health` bekommt ein Feld `renderer` mit **einem Wort** (`ok`, `aus`, `fehler`, `veraltet`; wie
+   `valkey`), Tageslauf „Testbild“ (leise) und Eintrag im Handbuch-Kapitel „Versionen & Updates“. „Veraltet“ meldet, wenn die
+   Imageversion von `versions.txt` abweicht (z. B. nach manuellem Eingriff).
+5. **Sicherung und Ausfallschutz:** Der Renderer hat **keine Daten**. Gesichert wird, was ihn beschreibt: Einstellungen und Token
+   in der verschlüsselten Einstellungsablage (sind in der Datenbanksicherung), Skript und `versions.txt` im Programmstand. Nach
+   `pdh-restore.sh` oder einem Umzug (VM-Export und -Import) prüft der Start „Renderer sicherstellen“ erneut und baut ihn aus der
+   Einstellung auf (wie Valkey nach der Wiederherstellung). Für Rechner **ohne Internet** hält der Agent beim ersten Erfolg eine
+   Imagekopie (`docker save`) im Ausfallschutz-Verzeichnis, damit ein Wiederaufbau offline gelingt (Frage K7).
+6. **Verbund (beide Server):** Der Verbund-Update-Lauf (`pdh-ha update start`) führt den Schritt auf **jedem** Server aus, erst
+   passiv, dann aktiv. Rendern darf nur der **aktive** Server; der passive hält den Dienst bereit und meldet seinen Stand. Heute
+   zeigt die Zusatzdienste-Karte im Verbund nur an (kein Knopf); dieser Entwurf braucht dafür einen **Verbund-Weg** im
+   Update-Lauf (zusätzlicher Aufwand, Paket G1). Der Zeuge braucht keinen Renderer.
+7. **Keine manuellen Schritte:** Die Erstinstallation ruft denselben Schritt; wer Grafana noch nicht hat, bekommt Grafana und
+   Renderer zusammen. Der Knopf „Jetzt installieren/prüfen“ in der Karte und der Haken „beim PDH-Update mit aktualisieren“ (Vorgabe
+   **an** für den Renderer, weil das PDH ohne ihn Bilder nicht liefert) sind die einzigen Schalter; beide hinter
+   `system.service_update_run`.
+8. **Sicherheit:** Renderer nur auf `127.0.0.1`, Token zufällig, kein Zugriff von außen, kein Docker-Sockel im Container,
+   Speicher- und CPU-Grenze, Rechte nur Lesen; die Image-Prüfsumme ist fest (kein beweglicher Tag, vgl. Folgepunkt „Zielversion bei
+   beweglichen Tags“ aus der Codex-Prüfung 0.82.296).
+
+**Tests:** Skripttests in Git Bash (Voraussetzungen fehlen, Image fehlt, Port belegt, Neustart des Agenten mitten im Lauf);
+Agent-Tests mit einem **Attrappen-Renderer** (HTTP-Server, der ein PNG liefert oder nicht); Integrationstest „Update lässt
+PDH grün, Renderer rot“; Strukturtest, dass `versions.txt`, Skript und Karte zusammenpassen (wie
+`TestDockerfileCopiesAllPdhHaPackages`); `/health`-Feld.
+
+### 5d.4 Pakete (Ergänzung und Verschiebung)
+
+| Nr. | Paket | Inhalt | Aufwand |
+|---|---|---|---|
+| K1 | Globale Kopf-/Fußvorlage und Pflichtangaben | Art „Globaler Kopf und Fuß“, Master-Verweis, `doc_outputs`, `document.Output`, PDF-Metadaten, Pflichtfeld Quelle, Wächter; Etiketten ausgenommen | 7 bis 9 Tage |
+| G1 (erweitert) | Renderdienst, Freigabe **und automatische Installation** | wie 5b, dazu Schritt „Renderer sicherstellen“ im Update-Agenten, `versions.txt`, `/health`, Verbund-Weg, Ausfallschutz | 9 bis 11 Tage (statt 5 bis 6) |
+
+K1 gehört **direkt hinter Paket 0** (der Kern braucht den Master), vor die Profile; die Versionen der folgenden Pakete rücken
+um eins (vorläufig, nach der Reihenfolge der Merges). Gesamtaufwand dann rund 87 bis 113 Arbeitstage.
+
+### 5d.5 Neue Fragen an den Anwender (mit Empfehlung)
+
+- **K1.** Reicht als „Quelle“ ein Pflichtfeld je Dokument (Herkunft) plus automatisch „System und Bezug“ bei jeder Ausgabe?
+  Empfehlung: **ja**.
+- **K2.** Wer darf die globale Kopf-/Fußvorlage ändern? Empfehlung: nur `forms.admin` überall; Abteilungen leiten nur ab, ohne die
+  gesperrten Pflichtteile; kein neues Recht.
+- **K3.** Ist die Pflichtzeile der Fußzeile richtig: Dokument-Nr., Revision, gedruckt von, Druckzeit, Seite x von y, kurze
+  Quellzeile? Empfehlung: **ja**; „erstellt von“ steht im Kopf bzw. in den Metadaten.
+- **K4.** Folien: keine Fußzeile am Wandbildschirm, nur Metadaten und Ausgabeprotokoll? Empfehlung: **ja**.
+- **K5.** Ausgabeprotokoll für **jede** Ausgabe, auch Testdruck (markiert) und Vorschau? Empfehlung: Testdruck **ja**, Vorschau
+  **nein**; Etiketten: Protokoll ja, kein Aufdruck.
+- **K6.** Darf ein Renderer-Fehler das PDH-Update nur **warnen** lassen, nie abbrechen? Empfehlung: **ja** (PDH läuft mit
+  Platzhalter weiter).
+- **K7.** Rechner ohne Internet: Imagekopie im Ausfallschutz-Verzeichnis ablegen? Empfehlung: **ja**.
+- **K8.** Renderer wie Grafana als Docker-Zusatzdienst, obwohl „Produktion immer systemd“ gilt (Zusatzdienste laufen heute schon in
+  Docker)? Empfehlung: **Docker wie Grafana** (ein Aufbau), eine systemd-Variante nur, wenn Docker auf einem Server nicht erlaubt ist.
+- **K9.** Im Verbund den Renderer auf beiden Servern vorhalten und nur am aktiven rendern lassen? Empfehlung: **ja**.
+
 ## 6. Zusammenfassung
 
 1. Modell, Freigabe und Rechte sind schon gemeinsam (`document`, `forms.*`); es fehlt der gemeinsame **Editor**.
@@ -704,5 +892,5 @@ Arbeitstage; jedes Paket einzeln nutzbar.
 7. 0.82.331 (Hintergrund, Schriftfarbe, Schriftart der Textfolie) ist Vorarbeit; Farbregel, Schriftliste, Kontrastprüfung werden übernommen.
 8. Pakete 0 bis 6 ab 0.82.333 (Kern, Folie, Folie-Daten, Etikett, Formular, Protokoll, Aufräumen), etwa 41 bis 54 Tage.
 9. Neues Objekt „Grafana-Bild“ (frisch je Druck, Renderer als optionaler Zusatzdienst, Platzhalter bei Ausfall, Archiv mit Protokoll; Pakete G1 bis G3, Abschnitt 5b). Alte Editoren bleiben, bis das Profil gleichwertig ist; 0.90.0 vergibt nur der Anwender.
-10. Wissen und Signaturen (5c): Wissensseiten als Verweis auf gestaltete Dokumente (Freigabe bleibt in Wissen, PDF mit Prüfsumme, Rechtsquelle Pflicht), eine Vorlagenbibliothek für alles, Signaturen: Unterschrift und Mail-Signatur ja, digitale Signatur nur als Freigabevermerk. Design-Arbeitsplatz: Empfehlung ist ein Ausbau von `/documents` (Baum, Zeichenfläche, Eigenschaften, Menüband) ohne
+10. Globale Kopf-/Fußvorlage für alles außer Etiketten, Pflichtangaben (Quelle, Revision, Druckzeit, erstellt/gedruckt von) in PDF-Metadaten, Ausgabeprotokoll und Fußzeile mit Wächtern, Renderer wird beim Update vom Update-Agenten automatisch installiert und geprüft (5d, Pakete K1 und G1). Wissen und Signaturen (5c): Wissensseiten als Verweis auf gestaltete Dokumente (Freigabe bleibt in Wissen, PDF mit Prüfsumme, Rechtsquelle Pflicht), eine Vorlagenbibliothek für alles, Signaturen: Unterschrift und Mail-Signatur ja, digitale Signatur nur als Freigabevermerk. Design-Arbeitsplatz: Empfehlung ist ein Ausbau von `/documents` (Baum, Zeichenfläche, Eigenschaften, Menüband) ohne
     neuen Bereich und ohne neues Recht; ein eigener Bereich `design` bleibt Option (Abschnitt 5a). Zehn Fragen in Abschnitt 5.
