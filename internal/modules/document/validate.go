@@ -51,8 +51,16 @@ func slideCatalog() Catalog {
 	}
 }
 
-// slideElements: Objekttypen einer frei gestalteten Folie (und des Live-Objekts). Bilder fehlen bewusst: der Player zeichnet sie noch nicht.
-var slideElements = []string{protocol.ElText, protocol.ElField, protocol.ElLine, protocol.ElBox, protocol.ElDate, protocol.ElLive}
+// slideElements: Objekttypen einer frei gestalteten Folie (und des Live-Objekts). Bilder (Bild-Asset oder Firmenlogo) und die
+// laufende Uhr/Datum zeichnet der Player seit Paket 1 des Designers (0.82.344).
+var slideElements = []string{protocol.ElText, protocol.ElField, protocol.ElLine, protocol.ElBox, protocol.ElDate, protocol.ElImage, protocol.ElClock, protocol.ElLive}
+
+// ClockFormats: die Formate des Objekts Uhr/Datum (Schlüssel im Feld „field“). Der Bildschirm rechnet sie mit der Ortszeit
+// des Geräts.
+var ClockFormats = []string{"time", "time_s", "date", "date_long", "weekday_date", "datetime"}
+
+// isSlideInfo: die Art zeigt auf einem Bildschirm (Folie), nicht auf Papier oder Etikett.
+func isSlideInfo(info KindInfo) bool { return info.Size == nil && slices.Contains(info.Outputs, "screen") }
 
 // LiveKinds: die Arten, die ein Live-Objekt einer Folie haben kann (Folienarten des Infobildschirms).
 var LiveKinds = []string{"image", "text", "vorgaenge", "stats_faults", "stats_tickets", "stats_setup", "stats_downtime", "grafana", "website",
@@ -291,7 +299,17 @@ func checkElements(info KindInfo, f Format, margin float64, els []protocol.Eleme
 			if _, ok := cat.Fields[e.Field]; !ok {
 				add(p+".field", "Das Feld „%s“ gibt es nicht.", e.Field)
 			}
+		case protocol.ElClock:
+			if !slices.Contains(ClockFormats, e.Field) {
+				add(p+".field", "Dieses Format für Uhr oder Datum gibt es nicht.")
+			}
 		case protocol.ElImage:
+			if isSlideInfo(info) && (e.Asset != "" || e.Field == "") { // Bild-Asset oder noch kein Bild gewählt
+				if e.Asset != "" && e.Field != "" {
+					add(p+".field", "Ein Bild ist entweder ein Bild-Asset oder das Firmenlogo.")
+				}
+				break
+			}
 			if _, ok := cat.Images[e.Field]; !ok {
 				add(p+".field", "Das Bild „%s“ gibt es nicht.", e.Field)
 			}
