@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.328] – 2026-12-22
+
+### Neu
+- Bei Textfolien (Infobildschirm, Terminal, Bildschirmschoner) lassen sich jetzt Hintergrund, Schriftfarbe und Schriftart wählen: mit Schnellfarben (Schwarz, Dunkelgrau, Hellgrau, Weiß, Blau, Grün, Rot, Gelb, Orange), Farbwähler oder eigener Farbe als `#RRGGBB`, dazu fünf Systemschriften ohne Internet. Der Editor zeigt eine Vorschau und warnt bei zu wenig Kontrast (unter 3 : 1).
+
+### Geändert
+- Standard der Textfolie ist jetzt Hellgrau auf Schwarz mit der Systemschrift. Das gilt auch für alle bestehenden Textfolien, bei denen nichts gewählt ist: Sie erscheinen nicht mehr in den hellen oder dunklen Farben des Terminals, sondern hellgrau auf Schwarz, bis am Formular etwas anderes gewählt wird.
+
 ## [0.82.323] – 2026-12-22
 
 ### Neu

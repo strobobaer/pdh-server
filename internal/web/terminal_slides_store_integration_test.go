@@ -396,3 +396,55 @@ func TestTerminalSlidesWebsiteStore(t *testing.T) {
 		t.Error("javascript-Adresse gespeichert")
 	}
 }
+
+// Aussehen der Textfolie (Migration 437): speichern, lesen, ändern, Rückfall auf den Standard und Prüfung vor dem Speichern.
+func TestTerminalSlidesTextStyle(t *testing.T) {
+	e := newATEnv(t)
+	h := &Handler{db: e.pool}
+	e.exec(`DELETE FROM terminal_slides`)
+	t.Cleanup(func() { _, _ = e.pool.Exec(e.ctx, `DELETE FROM terminal_slides`) })
+
+	s := terminalSlide{Kind: "text", Title: "Farbe", Active: true, TextBG: "#1F4FD8", TextFG: "#FFF", TextFont: "serif"}
+	e.must(h.saveTerminalSlide(e.ctx, &s))
+	got, err := h.getTerminalSlide(e.ctx, s.ID)
+	e.must(err)
+	if got.TextBG != "#1f4fd8" || got.TextFG != "#ffffff" || got.TextFont != "serif" {
+		t.Fatalf("gespeichert: %q %q %q", got.TextBG, got.TextFG, got.TextFont)
+	}
+
+	// ändern: zurück auf Standard (leer)
+	got.TextBG, got.TextFG, got.TextFont = "", "", ""
+	e.must(h.saveTerminalSlide(e.ctx, &got))
+	again, err := h.getTerminalSlide(e.ctx, s.ID)
+	e.must(err)
+	if again.TextBG != "" || again.EffBG() != "#000000" || again.EffFG() != "#d0d0d0" || again.EffFont() != "system" {
+		t.Fatalf("Standard: %q %q %q", again.EffBG(), again.EffFG(), again.EffFont())
+	}
+
+	// bestehende Textfolie ohne die Spalten gesetzt (wie vor dem Update): zeigt den Standard
+	var legacyID string
+	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO terminal_slides (position, kind, title, body, active) VALUES (99, 'text', 'alt', 'x', true) RETURNING id::text`).Scan(&legacyID))
+	old, err := h.getTerminalSlide(e.ctx, legacyID)
+	e.must(err)
+	if bg, fg, font := slideStyleJSON(old); bg != "#000000" || fg != "#d0d0d0" || font != "system" {
+		t.Errorf("bestehende Folie: %q %q %q", bg, fg, font)
+	}
+
+	// ungültige Eingaben werden vor dem Speichern abgelehnt, die Datenbank ist der zweite Riegel
+	bad := terminalSlide{Kind: "text", Title: "x", TextBG: "red;x"}
+	if err := h.saveTerminalSlide(e.ctx, &bad); err == nil {
+		t.Error("ungültige Farbe wurde gespeichert")
+	}
+	if _, err := e.pool.Exec(e.ctx, `UPDATE terminal_slides SET text_font = 'Comic' WHERE id = $1::uuid`, legacyID); err == nil {
+		t.Error("die Datenbank nahm eine unbekannte Schriftart an")
+	}
+
+	// slides.json der Textfolie trägt die wirksamen Werte
+	doc, err := h.buildSlidesDoc(e.ctx, slideViewer{})
+	e.must(err)
+	for _, js := range doc.Slides {
+		if js.Kind == "text" && (js.TextBG == "" || js.TextFG == "" || js.TextFont == "") {
+			t.Errorf("slides.json ohne Aussehen: %+v", js)
+		}
+	}
+}
