@@ -377,6 +377,7 @@ type designFormData struct {
 	Rev    int
 	Alt    string
 	Detail string
+	Title  string // Überschrift (übersetzt)
 }
 
 // formPalette: die Knöpfe für Eingabeobjekte (wie im alten Editor).
@@ -450,7 +451,7 @@ func (h *Handler) DesignFormEdit(w http.ResponseWriter, r *http.Request) {
 		"urls": map[string]string{"save": base + "/form-save", "preview": "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/preview.pdf",
 			"old": old, "detail": "/documents/" + doc.ID},
 	}
-	d := designFormData{BaseData: h.baseData(r, designFormPage, "Formular gestalten", "Design"), Boot: boot, Name: doc.Name, Number: doc.Number, Rev: rev.Rev, Alt: old, Detail: "/documents/" + doc.ID}
+	d := designFormData{BaseData: h.baseData(r, designFormPage, "Formular gestalten", "Design"), Boot: boot, Name: doc.Name, Number: doc.Number, Rev: rev.Rev, Alt: old, Detail: "/documents/" + doc.ID, Title: tr(lang, "Formular gestalten")}
 	h.attachDesignFormFrame(r, &d.BaseData, doc.ID, old)
 	h.render(w, "design_form", d)
 }

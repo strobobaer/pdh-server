@@ -96,6 +96,12 @@
   var B = JSON.parse(document.getElementById('df-boot').textContent);
   var K = G.PDHDesigner;
   if (!K) return;
+  // Paket 5: dieselbe Zeichenfläche gestaltet Protokolle und Scheine (profile doc): keine Eingabeobjekte, keine Bezüge, dafür Kennzahl,
+  // Bild, Fotoreihe, Historie, Dokumentenkopf und der Dokumentenkopf des Dokuments.
+  var DOC = B.profile === 'doc';
+  var ALLOWED = {};
+  (B.elements || []).forEach(function (t) { ALLOWED[t] = true; });
+  function allowed(t) { return !DOC || !!ALLOWED[t]; }
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -206,10 +212,33 @@
     });
   });
 
+  // Protokolle und Scheine (Paket 5): Kennzahl, Bild und Fotoreihe zeigen, woher ihr Inhalt kommt.
+  function firstKey(list) { return list && list[0] ? list[0].key : ''; }
+  function labelOf(list, key) { var r = key; (list || []).forEach(function (x) { if (x.key === key) r = x.label; }); return r; }
+  if (DOC) K.register('kpi', {
+    label: 'Kennzahl',
+    defaults: function (p) { return { x: 0, y: 0, w: p.w / 3, h: 16, text: '', field: firstKey(B.fields), style: {} }; },
+    draw: function (e, o, ctx) {
+      paper(e); e.style.border = ctx.len(0.25) + ' dashed ' + RULE;
+      var v = label(e, ctx, sampleOf(o.field), true); v.style.fontSize = ctx.len(5);
+      label(e, ctx, o.text || '', false).style.color = SOFT;
+    }
+  });
+  if (DOC) K.register('image', {
+    label: 'Bild',
+    defaults: function (p) { return { x: 0, y: 0, w: 40, h: 16, field: firstKey(B.images), style: {} }; },
+    draw: function (e, o, ctx) { paper(e); e.style.border = ctx.len(0.25) + ' dashed ' + RULE; label(e, ctx, T('Bild') + ': ' + labelOf(B.images, o.field), false).style.color = SOFT; }
+  });
+  if (DOC) K.register('photos', {
+    label: 'Fotoreihe',
+    defaults: function (p) { return { x: 0, y: 0, w: p.w, h: 32, source: firstKey(B.photos), style: {} }; },
+    draw: function (e, o, ctx) { paper(e); e.style.border = ctx.len(0.25) + ' dashed ' + RULE; label(e, ctx, T('Fotoreihe') + ': ' + labelOf(B.photos, o.source), false).style.color = SOFT; }
+  });
+
   // ---------- Zustand ----------
 
   var fmt = B.format;
-  var S = { pages: copy(B.pages), header: copy(B.header), footer: copy(B.footer), refs: copy(B.refs), margin: B.margin, headerH: B.headerH, footerH: B.footerH, ext: [] };
+  var S = { pages: copy(B.pages), header: copy(B.header), footer: copy(B.footer), refs: copy(B.refs), docHeader: B.docHeader || '', margin: B.margin, headerH: B.headerH, footerH: B.footerH, ext: [] };
   var view = { part: 'body', page: 0 };
   var api = null;
   var dirty = false, saving = false, edited = B.edited || '';
@@ -233,7 +262,10 @@
     S.ext[view.page] = ext;
     return { w: bodyW(), h: r2(bodyH() * ext) };
   }
-  function kernTypes() { return view.part === 'body' ? IN_TYPES.concat(PLAIN_TYPES, OTHER_TYPES) : PLAIN_TYPES.concat(OTHER_TYPES); }
+  function kernTypes() {
+    if (DOC) return PLAIN_TYPES.concat(OTHER_TYPES).filter(allowed);
+    return view.part === 'body' ? IN_TYPES.concat(PLAIN_TYPES, OTHER_TYPES) : PLAIN_TYPES.concat(OTHER_TYPES);
+  }
 
   function stash() {
     if (!api) return;
@@ -330,6 +362,7 @@
   }
   function toolButtons() {
     tools.textContent = '';
+    if (DOC) { docToolButtons(); return; }
     if (view.part === 'body') {
       (B.palette || []).forEach(function (p) { tools.appendChild(btn(p.label, p.icon, function () { addInput(p.type); }, T('Eingabefeld einfügen'))); });
       tools.appendChild(el('span', 'df-sep'));
@@ -352,6 +385,37 @@
     tools.appendChild(btn(T('Rückgängig'), 'ti-arrow-back-up', function () { if (api) api.undo(); }));
     tools.appendChild(btn(T('Wiederholen'), 'ti-arrow-forward-up', function () { if (api) api.redo(); }));
     tools.appendChild(btn(T('Duplizieren'), 'ti-copy', function () { if (api) dup(); }));
+    tools.appendChild(btn(T('Löschen'), 'ti-trash', function () { if (api) api.remove(); }));
+    tools.appendChild(btn(T('Nach vorn'), 'ti-stack-front', function () { if (api) api.order('front'); }));
+    tools.appendChild(btn(T('Nach hinten'), 'ti-stack-back', function () { if (api) api.order('back'); }));
+    tools.appendChild(btn(T('Ganze Seite'), 'ti-zoom-reset', function () { if (api) api.zoomFit(); }));
+  }
+  // Werkzeuge der Protokolle und Scheine (Paket 5): nur die Objektarten, die die Art kennt; Kopf und Fuß ohne Tabellen und Fotos.
+  function docToolButtons() {
+    var body = view.part === 'body';
+    tools.appendChild(btn(T('Text'), 'ti-text-size', function () { place('text', { w: bodyW() }); }));
+    if ((B.fields || []).length) tools.appendChild(btn(T('Feld'), 'ti-forms', function () { place('field'); }));
+    if (body && allowed('table') && (B.tables || []).length) tools.appendChild(btn(T('Tabelle'), 'ti-table', function () { place('table'); }));
+    if (body && allowed('kpi') && (B.fields || []).length) tools.appendChild(btn(T('Kennzahl'), 'ti-number', function () { place('kpi'); }));
+    if (allowed('image') && (B.images || []).length) tools.appendChild(btn(T('Bild'), 'ti-photo', function () { place('image'); }));
+    if (body && allowed('photos') && (B.photos || []).length) tools.appendChild(btn(T('Fotoreihe'), 'ti-camera', function () { place('photos'); }));
+    if (body && allowed('history')) tools.appendChild(btn(T('Änderungshistorie'), 'ti-history', function () { place('history', { w: bodyW() }); }));
+    if (body && allowed('docheader')) tools.appendChild(btn(T('Dokumentenkopf'), 'ti-id', function () { place('docheader', { w: bodyW() }); }));
+    tools.appendChild(btn(T('Linie'), 'ti-minus', function () { place('line', { w: bodyW(), h: 1 }); }));
+    tools.appendChild(btn(T('Kasten'), 'ti-square', function () { place('box'); }));
+    if (allowed('signature')) tools.appendChild(btn(T('Unterschriftslinien'), 'ti-signature', function () { place('signature'); }));
+    if (!body) {
+      tools.appendChild(btn(T('Seitenzahl'), 'ti-number', function () { place('pagenumber'); }));
+      tools.appendChild(btn(T('Datum'), 'ti-calendar', function () { place('date'); }));
+    } else {
+      tools.appendChild(btn(T('Fläche verlängern'), 'ti-arrow-bar-down', function () {
+        stash(); S.ext[view.page] = (S.ext[view.page] || 1) + 1; if (api) { api.destroy(); api = null; } build();
+      }, T('Eine weitere Seitenhöhe unter der Fläche; gestrichelte Linien zeigen die Seitenwechsel')));
+    }
+    tools.appendChild(el('span', 'df-sep'));
+    tools.appendChild(btn(T('Rückgängig'), 'ti-arrow-back-up', function () { if (api) api.undo(); }));
+    tools.appendChild(btn(T('Wiederholen'), 'ti-arrow-forward-up', function () { if (api) api.redo(); }));
+    tools.appendChild(btn(T('Duplizieren'), 'ti-copy', function () { if (api) api.duplicate(); }));
     tools.appendChild(btn(T('Löschen'), 'ti-trash', function () { if (api) api.remove(); }));
     tools.appendChild(btn(T('Nach vorn'), 'ti-stack-front', function () { if (api) api.order('front'); }));
     tools.appendChild(btn(T('Nach hinten'), 'ti-stack-back', function () { if (api) api.order('back'); }));
@@ -415,7 +479,7 @@
   function pageProps() {
     panel.textContent = '';
     panel.appendChild(el('h3', 'df-h', T('Seite')));
-    panel.appendChild(el('p', 'df-hint', T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Eingabefelder fügst du über den Werkzeugen ein.')));
+    panel.appendChild(el('p', 'df-hint', DOC ? T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Tabellen und Texte rücken im PDF nach, wenn sie wachsen.') : T('Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Eingabefelder fügst du über den Werkzeugen ein.')));
     [['margin', 'Rand (mm)', 0, 50], ['headerH', 'Höhe des Kopfs (mm)', 0, 80], ['footerH', 'Höhe des Fußes (mm)', 0, 80]].forEach(function (f) {
       panel.appendChild(row(T(f[1]), inp('number', S[f[0]], function (v) {
         var n = clamp(Number(v), f[2], f[3]);
@@ -423,7 +487,10 @@
         stash(); S[f[0]] = r2(n); setDirty(true); build();
       }, { min: f[2], max: f[3], step: '0.5' })));
     });
-    panel.appendChild(el('h3', 'df-h', T('Bezug des Formulars')));
+    if (DOC && (B.docHeaders || []).length) {
+      panel.appendChild(row(T('Dokumentenkopf'), sel(B.docHeaders.map(function (m) { return [m.key, m.label]; }), S.docHeader || 'off', function (v) { S.docHeader = v; setDirty(true); })));
+    }
+    if ((B.refKinds || []).length) panel.appendChild(el('h3', 'df-h', T('Bezug des Formulars')));
     (B.refKinds || []).forEach(function (rk) {
       panel.appendChild(row(rk.label, sel((B.refModes || []).map(function (m) { return [m.key, m.label]; }), S.refs[rk.key] || 'none', function (v) { S.refs[rk.key] = v; setDirty(true); })));
     });
@@ -483,7 +550,8 @@
       panel.appendChild(row(T('Quelle'), sel((B.tables || []).map(function (x) { return [x.key, x.key]; }), o.source, function (v) { patch(o, { source: v }); })));
       panel.appendChild(row(T('Spalten (Schlüssel|Titel|Breite|Ausrichtung)'), area(columnsText(o.columns), function (v) { patch(o, { columns: parseColumns(v) }); }, 4)));
     }
-    if (t === 'text' || t === 'field') {
+    if (DOC) docProps(o);
+    if (t === 'text' || t === 'field' || t === 'kpi') {
       panel.appendChild(row(T('Schriftgröße (pt)'), inp('number', Math.round((o.style.size || 0) / PT * 10) / 10 || '', function (v) {
         var n = Number(v); stylePatch(o, 'size', isFinite(n) && n > 0 ? r2(clamp(n, 4, 72) * PT) : null);
       }, { min: 4, max: 72, step: '0.5' })));
@@ -491,6 +559,30 @@
       panel.appendChild(row(T('Kursiv'), inp('checkbox', o.style.italic, function (v) { stylePatch(o, 'italic', v ? true : null); })));
       panel.appendChild(row(T('Ausrichtung'), sel([['left', T('Links')], ['center', T('Zentriert')], ['right', T('Rechts')]], o.style.align || 'left', function (v) { stylePatch(o, 'align', v === 'left' ? null : v); })));
     }
+  }
+  // Eigenschaften der Protokoll- und Scheinobjekte (Paket 5): Quelle von Kennzahl, Bild und Fotoreihe, „nur wenn“, „ohne Inhalt weglassen“
+  // und die Stilfelder des PDF-Zeichners (Gitternetz, Linie darunter, zusammen mit dem Folgenden, Grauwert).
+  function docProps(o) {
+    var t = o.type;
+    if (t === 'kpi') {
+      panel.appendChild(row(T('Bezeichnung'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 200) }); })));
+      panel.appendChild(row(T('Feld'), sel((B.fields || []).map(function (f) { return [f.key, f.label]; }), o.field, function (v) { patch(o, { field: v }); })));
+    }
+    if (t === 'image') panel.appendChild(row(T('Bild'), sel((B.images || []).map(function (f) { return [f.key, f.label]; }), o.field, function (v) { patch(o, { field: v }); })));
+    if (t === 'photos') panel.appendChild(row(T('Quelle'), sel((B.photos || []).map(function (f) { return [f.key, f.label]; }), o.source, function (v) { patch(o, { source: v }); })));
+    if (t === 'text' || t === 'field' || t === 'table' || t === 'photos' || t === 'kpi') {
+      var whenOpts = [['', T('immer')]].concat((B.fields || []).map(function (f) { return [f.key, f.label]; }), (B.tables || []).map(function (x) { return [x.key, x.key]; }));
+      panel.appendChild(row(T('Nur, wenn Inhalt da ist'), sel(whenOpts, o.when || '', function (v) { patch(o, { when: v || undefined }); })));
+      panel.appendChild(row(T('Ohne Inhalt weglassen'), inp('checkbox', o.hide_empty, function (v) { patch(o, { hide_empty: v ? true : undefined }); })));
+    }
+    if (t === 'table') panel.appendChild(row(T('Gitternetz mit Kopfzeile'), inp('checkbox', o.style.grid, function (v) { stylePatch(o, 'grid', v ? true : null); })));
+    if (t === 'text' || t === 'field' || t === 'table' || t === 'kpi') {
+      panel.appendChild(row(T('Linie darunter'), inp('checkbox', o.style.underline, function (v) { stylePatch(o, 'underline', v ? true : null); })));
+      panel.appendChild(row(T('Zusammen mit dem nächsten Objekt'), inp('checkbox', o.style.keep_with_next, function (v) { stylePatch(o, 'keep_with_next', v ? true : null); })));
+    }
+    if (t === 'text' || t === 'field') panel.appendChild(row(T('Schriftgrau (0 schwarz bis 200)'), inp('number', o.style.gray || '', function (v) {
+      var n = Math.round(Number(v)); stylePatch(o, 'gray', isFinite(n) && n > 0 ? clamp(n, 1, 200) : null);
+    }, { min: 0, max: 200, step: '1' })));
   }
   function render() {
     toolButtons();
@@ -559,7 +651,7 @@
   }
   function showProblems() {
     probEl.textContent = '';
-    if (!problems.length) { probEl.appendChild(el('p', 'df-hint', T('Nichts offen: das Formular lässt sich zur Prüfung einreichen.'))); return; }
+    if (!problems.length) { probEl.appendChild(el('p', 'df-hint', DOC ? T('Nichts offen: das Dokument lässt sich zur Prüfung einreichen.') : T('Nichts offen: das Formular lässt sich zur Prüfung einreichen.'))); return; }
     probEl.appendChild(el('p', 'df-hint', T('Das muss vor der Prüfung noch behoben werden:')));
     var ul = el('ul', 'df-hints');
     problems.forEach(function (p) {
@@ -578,7 +670,7 @@
     var needNote = B.needNote && !noteIn.value.trim();
     if (needNote) { say(T('Bitte einen Änderungsvermerk eintragen.'), true); noteIn.focus(); return; }
     var body = {
-      edited: edited, note: noteIn.value, reflow: S.pages.some(function (p) { return geomChanged(orig, p); }), margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: S.refs,
+      edited: edited, note: noteIn.value, reflow: S.pages.some(function (p) { return geomChanged(orig, p); }), margin: S.margin, header_h: S.headerH, footer_h: S.footerH, refs: DOC ? undefined : S.refs, doc_header: DOC ? S.docHeader : undefined,
       pages: S.pages.map(function (p) { return { body: wireList(p) }; }), header: wireList(S.header), footer: wireList(S.footer)
     };
     saving = true; saveBtn.disabled = true; say(T('Speichert …'));

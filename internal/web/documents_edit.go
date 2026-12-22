@@ -141,6 +141,7 @@ type docEditData struct {
 
 	// Ausfüllformular (D9a)
 	IsFill     bool
+	InDesigner bool // Protokoll oder Schein: gibt es den Weg in den Designer?
 	Palette    []docEditPalette
 	RefModes   []docEditRefMode
 	ModeOpts   []docEditPalette // Modi mit Beschriftung (Type = Schlüssel)
@@ -286,6 +287,14 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.docEditEffective(r.Context(), doc, rev)
+	if q := r.URL.Query(); r.Method == http.MethodGet && document.DesignKind(document.Kind(doc.Kind)) != "" && rev.Rev == formDraftRev(doc) &&
+		q.Get("alt") == "" && q.Get("teil") == "" && q.Get("seite") == "" && q.Get("ok") == "" {
+		// Protokolle, Scheine, Schichtplan und Mails gestaltet der Designer (Paket 5); ?alt=1 öffnet den bisherigen Editor
+		if href := h.docEditHref(r, doc, &rev.Def); href == "/design/d/"+doc.ID+"/edit" {
+			http.Redirect(w, r, href, http.StatusSeeOther)
+			return
+		}
+	}
 	if kinfo, kok := document.Info(document.Kind(doc.Kind)); kok && document.IsSpecial(document.Kind(doc.Kind)) && rev.State == document.StateDraft {
 		h.docSpecialEdit(w, r, doc, rev, kinfo)
 		return
@@ -361,6 +370,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 	if rev.EditedAt != nil {
 		d.Edited = rev.EditedAt.Format(time.RFC3339Nano)
 	}
+	d.InDesigner = document.DesignKind(document.Kind(doc.Kind)) == document.DesignCanvas && !h.docEditorLegacy(r.Context()) && formDraftRev(doc) == rev.Rev && docDesignable(doc, rev.Def) == ""
 	for _, p := range docEditParts {
 		d.Teile = append(d.Teile, docEditPart{p.Key, tr(d.Lang, p.Label)})
 	}

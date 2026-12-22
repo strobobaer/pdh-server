@@ -1,0 +1,85 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Schichtplan (Planraster-Skizze) und Mail (Betreff, Text, Vorschau) im Designer (design_doc.go, pdh-designer-special.js). Farben nur über die Variablen. */}}
+<link rel="stylesheet" href="{{uiURL "pdh-design-form.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-design-special.css"}}">
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{.Title}}</h1>
+  <div class="proto-actions">
+    <a class="btn btn-small" href="/design"><i class="ti ti-palette" aria-hidden="true"></i> {{t "Arbeitsplatz"}}</a>
+    <a class="btn btn-small" href="{{.Detail}}"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Dokument"}}</a>
+  </div>
+</div>
+{{end}}
+<div class="df-wrap" data-doc="{{index .Boot "doc"}}">
+  <div class="df-bar">
+    <span class="df-title">{{.Number}} {{.Name}} – {{t "Revision"}} {{.Rev}}</span>
+    <button type="button" id="ds-save" class="btn btn-primary btn-small" disabled><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+    <span id="ds-status" class="df-status" role="status" aria-live="polite"></span>
+    <a class="btn btn-small" href="{{.Detail}}"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Dokument"}}</a>
+    <a class="btn btn-small" href="{{index (index .Boot "urls") "preview"}}" target="_blank" rel="noopener"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Vorschau"}}</a>
+    <a class="btn btn-small" href="{{.Alt}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>
+  </div>
+  <div class="df-note">
+    <label for="ds-note">{{t "Änderungsvermerk"}}</label>
+    <input id="ds-note" class="form-input" maxlength="500" placeholder="{{t "Was hat sich geändert?"}}">
+  </div>
+  <div class="ds-grid">
+    <aside id="ds-form" class="df-props ds-form" aria-label="{{t "Einstellungen"}}"></aside>
+    <section class="df-main" aria-label="{{.Title}}">
+      <h3 class="df-h">{{t "Vorschau"}}</h3>
+      <div id="ds-preview" class="ds-preview"></div>
+      <p id="ds-hint" class="df-hint"></p>
+    </section>
+  </div>
+  <section class="df-check" aria-label="{{t "Prüfung"}}">
+    <h3 class="df-h">{{t "Prüfung"}}</h3>
+    <div id="ds-problems" role="status" aria-live="polite"></div>
+  </section>
+</div>
+<script id="ds-boot" type="application/json">{{.Boot}}</script>
+<script id="ds-t" type="application/json">{{dict
+    "Nicht gespeichert" (t "Nicht gespeichert")
+    "Speichert …" (t "Speichert …")
+    "Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments." (t "Gespeichert – als Entwurf. Zur Prüfung einreichst du auf der Seite des Dokuments.")
+    "Das Speichern ist fehlgeschlagen." (t "Das Speichern ist fehlgeschlagen.")
+    "Keine Verbindung zum Server." (t "Keine Verbindung zum Server.")
+    "Bitte einen Änderungsvermerk eintragen." (t "Bitte einen Änderungsvermerk eintragen.")
+    "Nichts offen: das Dokument lässt sich zur Prüfung einreichen." (t "Nichts offen: das Dokument lässt sich zur Prüfung einreichen.")
+    "Das muss vor der Prüfung noch behoben werden:" (t "Das muss vor der Prüfung noch behoben werden:")
+    "Seite" (t "Seite")
+    "Format" (t "Format")
+    "A4 quer" (t "A4 quer")
+    "A3 quer" (t "A3 quer")
+    "Kopf und Fuß" (t "Kopf und Fuß")
+    "Überschrift" (t "Überschrift")
+    "Schichtplan" (t "Schichtplan")
+    "Logo der Firma" (t "Logo der Firma")
+    "Firmenname" (t "Firmenname")
+    "Anschrift" (t "Anschrift")
+    "Auswahl (Gruppe, Plan, Schichtmodell)" (t "Auswahl (Gruppe, Plan, Schichtmodell)")
+    "Stand mit Datum und Person" (t "Stand mit Datum und Person")
+    "Verantwortliche" (t "Verantwortliche")
+    "Pflichtangaben im Fuß" (t "Pflichtangaben im Fuß")
+    "Seitenzahl" (t "Seitenzahl")
+    "Legende" (t "Legende")
+    "Planraster" (t "Planraster")
+    "Das Planraster (Wochen, Schichten, Dienste, Abwesende) zeichnet das PDH selbst und bleibt unverändert." (t "Das Planraster (Wochen, Schichten, Dienste, Abwesende) zeichnet das PDH selbst und bleibt unverändert.")
+    "Skizze der Seite: Die Blöcke zeigen, was im PDF steht und wo. Das Planraster füllt den Rest der Seite." (t "Skizze der Seite: Die Blöcke zeigen, was im PDF steht und wo. Das Planraster füllt den Rest der Seite.")
+    "Einträge für externe, beantragte und Entwurfs-Einträge erscheinen nur, wenn es solche im Plan gibt." (t "Einträge für externe, beantragte und Entwurfs-Einträge erscheinen nur, wenn es solche im Plan gibt.")
+    "Betreff" (t "Betreff")
+    "Text (ein Absatz je Zeile)" (t "Text (ein Absatz je Zeile)")
+    "Variablen" (t "Variablen")
+    "Variable einfügen" (t "Variable einfügen")
+    "Fußzeile der Firma anhängen (Ansprechpartner, Anschrift, Pflichtangaben)" (t "Fußzeile der Firma anhängen (Ansprechpartner, Anschrift, Pflichtangaben)")
+    "Firmenname als Absendername (nur bei SMTP; bei Microsoft 365 bestimmt das Postfach den Namen)" (t "Firmenname als Absendername (nur bei SMTP; bei Microsoft 365 bestimmt das Postfach den Namen)")
+    "Dieses Dokument bestimmt, ob die Mails Fußzeile und Absendernamen der Firma tragen. Die Mails mit eigenem Text (Protokoll, Statusmeldung, Passwort, Testmail) haben dazu noch einen eigenen Schalter; beide müssen es erlauben." (t "Dieses Dokument bestimmt, ob die Mails Fußzeile und Absendernamen der Firma tragen. Die Mails mit eigenem Text (Protokoll, Statusmeldung, Passwort, Testmail) haben dazu noch einen eigenen Schalter; beide müssen es erlauben.")
+    "Fußzeile und Absendername gelten nur, wenn auch das Dokument „Mail: Absender und Fußzeile“ sie erlaubt." (t "Fußzeile und Absendername gelten nur, wenn auch das Dokument „Mail: Absender und Fußzeile“ sie erlaubt.")
+    "Vorschau mit Beispielwerten. Die echte Mail setzt die Werte beim Versand ein; Platzhalter ohne Beispiel bleiben in Klammern stehen." (t "Vorschau mit Beispielwerten. Die echte Mail setzt die Werte beim Versand ein; Platzhalter ohne Beispiel bleiben in Klammern stehen.")
+    "(Betreff der Mail)" (t "(Betreff der Mail)")
+    "Absender" (t "Absender")
+    "Fußzeile der Firma (Ansprechpartner, Anschrift, Pflichtangaben)" (t "Fußzeile der Firma (Ansprechpartner, Anschrift, Pflichtangaben)")
+}}</script>
+<script src="{{uiURL "pdh-designer-special.js"}}"></script>
+{{end}}

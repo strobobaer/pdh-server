@@ -17,6 +17,21 @@ im Kapitel „Versionen & Updates“ an.
 - Widget „Aktuelle Vorgänge“: Die aufgeklappte Zeile sieht jetzt aus wie im Leitstand bei den Vorgängen (gleiche Fläche, markierte Zeile, „Zuweisen“ bei Vorgängen ohne Zuständigen, „Fertigstellen“ und „Zuweisen“ ohne Recht ausgegraut statt versteckt).
 - Alle aufgeklappten Zeilen (Leitstand und Widgets) nutzen dieselbe Fläche. Vorgänge mit Schweregrad oder Priorität hoch/kritisch werden jetzt auch auf den Board-Karten eingefärbt; die Farbe ist standardmäßig das Rot des Farbschemas, und unter Server-Einstellungen › Erscheinungsbild lässt sich die Stärke (Transparenz, 5–60 %) neben der Farbe einstellen.
 
+
+## [0.82.356] – 2026-12-22
+
+### Neu
+
+- Designer, Paket 5 „Protokoll, Schein, Mail, Plan“: Wartungs- und Zeitprotokolle sowie Ausgabe-/Übergabeschein, Arbeitsschein und Prüfprotokoll gestaltest du jetzt auf der Zeichenfläche des Bereichs Design – maßstäblich in mm mit Text, Feld, Tabelle, Kennzahl, Bild, Fotoreihe, Linie, Kasten, Unterschriftslinien, Dokumentenkopf, Änderungshistorie, Seitenzahl und Datum. Mehrere Seiten, Kopf und Fuß, Rand, der Dokumentenkopf des Dokuments und die Einstellungen je Objekt („nur, wenn Inhalt da ist“, Gitternetz, Linie darunter, Schriftgrau) stellst du dort ein; gestrichelte Linien zeigen die Seitenwechsel. Das PDF sieht bei unveränderter Vorlage genau so aus wie vorher.
+- Der Schichtplan hat eine Seitenskizze mit allen Blöcken des PDF (Logo, Überschrift, Firma, Anschrift, Auswahl, Stand, Verantwortliche, Planraster, Legende, Pflichtangaben, Seitenzahl) samt Schaltern und Format A4/A3.
+- Die Mail-Vorlagen (Protokoll-Versand, Absender und Fußzeile, Statusmeldung, Passwort zurücksetzen, Testmail) hast du im Designer mit Betreff, Text, Einfügeknöpfen für die Variablen und einer Vorschau mit Beispielwerten. Die Mail selbst wird unverändert als HTML-Mail versendet.
+- Freigabe, Archiv und Versand der Protokolle und Mails bleiben unverändert; beim Speichern in den Entwurf steht ab der zweiten Revision ein Änderungsvermerk, und ein gleichzeitig geänderter Entwurf wird nicht überschrieben.
+- Die Tabelle „Dokumentarten“ im Design-Arbeitsplatz zählt auch für Protokolle und Scheine, wie viele schon im neuen Format vorliegen; bei Schichtplan und Mail bleibt das Format gleich.
+- Neuer Schalter unter Formulare › Einstellungen: „Protokolle, Scheine, Schichtplan und Mails im alten Editor gestalten (Rückfall)“; der bisherige Editor bleibt außerdem über „Alter Editor“ erreichbar.
+
+### Geändert
+
+- Ableitungen der Firmenvorlage, Firmenvorlagen mit gesperrten Teilen und Dokumente mit mehreren Mastern öffnen weiter im bisherigen Editor.
 ## [0.82.355] – 2026-12-22
 
 ### Neu
