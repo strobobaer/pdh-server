@@ -139,6 +139,7 @@ var settingsGroups = []settingsGroupDef{
 	{"g:mail", "Mail & Benachrichtigungen", "ti-mail", []settingsLeafDef{
 		srvLeaf("mail", "E-Mail", "ti-mail", nil),
 		coreLeaf("push", "Push aufs Handy", "ti-bell-ringing"),
+		navLeaf("messenger"),
 	}},
 	{"g:netzwerk", "Netzwerk & Fernzugang", "ti-network", []settingsLeafDef{
 		navLeaf("network"),

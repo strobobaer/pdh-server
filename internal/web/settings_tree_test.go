@@ -384,7 +384,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 		{"g:allgemein", "Allgemein", []string{"core:vorgaben", "core:faelligkeiten", "core:verantwortliche", "core:abschluss", "core:easy", "srv:branding"}},
 		{"g:sicherheit", "Anmeldung & Sicherheit", []string{"core:abmelden", "srv:passwords", "srv:security", "page:pki", "nav:sso", "nav:mcp", "nav:mcp-proposals"}},
 		{"g:server", "Server", []string{"srv:server", "nav:security", "srv:database", "srv:logging", "srv:dr", "srv:cache"}},
-		{"g:mail", "Mail & Benachrichtigungen", []string{"srv:mail", "core:push"}},
+		{"g:mail", "Mail & Benachrichtigungen", []string{"srv:mail", "core:push", "nav:messenger"}},
 		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "nav:tailnet", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
 		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},
 		{"g:updates", "Updates & Sicherung", []string{"core:updates", "core:betriebssystem", "core:nextcloud", "srv:system", "nav:backup", "nav:cleanup", "nav:support"}},

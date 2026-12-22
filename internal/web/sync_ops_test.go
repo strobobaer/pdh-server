@@ -363,7 +363,7 @@ func TestSyncIntervalAndOpsView(t *testing.T) {
 	allow := true
 	h, connID, _ := syncOpsHandler(t, &allow)
 	id := syncOpsProfile(t, h, connID, "herein")
-	for in, want := range map[string]int{"1": 5, "12": 12, "999": 30, "abc": 5} {
+	for in, want := range map[string]int{"1": 1, "0": 5, "12": 12, "999": 30, "abc": 5} {
 		if loc := syncPost(t, h.SyncIntervalWeb, "/sync/"+id+"/interval-web", id, url.Values{"interval_minutes": {in}}); !strings.Contains(loc, "Takt gespeichert") {
 			t.Fatalf("Takt %s: %s", in, loc)
 		}

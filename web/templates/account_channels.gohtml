@@ -1,0 +1,63 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Benutzermenü „Meine Kanäle“ (messenger_pages.go): Telegram koppeln, Hinweise einstellen. Es gehen nur Kurzhinweise mit Link hinaus. */}}
+<style>
+.ch-row{display:flex;gap:var(--sp-2, 8px);flex-wrap:wrap;align-items:center;margin:var(--sp-2, 8px) 0}
+.ch-code{font-size:24px;font-weight:700;letter-spacing:2px;font-family:var(--font-mono, monospace);padding:var(--sp-2, 8px) var(--sp-3, 12px);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-sm, 6px);display:inline-block}
+.ch-list{list-style:none;margin:0 0 var(--sp-3, 12px);padding:0;display:flex;flex-direction:column;gap:var(--sp-2, 8px)}
+</style>
+<div style="max-width:620px;margin:0 auto">
+  <h1 style="font-size:19px;font-weight:600;margin-bottom:14px"><i class="ti ti-brand-telegram"></i> {{t "Meine Kanäle"}}</h1>
+  {{if eq .Notice "released"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{t "Die Kopplung ist gelöst."}}</div>{{end}}
+  {{if eq .Notice "saved"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{t "Die Einstellungen sind gespeichert."}}</div>{{end}}
+  {{if eq .Notice "tested"}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--ok)"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{t "Die Testnachricht ist gesendet."}}</div>{{end}}
+  {{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--err);color:var(--err)"><i class="ti ti-alert-circle"></i>
+    {{if eq .Err "blocked"}}{{t "Diese Kopplung wurde von der Verwaltung gesperrt."}}
+    {{else if eq .Err "wait"}}{{t "Bitte eine Minute warten."}}
+    {{else if eq .Err "many"}}{{t "Zu viele Codes. Bitte später erneut versuchen."}}
+    {{else if eq .Err "testfail"}}{{t "Die Testnachricht konnte nicht gesendet werden."}}
+    {{else if eq .Err "unavailable"}}{{t "Telegram ist nicht eingerichtet."}}
+    {{else if eq .Err "notlinked"}}{{t "Bitte zuerst koppeln."}}
+    {{else}}{{t "Das hat nicht geklappt. Bitte später erneut versuchen."}}{{end}}</div>{{end}}
+  <div class="card" style="margin-bottom:14px">
+    <p class="rec-sub">{{t "Wir senden nur Kurzhinweise mit einem Link – nie Beschreibungen, Kommentare oder Namen. Telegram speichert Nachrichten auf eigenen Servern im Ausland. Die Nutzung ist freiwillig."}}</p>
+  </div>
+  <div class="card">
+    <h2 style="font-size:15px;font-weight:600;margin-bottom:8px"><i class="ti ti-brand-telegram"></i> Telegram</h2>
+    {{if .Blocked}}
+      <p class="rec-sub"><i class="ti ti-lock"></i> {{t "Diese Kopplung wurde von der Verwaltung gesperrt."}}</p>
+    {{else if .Linked}}
+      <p class="rec-sub"><i class="ti ti-circle-check" style="color:var(--ok)"></i> {{t "Gekoppelt seit"}} {{.Since}}</p>
+      <form method="post" action="/account/channels/prefs">
+        <p style="margin:var(--sp-3, 12px) 0 var(--sp-2, 8px)"><b>{{t "Welche Hinweise möchtest du bekommen?"}}</b></p>
+        <ul class="ch-list">
+          <li><label><input type="checkbox" name="ev_assigned" value="1" {{if index .Prefs "assigned"}}checked{{end}}> {{t "mir zugewiesen"}}</label></li>
+          <li><label><input type="checkbox" name="ev_alarm" value="1" {{if index .Prefs "alarm"}}checked{{end}}> {{t "neue Störung in meinem Bereich"}}</label></li>
+          <li><label><input type="checkbox" name="ev_due" value="1" {{if index .Prefs "due"}}checked{{end}}> {{t "Frist oder Wartung fällig"}}</label></li>
+          <li><label><input type="checkbox" name="ev_reply" value="1" {{if index .Prefs "reply"}}checked{{end}}> {{t "Antwort auf meine Meldung"}}</label></li>
+        </ul>
+        <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+      </form>
+      <div class="ch-row">
+        <form method="post" action="/account/channels/telegram/test" style="margin:0"><button class="btn" type="submit"><i class="ti ti-send"></i> {{t "Testnachricht senden"}}</button></form>
+        <form method="post" action="/account/channels/telegram/release" style="margin:0" onsubmit="return confirm({{t "Kopplung lösen? Danach kommen keine Hinweise mehr."}})"><button class="btn" type="submit" style="color:var(--err)"><i class="ti ti-unlink"></i> {{t "Kopplung lösen"}}</button></form>
+      </div>
+    {{else if .Available}}
+      {{if .CodeShown}}
+        <p>{{t "Dein Code ist bis %s gültig. Öffne den Bot in Telegram und sende diese Nachricht:" .CodeUntil}}</p>
+        <p><span class="ch-code">/start {{.CodeShown}}</span></p>
+        <p class="rec-sub">{{t "Oder auf dem Handy diesen Link öffnen:"}} <a href="{{.CodeLink}}" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">{{.CodeLink}}</a></p>
+        <p class="rec-sub">{{t "Danach diese Seite neu laden."}}</p>
+      {{else}}
+        <p class="rec-sub">{{t "Koppeln verbindet dein Telegram mit deinem PDH-Konto. Du bekommst einen Code, den du dem Bot sendest."}}</p>
+        <form method="post" action="/account/channels/telegram/code">
+          <label class="ch-row"><input type="checkbox" name="assigned" value="1" checked> {{t "Bei Zuweisungen benachrichtigen"}}</label>
+          <button class="btn btn-primary" type="submit"><i class="ti ti-link"></i> {{t "Koppeln"}}</button>
+        </form>
+      {{end}}
+    {{else}}
+      <p class="rec-sub"><i class="ti ti-info-circle"></i> {{t "Telegram ist nicht eingerichtet."}}</p>
+    {{end}}
+  </div>
+</div>
+{{end}}
