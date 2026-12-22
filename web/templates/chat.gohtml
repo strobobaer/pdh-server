@@ -1,5 +1,6 @@
 {{template "base" .}}
 {{define "content"}}
+<link rel="stylesheet" href="{{uiURL "pdh-chat-archive.css"}}">
 <style>
 .main{padding:0!important;overflow:hidden!important;display:flex}
 .chat-app{flex:1;display:grid;grid-template-columns:300px 1fr;min-height:0;height:100%;background:var(--bg)}
@@ -178,6 +179,7 @@
         <button class="chat-icon-btn" id="btn-files" title="Dateien" onclick="Chat.toggleSide('files')"><i class="ti ti-files"></i></button>
         <button class="chat-icon-btn" id="btn-search" title="Suchen" onclick="Chat.toggleSide('search')"><i class="ti ti-search"></i></button>
         <button class="chat-icon-btn" id="btn-mute" title="Stummschalten" onclick="Chat.toggleMute()"><i class="ti ti-bell"></i></button>
+        <button class="chat-icon-btn" id="btn-archmenu" title="Nachrichten archivieren, Archiv ansehen (Rechtsklick auf den Titel)" aria-label="Archiv-Menü" aria-haspopup="menu"><i class="ti ti-dots-vertical"></i></button>
       </div>
       <div class="chat-msgs" id="chat-msgs"></div>
       <div class="chat-typing" id="chat-typing"></div>
@@ -240,12 +242,13 @@
 {{end}}
 
 {{define "scripts"}}
+<script src="{{uiURL "pdh-chat-archive.js"}}"></script>
 <script>
 (function(){
 const root = document.getElementById('chat-app');
 const ME = root.dataset.me;
 const COLORS = ['#4f6ef7','#10b981','#f59e0b','#ef4444','#7c3aed','#0ea5e9','#ec4899','#14b8a6','#f97316','#6366f1'];
-const S = {
+const S = { archiveView: null,
   users: {}, convs: {}, teams: [], emojis: [], online: new Set(), isAdmin: false,
   current: null, msgs: {}, hasMore: {}, reads: {}, typing: {}, replyTo: null,
   pendingFiles: [], mentionIds: new Set(), editing: null, side: null,
@@ -254,6 +257,7 @@ const S = {
 
 // ── Hilfen ──────────────────────────────────────────────
 const $ = id => document.getElementById(id);
+let AR = null;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function color(id){ let h = 0; for(const c of String(id)) h = (h*31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; }
 function userName(id){ return S.users[id]?.name || 'Unbekannt'; }
@@ -349,7 +353,7 @@ function convItem(c, extraCls){
   const p = c.preview;
   let prev = '';
   if(p){ prev = p.kind === 'system' ? p.body : ((p.user_id === ME ? 'Du: ' : (c.kind !== 'direct' ? userName(p.user_id).split(' ')[0] + ': ' : '')) + (p.body || (p.kind ? '📎 Datei' : 'Nachricht gelöscht'))); }
-  return `<div class="chat-item ${extraCls||''} ${c.id === S.current ? 'active' : ''} ${unread ? 'unread' : ''}" data-conv="${c.id}" onclick="Chat.open('${c.id}')">
+  return `<div class="chat-item ${extraCls||''} ${c.id === S.current ? 'active' : ''} ${unread ? 'unread' : ''}" data-conv="${c.id}" tabindex="0" onkeydown="if(event.key==='Enter'&&event.target===this)Chat.open('${c.id}')" onclick="Chat.open('${c.id}')">
     ${extraCls ? '' : convAvatar(c)}
     <div class="t"><div class="n">${esc(convName(c))}${c.muted ? ' <i class="ti ti-bell-off" style="font-size:11px;color:var(--muted)"></i>' : ''}</div>${extraCls ? '' : `<div class="p">${esc(prev)}</div>`}</div>
     <div class="meta">${extraCls ? '' : `<span>${p ? fmtShort(p.created_at) : ''}</span>`}${badge}</div>
@@ -400,6 +404,7 @@ async function open(id){
   if(!S.convs[id]) return;
   if(S.current !== id) S.epoch = (S.epoch | 0) + 1; // nur ein echter Chatwechsel entwertet laufende Dateivorbereitungen
   S.current = id; S.replyTo = null; S.editing = null; S.mentionIds.clear();
+  if(S.archiveView && AR) AR.leave();
   history.replaceState(null, '', '/chat#c=' + id);
   $('chat-welcome').style.display = 'none'; $('chat-conv').style.display = 'flex';
   root.classList.add('show-main');
@@ -480,6 +485,7 @@ function msgHtml(m, prev, inPost){
 }
 
 function renderMessages(scrollBottom){
+  if(S.archiveView){ if(AR) AR.render(); return; }
   const box = $('chat-msgs'); const c = S.convs[S.current]; if(!c) return;
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const list = S.msgs[S.current] || [];
@@ -903,6 +909,7 @@ function connect(){
         break;
       case 'typing': (S.typing[d.conversation_id] = S.typing[d.conversation_id] || {})[d.user_id] = Date.now(); renderTyping(); break;
       case 'refresh': await bootstrap(); break;
+      case 'archive': if(AR) await AR.onEvent(d); break;
     }
   });
   es.onerror = () => { /* EventSource verbindet selbst neu */ };
@@ -917,6 +924,9 @@ window.Chat = { open, send, react, reply, quote, edit, del, toggleEmoji, insertE
   older: async () => { const box = $('chat-msgs'); const h = box.scrollHeight; await loadMessages(S.current, true); renderMessages(); box.scrollTop = box.scrollHeight - h; },
 };
 $('chat-filter').addEventListener('input', renderList);
+AR = window.PdhChatArchive ? PdhChatArchive({ S, api, toast, esc, $, userName, fmtDay, fmtTime, renderBody, fileHtml, convName,
+  open, loadMessages, renderMessages, reload: bootstrap }) : null;
+Chat.archiveAction = arg => { if(AR) AR.action(arg); };
 document.addEventListener('keydown', e => { if(e.key === 'Escape') closeModal(); });
 
 (async () => {

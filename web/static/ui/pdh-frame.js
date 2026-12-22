@@ -142,6 +142,8 @@
     // Messstellen (plant_tree.go): Knopf in der Zeile der ausgewählten Messstelle drücken
     'meter-row': function (arg) { if (typeof window.pdhMeter === 'function') window.pdhMeter(arg); },
     // Stammdaten hinzufügen (pdh-masterdata.js): Hersteller/Lieferant oder Kostenstelle
+    // Chat-Archiv (pdh-chat-archive.js über chat.gohtml): archive | view | empty
+    'chat-arch': function (arg) { if (window.Chat && typeof window.Chat.archiveAction === 'function') window.Chat.archiveAction(arg); },
     'md-add': function (arg) { if (typeof window.pdhMasterAdd === 'function') window.pdhMasterAdd(arg, null); },
     'tree-move': function (arg) {
       if (!arg || typeof window.pdhTreeMoveTo !== 'function') return;

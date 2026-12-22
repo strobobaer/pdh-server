@@ -296,7 +296,8 @@ func (h *Handler) ChatFileDownload(w http.ResponseWriter, r *http.Request) {
 		SELECT f.filename, f.storage_path, f.mimetype FROM chat_files f
 		JOIN chat_members m ON m.conversation_id = f.conversation_id AND m.user_id = $2::uuid AND m.left_at IS NULL
 		JOIN chat_messages msg ON msg.id = f.message_id AND msg.deleted_at IS NULL
-		WHERE f.id = $1::uuid`, chi.URLParam(r, "id"), me).Scan(&name, &rel, &mimetype)
+		WHERE f.id = $1::uuid
+			  AND NOT EXISTS (SELECT 1 FROM chat_message_hidden xh WHERE xh.message_id = msg.id AND xh.user_id = $2::uuid AND xh.purged_at IS NOT NULL)`, chi.URLParam(r, "id"), me).Scan(&name, &rel, &mimetype)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -345,7 +346,7 @@ func (h *Handler) ChatFilesList(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.db.Query(r.Context(), `
 		SELECT f.id::text, f.filename, f.size_bytes, f.mimetype, f.created_at, COALESCE(f.created_by::text, '')
 		FROM chat_files f JOIN chat_messages m ON m.id = f.message_id AND m.deleted_at IS NULL
-		WHERE f.conversation_id = $1::uuid ORDER BY f.created_at DESC LIMIT 300`, convID)
+		WHERE f.conversation_id = $1::uuid`+chatNotHidden("$2::uuid")+` ORDER BY f.created_at DESC LIMIT 300`, convID, me)
 	if err != nil {
 		chatError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -1041,7 +1042,7 @@ func (h *Handler) ChatSearch(w http.ResponseWriter, r *http.Request) {
 		       m.body, m.created_at
 		FROM chat_messages m
 		JOIN chat_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $1::uuid AND cm.left_at IS NULL
-		WHERE m.deleted_at IS NULL AND m.kind = 'text' AND m.body ILIKE $2
+		WHERE m.deleted_at IS NULL AND m.kind = 'text' AND m.body ILIKE $2`+chatNotHidden("$1::uuid")+`
 		ORDER BY m.created_at DESC LIMIT 50`, me, likePattern(q))
 	if err != nil {
 		chatError(w, http.StatusInternalServerError, err.Error())
