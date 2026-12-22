@@ -79,6 +79,36 @@ type uiAreaPrefs struct {
 	// Anmeldung), Störung "all" | "maint" (Vorgabe: aus).
 	SndWelcome string `json:"sndw,omitempty"`
 	SndFault   string `json:"sndf,omitempty"`
+	// PinDefault: Reiter, die in der Kombinationsansicht aller Detailansichten standardmäßig
+	// neben dem gewählten Reiter stehen (pdh-pins.js, Menüband „Ansicht“). Eigener Schreibweg
+	// setOwnPinDefault; „Meldungen“ gehört nie dazu (immer sichtbar).
+	PinDefault []string `json:"pindef,omitempty"`
+}
+
+// pinKeyOK: erlaubter Reitername für den Standard (kurz, ohne Sonderzeichen; die festen
+// Reiter overview/edit/master/msgs sind nie wählbar).
+func pinKeyOK(k string) bool {
+	if k == "" || len(k) > 24 || k == "overview" || k == "edit" || k == "master" || k == "msgs" {
+		return false
+	}
+	for _, c := range k {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func sanitizePinKeys(in []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, k := range in {
+		if pinKeyOK(k) && !seen[k] && len(out) < 12 {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // Home: Ziel des Bereichsknopfs – die erste Unterseite, die nicht in mehreren Bereichen
@@ -148,6 +178,7 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 	if feedRowsValid(p.FeedRows) {
 		out.FeedRows = p.FeedRows
 	}
+	out.PinDefault = sanitizePinKeys(p.PinDefault)
 	return out
 }
 
@@ -341,7 +372,7 @@ func readAreaPrefs(r *http.Request) (areaPrefsRequest, bool) {
 func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs) error {
 	p = sanitizeAreaPrefs(p)
 	val := ""
-	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 || p.RibbonText || p.Start != "" || p.OpenView != "" || p.OpenDone || p.SndWelcome != "" || p.SndFault != "" {
+	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 || p.RibbonText || p.Start != "" || p.OpenView != "" || p.OpenDone || p.SndWelcome != "" || p.SndFault != "" || len(p.PinDefault) > 0 {
 		b, _ := json.Marshal(p)
 		val = string(b)
 	}
@@ -353,11 +384,57 @@ func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs
 	// Schreibwege (updateOwnQuick in quickstart.go, setOwnTreeMode). So überschreibt
 	// das Speichern von Favoriten nie eine gleichzeitig gespeicherte Auswahl.
 	p.Quick, p.Tree, p.FeedRows, p.RibbonText, p.Start, p.OpenView, p.OpenDone = nil, "", 0, false, "", "", false
-	p.SndWelcome, p.SndFault = "", ""
+	p.SndWelcome, p.SndFault, p.PinDefault = "", "", nil
 	b, _ := json.Marshal(p)
-	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows', 'ribbontext', ui_areas->'ribbontext', 'start', ui_areas->'start', 'vgview', ui_areas->'vgview', 'vgdone', ui_areas->'vgdone', 'sndw', ui_areas->'sndw', 'sndf', ui_areas->'sndf')), '{}'::jsonb)
+	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows', 'ribbontext', ui_areas->'ribbontext', 'start', ui_areas->'start', 'vgview', ui_areas->'vgview', 'vgdone', ui_areas->'vgdone', 'sndw', ui_areas->'sndw', 'sndf', ui_areas->'sndf', 'pindef', ui_areas->'pindef')), '{}'::jsonb)
 		WHERE id = $1::uuid`, uid, string(b))
 	return err
+}
+
+// setOwnPinDefault: merkt nur den Standard der Kombinationsansicht (Schlüssel pindef in
+// users.ui_areas); eine leere Liste löscht ihn.
+func (h *Handler) setOwnPinDefault(ctx context.Context, uid string, keys []string) error {
+	keys = sanitizePinKeys(keys)
+	if h.db == nil { // nur Tests ohne Datenbank
+		p := h.ownAreaPrefs(ctx, uid)
+		p.PinDefault = keys
+		return h.setOwnAreaPrefs(ctx, uid, p)
+	}
+	var err error
+	if len(keys) == 0 {
+		_, err = h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(COALESCE(ui_areas, '{}'::jsonb) - 'pindef', '{}'::jsonb) WHERE id = $1::uuid`, uid)
+	} else {
+		b, _ := json.Marshal(keys)
+		_, err = h.db.Exec(ctx, `UPDATE users SET ui_areas = jsonb_set(COALESCE(ui_areas, '{}'::jsonb), '{pindef}', $2::jsonb) WHERE id = $1::uuid`, uid, string(b))
+	}
+	return err
+}
+
+// PinDefaultSaveWeb: POST /account/pin-default {"tabs":["docs",...]} – eigener Standard der
+// Kombinationsansicht für alle Detailansichten; leere Liste = kein Standard.
+func (h *Handler) PinDefaultSaveWeb(w http.ResponseWriter, r *http.Request) {
+	u := getUser(r)
+	if u == nil || u.ID == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"success": false, "error": "nicht angemeldet"})
+		return
+	}
+	if u.IsSystemUser {
+		writeJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": "am Gerät nicht einstellbar"})
+		return
+	}
+	var req struct {
+		Tabs []string `json:"tabs"`
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<12+1))
+	if err != nil || len(body) > 1<<12 || json.Unmarshal(body, &req) != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "ungültige Eingabe"})
+		return
+	}
+	if err := h.setOwnPinDefault(r.Context(), u.ID, req.Tabs); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "nicht gespeichert"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }
 
 // setOwnTreeMode: merkt nur den Baum der Vorgangsseiten (Schlüssel tree in

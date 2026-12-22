@@ -1754,6 +1754,33 @@
 </figure>
 {{end}}
 
+{{/* Kombinationsansicht der Detailansichten: Reiter mit Haken, links Beschreibung, Meldungen und angehakte Karten */}}
+{{define "hb-fig-kombi"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 230" role="img" aria-label="Detailansicht mit Reitern wie im Browser: vor Dokumente und Verlauf steht ein Kästchen. Links stehen Beschreibung, Meldungen ohne Kästchen und darunter die angehakte Karte Dokumente, rechts die Eigenschaften">
+  <rect class="win" x="1" y="1" width="638" height="228" rx="8"/>
+  <g font-size="9">
+    <rect class="sel" x="10" y="10" width="82" height="22" rx="4"/><text x="22" y="25" class="t-b">Übersicht</text>
+    <rect class="ctl" x="96" y="10" width="86" height="22" rx="4"/><text x="104" y="25">Meldungen</text>
+    <rect class="ctl" x="186" y="10" width="104" height="22" rx="4"/><rect class="acs" x="193" y="16" width="9" height="9" rx="2"/><path class="acs" d="M195 20l2 2 4-5"/><text x="208" y="25">Dokumente</text>
+    <rect class="ctl" x="294" y="10" width="94" height="22" rx="4"/><rect class="ctl" x="301" y="16" width="9" height="9" rx="2"/><text x="316" y="25">Verlauf</text>
+    <rect class="ctl" x="456" y="10" width="174" height="22" rx="4"/><text x="466" y="25" class="t-m">Kombinationsansicht beenden</text>
+  </g>
+  <rect class="bg" x="10" y="42" width="390" height="178" rx="6"/>
+  <rect class="bg" x="408" y="42" width="222" height="178" rx="6"/>
+  <g font-size="8.5" class="t-m">
+    <text x="18" y="58" class="t-b">Beschreibung</text><text x="18" y="72">Pumpe 3 undicht, Öl am Boden</text>
+    <text x="18" y="96" class="t-b">Meldungen</text><text x="18" y="110">Lager geprüft</text><text x="18" y="124">Ersatz bestellt</text>
+    <rect class="acl" x="18" y="138" width="374" height="74" rx="6"/>
+    <text x="26" y="154" class="t-b">Dokumente</text><text x="26" y="170">Foto Schaden.jpg</text><text x="26" y="184">Datenblatt.pdf</text>
+    <text x="416" y="58" class="t-b">Eigenschaften</text><text x="416" y="72">Anlage: Band 2</text><text x="416" y="86">Zuständig: Karl</text>
+  </g>
+  <g class="t-m" font-size="8"><text x="2" y="24">①</text><text x="2" y="62">②</text><text x="2" y="102">③</text><text x="2" y="150">④</text></g>
+</svg>
+<figcaption>① Reiter wie im Browser; vor jedem Reiter (außer Übersicht, Bearbeiten, Stammdaten, Meldungen) ein Kästchen „Dauerhaft anzeigen“ · ② Beschreibung · ③ Meldungen: immer da, ohne Kästchen · ④ angehakte Reiter als eigene Karten darunter, in der Reihenfolge der Leiste · „Kombinationsansicht beenden“ nimmt alle Haken zurück</figcaption>
+</figure>
+{{end}}
+
 {{/* Rollen und Rechte in der neuen Oberfläche: links Rangstufen mit Rollen, Mitte die Rechte der gewählten Rolle, Menüband Rolle */}}
 {{define "hb-fig-rolestree"}}
 <figure class="hb-fig">

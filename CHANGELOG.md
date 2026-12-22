@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.324] – 2026-12-22
+
+### Neu
+- Die Reiter aller Detailansichten sehen aus wie Browser-Reiter und haben das Kästchen „Dauerhaft anzeigen“ (Kombinationsansicht): Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, KVP-Vorschlag, Projekt, Anlage, Fuhrpark, IT-Gerät, Teil, Lagerort, Person, Partner, Messmittel und Prüfauftrag. Angehakte Reiter stehen links neben dem gewählten Reiter, in der Übersicht als eigene Karten unter Beschreibung und Meldungen. Die Haken merkt sich der Browser je Datenart.
+- Im Menüband unter „Ansicht“ gibt es „Kombinationsansicht als Standard“ (die jetzt angehakten Reiter gelten für alle Detailansichten mit einem Reiter dieses Namens; eigene Haken an einer Seite gehen vor) und „Kombinationsansicht beenden“ (nimmt alle Haken der Seite zurück). Der Standard gilt je Benutzer und bleibt auf allen Geräten erhalten.
+- Wartungsauftrag, Rüstzeit, KVP-Vorschlag und Projekt haben jetzt wie die Störung einen Reiter „Meldungen“; der Wartungsauftrag außerdem einen Reiter „Dokumente“.
+
+### Geändert
+- In der Übersicht von Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, KVP-Vorschlag und Projekt stehen links unter der Beschreibung immer die Meldungen (ohne Kästchen, denn sie sind immer da), darunter die angehakten Reiter. Die Leiste „Maßnahmen | Meldungen | Kommentare | Dokumente | Ursachen“ aus 0.82.321 entfällt; Dokumente sind jetzt ein Reiter, den man anhaken kann.
+- Die Auswahlliste „Reiter“ in der Baumansicht entfällt bei allen Detailansichten; die Reiterleiste bleibt sichtbar. Beim Partner sehen die Reiter wie die der übrigen Detailansichten aus.
+
 ## [0.82.322] – 2026-12-22
 
 ### Neu

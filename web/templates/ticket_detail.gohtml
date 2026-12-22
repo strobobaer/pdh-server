@@ -28,6 +28,7 @@
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
+{{template "rec-pins" "ticket"}}
 <div class="rec-panes">
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
@@ -38,7 +39,7 @@
       <div class="card-title">Beschreibung</div>
       <p style="font-size:13px;line-height:1.6;color:var(--muted)">{{if $t.Description}}{{$t.Description}}{{else}}Keine Beschreibung{{end}}</p>
     </div>
-    {{template "rec-side-tabs" (dict "Kind" "ticket" "ID" $t.ID "Module" "ticket" "Cause" true "DocsID" false)}}
+    <div class="rec-pin-dock" data-pin-dock></div>
   </div>
   <div>
     <div class="card">
