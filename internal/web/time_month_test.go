@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pdh/internal/modules/timetracking"
 )
 
 func TestDecimalHours(t *testing.T) {
@@ -58,6 +60,41 @@ func TestTimeMonthRecords(t *testing.T) {
 	}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// Export der Zeitbuchungen: eigene Spalte „Kostenstelle“ mit „Nummer Name“, getrennt von der Anlage.
+func TestTimeCSVRecordCostCenter(t *testing.T) {
+	min := 30
+	mk := func() timeListRow {
+		infra := "i1"
+		return timeListRow{e: &timetracking.TimeEntry{UserName: "Ute", Description: "Arbeit", StartedAt: time.Date(2026, 3, 2, 8, 0, 0, 0, workLocation),
+			DurationMin: &min, InfrastructureID: &infra}, origin: "pdh"}
+	}
+	col := -1
+	for i, h := range timeCSVHead {
+		if h == "Kostenstelle" {
+			col = i
+		}
+		if h == "Anlage / Kostenstelle" {
+			t.Error("Spalte „Anlage / Kostenstelle“ soll „Anlage“ heißen")
+		}
+	}
+	if col < 0 {
+		t.Fatal("Spalte Kostenstelle fehlt")
+	}
+	for label, want := range map[string]string{"4711 Presswerk": "4711 Presswerk", "": timeNoCostCenter} {
+		rec := timeCSVRecord(mk(), map[string]string{"i1": "Werk › Halle"}, label)
+		if len(rec) != len(timeCSVHead) {
+			t.Fatalf("%d Zellen, %d Spalten", len(rec), len(timeCSVHead))
+		}
+		if rec[col] != want || rec[col-1] != "Werk › Halle" {
+			t.Errorf("Kostenstelle %q, Anlage %q – will %q", rec[col], rec[col-1], want)
+		}
+	}
+	// Kostenstellennamen sind Nutzerdaten: Formelanfänge werden entschärft
+	if got := listCSVCell("=1+1 Test"); got == "=1+1 Test" {
+		t.Error("Formelzeichen am Zellanfang nicht entschärft")
 	}
 }
 

@@ -986,27 +986,73 @@ func (h *Handler) timeCSV(w http.ResponseWriter, r *http.Request, f timeFilter, 
 		http.Error(w, fmt.Sprintf("Mehr als %d Zeitbuchungen – bitte den Zeitraum oder Filter enger stellen und erneut exportieren.", timeCSVLimit), http.StatusRequestEntityTooLarge)
 		return
 	}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.e.ID)
+	}
+	ccLabels, err := h.loadTimeCostCenterLabels(r.Context(), ids)
+	if err != nil {
+		componentLog("zeit").Error().Err(err).Msg("kostenstellen der zeitbuchungen laden")
+		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
 	recs := make([][]string, 0, len(rows))
 	for _, row := range rows {
-		e := row.e
-		st := e.StartedAt.In(workLocation)
-		end, dur := "", ""
-		if e.EndedAt != nil {
-			end = e.EndedAt.In(workLocation).Format("15:04")
-		}
-		if e.DurationMin != nil {
-			dur = strconv.Itoa(*e.DurationMin)
-		}
-		pend := ""
-		if e.Pending {
-			pend = "ja"
-		}
-		infra := firstNonEmpty(infraPaths[derefStr(e.InfrastructureID)], e.InfraName)
-		recs = append(recs, []string{st.Format("2006-01-02"), st.Format("15:04"), end, dur, e.UserName, timeEntryTypeLabel(e),
-			e.DisplayTitle(), infra, row.actName, timeOriginLabel(row.origin), pend})
+		recs = append(recs, timeCSVRecord(row, infraPaths, ccLabels[row.e.ID]))
 	}
 	writeListCSV(w, fmt.Sprintf("zeitbuchungen_%s_%s.csv", f.from.Format("2006-01-02"), f.to.Format("2006-01-02")),
-		[]string{"Datum", "Beginn", "Ende", "Dauer (Min)", "Person", "Art", "Beschreibung", "Anlage / Kostenstelle", "Tätigkeit", "Herkunft", "Unbestätigt"}, recs)
+		timeCSVHead, recs)
+}
+
+// timeCSVHead: Spalten des Exports der Zeitbuchungen. „Kostenstelle“ steht als „Nummer Name“ da,
+// getrennt von der Anlage (vorher „Anlage / Kostenstelle“ mit nur dem Anlagenpfad).
+var timeCSVHead = []string{"Datum", "Beginn", "Ende", "Dauer (Min)", "Person", "Art", "Beschreibung", "Anlage", "Kostenstelle", "Tätigkeit", "Herkunft", "Unbestätigt"}
+
+// timeCSVRecord: eine Zeile des Exports; ccLabel = „Nummer Name“ der Kostenstelle, leer = ohne Kostenstelle.
+func timeCSVRecord(row timeListRow, infraPaths map[string]string, ccLabel string) []string {
+	e := row.e
+	st := e.StartedAt.In(workLocation)
+	end, dur := "", ""
+	if e.EndedAt != nil {
+		end = e.EndedAt.In(workLocation).Format("15:04")
+	}
+	if e.DurationMin != nil {
+		dur = strconv.Itoa(*e.DurationMin)
+	}
+	pend := ""
+	if e.Pending {
+		pend = "ja"
+	}
+	if ccLabel == "" {
+		ccLabel = timeNoCostCenter
+	}
+	infra := firstNonEmpty(infraPaths[derefStr(e.InfrastructureID)], e.InfraName)
+	return []string{st.Format("2006-01-02"), st.Format("15:04"), end, dur, e.UserName, timeEntryTypeLabel(e),
+		e.DisplayTitle(), infra, ccLabel, row.actName, timeOriginLabel(row.origin), pend}
+}
+
+// loadTimeCostCenterLabels: „Nummer Name“ der Kostenstelle je Buchung nach der einen Regel
+// timeCostCenterSQL (wie Filter, Summe und Monatsauswertung). Buchungen ohne Kostenstelle fehlen.
+func (h *Handler) loadTimeCostCenterLabels(ctx context.Context, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := h.db.Query(ctx, `SELECT te.id::text, TRIM(cc.number || ' ' || cc.name)
+		FROM time_entries te JOIN cost_centers cc ON cc.id = `+timeCostCenterSQL+`
+		WHERE te.id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, label string
+		if err := rows.Scan(&id, &label); err != nil {
+			return nil, err
+		}
+		out[id] = label
+	}
+	return out, rows.Err()
 }
 
 // setKind: Art-Symbol des Vorgangs hinter der Buchung (neuer Rahmen, gedämpft – eine Zeitbuchung
