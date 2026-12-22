@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.335] – 2026-12-22
+
+### Neu
+
+- pgAdmin lässt sich ohne zweite Anmeldung öffnen: In den Server-Einstellungen (Reiter „Cloudflare-Tunnel“) gibt es die Karte „pgAdmin-Anmeldung über das PDH“ (Vorgabe aus). Ist der Haken gesetzt, meldet das PDH den angemeldeten Administrator mit seinem PDH-Benutzernamen bei pgAdmin an; ein Kennwort steht nie in einer Adresse.
+- Das Skript `scripts/reset-pdh-pgadmin.sh` richtet pgAdmin dafür mit `--webserver-auth` ein (und mit `--no-webserver-auth` wieder zurück); es sichert vorher, schreibt nur eine eigene Compose-Datei und zeigt mit `--dry-run` die Änderung.
+- Das Handbuch beschreibt die Einrichtung und die Grenze: Automatisch angelegte pgAdmin-Benutzer sehen die Verbindung „PDH“ nur, wenn sie gemeinsam genutzt ist oder selbst angelegt wird.
+
+### Sicherheit
+
+- Das PDH löscht bei jeder Anfrage an pgAdmin alle vom Browser gesendeten Kopfzeilen mit einem Benutzernamen (auch in der Schreibweise mit Unterstrich) und setzt die Kopfzeile nur selbst – nur für angemeldete PDH-Administratoren, nur bei eingeschaltetem Haken und nur mit einem sicheren Benutzernamen (Buchstaben, Ziffern, `. _ - @`, höchstens 64 Zeichen); sonst wird die Anfrage abgewiesen.
+- Der Haken lässt sich nur einschalten, wenn pgAdmin ausschließlich über 127.0.0.1 erreichbar ist (das PDH prüft Adresse und die anderen Adressen des Servers); wird die Anbindung später unsicher, setzt das PDH die Kopfzeile nicht mehr.
+- Neues Recht „pgAdmin-Anmeldung über das PDH ein- und ausschalten“ (nur überall); Rollen und Personen mit „Server-Einstellungen“ übernehmen es beim Update. Ein- und Ausschalten steht im Server-Protokoll.
+
 ## [0.82.334] – 2026-12-22
 
 ### Neu

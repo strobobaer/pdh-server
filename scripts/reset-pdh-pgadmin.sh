@@ -34,6 +34,10 @@ GENERATE=0
 DRY=0
 UPDATE_ENV=0
 PGA_PASS=""
+WEB_AUTH=""          # "" | on | off  (--webserver-auth / --no-webserver-auth)
+REMOTE_VAR="HTTP_X_PDH_REMOTE_USER"   # = pgadminSSOEnv in internal/web/pgadmin_sso.go (Kopfzeile X-PDH-Remote-User)
+RESTART=0
+OVERRIDE_MARK="# pdh-webserver-auth (vom Skript reset-pdh-pgadmin.sh angelegt)"
 
 log()  { printf '%s\n' "$*"; }
 warn() { printf 'Hinweis: %s\n' "$*" >&2; }
@@ -54,6 +58,22 @@ Optionen:
   --name NAME           Anzeigename der Verbindung, Standard PDH
   --container NAME      Standard pdh-admin-pgadmin
   --dry-run             nichts aendern
+
+Anmeldung ueber das PDH (Webserver-Authentifizierung, ohne zweite Anmeldung an pgAdmin):
+  --webserver-auth      pgAdmin fuer die Anmeldung ueber das PDH einrichten: schreibt
+                        <ADMIN_DIR>/docker-compose.override.yml mit
+                        AUTHENTICATION_SOURCES=['webserver','internal'] ('internal' bleibt als Notweg)
+                        und WEBSERVER_REMOTE_USER=HTTP_X_PDH_REMOTE_USER. Ersetzt NICHT das Kennwort und
+                        aendert nichts an den Verbindungen; vorher wird eine Sicherung der Datei angelegt.
+                        Verlangt, dass pgAdmin nur auf 127.0.0.1 hoert (sonst koennte jeder die Kopfzeile
+                        selbst setzen). Danach im PDH: Server-Einstellungen -> Reiter "Cloudflare-Tunnel" ->
+                        "pgAdmin-Anmeldung ueber das PDH" einschalten.
+  --no-webserver-auth   diese Einrichtung wieder entfernen (nur wenn die Datei vom Skript stammt)
+  --remote-var NAME     Umgebungsname der Kopfzeile, Standard HTTP_X_PDH_REMOTE_USER (muss zum PDH passen:
+                        Kopfzeile X-PDH-Remote-User)
+  --restart             pgAdmin danach neu erzeugen (docker compose up -d pgadmin); ohne diese Option
+                        steht nur der Befehl im Hinweis
+Mit --dry-run zeigen beide Optionen nur die geplante Aenderung.
 TXT
 }
 
@@ -69,6 +89,10 @@ while [[ $# -gt 0 ]]; do
     --name) CONN_NAME="${2:-}"; shift 2 ;;
     --container) CONTAINER="${2:-}"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
+    --webserver-auth) WEB_AUTH=on; shift ;;
+    --no-webserver-auth) WEB_AUTH=off; shift ;;
+    --remote-var) REMOTE_VAR="${2:-}"; shift 2 ;;
+    --restart) RESTART=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "unbekannte Option: $1 (siehe --help)" ;;
   esac
@@ -76,14 +100,92 @@ done
 
 [[ $EUID -eq 0 ]] || die "bitte als root starten (sudo $0 ...)"
 command -v docker >/dev/null 2>&1 || die "docker nicht gefunden"
-[[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || true)" == "true" ]] \
-  || die "Container $CONTAINER laeuft nicht (docker ps -a | grep pgadmin; ggf. docker start $CONTAINER)"
 
 # nur einzelne Schluessel lesen, nie die ganze Datei ausgeben
 env_val() { # Schluessel Datei
   [[ -r "$2" ]] || return 0
   grep -m1 -E "^$1=" "$2" 2>/dev/null | cut -d= -f2- | sed -e "s/^['\"]//" -e "s/['\"]\$//" || true
 }
+
+# ── Anmeldung ueber das PDH (Webserver-Authentifizierung) ──────────────────────────
+# Eigener Ablauf: aendert nur <ADMIN_DIR>/docker-compose.override.yml (Compose liest sie automatisch mit der
+# Hauptdatei; docker-compose.yml und .env bleiben unveraendert). Kennwort, Konten und Verbindungen bleiben wie sie sind.
+if [[ -n "$WEB_AUTH" ]]; then
+  [[ "$REMOTE_VAR" =~ ^HTTP_[A-Z0-9_]+$ ]] || die "--remote-var: erwartet HTTP_ plus Grossbuchstaben (z. B. HTTP_X_PDH_REMOTE_USER)"
+  OVR="$ADMIN_DIR/docker-compose.override.yml"
+  [[ -f "$ADMIN_DIR/docker-compose.yml" ]] || die "$ADMIN_DIR/docker-compose.yml nicht gefunden (PDH_ADMIN_DIR?)"
+  # Adresse, auf der pgAdmin hoert: nur diese eine Variable lesen (nie die ganze Umgebung ausgeben)
+  listen="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER" 2>/dev/null | grep -m1 '^PGADMIN_LISTEN_ADDRESS=' | cut -d= -f2- || true)"
+  [[ -n "$listen" ]] || listen="$(grep -m1 -E '^[[:space:]]*PGADMIN_LISTEN_ADDRESS:' "$ADMIN_DIR/docker-compose.yml" 2>/dev/null | sed -e 's/^[^:]*:[[:space:]]*//' -e "s/[\"']//g" || true)"
+  if [[ "$WEB_AUTH" == on ]]; then
+    case "$listen" in
+      127.0.0.1|localhost) ;;
+      *) die "pgAdmin hoert nicht ausschliesslich auf 127.0.0.1 (PGADMIN_LISTEN_ADDRESS='${listen:-nicht gesetzt}'). Mit Webserver-Anmeldung koennte sonst jeder die Kopfzeile selbst senden. Erst PGADMIN_LISTEN_ADDRESS: 127.0.0.1 in $ADMIN_DIR/docker-compose.yml setzen." ;;
+    esac
+    port="$(env_val PGADMIN_LISTEN_PORT "$ADMIN_DIR/.env" 2>/dev/null || true)"
+    if [[ "$port" =~ ^[0-9]+$ ]] && command -v ss >/dev/null 2>&1; then
+      if ss -Hltn "sport = :$port" 2>/dev/null | awk '{print $4}' | grep -qvE '^(127\.0\.0\.1|\[::1\]):'; then
+        die "Auf Port $port lauscht etwas ausserhalb von 127.0.0.1 (ss -ltn). pgAdmin muss auf Loopback beschraenkt sein."
+      fi
+    fi
+  fi
+  NEWCFG="$(mktemp)"; trap 'rm -f "$NEWCFG"' EXIT
+  if [[ "$WEB_AUTH" == on ]]; then
+    cat >"$NEWCFG" <<YAML
+$OVERRIDE_MARK
+# Anmeldung ueber das PDH: das PDH setzt die Kopfzeile X-PDH-Remote-User (nur fuer angemeldete PDH-Administratoren,
+# pgAdmin ist nur ueber 127.0.0.1 erreichbar). 'internal' bleibt als Notweg mit eigenem Konto.
+services:
+  pgadmin:
+    environment:
+      PGADMIN_CONFIG_AUTHENTICATION_SOURCES: "['webserver', 'internal']"
+      PGADMIN_CONFIG_WEBSERVER_REMOTE_USER: "'${REMOTE_VAR}'"
+YAML
+  fi
+  if [[ -e "$OVR" ]] && ! grep -qF "$OVERRIDE_MARK" "$OVR"; then
+    die "$OVR gibt es schon und sie stammt nicht von diesem Skript - nicht angefasst. Die beiden PGADMIN_CONFIG_*-Zeilen von Hand eintragen (siehe Handbuch)."
+  fi
+  log "pgAdmin-Container : $CONTAINER"
+  log "Datei             : $OVR"
+  if [[ "$WEB_AUTH" == on ]]; then
+    log "Aenderung         : Anmeldung ueber das PDH einrichten (Kopfzeile -> $REMOTE_VAR, 'internal' bleibt als Notweg)"
+    if [[ $DRY -eq 1 ]]; then
+      log "Probelauf: es wurde nichts geaendert. Inhalt der Datei:"; sed 's/^/  | /' "$NEWCFG"; exit 0
+    fi
+  else
+    log "Aenderung         : Anmeldung ueber das PDH wieder entfernen"
+    if [[ $DRY -eq 1 ]]; then log "Probelauf: es wurde nichts geaendert."; exit 0; fi
+    [[ -e "$OVR" ]] || { log "Nichts zu tun: $OVR gibt es nicht."; exit 0; }
+  fi
+  STAMP="$(date +%Y%m%d-%H%M%S)"
+  if [[ -e "$OVR" ]]; then
+    cp -p "$OVR" "$OVR.vor-webserver-auth-$STAMP"; log "Sicherung         : $OVR.vor-webserver-auth-$STAMP"
+  fi
+  if [[ "$WEB_AUTH" == on ]]; then
+    install -m 0640 "$NEWCFG" "$OVR"
+  else
+    rm -f "$OVR"
+  fi
+  log "Datei             : $([[ "$WEB_AUTH" == on ]] && echo geschrieben || echo entfernt)"
+  CMD="cd $ADMIN_DIR && docker compose up -d pgadmin"
+  if [[ $RESTART -eq 1 ]]; then
+    (cd "$ADMIN_DIR" && docker compose up -d pgadmin) >/dev/null 2>&1 || die "pgAdmin konnte nicht neu gestartet werden - von Hand: $CMD"
+    log "Neu erzeugt       : pgAdmin laeuft mit der neuen Einstellung"
+  else
+    log "Naechster Schritt : pgAdmin neu erzeugen: $CMD   (oder dieses Skript erneut mit --restart)"
+  fi
+  if [[ "$WEB_AUTH" == on ]]; then
+    log "Danach im PDH     : Server-Einstellungen -> Reiter \"Cloudflare-Tunnel\" -> \"pgAdmin-Anmeldung ueber das PDH\" einschalten."
+    log "Hinweis           : Automatisch angelegte pgAdmin-Benutzer haben die Rolle \"User\"; die Verbindung \"$CONN_NAME\" muss in pgAdmin als \"gemeinsam genutzt\" markiert oder je Person angelegt werden (Handbuch)."
+  else
+    log "Danach im PDH     : den Schalter \"pgAdmin-Anmeldung ueber das PDH\" ausschalten; pgAdmin fragt dann wieder nach dem eigenen Konto."
+  fi
+  exit 0
+fi
+
+[[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || true)" == "true" ]] \
+  || die "Container $CONTAINER laeuft nicht (docker ps -a | grep pgadmin; ggf. docker start $CONTAINER)"
+
 [[ -n "$EMAIL" ]] || EMAIL="$(env_val PGADMIN_EMAIL "$ADMIN_DIR/.env")"
 [[ -n "$EMAIL" ]] || die "Anmeldename unbekannt: --email ADRESSE angeben"
 if [[ -z "$DB_PORT" ]]; then
