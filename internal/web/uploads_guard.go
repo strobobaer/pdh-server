@@ -49,7 +49,7 @@ const (
 
 // uploadsBlockedDirs: Ordner unter uploads, die /uploads nie herausgibt, solange der Schutz nicht „aus“ ist
 // (sie haben eigene, geprüfte Wege: /avatar/{id}, /m365/templates/{id}/download, /inventory/scan/{id}/file/{n}).
-var uploadsBlockedDirs = []string{"avatars", "office-templates", "inventory-scans"}
+var uploadsBlockedDirs = []string{"avatars", "office-templates", "inventory-scans", mailinDir}
 
 // uploadsPublicDirs: öffentlich (Anmeldeseite, Mail-Kopf, Signaturen in fremden Postfächern).
 var uploadsPublicDirs = []string{"branding", "signatures"}

@@ -70,7 +70,7 @@ func ProfileFor(k Kind) (Profile, bool) {
 		p.Elements = append(append([]string(nil), p.Elements...), protocol.ElImage, protocol.ElLive, protocol.ElValue, protocol.ElQR)
 		p.Props = append([]string{PropFont, PropColor, PropBg, PropLineH, PropVAlign, PropBorder, PropRadius, PropOpacity, PropRuns, PropAsset}, commonProps...)
 	case IsLabel(k):
-		// Paket 3 (0.82.351): Etiketten werden im gemeinsamen Designer gestaltet; dazu Barcode (Code 128), Linie und Kasten
+		// Paket 3 (0.82.353): Etiketten werden im gemeinsamen Designer gestaltet; dazu Barcode (Code 128), Linie und Kasten
 		p.EditorActive = true
 		p.Elements = append(append([]string(nil), p.Elements...), protocol.ElQR, protocol.ElBarcode)
 		p.Rotation = []int{0, 90, 180, 270}

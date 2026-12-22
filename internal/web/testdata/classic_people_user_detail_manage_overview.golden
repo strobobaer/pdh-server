@@ -35,6 +35,7 @@
       
       
       
+      
     </div>
   </div>
   <a class="btn btn-small" href="#" onclick="pdhOpenDirectChat('u1');return false"><i class="ti ti-message"></i> Chat</a>
@@ -91,6 +92,7 @@
     <div class="card" style="margin:0">
       <div class="card-title"><span><i class="ti ti-certificate"></i> Qualifikationen & Rollen</span></div>
       <div style="display:flex;flex-wrap:wrap;gap:6px">
+        
         
         
         
@@ -392,6 +394,7 @@ if(!window.__pdhCostCenters){
       <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="broker_faults" > Broker für Störungen</label>
       <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="broker_tasks" > Broker für Aufgaben</label>
       <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="broker_maintenance" > Broker für Wartungen</label>
+      <label style="font-size:13px;display:flex;gap:8px;align-items:center" title="Bekommt einen Hinweis, wenn neue Mails in der Prüfliste des E-Mail-Eingangs liegen (Sehen und Entscheiden braucht zusätzlich das Recht „E-Mail-Eingang: Prüfliste“)"><input type="checkbox" name="broker_mail" > Broker für E-Mail-Eingang</label>
     </div>
     
 

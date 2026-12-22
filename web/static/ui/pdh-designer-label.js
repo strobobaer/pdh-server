@@ -1,4 +1,4 @@
-// Zeichenfläche des Etiketts (Gemeinsamer Designer, Profil Etikett, Paket 3, 0.82.351).
+// Zeichenfläche des Etiketts (Gemeinsamer Designer, Profil Etikett, Paket 3, 0.82.353).
 // Die Seite /design/d/{id}/edit lädt für Etiketten den Kern (pdh-designer.js); dieses Skript
 //   - übersetzt die Elemente des Etiketten-Modells (Maße in mm, Schrift in pt) in Objekte des Kerns und zurück,
 //   - registriert die Objektarten des Etiketts (Feld, Freitext, Linie, Kasten, Barcode, QR, Logo),

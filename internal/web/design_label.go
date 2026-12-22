@@ -1,6 +1,6 @@
 package web
 
-// Profil Etikett des gemeinsamen Designers (Paket 3, 0.82.351; Entwurf docs/superpowers/specs/2026-12-22-folien-designer-design.md).
+// Profil Etikett des gemeinsamen Designers (Paket 3, 0.82.353; Entwurf docs/superpowers/specs/2026-12-22-folien-designer-design.md).
 // Etikettenvorlagen sind Dokumente der Arten label.part, label.asset, label.it und label.kanban (label_docs.go). Die Seite
 // /design/d/{id}/edit gestaltet sie auf der Zeichenfläche des Kerns: Felder der Art mit Beispielwerten, Freitext, Linie, Kasten,
 // Barcode (Code 128), QR-Code und Logo, Drehung in 90°-Schritten, Größe frei oder aus der Liste, Vorschau je Drucker (Zebra

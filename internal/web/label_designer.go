@@ -41,7 +41,7 @@ type labelElement struct {
 	Text    string  `json:"text"` // Freitext
 	Visible bool    `json:"visible"`
 
-	// Seit 0.82.351 (Designer Paket 3): Drehung und frei platzierbare Zusatzelemente.
+	// Seit 0.82.353 (Designer Paket 3): Drehung und frei platzierbare Zusatzelemente.
 	// Alles omitempty – ältere Layouts und ihre Ausgaben bleiben byte-gleich.
 	ID   string  `json:"id,omitempty"`   // Kennung eines Zusatzelements (a-z, 0-9, _ -)
 	Name string  `json:"name,omitempty"` // Anzeigename im Designer
@@ -489,7 +489,7 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	// Paket 3 (0.82.351): Standard ist die Zeichenfläche des Designers; ?alt=1 öffnet den alten Editor, der Rückfall-Schalter
+	// Paket 3 (0.82.353): Standard ist die Zeichenfläche des Designers; ?alt=1 öffnet den alten Editor, der Rückfall-Schalter
 	// (Dokumente-Einstellungen) und ein fehlendes Recht design.edit lassen es beim alten Editor.
 	if q.Get("alt") != "1" && t.Rev > 0 {
 		if href := h.labelEditHref(r, t.ID); !strings.HasPrefix(href, "/labels/") {

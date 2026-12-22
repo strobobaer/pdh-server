@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.351] – 2026-12-22
+## [0.82.353] – 2026-12-22
 
 ### Neu
 
@@ -26,6 +26,34 @@ im Kapitel „Versionen & Updates“ an.
 ### Behoben
 
 - Das PDF-Etikett konnte mit einer Fehlermeldung abbrechen, wenn ein mehrzeiliges Feld Zeichen außerhalb von Latin-1 enthielt (z. B. typografische Anführungszeichen).
+
+## [0.82.352] – 2026-12-22
+
+### Neu
+
+- E-Mail-Eingang (Paket E1, Abholung): Das PDH holt Mails des Postfachs über Microsoft Graph ab (Takt 1–30 Minuten, „Jetzt abholen“ und „Postfach prüfen“ in der Einrichtung) und legt daraus Tickets oder Störungen an. Steht „Störung“ im Betreff, entsteht eine Störung, sonst ein Ticket.
+- Bekannte Absender (E-Mail-Adresse eines aktiven Benutzers) mit bestandener Absenderprüfung legen sofort an und bekommen eine Eingangsbestätigung mit Bezugscode im Betreff (z. B. [PDH-T-ABCD2345]). Alle anderen Mails kommen in die Prüfliste; dort geht keine Bestätigung hinaus.
+- Automatische Antworten, Mails von der eigenen Adresse, doppelte Mails, gesperrte Absender und Absender mit zu vielen Mails pro Stunde werden verworfen. Verarbeitete Mails wandern in den Ordner „PDH verarbeitet“ des Postfachs.
+- Anhänge werden auf Dateiart und Größe geprüft und über einen ClamAV-Dienst (clamd) untersucht. Ohne eingetragenen Virenscanner bleiben Anhänge gesperrt; die Mail wird trotzdem angelegt.
+
+### Sicherheit
+
+- Die Absenderprüfung zählt nur die oberste Zeile „Authentication-Results“ des vertrauten Microsoft-Servers; weiter unten eingefügte, gefälschte Zeilen gelten nicht. Besteht sie nicht, legt auch ein bekannter Absender nichts selbst an.
+- Ausführbare Dateien, Archive und Webseiten als Anhang werden nie übernommen; verseuchte oder nicht prüfbare Anhänge bleiben gesperrt und halten die Mail in der Prüfliste.
+
+## [0.82.351] – 2026-12-22
+
+### Neu
+
+- E-Mail-Eingang (Paket E0, Grundlage): Unter Vorgänge → E-Mail-Eingang gibt es eine Prüfliste für Mails, aus denen Tickets oder Störungen werden sollen. Du siehst Absender, Betreff und Text, warum die Mail wartet, und entscheidest: Ticket anlegen, Störung anlegen, Verwerfen oder Absender sperren. Mails sind nur Text, Formatierung und Skripte werden nicht übernommen.
+- Neuer Haken „Broker für E-Mail-Eingang“ in den Stammdaten des Benutzers (neben den vier bisherigen Brokern). Neue Mails in der Prüfliste melden sich bei diesen Personen; ist niemand gesetzt, bei den Brokern für Tickets und Störungen, danach bei den Administratoren.
+- Unter „Postfach einrichten“ legst du das Postfach fest (Takt, Vorgabe Ticket oder Störung, Grenzen für Mail- und Anhanggröße, Mails je Absender und Stunde, Virenscanner, Text der Eingangsbestätigung). Es sind mehrere Postfächer möglich.
+- Tickets und Störungen aus Mails tragen die Herkunft „E-Mail“. Neues Handbuch-Kapitel „E-Mail-Eingang“ (mit der Voraussetzung in Microsoft 365).
+
+### Sicherheit
+
+- Neue Rechte „E-Mail-Eingang: Prüfliste ansehen und entscheiden“ und „E-Mail-Eingang: Administrator“ (Kategorie Vorgänge, nur überall). Sie sind zunächst nur der Rolle Administrator gegeben. Der Haken „Broker für E-Mail-Eingang“ gibt allein keinen Zugriff.
+- Anhänge aus Mails liegen in einem Ordner, den /uploads nie herausgibt; die Prüfliste liefert nur geprüfte Anhänge und nur als Download.
 
 ## [0.82.350] – 2026-12-22
 

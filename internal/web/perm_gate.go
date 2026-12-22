@@ -516,6 +516,9 @@ var gateRules = []gateRule{
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen`+gID+`/geprueft$`),
 	gr(wPost, permLegalEdit, gateEverywhere, false, `^/rechtsquellen/vorschlag`+gID+`/(?:uebernehmen|verwerfen)$`),
 	gr(wPost, permLegalAdmin, gateEverywhere, false, `^/rechtsquellen/pruefung$`),
+	// E-Mail-Eingang (mailin_web.go): Prüfliste entscheiden, Postfach einrichten
+	gr(wPost, permMailinReview, gateEverywhere, false, `^/mailin`+gID+`/(?:ticket|fault|discard|block)$`),
+	gr(wPost, permMailinAdmin, gateEverywhere, false, `^/mailin/settings(?:`+gID+`/(?:check|poll|testmail|delete))?$`),
 	gr(wPost, permSetupAdmin, setupRef, false, `^/setup`+gID+`/delete-web$`),
 	gr(wPost, permEnergyAdmin, meterRef, false, `^/energy/meters`+gID+`/delete-web$`),
 	gr(wPost, permEnergyAdmin, "", false, `^/energy/thresholds`+gID+`/delete-web$`), // Datensatz (Anlage der Messstelle) prüft der Handler
