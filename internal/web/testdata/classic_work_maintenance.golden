@@ -113,7 +113,7 @@ function waToggleGroup(btn){
     <tbody>
     
 
-<tr class="wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
+<tr class="sev-high-row wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
     data-rx-view="/maintenance/tasks/c1" data-rx-edit="/maintenance/tasks/c1" data-rx-done="maintenance:c1" data-rx-done-label="Durchführen" data-rx-done-icon="ti-player-play">
   <td><div class="wa-main">
     

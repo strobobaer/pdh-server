@@ -285,6 +285,9 @@ type WorkBoardData struct {
 
 // workRoute: Reiter und Chip aus der Adresse; alte Adressen (?view=, ?status=,
 // ?unassigned=) fuehren in den passenden Chip.
+// HighRow: Schweregrad/Priorität hoch oder kritisch – die Zeile bekommt die Farbe aus Server-Einstellungen → Erscheinungsbild (highrow_style.go).
+func (c workCard) HighRow() bool { return c.Priority == "high" || c.Priority == "critical" }
+
 func workRoute(q url.Values) (tab, chip string) {
 	switch t := q.Get("tab"); t {
 	case "dashboard", "items", "board", "rules":

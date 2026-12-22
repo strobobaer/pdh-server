@@ -530,6 +530,9 @@ type listItem struct {
 	Origin                                         string // Herkunft als Schild (record_origin.go; "" = keins)
 	refType, id                                    string // für die Herkunft (ticket/fault)
 	Status                                         string // Rohstatus (Board-Spalten)
+	Who, Last, StatusText, Infra, Due, DueClass    string // Zuständig, letzte Maßnahme, Status, Anlage, Termin (widget_vorgaenge.go)
+	HighRow                                        bool   // Schweregrad hoch: Klasse sev-high-row (Farbe aus highrow_style.go)
+	CanDone                                        bool   // Knopf „Fertigstellen“ zeigen
 	FeedKind, FeedID                               string // Baustein „Meldungen“ (/work/<art>/<id>/feed); leer = keiner
 }
 

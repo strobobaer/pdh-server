@@ -105,6 +105,9 @@ func sanitizeWidgetsFor(wb widgetBoard, in []WidgetInstance) ([]WidgetInstance, 
 			if k := widgetArtText(map[string]string{"art": w.Config["art"]}); k != "" {
 				cfg["art"] = k
 			}
+			if t := widgetDaysText(map[string]string{"tage": w.Config["tage"]}); t != "" {
+				cfg["tage"] = t
+			}
 			if w.Config["zaehler"] == "0" {
 				cfg["zaehler"] = "0"
 			}

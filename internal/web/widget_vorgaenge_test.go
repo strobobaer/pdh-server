@@ -57,7 +57,7 @@ func TestWidgetListRenderModes(t *testing.T) {
 	d, _ := widgetDef("list_faults")
 	items := []listItem{{Icon: "ti-ticket", Title: "Ticket eins", URL: "/tickets/1", Status: "open"}}
 	out := renderWidgetBody(t, widgetBody{Def: d, Data: widgetList{Items: items, Cols: wvBoardCols("de", wvKindByKey("ticket"), items), Counter: "5 offen"}})
-	for _, w := range []string{"Ticket eins", `class="wv-cnt"`, "5 offen", `data-m="list"`, `data-m="tiles"`, `data-m="board"`, `class="wv-tiles"`, `class="wv-board"`, `class="wv-card"`} {
+	for _, w := range []string{"Ticket eins", `class="wv-cnt"`, "5 offen", `data-m="list"`, `data-m="tiles"`, `data-m="board"`, `class="wv-tiles"`, `class="wv-board"`, `class="wv-card"`, `class="wv-row`, `data-wv-kind=`} {
 		if !strings.Contains(out, w) {
 			t.Errorf("fehlt %q in: %s", w, out)
 		}
@@ -65,5 +65,49 @@ func TestWidgetListRenderModes(t *testing.T) {
 	empty := renderWidgetBody(t, widgetBody{Def: d, Data: widgetList{}})
 	if strings.Contains(empty, `class="wv-cnt"`) || strings.Contains(empty, `class="wv-board"`) || !strings.Contains(empty, "Nichts offen") {
 		t.Errorf("leer: %s", empty)
+	}
+}
+
+func TestWidgetDaysConfig(t *testing.T) {
+	cases := map[string]int{"": 14, "x": 14, "-1": 14, "999": 14, "0": 0, "7": 7, " 30 ": 30}
+	for in, want := range cases {
+		if got := widgetDays(map[string]string{"tage": in}); got != want {
+			t.Errorf("%q: %d statt %d", in, got, want)
+		}
+	}
+	if widgetDaysText(map[string]string{"tage": "14"}) != "" || widgetDaysText(map[string]string{"tage": "0"}) != "0" || widgetDaysText(map[string]string{"tage": "7"}) != "7" {
+		t.Error("gespeicherte Form")
+	}
+	out, err := sanitizeWidgets([]WidgetInstance{{ID: "a", Type: "list_faults", Size: 2, Config: map[string]string{"tage": "7"}}, {ID: "b", Type: "list_faults", Size: 2, Config: map[string]string{"tage": "14"}}})
+	if err != nil || out[0].Config["tage"] != "7" || out[1].Config != nil {
+		t.Errorf("sanitize: %v %+v", err, out)
+	}
+}
+
+func TestHighRowStyle(t *testing.T) {
+	if defaultHighRowStyle.On || (HighRowStyle{}).CSS() != "" || (HighRowStyle{On: false, Color: "#ef4444"}).CSS() != "" {
+		t.Error("Vorgabe muss aus sein und nichts ausgeben")
+	}
+	css := (HighRowStyle{On: true, Color: "#aa0000"}).CSS()
+	if !strings.Contains(css, "--sev-hi:#aa0000") || !strings.Contains(css, ".sev-high-row") {
+		t.Errorf("CSS: %q", css)
+	}
+	if (HighRowStyle{On: true, Color: "red;}body{x:y"}).CSS() != "" {
+		t.Error("ungültige Farbe darf nie ausgegeben werden")
+	}
+	s := HighRowStyle{On: true, Color: " #ABCDEF "}
+	s.sanitize()
+	if s.Color != "#abcdef" {
+		t.Errorf("sanitize: %q", s.Color)
+	}
+	if !(workCard{Priority: "high"}).HighRow() || !(workCard{Priority: "critical"}).HighRow() || (workCard{Priority: "medium"}).HighRow() {
+		t.Error("HighRow der Zeile")
+	}
+	a := Appearance{Brand: Branding{HighRow: HighRowStyle{On: true, Color: "#aa0000"}}}
+	if !strings.Contains(string(a.CSS()), "--sev-hi:#aa0000") {
+		t.Error("Appearance.CSS ohne Farbe")
+	}
+	if strings.Contains(string((Appearance{}).CSS()), "sev-hi") {
+		t.Error("ohne Einstellung keine Regel")
 	}
 }

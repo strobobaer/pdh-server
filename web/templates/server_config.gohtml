@@ -353,6 +353,21 @@
     {{if not $.NewFrame}}<div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
 </div>
+<div class="card" style="margin-bottom:14px" id="hr-card">
+  <div class="card-title"><span><i class="ti ti-color-swatch"></i> Zeile bei Schweregrad hoch</span><span class="sc-sub">Farbe für das ganze Unternehmen – Vorgangslisten, Leitstand und das Widget „Aktuelle Störungen“</span></div>
+  <form method="post" action="/admin/branding/highrow" id="hr-form"{{if $.NewFrame}} data-settings-form="Zeilenfarbe"{{end}}>
+    <div class="sc-grid" style="margin-bottom:6px">
+      <div class="sc-f"><label><input type="checkbox" name="on" value="1"{{if .Brand.HighRow.On}} checked{{end}}> Zeilen mit Schweregrad hoch einfärben</label>
+        <div class="help">Aus: nichts ändert sich. Ein: die gesamte Zeile von Vorgängen mit Schweregrad hoch oder kritisch trägt die Farbe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt).</div></div>
+      <div class="sc-f"><label for="hr-color">Farbe</label>
+        <input type="color" id="hr-color" name="color" value="{{.Brand.HighRow.Color}}" style="width:60px;height:34px;padding:0;border:0;background:none;cursor:pointer"></div>
+    </div>
+    <div class="sc-actions">
+      <button class="btn" type="submit" name="reset" value="1"><i class="ti ti-restore"></i> Standard</button>
+      {{if not $.NewFrame}}<button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
+    </div>
+  </form>
+</div>
 {{with .Brand.Timeline.Safe}}
 <style>
 .tl-form .tl-colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-bottom:12px}

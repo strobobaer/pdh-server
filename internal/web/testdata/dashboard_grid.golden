@@ -180,6 +180,21 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 .wv-n{font-weight:400}
 .wv-card{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:inherit;text-decoration:none;min-width:0}
 .wv-card:hover{border-color:var(--accent)}
+.wv-head,.wv-row{display:flex;align-items:center;gap:8px}
+.wv-head{padding:0 6px 4px;color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--border)}
+.wv-row{padding:7px 6px;border-bottom:1px solid var(--border);min-width:0;cursor:pointer}
+.wv-row:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.wv-c-t{flex:1 1 180px;min-width:0;display:flex;align-items:center;gap:8px}
+.wv-c-t .tx{display:flex;flex-direction:column;min-width:0}
+.wv-c-t .t{font-weight:600;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.wv-c-t .s{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
+.wv-c-w{flex:0 0 110px;min-width:0;overflow-wrap:anywhere}
+.wv-c-s{flex:0 0 84px}
+.wv-c-p{flex:0 0 76px}
+.wv-c-d{flex:0 0 62px}
+.wv-done{flex:none;white-space:nowrap}
+.wv-exp{padding:8px 6px 10px;border-bottom:1px solid var(--border)}
+@media (max-width:720px){.wv-head{display:none}.wv-row{flex-wrap:wrap}.wv-c-w,.wv-c-s,.wv-c-p,.wv-c-d{flex:0 0 auto}}
 .wv-card .t{font-weight:600;overflow-wrap:anywhere}
 .wv-card .s{color:var(--muted);font-size:11.5px}
 .wv-ct{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--accent)}
@@ -352,7 +367,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-d1">Zähler offener Vorgänge</label>
+      <label for="dw-tage-d1">Fällig innerhalb von</label>
+      <select id="dw-tage-d1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-d1">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-d1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -417,7 +433,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-d2">Zähler offener Vorgänge</label>
+      <label for="dw-tage-d2">Fällig innerhalb von</label>
+      <select id="dw-tage-d2" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-d2">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-d2" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -482,7 +499,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-n1">Zähler offener Vorgänge</label>
+      <label for="dw-tage-n1">Fällig innerhalb von</label>
+      <select id="dw-tage-n1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-n1">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-n1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -547,7 +565,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-l1">Zähler offener Vorgänge</label>
+      <label for="dw-tage-l1">Fällig innerhalb von</label>
+      <select id="dw-tage-l1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-l1">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-l1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -612,7 +631,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-t1">Zähler offener Vorgänge</label>
+      <label for="dw-tage-t1">Fällig innerhalb von</label>
+      <select id="dw-tage-t1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-t1">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-t1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -677,7 +697,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-w1">Zähler offener Vorgänge</label>
+      <label for="dw-tage-w1">Fällig innerhalb von</label>
+      <select id="dw-tage-w1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-w1">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-w1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -748,7 +769,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-">Zähler offener Vorgänge</label>
+      <label for="dw-tage-">Fällig innerhalb von</label>
+      <select id="dw-tage-" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -967,6 +989,21 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 .wv-n{font-weight:400}
 .wv-card{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:inherit;text-decoration:none;min-width:0}
 .wv-card:hover{border-color:var(--accent)}
+.wv-head,.wv-row{display:flex;align-items:center;gap:8px}
+.wv-head{padding:0 6px 4px;color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--border)}
+.wv-row{padding:7px 6px;border-bottom:1px solid var(--border);min-width:0;cursor:pointer}
+.wv-row:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.wv-c-t{flex:1 1 180px;min-width:0;display:flex;align-items:center;gap:8px}
+.wv-c-t .tx{display:flex;flex-direction:column;min-width:0}
+.wv-c-t .t{font-weight:600;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.wv-c-t .s{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
+.wv-c-w{flex:0 0 110px;min-width:0;overflow-wrap:anywhere}
+.wv-c-s{flex:0 0 84px}
+.wv-c-p{flex:0 0 76px}
+.wv-c-d{flex:0 0 62px}
+.wv-done{flex:none;white-space:nowrap}
+.wv-exp{padding:8px 6px 10px;border-bottom:1px solid var(--border)}
+@media (max-width:720px){.wv-head{display:none}.wv-row{flex-wrap:wrap}.wv-c-w,.wv-c-s,.wv-c-p,.wv-c-d{flex:0 0 auto}}
 .wv-card .t{font-weight:600;overflow-wrap:anywhere}
 .wv-card .s{color:var(--muted);font-size:11.5px}
 .wv-ct{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--accent)}
@@ -1137,7 +1174,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-d1">Zähler offener Vorgänge</label>
+      <label for="dw-tage-d1">Fällig innerhalb von</label>
+      <select id="dw-tage-d1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-d1">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-d1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -1202,7 +1240,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-d2">Zähler offener Vorgänge</label>
+      <label for="dw-tage-d2">Fällig innerhalb von</label>
+      <select id="dw-tage-d2" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-d2">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-d2" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -1267,7 +1306,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-n1">Zähler offener Vorgänge</label>
+      <label for="dw-tage-n1">Fällig innerhalb von</label>
+      <select id="dw-tage-n1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-n1">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-n1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -1332,7 +1372,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-l1">Zähler offener Vorgänge</label>
+      <label for="dw-tage-l1">Fällig innerhalb von</label>
+      <select id="dw-tage-l1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-l1">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-l1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -1397,7 +1438,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-t1">Zähler offener Vorgänge</label>
+      <label for="dw-tage-t1">Fällig innerhalb von</label>
+      <select id="dw-tage-t1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-t1">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-t1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -1462,7 +1504,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-w1">Zähler offener Vorgänge</label>
+      <label for="dw-tage-w1">Fällig innerhalb von</label>
+      <select id="dw-tage-w1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-w1">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-w1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
@@ -1533,7 +1576,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
         <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
       </select>
-      <label for="dw-zaehler-">Zähler offener Vorgänge</label>
+      <label for="dw-tage-">Fällig innerhalb von</label>
+      <select id="dw-tage-" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-">Zähler offener Vorgänge</label>
       <select id="dw-zaehler-" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">

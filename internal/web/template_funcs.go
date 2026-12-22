@@ -31,6 +31,7 @@ func TemplateFuncs() template.FuncMap {
 		"listCols":     listCols,          // Board-Spalten des Widgets
 		"wvArt":        widgetArt,         // gewählte Art des Widgets „Aktuelle Störungen“
 		"wvCounterOn":  widgetCounterOn,   // Zähler angeschaltet?
+		"wvDays":       widgetDays,        // Zeitspanne der Fälligkeit (Tage)
 		"dwDevices":    dwDeviceList,     // „Anzeigen auf“ der Startseiten-Kacheln (dashboard_widgets.go)
 		"dwBgColors":   dwBgColorList,     // Hintergrund der Startseiten-Kacheln (dashboard_widgets.go)
 		"quickAreas":   quickAreaChoices,  // Bereiche für das Widget Schnellstart (quickstart.go)

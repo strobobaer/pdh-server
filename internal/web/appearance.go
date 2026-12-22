@@ -146,8 +146,9 @@ func (a Appearance) CSS() template.CSS {
 	if !validRow(a.Row) {
 		a.Row = defaultRow
 	}
+	hi := a.Brand.HighRow.CSS()
 	return template.CSS(fmt.Sprintf(":root{--font:%s;--ui-scale:%s;--row-scale:%s}", f.Stack,
-		strconv.FormatFloat(float64(a.Scale)/100, 'f', 2, 64), strconv.FormatFloat(float64(a.Row)/100, 'f', 2, 64)))
+		strconv.FormatFloat(float64(a.Scale)/100, 'f', 2, 64), strconv.FormatFloat(float64(a.Row)/100, 'f', 2, 64)) + hi)
 }
 
 // FontHref: Webfont-Stylesheet der wirksamen Schrift (leer = keins).

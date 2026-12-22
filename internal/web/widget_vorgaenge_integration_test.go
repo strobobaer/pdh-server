@@ -115,15 +115,43 @@ func TestWidgetVorgaengeIntegration(t *testing.T) {
 		must(execOnly(pool, ctx, `INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id) VALUES ($1, '', 'medium', 'open', $3::uuid, $2::uuid)`, "WV-T-viele"+strconv.Itoa(i)+sfx, hallA, admin))
 	}
 	many := load(pUser, "ticket", allow)
-	if len(many.Items) < 10 {
+	if len(many.Items) < 10 { // (hier noch ohne die späteren Termine)
 		t.Fatalf("Obergrenze: nur %d Einträge", len(many.Items))
 	}
 	after, _ := strconv.Atoi(num(many))
 	prev, _ := strconv.Atoi(num(before))
-	if after-prev != 10 {
+	if after-prev != 10 { // genau die 9 + 1 ohne Termin im Zeitraum
 		t.Fatalf("Zähler wächst um %d statt 10", after-prev)
 	}
 
+	// Zeitspanne: erst in 30 Tagen fälliges entfällt, ohne Termin und überfälliges bleibt; „alle“ zeigt es
+	must(execOnly(pool, ctx, `INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id, due_date) VALUES ($1, '', 'medium', 'open', $3::uuid, $2::uuid, now() + interval '30 days')`, "WV-T-spaet"+sfx, hallA, admin))
+	must(execOnly(pool, ctx, `INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id, due_date) VALUES ($1, '', 'medium', 'open', $3::uuid, $2::uuid, now() - interval '3 days')`, "WV-T-ueberfaellig"+sfx, hallA, admin))
+	d14 := load(pUser, "ticket", allow)
+	if has(d14, "WV-T-spaet") || !has(d14, "WV-T-ueberfaellig") || !has(d14, "WV-T-A") {
+		t.Fatalf("14 Tage: %+v", d14.Items)
+	}
+	dAll, err := loadListFaults(h, ctx, pUser, WidgetInstance{Config: map[string]string{"art": "ticket", "tage": "0"}}, allow)
+	must(err)
+	if !has(dAll.(widgetList), "WV-T-spaet") {
+		t.Fatal("tage=0 muss alles zeigen")
+	}
+	// Schweregrad hoch zuerst, dann der Älteste zuerst (FIFO)
+	must(execOnly(pool, ctx, `INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id) VALUES ($1, '', 'high', 'open', $3::uuid, $2::uuid)`, "WV-T-hoch"+sfx, hallA, admin))
+	srt := load(pUser, "ticket", allow)
+	if len(srt.Items) < 3 || !strings.Contains(srt.Items[0].Title, "WV-T-hoch") || !srt.Items[0].HighRow {
+		t.Fatalf("hoch nicht zuerst: %+v", srt.Items[0])
+	}
+	for i := 2; i < len(srt.Items); i++ {
+		if srt.Items[i].HighRow {
+			t.Fatalf("hoch nach normal an Stelle %d", i)
+		}
+	}
+	// erledigte Vorgänge nie
+	must(execOnly(pool, ctx, `INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id) VALUES ($1, '', 'high', 'resolved', $3::uuid, $2::uuid)`, "WV-T-erledigt"+sfx, hallA, admin))
+	if has(load(pUser, "ticket", allow), "WV-T-erledigt") {
+		t.Fatal("erledigter Vorgang angezeigt")
+	}
 	// ohne Recht der Art: leer, auch ohne Zähler
 	none := load(pUser, "ticket", func(p string) bool { return p != "tickets.view" })
 	if len(none.Items) != 0 || none.Counter != "" {

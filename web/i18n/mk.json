@@ -6499,5 +6499,8 @@
  "Aktuelle Aufgaben": "Тековни задачи",
  "Angezeigter Vorgang": "Прикажан тип",
  "Zähler offener Vorgänge": "Бројач на отворени ставки",
- "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Најновите отворени ставки од еден тип со постројка и бројач – дефект, одржување, тикет или задача по избор во Поставки (стандардно: дефекти); како листа, плочки или табла"
+ "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Најновите отворени ставки од еден тип со постројка и бројач – дефект, одржување, тикет или задача по избор во Поставки (стандардно: дефекти); како листа, плочки или табла",
+ "Fällig innerhalb von": "Рок во рамки на",
+ "alle (keine Begrenzung)": "сите (без ограничување)",
+ "%d Tage": "%d дена"
 }

@@ -6499,5 +6499,8 @@
  "Aktuelle Aufgaben": "Current tasks",
  "Angezeigter Vorgang": "Item type shown",
  "Zähler offener Vorgänge": "Counter of open items",
- "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "The latest open items of one type with asset and counter – fault, maintenance, ticket or task selectable under Settings (default: faults); as list, tiles or board"
+ "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "The latest open items of one type with asset and counter – fault, maintenance, ticket or task selectable under Settings (default: faults); as list, tiles or board",
+ "Fällig innerhalb von": "Due within",
+ "alle (keine Begrenzung)": "all (no limit)",
+ "%d Tage": "%d days"
 }

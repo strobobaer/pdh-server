@@ -6499,5 +6499,8 @@
  "Aktuelle Aufgaben": "Güncel görevler",
  "Angezeigter Vorgang": "Gösterilen tür",
  "Zähler offener Vorgänge": "Açık kayıt sayacı",
- "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Tesis ve sayaçla bir türün en yeni açık kayıtları – arıza, bakım, bilet veya görev Ayarlar altında seçilebilir (varsayılan: arızalar); liste, kutucuk veya pano olarak"
+ "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Tesis ve sayaçla bir türün en yeni açık kayıtları – arıza, bakım, bilet veya görev Ayarlar altında seçilebilir (varsayılan: arızalar); liste, kutucuk veya pano olarak",
+ "Fällig innerhalb von": "Vadesi şu süre içinde",
+ "alle (keine Begrenzung)": "tümü (sınırsız)",
+ "%d Tage": "%d gün"
 }
