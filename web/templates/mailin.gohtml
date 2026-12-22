@@ -1,0 +1,65 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Vorgänge › E-Mail-Eingang (mailin_web.go): Vorlage Liste. Mails kommen als reiner Text; Anhänge nur nach Virenprüfung. */}}
+<div class="lb-page st-list-page">
+  {{if not .NewFrame}}<h1 class="st-title"><i class="ti ti-mail-opened" aria-hidden="true"></i> {{t "E-Mail-Eingang"}}</h1>{{end}}
+  <p class="mb-hint">{{t "Mails an das Postfach des Betriebs werden zu Tickets oder Störungen. Bekannte Absender mit bestandener Absenderprüfung legen sofort an, alle anderen Mails warten hier auf eine Entscheidung."}}</p>
+  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .LastError}}<div class="rec-msg err" role="alert"><i class="ti ti-plug-off" aria-hidden="true"></i> {{t "Die letzte Abholung ist fehlgeschlagen"}}: {{.}}</div>{{end}}
+  {{if .NoMailbox}}<p class="lb-empty">{{t "Noch kein Postfach eingerichtet."}}{{if .CanAdmin}} <a href="/mailin/settings?neu=1">{{t "Postfach einrichten"}}</a>{{end}}</p>{{end}}
+
+  {{with .Detail}}
+  <section class="lg-proposals" aria-labelledby="mi-detail-h">
+    <h2 id="mi-detail-h"><i class="ti ti-mail" aria-hidden="true"></i> {{or .Subject (t "(ohne Betreff)")}}</h2>
+    <p class="lg-muted">{{.FromName}} &lt;{{.From}}&gt; · {{.ReceivedText}} · {{.Mailbox}}</p>
+    <p><span class="badge {{if .AuthPass}}b-green{{else}}b-amber{{end}}">{{if .AuthPass}}{{t "Absender geprüft"}}{{else}}{{t "Absender nicht geprüft"}}{{end}}</span>
+      {{with .ReasonText}}<span class="badge b-gray">{{.}}</span>{{end}} <span class="badge b-gray">{{.StatusText}}</span></p>
+    {{if .Body}}<pre class="lg-wide mi-body">{{.Body}}</pre>{{end}}
+    {{if .Atts}}
+    <h3>{{t "Anhänge"}}</h3>
+    <ul>{{$mid := .ID}}{{range .Atts}}<li>{{if .Clean}}<a href="/mailin/{{$mid}}/attachment/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}} <span class="lg-muted">({{.SizeText}}) · {{.StatusText}}</span></li>{{end}}</ul>
+    {{end}}
+    {{if .RefLink}}<p><a class="btn btn-small" href="{{.RefLink}}"><i class="ti ti-external-link" aria-hidden="true"></i> {{.KindText}} {{t "öffnen"}}</a> <span class="lg-muted">{{.RefCode}}</span></p>{{end}}
+    {{if eq .Status "review"}}
+    <div class="lg-prop-btns">
+      <form method="post" action="/mailin/{{.ID}}/ticket"><button type="submit" class="btn btn-small btn-primary">{{t "Ticket anlegen"}}</button></form>
+      <form method="post" action="/mailin/{{.ID}}/fault"><button type="submit" class="btn btn-small btn-primary">{{t "Störung anlegen"}}</button></form>
+      <form method="post" action="/mailin/{{.ID}}/discard"><button type="submit" class="btn btn-small"><i class="ti ti-x" aria-hidden="true"></i> {{t "Verwerfen"}}</button></form>
+      <form method="post" action="/mailin/{{.ID}}/block" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Mail verwerfen und den Absender sperren?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Absender sperren"}}</button></form>
+    </div>
+    {{end}}
+  </section>
+  {{end}}
+
+  <h2><i class="ti ti-inbox" aria-hidden="true"></i> {{t "Zu prüfen"}} ({{len .Review}})</h2>
+  <div class="lb-scroll">
+    <table class="lb-table lg-table">
+      <thead><tr><th>{{t "Eingang"}}</th><th>{{t "Absender"}}</th><th>{{t "Betreff"}}</th><th>{{t "Grund"}}</th><th></th></tr></thead>
+      <tbody>{{range .Review}}<tr>
+        <td data-label="{{t "Eingang"}}">{{.ReceivedText}}</td>
+        <td class="lb-wrap" data-label="{{t "Absender"}}">{{or .FromName .From}}<br><span class="lg-muted">{{.From}}</span></td>
+        <td class="lb-wrap" data-label="{{t "Betreff"}}">{{or .Subject (t "(ohne Betreff)")}}</td>
+        <td class="lb-wrap" data-label="{{t "Grund"}}">{{.ReasonText}}</td>
+        <td class="lg-acts"><a class="btn btn-small" href="/mailin?id={{.ID}}"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Ansehen"}}</a></td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Review}}<p class="lb-empty">{{t "Keine Mails zu prüfen."}}</p>{{end}}
+  </div>
+
+  {{if .Done}}
+  <h2><i class="ti ti-history" aria-hidden="true"></i> {{t "Zuletzt erledigt"}}</h2>
+  <div class="lb-scroll">
+    <table class="lb-table lg-table">
+      <thead><tr><th>{{t "Eingang"}}</th><th>{{t "Absender"}}</th><th>{{t "Betreff"}}</th><th>{{t "Ergebnis"}}</th></tr></thead>
+      <tbody>{{range .Done}}<tr>
+        <td data-label="{{t "Eingang"}}">{{.ReceivedText}}</td>
+        <td class="lb-wrap" data-label="{{t "Absender"}}">{{.From}}</td>
+        <td class="lb-wrap" data-label="{{t "Betreff"}}"><a href="/mailin?id={{.ID}}">{{or .Subject (t "(ohne Betreff)")}}</a></td>
+        <td class="lb-wrap" data-label="{{t "Ergebnis"}}">{{if .RefLink}}<a href="{{.RefLink}}">{{.KindText}} {{.RefCode}}</a>{{else}}{{.StatusText}}{{with .ReasonText}} · {{.}}{{end}}{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+  </div>
+  {{end}}
+</div>
+{{end}}

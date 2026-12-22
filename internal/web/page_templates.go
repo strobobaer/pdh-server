@@ -89,7 +89,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"procurement": tplListe, "purchases": tplListe, "m365": tplListe, "users": tplListe, "trainings": tplListe,
 	"orgunits": tplListe, "cards": tplListe, "leitstaende": tplListe, "costcenters": tplListe, "icons": tplListe, "categories": tplListe,
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
-	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe, "legal": tplListe,
+	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe, "legal": tplListe, "mailin": tplListe,
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
 	"mcp": tplListe, "messenger": tplEinst, "sso": tplEinst, "security": tplEinst, "mcp-proposals": tplListe, "ui-layout": tplListe, "protocols": tplListe, "labeldesign": tplListe, "documents": tplListe, "formfill": tplListe,
 	// Aktion
@@ -123,6 +123,7 @@ type pageUse struct {
 }
 
 var pageExtraUses = []pageUse{
+	{"mailin-settings", "E-Mail-Eingang einrichten", "mailin-settings", "/mailin/settings", "mailin", tplEinst},
 	// Detail
 	{"fault-detail", "Störung", "faults", "/faults/{id}", "faults", tplDetail},
 	{"ticket-detail", "Ticket", "tickets", "/tickets/{id}", "tickets", tplDetail},

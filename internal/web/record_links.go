@@ -171,6 +171,7 @@ type historyRow struct {
 var historyActionLabels = map[string]string{
 	"create": "Angelegt", "created": "Angelegt", "propose": "Zur Freigabe vorgeschlagen", "evaluate": "Bewertet", "approve": "Freigegeben", "reject": "Freigabe zurückgewiesen", "reopen": "Wieder geöffnet", "protocol": "Protokoll erzeugt", "update": "Geändert", "updated": "Geändert",
 	"option_added": "Auswahlwert ergänzt",
+	"mail": "Aus E-Mail angelegt", // E-Mail-Eingang (mailin.go)
 	"merge":        "Zusammengeführt", // Stammdaten zusammenführen (core/masterdata)
 	// Bildschirmschoner für Windows (screensaver_pc_*.go)
 	"pc_paired": "PC gekoppelt", "pc_removed_self": "PC hat sich selbst entkoppelt", "pc_umgehaengt": "PC umgehängt",
@@ -203,7 +204,7 @@ var historyActionLabels = map[string]string{
 // historyFieldLabels: deutsche Beschriftung technischer Feldnamen. Felder, die schon
 // deutsch geschrieben werden (z. B. „Kanban“), bleiben, wie sie sind.
 var historyFieldLabels = map[string]string{
-	"milestone":  "Meilenstein", "sessions": "Anmeldungen",
+	"milestone":  "Meilenstein", "sessions": "Anmeldungen", "mailin": "E-Mail-Eingang",
 	"time_entry": "Zeitbuchung", "due_date": "Fälligkeitsdatum", "wait_until": "Wiedervorlage", "assigned_to": "Zugewiesener Mitarbeiter", "assignees": "Zuständige", "responsible_to": "Verantwortlicher",
 	"assigned_group_id": "Zugewiesene Gruppe", "title": "Titel", "assessment": "Bewertung", "plan": "Plan",
 	"screensaver_release": "Für den Bildschirmschoner freigegeben", "check_result": "Wirksamkeit", "act": "Ergebnis", "action": "Maßnahme", "file": "Datei",

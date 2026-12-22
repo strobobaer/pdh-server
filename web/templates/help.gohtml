@@ -627,6 +627,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Terminal …</b> – am Anlagenterminal gemeldet, mit der Anlage, an der das Terminal steht (z. B. „Terminal Halle 2“).</li>
       <li><b>App</b> – aus der PDH-App.</li>
       <li><b>Name des Fremdsystems</b> (z. B. „SAP PM“) – über den Abgleich übernommen. Den Namen sieht nur, wer den Abgleich in der Abteilung dieses Fremdsystems sehen darf, sonst steht dort <b>Fremdsystem</b>.</li>
+      <li><b>E-Mail</b> – aus einer Mail an das <a href="#mailin">Postfach des E-Mail-Eingangs</a> angelegt (mit dem Namen des Postfachs).</li>
       <li><b>Alarm Energiedaten</b> / <b>Alarm IT-Netz</b> – von einem Wächter angelegt.</li>
       <li><b>Firewall-Freigabe</b>, <b>Rüstzeit</b> – vom PDH selbst angelegt.</li>
     </ul>
@@ -823,6 +824,34 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "tickets") "Can" $can)}}
 </section>
 
+<section class="hb-ch" id="mailin" data-title="E-Mail-Eingang" data-pages="mailin mailin-settings">
+  <h2><i class="ti ti-mail-opened"></i> E-Mail-Eingang</h2>
+  <p>Eine Mail an das Postfach des Betriebs (z. B. „stoerung@…“) wird zu einem <b>Ticket</b> oder einer <b>Störung</b>. Steht „Störung“ im Betreff, entsteht eine Störung, sonst ein Ticket. Der Vorgang trägt die Herkunft <b>E-Mail</b> und enthält die Mail als reinen Text (Bilder, Formatierung und Skripte aus der Mail werden nicht übernommen).</p>
+  <div class="hb-howto"><b><i class="ti ti-route"></i> Was mit einer Mail geschieht</b>
+    <ul>
+      <li><b>Bekannter Absender</b> (E-Mail-Adresse eines aktiven Benutzers) mit bestandener Absenderprüfung (SPF/DKIM/DMARC laut Microsoft): Der Vorgang wird sofort angelegt, der Absender bekommt eine <b>Eingangsbestätigung</b> mit einem Bezugscode im Betreff (z. B. <code>[PDH-T-ABCD2345]</code>).</li>
+      <li><b>Unbekannter Absender</b>, nicht bestandene Absenderprüfung, auffälliger Anhang oder eine Antwort auf einen bestehenden Vorgang: Die Mail landet in der <b>Prüfliste</b> und wartet auf eine Entscheidung. Es geht keine Bestätigung hinaus.</li>
+      <li><b>Verworfen</b> werden automatische Antworten (Abwesenheit, Zustellbericht), Mails von der eigenen Adresse, gesperrte Absender, doppelte Mails und Absender, die mehr als die erlaubte Zahl Mails pro Stunde schicken.</li>
+      <li><b>Anhänge</b> werden auf Dateiart und Größe geprüft und von einem Virenscanner untersucht. Erlaubt sind Bilder, PDF, Word, Excel, Text und CSV. Ausführbare Dateien, Archive und Webseiten werden nie übernommen. <b>Ist kein Virenscanner eingetragen, bleiben alle Anhänge gesperrt</b> – die Mail wird trotzdem angelegt.</li>
+    </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-checklist"></i> So entscheidest du über Mails in der Prüfliste</b>
+    <ol class="hb-steps">
+      <li><b>Vorgänge → E-Mail-Eingang</b> öffnen. Du brauchst das Recht „E-Mail-Eingang: Prüfliste“ in allen Abteilungen.</li>
+      <li>Eine Mail mit <b>Ansehen</b> öffnen. Oben steht, warum sie hier wartet und ob die Absenderprüfung bestanden wurde. Anhänge lassen sich nur herunterladen, wenn der Virenscanner sie freigegeben hat.</li>
+      <li><b>Ticket anlegen</b> oder <b>Störung anlegen</b> übernimmt die Mail (der Absender steht als Meldender im Vorgang). <b>Verwerfen</b> löscht Text und Dateien. <b>Absender sperren</b> verwirft die Mail und weist weitere Mails dieser Adresse ab.</li>
+    </ol>
+    Neue Mails in der Prüfliste melden sich bei den <b>Brokern für den E-Mail-Eingang</b>. Das ist ein eigener Haken in den Stammdaten des Benutzers (neben den vier anderen Brokern). Ist keiner gesetzt, benachrichtigt das PDH die Broker für Tickets und Störungen, danach die Administratoren – jeweils nur Personen, die die Prüfliste auch bearbeiten dürfen. Der Haken allein gibt keinen Zugriff.</div>
+  <div class="hb-howto"><b><i class="ti ti-settings"></i> So richtest du das Postfach ein</b>
+    <ol class="hb-steps">
+      <li><b>Voraussetzung in Microsoft 365 (macht der Administrator, nicht das PDH):</b> Die Microsoft-Anbindung des PDH (App-Registrierung) braucht die Anwendungsrechte <code>Mail.ReadWrite</code> und <code>Mail.Send</code>. Damit sie nicht <i>alle</i> Postfächer lesen kann, begrenzt eine <b>Anwendungsrichtlinie</b> in Exchange Online den Zugriff auf dieses eine Postfach. Ohne diese Begrenzung nicht einschalten.</li>
+      <li><b>Vorgänge → E-Mail-Eingang → Postfach einrichten</b> (Recht „E-Mail-Eingang: Administrator“): <b>Neues Postfach</b>, Namen und Adresse eintragen, Takt (1–30 Minuten), Vorgabe Ticket oder Störung und die Grenzen für Mail- und Anhanggröße wählen.</li>
+      <li><b>Virenscanner</b>: Adresse eines ClamAV-Dienstes (<code>host:3310</code> oder <code>unix:/pfad</code>) eintragen. Leer lassen = Anhänge bleiben gesperrt.</li>
+      <li><b>Postfach prüfen</b> liest den Posteingang (ändert nichts), <b>Testmail an mich</b> prüft das Senden, <b>Jetzt abholen</b> startet einen Durchgang. Danach <b>Postfach eingeschaltet</b> ankreuzen und speichern.</li>
+    </ol>
+    Verarbeitete Mails verschiebt das PDH in den Ordner „PDH verarbeitet“ des Postfachs. Löschst du ein Postfach hier, bleiben die angelegten Tickets und Störungen erhalten.</div>
+  {{template "hb-shots" (dict "Ref" (index $s "mailin") "Can" $can)}}
+  <p>Antworten auf die Bestätigung als Kommentar am Vorgang, eine Sperrliste mit Auswertung und das automatische Aufräumen alter Mails folgen in einem späteren Paket.</p>
+</section>
 <section class="hb-ch" id="tasks" data-title="Aufgaben &amp; Projekte" data-pages="tasks projects">
   <h2><i class="ti ti-list-check"></i> Aufgaben &amp; Projekte</h2>
   <p><b>Aufgaben</b> sind To-dos mit Zuständigen, Termin und Priorität. Sie können zu einem Projekt oder einer Anlage gehören oder aus einer Störung entstehen – der Reiter <b>Verknüpfungen</b> zeigt die Zusammenhänge. Die Seite <b>Aufgaben</b> hat dieselben Reiter wie Tickets (siehe <a href="#work-views">Tickets</a>); jede Zeile zeigt auch das Projekt, der Reiter <b>Projekte</b> führt zur Projektübersicht.</p>

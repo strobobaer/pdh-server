@@ -72,6 +72,7 @@ var navDefs = []navDef{
 	{navItem{"tasks", "/tasks", "ti-list-check", "Aufgaben", "tasks", false}, "work", needs("tasks.view", "tasks.edit")},
 	{navItem{"projects", "/projects", "ti-briefcase", "Projekte", "projects", false}, "work", needs(permProjectsView)},
 	{navItem{"kvp", "/kvp", "ti-bulb", "KVP", "kvp", false}, "work", always},
+	{navItem{"mailin", "/mailin", "ti-mail-opened", "E-Mail-Eingang", "mailin", false}, "work", needs(permMailinReview, permMailinAdmin)},
 	{navItem{"setup", "/setup", "ti-arrows-exchange-2", "Rüstzeiten", "setup", false}, "work", needs(permSetupView, permSetupEdit)},
 	{navItem{"downtime", "/downtime", "ti-player-pause", "Stillstände", "downtime", false}, "work", needs(permDowntimeView, permDowntimeEdit)},
 	{navItem{"time", "/time", "ti-clock", "Zeitbuchungen", "time", false}, "work", always},

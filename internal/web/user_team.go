@@ -60,6 +60,7 @@ func teamLockedFields(u *users.User, m userMaster, nextcloudAdmin bool) []teamLo
 		{key: "broker_faults", label: "Broker für Störungen", stored: boxValue(m.BrokerFaults), box: true},
 		{key: "broker_tasks", label: "Broker für Aufgaben", stored: boxValue(m.BrokerTasks), box: true},
 		{key: "broker_maintenance", label: "Broker für Wartungen", stored: boxValue(m.BrokerMaintenance), box: true},
+		{key: "broker_mail", label: "Broker für E-Mail-Eingang", stored: boxValue(m.BrokerMail), box: true},
 	}
 }
 
