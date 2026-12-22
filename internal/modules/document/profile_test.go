@@ -26,8 +26,8 @@ func TestEveryKindHasProfile(t *testing.T) {
 		if p.Label == "" || len(p.Elements) == 0 || len(p.Outputs) == 0 || (p.Unit != UnitMM && p.Unit != UnitPercent) {
 			t.Errorf("Profil %s unvollständig: %+v", p.Kind, p)
 		}
-		if p.EditorActive {
-			t.Errorf("Profil %s: neuer Editor darf in Paket 0 nirgends aktiv sein", p.Kind)
+		if p.EditorActive != (p.Kind == KindSlide) { // Paket 1: nur die Folie hat den neuen Editor
+			t.Errorf("Profil %s: neuer Editor aktiv = %v, erwartet nur bei der Folie", p.Kind, p.EditorActive)
 		}
 	}
 	for _, k := range append(Kinds(), KindSlide) {

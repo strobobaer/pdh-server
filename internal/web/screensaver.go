@@ -59,7 +59,8 @@ var (
 )
 
 // saverImagePathRe: Bildweg mit einer Kennung ohne Sonderzeichen (geprüft wird sie im Handler).
-var saverImagePathRe = regexp.MustCompile(`^/schoner/slides/[0-9A-Za-z-]{1,64}/image$`)
+// Dazu das Bild einer frei gestalteten Folie (/asset/<Kennung>, Paket 1 des Designers).
+var saverImagePathRe = regexp.MustCompile(`^/schoner/slides/[0-9A-Za-z-]{1,64}/(?:image|asset/[0-9A-Za-z-]{1,64})$`)
 
 // saverPCDownloadPathRe: Download mit Einmal-Code für den PowerShell-Befehl (screensaver_pc_program.go).
 var saverPCDownloadPathRe = regexp.MustCompile(`^/schoner/pc/datei/[A-Za-z0-9-]{1,64}$`)

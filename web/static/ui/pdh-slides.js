@@ -586,7 +586,13 @@
       var box = el('div', 'g-doc');
       var ratio = typeof d.ratio === 'number' && d.ratio > 0.5 && d.ratio < 4 ? d.ratio : 16 / 9;
       box.style.aspectRatio = String(ratio);
-      var pct = function (v) { return (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(100, v)) : 0) + '%'; };
+      if (window.pdhSlideDraw && typeof window.pdhSlideDraw.draw === 'function') {
+        // Gemeinsame Zeichenfunktion des Designers (Text, Bilder, Formen, Uhr): Vorschau und Wiedergabe sind dieselbe.
+        var base = typeof s.asset_base === 'string' && /^\/[^\/]/.test(s.asset_base) ? s.asset_base : '';
+        box.appendChild(window.pdhSlideDraw.draw(d, { assetURL: function (id) { return base + id; } }));
+        return box;
+      }
+      var pct =function (v) { return (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(100, v)) : 0) + '%'; };
       (Array.isArray(d.objects) ? d.objects : []).forEach(function (o) {
         if (!o || typeof o !== 'object') return;
         var t = o.type === 'text' ? 'text' : o.type === 'line' ? 'line' : o.type === 'box' ? 'box' : '';

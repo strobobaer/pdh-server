@@ -43,6 +43,7 @@ type ScreenObj struct {
 	Asset       string      `json:"asset,omitempty"`
 	Fit         string      `json:"fit,omitempty"`
 	Alt         string      `json:"alt,omitempty"`
+	Format      string      `json:"format,omitempty"` // Uhr/Datum: Format (ClockFormats), der Bildschirm rechnet mit seiner Ortszeit
 }
 
 // ScreenRun: ein Textabschnitt (Size in Prozent der Breite, 0 = die Größe des Objekts).
@@ -164,6 +165,8 @@ func screenObject(e protocol.Element, vars map[string]string, W, H, margin, y0 f
 		o.Type, o.H = "line", 0
 	case protocol.ElBox:
 		o.Type = "box"
+	case protocol.ElClock:
+		o.Type, o.Format = "clock", e.Field
 	case protocol.ElImage:
 		o.Type, o.Image = "image", e.Field
 	default:

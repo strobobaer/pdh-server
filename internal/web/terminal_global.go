@@ -274,6 +274,7 @@ type terminalSlideJSON struct {
 	Tasks        *tasksSlideData   `json:"tasks,omitempty"`  // Aufgabenfolie
 	Year         *projectsYearData `json:"year,omitempty"`   // Projekt-Jahresband
 	Doc          json.RawMessage   `json:"doc,omitempty"`    // frei gestaltete Folie (Art dokument): Objekte in Prozent der Folie
+	AssetBase    string            `json:"asset_base,omitempty"` // Adresse der Bilder einer frei gestalteten Folie (Bildkennung anhängen)
 	// Aussehen der Textfolie (immer die wirksamen Werte, Standard Schwarz/Hellgrau/Systemschrift; nur Art text)
 	TextBG   string `json:"bg,omitempty"`
 	TextFG   string `json:"fg,omitempty"`
@@ -362,6 +363,7 @@ func (h *Handler) buildSlidesDoc(ctx context.Context, v slideViewer) (terminalSl
 		js.TextBG, js.TextFG, js.TextFont = slideStyleJSON(s)
 		if sc, ok := screens[s.ID]; ok {
 			js.Doc = screenJSON(sc)
+			js.AssetBase = v.imageBase() + s.ID + "/asset/"
 		}
 		if s.Kind == slideKindImage && s.ImageType != "" {
 			js.ImageURL = v.imageBase() + s.ID + "/image?v=" + strconv.FormatInt(s.UpdatedAt.Unix(), 10)

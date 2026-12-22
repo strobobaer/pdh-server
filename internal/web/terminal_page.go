@@ -152,6 +152,7 @@ func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Get("/terminal/info.json", h.TerminalInfoJSON)
 	r.Get("/terminal/slides.json", h.TerminalSlidesJSON)
 	r.Get("/terminal/slides/{id}/image", h.TerminalSlideImage)
+	r.Get("/terminal/slides/{id}/asset/{aid}", h.TerminalSlideAsset)
 	r.Get("/terminal/vorgang/{kind}/{id}", h.TerminalVorgang)
 	r.Get("/terminal/sensors.json", h.TerminalSensorsJSON) // ESPPDH-Sensoren nach Kartenanmeldung (terminal_sensors.go)
 	r.Get("/terminal/terminal.js", h.TerminalScript)
