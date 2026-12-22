@@ -50,9 +50,15 @@ func (h *Handler) labelEditHref(r *http.Request, id string) string {
 // DesignEdit: GET /design/d/{id}/edit – je nach Art des Dokuments die Zeichenfläche der Folie oder des Etiketts.
 func (h *Handler) DesignEdit(w http.ResponseWriter, r *http.Request) {
 	if id := chi.URLParam(r, "id"); isUUIDString(id) && h.db != nil {
-		if doc, err := h.docStore().Get(r.Context(), h.db, id); err == nil && document.IsLabel(document.Kind(doc.Kind)) {
-			h.DesignLabelEdit(w, r)
-			return
+		if doc, err := h.docStore().Get(r.Context(), h.db, id); err == nil {
+			switch {
+			case document.IsLabel(document.Kind(doc.Kind)):
+				h.DesignLabelEdit(w, r)
+				return
+			case document.IsFill(document.Kind(doc.Kind)):
+				h.DesignFormEdit(w, r)
+				return
+			}
 		}
 	}
 	h.DesignSlideEdit(w, r)

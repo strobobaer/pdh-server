@@ -6502,5 +6502,11 @@
  "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Најновите отворени ставки од еден тип со постројка и бројач – дефект, одржување, тикет или задача по избор во Поставки (стандардно: дефекти); како листа, плочки или табла",
  "Fällig innerhalb von": "Рок во рамки на",
  "alle (keine Begrenzung)": "сите (без ограничување)",
- "%d Tage": "%d дена"
+ "%d Tage": "%d дена",
+ "Formular gestalten": "Дизајнирај формулар",
+ "Was hat sich geändert?": "Што се променило?",
+ "Seiten, Kopf und Fuß": "Страници, заглавие и подножје",
+ "Gestaltung des Formulars": "Изглед на формуларот",
+ "Ausfüllformulare im alten Editor gestalten (Rückfall)": "Дизајнирај формулари за пополнување во стариот уредник (резервно решение)",
+ "Nur einschalten, wenn die Zeichenfläche des Designers für Ausfüllformulare Probleme macht. Die Formulare bleiben dieselben; nur der Editor wechselt.": "Вклучи само ако површината за цртање на дизајнерот создава проблеми кај формуларите за пополнување. Формуларите остануваат исти; се менува само уредникот."
 }

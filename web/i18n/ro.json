@@ -6502,5 +6502,11 @@
  "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Cele mai noi elemente deschise ale unui tip, cu instalația și contor – defecțiune, mentenanță, tichet sau sarcină, la alegere în Setări (implicit: defecțiuni); ca listă, plăci sau panou",
  "Fällig innerhalb von": "Scadent în",
  "alle (keine Begrenzung)": "toate (fără limită)",
- "%d Tage": "%d zile"
+ "%d Tage": "%d zile",
+ "Formular gestalten": "Proiectează formularul",
+ "Was hat sich geändert?": "Ce s-a schimbat?",
+ "Seiten, Kopf und Fuß": "Pagini, antet și subsol",
+ "Gestaltung des Formulars": "Aspectul formularului",
+ "Ausfüllformulare im alten Editor gestalten (Rückfall)": "Proiectează formularele de completat în editorul vechi (variantă de rezervă)",
+ "Nur einschalten, wenn die Zeichenfläche des Designers für Ausfüllformulare Probleme macht. Die Formulare bleiben dieselben; nur der Editor wechselt.": "Activează doar dacă suprafața de desen a designerului creează probleme pentru formularele de completat. Formularele rămân aceleași; se schimbă doar editorul."
 }

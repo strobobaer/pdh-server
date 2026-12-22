@@ -75,6 +75,10 @@ func ProfileFor(k Kind) (Profile, bool) {
 		p.Elements = append(append([]string(nil), p.Elements...), protocol.ElQR, protocol.ElBarcode)
 		p.Rotation = []int{0, 90, 180, 270}
 		p.Props = append([]string{PropFont, PropRot, PropAsset, PropBorder}, commonProps...)
+	case IsFill(k):
+		// Paket 4 (0.82.355): Ausfüllformulare werden im gemeinsamen Designer gestaltet (Eingabeobjekte in.* auf der Fläche)
+		p.EditorActive = true
+		p.Props = append([]string{PropFont, PropColor, PropBg, PropBorder, PropAsset}, commonProps...)
 	default:
 		p.Props = append([]string{PropFont, PropColor, PropBg, PropBorder, PropAsset}, commonProps...)
 	}

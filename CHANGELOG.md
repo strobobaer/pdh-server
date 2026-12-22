@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.355] – 2026-12-22
+
+### Neu
+
+- Designer, Paket 4 „Formular“: Ausfüllformulare gestaltest du jetzt auf der Zeichenfläche des Bereichs Design – maßstäblich in mm, mit den Eingabefeldern (Text, Zahl, Datum, Auswahl, Haken, Foto, Unterschrift, Bezug) sowie Text, Feld, Linie, Kasten und Unterschriftslinien als Objekten auf der Seite. Mehrere Seiten, Kopf und Fuß, Rand und Höhe von Kopf und Fuß, der Bezug des Formulars und die Eigenschaften jedes Feldes (Beschriftung, Pflichtfeld, Hilfetext, Auswahlwerte, Einheit, „Sichtbar, wenn“ …) stellst du dort ein.
+- Unter der Fläche zeigt die „Prüfung“, was vor dem Einreichen noch offen ist (zum Beispiel eine fehlende Beschriftung); ein Klick springt zum Objekt. Beim Speichern in den Entwurf steht ab der zweiten Revision ein Änderungsvermerk, und ein gleichzeitig geänderter Entwurf wird nicht überschrieben.
+- Die Tabelle „Dokumentarten“ im Design-Arbeitsplatz zählt jetzt auch für Ausfüllformulare, wie viele schon im neuen Format vorliegen.
+- Neuer Schalter unter Formulare › Einstellungen: „Ausfüllformulare im alten Editor gestalten (Rückfall)“; der bisherige Editor bleibt außerdem über „Alter Editor“ erreichbar.
+
+### Geändert
+
+- „Bearbeiten“ eines Formular-Entwurfs öffnet die Zeichenfläche des Designers (mit dem Recht „Design: gestalten und speichern“; wer „Formulare erstellen“ hatte, hat es bekommen). Formulare, die von einer Firmenvorlage abgeleitet sind oder mehrere Master haben, öffnen weiter den bisherigen Editor. Ausfüllseite, Antworten, Abgabe, PDF, Ablage, Versand und das Terminal ändern sich nicht; ein Prüftest hält fest, dass Öffnen und Speichern ohne Änderung an der Definition nichts verändert. Die Reihenfolge der Felder beim Ausfüllen folgt nach dem Verschieben ihrer Lage auf der Seite.
+
 ## [0.82.354] – 2026-12-22
 
 ### Neu

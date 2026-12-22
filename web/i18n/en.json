@@ -6502,5 +6502,11 @@
  "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "The latest open items of one type with asset and counter – fault, maintenance, ticket or task selectable under Settings (default: faults); as list, tiles or board",
  "Fällig innerhalb von": "Due within",
  "alle (keine Begrenzung)": "all (no limit)",
- "%d Tage": "%d days"
+ "%d Tage": "%d days",
+ "Formular gestalten": "Design form",
+ "Was hat sich geändert?": "What has changed?",
+ "Seiten, Kopf und Fuß": "Pages, header and footer",
+ "Gestaltung des Formulars": "Layout of the form",
+ "Ausfüllformulare im alten Editor gestalten (Rückfall)": "Design fill-in forms in the old editor (fallback)",
+ "Nur einschalten, wenn die Zeichenfläche des Designers für Ausfüllformulare Probleme macht. Die Formulare bleiben dieselben; nur der Editor wechselt.": "Only switch on if the drawing surface of the designer causes problems for fill-in forms. The forms stay the same; only the editor changes."
 }
