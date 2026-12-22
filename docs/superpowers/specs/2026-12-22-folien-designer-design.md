@@ -572,6 +572,127 @@ G1 hängt nur an Paket 0 (Kern) und kann vorgezogen werden. Versionsnummern gelt
 - **G4.** Zeitbereiche: reichen die Vorgaben (Stunden, Tage, Schicht, Tag/Woche/Monat, fest, Protokollzeitraum)? Empfehlung: ja.
 - **G5.** Folie: Auffrischung alle 5 Minuten, im Schoner nie. Recht so? Empfehlung: ja.
 
+## 5c. Ergänzung des Anwenders: Wissensdatenbank, Vorlagen und Signaturen
+
+Wunsch (wörtlich): „Es soll auch die Wissensdatenbank damit befüllt werden können, Vorlagen und Signaturen“.
+
+### Bestand der Wissensdatenbank (am Code gelesen)
+
+Der Bereich **Wissen** (`nav_areas.go`) enthält: Managementsystem `ms` mit Handbuch, Prozess, Anweisung, Formblatt
+(`ms-handbook`, `ms-process`, `ms-instruction`, `ms-form`), **Rechtsquellen** (`legal`), Microsoft 365 und Schulungen.
+
+- **Managementsystem-Dokumente** (Migration 134, `internal/web/ms.go`, `ms_tree.go`, `ms_doc.gohtml`): Tabellen `ms_systems`,
+  `ms_documents` (mit Nummer), `ms_document_versions` (Fassung, Status `draft`, `review`, `released`, `superseded`,
+  `rejected`, **Inhalt als Text**), `ms_document_relations` (Beziehungen), `ms_read_receipts` (Lesebestätigung). Genau eine
+  offene Fassung, die freigegebene ist `released_version_id`. Rechte `ms.view`, `ms.edit`, `ms.approve`, `ms.manage`.
+- **Rechtsquellen** (Migration 283, `legal.go`, `legal_updates.go`): Liste mit Gesetz, Fundstelle, Link, Abrufdatum,
+  Kennzeichen; Rechte `legal.view`, `legal.edit`, `legal.admin`; ändern nur „überall“. Abruf nur von `gesetze-im-internet.de`.
+- `knowledge_entries` (Migration 002, Störungs-Wissen) ist eine kleine Lösungssammlung der Störungen, kein Redaktionssystem.
+- Der Inhalt der Fassungen ist **Text ohne Gestaltung**: keine Bilder an festen Stellen, keine Seitenvorlage, keine
+  Unterschriftsfelder. Hier liegt der Gewinn des Designers.
+
+### Wie der Arbeitsplatz die Wissensdatenbank befüllt
+
+**Empfehlung: Verweis statt Umwandlung.** Eine Fassung eines Wissensdokuments kann statt Text eine **gestaltete Seite**
+sein: sie verweist auf ein Dokument des Arbeitsplatzes (Art `knowledge.page`, Revision fest). Der Weg:
+
+1. Im Arbeitsplatz „Neu aus Vorlage“ (Anleitung mit Bildern, Arbeitsanweisung, Betriebsanweisung, Checkliste, Notfallplan).
+2. Gestalten (Text, Bilder, Tabellen, Unterschriftsfeld, Grafana-Bild, Bausteine, Rechtsquelle).
+3. „In Wissen ablegen“: wählt Managementsystem, Art und Nummer; legt die Fassung als **Entwurf** an
+   (`ms_document_versions`, Verweis auf Revision).
+4. Prüfen und Freigeben **im Wissen** wie bisher (`ms.approve`); die freigegebene Fassung friert die Revision ein (neue
+   Änderung = neue Revision = neue Fassung, die Lesebestätigung gilt je Fassung). Beim Freigeben entsteht das **PDF** als
+   Anhang der Fassung mit Prüfsumme (unveränderlich, wie abgeschlossene Protokolle).
+5. Anzeige im Wissen: Seite (HTML aus dem Bildschirm-Renderer) und PDF. Suche über den Text der Objekte.
+
+**Verknüpfung** mit Anlagen, Teilen, Vorgängen und Personen über `ms_document_relations` und die Dokumentverwendung
+(`document_uses`): „gilt für Anlage X“ erscheint im Stamm (Reiter „Dokumente“ der Anlage, wie bei den Anhängen).
+Vor dem Bau prüfen, welche Zieltypen `ms_document_relations` heute kennt.
+
+**Rechtsvorschriften:** Enthält eine Wissensseite eine Rechtsvorschrift, ist **die Quelle Pflicht**: Gesetz, §, Link, Stand.
+Dafür ein Objekt **„Rechtsquelle“** (Auswahl aus der Liste unter Wissen › Rechtsquellen, Anzeige „Gesetz § Absatz, Link, Stand
+JJJJ-MM-TT“); eine Seite mit Rechtsaussage ohne Quelle lässt sich nicht freigeben (Prüfung). **Kein automatisches Abrufen**
+von Vorschriften außer dem vorhandenen Weg zu `gesetze-im-internet.de` (andere Stellen verbieten das Auslesen).
+
+**Rechte:** Gestalten braucht das Gestaltungsrecht der Art (`forms.create`/`forms.admin`); **Ablegen als Entwurf** `ms.edit`;
+Prüfen und Freigeben `ms.approve`; Verwalten `ms.manage`; Lesen `ms.view`. Der Designer erzeugt keinen Umweg um die
+Wissensfreigabe: Eine Seite im Arbeitsplatz gilt nie allein als „im Wissen veröffentlicht“. **Abteilungsebene:** das
+Managementsystem gilt heute firmenweit; ob Fassungen je Abteilung sichtbar sein sollen, ist offen (Frage W2). Neue Wege
+tragen sich in `gateRules` ein, neue Aktionen prüfen `hasPermRec` auf den Bezug.
+
+**Betroffene Dateien (Bestand):** `internal/web/ms.go`, `ms_tree.go`, `web/templates/ms_doc.gohtml`, `legal.go`,
+`legal.gohtml`, `internal/core/rbac/hierarchy.go` (kein neues Recht, nur die Zuordnung der neuen Aktionen), Migration
+(Spalte `design_doc_id` und `design_revision` an `ms_document_versions`, Anhang-Typ), `internal/modules/document`
+(Art `knowledge.page`, Profil „Seite A4“ mit Fließbereich), Handbuch-Kapitel „Wissen“, `nav_areas.go` nur unverändert.
+
+### Vorlagen: eine Bibliothek für alles
+
+Die **Vorlagenbibliothek** des Arbeitsplatzes ist die einzige Quelle für Vorlagen von Wissensdatenbank, Dokumentenmodul
+(Protokolle, Scheine, Mails, Pläne, `document_edit`, `document_special`), Etiketten, Formularen und Folien.
+
+- **Vorlage** ist ein Dokument mit Kennzeichen „Vorlage“ (Spalte oder Eintrag in der Definition), Ordner, Status (Entwurf,
+  freigegeben, veraltet) und Art; Firmenvorlagen und Abteilungsableitungen wie in D3 (Vererbung bleibt).
+- **Aus Vorlage erzeugen:** Vorlage wählen, Dokument entsteht als **Kopie** (neue Nummer, Revision 1, Entwurf, Verweis auf die
+  Vorlagenrevision), dann ablegen in Wissen, in die Dokumente an einem Datensatz (Anhang) oder zum Versenden. Spätere
+  Änderung der Vorlage ändert erzeugte Dokumente nie.
+- **Export und Import:** Vorlage als Datei (JSON mit Definition, Bild-Assets als Prüfsummen-Anlage, Schema, Prüfsumme der
+  Datei). Import läuft durch `document.Validate` und die Katalogprüfung; fremde Dateien werden nie als Code oder HTML
+  ausgeführt; Import legt immer einen **Entwurf** an und braucht das Gestaltungsrecht der Art. Nützlich für Vorlagenpakete
+  zwischen Standorten und für die Sicherung.
+- Filter und Suche in der Bibliothek nach Art, Status, Ordner und Text.
+
+### Signaturen: drei verschiedene Dinge (Auswahl mit Empfehlung)
+
+Ich habe im Repository keinen Arbeitsordner und keinen Quelltext mit dem Namen „signatur-editor“ gefunden; die Bearbeitung
+von Unterschriften und Signaturen steckt im Bestand wie folgt.
+
+**(a) Handschriftliche Unterschrift** (Formular, Protokoll, Schein): Objekt `signature` (Unterschriftslinien mit
+Beschriftung, `protocol/template.go`) und Eingabeobjekt `in.sign` im Ausfüllformular (frisch gezeichnet bei jedem Formular,
+nie gespeichert oder wiederverwendet, gilt nur für den bestätigten Stand, mit Name und Uhrzeit; Terminal, Handy, Touch).
+**Empfehlung: ja, als Objekt des Kerns** (Zeichnen mit Maus, Finger oder Stift, Löschen, Neu, Pflichtfeld, Gegenzeichnung durch
+eine zweite Person optional, wie in D9 entschieden). Der Designer legt die Felder fest, das Ausfüllen bleibt Sache der
+Ausfüllseite.
+
+**(b) E-Mail-Signaturen** (Textbausteine mit Logo): Heute: Dokumentart `mail.general` („Absendername und Fußzeile aller
+Mails“, `MailSpec` mit `Footer`, `Sender`) und die **M365-Signaturen** (Werte wie Firma, Anschrift, Telefon werden nach Microsoft
+365 übertragen, Handbuch). **Empfehlung: ja, als Profil „Mail-Signatur“**: Bausteinbibliothek (Absender, Firmenblock, Logo,
+Pflichtangaben), Vorschau, Ablage als `mail.general`; Übertragen nach M365 bleibt wie bisher. Bilder in Mails nur als
+eingebettete, geprüfte Assets (nie externe Adressen).
+
+**(c) Digitale Dokumentsignatur** (nachweisbare Unterzeichnung eines PDF): Heute gibt es den **Freigabevermerk**
+(`release_line`: „Freigegeben von … am …“), die **PDF-Prüfsumme** abgegebener Formulare und archivierter Protokolle und die
+Signatur der **App-Anfragen** (technisch, keine Dokumentsignatur). Eine echte digitale Signatur (PAdES mit Zertifikat) gibt es
+nicht; die vorhandene **Code-Signatur des Bildschirmschoner-Programms** (`osslsigncode`) ist etwas anderes. **Empfehlung:
+nicht jetzt.** Zuerst den Freigabevermerk mit Name, Zeit, Revision und Prüfsumme als Objekt „Freigabevermerk/Stempel“ in jedem
+Profil; PAdES (Firmenzertifikat, Zeitstempel) nur nach ausdrücklichem Wunsch und eigenem Entwurf (Zertifikatsverwaltung,
+Aufbewahrung, Recht).
+
+**Archivierung:** Abgeschlossene Protokolle und abgegebene Formulare bleiben **unveränderlich**; der Designer ändert nur
+Vorlagen und Entwürfe, nie ein abgeschlossenes Dokument. Unterschriftsbild, Bild-Assets (auch Grafana-Bilder) und PDF werden mit
+dem Dokument archiviert, die Prüfsumme steht im Dokument.
+
+### Pakete (Ergänzung)
+
+| Nr. | Paket | Inhalt | Aufwand | Version |
+|---|---|---|---|---|
+| W1 | Vorlagenbibliothek | Vorlagenkennzeichen, Ordner, Status, „Aus Vorlage erzeugen“, Export/Import, Suche | 4 bis 5 | nach Paket 2 |
+| W2 | Wissensseiten | Art `knowledge.page`, „In Wissen ablegen“, Fassung-Verweis, PDF bei Freigabe, Objekt Rechtsquelle, Verknüpfungen | 5 bis 6 | nach W1 |
+| W3 | Signaturen | (a) Unterschriftsobjekt im Kern für alle Profile, (b) Profil Mail-Signatur, Freigabevermerk-Objekt | 3 bis 4 | mit Paket 4 und 5 |
+
+Versionen vergibt die Reihenfolge der Merges (ab 0.82.344, vorläufig). Gesamt mit G1 bis G3 und W1 bis W3 rund 73 bis 95
+Arbeitstage; jedes Paket einzeln nutzbar.
+
+### Fragen an den Anwender (mit Empfehlung)
+
+- **W1.** Wissensseiten als Verweis auf gestaltete Dokumente (Empfehlung) oder zusätzlich den alten Textinhalt umwandeln?
+  Empfehlung: **nur neue Fassungen** gestalten; alte Textfassungen bleiben unverändert.
+- **W2.** Sollen Fassungen im Wissen künftig je Abteilung sichtbar sein (Abteilungsebene)? Empfehlung: erst nach
+  Entscheidung zum Managementsystem; bis dahin firmenweit wie heute.
+- **W3.** Welche Seiten sind zuerst gewünscht (Betriebsanweisung, Arbeitsanweisung, Anleitung mit Bildern, Checkliste)?
+  Empfehlung: Arbeitsanweisung und Betriebsanweisung als erste Vorlagen.
+- **S1.** Was ist mit „Signaturen“ gemeint: (a) handschriftliche Unterschrift, (b) E-Mail-Signatur, (c) digitale
+  Dokumentsignatur? Empfehlung: **(a) und (b) bauen, (c) zunächst nur als Freigabevermerk mit Prüfsumme.**
+
 ## 6. Zusammenfassung
 
 1. Modell, Freigabe und Rechte sind schon gemeinsam (`document`, `forms.*`); es fehlt der gemeinsame **Editor**.
@@ -583,5 +704,5 @@ G1 hängt nur an Paket 0 (Kern) und kann vorgezogen werden. Versionsnummern gelt
 7. 0.82.331 (Hintergrund, Schriftfarbe, Schriftart der Textfolie) ist Vorarbeit; Farbregel, Schriftliste, Kontrastprüfung werden übernommen.
 8. Pakete 0 bis 6 ab 0.82.333 (Kern, Folie, Folie-Daten, Etikett, Formular, Protokoll, Aufräumen), etwa 41 bis 54 Tage.
 9. Neues Objekt „Grafana-Bild“ (frisch je Druck, Renderer als optionaler Zusatzdienst, Platzhalter bei Ausfall, Archiv mit Protokoll; Pakete G1 bis G3, Abschnitt 5b). Alte Editoren bleiben, bis das Profil gleichwertig ist; 0.90.0 vergibt nur der Anwender.
-10. Design-Arbeitsplatz: Empfehlung ist ein Ausbau von `/documents` (Baum, Zeichenfläche, Eigenschaften, Menüband) ohne
+10. Wissen und Signaturen (5c): Wissensseiten als Verweis auf gestaltete Dokumente (Freigabe bleibt in Wissen, PDF mit Prüfsumme, Rechtsquelle Pflicht), eine Vorlagenbibliothek für alles, Signaturen: Unterschrift und Mail-Signatur ja, digitale Signatur nur als Freigabevermerk. Design-Arbeitsplatz: Empfehlung ist ein Ausbau von `/documents` (Baum, Zeichenfläche, Eigenschaften, Menüband) ohne
     neuen Bereich und ohne neues Recht; ein eigener Bereich `design` bleibt Option (Abschnitt 5a). Zehn Fragen in Abschnitt 5.
