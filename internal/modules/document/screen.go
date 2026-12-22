@@ -1,6 +1,7 @@
 package document
 
 import (
+	"sort"
 	"strings"
 
 	"pdh/internal/modules/protocol"
@@ -25,11 +26,45 @@ type ScreenObj struct {
 	Align  string  `json:"align,omitempty"` // left, center, right
 	Gray   int     `json:"gray,omitempty"`  // 0 (Textfarbe) bis 200, hellere Schrift
 	Image  string  `json:"image,omitempty"` // logo
+	// Gemeinsamer Designer (alles optional, ältere Player ignorieren es): Kennung, Farben (#rrggbb), Schriftart (Schlüssel der
+	// festen Liste), Zeilenabstand, senkrechte Ausrichtung, Rand in Prozent der Breite, Ecken, Deckkraft, Textabschnitte und
+	// das Bild-Asset samt Anpassung und Alternativtext.
+	ID          string      `json:"id,omitempty"`
+	Fg          string      `json:"fg,omitempty"`
+	Bg          string      `json:"bg,omitempty"`
+	Font        string      `json:"font,omitempty"`
+	LineH       float64     `json:"line,omitempty"`
+	VAlign      string      `json:"valign,omitempty"`
+	BorderW     float64     `json:"border,omitempty"`
+	BorderColor string      `json:"border_color,omitempty"`
+	Radius      float64     `json:"radius,omitempty"`
+	Opacity     int         `json:"opacity,omitempty"`
+	Runs        []ScreenRun `json:"runs,omitempty"`
+	Asset       string      `json:"asset,omitempty"`
+	Fit         string      `json:"fit,omitempty"`
+	Alt         string      `json:"alt,omitempty"`
 }
 
-// ScreenDoc ist die Bildschirmausgabe einer Folie. Ratio = Breite durch Höhe.
+// ScreenRun: ein Textabschnitt (Size in Prozent der Breite, 0 = die Größe des Objekts).
+type ScreenRun struct {
+	Text   string  `json:"text"`
+	Para   string  `json:"para,omitempty"`
+	Bold   bool    `json:"b,omitempty"`
+	Italic bool    `json:"i,omitempty"`
+	Under  bool    `json:"u,omitempty"`
+	Fg     string  `json:"fg,omitempty"`
+	Hl     string  `json:"hl,omitempty"`
+	Size   float64 `json:"size,omitempty"`
+}
+
+// ScreenDoc ist die Bildschirmausgabe einer Folie. Ratio = Breite durch Höhe. Bg, Fg und Font: Hintergrund, Schriftfarbe und
+// Schriftart des Masters (leer = Vorgabe des Players), BgAsset: Hintergrundbild.
 type ScreenDoc struct {
 	Ratio   float64     `json:"ratio"`
+	Bg      string      `json:"bg,omitempty"`
+	Fg      string      `json:"fg,omitempty"`
+	Font    string      `json:"font,omitempty"`
+	BgAsset string      `json:"bg_asset,omitempty"`
 	Objects []ScreenObj `json:"objects"`
 }
 
@@ -51,17 +86,30 @@ func RenderScreen(d Definition, vars map[string]string) ScreenDoc {
 		}
 	}
 	W, H := d.Format.W, d.Format.H
+	out.Bg, out.Fg, out.Font, out.BgAsset = m.Bg, m.Fg, m.Font, m.BgAsset
+	type zObj struct {
+		o ScreenObj
+		z int
+	}
+	var all []zObj
 	add := func(els []protocol.Element, y0 float64) {
 		for _, e := range els {
+			if e.Hidden {
+				continue
+			}
 			o, ok := screenObject(e, vars, W, H, m.Margin, y0)
 			if ok {
-				out.Objects = append(out.Objects, o)
+				all = append(all, zObj{o, e.Z})
 			}
 		}
 	}
 	add(m.Header, m.Margin)
 	add(d.Pages[0].Body, m.Margin+m.HeaderH)
 	add(m.Footer, H-m.Margin-m.FooterH)
+	sort.SliceStable(all, func(i, j int) bool { return all[i].z < all[j].z }) // Ebene; bei gleicher Ebene bleibt die Reihenfolge
+	for _, z := range all {
+		out.Objects = append(out.Objects, z.o)
+	}
 	return out
 }
 
@@ -86,6 +134,24 @@ func screenObject(e protocol.Element, vars map[string]string, W, H, margin, y0 f
 		size = 14
 	}
 	o.Size = pct(size*ptToMM, W)
+	st := e.Style
+	o.ID, o.Fg, o.Bg, o.Font, o.LineH, o.VAlign, o.BorderColor, o.Opacity = e.ID, st.Fg, st.Bg, st.Font, st.LineH, st.VAlign, st.BorderColor, st.Opacity
+	if st.BorderW > 0 {
+		o.BorderW = pct(st.BorderW, W)
+	}
+	if st.Radius > 0 {
+		o.Radius = pct(st.Radius, W)
+	}
+	if e.Asset != "" {
+		o.Asset, o.Fit, o.Alt = e.Asset, e.Fit, e.Alt
+	}
+	for _, r := range e.Runs {
+		sr := ScreenRun{Text: fillVars(r.Text, vars), Para: r.Para, Bold: r.Bold, Italic: r.Italic, Under: r.Under, Fg: r.Fg, Hl: r.Hl}
+		if r.Size > 0 {
+			sr.Size = pct(r.Size*ptToMM, W)
+		}
+		o.Runs = append(o.Runs, sr)
+	}
 	switch e.Type {
 	case protocol.ElText:
 		o.Type, o.Text = "text", fillVars(e.Text, vars)
@@ -103,10 +169,19 @@ func screenObject(e protocol.Element, vars map[string]string, W, H, margin, y0 f
 	default:
 		return ScreenObj{}, false
 	}
-	if o.Type == "text" && strings.TrimSpace(o.Text) == "" {
+	if o.Type == "text" && strings.TrimSpace(o.Text) == "" && !hasRunText(o.Runs) {
 		return ScreenObj{}, false
 	}
 	return o, true
+}
+
+func hasRunText(rs []ScreenRun) bool {
+	for _, r := range rs {
+		if strings.TrimSpace(r.Text) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // fillVars ersetzt {name} durch den Wert; Unbekanntes wird leer (nie stehen Platzhalter auf dem Bildschirm).

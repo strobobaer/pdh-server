@@ -163,6 +163,12 @@ type Master struct {
 	FooterH float64            `json:"footer_h"`
 	Header  []protocol.Element `json:"header"`
 	Footer  []protocol.Element `json:"footer"`
+	// Gemeinsamer Designer (optional): Hintergrundfarbe, Standard-Schriftfarbe und -schriftart, Hintergrundbild (Asset).
+	// So setzt eine Folie „schwarz mit Hellgrau“ einmal für alle Objekte.
+	Bg      string `json:"bg,omitempty"`
+	Fg      string `json:"fg,omitempty"`
+	Font    string `json:"font,omitempty"`
+	BgAsset string `json:"bg_asset,omitempty"`
 }
 
 // Page: Inhalt einer Seitenart.

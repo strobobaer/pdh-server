@@ -1,0 +1,23 @@
+/* Arbeitsplatz und Prüfseite des Bereichs Design: nur Variablen aus tokens.css bzw. dem Farbschema, in Fiori und Fluent,
+   hell und dunkel gleich. Die Folie selbst (.sd-doc) ist Nutzdaten und folgt dem Stil nicht. */
+.dw-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);gap:var(--sp-4);align-items:start}
+.dw-main{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
+.dw-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-4);box-shadow:var(--shadow-card)}
+.dw-card h2{font-size:var(--fs-lg);margin:0 0 var(--sp-3)}
+.dw-card h3{font-size:var(--fs-md);margin:0 0 var(--sp-2)}
+.dw-lead{color:var(--muted);font-size:var(--fs-sm);margin:0 0 var(--sp-3)}
+.dw-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.dw-table th,.dw-table td{padding:var(--sp-2) var(--sp-3);text-align:left;border-bottom:1px solid var(--border);vertical-align:top}
+.dw-table th{color:var(--muted);font-weight:600}
+.dw-num{text-align:right;font-variant-numeric:tabular-nums}
+.dw-props dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-3);font-size:var(--fs-sm)}
+.dw-props dt{color:var(--muted)}
+.dw-props dd{margin:0;overflow-wrap:anywhere}
+.dw-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)}
+.dw-off{opacity:.55;pointer-events:none}
+.dw-why{display:block;color:var(--muted);font-size:var(--fs-xs)}
+.dc-stage{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);background:var(--bg)}
+.dc-status{color:var(--muted);font-size:var(--fs-sm);margin-top:var(--sp-2)}
+.dc-canvas:empty{display:none}
+.dc-problems{color:var(--err);font-size:var(--fs-sm)}
+@media (max-width:900px){.dw-grid{grid-template-columns:minmax(0,1fr)}}

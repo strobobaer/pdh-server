@@ -456,7 +456,7 @@ var areaAdminPerm = map[string]string{
 	gaugeRef:    permGaugesAdmin,  // Messmittel: endgültig löschen
 	labOrderRef: permLabAdmin,     // Labor: Prüfaufträge endgültig löschen
 	labPlanRef:  permLabAdmin,     // Labor: Prüfpläne endgültig löschen
-	docRef:      permFormsAdmin,   // Formulare: Dokumente löschen
+	docRef:      permFormsAdmin,   // Formulare: Dokumente löschen (im Bereich Design: design.admin, siehe designHas)
 }
 
 // isAreaAdmin: Bereichsadministrator für diesen Datensatz?
@@ -535,6 +535,8 @@ var gateRules = []gateRule{
 	// Sache der Person (Kennwort bzw. eigene Zeile, nur am freigegebenen Terminal) und prüft der Handler selbst.
 	gr(wPost, permCardsDelete, "", false, `^/cards`+gID+`/delete$`),
 	gr(wPost, permCardsAdd, "", false, `^/users`+gID+`/cards$`),
+	// Bereich Design (design_assets.go): Bild-Assets hochladen – design.edit an der Abteilung des Dokuments
+	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/assets$`),
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
 	gr(wPost, permFormsAdmin, docRef, false, `^/documents`+gID+`/delete$`),

@@ -170,6 +170,7 @@ func Validate(k Kind, d Definition) []Problem {
 		if IsSpecial(k) && len(m.Header)+len(m.Footer) > 0 {
 			add(p, "Kopf und Fuß dieses Dokuments steuern die Angaben im Dokument selbst; Master-Elemente gibt es hier nicht.")
 		}
+		checkMasterDesign(m, p, add)
 		checkElements(info, d.Format, m.Margin, m.Header, p+".header", add)
 		checkElements(info, d.Format, m.Margin, m.Footer, p+".footer", add)
 	}
@@ -186,6 +187,28 @@ func Validate(k Kind, d Definition) []Problem {
 			}
 		}
 		checkElements(info, d.Format, margin, pg.Body, p+".body", add)
+	}
+	if prof, ok := ProfileFor(k); ok {
+		ids := map[string]bool{}
+		each := func(els []protocol.Element, path string) {
+			for i, e := range els {
+				p := fmt.Sprintf("%s[%d]", path, i)
+				checkDesignerFields(prof, e, p, add)
+				if e.ID != "" {
+					if ids[e.ID] {
+						add(p+".id", "Die Kennung des Objekts kommt doppelt vor.")
+					}
+					ids[e.ID] = true
+				}
+			}
+		}
+		for i, m := range d.Masters {
+			each(m.Header, fmt.Sprintf("masters[%d].header", i))
+			each(m.Footer, fmt.Sprintf("masters[%d].footer", i))
+		}
+		for i, pg := range d.Pages {
+			each(pg.Body, fmt.Sprintf("pages[%d].body", i))
+		}
 	}
 	if n > maxObjects {
 		add("pages", "Zu viele Objekte (%d, höchstens %d).", n, maxObjects)

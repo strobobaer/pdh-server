@@ -58,6 +58,7 @@ var overviewDefaultTypes = map[string][]string{
 	"wissen":     {"quickstart", "stat_obligations", "list_obligations"},
 	"daten":      {"quickstart", "chart_trend"},
 	"dienste":    {"quickstart"},
+	"design":     {"quickstart"},
 }
 
 // overviewDefault: Vorgabe im Programm eines Bereichs.
