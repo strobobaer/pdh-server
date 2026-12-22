@@ -6493,5 +6493,14 @@
  "{n}: nur {d} Punkte je Modul – der QR-Code lässt sich schlecht scannen (ab {m} Punkten sicher). Größer machen.": "{n}: modül başına yalnızca {d} nokta – QR kod zor okunur ({m} noktadan itibaren güvenilir). Daha büyük yapın.",
  "Dir fehlt das Recht, Etiketten zu gestalten.": "Etiket tasarlama yetkiniz yok.",
  "Die Etiketten laufen gerade im Rückfall auf die alten Vorlagen; der Designer ist dafür nicht da.": "Etiketler şu anda eski şablonlarla (geri dönüş) çalışıyor; tasarımcı bunlar için kullanılamıyor.",
- "Im Designer öffnen": "Tasarımcıda aç"
+ "Im Designer öffnen": "Tasarımcıda aç",
+ "Aktuelle Wartungen": "Güncel bakımlar",
+ "Aktuelle Tickets": "Güncel biletler",
+ "Aktuelle Aufgaben": "Güncel görevler",
+ "Angezeigter Vorgang": "Gösterilen tür",
+ "Zähler offener Vorgänge": "Açık kayıt sayacı",
+ "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Tesis ve sayaçla bir türün en yeni açık kayıtları – arıza, bakım, bilet veya görev Ayarlar altında seçilebilir (varsayılan: arızalar); liste, kutucuk veya pano olarak",
+ "Fällig innerhalb von": "Vadesi şu süre içinde",
+ "alle (keine Begrenzung)": "tümü (sınırsız)",
+ "%d Tage": "%d gün"
 }

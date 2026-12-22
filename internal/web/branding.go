@@ -100,6 +100,7 @@ type Branding struct {
 	Scale                          int            // Firmenstandard-Groesse in %
 	Style                          string         // Firmenstandard-Design-Stil (ui_style.go)
 	Timeline                       TimelineStyle  // Zeitstrahl-Darstellung (timeline_style.go)
+	HighRow                        HighRowStyle   // Farbe der Zeile bei Schweregrad hoch (highrow_style.go)
 	appFile, exportFile, printFile string         // Dateipfade (fuer PDF/Excel)
 }
 
@@ -123,7 +124,7 @@ func (h *Handler) branding() Branding {
 	if c != nil {
 		return *c
 	}
-	b := Branding{AppName: "PDH", ExportSame: true, PrintSame: true, Theme: defaultTheme, ThemeUserChoice: true, Timeline: defaultTimelineStyle, LoginBGDim: loginBGDimDefault}
+	b := Branding{AppName: "PDH", ExportSame: true, PrintSame: true, Theme: defaultTheme, ThemeUserChoice: true, Timeline: defaultTimelineStyle, HighRow: defaultHighRowStyle, LoginBGDim: loginBGDimDefault}
 	if h.db != nil {
 		ctx := context.Background()
 		b.LoginBG = loginBGURL(h.appSetting(ctx, keyLoginBG, ""))
@@ -147,6 +148,7 @@ func (h *Handler) branding() Branding {
 		b.Scale, _ = strconv.Atoi(h.appSetting(ctx, keyBrandScale, "100"))
 		b.Style = h.appSetting(ctx, keyBrandStyle, defaultStyle)
 		b.Timeline = h.loadTimelineStyle(ctx)
+		b.HighRow = h.loadHighRowStyle(ctx)
 	}
 	if strings.TrimSpace(b.AppName) == "" {
 		b.AppName = "PDH"

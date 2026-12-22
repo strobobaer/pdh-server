@@ -201,7 +201,7 @@ function waToggleGroup(btn){
     <tbody>
     
 
-<tr class="wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
+<tr class="sev-high-row wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
     data-rx-view="/faults/c1" data-rx-edit="/faults/c1" data-rx-done="fault:c1" data-rx-done-label="Beheben" data-rx-done-icon="ti-tool">
   <td><div class="wa-main">
     
@@ -347,7 +347,7 @@ function waToggleGroup(btn){
     </th></tr>
     
 
-<tr class="wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
+<tr class="sev-high-row wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
     data-rx-view="/faults/c1" data-rx-edit="/faults/c1" data-rx-done="fault:c1" data-rx-done-label="Beheben" data-rx-done-icon="ti-tool">
   <td><div class="wa-main">
     
@@ -510,7 +510,7 @@ function waToggleGroup(btn){
     <tbody>
     
 
-<tr class="is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
+<tr class="sev-high-row is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
 Ursache: verschlissen
 Lösung: getauscht"
     data-rx-view="/faults/a1" data-rx-edit="/faults/a1">
@@ -1054,7 +1054,7 @@ function waToggleGroup(btn){
     <tbody>
     
 
-<tr class="wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
+<tr class="sev-high-row wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
     data-rx-view="/tickets/c1" data-rx-edit="/tickets/c1" data-rx-done="ticket:c1" data-rx-done-label="Abschließen" data-rx-done-icon="ti-circle-check">
   <td><div class="wa-main">
     
@@ -1200,7 +1200,7 @@ function waToggleGroup(btn){
     </th></tr>
     
 
-<tr class="wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
+<tr class="sev-high-row wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
     data-rx-view="/tickets/c1" data-rx-edit="/tickets/c1" data-rx-done="ticket:c1" data-rx-done-label="Abschließen" data-rx-done-icon="ti-circle-check">
   <td><div class="wa-main">
     
@@ -1363,7 +1363,7 @@ function waToggleGroup(btn){
     <tbody>
     
 
-<tr class="is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
+<tr class="sev-high-row is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
 Ursache: verschlissen
 Lösung: getauscht"
     data-rx-view="/tickets/a1" data-rx-edit="/tickets/a1">
@@ -1912,7 +1912,7 @@ function waToggleGroup(btn){
     <tbody>
     
 
-<tr class="wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
+<tr class="sev-high-row wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
     data-rx-view="/tasks/c1" data-rx-edit="/tasks/c1" data-rx-done="task:c1" data-rx-done-label="Erledigen" data-rx-done-icon="ti-circle-check">
   <td><div class="wa-main">
     
@@ -2063,7 +2063,7 @@ function waToggleGroup(btn){
     </th></tr>
     
 
-<tr class="wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
+<tr class="sev-high-row wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
     data-rx-view="/tasks/c1" data-rx-edit="/tasks/c1" data-rx-done="task:c1" data-rx-done-label="Erledigen" data-rx-done-icon="ti-circle-check">
   <td><div class="wa-main">
     
@@ -2226,7 +2226,7 @@ function waToggleGroup(btn){
     <tbody>
     
 
-<tr class="is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
+<tr class="sev-high-row is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
 Ursache: verschlissen
 Lösung: getauscht"
     data-rx-view="/tasks/a1" data-rx-edit="/tasks/a1">
@@ -2761,7 +2761,7 @@ function waToggleGroup(btn){
     <tbody>
     
 
-<tr class="wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
+<tr class="sev-high-row wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
     data-rx-view="/setup/c1" data-rx-edit="/setup/c1">
   <td><div class="wa-main">
     
@@ -2900,7 +2900,7 @@ function waToggleGroup(btn){
     </th></tr>
     
 
-<tr class="wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
+<tr class="sev-high-row wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
     data-rx-view="/setup/c1" data-rx-edit="/setup/c1">
   <td><div class="wa-main">
     
@@ -3056,7 +3056,7 @@ function waToggleGroup(btn){
     <tbody>
     
 
-<tr class="is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
+<tr class="sev-high-row is-done" data-rx data-rx-title="Filter tauschen" data-rx-desc="
 Ursache: verschlissen
 Lösung: getauscht"
     data-rx-view="/setup/a1" data-rx-edit="/setup/a1">
@@ -3469,7 +3469,7 @@ function waToggleGroup(btn){
     <tbody>
     
 
-<tr class="wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
+<tr class="sev-high-row wa-overdue" data-rx data-rx-title="Presse steht" data-rx-desc="seit gestern"
     data-rx-view="/setup/c1" data-rx-edit="/setup/c1">
   <td><div class="wa-main">
     

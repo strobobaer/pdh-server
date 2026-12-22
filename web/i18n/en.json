@@ -6493,5 +6493,14 @@
  "{n}: nur {d} Punkte je Modul – der QR-Code lässt sich schlecht scannen (ab {m} Punkten sicher). Größer machen.": "{n}: only {d} dots per module – the QR code is hard to scan (reliable from {m} dots). Make it larger.",
  "Dir fehlt das Recht, Etiketten zu gestalten.": "You lack the right to design labels.",
  "Die Etiketten laufen gerade im Rückfall auf die alten Vorlagen; der Designer ist dafür nicht da.": "Labels are currently running on the old templates (fallback); the designer is not available for them.",
- "Im Designer öffnen": "Open in the designer"
+ "Im Designer öffnen": "Open in the designer",
+ "Aktuelle Wartungen": "Current maintenance jobs",
+ "Aktuelle Tickets": "Current tickets",
+ "Aktuelle Aufgaben": "Current tasks",
+ "Angezeigter Vorgang": "Item type shown",
+ "Zähler offener Vorgänge": "Counter of open items",
+ "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "The latest open items of one type with asset and counter – fault, maintenance, ticket or task selectable under Settings (default: faults); as list, tiles or board",
+ "Fällig innerhalb von": "Due within",
+ "alle (keine Begrenzung)": "all (no limit)",
+ "%d Tage": "%d days"
 }

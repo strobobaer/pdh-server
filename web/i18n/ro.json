@@ -6493,5 +6493,14 @@
  "{n}: nur {d} Punkte je Modul – der QR-Code lässt sich schlecht scannen (ab {m} Punkten sicher). Größer machen.": "{n}: doar {d} puncte pe modul – codul QR se scanează greu (sigur de la {m} puncte). Măriți-l.",
  "Dir fehlt das Recht, Etiketten zu gestalten.": "Nu aveți dreptul de a proiecta etichete.",
  "Die Etiketten laufen gerade im Rückfall auf die alten Vorlagen; der Designer ist dafür nicht da.": "Etichetele rulează acum pe șabloanele vechi (variantă de rezervă); designerul nu este disponibil pentru ele.",
- "Im Designer öffnen": "Deschide în designer"
+ "Im Designer öffnen": "Deschide în designer",
+ "Aktuelle Wartungen": "Mentenanțe curente",
+ "Aktuelle Tickets": "Tichete curente",
+ "Aktuelle Aufgaben": "Sarcini curente",
+ "Angezeigter Vorgang": "Tip afișat",
+ "Zähler offener Vorgänge": "Contor al elementelor deschise",
+ "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Cele mai noi elemente deschise ale unui tip, cu instalația și contor – defecțiune, mentenanță, tichet sau sarcină, la alegere în Setări (implicit: defecțiuni); ca listă, plăci sau panou",
+ "Fällig innerhalb von": "Scadent în",
+ "alle (keine Begrenzung)": "toate (fără limită)",
+ "%d Tage": "%d zile"
 }

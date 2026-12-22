@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.354] – 2026-12-22
+
+### Neu
+
+- Dashboard-Widget „Aktuelle Störungen“: Unter Einstellungen wählst du den Vorgang – Störung, Wartung, Ticket oder Aufgabe –, die Kachel heißt dann „Aktuelle Wartungen“, „Aktuelle Tickets“ usw. Die Liste hat keine feste Obergrenze mehr: je höher du die Kachel ziehst, desto mehr Einträge zeigt sie. Oben steht der Zähler aller offenen Vorgänge dieser Art (abschaltbar), und mit drei Symbolen schaltest du zwischen Liste, Kacheln und Board (Spalten nach Status) um.
+- Dasselbe Widget zeigt die Liste mit den Spalten Vorgang (mit letzter Maßnahme), Zuständig, Status, Schweregrad und Termin sowie dem Knopf „Fertigstellen“ (nur mit Recht). Ein Klick auf die Zeile klappt sie wie im Leitstand auf. Sortiert wird nach Schweregrad (hoch zuerst), darin der Älteste zuerst; erledigte Vorgänge erscheinen nie, und was erst später als die einstellbare Zeitspanne fällig ist (Vorgabe 14 Tage), bleibt weg.
+- Neue Einstellung unter Server-Einstellungen → Erscheinungsbild: „Zeile bei Schweregrad hoch“. Mit gesetztem Haken wird die ganze Zeile jedes Vorgangs mit Schweregrad hoch oder kritisch in einer frei wählbaren Firmenfarbe eingefärbt (Vorgangslisten und Widget). Vorgabe: aus.
+
 ## [0.82.353] – 2026-12-22
 
 ### Neu

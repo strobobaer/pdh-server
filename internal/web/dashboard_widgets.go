@@ -79,7 +79,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "vg_table", Name: "Offene Vorgänge", icon: "ti-table", Category: catLists, Size: 4, Single: true, Desc: "Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar", load: loadOpenView},
 	{Type: "vg_timeline", Name: "Zeitstrahl", icon: "ti-timeline", Category: catLists, Size: 4, Single: true, Desc: "Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet", load: loadNone},
 	{Type: "list_mine", Name: "Mir zugewiesen", icon: "ti-user-check", Category: catLists, Size: 2, Refresh: 60, Desc: "Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst", load: loadListMine},
-	{Type: "list_faults", Name: "Aktuelle Störungen", Kind: "fault", Category: catLists, Size: 2, Perm: "faults.view", Refresh: 30, Desc: "Die neuesten offenen Störungen mit Anlage", load: loadListFaults},
+	{Type: "list_faults", Name: "Aktuelle Störungen", Kind: "fault", Category: catLists, Size: 2, Perm: "faults.view|tickets.view|maintenance.view", Config: "vorg", Refresh: 30, Desc: "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board", load: loadListFaults},
 	{Type: "list_maintenance", Name: "Wartungen nächste 7 Tage", Kind: "maintenance_task", Category: catLists, Size: 2, Perm: "maintenance.view", Refresh: 300, Desc: "Was in den nächsten Tagen fällig wird", load: loadListMaintenance},
 	{Type: "list_downtimes", Name: "Laufende Stillstände", Kind: "downtime", Category: catLists, Size: 2, Perm: permDowntimeView + "|" + permDowntimeEdit, Refresh: 60, Empty: "Keine Anlage steht still.", Desc: "Stillstände, die gerade laufen, der längste zuerst", load: loadListDowntimes},
 	{Type: "list_setups", Name: "Laufende Rüstzeiten", Kind: setupRef, Category: catLists, Size: 2, Perm: permSetupView, Refresh: 60, Empty: "Gerade wird nirgends gerüstet.", Desc: "Rüstzeiten, die gerade laufen – rot, wenn die Höchstdauer überschritten ist", load: loadListSetups},
@@ -529,6 +529,10 @@ type listItem struct {
 	Icon, Kind, Title, Sub, URL, Badge, BadgeClass string
 	Origin                                         string // Herkunft als Schild (record_origin.go; "" = keins)
 	refType, id                                    string // für die Herkunft (ticket/fault)
+	Status                                         string // Rohstatus (Board-Spalten)
+	Who, Last, StatusText, Infra, Due, DueClass    string // Zuständig, letzte Maßnahme, Status, Anlage, Termin (widget_vorgaenge.go)
+	HighRow                                        bool   // Schweregrad hoch: Klasse sev-high-row (Farbe aus highrow_style.go)
+	CanDone                                        bool   // Knopf „Fertigstellen“ zeigen
 	FeedKind, FeedID                               string // Baustein „Meldungen“ (/work/<art>/<id>/feed); leer = keiner
 }
 
@@ -605,44 +609,6 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 			}
 		}
 		out = append(out, it)
-	}
-	listOrigins(ctx, h, out, h.syncVisibleForUID(ctx, uid))
-	return out, nil
-}
-
-func loadListFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstance, can func(string) bool) (any, error) {
-	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "fault", "f", 0)
-	rows, err := h.db.Query(ctx, `
-		SELECT f.id::text, f.title, f.severity::text, f.status::text, COALESCE(i.name, ''), COALESCE(f.detected_at, f.created_at)
-		FROM faults f LEFT JOIN infrastructure i ON i.id = f.infrastructure_id
-		WHERE f.status IN ('detected','analyzing','in_progress','pending') AND f.archived_at IS NULL`+cond+`
-		ORDER BY COALESCE(f.detected_at, f.created_at) DESC LIMIT 6`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []listItem
-	for rows.Next() {
-		var id, title, sev, status, infra string
-		var at time.Time
-		if err := rows.Scan(&id, &title, &sev, &status, &infra, &at); err != nil {
-			return nil, err
-		}
-		lang := ctxLang(ctx)
-		sub := tr(lang, statusLabel(status)) + " · " + timeAgo(at)
-		if until, ok := h.waitMarks(ctx, []string{id})[id]; ok {
-			text, _ := waitBadge(lang, until, time.Now())
-			sub += " · " + text
-		}
-		sev = tr(lang, severityWord(sev))
-		if infra != "" {
-			sub = infra + " · " + sub
-		}
-		out = append(out, listItem{Icon: recordIcon("fault"), Title: title, Sub: sub, URL: "/faults/" + id, Badge: sev, BadgeClass: severityClass(sev),
-			refType: "fault", id: id, FeedKind: "fault", FeedID: id})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	listOrigins(ctx, h, out, h.syncVisibleForUID(ctx, uid))
 	return out, nil

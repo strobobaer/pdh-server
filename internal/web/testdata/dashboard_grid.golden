@@ -164,6 +164,40 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 .dw-li .t{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dw-li .s{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dw-none{color:var(--muted);font-size:12px;padding:8px 0}
+.dw-body:has(>.dw-wv){overflow:auto;min-height:0}
+.wv-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.wv-cnt{color:var(--muted);font-size:12px;font-weight:600}
+.wv-modes{display:inline-flex;gap:4px;margin-left:auto}
+.wv-m{width:26px;height:26px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+.wv-m:hover{border-color:var(--accent)}
+.dw:not([data-wvmode]) .wv-m[data-m="list"],.dw[data-wvmode="list"] .wv-m[data-m="list"],.dw[data-wvmode="tiles"] .wv-m[data-m="tiles"],.dw[data-wvmode="board"] .wv-m[data-m="board"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.wv-tiles,.wv-board{display:none}
+.dw[data-wvmode="tiles"] .wv-list,.dw[data-wvmode="board"] .wv-list{display:none}
+.dw[data-wvmode="tiles"] .wv-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.dw[data-wvmode="board"] .wv-board{display:flex;gap:8px;align-items:flex-start;overflow-x:auto}
+.wv-col{flex:1 0 150px;min-width:150px;display:flex;flex-direction:column;gap:6px}
+.wv-colh{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.wv-n{font-weight:400}
+.wv-card{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:inherit;text-decoration:none;min-width:0}
+.wv-card:hover{border-color:var(--accent)}
+.wv-head,.wv-row{display:flex;align-items:center;gap:8px}
+.wv-head{padding:0 6px 4px;color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--border)}
+.wv-row{padding:7px 6px;border-bottom:1px solid var(--border);min-width:0;cursor:pointer}
+.wv-row:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.wv-c-t{flex:1 1 180px;min-width:0;display:flex;align-items:center;gap:8px}
+.wv-c-t .tx{display:flex;flex-direction:column;min-width:0}
+.wv-c-t .t{font-weight:600;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.wv-c-t .s{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
+.wv-c-w{flex:0 0 110px;min-width:0;overflow-wrap:anywhere}
+.wv-c-s{flex:0 0 84px}
+.wv-c-p{flex:0 0 76px}
+.wv-c-d{flex:0 0 62px}
+.wv-done{flex:none;white-space:nowrap}
+.wv-exp{padding:8px 6px 10px;border-bottom:1px solid var(--border)}
+@media (max-width:720px){.wv-head{display:none}.wv-row{flex-wrap:wrap}.wv-c-w,.wv-c-s,.wv-c-p,.wv-c-d{flex:0 0 auto}}
+.wv-card .t{font-weight:600;overflow-wrap:anywhere}
+.wv-card .s{color:var(--muted);font-size:11.5px}
+.wv-ct{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--accent)}
 .dw-qa{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .dw-qa a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 6px;border-radius:10px;border:1px solid var(--border);background:var(--bg3);color:var(--text);text-decoration:none;font-size:12px;text-align:center;min-height:74px}
 .dw-qa a:hover{border-color:var(--accent)}
@@ -325,6 +359,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-d1">Angezeigter Vorgang</label>
+      <select id="dw-art-d1" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-d1">Fällig innerhalb von</label>
+      <select id="dw-tage-d1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-d1">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-d1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
+    </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
@@ -378,6 +424,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-d2">Angezeigter Vorgang</label>
+      <select id="dw-art-d2" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-d2">Fällig innerhalb von</label>
+      <select id="dw-tage-d2" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-d2">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-d2" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -433,6 +491,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-n1">Angezeigter Vorgang</label>
+      <select id="dw-art-n1" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-n1">Fällig innerhalb von</label>
+      <select id="dw-tage-n1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-n1">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-n1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
+    </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
@@ -486,6 +556,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-l1">Angezeigter Vorgang</label>
+      <select id="dw-art-l1" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-l1">Fällig innerhalb von</label>
+      <select id="dw-tage-l1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-l1">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-l1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -541,6 +623,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-t1">Angezeigter Vorgang</label>
+      <select id="dw-art-t1" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-t1">Fällig innerhalb von</label>
+      <select id="dw-tage-t1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-t1">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-t1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
+    </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
@@ -594,6 +688,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-w1">Angezeigter Vorgang</label>
+      <select id="dw-art-w1" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-w1">Fällig innerhalb von</label>
+      <select id="dw-tage-w1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-w1">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-w1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -654,6 +760,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-">Angezeigter Vorgang</label>
+      <select id="dw-art-" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-">Fällig innerhalb von</label>
+      <select id="dw-tage-" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -855,6 +973,40 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 .dw-li .t{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dw-li .s{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dw-none{color:var(--muted);font-size:12px;padding:8px 0}
+.dw-body:has(>.dw-wv){overflow:auto;min-height:0}
+.wv-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.wv-cnt{color:var(--muted);font-size:12px;font-weight:600}
+.wv-modes{display:inline-flex;gap:4px;margin-left:auto}
+.wv-m{width:26px;height:26px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+.wv-m:hover{border-color:var(--accent)}
+.dw:not([data-wvmode]) .wv-m[data-m="list"],.dw[data-wvmode="list"] .wv-m[data-m="list"],.dw[data-wvmode="tiles"] .wv-m[data-m="tiles"],.dw[data-wvmode="board"] .wv-m[data-m="board"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.wv-tiles,.wv-board{display:none}
+.dw[data-wvmode="tiles"] .wv-list,.dw[data-wvmode="board"] .wv-list{display:none}
+.dw[data-wvmode="tiles"] .wv-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.dw[data-wvmode="board"] .wv-board{display:flex;gap:8px;align-items:flex-start;overflow-x:auto}
+.wv-col{flex:1 0 150px;min-width:150px;display:flex;flex-direction:column;gap:6px}
+.wv-colh{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.wv-n{font-weight:400}
+.wv-card{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:inherit;text-decoration:none;min-width:0}
+.wv-card:hover{border-color:var(--accent)}
+.wv-head,.wv-row{display:flex;align-items:center;gap:8px}
+.wv-head{padding:0 6px 4px;color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--border)}
+.wv-row{padding:7px 6px;border-bottom:1px solid var(--border);min-width:0;cursor:pointer}
+.wv-row:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.wv-c-t{flex:1 1 180px;min-width:0;display:flex;align-items:center;gap:8px}
+.wv-c-t .tx{display:flex;flex-direction:column;min-width:0}
+.wv-c-t .t{font-weight:600;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.wv-c-t .s{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
+.wv-c-w{flex:0 0 110px;min-width:0;overflow-wrap:anywhere}
+.wv-c-s{flex:0 0 84px}
+.wv-c-p{flex:0 0 76px}
+.wv-c-d{flex:0 0 62px}
+.wv-done{flex:none;white-space:nowrap}
+.wv-exp{padding:8px 6px 10px;border-bottom:1px solid var(--border)}
+@media (max-width:720px){.wv-head{display:none}.wv-row{flex-wrap:wrap}.wv-c-w,.wv-c-s,.wv-c-p,.wv-c-d{flex:0 0 auto}}
+.wv-card .t{font-weight:600;overflow-wrap:anywhere}
+.wv-card .s{color:var(--muted);font-size:11.5px}
+.wv-ct{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--accent)}
 .dw-qa{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .dw-qa a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 6px;border-radius:10px;border:1px solid var(--border);background:var(--bg3);color:var(--text);text-decoration:none;font-size:12px;text-align:center;min-height:74px}
 .dw-qa a:hover{border-color:var(--accent)}
@@ -1014,6 +1166,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-d1">Angezeigter Vorgang</label>
+      <select id="dw-art-d1" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-d1">Fällig innerhalb von</label>
+      <select id="dw-tage-d1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-d1">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-d1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
+    </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
@@ -1067,6 +1231,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-d2">Angezeigter Vorgang</label>
+      <select id="dw-art-d2" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-d2">Fällig innerhalb von</label>
+      <select id="dw-tage-d2" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-d2">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-d2" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -1122,6 +1298,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-n1">Angezeigter Vorgang</label>
+      <select id="dw-art-n1" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-n1">Fällig innerhalb von</label>
+      <select id="dw-tage-n1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-n1">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-n1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
+    </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
@@ -1175,6 +1363,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-l1">Angezeigter Vorgang</label>
+      <select id="dw-art-l1" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-l1">Fällig innerhalb von</label>
+      <select id="dw-tage-l1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-l1">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-l1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -1230,6 +1430,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
     </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-t1">Angezeigter Vorgang</label>
+      <select id="dw-art-t1" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-t1">Fällig innerhalb von</label>
+      <select id="dw-tage-t1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-t1">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-t1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
+    </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
       <label>Anzeigen</label><select class="form-input" data-cfg="only"><option value="">Alle Anlagen</option><option value="1">Nur Auffälliges</option></select>
@@ -1283,6 +1495,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-w1">Angezeigter Vorgang</label>
+      <select id="dw-art-w1" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-w1">Fällig innerhalb von</label>
+      <select id="dw-tage-w1" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-w1">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-w1" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>
@@ -1343,6 +1567,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
       
       <label>Schnellstart des Bereichs</label><select class="form-input" data-cfg="area"><option value="start" selected>Start</option><option value="vorgaenge">Vorgänge</option><option value="anlagen">Anlagen</option><option value="material">Material</option><option value="messmittel">Messmittel</option><option value="labor">Labor</option><option value="planung">Planung</option><option value="wissen">Wissen</option><option value="daten">Daten</option><option value="design">Design</option><option value="verwaltung">Verwaltung</option><option value="dienste">Dienste</option></select>
+    </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      <label for="dw-art-">Angezeigter Vorgang</label>
+      <select id="dw-art-" class="form-input" data-cfg="art">
+        <option value="fault" data-title="Aktuelle Störungen" selected>Störung</option>
+        <option value="maintenance" data-title="Aktuelle Wartungen">Wartung</option>
+        <option value="ticket" data-title="Aktuelle Tickets">Ticket</option>
+        <option value="task" data-title="Aktuelle Aufgaben">Aufgabe</option>
+      </select>
+      <label for="dw-tage-">Fällig innerhalb von</label>
+      <select id="dw-tage-" class="form-input" data-cfg="tage"><option value="0">alle (keine Begrenzung)</option><option value="3">3 Tage</option><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select>      <label for="dw-zaehler-">Zähler offener Vorgänge</label>
+      <select id="dw-zaehler-" class="form-input" data-cfg="zaehler"><option value="">Anzeigen</option><option value="0">Ausblenden</option></select>
     </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>Übersicht</label><select class="form-input" data-cfg="board" data-val=""></select>

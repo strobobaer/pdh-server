@@ -226,6 +226,7 @@ func TestSettingsFormMarked(t *testing.T) {
 		`action="/admin/server-config/password-policy" autocomplete="off"{{if $.NewFrame}} data-settings-form="Passwort-Richtlinie"{{end}}>`,
 		`id="th-form"{{if $.NewFrame}} data-settings-form=`,
 		`id="tl-form"{{if $.NewFrame}} data-settings-form=`,
+		`id="hr-form"{{if $.NewFrame}} data-settings-form=`,
 		`action="/admin/branding/settings" style="margin-bottom:14px"{{if $.NewFrame}} data-settings-form="Erscheinungsbild"{{end}}>`,
 		`margin-top:10px"{{if $.NewFrame}} data-settings-form="Anmelde-Hintergrund"{{end}}>`,
 	} {
@@ -233,8 +234,8 @@ func TestSettingsFormMarked(t *testing.T) {
 			t.Errorf("server_config.gohtml: %q fehlt", want)
 		}
 	}
-	if n := strings.Count(srv, "data-settings-form="); n != 6 {
-		t.Errorf("server_config.gohtml: %d Markierungen, erwartet 6", n)
+	if n := strings.Count(srv, "data-settings-form="); n != 7 {
+		t.Errorf("server_config.gohtml: %d Markierungen, erwartet 7", n)
 	}
 }
 

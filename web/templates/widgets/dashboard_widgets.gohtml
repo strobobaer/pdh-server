@@ -109,6 +109,40 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 .dw-li .t{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dw-li .s{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dw-none{color:var(--muted);font-size:12px;padding:8px 0}
+.dw-body:has(>.dw-wv){overflow:auto;min-height:0}
+.wv-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.wv-cnt{color:var(--muted);font-size:12px;font-weight:600}
+.wv-modes{display:inline-flex;gap:4px;margin-left:auto}
+.wv-m{width:26px;height:26px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+.wv-m:hover{border-color:var(--accent)}
+.dw:not([data-wvmode]) .wv-m[data-m="list"],.dw[data-wvmode="list"] .wv-m[data-m="list"],.dw[data-wvmode="tiles"] .wv-m[data-m="tiles"],.dw[data-wvmode="board"] .wv-m[data-m="board"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.wv-tiles,.wv-board{display:none}
+.dw[data-wvmode="tiles"] .wv-list,.dw[data-wvmode="board"] .wv-list{display:none}
+.dw[data-wvmode="tiles"] .wv-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.dw[data-wvmode="board"] .wv-board{display:flex;gap:8px;align-items:flex-start;overflow-x:auto}
+.wv-col{flex:1 0 150px;min-width:150px;display:flex;flex-direction:column;gap:6px}
+.wv-colh{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.wv-n{font-weight:400}
+.wv-card{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:inherit;text-decoration:none;min-width:0}
+.wv-card:hover{border-color:var(--accent)}
+.wv-head,.wv-row{display:flex;align-items:center;gap:8px}
+.wv-head{padding:0 6px 4px;color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--border)}
+.wv-row{padding:7px 6px;border-bottom:1px solid var(--border);min-width:0;cursor:pointer}
+.wv-row:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.wv-c-t{flex:1 1 180px;min-width:0;display:flex;align-items:center;gap:8px}
+.wv-c-t .tx{display:flex;flex-direction:column;min-width:0}
+.wv-c-t .t{font-weight:600;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.wv-c-t .s{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
+.wv-c-w{flex:0 0 110px;min-width:0;overflow-wrap:anywhere}
+.wv-c-s{flex:0 0 84px}
+.wv-c-p{flex:0 0 76px}
+.wv-c-d{flex:0 0 62px}
+.wv-done{flex:none;white-space:nowrap}
+.wv-exp{padding:8px 6px 10px;border-bottom:1px solid var(--border)}
+@media (max-width:720px){.wv-head{display:none}.wv-row{flex-wrap:wrap}.wv-c-w,.wv-c-s,.wv-c-p,.wv-c-d{flex:0 0 auto}}
+.wv-card .t{font-weight:600;overflow-wrap:anywhere}
+.wv-card .s{color:var(--muted);font-size:11.5px}
+.wv-ct{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--accent)}
 .dw-qa{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .dw-qa a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 6px;border-radius:10px;border:1px solid var(--border);background:var(--bg3);color:var(--text);text-decoration:none;font-size:12px;text-align:center;min-height:74px}
 .dw-qa a:hover{border-color:var(--accent)}
@@ -280,6 +314,30 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     }
     if(kind === 'docs' && window.pdhDocPicker) pdhDocPicker(el.querySelector('[data-cfg-kind="docs"] .dp'));
   }
+  // Karte „Aktuelle Störungen“: Liste / Kachel / Board, je Widget im Browser gemerkt (pdh.wv.<id>)
+  function wvInit(){ grid.querySelectorAll('.dw[data-type="list_faults"]:not([data-wvmode])').forEach(el => { let m = 'list'; try { m = localStorage.getItem('pdh.wv.' + el.dataset.id) || 'list'; } catch(e){} el.dataset.wvmode = m; }); }
+  new MutationObserver(wvInit).observe(grid, {childList: true, subtree: true}); wvInit();
+  // Zeile der Karte: Klick klappt sie wie im Leitstand auf (Infos | Meldungen, darunter die Reiter); ohne Lesebereich (klassischer Rahmen) öffnet sie die Seite
+  function wvToggle(row){
+    const item = row.parentNode, open = item.querySelector(':scope > .wv-exp');
+    if(open){ if(window.pdhFeed) window.pdhFeed.close(open); open.remove(); row.setAttribute('aria-expanded', 'false'); return; }
+    if(!window.pdhFeed){ location.href = row.dataset.wvUrl; return; }
+    const host = document.createElement('div'); host.className = 'wv-exp'; host.setAttribute('data-feed-host', ''); host.setAttribute('aria-live', 'polite');
+    item.appendChild(host); row.setAttribute('aria-expanded', 'true');
+    window.pdhFeed.open(host, row.dataset.wvKind, row.dataset.wvId, {layout: 'row'});
+  }
+  grid.addEventListener('click', e => {
+    const done = e.target.closest('.wv-done');
+    if(done){ e.preventDefault(); const p = done.dataset.wvDone.split(':'); if(typeof window.pdhComplete === 'function') window.pdhComplete(p[0], p[1]); else location.href = done.dataset.wvUrl; return; }
+    const row = e.target.closest('.wv-row');
+    if(row && !e.target.closest('a,button,input,select,textarea,label') && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) wvToggle(row);
+  });
+  grid.addEventListener('keydown', e => { const row = e.target.classList && e.target.classList.contains('wv-row') ? e.target : null; if(row && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); wvToggle(row); } });
+  grid.addEventListener('click', e => {
+    const b = e.target.closest('.wv-m'); if(!b) return;
+    const el = b.closest('.dw'); el.dataset.wvmode = b.dataset.m;
+    try { localStorage.setItem('pdh.wv.' + el.dataset.id, b.dataset.m); } catch(x){}
+  });
   window.dwAddFromCatalog = function(item){
     // Tabelle und Zeitstrahl gibt es nur einmal: vorhandenes zeigen statt doppeln
     const have = item.dataset.single === '1' && grid.querySelector('.dw[data-type="' + item.dataset.type + '"]');
@@ -355,6 +413,10 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       const st = el.querySelector('.dw-note-st'); if(st) st.textContent = '';
       clearTimeout(ta._t); ta._t = setTimeout(() => { ta._t = null; saveNote(el, ta); }, 800);
       return;
+    }
+    if(e.target.matches('select[data-cfg="art"]')){
+      const k = e.target.closest('.dw'), t = k.querySelector('.dw-title'), ti = k.querySelector('[data-cfg="title"]'), o = e.target.selectedOptions[0];
+      if(o && o.dataset.title){ t.dataset.default = o.dataset.title; if(!ti.value.trim()) t.textContent = o.dataset.title; }
     }
     if(e.target.matches('[data-cfg="bg"]')) dwSetBg(e.target.closest('.dw'), e.target.value);
     if(e.target.matches('[data-cfg="dev"]')){ const k = e.target.closest('.dw'); if(e.target.value) k.dataset.dev = e.target.value; else delete k.dataset.dev; }
@@ -605,6 +667,18 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       {{$qa := "start"}}{{with .Config}}{{with index . "area"}}{{$qa = .}}{{end}}{{end}}
       <label>{{t "Schnellstart des Bereichs"}}</label><select class="form-input" data-cfg="area">{{range quickAreas}}<option value="{{.Key}}"{{if eq .Key $qa}} selected{{end}}>{{t .Label}}</option>{{end}}</select>
     </div>
+    <div data-cfg-kind="vorg" style="display:flex;flex-direction:column;gap:4px">
+      {{$wa := wvArt .Config}}<label for="dw-art-{{.ID}}">{{t "Angezeigter Vorgang"}}</label>
+      <select id="dw-art-{{.ID}}" class="form-input" data-cfg="art">
+        <option value="fault" data-title="{{t "Aktuelle Störungen"}}"{{if eq $wa "fault"}} selected{{end}}>{{t "Störung"}}</option>
+        <option value="maintenance" data-title="{{t "Aktuelle Wartungen"}}"{{if eq $wa "maintenance"}} selected{{end}}>{{t "Wartung"}}</option>
+        <option value="ticket" data-title="{{t "Aktuelle Tickets"}}"{{if eq $wa "ticket"}} selected{{end}}>{{t "Ticket"}}</option>
+        <option value="task" data-title="{{t "Aktuelle Aufgaben"}}"{{if eq $wa "task"}} selected{{end}}>{{t "Aufgabe"}}</option>
+      </select>
+      {{$wd := wvDays .Config}}<label for="dw-tage-{{.ID}}">{{t "Fällig innerhalb von"}}</label>
+      <select id="dw-tage-{{.ID}}" class="form-input" data-cfg="tage"><option value="0"{{if eq $wd 0}} selected{{end}}>{{t "alle (keine Begrenzung)"}}</option><option value="3"{{if eq $wd 3}} selected{{end}}>{{t "%d Tage" 3}}</option><option value="7"{{if eq $wd 7}} selected{{end}}>{{t "%d Tage" 7}}</option><option value="14"{{if eq $wd 14}} selected{{end}}>{{t "%d Tage" 14}}</option><option value="30"{{if eq $wd 30}} selected{{end}}>{{t "%d Tage" 30}}</option><option value="60"{{if eq $wd 60}} selected{{end}}>{{t "%d Tage" 60}}</option><option value="90"{{if eq $wd 90}} selected{{end}}>{{t "%d Tage" 90}}</option></select>      <label for="dw-zaehler-{{.ID}}">{{t "Zähler offener Vorgänge"}}</label>
+      <select id="dw-zaehler-{{.ID}}" class="form-input" data-cfg="zaehler"><option value="">{{t "Anzeigen"}}</option><option value="0"{{if not (wvCounterOn .Config)}} selected{{end}}>{{t "Ausblenden"}}</option></select>
+    </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>{{t "Übersicht"}}</label><select class="form-input" data-cfg="board" data-val="{{with .Config}}{{index . "board"}}{{end}}"></select>
       <label>{{t "Anzeigen"}}</label><select class="form-input" data-cfg="only"><option value="">{{t "Alle Anlagen"}}</option><option value="1"{{with .Config}}{{if eq (index . "only") "1"}} selected{{end}}{{end}}>{{t "Nur Auffälliges"}}</option></select>
@@ -629,10 +703,25 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 {{if .Err}}<div class="dw-none"><i class="ti ti-alert-circle"></i> {{.Err}}</div>
 {{else if eq .Def.Type "stat_tickets" "stat_faults" "stat_maintenance" "stat_stock" "stat_my_tasks" "stat_my_hours" "stat_kvp" "stat_gauges" "stat_lab" "stat_obligations" "stat_purchases"}}
   {{with .Data}}<a class="dw-stat c-{{.Color}}" href="{{.URL}}"><span class="v">{{.Value}}</span><span class="s{{if .Alert}} alert{{end}}">{{.Sub}}</span>{{with .Origins}}<span class="s dw-orgline">{{.}}</span>{{end}}</a>{{end}}
-{{else if hasPrefix .Def.Type "list_"}}
-  <div class="dw-list"{{if $.Feed}} data-feed-scope{{end}}>{{range .Data}}
+{{else if eq .Def.Type "list_faults"}}
+  <div class="dw-wv">
+    <div class="wv-bar">{{with listCounter .Data}}<span class="wv-cnt" role="status">{{.}}</span>{{end}}<span class="wv-modes" role="group" aria-label="{{t "Ansicht"}}">
+      <button type="button" class="wv-m" data-m="list" title="{{t "Liste"}}" aria-label="{{t "Liste"}}"><i class="ti ti-list" aria-hidden="true"></i></button>
+      <button type="button" class="wv-m" data-m="tiles" title="{{t "Kacheln"}}" aria-label="{{t "Kacheln"}}"><i class="ti ti-layout-grid" aria-hidden="true"></i></button>
+      <button type="button" class="wv-m" data-m="board" title="{{t "Board"}}" aria-label="{{t "Board"}}"><i class="ti ti-layout-kanban" aria-hidden="true"></i></button></span></div>
+    <div class="wv-list">{{if listRows .Data}}<div class="wv-head" aria-hidden="true"><span class="wv-c-t">{{t "Vorgang"}}</span><span class="wv-c-w">{{t "Zuständig"}}</span><span class="wv-c-s">{{t "Status"}}</span><span class="wv-c-p">{{t "Schweregrad"}}</span><span class="wv-c-d">{{t "Termin"}}</span></div>{{end}}{{range listRows .Data}}
+      <div class="wv-item"><div class="wv-row{{if .HighRow}} sev-high-row{{end}}" data-wv-kind="{{.FeedKind}}" data-wv-id="{{.FeedID}}" data-wv-url="{{.URL}}" tabindex="0" aria-expanded="false">
+        <span class="wv-c-t"><i class="ti {{.Icon}}"></i><span class="tx"><a class="t" href="{{.URL}}">{{.Title}}</a>{{with .Infra}}<span class="s">{{.}}</span>{{end}}{{with .Last}}<span class="s wv-last">{{.}}</span>{{end}}{{with .Origin}}<span class="s"><span class="dw-org">{{.}}</span></span>{{end}}</span></span>
+        <span class="wv-c-w">{{.Who}}</span><span class="wv-c-s">{{.StatusText}}</span><span class="wv-c-p">{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</span><span class="wv-c-d">{{if .Due}}<span class="badge {{.DueClass}}">{{.Due}}</span>{{end}}</span>
+        {{if .CanDone}}<button type="button" class="btn btn-small btn-primary wv-done" data-wv-done="{{.FeedKind}}:{{.FeedID}}" data-wv-url="{{.URL}}" title="{{t "Fertigstellen"}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>{{end}}
+      </div></div>
+    {{else}}<div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{with $.Def.Empty}}{{t .}}{{else}}{{t "Nichts offen – alles erledigt."}}{{end}}</div>{{end}}</div>    {{if listRows .Data}}<div class="wv-tiles">{{range listRows .Data}}<a class="wv-card{{if .HighRow}} sev-high-row{{end}}" href="{{.URL}}"><span class="wv-ct"><i class="ti {{.Icon}}"></i>{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</span><span class="t">{{.Title}}</span>{{if or .Sub .Origin}}<span class="s">{{with .Origin}}<span class="dw-org">{{.}}</span> {{end}}{{.Sub}}</span>{{end}}</a>{{end}}</div>
+    <div class="wv-board">{{range listCols .Data}}<div class="wv-col"><div class="wv-colh">{{.Title}} <span class="wv-n">{{len .Items}}</span></div>{{range .Items}}<a class="wv-card{{if .HighRow}} sev-high-row{{end}}" href="{{.URL}}"><span class="wv-ct"><i class="ti {{.Icon}}"></i>{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</span><span class="t">{{.Title}}</span>{{if .Sub}}<span class="s">{{.Sub}}</span>{{end}}</a>{{end}}</div>{{end}}</div>{{end}}
+    {{if $.Feed}}<section class="wa-board-reader" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>{{end}}
+  </div>{{else if hasPrefix .Def.Type "list_"}}
+  <div class="dw-list"{{if $.Feed}} data-feed-scope{{end}}>{{range listRows .Data}}
     <a class="dw-li" href="{{.URL}}"{{if and $.Feed .FeedKind}} data-feed-kind="{{.FeedKind}}" data-feed-id="{{.FeedID}}"{{end}}><i class="ti {{.Icon}}"></i><span class="tx"><span class="t">{{.Title}}</span>{{if or .Sub .Origin}}<span class="s">{{with .Origin}}<span class="dw-org">{{.}}</span> {{end}}{{.Sub}}</span>{{end}}</span>{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</a>
-  {{else}}<div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{with $.Def.Empty}}{{t .}}{{else}}{{t "Nichts offen – alles erledigt."}}{{end}}</div>{{end}}{{if $.Feed}}<section class="wa-board-reader" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>{{end}}</div>
+  {{else}}<div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{with $.Def.Empty}}{{t .}}{{else}}{{t "Nichts offen – alles erledigt."}}{{end}}</div>{{end}}{{if $.Feed}}<section class="wa-board-reader" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>{{end}}</div>{{with listCounter .Data}}<div class="dw-cnt" role="status">{{.}}</div>{{end}}
 {{else if eq .Def.Type "quick_actions"}}
   <div class="dw-qa">{{range .Data}}<a class="q-{{.Color}}" href="{{.URL}}"{{if .Create}} data-create="{{.Create}}"{{end}}><i class="ti {{.Icon}}"></i>{{.Name}}</a>{{end}}</div>
 {{else if eq .Def.Type "quickstart"}}

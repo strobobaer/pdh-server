@@ -6493,5 +6493,14 @@
  "{n}: nur {d} Punkte je Modul – der QR-Code lässt sich schlecht scannen (ab {m} Punkten sicher). Größer machen.": "{n}: само {d} точки по модул – QR-кодот тешко се скенира (сигурно од {m} точки). Направете го поголем.",
  "Dir fehlt das Recht, Etiketten zu gestalten.": "Немате право да дизајнирате етикети.",
  "Die Etiketten laufen gerade im Rückfall auf die alten Vorlagen; der Designer ist dafür nicht da.": "Етикетите моментално работат на старите шаблони (резервна опција); дизајнерот не е достапен за нив.",
- "Im Designer öffnen": "Отвори во дизајнерот"
+ "Im Designer öffnen": "Отвори во дизајнерот",
+ "Aktuelle Wartungen": "Тековни одржувања",
+ "Aktuelle Tickets": "Тековни тикети",
+ "Aktuelle Aufgaben": "Тековни задачи",
+ "Angezeigter Vorgang": "Прикажан тип",
+ "Zähler offener Vorgänge": "Бројач на отворени ставки",
+ "Die neuesten offenen Vorgänge einer Art mit Anlage und Zähler – Störung, Wartung, Ticket oder Aufgabe unter Einstellungen wählbar (Vorgabe: Störungen); als Liste, Kacheln oder Board": "Најновите отворени ставки од еден тип со постројка и бројач – дефект, одржување, тикет или задача по избор во Поставки (стандардно: дефекти); како листа, плочки или табла",
+ "Fällig innerhalb von": "Рок во рамки на",
+ "alle (keine Begrenzung)": "сите (без ограничување)",
+ "%d Tage": "%d дена"
 }

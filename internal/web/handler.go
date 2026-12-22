@@ -1567,6 +1567,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/branding/settings", h.BrandingSettingsWeb)
 	r.Post("/admin/branding/theme", h.BrandingThemeWeb)
 	r.Post("/admin/branding/timeline", h.BrandingTimelineWeb)
+	r.Post("/admin/branding/highrow", h.BrandingHighRowWeb)
 	r.Post("/admin/branding/ha-import", h.BrandingHAImportWeb)
 	r.Post("/admin/branding/ha/{id}/delete", h.BrandingHADeleteWeb)
 	r.Post("/admin/branding/gallery/{id}", h.BrandingGalleryWeb)

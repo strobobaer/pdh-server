@@ -101,6 +101,16 @@ func sanitizeWidgetsFor(wb widgetBoard, in []WidgetInstance) ([]WidgetInstance, 
 			if m := w.Config["months"]; m == "3" || m == "6" || m == "12" {
 				cfg["months"] = m
 			}
+		case "vorg":
+			if k := widgetArtText(map[string]string{"art": w.Config["art"]}); k != "" {
+				cfg["art"] = k
+			}
+			if t := widgetDaysText(map[string]string{"tage": w.Config["tage"]}); t != "" {
+				cfg["tage"] = t
+			}
+			if w.Config["zaehler"] == "0" {
+				cfg["zaehler"] = "0"
+			}
 		case "watch":
 			if b := strings.TrimSpace(w.Config["board"]); b != "" && len(b) <= 40 && strings.Trim(b, "0123456789abcdef-") == "" {
 				cfg["board"] = b
@@ -142,6 +152,9 @@ func (h *Handler) widgetViewsFor(r *http.Request, wb widgetBoard, can func(strin
 		}
 		lang := h.requestLang(r)
 		d.Name, d.Desc = tr(lang, d.Name), tr(lang, d.Desc)
+		if d.Config == "vorg" {
+			d.Name = tr(lang, widgetTitle(w.Config))
+		}
 		title := d.Name
 		if t := w.Config["title"]; t != "" {
 			title = t
