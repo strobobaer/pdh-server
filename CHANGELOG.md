@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.344] – 2026-12-22
+
+### Geändert
+
+- Easy-Modus: Beim Melden ist „Zustand der Anlage“ schon vorbelegt – bei einem Ticket „Anlage läuft“, bei einer Störung „Anlage steht“. Wer etwas anderes meint, tippt die andere Antwort an.
+
 ## [0.82.343] – 2026-12-22
 
 ### Neu

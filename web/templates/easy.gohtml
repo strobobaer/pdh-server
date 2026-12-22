@@ -355,6 +355,9 @@ main .rz-btn,main .rz-in{font-size:1.05em;min-height:64px}.rz-h{font-size:.9em}
   document.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => {
     S.type = b.dataset.start; S.kind = ''; S.state = '';
     document.querySelectorAll('.ez-opt').forEach(o => o.classList.remove('sel'));
+    // Vorbelegung „Zustand der Anlage“: Ticket = Anlage läuft, Störung = Anlage steht (änderbar)
+    S.state = S.type === 'ticket' ? 'running' : 'stopped';
+    document.querySelectorAll('[data-field="state"] .ez-opt').forEach(o => o.classList.toggle('sel', o.dataset.value === S.state));
     // nur die Meldetexte fuer Stoerung bzw. Ticket
     pickPreset(null);
     let anyPreset = false;
