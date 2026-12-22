@@ -214,8 +214,10 @@ cat >"$TMPJ" <<JSON
 JSON
 docker cp "$TMPJ" "$CONTAINER:/tmp/pdh-server.json" >/dev/null
 docker exec "$CONTAINER" "$PY" "$SETUP" load-servers /tmp/pdh-server.json --user "$EMAIL" >/dev/null \
-  || { docker exec "$CONTAINER" rm -f /tmp/pdh-server.json; die "Verbindung konnte nicht geladen werden (setup.py load-servers)"; }
-docker exec "$CONTAINER" rm -f /tmp/pdh-server.json
+  || { docker exec -u 0 "$CONTAINER" rm -f /tmp/pdh-server.json || true; die "Verbindung konnte nicht geladen werden (setup.py load-servers)"; }
+# docker cp legt die Datei als root an; /tmp hat das Sticky-Bit, der pgAdmin-Benutzer darf sie nicht
+# loeschen. Aufraeumen als root und nie als Fehler werten (sonst bricht das Skript vor der Anzeige ab).
+docker exec -u 0 "$CONTAINER" rm -f /tmp/pdh-server.json || true
 log "Verbindung        : $CONN_NAME eingetragen"
 
 # ── 4. .env nachziehen (optional) ──────────────────────────
