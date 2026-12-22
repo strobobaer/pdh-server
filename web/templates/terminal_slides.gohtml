@@ -16,6 +16,8 @@
 .sl-actions form{margin:0}
 .sl-off td{opacity:.6}
 .sl-note{font-size:12px;color:var(--muted);margin-top:10px;max-width:760px}
+.sl-newdoc{display:inline-flex;gap:6px;margin:0}
+.sl-newdoc select{width:auto}
 .sl-saver{margin:0}
 .sl-saver .btn[aria-pressed="true"]{border-color:var(--ok);color:var(--ok)}
 .hint[data-saver-hint]{margin-bottom:var(--sp-4);padding:var(--sp-3) var(--sp-4);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--bg2);color:var(--text);font-size:var(--fs-sm)}
@@ -32,7 +34,11 @@
     <a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=stats_setup"><i class="ti ti-chart-bar" aria-hidden="true"></i> Statistik Rüstzeiten</a>
     <a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=stats_downtime"><i class="ti ti-chart-bar" aria-hidden="true"></i> Statistik Stillstände</a>
     <a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=grafana"><i class="ti ti-chart-line" aria-hidden="true"></i> Grafana</a>
-    <a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=dokument"><i class="ti ti-layout" aria-hidden="true"></i> Eigene Folie gestalten</a>
+    <form method="POST" action="/design/slides/new" class="sl-newdoc">
+      <label class="sr-only" for="sl-nd-tpl">Vorlage der Eigenen Folie</label>
+      <select id="sl-nd-tpl" name="template" class="form-input">{{range .Templates}}<option value="{{.Key}}">{{t .Label}}</option>{{end}}</select>
+      <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-layout" aria-hidden="true"></i> Eigene Folie gestalten</button>
+    </form>
 <a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=website"><i class="ti ti-world" aria-hidden="true"></i> Website</a>
     <a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=plan_shifts"><i class="ti ti-calendar-week" aria-hidden="true"></i> Schichtplan</a>
     <a class="btn btn-small btn-primary" href="/terminal-slides/new?kind=plan_absences"><i class="ti ti-calendar-off" aria-hidden="true"></i> Abwesenheiten</a>

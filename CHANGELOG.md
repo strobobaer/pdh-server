@@ -25,6 +25,23 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 
 - Grundlage für den Messenger: Kanalschnittstelle, Warteschlangen für Ein- und Ausgang, Protokoll und die Rechte „Messenger nutzen/ansehen/einrichten/sperren/verwalten“.
+
+## [0.82.345] – 2026-12-22
+
+### Neu
+
+- Designer, Paket 1 „Profil Folie“: Eigene Folien gestaltest du jetzt auf einer Zeichenfläche (Design › Folie gestalten, erreichbar über Infobildschirm › Eigene Folie gestalten). Du setzt Text mit Absätzen (Überschrift, Aufzählung, Nummerierung, fett, kursiv, unterstrichen, Größe, Farbe, Markierung), Bilder, Rechtecke, Linien sowie Uhr und Datum frei auf die Folie und stellst Hintergrund, Schriftfarbe und Schrift ein. Jedes Speichern gilt sofort auf den Bildschirmen.
+- Neue Folien starten aus einer Vorlage: „Leere Folie“, „Titel“, „Titel und Bild“ oder „Zwei Spalten“. Eine Folienübersicht mit Vorschaubildern steht links neben der Zeichenfläche; „Folie duplizieren“ legt eine Kopie samt Bildern an.
+- Eine Textfolie lässt sich mit „In Eigene Folie umwandeln“ in eine frei gestaltbare Folie umwandeln; Titel, Text, Farben und Schrift bleiben erhalten.
+- Infobildschirm, Terminal und Bildschirmschoner zeigen Bilder, Formen und die laufende Uhr von Eigenen Folien. Die Vorschau im Editor und die Wiedergabe nutzen dieselbe Zeichenfunktion.
+- Hinweis unter der Zeichenfläche, wenn Schrift und Hintergrund kaum Kontrast haben.
+
+## [0.82.344] – 2026-12-22
+
+### Geändert
+
+- Easy-Modus: Beim Melden ist „Zustand der Anlage“ schon vorbelegt – bei einem Ticket „Anlage läuft“, bei einer Störung „Anlage steht“. Wer etwas anderes meint, tippt die andere Antwort an.
+
 ## [0.82.343] – 2026-12-22
 
 ### Neu

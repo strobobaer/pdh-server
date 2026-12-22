@@ -50,6 +50,7 @@ const (
 	ElSignature = "signature" // Unterschriftslinien, Beschriftungen mit | getrennt
 	ElLive      = "live"      // Live-Objekt einer Folie: Daten, die beim Anzeigen frisch gelesen werden (Live)
 	ElQR        = "qr"        // QR-Code (nur Etiketten): Field nennt das Feld der Art
+	ElClock     = "clock"     // Uhr oder Datum (nur Folien): Field nennt das Format (document.ClockFormats), läuft am Bildschirm mit
 
 	// Eingabeobjekte der Ausfüllformulare (Dokumentart form.fill, D9a). Jedes trägt eine Input-Beschreibung.
 	ElInText   = "in.text"   // Text, kurz oder mehrzeilig

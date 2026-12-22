@@ -984,6 +984,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/design/check", h.DesignCheck)
 	r.Post("/design/d/{id}/assets", h.DesignAssetUpload)
 	r.Get("/design/assets/{id}", h.DesignAssetFile)
+	r.Get("/design/d/{id}/edit", h.DesignSlideEdit)      // Profil Folie: Zeichenfläche (design_slide.go)
+	r.Post("/design/d/{id}/save", h.DesignSlideSave)     // Folie speichern (neue Revision)
+	r.Post("/design/d/{id}/duplicate", h.DesignSlideDuplicate)
+	r.Post("/design/slides/new", h.DesignSlideNew)       // neue eigene Folie aus einer Vorlage
 	r.Get("/forms", h.FormFillList)
 	r.Get("/forms/instances", h.FormInstList)
 	r.Get("/forms/instances/{id}", h.FormInstPage)
@@ -1451,6 +1455,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/terminal-slides/{id}", h.TerminalSlideEditPage)
 	r.Post("/terminal-slides/{id}", h.TerminalSlideSaveWeb)
 	r.Post("/terminal-slides/{id}/delete", h.TerminalSlideDeleteWeb)
+	r.Post("/terminal-slides/{id}/convert", h.TerminalSlideConvertWeb) // Textfolie in eine eigene Folie umwandeln (design_slide.go)
 	r.Post("/terminal-slides/{id}/move", h.TerminalSlideMoveWeb)
 	r.Post("/terminal-slides/{id}/rules", h.TerminalSlideRuleAddWeb) // Anzeigezeiten der Folie (slide_rules.go)
 	r.Post("/terminal-slides/{id}/rules/{rid}/delete", h.TerminalSlideRuleDeleteWeb)
@@ -2093,6 +2098,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/schoner/entsperren", h.SaverUnlock)
 	r.Get("/schoner/slides.json", h.SaverSlidesJSON)
 	r.Get("/schoner/slides/{id}/image", h.SaverSlideImage)
+	r.Get("/schoner/slides/{id}/asset/{aid}", h.SaverSlideAsset)
 	// Windows-Programm (screensaver_pc_api.go, screensaver_pc_program.go): ohne Sitzung, eigene Prüfung über
 	// Verteilcode, Gerätegeheimnis, PC-Ausweis bzw. Einmal-Code
 	r.Post(schoner.PathPair, h.SaverPCPair)

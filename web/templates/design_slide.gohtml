@@ -1,0 +1,154 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Zeichenfläche der Folie (design_slide.go): Kern des Designers + Profil Folie. Farben nur über die Variablen (pdh-design-slide.css). */}}
+<link rel="stylesheet" href="{{uiURL "pdh-designer.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-design-slide.css"}}">
+{{if not .NewFrame}}
+<div class="proto-head">
+  <h1>{{t "Folie gestalten"}}</h1>
+  <div class="proto-actions">
+    <a class="btn btn-small" href="/design"><i class="ti ti-palette" aria-hidden="true"></i> {{t "Arbeitsplatz"}}</a>
+    <a class="btn btn-small" href="/terminal-slides"><i class="ti ti-slideshow" aria-hidden="true"></i> {{t "Folienliste"}}</a>
+  </div>
+</div>
+{{end}}
+<div class="ds-wrap" data-doc="{{index .Boot "doc"}}">
+  <div class="ds-bar">
+    <strong class="ds-name">{{.Name}}</strong>
+    <button type="button" id="ds-save" class="btn btn-primary btn-small" disabled><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+    <span id="ds-status" class="ds-status" role="status" aria-live="polite"></span>
+    {{if .CanCreate}}
+    <form method="post" action="/design/d/{{index .Boot "doc"}}/duplicate" class="ds-inline">
+      <button type="submit" class="btn btn-small"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Folie duplizieren"}}</button>
+    </form>
+    {{end}}
+    <a class="btn btn-small" href="{{index (index .Boot "urls") "old"}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>
+  </div>
+  <div id="ds-tools" class="ds-tools" role="toolbar" aria-label="{{t "Werkzeuge"}}"></div>
+  <div class="ds-grid">
+    <aside class="ds-side" aria-label="{{t "Folienübersicht"}}">
+      <h3 class="ds-h">{{t "Folien"}}</h3>
+      <ul id="ds-slides" class="ds-slides"></ul>
+      {{if .CanCreate}}
+      <form id="ds-new" method="post" action="/design/slides/new" class="ds-new">
+        <h3 class="ds-h">{{t "Neue Folie"}}</h3>
+        <label class="ds-row"><span class="ds-lab">{{t "Name der Folie"}}</span><input class="form-input" name="title" maxlength="120" required></label>
+        <label class="ds-row"><span class="ds-lab">{{t "Vorlage"}}</span><select class="form-input" name="template"></select></label>
+        <button type="submit" class="btn btn-small btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Anlegen"}}</button>
+      </form>
+      {{end}}
+    </aside>
+    <section class="ds-main" aria-label="{{t "Gestaltung der Folie"}}">
+      <div id="ds-canvas" class="ds-canvas"></div>
+      <ul id="ds-hints" class="ds-hints" role="status" hidden></ul>
+    </section>
+    <aside id="ds-props" class="ds-props" aria-label="{{t "Eigenschaften"}}"></aside>
+  </div>
+</div>
+<script id="ds-boot" type="application/json">{{.Boot}}</script>
+<script id="ds-t" type="application/json">{{dict
+    "(ohne Titel)" (t "(ohne Titel)")
+    "(Vorgabe)" (t "(Vorgabe)")
+    "(wie die Folie)" (t "(wie die Folie)")
+    "{n} Objekte gewählt" (t "{n} Objekte gewählt")
+    "Absatz" (t "Absatz")
+    "Absatz hinzufügen" (t "Absatz hinzufügen")
+    "Absatz löschen" (t "Absatz löschen")
+    "Absatzart" (t "Absatzart")
+    "Absätze" (t "Absätze")
+    "Alter Editor" (t "Alter Editor")
+    "Anderes Bild …" (t "Anderes Bild …")
+    "Anlegen" (t "Anlegen")
+    "Anzeige" (t "Anzeige")
+    "Arbeitsplatz" (t "Arbeitsplatz")
+    "Aufzählung" (t "Aufzählung")
+    "aus" (t "aus")
+    "Ausrichten" (t "Ausrichten")
+    "Ausrichten …" (t "Ausrichten …")
+    "Ausrichtung" (t "Ausrichtung")
+    "Bild" (t "Bild")
+    "Bild entfernen" (t "Bild entfernen")
+    "Bild wählen …" (t "Bild wählen …")
+    "Bild wird hochgeladen …" (t "Bild wird hochgeladen …")
+    "Das Bild lässt sich nicht hochladen." (t "Das Bild lässt sich nicht hochladen.")
+    "Das Speichern ist fehlgeschlagen." (t "Das Speichern ist fehlgeschlagen.")
+    "Daten der Folie" (t "Daten der Folie")
+    "Datum" (t "Datum")
+    "Datum ausgeschrieben" (t "Datum ausgeschrieben")
+    "Datum und Uhrzeit" (t "Datum und Uhrzeit")
+    "Dieses Objekt lässt sich hier verschieben und in der Größe ändern; seinen Inhalt stellst du im alten Editor ein." (t "Dieses Objekt lässt sich hier verschieben und in der Größe ändern; seinen Inhalt stellst du im alten Editor ein.")
+    "Duplizieren" (t "Duplizieren")
+    "Eigenschaften" (t "Eigenschaften")
+    "Ein anderer hat die Folie inzwischen gespeichert. Trotzdem mit deinem Stand überschreiben?" (t "Ein anderer hat die Folie inzwischen gespeichert. Trotzdem mit deinem Stand überschreiben?")
+    "Farben zurücksetzen" (t "Farben zurücksetzen")
+    "Fett" (t "Fett")
+    "Firmenlogo" (t "Firmenlogo")
+    "Folie" (t "Folie")
+    "Folie duplizieren" (t "Folie duplizieren")
+    "Folie gestalten" (t "Folie gestalten")
+    "Folien" (t "Folien")
+    "Folienliste" (t "Folienliste")
+    "Folienübersicht" (t "Folienübersicht")
+    "Ganze Folie" (t "Ganze Folie")
+    "Geringer Kontrast: „{n}“ ist schwer zu lesen." (t "Geringer Kontrast: „{n}“ ist schwer zu lesen.")
+    "Gespeichert – die Folie läuft jetzt in dieser Fassung auf den Bildschirmen." (t "Gespeichert – die Folie läuft jetzt in dieser Fassung auf den Bildschirmen.")
+    "Gestaltung der Folie" (t "Gestaltung der Folie")
+    "Hintergrund" (t "Hintergrund")
+    "Hinweise" (t "Hinweise")
+    "Keine" (t "Keine")
+    "Keine Verbindung zum Server." (t "Keine Verbindung zum Server.")
+    "Kursiv" (t "Kursiv")
+    "Linie" (t "Linie")
+    "Links" (t "Links")
+    "Löschen" (t "Löschen")
+    "Markierung" (t "Markierung")
+    "Mitte" (t "Mitte")
+    "Mitte senkrecht" (t "Mitte senkrecht")
+    "Mitte waagrecht" (t "Mitte waagrecht")
+    "Nach hinten" (t "Nach hinten")
+    "Nach oben" (t "Nach oben")
+    "Nach unten" (t "Nach unten")
+    "Nach vorn" (t "Nach vorn")
+    "Name der Folie" (t "Name der Folie")
+    "Neue Folie" (t "Neue Folie")
+    "Nicht gespeichert" (t "Nicht gespeichert")
+    "Nummerierung" (t "Nummerierung")
+    "Oben" (t "Oben")
+    "Platzhalter" (t "Platzhalter")
+    "Platzhalter einfügen" (t "Platzhalter einfügen")
+    "Platzhalter einfügen …" (t "Platzhalter einfügen …")
+    "Rechteck" (t "Rechteck")
+    "Rechts" (t "Rechts")
+    "Rückgängig" (t "Rückgängig")
+    "Schrift" (t "Schrift")
+    "Schriftfarbe" (t "Schriftfarbe")
+    "Schriftgröße (pt)" (t "Schriftgröße (pt)")
+    "Senkrecht" (t "Senkrecht")
+    "Speichern" (t "Speichern")
+    "Speichert …" (t "Speichert …")
+    "Text" (t "Text")
+    "Textfarbe" (t "Textfarbe")
+    "Überschrift 1" (t "Überschrift 1")
+    "Überschrift 2" (t "Überschrift 2")
+    "Uhr oder Datum einfügen" (t "Uhr oder Datum einfügen")
+    "Uhr und Datum" (t "Uhr und Datum")
+    "Uhr/Datum …" (t "Uhr/Datum …")
+    "Uhrzeit" (t "Uhrzeit")
+    "Uhrzeit mit Sekunden" (t "Uhrzeit mit Sekunden")
+    "Unten" (t "Unten")
+    "Unterstrichen" (t "Unterstrichen")
+    "Vorlage" (t "Vorlage")
+    "Vorschau der Folie" (t "Vorschau der Folie")
+    "Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Mit Doppelklick oder Eingabetaste springst du zur Bearbeitung." (t "Wähle ein Objekt auf der Fläche, um es zu bearbeiten. Mit Doppelklick oder Eingabetaste springst du zur Bearbeitung.")
+    "weiter im Absatz" (t "weiter im Absatz")
+    "Weiteres Objekt" (t "Weiteres Objekt")
+    "Werkzeuge" (t "Werkzeuge")
+    "Wiederholen" (t "Wiederholen")
+    "Wochentag und Datum" (t "Wochentag und Datum")
+    "Zeilenabstand" (t "Zeilenabstand")
+    "Zentriert" (t "Zentriert")
+}}</script>
+<script src="{{uiURL "pdh-slide-draw.js"}}"></script>
+<script src="{{uiURL "pdh-designer.js"}}"></script>
+<script src="{{uiURL "pdh-designer-slide.js"}}"></script>
+{{end}}

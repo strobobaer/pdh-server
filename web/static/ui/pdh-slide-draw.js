@@ -87,6 +87,39 @@
     });
   }
 
+  // Uhr und Datum (Formate wie document.ClockFormats): rechnet mit der Ortszeit des Geräts und läuft mit, solange das Element
+  // im Dokument steht.
+  var CLOCKS = { time: 1, time_s: 1, date: 1, date_long: 1, weekday_date: 1, datetime: 1 };
+  function two(v) { return (v < 10 ? '0' : '') + v; }
+  function clockText(format, now) {
+    var d = now || new Date(), lang = document.documentElement.lang || 'de';
+    var hm = two(d.getHours()) + ':' + two(d.getMinutes());
+    var dmy = two(d.getDate()) + '.' + two(d.getMonth() + 1) + '.' + d.getFullYear();
+    try {
+      switch (format) {
+        case 'time': return hm;
+        case 'time_s': return hm + ':' + two(d.getSeconds());
+        case 'date': return dmy;
+        case 'date_long': return d.toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
+        case 'weekday_date': return d.toLocaleDateString(lang, { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+        case 'datetime': return dmy + ' ' + hm;
+      }
+    } catch (e) { /* unbekannte Sprache: Rückfall unten */ }
+    return format === 'weekday_date' || format === 'date_long' ? dmy : hm;
+  }
+  var clocks = [], clockTimer = 0;
+  function tickClocks() {
+    clocks = clocks.filter(function (c) { return c.el.isConnected; });
+    clocks.forEach(function (c) { var t = clockText(c.format); if (c.el.textContent !== t) c.el.textContent = t; });
+    if (!clocks.length && clockTimer) { clearInterval(clockTimer); clockTimer = 0; }
+  }
+  function watchClock(n, format) {
+    format = Object.prototype.hasOwnProperty.call(CLOCKS, format) ? format : 'time';
+    n.textContent = clockText(format);
+    clocks.push({ el: n, format: format });
+    if (!clockTimer) clockTimer = setInterval(tickClocks, 1000);
+  }
+
   function draw(doc, opts) {
     opts = opts || {};
     var d = doc && typeof doc === 'object' ? doc : {};
@@ -104,7 +137,7 @@
     }
     (Array.isArray(d.objects) ? d.objects : []).forEach(function (o) {
       if (!o || typeof o !== 'object') return;
-      var t = o.type === 'text' ? 'text' : o.type === 'line' ? 'line' : o.type === 'box' ? 'box' : o.type === 'image' ? 'image' : '';
+      var t = o.type === 'text' ? 'text' : o.type === 'clock' ? 'clock' : o.type === 'line' ? 'line' : o.type === 'box' ? 'box' : o.type === 'image' ? 'image' : '';
       if (!t) return;
       var n;
       if (t === 'image') {
@@ -115,9 +148,10 @@
         n.style.objectFit = Object.prototype.hasOwnProperty.call(FITS, o.fit) ? FITS[o.fit] : 'contain';
       } else {
         n = el('div', 'sd-o sd-' + t);
-        if (t === 'text') {
-          var hasRuns = Array.isArray(o.runs) && o.runs.length > 0;
-          if (hasRuns) drawText(o, n); else n.textContent = String(o.text || '');
+        if (t === 'text' || t === 'clock') {
+          var hasRuns = t === 'text' && Array.isArray(o.runs) && o.runs.length > 0;
+          if (t === 'clock') watchClock(n, o.format);
+          else if (hasRuns) drawText(o, n); else n.textContent = String(o.text || '');
           n.style.fontSize = num(o.size, 0.1, 59, 4) + 'cqw';
           if (o.bold) n.style.fontWeight = '700';
           if (o.italic) n.style.fontStyle = 'italic';
@@ -147,5 +181,5 @@
     return box;
   }
 
-  window.pdhSlideDraw = { draw: draw, FONTS: FONTS, paragraphs: paragraphs };
+  window.pdhSlideDraw = { draw: draw, FONTS: FONTS, paragraphs: paragraphs, drawText: drawText, clockText: clockText };
 })();

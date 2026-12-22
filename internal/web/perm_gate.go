@@ -541,7 +541,11 @@ var gateRules = []gateRule{
 	gr(wPost, permMessengerSetup, gateEverywhere, false, `^/admin/messenger/telegram/(?:token|check|enable|disable|options)$`),
 	gr(wPost, permMessengerBlock, "", false, `^/admin/messenger/links`+gID+`/(?:block|unblock)$`),
 	// Bereich Design (design_assets.go): Bild-Assets hochladen – design.edit an der Abteilung des Dokuments
-	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/assets$`),
+	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/(?:assets|save)$`),
+	// Profil Folie (design_slide.go): Kopie und neue Folie legen eine Zeile des Infobildschirms an (forms.slides überall, im Handler
+	// über slidesAllowed); die Kopie braucht dazu das Gestalten des Dokuments
+	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/duplicate$`),
+	gr(wPost, permTerminalSlides, gateEverywhere, false, `^/design/slides/new$`),
 	gr(wPost, permFormsCreate, "", false, `^/documents/?$`),
 	gr(wPost, permFormsAdmin, "", false, `^/documents/settings$`),
 	gr(wPost, permFormsAdmin, docRef, false, `^/documents`+gID+`/delete$`),
@@ -631,7 +635,7 @@ var gateRules = []gateRule{
 	// Etiketten-Designer: Vorlagen gelten für das ganze Unternehmen (label_templates_web.go)
 	gr(wPost, permLabelsDesign, gateEverywhere, false, `^/labels/designer(?:/.*)?$`),
 	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit forms.slides (überall; früher terminal.slides.edit)
-	gr(wPost, permTerminalSlides, gateEverywhere, false, `^/terminal-slides(?:`+gID+`(?:/delete|/move|/rules|/rules`+gID+`/delete)?)?/?$`),
+	gr(wPost, permTerminalSlides, gateEverywhere, false, `^/terminal-slides(?:`+gID+`(?:/delete|/move|/convert|/rules|/rules`+gID+`/delete)?)?/?$`),
 	// … und Folien für den Bildschirmschoner freigeben (der Handler verlangt zusätzlich forms.slides überall)
 	gr(wPost, permSaverRelease, gateEverywhere, false, `^/terminal-slides`+gID+`/schoner$`),
 	// … und den eigenen Browser einem Schoner-Profil zuordnen (Aufgabe 9; Start und Entsperren brauchen kein Recht)

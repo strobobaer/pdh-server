@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/users"
+	"pdh/internal/modules/document"
 )
 
 // Verwaltungsseite „Infobildschirm“ (globales Terminal): die Folien pflegen, die
@@ -81,10 +82,13 @@ type TerminalSlidesPageData struct {
 	// Schalter je Folie sichtbar
 	SaverReleased int
 	CanRelease    bool
+	Templates     []document.SlideTemplate // Vorlagen einer neuen Eigenen Folie
 }
 
 type terminalSlideFormData struct {
 	BaseData
+	EditorURL    string // Zeichenfläche (oder alter Editor) einer Eigenen Folie
+	CanConvert   bool   // Textfolie in Eigene Folie umwandeln (Recht zum Gestalten)
 	IsNew        bool
 	Slide        terminalSlide
 	HasImage     bool
@@ -143,6 +147,7 @@ func (h *Handler) TerminalSlidesPage(w http.ResponseWriter, r *http.Request) {
 		BaseData:      h.baseData(r, "terminal-slides", "Infobildschirm", "Terminal"),
 		Notice:        slideNotices[r.URL.Query().Get("n")],
 		CanRelease:    h.mayReleaseSaver(r),
+		Templates:     document.SlideTemplates,
 		SaverReleased: h.saverReleaseCount(r.Context()),
 	}
 	for _, s := range list {
@@ -361,6 +366,10 @@ func (h *Handler) slideFormPage(w http.ResponseWriter, r *http.Request, s termin
 		MaxBody:  slideMaxBody, MaxTitle: slideMaxTitle, MaxMB: slideMaxImageBytes >> 20,
 		Fonts: slideTextFonts, Colors: slideTextColors,
 		DefaultBG: slideTextDefaultBG, DefaultFG: slideTextDefaultFG,
+		CanConvert: h.hasPermEverywhere(r, permDesignEdit),
+	}
+	if s.DocumentID != "" {
+		d.EditorURL = h.slideEditorURL(r, s.DocumentID)
 	}
 	labels := map[string]string{}
 	if len(s.InfraIDs) > 0 {
@@ -602,7 +611,7 @@ func (h *Handler) TerminalSlideSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if isNew && s.Kind == slideKindDokument && s.DocumentID != "" {
 		// Eine eigene Folie wird gleich im Designer gestaltet.
-		http.Redirect(w, r, "/documents/"+s.DocumentID, http.StatusSeeOther)
+		http.Redirect(w, r, h.slideEditorURL(r, s.DocumentID), http.StatusSeeOther)
 		return
 	}
 	if isNew {

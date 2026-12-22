@@ -215,12 +215,21 @@
   </form>
 </div>
 
+{{if and (not .IsNew) .CanConvert (eq .Slide.Kind "text")}}
+<div class="card" style="margin-top:14px">
+  <div class="card-title"><span><i class="ti ti-layout" aria-hidden="true"></i> Eigene Folie</span></div>
+  <p class="sf-hint">Wandle diese Textfolie in eine frei gestaltbare Folie um: Titel und Text stehen dann als Objekte auf der Zeichenfläche, Farben und Schrift bleiben. Danach lässt sie sich nicht mehr zurückwandeln.</p>
+  <form method="POST" action="/terminal-slides/{{.Slide.ID}}/convert" onsubmit="return confirm('Die Textfolie jetzt in eine Eigene Folie umwandeln?')">
+    <button type="submit" class="btn btn-primary"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> In Eigene Folie umwandeln</button>
+  </form>
+</div>
+{{end}}
 {{if and (not .IsNew) .Slide.DocumentID}}
 {{if eq .Slide.Kind "dokument"}}
 <div class="card" style="margin-top:14px">
   <div class="card-title"><span><i class="ti ti-layout" aria-hidden="true"></i> Gestaltung</span></div>
-  <p class="sf-hint">Diese Folie gestaltest du im Dokumenten-Designer (16:9). Nach der Freigabe läuft sie auf den Bildschirmen.</p>
-  <a class="btn btn-primary" href="/documents/{{.Slide.DocumentID}}"><i class="ti ti-pencil" aria-hidden="true"></i> Folie gestalten</a>
+  <p class="sf-hint">Diese Folie gestaltest du auf der Zeichenfläche (16:9): Text, Bilder, Formen, Uhr und Datum. Jedes Speichern gilt sofort auf den Bildschirmen.</p>
+  <a class="btn btn-primary" href="{{.EditorURL}}"><i class="ti ti-pencil" aria-hidden="true"></i> Folie gestalten</a>
 </div>
 {{end}}
 <div class="card" style="margin-top:14px">

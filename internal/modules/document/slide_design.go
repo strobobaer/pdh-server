@@ -1,0 +1,221 @@
+package document
+
+import (
+	"context"
+	"slices"
+
+	"pdh/internal/modules/protocol"
+)
+
+// Profil Folie des gemeinsamen Designers (Paket 1, 0.82.344): Vorlagen einer neuen Folie, Umwandlung der Folienart „Text“,
+// Kopie samt Bild-Assets. Die Folie ist 16:9 (320 × 180 als Bezugsgröße); Schriftgrößen stehen in Punkt.
+
+// SlideTemplate: eine Vorlage für eine neue Folie.
+type SlideTemplate struct{ Key, Label string }
+
+// SlideTemplates: die Vorlagen im Dialog „Neue Folie“ (die erste ist die leere Folie mit Titel).
+var SlideTemplates = []SlideTemplate{
+	{"blank", "Leere Folie"},
+	{"title", "Titel"},
+	{"title_image", "Titel und Bild"},
+	{"two_columns", "Zwei Spalten"},
+}
+
+// ValidSlideTemplate: gibt es die Vorlage?
+func ValidSlideTemplate(key string) bool {
+	return slices.ContainsFunc(SlideTemplates, func(t SlideTemplate) bool { return t.Key == key })
+}
+
+// Standardfarben neuer Folien: heller Text auf dunklem Grund wie die Textfolie (Nutzdaten, keine Farben der Oberfläche).
+const (
+	slideDefaultBg = "#000000"
+	slideDefaultFg = "#d0d0d0"
+)
+
+func slideBase(bg, fg, font string) Definition {
+	f := SlideFormat169
+	return Definition{
+		Schema: 1, Format: f, Outputs: []string{"screen"}, Header: HeaderSpec{Style: HeaderOff},
+		Masters: []Master{{Key: standardMaster, Margin: 0, Header: []protocol.Element{}, Footer: []protocol.Element{}, Bg: bg, Fg: fg, Font: font}},
+		Pages:   []Page{{Master: standardMaster, Body: []protocol.Element{}}},
+	}
+}
+
+// SlideTemplateDefinition baut die Vorlage; title ist der Name der Folie und wird zur Überschrift.
+func SlideTemplateDefinition(key, title string) Definition {
+	if key == "" || key == "blank" {
+		d := SlideFreeDefinition(title)
+		d.Masters[0].Bg, d.Masters[0].Fg, d.Masters[0].Font = slideDefaultBg, slideDefaultFg, "system"
+		return d
+	}
+	if title == "" {
+		title = "Titel"
+	}
+	d := slideBase(slideDefaultBg, slideDefaultFg, "system")
+	head := func(y, h float64, align string) protocol.Element {
+		return protocol.Element{Type: protocol.ElText, ID: "titel", Name: "Titel", X: 16, Y: y, W: 288, H: h,
+			Runs:  []protocol.Run{{Text: title, Para: "p", Bold: true}},
+			Style: protocol.Style{Size: 36, Align: align, VAlign: "middle", Fg: "#ffffff"}}
+	}
+	list := func(id, name string, x, w float64) protocol.Element {
+		return protocol.Element{Type: protocol.ElText, ID: id, Name: name, X: x, Y: 54, W: w, H: 112,
+			Runs: []protocol.Run{
+				{Text: "Erster Punkt", Para: "li"}, {Text: "Zweiter Punkt", Para: "li"}, {Text: "Dritter Punkt", Para: "li"},
+			},
+			Style: protocol.Style{Size: 20, LineH: 1.3}}
+	}
+	switch key {
+	case "title":
+		d.Pages[0].Body = []protocol.Element{
+			head(52, 44, "C"),
+			{Type: protocol.ElText, ID: "untertitel", Name: "Untertitel", X: 16, Y: 100, W: 288, H: 24,
+				Runs:  []protocol.Run{{Text: "Untertitel oder Datum", Para: "p"}},
+				Style: protocol.Style{Size: 20, Align: "C", VAlign: "top"}},
+		}
+	case "title_image":
+		d.Pages[0].Body = []protocol.Element{
+			head(12, 30, "L"),
+			list("text", "Text", 16, 140),
+			{Type: protocol.ElImage, ID: "bild", Name: "Bild", X: 168, Y: 54, W: 136, H: 112, Fit: "contain", Alt: "Bild"},
+		}
+	case "two_columns":
+		d.Pages[0].Body = []protocol.Element{
+			head(12, 30, "L"),
+			list("links", "Linke Spalte", 16, 140),
+			list("rechts", "Rechte Spalte", 164, 140),
+		}
+	default:
+		return SlideTemplateDefinition("blank", title)
+	}
+	return d
+}
+
+// SlideFromText wandelt eine Folie der Art „Text“ in eine frei gestaltete Folie: Titel und Text stehen als Objekte in der
+// Mitte, Hintergrund, Schriftfarbe und Schriftart wandern in den Master. Aussehen und Größen entsprechen der Textfolie.
+func SlideFromText(title, body, bg, fg, font string) Definition {
+	if bg == "" {
+		bg = slideDefaultBg
+	}
+	if fg == "" {
+		fg = slideDefaultFg
+	}
+	if font == "" {
+		font = "system"
+	}
+	d := slideBase(bg, fg, font)
+	if title != "" {
+		d.Pages[0].Body = append(d.Pages[0].Body, protocol.Element{Type: protocol.ElText, ID: "titel", Name: "Titel", Text: title,
+			X: 16, Y: 18, W: 288, H: 44, Style: protocol.Style{Size: 54, Bold: true, Align: "C", VAlign: "bottom"}})
+	}
+	if body != "" {
+		d.Pages[0].Body = append(d.Pages[0].Body, protocol.Element{Type: protocol.ElText, ID: "text", Name: "Text", Text: body,
+			X: 16, Y: 70, W: 288, H: 96, Style: protocol.Style{Size: 30, Align: "C", VAlign: "top", LineH: 1.3}})
+	}
+	return d
+}
+
+// CloneDefinition: tiefe Kopie (über JSON, wie die Revision sie speichert).
+func CloneDefinition(d Definition) (Definition, error) {
+	b, err := Canonical(d)
+	if err != nil {
+		return Definition{}, err
+	}
+	return Decode(b)
+}
+
+// AssetIDs: alle Bild-Assets, auf die die Definition zeigt (Objekte und Hintergrundbild), jedes einmal.
+func (d Definition) AssetIDs() []string {
+	var out []string
+	add := func(id string) {
+		if id != "" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	for _, m := range d.Masters {
+		add(m.BgAsset)
+		for _, e := range m.Header {
+			add(e.Asset)
+		}
+		for _, e := range m.Footer {
+			add(e.Asset)
+		}
+	}
+	for _, p := range d.Pages {
+		for _, e := range p.Body {
+			add(e.Asset)
+		}
+	}
+	return out
+}
+
+// RemapAssets ersetzt die Kennungen der Bild-Assets (nach dem Kopieren in ein anderes Dokument).
+func (d *Definition) RemapAssets(m map[string]string) {
+	sub := func(id string) string {
+		if n, ok := m[id]; ok {
+			return n
+		}
+		return id
+	}
+	for i := range d.Masters {
+		d.Masters[i].BgAsset = sub(d.Masters[i].BgAsset)
+		for j := range d.Masters[i].Header {
+			d.Masters[i].Header[j].Asset = sub(d.Masters[i].Header[j].Asset)
+		}
+		for j := range d.Masters[i].Footer {
+			d.Masters[i].Footer[j].Asset = sub(d.Masters[i].Footer[j].Asset)
+		}
+	}
+	for i := range d.Pages {
+		for j := range d.Pages[i].Body {
+			d.Pages[i].Body[j].Asset = sub(d.Pages[i].Body[j].Asset)
+		}
+	}
+}
+
+// AssetsOwned: gehören alle genannten Bild-Assets zu diesem Dokument? (Ein Bild eines anderen Dokuments einzutragen, ließe
+// jeden, der die Folie sieht, es sehen.)
+func (s Store) AssetsOwned(ctx context.Context, q Q, docID string, ids []string) (bool, error) {
+	if len(ids) == 0 {
+		return true, nil
+	}
+	for _, id := range ids {
+		if !ValidAssetID(id) {
+			return false, nil
+		}
+	}
+	var n int
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM doc_assets WHERE document_id = $1::uuid AND id = ANY($2::uuid[])`, docID, ids).Scan(&n); err != nil {
+		return false, err
+	}
+	return n == len(ids), nil
+}
+
+// CopyAssets kopiert die genannten Bild-Assets in ein anderes Dokument und liefert alt → neu.
+func (s Store) CopyAssets(ctx context.Context, q Q, fromDoc, toDoc string, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		var nid string
+		err := q.QueryRow(ctx, `
+			INSERT INTO doc_assets (document_id, name, mime, size_bytes, sha256, data, created_by)
+			SELECT $2::uuid, name, mime, size_bytes, sha256, data, created_by FROM doc_assets WHERE id = $1::uuid AND document_id = $3::uuid
+			ON CONFLICT (document_id, sha256) DO UPDATE SET name = doc_assets.name
+			RETURNING id::text`, id, toDoc, fromDoc).Scan(&nid)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = nid
+	}
+	return out, nil
+}
+
+// ReadDefinition liest die Definition der freigegebenen Revision (und deren Nummer) eines Dokuments.
+func (s Store) ReadDefinition(ctx context.Context, q Q, docID string) (Definition, int, error) {
+	var raw []byte
+	var rev int
+	if err := q.QueryRow(ctx, `SELECT r.definition, r.rev FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id
+		WHERE d.id = $1::uuid`, docID).Scan(&raw, &rev); err != nil {
+		return Definition{}, 0, ErrNotFound
+	}
+	d, err := Decode(raw)
+	return d, rev, err
+}
