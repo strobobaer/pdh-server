@@ -184,6 +184,8 @@ type BaseData struct {
 	Gauge *gaugeFrame
 	// Infrastrukturseiten (infra_tree.go): Anlagenbaum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	InfraFrame *infraFrame
+	// Taste „Status“ im Menüband für Stammdaten (record_status_ribbon.go) – nur im neuen Rahmen, sonst nil
+	RecState *recStateRibbon
 	// Messstellen und Schnellübersicht (plant_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
 	Plant *plantFrame
 	// Labor-Seiten (lab_tree.go): Baum links und Menüband-Daten – nur im neuen Rahmen, sonst nil
@@ -3963,11 +3965,27 @@ func (h *Handler) FaultResolve(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	noPartsNeeded := r.FormValue("no_parts_needed") == "on"
 	w.Header().Set("Content-Type", "text/html")
+	// Stillstandszeit (Minuten, leer = keine) vor dem ersten Schreiben prüfen (resolve_downtime.go)
+	var plan *completionDowntimePlan
+	dtMin, dtErr := parseDowntimeForm(r.FormValue("downtime_minutes"))
+	dtCode := http.StatusBadRequest
+	if dtErr == nil {
+		plan, dtCode, dtErr = h.faultDowntimeCheck(r, id, dtMin, r.FormValue("downtime_reason"))
+	}
+	if dtErr != nil {
+		w.WriteHeader(htmxRefusalStatus(r, dtCode))
+		fmt.Fprintf(w, `<div style="color:var(--red);padding:10px;text-align:center;font-size:13px">%s</div>`, esc(h.downtimeFailText(r, dtCode, dtErr)))
+		return
+	}
 	if err := h.faults.Resolve(r.Context(), id, r.FormValue("resolution"), r.FormValue("root_cause"), u.ID, noPartsNeeded); err != nil {
 		fmt.Fprintf(w, `<div style="color:var(--red);padding:10px;text-align:center;font-size:13px">%s</div>`, esc(h.closeErrText(r, err)))
 		return
 	}
-	fmt.Fprintf(w, `<div style="color:var(--green);padding:12px;text-align:center"><i class="ti ti-check"></i> Störung gelöst! <a href="/faults" style="color:var(--accent)">Zurück zur Liste</a></div>`)
+	note := ""
+	if _, text := h.completionDowntimeCreate(context.WithoutCancel(r.Context()), h.requestLang(r), plan, id, u.ID, time.Now()); text != "" {
+		note = " " + esc(text)
+	}
+	fmt.Fprintf(w, `<div style="color:var(--green);padding:12px;text-align:center"><i class="ti ti-check"></i> Störung gelöst!%s <a href="/faults" style="color:var(--accent)">Zurück zur Liste</a></div>`, note)
 }
 
 func (h *Handler) FaultInfrastructureWeb(w http.ResponseWriter, r *http.Request) {

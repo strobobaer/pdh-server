@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.324] – 2026-12-22
+## [0.82.328] – 2026-12-22
 
 ### Neu
 - Die Reiter aller Detailansichten sehen aus wie Browser-Reiter und haben das Kästchen „Dauerhaft anzeigen“ (Kombinationsansicht): Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, KVP-Vorschlag, Projekt, Anlage, Fuhrpark, IT-Gerät, Teil, Lagerort, Person, Partner, Messmittel und Prüfauftrag. Angehakte Reiter stehen links neben dem gewählten Reiter, in der Übersicht als eigene Karten unter Beschreibung und Meldungen. Die Haken merkt sich der Browser je Datenart.
@@ -20,6 +20,16 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 - In der Übersicht von Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, KVP-Vorschlag und Projekt stehen links unter der Beschreibung immer die Meldungen (ohne Kästchen, denn sie sind immer da), darunter die angehakten Reiter. Die Leiste „Maßnahmen | Meldungen | Kommentare | Dokumente | Ursachen“ aus 0.82.321 entfällt; Dokumente sind jetzt ein Reiter, den man anhaken kann.
 - Die Auswahlliste „Reiter“ in der Baumansicht entfällt bei allen Detailansichten; die Reiterleiste bleibt sichtbar. Beim Partner sehen die Reiter wie die der übrigen Detailansichten aus.
+
+## [0.82.327] – 2026-12-22
+
+### Geändert
+- Im neuen Rahmen steht der Knopf „Status“ (Sperren, Deaktivieren, Zum Löschen vormerken, Endgültig löschen) jetzt im Menüband, in der Gruppe „Datensatz“ – bei Anlagen, Ersatzteilen, Lagerorten und Herstellern & Lieferanten, auf der Detailseite und in Liste und Baum für den gewählten Eintrag. Ohne Auswahl oder ohne Recht ist er grau mit Hinweis; das Menü zeigt zuerst den aktuellen Zustand, die Taste ist hervorgehoben, solange der Datensatz gesperrt, deaktiviert oder vorgemerkt ist. Die Leiste auf der Detailseite zeigt dort nur noch das Kennzeichen; der klassische Rahmen behält den Knopf wie bisher. Die frühere Taste „Sperren/Ausblenden“ der Gruppe „Ersatzteil“ entfällt (dieselbe Funktion).
+
+## [0.82.323] – 2026-12-22
+
+### Neu
+- Die Stillstandszeit gibt es jetzt auch an den anderen Wegen, eine Störung zu beheben: auf der Seite „Beheben“ (Feld Stillstandszeit in Minuten), in der Schnittstelle (`POST /api/v1/faults/{id}/resolve` mit `downtime_minutes` und optional `downtime_reason_id`) und beim Abschluss in der App (dieselben Felder). Es gelten dieselben Regeln wie im Assistenten: leer oder 0 heißt kein Stillstand, ein Stillstand braucht das Recht „Stillstände bearbeiten“ für die Anlage, ungültige Werte oder ein fehlendes Recht lehnen das Beheben ab, bevor etwas gespeichert wird, und bei einem vorhandenen oder überschneidenden Stillstand wird kein zweiter angelegt.
 
 ## [0.82.322] – 2026-12-22
 
