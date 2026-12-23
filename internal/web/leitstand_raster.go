@@ -26,7 +26,7 @@ import (
 // boardBlockHeights: Höhe eines Bausteins in Rasterzeilen, wenn keine eigene gespeichert ist.
 var boardBlockHeights = map[string]int{
 	"create": 1, "vorgaenge": 4, "zeitstrahl": 3, "kennzahlen": 1, "stoerungen": 3, "wartung": 3,
-	"schichtplan": 4, "kalender": 4, "hinweis": 2, "links": 1, "dokumente": 4, "webseite": 4, "grafana": 4,
+	"schichtplan": 4, "kalender": 4, "hinweis": 2, "links": 1, "dokumente": 4, "webseite": 4, "grafana": 4, "dashboard": 4,
 }
 
 func boardBlockHeight(b BoardBlock) int {
@@ -198,6 +198,7 @@ type leitBand struct {
 	Raster  bool // darf das Raster dieses Leitstands bearbeiten
 	Editing bool // Seite ist der Raster-Editor (/leitstand?bearbeiten=1)
 	Firm    bool // darf ihn als Standard für alle setzen (Recht überall)
+	DashID  string // Seite ist ein Dashboard einer Abteilung (dept_dashboards.go): Bearbeiten gilt ihm, nicht dem Leitstand
 }
 
 // leitstandPageActs: Band „Leitstand“ (Vorlage Cockpit, Entwurf 12.1) – Bearbeiten öffnet das
@@ -207,16 +208,20 @@ func leitstandPageActs(b *BaseData) pageActs {
 	l := func(s string) string { return tr(b.Lang, s) }
 	var a pageActs
 	var items []ribbonItem
+	viewHref, editHref := "/leitstand", "/leitstand?bearbeiten=1"
+	if b.Leit.DashID != "" { // Dashboard einer Abteilung (dept_dashboards.go)
+		viewHref, editHref = "/dashboards/"+b.Leit.DashID, "/dashboards/"+b.Leit.DashID+"?bearbeiten=1"
+	}
 	switch {
 	case b.Leit.Editing:
 		items = append(items,
 			ribbonItem{Key: "addw", Label: l("Widget hinzufügen"), Icon: "ti-plus", Action: "addw"},
 			ribbonItem{Key: "dash-reset", Label: l("Auf Vorgabe zurücksetzen"), Icon: "ti-restore", Action: "dash-reset", Tip: l("Aufbau ab Werk: Neu anlegen, Vorgänge, Zeitstrahl")},
-			ribbonItem{Key: "leit-view", Label: l("Zur Ansicht"), Icon: "ti-eye", Href: "/leitstand"})
+			ribbonItem{Key: "leit-view", Label: l("Zur Ansicht"), Icon: "ti-eye", Href: viewHref})
 		a.Std = defaultStd(b, tplCockpit) // Speichern/Abbrechen nur in der Standardgruppe (F3)
 	case b.Leit.Raster:
-		items = append(items, ribbonItem{Key: "leit-edit", Label: l("Bearbeiten"), Icon: "ti-edit", Href: "/leitstand?bearbeiten=1"})
-		a.Start = []ribbonItem{{Key: "leit-edit", Label: l("Bearbeiten"), Icon: "ti-edit", Href: "/leitstand?bearbeiten=1"}}
+		items = append(items, ribbonItem{Key: "leit-edit", Label: l("Bearbeiten"), Icon: "ti-edit", Href: editHref})
+		a.Start = []ribbonItem{{Key: "leit-edit", Label: l("Bearbeiten"), Icon: "ti-edit", Href: editHref}}
 	}
 	if b.Leit.Raster && b.LeitstandID != "" { // dieselbe Prüfung wie Speichern auf /leitstaende/{id}
 		items = append(items, ribbonItem{Key: "leit-admin", Label: l("Zuordnung"), Icon: "ti-adjustments", Href: "/leitstaende/" + b.LeitstandID,
@@ -339,6 +344,8 @@ type leitRasterBody struct {
 	DomID  string       // Kennung der Felder – bei neuen Kacheln eindeutig je Abruf (K7)
 	Boards []*leitstand // Auswahl „Andere Leitstände“
 	Chosen map[string]bool
+	Dashes []dashGroup // Auswahl „Dashboard“: nur, was die bearbeitende Person sehen darf (dept_dashboards.go)
+	DashOK bool        // das gewählte Dashboard steht in der Auswahl
 	Err    string
 	Lang   string
 }
@@ -392,6 +399,17 @@ func (h *Handler) LeitstandRasterWidgetWeb(w http.ResponseWriter, r *http.Reques
 			body.Chosen[strings.TrimSpace(s)] = true
 		}
 	}
+	if d.Config == "dashboard" {
+		body.Dashes = h.dashChoices(r.Context(), getUser(r))
+		cur := strings.ToLower(blk.Config["dash"])
+		for _, g := range body.Dashes {
+			for _, x := range g.Items {
+				if x.ID == cur {
+					body.DashOK = true
+				}
+			}
+		}
+	}
 	h.renderFragment(w, "ls-raster-body", body)
 }
 
@@ -407,7 +425,7 @@ const leitBodyLoaded = "_lsr"
 
 // leitBodyKeys: Einstellungen, die nur im nachgeladenen Kachelinhalt stehen.
 var leitBodyKeys = map[string][]string{"text": {"text"}, "url": {"url", "height", "reload"}, "boards": {"boards"},
-	"grafana": {"dash", "panel", "range", "refresh", "vname", "vval", "height"}}
+	"grafana": {"dash", "panel", "range", "refresh", "vname", "vval", "height"}, "dashboard": {"dash", "height"}}
 
 // LeitstandRasterSaveWeb: POST /leitstaende/{id}/raster/widgets – Zusammenstellung des Rasters
 // (JSON wie die Startseite; {"reset":true} = Aufbau ab Werk).
@@ -432,6 +450,7 @@ func (h *Handler) LeitstandRasterSaveWeb(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
 		return
 	}
+	blocks = h.dashBlocksFilter(r, blocks, board.Blocks) // nur Dashboards wählen, die die Person selbst sehen darf
 	data, _ := json.Marshal(blocks)
 	if _, err := h.db.Exec(r.Context(), `UPDATE leitstaende SET blocks = $1::jsonb, updated_at = NOW() WHERE id = $2::uuid`, string(data), board.ID); err != nil {
 		componentLog("leitstand").Error().Err(err).Str("leitstand", board.Slug).Msg("raster speichern")

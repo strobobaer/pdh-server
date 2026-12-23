@@ -25,6 +25,18 @@
   {{template "grafana-cfg" (dict "ID" .DomID "Cfg" .Block.Config)}}
   <label for="lsr-gh-{{.DomID}}">{{t "Höhe in Pixeln"}}</label>
   <input id="lsr-gh-{{.DomID}}" class="form-input" type="number" min="150" max="2000" data-cfg="height" value="{{index .Block.Config "height"}}">
+  {{else if eq .Def.Config "dashboard"}}
+  <input type="hidden" data-cfg="_lsr" value="1">
+  {{$cur := index .Block.Config "dash"}}
+  <label for="lsr-d-{{.DomID}}">{{t "Dashboard (nach Abteilung)"}}</label>
+  <select id="lsr-d-{{.DomID}}" class="form-input" data-cfg="dash">
+    <option value=""{{if not $cur}} selected{{end}}>{{t "– bitte wählen –"}}</option>
+    {{range .Dashes}}<optgroup label="{{.Dept}}">{{range .Items}}<option value="{{.ID}}"{{if eq .ID $cur}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}
+    {{if and $cur (not .DashOK)}}<option value="{{$cur}}" selected>{{t "Gewähltes Dashboard (kein Zugriff)"}}</option>{{end}}
+  </select>
+  {{if not .Dashes}}<span class="lsr-desc">{{t "Noch kein Dashboard, das du sehen darfst. Anlegen unter Verwaltung → Leitstände."}}</span>{{end}}
+  <label for="lsr-dh-{{.DomID}}">{{t "Höhe in Pixeln"}}</label>
+  <input id="lsr-dh-{{.DomID}}" class="form-input" type="number" min="150" max="2000" data-cfg="height" value="{{index .Block.Config "height"}}">
   {{else if eq .Def.Config "boards"}}
   <input type="hidden" data-cfg="_lsr" value="1">
   <label for="lsr-b-{{.DomID}}">{{t "Andere Leitstände (mehrere mit Strg oder Umschalt)"}}</label>

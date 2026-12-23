@@ -62,6 +62,29 @@
     </tbody>
   </table>
 </div>
+<div class="card" id="lsm-dashboards" style="margin-top:14px">
+  <div class="card-title"><span><i class="ti ti-layout-dashboard"></i> {{t "Dashboards der Abteilungen"}}</span></div>
+  <p class="lsm-sub" style="margin:0 0 10px">{{t "Ein Dashboard gehört einer Abteilung und besteht aus Widgets wie die Startseite. Im Leitstand legst du es als Baustein „Dashboard“ auf eine Seite; wer es nicht sehen darf, bekommt dort nur einen Hinweis."}}</p>
+  {{if .Dashboards}}<table class="lsm-t">
+    <thead><tr><th>{{t "Dashboard"}}</th><th>{{t "Abteilung"}}</th><th></th></tr></thead>
+    <tbody>{{range .Dashboards}}
+    <tr>
+      <td><b>{{.Name}}</b></td>
+      <td>{{.DepartmentName}}</td>
+      <td style="white-space:nowrap;text-align:right">
+        <a href="/dashboards/{{.ID}}" class="btn btn-small"><i class="ti ti-eye"></i> {{t "Öffnen"}}</a>
+        {{if index $.DashEditable .ID}}<a href="/dashboards/{{.ID}}?bearbeiten=1" class="btn btn-small"><i class="ti ti-pencil"></i> {{t "Bearbeiten"}}</a>
+        <form method="POST" action="/dashboards/{{.ID}}/rename" style="display:inline-flex;gap:4px"><input class="form-input" name="name" value="{{.Name}}" maxlength="80" required aria-label="{{t "Neuer Name"}}" style="width:160px;min-height:0;padding:4px 8px"><button class="btn btn-small" type="submit">{{t "Umbenennen"}}</button></form>
+        <form method="POST" action="/dashboards/{{.ID}}/delete" style="display:inline" onsubmit="return confirm('{{t "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis."}}')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>{{end}}
+      </td>
+    </tr>{{end}}</tbody>
+  </table>{{else}}<p class="lsm-sub">{{t "Noch kein Dashboard, das du sehen darfst."}}</p>{{end}}
+  {{if .DashDepts}}<form method="POST" action="/dashboards/new" class="lsm-add" style="margin-top:12px">
+    <input class="form-input" name="name" maxlength="80" required placeholder="{{t "Name des neuen Dashboards"}}" aria-label="{{t "Name des neuen Dashboards"}}" style="flex:1 1 220px">
+    <select class="form-input" name="department_id" required aria-label="{{t "Abteilung"}}">{{range .DashDepts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+    <button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i> {{t "Dashboard anlegen"}}</button>
+  </form>{{end}}
+</div>
 {{else}}{{with .Edit}}
 <div class="lsm-head">
   <div style="flex:1;min-width:0">
