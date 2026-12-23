@@ -47,10 +47,11 @@
     {{if .Manage}}{{with .Mig}}
     <section class="dw-card" id="migrate" aria-labelledby="dw-mig">
       <h2 id="dw-mig">{{t "Alte Vorlagen übernehmen"}}</h2>
-      <p class="dw-lead">{{t "Hier übernimmst du bestehende Vorlagen ins neue Format. Das PDH rechnet jede Vorlage um und prüft, dass sie danach unverändert aussieht und gleich druckt; sonst bleibt sie unberührt und steht mit dem Grund in der Liste. Freigegebenes wird nie überschrieben: Es entsteht eine neue Revision im Entwurf, die du wie gewohnt prüfst und freigibst."}}</p>
+      <p class="dw-lead">{{t "Hier übernimmst du bestehende Vorlagen ins neue Format. Das PDH rechnet jede Vorlage um und prüft, dass sie danach unverändert aussieht und gleich druckt; sonst bleibt sie unberührt und steht mit dem Grund in der Liste. Scheitert nur diese Prüfung, zeigt dir die Liste die Unterschiede, und du kannst die Vorlage nach deiner Bestätigung trotzdem umwandeln. Freigegebenes wird nie überschrieben: Es entsteht eine neue Revision im Entwurf, die du wie gewohnt prüfst und freigibst."}}</p>
       {{if .HasResult}}<p class="dw-lead" role="status"><strong>{{t "Übernommen"}}: {{.OK}}</strong> · {{t "nicht übernommen"}}: {{.Skip}}</p>{{end}}
       {{if eq .Flash "hide_on"}}<p class="dw-lead" role="status"><strong>{{t "Die alten Editoren sind ausgeblendet."}}</strong></p>{{end}}
       {{if eq .Flash "hide_off"}}<p class="dw-lead" role="status"><strong>{{t "Die alten Editoren werden wieder angezeigt."}}</strong></p>{{end}}
+      {{if eq .Flash "force_confirm"}}<p class="dw-lead" role="alert"><strong>{{t "Ohne Bestätigung wird nichts umgewandelt."}}</strong></p>{{end}}
       {{if eq .Flash "hide_denied"}}<p class="dw-lead" role="alert"><strong>{{t "Das Ausblenden geht erst, wenn alle Vorlagen im neuen Format vorliegen und die neuen Editoren aktiv sind."}}</strong></p>{{end}}
       <table class="dw-table">
         <thead><tr><th>{{t "Art"}}</th><th class="dw-num">{{t "Dokumente"}}</th><th class="dw-num">{{t "im neuen Format"}}</th><th class="dw-num">{{t "zu übernehmen"}}</th><th class="dw-num">{{t "bleiben im alten Weg"}}</th><th></th></tr></thead>
@@ -74,7 +75,14 @@
       </details>{{end}}
       {{if .Blocked}}
       <details class="dw-lead" open><summary>{{.Label}} – {{t "bleiben im alten Weg"}} ({{.BlockedN}})</summary>
-        <ul>{{range .Blocked}}<li>{{if .Number}}{{.Number}} {{end}}{{.Name}} <span class="muted">– {{.Reason}}</span></li>{{end}}</ul>
+        <ul>{{range .Blocked}}<li>{{if .Number}}{{.Number}} {{end}}{{.Name}} <span class="muted">– {{.Reason}}</span>
+          {{if .Force}}<details class="dw-diff"><summary>{{t "Trotzdem umwandeln (Vorschau)"}}</summary>
+            <p class="dw-why">{{t "So würde sich die Vorlage ändern. Die freigegebene Fassung bleibt unverändert; es entsteht ein Entwurf, den du prüfst und freigibst."}}</p>
+            <ul>{{range .Lines}}<li><code>{{.}}</code></li>{{end}}</ul>
+            <form method="post" action="/design/migrate/force" class="dw-acts"><input type="hidden" name="id" value="{{.ID}}">
+              <label class="check"><input type="checkbox" name="confirm" value="1" required> {{t "Ich habe die Unterschiede gesehen und will die Vorlage trotzdem umwandeln."}}</label>
+              <button type="submit" class="btn btn-small">{{t "Trotzdem umwandeln"}}</button></form>
+          </details>{{end}}</li>{{end}}</ul>
       </details>{{end}}
       {{end}}
       <h3>{{t "Alte Editoren ausblenden"}}</h3>

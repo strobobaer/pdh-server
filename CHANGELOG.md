@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.376] – 2026-12-23
+
+### Neu
+
+- Designer-Übernahme: Mehrere Master gehen jetzt, solange alle Seiten denselben nutzen; die übrigen Master bleiben unberührt.
+- Designer-Übernahme: Eine Firmenvorlage mit gesperrten Teilen wird übernommen, solange keine Ableitung darauf aufbaut (die Sperren bleiben erhalten).
+- Designer-Übernahme: Ein Schichtplan oder eine Mail ohne Angaben bekommt im Entwurf die mitgelieferten Angaben ergänzt; gedruckt und versendet wird wie bisher.
+- Designer-Übernahme: Scheitert nur der Gleichheitsnachweis, zeigt die Liste unter „Trotzdem umwandeln (Vorschau)“ Zeile für Zeile, was sich ändern würde; nach deiner Bestätigung entsteht ein Entwurf, die freigegebene Revision bleibt unverändert.
+
+### Geändert
+
+- Designer-Übernahme: Vorlagen, die der Designer nicht bearbeiten kann (zum Beispiel Ableitungen), gelten nie als übernommen, auch wenn sie schon Kennungen tragen; so lassen sich die alten Editoren nicht ausblenden, solange eine Vorlage nur dort zu bearbeiten ist.
+- Designer-Übernahme: Ein Dokument ohne Revision hält die Übernahme nicht mehr auf.
+
 ## [0.82.375] – 2026-12-23
 
 ### Neu

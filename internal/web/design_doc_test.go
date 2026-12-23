@@ -234,18 +234,20 @@ func TestDocDesignable(t *testing.T) {
 	doc.BaseID = ""
 	d2 := def
 	d2.Masters = append(append([]document.Master(nil), def.Masters...), document.Master{Key: "zweit"})
-	if docDesignable(doc, d2) == "" {
-		t.Error("mehrere Master bearbeitet der alte Editor")
+	if docDesignable(doc, d2) != "" {
+		t.Error("ein zweiter, von keiner Seite genutzter Master bleibt unberührt und stört nicht")
+	}
+	d2b := d2
+	d2b.Pages = append(append([]document.Page(nil), d2.Pages...), document.Page{Master: "zweit", Body: []protocol.Element{}})
+	if docDesignable(doc, d2b) == "" {
+		t.Error("Seiten mit verschiedenen Mastern bearbeitet der alte Editor")
 	}
 	d3 := docSampleDefs()["rich"]
 	d3.Locked = []string{"header"}
-	if docDesignable(doc, d3) == "" {
-		t.Error("gesperrte Teile bearbeitet der alte Editor")
-	}
 	d4 := docSampleDefs()["rich"]
 	d4.Pages[0].Body[0].Lock = true
-	if docDesignable(doc, d4) == "" {
-		t.Error("gesperrte Objekte bearbeitet der alte Editor")
+	if docDesignable(doc, d3) != "" || docDesignable(doc, d4) != "" || !docHasLocks(d3) || !docHasLocks(d4) || docHasLocks(def) {
+		t.Error("gesperrte Teile erkennt docHasLocks; ob der Designer die Firmenvorlage ändert, entscheidet docLockGuard (mit den Ableitungen)")
 	}
 	if docDesignable(&document.Document{Kind: string(document.KindFormFill)}, def) == "" || docDesignable(&document.Document{Kind: string(document.KindSlide)}, def) == "" {
 		t.Error("Formulare, Etiketten und Folien gestaltet ein anderes Profil")

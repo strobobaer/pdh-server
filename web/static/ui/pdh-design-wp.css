@@ -15,6 +15,8 @@
 .dw-card dd,.dw-props dd{margin:0;overflow-wrap:anywhere}
 .dw-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)}
 .dw-off{opacity:.55;pointer-events:none}
+.dw-diff{margin:var(--sp-2) 0;font-size:var(--fs-sm)}
+.dw-diff code{overflow-wrap:anywhere;white-space:pre-wrap}
 .dw-why{display:block;color:var(--muted);font-size:var(--fs-xs)}
 .dc-stage{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);background:var(--bg)}
 .dc-status{color:var(--muted);font-size:var(--fs-sm);margin-top:var(--sp-2)}

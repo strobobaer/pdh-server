@@ -232,8 +232,12 @@ func TestFormProblemsAndDesignable(t *testing.T) {
 	doc.BaseID = ""
 	d2 := formSampleDef()
 	d2.Masters = append(d2.Masters, document.Master{Key: "zweit"})
+	if formDesignable(doc, d2) != "" {
+		t.Error("ein zweiter, von keiner Seite genutzter Master stört nicht")
+	}
+	d2.Pages = append(append([]document.Page(nil), d2.Pages...), document.Page{Master: "zweit", Body: []protocol.Element{}})
 	if formDesignable(doc, d2) == "" {
-		t.Error("mehrere Master bearbeitet der alte Editor")
+		t.Error("Seiten mit verschiedenen Mastern bearbeitet der alte Editor")
 	}
 }
 
