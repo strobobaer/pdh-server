@@ -537,7 +537,7 @@ type listItem struct {
 	refType, id                                    string // für die Herkunft (ticket/fault)
 	Status                                         string // Rohstatus (Board-Spalten)
 	Who, Last, StatusText, Infra, Due, DueClass    string // Zuständig, letzte Maßnahme, Status, Anlage, Termin (widget_vorgaenge.go)
-	HighRow                                        bool   // Schweregrad hoch: Klasse sev-high-row (Farbe aus highrow_style.go)
+	Sev                                            string // Zeilenklassen nach Schweregrad (sevRowClass, Farben aus highrow_style.go)
 	RowDone, RowAssign                             int    // Knöpfe „Fertigstellen“ / „Zuweisen“ wie im Leitstand (rowBtnNone/On/Off, work_row_acts.go)
 	FeedKind, FeedID                               string // Baustein „Meldungen“ (/work/<art>/<id>/feed); leer = keiner
 }
@@ -596,7 +596,7 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 		if k == "ticket" || k == "fault" {
 			it.refType, it.id = k, id
 		}
-		it.HighRow = urgency.High(w.Priority) // Zeilenfarbe wie im Leitstand
+		it.Sev = sevRowClass(w.Priority, false) // Zeilenfarbe wie im Leitstand
 			if k != setupRef { // Rüstzeiten haben keinen Baustein
 			it.FeedKind, it.FeedID = k, id
 		}
@@ -642,7 +642,7 @@ func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 		if err := rows.Scan(&id, &title, &infra, &due, &status, &until, &prio); err != nil {
 			return nil, err
 		}
-		it := listItem{Icon: recordIcon("maintenance_task"), Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray", FeedKind: "maintenance", FeedID: id, HighRow: urgency.High(prio)}
+		it := listItem{Icon: recordIcon("maintenance_task"), Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray", FeedKind: "maintenance", FeedID: id, Sev: sevRowClass(prio, false)}
 		if d := due.Format("2006-01-02"); status == waitStatus {
 			var isDue bool
 			if it.Badge, isDue = waitBadge(ctxLang(ctx), until, time.Now()); isDue {

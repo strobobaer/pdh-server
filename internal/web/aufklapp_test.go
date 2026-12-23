@@ -62,13 +62,13 @@ func TestRowActsSameInBoardAndWidget(t *testing.T) {
 func TestDwLiHighRow(t *testing.T) {
 	def, _ := widgetDef("list_mine")
 	out := renderWidgetBody(t, widgetBody{Def: def, Feed: true, Data: []listItem{
-		{Title: "Dringend", URL: "/faults/1", FeedKind: "fault", FeedID: "1", HighRow: true},
+		{Title: "Dringend", URL: "/faults/1", FeedKind: "fault", FeedID: "1", Sev: sevRowClass("high", false)},
 		{Title: "Ruhig", URL: "/faults/2", FeedKind: "fault", FeedID: "2"},
 	}})
-	if n := strings.Count(out, "sev-high-row"); n != 1 {
+	if n := strings.Count(out, "sev-lv-high"); n != 1 {
 		t.Errorf("genau eine Zeile in Zeilenfarbe, %d:\n%s", n, out)
 	}
-	if !strings.Contains(out, `class="dw-li sev-high-row"`) {
+	if !strings.Contains(out, `class="dw-li sev-row sev-lv-high"`) {
 		t.Errorf("dw-li trägt sev-high-row:\n%s", out)
 	}
 }
@@ -85,7 +85,7 @@ func TestInfraRecordRowHighRow(t *testing.T) {
 	}
 	res := InfraRecordsResult{Symbols: true, Rows: []InfraRecordRow{{Kind: "fault", ID: "9", Title: "Pumpe", State: "offen", Prio: "high"}}}
 	out := renderTmpl(t, "infra-records-more", res)
-	for _, want := range []string{`class="sev-high-row"`, `data-feed-kind="fault"`, `tabindex="0"`, `aria-expanded="false"`} {
+	for _, want := range []string{`class="sev-row sev-lv-high"`, `data-feed-kind="fault"`, `tabindex="0"`, `aria-expanded="false"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("ohne %q:\n%s", want, out)
 		}
@@ -95,7 +95,7 @@ func TestInfraRecordRowHighRow(t *testing.T) {
 // Anlagen-Infoseite: offene Vorgänge mit hoch/kritisch in Zeilenfarbe, Aufklappzeile mit Baustein im neuen Rahmen.
 func TestAssetInfoItemHigh(t *testing.T) {
 	src := readTemplate(t, "asset_info.gohtml")
-	for _, want := range []string{`ai-item{{if .High}} sev-high-row{{end}}`, `data-rx-feed="{{$g.Key}}:{{.ID}}"`} {
+	for _, want := range []string{`ai-item{{with .Sev}} {{.}}{{end}}`, `data-rx-feed="{{$g.Key}}:{{.ID}}"`} {
 		if !strings.Contains(src, want) {
 			t.Errorf("asset_info.gohtml ohne %q", want)
 		}

@@ -1008,7 +1008,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     const cols = getComputedStyle(entriesTiles).gridTemplateColumns;
     return cols && cols !== 'none' ? Math.max(1, cols.trim().split(/ +/).length) : 1;
   }
-  // Schweregrad bzw. Priorität hoch/kritisch: Zeilenfarbe wie in den Widgets (Klasse sev-high-row, Farbe aus der Verwaltung)
+  // Zeilenfarbe nach Schweregrad/Priorität wie in den Widgets (Klassen sev-row sev-lv-<Stufe>, Farben aus der Verwaltung); erledigt = grün
+  function sevCls(p, done){ if(done) return ['sev-row','sev-lv-done']; var k={critical:'crit',kritisch:'crit',high:'high',hoch:'high',medium:'med',mittel:'med',low:'low',niedrig:'low'}[String(p||'').trim().toLowerCase()]; return k ? ['sev-row','sev-lv-'+k] : []; }
   function isHighPrio(item){ return !item.done && (item.priority === 'high' || item.priority === 'critical'); }
   // Dringlichkeit (wie internal/core/urgency): hoch/kritisch zuerst, dann Fälligkeit (ohne Termin zuletzt); gleich = Reihenfolge des Servers
   function cmpUrgency(a, b){
@@ -1024,7 +1025,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.setAttribute('role', 'listitem');
-    tile.className = 'entry-tile ' + item.type_key + (isSelected ? ' selected' : '') + (overdue ? ' is-overdue' : '') + (item.done ? ' is-done' : '') + (isHighPrio(item) ? ' sev-high-row' : '');
+    tile.className = 'entry-tile ' + item.type_key + (isSelected ? ' selected' : '') + (overdue ? ' is-overdue' : '') + (item.done ? ' is-done' : '') + (sevCls(item.priority, item.done).length ? ' ' + sevCls(item.priority, item.done).join(' ') : '');
     tile.dataset.lsref = item.type_key + ':' + item.id;
     const top = makeEl('span', 'et-top');
     top.appendChild(makeEl('span', 'kind ' + item.type_key, item.type));
@@ -1144,7 +1145,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
       const isSelected = itemKey(item) === selectedKey;
       if(isSelected) tr.classList.add('selected');
       if(item.done) tr.classList.add('is-done');
-      if(isHighPrio(item)) tr.classList.add('sev-high-row');
+      sevCls(item.priority, item.done).forEach(function(c){ tr.classList.add(c); });
       const kindCell = document.createElement('td');
       const kindSpan = document.createElement('span');
       kindSpan.className = 'kind ' + item.type_key;
