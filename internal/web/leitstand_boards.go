@@ -78,6 +78,7 @@ var boardBlockDefs = []boardBlockDef{
 	{"links", "Andere Leitstände", "ti-arrows-exchange", "Knöpfe, die andere Leitstände öffnen", 2, false, "boards"},
 	{"dokumente", "Dokumente", "ti-files", "Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab, z. B. Arbeitsanweisungen oder Aushänge", 2, false, "docs"},
 	{"grafana", "Grafana", "ti-chart-line", "Ein Grafana-Dashboard oder einzelnes Panel eingebettet (nur für angemeldete Personen mit Recht „Statistik ansehen“)", 2, false, "grafana"},
+	{"dashboard", "Dashboard", "ti-layout-dashboard", "Ein Dashboard einer Abteilung als Seite im Leitstand – jede Person sieht es mit ihren eigenen Rechten, wer es nicht sehen darf, bekommt nur einen Hinweis", 4, false, "dashboard"},
 	{"webseite", "Webseite", "ti-world-www", "Externe Seite eingebettet, z. B. Anlagenvisualisierung, Wetter oder Intranet (die Seite muss das Einbetten erlauben)", 4, false, "url"},
 }
 
@@ -152,6 +153,13 @@ func sanitizeBoardBlocks(in []BoardBlock) []BoardBlock {
 		case "grafana":
 			grafanaCleanConfig(b.Config, cfg)
 			// Höhe in Pixeln, 150–2000 (wie „Webseite“)
+			if hgt, err := strconv.Atoi(strings.TrimSpace(b.Config["height"])); err == nil {
+				cfg["height"] = strconv.Itoa(min(max(hgt, 150), 2000))
+			}
+		case "dashboard":
+			if id := strings.ToLower(strings.TrimSpace(b.Config["dash"])); isUUIDString(id) {
+				cfg["dash"] = id
+			}
 			if hgt, err := strconv.Atoi(strings.TrimSpace(b.Config["height"])); err == nil {
 				cfg["height"] = strconv.Itoa(min(max(hgt, 150), 2000))
 			}
@@ -459,6 +467,10 @@ type LeitstaendePageData struct {
 	Error       string
 	Editable    map[string]bool // Leitstände, die die Person bearbeiten und löschen darf (Abteilung, W1)
 	CanDelete   bool            // Bearbeiten-Ansicht: Löschen erlaubt (nicht der Standard, Recht wie LeitstandDeleteWeb)
+	// Dashboards der Abteilungen (dept_dashboards.go): nur Liste, nur was die Person sehen darf
+	Dashboards   []*deptDash
+	DashEditable map[string]bool // Dashboards, die die Person ändern und löschen darf
+	DashDepts    []deptView      // Abteilungen, in denen die Person Dashboards anlegen darf
 }
 
 func (h *Handler) LeitstaendePage(w http.ResponseWriter, r *http.Request) {
@@ -477,6 +489,21 @@ func (h *Handler) LeitstaendePage(w http.ResponseWriter, r *http.Request) {
 	for _, b := range d.Boards {
 		if h.canEditLeitstandRaster(r, b) {
 			d.Editable[b.ID] = true
+		}
+	}
+	if chi.URLParam(r, "id") == "" { // Liste: darunter die Dashboards der Abteilungen
+		d.DashEditable = map[string]bool{}
+		u := getUser(r)
+		for _, x := range h.deptDashAll(ctx) {
+			if h.deptDashSee(ctx, u, x.DepartmentID) {
+				d.Dashboards = append(d.Dashboards, x)
+				d.DashEditable[x.ID] = h.canEditDeptDash(r, x.DepartmentID)
+			}
+		}
+		for _, dp := range h.loadDepartments(ctx) {
+			if h.canEditDeptDash(r, dp.ID) {
+				d.DashDepts = append(d.DashDepts, dp)
+			}
 		}
 	}
 	if id := chi.URLParam(r, "id"); id != "" {
@@ -588,8 +615,14 @@ func (h *Handler) LeitstandSaveWeb(w http.ResponseWriter, r *http.Request) {
 	// Die Verwaltungsseite kennt nur Reihenfolge und Breite: die Lage aus dem Raster bleibt
 	if old != nil {
 		blocks = keepBoardRaster(old.Blocks, blocks)
+		blocks = keepOpaqueConfig(old.Blocks, blocks) // Grafana und Dashboard: Einstellung bleibt, die Seite kennt sie nicht
 	}
 	blocks = sanitizeBoardBlocks(blocks)
+	var oldBlocks []BoardBlock
+	if old != nil {
+		oldBlocks = old.Blocks
+	}
+	blocks = h.dashBlocksFilter(r, blocks, oldBlocks) // nur Dashboards wählen, die die Person selbst sehen darf
 	blocksJSON, _ := json.Marshal(blocks)
 	rotate, _ := strconv.Atoi(r.FormValue("rotate_seconds"))
 	next := strings.TrimSpace(r.FormValue("rotate_next"))

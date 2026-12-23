@@ -160,7 +160,10 @@ type BaseData struct {
 	FeedRowsOwn            int          // eigene Zeilenzahl im Lesebereich (0 = wie die Firma)
 	PinDefault             []string     // eigener Standard der Kombinationsansicht (Reiternamen, nav_areas.go)
 	RibbonText             bool         // Menüband mit Text unter den Symbolen (ribbon_text.go)
-	StartLeitstand         bool         // nach der Anmeldung zum Leitstand (start_page.go)
+	CanStartChoice         bool         // Mein Konto: Startseite und Rücksprung selbst wählen (profile.start_choice, start_page.go)
+	StartOwn, IdleOwn      string       // eigene Wahl ("" = wie die Abteilung)
+	IdleTarget             string       // Rücksprung nach Leerlauf: Adresse, "" = automatische Abmeldung wie bisher (pdh-boot idleTarget)
+	IdleJumpMinutes        int          // Wartezeit bis zum Rücksprung (Minuten, pdh-boot idleJumpMinutes)
 	Lang                   string       // Sprache der Oberflaeche (i18n.go)
 	LiveTranslate          string       // Zielsprache der Live-Uebersetzung, "" = aus (live_translate.go)
 	LiveTranslateOn        bool         // im Benutzerstamm eingeschaltet (auch ohne Dienst)
@@ -1789,6 +1792,14 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/uebersicht/{area}/w/{id}", h.AreaOverviewWidgetWeb)
 	r.Post("/uebersicht/{area}/widgets", h.AreaOverviewSaveWeb)
 	r.Post("/uebersicht/{area}/default", h.AreaOverviewDefaultWeb)
+	// Dashboards der Abteilungen (dept_dashboards.go): Seite, Widget-Fragmente, Zusammenstellung, Anlegen/Umbenennen/Löschen
+	// (Gate-Regeln: „Leitstand verwalten“, die Abteilung des Dashboards prüft der Handler)
+	r.Get("/dashboards/{did}", h.DeptDashPage)
+	r.Get("/dashboards/{did}/w/{id}", h.DeptDashWidgetWeb)
+	r.Post("/dashboards/{did}/widgets", h.DeptDashSaveWeb)
+	r.Post("/dashboards/new", h.DeptDashCreateWeb)
+	r.Post("/dashboards/{did}/rename", h.DeptDashRenameWeb)
+	r.Post("/dashboards/{did}/delete", h.DeptDashDeleteWeb)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
 	r.Get("/admin/gestaltung", h.UICatalogPage)                 // Bausteinkatalog (ui_catalog.go)
@@ -2413,8 +2424,17 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	}
 	if u.ID != "" && !u.IsSystemUser { // eigene Zeilenzahl im Lesebereich: das Menüband zeigt die Wahl (ribbon.go)
 		own := h.ownAreaPrefs(r.Context(), u.ID)
-		b.FeedRowsOwn, b.RibbonText, b.StartLeitstand = own.FeedRows, own.RibbonText, own.Start == startPageLeitstand
+		b.FeedRowsOwn, b.RibbonText = own.FeedRows, own.RibbonText
 		b.PinDefault = own.PinDefault
+		b.CanStartChoice = h.mayChooseStart(r.Context(), u.ID, string(u.Role))
+		b.StartOwn, b.IdleOwn = own.Start, own.Idle
+		if !b.IsOverrideSession && !b.IsBoardVisit {
+			ds, di := h.deptStartIdle(r.Context(), u.ID)
+			b.IdleTarget = choiceTarget(effectiveChoices(own, b.CanStartChoice, ds, di).Idle)
+			if b.IdleTarget != "" {
+				b.IdleJumpMinutes = h.rbac.IdleTimeoutMinutes() // gleiche Wartezeit wie die automatische Abmeldung (auch am gemerkten Gerät)
+			}
+		}
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
 	b.AuditAll = b.navCan("inventory.audit") && h.stockPermAll(r, "inventory.audit")

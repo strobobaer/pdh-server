@@ -17,6 +17,33 @@ im Kapitel „Versionen & Updates“ an.
 - Design: Der Baum bleibt auch in der Zeichenfläche links stehen, das Gestaltungswerkzeug liegt immer in der Mitte, und die Knopfleisten (Menüs, Variable einfügen, Mit KI vorschlagen, Schrift, Vorschau, Werkzeuge, Speichern) liegen im Menüband.
 - Design-Arbeitsplatz: Statt der großen Dokumentarten-Tabelle zeigt die Mitte eine knappe Übersicht; „Alter Editor“ steht am Baum-Eintrag und im Menüband, die Karte „Alte Vorlagen übernehmen“ erreichst du im Menüband unter „Verwaltung“.
 
+## [0.82.364] – 2026-12-23
+
+### Neu
+
+- Neuer Leitstand-Baustein „Dashboard“: Ein Dashboard einer Abteilung liegt als Seite im Leitstand – mit Auswahl nach Abteilung, Höhe und Überschrift. Jede Person sieht darin die Widgets mit ihren eigenen Rechten; wer das Dashboard nicht sehen darf (oder nicht angemeldet ist), bekommt nur den Hinweis „Kein Zugriff“.
+- Dashboards der Abteilungen: Unter Verwaltung → Leitstände legst du Dashboards je Abteilung an, benennst sie um und löschst sie. Das Raster stellst du wie die Startseite zusammen (auch mit dem Grafana-Widget); es gilt für alle, die das Dashboard sehen, und öffnet sich unter „Dashboards“ in der Liste.
+
+### Geändert
+
+- Die Verwaltungsseite eines Leitstands behält die Einstellungen der Bausteine „Grafana“ und „Dashboard“ beim Speichern (bisher gingen sie dort verloren).
+
+### Sicherheit
+
+- Die Sicht auf ein Dashboard wird bei jedem Aufruf geprüft (Seite, Widgets und Baustein im Leitstand), nie zwischengespeichert: Mitglieder der Abteilung und ihrer Unterabteilungen sowie Personen mit „Leitstand verwalten“ in der Abteilung sehen es, Administratoren mit Stammabteilung nur innerhalb ihrer Grenze. Wer den Leitstand bearbeitet, kann nur Dashboards wählen, die er selbst sehen darf. Anlegen, ändern und löschen verlangt „Leitstand verwalten“ in der Abteilung des Dashboards.
+
+## [0.82.363] – 2026-12-23
+
+### Neu
+
+- Je Abteilung ist einstellbar, wo das PDH nach der Anmeldung startet (Dashboard oder Leitstand) und wohin es nach längerer Ruhe zurückspringt (Dashboard, Leitstand oder aus). Beides steht im Abteilungsformular unter „Abteilungen & Gruppen“. Zum Beispiel: Gruppe Instandhaltung startet im Dashboard, nach Ruhe springt das PDH zum Leitstand, der dann wie ein Bildschirmschoner läuft. Eine Unterabteilung ohne eigene Angabe übernimmt die Einstellung der übergeordneten Abteilung; ohne jede Angabe bleibt alles wie bisher.
+- Der Rücksprung nach Ruhe meldet nicht ab: Die Person bleibt angemeldet und landet auf der gewählten Seite. Die Wartezeit ist die der automatischen Abmeldung in den Core-Einstellungen. Auch die PDH-Sitzung am Terminal startet auf der Startseite der Abteilung.
+- Mit dem neuen Recht „Startseite und Rücksprung nach Leerlauf selbst wählen“ stellen Personen beides für sich selbst unter „Mein Konto“ → „Nach der Anmeldung“ ein; „Wie meine Abteilung“ nimmt die eigene Wahl zurück.
+
+### Sicherheit
+
+- Das neue Recht `profile.start_choice` (Gruppe „Leitstand & Dashboards“) geht bei der Aktualisierung an alle bestehenden Rollen, damit niemand die bisherige Wahl „Leitstand nach der Anmeldung“ verliert. Wer es nicht hat, sieht die Wahl nicht, und eine früher gespeicherte eigene Wahl wird ignoriert; es gilt die Abteilung. Das Speichern prüft das Recht serverseitig.
+
 ## [0.82.362] – 2026-12-22
 
 ### Neu

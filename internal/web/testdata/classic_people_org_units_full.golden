@@ -35,6 +35,20 @@
     <input type="search" class="form-input" placeholder="Filtern…" aria-label="Prüfverantwortliche filtern" oninput="orgFilterMembers(this)" style="margin-bottom:6px">
     <div class="org-members"><label><input type="checkbox" name="officer_ids" value="u1" > Eva Muster</label><label><input type="checkbox" name="officer_ids" value="u2" > Max Chef</label></div>
   </div>
+  <div class="form-group" style="margin:0"><label class="form-label">Startseite nach der Anmeldung</label>
+    <select name="start_page" class="form-input">
+      <option value="default" >Wie die übergeordnete Abteilung, sonst Dashboard</option>
+      <option value="dashboard" >Dashboard</option>
+      <option value="leitstand" >Leitstand</option>
+    </select></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Rücksprung nach Ruhe (Leitstand als Bildschirmschoner)</label>
+    <select name="idle_target" class="form-input">
+      <option value="default" >Wie die übergeordnete Abteilung, sonst aus</option>
+      <option value="off" >Aus (nur die automatische Abmeldung)</option>
+      <option value="dashboard" >Dashboard</option>
+      <option value="leitstand" >Leitstand</option>
+    </select>
+    <div class="rec-sub">Gilt nach der Ruhezeit aus den Core-Einstellungen („Auto-Logout“); die Person bleibt angemeldet. Ohne Rücksprung meldet das PDH nach dieser Zeit ab. Personen mit dem Recht „Startseite und Rücksprung selbst wählen“ können es für sich ändern.</div></div>
   <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
   <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button></div>
 </form>
@@ -67,6 +81,20 @@
     <input type="search" class="form-input" placeholder="Filtern…" aria-label="Prüfverantwortliche filtern" oninput="orgFilterMembers(this)" style="margin-bottom:6px">
     <div class="org-members"><label><input type="checkbox" name="officer_ids" value="u1" > Eva Muster</label><label><input type="checkbox" name="officer_ids" value="u2" > Max Chef</label></div>
   </div>
+  <div class="form-group" style="margin:0"><label class="form-label">Startseite nach der Anmeldung</label>
+    <select name="start_page" class="form-input">
+      <option value="default" >Wie die übergeordnete Abteilung, sonst Dashboard</option>
+      <option value="dashboard" >Dashboard</option>
+      <option value="leitstand" >Leitstand</option>
+    </select></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Rücksprung nach Ruhe (Leitstand als Bildschirmschoner)</label>
+    <select name="idle_target" class="form-input">
+      <option value="default" >Wie die übergeordnete Abteilung, sonst aus</option>
+      <option value="off" >Aus (nur die automatische Abmeldung)</option>
+      <option value="dashboard" >Dashboard</option>
+      <option value="leitstand" >Leitstand</option>
+    </select>
+    <div class="rec-sub">Gilt nach der Ruhezeit aus den Core-Einstellungen („Auto-Logout“); die Person bleibt angemeldet. Ohne Rücksprung meldet das PDH nach dieser Zeit ab. Personen mit dem Recht „Startseite und Rücksprung selbst wählen“ können es für sich ändern.</div></div>
   <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
   <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button></div>
 </form>
@@ -94,6 +122,20 @@
     <input type="search" class="form-input" placeholder="Filtern…" aria-label="Prüfverantwortliche filtern" oninput="orgFilterMembers(this)" style="margin-bottom:6px">
     <div class="org-members"><label><input type="checkbox" name="officer_ids" value="u1" > Eva Muster</label><label><input type="checkbox" name="officer_ids" value="u2" > Max Chef</label></div>
   </div>
+  <div class="form-group" style="margin:0"><label class="form-label">Startseite nach der Anmeldung</label>
+    <select name="start_page" class="form-input">
+      <option value="default" selected>Wie die übergeordnete Abteilung, sonst Dashboard</option>
+      <option value="dashboard" >Dashboard</option>
+      <option value="leitstand" >Leitstand</option>
+    </select></div>
+  <div class="form-group" style="margin:0"><label class="form-label">Rücksprung nach Ruhe (Leitstand als Bildschirmschoner)</label>
+    <select name="idle_target" class="form-input">
+      <option value="default" selected>Wie die übergeordnete Abteilung, sonst aus</option>
+      <option value="off" >Aus (nur die automatische Abmeldung)</option>
+      <option value="dashboard" >Dashboard</option>
+      <option value="leitstand" >Leitstand</option>
+    </select>
+    <div class="rec-sub">Gilt nach der Ruhezeit aus den Core-Einstellungen („Auto-Logout“); die Person bleibt angemeldet. Ohne Rücksprung meldet das PDH nach dieser Zeit ab. Personen mit dem Recht „Startseite und Rücksprung selbst wählen“ können es für sich ändern.</div></div>
   <div class="form-group" style="margin:0"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
   <div><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button></div>
 </form>
