@@ -101,6 +101,15 @@
     return b;
   }
 
+  // Im Menüband liegt das Feld frei über der Seite (das Band scrollt waagrecht und würde es abschneiden): unter dem Knopf, im Bild.
+  function placeFixed(btn, pop) {
+    if (!btn.closest || !btn.closest('.ribbon-slot')) { pop.style.top = pop.style.left = ''; return; }
+    var r = btn.getBoundingClientRect(), w = pop.offsetWidth || 0, vw = document.documentElement.clientWidth;
+    pop.style.top = Math.round(r.bottom + 4) + 'px';
+    pop.style.left = Math.max(8, Math.min(Math.round(r.left), vw - w - 8)) + 'px';
+    pop.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 16) + 'px';
+  }
+
   function mount(host, cfg) {
     var T = pdiT;
     var open = null;                       // { btn, pop }
@@ -126,6 +135,7 @@
         pop.textContent = '';
         build(pop, closeAll);
         pop.hidden = false; b.setAttribute('aria-expanded', 'true'); open = { btn: b, pop: pop };
+        placeFixed(b, pop);
         var first = pop.querySelector('input,textarea,button');
         if (first) first.focus();
       });
@@ -286,6 +296,44 @@
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error((j && j.error) || ''); return j; }); });
   }
 
-  G.PDHInsert = { T: pdiT, groups: groups, filter: filter, token: token, insertText: insertText, describeItem: describeItem, safeItems: safeItems, mount: mount, brandImage: brandImage };
+  // ---------- Menüband ----------
+
+  function saveButton() { return document.getElementById('dl-save') || document.getElementById('df-save') || document.getElementById('ds-save'); }
+
+  // Hängt die vom Designer gebauten Leisten in die Plätze des Menübands um (nur neuer Rahmen; sonst fehlen die Plätze und alles bleibt
+  // im Inhalt). Die Knöpfe sind dieselben Elemente, ihre Funktionen ändern sich nicht. Gibt true zurück, wenn umgehängt wurde.
+  function dock(doc) {
+    var rb = doc.querySelector('.ribbon');
+    if (!rb) return false;
+    var slot = function (n) { return rb.querySelector('[data-design-slot="' + n + '"]'); };
+    var menus = slot('menus'), ins = slot('insert'), tools = slot('tools'), bar = doc.getElementById('pdi-bar'), moved = false;
+    if (bar && menus && ins && bar.children.length >= 2) {
+      menus.appendChild(bar.children[0]); ins.appendChild(bar.children[0]); bar.hidden = true; moved = true;
+    }
+    if (tools) {
+      ['dl-tools', 'df-tools', 'ds-tools'].forEach(function (id) { var t = doc.getElementById(id); if (t) { tools.appendChild(t); moved = true; } });
+    }
+    return moved;
+  }
+
+  // „Speichern“ im Band löst den Speichern-Knopf des Designers aus und folgt dessen Sperre (frei erst bei Änderungen).
+  function wireSave() {
+    var b = saveButton();
+    if (!b) return;
+    var sync = function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.ribbon [data-ribbon-action="design-cmd"][data-ribbon-arg="save"]'), function (x) { x.disabled = !!b.disabled; });
+    };
+    sync();
+    if (typeof MutationObserver === 'function') new MutationObserver(sync).observe(b, { attributes: true, attributeFilter: ['disabled'] });
+    document.addEventListener('pdh:design', function (e) {
+      if (e.detail && e.detail.cmd === 'save' && !b.disabled) b.click();
+    });
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('DOMContentLoaded', function () { dock(document); wireSave(); });
+  }
+
+  G.PDHInsert = { dock: dock, T: pdiT, groups: groups, filter: filter, token: token, insertText: insertText, describeItem: describeItem, safeItems: safeItems, mount: mount, brandImage: brandImage };
   if (typeof module !== 'undefined' && module.exports) module.exports = G.PDHInsert;
 })(typeof window !== 'undefined' ? window : globalThis);

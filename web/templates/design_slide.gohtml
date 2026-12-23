@@ -16,14 +16,14 @@
 <div class="ds-wrap" data-doc="{{index .Boot "doc"}}">
   <div class="ds-bar">
     <strong class="ds-name">{{.Name}}</strong>
-    <button type="button" id="ds-save" class="btn btn-primary btn-small" disabled><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+    <button type="button" id="ds-save" class="btn btn-primary btn-small" disabled{{if .NewFrame}} hidden{{end}}><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
     <span id="ds-status" class="ds-status" role="status" aria-live="polite"></span>
     {{if .CanCreate}}
     <form method="post" action="/design/d/{{index .Boot "doc"}}/duplicate" class="ds-inline">
       <button type="submit" class="btn btn-small"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Folie duplizieren"}}</button>
     </form>
     {{end}}
-    {{with index (index .Boot "urls") "old"}}<a class="btn btn-small" href="{{.}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>{{end}}
+    {{if not .NewFrame}}{{with index (index .Boot "urls") "old"}}<a class="btn btn-small" href="{{.}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>{{end}}{{end}}
   </div>
   {{template "insert_bar" .}}
   <div id="ds-tools" class="ds-tools" role="toolbar" aria-label="{{t "Werkzeuge"}}"></div>

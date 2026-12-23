@@ -9,27 +9,42 @@
   </div>
 </div>
 {{end}}
-<div class="dw-grid">
+<div class="dw-center">
   <div class="dw-main">
+    {{with .Sel}}
+    <section class="dw-card" aria-labelledby="dw-props">
+      <h2 id="dw-props">{{t "Eigenschaften"}}</h2>
+      <dl>
+        <dt>{{t "Nummer"}}</dt><dd>{{.Number}}</dd>
+        <dt>{{t "Name"}}</dt><dd>{{.Name}}</dd>
+        <dt>{{t "Art"}}</dt><dd>{{.KindLabel}}</dd>
+        <dt>{{t "Abteilung"}}</dt><dd>{{.Dept}}</dd>
+        <dt>{{t "Stand"}}</dt><dd>{{.State}} · {{t "Revision"}} {{.Rev}}</dd>
+      </dl>
+      <div class="dw-acts">
+        {{if .Edit}}<a class="btn btn-small btn-primary" href="{{.Edit}}"><i class="ti ti-pencil"></i> {{t "Im Designer öffnen"}}</a>{{end}}
+        {{if .Old}}<a class="btn btn-small{{if not .Edit}} btn-primary{{end}}" href="{{.Old}}"><i class="ti ti-pencil"></i> {{t "Im alten Editor öffnen"}}</a>{{end}}
+      </div>
+      <p class="dw-why">{{if .CanEdit}}{{t "Gestalten: erlaubt"}}{{else}}{{t "Gestalten: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
+      <p class="dw-why">{{if .CanRelease}}{{t "Freigeben: erlaubt"}}{{else}}{{t "Freigeben: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
+      <p class="dw-why">{{if .CanDelete}}{{t "Löschen: erlaubt"}}{{else}}{{t "Löschen: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
+    </section>
+    {{else}}
     <section class="dw-card" aria-labelledby="dw-kinds">
       <h2 id="dw-kinds">{{t "Dokumentarten"}}</h2>
-      <p class="dw-lead">{{t "Ein Platz für alle Vorlagen: Folien, Etiketten, Formulare, Protokolle, Scheine und Mails. Der neue gemeinsame Editor wird Art für Art eingeführt; bis dahin gestaltest du in den bisherigen Editoren, die weiter funktionieren."}}</p>
-      <table class="dw-table">
-        <thead><tr><th>{{t "Art"}}</th><th class="dw-num">{{t "Dokumente"}}</th><th class="dw-num">{{t "im neuen Format"}}</th><th>{{t "Neuer Editor"}}</th>{{if not .HideOld}}<th>{{t "Alter Editor"}}</th>{{end}}</tr></thead>
-        <tbody>
-        {{range .Kinds}}<tr>
-          <td><a href="/design?art={{.Key}}">{{.Label}}</a></td>
-          <td class="dw-num">{{.Total}}</td>
-          <td class="dw-num">{{.Migrated}} {{t "von"}} {{.Total}}</td>
-          <td>{{if .Active}}<span class="badge badge-ok">{{t "aktiv"}}</span>{{else}}<span class="badge badge-muted">{{t "noch nicht aktiv"}}</span>{{end}}</td>
-          {{if not $.HideOld}}<td><a href="{{.Old}}">{{.OldLabel}}</a></td>{{end}}
-        </tr>{{end}}
-        </tbody>
-      </table>
-      <p class="dw-lead">{{t "Die alten Editoren werden erst ausgeblendet, wenn die neuen Editoren aktiv sind und alle Vorlagen im neuen Format vorliegen. Das legst du unten fest; die Rückfall-Schalter bleiben als Notbremse."}}</p>
+      <p class="dw-lead">{{t "Ein Platz für alle Vorlagen: Folien, Etiketten, Formulare, Protokolle, Scheine und Mails. Wähle links im Baum ein Dokument; es öffnet sich hier in der Mitte."}}</p>
+      <ul class="dw-kinds">
+        {{range .Kinds}}<li class="dw-kind">
+          <a class="dw-kind-name" href="/design?art={{.Key}}">{{.Label}}</a>
+          <span class="dw-kind-n">{{.Total}} {{t "Dokumente"}} · {{.Migrated}} {{t "von"}} {{.Total}} {{t "im neuen Format"}}</span>
+          {{if .Active}}<span class="badge badge-ok">{{t "aktiv"}}</span>{{else}}<span class="badge badge-muted">{{t "noch nicht aktiv"}}</span>{{end}}
+          {{if and (not $.NewFrame) (not $.HideOld)}}<a class="dw-kind-old" href="{{.Old}}">{{t "Alter Editor"}}: {{.OldLabel}}</a>{{end}}
+        </li>{{end}}
+      </ul>
+      <p class="dw-why">{{t "Gestalten"}}: {{if .CanEdit}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}} · {{t "Freigeben"}}: {{if .CanRelease}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}} · {{t "Löschen"}}: {{if .CanDelete}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}} · {{t "Verwalten"}}: {{if .CanAdmin}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}} · {{t "Globale Dashboards freigeben"}}: {{if .CanDashGlobal}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</p>
     </section>
-
-    {{with .Mig}}
+    {{end}}
+    {{if .Manage}}{{with .Mig}}
     <section class="dw-card" id="migrate" aria-labelledby="dw-mig">
       <h2 id="dw-mig">{{t "Alte Vorlagen übernehmen"}}</h2>
       <p class="dw-lead">{{t "Hier übernimmst du bestehende Vorlagen ins neue Format. Das PDH rechnet jede Vorlage um und prüft, dass sie danach unverändert aussieht und gleich druckt; sonst bleibt sie unberührt und steht mit dem Grund in der Liste. Freigegebenes wird nie überschrieben: Es entsteht eine neue Revision im Entwurf, die du wie gewohnt prüfst und freigibst."}}</p>
@@ -76,50 +91,23 @@
       <p class="dw-lead">{{t "Der Schalter wirkt nur, solange alles migriert und aktiv ist. Schaltest du einen Rückfall ein oder kommt eine Vorlage im alten Format dazu, erscheinen die Verweise in die alten Editoren sofort wieder."}}{{if and .Hide (not .Effective)}} <strong>{{t "Gerade wirkt er nicht."}}</strong>{{end}}</p>
       {{else}}<p class="dw-lead">{{t "Den Schalter stellt die Design-Administration ein."}}</p>{{end}}
     </section>
-    {{end}}
+    {{end}}{{end}}
 
+    {{if and .Kind (not .Sel)}}
     <section class="dw-card" aria-labelledby="dw-docs">
       <h2 id="dw-docs">{{t "Bibliothek"}}</h2>
       <table class="dw-table">
         <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Name"}}</th><th>{{t "Art"}}</th><th>{{t "Abteilung"}}</th><th>{{t "Stand"}}</th></tr></thead>
         <tbody>
         {{range .Rows}}<tr>
-          <td><a href="/design?{{if $.Kind}}art={{$.Kind}}&amp;{{end}}doc={{.ID}}">{{.Number}}</a></td><td>{{.Name}}</td><td>{{.KindLabel}}</td><td>{{.Dept}}</td>
+          <td><a href="{{if .Edit}}{{.Edit}}{{else}}/design?art={{$.Kind}}&amp;doc={{.ID}}{{end}}">{{.Number}}</a></td><td>{{.Name}}</td><td>{{.KindLabel}}</td><td>{{.Dept}}</td>
           <td>{{.State}} <span class="muted">{{t "Revision"}} {{.Rev}}</span></td>
         </tr>{{else}}<tr><td colspan="5" class="muted">{{t "Keine Dokumente."}}</td></tr>{{end}}
         </tbody>
       </table>
       {{if .More}}<p class="muted">{{t "Es werden nur die ersten 500 gezeigt. Bitte im Baum eine Art wählen."}}</p>{{end}}
     </section>
-  </div>
-
-  <aside class="dw-card dw-props" aria-labelledby="dw-props">
-    <h2 id="dw-props">{{t "Eigenschaften"}}</h2>
-    {{with .Sel}}
-    <dl>
-      <dt>{{t "Nummer"}}</dt><dd>{{.Number}}</dd>
-      <dt>{{t "Name"}}</dt><dd>{{.Name}}</dd>
-      <dt>{{t "Art"}}</dt><dd>{{.KindLabel}}</dd>
-      <dt>{{t "Abteilung"}}</dt><dd>{{.Dept}}</dd>
-      <dt>{{t "Stand"}}</dt><dd>{{.State}} · {{t "Revision"}} {{.Rev}}</dd>
-    </dl>
-    <div class="dw-acts">
-      {{if .Edit}}<a class="btn btn-small btn-primary" href="{{.Edit}}"><i class="ti ti-pencil"></i> {{t "Im Designer öffnen"}}</a>{{end}}
-      {{if .Old}}<a class="btn btn-small{{if not .Edit}} btn-primary{{end}}" href="{{.Old}}"><i class="ti ti-pencil"></i> {{t "Im alten Editor öffnen"}}</a>{{end}}
-    </div>
-    <p class="dw-why">{{if .CanEdit}}{{t "Gestalten: erlaubt"}}{{else}}{{t "Gestalten: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
-    <p class="dw-why">{{if .CanRelease}}{{t "Freigeben: erlaubt"}}{{else}}{{t "Freigeben: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
-    <p class="dw-why">{{if .CanDelete}}{{t "Löschen: erlaubt"}}{{else}}{{t "Löschen: dafür fehlt dir das Recht in dieser Abteilung"}}{{end}}</p>
-    {{else}}
-    <p class="dw-lead">{{t "Wähle links im Baum ein Dokument. Hier erscheinen dann seine Eigenschaften."}}</p>
-    <dl>
-      <dt>{{t "Gestalten"}}</dt><dd>{{if .CanEdit}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</dd>
-      <dt>{{t "Freigeben"}}</dt><dd>{{if .CanRelease}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</dd>
-      <dt>{{t "Löschen"}}</dt><dd>{{if .CanDelete}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</dd>
-      <dt>{{t "Verwalten"}}</dt><dd>{{if .CanAdmin}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</dd>
-      <dt>{{t "Globale Dashboards freigeben"}}</dt><dd>{{if .CanDashGlobal}}{{t "erlaubt"}}{{else}}{{t "nicht erlaubt"}}{{end}}</dd>
-    </dl>
     {{end}}
-  </aside>
+  </div>
 </div>
 {{end}}

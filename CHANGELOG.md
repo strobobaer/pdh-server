@@ -16,6 +16,13 @@ im Kapitel „Versionen & Updates“ an.
 
 - Dringendes steht in allen Listen mit Vorgängen oben: Störungen, Tickets, Aufgaben und Wartungen mit Schweregrad bzw. Priorität Hoch oder Kritisch stehen immer ganz vorn, danach nach Fälligkeit (Überfälliges zuerst, ohne Termin zuletzt), bei gleichem Termin der ältere zuerst. Das gilt für die Vorgangslisten und das Board, den Baum, „Meine Vorgänge“, die Startseiten-Widgets, den Leitstand, das Anlagenterminal, die App, die Anlagen-Infoseite, die Zuweisungsseite und die Schnittstellen. Wo du selbst eine andere Sortierung wählst, gilt deine Wahl; erledigte und archivierte Vorgänge bleiben nach Abschlussdatum sortiert.
 
+## [0.82.365] – 2026-12-23
+
+### Geändert
+
+- Design: Der Baum bleibt auch in der Zeichenfläche links stehen, das Gestaltungswerkzeug liegt immer in der Mitte, und die Knopfleisten (Menüs, Variable einfügen, Mit KI vorschlagen, Schrift, Vorschau, Werkzeuge, Speichern) liegen im Menüband.
+- Design-Arbeitsplatz: Statt der großen Dokumentarten-Tabelle zeigt die Mitte eine knappe Übersicht; „Alter Editor“ steht am Baum-Eintrag und im Menüband, die Karte „Alte Vorlagen übernehmen“ erreichst du im Menüband unter „Verwaltung“.
+
 ## [0.82.364] – 2026-12-23
 
 ### Neu

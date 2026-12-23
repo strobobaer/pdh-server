@@ -65,3 +65,35 @@ test('Beschreibung des Vorschlags nennt Beschriftungen statt Schlüssel', () => 
   assert.equal(P.describeItem({ type: 'line' }, labels, T), 'Linie');
   assert.equal(P.describeItem({ type: 'barcode', field: 'infra' }, labels, T), 'Barcode: Anlage');
 });
+
+// Menüband: dock() hängt die Leisten in die Plätze um; ohne Band (klassischer Rahmen) bleibt alles stehen.
+function fakeEl(id) {
+  const e = { id, children: [], hidden: false, parent: null };
+  e.appendChild = (c) => { if (c.parent) c.parent.children = c.parent.children.filter((x) => x !== c); c.parent = e; e.children.push(c); return c; };
+  return e;
+}
+function fakeDoc(withRibbon) {
+  const bar = fakeEl('pdi-bar'), r1 = fakeEl('row1'), r2 = fakeEl('row2'), tools = fakeEl('dl-tools');
+  bar.appendChild(r1); bar.appendChild(r2);
+  const slots = { menus: fakeEl('menus'), insert: fakeEl('insert'), tools: fakeEl('tools') };
+  const ids = { 'pdi-bar': bar, 'dl-tools': tools };
+  return {
+    bar, r1, r2, tools, slots,
+    querySelector: (s) => (s === '.ribbon' && withRibbon ? { querySelector: (q) => slots[/data-design-slot="(\w+)"/.exec(q)[1]] } : null),
+    getElementById: (i) => ids[i] || null
+  };
+}
+test('dock hängt Menüs, Einfügen und Werkzeuge in die Plätze des Bands', () => {
+  const d = fakeDoc(true);
+  assert.equal(P.dock(d), true);
+  assert.deepEqual(d.slots.menus.children, [d.r1]);
+  assert.deepEqual(d.slots.insert.children, [d.r2]);
+  assert.deepEqual(d.slots.tools.children, [d.tools]);
+  assert.equal(d.bar.hidden, true);
+});
+test('dock ohne Menüband ändert nichts', () => {
+  const d = fakeDoc(false);
+  assert.equal(P.dock(d), false);
+  assert.equal(d.bar.children.length, 2);
+  assert.equal(d.bar.hidden, false);
+});
