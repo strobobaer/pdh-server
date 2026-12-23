@@ -64,7 +64,8 @@
     note.className = 'rec-sub';
     note.textContent = say('loading', '…');
     sec.appendChild(note);
-    panes.insertBefore(sec, panes.firstChild);
+    var col = leftBox(panes);
+    col.insertBefore(sec, col.firstChild);
     window.fetch(t.getAttribute('href'), { credentials: 'same-origin' }).then(function (r) {
       if (!r.ok) throw new Error('http ' + r.status);
       return r.text();
@@ -104,8 +105,20 @@
       p.insertBefore(h, p.firstChild);
     }
   }
+  // Behälter der angehakten Reiter in .rec-panes: ohne Raster unsichtbar (display:contents), im Rastermodus
+  // der Baustein „Info“ (pdh.css, worktree.css, pdh-stamm.js)
+  function leftBox(panes) {
+    var b = one(':scope > .rec-pin-col', panes);
+    if (b) return b;
+    b = document.createElement('div');
+    b.className = 'rec-pin-col';
+    b.setAttribute('data-block', 'info');
+    panes.insertBefore(b, panes.firstChild);
+    return b;
+  }
   function toPanes(panes, p, left) {
-    if (p.parentNode !== panes) panes.appendChild(p);
+    var host = left ? leftBox(panes) : panes;
+    if (p.parentNode !== host) host.appendChild(p);
     p.classList.remove('pin-docked');
     var h = one(':scope > .rec-pin-title', p);
     if (h && !p.dataset.pinCopy) p.removeChild(h);
@@ -126,7 +139,7 @@
   }
   function placeSplit(panes) {
     var s = one(':scope > .rec-pin-split', panes);
-    var first = one(':scope > .rec-pane.pin-left', panes);
+    var first = one('.rec-pane.pin-left', panes);
     if (!s || !first) return;
     var gap = parseFloat(getComputedStyle(panes).columnGap) || 0;
     var w = first.offsetWidth;
@@ -156,7 +169,7 @@
     s.setAttribute('aria-label', say('split', 'Breite der angehakten Reiter'));
     s.addEventListener('pointerdown', function (e) {
       if (e.button) return;
-      var first = one(':scope > .rec-pane.pin-left', panes);
+      var first = one('.rec-pane.pin-left', panes);
       if (!first) return;
       var x0 = e.clientX, w0 = first.offsetWidth;
       s.setPointerCapture(e.pointerId);
@@ -169,7 +182,7 @@
         s.removeEventListener('pointercancel', up);
         s.classList.remove('drag');
         document.documentElement.classList.remove('pin-dragging');
-        var f = one(':scope > .rec-pane.pin-left', panes);
+        var f = one('.rec-pane.pin-left', panes);
         if (f) saveW(Math.round(f.offsetWidth));
       }
       s.addEventListener('pointermove', mv);
@@ -179,7 +192,7 @@
     });
     s.addEventListener('dblclick', function () { setW(panes, 0, true); });
     s.addEventListener('keydown', function (e) {
-      var first = one(':scope > .rec-pane.pin-left', panes);
+      var first = one('.rec-pane.pin-left', panes);
       if (!first) return;
       var step = e.shiftKey ? 80 : 20, w = first.offsetWidth;
       if (e.key === 'ArrowLeft') w -= step;
@@ -222,7 +235,8 @@
     var active = activeKey(bar);
     var pins = read(bar), left = 0;
     var tabs = tabsOf(bar);
-    var dock = !fetchMode && active === 'overview' ? one('[data-pin-dock]') : null;
+    // im Rastermodus gibt es keine Andockfläche: die angehakten Reiter stehen immer in der Info
+    var dock = !fetchMode && active === 'overview' && !one('.wt.wt-raster') ? one('[data-pin-dock]') : null;
     if (fetchMode) {
       all('[data-pin-copy]', panes).forEach(function (c) {
         if (pins.indexOf(c.dataset.pinCopy) < 0 || c.dataset.pinCopy === active) c.parentNode.removeChild(c);
@@ -316,7 +330,8 @@
     layout(bar);
   }
 
-  window.pdhPins = { init: init, current: current, clear: clear, defaults: defaults };
+  function relayout() { var b = theBar(); if (b) layout(b); }
+  window.pdhPins = { init: init, current: current, clear: clear, defaults: defaults, relayout: relayout };
   // die Reiterflächen stehen erst nach diesem Skript im Quelltext: nach dem Parsen starten
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

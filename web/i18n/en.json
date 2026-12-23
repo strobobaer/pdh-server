@@ -6765,5 +6765,9 @@
  "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis.": "Delete this dashboard? Blocks in the control board then only show a notice.",
  "Noch kein Dashboard, das du sehen darfst.": "No dashboard yet that you may see.",
  "Name des neuen Dashboards": "Name of the new dashboard",
- "Dashboard anlegen": "Create dashboard"
+ "Dashboard anlegen": "Create dashboard",
+ "Kopfbereich": "Header area",
+ "Info (angehakte Reiter)": "Info (ticked tabs)",
+ "Das Formular im geöffneten Reiter speichern": "Save the form in the open tab",
+ "Änderungen im geöffneten Reiter verwerfen": "Discard changes in the open tab"
 }

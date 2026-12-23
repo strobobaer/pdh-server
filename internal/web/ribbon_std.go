@@ -103,6 +103,18 @@ func stdBar(b *BaseData, s *stdEdit) []ribbonItem {
 	return out
 }
 
+// recSaveItems: Speichern und Abbrechen des Formulars im offenen Reiter einer Detailseite (Stammseiten,
+// 0.82.368). Die Leiste bzw. der Knopf im Inhalt trägt .rec-actbar/.rec-actbtn und entfällt im neuen Rahmen
+// (pdh.css); pdh-std.js sendet das Formular bzw. verwirft die Eingaben. Ohne Änderung meldet die Statusleiste
+// „Keine Änderung …“. Seiten mit Standardgruppe (ribbon_std.go) melden stdSave/stdCancel statt dieser Tasten.
+func recSaveItems(b *BaseData) []ribbonItem {
+	l := func(s string) string { return tr(b.Lang, s) }
+	return []ribbonItem{
+		{Key: "rec-save", Label: l("Speichern"), Icon: "ti-device-floppy", Action: "std-save", Tip: l("Das Formular im geöffneten Reiter speichern")},
+		{Key: "rec-cancel", Label: l("Abbrechen"), Icon: "ti-x", Action: "std-cancel", Tip: l("Änderungen im geöffneten Reiter verwerfen")},
+	}
+}
+
 // defaultStd: Voreinstellung je Vorlage (Entwurf F2). Alle acht Tasten grau mit Grund; Cockpit
 // nur Speichern und Abbrechen, Aktion nur Abbrechen; Dienst und Druck ohne Gruppe. Seiten
 // überschreiben, was bei ihnen geht.

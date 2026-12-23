@@ -60,12 +60,149 @@ var rasterDefs = []rasterDef{
 }
 
 func rasterDefByKey(key string) (rasterDef, bool) {
-	for _, d := range rasterDefs {
-		if d.Key == key {
-			return d, true
+	for _, list := range [][]rasterDef{rasterDefs, rasterStammDefs} {
+		for _, d := range list {
+			if d.Key == key {
+				return d, true
+			}
 		}
 	}
 	return rasterDef{}, false
+}
+
+// ── Stammseiten mit Kombinationsansicht (0.82.368) ─────────────────────────────────
+// Auf Stammseiten (Anlage, Störung, Ticket, Aufgabe, Projekt, KVP, Rüstvorgang, Ersatzteil,
+// Benutzer, Wartungsauftrag, Lagerort, Hersteller, Messmittel, Prüfauftrag) zerfällt der
+// Baustein „Inhalt“ im Raster in drei eigene Bausteine: Kopfbereich (Seitenkopf, Meldungen,
+// Reiterleiste), Info (alle mit Haken angezeigten Reiter) und Allgemein (der geöffnete Reiter).
+// Die Vorgabe sieht aus wie bisher: Kopf oben durchgehend, links Info, rechts Allgemein. Das
+// Zerlegen der Seite macht pdh-stamm.js; ohne eigene oder Firmenanordnung bleibt alles wie vor
+// dem Rastermodus. Zwölf Zeilen, damit der Kopf nur einen Teil der Höhe nimmt.
+const rasterStammRows = 12
+
+// rasterStammDefs: Bausteine einer Stammseite (statt „Inhalt“). Der Kopfbereich ist der
+// Mindestbaustein und lässt sich nie ausblenden.
+var rasterStammDefs = []rasterDef{
+	{Key: "tree", Label: "Baum", Icon: "ti-binary-tree", MinSpan: 2, MinHeight: 2, On: true, Col: 1, Row: 1, Span: 3, High: rasterStammRows},
+	{Key: "kopf", Label: "Kopfbereich", Icon: "ti-layout-navbar", MinSpan: 4, MinHeight: 1, Fixed: true, On: true, Col: 4, Row: 1, Span: 9, High: 3},
+	{Key: "info", Label: "Info (angehakte Reiter)", Icon: "ti-layout-sidebar", MinSpan: 2, MinHeight: 2, On: true, Col: 4, Row: 4, Span: 4, High: 9},
+	{Key: "allgemein", Label: "Allgemein", Icon: "ti-forms", MinSpan: 3, MinHeight: 2, On: true, Col: 8, Row: 4, Span: 5, High: 9},
+	{Key: "kennzahlen", Label: "Kennzahlen", Icon: "ti-chart-bar", MinSpan: 2, MinHeight: 1, Col: 1, Row: 1, Span: 3, High: 2},
+	{Key: "schnellstart", Label: "Schnellstart", Icon: "ti-bolt", MinSpan: 2, MinHeight: 1, Col: 1, Row: 1, Span: 3, High: 2},
+}
+
+// rasterStammPages: Seitenkennungen (rasterKeyOf von BaseData.Page), deren Detailansichten die
+// Reiterleiste mit Haken tragen (Vorlage „rec-pins“). TestRasterStammPages hält die Liste mit den
+// Vorlagen zusammen.
+var rasterStammPages = map[string]bool{
+	"infrastructure": true, "faults": true, "tickets": true, "tasks": true, "projects": true, "kvp": true,
+	"setup": true, "inventory": true, "users": true, "maintenance": true, "storage": true, "directory": true,
+	"gauges": true, "lab": true,
+}
+
+// rasterStammSplit: hat die Seite die geteilte Anordnung (Kopf, Info, Allgemein statt Inhalt)?
+func rasterStammSplit(key string) bool { return rasterStammPages[key] }
+
+// rasterDefsFor: die Bausteine der Seite (Kennung wie rasterPageKey).
+func rasterDefsFor(key string) []rasterDef {
+	if rasterStammSplit(key) {
+		return rasterStammDefs
+	}
+	return rasterDefs
+}
+
+// rasterIsContent: gehört der Baustein zum Inhalt (nicht zu den Zusatzbausteinen)?
+func rasterIsContent(key string) bool {
+	switch key {
+	case "tree", "detail", "kopf", "info", "allgemein":
+		return true
+	}
+	return false
+}
+
+// rasterUpgrade: eine ältere Anordnung mit dem einen Baustein „Inhalt“ (detail) wird auf einer
+// Stammseite in Kopf, Info und Allgemein zerlegt – im selben Rechteck: oben der Kopf, darunter
+// links Info und rechts Allgemein. Enthält die Liste schon den Kopfbereich, bleibt sie unverändert.
+func rasterUpgrade(list []rasterBlock, avail []rasterDef) []rasterBlock {
+	has := map[string]bool{}
+	for _, d := range avail {
+		has[d.Key] = true
+	}
+	if !has["kopf"] {
+		return list
+	}
+	var det *rasterBlock
+	for i := range list {
+		switch list[i].Key {
+		case "kopf":
+			return list
+		case "detail":
+			det = &list[i]
+		}
+	}
+	if det == nil {
+		return list
+	}
+	d := *det
+	kh := d.Height / 4
+	if kh < 1 {
+		kh = 1
+	}
+	if d.Height-kh < 2 {
+		kh = 1
+	}
+	is := d.Span * 4 / 9
+	if d.Span-is < 3 {
+		is = d.Span - 3
+	}
+	if is < 2 {
+		is = 2
+	}
+	out := make([]rasterBlock, 0, len(list)+2)
+	for _, b := range list {
+		if b.Key == "detail" {
+			continue
+		}
+		out = append(out, b)
+	}
+	return append(out,
+		rasterBlock{Key: "kopf", Col: d.Col, Row: d.Row, Span: d.Span, Height: kh},
+		rasterBlock{Key: "info", Col: d.Col, Row: d.Row + kh, Span: is, Height: d.Height - kh},
+		rasterBlock{Key: "allgemein", Col: d.Col + is, Row: d.Row + kh, Span: d.Span - is, Height: d.Height - kh})
+}
+
+// rasterDetailUnion: das Rechteck aller sichtbaren Inhaltsbausteine einer Stammseite. Ohne
+// Aufteilung der Seite (z. B. die Liste ohne gewählten Eintrag) füllt der Inhalt dieses Rechteck.
+func rasterDetailUnion(list []rasterBlock) (rasterBlock, bool) {
+	var u rasterBlock
+	ok := false
+	c2, r2 := 0, 0
+	for _, b := range list {
+		if b.Hidden || (b.Key != "kopf" && b.Key != "info" && b.Key != "allgemein") {
+			continue
+		}
+		if !ok {
+			u, c2, r2, ok = b, b.Col+b.Span, b.Row+b.Height, true
+			continue
+		}
+		if b.Col < u.Col {
+			u.Col = b.Col
+		}
+		if b.Row < u.Row {
+			u.Row = b.Row
+		}
+		if e := b.Col + b.Span; e > c2 {
+			c2 = e
+		}
+		if e := b.Row + b.Height; e > r2 {
+			r2 = e
+		}
+	}
+	if !ok {
+		return rasterBlock{}, false
+	}
+	u.Key, u.Span, u.Height = "detail", c2-u.Col, r2-u.Row
+	return u, true
 }
 
 // rasterProgram: Grundanordnung (die feste Lage vor dem Rastermodus) für die verfügbaren Bausteine.
@@ -230,7 +367,7 @@ func rasterPack(list []rasterBlock, avail []rasterDef, first string) []rasterBlo
 		take(b.Row, b.Col, b.Span, b.Height)
 	}
 	out := make([]rasterBlock, 0, len(work))
-	for _, d := range rasterDefs {
+	for _, d := range avail {
 		for _, b := range work {
 			if b.Key == d.Key {
 				out = append(out, b)
@@ -263,6 +400,10 @@ func rasterStyle(list []rasterBlock) template.CSS {
 		sb.WriteString(";--rb-" + b.Key + "-c:" + itoa(b.Col) + " / span " + itoa(b.Span))
 		sb.WriteString(";--rb-" + b.Key + "-r:" + itoa(b.Row) + " / span " + itoa(b.Height))
 	}
+	if u, ok := rasterDetailUnion(list); ok { // Stammseite: ungeteilter Inhalt füllt das Rechteck der drei Bausteine
+		sb.WriteString(";--rb-detail-c:" + itoa(u.Col) + " / span " + itoa(u.Span))
+		sb.WriteString(";--rb-detail-r:" + itoa(u.Row) + " / span " + itoa(u.Height))
+	}
 	return template.CSS(sb.String())
 }
 
@@ -275,7 +416,7 @@ func rasterClass(list []rasterBlock) string {
 	for _, b := range list {
 		if b.Hidden {
 			s += " wt-rno-" + b.Key
-		} else if b.Key != "tree" && b.Key != "detail" {
+		} else if !rasterIsContent(b.Key) {
 			extra = true
 		}
 	}
@@ -438,9 +579,9 @@ func (b BaseData) Raster() rasterView {
 func rasterAvail(b *BaseData, tv *treeView) ([]rasterDef, []rasterExtra) {
 	var avail []rasterDef
 	var extras []rasterExtra
-	for _, d := range rasterDefs {
+	for _, d := range rasterDefsFor(rasterPageKey(b.Page)) {
 		switch d.Key {
-		case "tree", "detail":
+		case "tree", "detail", "kopf", "info", "allgemein":
 			avail = append(avail, d)
 		case "kennzahlen":
 			if len(tv.Chips) > 0 {
@@ -475,7 +616,7 @@ func buildRasterView(b *BaseData, tv *treeView, key string, own, firm []byte, ca
 		if json.Unmarshal(raw, &l) != nil || len(l) == 0 {
 			return nil, false
 		}
-		return rasterNormalize(l, avail), true
+		return rasterNormalize(rasterUpgrade(l, avail), avail), true
 	}
 	v := rasterView{Edit: true, CanFirm: canFirm, Extras: extras}
 	fallback, source := program, "program"

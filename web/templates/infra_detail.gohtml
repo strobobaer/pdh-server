@@ -221,7 +221,7 @@
       <div class="rec-sub" style="margin-top:3px">Terminal am Bedienplatz dieser Anlage. Im Reiter „HMI“ erscheint dann „Am Terminal zeigen“. Terminals einrichten: <a href="/core/settings/kiosk-terminals">Kiosk-Terminals</a>.</div></div>
     {{end}}
 
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+    <div{{if $.NewFrame}} class="rec-actbar"{{end}} style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
       <a class="btn" href="?tab=overview">Abbrechen</a>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </div>

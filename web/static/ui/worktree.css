@@ -141,6 +141,7 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
    schmal), am Handy (bis 760 px) bleiben Baum und Inhalt eigene Seiten, eingeblendete Bausteine
    stehen in fester Reihenfolge über der Liste (nur dann, Klasse wt-rextra vom Server bzw. Skript). */
 .wt-rb,.wt-rh{display:none}
+.wt-sb{display:contents} /* Kopf der Stammseite (pdh-stamm.js): ohne Raster unsichtbar */
 .wt.wt-raster.wt-rno-kennzahlen>[data-block="kennzahlen"],.wt.wt-raster.wt-rno-schnellstart>[data-block="schnellstart"]{display:none}
 .wt-rb-h{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-2);font-size:var(--fs-sm);font-weight:600;color:var(--text)}
 .wt-rb-h .ti{color:var(--muted)}
@@ -175,6 +176,21 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
   .wt-rh[data-rh="detail"]{grid-column:var(--rb-detail-c);grid-row:var(--rb-detail-r)}
   .wt-rh[data-rh="kennzahlen"]{grid-column:var(--rb-kennzahlen-c);grid-row:var(--rb-kennzahlen-r)}
   .wt-rh[data-rh="schnellstart"]{grid-column:var(--rb-schnellstart-c);grid-row:var(--rb-schnellstart-r)}
+  .wt-rh[data-rh="kopf"]{grid-column:var(--rb-kopf-c);grid-row:var(--rb-kopf-r)}
+  .wt-rh[data-rh="info"]{grid-column:var(--rb-info-c);grid-row:var(--rb-info-r)}
+  .wt-rh[data-rh="allgemein"]{grid-column:var(--rb-allgemein-c);grid-row:var(--rb-allgemein-r)}
+  /* Stammseiten (pdh-stamm.js): der Inhalt zerfällt in Kopf, Info (angehakte Reiter) und Allgemein (geöffneter Reiter).
+     .wt-main selbst trägt dann nichts mehr; Kopf, Info und Allgemein sind eigene Kästen auf dem Raster. */
+  .wt.wt-split>.wt-main{display:contents}
+  .wt.wt-split>.wt-main>.wt-sb,.wt.wt-split .rec-pin-col,.wt.wt-split .rec-panes>.rec-pane.active{display:block;min-width:0;min-height:0;overflow:auto;border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-4)}
+  .wt.wt-split>.wt-main>.wt-sb{grid-column:var(--rb-kopf-c,4 / span 9);grid-row:var(--rb-kopf-r,1 / span 3)}
+  .wt.wt-split .rec-panes,.wt.wt-split .rec-panes.has-pins{display:contents}
+  .wt.wt-split .rec-pin-col{grid-column:var(--rb-info-c,4 / span 4);grid-row:var(--rb-info-r,4 / span 9)}
+  .wt.wt-split .rec-pin-col:empty{display:none}
+  .wt.wt-split .rec-pin-col>.rec-pane.pin-left{margin-bottom:var(--sp-3)}
+  .wt.wt-split .rec-panes>.rec-pane.active{grid-column:var(--rbx-allgemein-c,var(--rb-allgemein-c,8 / span 5));grid-row:var(--rb-allgemein-r,4 / span 9)}
+  .wt.wt-split .rec-panes.has-pins>.rec-pin-split{display:none}
+  .wt.wt-split.wt-rno-info .rec-pin-col,.wt.wt-split.wt-rno-allgemein .rec-panes>.rec-pane.active{display:none}
   .wt-rh-bar{display:flex;align-items:center;gap:var(--sp-2);min-width:0;padding:var(--sp-1) var(--sp-2);background:var(--bg);color:var(--text);border-bottom:1px solid var(--border);border-radius:var(--r-m) var(--r-m) 0 0;font-size:var(--fs-sm);font-weight:600}
   .wt-rh-bar>.ti{color:var(--muted)}
   .wt-rh-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -198,6 +214,9 @@ html.pdh-embedded .wt-rb,html.pdh-embedded .wt-rh{display:none}
 html.pdh-embedded .wt.wt-raster>.wt-main{border:0}
 @media print{
   .wt-rb,.wt-rh{display:none}
+  .wt.wt-split>.wt-main,.wt.wt-split .rec-panes,.wt.wt-split .rec-pin-col{display:block}
+  .wt.wt-split .wt-sb,.wt.wt-split .rec-pin-col,.wt.wt-split .rec-panes>.rec-pane.active{border:0;padding:0;overflow:visible}
+.wt-sb{display:contents} /* Kopf der Stammseite (pdh-stamm.js): ohne Raster unsichtbar */
   .wt.wt-raster{padding:0}
   .wt.wt-raster>.wt-main{border:0;padding:0}
 }

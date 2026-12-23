@@ -296,6 +296,7 @@ ti-layout-align-right
 ti-layout-align-top
 ti-layout-board-split
 ti-layout-dashboard
+ti-layout-columns
 ti-layout-grid
 ti-layout-grid-add
 ti-layout-kanban

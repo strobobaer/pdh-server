@@ -115,26 +115,26 @@ func TestRasterPageKey(t *testing.T) {
 // mit eigener Anordnung Klasse und Lage; Firmenvorgabe als Rückfall; Lesefehler = Grundanordnung.
 func TestRasterViewSources(t *testing.T) {
 	tv := &treeView{Kind: "faults", Plural: "Störungen", Chips: []workChip{{Key: "open", Label: "Offen", Count: 3}}}
-	b := &BaseData{Page: "faults", Work: nil}
+	b := &BaseData{Page: "downtime", Work: nil}
 	own, _ := json.Marshal([]rasterBlock{{Key: "detail", Col: 1, Row: 1, Span: 12, Height: 6}, {Key: "tree", Hidden: true}})
 	firm, _ := json.Marshal([]rasterBlock{{Key: "kennzahlen", Col: 1, Row: 1, Span: 12, Height: 1}, {Key: "tree", Col: 1, Row: 2, Span: 3, Height: 5}, {Key: "detail", Col: 4, Row: 2, Span: 9, Height: 5}})
 
-	v := buildRasterView(b, tv, "faults", nil, nil, false)
+	v := buildRasterView(b, tv, "downtime", nil, nil, false)
 	if v.On || v.Class != "" || v.Style != "" || !v.Edit || v.Boot.Source != "program" {
 		t.Errorf("Grundanordnung: %+v", v)
 	}
 	if len(v.Extras) != 1 || v.Extras[0].Key != "kennzahlen" {
 		t.Errorf("Kennzahlen als weiterer Baustein erwartet: %+v", v.Extras)
 	}
-	v = buildRasterView(b, tv, "faults", own, nil, false)
+	v = buildRasterView(b, tv, "downtime", own, nil, false)
 	if !v.On || !v.HasOwn || v.Class != " wt-raster wt-rno-tree wt-rno-kennzahlen" || v.Boot.Source != "own" {
 		t.Errorf("eigene Anordnung: %+v", v)
 	}
-	v = buildRasterView(b, tv, "faults", nil, firm, true)
+	v = buildRasterView(b, tv, "downtime", nil, firm, true)
 	if !v.On || v.HasOwn || !v.HasFirm || v.Boot.Source != "firm" || !strings.Contains(string(v.Style), "--rb-kennzahlen-c:1 / span 12") {
 		t.Errorf("Firmenvorgabe: %+v", v)
 	}
-	v = buildRasterView(b, tv, "faults", []byte("kaputt"), firm, true)
+	v = buildRasterView(b, tv, "downtime", []byte("kaputt"), firm, true)
 	if v.Boot.Source != "firm" {
 		t.Errorf("kaputte eigene Anordnung: Firmenvorgabe erwartet, %q", v.Boot.Source)
 	}
@@ -143,7 +143,7 @@ func TestRasterViewSources(t *testing.T) {
 	slot := func(err error) *rasterSlot {
 		return &rasterSlot{load: func(string) ([]byte, []byte, error) { calls++; return own, nil, err }}
 	}
-	bd := BaseData{Page: "faults", raster: slot(nil)}
+	bd := BaseData{Page: "downtime", raster: slot(nil)}
 	if r := bd.Raster(); r.Edit || calls != 0 {
 		t.Errorf("ohne Baum darf nichts kommen: %+v", r)
 	}
@@ -271,7 +271,7 @@ func TestFrameRendersRaster(t *testing.T) {
 	}
 	own, _ := json.Marshal([]rasterBlock{{Key: "detail", Col: 1, Row: 1, Span: 12, Height: 6}, {Key: "tree", Hidden: true}})
 	arranged := mk(&rasterSlot{load: func(string) ([]byte, []byte, error) { return own, nil, nil }})
-	for _, want := range []string{`<div class="wt wt-raster wt-rno-tree" data-wt-kind="lager" data-wt-view="list" style="--wt-rows:6;--rb-detail-c:1 / span 12;--rb-detail-r:1 / span 6">`,
+	for _, want := range []string{`<div class="wt wt-raster wt-rno-tree" data-wt-kind="lager" data-wt-view="list" style="--wt-rows:6;--rb-kopf-c:1 / span 12;--rb-kopf-r:1 / span 1;--rb-info-c:1 / span 5;--rb-info-r:2 / span 5;--rb-allgemein-c:6 / span 7;--rb-allgemein-r:2 / span 5;--rb-detail-c:1 / span 12;--rb-detail-r:1 / span 6">`,
 		`class="wt-main" data-block="detail"`, `"source":"own"`} {
 		if !strings.Contains(arranged, want) {
 			t.Errorf("eigene Anordnung ohne %q", want)

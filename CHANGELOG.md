@@ -19,6 +19,16 @@ im Kapitel „Versionen & Updates“ an.
 - Vorgänge mit Schweregrad bzw. Priorität Hoch oder Kritisch sind jetzt auch in den Listen „Meine Vorgänge“ und „Wartungen“ der Startseite, im Reiter „Vorgänge“ einer Anlage, auf der Anlagen-Infoseite und auf der alten Startseite in der eingestellten Farbe und Stärke hinterlegt (Server-Einstellungen → Erscheinungsbild).
 - Einfache Ausklappfelder („Status“, „Bearbeiten“, „Verlauf“ u. a.) haben überall denselben Pfeil und Fokusrahmen.
 
+## [0.82.368] – 2026-12-23
+
+### Neu
+
+- Stammseiten lassen sich im Rastermodus feiner einteilen: Der Inhalt zerfällt in die drei Bausteine „Kopfbereich“ (Symbol, Name, Pfad, Meldungen, Reiterleiste), „Info (angehakte Reiter)“ und „Allgemein“ (der geöffnete Reiter). Jeden verschiebst und skalierst du einzeln unter Ansicht → Anpassen → Seite anordnen; die Anordnung gilt je Seitenart und Person. Vorgabe wie bisher: oben durchgehend der Kopf, links die Info, rechts Allgemein. Das gilt für Anlage, Störung, Ticket, Aufgabe, Projekt, KVP-Vorschlag, Rüstvorgang, Ersatzteil, Benutzer, Wartungsauftrag, Lagerort, Hersteller und Lieferant, Messmittel und Prüfauftrag; eine ältere Anordnung mit dem einen Baustein „Inhalt“ wird beim Anzeigen automatisch zerlegt.
+
+### Geändert
+
+- Speichern und Abbrechen der Stammdaten stehen im neuen Rahmen im Menüband (Gruppe „Bearbeiten“) statt unten im Formular – bei Anlage, Ersatzteil, Lagerort, Benutzer sowie im Reiter „Bearbeiten“ von Störung, Ticket und Aufgabe. Die Tasten werden aktiv, sobald du ein Feld änderst; das „Leeren“ und „+“ an Auswahlfeldern bleibt am Feld. Die klassische Oberfläche ist unverändert.
+
 ## [0.82.367] – 2026-12-23
 
 ### Neu

@@ -169,7 +169,7 @@
           <p class="rec-sub" style="margin:var(--sp-1) 0 0">{{t "Ohne eigene Abteilung gilt die des übergeordneten Lagerorts. Unterorte erben die Abteilung."}}</p></div>
       </div>
       <p class="rec-sub" style="margin:var(--sp-1) 0 0">{{t "Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand."}}</p>
-      <div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-3);justify-content:flex-end;flex-wrap:wrap">
+      <div{{if $.NewFrame}} class="rec-actbar"{{end}} style="display:flex;gap:var(--sp-2);margin-top:var(--sp-3);justify-content:flex-end;flex-wrap:wrap">
         <button type="reset" class="btn"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</button>
         <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
       </div>
