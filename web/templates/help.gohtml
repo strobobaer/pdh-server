@@ -6933,13 +6933,50 @@ curl -fsS -X PUT "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_record
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-link"></i> So koppelst du dein Telegram (Meine Kanäle)</b>
     <ol class="hb-steps">
-      <li>Im Benutzermenü <b>Meine Kanäle</b> öffnen und <b>Code erzeugen</b> drücken.</li>
+      <li>Im Benutzermenü <b>Meine Kanäle</b> öffnen und <b>Koppeln</b> drücken.</li>
       <li>Den Bot über den angezeigten Link in Telegram öffnen und die angezeigte Nachricht mit dem Code senden. Der Code gilt <b>10 Minuten</b> und nur einmal.</li>
       <li>Der Bot bestätigt die Kopplung. Danach ist nur „Mir zugewiesen“ eingeschaltet; weitere Hinweise (Alarm bei Störungen, Fälligkeiten, Antworten) stellst du selbst ein.</li>
       <li><b>Lösen</b> beendet die Kopplung; die Telegram-Kennung wird sofort gelöscht. Im Chat gehen auch <code>/stopp</code> und <code>/hilfe</code>.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-qrcode"></i> So koppelst du mit dem QR-Code</b>
+    <ol class="hb-steps">
+      <li>In <b>Meine Kanäle</b> bei Telegram <b>Koppeln</b> drücken. Neben dem Code erscheint ein <b>QR-Code</b>.</li>
+      <li>Öffne die Kamera deines Handys (oder in Telegram den Scanner) und halte sie auf den QR-Code. Telegram öffnet den Bot und koppelt dich selbst – du musst nichts abtippen.</li>
+      <li>Läuft der Code ab (nach 10 Minuten) oder war er ein Fehlversuch, drücke <b>Code erneuern</b>. Der alte Code ist dann sofort ungültig.</li>
+    </ol>
+    <p>Im QR-Code steckt nur dieser Einmal-Code, sonst nichts – kein Kennwort und kein Bot-Token. Er gilt nur für dein Konto. Zeige den Bildschirm nicht anderen, solange der Code gültig ist. Steht der Bot-Name nicht zur Verfügung, zeigt die Seite nur den Code als Text.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-send"></i> So meldest du eine Störung per Telegram</b>
+    <ol class="hb-steps">
+      <li>Sende dem Bot <code>/melden</code> (oder gleich <code>/melden Presse 3</code>).</li>
+      <li>Der Bot fragt nach der <b>Anlage</b>. Sende den Namen oder einen Teil davon. Bei mehreren Treffern antwortest du mit der Nummer. Du siehst nur Anlagen, an denen du auch im PDH melden darfst.</li>
+      <li>Darfst du Störungen <i>und</i> Tickets melden, fragt der Bot nach der Art: <b>1</b> = Störung, <b>2</b> = Ticket.</li>
+      <li>Schreibe in ein bis drei Sätzen, was los ist. Der Bot legt den Vorgang <b>in deinem Namen</b> an und antwortet mit der Nummer, z. B. <b>ST-0123</b>. Im Vorgang steht als Herkunft <b>Telegram</b>.</li>
+      <li><code>/abbrechen</code> bricht die Meldung ab. Ein Dialog, in dem du 15 Minuten nichts sendest, verfällt.</li>
+    </ol>
+    <p>Fotos und Dateien übernimmt der Bot noch nicht – bitte im PDH am Vorgang ergänzen. Je Person sind höchstens 5 Meldungen pro Stunde möglich. Du brauchst das Recht „Per Chat melden und kommentieren“ (<code>messenger.report</code>) und das Recht, das du auch im PDH zum Melden an dieser Anlage hast. Betrachter melden nicht per Bot.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-info-circle"></i> So fragst du deinen Status ab</b>
+    <ol class="hb-steps">
+      <li>Sende dem Bot <code>/status</code>.</li>
+      <li>Der Bot listet deine offenen Vorgänge: die dir <b>zugewiesenen</b> und die von dir <b>selbst gemeldeten</b>, mit Vorgangsnummer, Art, „hoch“ und Fälligkeit. Dringendes steht oben, danach nach Fälligkeit.</li>
+      <li>Es kommen höchstens <b>10 Zeilen</b>; der Rest steht als „… und n weitere“. Titel zeigt der Bot nur, wenn „Titel in Nachrichten“ eingeschaltet ist.</li>
+    </ol>
+    <p>Du siehst nur, was du auch in der Oberfläche siehst (Abteilung, Anlage im Bau).</p></div>
+  <div class="hb-howto"><b><i class="ti ti-send"></i> So antwortest du als Kommentar</b>
+    <ol class="hb-steps">
+      <li>Halte in Telegram eine Nachricht des Bots zu einem Vorgang (Hinweis oder Bestätigung einer Meldung) gedrückt und wähle <b>Antworten</b>.</li>
+      <li>Schreibe deinen Text. Er wird als <b>Kommentar am Vorgang</b> gespeichert, mit deinem Namen und dem Vermerk „(über Telegram)“. Der Bot bestätigt mit der Vorgangsnummer.</li>
+      <li>Fehlt dir das Recht, den Vorgang zu sehen oder zu kommentieren, oder ist er archiviert, sagt der Bot das freundlich und speichert nichts. Je Person sind höchstens 30 Kommentare pro Stunde möglich.</li>
+    </ol>
+    <p>Nur Antworten auf Nachrichten, die der Bot <b>dir</b> geschickt hat, zählen. Eine Antwort auf eine andere Nachricht oder aus einem nicht gekoppelten Konto wird nicht übernommen.</p></div>
   <p><b>Gut zu wissen:</b> Die Kopplung endet automatisch, wenn dein Konto gesperrt wird oder dein Einsatz (bei Zeitarbeitskräften) endet. Die Nachrichten erscheinen in deiner Sprache. Protokolle liegen 90 Tage, Warteschlangen 30 Tage. Pro Chat werden höchstens 30 Nachrichten pro Stunde gesendet; darüber fasst das PDH zusammen.</p>
-  <p><b>Rechte:</b> „Messenger nutzen“ (<code>messenger.use</code>, alle Rollen), „Messenger ansehen“, „einrichten“, „Verbindungen sperren“ und „Messenger verwalten“ (<code>messenger.admin</code>) für Verwaltende. Telegram erfährt die Kennung deines Chats und den Inhalt der Nachrichten – schreibe im Chat mit dem Bot nichts Vertrauliches.</p>
+  <p><b>Rechte:</b> „Messenger nutzen“ (<code>messenger.use</code>, alle Rollen), „Per Chat melden und kommentieren“ (<code>messenger.report</code>, alle Rollen, die „Messenger nutzen“ hatten), „Messenger ansehen“, „einrichten“, „Verbindungen sperren“ und „Messenger verwalten“ (<code>messenger.admin</code>) für Verwaltende. Wer den Bot nicht zum Melden nutzen soll, bekommt <code>messenger.report</code> in der Rolle entzogen.</p>
+  <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> Datenschutz – was der Bot sieht und speichert</b>
+    <ul class="hb-steps">
+      <li><b>Kanal:</b> Der Bot arbeitet nur mit Telegram. Telegram speichert Nachrichten auf eigenen Servern, auch im Ausland, und erfährt die Kennung deines Chats und den Inhalt der Nachrichten – <b>schreibe nichts Vertrauliches</b>. Die Nutzung ist freiwillig.</li>
+      <li><b>Was das PDH speichert:</b> die verschlüsselte Chat-Kennung (bis zum Lösen), einen Fingerabdruck davon, welche Hinweise du eingeschaltet hast und eine Merkliste der gesendeten Bot-Nachrichten (30 Tage, ohne Text). <b>Nachrichten, die du dem Bot schreibst, werden nicht gespeichert</b> – außer dem, was du ausdrücklich meldest oder kommentierst; das steht dann als normale Meldung bzw. Kommentar im Vorgang.</li>
+      <li><b>Protokoll:</b> „gemeldet“ und „kommentiert“ stehen mit Person und Art (nie mit Text) 90 Tage im Messenger-Protokoll.</li>
+      <li><b>Vor dem echten Einsatz</b> sind Betriebsrat und Datenschutzbeauftragte zu beteiligen (Hinweis: noch offen).</li>
+    </ul></div>
   {{template "hb-shots" (dict "Ref" (index $s "messenger") "Can" $can)}}
 </section>
 <section class="hb-ch" id="faq" data-title="Tipps &amp; häufige Fragen" data-pages="">

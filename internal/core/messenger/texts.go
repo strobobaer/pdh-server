@@ -139,13 +139,6 @@ var botText = map[string]map[string]string{
 		"tr": "Bağlantı kaldırıldı. Bildirimler artık buraya gelmez.",
 		"mk": "Врската е прекината. Известувањата повеќе не стигнаат тука.",
 	},
-	"help": {
-		"de": "Befehle: /start CODE koppelt, /hilfe zeigt diese Liste, /stopp löst die Kopplung. Melden und Antworten per Chat gibt es noch nicht.",
-		"en": "Commands: /start CODE links, /hilfe shows this list, /stopp removes the link. Reporting and replying by chat is not available yet.",
-		"ro": "Comenzi: /start COD conectează, /hilfe arată lista, /stopp șterge conectarea. Raportarea și răspunsul prin chat nu există încă.",
-		"tr": "Komutlar: /start KOD bağlar, /hilfe bu listeyi gösterir, /stopp bağlantıyı kaldırır. Sohbetle bildirme ve yanıtlama henüz yok.",
-		"mk": "Команди: /start КОД поврзува, /hilfe ја прикажува листата, /stopp ја прекинува врската. Пријавување и одговор преку чат сè уште нема.",
-	},
 	"test": {
 		"de": "PDH: Testnachricht. Die Verbindung funktioniert.",
 		"en": "PDH: Test message. The connection works.",

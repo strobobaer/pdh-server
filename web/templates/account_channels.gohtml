@@ -4,6 +4,10 @@
 <style>
 .ch-row{display:flex;gap:var(--sp-2, 8px);flex-wrap:wrap;align-items:center;margin:var(--sp-2, 8px) 0}
 .ch-code{font-size:24px;font-weight:700;letter-spacing:2px;font-family:var(--font-mono, monospace);padding:var(--sp-2, 8px) var(--sp-3, 12px);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-sm, 6px);display:inline-block}
+.ch-qrbox{display:flex;gap:var(--sp-4, 16px);flex-wrap:wrap;align-items:flex-start;margin:var(--sp-3, 12px) 0}
+.ch-qr{flex:0 0 auto;width:200px;max-width:100%;border:1px solid var(--border);border-radius:var(--r-sm, 6px);overflow:hidden;line-height:0}
+.ch-qr svg{display:block;width:100%;height:auto}
+.ch-qrtext{flex:1 1 220px;min-width:0}
 .ch-list{list-style:none;margin:0 0 var(--sp-3, 12px);padding:0;display:flex;flex-direction:column;gap:var(--sp-2, 8px)}
 </style>
 <div style="max-width:620px;margin:0 auto">
@@ -46,7 +50,22 @@
       {{if .CodeShown}}
         <p>{{t "Dein Code ist bis %s gültig. Öffne den Bot in Telegram und sende diese Nachricht:" .CodeUntil}}</p>
         <p><span class="ch-code">/start {{.CodeShown}}</span></p>
-        <p class="rec-sub">{{t "Oder auf dem Handy diesen Link öffnen:"}} <a href="{{.CodeLink}}" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">{{.CodeLink}}</a></p>
+        {{if .CodeLink}}
+        <div class="ch-qrbox">
+          {{if .CodeQR}}<div class="ch-qr" role="img" aria-label="{{t "QR-Code zum Koppeln mit Telegram"}}">{{.CodeQR}}</div>{{end}}
+          <div class="ch-qrtext">
+            <p><b><i class="ti ti-device-mobile"></i> {{t "Mit dem Handy scannen"}}</b></p>
+            <p class="rec-sub">{{t "Scanne den QR-Code mit der Kamera deines Handys. Telegram öffnet den Bot und koppelt dich."}}</p>
+            <p class="rec-sub">{{t "Oder auf dem Handy diesen Link öffnen:"}} <a href="{{.CodeLink}}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);word-break:break-all">{{.CodeLink}}</a></p>
+            <form method="post" action="/account/channels/telegram/code" style="margin:0">
+              {{if .CodeAssigned}}<input type="hidden" name="assigned" value="1">{{end}}
+              <button class="btn" type="submit"><i class="ti ti-refresh"></i> {{t "Code erneuern"}}</button>
+            </form>
+          </div>
+        </div>
+        {{else}}
+        <p class="rec-sub"><i class="ti ti-info-circle"></i> {{t "Der Link zum Bot ist gerade nicht verfügbar. Sende dem Bot die Nachricht von oben."}}</p>
+        {{end}}
         <p class="rec-sub">{{t "Danach diese Seite neu laden."}}</p>
       {{else}}
         <p class="rec-sub">{{t "Koppeln verbindet dein Telegram mit deinem PDH-Konto. Du bekommst einen Code, den du dem Bot sendest."}}</p>

@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.369] – 2026-12-23
+
+### Neu
+
+- Meine Kanäle: Beim Koppeln mit Telegram erscheint neben dem Code ein QR-Code. Mit der Handy-Kamera scannen öffnet Telegram den Bot und koppelt dich selbst, ohne Abtippen. Daneben stehen der Link als Text und der Knopf „Code erneuern“. Im QR-Code steckt nur der Einmal-Code (10 Minuten, einmal nutzbar, nur für dein Konto).
+- Telegram: Mit `/status` zeigt der Bot deine offenen Vorgänge – die dir zugewiesenen und die von dir gemeldeten – mit Vorgangsnummer, Art, „hoch“ und Fälligkeit; Dringendes steht oben, höchstens 10 Zeilen, der Rest als „… und n weitere“.
+- Telegram: Mit `/melden` meldest du im Chat eine Störung oder ein Ticket: Anlage wählen (nur Anlagen, an denen du auch im PDH melden darfst), Art wählen, Kurztext schreiben. Der Bot legt den Vorgang in deinem Namen an (Herkunft „Telegram“) und antwortet mit der Vorgangsnummer. `/abbrechen` bricht ab; Fotos übernimmt der Bot noch nicht.
+- Telegram: Wer auf eine Bot-Nachricht zu einem Vorgang antwortet, schreibt damit einen Kommentar an diesen Vorgang (mit dem Vermerk „über Telegram“). Der Bot bestätigt mit der Vorgangsnummer; ohne Recht am Vorgang sagt er freundlich ab.
+- Neues Recht „Per Chat melden und kommentieren“ (`messenger.report`), vergeben an alle Rollen, die „Messenger nutzen“ hatten. Am Vorgang zählen zusätzlich die Rechte wie in der Oberfläche; Betrachter melden und kommentieren nie per Bot.
+- Handbuch: Kapitel „Messenger (Telegram)“ mit „Mit dem QR-Code koppeln“, „Störung per Telegram melden“, „Status abfragen“, „Als Kommentar antworten“ und Hinweisen zum Datenschutz (Betriebsrat und Datenschutzbeauftragte sind vor dem echten Einsatz noch zu beteiligen).
+
+### Sicherheit
+
+- Telegram-Befehle: strenger Befehlsleser (nur bekannte Befehle), alle Eingaben werden bereinigt und gekürzt und immer als reiner Text behandelt (nie als Markup); höchstens 20 Nachrichten je Minute, 5 Meldungen und 30 Kommentare je Stunde und Person; Nachrichten nicht gekoppelter oder gesperrter Konten lösen nichts aus; der Bot-Token und Chat-Kennungen erscheinen nie in Protokollen.
+
 ## [0.82.368] – 2026-12-23
 
 ### Neu
