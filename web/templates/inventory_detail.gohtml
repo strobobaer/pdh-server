@@ -157,7 +157,7 @@
     </div>
     {{template "infra-tree-picker" (dict "TargetID" "part-infra-id" "SelectedLabelID" "part-infra-selected" "Label" "Anlage (Einbauort)" "Value" $p.InfraID "SelectedLabel" $p.InfraName)}}
 
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+    <div{{if $.NewFrame}} class="rec-actbar"{{end}} style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
       <a class="btn" href="?tab=overview">Abbrechen</a>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </div>

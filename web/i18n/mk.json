@@ -6765,5 +6765,9 @@
  "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis.": "Да се избрише оваа табла? Блоковите во контролниот центар потоа покажуваат само известување.",
  "Noch kein Dashboard, das du sehen darfst.": "Сè уште нема табла што смеете да ја гледате.",
  "Name des neuen Dashboards": "Име на новата табла",
- "Dashboard anlegen": "Креирај табла"
+ "Dashboard anlegen": "Креирај табла",
+ "Kopfbereich": "Заглавен дел",
+ "Info (angehakte Reiter)": "Инфо (штиклирани картички)",
+ "Das Formular im geöffneten Reiter speichern": "Зачувај го формуларот во отворената картичка",
+ "Änderungen im geöffneten Reiter verwerfen": "Отфрли ги промените во отворената картичка"
 }

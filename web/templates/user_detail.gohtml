@@ -402,7 +402,7 @@
     {{end}}
 
     {{if .CanAccount}}<div class="form-group" style="margin-top:12px"><label class="form-label">Notizen (dienstlich)</label><textarea name="notes" class="form-input" rows="3">{{$m.Notes}}</textarea></div>{{end}}
-    <div style="display:flex;justify-content:flex-end;gap:8px">
+    <div{{if $.NewFrame}} class="rec-actbar"{{end}} style="display:flex;justify-content:flex-end;gap:8px">
       <a class="btn" href="?tab=overview">Abbrechen</a>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </div>

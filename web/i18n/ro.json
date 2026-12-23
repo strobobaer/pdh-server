@@ -6765,5 +6765,9 @@
  "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis.": "Ștergeți acest tablou de bord? Blocurile din panoul central vor afișa apoi doar o notă.",
  "Noch kein Dashboard, das du sehen darfst.": "Încă nu există un tablou de bord pe care aveți voie să-l vedeți.",
  "Name des neuen Dashboards": "Numele noului tablou de bord",
- "Dashboard anlegen": "Creează tablou de bord"
+ "Dashboard anlegen": "Creează tablou de bord",
+ "Kopfbereich": "Zona de antet",
+ "Info (angehakte Reiter)": "Informații (file bifate)",
+ "Das Formular im geöffneten Reiter speichern": "Salvează formularul din fila deschisă",
+ "Änderungen im geöffneten Reiter verwerfen": "Renunță la modificările din fila deschisă"
 }
