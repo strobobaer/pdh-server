@@ -105,7 +105,7 @@
           <td data-l="Adresse im Datennetz">{{if .Addrs}}{{.Addrs}}{{else}}<span class="dn-note">noch nicht verbunden</span>{{end}}</td>
           <td data-l="Zuletzt gemeldet">{{if .Seen}}{{.Seen}}{{else}}<span class="dn-note">–</span>{{end}}</td>
           {{if $.CanAdmin}}<td data-l="Einmal-Schlüssel">{{if .HasKey}}<span class="dn-note" style="color:var(--green)"><i class="ti ti-check"></i> hinterlegt</span>{{end}}</td>
-          <td data-l="" class="dn-actions">{{if .Deletable}}<form method="POST" action="/datanet/servers/{{.Name}}/delete" onsubmit="return confirm('Server „{{.Name}}“ aus dem Datennetz des PDH entfernen? Das Gerät bei tailscale.com bleibt unberührt und muss dort selbst entfernt werden.')"><button class="btn btn-small btn-danger" type="submit" title="Nicht verbundenen Server entfernen"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}</td>{{end}}
+          <td data-l="" class="dn-actions">{{if .Deletable}}<form method="POST" action="/datanet/servers/{{.Name}}/delete" data-pdh-confirm="Server „{{.Name}}“ aus dem Datennetz des PDH entfernen? Das Gerät bei tailscale.com bleibt unberührt und muss dort selbst entfernt werden."><button class="btn btn-small btn-danger" type="submit" title="Nicht verbundenen Server entfernen"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}</td>{{end}}
         </tr>
       {{end}}
       </tbody>
