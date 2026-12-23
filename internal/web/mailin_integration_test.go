@@ -323,7 +323,7 @@ func TestMailinIngestIntegration(t *testing.T) {
 	if st, why := e.status("<m8@x>"); st != "discarded" || why != "own" {
 		t.Fatalf("eigene Adresse: %s/%s", st, why)
 	}
-	if st, why := e.status("<m9@x>"); st != "review" || why != "reply" {
+	if st, why := e.status("<m9@x>"); st != "review" || why != "reply_unknown" { // Bezugscode gehört zu keinem Vorgang
 		t.Fatalf("Antwort: %s/%s", st, why)
 	}
 	// verseuchter Anhang: Prüfliste, Datei nicht angelegt, nichts am Vorgang

@@ -97,11 +97,14 @@ func TestSubjectAndCode(t *testing.T) {
 	if RefTag("fault", "ABCD2345") != "[PDH-S-ABCD2345]" || RefTag("ticket", "ABCD2345") != "[PDH-T-ABCD2345]" {
 		t.Error("Marke")
 	}
-	if !WantsFault("Störung an Presse 2") || !WantsFault("STOERUNG Band") || WantsFault("Betriebsstörungsmeldung") && false {
-		t.Error("Störungswort")
+	if k, c := FindRef("AW: [PDH-S-ABCD2345] Presse"); k != "fault" || c != "ABCD2345" {
+		t.Errorf("FindRef Störung: %q %q", k, c)
 	}
-	if WantsFault("Frage zur Bestellung") {
-		t.Error("Störungswort zu großzügig")
+	if k, c := FindRef("AW: [PDH-T-ABCD2345] Presse"); k != "ticket" || c != "ABCD2345" {
+		t.Errorf("FindRef Ticket: %q %q", k, c)
+	}
+	if k, c := FindRef("Frage"); k != "" || c != "" {
+		t.Errorf("FindRef ohne Code: %q %q", k, c)
 	}
 }
 
@@ -126,27 +129,40 @@ func TestCheckAttachment(t *testing.T) {
 }
 
 func TestDecide(t *testing.T) {
-	base := Input{Known: true, AuthPass: true, Strict: true, Subject: "Pumpe", DefaultKind: "ticket", FaultKeyword: true}
+	base := Input{Known: true, AuthPass: true, Strict: true, Subject: "Pumpe", DefaultKind: "ticket"}
 	with := func(f func(*Input)) Input { i := base; f(&i); return i }
+	reply := func(f func(*Input)) Input {
+		return with(func(i *Input) { i.IsReply, i.ReplyOK, i.ReplyKind = true, true, "fault"; f(i) })
+	}
 	for name, c := range map[string]struct {
 		in   Input
 		want Decision
 	}{
-		"bekannt und echt":     {base, Decision{ActCreate, "", "ticket"}},
-		"Störungswort":         {with(func(i *Input) { i.Subject = "Störung Presse" }), Decision{ActCreate, "", "fault"}},
-		"Wort abgeschaltet":    {with(func(i *Input) { i.Subject = "Störung"; i.FaultKeyword = false }), Decision{ActCreate, "", "ticket"}},
-		"Vorgabe Störung":      {with(func(i *Input) { i.DefaultKind = "fault" }), Decision{ActCreate, "", "fault"}},
-		"gefälschter Absender": {with(func(i *Input) { i.AuthPass = false }), Decision{ActReview, ReasonAuthFail, "ticket"}},
-		"nicht streng":         {with(func(i *Input) { i.AuthPass = false; i.Strict = false }), Decision{ActCreate, "", "ticket"}},
-		"unbekannt":            {with(func(i *Input) { i.Known = false }), Decision{ActReview, ReasonUnknown, "ticket"}},
-		"unbekannt, geprüft":   {with(func(i *Input) { i.Known = false; i.AuthPass = true }), Decision{ActReview, ReasonUnknown, "ticket"}},
-		"Auto-Reply":           {with(func(i *Input) { i.Auto = true }), Decision{ActDiscard, ReasonAuto, ""}},
-		"eigene Adresse":       {with(func(i *Input) { i.Own = true }), Decision{ActDiscard, ReasonOwn, ""}},
-		"gesperrt":             {with(func(i *Input) { i.Blocked = true }), Decision{ActDiscard, ReasonBlocked, ""}},
-		"zu viele":             {with(func(i *Input) { i.RateExceeded = true }), Decision{ActDiscard, ReasonRate, ""}},
-		"Virus":                {with(func(i *Input) { i.Infected = true }), Decision{ActReview, ReasonVirus, "ticket"}},
-		"Antwort mit Code":     {with(func(i *Input) { i.IsReply = true }), Decision{ActReview, ReasonReply, "ticket"}},
-		"leer":                 {with(func(i *Input) { i.Empty = true }), Decision{ActReview, ReasonNoSubject, "ticket"}},
+		"bekannt und echt":               {base, Decision{ActCreate, "", "ticket"}},
+		"Störungswort":                   {with(func(i *Input) { i.KeywordKind = "fault" }), Decision{ActCreate, "", "fault"}},
+		"Ticketwort bei Vorgabe Störung": {with(func(i *Input) { i.DefaultKind = "fault"; i.KeywordKind = "ticket" }), Decision{ActCreate, "", "ticket"}},
+		"kein Wort":                      {with(func(i *Input) { i.KeywordKind = "" }), Decision{ActCreate, "", "ticket"}},
+		"Vorgabe Störung":                {with(func(i *Input) { i.DefaultKind = "fault" }), Decision{ActCreate, "", "fault"}},
+		"gefälschter Absender":           {with(func(i *Input) { i.AuthPass = false }), Decision{ActReview, ReasonAuthFail, "ticket"}},
+		"nicht streng":                   {with(func(i *Input) { i.AuthPass = false; i.Strict = false }), Decision{ActCreate, "", "ticket"}},
+		"unbekannt":                      {with(func(i *Input) { i.Known = false }), Decision{ActReview, ReasonUnknown, "ticket"}},
+		"unbekannt, geprüft":             {with(func(i *Input) { i.Known = false; i.AuthPass = true }), Decision{ActReview, ReasonUnknown, "ticket"}},
+		"Auto-Reply":                     {with(func(i *Input) { i.Auto = true }), Decision{ActDiscard, ReasonAuto, ""}},
+		"eigene Adresse":                 {with(func(i *Input) { i.Own = true }), Decision{ActDiscard, ReasonOwn, ""}},
+		"gesperrt":                       {with(func(i *Input) { i.Blocked = true }), Decision{ActDiscard, ReasonBlocked, ""}},
+		"zu viele":                       {with(func(i *Input) { i.RateExceeded = true }), Decision{ActDiscard, ReasonRate, ""}},
+		"Virus":                          {with(func(i *Input) { i.Infected = true }), Decision{ActReview, ReasonVirus, "ticket"}},
+		"Antwort ohne Treffer":           {with(func(i *Input) { i.IsReply = true }), Decision{ActReview, ReasonReply, "ticket"}},
+		"Antwort Code unbekannt":         {with(func(i *Input) { i.IsReply = true; i.ReplyWhy = ReasonReplyUnknown }), Decision{ActReview, ReasonReplyUnknown, "ticket"}},
+		"Antwort anhängen":               {reply(func(i *Input) {}), Decision{ActComment, ReasonComment, "fault"}},
+		"Antwort fremder Absender":       {reply(func(i *Input) { i.ReplyOK = false; i.ReplyWhy = ReasonReplyForeign }), Decision{ActReview, ReasonReplyForeign, "fault"}},
+		"Antwort abgeschlossen":          {reply(func(i *Input) { i.ReplyOK = false; i.ReplyWhy = ReasonReplyClosed }), Decision{ActReview, ReasonReplyClosed, "fault"}},
+		"Antwort gefälscht":              {reply(func(i *Input) { i.AuthPass = false }), Decision{ActReview, ReasonAuthFail, "fault"}},
+		"Antwort nicht streng":           {reply(func(i *Input) { i.AuthPass = false; i.Strict = false }), Decision{ActComment, ReasonComment, "fault"}},
+		"Antwort unbekannt":              {reply(func(i *Input) { i.Known = false }), Decision{ActReview, ReasonUnknown, "fault"}},
+		"Antwort gesperrt":               {reply(func(i *Input) { i.Blocked = true }), Decision{ActDiscard, ReasonBlocked, ""}},
+		"Antwort mit Virus":              {reply(func(i *Input) { i.Infected = true }), Decision{ActReview, ReasonVirus, "ticket"}},
+		"leer":                           {with(func(i *Input) { i.Empty = true }), Decision{ActReview, ReasonNoSubject, "ticket"}},
 	} {
 		if got := Decide(c.in); got != c.want {
 			t.Errorf("%s: %+v, erwartet %+v", name, got, c.want)

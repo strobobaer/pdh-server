@@ -879,19 +879,22 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="mailin" data-title="E-Mail-Eingang" data-pages="mailin mailin-settings">
   <h2><i class="ti ti-mail-opened"></i> E-Mail-Eingang</h2>
-  <p>Eine Mail an das Postfach des Betriebs (z. B. „stoerung@…“) wird zu einem <b>Ticket</b> oder einer <b>Störung</b>. Steht „Störung“ im Betreff, entsteht eine Störung, sonst ein Ticket. Der Vorgang trägt die Herkunft <b>E-Mail</b> und enthält die Mail als reinen Text (Bilder, Formatierung und Skripte aus der Mail werden nicht übernommen).</p>
+  <p>Eine Mail an das Postfach des Betriebs (z. B. „stoerung@…“) wird zu einem <b>Ticket</b> oder einer <b>Störung</b>. Welche Art entsteht, bestimmen die <b>Schlüsselwörter im Betreff</b>: Steht ein Störungswort darin (Vorgabe „Störung“), entsteht eine Störung, sonst die Art, die am Postfach als Vorgabe steht. Der Vorgang trägt die Herkunft <b>E-Mail</b> und enthält die Mail als reinen Text (Bilder, Formatierung und Skripte aus der Mail werden nicht übernommen).</p>
   <div class="hb-howto"><b><i class="ti ti-route"></i> Was mit einer Mail geschieht</b>
     <ul>
       <li><b>Bekannter Absender</b> (E-Mail-Adresse eines aktiven Benutzers) mit bestandener Absenderprüfung (SPF/DKIM/DMARC laut Microsoft): Der Vorgang wird sofort angelegt, der Absender bekommt eine <b>Eingangsbestätigung</b> mit einem Bezugscode im Betreff (z. B. <code>[PDH-T-ABCD2345]</code>).</li>
-      <li><b>Unbekannter Absender</b>, nicht bestandene Absenderprüfung, auffälliger Anhang oder eine Antwort auf einen bestehenden Vorgang: Die Mail landet in der <b>Prüfliste</b> und wartet auf eine Entscheidung. Es geht keine Bestätigung hinaus.</li>
-      <li><b>Verworfen</b> werden automatische Antworten (Abwesenheit, Zustellbericht), Mails von der eigenen Adresse, gesperrte Absender, doppelte Mails und Absender, die mehr als die erlaubte Zahl Mails pro Stunde schicken.</li>
+      <li><b>Antwort auf die Eingangsbestätigung</b> (der Bezugscode steht im Betreff): Antwortet der <b>Absender, der die Bestätigung bekam</b>, mit bestandener Absenderprüfung, hängt das PDH die Antwort als <b>Kommentar</b> an den Vorgang (der zitierte Verlauf wird abgeschnitten, Anhänge werden wie sonst geprüft und mit angehängt). Die zugewiesene Person bekommt einen Hinweis. Eine neue Bestätigung geht nicht hinaus. <b>Nicht automatisch</b> angehängt wird, wenn der Bezugscode zu keinem Vorgang passt, ein anderer Absender antwortet, der Vorgang abgeschlossen oder archiviert ist (Haken am Postfach) oder das Anhängen am Postfach ausgeschaltet ist – dann wartet die Mail in der Prüfliste.</li>
+      <li><b>Unbekannter Absender</b>, nicht bestandene Absenderprüfung, auffälliger Anhang oder eine Antwort, die nicht automatisch angehängt wird: Die Mail landet in der <b>Prüfliste</b> und wartet auf eine Entscheidung. Es geht keine Bestätigung hinaus.</li>
+      <li><b>Verworfen</b> werden automatische Antworten (Abwesenheit, Zustellbericht), Mails von der eigenen Adresse, Mails gesperrter Adressen oder Domains, doppelte Mails und Absender, die mehr als die erlaubte Zahl Mails pro Stunde schicken.</li>
       <li><b>Anhänge</b> werden auf Dateiart und Größe geprüft und von einem Virenscanner untersucht. Erlaubt sind Bilder, PDF, Word, Excel, Text und CSV. Ausführbare Dateien, Archive und Webseiten werden nie übernommen. <b>Ist kein Virenscanner eingetragen, bleiben alle Anhänge gesperrt</b> – die Mail wird trotzdem angelegt.</li>
     </ul></div>
   <div class="hb-howto"><b><i class="ti ti-checklist"></i> So entscheidest du über Mails in der Prüfliste</b>
     <ol class="hb-steps">
       <li><b>Vorgänge → E-Mail-Eingang</b> öffnen. Du brauchst das Recht „E-Mail-Eingang: Prüfliste“ in allen Abteilungen.</li>
       <li>Eine Mail mit <b>Ansehen</b> öffnen. Oben steht, warum sie hier wartet und ob die Absenderprüfung bestanden wurde. Anhänge lassen sich nur herunterladen, wenn der Virenscanner sie freigegeben hat.</li>
-      <li><b>Ticket anlegen</b> oder <b>Störung anlegen</b> übernimmt die Mail (der Absender steht als Meldender im Vorgang). <b>Verwerfen</b> löscht Text und Dateien. <b>Absender sperren</b> verwirft die Mail und weist weitere Mails dieser Adresse ab.</li>
+      <li><b>Ticket anlegen</b> oder <b>Störung anlegen</b> übernimmt die Mail (der Absender steht als Meldender im Vorgang). <b>Verwerfen</b> löscht Text und Dateien. <b>Absender sperren</b> verwirft die Mail und weist weitere Mails dieser Adresse ab, <b>Domain sperren</b> alle Adressen der Domain des Absenders.</li>
+      <li>Ist die Mail eine Antwort auf einen noch vorhandenen Vorgang, steht oben ein Link auf den Vorgang und der Knopf <b>Als Kommentar anhängen</b>: Der Text erscheint als Kommentar von dir, mit dem Hinweis, von wem die Mail kam.</li>
+      <li>Unten auf der Seite listet <b>Gesperrte Absender</b> alle Sperren.</li>
     </ol>
     Neue Mails in der Prüfliste melden sich bei den <b>Brokern für den E-Mail-Eingang</b>. Das ist ein eigener Haken in den Stammdaten des Benutzers (neben den vier anderen Brokern). Ist keiner gesetzt, benachrichtigt das PDH die Broker für Tickets und Störungen, danach die Administratoren – jeweils nur Personen, die die Prüfliste auch bearbeiten dürfen. Der Haken allein gibt keinen Zugriff.</div>
   <div class="hb-howto"><b><i class="ti ti-settings"></i> So richtest du das Postfach ein</b>
@@ -902,8 +905,25 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Postfach prüfen</b> liest den Posteingang (ändert nichts), <b>Testmail an mich</b> prüft das Senden, <b>Jetzt abholen</b> startet einen Durchgang. Danach <b>Postfach eingeschaltet</b> ankreuzen und speichern.</li>
     </ol>
     Verarbeitete Mails verschiebt das PDH in den Ordner „PDH verarbeitet“ des Postfachs. Löschst du ein Postfach hier, bleiben die angelegten Tickets und Störungen erhalten.</div>
+  <div class="hb-howto"><b><i class="ti ti-tags"></i> So stellst du ein, ob Ticket oder Störung entsteht</b>
+    <ol class="hb-steps">
+      <li><b>Vorgänge → E-Mail-Eingang → Postfach einrichten</b>, Postfach <b>Bearbeiten</b>.</li>
+      <li>Unter <b>Störungswörter</b> stehen die Wörter, die eine Störung anlegen (durch Komma getrennt, Vorgabe „Störung, Storung“). Sie zählen als ganzes Wort, auch in der Mehrzahl; Groß-/Kleinschreibung und Umlaute spielen keine Rolle. Mit dem Haken <b>Störungswörter im Betreff legen eine Störung an</b> schaltest du sie ein oder aus.</li>
+      <li>Unter <b>Ticketwörter</b> stehen Wörter, die ein Ticket anlegen – sinnvoll, wenn die Vorgabe des Postfachs „Störung“ ist. Treffen beide Arten zu, gilt <b>Störung</b>, damit keine Störung als Ticket untergeht.</li>
+      <li>Mit den Haken darunter bestimmst du, ob Antworten auf die Bestätigung als Kommentar angehängt werden und ob das auch bei abgeschlossenen Vorgängen gilt.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-ban"></i> So sperrst du Absender und Domains</b>
+    <ol class="hb-steps">
+      <li><b>Postfach einrichten</b>, Abschnitt <b>Gesperrte Absender</b> (Recht „E-Mail-Eingang: Administrator“): Adresse (<code>max@firma.de</code>) oder Domain (<code>firma.de</code>) eintragen, optional einen Grund, <b>Absender sperren</b>.</li>
+      <li>Mails gesperrter Adressen und Domains werden verworfen, ohne dass Text gespeichert wird. <b>Sperre aufheben</b> nimmt den Eintrag wieder heraus.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-calendar-time"></i> So lange bleiben Mails gespeichert</b>
+    <ol class="hb-steps">
+      <li>Mails enthalten persönliche Daten. Deshalb räumt das PDH <b>einmal am Tag</b> auf. Unter <b>Postfach einrichten → Aufbewahrung</b> stellst du drei Fristen in Tagen ein (0 = nie): <b>offene Mails der Prüfliste</b> werden nach Ablauf verworfen (Vorgabe 30 Tage), <b>verworfene Mails</b> werden nach Ablauf gelöscht (Vorgabe 30 Tage), der <b>Nachweis angelegter Mails</b> samt Text und Dateien wird nach Ablauf gelöscht (Vorgabe 365 Tage).</li>
+      <li>Angelegte Tickets und Störungen und ihre Anhänge bleiben immer erhalten. Nach dem Löschen des Nachweises führt ein Bezugscode alter Mails nicht mehr zum Vorgang; Antworten darauf landen dann in der Prüfliste.</li>
+      <li><b>Jetzt aufräumen</b> startet den Lauf sofort; darunter steht das Ergebnis des letzten Laufs. Jeder Lauf steht auch im Server-Protokoll.</li>
+    </ol></div>
   {{template "hb-shots" (dict "Ref" (index $s "mailin") "Can" $can)}}
-  <p>Antworten auf die Bestätigung als Kommentar am Vorgang, eine Sperrliste mit Auswertung und das automatische Aufräumen alter Mails folgen in einem späteren Paket.</p>
 </section>
 <section class="hb-ch" id="tasks" data-title="Aufgaben &amp; Projekte" data-pages="tasks projects">
   <h2><i class="ti ti-list-check"></i> Aufgaben &amp; Projekte</h2>
