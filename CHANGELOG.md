@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.364] – 2026-12-23
+
+### Neu
+
+- Neuer Leitstand-Baustein „Dashboard“: Ein Dashboard einer Abteilung liegt als Seite im Leitstand – mit Auswahl nach Abteilung, Höhe und Überschrift. Jede Person sieht darin die Widgets mit ihren eigenen Rechten; wer das Dashboard nicht sehen darf (oder nicht angemeldet ist), bekommt nur den Hinweis „Kein Zugriff“.
+- Dashboards der Abteilungen: Unter Verwaltung → Leitstände legst du Dashboards je Abteilung an, benennst sie um und löschst sie. Das Raster stellst du wie die Startseite zusammen (auch mit dem Grafana-Widget); es gilt für alle, die das Dashboard sehen, und öffnet sich unter „Dashboards“ in der Liste.
+
+### Geändert
+
+- Die Verwaltungsseite eines Leitstands behält die Einstellungen der Bausteine „Grafana“ und „Dashboard“ beim Speichern (bisher gingen sie dort verloren).
+
+### Sicherheit
+
+- Die Sicht auf ein Dashboard wird bei jedem Aufruf geprüft (Seite, Widgets und Baustein im Leitstand), nie zwischengespeichert: Mitglieder der Abteilung und ihrer Unterabteilungen sowie Personen mit „Leitstand verwalten“ in der Abteilung sehen es, Administratoren mit Stammabteilung nur innerhalb ihrer Grenze. Wer den Leitstand bearbeitet, kann nur Dashboards wählen, die er selbst sehen darf. Anlegen, ändern und löschen verlangt „Leitstand verwalten“ in der Abteilung des Dashboards.
+
 ## [0.82.362] – 2026-12-22
 
 ### Neu

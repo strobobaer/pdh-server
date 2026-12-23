@@ -1,0 +1,36 @@
+{{template "base" .}}
+{{/* Dashboard einer Abteilung (dept_dashboards.go): Widget-Raster wie die Startseite, die Zusammenstellung gilt für alle,
+     die es sehen dürfen. Mit ?embed=1 ohne Rahmen als Baustein „Dashboard“ im Leitstand; ?bearbeiten=1 öffnet den
+     Raster-Editor (Widget hinzufügen, Speichern und Abbrechen im Menüband). */}}
+{{define "content"}}
+<div class="ls-raster dd-page"{{if .Editing}} data-edit-after="/dashboards/{{.Dash.ID}}"{{end}}>
+{{if .Editing}}<p class="ls-raster-hint">{{t "Widgets aus dem Katalog ins Raster ziehen oder mit + hinzufügen, am Griff verschieben, an der Ecke Größe ändern. Jede Person sieht die Widgets mit ihren eigenen Rechten."}}</p>{{end}}
+{{template "dw-grid" .}}
+</div>
+<link rel="stylesheet" href="{{uiURL "pdh-tiles.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-milestones.css"}}">
+<style>
+.dd-page .ls-raster-hint{font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--sp-2)}
+.dd-page .dw-bgpick,.dd-page .dw-cfg > label:has(+ .dw-bgpick){display:none}
+</style>
+{{if .Editing}}<script>
+window.addEventListener('load', function () {
+  if (typeof window.dwEdit === 'function') window.dwEdit(true);
+  // „Auf Vorgabe zurücksetzen“ leert das Dashboard – das gilt sofort für alle, die es sehen (auch im Leitstand).
+  var base = {{.WidgetBase}};
+  window.dwReset = async function () {
+    if (!confirm({{t "Dieses Dashboard leeren? Das gilt sofort für alle, die es sehen, auch im Leitstand."}})) return;
+    try {
+      var r = await fetch(base + '/widgets', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reset: true}), credentials: 'same-origin'});
+      var j = await r.json().catch(function () { return {}; });
+      if (!r.ok || !j.success) throw new Error(j.error || {{t "Nicht gespeichert."}});
+      location.href = {{printf "/dashboards/%s" .Dash.ID}};
+    } catch (e) { alert(e.message); }
+  };
+});
+</script>{{end}}
+{{end}}
+
+{{define "scripts"}}
+<script src="{{uiURL "pdh-mstl.js"}}"></script>
+{{end}}

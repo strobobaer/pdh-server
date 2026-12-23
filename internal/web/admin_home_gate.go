@@ -35,12 +35,12 @@ import (
 )
 
 // adminHomeRecordRe: Adressen von Datensätzen, die zu einer Abteilung gehören (Oberfläche und Schnittstelle).
-var adminHomeRecordRe = regexp.MustCompile(`(?i)^/(faults|tickets|tasks|projects|infrastructure|kvp|it|maintenance/tasks|maintenance/plans|storage|inventory/boms|inventory|gauges|a|design/d|(?:work|complete)/(?:fault|ticket|task|maintenance))/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/.*)?$`)
+var adminHomeRecordRe = regexp.MustCompile(`(?i)^/(faults|tickets|tasks|projects|infrastructure|kvp|it|maintenance/tasks|maintenance/plans|storage|inventory/boms|inventory|gauges|dashboards|a|design/d|(?:work|complete)/(?:fault|ticket|task|maintenance))/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/.*)?$`)
 
 var adminHomeRefType = map[string]string{
 	"faults": "fault", "tickets": "ticket", "tasks": "task", "projects": "project", "kvp": "kvp",
 	"it": "it_asset", "maintenance/tasks": "maintenance_task", "maintenance/plans": "maintenance_plan",
-	"infrastructure": "infrastructure", "storage": "storage", "inventory": "part", "inventory/boms": partBomRef, "gauges": gaugeRef,
+	"infrastructure": "infrastructure", "storage": "storage", "inventory": "part", "inventory/boms": partBomRef, "gauges": gaugeRef, "dashboards": deptDashRef,
 	// QR-Infoseite, Lesebereich und Abschluss-Assistent (0.82.308): /a/ ist eine Anlage, /work und /complete der Vorgang
 	"a": "infrastructure", "design/d": docRef, // Bild-Assets eines Dokuments (design_assets.go)
 	"work/fault": "fault", "work/ticket": "ticket", "work/task": "task", "work/maintenance": "maintenance_task",

@@ -131,6 +131,9 @@ func recordDeptQuery(refType string) string {
 	} else if refType == gaugeRef {
 		// Messmittel: eigene Abteilung, sonst die von Einsatz- und Aufbewahrungsort (Migration 269)
 		q = `SELECT department_id::text FROM gauge_department WHERE gauge_id = $1::uuid`
+	} else if refType == deptDashRef {
+		// Dashboard einer Abteilung (Migration 449): die eigene Abteilung
+		q = `SELECT department_id::text FROM department_dashboards WHERE id = $1::uuid`
 	} else if refType == partBomRef {
 		// Stückliste (Migration 432): die eigene Abteilung; ohne Abteilung gilt sie für alle mit dem Recht irgendwo
 		q = `SELECT department_id::text FROM part_boms WHERE id = $1::uuid AND department_id IS NOT NULL`
@@ -636,6 +639,8 @@ var gateRules = []gateRule{
 	// … Zuordnung speichern, neu anlegen und löschen (Abteilung des Leitstands und Ziel-Abteilung prüft der Handler)
 	gr(wPost, permLeitstand, "", false, `^/leitstaende(?:/new|`+gID+`(?:/delete)?)$`),
 	gr(wPost, permLeitstand, gateEverywhere, false, `^/leitstaende`+gID+`/default$`),
+	// Dashboards der Abteilungen: Zusammenstellung, Anlegen, Umbenennen, Löschen (Abteilung des Dashboards prüft der Handler, dept_dashboards.go)
+	gr(wPost, permLeitstand, "", false, `^/dashboards(?:/new|`+gID+`/(?:widgets|rename|delete))$`),
 	// Rastermodus: Firmenvorgabe der Anordnung einer Seite nur mit Oberflächen-Vorgaben überall (raster_web.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/ui/raster/[a-z][a-z0-9-]{0,32}/firm$`),
 	// Etiketten-Designer: Vorlagen gelten für das ganze Unternehmen (label_templates_web.go)

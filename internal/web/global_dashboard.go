@@ -201,6 +201,8 @@ type boardBlockView struct {
 	Doc    docView // Baustein „Dokumente“
 	// Baustein „Grafana“ (grafana_widget.go): Zustand und geprüfte Adresse des Rahmens
 	Grafana grafanaWidgetData
+	// Baustein „Dashboard“ (dept_dashboards.go): Zustand für die betrachtende Person und Adresse des Rahmens
+	Dash dashBlockData
 }
 
 func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board *leitstand) {
@@ -292,6 +294,11 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 			if v.FrameH == 0 {
 				v.FrameH = 360
 			}
+		}
+		if bl.Type == "dashboard" {
+			// Sicht der betrachtenden Person, bei jedem Aufbau geprüft: ohne Sicht nur ein Hinweis, nie Daten
+			v.Dash = h.dashBlockState(r, bl.Config, loggedIn)
+			v.FrameH = dashBlockHeight(bl.Config)
 		}
 		if bl.Type == "dokumente" {
 			v.Doc = h.docViewFor(ctx, bl.Config, 420)
