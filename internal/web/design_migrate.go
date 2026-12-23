@@ -10,6 +10,10 @@ package web
 //     oder für alle, Gleichheitsnachweis je Vorlage (die Definition wird geöffnet und gespeichert; bis auf die Kennungen der Objekte muss
 //     sie Byte für Byte gleich sein, sonst bleibt sie unberührt und wird mit Grund aufgeführt), Eintrag im Änderungsverlauf des Dokuments
 //     (Vermerk der Revision) und im Server-Protokoll. Freigegebenes wird nie überschrieben: Es entsteht eine neue Revision im Entwurf.
+//     Seit 0.82.376: mehrere Master gehen, wenn alle Seiten denselben nutzen; Firmenvorlagen mit Sperren gehen ohne Ableitungen
+//     (docLockGuard); Schichtplan und Mail ohne Angaben bekommen die mitgelieferten (designMigrateSpecial); scheitert nur der
+//     Gleichheitsnachweis, zeigt die Karte die Abweichungen und wandelt nach Bestätigung um (DesignMigrateForce, nie über „Alle“).
+//     Was der Designer nicht bearbeiten kann (Ableitung, Seiten mit verschiedenen Mastern), gilt nie als übernommen.
 //   - einen Schalter „Alte Editoren ausblenden“ (Einstellung design.hide_old_editors, Vorgabe aus). Er lässt sich nur einschalten,
 //     wenn (neue Editoren aktiv) UND (alle Vorlagen im neuen Format) gelten, und wirkt nur, solange beides weiter gilt; wird ein
 //     Rückfall-Schalter eingeschaltet oder kommt eine Vorlage im alten Format dazu, sind die Links sofort wieder da.
@@ -19,8 +23,12 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,10 +42,17 @@ const (
 	settingDesignHideOld = "design.hide_old_editors"
 	designMigTTL         = 30 * time.Second
 	designMigNote        = "Übernahme ins neue Format des Designers (nur Kennungen der Objekte ergänzt, sonst unverändert)"
+	designMigNoteForced  = "Übernahme ins neue Format des Designers mit bestätigten Abweichungen (Vorschau vor der Übernahme gesehen)"
 )
 
 // designMigIssue: ein Dokument in der Vorschau oder in der Liste der nicht übernehmbaren.
-type designMigIssue struct{ ID, Number, Name, Reason string }
+// Diffs/Lines/Force: scheiterte nur der Gleichheitsnachweis, steht hier, was sich ändern würde (Vorschau „Trotzdem umwandeln“).
+type designMigIssue struct {
+	ID, Number, Name, Reason string
+	Diffs                    []designMigDiff
+	Lines                    []string
+	Force                    bool
+}
 
 // designMigKind: Stand einer Dokumentart.
 type designMigKind struct {
@@ -101,14 +116,60 @@ func stripFormIDs(d document.Definition) document.Definition {
 // Designer ohne Änderung). Gleichheitsnachweis: ohne die Kennungen muss das Ergebnis der Ausgangsdefinition entsprechen und die Prüfung
 // der Freigabe dasselbe melden. Gibt die neue Definition zurück oder den Grund (deutsch), warum sie nicht übernommen wird.
 func designMigrateDef(doc *document.Document, def document.Definition) (document.Definition, string) {
+	t := designMigrateTry(doc, def)
+	switch {
+	case t.Why != "":
+		return def, t.Why
+	case t.ProofOnlyCheck():
+		return def, "Gleichheitsnachweis nicht erbracht: die Prüfung der Freigabe meldet nach dem Speichern anderes."
+	case len(t.Diffs) > 0:
+		return def, designMigProofFailed
+	}
+	return t.Merged, ""
+}
+
+// designMigProofFailed: der Grund, wenn der Gleichheitsnachweis scheitert (die Vorlage lässt sich dann nur bestätigt umwandeln).
+const designMigProofFailed = "Gleichheitsnachweis nicht erbracht: Öffnen und Speichern würde die Vorlage verändern."
+
+// designMigDiff: eine Abweichung, die das Öffnen und Speichern der Vorlage brächte (für die Vorschau „Trotzdem umwandeln“).
+// Part: page (Seite/Objekt), header, footer (Kopf/Fuß des Masters), master (Maße), check (Prüfung der Freigabe), doc (sonstiges).
+type designMigDiff struct {
+	Part                 string
+	Page, Obj            int // ab 1, 0 = keine Angabe
+	Field, Before, After string
+}
+
+// designMigTry: Ergebnis der Umrechnung. Why = harter Grund (nichts umgerechnet); Diffs = der Gleichheitsnachweis ist nicht erbracht,
+// Merged ist dann nur das, was nach Bestätigung gespeichert würde.
+type designMigTry struct {
+	Merged document.Definition
+	Why    string
+	Diffs  []designMigDiff
+}
+
+// ProofOnlyCheck: nur die Prüfung der Freigabe weicht ab, die Vorlage selbst bleibt gleich.
+func (t designMigTry) ProofOnlyCheck() bool {
+	if len(t.Diffs) == 0 {
+		return false
+	}
+	for _, d := range t.Diffs {
+		if d.Part != "check" {
+			return false
+		}
+	}
+	return true
+}
+
+// designMigrateTry rechnet um und sammelt, was dabei anders würde (Gleichheitsnachweis).
+func designMigrateTry(doc *document.Document, def document.Definition) designMigTry {
 	kind := document.Kind(doc.Kind)
 	fill := document.IsFill(kind)
 	if fill {
 		if why := formDesignable(doc, def); why != "" {
-			return def, why
+			return designMigTry{Why: why}
 		}
 	} else if why := docDesignable(doc, def); why != "" {
-		return def, why
+		return designMigTry{Why: why}
 	}
 	pages, header, footer := formBody(def)
 	in := formSaveIn{Header: header, Footer: footer}
@@ -125,49 +186,273 @@ func designMigrateDef(doc *document.Document, def document.Definition) (document
 		merged, err = mergeDocCanvas(def, docSaveIn{formSaveIn: in})
 	}
 	if err != nil {
-		return def, "Das Dokument lässt sich nicht umrechnen."
-	}
-	a, errA := document.Canonical(stripFormIDs(def))
-	b, errB := document.Canonical(stripFormIDs(merged))
-	if errA != nil || errB != nil || string(a) != string(b) {
-		return def, "Gleichheitsnachweis nicht erbracht: Öffnen und Speichern würde die Vorlage verändern."
-	}
-	if len(document.Validate(kind, def)) != len(document.Validate(kind, merged)) {
-		return def, "Gleichheitsnachweis nicht erbracht: die Prüfung der Freigabe meldet nach dem Speichern anderes."
+		return designMigTry{Why: "Das Dokument lässt sich nicht umrechnen."}
 	}
 	if !designFormatDone(merged) {
-		return def, "Das Dokument bekommt beim Speichern keine Kennungen."
+		return designMigTry{Why: "Das Dokument bekommt beim Speichern keine Kennungen."}
 	}
-	return merged, ""
+	t := designMigTry{Merged: merged}
+	sa, sb := stripFormIDs(def), stripFormIDs(merged)
+	a, errA := document.Canonical(sa)
+	b, errB := document.Canonical(sb)
+	if errA != nil || errB != nil {
+		return designMigTry{Why: "Das Dokument lässt sich nicht umrechnen."}
+	}
+	if string(a) != string(b) {
+		t.Diffs = designMigDiffs(a, b)
+		if len(t.Diffs) == 0 {
+			t.Diffs = []designMigDiff{{Part: "doc"}}
+		}
+	}
+	if nb, na := len(document.Validate(kind, def)), len(document.Validate(kind, merged)); nb != na {
+		t.Diffs = append(t.Diffs, designMigDiff{Part: "check", Before: strconv.Itoa(nb), After: strconv.Itoa(na)})
+	}
+	return t
 }
 
-// designMigClassify ordnet ein Dokument ein: "done", "todo" oder "blocked" (mit Grund). q: Datenbank oder Transaktion.
-func (h *Handler) designMigClassify(ctx context.Context, q document.Q, doc *document.Document) (string, string) {
+const designMigMaxDiffs = 25
+
+var (
+	designMigPagePath = regexp.MustCompile(`^pages\[(\d+)\]\.body\[(\d+)\](?:\.(.*))?$`)
+	designMigHeadPath = regexp.MustCompile(`^masters\[(\d+)\]\.(header|footer)\[(\d+)\](?:\.(.*))?$`)
+	designMigMastPath = regexp.MustCompile(`^masters\[(\d+)\](?:\.(.*))?$`)
+)
+
+// designMigDiffs vergleicht zwei kanonische Definitionen (JSON) und nennt die abweichenden Stellen.
+func designMigDiffs(a, b []byte) []designMigDiff {
+	var va, vb any
+	if json.Unmarshal(a, &va) != nil || json.Unmarshal(b, &vb) != nil {
+		return nil
+	}
+	var out []designMigDiff
+	var walk func(path string, x, y any)
+	add := func(path string, x, y any) {
+		d := designMigDiff{Part: "doc", Field: path, Before: designMigShow(x), After: designMigShow(y)}
+		if m := designMigPagePath.FindStringSubmatch(path); m != nil {
+			d.Part, d.Page, d.Obj, d.Field = "page", atoi1(m[1]), atoi1(m[2]), m[3]
+		} else if m := designMigHeadPath.FindStringSubmatch(path); m != nil {
+			d.Part, d.Page, d.Obj, d.Field = m[2], atoi1(m[1]), atoi1(m[3]), m[4]
+		} else if m := designMigMastPath.FindStringSubmatch(path); m != nil {
+			d.Part, d.Page, d.Field = "master", atoi1(m[1]), m[2]
+		}
+		out = append(out, d)
+	}
+	walk = func(path string, x, y any) {
+		if len(out) >= designMigMaxDiffs {
+			return
+		}
+		join := func(k string) string {
+			if path == "" {
+				return k
+			}
+			return path + "." + k
+		}
+		switch xv := x.(type) {
+		case map[string]any:
+			yv, ok := y.(map[string]any)
+			if !ok {
+				add(path, x, y)
+				return
+			}
+			keys := map[string]bool{}
+			for k := range xv {
+				keys[k] = true
+			}
+			for k := range yv {
+				keys[k] = true
+			}
+			for _, k := range slices.Sorted(maps.Keys(keys)) {
+				walk(join(k), xv[k], yv[k])
+			}
+		case []any:
+			yv, ok := y.([]any)
+			if !ok {
+				add(path, x, y)
+				return
+			}
+			for i := 0; i < max(len(xv), len(yv)); i++ {
+				var xi, yi any
+				if i < len(xv) {
+					xi = xv[i]
+				}
+				if i < len(yv) {
+					yi = yv[i]
+				}
+				walk(fmt.Sprintf("%s[%d]", path, i), xi, yi)
+			}
+		default:
+			if !reflect.DeepEqual(x, y) {
+				add(path, x, y)
+			}
+		}
+	}
+	walk("", va, vb)
+	return out
+}
+
+func atoi1(s string) int { n, _ := strconv.Atoi(s); return n + 1 }
+
+// designMigShow: ein Wert für die Anzeige (gekürzt).
+func designMigShow(v any) string {
+	if v == nil {
+		return "–"
+	}
+	var s string
+	switch t := v.(type) {
+	case string:
+		s = t
+	default:
+		raw, _ := json.Marshal(t)
+		s = string(raw)
+	}
+	if r := []rune(s); len(r) > 80 {
+		s = string(r[:80]) + "…"
+	}
+	return s
+}
+
+// designMigText: eine Abweichung als Zeile in der Sprache der Person.
+func designMigText(lang string, d designMigDiff) string {
+	var where string
+	switch d.Part {
+	case "page":
+		where = fmt.Sprintf("%s %d, %s %d", tr(lang, "Seite"), d.Page, tr(lang, "Objekt"), d.Obj)
+	case "header":
+		where = fmt.Sprintf("%s, %s %d", tr(lang, "Kopf"), tr(lang, "Objekt"), d.Obj)
+	case "footer":
+		where = fmt.Sprintf("%s, %s %d", tr(lang, "Fuß"), tr(lang, "Objekt"), d.Obj)
+	case "master":
+		where = tr(lang, "Master")
+	case "check":
+		return fmt.Sprintf("%s: %s → %s", tr(lang, "Offene Angaben der Prüfung vor der Freigabe"), d.Before, d.After)
+	default:
+		where = tr(lang, "Dokument")
+	}
+	if d.Field == "" && d.Before == "" && d.After == "" {
+		return where
+	}
+	return fmt.Sprintf("%s · %s: %s → %s", where, d.Field, d.Before, d.After)
+}
+
+// designMigClass: die Einordnung eines Dokuments. State: "done", "todo" oder "blocked"; Diffs gefüllt = der Gleichheitsnachweis ist
+// gescheitert, die Vorlage lässt sich nur nach Vorschau und ausdrücklicher Bestätigung umwandeln.
+type designMigClass struct {
+	State, Why string
+	Diffs      []designMigDiff
+}
+
+// designMigSpecialNeeded: ein Schichtplan oder eine Mail ohne Angaben (Plan oder Mail fehlt in der Definition)?
+func designMigSpecialNeeded(kind document.Kind, def document.Definition) bool {
+	switch document.DesignKind(kind) {
+	case document.DesignPlan:
+		return def.Plan == nil
+	case document.DesignMail:
+		return def.Mail == nil
+	}
+	return false
+}
+
+// designMigrateSpecial ergänzt bei einem Schichtplan oder einer Mail ohne Angaben die mitgelieferten. Gleichheit: Fehlt die Angabe,
+// druckt und versendet das PDH mit genau diesen Vorgaben (shiftTemplateFor, mailSpecFor) – es ändert sich nur, dass der Designer
+// sie öffnen kann.
+func designMigrateSpecial(doc *document.Document, def document.Definition) (document.Definition, string) {
 	kind := document.Kind(doc.Kind)
-	if !document.IsFill(kind) && document.DesignKind(kind) != document.DesignCanvas {
-		return "done", ""
+	if doc.BaseID != "" {
+		return def, "Eine Ableitung der Firmenvorlage bearbeitest du im bisherigen Editor."
+	}
+	raw, err := document.Canonical(def)
+	if err != nil {
+		return def, "Das Dokument lässt sich nicht umrechnen."
+	}
+	out, err := document.Decode(raw)
+	if err != nil {
+		return def, "Das Dokument lässt sich nicht umrechnen."
+	}
+	switch document.DesignKind(kind) {
+	case document.DesignPlan:
+		if out.Plan != nil {
+			return def, ""
+		}
+		spec := document.DefaultPlanSpec()
+		if shiftDocTemplateFromPlan(spec) != shiftDocTemplateDefault {
+			return def, "Gleichheitsnachweis nicht erbracht: die Vorgabe des Schichtplans weicht ab."
+		}
+		out.Plan = &spec
+	case document.DesignMail:
+		if out.Mail != nil {
+			return def, ""
+		}
+		spec := document.DefaultMailSpec(kind)
+		out.Mail = &spec
+	default:
+		return def, "Dieses Dokument gestaltest du nicht im Designer."
+	}
+	return out, ""
+}
+
+// designMigClassify ordnet ein Dokument ein (q: Datenbank oder Transaktion). Was der Designer nicht bearbeiten kann, gilt nie als
+// übernommen, auch wenn die Definition schon Kennungen trägt: Sonst ließen sich die alten Editoren ausblenden, obwohl die Vorlage nur
+// dort zu bearbeiten ist.
+func (h *Handler) designMigClassify(ctx context.Context, q document.Q, doc *document.Document) designMigClass {
+	kind := document.Kind(doc.Kind)
+	cls := document.DesignKind(kind)
+	if !document.IsFill(kind) && cls == "" {
+		return designMigClass{State: "done"}
 	}
 	num := doc.CurrentRev
 	if doc.OpenRev > 0 {
 		num = doc.OpenRev
 	}
 	if num == 0 {
-		return "blocked", "Das Dokument hat keine Revision."
+		return designMigClass{State: "done"} // ohne Revision gibt es nichts zu übernehmen und nichts zu drucken
 	}
 	rev, err := h.docStore().Revision(ctx, q, doc.ID, num)
 	if err != nil {
-		return "blocked", "Die Revision lässt sich nicht lesen."
+		return designMigClass{State: "blocked", Why: "Die Revision lässt sich nicht lesen."}
+	}
+	if cls == document.DesignPlan || cls == document.DesignMail {
+		if doc.BaseID != "" {
+			return designMigClass{State: "blocked", Why: "Eine Ableitung der Firmenvorlage bearbeitest du im bisherigen Editor."}
+		}
+		if !designMigSpecialNeeded(kind, rev.Def) {
+			return designMigClass{State: "done"}
+		}
+		if doc.OpenRev > 0 && doc.OpenState != document.StateDraft {
+			return designMigClass{State: "blocked", Why: "Die Revision ist in Prüfung. Nach Freigabe oder Rückgabe erneut übernehmen."}
+		}
+		if _, why := designMigrateSpecial(doc, rev.Def); why != "" {
+			return designMigClass{State: "blocked", Why: why}
+		}
+		return designMigClass{State: "todo", Why: "Die Angaben fehlen; die mitgelieferten werden ergänzt (Ausgabe wie bisher)."}
+	}
+	var why string
+	if document.IsFill(kind) {
+		why = formDesignable(doc, rev.Def)
+	} else if why = docDesignable(doc, rev.Def); why == "" {
+		why = docLockGuard(ctx, q, doc, rev.Def)
 	}
 	if designFormatDone(rev.Def) {
-		return "done", ""
+		if why != "" {
+			return designMigClass{State: "blocked", Why: why}
+		}
+		return designMigClass{State: "done"}
 	}
 	if doc.OpenRev > 0 && doc.OpenState != document.StateDraft {
-		return "blocked", "Die Revision ist in Prüfung. Nach Freigabe oder Rückgabe erneut übernehmen."
+		return designMigClass{State: "blocked", Why: "Die Revision ist in Prüfung. Nach Freigabe oder Rückgabe erneut übernehmen."}
 	}
-	if _, why := designMigrateDef(doc, rev.Def); why != "" {
-		return "blocked", why
+	if why != "" {
+		return designMigClass{State: "blocked", Why: why}
 	}
-	return "todo", ""
+	t := designMigrateTry(doc, rev.Def)
+	switch {
+	case t.Why != "":
+		return designMigClass{State: "blocked", Why: t.Why}
+	case t.ProofOnlyCheck():
+		return designMigClass{State: "blocked", Why: "Gleichheitsnachweis nicht erbracht: die Prüfung der Freigabe meldet nach dem Speichern anderes.", Diffs: t.Diffs}
+	case len(t.Diffs) > 0:
+		return designMigClass{State: "blocked", Why: designMigProofFailed, Diffs: t.Diffs}
+	}
+	return designMigClass{State: "todo"}
 }
 
 // designFallbackLabels: die Rückfall-Schalter, die den Betrieb auf den alten Weg lenken (Einstellung → Beschriftung).
@@ -213,9 +498,9 @@ func (h *Handler) designMigScan(ctx context.Context) *designMigState {
 		kind := p.Kind
 		k.Migratable = document.IsFill(kind) || document.DesignKind(kind) == document.DesignCanvas || document.IsLabel(kind) || kind == document.KindSlide
 		for _, d := range docs {
-			state, why := h.designMigClassify(ctx, h.db, d)
-			is := designMigIssue{ID: d.ID, Number: d.Number, Name: d.Name, Reason: why}
-			switch state {
+			c := h.designMigClassify(ctx, h.db, d)
+			is := designMigIssue{ID: d.ID, Number: d.Number, Name: d.Name, Reason: c.Why, Diffs: c.Diffs, Force: c.State == "blocked" && len(c.Diffs) > 0}
+			switch c.State {
 			case "done":
 				k.Done++
 			case "todo":
@@ -275,8 +560,10 @@ func (h *Handler) oldEditorsHidden(ctx context.Context) bool {
 
 // ---------- Ausführen ----------
 
-// designMigrateDoc übernimmt ein Dokument. changed=false mit Grund: nicht angefasst.
-func (h *Handler) designMigrateDoc(r *http.Request, id string) (changed bool, reason string, err error) {
+// designMigrateDoc übernimmt ein Dokument. changed=false mit Grund: nicht angefasst. force: auch wenn der Gleichheitsnachweis
+// scheitert – nur nach Vorschau und ausdrücklicher Bestätigung (DesignMigrateForce); alles andere (Rechte, Revision im Entwurf,
+// Freigegebenes bleibt) gilt unverändert.
+func (h *Handler) designMigrateDoc(r *http.Request, id string, force bool) (changed bool, reason string, err error) {
 	ctx := r.Context()
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -297,8 +584,10 @@ func (h *Handler) designMigrateDoc(r *http.Request, id string) (changed bool, re
 	if !h.designHas(r, permDesignEdit, doc) {
 		return false, "Dir fehlt das Recht „Design: gestalten und speichern“.", nil
 	}
-	if state, why := h.designMigClassify(ctx, tx, doc); state != "todo" {
-		return false, why, nil
+	class := h.designMigClassify(ctx, tx, doc)
+	forced := force && class.State == "blocked" && len(class.Diffs) > 0
+	if class.State != "todo" && !forced {
+		return false, class.Why, nil
 	}
 	actor := docActor(r)
 	var rev *document.Revision
@@ -310,12 +599,30 @@ func (h *Handler) designMigrateDoc(r *http.Request, id string) (changed bool, re
 	if err != nil {
 		return false, h.docMsg(r, err), nil
 	}
-	def, why := designMigrateDef(doc, rev.Def)
-	if why != "" {
-		return false, why, nil
+	var def document.Definition
+	switch {
+	case designMigSpecialNeeded(document.Kind(doc.Kind), rev.Def):
+		var why string
+		if def, why = designMigrateSpecial(doc, rev.Def); why != "" {
+			return false, why, nil
+		}
+	case forced:
+		t := designMigrateTry(doc, rev.Def)
+		if t.Why != "" {
+			return false, t.Why, nil
+		}
+		def = t.Merged
+	default:
+		var why string
+		if def, why = designMigrateDef(doc, rev.Def); why != "" {
+			return false, why, nil
+		}
 	}
 	note := rev.ChangeNote
-	if strings.TrimSpace(note) == "" {
+	switch {
+	case forced && (strings.TrimSpace(note) == "" || note == designMigNote):
+		note = designMigNoteForced
+	case strings.TrimSpace(note) == "":
 		note = designMigNote
 	}
 	if err := st.SaveDraft(ctx, tx, rev.ID, def, note, rev.EditedAt, actor); err != nil {
@@ -324,7 +631,7 @@ func (h *Handler) designMigrateDoc(r *http.Request, id string) (changed bool, re
 	if err := tx.Commit(ctx); err != nil {
 		return false, "", err
 	}
-	componentLog("design").Info().Str("dokument", doc.ID).Str("art", doc.Kind).Int("revision", rev.Rev).Str("von", getUser(r).ID).Msg("dokument ins neue format übernommen")
+	componentLog("design").Info().Str("dokument", doc.ID).Str("art", doc.Kind).Int("revision", rev.Rev).Bool("bestaetigt_mit_abweichungen", forced).Int("abweichungen", len(class.Diffs)).Str("von", getUser(r).ID).Msg("dokument ins neue format übernommen")
 	return true, "", nil
 }
 
@@ -369,7 +676,7 @@ func (h *Handler) DesignMigrate(w http.ResponseWriter, r *http.Request) {
 			}
 		default:
 			for _, is := range k.Todo {
-				changed, _, err := h.designMigrateDoc(r, is.ID)
+				changed, _, err := h.designMigrateDoc(r, is.ID, false)
 				switch {
 				case err != nil:
 					componentLog("design").Warn().Err(err).Str("dokument", is.ID).Msg("dokument übernehmen")
@@ -384,6 +691,37 @@ func (h *Handler) DesignMigrate(w http.ResponseWriter, r *http.Request) {
 	}
 	h.designMigForget()
 	componentLog("design").Info().Str("art", art).Int("übernommen", ok).Int("nicht", skip).Str("von", getUser(r).ID).Msg("vorlagen ins neue format übernommen")
+	http.Redirect(w, r, "/design?mig_ok="+strconv.Itoa(ok)+"&mig_skip="+strconv.Itoa(skip)+"#migrate", http.StatusSeeOther)
+}
+
+// DesignMigrateForce: POST /design/migrate/force – id=<Dokument>, confirm=1. Wandelt eine Vorlage um, bei der der Gleichheitsnachweis
+// gescheitert ist, nachdem die Person die Abweichungen in der Vorschau gesehen und bestätigt hat. Es entsteht wie sonst ein Entwurf
+// (Freigegebenes bleibt unverändert); ohne Bestätigung geschieht nichts.
+func (h *Handler) DesignMigrateForce(w http.ResponseWriter, r *http.Request) {
+	if !h.designAll(r, permDesignEdit) {
+		http.Error(w, tr(h.requestLang(r), "Dir fehlt das Recht „Design: gestalten und speichern“."), http.StatusForbidden)
+		return
+	}
+	if h.protoStandIn(r) {
+		http.Error(w, tr(h.requestLang(r), msgProtoStandIn), http.StatusForbidden)
+		return
+	}
+	id := r.FormValue("id")
+	if !isUUIDString(id) || r.FormValue("confirm") != "1" {
+		http.Redirect(w, r, "/design?mig_err=confirm#migrate", http.StatusSeeOther)
+		return
+	}
+	h.designMigForget()
+	changed, why, err := h.designMigrateDoc(r, id, true)
+	ok, skip := 0, 1
+	if err != nil {
+		componentLog("design").Warn().Err(err).Str("dokument", id).Msg("dokument mit bestätigten abweichungen übernehmen")
+	} else if changed {
+		ok, skip = 1, 0
+	} else {
+		componentLog("design").Info().Str("dokument", id).Str("grund", why).Msg("übernahme mit bestätigten abweichungen nicht möglich")
+	}
+	h.designMigForget()
 	http.Redirect(w, r, "/design?mig_ok="+strconv.Itoa(ok)+"&mig_skip="+strconv.Itoa(skip)+"#migrate", http.StatusSeeOther)
 }
 
@@ -455,6 +793,9 @@ func (h *Handler) designMigViewFor(r *http.Request, lang string) *designMigView 
 		out := make([]designMigIssue, 0, len(in))
 		for _, is := range in {
 			is.Reason = tr(lang, is.Reason)
+			for _, d := range is.Diffs {
+				is.Lines = append(is.Lines, designMigText(lang, d))
+			}
 			out = append(out, is)
 		}
 		return out
@@ -479,6 +820,8 @@ func (h *Handler) designMigViewFor(r *http.Request, lang string) *designMigView 
 	switch {
 	case q.Get("mig_err") == "hide":
 		v.Flash = "hide_denied"
+	case q.Get("mig_err") == "confirm":
+		v.Flash = "force_confirm"
 	case slices.Contains([]string{"hide_on", "hide_off"}, q.Get("mig_flash")):
 		v.Flash = q.Get("mig_flash")
 	}

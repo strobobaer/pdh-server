@@ -6798,5 +6798,17 @@
  "Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.": "Off: nothing changes. On: the whole row of a case takes the colour of its level (mixed with the row background so the text stays readable). Completed cases are always green – never red.",
  "Farbe des Farbschemas (Vorgabe)": "Colour scheme colour (default)",
  "Stärke (Transparenz) in Prozent": "Strength (transparency) in percent",
- "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Strength: 5 = very light, 60 = strong. Default: critical and high red (critical stronger), medium and low without colour."
+ "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Strength: 5 = very light, 60 = strong. Default: critical and high red (critical stronger), medium and low without colour.",
+ "Hier übernimmst du bestehende Vorlagen ins neue Format. Das PDH rechnet jede Vorlage um und prüft, dass sie danach unverändert aussieht und gleich druckt; sonst bleibt sie unberührt und steht mit dem Grund in der Liste. Scheitert nur diese Prüfung, zeigt dir die Liste die Unterschiede, und du kannst die Vorlage nach deiner Bestätigung trotzdem umwandeln. Freigegebenes wird nie überschrieben: Es entsteht eine neue Revision im Entwurf, die du wie gewohnt prüfst und freigibst.": "Here you convert existing templates to the new format. PDH converts each template and checks that it looks and prints the same afterwards; otherwise it stays untouched and appears in the list with the reason. If only this check fails, the list shows you the differences, and after your confirmation you can convert the template anyway. Released documents are never overwritten: a new revision is created as a draft, which you review and release as usual.",
+ "Trotzdem umwandeln (Vorschau)": "Convert anyway (preview)",
+ "So würde sich die Vorlage ändern. Die freigegebene Fassung bleibt unverändert; es entsteht ein Entwurf, den du prüfst und freigibst.": "This is how the template would change. The released version stays unchanged; a draft is created that you review and release.",
+ "Ich habe die Unterschiede gesehen und will die Vorlage trotzdem umwandeln.": "I have seen the differences and want to convert the template anyway.",
+ "Trotzdem umwandeln": "Convert anyway",
+ "Ohne Bestätigung wird nichts umgewandelt.": "Nothing is converted without confirmation.",
+ "Offene Angaben der Prüfung vor der Freigabe": "Open items of the release check",
+ "Dieses Formular hat keine Seiten oder keinen Master; es lässt sich nur im bisherigen Editor bearbeiten.": "This form has no pages or no master; it can only be edited in the previous editor.",
+ "Dieses Dokument hat keine Seiten oder keinen Master; es lässt sich nur im bisherigen Editor bearbeiten.": "This document has no pages or no master; it can only be edited in the previous editor.",
+ "Diese Firmenvorlage hat gesperrte Teile und es bauen Ableitungen darauf auf; sie lässt sich nur im bisherigen Editor bearbeiten.": "This company template has locked parts and derivations are based on it; it can only be edited in the previous editor.",
+ "Die Angaben fehlen; die mitgelieferten werden ergänzt (Ausgabe wie bisher).": "The details are missing; the supplied ones will be added (output as before).",
+ "Gleichheitsnachweis nicht erbracht: die Vorgabe des Schichtplans weicht ab.": "Equality proof failed: the default of the shift plan differs."
 }
