@@ -354,18 +354,22 @@
   </form>
 </div>
 <div class="card" style="margin-bottom:14px" id="hr-card">
-  <div class="card-title"><span><i class="ti ti-color-swatch"></i> Zeile bei Schweregrad hoch</span><span class="sc-sub">Farbe für das ganze Unternehmen – Vorgangslisten, Leitstand und das Widget „Aktuelle Störungen“</span></div>
-  <form method="post" action="/admin/branding/highrow" id="hr-form"{{if $.NewFrame}} data-settings-form="Zeilenfarbe"{{end}}>
+  <div class="card-title"><span><i class="ti ti-color-swatch"></i> Zeilenfarben nach Schweregrad</span><span class="sc-sub">Farbe und Stärke je Stufe für das ganze Unternehmen – Vorgangslisten, Leitstand und das Widget „Aktuelle Störungen“</span></div>
+  <form method="post" action="/admin/branding/highrow" id="hr-form"{{if $.NewFrame}} data-settings-form="Zeilenfarben"{{end}}>
     <div class="sc-grid" style="margin-bottom:6px">
-      <div class="sc-f"><label><input type="checkbox" name="on" value="1"{{if .Brand.HighRow.On}} checked{{end}}> Zeilen mit Schweregrad hoch einfärben</label>
-        <div class="help">Aus: nichts ändert sich. Ein: die gesamte Zeile von Vorgängen mit Schweregrad hoch oder kritisch trägt die Farbe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt).</div></div>
-      <div class="sc-f"><label for="hr-color">Farbe</label>
-        <input type="color" id="hr-color" name="color" value="{{.Brand.HighRow.ColorInput}}" style="width:60px;height:34px;padding:0;border:0;background:none;cursor:pointer">
-        <label class="help"><input type="checkbox" name="defcolor" value="1"{{if eq .Brand.HighRow.Color ""}} checked{{end}}> Rot des Farbschemas (Vorgabe)</label></div>
-      <div class="sc-f"><label for="hr-alpha">Stärke (Transparenz) in Prozent</label>
-        <input type="number" id="hr-alpha" name="alpha" min="5" max="60" step="1" value="{{.Brand.HighRow.Alpha}}" style="width:80px">
-        <div class="help">5 = sehr zart, 60 = kräftig; Vorgabe 22.</div></div>
+      <div class="sc-f"><label><input type="checkbox" name="on" value="1"{{if .Brand.HighRow.On}} checked{{end}}> Zeilen nach Schweregrad bzw. Priorität einfärben</label>
+        <div class="help">Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.</div></div>
     </div>
+    <div class="sc-grid" style="margin-bottom:6px">
+      {{range .Brand.HighRow.Levels}}{{if ne .Key "done"}}
+      <div class="sc-f" id="hr-{{.Key}}"><label><input type="checkbox" name="{{.Key}}_on" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>
+        <input type="color" id="hr-{{.Key}}-color" name="{{.Key}}_color" value="{{.ColorInput}}" aria-label="Farbe {{.Label}}" style="width:60px;height:34px;padding:0;border:0;background:none;cursor:pointer">
+        <label class="help"><input type="checkbox" name="{{.Key}}_defcolor" value="1"{{if eq .Color ""}} checked{{end}}> Farbe des Farbschemas (Vorgabe)</label>
+        <label class="help" for="hr-{{.Key}}-alpha">Stärke (Transparenz) in Prozent</label>
+        <input type="number" id="hr-{{.Key}}-alpha" name="{{.Key}}_alpha" min="5" max="60" step="1" value="{{.Alpha}}" style="width:80px"></div>
+      {{end}}{{end}}
+    </div>
+    <div class="help">Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.</div>
     <div class="sc-actions">
       <button class="btn" type="submit" name="reset" value="1"><i class="ti ti-restore"></i> Standard</button>
       {{if not $.NewFrame}}<button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}

@@ -89,10 +89,10 @@ func TestHighRowStyle(t *testing.T) {
 		t.Error("Vorgabe muss aus sein und nichts ausgeben")
 	}
 	css := (HighRowStyle{On: true, Color: "#aa0000"}).CSS()
-	if !strings.Contains(css, "--sev-hi:#aa0000") || !strings.Contains(css, ".sev-high-row") {
+	if !strings.Contains(css, "--sev-high:#aa0000") || !strings.Contains(css, ".sev-lv-high") {
 		t.Errorf("CSS: %q", css)
 	}
-	if (HighRowStyle{On: true, Color: "red;}body{x:y"}).CSS() != "" {
+	if strings.Contains((HighRowStyle{On: true, Color: "red;}body{x:y"}).CSS(), "red;}") {
 		t.Error("ungültige Farbe darf nie ausgegeben werden")
 	}
 	s := HighRowStyle{On: true, Color: " #ABCDEF "}
@@ -104,25 +104,72 @@ func TestHighRowStyle(t *testing.T) {
 		t.Error("HighRow der Zeile")
 	}
 	a := Appearance{Brand: Branding{HighRow: HighRowStyle{On: true, Color: "#aa0000"}}}
-	if !strings.Contains(string(a.CSS()), "--sev-hi:#aa0000") {
+	if !strings.Contains(string(a.CSS()), "--sev-high:#aa0000") {
 		t.Error("Appearance.CSS ohne Farbe")
 	}
-	if strings.Contains(string((Appearance{}).CSS()), "sev-hi") {
+	if strings.Contains(string((Appearance{}).CSS()), "sev-high") {
 		t.Error("ohne Einstellung keine Regel")
 	}
 	// Vorgabe: Rot des Farbschemas (--err), Stärke 22 %; eigene Stärke wird begrenzt
 	d := (HighRowStyle{On: true, Alpha: 22}).CSS()
-	if !strings.Contains(d, "--sev-hi:var(--err)") || !strings.Contains(d, "var(--sev-hi) 22%") {
+	if !strings.Contains(d, "--sev-high:var(--err)") || !strings.Contains(d, "var(--sev-high) 22%") {
 		t.Errorf("Vorgabe: %q", d)
 	}
-	if c := (HighRowStyle{On: true, Color: "#aa0000", Alpha: 40}).CSS(); !strings.Contains(c, "var(--sev-hi) 40%") {
+	if c := (HighRowStyle{On: true, Color: "#aa0000", Alpha: 40}).CSS(); !strings.Contains(c, "var(--sev-high) 40%") {
 		t.Errorf("Stärke: %q", c)
 	}
 	for _, bad := range []int{0, 4, 61, 900} {
 		s := HighRowStyle{On: true, Alpha: bad}
 		s.sanitize()
-		if s.Alpha != 22 || !strings.Contains(s.CSS(), "var(--sev-hi) 22%") {
+		if s.Alpha != 22 || !strings.Contains(s.CSS(), "var(--sev-high) 22%") {
 			t.Errorf("Stärke %d wird nicht begrenzt", bad)
 		}
+	}
+}
+// Stufen: kritisch/hoch/mittel/niedrig je Farbe und Stärke; erledigt ist grün, nie rot (Anwender 23.12.2026).
+func TestSeverityLevelStyles(t *testing.T) {
+	d := defaultHighRowStyle
+	d.On = true
+	css := d.CSS()
+	for _, want := range []string{".sev-lv-crit", "--sev-crit:var(--err)", "var(--sev-crit) 34%", ".sev-lv-high", "--sev-done:var(--ok)", "var(--sev-done) 18%"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("CSS ohne %q: %s", want, css)
+		}
+	}
+	if strings.Contains(css, ".sev-lv-med") || strings.Contains(css, ".sev-lv-low") {
+		t.Error("mittel und niedrig sind in der Vorgabe nicht gefärbt")
+	}
+	s := HighRowStyle{On: true, Med: SevLevel{On: true, Color: "#ffaa00", Alpha: 30}, Low: SevLevel{On: true}, HighOff: true}
+	s.sanitize()
+	css = s.CSS()
+	for _, want := range []string{"--sev-med:#ffaa00", "var(--sev-med) 30%", "--sev-low:var(--info)", "var(--sev-low) 22%"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("CSS ohne %q: %s", want, css)
+		}
+	}
+	if strings.Contains(css, ".sev-lv-high") || strings.Contains(css, ".sev-lv-crit") {
+		t.Error("ausgeschaltete Stufen dürfen nichts ausgeben")
+	}
+	if strings.Contains((HighRowStyle{On: true, Crit: SevLevel{On: true, Color: "red;}x{y"}}).CSS(), "red;}") {
+		t.Error("ungültige Farbe darf nie ausgegeben werden")
+	}
+	for in, want := range map[string]string{"critical": "sev-lv-crit", "Kritisch": "sev-lv-crit", "high": "sev-lv-high", "Hoch": "sev-lv-high", "medium": "sev-lv-med", "Mittel": "sev-lv-med", "low": "sev-lv-low", "niedrig": "sev-lv-low"} {
+		if got := sevRowClass(in, false); !strings.Contains(got, want) || !strings.Contains(got, "sev-row") {
+			t.Errorf("sevRowClass(%q) = %q", in, got)
+		}
+	}
+	if sevRowClass("", false) != "" || sevRowClass("urgent", false) != "" {
+		t.Error("unbekannte Stufe: keine Klasse")
+	}
+	for _, p := range []string{"high", "critical", "medium", ""} {
+		if got := sevRowClass(p, true); got != "sev-row sev-lv-done" {
+			t.Errorf("erledigt (%q) muss grün sein, nicht nach Schweregrad: %q", p, got)
+		}
+	}
+	if got := (workCard{Priority: "critical", Done: true}).SevCls(); strings.Contains(got, "crit") {
+		t.Errorf("erledigte Karte: %q", got)
+	}
+	if got := (InfraRecordRow{State: "erledigt", Prio: "high"}).SevCls(); got != "sev-row sev-lv-done" {
+		t.Errorf("erledigte Anlagenzeile: %q", got)
 	}
 }

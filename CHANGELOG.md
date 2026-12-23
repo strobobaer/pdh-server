@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.375] – 2026-12-23
+
+### Neu
+
+- Zeilenfarben nach Schweregrad: Unter Server-Einstellungen → Erscheinungsbild stellst du für Kritisch, Hoch, Mittel und Niedrig (Schweregrad und Priorität) je Farbe und Stärke ein; die Zeile des Vorgangs trägt diese Farbe in den Listen, im Leitstand, auf der Startseite und in den Widgets. Vorgabe: kritisch kräftig rot, hoch rot, mittel und niedrig ohne Farbe; ganz aus, solange der Haken oben nicht gesetzt ist.
+
+### Geändert
+
+- Gelöste und erledigte Vorgänge erscheinen in der Liste grün statt rot (nie rot), unabhängig vom Schweregrad.
+
 ## [0.82.374] – 2026-12-23
 
 ### Geändert

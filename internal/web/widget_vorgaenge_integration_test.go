@@ -139,11 +139,11 @@ func TestWidgetVorgaengeIntegration(t *testing.T) {
 	// Schweregrad hoch zuerst, dann der Älteste zuerst (FIFO)
 	must(execOnly(pool, ctx, `INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id) VALUES ($1, '', 'high', 'open', $3::uuid, $2::uuid)`, "WV-T-hoch"+sfx, hallA, admin))
 	srt := load(pUser, "ticket", allow)
-	if len(srt.Items) < 3 || !strings.Contains(srt.Items[0].Title, "WV-T-hoch") || !srt.Items[0].HighRow {
+	if len(srt.Items) < 3 || !strings.Contains(srt.Items[0].Title, "WV-T-hoch") || !strings.Contains(srt.Items[0].Sev, "sev-lv-high") {
 		t.Fatalf("hoch nicht zuerst: %+v", srt.Items[0])
 	}
 	for i := 2; i < len(srt.Items); i++ {
-		if srt.Items[i].HighRow {
+		if strings.Contains(srt.Items[i].Sev, "sev-lv-high") || strings.Contains(srt.Items[i].Sev, "sev-lv-crit") {
 			t.Fatalf("hoch nach normal an Stelle %d", i)
 		}
 	}

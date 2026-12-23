@@ -228,7 +228,7 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 				}
 			}
 		}
-		it.HighRow = r.prio == "high" || r.prio == "critical"
+		it.Sev = sevRowClass(r.prio, false)
 		if k.Key == "fault" {
 			sev := tr(lang, severityWord(r.prio))
 			it.Badge, it.BadgeClass = sev, severityClass(sev)

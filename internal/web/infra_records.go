@@ -166,6 +166,9 @@ type InfraRecordRow struct {
 // HighRow: offener Vorgang mit Schweregrad/Priorität hoch oder kritisch – Zeilenfarbe wie im Leitstand (sev-high-row).
 func (r InfraRecordRow) HighRow() bool { return r.State == "offen" && urgency.High(r.Prio) }
 
+// SevCls: Zeilenklassen nach Schweregrad/Priorität; Nicht-offene (erledigte) Vorgänge sind grün, nie rot (sevRowClass).
+func (r InfraRecordRow) SevCls() string { return sevRowClass(r.Prio, r.State != "offen") }
+
 // FeedKind: Art für den Baustein „Meldungen“ (/work/<art>/<id>/feed); leer für Rüstzeit und Stillstand.
 func (r InfraRecordRow) FeedKind() string {
 	switch r.Kind {

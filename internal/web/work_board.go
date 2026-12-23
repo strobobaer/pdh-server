@@ -292,6 +292,9 @@ type WorkBoardData struct {
 // HighRow: Schweregrad/Priorität hoch oder kritisch – die Zeile bekommt die Farbe aus Server-Einstellungen → Erscheinungsbild (highrow_style.go).
 func (c workCard) HighRow() bool { return c.Priority == "high" || c.Priority == "critical" }
 
+// SevCls: Zeilenklassen nach Schweregrad/Priorität; erledigte Vorgänge sind grün, nie rot (sevRowClass, highrow_style.go).
+func (c workCard) SevCls() string { return sevRowClass(c.Priority, c.Done) }
+
 func workRoute(q url.Values) (tab, chip string) {
 	switch t := q.Get("tab"); t {
 	case "dashboard", "items", "board", "rules":

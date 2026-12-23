@@ -6791,5 +6791,12 @@
  "Neues Bild hochladen …": "Încarcă o imagine nouă …",
  "Die Bilder lassen sich nicht laden.": "Imaginile nu s-au putut încărca.",
  "Wandbildschirme": "Ecrane de perete",
- "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "Un ecran de perete se conectează printr-o sesiune de terminal PDH (utilizator cu dreptul „Statistici: afișează tablourile aprobate pe ecranul de perete”, fără dreptul „Vizualizare statistici”). Vede doar tablourile bifate aici - niciun altul și niciunul cu date personale."
+ "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "Un ecran de perete se conectează printr-o sesiune de terminal PDH (utilizator cu dreptul „Statistici: afișează tablourile aprobate pe ecranul de perete”, fără dreptul „Vizualizare statistici”). Vede doar tablourile bifate aici - niciun altul și niciunul cu date personale.",
+ "Zeilenfarben nach Schweregrad": "Culorile rândurilor după gravitate",
+ "Farbe und Stärke je Stufe für das ganze Unternehmen – Vorgangslisten, Leitstand und das Widget „Aktuelle Störungen“": "Culoare și intensitate pe nivel pentru întreaga companie – liste de cazuri, tablou de comandă și widgetul „Defecțiuni curente”",
+ "Zeilen nach Schweregrad bzw. Priorität einfärben": "Colorează rândurile după gravitate sau prioritate",
+ "Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.": "Oprit: nimic nu se schimbă. Pornit: tot rândul unui caz preia culoarea nivelului său (amestecată cu fundalul, ca textul să rămână lizibil). Cazurile finalizate sunt mereu verzi – niciodată roșii.",
+ "Farbe des Farbschemas (Vorgabe)": "Culoarea schemei de culori (implicit)",
+ "Stärke (Transparenz) in Prozent": "Intensitate (transparență) în procente",
+ "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Intensitate: 5 = foarte slabă, 60 = puternică. Implicit: critic și ridicat roșu (critic mai intens), mediu și scăzut fără culoare."
 }

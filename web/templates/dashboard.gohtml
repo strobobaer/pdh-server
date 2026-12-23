@@ -186,9 +186,10 @@ function dvRowData(el, t){
   // Vorgang mit Baustein: im neuen Rahmen dieselbe Aufklappfläche wie im Leitstand (pdh-app.js, data-rx-feed)
   var fk = t.refType === 'maintenance_task' ? 'maintenance' : t.refType;
   if(t.id && /^(fault|ticket|task|maintenance)$/.test(fk) && !t.planned) el.dataset.rxFeed = fk + ':' + t.id;
-  // Zeilenfarbe: Schweregrad/Priorität hoch oder kritisch (Klasse sev-high-row, Farbe aus der Verwaltung)
-  // (prio trägt das Wort „Hoch“/„Kritisch“ aus severityWord; dieselbe Menge wie urgency.High)
-  if(!t.done && /^(hoch|kritisch|high|critical)$/i.test(t.prio || '')) el.classList.add('sev-high-row');
+  // Zeilenfarbe nach Schweregrad/Priorität (Klassen sev-row sev-lv-<Stufe>, Farben aus der Verwaltung); erledigt = grün, nie rot
+  // (prio trägt das Wort „Hoch“/„Kritisch“ aus severityWord)
+  function sevCls(p, done){ if(done) return ['sev-row','sev-lv-done']; var k={critical:'crit',kritisch:'crit',high:'high',hoch:'high',medium:'med',mittel:'med',low:'low',niedrig:'low'}[String(p||'').trim().toLowerCase()]; return k ? ['sev-row','sev-lv-'+k] : []; }
+  sevCls(t.prio, t.done).forEach(function(c){ el.classList.add(c); });
   if(t.id && DV_DONE[t.refType]){ el.dataset.rxDone = t.refType + ':' + t.id; el.dataset.rxDoneLabel = DV_DONE[t.refType]; }
 }
 

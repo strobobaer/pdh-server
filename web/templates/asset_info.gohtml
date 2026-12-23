@@ -182,7 +182,7 @@
     <div class="card-title"><span><i class="ti {{.Icon}}"></i> {{.Label}} <b>{{len .Items}}{{if .More}}+{{end}}</b></span>{{if .More}}<a class="btn btn-small" href="{{.ListURL}}">Alle</a>{{end}}</div>
     {{range .Items}}
     {{/* aufklappbar wie alle Listen: Ansehen / Bearbeiten / Fertigstellen (Abschluss-Assistent Schritt für Schritt) */}}
-    <div class="ai-item{{if .High}} sev-high-row{{end}}" data-rx data-rx-feed="{{$g.Key}}:{{.ID}}" data-rx-title="{{.Title}}" data-rx-view="{{.URL}}" data-rx-edit="{{.URL}}" data-rx-done="{{$g.Key}}:{{.ID}}"
+    <div class="ai-item{{with .Sev}} {{.}}{{end}}" data-rx data-rx-feed="{{$g.Key}}:{{.ID}}" data-rx-title="{{.Title}}" data-rx-view="{{.URL}}" data-rx-edit="{{.URL}}" data-rx-done="{{$g.Key}}:{{.ID}}"
       data-rx-done-label="{{if eq $g.Key "fault"}}Beheben{{else if eq $g.Key "ticket"}}Abschließen{{else if eq $g.Key "maintenance"}}Durchführen{{else}}Erledigen{{end}}"
       data-rx-done-icon="{{if eq $g.Key "fault"}}ti-tool{{else if eq $g.Key "maintenance"}}ti-player-play{{else}}ti-circle-check{{end}}">
       <span class="t"><b>{{.Title}}</b>
