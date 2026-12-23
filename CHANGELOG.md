@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.370] – 2026-12-23
+
+### Neu
+
+- Datennetz: Nicht verbundene Server (z. B. ein nicht mehr vorhandener Produktivserver) lassen sich in der Tabelle „Datennetz des PDH“ mit „Löschen“ aus dem PDH entfernen. Dieser Server und verbundene Server bleiben geschützt; bei tailscale.com wird nichts geändert, das Gerät dort entfernst du selbst.
+
 ## [0.82.367] – 2026-12-23
 
 ### Neu

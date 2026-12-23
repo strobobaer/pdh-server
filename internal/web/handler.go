@@ -1937,6 +1937,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/datanet/clients/{id}/revoke", h.DataNetRevoke)
 	r.Post("/datanet/clients/{id}/delete", h.DataNetDelete)
 	r.Post("/datanet/settings", h.DataNetSettings)
+	r.Post("/datanet/servers/{name}/delete", h.DataNetServerDelete)
 	r.Get("/datanet/check", h.DataNetCheck)
 	r.Post("/datanet/check/fix", h.DataNetFixTags)
 	r.Get("/datanet/download/{file}", h.DataNetDownload)
