@@ -105,6 +105,8 @@ var permImplies = map[string][]string{
 	"system.service_update_run":     {"system.service_update"}, // Zusatzdienste aktualisieren schließt das Sehen der Updates ein
 	// Messenger: Einrichten und Sperren schließen das Ansehen der Kopplungen ein (messenger.use ist eigenständig)
 	"messenger.setup": {"messenger.view"}, "messenger.block": {"messenger.view"},
+	// per Chat melden und kommentieren setzt die eigene Kopplung voraus (am Datensatz zählt zusätzlich das Recht des Vorgangs)
+	"messenger.report": {"messenger.use"},
 }
 
 // permStandalone: Rechte ohne Kette – mit Begründung (Entwurf 3.3 und Bereiche ohne Leserecht).

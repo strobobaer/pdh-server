@@ -377,6 +377,10 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   (`design_migrate.go`, Karte „Alte Vorlagen übernehmen“, Gleichheitsnachweis, neue Revision statt Überschreiben) und Schalter
   „Alte Editoren ausblenden“ (`design.hide_old_editors`, nur bei neue Editoren aktiv UND alles migriert, wirkt nur solange). Alte Editoren,
   Rückfall-Schalter und `label_templates` bleiben, bis der Anwender nach der Browserabnahme das Entfernen freigibt. Offen: Browserabnahme.
+- **Telegram M2 + QR-Kopplung (0.82.369, Branch telegram-m2, lokal):** `/melden`, `/status`, Antwort = Kommentar
+  (`internal/web/messenger_cmd.go`, Migration 452 mit Recht `messenger.report` und Herkunft „telegram“), QR-Code in „Meine
+  Kanäle“ (`messenger.StartLink`/`QRSVG`). Offen: Browserabnahme der Seite, Test mit echtem Bot/Handy, Fotos im Chat werden nicht
+  übernommen, Betriebsrat/Datenschutzbeauftragte vor echtem Einsatz fragen.
 - **Eingereiht 22.12.2026 (Anwender):** Telegram M2 (`/melden`, `/status`, Antwort = Kommentar; nur Telegram, WhatsApp
   wird nicht gebaut); Browserabnahme stößt der Anwender selbst an, wenn „alles steht und wieder läuft“ (Testverbund/`pipi`).
   Mail-Eingang E2 und Designer Pakete 3–6 folgen nach den laufenden Paketen.

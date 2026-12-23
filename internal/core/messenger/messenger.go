@@ -51,7 +51,9 @@ type Update struct {
 	Chat    string // Adresse des Absenders (Telegram: chat_id)
 	Private bool   // nur private Chats werden bearbeitet
 	FromBot bool
-	Text    string
+	Text    string // Nachrichtentext, bei Fotos/Dateien deren Bildunterschrift
+	ReplyTo string // Kennung der Nachricht, auf die geantwortet wird (leer = keine Antwort)
+	Media   bool   // die Nachricht enthält ein Foto oder eine Datei (wird nicht übernommen)
 }
 
 // Channel ist ein Messenger-Anbieter.

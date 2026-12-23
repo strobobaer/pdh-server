@@ -114,7 +114,7 @@ func (t *Telegram) Send(ctx context.Context, to, text string) (string, error) {
 		MessageID int64 `json:"message_id"`
 	}
 	err := t.call(ctx, "sendMessage", map[string]any{
-		"chat_id": to, "text": text,
+		"chat_id": to, "text": Clip(text, MaxTextLen), // reiner Text, nie parse_mode: Nutzereingaben können nichts auslösen
 		"link_preview_options": map[string]any{"is_disabled": true},
 	}, &m)
 	if err != nil {
@@ -127,14 +127,22 @@ func (t *Telegram) Updates(ctx context.Context, offset int64, waitSec int) ([]Up
 	var raw []struct {
 		UpdateID int64 `json:"update_id"`
 		Message  *struct {
-			Text string `json:"text"`
-			Chat struct {
+			Text     string          `json:"text"`
+			Caption  string          `json:"caption"`
+			Photo    json.RawMessage `json:"photo"`
+			Document json.RawMessage `json:"document"`
+			Video    json.RawMessage `json:"video"`
+			Voice    json.RawMessage `json:"voice"`
+			Chat     struct {
 				ID   int64  `json:"id"`
 				Type string `json:"type"`
 			} `json:"chat"`
 			From struct {
 				IsBot bool `json:"is_bot"`
 			} `json:"from"`
+			Reply *struct {
+				MessageID int64 `json:"message_id"`
+			} `json:"reply_to_message"`
 		} `json:"message"`
 	}
 	err := t.call(ctx, "getUpdates", map[string]any{
@@ -151,6 +159,13 @@ func (t *Telegram) Updates(ctx context.Context, offset int64, waitSec int) ([]Up
 			up.Private = u.Message.Chat.Type == "private"
 			up.FromBot = u.Message.From.IsBot
 			up.Text = u.Message.Text
+			up.Media = len(u.Message.Photo) > 0 || len(u.Message.Document) > 0 || len(u.Message.Video) > 0 || len(u.Message.Voice) > 0
+			if up.Text == "" {
+				up.Text = u.Message.Caption
+			}
+			if u.Message.Reply != nil && u.Message.Reply.MessageID != 0 {
+				up.ReplyTo = strconv.FormatInt(u.Message.Reply.MessageID, 10)
+			}
 		}
 		out = append(out, up)
 	}

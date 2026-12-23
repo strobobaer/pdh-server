@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -59,6 +60,9 @@ type AccountChannelsData struct {
 	CodeShown   string
 	CodeLink    string
 	CodeUntil   string
+
+	CodeQR       template.HTML // QR-Code des Links (nur direkt nach dem Erzeugen; enthält nur den Einmal-Code)
+	CodeAssigned bool          // „Code erneuern“ behält die Wahl „bei Zuweisungen benachrichtigen“
 }
 
 func (h *Handler) msgrAccountOK(w http.ResponseWriter, r *http.Request, post bool) bool {
@@ -162,7 +166,13 @@ func (h *Handler) AccountChannelsCode(w http.ResponseWriter, r *http.Request) {
 	d := h.accountChannelsData(r)
 	d.Notice, d.Err = "", ""
 	d.CodeShown = messenger.FormatCode(code)
-	d.CodeLink = "https://t.me/" + url.PathEscape(row.Bot) + "?start=" + code
+	d.CodeLink = messenger.StartLink(row.Bot, code) // leer bei unplausiblem Bot-Namen: dann nur der Code als Text
+	d.CodeAssigned = r.FormValue("assigned") == "1"
+	if d.CodeLink != "" {
+		if svg, err := messenger.QRSVG(d.CodeLink); err == nil {
+			d.CodeQR = template.HTML(svg) // selbst erzeugt: nur Zahlen und feste Wörter, nie Eingaben
+		}
+	}
 	d.CodeUntil = until.Local().Format("15:04")
 	w.Header().Set("Cache-Control", "no-store")
 	h.render(w, "account_channels", d)
@@ -277,6 +287,7 @@ var msgrEventLabels = map[string]string{
 	"paired": "gekoppelt", "released": "gelöst", "blocked": "gesperrt", "unblocked": "freigegeben", "code": "Code erzeugt",
 	"test": "Testnachricht", "ended": "beendet (Konto)", "unreachable": "Chat nicht erreichbar", "gave_up": "aufgegeben",
 	"token": "Token geändert", "check": "Verbindung geprüft", "enabled": "eingeschaltet", "disabled": "ausgeschaltet", "options": "Einstellung geändert",
+	"reported": "per Bot gemeldet", "commented": "per Bot kommentiert",
 }
 
 // MessengerAdminPage: GET /admin/messenger – Einrichten (messenger.setup), Kopplungen und Protokoll (messenger.view).
