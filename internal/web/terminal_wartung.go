@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"pdh/internal/core/urgency"
 	"pdh/internal/core/users"
 )
 
@@ -61,7 +62,7 @@ func (h *Handler) TerminalWartungPage(w http.ResponseWriter, r *http.Request) {
 		}
 		rows, err := h.db.Query(r.Context(), `SELECT id::text, title, status::text, due_date, infrastructure_id::text
 			FROM maintenance_tasks WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND status IN ('open','in_progress','pending')
-			ORDER BY due_date, lower(title) LIMIT $2`, ids, terminalMaintScan)
+			ORDER BY `+urgency.OrderBy("priority", "due_date", "created_at", "id")+` LIMIT $2`, ids, terminalMaintScan)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("wartungen lesen")
 			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)

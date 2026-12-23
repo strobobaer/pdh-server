@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/urgency"
 	"pdh/pkg/middleware"
 	"time"
 
@@ -194,7 +195,8 @@ func (r *Repository) List(ctx context.Context, status Status, projectID string, 
 	if unassignedOnly {
 		query += " AND t.project_id IS NULL"
 	}
-	query += " ORDER BY CASE t.priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, t.due_date NULLS LAST"
+	// Dringlichkeit (internal/core/urgency): hoch/kritisch zuerst, dann Fälligkeit, dann Anlagedatum
+	query += " ORDER BY " + urgency.OrderBy("t.priority", "t.due_date", "t.created_at", "t.id")
 
 	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {

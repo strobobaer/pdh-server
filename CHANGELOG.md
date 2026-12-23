@@ -16,6 +16,12 @@ im Kapitel „Versionen & Updates“ an.
 
 - Abgleich: Zu jedem Profil kannst du ein Logo des Fremdsystems hinterlegen (Profil → Schritt „Quelle“ → „Logo des Fremdsystems“: Hochladen, Ersetzen, Entfernen). Das Logo erscheint bei importierten Vorgängen in den Listen, am Vorgang, in den Startseiten- und Leitstand-Widgets und bei übernommenen Kommentaren und Maßnahmen; in der Profilliste und im Profilkopf siehst du es ebenfalls. Ohne Logo bleibt alles wie bisher.
 
+## [0.82.366] – 2026-12-23
+
+### Geändert
+
+- Dringendes steht in allen Listen mit Vorgängen oben: Störungen, Tickets, Aufgaben und Wartungen mit Schweregrad bzw. Priorität Hoch oder Kritisch stehen immer ganz vorn, danach nach Fälligkeit (Überfälliges zuerst, ohne Termin zuletzt), bei gleichem Termin der ältere zuerst. Das gilt für die Vorgangslisten und das Board, den Baum, „Meine Vorgänge“, die Startseiten-Widgets, den Leitstand, das Anlagenterminal, die App, die Anlagen-Infoseite, die Zuweisungsseite und die Schnittstellen. Wo du selbst eine andere Sortierung wählst, gilt deine Wahl; erledigte und archivierte Vorgänge bleiben nach Abschlussdatum sortiert.
+
 ## [0.82.365] – 2026-12-23
 
 ### Geändert

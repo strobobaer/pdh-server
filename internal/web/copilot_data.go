@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/urgency"
 	"strconv"
 	"strings"
 	"time"
@@ -482,6 +483,14 @@ func (d *copilotData) getRecord(ctx context.Context, typ, id string) (string, er
 	return jsonOut(out)
 }
 
+// copilotPrioExpr: Spalte von Schweregrad/Priorität der Art (Alias r); ohne Spalte leer.
+func copilotPrioExpr(k copilotKind) string {
+	if k.PrioCol == "" {
+		return "''"
+	}
+	return "r." + k.PrioCol
+}
+
 func (d *copilotData) listRecords(ctx context.Context, typ, status, asset string, sinceDays int, mine, overdue bool, limit int) (string, error) {
 	k, ok := copilotKindByKey(typ)
 	if !ok || !d.allowed(k) {
@@ -531,6 +540,11 @@ func (d *copilotData) listRecords(ctx context.Context, typ, status, asset string
 	if k.PrioCol != "" {
 		prio = "coalesce(r." + k.PrioCol + "::text,'')"
 	}
+	// Offene (status „open“ oder überfällig): Dringlichkeit (internal/core/urgency); sonst neueste zuerst
+	order := "r.created_at DESC"
+	if status == "open" || overdue {
+		order = urgency.OrderBy(prio, dueCol, "r.created_at", "r.id")
+	}
 	var total int
 	_ = d.h.db.QueryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s r %s`, k.Table, w), args...).Scan(&total)
 	waitCol := "''"
@@ -538,8 +552,8 @@ func (d *copilotData) listRecords(ctx context.Context, typ, status, asset string
 		waitCol = "CASE WHEN r.status::text = 'pending' THEN coalesce(to_char(r.wait_until,'DD.MM.YYYY'),'ohne Termin') ELSE '' END"
 	}
 	rows, err := d.h.db.Query(ctx, fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, %s, coalesce(i.name,''), to_char(r.created_at,'DD.MM.YYYY'), coalesce(to_char(%s,'DD.MM.YYYY'),''), `+waitCol+`
-		FROM %s r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id %s ORDER BY r.created_at DESC LIMIT %d`,
-		k.TitleCol, prio, dueCol, k.Table, strings.Replace(w, " WHERE ", " WHERE ", 1), limit), args...)
+		FROM %s r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id %s ORDER BY %s LIMIT %d`,
+		k.TitleCol, prio, dueCol, k.Table, strings.Replace(w, " WHERE ", " WHERE ", 1), order, limit), args...)
 	if err != nil {
 		return "", err
 	}
@@ -604,8 +618,8 @@ func (d *copilotData) assetOverview(ctx context.Context, q string) (string, erro
 		}
 		w, args := d.where(k, 1)
 		args = append([]any{sub}, args...)
-		rows, err := d.h.db.Query(ctx, fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, to_char(r.created_at,'DD.MM.YYYY') FROM %s r %s AND r.infrastructure_id::text = ANY($1) AND %s ORDER BY r.created_at DESC LIMIT 15`,
-			k.TitleCol, k.Table, w, copilotOpenCond), args...)
+		rows, err := d.h.db.Query(ctx, fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, to_char(r.created_at,'DD.MM.YYYY') FROM %s r %s AND r.infrastructure_id::text = ANY($1) AND %s ORDER BY %s LIMIT 15`,
+			k.TitleCol, k.Table, w, copilotOpenCond, urgency.OrderBy(copilotPrioExpr(k), "r.due_date", "r.created_at", "r.id")), args...)
 		if err == nil {
 			var open []string
 			for rows.Next() {
@@ -882,7 +896,7 @@ func (d *copilotData) dueMaintenance(ctx context.Context, days int, asset string
 	rows, err := d.h.db.Query(ctx, `SELECT r.id::text, r.title, coalesce(i.name,''), to_char(r.due_date,'DD.MM.YYYY'), r.due_date < CURRENT_DATE AND r.status::text <> 'pending',
 		CASE WHEN r.status::text = 'pending' THEN coalesce(to_char(r.wait_until,'DD.MM.YYYY'),'ohne Termin') ELSE '' END,
 		coalesce((SELECT first_name||' '||last_name FROM users WHERE id = r.assigned_to),'')
-		FROM maintenance_tasks r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id `+w+` ORDER BY r.due_date LIMIT 40`, args...)
+		FROM maintenance_tasks r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id `+w+` ORDER BY `+urgency.OrderBy("r.priority", "r.due_date", "r.created_at", "r.id")+` LIMIT 40`, args...)
 	if err != nil {
 		return "", err
 	}

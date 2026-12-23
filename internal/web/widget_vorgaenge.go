@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pdh/internal/core/urgency"
 )
 
 // Widget „Aktuelle Störungen“ (Type list_faults): im Einstellungsbereich (Config-Art „vorg“) wählt
@@ -13,7 +15,7 @@ import (
 // angezeigt wird und bis zu wie vielen Tagen im Voraus fällige Vorgänge erscheinen. Ohne Wahl gilt
 // Störung (Altbestand unverändert). Die Karte heißt wie die Art und lässt sich in der Karte
 // zwischen Liste, Kachel und Board umschalten (pdh.wv.<id> im Browser). Vorgänge mit Schweregrad
-// hoch stehen zuerst (darin der älteste zuerst) und tragen die Farbe aus Server-Einstellungen →
+// hoch stehen zuerst (darin nach Fälligkeit, dann der älteste zuerst; Regel in internal/core/urgency) und tragen die Farbe aus Server-Einstellungen →
 // Erscheinungsbild (highrow_style.go); ein Klick auf die Zeile klappt sie wie im Leitstand auf.
 
 // wvLimit: so viele Vorgänge lädt der Server höchstens (die Karte zeigt, so viele Platz ist, und scrollt).
@@ -153,11 +155,11 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, inst WidgetInst
 	}
 	days := widgetDays(inst.Config)
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), k.Ref, "r", 0)
-	// Schweregrad hoch (und kritisch) immer zuerst, darin FIFO: der älteste zuerst
+	// Dringlichkeit (internal/core/urgency): hoch/kritisch zuerst, dann Fälligkeit, dann Anlagedatum
 	rows, err := h.db.Query(ctx, fmt.Sprintf(`SELECT r.id::text, r.title::text, r.status::text, %s::text, COALESCE(i.name, ''), %s, r.due_date::date,
 		%s, COALESCE((SELECT a.action FROM global_dashboard_actions a WHERE a.ref_type = '%s' AND a.ref_id = r.id ORDER BY a.created_at DESC LIMIT 1), '')
-		%s ORDER BY (%s::text IN ('high','critical')) DESC, %s ASC LIMIT %d`,
-		k.Prio, k.At, k.who(), k.Key, k.from(cond, days), k.Prio, k.At, wvLimit), args...)
+		%s ORDER BY %s LIMIT %d`,
+		k.Prio, k.At, k.who(), k.Key, k.from(cond, days), urgency.OrderBy(k.Prio, "r.due_date", k.At, "r.id"), wvLimit), args...)
 	if err != nil {
 		return nil, err
 	}

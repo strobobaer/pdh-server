@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/urgency"
 )
 
 // Dashboard-Widgets: Jeder Benutzer stellt sich sein Dashboard aus einem
@@ -625,7 +627,7 @@ func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 		SELECT m.id::text, m.title, COALESCE(i.name, ''), m.due_date::date, m.status::text, m.wait_until
 		FROM maintenance_tasks m LEFT JOIN infrastructure i ON i.id = m.infrastructure_id
 		WHERE m.status::text IN ('open','in_progress','pending') AND m.archived_at IS NULL AND `+sqlPlanDay("m", "m.due_date::date")+` <= CURRENT_DATE + 7`+cond+`
-		ORDER BY `+sqlPlanDay("m", "m.due_date::date")+` LIMIT 6`, args...)
+		ORDER BY `+urgency.OrderBy("m.priority", sqlPlanDay("m", "m.due_date::date"), "m.created_at", "m.id")+` LIMIT 6`, args...)
 	if err != nil {
 		return nil, err
 	}

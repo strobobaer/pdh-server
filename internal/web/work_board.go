@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/urgency"
 	"pdh/internal/core/vorgnr"
 	"sort"
 	"strconv"
@@ -166,8 +167,9 @@ type workCard struct {
 	WaitText, WaitReason string
 	WaitDue              bool
 	CreatedAgo           string
-	Origin               string // Herkunft (Tickets, Störungen; record_origin.go)
-	OriginLogo           *OriginLogo // Logo des Abgleich-Profils (sync_logo.go; nil = keins)
+	dueAt, createdAt time.Time // für die Dringlichkeit (internal/core/urgency); dueAt leer = ohne Termin
+	Origin           string      // Herkunft (Tickets, Störungen; record_origin.go)
+	OriginLogo       *OriginLogo // Logo des Abgleich-Profils (sync_logo.go; nil = keins)
 	// Board per Ziehen (work_move.go): Movable = Karte lässt sich ziehen,
 	// MoveDirect = ohne Abfrage verschieben (Recht work.board_move am Vorgang).
 	// Movable ohne MoveDirect: eigener Vorgang, der Assistent fragt nach.
@@ -521,7 +523,7 @@ func (h *Handler) workBaseSQL(k workKind) string {
 // workOpenCards: alle offenen Vorgaenge (Abteilungs-Sichtbarkeit und Kategorien beachtet).
 func (h *Handler) workOpenCards(r *http.Request, k workKind) []workCard {
 	return h.workCards(r, k, `r.archived_at IS NULL AND r.status::text IN (`+quotedList(k.OpenStatuses)+`)`,
-		exprOr(k.DueExpr, `r.due_date`)+` NULLS LAST, r.created_at`, false)
+		urgency.OrderBy(k.PrioExpr, exprOr(k.DueExpr, `r.due_date`), `r.created_at`, `r.id`), false)
 }
 
 // workTreeClosedLimit: höchstens so viele abgeschlossene Vorgänge im Baum (Chip
@@ -636,8 +638,10 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 		if tagIDs != nil && !tagIDs[c.ID] || !scopeIDs.OK(c.ID) {
 			continue
 		}
+		c.createdAt = created
 		if due != nil {
 			dl := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, time.Local)
+			c.dueAt = *due
 			c.Due = dl.Format("02.01.2006")
 			c.Overdue = !closed && c.Status != waitStatus && dl.Before(today)
 			c.DueNow = !closed && c.Status != waitStatus && !dl.After(today)
@@ -680,15 +684,15 @@ func taskIsLater(due, now time.Time) bool {
 	return dl.After(taskWeekEnd(today))
 }
 
-// urgency: Überfälliges vor fälliger Wiedervorlage vor dem Rest.
-func (c workCard) urgency() int {
-	switch {
-	case c.Overdue:
-		return 0
-	case c.WaitDue:
-		return 1
-	}
-	return 2
+// urgencyItem: die Angaben der Karte für die zentrale Regel (internal/core/urgency). Ohne Kennung:
+// bei Gleichstand bleibt die Reihenfolge der Abfrage (die selbst nach Anlagedatum und Kennung ordnet).
+func (c workCard) urgencyItem() urgency.Item {
+	return urgency.Item{Prio: c.Priority, Due: c.dueAt, Created: c.createdAt}
+}
+
+// sortCardsByUrgency: Karten stabil nach der Regel Dringlichkeit ordnen.
+func sortCardsByUrgency(cards []workCard) {
+	urgency.Sort(cards, workCard.urgencyItem)
 }
 
 // setPriority: Beschriftung und Farben aus dem Prioritätswert (Priority).
@@ -945,13 +949,8 @@ func (a *workArea) buildBoard(open []workCard) {
 			}
 			col.Cards = append(col.Cards, c)
 		}
-		// Ueberfaelliges, dann Wichtigstes zuerst, sonst nach Termin (bereits sortiert)
-		sort.SliceStable(col.Cards, func(i, j int) bool {
-			if a, b := col.Cards[i].urgency(), col.Cards[j].urgency(); a != b {
-				return a < b
-			}
-			return prioRank(col.Cards[i].Priority) < prioRank(col.Cards[j].Priority)
-		})
+		// Dringlichkeit: hoch/kritisch zuerst, dann Fälligkeit (Überfälliges vorn), dann Anlagedatum
+		sortCardsByUrgency(col.Cards)
 		if len(col.Cards) > workBoardColLimit {
 			col.More = len(col.Cards) - workBoardColLimit
 			col.Cards = col.Cards[:workBoardColLimit]
