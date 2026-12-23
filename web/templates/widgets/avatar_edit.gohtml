@@ -12,7 +12,7 @@ hochgeladen (quadratisch zugeschnitten, 256 px). × entfernt das Bild.
     <span class="av-cam" aria-hidden="true"><i class="ti ti-camera"></i></span>
     <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif" data-no-shrink data-max-mb="8" hidden onchange="if(this.files.length&&(!window.pdhImage||!pdhImage.submitForm(this.form))) this.form.submit()">
   </label>
-  {{if .URL}}<button type="submit" class="av-del" name="remove" value="1" title="Profilbild entfernen" aria-label="Profilbild entfernen" onclick="return confirm('Profilbild entfernen?')"><i class="ti ti-x"></i></button>{{end}}
+  {{if .URL}}<button type="submit" class="av-del" name="remove" value="1" title="Profilbild entfernen" aria-label="Profilbild entfernen" data-pdh-confirm="Profilbild entfernen?"><i class="ti ti-x"></i></button>{{end}}
 </form>
 <style>
 .av-edit{position:relative;display:inline-block;flex-shrink:0;width:var(--av-size);height:var(--av-size)}

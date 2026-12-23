@@ -75,7 +75,7 @@
     </details>
     {{end}}
     {{if .CanDelete}}
-    <form method="POST" action="/sync/{{$p.ID}}/delete-web" onsubmit="return confirm('Profil „{{$p.Name}}“ löschen? Zuordnungen, Verknüpfungen, Warteliste und Läufe werden entfernt. Tickets und Störmeldungen im PDH und alle Daten im Fremdsystem bleiben.{{if .ImportCount}} Es gibt noch {{.ImportCount}} Vorgänge aus diesem Profil im PDH – sie bleiben ebenfalls; zum Zurücknehmen vorher „Importe verwalten“ öffnen.{{end}}')">
+    <form method="POST" action="/sync/{{$p.ID}}/delete-web" data-pdh-confirm="Profil „{{$p.Name}}“ löschen? Zuordnungen, Verknüpfungen, Warteliste und Läufe werden entfernt. Tickets und Störmeldungen im PDH und alle Daten im Fremdsystem bleiben.{{if .ImportCount}} Es gibt noch {{.ImportCount}} Vorgänge aus diesem Profil im PDH – sie bleiben ebenfalls; zum Zurücknehmen vorher „Importe verwalten“ öffnen.{{end}}">
       <button class="btn btn-small" type="submit" style="color:var(--red)" title="Profil löschen" aria-label="Profil löschen"><i class="ti ti-trash"></i> Löschen</button>
     </form>
     {{end}}

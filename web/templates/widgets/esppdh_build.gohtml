@@ -29,7 +29,7 @@
   <div class="esp-build-head">
     <span class="badge {{.Badge}}">{{if .Active}}<i class="ti ti-loader-2" aria-hidden="true"></i>&nbsp;{{end}}{{.StatusLabel}}</span>
     <span class="esp-wrap">Lauf vom {{.When}}{{with .By}} · {{.}}{{end}}{{with .Took}} · Dauer {{.}}{{end}}</span>
-    {{if .CanCancel}}<form method="POST" action="/import/esppdh/{{.DeviceID}}/build/{{.ID}}/cancel" onsubmit="return confirm('Bau abbrechen?')">
+    {{if .CanCancel}}<form method="POST" action="/import/esppdh/{{.DeviceID}}/build/{{.ID}}/cancel" data-pdh-confirm="Bau abbrechen?">
       <button type="submit" class="btn btn-small"><i class="ti ti-player-stop" aria-hidden="true"></i> Abbrechen</button>
     </form>{{end}}
   </div>

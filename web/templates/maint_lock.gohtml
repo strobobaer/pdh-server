@@ -85,7 +85,7 @@ html[data-style="fiori"] .err{color:var(--red)}
   {{if .Err}}<div class="err" role="alert">{{.Err}}</div>{{end}}
   {{if .Admin}}
   {{if .CanAbort}}
-  <form method="post" action="/wartung/abbrechen" onsubmit="return confirm({{t "Wartung abbrechen und bisherige Version wiederherstellen?"}})">
+  <form method="post" action="/wartung/abbrechen" data-pdh-confirm="{{t "Wartung abbrechen und bisherige Version wiederherstellen?"}}">
     <button class="btn danger" type="submit">{{t "Abbrechen und zurücksetzen"}}</button>
   </form>
   {{else if .AbortNote}}<p class="muted foot" role="status">{{.AbortNote}}</p>{{end}}

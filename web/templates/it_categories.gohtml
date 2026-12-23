@@ -70,7 +70,7 @@
           </form>
           {{end}}
           {{if .CanDelete}}
-          <form method="POST" action="/it/categories/{{.Key}}/delete" onsubmit="return confirm('Kategorie „{{.Name}}“ wirklich löschen?')">
+          <form method="POST" action="/it/categories/{{.Key}}/delete" data-pdh-confirm="Kategorie „{{.Name}}“ wirklich löschen?">
             <button type="submit" class="btn btn-small" title="Löschen" aria-label="{{.Name}} löschen"><i class="ti ti-trash"></i></button>
           </form>
           {{end}}

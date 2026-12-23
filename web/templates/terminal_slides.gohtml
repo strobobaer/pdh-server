@@ -78,7 +78,7 @@
         <form method="POST" action="/terminal-slides/{{.ID}}/move?d=-1"><button type="submit" class="btn btn-small" title="Nach oben" aria-label="Folie nach oben"{{if .First}} disabled{{end}}><i class="ti ti-arrow-up" aria-hidden="true"></i></button></form>
         <form method="POST" action="/terminal-slides/{{.ID}}/move?d=1"><button type="submit" class="btn btn-small" title="Nach unten" aria-label="Folie nach unten"{{if .Last}} disabled{{end}}><i class="ti ti-arrow-down" aria-hidden="true"></i></button></form>
         <a class="btn btn-small" href="/terminal-slides/{{.ID}}"><i class="ti ti-edit" aria-hidden="true"></i> Bearbeiten</a>
-        <form method="POST" action="/terminal-slides/{{.ID}}/delete" onsubmit="return confirm('Folie wirklich löschen?')">
+        <form method="POST" action="/terminal-slides/{{.ID}}/delete" data-pdh-confirm="Folie wirklich löschen?">
           <button type="submit" class="btn btn-small btn-danger" title="Folie löschen" aria-label="Folie löschen"><i class="ti ti-trash" aria-hidden="true"></i></button></form>
       </div></td>
     </tr>

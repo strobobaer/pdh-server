@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.374] – 2026-12-23
+
+### Geändert
+
+- Abfragen („Wirklich löschen?“, „Gerät sperren?“, „Änderungen verwerfen?“ u. a.) erscheinen jetzt in einem eigenen Fenster mitten im sichtbaren Bildschirm statt oben am Rand des Browsers. Es zeigt das Firmenlogo, eine Überschrift mit der Aktion, einen Satz zu Gegenstand und Folgen und einen Knopf mit passendem Verb („Löschen“, „Entfernen“, „Sperren“ …); bei unwiderruflichen Aktionen ist er rot. Die Seite dahinter scrollt nicht mit; Esc oder „Abbrechen“ lässt alles unverändert.
+
 ## [0.82.373] – 2026-12-23
 
 ### Neu

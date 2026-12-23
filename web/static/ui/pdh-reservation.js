@@ -14,7 +14,7 @@ async function pdhReturnReservation(kind, ref, id, max, reload){
 }
 // Reservierung als verbraucht buchen (Anlagen-Reservierungen, siehe part_booking.go).
 async function pdhConsumeReservation(kind, ref, id){
-  if(!confirm(pdhT("Reservierte Menge als verbraucht buchen?"))) return;
+  if(!(await pdhConfirm(pdhT("Reservierte Menge als verbraucht buchen?")))) return;
   try{
     const res = await fetch('/reservations/' + encodeURIComponent(kind) + '/' + encodeURIComponent(ref) + '/' + encodeURIComponent(id) + '/consume',
       {method: 'POST', credentials: 'same-origin'});

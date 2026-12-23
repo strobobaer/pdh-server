@@ -11,7 +11,7 @@
   <span class="badge {{$k.QuadrantClass}}" style="font-size:12px;padding:4px 12px">{{$k.QuadrantLabel}}</span>
   <span class="badge {{$k.StatusClass}}" style="font-size:12px;padding:4px 12px"><i class="ti {{$k.StatusIcon}}"></i>&nbsp;{{$k.StatusLabel}}</span>
   {{if not .KVP}}<a class="btn" href="/kvp/{{$k.ID}}/print" target="_blank" rel="noopener"><i class="ti ti-printer"></i> A3-Report</a>
-  {{if .CanDelete}}<form method="post" action="/kvp/{{$k.ID}}/delete" onsubmit="return confirm('Vorschlag {{$k.Code}} endgültig löschen?')"><button class="btn" type="submit" title="Löschen" aria-label="Löschen"><i class="ti ti-trash"></i></button></form>{{end}}{{end}}
+  {{if .CanDelete}}<form method="post" action="/kvp/{{$k.ID}}/delete" data-pdh-confirm="Vorschlag {{$k.Code}} endgültig löschen?"><button class="btn" type="submit" title="Löschen" aria-label="Löschen"><i class="ti ti-trash"></i></button></form>{{end}}{{end}}
 </div>
 {{if .Message}}<div class="kvp-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="kvp-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
@@ -421,7 +421,7 @@
     <div class="kvp-act{{if .Done}} done{{end}}">
       <form method="post" action="/kvp/{{$k.ID}}/actions/{{.ID}}/toggle"><button class="chk" type="submit" title="{{if .Done}}wieder öffnen{{else}}erledigt{{end}}" aria-label="erledigt umschalten" {{if not (or $d.CanWork (eq .ResponsibleID $d.MyUserID))}}disabled{{end}}><i class="ti {{if .Done}}ti-square-check{{else}}ti-square{{end}}"></i></button></form>
       <div style="flex:1"><div class="kvp-act-title">{{.Description}}</div><div class="rec-sub">{{.ResponsibleName}}{{if .DueLabel}} · <span {{if .Overdue}}style="color:var(--red)"{{end}}>bis {{.DueLabel}}</span>{{end}}{{if .Done}} · erledigt {{.DoneAt}}{{if .DoneBy}} ({{.DoneBy}}){{end}}{{end}}</div></div>
-      {{if $d.CanWork}}<form method="post" action="/kvp/{{$k.ID}}/actions/{{.ID}}/delete" onsubmit="return confirm('Maßnahme entfernen?')"><button class="btn" type="submit" style="font-size:11px" aria-label="Entfernen"><i class="ti ti-x"></i></button></form>{{end}}
+      {{if $d.CanWork}}<form method="post" action="/kvp/{{$k.ID}}/actions/{{.ID}}/delete" data-pdh-confirm="Maßnahme entfernen?"><button class="btn" type="submit" style="font-size:11px" aria-label="Entfernen"><i class="ti ti-x"></i></button></form>{{end}}
     </div>
 {{end}}{{end}}
 

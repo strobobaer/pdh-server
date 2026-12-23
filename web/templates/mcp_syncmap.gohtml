@@ -90,7 +90,7 @@
     </div>
   </section>
   {{if .Pending}}<div class="kiz-actions">
-    <form method="post" action="/ki-vorschlag/{{$p.ID}}/verwerfen" onsubmit="return confirm({{t "Vorschlag verwerfen?"}})">
+    <form method="post" action="/ki-vorschlag/{{$p.ID}}/verwerfen" data-pdh-confirm="{{t "Vorschlag verwerfen?"}}">
       <button type="submit" class="btn"><i class="ti ti-trash"></i> {{t "Verwerfen"}}</button>
     </form>
   </div>{{end}}
@@ -151,7 +151,7 @@
     {{end}}
   {{if $can}}</form>{{else}}</div>{{end}}
   <div class="kiz-actions">
-    <form method="post" action="/ki-vorschlag/{{$p.ID}}/verwerfen" onsubmit="return confirm({{t "Vorschlag verwerfen?"}})">
+    <form method="post" action="/ki-vorschlag/{{$p.ID}}/verwerfen" data-pdh-confirm="{{t "Vorschlag verwerfen?"}}">
       <button type="submit" class="btn"><i class="ti ti-trash"></i> {{t "Verwerfen"}}</button>
     </form>
     {{if .CanView}}<a class="btn" href="/sync/{{$v.ProfileID}}?tab=maps"><i class="ti ti-arrows-exchange"></i> {{t "Zum Abgleich"}}</a>{{end}}

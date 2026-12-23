@@ -47,7 +47,7 @@
       <td><a href="/protocols/{{$.Mode}}?edit={{.ID}}">{{.Name}}</a>{{if not .Active}} <span class="badge b-gray">{{t "aus"}}</span>{{end}}</td>
       <td>{{.Summary}}</td><td>{{.Owner}}</td>
       <td>{{.LastRun}}{{if .LastResult}}<br><span class="proto-muted">{{.LastResult}}</span>{{end}}{{if .LastError}}<br><span class="badge b-red">{{.LastError}}</span>{{end}}{{if .Problems}}<br><span class="badge b-amber">{{.Problems}}</span>{{end}}</td>
-      <td><form method="POST" action="/protocols/{{$.Mode}}/{{.ID}}/delete" onsubmit="return confirm('{{t "Diese Regel wirklich löschen?"}}')"><button type="submit" class="btn btn-small" aria-label="{{t "Löschen"}}"><i class="ti ti-trash"></i></button></form></td>
+      <td><form method="POST" action="/protocols/{{$.Mode}}/{{.ID}}/delete" data-pdh-confirm="{{t "Diese Regel wirklich löschen?"}}"><button type="submit" class="btn btn-small" aria-label="{{t "Löschen"}}"><i class="ti ti-trash"></i></button></form></td>
     </tr>{{end}}</tbody>
   </table>
   {{else}}<div class="lb-empty">{{t "Noch keine Regeln."}}</div>{{end}}

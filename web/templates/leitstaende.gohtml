@@ -75,7 +75,7 @@
         <a href="/dashboards/{{.ID}}" class="btn btn-small"><i class="ti ti-eye"></i> {{t "Öffnen"}}</a>
         {{if index $.DashEditable .ID}}<a href="/dashboards/{{.ID}}?bearbeiten=1" class="btn btn-small"><i class="ti ti-pencil"></i> {{t "Bearbeiten"}}</a>
         <form method="POST" action="/dashboards/{{.ID}}/rename" style="display:inline-flex;gap:4px"><input class="form-input" name="name" value="{{.Name}}" maxlength="80" required aria-label="{{t "Neuer Name"}}" style="width:160px;min-height:0;padding:4px 8px"><button class="btn btn-small" type="submit">{{t "Umbenennen"}}</button></form>
-        <form method="POST" action="/dashboards/{{.ID}}/delete" style="display:inline" onsubmit="return confirm('{{t "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis."}}')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>{{end}}
+        <form method="POST" action="/dashboards/{{.ID}}/delete" style="display:inline" data-pdh-confirm="{{t "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis."}}"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>{{end}}
       </td>
     </tr>{{end}}</tbody>
   </table>{{else}}<p class="lsm-sub">{{t "Noch kein Dashboard, das du sehen darfst."}}</p>{{end}}
@@ -171,7 +171,7 @@
   </div>
 </form>
 {{if and (not $.IsNew) $.CanDelete}}
-<form method="POST" action="/leitstaende/{{.ID}}/delete" style="margin-top:22px" onsubmit="return confirm('Leitstand {{.Name}} löschen? Terminals, die ihn direkt gewählt haben, zeigen danach den Leitstand ihrer Gruppe/Abteilung bzw. den Standard.')">
+<form method="POST" action="/leitstaende/{{.ID}}/delete" style="margin-top:22px" data-pdh-confirm="Leitstand {{.Name}} löschen? Terminals, die ihn direkt gewählt haben, zeigen danach den Leitstand ihrer Gruppe/Abteilung bzw. den Standard.">
   <button type="submit" class="btn btn-danger btn-small"><i class="ti ti-trash"></i> Leitstand löschen</button>
 </form>
 {{end}}

@@ -79,7 +79,7 @@
             data-microsoft-id="{{.MicrosoftUserID}}" data-microsoft-email="{{.MicrosoftEmail}}"
             data-display-name="{{.DisplayName}}" data-department="{{.Department}}"><i class="ti ti-edit"></i></button>
           {{if .Assigned}}
-          <form method="POST" action="/core/settings/microsoft/{{.PDHUserID}}/unassign" style="display:inline" onsubmit="return confirm('Zuordnung für {{.PDHUserName}} entfernen?')">
+          <form method="POST" action="/core/settings/microsoft/{{.PDHUserID}}/unassign" style="display:inline" data-pdh-confirm="Zuordnung für {{.PDHUserName}} entfernen?">
             <button type="submit" class="btn-icon" title="Zuordnung entfernen"><i class="ti ti-unlink"></i></button>
           </form>
           {{end}}

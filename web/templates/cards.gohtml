@@ -29,7 +29,7 @@
           <ul class="cd-cards">
           {{range .Cards}}
             <li><span>angelernt {{.Enrolled}}{{if .Terminal}} · {{.Terminal}}{{end}}</span><span class="cd-sub">zuletzt benutzt {{.LastUsed}}</span>
-              {{if .CanDelete}}<form method="post" action="/cards/{{.ID}}/delete" onsubmit="return confirm('Diese Karte von {{.PersonName}} löschen? Die Person kann sich damit nicht mehr anmelden.')"><button class="btn btn-small" type="submit" style="color:var(--err)" title="Karte löschen" aria-label="Karte löschen"><i class="ti ti-trash"></i></button></form>{{end}}
+              {{if .CanDelete}}<form method="post" action="/cards/{{.ID}}/delete" data-pdh-confirm="Diese Karte von {{.PersonName}} löschen? Die Person kann sich damit nicht mehr anmelden."><button class="btn btn-small" type="submit" style="color:var(--err)" title="Karte löschen" aria-label="Karte löschen"><i class="ti ti-trash"></i></button></form>{{end}}
             </li>
           {{end}}
           </ul>

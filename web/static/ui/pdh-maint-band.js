@@ -38,7 +38,7 @@
     });
   }
   async function post(b, el){
-    if(!confirm(b.q)) return;
+    if(!(await pdhConfirm(b.q))) return;
     el.disabled = true;
     try {
       const r = await fetch(b.url, {method: 'POST', credentials: 'same-origin', headers: {Accept: 'application/json'}});

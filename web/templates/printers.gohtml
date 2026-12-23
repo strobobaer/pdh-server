@@ -72,7 +72,7 @@
       {{end}}
       <button class="btn btn-small" type="button" onclick="prEdit(this)" data-p='{{.ConfigJSON}}' data-id="{{.ID}}" data-kind="{{.Kind}}" data-name="{{.Name}}" data-location="{{.Location}}" data-enabled="{{.Enabled}}"><i class="ti ti-edit"></i></button>
       {{if not .IsDefault}}<form method="POST" action="/admin/printers/{{.ID}}/default"><button class="btn btn-small" type="submit" title="Standard für {{.KindLabel}}"><i class="ti ti-star"></i></button></form>{{end}}
-      <form method="POST" action="/admin/printers/{{.ID}}/delete" onsubmit="return confirm('Drucker „{{.Name}}“ löschen?')"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-trash"></i></button></form>
+      <form method="POST" action="/admin/printers/{{.ID}}/delete" data-pdh-confirm="Drucker „{{.Name}}“ löschen?"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-trash"></i></button></form>
     </div>
   </div>
   <div class="pr-body" id="pb-{{.ID}}" {{if not .Check}}hidden{{end}}>

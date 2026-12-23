@@ -30,8 +30,8 @@ function load(page, wizard) {
   if (wizard) new Function('window', 'document', 'setTimeout', 'fetch', 'pdhMaterial', 'cwClose', 'location', wizard)(window, document, setTimeout, window.fetch, window.pdhMaterial, () => window.cwClose(), { reload() {} });
   // Tasten der Teileseite (pdh-reservation.js): Rückfragen sind beantwortet, Meldungen gemerkt
   p.said = []; p.reloads = 0;
-  p.res = new Function('window', 'pdhT', 'prompt', 'confirm', 'alert', 'location', 'fetch', resScript + '; return { back: pdhReturnReservation, used: pdhConsumeReservation };')(
-    window, s => s, (q, v) => v, () => true, m => p.said.push(m), { reload() { p.reloads++; } }, window.fetch);
+  p.res = new Function('window', 'pdhT', 'prompt', 'confirm', 'alert', 'location', 'fetch', 'pdhConfirm', resScript + '; return { back: pdhReturnReservation, used: pdhConsumeReservation };')(
+    window, s => s, (q, v) => v, () => true, m => p.said.push(m), { reload() { p.reloads++; } }, window.fetch, () => Promise.resolve(true));
   p.window = window;
   p.last = () => p.calls[p.calls.length - 1];
   p.at = n => body.querySelector('[data-mat="' + n + '"]');

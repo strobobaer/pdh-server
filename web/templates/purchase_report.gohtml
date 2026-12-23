@@ -18,7 +18,7 @@
   </div>
   <a class="btn btn-small {{if .OnlyMine}}btn-primary{{end}}" href="/directory/purchase-report{{if not .OnlyMine}}?mine=1{{end}}"><i class="ti ti-user"></i> Nur meine</a>
   {{if .CanEdit}}
-  <form method="post" action="/directory/purchase-report/send" onsubmit="return confirm('Bestellvorschläge jetzt an alle Einkäufer senden?')">
+  <form method="post" action="/directory/purchase-report/send" data-pdh-confirm="Bestellvorschläge jetzt an alle Einkäufer senden?">
     <button class="btn btn-small btn-primary" type="submit" {{if not .MailConfigured}}disabled title="SMTP nicht konfiguriert"{{end}}><i class="ti ti-send"></i> Jetzt senden</button>
   </form>
   {{end}}

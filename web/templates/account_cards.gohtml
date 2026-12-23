@@ -12,7 +12,7 @@
     <ul class="rec-sub" style="list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:6px" data-card-list>
       {{range .Cards}}<li style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
         <span><i class="ti ti-id-badge-2"></i> {{t "angelernt am"}} {{.Enrolled}}{{if .Terminal}} ({{.Terminal}}){{end}} · {{t "letzte Anmeldung"}}: {{.LastUsed}}</span>
-        <form method="post" action="/account/cards/{{.ID}}/delete" style="margin:0" onsubmit="return confirm({{t "Diese Karte löschen? Danach melden sich alle Geräte der Person ab."}})"><button class="btn btn-small" type="submit" style="color:var(--err)"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>
+        <form method="post" action="/account/cards/{{.ID}}/delete" style="margin:0" data-pdh-confirm="{{t "Diese Karte löschen? Danach melden sich alle Geräte der Person ab."}}"><button class="btn btn-small" type="submit" style="color:var(--err)"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>
       </li>{{end}}
     </ul>
     {{end}}

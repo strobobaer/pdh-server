@@ -901,7 +901,7 @@
   
   <p class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-triangle"></i> Der Anschluss braucht den Update-Agenten und Nextcloud auf demselben Server.</p>
   <form method="post" action="/admin/server-config/nextcloud/mail" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <button class="btn btn-primary btn-small" type="submit" disabled onclick="return confirm('Nextcloud jetzt auf den Mailversand über das PDH einstellen? Bisherige Mail-Einstellungen in Nextcloud werden ersetzt.')"><i class="ti ti-plug"></i> Mailversand über das PDH einrichten</button>
+    <button class="btn btn-primary btn-small" type="submit" disabled data-pdh-confirm="Nextcloud jetzt auf den Mailversand über das PDH einstellen? Bisherige Mail-Einstellungen in Nextcloud werden ersetzt."><i class="ti ti-plug"></i> Mailversand über das PDH einrichten</button>
     <span class="sc-sub">Grenzen: 25 MB je Mail, 50 Empfänger, 300 Mails je Stunde.</span>
   </form>
 </div>
@@ -916,7 +916,7 @@
     <div class="sc-sub" style="flex:1;min-width:220px">Übernimmt <b>Name</b>, <b>Firmenfarbe</b> () als Haupt- und Hintergrundfarbe – ein Logo gibt es noch nicht (Reiter „Erscheinungsbild“). Ändert sich das PDH-Erscheinungsbild, einfach erneut übertragen.</div>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <form method="post" action="/admin/server-config/nextcloud-theming" onsubmit="return confirm('Erscheinungsbild von Nextcloud jetzt auf den PDH-Look umstellen?')"><button class="btn btn-primary" type="submit"><i class="ti ti-send"></i> An Nextcloud übertragen</button></form>
+    <form method="post" action="/admin/server-config/nextcloud-theming" data-pdh-confirm="Erscheinungsbild von Nextcloud jetzt auf den PDH-Look umstellen?"><button class="btn btn-primary" type="submit"><i class="ti ti-send"></i> An Nextcloud übertragen</button></form>
     <a class="btn" href="/admin/server-config/nextcloud-theming/script"><i class="ti ti-download"></i> occ-Skript herunterladen</a>
     <span class="sc-sub">Übertragen braucht einen Nextcloud-Benutzer mit Admin-Rechten. Das Skript läuft auf dem Nextcloud-Server: <code>sudo bash nextcloud-theming-pdh.sh /var/www/nextcloud</code></span>
   </div>
@@ -1573,7 +1573,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
     </div>
     <div class="tl-prev" id="tl-prev"><svg class="gantt" id="tl-prev-svg" viewBox="0 0 520 210" preserveAspectRatio="xMinYMin meet"></svg></div>
     <div class="sc-actions">
-      <button class="btn" type="submit" name="reset" value="1" onclick="return confirm('Zeitstrahl-Darstellung auf Standard zurücksetzen?')"><i class="ti ti-restore"></i> Standard</button>
+      <button class="btn" type="submit" name="reset" value="1" data-pdh-confirm="Zeitstrahl-Darstellung auf Standard zurücksetzen?"><i class="ti ti-restore"></i> Standard</button>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </div>
   </form>

@@ -178,7 +178,7 @@
           <td>{{.Note}}</td>
           {{if $bom.CanEdit}}<td class="bl-actions">
             <a class="btn btn-small" href="/inventory/boms?bom={{$bom.ID}}&pos={{.ID}}" title="Position ändern" aria-label="Position ändern"><i class="ti ti-edit"></i></a>
-            <form method="post" action="/inventory/boms/{{$bom.ID}}/items/{{.ID}}/delete" onsubmit="return confirm('Diese Position aus der Stückliste entfernen?')"><button class="btn btn-small" type="submit" style="color:var(--err)" title="Position entfernen" aria-label="Position entfernen"><i class="ti ti-trash"></i></button></form>
+            <form method="post" action="/inventory/boms/{{$bom.ID}}/items/{{.ID}}/delete" data-pdh-confirm="Diese Position aus der Stückliste entfernen?"><button class="btn btn-small" type="submit" style="color:var(--err)" title="Position entfernen" aria-label="Position entfernen"><i class="ti ti-trash"></i></button></form>
           </td>{{end}}
         </tr>
         {{end}}
@@ -210,7 +210,7 @@
     <div class="card" style="margin-top:var(--sp-3, 12px)">
       <div class="card-title">Endgültig löschen</div>
       <p class="bl-sub">Löscht die Stückliste mit allen Positionen. Nur der Bereichsadministrator Lager darf das. Wer die Liste nur nicht mehr braucht, setzt sie oben auf „inaktiv“.</p>
-      <form method="post" action="/inventory/boms/{{.ID}}/delete" onsubmit="return confirm('Diese Stückliste endgültig löschen?')"><button class="btn" type="submit" style="color:var(--err)"><i class="ti ti-trash"></i> Stückliste löschen</button></form>
+      <form method="post" action="/inventory/boms/{{.ID}}/delete" data-pdh-confirm="Diese Stückliste endgültig löschen?"><button class="btn" type="submit" style="color:var(--err)"><i class="ti ti-trash"></i> Stückliste löschen</button></form>
     </div>
     {{end}}
     {{end}}

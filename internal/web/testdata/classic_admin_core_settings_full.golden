@@ -189,7 +189,7 @@
     <form method="post" action="/core/settings/os-update/check">
       <button class="btn" type="submit"><i class="ti ti-refresh"></i> Betriebssystem prüfen</button>
     </form>
-    <form method="post" action="/core/settings/os-update/install" onsubmit="return confirm(&#34;Betriebssystem jetzt aktualisieren? Die Anwender werden dabei abgemeldet, der Server startet bei Bedarf neu.&#34;)">
+    <form method="post" action="/core/settings/os-update/install" data-pdh-confirm="Betriebssystem jetzt aktualisieren? Die Anwender werden dabei abgemeldet, der Server startet bei Bedarf neu.">
       <button class="btn btn-primary" type="submit"><i class="ti ti-download"></i> Betriebssystem aktualisieren</button>
     </form>
   </div>
@@ -229,9 +229,9 @@
       <pre style="max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11px;color:var(--muted)">ok</pre>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
       <form method="POST" action="/core/settings/nextcloud/check"><button class="btn" type="submit" ><i class="ti ti-refresh"></i> Updates prüfen</button></form>
-      <form method="POST" action="/core/settings/nextcloud/update" onsubmit="return confirm('Alle Nextcloud-Apps jetzt aktualisieren?')"><input type="hidden" name="what" value="apps">
+      <form method="POST" action="/core/settings/nextcloud/update" data-pdh-confirm="Alle Nextcloud-Apps jetzt aktualisieren?"><input type="hidden" name="what" value="apps">
         <button class="btn btn-primary" type="submit" ><i class="ti ti-apps"></i> Alle Apps aktualisieren</button></form>
-      <form method="POST" action="/core/settings/nextcloud/update" onsubmit="return confirm('Nextcloud-System-Update starten? Nextcloud ist dabei einige Minuten im Wartungsmodus. Vorher sollte eine Sicherung von Nextcloud bestehen.')"><input type="hidden" name="what" value="all">
+      <form method="POST" action="/core/settings/nextcloud/update" data-pdh-confirm="Nextcloud-System-Update starten? Nextcloud ist dabei einige Minuten im Wartungsmodus. Vorher sollte eine Sicherung von Nextcloud bestehen."><input type="hidden" name="what" value="all">
         <button class="btn btn-primary" type="submit" ><i class="ti ti-download"></i> System-Update (inkl. Apps)</button></form>
     </div>
     <form method="POST" action="/core/settings/nextcloud/dir" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:12px">

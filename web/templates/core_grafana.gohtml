@@ -74,7 +74,7 @@
       <form method="post" action="/core/settings/grafana/{{.ID}}/down"><button class="btn btn-icon" title="nach hinten" {{if .Last}}disabled{{end}}><i class="ti ti-chevron-down"></i></button></form>
       <a class="btn btn-icon" href="?edit={{.ID}}#gf-form" title="Bearbeiten"><i class="ti ti-edit"></i></a>
       <form method="post" action="/core/settings/grafana/{{.ID}}/{{if .Active}}off{{else}}on{{end}}"><button class="btn btn-icon" title="{{if .Active}}Ausblenden{{else}}Wieder anzeigen{{end}}"><i class="ti {{if .Active}}ti-eye-off{{else}}ti-eye{{end}}"></i></button></form>
-      {{if ne .Source "pdh"}}<form method="post" action="/core/settings/grafana/{{.ID}}/delete" onsubmit="return confirm('Kachel „{{.Title}}“ löschen? Das Dashboard in Grafana bleibt erhalten.')"><button class="btn btn-icon btn-danger" title="Löschen"><i class="ti ti-trash"></i></button></form>{{end}}
+      {{if ne .Source "pdh"}}<form method="post" action="/core/settings/grafana/{{.ID}}/delete" data-pdh-confirm="Kachel „{{.Title}}“ löschen? Das Dashboard in Grafana bleibt erhalten."><button class="btn btn-icon btn-danger" title="Löschen"><i class="ti ti-trash"></i></button></form>{{end}}
     </div>
   </div>
   {{else}}<p class="rec-sub" style="text-align:center;padding:16px">Noch keine Kacheln – „Dashboard hinzufügen“.</p>{{end}}

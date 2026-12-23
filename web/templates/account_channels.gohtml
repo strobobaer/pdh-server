@@ -44,7 +44,7 @@
       </form>
       <div class="ch-row">
         <form method="post" action="/account/channels/telegram/test" style="margin:0"><button class="btn" type="submit"><i class="ti ti-send"></i> {{t "Testnachricht senden"}}</button></form>
-        <form method="post" action="/account/channels/telegram/release" style="margin:0" onsubmit="return confirm({{t "Kopplung lösen? Danach kommen keine Hinweise mehr."}})"><button class="btn" type="submit" style="color:var(--err)"><i class="ti ti-unlink"></i> {{t "Kopplung lösen"}}</button></form>
+        <form method="post" action="/account/channels/telegram/release" style="margin:0" data-pdh-confirm="{{t "Kopplung lösen? Danach kommen keine Hinweise mehr."}}"><button class="btn" type="submit" style="color:var(--err)"><i class="ti ti-unlink"></i> {{t "Kopplung lösen"}}</button></form>
       </div>
     {{else if .Available}}
       {{if .CodeShown}}

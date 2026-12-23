@@ -51,7 +51,7 @@
     <a class="btn" href="/app/devices#dev-{{.DeviceID}}"><i class="ti ti-devices"></i> {{t "Gerät in „App-Geräte“ ansehen"}}</a>
     {{if .DeviceRevoked}}<span class="badge b-red">{{t "gesperrt"}}</span>{{end}}
     {{if .DeviceCanRevoke}}
-    <form method="post" action="/app/devices/{{.DeviceID}}/revoke" style="margin:0" onsubmit="return confirm({{t "Gerät sperren? Die App wird sofort gesperrt."}})"><button class="btn" type="submit" style="color:var(--red)"><i class="ti ti-ban"></i> {{t "Sperren"}}</button></form>
+    <form method="post" action="/app/devices/{{.DeviceID}}/revoke" style="margin:0" data-pdh-confirm="{{t "Gerät sperren? Die App wird sofort gesperrt."}}"><button class="btn" type="submit" style="color:var(--red)"><i class="ti ti-ban"></i> {{t "Sperren"}}</button></form>
     {{end}}
   </div>
   {{end}}
@@ -101,7 +101,7 @@
 
     <div class="app-req-actions">
       <button class="btn btn-primary" type="submit"><i class="ti ti-check"></i> {{t "Freigeben"}}</button>
-      <button class="btn" type="submit" formaction="/app/requests/{{$q.ID}}/reject" formnovalidate style="color:var(--red)" onclick="return confirm({{t "Diese Anfrage wirklich ablehnen?"}})"><i class="ti ti-x"></i> {{t "Ablehnen"}}</button>
+      <button class="btn" type="submit" formaction="/app/requests/{{$q.ID}}/reject" formnovalidate style="color:var(--red)" data-pdh-confirm="{{t "Diese Anfrage wirklich ablehnen?"}}"><i class="ti ti-x"></i> {{t "Ablehnen"}}</button>
     </div>
   </form>
   <script>

@@ -31,13 +31,13 @@
     <form method="post" action="/procurement/cards/{{$c.ID}}/empty"><button class="btn btn-primary" style="width:100%;justify-content:center;padding:14px;font-size:16px" type="submit"><i class="ti ti-box-off"></i> Behälter leer – Karte leer melden</button></form>
     {{end}}
     {{if and (ne $c.Status "full") .CanReceive}}
-    <form method="post" action="/procurement/cards/{{$c.ID}}/receive" onsubmit="return confirm('Wareneingang: {{$k.Q $k.CardQty}} {{$k.Unit}} an {{$k.StoragePath}} einbuchen?')"><button class="btn {{if eq $c.Status "ordered"}}btn-primary{{end}}" style="width:100%;justify-content:center;padding:14px;font-size:16px" type="submit"><i class="ti ti-package-import"></i> Ware ist da – {{$k.Q $k.CardQty}} {{$k.Unit}} einbuchen</button></form>
+    <form method="post" action="/procurement/cards/{{$c.ID}}/receive" data-pdh-confirm="Wareneingang: {{$k.Q $k.CardQty}} {{$k.Unit}} an {{$k.StoragePath}} einbuchen?"><button class="btn {{if eq $c.Status "ordered"}}btn-primary{{end}}" style="width:100%;justify-content:center;padding:14px;font-size:16px" type="submit"><i class="ti ti-package-import"></i> Ware ist da – {{$k.Q $k.CardQty}} {{$k.Unit}} einbuchen</button></form>
     {{end}}
     {{if and (eq $c.Status "ordered") .CanCancel}}
-    <form method="post" action="/procurement/cards/{{$c.ID}}/cancel" onsubmit="return confirm('Bestellung zurücknehmen?')"><button class="btn" style="width:100%;justify-content:center" type="submit"><i class="ti ti-arrow-back-up"></i> Bestellung zurücknehmen</button></form>
+    <form method="post" action="/procurement/cards/{{$c.ID}}/cancel" data-pdh-confirm="Bestellung zurücknehmen?"><button class="btn" style="width:100%;justify-content:center" type="submit"><i class="ti ti-arrow-back-up"></i> Bestellung zurücknehmen</button></form>
     {{end}}
     {{if and (ne $c.Status "full") .CanFull}}
-    <form method="post" action="/procurement/cards/{{$c.ID}}/full" onsubmit="return confirm('Karte ohne Buchung auf voll setzen?')"><button class="btn btn-small" style="width:100%;justify-content:center" type="submit"><i class="ti ti-adjustments"></i> Ohne Buchung auf voll setzen (Korrektur)</button></form>
+    <form method="post" action="/procurement/cards/{{$c.ID}}/full" data-pdh-confirm="Karte ohne Buchung auf voll setzen?"><button class="btn btn-small" style="width:100%;justify-content:center" type="submit"><i class="ti ti-adjustments"></i> Ohne Buchung auf voll setzen (Korrektur)</button></form>
     {{end}}
     {{if .CanBook}}<a class="btn" style="justify-content:center" href="/inventory/book?teil={{$k.PartID}}"><i class="ti ti-arrows-exchange"></i> {{t "Material buchen"}}</a>{{end}}
   </div>

@@ -78,13 +78,13 @@
         <a class="btn btn-small" href="/admin/backup/files/{{.ID}}"><i class="ti ti-download"></i> Herunterladen</a>
         <button class="btn btn-small" type="button" onclick="document.getElementById('rs-{{.ID}}').classList.toggle('open')"><i class="ti ti-restore"></i> Wiederherstellen</button>
         {{end}}
-        <form method="post" action="/admin/backup/files/{{.ID}}/delete" onsubmit="return confirm('Sicherung {{.Name}} endgültig löschen?')"><button class="btn btn-small" title="Löschen"><i class="ti ti-trash"></i></button></form>
+        <form method="post" action="/admin/backup/files/{{.ID}}/delete" data-pdh-confirm="Sicherung {{.Name}} endgültig löschen?"><button class="btn btn-small" title="Löschen"><i class="ti ti-trash"></i></button></form>
       </div></td>
     </tr>
     {{if not .Missing}}
     <tr><td colspan="5" style="padding:0 10px">
       <form id="rs-{{.ID}}" class="bk-restore {{if eq $.RestoreFile .ID}}open{{end}}" method="post" action="/admin/backup/files/{{.ID}}/restore"
-            onsubmit="return confirm('Wirklich wiederherstellen? Die gewählten Bestandteile werden durch den Stand vom {{.At}} ersetzt.')">
+            data-pdh-confirm="Wirklich wiederherstellen? Die gewählten Bestandteile werden durch den Stand vom {{.At}} ersetzt.">
         <div style="font-size:13px;font-weight:600;margin-bottom:6px"><i class="ti ti-alert-triangle" style="color:var(--amber)"></i> Wiederherstellen – Stand vom {{.At}}</div>
         <div class="bk-sub" style="margin-bottom:8px">Die gewählten Bestandteile werden <b>ersetzt</b>. Vorher legt PDH automatisch eine Sicherheitskopie des aktuellen Stands an. Die Datenbank wird in einem Schritt zurückgespielt – bei einem Fehler bleibt alles unverändert. Alle Administratoren werden per Chat informiert.</div>
         <div class="bk-comps">
@@ -130,7 +130,7 @@
     <span class="bk-actions">
       <form method="post" action="/admin/backup/schedules/{{.ID}}/run"><button class="btn btn-small"><i class="ti ti-player-play"></i> Jetzt ausführen</button></form>
       <form method="post" action="/admin/backup/schedules/{{.ID}}/toggle"><button class="btn btn-small">{{if .Enabled}}<i class="ti ti-player-pause"></i> Pausieren{{else}}<i class="ti ti-player-play"></i> Aktivieren{{end}}</button></form>
-      <form method="post" action="/admin/backup/schedules/{{.ID}}/delete" onsubmit="return confirm('Zeitplan löschen? Vorhandene Sicherungen bleiben erhalten.')"><button class="btn btn-small" title="Löschen"><i class="ti ti-trash"></i></button></form>
+      <form method="post" action="/admin/backup/schedules/{{.ID}}/delete" data-pdh-confirm="Zeitplan löschen? Vorhandene Sicherungen bleiben erhalten."><button class="btn btn-small" title="Löschen"><i class="ti ti-trash"></i></button></form>
     </span>
   </div>
   <div class="bk-sub" style="margin-bottom:8px">{{.Description}} · behält die letzten {{.KeepCount}} Sicherungen

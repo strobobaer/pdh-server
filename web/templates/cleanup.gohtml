@@ -19,7 +19,7 @@
     <p style="font-size:12px;color:var(--muted);margin-top:2px">Stammdaten werden nicht direkt gelöscht. Der Bereinigungslauf prüft jede Vormerkung: unbenutzte Datensätze werden gelöscht, noch verwendete ausgeblendet.</p>
   </div>
   {{if .CanRun}}
-  <form method="post" action="/admin/cleanup/run" onsubmit="return confirm('Bereinigungslauf jetzt starten? {{len .Pending}} Vormerkung(en) werden geprüft und gelöscht bzw. ausgeblendet. Alle Administratoren werden per Chat informiert.')">
+  <form method="post" action="/admin/cleanup/run" data-pdh-confirm="Bereinigungslauf jetzt starten? {{len .Pending}} Vormerkung(en) werden geprüft und gelöscht bzw. ausgeblendet. Alle Administratoren werden per Chat informiert.">
     <button class="btn btn-primary" type="submit"><i class="ti ti-player-play"></i> Bereinigungslauf starten</button>
   </form>
   {{end}}

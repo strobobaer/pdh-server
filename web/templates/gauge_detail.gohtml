@@ -10,7 +10,7 @@
     {{else}}
       {{if .NewFrame}}<h2 class="wt-dtitle">{{.G.Number}} · {{.HeadName}}</h2>{{else}}<h1 style="font-size:var(--fs-xl);margin:0">{{.G.Number}} · {{.HeadName}}</h1>{{end}}
       <span class="badge {{.G.StateClass}}">{{t .G.StateLabel}}</span>
-      {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Messmittel endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+      {{if .CanDelete}}<form method="post" action="/gauges/{{.G.ID}}/delete" style="margin-left:auto" data-pdh-confirm="{{t "Messmittel endgültig löschen?"}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
     {{end}}
   </div>{{end}}
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
@@ -211,7 +211,7 @@
     <div><button type="submit" class="btn"><i class="ti ti-check" aria-hidden="true"></i> {{t "Zurück erfassen"}}</button></div>
   </form>{{end}}
   {{if $b.MayRetire}}
-  <form method="post" action="/gauges/{{.G.ID}}/retire" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1" onsubmit="return confirm({{t "Messmittel ausmustern?"}})">
+  <form method="post" action="/gauges/{{.G.ID}}/retire" class="card" style="display:flex;flex-direction:column;gap:var(--sp-2);min-width:260px;flex:1" data-pdh-confirm="{{t "Messmittel ausmustern?"}}">
     <div class="card-title"><span><i class="ti ti-archive" aria-hidden="true"></i> {{t "Ausmustern"}}</span></div>
     <label class="lb-f"><span>{{t "Grund"}}</span><input class="form-input" name="note" maxlength="1000"></label>
     <div><button type="submit" class="btn"><i class="ti ti-archive" aria-hidden="true"></i> {{t "Ausmustern"}}</button></div>

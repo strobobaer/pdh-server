@@ -63,7 +63,7 @@
     <span class="badge {{if .Uses}}b-blue{{else}}b-gray{{end}}" title="An so vielen Anlagen zugeordnet (Unteranlagen nicht mitgezählt)">{{if .Uses}}{{.Uses}} Anlage{{if ne .Uses 1}}n{{end}}{{else}}nicht zugeordnet{{end}}</span>
     {{if $edit}}<template class="rx-more">
       <div style="flex-basis:100%">{{template "setup-button-form" (dict "B" . "Reasons" $reasons "Back" $back "Label" "Speichern")}}</div>
-      {{if $admin}}<form method="post" action="/setup/buttons/{{.ID}}/delete-web" onsubmit="return confirm('Rüsttaste „{{.Name}}“ löschen? Sie verschwindet auch von allen Anlagen; bestehende Rüstzeiten behalten den Namen.')"><input type="hidden" name="back" value="{{$back}}"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
+      {{if $admin}}<form method="post" action="/setup/buttons/{{.ID}}/delete-web" data-pdh-confirm="Rüsttaste „{{.Name}}“ löschen? Sie verschwindet auch von allen Anlagen; bestehende Rüstzeiten behalten den Namen."><input type="hidden" name="back" value="{{$back}}"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
     </template>{{end}}
   </div>
   {{else}}<div class="rec-sub" style="padding:6px 0 10px">Noch keine Rüsttasten – z. B. „Formatwechsel“, „Werkzeugwechsel“, „Reinigung“.</div>{{end}}
@@ -79,7 +79,7 @@
     {{if not .Active}}<span class="badge b-gray">ausgeblendet</span>{{end}}
     {{if $edit}}<template class="rx-more">
       <div style="flex-basis:100%">{{template "setup-reason-form" (dict "R" . "Back" $back "Label" "Speichern")}}</div>
-      {{if $admin}}<form method="post" action="/setup/reasons-web" onsubmit="return confirm('Grund „{{.Name}}“ löschen?')"><input type="hidden" name="back" value="{{$back}}"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
+      {{if $admin}}<form method="post" action="/setup/reasons-web" data-pdh-confirm="Grund „{{.Name}}“ löschen?"><input type="hidden" name="back" value="{{$back}}"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
     </template>{{end}}
   </div>
   {{end}}
