@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.383] – 2026-12-23
+
+### Behoben
+
+- Das Skript `scripts/setup-claude-access.sh` erkennt jetzt, ob Grafana als Docker-Container oder als Dienst läuft, und erlaubt den Neustart entsprechend.
+
 ## [0.82.382] – 2026-12-23
 
 ### Neu
