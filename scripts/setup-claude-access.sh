@@ -5,7 +5,7 @@ set -Eeuo pipefail
 #
 # Legt den Benutzer „claude“ ohne Kennwort an (Anmeldung nur mit dem unten eingetragenen öffentlichen SSH-Schlüssel),
 # nimmt ihn in die Gruppen systemd-journal und adm auf (Protokolle lesen, ohne sudo) und erlaubt ihm per sudo genau diese Befehle:
-#   systemctl restart grafana-server | systemctl restart pdh | systemctl reload nginx
+#   docker restart pdh-grafana (bzw. systemctl restart grafana-server) | systemctl restart pdh | systemctl reload nginx
 # Alles andere (Dateien ändern, Pakete, andere Dienste, Datenbank) bleibt ihm verwehrt. Der private Schlüssel liegt nur auf dem
 # Entwicklungsrechner, hier steht allein der öffentliche Teil.
 #
@@ -93,8 +93,19 @@ chmod 600 "/home/$USER_NAME/.ssh/authorized_keys"
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
 SYSTEMCTL="$(command -v systemctl)"
-printf '%s ALL=(root) NOPASSWD: %s restart grafana-server, %s restart pdh, %s reload nginx\n' \
-  "$USER_NAME" "$SYSTEMCTL" "$SYSTEMCTL" "$SYSTEMCTL" > "$TMP"
+RULES="$SYSTEMCTL restart pdh, $SYSTEMCTL reload nginx"
+# Grafana läuft je nach Installation als Docker-Container pdh-grafana oder als Dienst grafana-server
+DOCKER="$(command -v docker || true)"
+if [ -n "$DOCKER" ] && "$DOCKER" inspect pdh-grafana >/dev/null 2>&1; then
+  RULES="$DOCKER restart pdh-grafana, $RULES"
+  echo "Grafana: Docker-Container pdh-grafana gefunden."
+elif "$SYSTEMCTL" cat grafana-server >/dev/null 2>&1; then
+  RULES="$SYSTEMCTL restart grafana-server, $RULES"
+  echo "Grafana: Dienst grafana-server gefunden."
+else
+  echo "Grafana: weder Container pdh-grafana noch Dienst grafana-server gefunden – keine Neustart-Regel für Grafana."
+fi
+printf '%s ALL=(root) NOPASSWD: %s\n' "$USER_NAME" "$RULES" > "$TMP"
 if ! visudo -cf "$TMP" >/dev/null; then
   echo "Die sudo-Regel ist fehlerhaft – nichts geändert." >&2
   exit 1
