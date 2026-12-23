@@ -17,7 +17,8 @@ import (
 type deptView struct {
 	ID, Name, Description, ManagerID, ManagerName string
 	ParentID, ParentName                          string
-	IsGlobal                                      bool // uebergeordnet: Rollen sehen alle Vorgaenge
+	IsGlobal                                      bool   // uebergeordnet: Rollen sehen alle Vorgaenge
+	StartPage, IdleTarget                         string // Startseite und Rücksprung (start_page.go): default|dashboard|leitstand, Rücksprung auch off
 	MemberCount, RoleCount                        int
 	Depth                                         int // Ebene im Baum (0 = oberste)
 
@@ -89,7 +90,7 @@ func (h *Handler) loadDepartments(ctx context.Context) []deptView {
 	rows, err := h.db.Query(ctx, `
 		SELECT d.id::text, d.name, d.description, COALESCE(d.manager_id::text, ''),
 		       COALESCE(m.first_name || ' ' || m.last_name, ''),
-		       COALESCE(d.parent_id::text, ''), COALESCE(p.name, ''), d.is_global, d.is_test_lab,
+		       COALESCE(d.parent_id::text, ''), COALESCE(p.name, ''), d.is_global, d.is_test_lab, d.start_page, d.idle_target,
 		       (SELECT COUNT(*) FROM users u WHERE u.department_id = d.id AND u.active),
 		       (SELECT COUNT(*) FROM roles r WHERE r.department_id = d.id)
 		  FROM departments d
@@ -104,7 +105,7 @@ func (h *Handler) loadDepartments(ctx context.Context) []deptView {
 	var out []deptView
 	for rows.Next() {
 		var d deptView
-		if rows.Scan(&d.ID, &d.Name, &d.Description, &d.ManagerID, &d.ManagerName, &d.ParentID, &d.ParentName, &d.IsGlobal, &d.IsTestLab, &d.MemberCount, &d.RoleCount) == nil {
+		if rows.Scan(&d.ID, &d.Name, &d.Description, &d.ManagerID, &d.ManagerName, &d.ParentID, &d.ParentName, &d.IsGlobal, &d.IsTestLab, &d.StartPage, &d.IdleTarget, &d.MemberCount, &d.RoleCount) == nil {
 			out = append(out, d)
 		}
 	}
@@ -260,7 +261,18 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 	parent := strings.TrimSpace(r.FormValue("parent_id"))
 	global := r.FormValue("is_global") != ""
 	lab := r.FormValue("is_test_lab") != ""
-	id := strings.TrimSpace(r.FormValue("id"))
+	startPage, idleTarget := strings.TrimSpace(r.FormValue("start_page")), strings.TrimSpace(r.FormValue("idle_target"))
+	if startPage == "" { // alte Formulare ohne die Felder: nichts ändern, neue Abteilung wie bisher
+		startPage = startChoiceInherit
+	}
+	if idleTarget == "" {
+		idleTarget = startChoiceInherit
+	}
+	if startPage != startChoiceInherit && !startChoiceOK(startPage) || idleTarget != startChoiceInherit && !idleChoiceOK(idleTarget) {
+		orgRedirect(w, r, "departments", "", errors.New("Startseite oder Rücksprung ist unbekannt"))
+		return
+	}
+	id :=strings.TrimSpace(r.FormValue("id"))
 	ctx := r.Context()
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -354,16 +366,17 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if id != "" {
-		_, err = tx.Exec(ctx, `UPDATE departments SET name=$1, description=$2, manager_id=$3, parent_id=$4, is_global=$5, is_test_lab=$6 WHERE id=$7::uuid`,
-			name, desc, manager, nullID(parent), global, lab, id)
+		_, err = tx.Exec(ctx, `UPDATE departments SET name=$1, description=$2, manager_id=$3, parent_id=$4, is_global=$5, is_test_lab=$6, start_page=$8, idle_target=$9 WHERE id=$7::uuid`,
+			name, desc, manager, nullID(parent), global, lab, id, startPage, idleTarget)
 	} else {
 		// eine frueher geloeschte Abteilung gleichen Namens wird wiederbelebt
 		err = tx.QueryRow(ctx, `
-			INSERT INTO departments (name, description, manager_id, parent_id, is_global, is_test_lab) VALUES ($1, $2, $3, $4, $5, $6)
+			INSERT INTO departments (name, description, manager_id, parent_id, is_global, is_test_lab, start_page, idle_target) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 			ON CONFLICT ((lower(name))) DO UPDATE SET active = true, description = EXCLUDED.description, manager_id = EXCLUDED.manager_id,
-			       parent_id = EXCLUDED.parent_id, is_global = EXCLUDED.is_global, is_test_lab = EXCLUDED.is_test_lab
+			       parent_id = EXCLUDED.parent_id, is_global = EXCLUDED.is_global, is_test_lab = EXCLUDED.is_test_lab,
+			       start_page = EXCLUDED.start_page, idle_target = EXCLUDED.idle_target
 			RETURNING id::text`,
-			name, desc, manager, nullID(parent), global, lab).Scan(&id)
+			name, desc, manager, nullID(parent), global, lab, startPage, idleTarget).Scan(&id)
 	}
 	// Prüfverantwortliche wie angekreuzt (Recht, an die Abteilung gebunden: system.manage_users)
 	if err == nil {
@@ -382,6 +395,7 @@ func (h *Handler) DepartmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		h.extraRefresh(ctx) // erst nach dem Commit: Zwischenspeicher der Grenze und der Zusatzrollen lesen den neuen Stand
+		startChoiceRefresh() // Startseite/Rücksprung der Abteilung (start_page.go)
 	}
 	orgRedirect(w, r, "departments", "Abteilung gespeichert", err)
 }

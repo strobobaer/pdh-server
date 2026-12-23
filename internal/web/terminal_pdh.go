@@ -317,5 +317,5 @@ func (h *Handler) TerminalPDHOpen(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: u.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	authLog(r, true, "terminal-pdh", "PDH öffnen", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "")
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, loginNext(next), http.StatusSeeOther)
+	http.Redirect(w, r, h.afterLogin(r.Context(), u.ID, loginNext(next)), http.StatusSeeOther) // „/“ = Startseite der Abteilung (start_page.go)
 }

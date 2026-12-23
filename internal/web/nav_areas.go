@@ -71,6 +71,8 @@ type uiAreaPrefs struct {
 	RibbonText bool `json:"ribbontext,omitempty"`
 	// Start: Seite nach der Anmeldung, "leitstand" oder "" = Startseite (start_page.go).
 	Start string `json:"start,omitempty"`
+	// Idle: Rücksprung nach Leerlauf, "off" | "dashboard" | "leitstand"; "" = wie die Abteilung (start_page.go).
+	Idle string `json:"idle,omitempty"`
 	// OpenView: Ansicht des Widgets „Offene Vorgänge“, "tiles" oder "board"; "" = Tabelle
 	// (dashboard_view.go).
 	OpenView string `json:"vgview,omitempty"`
@@ -169,8 +171,11 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 	if p.SndFault == soundFaultAll || p.SndFault == soundFaultMaint {
 		out.SndFault = p.SndFault
 	}
-	if p.Start == startPageLeitstand {
+	if startChoiceOK(p.Start) {
 		out.Start = p.Start
+	}
+	if idleChoiceOK(p.Idle) {
+		out.Idle = p.Idle
 	}
 	out.Quick = sanitizeQuick(p.Quick)
 	if p.Tree == workTreeModeFull || p.Tree == workTreeModePlant {
@@ -373,7 +378,7 @@ func readAreaPrefs(r *http.Request) (areaPrefsRequest, bool) {
 func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs) error {
 	p = sanitizeAreaPrefs(p)
 	val := ""
-	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 || p.RibbonText || p.Start != "" || p.OpenView != "" || p.OpenDone || p.SndWelcome != "" || p.SndFault != "" || len(p.PinDefault) > 0 {
+	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 || p.RibbonText || p.Start != "" || p.Idle != "" || p.OpenView != "" || p.OpenDone || p.SndWelcome != "" || p.SndFault != "" || len(p.PinDefault) > 0 {
 		b, _ := json.Marshal(p)
 		val = string(b)
 	}
@@ -384,10 +389,10 @@ func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs
 	// (Schlüssel tree) bleiben so, wie sie in der Datenbank stehen – sie haben eigene
 	// Schreibwege (updateOwnQuick in quickstart.go, setOwnTreeMode). So überschreibt
 	// das Speichern von Favoriten nie eine gleichzeitig gespeicherte Auswahl.
-	p.Quick, p.Tree, p.FeedRows, p.RibbonText, p.Start, p.OpenView, p.OpenDone = nil, "", 0, false, "", "", false
+	p.Quick, p.Tree, p.FeedRows, p.RibbonText, p.Start, p.Idle, p.OpenView, p.OpenDone = nil, "", 0, false, "", "", "", false
 	p.SndWelcome, p.SndFault, p.PinDefault = "", "", nil
 	b, _ := json.Marshal(p)
-	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows', 'ribbontext', ui_areas->'ribbontext', 'start', ui_areas->'start', 'vgview', ui_areas->'vgview', 'vgdone', ui_areas->'vgdone', 'sndw', ui_areas->'sndw', 'sndf', ui_areas->'sndf', 'pindef', ui_areas->'pindef')), '{}'::jsonb)
+	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows', 'ribbontext', ui_areas->'ribbontext', 'start', ui_areas->'start', 'idle', ui_areas->'idle', 'vgview', ui_areas->'vgview', 'vgdone', ui_areas->'vgdone', 'sndw', ui_areas->'sndw', 'sndf', ui_areas->'sndf', 'pindef', ui_areas->'pindef')), '{}'::jsonb)
 		WHERE id = $1::uuid`, uid, string(b))
 	return err
 }
