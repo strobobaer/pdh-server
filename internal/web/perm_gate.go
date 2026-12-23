@@ -720,6 +720,7 @@ var gateRules = []gateRule{
 	gr(wPost, permDataNetEdit, dataNetRef, false, `^/datanet/clients`+gID+`/revoke$`),
 	gr(wPost, permDataNetEdit, "", false, `^/datanet/clients$`),
 	gr(wPost, permDataNetAdmin, "", false, `^/datanet/settings$`),
+	gr(wPost, permDataNetAdmin, "", false, `^/datanet/servers/[a-z0-9-]{1,63}/delete$`),
 	gr(wPost, permDataNetAdmin, "", false, `^/datanet/check/fix$`),
 	// Material am Vorgang (…/pending-parts) steht bei keiner Vorgangsart: Auswahl, Reservieren und
 	// Entfernen folgen einer eigenen Regel mit Lagerort (record_material.go). Die Module fragen sie

@@ -6200,6 +6200,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Entfernen</b> löscht den Eintrag endgültig und ist dem Bereichsadministrator des Datennetzes vorbehalten.</li>
     </ol>
     Updates des Clients folgen in einer späteren Version. Bis dahin: neue Datei laden, auf dem Werksrechner <code>uninstall</code> und danach <code>install</code> ausführen.</div>
+  <div class="hb-howto"><b><i class="ti ti-trash"></i> So entfernst du einen alten Server aus dem Datennetz</b>
+    <ol class="hb-steps">
+      <li>Unter <b>Datennetz</b> beim Abschnitt <b>Datennetz des PDH</b> in der Zeile des alten Servers <b>Löschen</b> wählen und bestätigen. Den Knopf siehst du nur mit dem Recht „Datennetz: Clients löschen (Bereichsadministrator)“ und nur bei Servern, die <b>nicht verbunden</b> sind (keine Adresse im Datennetz oder seit mehr als 24 Stunden nicht gemeldet). Dieser Server und verbundene Server lassen sich nicht löschen.</li>
+      <li>Das PDH vergisst damit nur den Eintrag (Adresse, letzte Meldung, hinterlegter Einmal-Schlüssel). <b>Bei tailscale.com wird nichts geändert</b>: Das Gerät dort unter <b>Machines</b> selbst entfernen.</li>
+      <li>Meldet sich der Server später wieder, erscheint er von allein neu in der Liste.</li>
+    </ol></div>
   <div class="hb-howto"><b><i class="ti ti-stethoscope"></i> So prüfst du das Datennetz</b>
     <ol class="hb-steps">
       <li>Unter <b>Datennetz</b> beim Abschnitt <b>Datennetz prüfen</b> den Knopf <b>Datennetz prüfen</b> wählen. Die Prüfung dauert einige Sekunden, bei nicht erreichbaren Geräten bis zu einer Minute.</li>

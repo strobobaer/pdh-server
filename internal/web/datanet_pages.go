@@ -393,6 +393,25 @@ func (h *Handler) dataNetAuthKeyServers(ctx context.Context) map[string]bool {
 type dataNetServerRow struct {
 	Name, Addrs, Seen string
 	Self, HasKey      bool
+	Deletable         bool // nicht verbunden und nicht dieser Server: Eintrag darf entfernt werden
+}
+
+// dataNetStaleAfter: so lange darf die letzte Meldung eines Servers zurückliegen,
+// damit er noch als verbunden gilt. Ein Server meldet sich beim Verbinden (und
+// nach einem Rollentausch); danach schweigt er bis zur nächsten Verbindung.
+const dataNetStaleAfter = 24 * time.Hour
+
+// dataNetServerDeletable: nur ein Server, der nicht dieser ist und nicht
+// verbunden ist (keine Adresse im Datennetz oder letzte Meldung älter als
+// dataNetStaleAfter), darf aus dem PDH entfernt werden.
+func dataNetServerDeletable(self bool, addrs []string, seen, now time.Time) bool {
+	if self {
+		return false
+	}
+	if len(addrs) == 0 || seen.IsZero() {
+		return true
+	}
+	return now.Sub(seen) > dataNetStaleAfter
 }
 
 type dataNetTargetRow struct {
@@ -483,9 +502,10 @@ func dataNetUsedPorts(clients []dataNetClient) []int {
 }
 
 var dataNetNotices = map[string]string{
-	"revoked": "Client gesperrt und getrennt. Entferne das Gerät auch im Tailscale-Admin (Machines), damit es nicht im Tailnet bleibt.",
-	"deleted": "Client entfernt. Entferne das Gerät auch im Tailscale-Admin (Machines).",
-	"saved":   "Gespeichert. Auf diesem Server gilt es sofort, auf dem anderen Server nach dessen Neustart.",
+	"revoked":       "Client gesperrt und getrennt. Entferne das Gerät auch im Tailscale-Admin (Machines), damit es nicht im Tailnet bleibt.",
+	"deleted":       "Client entfernt. Entferne das Gerät auch im Tailscale-Admin (Machines).",
+	"serverdeleted": "Server aus dem Datennetz des PDH entfernt. Entferne das Gerät auch bei tailscale.com (Machines), falls es dort noch steht.",
+	"saved":         "Gespeichert. Auf diesem Server gilt es sofort, auf dem anderen Server nach dessen Neustart.",
 }
 
 var dataNetErrors = map[string]string{
@@ -493,6 +513,8 @@ var dataNetErrors = map[string]string{
 	"failed":   "Das ging nicht. Details stehen im Server-Protokoll.",
 	"key":      "Der Einmal-Schlüssel muss mit tskey- beginnen.",
 	"server":   "Unbekannter Servername.",
+	"self":     "Dieser Server kann nicht aus dem Datennetz entfernt werden.",
+	"online":   "Der Server ist verbunden und kann nicht entfernt werden.",
 	"apitoken": "Der API-Token muss mit tskey- beginnen.",
 }
 
@@ -543,14 +565,18 @@ func (h *Handler) dataNetPageData(r *http.Request, created *dataNetCreated, noti
 	sort.Strings(sorted)
 	for _, s := range sorted {
 		row := dataNetServerRow{Name: s, Self: s == self, HasKey: keys[s]}
+		var nAddrs []string
+		var nSeen time.Time
 		for _, n := range nodes {
 			if n.Server == s {
 				row.Addrs = strings.Join(n.Addrs, ", ")
+				nAddrs, nSeen = n.Addrs, n.Seen
 				if !n.Seen.IsZero() {
 					row.Seen = n.Seen.Local().Format("02.01.2006 15:04")
 				}
 			}
 		}
+		row.Deletable = dataNetServerDeletable(row.Self, nAddrs, nSeen, time.Now())
 		d.Servers = append(d.Servers, row)
 	}
 
@@ -676,6 +702,53 @@ func (h *Handler) dataNetLog(ctx context.Context, userID, action, note string) {
 		VALUES (NULLIF($1, '')::uuid, '', $2, $3)`, userID, action, note); err != nil {
 		log.Warn().Err(err).Msg("Datennetz: Ereignis nicht gespeichert")
 	}
+}
+
+// DataNetServerDelete: POST /datanet/servers/{name}/delete – entfernt den Eintrag
+// eines nicht verbundenen Servers (gemeldeter Knoten und Einmal-Schlüssel) nur im
+// PDH; bei tailscale.com wird nichts aufgerufen. Gleiches Recht wie die
+// Einstellungen. Die Prüfung gilt serverseitig: nie dieser Server, nie ein
+// verbundener. Meldet sich der Server später wieder, entsteht der Eintrag neu.
+// app_settings liegt in der gemeinsamen Datenbank, der Verbund sieht dasselbe.
+func (h *Handler) DataNetServerDelete(w http.ResponseWriter, r *http.Request) {
+	if !h.dataNetCan(r, permDataNetAdmin, "") {
+		dataNetForbidden(w)
+		return
+	}
+	name := chi.URLParam(r, "name")
+	if !dataNetServerRe.MatchString(name) {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	if name == h.dataNetServerName() {
+		http.Redirect(w, r, dataNetBack("", "self"), http.StatusSeeOther)
+		return
+	}
+	var nAddrs []string
+	var nSeen time.Time
+	found := h.dataNetAuthKeyServers(ctx)[name]
+	for _, n := range h.dataNetNodes(ctx) {
+		if n.Server == name {
+			nAddrs, nSeen, found = n.Addrs, n.Seen, true
+		}
+	}
+	if !found {
+		http.Redirect(w, r, dataNetBack("", "notfound"), http.StatusSeeOther)
+		return
+	}
+	if !dataNetServerDeletable(false, nAddrs, nSeen, time.Now()) {
+		http.Redirect(w, r, dataNetBack("", "online"), http.StatusSeeOther)
+		return
+	}
+	if _, err := h.db.Exec(ctx, `DELETE FROM app_settings WHERE key IN ($1, $2)`,
+		dataNetKeyNode+name, dataNetKeyAuth+name); err != nil {
+		log.Warn().Err(err).Msg("Datennetz: Server nicht entfernt")
+		http.Redirect(w, r, dataNetBack("", "failed"), http.StatusSeeOther)
+		return
+	}
+	h.dataNetLog(ctx, getUser(r).ID, "server_delete", "Server „"+name+"“ aus dem Datennetz entfernt")
+	http.Redirect(w, r, dataNetBack("serverdeleted", ""), http.StatusSeeOther)
 }
 
 // DataNetSettings: POST /datanet/settings – Datennetz an/aus und Einmal-Schlüssel je Server.
