@@ -43,6 +43,7 @@ type assetOpenItem struct {
 	StatusLabel, StatusClass string
 	Prio, Due, Where         string
 	Overdue                  bool
+	High                     bool // Schweregrad/Priorität hoch: Zeilenfarbe (sev-high-row)
 }
 
 type assetOpenGroup struct {
@@ -306,6 +307,7 @@ func (h *Handler) assetOpenItems(ctx context.Context, k copilotKind, cond string
 		it.URL = k.URL + it.ID
 		it.StatusLabel, it.StatusClass = statusLabel(status), statusClass(status)
 		it.Prio = firstNonEmpty(prioLabels[p], p)
+		it.High = urgency.High(p)
 		if kind == "infra" && infraID != selfID {
 			it.Where = infraName
 		}

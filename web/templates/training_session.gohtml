@@ -13,7 +13,7 @@
   <div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap">
     <button type="button" class="btn" onclick="window.print()"><i class="ti ti-printer"></i> Drucken</button>
     {{if or .CanEdit (and $s.Archived .CanManage)}}
-    <form method="post" action="/trainings/sessions/{{$s.ID}}/reuse" onsubmit="return confirm('Leeres Formular für einen neuen Termin anlegen? Schulung, Ort, Schulende/r und Teilnehmende werden übernommen – Datum, Inhalt und Unterschriften bleiben leer.')">
+    <form method="post" action="/trainings/sessions/{{$s.ID}}/reuse" data-pdh-confirm="Leeres Formular für einen neuen Termin anlegen? Schulung, Ort, Schulende/r und Teilnehmende werden übernommen – Datum, Inhalt und Unterschriften bleiben leer.">
       <button class="btn" type="submit"><i class="ti ti-copy"></i> Wiedervorlage (leeres Formular)</button>
     </form>
     {{end}}
@@ -71,7 +71,7 @@
       </div>
       {{if .Signed}}<img class="ts-sig" src="{{.SigURL}}" alt="Unterschrift {{.Name}}">
       {{else if not $s.Archived}}{{if or $d.CanEdit (eq .UserID $d.MyUserID)}}<button type="button" class="btn btn-primary no-print" onclick="tsSign('{{.UserID}}', '{{.Name}}')"><i class="ti ti-signature"></i> Unterschreiben</button>{{else}}<span class="rec-sub">offen</span>{{end}}{{end}}
-      {{if and $d.CanEdit (not .Signed)}}<form method="post" action="/trainings/sessions/{{$s.ID}}/participants/{{.UserID}}/remove" class="no-print" onsubmit="return confirm('{{.Name}} entfernen (nicht teilgenommen)?')"><button class="btn btn-icon" title="Entfernen – nicht teilgenommen" aria-label="{{.Name}} entfernen"><i class="ti ti-user-minus"></i></button></form>{{end}}
+      {{if and $d.CanEdit (not .Signed)}}<form method="post" action="/trainings/sessions/{{$s.ID}}/participants/{{.UserID}}/remove" class="no-print" data-pdh-confirm="{{.Name}} entfernen (nicht teilgenommen)?"><button class="btn btn-icon" title="Entfernen – nicht teilgenommen" aria-label="{{.Name}} entfernen"><i class="ti ti-user-minus"></i></button></form>{{end}}
     </div>
     {{else}}<p class="rec-sub">Noch niemand eingetragen.</p>{{end}}
 
@@ -104,13 +104,13 @@
   {{with $s.Missing}}
   <div style="color:var(--muted);font-size:12.5px"><i class="ti ti-list-check"></i> Zum Abschließen fehlt noch: <b style="color:var(--text)">{{join . ", "}}</b></div>
   {{else}}
-  <form method="post" action="/trainings/sessions/{{$s.ID}}/archive" onsubmit="return confirm('Nachweis abschließen und archivieren? Danach ist er unveränderlich.')">
+  <form method="post" action="/trainings/sessions/{{$s.ID}}/archive" data-pdh-confirm="Nachweis abschließen und archivieren? Danach ist er unveränderlich.">
     <button class="btn btn-primary" type="submit"><i class="ti ti-archive"></i> Abschließen &amp; archivieren</button>
     <span class="rec-sub" style="margin-left:8px">Alle Angaben und Unterschriften sind vollständig.</span>
   </form>
   {{end}}
   {{if .CanManage}}
-  <form method="post" action="/trainings/sessions/{{$s.ID}}/delete" style="margin-top:10px" onsubmit="return confirm('Offenen Nachweis löschen?')">
+  <form method="post" action="/trainings/sessions/{{$s.ID}}/delete" style="margin-top:10px" data-pdh-confirm="Offenen Nachweis löschen?">
     <button class="btn" type="submit" style="font-size:11px"><i class="ti ti-trash"></i> Offenen Nachweis löschen</button>
   </form>
   {{end}}

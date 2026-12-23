@@ -219,7 +219,7 @@
 <div class="card" style="margin-top:14px">
   <div class="card-title"><span><i class="ti ti-layout" aria-hidden="true"></i> Eigene Folie</span></div>
   <p class="sf-hint">Wandle diese Textfolie in eine frei gestaltbare Folie um: Titel und Text stehen dann als Objekte auf der Zeichenfläche, Farben und Schrift bleiben. Danach lässt sie sich nicht mehr zurückwandeln.</p>
-  <form method="POST" action="/terminal-slides/{{.Slide.ID}}/convert" onsubmit="return confirm('Die Textfolie jetzt in eine Eigene Folie umwandeln?')">
+  <form method="POST" action="/terminal-slides/{{.Slide.ID}}/convert" data-pdh-confirm="Die Textfolie jetzt in eine Eigene Folie umwandeln?">
     <button type="submit" class="btn btn-primary"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> In Eigene Folie umwandeln</button>
   </form>
 </div>

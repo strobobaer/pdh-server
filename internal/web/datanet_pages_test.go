@@ -78,6 +78,7 @@ func TestDataNetPagesRequirePermission(t *testing.T) {
 		{"sperren", h.DataNetRevoke, "POST", "/datanet/clients/" + id + "/revoke", map[string]string{"id": id}, permDataNetEdit},
 		{"entfernen", h.DataNetDelete, "POST", "/datanet/clients/" + id + "/delete", map[string]string{"id": id}, permDataNetAdmin},
 		{"Einstellungen", h.DataNetSettings, "POST", "/datanet/settings", nil, permDataNetAdmin},
+		{"Server löschen", h.DataNetServerDelete, "POST", "/datanet/servers/alt/delete", map[string]string{"name": "alt"}, permDataNetAdmin},
 		{"Download", h.DataNetDownload, "GET", "/datanet/download/pdh-data-client-linux-amd64", map[string]string{"file": "pdh-data-client-linux-amd64"}, permDataNetEdit},
 	}
 	for _, c := range cases {
@@ -117,6 +118,8 @@ func TestDataNetGateRules(t *testing.T) {
 		{"POST", "/datanet/clients/" + id + "/revoke", permDataNetEdit, dataNetRef, true},
 		{"POST", "/datanet/clients/" + id + "/delete", permDataNetAdmin, dataNetRef, true},
 		{"POST", "/datanet/settings", permDataNetAdmin, "", true},
+		{"POST", "/datanet/servers/pdh-produktiv/delete", permDataNetAdmin, "", true},
+		{"GET", "/datanet/servers/pdh-produktiv/delete", "", "", false},
 		{"GET", "/datanet/clients/" + id + "/delete", "", "", false},
 	}
 	for _, c := range cases {

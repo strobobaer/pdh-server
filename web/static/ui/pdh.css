@@ -430,11 +430,13 @@ tr:last-child td{border:0}
 .sortbar-sel{display:none;width:auto;min-width:0;max-width:100%;font-size:12px;min-height:32px;padding-top:0;padding-bottom:0}
 @media(max-width:760px){.sortbar-b{display:none}.sortbar-sel{display:block}}
 /* Zusammengefasste Historie (Fiori und Fluent gleich, nur Variablen): Pfeil, Zeiger, Einzug der Einzeleinträge */
-.rh-group>summary{list-style:none;cursor:pointer;position:relative;padding-left:18px}
-.rh-group>summary::-webkit-details-marker{display:none}
-.rh-group>summary::before{content:"";position:absolute;left:3px;top:50%;width:6px;height:6px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(-45deg);transition:transform .12s}
-.rh-group[open]>summary::before{transform:translateY(-70%) rotate(45deg)}
-.rh-group>summary:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+/* .pdh-disc: einfaches Ausklappfeld (details) überall im selben Stil – Pfeil, Zeiger, Fokus; ohne Vorgangs-Knöpfe */
+.rh-group>summary,.pdh-disc>summary{list-style:none;cursor:pointer;position:relative;padding-left:18px}
+.rh-group>summary::-webkit-details-marker,.pdh-disc>summary::-webkit-details-marker{display:none}
+.rh-group>summary::before,.pdh-disc>summary::before{content:"";position:absolute;left:3px;top:50%;width:6px;height:6px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(-45deg);transition:transform .12s}
+.rh-group[open]>summary::before,.pdh-disc[open]>summary::before{transform:translateY(-70%) rotate(45deg)}
+.rh-group>summary:hover,.pdh-disc>summary:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.rh-group>summary:focus-visible,.pdh-disc>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .rh-group>summary~.li{margin-left:22px}
 .rh-group>summary~.rc-row{margin-left:22px}
 .rh-group[open]+*{margin-top:6px}
@@ -467,6 +469,13 @@ div.rx-panel{padding:var(--sp-3) var(--sp-4);background:var(--bg2);border-bottom
 .rx-box .btn{font-size:12px}
 .rx-desc{flex-basis:100%;font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .rx-box .grow{flex:1}
+/* Ohne Recht ausgegraut mit Hinweis, nie ausgeblendet (Knöpfe der Aufklappfläche und der obersten Zeile) */
+.rx-box .btn.off,.rx-box .btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+/* Fertigstellen und Zuweisen in der obersten Zeile (Vorlage row-act-btns, work_row_acts.go): Leitstand-Liste und Widgets gleich */
+.wa-row-acts{margin-left:auto;display:inline-flex;align-items:center;gap:var(--sp-2);flex:none}
+.wa-row-form{margin:0;display:inline}
+.wa-row-btn{white-space:nowrap}
+.wa-row-btn.off,.wa-row-btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
 .global-footer{height:46px;background:var(--bg2);border-top:1px solid var(--border);display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,420px) minmax(180px,1fr);align-items:center;gap:14px;padding:0 18px;font-size:12px;color:var(--muted);flex-shrink:0}
 .footer-status-left,.footer-status-error{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .footer-status-error{display:block;text-align:right} /* als Block: langer Grund mit „…“ am Ende, ganz im Tooltip */
@@ -1449,3 +1458,6 @@ li.wt-leaf.is-done:not(.on) > .wt-row,
 .pl-away-tag{display:block;font-weight:700}
 .pl-grid .pl-away-head{border-left-color:var(--ok)}
 .pl-grid td.pl-away-cell{height:auto}
+/* Statistik: Bereichsüberschrift über den Kacheln */
+.st-area{grid-column:1/-1;font-size:var(--fs-md,15px);font-weight:600;color:var(--muted);margin:10px 0 0;padding-bottom:4px;border-bottom:1px solid var(--border)}
+.st-area:first-child{margin-top:0}

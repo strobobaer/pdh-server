@@ -549,7 +549,7 @@ var gateRules = []gateRule{
 	gr(wPost, permMessengerSetup, gateEverywhere, false, `^/admin/messenger/telegram/(?:token|check|enable|disable|options)$`),
 	gr(wPost, permMessengerBlock, "", false, `^/admin/messenger/links`+gID+`/(?:block|unblock)$`),
 	// Bereich Design (design_assets.go): Bild-Assets hochladen – design.edit an der Abteilung des Dokuments
-	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/(?:assets|save|preview|label-save|label-preview|form-save|doc-save|insert-ai|brand-image)$`),
+	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/(?:assets|save|preview|label-save|label-preview|form-save|doc-save|insert-ai|brand-image|image-use)$`),
 	// Profil Folie (design_slide.go): Kopie und neue Folie legen eine Zeile des Infobildschirms an (forms.slides überall, im Handler
 	// über slidesAllowed); die Kopie braucht dazu das Gestalten des Dokuments
 	gr(wPost, permDesignEdit, docRef, false, `^/design/d`+gID+`/duplicate$`),
@@ -720,6 +720,7 @@ var gateRules = []gateRule{
 	gr(wPost, permDataNetEdit, dataNetRef, false, `^/datanet/clients`+gID+`/revoke$`),
 	gr(wPost, permDataNetEdit, "", false, `^/datanet/clients$`),
 	gr(wPost, permDataNetAdmin, "", false, `^/datanet/settings$`),
+	gr(wPost, permDataNetAdmin, "", false, `^/datanet/servers/[a-z0-9-]{1,63}/delete$`),
 	gr(wPost, permDataNetAdmin, "", false, `^/datanet/check/fix$`),
 	// Material am Vorgang (…/pending-parts) steht bei keiner Vorgangsart: Auswahl, Reservieren und
 	// Entfernen folgen einer eigenen Regel mit Lagerort (record_material.go). Die Module fragen sie

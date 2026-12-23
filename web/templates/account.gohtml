@@ -153,7 +153,7 @@
 {{end}}
 
 {{define "account-ms-connected"}}
-  <form method="POST" action="/account/microsoft/disconnect" onsubmit="return confirm('Microsoft-Konto wirklich trennen?')">
+  <form method="POST" action="/account/microsoft/disconnect" data-pdh-confirm="Microsoft-Konto wirklich trennen?">
     <input type="hidden" name="account" value="{{.Kind}}">
     <button type="submit" class="btn"><i class="ti ti-unlink"></i> Konto trennen</button>
   </form>

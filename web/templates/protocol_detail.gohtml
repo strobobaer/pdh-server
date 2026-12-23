@@ -6,11 +6,11 @@
   <div class="proto-actions">
     <a class="btn btn-small" href="/protocols"><i class="ti ti-arrow-left"></i> {{t "Protokolle"}}</a>
     <a class="btn btn-small" href="/protocols/{{.ID}}/pdf" target="_blank" rel="noopener"><i class="ti ti-printer"></i> {{t "Drucken"}}</a>
-    {{if .CanRelease}}<form method="POST" action="/protocols/{{.ID}}/release" onsubmit="return confirm('{{t "Protokoll freigeben? Danach ist das PDF unveränderlich."}}')"><button class="btn btn-primary btn-small" type="submit"><i class="ti ti-check"></i> {{t "Freigeben"}}</button></form>{{end}}
+    {{if .CanRelease}}<form method="POST" action="/protocols/{{.ID}}/release" data-pdh-confirm="{{t "Protokoll freigeben? Danach ist das PDF unveränderlich."}}"><button class="btn btn-primary btn-small" type="submit"><i class="ti ti-check"></i> {{t "Freigeben"}}</button></form>{{end}}
     {{if .CanSend}}<a class="btn btn-small" href="/protocols/{{.ID}}?send=1#senden"><i class="ti ti-send"></i> {{t "Senden"}}</a>{{end}}
     {{if .CanRegenerate}}<form method="POST" action="/protocols/{{.ID}}/regenerate"><button class="btn btn-small" type="submit"><i class="ti ti-refresh"></i> {{t "Neu erzeugen"}}</button></form>{{end}}
     {{if .CanRenew}}<form method="POST" action="/protocols/{{.ID}}/new-version"><button class="btn btn-small" type="submit"><i class="ti ti-versions"></i> {{t "Neue Fassung"}}</button></form>{{end}}
-    {{if .CanDelete}}<form method="POST" action="/protocols/{{.ID}}/delete" onsubmit="return confirm('{{t "Diesen Entwurf wirklich löschen?"}}')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Entwurf löschen"}}</button></form>{{end}}
+    {{if .CanDelete}}<form method="POST" action="/protocols/{{.ID}}/delete" data-pdh-confirm="{{t "Diesen Entwurf wirklich löschen?"}}"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Entwurf löschen"}}</button></form>{{end}}
   </div>
 </div>
 {{end}}

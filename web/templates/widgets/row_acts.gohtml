@@ -1,0 +1,19 @@
+{{/*
+  Knöpfe der obersten Zeile jedes Eintrags (0.82.372, Anwender 23.12.2026: „alle Ausklappfelder im gleichen Design“):
+  Zuweisen (nur wenn niemand zuständig ist), dann Fertigstellen (Rüstzeit: Beenden). Dieselbe Reihenfolge und
+  Beschriftung im Leitstand (wa-row-acts in work_board.gohtml) und in den Widgets (dashboard_widgets.gohtml).
+  Ohne Recht bleibt der Knopf sichtbar und ist ausgegraut mit Hinweis (nie ausgeblendet).
+  Eingabe (dict): Key = Art, ID, URL = Seite des Vorgangs, Form = Adresse für Arten, die per POST fertigstellen
+  (leer = Abschluss-Assistent, pdh-feed.js), Icon, Label (nur mit Form), Done / Assign = rowBtnNone/On/Off.
+*/}}
+{{define "row-act-btns"}}{{if or (eq .Done 1) (eq .Done 2) (eq .Assign 1) (eq .Assign 2)}}<span class="wa-row-acts">
+  {{if eq .Assign 1}}<a class="btn btn-small wa-row-btn" href="{{.URL}}?tab=edit&amp;focus=assign" title="{{t "Zuweisen"}}"><i class="ti ti-user-plus" aria-hidden="true"></i> {{t "Zuweisen"}}</a>
+  {{else if eq .Assign 2}}<button type="button" class="btn btn-small wa-row-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti ti-user-plus" aria-hidden="true"></i> {{t "Zuweisen"}}</button>{{end}}
+  {{if .Form}}
+    {{if eq .Done 1}}<form class="wa-row-form" method="post" action="{{.Form}}"><button type="submit" class="btn btn-small btn-primary wa-row-btn"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</button></form>
+    {{else if eq .Done 2}}<button type="button" class="btn btn-small wa-row-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti {{.Icon}}" aria-hidden="true"></i> {{t .Label}}</button>{{end}}
+  {{else}}
+    {{if eq .Done 1}}<button type="button" class="btn btn-small btn-primary wa-row-btn" data-wa-rowdone="{{.Key}}:{{.ID}}" data-wa-url="{{.URL}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>
+    {{else if eq .Done 2}}<button type="button" class="btn btn-small wa-row-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>{{end}}
+  {{end}}
+</span>{{end}}{{end}}

@@ -183,7 +183,7 @@
       <button type="button" class="btn btn-small" id="pl-copy" aria-pressed="false" title="Ziehen kopiert statt zu verschieben (für Tablet ohne Strg-Taste)"><i class="ti ti-copy"></i> Kopieren</button>{{end}}
       <span><span class="sw" style="box-shadow:inset 0 0 0 2px var(--red)"></span>Mindestbesetzung unterschritten</span>
       {{if .DraftCount}}<span><span class="pl-chip draft" style="display:inline-block;margin:0">Entwurf</span> {{.DraftCount}} Einteilung(en) aus unveröffentlichten Plänen – nur für Planende sichtbar</span>{{end}}
-      {{if .CanPlan}}<form method="post" action="/planner/shifts/copy-week" style="margin-left:auto" onsubmit="return confirm('Einteilung der Vorwoche in diese Woche übernehmen? Vorhandene Einträge und Urlaubstage bleiben unberührt.')">
+      {{if .CanPlan}}<form method="post" action="/planner/shifts/copy-week" style="margin-left:auto" data-pdh-confirm="Einteilung der Vorwoche in diese Woche übernehmen? Vorhandene Einträge und Urlaubstage bleiben unberührt.">
         <input type="hidden" name="week" value="{{.Week}}"><input type="hidden" name="model" value="{{.ModelID}}">
         <button class="btn btn-small" type="submit"><i class="ti ti-copy"></i> Vorwoche übernehmen</button></form>{{end}}
     </div>
@@ -445,7 +445,7 @@
     {{range $a.Mine}}
     <div class="rec-row"><div class="grow"><b>{{.TypeLabel}}</b> {{.From}} – {{.To}} <span class="rec-sub">· {{.Days}} Tg.</span>
       <div class="rec-sub"><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>{{if .Substitute}} · Vertretung {{.Substitute}}{{end}}{{if .DecisionNote}} · {{.DecisionNote}}{{end}}{{if .Note}} · {{.Note}}{{end}}</div></div>
-      <form method="post" action="/planner/absences/{{.ID}}/cancel" onsubmit="return confirm('Abwesenheit stornieren?')"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Stornieren"><i class="ti ti-x" style="font-size:14px"></i></button></form></div>
+      <form method="post" action="/planner/absences/{{.ID}}/cancel" data-pdh-confirm="Abwesenheit stornieren?"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Stornieren"><i class="ti ti-x" style="font-size:14px"></i></button></form></div>
     {{else}}<div class="rec-sub">Keine Einträge</div>{{end}}
   </div>
 </div>
@@ -506,7 +506,7 @@
 <div class="card">
   <div class="card-title"><span><i class="ti ti-history"></i> Zuletzt entschieden</span></div>
   {{range $a.Recent}}<div class="rec-row"><div class="grow"><b>{{.UserName}}</b> · {{.TypeLabel}} {{.From}} – {{.To}} <span class="rec-sub">· {{.Days}} Tg.{{if .Decider}} · {{.Decider}}{{end}}</span></div><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
-    <form method="post" action="/planner/absences/{{.ID}}/cancel" onsubmit="return confirm('Abwesenheit stornieren? Die Person wird benachrichtigt.')"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Stornieren"><i class="ti ti-trash" style="font-size:14px"></i></button></form></div>{{end}}
+    <form method="post" action="/planner/absences/{{.ID}}/cancel" data-pdh-confirm="Abwesenheit stornieren? Die Person wird benachrichtigt."><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Stornieren"><i class="ti ti-trash" style="font-size:14px"></i></button></form></div>{{end}}
 </div>
 {{end}}
 {{end}}
@@ -645,7 +645,7 @@
       <td><input type="number" name="sort_order" class="form-input" value="{{.Sort}}" style="width:60px"></td>
       <td><select name="active" class="form-input" style="width:auto"><option value="1" {{if .Active}}selected{{end}}>ja</option><option value="0" {{if not .Active}}selected{{end}}>nein</option></select></td>
       <td style="white-space:nowrap"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Speichern"><i class="ti ti-check" style="font-size:14px"></i></button>
-        {{if not .Used}}<button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" name="action" value="delete" title="Löschen" onclick="return confirm('Schicht löschen?')"><i class="ti ti-trash" style="font-size:14px"></i></button>{{else}}<span class="rec-sub" title="hat Einteilungen">{{.Used}}×</span>{{end}}</td>
+        {{if not .Used}}<button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" name="action" value="delete" title="Löschen" data-pdh-confirm="Schicht löschen?"><i class="ti ti-trash" style="font-size:14px"></i></button>{{else}}<span class="rec-sub" title="hat Einteilungen">{{.Used}}×</span>{{end}}</td>
     </form></tr>
     {{end}}
     <tr><form method="post" action="/planner/models/{{$m.ID}}/shifts">
@@ -678,7 +678,7 @@
         <select name="day_{{$slot.Index}}" class="form-input" style="padding:4px"><option value="">frei</option>{{range $m.Shifts}}<option value="{{.ID}}" {{if eq .ID $slot.Shift}}selected{{end}}>{{.Short}}</option>{{end}}</select></div>{{end}}
     </div>
     <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:8px">
-      <button class="btn btn-small" type="submit" name="action" value="delete" formnovalidate onclick="return confirm('Rotationsmuster löschen?')" style="color:var(--red)"><i class="ti ti-trash"></i></button>
+      <button class="btn btn-small" type="submit" name="action" value="delete" formnovalidate data-pdh-confirm="Rotationsmuster löschen?" style="color:var(--red)"><i class="ti ti-trash"></i></button>
       <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-check"></i> Muster speichern</button>
     </div>
   </form>
@@ -713,7 +713,7 @@
     </div>
   </form>
   {{end}}
-  <form method="post" action="/planner/models/{{$m.ID}}/delete" onsubmit="return confirm('Schichtmodell mit Schichten, Mustern und Plänen löschen? Geht nur ohne Einteilungen.')" style="display:flex;justify-content:flex-end;margin-top:8px">
+  <form method="post" action="/planner/models/{{$m.ID}}/delete" data-pdh-confirm="Schichtmodell mit Schichten, Mustern und Plänen löschen? Geht nur ohne Einteilungen." style="display:flex;justify-content:flex-end;margin-top:8px">
     <button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-trash"></i> Modell löschen</button></form>
 </details>
 {{end}}
@@ -729,7 +729,7 @@
       <td style="white-space:nowrap">
         {{if eq .Status "published"}}<form method="post" action="/planner/plans/{{.ID}}/unpublish" style="display:inline"><button class="btn btn-small">Zurückziehen</button></form>
         {{else}}<form method="post" action="/planner/plans/{{.ID}}/publish" style="display:inline"><button class="btn btn-small btn-primary"><i class="ti ti-send"></i> Veröffentlichen</button></form>{{end}}
-        <form method="post" action="/planner/plans/{{.ID}}/delete" style="display:inline" onsubmit="return confirm('Plan mit allen seinen Einteilungen löschen? Von Hand geänderte Einträge bleiben.')"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Löschen"><i class="ti ti-trash" style="font-size:14px"></i></button></form>
+        <form method="post" action="/planner/plans/{{.ID}}/delete" style="display:inline" data-pdh-confirm="Plan mit allen seinen Einteilungen löschen? Von Hand geänderte Einträge bleiben."><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Löschen"><i class="ti ti-trash" style="font-size:14px"></i></button></form>
       </td></tr>
     {{else}}<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:14px">Noch kein Plan erzeugt</td></tr>{{end}}
     </tbody>
@@ -791,7 +791,7 @@
       <input class="form-input" name="sort_order" value="{{.Sort}}" type="number" aria-label="Reihenfolge">
       <span style="display:flex;flex-direction:column;gap:2px;font-size:11.5px"><label><input type="checkbox" name="active" {{if .Active}}checked{{end}}> aktiv</label><label title="Telefonnummer der eingeteilten Person mit anzeigen"><input type="checkbox" name="show_phone" {{if .ShowPhone}}checked{{end}}> <i class="ti ti-phone"></i> Telefon</label></span>
       <span style="display:flex;gap:4px"><button class="btn btn-small" type="submit" title="Speichern"><i class="ti ti-check"></i></button>
-      <button class="btn btn-small" type="submit" formaction="/planner/duty-types/{{.ID}}/delete" onclick="return confirm('Dienstart {{.Name}} löschen? Mit Einteilungen wird sie nur abgeschaltet.')" title="Löschen{{if .Used}} ({{.Used}} Einteilungen – wird abgeschaltet){{end}}"><i class="ti ti-trash"></i></button></span>
+      <button class="btn btn-small" type="submit" formaction="/planner/duty-types/{{.ID}}/delete" data-pdh-confirm="Dienstart {{.Name}} löschen? Mit Einteilungen wird sie nur abgeschaltet." title="Löschen{{if .Used}} ({{.Used}} Einteilungen – wird abgeschaltet){{end}}"><i class="ti ti-trash"></i></button></span>
     </form></td></tr>
     {{end}}
     <tr><td colspan="9" style="padding:0"><form method="post" action="/planner/duty-types/new" class="du-row">

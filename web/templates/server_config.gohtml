@@ -35,7 +35,7 @@
     {{template "origin_hint" .Origin}}
   </div>
   {{if and .CanRestart (not .NewFrame)}}
-  <form method="post" action="/admin/server-config/restart" onsubmit="return confirm('PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.')">
+  <form method="post" action="/admin/server-config/restart" data-pdh-confirm="PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.">
     <button class="btn {{if .RestartPending}}btn-primary{{end}}" type="submit"><i class="ti ti-refresh"></i> Server neu starten</button>
   </form>
   {{end}}
@@ -66,15 +66,15 @@
   </div>
   {{if and .DataKey.Present (not .DataKey.Running)}}
   <div style="display:flex;flex-direction:column;gap:6px">
-  {{if or .DataKey.V2On .DataKey.New}}<form method="post" action="/admin/server-config/datakey" onsubmit="return confirm('Zurück zum alten Format? Alle Geheimnisse werden neu geschrieben (nötig, wenn ein älterer PDH-Stand eingespielt werden soll). Das dauert gut eine Minute, weil auf den zweiten Server gewartet wird.')"><input type="hidden" name="action" value="disable"><button class="btn" type="submit"><i class="ti ti-arrow-back-up"></i> {{if .DataKey.V2On}}Zurück zum alten Format{{else}}Zurück zum alten Format abschließen{{end}}</button></form>{{end}}
-  {{if or (not .DataKey.V2On) .DataKey.Old}}<form method="post" action="/admin/server-config/datakey" onsubmit="return confirm('Alle Geheimnisse ins neue Format umschreiben? Das Umstellen prüft, dass alle Server des Verbunds mindestens diese Version haben und denselben PDH_SETTINGS_KEY. Ein älterer Stand kann das neue Format nicht lesen.')"><input type="hidden" name="action" value="enable"><button class="btn btn-primary" type="submit"{{if .DataKey.Blocked}} disabled{{end}}><i class="ti ti-lock"></i> {{if .DataKey.V2On}}Rest ins neue Format umschreiben{{else}}Ins neue Format umschreiben{{end}}</button></form>{{end}}
+  {{if or .DataKey.V2On .DataKey.New}}<form method="post" action="/admin/server-config/datakey" data-pdh-confirm="Zurück zum alten Format? Alle Geheimnisse werden neu geschrieben (nötig, wenn ein älterer PDH-Stand eingespielt werden soll). Das dauert gut eine Minute, weil auf den zweiten Server gewartet wird."><input type="hidden" name="action" value="disable"><button class="btn" type="submit"><i class="ti ti-arrow-back-up"></i> {{if .DataKey.V2On}}Zurück zum alten Format{{else}}Zurück zum alten Format abschließen{{end}}</button></form>{{end}}
+  {{if or (not .DataKey.V2On) .DataKey.Old}}<form method="post" action="/admin/server-config/datakey" data-pdh-confirm="Alle Geheimnisse ins neue Format umschreiben? Das Umstellen prüft, dass alle Server des Verbunds mindestens diese Version haben und denselben PDH_SETTINGS_KEY. Ein älterer Stand kann das neue Format nicht lesen."><input type="hidden" name="action" value="enable"><button class="btn btn-primary" type="submit"{{if .DataKey.Blocked}} disabled{{end}}><i class="ti ti-lock"></i> {{if .DataKey.V2On}}Rest ins neue Format umschreiben{{else}}Ins neue Format umschreiben{{end}}</button></form>{{end}}
   </div>
   {{end}}
 </div>{{end}}
 
 {{if .TakeOverTotal}}<div class="sc-env warn"><i class="ti ti-shield-lock" style="font-size:18px"></i>
   <div style="flex:1;min-width:240px"><b>{{.TakeOverTotal}} sicherheitsrelevante Wert(e) stehen noch in <code>.env.docker</code></b> (z. B. Microsoft, Nextcloud, Copilot) und lassen sich hier nicht ändern. In die Datenbank übernehmen – verschlüsselt –, je Reiter testen und bei Grün aus <code>.env.docker</code> entfernen.</div>
-  <form method="post" action="/admin/server-config/takeover" onsubmit="return confirm('Alle {{.TakeOverTotal}} Werte aus .env.docker verschlüsselt in die Datenbank übernehmen? Sie gelten danach aus der Datenbank und sind hier bearbeitbar.')"><input type="hidden" name="group" value="all"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> Alle in die Datenbank übernehmen</button></form>
+  <form method="post" action="/admin/server-config/takeover" data-pdh-confirm="Alle {{.TakeOverTotal}} Werte aus .env.docker verschlüsselt in die Datenbank übernehmen? Sie gelten danach aus der Datenbank und sind hier bearbeitbar."><input type="hidden" name="group" value="all"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> Alle in die Datenbank übernehmen</button></form>
 </div>{{end}}
 
 {{if not .NewFrame}}<div class="rec-tabs" role="tablist">
@@ -103,7 +103,7 @@
     {{else}}In der Datenbank gesichert, steht aber noch in <code>.env.docker</code>: {{range $i, $k := .Removable}}{{if $i}}, {{end}}<code>{{$k}}</code>{{end}}. <b>Zuerst unten testen</b> – bei Grün lässt sich der Eintrag entfernen.{{if and .Test (not .Test.OK)}} <span style="color:var(--red)">Letzter Test ({{.Test.At}}): {{.Test.Msg}}</span>{{end}}{{end}}
     {{if and .CanRemove (not $.AgentReady)}}<div class="sc-sub">Ohne Update-Agent: die Zeilen von Hand aus <code>.env.docker</code> löschen.</div>{{end}}
   </div>
-  {{if and .CanRemove $.AgentReady}}<form method="post" action="/admin/server-config/env-remove" onsubmit="return confirm('Diese Einträge in .env.docker auskommentieren? Die Werte bleiben verschlüsselt in der Datenbank.')"><input type="hidden" name="group" value="{{.Key}}"><button class="btn" type="submit"><i class="ti ti-eraser"></i> Aus .env.docker entfernen</button></form>{{end}}
+  {{if and .CanRemove $.AgentReady}}<form method="post" action="/admin/server-config/env-remove" data-pdh-confirm="Diese Einträge in .env.docker auskommentieren? Die Werte bleiben verschlüsselt in der Datenbank."><input type="hidden" name="group" value="{{.Key}}"><button class="btn" type="submit"><i class="ti ti-eraser"></i> Aus .env.docker entfernen</button></form>{{end}}
 </div>{{end}}
 <form class="card" method="post" action="/admin/server-config/save"{{if and $.NewFrame (not $.FileWritable)}} data-settings-why="{{t "Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar."}}"{{end}} id="sc-{{.Key}}" autocomplete="off"{{if $.NewFrame}} data-settings-form="{{.Label}}"{{end}}>
   <input type="hidden" name="group" value="{{.Key}}">
@@ -172,8 +172,8 @@
   {{if not .Ready}}<p class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-triangle"></i> Zuerst Adresse, Benutzer und Passwort eintragen bzw. unten den PDH-Administrator einrichten.</p>{{end}}
   {{if .CanManage}}<form method="post" action="/admin/server-config/nextcloud/sync" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
     {{if .On}}<button class="btn btn-primary btn-small" name="action" value="run" type="submit" {{if not .Ready}}disabled{{end}}><i class="ti ti-refresh"></i> Jetzt abgleichen</button>
-    <button class="btn btn-small" name="action" value="off" type="submit" onclick="return confirm('Abgleich ausschalten? Konten, Gruppen und Laufwerke in Nextcloud bleiben, wie sie sind.')"><i class="ti ti-player-pause"></i> Ausschalten</button>
-    {{else}}<button class="btn btn-primary btn-small" name="action" value="on" type="submit" {{if not .Ready}}disabled{{end}} onclick="return confirm('Abgleich einschalten? Das PDH legt für alle aktiven Benutzer Nextcloud-Konten an, setzt Namen, E-Mail und Gruppen und nimmt Personen ohne Kennzeichen die Administrator-Rechte in Nextcloud. PDH-Administratoren, die dort schon Administrator sind, bekommen das Kennzeichen von selbst.')"><i class="ti ti-player-play"></i> Einschalten</button>{{end}}
+    <button class="btn btn-small" name="action" value="off" type="submit" data-pdh-confirm="Abgleich ausschalten? Konten, Gruppen und Laufwerke in Nextcloud bleiben, wie sie sind."><i class="ti ti-player-pause"></i> Ausschalten</button>
+    {{else}}<button class="btn btn-primary btn-small" name="action" value="on" type="submit" {{if not .Ready}}disabled{{end}} data-pdh-confirm="Abgleich einschalten? Das PDH legt für alle aktiven Benutzer Nextcloud-Konten an, setzt Namen, E-Mail und Gruppen und nimmt Personen ohne Kennzeichen die Administrator-Rechte in Nextcloud. PDH-Administratoren, die dort schon Administrator sind, bekommen das Kennzeichen von selbst."><i class="ti ti-player-play"></i> Einschalten</button>{{end}}
   </form>{{else}}<p class="sc-sub">Einschalten und starten darf, wer das Recht „Nextcloud-Abgleich einstellen und starten“ hat.</p>{{end}}
 </div>
 {{end}}{{with $.NCAdmin}}
@@ -187,8 +187,8 @@
   <form method="post" action="/admin/server-config/nextcloud/admin" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
     <div class="form-group" style="margin:0;min-width:200px"><label class="form-label">Benutzername in Nextcloud</label><input name="user" class="form-input" maxlength="64" value="{{if .Managed}}{{.User}}{{else}}{{.DefaultUser}}{{end}}"></div>
     <button class="btn btn-primary btn-small" name="action" value="sync" type="submit" {{if or (not .AgentReady) (not .Configured)}}disabled{{end}}><i class="ti ti-refresh"></i> {{if .Managed}}Jetzt abgleichen{{else}}In Nextcloud einrichten{{end}}</button>
-    {{if .Managed}}<button class="btn btn-small" name="action" value="rotate" type="submit" {{if not .AgentReady}}disabled{{end}} onclick="return confirm('Neues Passwort erzeugen und in Nextcloud setzen? Ablage und Deck übernehmen es nach einem Neustart des PDH.')"><i class="ti ti-key"></i> Neues Passwort</button>
-    <button class="btn btn-small" name="action" value="release" type="submit" onclick="return confirm('Das PDH soll das Konto nicht mehr verwalten? Benutzer und Passwort bleiben, wie sie sind.')"><i class="ti ti-unlink"></i> Nicht mehr verwalten</button>{{end}}
+    {{if .Managed}}<button class="btn btn-small" name="action" value="rotate" type="submit" {{if not .AgentReady}}disabled{{end}} data-pdh-confirm="Neues Passwort erzeugen und in Nextcloud setzen? Ablage und Deck übernehmen es nach einem Neustart des PDH."><i class="ti ti-key"></i> Neues Passwort</button>
+    <button class="btn btn-small" name="action" value="release" type="submit" data-pdh-confirm="Das PDH soll das Konto nicht mehr verwalten? Benutzer und Passwort bleiben, wie sie sind."><i class="ti ti-unlink"></i> Nicht mehr verwalten</button>{{end}}
   </form>
   <p class="sc-sub" style="margin:8px 0 0">Gilt in Nextcloud Zwei-Faktor-Pflicht für Admins, das Konto davon ausnehmen – das PDH meldet sich mit Benutzername und Passwort an.</p>
 </div>
@@ -205,7 +205,7 @@
   {{if .AttachError}}<div class="sc-sub" style="margin-bottom:6px;color:var(--red)"><i class="ti ti-alert-circle"></i> Letzter Anschluss: {{.AttachError}}</div>{{end}}
   {{if not .AgentReady}}<p class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-triangle"></i> Der Anschluss braucht den Update-Agenten und Nextcloud auf demselben Server.</p>{{end}}
   <form method="post" action="/admin/server-config/nextcloud/mail" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <button class="btn btn-primary btn-small" type="submit" {{if or (not .On) .NoMail (not .AgentReady)}}disabled{{end}} onclick="return confirm('Nextcloud jetzt auf den Mailversand über das PDH einstellen? Bisherige Mail-Einstellungen in Nextcloud werden ersetzt.')"><i class="ti ti-plug"></i> Mailversand über das PDH einrichten</button>
+    <button class="btn btn-primary btn-small" type="submit" {{if or (not .On) .NoMail (not .AgentReady)}}disabled{{end}} data-pdh-confirm="Nextcloud jetzt auf den Mailversand über das PDH einstellen? Bisherige Mail-Einstellungen in Nextcloud werden ersetzt."><i class="ti ti-plug"></i> Mailversand über das PDH einrichten</button>
     <span class="sc-sub">Grenzen: 25 MB je Mail, 50 Empfänger, 300 Mails je Stunde.</span>
   </form>
 </div>
@@ -220,7 +220,7 @@
     <div class="sc-sub" style="flex:1;min-width:220px">Übernimmt <b>Name</b>, <b>Firmenfarbe</b> ({{.Color}}) als Haupt- und Hintergrundfarbe{{if .LogoURL}}, <b>Logo</b> (auch als Favicon){{else}} – ein Logo gibt es noch nicht (Reiter „Erscheinungsbild“){{end}}{{if .URL}} und die <b>Adresse</b> {{.URL}}{{end}}. Ändert sich das PDH-Erscheinungsbild, einfach erneut übertragen.</div>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <form method="post" action="/admin/server-config/nextcloud-theming" onsubmit="return confirm('Erscheinungsbild von Nextcloud jetzt auf den PDH-Look umstellen?')"><button class="btn btn-primary" type="submit"><i class="ti ti-send"></i> An Nextcloud übertragen</button></form>
+    <form method="post" action="/admin/server-config/nextcloud-theming" data-pdh-confirm="Erscheinungsbild von Nextcloud jetzt auf den PDH-Look umstellen?"><button class="btn btn-primary" type="submit"><i class="ti ti-send"></i> An Nextcloud übertragen</button></form>
     <a class="btn" href="/admin/server-config/nextcloud-theming/script"><i class="ti ti-download"></i> occ-Skript herunterladen</a>
     <span class="sc-sub">Übertragen braucht einen Nextcloud-Benutzer mit Admin-Rechten. Das Skript läuft auf dem Nextcloud-Server: <code>sudo bash nextcloud-theming-pdh.sh /var/www/nextcloud</code></span>
   </div>
@@ -406,7 +406,7 @@
     </div>
     <div class="tl-prev" id="tl-prev"><svg class="gantt" id="tl-prev-svg" viewBox="0 0 520 210" preserveAspectRatio="xMinYMin meet"></svg></div>
     <div class="sc-actions">
-      <button class="btn" type="submit" name="reset" value="1" onclick="return confirm('Zeitstrahl-Darstellung auf Standard zurücksetzen?')"><i class="ti ti-restore"></i> Standard</button>
+      <button class="btn" type="submit" name="reset" value="1" data-pdh-confirm="Zeitstrahl-Darstellung auf Standard zurücksetzen?"><i class="ti ti-restore"></i> Standard</button>
       {{if not $.NewFrame}}<button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
     </div>
   </form>
@@ -460,7 +460,7 @@
   </form>
   {{with .Brand.ImportedThemes}}<div class="th-list">
     {{range .}}<div class="th-row"><span class="th-sw" style="background:{{.Swatch}}"></span><span class="grow">{{.Name}}{{if eq .ID $.Brand.ThemeID}} <span class="badge b-green">Firmenstandard</span>{{end}}</span>
-      <form method="post" action="/admin/branding/ha/{{.ID}}/delete" onsubmit="return confirm('Theme „{{.Name}}“ entfernen?')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form></div>{{end}}
+      <form method="post" action="/admin/branding/ha/{{.ID}}/delete" data-pdh-confirm="Theme „{{.Name}}“ entfernen?"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form></div>{{end}}
   </div>{{end}}
 </div>
 <div class="card" style="margin-bottom:14px">
@@ -554,7 +554,7 @@
       {{if not $.NewFrame}}<button class="btn btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
     </form>
     <div class="sc-sub" style="margin-top:6px">0 % zeigt das Bild unverändert, 80 % ist sehr dunkel (Vorgabe 35 %). Die Anmeldekarte bleibt immer gut lesbar.</div>
-    {{if .Brand.LoginBG}}<form method="post" action="/admin/branding/login-bg/delete" style="margin-top:6px" onsubmit="return confirm('Hintergrundbild entfernen?')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form>{{end}}
+    {{if .Brand.LoginBG}}<form method="post" action="/admin/branding/login-bg/delete" style="margin-top:6px" data-pdh-confirm="Hintergrundbild entfernen?"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form>{{end}}
   </div>
 </div>
 </div>
@@ -628,6 +628,6 @@
     <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
     <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
   </form>
-  {{if and .URL (not .Same)}}<form method="post" action="/admin/branding/{{.Slot}}/delete" style="margin-top:6px" onsubmit="return confirm('Logo entfernen?')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form>{{end}}
+  {{if and .URL (not .Same)}}<form method="post" action="/admin/branding/{{.Slot}}/delete" style="margin-top:6px" data-pdh-confirm="Logo entfernen?"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form>{{end}}
 </div>
 {{end}}

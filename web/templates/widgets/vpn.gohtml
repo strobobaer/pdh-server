@@ -96,11 +96,11 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
       {{else}}<button class="btn btn-small" type="submit"><i class="ti ti-player-pause"></i> Deaktivieren</button>{{end}}</form>{{end}}
     {{if and (not $p.Revoked) (ne $p.Kind "outbound")}}<a class="btn btn-small" href="{{$v.Back}}show={{$p.ID}}#show"><i class="ti ti-qrcode"></i> Konfiguration</a>{{end}}
     {{if not $p.Revoked}}<form method="post" action="{{$v.Base}}/peers/{{$p.ID}}/revoke" onsubmit="return confirm('„{{$p.Name}}“ sperren? Die Verbindung wird sofort getrennt.')"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-lock"></i> Sperren</button></form>
-    {{else if $v.Admin}}<form method="post" action="{{$v.Base}}/peers/{{$p.ID}}/delete" onsubmit="return confirm('„{{$p.Name}}“ endgültig löschen?')"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
+    {{else if $v.Admin}}<form method="post" action="{{$v.Base}}/peers/{{$p.ID}}/delete" data-pdh-confirm="„{{$p.Name}}“ endgültig löschen?"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
   </div>
   {{if and $v.Admin (eq $p.Kind "outbound") (not $p.Revoked)}}
   <details style="flex-basis:100%"><summary class="vp-meta" style="cursor:pointer"><i class="ti ti-file-import"></i> Neue Konfiguration einspielen (z. B. neue Schlüssel am Router)</summary>
-    <form method="post" action="{{$v.Base}}/peers/{{$p.ID}}/import" onsubmit="return confirm('Konfiguration von „{{$p.Name}}“ ersetzen? Der Tunnel verbindet sich neu.')">
+    <form method="post" action="{{$v.Base}}/peers/{{$p.ID}}/import" data-pdh-confirm="Konfiguration von „{{$p.Name}}“ ersetzen? Der Tunnel verbindet sich neu.">
       <div class="vp-form"><div><label class="form-label">Netze dahinter</label><input class="form-input" name="routes" value="{{$p.Routes}}" placeholder="leer = aus der Konfiguration"></div></div>
       {{template "vpn-import-field" (dict "Base" $v.Base "Target" (printf "vp-check-%s" $p.ID))}}
       <button class="btn btn-primary btn-small" type="submit" style="margin-top:6px"><i class="ti ti-upload"></i> Einspielen</button>

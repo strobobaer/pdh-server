@@ -237,7 +237,7 @@
         <td style="text-align:right">{{.MinOrderQty}}</td>
         <td>{{.LeadTime}}</td>
         <td style="font-size:12px">{{if .OrderEmail}}<a href="mailto:{{.OrderEmail}}" style="color:var(--accent)">{{.OrderEmail}}</a>{{end}}{{if .Phone}}<div><a href="tel:{{.Phone}}">{{.Phone}}</a></div>{{end}}</td>
-        <td>{{if $.CanPartners}}<form method="post" action="/inventory/{{$p.ID}}/suppliers/{{.PartnerID}}/delete" onsubmit="return confirm('Lieferant entfernen?')"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen"><i class="ti ti-x" style="font-size:14px"></i></button></form>{{end}}</td>
+        <td>{{if $.CanPartners}}<form method="post" action="/inventory/{{$p.ID}}/suppliers/{{.PartnerID}}/delete" data-pdh-confirm="Lieferant entfernen?"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen"><i class="ti ti-x" style="font-size:14px"></i></button></form>{{end}}</td>
       </tr>
       {{else}}<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">Kein Lieferant hinterlegt</td></tr>{{end}}
       </tbody>
@@ -300,7 +300,7 @@
         <form method="post" action="/procurement/cards/{{.ID}}/{{if eq .Status "full"}}empty{{else}}receive{{end}}" class="kb-act">
           <input type="hidden" name="back" value="/inventory/{{$p.ID}}?tab=kanban">
           {{if eq .Status "full"}}<button class="btn btn-small" type="submit" title="Behälter angebrochen/aufgebraucht"><i class="ti ti-box-off"></i> Leer melden</button>
-          {{else}}<button class="btn btn-small" type="submit" onclick="return confirm('Wareneingang: {{$k.Q $k.CardQty}} {{$p.Unit}} an {{$k.StoragePath}} einbuchen?')"><i class="ti ti-package-import"></i> Geliefert</button>{{end}}
+          {{else}}<button class="btn btn-small" type="submit" data-pdh-confirm="Wareneingang: {{$k.Q $k.CardQty}} {{$p.Unit}} an {{$k.StoragePath}} einbuchen?"><i class="ti ti-package-import"></i> Geliefert</button>{{end}}
         </form>
         {{end}}
       </div>
@@ -334,7 +334,7 @@
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <label style="font-size:12px;display:flex;gap:6px;align-items:center"><input type="checkbox" name="auto_empty" value="1" {{if or (not $k) $k.AutoEmpty}}checked{{end}}> Karten automatisch leer melden, wenn der Bestand sinkt</label>
       <div style="display:flex;gap:6px">
-        {{if and $k $k.Active}}<button class="btn btn-small" type="submit" name="action" value="off" formnovalidate onclick="return confirm('Kanban für dieses Teil abschalten? Karten und Einstellungen bleiben erhalten.')"><i class="ti ti-player-pause"></i> Abschalten</button>{{end}}
+        {{if and $k $k.Active}}<button class="btn btn-small" type="submit" name="action" value="off" formnovalidate data-pdh-confirm="Kanban für dieses Teil abschalten? Karten und Einstellungen bleiben erhalten."><i class="ti ti-player-pause"></i> Abschalten</button>{{end}}
         <button class="btn btn-primary btn-small" type="submit" name="action" value="save"><i class="ti ti-check"></i> {{if and $k $k.Active}}Speichern{{else}}Kanban aktivieren{{end}}</button>
       </div>
     </div>
@@ -481,7 +481,7 @@
         <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" name="file" accept="image/*" capture="environment" data-max-mb="8" style="display:none" onchange="if(!window.pdhImage||!pdhImage.submitForm(this.form))this.form.submit()"></label>
       </form>
       {{if $p.ImageURL}}
-      <form method="post" action="/inventory/{{$p.ID}}/image" onsubmit="return confirm('Teilebild entfernen? (bleibt unter Dokumente erhalten)')">
+      <form method="post" action="/inventory/{{$p.ID}}/image" data-pdh-confirm="Teilebild entfernen? (bleibt unter Dokumente erhalten)">
         <input type="hidden" name="tab" value="master"><input type="hidden" name="action" value="remove">
         <button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-trash"></i> Entfernen</button>
       </form>

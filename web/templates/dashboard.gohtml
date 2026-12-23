@@ -183,6 +183,12 @@ function dvRowData(el, t){
   el.setAttribute('data-rx', '');
   el.dataset.rxTitle = t.name;
   if(t.url){ el.dataset.rxView = t.url; el.dataset.rxEdit = t.url; }
+  // Vorgang mit Baustein: im neuen Rahmen dieselbe Aufklappfläche wie im Leitstand (pdh-app.js, data-rx-feed)
+  var fk = t.refType === 'maintenance_task' ? 'maintenance' : t.refType;
+  if(t.id && /^(fault|ticket|task|maintenance)$/.test(fk) && !t.planned) el.dataset.rxFeed = fk + ':' + t.id;
+  // Zeilenfarbe: Schweregrad/Priorität hoch oder kritisch (Klasse sev-high-row, Farbe aus der Verwaltung)
+  // (prio trägt das Wort „Hoch“/„Kritisch“ aus severityWord; dieselbe Menge wie urgency.High)
+  if(!t.done && /^(hoch|kritisch|high|critical)$/i.test(t.prio || '')) el.classList.add('sev-high-row');
   if(t.id && DV_DONE[t.refType]){ el.dataset.rxDone = t.refType + ':' + t.id; el.dataset.rxDoneLabel = DV_DONE[t.refType]; }
 }
 

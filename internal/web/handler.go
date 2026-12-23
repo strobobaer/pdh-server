@@ -1000,7 +1000,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/design/d/{id}/doc-save", h.DesignDocSave)           // Profil Protokoll, Schein, Mail, Plan: Entwurf speichern (design_doc.go)
 	r.Post("/design/d/{id}/form-save", h.DesignFormSave)         // Profil Formular: Entwurf speichern (design_form.go)
 	r.Post("/design/d/{id}/brand-image", h.DesignBrandImage)     // Firmenlogo/Anmelde-Hintergrund als Bild des Dokuments (design_insert.go)
-	r.Post("/design/d/{id}/insert-ai", h.DesignInsertAI)         // Einfügen-Leiste: KI-Vorschlag aus Katalog und Objektarten (design_insert.go)
+	r.Get("/design/d/{id}/images", h.DesignImages)               // Bildauswahl: Liste (Firmenlogos, Bilder der Dokumente, Anhänge; design_images.go)
+	r.Get("/design/d/{id}/image", h.DesignImageFile)             // Bildauswahl: Vorschau eines Bildes (nur was die Person sehen darf)
+	r.Post("/design/d/{id}/image-use", h.DesignImageUse)         // Bildauswahl: Bild als Bild des Dokuments übernehmen
+	r.Post("/design/d/{id}/insert-ai", h.DesignInsertAI)        // Einfügen-Leiste: KI-Vorschlag aus Katalog und Objektarten (design_insert.go)
 	r.Post("/design/d/{id}/save", h.DesignSlideSave)     // Folie speichern (neue Revision)
 	r.Post("/design/d/{id}/duplicate", h.DesignSlideDuplicate)
 	r.Get("/design/d/{id}/pick", h.DesignSlidePick)        // Datenobjekte: Auswahl der Quellen (design_slide_data.go)
@@ -1853,6 +1856,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/core/settings/grafana", h.GrafanaSaveWeb)
 	r.Post("/core/settings/grafana/base", h.GrafanaBaseSaveWeb)
 	r.Post("/core/settings/grafana/adopt", h.GrafanaAdoptWeb) // „Neu in Grafana“ übernehmen
+	r.Post("/core/settings/grafana/wall", h.GrafanaWallSaveWeb) // Freigabe für Wandbildschirme
 	r.Post("/core/settings/grafana/{id}", h.GrafanaSaveWeb)
 	r.Post("/core/settings/grafana/{id}/{action}", h.GrafanaActionWeb)
 	r.Post("/core/settings/drives", h.DriveSaveWeb)
@@ -1937,6 +1941,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/datanet/clients/{id}/revoke", h.DataNetRevoke)
 	r.Post("/datanet/clients/{id}/delete", h.DataNetDelete)
 	r.Post("/datanet/settings", h.DataNetSettings)
+	r.Post("/datanet/servers/{name}/delete", h.DataNetServerDelete)
 	r.Get("/datanet/check", h.DataNetCheck)
 	r.Post("/datanet/check/fix", h.DataNetFixTags)
 	r.Get("/datanet/download/{file}", h.DataNetDownload)

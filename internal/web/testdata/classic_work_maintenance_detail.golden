@@ -44,7 +44,7 @@
   <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
 </button>
 
-    <form method="POST" action="/maintenance/tasks/m1/delete-web" onsubmit="return confirm('Auftrag endgültig löschen?')" style="display:inline">
+    <form method="POST" action="/maintenance/tasks/m1/delete-web" data-pdh-confirm="Auftrag endgültig löschen?" style="display:inline">
       
 
 <button type="submit"  class="btn btn-danger btn-icon  " style="" aria-label="Endgültig löschen (Bereichsadministrator)" title="Endgültig löschen (Bereichsadministrator)"

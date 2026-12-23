@@ -74,10 +74,21 @@
       <form method="post" action="/core/settings/grafana/{{.ID}}/down"><button class="btn btn-icon" title="nach hinten" {{if .Last}}disabled{{end}}><i class="ti ti-chevron-down"></i></button></form>
       <a class="btn btn-icon" href="?edit={{.ID}}#gf-form" title="Bearbeiten"><i class="ti ti-edit"></i></a>
       <form method="post" action="/core/settings/grafana/{{.ID}}/{{if .Active}}off{{else}}on{{end}}"><button class="btn btn-icon" title="{{if .Active}}Ausblenden{{else}}Wieder anzeigen{{end}}"><i class="ti {{if .Active}}ti-eye-off{{else}}ti-eye{{end}}"></i></button></form>
-      <form method="post" action="/core/settings/grafana/{{.ID}}/delete" onsubmit="return confirm('Kachel „{{.Title}}“ löschen? Das Dashboard in Grafana bleibt erhalten.')"><button class="btn btn-icon btn-danger" title="Löschen"><i class="ti ti-trash"></i></button></form>
+      {{if ne .Source "pdh"}}<form method="post" action="/core/settings/grafana/{{.ID}}/delete" data-pdh-confirm="Kachel „{{.Title}}“ löschen? Das Dashboard in Grafana bleibt erhalten."><button class="btn btn-icon btn-danger" title="Löschen"><i class="ti ti-trash"></i></button></form>{{end}}
     </div>
   </div>
   {{else}}<p class="rec-sub" style="text-align:center;padding:16px">Noch keine Kacheln – „Dashboard hinzufügen“.</p>{{end}}
+</div>
+
+<div class="card" id="gf-wall">
+  <div class="card-title"><span><i class="ti ti-device-tv"></i> {{t "Wandbildschirme"}}</span></div>
+  <p class="rec-sub" style="margin-top:0">{{t "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen."}}</p>
+  <form method="post" action="/core/settings/grafana/wall">
+    <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">
+      {{range .Dashboards}}{{if and .UID (not .Persons)}}<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="uid" value="{{.UID}}" {{if .Wall}}checked{{end}}> {{.Title}} <code class="rec-sub">{{.UID}}</code></label>{{end}}{{end}}
+    </div>
+    {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}
+  </form>
 </div>
 
 <div class="card" id="gf-form">

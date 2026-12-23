@@ -57,6 +57,7 @@ func (m HierarchyMode) String() string {
 // Der Bereichsadministrator steht nicht hier (er folgt dem Präfix, AreaAdminKey).
 var permImplies = map[string][]string{
 	// Vorgänge
+	"statistics.persons": {"statistics.view"}, // personenbezogene Auswertungen setzen die Statistik voraus
 	"faults.edit": {"faults.view"}, "faults.resolve": {"faults.view"}, "faults.reopen": {"faults.view"},
 	"tickets.edit": {"tickets.view"}, "tickets.resolve": {"tickets.view"}, "tickets.reopen": {"tickets.view"},
 	"tasks.edit": {"tasks.view"}, "tasks.reopen": {"tasks.view"},
@@ -105,6 +106,8 @@ var permImplies = map[string][]string{
 	"system.service_update_run":     {"system.service_update"}, // Zusatzdienste aktualisieren schließt das Sehen der Updates ein
 	// Messenger: Einrichten und Sperren schließen das Ansehen der Kopplungen ein (messenger.use ist eigenständig)
 	"messenger.setup": {"messenger.view"}, "messenger.block": {"messenger.view"},
+	// per Chat melden und kommentieren setzt die eigene Kopplung voraus (am Datensatz zählt zusätzlich das Recht des Vorgangs)
+	"messenger.report": {"messenger.use"},
 }
 
 // permStandalone: Rechte ohne Kette – mit Begründung (Entwurf 3.3 und Bereiche ohne Leserecht).
@@ -152,6 +155,7 @@ var permStandalone = map[string]string{
 	"branding.sounds":             "Klänge hochladen (Verwaltung → Gestaltung): eigenes Recht, nur überall; das Lesen der Gestaltung (system.ui_defaults) liegt in der Gruppe system und lässt sich nicht verketten",
 	"calendar.view":               "Einzelrecht ohne Bereich",
 	"statistics.view":             "Einzelrecht ohne Bereich",
+	"statistics.wall":             "Wandbildschirm: eigenes Recht des Terminal-Benutzers, sieht nur freigegebene Dashboards und braucht kein Leserecht",
 	"categories.manage":           "Einzelrecht ohne Bereich",
 	"chat.use":                    "Einzelrecht ohne Bereich",
 	"company.edit":                "Einzelrecht ohne Bereich",

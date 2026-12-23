@@ -18,7 +18,7 @@
         <button type="submit" class="btn btn-small"><i class="ti ti-upload"></i> Hochladen</button>
       </form>
       {{if .Custom}}
-      <form method="post" action="/admin/gestaltung/klaenge/{{.Key}}/delete" onsubmit="return confirm('Eigenen Klang entfernen? Danach gilt wieder der Standardklang.')">
+      <form method="post" action="/admin/gestaltung/klaenge/{{.Key}}/delete" data-pdh-confirm="Eigenen Klang entfernen? Danach gilt wieder der Standardklang.">
         <button type="submit" class="btn btn-small" aria-label="Eigenen Klang entfernen" title="Eigenen Klang entfernen"><i class="ti ti-trash"></i> Entfernen</button>
       </form>
       {{end}}

@@ -426,7 +426,7 @@ if(!window.__directoryPickerInitialized){
         <td style="text-align:right"></td>
         <td></td>
         <td style="font-size:12px"></td>
-        <td><form method="post" action="/inventory/s1/suppliers/p1/delete" onsubmit="return confirm('Lieferant entfernen?')"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen"><i class="ti ti-x" style="font-size:14px"></i></button></form></td>
+        <td><form method="post" action="/inventory/s1/suppliers/p1/delete" data-pdh-confirm="Lieferant entfernen?"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen"><i class="ti ti-x" style="font-size:14px"></i></button></form></td>
       </tr>
       
       </tbody>

@@ -104,6 +104,26 @@ const inner = a => a.querySelector('.t');
   assert.strictEqual(p.host, null, 'Zeile ist weg');
   assert.ok(!a.classList.contains('wa-reading'));
 
+  // ── Escape schließt die offene Zeile (Fokus auf der Kachel), andere Tasten nicht ──
+  p.fire('click', inner(a));
+  assert.ok(p.host && a.classList.contains('wa-reading'), 'wieder offen');
+  p.fire('keydown', a, { key: 'a' });
+  assert.ok(p.host, 'andere Taste lässt die Zeile offen');
+  e = p.fire('keydown', a, { key: 'Escape' });
+  assert.ok(e.prevented, 'Escape wird verbraucht');
+  assert.strictEqual(p.host, null, 'Escape schließt die Zeile');
+  assert.ok(!a.classList.contains('wa-reading'));
+  assert.strictEqual(a.getAttribute('aria-expanded'), 'false');
+
+  // ── gemeinsame Aufklappzeile für beliebige Zeilen: je Gruppe eine offen ──
+  const grp = p.body.querySelector('.dw-list');
+  const f1 = tile(p, 'fault');
+  p.window.pdhFeed.expToggle(a, 'ticket', '7', { group: grp });
+  p.window.pdhFeed.expToggle(f1, 'fault', '9', { group: grp });
+  assert.ok(!a.classList.contains('wa-reading') && f1.classList.contains('wa-reading'), 'je Gruppe nur eine Zeile offen');
+  p.window.pdhFeed.expShut(f1);
+  assert.strictEqual(p.host, null, 'expShut entfernt den Wirt');
+
   // ── Token der Kurzsitzung geht in die Anfrage, auch beim Hinzufügen und Weiterladen (ohne htmx) ──
   p = load('<div id="panel"><div class="edit-panel-head"></div></div>');
   const panel = p.body.querySelector('#panel');

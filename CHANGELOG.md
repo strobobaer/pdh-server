@@ -10,6 +10,65 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.374] – 2026-12-23
+
+### Geändert
+
+- Abfragen („Wirklich löschen?“, „Gerät sperren?“, „Änderungen verwerfen?“ u. a.) erscheinen jetzt in einem eigenen Fenster mitten im sichtbaren Bildschirm statt oben am Rand des Browsers. Es zeigt das Firmenlogo, eine Überschrift mit der Aktion, einen Satz zu Gegenstand und Folgen und einen Knopf mit passendem Verb („Löschen“, „Entfernen“, „Sperren“ …); bei unwiderruflichen Aktionen ist er rot. Die Seite dahinter scrollt nicht mit; Esc oder „Abbrechen“ lässt alles unverändert.
+
+## [0.82.373] – 2026-12-23
+
+### Neu
+- Statistik: drei fertige Grafana-Dashboards „Betrieb gesamt“, „Vorgänge“ und „Anlagen & Energie“ mit Auswahlfeldern für Abteilung, Anlage und Zeitraum; die Seite Statistik gruppiert die Kacheln nach Bereich.
+- Jedes Panel der neuen Dashboards gibt es als Vorlage für das Grafana-Widget (Startseite, Bereichsübersichten, Leitstand).
+- Wandbildschirme: unter Core-Einstellungen → Grafana & Statistik legst du fest, welche Dashboards ein Wandbildschirm zeigen darf; er meldet sich über eine Terminal-Sitzung an (neues Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“).
+- Neues Dashboard „Zeit je Person“ (gebuchte Wochenstunden je Person) nur mit dem neuen Recht „Statistik: Auswertungen mit Personenbezug“, vergeben nur an die Rolle admin; Gruppen unter 5 Personen werden nicht gezeigt. Vor dem echten Einsatz Betriebsrat und Datenschutz klären.
+
+### Sicherheit
+- Die neuen Dashboards lesen nur geprüfte Sichten (Schema `stat`, ohne Freitexte, Namen und Kartennummern) mit eigenen, nur lesenden Datenbankkonten mit Zeitbegrenzung.
+- Das PDH sperrt personenbezogene Dashboards und die zugehörige Datenquelle für alle ohne das Recht, auch über direkte Adressen und Abfragen; Wandbildschirme sehen nur freigegebene Dashboards, nie personenbezogene.
+
+## [0.82.372] – 2026-12-23
+
+### Geändert
+
+- Alle Aufklappzeilen sehen aus wie im Leitstand bei „Vorgänge“: Beim Anklicken eines Vorgangs in der Startseiten-Liste, in den Widgets, im Reiter „Vorgänge“ einer Anlage und in den Listen mit aufklappbaren Zeilen erscheint dieselbe Fläche mit Infos, Meldungen und den Reitern der Detailseite. Zuweisen und Fertigstellen stehen überall in derselben Reihenfolge oben in der Zeile; ohne Recht bleiben die Knöpfe sichtbar, sind ausgegraut und nennen den Grund.
+- Mit der Tastatur: Enter oder Leertaste klappt eine Zeile auf, Escape schließt sie und setzt den Fokus zurück.
+- Vorgänge mit Schweregrad bzw. Priorität Hoch oder Kritisch sind jetzt auch in den Listen „Meine Vorgänge“ und „Wartungen“ der Startseite, im Reiter „Vorgänge“ einer Anlage, auf der Anlagen-Infoseite und auf der alten Startseite in der eingestellten Farbe und Stärke hinterlegt (Server-Einstellungen → Erscheinungsbild).
+- Einfache Ausklappfelder („Status“, „Bearbeiten“, „Verlauf“ u. a.) haben überall denselben Pfeil und Fokusrahmen.
+
+## [0.82.371] – 2026-12-23
+
+### Neu
+
+- Design: Auf der Folie wählst du Bilder jetzt aus einem Auswahlfenster mit Vorschaukacheln und Suche: Firmenlogos und Hintergründe, Bilder, die im Designer schon benutzt werden, und Bilddateien aus dem PDH, die du sehen darfst. Ein neues Bild hochladen geht weiter.
+- Design: In allen Textfeldern der Zeichenfläche macht Alt+Enter eine neue Zeile (Enter allein wirkt wie bisher). Beim Etikett gilt das für den Freitext (bis zu 4 Zeilen); er wird mit den Zeilenumbrüchen auf Zebra, DYMO und PDF gedruckt.
+
+### Geändert
+
+- Handbuch: Kapitel „Design-Arbeitsplatz“ erklärt „Bild auswählen“ und „Neue Zeile mit Alt+Enter“. Vorlagen, die im alten Weg bleiben (Ableitungen, mehrere Master, gesperrte Teile), stehen weiter mit Grund in der Karte „Alte Vorlagen übernehmen“.
+
+## [0.82.370] – 2026-12-23
+
+### Neu
+
+- Datennetz: Nicht verbundene Server (z. B. ein nicht mehr vorhandener Produktivserver) lassen sich in der Tabelle „Datennetz des PDH“ mit „Löschen“ aus dem PDH entfernen. Dieser Server und verbundene Server bleiben geschützt; bei tailscale.com wird nichts geändert, das Gerät dort entfernst du selbst.
+
+## [0.82.369] – 2026-12-23
+
+### Neu
+
+- Meine Kanäle: Beim Koppeln mit Telegram erscheint neben dem Code ein QR-Code. Mit der Handy-Kamera scannen öffnet Telegram den Bot und koppelt dich selbst, ohne Abtippen. Daneben stehen der Link als Text und der Knopf „Code erneuern“. Im QR-Code steckt nur der Einmal-Code (10 Minuten, einmal nutzbar, nur für dein Konto).
+- Telegram: Mit `/status` zeigt der Bot deine offenen Vorgänge – die dir zugewiesenen und die von dir gemeldeten – mit Vorgangsnummer, Art, „hoch“ und Fälligkeit; Dringendes steht oben, höchstens 10 Zeilen, der Rest als „… und n weitere“.
+- Telegram: Mit `/melden` meldest du im Chat eine Störung oder ein Ticket: Anlage wählen (nur Anlagen, an denen du auch im PDH melden darfst), Art wählen, Kurztext schreiben. Der Bot legt den Vorgang in deinem Namen an (Herkunft „Telegram“) und antwortet mit der Vorgangsnummer. `/abbrechen` bricht ab; Fotos übernimmt der Bot noch nicht.
+- Telegram: Wer auf eine Bot-Nachricht zu einem Vorgang antwortet, schreibt damit einen Kommentar an diesen Vorgang (mit dem Vermerk „über Telegram“). Der Bot bestätigt mit der Vorgangsnummer; ohne Recht am Vorgang sagt er freundlich ab.
+- Neues Recht „Per Chat melden und kommentieren“ (`messenger.report`), vergeben an alle Rollen, die „Messenger nutzen“ hatten. Am Vorgang zählen zusätzlich die Rechte wie in der Oberfläche; Betrachter melden und kommentieren nie per Bot.
+- Handbuch: Kapitel „Messenger (Telegram)“ mit „Mit dem QR-Code koppeln“, „Störung per Telegram melden“, „Status abfragen“, „Als Kommentar antworten“ und Hinweisen zum Datenschutz (Betriebsrat und Datenschutzbeauftragte sind vor dem echten Einsatz noch zu beteiligen).
+
+### Sicherheit
+
+- Telegram-Befehle: strenger Befehlsleser (nur bekannte Befehle), alle Eingaben werden bereinigt und gekürzt und immer als reiner Text behandelt (nie als Markup); höchstens 20 Nachrichten je Minute, 5 Meldungen und 30 Kommentare je Stunde und Person; Nachrichten nicht gekoppelter oder gesperrter Konten lösen nichts aus; der Bot-Token und Chat-Kennungen erscheinen nie in Protokollen.
+
 ## [0.82.368] – 2026-12-23
 
 ### Neu

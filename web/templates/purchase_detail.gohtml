@@ -41,8 +41,8 @@
     <div class="sub">{{if $p.SupplierName}}<a href="/directory/{{$p.SupplierID}}" style="color:var(--accent)">{{$p.SupplierName}}</a>{{else}}Lieferant fehlt{{end}}{{if $p.Title}} · {{$p.Title}}{{end}}{{if $p.DepartmentName}} · {{$p.DepartmentName}}{{end}} · angelegt {{$p.CreatedAt}}{{if $p.ValueLabel}} · Wert {{$p.ValueLabel}}{{end}}</div>
   </div>
   <a class="btn btn-small" href="/purchases"><i class="ti ti-arrow-left"></i> Alle Bestellvorgänge</a>
-  {{if and $ed (ne $p.Status "cancelled")}}<form method="post" action="/purchases/{{$p.ID}}" onsubmit="return confirm('Bestellvorgang stornieren?')"><input type="hidden" name="action" value="cancel"><button class="btn btn-small" type="submit"><i class="ti ti-ban"></i> Stornieren</button></form>{{end}}
-  {{if .CanDelete}}<form method="post" action="/purchases/{{$p.ID}}/delete" onsubmit="return confirm('Bestellvorgang endgültig löschen? Gebuchte Lagerbewegungen bleiben bestehen.')"><button class="btn btn-small btn-danger" type="submit" title="Nur Bereichsadministrator Beschaffung"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
+  {{if and $ed (ne $p.Status "cancelled")}}<form method="post" action="/purchases/{{$p.ID}}" data-pdh-confirm="Bestellvorgang stornieren?"><input type="hidden" name="action" value="cancel"><button class="btn btn-small" type="submit"><i class="ti ti-ban"></i> Stornieren</button></form>{{end}}
+  {{if .CanDelete}}<form method="post" action="/purchases/{{$p.ID}}/delete" data-pdh-confirm="Bestellvorgang endgültig löschen? Gebuchte Lagerbewegungen bleiben bestehen."><button class="btn btn-small btn-danger" type="submit" title="Nur Bereichsadministrator Beschaffung"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
 </div>
 {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
@@ -118,7 +118,7 @@
       <button class="btn btn-primary" type="submit" name="action" value="save"><i class="ti ti-device-floppy"></i> Speichern</button>
       {{if eq $p.Status "quote"}}
       <button class="btn" type="submit" name="action" value="quote_to_order" title="Mengen und Preise aus dem Angebot in die Bestellung übernehmen"><i class="ti ti-arrow-right"></i> Angebot → Bestellung</button>
-      <button class="btn" type="submit" name="action" value="order" onclick="return confirm('Als bestellt markieren? Fehlende Bestellmengen werden aus dem Angebot übernommen.')"><i class="ti ti-shopping-cart"></i> Als bestellt markieren</button>
+      <button class="btn" type="submit" name="action" value="order" data-pdh-confirm="Als bestellt markieren? Fehlende Bestellmengen werden aus dem Angebot übernommen."><i class="ti ti-shopping-cart"></i> Als bestellt markieren</button>
       {{else}}
       <button class="btn" type="submit" name="action" value="ab_equal" title="AB-Menge und -Preis = Bestellung (keine Abweichung)"><i class="ti ti-file-check"></i> AB wie Bestellung</button>
       {{end}}
@@ -158,7 +158,7 @@
   <p><i class="ti ti-circle-check" style="color:var(--green)"></i> Rechnung OK am {{$p.InvoiceOKAt}}{{if $p.InvoiceOKBy}} von {{$p.InvoiceOKBy}}{{end}}{{if $p.InvoiceRef}} · {{$p.InvoiceRef}}{{else}} · Rechnung in ELO{{end}}{{if $p.InvoiceNote}} – {{$p.InvoiceNote}}{{end}}</p>
   {{if $.CanDelete}}<form method="post" action="/purchases/{{$p.ID}}"><input type="hidden" name="action" value="reopen"><button class="btn btn-small" type="submit"><i class="ti ti-lock-open"></i> Wieder öffnen</button></form>{{end}}
   {{else if .CanInvoice}}
-  <form method="post" action="/purchases/{{$p.ID}}/invoice" onsubmit="return confirm('Rechnung OK setzen und den Vorgang abschließen?')">
+  <form method="post" action="/purchases/{{$p.ID}}/invoice" data-pdh-confirm="Rechnung OK setzen und den Vorgang abschließen?">
     <div class="pd-grid">
       <div class="form-group"><label class="form-label" for="pd-inv">Rechnungs- oder ELO-Nummer (optional)</label><input class="form-input" id="pd-inv" name="invoice_ref" maxlength="120" placeholder="leer lassen, wenn die Rechnung in ELO liegt"></div>
       <div class="form-group"><label class="form-label" for="pd-invn">Bemerkung</label><input class="form-input" id="pd-invn" name="invoice_note" maxlength="500"></div>

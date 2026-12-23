@@ -363,7 +363,6 @@
     <div id="infra-records-results">
       <div style="font-size:12px;color:var(--muted);padding:14px 0;text-align:center">{{t "Vorgänge werden geladen …"}}</div>
     </div>
-    <section class="wa-board-reader" data-feed-host aria-live="polite" aria-label="{{t "Meldungen des Vorgangs"}}" hidden></section>
   </div>
 </div>
 
@@ -600,10 +599,10 @@
         {{if and $spec $rt.Release (not $old)}}
         {{if eq $o.Status "draft"}}<form method="post" action="{{$base}}/status"><input type="hidden" name="status" value="released"><button class="btn btn-small"><i class="ti ti-lock-check"></i> {{t "Freigeben"}}</button></form>{{end}}
         {{if ne $o.Status "accepted"}}<form method="post" action="{{$base}}/status"><input type="hidden" name="status" value="accepted"><button class="btn btn-small"><i class="ti ti-certificate"></i> {{t "Als abgenommen setzen"}}</button></form>{{end}}
-        {{if ne $o.Status "draft"}}<form method="post" action="{{$base}}/status" onsubmit="return confirm('{{t "Zurück auf Entwurf setzen? Danach lässt sich das Pflichtenheft wieder ändern."}}')"><input type="hidden" name="status" value="draft"><button class="btn btn-small"><i class="ti ti-arrow-back-up"></i> {{t "Zurück auf Entwurf"}}</button></form>{{end}}
+        {{if ne $o.Status "draft"}}<form method="post" action="{{$base}}/status" data-pdh-confirm="{{t "Zurück auf Entwurf setzen? Danach lässt sich das Pflichtenheft wieder ändern."}}"><input type="hidden" name="status" value="draft"><button class="btn btn-small"><i class="ti ti-arrow-back-up"></i> {{t "Zurück auf Entwurf"}}</button></form>{{end}}
         {{end}}
         {{if $o.Log}}<button type="button" class="btn btn-small" onclick="obToggle(this,'.ob-log')"><i class="ti ti-history"></i> Nachweise ({{len $o.Log}})</button>{{end}}
-        {{if $rt.Delete}}<form method="post" action="{{$base}}/delete" onsubmit="return confirm('„{{$o.Title}}“ mit allen Nachweisen löschen?')" style="margin-left:auto"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
+        {{if $rt.Delete}}<form method="post" action="{{$base}}/delete" data-pdh-confirm="„{{$o.Title}}“ mit allen Nachweisen löschen?" style="margin-left:auto"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
         {{if and $rt.Edit (not $old)}}
         <form class="ob-sub ob-done rec-form" method="post" action="{{$base}}/done" enctype="multipart/form-data" hidden>
           <div class="cols">
@@ -629,7 +628,7 @@
         <div class="ob-files" style="flex-basis:100%">
           <div class="rec-sub"><i class="ti ti-files"></i> {{t "Dokumente"}}</div>
           {{range $o.Files}}<div class="rec-f"><div class="rec-v"><a href="{{$base}}/files/{{.ID}}" title="{{t "Datei herunterladen"}}"><i class="ti ti-paperclip"></i> {{.Name}}</a> <span class="rec-sub">{{.Size}}</span>
-            {{if and $rt.Edit (not $locked)}}<form method="post" action="{{$base}}/files/{{.ID}}/delete" style="display:inline" onsubmit="return confirm('{{t "Diese Datei löschen?"}}')"><button class="btn btn-small" title="{{t "Datei löschen"}}" aria-label="{{t "Datei löschen"}}"><i class="ti ti-trash"></i></button></form>{{end}}</div></div>{{end}}
+            {{if and $rt.Edit (not $locked)}}<form method="post" action="{{$base}}/files/{{.ID}}/delete" style="display:inline" data-pdh-confirm="{{t "Diese Datei löschen?"}}"><button class="btn btn-small" title="{{t "Datei löschen"}}" aria-label="{{t "Datei löschen"}}"><i class="ti ti-trash"></i></button></form>{{end}}</div></div>{{end}}
           {{if and $rt.Edit (not $locked)}}<form class="rec-form" method="post" action="{{$base}}/files" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="file" name="file" multiple required class="form-input" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv" style="flex:1 1 220px"><button class="btn btn-small" type="submit"><i class="ti ti-upload"></i> {{t "Hochladen"}}</button></form>{{end}}
         </div>
         {{end}}

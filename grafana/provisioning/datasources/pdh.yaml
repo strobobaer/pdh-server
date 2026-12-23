@@ -1,8 +1,44 @@
-# Datenquelle „PDH“: liest die PDH-Datenbank mit dem Nur-Lese-Benutzer
-# pdh_grafana (legt das PDH beim Start an, internal/core/grafanadb).
+# Datenquellen: „PDH Statistik“ liest nur die geprüften Sichten (Schema stat), „PDH Personen“ nur die
+# personenbezogenen (Schema stat_person, nur mit dem Recht statistics.persons – das PDH sperrt die Abfragen
+# sonst im Durchreicher). „PDH“ (unverändert, Vorgabe) liest wie bisher die Tabellen – Übergang, bis „PDH Übersicht“ und eigene Dashboards umgestellt sind.
+# Die Datenbankbenutzer legt das PDH beim Start an (internal/core/grafanadb).
 apiVersion: 1
 
 datasources:
+  - name: PDH Statistik
+    uid: pdh-stat
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: ${PDH_GRAFANA_DB_URL}
+    user: pdh_stat
+    isDefault: false
+    editable: false
+    jsonData:
+      database: ${PDH_DATABASE_NAME}
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 5
+    secureJsonData:
+      password: ${PDH_GRAFANA_DB_PASSWORD}
+
+  - name: PDH Personen
+    uid: pdh-stat-person
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: ${PDH_GRAFANA_DB_URL}
+    user: pdh_stat_person
+    isDefault: false
+    editable: false
+    jsonData:
+      database: ${PDH_DATABASE_NAME}
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 3
+    secureJsonData:
+      password: ${PDH_GRAFANA_DB_PASSWORD}
+
   - name: PDH
     uid: pdh-postgres
     type: grafana-postgresql-datasource

@@ -34,12 +34,12 @@
       {{if .Mounted}}
         <button class="btn" type="button" hx-get="/core/settings/drives/{{.ID}}/browse" hx-target="#browse-{{.ID}}" hx-swap="innerHTML"><i class="ti ti-folder-open"></i> Durchsuchen</button>
         <form method="post" action="/core/settings/drives/{{.ID}}/test"><button class="btn" type="submit"><i class="ti ti-plug-connected"></i> Testen</button></form>
-        {{if ne .Kind "local"}}<form method="post" action="/core/settings/drives/{{.ID}}/unmount" onsubmit="return confirm('{{.Name}} trennen? PDH arbeitet danach lokal weiter.')"><button class="btn" type="submit"><i class="ti ti-plug-x"></i> Trennen</button></form>{{end}}
+        {{if ne .Kind "local"}}<form method="post" action="/core/settings/drives/{{.ID}}/unmount" data-pdh-confirm="{{.Name}} trennen? PDH arbeitet danach lokal weiter."><button class="btn" type="submit"><i class="ti ti-plug-x"></i> Trennen</button></form>{{end}}
       {{else}}
         <form method="post" action="/core/settings/drives/{{.ID}}/mount"><button class="btn btn-primary" type="submit"><i class="ti ti-plug"></i> Einbinden</button></form>
       {{end}}
       <a class="btn" href="?edit={{.ID}}#drive-form"><i class="ti ti-edit"></i> Bearbeiten</a>
-      <form method="post" action="/core/settings/drives/{{.ID}}/delete" onsubmit="return confirm('{{.Name}} entfernen? Die Daten auf dem Laufwerk bleiben erhalten.')"><button class="btn" type="submit" aria-label="Entfernen"><i class="ti ti-trash"></i></button></form>
+      <form method="post" action="/core/settings/drives/{{.ID}}/delete" data-pdh-confirm="{{.Name}} entfernen? Die Daten auf dem Laufwerk bleiben erhalten."><button class="btn" type="submit" aria-label="Entfernen"><i class="ti ti-trash"></i></button></form>
     </div>
   </div>
   <div id="browse-{{.ID}}"></div>

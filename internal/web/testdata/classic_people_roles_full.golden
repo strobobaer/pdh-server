@@ -80,7 +80,7 @@
       <td style="font-size:12px;color:var(--muted)"><i class="ti ti-school"></i> Erste Hilfe</td>
       <td><a href="/users?role=manager" title="Benutzer mit dieser Rolle anzeigen" style="color:var(--accent)">2</a></td>
       <td style="text-align:right">
-        <form method="POST" action="/admin/roles/r1/delete-web" style="display:inline" onsubmit="return confirm('Rolle Manager wirklich löschen? 2 Benutzer haben sie noch.')">
+        <form method="POST" action="/admin/roles/r1/delete-web" style="display:inline" data-pdh-confirm="Rolle Manager wirklich löschen? 2 Benutzer haben sie noch.">
           <button type="submit" class="btn-icon" title="Rolle löschen" aria-label="Rolle Manager löschen"><i class="ti ti-trash"></i></button>
         </form></td>
     </tr>
@@ -95,7 +95,7 @@
       <td style="font-size:12px;color:var(--muted)">–</td>
       <td><a href="/users?role=worker" title="Benutzer mit dieser Rolle anzeigen" style="color:var(--accent)">5</a></td>
       <td style="text-align:right">
-        <form method="POST" action="/admin/roles/r2/delete-web" style="display:inline" onsubmit="return confirm('Rolle Mitarbeiter wirklich löschen? 5 Benutzer haben sie noch.')">
+        <form method="POST" action="/admin/roles/r2/delete-web" style="display:inline" data-pdh-confirm="Rolle Mitarbeiter wirklich löschen? 5 Benutzer haben sie noch.">
           <button type="submit" class="btn-icon" title="Rolle löschen" aria-label="Rolle Mitarbeiter löschen"><i class="ti ti-trash"></i></button>
         </form></td>
     </tr>

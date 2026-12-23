@@ -59,6 +59,7 @@ type messengerState struct {
 	channel func(kind string) messenger.Channel // nur Tests: Attrappe statt Telegram
 	wake    chan struct{}
 	started bool
+	dialogs map[string]*msgrDialog // laufende /melden-Dialoge je Kopplung (nur Arbeitsspeicher, messenger_cmd.go)
 }
 
 func (h *Handler) messengerKey() secretKey { return h.purposeKey(purposeMessenger, "pdh-messenger") }
@@ -266,21 +267,26 @@ func (h *Handler) messengerHandle(ctx context.Context, ch messenger.Channel, row
 	if err != nil || tag.RowsAffected() == 0 {
 		return // schon verarbeitet (Wiederholung vom Anbieter oder nach Rollentausch)
 	}
-	cmd, arg := messenger.Command(u.Text)
+	cmd, arg, _ := messenger.ParseCommand(u.Text)
 	ahash := h.msgrAddr(kind, u.Chat)
-	var linkID, uid, lang string
-	err = h.db.QueryRow(ctx, `SELECT l.id::text, l.user_id::text, COALESCE(NULLIF(u.language, ''), 'de')
+	var linkID, uid, lang, role string
+	err = h.db.QueryRow(ctx, `SELECT l.id::text, l.user_id::text, COALESCE(NULLIF(u.language, ''), 'de'), u.role::text
 		FROM messenger_links l JOIN users u ON u.id = l.user_id
 		WHERE l.channel = $1 AND l.address_hash = $2 AND l.state = 'active' AND u.active
-		  AND (u.valid_until IS NULL OR u.valid_until >= CURRENT_DATE)`, kind, ahash).Scan(&linkID, &uid, &lang)
+		  AND (u.valid_until IS NULL OR u.valid_until >= CURRENT_DATE)`, kind, ahash).Scan(&linkID, &uid, &lang, &role)
 	linked := err == nil
-	reply := func(l, key string) {
+	// say sendet reinen Text und liefert die Kennung der Nachricht (für Antworten als Kommentar)
+	say := func(text string) string {
 		sctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
-		if _, err := ch.Send(sctx, u.Chat, messenger.Bot(l, key)); err != nil {
+		id, err := ch.Send(sctx, u.Chat, text)
+		if err != nil {
 			componentLog("messenger").Debug().Msg("messenger: antwort nicht zugestellt")
+			return ""
 		}
+		return id
 	}
+	reply := func(l, key string) { say(messenger.Bot(l, key)) }
 	setKind := func(k string) {
 		_, _ = h.db.Exec(ctx, `UPDATE messenger_inbox SET kind = $3, link_id = NULLIF($4, '')::uuid WHERE channel = $1 AND ext_id = $2`, kind, fmt.Sprint(u.ID), k, linkID)
 	}
@@ -301,9 +307,9 @@ func (h *Handler) messengerHandle(ctx context.Context, ch messenger.Channel, row
 			reply(lang, "unlinked")
 		}
 	default:
-		setKind("hilfe")
 		_, _ = h.db.Exec(ctx, `UPDATE messenger_links SET last_seen_at = now() WHERE id = $1::uuid`, linkID)
-		reply(lang, "help")
+		// Befehle der Stufe 2 (/melden, /status, Antworten als Kommentar): messenger_cmd.go
+		h.messengerLinked(ctx, msgrSession{row: row, linkID: linkID, uid: uid, role: role, lang: lang, say: say, setKind: setKind}, u)
 	}
 }
 

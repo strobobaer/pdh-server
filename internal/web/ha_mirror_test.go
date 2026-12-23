@@ -431,7 +431,7 @@ func TestHAMirrorConfirm(t *testing.T) {
 	if !strings.Contains(out, form) || !strings.Contains(out, "Dieser Server ist vollständig") || !strings.Contains(out, "(2)") || !strings.Contains(out, "uploads") {
 		t.Errorf("Knopf oder Quellen fehlen: %s", out)
 	}
-	if !strings.Contains(out, "onsubmit=\"return confirm(") || !strings.Contains(out, "Papierkorb") {
+	if !strings.Contains(out, "data-pdh-confirm=\"") || !strings.Contains(out, "Papierkorb") {
 		t.Errorf("Rückfrage fehlt: %s", out)
 	}
 	if out := mirrorCard(t, mirrorStatusJSON(t, "aktiv", nil, wait), true, false, ""); strings.Contains(out, form) {

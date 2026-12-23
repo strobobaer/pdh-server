@@ -63,7 +63,7 @@
   {{if eq .Phase "nachfrage"}}<div class="vp-meta"><i class="ti ti-help-circle"></i> {{t "Wartungsfenster: Update auf %v durchführen? Noch bis %s" (or .TargetLabel .ToVersion) (.AskUntil.Local.Format "15:04")}}</div>{{end}}
   {{if or (and .CanConfirm (eq .Phase "nachfrage")) (and .CanAbort (or (eq .Phase "nachfrage") (eq .Phase "vorbereiten") (eq .Phase "pruefen_vorher") (eq .Phase "countdown")))}}
   <div class="mb-act" style="display:flex;gap:6px;margin-top:8px">
-    {{if and .CanConfirm (eq .Phase "nachfrage")}}<form method="post" action="/wartung/durchfuehren" onsubmit="return confirm('{{t "Update jetzt durchführen?"}}')"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-player-play"></i> {{t "Durchführen"}}</button></form>{{end}}
+    {{if and .CanConfirm (eq .Phase "nachfrage")}}<form method="post" action="/wartung/durchfuehren" data-pdh-confirm="{{t "Update jetzt durchführen?"}}"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-player-play"></i> {{t "Durchführen"}}</button></form>{{end}}
     {{if .CanAbort}}<form method="post" action="/wartung/abbrechen" onsubmit="return confirm('{{if eq .Phase "nachfrage"}}{{t "Update absagen?"}}{{else}}{{t "Update abbrechen und zurücksetzen?"}}{{end}}')"><button class="btn btn-small" type="submit"><i class="ti ti-player-stop"></i> {{if eq .Phase "nachfrage"}}{{t "Absagen"}}{{else}}{{t "Abbrechen"}}{{end}}</button></form>{{end}}
   </div>
   {{end}}

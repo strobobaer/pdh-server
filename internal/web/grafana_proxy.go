@@ -45,9 +45,28 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Grafana läuft nicht hinter dem PDH (PDH_GRAFANA_INTERNAL_URL fehlt) – Adresse unter Core → Grafana eintragen", http.StatusNotFound)
 		return
 	}
-	// Grafana liest die ganze Datenbank und kennt keine Abteilungen: der Zugang
-	// gilt nur mit dem Recht „überall“, nicht mit einem Recht in einer Abteilung.
-	if !h.canStatistics(r) || !h.hasPermEverywhere(r, "statistics.view") {
+	// Grafana kennt keine Abteilungen: der Zugang gilt nur mit dem Recht „überall“, nicht mit einem Recht in einer
+	// Abteilung. Wandbildschirme (Recht statistics.wall, ohne Statistik) sehen nur freigegebene Dashboards;
+	// personenbezogene Dashboards und Datenquelle brauchen statistics.persons (grafana_stat.go).
+	acc := h.grafanaAccessFor(r)
+	if !acc.View && !acc.Wall {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	var body []byte
+	if grafanaIsDsQuery(r) {
+		var ok bool
+		if body, ok = grafanaReadBody(r); !ok {
+			http.Error(w, "Abfrage zu groß oder nicht lesbar", http.StatusRequestEntityTooLarge)
+			return
+		}
+	}
+	var wall map[string]bool
+	if acc.Wall {
+		wall = h.statisticsWallUIDs(r.Context())
+	}
+	if ok, why := grafanaGuard(r.Method, r.URL.Path, body, acc, wall); !ok {
+		componentLog("grafana").Warn().Str("path", r.URL.Path).Str("grund", why).Msg("grafana: aufruf abgelehnt")
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -57,7 +76,11 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
-	newGrafanaProxy(target, u.Username, strings.TrimSpace(u.FirstName+" "+u.LastName), u.Email, h.grafanaRole(r)).ServeHTTP(w, r)
+	role := h.grafanaRole(r)
+	if acc.Wall {
+		role = "Viewer" // ein Wandbildschirm bearbeitet nie
+	}
+	newGrafanaProxy(target, u.Username, strings.TrimSpace(u.FirstName+" "+u.LastName), u.Email, role).ServeHTTP(w, r)
 }
 
 // newGrafanaProxy: Weiterleitung mit Auth-Proxy-Anmeldung (ohne PDH-Cookies).

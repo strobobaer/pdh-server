@@ -298,10 +298,5 @@
   });
 
   /* ── Entwurf verwerfen: Rückfrage ── */
-  var discard = document.querySelector('.ff-discard');
-  if (discard) {
-    discard.addEventListener('submit', function (e) {
-      if (!window.confirm(discard.getAttribute('data-confirm') || '')) { e.preventDefault(); }
-    });
-  }
+  // „Entwurf verwerfen“ fragt über data-pdh-confirm (pdh-dialog.js) nach.
 })();

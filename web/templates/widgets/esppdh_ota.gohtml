@@ -14,7 +14,7 @@
   </dl>
   {{if .UpToDate}}<p class="esp-note"><i class="ti ti-circle-check" aria-hidden="true"></i> Die zuletzt gebaute Firmware läuft schon auf dem Gerät.</p>{{end}}
   {{if .CanPush}}
-  <form method="POST" action="/import/esppdh/{{.DeviceID}}/ota" class="esp-fw-build" onsubmit="return confirm('Firmware jetzt übers Netz aufspielen? Das Gerät startet dabei neu und misst einen Moment lang nicht.')">
+  <form method="POST" action="/import/esppdh/{{.DeviceID}}/ota" class="esp-fw-build" data-pdh-confirm="Firmware jetzt übers Netz aufspielen? Das Gerät startet dabei neu und misst einen Moment lang nicht.">
     <button type="submit" class="btn btn-primary"><i class="ti ti-cloud-upload" aria-hidden="true"></i> Firmware aufspielen</button>
   </form>
   {{else if .Reason}}<p class="esp-note"><i class="ti ti-info-circle" aria-hidden="true"></i> {{.Reason}}</p>{{end}}
@@ -29,7 +29,7 @@
   {{if .Running}}
   <span class="badge b-blue"><i class="ti ti-loader-2" aria-hidden="true"></i>&nbsp;Sammelaktion läuft</span>
   <span class="esp-note" style="margin:0">noch {{.Pending}} Gerät(e) – Stand je Gerät unter „Zustand“, Seite neu laden</span>
-  <form method="POST" action="/import/esppdh/ota-all/{{.Running}}/cancel" onsubmit="return confirm('Sammelaktion abbrechen? Das laufende Gerät wird noch fertig.')">
+  <form method="POST" action="/import/esppdh/ota-all/{{.Running}}/cancel" data-pdh-confirm="Sammelaktion abbrechen? Das laufende Gerät wird noch fertig.">
     <button type="submit" class="btn btn-small"><i class="ti ti-player-stop" aria-hidden="true"></i> Abbrechen</button>
   </form>
   {{else}}
@@ -53,7 +53,7 @@
       {{else if .NeedsBuild}}<span class="badge b-blue">wird gebaut und aufgespielt</span>
       {{else}}<span class="badge b-blue">wird aufgespielt</span>{{end}}</li>{{end}}
   </ul>
-  <form method="POST" action="/import/esppdh/ota-all/start" class="esp-fw-build" style="margin-top:10px" onsubmit="return confirm('Sammelaktion starten? Die Geräte starten beim Aufspielen nacheinander neu.')">
+  <form method="POST" action="/import/esppdh/ota-all/start" class="esp-fw-build" style="margin-top:10px" data-pdh-confirm="Sammelaktion starten? Die Geräte starten beim Aufspielen nacheinander neu.">
     <button type="submit" class="btn btn-primary"><i class="ti ti-cloud-upload" aria-hidden="true"></i> Sammelaktion starten</button>
   </form>
   {{end}}

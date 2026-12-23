@@ -120,8 +120,8 @@
         <td style="font-size:12px{{if .Late}};color:var(--red);font-weight:600{{end}}">{{.Expected}}{{if .Late}} · überfällig{{end}}</td>
         <td style="font-size:12px">{{$l.SupplierName}}</td>
         <td style="white-space:nowrap">
-          <form method="post" action="/procurement/cards/{{.ID}}/receive" style="display:inline" onsubmit="return confirm('Wareneingang: {{$l.Q $l.CardQty}} {{$l.Unit}} an {{$l.StoragePath}} einbuchen?')"><input type="hidden" name="back" value="/procurement?tab=orders"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-package-import"></i> Geliefert</button></form>
-          {{if $.CanOrder}}<form method="post" action="/procurement/cards/{{.ID}}/cancel" style="display:inline" onsubmit="return confirm('Bestellung zurücknehmen? Die Karte ist dann wieder leer.')"><input type="hidden" name="back" value="/procurement?tab=orders"><button class="btn btn-small" type="submit" title="Bestellung zurücknehmen"><i class="ti ti-arrow-back-up"></i></button></form>{{end}}
+          <form method="post" action="/procurement/cards/{{.ID}}/receive" style="display:inline" data-pdh-confirm="Wareneingang: {{$l.Q $l.CardQty}} {{$l.Unit}} an {{$l.StoragePath}} einbuchen?"><input type="hidden" name="back" value="/procurement?tab=orders"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-package-import"></i> Geliefert</button></form>
+          {{if $.CanOrder}}<form method="post" action="/procurement/cards/{{.ID}}/cancel" style="display:inline" data-pdh-confirm="Bestellung zurücknehmen? Die Karte ist dann wieder leer."><input type="hidden" name="back" value="/procurement?tab=orders"><button class="btn btn-small" type="submit" title="Bestellung zurücknehmen"><i class="ti ti-arrow-back-up"></i></button></form>{{end}}
         </td>
       </tr>
       {{end}}{{end}}

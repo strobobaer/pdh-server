@@ -99,7 +99,8 @@ func (h *Handler) designInsertBoot(lang string, doc *document.Document) map[stri
 	} else if len(types) == 0 {
 		ai["why"] = tr(lang, "Für diese Art gibt es keinen KI-Vorschlag.")
 	}
-	return map[string]any{"fields": list, "types": types, "ai": ai, "images": h.insertBrandSources(lang), "brandUrl": "/design/d/" + doc.ID + "/brand-image"}
+	return map[string]any{"fields": list, "types": types, "ai": ai, "images": h.insertBrandSources(lang), "brandUrl": "/design/d/" + doc.ID + "/brand-image",
+		"imagesUrl": "/design/d/" + doc.ID + "/images", "imageUseUrl": "/design/d/" + doc.ID + "/image-use"}
 }
 
 // insertItem: ein vom Server geprüfter Vorschlag für ein Objekt (ohne Lage: die Zeichenfläche ordnet sie untereinander an).

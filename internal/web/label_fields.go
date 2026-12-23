@@ -588,6 +588,9 @@ func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key st
 			if e.Key != labelKeyXText && e.Key != labelKeyBarcode {
 				e.Text = ""
 			}
+			if e.Key == labelKeyXText && strings.ContainsAny(e.Text, "\r\n") {
+				e.Text = truncateRunes(printSafeNL(e.Text), 120) // fester Zeilenumbruch (Alt+Enter)
+			}
 			e = clampLabelElement(e, s)
 			out = append(out, roundElement(e))
 			continue
@@ -619,7 +622,7 @@ func (l *labelLayout) fill(fields []labelField, s labelSize, missing func(key st
 		} else {
 			e.Prefix = string(p)
 		}
-		e.Text = truncateRunes(printSafe(e.Text), 120)
+		e.Text = truncateRunes(labelTextSafe(e.Text), 120)
 		out = append(out, roundElement(e))
 	}
 	for _, f := range fields {
@@ -669,6 +672,37 @@ func clampLabelElement(e labelElement, s labelSize) labelElement {
 
 // isPathKey: Felder mit Pfad, lange werden kleiner gesetzt statt abgeschnitten.
 func isPathKey(key string) bool { return key == "path" || key == "infra" }
+
+// labelMaxBreaks: mehr feste Zeilenumbrüche als Zeilen (höchstens 4) hat ein Freitext nicht.
+const labelMaxBreaks = 3
+
+// printSafeNL wie printSafe, behält aber feste Zeilenumbrüche (Alt+Enter im Designer): „\r\n“ und „\r“ werden zu „\n“, jede Zeile wird
+// am Rand beschnitten, am Anfang und Ende entfallen leere Zeilen, es bleiben höchstens labelMaxBreaks Umbrüche (der Rest wird angehängt).
+func printSafeNL(s string) string {
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	parts := strings.Split(s, "\n")
+	for i, p := range parts {
+		parts[i] = strings.TrimSpace(printSafe(p))
+	}
+	for len(parts) > 0 && parts[0] == "" {
+		parts = parts[1:]
+	}
+	for len(parts) > 0 && parts[len(parts)-1] == "" {
+		parts = parts[:len(parts)-1]
+	}
+	if len(parts) > labelMaxBreaks+1 {
+		parts = append(parts[:labelMaxBreaks], strings.Join(parts[labelMaxBreaks:], " "))
+	}
+	return strings.Join(parts, "\n")
+}
+
+// labelTextSafe: Freitext eines Etiketts. Ohne Umbruch genau wie printSafe (bestehende Vorlagen bleiben gleich), mit Umbruch printSafeNL.
+func labelTextSafe(s string) string {
+	if strings.ContainsAny(s, "\r\n") {
+		return printSafeNL(s)
+	}
+	return printSafe(s)
+}
 
 // printSafe entfernt Steuerzeichen (Zeilenumbruch und Tabulator werden zum Leerzeichen).
 func printSafe(s string) string {

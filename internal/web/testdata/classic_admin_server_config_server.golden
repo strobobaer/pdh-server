@@ -51,7 +51,7 @@
     <p class="origin-hint" style="font-size:12px;color:var(--muted);margin-top:3px"><i class="ti ti-map-pin" aria-hidden="true"></i> Du kommst gerade aus: <b>Core-Einstellungen</b></p>
   </div>
   
-  <form method="post" action="/admin/server-config/restart" onsubmit="return confirm('PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.')">
+  <form method="post" action="/admin/server-config/restart" data-pdh-confirm="PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.">
     <button class="btn btn-primary" type="submit"><i class="ti ti-refresh"></i> Server neu starten</button>
   </form>
   
@@ -68,7 +68,7 @@
 
 <div class="sc-env warn"><i class="ti ti-shield-lock" style="font-size:18px"></i>
   <div style="flex:1;min-width:240px"><b>3 sicherheitsrelevante Wert(e) stehen noch in <code>.env.docker</code></b> (z. B. Microsoft, Nextcloud, Copilot) und lassen sich hier nicht ändern. In die Datenbank übernehmen – verschlüsselt –, je Reiter testen und bei Grün aus <code>.env.docker</code> entfernen.</div>
-  <form method="post" action="/admin/server-config/takeover" onsubmit="return confirm('Alle 3 Werte aus .env.docker verschlüsselt in die Datenbank übernehmen? Sie gelten danach aus der Datenbank und sind hier bearbeitbar.')"><input type="hidden" name="group" value="all"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> Alle in die Datenbank übernehmen</button></form>
+  <form method="post" action="/admin/server-config/takeover" data-pdh-confirm="Alle 3 Werte aus .env.docker verschlüsselt in die Datenbank übernehmen? Sie gelten danach aus der Datenbank und sind hier bearbeitbar."><input type="hidden" name="group" value="all"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> Alle in die Datenbank übernehmen</button></form>
 </div>
 
 <div class="rec-tabs" role="tablist">
@@ -725,7 +725,7 @@
     
     
   </div>
-  <form method="post" action="/admin/server-config/env-remove" onsubmit="return confirm('Diese Einträge in .env.docker auskommentieren? Die Werte bleiben verschlüsselt in der Datenbank.')"><input type="hidden" name="group" value="nextcloud"><button class="btn" type="submit"><i class="ti ti-eraser"></i> Aus .env.docker entfernen</button></form>
+  <form method="post" action="/admin/server-config/env-remove" data-pdh-confirm="Diese Einträge in .env.docker auskommentieren? Die Werte bleiben verschlüsselt in der Datenbank."><input type="hidden" name="group" value="nextcloud"><button class="btn" type="submit"><i class="ti ti-eraser"></i> Aus .env.docker entfernen</button></form>
 </div>
 <form class="card" method="post" action="/admin/server-config/save" id="sc-nextcloud" autocomplete="off">
   <input type="hidden" name="group" value="nextcloud">
@@ -881,7 +881,7 @@
   
   <form method="post" action="/admin/server-config/nextcloud/sync" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
     <button class="btn btn-primary btn-small" name="action" value="run" type="submit" ><i class="ti ti-refresh"></i> Jetzt abgleichen</button>
-    <button class="btn btn-small" name="action" value="off" type="submit" onclick="return confirm('Abgleich ausschalten? Konten, Gruppen und Laufwerke in Nextcloud bleiben, wie sie sind.')"><i class="ti ti-player-pause"></i> Ausschalten</button>
+    <button class="btn btn-small" name="action" value="off" type="submit" data-pdh-confirm="Abgleich ausschalten? Konten, Gruppen und Laufwerke in Nextcloud bleiben, wie sie sind."><i class="ti ti-player-pause"></i> Ausschalten</button>
     
   </form>
 </div>
@@ -896,8 +896,8 @@
   <form method="post" action="/admin/server-config/nextcloud/admin" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
     <div class="form-group" style="margin:0;min-width:200px"><label class="form-label">Benutzername in Nextcloud</label><input name="user" class="form-input" maxlength="64" value="pdh-admin"></div>
     <button class="btn btn-primary btn-small" name="action" value="sync" type="submit" ><i class="ti ti-refresh"></i> Jetzt abgleichen</button>
-    <button class="btn btn-small" name="action" value="rotate" type="submit"  onclick="return confirm('Neues Passwort erzeugen und in Nextcloud setzen? Ablage und Deck übernehmen es nach einem Neustart des PDH.')"><i class="ti ti-key"></i> Neues Passwort</button>
-    <button class="btn btn-small" name="action" value="release" type="submit" onclick="return confirm('Das PDH soll das Konto nicht mehr verwalten? Benutzer und Passwort bleiben, wie sie sind.')"><i class="ti ti-unlink"></i> Nicht mehr verwalten</button>
+    <button class="btn btn-small" name="action" value="rotate" type="submit"  data-pdh-confirm="Neues Passwort erzeugen und in Nextcloud setzen? Ablage und Deck übernehmen es nach einem Neustart des PDH."><i class="ti ti-key"></i> Neues Passwort</button>
+    <button class="btn btn-small" name="action" value="release" type="submit" data-pdh-confirm="Das PDH soll das Konto nicht mehr verwalten? Benutzer und Passwort bleiben, wie sie sind."><i class="ti ti-unlink"></i> Nicht mehr verwalten</button>
   </form>
   <p class="sc-sub" style="margin:8px 0 0">Gilt in Nextcloud Zwei-Faktor-Pflicht für Admins, das Konto davon ausnehmen – das PDH meldet sich mit Benutzername und Passwort an.</p>
 </div>
@@ -914,7 +914,7 @@
   
   
   <form method="post" action="/admin/server-config/nextcloud/mail" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <button class="btn btn-primary btn-small" type="submit"  onclick="return confirm('Nextcloud jetzt auf den Mailversand über das PDH einstellen? Bisherige Mail-Einstellungen in Nextcloud werden ersetzt.')"><i class="ti ti-plug"></i> Mailversand über das PDH einrichten</button>
+    <button class="btn btn-primary btn-small" type="submit"  data-pdh-confirm="Nextcloud jetzt auf den Mailversand über das PDH einstellen? Bisherige Mail-Einstellungen in Nextcloud werden ersetzt."><i class="ti ti-plug"></i> Mailversand über das PDH einrichten</button>
     <span class="sc-sub">Grenzen: 25 MB je Mail, 50 Empfänger, 300 Mails je Stunde.</span>
   </form>
 </div>
@@ -929,7 +929,7 @@
     <div class="sc-sub" style="flex:1;min-width:220px">Übernimmt <b>Name</b>, <b>Firmenfarbe</b> (#3457d5) als Haupt- und Hintergrundfarbe – ein Logo gibt es noch nicht (Reiter „Erscheinungsbild“) und die <b>Adresse</b> https://pdh.example.org. Ändert sich das PDH-Erscheinungsbild, einfach erneut übertragen.</div>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <form method="post" action="/admin/server-config/nextcloud-theming" onsubmit="return confirm('Erscheinungsbild von Nextcloud jetzt auf den PDH-Look umstellen?')"><button class="btn btn-primary" type="submit"><i class="ti ti-send"></i> An Nextcloud übertragen</button></form>
+    <form method="post" action="/admin/server-config/nextcloud-theming" data-pdh-confirm="Erscheinungsbild von Nextcloud jetzt auf den PDH-Look umstellen?"><button class="btn btn-primary" type="submit"><i class="ti ti-send"></i> An Nextcloud übertragen</button></form>
     <a class="btn" href="/admin/server-config/nextcloud-theming/script"><i class="ti ti-download"></i> occ-Skript herunterladen</a>
     <span class="sc-sub">Übertragen braucht einen Nextcloud-Benutzer mit Admin-Rechten. Das Skript läuft auf dem Nextcloud-Server: <code>sudo bash nextcloud-theming-pdh.sh /var/www/nextcloud</code></span>
   </div>
@@ -1732,7 +1732,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
     </div>
     <div class="tl-prev" id="tl-prev"><svg class="gantt" id="tl-prev-svg" viewBox="0 0 520 210" preserveAspectRatio="xMinYMin meet"></svg></div>
     <div class="sc-actions">
-      <button class="btn" type="submit" name="reset" value="1" onclick="return confirm('Zeitstrahl-Darstellung auf Standard zurücksetzen?')"><i class="ti ti-restore"></i> Standard</button>
+      <button class="btn" type="submit" name="reset" value="1" data-pdh-confirm="Zeitstrahl-Darstellung auf Standard zurücksetzen?"><i class="ti ti-restore"></i> Standard</button>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </div>
   </form>

@@ -60,6 +60,8 @@ func originText(o, label, syncProfile string, canSync bool) string {
 		return "App"
 	case recorigin.Mail:
 		return "E-Mail"
+	case recorigin.Telegram:
+		return "Telegram"
 	case recorigin.Sync:
 		if canSync && syncProfile != "" {
 			return syncProfile
@@ -104,6 +106,8 @@ func originCountLine(cs []originCount, visible func(string) bool) string {
 			w = "aus der App"
 		case recorigin.Mail:
 			w = "per E-Mail"
+		case recorigin.Telegram:
+			w = "per Telegram"
 		case recorigin.Terminal:
 			w = "vom Terminal"
 		case recorigin.Easy:

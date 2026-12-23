@@ -25,7 +25,7 @@
           {{template "org-dept-form" (dict "D" . "Users" $d.Users "All" $d.Departments "Reauth" $d.HomeReauth)}}
         </details>
       </div>
-      <form method="post" action="/admin/departments/{{.ID}}/delete" onsubmit="return confirm('Abteilung {{.Name}} entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.')">{{if $d.HomeReauth}}<input type="password" name="reauth_password" class="form-input" style="width:120px" placeholder="{{t "Kennwort zur Bestätigung"}}" aria-label="{{t "Kennwort zur Bestätigung"}}" autocomplete="current-password">{{end}}
+      <form method="post" action="/admin/departments/{{.ID}}/delete" data-pdh-confirm="Abteilung {{.Name}} entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.">{{if $d.HomeReauth}}<input type="password" name="reauth_password" class="form-input" style="width:120px" placeholder="{{t "Kennwort zur Bestätigung"}}" aria-label="{{t "Kennwort zur Bestätigung"}}" autocomplete="current-password">{{end}}
         <button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen" aria-label="Abteilung entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button>
       </form>
     </div>
@@ -50,7 +50,7 @@
           {{template "org-group-form" (dict "G" . "Users" $d.Users "Departments" $d.Departments)}}
         </details>
       </div>
-      <form method="post" action="/admin/groups/{{.ID}}/delete" onsubmit="return confirm('Gruppe {{.Name}} entfernen?')">
+      <form method="post" action="/admin/groups/{{.ID}}/delete" data-pdh-confirm="Gruppe {{.Name}} entfernen?">
         <button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen" aria-label="Gruppe entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button>
       </form>
     </div>

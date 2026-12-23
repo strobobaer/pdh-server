@@ -22,7 +22,7 @@
     "copilotRef" .CopilotRef
     "saver" .Saver
     "sound" .Sound
-    "pinDefault" .PinDefault
+    "pinDefault" .PinDefault "brandLogo" .Brand.AppLogo "brandName" (or .Brand.AppName "PDH")
     "t" (dict
       "{n} Objekte ausgewählt" (t "{n} Objekte ausgewählt")
       "{name}, {type}, Position {x} / {y}, Größe {w} × {h}" (t "{name}, {type}, Position {x} / {y}, Größe {w} × {h}")
@@ -467,7 +467,7 @@
       "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet, Änderungen verworfen." (t "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet, Änderungen verworfen.")
       "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet." (t "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet.")
       "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig." (t "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.")
-      "Erst das Anordnen der Seite speichern oder verwerfen." (t "Erst das Anordnen der Seite speichern oder verwerfen.")
+      "Erst das Anordnen der Seite speichern oder verwerfen." (t "Erst das Anordnen der Seite speichern oder verwerfen.") "Bitte bestätigen" (t "Bitte bestätigen") "Bestätigen" (t "Bestätigen") "Abbrechen" (t "Abbrechen") "Löschen" (t "Löschen") "Entfernen" (t "Entfernen") "Sperren" (t "Sperren") "Verwerfen" (t "Verwerfen") "Trennen" (t "Trennen") "Ablehnen" (t "Ablehnen") "Zurücksetzen" (t "Zurücksetzen")
     )}}</script>
 <script>
 window.PDH_BOOT = JSON.parse(document.getElementById('pdh-boot').textContent);
@@ -506,12 +506,12 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
 })();
 </script>
 <script src="{{vendorURL "htmx/htmx.min.js"}}"></script>
-{{/* Bildschirmschoner: im Kopf, damit die Hülle um EventSource auch Ströme der Seiten-Skripte erfasst */}}<script src="{{uiURL "pdh-saver.js"}}"></script>
+{{/* Bildschirmschoner: im Kopf, damit die Hülle um EventSource auch Ströme der Seiten-Skripte erfasst */}}<script src="{{uiURL "pdh-saver.js"}}"></script><script src="{{uiURL "pdh-dialog.js"}}"></script>
 {{template "request-once-script"}}
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "tokens.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh.css"}}">
-<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">{{doneTint}}
+<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}"><link rel="stylesheet" href="{{uiURL "pdh-dialog.css"}}">{{doneTint}}
 <style id="pdh-theme">{{.Brand.ThemeCSS}}</style>
 {{template "timeline-style" .Brand.Timeline}}
 {{with .Look.FontHref}}<link rel="stylesheet" id="pdh-font" href="{{.}}">{{end}}

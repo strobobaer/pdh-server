@@ -1,0 +1,630 @@
+{
+  "uid": "pdh-vorgaenge",
+  "title": "Vorgänge",
+  "tags": [
+    "pdh",
+    "pdh-stat"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-90d",
+    "to": "now"
+  },
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "dept",
+        "label": "Abteilung",
+        "type": "query",
+        "datasource": {
+          "type": "pdh-stat",
+          "uid": "pdh-stat"
+        },
+        "query": "SELECT department_name FROM (SELECT department_name FROM stat.assets UNION SELECT 'ohne Abteilung') x ORDER BY 1",
+        "definition": "SELECT department_name FROM (SELECT department_name FROM stat.assets UNION SELECT 'ohne Abteilung') x ORDER BY 1",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "Alle"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1,
+        "hide": 0
+      },
+      {
+        "name": "asset",
+        "label": "Anlage",
+        "type": "query",
+        "datasource": {
+          "type": "pdh-stat",
+          "uid": "pdh-stat"
+        },
+        "query": "SELECT asset_name FROM (SELECT asset_name FROM stat.assets WHERE department_name IN ($dept) UNION SELECT 'ohne Anlage') x ORDER BY 1",
+        "definition": "SELECT asset_name FROM (SELECT asset_name FROM stat.assets WHERE department_name IN ($dept) UNION SELECT 'ohne Anlage') x ORDER BY 1",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "Alle"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1,
+        "hide": 0
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Weitere Auswertungen",
+      "tags": [
+        "pdh-stat"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Offene Störungen",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Störungen\" FROM stat.faults WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Offene Tickets",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Tickets\" FROM stat.tickets WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Offene Aufgaben",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Aufgaben\" FROM stat.tasks WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Offene Wartungsaufträge",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Wartungen\" FROM stat.maintenance WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Überfällig (alle Arten)",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS \"Überfällig\" FROM (SELECT is_open, due_date, department_name, asset_name FROM stat.faults UNION ALL SELECT is_open, due_date, department_name, asset_name FROM stat.tickets UNION ALL SELECT is_open, due_date, department_name, asset_name FROM stat.tasks UNION ALL SELECT is_open, due_date, department_name, asset_name FROM stat.maintenance) x WHERE is_open AND due_date < now() AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Ø Durchlaufzeit Störungen",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "unit": "h",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT avg(extract(epoch FROM resolved_at - created_at)) / 3600.0 AS \"Stunden\" FROM stat.faults WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "piechart",
+      "title": "Offene Störungen nach Schweregrad",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "pieType": "donut",
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT CASE severity WHEN 'low' THEN 'niedrig' WHEN 'medium' THEN 'mittel' WHEN 'high' THEN 'hoch' WHEN 'critical' THEN 'kritisch' ELSE severity END AS \"Schweregrad\", count(*) AS \"Anzahl\" FROM stat.faults WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY severity ORDER BY 2 DESC"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "piechart",
+      "title": "Offene Tickets nach Priorität",
+      "gridPos": {
+        "x": 6,
+        "y": 4,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "pieType": "donut",
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT CASE priority WHEN 'low' THEN 'niedrig' WHEN 'medium' THEN 'mittel' WHEN 'high' THEN 'hoch' WHEN 'critical' THEN 'kritisch' ELSE priority END AS \"Priorität\", count(*) AS \"Anzahl\" FROM stat.tickets WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY priority ORDER BY 2 DESC"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "bargauge",
+      "title": "Alter offener Vorgänge",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT bucket AS \"Alter\", count(*) AS \"Anzahl\" FROM (SELECT CASE WHEN now() - created_at < interval '1 day' THEN 1 WHEN now() - created_at < interval '8 days' THEN 2 WHEN now() - created_at < interval '31 days' THEN 3 ELSE 4 END AS sort, CASE WHEN now() - created_at < interval '1 day' THEN 'unter 1 Tag' WHEN now() - created_at < interval '8 days' THEN '1 bis 7 Tage' WHEN now() - created_at < interval '31 days' THEN '8 bis 30 Tage' ELSE 'über 30 Tage' END AS bucket FROM (SELECT 'Störungen' AS art, is_open, due_date, created_at, department_name, asset_name FROM stat.faults UNION ALL SELECT 'Tickets', is_open, due_date, created_at, department_name, asset_name FROM stat.tickets UNION ALL SELECT 'Aufgaben', is_open, due_date, created_at, department_name, asset_name FROM stat.tasks UNION ALL SELECT 'Wartung', is_open, due_date, created_at, department_name, asset_name FROM stat.maintenance) x WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)) y GROUP BY sort, bucket ORDER BY sort"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Fälligkeit offener Vorgänge",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT art AS \"Art\", count(*) AS \"Offen\", count(*) FILTER (WHERE due_date < now()) AS \"Überfällig\", count(*) FILTER (WHERE due_date >= now() AND due_date < now() + interval '7 days') AS \"Fällig in 7 Tagen\", count(*) FILTER (WHERE due_date IS NULL) AS \"Ohne Termin\" FROM (SELECT 'Störungen' AS art, is_open, due_date, created_at, department_name, asset_name FROM stat.faults UNION ALL SELECT 'Tickets', is_open, due_date, created_at, department_name, asset_name FROM stat.tickets UNION ALL SELECT 'Aufgaben', is_open, due_date, created_at, department_name, asset_name FROM stat.tasks UNION ALL SELECT 'Wartung', is_open, due_date, created_at, department_name, asset_name FROM stat.maintenance) x WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY art ORDER BY art"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Durchlaufzeit je Woche (Ø Stunden bis zur Lösung)",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
+          },
+          "unit": "h"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), avg(extract(epoch FROM resolved_at - created_at)) / 3600.0 AS \"Störungen\" FROM stat.faults WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), avg(extract(epoch FROM resolved_at - created_at)) / 3600.0 AS \"Tickets\" FROM stat.tickets WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Störungen: neu und erledigt je Woche",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "barAlignment": 0
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), count(*) AS \"Neu\" FROM stat.faults WHERE $__timeFilter(created_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), count(*) AS \"Erledigt\" FROM stat.faults WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Tickets: neu und erledigt je Woche",
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "pdh-stat",
+        "uid": "pdh-stat"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "barAlignment": 0
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), count(*) AS \"Neu\" FROM stat.tickets WHERE $__timeFilter(created_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), count(*) AS \"Erledigt\" FROM stat.tickets WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    }
+  ]
+}
