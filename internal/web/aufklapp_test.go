@@ -124,7 +124,7 @@ func TestAufklappAssets(t *testing.T) {
 	if d := readTemplate(t, "dashboard.gohtml"); !strings.Contains(d, "rxFeed") {
 		t.Error("dashboard.gohtml: Zeilen ohne data-rx-feed")
 	}
-	if !strings.Contains(readTemplate(t, "dashboard.gohtml"), "sev-high-row") {
+	if !strings.Contains(readTemplate(t, "dashboard.gohtml"), "sev-lv-") {
 		t.Error("dashboard.gohtml: Zeilenfarbe hoch fehlt")
 	}
 }

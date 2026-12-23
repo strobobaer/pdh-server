@@ -6791,5 +6791,12 @@
  "Neues Bild hochladen …": "Yeni görsel yükle …",
  "Die Bilder lassen sich nicht laden.": "Görseller yüklenemedi.",
  "Wandbildschirme": "Duvar ekranları",
- "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "Duvar ekranı bir PDH terminal oturumuyla oturum açar (\"İstatistik: onaylı panoları duvar ekranında göster\" yetkisi olan, \"İstatistikleri görüntüle\" yetkisi olmayan kullanıcı). Yalnızca burada işaretlenen panoları görür - başka pano ve kişisel veri içeren pano göremez."
+ "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "Duvar ekranı bir PDH terminal oturumuyla oturum açar (\"İstatistik: onaylı panoları duvar ekranında göster\" yetkisi olan, \"İstatistikleri görüntüle\" yetkisi olmayan kullanıcı). Yalnızca burada işaretlenen panoları görür - başka pano ve kişisel veri içeren pano göremez.",
+ "Zeilenfarben nach Schweregrad": "Önem derecesine göre satır renkleri",
+ "Farbe und Stärke je Stufe für das ganze Unternehmen – Vorgangslisten, Leitstand und das Widget „Aktuelle Störungen“": "Tüm şirket için seviye başına renk ve yoğunluk – kayıt listeleri, kontrol ekranı ve „Güncel arızalar” bileşeni",
+ "Zeilen nach Schweregrad bzw. Priorität einfärben": "Satırları önem derecesine veya önceliğe göre renklendir",
+ "Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.": "Kapalı: hiçbir şey değişmez. Açık: bir kaydın tüm satırı seviyesinin rengini alır (yazı okunaklı kalsın diye satır zeminiyle karıştırılır). Tamamlanan kayıtlar her zaman yeşildir – asla kırmızı değil.",
+ "Farbe des Farbschemas (Vorgabe)": "Renk şemasının rengi (varsayılan)",
+ "Stärke (Transparenz) in Prozent": "Yoğunluk (şeffaflık) yüzde olarak",
+ "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Yoğunluk: 5 = çok hafif, 60 = güçlü. Varsayılan: kritik ve yüksek kırmızı (kritik daha güçlü), orta ve düşük renksiz."
 }

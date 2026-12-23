@@ -6791,5 +6791,12 @@
  "Neues Bild hochladen …": "Upload new image …",
  "Die Bilder lassen sich nicht laden.": "The images could not be loaded.",
  "Wandbildschirme": "Wall screens",
- "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "A wall screen signs in through a PDH terminal session (user with the right \"Statistics: show released dashboards on a wall screen\", without the right \"View statistics\"). It only sees the dashboards ticked here - no others and no personal ones."
+ "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "A wall screen signs in through a PDH terminal session (user with the right \"Statistics: show released dashboards on a wall screen\", without the right \"View statistics\"). It only sees the dashboards ticked here - no others and no personal ones.",
+ "Zeilenfarben nach Schweregrad": "Row colours by severity",
+ "Farbe und Stärke je Stufe für das ganze Unternehmen – Vorgangslisten, Leitstand und das Widget „Aktuelle Störungen“": "Colour and strength per level for the whole company – case lists, control room and the “Current faults” widget",
+ "Zeilen nach Schweregrad bzw. Priorität einfärben": "Colour rows by severity or priority",
+ "Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.": "Off: nothing changes. On: the whole row of a case takes the colour of its level (mixed with the row background so the text stays readable). Completed cases are always green – never red.",
+ "Farbe des Farbschemas (Vorgabe)": "Colour scheme colour (default)",
+ "Stärke (Transparenz) in Prozent": "Strength (transparency) in percent",
+ "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Strength: 5 = very light, 60 = strong. Default: critical and high red (critical stronger), medium and low without colour."
 }

@@ -14,7 +14,7 @@
     <td><span class="ir-l">Zuständig: </span>Tim Technik</td>
   </tr>
   
-  <tr class="is-done">
+  <tr class="is-done sev-row sev-lv-done">
     <td>Ticket</td>
     <td class="ir-title"><a href="/tickets/t1">Lampe</a></td>
     <td class="ir-state"><span class="badge b-green">Erledigt</span></td>
@@ -22,7 +22,7 @@
     <td></td>
   </tr>
   
-  <tr class="is-done">
+  <tr class="is-done sev-row sev-lv-done">
     <td>Wartung</td>
     <td class="ir-title"><a href="/maintenance/tasks/m1">Ölwechsel</a></td>
     <td class="ir-state"><span class="badge b-gray">Archiviert</span> <button type="button" class="btn btn-small" data-archive-keep data-reopen="/records/maintenance_task/m1/reopen" title="Aus dem Archiv zurückholen" aria-label="Aus dem Archiv zurückholen"><i class="ti ti-restore" aria-hidden="true"></i></button></td>
@@ -38,7 +38,7 @@
     <td></td>
   </tr>
   
-  <tr class="is-done">
+  <tr class="is-done sev-row sev-lv-done">
     <td>Stillstand</td>
     <td class="ir-title">Störung Antrieb</td>
     <td class="ir-state"><span class="badge b-green">Erledigt</span></td>

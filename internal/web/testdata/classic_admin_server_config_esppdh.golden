@@ -1736,18 +1736,40 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
   </form>
 </div>
 <div class="card" style="margin-bottom:14px" id="hr-card">
-  <div class="card-title"><span><i class="ti ti-color-swatch"></i> Zeile bei Schweregrad hoch</span><span class="sc-sub">Farbe für das ganze Unternehmen – Vorgangslisten, Leitstand und das Widget „Aktuelle Störungen“</span></div>
+  <div class="card-title"><span><i class="ti ti-color-swatch"></i> Zeilenfarben nach Schweregrad</span><span class="sc-sub">Farbe und Stärke je Stufe für das ganze Unternehmen – Vorgangslisten, Leitstand und das Widget „Aktuelle Störungen“</span></div>
   <form method="post" action="/admin/branding/highrow" id="hr-form">
     <div class="sc-grid" style="margin-bottom:6px">
-      <div class="sc-f"><label><input type="checkbox" name="on" value="1"> Zeilen mit Schweregrad hoch einfärben</label>
-        <div class="help">Aus: nichts ändert sich. Ein: die gesamte Zeile von Vorgängen mit Schweregrad hoch oder kritisch trägt die Farbe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt).</div></div>
-      <div class="sc-f"><label for="hr-color">Farbe</label>
-        <input type="color" id="hr-color" name="color" value="#ef4444" style="width:60px;height:34px;padding:0;border:0;background:none;cursor:pointer">
-        <label class="help"><input type="checkbox" name="defcolor" value="1" checked> Rot des Farbschemas (Vorgabe)</label></div>
-      <div class="sc-f"><label for="hr-alpha">Stärke (Transparenz) in Prozent</label>
-        <input type="number" id="hr-alpha" name="alpha" min="5" max="60" step="1" value="0" style="width:80px">
-        <div class="help">5 = sehr zart, 60 = kräftig; Vorgabe 22.</div></div>
+      <div class="sc-f"><label><input type="checkbox" name="on" value="1"> Zeilen nach Schweregrad bzw. Priorität einfärben</label>
+        <div class="help">Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.</div></div>
     </div>
+    <div class="sc-grid" style="margin-bottom:6px">
+      
+      <div class="sc-f" id="hr-crit"><label><input type="checkbox" name="crit_on" value="1"> Kritisch</label>
+        <input type="color" id="hr-crit-color" name="crit_color" value="#ef4444" aria-label="Farbe Kritisch" style="width:60px;height:34px;padding:0;border:0;background:none;cursor:pointer">
+        <label class="help"><input type="checkbox" name="crit_defcolor" value="1" checked> Farbe des Farbschemas (Vorgabe)</label>
+        <label class="help" for="hr-crit-alpha">Stärke (Transparenz) in Prozent</label>
+        <input type="number" id="hr-crit-alpha" name="crit_alpha" min="5" max="60" step="1" value="0" style="width:80px"></div>
+      
+      <div class="sc-f" id="hr-high"><label><input type="checkbox" name="high_on" value="1" checked> Hoch</label>
+        <input type="color" id="hr-high-color" name="high_color" value="#ef4444" aria-label="Farbe Hoch" style="width:60px;height:34px;padding:0;border:0;background:none;cursor:pointer">
+        <label class="help"><input type="checkbox" name="high_defcolor" value="1" checked> Farbe des Farbschemas (Vorgabe)</label>
+        <label class="help" for="hr-high-alpha">Stärke (Transparenz) in Prozent</label>
+        <input type="number" id="hr-high-alpha" name="high_alpha" min="5" max="60" step="1" value="0" style="width:80px"></div>
+      
+      <div class="sc-f" id="hr-med"><label><input type="checkbox" name="med_on" value="1"> Mittel</label>
+        <input type="color" id="hr-med-color" name="med_color" value="#f59e0b" aria-label="Farbe Mittel" style="width:60px;height:34px;padding:0;border:0;background:none;cursor:pointer">
+        <label class="help"><input type="checkbox" name="med_defcolor" value="1" checked> Farbe des Farbschemas (Vorgabe)</label>
+        <label class="help" for="hr-med-alpha">Stärke (Transparenz) in Prozent</label>
+        <input type="number" id="hr-med-alpha" name="med_alpha" min="5" max="60" step="1" value="0" style="width:80px"></div>
+      
+      <div class="sc-f" id="hr-low"><label><input type="checkbox" name="low_on" value="1"> Niedrig</label>
+        <input type="color" id="hr-low-color" name="low_color" value="#3b82f6" aria-label="Farbe Niedrig" style="width:60px;height:34px;padding:0;border:0;background:none;cursor:pointer">
+        <label class="help"><input type="checkbox" name="low_defcolor" value="1" checked> Farbe des Farbschemas (Vorgabe)</label>
+        <label class="help" for="hr-low-alpha">Stärke (Transparenz) in Prozent</label>
+        <input type="number" id="hr-low-alpha" name="low_alpha" min="5" max="60" step="1" value="0" style="width:80px"></div>
+      
+    </div>
+    <div class="help">Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.</div>
     <div class="sc-actions">
       <button class="btn" type="submit" name="reset" value="1"><i class="ti ti-restore"></i> Standard</button>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>

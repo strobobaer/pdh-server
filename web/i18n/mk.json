@@ -6791,5 +6791,12 @@
  "Neues Bild hochladen …": "Прикачи нова слика …",
  "Die Bilder lassen sich nicht laden.": "Сликите не можат да се вчитаат.",
  "Wandbildschirme": "Ѕидни екрани",
- "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "Ѕидниот екран се најавува преку терминална сесија на PDH (корисник со право „Статистика: прикажи одобрени табли на ѕиден екран“, без право „Преглед на статистика“). Ги гледа само таблите означени овде - ниту други, ниту лични."
+ "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "Ѕидниот екран се најавува преку терминална сесија на PDH (корисник со право „Статистика: прикажи одобрени табли на ѕиден екран“, без право „Преглед на статистика“). Ги гледа само таблите означени овде - ниту други, ниту лични.",
+ "Zeilenfarben nach Schweregrad": "Боите на редовите според сериозноста",
+ "Farbe und Stärke je Stufe für das ganze Unternehmen – Vorgangslisten, Leitstand und das Widget „Aktuelle Störungen“": "Боја и јачина по ниво за целата компанија – листи на случаи, контролна табла и делот „Тековни дефекти“",
+ "Zeilen nach Schweregrad bzw. Priorität einfärben": "Обој ги редовите според сериозноста или приоритетот",
+ "Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.": "Исклучено: ништо не се менува. Вклучено: целиот ред на еден случај ја добива бојата на своето ниво (измешана со позадината за текстот да остане читлив). Завршените случаи се секогаш зелени – никогаш црвени.",
+ "Farbe des Farbschemas (Vorgabe)": "Боја од шемата на бои (стандардно)",
+ "Stärke (Transparenz) in Prozent": "Јачина (проѕирност) во проценти",
+ "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Јачина: 5 = многу блага, 60 = силна. Стандардно: критично и високо црвено (критично појако), средно и ниско без боја."
 }
