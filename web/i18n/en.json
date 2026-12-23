@@ -6774,5 +6774,17 @@
  "Kopfbereich": "Header area",
  "Info (angehakte Reiter)": "Info (ticked tabs)",
  "Das Formular im geöffneten Reiter speichern": "Save the form in the open tab",
- "Änderungen im geöffneten Reiter verwerfen": "Discard changes in the open tab"
+ "Änderungen im geöffneten Reiter verwerfen": "Discard changes in the open tab",
+ "Alt+Enter = neue Zeile": "Alt+Enter = new line",
+ "Bild auswählen …": "Choose image …",
+ "Bild auswählen": "Choose image",
+ "Bilder suchen …": "Search images …",
+ "Alle Quellen": "All sources",
+ "Firmenlogos und Hintergründe": "Company logos and backgrounds",
+ "Schon im Designer benutzt": "Already used in the designer",
+ "Dateien aus dem PDH": "Files from PDH",
+ "Keine Bilder gefunden.": "No images found.",
+ "Mehr laden": "Load more",
+ "Neues Bild hochladen …": "Upload new image …",
+ "Die Bilder lassen sich nicht laden.": "The images could not be loaded."
 }

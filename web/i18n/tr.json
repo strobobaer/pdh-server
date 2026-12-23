@@ -6774,5 +6774,17 @@
  "Kopfbereich": "Başlık alanı",
  "Info (angehakte Reiter)": "Bilgi (işaretli sekmeler)",
  "Das Formular im geöffneten Reiter speichern": "Açık sekmedeki formu kaydet",
- "Änderungen im geöffneten Reiter verwerfen": "Açık sekmedeki değişiklikleri at"
+ "Änderungen im geöffneten Reiter verwerfen": "Açık sekmedeki değişiklikleri at",
+ "Alt+Enter = neue Zeile": "Alt+Enter = yeni satır",
+ "Bild auswählen …": "Görsel seç …",
+ "Bild auswählen": "Görsel seç",
+ "Bilder suchen …": "Görsel ara …",
+ "Alle Quellen": "Tüm kaynaklar",
+ "Firmenlogos und Hintergründe": "Firma logoları ve arka planlar",
+ "Schon im Designer benutzt": "Tasarımcıda zaten kullanılanlar",
+ "Dateien aus dem PDH": "PDH'den dosyalar",
+ "Keine Bilder gefunden.": "Görsel bulunamadı.",
+ "Mehr laden": "Daha fazla yükle",
+ "Neues Bild hochladen …": "Yeni görsel yükle …",
+ "Die Bilder lassen sich nicht laden.": "Görseller yüklenemedi."
 }

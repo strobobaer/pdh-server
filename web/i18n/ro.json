@@ -6774,5 +6774,17 @@
  "Kopfbereich": "Zona de antet",
  "Info (angehakte Reiter)": "Informații (file bifate)",
  "Das Formular im geöffneten Reiter speichern": "Salvează formularul din fila deschisă",
- "Änderungen im geöffneten Reiter verwerfen": "Renunță la modificările din fila deschisă"
+ "Änderungen im geöffneten Reiter verwerfen": "Renunță la modificările din fila deschisă",
+ "Alt+Enter = neue Zeile": "Alt+Enter = rând nou",
+ "Bild auswählen …": "Alege imaginea …",
+ "Bild auswählen": "Alege imaginea",
+ "Bilder suchen …": "Caută imagini …",
+ "Alle Quellen": "Toate sursele",
+ "Firmenlogos und Hintergründe": "Sigle și fundaluri ale firmei",
+ "Schon im Designer benutzt": "Deja folosite în designer",
+ "Dateien aus dem PDH": "Fișiere din PDH",
+ "Keine Bilder gefunden.": "Nu s-au găsit imagini.",
+ "Mehr laden": "Încarcă mai multe",
+ "Neues Bild hochladen …": "Încarcă o imagine nouă …",
+ "Die Bilder lassen sich nicht laden.": "Imaginile nu s-au putut încărca."
 }

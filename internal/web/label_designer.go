@@ -188,7 +188,11 @@ func (e labelElement) text(it labelItem) string {
 	case "text", labelKeyXText:
 		v = e.Text
 	}
-	v = strings.TrimSpace(printSafe(v))
+	if (e.Key == "text" || e.Key == labelKeyXText) && strings.ContainsAny(v, "\r\n") {
+		v = printSafeNL(v) // fester Zeilenumbruch des Freitexts (Alt+Enter im Designer)
+	} else {
+		v = strings.TrimSpace(printSafe(v))
+	}
 	if v == "" {
 		return ""
 	}
@@ -198,6 +202,27 @@ func (e labelElement) text(it labelItem) string {
 		}
 	}
 	return printSafe(e.Prefix) + v
+}
+
+// lineCount: wie viele Zeilen der Text belegen darf – die eingestellten, mindestens aber die festen Umbrüche (höchstens 4).
+func (e labelElement) lineCount(t string) int {
+	n := strings.Count(t, "\n") + 1
+	if n == 1 {
+		return e.Lines
+	}
+	if n > 4 {
+		n = 4
+	}
+	return max(e.Lines, n)
+}
+
+// zplTextNL: Text fürs ZPL-Feld mit festen Umbrüchen („\&“ im Feldblock).
+func zplTextNL(t string) string {
+	parts := strings.Split(t, "\n")
+	for i, p := range parts {
+		parts[i] = zplText(p)
+	}
+	return strings.Join(parts, `\&`)
 }
 
 // wrapsPath: selbst in der kleinsten Schrift zu lang und hoch genug für zwei Zeilen –
@@ -250,7 +275,7 @@ func (l *labelLayout) parts(it labelItem, logo string) []labelPart {
 			if isPathKey(e.Key) { // der Pfad soll ganz zu lesen sein
 				size = fitPt(t, e.W, size)
 			}
-			lines := e.Lines
+			lines := e.lineCount(t)
 			if e.wrapsPath(t) { // zwei Zeilen, notfalls noch etwas kleiner
 				lines = 2
 				size = math.Max(3, math.Min(size, 2*e.W/(float64(len([]rune(t)))*0.19)))
@@ -267,8 +292,10 @@ func (l *labelLayout) parts(it labelItem, logo string) []labelPart {
 			}
 			if e.wrapsPath(t) {
 				css += "overflow-wrap:anywhere;line-height:1.05;"
-			} else if e.Lines == 1 {
+			} else if lines == 1 {
 				css += "white-space:nowrap;text-overflow:ellipsis;display:block;"
+			} else if strings.Contains(t, "\n") {
+				css += "white-space:pre-line;" // feste Zeilenumbrüche des Freitexts
 			}
 			out = append(out, labelPart{Kind: "text", Style: template.CSS(css), Text: t})
 		}
@@ -337,15 +364,24 @@ func drawElementPDF(p *fpdf.Fpdf, e labelElement, it labelItem, x0, y0 float64) 
 		if e.Line {
 			border = "B"
 		}
-		if e.Lines <= 1 {
+		maxLines := e.lineCount(t)
+		if maxLines <= 1 {
 			p.SetXY(x, y)
 			p.CellFormat(e.W, math.Min(e.H, lh), pdfText(p, fitPDF(p, t, e.W)), border, 0, align, false, 0, "")
 			return
 		}
-		lines := p.SplitText(pdfLatin1(t), e.W) // SplitText schlägt Zeichen als Zahl nach: vorher auf Latin-1 bringen
-		if len(lines) > e.Lines {
-			lines = lines[:e.Lines]
-			lines[e.Lines-1] = fitPDF(p, lines[e.Lines-1]+"…", e.W)
+		var lines []string
+		for _, seg := range strings.Split(t, "\n") { // feste Umbrüche (Alt+Enter) zuerst, dann nach Breite
+			// SplitText schlägt Zeichen als Zahl nach: vorher auf Latin-1 bringen
+			part := p.SplitText(pdfLatin1(seg), e.W)
+			if len(part) == 0 {
+				part = []string{""}
+			}
+			lines = append(lines, part...)
+		}
+		if len(lines) > maxLines {
+			lines = lines[:maxLines]
+			lines[maxLines-1] = fitPDF(p, lines[maxLines-1]+"…", e.W)
 		}
 		for i, ln := range lines {
 			p.SetXY(x, y+float64(i)*lh)
@@ -393,7 +429,8 @@ func zplLayoutLabel(l *labelLayout, it labelItem, s labelSize, z zebraSettings, 
 			x, y = zplRotBox(e.Rot, x, y, w, hgt)
 		}
 		fh := int(e.Size * math.Min(sx, sy) * float64(z.DPI) / 72)
-		if e.Lines == 1 { // lange Texte kleiner setzen statt abschneiden
+		zlines := e.lineCount(t)
+		if e.Lines == 1 && zlines == 1 { // lange Texte kleiner setzen statt abschneiden
 			if n := len([]rune(t)); n > 0 {
 				if fit := int(float64(w) / (0.55 * float64(n))); fit < fh {
 					fh = max(fit, fh/2)
@@ -405,7 +442,7 @@ func zplLayoutLabel(l *labelLayout, it labelItem, s labelSize, z zebraSettings, 
 		if e.Bold {
 			fw = fh * 11 / 10
 		}
-		fmt.Fprintf(&b, "^FO%d,%d^A0%s,%d,%d^FB%d,%d,0,%s^FD%s^FS", x, y, orient, fh, fw, w, e.Lines, align, zplText(t))
+		fmt.Fprintf(&b, "^FO%d,%d^A0%s,%d,%d^FB%d,%d,0,%s^FD%s^FS", x, y, orient, fh, fw, w, zlines, align, zplTextNL(t))
 		if e.Line && e.Rot == 0 {
 			fmt.Fprintf(&b, "^FO%d,%d^GB%d,%d,%d^FS", x, y+hgt, w, 2, 2)
 		}

@@ -507,9 +507,15 @@
   fileIn.addEventListener('change', function () { var f = fileIn.files && fileIn.files[0]; fileIn.value = ''; if (f && fileCb) upload(f, fileCb); });
   tools.appendChild(fileIn);
   function pickImage(cb) { fileCb = cb; fileIn.click(); }
+  // Bild auswählen: vorhandene Bilder (Firmenlogos, Bilder anderer Dokumente, Anhänge) oder neu hochladen (PDHImage, design_images.go)
+  function chooseImage(cb) {
+    var ins = B.insert || {};
+    if (!G.PDHImage || !ins.imagesUrl || !ins.imageUseUrl) { pickImage(cb); return; }
+    G.PDHImage.open({ listUrl: ins.imagesUrl, useUrl: ins.imageUseUrl, onPick: cb, onUpload: function () { pickImage(cb); }, onError: function (m) { say(m, true); } });
+  }
 
   tools.appendChild(btn(T('Text'), 'ti-text-size', function () { addObj('stext'); }));
-  tools.appendChild(btn(T('Bild'), 'ti-photo', function () { pickImage(function (id) { addObj('image', { asset: id, x: 24, y: 40, w: 100, h: 80 }); }); }));
+  tools.appendChild(btn(T('Bild'), 'ti-photo', function () { chooseImage(function (id) { addObj('image', { asset: id, x: 24, y: 40, w: 100, h: 80 }); }); }, T('Bild auswählen')));
   var BOX_BG = '#2f6fed';
   tools.appendChild(btn(T('Rechteck'), 'ti-square', function () { addObj('rect', { x: 24, y: 40, w: 80, h: 40, style: { bg: BOX_BG } }); }));
   tools.appendChild(btn(T('Linie'), 'ti-minus', function () { addObj('line', { style: { fg: master.fg, border: 0.6 } }); }));
@@ -636,7 +642,7 @@
       });
     } else if (p.kind === 'asset') {
       var w2 = el('span', 'ds-colorwrap');
-      w2.appendChild(btn(cur ? T('Anderes Bild …') : T('Bild wählen …'), 'ti-photo', function () { pickImage(function (id) { apply(o.id, 'asset', id); render(); }); }));
+      w2.appendChild(btn(cur ? T('Anderes Bild …') : T('Bild wählen …'), 'ti-photo', function () { chooseImage(function (id) { apply(o.id, 'asset', id); render(); }); }));
       if (cur) w2.appendChild(btn(T('Bild entfernen'), 'ti-x', function () { apply(o.id, 'asset', ''); render(); }));
       return w2;
     } else {
@@ -1041,6 +1047,8 @@
     }
     function insertItems() {
       return [item(PX('Textfeld'), 'ti-text-size', function () { addObj('stext'); }),
+        item(PX('Bild auswählen …'), 'ti-photo', function () { chooseImage(function (id) { addImage(id, false); }); }),
+        item(PX('Bild auswählen …') + ' – ' + PX('Als Hintergrund'), 'ti-photo', function () { chooseImage(function (id) { addImage(id, true); }); }),
         item(PX('Bild hochladen …'), 'ti-photo', function () { pickImage(function (id) { addImage(id, false); }); }),
         item(PX('Bild hochladen …') + ' – ' + PX('Als Hintergrund'), 'ti-photo', function () { pickImage(function (id) { addImage(id, true); }); })
       ].concat(brandItems(), [item(PX('Rechteck'), 'ti-square', function () { addObj('rect', { x: 24, y: 40, w: 80, h: 40, style: { bg: BOX_BG } }); }),

@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.371] – 2026-12-23
+
+### Neu
+
+- Design: Auf der Folie wählst du Bilder jetzt aus einem Auswahlfenster mit Vorschaukacheln und Suche: Firmenlogos und Hintergründe, Bilder, die im Designer schon benutzt werden, und Bilddateien aus dem PDH, die du sehen darfst. Ein neues Bild hochladen geht weiter.
+- Design: In allen Textfeldern der Zeichenfläche macht Alt+Enter eine neue Zeile (Enter allein wirkt wie bisher). Beim Etikett gilt das für den Freitext (bis zu 4 Zeilen); er wird mit den Zeilenumbrüchen auf Zebra, DYMO und PDF gedruckt.
+
+### Geändert
+
+- Handbuch: Kapitel „Design-Arbeitsplatz“ erklärt „Bild auswählen“ und „Neue Zeile mit Alt+Enter“. Vorlagen, die im alten Weg bleiben (Ableitungen, mehrere Master, gesperrte Teile), stehen weiter mit Grund in der Karte „Alte Vorlagen übernehmen“.
+
 ## [0.82.370] – 2026-12-23
 
 ### Neu

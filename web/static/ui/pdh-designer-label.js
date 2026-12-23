@@ -167,6 +167,11 @@
     if (o.max > 0 && v.length > o.max) v = v.slice(0, o.max - 1) + '…';
     return (o.prefix || '') + v;
   }
+  // Zeilen, die der Text belegen darf: die eingestellten, mindestens aber die festen Umbrüche (wie der Server: lineCount, höchstens 4).
+  function effLines(o, txt) {
+    var n = String(txt == null ? '' : txt).split('\n').length;
+    return n > 1 ? Math.max(o.lines || 1, Math.min(n, 4)) : (o.lines || 1);
+  }
   function paintText(e, o, ctx, txt) {
     e.style.overflow = 'hidden';
     e.style.lineHeight = '1.12';
@@ -175,8 +180,10 @@
     ctx.applyTextStyle(e, o.style, ctx);
     if (o.mono) e.style.fontFamily = "'Courier New',monospace";
     if (o.ul) e.style.borderBottom = ctx.len(0.3) + ' solid #000';
-    if ((o.lines || 1) > 1) {
-      e.style.display = '-webkit-box'; e.style.webkitBoxOrient = 'vertical'; e.style.webkitLineClamp = String(o.lines); e.style.wordBreak = 'break-word';
+    var lines = effLines(o, txt);
+    if (lines > 1) {
+      e.style.display = '-webkit-box'; e.style.webkitBoxOrient = 'vertical'; e.style.webkitLineClamp = String(lines); e.style.wordBreak = 'break-word';
+      if (String(txt).indexOf('\n') >= 0) e.style.whiteSpace = 'pre-line'; // feste Zeilenumbrüche (Alt+Enter)
     } else {
       e.style.whiteSpace = 'nowrap'; e.style.textOverflow = 'ellipsis';
     }
@@ -200,7 +207,11 @@
   }
   function sanitizeL(o, r) {
     var s = function (v, n) { return typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').slice(0, n) : ''; };
-    o.text = s(r.text, 120); o.prefix = s(r.prefix, 30);
+    // Freitext darf feste Zeilenumbrüche haben (Alt+Enter, höchstens 3); überall sonst bleibt es eine Zeile
+    if ((o.type === 'ltext' || r.fkey === 'text') && typeof r.text === 'string' && /[\r\n]/.test(r.text)) {
+      o.text = r.text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').split('\n').slice(0, 4).join('\n').slice(0, 120);
+    } else o.text = s(r.text, 120);
+    o.prefix = s(r.prefix, 30);
     o.mono = r.mono === true; o.ul = r.ul === true; o.hri = r.hri === true;
     o.lines = clamp(Math.round(Number(r.lines) || 1), 1, 4); o.max = clamp(Math.round(Number(r.max) || 0), 0, 200);
     o.fkey = typeof r.fkey === 'string' && /^[a-z0-9_]{1,32}$/.test(r.fkey) ? r.fkey : '';
@@ -440,7 +451,13 @@
       panel.appendChild(fieldRow(T('Höchstens Zeichen (0 = egal)'), inp('number', o.max, function (v) { patch(o, { max: clamp(Math.round(Number(v) || 0), 0, 200) }); }, { min: 0, max: 200 })));
       panel.appendChild(fieldRow(T('Vorsatz'), inp('text', o.prefix, function (v) { patch(o, { prefix: v.slice(0, 30) }); })));
       panel.appendChild(fieldRow(T('Linie darunter'), inp('checkbox', o.ul, function (v) { patch(o, { ul: v }); })));
-      if (o.type === 'ltext' || o.fkey === 'text') panel.appendChild(fieldRow(T('Text'), inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 120) }); })));
+      if (o.type === 'ltext' || o.fkey === 'text') {
+        // Freitext: Enter bestätigt, Alt+Enter macht eine neue Zeile (höchstens 3 Umbrüche)
+        var tf = G.PDHNl ? G.PDHNl.field({ value: o.text, maxBreaks: 3, maxLen: 120, label: T('Text'), onChange: function (v) { patch(o, { text: v }); } })
+          : inp('text', o.text, function (v) { patch(o, { text: v.slice(0, 120) }); });
+        tf.dataset.key = 'text';
+        panel.appendChild(fieldRow(T('Text'), tf));
+      }
     }
     if (o.type === 'lline' || o.type === 'lbox') {
       panel.appendChild(fieldRow(T('Strichstärke (mm)'), inp('number', o.style.border || 0.3, function (v) { stylePatch(o, 'border', clamp(Number(v) || 0.3, 0.1, 5)); }, { min: 0.1, max: 5, step: 0.1 })));
