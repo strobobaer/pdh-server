@@ -125,7 +125,8 @@ allein in CSS über `html[data-style="fiori"]` bzw. `"fluent"`.
 - Wird es eng, kürzt sich zuerst der Seitentitel; danach blendet
   `pdhTopbarFit()` (in `base.gohtml`) Knöpfe nach `data-tb-hide` aus,
   kleinste Zahl zuerst: 1 Im Chat teilen, 2 Copilot, 3 Hell/Dunkel,
-  4 Chat, 5 rechte Seitenleiste, 6 Sprache (soll möglichst bleiben).
+  4 Chat, 5 rechte Seitenleiste, 6 Sprache (soll möglichst bleiben),
+  7 Verlaufspfeile (gehen als Letzte; Tasten Alt+Umschalt+←/→/↓ bleiben).
 - Neue Kopfleisten-Knöpfe: nur Symbol, Erklärung im `title`-Tooltip und
   `aria-label`, kein Text neben dem Knopf; eine passende `data-tb-hide`-Zahl
   vergeben. Was ausgeblendet werden kann, muss anders erreichbar bleiben
@@ -139,6 +140,10 @@ allein in CSS über `html[data-style="fiori"]` bzw. `"fluent"`.
   (`frame-user`), alle Funktionen im Menüband (`ribbon.go`, Seitenaktionen in
   `page_actions.go`). Uhr und Benutzerknopf schrumpfen nie, der Titel kürzt sich.
   Keine neuen Knöpfe in die Kopfzeile – neue Funktionen gehören ins Menüband.
+  **Einzige Ausnahme (Anwender 23.12.2026):** die Verlaufspfeile Zurück/Vor und
+  „Zuletzt geöffnet“ links neben dem Logo (`ui-history` in `frame_shared.gohtml`,
+  `pdh-history.js`; im klassischen Rahmen `data-tb-hide="7"`, im neuen unter 480 px
+  ausgeblendet), zusätzlich im Menüband „Ansicht“ → „Verlauf“.
   Gemeinsame Teile beider Rahmen nur in `frame_shared.gohtml`; der klassische
   Rahmen (`base.gohtml`) muss unverändert aussehen (`TestClassicTopbarUnchanged`).
 

@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.382] – 2026-12-23
+
+### Neu
+
+- Zurück-Pfeile auf jedem Fenster: In der Kopfzeile links neben dem Logo springst du mit den Pfeilen zur zuletzt geöffneten Seite zurück oder wieder vor. Der dritte Knopf mit dem Verlaufssymbol (und ein Rechtsklick auf die Pfeile) zeigt die Merkliste der letzten 20 Seiten dieser Sitzung mit Titel und Uhrzeit – ein Klick springt direkt dorthin. Die Liste bleibt nur in deinem Browser, wird beim Abmelden und beim Schließen des Tabs gelöscht; Tasten: Alt+Umschalt+← / → / ↓. Im neuen Rahmen steht dasselbe auch im Menüband unter Ansicht → Verlauf.
+
+### Geändert
+
+- Klassischer Rahmen: Die Kopfleiste hat links die Verlaufspfeile; bei wenig Platz blenden sie sich als Erstes aus.
 ## [0.82.381] – 2026-12-23
 
 ### Neu

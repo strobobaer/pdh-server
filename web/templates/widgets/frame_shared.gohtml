@@ -468,6 +468,9 @@
       "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet." (t "Das Fenster ist schmaler als 1024 Pixel – Anordnen beendet.")
       "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig." (t "Das ist die Grundanordnung – eine Firmenvorgabe ist dafür nicht nötig.")
       "Erst das Anordnen der Seite speichern oder verwerfen." (t "Erst das Anordnen der Seite speichern oder verwerfen.") "Bitte bestätigen" (t "Bitte bestätigen") "Bestätigen" (t "Bestätigen") "Abbrechen" (t "Abbrechen") "Löschen" (t "Löschen") "Entfernen" (t "Entfernen") "Sperren" (t "Sperren") "Verwerfen" (t "Verwerfen") "Trennen" (t "Trennen") "Ablehnen" (t "Ablehnen") "Zurücksetzen" (t "Zurücksetzen")
+      "Zurück zu" (t "Zurück zu") "Vor zu" (t "Vor zu") "Zurück (kein früherer Eintrag)" (t "Zurück (kein früherer Eintrag)") "Vor (kein späterer Eintrag)" (t "Vor (kein späterer Eintrag)")
+      "Zuletzt geöffnet" (t "Zuletzt geöffnet") "Noch nichts gemerkt" (t "Noch nichts gemerkt")
+      "Kein früherer Eintrag in der Merkliste." (t "Kein früherer Eintrag in der Merkliste.") "Kein späterer Eintrag in der Merkliste." (t "Kein späterer Eintrag in der Merkliste.")
     )}}</script>
 <script>
 window.PDH_BOOT = JSON.parse(document.getElementById('pdh-boot').textContent);
@@ -506,7 +509,7 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
 })();
 </script>
 <script src="{{vendorURL "htmx/htmx.min.js"}}"></script>
-{{/* Bildschirmschoner: im Kopf, damit die Hülle um EventSource auch Ströme der Seiten-Skripte erfasst */}}<script src="{{uiURL "pdh-saver.js"}}"></script><script src="{{uiURL "pdh-dialog.js"}}"></script>
+{{/* Bildschirmschoner: im Kopf, damit die Hülle um EventSource auch Ströme der Seiten-Skripte erfasst */}}<script src="{{uiURL "pdh-saver.js"}}"></script><script src="{{uiURL "pdh-dialog.js"}}"></script><script src="{{uiURL "pdh-history.js"}}"></script>
 {{template "request-once-script"}}
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "tokens.css"}}">
@@ -795,8 +798,12 @@ document.addEventListener('submit', function (e) {
 </style>
 <script src="{{uiURL "pdh-suggest.js"}}"></script>{{end}}
 {{/* Kopfleiste: Pfad und Titel, Uhr, Chat, Copilot, Hell/Dunkel, Sprache, rechte Leiste, Benutzermenü (pdhTopbarFit) */}}
+{{/* Pfeile Zurück/Vor und Liste „Zuletzt geöffnet“ (Merkliste der letzten 20 Seiten, pdh-history.js). Der Anwender wollte sie
+     ausdrücklich in der Kopfzeile links neben dem Logo (Ausnahme zur Regel „keine neuen Kopfzeilenknöpfe“). Terminal-Geräte ohne. */}}
+{{define "ui-history"}}{{if not .IsSystemUser}}<span class="pdh-hist" role="group" aria-label="{{t "Zuletzt geöffnet"}}" data-tb-hide="7"><button type="button" class="pdh-hist-btn" data-hist="back" aria-disabled="true" aria-label="{{t "Zurück"}}" title="{{t "Zurück (kein früherer Eintrag)"}}"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><button type="button" class="pdh-hist-btn" data-hist="fwd" aria-disabled="true" aria-label="{{t "Vor"}}" title="{{t "Vor (kein späterer Eintrag)"}}"><i class="ti ti-arrow-right" aria-hidden="true"></i></button><button type="button" class="pdh-hist-btn" data-hist="list" aria-haspopup="menu" aria-expanded="false" aria-label="{{t "Zuletzt geöffnet"}}" title="{{t "Zuletzt geöffnet"}} (Alt+Umschalt+↓)"><i class="ti ti-history" aria-hidden="true"></i></button></span>{{end}}{{end}}
 {{define "ui-topbar"}}  <div class="topbar">
     <button type="button" class="sidebar-toggle topbar-burger" onclick="pdhNav()" aria-label="{{t "Navigation öffnen"}}" title="{{t "Navigation"}}"><i class="ti ti-menu-2"></i></button>
+    {{template "ui-history" .}}
     <span class="topbar-path">PDH /</span>
     <span class="topbar-cur">{{.Title}}</span>
     <div style="margin-left:auto;display:flex;align-items:center;gap:6px">

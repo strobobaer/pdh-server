@@ -241,6 +241,9 @@
     'design-cmd': function (arg) { document.dispatchEvent(new CustomEvent('pdh:design', { detail: { cmd: arg || '' } })); },
     'dash-standard': function () { confirmPost('/core/settings/defaults', { what: 'dashboard', action: 'set' }, T('Die jetzige Anordnung wird die Vorgabe der Firma. Wer seine Startseite schon angepasst hat, behält sie, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     'leit-standard': function (arg) { if (arg) confirmPost('/leitstaende/' + encodeURIComponent(arg) + '/default', {}, T('Dieser Leitstand wird der Standard-Leitstand für alle.'), T('Als Standard für alle gesetzt.')); },
+    // Merkliste der zuletzt geöffneten Seiten (pdh-history.js)
+    'hist-back': function () { if (window.pdhHistory) window.pdhHistory.back(); },
+    'hist-fwd': function () { if (window.pdhHistory) window.pdhHistory.forward(); },
     'toggle-narrow': function () {
       var on = !document.documentElement.classList.contains('rail-narrow');
       document.documentElement.classList.toggle('rail-narrow', on);
@@ -493,6 +496,7 @@
   function menuToggle(btn) {
     var dd = btn.closest('.ribbon-dd'), m = $('.ribbon-menu', dd), open = m.hidden;
     if (open && dd.hasAttribute('data-opened')) openedRender(dd);
+    if (open && dd.hasAttribute('data-history') && window.pdhHistory) window.pdhHistory.renderMenu(dd);
     menuClose(dd);
     m.hidden = !open;
     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
