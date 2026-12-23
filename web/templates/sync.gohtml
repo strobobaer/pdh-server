@@ -31,7 +31,7 @@
       <tbody>
       {{range .Profiles}}
         <tr>
-          <td><a href="/sync/{{.ID}}" style="color:var(--accent);font-weight:600">{{.Name}}</a></td>
+          <td>{{template "origin-logo" .Logo}}<a href="/sync/{{.ID}}" style="color:var(--accent);font-weight:600">{{.Name}}</a></td>
           <td><span class="sy-state sy-state-{{.StateClass}}">{{.StateLabel}}</span>{{if .StateNote}}<div class="sy-note">{{.StateNote}}</div>{{end}}</td>
           <td>{{.Target}}</td>
           <td>{{if .Connection}}{{.Connection}}{{else}}<span style="color:var(--red)">Verbindung fehlt</span>{{end}}</td>

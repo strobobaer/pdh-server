@@ -8,6 +8,7 @@
   --accent:#4f8ef7;--accent2:#7c3aed;--accent-rgb:79,142,247;--on-accent:#fff;
   --text:#f3f3f3;--muted:#a3a3a3;--border:#3b3b3b;
   --green:#10b981;--amber:#f59e0b;--red:#ef4444;
+  --logo-pad:#fff; /* heller Grund hinter Herkunftslogos (im Dunkelmodus nötig, damit dunkle Logos lesbar bleiben) */
   --font:'Segoe UI Variable Text','Segoe UI Variable','Segoe UI','DM Sans',system-ui,sans-serif
 }
 html[data-theme="light"]{

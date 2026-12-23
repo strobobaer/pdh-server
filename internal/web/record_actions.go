@@ -70,6 +70,7 @@ var errNoService = fmt.Errorf("dienst nicht verfügbar")
 type actionRow struct {
 	Text, When, Person string
 	Guest              bool
+	Logo               *OriginLogo // Logo des Abgleich-Profils vor dem Namen (sync_logo.go)
 }
 
 // actionsPage: Daten der Karte (Vorlage „record-actions“).
@@ -152,7 +153,7 @@ func (h *Handler) renderActions(w http.ResponseWriter, r *http.Request, key stri
 	h.renderFragment(w, "record-actions", actionsPage{
 		Lang: h.requestLang(r), Module: key, PostURL: base, Error: errMsg, Draft: draft, Focus: focus,
 		Entries: arrangeBlockRows(rows, mode, func(b blockRow) actionRow {
-			return actionRow{Text: b.Text, When: b.At.Local().Format("02.01.2006 15:04"), Person: b.Person, Guest: b.Guest}
+			return actionRow{Text: b.Text, When: b.At.Local().Format("02.01.2006 15:04"), Person: b.Person, Guest: b.Guest, Logo: b.Logo}
 		}),
 		CanAdd: am.Add != nil && am.Input(status) && h.canWriteAction(r, key, id),
 		Bar:    h.sortBar(r, "actions", mode, base, "#rec-actions"),

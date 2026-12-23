@@ -53,7 +53,7 @@
 <div class="sy-head">
   <div>
     {{if not .SideTree}}<div class="rec-sub" style="font-size:12px"><a href="/sync" style="color:var(--accent)"><i class="ti ti-arrow-left"></i> Abgleich</a> · Profil</div>{{end}}
-    {{if .SideTree}}<h2 class="wt-dtitle">{{else}}<h1>{{end}}<i class="ti ti-arrows-exchange"></i> {{$p.Name}}
+    {{if .SideTree}}<h2 class="wt-dtitle">{{else}}<h1>{{end}}{{if .Logo}}<img class="org-logo" src="{{.Logo.URL}}" alt="{{.Logo.Name}}" width="20" height="20" style="margin-right:6px">{{else}}<i class="ti ti-arrows-exchange"></i> {{end}}{{$p.Name}}
       <span class="sy-state sy-state-{{.StateClass}}">{{.StateLabel}}</span>
     {{if .SideTree}}</h2>{{else}}</h1>{{end}}
     <div class="rec-sub" style="font-size:12px">{{if .ConnName}}{{.ConnName}}{{else}}<span style="color:var(--red)">Verbindung fehlt</span>{{end}}{{if $p.SourceTable}} · {{$p.SourceSchema}}.{{$p.SourceTable}}{{end}} → {{.TargetLabel}}{{if $p.StateNote}} · {{$p.StateNote}}{{end}}</div>

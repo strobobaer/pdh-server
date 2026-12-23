@@ -78,6 +78,7 @@ var commentModules = map[string]commentModule{
 type commentRow struct {
 	Text, When, Person, Initial string
 	Guest                       bool
+	Logo                        *OriginLogo // Logo des Abgleich-Profils statt des Anfangsbuchstabens (sync_logo.go)
 }
 
 // commentsPage: Daten der Karte (Vorlage „record-comments“).
@@ -183,7 +184,7 @@ func (h *Handler) renderComments(w http.ResponseWriter, r *http.Request, key str
 			if name == "" {
 				name = "Unbekannt"
 			}
-			return commentRow{Text: b.Text, When: timeAgo(b.At), Person: name, Initial: commentInitial(name), Guest: b.Guest}
+			return commentRow{Text: b.Text, When: timeAgo(b.At), Person: name, Initial: commentInitial(name), Guest: b.Guest, Logo: b.Logo}
 		}),
 		Bar: h.sortBar(r, "comments", mode, base, "#rec-comments"),
 	})

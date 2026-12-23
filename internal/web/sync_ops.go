@@ -839,6 +839,7 @@ func (h *Handler) SyncRunsFragment(w http.ResponseWriter, r *http.Request) {
 // SyncOriginView: woher ein Ticket oder eine Störmeldung stammt und wie der
 // Abgleich steht (Baustein „sync-origin“).
 type SyncOriginView struct {
+	Logo                    *OriginLogo // Logo des Profils (sync_logo.go; nil = keins)
 	ProfileID, Profile, Key string
 	Status                  string
 	Open                    int
@@ -865,7 +866,7 @@ func (h *Handler) syncOrigin(r *http.Request, refType, refID string) *SyncOrigin
 	if err != nil {
 		return nil
 	}
-	v := &SyncOriginView{ProfileID: p.ID, Profile: p.Name, Key: syncKeyText(l.ForeignKey), Status: "aktuell"}
+	v := &SyncOriginView{ProfileID: p.ID, Profile: p.Name, Key: syncKeyText(l.ForeignKey), Status: "aktuell", Logo: h.originLogoFor(ctx, p.ID, p.Name)}
 	v.Open, _ = store.LinkOpenCount(ctx, l.ID)
 	switch {
 	case l.LastError != "" && l.LastError != extsync.LinkErrBackfillWaiting && l.LastError != extsync.LinkErrFeedbackWaiting:
