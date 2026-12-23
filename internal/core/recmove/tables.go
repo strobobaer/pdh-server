@@ -135,6 +135,13 @@ var Excluded = map[string]string{
 	"document_uses.ref_id":                 "Verwendungsnachweis eines Dokuments (nur anhängen), kein Verweis der beim Verschieben mitziehen muss",
 	"document_uses.ref_type":               "Verwendungsnachweis eines Dokuments, siehe document_uses.ref_id",
 	"master_data_merges.target_id":         "Protokoll „Stammdaten zusammenführen“, siehe master_data_merges.source_id",
+	"device_identities.ref_id":             "Zeile der Geräteart (z. B. Terminal-Gerät), kein Vorgang",
+	"form_instances.ref_id":                "Ausfüllformular an Anlage oder Lagerort (ref_kind), kein Vorgang",
+	"security_uploads_hits.ref_type":       "Zähler je Tag und Art der Dateiabrufe, kein Verweis auf einen Datensatz",
+	"mailin_messages.ref_type":             "Protokoll des Mail-Eingangs: Verweis nur zur Anzeige in der Prüfliste; folgt dem Umwandeln noch nicht (Folgepunkt)",
+	"mailin_messages.ref_id":               "Protokoll des Mail-Eingangs, siehe mailin_messages.ref_type",
+	"messenger_outbox.ref_type":            "Warteschlange der Messenger-Nachrichten: Verweis nur zur Anzeige; folgt dem Umwandeln noch nicht (Folgepunkt)",
+	"messenger_outbox.ref_id":              "Warteschlange der Messenger-Nachrichten, siehe messenger_outbox.ref_type",
 }
 
 // Covered: steht die Spalte in der Liste (behandelt oder ausgenommen)?
