@@ -167,6 +167,7 @@ type workCard struct {
 	WaitDue              bool
 	CreatedAgo           string
 	Origin               string // Herkunft (Tickets, Störungen; record_origin.go)
+	OriginLogo           *OriginLogo // Logo des Abgleich-Profils (sync_logo.go; nil = keins)
 	// Board per Ziehen (work_move.go): Movable = Karte lässt sich ziehen,
 	// MoveDirect = ohne Abfrage verschieben (Recht work.board_move am Vorgang).
 	// Movable ohne MoveDirect: eigener Vorgang, der Assistent fragt nach.
@@ -714,9 +715,10 @@ func (h *Handler) workOriginTexts(r *http.Request, k workKind, cards []workCard)
 		ids[i] = cards[i].ID
 	}
 	u := getUser(r)
-	texts := h.originTexts(r.Context(), k.Key, ids, h.syncProfileVisible(r.Context(), u.ID, string(u.Role)))
+	texts, logos := h.originInfo(r.Context(), k.Key, ids, h.syncProfileVisible(r.Context(), u.ID, string(u.Role)))
 	for i := range cards {
 		cards[i].Origin = texts[cards[i].ID]
+		cards[i].OriginLogo = logos[cards[i].ID]
 	}
 }
 

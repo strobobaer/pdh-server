@@ -1955,6 +1955,7 @@ func (h *Handler) Routes() chi.Router {
 	// Abgleich mit Fremdsystemen (sync_pages.go, sync_actions.go)
 	r.Get("/sync", h.SyncPage)
 	r.Post("/sync/new-web", h.SyncNewWeb)
+	r.Get("/sync/logo/{id}", h.SyncLogoGet) // Logo eines Profils (sync_logo.go)
 	// Importe verwalten: importierte Vorgänge zurücknehmen (sync_imports.go, sync_purge.go)
 	r.Get("/sync/imports", h.SyncImportsPage)
 	r.Get("/sync/imports/protocol/{pid}/csv", h.SyncImportsProtocolCSV)
@@ -1978,6 +1979,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/sync/{id}/comments-web", h.SyncCommentsWeb) // Kommentartabelle und Kommentar-Regeln (sync_comments.go)
 	r.Post("/sync/{id}/feedback-web", h.SyncFeedbackWeb) // Schritt „Rückmeldung“ (sync_feedback.go)
 	r.Post("/sync/{id}/ack-web", h.SyncAckWeb)           // Eingangsbestätigung (sync_ack.go)
+	r.Post("/sync/{id}/logo-web", h.SyncLogoWeb)               // Logo des Profils hochladen (sync_logo.go)
+	r.Post("/sync/{id}/logo-delete-web", h.SyncLogoDeleteWeb) // Logo des Profils entfernen
 	r.Post("/sync/{id}/delete-web", h.SyncDeleteWeb)
 	r.Post("/sync/{id}/template-web", h.SyncTemplateSaveWeb) // „Als Vorlage speichern“ (sync_templates.go)
 	r.Post("/sync/{id}/test-dry-web", h.SyncTestDryWeb)
@@ -3886,6 +3889,7 @@ type FaultDetailData struct {
 	BaseData
 	SyncOrigin    *SyncOriginView // Herkunft aus einem Fremdsystem (sync_ops.go); nil = keine oder kein Recht
 	OriginText    string          // übrige Herkunft (record_origin.go); "" = von Hand oder unbekannt
+	OriginLogo    *OriginLogo     // Logo des Abgleich-Profils zum Schild (sync_logo.go)
 	Fault         FaultDetailView
 	Analysis      *faults.CopilotAnalysis
 	TimeEntries   []*timetracking.TimeEntry // nicht mehr befüllt: Buchungen lädt der Baustein (time_target.go)
@@ -4022,7 +4026,8 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	_ = h.db.QueryRow(ctx, `SELECT ticket_pending FROM faults WHERE id = $1::uuid`, id).Scan(&data.Fault.TicketPending)
 	data.SyncOrigin = h.syncOrigin(r, extsync.RefFault, id)
 	if data.SyncOrigin == nil { // Abgleich mit Recht: eigene Karte; sonst kurze Herkunft
-		data.OriginText = h.originTexts(ctx, "fault", []string{id}, nil)[id]
+		texts, logos := h.originInfo(ctx, "fault", []string{id}, nil)
+		data.OriginText, data.OriginLogo = texts[id], logos[id]
 	}
 	// archiviert: Detailseite nur lesen (archive_guard.go)
 	if data.RecArchived = h.recordArchived(ctx, "fault", id); data.RecArchived {
@@ -4131,6 +4136,7 @@ type TicketDetailData struct {
 	BaseData
 	SyncOrigin     *SyncOriginView // Herkunft aus einem Fremdsystem (sync_ops.go); nil = keine oder kein Recht
 	OriginText     string          // übrige Herkunft (record_origin.go); "" = von Hand oder unbekannt
+	OriginLogo     *OriginLogo     // Logo des Abgleich-Profils zum Schild (sync_logo.go)
 	AppRequestID   string          // APP-Ticket: Anfrage der PDH-App, nur wenn der Benutzer sie bearbeiten darf (app.admin)
 	Ticket         TicketView
 	CommentCount   int
@@ -4228,7 +4234,8 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	data.SyncOrigin = h.syncOrigin(r, extsync.RefTicket, id)
 	if data.SyncOrigin == nil { // Abgleich mit Recht: eigene Karte; sonst kurze Herkunft
-		data.OriginText = h.originTexts(r.Context(), "ticket", []string{id}, nil)[id]
+		texts, logos := h.originInfo(r.Context(), "ticket", []string{id}, nil)
+		data.OriginText, data.OriginLogo = texts[id], logos[id]
 	}
 	if h.hasPerm(r, permAppAdmin) {
 		var reqID string

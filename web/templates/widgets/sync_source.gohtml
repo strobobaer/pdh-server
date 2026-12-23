@@ -77,6 +77,20 @@
 {{define "sync-source"}}
 {{$p := .P}}
 {{if .CanEdit}}
+<div class="card" style="margin-bottom:14px" id="sy-logo">
+  <div class="card-title"><span><i class="ti ti-photo"></i> Logo des Fremdsystems</span></div>
+  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+    {{if .Logo}}<img class="org-logo org-logo-lg" src="{{.Logo.URL}}" alt="{{.Logo.Name}}" width="64" height="64">{{else}}<span class="sy-note">Noch kein Logo hinterlegt.</span>{{end}}
+    <form method="POST" action="/sync/{{$p.ID}}/logo-web" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif" class="form-input" required aria-label="Logo-Datei" style="max-width:320px">
+      <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-upload"></i> {{if .Logo}}Ersetzen{{else}}Hochladen{{end}}</button>
+    </form>
+    {{if .Logo}}<form method="POST" action="/sync/{{$p.ID}}/logo-delete-web" onsubmit="return confirm('Logo dieses Profils entfernen?')">
+      <button class="btn btn-small" type="submit" style="color:var(--red)" title="Logo entfernen" aria-label="Logo entfernen"><i class="ti ti-trash"></i> Entfernen</button>
+    </form>{{end}}
+  </div>
+  <div class="sy-note" style="margin-top:8px">Das Logo erscheint bei Vorgängen aus diesem Fremdsystem (Listen, Stamm, Widgets, Kommentare). PNG, JPG, WebP oder GIF, höchstens 2 MB; es wird auf 256 Pixel verkleinert. SVG ist nicht erlaubt.</div>
+</div>
 <form method="POST" action="/sync/{{$p.ID}}/source-web">
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-database"></i> Woher kommen die Meldungen?</span></div>

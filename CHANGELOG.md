@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.367] – 2026-12-23
+
+### Neu
+
+- Abgleich: Zu jedem Profil kannst du ein Logo des Fremdsystems hinterlegen (Profil → Schritt „Quelle“ → „Logo des Fremdsystems“: Hochladen, Ersetzen, Entfernen). Das Logo erscheint bei importierten Vorgängen in den Listen, am Vorgang, in den Startseiten- und Leitstand-Widgets und bei übernommenen Kommentaren und Maßnahmen; in der Profilliste und im Profilkopf siehst du es ebenfalls. Ohne Logo bleibt alles wie bisher.
+
 ## [0.82.365] – 2026-12-23
 
 ### Geändert

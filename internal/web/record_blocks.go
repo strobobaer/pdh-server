@@ -64,6 +64,20 @@ type blockRow struct {
 	At     time.Time
 	Person string
 	Guest  bool // über den Link ohne Anmeldung eingetragen
+	Logo   *OriginLogo // Logo des Abgleich-Profils bei übernommenen Einträgen (sync_logo.go; nil = keins)
+}
+
+// syncProfExpr: Spaltenausdrücke (Kennung, Name) des Abgleich-Profils, aus dem ein Eintrag übernommen
+// wurde (sync_comment_imports); leer bei Tabellen ohne Herkunft und bei Einträgen nicht aus dem Abgleich.
+func syncProfExpr(table string) (id, name string) {
+	if originExpr(table) == "''" {
+		return "''", "''"
+	}
+	pick := func(col string) string {
+		return `CASE WHEN t.origin = 'sync' THEN COALESCE((SELECT ` + col + ` FROM sync_comment_imports ci
+			JOIN sync_profiles sp ON sp.id = ci.profile_id WHERE ci.comment_id = t.id LIMIT 1), '') ELSE '' END`
+	}
+	return pick("ci.profile_id::text"), pick("sp.name")
 }
 
 // originExpr: Spaltenausdruck für die Herkunft (Gästelink, Abgleich); nur Tabellen mit Spalte origin.
@@ -129,23 +143,26 @@ func (h *Handler) loadBlockRows(w http.ResponseWriter, r *http.Request, comp, ke
 		http.Error(w, "Die Einträge konnten nicht geladen werden.", http.StatusInternalServerError)
 		return nil, false
 	}
+	pidExpr, pnameExpr := syncProfExpr(table)
 	rows, err := h.db.Query(r.Context(), fmt.Sprintf(`
 		SELECT t.%[1]s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), %[2]s,
-		       COALESCE(t.%[4]s = $2::uuid, false)
+		       COALESCE(t.%[4]s = $2::uuid, false), %[6]s, %[7]s
 		FROM %[3]s t LEFT JOIN users u ON u.id = t.%[4]s
-		WHERE t.%[5]s = $1::uuid ORDER BY t.created_at, t.id`, textCol, originExpr(table), table, userCol, fk), id, pdhSystemUserID)
+		WHERE t.%[5]s = $1::uuid ORDER BY t.created_at, t.id`, textCol, originExpr(table), table, userCol, fk, pidExpr, pnameExpr), id, pdhSystemUserID)
 	if err != nil {
 		return fail(err, "einträge laden")
 	}
 	defer rows.Close()
 	var out []blockRow
+	var profIDs, profNames []string // je Zeile: Abgleich-Profil (leer = keins)
 	for rows.Next() {
 		var b blockRow
-		var origin string
+		var origin, pid, pname string
 		var system bool
-		if err := rows.Scan(&b.Text, &b.At, &b.Person, &origin, &system); err != nil {
+		if err := rows.Scan(&b.Text, &b.At, &b.Person, &origin, &system, &pid, &pname); err != nil {
 			return fail(err, "eintrag lesen")
 		}
+		profIDs, profNames = append(profIDs, pid), append(profNames, pname)
 		b.Guest = origin == feedOriginGuest
 		if origin == feedOriginSync {
 			b.Person = syncWho(h.requestLang(r), b.Person, system)
@@ -155,7 +172,32 @@ func (h *Handler) loadBlockRows(w http.ResponseWriter, r *http.Request, comp, ke
 	if err := rows.Err(); err != nil {
 		return fail(err, "einträge laden")
 	}
+	rows.Close()
+	h.attachBlockLogos(r, out, profIDs, profNames)
 	return out, true
+}
+
+// attachBlockLogos setzt bei übernommenen Einträgen das Logo des Abgleich-Profils. Der Profilname steht
+// nur im Alt-Text, wenn die Person den Abgleich dieses Profils sehen darf (wie beim Herkunftsschild).
+func (h *Handler) attachBlockLogos(r *http.Request, rows []blockRow, pids, names []string) {
+	var visible func(string) bool
+	for i := range rows {
+		if pids[i] == "" {
+			continue
+		}
+		if visible == nil {
+			u := getUser(r)
+			visible = h.syncProfileVisible(r.Context(), u.ID, string(u.Role))
+			if visible == nil {
+				visible = func(string) bool { return false }
+			}
+		}
+		name := "Fremdsystem"
+		if visible(pids[i]) && names[i] != "" {
+			name = names[i]
+		}
+		rows[i].Logo = h.originLogoFor(r.Context(), pids[i], name)
+	}
 }
 
 // blockText liest und prüft den Text einer Eingabe (1 bis max Zeichen). Bei einer Abweisung steht in

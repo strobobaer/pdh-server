@@ -375,6 +375,10 @@ html.cop-raise .pdh-frame{z-index:700} /* Vorschlag aus der Seitenleiste öffnet
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
 /* ── Badges ── */
 .badge{display:inline-flex;padding:2px 7px;border-radius:20px;font-size:10px;font-weight:500;white-space:nowrap}
+/* Herkunftslogo (Abgleich-Profil, sync_logo.go): kleines Zeichen vor dem Herkunftstext, auf hellem Grund */
+.org-logo{width:1.35em;height:1.35em;max-width:20px;max-height:20px;object-fit:contain;vertical-align:-0.3em;margin-right:4px;padding:1px;background:var(--logo-pad);border-radius:var(--r-s);flex:none}
+.org-logo-av{width:30px;height:30px;max-width:none;max-height:none;margin:0;padding:3px;border:1px solid var(--border);border-radius:50%;flex-shrink:0}
+.org-logo-lg{width:64px;height:64px;max-width:none;max-height:none;margin:0;padding:4px;border:1px solid var(--border)}
 .b-red{background:rgba(239,68,68,.15);color:#fca5a5}
 .b-amber{background:rgba(245,158,11,.15);color:#fcd34d}
 .res-q{color:var(--amber);font-weight:600;font-size:.92em}

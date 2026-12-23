@@ -185,25 +185,44 @@ func (h *Handler) originCounts(ctx context.Context, refType, cond string, args [
 
 // originTexts: Schild je Datensatz-ID ("von Hand" und unbekannt fehlen in der Liste).
 func (h *Handler) originTexts(ctx context.Context, refType string, ids []string, visible func(string) bool) map[string]string {
+	texts, _ := h.originInfo(ctx, refType, ids, visible)
+	return texts
+}
+
+// originInfo: Schild und Logo je Datensatz-ID. Das Logo (sync_logo.go) gibt es nur bei Herkunft
+// „Abgleich“ und nur, wenn am Profil eines hinterlegt ist; sein Alt-Text ist der Schildtext (also der
+// Profilname nur dort, wo die Person ihn sehen darf).
+func (h *Handler) originInfo(ctx context.Context, refType string, ids []string, visible func(string) bool) (map[string]string, map[string]*OriginLogo) {
 	t, ok := originTables[refType]
 	out := map[string]string{}
+	logos := map[string]*OriginLogo{}
 	if !ok || h.db == nil || len(ids) == 0 {
-		return out
+		return out, logos
 	}
 	rows, err := h.db.Query(ctx, `SELECT r.id::text, r.origin, `+t.label+`, `+originSyncProfile(refType)+`
 		FROM `+t.table+` r WHERE r.id = ANY($1::uuid[]) AND r.origin NOT IN ('', 'web')`, ids)
 	if err != nil {
 		componentLog("herkunft").Warn().Err(err).Str("art", refType).Msg("herkunft lesen")
-		return out
+		return out, logos
 	}
 	defer rows.Close()
+	var want []struct{ id, pid, text string }
 	for rows.Next() {
 		var id, o, label, profile, pid string
 		if rows.Scan(&id, &o, &label, &profile, &pid) == nil {
 			if s := originText(o, label, profile, visible != nil && visible(pid)); s != "" {
 				out[id] = s
+				if o == recorigin.Sync && pid != "" {
+					want = append(want, struct{ id, pid, text string }{id, pid, s})
+				}
 			}
 		}
 	}
-	return out
+	rows.Close() // vor den weiteren Abfragen für die Logos
+	for _, w := range want {
+		if lg := h.originLogoFor(ctx, w.pid, w.text); lg != nil {
+			logos[w.id] = lg
+		}
+	}
+	return out, logos
 }

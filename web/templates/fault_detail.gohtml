@@ -6,7 +6,7 @@
   {{if not $.Work}}{{template "icon-button" (dict "Action" "back" "Href" "/faults")}}{{end}}
   <div style="flex:1;min-width:200px">
     {{if $.Work}}<h2 class="wt-dtitle">{{with vorgNr "fault" $f.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{$f.Title}}</h2>{{else}}<h1 style="font-size:18px;font-weight:600">{{with vorgNr "fault" $f.Number}}<span class="rec-nr">{{.}}</span> {{end}}{{$f.Title}}</h1>{{end}}
-    <p style="font-size:12px;color:var(--muted);margin-top:2px">Erkannt {{$f.DetectedAgo}}{{if $f.InfraName}} · {{$f.InfraName}}{{end}}{{with $.OriginText}} · Herkunft: <span class="badge b-gray">{{.}}</span>{{end}}</p>
+    <p style="font-size:12px;color:var(--muted);margin-top:2px">Erkannt {{$f.DetectedAgo}}{{if $f.InfraName}} · {{$f.InfraName}}{{end}}{{with $.OriginText}} · Herkunft: <span class="badge b-gray">{{template "origin-logo" $.OriginLogo}}{{.}}</span>{{end}}</p>
   </div>
   <span class="badge {{$f.SeverityClass}}" style="font-size:12px;padding:4px 12px">{{$f.Severity}}</span>
   <span class="badge {{$f.StatusClass}}" style="font-size:12px;padding:4px 12px">{{$f.StatusLabel}}</span>

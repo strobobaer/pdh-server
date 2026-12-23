@@ -531,6 +531,7 @@ func loadChartTrend(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 type listItem struct {
 	Icon, Kind, Title, Sub, URL, Badge, BadgeClass string
 	Origin                                         string // Herkunft als Schild (record_origin.go; "" = keins)
+	OriginLogo                                     *OriginLogo // Logo des Abgleich-Profils vor dem Schild (sync_logo.go; nil = keins)
 	refType, id                                    string // für die Herkunft (ticket/fault)
 	Status                                         string // Rohstatus (Board-Spalten)
 	Who, Last, StatusText, Infra, Due, DueClass    string // Zuständig, letzte Maßnahme, Status, Anlage, Termin (widget_vorgaenge.go)
@@ -548,10 +549,11 @@ func listOrigins(ctx context.Context, h *Handler, items []listItem, visible func
 		}
 	}
 	for ref, list := range ids {
-		texts := h.originTexts(ctx, ref, list, visible)
+		texts, logos := h.originInfo(ctx, ref, list, visible)
 		for i := range items {
 			if items[i].refType == ref {
 				items[i].Origin = texts[items[i].id]
+				items[i].OriginLogo = logos[items[i].id]
 			}
 		}
 	}

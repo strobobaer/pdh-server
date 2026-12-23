@@ -300,6 +300,7 @@ type SyncListRow struct {
 	Open                            int
 	LastRun, LastResult, LastReason string
 	LastBad                         bool
+	Logo                            *OriginLogo // Logo des Profils (sync_logo.go; nil = keins)
 }
 
 type SyncPageData struct {
@@ -365,6 +366,7 @@ func (h *Handler) SyncPage(w http.ResponseWriter, r *http.Request) {
 		row := SyncListRow{ID: p.ID, Name: p.Name, Target: syncProfileTargetLabel(&p), State: p.State, StateNote: p.StateNote,
 			Connection: syncOptionLabel(d.Connections, p.ConnectionID)}
 		row.StateLabel, row.StateClass = syncStateLabel(p.State)
+		row.Logo = h.originLogoFor(ctx, p.ID, p.Name)
 		row.Open, _ = store.OpenOutboxCount(ctx, p.ID)
 		if runs, err := store.ListRuns(ctx, p.ID, 1); err == nil && len(runs) > 0 {
 			at := runs[0].StartedAt
@@ -497,6 +499,7 @@ type SyncProfileData struct {
 	Test                   *SyncTestView
 	Ops                    *SyncOpsView
 	Retro                  *SyncRetroView // „Auf alle bisherigen Importe anwenden“ (Ziel und Felder, nur mit sync.run)
+	Logo                   *OriginLogo    // Logo des Profils (sync_logo.go; nil = keins)
 }
 
 func syncColumnNote(c extsync.Column) string {
@@ -648,6 +651,7 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		d.ImportCount = h.profileImportCount(ctx, p.ID)
 	}
 	d.StateLabel, d.StateClass = syncStateLabel(p.State)
+	d.Logo = h.originLogoFor(ctx, p.ID, p.Name)
 	d.ConnName = syncOptionLabel(d.Connections, p.ConnectionID)
 	if !syncTabs[d.Tab] {
 		d.Tab = "source"

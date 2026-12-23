@@ -31,6 +31,31 @@ type feedEntry struct {
 	Part                       string // Ursache | Lösung (nur Kind cause; die Vorlage übersetzt die Beschriftung)
 	Guest                      bool   // Meldung eines Gastes über den Link (feedGuestTag)
 	At                         time.Time
+	Logo                       *OriginLogo // Logo des Abgleich-Profils bei übernommenen Einträgen (nur angemeldet; sync_logo.go)
+	profID, profName           string      // Abgleich-Profil, aus dem der Eintrag kommt (für das Logo)
+}
+
+// attachFeedLogos setzt bei aus dem Abgleich übernommenen Einträgen das Logo des Profils. Nur für
+// angemeldete Seiten (das Bild braucht die Anmeldung), nie im Gast-Feed.
+func (h *Handler) attachFeedLogos(r *http.Request, es []feedEntry) {
+	var visible func(string) bool
+	for i := range es {
+		if es[i].profID == "" {
+			continue
+		}
+		if visible == nil {
+			u := getUser(r)
+			visible = h.syncProfileVisible(r.Context(), u.ID, string(u.Role))
+			if visible == nil {
+				visible = func(string) bool { return false }
+			}
+		}
+		name := "Fremdsystem"
+		if visible(es[i].profID) && es[i].profName != "" {
+			name = es[i].profName
+		}
+		es[i].Logo = h.originLogoFor(r.Context(), es[i].profID, name)
+	}
 }
 
 // feedSection: ein Abschnitt (Key: actions|cause|comments|chat|links|history).
@@ -222,6 +247,7 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 	if err != nil {
 		return d, err
 	}
+	h.attachFeedLogos(r, acts)
 	d.Sections = append(d.Sections, feedSection{Key: "actions", Title: "Maßnahmen", Total: total, Entries: acts})
 
 	// Ursache und Lösung
@@ -241,6 +267,7 @@ func (h *Handler) loadWorkFeed(r *http.Request, k workKind, id string, n map[str
 		if err != nil {
 			return d, err
 		}
+		h.attachFeedLogos(r, coms)
 		d.Sections = append(d.Sections, feedSection{Key: "comments", Title: "Kommentare", Total: total, Entries: coms})
 	}
 
@@ -363,11 +390,12 @@ func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userC
 	if err := h.db.QueryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s = $1::uuid`, table, fk), id).Scan(&total); err != nil {
 		return nil, 0, err
 	}
+	pidExpr, pnameExpr := syncProfExpr(table)
 	rows, err := h.db.Query(ctx, fmt.Sprintf(`
 		SELECT t.%[1]s, t.created_at, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), COALESCE(t.origin, ''),
-		       COALESCE(t.%[3]s = $3::uuid, false)
+		       COALESCE(t.%[3]s = $3::uuid, false), %[5]s, %[6]s
 		  FROM %[2]s t LEFT JOIN users u ON u.id = t.%[3]s
-		 WHERE t.%[4]s = $1::uuid ORDER BY t.created_at DESC, t.id DESC LIMIT $2`, textCol, table, userCol, fk), id, n, pdhSystemUserID)
+		 WHERE t.%[4]s = $1::uuid ORDER BY t.created_at DESC, t.id DESC LIMIT $2`, textCol, table, userCol, fk, pidExpr, pnameExpr), id, n, pdhSystemUserID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -377,7 +405,7 @@ func (h *Handler) feedBlock(ctx context.Context, lang, table, fk, textCol, userC
 		e := feedEntry{Kind: kind}
 		var origin string
 		var system bool
-		if err := rows.Scan(&e.Text, &e.At, &e.Who, &origin, &system); err != nil {
+		if err := rows.Scan(&e.Text, &e.At, &e.Who, &origin, &system, &e.profID, &e.profName); err != nil {
 			return nil, 0, err
 		}
 		if origin == feedOriginSync { // aus dem Abgleich übernommen
