@@ -362,7 +362,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-## Stand und offene Punkte (bereinigt 19.12.2026, 0.82.279 auf main und dem Testverbund)
+## Stand und offene Punkte (bereinigt 23.12.2026, 0.82.367 auf main)
 
 Der ausführliche Verlauf aller Pakete bis 0.82.279 (Entscheidungen des Anwenders im Wortlaut, Prüfergebnisse,
 bekannte Grenzen, geparkte Kleinbefunde) steht unverändert in
@@ -386,7 +386,6 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   „Meine Kanäle“ (`telegram-m2`; nur Telegram, WhatsApp wird nicht gebaut), 0.82.370 Datennetz: nicht verbundene Server löschen
   (`datennetz-loeschen`), 0.82.371 Designer vervollständigen (`designer-voll`), 0.82.372 Aufklappteile überall (`aufklapp-alle`),
   0.82.373 Grafana Bereichs-Dashboards G1 (`grafana-g1`). Danach: Mail-Eingang E2, Handbuch-Skizzen (Kartenreihe, Designer-Menüband).
-
 
 - `main` = 0.82.293 (Merge `91bcb237`, gepusht 19.12.2026). Testverbund (`pdh` 10.10.0.14, `pdh-server` 10.10.0.17, Zeuge): beide Server
   0.82.292, Migration 425, **VMs aus** (Anwender schaltet sie zum Testen ab); Verbund-Update auf 0.82.293 und Browserabnahme (Karte
@@ -492,7 +491,8 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
    - Vorgänge-Liste mit Detail (Entwurf `2026-11-26-vorgaenge-liste-detail-design.md`): Fragen A–C offen.
    - Projektmodus: unsichtbar oder Vermerk „Im Bau“? Wird B2 gebaut (Schalter sichtbar, Wartungspläne ruhen, Übergabe mit Grund)?
    - Veröffentlichung: Lizenzfragen, Markenprüfung „Pulse Data Hub“, private Domain in 29 Dateien.
-4. **Nummern:** 0.90.0 vergibt nur der Anwender.
+4. **Seit 23.12.2026 offen (Einzelheiten im Ledger 2026-12-23):** Browserabnahme ab 0.82.302 (Anwender stößt sie an); `pipi` (10.10.0.3) auf die aktuelle Version bringen; Zertifikat `cloud.strobl-home.net` auf `pipi` (kein 443-Eintrag in nginx, Origin auf 8436: A internen DNS-Eintrag löschen oder B nginx-Eintrag + Zertifikat); Grafana-Zugang des Anwenders ohne Zugriff (Ursache unklar); Telegram-Bot-Token unter Verwaltung → Messenger und Bild per @BotFather `/setuserpic`; Mail-Eingang einrichten; Datenschutzbeauftragte/Betriebsrat vor echtem Telegram-/Mail-Einsatz und vor Personenauswertungen in Grafana; leere Ordner (`D:\pdh-pgadmin-sso` u. a.) von Hand löschen.
+5. **Nummern:** 0.90.0 vergibt nur der Anwender.
 
 ### Geplante Pakete (Reihenfolge)
 
@@ -504,8 +504,8 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 4. Sicherheitspaket 8: Word-/Excel-Vorschau bereinigen, `script-src` mit Nonce, Rest des Audits (Benutzerverwalter →
    Systembenutzer, `middleware.Auth` ohne Aktiv-Prüfung, Bearer-Weg von `/uploads` ohne Terminal-Sitzungsprüfung,
    Cache-Control im Modus „aus“, `http.ServeFile` in `InventoryScanFile`).
-5. KI-Connector Teile 2–7 (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`), Messenger (Telegram, dann WhatsApp),
-   Bereichs-Dashboards in Grafana (Entwurf fehlt).
+5. KI-Connector Teile 2–7 (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`), Messenger M2 (0.82.369, nur Telegram),
+   Grafana-Bereichs-Dashboards G1 (0.82.373), Mail-Eingang E2.
 6. Weitere Ausbaustufen: Projektmodus B2, Meilensteine Paket 3, Zuständige Paket 2, Betriebsmittel Teil 2–4,
    Rückgabedatum Betriebsmittelausgabe, Anlagen-Stückliste, ESPPDH-Vorlagen für Messaufgaben, Rechtskataster
    (Wissen), Protokollierung Stufe 2–4, Messwert-Import, SSH im Verbund, Copilot schlägt Energie-Fassungen vor,
@@ -529,7 +529,7 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - Im vollen Lauf ab und zu rot, einzeln grün: `TestITNetRecipientsFallback`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
   `TestWatchGrace`, `TestAlarmRecipients`, `TestStaticIPResume`, `TestStaticIPNetplanHangs`,
   `TestMirrorTrashEmptyFromPeer`, `TestPeopleTreeSightIntegration` (nur mit vielen Restbenutzern).
-- Vorbereitung: Integrationstests laufen mit `-tags integration`, web-Integration mit `-timeout 45m`, auf **frischer**
+- Nur mit `-tags integration` rot (Zustand der Testdatenbank, auch auf main): `TestAreaRightsMigration` ( mit `-tags integration`, web-Integration mit `-timeout 45m`, auf **frischer**
   Datenbank (Dokumentenmodul-Tests setzen Trigger-Funktionen zurück); Skripttests nur in Git Bash; übrige Pakete mit `-p 1`.
 
 ### Dauerregeln aus den Paketen (gelten weiter)
@@ -552,10 +552,11 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
   nie entfernen (`TestFrameHasWizards`); klassischer Rahmen unverändert (Goldens, `TestClassicTopbarUnchanged`).
 - **Rechte:** Prüfung nach `hasPermRec`; Sicht auf Anlagen im Bau über `constructionSees`/`sightSQL`; neue Rechte in
   `internal/core/rbac` einordnen (ab 0.82.280 in `hierarchy.go`).
-- **Docker Desktop** startet nach einem Neustart des Windows-Rechners nicht von selbst – ohne ihn fehlen der Zeuge und die
+- **Zusammenführen nacheinander:** Nach jedem Merge `main` in den nächsten Zweig einführen. Konflikte nach dem üblichen Muster lösen: `VERSION` = eigene Nummer, `CHANGELOG.md` eigener Eintrag oben, checksums beide Zeilen in Nummernreihenfolge, i18n beide Blöcke mit Komma; danach vollen Lauf.
+- **Neue Wünsche des Anwenders:** erst fragen  startet nach einem Neustart des Windows-Rechners nicht von selbst – ohne ihn fehlen der Zeuge und die
   Labor-Datenbank für die Tests. Lastprüfung gegen den Testverbund nur mit `export PDH_LAST_PRODUCTION=10.10.0.202`.
 - **Hauptordner sauber halten:** Agenten schreiben nur in ihren Worktree (`D:\pdh-*`); vor jedem Merge `git status` im
-  Hauptordner. Stördateien (leere `model.go` o. Ä.) entfernen; `scripts/import-local-ai-skills.ps1` ist eine fremde Datei.
+  Hauptordner. Stördateien (leere `model.go` o. Ä.) entfernen – bei Parallelarbeit legen Agenten manchmal leere Dateien im Hauptordner an, deshalb vor jedem Merge `git status --short`; `scripts/import-local-ai-skills.ps1` ist eine fremde Datei.
 - **Prüfkonto** `abnahme-abgleich` nach jeder Abnahme sperren (`password_hash='!gesperrt'`, `active=false`) und an beiden
   Servern nachprüfen; Nextcloud-Testkonten `zz-*` mit `occ user:delete` entfernen (Reste `zz-b1-fremd`, `zz-tz1`, `zz-tz2`
   sind alt und können weg).
