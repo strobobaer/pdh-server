@@ -36,6 +36,7 @@ type ribbonItem struct {
 type ribbonGroup struct {
 	Label           string
 	Items           []ribbonItem
+	Slot            string // Einhängeplatz im Band: ein Skript der Seite hängt seine fertige Leiste hinein (Designer, data-design-slot)
 	Std             bool   // Standardgruppe „Bearbeiten“ (ribbon_std.go): bis 1180 px als Leiste im Formular
 	StdKind, StdSel string // Art und markierte Kennung der Seite (data-std-kind, data-std-sel)
 	StdName         string // Anzeigename der Markierung (data-std-name)
@@ -60,7 +61,7 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
 	"dashboard-edit", "areas-firm", "tree-edit", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
 	"undo", "rec-attach", "rec-reopen", "rec-open-again", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
-	"planner-pdf", "person-save", "list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
+	"design-cmd", "planner-pdf", "person-save", "list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
 	// Inventur (stock_stocktake.go, pdh-stocktake.js)
 	"st-save", "st-book", "st-cancel", "st-scan",
 	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,

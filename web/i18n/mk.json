@@ -6727,5 +6727,14 @@
  "Was brauchst du?": "Што ти треба?",
  "z. B. Kopf mit Anlage und Datum": "на пр. заглавје со постројка и датум",
  "Zeigt das Ergebnis mit Beispielwerten, wie die Ausgabe es erzeugt – ohne zu speichern": "Го прикажува резултатот со примерни вредности како што го создава излезот – без зачувување",
- "Zu viele Anfragen an die KI. Bitte in ein paar Minuten noch einmal.": "Премногу барања до ВИ. Обиди се повторно по неколку минути."
+ "Zu viele Anfragen an die KI. Bitte in ein paar Minuten noch einmal.": "Премногу барања до ВИ. Обиди се повторно по неколку минути.",
+ "Ein Platz für alle Vorlagen: Folien, Etiketten, Formulare, Protokolle, Scheine und Mails. Wähle links im Baum ein Dokument; es öffnet sich hier in der Mitte.": "Едно место за сите шаблони: слајдови, етикети, формулари, протоколи, потврди и пораки. Изберете документ во дрвото лево; се отвора тука, во средината.",
+ "Menüs": "Менија",
+ "Einfügen und Schrift": "Вметнување и фонт",
+ "Neue Dokumente legst du im Arbeitsplatz an.": "Нови документи креирате во работниот простор.",
+ "Gespeichert wird mit der Taste „Speichern“ in der Gruppe „Datei“.": "Зачувувањето се прави со копчето „Зачувај“ во групата „Датотека“.",
+ "Speichert das Dokument (frei, sobald etwas geändert ist)": "Го зачувува документот (достапно штом нешто е изменето)",
+ "Zurück zur Übersicht der Dokumentarten": "Назад кон прегледот на видовите документи",
+ "Dieses Dokument im bisherigen Editor öffnen": "Отвори го документов во стариот уредник",
+ "Bestehende Vorlagen ins neue Format übernehmen und die alten Editoren ausblenden": "Преземете ги постојните шаблони во новиот формат и сокријте ги старите уредници"
 }

@@ -194,31 +194,8 @@ func (h *Handler) DesignLabelEdit(w http.ResponseWriter, r *http.Request) {
 		d.PrintURL = "/inventory/labels?tpl=" + url.QueryEscape(doc.ID)
 	}
 	d.HideOld = h.oldEditorsHidden(r.Context())
-	h.attachDesignLabelFrame(r, &d.BaseData, doc.ID, d.HideOld)
+	h.attachDesignEditFrame(r, &d.BaseData, designLabelPage, doc, designEditKindFor(document.Kind(doc.Kind), d.PrintURL))
 	h.render(w, "design_label", d)
-}
-
-// attachDesignLabelFrame: Menüband der Zeichenfläche (kein Baum).
-func (h *Handler) attachDesignLabelFrame(r *http.Request, b *BaseData, docID string, hideOld bool) {
-	if b == nil || !b.NewFrame {
-		return
-	}
-	l := func(s string) string { return tr(b.Lang, s) }
-	acts := pageActs{Std: defaultStd(b, tplDetail)}
-	why := l("Gestaltet und gespeichert wird mit den Knöpfen über der Zeichenfläche.")
-	acts.Std.Item[stdNew] = stdItem{Why: why}
-	acts.Std.Item[stdSave] = stdItem{Why: why}
-	acts.Std.Item[stdCancel] = stdItem{Why: why}
-	acts.Band = []ribbonGroup{
-		{Label: l("Design"), Items: []ribbonItem{{Key: "design-back", Label: l("Arbeitsplatz"), Icon: "ti-palette", Href: "/design?art=label&doc=" + docID}}},
-		{Label: l("Etiketten"), Items: []ribbonItem{
-			{Key: "design-labels", Label: l("Vorlagenliste"), Icon: "ti-tags", Href: "/labels/designer", Tip: l("Alle Etikettenvorlagen, Kopien und Standards")},
-		}},
-	}
-	if !hideOld {
-		acts.Band[1].Items = append(acts.Band[1].Items, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: "/labels/designer/" + docID + "?alt=1", Tip: l("Das Etikett im bisherigen Editor öffnen")})
-	}
-	attachAreaFrame(b, &areaFrame{Key: designLabelPage, Acts: acts})
 }
 
 // DesignLabelSave: POST /design/d/{id}/label-save – wie der alte Editor (Name, Größe, Elemente, Stand), neue Revision.

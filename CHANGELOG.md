@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.365] – 2026-12-23
+
+### Geändert
+
+- Design: Der Baum bleibt auch in der Zeichenfläche links stehen, das Gestaltungswerkzeug liegt immer in der Mitte, und die Knopfleisten (Menüs, Variable einfügen, Mit KI vorschlagen, Schrift, Vorschau, Werkzeuge, Speichern) liegen im Menüband.
+- Design-Arbeitsplatz: Statt der großen Dokumentarten-Tabelle zeigt die Mitte eine knappe Übersicht; „Alter Editor“ steht am Baum-Eintrag und im Menüband, die Karte „Alte Vorlagen übernehmen“ erreichst du im Menüband unter „Verwaltung“.
+
 ## [0.82.362] – 2026-12-22
 
 ### Neu

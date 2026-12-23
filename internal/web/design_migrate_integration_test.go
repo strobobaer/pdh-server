@@ -108,7 +108,7 @@ func TestDesignMigrateIntegration(t *testing.T) {
 	// der Arbeitsplatz zeigt die Karte nur mit design.edit überall
 	for uid, want := range map[string]bool{admin: true, plain: false} {
 		w := httptest.NewRecorder()
-		e.h.DesignWorkplace(w, e.req(uid, "GET", "/design", nil))
+		e.h.DesignWorkplace(w, e.req(uid, "GET", "/design?verwalten=1", nil))
 		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `id="migrate"`) != want {
 			t.Errorf("Arbeitsplatz: %d, Karte erwartet=%v", w.Code, want)
 		}

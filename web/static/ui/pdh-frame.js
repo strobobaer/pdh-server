@@ -237,6 +237,8 @@
     'time-stop': function (arg) { if (arg) timePost('/time/' + encodeURIComponent(arg) + '/stop-web', null, T('Zeit gestoppt und gebucht.')); },
     // Fenster „Zeit manuell erfassen“ (pdh-time-manual.js): Tag, freie Zeiten, Grobauswahl
     'time-manual': function () { if (window.pdhTimeManual) window.pdhTimeManual.open(); },
+    // Designer (pdh-designer-insert.js): Befehl der Zeichenfläche, z. B. „save“ – der Designer hört auf pdh:design
+    'design-cmd': function (arg) { document.dispatchEvent(new CustomEvent('pdh:design', { detail: { cmd: arg || '' } })); },
     'dash-standard': function () { confirmPost('/core/settings/defaults', { what: 'dashboard', action: 'set' }, T('Die jetzige Anordnung wird die Vorgabe der Firma. Wer seine Startseite schon angepasst hat, behält sie, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     'leit-standard': function (arg) { if (arg) confirmPost('/leitstaende/' + encodeURIComponent(arg) + '/default', {}, T('Dieser Leitstand wird der Standard-Leitstand für alle.'), T('Als Standard für alle gesetzt.')); },
     'toggle-narrow': function () {

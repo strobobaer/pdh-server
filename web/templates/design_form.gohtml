@@ -15,11 +15,11 @@
 <div class="df-wrap" data-doc="{{index .Boot "doc"}}">
   <div class="df-bar">
     <span class="df-title">{{.Number}} {{.Name}} – {{t "Revision"}} {{.Rev}}</span>
-    <button type="button" id="df-save" class="btn btn-primary btn-small" disabled><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+    <button type="button" id="df-save" class="btn btn-primary btn-small" disabled{{if .NewFrame}} hidden{{end}}><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
     <span id="df-status" class="df-status" role="status" aria-live="polite"></span>
     <a class="btn btn-small" href="{{.Detail}}"><i class="ti ti-file-text" aria-hidden="true"></i> {{t "Dokument"}}</a>
     <a class="btn btn-small" href="{{index (index .Boot "urls") "preview"}}" target="_blank" rel="noopener"><i class="ti ti-eye" aria-hidden="true"></i> {{t "Vorschau"}}</a>
-    {{if .Alt}}<a class="btn btn-small" href="{{.Alt}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>{{end}}
+    {{if not .NewFrame}}{{if .Alt}}<a class="btn btn-small" href="{{.Alt}}"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>{{end}}{{end}}
   </div>
   <div class="df-note">
     <label for="df-note">{{t "Änderungsvermerk"}}</label>

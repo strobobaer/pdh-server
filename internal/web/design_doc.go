@@ -475,7 +475,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 			{"key": document.HeaderISO, "label": tr(lang, "ISO-Kopf")},
 			{"key": document.HeaderCompact, "label": tr(lang, "Kompakter Kopf")},
 		}
-		h.attachDesignDocFrame(r, &d.BaseData, page, doc.ID, old, kind)
+		h.attachDesignEditFrame(r, &d.BaseData, page, doc, designEditKindFor(kind, ""))
 	case document.DesignPlan:
 		tmpl = "design_special"
 		d.Plan = true
@@ -486,7 +486,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 			leg = append(leg, map[string]string{"key": k, "label": tr(lang, shiftLegendLabels[k])})
 		}
 		boot["legend"] = leg
-		h.attachDesignDocFrame(r, &d.BaseData, page, doc.ID, old, kind)
+		h.attachDesignEditFrame(r, &d.BaseData, page, doc, designEditKindFor(kind, ""))
 	default:
 		tmpl = "design_special"
 		d.Mail = true
@@ -509,7 +509,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		boot["vars"], boot["samples"] = vars, samples
-		h.attachDesignDocFrame(r, &d.BaseData, page, doc.ID, old, kind)
+		h.attachDesignEditFrame(r, &d.BaseData, page, doc, designEditKindFor(kind, ""))
 	}
 	h.render(w, tmpl, d)
 }
@@ -521,29 +521,6 @@ func sortedKeys(m map[string]string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// attachDesignDocFrame: Menüband der Seite (kein Baum).
-func (h *Handler) attachDesignDocFrame(r *http.Request, b *BaseData, page, docID, old string, kind document.Kind) {
-	if b == nil || !b.NewFrame {
-		return
-	}
-	l := func(s string) string { return tr(b.Lang, s) }
-	acts := pageActs{Std: defaultStd(b, tplDetail)}
-	why := l("Gestaltet und gespeichert wird mit den Knöpfen über der Zeichenfläche.")
-	acts.Std.Item[stdNew] = stdItem{Why: why}
-	acts.Std.Item[stdSave] = stdItem{Why: why}
-	acts.Std.Item[stdCancel] = stdItem{Why: why}
-	acts.Band = []ribbonGroup{
-		{Label: l("Design"), Items: []ribbonItem{{Key: "design-back", Label: l("Arbeitsplatz"), Icon: "ti-palette", Href: "/design?art=" + string(kind) + "&doc=" + docID}}},
-		{Label: l("Formulare"), Items: []ribbonItem{
-			{Key: "design-doc", Label: l("Dokument"), Icon: "ti-file-text", Href: "/documents/" + docID, Tip: l("Revisionen, Prüfung und Freigabe des Dokuments")},
-		}},
-	}
-	if old != "" {
-		acts.Band[1].Items = append(acts.Band[1].Items, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: old, Tip: l("Das Dokument im bisherigen Editor öffnen")})
-	}
-	attachAreaFrame(b, &areaFrame{Key: page, Acts: acts})
 }
 
 // docMigrated: wie viele Dokumente der Arten dieses Pakets liegen schon im neuen Format (Zähler des Arbeitsplatzes)? Protokolle und Scheine

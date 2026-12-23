@@ -93,6 +93,7 @@ type designPageData struct {
 	CanDashGlobal, ExtraProfile bool
 	Mig                         *designMigView // Bestandsmigration und Schalter (nur mit design.edit überall)
 	HideOld                     bool           // Alte Editoren ausgeblendet (design_migrate.go)
+	Manage                      bool           // Verwaltung in der Mitte: Karte „Alte Vorlagen übernehmen“ (Menüband, Rückkehr nach dem Übernehmen)
 }
 
 // designOldEditor: Adresse des alten Editors einer Dokumentart (bleibt bis zur Abschaltung, Entscheidung 3).
@@ -177,41 +178,12 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 		d.Kinds = append(d.Kinds, designKindRow{Key: string(p.Kind), Label: tr(d.Lang, p.Label), Unit: p.Unit,
 			Old: href, OldLabel: tr(d.Lang, label), Total: counts[string(p.Kind)], Migrated: migrated[string(p.Kind)], Active: p.EditorActive})
 	}
+	rowsByID := map[string]designDocRow{}
 	for _, doc := range visible {
+		row := h.designRow(r, d.Lang, doc, d.HideOld)
+		rowsByID[doc.ID] = row
 		if d.Kind != "" && doc.Kind != d.Kind {
 			continue
-		}
-		state, rev := document.StateReleased, doc.CurrentRev
-		if doc.OpenRev > 0 {
-			state, rev = doc.OpenState, doc.OpenRev
-		}
-		label, _ := docStateLabel(state)
-		kl := doc.Kind
-		if info, ok := document.Info(document.Kind(doc.Kind)); ok {
-			kl = info.Label
-		}
-		dept := doc.DepartmentName
-		if dept == "" {
-			dept = "Alle Abteilungen"
-		}
-		oldHref, _ := designOldEditor(doc.Kind, doc.ID)
-		if (document.IsFill(document.Kind(doc.Kind)) || document.DesignKind(document.Kind(doc.Kind)) != "") && formDraftRev(doc) > 0 {
-			oldHref = "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(formDraftRev(doc)) + "/edit?alt=1" // ohne ?alt=1 führt „Bearbeiten“ in den neuen Editor
-		}
-		if d.HideOld {
-			oldHref = ""
-		}
-		row := designDocRow{ID: doc.ID, Number: doc.Number, Name: doc.Name, KindLabel: tr(d.Lang, kl), Dept: tr(d.Lang, dept),
-			State: tr(d.Lang, label), Old: oldHref, Rev: rev,
-			CanEdit: h.designHas(r, permDesignEdit, doc), CanRelease: h.designHas(r, permDesignRelease, doc), CanDelete: h.designHas(r, permDesignDelete, doc)}
-		if document.IsLabel(document.Kind(doc.Kind)) && row.CanEdit && h.canLabelDesign(r) && !h.labelEditorLegacy(r.Context()) {
-			row.Edit = "/design/d/" + doc.ID + "/edit"
-		}
-		if document.IsFill(document.Kind(doc.Kind)) && row.CanEdit && formDraftRev(doc) > 0 && !h.formEditorLegacy(r.Context()) && h.formEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
-			row.Edit = "/design/d/" + doc.ID + "/edit" // nur mit offenem Entwurf; sonst legt man auf der Seite des Dokuments eine Revision an
-		}
-		if document.DesignKind(document.Kind(doc.Kind)) != "" && row.CanEdit && formDraftRev(doc) > 0 && !h.docEditorLegacy(r.Context()) && h.docEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
-			row.Edit = "/design/d/" + doc.ID + "/edit" // Protokolle, Scheine, Plan, Mail: nur mit offenem Entwurf
 		}
 		d.Rows = append(d.Rows, row)
 		if doc.ID == selID {
@@ -220,12 +192,87 @@ func (h *Handler) DesignWorkplace(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sort.SliceStable(d.Rows, func(i, j int) bool { return d.Rows[i].Number < d.Rows[j].Number })
-	h.attachDesignFrame(r, &d.BaseData, &d, visible, selID)
+	d.Manage =d.Mig != nil && (q.Get("verwalten") == "1" || q.Has("mig_ok") || q.Has("mig_skip") || q.Has("mig_flash") || q.Has("mig_err"))
+	h.attachDesignFrame(r, &d.BaseData, &d, visible, rowsByID, selID)
 	h.render(w, "design", d)
 }
 
+// designRow: die Zeile eines Dokuments (Zustand, Rechte, Adresse der Zeichenfläche und des alten Editors).
+func (h *Handler) designRow(r *http.Request, lang string, doc *document.Document, hideOld bool) designDocRow {
+	state, rev := document.StateReleased, doc.CurrentRev
+	if doc.OpenRev > 0 {
+		state, rev = doc.OpenState, doc.OpenRev
+	}
+	label, _ := docStateLabel(state)
+	kl := doc.Kind
+	if info, ok := document.Info(document.Kind(doc.Kind)); ok {
+		kl = info.Label
+	}
+	dept := doc.DepartmentName
+	if dept == "" {
+		dept = "Alle Abteilungen"
+	}
+	oldHref, _ := designOldEditor(doc.Kind, doc.ID)
+	if (document.IsFill(document.Kind(doc.Kind)) || document.DesignKind(document.Kind(doc.Kind)) != "") && formDraftRev(doc) > 0 {
+		oldHref = "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(formDraftRev(doc)) + "/edit?alt=1" // ohne ?alt=1 führt „Bearbeiten“ in den neuen Editor
+	}
+	if hideOld {
+		oldHref = ""
+	}
+	row := designDocRow{ID: doc.ID, Number: doc.Number, Name: doc.Name, KindLabel: tr(lang, kl), Dept: tr(lang, dept),
+		State: tr(lang, label), Old: oldHref, Rev: rev,
+		CanEdit: h.designHas(r, permDesignEdit, doc), CanRelease: h.designHas(r, permDesignRelease, doc), CanDelete: h.designHas(r, permDesignDelete, doc)}
+	if document.IsLabel(document.Kind(doc.Kind)) && row.CanEdit && h.canLabelDesign(r) && !h.labelEditorLegacy(r.Context()) {
+		row.Edit = "/design/d/" + doc.ID + "/edit"
+	}
+	if document.IsFill(document.Kind(doc.Kind)) && row.CanEdit && formDraftRev(doc) > 0 && !h.formEditorLegacy(r.Context()) && h.formEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
+		row.Edit = "/design/d/" + doc.ID + "/edit" // nur mit offenem Entwurf; sonst legt man auf der Seite des Dokuments eine Revision an
+	}
+	if document.DesignKind(document.Kind(doc.Kind)) != "" && row.CanEdit && formDraftRev(doc) > 0 && !h.docEditorLegacy(r.Context()) && h.docEditHref(r, doc, nil) == "/design/d/"+doc.ID+"/edit" {
+		row.Edit = "/design/d/" + doc.ID + "/edit" // Protokolle, Scheine, Plan, Mail: nur mit offenem Entwurf
+	}
+	return row
+}
+
+// designVisibleDocs: die Dokumente, die die Person im Arbeitsplatz sieht (für den Baum der Zeichenflächen).
+func (h *Handler) designVisibleDocs(r *http.Request) []*document.Document {
+	list, err := h.docStore().List(r.Context(), h.db, document.Filter{Limit: designTreeLimit})
+	if err != nil {
+		componentLog("design").Error().Err(err).Msg("bibliothek laden")
+	}
+	var visible []*document.Document
+	for _, doc := range list {
+		if h.designSees(r, doc) {
+			visible = append(visible, doc)
+		}
+	}
+	return visible
+}
+
+// attachDesignEditFrame: der Baum bleibt auch in der Zeichenfläche stehen; das Gestaltungswerkzeug sitzt in der Mitte, seine Leisten im
+// Menüband (design_ribbon.go). Im klassischen Rahmen bleibt alles im Inhalt. kind: Dokumentart des Dokuments.
+func (h *Handler) attachDesignEditFrame(r *http.Request, b *BaseData, page string, doc *document.Document, kind designEditKind) {
+	if b == nil || !b.NewFrame || doc == nil {
+		return
+	}
+	visible := h.designVisibleDocs(r)
+	rows := map[string]designDocRow{}
+	for _, x := range visible {
+		rows[x.ID] = h.designRow(r, b.Lang, x, false)
+	}
+	own := h.designRow(r, b.Lang, doc, h.oldEditorsHidden(r.Context()))
+	f := &areaFrame{Key: page, Acts: designEditActs(b, kind, own)}
+	if areaTreeWanted(r, b) {
+		v := buildDesignTree(b.Lang, visible, doc.Kind, doc.ID, rows)
+		areaTreeHead(&v, "design", "/design", tr(b.Lang, "Bibliothek"), tr(b.Lang, "Alle Dokumentarten"), "ti-palette", designLink("", ""), "detail")
+		v.BackURL = designLink(doc.Kind, "")
+		f.Tree = &v
+	}
+	attachAreaFrame(b, f)
+}
+
 // attachDesignFrame: Baum und Menüband (nur neuer Rahmen; der klassische Rahmen zeigt dieselbe Seite ohne Baum).
-func (h *Handler) attachDesignFrame(r *http.Request, b *BaseData, d *designPageData, docs []*document.Document, sel string) {
+func (h *Handler) attachDesignFrame(r *http.Request, b *BaseData, d *designPageData, docs []*document.Document, rows map[string]designDocRow, sel string) {
 	if b == nil || !b.NewFrame {
 		return
 	}
@@ -237,7 +284,7 @@ func (h *Handler) attachDesignFrame(r *http.Request, b *BaseData, d *designPageD
 		} else if d.Kind == "" {
 			view = "tree"
 		}
-		v := buildDesignTree(b.Lang, docs, d.Kind, sel)
+		v := buildDesignTree(b.Lang, docs, d.Kind, sel, rows)
 		areaTreeHead(&v, "design", "/design", tr(b.Lang, "Bibliothek"), tr(b.Lang, "Alle Dokumentarten"), "ti-palette", designLink("", ""), view)
 		v.BackURL = designLink(d.Kind, "")
 		f.Tree = &v
@@ -245,8 +292,9 @@ func (h *Handler) attachDesignFrame(r *http.Request, b *BaseData, d *designPageD
 	attachAreaFrame(b, f)
 }
 
-// buildDesignTree: Dokumentart → Dokument (nur Arten mit sichtbaren Dokumenten; die Zähler stehen im Arbeitsplatz).
-func buildDesignTree(lang string, docs []*document.Document, kind, sel string) treeView {
+// buildDesignTree: Dokumentart → Dokument (nur Arten mit sichtbaren Dokumenten; die Zähler stehen im Arbeitsplatz). Ein Eintrag mit
+// Zeichenfläche öffnet sie in der Mitte; „Alter Editor“ sitzt am Eintrag (solange die alten Editoren nicht ausgeblendet sind).
+func buildDesignTree(lang string, docs []*document.Document, kind, sel string, rows map[string]designDocRow) treeView {
 	byKind := map[string][]*document.Document{}
 	for _, doc := range docs {
 		byKind[doc.Kind] = append(byKind[doc.Kind], doc)
@@ -260,6 +308,14 @@ func buildDesignTree(lang string, docs []*document.Document, kind, sel string) t
 		g := areaGroup{ID: "k:" + string(p.Kind), Name: tr(lang, p.Label), Icon: "ti-palette", URL: designLink(string(p.Kind), "")}
 		for _, doc := range list {
 			l := treeLeaf{ID: doc.ID, Title: doc.Number + " " + doc.Name, URL: designLink(string(p.Kind), doc.ID), Icon: "ti-file", IconTone: "muted", Active: doc.ID == sel}
+			if row, ok := rows[doc.ID]; ok {
+				if row.Edit != "" {
+					l.URL = row.Edit
+				}
+				if row.Old != "" {
+					l.Alt, l.AltTitle = row.Old, tr(lang, "Alter Editor")
+				}
+			}
 			if doc.OpenRev > 0 {
 				lab, _ := docStateLabel(doc.OpenState)
 				l.StatusLabel, l.StatusTone = tr(lang, lab), "accent"
@@ -299,7 +355,24 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 	if !(b.navCan == nil || b.slidesAll) {
 		slides = areaGate(b.Lang, ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow"}, workAct{Why: permWhy(b.Lang, l("Folien des Infobildschirms gestalten"), false, nil)})
 	}
-	acts.Band = []ribbonGroup{{Label: l("Design"), Items: []ribbonItem{check}}, {Label: l("Alte Editoren"), Items: []ribbonItem{forms, labels, slides}}}
+	acts.Band = []ribbonGroup{{Label: l("Design"), Items: []ribbonItem{check}}}
+	if d != nil && d.Sel != nil { // das gewählte Dokument: in der Zeichenfläche (Mitte) oder im bisherigen Editor öffnen
+		var doc []ribbonItem
+		if d.Sel.Edit != "" {
+			doc = append(doc, ribbonItem{Key: "design-open", Label: l("Im Designer öffnen"), Icon: "ti-pencil", Href: d.Sel.Edit, Primary: true})
+		}
+		if d.Sel.Old != "" {
+			doc = append(doc, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: d.Sel.Old, Tip: l("Dieses Dokument im bisherigen Editor öffnen")})
+		}
+		if len(doc) > 0 {
+			acts.Band = append(acts.Band, ribbonGroup{Label: l("Dokument"), Items: doc})
+		}
+	}
+	if d != nil && d.Mig != nil { // Bestandsübernahme und Schalter „Alte Editoren ausblenden“ (Karte in der Mitte)
+		acts.Band = append(acts.Band, ribbonGroup{Label: l("Verwaltung"), Items: []ribbonItem{{Key: "design-manage", Label: l("Alte Vorlagen übernehmen"), Icon: "ti-arrow-merge",
+			Href: "/design?verwalten=1#migrate", On: d.Manage, Tip: l("Bestehende Vorlagen ins neue Format übernehmen und die alten Editoren ausblenden")}}})
+	}
+	acts.Band = append(acts.Band, ribbonGroup{Label: l("Alte Editoren"), Items: []ribbonItem{forms, labels, slides}})
 	return acts
 }
 
