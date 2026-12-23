@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.376] – 2026-12-23
+## [0.82.381] – 2026-12-23
 
 ### Neu
 
@@ -23,6 +23,20 @@ im Kapitel „Versionen & Updates“ an.
 
 - Designer-Übernahme: Vorlagen, die der Designer nicht bearbeiten kann (zum Beispiel Ableitungen), gelten nie als übernommen, auch wenn sie schon Kennungen tragen; so lassen sich die alten Editoren nicht ausblenden, solange eine Vorlage nur dort zu bearbeiten ist.
 - Designer-Übernahme: Ein Dokument ohne Revision hält die Übernahme nicht mehr auf.
+## [0.82.380] – 2026-12-23
+
+### Neu
+
+- Telegram-Bot mit Firmenlogo: Das Firmenlogo schickt der Bot einmal zur Begrüßung – nach dem Koppeln und bei /start oder /hilfe ohne Kopplung, nie bei Hinweisen. Unter Verwaltung → Messenger lässt sich das mit „Firmenlogo im Bot senden“ ausschalten; ohne Logo oder bei einem Fehler bleibt es beim Text.
+## [0.82.378] – 2026-12-23
+
+### Neu
+
+- Neues Skript `scripts/setup-claude-access.sh`: richtet auf einem Server einen eingeschränkten Zugang für den KI-Assistenten ein (nur lesen, drei Dienste neu starten) und nimmt ihn mit `--entfernen` wieder zurück.
+
+### Behoben
+
+- Die neuen Grafana-Dashboards (Vorgänge, Anlagen & Energie, Betrieb, Personen & Zeit) zeigen wieder Werte: Der Typ der Datenquelle war falsch eingetragen, nach dem Update ist ein Neustart von Grafana nötig.
 
 ## [0.82.375] – 2026-12-23
 

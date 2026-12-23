@@ -368,3 +368,21 @@ func TestStatMigrationSeedsDashboards(t *testing.T) {
 		}
 	}
 }
+
+// Datenquellen-Verweise der mitgelieferten Dashboards: Der Typ muss das Postgres-Modul von Grafana sein (nicht die Kennung
+// der Datenquelle), sonst kann Grafana die Datenquelle nicht zuordnen und alle Felder bleiben leer.
+func TestGrafanaStatDatasourceType(t *testing.T) {
+	re := regexp.MustCompile(`"datasource":\s*\{[^{}]*"type":\s*"([^"]*)"[^{}]*"uid":\s*"(pdh[^"]*)"`)
+	n := 0
+	for _, d := range loadStatDashboards(t) {
+		for _, m := range re.FindAllStringSubmatch(string(d.Raw), -1) {
+			n++
+			if m[1] != "grafana-postgresql-datasource" {
+				t.Errorf("%s: Datenquelle %s hat Typ %q (erwartet grafana-postgresql-datasource)", filepath.Base(d.File), m[2], m[1])
+			}
+		}
+	}
+	if n < 10 {
+		t.Errorf("nur %d Datenquellen-Verweise gefunden", n)
+	}
+}
