@@ -22,7 +22,7 @@
         "label": "Abteilung",
         "type": "query",
         "datasource": {
-          "type": "pdh-stat",
+          "type": "grafana-postgresql-datasource",
           "uid": "pdh-stat"
         },
         "query": "SELECT department_name FROM (SELECT department_name FROM stat.assets UNION SELECT 'ohne Abteilung') x ORDER BY 1",
@@ -47,7 +47,7 @@
         "label": "Anlage",
         "type": "query",
         "datasource": {
-          "type": "pdh-stat",
+          "type": "grafana-postgresql-datasource",
           "uid": "pdh-stat"
         },
         "query": "SELECT asset_name FROM (SELECT asset_name FROM stat.assets WHERE department_name IN ($dept) UNION SELECT 'ohne Anlage') x ORDER BY 1",
@@ -94,7 +94,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -136,7 +136,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -180,7 +180,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -222,7 +222,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -266,7 +266,7 @@
         "h": 8
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -301,7 +301,7 @@
         "h": 8
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -349,7 +349,7 @@
         "h": 10
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -393,7 +393,7 @@
         "h": 10
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -436,7 +436,7 @@
         "h": 7
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -480,7 +480,7 @@
         "h": 7
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -523,7 +523,7 @@
         "h": 9
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -557,7 +557,7 @@
         "h": 10
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -600,7 +600,7 @@
         "h": 10
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {

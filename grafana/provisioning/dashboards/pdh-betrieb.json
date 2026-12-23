@@ -43,7 +43,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -85,7 +85,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -127,7 +127,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -169,7 +169,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -211,7 +211,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -253,7 +253,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -295,7 +295,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -339,7 +339,7 @@
         "h": 4
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -383,7 +383,7 @@
         "h": 8
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -438,7 +438,7 @@
         "h": 9
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
@@ -481,7 +481,7 @@
         "h": 9
       },
       "datasource": {
-        "type": "pdh-stat",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat"
       },
       "fieldConfig": {
