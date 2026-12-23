@@ -2008,3 +2008,37 @@
 </svg>
 </figure>
 {{end}}
+
+{{define "hb-fig-recpins"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 186" role="img" aria-label="Kombinationsansicht: Reiter mit Haken „Dauerhaft anzeigen“ stehen links untereinander, rechts der gewählte Reiter">
+  <rect class="win" x="1" y="1" width="638" height="184" rx="8"/>
+  <text x="16" y="24" font-size="12" class="t-b">Kopfbereich: Symbol, Name, Pfad, Meldungen</text>
+  <g font-size="9"><text x="22" y="49" class="t-m">Übersicht</text><rect class="bg" x="92" y="41" width="9" height="9" rx="2"/><path d="M94 46l2 2 4-5" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="105" y="49" class="t-m">Dokumente</text><rect class="bg" x="176" y="41" width="9" height="9" rx="2"/><path d="M178 46l2 2 4-5" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="189" y="49" class="t-m">Zeit</text><rect class="bg" x="228" y="41" width="9" height="9" rx="2"/><text x="241" y="49" class="t-b">Verlauf</text></g>
+  <path d="M16 57H222V37H284V57H624" fill="none" stroke="currentColor"/>
+  <rect class="bg" x="16" y="68" width="216" height="48" rx="4"/>
+  <text x="26" y="86" font-size="10" class="t-b">Dokumente</text><text x="26" y="103" font-size="9" class="t-m">angehakt: bleibt stehen</text>
+  <rect class="bg" x="16" y="122" width="216" height="48" rx="4"/>
+  <text x="26" y="140" font-size="10" class="t-b">Zeit</text><text x="26" y="157" font-size="9" class="t-m">angehakt: steht darunter</text>
+  <rect class="bg" x="244" y="68" width="380" height="102" rx="4"/>
+  <text x="256" y="88" font-size="10" class="t-b">Verlauf</text><text x="256" y="105" font-size="9" class="t-m">der gerade gewählte Reiter</text>
+</svg>
+<figcaption>Kästchen am Reiter anhaken: Der Inhalt bleibt links neben jedem anderen Reiter sichtbar.</figcaption>
+</figure>
+{{end}}
+
+{{define "hb-fig-designband"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 186" role="img" aria-label="Designer: oben das Menüband mit den Gruppen Datei, Menüs, Einfügen und Schrift und Werkzeuge, links der Baum, in der Mitte die Zeichenfläche">
+  <rect class="win" x="1" y="1" width="638" height="184" rx="8"/>
+  <rect class="bg" x="16" y="14" width="150" height="46" rx="4"/><rect class="bg" x="172" y="14" width="142" height="46" rx="4"/><rect class="bg" x="320" y="14" width="150" height="46" rx="4"/><rect class="bg" x="476" y="14" width="148" height="46" rx="4"/>
+  <g font-size="9"><text x="24" y="32">Speichern · Drucken</text><text x="180" y="32">Datei · Bearbeiten …</text><text x="328" y="32">Variable · Schrift</text><text x="484" y="32">Text · Linie · Kasten</text></g>
+  <g font-size="9" class="t-m"><text x="24" y="52">Datei</text><text x="180" y="52">Menüs</text><text x="328" y="52">Einfügen und Schrift</text><text x="484" y="52">Werkzeuge</text></g>
+  <rect class="bg" x="16" y="70" width="150" height="102" rx="4"/>
+  <g font-size="9" class="t-m"><text x="26" y="90">Baum</text><text x="34" y="108">Folien</text><text x="34" y="124">Etiketten</text><text x="34" y="140">Formulare</text><text x="34" y="156">Mails</text></g>
+  <rect x="250" y="76" width="300" height="90" rx="3" fill="none" stroke="currentColor"/>
+  <text x="264" y="98" font-size="12" class="t-b">Zeichenfläche</text><text x="264" y="118" font-size="9" class="t-m">Objekte mit der Maus verschieben und skalieren</text>
+</svg>
+<figcaption>Alle Knopfleisten des Designers liegen im Menüband. Welche Knöpfe erscheinen, hängt von der Dokumentart ab.</figcaption>
+</figure>
+{{end}}
