@@ -293,11 +293,19 @@ func (h *Handler) messengerHandle(ctx context.Context, ch messenger.Channel, row
 	switch {
 	case cmd == "start" && arg != "":
 		setKind("start")
-		h.messengerPair(ctx, ch, kind, u.Chat, arg, reply)
+		h.messengerPair(ctx, ch, kind, u.Chat, arg, func(l, key string) {
+			if key == "paired" {
+				h.msgrSendLogo(ctx, ch, u.Chat) // Firmenlogo zur Begrüßung (nur nach erfolgreicher Kopplung)
+			}
+			reply(l, key)
+		})
 	case !linked:
 		setKind("fremd")
 		if !msgrStranger.Blocked(u.Chat, time.Now()) {
 			msgrStranger.Fail(u.Chat, time.Now())
+			if cmd == messenger.CmdStart || cmd == messenger.CmdHelp { // nur /start und /hilfe, nicht jede Nachricht
+				h.msgrSendLogo(ctx, ch, u.Chat)
+			}
 			reply("de", "needpair")
 		}
 	case cmd == "stopp":

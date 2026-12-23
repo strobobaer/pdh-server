@@ -12,10 +12,38 @@ type Fake struct {
 	Sent    []FakeMsg
 	Inbox   []Update
 	FailErr error // wird bei Send zurückgegeben
+	Photos  []FakePhoto
+	// FailPhotoErr wird bei SendPhoto zurückgegeben
+	FailPhotoErr error
 	n       int
 }
 
 type FakeMsg struct{ To, Text string }
+
+// FakePhoto: ein gesendetes Bild (Empfänger, Größe in Bytes).
+type FakePhoto struct {
+	To   string
+	Size int
+}
+
+// SendPhoto sammelt das Bild; FailPhotoErr lässt das Senden scheitern.
+func (f *Fake) SendPhoto(_ context.Context, to string, jpeg []byte) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.FailPhotoErr != nil {
+		return "", f.FailPhotoErr
+	}
+	f.n++
+	f.Photos = append(f.Photos, FakePhoto{to, len(jpeg)})
+	return strconv.Itoa(f.n), nil
+}
+
+// PhotoList: Kopie der gesendeten Bilder.
+func (f *Fake) PhotoList() []FakePhoto {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]FakePhoto(nil), f.Photos...)
+}
 
 func (f *Fake) Kind() string { return "fake" }
 
