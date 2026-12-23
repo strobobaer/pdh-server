@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/archive"
+	"pdh/internal/core/urgency"
 )
 
 // Reiter „Vorgänge“ an der Anlage (0.82.102): alle Vorgänge der Anlage (und
@@ -161,6 +162,9 @@ type InfraRecordRow struct {
 	ClosedLabel                      string
 	Reopen                           string // archiviert und zurückholbar: Adresse des Fensters (record_reopen.go)
 }
+
+// HighRow: offener Vorgang mit Schweregrad/Priorität hoch oder kritisch – Zeilenfarbe wie im Leitstand (sev-high-row).
+func (r InfraRecordRow) HighRow() bool { return r.State == "offen" && urgency.High(r.Prio) }
 
 // FeedKind: Art für den Baustein „Meldungen“ (/work/<art>/<id>/feed); leer für Rüstzeit und Stillstand.
 func (r InfraRecordRow) FeedKind() string {

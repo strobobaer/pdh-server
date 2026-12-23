@@ -379,32 +379,81 @@
   // allein das Fragment (404 → Hinweis).
   // Kachel einer Widget-Liste: klappt direkt darunter eine Zeile mit derselben Fläche und Gestalt wie im
   // Leitstand auf (Infos | Meldungen, Reiter, Aktionen: row_panel.go); je Liste ist eine Zeile offen.
-  function tileShut(tile) {
-    var h = tile.pdhExp;
-    tile.pdhExp = null;
-    tile.classList.remove('wa-reading');
-    tile.setAttribute('aria-expanded', 'false');
+  // Gemeinsame Aufklappzeile (0.82.372, Anwender 23.12.2026: „alle Ausklappfelder im gleichen Design“): jede Stelle,
+  // die einen Vorgang in Kurzform aufklappt (Kachel-Listen, Zeilen der Widgets, Zeilen mit data-rx-feed), ruft
+  // expToggle. Es entsteht derselbe Wirt (.wa-exp) mit dem Baustein im Layout „row“ wie im Leitstand.
+  //   o.group  Behälter, in dem höchstens eine Zeile offen ist (sonst beliebig viele)
+  //   o.into   Elternknoten, an den der Wirt gehängt wird (sonst direkt hinter die Zeile)
+  //   o.cls    zusätzliche Klasse des Wirts
+  // Escape schließt die Zeile, in der der Fokus steht (oder die Zeile selbst) und setzt den Fokus zurück.
+  function expShut(row) {
+    var h = row.pdhExp, g = row.pdhExpGroup;
+    row.pdhExp = null;
+    row.pdhExpGroup = null;
+    if (g && g.pdhOpenRow === row) g.pdhOpenRow = null;
+    row.classList.remove('wa-reading');
+    row.setAttribute('aria-expanded', 'false');
     if (!h) return;
+    h.pdhExpRow = null;
     close(h);
-    if (typeof h.remove === 'function') h.remove();
+    var wrap = h.pdhExpWrap || h; // Tabellenzeile: die ganze Zeile mit entfernen
+    if (typeof wrap.remove === 'function') wrap.remove();
   }
+  function expToggle(row, kind, id, o) {
+    o = o || {};
+    var group = o.group || null, was = group ? group.pdhOpenRow : null;
+    if (was) expShut(was);
+    if (row.pdhExp) { expShut(row); return false; }
+    if (was === row) return false;
+    var tr = row.tagName === 'TR', h = document.createElement(tr ? 'td' : 'div'), wrap = h;
+    h.className = 'wa-exp' + (o.cls ? ' ' + o.cls : '');
+    h.setAttribute('data-feed-host', '');
+    h.setAttribute('aria-live', 'polite');
+    if (tr) { // Tabellenzeile: eine eigene Zeile über die ganze Breite
+      h.colSpan = Array.prototype.reduce.call(row.cells || [], function (n, c) { return n + (c.colSpan || 1); }, 0) || 1;
+      wrap = document.createElement('tr');
+      wrap.className = 'wa-exp-row';
+      wrap.appendChild(h);
+      h.pdhExpWrap = wrap;
+    }
+    if (o.into) o.into.appendChild(wrap); else row.after(wrap);
+    row.pdhExp = h;
+    row.pdhExpGroup = group;
+    h.pdhExpRow = row;
+    row.classList.add('wa-reading');
+    row.setAttribute('aria-expanded', 'true');
+    if (group) group.pdhOpenRow = row;
+    open(h, kind, id, { layout: 'row' });
+    return true;
+  }
+  window.pdhFeed.expToggle = expToggle;
+  window.pdhFeed.expShut = expShut;
+  function tileShut(tile) { expShut(tile); }
   function tileToggle(tile) {
     var list = tile.closest('.dw-list');
     if (!list) return;
-    var was = list.pdhOpenTile;
-    if (was) { tileShut(was); list.pdhOpenTile = null; }
-    if (was === tile) return;
-    var h = document.createElement('div');
-    h.className = 'wa-exp';
-    h.setAttribute('data-feed-host', '');
-    h.setAttribute('aria-live', 'polite');
-    tile.after(h);
-    tile.pdhExp = h;
-    tile.classList.add('wa-reading');
-    tile.setAttribute('aria-expanded', 'true');
-    list.pdhOpenTile = tile;
-    open(h, tile.getAttribute('data-feed-kind'), tile.getAttribute('data-feed-id'), { layout: 'row' });
+    expToggle(tile, tile.getAttribute('data-feed-kind'), tile.getAttribute('data-feed-id'), { group: list });
   }
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('dialog')) return; // Fenster schließen sich selbst
+    var h = t.closest('.wa-exp'), row = h ? h.pdhExpRow : (t.pdhExp ? t : null);
+    if (!row) return;
+    e.preventDefault();
+    expShut(row);
+    if (typeof row.focus === 'function') row.focus();
+  });
+  // „Fertigstellen“ in der obersten Zeile eines Eintrags (Vorlage row-act-btns): der Abschluss-Assistent wie die
+  // Menüband-Taste; ausgegraute Knöpfe tun nichts. Ohne den Assistenten (klassischer Rahmen) gilt die Seite des Vorgangs.
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-wa-rowdone]') : null;
+    if (!b || b.getAttribute('aria-disabled') === 'true') return;
+    e.preventDefault();
+    var p = String(b.getAttribute('data-wa-rowdone') || '').split(':');
+    if (p.length === 2 && typeof window.pdhComplete === 'function') window.pdhComplete(safe(p[0]), safe(p[1]));
+  });
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
@@ -419,14 +468,19 @@
       tileToggle(row);
       return;
     } else if (t.closest('a, button, input, select, label, form, dialog')) return;
+    // Zeile mit Baustein (Reiter „Vorgänge“ der Anlage): klappt direkt darunter auf, wie überall; je Bereich eine offen
     var scope = row.closest('[data-feed-scope]');
-    var host = scope ? scope.querySelector('[data-feed-host]') : null;
-    if (!host) return;
-    var same = row.classList.contains('wa-reading');
-    scope.querySelectorAll('.wa-reading').forEach(function (r) { r.classList.remove('wa-reading'); });
-    if (same) { close(host); return; }
-    row.classList.add('wa-reading');
-    open(host, row.getAttribute('data-feed-kind'), row.getAttribute('data-feed-id'), {});
+    if (!scope) return;
+    expToggle(row, row.getAttribute('data-feed-kind'), row.getAttribute('data-feed-id'), { group: scope });
+  });
+  // Tastatur: Enter und Leertaste klappen eine fokussierte Tabellenzeile mit Baustein auf (Kacheln sind Links)
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if ((e.key !== 'Enter' && e.key !== ' ') || !t || t.tagName !== 'TR' || !t.getAttribute || t.getAttribute('data-feed-kind') === null) return;
+    var scope = t.closest('[data-feed-scope]');
+    if (!scope) return;
+    e.preventDefault();
+    expToggle(t, t.getAttribute('data-feed-kind'), t.getAttribute('data-feed-id'), { group: scope });
   });
   document.addEventListener('dblclick', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a.dw-li[data-feed-kind]') : null;

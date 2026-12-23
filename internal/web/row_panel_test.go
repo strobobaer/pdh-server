@@ -118,10 +118,19 @@ func TestRowPanelAssets(t *testing.T) {
 			t.Errorf("pdh-feed.js ohne %q", want)
 		}
 	}
-	for _, want := range []string{"layout: 'row'", "data-wa-rowdone", "pdhComplete", "aria-expanded"} {
+	for _, want := range []string{"layout: 'row'", "aria-expanded", "Escape"} {
 		if !strings.Contains(tree, want) {
 			t.Errorf("pdh-tree.js ohne %q", want)
 		}
+	}
+	// Fertigstellen in der obersten Zeile und die gemeinsame Aufklappzeile bedient pdh-feed.js für alle Listen
+	for _, want := range []string{"data-wa-rowdone", "pdhComplete", "expToggle", "expShut", "Escape"} {
+		if !strings.Contains(feed, want) {
+			t.Errorf("pdh-feed.js ohne %q", want)
+		}
+	}
+	if strings.Contains(tree, "data-wa-rowdone") {
+		t.Error("pdh-tree.js: Fertigstellen gehört in pdh-feed.js (eine Stelle für alle Listen)")
 	}
 	if !strings.Contains(css, ".wa-rowtab") || !strings.Contains(css, `[aria-disabled`) {
 		t.Error("pdh-feed.css ohne Reiterregeln")

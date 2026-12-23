@@ -504,7 +504,7 @@
             {{if eq .State "expired"}}<i class="ti ti-alert-circle"></i> abgelaufen am{{else if eq .State "soon"}}<i class="ti ti-alert-triangle"></i> läuft ab am{{else}}gültig bis{{end}} {{.ValidLabel}}</div>{{end}}
           {{if .Notes}}<div class="rec-sub" style="margin-top:2px">{{.Notes}}</div>{{end}}
           {{if $d.CanEditMaster}}
-          <details style="margin-top:6px"><summary class="rec-sub" style="cursor:pointer">Bearbeiten</summary>
+          <details class="pdh-disc" style="margin-top:6px"><summary class="rec-sub" style="cursor:pointer">Bearbeiten</summary>
             {{template "user-qual-form" (dict "U" $d.User.ID "Q" . "Kinds" $d.QualKinds "Kind" .Kind "Number" $d.CanPrivate)}}
           </details>
           {{end}}
@@ -513,7 +513,7 @@
       </div>
       {{else}}<div class="rec-sub">Keine Einträge</div>{{end}}
       {{if $d.CanEditMaster}}
-      <details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--accent)"><i class="ti ti-plus"></i> Hinzufügen</summary>
+      <details class="pdh-disc" style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--accent)"><i class="ti ti-plus"></i> Hinzufügen</summary>
         {{template "user-qual-form" (dict "U" $d.User.ID "Kinds" $d.QualKinds "Kind" .Key "Number" $d.CanPrivate)}}
       </details>
       {{end}}

@@ -446,15 +446,7 @@
     });
   }
   if (main) {
-    // Fertigstellen in der obersten Zeile des Eintrags (work_row_acts.go): der Abschluss-Assistent wie die
-    // Menüband-Taste; ausgegraute Knöpfe tun nichts
-    main.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-wa-rowdone]');
-      if (!b || b.getAttribute('aria-disabled') === 'true') return;
-      e.preventDefault();
-      var p = String(b.getAttribute('data-wa-rowdone') || '').split(':');
-      if (p.length === 2 && typeof window.pdhComplete === 'function') window.pdhComplete(p[0], p[1]);
-    });
+    // Der Knopf „Fertigstellen“ der obersten Zeile wird von pdh-feed.js für alle Listen gemeinsam bedient
     main.addEventListener('click', function (e) {
       var row = e.target.closest('tr[data-wa-row]');
       if (!row || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -471,6 +463,16 @@
       if (row && ownPath(href)) go(href);
     });
     main.addEventListener('keydown', function (e) {
+      // Escape schließt die aufgeklappte Zeile (Fokus in der Zeile oder in ihrer Fläche) wie bei allen Aufklappzeilen
+      if (e.key === 'Escape' && !e.defaultPrevented && e.target.closest && !e.target.closest('dialog')) {
+        var p = e.target.closest('tr.wa-brief-row'), open = p ? p.previousElementSibling : e.target.closest('tr[data-wa-row].wa-open');
+        if (open && open.classList && open.classList.contains('wa-open')) {
+          e.preventDefault();
+          openRow(open, false); // war aufgeklappt: schließt
+          if (open.focus) open.focus();
+          return;
+        }
+      }
       var row = e.target.closest && e.target.closest('tr[data-wa-row]');
       if (!row || e.target !== row || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();

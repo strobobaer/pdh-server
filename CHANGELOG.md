@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.372] – 2026-12-23
+
+### Geändert
+
+- Alle Aufklappzeilen sehen aus wie im Leitstand bei „Vorgänge“: Beim Anklicken eines Vorgangs in der Startseiten-Liste, in den Widgets, im Reiter „Vorgänge“ einer Anlage und in den Listen mit aufklappbaren Zeilen erscheint dieselbe Fläche mit Infos, Meldungen und den Reitern der Detailseite. Zuweisen und Fertigstellen stehen überall in derselben Reihenfolge oben in der Zeile; ohne Recht bleiben die Knöpfe sichtbar, sind ausgegraut und nennen den Grund.
+- Mit der Tastatur: Enter oder Leertaste klappt eine Zeile auf, Escape schließt sie und setzt den Fokus zurück.
+- Vorgänge mit Schweregrad bzw. Priorität Hoch oder Kritisch sind jetzt auch in den Listen „Meine Vorgänge“ und „Wartungen“ der Startseite, im Reiter „Vorgänge“ einer Anlage, auf der Anlagen-Infoseite und auf der alten Startseite in der eingestellten Farbe und Stärke hinterlegt (Server-Einstellungen → Erscheinungsbild).
+- Einfache Ausklappfelder („Status“, „Bearbeiten“, „Verlauf“ u. a.) haben überall denselben Pfeil und Fokusrahmen.
+
 ## [0.82.367] – 2026-12-23
 
 ### Neu

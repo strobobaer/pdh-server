@@ -36,11 +36,14 @@ func TestInfraRecordRowFeedKind(t *testing.T) {
 // Verdrahtung: Wirt in der Anlagenseite, Klick-Delegation im Skript, Gestaltung.
 func TestInfraRecordsFeedWiring(t *testing.T) {
 	tpl := readTemplate(t, "infra_detail.gohtml")
-	if !strings.Contains(tpl, "data-feed-scope") || !strings.Contains(tpl, "data-feed-host") {
-		t.Error("infra_detail.gohtml: Bereich und Wirt für die Meldungen fehlen")
+	if !strings.Contains(tpl, "data-feed-scope") {
+		t.Error("infra_detail.gohtml: Bereich für die Meldungen fehlt")
+	}
+	if strings.Contains(tpl, "wa-board-reader") {
+		t.Error("infra_detail.gohtml: fester Lesebereich unten ist durch die Aufklappzeile unter der Zeile ersetzt")
 	}
 	js := uiFile(t, "pdh-feed.js")
-	for _, want := range []string{"[data-feed-kind]", "[data-feed-scope]", "[data-feed-host]", "wa-reading"} {
+	for _, want := range []string{"[data-feed-kind]", "[data-feed-scope]", "expToggle", "wa-reading"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("pdh-feed.js ohne %q", want)
 		}

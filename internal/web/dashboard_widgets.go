@@ -596,7 +596,8 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 		if k == "ticket" || k == "fault" {
 			it.refType, it.id = k, id
 		}
-		if k != setupRef { // Rüstzeiten haben keinen Baustein
+		it.HighRow = urgency.High(w.Priority) // Zeilenfarbe wie im Leitstand
+			if k != setupRef { // Rüstzeiten haben keinen Baustein
 			it.FeedKind, it.FeedID = k, id
 		}
 		if until, ok := marks[id]; ok {
@@ -624,7 +625,7 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "m", 0)
 	rows, err := h.db.Query(ctx, `
-		SELECT m.id::text, m.title, COALESCE(i.name, ''), m.due_date::date, m.status::text, m.wait_until
+		SELECT m.id::text, m.title, COALESCE(i.name, ''), m.due_date::date, m.status::text, m.wait_until, COALESCE(m.priority::text, '')
 		FROM maintenance_tasks m LEFT JOIN infrastructure i ON i.id = m.infrastructure_id
 		WHERE m.status::text IN ('open','in_progress','pending') AND m.archived_at IS NULL AND `+sqlPlanDay("m", "m.due_date::date")+` <= CURRENT_DATE + 7`+cond+`
 		ORDER BY `+urgency.OrderBy("m.priority", sqlPlanDay("m", "m.due_date::date"), "m.created_at", "m.id")+` LIMIT 6`, args...)
@@ -635,13 +636,13 @@ func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 	var out []listItem
 	today := time.Now().Format("2006-01-02")
 	for rows.Next() {
-		var id, title, infra, status string
+		var id, title, infra, status, prio string
 		var due time.Time
 		var until *time.Time
-		if err := rows.Scan(&id, &title, &infra, &due, &status, &until); err != nil {
+		if err := rows.Scan(&id, &title, &infra, &due, &status, &until, &prio); err != nil {
 			return nil, err
 		}
-		it := listItem{Icon: recordIcon("maintenance_task"), Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray", FeedKind: "maintenance", FeedID: id}
+		it := listItem{Icon: recordIcon("maintenance_task"), Title: title, Sub: infra, URL: "/maintenance/tasks/" + id, Badge: due.Format("02.01."), BadgeClass: "b-gray", FeedKind: "maintenance", FeedID: id, HighRow: urgency.High(prio)}
 		if d := due.Format("2006-01-02"); status == waitStatus {
 			var isDue bool
 			if it.Badge, isDue = waitBadge(ctxLang(ctx), until, time.Now()); isDue {
