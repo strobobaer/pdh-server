@@ -49,17 +49,18 @@ func readRasterReq(w http.ResponseWriter, r *http.Request) (rasterSaveReq, strin
 
 // rasterSanitize: nur bekannte Bausteine, jeder einmal, im Raster gepackt; der Inhalt muss dabei
 // sein (sonst ist die Anordnung ungültig).
-func rasterSanitize(list []rasterBlock) ([]rasterBlock, bool) {
+func rasterSanitize(key string, list []rasterBlock) ([]rasterBlock, bool) {
+	avail := rasterDefsFor(key)
 	hasDetail := false
 	for _, b := range list {
-		if b.Key == "detail" {
+		if b.Key == "detail" || b.Key == "kopf" {
 			hasDetail = true
 		}
 	}
 	if !hasDetail {
 		return nil, false
 	}
-	return rasterNormalize(list, rasterDefs), true
+	return rasterNormalize(rasterUpgrade(list, avail), avail), true
 }
 
 // RasterSaveWeb: POST /ui/raster/{page} – eigene Anordnung speichern bzw. zurücksetzen.
@@ -74,7 +75,7 @@ func (h *Handler) RasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	var data []byte
 	if !req.Reset {
-		list, valid := rasterSanitize(req.Blocks)
+		list, valid := rasterSanitize(key, req.Blocks)
 		if !valid {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "ungültige Anordnung"})
 			return
@@ -119,7 +120,7 @@ func (h *Handler) RasterFirmWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	var data []byte
 	if req.Action == "set" {
-		list, valid := rasterSanitize(req.Blocks)
+		list, valid := rasterSanitize(key, req.Blocks)
 		if !valid {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "ungültige Anordnung"})
 			return

@@ -61,17 +61,20 @@ html.pdh-embedded .main{padding:14px}
 .rec-pin-split:focus-visible{outline:none}
 .rec-panes.has-pins>.rec-pin-split{display:block}
 html.pin-dragging,html.pin-dragging *{cursor:col-resize!important;user-select:none!important}
-.rec-panes.has-pins>.rec-pane.pin-left{display:block;grid-column:1}
+.rec-pin-col{display:contents} /* Behälter der angehakten Reiter (pdh-pins.js): im Raster der Baustein „Info“ (worktree.css) */
+.rec-panes.has-pins .rec-pane.pin-left{display:block;grid-column:1}
 .rec-panes.has-pins>.rec-pane.active{grid-column:2;grid-row:1 / span 20}
 @media (max-width:899px){
   .rec-panes.has-pins>.rec-pin-split{display:none}
   .rec-panes.has-pins{display:block}
-  .rec-panes.has-pins>.rec-pane.pin-left{margin-bottom:var(--sp-3)}
+  .rec-panes.has-pins .rec-pane.pin-left{margin-bottom:var(--sp-3)}
 }
 /* Kombinationsansicht beenden (Knopf am Ende der Leiste), Titel und schreibgeschützte Kopie eines angehakten Reiters (pdh-pins.js) */
 .rec-tabs-pin>.rec-pin-clear{margin:0 0 var(--sp-1) auto;align-self:center;flex:none}
 .rec-pin-dock>.rec-pane.pin-docked{display:block;margin-top:var(--sp-3)}
 .rec-pin-dock:empty{display:none}
+/* Speichern und Abbrechen der Stammdaten stehen im neuen Rahmen im Menüband (Gruppe Bearbeiten, pdh-std.js): die Leiste im Formular entfällt */
+html.frame-ui .rec-actbar,html.frame-ui .rec-actbtn{display:none}
 .rec-pin-title{font-size:var(--fs-sm);font-weight:600;color:var(--muted);margin:0 0 var(--sp-2)}
 fieldset.rec-pin-ro{border:0;padding:0;margin:0;min-width:0}
 .rec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;align-items:start}

@@ -127,6 +127,11 @@ func workPageActs(b *BaseData) pageActs {
 	if listOpen {
 		edit = workListOpenItems(b, k, id, edit)
 	}
+	if detail && rec != nil { // Speichern/Abbrechen des Formulars im offenen Reiter stehen im Band, nicht im Inhalt (pdh-std.js)
+		for _, it := range recSaveItems(b) {
+			edit = append(edit, gate(it, rec.Edit))
+		}
+	}
 	if onList { // „Öffnen“: volle Detailseite der aufgeklappten Zeile (auch per Doppelklick)
 		op := ribbonItem{Key: "rec-open", Label: tr(b.Lang, "Öffnen"), Icon: "ti-arrow-right", Tip: tr(b.Lang, "Volle Detailseite öffnen (Doppelklick auf die Zeile)")}
 		if listOpen {

@@ -77,8 +77,34 @@
   function dirty() {
     if (reg.dirty) return !!reg.dirty();
     if (reg.cards && openCard()) return true;
+    if (recFormDirty()) return true;
     return !!(window.pdhEdit && window.pdhEdit.active && window.pdhEdit.active());
   }
+  // Stammdatenformular der Detailseite (Leiste .rec-actbar im offenen Reiter): Speichern und Abbrechen des Bands
+  // gelten ihm; die Leiste im Formular entfällt im neuen Rahmen (pdh.css). Geändert = ein Feld wurde berührt.
+  // Markierung: .rec-actbar (Leiste mit Speichern/Abbrechen im Formular) oder .rec-actbtn (nur der Speichern-Knopf,
+  // z. B. bei den Zeilen im Reiter Bearbeiten der Vorgänge, pdhRecSave); beide verschwinden im neuen Rahmen.
+  var MARK = '.rec-pane.active .rec-actbar, .rec-pane.active .rec-actbtn';
+  function recMark() { return $(MARK); }
+  function recForm() {
+    var m = recMark();
+    return m ? (m.closest('form') || m.closest('.rec-edit')) : null;
+  }
+  function recFormDirty() { var f = recForm(); return !!(f && f.getAttribute('data-rec-dirty') === '1'); }
+  function recSubmit(f) {
+    f.removeAttribute('data-rec-dirty');
+    if (f.tagName === 'FORM') { if (f.requestSubmit) f.requestSubmit(); else f.submit(); } else { var b = $('.rec-actbtn', f) || $('.rec-actbar .btn-primary', f); if (b) b.click(); }
+    refresh();
+  }
+  function touched(e) {
+    var f = e.target && e.target.closest ? e.target.closest('form, .rec-edit') : null;
+    if (!f || f.getAttribute('data-rec-dirty') === '1' || !f.querySelector('.rec-actbar, .rec-actbtn')) return;
+    f.setAttribute('data-rec-dirty', '1');
+    refresh();
+  }
+  document.addEventListener('input', touched);
+  document.addEventListener('change', touched);
+  document.addEventListener('pdh:rectab', function () { refresh(); });
   function openCard() {
     var ids = reg.cards || [];
     for (var i = 0; i < ids.length; i++) {
@@ -212,16 +238,27 @@
       if (reg.save) { reg.save(); return; }
       var card = reg.cards && openCard();
       if (card) { var f = $('form', card); if (f) { if (f.requestSubmit) f.requestSubmit(); else f.submit(); } return; }
+      var rf = recForm();
+      if (rf) { recSubmit(rf); return; }
       if (window.pdhEdit && window.pdhEdit.active && window.pdhEdit.active()) { window.pdhFrame.run('save-edit', ''); return; }
       status('ok', T('Keine Änderung zu speichern.'));
     },
     cancel: function () {
       if (!dirty()) { status('ok', T('Keine Änderung zu verwerfen.')); return; }
       var edit = window.pdhEdit && window.pdhEdit.dirty && window.pdhEdit.dirty();
-      if ((reg.cards || edit) && !window.confirm(T('Änderungen verwerfen?'))) return;
+      if ((reg.cards || edit || recFormDirty()) && !window.confirm(T('Änderungen verwerfen?'))) return;
       if (reg.cancel) { reg.cancel(); return; }
       var card = reg.cards && openCard();
       if (card) { card.style.display = 'none'; refresh(); return; }
+      var rf = recForm();
+      if (rf) { // Formular zurücksetzen; die Leiste kennt den Rückweg („Abbrechen“ als Verweis), sonst bleibt man auf der Seite
+        var back = $('.rec-actbar a[href]', rf);
+        rf.removeAttribute('data-rec-dirty');
+        if (rf.tagName === 'FORM') rf.reset(); else { location.reload(); return; } // Zeilen ohne Formular: Seite neu laden
+        refresh();
+        if (back) location.href = back.getAttribute('href');
+        return;
+      }
       window.pdhFrame.run('cancel-edit', '');
     },
     copy: function () { mark('copy', T('„%s“ kopiert.')); },

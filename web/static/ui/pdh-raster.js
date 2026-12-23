@@ -78,6 +78,19 @@
     order.forEach(function (k) { var b = find(work, k); if (b) out.push(b); });
     return out;
   }
+  // Bausteine, die zum Inhalt gehören (kein Zusatzbaustein); Stammseiten teilen den Inhalt in Kopf, Info und Allgemein
+  var CONTENT = { tree: 1, detail: 1, kopf: 1, info: 1, allgemein: 1 };
+  var SPLIT = { kopf: 1, info: 1, allgemein: 1 }; // Bausteine ohne eigenes Element unter .wt (pdh-stamm.js zerlegt den Inhalt)
+  function union(l) {
+    var u = null;
+    l.forEach(function (b) {
+      if (b.hidden || (b.key !== 'kopf' && b.key !== 'info' && b.key !== 'allgemein')) return;
+      if (!u) { u = { c1: b.col, r1: b.row, c2: b.col + b.span, r2: b.row + b.height }; return; }
+      u.c1 = Math.min(u.c1, b.col); u.r1 = Math.min(u.r1, b.row);
+      u.c2 = Math.max(u.c2, b.col + b.span); u.r2 = Math.max(u.r2, b.row + b.height);
+    });
+    return u ? { col: u.c1, row: u.r1, span: u.c2 - u.c1, height: u.r2 - u.r1 } : null;
+  }
   function rowsUsed(l) { var n = 1; l.forEach(function (b) { if (!b.hidden && b.row + b.height - 1 > n) n = b.row + b.height - 1; }); return n; }
 
   var layout = pack(copy(boot.blocks), ''), editing = false, origClass = '', origStyle = null;
@@ -94,7 +107,7 @@
   // apply: Lage aller Bausteine an .wt (Klassen und CSS-Variablen), Griffe und Menüeinträge nachführen
   function apply() {
     wt.classList.add('wt-raster');
-    wt.classList.toggle('wt-rextra', layout.some(function (b) { return !b.hidden && b.key !== 'tree' && b.key !== 'detail'; }));
+    wt.classList.toggle('wt-rextra', layout.some(function (b) { return !b.hidden && !CONTENT[b.key]; }));
     order.forEach(function (k) {
       wt.classList.remove('wt-rno-' + k);
       wt.style.removeProperty('--rb-' + k + '-c');
@@ -105,6 +118,15 @@
       wt.style.setProperty('--rb-' + b.key + '-c', b.col + ' / span ' + b.span);
       wt.style.setProperty('--rb-' + b.key + '-r', b.row + ' / span ' + b.height);
     });
+    // Stammseite: der ungeteilte Inhalt (Liste ohne gewählten Eintrag) füllt das Rechteck von Kopf, Info und Allgemein
+    var u = union(layout);
+    if (u) {
+      wt.style.setProperty('--rb-detail-c', u.col + ' / span ' + u.span);
+      wt.style.setProperty('--rb-detail-r', u.row + ' / span ' + u.height);
+    }
+    if (typeof CustomEvent === 'function' && typeof document.dispatchEvent === 'function') {
+      document.dispatchEvent(new CustomEvent('pdh:raster', { detail: { editing: editing } })); // pdh-stamm.js: Info leer = Allgemein breiter
+    }
     var used = rowsUsed(layout);
     wt.style.setProperty('--wt-rows', String(editing ? Math.min(MAXR, used + 1) : used));
     layout.forEach(function (b) {
@@ -232,7 +254,7 @@
     b.hidden = true;
     if (change(pack(next, ''), T('Baustein ausgeblendet'))) {
       say(d.label + ': ' + T('ausgeblendet'));
-      var det = handles.detail;
+      var det = handles.detail || handles.kopf;
       if (det) det.focus({ preventScroll: true }); // Fokus nicht verlieren
     }
   }
@@ -293,11 +315,12 @@
     order.forEach(function (k) {
       var el = blockEl(k);
       if (el) el.setAttribute('inert', '');
-      if (!handles[k] && el) { handles[k] = makeHandle(k); wt.appendChild(handles[k]); }
+      if (!handles[k] && (el || SPLIT[k])) { handles[k] = makeHandle(k); wt.appendChild(handles[k]); }
     });
+    if (defs.kopf) { var mn = wt.querySelector('.wt-main'); if (mn) mn.setAttribute('inert', ''); } // Stammseite: Kopf, Info und Allgemein liegen darin
     if (!live) { live = document.createElement('div'); live.className = 'wt-rlive'; live.setAttribute('aria-live', 'polite'); wt.appendChild(live); }
     apply();
-    var first = handles.tree && !find(layout, 'tree').hidden ? handles.tree : handles.detail;
+    var first = handles.tree && !find(layout, 'tree').hidden ? handles.tree : (handles.detail || handles.kopf);
     if (first) first.focus({ preventScroll: true });
     say(T('Seite anordnen: Pfeiltasten verschieben, Umschalt und Pfeiltasten ändern die Größe, Entf blendet aus.'));
   }
@@ -312,6 +335,7 @@
       if (el) el.removeAttribute('inert');
       if (handles[k]) { handles[k].remove(); delete handles[k]; }
     });
+    if (defs.kopf) { var mn = wt.querySelector('.wt-main'); if (mn) mn.removeAttribute('inert'); }
     if (live) { live.remove(); live = null; }
     if (kept) {
       boot.blocks = copy(layout);

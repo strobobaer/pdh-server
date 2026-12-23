@@ -73,11 +73,11 @@ func stockStd(b *BaseData, f *stockFrame, part, node string) *stdEdit {
 		s.Item[stdSave] = stdItem{Idle: l("Keine Änderung zu speichern.")} // offene Karte (Neu, Sammelanlegen, Kopieren)
 		s.Item[stdCancel] = stdItem{Idle: l("Keine Änderung zu verwerfen.")}
 	case "part":
-		s.Item[stdSave] = stdItem{Why: l("Das Teil wird im Reiter „Stammdaten“ gespeichert.")}
-		s.Item[stdCancel] = stdItem{Why: l("Das Teil wird im Reiter „Stammdaten“ gespeichert.")}
+		s.Item[stdSave] = stdItem{Idle: l("Keine Änderung zu speichern.")} // Formular im Reiter „Stammdaten“ (pdh-std.js, .rec-actbar)
+		s.Item[stdCancel] = stdItem{Idle: l("Keine Änderung zu verwerfen.")}
 	case "storage-node":
-		s.Item[stdSave] = stdItem{Why: l("Der Lagerort wird im Reiter „Bearbeiten“ gespeichert.")}
-		s.Item[stdCancel] = stdItem{Why: l("Der Lagerort wird im Reiter „Bearbeiten“ gespeichert.")}
+		s.Item[stdSave] = stdItem{Idle: l("Keine Änderung zu speichern.")} // Formular im Reiter „Bearbeiten“
+		s.Item[stdCancel] = stdItem{Idle: l("Keine Änderung zu verwerfen.")}
 	case "moves":
 		s.Item[stdSave] = stdItem{Why: l("Bewegungen werden nicht bearbeitet – nur Korrektur mit Grund.")}
 		s.Item[stdCancel] = stdItem{Why: l("Bewegungen werden nicht bearbeitet – nur Korrektur mit Grund.")}

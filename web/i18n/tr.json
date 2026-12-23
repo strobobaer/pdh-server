@@ -6765,5 +6765,9 @@
  "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis.": "Bu pano silinsin mi? Kontrol panosundaki bloklar bundan sonra yalnızca bir uyarı gösterir.",
  "Noch kein Dashboard, das du sehen darfst.": "Görmeye yetkili olduğunuz bir pano henüz yok.",
  "Name des neuen Dashboards": "Yeni panonun adı",
- "Dashboard anlegen": "Pano oluştur"
+ "Dashboard anlegen": "Pano oluştur",
+ "Kopfbereich": "Başlık alanı",
+ "Info (angehakte Reiter)": "Bilgi (işaretli sekmeler)",
+ "Das Formular im geöffneten Reiter speichern": "Açık sekmedeki formu kaydet",
+ "Änderungen im geöffneten Reiter verwerfen": "Açık sekmedeki değişiklikleri at"
 }
