@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.378] – 2026-12-23
+
+### Behoben
+
+- Die neuen Grafana-Dashboards (Vorgänge, Anlagen & Energie, Betrieb, Personen & Zeit) zeigen wieder Werte: Der Typ der Datenquelle war falsch eingetragen, nach dem Update ist ein Neustart von Grafana nötig.
+
 ## [0.82.375] – 2026-12-23
 
 ### Neu
