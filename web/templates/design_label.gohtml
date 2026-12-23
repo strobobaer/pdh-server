@@ -16,10 +16,10 @@
   <div class="dl-bar">
     <input id="dl-name" class="form-input dl-name" maxlength="80" value="{{.Name}}" aria-label="{{t "Name der Vorlage"}}">
     <span class="dl-kind">{{.KindLabel}}</span>
-    <button type="button" id="dl-save" class="btn btn-primary btn-small" disabled><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+    <button type="button" id="dl-save" class="btn btn-primary btn-small" disabled{{if .NewFrame}} hidden{{end}}><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
     <span id="dl-status" class="dl-status" role="status" aria-live="polite"></span>
-    {{if .PrintURL}}<a class="btn btn-small" href="{{.PrintURL}}" target="_blank" rel="noopener"><i class="ti ti-printer" aria-hidden="true"></i> {{t "Etiketten drucken"}}</a>{{end}}
-    {{if not .HideOld}}<a class="btn btn-small" href="/labels/designer/{{index .Boot "id"}}?alt=1"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>{{end}}
+    {{if not .NewFrame}}{{if .PrintURL}}<a class="btn btn-small" href="{{.PrintURL}}" target="_blank" rel="noopener"><i class="ti ti-printer" aria-hidden="true"></i> {{t "Etiketten drucken"}}</a>{{end}}{{end}}
+    {{if not .NewFrame}}{{if not .HideOld}}<a class="btn btn-small" href="/labels/designer/{{index .Boot "id"}}?alt=1"><i class="ti ti-table" aria-hidden="true"></i> {{t "Alter Editor"}}</a>{{end}}{{end}}
   </div>
   <div class="dl-size">
     <label for="dl-size">{{t "Größe"}}</label>

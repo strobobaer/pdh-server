@@ -61,4 +61,11 @@
 .pdi-num{width:4.5rem}
 .pdi-sel{width:auto;min-width:6rem}
 .pdi-tog[aria-pressed=true]{background:var(--accent-soft,var(--bg3));border-color:var(--accent)}
+/* Menüband: die Leisten liegen in den Einhängeplätzen des Bands (pdh-designer-insert.js, ribbonGroup.Slot) */
+.ribbon-slot{display:flex;flex-direction:column;justify-content:center;gap:var(--sp-1);min-width:0;max-width:min(44rem,56vw)}
+.ribbon-slot .pdi-row,.ribbon-slot .dl-tools,.ribbon-slot .df-tools,.ribbon-slot .ds-tools{gap:var(--sp-1)}
+.ribbon-slot .dl-tools,.ribbon-slot .df-tools,.ribbon-slot .ds-tools{border:0;background:transparent;padding:0}
+.ribbon-slot .pdi-panel{position:fixed;z-index:60;margin-top:0}
+.ribbon-slot .btn{white-space:nowrap}
+.pdi-bar[hidden]{display:none}
 .pdi-color{width:2.25rem;height:2rem;padding:0;border:1px solid var(--border);border-radius:var(--r-s);background:transparent}

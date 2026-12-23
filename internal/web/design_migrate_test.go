@@ -76,7 +76,7 @@ func TestDesignWorkplaceMigrationRenders(t *testing.T) {
 		Rows: []designMigRow{{Key: "protocol.maintenance", Label: "Wartungsprotokoll", Total: 3, Done: 1, TodoN: 1, BlockedN: 1, Migratable: true, Pending: true,
 			Todo:    []designMigIssue{{ID: "1", Number: "PR-1", Name: "Alt", Reason: ""}},
 			Blocked: []designMigIssue{{ID: "2", Number: "PR-2", Name: "Abgeleitet", Reason: "Ableitung"}}}}}
-	out := renderPage(t, tmpl, "design", designPageData{BaseData: BaseData{Lang: "de"}, Mig: v,
+	out := renderPage(t, tmpl, "design", designPageData{BaseData: BaseData{Lang: "de"}, Mig: v, Manage: true,
 		Kinds: []designKindRow{{Key: "protocol.maintenance", Label: "Wartungsprotokoll", Old: "/documents", OldLabel: "Formulare", Total: 3, Migrated: 1, Active: true}}})
 	for _, want := range []string{`id="migrate"`, "Alle übernehmen", `action="/design/migrate"`, `action="/design/migrate/hide"`, "PR-2 Abgeleitet", "Neue Editoren aktiv", "Alter Editor"} {
 		if !strings.Contains(out, want) {

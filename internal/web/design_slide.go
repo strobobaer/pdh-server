@@ -176,7 +176,7 @@ func (h *Handler) DesignSlideEdit(w http.ResponseWriter, r *http.Request) {
 	if hideOld {
 		d.Boot["urls"].(map[string]string)["old"] = "" // Schalter „Alte Editoren ausblenden“ (design_migrate.go)
 	}
-	h.attachDesignSlideFrame(r, &d.BaseData, doc.ID, hideOld)
+	h.attachDesignEditFrame(r, &d.BaseData, designSlidePage, doc, designEditKindFor(document.KindSlide, ""))
 	h.render(w, "design_slide", d)
 }
 
@@ -186,29 +186,6 @@ func (h *Handler) slideEditorURL(r *http.Request, docID string) string {
 		return designSlideRedirectURL(docID, "")
 	}
 	return "/documents/" + docID
-}
-
-// attachDesignSlideFrame: Menüband der Zeichenfläche (kein Baum). Gestaltet und gespeichert wird mit den Knöpfen der Seite.
-func (h *Handler) attachDesignSlideFrame(r *http.Request, b *BaseData, docID string, hideOld bool) {
-	if b == nil || !b.NewFrame {
-		return
-	}
-	l := func(s string) string { return tr(b.Lang, s) }
-	acts := pageActs{Std: defaultStd(b, tplDetail)}
-	why := l("Gestaltet und gespeichert wird mit den Knöpfen über der Zeichenfläche.")
-	acts.Std.Item[stdNew] = stdItem{Why: why}
-	acts.Std.Item[stdSave] = stdItem{Why: why}
-	acts.Std.Item[stdCancel] = stdItem{Why: why}
-	acts.Band = []ribbonGroup{
-		{Label: l("Design"), Items: []ribbonItem{{Key: "design-back", Label: l("Arbeitsplatz"), Icon: "ti-palette", Href: "/design?art=slide&doc=" + docID}}},
-		{Label: l("Infobildschirm"), Items: []ribbonItem{
-			{Key: "design-slides", Label: l("Folienliste"), Icon: "ti-slideshow", Href: "/terminal-slides", Tip: l("Reihenfolge, Dauer, Anzeigezeiten und Schoner-Freigabe")},
-		}},
-	}
-	if !hideOld {
-		acts.Band[1].Items = append(acts.Band[1].Items, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: "/documents/" + docID, Tip: l("Die Folie in der Tabelle des Dokumenten-Designers öffnen")})
-	}
-	attachAreaFrame(b, &areaFrame{Key: designSlidePage, Acts: acts})
 }
 
 // designSlideSaveBody: Anfrage von POST /design/d/{id}/save.
