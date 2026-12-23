@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -231,5 +232,65 @@ func TestMessengerOutboxIntegration(t *testing.T) {
 	m.h.messengerSendDue(m.ctx)
 	if m.linkCount(uid) != 0 {
 		t.Fatal("unerreichbarer Chat muss die Kopplung lösen")
+	}
+}
+
+// Firmenlogo im Bot (0.82.377): einmal zur Begrüßung (nach dem Koppeln, /start und /hilfe ohne Kopplung), sonst nie.
+func TestMessengerLogoIntegration(t *testing.T) {
+	m := newMsgrEnv(t)
+	t.Cleanup(func() { _, _ = m.pool.Exec(context.Background(), `DELETE FROM app_settings WHERE key = $1`, keyMessengerLogo) })
+	m.exec(`DELETE FROM app_settings WHERE key = $1`, keyMessengerLogo) // Vorgabe: an
+	setTestBranding(t, writeTestLogo(t, 300, 150))
+	alice := m.user("ml", "viewer", false)
+	photos := func() int { return len(m.fake.PhotoList()) }
+
+	// fremder Chat: /start und /hilfe bekommen Logo und Text, eine andere Nachricht nur Text
+	m.send(m.chat("lgA"), "/start")
+	if photos() != 1 || m.last() != messenger.Bot("de", "needpair") {
+		t.Fatalf("/start ohne Kopplung: Bilder %d, Antwort %q", photos(), m.last())
+	}
+	m.send(m.chat("lgB"), "/hilfe")
+	if photos() != 2 {
+		t.Fatalf("/hilfe ohne Kopplung: Bilder %d", photos())
+	}
+	m.send(m.chat("lgC"), "hallo")
+	if photos() != 2 {
+		t.Fatalf("normaler Text darf kein Logo auslösen: Bilder %d", photos())
+	}
+
+	// falscher Code: kein Logo; richtiger Code: Logo vor dem Begrüßungstext
+	ca := m.chat("lgD")
+	m.send(ca, "/start ABCDEFGH")
+	if photos() != 2 || m.last() != messenger.Bot("de", "badcode") {
+		t.Fatalf("falscher Code: Bilder %d, Antwort %q", photos(), m.last())
+	}
+	m.send(ca, "/start "+m.code(alice, 10*time.Minute, false))
+	if photos() != 3 || m.linkCount(alice) != 1 || m.last() != messenger.Bot("de", "paired") {
+		t.Fatalf("Kopplung: Bilder %d, Antwort %q", photos(), m.last())
+	}
+
+	// Benachrichtigungen und Befehle der gekoppelten Person: nie ein Logo
+	m.send(ca, "/hilfe")
+	m.send(ca, "/status")
+	if photos() != 3 {
+		t.Fatalf("gekoppelt: kein Logo, Bilder %d", photos())
+	}
+
+	// Schalter aus
+	m.exec(`INSERT INTO app_settings (key, value) VALUES ($1, '0') ON CONFLICT (key) DO UPDATE SET value = '0'`, keyMessengerLogo)
+	m.send(m.chat("lgE"), "/start")
+	bob := m.user("ml2", "viewer", false)
+	m.send(m.chat("lgF"), "/start "+m.code(bob, 10*time.Minute, false))
+	if photos() != 3 || m.linkCount(bob) != 1 || m.last() != messenger.Bot("de", "paired") {
+		t.Fatalf("Schalter aus: Bilder %d, Antwort %q", photos(), m.last())
+	}
+
+	// Fehler beim Bild: Text kommt trotzdem
+	m.exec(`UPDATE app_settings SET value = '1' WHERE key = $1`, keyMessengerLogo)
+	m.fake.FailPhotoErr = errors.New("Telegram nicht erreichbar")
+	carol := m.user("ml3", "viewer", false)
+	m.send(m.chat("lgG"), "/start "+m.code(carol, 10*time.Minute, false))
+	if photos() != 3 || m.linkCount(carol) != 1 || m.last() != messenger.Bot("de", "paired") {
+		t.Fatalf("Bildfehler: Bilder %d, Antwort %q", photos(), m.last())
 	}
 }

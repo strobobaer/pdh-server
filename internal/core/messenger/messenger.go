@@ -67,6 +67,13 @@ type Channel interface {
 	Updates(ctx context.Context, offset int64, waitSec int) ([]Update, error)
 }
 
+// PhotoSender ist ein Anbieter, der ein Bild senden kann (Telegram: sendPhoto). Optional: wer es nicht kann,
+// bekommt nur den Text.
+type PhotoSender interface {
+	// SendPhoto sendet ein JPEG-Bild still (ohne Ton) an eine Adresse und liefert die Kennung der Nachricht.
+	SendPhoto(ctx context.Context, to string, jpeg []byte) (string, error)
+}
+
 // SendError beschreibt einen Anbieterfehler ohne Zugangsdaten.
 type SendError struct {
 	Permanent  bool          // Chat gesperrt/unbekannt: Kopplung lösen, nicht wiederholen

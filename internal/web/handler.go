@@ -991,6 +991,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/design", h.DesignWorkplace)
 	r.Get("/design/check", h.DesignCheck)
 	r.Post("/design/migrate", h.DesignMigrate)          // Bestandsmigration: Vorlagen ins neue Format übernehmen (design_migrate.go)
+	r.Post("/design/migrate/force", h.DesignMigrateForce) // Trotzdem umwandeln: nur nach Vorschau der Abweichungen und mit Bestätigung
 	r.Post("/design/migrate/hide", h.DesignMigrateHide) // Schalter „Alte Editoren ausblenden“ (nur wenn alles migriert und aktiv)
 	r.Post("/design/d/{id}/assets", h.DesignAssetUpload)
 	r.Get("/design/assets/{id}", h.DesignAssetFile)

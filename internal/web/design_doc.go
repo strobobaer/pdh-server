@@ -56,7 +56,8 @@ func (h *Handler) docEditorLegacy(ctx context.Context) bool {
 }
 
 // docDesignable: kann der neue Editor diese Definition verlustfrei bearbeiten? Leer = ja, sonst der Grund (deutsch). Eine Ableitung der
-// Firmenvorlage, eine Firmenvorlage mit gesperrten Teilen und mehrere Master (Kopf und Fuß je Seitenart) bearbeitest du im bisherigen Editor.
+// Firmenvorlage und Seiten mit verschiedenen Mastern (Kopf und Fuß je Seitenart) bearbeitest du im bisherigen Editor. Eine Firmenvorlage mit
+// gesperrten Teilen geht nur, solange keine Ableitung darauf aufbaut (docLockGuard, braucht die Datenbank).
 func docDesignable(doc *document.Document, def document.Definition) string {
 	cls := document.DesignKind(document.Kind(doc.Kind))
 	if cls == "" {
@@ -65,20 +66,13 @@ func docDesignable(doc *document.Document, def document.Definition) string {
 	if doc.BaseID != "" {
 		return "Eine Ableitung der Firmenvorlage bearbeitest du im bisherigen Editor."
 	}
-	if len(def.Locked) > 0 {
-		return "Diese Firmenvorlage hat gesperrte Teile; sie lässt sich nur im bisherigen Editor bearbeiten."
-	}
 	switch cls {
 	case document.DesignCanvas:
-		if len(def.Masters) != 1 || len(def.Pages) == 0 {
-			return "Dieses Dokument hat mehrere Master (Kopf und Fuß); es lässt sich nur im bisherigen Editor bearbeiten."
+		if len(def.Pages) == 0 || len(def.Masters) == 0 {
+			return "Dieses Dokument hat keine Seiten oder keinen Master; es lässt sich nur im bisherigen Editor bearbeiten."
 		}
-		for _, pg := range def.Pages {
-			for _, e := range pg.Body {
-				if e.Lock {
-					return "Diese Firmenvorlage hat gesperrte Teile; sie lässt sich nur im bisherigen Editor bearbeiten."
-				}
-			}
+		if designMasterIdx(def) < 0 {
+			return "Dieses Dokument hat mehrere Master (Kopf und Fuß); es lässt sich nur im bisherigen Editor bearbeiten."
 		}
 	case document.DesignPlan:
 		if def.Plan == nil {
@@ -92,6 +86,42 @@ func docDesignable(doc *document.Document, def document.Definition) string {
 	return ""
 }
 
+// docHasLocks: trägt die Definition gesperrte Teile (Sperrliste oder gesperrte Objekte)?
+func docHasLocks(def document.Definition) bool {
+	if len(def.Locked) > 0 {
+		return true
+	}
+	for _, pg := range def.Pages {
+		for _, e := range pg.Body {
+			if e.Lock {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// docLockGuard: eine Firmenvorlage mit gesperrten Teilen ändert der Designer nur, solange keine Ableitung darauf aufbaut. Sonst
+// bekämen die Ableitungen mit neuen Kennungen an den gesperrten Objekten „Basis geändert – bitte prüfen“. Leer = erlaubt.
+func docLockGuard(ctx context.Context, q document.Q, doc *document.Document, def document.Definition) string {
+	if doc.BaseID != "" || !docHasLocks(def) {
+		return ""
+	}
+	var n int
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM documents WHERE base_document_id = $1::uuid`, doc.ID).Scan(&n); err != nil || n > 0 {
+		return "Diese Firmenvorlage hat gesperrte Teile und es bauen Ableitungen darauf auf; sie lässt sich nur im bisherigen Editor bearbeiten."
+	}
+	return ""
+}
+
+// docDesignableFor: docDesignable samt Prüfung der gesperrten Teile gegen die Ableitungen.
+func (h *Handler) docDesignableFor(ctx context.Context, q document.Q, doc *document.Document, def document.Definition) string {
+	if why := docDesignable(doc, def); why != "" {
+		return why
+	}
+	return docLockGuard(ctx, q, doc, def)
+}
+
 // docEditHref: wohin „Bearbeiten“ eines Entwurfs führt – auf die Seite des Designers, im Rückfall, ohne das Recht dort oder bei einer
 // Definition, die der neue Editor nicht kennt, in den alten Editor.
 func (h *Handler) docEditHref(r *http.Request, doc *document.Document, def *document.Definition) string {
@@ -102,7 +132,7 @@ func (h *Handler) docEditHref(r *http.Request, doc *document.Document, def *docu
 	if ok, _ := h.docCan(r, doc, dactEdit); !ok || !h.designHas(r, permDesignEdit, doc) {
 		return old
 	}
-	if def != nil && docDesignable(doc, *def) != "" {
+	if def != nil && h.docDesignableFor(r.Context(), h.db, doc, *def) != "" {
 		return old
 	}
 	return "/design/d/" + doc.ID + "/edit"
@@ -167,7 +197,8 @@ func mergeDocCanvas(old document.Definition, in docSaveIn) (document.Definition,
 	if err != nil {
 		return old, err
 	}
-	if len(def.Masters) != 1 {
+	mi := designMasterIdx(def)
+	if mi < 0 {
 		return old, errors.New("Dieses Dokument hat mehrere Master (Kopf und Fuß); es lässt sich nur im bisherigen Editor bearbeiten.")
 	}
 	if len(in.Pages) < 1 || len(in.Pages) > designFormMaxPages {
@@ -180,7 +211,7 @@ func mergeDocCanvas(old document.Definition, in docSaveIn) (document.Definition,
 		}
 		return out
 	}
-	m := &def.Masters[0]
+	m := &def.Masters[mi]
 	pages := make([]document.Page, 0, len(in.Pages))
 	for i, pg := range in.Pages {
 		body := conv(pg.Body)
@@ -306,7 +337,7 @@ func (h *Handler) DesignDocSave(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": tr(lang, msgProtoStandIn)})
 		return
 	}
-	if why := docDesignable(doc, rev.Def); why != "" {
+	if why := h.docDesignableFor(r.Context(), h.db, doc, rev.Def); why != "" {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": tr(lang, why)})
 		return
 	}
@@ -413,7 +444,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := h.requestLang(r)
 	old := "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/edit?alt=1"
-	if h.docEditorLegacy(r.Context()) || docDesignable(doc, rev.Def) != "" {
+	if h.docEditorLegacy(r.Context()) || h.docDesignableFor(r.Context(), h.db, doc, rev.Def) != "" {
 		http.Redirect(w, r, old, http.StatusSeeOther)
 		return
 	}
@@ -457,7 +488,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 		for _, k := range sortedKeys(info.Catalog.Photos) {
 			photos = append(photos, map[string]string{"key": k, "label": tr(lang, info.Catalog.Photos[k])})
 		}
-		mst := def.Masters[0]
+		mst := designMasterOf(def)
 		boot["profile"] = "doc"
 		boot["insert"] = h.designInsertBoot(lang, doc)
 		boot["format"] = map[string]float64{"w": def.Format.W, "h": def.Format.H}

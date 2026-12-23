@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -44,16 +45,21 @@ type tgResp struct {
 
 // call ruft eine Methode auf. Fehlertexte enthalten nie Token oder Adresse mit Token.
 func (t *Telegram) call(ctx context.Context, method string, params any, out any) error {
+	body, _ := json.Marshal(params)
+	return t.post(ctx, method, "application/json", bytes.NewReader(body), out)
+}
+
+// post sendet einen fertigen Anfragekörper und wertet die Antwort aus (gemeinsam für JSON und Datei-Upload).
+func (t *Telegram) post(ctx context.Context, method, contentType string, body io.Reader, out any) error {
 	base := t.Base
 	if base == "" {
 		base = TelegramBase
 	}
-	body, _ := json.Marshal(params)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/bot"+t.Token+"/"+method, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/bot"+t.Token+"/"+method, body)
 	if err != nil {
 		return &SendError{Msg: "Telegram: Anfrage nicht möglich"}
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	cl := t.HTTP
 	if cl == nil {
 		cl = http.DefaultClient
@@ -88,6 +94,29 @@ func (t *Telegram) call(ctx context.Context, method string, params any, out any)
 		return json.Unmarshal(r.Result, out)
 	}
 	return nil
+}
+
+// SendPhoto lädt ein JPEG-Bild hoch (sendPhoto, multipart): PDH muss dafür nicht öffentlich erreichbar sein.
+func (t *Telegram) SendPhoto(ctx context.Context, to string, jpeg []byte) (string, error) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("chat_id", to)
+	_ = mw.WriteField("disable_notification", "true")
+	fw, err := mw.CreateFormFile("photo", "logo.jpg")
+	if err != nil {
+		return "", &SendError{Msg: "Telegram: Anfrage nicht möglich"}
+	}
+	_, _ = fw.Write(jpeg)
+	if mw.Close() != nil {
+		return "", &SendError{Msg: "Telegram: Anfrage nicht möglich"}
+	}
+	var m struct {
+		MessageID int64 `json:"message_id"`
+	}
+	if err := t.post(ctx, "sendPhoto", mw.FormDataContentType(), &buf, &m); err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(m.MessageID, 10), nil
 }
 
 func cleanDesc(s, token string) string {

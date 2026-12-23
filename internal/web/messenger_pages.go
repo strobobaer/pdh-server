@@ -275,6 +275,7 @@ type MessengerAdminData struct {
 	Notice, Err                     string
 	CanSetup, CanBlock, CanView     bool
 	Enabled, HasToken, ShowTitles   bool
+	SendLogo                        bool // Firmenlogo im Bot senden (messenger.send_logo)
 	Bot, State, LastPoll, LastCheck string
 	LastError                       string
 	Active, Blocked                 int
@@ -304,6 +305,7 @@ func (h *Handler) MessengerAdminPage(w http.ResponseWriter, r *http.Request) {
 	d := MessengerAdminData{BaseData: h.baseData(r, "messenger", "Messenger", "Messenger"),
 		CanSetup: canSetup, CanBlock: canBlock, CanView: canView || canSetup || canBlock,
 		Notice: q.Get("ok"), Err: q.Get("err")}
+	d.SendLogo = h.msgrLogoOn(ctx)
 	row, err := h.msgrLoadChannel(ctx, messenger.KindTelegram)
 	if err != nil {
 		d.Err = "load"
@@ -485,6 +487,14 @@ func (h *Handler) MessengerOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := h.db.Exec(r.Context(), `UPDATE messenger_channels SET show_titles = $2, updated_at = now() WHERE kind = $1`, messenger.KindTelegram, r.FormValue("show_titles") == "1"); err != nil {
+		h.msgrAdminBack(w, r, "err", "failed")
+		return
+	}
+	logo := "0"
+	if r.FormValue("send_logo") == "1" {
+		logo = "1"
+	}
+	if err := h.setAppSetting(r.Context(), keyMessengerLogo, logo); err != nil {
 		h.msgrAdminBack(w, r, "err", "failed")
 		return
 	}

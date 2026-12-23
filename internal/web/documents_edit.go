@@ -371,7 +371,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 	if rev.EditedAt != nil {
 		d.Edited = rev.EditedAt.Format(time.RFC3339Nano)
 	}
-	d.InDesigner = document.DesignKind(document.Kind(doc.Kind)) == document.DesignCanvas && !h.docEditorLegacy(r.Context()) && formDraftRev(doc) == rev.Rev && docDesignable(doc, rev.Def) == ""
+	d.InDesigner = document.DesignKind(document.Kind(doc.Kind)) == document.DesignCanvas && !h.docEditorLegacy(r.Context()) && formDraftRev(doc) == rev.Rev && h.docDesignableFor(r.Context(), h.db, doc, rev.Def) == ""
 	for _, p := range docEditParts {
 		d.Teile = append(d.Teile, docEditPart{p.Key, tr(d.Lang, p.Label)})
 	}

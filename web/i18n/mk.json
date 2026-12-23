@@ -6810,5 +6810,17 @@
  "Kein späterer Eintrag in der Merkliste.": "Нема следен запис во историјата.",
  "Zur zuletzt geöffneten Seite zurück (Alt+Umschalt+←)": "Назад до претходно отворената страница (Alt+Shift+Лево)",
  "Wieder vor zur Seite, von der du zurückgesprungen bist (Alt+Umschalt+→)": "Повторно напред до страницата од која си се вратил (Alt+Shift+Десно)",
- "Die letzten 20 Seiten dieser Sitzung – ein Klick springt dorthin (Alt+Umschalt+↓)": "Последните 20 страници од оваа сесија - со клик скокаш таму (Alt+Shift+Долу)"
+ "Die letzten 20 Seiten dieser Sitzung – ein Klick springt dorthin (Alt+Umschalt+↓)": "Последните 20 страници од оваа сесија - со клик скокаш таму (Alt+Shift+Долу)",
+ "Hier übernimmst du bestehende Vorlagen ins neue Format. Das PDH rechnet jede Vorlage um und prüft, dass sie danach unverändert aussieht und gleich druckt; sonst bleibt sie unberührt und steht mit dem Grund in der Liste. Scheitert nur diese Prüfung, zeigt dir die Liste die Unterschiede, und du kannst die Vorlage nach deiner Bestätigung trotzdem umwandeln. Freigegebenes wird nie überschrieben: Es entsteht eine neue Revision im Entwurf, die du wie gewohnt prüfst und freigibst.": "Овде ги преземаш постојните шаблони во новиот формат. PDH го претвора секој шаблон и проверува дали потоа изгледа и се печати исто; инаку останува недопрен и стои во листата со причината. Ако не успее само оваа проверка, листата ти ги покажува разликите и по твоето потврдување можеш сепак да го претвориш шаблонот. Одобреното никогаш не се пребришува: се создава нова ревизија како нацрт, која ја проверуваш и ја одобруваш како и обично.",
+ "Trotzdem umwandeln (Vorschau)": "Претвори сепак (преглед)",
+ "So würde sich die Vorlage ändern. Die freigegebene Fassung bleibt unverändert; es entsteht ein Entwurf, den du prüfst und freigibst.": "Вака би се променил шаблонот. Одобрената верзија останува непроменета; се создава нацрт што го проверуваш и го одобруваш.",
+ "Ich habe die Unterschiede gesehen und will die Vorlage trotzdem umwandeln.": "Ги видов разликите и сакам сепак да го претворам шаблонот.",
+ "Trotzdem umwandeln": "Претвори сепак",
+ "Ohne Bestätigung wird nichts umgewandelt.": "Без потврда ништо не се претвора.",
+ "Offene Angaben der Prüfung vor der Freigabe": "Отворени ставки од проверката пред одобрување",
+ "Dieses Formular hat keine Seiten oder keinen Master; es lässt sich nur im bisherigen Editor bearbeiten.": "Овој формулар нема страници или нема мастер; може да се уредува само во претходниот уредувач.",
+ "Dieses Dokument hat keine Seiten oder keinen Master; es lässt sich nur im bisherigen Editor bearbeiten.": "Овој документ нема страници или нема мастер; може да се уредува само во претходниот уредувач.",
+ "Diese Firmenvorlage hat gesperrte Teile und es bauen Ableitungen darauf auf; sie lässt sich nur im bisherigen Editor bearbeiten.": "Овој шаблон на фирмата има заклучени делови и врз него се засноваат изведби; може да се уредува само во претходниот уредувач.",
+ "Die Angaben fehlen; die mitgelieferten werden ergänzt (Ausgabe wie bisher).": "Податоците недостасуваат; испорачаните ќе се дополнат (излез како досега).",
+ "Gleichheitsnachweis nicht erbracht: die Vorgabe des Schichtplans weicht ab.": "Доказот за еднаквост не е даден: стандардот на планот за смени отстапува."
 }

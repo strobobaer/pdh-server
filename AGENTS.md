@@ -387,6 +387,10 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
   `docs/superpowers/notes/2026-12-23-stand-0-82-367.md`.
 - **Designer Paket 6 (0.82.358):** Alte Editoren, Rückfall-Schalter und `label_templates` bleiben, bis der Anwender nach der Browserabnahme
   das Entfernen freigibt.
+- **Designer-Umwandlungspaket (0.82.376, Branch `designer-umwandlung`, lokal):** Übernahme wandelt jetzt auch mehrere Master (alle Seiten nutzen
+  einen), Firmenvorlagen mit Sperren ohne Ableitung und Plan/Mail ohne Angaben um; scheitert der Gleichheitsnachweis, bietet die Karte „Trotzdem
+  umwandeln (Vorschau)“ mit Bestätigung. Bleiben im alten Weg: Ableitungen, Seiten mit verschiedenen Mastern, gesperrte Firmenvorlage mit
+  Ableitungen, Revision in Prüfung. Offen: Browserabnahme der Karte, Designer mit Sperranzeige/Basisauflösung für Ableitungen.
 - **Beauftragt, in eigenen Zweigen (VERSION-Zuteilung):** 0.82.368 Stammseiten im Rastermodus (`stamm-raster`), 0.82.369 Telegram M2 + QR-Code
   „Meine Kanäle“ (`telegram-m2`; nur Telegram, WhatsApp wird nicht gebaut), 0.82.370 Datennetz: nicht verbundene Server löschen
   (`datennetz-loeschen`), 0.82.371 Designer vervollständigen (`designer-voll`), 0.82.372 Aufklappteile überall (`aufklapp-alle`),

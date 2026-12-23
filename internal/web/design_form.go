@@ -51,16 +51,51 @@ func (h *Handler) formEditorLegacy(ctx context.Context) bool {
 }
 
 // formDesignable: kann der neue Editor diese Definition verlustfrei bearbeiten? Leer = ja, sonst der Grund (deutsch).
-// Eine Ableitung (gesperrte Teile der Firmenvorlage) und mehrere Master (Kopf und Fuß je Seitenart) bearbeitest du im
-// bisherigen Editor.
+// Eine Ableitung (gesperrte Teile der Firmenvorlage) und Seiten mit verschiedenen Mastern (Kopf und Fuß je Seitenart)
+// bearbeitest du im bisherigen Editor. Mehrere Master gehen, solange alle Seiten denselben Master nutzen (die übrigen
+// bleiben unberührt).
 func formDesignable(doc *document.Document, def document.Definition) string {
 	switch {
 	case doc.BaseID != "":
 		return "Eine Ableitung der Firmenvorlage bearbeitest du im bisherigen Editor."
-	case len(def.Masters) != 1 || len(def.Pages) == 0:
+	case len(def.Pages) == 0 || len(def.Masters) == 0:
+		return "Dieses Formular hat keine Seiten oder keinen Master; es lässt sich nur im bisherigen Editor bearbeiten."
+	case designMasterIdx(def) < 0:
 		return "Dieses Formular hat mehrere Master (Kopf und Fuß); es lässt sich nur im bisherigen Editor bearbeiten."
 	}
 	return ""
+}
+
+// designMasterIdx: der Master, den die Zeichenfläche bearbeitet. Bei einem Master der einzige; bei mehreren der, den alle
+// Seiten nutzen (die anderen bleiben unberührt). -1 = Seiten nutzen verschiedene Master oder die Zuordnung stimmt nicht.
+func designMasterIdx(def document.Definition) int {
+	switch {
+	case len(def.Masters) == 0 || len(def.Pages) == 0:
+		return -1
+	case len(def.Masters) == 1:
+		return 0
+	}
+	key := def.Pages[0].Master
+	for _, p := range def.Pages {
+		if p.Master != key {
+			return -1
+		}
+	}
+	idx := -1
+	for i, m := range def.Masters {
+		if m.Key == key {
+			if idx >= 0 {
+				return -1
+			}
+			idx = i
+		}
+	}
+	return idx
+}
+
+// designMasterOf: der Master der Zeichenfläche (bei unklarer Zuordnung der erste).
+func designMasterOf(def document.Definition) document.Master {
+	return def.Masters[max(designMasterIdx(def), 0)]
 }
 
 // formDraftRev: die offene Revision im Entwurf (0 = keine).
@@ -185,8 +220,9 @@ func formBody(def document.Definition) (pages [][]protocol.Element, header, foot
 		pages = append(pages, formKernListUsed("e", pi, pg.Body, seen))
 	}
 	if len(def.Masters) > 0 {
-		header = formKernListUsed("h", 0, def.Masters[0].Header, seen)
-		footer = formKernListUsed("f", 0, def.Masters[0].Footer, seen)
+		m := designMasterOf(def)
+		header = formKernListUsed("h", 0, m.Header, seen)
+		footer = formKernListUsed("f", 0, m.Footer, seen)
 	}
 	return pages, header, footer
 }
@@ -221,8 +257,9 @@ func formOldIDs(def document.Definition) map[string]protocol.Element {
 		add(pages[pi], def.Pages[pi].Body)
 	}
 	if len(def.Masters) > 0 {
-		add(header, def.Masters[0].Header)
-		add(footer, def.Masters[0].Footer)
+		m := designMasterOf(def)
+		add(header, m.Header)
+		add(footer, m.Footer)
 	}
 	return out
 }
@@ -273,7 +310,8 @@ func mergeFormDefinition(old document.Definition, in formSaveIn, locked map[stri
 	if err != nil {
 		return old, err
 	}
-	if len(def.Masters) != 1 {
+	mi := designMasterIdx(def)
+	if mi < 0 {
 		return old, errors.New("Dieses Formular hat mehrere Master (Kopf und Fuß); es lässt sich nur im bisherigen Editor bearbeiten.")
 	}
 	if len(in.Pages) < 1 || len(in.Pages) > designFormMaxPages {
@@ -304,7 +342,7 @@ func mergeFormDefinition(old document.Definition, in formSaveIn, locked map[stri
 		}
 		return out
 	}
-	m := &def.Masters[0]
+	m := &def.Masters[mi]
 	pages := make([]document.Page, 0, len(in.Pages))
 	for _, pg := range in.Pages {
 		if k, ok := check(pg.Body); !ok {
@@ -431,7 +469,7 @@ func (h *Handler) DesignFormEdit(w http.ResponseWriter, r *http.Request) {
 	for _, t := range docInputRefTargets {
 		refTargets = append(refTargets, map[string]string{"key": t[0], "label": tr(lang, t[1])})
 	}
-	mst := def.Masters[0]
+	mst := designMasterOf(def)
 	edited := ""
 	if rev.EditedAt != nil {
 		edited = rev.EditedAt.Format(time.RFC3339Nano)

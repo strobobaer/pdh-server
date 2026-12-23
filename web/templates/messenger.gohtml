@@ -68,8 +68,10 @@
   </div>
   <form method="post" action="/admin/messenger/telegram/options" class="mg-row">
     <label><input type="checkbox" name="show_titles" value="1" {{if .ShowTitles}}checked{{end}}> Titel in Nachrichten zeigen</label>
+    <label><input type="checkbox" name="send_logo" value="1" {{if .SendLogo}}checked{{end}}> Firmenlogo im Bot senden</label>
     <button class="btn btn-small" type="submit">Speichern</button>
-    <span class="mg-sub">Vorgabe aus: Nachrichten nennen nur die Art des Vorgangs und den Link. Ein Titel kann Betriebsgeheimnisse enthalten und liegt dann bei Telegram im Ausland.</span>
+    <span class="mg-sub">Titel: Vorgabe aus. Nachrichten nennen dann nur die Art des Vorgangs und den Link. Ein Titel kann Betriebsgeheimnisse enthalten und liegt dann bei Telegram im Ausland.</span>
+    <span class="mg-sub">Firmenlogo: Vorgabe an. Das Logo aus Verwaltung → Erscheinungsbild kommt einmal zur Begrüßung (nach dem Koppeln und bei /start oder /hilfe ohne Kopplung), nie bei Hinweisen. Das Profilbild des Bots stellen Sie selbst bei @BotFather ein (/setuserpic).</span>
   </form>
   {{end}}
   <p class="mg-sub" style="margin-top:var(--sp-3, 12px)"><i class="ti ti-shield-lock"></i> Datenschutz: Die Chat-Adresse der Person wird nur für die Zustellung gespeichert (verschlüsselt) und beim Lösen, Sperren oder Einsatzende sofort gelöscht. Telegram speichert Nachrichten auf eigenen Servern. Die Nutzung ist freiwillig; Datenschutzbeauftragte und Betriebsrat vor dem ersten Einsatz einbinden.</p>

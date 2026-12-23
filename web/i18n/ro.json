@@ -6810,5 +6810,17 @@
  "Kein späterer Eintrag in der Merkliste.": "Nicio intrare ulterioară în istoric.",
  "Zur zuletzt geöffneten Seite zurück (Alt+Umschalt+←)": "Înapoi la pagina deschisă anterior (Alt+Shift+Stânga)",
  "Wieder vor zur Seite, von der du zurückgesprungen bist (Alt+Umschalt+→)": "Din nou înainte la pagina de la care te-ai întors (Alt+Shift+Dreapta)",
- "Die letzten 20 Seiten dieser Sitzung – ein Klick springt dorthin (Alt+Umschalt+↓)": "Ultimele 20 de pagini ale acestei sesiuni - un clic sare acolo (Alt+Shift+Jos)"
+ "Die letzten 20 Seiten dieser Sitzung – ein Klick springt dorthin (Alt+Umschalt+↓)": "Ultimele 20 de pagini ale acestei sesiuni - un clic sare acolo (Alt+Shift+Jos)",
+ "Hier übernimmst du bestehende Vorlagen ins neue Format. Das PDH rechnet jede Vorlage um und prüft, dass sie danach unverändert aussieht und gleich druckt; sonst bleibt sie unberührt und steht mit dem Grund in der Liste. Scheitert nur diese Prüfung, zeigt dir die Liste die Unterschiede, und du kannst die Vorlage nach deiner Bestätigung trotzdem umwandeln. Freigegebenes wird nie überschrieben: Es entsteht eine neue Revision im Entwurf, die du wie gewohnt prüfst und freigibst.": "Aici preiei șabloanele existente în formatul nou. PDH convertește fiecare șablon și verifică dacă arată și se tipărește la fel; altfel rămâne neatins și apare în listă cu motivul. Dacă eșuează doar această verificare, lista îți arată diferențele, iar după confirmarea ta poți converti totuși șablonul. Ce este aprobat nu se suprascrie niciodată: apare o revizie nouă ca schiță, pe care o verifici și o aprobi ca de obicei.",
+ "Trotzdem umwandeln (Vorschau)": "Convertește totuși (previzualizare)",
+ "So würde sich die Vorlage ändern. Die freigegebene Fassung bleibt unverändert; es entsteht ein Entwurf, den du prüfst und freigibst.": "Așa s-ar schimba șablonul. Versiunea aprobată rămâne neschimbată; apare o schiță pe care o verifici și o aprobi.",
+ "Ich habe die Unterschiede gesehen und will die Vorlage trotzdem umwandeln.": "Am văzut diferențele și vreau să convertesc totuși șablonul.",
+ "Trotzdem umwandeln": "Convertește totuși",
+ "Ohne Bestätigung wird nichts umgewandelt.": "Fără confirmare nu se convertește nimic.",
+ "Offene Angaben der Prüfung vor der Freigabe": "Mențiuni deschise ale verificării înainte de aprobare",
+ "Dieses Formular hat keine Seiten oder keinen Master; es lässt sich nur im bisherigen Editor bearbeiten.": "Acest formular nu are pagini sau nu are master; poate fi editat doar în editorul anterior.",
+ "Dieses Dokument hat keine Seiten oder keinen Master; es lässt sich nur im bisherigen Editor bearbeiten.": "Acest document nu are pagini sau nu are master; poate fi editat doar în editorul anterior.",
+ "Diese Firmenvorlage hat gesperrte Teile und es bauen Ableitungen darauf auf; sie lässt sich nur im bisherigen Editor bearbeiten.": "Acest șablon al firmei are părți blocate și pe el se bazează derivări; poate fi editat doar în editorul anterior.",
+ "Die Angaben fehlen; die mitgelieferten werden ergänzt (Ausgabe wie bisher).": "Datele lipsesc; cele livrate vor fi completate (rezultat ca până acum).",
+ "Gleichheitsnachweis nicht erbracht: die Vorgabe des Schichtplans weicht ab.": "Dovada egalității nu a fost făcută: setarea implicită a planului de ture diferă."
 }

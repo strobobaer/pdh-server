@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.379] – 2026-12-23
+## [0.82.382] – 2026-12-23
 
 ### Neu
 
@@ -19,6 +19,33 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 
 - Klassischer Rahmen: Die Kopfleiste hat links die Verlaufspfeile; bei wenig Platz blenden sie sich als Erstes aus.
+## [0.82.381] – 2026-12-23
+
+### Neu
+
+- Designer-Übernahme: Mehrere Master gehen jetzt, solange alle Seiten denselben nutzen; die übrigen Master bleiben unberührt.
+- Designer-Übernahme: Eine Firmenvorlage mit gesperrten Teilen wird übernommen, solange keine Ableitung darauf aufbaut (die Sperren bleiben erhalten).
+- Designer-Übernahme: Ein Schichtplan oder eine Mail ohne Angaben bekommt im Entwurf die mitgelieferten Angaben ergänzt; gedruckt und versendet wird wie bisher.
+- Designer-Übernahme: Scheitert nur der Gleichheitsnachweis, zeigt die Liste unter „Trotzdem umwandeln (Vorschau)“ Zeile für Zeile, was sich ändern würde; nach deiner Bestätigung entsteht ein Entwurf, die freigegebene Revision bleibt unverändert.
+
+### Geändert
+
+- Designer-Übernahme: Vorlagen, die der Designer nicht bearbeiten kann (zum Beispiel Ableitungen), gelten nie als übernommen, auch wenn sie schon Kennungen tragen; so lassen sich die alten Editoren nicht ausblenden, solange eine Vorlage nur dort zu bearbeiten ist.
+- Designer-Übernahme: Ein Dokument ohne Revision hält die Übernahme nicht mehr auf.
+## [0.82.380] – 2026-12-23
+
+### Neu
+
+- Telegram-Bot mit Firmenlogo: Das Firmenlogo schickt der Bot einmal zur Begrüßung – nach dem Koppeln und bei /start oder /hilfe ohne Kopplung, nie bei Hinweisen. Unter Verwaltung → Messenger lässt sich das mit „Firmenlogo im Bot senden“ ausschalten; ohne Logo oder bei einem Fehler bleibt es beim Text.
+## [0.82.378] – 2026-12-23
+
+### Neu
+
+- Neues Skript `scripts/setup-claude-access.sh`: richtet auf einem Server einen eingeschränkten Zugang für den KI-Assistenten ein (nur lesen, drei Dienste neu starten) und nimmt ihn mit `--entfernen` wieder zurück.
+
+### Behoben
+
+- Die neuen Grafana-Dashboards (Vorgänge, Anlagen & Energie, Betrieb, Personen & Zeit) zeigen wieder Werte: Der Typ der Datenquelle war falsch eingetragen, nach dem Update ist ein Neustart von Grafana nötig.
 
 ## [0.82.375] – 2026-12-23
 
