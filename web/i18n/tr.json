@@ -6798,5 +6798,17 @@
  "Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.": "Kapalı: hiçbir şey değişmez. Açık: bir kaydın tüm satırı seviyesinin rengini alır (yazı okunaklı kalsın diye satır zeminiyle karıştırılır). Tamamlanan kayıtlar her zaman yeşildir – asla kırmızı değil.",
  "Farbe des Farbschemas (Vorgabe)": "Renk şemasının rengi (varsayılan)",
  "Stärke (Transparenz) in Prozent": "Yoğunluk (şeffaflık) yüzde olarak",
- "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Yoğunluk: 5 = çok hafif, 60 = güçlü. Varsayılan: kritik ve yüksek kırmızı (kritik daha güçlü), orta ve düşük renksiz."
+ "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Yoğunluk: 5 = çok hafif, 60 = güçlü. Varsayılan: kritik ve yüksek kırmızı (kritik daha güçlü), orta ve düşük renksiz.",
+ "Vor": "İleri",
+ "Zurück zu": "Geri:",
+ "Vor zu": "İleri:",
+ "Zurück (kein früherer Eintrag)": "Geri (önceki kayıt yok)",
+ "Vor (kein späterer Eintrag)": "İleri (sonraki kayıt yok)",
+ "Zuletzt geöffnet": "Son açılanlar",
+ "Noch nichts gemerkt": "Henüz bir şey kaydedilmedi",
+ "Kein früherer Eintrag in der Merkliste.": "Geçmişte önceki kayıt yok.",
+ "Kein späterer Eintrag in der Merkliste.": "Geçmişte sonraki kayıt yok.",
+ "Zur zuletzt geöffneten Seite zurück (Alt+Umschalt+←)": "En son açılan sayfaya geri dön (Alt+Shift+Sol)",
+ "Wieder vor zur Seite, von der du zurückgesprungen bist (Alt+Umschalt+→)": "Geri döndüğün sayfaya tekrar ileri git (Alt+Shift+Sağ)",
+ "Die letzten 20 Seiten dieser Sitzung – ein Klick springt dorthin (Alt+Umschalt+↓)": "Bu oturumun son 20 sayfası - tıklayınca oraya gider (Alt+Shift+Aşağı)"
 }

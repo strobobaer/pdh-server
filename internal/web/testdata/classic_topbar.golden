@@ -1,5 +1,6 @@
 <div class="topbar">
     <button type="button" class="sidebar-toggle topbar-burger" onclick="pdhNav()" aria-label="Navigation öffnen" title="Navigation"><i class="ti ti-menu-2"></i></button>
+    <span class="pdh-hist" role="group" aria-label="Zuletzt geöffnet" data-tb-hide="7"><button type="button" class="pdh-hist-btn" data-hist="back" aria-disabled="true" aria-label="Zurück" title="Zurück (kein früherer Eintrag)"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><button type="button" class="pdh-hist-btn" data-hist="fwd" aria-disabled="true" aria-label="Vor" title="Vor (kein späterer Eintrag)"><i class="ti ti-arrow-right" aria-hidden="true"></i></button><button type="button" class="pdh-hist-btn" data-hist="list" aria-haspopup="menu" aria-expanded="false" aria-label="Zuletzt geöffnet" title="Zuletzt geöffnet (Alt+Umschalt+↓)"><i class="ti ti-history" aria-hidden="true"></i></button></span>
     <span class="topbar-path">PDH /</span>
     <span class="topbar-cur">Server-Einstellungen</span>
     <div style="margin-left:auto;display:flex;align-items:center;gap:6px">

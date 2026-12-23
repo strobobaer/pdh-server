@@ -1461,3 +1461,21 @@ li.wt-leaf.is-done:not(.on) > .wt-row,
 /* Statistik: Bereichsüberschrift über den Kacheln */
 .st-area{grid-column:1/-1;font-size:var(--fs-md,15px);font-weight:600;color:var(--muted);margin:10px 0 0;padding-bottom:4px;border-bottom:1px solid var(--border)}
 .st-area:first-child{margin-top:0}
+
+/* Merkliste der zuletzt geöffneten Seiten (pdh-history.js, 0.82.379): Pfeile neben dem Logo und Liste „Zuletzt geöffnet“ */
+.pdh-hist{display:inline-flex;align-items:center;gap:2px;flex:none}
+.pdh-hist-btn{width:28px;height:28px;display:inline-grid;place-items:center;padding:0;border:0;border-radius:var(--r-m);background:none;color:var(--text);font-size:var(--fs-lg);cursor:pointer}
+.pdh-hist-btn:hover{background:var(--fill-hover)}
+.pdh-hist-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.pdh-hist-btn[aria-disabled="true"]{color:var(--muted);opacity:.45;cursor:default}
+.pdh-hist-btn[aria-disabled="true"]:hover{background:none}
+html.pdh-embedded .pdh-hist{display:none}
+@media (max-width:480px){.ft-top .pdh-hist{display:none}}
+.pdh-hist-pop{position:fixed;z-index:450;min-width:260px;max-width:min(420px,calc(100vw - 16px));max-height:calc(70vh / var(--ui-scale, 1));overflow:auto;padding:var(--sp-1);background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-float)}
+.pdh-hist-head{padding:var(--sp-1) var(--sp-2);font-size:var(--fs-xs);color:var(--muted)}
+.pdh-hist-row{display:flex;align-items:center;gap:var(--sp-3);width:100%;text-align:left}
+.pdh-hist-item{padding:var(--sp-2);border:0;border-radius:var(--r-s);background:none;color:var(--text);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.pdh-hist-item:hover,.pdh-hist-item:focus-visible{background:var(--fill-hover);outline:none}
+.pdh-hist-row.on{font-weight:600;color:var(--accent)}
+.pdh-hist-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdh-hist-at{flex:none;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}

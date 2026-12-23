@@ -6798,5 +6798,17 @@
  "Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.": "Oprit: nimic nu se schimbă. Pornit: tot rândul unui caz preia culoarea nivelului său (amestecată cu fundalul, ca textul să rămână lizibil). Cazurile finalizate sunt mereu verzi – niciodată roșii.",
  "Farbe des Farbschemas (Vorgabe)": "Culoarea schemei de culori (implicit)",
  "Stärke (Transparenz) in Prozent": "Intensitate (transparență) în procente",
- "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Intensitate: 5 = foarte slabă, 60 = puternică. Implicit: critic și ridicat roșu (critic mai intens), mediu și scăzut fără culoare."
+ "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Intensitate: 5 = foarte slabă, 60 = puternică. Implicit: critic și ridicat roșu (critic mai intens), mediu și scăzut fără culoare.",
+ "Vor": "Înainte",
+ "Zurück zu": "Înapoi la",
+ "Vor zu": "Înainte la",
+ "Zurück (kein früherer Eintrag)": "Înapoi (fără intrare anterioară)",
+ "Vor (kein späterer Eintrag)": "Înainte (fără intrare ulterioară)",
+ "Zuletzt geöffnet": "Deschise recent",
+ "Noch nichts gemerkt": "Încă nu s-a reținut nimic",
+ "Kein früherer Eintrag in der Merkliste.": "Nicio intrare anterioară în istoric.",
+ "Kein späterer Eintrag in der Merkliste.": "Nicio intrare ulterioară în istoric.",
+ "Zur zuletzt geöffneten Seite zurück (Alt+Umschalt+←)": "Înapoi la pagina deschisă anterior (Alt+Shift+Stânga)",
+ "Wieder vor zur Seite, von der du zurückgesprungen bist (Alt+Umschalt+→)": "Din nou înainte la pagina de la care te-ai întors (Alt+Shift+Dreapta)",
+ "Die letzten 20 Seiten dieser Sitzung – ein Klick springt dorthin (Alt+Umschalt+↓)": "Ultimele 20 de pagini ale acestei sesiuni - un clic sare acolo (Alt+Shift+Jos)"
 }

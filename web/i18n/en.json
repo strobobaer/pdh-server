@@ -6798,5 +6798,17 @@
  "Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.": "Off: nothing changes. On: the whole row of a case takes the colour of its level (mixed with the row background so the text stays readable). Completed cases are always green – never red.",
  "Farbe des Farbschemas (Vorgabe)": "Colour scheme colour (default)",
  "Stärke (Transparenz) in Prozent": "Strength (transparency) in percent",
- "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Strength: 5 = very light, 60 = strong. Default: critical and high red (critical stronger), medium and low without colour."
+ "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Strength: 5 = very light, 60 = strong. Default: critical and high red (critical stronger), medium and low without colour.",
+ "Vor": "Forward",
+ "Zurück zu": "Back to",
+ "Vor zu": "Forward to",
+ "Zurück (kein früherer Eintrag)": "Back (no earlier entry)",
+ "Vor (kein späterer Eintrag)": "Forward (no later entry)",
+ "Zuletzt geöffnet": "Recently opened",
+ "Noch nichts gemerkt": "Nothing remembered yet",
+ "Kein früherer Eintrag in der Merkliste.": "No earlier entry in the history.",
+ "Kein späterer Eintrag in der Merkliste.": "No later entry in the history.",
+ "Zur zuletzt geöffneten Seite zurück (Alt+Umschalt+←)": "Back to the page you opened before (Alt+Shift+Left)",
+ "Wieder vor zur Seite, von der du zurückgesprungen bist (Alt+Umschalt+→)": "Forward again to the page you came back from (Alt+Shift+Right)",
+ "Die letzten 20 Seiten dieser Sitzung – ein Klick springt dorthin (Alt+Umschalt+↓)": "The last 20 pages of this session - click to jump there (Alt+Shift+Down)"
 }

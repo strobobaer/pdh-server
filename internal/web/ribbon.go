@@ -61,7 +61,7 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
 	"dashboard-edit", "areas-firm", "tree-edit", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
 	"undo", "rec-attach", "rec-reopen", "rec-open-again", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
-	"design-cmd", "planner-pdf", "person-save", "list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
+	"hist-back", "hist-fwd", "design-cmd", "planner-pdf", "person-save", "list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
 	// Inventur (stock_stocktake.go, pdh-stocktake.js)
 	"st-save", "st-book", "st-cancel", "st-scan",
 	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,
@@ -330,6 +330,16 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	viewGroups := []ribbonGroup{{Label: l("Ansicht"), Items: viewItems}}
 	if g, ok := rasterGroup(b); ok {
 		viewGroups = append(viewGroups, g)
+	}
+	if !b.IsSystemUser { // Merkliste der letzten 20 Seiten (pdh-history.js): Pfeile Zurück/Vor, Liste füllt das Skript aus dem Browser
+		hb := act("hist-back", "Zurück", "ti-arrow-left", "hist-back", "")
+		hb.Tip = l("Zur zuletzt geöffneten Seite zurück (Alt+Umschalt+←)")
+		hf := act("hist-fwd", "Vor", "ti-arrow-right", "hist-fwd", "")
+		hf.Tip = l("Wieder vor zur Seite, von der du zurückgesprungen bist (Alt+Umschalt+→)")
+		hl := act("history", "Zuletzt geöffnet", "ti-history", "", "")
+		hl.Tip = l("Die letzten 20 Seiten dieser Sitzung – ein Klick springt dorthin (Alt+Umschalt+↓)")
+		hl.Menu = []ribbonItem{{Key: "history-none", Label: l("Noch nichts gemerkt"), Icon: "ti-info-circle", Action: "noop", Disabled: true}}
+		viewGroups = append(viewGroups, ribbonGroup{Label: l("Verlauf"), Items: []ribbonItem{hb, hf, hl}})
 	}
 	tabs = append(tabs, ribbonTab{Key: "ansicht", Label: l("Ansicht"), Groups: append(viewGroups, []ribbonGroup{
 		{Label: l("Leisten"), Items: []ribbonItem{

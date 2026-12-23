@@ -6798,5 +6798,17 @@
  "Aus: nichts ändert sich. Ein: die gesamte Zeile eines Vorgangs trägt die Farbe seiner Stufe (mit dem Zeilengrund gemischt, damit die Schrift lesbar bleibt). Erledigte Vorgänge sind immer grün – nie rot.": "Исклучено: ништо не се менува. Вклучено: целиот ред на еден случај ја добива бојата на своето ниво (измешана со позадината за текстот да остане читлив). Завршените случаи се секогаш зелени – никогаш црвени.",
  "Farbe des Farbschemas (Vorgabe)": "Боја од шемата на бои (стандардно)",
  "Stärke (Transparenz) in Prozent": "Јачина (проѕирност) во проценти",
- "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Јачина: 5 = многу блага, 60 = силна. Стандардно: критично и високо црвено (критично појако), средно и ниско без боја."
+ "Stärke: 5 = sehr zart, 60 = kräftig. Vorgabe: kritisch und hoch rot (kritisch kräftiger), mittel und niedrig ohne Farbe.": "Јачина: 5 = многу блага, 60 = силна. Стандардно: критично и високо црвено (критично појако), средно и ниско без боја.",
+ "Vor": "Напред",
+ "Zurück zu": "Назад до",
+ "Vor zu": "Напред до",
+ "Zurück (kein früherer Eintrag)": "Назад (нема претходен запис)",
+ "Vor (kein späterer Eintrag)": "Напред (нема следен запис)",
+ "Zuletzt geöffnet": "Неодамна отворени",
+ "Noch nichts gemerkt": "Сè уште ништо не е запомнето",
+ "Kein früherer Eintrag in der Merkliste.": "Нема претходен запис во историјата.",
+ "Kein späterer Eintrag in der Merkliste.": "Нема следен запис во историјата.",
+ "Zur zuletzt geöffneten Seite zurück (Alt+Umschalt+←)": "Назад до претходно отворената страница (Alt+Shift+Лево)",
+ "Wieder vor zur Seite, von der du zurückgesprungen bist (Alt+Umschalt+→)": "Повторно напред до страницата од која си се вратил (Alt+Shift+Десно)",
+ "Die letzten 20 Seiten dieser Sitzung – ein Klick springt dorthin (Alt+Umschalt+↓)": "Последните 20 страници од оваа сесија - со клик скокаш таму (Alt+Shift+Долу)"
 }
