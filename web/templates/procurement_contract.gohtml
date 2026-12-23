@@ -65,7 +65,7 @@
       <td style="text-align:right">{{.Q .CalledQty}} {{.Unit}}{{if .ContractQty}}<div class="rec-sub" {{if ge .UsedPct 100}}style="color:var(--red)"{{end}}>{{.UsedPct}} %</div>{{end}}</td>
       <td style="white-space:nowrap">{{if $.CanEdit}}
         <button type="button" class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Bearbeiten" onclick="ctEdit({{.PartNumber}},{{.SupplierPartNo}},{{.In .Price}},{{.In .ContractQty}},{{.In .CalledQty}})"><i class="ti ti-edit" style="font-size:14px"></i></button>
-        <form method="post" action="/procurement/contracts/{{$c.ID}}/items/{{.ID}}/delete" style="display:inline" onsubmit="return confirm('Position entfernen?')"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen"><i class="ti ti-x" style="font-size:14px"></i></button></form>{{end}}</td>
+        <form method="post" action="/procurement/contracts/{{$c.ID}}/items/{{.ID}}/delete" style="display:inline" data-pdh-confirm="Position entfernen?"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen"><i class="ti ti-x" style="font-size:14px"></i></button></form>{{end}}</td>
     </tr>
     {{else}}<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px">Noch keine Position</td></tr>{{end}}
     </tbody>
@@ -86,7 +86,7 @@
   </div></div>
   <div style="display:flex;justify-content:flex-end"><button class="btn btn-primary btn-small" type="submit"><i class="ti ti-check"></i> Position speichern</button></div>
 </form>
-<form method="post" action="/procurement/contracts/{{$c.ID}}/delete" onsubmit="return confirm('Rahmenvertrag mit allen Positionen löschen? Kanban-Regelkreise bestellen danach ohne Vertrag.')" style="display:flex;justify-content:flex-end">
+<form method="post" action="/procurement/contracts/{{$c.ID}}/delete" data-pdh-confirm="Rahmenvertrag mit allen Positionen löschen? Kanban-Regelkreise bestellen danach ohne Vertrag." style="display:flex;justify-content:flex-end">
   <button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-trash"></i> Vertrag löschen</button>
 </form>
 <script>

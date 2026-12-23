@@ -40,7 +40,7 @@
     {{end}}
     <div class="nw-sugg-foot">
       <span>{{if .Same}}{{.SameText}}{{else if not .Rows}}Nichts Neues – alles stimmt überein.{{end}}</span>
-      {{if .CanAll}}<form method="POST" action="/admin/network/suggestions/adopt-all" style="margin:0 0 0 auto" onsubmit="return confirm('Alle Vorschläge von {{.Label}} übernehmen?')">
+      {{if .CanAll}}<form method="POST" action="/admin/network/suggestions/adopt-all" style="margin:0 0 0 auto" data-pdh-confirm="Alle Vorschläge von {{.Label}} übernehmen?">
         <input type="hidden" name="source" value="{{.Source}}">
         <input type="hidden" name="set" value="{{.SetFP}}">
         <button type="submit" class="btn btn-small btn-primary">Alle übernehmen</button></form>{{end}}

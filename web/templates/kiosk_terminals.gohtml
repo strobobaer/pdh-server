@@ -44,7 +44,7 @@
     <div class="kt-actions">
       <form method="POST" action="/core/settings/kiosk-terminals/{{.ID}}/check" onsubmit="ktBusy(this,'Prüfe…')"><button class="btn btn-small" type="submit"><i class="ti ti-plug-connected"></i> Verbindung prüfen</button></form>
       <button class="btn btn-small" type="button" onclick="ktEdit(this)" data-id="{{.ID}}" data-name="{{.Name}}" data-url="{{.BaseURL}}" data-fp="{{.FingerprintColons}}" data-mode="{{.LinkMode}}" data-cftoken="{{.HasCFToken}}" data-active="{{.Active}}" title="Bearbeiten" aria-label="Bearbeiten"><i class="ti ti-edit"></i></button>
-      <form method="POST" action="/core/settings/kiosk-terminals/{{.ID}}/delete" onsubmit="return confirm('Terminal „{{.Name}}“ löschen? {{.Plants}} Anlage(n) verlieren die Zuordnung.')"><button class="btn btn-small" type="submit" style="color:var(--red)" title="Löschen" aria-label="Löschen"><i class="ti ti-trash"></i></button></form>
+      <form method="POST" action="/core/settings/kiosk-terminals/{{.ID}}/delete" data-pdh-confirm="Terminal „{{.Name}}“ löschen? {{.Plants}} Anlage(n) verlieren die Zuordnung."><button class="btn btn-small" type="submit" style="color:var(--red)" title="Löschen" aria-label="Löschen"><i class="ti ti-trash"></i></button></form>
     </div>
   </div>
 </div>

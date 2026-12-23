@@ -77,7 +77,7 @@ details.fa-edit summary{cursor:pointer;font-size:12px;color:var(--accent);list-s
       {{if .Help}}<div style="font-size:11px;color:var(--muted)">{{.Help}}</div>{{end}}
       {{if eq .Type "select"}}
       <div class="fa-opts">
-        {{range .Options}}<span>{{.Value}}<form method="post" action="/core/fieldsets/options/{{.ID}}/delete" style="display:inline" onsubmit="return confirm('Auswahlwert entfernen? Bestehende Werte bleiben erhalten.')"><button title="Entfernen"><i class="ti ti-x"></i></button></form></span>{{else}}<span style="color:var(--amber)">noch keine Auswahlwerte</span>{{end}}
+        {{range .Options}}<span>{{.Value}}<form method="post" action="/core/fieldsets/options/{{.ID}}/delete" style="display:inline" data-pdh-confirm="Auswahlwert entfernen? Bestehende Werte bleiben erhalten."><button title="Entfernen"><i class="ti ti-x"></i></button></form></span>{{else}}<span style="color:var(--amber)">noch keine Auswahlwerte</span>{{end}}
       </div>
       <form method="post" action="/core/fieldsets/fields/{{.ID}}/options" class="fa-inline" style="margin-top:6px">
         <input name="values" class="form-input" placeholder="Neue Werte, mit ; trennen" style="width:260px">

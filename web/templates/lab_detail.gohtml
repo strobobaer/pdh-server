@@ -11,7 +11,7 @@
       {{if .NewFrame}}<h2 class="wt-dtitle">{{.O.Number}} · {{.O.Title}}</h2>{{else}}<h1 style="font-size:var(--fs-xl);margin:0">{{.O.Number}} · {{.O.Title}}</h1>{{end}}
       <span class="badge {{.O.StatusClass}}">{{t .O.StatusLabel}}</span>
       {{if .O.ResultLabel}}<span class="badge {{if eq .O.Result "ok"}}b-green{{else}}b-red{{end}}">{{t .O.ResultLabel}}</span>{{end}}
-      {{if and .CanDelete (not .NewFrame)}}<form method="post" action="/lab/{{.O.ID}}/delete" style="margin-left:auto" onsubmit="return confirm({{t "Prüfauftrag endgültig löschen?"}})"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
+      {{if and .CanDelete (not .NewFrame)}}<form method="post" action="/lab/{{.O.ID}}/delete" style="margin-left:auto" data-pdh-confirm="{{t "Prüfauftrag endgültig löschen?"}}"><button class="btn" type="submit" title="{{t "Endgültig löschen"}}" aria-label="{{t "Endgültig löschen"}}"><i class="ti ti-trash" aria-hidden="true"></i></button></form>{{end}}
     {{end}}
   </div>{{end}}
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}

@@ -68,10 +68,10 @@
         {{if $s.Marked}}
         <button class="btn btn-small" name="action" value="unmark"><i class="ti ti-arrow-back-up"></i> Löschvormerkung aufheben</button>
         {{else if not $s.Hidden}}
-        <button class="btn btn-small" name="action" value="mark" onclick="return confirm('Datensatz zum Löschen vormerken? Er wird sofort deaktiviert; der Bereinigungslauf löscht ihn oder blendet ihn aus, falls er noch verwendet wird.')" style="color:var(--red,#ef4444)"><i class="ti ti-trash-x"></i> Zum Löschen vormerken</button>
+        <button class="btn btn-small" name="action" value="mark" data-pdh-confirm="Datensatz zum Löschen vormerken? Er wird sofort deaktiviert; der Bereinigungslauf löscht ihn oder blendet ihn aus, falls er noch verwendet wird." style="color:var(--red,#ef4444)"><i class="ti ti-trash-x"></i> Zum Löschen vormerken</button>
         {{end}}
         {{if .CanDelete}}
-        <button class="btn btn-small" name="action" value="delete_now" onclick="return confirm('Datensatz jetzt endgültig löschen? Das lässt sich nicht rückgängig machen. Wird er noch verwendet, wird er stattdessen ausgeblendet.')" style="color:#fff;background:var(--red,#ef4444);border-color:var(--red,#ef4444)" title="Nur für Bereichsadministratoren"><i class="ti ti-trash"></i> Endgültig löschen</button>
+        <button class="btn btn-small" name="action" value="delete_now" data-pdh-confirm="Datensatz jetzt endgültig löschen? Das lässt sich nicht rückgängig machen. Wird er noch verwendet, wird er stattdessen ausgeblendet." style="color:#fff;background:var(--red,#ef4444);border-color:var(--red,#ef4444)" title="Nur für Bereichsadministratoren"><i class="ti ti-trash"></i> Endgültig löschen</button>
         {{end}}
       </form>
     </details>

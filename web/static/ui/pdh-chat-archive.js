@@ -95,7 +95,7 @@
     // ── Aktionen ──
     async function archiveAll(id) {
       var c = convOf(id); if (!c) return;
-      if (!confirm(F('Alle Nachrichten in „%s“ ins Archiv verschieben? Nur bei dir verschwinden sie aus dem Verlauf, für die anderen ändert sich nichts. Aus dem Archiv kannst du sie wiederherstellen.', core.convName(c)))) return;
+      if (!(await pdhConfirm(F('Alle Nachrichten in „%s“ ins Archiv verschieben? Nur bei dir verschwinden sie aus dem Verlauf, für die anderen ändert sich nichts. Aus dem Archiv kannst du sie wiederherstellen.', core.convName(c))))) return;
       try {
         var total = 0, d;
         do { d = await core.api('POST', base(id) + '/archive-messages'); total += d.archived; } while (d.remaining && d.archived > 0);
@@ -114,7 +114,7 @@
       try {
         var d = await core.api('GET', base(id) + '/archive');
         if (!d.count) { core.toast(T('Das Archiv ist leer.')); return; }
-        if (!confirm(F('%s archivierte Nachrichten in „%s“ endgültig löschen? Das kann nicht rückgängig gemacht werden.', d.count, core.convName(c)))) return;
+        if (!(await pdhConfirm(F('%s archivierte Nachrichten in „%s“ endgültig löschen? Das kann nicht rückgängig gemacht werden.', d.count, core.convName(c))))) return;
         var left = d.count, res;
         do {
           res = await core.api('POST', base(id) + '/purge-archive', { all: true, expect: left > 5000 ? undefined : left });
@@ -188,7 +188,7 @@
           core.toast(F('%s Nachrichten wiederhergestellt.', d.restored)); view.picked = {}; await refreshConv(id);
         } else if (act === 'purge') {
           var ids = pickedIDs();
-          if (!ids.length || !confirm(F('%s ausgewählte Nachrichten endgültig löschen? Das kann nicht rückgängig gemacht werden.', ids.length))) return;
+          if (!ids.length || !(await pdhConfirm(F('%s ausgewählte Nachrichten endgültig löschen? Das kann nicht rückgängig gemacht werden.', ids.length)))) return;
           await core.api('POST', base(id) + '/purge-archive', { ids: ids });
           core.toast(T('Nachrichten gelöscht.')); view.picked = {}; await refreshConv(id);
         } else if (act === 'empty') { await emptyArchive(id); }

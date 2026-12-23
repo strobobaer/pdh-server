@@ -55,7 +55,7 @@
 
         </details>
       </div>
-      <form method="post" action="/admin/departments/d1/delete" onsubmit="return confirm('Abteilung Instandhaltung entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.')">
+      <form method="post" action="/admin/departments/d1/delete" data-pdh-confirm="Abteilung Instandhaltung entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.">
         <button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen" aria-label="Abteilung entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button>
       </form>
     </div>
@@ -101,7 +101,7 @@
 
         </details>
       </div>
-      <form method="post" action="/admin/departments/d2/delete" onsubmit="return confirm('Abteilung Elektro entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.')">
+      <form method="post" action="/admin/departments/d2/delete" data-pdh-confirm="Abteilung Elektro entfernen? Mitarbeitende, Rollen und Gruppen verlieren nur die Zuordnung.">
         <button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen" aria-label="Abteilung entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button>
       </form>
     </div>
@@ -177,7 +177,7 @@
 
         </details>
       </div>
-      <form method="post" action="/admin/groups/g1/delete" onsubmit="return confirm('Gruppe Bereitschaft entfernen?')">
+      <form method="post" action="/admin/groups/g1/delete" data-pdh-confirm="Gruppe Bereitschaft entfernen?">
         <button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen" aria-label="Gruppe entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button>
       </form>
     </div>

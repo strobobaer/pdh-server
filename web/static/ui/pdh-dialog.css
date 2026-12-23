@@ -1,0 +1,29 @@
+/* Abfragefenster (pdh-dialog.js) und gemeinsames Verhalten aller Dialoge: mittig im sichtbaren Bildschirm.
+   Natives <dialog> mit showModal() liegt in der obersten Ebene des Browsers – nicht in einem scrollenden Bereich und nicht
+   unter einem transform-Elternelement. Nur Tokens, keine festen Farben. */
+.pdh-ask{position:fixed;inset:0;margin:auto;box-sizing:border-box;
+  width:min(440px,calc(100vw - 2 * var(--sp-4)));width:min(440px,calc(100dvw - 2 * var(--sp-4)));
+  max-height:calc(100vh - 2 * var(--sp-4));max-height:calc(100dvh - 2 * var(--sp-4));
+  height:fit-content;overflow:auto;overscroll-behavior:contain;padding:var(--sp-4);
+  background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-float)}
+.pdh-ask::backdrop{background:color-mix(in srgb,var(--text) 35%,transparent)}
+.pdh-ask-head{display:flex;align-items:center;gap:var(--sp-3);margin:0 0 var(--sp-2)}
+.pdh-ask-logo{flex:none;max-width:48px;max-height:32px;width:auto;height:auto;object-fit:contain}
+.pdh-ask h2{margin:0;font-size:var(--fs-lg);overflow-wrap:anywhere}
+.pdh-ask-text{margin:0 0 var(--sp-3);color:var(--muted);font-size:var(--fs-md);overflow-wrap:anywhere;white-space:pre-line}
+.pdh-ask-bar{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--sp-2);margin-top:var(--sp-3)}
+.pdh-ask-danger{border-top:3px solid var(--err)}
+@media (prefers-reduced-motion:no-preference){
+  .pdh-ask[open]{animation:pdh-ask-in .12s ease-out}
+  @keyframes pdh-ask-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+}
+/* Hintergrund nicht mitscrollen, ohne dass die Seite springt */
+html.pdh-ask-open{overflow:hidden;scrollbar-gutter:stable}
+@media (max-width:480px){
+  .pdh-ask{width:calc(100vw - 2 * var(--sp-2));width:calc(100dvw - 2 * var(--sp-2));padding:var(--sp-3)}
+  .pdh-ask-bar .btn{flex:1 1 40%}
+}
+
+/* Gemeinsame Regel für alle Dialog-Überlagerungen der Seiten: fest im Fenster und zentriert, der Inhalt scrollt im Dialog */
+.chat-modal,.cd-modal,.ip-modal,.pl-modal,.cw-overlay,.kvp-modal{position:fixed;inset:0;align-items:center;justify-content:center}
+dialog:modal{max-height:calc(100dvh - 2 * var(--sp-4))}

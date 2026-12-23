@@ -129,7 +129,7 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     <a class="btn" href="/plant-watch{{if $e.ID}}?b={{$e.ID}}{{end}}">Abbrechen</a>
     {{if $e.ID}}<button class="btn" type="submit" formaction="/plant-watch/{{$e.ID}}/delete" formnovalidate style="margin-left:auto;color:var(--red)"
-      onclick="return confirm('Übersicht „{{$e.Name}}“ löschen? Die Anlagen selbst bleiben unverändert.')"><i class="ti ti-trash"></i> Löschen</button>{{end}}
+      data-pdh-confirm="Übersicht „{{$e.Name}}“ löschen? Die Anlagen selbst bleiben unverändert."><i class="ti ti-trash"></i> Löschen</button>{{end}}
   </div>
 </form>
 

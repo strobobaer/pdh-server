@@ -104,7 +104,7 @@
     catch(e){ alert(pdhT("Navigation konnte nicht gespeichert werden:") + ' ' + e.message); }
   }
   async function pdhNavReset(){
-    if(!confirm(pdhT("Eigene Anordnung verwerfen und die Vorgabe wiederherstellen?"))) return;
+    if(!(await pdhConfirm(pdhT("Eigene Anordnung verwerfen und die Vorgabe wiederherstellen?")))) return;
     try{ await pdhNavPost({reset: true}); location.reload(); }
     catch(e){ alert(e.message); }
   }

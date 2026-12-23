@@ -86,7 +86,7 @@
       <details style="margin-top:8px"><summary class="rec-sub" style="cursor:pointer">Bearbeiten</summary>
         {{template "training-topic-form" (dict "T" . "D" $d)}}
       </details>
-      <form method="post" action="/trainings/topics/{{.ID}}/delete" style="margin-top:6px" onsubmit="return confirm('{{.Name}} aus dem Katalog entfernen? Archivierte Nachweise bleiben erhalten.')">
+      <form method="post" action="/trainings/topics/{{.ID}}/delete" style="margin-top:6px" data-pdh-confirm="{{.Name}} aus dem Katalog entfernen? Archivierte Nachweise bleiben erhalten.">
         <button class="btn" type="submit" style="font-size:11px"><i class="ti ti-trash"></i> Entfernen</button>
       </form>
     </div>

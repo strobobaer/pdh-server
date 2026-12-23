@@ -72,7 +72,7 @@
       <div class="form-group"><label class="form-label">Anmerkung (bei Zurückweisen Pflicht)</label><input name="review_note" class="form-input" maxlength="2000"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
         <button class="btn" formaction="/ms/{{$d.ID}}/reject" type="submit"><i class="ti ti-arrow-back-up"></i> Zur Überarbeitung zurück</button>
-        <button class="btn btn-primary" formaction="/ms/{{$d.ID}}/approve" type="submit" {{if $.OwnVersion}}disabled title="Vier-Augen-Prinzip: Die eigene Fassung gibt jemand anderes frei"{{end}} onclick="return confirm('Fassung {{.Version}} freigeben? Sie wird sofort gültig und ersetzt die bisherige.')"><i class="ti ti-circle-check"></i> Freigeben</button>
+        <button class="btn btn-primary" formaction="/ms/{{$d.ID}}/approve" type="submit" {{if $.OwnVersion}}disabled title="Vier-Augen-Prinzip: Die eigene Fassung gibt jemand anderes frei"{{end}} data-pdh-confirm="Fassung {{.Version}} freigeben? Sie wird sofort gültig und ersetzt die bisherige."><i class="ti ti-circle-check"></i> Freigeben</button>
       </div>
       {{if $.OwnVersion}}<p class="rec-sub" style="text-align:right">Vier-Augen-Prinzip: Diese Fassung stammt von dir – freigeben muss jemand anderes.</p>{{end}}
     </form>
@@ -95,7 +95,7 @@
     </div>
     <div class="form-group"><label class="form-label">Änderungsgrund * <span class="rec-sub">(Pflicht vor der Prüfung)</span></label><input name="change_note" class="form-input" value="{{.ChangeNote}}" maxlength="2000" placeholder="z. B. Ablauf um Schritt 4 ergänzt"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
-      <button class="btn" formaction="/ms/{{$d.ID}}/discard" formnovalidate type="submit" style="color:var(--red)" onclick="return confirm('{{if $d.Version}}Entwurf verwerfen? Die gültige Fassung bleibt.{{else}}Dokument verwerfen? Es wurde noch nie freigegeben und wird gelöscht.{{end}}')"><i class="ti ti-trash"></i> Verwerfen</button>
+      <button class="btn" formaction="/ms/{{$d.ID}}/discard" formnovalidate type="submit" style="color:var(--red)" data-pdh-confirm="{{if $d.Version}}Entwurf verwerfen? Die gültige Fassung bleibt.{{else}}Dokument verwerfen? Es wurde noch nie freigegeben und wird gelöscht.{{end}}"><i class="ti ti-trash"></i> Verwerfen</button>
       <button class="btn" formaction="/ms/{{$d.ID}}/save" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
       <button class="btn btn-primary" formaction="/ms/{{$d.ID}}/submit" type="submit"><i class="ti ti-send"></i> Zur Prüfung geben</button>
     </div>
@@ -113,7 +113,7 @@
   <div class="card">
     <div class="card-title"><span><i class="ti ti-archive"></i> Gültigkeit</span></div>
     {{if $d.Withdrawn}}<form method="post" action="/ms/{{$d.ID}}/restore" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="rec-sub">Das Dokument ist zurückgezogen und für Lesende ausgeblendet.</span><button class="btn btn-small" type="submit"><i class="ti ti-arrow-back-up"></i> Wieder gültig</button></form>
-    {{else if $d.Version}}<form method="post" action="/ms/{{$d.ID}}/withdraw" style="display:flex;justify-content:space-between;align-items:center;gap:8px" onsubmit="return confirm('Dokument zurückziehen? Es ist dann nicht mehr gültig, bleibt aber mit allen Fassungen erhalten.')"><span class="rec-sub">Wird das Dokument nicht mehr gebraucht, ziehst du es zurück – gelöscht wird nichts.</span><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-archive"></i> Zurückziehen</button></form>{{end}}
+    {{else if $d.Version}}<form method="post" action="/ms/{{$d.ID}}/withdraw" style="display:flex;justify-content:space-between;align-items:center;gap:8px" data-pdh-confirm="Dokument zurückziehen? Es ist dann nicht mehr gültig, bleibt aber mit allen Fassungen erhalten."><span class="rec-sub">Wird das Dokument nicht mehr gebraucht, ziehst du es zurück – gelöscht wird nichts.</span><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-archive"></i> Zurückziehen</button></form>{{end}}
   </div>
   {{end}}
 </div>

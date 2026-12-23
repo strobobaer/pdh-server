@@ -97,7 +97,7 @@
     <button type="submit" name="act" value="submit" class="btn btn-primary ff-big" data-ff-submit><i class="ti ti-send"></i> {{t "Abgeben"}}</button>
   </div>
 </form>
-<form class="ff-discard" method="post" action="/forms/instances/{{$inst.ID}}/discard" data-confirm="{{t "Diesen Entwurf wirklich verwerfen?"}}">
+<form class="ff-discard" method="post" action="/forms/instances/{{$inst.ID}}/discard" data-pdh-confirm="{{t "Diesen Entwurf wirklich verwerfen?"}}">
   <button type="submit" class="btn btn-small"><i class="ti ti-trash"></i> {{t "Entwurf verwerfen"}}</button>
 </form>
 <script src="{{uiURL "pdh-formfill.js"}}" defer></script>

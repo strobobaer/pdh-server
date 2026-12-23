@@ -74,7 +74,7 @@
             {{if $d.CanManage}}
             <button type="button" class="btn btn-small" onclick="this.closest('.m3-tpl').nextElementSibling.hidden=false"><i class="ti ti-edit"></i> Bearbeiten</button>
             <form method="post" action="/m365/templates/{{.ID}}/toggle" style="margin:0"><button class="btn btn-small" type="submit">{{if .Active}}<i class="ti ti-eye-off"></i> Ausblenden{{else}}<i class="ti ti-eye"></i> Freigeben{{end}}</button></form>
-            <form method="post" action="/m365/templates/{{.ID}}/delete" style="margin:0" onsubmit="return confirm('Vorlage „{{.Name}}“ löschen?')"><button class="btn btn-small" type="submit" title="Löschen"><i class="ti ti-trash"></i></button></form>
+            <form method="post" action="/m365/templates/{{.ID}}/delete" style="margin:0" data-pdh-confirm="Vorlage „{{.Name}}“ löschen?"><button class="btn btn-small" type="submit" title="Löschen"><i class="ti ti-trash"></i></button></form>
             {{end}}
           </div>
         </div>
@@ -166,7 +166,7 @@
           {{if .TooLong}}<div style="color:var(--red);font-size:11px"><i class="ti ti-alert-circle"></i> zu lang für Exchange</div>{{end}}
         </div>
         <a class="btn btn-small" href="?tab=signatures&sig={{.ID}}"><i class="ti ti-edit"></i> Bearbeiten</a>
-        <form method="post" action="/m365/signatures/{{.ID}}/delete" style="margin:0" onsubmit="return confirm('Signatur „{{.Name}}“ löschen?')"><button class="btn btn-small" type="submit" title="Löschen"><i class="ti ti-trash"></i></button></form>
+        <form method="post" action="/m365/signatures/{{.ID}}/delete" style="margin:0" data-pdh-confirm="Signatur „{{.Name}}“ löschen?"><button class="btn btn-small" type="submit" title="Löschen"><i class="ti ti-trash"></i></button></form>
       </div>
     {{else}}
       <p class="rec-sub">Noch keine Signatur. „Neue Signatur“ startet mit einer Vorlage.</p>
@@ -180,7 +180,7 @@
       <li><b>Exchange-Skript herunterladen</b> und in PowerShell ausführen (<code>Connect-ExchangeOnline</code>, dann <code>.\pdh-signaturen.ps1</code>). Es legt je aktiver Signatur eine Transportregel an und entfernt alte PDH-Regeln.</li>
     </ol>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <form method="post" action="/m365/signatures/push" style="margin:0" onsubmit="return confirm('Werte aus dem Benutzerstamm nach Microsoft 365 schreiben?')"><button class="btn" type="submit" {{if not .GraphReady}}disabled{{end}}><i class="ti ti-arrows-right-left"></i> Werte nach Microsoft 365 übertragen</button></form>
+      <form method="post" action="/m365/signatures/push" style="margin:0" data-pdh-confirm="Werte aus dem Benutzerstamm nach Microsoft 365 schreiben?"><button class="btn" type="submit" {{if not .GraphReady}}disabled{{end}}><i class="ti ti-arrows-right-left"></i> Werte nach Microsoft 365 übertragen</button></form>
       <a class="btn btn-primary" href="/m365/signatures/script"><i class="ti ti-download"></i> Exchange-Skript herunterladen</a>
     </div>
     <p class="rec-sub" style="margin-top:8px">Exchange hängt die Signatur beim Senden an jede Mail aus dem Unternehmen an – auch vom Handy. Im Entwurf ist sie nicht zu sehen. Antworten, in denen schon eine PDH-Signatur steht, bekommen keine zweite. Bilder lädt der Empfänger von ihrer Adresse: Hochgeladene Bilder sind unter der öffentlichen PDH-Adresse erreichbar – dafür muss das PDH von außen erreichbar sein.</p>

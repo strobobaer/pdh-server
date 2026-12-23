@@ -102,7 +102,7 @@
       <i class="ti ti-device-desktop" style="color:var(--muted)"></i>
       <div class="grow"><b>{{.Name}}</b> {{if .Revoked}}<span class="badge b-red">gesperrt</span>{{else}}<span class="badge b-green">aktiv</span>{{end}}
         <div class="rec-sub">gekoppelt {{.Created}} · zuletzt angemeldet {{.LastSeen}}{{if .LocalPort}} · lokaler Port {{.LocalPort}}{{end}} · Weg {{.Route}}{{if .Revoked}} · gesperrt {{.Revoked}}{{end}}</div></div>
-      {{template "terminal-gear" .}}{{if not .Revoked}}<form method="post" action="/users/{{$u.ID}}/devices/{{.ID}}/revoke" style="margin:0" onsubmit="return confirm('Gerät sperren? Das Terminal wird innerhalb von 30 Sekunden abgemeldet.')"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-ban"></i> Sperren</button></form>{{else}}<form method="post" action="/users/{{$u.ID}}/devices/{{.ID}}/delete" style="margin:0" onsubmit="return confirm('Gerät endgültig löschen? Der Eintrag und die zugehörigen Terminal-Sitzungen werden entfernt. Das kann nicht rückgängig gemacht werden.')"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
+      {{template "terminal-gear" .}}{{if not .Revoked}}<form method="post" action="/users/{{$u.ID}}/devices/{{.ID}}/revoke" style="margin:0" data-pdh-confirm="Gerät sperren? Das Terminal wird innerhalb von 30 Sekunden abgemeldet."><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-ban"></i> Sperren</button></form>{{else}}<form method="post" action="/users/{{$u.ID}}/devices/{{.ID}}/delete" style="margin:0" data-pdh-confirm="Gerät endgültig löschen? Der Eintrag und die zugehörigen Terminal-Sitzungen werden entfernt. Das kann nicht rückgängig gemacht werden."><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
     </div>
     {{else}}<p class="rec-sub">Noch kein Gerät gekoppelt.</p>{{end}}
   </div>
@@ -127,7 +127,7 @@
       <i class="ti ti-device-mobile" style="color:var(--muted)"></i>
       <div class="grow"><b>{{if .Label}}{{.Label}}{{else}}{{.Platform}}{{end}}</b> {{if .Revoked}}<span class="badge b-red">{{t "gesperrt"}}</span>{{else}}<span class="badge b-green">{{t "aktiv"}}</span>{{end}}
         <div class="rec-sub">{{.Platform}} · {{t "App-Version"}} {{.Version}} · {{t "eingerichtet"}} {{.Created}} · {{t "zuletzt gesehen"}} {{.LastSeen}}{{if .Revoked}} · {{t "gesperrt"}} {{.Revoked}}{{end}}</div></div>
-      {{if .CanRevoke}}<form method="post" action="/app/devices/{{.ID}}/revoke" style="margin:0" onsubmit="return confirm({{t "Gerät sperren? Die App wird sofort gesperrt."}})"><input type="hidden" name="back" value="user"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-ban"></i> {{t "Sperren"}}</button></form>{{end}}
+      {{if .CanRevoke}}<form method="post" action="/app/devices/{{.ID}}/revoke" style="margin:0" data-pdh-confirm="{{t "Gerät sperren? Die App wird sofort gesperrt."}}"><input type="hidden" name="back" value="user"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-ban"></i> {{t "Sperren"}}</button></form>{{end}}
     </div>
     {{else}}<p class="rec-sub">{{t "Noch kein App-Gerät eingerichtet."}}</p>{{end}}
   </div>
@@ -509,7 +509,7 @@
           </details>
           {{end}}
         </div>
-        {{if $d.CanEditMaster}}<form method="post" action="/users/{{$d.User.ID}}/qualifications/{{.ID}}/delete" onsubmit="return confirm('Nachweis entfernen?')"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button></form>{{end}}
+        {{if $d.CanEditMaster}}<form method="post" action="/users/{{$d.User.ID}}/qualifications/{{.ID}}/delete" data-pdh-confirm="Nachweis entfernen?"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen"><i class="ti ti-trash" style="font-size:14px"></i></button></form>{{end}}
       </div>
       {{else}}<div class="rec-sub">Keine Einträge</div>{{end}}
       {{if $d.CanEditMaster}}
@@ -633,7 +633,7 @@
       {{if .Active}}
       <a class="btn btn-small" href="/certificates/{{.ID}}/p12"><i class="ti ti-download"></i> .p12</a>
       {{if not .Password}}<button type="button" class="btn btn-small" hx-get="/certificates/{{.ID}}/password" hx-swap="outerHTML"><i class="ti ti-key"></i> Passwort</button>{{end}}
-      <form method="post" action="/certificates/{{.ID}}/revoke" style="margin:0" onsubmit="return confirm('Zertifikat sperren? Das Gerät kommt danach nicht mehr in Nextcloud.')"><input type="hidden" name="back" value="/users/me?tab=account"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-ban"></i> Sperren</button></form>
+      <form method="post" action="/certificates/{{.ID}}/revoke" style="margin:0" data-pdh-confirm="Zertifikat sperren? Das Gerät kommt danach nicht mehr in Nextcloud."><input type="hidden" name="back" value="/users/me?tab=account"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-ban"></i> Sperren</button></form>
       {{end}}
       {{if .Password}}<div style="flex-basis:100%;font-size:12px;background:var(--bg3);border-radius:6px;padding:8px 10px"><i class="ti ti-key"></i> Passwort für die .p12: <code style="user-select:all;font-size:13px">{{.Password}}</code> – beim Import auf dem Gerät eingeben.</div>{{end}}
     </div>

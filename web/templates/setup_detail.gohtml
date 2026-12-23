@@ -62,7 +62,7 @@
     {{if .CanDelete}}
     <div class="card">
       <div class="card-title">Löschen</div>
-      <form method="post" action="/setup/{{$id}}/delete-web" onsubmit="return confirm('Rüstzeit endgültig löschen? Verlauf und Feldwerte gehen mit.')">
+      <form method="post" action="/setup/{{$id}}/delete-web" data-pdh-confirm="Rüstzeit endgültig löschen? Verlauf und Feldwerte gehen mit.">
         <button type="submit" class="btn"><i class="ti ti-trash"></i> Endgültig löschen</button>
       </form>
     </div>

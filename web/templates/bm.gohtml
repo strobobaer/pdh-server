@@ -265,7 +265,7 @@
     {{if ne $k.Mode "rueckgabe"}}<label class="bmk-note">{{t "Notiz (freiwillig)"}} <input class="form-input bmk-in" name="notes" maxlength="500"></label>{{end}}
     <div class="bmk-actions">
       <a class="btn bmk-btn" href="{{$k.BackHref}}" data-bmk-back><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Zurück"}}</a>
-      <a class="btn bmk-btn" href="/bm?tab=start&amp;stelle={{.Stelle}}" data-bmk-cancel data-confirm="{{t "Abbrechen? Der Korb wird geleert."}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Abbrechen"}}</a>
+      <a class="btn bmk-btn" href="/bm?tab=start&amp;stelle={{.Stelle}}" data-bmk-cancel data-pdh-confirm="{{t "Abbrechen? Der Korb wird geleert."}}" data-pdh-confirm-ok="{{t "Korb leeren"}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Abbrechen"}}</a>
       <button class="btn btn-primary bmk-btn bmk-go" type="submit"{{if or (not .Person) (and (eq $k.Mode "ausgabe") $k.NoCost)}} disabled{{end}}><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button>
     </div>
   </form>

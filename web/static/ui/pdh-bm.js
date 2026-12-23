@@ -120,12 +120,7 @@
   });
 
   // Abbrechen leert den Korb nach Rückfrage
-  var cancel = root.querySelector('[data-bmk-cancel]');
-  if (cancel) {
-    cancel.addEventListener('click', function (e) {
-      if (!window.confirm(cancel.getAttribute('data-confirm') || '')) e.preventDefault();
-    });
-  }
+  // „Abbrechen“ fragt über data-pdh-confirm (pdh-dialog.js) nach.
 
   // Esc = einen Schritt zurück (nicht in einem Auswahlfeld)
   document.addEventListener('keydown', function (e) {

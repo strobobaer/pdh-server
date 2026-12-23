@@ -168,10 +168,10 @@
           {{if $.CanEdit}}
           <td data-l="" class="dn-actions">
             {{if not .Revoked}}
-            <form method="POST" action="/datanet/clients/{{.ID}}/revoke" onsubmit="return confirm('Client „{{.Name}}“ sperren? Offene Verbindungen werden sofort getrennt.')"><button class="btn btn-small" type="submit"><i class="ti ti-lock"></i> Sperren</button></form>
+            <form method="POST" action="/datanet/clients/{{.ID}}/revoke" data-pdh-confirm="Client „{{.Name}}“ sperren? Offene Verbindungen werden sofort getrennt."><button class="btn btn-small" type="submit"><i class="ti ti-lock"></i> Sperren</button></form>
             {{end}}
             {{if $.CanAdmin}}
-            <form method="POST" action="/datanet/clients/{{.ID}}/delete" onsubmit="return confirm('Client „{{.Name}}“ endgültig entfernen?')"><button class="btn btn-small btn-danger" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form>
+            <form method="POST" action="/datanet/clients/{{.ID}}/delete" data-pdh-confirm="Client „{{.Name}}“ endgültig entfernen?"><button class="btn btn-small btn-danger" type="submit"><i class="ti ti-trash"></i> Entfernen</button></form>
             {{end}}
           </td>
           {{end}}

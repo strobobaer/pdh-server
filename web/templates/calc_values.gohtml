@@ -167,7 +167,7 @@
       <span class="cv-muted">{{if .By}}{{.By}}, {{end}}{{.At}}</span>
       {{if and .Editable $.CanWrite}}
       <a class="btn btn-small" href="?edit={{$.Form.ID}}&version={{.ID}}#cv-form">Ändern</a>
-      <form method="POST" action="/import/calc/values/{{$.Form.ID}}/versions/{{.ID}}/delete" style="margin:0" onsubmit="return confirm('Geplante Fassung löschen?')"><button class="btn btn-small" type="submit">Löschen</button></form>
+      <form method="POST" action="/import/calc/values/{{$.Form.ID}}/versions/{{.ID}}/delete" style="margin:0" data-pdh-confirm="Geplante Fassung löschen?"><button class="btn btn-small" type="submit">Löschen</button></form>
       {{end}}
     </div>
     {{end}}
@@ -180,7 +180,7 @@
     <p class="cv-muted"><i class="ti ti-lock" aria-hidden="true"></i> {{.InUse}}</p>
     {{else}}
     {{if or .Usage.ExportFields .Usage.Meters}}<p class="cv-muted" style="margin-bottom:8px">Wird gebraucht von:{{range .Usage.ExportFields}} Export-Feld „{{.}}“ ·{{end}}{{range .Usage.Meters}} Messstelle „{{.}}“ ·{{end}} beim Löschen verlieren diese Stellen ihre Quelle.</p>{{end}}
-    <form method="POST" action="/import/calc/values/{{.ID}}/delete" style="margin:0" onsubmit="return confirm('Berechneten Wert mit allen Fassungen löschen?')">
+    <form method="POST" action="/import/calc/values/{{.ID}}/delete" style="margin:0" data-pdh-confirm="Berechneten Wert mit allen Fassungen löschen?">
       <button class="btn btn-small" type="submit"><i class="ti ti-trash" aria-hidden="true"></i> Berechneten Wert löschen</button></form>
     {{end}}
   </div>

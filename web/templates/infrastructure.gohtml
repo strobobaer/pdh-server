@@ -163,7 +163,7 @@
     <span class="badge {{if .Uses}}b-blue{{else}}b-gray{{end}}" title="An so vielen Anlagen zugeordnet (Unteranlagen nicht mitgezählt)">{{if .Uses}}{{.Uses}} Anlage{{if ne .Uses 1}}n{{end}}{{else}}nicht zugeordnet{{end}}</span>
     {{if $.CanEditInfra}}<template class="rx-more">
       <div style="flex-basis:100%">{{template "easy-text-form" (dict "T" . "Action" (printf "/infrastructure/easy-texts/%s" .ID) "Back" "/infrastructure#easy-texts" "Label" "Speichern")}}</div>
-      <form method="post" action="/infrastructure/easy-texts/{{.ID}}/delete" onsubmit="return confirm('Meldetext „{{.Text}}“ löschen? Er verschwindet auch von allen Anlagen.')"><input type="hidden" name="back" value="/infrastructure#easy-texts"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>
+      <form method="post" action="/infrastructure/easy-texts/{{.ID}}/delete" data-pdh-confirm="Meldetext „{{.Text}}“ löschen? Er verschwindet auch von allen Anlagen."><input type="hidden" name="back" value="/infrastructure#easy-texts"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>
     </template>{{end}}
   </div>
   {{else}}<div class="rec-sub" style="padding:6px 0 10px">Noch keine Meldetexte – z. B. „Band steht“, „Not-Aus ausgelöst“, „Öl tritt aus“, „Material fehlt“.</div>{{end}}

@@ -12,7 +12,7 @@
     Projekt <a href="/projects/{{.ProjectID}}">{{.Project}}</a>{{with .Since}} · seit {{.}}{{end}}</p>
   <p class="rec-sub">Die Anlage und alle Unteranlagen sehen nur die Personen des Projekts und wer das Sonderrecht „Anlagen im Bau“ hat.</p>
   <form method="post" action="/infrastructure/{{.InfraID}}/construction/off" style="display:flex;justify-content:flex-end;margin-top:var(--sp-3)"
-        onsubmit="return confirm('Projektmodus beenden? Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.')">
+        data-pdh-confirm="Projektmodus beenden? Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.">
     <button class="btn" type="submit"><i class="ti ti-player-stop"></i> Projektmodus beenden</button>
   </form>
   {{else if .Inherited}}

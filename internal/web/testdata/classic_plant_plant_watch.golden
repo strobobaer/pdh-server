@@ -543,7 +543,7 @@ button.pw-slot:hover{outline:2px solid var(--accent);outline-offset:1px}
     <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     <a class="btn" href="/plant-watch?b=b1">Abbrechen</a>
     <button class="btn" type="submit" formaction="/plant-watch/b1/delete" formnovalidate style="margin-left:auto;color:var(--red)"
-      onclick="return confirm('Übersicht „Trockenkammern“ löschen? Die Anlagen selbst bleiben unverändert.')"><i class="ti ti-trash"></i> Löschen</button>
+      data-pdh-confirm="Übersicht „Trockenkammern“ löschen? Die Anlagen selbst bleiben unverändert."><i class="ti ti-trash"></i> Löschen</button>
   </div>
 </form>
 

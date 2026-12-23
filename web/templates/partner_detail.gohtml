@@ -5,7 +5,7 @@
 {{define "partner-field"}}{{if .V}}<div class="pd-f"><div class="pd-l">{{.L}}</div><div class="pd-v">{{if eq .T "tel"}}<a href="tel:{{.V}}">{{.V}}</a>{{else if eq .T "mail"}}<a href="mailto:{{.V}}">{{.V}}</a>{{else if eq .T "url"}}<a href="{{.V}}" target="_blank" rel="noopener">{{.V}}</a>{{else}}{{.V}}{{end}}</div></div>{{end}}{{end}}
 
 {{define "partner-unassign"}}
-<form method="post" action="/directory/{{.P}}/unassign" style="display:inline" onsubmit="return confirm('Zuweisung entfernen?')">
+<form method="post" action="/directory/{{.P}}/unassign" style="display:inline" data-pdh-confirm="Zuweisung entfernen?">
   <input type="hidden" name="target" value="{{.T}}"><input type="hidden" name="role" value="{{.R}}"><input type="hidden" name="target_id" value="{{.ID}}">
   <button type="submit" class="pd-x" title="Zuweisung entfernen"><i class="ti ti-x"></i></button>
 </form>
@@ -52,7 +52,7 @@
     {{end}}
   </div>
   {{if and .CanEdit (not .IsNew)}}
-  <form method="post" action="/directory/{{$p.ID}}/active" onsubmit="return confirm('{{if $p.Active}}Partner deaktivieren?{{else}}Partner reaktivieren?{{end}}')">
+  <form method="post" action="/directory/{{$p.ID}}/active" data-pdh-confirm="{{if $p.Active}}Partner deaktivieren?{{else}}Partner reaktivieren?{{end}}">
     <input type="hidden" name="active" value="{{if $p.Active}}0{{else}}1{{end}}">
     <button class="btn btn-small" type="submit">{{if $p.Active}}<i class="ti ti-archive"></i> Deaktivieren{{else}}<i class="ti ti-restore"></i> Reaktivieren{{end}}</button>
   </form>
@@ -289,7 +289,7 @@
         {{end}}
       </div>
       {{if $.CanEdit}}
-      <form method="post" action="/directory/{{$p.ID}}/contacts/{{.ID}}/delete" onsubmit="return confirm('Ansprechpartner entfernen?')"><button class="pd-x" title="Entfernen"><i class="ti ti-trash"></i></button></form>
+      <form method="post" action="/directory/{{$p.ID}}/contacts/{{.ID}}/delete" data-pdh-confirm="Ansprechpartner entfernen?"><button class="pd-x" title="Entfernen"><i class="ti ti-trash"></i></button></form>
       {{end}}
     </div>
     {{else}}
@@ -341,7 +341,7 @@
       <form method="post" action="/directory/{{$p.ID}}/links/{{.ID}}/embed">
         <button class="btn btn-small" title="{{if .Embed}}Einbettung deaktivieren{{else}}Einbettung aktivieren{{end}}"><i class="ti {{if .Embed}}ti-app-window-filled{{else}}ti-app-window{{end}}"></i> {{if .Embed}}Einbettung aus{{else}}Einbetten{{end}}</button>
       </form>
-      <form method="post" action="/directory/{{$p.ID}}/links/{{.ID}}/delete" onsubmit="return confirm('Link inkl. Zugangsdaten entfernen?')"><button class="pd-x" title="Entfernen"><i class="ti ti-trash"></i></button></form>
+      <form method="post" action="/directory/{{$p.ID}}/links/{{.ID}}/delete" data-pdh-confirm="Link inkl. Zugangsdaten entfernen?"><button class="pd-x" title="Entfernen"><i class="ti ti-trash"></i></button></form>
       {{end}}
     </div>
     {{else}}

@@ -118,7 +118,7 @@
       <a class="btn btn-small" href="/certificates/{{.ID}}/p12"><i class="ti ti-download"></i> .p12</a>
       {{if not .Password}}<button type="button" class="btn btn-small" hx-get="/certificates/{{.ID}}/password" hx-swap="outerHTML"><i class="ti ti-key"></i> Passwort</button>{{end}}
       {{if eq .Kind "server"}}<a class="btn btn-small" href="/certificates/{{.ID}}/fullchain.pem" title="Zertifikat + CA für ssl_certificate"><i class="ti ti-download"></i> Kette</a><a class="btn btn-small" href="/certificates/{{.ID}}/key.pem" title="für ssl_certificate_key"><i class="ti ti-download"></i> Schlüssel</a>{{end}}
-      <form method="post" action="/certificates/{{.ID}}/revoke" style="margin:0" onsubmit="return confirm('Zertifikat „{{.CommonName}}“ sperren? Das lässt sich nicht rückgängig machen.')"><input type="hidden" name="back" value="/core/settings/pki"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-ban"></i> Sperren</button></form>
+      <form method="post" action="/certificates/{{.ID}}/revoke" style="margin:0" data-pdh-confirm="Zertifikat „{{.CommonName}}“ sperren? Das lässt sich nicht rückgängig machen."><input type="hidden" name="back" value="/core/settings/pki"><button class="btn btn-small" type="submit" style="color:var(--red)"><i class="ti ti-ban"></i> Sperren</button></form>
       {{else}}<a class="btn btn-small" href="/certificates/{{.ID}}/cert.pem"><i class="ti ti-download"></i> .crt</a>{{end}}
     </div>
     {{if .Password}}<div class="pk-pw"><i class="ti ti-key"></i> Passwort für die .p12: <code style="user-select:all;font-size:13px">{{.Password}}</code> – beim Import eingeben. Es lässt sich hier jederzeit wieder anzeigen, solange das Zertifikat gültig ist.</div>{{end}}

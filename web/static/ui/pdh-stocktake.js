@@ -394,9 +394,11 @@
     if (busy) { idle(confirmMine); return; }
     save().then(function (ok) {
       if (!ok || typed()) return;
-      if (!window.confirm(T('Ich habe die von mir eingetragenen Mengen selbst gezählt.'))) return;
-      say('busy', T('Speichere …'));
-      call('/confirm', {}).then(function (d) { if (take(d)) say('ok', T('Deine Zählung ist bestätigt.')); }).catch(fail);
+      pdhConfirm({ text: T('Ich habe die von mir eingetragenen Mengen selbst gezählt.'), ok: T('Bestätigen') }).then(function (yes) {
+        if (!yes) return;
+        say('busy', T('Speichere …'));
+        call('/confirm', {}).then(function (d) { if (take(d)) say('ok', T('Deine Zählung ist bestätigt.')); }).catch(fail);
+      });
     });
   }
 
