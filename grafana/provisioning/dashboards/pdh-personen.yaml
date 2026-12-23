@@ -1,0 +1,13 @@
+# Personenbezogene Dashboards (Ordner „PDH Personen“): getrennt vom Ordner „PDH“, damit der erste Dateiabruf sie nicht
+# mit einliest. Der Zugriff darauf ist im PDH an das Recht statistics.persons gebunden (internal/web/grafana_stat.go).
+apiVersion: 1
+
+providers:
+  - name: PDH Personen
+    folder: PDH Personen
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/provisioning/dashboards-personen

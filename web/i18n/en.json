@@ -6765,5 +6765,7 @@
  "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis.": "Delete this dashboard? Blocks in the control board then only show a notice.",
  "Noch kein Dashboard, das du sehen darfst.": "No dashboard yet that you may see.",
  "Name des neuen Dashboards": "Name of the new dashboard",
- "Dashboard anlegen": "Create dashboard"
+ "Dashboard anlegen": "Create dashboard",
+ "Wandbildschirme": "Wall screens",
+ "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "A wall screen signs in through a PDH terminal session (user with the right \"Statistics: show released dashboards on a wall screen\", without the right \"View statistics\"). It only sees the dashboards ticked here - no others and no personal ones."
 }

@@ -1,0 +1,172 @@
+{
+  "uid": "pdh-personen-zeit",
+  "title": "Zeit je Person",
+  "tags": [
+    "pdh",
+    "pdh-person"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "dept",
+        "label": "Abteilung",
+        "type": "query",
+        "datasource": {
+          "type": "pdh-stat-person",
+          "uid": "pdh-stat-person"
+        },
+        "query": "SELECT DISTINCT department_name FROM stat_person.time_by_person ORDER BY 1",
+        "definition": "SELECT DISTINCT department_name FROM stat_person.time_by_person ORDER BY 1",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "Alle"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1,
+        "hide": 0
+      }
+    ]
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Hinweis",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Personenbezogene Auswertung.** Nur mit dem Recht „Statistik: personenbezogene Auswertungen“. Abteilungen mit weniger als 5 Personen werden nicht gezeigt. Vor dem Einsatz Betriebsrat und Datenschutz einbeziehen."
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Stunden je Person im Zeitraum",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 12,
+        "h": 12
+      },
+      "datasource": {
+        "type": "pdh-stat-person",
+        "uid": "pdh-stat-person"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT person AS \"Person\", department_name AS \"Abteilung\", sum(hours) AS \"Stunden\" FROM stat_person.time_by_person WHERE $__timeFilter(week) AND department_name IN ($dept) GROUP BY 1, 2 ORDER BY 3 DESC"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "bargauge",
+      "title": "Stunden je Person (Top 20)",
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 12,
+        "h": 12
+      },
+      "datasource": {
+        "type": "pdh-stat-person",
+        "uid": "pdh-stat-person"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "unit": "h",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT person AS \"Person\", sum(hours) AS \"Stunden\" FROM stat_person.time_by_person WHERE $__timeFilter(week) AND department_name IN ($dept) GROUP BY 1 ORDER BY 2 DESC LIMIT 20"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Stunden je Woche und Abteilung",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "pdh-stat-person",
+        "uid": "pdh-stat-person"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "barAlignment": 0
+          },
+          "unit": "h"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(week, '1w'), department_name AS metric, sum(hours) AS \"Stunden\" FROM stat_person.time_by_person WHERE $__timeFilter(week) AND department_name IN ($dept) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ]
+    }
+  ]
+}

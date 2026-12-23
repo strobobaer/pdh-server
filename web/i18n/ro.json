@@ -6765,5 +6765,7 @@
  "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis.": "Ștergeți acest tablou de bord? Blocurile din panoul central vor afișa apoi doar o notă.",
  "Noch kein Dashboard, das du sehen darfst.": "Încă nu există un tablou de bord pe care aveți voie să-l vedeți.",
  "Name des neuen Dashboards": "Numele noului tablou de bord",
- "Dashboard anlegen": "Creează tablou de bord"
+ "Dashboard anlegen": "Creează tablou de bord",
+ "Wandbildschirme": "Ecrane de perete",
+ "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "Un ecran de perete se conectează printr-o sesiune de terminal PDH (utilizator cu dreptul „Statistici: afișează tablourile aprobate pe ecranul de perete”, fără dreptul „Vizualizare statistici”). Vede doar tablourile bifate aici - niciun altul și niciunul cu date personale."
 }

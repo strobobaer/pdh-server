@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.373] – 2026-12-23
+
+### Neu
+- Statistik: drei fertige Grafana-Dashboards „Betrieb gesamt“, „Vorgänge“ und „Anlagen & Energie“ mit Auswahlfeldern für Abteilung, Anlage und Zeitraum; die Seite Statistik gruppiert die Kacheln nach Bereich.
+- Jedes Panel der neuen Dashboards gibt es als Vorlage für das Grafana-Widget (Startseite, Bereichsübersichten, Leitstand).
+- Wandbildschirme: unter Core-Einstellungen → Grafana & Statistik legst du fest, welche Dashboards ein Wandbildschirm zeigen darf; er meldet sich über eine Terminal-Sitzung an (neues Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“).
+- Neues Dashboard „Zeit je Person“ (gebuchte Wochenstunden je Person) nur mit dem neuen Recht „Statistik: Auswertungen mit Personenbezug“, vergeben nur an die Rolle admin; Gruppen unter 5 Personen werden nicht gezeigt. Vor dem echten Einsatz Betriebsrat und Datenschutz klären.
+
+### Sicherheit
+- Die neuen Dashboards lesen nur geprüfte Sichten (Schema `stat`, ohne Freitexte, Namen und Kartennummern) mit eigenen, nur lesenden Datenbankkonten mit Zeitbegrenzung.
+- Das PDH sperrt personenbezogene Dashboards und die zugehörige Datenquelle für alle ohne das Recht, auch über direkte Adressen und Abfragen; Wandbildschirme sehen nur freigegebene Dashboards, nie personenbezogene.
 ## [0.82.367] – 2026-12-23
 
 ### Neu

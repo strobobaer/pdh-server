@@ -49,6 +49,7 @@
 {{if and .CanManage .Auto (not .Proxied)}}<div class="st-hint"><i class="ti ti-info-circle"></i> Grafana wird unter <code>{{.BaseURL}}</code> erwartet (gleicher Server, Port 3000). Läuft es woanders – z. B. über Cloudflare –, die Adresse unter <a href="/core/settings/grafana">Core → Grafana</a> eintragen.</div>{{end}}
 <div class="st-tiles">
   {{range .Dashboards}}
+  {{if .AreaLabel}}<h2 class="st-area">{{.AreaLabel}}</h2>{{end}}
   <a class="st-tile" style="--tile-c:{{grafanaColor .Color}}" {{if eq .OpenMode "tab"}}href="{{.Href}}" target="_blank" rel="noopener"{{else}}href="/statistics/{{.ID}}"{{end}}>
     <div class="st-ico"><i class="ti {{.Icon}}"></i></div>
     <div><div class="st-t">{{.Title}}</div>{{if .Description}}<div class="st-s">{{.Description}}</div>{{end}}</div>

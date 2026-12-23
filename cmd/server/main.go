@@ -179,6 +179,12 @@ func main() {
 			} else {
 				log.Info().Str("benutzer", grafanadb.Role).Msg("grafana: nur-lese-benutzer eingerichtet")
 			}
+			// Leserollen für die geprüften Statistik-Sichten (Schema stat bzw. stat_person)
+			if err := grafanadb.EnsureStatReaders(migrationCtx, db.Pool, pw); err != nil {
+				log.Warn().Err(err).Msg("grafana: statistik-leserollen nicht eingerichtet")
+			} else {
+				log.Info().Str("benutzer", grafanadb.StatRole+", "+grafanadb.PersonRole).Msg("grafana: statistik-leserollen eingerichtet")
+			}
 		}
 
 		// Noch kein Benutzer (frische Datenbank, z. B. Docker): ersten

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -25,6 +26,35 @@ type grafanaDashboard struct {
 	ID, Title, URL, Description, Icon, Color, OpenMode, Refresh string
 	Kiosk, Active, Last                                         bool
 	Href                                                        string // fertige Adresse (Basis + Pfad + kiosk/refresh)
+	// Bereichs-Dashboards (Migration 453): Bereich, Kennung in Grafana, Herkunft ("pdh" mitgeliefert, "eigen"),
+	// personenbezogen, für Wandbildschirme freigegeben.
+	Area, UID, Source     string
+	Persons, Wall         bool
+	AreaLabel             string // Überschrift der Gruppe (nur beim ersten Eintrag einer Gruppe, Statistik-Seite)
+}
+
+// statAreas: Bereiche der Statistik in der Reihenfolge der Anzeige (Schlüssel in grafana_dashboards.area).
+var statAreas = []struct{ Key, Label string }{
+	{"betrieb", "Betrieb gesamt"}, {"vorgaenge", "Vorgänge"}, {"anlagen", "Anlagen & Energie"},
+	{"personal", "Personal (personenbezogen)"}, {"", "Weitere Dashboards"},
+}
+
+func statAreaLabel(key string) string {
+	for _, a := range statAreas {
+		if a.Key == key {
+			return a.Label
+		}
+	}
+	return "Weitere Dashboards"
+}
+
+func statAreaRank(key string) int {
+	for i, a := range statAreas {
+		if a.Key == key {
+			return i
+		}
+	}
+	return len(statAreas) - 1
 }
 
 // grafanaColors: Kachelfarben (Auswahl in den Einstellungen).
@@ -97,9 +127,18 @@ func grafanaHref(base string, d grafanaDashboard) string {
 	return u.String()
 }
 
+// grafanaDashboards: die Kacheln. all = auch ausgeblendete (Einstellungen, mit personenbezogenen); sonst nur sichtbare
+// ohne personenbezogene (Leitstand, Folien, Widgets).
 func (h *Handler) grafanaDashboards(ctx context.Context, base string, all bool) ([]grafanaDashboard, error) {
-	rows, err := h.db.Query(ctx, `SELECT id::text, title, url, description, icon, color, open_mode, refresh, kiosk, active
-		FROM grafana_dashboards WHERE $1 OR active ORDER BY sort, title`, all)
+	return h.grafanaDashboardsFor(ctx, base, all, all)
+}
+
+// grafanaDashboardsFor: wie grafanaDashboards, personenbezogene (statistics.persons) getrennt wählbar. Sortiert nach
+// Bereich, dann nach der gepflegten Reihenfolge.
+func (h *Handler) grafanaDashboardsFor(ctx context.Context, base string, all, persons bool) ([]grafanaDashboard, error) {
+	rows, err := h.db.Query(ctx, `SELECT g.id::text, g.title, g.url, g.description, g.icon, g.color, g.open_mode, g.refresh, g.kiosk, g.active,
+		g.area, g.uid, g.source, g.persons, (g.uid <> '' AND EXISTS (SELECT 1 FROM statistics_wall w WHERE w.uid = g.uid))
+		FROM grafana_dashboards g WHERE ($1 OR g.active) AND ($2 OR NOT g.persons) ORDER BY g.sort, g.title`, all, persons)
 	if err != nil {
 		return nil, err
 	}
@@ -107,12 +146,14 @@ func (h *Handler) grafanaDashboards(ctx context.Context, base string, all bool) 
 	var out []grafanaDashboard
 	for rows.Next() {
 		var d grafanaDashboard
-		if err := rows.Scan(&d.ID, &d.Title, &d.URL, &d.Description, &d.Icon, &d.Color, &d.OpenMode, &d.Refresh, &d.Kiosk, &d.Active); err != nil {
+		if err := rows.Scan(&d.ID, &d.Title, &d.URL, &d.Description, &d.Icon, &d.Color, &d.OpenMode, &d.Refresh, &d.Kiosk, &d.Active,
+			&d.Area, &d.UID, &d.Source, &d.Persons, &d.Wall); err != nil {
 			return nil, err
 		}
 		d.Href = grafanaHref(base, d)
 		out = append(out, d)
 	}
+	sort.SliceStable(out, func(i, j int) bool { return statAreaRank(out[i].Area) < statAreaRank(out[j].Area) })
 	if len(out) > 0 {
 		out[len(out)-1].Last = true
 	}
@@ -155,8 +196,15 @@ func (h *Handler) StatisticsPage(w http.ResponseWriter, r *http.Request) {
 	base, auto := h.grafanaBase(r)
 	d := StatisticsPageData{BaseData: h.baseData(r, "statistics", "Statistik", "Auswertungen"), BaseURL: base, Auto: auto, Proxied: base == grafanaProxyPath, CanManage: h.coreMay(r, permManageRoles)}
 	var err error
-	if d.Dashboards, err = h.grafanaDashboards(r.Context(), base, false); err != nil {
+	if d.Dashboards, err = h.grafanaDashboardsFor(r.Context(), base, false, h.hasPermEverywhere(r, permStatPersons)); err != nil {
 		d.Err = err.Error()
+	}
+	lang, prev := h.requestLang(r), "-"
+	for i := range d.Dashboards { // Überschrift je Bereich (Statistik gegliedert nach Bereichen)
+		if d.Dashboards[i].Area != prev {
+			prev = d.Dashboards[i].Area
+			d.Dashboards[i].AreaLabel = tr(lang, statAreaLabel(prev))
+		}
 	}
 	attachAreaBand(&d.BaseData, "statistics", tplCockpit, areaStd{}, statisticsBand(&d.BaseData, d.CanManage)) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "statistics", d)
@@ -169,7 +217,7 @@ func (h *Handler) StatisticsViewPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	base, auto := h.grafanaBase(r)
-	list, _ := h.grafanaDashboards(r.Context(), base, false)
+	list, _ := h.grafanaDashboardsFor(r.Context(), base, false, h.hasPermEverywhere(r, permStatPersons))
 	d := StatisticsPageData{BaseData: h.baseData(r, "statistics", "Statistik", "Auswertungen"), BaseURL: base, Auto: auto, Dashboards: list}
 	for i := range list {
 		if list[i].ID == chi.URLParam(r, "id") {
@@ -356,6 +404,39 @@ func validGrafanaRefresh(s string) bool {
 	return strings.ContainsRune("smhd", rune(s[len(s)-1]))
 }
 
+// GrafanaWallSaveWeb: POST /core/settings/grafana/wall (uid, mehrfach) – die für Wandbildschirme freigegebenen
+// Dashboards. Nur Dashboards des Verzeichnisses ohne Personenbezug; alles andere wird verworfen.
+func (h *Handler) GrafanaWallSaveWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.coreMay(r, permManageRoles) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	ctx := r.Context()
+	_ = r.ParseForm()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		grafanaBack(w, r, "", err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM statistics_wall`); err != nil {
+		grafanaBack(w, r, "", err)
+		return
+	}
+	for _, uid := range r.Form["uid"] {
+		if !grafanaUIDRe.MatchString(uid) || grafanaPersonDashboards[strings.ToLower(uid)] {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO statistics_wall (uid, added_by)
+			SELECT g.uid, $2::uuid FROM grafana_dashboards g WHERE g.uid = $1 AND NOT g.persons LIMIT 1
+			ON CONFLICT (uid) DO NOTHING`, uid, getUser(r).ID); err != nil {
+			grafanaBack(w, r, "", err)
+			return
+		}
+	}
+	grafanaBack(w, r, "Freigabe für Wandbildschirme gespeichert", tx.Commit(ctx))
+}
+
 // GrafanaActionWeb: POST /core/settings/grafana/{id}/{action} – up, down, on, off, delete
 func (h *Handler) GrafanaActionWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.coreMay(r, permManageRoles) {
@@ -369,7 +450,12 @@ func (h *Handler) GrafanaActionWeb(w http.ResponseWriter, r *http.Request) {
 		_, err := h.db.Exec(ctx, `UPDATE grafana_dashboards SET active=$1, updated_at=NOW() WHERE id=$2::uuid`, action == "on", id)
 		grafanaBack(w, r, map[bool]string{true: "Kachel wieder sichtbar", false: "Kachel ausgeblendet"}[action == "on"], err)
 	case "delete":
-		_, err := h.db.Exec(ctx, `DELETE FROM grafana_dashboards WHERE id=$1::uuid`, id)
+		// mitgelieferte Dashboards (Herkunft „pdh“) lassen sich nur ausblenden, nie löschen
+		tag, err := h.db.Exec(ctx, `DELETE FROM grafana_dashboards WHERE id=$1::uuid AND source <> 'pdh'`, id)
+		if err == nil && tag.RowsAffected() == 0 {
+			grafanaBack(w, r, "", errors.New("Mitgelieferte Dashboards lassen sich nur ausblenden, nicht löschen"))
+			return
+		}
 		if err == nil {
 			h.iconChoicesChanged()
 		}

@@ -378,6 +378,7 @@ var coreWriteRoutes = map[string]coreWrite{
 	"POST /core/settings/grafana":                   {permManageRoles, "/core/settings/grafana", url.Values{}},
 	"POST /core/settings/grafana/base":              {permManageRoles, "/core/settings/grafana/base", url.Values{}},
 	"POST /core/settings/grafana/adopt":             {permManageRoles, "/core/settings/grafana/adopt", url.Values{}},
+	"POST /core/settings/grafana/wall":              {permManageRoles, "/core/settings/grafana/wall", url.Values{}},
 	"POST /core/settings/grafana/{id}":              {permManageRoles, "/core/settings/grafana/00000000-0000-7000-8000-000000000001", url.Values{}},
 	"POST /core/settings/grafana/{id}/{action}":     {permManageRoles, "/core/settings/grafana/00000000-0000-7000-8000-000000000001/on", url.Values{}},
 	"POST /core/settings/drives":                    {permManageRoles, "/core/settings/drives", url.Values{}},

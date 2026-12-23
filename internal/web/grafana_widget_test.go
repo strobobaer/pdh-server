@@ -171,28 +171,43 @@ func TestGrafanaPanelsOf(t *testing.T) {
 	}
 }
 
-// TestGrafanaTemplatesMatchProvisioning: die Grafana-Vorlagen zeigen genau die Panels des mitgelieferten Dashboards.
+// shippedGrafanaDashboards: die mitgelieferten Dashboards (Kennung → Panel-Nummern) aus grafana/provisioning.
+func shippedGrafanaDashboards(t *testing.T) map[string]map[string]bool {
+	t.Helper()
+	out := map[string]map[string]bool{}
+	for _, dir := range []string{"dashboards", "dashboards-personen"} {
+		files, _ := filepath.Glob(filepath.Join("..", "..", "grafana", "provisioning", dir, "*.json"))
+		for _, f := range files {
+			raw, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var dash struct {
+				UID    string `json:"uid"`
+				Panels []struct {
+					ID int `json:"id"`
+				} `json:"panels"`
+			}
+			if err := json.Unmarshal(raw, &dash); err != nil {
+				t.Fatalf("%s: %v", f, err)
+			}
+			have := map[string]bool{}
+			for _, p := range dash.Panels {
+				have[itoa(p.ID)] = true
+			}
+			out[dash.UID] = have
+		}
+	}
+	return out
+}
+
+// TestGrafanaTemplatesMatchProvisioning: die Grafana-Vorlagen zeigen nur Panels mitgelieferter Dashboards; von „PDH Übersicht“
+// hat jedes Panel genau eine Vorlage.
 func TestGrafanaTemplatesMatchProvisioning(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "grafana", "provisioning", "dashboards", "pdh-overview.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var dash struct {
-		UID    string `json:"uid"`
-		Panels []struct {
-			ID    int    `json:"id"`
-			Title string `json:"title"`
-		} `json:"panels"`
-	}
-	if err := json.Unmarshal(raw, &dash); err != nil {
-		t.Fatal(err)
-	}
-	if dash.UID != grafanaOverviewUID {
-		t.Fatalf("Kennung %q statt %q", dash.UID, grafanaOverviewUID)
-	}
-	have := map[string]bool{}
-	for _, p := range dash.Panels {
-		have[itoa(p.ID)] = true
+	dashes := shippedGrafanaDashboards(t)
+	have := dashes[grafanaOverviewUID]
+	if have == nil {
+		t.Fatalf("Dashboard %q fehlt", grafanaOverviewUID)
 	}
 	seen := map[string]bool{}
 	for _, tpl := range widgetTemplates {
@@ -203,18 +218,23 @@ func TestGrafanaTemplatesMatchProvisioning(t *testing.T) {
 		if tpl.Type != "grafana" {
 			continue
 		}
-		if p := tpl.Config["panel"]; p != "" && !have[p] {
-			t.Errorf("Vorlage %s: Panel %s fehlt im Dashboard", tpl.Key, p)
+		panels, ok := dashes[tpl.Config["dash"]]
+		if !ok {
+			t.Errorf("Vorlage %s: Dashboard %q gibt es nicht", tpl.Key, tpl.Config["dash"])
+			continue
 		}
-		if tpl.Config["dash"] != dash.UID {
-			t.Errorf("Vorlage %s: Dashboard %q", tpl.Key, tpl.Config["dash"])
+		if p := tpl.Config["panel"]; p != "" && !panels[p] {
+			t.Errorf("Vorlage %s: Panel %s fehlt im Dashboard %s", tpl.Key, p, tpl.Config["dash"])
+		}
+		if tpl.Persons != grafanaPersonDashboards[strings.ToLower(tpl.Config["dash"])] {
+			t.Errorf("Vorlage %s: Kennzeichen „personenbezogen“ passt nicht zum Dashboard %s", tpl.Key, tpl.Config["dash"])
 		}
 	}
-	// jedes Panel hat genau eine Vorlage (damit nichts Mitgeliefertes fehlt)
+	// jedes Panel von „PDH Übersicht“ hat eine Vorlage (damit nichts Mitgeliefertes fehlt)
 	for id := range have {
 		found := false
 		for _, tpl := range widgetTemplates {
-			if tpl.Type == "grafana" && tpl.Config["panel"] == id {
+			if tpl.Type == "grafana" && tpl.Config["dash"] == grafanaOverviewUID && tpl.Config["panel"] == id {
 				found = true
 			}
 		}
@@ -222,8 +242,19 @@ func TestGrafanaTemplatesMatchProvisioning(t *testing.T) {
 			t.Errorf("Panel %s hat keine Vorlage", id)
 		}
 	}
+	// jedes mitgelieferte Dashboard hat eine Vorlage „ganzes Dashboard“
+	for uid := range dashes {
+		whole := false
+		for _, tpl := range widgetTemplates {
+			if tpl.Type == "grafana" && tpl.Config["dash"] == uid && tpl.Config["panel"] == "" {
+				whole = true
+			}
+		}
+		if !whole {
+			t.Errorf("Dashboard %s: keine Vorlage für das ganze Dashboard", uid)
+		}
+	}
 }
-
 // TestWidgetTemplatesSane: Vorlagen passen zu ihren Widgets, ihre Einstellungen überstehen die Prüfung unverändert
 // und fremde Typen oder Schlüssel werden nie eingefügt.
 func TestWidgetTemplatesSane(t *testing.T) {

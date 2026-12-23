@@ -21,12 +21,19 @@ const (
 
 	// grafanaOverviewUID: Kennung des mitgelieferten Dashboards.
 	grafanaOverviewUID = "pdh-overview"
+
+	// Bereichs-Dashboards (Paket G1): Kennungen der mitgelieferten Dashboards unter grafana/provisioning.
+	grafanaVorgaengeUID = "pdh-vorgaenge"
+	grafanaAnlagenUID   = "pdh-anlagen-energie"
+	grafanaBetriebUID   = "pdh-betrieb"
+	grafanaPersonenUID  = "pdh-personen-zeit"
 )
 
 type widgetTemplate struct {
 	Key, Name, Desc, Icon, Type, Group string
 	Span, Height                       int // Lage im Raster (Breite in Spalten, Höhe in Zeilen); 0 = Vorgabe des Widgets
 	Config                             map[string]string
+	Persons                            bool // personenbezogen: nur mit dem Recht statistics.persons (grafana_stat.go)
 }
 
 // widgetTemplates: alle Vorlagen in der Reihenfolge der Anzeige.
@@ -53,6 +60,32 @@ var widgetTemplates = []widgetTemplate{
 	{Key: "gf-cost-centers", Name: "Stunden je Kostenstelle", Desc: "Balken: wohin die gebuchte Zeit des Monats geht", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfTplRange(6, "Stunden je Kostenstelle", "month")},
 	{Key: "gf-faults-per-asset", Name: "Störungen je Anlage (Top 15)", Desc: "Balken: an welchen Anlagen die meisten Störungen auftraten", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfTplRange(7, "Störungen je Anlage", "90d")},
 	{Key: "gf-hours-activity", Name: "Stunden je Tätigkeit", Desc: "Balken: gebuchte Zeit nach Tätigkeit", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfTplRange(8, "Stunden je Tätigkeit", "month")},
+	{Key: "gfv-all", Name: "Vorgänge (ganzes Dashboard)", Desc: "Störungen, Tickets, Aufgaben und Wartung: offen, überfällig, Durchlaufzeit", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 6, Config: gfDash(grafanaVorgaengeUID, 0, "", "")},
+	{Key: "gfv-faults", Name: "Offene Störungen (Statistik)", Desc: "Kennzahl: offene Störungen", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaVorgaengeUID, 1, "Offene Störungen", "")},
+	{Key: "gfv-tickets", Name: "Offene Tickets (Statistik)", Desc: "Kennzahl: offene Tickets", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaVorgaengeUID, 2, "Offene Tickets", "")},
+	{Key: "gfv-tasks", Name: "Offene Aufgaben (Statistik)", Desc: "Kennzahl: offene Aufgaben", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaVorgaengeUID, 3, "Offene Aufgaben", "")},
+	{Key: "gfv-maint", Name: "Offene Wartungsaufträge (Statistik)", Desc: "Kennzahl: offene Wartungsaufträge", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaVorgaengeUID, 4, "Offene Wartungsaufträge", "")},
+	{Key: "gfv-overdue", Name: "Überfällige Vorgänge", Desc: "Kennzahl: wie viele offene Vorgänge ihren Termin überschritten haben", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaVorgaengeUID, 5, "Überfällig", "")},
+	{Key: "gfv-lead", Name: "Durchlaufzeit Störungen", Desc: "Kennzahl: durchschnittliche Stunden bis zur Lösung, letzte 30 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaVorgaengeUID, 6, "Ø Durchlaufzeit Störungen", "30d")},
+	{Key: "gfv-severity", Name: "Offene Störungen nach Schweregrad", Desc: "Kreis: wie sich die offenen Störungen verteilen", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaVorgaengeUID, 7, "Störungen nach Schweregrad", "")},
+	{Key: "gfv-age", Name: "Alter offener Vorgänge", Desc: "Balken: wie lange die offenen Vorgänge schon liegen", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaVorgaengeUID, 9, "Alter offener Vorgänge", "")},
+	{Key: "gfv-due", Name: "Fälligkeit offener Vorgänge", Desc: "Tabelle: offen, überfällig und fällig in 7 Tagen je Art", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaVorgaengeUID, 10, "Fälligkeit offener Vorgänge", "")},
+
+	{Key: "gfa-all", Name: "Anlagen & Energie (ganzes Dashboard)", Desc: "Stillstände, Störungen je Anlage und Energieverbrauch", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 6, Config: gfDash(grafanaAnlagenUID, 0, "", "")},
+	{Key: "gfa-running", Name: "Laufende Stillstände", Desc: "Kennzahl: Anlagen, die gerade stillstehen", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaAnlagenUID, 1, "Laufende Stillstände", "")},
+	{Key: "gfa-downtime", Name: "Stillstand der letzten 30 Tage", Desc: "Kennzahl: Stunden Stillstand in den letzten 30 Tagen", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaAnlagenUID, 2, "Stillstand (30 Tage)", "30d")},
+	{Key: "gfa-reasons", Name: "Stillstandsgründe", Desc: "Kreis: Stunden Stillstand nach Grund, letzte 30 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaAnlagenUID, 6, "Stillstandsgründe", "30d")},
+	{Key: "gfa-down-asset", Name: "Stillstand je Anlage (Top 15)", Desc: "Balken: Anlagen mit den meisten Stillstandsstunden, letzte 30 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaAnlagenUID, 7, "Stillstand je Anlage", "30d")},
+	{Key: "gfa-faults-asset", Name: "Störungen je Anlage (Statistik)", Desc: "Balken: Anlagen mit den meisten Störungen, letzte 30 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaAnlagenUID, 8, "Störungen je Anlage", "30d")},
+	{Key: "gfa-energy-day", Name: "Energieverbrauch je Tag", Desc: "Verlauf: Verbrauch je Messstelle und Tag, letzte 30 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 4, Config: gfDash(grafanaAnlagenUID, 11, "Energieverbrauch je Tag", "30d")},
+	{Key: "gfa-energy-top", Name: "Größte Energieverbraucher", Desc: "Balken: Messstellen mit dem höchsten Verbrauch, letzte 30 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaAnlagenUID, 12, "Größte Verbraucher", "30d")},
+
+	{Key: "gfb-all", Name: "Betrieb gesamt (ganzes Dashboard)", Desc: "Die wichtigsten Kennzahlen auf einen Blick", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 6, Config: gfDash(grafanaBetriebUID, 0, "", "")},
+	{Key: "gfb-overdue", Name: "Überfällig (alle Arten)", Desc: "Kennzahl: überfällige Störungen, Tickets, Aufgaben und Wartungen zusammen", Type: "grafana", Group: tplGroupGrafana, Span: 3, Height: 2, Config: gfDash(grafanaBetriebUID, 5, "Überfällig", "")},
+	{Key: "gfb-weekly", Name: "Neue Vorgänge je Woche", Desc: "Verlauf: neue Störungen, Tickets, Aufgaben und Wartungen, letzte 90 Tage", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 4, Config: gfDash(grafanaBetriebUID, 9, "Neue Vorgänge je Woche", "90d")},
+	{Key: "gfb-dept", Name: "Offene Vorgänge je Abteilung", Desc: "Balken: offene Vorgänge nach Abteilung", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfDash(grafanaBetriebUID, 10, "Offene Vorgänge je Abteilung", "")},
+
+	{Key: "gfp-all", Name: "Zeit je Person (ganzes Dashboard, personenbezogen)", Desc: "Gebuchte Stunden je Person – nur mit dem Recht „Statistik: personenbezogene Auswertungen“", Type: "grafana", Group: tplGroupGrafana, Span: 12, Height: 6, Config: gfDash(grafanaPersonenUID, 0, "", ""), Persons: true},
 	{Key: "gf-time-kind", Name: "Zeit nach Art", Desc: "Kreis: wie sich die gebuchte Zeit auf die Arten verteilt", Type: "grafana", Group: tplGroupGrafana, Span: 6, Height: 4, Config: gfTplRange(9, "Zeit nach Art", "month")},
 }
 
@@ -61,6 +94,13 @@ func gfTpl(panel int, title string) map[string]string { return gfTplRange2(panel
 
 func gfTplRange(panel int, title, rng string) map[string]string {
 	return gfTplRange2(panel, title, rng)
+}
+
+// gfDash: Einstellungen einer Vorlage für ein beliebiges mitgeliefertes Dashboard (Panel 0 = ganzes Dashboard).
+func gfDash(dash string, panel int, title, rng string) map[string]string {
+	c := gfTplRange2(panel, title, rng)
+	c["dash"] = dash
+	return c
 }
 
 func gfTplRange2(panel int, title, rng string) map[string]string {
@@ -101,7 +141,7 @@ func widgetTemplatesFor(lang string, defs func(string) (WidgetDef, bool), can fu
 	var out []widgetTemplateView
 	for _, t := range widgetTemplates {
 		d, ok := defs(t.Type)
-		if !ok || !can(d.Perm) || (t.Type == "grafana" && !grafanaReady) {
+		if !ok || !can(d.Perm) || (t.Type == "grafana" && !grafanaReady) || (t.Persons && !can(permStatPersons)) {
 			continue
 		}
 		v := widgetTemplateView{widgetTemplate: t, Refresh: d.Refresh, CfgKind: d.Config, Size: min(4, max(1, (t.Span+2)/3))}
