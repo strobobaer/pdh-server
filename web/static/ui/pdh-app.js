@@ -246,7 +246,13 @@ document.addEventListener('click', function(e){
   } else if(!isSystemUser){
     logoutUrl = '/logout';
     minutes = idleMinutes;
+    // Rücksprung der Abteilung/Person (start_page.go): nach der Wartezeit zum Dashboard oder Leitstand, angemeldet bleiben
+    if(PDH_BOOT.idleTarget && Number(PDH_BOOT.idleJumpMinutes) > 0){
+      logoutUrl = PDH_BOOT.idleTarget;
+      minutes = Number(PDH_BOOT.idleJumpMinutes);
+    }
   }
+  var isJump = logoutUrl !== null && logoutUrl !== '/logout';
   // reiner Systemnutzer (kein Override aktiv): kein Timer, bleibt wie
   // gewünscht dauerhaft eingeloggt.
 
@@ -258,6 +264,10 @@ document.addEventListener('click', function(e){
   if(logoutUrl && minutes > 0 && !pdhSaverOn()){
     var idleTimer;
     function idleExpired(){
+      if(isJump){ // schon am Ziel: bleiben, Zeitgeber neu starten (kein Neuladen im Kreis)
+        if(location.pathname === logoutUrl){ resetIdleTimer(); return; }
+        window.location = logoutUrl; return;
+      }
       if(!waitForAdminTools){ window.location = logoutUrl; return; }
       fetch('/api/admin-tools/active', {cache: 'no-store', credentials: 'same-origin'})
         .then(function(r){ return r.ok ? r.json() : {}; })

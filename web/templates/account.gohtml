@@ -27,11 +27,27 @@
 
 <div class="card" style="max-width:680px;margin-bottom:14px" id="account-start">
   <div class="card-title"><i class="ti ti-home"></i> {{t "Nach der Anmeldung"}}</div>
-  <p style="font-size:13px;color:var(--muted);margin-bottom:8px">{{t "Wohin soll es nach dem Anmelden gehen? Hast du eine bestimmte Seite aufgerufen, landest du immer dort."}}</p>
-  <form method="post" action="/account/start-page" style="display:flex;gap:8px;flex-wrap:wrap;margin:0">
-    <button class="btn{{if not .StartLeitstand}} btn-primary{{end}}" type="submit" name="start" value="" aria-pressed="{{if .StartLeitstand}}false{{else}}true{{end}}">{{t "Startseite"}}</button>
-    <button class="btn{{if .StartLeitstand}} btn-primary{{end}}" type="submit" name="start" value="leitstand" aria-pressed="{{if .StartLeitstand}}true{{else}}false{{end}}">{{t "Leitstand"}}</button>
+  {{if .CanStartChoice}}
+  <p style="font-size:13px;color:var(--muted);margin-bottom:8px">{{t "Wohin soll es nach dem Anmelden gehen, und wohin springt das PDH nach längerer Ruhe? Hast du eine bestimmte Seite aufgerufen, landest du immer dort."}}</p>
+  <form method="post" action="/account/start-page" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin:0">
+    <div><label class="form-label" for="acc-start">{{t "Startseite nach der Anmeldung"}}</label>
+      <select class="form-input" id="acc-start" name="start">
+        <option value=""{{if eq .StartOwn ""}} selected{{end}}>{{t "Wie meine Abteilung"}}</option>
+        <option value="dashboard"{{if eq .StartOwn "dashboard"}} selected{{end}}>{{t "Dashboard"}}</option>
+        <option value="leitstand"{{if eq .StartOwn "leitstand"}} selected{{end}}>{{t "Leitstand"}}</option>
+      </select></div>
+    <div><label class="form-label" for="acc-idle">{{t "Rücksprung nach Ruhe"}}</label>
+      <select class="form-input" id="acc-idle" name="idle">
+        <option value=""{{if eq .IdleOwn ""}} selected{{end}}>{{t "Wie meine Abteilung"}}</option>
+        <option value="off"{{if eq .IdleOwn "off"}} selected{{end}}>{{t "Aus (automatische Abmeldung wie eingestellt)"}}</option>
+        <option value="dashboard"{{if eq .IdleOwn "dashboard"}} selected{{end}}>{{t "Dashboard"}}</option>
+        <option value="leitstand"{{if eq .IdleOwn "leitstand"}} selected{{end}}>{{t "Leitstand"}}</option>
+      </select></div>
+    <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
   </form>
+  {{else}}
+  <p style="font-size:13px;color:var(--muted);margin:0">{{t "Startseite und Rücksprung nach Ruhe legt deine Abteilung fest."}}</p>
+  {{end}}
 </div>
 
 <div class="card" style="max-width:680px;margin-bottom:14px" id="account-sounds">
