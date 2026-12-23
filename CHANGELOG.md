@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.366] – 2026-12-23
+
+### Geändert
+
+- Dringendes steht in allen Listen mit Vorgängen oben: Störungen, Tickets, Aufgaben und Wartungen mit Schweregrad bzw. Priorität Hoch oder Kritisch stehen immer ganz vorn, danach nach Fälligkeit (Überfälliges zuerst, ohne Termin zuletzt), bei gleichem Termin der ältere zuerst. Das gilt für die Vorgangslisten und das Board, den Baum, „Meine Vorgänge“, die Startseiten-Widgets, den Leitstand, das Anlagenterminal, die App, die Anlagen-Infoseite, die Zuweisungsseite und die Schnittstellen. Wo du selbst eine andere Sortierung wählst, gilt deine Wahl; erledigte und archivierte Vorgänge bleiben nach Abschlussdatum sortiert.
+
 ## [0.82.364] – 2026-12-23
 
 ### Neu

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"pdh/internal/core/urgency"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/database"
 )
@@ -123,15 +124,17 @@ func itoa(n int) string {
 	return string(b[i:])
 }
 
-// ListTasks: Auftraege nach Status/Anlage (Prioritaet, dann Faelligkeit).
+// taskUrgencyOrder: Dringlichkeit (internal/core/urgency) – hoch/kritisch zuerst, dann Faelligkeit.
+var taskUrgencyOrder = urgency.OrderBy("mt.priority", "mt.due_date", "mt.created_at", "mt.id")
+
+// ListTasks: Auftraege nach Status/Anlage (Dringlichkeit: hoch zuerst, dann Faelligkeit).
 func (r *Repository) ListTasks(ctx context.Context, status TaskStatus, infraID string) ([]*MaintenanceTask, error) {
-	return r.queryTasks(ctx, TaskFilter{Status: status, InfraID: infraID},
-		"CASE mt.priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, mt.due_date")
+	return r.queryTasks(ctx, TaskFilter{Status: status, InfraID: infraID}, taskUrgencyOrder)
 }
 
-// FindTasks: Auftraege nach Filter, sortiert nach Faelligkeit (erledigte: neueste zuerst).
+// FindTasks: Auftraege nach Filter, sortiert nach Dringlichkeit (erledigte: neueste zuerst).
 func (r *Repository) FindTasks(ctx context.Context, f TaskFilter) ([]*MaintenanceTask, error) {
-	order := "mt.due_date, mt.title"
+	order := taskUrgencyOrder
 	if f.Closed {
 		order = "COALESCE(mt.completed_at, mt.due_date) DESC"
 	}
@@ -145,8 +148,7 @@ func (r *Repository) GetTaskByID(ctx context.Context, id string) (*MaintenanceTa
 // GetDueToday: offene Auftraege, die bis uebermorgen faellig sind.
 func (r *Repository) GetDueToday(ctx context.Context) ([]*MaintenanceTask, error) {
 	until := time.Now().AddDate(0, 0, 2)
-	return r.queryTasks(ctx, TaskFilter{Open: true, DueUntil: &until},
-		"CASE mt.priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, mt.due_date")
+	return r.queryTasks(ctx, TaskFilter{Open: true, DueUntil: &until}, taskUrgencyOrder)
 }
 
 // CreateTask: Auftrag anlegen (Verantwortliche/Gruppe vom Plan, falls vorhanden).

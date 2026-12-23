@@ -32,6 +32,7 @@ import (
 
 	"pdh/internal/core/actionnote"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/urgency"
 	"pdh/internal/core/users"
 )
 
@@ -205,11 +206,16 @@ func (h *Handler) vorgLoad(ctx context.Context, tree terminalPlantTree, k vorgKi
 		ids = append(ids, id)
 	}
 	cond := `infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND status::text IN (` + k.Active + `)`
-	cols, order := `id::text, title, status::text, infrastructure_id::text`, `created_at DESC, id`
+	// Innerhalb der Gruppe (laufend / offen / wartend): Dringlichkeit (internal/core/urgency) – hoch/kritisch zuerst, dann Fälligkeit
+	prio := "priority"
+	if k.Type == "fault" {
+		prio = "severity"
+	}
+	cols, order := `id::text, title, status::text, infrastructure_id::text`, urgency.OrderBy(prio, "due_date", "created_at", "id")
 	if k.Type == vorgMaintKind.Type {
 		// Wartungen: laufende und wartende immer, offene erst ab Fälligkeit (heute fällig oder überfällig)
 		cond += ` AND (status::text <> 'open' OR due_date < '` + localDayStart(time.Now()).AddDate(0, 0, 1).Format(time.RFC3339) + `'::timestamptz)`
-		cols, order = cols+`, due_date`, `due_date, id`
+		cols = cols + `, due_date`
 	}
 	if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+k.Table+` WHERE `+cond, ids).Scan(&g.Total); err != nil {
 		return g, err

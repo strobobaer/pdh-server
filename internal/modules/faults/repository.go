@@ -10,6 +10,7 @@ import (
 
 	"pdh/internal/core/rowtag"
 	"pdh/internal/core/synclink"
+	"pdh/internal/core/urgency"
 )
 
 type Repository struct {
@@ -172,7 +173,13 @@ func (r *Repository) List(ctx context.Context, status FaultStatus) ([]*Fault, er
 		query += " WHERE fl.status = $1 AND fl.archived_at IS NULL"
 		args = append(args, status)
 	}
-	query += " ORDER BY CASE fl.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, fl.detected_at DESC"
+	// Offene: Dringlichkeit (internal/core/urgency) – hoch/kritisch zuerst, dann Fälligkeit; Erledigte und
+	// Archivierte nach Schweregrad, neueste zuerst wie bisher.
+	if status == FaultStatus("archive") || status == FaultStatus("done") {
+		query += " ORDER BY CASE fl.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, fl.detected_at DESC"
+	} else {
+		query += " ORDER BY " + urgency.OrderBy("fl.severity", "fl.due_date", "fl.detected_at", "fl.id")
+	}
 
 	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {

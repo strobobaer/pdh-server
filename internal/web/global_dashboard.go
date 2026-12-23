@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
 
+	"pdh/internal/core/urgency"
 	"pdh/pkg/appsettings"
 )
 
@@ -443,7 +444,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 			WHERE a.ref_type = item.ref_type AND a.ref_id = item.id::uuid
 			ORDER BY a.created_at DESC LIMIT 1
 		) latest ON true
-		ORDER BY item.done, NULLIF(item.due_date, '') NULLS LAST, item.created_at, item.title`)
+		ORDER BY item.done, `+urgency.OrderBy("item.priority", "NULLIF(item.due_date, '')::date", "item.created_at", "item.id"))
 	if err != nil {
 		log.Error().Err(err).Msg("leitstand: /global/data hauptabfrage fehlgeschlagen")
 		http.Error(w, "Aufgaben konnten nicht geladen werden", http.StatusInternalServerError)

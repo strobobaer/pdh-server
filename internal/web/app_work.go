@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"pdh/internal/core/assignees"
+	"pdh/internal/core/urgency"
 	"pdh/internal/core/vorgnr"
 	"strings"
 	"time"
@@ -25,6 +26,15 @@ type myWorkRow struct {
 	Type, ID, Number, Title, Status, Priority, AssetID, AssetName string
 	Due                                                           *time.Time // nur Datum (UTC-Mitternacht)
 	UpdatedAt                                                     time.Time
+}
+
+// urgencyItem: für die zentrale Regel (internal/core/urgency); die Kennung (UUIDv7) ordnet nach Anlage.
+func (w myWorkRow) urgencyItem() urgency.Item {
+	it := urgency.Item{Prio: w.Priority, ID: w.ID}
+	if w.Due != nil {
+		it.Due = *w.Due
+	}
+	return it
 }
 
 // appWorkLimit: so viele Vorgänge liefert die App höchstens.
@@ -75,7 +85,7 @@ func myOpenWorkSQL(kind, cond string) string {
 
 // myOpenWork liefert die offenen Vorgänge von uid der angegebenen Arten
 // ("ticket", "fault", "task", "maintenance", setupRef), höchstens limit,
-// sortiert nach Fälligkeit (leer zuletzt), Priorität, zuletzt geändert zuerst.
+// sortiert nach der Dringlichkeit (internal/core/urgency): hoch/kritisch zuerst, dann Fälligkeit (leer zuletzt).
 // Es gilt die Abteilungsbegrenzung des Benutzers; Rechte je Art prüft der Aufrufer.
 func (h *Handler) myOpenWork(ctx context.Context, uid string, kinds []string, limit int) ([]myWorkRow, error) {
 	scope := h.scopeForUserID(ctx, uid)
@@ -93,9 +103,7 @@ func (h *Handler) myOpenWork(ctx context.Context, uid string, kinds []string, li
 		return nil, nil
 	}
 	rows, err := h.db.Query(ctx, `SELECT * FROM (`+strings.Join(parts, "\nUNION ALL\n")+`) x(k, id, number, title, status, priority, asset_id, asset_name, due, updated_at)
-		ORDER BY (due IS NULL), due,
-		  CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
-		  updated_at DESC LIMIT `+fmt.Sprint(limit), args...)
+		ORDER BY `+urgency.OrderBy("priority", "due", "", "id")+` LIMIT `+fmt.Sprint(limit), args...)
 	if err != nil {
 		return nil, err
 	}

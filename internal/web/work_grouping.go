@@ -1,6 +1,10 @@
 package web
 
-import "sort"
+import (
+	"sort"
+
+	"pdh/internal/core/urgency"
+)
 
 // Gruppieren nach Infrastruktur (Entwurf 5.3): Die Liste laesst sich nach
 // Anlage gruppieren – in der Reihenfolge des Anlagenbaums, Unteranlagen als
@@ -27,9 +31,9 @@ func groupByInfra(items []workCard, nodes []InfraNodeView) []workGroup {
 	return groups
 }
 
-// sortByPriority: innerhalb einer Anlage das Wichtigste zuerst
-// (Entwurf 11.10: „innerhalb einer Anlage nach Priorität sortiert“).
-// Ueberfaelliges bleibt vorn, danach Rang der Prioritaet, dann der Termin –
+// sortByPriority: innerhalb einer Anlage das Dringendste zuerst – die zentrale Regel
+// (internal/core/urgency): hoch/kritisch vor allem, dann nach Fälligkeit (Überfälliges
+// vorn, ohne Termin zuletzt), dann Anlagedatum. Gerade Gelöstes steht nach den offenen;
 // die Reihenfolge der Abfrage bleibt bei Gleichstand erhalten.
 func sortByPriority(cards []workCard) []workCard {
 	if len(cards) < 2 {
@@ -41,10 +45,7 @@ func sortByPriority(cards []workCard) []workCard {
 		if out[i].Recent != out[j].Recent {
 			return out[j].Recent // gerade Gelöstes nach den offenen
 		}
-		if a, b := out[i].urgency(), out[j].urgency(); a != b {
-			return a < b
-		}
-		return prioRank(out[i].Priority) < prioRank(out[j].Priority)
+		return urgency.Less(out[i].urgencyItem(), out[j].urgencyItem())
 	})
 	return out
 }
