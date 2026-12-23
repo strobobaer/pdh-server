@@ -362,7 +362,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-## Stand und offene Punkte (bereinigt 19.12.2026, 0.82.279 auf main und dem Testverbund)
+## Stand und offene Punkte (bereinigt 23.12.2026, 0.82.367 auf main)
 
 Der ausführliche Verlauf aller Pakete bis 0.82.279 (Entscheidungen des Anwenders im Wortlaut, Prüfergebnisse,
 bekannte Grenzen, geparkte Kleinbefunde) steht unverändert in
@@ -373,52 +373,19 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 
 ### Stand der Umgebungen
 
-- **Designer Paket 6 „Aufräumen“ (0.82.358, Branch design-6-aufraeumen, lokal):** Statt Löschen: Bestandsmigration im Arbeitsplatz
-  (`design_migrate.go`, Karte „Alte Vorlagen übernehmen“, Gleichheitsnachweis, neue Revision statt Überschreiben) und Schalter
-  „Alte Editoren ausblenden“ (`design.hide_old_editors`, nur bei neue Editoren aktiv UND alles migriert, wirkt nur solange). Alte Editoren,
-  Rückfall-Schalter und `label_templates` bleiben, bis der Anwender nach der Browserabnahme das Entfernen freigibt. Offen: Browserabnahme.
-- **Eingereiht 22.12.2026 (Anwender):** Telegram M2 (`/melden`, `/status`, Antwort = Kommentar; nur Telegram, WhatsApp
-  wird nicht gebaut); Browserabnahme stößt der Anwender selbst an, wenn „alles steht und wieder läuft“ (Testverbund/`pipi`).
-  Mail-Eingang E2 und Designer Pakete 3–6 folgen nach den laufenden Paketen.
-- **Stand 22.12.2026 (mittags):** `main` = 0.82.342, gepusht; Testverbund aus, **keine Browserabnahme** der Pakete 0.82.302–342.
-  Seit 0.82.322: 0.82.328 Reiter mit Haken (`rec_pins`, ersetzt die Kartenreihe von 0.82.321), 0.82.330 Messwert-Info,
-  0.82.331 Textfolie Farben/Schrift, 0.82.332 Aufklappzeile, 0.82.333 „Umbau“ im Meldetext = Rüstzeit, 0.82.334 Designer
-  Paket 0 (Entwurf `docs/superpowers/specs/2026-12-22-folien-designer-design.md`, Bereich Design, Migrationen 438/439; Folien-Recht
-  heißt seit Migration 416 `forms.slides`, nicht mehr `terminal.slides.edit`), 0.82.336 Abgleich-Takt 1–30 Minuten,
-  0.82.339 pgAdmin-Anmeldung über das PDH (Migration 440, Recht `system.pgadmin_sso`, Schalter aus), 0.82.340
-  Eingangsbestätigung im Abgleich (Migration 441), 0.82.341 Chat-Nachrichten archivieren, Löschen nur über das Archiv
-  (Migration 442), 0.82.342 Kostenstelle in der Zeitbuchungen-CSV. Offen: Designer Paket 1 (Anwender startet),
-  Messenger-Entwurf (`entwurf-messenger`, wartet auf Bestätigung), Umbau-Rückfragen (Kategorie-Spalte, Rüstgrund),
-  Handbuch-Skizzen, `pipi` auf 0.82.314.
-- **Stand 22.12.2026 (früh):** `main` = 0.82.322 (gepusht, Testverbund aus, Browserabnahmen stehen aus). Seit 0.82.318 gemergt:
-  0.82.319 Abgleich legt einen neuen Stillstand an einer importierten Störung nur an, wenn Beschreibung oder Kommentar ein
-  Stillstandswort nennen (`mentionsDowntime`, `downtime_words.go`, geprüft in `syncDowntimeTx`; bestehende Stillstände werden
-  weiter nachgeführt); 0.82.320 RFID-Altfeld `users.rfid_uid` entfernt (Migration 435 übernimmt nach `user_cards`, Abbruch bei
-  doppelter Karte; Recht `people.cards.add`; Benutzer löscht eigene Karten auf „Meine Karten“ und lernt sie am Terminal neu an,
-  Verwaltende lernen auf der Personenseite an; einen Pepper gibt es nicht); 0.82.321 Vorgangsseiten (Störung, Ticket, Aufgabe,
-  Wartungsauftrag): Kartenreihe Maßnahmen/Meldungen/Kommentare/Dokumente/Ursachen links neben den Details
-  (`widgets/rec_side_tabs.gohtml`, `pdh-side.js`, `.rec-ov-grid`), Reiter wie Browser-Tabs mit Haken „Dauerhaft anzeigen“
-  (localStorage `pdh.pins.<art>`), Auswahlliste „Reiter“ entfällt, `.rec-split` entfernt; 0.82.322 Stillstandszeit im
-  Abschluss-Assistenten der Störung (`completion_downtime.go`, Recht `downtime.edit` an der Anlage, leer/0 = nichts; kein zweiter
-  Stillstand bei vorhandenem oder überschneidendem). Dazu `scripts/reset-pdh-pgadmin.sh` (pgAdmin-Kennwort, Sperren und
-  Verbindung „PDH“ zurücksetzen). Offen: Browserabnahme der Kartenreihe/Haken (320–1366 px, Fiori/Fluent hell/dunkel), der
-  Karten-Kästen (RFID) und des Feldes „Stillstandszeit“; Handbuch-Skizze zur Kartenreihe fehlt; Stillstandszeit fehlt noch an
-  `/faults/{id}/resolve`, `/api/v1/faults/{id}/resolve` und in der App; Zeitarbeitskräfte nur mit Karte lernen nicht selbst an;
-  Update eines Bestands mit doppelter Karte bricht bis zur Bereinigung ab; Integrationstests von 0.82.318–322 nicht auf
-  frischer Postgres im Gesamtlauf; `pipi` (10.10.0.3) läuft noch auf 0.82.314 (Update stößt der Anwender an).
-- **Stand 21.12.2026 (abends):** `main` = 0.82.316. Seit 0.82.309 gemergt: Anlagen-Scan Teil C (309), Reiter
-  „Meldungen“ und „Ersatzteile“ im Vorgangsstamm (310), Kiosk-Terminals über Cloudflare (311, Migration 431), Dokumente statt
-  Verlauf in der dritten Spalte des Lesebereichs (312; Gäste behalten den Verlauf), Stücklisten für Ersatzteile (313/314,
-  Migrationen 432/433, Recht `inventory.bom`, Seite Material → Stücklisten, Kasten im Reiter „Ersatzteile“), Vorgänge: Dokumente/Meldungen links neben den Eigenschaften (315, `.rec-split`), Stücklisten Paket 3 an der Anlage (316, Migration 434, Reiter „Ersatzteile“ am Anlagenstamm, Bestätigung Originalteil/Alternativartikel), Stücklisten-Import aus XLSX/CSV mit Vorschau (317, mit Integrationstest), Reiter „Ersatzteile“ am Wartungsauftrag, „Im Lager anlegen“ mit Vorbelegung und App-Scan mit Auswahl `choice=1` (318). Offen: Browserabnahme
-  der Dokumentenspalte und des Stücklisten-Kastens, Integrationslauf auf frischer Postgres für 432/433.
-- **Stand 21.12.2026 (früher):** `main` = 0.82.308. Seit 0.82.302 gemergt: Klänge (302), Abteilungsgrenze Paket A mit Schalter
-  (303), Passwort-Knopf im Benutzermenü (304), Kachel „Offene Vorgänge“ nutzt die Kachelhöhe (305), RFID-Karten einlernen
-  (306, Migration 429, Seite `/cards`; Folgepaket: Pepper und altes Feld `users.rfid_uid` entfernen), Zusatzrolle Keyuser und
-  Zusatz-Administrator (307, Migration 430, Erlaubnisliste in `internal/core/rbac/extra.go`; Vorgesetzte setzt nur ein
-  Administrator ohne Stammabteilung), Anlagen-Scan Gast-Kommentar und Fertigmelden mit Anmeldesprung (308, Cookie `pdh_jump`).
-  In Arbeit: Kiosk-Terminals über Cloudflare (Entwurf `2026-12-21-kiosk-cloudflare-design.md`) und Anlagen-Scan Teil C
-  (angemeldet scannen, Tafel/`/api/v1` am Fertigmelden-Gate). Browserabnahmen aller neuen Pakete und das Verbund-Update
-  stehen aus (Testverbund aus). `pipi` (10.10.0.3) läuft auf 0.82.301 – Update stößt der Anwender an.
+- **Stand 23.12.2026:** `main` = 0.82.367 (Merge 5356dbdd, gepusht), Testverbund aus, **keine Browserabnahme** der Pakete ab 0.82.302
+  (Anwender stößt sie selbst an, wenn „alles steht und wieder läuft“). Seit 0.82.342 gemergt: Designer Pakete 1–6 (0.82.345/350/353/355/356/358,
+  Entwurf `2026-12-22-folien-designer-design.md`), Messenger Grundlage und Telegram M1 (346/347), Mail-Eingang E0/E1 (351/352),
+  Widget „Aktuelle Vorgänge“ (354), Vorgangsnummer (360, Migration 447, `internal/core/vorgnr`), Grafana-Widget (362), Startseite je
+  Abteilung (363, Migration 448), Leitstand-Baustein „Dashboard“ (364, Migration 449), Dringendes oben (366, `internal/core/urgency`),
+  Logo je Abgleich-Profil (367, Migration 450). Einzelheiten, Grenzen, Folgepunkte und die verschobenen Einträge bis 0.82.342:
+  `docs/superpowers/notes/2026-12-23-stand-0-82-367.md`.
+- **Designer Paket 6 (0.82.358):** Alte Editoren, Rückfall-Schalter und `label_templates` bleiben, bis der Anwender nach der Browserabnahme
+  das Entfernen freigibt.
+- **Beauftragt, in eigenen Zweigen (VERSION-Zuteilung):** 0.82.368 Stammseiten im Rastermodus (`stamm-raster`), 0.82.369 Telegram M2 + QR-Code
+  „Meine Kanäle“ (`telegram-m2`; nur Telegram, WhatsApp wird nicht gebaut), 0.82.370 Datennetz: nicht verbundene Server löschen
+  (`datennetz-loeschen`), 0.82.371 Designer vervollständigen (`designer-voll`), 0.82.372 Aufklappteile überall (`aufklapp-alle`),
+  0.82.373 Grafana Bereichs-Dashboards G1 (`grafana-g1`). Danach: Mail-Eingang E2, Handbuch-Skizzen (Kartenreihe, Designer-Menüband).
 
 - `main` = 0.82.293 (Merge `91bcb237`, gepusht 19.12.2026). Testverbund (`pdh` 10.10.0.14, `pdh-server` 10.10.0.17, Zeuge): beide Server
   0.82.292, Migration 425, **VMs aus** (Anwender schaltet sie zum Testen ab); Verbund-Update auf 0.82.293 und Browserabnahme (Karte
@@ -524,7 +491,8 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
    - Vorgänge-Liste mit Detail (Entwurf `2026-11-26-vorgaenge-liste-detail-design.md`): Fragen A–C offen.
    - Projektmodus: unsichtbar oder Vermerk „Im Bau“? Wird B2 gebaut (Schalter sichtbar, Wartungspläne ruhen, Übergabe mit Grund)?
    - Veröffentlichung: Lizenzfragen, Markenprüfung „Pulse Data Hub“, private Domain in 29 Dateien.
-4. **Nummern:** 0.90.0 vergibt nur der Anwender.
+4. **Seit 23.12.2026 offen (Einzelheiten im Ledger 2026-12-23):** Browserabnahme ab 0.82.302 (Anwender stößt sie an); `pipi` (10.10.0.3) auf die aktuelle Version bringen; Zertifikat `cloud.strobl-home.net` auf `pipi` (kein 443-Eintrag in nginx, Origin auf 8436: A internen DNS-Eintrag löschen oder B nginx-Eintrag + Zertifikat); Grafana-Zugang des Anwenders ohne Zugriff (Ursache unklar); Telegram-Bot-Token unter Verwaltung → Messenger und Bild per @BotFather `/setuserpic`; Mail-Eingang einrichten; Datenschutzbeauftragte/Betriebsrat vor echtem Telegram-/Mail-Einsatz und vor Personenauswertungen in Grafana; leere Ordner (`D:\pdh-pgadmin-sso` u. a.) von Hand löschen.
+5. **Nummern:** 0.90.0 vergibt nur der Anwender.
 
 ### Geplante Pakete (Reihenfolge)
 
@@ -536,8 +504,8 @@ einen kurzen Eintrag (Version, Merge, was offen ist); den Rest in ein Ledger unt
 4. Sicherheitspaket 8: Word-/Excel-Vorschau bereinigen, `script-src` mit Nonce, Rest des Audits (Benutzerverwalter →
    Systembenutzer, `middleware.Auth` ohne Aktiv-Prüfung, Bearer-Weg von `/uploads` ohne Terminal-Sitzungsprüfung,
    Cache-Control im Modus „aus“, `http.ServeFile` in `InventoryScanFile`).
-5. KI-Connector Teile 2–7 (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`), Messenger (Telegram, dann WhatsApp),
-   Bereichs-Dashboards in Grafana (Entwurf fehlt).
+5. KI-Connector Teile 2–7 (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`), Messenger M2 (0.82.369, nur Telegram),
+   Grafana-Bereichs-Dashboards G1 (0.82.373), Mail-Eingang E2.
 6. Weitere Ausbaustufen: Projektmodus B2, Meilensteine Paket 3, Zuständige Paket 2, Betriebsmittel Teil 2–4,
    Rückgabedatum Betriebsmittelausgabe, Anlagen-Stückliste, ESPPDH-Vorlagen für Messaufgaben, Rechtskataster
    (Wissen), Protokollierung Stufe 2–4, Messwert-Import, SSH im Verbund, Copilot schlägt Energie-Fassungen vor,
@@ -561,7 +529,7 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - Im vollen Lauf ab und zu rot, einzeln grün: `TestITNetRecipientsFallback`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
   `TestWatchGrace`, `TestAlarmRecipients`, `TestStaticIPResume`, `TestStaticIPNetplanHangs`,
   `TestMirrorTrashEmptyFromPeer`, `TestPeopleTreeSightIntegration` (nur mit vielen Restbenutzern).
-- Vorbereitung: Integrationstests laufen mit `-tags integration`, web-Integration mit `-timeout 45m`, auf **frischer**
+- Nur mit `-tags integration` rot (Zustand der Testdatenbank, auch auf main): `TestAreaRightsMigration` ( mit `-tags integration`, web-Integration mit `-timeout 45m`, auf **frischer**
   Datenbank (Dokumentenmodul-Tests setzen Trigger-Funktionen zurück); Skripttests nur in Git Bash; übrige Pakete mit `-p 1`.
 
 ### Dauerregeln aus den Paketen (gelten weiter)
@@ -584,10 +552,11 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
   nie entfernen (`TestFrameHasWizards`); klassischer Rahmen unverändert (Goldens, `TestClassicTopbarUnchanged`).
 - **Rechte:** Prüfung nach `hasPermRec`; Sicht auf Anlagen im Bau über `constructionSees`/`sightSQL`; neue Rechte in
   `internal/core/rbac` einordnen (ab 0.82.280 in `hierarchy.go`).
-- **Docker Desktop** startet nach einem Neustart des Windows-Rechners nicht von selbst – ohne ihn fehlen der Zeuge und die
+- **Zusammenführen nacheinander:** Nach jedem Merge `main` in den nächsten Zweig einführen. Konflikte nach dem üblichen Muster lösen: `VERSION` = eigene Nummer, `CHANGELOG.md` eigener Eintrag oben, checksums beide Zeilen in Nummernreihenfolge, i18n beide Blöcke mit Komma; danach vollen Lauf.
+- **Neue Wünsche des Anwenders:** erst fragen  startet nach einem Neustart des Windows-Rechners nicht von selbst – ohne ihn fehlen der Zeuge und die
   Labor-Datenbank für die Tests. Lastprüfung gegen den Testverbund nur mit `export PDH_LAST_PRODUCTION=10.10.0.202`.
 - **Hauptordner sauber halten:** Agenten schreiben nur in ihren Worktree (`D:\pdh-*`); vor jedem Merge `git status` im
-  Hauptordner. Stördateien (leere `model.go` o. Ä.) entfernen; `scripts/import-local-ai-skills.ps1` ist eine fremde Datei.
+  Hauptordner. Stördateien (leere `model.go` o. Ä.) entfernen – bei Parallelarbeit legen Agenten manchmal leere Dateien im Hauptordner an, deshalb vor jedem Merge `git status --short`; `scripts/import-local-ai-skills.ps1` ist eine fremde Datei.
 - **Prüfkonto** `abnahme-abgleich` nach jeder Abnahme sperren (`password_hash='!gesperrt'`, `active=false`) und an beiden
   Servern nachprüfen; Nextcloud-Testkonten `zz-*` mit `occ user:delete` entfernen (Reste `zz-b1-fremd`, `zz-tz1`, `zz-tz2`
   sind alt und können weg).
