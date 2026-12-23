@@ -6765,5 +6765,17 @@
  "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis.": "Delete this dashboard? Blocks in the control board then only show a notice.",
  "Noch kein Dashboard, das du sehen darfst.": "No dashboard yet that you may see.",
  "Name des neuen Dashboards": "Name of the new dashboard",
- "Dashboard anlegen": "Create dashboard"
+ "Dashboard anlegen": "Create dashboard",
+ "Alt+Enter = neue Zeile": "Alt+Enter = new line",
+ "Bild auswählen …": "Choose image …",
+ "Bild auswählen": "Choose image",
+ "Bilder suchen …": "Search images …",
+ "Alle Quellen": "All sources",
+ "Firmenlogos und Hintergründe": "Company logos and backgrounds",
+ "Schon im Designer benutzt": "Already used in the designer",
+ "Dateien aus dem PDH": "Files from PDH",
+ "Keine Bilder gefunden.": "No images found.",
+ "Mehr laden": "Load more",
+ "Neues Bild hochladen …": "Upload new image …",
+ "Die Bilder lassen sich nicht laden.": "The images could not be loaded."
 }

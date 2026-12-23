@@ -6765,5 +6765,17 @@
  "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis.": "Ștergeți acest tablou de bord? Blocurile din panoul central vor afișa apoi doar o notă.",
  "Noch kein Dashboard, das du sehen darfst.": "Încă nu există un tablou de bord pe care aveți voie să-l vedeți.",
  "Name des neuen Dashboards": "Numele noului tablou de bord",
- "Dashboard anlegen": "Creează tablou de bord"
+ "Dashboard anlegen": "Creează tablou de bord",
+ "Alt+Enter = neue Zeile": "Alt+Enter = rând nou",
+ "Bild auswählen …": "Alege imaginea …",
+ "Bild auswählen": "Alege imaginea",
+ "Bilder suchen …": "Caută imagini …",
+ "Alle Quellen": "Toate sursele",
+ "Firmenlogos und Hintergründe": "Sigle și fundaluri ale firmei",
+ "Schon im Designer benutzt": "Deja folosite în designer",
+ "Dateien aus dem PDH": "Fișiere din PDH",
+ "Keine Bilder gefunden.": "Nu s-au găsit imagini.",
+ "Mehr laden": "Încarcă mai multe",
+ "Neues Bild hochladen …": "Încarcă o imagine nouă …",
+ "Die Bilder lassen sich nicht laden.": "Imaginile nu s-au putut încărca."
 }

@@ -6765,5 +6765,17 @@
  "Dieses Dashboard löschen? Bausteine im Leitstand zeigen danach nur einen Hinweis.": "Да се избрише оваа табла? Блоковите во контролниот центар потоа покажуваат само известување.",
  "Noch kein Dashboard, das du sehen darfst.": "Сè уште нема табла што смеете да ја гледате.",
  "Name des neuen Dashboards": "Име на новата табла",
- "Dashboard anlegen": "Креирај табла"
+ "Dashboard anlegen": "Креирај табла",
+ "Alt+Enter = neue Zeile": "Alt+Enter = нов ред",
+ "Bild auswählen …": "Избери слика …",
+ "Bild auswählen": "Избери слика",
+ "Bilder suchen …": "Барај слики …",
+ "Alle Quellen": "Сите извори",
+ "Firmenlogos und Hintergründe": "Логоа и позадини на фирмата",
+ "Schon im Designer benutzt": "Веќе користени во дизајнерот",
+ "Dateien aus dem PDH": "Датотеки од PDH",
+ "Keine Bilder gefunden.": "Не се најдени слики.",
+ "Mehr laden": "Вчитај повеќе",
+ "Neues Bild hochladen …": "Прикачи нова слика …",
+ "Die Bilder lassen sich nicht laden.": "Сликите не можат да се вчитаат."
 }
