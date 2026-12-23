@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.378] – 2026-12-23
+
+### Neu
+
+- Neues Skript `scripts/setup-claude-access.sh`: richtet auf einem Server einen eingeschränkten Zugang für den KI-Assistenten ein (nur lesen, drei Dienste neu starten) und nimmt ihn mit `--entfernen` wieder zurück.
+
+### Behoben
+
+- Die neuen Grafana-Dashboards (Vorgänge, Anlagen & Energie, Betrieb, Personen & Zeit) zeigen wieder Werte: Der Typ der Datenquelle war falsch eingetragen, nach dem Update ist ein Neustart von Grafana nötig.
+
 ## [0.82.375] – 2026-12-23
 
 ### Neu

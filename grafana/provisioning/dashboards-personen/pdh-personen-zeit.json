@@ -22,7 +22,7 @@
         "label": "Abteilung",
         "type": "query",
         "datasource": {
-          "type": "pdh-stat-person",
+          "type": "grafana-postgresql-datasource",
           "uid": "pdh-stat-person"
         },
         "query": "SELECT DISTINCT department_name FROM stat_person.time_by_person ORDER BY 1",
@@ -72,7 +72,7 @@
         "h": 12
       },
       "datasource": {
-        "type": "pdh-stat-person",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat-person"
       },
       "fieldConfig": {
@@ -100,7 +100,7 @@
         "h": 12
       },
       "datasource": {
-        "type": "pdh-stat-person",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat-person"
       },
       "fieldConfig": {
@@ -144,7 +144,7 @@
         "h": 8
       },
       "datasource": {
-        "type": "pdh-stat-person",
+        "type": "grafana-postgresql-datasource",
         "uid": "pdh-stat-person"
       },
       "fieldConfig": {
