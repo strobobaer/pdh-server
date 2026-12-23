@@ -283,7 +283,7 @@
         </div>
         {{if .Notes}}<div class="pd-sub" style="margin-top:2px">{{.Notes}}</div>{{end}}
         {{if $.CanEdit}}
-        <details style="margin-top:6px"><summary class="pd-sub" style="cursor:pointer">Bearbeiten</summary>
+        <details class="pdh-disc" style="margin-top:6px"><summary class="pd-sub" style="cursor:pointer">Bearbeiten</summary>
           {{template "partner-contact-form" (dict "P" $p.ID "C" .)}}
         </details>
         {{end}}
@@ -332,7 +332,7 @@
         {{end}}
         {{if .Notes}}<div class="pd-sub" style="margin-top:4px">{{.Notes}}</div>{{end}}
         {{if $.CanEdit}}
-        <details style="margin-top:6px"><summary class="pd-sub" style="cursor:pointer">Bearbeiten</summary>
+        <details class="pdh-disc" style="margin-top:6px"><summary class="pd-sub" style="cursor:pointer">Bearbeiten</summary>
           {{template "partner-link-form" (dict "P" $p.ID "L" . "Kinds" $.LinkKinds "Cred" $.CanCredentials)}}
         </details>
         {{end}}

@@ -51,7 +51,7 @@
     <tbody>
     {{range .Parts}}{{$p := .}}<tr{{if not .Kind}} class="ip-sug"{{end}} data-part="{{.PartID}}">
       <td>{{if .Link}}<a href="/inventory/{{.PartID}}" style="color:var(--accent)"><strong>{{.Number}}</strong></a>{{else}}<strong>{{.Number}}</strong>{{end}} {{.Name}}
-        {{if .Moves}}<details><summary class="ip-hint">{{len .Moves}} {{t "Buchungen"}}</summary>
+        {{if .Moves}}<details class="pdh-disc"><summary class="ip-hint">{{len .Moves}} {{t "Buchungen"}}</summary>
           <ul class="ip-moves">{{range .Moves}}<li>{{.When}} · {{.Who}} · {{.Qty}} {{$p.Unit}}{{if .Title}} · {{if .URL}}<a href="{{.URL}}" style="color:var(--accent)">{{.Title}}</a>{{else}}{{.Title}}{{end}}{{end}}</li>{{end}}</ul>
         </details>{{end}}</td>
       <td class="ip-num">{{if .QtyText}}{{.QtyText}} {{.Unit}}{{else}}–{{end}}</td>

@@ -251,7 +251,7 @@
   </form>
   {{end}}
   {{if .Rows}}
-  <details>
+  <details class="pdh-disc">
     <summary>Verlauf ({{.Total}})</summary>
     <div class="ar-tablewrap"><table class="ar-table">
       <thead><tr><th>Zeit</th><th>Wert</th><th>{{if .Tank}}Verbrauch{{else}}Differenz{{end}}</th><th>Person / Quelle</th><th></th></tr></thead>
@@ -263,7 +263,7 @@
         <td>{{if $c.Tank}}{{.Rate}}{{else}}{{.Delta}}{{end}}</td>
         <td>{{if .ByName}}{{.ByName}} · {{end}}{{if .TaskID}}<a href="/maintenance/tasks/{{.TaskID}}">{{if .TaskTitle}}{{.TaskTitle}}{{else}}Wartung{{end}}</a>{{else if .Initial}}Bestand{{else if eq .Source "maintenance"}}Wartung{{else if eq .Source "import"}}Import{{else}}von Hand{{end}}{{if .Reset}} · Zähler zurückgesetzt{{end}}{{if .Note}}<div class="ar-meta">{{.Note}}</div>{{end}}{{if .Voided}}<div class="ar-meta">ungültig: {{.VoidReason}}</div>{{end}}</td>
         <td>{{if .CanVoid}}
-          <details><summary>Ungültig</summary>
+          <details class="pdh-disc"><summary>Ungültig</summary>
             <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/readings/{{.ID}}/void" hx-target="#ar-root" hx-swap="outerHTML">
               <input name="reason" class="form-input" maxlength="300" required placeholder="Grund" aria-label="Grund">
               <button type="submit" class="btn btn-small">Ungültig setzen</button>
@@ -277,7 +277,7 @@
   </details>
   {{end}}
   {{if and $d.CanSource .Active}}
-  <details>
+  <details class="pdh-disc">
     <summary>Quelle</summary>
     <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/sources/{{.FieldID}}" hx-target="#ar-root" hx-swap="outerHTML">
       {{$cur := ""}}{{$factor := "1"}}{{$offset := "0"}}{{$every := "day"}}
@@ -305,7 +305,7 @@
   {{end}}
   {{if $d.CanCfg}}
   {{$o := .Override}}
-  <details>
+  <details class="pdh-disc">
     <summary>Angaben an dieser Anlage</summary>
     <form class="ar-form" hx-post="/infrastructure/{{$d.InfraID}}/measures/{{.FieldID}}" hx-target="#ar-root" hx-swap="outerHTML">
       <label class="ar-meta"><input type="checkbox" name="active" value="1" {{if $o.Active}}checked{{end}}> an dieser Anlage abfragen</label>

@@ -1097,6 +1097,20 @@ document.addEventListener('DOMContentLoaded', () => {
     b.append(i, ' ' + label);
     return b;
   }
+  // Ohne Recht bleibt der Knopf sichtbar, ist ausgegraut und nennt den Grund (nie ausgeblendet)
+  function offBtn(icon, label){
+    const b = btn('button', 'off', icon, label);
+    b.setAttribute('aria-disabled', 'true');
+    b.title = pdhT("Dafür fehlt dir das Recht");
+    return b;
+  }
+  // Vorgang mit Baustein (data-rx-feed="art:id", neuer Rahmen mit pdh-feed.js): dieselbe Aufklappfläche wie im
+  // Leitstand (Infos | Meldungen, Reiter), die Zeile selbst ist der Wirt. Ohne pdh-feed.js (klassischer Rahmen) bleiben
+  // die Knöpfe unten.
+  function feedRef(row){
+    const ref = row.dataset.rxFeed || '';
+    return window.pdhFeed && /^[a-z_-]+:[A-Za-z0-9_-]+$/.test(ref) ? ref.split(':') : null;
+  }
   function build(row){
     const d = row.dataset, box = document.createElement('div');
     box.className = 'rx-box';
@@ -1111,13 +1125,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const a = btn('a', '', 'ti-edit', pdhT("Bearbeiten"));
       a.href = d.rxEdit;
       box.appendChild(a);
-    }
+    } else if(d.rxEditOff) box.appendChild(offBtn('ti-edit', pdhT("Bearbeiten")));
     if(d.rxDone){
       const [kind, id] = d.rxDone.split(':');
       const b = btn('button', 'cw-finish btn-primary', d.rxDoneIcon || 'ti-circle-check', d.rxDoneLabel || pdhT("Fertigstellen"));
       b.addEventListener('click', () => window.pdhComplete && window.pdhComplete(kind, id));
       box.appendChild(b);
-    }
+    } else if(d.rxDoneOff) box.appendChild(offBtn(d.rxDoneIcon || 'ti-circle-check', d.rxDoneLabel || pdhT("Fertigstellen")));
     const more = row.querySelector('template.rx-more');
     if(more){
       const g = document.createElement('span'); g.className = 'grow'; box.appendChild(g);
@@ -1134,14 +1148,29 @@ document.addEventListener('DOMContentLoaded', () => {
     div.className = 'rx-panel'; div.appendChild(box);
     return div;
   }
+  function buildFeed(row, ref){
+    const tr = row.tagName === 'TR';
+    const host = document.createElement(tr ? 'td' : 'div');
+    host.className = 'wa-exp';
+    host.setAttribute('data-feed-host', '');
+    host.setAttribute('aria-live', 'polite');
+    if(!tr){ host.classList.add('rx-panel'); return {panel: host, host, ref}; }
+    host.colSpan = [...row.cells].reduce((n, c) => n + (c.colSpan || 1), 0);
+    const p = document.createElement('tr');
+    p.className = 'rx-panel';
+    p.appendChild(host);
+    return {panel: p, host, ref};
+  }
   function toggle(row){
     const wasOpen = row.classList.contains('rx-open');
     document.querySelectorAll('[data-rx].rx-open').forEach(close);
     if(wasOpen) return;
-    const panel = build(row);
+    const ref = feedRef(row), fp = ref ? buildFeed(row, ref) : null;
+    const panel = fp ? fp.panel : build(row);
     row.after(panel);
     row.classList.add('rx-open');
     row.setAttribute('aria-expanded', 'true');
+    if(fp) window.pdhFeed.open(fp.host, ref[0], ref[1], {layout: 'row'});
     if(window.htmx) htmx.process(panel);
     const first = panel.querySelector('button,a');
     if(first && row.matches(':focus')) first.focus();
@@ -1169,6 +1198,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!row || e.target !== row || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
     toggle(row);
+  });
+  // Escape schließt die aufgeklappte Zeile (Fokus in der Zeile oder in ihrer Fläche) und gibt den Fokus zurück
+  document.addEventListener('keydown', e => {
+    if(e.key !== 'Escape' || e.defaultPrevented || (e.target.closest && e.target.closest('dialog'))) return;
+    const t = e.target.closest ? e.target : null;
+    const p = t && t.closest('.rx-panel');
+    const row = p ? p.previousElementSibling : (t && t.closest('[data-rx].rx-open'));
+    if(!row || !row.classList || !row.classList.contains('rx-open')) return;
+    e.preventDefault();
+    close(row);
+    row.focus();
   });
   document.addEventListener('DOMContentLoaded', () => prepare());
   document.addEventListener('htmx:afterSwap', e => prepare(e.target));

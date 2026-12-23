@@ -50,7 +50,7 @@
     {{else if $s.Marked}}<span class="rm-state rm-del" title="{{$s.MarkReason}}"><i class="ti ti-trash-x"></i> Zum Löschen vorgemerkt{{if $s.MarkedBy}} von {{$s.MarkedBy}}{{end}} · {{$s.MarkedAt}}</span>
     {{else if not $s.Active}}<span class="rm-state rm-off"><i class="ti ti-circle-off"></i> Deaktiviert</span>{{end}}
     {{if and (not .NewFrame) (or .CanEdit .CanDelete)}}
-    <details>
+    <details class="pdh-disc">
       <summary><i class="ti ti-adjustments"></i> Status</summary>
       <form class="rm-menu" hx-post="/records/state/{{.Module}}/{{.ID}}" hx-target="#rmeta-{{.ID}}" hx-swap="innerHTML">
         <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Stammdaten werden nicht direkt gelöscht{{if .CanDelete}} – außer vom Bereichsadministrator{{end}}. Grund (optional, erscheint in der Historie):</div>

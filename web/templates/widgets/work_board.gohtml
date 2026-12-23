@@ -137,18 +137,8 @@ Lösung: {{.}}{{end}}"
 
 {{/* Oberste Zeile der Listenzeile im Baum-Modus (work_row_acts.go, 0.82.332): Fertigstellen (Rüstzeit: Beenden) und,
      wenn niemand zuständig ist, Zuweisen. Ohne Recht ausgegraut mit Hinweis; zugeklappt und aufgeklappt sichtbar. */}}
-{{define "wa-row-acts"}}{{$c := .C}}{{$k := .K}}
-{{if or (eq $c.RowDone 1) (eq $c.RowDone 2) (eq $c.RowAssign 1) (eq $c.RowAssign 2)}}<span class="wa-row-acts">
-  {{if eq $c.RowAssign 1}}<a class="btn btn-small wa-row-btn" href="{{$k.Detail}}{{$c.ID}}?tab=edit&amp;focus=assign" title="{{t "Zuweisen"}}"><i class="ti ti-user-plus" aria-hidden="true"></i> {{t "Zuweisen"}}</a>
-  {{else if eq $c.RowAssign 2}}<button type="button" class="btn btn-small wa-row-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti ti-user-plus" aria-hidden="true"></i> {{t "Zuweisen"}}</button>{{end}}
-  {{if $k.DoPath}}
-    {{if eq $c.RowDone 1}}<form class="wa-row-form" method="post" action="{{$k.DoURL $c.ID}}"><button type="submit" class="btn btn-small btn-primary wa-row-btn"><i class="ti {{$k.DoIcon}}" aria-hidden="true"></i> {{t $k.DoLabel}}</button></form>
-    {{else if eq $c.RowDone 2}}<button type="button" class="btn btn-small wa-row-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti {{$k.DoIcon}}" aria-hidden="true"></i> {{t $k.DoLabel}}</button>{{end}}
-  {{else}}
-    {{if eq $c.RowDone 1}}<button type="button" class="btn btn-small btn-primary wa-row-btn" data-wa-rowdone="{{$k.Key}}:{{$c.ID}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>
-    {{else if eq $c.RowDone 2}}<button type="button" class="btn btn-small wa-row-btn off" aria-disabled="true" title="{{t "Dafür fehlt dir das Recht"}}"><i class="ti ti-circle-check" aria-hidden="true"></i> {{t "Fertigstellen"}}</button>{{end}}
-  {{end}}
-</span>{{end}}{{end}}
+{{define "wa-row-acts"}}{{$c := .C}}{{$k := .K}}{{$form := ""}}{{$icon := "ti-circle-check"}}{{if $k.DoPath}}{{$form = $k.DoURL $c.ID}}{{$icon = $k.DoIcon}}{{end}}
+{{template "row-act-btns" (dict "Key" $k.Key "ID" $c.ID "URL" (printf "%s%s" $k.Detail $c.ID) "Form" $form "Icon" $icon "Label" $k.DoLabel "Done" $c.RowDone "Assign" $c.RowAssign)}}{{end}}
 
 {{define "wa-grp-script"}}<script>
 // Gruppenkopf klappt die Zeilen seiner Gruppe zu (Entwurf 5.3: aufklappbar).

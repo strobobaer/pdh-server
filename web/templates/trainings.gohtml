@@ -83,7 +83,7 @@
       <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">
         {{range .Reqs}}<span class="badge {{if eq .Kind "role"}}b-blue{{else if eq .Kind "department"}}b-green{{else if eq .Kind "group"}}b-amber{{else}}b-gray{{end}}" title="Pflicht für {{if eq .Kind "role"}}Rolle{{else if eq .Kind "department"}}Abteilung{{else if eq .Kind "group"}}Gruppe{{else}}Person{{end}}">{{.Label}}</span>{{else}}<span class="rec-sub">Für niemanden Pflicht</span>{{end}}
       </div>
-      <details style="margin-top:8px"><summary class="rec-sub" style="cursor:pointer">Bearbeiten</summary>
+      <details class="pdh-disc" style="margin-top:8px"><summary class="rec-sub" style="cursor:pointer">Bearbeiten</summary>
         {{template "training-topic-form" (dict "T" . "D" $d)}}
       </details>
       <form method="post" action="/trainings/topics/{{.ID}}/delete" style="margin-top:6px" onsubmit="return confirm('{{.Name}} aus dem Katalog entfernen? Archivierte Nachweise bleiben erhalten.')">
