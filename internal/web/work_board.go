@@ -167,9 +167,9 @@ type workCard struct {
 	WaitText, WaitReason string
 	WaitDue              bool
 	CreatedAgo           string
-	dueAt, createdAt time.Time // für die Dringlichkeit (internal/core/urgency); dueAt leer = ohne Termin
-	Origin           string      // Herkunft (Tickets, Störungen; record_origin.go)
-	OriginLogo       *OriginLogo // Logo des Abgleich-Profils (sync_logo.go; nil = keins)
+	dueAt, createdAt     time.Time   // für die Dringlichkeit (internal/core/urgency); dueAt leer = ohne Termin
+	Origin               string      // Herkunft (Tickets, Störungen; record_origin.go)
+	OriginLogo           *OriginLogo // Logo des Abgleich-Profils (sync_logo.go; nil = keins)
 	// Board per Ziehen (work_move.go): Movable = Karte lässt sich ziehen,
 	// MoveDirect = ohne Abfrage verschieben (Recht work.board_move am Vorgang).
 	// Movable ohne MoveDirect: eigener Vorgang, der Assistent fragt nach.
