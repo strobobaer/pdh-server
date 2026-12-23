@@ -1,4 +1,10 @@
 {
+ "Wohin soll es nach dem Anmelden gehen, und wohin springt das PDH nach längerer Ruhe? Hast du eine bestimmte Seite aufgerufen, landest du immer dort.": "Unde să ajungi după autentificare și unde să sară PDH după o perioadă mai lungă de inactivitate? Dacă ai deschis o anumită pagină, ajungi întotdeauna acolo.",
+ "Startseite nach der Anmeldung": "Pagina de start după autentificare",
+ "Wie meine Abteilung": "Ca departamentul meu",
+ "Rücksprung nach Ruhe": "Revenire după inactivitate",
+ "Aus (automatische Abmeldung wie eingestellt)": "Oprit (deconectare automată conform setării)",
+ "Startseite und Rücksprung nach Ruhe legt deine Abteilung fest.": "Departamentul tău stabilește pagina de start și revenirea după inactivitate.",
  "Schriftfarbe": "Culoarea textului",
  "Hintergrundfarbe wählen": "Alege culoarea fundalului",
  "Schriftfarbe wählen": "Alege culoarea textului",

@@ -544,6 +544,8 @@ var gateRules = []gateRule{
 	// Messenger (messenger.go): eigene Kanäle koppeln (messenger.use, nur die eigene Person), Einrichten betriebsweit (überall),
 	// Sperren und Freigeben je Abteilung der Person (prüft der Handler)
 	gr(wPost, permMessengerUse, "", false, `^/account/channels(?:/.*)?$`),
+	// Startseite und Rücksprung nach Leerlauf selbst wählen (start_page.go): betrifft nur die eigene Person
+	gr(wPost, permStartChoice, "", false, `^/account/start-page$`),
 	gr(wPost, permMessengerSetup, gateEverywhere, false, `^/admin/messenger/telegram/(?:token|check|enable|disable|options)$`),
 	gr(wPost, permMessengerBlock, "", false, `^/admin/messenger/links`+gID+`/(?:block|unblock)$`),
 	// Bereich Design (design_assets.go): Bild-Assets hochladen – design.edit an der Abteilung des Dokuments

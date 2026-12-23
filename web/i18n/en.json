@@ -1,4 +1,10 @@
 {
+ "Wohin soll es nach dem Anmelden gehen, und wohin springt das PDH nach längerer Ruhe? Hast du eine bestimmte Seite aufgerufen, landest du immer dort.": "Where should you go after signing in, and where should the PDH jump to after a longer idle time? If you opened a specific page, you always land there.",
+ "Startseite nach der Anmeldung": "Start page after signing in",
+ "Wie meine Abteilung": "Like my department",
+ "Rücksprung nach Ruhe": "Jump after idle time",
+ "Aus (automatische Abmeldung wie eingestellt)": "Off (automatic sign-out as configured)",
+ "Startseite und Rücksprung nach Ruhe legt deine Abteilung fest.": "Your department sets the start page and the jump after idle time.",
  "Schriftfarbe": "Text colour",
  "Hintergrundfarbe wählen": "Choose background colour",
  "Schriftfarbe wählen": "Choose text colour",
