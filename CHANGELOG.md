@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.377] – 2026-12-23
+
+### Neu
+
+- Telegram-Bot mit Firmenlogo: Das Firmenlogo schickt der Bot einmal zur Begrüßung – nach dem Koppeln und bei /start oder /hilfe ohne Kopplung, nie bei Hinweisen. Unter Verwaltung → Messenger lässt sich das mit „Firmenlogo im Bot senden“ ausschalten; ohne Logo oder bei einem Fehler bleibt es beim Text.
+
 ## [0.82.375] – 2026-12-23
 
 ### Neu
