@@ -290,7 +290,7 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 		}
 		if bl.Type == "grafana" {
 			// Grafana verlangt eine Anmeldung mit „Statistik ansehen“ (überall): Gäste und Wandbildschirme ohne Anmeldung sehen nur einen Hinweis
-			v.Grafana = h.grafanaState(ctx, bl.Config, loggedIn && h.statisticsAllForUID(ctx, h.sessionUserID(r)))
+			v.Grafana = h.grafanaState(ctx, bl.Config, loggedIn && h.grafanaMayShow(ctx, h.sessionUserID(r), strings.TrimSpace(bl.Config["dash"])))
 			v.FrameH, _ = strconv.Atoi(bl.Config["height"])
 			if v.FrameH == 0 {
 				v.FrameH = 360

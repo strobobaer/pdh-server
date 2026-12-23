@@ -6786,5 +6786,7 @@
  "Keine Bilder gefunden.": "Görsel bulunamadı.",
  "Mehr laden": "Daha fazla yükle",
  "Neues Bild hochladen …": "Yeni görsel yükle …",
- "Die Bilder lassen sich nicht laden.": "Görseller yüklenemedi."
+ "Die Bilder lassen sich nicht laden.": "Görseller yüklenemedi.",
+ "Wandbildschirme": "Duvar ekranları",
+ "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "Duvar ekranı bir PDH terminal oturumuyla oturum açar (\"İstatistik: onaylı panoları duvar ekranında göster\" yetkisi olan, \"İstatistikleri görüntüle\" yetkisi olmayan kullanıcı). Yalnızca burada işaretlenen panoları görür - başka pano ve kişisel veri içeren pano göremez."
 }

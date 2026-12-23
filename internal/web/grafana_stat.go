@@ -1,0 +1,304 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"path"
+	"strings"
+)
+
+// Bereichs-Dashboards (Paket G1, 0.82.373): Die mitgelieferten Dashboards lesen nur noch geprüfte Sichten (Schema stat,
+// Migration 453). Wer die Statistik sehen darf, sieht alles darin (keine Abteilungsgrenze, Entscheidung des Anwenders
+// 22.12.2026). Personenbezogene Auswertungen liegen in einer eigenen Datenquelle („PDH Personen“, Schema stat_person) und
+// brauchen das Recht statistics.persons; Wandbildschirme (Terminal-Sitzung mit dem Recht statistics.wall) sehen nur die
+// ausdrücklich freigegebenen Dashboards (Tabelle statistics_wall). Die Grenze steht serverseitig im Durchreicher
+// (grafana_proxy.go → grafanaGuard) – nicht in Grafana-Variablen oder ausgeblendeten Panels.
+
+const (
+	permStatPersons = "statistics.persons"
+	permStatWall    = "statistics.wall"
+
+	grafanaStatDS   = "pdh-stat"        // geprüfte Sichten (Schema stat)
+	grafanaPersonDS = "pdh-stat-person" // personenbezogene Sichten (Schema stat_person)
+	// Anzeigename der personenbezogenen Datenquelle (Abfragen können sie auch über den Namen nennen)
+	grafanaPersonDSName = "PDH Personen"
+)
+
+// grafanaPersonDashboards: Dashboards mit Personenbezug (Ordner „PDH Personen“, grafana/provisioning/dashboards-personen).
+// TestGrafanaStatDashboards hält die Liste und die Dateien gleich.
+var grafanaPersonDashboards = map[string]bool{"pdh-personen-zeit": true}
+
+// grafanaAccess: was die Person in Grafana darf (jede Anfrage neu aus den Rechten berechnet, nie gemerkt).
+type grafanaAccess struct {
+	View    bool // Statistik ansehen (überall)
+	Persons bool // dazu personenbezogene Auswertungen
+	Wall    bool // nur freigegebene Dashboards (Wandbildschirm), ohne die Statistik zu sehen
+}
+
+func (h *Handler) grafanaAccessFor(r *http.Request) grafanaAccess {
+	a := grafanaAccess{View: h.canStatistics(r)}
+	a.Persons = a.View && h.hasPermEverywhere(r, permStatPersons)
+	a.Wall = !a.View && h.hasPermEverywhere(r, permStatWall)
+	return a
+}
+
+// statisticsWallUIDs: die für Wandbildschirme freigegebenen Dashboards (nie ein personenbezogenes).
+func (h *Handler) statisticsWallUIDs(ctx context.Context) map[string]bool {
+	out := map[string]bool{}
+	if h.db == nil {
+		return out
+	}
+	rows, err := h.db.Query(ctx, `SELECT uid FROM statistics_wall`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var uid string
+		if rows.Scan(&uid) == nil && !grafanaPersonDashboards[uid] {
+			out[uid] = true
+		}
+	}
+	return out
+}
+
+// grafanaDsQueryMax: größte Abfrage, die der Durchreicher an /api/ds/query prüft.
+const grafanaDsQueryMax = 1 << 20
+
+// grafanaIsDsQuery: der Aufruf, dessen Inhalt geprüft wird (Datenabfrage der Panels).
+func grafanaIsDsQuery(r *http.Request) bool {
+	return r.Method == http.MethodPost && strings.TrimPrefix(path.Clean(r.URL.Path), grafanaProxyPath) == "/api/ds/query"
+}
+
+// grafanaReadBody liest die Abfrage (begrenzt) und legt sie für die Weiterleitung zurück.
+func grafanaReadBody(r *http.Request) ([]byte, bool) {
+	b, err := io.ReadAll(io.LimitReader(r.Body, grafanaDsQueryMax+1))
+	_ = r.Body.Close()
+	if err != nil || len(b) > grafanaDsQueryMax {
+		return nil, false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(b))
+	r.ContentLength = int64(len(b))
+	return b, true
+}
+
+// grafanaGuard entscheidet, ob ein Aufruf an Grafana durchgereicht wird. p ist der Pfad ohne Anfangsteil „/grafana“.
+// body nur bei /api/ds/query. wall: die freigegebenen Dashboards (nur für Wandbildschirme gebraucht).
+func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map[string]bool) (bool, string) {
+	p := path.Clean("/" + strings.TrimPrefix(strings.TrimPrefix(rawPath, grafanaProxyPath), "/"))
+	seg := strings.Split(strings.Trim(p, "/"), "/")
+	// Dashboard-Kennung aus dem Pfad: /d/<uid>, /d-solo/<uid>, /api/dashboards/uid/<uid>[/…]
+	uid := ""
+	switch {
+	case len(seg) >= 2 && (seg[0] == "d" || seg[0] == "d-solo"):
+		uid = seg[1]
+	case len(seg) >= 4 && seg[0] == "api" && seg[1] == "dashboards" && seg[2] == "uid":
+		uid = seg[3]
+	}
+	if uid != "" && grafanaPersonDashboards[strings.ToLower(uid)] && !a.Persons {
+		return false, "personenbezogenes Dashboard"
+	}
+	lp := strings.ToLower(p)
+	if !a.Persons {
+		// Wege, die ein personenbezogenes Dashboard oder dessen Datenquelle über Namen oder Nummer erreichen
+		for _, pre := range []string{"/api/dashboards/db/", "/dashboard/db/", "/api/dashboards/id/", "/api/datasources/proxy/", "/api/datasources/name/", "/api/datasources/id/"} {
+			if strings.HasPrefix(lp, pre) {
+				return false, "Datenquelle oder Dashboard über Namen/Nummer"
+			}
+		}
+		if strings.Contains(lp, grafanaPersonDS) || strings.Contains(strings.ReplaceAll(lp, "%20", " "), strings.ToLower(grafanaPersonDSName)) {
+			return false, "personenbezogene Datenquelle"
+		}
+		if len(seg) >= 3 && seg[0] == "api" && seg[1] == "datasources" && isAllDigits(seg[2]) {
+			return false, "Datenquelle über Nummer"
+		}
+	}
+	if a.Wall {
+		return grafanaWallAllowed(method, p, seg, uid, body, wall)
+	}
+	if strings.EqualFold(method, http.MethodPost) && p == "/api/ds/query" {
+		refs, ok := grafanaDsRefs(body)
+		if !ok {
+			return false, "Abfrage nicht lesbar"
+		}
+		if !a.Persons && (refs.person || refs.byID) {
+			return false, "personenbezogene Datenquelle"
+		}
+	}
+	return true, ""
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// grafanaWallAllowed: Wandbildschirm – nur die freigegebenen Dashboards und was Grafana zum Anzeigen braucht.
+func grafanaWallAllowed(method, p string, seg []string, uid string, body []byte, wall map[string]bool) (bool, string) {
+	get := method == http.MethodGet || method == http.MethodHead
+	switch {
+	case uid != "":
+		if !get || !wall[uid] {
+			return false, "Dashboard nicht für Wandbildschirme freigegeben"
+		}
+		return true, ""
+	case p == "/api/ds/query" && method == http.MethodPost:
+		refs, ok := grafanaDsRefs(body)
+		if !ok || refs.person || refs.byID || len(refs.uids) == 0 {
+			return false, "Abfrage nicht erlaubt"
+		}
+		for _, u := range refs.uids {
+			if u != grafanaStatDS {
+				return false, "nur die Statistik-Datenquelle"
+			}
+		}
+		return true, ""
+	case !get:
+		return false, "nur lesen"
+	case strings.HasPrefix(p, "/public/"), strings.HasPrefix(p, "/avatar/"), p == "/api/health", p == "/api/frontend/settings",
+		p == "/api/user", p == "/api/org", p == "/api/user/preferences", p == "/api/user/orgs", p == "/api/user/auth-tokens",
+		strings.HasPrefix(p, "/api/access-control/"), strings.HasPrefix(p, "/api/plugins/"), strings.HasPrefix(p, "/api/live/"),
+		p == "/api/annotations", p == "/api/prometheus/grafana/api/v1/rules", p == "/logout":
+		return true, ""
+	}
+	return false, "für Wandbildschirme nicht vorgesehen"
+}
+
+// grafanaDsRefs: welche Datenquellen eine Abfrage nennt (nur Kennungen, Namen und Nummern).
+type grafanaDsRef struct {
+	uids   []string
+	person bool // die personenbezogene Datenquelle (Kennung oder Name) kommt vor
+	byID   bool // Datenquelle über eine Nummer (datasourceId) – nicht prüfbar
+}
+
+func grafanaDsRefs(body []byte) (grafanaDsRef, bool) {
+	var out grafanaDsRef
+	var v any
+	if err := json.Unmarshal(body, &v); err != nil {
+		return out, false
+	}
+	var walk func(x any, depth int)
+	walk = func(x any, depth int) {
+		if depth > 20 {
+			return
+		}
+		switch t := x.(type) {
+		case map[string]any:
+			for k, val := range t {
+				if strings.EqualFold(k, "datasourceId") {
+					out.byID = true
+				}
+				if strings.EqualFold(k, "datasource") {
+					switch d := val.(type) {
+					case map[string]any:
+						if u, ok := d["uid"].(string); ok {
+							out.uids = append(out.uids, u)
+						}
+					case string:
+						out.uids = append(out.uids, d)
+					}
+				}
+				walk(val, depth+1)
+			}
+		case []any:
+			for _, e := range t {
+				walk(e, depth+1)
+			}
+		case string:
+			if strings.EqualFold(t, grafanaPersonDS) || strings.EqualFold(t, grafanaPersonDSName) {
+				out.person = true
+			}
+		}
+	}
+	walk(v, 0)
+	for _, u := range out.uids {
+		if strings.EqualFold(u, grafanaPersonDS) || strings.EqualFold(u, grafanaPersonDSName) {
+			out.person = true
+		}
+	}
+	return out, true
+}
+
+// grafanaEmbedPath: Pfad eines Dashboards aus seiner Adresse (/d/<uid>/…), "" wenn keine Kennung erkennbar ist.
+func grafanaUIDFromURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	seg := strings.Split(strings.Trim(strings.TrimPrefix(path.Clean("/"+u.Path), grafanaProxyPath), "/"), "/")
+	if len(seg) >= 2 && (seg[0] == "d" || seg[0] == "d-solo") {
+		return seg[1]
+	}
+	return ""
+}
+
+// statisticsPersonsForUID: „Personenbezogene Statistik“ überall – für eine Person ohne Anfrage (Widgets).
+func (h *Handler) statisticsPersonsForUID(ctx context.Context, uid string) bool {
+	if h.rbac == nil || uid == "" || h.db == nil {
+		return false
+	}
+	var role string
+	if h.db.QueryRow(ctx, `SELECT COALESCE(role::text, '') FROM users WHERE id = $1::uuid AND active`, uid).Scan(&role) != nil {
+		return false
+	}
+	if !h.rbac.HasPermissionForUser(uid, role, permStatPersons) || !h.statisticsAllForUID(ctx, uid) {
+		return false
+	}
+	all, _ := h.rbac.Scope(uid, role, permStatPersons)
+	return all || role == "admin"
+}
+
+// statisticsWallForUID: Recht „Wandbildschirm“ überall – für eine Person ohne Anfrage (Terminal-Sitzung, Leitstand).
+func (h *Handler) statisticsWallForUID(ctx context.Context, uid string) bool {
+	if h.rbac == nil || uid == "" || h.db == nil {
+		return false
+	}
+	var role string
+	if h.db.QueryRow(ctx, `SELECT COALESCE(role::text, '') FROM users WHERE id = $1::uuid AND active`, uid).Scan(&role) != nil {
+		return false
+	}
+	if !h.rbac.HasPermissionForUser(uid, role, permStatWall) {
+		return false
+	}
+	all, _ := h.rbac.Scope(uid, role, permStatWall)
+	return all || role == "admin"
+}
+
+// grafanaMayShow: darf die Person dieses Dashboard (Kennung dash) in einem Widget, einer Folie oder am Wandbildschirm
+// sehen? Statistik überall: ja, personenbezogene nur mit statistics.persons. Sonst nur ein freigegebenes Dashboard mit dem
+// Recht für Wandbildschirme. Die Anmeldung an Grafana selbst prüft der Durchreicher (grafanaGuard) noch einmal.
+func (h *Handler) grafanaMayShow(ctx context.Context, userID, dash string) bool {
+	if h.statisticsAllForUID(ctx, userID) {
+		if grafanaPersonDashboards[strings.ToLower(dash)] {
+			return h.statisticsPersonsForUID(ctx, userID)
+		}
+		return true
+	}
+	return dash != "" && h.statisticsWallForUID(ctx, userID) && h.statisticsWallUIDs(ctx)[dash]
+}
+// grafanaSlidesAllOnWall: zeigen alle Grafana-Folien der Liste ein für Wandbildschirme freigegebenes Dashboard?
+func (h *Handler) grafanaSlidesAllOnWall(ctx context.Context, list []terminalSlide) bool {
+	wall := h.statisticsWallUIDs(ctx)
+	n := 0
+	for _, s := range list {
+		if s.Kind != slideKindGrafana {
+			continue
+		}
+		n++
+		if uid := grafanaUIDFromURL(s.URL); uid == "" || !wall[uid] {
+			return false
+		}
+	}
+	return n > 0
+}

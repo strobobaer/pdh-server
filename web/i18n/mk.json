@@ -6786,5 +6786,7 @@
  "Keine Bilder gefunden.": "Не се најдени слики.",
  "Mehr laden": "Вчитај повеќе",
  "Neues Bild hochladen …": "Прикачи нова слика …",
- "Die Bilder lassen sich nicht laden.": "Сликите не можат да се вчитаат."
+ "Die Bilder lassen sich nicht laden.": "Сликите не можат да се вчитаат.",
+ "Wandbildschirme": "Ѕидни екрани",
+ "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "Ѕидниот екран се најавува преку терминална сесија на PDH (корисник со право „Статистика: прикажи одобрени табли на ѕиден екран“, без право „Преглед на статистика“). Ги гледа само таблите означени овде - ниту други, ниту лични."
 }

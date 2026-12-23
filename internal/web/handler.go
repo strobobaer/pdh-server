@@ -1856,6 +1856,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/core/settings/grafana", h.GrafanaSaveWeb)
 	r.Post("/core/settings/grafana/base", h.GrafanaBaseSaveWeb)
 	r.Post("/core/settings/grafana/adopt", h.GrafanaAdoptWeb) // „Neu in Grafana“ übernehmen
+	r.Post("/core/settings/grafana/wall", h.GrafanaWallSaveWeb) // Freigabe für Wandbildschirme
 	r.Post("/core/settings/grafana/{id}", h.GrafanaSaveWeb)
 	r.Post("/core/settings/grafana/{id}/{action}", h.GrafanaActionWeb)
 	r.Post("/core/settings/drives", h.DriveSaveWeb)

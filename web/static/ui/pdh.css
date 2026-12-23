@@ -1458,3 +1458,6 @@ li.wt-leaf.is-done:not(.on) > .wt-row,
 .pl-away-tag{display:block;font-weight:700}
 .pl-grid .pl-away-head{border-left-color:var(--ok)}
 .pl-grid td.pl-away-cell{height:auto}
+/* Statistik: Bereichsüberschrift über den Kacheln */
+.st-area{grid-column:1/-1;font-size:var(--fs-md,15px);font-weight:600;color:var(--muted);margin:10px 0 0;padding-bottom:4px;border-bottom:1px solid var(--border)}
+.st-area:first-child{margin-top:0}

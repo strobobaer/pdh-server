@@ -154,7 +154,7 @@ func (h *Handler) TerminalSlidesPage(w http.ResponseWriter, r *http.Request) {
 		d.HasGrafana = d.HasGrafana || s.Kind == slideKindGrafana
 	}
 	if d.HasGrafana {
-		d.NoStatsUsers = h.globalTerminalsWithoutStatistics(r.Context())
+		d.NoStatsUsers = h.globalTerminalsWithoutStatistics(r.Context(), h.grafanaSlidesAllOnWall(r.Context(), list))
 	}
 	for i, s := range list {
 		v := terminalSlideView{terminalSlide: s, KindLabel: slideKindLabels[s.Kind],
@@ -234,7 +234,9 @@ func statsPeriodLabel(days int) string {
 // globalTerminalsWithoutStatistics: Benutzernamen der Infobildschirme, die Grafana-Folien nicht sehen dürfen.
 // Das Recht statistics.view gilt überall (Grafana ist nicht nach Anlagen getrennt); die Rolle terminal
 // hat es bewusst nicht.
-func (h *Handler) globalTerminalsWithoutStatistics(ctx context.Context) []string {
+// Mit wallOK (alle Grafana-Folien zeigen für Wandbildschirme freigegebene Dashboards) genügt auch das Recht 
+// statistics.wall (grafana_stat.go).
+func (h *Handler) globalTerminalsWithoutStatistics(ctx context.Context, wallOK bool) []string {
 	if h.db == nil || h.rbac == nil {
 		return nil
 	}
@@ -253,6 +255,9 @@ func (h *Handler) globalTerminalsWithoutStatistics(ctx context.Context) []string
 		// wie canStatistics: das Recht nur „überall“ (Grafana kennt keine Abteilungen)
 		all, _ := h.rbac.Scope(id, role, "statistics.view")
 		if !h.rbac.HasPermissionForUser(id, role, "statistics.view") || !(all || role == string(users.RoleAdmin)) {
+			if wallOK && h.statisticsWallForUID(ctx, id) {
+				continue
+			}
 			out = append(out, name)
 		}
 	}
@@ -378,7 +383,7 @@ func (h *Handler) slideFormPage(w http.ResponseWriter, r *http.Request, s termin
 	b, _ := json.Marshal(labels)
 	d.InfraLabels = string(b)
 	if s.Kind == slideKindGrafana {
-		d.NoStatsUsers = h.globalTerminalsWithoutStatistics(r.Context())
+		d.NoStatsUsers = h.globalTerminalsWithoutStatistics(r.Context(), h.grafanaSlidesAllOnWall(r.Context(), []terminalSlide{s}))
 	}
 	if (slideIsPlan(s.Kind) || slideIsWork(s.Kind)) && h.db != nil {
 		d.Departments = h.slideDeptOptions(r.Context(), s.DepartmentIDs)

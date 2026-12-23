@@ -6786,5 +6786,7 @@
  "Keine Bilder gefunden.": "Nu s-au găsit imagini.",
  "Mehr laden": "Încarcă mai multe",
  "Neues Bild hochladen …": "Încarcă o imagine nouă …",
- "Die Bilder lassen sich nicht laden.": "Imaginile nu s-au putut încărca."
+ "Die Bilder lassen sich nicht laden.": "Imaginile nu s-au putut încărca.",
+ "Wandbildschirme": "Ecrane de perete",
+ "Ein Wandbildschirm meldet sich über eine Terminal-Sitzung des PDH an (Benutzer mit dem Recht „Statistik: freigegebene Dashboards am Wandbildschirm anzeigen“, ohne das Recht „Statistik ansehen“). Er sieht nur die hier angehakten Dashboards – kein anderes und keine personenbezogenen.": "Un ecran de perete se conectează printr-o sesiune de terminal PDH (utilizator cu dreptul „Statistici: afișează tablourile aprobate pe ecranul de perete”, fără dreptul „Vizualizare statistici”). Vede doar tablourile bifate aici - niciun altul și niciunul cu date personale."
 }

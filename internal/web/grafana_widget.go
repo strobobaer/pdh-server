@@ -191,7 +191,7 @@ func (h *Handler) grafanaState(ctx context.Context, cfg map[string]string, allow
 }
 
 func loadGrafanaWidget(h *Handler, ctx context.Context, uid string, inst WidgetInstance, can func(string) bool) (any, error) {
-	allowed := (can == nil || can(permGrafanaWidget)) && h.statisticsAllForUID(ctx, uid)
+	allowed := (can == nil || can(permGrafanaWidget) || can(permStatWall)) && h.grafanaMayShow(ctx, uid, strings.TrimSpace(inst.Config["dash"]))
 	return h.grafanaState(ctx, inst.Config, allowed), nil
 }
 
