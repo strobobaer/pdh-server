@@ -10,13 +10,13 @@ import (
 	"net/url"
 	"path"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	recorigin "pdh/internal/core/origin"
+	"pdh/internal/core/urgency"
 	"pdh/internal/modules/faults"
 )
 
@@ -156,7 +156,7 @@ func (h *Handler) appAssetItems(r *http.Request, kind, id string) ([]map[string]
 		q := `SELECT r.id::text, r.` + ck.TitleCol + `::text, r.status::text, ` + prio + `, COALESCE(i.id::text, ''), COALESCE(i.name, ''), r.due_date::date, r.updated_at
 			FROM ` + ck.Table + ` r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 			WHERE ` + cond + ` AND ` + copilotOpenCond + ` AND r.archived_at IS NULL` + scopeCond + `
-			ORDER BY (r.due_date IS NULL), r.due_date, r.created_at DESC LIMIT ` + fmt.Sprint(assetOpenLimit)
+			ORDER BY ` + urgency.OrderBy(prio, "r.due_date", "r.created_at", "r.id") + ` LIMIT ` + fmt.Sprint(assetOpenLimit)
 		rs, err := h.db.Query(ctx, q, append([]any{arg}, scopeArgs...)...)
 		if err != nil {
 			return nil, err
@@ -174,26 +174,7 @@ func (h *Handler) appAssetItems(r *http.Request, kind, id string) ([]map[string]
 			return nil, err
 		}
 	}
-	rank := map[string]int{"critical": 0, "high": 1, "medium": 2, "low": 3}
-	prank := func(p string) int {
-		if n, ok := rank[p]; ok {
-			return n
-		}
-		return 4
-	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
-		if (a.Due == nil) != (b.Due == nil) {
-			return a.Due != nil
-		}
-		if a.Due != nil && !a.Due.Equal(*b.Due) {
-			return a.Due.Before(*b.Due)
-		}
-		if pa, pb := prank(a.Priority), prank(b.Priority); pa != pb {
-			return pa < pb
-		}
-		return a.UpdatedAt.After(b.UpdatedAt)
-	})
+	urgency.Sort(rows, myWorkRow.urgencyItem)
 	if len(rows) > appWorkLimit {
 		rows = rows[:appWorkLimit]
 	}

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Baum links neben Liste und Detail (work_tree.go) – alles ohne Datenbank.
@@ -141,14 +142,15 @@ func TestWorkTreeOrderLikeInfra(t *testing.T) {
 func TestWorkTreeLeafOrder(t *testing.T) {
 	cards := []workCard{
 		{ID: "termin", InfraID: "P3", Priority: "medium"},
-		{ID: "krit", InfraID: "P3", Priority: "critical"},
-		{ID: "ueber", InfraID: "P3", Priority: "low", Overdue: true},
-		{ID: "hoch", InfraID: "P3", Priority: "high"},
+		{ID: "krit", InfraID: "P3", Priority: "critical", dueAt: time.Date(2026, 12, 24, 0, 0, 0, 0, time.Local)},
+		{ID: "ueber", InfraID: "P3", Priority: "low", Overdue: true, dueAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)},
+		{ID: "hoch", InfraID: "P3", Priority: "high", dueAt: time.Date(2026, 12, 30, 0, 0, 0, 0, time.Local)},
 		{ID: "termin2", InfraID: "P3", Priority: "medium"},
 	}
 	v := wtBuild(cards, nil)
-	wtExpect(t, v, "1 Halle 1 › Linie 1 › Presse 3 (5) [ueber,krit,hoch,termin,termin2]")
-	if l := v.Nodes[0].Leaves[0]; !l.Overdue {
+	// Dringlichkeit (23.12.2026): hoch/kritisch zuerst (darin nach Fälligkeit), dann Fälligkeit – Überfälliges vor Offenem
+	wtExpect(t, v, "1 Halle 1 › Linie 1 › Presse 3 (5) [krit,hoch,ueber,termin,termin2]")
+	if l := v.Nodes[0].Leaves[2]; l.ID != "ueber" || !l.Overdue {
 		t.Errorf("überfällig nicht markiert: %+v", l)
 	}
 }

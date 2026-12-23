@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/urgency"
 )
 
 // QR-Infoseiten fuer Anlagen (Infrastruktur) und IT-Assets.
@@ -286,8 +288,8 @@ func (h *Handler) assetOpenItems(ctx context.Context, k copilotKind, cond string
 			COALESCE(r.infrastructure_id::text, ''), COALESCE(i.name, '')
 		FROM %s r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		WHERE %s AND %s AND r.archived_at IS NULL%s
-		ORDER BY (r.due_date IS NULL), r.due_date, r.created_at DESC LIMIT %d`,
-		k.TitleCol, prio, k.Table, cond, copilotOpenCond, scopeCond, assetOpenLimit+1)
+		ORDER BY %s LIMIT %d`,
+		k.TitleCol, prio, k.Table, cond, copilotOpenCond, scopeCond, urgency.OrderBy(prio, "r.due_date", "r.created_at", "r.id"), assetOpenLimit+1)
 	rows, err := h.db.Query(ctx, q, append([]any{arg}, scopeArgs...)...)
 	if err != nil {
 		componentLog("asset-info").Warn().Err(err).Str("art", k.Key).Msg("offene vorgaenge nicht ladbar")
