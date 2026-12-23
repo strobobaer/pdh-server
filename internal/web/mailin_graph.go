@@ -444,6 +444,7 @@ func (h *Handler) mailinTick(ctx context.Context) {
 	if h.db == nil || h.Mirror().On || h.maintSkip("mailin") {
 		return
 	}
+	h.mailinPurgeTick(ctx) // Aufbewahrung: höchstens einmal am Tag (Paket E2)
 	boxes, err := h.mailinMailboxes(ctx)
 	if err != nil {
 		componentLog("mailin").Error().Err(err).Msg("postfächer lesen")

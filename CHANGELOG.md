@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.384] – 2026-12-23
+
+### Neu
+
+- E-Mail-Eingang: Antwortet der Absender auf die Eingangsbestätigung (Bezugscode im Betreff), wird die Antwort als Kommentar an das Ticket bzw. die Störung gehängt – samt geprüften Anhängen, ohne zitierten Verlauf und mit Hinweis an die zugewiesene Person.
+- E-Mail-Eingang: Antworten von anderen Absendern, mit unbekanntem Bezugscode oder auf abgeschlossene Vorgänge warten in der Prüfliste; dort gibt es den neuen Knopf „Als Kommentar anhängen“.
+- E-Mail-Eingang: Schlüsselwörter im Betreff bestimmen die Art – je Postfach einstellbare Störungswörter und Ticketwörter (Vorgabe wie bisher „Störung“).
+- E-Mail-Eingang: Sperrliste mit einzelnen Adressen und ganzen Domains; „Domain sperren“ in der Prüfliste, Pflege und Sperre aufheben in den Einstellungen, die Prüfliste zeigt die gesperrten Absender.
+- E-Mail-Eingang: Aufbewahrung mit einstellbaren Fristen (offene Mails der Prüfliste 30, verworfene Mails 30, Nachweis angelegter Mails 365 Tage) und täglichem Aufräumen; „Jetzt aufräumen“ in den Einstellungen, Ergebnis im Server-Protokoll.
+
+### Sicherheit
+
+- E-Mail-Eingang: Eine Antwort wird nur dann automatisch angehängt, wenn sie vom selben Absender kommt, der die Bestätigung bekam, die Absenderprüfung besteht und der Vorgang offen ist – ein erratener oder weitergeleiteter Bezugscode schleust keine Kommentare ein.
+- E-Mail-Eingang: Das Aufräumen berührt nur Daten des E-Mail-Eingangs; Anhänge an Tickets und Störungen bleiben erhalten.
+
 ## [0.82.383] – 2026-12-23
 
 ### Behoben

@@ -35,6 +35,15 @@ type mailinRow struct {
 	RefLink                                    string
 	AuthPass                                   bool
 	Atts                                       []mailinAttRow
+	// Paket E2: Antwort auf einen Vorgang (Ziel nur beim Ansehen einer Mail aus der Prüfliste ermittelt)
+	ReplyCode, ReplyLink, ReplyKindText string
+	IsComment                           bool // als Kommentar angehängt
+}
+
+// mailinBlockedRow: ein Eintrag der Sperrliste.
+type mailinBlockedRow struct {
+	Key, Shown, Reason, By, When string
+	Domain                       bool
 }
 
 type mailinAttRow struct {
@@ -52,6 +61,7 @@ type MailinData struct {
 	CanAdmin       bool
 	NoMailbox      bool
 	LastError      string
+	Blocked        []mailinBlockedRow
 }
 
 // MailinSettingsData: Daten der Seite /mailin/settings.
@@ -63,6 +73,9 @@ type MailinSettingsData struct {
 	Infra          []mailinInfra
 	Configured     bool
 	LastOKText     map[string]string
+	Blocked        []mailinBlockedRow
+	Keep           mailinKeep
+	PurgeLast      string
 }
 
 type mailinInfra struct{ ID, Name string }
@@ -77,6 +90,16 @@ func mailinReasonText(lang, reason string) string {
 		return tr(lang, "Anhang auffällig")
 	case mailin.ReasonReply:
 		return tr(lang, "Antwort auf einen bestehenden Vorgang")
+	case mailin.ReasonComment:
+		return tr(lang, "als Kommentar angehängt")
+	case mailin.ReasonReplyUnknown:
+		return tr(lang, "Antwort: Bezugscode gehört zu keinem Vorgang")
+	case mailin.ReasonReplyForeign:
+		return tr(lang, "Antwort von einem anderen Absender als dem der Bestätigung")
+	case mailin.ReasonReplyClosed:
+		return tr(lang, "Antwort auf einen abgeschlossenen Vorgang")
+	case mailin.ReasonExpired:
+		return tr(lang, "Frist der Prüfliste abgelaufen")
 	case mailin.ReasonNoSubject:
 		return tr(lang, "Mail ohne Inhalt")
 	case mailin.ReasonAuto:
@@ -129,7 +152,7 @@ func (h *Handler) mailinMayAdmin(r *http.Request) bool {
 
 func (h *Handler) mailinRows(ctx context.Context, lang, where string, limit int, args ...any) ([]mailinRow, error) {
 	rows, err := h.db.Query(ctx, `SELECT m.id::text, b.name, m.from_addr, m.from_name, m.subject, m.body, m.received_at, m.status, m.reason,
-			m.auth_pass, m.auth_detail, m.kind, m.ref_type, COALESCE(m.ref_id::text, ''), COALESCE(m.ref_code, '')
+			m.auth_pass, m.auth_detail, m.kind, m.ref_type, COALESCE(m.ref_id::text, ''), COALESCE(m.ref_code, ''), m.reply_code
 		FROM mailin_messages m JOIN mailin_mailboxes b ON b.id = m.mailbox_id WHERE `+where+`
 		ORDER BY m.received_at DESC LIMIT `+fmt.Sprint(limit), args...)
 	if err != nil {
@@ -141,11 +164,12 @@ func (h *Handler) mailinRows(ctx context.Context, lang, where string, limit int,
 		var m mailinRow
 		var rec time.Time
 		if err := rows.Scan(&m.ID, &m.Mailbox, &m.From, &m.FromName, &m.Subject, &m.Body, &rec, &m.Status, &m.Reason, &m.AuthPass,
-			&m.AuthText, &m.Kind, &m.RefType, &m.RefID, &m.RefCode); err != nil {
+			&m.AuthText, &m.Kind, &m.RefType, &m.RefID, &m.RefCode, &m.ReplyCode); err != nil {
 			return nil, err
 		}
 		m.ReceivedText = rec.In(workLocation).Format("02.01.2006 15:04")
 		m.ReasonText = mailinReasonText(lang, m.Reason)
+		m.IsComment = m.Status == mailinStatusOK && m.Reason == mailin.ReasonComment
 		switch m.Status {
 		case mailinStatusOK:
 			m.StatusText = tr(lang, "angelegt")
@@ -202,6 +226,10 @@ func (h *Handler) renderMailin(w http.ResponseWriter, r *http.Request, status in
 		d.Message = tr(lang, "Mail verworfen.")
 	case "block":
 		d.Message = tr(lang, "Mail verworfen und Absender gesperrt.")
+	case "blockdomain":
+		d.Message = tr(lang, "Mail verworfen und die Domain des Absenders gesperrt.")
+	case "comment":
+		d.Message = tr(lang, "Mail als Kommentar angehängt.")
 	}
 	ctx := r.Context()
 	var err error
@@ -214,8 +242,14 @@ func (h *Handler) renderMailin(w http.ResponseWriter, r *http.Request, status in
 			if one, err = h.mailinRows(ctx, lang, `m.id = $1::uuid`, 1, id); err == nil && len(one) == 1 {
 				d.Detail = &one[0]
 				d.Detail.Atts, err = h.mailinAtts(ctx, lang, id)
+				if err == nil && d.Detail.Status == mailinStatusRev && d.Detail.ReplyCode != "" {
+					err = h.mailinFillReplyTarget(ctx, lang, d.Detail)
+				}
 			}
 		}
+	}
+	if err == nil {
+		d.Blocked, err = h.mailinBlockedList(ctx)
 	}
 	if err == nil {
 		var n int
@@ -326,14 +360,22 @@ func (h *Handler) mailinDecide(ctx context.Context, id, act, uid string) (func()
 		return nil, uiError("Diese Mail wurde schon entschieden.")
 	}
 	switch act {
-	case "discard", "block":
-		if act == "block" {
+	case "discard", "block", "blockdomain":
+		if act == "block" || act == "blockdomain" {
 			addr := mailin.NormAddr(from)
 			if addr == "" {
 				return nil, uiError("Der Absender hat keine gültige Adresse.")
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO mailin_blocked (address, reason, created_by) VALUES ($1, 'Aus der Prüfliste gesperrt', $2::uuid)
-				ON CONFLICT (address) DO NOTHING`, addr, uid); err != nil {
+			key, reason := addr, "Aus der Prüfliste gesperrt"
+			if act == "blockdomain" {
+				var kerr error
+				if key, kerr = mailin.BlockKey("@" + mailin.DomainOf(addr)); kerr != nil {
+					return nil, uiError("Der Absender hat keine gültige Adresse.")
+				}
+				reason = "Domain aus der Prüfliste gesperrt"
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO mailin_blocked (address, reason, created_by) VALUES ($1, $3, $2::uuid)
+				ON CONFLICT (address) DO NOTHING`, key, uid, reason); err != nil {
 				return nil, err
 			}
 		}
@@ -363,8 +405,69 @@ func (h *Handler) mailinDecide(ctx context.Context, id, act, uid string) (func()
 			return nil, err
 		}
 		return res.After, nil
+	case "comment":
+		var code string
+		if err := tx.QueryRow(ctx, `SELECT reply_code FROM mailin_messages WHERE id = $1::uuid`, id).Scan(&code); err != nil {
+			return nil, err
+		}
+		if code == "" {
+			return nil, uiError("Diese Mail ist keine Antwort auf einen Vorgang.")
+		}
+		var refType, refID string
+		if err := tx.QueryRow(ctx, `SELECT ref_type, ref_id::text FROM mailin_messages WHERE ref_code = $1 AND status = 'created' AND ref_id IS NOT NULL`,
+			code).Scan(&refType, &refID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, uiError("Der Vorgang zu dieser Antwort ist nicht mehr zu finden.")
+			}
+			return nil, err
+		}
+		if _, exists, err := h.mailinVorgangClosed(ctx, refType, refID); err != nil {
+			return nil, err
+		} else if !exists {
+			return nil, uiError("Der Vorgang zu dieser Antwort ist nicht mehr zu finden.")
+		}
+		if h.recordArchived(ctx, refType, refID) {
+			return nil, uiError("Der Vorgang ist archiviert – zuerst aus dem Archiv zurückholen.")
+		}
+		text := mailinCommentText(body, fromName, from, received, true)
+		if err := h.mailinCommentTx(ctx, tx, id, refType, refID, uid, uid, text); err != nil {
+			return nil, err
+		}
+		written, err := h.mailinDeliverTx(ctx, tx, id, refType, refID, uid)
+		if err != nil {
+			mailinRemoveFiles(written)
+			return nil, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			mailinRemoveFiles(written)
+			return nil, err
+		}
+		return func() { h.mailinNotifyReply(context.WithoutCancel(ctx), refType, refID, uid) }, nil
 	}
 	return nil, uiError("Unbekannte Aktion.")
+}
+
+// mailinFillReplyTarget ermittelt zu einer Antwort in der Prüfliste den Vorgang (nur zur Anzeige und für den Knopf „Als Kommentar anhängen“).
+func (h *Handler) mailinFillReplyTarget(ctx context.Context, lang string, m *mailinRow) error {
+	var refType, refID string
+	err := h.db.QueryRow(ctx, `SELECT ref_type, ref_id::text FROM mailin_messages WHERE ref_code = $1 AND status = 'created' AND ref_id IS NOT NULL`,
+		m.ReplyCode).Scan(&refType, &refID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, exists, err := h.mailinVorgangClosed(ctx, refType, refID); err != nil || !exists {
+		return err
+	}
+	switch refType {
+	case "ticket":
+		m.ReplyLink, m.ReplyKindText = "/tickets/"+refID, tr(lang, "Ticket")
+	case "fault":
+		m.ReplyLink, m.ReplyKindText = "/faults/"+refID, tr(lang, "Störung")
+	}
+	return nil
 }
 
 // mailinDropFiles löscht die Dateien verworfener Mails (nach dem Festschreiben ist es zu spät für Fehler, deshalb zuerst die Zeilen).
@@ -436,6 +539,12 @@ func (h *Handler) renderMailinSettings(w http.ResponseWriter, r *http.Request, f
 		d.Message = tr(lang, "Abholung ausgeführt.")
 	case "test":
 		d.Message = tr(lang, "Testmail gesendet.")
+	case "purged":
+		d.Message = tr(lang, "Aufräumen ausgeführt.")
+	case "blocked":
+		d.Message = tr(lang, "Absender gesperrt.")
+	case "unblocked":
+		d.Message = tr(lang, "Sperre aufgehoben.")
 	}
 	ctx := r.Context()
 	var err error
@@ -443,6 +552,11 @@ func (h *Handler) renderMailinSettings(w http.ResponseWriter, r *http.Request, f
 		componentLog("mailin").Error().Err(err).Msg("postfächer lesen")
 		d.Error = tr(lang, "Die Postfächer konnten nicht gelesen werden. Bitte später erneut versuchen.")
 	}
+	if d.Blocked, err = h.mailinBlockedList(ctx); err != nil {
+		componentLog("mailin").Error().Err(err).Msg("sperrliste lesen")
+		d.Error = tr(lang, "Die Postfächer konnten nicht gelesen werden. Bitte später erneut versuchen.")
+	}
+	d.Keep, d.PurgeLast = h.mailinKeepSettings(ctx), h.mailinPurgeLastText(ctx, lang)
 	for _, b := range d.Boxes {
 		if b.LastOKAt != nil {
 			d.LastOKText[b.ID] = b.LastOKAt.In(workLocation).Format("02.01.2006 15:04")
@@ -458,7 +572,8 @@ func (h *Handler) renderMailinSettings(w http.ResponseWriter, r *http.Request, f
 			}
 		} else if q.Get("neu") == "1" {
 			form = &mailinMailbox{PollMinutes: 2, DefaultKind: "ticket", FaultKeyword: true, StrictSender: true, TrustedAuthServ: "protection.outlook.com",
-				MaxAttachmentMB: 10, MaxMailMB: 25, PerSenderHour: 20, ProcessedFolder: "PDH verarbeitet", AckEnabled: true}
+				MaxAttachmentMB: 10, MaxMailMB: 25, PerSenderHour: 20, ProcessedFolder: "PDH verarbeitet", AckEnabled: true,
+				ReplyComment: true, FaultKeywords: "Störung, Storung"}
 		}
 	}
 	if form != nil {
@@ -507,9 +622,16 @@ func parseMailinForm(r *http.Request) (mailinMailbox, error) {
 		ProcessedFolder: strings.TrimSpace(r.PostFormValue("processed_folder")),
 		AckEnabled:      r.PostFormValue("ack_enabled") == "on",
 		AckText:         strings.TrimSpace(r.PostFormValue("ack_text")),
+		ReplyComment:    r.PostFormValue("reply_comment") == "on",
+		ReplyClosed:     r.PostFormValue("reply_closed") == "on",
 	}
+	fw, ferr := mailin.SplitKeywords(r.PostFormValue("fault_keywords"))
+	tw, terr := mailin.SplitKeywords(r.PostFormValue("ticket_keywords"))
+	m.FaultKeywords, m.TicketKeywords = mailin.JoinKeywords(fw), mailin.JoinKeywords(tw)
 	m.DefaultInfrastructure = strings.TrimSpace(r.PostFormValue("default_infrastructure_id"))
 	switch {
+	case ferr != nil || terr != nil:
+		return m, uiError("Schlüsselwörter: höchstens 20 Wörter je Art, jedes bis 40 Zeichen.")
 	case m.Name == "" || len([]rune(m.Name)) > 100:
 		return m, uiError("Bitte einen Namen (bis 100 Zeichen) angeben.")
 	case func() bool { a, err := mail.ParseAddress(m.Address); return err != nil || a.Address != m.Address }():
@@ -552,11 +674,13 @@ func (h *Handler) MailinSettingsSave(w http.ResponseWriter, r *http.Request) {
 	m, err := parseMailinForm(r)
 	if err == nil {
 		args := []any{m.Name, m.Address, m.Enabled, m.PollMinutes, m.DefaultKind, m.FaultKeyword, m.StrictSender, m.TrustedAuthServ,
-			m.MaxAttachmentMB, m.MaxMailMB, m.PerSenderHour, m.ClamdAddr, m.ProcessedFolder, m.AckEnabled, m.AckText, m.DefaultInfrastructure}
+			m.MaxAttachmentMB, m.MaxMailMB, m.PerSenderHour, m.ClamdAddr, m.ProcessedFolder, m.AckEnabled, m.AckText, m.DefaultInfrastructure,
+			m.ReplyComment, m.ReplyClosed, m.FaultKeywords, m.TicketKeywords}
 		if m.ID == "" {
 			_, err = h.db.Exec(r.Context(), `INSERT INTO mailin_mailboxes (name, address, enabled, poll_minutes, default_kind, fault_keyword, strict_sender,
-				trusted_authserv, max_attachment_mb, max_mail_mb, per_sender_hour, clamd_addr, processed_folder, ack_enabled, ack_text, default_infrastructure_id)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, '')::uuid)`, args...)
+				trusted_authserv, max_attachment_mb, max_mail_mb, per_sender_hour, clamd_addr, processed_folder, ack_enabled, ack_text, default_infrastructure_id,
+				reply_comment, reply_closed, fault_keywords, ticket_keywords)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, '')::uuid, $17, $18, $19, $20)`, args...)
 		} else if !mailinIDRe.MatchString(m.ID) {
 			http.NotFound(w, r)
 			return
@@ -564,6 +688,7 @@ func (h *Handler) MailinSettingsSave(w http.ResponseWriter, r *http.Request) {
 			_, err = h.db.Exec(r.Context(), `UPDATE mailin_mailboxes SET name = $2, address = $3, enabled = $4, poll_minutes = $5, default_kind = $6,
 				fault_keyword = $7, strict_sender = $8, trusted_authserv = $9, max_attachment_mb = $10, max_mail_mb = $11, per_sender_hour = $12,
 				clamd_addr = $13, processed_folder = $14, ack_enabled = $15, ack_text = $16, default_infrastructure_id = NULLIF($17, '')::uuid,
+				reply_comment = $18, reply_closed = $19, fault_keywords = $20, ticket_keywords = $21,
 				updated_at = now() WHERE id = $1::uuid`, append([]any{m.ID}, args...)...)
 		}
 		if err != nil && strings.Contains(err.Error(), "mailin_mailboxes_address") {

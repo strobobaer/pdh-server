@@ -21,12 +21,15 @@
     <ul>{{$mid := .ID}}{{range .Atts}}<li>{{if .Clean}}<a href="/mailin/{{$mid}}/attachment/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}} <span class="lg-muted">({{.SizeText}}) · {{.StatusText}}</span></li>{{end}}</ul>
     {{end}}
     {{if .RefLink}}<p><a class="btn btn-small" href="{{.RefLink}}"><i class="ti ti-external-link" aria-hidden="true"></i> {{.KindText}} {{t "öffnen"}}</a> <span class="lg-muted">{{.RefCode}}</span></p>{{end}}
+    {{if .ReplyLink}}<p><a class="btn btn-small" href="{{.ReplyLink}}"><i class="ti ti-corner-up-left" aria-hidden="true"></i> {{t "Antwort auf"}} {{.ReplyKindText}} {{t "öffnen"}}</a> <span class="lg-muted">{{.ReplyCode}}</span></p>{{end}}
     {{if eq .Status "review"}}
     <div class="lg-prop-btns">
-      <form method="post" action="/mailin/{{.ID}}/ticket"><button type="submit" class="btn btn-small btn-primary">{{t "Ticket anlegen"}}</button></form>
-      <form method="post" action="/mailin/{{.ID}}/fault"><button type="submit" class="btn btn-small btn-primary">{{t "Störung anlegen"}}</button></form>
+      {{if .ReplyLink}}<form method="post" action="/mailin/{{.ID}}/comment"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-message-plus" aria-hidden="true"></i> {{t "Als Kommentar anhängen"}}</button></form>{{end}}
+      <form method="post" action="/mailin/{{.ID}}/ticket"><button type="submit" class="btn btn-small{{if not .ReplyLink}} btn-primary{{end}}">{{t "Ticket anlegen"}}</button></form>
+      <form method="post" action="/mailin/{{.ID}}/fault"><button type="submit" class="btn btn-small{{if not .ReplyLink}} btn-primary{{end}}">{{t "Störung anlegen"}}</button></form>
       <form method="post" action="/mailin/{{.ID}}/discard"><button type="submit" class="btn btn-small"><i class="ti ti-x" aria-hidden="true"></i> {{t "Verwerfen"}}</button></form>
       <form method="post" action="/mailin/{{.ID}}/block" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Mail verwerfen und den Absender sperren?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Absender sperren"}}</button></form>
+      <form method="post" action="/mailin/{{.ID}}/blockdomain" data-pdh-confirm="{{t "Mail verwerfen und die ganze Domain des Absenders sperren? Dann werden Mails von allen Adressen dieser Domain verworfen."}}"><button type="submit" class="btn btn-small"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Domain sperren"}}</button></form>
     </div>
     {{end}}
   </section>
@@ -56,10 +59,27 @@
         <td data-label="{{t "Eingang"}}">{{.ReceivedText}}</td>
         <td class="lb-wrap" data-label="{{t "Absender"}}">{{.From}}</td>
         <td class="lb-wrap" data-label="{{t "Betreff"}}"><a href="/mailin?id={{.ID}}">{{or .Subject (t "(ohne Betreff)")}}</a></td>
-        <td class="lb-wrap" data-label="{{t "Ergebnis"}}">{{if .RefLink}}<a href="{{.RefLink}}">{{.KindText}} {{.RefCode}}</a>{{else}}{{.StatusText}}{{with .ReasonText}} · {{.}}{{end}}{{end}}</td>
+        <td class="lb-wrap" data-label="{{t "Ergebnis"}}">{{if .IsComment}}<a href="{{.RefLink}}">{{t "Kommentar an"}} {{.KindText}}</a>{{else if .RefLink}}<a href="{{.RefLink}}">{{.KindText}} {{.RefCode}}</a>{{else}}{{.StatusText}}{{with .ReasonText}} · {{.}}{{end}}{{end}}</td>
       </tr>{{end}}</tbody>
     </table>
   </div>
+  {{end}}
+
+  {{if .Blocked}}
+  <details class="mi-blocked">
+    <summary><i class="ti ti-ban" aria-hidden="true"></i> {{t "Gesperrte Absender"}} ({{len .Blocked}})</summary>
+    <div class="lb-scroll">
+      <table class="lb-table lg-table">
+        <thead><tr><th>{{t "Adresse oder Domain"}}</th><th>{{t "Grund"}}</th><th>{{t "Gesperrt"}}</th></tr></thead>
+        <tbody>{{range .Blocked}}<tr>
+          <td class="lb-wrap" data-label="{{t "Adresse oder Domain"}}">{{.Shown}}</td>
+          <td class="lb-wrap" data-label="{{t "Grund"}}">{{.Reason}}</td>
+          <td class="lb-wrap" data-label="{{t "Gesperrt"}}">{{.When}}{{with .By}} · {{.}}{{end}}</td>
+        </tr>{{end}}</tbody>
+      </table>
+    </div>
+    {{if .CanAdmin}}<p class="lg-muted"><a href="/mailin/settings#mi-blocked">{{t "Sperrliste bearbeiten"}}</a></p>{{end}}
+  </details>
   {{end}}
 </div>
 {{end}}

@@ -23,7 +23,11 @@
       {{range $.Infra}}<option value="{{.ID}}"{{if eq .ID $f.DefaultInfrastructure}} selected{{end}}>{{.Name}}</option>{{end}}
     </select></label>
     <label class="lb-f lg-wide"><input type="checkbox" name="enabled"{{if $f.Enabled}} checked{{end}}> {{t "Postfach eingeschaltet"}}</label>
-    <label class="lb-f lg-wide"><input type="checkbox" name="fault_keyword"{{if $f.FaultKeyword}} checked{{end}}> {{t "„Störung“ im Betreff legt eine Störung an"}}</label>
+    <label class="lb-f lg-wide"><input type="checkbox" name="fault_keyword"{{if $f.FaultKeyword}} checked{{end}}> {{t "Störungswörter im Betreff legen eine Störung an"}}</label>
+    <label class="lb-f lg-wide"><span>{{t "Störungswörter (durch Komma getrennt)"}}</span><input class="form-input" name="fault_keywords" maxlength="600" value="{{$f.FaultKeywords}}"></label>
+    <label class="lb-f lg-wide"><span>{{t "Ticketwörter (durch Komma getrennt; bei Treffern beider Arten gilt Störung)"}}</span><input class="form-input" name="ticket_keywords" maxlength="600" value="{{$f.TicketKeywords}}"></label>
+    <label class="lb-f lg-wide"><input type="checkbox" name="reply_comment"{{if $f.ReplyComment}} checked{{end}}> {{t "Antworten auf die Eingangsbestätigung (mit Bezugscode) als Kommentar am Vorgang anhängen"}}</label>
+    <label class="lb-f lg-wide"><input type="checkbox" name="reply_closed"{{if $f.ReplyClosed}} checked{{end}}> {{t "Auch an abgeschlossene Vorgänge anhängen (sonst landet die Antwort in der Prüfliste)"}}</label>
     <label class="lb-f lg-wide"><input type="checkbox" name="strict_sender"{{if $f.StrictSender}} checked{{end}}> {{t "Bekannte Absender nur mit bestandener Absenderprüfung (SPF/DKIM/DMARC)"}}</label>
     <label class="lb-f lg-wide"><span>{{t "Vertrauter Prüfserver"}}</span><input class="form-input" name="trusted_authserv" maxlength="100" value="{{$f.TrustedAuthServ}}"></label>
     <label class="lb-f"><span>{{t "Anhang höchstens (MB)"}}</span><input class="form-input" type="number" name="max_attachment_mb" min="1" max="50" value="{{$f.MaxAttachmentMB}}"></label>
@@ -63,5 +67,38 @@
     {{if not .Boxes}}<p class="lb-empty">{{t "Noch kein Postfach eingerichtet."}}</p>{{end}}
   </div>
   {{if not .Form}}<p><a class="btn btn-primary" href="/mailin/settings?neu=1"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Neues Postfach"}}</a></p>{{end}}
+
+  <h2 id="mi-keep"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{t "Aufbewahrung"}}</h2>
+  <p class="mb-hint">{{t "Das PDH räumt einmal am Tag auf. Fristen in Tagen, 0 heißt nie. Angehängte Dateien an Tickets und Störungen bleiben immer erhalten."}}</p>
+  <form class="lb-filter lg-form" method="post" action="/mailin/settings/keep" aria-label="{{t "Aufbewahrung"}}">
+    <label class="lb-f"><span>{{t "Offene Mails der Prüfliste verwerfen nach … Tagen"}}</span><input class="form-input" type="number" name="keep_review_days" min="0" max="3650" value="{{.Keep.ReviewDays}}"></label>
+    <label class="lb-f"><span>{{t "Verworfene Mails löschen nach … Tagen"}}</span><input class="form-input" type="number" name="keep_discarded_days" min="0" max="3650" value="{{.Keep.DiscardedDays}}"></label>
+    <label class="lb-f"><span>{{t "Nachweis angelegter Mails löschen nach … Tagen"}}</span><input class="form-input" type="number" name="keep_created_days" min="0" max="3650" value="{{.Keep.CreatedDays}}"></label>
+    <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button></div>
+  </form>
+  <form method="post" action="/mailin/settings/purge" data-pdh-confirm="{{t "Jetzt aufräumen? Abgelaufene Mails werden dabei verworfen bzw. gelöscht."}}">
+    <button type="submit" class="btn btn-small"><i class="ti ti-trash" aria-hidden="true"></i> {{t "Jetzt aufräumen"}}</button>
+    {{with .PurgeLast}}<span class="lg-muted">{{.}}</span>{{end}}
+  </form>
+
+  <h2 id="mi-blocked"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Gesperrte Absender"}} ({{len .Blocked}})</h2>
+  <p class="mb-hint">{{t "Mails gesperrter Adressen oder Domains werden verworfen, ohne dass etwas gespeichert wird. Eine Domain sperren Sie mit „firma.de“."}}</p>
+  <form class="lb-filter lg-form" method="post" action="/mailin/settings/blocked" aria-label="{{t "Absender sperren"}}">
+    <label class="lb-f grow"><span>{{t "Adresse oder Domain"}}</span><input class="form-input" name="address" maxlength="254" required placeholder="max@firma.de · firma.de"></label>
+    <label class="lb-f grow"><span>{{t "Grund (freiwillig)"}}</span><input class="form-input" name="reason" maxlength="200"></label>
+    <div class="lb-btns"><button type="submit" class="btn btn-primary"><i class="ti ti-ban" aria-hidden="true"></i> {{t "Absender sperren"}}</button></div>
+  </form>
+  <div class="lb-scroll">
+    <table class="lb-table lg-table">
+      <thead><tr><th>{{t "Adresse oder Domain"}}</th><th>{{t "Grund"}}</th><th>{{t "Gesperrt"}}</th><th></th></tr></thead>
+      <tbody>{{range .Blocked}}<tr>
+        <td class="lb-wrap" data-label="{{t "Adresse oder Domain"}}">{{.Shown}}</td>
+        <td class="lb-wrap" data-label="{{t "Grund"}}">{{.Reason}}</td>
+        <td class="lb-wrap" data-label="{{t "Gesperrt"}}">{{.When}}{{with .By}} · {{.}}{{end}}</td>
+        <td class="lg-acts"><form method="post" action="/mailin/settings/blocked/delete"><input type="hidden" name="address" value="{{.Key}}"><button type="submit" class="btn btn-small"><i class="ti ti-circle-off" aria-hidden="true"></i> {{t "Sperre aufheben"}}</button></form></td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{if not .Blocked}}<p class="lb-empty">{{t "Keine Absender gesperrt."}}</p>{{end}}
+  </div>
 </div>
 {{end}}
