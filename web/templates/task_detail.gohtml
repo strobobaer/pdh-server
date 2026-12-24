@@ -57,9 +57,7 @@
         <dt>Termin</dt><dd>{{if $t.DueDate}}{{$t.DueDate}}{{else}}–{{end}}</dd>
         <dt>Zugewiesen</dt><dd>{{if $t.AssigneeNames}}{{$t.AssigneeNames}}{{else}}–{{end}}</dd>
         {{if $t.ResponsibleName}}<dt>Verantwortlich</dt><dd>{{$t.ResponsibleName}}</dd>{{end}}
-        {{if $t.ProjectName}}<dt>Projekt</dt><dd><a href="/projects/{{$t.ProjectID}}" style="color:var(--accent)">{{$t.ProjectName}}</a></dd>{{end}}
-        {{with .Dur}}<dt>{{t "Produktionszeit"}}</dt><dd>{{.Production}}</dd><dt>{{t "Dauer nach Uhrzeit"}}</dt><dd>{{.Clock}}</dd>{{end}}
-        {{template "planned-row" (dict "P" .Planned "Band" .Work)}}
+        {{if $t.ProjectName}}<dt>Projekt</dt><dd><a href="/projects/{{$t.ProjectID}}" style="color:var(--accent)">{{$t.ProjectName}}</a></dd>{{end}}{{with .Dur}}<dt>{{t "Produktionszeit"}}</dt><dd>{{.Production}}</dd><dt>{{t "Dauer nach Uhrzeit"}}</dt><dd>{{.Clock}}</dd>{{end}}{{template "planned-row" (dict "P" .Planned "Band" .Work)}}
         <dt>Infrastruktur</dt><dd>{{if $t.InfraName}}{{$t.InfraName}}{{else}}–{{end}}</dd>
       </dl>
     </div>
