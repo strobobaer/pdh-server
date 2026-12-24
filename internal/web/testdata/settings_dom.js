@@ -129,6 +129,19 @@ const cases = {
     p = load({ hash: '#autologout', pathname: '/admin/server-config' }); eq('andere Seite', p.loc.replaced, '');
     p = load({ hash: '#unbekannt' }); eq('unbekannter Anker', p.loc.replaced, '');
   },
+  // Die Antwort ersetzt das gesendete Formular samt Karte: htmx 1.9 meldet das Ende dann an einem verbliebenen
+  // Vorfahren, detail.elt ist dieser Vorfahr – nur detail.requestConfig.elt nennt noch das Formular. Ohne das hielt das
+  // Skript das Speichern 60 s für laufend und verwarf den nächsten Klick („Trotzdem aktualisieren“).
+  'Antwort ersetzt das Formular': async () => {
+    for (const [ev, ok] of [['htmx:afterRequest', true], ['htmx:sendError', false]]) {
+      const p = load(), w1 = p.id('w1');
+      eq(ev + ': erster Klick', p.submit('w1').prevented, undefined);
+      w1.detach();
+      p.body.fire(ev, { detail: { successful: ok, elt: p.body, requestConfig: { elt: w1 } } });
+      eq(ev + ': zweiter Klick geht durch', p.submit('w2').prevented, undefined);
+      eq(ev + ': keine Sperrmeldung', p.log.some(x => x.indexOf('Speichern läuft') >= 0), false);
+    }
+  },
   // (h) Testen-Knopf (hx-post) im Aktionsformular löst keinen Wächter aus – auch nicht mit offener Änderung
   'Testen-Knopf': async () => {
     const p = load();

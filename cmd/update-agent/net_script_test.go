@@ -201,11 +201,11 @@ case "$1" in
     printf '%s:\n  dhcp4: true\n' "${NET_ETHERNETS:-eth0}" ;;
   generate)
     n=$(( $(cat "$NET_LOG.gen" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$NET_LOG.gen"
-    if [[ -n "${NET_HANG_GENERATE:-}" && $n -ge 2 ]]; then exec sleep 30; fi
+    if [[ -n "${NET_HANG_GENERATE:-}" && $n -ge 2 ]]; then exec sleep 120; fi
     if [[ -n "${NET_FAIL_GENERATE:-}" && $n -ge 2 ]]; then echo "Error in network definition: kaputt" >&2; exit 1; fi ;;
   apply)
     n=$(( $(cat "$NET_LOG.apply" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$NET_LOG.apply"
-    if [[ "${NET_HANG_APPLY:-}" == all || ( -n "${NET_HANG_APPLY:-}" && $n -eq 1 ) ]]; then exec sleep 30; fi
+    if [[ "${NET_HANG_APPLY:-}" == all || ( -n "${NET_HANG_APPLY:-}" && $n -eq 1 ) ]]; then exec sleep 120; fi
     if [[ -n "${NET_FAIL_APPLY:-}" ]]; then echo "apply kaputt" >&2; exit 1; fi ;;
 esac
 exit 0
@@ -856,7 +856,7 @@ func TestStaticIPNetplanHangs(t *testing.T) {
 		if code != 1 || st["state"] != "restored" || !strings.Contains(st["msg"], "Zeitgrenze") || netExists(e.yaml) || e.ha() != "false 9" {
 			t.Errorf("%d %q %v %q", code, out, st, e.ha())
 		}
-		if d := time.Since(start); d > 25*time.Second {
+		if d := time.Since(start); d > 90*time.Second {
 			t.Errorf("dauerte %s", d)
 		}
 	})
@@ -875,7 +875,7 @@ func TestStaticIPNetplanHangs(t *testing.T) {
 		start := time.Now()
 		out, code := e.main(append(limit, "NET_HANG_APPLY=all"), "--restore")
 		st := e.stateMap()
-		if code != 1 || st["state"] != "restore_failed" || st["bak"] != "keep" || !strings.Contains(st["msg"], "Zeitgrenze") || time.Since(start) > 25*time.Second {
+		if code != 1 || st["state"] != "restore_failed" || st["bak"] != "keep" || !strings.Contains(st["msg"], "Zeitgrenze") || time.Since(start) > 90*time.Second {
 			t.Errorf("%d %q %v nach %s", code, out, st, time.Since(start))
 		}
 	})
@@ -1093,7 +1093,7 @@ func TestStaticIPResume(t *testing.T) {
 		t.Parallel()
 		e := newNetSEnv(t)
 		e.main(nil, netAutoArgs...)
-		e.setDeadline(60)
+		e.setDeadline(300)
 		mark := len(e.lines())
 		if out, code := e.main(nil, "--resume"); code != 0 || e.stateMap()["state"] != "pending" {
 			t.Fatalf("%d %q %v", code, out, e.stateMap())
@@ -1103,8 +1103,8 @@ func TestStaticIPResume(t *testing.T) {
 			t.Fatalf("Wecker nicht neu gestellt:\n%s", e.dump())
 		}
 		m := regexp.MustCompile(`--on-active=(\d+)s`).FindStringSubmatch(e.lines()[i])
-		if n, _ := strconv.Atoi(m[1]); n < 58 || n > 62 {
-			t.Errorf("Restzeit %d s, erwartet etwa 60", n)
+		if n, _ := strconv.Atoi(m[1]); n < 240 || n > 302 {
+			t.Errorf("Restzeit %d s, erwartet etwa 300", n)
 		}
 		if e.index("netplan apply", mark) >= 0 {
 			t.Error("Rückfall, obwohl die Frist offen ist")

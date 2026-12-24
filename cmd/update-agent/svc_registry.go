@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -230,10 +231,30 @@ type svcHubTags struct {
 }
 
 func (s *svcHTTPSource) Tags(ctx context.Context, ref svcImageRef) ([]svcTag, bool, error) {
-	if ref.Registry == "docker.io" {
-		return s.hubTags(ctx, ref)
+	if ref.Registry != "docker.io" {
+		return s.ociTags(ctx, ref)
 	}
-	return s.ociTags(ctx, ref)
+	tags, complete, err := s.hubTags(ctx, ref)
+	if err != nil || complete {
+		return tags, complete, err
+	}
+	// Docker Hub gibt ohne Anmeldung nur die ersten 1000 Tags heraus (code-server hat mehr). Alle Namen nennt dann die
+	// Registry selbst; sie gilt nur als vollständig, wenn auch der laufende Tag darin steht. Scheitert sie, bleibt es
+	// bei der gekürzten Liste.
+	all, full, err := s.ociTags(ctx, ref)
+	if err != nil || !full || !slices.ContainsFunc(all, func(t svcTag) bool { return t.Name == ref.Tag }) {
+		return tags, false, nil
+	}
+	known := map[string]bool{}
+	for _, t := range tags {
+		known[t.Name] = true
+	}
+	for _, t := range all {
+		if !known[t.Name] {
+			tags = append(tags, t)
+		}
+	}
+	return tags, true, nil
 }
 
 // hubTags liest die Tags von Docker Hub, die zuletzt geänderten zuerst – die ganze Liste bis zur Seitengrenze. Sie gilt
