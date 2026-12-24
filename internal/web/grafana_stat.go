@@ -288,6 +288,7 @@ func (h *Handler) grafanaMayShow(ctx context.Context, userID, dash string) bool 
 	}
 	return dash != "" && h.statisticsWallForUID(ctx, userID) && h.statisticsWallUIDs(ctx)[dash]
 }
+
 // grafanaSlidesAllOnWall: zeigen alle Grafana-Folien der Liste ein für Wandbildschirme freigegebenes Dashboard?
 func (h *Handler) grafanaSlidesAllOnWall(ctx context.Context, list []terminalSlide) bool {
 	wall := h.statisticsWallUIDs(ctx)
