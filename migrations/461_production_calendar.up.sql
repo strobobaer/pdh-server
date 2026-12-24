@@ -93,3 +93,57 @@ SELECT d.started_at, d.ended_at,
   LEFT JOIN production_calendar_plant pc ON pc.infrastructure_id = d.infrastructure_id
  WHERE (a.asset_id IS NULL OR NOT a.excluded)
    AND (current_user::text NOT LIKE 'pdh\_stat\_d%' OR a.asset_id IN (SELECT infrastructure_id FROM infrastructure_department WHERE department_id IN (SELECT id FROM stat_base.my_departments)));
+
+-- Vorgänge mit Durchlaufzeit: wie im PDH (recordDurationFor) – Störung ab der Meldung (detected_at), Ticket ab dem
+-- Anlegen, bis zur Erledigung (offene bis jetzt). Spalten wie stat.faults/stat.tickets, dazu die beiden Dauern.
+-- Wieder eigene Sichten (siehe oben), Sichtgrenze wie in 458.
+CREATE OR REPLACE VIEW stat.faults_production WITH (security_barrier = true) AS
+SELECT f.created_at, f.resolved_at, f.due_date,
+       f.severity::text AS severity, f.status::text AS status,
+       (f.status::text NOT IN ('resolved', 'closed')) AS is_open,
+       COALESCE(f.plant_stopped, false) AS plant_stopped,
+       COALESCE(a.asset_name, 'ohne Anlage') AS asset_name,
+       COALESCE(a.department_name, 'ohne Abteilung') AS department_name,
+       (extract(epoch FROM (e.ended_at - f.detected_at)) / 60.0)::float8 AS duration_min,
+       CASE WHEN EXISTS (SELECT 1 FROM production_calendar_state s
+                          WHERE s.covered_from <= f.detected_at AND s.covered_to >= e.ended_at)
+            THEN COALESCE((SELECT sum(extract(epoch FROM (LEAST(c.ended_at, e.ended_at) - GREATEST(c.started_at, f.detected_at)))) / 60.0
+                             FROM production_calendar c
+                            WHERE c.calendar_id = COALESCE(pc.calendar_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                              AND c.started_at > f.detected_at - interval '1 day'
+                              AND c.started_at < e.ended_at
+                              AND c.ended_at > f.detected_at), 0)::float8
+       END AS production_min
+  FROM faults f
+  CROSS JOIN LATERAL (SELECT COALESCE(f.resolved_at, CASE WHEN f.archived_at IS NULL
+          AND f.status::text NOT IN ('resolved', 'closed', 'done', 'skipped') THEN now() END) AS done_at) v
+  CROSS JOIN LATERAL (SELECT CASE WHEN v.done_at > f.detected_at THEN v.done_at END AS ended_at) e
+  LEFT JOIN stat_base.asset_dim a ON a.asset_id = f.infrastructure_id
+  LEFT JOIN production_calendar_plant pc ON pc.infrastructure_id = f.infrastructure_id
+ WHERE (a.asset_id IS NULL OR NOT a.excluded)
+   AND (current_user::text NOT LIKE 'pdh\_stat\_d%' OR a.asset_id IN (SELECT infrastructure_id FROM infrastructure_department WHERE department_id IN (SELECT id FROM stat_base.my_departments)));
+
+CREATE OR REPLACE VIEW stat.tickets_production WITH (security_barrier = true) AS
+SELECT t.created_at, t.resolved_at, t.due_date,
+       t.priority::text AS priority, t.status::text AS status,
+       (t.status::text NOT IN ('resolved', 'closed')) AS is_open,
+       COALESCE(a.asset_name, 'ohne Anlage') AS asset_name,
+       COALESCE(a.department_name, 'ohne Abteilung') AS department_name,
+       (extract(epoch FROM (e.ended_at - t.created_at)) / 60.0)::float8 AS duration_min,
+       CASE WHEN EXISTS (SELECT 1 FROM production_calendar_state s
+                          WHERE s.covered_from <= t.created_at AND s.covered_to >= e.ended_at)
+            THEN COALESCE((SELECT sum(extract(epoch FROM (LEAST(c.ended_at, e.ended_at) - GREATEST(c.started_at, t.created_at)))) / 60.0
+                             FROM production_calendar c
+                            WHERE c.calendar_id = COALESCE(pc.calendar_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                              AND c.started_at > t.created_at - interval '1 day'
+                              AND c.started_at < e.ended_at
+                              AND c.ended_at > t.created_at), 0)::float8
+       END AS production_min
+  FROM tickets t
+  CROSS JOIN LATERAL (SELECT COALESCE(t.resolved_at, CASE WHEN t.archived_at IS NULL
+          AND t.status::text NOT IN ('resolved', 'closed', 'done', 'skipped') THEN now() END) AS done_at) v
+  CROSS JOIN LATERAL (SELECT CASE WHEN v.done_at > t.created_at THEN v.done_at END AS ended_at) e
+  LEFT JOIN stat_base.asset_dim a ON a.asset_id = t.infrastructure_id
+  LEFT JOIN production_calendar_plant pc ON pc.infrastructure_id = t.infrastructure_id
+ WHERE (a.asset_id IS NULL OR NOT a.excluded)
+   AND (current_user::text NOT LIKE 'pdh\_stat\_d%' OR a.asset_id IN (SELECT infrastructure_id FROM infrastructure_department WHERE department_id IN (SELECT id FROM stat_base.my_departments)));

@@ -325,7 +325,9 @@
           "calcs": [
             "lastNotNull"
           ]
-        }
+        },
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
       },
       "targets": [
         {
@@ -333,9 +335,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT avg(extract(epoch FROM resolved_at - created_at)) / 3600.0 AS \"Stunden\" FROM stat.faults WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+          "rawSql": "SELECT avg(production_min) / 60.0 AS \"Produktionszeit\", avg(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.faults_production WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
-      ]
+      ],
+      "description": "Oben die Produktionszeit, darunter die Dauer nach Uhrzeit (Störung ab der Meldung)."
     },
     {
       "id": 7,
@@ -533,16 +536,17 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), avg(extract(epoch FROM resolved_at - created_at)) / 3600.0 AS \"Störungen\" FROM stat.faults WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), avg(production_min) / 60.0 AS \"Störungen (Produktionszeit)\", avg(duration_min) / 60.0 AS \"Störungen (nach Uhrzeit)\" FROM stat.faults_production WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
         },
         {
           "refId": "B",
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), avg(extract(epoch FROM resolved_at - created_at)) / 3600.0 AS \"Tickets\" FROM stat.tickets WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), avg(production_min) / 60.0 AS \"Tickets (Produktionszeit)\", avg(duration_min) / 60.0 AS \"Tickets (nach Uhrzeit)\" FROM stat.tickets_production WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
         }
-      ]
+      ],
+      "description": "Produktionszeit und daneben die Dauer nach Uhrzeit."
     },
     {
       "id": 12,

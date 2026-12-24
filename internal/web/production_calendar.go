@@ -10,12 +10,12 @@ import (
 )
 
 // Produktionskalender für Grafana: Das PDH schreibt die Produktionszeiträume in die Datenbank (Migration 461), die
-// Sicht stat.downtimes_production rechnet damit. Gerechnet wird mit derselben Regel wie im PDH (loadWorkPlans, withCalendar).
+// Sichten stat.downtimes_production, faults_production und tickets_production rechnen damit. Gerechnet wird mit derselben Regel wie im PDH (loadWorkPlans, withCalendar).
 //
-// Abdeckung: ab dem ältesten Stillstand, mindestens die letzten 2 Jahre, höchstens 10 Jahre zurück, und
+// Abdeckung: ab dem ältesten Stillstand bzw. der ältesten Störung oder dem ältesten Ticket, mindestens die letzten 2 Jahre, höchstens 10 Jahre zurück, und
 // calendarFutureDays Tage voraus. Ältere Stillstände haben in Grafana keine Produktionszeit (leer).
 // Neu gebaut wird beim Start, nach jeder Änderung an den Grundlagen (Merker-Tabelle, per Trigger gefüllt),
-// einmal je Tag und wenn ein Stillstand vor dem abgedeckten Zeitraum nachgetragen wird. Nur am aktiven Server.
+// einmal je Tag und wenn etwas vor dem abgedeckten Zeitraum nachgetragen wird. Nur am aktiven Server.
 
 const (
 	calendarPastYears  = 2
@@ -25,7 +25,7 @@ const (
 	defaultCalendarID  = "00000000-0000-0000-0000-000000000000" // Vorgabe (ohne eigene oder geerbte Zeiten)
 )
 
-// calendarSpan: abzudeckender Zeitraum, ganze Tage in Ortszeit. earliest: Beginn des ältesten Stillstands.
+// calendarSpan: abzudeckender Zeitraum, ganze Tage in Ortszeit. earliest: frühester Beginn einer Dauer.
 func calendarSpan(now time.Time, earliest *time.Time) (from, to time.Time) {
 	y, m, d := now.In(workLocation).Date()
 	day := func(years, days int) time.Time { return time.Date(y+years, m, d+days, 0, 0, 0, 0, workLocation) }
@@ -85,7 +85,8 @@ func (h *Handler) StartProductionCalendar(ctx context.Context) {
 // refreshProductionCalendar baut den Kalender neu, wenn nötig (force: immer). built meldet, ob gebaut wurde.
 func (h *Handler) refreshProductionCalendar(ctx context.Context, now time.Time, force bool) (built bool, err error) {
 	var earliest *time.Time
-	if err := h.db.QueryRow(ctx, `SELECT min(started_at) FROM downtimes`).Scan(&earliest); err != nil {
+	if err := h.db.QueryRow(ctx, `SELECT LEAST((SELECT min(started_at) FROM downtimes),
+		(SELECT min(detected_at) FROM faults), (SELECT min(created_at) FROM tickets))`).Scan(&earliest); err != nil {
 		return false, err
 	}
 	from, to := calendarSpan(now, earliest)

@@ -136,6 +136,53 @@ func TestProductionCalendarGrafana(t *testing.T) {
 	if !built {
 		t.Error("am Folgetag nicht neu gebaut")
 	}
+	// Durchlaufzeiten: Störung ab der Meldung, Ticket ab dem Anlegen, offene bis jetzt – wie im PDH (recordDurationFor).
+	uid := e.id(`INSERT INTO users (username, password_hash, first_name, last_name) VALUES ($1, 'x', 'PK', 'Test') RETURNING id::text`, "pk"+e.sfx)
+	t.Cleanup(func() {
+		e.pool.Exec(e.ctx, `DELETE FROM faults WHERE created_by = $1::uuid`, uid)
+		e.pool.Exec(e.ctx, `DELETE FROM tickets WHERE created_by = $1::uuid`, uid)
+		e.pool.Exec(e.ctx, `DELETE FROM users WHERE id = $1::uuid`, uid)
+	})
+	from, to := at("2026-01-16 13:00"), at("2026-01-19 09:00") // Fr–Mo, Vorgabe 06:00–16:00 ohne Pause
+	fault := e.id(`INSERT INTO faults (title, infrastructure_id, detected_at, created_at, resolved_at, status, severity, created_by)
+		VALUES ($1, $2::uuid, $3, $4, $4, 'resolved', 'low', $5::uuid) RETURNING id::text`, "PK"+e.sfx, lone, from, to, uid)
+	e.id(`INSERT INTO faults (title, detected_at, resolved_at, status, severity, created_by)
+		VALUES ($1, $2, $3, 'resolved', 'high', $4::uuid) RETURNING id::text`, "PKohne"+e.sfx, from, to, uid)
+	ticket := e.id(`INSERT INTO tickets (title, infrastructure_id, created_at, resolved_at, status, priority, created_by)
+		VALUES ($1, $2::uuid, $3, $4, 'resolved', 'low', $5::uuid) RETURNING id::text`, "PK"+e.sfx, lone, from, to, uid)
+	open := e.id(`INSERT INTO faults (title, infrastructure_id, detected_at, status, severity, created_by)
+		VALUES ($1, $2::uuid, now() - interval '3 days', 'detected', 'critical', $3::uuid) RETURNING id::text`, "PKoffen"+e.sfx, round, uid)
+	_, err = h.refreshProductionCalendar(e.ctx, time.Now(), true)
+	e.must(err)
+	record := func(viewName, where string, args ...any) (prod, clock float64) {
+		t.Helper()
+		e.must(e.pool.QueryRow(e.ctx, `SELECT production_min, duration_min FROM stat.`+viewName+` WHERE `+where, args...).Scan(&prod, &clock))
+		return
+	}
+	// 180 Minuten am Freitag + 180 am Montag
+	for name, q := range map[string][]string{
+		"Störung":             {"faults_production", "asset_name = $1 AND severity = 'low'", "PKOhne" + e.sfx},
+		"Störung ohne Anlage": {"faults_production", "asset_name = 'ohne Anlage' AND severity = 'high' AND resolved_at = $1", ""},
+		"Ticket":              {"tickets_production", "asset_name = $1", "PKOhne" + e.sfx},
+	} {
+		var arg any = q[2]
+		if q[2] == "" {
+			arg = to
+		}
+		if prod, clock := record(q[0], q[1], arg); prod != 360 || clock != 68*60 {
+			t.Errorf("%s: %v in Produktion, %v nach Uhrzeit (360, %d)", name, prod, clock, 68*60)
+		}
+	}
+	for kind, id := range map[string]string{"fault": fault, "ticket": ticket} {
+		if d := h.recordDurationFor(e.ctx, kind, id); d == nil || d.Production != downtimeDuration(360) {
+			t.Errorf("%s im PDH: %+v", kind, d)
+		}
+	}
+	prod, clock := record("faults_production", "asset_name = $1", "PKImmer"+e.sfx)
+	if d := h.recordDurationFor(e.ctx, "fault", open); d == nil || math.Abs(clock-3*24*60) > 2 || math.Abs(prod-clock) > 0.01 {
+		t.Errorf("offene Störung rund um die Uhr: %v/%v %+v", prod, clock, d)
+	}
+
 	// Rückdatierter Stillstand vor dem abgedeckten Zeitraum löst einen Neuaufbau aus.
 	old := dt{"rückdatiert", lone, "2021-03-02 00:00", "2021-03-03 00:00", 600}
 	insert(old)

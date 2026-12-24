@@ -54,7 +54,7 @@ func TestGrafanaBlocklistKeepsShippedDashboards(t *testing.T) {
 	}
 }
 
-// Stillstandsdauern der mitgelieferten Dashboards: Produktionszeit zuerst, die Dauer nach Uhrzeit daneben.
+// Stillstandsdauern und Durchlaufzeiten der mitgelieferten Dashboards: Produktionszeit zuerst, die Dauer nach Uhrzeit daneben.
 func TestShippedDashboardsShowProductionTime(t *testing.T) {
 	files, _ := filepath.Glob("../../../grafana/provisioning/dashboards*/*.json")
 	panels := 0
@@ -64,7 +64,13 @@ func TestShippedDashboardsShowProductionTime(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, line := range strings.Split(string(b), "\n") {
-			if !strings.Contains(line, `"rawSql"`) || !strings.Contains(line, "duration_min") || !strings.Contains(line, "stat.downtimes") {
+			if !strings.Contains(line, `"rawSql"`) {
+				continue
+			}
+			if strings.Contains(line, "resolved_at - ") {
+				t.Errorf("%s: Durchlaufzeit nur nach Uhrzeit: %s", filepath.Base(f), strings.TrimSpace(line))
+			}
+			if !strings.Contains(line, "duration_min") {
 				continue
 			}
 			panels++
@@ -75,6 +81,6 @@ func TestShippedDashboardsShowProductionTime(t *testing.T) {
 		}
 	}
 	if panels == 0 {
-		t.Fatal("keine Stillstandsfelder gefunden")
+		t.Fatal("keine Dauerfelder gefunden")
 	}
 }
