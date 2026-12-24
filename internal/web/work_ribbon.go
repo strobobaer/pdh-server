@@ -310,7 +310,7 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		out = append(out, gate(it, rec.Wait))
 	}
 	if _, ok := plannedKinds[k.Key]; ok { // „geplant in produktionsfreier Zeit“ (record_planned.go)
-		it := ribbonItem{Key: "rec-planned", Label: tr(b.Lang, "Geplant (produktionsfrei)"), Icon: "ti-calendar-check",
+		it := ribbonItem{Key: "rec-planned", Label: tr(b.Lang, "Geplant (produktionsfrei)"), Icon: "ti-moon-stars",
 			Tip: tr(b.Lang, "Als geplant (produktionsfrei) kennzeichnen")}
 		if rec.PlannedOn {
 			it.On, it.Tip = true, tr(b.Lang, "Kennzeichen „geplant“ entfernen")

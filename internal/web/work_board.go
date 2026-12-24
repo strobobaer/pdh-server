@@ -875,7 +875,7 @@ func (a *workArea) buildChips(open []workCard) {
 		add("planned", "Geplant", "ti-calendar-time", count("planned"))
 	}
 	if n := count("offhours"); n > 0 || a.Chip == "offhours" { // getrennt ausgewiesen (record_planned.go)
-		add("offhours", "Geplant (produktionsfrei)", "ti-calendar-check", n)
+		add("offhours", "Geplant (produktionsfrei)", "ti-moon-stars", n)
 	}
 	// Erledigt (noch bearbeitbar) und Archiv (nur lesen) zählt workCountClosed; ohne Zählung -1
 	done, archived := -1, -1

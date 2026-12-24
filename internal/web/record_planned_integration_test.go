@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -100,34 +102,63 @@ func TestPlannedRightsAndHistory(t *testing.T) {
 	}
 }
 
+// plannedNumbers: die abteilungsweiten Zahlen. Die Labor-Datenbank kann Altbestand enthalten, der Test rechnet
+// deshalb mit der Differenz.
+func (e *plEnv) plannedNumbers(uid string) map[string]int {
+	e.t.Helper()
+	out := map[string]int{}
+	all := func(string) bool { return true }
+	geplant := regexp.MustCompile(`(\d+) geplant`)
+	for name, load := range map[string]func() (any, error){
+		"stat fault":  func() (any, error) { return loadStatFaults(e.h, e.ctx, uid, WidgetInstance{}, all) },
+		"stat ticket": func() (any, error) { return loadStatTickets(e.h, e.ctx, uid, WidgetInstance{}, all) },
+	} {
+		got, err := load()
+		e.must(err)
+		d := got.(statData)
+		out[name], _ = strconv.Atoi(d.Value)
+		if m := geplant.FindStringSubmatch(d.Sub); m != nil {
+			out[name+" geplant"], _ = strconv.Atoi(m[1])
+		}
+	}
+	got, err := loadChartTrend(e.h, e.ctx, uid, WidgetInstance{}, all)
+	e.must(err)
+	tr := got.(trendData)
+	out["verlauf fault"], out["verlauf ticket"], out["verlauf geplant"] = tr.SumFaults, tr.SumTickets, tr.SumPlanned
+	for _, key := range []string{"fault", "ticket"} {
+		k := workKinds[key]
+		a := e.h.buildWorkArea(e.req("GET", k.Base+"?tab=dashboard", uid, nil), k, "")
+		for _, c := range a.Dash.KPIs {
+			out[key+" "+strings.TrimRight(c.Label, " 0123456789")], _ = strconv.Atoi(c.Value)
+		}
+	}
+	return out
+}
+
 // Gekennzeichnete zählen in den Kennzahlen nicht als Störung, sondern getrennt.
 func TestPlannedCounting(t *testing.T) {
 	e := newPLEnv(t)
 	plant := e.plant("PL-Z ", e.dA)
 	u := e.person("plz", "faults.view@"+e.dA, "tickets.view@"+e.dA)
 	e.warm()
+	before := e.plannedNumbers(u)
 	for _, k := range []matKind{matKinds[0], matKinds[1]} {
 		e.record(k, plant, "")
 		p := e.record(k, plant, "")
 		e.exec(`UPDATE `+k.table+` SET planned_offhours = true WHERE id = $1::uuid`, p)
 	}
 	ctx := e.ctx
-	all := func(string) bool { return true }
-	for name, load := range map[string]func() (any, error){
-		"Störungen": func() (any, error) { return loadStatFaults(e.h, ctx, u, WidgetInstance{}, all) },
-		"Tickets":   func() (any, error) { return loadStatTickets(e.h, ctx, u, WidgetInstance{}, all) },
-	} {
-		got, err := load()
-		e.must(err)
-		d := got.(statData)
-		if d.Value != "1" || !strings.Contains(d.Sub, "1 geplant") {
-			t.Errorf("%s: %q %q", name, d.Value, d.Sub)
+	after := e.plannedNumbers(u)
+	want := map[string]int{"verlauf geplant": 2}
+	for _, key := range []string{"fault", "ticket"} {
+		for _, name := range []string{"stat " + key, "stat " + key + " geplant", "verlauf " + key, key + " Offen", key + " Angelegt", key + " Geplant (produktionsfrei)"} {
+			want[name] = 1
 		}
 	}
-	got, err := loadChartTrend(e.h, ctx, u, WidgetInstance{}, all)
-	e.must(err)
-	if d := got.(trendData); d.SumFaults != 1 || d.SumTickets != 1 || d.SumPlanned != 2 {
-		t.Errorf("Verlauf: %d %d geplant %d", d.SumFaults, d.SumTickets, d.SumPlanned)
+	for name, n := range want {
+		if after[name]-before[name] != n {
+			t.Errorf("%s: %d → %d, erwartet +%d", name, before[name], after[name], n)
+		}
 	}
 	for _, kind := range []string{slideKindStatsFaults, slideKindStatsTickets} {
 		st, err := e.h.slideStats(ctx, kind, 7, []string{plant})
@@ -151,20 +182,12 @@ func TestPlannedCounting(t *testing.T) {
 		t.Errorf("Terminal: %d von %d", info.FaultsTotal, len(info.Faults))
 	}
 
-	// Liste: Kennzeichen an der Karte, eigener Filter, Jahres-Kennzahlen ohne Geplante
+	// Liste: Kennzeichen an der Karte, eigener Filter
 	for _, key := range []string{"fault", "ticket"} {
 		k := workKinds[key]
 		a := e.h.buildWorkArea(e.req("GET", k.Base+"?tab=items&chip=offhours&infra="+plant, u, nil), k, "")
 		if len(a.Items) != 1 || !a.Items[0].Planned {
 			t.Errorf("%s Filter geplant: %d", key, len(a.Items))
-		}
-		a = e.h.buildWorkArea(e.req("GET", k.Base+"?tab=dashboard", u, nil), k, "")
-		kpi := map[string]string{}
-		for _, c := range a.Dash.KPIs {
-			kpi[strings.TrimRight(c.Label, " 0123456789")] = c.Value
-		}
-		if kpi["Offen"] != "1" || kpi["Angelegt"] != "1" || kpi["Geplant (produktionsfrei)"] != "1" {
-			t.Errorf("%s Kennzahlen: %v", key, kpi)
 		}
 	}
 }
