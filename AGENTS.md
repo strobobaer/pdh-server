@@ -443,16 +443,18 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 
 ### Tests (bekannt rot oder wackelig)
 
-- Rot: `TestUUIDv7Policy` (Zahlenfolge/`gen_random_uuid()` bei `energy_readings`, `sync_*` – Umstellen per Migration oder
-  Ausnahme, Entscheidung offen), `TestDirTargetAtomic` (Windows), `TestTerminalDeviceLogin`.
+- **Regel (Anwender 24.12.2026): gepusht wird erst, wenn alles grün ist.** Seit 0.82.391 gibt es keine bekannten
+  dauerhaft roten Tests mehr; ein roter Test wird vor dem Push behoben.
+- UUIDv7: Ausnahmen stehen mit Begründung im Test (Zähler- und Einzeilen-Tabellen); neue Tabellen nehmen `pdh_uuid_v7()`.
+- Nur auf Windows bzw. zeitweise: `TestDirTargetAtomic`, `TestTerminalDeviceLogin`.
 - Zwischen 0 und 1 Uhr (Ortstag gegen UTC-Tag): `TestConstructionLists`, `TestConstructionNotifyObligationsOnce`,
   `TestProtocolTimeSightAndRulesIntegration`, `TestProtocolSourceGoneIntegration`, `TestVorgaengeWartenBehaeltZuweisung`,
   `TestWaitQueriesAndCalendarMove`.
 - Im vollen Lauf ab und zu rot, einzeln grün: `TestITNetRecipientsFallback`, `TestBuildKeepsLastThreeAndDeleteRemoves`,
   `TestWatchGrace`, `TestAlarmRecipients`, `TestStaticIPResume`, `TestStaticIPNetplanHangs`,
   `TestMirrorTrashEmptyFromPeer`, `TestPeopleTreeSightIntegration` (nur mit vielen Restbenutzern).
-- Nur mit `-tags integration` rot (Zustand der Testdatenbank, auch auf main): `TestAreaRightsMigration` ( mit `-tags integration`, web-Integration mit `-timeout 45m`, auf **frischer**
-  Datenbank (Dokumentenmodul-Tests setzen Trigger-Funktionen zurück); Skripttests nur in Git Bash; übrige Pakete mit `-p 1`.
+- Integrationstests: web mit `-timeout 45m` auf **frischer** Datenbank (Dokumentenmodul-Tests setzen
+  Trigger-Funktionen zurück); Skripttests nur in Git Bash; übrige Pakete mit `-p 1`.
 
 ### Dauerregeln aus den Paketen (gelten weiter)
 
