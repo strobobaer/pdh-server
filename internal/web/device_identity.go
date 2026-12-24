@@ -712,8 +712,12 @@ func (h *Handler) deviceIdentityNightly(ctx context.Context) {
 // saverPassZone: Zone für die Folienauswahl eines Ausweises. Der Ausweis eines PCs mit gültiger Geräteidentität gilt
 // unabhängig vom Netzort als „innen“ (die Identität ist der Beweis); sonst entscheidet die Herkunft der Anfrage.
 func (h *Handler) saverPassZone(r *http.Request, pass saverPass) string {
-	zone := h.requestOrigin(r).Zone()
-	if saverZoneInside(zone) || !strings.HasPrefix(pass.Device, saverPCDevicePrefix) || h.db == nil {
+	origin := h.requestOrigin(r)
+	zone := origin.Zone()
+	if origin.Tailnet {
+		return "innen"
+	}
+	if saverInside(origin) || !strings.HasPrefix(pass.Device, saverPCDevicePrefix) || h.db == nil {
 		return zone
 	}
 	var ok bool

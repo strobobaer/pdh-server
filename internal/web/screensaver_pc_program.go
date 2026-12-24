@@ -659,7 +659,7 @@ func (h *Handler) saverPCDownload(w http.ResponseWriter, r *http.Request, inside
 		http.Error(w, msgPairBlocked, http.StatusTooManyRequests)
 		return
 	}
-	if insideOnly && !saverZoneInside(h.requestOrigin(r).Zone()) {
+	if insideOnly && !saverInside(h.requestOrigin(r)) {
 		http.Error(w, msgPCOutside, http.StatusForbidden)
 		return
 	}

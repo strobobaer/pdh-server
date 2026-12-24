@@ -74,7 +74,7 @@
         <select class="form-input" name="art"><option value="installieren">{{t "Erstinstallation (öffnet danach die Bildschirmschoner-Einstellungen)"}}</option><option value="aktualisieren">{{t "Aktualisieren"}}</option></select></label>
       {{if .Addrs}}<label><span>{{t "Verbindung"}}</span>
         <select class="form-input" name="weg">{{range .Addrs}}<option value="{{.Key}}">{{t .Label}} – {{.Base}}</option>{{end}}</select></label>
-      <p class="sw-note">{{t "Der PC lädt die Datei über diese Adresse und meldet sich später auch darüber an. Im Firmennetz oder im Tailnet muss sie als „innerhalb“ gelten."}}</p>{{end}}
+      <p class="sw-note">{{t "Der PC lädt die Datei über diese Adresse und meldet sich später auch darüber an. Zugelassen sind das Firmennetz und das Tailnet."}}</p>{{end}}
       <button class="btn btn-primary" type="submit"><i class="ti ti-terminal-2" aria-hidden="true"></i> {{t "Befehl erzeugen"}}</button>
     </form>
     {{end}}
@@ -124,7 +124,7 @@
       <button type="button" class="btn btn-small" data-sw-copy="sw-newcode"><i class="ti ti-copy" aria-hidden="true"></i> {{t "Kopieren"}}</button></div>
     {{end}}
     {{if .OnMirror}}{{else if not .Inside}}
-    <p class="sw-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Verteilcodes nur aus dem Firmennetz."}}</p>
+    <p class="sw-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Verteilcodes nur aus dem Firmennetz oder dem Tailnet."}}</p>
     {{else if not .Profiles}}
     <p class="sw-note" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Für deine Abteilungen gibt es noch kein Profil. Profile legt man unter Verwaltung › Gestaltung in der Karte Bildschirmschoner an."}}</p>
     {{else}}

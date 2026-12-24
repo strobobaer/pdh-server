@@ -202,7 +202,7 @@ func saverWinSecure(r *http.Request) bool {
 func (h *Handler) fillSaverWindows(r *http.Request, d *SaverWindowsData) {
 	ctx := r.Context()
 	d.ProgramVersion = schoner.ProgramVersion
-	d.Inside = saverZoneInside(h.requestOrigin(r).Zone())
+	d.Inside = saverInside(h.requestOrigin(r))
 	d.OnMirror = h.Mirror().On
 	d.CanSign = h.hasPermEverywhere(r, permSaverWindows)
 	d.CanCert = h.corePKI(r)
@@ -285,7 +285,7 @@ var saverWinNotes = map[string]string{
 	"signieren":      errPCSignFailed.Error(),
 	"profil":         "Bitte ein Profil wählen.",
 	"keine-datei":    "Auf diesem Server liegt noch keine Programmdatei.",
-	"nur-innen":      "Verteilcodes nur aus dem Firmennetz.",
+	"nur-innen":      "Verteilcodes nur aus dem Firmennetz oder dem Tailnet.",
 	"zert-erneuert":  "Neues Code-Signatur-Zertifikat erstellt. Die Programmdatei wird damit neu signiert. Bitte auf den PCs dem neuen Zertifikat vertrauen und den Bildschirmschoner neu installieren.",
 	"zert-angelegt":  "Code-Signatur-Zertifikat erstellt.",
 	"zert-bestaetig": "Bitte das Erneuern ausdrücklich bestätigen.",
@@ -312,7 +312,7 @@ func (h *Handler) SaverWindowsCode(w http.ResponseWriter, r *http.Request) {
 		saverWinBack(w, r, "spiegel", false)
 		return
 	}
-	if !saverZoneInside(h.requestOrigin(r).Zone()) {
+	if !saverInside(h.requestOrigin(r)) {
 		saverWinBack(w, r, "nur-innen", false)
 		return
 	}
