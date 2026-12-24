@@ -9,7 +9,7 @@
   <div class="wa-brief-flags">
     <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
     {{if .HasPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{end}}
-    {{if .Overdue}}<span class="badge b-red"><i class="ti ti-alarm" aria-hidden="true"></i> {{t "überfällig"}}</span>{{end}}{{if .WaitText}} {{template "wait-flag" .}}{{end}}
+    {{if .Overdue}}<span class="badge b-red"><i class="ti ti-alarm" aria-hidden="true"></i> {{t "überfällig"}}</span>{{end}}{{if .WaitText}} {{template "wait-flag" .}}{{end}}{{if .Planned}} {{template "planned-badge"}}{{end}}
   </div>
   <dl class="w11-props wa-brief-props">
     <dt>{{t "Anlage"}}</dt><dd>{{if .InfraName}}{{.InfraName}}{{else}}<span class="mt-muted">{{t "keine"}}</span>{{end}}</dd>

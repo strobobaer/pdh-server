@@ -99,6 +99,7 @@ func (h *Handler) TasksPage(w http.ResponseWriter, r *http.Request) {
 type TaskDetailData struct {
 	BaseData
 	Dur            *recordDuration // Produktionszeit und Dauer nach Uhrzeit
+	Planned        *plannedView    // Kennzeichen „geplant in produktionsfreier Zeit“
 	Task           TaskView
 	Users          []UserOption
 	ProjectOptions []ProjectOption
@@ -156,6 +157,7 @@ func (h *Handler) TaskDetail(w http.ResponseWriter, r *http.Request) {
 	data.Material = h.materialView(r, "task", id)
 	h.attachWorkTree(r, &data.BaseData, "task", workSel{ID: id, InfraID: data.Task.InfraID, Open: data.Task.CanResolve, Archived: data.RecArchived}, nil) // nur im neuen Rahmen
 	data.Dur = h.recordDurationFor(ctx, "task", id)
+	data.Planned = h.plannedFor(r, "task", id, data.RecArchived)
 	h.render(w, "task_detail", data)
 }
 

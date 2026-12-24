@@ -6865,5 +6865,11 @@
  "Keine Absender gesperrt.": "Niciun expeditor blocat.",
   "Produktionszeit": "Timp de producție",
   "Dauer nach Uhrzeit": "Durată după ceas",
-  "Produktionszeit (Minuten)": "Timp de producție (minute)"
+  "Produktionszeit (Minuten)": "Timp de producție (minute)",
+  "Geplant in produktionsfreier Zeit – zählt nicht als Störung": "Planificat în afara timpului de producție – nu se consideră defecțiune",
+  "Geplant (produktionsfrei)": "Planificat (fără producție)",
+  "Geplant offen (produktionsfrei)": "Planificate deschise (fără producție)",
+  "Kennzeichen „geplant“ entfernen": "Elimină marcajul „planificat”",
+  "Als geplant (produktionsfrei) kennzeichnen": "Marchează ca planificat (fără producție)",
+  "%d geplant": "%d planificate"
 }

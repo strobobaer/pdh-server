@@ -1419,6 +1419,7 @@ func (h *Handler) Routes() chi.Router {
 	// Aus dem Archiv zurückholen (record_reopen.go): Fenster und Ausführung; Recht in gateRules
 	r.Get("/records/{refType}/{id}/reopen", h.RecordReopenFormWeb)
 	r.Post("/records/{refType}/{id}/reopen", h.RecordReopenWeb)
+	r.Post("/records/{refType}/{id}/planned", h.RecordPlannedWeb)
 	r.Post("/records/{refType}/{id}/open-again", h.RecordOpenAgainWeb) // erledigt, nicht archiviert (record_open_again.go)
 	r.Get("/directory", h.DirectoryPage)
 	// Feldsaetze (gemeinsames System fuer alle Module)
@@ -3904,6 +3905,7 @@ type FaultDetailData struct {
 	OriginLogo    *OriginLogo     // Logo des Abgleich-Profils zum Schild (sync_logo.go)
 	Fault         FaultDetailView
 	Dur           *recordDuration // Produktionszeit und Dauer nach Uhrzeit
+	Planned       *plannedView    // Kennzeichen „geplant in produktionsfreier Zeit“
 	Analysis      *faults.CopilotAnalysis
 	TimeEntries   []*timetracking.TimeEntry // nicht mehr befüllt: Buchungen lädt der Baustein (time_target.go)
 	TimeCount     int                       // Zahl am Reiter Zeit: beendete, bestätigte Buchungen, -1 = nicht ladbar
@@ -4055,6 +4057,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 		data.Fault.AssignedName = assigneeNames(data.Fault.Assigned)
 	}
 	data.Dur = h.recordDurationFor(ctx, "fault", id)
+	data.Planned = h.plannedFor(r, "fault", id, data.RecArchived)
 	h.render(w, "fault_detail", data)
 }
 
@@ -4149,6 +4152,7 @@ func (h *Handler) Shifts(w http.ResponseWriter, r *http.Request) {
 type TicketDetailData struct {
 	BaseData
 	Dur            *recordDuration // Produktionszeit und Dauer nach Uhrzeit
+	Planned        *plannedView    // Kennzeichen „geplant in produktionsfreier Zeit“
 	SyncOrigin     *SyncOriginView // Herkunft aus einem Fremdsystem (sync_ops.go); nil = keine oder kein Recht
 	OriginText     string          // übrige Herkunft (record_origin.go); "" = von Hand oder unbekannt
 	OriginLogo     *OriginLogo     // Logo des Abgleich-Profils zum Schild (sync_logo.go)
@@ -4266,6 +4270,7 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 	h.attachWorkTree(r, &data.BaseData, "ticket", workSel{ID: id, InfraID: data.Ticket.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Ticket.Status], Archived: data.RecArchived}, nil)
 	data.Dur = h.recordDurationFor(ctx, "ticket", id)
+	data.Planned = h.plannedFor(r, "ticket", id, data.RecArchived)
 	h.render(w, "ticket_detail", data)
 }
 

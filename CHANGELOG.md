@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.400] – 2026-12-24
+
+### Neu
+- Störungen, Tickets und Aufgaben lassen sich als „geplant in produktionsfreier Zeit“ kennzeichnen und wieder freigeben (Menüband bzw. Detailseite); das Kennzeichen steht in Detailseite, Kurzansicht, Liste und Board.
+- Die Listen haben dafür den Filter „Geplant (produktionsfrei)“.
+
+### Geändert
+- Gekennzeichnete Vorgänge zählen in Kennzahlen, Verlaufsdiagramm, Statistik-Folien, Jahres-Dashboard, Anlagen-Schnellübersicht und Terminal nicht mehr als offene Störung, Ticket oder Aufgabe, sondern getrennt als „geplant“. Stillstände bleiben unverändert.
+
+### Sicherheit
+- Neue Rechte „als geplant in produktionsfreier Zeit kennzeichnen“ je für Störungen, Tickets und Aufgaben (mit Abteilungsebene). Wer die Art bisher bearbeiten durfte, hat das Recht in derselben Abteilung.
+
 ## [0.82.397] – 2026-12-24
 
 ### Neu

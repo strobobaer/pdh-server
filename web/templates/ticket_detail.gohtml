@@ -57,6 +57,7 @@
         <dt>Kostenstelle</dt><dd>{{if $t.CostCenterNumber}}{{$t.CostCenterNumber}} – {{$t.CostCenterName}}{{else}}–{{end}}</dd>
         <dt>Erstellt</dt><dd>{{$t.CreatedAgo}}</dd>
         {{with .Dur}}<dt>{{t "Produktionszeit"}}</dt><dd>{{.Production}}</dd><dt>{{t "Dauer nach Uhrzeit"}}</dt><dd>{{.Clock}}</dd>{{end}}
+        {{template "planned-row" (dict "P" .Planned "Band" .Work)}}
         {{if $t.ReporterName}}<dt>Gemeldet von</dt><dd>{{$t.ReporterName}}</dd>{{end}}
       </dl>
     </div>

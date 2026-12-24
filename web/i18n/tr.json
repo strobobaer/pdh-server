@@ -6865,5 +6865,11 @@
  "Keine Absender gesperrt.": "Engellenmiş gönderen yok.",
   "Produktionszeit": "Üretim süresi",
   "Dauer nach Uhrzeit": "Saate göre süre",
-  "Produktionszeit (Minuten)": "Üretim süresi (dakika)"
+  "Produktionszeit (Minuten)": "Üretim süresi (dakika)",
+  "Geplant in produktionsfreier Zeit – zählt nicht als Störung": "Üretim dışı zamanda planlandı – arıza sayılmaz",
+  "Geplant (produktionsfrei)": "Planlı (üretim dışı)",
+  "Geplant offen (produktionsfrei)": "Açık planlılar (üretim dışı)",
+  "Kennzeichen „geplant“ entfernen": "“Planlı” işaretini kaldır",
+  "Als geplant (produktionsfrei) kennzeichnen": "Planlı olarak işaretle (üretim dışı)",
+  "%d geplant": "%d planlı"
 }

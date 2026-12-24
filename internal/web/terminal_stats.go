@@ -165,14 +165,19 @@ func (h *Handler) slideStats(ctx context.Context, kind string, days int, ids []s
 		if kind == slideKindStatsTickets {
 			table, openCond, name = "tickets", terminalTicketOpenCond, "Tickets"
 		}
-		var open int
-		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+openCond, ids).Scan(&open); err != nil {
+		// geplant in produktionsfreier Zeit: keine Störung, eigene Zahl (record_planned.go)
+		var open, planned int
+		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE NOT planned_offhours), COUNT(*) FILTER (WHERE planned_offhours)
+			FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+openCond, ids).Scan(&open, &planned); err != nil {
 			return nil, err
 		}
 		st.Numbers = append(st.Numbers, terminalStatNum{"Offene " + name, fmt.Sprint(open)})
+		if planned > 0 {
+			st.Numbers = append(st.Numbers, terminalStatNum{"Geplant offen (produktionsfrei)", fmt.Sprint(planned)})
+		}
 		if kind == slideKindStatsTickets {
 			rows, err := h.db.Query(ctx, `SELECT status::text, COUNT(*) FROM tickets WHERE infrastructure_id = ANY($1::uuid[])
-				AND archived_at IS NULL AND `+terminalTicketOpenCond+` GROUP BY status::text ORDER BY 2 DESC, 1`, ids)
+				AND archived_at IS NULL AND NOT planned_offhours AND `+terminalTicketOpenCond+` GROUP BY status::text ORDER BY 2 DESC, 1`, ids)
 			if err != nil {
 				return nil, err
 			}
@@ -190,11 +195,11 @@ func (h *Handler) slideStats(ctx context.Context, kind string, days int, ids []s
 				return nil, err
 			}
 		}
-		labels, created, _, err := h.statBuckets(ctx, table, "created_at", countedCond, "0", ids, days)
+		labels, created, _, err := h.statBuckets(ctx, table, "created_at", countedCond+notPlanned(strings.TrimSuffix(table, "s"), "t."), "0", ids, days)
 		if err != nil {
 			return nil, err
 		}
-		_, done, mean, err := h.statBuckets(ctx, table, "resolved_at", countedCond, "EXTRACT(EPOCH FROM (t.resolved_at - t.created_at)) / 3600", ids, days)
+		_, done, mean, err := h.statBuckets(ctx, table, "resolved_at", countedCond+notPlanned(strings.TrimSuffix(table, "s"), "t."), "EXTRACT(EPOCH FROM (t.resolved_at - t.created_at)) / 3600", ids, days)
 		if err != nil {
 			return nil, err
 		}

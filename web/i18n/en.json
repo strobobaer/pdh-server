@@ -6865,5 +6865,11 @@
  "Keine Absender gesperrt.": "No senders blocked.",
   "Produktionszeit": "Production time",
   "Dauer nach Uhrzeit": "Clock duration",
-  "Produktionszeit (Minuten)": "Production time (minutes)"
+  "Produktionszeit (Minuten)": "Production time (minutes)",
+  "Geplant in produktionsfreier Zeit – zählt nicht als Störung": "Planned outside production time – does not count as a fault",
+  "Geplant (produktionsfrei)": "Planned (non-production time)",
+  "Geplant offen (produktionsfrei)": "Planned open (non-production time)",
+  "Kennzeichen „geplant“ entfernen": "Remove “planned” flag",
+  "Als geplant (produktionsfrei) kennzeichnen": "Mark as planned (non-production time)",
+  "%d geplant": "%d planned"
 }

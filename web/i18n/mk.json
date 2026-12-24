@@ -6865,5 +6865,11 @@
  "Keine Absender gesperrt.": "Нема блокирани испраќачи.",
   "Produktionszeit": "Производно време",
   "Dauer nach Uhrzeit": "Траење по часовник",
-  "Produktionszeit (Minuten)": "Производно време (минути)"
+  "Produktionszeit (Minuten)": "Производно време (минути)",
+  "Geplant in produktionsfreier Zeit – zählt nicht als Störung": "Планирано надвор од производствено време – не се брои како дефект",
+  "Geplant (produktionsfrei)": "Планирано (без производство)",
+  "Geplant offen (produktionsfrei)": "Отворени планирани (без производство)",
+  "Kennzeichen „geplant“ entfernen": "Отстрани ја ознаката „планирано“",
+  "Als geplant (produktionsfrei) kennzeichnen": "Означи како планирано (без производство)",
+  "%d geplant": "%d планирани"
 }

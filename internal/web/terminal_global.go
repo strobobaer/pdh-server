@@ -299,12 +299,12 @@ func (h *Handler) slideItems(ctx context.Context, gi *globalInfra, table, cond s
 		return items, 0, nil
 	}
 	var total int
-	if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond, ids).Scan(&total); err != nil {
+	if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND NOT planned_offhours AND `+cond, ids).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	now := time.Now()
 	add := func(cond, order string, done bool) error {
-		rs, err := h.db.Query(ctx, `SELECT id::text, title, status::text, infrastructure_id::text, created_at
+		rs, err := h.db.Query(ctx, `SELECT id::text, title, status::text, infrastructure_id::text, created_at, planned_offhours
 			FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond+`
 			ORDER BY `+order+` LIMIT $2`, ids, terminalSlideItems-len(items))
 		if err != nil {
@@ -315,10 +315,10 @@ func (h *Handler) slideItems(ctx context.Context, gi *globalInfra, table, cond s
 			var it terminalItem
 			var infra string
 			var at time.Time
-			if err := rs.Scan(&it.ID, &it.Title, &it.Status, &infra, &at); err != nil {
+			if err := rs.Scan(&it.ID, &it.Title, &it.Status, &infra, &at, &it.Planned); err != nil {
 				return err
 			}
-			it.StatusLabel, it.Done = statusLabel(it.Status), done
+			it.markItem(done)
 			it.Path = gi.path(infra)
 			it.Age = terminalAge(now, at)
 			items = append(items, it)

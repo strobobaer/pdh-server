@@ -1,0 +1,7 @@
+{{/* Kennzeichen „geplant in produktionsfreier Zeit“ (record_planned.go). */}}
+{{define "planned-badge"}}<span class="badge b-blue planned-flag" title="{{t "Geplant in produktionsfreier Zeit – zählt nicht als Störung"}}"><i class="ti ti-calendar-check" aria-hidden="true"></i> {{t "Geplant (produktionsfrei)"}}</span>{{end}}
+
+{{/* Zeile in „Details“ der Detailseite (dict "P" *plannedView "Band" Menüband vorhanden). Im neuen Rahmen
+     steht die Taste im Menüband, deshalb hier nur das Kennzeichen. */}}
+{{define "planned-row"}}{{$p := .P}}{{if $p}}{{if or $p.On (and $p.May (not .Band))}}<dt>{{t "Planung"}}</dt><dd>{{if $p.On}}{{template "planned-badge"}}{{end}}{{if and $p.May (not .Band)}}
+<form method="post" action="{{$p.URL}}" style="display:inline"><button type="submit" class="btn btn-small">{{if $p.On}}<i class="ti ti-x"></i> {{t "Kennzeichen „geplant“ entfernen"}}{{else}}<i class="ti ti-calendar-check"></i> {{t "Als geplant (produktionsfrei) kennzeichnen"}}{{end}}</button></form>{{end}}</dd>{{end}}{{end}}{{end}}
