@@ -23,7 +23,7 @@ import (
 const (
 	keySMTPInsecure = "smtp.insecure_auth" // on | off
 	keySMTPHistory  = "smtp.tls_history"   // letzte Änderungen, eine je Zeile
-	keySMTPAdopted  = "smtp.insecure_adopted" // gesetzt, wenn die Wahl aus PDH_SMTP_INSECURE übernommen wurde (dauerhaft)
+	keySMTPAdopted  = "smtp.insecure_adopted" // gesetzt, wenn die Wahl aus PDH_SMTP_INSECURE übernommen wurde (bis zur eigenen Wahl)
 	smtpHistoryMax  = 20
 	smtpTLSCacheTTL = 10 * time.Second
 	smtpTLSErrTTL   = 5 * time.Second
@@ -40,12 +40,14 @@ type smtpTLSCache struct {
 	everRead bool // schon einmal erfolgreich gelesen
 	known    bool // Eintrag vorhanden (beim letzten Lesen)
 	on       bool
+	gen      uint64 // zählt jedes forget(): ein davor begonnenes Lesen gilt danach nicht als frisch
 }
 
 func (c *smtpTLSCache) forget() {
 	c.mu.Lock()
 	c.at = time.Time{}
 	c.errUntil = time.Time{}
+	c.gen++
 	c.mu.Unlock()
 }
 
@@ -77,6 +79,7 @@ func (h *Handler) smtpInsecureAuth(env bool) bool {
 		return v
 	}
 	c.loading = true
+	gen := c.gen
 	c.mu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -93,6 +96,12 @@ func (h *Handler) smtpInsecureAuth(env bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.loading = false
+	// Während des Lesens gespeichert: Das Ergebnis ist überholt – at bleibt leer, der nächste Aufruf liest neu.
+	defer func() {
+		if c.gen != gen {
+			c.at, c.errUntil = time.Time{}, time.Time{}
+		}
+	}()
 	switch {
 	case err == nil:
 		c.everRead, c.known, c.on, c.at = true, true, v == "on", time.Now()
@@ -247,6 +256,11 @@ func (h *Handler) smtpSet(ctx context.Context, val, what, who string) error {
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, NOW())
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, keySMTPInsecure, val); err != nil {
+		return err
+	}
+	// Ab jetzt ist es die eigene Wahl: der Hinweis „übernommen aus PDH_SMTP_INSECURE“ entfällt. Erneut übernommen
+	// wird nicht, denn die Einstellung selbst bleibt gespeichert.
+	if _, err = tx.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, keySMTPAdopted); err != nil {
 		return err
 	}
 	if err = smtpAppendHistory(ctx, tx, what, who); err != nil {

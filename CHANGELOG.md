@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.386] – 2026-12-24
+
+### Behoben
+
+- Security, Mailversand: Der Hinweis „übernommen aus PDH_SMTP_INSECURE“ verschwindet, sobald du die TLS-Prüfung selbst schaltest.
+- Security, Mailversand: Wird die TLS-Einstellung gespeichert, während das PDH sie gerade liest, gilt jetzt sofort der neue Wert.
+
 ## [0.82.385] – 2026-12-23
 
 ### Neu
