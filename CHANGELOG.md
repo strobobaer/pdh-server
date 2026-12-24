@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.398] – 2026-12-24
+
+### Geändert
+- Die Grafana-Dashboards „Betrieb gesamt“ und „Anlagen & Energie“ zeigen Stillstände in Produktionszeit und daneben die Dauer nach Uhrzeit.
+- Das Grafana-Dashboard „Vorgänge“ zeigt die Durchlaufzeit von Störungen und Tickets ebenso in Produktionszeit und nach Uhrzeit; bei Störungen zählt sie ab der Meldung.
+- Die Aufteilungen nach Stillstandsgrund, Anlage und Abteilung sind dort Balkendiagramme mit beiden Werten (vorher Ring- und Balkenanzeige).
+
 ## [0.82.397] – 2026-12-24
 
 ### Neu

@@ -40,15 +40,26 @@ func TestDeptReaderSeesOwnDepartment(t *testing.T) {
 		a := one(`INSERT INTO infrastructure (name, type, department_id) VALUES ($1, 'device', $2::uuid) RETURNING id::text`, name, dept)
 		must(`INSERT INTO faults (title, created_by, infrastructure_id, severity, status) VALUES ($1, $2::uuid, $3::uuid, 'low', 'detected')`, name, usr, a)
 		must(`INSERT INTO downtimes (infrastructure_id, started_at) VALUES ($1::uuid, now() - interval '1 hour')`, a)
+		must(`INSERT INTO tickets (title, created_by, infrastructure_id, priority, status) VALUES ($1, $2::uuid, $3::uuid, 'low', 'open')`, name, usr, a)
 	}
 	// Die Testdaten wieder wegräumen: andere Tests zählen alle Zeilen der Sichten
 	t.Cleanup(func() {
 		must(`DELETE FROM time_entries WHERE user_id IN ($1::uuid, $2::uuid)`, usr, foreign)
 		must(`DELETE FROM faults WHERE created_by = $1::uuid`, usr)
+		must(`DELETE FROM tickets WHERE created_by = $1::uuid`, usr)
 		must(`DELETE FROM downtimes WHERE infrastructure_id IN (SELECT id FROM infrastructure WHERE name IN ('abt-1', 'abt-2', 'abt-3', 'abt-4'))`)
 		must(`DELETE FROM infrastructure WHERE name IN ('abt-1', 'abt-2', 'abt-3', 'abt-4')`)
 		must(`DELETE FROM users WHERE id IN ($1::uuid, $2::uuid)`, usr, foreign)
 		must(`DELETE FROM departments WHERE id IN ($1::uuid, $2::uuid, $3::uuid)`, child, own, other)
+	})
+	// Produktionskalender: die Vorgabe deckt die letzten Stunden ganz ab, je Stillstand 60 Minuten
+	must(`INSERT INTO production_calendar_state (covered_from, covered_to, built_day) VALUES (now() - interval '2 days', now() + interval '2 days', current_date)
+		ON CONFLICT (only_row) DO UPDATE SET covered_from = EXCLUDED.covered_from, covered_to = EXCLUDED.covered_to`)
+	must(`DELETE FROM production_calendar WHERE calendar_id = '00000000-0000-0000-0000-000000000000'`)
+	must(`INSERT INTO production_calendar (calendar_id, started_at, ended_at) VALUES ('00000000-0000-0000-0000-000000000000', now() - interval '12 hours', now() + interval '11 hours')`)
+	t.Cleanup(func() {
+		must(`DELETE FROM production_calendar WHERE calendar_id = '00000000-0000-0000-0000-000000000000'`)
+		must(`DELETE FROM production_calendar_state`)
 	})
 	ref := one(`SELECT id::text FROM faults WHERE title = 'abt-1'`)
 	for who, mins := range map[string]int{usr: 60, foreign: 600} {
@@ -91,6 +102,9 @@ func TestDeptReaderSeesOwnDepartment(t *testing.T) {
 		{`SELECT count(*) FROM stat.assets WHERE asset_name LIKE 'abt-%'`, 2, 4},
 		{`SELECT count(*) FROM stat.faults WHERE asset_name LIKE 'abt-%'`, 2, 4},
 		{`SELECT count(*) FROM stat.downtimes WHERE asset_name LIKE 'abt-%'`, 2, 4},
+		{`SELECT round(sum(production_min)) FROM stat.downtimes_production WHERE asset_name LIKE 'abt-%'`, 120, 240},
+		{`SELECT count(*) FROM stat.faults_production WHERE asset_name LIKE 'abt-%'`, 2, 4},
+		{`SELECT count(*) FROM stat.tickets_production WHERE asset_name LIKE 'abt-%'`, 2, 4},
 		{`SELECT count(*) FROM stat.faults WHERE department_name IN ('abt-fremd', 'ohne Abteilung')`, 0, -1},
 		{`SELECT COALESCE(sum(hours), 0) FROM stat.time_daily WHERE day > now() - interval '3 days'`, 1, -1},
 		{`SELECT COALESCE(sum(hours), 0) FROM stat.time_weekly WHERE week > now() - interval '10 days'`, 1, -1},
@@ -105,6 +119,7 @@ func TestDeptReaderSeesOwnDepartment(t *testing.T) {
 		}
 	}
 	for _, q := range []string{`SELECT 1 FROM public.faults`, `SELECT 1 FROM public.users`, `SELECT 1 FROM stat_base.asset_dim`,
+		`SELECT 1 FROM public.production_calendar`, `SELECT 1 FROM public.production_calendar_state`,
 		`SELECT 1 FROM stat_base.my_departments`, `SELECT 1 FROM stat_person.time_by_person`, `SET ROLE ` + StatRole} {
 		if _, err := mine.Exec(ctx, q); err == nil {
 			t.Errorf("Abteilungsbenutzer darf nicht: %s", q)

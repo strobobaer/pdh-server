@@ -80,19 +80,28 @@ func (h *Handler) productionDefault(ctx context.Context) prodDefault {
 	if h.db == nil {
 		return builtinProdDefault
 	}
+	d, err := h.readProductionDefault(ctx)
+	if err != nil {
+		componentLog("arbeitszeit").Warn().Err(err).Msg("vorgabe der produktionszeit lesen")
+	}
+	return d
+}
+
+// readProductionDefault: ohne oder mit unlesbarem Eintrag die eingebaute Vorgabe; ein Lesefehler kommt zurück.
+func (h *Handler) readProductionDefault(ctx context.Context) (prodDefault, error) {
 	var v string
 	if err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, productionDefaultKey).Scan(&v); err != nil {
-		if !isNoRows(err) {
-			componentLog("arbeitszeit").Warn().Err(err).Msg("vorgabe der produktionszeit lesen")
+		if isNoRows(err) {
+			return builtinProdDefault, nil
 		}
-		return builtinProdDefault
+		return builtinProdDefault, err
 	}
 	if f := strings.Split(v, "|"); len(f) == 4 {
 		if d, err := parseProdDefault(f[0], f[1], f[2], f[3]); err == nil {
-			return d
+			return d, nil
 		}
 	}
-	return builtinProdDefault
+	return builtinProdDefault, nil
 }
 
 // applyCalendar ergänzt die geladenen Pläne für den Zeitraum um Feiertage, Betriebsruhe und Vorgabe.

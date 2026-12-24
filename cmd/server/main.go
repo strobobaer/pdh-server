@@ -428,6 +428,7 @@ func main() {
 		// Terminal: „Macht jemand weiter?“ ohne Antwort nach 5 min wie „Nein“ (Zeit 1, 7a)
 		webHandler.StartZeitAskExpiry(context.Background())
 		webHandler.StartWaitReminders(context.Background()) // Hinweis „Wiedervorlage fällig“ (wait_job.go)
+		webHandler.StartProductionCalendar(context.Background()) // Produktionszeiten für Grafana (production_calendar.go)
 		webHandler.StartMeasureSources(context.Background()) // Messwerte aus Import-Zuordnungen (measure_sources.go)
 		// Gesamtinventur: Erinnerung an den nächsten Termin (stocktake_campaign.go)
 		webHandler.StartCampaignReminders(context.Background())

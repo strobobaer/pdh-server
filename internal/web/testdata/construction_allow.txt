@@ -67,4 +67,5 @@ stocktake_campaign.go	B2	Lager: Gesamtinventur zeigt Positionen eines Teils nur,
 milestones.go	kein Vorgang	Meilensteine: nur Zählung der Aufgaben je Meilenstein (Sperre über projectTaskLock) und Ja/Nein „Automatik aktiv“
 forms_instances.go	kein Vorgang	Ausfüllformulare: Abteilung der Instanz (formInstDept) und Recht dort (hasPermDept über hasPermIn, damit die Stammabteilung eines Administrators gilt); die Instanz ist kein Vorgang mit Anlage, die Bau-Sperre trifft sie nicht
 completion_downtime.go	kein Vorgang	Stillstandszeit im Abschluss-Assistenten: liest nur die Anlagenkennung der Störung, die schon completionKind (Recht, Bau-Sperre, Beteiligung) durchlaufen hat; das Recht downtime.edit prüft hasPermRec an der Anlage
+production_calendar.go	kein Vorgang	Produktionskalender (Hintergrundlauf ohne Person): liest nur den frühesten Beginn aller Stillstände, Störungen und Tickets, um den abzudeckenden Zeitraum zu bestimmen
 production_duration.go	kein Vorgang	Produktionszeit eines Vorgangs: liefert nur zwei Dauern; die Aufrufer (Detailseiten, Kurzansicht) haben Recht und Sicht des Datensatzes vorher geprüft
