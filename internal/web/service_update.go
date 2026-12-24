@@ -143,6 +143,19 @@ type svuJob struct {
 // svuAsk: Rückfrage vor einem Update (Hauptversion, früher gescheitert).
 type svuAsk struct{ Key, Title, Expect, Reason string }
 
+// AskOrphan: Gibt es eine Rückfrage, deren Dienst keine eigene Zeile (mehr) hat? Dann steht sie oben in der Karte.
+func (v svuView) AskOrphan() bool {
+	if v.Ask == nil {
+		return false
+	}
+	for _, it := range v.Items {
+		if it.Key == v.Ask.Key && !v.Docker {
+			return false
+		}
+	}
+	return true
+}
+
 // svuView: Daten der Karte.
 type svuView struct {
 	CanAct, Available, Docker, Cluster bool

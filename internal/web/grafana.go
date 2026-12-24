@@ -196,7 +196,7 @@ func (h *Handler) StatisticsPage(w http.ResponseWriter, r *http.Request) {
 	base, auto := h.grafanaBase(r)
 	d := StatisticsPageData{BaseData: h.baseData(r, "statistics", "Statistik", "Auswertungen"), BaseURL: base, Auto: auto, Proxied: base == grafanaProxyPath, CanManage: h.coreMay(r, permManageRoles)}
 	var err error
-	if d.Dashboards, err = h.grafanaDashboardsFor(r.Context(), base, false, h.hasPermEverywhere(r, permStatPersons)); err != nil {
+	if d.Dashboards, err = h.grafanaDashboardsFor(r.Context(), base, false, h.grafanaAccessFor(r).Persons); err != nil {
 		d.Err = err.Error()
 	}
 	lang, prev := h.requestLang(r), "-"
@@ -217,7 +217,7 @@ func (h *Handler) StatisticsViewPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	base, auto := h.grafanaBase(r)
-	list, _ := h.grafanaDashboardsFor(r.Context(), base, false, h.hasPermEverywhere(r, permStatPersons))
+	list, _ := h.grafanaDashboardsFor(r.Context(), base, false, h.grafanaAccessFor(r).Persons)
 	d := StatisticsPageData{BaseData: h.baseData(r, "statistics", "Statistik", "Auswertungen"), BaseURL: base, Auto: auto, Dashboards: list}
 	for i := range list {
 		if list[i].ID == chi.URLParam(r, "id") {

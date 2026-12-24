@@ -10,6 +10,53 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.390] – 2026-12-24
+
+### Behoben
+
+- Zusatzdienste: Die Nachfrage vor einem Update steht jetzt direkt beim angeklickten Dienst. Bisher stand sie ganz oben in der Karte, wurde übersehen, und das Update (z. B. n8n) schien sich nie einzuspielen.
+
+## [0.82.389] – 2026-12-24
+
+### Sicherheit
+
+- Statistik: Wer Grafana nicht bearbeiten darf, sieht nur noch die Zahlen der eigenen Abteilung samt Unterabteilungen. Anlagen ohne Abteilung und personenbezogene Auswertungen sehen nur Personen mit Bearbeitungsrecht; gebuchte Stunden zählen zur Abteilung der Person. Wer keiner Abteilung zugeordnet ist, sieht keine Zahlen. Nach dem Update einmal `sudo bash scripts/install-grafana.sh` ausführen.
+
+## [0.82.388] – 2026-12-24
+
+### Geändert
+
+- Leitstand ohne Anmeldung: Die Hinweisseite zeigt das Hintergrundbild der Anmeldeseite und in der Mitte ein Feld mit Text und Anmelde-Link.
+
+### Behoben
+
+- Statistik: Die Dashboards mit der Datenquelle „PDH Statistik“ blieben leer, wenn der Datenbankbenutzer des PDH keine Benutzer anlegen darf. Die Einrichtung (`install-grafana.sh`) legt die Statistik-Benutzer jetzt selbst an.
+
+### Sicherheit
+
+- Grafana: Dashboards bearbeiten (auch die Datenbank eines Panels wechseln) darf nur noch, wer das neue Recht „Statistik: Dashboards in Grafana bearbeiten“ hat – Administrator, Bereichsadministratoren und Instandhaltungsleiter. Alle anderen sehen nur an; die Kostenstellenverwaltung allein genügt nicht mehr.
+- Grafana: Die Datenquelle „PDH“ (alle Tabellen) ist nur noch mit diesem Recht nutzbar. „PDH Übersicht“ liest dafür aus den geprüften Statistik-Sichten; eigene Dashboards auf „PDH“ sehen Betrachter nicht mehr.
+
+## [0.82.387] – 2026-12-24
+
+### Neu
+
+- Ausfüllformulare am Terminal: Kachel „Formular“ – nach Karte oder Anmeldung wird Schritt für Schritt ausgefüllt, unterschrieben und abgegeben; Entwürfe bleiben erhalten.
+- Die Funktion „Formular ausfüllen“ schaltest du je Terminal ein (nach dem Update ist sie aus). Es zählen die Rechte der angemeldeten Person.
+
+## [0.82.386] – 2026-12-24
+
+### Behoben
+
+- Security, Mailversand: Der Hinweis „übernommen aus PDH_SMTP_INSECURE“ verschwindet, sobald du die TLS-Prüfung selbst schaltest.
+- Security, Mailversand: Wird die TLS-Einstellung gespeichert, während das PDH sie gerade liest, gilt jetzt sofort der neue Wert.
+
+## [0.82.385] – 2026-12-23
+
+### Neu
+
+- Handbuch: Zwei neue Skizzen zeigen die Kombinationsansicht (Reiter mit Haken) und das Menüband des Designers.
+
 ## [0.82.384] – 2026-12-23
 
 ### Neu

@@ -236,7 +236,8 @@
     };
     var paintDots = function (pos) {
       el.dots.textContent = '';
-      pos.list.forEach(function (k, i) { el.dots.appendChild(mk('li', i < pos.i ? 'done' : i === pos.i ? 'on' : '')); });
+      if (pos.list.length > 12) el.dots.appendChild(mk('li', 'count', (pos.i + 1) + ' / ' + pos.list.length));
+      else pos.list.forEach(function (k, i) { el.dots.appendChild(mk('li', i < pos.i ? 'done' : i === pos.i ? 'on' : '')); });
       el.dots.setAttribute('aria-label', 'Schritt ' + (pos.i + 1) + ' von ' + pos.list.length);
     };
     var syncButtons = function () {
@@ -386,6 +387,25 @@
         el.body.appendChild(bar);
       },
       complete: function () { return typeof win.pdhComplete === 'function' ? win.pdhComplete.apply(win, arguments) : null; },
+      camera: function () { return camera; },
+      // Schreibweg eines Zwischenschritts (multipart wie das Absenden): fields = [[Name, Wert]], files = [[Name, Blob, Datei]]
+      upload: function (url, fields, files) {
+        var fd = new win.FormData();
+        (fields || []).forEach(function (f) { fd.append(f[0], f[1]); });
+        (files || []).forEach(function (f) { fd.append(f[0], f[1], f[2]); });
+        fd.append('tw_person', s.person || '');
+        return timed(T_SEND, function (signal) {
+          var o = { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-PDH-Wizard': '1' }, body: fd };
+          if (signal) o.signal = signal;
+          return win.fetch(url, o).then(function (r) {
+            return r.text().then(function (t) {
+              var j = null;
+              try { j = JSON.parse(t); } catch (e) { j = null; }
+              return { status: r.status, json: j, text: j ? '' : String(t).trim().slice(0, 300) };
+            });
+          });
+        });
+      },
       // wie die Taste „Weiter“ (Kachel wählt und geht weiter): dieselbe Schranke und dieselbe Prüfung des Schritts
       next: function () { onNext(); },
       // Fotos des Schritts (höchstens max, in s.photos): Vorschau mit Entfernen, eine Kachel öffnet die Kamera,
@@ -622,7 +642,7 @@
     var render = function () {
       if (def.enter && def.enter[s.step]) def.enter[s.step](s); // der Schritt darf den Zustand setzen, bevor die Schrittliste gilt
       var pos = position();
-      var fn = (def.render && def.render[s.step]) || base.render[s.step];
+      var fn = (def.render && def.render[s.step]) || def.renderAny || base.render[s.step];
       nextOff = false;
       nextLabel = '';
       ui.clear();
@@ -661,10 +681,28 @@
       if (loadErr) { init(); return; }
       var pos = position();
       var key = pos.list[pos.i];
-      var chk = (def.check && def.check[key]) || base.check[key];
+      var chk = (def.check && def.check[key]) || def.checkAny || base.check[key];
       var err = chk ? chk(s, data) : '';
       if (err) { ui.note(err); return; }
       if (blocked()) { ui.note(T_PLANT_NOPERM); return; }
+      // def.commit: die Funktion speichert den Schritt zuerst (Promise mit Fehlertext, '' oder {go: Schritt}); bis dahin ist gesperrt
+      var saving = def.commit ? def.commit(s, key, ui) : null;
+      if (!saving) { advance(); return; }
+      s.sending = true;
+      holdIdle(true);
+      syncButtons();
+      var back = function () { s.sending = false; holdIdle(false); };
+      saving.then(function (res) {
+        back();
+        if (s.done) return;
+        if (res && res.go) { show(res.go, '', true); return; }
+        if (res) { render(); ui.note(res); return; }
+        advance();
+      }, function () { back(); render(); ui.note(T_OFFLINE); });
+    }
+    // einen Schritt weiter bzw. senden (die Schrittliste kann sich durch das Speichern geändert haben)
+    function advance() {
+      var pos = position();
       if (pos.i >= pos.list.length - 1) { send(); return; }
       s.retry = false;
       show(pos.list[pos.i + 1], '', true);
@@ -923,6 +961,7 @@
     if (vv && vv.addEventListener) vv.addEventListener('resize', fit);
     if (win.addEventListener) win.addEventListener('resize', fit);
 
+    s.ui = ui; // für Rückrufe ohne ui (onReload)
     // erster Schritt: die Funktion darf vorwählen (begin liefert dann den Schritt, bei dem es weitergeht)
     var firstStep = function () {
       var k = typeof def.begin === 'function' ? def.begin(s, env()) : '';
@@ -1949,6 +1988,335 @@
       }
     },
     submit: function () { return { url: '/terminal/assistent/schichtplan', fields: [], files: [] } } // reine Anzeige, wird nie gesendet
+  });
+
+  // ---- Formular: Ausfüllformulare (terminal_wizard_formular.go). Ein Feld je Schritt, nach jedem Schritt gespeichert ----
+  var F_URL = '/terminal/assistent/formular/';
+  var F_NOCAM = 'Dieses Gerät hat keine Kamera – das Foto bitte am PC oder Handy ergänzen. Der Entwurf bleibt erhalten.';
+  var F_NET = 'Keine Verbindung – bitte nochmal versuchen.';
+  // Schritte: Formular wählen, ggf. Bezug; mit Entwurf je sichtbarem Feld einer, „Prüfen“, danach die Unterschriften
+  TW.formSteps = function (s) {
+    var d = s.draft;
+    if (!d) return s.tpl ? ['formular', 'bezug'] : ['formular'];
+    var shown = (d.fields || []).filter(function (f) { return !f.hidden; });
+    var out = ['formular'];
+    shown.forEach(function (f) { if (f.type !== 'in.sign') out.push('f:' + f.key); });
+    out.push('pruefen');
+    shown.forEach(function (f) { if (f.type === 'in.sign') out.push('s:' + f.key); });
+    return out;
+  };
+  // Anzeigewert eines Feldes in „Prüfen“
+  TW.formShow = function (f, v) {
+    if (f.type === 'in.check') return v === '1' ? 'Ja' : 'Nein';
+    if (f.type === 'in.photo') return (f.photos || []).length ? (f.photos || []).length + ' Foto(s)' : '';
+    if (f.type === 'in.choice' || f.type === 'in.ref') {
+      var vals = [].concat(v || []);
+      return (f.options || []).filter(function (o) { return vals.indexOf(o.id) >= 0; }).map(function (o) { return o.label; }).join(', ');
+    }
+    if (f.type === 'in.date' && /^\d{4}-\d\d-\d\d$/.test(v || '')) return v.slice(8) + '.' + v.slice(5, 7) + '.' + v.slice(0, 4);
+    return v ? String(v) + (f.unit ? ' ' + f.unit : '') : '';
+  };
+  // Pflichtfelder (ohne Unterschrift), die noch fehlen
+  TW.formMissing = function (fields, val) {
+    return (fields || []).filter(function (f) {
+      if (f.hidden || !f.required || f.type === 'in.sign') return false;
+      if (f.type === 'in.check') return val(f.key) !== '1';
+      return !TW.formShow(f, val(f.key));
+    }).map(function (f) { return f.label; });
+  };
+  // Unterzeile eines Entwurfs: kurz, damit der Name in der Kachel lesbar bleibt
+  TW.formDraftSub = function (d) {
+    var w = String(d.when || ''), r = String(d.ref || '');
+    if (w.length >= 16) w = w.slice(0, 6) + ' ' + w.slice(11);
+    if (r.length > 18) r = r.slice(0, 17) + '…';
+    return ['Entwurf ' + w, r].filter(Boolean).join(' · ');
+  };
+  var fKey = function (s) { return String(s.step || '').slice(2); };
+  var fField = function (s) {
+    var k = fKey(s);
+    return s.draft ? (s.draft.fields || []).filter(function (f) { return f.key === k; })[0] : null;
+  };
+  // Entwurf vom Server übernehmen: der Server gilt (Werte, sichtbare Felder, Stand)
+  var fLoad = function (s, j) {
+    s.draft = { id: j.id, name: j.name, version: j.version, fields: j.fields || [] };
+    s.draft.fields.forEach(function (f) {
+      var v = f.value || '';
+      if (f.type === 'in.choice') {
+        var on = (f.options || []).filter(function (o) { return o.chosen; }).map(function (o) { return o.id; });
+        v = f.multi ? on : (on[0] || '');
+      }
+      s['v_' + f.key] = v;
+    });
+  };
+  var fReset = function (s) { s.draft = null; s.tpl = null; s.photos = []; s.photoFor = ''; s.pick = null; s.sig = null; s.tab = ''; };
+  var fList = function (u) {
+    u.fetchJSON(F_URL + 'liste').then(function (r) {
+      if (r && r.status === 200 && r.json) { u.data.ext = r.json; if (!u.s.done && !u.s.sending) u.redraw(); }
+    }, function () { /* die alte Liste bleibt */ });
+  };
+  var fFields = function (s) {
+    var out = [['id', s.draft.id], ['version', String(s.draft.version)]];
+    (s.draft.fields || []).forEach(function (f) {
+      if (f.type === 'in.photo' || f.type === 'in.sign') return;
+      [].concat(s['v_' + f.key] || []).forEach(function (v) { out.push(['f_' + f.key, v]); });
+    });
+    return out;
+  };
+  // Antwort eines Schreibwegs: Fehlertext oder ''
+  var fFail = function (u, s, r) {
+    var j = r.json || {};
+    if (j.relogin) return 'Anmeldung abgelaufen – bitte die Karte vorhalten. Der Entwurf ist gespeichert.';
+    if (j.reload && s.draft) fReload(u, s);
+    return j.error || r.text || 'Das hat nicht geklappt – bitte nochmal versuchen.';
+  };
+  var fReload = function (u, s) {
+    if (!u || !s.draft) return;
+    u.fetchJSON(F_URL + 'entwurf?id=' + encodeURIComponent(s.draft.id)).then(function (r) {
+      if (r && r.status === 200 && r.json && r.json.ok && s.draft) fLoad(s, r.json);
+    }, function () { /* beim nächsten Speichern erneut */ });
+  };
+  var fSave = function (u, s, extra, files) {
+    return u.upload('/terminal/formular/speichern', fFields(s).concat(extra || []), files || []).then(function (r) {
+      if (r.status !== 200 || !r.json || !r.json.ok) return fFail(u, s, r);
+      fLoad(s, r.json);
+      s.photos = [];
+      return (r.json.problems || []).join(' ');
+    }, function () { return F_NET; });
+  };
+  var fButton = function (u, label, onClick) {
+    var b = u.el('button', 't-btn tw-fbtn', label);
+    b.setAttribute('type', 'button');
+    b.addEventListener('click', onClick);
+    u.body().appendChild(b);
+    return b;
+  };
+  // Zeichenfläche der Unterschrift; das Gezeichnete bleibt in s.sig, auch wenn der Schritt neu gezeichnet wird
+  var fSignPad = function (u, s) {
+    var c = u.el('canvas', 'tw-sign');
+    c.setAttribute('aria-label', 'Unterschriftsfeld');
+    u.body().appendChild(c);
+    c.width = Math.min(1200, Math.max(300, c.clientWidth || 600));
+    c.height = Math.min(600, Math.max(150, c.clientHeight || 240));
+    var g = c.getContext('2d');
+    if (!g) return;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.lineWidth = 3;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.strokeStyle = '#000';
+    if (s.sig && s.sig.url) {
+      var img = c.ownerDocument.createElement('img');
+      img.onload = function () { g.drawImage(img, 0, 0, c.width, c.height); };
+      img.src = s.sig.url;
+    }
+    var down = false, last = null;
+    var at = function (e) {
+      var r = c.getBoundingClientRect();
+      return [(e.clientX - r.left) * c.width / (r.width || c.width), (e.clientY - r.top) * c.height / (r.height || c.height)];
+    };
+    var line = function (a, b) { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
+    c.addEventListener('pointerdown', function (e) {
+      down = true; last = at(e); line(last, [last[0] + 0.1, last[1]]); u.touch(); u.note('');
+      if (c.setPointerCapture) { try { c.setPointerCapture(e.pointerId); } catch (x) { /* ohne Fangen */ } }
+      e.preventDefault();
+    });
+    c.addEventListener('pointermove', function (e) {
+      if (!down) return;
+      var p = at(e); line(last, p); last = p;
+      e.preventDefault();
+    });
+    var up = function () { if (!down) return; down = false; s.sig = { url: c.toDataURL('image/png') }; };
+    c.addEventListener('pointerup', up);
+    c.addEventListener('pointercancel', up);
+    fButton(u, 'Feld leeren', function () { s.sig = null; u.redraw(); });
+  };
+  var fOptions = function (u, items, key) {
+    if (!items.length) { u.note('Hier gibt es nichts zur Auswahl.'); return; }
+    u.grid(items, function (it) { it.pick(); }, key);
+  };
+  var fRender = {
+    formular: function (u, s) {
+      var e = u.data.ext || {};
+      u.nextOff(true);
+      if (e.needCard || !s.person) {
+        u.q('Bitte Karte vorhalten oder anmelden');
+        u.sub('Formulare werden immer auf eine Person ausgefüllt.');
+        return;
+      }
+      u.q('Welches Formular?');
+      var forms = (e.forms || []).slice();
+      if (u.data.root) forms.sort(function (a, b) { return (b.asset ? 1 : 0) - (a.asset ? 1 : 0); });
+      var open = function (url, then) {
+        if (s.sending) return;
+        u.touch();
+        u.fetchJSON(url).then(function (r) {
+          if (r && r.status === 200 && r.json && !r.json.error) then(r.json);
+          else u.note((r && r.json && r.json.error) || 'Das hat nicht geklappt – bitte nochmal versuchen.');
+        }, function () { u.note(F_NET); });
+      };
+      var items = forms.map(function (f) {
+        return { id: 'n:' + f.id, label: f.name, sub: f.number, pick: function () {
+          open(F_URL + 'vorlage?id=' + encodeURIComponent(f.id), function (j) {
+            s.tpl = j; s.pick = null; s.tab = '';
+            (j.refs || []).forEach(function (k) { if (k.kind === 'asset' && j.pick) s.pick = { kind: 'asset', id: j.pick }; });
+            u.show('bezug');
+          });
+        } };
+      });
+      (e.drafts || []).forEach(function (d) {
+        items.push({ id: 'd:' + d.id, label: d.name, sub: TW.formDraftSub(d), cls: 'here', pick: function () {
+          open(F_URL + 'entwurf?id=' + encodeURIComponent(d.id), function (j) {
+            fLoad(s, j);
+            u.show(TW.formSteps(s)[1]);
+          });
+        } });
+      });
+      if (!items.length) { u.sub('Für dich gibt es hier keine Formulare.'); return; }
+      fOptions(u, items, 'formular');
+    },
+    bezug: function (u, s) {
+      var refs = (s.tpl && s.tpl.refs) || [];
+      u.q((s.tpl && s.tpl.name) || 'Formular');
+      if (!refs.length) { u.sub('Mit „Weiter“ beginnt das Ausfüllen.'); return; }
+      var cur = refs.filter(function (k) { return k.kind === (s.tab || (s.pick && s.pick.kind)); })[0] || refs[0];
+      u.sub('Wofür ist das Formular?' + (refs.some(function (k) { return k.required; }) ? '' : ' (freiwillig)'));
+      if (refs.length > 1) u.tabs(refs.map(function (k) { return { id: k.kind, label: k.label }; }), cur.kind, function (id) { s.tab = id; u.redraw(); });
+      fOptions(u, (cur.options || []).map(function (o) {
+        var on = !!(s.pick && s.pick.kind === cur.kind && s.pick.id === o.id);
+        return { id: o.id, label: o.label, on: on, pick: function () { u.touch(); s.pick = on ? null : { kind: cur.kind, id: o.id }; u.redraw(); } };
+      }), 'bezug:' + cur.kind);
+    },
+    pruefen: function (u, s) {
+      u.q('Alles richtig?');
+      var rows = [];
+      (s.draft.fields || []).forEach(function (f) {
+        if (f.hidden || f.type === 'in.sign') return;
+        rows.push([f.label, TW.formShow(f, s['v_' + f.key]) || '–']);
+      });
+      var per = Math.max(2, Math.floor(((u.body().clientHeight || 240) - 8) / 34));
+      var pages = Math.max(1, Math.ceil(rows.length / per));
+      s.rPage = Math.min(s.rPage || 0, pages - 1);
+      u.lines(rows.slice(s.rPage * per, s.rPage * per + per), 'tw-check');
+      u.pager(pages, s.rPage, function (n) { s.rPage = Math.max(0, Math.min(pages - 1, n)); u.redraw(); });
+      var missing = TW.formMissing(s.draft.fields, function (k) { return s['v_' + k]; });
+      if (missing.length) { u.sub('Noch offen: ' + missing.join(', '), true); u.nextOff(true); }
+    }
+  };
+  var fRenderSign = function (u, s, f) {
+    u.q(f.label);
+    if (f.signed && !s.resign) {
+      u.sub('Die Unterschrift ist gespeichert.');
+      fButton(u, 'Neu unterschreiben', function () { s.resign = true; s.sig = null; u.redraw(); });
+      return;
+    }
+    u.sub((f.help ? f.help + ' · ' : '') + 'Hier mit dem Finger unterschreiben.');
+    fSignPad(u, s);
+  };
+  var fRenderField = function (u, s, f) {
+    var key = 'v_' + f.key;
+    u.q(f.label + (f.required ? ' *' : ''));
+    u.sub([f.help, f.unit ? 'Einheit: ' + f.unit : ''].filter(Boolean).join(' · '));
+    if (f.type === 'in.text' || f.type === 'in.number' || f.type === 'in.date') {
+      if (f.type === 'in.date' && !s[key]) { var now = new Date(); s[key] = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+      var inp = u.field({ key: key, label: f.label, multiline: !!f.multiline, max: 2000 });
+      if (f.type === 'in.number') inp.setAttribute('inputmode', 'decimal');
+      if (f.type === 'in.date') inp.setAttribute('type', 'date');
+    } else if (f.type === 'in.check') {
+      fOptions(u, [['1', 'Ja'], ['', 'Nein']].map(function (o) {
+        return { id: o[0] || '0', label: o[1], on: (s[key] || '') === o[0], pick: function () { u.touch(); s[key] = o[0]; u.next(); } };
+      }), s.step);
+    } else if (f.type === 'in.choice' || f.type === 'in.ref') {
+      fOptions(u, (f.options || []).map(function (o) {
+        var on = [].concat(s[key] || []).indexOf(o.id) >= 0;
+        return { id: o.id, label: o.label, on: on, pick: function () {
+          u.touch();
+          if (f.multi) {
+            var vals = [].concat(s[key] || []).filter(function (x) { return x !== o.id; });
+            if (!on) vals.push(o.id);
+            s[key] = vals;
+            u.redraw();
+            return;
+          }
+          s[key] = on ? '' : o.id;
+          if (on) u.redraw(); else u.next();
+        } };
+      }), s.step);
+    } else if (f.type === 'in.photo') {
+      var have = (f.photos || []).length;
+      if (have) {
+        u.lines([['Gespeichert', have + ' Foto(s)']]);
+        fButton(u, 'Gespeicherte Fotos entfernen', function () {
+          if (s.sending) return;
+          fSave(u, s, (f.photos || []).map(function (p) { return ['del_' + p.id, '1']; })).then(function (err) { u.redraw(); if (err) u.note(err); });
+        });
+      }
+      var free = (f.maxPhotos || 1) - have;
+      if (!u.camera()) u.note(F_NOCAM);
+      else if (free > 0) { u.photos(free); if (have && !(s.photos || []).length) u.nextLabel('Weiter'); }
+    }
+  };
+  TW.register('formular', {
+    read: false,
+    personSteps: ['formular'],
+    finish: function (s) { return s.draft ? 'Abgeben' : 'Weiter'; },
+    steps: function (s) { return TW.formSteps(s); },
+    // andere oder keine Person: nichts von der vorigen bleibt stehen
+    onPerson: function (s, u) {
+      fReset(s);
+      if (u) { u.data.ext = { needCard: !s.person, forms: [], drafts: [] }; if (s.person) fList(u); }
+    },
+    enter: {
+      formular: function (s) { if (s.draft || s.tpl) { fReset(s); s.relist = true; } }
+    },
+    renderAny: function (u, s) {
+      if (s.photoFor !== s.step) { s.photoFor = s.step; s.photos = []; s.photoNote = ''; s.sig = null; s.resign = false; }
+      if (s.step === 'formular' && s.relist) { s.relist = false; fList(u); }
+      if (fRender[s.step]) { fRender[s.step](u, s); return; }
+      var f = fField(s);
+      if (!f) return;
+      if (f.type === 'in.sign') fRenderSign(u, s, f); else fRenderField(u, s, f);
+    },
+    checkAny: function (s) {
+      if (s.step === 'bezug') {
+        var need = ((s.tpl && s.tpl.refs) || []).some(function (k) { return k.required; });
+        return need && !s.pick ? 'Bitte wähle den Bezug des Formulars.' : '';
+      }
+      var f = fField(s);
+      if (f && f.type === 'in.sign' && f.required && !s.sig && (!f.signed || s.resign)) return 'Bitte unterschreiben.';
+      return '';
+    },
+    // „Weiter“ und „Abgeben“: vorher speichern. Rückgabe null = nichts zu tun, sonst Promise mit Fehlertext oder {go: Schritt}
+    commit: function (s, key, u) {
+      if (key === 'bezug') {
+        var fields = [['doc', s.tpl.id]];
+        if (s.pick) fields.push(['ref_' + s.pick.kind, s.pick.id]);
+        return u.upload('/terminal/formular/start', fields, []).then(function (r) {
+          if (r.status !== 200 || !r.json || !r.json.ok) return fFail(u, s, r);
+          fLoad(s, r.json);
+          s.tpl = null;
+          return { go: TW.formSteps(s)[1] };
+        }, function () { return F_NET; });
+      }
+      var f = fField(s);
+      if (!f) return null;
+      if (f.type === 'in.sign') {
+        if (!s.sig) return null;
+        return u.upload('/terminal/formular/unterschrift', [['id', s.draft.id], ['version', String(s.draft.version)], ['key', f.key], ['png', s.sig.url]], []).then(function (r) {
+          if (r.status !== 200 || !r.json || !r.json.ok) { fReload(u, s); return fFail(u, s, r); }
+          s.draft.version = r.json.version;
+          f.signed = true;
+          s.sig = null;
+          s.resign = false;
+          return '';
+        }, function () { return F_NET; });
+      }
+      var files = (s.photos || []).map(function (b, i) { return ['p_' + f.key, b, TW.photoName(b, i + 1)]; });
+      return fSave(u, s, [], files);
+    },
+    onReload: function (s) { if (s.ui) fReload(s.ui, s); },
+    summary: function () { return []; },
+    submit: function (s) { return { url: '/terminal/formular/abgeben', fields: fFields(s), files: [], sig: s.draft.id }; }
   });
 
   if (typeof module !== 'undefined' && module.exports) {

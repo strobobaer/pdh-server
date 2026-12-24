@@ -296,6 +296,10 @@ func TestUploadsGuardModes(t *testing.T) {
 		if rec.Code != m.want {
 			t.Errorf("%s %s doc=%v: %d, will %d", m.mode, m.path, m.doc, rec.Code, m.want)
 		}
+		// Ablehnungen darf kein Zwischenspeicher behalten
+		if cc := rec.Header().Get("Cache-Control"); (m.want == http.StatusFound || m.want == http.StatusUnauthorized) && cc != "private, no-store" {
+			t.Errorf("%s %s doc=%v: Cache-Control %q", m.mode, m.path, m.doc, cc)
+		}
 	}
 	// Umleitung zur Anmeldung mit Rückkehr
 	if rec := ugServe(e, dir, "/uploads/"+rel, "enforce", true); !strings.HasPrefix(rec.Header().Get("Location"), "/login?next=") {

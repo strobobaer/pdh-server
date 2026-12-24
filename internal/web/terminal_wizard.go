@@ -46,7 +46,7 @@ type terminalWizardDef struct {
 var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault"), terminalReportWizard("ticket"), terminalDowntimeWizard(), terminalSetupWizard(),
 	terminalVorgWizard("vorgaenge", "vorgaenge", "Vorgänge", []string{"fault", "ticket", "task"}),
 	terminalVorgWizard("wartung", "wartungen", "Wartungen", []string{"maintenance"}),
-	terminalZeitWizard(), terminalHMIWizard(), terminalPlanWizard()}
+	terminalZeitWizard(), terminalHMIWizard(), terminalPlanWizard(), terminalFormularWizard()}
 
 // terminalWizText: Meldetext der Leseroute von Störung und Ticket (kind leer = Art erfragen).
 type terminalWizText struct {

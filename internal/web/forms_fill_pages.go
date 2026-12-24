@@ -159,7 +159,10 @@ type fillNewKind struct {
 
 // formLoadFillDoc: das Dokument samt freigegebener Revision und wirksamer Definition; Sicht wie in der Liste.
 func (h *Handler) formLoadFillDoc(r *http.Request) (*document.Document, *document.Revision, document.Definition, int) {
-	id := chi.URLParam(r, "id")
+	return h.formFillDoc(r, chi.URLParam(r, "id"))
+}
+
+func (h *Handler) formFillDoc(r *http.Request, id string) (*document.Document, *document.Revision, document.Definition, int) {
 	if !isUUIDString(id) {
 		return nil, nil, document.Definition{}, http.StatusNotFound
 	}
@@ -296,18 +299,26 @@ func (h *Handler) FormFillStart(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/forms/"+doc.ID+"/new?note="+note, http.StatusSeeOther)
 		return
 	}
+	id, status, msg := h.formDraftCreate(r, doc, rev, def, ref)
+	if status != 0 {
+		http.Error(w, msg, status)
+		return
+	}
+	http.Redirect(w, r, "/forms/instances/"+id, http.StatusSeeOther)
+}
+
+// formDraftCreate legt den Entwurf der angemeldeten Person an (Seite am PC und Terminal). status != 0: Fehler mit Text.
+func (h *Handler) formDraftCreate(r *http.Request, doc *document.Document, rev *document.Revision, def document.Definition, ref formRef) (string, int, string) {
 	u := getUser(r)
 	ctx := r.Context()
 	defJSON, err := json.Marshal(def)
 	if err != nil {
-		http.Error(w, tr(h.requestLang(r), "Das Formular konnte nicht angelegt werden."), http.StatusInternalServerError)
-		return
+		return "", http.StatusInternalServerError, tr(h.requestLang(r), "Das Formular konnte nicht angelegt werden.")
 	}
 	dept := h.formInstDept(ctx, ref, u.ID)
 	// Das Recht gilt an der Abteilung der künftigen Instanz: vor dem Anlegen prüfen, damit nie ein Entwurf ohne Recht entsteht.
 	if !h.hasPermDept(r, permFormsView, dept) {
-		http.Error(w, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare lesen und verwenden“."), http.StatusForbidden)
-		return
+		return "", http.StatusForbidden, tr(h.requestLang(r), "Dir fehlt das Recht „Formulare lesen und verwenden“.")
 	}
 	var id string
 	err = h.db.QueryRow(ctx, `INSERT INTO form_instances (document_id, revision, doc_fingerprint, definition, created_by, created_name, department_id,
@@ -316,10 +327,9 @@ func (h *Handler) FormFillStart(w http.ResponseWriter, r *http.Request) {
 		doc.ID, rev.Rev, rev.Fingerprint, string(defJSON), u.ID, userFullName(r), dept, ref.Kind, ref.Art, ref.ID, ref.Label).Scan(&id)
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Msg("formular anlegen")
-		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-		return
+		return "", http.StatusInternalServerError, h.errText(r, err)
 	}
-	http.Redirect(w, r, "/forms/instances/"+id, http.StatusSeeOther)
+	return id, 0, ""
 }
 
 // formRefChoices: Auswahlliste für gauge, person, storage, part – nur Einträge, die die Person sehen darf (höchstens 100).

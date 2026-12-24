@@ -467,3 +467,25 @@ func TestServiceUpdateCopyIDsByKey(t *testing.T) {
 		t.Errorf("Seite Dienste: kein Schild an den Kacheln (%v)", err)
 	}
 }
+
+// Die Rückfrage steht in der Zeile des Dienstes, dessen Knopf gedrückt wurde – oben in der Karte sah sie niemand
+// (bei beweglichem Tag wie „latest“ fragt das PDH jedes Mal, das Update schien dann nie einzuspielen).
+func TestServiceUpdateAskStandsAtItsService(t *testing.T) {
+	v := svuView{CanAct: true, CanRun: true,
+		Items: []svuItem{{Key: "grafana", Title: "Grafana"}, {Key: "n8n", Title: "n8n"}},
+		Ask:   &svuAsk{Key: "n8n", Title: "n8n", Expect: "digest:ab", Reason: "Trotzdem aktualisieren?"}}
+	out := renderFragment(t, loadTestTemplates(t), "service-update-card", v)
+	if n := strings.Count(out, "data-svu-ask"); n != 1 {
+		t.Fatalf("Rückfrage %d-mal statt einmal", n)
+	}
+	row := strings.Index(out, `data-svu-item="n8n"`)
+	if ask := strings.Index(out, "data-svu-ask"); row < 0 || ask < row {
+		t.Errorf("Rückfrage steht nicht in der Zeile von n8n (Zeile %d, Rückfrage %d)", row, ask)
+	}
+	// Ist der Dienst inzwischen nicht mehr in der Liste, bleibt die Frage oben sichtbar.
+	v.Items = []svuItem{{Key: "grafana", Title: "Grafana"}}
+	out = renderFragment(t, loadTestTemplates(t), "service-update-card", v)
+	if strings.Count(out, "data-svu-ask") != 1 {
+		t.Error("Rückfrage ohne passende Zeile fehlt")
+	}
+}

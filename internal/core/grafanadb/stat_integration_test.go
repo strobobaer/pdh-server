@@ -38,17 +38,20 @@ func statPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// Die Migration 453 lässt sich beliebig oft ausführen (wiederholbar).
+// Die Statistik-Migrationen lassen sich beliebig oft ausführen (wiederholbar), in ihrer Reihenfolge –
+// danach gilt wieder der Stand mit Abteilungsgrenze (458).
 func TestStatMigrationTwice(t *testing.T) {
 	pool := statPool(t)
 	ctx := context.Background()
-	b, err := os.ReadFile(migrationsDir + "/453_statistics_views.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for i := 1; i <= 2; i++ {
-		if _, err := pool.Exec(ctx, string(b)); err != nil {
-			t.Fatalf("Lauf %d: %v", i, err)
+		for _, f := range []string{"453_statistics_views", "457_statistics_time_daily", "458_statistics_department_sight"} {
+			b, err := os.ReadFile(migrationsDir + "/" + f + ".up.sql")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, string(b)); err != nil {
+				t.Fatalf("%s, Lauf %d: %v", f, i, err)
+			}
 		}
 	}
 }
@@ -305,9 +308,6 @@ func TestStatDashboardsRunIntegration(t *testing.T) {
 		}
 		defer conn.Close(ctx)
 		for _, f := range files {
-			if strings.HasSuffix(f, "pdh-overview.json") { // liest noch die Rohtabellen (alte Datenquelle)
-				continue
-			}
 			b, _ := os.ReadFile(f)
 			var dash struct {
 				Templating struct{ List []struct{ Query string } }

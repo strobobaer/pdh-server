@@ -633,6 +633,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <h3 id="kombiansicht"><i class="ti ti-columns"></i> Reiter und Kombinationsansicht (alle Detailansichten)</h3>
   {{template "hb-fig-kombi"}}
   <p>Die Reiter oben sehen auf allen Detailansichten aus wie Browser-Reiter: Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, KVP-Vorschlag, Projekt, Anlage, Fuhrpark, IT-Gerät, Teil, Lagerort, Person, Partner, Messmittel und Prüfauftrag. Vor jedem Reiter außer <b>Übersicht</b>, <b>Bearbeiten</b>, <b>Stammdaten</b> und <b>Meldungen</b> steht ein <b>Kästchen „Dauerhaft anzeigen“</b>. Wer es anhakt, sieht den Inhalt dieses Reiters immer in der linken Spalte neben dem gewählten Reiter (in der Übersicht unter Beschreibung und Meldungen; mehrere Haken stehen untereinander). Das heißt <b>Kombinationsansicht</b>. Ein Haken ändert nichts am Datensatz und ist nur für dich da. Bei Messmittel und Prüfauftrag lädt jeder Reiter die Seite neu; angehakte Reiter erscheinen dort als Kopie zum Lesen – zum Ändern öffnest du den Reiter selbst. Auf schmalen Bildschirmen stehen die Karten untereinander statt nebeneinander.</p>
+  {{template "hb-fig-recpins"}}
   <div class="hb-howto"><b><i class="ti ti-columns"></i> So stellst du die Kombinationsansicht als Standard ein</b>
     <ol class="hb-steps">
       <li>Öffne eine Detailansicht und hake die Reiter an, die du immer sehen willst (z. B. <b>Dokumente</b>).</li>
@@ -1374,6 +1375,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="design" data-title="Design-Arbeitsplatz" data-pages="design design-check design-slide design-label design-form design-doc design-special">
   <h2><i class="ti ti-palette"></i> Design-Arbeitsplatz</h2>
   <p>Der Bereich <b>Design</b> ist ein gemeinsamer Platz für alle Vorlagen: Folien, Etiketten, Formulare, Protokolle, Scheine und Mails. Links steht der <b>Baum</b> der Dokumentarten mit ihren Vorlagen; er bleibt auch beim Gestalten stehen. In der <b>Mitte</b> liegt immer das, was du gerade tust: ohne gewähltes Dokument eine knappe Übersicht der Dokumentarten, mit gewähltem Dokument seine Eigenschaften, beim Gestalten die Zeichenfläche. Alle Knopfleisten des Designers (Menüs, Variable einfügen, Schrift, Vorschau, Werkzeuge, Speichern) liegen im <b>Menüband</b> oben, nicht mehr über der Fläche; im klassischen Rahmen ohne Menüband bleiben sie über der Fläche.</p>
+  {{template "hb-fig-designband"}}
   <p><b>Stand:</b> Der neue gemeinsame Editor wird Art für Art eingeführt. Für <b>Folien</b>, <b>Etiketten</b>, <b>Ausfüllformulare</b>, <b>Protokolle</b>, <b>Scheine</b>, den <b>Schichtplan</b> und die <b>Mails</b> ist er aktiv, also für alle Arten. Den bisherigen Editor öffnest du bei Bedarf mit <b>Im alten Editor öffnen</b> oder <b>Alter Editor</b>; die bisherigen Editoren (Formulare, Infobildschirm, Etiketten) arbeiten unverändert weiter. Die Übersicht <b>Dokumentarten</b> zeigt, wie viele Vorlagen schon im neuen Format sind. Am Baum-Eintrag steht ein kleines Tabellen-Symbol <b>Alter Editor</b>; dieselbe Taste gibt es im Menüband. Wie du Altbestand übernimmst und die Verweise auf die alten Editoren ausblendest, steht unter <b>Alte Vorlagen übernehmen</b>.</p>
   <div class="hb-howto"><b><i class="ti ti-palette"></i> So öffnest du eine Vorlage</b>
     <ol class="hb-steps">
@@ -2023,6 +2025,17 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Keine Verbindung:</b> Bricht das Netz kurz weg, steht eine Meldung da; deine Eingaben bleiben. Die Taste heißt dann <b>Nochmal</b>. Auch wenn du mehrmals tippst, wird nichts doppelt gemeldet. Hast du vor „Nochmal“ etwas geändert und war schon etwas angekommen, steht „Schon gespeichert – vielleicht mit einer früheren Eingabe“: Sieh dann in der Liste nach. Solange „Keine Verbindung“ dasteht, wartet das Terminal auf dich; tippst du <b>10 Minuten</b> nichts an, kehrt es zur Startseite zurück (vorher fragt es „Noch da?“) und deine Eingaben sind weg. Jedes Antippen – auch „Weitermachen“ – startet die 10 Minuten neu. Ist die Rückkehrzeit des Terminals länger, gilt sie; ist sie ausgeschaltet, kehrt das Terminal auch hier nicht von selbst zurück.</li>
     <li><b>Fotos:</b> Kann das Terminal ein Bild nicht verarbeiten (z. B. ein Format, das der Browser nicht lesen kann), steht „Dieses Bildformat kann das Terminal nicht verarbeiten.“ und das Foto wird nicht übernommen. Nimm es dann noch einmal mit der Kamera auf.</li>
   </ul>
+  <h3 id="terminal-formular">Formulare am Terminal ausfüllen</h3>
+  <p>Mit der Funktion <b>Formular ausfüllen</b> (am Terminal-Benutzer einschalten, Grundwert aus) erscheint auf der Terminalseite die Kachel <b>Formular</b>. Ausgefüllt wird immer auf eine Person: ohne Karte oder Anmeldung geht es nicht. Es zählen die Rechte dieser Person („Formulare lesen und verwenden“ an der Abteilung des Bezugs), nicht die des Terminals.</p>
+  <div class="hb-howto"><b><i class="ti ti-forms"></i> So füllst du am Terminal ein Formular aus</b>
+    <ol class="hb-steps">
+      <li>Karte vorhalten oder anmelden, dann <b>Formular</b> antippen.</li>
+      <li>Das Formular wählen. Nimmt es eine Anlage als Bezug, ist die Anlage des Terminals schon gewählt; du kannst eine Unteranlage wählen.</li>
+      <li>Je Schritt eine Frage beantworten und <b>Weiter</b> tippen. Nach jedem Schritt wird gespeichert.</li>
+      <li>Unter <b>Alles richtig?</b> die Angaben prüfen. Danach unterschreiben und <b>Abgeben</b>.</li>
+    </ol></div>
+  <p><b>Unterbrochen?</b> Der Entwurf bleibt. Er steht beim nächsten Mal in der Auswahl als <b>Entwurf</b> und ist auch am PC da. Nur du siehst ihn.</p>
+  <p><b>Fotos</b> gehen nur an Geräten mit Kamera. Ein Pflicht-Foto ergänzt du sonst am PC oder Handy und gibst dort ab. Formulare, die zwingend einen Vorgang als Bezug brauchen, werden am Terminal nicht angeboten.</p>
   <h3>Vorgänge und Wartungen im Assistenten</h3>
   <p>Auch die Kacheln <b>Vorgänge</b> und <b>Wartungen</b> auf der Seite <b>Neu</b> öffnen den Assistenten. Du siehst die offenen Vorgänge der Anlage und ihrer Unteranlagen; bei Vorgängen oben die Reiter <b>Meine</b>, <b>Störungen</b>, <b>Tickets</b> und <b>Aufgaben</b>.</p>
   <div class="hb-howto"><b><i class="ti ti-list-details"></i> So arbeitest du an einem Vorgang</b>
@@ -4368,7 +4381,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto" id="hb-svc-selbst"><b><i class="ti ti-download"></i> So aktualisiert das PDH einen Zusatzdienst selbst</b> (Recht „Zusatzdienste aktualisieren“)
     Das gilt für <b>Grafana, code-server, n8n (mit eigener SQLite-Datenbank oder mit Postgres auf diesem Server, nicht mit Datenbank auf einem anderen Rechner) und pgAdmin</b>, wenn das PDH den Dienst sicher kennt. Der Knopf <b>Jetzt aktualisieren</b> erscheint nur bei einem Dienst mit neuer Version. Ollama und andere Dienste aktualisierst du weiter von Hand.
     <ol class="hb-steps">
-      <li>Bei einem Dienst mit „Update verfügbar“ auf <b>Jetzt aktualisieren</b> drücken. Das PDH nimmt immer die Version, die die Karte zeigt – du gibst nichts ein. Bei einer <b>Hauptversion</b> oder einer Version, die schon einmal gescheitert ist, fragt die Karte nach: <b>Trotzdem aktualisieren</b>.</li>
+      <li>Bei einem Dienst mit „Update verfügbar“ auf <b>Jetzt aktualisieren</b> drücken. Das PDH nimmt immer die Version, die die Karte zeigt – du gibst nichts ein. Bei einer <b>Hauptversion</b>, einer Version, die schon einmal gescheitert ist, oder einem Dienst mit beweglichem Tag (z. B. <code>latest</code>, wie bei n8n und pgAdmin aus der PDH-Einrichtung) fragt die Karte direkt beim Dienst nach: Erst <b>Trotzdem aktualisieren</b> startet das Update.</li>
       <li>Das PDH sichert die Daten des Dienstes (nach <code>/var/lib/pdh/svc-backup/&lt;Dienst&gt;/</code>, die letzten zwei Sicherungen bleiben), hält den Dienst an, tauscht das Image und startet ihn neu. Die Karte zeigt oben den Schritt.</li>
       <li>Die neue Version gilt als gelungen, wenn der Dienst 60 Sekunden ohne Neustart läuft und seine Gesundheitsadresse antwortet (Grafana <code>/api/health</code>, code-server <code>/healthz</code>, n8n <code>/healthz</code>, pgAdmin <code>/misc/ping</code>).</li>
       <li><b>Geht etwas schief,</b> macht das PDH es selbst rückgängig: Daten aus der Sicherung, vorherige Image-Angabe, alter Dienst läuft wieder. Die Version steht dann als <b>gescheitert</b> an der Karte und wird nie von selbst erneut versucht. Zeigt die Karte, dass der Rückfall nicht gelang, steht dort auch der Ordner der Sicherung – dann bitte von Hand prüfen.</li>
@@ -5092,6 +5105,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="statistics" data-title="Statistik (Grafana)" data-pages="statistics">
   <h2><i class="ti ti-chart-histogram"></i> Statistik (Grafana)</h2>
+  <p><b>Bearbeiten:</b> Dashboards in Grafana ändern (auch die Datenbank eines Panels wechseln) darf nur, wer das Recht <i>Statistik: Dashboards in Grafana bearbeiten</i> hat (Administrator, Bereichsadministratoren, Instandhaltungsleiter). Die mitgelieferten Dashboards lassen sich nicht überschreiben – mit <b>Speichern unter</b> eine eigene Kopie anlegen.</p>
+  <p>Die Datenquelle <b>PDH</b> (alle Tabellen) ist nur mit diesem Recht nutzbar. Dashboards für alle deshalb auf <b>PDH Statistik</b> aufbauen.</p>
+  <p><b>Eigene Abteilung:</b> Ohne dieses Recht zeigen die Dashboards nur die eigene Abteilung samt Unterabteilungen (gebuchte Stunden nach der Abteilung der Person). Anlagen ohne Abteilung und personenbezogene Auswertungen sehen nur Personen mit Bearbeitungsrecht. Wer keiner Abteilung zugeordnet ist, sieht keine Zahlen.</p>
+  <p>Einmalig nötig: <code>sudo bash scripts/install-grafana.sh</code> auf dem Server (das PDH darf danach die Datenbankbenutzer der Abteilungen anlegen, ab PostgreSQL 16).</p>
   <p>Unter <b>Navigation → Statistik</b> stehen große Kacheln. Jede öffnet ein Auswertungs-Dashboard aus Grafana – direkt im PDH oder in einem neuen Tab. Oben wechselst du mit den Schaltflächen zwischen den Dashboards; <i class="ti ti-maximize"></i> schaltet auf Vollbild. Dafür brauchst du das Recht <i>Statistik (Grafana-Dashboards) ansehen</i>.</p>
   <p>Im <b>neuen Rahmen</b> steht <b>Kacheln verwalten</b> im Menüband in der Gruppe <b>Statistik</b>; ohne das Recht „Rollen verwalten“ ist die Taste grau.</p>
   <p>Daneben bleibt das ältere Dashboard <b>PDH Übersicht</b>: offene Störungen und Tickets, neue Störungen je Woche, Störungen je Anlage, gebuchte Stunden je Kostenstelle, Tätigkeit und Art.</p>

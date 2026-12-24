@@ -21,9 +21,11 @@ import (
 const (
 	permStatPersons = "statistics.persons"
 	permStatWall    = "statistics.wall"
+	permStatEdit    = "statistics.edit" // Dashboards in Grafana bearbeiten (Editor)
 
 	grafanaStatDS   = "pdh-stat"        // geprüfte Sichten (Schema stat)
 	grafanaPersonDS = "pdh-stat-person" // personenbezogene Sichten (Schema stat_person)
+	grafanaExprDS   = "__expr__"        // Grafanas Rechenausdrücke über die Ergebnisse anderer Abfragen
 	// Anzeigename der personenbezogenen Datenquelle (Abfragen können sie auch über den Namen nennen)
 	grafanaPersonDSName = "PDH Personen"
 )
@@ -37,12 +39,18 @@ type grafanaAccess struct {
 	View    bool // Statistik ansehen (überall)
 	Persons bool // dazu personenbezogene Auswertungen
 	Wall    bool // nur freigegebene Dashboards (Wandbildschirm), ohne die Statistik zu sehen
+	Edit    bool // bearbeiten (Grafana Editor/Admin); nur damit ist die Datenquelle „PDH“ offen
+	// Restricted: sieht nur die eigene Abteilung (Statistik ohne Bearbeitungsrecht), siehe grafana_dept.go
+	Restricted bool
 }
 
 func (h *Handler) grafanaAccessFor(r *http.Request) grafanaAccess {
 	a := grafanaAccess{View: h.canStatistics(r)}
-	a.Persons = a.View && h.hasPermEverywhere(r, permStatPersons)
 	a.Wall = !a.View && h.hasPermEverywhere(r, permStatWall)
+	a.Edit = a.View && h.grafanaRole(r) != "Viewer"
+	a.Restricted = a.View && !a.Edit
+	// personenbezogene Auswertungen gibt es nicht je Abteilung: nur mit Sicht auf alles
+	a.Persons = a.Edit && h.hasPermEverywhere(r, permStatPersons)
 	return a
 }
 
@@ -120,6 +128,11 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 	if a.Wall {
 		return grafanaWallAllowed(method, p, seg, uid, body, wall)
 	}
+	if !a.Edit {
+		if ok, why := grafanaViewerAllowed(method, p, seg, body); !ok {
+			return false, why
+		}
+	}
 	if strings.EqualFold(method, http.MethodPost) && p == "/api/ds/query" {
 		refs, ok := grafanaDsRefs(body)
 		if !ok {
@@ -127,6 +140,56 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 		}
 		if !a.Persons && (refs.person || refs.byID) {
 			return false, "personenbezogene Datenquelle"
+		}
+	}
+	return true, ""
+}
+
+// grafanaViewerAllowed: ohne Bearbeitungsrecht nur die geprüften Statistik-Datenquellen; schreibend nur, was Grafana
+// zum Anzeigen braucht. Die Datenquelle „PDH“ (Rohtabellen) erreicht so niemand über Abfragen oder Nebenwege.
+func grafanaViewerAllowed(method, p string, seg []string, body []byte) (bool, string) {
+	allowed := func(uid string) bool { return uid == grafanaStatDS || uid == grafanaPersonDS || uid == grafanaExprDS }
+	if len(seg) >= 3 && seg[0] == "api" && seg[1] == "datasources" {
+		if seg[2] != "uid" || len(seg) != 4 || !allowed(seg[3]) {
+			return false, "nur die Statistik-Datenquellen"
+		}
+	}
+	switch strings.ToUpper(method) {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true, ""
+	}
+	switch {
+	case p == "/api/ds/query" && strings.EqualFold(method, http.MethodPost):
+		return grafanaViewerQuery(body, allowed)
+	case p == "/api/frontend-metrics", p == "/api/user/preferences", p == "/api/short-urls",
+		strings.HasPrefix(p, "/api/user/stars/"), strings.HasPrefix(p, "/api/live/"):
+		return true, ""
+	}
+	return false, "zum Ändern fehlt das Bearbeitungsrecht"
+}
+
+// grafanaViewerQuery: jede Abfrage nennt selbst eine erlaubte Datenquelle (sonst gälte die Vorgabe „PDH“), und
+// nirgends im Aufruf steht eine andere.
+func grafanaViewerQuery(body []byte, allowed func(string) bool) (bool, string) {
+	const why = "nur die Statistik-Datenquellen"
+	var q struct {
+		Queries []map[string]json.RawMessage `json:"queries"`
+	}
+	refs, ok := grafanaDsRefs(body)
+	if !ok || refs.byID || json.Unmarshal(body, &q) != nil || len(q.Queries) == 0 {
+		return false, why
+	}
+	for _, one := range q.Queries {
+		var ds struct {
+			UID string `json:"uid"`
+		}
+		if json.Unmarshal(one["datasource"], &ds) != nil || !allowed(ds.UID) {
+			return false, why
+		}
+	}
+	for _, uid := range refs.uids {
+		if !allowed(uid) && uid != grafanaPersonDSName {
+			return false, why
 		}
 	}
 	return true, ""
@@ -256,7 +319,12 @@ func (h *Handler) statisticsPersonsForUID(ctx context.Context, uid string) bool 
 		return false
 	}
 	all, _ := h.rbac.Scope(uid, role, permStatPersons)
-	return all || role == "admin"
+	if !all && role != "admin" {
+		return false
+	}
+	// wie in grafanaAccessFor: nur mit Sicht auf alle Abteilungen (Bearbeitungsrecht)
+	edit, _ := h.rbac.Scope(uid, role, permStatEdit)
+	return role == "admin" || (edit && h.rbac.HasPermissionForUser(uid, role, permStatEdit))
 }
 
 // statisticsWallForUID: Recht „Wandbildschirm“ überall – für eine Person ohne Anfrage (Terminal-Sitzung, Leitstand).
@@ -287,6 +355,7 @@ func (h *Handler) grafanaMayShow(ctx context.Context, userID, dash string) bool 
 	}
 	return dash != "" && h.statisticsWallForUID(ctx, userID) && h.statisticsWallUIDs(ctx)[dash]
 }
+
 // grafanaSlidesAllOnWall: zeigen alle Grafana-Folien der Liste ein für Wandbildschirme freigegebenes Dashboard?
 func (h *Handler) grafanaSlidesAllOnWall(ctx context.Context, list []terminalSlide) bool {
 	wall := h.statisticsWallUIDs(ctx)

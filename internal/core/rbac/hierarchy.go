@@ -58,7 +58,8 @@ func (m HierarchyMode) String() string {
 var permImplies = map[string][]string{
 	// Vorgänge
 	"statistics.persons": {"statistics.view"}, // personenbezogene Auswertungen setzen die Statistik voraus
-	"faults.edit": {"faults.view"}, "faults.resolve": {"faults.view"}, "faults.reopen": {"faults.view"},
+	"statistics.edit":    {"statistics.view"}, // wer Dashboards bearbeitet, sieht sie auch
+	"faults.edit":        {"faults.view"}, "faults.resolve": {"faults.view"}, "faults.reopen": {"faults.view"},
 	"tickets.edit": {"tickets.view"}, "tickets.resolve": {"tickets.view"}, "tickets.reopen": {"tickets.view"},
 	"tasks.edit": {"tasks.view"}, "tasks.reopen": {"tasks.view"},
 	"projects.edit":    {"projects.view"},

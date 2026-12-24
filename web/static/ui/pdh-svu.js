@@ -27,11 +27,20 @@
     if (t && typeof t.focus === 'function') t.focus();
   }
 
+  // Eine Rückfrage in den Blick holen: Der Fokus auf „Trotzdem aktualisieren“ rollt die Karte dorthin.
+  function showAsk(el) {
+    var b = el.querySelector('[data-svu-ask] button');
+    if (!b || el._svuAsked) return;
+    el._svuAsked = true;
+    b.focus();
+  }
+
   function svu() {
     var el = document.querySelector('[data-svu-card]');
     if (!el) return;
     live(el.getAttribute('data-svu-done') || el.getAttribute('data-svu-text'));
     restoreFocus(el);
+    showAsk(el);
     if (el._svuSaid) return; // diese Karte hat schon gemeldet (htmx:afterSettle kommt auch für andere Bausteine)
     var done = el.getAttribute('data-svu-done');
     if (done) {
