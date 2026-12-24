@@ -95,7 +95,7 @@ func loadListDowntimes(h *Handler, ctx context.Context, uid string, _ WidgetInst
 			title = tr(lang, "Stillstand")
 		}
 		out = append(out, listItem{Icon: recordIcon("downtime"), Title: title, Sub: joinSub(paths[e.InfraID], e.StartText()),
-			URL: "/downtime?open=" + e.ID, Badge: e.Duration(), BadgeClass: "b-red"})
+			URL: "/downtime?open=" + e.ID, Badge: e.ProdDuration(), BadgeClass: "b-red"})
 	}
 	return out, nil
 }

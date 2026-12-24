@@ -6862,5 +6862,8 @@
  "Jetzt aufräumen? Abgelaufene Mails werden dabei verworfen bzw. gelöscht.": "Şimdi temizlensin mi? Süresi dolan e-postalar atılır veya silinir.",
  "Jetzt aufräumen": "Şimdi temizle",
  "Mails gesperrter Adressen oder Domains werden verworfen, ohne dass etwas gespeichert wird. Eine Domain sperren Sie mit „firma.de“.": "Engellenen adreslerden veya alan adlarından gelen e-postalar hiçbir şey saklanmadan atılır. Bir alan adını “firma.com” yazarak engelleyebilirsiniz.",
- "Keine Absender gesperrt.": "Engellenmiş gönderen yok."
+ "Keine Absender gesperrt.": "Engellenmiş gönderen yok.",
+  "Produktionszeit": "Üretim süresi",
+  "Dauer nach Uhrzeit": "Saate göre süre",
+  "Produktionszeit (Minuten)": "Üretim süresi (dakika)"
 }

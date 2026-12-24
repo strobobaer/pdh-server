@@ -52,6 +52,8 @@ type downtimeEntry struct {
 	End                                                 *time.Time
 	Archived                                            bool
 	InfraPath                                           string // wie die Person ihn lesen darf
+	ProdMin                                             float64
+	HasProd                                             bool // ProdMin ist berechnet (fillProduction)
 }
 
 func (e downtimeEntry) Running() bool { return e.End == nil && !e.Archived }
@@ -80,6 +82,9 @@ func (e downtimeEntry) Minutes() float64 {
 }
 
 func (e downtimeEntry) Duration() string { return downtimeDuration(e.Minutes()) }
+
+// ProdDuration: Dauer in Produktionszeit.
+func (e downtimeEntry) ProdDuration() string { return downtimeDuration(e.ProdMin) }
 
 // Ago, Dot, RowClass: Zeile wie in der Störungsliste (wa-*-Klassen, widgets/work_board.gohtml).
 // Laufende wie überfällige Störungen (roter Rand und Punkt), beendete tragen .is-done.
@@ -198,7 +203,12 @@ func (h *Handler) downtimeEntries(ctx context.Context, ids []string, scope *dept
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	h.fillProduction(ctx, out)
+	return out, nil
 }
 
 // downtimeSearch: Treffer in Grund, Anlage, Kürzel bzw. Name und Notiz.
@@ -447,11 +457,15 @@ func downtimeArchiveHref(a workAct) string {
 // ── Liste, Export, Kurzansicht ──────────────────────────
 
 func downtimeCSV(w http.ResponseWriter, entries []downtimeEntry, lang string) {
-	head := []string{tr(lang, "Anlage"), tr(lang, "Grund"), tr(lang, "Beginn"), tr(lang, "Ende"), tr(lang, "Dauer (Minuten)"),
+	head := []string{tr(lang, "Anlage"), tr(lang, "Grund"), tr(lang, "Beginn"), tr(lang, "Ende"), tr(lang, "Produktionszeit (Minuten)"), tr(lang, "Dauer (Minuten)"),
 		tr(lang, "Status"), tr(lang, "Erfasst von"), tr(lang, "Herkunft"), tr(lang, "Notiz"), tr(lang, "Störung")}
 	rows := make([][]string, 0, len(entries))
 	for _, e := range entries {
-		rows = append(rows, []string{e.InfraPath, e.Reason, e.StartText(), e.EndText(), fmt.Sprint(int(e.Minutes() + 0.5)),
+		prod := ""
+		if e.HasProd {
+			prod = fmt.Sprint(int(e.ProdMin + 0.5))
+		}
+		rows = append(rows, []string{e.InfraPath, e.Reason, e.StartText(), e.EndText(), prod, fmt.Sprint(int(e.Minutes() + 0.5)),
 			tr(lang, e.StateKey()), e.Who(), tr(lang, e.OriginLabel()), e.Note, e.FaultTitle})
 	}
 	writeListCSV(w, "stillstaende_"+listToday().Format("2006-01-02")+".csv", head, rows)
@@ -492,7 +506,9 @@ func (h *Handler) downtimeVisible(r *http.Request, id string) (downtimeEntry, er
 	if n, ok := gi.nodes[e.InfraID]; !ok || !n.Visible || h.rbac == nil || u == nil || !h.downtimeSees(u.ID, string(u.Role), gi.depts[e.InfraID]) {
 		return downtimeEntry{}, errFeedNotFound
 	}
-	return e, nil
+	one := []downtimeEntry{e}
+	h.fillProduction(ctx, one)
+	return one[0], nil
 }
 
 // DowntimeBriefWeb: GET /downtime/{id}/brief – Kurzansicht unter der Zeile (nur neuer Rahmen).

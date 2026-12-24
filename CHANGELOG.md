@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.397] – 2026-12-24
+
+### Neu
+- Stillstände zeigen die Produktionszeit und daneben die Dauer nach Uhrzeit (Auswertung, Liste, Lesebereich, CSV-Export, Folie „Statistik Stillstände“).
+- Störungen, Tickets und Aufträge zeigen in der Detail- und Kurzansicht Produktionszeit und Dauer nach Uhrzeit von der Meldung bis zur Erledigung.
+
+### Geändert
+- Die Folie „Statistik Stillstände“ und die Startseiten-Liste „Laufende Stillstände“ rechnen in Produktionszeit; Stillstände ganz außerhalb davon zählt die Folie nicht.
+
 ## [0.82.396] – 2026-12-24
 
 ### Sicherheit
@@ -138,6 +147,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 
 - Klassischer Rahmen: Die Kopfleiste hat links die Verlaufspfeile; bei wenig Platz blenden sie sich als Erstes aus.
+
 ## [0.82.381] – 2026-12-23
 
 ### Neu
@@ -151,11 +161,13 @@ im Kapitel „Versionen & Updates“ an.
 
 - Designer-Übernahme: Vorlagen, die der Designer nicht bearbeiten kann (zum Beispiel Ableitungen), gelten nie als übernommen, auch wenn sie schon Kennungen tragen; so lassen sich die alten Editoren nicht ausblenden, solange eine Vorlage nur dort zu bearbeiten ist.
 - Designer-Übernahme: Ein Dokument ohne Revision hält die Übernahme nicht mehr auf.
+
 ## [0.82.380] – 2026-12-23
 
 ### Neu
 
 - Telegram-Bot mit Firmenlogo: Das Firmenlogo schickt der Bot einmal zur Begrüßung – nach dem Koppeln und bei /start oder /hilfe ohne Kopplung, nie bei Hinweisen. Unter Verwaltung → Messenger lässt sich das mit „Firmenlogo im Bot senden“ ausschalten; ohne Logo oder bei einem Fehler bleibt es beim Text.
+
 ## [0.82.378] – 2026-12-23
 
 ### Neu
@@ -363,7 +375,6 @@ im Kapitel „Versionen & Updates“ an.
 - Widget „Aktuelle Vorgänge“: Die aufgeklappte Zeile sieht jetzt aus wie im Leitstand bei den Vorgängen (gleiche Fläche, markierte Zeile, „Zuweisen“ bei Vorgängen ohne Zuständigen, „Fertigstellen“ und „Zuweisen“ ohne Recht ausgegraut statt versteckt).
 - Alle aufgeklappten Zeilen (Leitstand und Widgets) nutzen dieselbe Fläche. Vorgänge mit Schweregrad oder Priorität hoch/kritisch werden jetzt auch auf den Board-Karten eingefärbt; die Farbe ist standardmäßig das Rot des Farbschemas, und unter Server-Einstellungen › Erscheinungsbild lässt sich die Stärke (Transparenz, 5–60 %) neben der Farbe einstellen.
 
-
 ## [0.82.356] – 2026-12-22
 
 ### Neu
@@ -378,6 +389,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 
 - Ableitungen der Firmenvorlage, Firmenvorlagen mit gesperrten Teilen und Dokumente mit mehreren Mastern öffnen weiter im bisherigen Editor.
+
 ## [0.82.355] – 2026-12-22
 
 ### Neu
@@ -971,6 +983,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Die Stammabteilung eines Administrators ist jetzt eine echte Grenze (im Modus „on“ von `rights.admin_home`): Sie gilt auch für Schreibwege, die Schnittstelle, KI-Zugang, Copilot sowie Lager und Messmittel, nicht nur für Seiten und Listen. Fremde Abteilungen gibt nur die Kennwort-Freigabe in der Oberfläche frei; ein Listenfilter auf eine fremde Abteilung zeigt den Hinweis „Freigabe nötig“. Die Stammabteilung eines Administrators ändert nur noch die Benutzerverwaltung mit frischer Kennwort-Bestätigung. Im Modus „report“ ändert sich nichts.
 - Nachbesserung zur Grenze: Das Umhängen, Wiederbeleben und Löschen einer Abteilung im Bereich der Stammabteilung eines Administrators verlangt eine frische Kennwort-Bestätigung (Kennwortfeld im Formular); die eigene Stammabteilung samt übergeordneten Abteilungen löst ein Administrator nie selbst auf (auch nicht mit Kennwort), eine Stammabteilung wird erst gelöscht, wenn ihre Administratoren umgesetzt sind, und ein Administrator mit Stammabteilung ändert die eines anderen nur innerhalb seiner eigenen Grenze, auch die Zyklusprüfung der Abteilungen – Prüfung und Schreiben laufen dabei unter einer gemeinsamen Sperre. Eine stillgelegte Stammabteilung sperrt die Sicht statt alles freizugeben, ein nicht lesbarer Schalter gilt im Zweifel als „on“, und eine nicht auflösbare Abteilung eines Datensatzes sperrt (nie „abteilungslos“). Lagerbewegungen, Zeitbuchungen, Ansichtsrechte (jetzt geschnitten, nicht nur ersetzt), Abteilungsdokumente, Schicht-PDF, die PDH-App, die Karte am Leitstand, Dateien (Sicht-Zwischenspeicher je Freigabe) und das Rechte-Tor der Schnittstelle halten die Stammabteilung ein; Beteiligt-Sein hebt sie nicht auf; beim Anlegen über die Schnittstelle werden Anlage und Abteilung im Inhalt geprüft, auch bei tief verschachteltem oder unlesbarem Inhalt. Freigaben enden mit ihrem echten Ablauf, beim Abmelden und bei Kennwort- oder Rollenwechsel. Im Modus „report“ treffen Rechteprüfung am Datensatz, Schnittstelle (mit Inhaltsprüfung), Abteilungsbaum und Stammabteilung dieselbe Entscheidung, aber nur protokolliert; gefilterte Listen und Live-Verbindungen zeigt er nicht an. Ein Administrator mit Stammabteilung ändert die eines anderen nur mit bisheriger und konkreter neuer Abteilung in der eigenen Grenze (Leeren geht nicht, auch beim Vergeben der Rolle); in Listen gilt ein Datensatz mit ungeklärter Abteilung als gesperrt. Nicht erfasst bleiben Grafana, pgAdmin, n8n, code-server, das Host-Terminal, ein zweites Administratorkonto ohne Stammabteilung, eine eigene Rolle mit allen Rechten und bereits geöffnete Live-Verbindungen; das steht ehrlich im Handbuch.
+
 ## [0.82.287] – 2026-12-19
 
 ### Sicherheit
@@ -1419,6 +1432,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 - Wartungs- und Zeitprotokolle erzeugen ihr Aussehen jetzt aus der freigegebenen Revision des Firmendokuments (Verwaltung › Formulare). Jedes Protokoll merkt sich Dokument und Revision, und das freigegebene PDF trägt eine Prüfsumme.
 - Unter Formulare › Einstellungen lässt sich ein Rückfall einschalten, der Protokolle wieder mit der mitgelieferten Vorlage erzeugt.
+
 ## [0.82.237] – 2026-12-17
 
 ### Neu

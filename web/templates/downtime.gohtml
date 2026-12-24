@@ -29,7 +29,8 @@
 {{define "dt-report"}}
 <div class="dt-kpis">
   <div class="dt-kpi"><b>{{.Total}}</b><span>Stillstände</span></div>
-  <div class="dt-kpi"><b>{{if .Duration}}{{.Duration}}{{else}}–{{end}}</b><span>Gesamtdauer</span></div>
+  <div class="dt-kpi"><b>{{if .Duration}}{{.Duration}}{{else}}–{{end}}</b><span>{{if .WorkTime}}Produktionszeit{{else}}Gesamtdauer{{end}}</span></div>
+  {{if .WorkTime}}<div class="dt-kpi"><b>{{if .Clock}}{{.Clock}}{{else}}–{{end}}</b><span>Dauer nach Uhrzeit</span></div>{{end}}
   <div class="dt-kpi"><b>{{.Running}}</b><span>laufend</span></div>
   {{if .WorkTime}}<div class="dt-kpi"><b>{{if .Share}}{{.Share}}{{else}}–{{end}}</b><span>Anteil an der Arbeitszeit ({{.Planned}} geplant)</span></div>{{end}}
 </div>
@@ -38,8 +39,8 @@
 <div class="card">
   {{if .Rows}}
   <div style="overflow-x:auto"><table class="table">
-    <thead><tr><th>Grund</th><th>Anzahl</th><th>Gesamtdauer</th><th>Ø Dauer</th>{{if .WorkTime}}<th title="Dauer im Verhältnis zur geplanten Arbeitszeit der gewählten Anlagen">Anteil an der Arbeitszeit</th>{{end}}<th>Anteil</th></tr></thead>
-    <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td>{{.Count}}</td><td>{{.Duration}}</td><td>{{.Avg}}</td>{{if $.WorkTime}}<td>{{.Share}}</td>{{end}}<td><div class="dt-bar" title="{{.Pct}} %"><span style="width:{{.Pct}}%"></span></div></td></tr>{{end}}</tbody>
+    <thead><tr><th>Grund</th><th>Anzahl</th><th>{{if .WorkTime}}Produktionszeit{{else}}Gesamtdauer{{end}}</th>{{if .WorkTime}}<th>Nach Uhrzeit</th>{{end}}<th>Ø Dauer</th>{{if .WorkTime}}<th title="Dauer im Verhältnis zur geplanten Arbeitszeit der gewählten Anlagen">Anteil an der Arbeitszeit</th>{{end}}<th>Anteil</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td>{{.Count}}</td><td>{{.Duration}}</td>{{if $.WorkTime}}<td>{{.Clock}}</td>{{end}}<td>{{.Avg}}</td>{{if $.WorkTime}}<td>{{.Share}}</td>{{end}}<td><div class="dt-bar" title="{{.Pct}} %"><span style="width:{{.Pct}}%"></span></div></td></tr>{{end}}</tbody>
   </table></div>
   {{else}}<div class="rec-sub" style="padding:8px 0">Im gewählten Zeitraum wurden keine Stillstände erfasst.</div>{{end}}
 </div>
@@ -114,6 +115,6 @@
   <td data-col="status"><span class="badge {{.StateClass}}">{{t .StateKey}}</span></td>
   <td data-col="beginn" style="font-size:12px;white-space:nowrap">{{.StartText}}</td>
   <td data-col="ende" style="font-size:12px;white-space:nowrap">{{with .EndText}}{{.}}{{else}}<span class="mt-muted">–</span>{{end}}</td>
-  <td data-col="dauer" style="font-size:12px;white-space:nowrap">{{.Duration}}</td>
+  <td data-col="dauer" style="font-size:12px;white-space:nowrap">{{if .HasProd}}{{.ProdDuration}}<div class="rec-sub">{{t "Uhrzeit"}}: {{.Duration}}</div>{{else}}{{.Duration}}{{end}}</td>
 </tr>{{end}}
 {{define "scripts"}}{{if .Downtime}}{{template "work-style"}}{{end}}{{end}}

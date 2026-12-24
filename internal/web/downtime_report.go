@@ -48,10 +48,18 @@ func (h *Handler) downtimeStats(ctx context.Context, days int, ids []string) (*t
 	if len(ids) == 0 {
 		ids = []string{}
 	}
-	rows, err := ds.StatsByReason(ctx, ids, downtimeSince(days, time.Now()))
+	now := time.Now()
+	since := downtimeSince(days, now)
+	ivs, err := ds.IntervalsSince(ctx, ids, since)
 	if err != nil {
 		return nil, err
 	}
+	work, _, err := h.downtimeWork(ctx, ids, since, now)
+	if err != nil {
+		return nil, err
+	}
+	// wie die Auswertung: gezählt wird die Produktionszeit, daneben die Dauer nach Uhrzeit
+	agg, clock := aggregateDowntime(ivs, work, true), aggregateDowntime(ivs, work, false)
 	running, err := ds.RunningCount(ctx, ids)
 	if err != nil {
 		return nil, err
@@ -63,7 +71,7 @@ func (h *Handler) downtimeStats(ctx context.Context, days int, ids []string) (*t
 	var cnt int
 	var total float64
 	var minutes, counts []float64
-	for i, x := range rows {
+	for i, x := range agg.Reasons {
 		cnt += x.Count
 		total += x.Minutes
 		if i < 8 { // das Diagramm zeigt die acht längsten Gründe
@@ -75,15 +83,35 @@ func (h *Handler) downtimeStats(ctx context.Context, days int, ids []string) (*t
 	st.Numbers = append(st.Numbers,
 		terminalStatNum{"Laufende Stillstände", fmt.Sprint(running)},
 		terminalStatNum{"Stillstände (" + period + ")", fmt.Sprint(cnt)},
-		terminalStatNum{"Gesamtdauer", downtimeDuration(total)})
+		terminalStatNum{"Produktionszeit", downtimeDuration(total)},
+		terminalStatNum{"Dauer nach Uhrzeit", downtimeDuration(clock.Minutes)})
 	// Das Diagramm zeigt nur die erste Reihe (Einheit min): Minuten je Grund; die Anzahl steht an der Beschriftung.
 	st.Series = []terminalStatSeries{{Name: "Minuten je Grund", Values: minutes}, {Name: "Anzahl", Values: counts}}
 	return st, nil
 }
 
+// downtimeWork: Produktionszeit je Anlage im Zeitraum; noPlan zählt die Anlagen ohne eigene oder geerbte Zeiten.
+func (h *Handler) downtimeWork(ctx context.Context, ids []string, since, now time.Time) (work map[string]plantWork, noPlan int, err error) {
+	plans, err := h.loadWorkPlans(ctx, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	h.applyCalendar(ctx, plans, since, now)
+	work = map[string]plantWork{}
+	for _, id := range ids {
+		p := plans[id]
+		work[id] = plantWork{Has: true, Iv: p.intervals(since, now, workLocation)}
+		if !p.Defined {
+			noPlan++
+		}
+	}
+	return work, noPlan, nil
+}
+
 // ── Seite /downtime ──────────────────────────────────────────────────────
 
 type downtimeRow struct {
+	Clock    string // Dauer nach Uhrzeit (nur in der Produktionszeit-Ansicht)
 	Name     string
 	Count    int
 	Duration string
@@ -109,6 +137,7 @@ type downtimeChoice struct {
 // DowntimePageData: Daten von downtime.gohtml.
 type DowntimePageData struct {
 	BaseData
+	Clock    string // Dauer nach Uhrzeit
 	Days     int
 	DayOpts  []downtimeChoice
 	Infra    string
@@ -228,20 +257,12 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 			}
 			d.Running, _ = ds.RunningCount(ctx, ids)
 			// Arbeitszeit je Anlage (wie plantWorkIntervals, mit dem Wissen, ob es überhaupt Zeiten gibt)
-			work := map[string]plantWork{}
-			plans, err := h.loadWorkPlans(ctx, ids)
+			var work map[string]plantWork
+			work, d.NoPlan, err = h.downtimeWork(ctx, ids, since, now)
 			if err != nil {
 				componentLog("stillstand").Error().Err(err).Msg("arbeitszeiten laden")
 				http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 				return
-			}
-			h.applyCalendar(ctx, plans, since, now)
-			for _, id := range ids {
-				p := plans[id]
-				work[id] = plantWork{Has: true, Iv: p.intervals(since, now, workLocation)}
-				if !p.Defined {
-					d.NoPlan++
-				}
 			}
 			a := aggregateDowntime(ivs, work, d.WorkTime)
 			d.Total = a.Count
@@ -253,10 +274,21 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 			if d.WorkTime && a.Planned > 0 {
 				d.Share = downtimeShare(a.WorkMinutes, a.Planned)
 			}
+			clockByReason := map[string]float64{}
+			if d.WorkTime {
+				c := aggregateDowntime(ivs, work, false)
+				d.Clock = downtimeDuration(c.Minutes)
+				for _, x := range c.Reasons {
+					clockByReason[x.Name] = x.Minutes
+				}
+			}
 			for _, x := range a.Reasons {
 				row := downtimeRow{Name: x.Name, Count: x.Count, Duration: downtimeDuration(x.Minutes), Avg: downtimeDuration(x.Minutes / float64(x.Count)), Share: "–"}
 				if a.Minutes > 0 {
 					row.Pct = int(x.Minutes/a.Minutes*100 + 0.5)
+				}
+				if d.WorkTime {
+					row.Clock = downtimeDuration(clockByReason[x.Name])
 				}
 				if d.WorkTime && a.Planned > 0 {
 					row.Share = downtimeShare(x.WorkMinutes, a.Planned)
@@ -386,7 +418,7 @@ func (h *Handler) downtimeFramed(w http.ResponseWriter, r *http.Request, d *Down
 				}
 				sum := 0.0
 				for _, e := range g.Items {
-					sum += e.Minutes()
+					sum += e.ProdMin
 				}
 				g.Sum = downtimeDuration(sum)
 			}

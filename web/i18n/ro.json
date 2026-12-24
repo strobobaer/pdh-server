@@ -6862,5 +6862,8 @@
  "Jetzt aufräumen? Abgelaufene Mails werden dabei verworfen bzw. gelöscht.": "Curățați acum? E-mailurile expirate vor fi respinse sau șterse.",
  "Jetzt aufräumen": "Curăță acum",
  "Mails gesperrter Adressen oder Domains werden verworfen, ohne dass etwas gespeichert wird. Eine Domain sperren Sie mit „firma.de“.": "E-mailurile de la adrese sau domenii blocate sunt respinse fără a se salva nimic. Blocați un domeniu introducând „firma.ro”.",
- "Keine Absender gesperrt.": "Niciun expeditor blocat."
+ "Keine Absender gesperrt.": "Niciun expeditor blocat.",
+  "Produktionszeit": "Timp de producție",
+  "Dauer nach Uhrzeit": "Durată după ceas",
+  "Produktionszeit (Minuten)": "Timp de producție (minute)"
 }

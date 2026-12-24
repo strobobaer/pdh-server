@@ -417,8 +417,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 11. **Produktionszeit – als Nächstes bauen** (Anwender 24.12.2026, Entwurf
     `2026-12-24-produktionszeit-design.md` bestätigt): vier Pakete – Produktionszeit samt Vorgabe und Feiertagen
     mit „Ausnahmen kopieren“, Grafana, Zeitbuchungen mit Faktoren, Kennzeichen „geplant“. **Stand:** 0.82.395 (Feiertage,
-    Vorgabe, Ausnahmen kopieren, Stillstandsauswertung) fertig; als Nächstes Paket 1b (Anzeige „Produktionszeit“ neben
-    der Dauer nach Uhrzeit an Stillständen und Vorgängen).
+    Vorgabe, Ausnahmen kopieren, Stillstandsauswertung) fertig; 0.82.397 zeigt Produktionszeit und Dauer nach Uhrzeit an
+    Stillständen und Vorgängen; als Nächstes Paket 2 (Grafana-Dashboards auf Produktionszeit).
 
 Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
 `/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).

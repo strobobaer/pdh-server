@@ -15,6 +15,7 @@
     <dt>{{t "Anlage"}}</dt><dd>{{if .InfraName}}{{.InfraName}}{{else}}<span class="mt-muted">{{t "keine"}}</span>{{end}}</dd>
     <dt>{{t "Zuständig"}}</dt><dd>{{if .Who}}{{.Who}}{{else}}<span class="wa-brief-nobody">{{t "niemand"}}</span>{{end}}</dd>
     <dt>{{t "Gemeldet"}}</dt><dd>{{.Created}}</dd>
+    {{with .Dur}}<dt>{{t "Produktionszeit"}}</dt><dd>{{.Production}}</dd><dt>{{t "Dauer nach Uhrzeit"}}</dt><dd>{{.Clock}}</dd>{{end}}
     {{if .HasDue}}<dt>{{t "Termin"}}</dt><dd{{if .Overdue}} class="mt-red"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">{{t "kein Termin"}}</span>{{end}}</dd>{{end}}{{if .WaitReason}}<dt>{{t "Wartegrund"}}</dt><dd>{{.WaitReason}}</dd>{{end}}
   </dl>
   {{if .Desc}}<p class="wa-brief-desc">{{.Desc}}</p>{{else}}<p class="rec-sub wa-brief-desc">{{t "Keine Beschreibung"}}</p>{{end}}
