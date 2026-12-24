@@ -96,7 +96,7 @@ reader_pw="$(env_get PDH_GRAFANA_DB_PASSWORD "$grafana_env")"; reader_pw="${read
 
 # ── Nur-Lese-Benutzer in Postgres ─────────────────────────────
 if [[ $db_local -eq 1 ]] && id postgres >/dev/null 2>&1 && command -v psql >/dev/null; then
-    log "Lege den Nur-Lese-Benutzer pdh_grafana an (als Postgres-Superuser)"
+    log "Lege die Nur-Lese-Benutzer pdh_grafana, pdh_stat und pdh_stat_person an (als Postgres-Superuser)"
     # Das Kennwort geht über die Eingabe, nie als Argument (Prozessliste, Protokoll)
     pw_sql="${reader_pw//\\/\\\\}"
     pw_sql="${pw_sql//\'/\\\'}"
@@ -129,6 +129,21 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+-- Statistik-Rollen („PDH Statistik“ und „PDH Personen“): nur die Sichten ihres Schemas; die Leserechte
+-- darauf vergibt das PDH beim Start (internal/core/grafanadb/statroles.go)
+SELECT format('CREATE ROLE pdh_stat LOGIN PASSWORD %L', :'pw') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pdh_stat') \gexec
+SELECT format('CREATE ROLE pdh_stat_person LOGIN PASSWORD %L', :'pw') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pdh_stat_person') \gexec
+SELECT format('ALTER ROLE pdh_stat LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE CONNECTION LIMIT 12', :'pw') \gexec
+SELECT format('ALTER ROLE pdh_stat_person LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE CONNECTION LIMIT 12', :'pw') \gexec
+ALTER ROLE pdh_stat SET default_transaction_read_only = on;
+ALTER ROLE pdh_stat SET statement_timeout = '15s';
+ALTER ROLE pdh_stat SET idle_in_transaction_session_timeout = '30s';
+ALTER ROLE pdh_stat SET search_path = stat;
+ALTER ROLE pdh_stat_person SET default_transaction_read_only = on;
+ALTER ROLE pdh_stat_person SET statement_timeout = '15s';
+ALTER ROLE pdh_stat_person SET idle_in_transaction_session_timeout = '30s';
+ALTER ROLE pdh_stat_person SET search_path = stat_person;
+SELECT format('GRANT CONNECT ON DATABASE %I TO pdh_stat, pdh_stat_person', :'db') \gexec
 SQL
     } | (cd / && runuser -u postgres -- psql -v ON_ERROR_STOP=1 -q -d "$db_name" -v db="$db_name" -v owner="$db_user")
 else

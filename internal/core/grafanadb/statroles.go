@@ -47,23 +47,31 @@ func ensureSchemaReader(ctx context.Context, db *pgxpool.Pool, role, schema, pas
 		verb, role, password).Scan(&stmt); err != nil {
 		return err
 	}
-	if _, err := db.Exec(ctx, stmt); err != nil {
-		return fmt.Errorf("statistik-leserolle %s: %w", role, err)
+	// Ohne CREATEROLE legt der Datenbank-Administrator die Rolle samt Einstellungen an
+	// (scripts/install-grafana.sh); das PDH vergibt dann nur die Leserechte auf sein Schema.
+	_, alterErr := db.Exec(ctx, stmt)
+	if alterErr != nil && !exists {
+		return fmt.Errorf("statistik-leserolle %s (als Datenbank-Administrator anlegen: sudo bash scripts/install-grafana.sh): %w", role, alterErr)
 	}
 	var grant string
 	if err := db.QueryRow(ctx, `SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), $1::text)`, role).Scan(&grant); err != nil {
 		return err
 	}
 	_, _ = db.Exec(ctx, grant) // Datenbankrecht ist bei den meisten Installationen schon über PUBLIC da
-	stmts := []string{
-		fmt.Sprintf(`ALTER ROLE %s SET default_transaction_read_only = on`, role),
-		fmt.Sprintf(`ALTER ROLE %s SET statement_timeout = '15s'`, role),
-		fmt.Sprintf(`ALTER ROLE %s SET idle_in_transaction_session_timeout = '30s'`, role),
-		fmt.Sprintf(`ALTER ROLE %s SET search_path = %s`, role, schema),
+	var stmts []string
+	if alterErr == nil {
+		stmts = []string{
+			fmt.Sprintf(`ALTER ROLE %s SET default_transaction_read_only = on`, role),
+			fmt.Sprintf(`ALTER ROLE %s SET statement_timeout = '15s'`, role),
+			fmt.Sprintf(`ALTER ROLE %s SET idle_in_transaction_session_timeout = '30s'`, role),
+			fmt.Sprintf(`ALTER ROLE %s SET search_path = %s`, role, schema),
+		}
+	}
+	stmts = append(stmts,
 		fmt.Sprintf(`GRANT USAGE ON SCHEMA %s TO %s`, schema, role),
 		fmt.Sprintf(`GRANT SELECT ON ALL TABLES IN SCHEMA %s TO %s`, schema, role),
 		fmt.Sprintf(`ALTER DEFAULT PRIVILEGES IN SCHEMA %s GRANT SELECT ON TABLES TO %s`, schema, role),
-	}
+	)
 	for _, q := range stmts {
 		if _, err := db.Exec(ctx, q); err != nil {
 			return fmt.Errorf("statistik-leserolle %s: %w", role, err)

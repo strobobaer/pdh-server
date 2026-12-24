@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.388] – 2026-12-24
+
+### Behoben
+
+- Statistik: Die Dashboards mit der Datenquelle „PDH Statistik“ blieben leer, wenn der Datenbankbenutzer des PDH keine Benutzer anlegen darf. Die Einrichtung (`install-grafana.sh`) legt die Statistik-Benutzer jetzt selbst an.
+
 ## [0.82.387] – 2026-12-24
 
 ### Neu
