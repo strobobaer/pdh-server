@@ -35,7 +35,11 @@ func TestUUIDv7Policy(t *testing.T) {
 		  AND c.column_name = 'id'
 		  AND (c.data_type <> 'uuid' OR COALESCE(c.column_default, '') <> 'pdh_uuid_v7()')
 		  -- Altbestand vor 122 mit Zahlenfolge (nur intern, nie nach außen gegeben)
-		  AND c.table_name NOT IN ('password_history', 'record_change_queue')`)
+		  AND c.table_name NOT IN ('password_history', 'record_change_queue')
+		  -- Ausnahmen (Anwender 24.12.2026): fortlaufende Zähler in reinen Verlaufs- und Messwerttabellen (Umbau
+		  -- schriebe alle Zeilen um) und Tabellen mit genau einer Zeile und fester Kennung
+		  AND c.table_name NOT IN ('sync_outbox', 'datanet_events', 'energy_readings', 'energy_export_runs', 'messenger_log')
+		  AND c.table_name NOT IN ('company_profile', 'code_sign_keys', 'pipinet_ca_keys')`)
 	if err != nil {
 		t.Fatal(err)
 	}

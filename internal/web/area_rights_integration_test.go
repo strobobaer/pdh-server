@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -17,10 +18,13 @@ import (
 
 func TestAreaRightsMigration(t *testing.T) {
 	e := newATEnv(t)
-	in := "'" + strings.Join(areaPermKeys(), "','") + "'"
-	if n := mustInt(e, `SELECT count(*) FROM permissions WHERE key IN (`+in+`) AND category = $1`, areaPermCategory); n != 10 {
-		t.Fatalf("Rechte: %d, want 10", n)
+	all := "'" + strings.Join(areaPermKeys(), "','") + "'"
+	if n := mustInt(e, `SELECT count(*) FROM permissions WHERE key IN (`+all+`) AND category = $1`, areaPermCategory); n != len(areaPermKeys()) {
+		t.Fatalf("Rechte: %d, want %d", n, len(areaPermKeys()))
 	}
+	// Migration 315 legt die damaligen Bereiche an; „Design“ kam mit 438 und eigener Vergabe dazu.
+	keys := slices.DeleteFunc(areaPermKeys(), func(k string) bool { return k == "bereich.design" })
+	in := "'" + strings.Join(keys, "','") + "'"
 	// Die Datei läuft in einer zurückgerollten Transaktion noch einmal auf einem Stand ohne
 	// die Rechte: jede Rolle (auch „terminal“) bekommt alle, nur der Bildschirmschoner keines.
 	sqlText, err := os.ReadFile("../../migrations/315_area_rights.up.sql")
@@ -122,10 +126,10 @@ func TestAreaRightsNewRole(t *testing.T) {
 	}
 	in := "'" + strings.Join(areaPermKeys(), "','") + "'"
 	if n := mustInt(e.atEnv, `SELECT count(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id
-		JOIN permissions p ON p.id = rp.permission_id WHERE r.key = $1 AND p.key IN (`+in+`) AND rp.department_id IS NULL`, key); n != 10 {
-		t.Errorf("neue Rolle: %d Bereichsrechte, want 10", n)
+		JOIN permissions p ON p.id = rp.permission_id WHERE r.key = $1 AND p.key IN (`+in+`) AND rp.department_id IS NULL`, key); n != len(areaPermKeys()) {
+		t.Errorf("neue Rolle: %d Bereichsrechte, want %d", n, len(areaPermKeys()))
 	}
-	if n := mustInt(e.atEnv, `SELECT count(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.key = $1`, key); n != 10 {
-		t.Errorf("neue Rolle hat %d Rechte, want nur die 10 Bereiche", n)
+	if n := mustInt(e.atEnv, `SELECT count(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.key = $1`, key); n != len(areaPermKeys()) {
+		t.Errorf("neue Rolle hat %d Rechte, want nur die %d Bereiche", n, len(areaPermKeys()))
 	}
 }

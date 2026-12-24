@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.391] – 2026-12-24
+
+### Behoben
+
+- Datensicherung: Sicherungen von vor Version 0.82.319 lassen sich wieder zurückspielen; die damals am Benutzer hinterlegten Karten kommen als angelernte Karten mit.
+
+### Sicherheit
+
+- Bildschirmschoner: Wird an einer freigegebenen Folie Textfarbe, Hintergrundfarbe oder Schrift ohne das Freigaberecht geändert, ist die Freigabe wieder aufgehoben.
+- Die Systemrollen „Terminal“ und „Bildschirmschoner“ verlieren die versehentlich mitvergebenen Rechte für Messenger-Kanäle und die Wahl der Startseite.
+
 ## [0.82.390] – 2026-12-24
 
 ### Behoben

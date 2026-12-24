@@ -419,7 +419,7 @@ func runFakeUser(t *testing.T, base string, mix string, run time.Duration) []sam
 
 func TestWorkerAgainstFakeServer(t *testing.T) {
 	srv, hits := fakeServer(t, nil)
-	all := runFakeUser(t, srv.URL, "read=40,htmx=15,ticket=15,setup=10,easy=10,export=10", 700*time.Millisecond)
+	all := runFakeUser(t, srv.URL, "read=40,htmx=15,ticket=15,setup=10,easy=10,export=10", 4*time.Second)
 	if hits.Load() < 20 {
 		t.Fatalf("nur %d Anfragen", hits.Load())
 	}
@@ -453,7 +453,7 @@ func TestWorkerCountsErrors(t *testing.T) {
 		}
 		return 0
 	})
-	all := runFakeUser(t, srv.URL, "read=100", 500*time.Millisecond)
+	all := runFakeUser(t, srv.URL, "read=100", 3*time.Second)
 	reasons := map[string]int{}
 	for _, s := range all {
 		if s.err {

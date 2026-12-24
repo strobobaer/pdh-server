@@ -432,6 +432,7 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 						OR task_range IS DISTINCT FROM $18 OR task_until IS DISTINCT FROM NULLIF($19, '')::date
 						OR year_mode IS DISTINCT FROM $20 OR only_active IS DISTINCT FROM $21
 						OR shift_plan_id IS DISTINCT FROM NULLIF($22, '')::uuid
+						OR text_bg IS DISTINCT FROM $24 OR text_fg IS DISTINCT FROM $25 OR text_font IS DISTINCT FROM $26
 					THEN false ELSE screensaver_release END
 			FROM (SELECT screensaver_release AS was FROM terminal_slides WHERE id = $1::uuid FOR UPDATE) prev
 			WHERE id = $1::uuid

@@ -142,8 +142,8 @@ func TestAppWorkList(t *testing.T) {
 		e := newAppWorkEnv(t)
 		e.seed()
 		order, _ := e.workList()
-		// Wartung (morgen), Ticket (in 3 Tagen), ohne Fälligkeit: Störung (hoch) vor Aufgabe (mittel)
-		if strings.Join(order, ",") != "Wartung,Ticket,Stoerung,Aufgabe" {
+		// Dringendes oben (0.82.366): Störung (hoch) zuerst, dann Wartung (morgen), Ticket (in 3 Tagen), Aufgabe (ohne Fälligkeit)
+		if strings.Join(order, ",") != "Stoerung,Wartung,Ticket,Aufgabe" {
 			t.Errorf("reihenfolge: %v", order)
 		}
 	})
