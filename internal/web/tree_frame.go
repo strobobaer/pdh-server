@@ -27,6 +27,9 @@ type treeLeaf struct {
 	// Done: abgeschlossen (grün, Klasse is-done); NoCount: steht im Baum, zählt aber
 	// an keinem Knoten mit (gerade gelöste Vorgänge in der offenen Ansicht).
 	Done, NoCount bool
+	// Direct: der Klick öffnet immer die Seite des Datensatzes, auch wenn er als Zeile in der
+	// Liste steht (sonst klappt pdh-tree.js die Zeile auf).
+	Direct bool
 	// Alt: zweiter, kleiner Verweis rechts am Blatt (z. B. „Alter Editor“ im Design-Baum); AltTitle = Tooltip und Name.
 	Alt, AltTitle string
 }

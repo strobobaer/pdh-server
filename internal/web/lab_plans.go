@@ -39,6 +39,8 @@ type labFeatureForm struct {
 
 // LabPlanData: Seite „Prüfpläne“ (Liste) und Formular eines Plans.
 type LabPlanData struct {
+	// Editing: neuer Rahmen, der Stift (?edit=1) hat das Formular geöffnet (lab_plan.gohtml).
+	Editing bool
 	BaseData
 	Plans              []labPlanRec
 	P                  labPlanRec
@@ -218,7 +220,7 @@ func (h *Handler) LabPlanPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	d := LabPlanData{New: creating, Msg: q.Get("msg"), Err: q.Get("fehler")}
+	d := LabPlanData{New: creating, Msg: q.Get("msg"), Err: q.Get("fehler"), Editing: q.Get("edit") == "1"}
 	d.P = labPlanRec{EvalMode: lab.ModeEach, MinCpk: lab.DefaultMinCpk, Active: true}
 	var feats []lab.Feature
 	if !creating {
@@ -457,9 +459,11 @@ func (h *Handler) LabPlanSaveWeb(w http.ResponseWriter, r *http.Request) {
 	fail := func(msg string) {
 		target := "/lab/plans/new"
 		if !creating {
-			target = "/lab/plans/" + id
+			target = "/lab/plans/" + id + "?edit=1&" // Fehler beim Speichern: im Formular bleiben
+		} else {
+			target += "?"
 		}
-		http.Redirect(w, r, target+"?fehler="+url.QueryEscape(msg), http.StatusSeeOther)
+		http.Redirect(w, r, target+"fehler="+url.QueryEscape(msg), http.StatusSeeOther)
 	}
 	if h.db == nil || (!creating && (!bareUUIDRe.MatchString(id) || !h.labPlanCan(r, permLabEdit, id))) || (creating && !h.hasPerm(r, permLabEdit)) {
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)

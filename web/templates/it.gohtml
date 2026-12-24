@@ -72,7 +72,7 @@
     <thead><tr><th>Asset</th><th>Typ</th><th>IP / Hostname</th><th>Standort</th><th>Status</th></tr></thead>
     <tbody>
     {{range .Assets}}
-    <tr data-rx data-rx-title="{{.Name}}" data-rx-view="/it/{{.ID}}" data-rx-edit="/it/{{.ID}}">
+    <tr data-rx data-rx-title="{{.Name}}" data-rx-view="/it/{{.ID}}" data-rx-edit="/it/{{.ID}}{{if $.NewFrame}}?edit=1{{end}}">
       <td>
         <div style="font-weight:500">{{.Name}}</div>
         {{if .InfraName}}<div style="font-size:11px;color:var(--accent)">{{.InfraName}}</div>{{end}}

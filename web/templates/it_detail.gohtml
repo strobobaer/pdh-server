@@ -74,12 +74,12 @@
         </table>
       </div>
       {{end}}
-      {{if $.CanNetEdit}}
+      {{if $.CanNetEdit}}{{if or $.Editing (not $.NewFrame)}}
       <form method="POST" action="/it/{{$.Asset.ID}}/net-grace" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 0">
         <label class="form-label" for="it-grace" style="margin:0">Eigene Karenz (Minuten)</label>
         <input id="it-grace" type="number" name="minutes" class="form-input" min="1" max="1440" value="{{.GraceOwn}}" placeholder="leer = Kategorie bzw. allgemein" style="width:250px;max-width:100%">
         <button type="submit" class="btn btn-small" title="Leer lassen und speichern, um den eigenen Wert zu entfernen"><i class="ti ti-clock-check"></i> Speichern</button>
-      </form>
+      </form>{{end}}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         <form method="POST" action="/it/{{$.Asset.ID}}/net-monitor" style="margin:0">
           <input type="hidden" name="on" value="{{if .Monitored}}0{{else}}1{{end}}">
@@ -121,7 +121,7 @@
     </div>
 
     <!-- Bearbeiten -->
-    <div class="card">
+    {{if or .Editing (not .NewFrame)}}<div class="card">
       <div class="card-title">Bearbeiten</div>
       <form method="POST" action="/it/{{.Asset.ID}}/edit-web">
         <div class="form-group">
@@ -204,7 +204,8 @@
         </div>
         {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Style" "width:100%;justify-content:center")}}
       </form>
-    </div>
+      {{if .NewFrame}}<a class="btn" href="/it/{{.Asset.ID}}" style="margin-top:8px;width:100%;justify-content:center">{{t "Abbrechen"}}</a>{{end}}
+    </div>{{end}}
   </div>
 </div>
 {{end}}

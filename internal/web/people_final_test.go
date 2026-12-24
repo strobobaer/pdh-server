@@ -88,11 +88,11 @@ func TestPeopleInactiveLeafKeepsFilter(t *testing.T) {
 	for _, l := range d1.Leaves {
 		switch l.ID {
 		case "u1":
-			if l.URL != "/users?open=u1" {
+			if l.URL != "/users/u1" {
 				t.Errorf("aktive Person: %s", l.URL)
 			}
 		case "u2":
-			if !strings.Contains(l.URL, "open=u2") || !strings.Contains(l.URL, "inactive=1") {
+			if l.URL != "/users/u2?inactive=1" {
 				t.Errorf("deaktivierte Person ohne inactive=1: %s", l.URL)
 			}
 		}

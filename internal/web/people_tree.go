@@ -167,10 +167,10 @@ func buildPeopleTree(depts []deptView, people []peopleRow, sel peopleFrame, canO
 	}
 	n := 0
 	for _, p := range people {
-		leaf := treeLeaf{ID: p.ID, Title: p.Name, URL: "/users?open=" + url.QueryEscape(p.ID), Icon: "ti-user", Note: p.Role}
+		leaf := treeLeaf{ID: p.ID, Title: p.Name, URL: "/users/" + url.PathEscape(p.ID), Direct: true, Icon: "ti-user", Note: p.Role}
 		if !p.Active {
 			leaf.IconTone = "muted"
-			leaf.URL += "&inactive=1" // die Liste zeigt Deaktivierte nur so – der Link behält den Filter
+			leaf.URL += "?inactive=1" // der Baum zeigt Deaktivierte nur so – der Link behält den Filter
 		}
 		n++
 		if p.DeptID != "" && known[p.DeptID] {
