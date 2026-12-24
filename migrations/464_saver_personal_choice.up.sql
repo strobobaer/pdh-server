@@ -7,7 +7,7 @@ ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO role_permissions (role_id, permission_id, department_id)
 SELECT r.id, p.id, NULL::uuid FROM roles r CROSS JOIN permissions p
- WHERE p.key = 'profile.saver_choice' AND r.key <> 'bildschirmschoner'
+ WHERE p.key = 'profile.saver_choice' AND r.key NOT IN ('bildschirmschoner', 'terminal')
    AND NOT EXISTS (SELECT 1 FROM role_permissions x WHERE x.role_id = r.id AND x.permission_id = p.id)
 ON CONFLICT DO NOTHING;
 
