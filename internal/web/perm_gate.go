@@ -883,6 +883,10 @@ var gateRules = []gateRule{
 	gr(wPost, "setup.reopen", setupRef, false, `^/records/setup`+gID+`/reopen$`),
 	gr(wPost, "downtime.reopen", "downtime", false, `^/records/downtime`+gID+`/reopen$`),
 	gr(wPost, permDowntimeEdit, "downtime", false, `^/downtime`+gID+`/end$`), // laufenden Stillstand von Hand beenden
+	// ── Kennzeichen „geplant in produktionsfreier Zeit“ (record_planned.go), je Art ein Recht ──
+	gr(wPost, "faults.planned", "fault", false, `^/records/fault`+gID+`/planned$`),
+	gr(wPost, "tickets.planned", "ticket", false, `^/records/ticket`+gID+`/planned$`),
+	gr(wPost, "tasks.planned", "task", false, `^/records/task`+gID+`/planned$`),
 	// ── Erledigte Störung oder Aufgabe wieder öffnen (record_open_again.go): wie der Status am Ticket ──
 	gr(wPost, "faults.edit", "fault", true, `^/records/fault`+gID+`/open-again$`),
 	gr(wPost, "tasks.edit", "task", true, `^/records/task`+gID+`/open-again$`),

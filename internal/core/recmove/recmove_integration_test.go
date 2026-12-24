@@ -923,6 +923,26 @@ func TestConvertCarriesClosedSeen(t *testing.T) {
 	}
 }
 
+// Das Kennzeichen „geplant in produktionsfreier Zeit“ geht beim Umwandeln mit (Migration 463).
+func TestConvertCarriesPlanned(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	tid := newTicket(t, pool, newInfra(t, pool), "Geplant "+suffix(), "open")
+	_, err := pool.Exec(ctx, `UPDATE tickets SET planned_offhours = true WHERE id = $1::uuid`, tid)
+	must(t, err)
+	res := convert(t, pool, Request{FromKind: KindTicket, FromID: tid, ToKind: KindFault, ActorID: systemUser})
+	if res.Blocked != "" {
+		t.Fatalf("gesperrt: %s", res.Blocked)
+	}
+	if count(t, pool, `SELECT count(*) FROM faults WHERE id = $1::uuid AND planned_offhours`, res.NewID) != 1 {
+		t.Error("Ticket → Störmeldung: Kennzeichen fehlt")
+	}
+	res = convert(t, pool, Request{FromKind: KindFault, FromID: res.NewID, ToKind: KindTicket, ActorID: systemUser})
+	if count(t, pool, `SELECT count(*) FROM tickets WHERE id = $1::uuid AND planned_offhours`, res.NewID) != 1 {
+		t.Errorf("Störmeldung → Ticket: Kennzeichen fehlt (%s)", res.Blocked)
+	}
+}
+
 // c2.3: Die Archivprüfung des Umwandelns sperrt den Quellvorgang – der Tageslauf kann ihn
 // zwischen Prüfung und Umwandeln nicht archivieren (er wartet auf die Sperre).
 func TestConvertArchiveCheckLocks(t *testing.T) {

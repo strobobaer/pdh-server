@@ -6874,5 +6874,14 @@
   "Werktags außerhalb der Produktion (%)": "Zile lucrătoare în afara producției (%)",
   "Samstag (%)": "Sâmbătă (%)",
   "Sonntag (%)": "Duminică (%)",
-  "Feiertag und Betriebsruhe (%)": "Sărbătoare și închidere a firmei (%)"
+  "Feiertag und Betriebsruhe (%)": "Sărbătoare și închidere a firmei (%)",
+  "Zuordnen nur aus dem Firmennetz.": "Atribuirea este posibilă doar din rețeaua firmei.",
+  "Der PC lädt die Datei über diese Adresse und meldet sich später auch darüber an. Im Firmennetz oder im Tailnet muss sie als „innerhalb“ gelten.": "PC-ul descarcă fișierul prin această adresă și se autentifică ulterior tot prin ea. În rețeaua firmei sau în tailnet trebuie să conteze ca „interioară”.",
+  "Verteilcodes nur aus dem Firmennetz.": "Coduri de distribuire doar din rețeaua firmei.",
+  "Geplant in produktionsfreier Zeit – zählt nicht als Störung": "Planificat în afara timpului de producție – nu se consideră defecțiune",
+  "Geplant (produktionsfrei)": "Planificat (fără producție)",
+  "Geplant offen (produktionsfrei)": "Planificate deschise (fără producție)",
+  "Kennzeichen „geplant“ entfernen": "Elimină marcajul „planificat”",
+  "Als geplant (produktionsfrei) kennzeichnen": "Marchează ca planificat (fără producție)",
+  "%d geplant": "%d planificate"
 }

@@ -39,10 +39,10 @@ func (h *Handler) slideFill(ctx context.Context, v slideViewer, giPtr **globalIn
 			return false, nil // keine erlaubte Anlage: leere Folie entfällt
 		}
 		for _, it := range js.Faults {
-			fmt.Fprintf(hash, "F|%s|%s|%s|%s\n", it.ID, it.Status, it.Title, it.Path)
+			fmt.Fprintf(hash, "F|%s|%s|%s|%s\n", it.ID, it.StatusLabel, it.Title, it.Path)
 		}
 		for _, it := range js.Tickets {
-			fmt.Fprintf(hash, "T|%s|%s|%s|%s\n", it.ID, it.Status, it.Title, it.Path)
+			fmt.Fprintf(hash, "T|%s|%s|%s|%s\n", it.ID, it.StatusLabel, it.Title, it.Path)
 		}
 		fmt.Fprintf(hash, "N|%d|%d\n", js.FaultsTotal, js.TicketsTotal)
 	}

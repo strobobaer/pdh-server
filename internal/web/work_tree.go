@@ -55,7 +55,11 @@ type workRecActs struct {
 	OpenAgain workAct
 	// PrintForm: Arbeitsschein als PDF (forms_scheine.go) – die Taste ist im neuen Rahmen immer da, ohne
 	// „Formulare drucken“ am Vorgang ist sie grau (OK false, Why = Grund). Bei Rüstzeiten leer.
-	PrintForm           workAct
+	PrintForm workAct
+	// Planned: „geplant in produktionsfreier Zeit“ setzen oder entfernen (record_planned.go)
+	Planned             workAct
+	PlannedOn           bool
+	PlannedURL          string
 	DoneLabel, DoneIcon string
 }
 

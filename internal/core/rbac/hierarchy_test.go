@@ -157,7 +157,7 @@ func TestImpliedVia(t *testing.T) {
 
 func TestImpliers(t *testing.T) {
 	got := Impliers("tickets.view")
-	want := []string{"tickets.admin", "tickets.edit", "tickets.reopen", "tickets.resolve", "tickets.view"}
+	want := []string{"tickets.admin", "tickets.edit", "tickets.planned", "tickets.reopen", "tickets.resolve", "tickets.view"}
 	sort.Strings(got)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("Impliers(tickets.view) = %v", got)

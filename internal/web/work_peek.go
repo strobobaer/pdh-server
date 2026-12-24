@@ -22,6 +22,7 @@ type workPeekData struct {
 	URL                                    string // Detailseite
 	WaitText, WaitReason                   string // Wartet (wait.go)
 	WaitDue                                bool
+	Planned                                bool // geplant in produktionsfreier Zeit
 }
 
 // workPeekRow: die Eckdaten eines Vorgangs (Art-unabhaengig, ohne Statusfilter).
@@ -46,12 +47,12 @@ func (h *Handler) workPeekRow(r *http.Request, k workKind, id string) (workPeekD
 	}
 	err := h.db.QueryRow(r.Context(), `
 		SELECT r.id::text, COALESCE(`+exprOr(k.TitleExpr, `r.title`)+`, ''), r.status::text,
-		       `+k.PrioExpr+`, `+exprOr(k.DueExpr, `r.due_date`)+`, COALESCE(i.name, ''), `+who+`, r.created_at, `+wait+`
+		       `+k.PrioExpr+`, `+exprOr(k.DueExpr, `r.due_date`)+`, COALESCE(i.name, ''), `+who+`, r.created_at, `+wait+`, `+plannedColumn(k.Key, "r.")+`
 		  FROM `+k.Table+` r
 		  LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		  LEFT JOIN users u ON u.id = `+userJoin+`
 		  LEFT JOIN user_groups g ON g.id = `+group+`
-		 WHERE r.id = $1::uuid`, id).Scan(&d.ID, &d.Title, &d.Status, &d.Priority, &due, &d.InfraName, &d.Who, &created, &waitUntil, &d.WaitReason)
+		 WHERE r.id = $1::uuid`, id).Scan(&d.ID, &d.Title, &d.Status, &d.Priority, &due, &d.InfraName, &d.Who, &created, &waitUntil, &d.WaitReason, &d.Planned)
 	if err != nil {
 		return d, err
 	}

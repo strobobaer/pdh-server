@@ -6874,5 +6874,14 @@
   "Werktags außerhalb der Produktion (%)": "Работни денови надвор од производството (%)",
   "Samstag (%)": "Сабота (%)",
   "Sonntag (%)": "Недела (%)",
-  "Feiertag und Betriebsruhe (%)": "Празник и колективен одмор (%)"
+  "Feiertag und Betriebsruhe (%)": "Празник и колективен одмор (%)",
+  "Zuordnen nur aus dem Firmennetz.": "Доделувањето е можно само од фирмената мрежа.",
+  "Der PC lädt die Datei über diese Adresse und meldet sich später auch darüber an. Im Firmennetz oder im Tailnet muss sie als „innerhalb“ gelten.": "Компјутерот ја презема датотеката преку оваа адреса и подоцна преку неа се најавува. Во мрежата на фирмата или во tailnet мора да важи како „внатрешна“.",
+  "Verteilcodes nur aus dem Firmennetz.": "Кодови за дистрибуција само од фирмената мрежа.",
+  "Geplant in produktionsfreier Zeit – zählt nicht als Störung": "Планирано надвор од производствено време – не се брои како дефект",
+  "Geplant (produktionsfrei)": "Планирано (без производство)",
+  "Geplant offen (produktionsfrei)": "Отворени планирани (без производство)",
+  "Kennzeichen „geplant“ entfernen": "Отстрани ја ознаката „планирано“",
+  "Als geplant (produktionsfrei) kennzeichnen": "Означи како планирано (без производство)",
+  "%d geplant": "%d планирани"
 }

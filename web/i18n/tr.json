@@ -6874,5 +6874,14 @@
   "Werktags außerhalb der Produktion (%)": "Hafta içi üretim dışı (%)",
   "Samstag (%)": "Cumartesi (%)",
   "Sonntag (%)": "Pazar (%)",
-  "Feiertag und Betriebsruhe (%)": "Resmî tatil ve işletme tatili (%)"
+  "Feiertag und Betriebsruhe (%)": "Resmî tatil ve işletme tatili (%)",
+  "Zuordnen nur aus dem Firmennetz.": "Atama yalnızca şirket ağından yapılabilir.",
+  "Der PC lädt die Datei über diese Adresse und meldet sich später auch darüber an. Im Firmennetz oder im Tailnet muss sie als „innerhalb“ gelten.": "PC dosyayı bu adresten indirir ve daha sonra da bu adres üzerinden oturum açar. Şirket ağında veya tailnet'te \"iç\" sayılmalıdır.",
+  "Verteilcodes nur aus dem Firmennetz.": "Dağıtım kodları yalnızca şirket ağından.",
+  "Geplant in produktionsfreier Zeit – zählt nicht als Störung": "Üretim dışı zamanda planlandı – arıza sayılmaz",
+  "Geplant (produktionsfrei)": "Planlı (üretim dışı)",
+  "Geplant offen (produktionsfrei)": "Açık planlılar (üretim dışı)",
+  "Kennzeichen „geplant“ entfernen": "“Planlı” işaretini kaldır",
+  "Als geplant (produktionsfrei) kennzeichnen": "Planlı olarak işaretle (üretim dışı)",
+  "%d geplant": "%d planlı"
 }

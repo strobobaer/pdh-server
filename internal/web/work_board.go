@@ -163,6 +163,7 @@ type workCard struct {
 	Due, Status, StatusLabel, StatusClass                                         string
 	Priority, PriorityLabel, PriorityClass, PriorityDot, Who                      string
 	Overdue, DueNow, Unassigned, New, Mine, Upcoming                              bool // DueNow: faellig bis heute
+	Planned                                                                       bool // geplant in produktionsfreier Zeit (record_planned.go)
 	// Wartet (wait.go): Zeile „Wiedervorlage 23.12.“ bzw. „ohne Wiedervorlage“, Termin erreicht
 	WaitText, WaitReason string
 	WaitDue              bool
@@ -668,6 +669,7 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 		out = append(out, c)
 	}
 	h.workOriginTexts(r, k, out)
+	h.workPlannedFlags(ctx, k, out)
 	return out
 }
 
@@ -729,6 +731,34 @@ func (h *Handler) workOriginTexts(r *http.Request, k workKind, cards []workCard)
 	}
 }
 
+// workPlannedFlags: Kennzeichen „geplant in produktionsfreier Zeit“ aller Karten in einer Abfrage.
+func (h *Handler) workPlannedFlags(ctx context.Context, k workKind, cards []workCard) {
+	pk, ok := plannedKinds[k.Key]
+	if !ok || h.db == nil || len(cards) == 0 {
+		return
+	}
+	ids := make([]string, len(cards))
+	for i := range cards {
+		ids[i] = cards[i].ID
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text FROM `+pk.Table+` WHERE id = ANY($1::uuid[]) AND planned_offhours`, ids)
+	if err != nil {
+		componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Msg("kennzeichen geplant")
+		return
+	}
+	defer rows.Close()
+	set := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			set[id] = true
+		}
+	}
+	for i := range cards {
+		cards[i].Planned = set[cards[i].ID]
+	}
+}
+
 // workSolved: gerade gelöste Tickets und Störungen (letzte 24 Stunden, nicht
 // archiviert). Sie stehen zusätzlich in der offenen Liste und im Baum, zählen aber
 // nirgends als offen. Je Anfrage einmal geladen.
@@ -772,6 +802,8 @@ func chipMatch(chip string, c workCard) bool {
 		return false
 	}
 	switch chip {
+	case "offhours": // geplant in produktionsfreier Zeit
+		return c.Planned
 	case "open":
 		return true
 	case "mine":
@@ -841,6 +873,9 @@ func (a *workArea) buildChips(open []workCard) {
 	if a.Kind.Key == "maintenance" {
 		add("due", "Fällig", "ti-calendar-due", count("due")) // wie die Dashboard-Kachel „Wartung fällig“
 		add("planned", "Geplant", "ti-calendar-time", count("planned"))
+	}
+	if n := count("offhours"); n > 0 || a.Chip == "offhours" { // getrennt ausgewiesen (record_planned.go)
+		add("offhours", "Geplant (produktionsfrei)", "ti-moon-stars", n)
 	}
 	// Erledigt (noch bearbeitbar) und Archiv (nur lesen) zählt workCountClosed; ohne Zählung -1
 	done, archived := -1, -1
@@ -1054,6 +1089,7 @@ func (h *Handler) workRecentDone(ctx context.Context, r *http.Request, k workKin
 			out = append(out, c)
 		}
 	}
+	h.workPlannedFlags(ctx, k, out)
 	return out
 }
 
@@ -1075,6 +1111,19 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 	scope := h.scopeAllowedIDs(r, k.Module)
 	args := []any{from, to}
 	cond := scope.SQL("r.id::text", &args)
+	var plannedYear int
+	if _, ok := plannedKinds[k.Key]; ok {
+		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+k.src()+` r WHERE r.planned_offhours AND r.created_at >= $1 AND r.created_at < $2`+cond, args...).Scan(&plannedYear); err != nil {
+			componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Msg("geplante zählen")
+		}
+	}
+	cond += notPlanned(k.Key, "r.") // geplante sind keine Störung: eigene Kennzahl
+	openPlanned := 0
+	for _, c := range open {
+		if c.Planned && !c.Upcoming {
+			openPlanned++
+		}
+	}
 
 	var created, finished, onTime, withDue int
 	var avgDays float64
@@ -1112,7 +1161,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 		doneChip = "done"
 	}
 	doneURL := a.chipURL(doneChip) + "&" + url.Values{"from": {year + "-01-01"}, "to": {year + "-12-31"}}.Encode()
-	d.KPIs = []workKPI{{"Offen", strconv.Itoa(a.OpenCount), "jetzt", "", a.chipURL("open")}}
+	d.KPIs = []workKPI{{"Offen", strconv.Itoa(a.OpenCount - openPlanned), "jetzt", "", a.chipURL("open")}}
 	if !k.NoDue {
 		d.KPIs = append(d.KPIs, workKPI{"Überfällig", strconv.Itoa(a.OverdueCount), "Termin überschritten", overdueClass, a.chipURL("overdue")})
 	}
@@ -1127,6 +1176,9 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 		workKPI{"Angelegt " + year, strconv.Itoa(created), k.Plural, "", ""},
 		workKPI{"Erledigt " + year, strconv.Itoa(finished), finishedSub, "green", doneURL},
 		workKPI{"Ø Durchlaufzeit", lead, "Anlage bis Abschluss " + year, "", ""})
+	if openPlanned > 0 || plannedYear > 0 {
+		d.KPIs = append(d.KPIs, workKPI{"Geplant (produktionsfrei) " + year, strconv.Itoa(plannedYear), strconv.Itoa(openPlanned) + " offen", "", a.chipURL("offhours")})
+	}
 
 	// Ablauf: offene je Status + erledigt im Jahr
 	counts := map[string]int{}
@@ -1134,6 +1186,9 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 	for _, c := range open {
 		if c.Upcoming {
 			planned++
+			continue
+		}
+		if c.Planned {
 			continue
 		}
 		counts[c.Status]++
@@ -1157,7 +1212,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 
 	// letzte 12 Monate: angelegt / erledigt
 	var margs []any
-	mcond := scope.SQL("r.id::text", &margs)
+	mcond := scope.SQL("r.id::text", &margs) + notPlanned(k.Key, "r.")
 	if rows, err := h.db.Query(ctx, `SELECT EXTRACT(MONTH FROM m)::int,
 		(SELECT COUNT(*) FROM `+k.src()+` r WHERE date_trunc('month', r.created_at) = m`+mcond+`)::int,
 		(SELECT COUNT(*) FROM `+k.src()+` r WHERE `+done+` AND date_trunc('month', `+k.ClosedExpr+`) = m`+mcond+`)::int

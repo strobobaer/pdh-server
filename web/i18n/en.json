@@ -6874,5 +6874,14 @@
   "Werktags außerhalb der Produktion (%)": "Weekdays outside production (%)",
   "Samstag (%)": "Saturday (%)",
   "Sonntag (%)": "Sunday (%)",
-  "Feiertag und Betriebsruhe (%)": "Public holiday and company closure (%)"
+  "Feiertag und Betriebsruhe (%)": "Public holiday and company closure (%)",
+  "Zuordnen nur aus dem Firmennetz.": "Assigning is only possible from the company network.",
+  "Der PC lädt die Datei über diese Adresse und meldet sich später auch darüber an. Im Firmennetz oder im Tailnet muss sie als „innerhalb“ gelten.": "The PC downloads the file via this address and later signs in through it as well. In the company network or the tailnet it must count as \"inside\".",
+  "Verteilcodes nur aus dem Firmennetz.": "Distribution codes only from the company network.",
+  "Geplant in produktionsfreier Zeit – zählt nicht als Störung": "Planned outside production time – does not count as a fault",
+  "Geplant (produktionsfrei)": "Planned (non-production time)",
+  "Geplant offen (produktionsfrei)": "Planned open (non-production time)",
+  "Kennzeichen „geplant“ entfernen": "Remove “planned” flag",
+  "Als geplant (produktionsfrei) kennzeichnen": "Mark as planned (non-production time)",
+  "%d geplant": "%d planned"
 }

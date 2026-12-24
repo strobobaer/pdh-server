@@ -41,6 +41,7 @@ type watchStats struct {
 	Faults, Critical, MaintOverdue, ObligOverdue, NOK int
 	HandshakeDown                                     int // Handshakes der Anlage, die stehen (watchHandshakes)
 	Tickets, CriticalTickets, Tasks, Setups, Reported int // offene Vorgänge; Reported = nOK-Meldungen an der Anlage
+	Planned                                          int // offen und „geplant in produktionsfreier Zeit“: zählt oben nicht mit, färbt nicht
 }
 
 func (s watchStats) State() string {
@@ -194,17 +195,20 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string, cs constructi
 			SELECT s.root, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active AND i.id <> ALL($2::uuid[])
 		)
 		SELECT s.root::text, COALESCE(SUM(f.n), 0), COALESCE(SUM(f.crit), 0), COALESCE(SUM(m.n), 0), COALESCE(SUM(o.n), 0), COALESCE(SUM(c.n), 0),
-			COALESCE(SUM(t.n), 0), COALESCE(SUM(t.crit), 0), COALESCE(SUM(a.n), 0), COALESCE(SUM(r.n), 0), COALESCE(SUM(k.n), 0)
+			COALESCE(SUM(t.n), 0), COALESCE(SUM(t.crit), 0), COALESCE(SUM(a.n), 0), COALESCE(SUM(r.n), 0), COALESCE(SUM(k.n), 0),
+			COALESCE(SUM(f.p), 0) + COALESCE(SUM(t.p), 0) + COALESCE(SUM(a.p), 0)
 		FROM sub s
-		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n, COUNT(*) FILTER (WHERE severity = 'critical') crit FROM faults
+		LEFT JOIN (SELECT infrastructure_id, COUNT(*) FILTER (WHERE NOT planned_offhours) n,
+			COUNT(*) FILTER (WHERE severity = 'critical' AND NOT planned_offhours) crit, COUNT(*) FILTER (WHERE planned_offhours) p FROM faults
 			WHERE status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL GROUP BY 1) f ON f.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM maintenance_tasks
 			WHERE status::text IN ('open','in_progress') AND archived_at IS NULL AND due_date::date < CURRENT_DATE GROUP BY 1) m ON m.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_obligations WHERE next_due < CURRENT_DATE AND kind <> 'cybersecurity' AND status <> 'superseded' GROUP BY 1) o ON o.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_components WHERE nok GROUP BY 1) c ON c.infrastructure_id = s.id
-		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n, COUNT(*) FILTER (WHERE priority::text = 'critical') crit FROM tickets
+		LEFT JOIN (SELECT infrastructure_id, COUNT(*) FILTER (WHERE NOT planned_offhours) n,
+			COUNT(*) FILTER (WHERE priority::text = 'critical' AND NOT planned_offhours) crit, COUNT(*) FILTER (WHERE planned_offhours) p FROM tickets
 			WHERE status::text IN ('open','in_progress','pending') AND archived_at IS NULL GROUP BY 1) t ON t.infrastructure_id = s.id
-		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM tasks
+		LEFT JOIN (SELECT infrastructure_id, COUNT(*) FILTER (WHERE NOT planned_offhours) n, COUNT(*) FILTER (WHERE planned_offhours) p FROM tasks
 			WHERE status::text IN ('open','in_progress','pending') AND archived_at IS NULL GROUP BY 1) a ON a.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM setup_times
 			WHERE status = 'running' AND archived_at IS NULL GROUP BY 1) r ON r.infrastructure_id = s.id
@@ -220,7 +224,7 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string, cs constructi
 		var id string
 		var s watchStats
 		if rows.Scan(&id, &s.Faults, &s.Critical, &s.MaintOverdue, &s.ObligOverdue, &s.NOK,
-			&s.Tickets, &s.CriticalTickets, &s.Tasks, &s.Setups, &s.Reported) == nil {
+			&s.Tickets, &s.CriticalTickets, &s.Tasks, &s.Setups, &s.Reported, &s.Planned) == nil {
 			out[id] = s
 		}
 	}

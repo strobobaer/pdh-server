@@ -55,7 +55,7 @@ func init() {
 		// Benutzerverwaltung: nur im eigenen Abteilungsbaum (Web-Paket: extra_role_guard.go); keine Rollen, kein Systembenutzer
 		"system.manage_users",
 		// Aufgaben, Projekte, Tickets, Störungen, Wartung, KVP, Vorgänge
-		"tasks.view", "tasks.edit", "tasks.reopen", "tasks.admin", "projects.view", "projects.edit", "projects.admin",
+		"tasks.view", "tasks.edit", "tasks.reopen", "tasks.planned", "tickets.planned", "faults.planned", "tasks.admin", "projects.view", "projects.edit", "projects.admin",
 		"tickets.view", "tickets.edit", "tickets.reopen", "tickets.resolve", "tickets.admin",
 		"faults.view", "faults.edit", "faults.reopen", "faults.resolve", "faults.admin",
 		"maintenance.view", "maintenance.edit", "maintenance.complete", "maintenance.reopen", "maintenance.admin",

@@ -511,6 +511,29 @@ func greyArchived(out *workRecActs, why string) {
 	}
 }
 
+// workPlannedAct: Taste „Geplant (produktionsfrei)“ – Zustand, Recht am Vorgang, Sperre im Archiv.
+func (h *Handler) workPlannedAct(r *http.Request, lang string, k workKind, id string, archived bool, acts *workRecActs) {
+	pk, ok := plannedKinds[k.Key]
+	if !ok {
+		return
+	}
+	p := h.plannedFor(r, k.Key, id, archived)
+	if p == nil {
+		acts.Planned = workAct{Why: tr(lang, "Nicht gespeichert – bitte später erneut versuchen.")}
+		return
+	}
+	acts.PlannedOn, acts.PlannedURL = p.On, p.URL
+	switch {
+	case p.May:
+		acts.Planned = workAct{OK: true}
+	case archived:
+		acts.Planned = workAct{Why: tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")}
+	default:
+		_, _, depts := h.workRecPermFuncs(r, k.Module, id)
+		acts.Planned = workAct{Why: permWhy(lang, h.workPermLabels(r)(pk.Perm), h.hasPerm(r, pk.Perm), h.departmentNamesOf(r.Context(), depts))}
+	}
+}
+
 // workRecActs: Eingaben für buildWorkRecActs aus der Datenbank – Abteilungen und
 // „beteiligt“ je einmal.
 func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel workSel) *workRecActs {
@@ -537,6 +560,7 @@ func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel work
 		}
 	}
 	acts := buildWorkRecActs(in)
+	h.workPlannedAct(r, b.Lang, k, sel.ID, in.Archived, &acts)
 	return &acts
 }
 
