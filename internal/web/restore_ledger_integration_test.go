@@ -207,6 +207,8 @@ func TestRestoreBackupFromBeforeLedger(t *testing.T) {
 			VALUES ($1::uuid, $2::uuid, $3::uuid, 4, 5, $4::uuid, now() - INTERVAL '3 days')`, id, node, part, user)
 		return id
 	}
+	// Karte im alten Feld am Benutzer: muss als angelernte Karte zurückkommen
+	e.exec(`UPDATE users SET rfid_uid = 'AB12CD34' WHERE id = $1::uuid`, user)
 	booked := session("booked")
 	session("cancelled")
 	session("open")
@@ -228,6 +230,8 @@ func TestRestoreBackupFromBeforeLedger(t *testing.T) {
 	if !strings.Contains(notes, "Sicherung von Schema 281") {
 		t.Errorf("Hinweis fehlt: %s", notes)
 	}
+	e.want("1", `SELECT count(*)::text FROM user_cards WHERE user_id = $1::uuid AND uid_hash = pdh_card_hash('ab12cd34')`, user)
+	e.want("0", `SELECT count(*)::text FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'rfid_uid'`)
 	year := e.str(`SELECT pdh_fiscal_year(now() - INTERVAL '3 days')`)
 	e.want("INV-"+year+"-0001,INV-"+year+"-0002,INV-"+year+"-0003", `SELECT string_agg(number, ',' ORDER BY number) FROM inventory_sessions`)
 	e.want("3", `SELECT last::text FROM inventory_number_counters`)

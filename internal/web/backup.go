@@ -605,6 +605,12 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 			return nil, err
 		}
 	}
+	// Entfallene Spalten, deren Inhalt eine Migration übernimmt, für das Laden wieder anlegen (restore_legacy.go)
+	revived, err := reviveDroppedColumns(ctx, tx, zr, tables, man.SchemaVersion)
+	if err != nil {
+		return nil, err
+	}
+	extra = append(extra, revived...)
 	// 3. Leeren und laden
 	var quoted []string
 	for _, t := range append(slices.Clone(tables), extra...) {

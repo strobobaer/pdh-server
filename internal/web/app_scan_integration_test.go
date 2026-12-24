@@ -63,7 +63,7 @@ func TestAppScan(t *testing.T) {
 			if a["id"] != e.infra || a["name"] != e.infraName || a["path"] == "" || a["path"] == nil {
 				t.Errorf("%s: anlage %v", code, a)
 			}
-			if got := strings.Join(e.scanTitles(m), ","); got != "Wartung,Stoerung" {
+			if got := strings.Join(e.scanTitles(m), ","); got != "Stoerung,Wartung" { // Dringendes oben: hoch zuerst
 				t.Errorf("%s: items %q", code, got)
 			}
 			if m["may_report"] != true {

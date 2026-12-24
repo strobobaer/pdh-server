@@ -139,11 +139,18 @@ func TestWidgetVorgaengeIntegration(t *testing.T) {
 	// Schweregrad hoch zuerst, dann der Älteste zuerst (FIFO)
 	must(execOnly(pool, ctx, `INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id) VALUES ($1, '', 'high', 'open', $3::uuid, $2::uuid)`, "WV-T-hoch"+sfx, hallA, admin))
 	srt := load(pUser, "ticket", allow)
-	if len(srt.Items) < 3 || !strings.Contains(srt.Items[0].Title, "WV-T-hoch") || !strings.Contains(srt.Items[0].Sev, "sev-lv-high") {
-		t.Fatalf("hoch nicht zuerst: %+v", srt.Items[0])
+	// Nur die eigenen Tickets vergleichen: ältere hohe Tickets ohne Abteilung aus anderen Tests stehen davor.
+	own := srt.Items[:0:0]
+	for _, it := range srt.Items {
+		if strings.Contains(it.Title, sfx) {
+			own = append(own, it)
+		}
 	}
-	for i := 2; i < len(srt.Items); i++ {
-		if strings.Contains(srt.Items[i].Sev, "sev-lv-high") || strings.Contains(srt.Items[i].Sev, "sev-lv-crit") {
+	if len(own) < 3 || !strings.Contains(own[0].Title, "WV-T-hoch") || !strings.Contains(own[0].Sev, "sev-lv-high") {
+		t.Fatalf("hoch nicht zuerst: %+v", own)
+	}
+	for i := 2; i < len(own); i++ {
+		if strings.Contains(own[i].Sev, "sev-lv-high") || strings.Contains(own[i].Sev, "sev-lv-crit") {
 			t.Fatalf("hoch nach normal an Stelle %d", i)
 		}
 	}

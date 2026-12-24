@@ -165,7 +165,7 @@ func TestClosedListLooksLikeOpenList(t *testing.T) {
 			a := f.h.buildWorkAreaFrame(req, workKinds["ticket"], "", newFrame)
 			a.TreeMode = newFrame
 			html := f.render("wa-pane", a)
-			want := []string{`class="wa-table"`, "Zuständig", "Status", "Priorität", "Gelöst am", `class="is-done`,
+			want := []string{`class="wa-table"`, "Zuständig", "Status", "Priorität", "Gelöst am", ` is-done"`,
 				"wa-row-infra", "Sensor getauscht", "Kabelbruch", `class="mt-filter"`, `name="q"`, `name="from"`, `name="to"`, `name="prio"`,
 				`value="` + chip + `"`, `href="/tickets/` + id + `"`}
 			if chip == "done" {

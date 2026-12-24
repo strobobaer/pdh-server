@@ -303,8 +303,17 @@ func TestMyCalendarVisits(t *testing.T) {
 	f := newCVFx(t)
 	ctx := context.Background()
 	zero := 0
-	f.mk("MEIN", f.infraA, time.Now().AddDate(0, 0, 3), &f.person, nil, &zero)
-	f.mk("FREMD", f.infraA, time.Now().AddDate(0, 0, 3), &f.editA, nil, &zero)
+	// Ein Tag im Zeitraum des Widgets, dessen Auftrag noch nicht entsteht (Wochenende und Feiertage ziehen ihn vor).
+	day := time.Now().AddDate(0, 0, 3)
+	for i := 1; i <= 6; i++ {
+		d := time.Now().AddDate(0, 0, i)
+		if f.h.maint.Repo().OrderDay(ctx, d, &zero).Format(dayISO) > time.Now().Format(dayISO) {
+			day = d
+			break
+		}
+	}
+	f.mk("MEIN", f.infraA, day, &f.person, nil, &zero)
+	f.mk("FREMD", f.infraA, day, &f.editA, nil, &zero)
 	res, err := loadMyCalendar(f.h, ctx, f.person, WidgetInstance{}, func(p string) bool { return p == "maintenance.view" })
 	f.must(err)
 	var titles []string
