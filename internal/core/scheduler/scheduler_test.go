@@ -82,10 +82,34 @@ func TestIntervalManagerStopStopsFiring(t *testing.T) {
 	m.Start("conn-1", 15*time.Millisecond, func() { atomic.AddInt32(&calls, 1) })
 	time.Sleep(50 * time.Millisecond)
 	m.Stop("conn-1")
+	time.Sleep(30 * time.Millisecond) // ein schon begonnener Lauf darf noch zu Ende zählen
 	after := atomic.LoadInt32(&calls)
 	time.Sleep(50 * time.Millisecond)
 	if atomic.LoadInt32(&calls) != after {
 		t.Fatal("job continued firing after Stop()")
+	}
+}
+
+// Steht beim Stop() schon ein Takt an (der Job lief länger als der Abstand), darf er nicht mehr ausgeführt werden.
+func TestIntervalManagerNoRunForPendingTickAfterStop(t *testing.T) {
+	for i := 0; i < 30; i++ {
+		m := NewIntervalManager()
+		started, release := make(chan struct{}, 2), make(chan struct{})
+		var calls int32
+		m.Start("conn-1", time.Millisecond, func() {
+			if atomic.AddInt32(&calls, 1) == 1 {
+				started <- struct{}{}
+				<-release
+			}
+		})
+		<-started
+		time.Sleep(5 * time.Millisecond) // der nächste Takt wartet jetzt
+		m.Stop("conn-1")
+		close(release)
+		time.Sleep(10 * time.Millisecond)
+		if n := atomic.LoadInt32(&calls); n != 1 {
+			t.Fatalf("Durchgang %d: Job nach Stop() noch %d-mal gestartet", i+1, n-1)
+		}
 	}
 }
 
