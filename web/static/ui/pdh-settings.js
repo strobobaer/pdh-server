@@ -171,8 +171,10 @@
     var k = f.getAttribute('hx-post');
     return k ? forms().filter(function (x) { return x.getAttribute('hx-post') === k; })[0] : null;
   }
-  // gehört das Ereignis zu dieser Anfrage? (htmx löst nach dem Austausch am Vorfahren aus; detail.elt
-  // bleibt das gesendete Element)
+  // Das gesendete Element eines htmx-Ereignisses. Ersetzt die Antwort das Formular, meldet htmx das Ende an einem
+  // verbliebenen Vorfahren und setzt detail.elt auf diesen – nur requestConfig.elt nennt dann noch das Formular.
+  function senderOf(d) { return (d.requestConfig && d.requestConfig.elt) || d.elt; }
+  // gehört das Ereignis zu dieser Anfrage?
   function same(el, f) { return !!el && !!f && (el === f || f.contains(el)); }
   // Ende einer htmx-Anfrage aus einem überwachten Formular
   function endSend(ok) {
@@ -291,7 +293,7 @@
   // Nur die Antwort auf die eigene Anfrage zählt (andere htmx-Abrufe laufen nebenher). Ein Fehler zeigt sich
   // an Status oder an der Kopfzeile X-PDH-Error: die Handler antworten mit 200 und Fehlertext im Bereich.
   document.addEventListener('htmx:afterRequest', function (e) {
-    var d = e.detail || {}, el = d.elt;
+    var d = e.detail || {}, el = senderOf(d);
     if (submitUnit && same(el, submitUnit)) submitUnit = null; // Absenden endete ohne Seitenwechsel
     if (sendFor && same(el, sendFor)) { sending = null; sendFor = null; } // … das Band ist wieder frei
     markFree();
@@ -302,7 +304,7 @@
   });
   ['htmx:responseError', 'htmx:sendError', 'htmx:sendAbort', 'htmx:timeout'].forEach(function (t) {
     document.addEventListener(t, function (e) {
-      var el = e.detail && e.detail.elt;
+      var el = senderOf(e.detail || {});
       if (submitUnit && same(el, submitUnit)) submitUnit = null;
       if (sendFor && same(el, sendFor)) { sending = null; sendFor = null; }
       if (lastSent && same(el, lastSent)) endSend(false);

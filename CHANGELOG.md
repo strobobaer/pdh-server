@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.392] – 2026-12-24
+
+### Behoben
+
+- Server-Einstellungen: Nach einem Knopf, dessen Antwort die ganze Karte neu lädt, blieb „Speichern läuft …“ stehen und der nächste Klick wurde eine Minute lang verworfen – zum Beispiel „Trotzdem aktualisieren“ bei den Zusatzdiensten.
+
 ## [0.82.391] – 2026-12-24
 
 ### Behoben
