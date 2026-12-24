@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.395] – 2026-12-24
+
+### Neu
+
+- Arbeitszeiten: Eine Ausnahme lässt sich auf ein weiteres Datum oder auf Wochentage eines Zeitraums kopieren.
+- Instandhaltung → Wartungsregeln: Vorgabe der Produktionszeit (Mo–Fr 07:00–14:30, Pause 12:00–12:30) für Anlagen ohne eigene Arbeitszeiten.
+
+### Geändert
+
+- Stillstandsauswertung: Feiertage und Betriebsruhe zählen nicht mehr mit, und Anlagen ohne Arbeitszeiten rechnen mit der Vorgabe statt rund um die Uhr. Das wirkt auch auf zurückliegende Zeiträume.
+
 ## [0.82.394] – 2026-12-24
 
 ### Behoben

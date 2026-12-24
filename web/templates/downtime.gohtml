@@ -34,7 +34,7 @@
   {{if .WorkTime}}<div class="dt-kpi"><b>{{if .Share}}{{.Share}}{{else}}–{{end}}</b><span>Anteil an der Arbeitszeit ({{.Planned}} geplant)</span></div>{{end}}
 </div>
 {{if and .WorkTime .Outside}}<p class="rec-sub" style="margin-bottom:10px">{{.OutsideCount}} Stillstände / {{.Outside}} außerhalb der Arbeitszeit nicht gezählt (Zeitbasis „Gesamte Zeit“ zeigt alle).</p>{{end}}
-{{if and .WorkTime .NoPlan}}<p class="rec-sub" style="margin-bottom:10px">Für {{.NoPlan}} Anlage(n) sind noch keine Arbeitszeiten hinterlegt (Anlage → Reiter Arbeitszeiten): Ihre Stillstände zählen mit der ganzen Dauer und ohne Anteil.</p>{{end}}
+{{if and .WorkTime .NoPlan}}<p class="rec-sub" style="margin-bottom:10px">Für {{.NoPlan}} Anlage(n) sind noch keine Arbeitszeiten hinterlegt (Anlage → Reiter Arbeitszeiten): Für sie gilt die Vorgabe der Produktionszeit (Instandhaltung → Wartungsregeln).</p>{{end}}
 <div class="card">
   {{if .Rows}}
   <div style="overflow-x:auto"><table class="table">

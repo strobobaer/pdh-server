@@ -33,13 +33,13 @@
 {{$id := .ID}}{{$edit := .CanEdit}}
 <div class="card">
   <div class="card-title"><span><i class="ti ti-clock-hour-4"></i> Arbeitszeiten der Anlage</span></div>
-  <p class="rec-sub" style="margin-bottom:10px">Geplante Arbeitszeit je Wochentag: eine oder mehrere Schichten, jede mit beliebig vielen Pausen. Endet eine Schicht nach Mitternacht (z. B. 22:00–06:00), gehört sie zum Tag ihres Beginns. Die Zeiten gelten auch für alle Unteranlagen ohne eigene Zeiten. Auswertungen wie die der Stillstände zählen nur Zeit innerhalb der Arbeitszeit, ohne Pausen.</p>
+  <p class="rec-sub" style="margin-bottom:10px">Geplante Arbeitszeit je Wochentag: eine oder mehrere Schichten, jede mit beliebig vielen Pausen. Endet eine Schicht nach Mitternacht (z. B. 22:00–06:00), gehört sie zum Tag ihres Beginns. Die Zeiten gelten auch für alle Unteranlagen ohne eigene Zeiten. Auswertungen wie die der Stillstände zählen nur Zeit innerhalb der Arbeitszeit, ohne Pausen. Feiertage und Betriebsruhe zählen nicht.</p>
   {{if .T.Own}}
     <div class="rec-row"><div class="grow"><b>Eigene Arbeitszeiten</b><div class="rec-sub">{{.T.Count}} Schichten je Woche · {{.T.Week}} je Woche ohne Pausen</div></div>
       {{if $edit}}<form method="post" action="/infrastructure/{{$id}}/work-times-web" data-pdh-confirm="Eigene Arbeitszeiten dieser Anlage löschen? Es gelten dann wieder die Zeiten der übergeordneten Anlage."><input type="hidden" name="action" value="own_off"><button class="btn btn-small" type="submit"><i class="ti ti-arrow-back-up"></i> Zeiten von oben erben</button></form>{{end}}</div>
   {{else}}
     <div class="rec-row"><div class="grow">{{if .T.Defined}}<b>Geerbt von „{{.T.SourceName}}“</b><div class="rec-sub">{{.T.Count}} Schichten je Woche · {{.T.Week}} je Woche ohne Pausen. Zum Ändern „Eigene Arbeitszeiten“ einschalten (die geerbten Zeiten dienen als Ausgangspunkt).</div>
-      {{else}}<b>Noch keine Arbeitszeiten</b><div class="rec-sub">Weder diese Anlage noch eine übergeordnete hat Arbeitszeiten. Auswertungen rechnen dann mit der ganzen Zeit.</div>{{end}}</div>
+      {{else}}<b>Noch keine Arbeitszeiten</b><div class="rec-sub">Weder diese Anlage noch eine übergeordnete hat Arbeitszeiten. Auswertungen rechnen dann mit der Vorgabe der Produktionszeit (Instandhaltung → Wartungsregeln).</div>{{end}}</div>
       {{if $edit}}<form method="post" action="/infrastructure/{{$id}}/work-times-web"><input type="hidden" name="action" value="own_on"><button class="btn btn-primary btn-small" type="submit"><i class="ti ti-pencil"></i> Eigene Arbeitszeiten</button></form>{{end}}</div>
   {{end}}
 </div>
@@ -66,12 +66,21 @@
 
 <div class="card" style="margin-top:12px">
   <div class="card-title"><span><i class="ti ti-calendar-event"></i> Ausnahmen</span></div>
-  <p class="rec-sub" style="margin-bottom:8px">Ein Datum, an dem die Anlage geschlossen ist (Feiertag, Betriebsferien) oder mit anderen Schichten läuft. Die Ausnahme ersetzt an diesem Tag die Wochenzeiten.</p>
+  <p class="rec-sub" style="margin-bottom:8px">Ein Datum, an dem die Anlage geschlossen ist (Feiertag, Betriebsferien) oder mit anderen Schichten läuft. Die Ausnahme ersetzt an diesem Tag die Wochenzeiten – auch an Feiertagen, die sonst nicht zählen.</p>
   {{range .T.Exceptions}}
   <div class="ih-section" style="margin-top:10px;display:flex;gap:8px;align-items:center">{{.Label}}{{if .Note}} · {{.Note}}{{end}} {{if .Closed}}<span class="badge b-blue">geschlossen</span>{{else}}<span class="badge b-blue">abweichende Zeiten</span>{{end}}
     {{if and $edit $own}}<form method="post" action="/infrastructure/{{$id}}/work-times-web" style="margin-left:auto"><input type="hidden" name="action" value="exc_del"><input type="hidden" name="exception_id" value="{{.ID}}"><button class="btn btn-small" type="submit" title="Ausnahme löschen" aria-label="Ausnahme löschen"><i class="ti ti-trash"></i></button></form>{{end}}</div>
   {{if not .Closed}}{{range .Shifts}}{{template "work-times-shift" (dict "S" . "ID" $id "Edit" (and $edit $own))}}{{else}}<div class="rec-sub" style="padding:2px 0">noch keine Schicht – an diesem Tag keine Arbeitszeit</div>{{end}}
   {{if and $edit $own}}{{template "work-times-add" (dict "ID" $id "Day" .Day)}}{{end}}{{end}}
+  {{if and $edit $own}}<details class="pdh-disc" style="margin-top:6px"><summary class="rec-sub" style="cursor:pointer"><i class="ti ti-copy"></i> Auf weitere Daten kopieren</summary>
+    <form method="post" action="/infrastructure/{{$id}}/work-times-web" data-pdh-confirm="Vorhandene Ausnahmen an den Zieltagen werden ersetzt. Fortfahren?" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
+      <input type="hidden" name="action" value="exc_copy"><input type="hidden" name="exception_id" value="{{.ID}}">
+      <label class="rec-sub">am / von <input type="date" name="from" class="form-input" style="width:150px" required></label>
+      <label class="rec-sub">bis (leer = nur ein Tag) <input type="date" name="until" class="form-input" style="width:150px"></label>
+      <span class="rec-sub">im Zeitraum an:</span>
+      {{range $d := $.T.Days}}<label><input type="checkbox" name="weekday" value="{{$d.Weekday}}"{{if le $d.Weekday 5}} checked{{end}}> {{slice $d.Name 0 2}}</label>{{end}}
+      <button class="btn btn-small" type="submit"><i class="ti ti-copy"></i> Kopieren</button>
+    </form></details>{{end}}
   {{else}}<div class="rec-sub" style="padding:2px 0">Keine Ausnahmen.</div>{{end}}
   {{if and $edit $own}}
   <form method="post" action="/infrastructure/{{$id}}/work-times-web" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:12px">
