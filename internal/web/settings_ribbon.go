@@ -107,7 +107,7 @@ func paletteSettings(c settingsCan, lang, q string, max int) []paletteItem {
 		return nil
 	}
 	var out []paletteItem
-	for _, g := range settingsGroups {
+	for _, g := range c.groups() {
 		for _, lf := range g.Leaves {
 			if len(out) >= max {
 				return out

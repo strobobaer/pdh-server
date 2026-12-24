@@ -511,7 +511,9 @@ func (h *Handler) PaletteWeb(w http.ResponseWriter, r *http.Request) {
 		for _, it := range items {
 			seen[it.Href] = true
 		}
-		for _, it := range paletteSettings(h.settingsCanFor(r, &b), b.Lang, q, paletteMax-len(items)) {
+		c := h.settingsCanFor(r, &b)
+		c.Order = h.companyTreeOrder(r.Context())
+		for _, it := range paletteSettings(c, b.Lang, q, paletteMax-len(items)) {
 			if !seen[it.Href] {
 				items = append(items, it)
 			}

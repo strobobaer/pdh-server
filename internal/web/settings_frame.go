@@ -23,6 +23,7 @@ func (h *Handler) settingsCanFor(r *http.Request, b *BaseData) settingsCan {
 		ServerConfig: h.canServerConfig(r),
 		PKI:          h.corePKI(r),
 		FieldSets:    h.canManageFieldSets(r),
+		TreeOrder:    h.coreMay(r, permTreeOrder),
 		Defaults:     h.canSetDefaults(r),
 		SetupEdit:    h.coreMay(r, permSetupEdit),
 		DowntimeEdit: h.coreMay(r, permDowntimeEdit),
@@ -156,10 +157,11 @@ func (h *Handler) attachSettingsTree(r *http.Request, b *BaseData) {
 	if !settingsAny(c) {
 		return // kein einziges Blatt: kein leerer Baum
 	}
+	c.Order = h.companyTreeOrder(r.Context())
 	leaf, _ := settingsLeafForCan(r.URL.Path, q, c)
 	f := &settingsFrame{}
 	if leaf != "" && settingsLeafVisible(leaf, c) { // ein Blatt ohne Recht ist keine Auswahl
-		f.Sel = settingsSel{Leaf: leaf, Group: settingsGroupOf(leaf)}
+		f.Sel = settingsSel{Leaf: leaf, Group: settingsGroupOf(c.groups(), leaf)}
 	}
 	if r.URL.Path == "/core/settings" && strings.HasPrefix(f.Sel.Leaf, "core:") {
 		if k := strings.TrimPrefix(f.Sel.Leaf, "core:"); coreSectionAllowed(k, c) {
@@ -198,8 +200,8 @@ func (h *Handler) attachSettingsTree(r *http.Request, b *BaseData) {
 }
 
 // settingsGroupOf: Gruppe eines Blatts ("" = unbekannt).
-func settingsGroupOf(leaf string) string {
-	for _, g := range settingsGroups {
+func settingsGroupOf(groups []settingsGroupDef, leaf string) string {
+	for _, g := range groups {
 		for _, l := range g.Leaves {
 			if l.Key == leaf {
 				return g.Key

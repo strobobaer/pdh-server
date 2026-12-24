@@ -117,6 +117,7 @@ var permImplies = map[string][]string{
 var permStandalone = map[string]string{
 	"users.extra_role_admin":      "Zusatzrolle Administrator vergeben: Außenwirkung, nur überall und nur für die Rolle admin ohne Stammabteilung",
 	"users.extra_role_keyuser":    "Zusatzrolle Keyuser vergeben: eigenständig (die Vorgesetzten der Abteilung dürfen es auch ohne dieses Recht)",
+	"system.tree_order":           "Verwaltungsbaum ordnen: gilt für alle, nur überall; verschiebt nur Einträge und gibt keine Sicht",
 	"system.pgadmin_sso":          "pgAdmin-Anmeldung über das PDH: öffnet die Datenbank-Verwaltung ohne zweite Anmeldung, nur überall und nur ausdrücklich",
 	"forms.slides":                "Öffentliche Anzeige ohne Anmeldung: nur ausdrücklich, nur überall",
 	"services.view":               "Dienste: nur Lesestufe, es gibt kein Tätigkeitsrecht darüber",

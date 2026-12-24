@@ -4649,7 +4649,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles dept-unlock icons ui-catalog ui-layout direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">
+<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles dept-unlock icons ui-catalog ui-layout tree-order direktlinks support pki core-settings services service services-admin mcp mcp-proposals sso security">
   <h2><i class="ti ti-settings"></i> Administration</h2>
   <p><b>Rechte des Bereichs Design:</b> <b>Design: ansehen</b>, <b>gestalten und speichern</b>, <b>freigeben</b>, <b>löschen</b>, <b>Design-Administrator</b> und <b>globale Dashboards freigeben</b> (Kategorie „Design“ unter Rollen &amp; Rechte). Beim Update bekamen Rollen und Personen sie aus ihren bisherigen Rechten für Formulare, Infobildschirm und Etiketten; das Anzeigerecht <b>Bereich Design</b> blendet den Bereich nur ein oder aus. Mehr dazu im Kapitel <a href="#design">Design-Arbeitsplatz</a>.</p>
   <div class="hb-howto" id="hb-sounds"><b><i class="ti ti-volume"></i> So geht's: eigene Klänge hochladen</b>
@@ -4746,6 +4746,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Im Bereich <b>Verwaltung</b> der neuen Oberfläche gibt es oben im Menüband nur drei Reiter: <b>Systemeinstellungen</b> (alle Einstellseiten des Baums), <b>Benutzer &amp; Abteilungen</b> (Benutzerliste, Person, Abteilungen &amp; Gruppen, Organigramm) und <b>Rollen &amp; Rechte</b>. Einen Reiter siehst du nur, wenn du mindestens eine seiner Seiten öffnen darfst. Die Funktionen der offenen Seite stehen unter dem aktiven Reiter; das Band <b>Einstellungen</b> mit den Core- und Server-Einstellungen bleibt, wie es war. <b>Gestaltung</b> und <b>Seitenaufbau</b> findest du im Einstellbaum unter „Stammdaten &amp; Gestaltung“.</li>
     </ol>
     {{template "hb-fig-settingstree" .}}</div>
+  <div class="hb-howto" id="hb-baum-ordnen"><b><i class="ti ti-arrows-sort"></i> Verwaltungsbaum ordnen (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Im Einstellbaum <b>Stammdaten &amp; Gestaltung › Verwaltungsbaum ordnen</b> öffnen. Dafür brauchst du das Recht „Verwaltungsbaum ordnen“ (überall).</li>
+      <li>Zeilen mit der Maus ziehen: Einträge an eine andere Stelle oder in eine andere Gruppe, Gruppen vor eine andere Gruppe.</li>
+      <li>Am Handy oder ohne Maus: <b>nach oben</b> und <b>nach unten</b> verschieben einen Platz weiter. Für eine andere Gruppe die Gruppe auswählen und auf <b>Verschieben</b> tippen.</li>
+      <li>Jede Änderung ist sofort gespeichert und gilt <b>für alle</b>. <b>Zurücksetzen</b> stellt die Vorgabe wieder her.</li>
+      <li>Neue Gruppen und eigene Namen gibt es nicht. Rechte und Sicht bleiben gleich: Jede Person sieht weiter nur die Seiten, die sie öffnen darf. Neue Seiten aus Updates stehen am Ende ihrer Gruppe.</li>
+    </ol></div>
   <div class="hb-howto" id="hb-cockpit"><b><i class="ti ti-layout-dashboard"></i> Das Cockpit der Einstellungen</b>
     <ol class="hb-steps">
       <li>Öffne in der neuen Oberfläche die <b>Core-Einstellungen</b>, ohne links im Baum einen Eintrag zu wählen. In der Mitte steht dann das <b>Cockpit</b>: Kacheln mit dem Stand des Systems – <b>Version &amp; Updates</b>, <b>Letzte Sicherung</b>, <b>Verbund</b>, <b>E-Mail-Versand</b>, <b>Zertifikate</b> und <b>Offene Warnungen</b>.</li>

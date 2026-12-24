@@ -629,6 +629,8 @@ var gateRules = []gateRule{
 	gr(wPost, permUIDefaults, "", false, `^/admin/gestaltung/(?:frame|areas|zuordnen|zuordnen/reset|startseite-rolle)$`),
 	// … Lesebereich (Zeilenvorgabe, Gäste dürfen schreiben): gilt für die ganze Firma, darum nur mit dem Recht überall
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/(?:lesebereich|erledigt)$`),
+	// Verwaltungsbaum ordnen: gilt für alle, darum nur überall (settings_order.go)
+	gr(wPost, permTreeOrder, gateEverywhere, false, `^/admin/gestaltung/baum$`),
 	// Karte „Bildschirmschoner“: Firmeneinstellung, Profile, Geräte – nur mit dem Recht überall (screensaver_settings.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/schoner(?:/profil(?:`+gID+`/delete)?|/geraet`+gID+`(?:/delete)?)?$`),
 	// Karte „Klänge“: eigene Klangdateien hochladen und entfernen – gelten für die ganze Firma, darum nur überall (sounds.go)

@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.407] – 2026-12-24
+
+### Neu
+- Den Verwaltungsbaum ordnet die Firma jetzt selbst: Unter „Stammdaten & Gestaltung › Verwaltungsbaum ordnen“ Gruppen und Einträge ziehen oder mit Knöpfen verschieben, auch in eine andere Gruppe. „Zurücksetzen“ stellt die Vorgabe wieder her.
+
+### Sicherheit
+- Neues Recht „Verwaltungsbaum ordnen“ (nur überall wirksam). Rollen und Personen mit „Oberfläche: Vorgaben für Firma und Rollen“ bekommen es; an der Sicht auf die Seiten ändert die Ordnung nichts.
+
 ## [0.82.406] – 2026-12-24
 
 ### Neu
