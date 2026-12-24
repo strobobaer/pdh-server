@@ -410,6 +410,10 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 7. **Protokollierung** Stufe 2–4.
 8. Kleinere Ausbaustufen: Meilensteine Paket 3, Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
    Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
+9. **Knopf „Tailnet-Zugang einrichten“** (Anwender 24.12.2026): führt `tailscale serve` für https über den
+   Update-Agenten aus.
+10. **Syslog-Server für die IT-Assets** (Anwender 24.12.2026, „ganz hinten anstellen“): PDH nimmt Syslog-Meldungen
+    der Geräte an und zeigt sie am IT-Asset. Vorher Kurzentwurf (Port, Aufbewahrung, Rechte, Verbund).
 
 Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
 `/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).

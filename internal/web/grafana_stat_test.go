@@ -273,7 +273,7 @@ func TestGrafanaGuard(t *testing.T) {
 		{"neue Abfrage-API", "POST", "/grafana/apis/query.grafana.app/v0alpha1/namespaces/default/query", "", view, false},
 		{"Datenquelle PDH: Ressourcen", "GET", "/grafana/api/datasources/uid/pdh-postgres/resources/x", "", view, false},
 		{"Datenquelle PDH: Durchgriff", "GET", "/grafana/api/datasources/proxy/uid/pdh-postgres/x", "", view, false},
-		{"Statistik-Datenquelle prüfen", "GET", "/grafana/api/datasources/uid/pdh-stat/health", "", view, true},
+		{"Statistik-Datenquelle prüfen", "GET", "/grafana/api/datasources/uid/pdh-stat/health", "", view, false},
 		{"Messwerte der Oberfläche", "POST", "/grafana/api/frontend-metrics", "", view, true},
 		{"eigene Einstellungen", "PUT", "/grafana/api/user/preferences", "", view, true},
 		{"Dashboard speichern", "POST", "/grafana/api/dashboards/db", "", view, false},

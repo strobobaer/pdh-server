@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.389] – 2026-12-24
+
+### Sicherheit
+
+- Statistik: Wer Grafana nicht bearbeiten darf, sieht nur noch die Zahlen der eigenen Abteilung samt Unterabteilungen. Anlagen ohne Abteilung und personenbezogene Auswertungen sehen nur Personen mit Bearbeitungsrecht; gebuchte Stunden zählen zur Abteilung der Person. Wer keiner Abteilung zugeordnet ist, sieht keine Zahlen. Nach dem Update einmal `sudo bash scripts/install-grafana.sh` ausführen.
+
 ## [0.82.388] – 2026-12-24
 
 ### Geändert

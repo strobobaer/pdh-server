@@ -144,6 +144,9 @@ ALTER ROLE pdh_stat_person SET statement_timeout = '15s';
 ALTER ROLE pdh_stat_person SET idle_in_transaction_session_timeout = '30s';
 ALTER ROLE pdh_stat_person SET search_path = stat_person;
 SELECT format('GRANT CONNECT ON DATABASE %I TO pdh_stat, pdh_stat_person', :'db') \gexec
+-- Statistik je Abteilung: Die Benutzer dafür legt das PDH bei Bedarf selbst an. Ab PostgreSQL 16 erlaubt CREATEROLE
+-- nur das Verwalten selbst angelegter Rollen – vorher wäre das Recht zu weit und wird nicht vergeben.
+SELECT format('ALTER ROLE %I CREATEROLE', :'owner') WHERE current_setting('server_version_num')::int >= 160000 \gexec
 SQL
     } | (cd / && runuser -u postgres -- psql -v ON_ERROR_STOP=1 -q -d "$db_name" -v db="$db_name" -v owner="$db_user")
 else

@@ -40,13 +40,17 @@ type grafanaAccess struct {
 	Persons bool // dazu personenbezogene Auswertungen
 	Wall    bool // nur freigegebene Dashboards (Wandbildschirm), ohne die Statistik zu sehen
 	Edit    bool // bearbeiten (Grafana Editor/Admin); nur damit ist die Datenquelle „PDH“ offen
+	// Restricted: sieht nur die eigene Abteilung (Statistik ohne Bearbeitungsrecht), siehe grafana_dept.go
+	Restricted bool
 }
 
 func (h *Handler) grafanaAccessFor(r *http.Request) grafanaAccess {
 	a := grafanaAccess{View: h.canStatistics(r)}
-	a.Persons = a.View && h.hasPermEverywhere(r, permStatPersons)
 	a.Wall = !a.View && h.hasPermEverywhere(r, permStatWall)
 	a.Edit = a.View && h.grafanaRole(r) != "Viewer"
+	a.Restricted = a.View && !a.Edit
+	// personenbezogene Auswertungen gibt es nicht je Abteilung: nur mit Sicht auf alles
+	a.Persons = a.Edit && h.hasPermEverywhere(r, permStatPersons)
 	return a
 }
 
@@ -146,7 +150,7 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 func grafanaViewerAllowed(method, p string, seg []string, body []byte) (bool, string) {
 	allowed := func(uid string) bool { return uid == grafanaStatDS || uid == grafanaPersonDS || uid == grafanaExprDS }
 	if len(seg) >= 3 && seg[0] == "api" && seg[1] == "datasources" {
-		if seg[2] != "uid" || len(seg) < 4 || !allowed(seg[3]) {
+		if seg[2] != "uid" || len(seg) != 4 || !allowed(seg[3]) {
 			return false, "nur die Statistik-Datenquellen"
 		}
 	}
@@ -315,7 +319,12 @@ func (h *Handler) statisticsPersonsForUID(ctx context.Context, uid string) bool 
 		return false
 	}
 	all, _ := h.rbac.Scope(uid, role, permStatPersons)
-	return all || role == "admin"
+	if !all && role != "admin" {
+		return false
+	}
+	// wie in grafanaAccessFor: nur mit Sicht auf alle Abteilungen (Bearbeitungsrecht)
+	edit, _ := h.rbac.Scope(uid, role, permStatEdit)
+	return role == "admin" || (edit && h.rbac.HasPermissionForUser(uid, role, permStatEdit))
 }
 
 // statisticsWallForUID: Recht „Wandbildschirm“ überall – für eine Person ohne Anfrage (Terminal-Sitzung, Leitstand).

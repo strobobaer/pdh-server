@@ -1,6 +1,9 @@
 package web
 
 import (
+	"bytes"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -76,6 +79,28 @@ func (h *Handler) GrafanaProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
+	if acc.Restricted && grafanaIsDsQuery(r) {
+		// Betrachter fragen über die Datenquelle ihrer Abteilung
+		ds, err := h.grafanaDeptSource(r.Context(), u.ID)
+		if err != nil {
+			msg := "Die Statistik deiner Abteilung ist noch nicht eingerichtet"
+			if errors.Is(err, errGrafanaNoDept) {
+				msg = errGrafanaNoDept.Error()
+			} else {
+				componentLog("grafana").Warn().Err(err).Msg("grafana: datenquelle der abteilung nicht eingerichtet")
+			}
+			http.Error(w, msg, http.StatusForbidden)
+			return
+		}
+		nb, ok := grafanaRewriteDs(body, ds)
+		if !ok {
+			http.Error(w, "Abfrage nicht lesbar", http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(nb))
+		r.ContentLength = int64(len(nb))
+		r.Header.Del("X-Datasource-Uid")
+	}
 	role := h.grafanaRole(r)
 	if acc.Wall {
 		role = "Viewer" // ein Wandbildschirm bearbeitet nie

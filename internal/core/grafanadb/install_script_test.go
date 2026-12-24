@@ -20,6 +20,8 @@ func TestInstallScriptCreatesStatRoles(t *testing.T) {
 		"ALTER ROLE " + PersonRole + " SET search_path = " + PersonSchema,
 		"ALTER ROLE " + StatRole + " SET default_transaction_read_only = on",
 		"ALTER ROLE " + PersonRole + " SET default_transaction_read_only = on",
+		// Benutzer je Abteilung legt das PDH selbst an – nur ab PostgreSQL 16 ist CREATEROLE dafür eng genug
+		"ALTER ROLE %I CREATEROLE", ">= 160000",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("install-grafana.sh ohne %q", want)
