@@ -6886,5 +6886,12 @@
   "Geplant offen (produktionsfrei)": "Отворени планирани (без производство)",
   "Kennzeichen „geplant“ entfernen": "Отстрани ја ознаката „планирано“",
   "Als geplant (produktionsfrei) kennzeichnen": "Означи како планирано (без производство)",
-  "%d geplant": "%d планирани"
+  "%d geplant": "%d планирани",
+  "Arbeitsflächen-Hintergrund": "Позадина на работната површина",
+  "Bild neben dem Baum, solange nichts gewählt ist": "Слика покрај дрвото додека ништо не е избрано",
+  "kein Bild – die Arbeitsfläche bleibt leer": "без слика – работната површина останува празна",
+  "Ohne eigenes Bild gilt das Hintergrundbild der Anmeldeseite.": "Без сопствена слика се користи позадината на страницата за најавување.",
+  "PNG, JPG oder WebP, höchstens 2 MB, mindestens 320×240 Pixel.": "PNG, JPG или WebP, најмногу 2 MB, најмалку 320×240 пиксели.",
+  "0 % zeigt das Bild unverändert, 100 % blendet es aus (Vorgabe 85 %). Gilt nur in der neuen Oberfläche.": "0 % ја прикажува сликата непроменета, 100 % ја скрива (стандардно 85 %). Важи само за новиот интерфејс.",
+  "Hintergrundbild entfernen?": "Да се отстрани позадинската слика?"
 }

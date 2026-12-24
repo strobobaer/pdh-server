@@ -39,12 +39,15 @@ const (
 	keyBrandLabelLogo  = "branding.label_logo"
 	keyLoginBG         = "branding.login_bg"
 	keyLoginBGDim      = "branding.login_bg_dim"
+	keyWorkBG          = "branding.work_bg"
+	keyWorkBGTransp    = "branding.work_bg_transparency"
 )
 
 const (
 	loginBGDimDefault = 35 // Abdunklung in Prozent
 	loginBGDimMax     = 80
 	loginBGMaxBytes   = 2 << 20
+	workBGTranspDef   = 85 // Transparenz des Bilds neben dem Baum in Prozent
 )
 
 // loginBGURL gibt die URL nur zurueck, wenn sie ein einfacher Dateiname unter
@@ -71,13 +74,18 @@ func loginBGURL(u string) string {
 }
 
 // parseLoginBGDim: Abdunklung als ganze Zahl 0-80; leer/ungueltig -> ok=false.
-func parseLoginBGDim(s string) (int, bool) {
+func parseLoginBGDim(s string) (int, bool) { return parsePercent(s, loginBGDimMax) }
+
+// parseWorkBGTransp: Transparenz als ganze Zahl 0-100; leer/ungueltig -> ok=false.
+func parseWorkBGTransp(s string) (int, bool) { return parsePercent(s, 100) }
+
+func parsePercent(s string, max int) (int, bool) {
 	s = strings.TrimSpace(s)
 	if s == "" || len(s) > 3 {
 		return 0, false
 	}
 	n, err := strconv.Atoi(s)
-	if err != nil || n < 0 || n > loginBGDimMax {
+	if err != nil || n < 0 || n > max {
 		return 0, false
 	}
 	return n, true
@@ -91,6 +99,8 @@ type Branding struct {
 	LabelLogo                      bool
 	LoginBG                        string // Anmelde-Hintergrund (/uploads/branding/...) oder leer
 	LoginBGDim                     int    // Abdunklung 0-80 %
+	WorkBG                         string // eigenes Bild neben dem Baum (/uploads/branding/...) oder leer
+	WorkBGTransp                   int    // Transparenz 0-100 %
 	SoundWelcome, SoundFault       string // eigene Klangdateien (/uploads/branding/...) oder leer = Standardklang (sounds.go)
 	Theme                         string         // Firmenstandard-Farbschema (theme.go)
 	ThemeColor                     string         // eigene Firmenfarbe #rrggbb oder leer
@@ -102,6 +112,14 @@ type Branding struct {
 	Timeline                       TimelineStyle  // Zeitstrahl-Darstellung (timeline_style.go)
 	HighRow                        HighRowStyle   // Farbe der Zeile bei Schweregrad hoch (highrow_style.go)
 	appFile, exportFile, printFile string         // Dateipfade (fuer PDF/Excel)
+}
+
+// WorkImage: Bild im Bearbeitungsbereich neben dem Baum – das eigene, sonst das Anmeldebild, sonst keines.
+func (b Branding) WorkImage() string {
+	if b.WorkBG != "" {
+		return b.WorkBG
+	}
+	return b.LoginBG
 }
 
 var (
@@ -124,12 +142,16 @@ func (h *Handler) branding() Branding {
 	if c != nil {
 		return *c
 	}
-	b := Branding{AppName: "PDH", ExportSame: true, PrintSame: true, Theme: defaultTheme, ThemeUserChoice: true, Timeline: defaultTimelineStyle, HighRow: defaultHighRowStyle, LoginBGDim: loginBGDimDefault}
+	b := Branding{AppName: "PDH", ExportSame: true, PrintSame: true, Theme: defaultTheme, ThemeUserChoice: true, Timeline: defaultTimelineStyle, HighRow: defaultHighRowStyle, LoginBGDim: loginBGDimDefault, WorkBGTransp: workBGTranspDef}
 	if h.db != nil {
 		ctx := context.Background()
 		b.LoginBG = loginBGURL(h.appSetting(ctx, keyLoginBG, ""))
 		if n, ok := parseLoginBGDim(h.appSetting(ctx, keyLoginBGDim, "")); ok {
 			b.LoginBGDim = n
+		}
+		b.WorkBG = loginBGURL(h.appSetting(ctx, keyWorkBG, ""))
+		if n, ok := parseWorkBGTransp(h.appSetting(ctx, keyWorkBGTransp, "")); ok {
+			b.WorkBGTransp = n
 		}
 		b.SoundWelcome = soundFileURL(h.appSetting(ctx, keySoundWelcomeFile, ""))
 		b.SoundFault = soundFileURL(h.appSetting(ctx, keySoundFaultFile, ""))
@@ -326,6 +348,16 @@ func validateLoginBG(data []byte) (string, error) {
 
 // BrandingLoginBGUploadWeb: POST /admin/branding/login-bg/upload
 func (h *Handler) BrandingLoginBGUploadWeb(w http.ResponseWriter, r *http.Request) {
+	h.backgroundUpload(w, r, "login-bg", keyLoginBG, "Anmelde-Hintergrund gespeichert.")
+}
+
+// BrandingWorkBGUploadWeb: POST /admin/branding/work-bg/upload – Bild neben dem Baum.
+func (h *Handler) BrandingWorkBGUploadWeb(w http.ResponseWriter, r *http.Request) {
+	h.backgroundUpload(w, r, "work-bg", keyWorkBG, "Arbeitsflächen-Hintergrund gespeichert.")
+}
+
+// backgroundUpload: gemeinsame Regeln beider Hintergrundbilder (Recht, Format, Ablage unter uploads/branding).
+func (h *Handler) backgroundUpload(w http.ResponseWriter, r *http.Request, slot, key, msg string) {
 	if !h.canBranding(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
@@ -348,12 +380,12 @@ func (h *Handler) BrandingLoginBGUploadWeb(w http.ResponseWriter, r *http.Reques
 		if err := os.MkdirAll(brandingDir, 0o755); err != nil {
 			return err
 		}
-		name := "login-bg-" + randomHex(8) + ext
+		name := slot + "-" + randomHex(8) + ext
 		if err := os.WriteFile(filepath.Join(brandingDir, name), data, 0o644); err != nil {
 			return err
 		}
-		old := h.appSetting(r.Context(), keyLoginBG, "")
-		if err := h.setAppSetting(r.Context(), keyLoginBG, "/"+brandingDir+"/"+name); err != nil {
+		old := h.appSetting(r.Context(), key, "")
+		if err := h.setAppSetting(r.Context(), key, "/"+brandingDir+"/"+name); err != nil {
 			_ = os.Remove(filepath.Join(brandingDir, name))
 			return err
 		}
@@ -361,24 +393,33 @@ func (h *Handler) BrandingLoginBGUploadWeb(w http.ResponseWriter, r *http.Reques
 			_ = os.Remove(brandFile(old))
 		}
 		resetBrandingCache()
-		componentLog("konfiguration").Info().Str("bild", "anmelde-hintergrund").Str("user", getUser(r).ID).Msg("hintergrund hochgeladen")
+		componentLog("konfiguration").Info().Str("bild", slot).Str("user", getUser(r).ID).Msg("hintergrund hochgeladen")
 		return nil
 	}()
-	brandingRedirect(w, r, "Anmelde-Hintergrund gespeichert.", err)
+	brandingRedirect(w, r, msg, err)
 }
 
 // BrandingLoginBGDeleteWeb: POST /admin/branding/login-bg/delete
 func (h *Handler) BrandingLoginBGDeleteWeb(w http.ResponseWriter, r *http.Request) {
+	h.backgroundDelete(w, r, keyLoginBG, "Anmelde-Hintergrund entfernt.")
+}
+
+// BrandingWorkBGDeleteWeb: POST /admin/branding/work-bg/delete
+func (h *Handler) BrandingWorkBGDeleteWeb(w http.ResponseWriter, r *http.Request) {
+	h.backgroundDelete(w, r, keyWorkBG, "Arbeitsflächen-Hintergrund entfernt.")
+}
+
+func (h *Handler) backgroundDelete(w http.ResponseWriter, r *http.Request, key, msg string) {
 	if !h.canBranding(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	if old := loginBGURL(h.appSetting(r.Context(), keyLoginBG, "")); old != "" {
+	if old := loginBGURL(h.appSetting(r.Context(), key, "")); old != "" {
 		_ = os.Remove(brandFile(old))
 	}
-	err := h.setAppSetting(r.Context(), keyLoginBG, "")
+	err := h.setAppSetting(r.Context(), key, "")
 	resetBrandingCache()
-	brandingRedirect(w, r, "Anmelde-Hintergrund entfernt.", err)
+	brandingRedirect(w, r, msg, err)
 }
 
 // BrandingLoginBGDimWeb: POST /admin/branding/login-bg/dim (Zahl 0-80)
@@ -396,6 +437,23 @@ func (h *Handler) BrandingLoginBGDimWeb(w http.ResponseWriter, r *http.Request) 
 	err := h.setAppSetting(r.Context(), keyLoginBGDim, strconv.Itoa(n))
 	resetBrandingCache()
 	brandingRedirect(w, r, "Abdunklung gespeichert.", err)
+}
+
+// BrandingWorkBGTranspWeb: POST /admin/branding/work-bg/transparency (Zahl 0-100)
+func (h *Handler) BrandingWorkBGTranspWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.canBranding(r) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	_ = r.ParseForm()
+	n, ok := parseWorkBGTransp(r.FormValue("transp"))
+	if !ok {
+		brandingRedirect(w, r, "", errors.New("Die Transparenz muss eine ganze Zahl von 0 bis 100 sein."))
+		return
+	}
+	err := h.setAppSetting(r.Context(), keyWorkBGTransp, strconv.Itoa(n))
+	resetBrandingCache()
+	brandingRedirect(w, r, "Transparenz gespeichert.", err)
 }
 
 // BrandingSettingsWeb: POST /admin/branding/settings (Name, "wie App-Logo", Etiketten)

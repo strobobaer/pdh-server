@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.406] – 2026-12-24
+
+### Neu
+- Neue Oberfläche: Neben dem Baum steht ein Hintergrundbild, solange nichts gewählt ist oder eine Liste leer ist. Unter Server-Einstellungen → Erscheinungsbild lädst du ein eigenes Bild hoch und stellst die Transparenz ein (Vorgabe 85 %); ohne eigenes Bild gilt das Bild der Anmeldeseite.
+
 ## [0.82.405] – 2026-12-24
 
 ### Geändert
