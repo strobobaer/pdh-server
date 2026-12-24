@@ -3179,7 +3179,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Von</b> und <b>Bis</b> auf den ganzen Monat (oder mehrere Monate, höchstens ein Jahr) stellen, bei Bedarf weitere Filter wählen, dann <b>Anwenden</b>.</li>
       <li>Im Reiter <b>Alle</b> auf <b>Monatsauswertung (CSV)</b> tippen.</li>
     </ol>
-    Die Datei hat die Spalten Monat (JJJJ-MM), Mitarbeiter, Personalnummer, Kostenstelle (Nummer), Bezeichnung (Name der Kostenstelle) und Stunden (mit Komma, z.&nbsp;B. 7,50). Nach jedem Mitarbeiter eines Monats steht eine Zeile <b>Summe</b>, am Ende die <b>Gesamtsumme</b>.
+    Die Datei hat die Spalten Monat (JJJJ-MM), Mitarbeiter, Personalnummer, Kostenstelle (Nummer), Bezeichnung (Name der Kostenstelle) und Stunden (mit Komma, z.&nbsp;B. 7,50), dahinter <a href="#hb-zeit-produktion">Während Produktion, Produktionsfrei und Gewertet</a>. Nach jedem Mitarbeiter eines Monats steht eine Zeile <b>Summe</b>, am Ende die <b>Gesamtsumme</b>.
     <ul>
       <li>Es zählt dasselbe wie in „Zusammen“: laufende und unbestätigte Zeiten nicht. Du siehst nur, was du auch in der Liste siehst.</li>
       <li>Eine Zeit über die Monatsgrenze gehört ganz zu dem Monat, in dem sie <b>begonnen</b> hat.</li>
@@ -3195,6 +3195,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Den Knopf siehst du mit dem Recht „Anwesenheit &amp; Arbeitszeit ansehen“.</div>
   <p><b>Wer was sieht:</b> Deine eigenen Zeiten siehst du immer. Mit „Zeiten aller sehen“ überall siehst du alle Zeiten. Gilt das Recht nur in einer Abteilung, siehst du nur die Zeiten dieser Abteilung und ihrer Unterabteilungen – die Abteilung einer Zeit kommt von ihrer Anlage, ohne Anlage von der Person. Vorgesetzte sehen dazu die Zeiten ihrer Mitarbeiter.</p>
+  <div class="hb-howto" id="hb-zeit-produktion"><b><i class="ti ti-building-factory-2"></i> Während der Produktion und produktionsfrei</b>
+    <p>PDH teilt jede Buchung selbst: Zeit innerhalb der <b>Produktionszeit</b> der Anlage zählt als <b>während der Produktion</b>, der Rest als <b>produktionsfrei</b>. Es gilt die Anlage der Buchung, sonst die des Vorgangs, sonst die Vorgabe der Produktionszeit. Pausen und Zeiten außerhalb der Schichten sind produktionsfrei. Eine Buchung über Mitternacht wird nach Tagen geteilt, auch bei der Zeitumstellung.</p>
+    <ul>
+      <li>Produktionsfreie Zeit hat vier Arten: <b>werktags</b>, <b>Samstag</b>, <b>Sonntag</b> und <b>Feiertag</b> (auch Betriebsruhe; ein Feiertag am Wochenende zählt als Feiertag).</li>
+      <li><b>Gewertet</b> = Zeit während der Produktion plus produktionsfreie Zeit mal Faktor ihrer Art. Ohne Eintragung sind alle Faktoren 100 %.</li>
+      <li>Du siehst die Teile unter <b>Zeitbuchungen</b> (Summen, Gruppen und Zeilen), im Reiter <b>Zeitbuchungen</b> bzw. <b>Zeit</b> an Anlage, IT-Gerät und Vorgang und in allen drei CSV-Exporten (neue Spalten hinten). Laufende und unbestätigte Zeiten zählen nicht.</li>
+      <li>Gebuchte Zeiten, Zeitkonto und Anwesenheit ändern sich nicht. Werden Arbeitszeiten, Feiertage oder Faktoren geändert, ändern sich auch zurückliegende Auswertungen.</li>
+    </ul>
+    <ol class="hb-steps">
+      <li>Faktoren ändern (nur mit dem Recht „Zeiterfassung verwalten“): <b>Core-Einstellungen → Zeiterfassung</b>.</li>
+      <li>Bei <b>Faktoren für produktionsfreie Zeit</b> die vier Prozentwerte eintragen, z. B. 150 für Sonntag.</li>
+      <li><b>Speichern</b>.</li>
+    </ol></div>
   <div class="hb-howto" id="hb-zeit-ziel"><b><i class="ti ti-clock-hour-4"></i> So siehst du die Zeit an einer Anlage, einem Fahrzeug, einem IT-Gerät oder einem Vorgang</b>
     <ol class="hb-steps">
       <li>Den Datensatz öffnen: bei Anlage und Fahrzeug den Reiter <b>Zeitbuchungen</b>, beim IT-Gerät die Karte <b>Gebuchte Zeit</b>, bei Störung, Ticket, Aufgabe und Wartungsauftrag den Reiter <b>Zeit</b>.</li>

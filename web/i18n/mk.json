@@ -6865,5 +6865,14 @@
  "Keine Absender gesperrt.": "Нема блокирани испраќачи.",
   "Produktionszeit": "Производно време",
   "Dauer nach Uhrzeit": "Траење по часовник",
-  "Produktionszeit (Minuten)": "Производно време (минути)"
+  "Produktionszeit (Minuten)": "Производно време (минути)",
+  "während der Produktion": "за време на производството",
+  "produktionsfrei": "надвор од производството",
+  "gewertet": "вреднувано",
+  "Zeiterfassung: Faktoren für produktionsfreie Zeit": "Евиденција на време: фактори за време надвор од производството",
+  "Gilt für alle. Die Faktoren wirken auf die gewerteten Stunden in den Auswertungen; 100 % ändert nichts. Zeitkonto und Anwesenheit bleiben unverändert.": "Важи за сите. Факторите влијаат на вреднуваните часови во анализите; 100 % не менува ништо. Временската сметка и присуството остануваат непроменети.",
+  "Werktags außerhalb der Produktion (%)": "Работни денови надвор од производството (%)",
+  "Samstag (%)": "Сабота (%)",
+  "Sonntag (%)": "Недела (%)",
+  "Feiertag und Betriebsruhe (%)": "Празник и колективен одмор (%)"
 }

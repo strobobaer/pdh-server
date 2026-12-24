@@ -6865,5 +6865,14 @@
  "Keine Absender gesperrt.": "Engellenmiş gönderen yok.",
   "Produktionszeit": "Üretim süresi",
   "Dauer nach Uhrzeit": "Saate göre süre",
-  "Produktionszeit (Minuten)": "Üretim süresi (dakika)"
+  "Produktionszeit (Minuten)": "Üretim süresi (dakika)",
+  "während der Produktion": "üretim sırasında",
+  "produktionsfrei": "üretim dışı",
+  "gewertet": "ağırlıklı",
+  "Zeiterfassung: Faktoren für produktionsfreie Zeit": "Zaman kaydı: üretim dışı süre katsayıları",
+  "Gilt für alle. Die Faktoren wirken auf die gewerteten Stunden in den Auswertungen; 100 % ändert nichts. Zeitkonto und Anwesenheit bleiben unverändert.": "Herkes için geçerlidir. Katsayılar değerlendirmelerdeki ağırlıklı saatleri etkiler; %100 hiçbir şeyi değiştirmez. Zaman hesabı ve devam durumu değişmez.",
+  "Werktags außerhalb der Produktion (%)": "Hafta içi üretim dışı (%)",
+  "Samstag (%)": "Cumartesi (%)",
+  "Sonntag (%)": "Pazar (%)",
+  "Feiertag und Betriebsruhe (%)": "Resmî tatil ve işletme tatili (%)"
 }

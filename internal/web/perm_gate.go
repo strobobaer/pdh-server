@@ -838,6 +838,7 @@ var gateRules = []gateRule{
 	gr(wPost, permSetupEdit, gateEverywhere, false, `^/core/settings/setup-web$`),       // maximale Rüstzeit und Karenzzeit (firmenweit)
 	gr(wPost, permDowntimeEdit, gateEverywhere, false, `^/core/settings/downtime-web$`), // Stillstände: Tage bis zum Archivieren (firmenweit)
 	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`),        // Zeiterfassung: Regelarbeitszeit (firmenweit)
+	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-factors-web$`), // Zeiterfassung: Faktoren produktionsfrei
 	// Katalog der Gründe und Rüsttasten (Stamm)
 	// (pflegen mit setup.edit, löschen nur setup.admin; Grund löschen = action=delete auf reasons-web, prüft der Handler)
 	gr(wPost, permSetupAdmin, "", false, `^/setup/buttons`+gID+`/delete-web$`),

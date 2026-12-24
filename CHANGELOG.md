@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.399] – 2026-12-24
+
+### Neu
+- Zeitbuchungen werden automatisch geteilt in „während der Produktion“ und „produktionsfrei“ – in der Liste, in den Zeiten an Anlage, IT-Gerät und Vorgang und in den CSV-Exporten.
+- Core-Einstellungen → Zeiterfassung: Faktoren für produktionsfreie Zeit (werktags, Samstag, Sonntag, Feiertag) für die gewerteten Stunden; ändern nur mit „Zeiterfassung verwalten“.
+
 ## [0.82.398] – 2026-12-24
 
 ### Geändert
