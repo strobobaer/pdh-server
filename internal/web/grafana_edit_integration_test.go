@@ -16,6 +16,9 @@ func TestGrafanaEditRightIntegration(t *testing.T) {
 	edit := e.user("gfee", coreRole(e, "gfeedit", "statistics.view", "statistics.edit"), false)
 	inDept := e.user("gfed", coreRole(e, "gfedept", "statistics.view", "statistics.edit@"+e.dA), false)
 	e.warm()
+	if !e.h.grafanaAccessFor(coreReq(e, edit)).Edit || e.h.grafanaAccessFor(coreReq(e, view)).Edit {
+		t.Error("Zugang: Bearbeiten nur mit dem Recht")
+	}
 	for name, c := range map[string]struct {
 		got, want string
 	}{

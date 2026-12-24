@@ -55,9 +55,6 @@ func loadStatDashboards(t *testing.T) []statDash {
 	for _, dir := range []string{"dashboards", "dashboards-personen"} {
 		files, _ := filepath.Glob(filepath.Join("..", "..", "grafana", "provisioning", dir, "*.json"))
 		for _, f := range files {
-			if filepath.Base(f) == "pdh-overview.json" { // alte Datenquelle, wird später umgestellt
-				continue
-			}
 			raw, err := os.ReadFile(f)
 			if err != nil {
 				t.Fatal(err)
@@ -90,13 +87,15 @@ func loadStatDashboards(t *testing.T) []statDash {
 
 func statViewsOfMigration(t *testing.T) map[string]bool {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "453_statistics_views.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	out := map[string]bool{}
-	for _, m := range statViewDefRe.FindAllStringSubmatch(string(b), -1) {
-		out[strings.ToLower(m[1]+"."+m[2])] = true
+	for _, f := range []string{"453_statistics_views.up.sql", "457_statistics_time_daily.up.sql"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "migrations", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range statViewDefRe.FindAllStringSubmatch(string(b), -1) {
+			out[strings.ToLower(m[1]+"."+m[2])] = true
+		}
 	}
 	return out
 }
@@ -237,6 +236,7 @@ func TestGrafanaStatViewsNoPersons(t *testing.T) {
 
 func TestGrafanaGuard(t *testing.T) {
 	view := grafanaAccess{View: true}
+	edit := grafanaAccess{View: true, Edit: true}
 	persons := grafanaAccess{View: true, Persons: true}
 	wallA := grafanaAccess{Wall: true}
 	wall := map[string]bool{"pdh-betrieb": true}
@@ -262,7 +262,22 @@ func TestGrafanaGuard(t *testing.T) {
 		{"Person: alte Adresse", "GET", "/grafana/dashboard/db/zeit-je-person", "", view, false},
 		{"Person mit Recht", "GET", "/grafana/d/pdh-personen-zeit/x", "", persons, true},
 		{"Abfrage Statistik", "POST", "/grafana/api/ds/query", stat, view, true},
-		{"Abfrage alte Datenquelle (Übergang)", "POST", "/grafana/api/ds/query", old, view, true},
+		{"PDH ohne Bearbeiten", "POST", "/grafana/api/ds/query", old, view, false},
+		{"PDH mit Bearbeiten", "POST", "/grafana/api/ds/query", old, edit, true},
+		{"PDH über Namen", "POST", "/grafana/api/ds/query", `{"queries":[{"refId":"A","datasource":"PDH"}]}`, view, false},
+		{"Abfrage ohne Datenquelle", "POST", "/grafana/api/ds/query", `{"queries":[{"refId":"A","rawSql":"x"}]}`, view, false},
+		{"keine Abfragen", "POST", "/grafana/api/ds/query", `{"queries":[]}`, view, false},
+		{"zweite Schreibweise", "POST", "/grafana/api/ds/query", `{"queries":[{"refId":"A","datasource":{"uid":"pdh-stat"},"DataSource":{"uid":"pdh-postgres"}}]}`, view, false},
+		{"Rechenausdruck", "POST", "/grafana/api/ds/query", `{"queries":[{"refId":"A","datasource":{"uid":"pdh-stat"}},{"refId":"B","datasource":{"type":"__expr__","uid":"__expr__"}}]}`, view, true},
+		{"Alarm-Prüfweg", "POST", "/grafana/api/v1/eval", "", view, false},
+		{"neue Abfrage-API", "POST", "/grafana/apis/query.grafana.app/v0alpha1/namespaces/default/query", "", view, false},
+		{"Datenquelle PDH: Ressourcen", "GET", "/grafana/api/datasources/uid/pdh-postgres/resources/x", "", view, false},
+		{"Datenquelle PDH: Durchgriff", "GET", "/grafana/api/datasources/proxy/uid/pdh-postgres/x", "", view, false},
+		{"Statistik-Datenquelle prüfen", "GET", "/grafana/api/datasources/uid/pdh-stat/health", "", view, true},
+		{"Messwerte der Oberfläche", "POST", "/grafana/api/frontend-metrics", "", view, true},
+		{"eigene Einstellungen", "PUT", "/grafana/api/user/preferences", "", view, true},
+		{"Dashboard speichern", "POST", "/grafana/api/dashboards/db", "", view, false},
+		{"Bearbeiten: speichern", "POST", "/grafana/api/dashboards/db", "", edit, true},
 		{"Abfrage Person", "POST", "/grafana/api/ds/query", person, view, false},
 		{"Abfrage gemischt, Kennung groß", "POST", "/grafana/api/ds/query", mixed, view, false},
 		{"Abfrage über Namen", "POST", "/grafana/api/ds/query", byName, view, false},

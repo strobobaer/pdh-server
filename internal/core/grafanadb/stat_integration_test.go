@@ -305,9 +305,6 @@ func TestStatDashboardsRunIntegration(t *testing.T) {
 		}
 		defer conn.Close(ctx)
 		for _, f := range files {
-			if strings.HasSuffix(f, "pdh-overview.json") { // liest noch die Rohtabellen (alte Datenquelle)
-				continue
-			}
 			b, _ := os.ReadFile(f)
 			var dash struct {
 				Templating struct{ List []struct{ Query string } }

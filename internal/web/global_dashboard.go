@@ -324,14 +324,24 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 	}
 }
 
-// renderLeitstandHidden: Seite für Gäste, die den Leitstand von hier nicht sehen dürfen.
+// renderLeitstandHidden: Seite für Gäste, die den Leitstand von hier nicht sehen dürfen – Hintergrundbild der
+// Anmeldeseite (falls hochgeladen) und in der Mitte nur ein Feld mit Text und Anmelde-Link.
 func (h *Handler) renderLeitstandHidden(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusForbidden)
 	lang := h.requestLang(r)
+	b, bg := h.branding(), ""
+	// die Adresse ist auf einen einfachen Dateinamen unter /uploads/branding/ geprüft (loginBGURL)
+	if u := loginBGURL(b.LoginBG); u != "" {
+		bg = fmt.Sprintf(`body{background:linear-gradient(color-mix(in srgb,black %d%%,transparent),color-mix(in srgb,black %d%%,transparent)),url("%s") center/cover no-repeat fixed}`,
+			b.LoginBGDim, b.LoginBGDim, u)
+	}
 	fmt.Fprintf(w, `<!DOCTYPE html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>`+
 		`<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:16px system-ui,sans-serif;background:#f5f6f7;color:#223;text-align:center}`+
-		`@media(prefers-color-scheme:dark){body{background:#1b1d20;color:#e6e8ea}}a{color:inherit}</style></head><body><p>%s<br><br><a href="/login">%s</a></p></body></html>`,
-		html.EscapeString(lang), html.EscapeString(tr(lang, "Leitstand")), html.EscapeString(tr(lang, msgBoardLogin)), html.EscapeString(tr(lang, "Anmelden")))
+		`.box{box-sizing:border-box;max-width:min(32rem,calc(100vw - 32px));padding:32px;background:#fff;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.25)}`+
+		`.box p{margin:0 0 20px}a{color:inherit}`+
+		`@media(prefers-color-scheme:dark){body{background:#1b1d20;color:#e6e8ea}.box{background:#25282c}}%s</style></head>`+
+		`<body><main class="box"><p>%s</p><a href="/login">%s</a></main></body></html>`,
+		html.EscapeString(lang), html.EscapeString(tr(lang, "Leitstand")), bg, html.EscapeString(tr(lang, msgBoardLogin)), html.EscapeString(tr(lang, "Anmelden")))
 }
 
 // sessionRowHeight: Zeilenhoehe der angemeldeten Person (appearance.go),
