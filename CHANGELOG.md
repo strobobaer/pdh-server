@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.393] – 2026-12-24
+
+### Behoben
+
+- Zusatzdienste: code-server meldete „Prüfung fehlgeschlagen“, weil er mehr Versionen hat, als Docker Hub ohne Anmeldung herausgibt. Die Liste kommt dann vollständig aus der Docker-Registry.
+
 ## [0.82.392] – 2026-12-24
 
 ### Behoben
