@@ -38,7 +38,7 @@ func TestGrafanaDeptRealGrafana(t *testing.T) {
 	e.warm()
 
 	query := func(who, ds string) (int, string) {
-		body := `{"queries":[{"refId":"A","datasource":{"type":"grafana-postgresql-datasource","uid":"` + ds + `"},"format":"table","rawSql":"SELECT asset_name FROM stat.assets WHERE asset_name LIKE 'e2e-%' ORDER BY 1"}],"from":"now-1h","to":"now"}`
+		body := `{"queries":[{"refId":"A","datasource":{"type":"grafana-postgresql-datasource","uid":"` + ds + `"},"datasourceId":1,"format":"table","rawSql":"SELECT asset_name FROM stat.assets WHERE asset_name LIKE 'e2e-%' ORDER BY 1"}],"from":"now-1h","to":"now"}`
 		base := coreReq(e, who)
 		req := httptest.NewRequest("POST", "/grafana/api/ds/query", strings.NewReader(body)).WithContext(base.Context())
 		req.Header.Set("Content-Type", "application/json")

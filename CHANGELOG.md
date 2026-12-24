@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.394] – 2026-12-24
+
+### Behoben
+
+- Grafana 13: Betrachter und Wandbildschirme bekommen wieder Zahlen – ihre Abfragen wurden abgelehnt.
+
+### Sicherheit
+
+- Grafana 13: Die Grenzen für personenbezogene und nicht freigegebene Dashboards gelten auch auf den neuen Zugriffswegen von Grafana.
+
 ## [0.82.393] – 2026-12-24
 
 ### Behoben

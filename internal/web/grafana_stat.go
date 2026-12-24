@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -89,9 +90,46 @@ func grafanaReadBody(r *http.Request) ([]byte, bool) {
 	if err != nil || len(b) > grafanaDsQueryMax {
 		return nil, false
 	}
+	b = grafanaDropDsIDs(b)
 	r.Body = io.NopCloser(bytes.NewReader(b))
 	r.ContentLength = int64(len(b))
 	return b, true
+}
+
+// grafanaDropDsIDs: Grafana 13 schickt neben datasource.uid noch die laufende Nummer (datasourceId). Nummern sind nicht
+// prüfbar; wo die Kennung dabeisteht, fällt die Nummer weg. Abfragen nur mit Nummer bleiben unverändert (abgelehnt).
+func grafanaDropDsIDs(body []byte) []byte {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var v map[string]any
+	if dec.Decode(&v) != nil || dec.More() {
+		return body
+	}
+	queries, _ := v["queries"].([]any)
+	changed := false
+	for _, q := range queries {
+		m, _ := q.(map[string]any)
+		ds, _ := m["datasource"].(map[string]any)
+		if uid, _ := ds["uid"].(string); uid == "" {
+			continue
+		}
+		for k := range m {
+			if strings.EqualFold(k, "datasourceId") {
+				delete(m, k)
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return body
+	}
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(v) != nil {
+		return body
+	}
+	return out.Bytes()
 }
 
 // grafanaGuard entscheidet, ob ein Aufruf an Grafana durchgereicht wird. p ist der Pfad ohne Anfangsteil „/grafana“.
@@ -106,6 +144,14 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 		uid = seg[1]
 	case len(seg) >= 4 && seg[0] == "api" && seg[1] == "dashboards" && seg[2] == "uid":
 		uid = seg[3]
+	}
+	// Grafana 13: /apis/dashboard.grafana.app/<Fassung>/…/dashboards[/<uid>[/dto]]
+	if len(seg) >= 3 && seg[0] == "apis" && seg[1] == "dashboard.grafana.app" {
+		if i := slices.Index(seg, "dashboards"); i >= 0 && i+1 < len(seg) {
+			uid = seg[i+1]
+		} else if i >= 0 && !a.Persons && strings.EqualFold(method, http.MethodGet) {
+			return false, "Liste aller Dashboards samt Inhalt"
+		}
 	}
 	if uid != "" && grafanaPersonDashboards[strings.ToLower(uid)] && !a.Persons {
 		return false, "personenbezogenes Dashboard"
@@ -124,6 +170,11 @@ func grafanaGuard(method, rawPath string, body []byte, a grafanaAccess, wall map
 		if len(seg) >= 3 && seg[0] == "api" && seg[1] == "datasources" && isAllDigits(seg[2]) {
 			return false, "Datenquelle über Nummer"
 		}
+	}
+	// Grafana fragt seine Schalter per POST ab; gelesen wird dabei nur
+	if strings.EqualFold(method, http.MethodPost) && len(seg) >= 2 && seg[0] == "apis" && seg[1] == "features.grafana.app" &&
+		strings.HasSuffix(p, "/ofrep/v1/evaluate/flags") {
+		return true, ""
 	}
 	if a.Wall {
 		return grafanaWallAllowed(method, p, seg, uid, body, wall)
@@ -232,7 +283,8 @@ func grafanaWallAllowed(method, p string, seg []string, uid string, body []byte,
 	case strings.HasPrefix(p, "/public/"), strings.HasPrefix(p, "/avatar/"), p == "/api/health", p == "/api/frontend/settings",
 		p == "/api/user", p == "/api/org", p == "/api/user/preferences", p == "/api/user/orgs", p == "/api/user/auth-tokens",
 		strings.HasPrefix(p, "/api/access-control/"), strings.HasPrefix(p, "/api/plugins/"), strings.HasPrefix(p, "/api/live/"),
-		p == "/api/annotations", p == "/api/prometheus/grafana/api/v1/rules", p == "/logout":
+		p == "/api/annotations", p == "/api/prometheus/grafana/api/v1/rules", p == "/logout",
+		p == "/apis/dashboard.grafana.app": // Wegweiser zu den Fassungen
 		return true, ""
 	}
 	return false, "für Wandbildschirme nicht vorgesehen"
