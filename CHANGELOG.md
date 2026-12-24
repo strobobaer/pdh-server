@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.390] – 2026-12-24
+
+### Behoben
+
+- Zusatzdienste: Die Nachfrage vor einem Update steht jetzt direkt beim angeklickten Dienst. Bisher stand sie ganz oben in der Karte, wurde übersehen, und das Update (z. B. n8n) schien sich nie einzuspielen.
+
 ## [0.82.389] – 2026-12-24
 
 ### Sicherheit

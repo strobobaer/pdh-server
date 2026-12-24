@@ -5,6 +5,19 @@
      pdh-svu.js kopiert Befehle und meldet das Ergebnis von „Jetzt prüfen“ in der Statusleiste. Texte über die
      Funktion t (en, ro, tr, mk in web/i18n); Farben nur über die Variablen aus tokens.css
      (--ok/--warn/--err/--info samt -soft). Je Dienst eine Zeile (am Handy untereinander). */}}
+{{- /* Rückfrage: in der Zeile des Dienstes, dessen Knopf gedrückt wurde. */ -}}
+{{define "service-update-ask"}}
+  {{with .Ask}}
+  <div class="svu-ask" data-svu-ask role="alert">
+    <p><strong>{{.Title}}</strong>: {{.Reason}}</p>
+    <form hx-post="/admin/server-config/services/update" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="expect" value="{{.Expect}}"><input type="hidden" name="confirm" value="1">
+      <button class="btn" type="submit" data-svu-id="confirm-{{.Key}}"><i class="ti ti-refresh-alert" aria-hidden="true"></i> {{t "Trotzdem aktualisieren"}}</button>
+    </form>
+  </div>
+  {{end}}
+{{end}}
+
 {{define "service-update-card"}}
 {{- $k := .StateKind -}}
 <div class="card svu-card" id="svu-card" tabindex="-1" data-svu-card data-svu-state="{{.State}}" data-svu-text="{{.StateText}}" data-svu-copied="{{t "Befehl kopiert."}}" data-svu-copyfail="{{t "Kopieren nicht möglich – Text markieren und mit Strg+C kopieren."}}" data-svu-termed="{{t "Befehl ans offene Terminal übergeben – dort „Befehl einsetzen“ drücken."}}" data-svu-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
@@ -46,7 +59,7 @@
     .svu-card .svu-auto{display:inline-flex;gap:var(--sp-2);align-items:center;font-size:var(--fs-sm)}
     .svu-card .svu-job{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-sm);overflow-wrap:anywhere}
     .svu-card .svu-j-info{background:var(--info-soft)}.svu-card .svu-j-ok{background:var(--ok-soft)}.svu-card .svu-j-err{background:var(--err-soft)}
-    .svu-card .svu-ask{margin:0 0 var(--sp-3);padding:var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft)}
+    .svu-card .svu-ask{margin:var(--sp-3) 0 0;padding:var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft)}
     .svu-card .svu-ask p{margin:0 0 var(--sp-2);overflow-wrap:anywhere}
   </style>
   <div class="card-title"><span><i class="ti ti-packages" aria-hidden="true"></i> {{t "Zusatzdienste und Updates"}}</span>{{if .CheckedAt}}<span class="sc-sub">{{t "geprüft"}} {{.CheckedAt}}</span>{{end}}</div>
@@ -57,15 +70,7 @@
   <p class="svu-job svu-j-{{.Kind}}" data-svu-job role="status"><i class="ti {{if .Active}}ti-loader-2{{else if .OK}}ti-circle-check{{else}}ti-alert-circle{{end}}" aria-hidden="true"></i> <span>{{if .Active}}<strong>{{.Title}}</strong>: {{t .Step}}{{else}}<strong>{{.Title}}</strong>: {{.Text}}{{end}}</span></p>
   {{end}}
 
-  {{with .Ask}}
-  <div class="svu-ask" data-svu-ask role="alert">
-    <p><strong>{{.Title}}</strong>: {{.Reason}}</p>
-    <form hx-post="/admin/server-config/services/update" hx-target="closest .svu-card" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <input type="hidden" name="service" value="{{.Key}}"><input type="hidden" name="expect" value="{{.Expect}}"><input type="hidden" name="confirm" value="1">
-      <button class="btn" type="submit" data-svu-id="confirm-{{.Key}}"><i class="ti ti-refresh-alert" aria-hidden="true"></i> {{t "Trotzdem aktualisieren"}}</button>
-    </form>
-  </div>
-  {{end}}
+  {{if .AskOrphan}}{{template "service-update-ask" .}}{{end}}
 
   {{if .Notice}}<p class="svu-note svu-n-{{.NoticeKind}}"><i class="ti {{if eq .NoticeKind "ok"}}ti-circle-check{{else if eq .NoticeKind "error"}}ti-alert-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.Notice}}</span></p>{{end}}
 
@@ -102,6 +107,7 @@
         </form>
       </div>
       {{else if and .Update .NoUpdate}}<p class="svu-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{.NoUpdate}}</span></p>{{end}}
+      {{if and $.Ask (eq $.Ask.Key .Key)}}{{template "service-update-ask" $}}{{end}}
 
       {{if and $.CanAct .ShowSteps}}
       <div class="svu-how" data-svu-how>
