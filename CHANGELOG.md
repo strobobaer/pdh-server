@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.404] – 2026-12-24
+
+### Geändert
+- In allen Bäumen der neuen Oberfläche, auch im Verwaltungsbaum, siehst du beim Öffnen nur die Hauptgruppen bzw. den Weg zum gewählten Eintrag.
+- Im Baum ist immer nur ein Ast offen: Klappst du einen anderen auf, schließt der bisherige; die Suche zeigt weiterhin alle Treffer.
+
 ## [0.82.403] – 2026-12-24
 
 ### Behoben

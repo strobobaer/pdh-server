@@ -213,7 +213,7 @@ func TestWorkTreeLeafLinksEscaped(t *testing.T) {
 func TestTreeJSKeys(t *testing.T) {
 	js := uiFile(t, "pdh-tree.js")
 	for _, want := range []string{"'ArrowUp'", "'ArrowDown'", "'ArrowLeft'", "'ArrowRight'", "'Home'", "'End'", "'Enter'",
-		"sessionStorage", "localStorage", "'_open'", "'pdh_wt_page'", "'_scroll'", "'pdh_wt_w'", "'pdh_wt_collapsed'", "'pdh:rectab'",
+		"sessionStorage", "localStorage", "'_at'", "'_scroll'", "'pdh_wt_w'", "'pdh_wt_collapsed'", "'pdh:rectab'",
 		"window.recTab", "pdhEdit.guard", "data-wt-chip", "data-wt-filter", "data-wt-grip", "data-wt-collapse",
 		".rec-tabs", "wt-tabsel", "T('Reiter')", "MIN_W = 240, MAX_W = 480", "try {"} {
 		if !strings.Contains(js, want) {
@@ -323,15 +323,21 @@ func TestTreeHeadExpandCollapse(t *testing.T) {
 // echten Baum-Vorlage; which = Fall des Skripts.
 func runTreeDom(t *testing.T, which string) {
 	t.Helper()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node nicht gefunden")
-	}
 	v := workTreeRenderView()
 	l := v.Nodes[0].Children[0].Leaves
 	l[0].Note, l[1].Note = "Anna Berg · fällig 12.12.", "Ohne Zuweisung · überfällig seit 03.12."
 	page := `<div class="wt" data-wt-kind="fault" data-wt-view="detail">` + renderWorkTreeOnly(t, v) + `<div class="wt-main"></div></div>`
-	b, err := json.Marshal(map[string]string{"page": page})
+	runTreePages(t, which, map[string]string{"page": page})
+}
+
+// runTreePages: ein Fall aus testdata/tree_dom.js mit den gegebenen Seiten.
+func runTreePages(t *testing.T, which string, pages map[string]string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	b, err := json.Marshal(pages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +351,33 @@ func runTreeDom(t *testing.T, which string) {
 	}
 }
 
-// Alles auf- und zuklappen merkt den Zustand (pdh_wt_<art>_closed) und lässt den Fokus im Baum.
+// Teil 0 (Entwurf 2026-12-24-baum-stammdaten): Start mit den Hauptgruppen, nur ein Ast offen.
+func TestTreeJSOneBranch(t *testing.T) {
+	// h1 › i1, i2; h2 › i3; je Unterknoten ein Blatt. sel: gewählte Blätter, node: gewählter Knoten.
+	page := func(q, node string, leaves [3]string, sel string) string {
+		leaf := func(id string) []treeLeaf {
+			return []treeLeaf{{ID: id, Title: "Blatt " + id, URL: "/faults/" + id, Active: id == sel}}
+		}
+		sub := func(id, leafID string) treeNode {
+			return treeNode{ID: id, Name: id, Level: 2, Open: true, Active: id == node, URL: "/faults?infra=" + id, Leaves: leaf(leafID)}
+		}
+		v := &treeView{Kind: "fault", Base: "/faults", Q: q, Nodes: []treeNode{
+			{ID: "h1", Name: "Halle 1", Level: 1, Open: true, Children: []treeNode{sub("i1", leaves[0]), sub("i2", leaves[1])}},
+			{ID: "h2", Name: "Halle 2", Level: 1, Open: true, Children: []treeNode{sub("i3", leaves[2])}},
+		}}
+		return `<div class="wt" data-wt-kind="fault">` + renderWorkTreeOnly(t, v) + `<div class="wt-main"><table><tbody><tr data-wa-row="c"><td>c</td></tr></tbody></table></div></div>`
+	}
+	abc := [3]string{"a", "b", "c"}
+	runTreePages(t, "branch", map[string]string{
+		"page":   page("", "", abc, ""),
+		"leaf":   page("", "", abc, "b"),
+		"node":   page("", "i1", abc, ""),
+		"multi":  page("", "", [3]string{"a", "b", "a"}, "a"),
+		"search": page("blatt", "", abc, ""),
+	})
+}
+
+// Alles auf- und zuklappen lässt den Fokus im Baum; neu geladen gilt wieder die Regel.
 func TestTreeJSExpandAll(t *testing.T) { runTreeDom(t, "expand") }
 
 // F14: der Filter im Baum findet auch die zweite Zeile und den unsichtbaren Prioritätstext.
