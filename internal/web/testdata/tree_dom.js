@@ -88,8 +88,8 @@ Node.prototype.hasAttribute = function (k) { return k in this.attrs; };
 Node.prototype.insertAdjacentElement = function () {};
 
 // ── Seite laden ──
-function load(store = {}) {
-  const { body, document } = dom.open(fx.page);
+function load(store = {}, page = 'page') {
+  const { body, document } = dom.open(fx[page]);
 
   const mk = () => ({ getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } });
   const window = { sessionStorage: mk(), localStorage: mk(), addEventListener() {}, setTimeout: (f, ms) => setTimeout(f, ms), pdhT: k => k };
@@ -97,7 +97,7 @@ function load(store = {}) {
   const location = { href: 'http://pdh.test/faults/f1?chip=open' };
   const history = { state: null, replaceState() {} };
   new Function('window', 'document', 'location', 'history', 'fetch', script)(window, document, location, history, () => new Promise(() => {}));
-  return { body, document, store, $: s => body.querySelector(s), all: s => body.querySelectorAll(s) };
+  return { window, body, document, store, $: s => body.querySelector(s), all: s => body.querySelectorAll(s) };
 }
 
 const fails = [];
@@ -108,25 +108,66 @@ const cases = {
   expand() {
     name = 'alles auf- und zuklappen';
     const p = load();
-    const key = 'pdh_wt_fault_open';
     const exp = () => p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('aria-expanded'));
     eq('beim Einstieg nur der Pfad zur Auswahl offen', exp(), ['true', 'true', 'false']);
     p.$('[data-wt-expand="all"]').click();
     p.$('[data-wt-expand="none"]').click();
     const ids = p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('data-wt-node')).sort();
     eq('alle zugeklappt', p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('aria-expanded')), ids.map(() => 'false'));
-    eq('Speicher nach Zuklappen leer', JSON.parse(p.store[key] || 'null'), []);
     const act = p.document.activeElement;
     eq('Fokus bleibt im Baum', !!act && !!p.$('.wt-root').contains(act) && act.matches('[role="treeitem"]'), true);
     eq('Fokus auf sichtbarer Zeile (oberste Ebene)', act && act.getAttribute('aria-level'), '1');
     eq('genau ein Tabstopp', p.all('[role="treeitem"][tabindex="0"]').length, 1);
     p.$('[data-wt-expand="all"]').click();
     eq('alle aufgeklappt', p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('aria-expanded')), ids.map(() => 'true'));
-    eq('Speicher nach Aufklappen', JSON.parse(p.store[key] || '[]').sort(), ids);
-    eq('gleiche Seite neu geladen: bleibt offen', load(p.store).all('[role="treeitem"][aria-expanded="true"]').length, ids.length);
-    delete p.store.pdh_wt_page; // dazwischen eine Seite ohne Baum
-    eq('neuer Einstieg: wieder nur der Pfad zur Auswahl', load(p.store).all('[role="treeitem"][aria-expanded="true"]').length, 2);
+    eq('neu geladen: wieder nur der Pfad zur Auswahl', load(p.store).all('[role="treeitem"][aria-expanded="true"]').length, 2);
     eq('Fokus bleibt im Baum nach Aufklappen', !!p.$('.wt-root').contains(p.document.activeElement), true);
+  },
+  branch() {
+    name = 'nur ein Ast';
+    const open = p => p.all('[role="treeitem"][aria-expanded="true"]').map(li => li.getAttribute('data-wt-node')).sort();
+    const toggle = (p, id) => p.$('[data-wt-node="' + id + '"]').querySelector(':scope > .wt-row [data-wt-toggle]').click();
+    const p = load({ pdh_wt_fault_open: '["h1","h2"]', pdh_wt_page: 'fault' });
+    eq('Einstieg: nur die Hauptgruppen, Gemerktes zählt nicht', open(p), []);
+    toggle(p, 'h1'); eq('Hauptgruppe auf', open(p), ['h1']);
+    toggle(p, 'i1'); eq('Unterknoten auf: Eltern bleiben', open(p), ['h1', 'i1']);
+    toggle(p, 'i2'); eq('Geschwister schließt', open(p), ['h1', 'i2']);
+    toggle(p, 'h2'); eq('anderer Ast schließt ganz', open(p), ['h2']);
+    toggle(p, 'h2'); eq('zuklappen', open(p), []);
+    toggle(p, 'h1'); toggle(p, 'i1'); toggle(p, 'h1'); eq('Zuklappen schließt auch darunter', open(p), []);
+    p.$('[data-wt-expand="all"]').click(); eq('Alle aufklappen', open(p), ['h1', 'h2', 'i1', 'i2', 'i3']);
+    toggle(p, 'i3'); toggle(p, 'i3'); eq('danach gilt wieder die Regel', open(p), ['h2', 'i3']);
+
+    eq('gewähltes Blatt: sein Weg', open(load({}, 'leaf')), ['h1', 'i2']);
+    eq('gewählter Knoten: sein Weg', open(load({}, 'node')), ['h1', 'i1']);
+    eq('Blatt an zwei Orten: erster Ort', open(load({}, 'multi')), ['h1', 'i1']);
+    eq('Blatt an zwei Orten: zuletzt angeklickter', open(load({ pdh_wt_fault_at: 'i3' }, 'multi')), ['h2', 'i3']);
+    const m = load({}, 'multi');
+    toggle(m, 'h2'); toggle(m, 'i3');
+    m.$('[data-wt-node="i3"] .wt-leaf a').click();
+    eq('Klick auf ein Blatt merkt den Ort', m.store.pdh_wt_fault_at, 'i3');
+
+    const f = load({}, 'leaf');
+    const filt = f.$('[data-wt-filter]');
+    const type = q => { filt.value = q; filt.fire('input'); };
+    type('blatt'); eq('Filter: alle Treffer offen', open(f), ['h1', 'h2', 'i1', 'i2', 'i3']);
+    type(''); eq('Filter geleert: wieder der gewählte Weg', open(f), ['h1', 'i2']);
+    type('blatt'); toggle(f, 'i3'); eq('beim Filtern schließt nichts Fremdes', open(f), ['h1', 'h2', 'i1', 'i2']);
+    toggle(f, 'i3'); type(''); eq('beim Filtern geöffnet: danach nur dieser Weg', open(f), ['h2', 'i3']);
+
+    const s = load({}, 'search');
+    eq('Suche vom Server: alle Treffer offen', open(s), ['h1', 'h2', 'i1', 'i2', 'i3']);
+    const sf = s.$('[data-wt-filter]');
+    sf.value = ''; sf.fire('input');
+    eq('Suche geleert: nur Hauptgruppen', open(s), []);
+
+    const l = load();
+    l.window.pdhWorkOpenRow('c');
+    eq('in der Liste gewählt: Weg des Blatts', open(l), ['h2', 'i3']);
+
+    const r = load();
+    r.window.pdhTreeReveal(r.$('[data-wt-node="i3"]'));
+    eq('nach dem Verschieben: Weg zum Knoten', open(r), ['h2', 'i3']);
   },
   filter() {
     name = 'Filter';

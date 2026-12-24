@@ -1,5 +1,5 @@
 // Baum links auf den Vorgangsseiten (0.82.98, widgets/work_tree.gohtml, worktree.css):
-// Tastatur wie im Explorer, Auf-/Zuklappen mit Zustand je Art (sessionStorage), Breite per
+// Tastatur wie im Explorer, Auf-/Zuklappen (immer nur ein Ast offen), Breite per
 // Griff und Einklappen am Tablet (localStorage), Filter beim Tippen, Ansicht-Auswahl und
 // die Auswahl „Reiter“ unter dem Detailkopf. Keine Vorlagen-Syntax; Texte über pdhT.
 (function () {
@@ -10,8 +10,7 @@
   var aside = wt.querySelector('.wt-tree');
   var tree = wt.querySelector('.wt-root');
   var kind = (wt.getAttribute('data-wt-kind') || 'x').replace(/[^a-z0-9_-]/gi, '');
-  var KEY_OPEN = 'pdh_wt_' + kind + '_open';
-  var KEY_PAGE = 'pdh_wt_page'; // Baum der vorigen Seite; Seiten ohne Baum leeren ihn (pdh-frame.js)
+  var KEY_AT = 'pdh_wt_' + kind + '_at'; // Ort des zuletzt angeklickten Blatts (Teil an mehreren Orten)
   var KEY_SCROLL = 'pdh_wt_' + kind + '_scroll';
   var MIN_W = 240, MAX_W = 480;
 
@@ -49,40 +48,40 @@
   function visItems() { return items().filter(visible); }
   function link(li) { return li.querySelector(':scope > a.wt-row, :scope > .wt-row a'); }
 
-  // Beim Einstieg ist alles zu; gemerkt wird, was geöffnet wurde (je Art, solange man auf der Seite
-  // bleibt). Knoten, die gerade nicht im Baum stehen, bleiben gemerkt.
-  function openList() {
-    try { var a = JSON.parse(get(session(), KEY_OPEN) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  // Nur ein Ast offen (Entwurf 2026-12-24, Teil 0): offen sind höchstens ein Knoten und seine
+  // Eltern. Beim Laden gilt das für den gewählten Eintrag, ohne Auswahl sind nur die
+  // Hauptgruppen zu sehen; gemerkt werden offene Knoten nicht.
+  var picked = null; // beim Suchen selbst geöffnet: gilt, wenn das Feld wieder leer ist
+  function openOnly(li) {
+    var path = [];
+    for (var p = li; p; p = parentItem(p)) path.push(p);
+    items().forEach(function (x) { if (expandable(x)) x.setAttribute('aria-expanded', path.indexOf(x) >= 0 ? 'true' : 'false'); });
   }
-  function saveOpen() {
-    var here = {}, now = [];
-    items().forEach(function (li) {
-      var id = li.getAttribute('data-wt-node');
-      if (!id || !expandable(li)) return;
-      here[id] = true;
-      // beim Filtern zählt der Stand davor, nicht der vom Filter geöffnete
-      var was = li.getAttribute('data-wt-was');
-      if (li.hasAttribute('data-wt-was') ? was === 'true' : isOpen(li)) now.push(id);
-    });
-    var keep = openList().filter(function (id) { return !here[id]; });
-    put(session(), KEY_OPEN, JSON.stringify(keep.concat(now).slice(-500)));
+  // Suchtreffer werden gezeigt (Filter im Baum oder Suche vom Server): dann schließt nichts von selbst.
+  function searching() { return filtering() || !!tree.querySelector('[data-wt-was]'); }
+  function showAll(li) {
+    if (!li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', li.getAttribute('aria-expanded'));
+    li.setAttribute('aria-expanded', 'true');
   }
   function setOpen(li, open) {
     if (!li || !expandable(li)) return;
-    li.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', open ? 'true' : 'false'); // selbst geklickt
-    saveOpen();
+    if (searching()) {
+      li.setAttribute('aria-expanded', open ? 'true' : 'false');
+      picked = open ? li : null;
+    } else if (open) {
+      openOnly(li);
+    } else {
+      [li].concat(arr(li.querySelectorAll('[role="treeitem"][aria-expanded]'))).forEach(function (x) { x.setAttribute('aria-expanded', 'false'); });
+    }
+    // oberhalb zugeklappt: die Zeile im Blick halten
+    var row = open && li.querySelector(':scope > .wt-row');
+    if (row && row.scrollIntoView) { try { row.scrollIntoView({ block: 'nearest' }); } catch (e) { /* nur Komfort */ } }
   }
-  // Alle Knoten auf- bzw. zuklappen („Alle aufklappen“/„Alle zuklappen“ im Kopf). Aufklappen und
-  // Zuklappen merken den neuen Stand; der Fokus bleibt im Baum.
+  // Alle Knoten auf- bzw. zuklappen („Alle aufklappen“/„Alle zuklappen“ im Kopf); der Fokus bleibt
+  // im Baum. Das nächste Aufklappen lässt wieder nur einen Ast offen.
   function setAll(open) {
     if (!tree) return;
-    items().forEach(function (li) {
-      if (!expandable(li)) return;
-      li.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', open ? 'true' : 'false'); // beim Filtern
-    });
-    saveOpen();
+    items().forEach(function (li) { if (expandable(li)) li.setAttribute('aria-expanded', open ? 'true' : 'false'); });
     var cur = tree.querySelector('[role="treeitem"][tabindex="0"]') || selected();
     while (cur && !visible(cur)) cur = parentItem(cur);
     setCurrent(cur || visItems()[0], true);
@@ -96,24 +95,28 @@
   function selected() {
     if (!tree) return null;
     var sel = arr(tree.querySelectorAll('[role="treeitem"][aria-selected="true"]'));
-    var leaf = sel.filter(function (li) { return li.classList.contains('wt-leaf'); })[0];
-    return leaf || sel[sel.length - 1] || null; // das tiefste gewählte
+    var leaves = sel.filter(function (li) { return li.classList.contains('wt-leaf'); });
+    var at = get(session(), KEY_AT);
+    var last = leaves.filter(function (li) { var p = parentItem(li); return p && p.getAttribute('data-wt-node') === at; })[0];
+    return last || leaves[0] || sel[sel.length - 1] || null; // sonst das tiefste gewählte
   }
+  function rememberAt(li) {
+    var p = li && li.classList.contains('wt-leaf') && parentItem(li);
+    if (p) put(session(), KEY_AT, p.getAttribute('data-wt-node'));
+  }
+  // Weg zu einem Eintrag öffnen (Auswahl in der Liste, nach dem Verschieben)
+  function reveal(li) {
+    if (searching()) { picked = expandable(li) ? li : parentItem(li); return; }
+    openOnly(li);
+    var cur = tree.querySelector('[role="treeitem"][tabindex="0"]');
+    if (!cur || !visible(cur)) setCurrent(li, false);
+  }
+  window.pdhTreeReveal = function (li) { if (tree && li && tree.contains(li)) reveal(li); };
 
   if (tree) {
-    // Zustand anwenden: alles zu außer dem Gemerkten; der Pfad zum gewählten Eintrag immer offen
-    if (get(session(), KEY_PAGE) !== kind) put(session(), KEY_OPEN, null);
-    put(session(), KEY_PAGE, kind);
-    var opened = {};
-    openList().forEach(function (id) { opened[id] = true; });
-    items().forEach(function (li) {
-      var id = li.getAttribute('data-wt-node');
-      if (expandable(li)) li.setAttribute('aria-expanded', id && opened[id] ? 'true' : 'false');
-    });
+    // Zustand anwenden: nur der Weg zum gewählten Eintrag ist offen
     var act = selected();
-    for (var p = act && parentItem(act); p; p = parentItem(p)) {
-      if (expandable(p)) p.setAttribute('aria-expanded', 'true');
-    }
+    openOnly(act);
     setCurrent(act || visItems()[0], false);
 
     tree.addEventListener('keydown', function (e) {
@@ -140,6 +143,7 @@
           var a = link(li);
           if (a && a.getAttribute('href')) {
             e.preventDefault();
+            rememberAt(li);
             var lr = li.classList.contains('wt-leaf') && typeof window.pdhWorkOpenRow === 'function' && window.pdhWorkOpenRow(li.getAttribute('data-wt-leaf'));
             if (!lr) { setOpen(li, true); go(a.getAttribute('href')); } // Vorgang in der Liste: dort aufgeklappt
           }
@@ -156,6 +160,7 @@
       var tw = e.target.closest('[data-wt-toggle]');
       if (tw) { e.preventDefault(); setOpen(li, !isOpen(li)); setCurrent(li, false); return; }
       setCurrent(li, false);
+      if (e.target.closest('a[href]')) rememberAt(li);
       if (e.target.closest('a[href]') && expandable(li)) setOpen(li, true); // Knoten öffnen: aufklappen, Mitte zeigt seine Liste
     });
 
@@ -212,22 +217,24 @@
       else li.hidden = !!q && !li.querySelector('.wt-leaf:not([hidden])');
     });
     // Beim Filtern sind sichtbare Zweige offen – auch für den Screenreader (aria-expanded);
-    // ohne Filter kommt der vorige Zustand zurück (data-wt-was, nicht gespeichert).
+    // ohne Filter kommt der vorige Zustand zurück (data-wt-was) bzw. der Weg zum selbst Geöffneten.
     arr(tree.querySelectorAll('.wt-node')).forEach(function (li) {
       if (!expandable(li)) return;
       if (q && !li.hidden) {
-        if (!li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', li.getAttribute('aria-expanded'));
-        li.setAttribute('aria-expanded', 'true');
+        showAll(li);
       } else if (!q && li.hasAttribute('data-wt-was')) {
         li.setAttribute('aria-expanded', li.getAttribute('data-wt-was'));
         li.removeAttribute('data-wt-was');
       }
     });
+    if (!q && picked) { openOnly(picked); picked = null; }
     // Immer genau ein Tabstopp: fehlt er (z. B. nach einer Suche ohne Treffer) oder ist er
     // ausgeblendet, bekommt ihn die erste sichtbare Zeile.
     var cur = tree.querySelector('[role="treeitem"][tabindex="0"]');
     if (!cur || !visible(cur)) setCurrent(visItems()[0], false);
   }
+  // Suche vom Server (Enter im Feld): der Baum enthält nur Treffer, alle zeigen
+  if (tree && filt && norm(filt.value)) items().forEach(function (li) { if (expandable(li)) showAll(li); });
   if (filt) {
     filt.addEventListener('input', applyFilter);
     filt.addEventListener('keydown', function (e) {
@@ -358,6 +365,8 @@
       li.setAttribute('aria-selected', on ? 'true' : 'false');
       li.classList.toggle('on', on);
     });
+    var hits = id ? arr(tree.querySelectorAll('.wt-leaf')).filter(function (li) { return li.getAttribute('data-wt-leaf') === id; }) : [];
+    if (hits.length && !hits.some(visible)) reveal(parentItem(hits[0]));
   }
   function setOpenParam(id) {
     try {
