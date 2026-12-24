@@ -18,9 +18,16 @@ name="pdh-grafana"
 conf_dir="/etc/pdh"
 # Festgelegte Version (vom Update-Agenten nach einem geprüften Austausch geschrieben)
 pin_file="$conf_dir/grafana.image"
+# >>> image-wahl
+# Nie zurückstufen: Eine ältere Version kommt mit den Daten der neueren nicht zurecht. Reihenfolge: ausdrückliche
+# Vorgabe, Festlegung, Image des vorhandenen Containers, erst dann die Version für eine neue Einrichtung.
 pin_image=""
 [[ ! -r "$pin_file" ]] || pin_image="$(head -n 1 "$pin_file" | tr -d '\r')"
-image="${PDH_GRAFANA_IMAGE:-${pin_image:-grafana/grafana-oss:11.2.0}}"
+running_image="$(docker inspect -f '{{.Config.Image}}' "$name" 2>/dev/null || true)"
+image="${PDH_GRAFANA_IMAGE:-${pin_image:-${running_image:-grafana/grafana-oss:11.2.0}}}"
+keep_image=0
+if [[ -z "${PDH_GRAFANA_IMAGE:-}" && -z "$pin_image" && -n "$running_image" ]]; then keep_image=1; fi
+# <<< image-wahl
 grafana_env="$conf_dir/grafana.env"
 pdh_env="$conf_dir/pdh.env"
 
@@ -191,7 +198,10 @@ chmod 600 "$grafana_env"
 
 # ── Container ─────────────────────────────────────────────────
 log "Starte Grafana (${image}) als Container ${name}"
-docker pull -q "$image" >/dev/null
+# Beim Beibehalten nicht neu holen: eine Kennzeichnung wie „latest“ zöge sonst unbemerkt eine andere Version
+if [[ $keep_image -eq 0 ]] || ! docker image inspect "$image" >/dev/null 2>&1; then
+    docker pull -q "$image" >/dev/null
+fi
 docker rm -f "$name" >/dev/null 2>&1 || true
 docker volume create pdh_grafana >/dev/null
 docker run -d --name "$name" --restart unless-stopped --network host \

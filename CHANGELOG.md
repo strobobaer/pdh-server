@@ -15,6 +15,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Behoben
 
 - Zusatzdienste: code-server meldete „Prüfung fehlgeschlagen“, weil er mehr Versionen hat, als Docker Hub ohne Anmeldung herausgibt. Die Liste kommt dann vollständig aus der Docker-Registry.
+- Grafana: Ein erneutes Ausführen von `install-grafana.sh` setzt eine neuere laufende Version nicht mehr auf 11.2.0 zurück.
 
 ## [0.82.392] – 2026-12-24
 
