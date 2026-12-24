@@ -21,6 +21,7 @@ import (
 const (
 	permStatPersons = "statistics.persons"
 	permStatWall    = "statistics.wall"
+	permStatEdit    = "statistics.edit" // Dashboards in Grafana bearbeiten (Editor)
 
 	grafanaStatDS   = "pdh-stat"        // geprüfte Sichten (Schema stat)
 	grafanaPersonDS = "pdh-stat-person" // personenbezogene Sichten (Schema stat_person)

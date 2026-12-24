@@ -25,12 +25,12 @@ func grafanaInternalURL() string {
 // grafanaProxyEnabled: Grafana läuft hinter dem PDH (Docker-Installation).
 func grafanaProxyEnabled() bool { return grafanaInternalURL() != "" }
 
-// grafanaRole: Rolle in Grafana nach PDH-Rechten.
+// grafanaRole: Rolle in Grafana nach PDH-Rechten. Bearbeiten (Editor) nur mit statistics.edit überall.
 func (h *Handler) grafanaRole(r *http.Request) string {
 	switch {
 	case h.coreMay(r, permManageRoles):
 		return "Admin"
-	case h.canManageCostCenters(r):
+	case h.canStatistics(r) && h.hasPermEverywhere(r, permStatEdit):
 		return "Editor"
 	}
 	return "Viewer"

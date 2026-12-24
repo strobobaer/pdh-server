@@ -16,6 +16,10 @@ im Kapitel „Versionen & Updates“ an.
 
 - Statistik: Die Dashboards mit der Datenquelle „PDH Statistik“ blieben leer, wenn der Datenbankbenutzer des PDH keine Benutzer anlegen darf. Die Einrichtung (`install-grafana.sh`) legt die Statistik-Benutzer jetzt selbst an.
 
+### Sicherheit
+
+- Grafana: Dashboards bearbeiten (auch die Datenbank eines Panels wechseln) darf nur noch, wer das neue Recht „Statistik: Dashboards in Grafana bearbeiten“ hat – Administrator, Bereichsadministratoren und Instandhaltungsleiter. Alle anderen sehen nur an; die Kostenstellenverwaltung allein genügt nicht mehr.
+
 ## [0.82.387] – 2026-12-24
 
 ### Neu
