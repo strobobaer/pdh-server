@@ -6886,5 +6886,12 @@
   "Geplant offen (produktionsfrei)": "Planned open (non-production time)",
   "Kennzeichen „geplant“ entfernen": "Remove “planned” flag",
   "Als geplant (produktionsfrei) kennzeichnen": "Mark as planned (non-production time)",
-  "%d geplant": "%d planned"
+  "%d geplant": "%d planned",
+  "Arbeitsflächen-Hintergrund": "Workspace background",
+  "Bild neben dem Baum, solange nichts gewählt ist": "Picture next to the tree while nothing is selected",
+  "kein Bild – die Arbeitsfläche bleibt leer": "no picture – the workspace stays empty",
+  "Ohne eigenes Bild gilt das Hintergrundbild der Anmeldeseite.": "Without a picture of its own, the login page background is used.",
+  "PNG, JPG oder WebP, höchstens 2 MB, mindestens 320×240 Pixel.": "PNG, JPG or WebP, at most 2 MB, at least 320×240 pixels.",
+  "0 % zeigt das Bild unverändert, 100 % blendet es aus (Vorgabe 85 %). Gilt nur in der neuen Oberfläche.": "0 % shows the picture unchanged, 100 % hides it (default 85 %). Applies to the new interface only.",
+  "Hintergrundbild entfernen?": "Remove background picture?"
 }

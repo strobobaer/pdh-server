@@ -542,7 +542,26 @@
   </div>
   <div class="sc-sub" style="margin-top:10px">PNG, JPG oder GIF, höchstens 2 MB. SVG wird aus Sicherheitsgründen nicht angenommen. Transparenter Hintergrund (PNG) sieht in hellem und dunklem Design am besten aus.</div>
 </div>
-<div class="card" id="login-bg" style="margin-top:12px">
+{{/* nur neue Oberfläche: dort gibt es den Baum; der klassische Rahmen bleibt unverändert */}}{{if $.NewFrame}}<div class="card" id="work-bg" style="margin-top:12px">
+  <div class="card-title"><span><i class="ti ti-photo"></i> {{t "Arbeitsflächen-Hintergrund"}}</span><span class="sc-sub">{{t "Bild neben dem Baum, solange nichts gewählt ist"}}</span></div>
+  <div class="br-slot">
+    <div class="br-prev">{{if .Brand.WorkImage}}<img src="{{.Brand.WorkImage}}" alt="{{t "Arbeitsflächen-Hintergrund"}}">{{else}}<span class="none">{{t "kein Bild – die Arbeitsfläche bleibt leer"}}</span>{{end}}</div>
+    {{if and (not .Brand.WorkBG) .Brand.LoginBG}}<div class="sc-sub" style="margin-bottom:6px">{{t "Ohne eigenes Bild gilt das Hintergrundbild der Anmeldeseite."}}</div>{{end}}
+    <div class="sc-sub" style="margin-bottom:8px">{{t "PNG, JPG oder WebP, höchstens 2 MB, mindestens 320×240 Pixel."}}</div>
+    <form method="post" action="/admin/branding/work-bg/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
+      <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
+      <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> {{t "Hochladen"}}</button>
+    </form>
+    <form method="post" action="/admin/branding/work-bg/transparency" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px" data-settings-form="Arbeitsflächen-Hintergrund">
+      <label for="work-bg-transp" style="font-size:12px">{{t "Transparenz"}}</label>
+      <input id="work-bg-transp" type="range" name="transp" min="0" max="100" step="1" value="{{.Brand.WorkBGTransp}}" oninput="this.nextElementSibling.textContent=this.value+' %'" style="max-width:220px">
+      <output style="font-size:12px;min-width:3em">{{.Brand.WorkBGTransp}} %</output>
+    </form>
+    <div class="sc-sub" style="margin-top:6px">{{t "0 % zeigt das Bild unverändert, 100 % blendet es aus (Vorgabe 85 %). Gilt nur in der neuen Oberfläche."}}</div>
+    {{if .Brand.WorkBG}}<form method="post" action="/admin/branding/work-bg/delete" style="margin-top:6px" data-pdh-confirm="{{t "Hintergrundbild entfernen?"}}"><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> {{t "Entfernen"}}</button></form>{{end}}
+  </div>
+</div>
+{{end}}<div class="card" id="login-bg" style="margin-top:12px">
   <div class="card-title"><span><i class="ti ti-photo"></i> Anmelde-Hintergrund</span><span class="sc-sub">Bild hinter der Anmeldekarte</span></div>
   <div class="br-slot">
     <div class="br-prev">{{if .Brand.LoginBG}}<img src="{{.Brand.LoginBG}}" alt="Anmelde-Hintergrund">{{else}}<span class="none">kein Hintergrundbild – die Anmeldeseite zeigt die Grundfarbe</span>{{end}}</div>

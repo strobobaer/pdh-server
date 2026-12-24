@@ -220,6 +220,10 @@ func TestSettingsSaveOnlyInBand(t *testing.T) {
 			}
 		}
 		cl, nl := buttonLabels(v.classic), buttonLabels(v.new)
+		// Karte „Arbeitsflächen-Hintergrund“ gibt es nur im neuen Rahmen (dort steht der Baum)
+		if strings.HasPrefix(v.where, "srv:branding ") {
+			nl["Hochladen"]--
+		}
 		if d := labelDiff(cl, nl); d != "" {
 			t.Errorf("%s: Aktionsknöpfe weichen ab: %s", v.where, d)
 		}

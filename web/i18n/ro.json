@@ -6886,5 +6886,12 @@
   "Geplant offen (produktionsfrei)": "Planificate deschise (fără producție)",
   "Kennzeichen „geplant“ entfernen": "Elimină marcajul „planificat”",
   "Als geplant (produktionsfrei) kennzeichnen": "Marchează ca planificat (fără producție)",
-  "%d geplant": "%d planificate"
+  "%d geplant": "%d planificate",
+  "Arbeitsflächen-Hintergrund": "Fundal pentru zona de lucru",
+  "Bild neben dem Baum, solange nichts gewählt ist": "Imagine lângă arbore cât timp nu este selectat nimic",
+  "kein Bild – die Arbeitsfläche bleibt leer": "fără imagine – zona de lucru rămâne goală",
+  "Ohne eigenes Bild gilt das Hintergrundbild der Anmeldeseite.": "Fără o imagine proprie se folosește fundalul paginii de autentificare.",
+  "PNG, JPG oder WebP, höchstens 2 MB, mindestens 320×240 Pixel.": "PNG, JPG sau WebP, cel mult 2 MB, cel puțin 320×240 pixeli.",
+  "0 % zeigt das Bild unverändert, 100 % blendet es aus (Vorgabe 85 %). Gilt nur in der neuen Oberfläche.": "0 % arată imaginea neschimbată, 100 % o ascunde (implicit 85 %). Valabil doar în interfața nouă.",
+  "Hintergrundbild entfernen?": "Eliminați imaginea de fundal?"
 }

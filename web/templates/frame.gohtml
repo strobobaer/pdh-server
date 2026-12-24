@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="{{uiURL "pdh-feed.css"}}">{{/* Meldungen des Vorgangs: nur im neuen Rahmen */}}
 <link rel="stylesheet" href="{{uiURL "frame.css"}}">
 <link rel="stylesheet" href="{{uiURL "time-manual.css"}}">
-{{with .SideTree}}<link rel="stylesheet" href="{{uiURL "worktree.css"}}">{{end}}
+{{with .SideTree}}<link rel="stylesheet" href="{{uiURL "worktree.css"}}">{{with $.Brand.WorkImage}}<style>.wt-bg{--wt-bg:url("{{.}}");--wt-bg-t:{{$.Brand.WorkBGTransp}}%}</style>{{end}}{{end}}
 {{template "head" .}}
 </head>
 {{/* Neuer Rahmen (0.90.0 Teil 2): Bereichsleiste, Reiter, Menüband, Strg+K, Statusleiste.
@@ -35,7 +35,7 @@
       {{template "form-bar" .}}
       <div class="print-brand">{{if .Brand.PrintLogo}}<img src="{{.Brand.PrintLogo}}" alt="">{{end}}<span>{{if .CompanyPrint.Name}}{{.CompanyPrint.Name}}{{else}}{{or .Brand.AppName "PDH"}}{{end}} · {{.Title}}{{with .CompanyPrint.Address}}<small class="pb-addr">{{.}}</small>{{end}}</span><span class="pb-date" data-print-date></span></div>
       {{/* Baum und Detail (0.82.98, tree_frame.go): Vorgangs- und Lagerseiten mit Baum links, Mitte = Liste bzw. Detail */}}
-      {{with .SideTree}}{{$rl := $.Raster}}<div class="wt{{$rl.Class}}" data-wt-kind="{{.Kind}}" data-wt-view="{{.View}}"{{with $rl.Style}} style="{{.}}"{{end}}>{{template "work-tree" .}}<div class="wt-grip" data-wt-grip role="separator" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="480" tabindex="0" aria-label="{{t "Breite des Baums ändern"}}" title="{{t "Breite des Baums ändern"}}"></div><div class="wt-main" data-block="detail"><button type="button" class="wt-ib wt-unfold" data-wt-collapse aria-expanded="false" aria-label="{{t "Baum aufklappen"}}" title="{{t "Baum aufklappen"}}"><i class="ti ti-layout-sidebar" aria-hidden="true"></i></button>{{if and (ne .View "tree") .BackURL}}<a class="wt-back" href="{{.BackURL}}"><i class="ti ti-chevron-left" aria-hidden="true"></i> {{t "Zurück"}}</a>{{end}}{{template "content" $}}</div>{{if $rl.Edit}}{{template "raster-blocks" $rl}}{{end}}</div>{{if $rl.Edit}}<script id="pdh-raster" type="application/json">{{$rl.Boot}}</script>{{end}}{{else}}{{template "content" .}}{{end}}
+      {{with .SideTree}}{{$rl := $.Raster}}<div class="wt{{$rl.Class}}{{if $.Brand.WorkImage}} wt-bg{{end}}" data-wt-kind="{{.Kind}}" data-wt-view="{{.View}}"{{with $rl.Style}} style="{{.}}"{{end}}>{{template "work-tree" .}}<div class="wt-grip" data-wt-grip role="separator" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="480" tabindex="0" aria-label="{{t "Breite des Baums ändern"}}" title="{{t "Breite des Baums ändern"}}"></div><div class="wt-main" data-block="detail"><button type="button" class="wt-ib wt-unfold" data-wt-collapse aria-expanded="false" aria-label="{{t "Baum aufklappen"}}" title="{{t "Baum aufklappen"}}"><i class="ti ti-layout-sidebar" aria-hidden="true"></i></button>{{if and (ne .View "tree") .BackURL}}<a class="wt-back" href="{{.BackURL}}"><i class="ti ti-chevron-left" aria-hidden="true"></i> {{t "Zurück"}}</a>{{end}}{{template "content" $}}</div>{{if $rl.Edit}}{{template "raster-blocks" $rl}}{{end}}</div>{{if $rl.Edit}}<script id="pdh-raster" type="application/json">{{$rl.Boot}}</script>{{end}}{{else}}{{template "content" .}}{{end}}
     </main>
   </div>
 {{template "ui-context" .}}

@@ -229,13 +229,14 @@ func TestSettingsFormMarked(t *testing.T) {
 		`id="hr-form"{{if $.NewFrame}} data-settings-form=`,
 		`action="/admin/branding/settings" style="margin-bottom:14px"{{if $.NewFrame}} data-settings-form="Erscheinungsbild"{{end}}>`,
 		`margin-top:10px"{{if $.NewFrame}} data-settings-form="Anmelde-Hintergrund"{{end}}>`,
+		`margin-top:10px" data-settings-form="Arbeitsflächen-Hintergrund">`,
 	} {
 		if !strings.Contains(srv, want) {
 			t.Errorf("server_config.gohtml: %q fehlt", want)
 		}
 	}
-	if n := strings.Count(srv, "data-settings-form="); n != 7 {
-		t.Errorf("server_config.gohtml: %d Markierungen, erwartet 7", n)
+	if n := strings.Count(srv, "data-settings-form="); n != 8 {
+		t.Errorf("server_config.gohtml: %d Markierungen, erwartet 8", n)
 	}
 }
 

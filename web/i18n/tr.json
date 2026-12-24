@@ -6886,5 +6886,12 @@
   "Geplant offen (produktionsfrei)": "Açık planlılar (üretim dışı)",
   "Kennzeichen „geplant“ entfernen": "“Planlı” işaretini kaldır",
   "Als geplant (produktionsfrei) kennzeichnen": "Planlı olarak işaretle (üretim dışı)",
-  "%d geplant": "%d planlı"
+  "%d geplant": "%d planlı",
+  "Arbeitsflächen-Hintergrund": "Çalışma alanı arka planı",
+  "Bild neben dem Baum, solange nichts gewählt ist": "Hiçbir şey seçili değilken ağacın yanındaki resim",
+  "kein Bild – die Arbeitsfläche bleibt leer": "resim yok – çalışma alanı boş kalır",
+  "Ohne eigenes Bild gilt das Hintergrundbild der Anmeldeseite.": "Özel resim yoksa giriş sayfasının arka plan resmi kullanılır.",
+  "PNG, JPG oder WebP, höchstens 2 MB, mindestens 320×240 Pixel.": "PNG, JPG veya WebP, en fazla 2 MB, en az 320×240 piksel.",
+  "0 % zeigt das Bild unverändert, 100 % blendet es aus (Vorgabe 85 %). Gilt nur in der neuen Oberfläche.": "%0 resmi değiştirmeden gösterir, %100 gizler (varsayılan %85). Yalnızca yeni arayüzde geçerlidir.",
+  "Hintergrundbild entfernen?": "Arka plan resmi kaldırılsın mı?"
 }

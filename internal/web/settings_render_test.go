@@ -28,6 +28,7 @@ var settingsFormExceptions = map[string]string{
 	"/admin/branding/export/upload":           "Erscheinungsbild: Exportlogo hochladen (Datei, eigener Knopf)",
 	"/admin/branding/print/upload":            "Erscheinungsbild: Druckkopf hochladen (Datei, eigener Knopf)",
 	"/admin/branding/login-bg/upload":         "Erscheinungsbild: Anmelde-Hintergrund hochladen (Datei, eigener Knopf)",
+	"/admin/branding/work-bg/upload":          "Erscheinungsbild: Arbeitsflächen-Hintergrund hochladen (Datei, eigener Knopf)",
 	"/admin/server-config/ha/setup":           "Ausfallschutz: Einrichtung des Verbunds, eigener Knopf",
 	"/admin/server-config/ha/join-code":       "Ausfallschutz: Beitrittscode erzeugen, Aktion",
 	"/admin/server-config/ha/maintenance":     "Ausfallschutz: Automatik an/aus, Aktion ohne Eingaben",
