@@ -126,6 +126,7 @@ type BaseData struct {
 	CanServicesAdmin       bool         // Dienste verwalten (services.admin)
 	CanHostTerminal        bool         // Terminal zum Linux-Host (services.terminal überall, host_terminal.go)
 	CanDataNet             bool         // Nav-Link "Datennetz" anzeigen (datanet.view)
+	CanLogs                bool         // Server-Protokoll ansehen (canViewLogs): „Protokolle“ im Menüband führt dorthin
 	CanDirectoryEdit       bool         // „+“ am Hersteller-/Lieferanten-Auswahlfeld (directory.edit, directory_picker.gohtml)
 	CanExport              bool         // Nav-Link "Export" anzeigen
 	CanChat                bool         // Chat-Navigation, Ungelesen-Zaehler und "Im Chat teilen"
@@ -2469,6 +2470,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.HasServices = len(b.ServiceList) > 0
 	}
 	b.CanHostTerminal = u.ID != "" && !u.IsSystemUser && h.hasPermEverywhere(r, permHostTerminal)
+	b.CanLogs = u.ID != "" && !u.IsSystemUser && h.canViewLogs(r)
 	if u.ID != "" { // Bereichsrechte: nur Ausblenden, Gäste unverändert
 		h.setAreaVisibility(r.Context(), &b, b.navCan)
 	}

@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.401] – 2026-12-24
+
+### Behoben
+- Neue Oberfläche: Wer das Server-Protokoll sehen darf, kommt über den Reiter „Protokolle“ im Menüband wieder dorthin; die Wartungs- und Zeitprotokolle stehen unter „Protokollierung“.
+
 ## [0.82.400] – 2026-12-24
 
 ### Neu
