@@ -1820,6 +1820,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/icons", h.IconsPage)
 	r.Get("/admin/gestaltung", h.UICatalogPage)                 // Bausteinkatalog (ui_catalog.go)
 	r.Get("/admin/gestaltung/seitenaufbau", h.UILayoutPage)     // Seitenvorlagen und ihre Seiten (ui_layout.go)
+	r.Get("/admin/gestaltung/baum", h.TreeOrderPage)            // Verwaltungsbaum ordnen (settings_order.go)
+	r.Post("/admin/gestaltung/baum", h.TreeOrderSaveWeb)
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)  // Firmenvorgabe des Rahmens (ui_frame.go)
 	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)     // Farbton für Erledigtes (done_tint.go)
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)  // Firmenvorgabe des Lesebereichs (feed_columns.go)

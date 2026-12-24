@@ -124,6 +124,7 @@ type pageUse struct {
 
 var pageExtraUses = []pageUse{
 	{"mailin-settings", "E-Mail-Eingang einrichten", "mailin-settings", "/mailin/settings", "mailin", tplEinst},
+	{"tree-order", "Verwaltungsbaum ordnen", "tree-order", "/admin/gestaltung/baum", "ui-layout", tplEinst},
 	// Detail
 	{"fault-detail", "Störung", "faults", "/faults/{id}", "faults", tplDetail},
 	{"ticket-detail", "Ticket", "tickets", "/tickets/{id}", "tickets", tplDetail},

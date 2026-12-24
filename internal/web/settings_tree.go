@@ -22,7 +22,8 @@ import (
 // TimeAdmin = timetracking.admin überall (timeAdminEverywhere, wie /core/settings/time-web).
 type settingsCan struct {
 	ManageRoles, CoreRoles, ManageUsers, ServerConfig, PKI bool
-	FieldSets                                              bool
+	FieldSets, TreeOrder                                   bool
+	Order                                                  treeOrder // Ordnung der Firma (settings_order.go)
 	Defaults, SetupEdit, DowntimeEdit, TimeAdmin           bool
 	Unifi, Omada, SNMP                                     bool                     // Bedingungen der Reiter
 	Nav                                                    func(navKey string) bool // navDef.show(b) des Eintrags
@@ -196,6 +197,7 @@ var settingsGroups = []settingsGroupDef{
 		navLeaf("icons"),
 		navLeaf("ui-catalog"),
 		navLeaf("ui-layout"),
+		pageLeaf("treeorder", "Verwaltungsbaum ordnen", "ti-arrows-sort", treeOrderPath, func(c settingsCan) bool { return c.TreeOrder }),
 		navLeaf("saver-device"),
 		navLeaf("saver-windows"),
 	}},
@@ -232,7 +234,7 @@ func settingsAny(c settingsCan) bool {
 
 // settingsFirstLeaf: Adresse des ersten sichtbaren Blatts in Reihenfolge des Baums ("" = keins).
 func settingsFirstLeaf(c settingsCan) string {
-	for _, g := range settingsGroups {
+	for _, g := range c.groups() {
 		for _, l := range g.Leaves {
 			if l.Show(c) {
 				return l.Href
@@ -288,8 +290,8 @@ func settingsLeafFor(path string, q url.Values) (leaf string, ok bool) {
 // fallen weg, keine Zahlen, nie gekürzt. Die Wurzel führt zu den Core-Einstellungen
 // ohne Abschnitt (Cockpit, F11).
 func buildSettingsTree(c settingsCan, sel settingsSel, lang string) treeView {
-	in := treeAssembleInput{Leaves: map[string][]treeLeaf{}, SelLeaf: sel.Leaf, LeafLimit: 100, NoCounts: true}
-	for _, g := range settingsGroups {
+	in := treeAssembleInput{Leaves: map[string][]treeLeaf{}, SelLeaf: sel.Leaf, LeafLimit: 1000, NoCounts: true}
+	for _, g := range c.groups() {
 		name := tr(lang, g.Label)
 		in.Nodes = append(in.Nodes, treeFlat{ID: g.Key, Name: name, Path: name, Icon: g.Icon})
 		for _, l := range g.Leaves {

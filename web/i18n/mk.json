@@ -6886,5 +6886,9 @@
   "Geplant offen (produktionsfrei)": "Отворени планирани (без производство)",
   "Kennzeichen „geplant“ entfernen": "Отстрани ја ознаката „планирано“",
   "Als geplant (produktionsfrei) kennzeichnen": "Означи како планирано (без производство)",
-  "%d geplant": "%d планирани"
+  "%d geplant": "%d планирани",
+  "Verwaltungsbaum ordnen": "Уредување на административното дрво",
+  "Die Ordnung gilt für alle. Ziehe Zeilen mit der Maus oder nutze die Knöpfe. Rechte und Sicht ändern sich dadurch nicht.": "Редоследот важи за сите. Влечете ги редовите со глувчето или користете ги копчињата. Правата и видливоста не се менуваат.",
+  "Die Vorgabe wiederherstellen? Die eigene Ordnung geht verloren.": "Да се врати стандардниот редослед? Сопствениот редослед ќе се изгуби.",
+  "In Gruppe": "Во група"
 }

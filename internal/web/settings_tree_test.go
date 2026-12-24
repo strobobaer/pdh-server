@@ -63,7 +63,7 @@ func TestSettingsTreeCoversAdminArea(t *testing.T) {
 	for _, k := range coreSectionKeys {
 		want["core:"+k] = true
 	}
-	for _, k := range []string{"pki", "microsoft", "grafana", "drives", "fieldsets"} {
+	for _, k := range []string{"pki", "microsoft", "grafana", "drives", "fieldsets", "treeorder"} {
 		want["page:"+k] = true
 	}
 
@@ -333,6 +333,7 @@ func TestSettingsTreeRights(t *testing.T) {
 	// alles: jedes Blatt einmal, keine Kürzung
 	all := noNav
 	all.Nav = func(string) bool { return true }
+	all.TreeOrder = true
 	av := buildSettingsTree(all, settingsSel{}, "de")
 	if av.Total != len(allSettingsLeafKeys()) || len(av.Nodes) != len(settingsGroups) {
 		t.Errorf("alles: Total %d, Gruppen %d", av.Total, len(av.Nodes))
@@ -389,7 +390,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},
 		{"g:updates", "Updates & Sicherung", []string{"core:updates", "core:betriebssystem", "core:nextcloud", "srv:system", "nav:backup", "nav:cleanup", "nav:support"}},
 		{"g:betrieb", "Betrieb & Geräte", []string{"core:ruestzeiten", "core:stillstaende", "core:zeiterfassung", "core:terminal", "core:leitstand", "srv:faults", "nav:leitstaende", "nav:terminal-slides", "nav:kiosk", "nav:direktlinks", "nav:appdevices", "nav:device-identities", "nav:printers", "nav:labeldesign", "nav:documents", "nav:formfill"}},
-		{"g:stammdaten", "Stammdaten & Gestaltung", []string{"nav:costcenters", "nav:masterdata", "nav:categories", "page:fieldsets", "nav:icons", "nav:ui-catalog", "nav:ui-layout", "nav:saver-device", "nav:saver-windows"}},
+		{"g:stammdaten", "Stammdaten & Gestaltung", []string{"nav:costcenters", "nav:masterdata", "nav:categories", "page:fieldsets", "nav:icons", "nav:ui-catalog", "nav:ui-layout", "page:treeorder", "nav:saver-device", "nav:saver-windows"}},
 	}
 	if len(settingsGroups) != len(want) {
 		t.Fatalf("%d Gruppen, erwartet %d", len(settingsGroups), len(want))
@@ -406,7 +407,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 	}
 	// Der aufgebaute Baum mit allen Rechten zeigt dieselbe Ordnung.
 	all := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
-		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true,
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true, TreeOrder: true,
 		Nav: func(string) bool { return true }}
 	v := buildSettingsTree(all, settingsSel{}, "de")
 	tree := visibleSettingsLeaves(t, v)

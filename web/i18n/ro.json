@@ -6886,5 +6886,9 @@
   "Geplant offen (produktionsfrei)": "Planificate deschise (fără producție)",
   "Kennzeichen „geplant“ entfernen": "Elimină marcajul „planificat”",
   "Als geplant (produktionsfrei) kennzeichnen": "Marchează ca planificat (fără producție)",
-  "%d geplant": "%d planificate"
+  "%d geplant": "%d planificate",
+  "Verwaltungsbaum ordnen": "Ordonează arborele de administrare",
+  "Die Ordnung gilt für alle. Ziehe Zeilen mit der Maus oder nutze die Knöpfe. Rechte und Sicht ändern sich dadurch nicht.": "Ordinea este valabilă pentru toți. Trage rândurile cu mouse-ul sau folosește butoanele. Drepturile și vizibilitatea nu se schimbă.",
+  "Die Vorgabe wiederherstellen? Die eigene Ordnung geht verloren.": "Restaurați ordinea implicită? Ordinea proprie se pierde.",
+  "In Gruppe": "În grupul"
 }
