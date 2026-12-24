@@ -400,7 +400,8 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst prüfen, was schon gebaut ist.
 
-1. **D9d** Ausfüllformulare: Terminal-Darstellung und Offline (in Arbeit).
+1. **D9d** Ausfüllformulare: Terminal-Darstellung und App-Schnittstelle (Entwurf
+   `2026-12-24-d9d-terminal-offline-design.md`, zur Bestätigung). Die App selbst erst nach OK des Anwenders.
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
 4. **KI-Zugang**, weitere Schreibzugriffe (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`).
