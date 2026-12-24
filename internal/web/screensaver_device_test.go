@@ -42,7 +42,7 @@ func TestSaverDevicePageRenders(t *testing.T) {
 	}
 	// von außen: kein Formular, nur der Hinweis
 	out := renderFrameForTest(t, "saver_device", saverDeviceTestData(false, func(d *SaverDeviceData) { d.Inside = false }))
-	if strings.Contains(out, `action="/schoner/geraet"`) || !strings.Contains(out, "Zuordnen nur aus dem Firmennetz.") {
+	if strings.Contains(out, `action="/schoner/geraet"`) || !strings.Contains(out, "Zuordnen nur aus dem Firmennetz oder dem Tailnet.") {
 		t.Error("von außen: Formular statt Hinweis")
 	}
 	// keine erlaubten Profile: kein Formular

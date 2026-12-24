@@ -43,7 +43,7 @@ const (
 	// Systembenutzer. Aliase d (terminal_devices) und u (users).
 	pcDeviceActiveSQL = `d.revoked_at IS NULL AND d.client_kind = 'schoner-pc' AND u.active AND u.is_system_user`
 
-	msgPCOutside = "Der Bildschirmschoner meldet sich nur im Firmennetz an."
+	msgPCOutside = "Der Bildschirmschoner meldet sich nur im Firmennetz oder im Tailnet an."
 	msgPCMirror  = "Dieser Server ist der Spiegel – bitte später erneut versuchen."
 	msgPCLocked  = "Dieser PC wurde im PDH gesperrt. Bitte die IT fragen."
 	msgPCRevoked = "Dieser PC ist nicht (mehr) gekoppelt."
@@ -123,7 +123,7 @@ func (h *Handler) saverPCPair(w http.ResponseWriter, r *http.Request, withID boo
 			return
 		}
 	}
-	if !saverZoneInside(h.requestOrigin(r).Zone()) {
+	if !saverInside(h.requestOrigin(r)) {
 		saverPCFail(w, http.StatusForbidden, "aussen", msgPCOutside)
 		return
 	}
@@ -412,8 +412,9 @@ func (h *Handler) SaverPCLogin(w http.ResponseWriter, r *http.Request) {
 	if !saverPCDecode(w, r, &in) {
 		return
 	}
-	zone := h.requestOrigin(r).Zone()
-	if !saverZoneInside(zone) {
+	origin := h.requestOrigin(r)
+	zone := origin.Zone()
+	if !saverInside(origin) {
 		saverPCFail(w, http.StatusForbidden, "aussen", msgPCOutside)
 		return
 	}
@@ -543,7 +544,7 @@ func (h *Handler) SaverIDUpgrade(w http.ResponseWriter, r *http.Request) {
 	if !saverPCDecode(w, r, &in) {
 		return
 	}
-	if !saverZoneInside(h.requestOrigin(r).Zone()) {
+	if !saverInside(h.requestOrigin(r)) {
 		saverPCFail(w, http.StatusForbidden, "aussen", msgPCOutside)
 		return
 	}

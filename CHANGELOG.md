@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.396] – 2026-12-24
+
+### Sicherheit
+- Der Windows-Bildschirmschoner (Gerät zuordnen, Verteilcode erzeugen, PC koppeln und anmelden) geht jetzt auch über das Tailnet, ohne dass dafür etwas eingestellt werden muss; von außerhalb und über Cloudflare bleiben Zuordnen, Verteilcode und Koppeln gesperrt.
+- Das Bildschirmschoner-Programm für Windows hat die Version 1.1.3 (Hinweistext „Nur im Firmennetz oder Tailnet“).
+
 ## [0.82.395] – 2026-12-24
 
 ### Neu

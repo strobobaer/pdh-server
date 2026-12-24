@@ -58,8 +58,10 @@ type SaverDeviceData struct {
 	LoadErr        bool
 }
 
-// saverZoneInside: Zuordnen nur von innen (Herkunft „innen“ oder dieser Server, 0.82.112).
-func saverZoneInside(zone string) bool { return zone == "innen" || zone == "server" }
+// saverInside: Der Windows-Bildschirmschoner (Zuordnen, Verteilcode, Koppeln, Anmelden) geht aus dem Firmennetz
+// (auch von diesem Server) und aus dem Tailnet, nie von außerhalb (0.82.396). Tailnet setzt classifyOrigin nur
+// bei direktem Zugriff oder über den eigenen Proxy, nie über Cloudflare.
+func saverInside(o requestOrigin) bool { return o.Inside || o.Tailnet }
 
 // saverMayAssign: darf die Person diesen Browser dem Profil zuordnen? Recht in der Abteilung des Profils (samt
 // Unterabteilungen); ein Profil ohne Abteilung – auch die Vorgabe – nur mit dem Recht überall (sonst gälte ein
@@ -114,7 +116,7 @@ func newSaverDeviceSecret() (string, error) {
 // fillSaverDevice: Inhalt der Seite – jetziges Gerät und Profil, Auswahl nur der erlaubten Profile.
 func (h *Handler) fillSaverDevice(r *http.Request, d *SaverDeviceData) {
 	ctx, lg := r.Context(), componentLog("schoner")
-	d.Inside = saverZoneInside(h.requestOrigin(r).Zone())
+	d.Inside = saverInside(h.requestOrigin(r))
 	d.Saved = r.URL.Query().Get("gespeichert") == "1"
 	if h.db == nil {
 		d.LoadErr = true
@@ -194,8 +196,8 @@ func (h *Handler) SaverDeviceSave(w http.ResponseWriter, r *http.Request) {
 		saverFail(w, http.StatusForbidden, "Keine Berechtigung: dafür brauchst du das Recht „Browser einem Bildschirmschoner-Profil zuordnen“.")
 		return
 	}
-	if !saverZoneInside(h.requestOrigin(r).Zone()) {
-		saverFail(w, http.StatusForbidden, "Zuordnen nur aus dem Firmennetz.")
+	if !saverInside(h.requestOrigin(r)) {
+		saverFail(w, http.StatusForbidden, "Zuordnen nur aus dem Firmennetz oder dem Tailnet.")
 		return
 	}
 	if h.db == nil {

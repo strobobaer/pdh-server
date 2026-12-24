@@ -91,8 +91,8 @@ func stateText(s screenState, lang string) (title, line string) {
 		return pick("PDH nicht erreichbar", "Neuer Versuch in 60 s",
 			"PDH not reachable", "Retrying in 60 s")
 	case stateOutside:
-		return pick("Nur im Firmennetz", "Das PDH zeigt seine Folien nur im Firmennetz. Neuer Versuch in 60 s",
-			"Company network only", "PDH shows its slides only inside the company network. Retrying in 60 s")
+		return pick("Nur im Firmennetz oder Tailnet", "Das PDH zeigt seine Folien nur im Firmennetz oder im Tailnet. Neuer Versuch in 60 s",
+			"Company network or tailnet only", "PDH shows its slides only inside the company network or the tailnet. Retrying in 60 s")
 	case stateRevoked:
 		return pick("Gerät nicht mehr gekoppelt", "Mit neuem Verteilcode in den Einstellungen wieder koppeln.",
 			"Device no longer paired", "Pair it again with a new distribution code in the settings.")

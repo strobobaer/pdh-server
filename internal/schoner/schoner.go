@@ -4,7 +4,7 @@ package schoner
 
 // ProgramVersion ist die eigene Version des Windows-Programms. Sie steigt nur, wenn
 // sich das Programm selbst ändert (erzwungen durch TestSchonerSourceVersion).
-const ProgramVersion = "1.1.2"
+const ProgramVersion = "1.1.3"
 
 // FileName ist der Dateiname des Bildschirmschoners.
 const FileName = "pdh-bildschirmschoner.scr"
