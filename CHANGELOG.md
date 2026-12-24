@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.387] – 2026-12-24
+
+### Neu
+
+- Ausfüllformulare am Terminal: Kachel „Formular“ – nach Karte oder Anmeldung wird Schritt für Schritt ausgefüllt, unterschrieben und abgegeben; Entwürfe bleiben erhalten.
+- Die Funktion „Formular ausfüllen“ schaltest du je Terminal ein (nach dem Update ist sie aus). Es zählen die Rechte der angemeldeten Person.
+
 ## [0.82.386] – 2026-12-24
 
 ### Behoben

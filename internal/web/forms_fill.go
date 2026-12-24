@@ -90,7 +90,11 @@ func (h *Handler) FormFillList(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Rows = append(d.Rows, row)
 	}
-	// nur Entwürfe, die die Person noch ausfüllen darf (Recht an der Abteilung der Instanz)
+	d.Drafts = h.formMyDrafts(r)
+	h.render(w, "forms_fill", d)
+}
+// formMyDrafts: die eigenen Entwürfe, die die Person noch ausfüllen darf (Recht an der Abteilung der Instanz), neueste zuerst.
+func (h *Handler) formMyDrafts(r *http.Request) []fillInstRow {
 	draftSQL := `SELECT i.id::text, d.doc_number, d.name, i.ref_label, i.updated_at FROM form_instances i JOIN documents d ON d.id = i.document_id
 		WHERE i.created_by = $1::uuid AND i.state = 'draft'`
 	draftArgs := []any{getUser(r).ID}
@@ -98,16 +102,19 @@ func (h *Handler) FormFillList(w http.ResponseWriter, r *http.Request) {
 		draftSQL += ` AND COALESCE(i.department_id, '` + docNoDept + `'::uuid) = ANY($2::uuid[])`
 		draftArgs = append(draftArgs, h.formViewableDepts(r))
 	}
-	if rows, err := h.db.Query(r.Context(), draftSQL+` ORDER BY i.updated_at DESC LIMIT 20`, draftArgs...); err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var x fillInstRow
-			var at time.Time
-			if rows.Scan(&x.ID, &x.Number, &x.Name, &x.Ref, &at) == nil {
-				x.When = at.In(time.Local).Format("02.01.2006 15:04")
-				d.Drafts = append(d.Drafts, x)
-			}
+	var out []fillInstRow
+	rows, err := h.db.Query(r.Context(), draftSQL+` ORDER BY i.updated_at DESC LIMIT 20`, draftArgs...)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var x fillInstRow
+		var at time.Time
+		if rows.Scan(&x.ID, &x.Number, &x.Name, &x.Ref, &at) == nil {
+			x.When = at.In(time.Local).Format("02.01.2006 15:04")
+			out = append(out, x)
 		}
 	}
-	h.render(w, "forms_fill", d)
+	return out
 }

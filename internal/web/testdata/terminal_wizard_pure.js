@@ -145,5 +145,21 @@ eq('setupSteps mit Baum', TW.setupSteps({}, { pick: '' }), ['wo', 'taste']);
 eq('setupSteps Nachtragen', TW.setupSteps({ rMode: 'add' }, { pick: 'a' }), ['taste', 'nachtaste', 'beginn', 'dauer', 'pruefen']);
 eq('setupSteps Nachtragen mit Baum', TW.setupSteps({ rMode: 'add' }, { pick: '' }), ['wo', 'taste', 'nachtaste', 'beginn', 'dauer', 'pruefen']);
 
+// ---- Formular: Schritte, Anzeige in „Prüfen“, fehlende Pflichtfelder ----
+{
+  const f = (key, type, o) => Object.assign({ key, type, label: key.toUpperCase(), required: false, hidden: false }, o);
+  const fields = [f('name', 'in.text', { required: true }), f('grund', 'in.text', { required: true, hidden: true }),
+    f('sig', 'in.sign', { required: true }), f('ok', 'in.choice', { required: true, options: [{ id: 'Ja', label: 'Ja' }] }), f('foto', 'in.photo', { required: true, photos: [] })];
+  eq('formSteps ohne Auswahl', TW.formSteps({}), ['formular']);
+  eq('formSteps mit Vorlage', TW.formSteps({ tpl: {} }), ['formular', 'bezug']);
+  eq('formSteps: versteckte fehlen, Unterschrift nach „Prüfen“', TW.formSteps({ draft: { fields } }), ['formular', 'f:name', 'f:ok', 'f:foto', 'pruefen', 's:sig']);
+  eq('formDraftSub kurz', TW.formDraftSub({ when: '24.12.2026 06:03', ref: 'PDHAnlage060322087736' }), 'Entwurf 24.12. 06:03 · PDHAnlage06032208…');
+  eq('formShow Datum', TW.formShow(f('d', 'in.date'), '2026-12-24'), '24.12.2026');
+  eq('formShow Zahl mit Einheit', TW.formShow(f('n', 'in.number', { unit: 'kg' }), '12,5'), '12,5 kg');
+  eq('formShow Auswahl', TW.formShow(fields[3], 'Ja'), 'Ja');
+  eq('formShow Haken aus', TW.formShow(f('c', 'in.check'), ''), 'Nein');
+  eq('formMissing', TW.formMissing(fields, (k) => ({ name: 'Anna' }[k] || '')), ['OK', 'FOTO']);
+}
+
 if (fails.length) { console.error(fails.join('\n')); process.exit(1); }
 console.log('ok');

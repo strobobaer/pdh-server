@@ -27,6 +27,10 @@ var terminalWizardWritePaths = []string{
 	"/terminal/zeit/arbeit/start",
 	"/terminal/zeit/arbeit/stop",
 	"/terminal/zeit/weiter",
+	"/terminal/formular/start",
+	"/terminal/formular/speichern",
+	"/terminal/formular/unterschrift",
+	"/terminal/formular/abgeben",
 }
 
 // Die Liste stimmt mit den Schreibwegen überein, die das Skript des Assistenten wirklich anspricht – ein neuer Weg
@@ -37,7 +41,7 @@ func TestTerminalWizardWritePathsMatchScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	found := map[string]bool{}
-	for _, m := range regexp.MustCompile(`'(/terminal/(?:stoerung|ticket|stillstand|rusten|vorgaenge|zeit)[a-z/]*)'`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`'(/terminal/(?:stoerung|ticket|stillstand|rusten|vorgaenge|zeit|formular)[a-z/]*)'`).FindAllStringSubmatch(string(src), -1) {
 		found[m[1]] = true
 	}
 	want := map[string]bool{}
