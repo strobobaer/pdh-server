@@ -310,7 +310,7 @@ func buildLabPlanTree(in labTreeInput) treeView {
 	for _, p := range in.Plans {
 		node := in.Places.planNode(p.InfraID, p.DeptID)
 		l := treeLeaf{ID: p.ID, Title: p.Name, Icon: "ti-clipboard-list", IconTone: "muted",
-			Note: fmt.Sprintf(tr(in.Lang, "%d Merkmale"), p.Features), URL: link("ort", node, "open", p.ID)}
+			Note: fmt.Sprintf(tr(in.Lang, "%d Merkmale"), p.Features), URL: "/lab/plans/" + url.PathEscape(p.ID), Direct: true}
 		if !p.Active {
 			l.StatusLabel = tr(in.Lang, "abgeschaltet")
 		}
@@ -717,7 +717,9 @@ func labPlanBand(b *BaseData, f *labFrame, a *pageActs) {
 	var acts []ribbonItem
 	if f.Page == "list" {
 		acts = append(acts, labBandItem(b, f.ID, "lab-plan-open", "Öffnen", "ti-arrow-right", "/lab/plans/"+id, false, p.Open),
-			labBandItem(b, f.ID, "lab-plan-edit", "Bearbeiten", "ti-edit", "/lab/plans/"+id, false, p.Edit))
+			labBandItem(b, f.ID, "lab-plan-edit", "Bearbeiten", "ti-edit", "/lab/plans/"+id+"?edit=1", false, p.Edit))
+	} else { // Detailseite: der Stift
+		acts = append(acts, labBandItem(b, f.ID, "lab-plan-edit", "Bearbeiten", "ti-edit", "/lab/plans/"+id+"?edit=1", false, p.Edit))
 	}
 	create := labBandItem(b, f.ID, "lab-plan-order", "Prüfauftrag anlegen", "ti-flask", "/lab/new?plan="+id, false, p.Create)
 	del := labBandItem(b, f.ID, "lab-plan-delete", "Endgültig löschen", "ti-trash", "/lab/plans/"+id+"/delete", true, p.Delete)

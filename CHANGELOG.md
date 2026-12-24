@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.405] – 2026-12-24
+
+### Geändert
+
+- Ein Klick im Baum auf eine Person, ein Ersatzteil, ein Messmittel oder einen Prüfplan öffnet jetzt gleich die Übersicht des Datensatzes, statt nur die Zeile in der Liste aufzuklappen.
+- Bearbeitet wird nur noch über den Stift: Prüfpläne und IT-Assets zeigen in der neuen Oberfläche zuerst die Übersicht, das Formular öffnet erst „Bearbeiten“.
+
 ## [0.82.404] – 2026-12-24
 
 ### Geändert

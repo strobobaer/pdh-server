@@ -952,3 +952,22 @@
     }
   });
 })();
+
+// Baumblätter mit data-wt-direct (Person, Teil, Messmittel, Prüfplan): der Klick öffnet immer die
+// Seite des Datensatzes. Vor pdh-tree.js (Erfassungsphase am Dokument), das sonst die Zeile der
+// Liste aufklappt; der Verweis selbst wirkt wie gewohnt (auch Strg-Klick und mittlere Taste).
+(function () {
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-wt-direct] a[href]');
+    if (a) e.stopPropagation();
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'Enter' && e.key !== ' ')) return;
+    var li = e.target.closest && e.target.closest('[data-wt-direct]');
+    var a = li && li.querySelector('a[href]');
+    if (!a) return;
+    e.preventDefault();
+    e.stopPropagation();
+    a.click();
+  }, true);
+})();

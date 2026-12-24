@@ -458,7 +458,7 @@ func stockLinks(in stockTreeInput, base string) stockTreeLinks {
 		}
 		l.list = stockURL(base, filt())
 		l.node = func(id string) string { return stockURL(base, filt("lagerort", id)) }
-		l.leaf = func(node, part string) string { return stockURL(base, filt("lagerort", node, "open", part)) }
+		l.leaf = func(node, part string) string { return stockURL("/inventory/"+url.PathEscape(part), filt("lagerort", node)) }
 		lagerort := ""
 		if in.Page == "parts" {
 			lagerort = in.Sel.NodeID
@@ -621,7 +621,7 @@ func buildStockTree(in stockTreeInput) treeView {
 // stockLeaf: Blatt eines Teils an einem Ort (bzw. "ohne").
 func stockLeaf(lang string, r stockLeafRow, node string, qty float64, leafURL func(node, part string) string) treeLeaf {
 	l := treeLeaf{ID: r.PartID, Title: r.Name, Icon: recordIcon("part"), IconTone: "muted", Note: r.Number,
-		Qty: strings.TrimSpace(formatQty(qty) + " " + r.Unit)}
+		Qty: strings.TrimSpace(formatQty(qty) + " " + r.Unit), Direct: true}
 	if leafURL != nil {
 		l.URL = leafURL(node, r.PartID)
 	}

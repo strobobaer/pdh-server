@@ -322,10 +322,10 @@ func TestBuildStockTreeLeafURLs(t *testing.T) {
 	v := buildStockTree(stockTreeInput{Nodes: stockTestFlat(), Rows: rows, Page: "parts", Query: q, Lang: "de"})
 	leaf := findStockNode(v.Nodes, "F1").Leaves[0]
 	u, err := url.Parse(leaf.URL)
-	if err != nil || u.Path != "/inventory" {
+	if err != nil || u.Path != "/inventory/"+rows[0].PartID { // die Übersicht des Teils
 		t.Fatalf("Blatt-Adresse %q", leaf.URL)
 	}
-	if got := u.Query(); got.Get("lagerort") != "F1" || got.Get("open") != rows[0].PartID || got.Get("cat") != "Lager & Ö" || got.Get("q") != "a&b" {
+	if got := u.Query(); got.Get("lagerort") != "F1" || got.Has("open") || got.Get("cat") != "Lager & Ö" || got.Get("q") != "a&b" {
 		t.Errorf("Blatt-Adresse %q", leaf.URL)
 	}
 	if strings.Contains(leaf.URL, "a&b") {

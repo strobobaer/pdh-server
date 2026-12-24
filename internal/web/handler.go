@@ -4626,6 +4626,8 @@ type ITDetailData struct {
 	Net         *ITNetDetailView
 	NetDetached bool // Quelle getrennt: statt der Karte „Wieder verbinden“
 	CanNetEdit  bool
+	// Editing: neuer Rahmen, der Stift (?edit=1) hat das Formular geöffnet; klassisch steht es immer da.
+	Editing bool
 	// Types: Kategorien fürs Bearbeiten (aktive plus die ausgeblendete des Assets).
 	Types       []ITTypeOption
 	Notice, Err string
@@ -6844,6 +6846,7 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		data.CanNetEdit = h.itNetCan(r, "it.edit", a.ID)
 	}
+	data.Editing = data.NewFrame && r.URL.Query().Get("edit") == "1" && h.itNetCan(r, "it.edit", a.ID)
 	if data.NewFrame { // Baum und Menüband (it_tree.go): dieselbe Sicht wie die Liste
 		in := itFrameIn{cats: cats, asset: a, netOpen: h.itNetOpenCandidates(ctx)} // Zahl an „Netz-Abgleich“ wie auf der Liste
 		if areaTreeWanted(r, &data.BaseData) {

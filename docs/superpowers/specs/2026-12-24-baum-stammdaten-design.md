@@ -17,15 +17,17 @@ bestimmt die Firma selbst.
 - Ist schon ein Eintrag gewählt (Seite direkt geöffnet), ist genau sein Weg offen.
 - Suche und Filter im Baum zeigen wie bisher alle Treffer; nach dem Leeren gilt wieder die Regel.
 
-## Teil 1 – Klick auf den untersten Eintrag
+## Teil 1 – Klick auf einen Eintrag: erst die Übersicht (geändert 24.12.2026)
 
-- Gilt für alle Bäume mit Datensätzen (Anlagen, Benutzer, Rollen, Lager, Fuhrpark, IT und weitere).
-- Der Klick öffnet im Bearbeitungsbereich den Reiter **Stammdaten** zum Bearbeiten.
-- Ohne Bearbeitungsrecht an diesem Datensatz öffnet er die Übersicht (nur lesen).
-- Heute abweichend: Der Benutzerbaum zeigt nur die Liste mit aufgeklappter Zeile (`/users?open=…`), künftig die
-  Personenseite.
-- Bäume, deren Einträge Vorgänge sind (Störungen, Tickets, Aufgaben, Projekte), bleiben wie bisher.
-- Ein Eintrag mit Untereinträgen klappt wie bisher auf; „unterste Ebene“ heißt: Eintrag ohne Untereinträge.
+- Gilt für alle Bäume mit Datensätzen (Anlagen, Benutzer, Lager, Ersatzteile, Messmittel, Prüfpläne, IT und weitere),
+  für die unterste Ebene wie für Einträge mit Untereinträgen.
+- Der Klick öffnet immer die **Übersicht** des Datensatzes. Keine Seite startet von selbst im Bearbeiten-Modus.
+- Bearbeitet wird nur über das **Bearbeiten-Symbol (Stift)**; ohne Recht fehlt es oder ist mit Grund ausgegraut.
+- Der Benutzerbaum öffnet die Personenseite statt der Liste mit aufgeklappter Zeile (`/users?open=…`).
+- Reine Gliederungsknoten (Ränge, Kategorien, Systeme, Knoten, die nur eine Liste filtern) bleiben unverändert;
+  ebenso Vorgangsbäume (Störungen, Tickets, Aufgaben, Projekte, Prüfaufträge, KVP).
+- Auf- und Zuklappen bleibt, wie Teil 0 es regelt.
+- Klassische Oberfläche unverändert.
 
 ## Teil 2 – Hintergrundbild, wenn nichts anzuzeigen ist
 
