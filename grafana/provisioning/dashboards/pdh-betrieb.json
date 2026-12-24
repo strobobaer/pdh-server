@@ -316,7 +316,9 @@
           "calcs": [
             "lastNotNull"
           ]
-        }
+        },
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
       },
       "targets": [
         {
@@ -324,9 +326,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(sum(duration_min), 0) / 60.0 AS \"Stunden\" FROM stat.downtimes WHERE $__timeFilter(started_at)"
+          "rawSql": "SELECT COALESCE(sum(production_min), 0) / 60.0 AS \"Produktionszeit\", COALESCE(sum(duration_min), 0) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at)"
         }
-      ]
+      ],
+      "description": "Oben die Produktionszeit, darunter die Dauer nach Uhrzeit."
     },
     {
       "id": 8,

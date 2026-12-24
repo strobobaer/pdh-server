@@ -39,12 +39,13 @@ func statPool(t *testing.T) *pgxpool.Pool {
 }
 
 // Die Statistik-Migrationen lassen sich beliebig oft ausführen (wiederholbar), in ihrer Reihenfolge –
-// danach gilt wieder der Stand mit Abteilungsgrenze (458).
+// danach gilt wieder der Stand mit Abteilungsgrenze (458); 461 (Produktionszeit) verträgt sich mit dem Wiederholen.
 func TestStatMigrationTwice(t *testing.T) {
 	pool := statPool(t)
 	ctx := context.Background()
 	for i := 1; i <= 2; i++ {
-		for _, f := range []string{"453_statistics_views", "457_statistics_time_daily", "458_statistics_department_sight"} {
+		for _, f := range []string{"453_statistics_views", "457_statistics_time_daily", "458_statistics_department_sight",
+			"461_production_calendar", "461_production_calendar"} {
 			b, err := os.ReadFile(migrationsDir + "/" + f + ".up.sql")
 			if err != nil {
 				t.Fatal(err)

@@ -698,6 +698,11 @@ func (h *Handler) restoreDatabase(ctx context.Context, zr *zip.Reader, man *back
 	if _, err := tx.Exec(ctx, `DELETE FROM record_change_queue`); err != nil {
 		return nil, err
 	}
+	// Die Auslöser waren beim Laden aus: den Produktionskalender neu aufbauen lassen (production_calendar.go)
+	if _, err := tx.Exec(ctx, `DO $$ BEGIN IF to_regclass('public.production_calendar_dirty') IS NOT NULL THEN
+		INSERT INTO production_calendar_dirty DEFAULT VALUES; END IF; END $$`); err != nil {
+		return nil, err
+	}
 	if err := ensurePdhSystemUser(ctx, tx); err != nil {
 		return nil, err
 	}

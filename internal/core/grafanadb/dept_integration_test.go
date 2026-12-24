@@ -50,6 +50,15 @@ func TestDeptReaderSeesOwnDepartment(t *testing.T) {
 		must(`DELETE FROM users WHERE id IN ($1::uuid, $2::uuid)`, usr, foreign)
 		must(`DELETE FROM departments WHERE id IN ($1::uuid, $2::uuid, $3::uuid)`, child, own, other)
 	})
+	// Produktionskalender: die Vorgabe deckt die letzten Stunden ganz ab, je Stillstand 60 Minuten
+	must(`INSERT INTO production_calendar_state (covered_from, covered_to, built_day) VALUES (now() - interval '2 days', now() + interval '2 days', current_date)
+		ON CONFLICT (only_row) DO UPDATE SET covered_from = EXCLUDED.covered_from, covered_to = EXCLUDED.covered_to`)
+	must(`DELETE FROM production_calendar WHERE calendar_id = '00000000-0000-0000-0000-000000000000'`)
+	must(`INSERT INTO production_calendar (calendar_id, started_at, ended_at) VALUES ('00000000-0000-0000-0000-000000000000', now() - interval '12 hours', now() + interval '11 hours')`)
+	t.Cleanup(func() {
+		must(`DELETE FROM production_calendar WHERE calendar_id = '00000000-0000-0000-0000-000000000000'`)
+		must(`DELETE FROM production_calendar_state`)
+	})
 	ref := one(`SELECT id::text FROM faults WHERE title = 'abt-1'`)
 	for who, mins := range map[string]int{usr: 60, foreign: 600} {
 		must(`INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min) VALUES ($1::uuid, 'fault', $2::uuid, now() - interval '12 hours', now() - interval '1 hour', $3)`, who, ref, mins)
@@ -91,6 +100,7 @@ func TestDeptReaderSeesOwnDepartment(t *testing.T) {
 		{`SELECT count(*) FROM stat.assets WHERE asset_name LIKE 'abt-%'`, 2, 4},
 		{`SELECT count(*) FROM stat.faults WHERE asset_name LIKE 'abt-%'`, 2, 4},
 		{`SELECT count(*) FROM stat.downtimes WHERE asset_name LIKE 'abt-%'`, 2, 4},
+		{`SELECT round(sum(production_min)) FROM stat.downtimes_production WHERE asset_name LIKE 'abt-%'`, 120, 240},
 		{`SELECT count(*) FROM stat.faults WHERE department_name IN ('abt-fremd', 'ohne Abteilung')`, 0, -1},
 		{`SELECT COALESCE(sum(hours), 0) FROM stat.time_daily WHERE day > now() - interval '3 days'`, 1, -1},
 		{`SELECT COALESCE(sum(hours), 0) FROM stat.time_weekly WHERE week > now() - interval '10 days'`, 1, -1},
@@ -105,6 +115,7 @@ func TestDeptReaderSeesOwnDepartment(t *testing.T) {
 		}
 	}
 	for _, q := range []string{`SELECT 1 FROM public.faults`, `SELECT 1 FROM public.users`, `SELECT 1 FROM stat_base.asset_dim`,
+		`SELECT 1 FROM public.production_calendar`, `SELECT 1 FROM public.production_calendar_state`,
 		`SELECT 1 FROM stat_base.my_departments`, `SELECT 1 FROM stat_person.time_by_person`, `SET ROLE ` + StatRole} {
 		if _, err := mine.Exec(ctx, q); err == nil {
 			t.Errorf("Abteilungsbenutzer darf nicht: %s", q)
