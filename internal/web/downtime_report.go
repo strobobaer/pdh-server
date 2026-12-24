@@ -125,7 +125,7 @@ type DowntimePageData struct {
 	Share        string             // Anteil des Stillstands an der geplanten Arbeitszeit
 	OutsideCount int                // Stillstände ganz außerhalb der Arbeitszeit (nicht gezählt)
 	Outside      string             // Dauer außerhalb der Arbeitszeit (nicht gezählt)
-	NoPlan       int                // Anlagen ohne Arbeitszeiten (zählen mit der ganzen Zeit)
+	NoPlan       int                // Anlagen ohne Arbeitszeiten (rechnen mit der Vorgabe)
 	PlantRows    []downtimePlantRow // je Anlage und Grund
 
 	// Neuer Rahmen (downtime_tree.go): Liste der Stillstände bzw. Auswertung (?tab=report)
@@ -235,9 +235,10 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 				return
 			}
+			h.applyCalendar(ctx, plans, since, now)
 			for _, id := range ids {
 				p := plans[id]
-				work[id] = plantWork{Has: p.Defined, Iv: p.intervals(since, now, workLocation)}
+				work[id] = plantWork{Has: true, Iv: p.intervals(since, now, workLocation)}
 				if !p.Defined {
 					d.NoPlan++
 				}

@@ -36,7 +36,7 @@ func TestConstructionFinal3DowntimeReport(t *testing.T) {
 		u, err := h.users.GetByID(e.ctx, uid)
 		e.must(err)
 		rec := httptest.NewRecorder()
-		h.DowntimePage(rec, withUser(httptest.NewRequest("GET", "/downtime?days=90"+query, nil), u))
+		h.DowntimePage(rec, withUser(httptest.NewRequest("GET", "/downtime?days=90&work=0"+query, nil), u))
 		if rec.Code != 200 {
 			t.Fatalf("HTTP %d: %.200s", rec.Code, rec.Body.String())
 		}

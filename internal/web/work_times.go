@@ -94,6 +94,10 @@ type workPlan struct {
 	Own        bool // die Anlage selbst hat eigene Zeiten
 	Shifts     []workShift
 	Exceptions []workException
+
+	// nur für Auswertungen gesetzt (withCalendar, production_time.go)
+	Free     map[string]string // Feiertage und Betriebsruhe: JJJJ-MM-TT → Name
+	Fallback bool              // Shifts ist die Vorgabe (weder eigene noch geerbte Zeiten)
 }
 
 func fmtMin(m int) string { return fmt.Sprintf("%02d:%02d", m/60%24, m%60) }
@@ -195,6 +199,9 @@ func (p *workPlan) shiftsFor(y int, m time.Month, d int, loc *time.Location) []w
 			return e.Shifts
 		}
 	}
+	if _, free := p.Free[key]; free {
+		return nil
+	}
 	wd := int(day.Weekday())
 	if wd == 0 {
 		wd = 7
@@ -216,7 +223,8 @@ func (p *workPlan) closedDay(y int, m time.Month, d int, loc *time.Location) boo
 			return e.Closed
 		}
 	}
-	return false
+	_, free := p.Free[key]
+	return free
 }
 
 // breakRanges: die Pausen als zusammengefasste Bereiche in Minuten ab Schichtbeginn (auf die Schicht begrenzt).
@@ -263,7 +271,7 @@ func (s workShift) breakOverlaps(bs, be int) bool {
 
 // intervals: geplante Arbeitszeit ohne Pausen im Zeitraum [from, to], sortiert und zusammengefasst.
 func (p *workPlan) intervals(from, to time.Time, loc *time.Location) []workInterval {
-	if p == nil || !p.Defined || !to.After(from) {
+	if p == nil || (!p.Defined && !p.Fallback) || !to.After(from) {
 		return nil
 	}
 	lf, lt := from.In(loc), to.In(loc)

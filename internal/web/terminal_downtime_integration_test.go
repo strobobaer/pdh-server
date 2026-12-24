@@ -241,7 +241,7 @@ func TestDowntimeScopeAndConcurrency(t *testing.T) {
 	e.grant(viewer, "downtime.view", deptA, true)
 	e.warm()
 	h := &Handler{db: e.pool, rbac: e.rb, users: users.NewService(users.NewRepository(e.pool), "test-secret", 1), jwtSecret: "test-geheim", tmpl: loadTestTemplates(t)}
-	req := httptest.NewRequest("GET", "/downtime?days=90", nil)
+	req := httptest.NewRequest("GET", "/downtime?days=90&work=0", nil)
 	req = req.WithContext(context.WithValue(req.Context(), "user", &users.User{ID: viewer, Role: users.Role("viewer")}))
 	rec := httptest.NewRecorder()
 	t.Chdir("../..") // h.render liest die Vorlage relativ zum Projektordner

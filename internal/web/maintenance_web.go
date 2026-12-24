@@ -40,6 +40,7 @@ func (h *Handler) maintenanceRoutes(r chi.Router) {
 	r.Post("/maintenance/plans/{id}/yearplan", h.MaintenanceYearPlanWeb)
 	r.Post("/maintenance/yearplan", h.MaintenanceYearPlanAllWeb)
 	r.Post("/maintenance/rules", h.MaintenanceRulesWeb)
+	r.Post("/maintenance/production-default", h.MaintenanceProductionDefaultWeb)
 	r.Post("/maintenance/visits/{id}/move", h.MaintenanceVisitMoveWeb)
 	r.Post("/maintenance/visits/{id}/staff", h.MaintenanceVisitStaffWeb)
 	r.Post("/maintenance/visits/{id}/reset", h.MaintenanceVisitResetWeb)
@@ -151,6 +152,7 @@ type MaintenancePageData struct {
 	Archive      maintArchive
 	// Wartungsregeln (Reiter „Regeln“) und Jahresplan-Knopf (Reiter „Pläne“)
 	LeadWorkdays  int
+	Prod          []string // Vorgabe der Produktionszeit: Beginn, Ende, Pause von, Pause bis
 	CanMaintRules bool
 	ArchiveDays   int // Tage bis zum automatischen Archivieren (0 = nie)
 	CanYearPlan   bool
@@ -202,6 +204,7 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 	}
 	if view == "area" && data.Area.Tab == "rules" {
 		data.LeadWorkdays = h.maint.Repo().DefaultLead(ctx)
+		data.Prod = h.productionDefault(ctx).fields()
 		data.CanMaintRules = h.canMaintRules(r)
 		data.ArchiveDays = h.archiveDays(ctx, "maintenance_task")
 	}

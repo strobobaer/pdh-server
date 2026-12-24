@@ -326,13 +326,13 @@ func TestWorkTimesRender(t *testing.T) {
 		Rows:      []downtimeRow{{Name: "Material fehlt", Count: 2, Duration: "2 Std.", Avg: "1 Std.", Pct: 100, Share: "13,3 %"}},
 		PlantRows: []downtimePlantRow{{Plant: "Halle / Linie", Reason: "Material fehlt", Count: 2, Duration: "2 Std.", Share: "13,3 %"}}}
 	page := renderPage(t, tmpl, "downtime", d)
-	for _, want := range []string{"Anteil an der Arbeitszeit", "13,3 %", "Je Anlage und Grund", "Gesamte Zeit (Rohsummen)", "ganzen Dauer", "3 Stillstände / 2 Std. außerhalb der Arbeitszeit nicht gezählt"} {
+	for _, want := range []string{"Anteil an der Arbeitszeit", "13,3 %", "Je Anlage und Grund", "Gesamte Zeit (Rohsummen)", "Vorgabe der Produktionszeit", "3 Stillstände / 2 Std. außerhalb der Arbeitszeit nicht gezählt"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Stillstandsseite enthält %q nicht", want)
 		}
 	}
 	d.WorkTime = false
-	if page := renderPage(t, tmpl, "downtime", d); strings.Contains(page, "<th>Anteil an der Arbeitszeit") || strings.Contains(page, "ganzen Dauer") {
+	if page := renderPage(t, tmpl, "downtime", d); strings.Contains(page, "<th>Anteil an der Arbeitszeit") || strings.Contains(page, "Vorgabe der Produktionszeit") {
 		t.Error("Rohsummen zeigen Arbeitszeit-Spalte")
 	}
 }

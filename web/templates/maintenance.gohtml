@@ -232,6 +232,21 @@ async function mtArchToggle(btn){
   <p style="font-size:13px">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}: <b>{{.ArchiveDays}}</b></p>{{end}}
   <p class="rec-sub" style="margin-top:8px">Gilt für alle Pläne ohne eigenen Vorlauf. Der Auftrag entsteht so viele Arbeitstage vor dem Termin (Mo–Fr ohne Feiertage und Betriebsruhe). Ändern dürfen Wartungs-Administratoren mit Recht in allen Abteilungen.</p>
 </div>
+{{if .Prod}}
+<div class="card" style="margin-top:12px">
+  <div class="card-title"><span><i class="ti ti-clock-hour-4"></i> Vorgabe der Produktionszeit</span></div>
+  {{if .CanMaintRules}}
+  <form method="post" action="/maintenance/production-default" class="mt-lead-form">
+    <div class="form-group" style="margin:0"><label class="form-label">Beginn</label><input type="time" name="start" class="form-input" value="{{index .Prod 0}}" required style="width:120px"></div>
+    <div class="form-group" style="margin:0"><label class="form-label">Ende</label><input type="time" name="end" class="form-input" value="{{index .Prod 1}}" required style="width:120px"></div>
+    <div class="form-group" style="margin:0"><label class="form-label">Pause von</label><input type="time" name="break_start" class="form-input" value="{{index .Prod 2}}" style="width:120px"></div>
+    <div class="form-group" style="margin:0"><label class="form-label">Pause bis</label><input type="time" name="break_end" class="form-input" value="{{index .Prod 3}}" style="width:120px"></div>
+    <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+  </form>
+  {{else}}<p style="font-size:13px">Montag bis Freitag <b>{{index .Prod 0}}–{{index .Prod 1}}</b>{{if index .Prod 2}}, Pause {{index .Prod 2}}–{{index .Prod 3}}{{end}}</p>{{end}}
+  <p class="rec-sub" style="margin-top:8px">Gilt Montag bis Freitag für alle Anlagen ohne eigene oder geerbte Arbeitszeiten. Feiertage und Betriebsruhe zählen nie, außer eine Ausnahme an der Anlage sagt etwas anderes.</p>
+</div>
+{{end}}
 {{end}}
 
 {{block "scripts" .}}

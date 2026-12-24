@@ -133,7 +133,7 @@ func (h *Handler) infraWorkTab(ctx context.Context, infraID string, models bool)
 
 // InfraWorkTimesWeb: POST /infrastructure/{id}/work-times-web (action=…) – Arbeitszeiten der Anlage pflegen.
 // Recht: Infrastruktur bearbeiten in der Abteilung der Anlage (Schranke in perm_gate.go, hier nochmals geprüft).
-// Aktionen: own_on, own_off, shift_add, shift_del, break_add, break_del, exc_add, exc_del, day_copy, model_copy.
+// Aktionen: own_on, own_off, shift_add, shift_del, break_add, break_del, exc_add, exc_del, exc_copy, day_copy, model_copy.
 func (h *Handler) InfraWorkTimesWeb(w http.ResponseWriter, r *http.Request) {
 	id, ok := h.setupInfraGuard(w, r)
 	if !ok {
@@ -225,6 +225,10 @@ func (h *Handler) workTimesAction(ctx context.Context, id, act string, r *http.R
 		case "exc_del":
 			msg = "Ausnahme gelöscht"
 			return workDelete(ctx, tx, `DELETE FROM plant_work_exceptions WHERE id = $1::uuid AND infrastructure_id = $2::uuid`, r.FormValue("exception_id"), id)
+		case "exc_copy":
+			var err error
+			msg, err = workExcCopy(ctx, tx, id, r)
+			return err
 		case "day_copy":
 			var err error
 			msg, err = workDayCopy(ctx, tx, id, r)
@@ -467,6 +471,90 @@ func workExcAdd(ctx context.Context, tx pgx.Tx, id string, r *http.Request) erro
 // mode=replace (Vorgabe): vorhandene Schichten der Zieltage werden ersetzt; mode=add: es wird hinzugefügt,
 // Schichten mit gleichem Beginn und Ende werden übersprungen. Nachtschichten bleiben beim Tag ihres Beginns.
 // Läuft in der Transaktion von workTx (eigene Zeiten der Anlage gesperrt).
+// workExcCopyMaxDays: längster Zeitraum, auf den eine Ausnahme in einem Schritt kopiert wird.
+const workExcCopyMaxDays = 366
+
+// workExcCopy kopiert eine Ausnahme (Art, Bemerkung, Schichten, Pausen) auf ein Datum oder – mit „until“ – auf die
+// angehakten Wochentage eines Zeitraums. Ausnahmen an den Zieltagen werden ersetzt.
+func workExcCopy(ctx context.Context, tx pgx.Tx, id string, r *http.Request) (string, error) {
+	exc := r.FormValue("exception_id")
+	if !workUUIDRe.MatchString(exc) {
+		return "", inputErr("Eintrag nicht gefunden.")
+	}
+	var src, note string
+	var closed bool
+	if err := tx.QueryRow(ctx, `SELECT day::text, note, closed FROM plant_work_exceptions WHERE id = $1::uuid AND infrastructure_id = $2::uuid`, exc, id).Scan(&src, &note, &closed); err != nil {
+		if isNoRows(err) {
+			return "", inputErr("Eintrag nicht gefunden.")
+		}
+		return "", err
+	}
+	from, err := time.Parse("2006-01-02", strings.TrimSpace(r.FormValue("from")))
+	if err != nil {
+		return "", inputErr("Bitte ein Datum wählen.")
+	}
+	until := from
+	var weekdays map[int]bool // nil: genau dieses Datum
+	if v := strings.TrimSpace(r.FormValue("until")); v != "" {
+		if until, err = time.Parse("2006-01-02", v); err != nil || until.Before(from) {
+			return "", inputErr("Das Ende des Zeitraums muss nach dem Beginn liegen.")
+		}
+		if until.Sub(from) > workExcCopyMaxDays*24*time.Hour {
+			return "", inputErr(fmt.Sprintf("Der Zeitraum darf höchstens %d Tage lang sein.", workExcCopyMaxDays))
+		}
+		weekdays = map[int]bool{}
+		for _, d := range r.Form["weekday"] {
+			if n, e := strconv.Atoi(d); e == nil && n >= 1 && n <= 7 {
+				weekdays[n] = true
+			}
+		}
+		if len(weekdays) == 0 {
+			return "", inputErr("Bitte mindestens einen Wochentag anhaken.")
+		}
+	}
+	var days []string
+	for d := from; !d.After(until); d = d.AddDate(0, 0, 1) {
+		if weekdays != nil && !weekdays[(int(d.Weekday())+6)%7+1] {
+			continue
+		}
+		if s := d.Format("2006-01-02"); s != src {
+			days = append(days, s)
+		}
+	}
+	if len(days) == 0 {
+		return "", inputErr("Es gibt kein Datum, auf das kopiert werden kann.")
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM plant_work_exceptions WHERE infrastructure_id = $1::uuid AND day = ANY($2::date[])`, id, days); err != nil {
+		return "", err
+	}
+	var have int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM plant_work_exceptions WHERE infrastructure_id = $1::uuid`, id).Scan(&have); err != nil {
+		return "", err
+	}
+	if have+len(days) > workMaxExceptions {
+		return "", inputErr(fmt.Sprintf("Je Anlage sind höchstens %d Ausnahmen möglich. Bitte alte Ausnahmen löschen.", workMaxExceptions))
+	}
+	for _, day := range days {
+		var neu string
+		if err := tx.QueryRow(ctx, `INSERT INTO plant_work_exceptions (infrastructure_id, day, closed, note) VALUES ($1::uuid, $2::date, $3, $4) RETURNING id::text`,
+			id, day, closed, note).Scan(&neu); err != nil {
+			return "", err
+		}
+		// Schichten samt Pausen der Quelle übernehmen
+		if _, err := tx.Exec(ctx, `WITH q AS (
+				SELECT id AS alt, pdh_uuid_v7() AS neu, name, start_time, end_time, sort FROM plant_shifts WHERE exception_id = $1::uuid),
+			s AS (
+				INSERT INTO plant_shifts (id, infrastructure_id, exception_id, name, start_time, end_time, sort)
+				SELECT neu, $2::uuid, $3::uuid, name, start_time, end_time, sort FROM q RETURNING id)
+			INSERT INTO plant_shift_breaks (shift_id, start_time, end_time)
+			SELECT q.neu, b.start_time, b.end_time FROM plant_shift_breaks b JOIN q ON q.alt = b.shift_id JOIN s ON s.id = q.neu`,
+			exc, id, neu); err != nil {
+			return "", err
+		}
+	}
+	return fmt.Sprintf("Ausnahme auf %d Datum/Daten kopiert", len(days)), nil
+}
+
 func workDayCopy(ctx context.Context, tx pgx.Tx, id string, r *http.Request) (string, error) {
 	from, err := strconv.Atoi(r.FormValue("from"))
 	if err != nil || from < 1 || from > 7 {
