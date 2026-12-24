@@ -8,6 +8,15 @@ Die Bäume der neuen Oberfläche sollen sich einheitlich verhalten: unterster Ei
 bearbeiten; wo nichts zu zeigen ist, steht ein ruhiges Firmenbild statt leerer Fläche; die Ordnung der Verwaltung
 bestimmt die Firma selbst.
 
+## Teil 0 – Nur ein Ast offen (Ergänzung 24.12.2026)
+
+- Gilt für **alle** Bäume, auch den Verwaltungsbaum.
+- Beim Öffnen einer Seite ist nur die oberste Ebene (Hauptgruppen) zu sehen.
+- Wird ein Ast aufgeklappt, klappt der bisher offene zu. Offen ist immer nur ein Weg von oben nach unten: die
+  Eltern bleiben offen, Geschwister und alles andere schließen.
+- Ist schon ein Eintrag gewählt (Seite direkt geöffnet), ist genau sein Weg offen.
+- Suche und Filter im Baum zeigen wie bisher alle Treffer; nach dem Leeren gilt wieder die Regel.
+
 ## Teil 1 – Klick auf den untersten Eintrag
 
 - Gilt für alle Bäume mit Datensätzen (Anlagen, Benutzer, Rollen, Lager, Fuhrpark, IT und weitere).
@@ -45,4 +54,4 @@ bestimmt die Firma selbst.
 
 ## Reihenfolge
 
-Drei Pakete, je eigene Version: Teil 1, Teil 2, Teil 3. Gebaut wird nach der Auslieferung des laufenden Stands.
+Vier Pakete, je eigene Version: Teil 0, Teil 1, Teil 2, Teil 3 (Entwurf vom Anwender bestätigt). Gebaut wird nach der Auslieferung des laufenden Stands.
