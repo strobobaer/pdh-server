@@ -235,7 +235,7 @@ func (h *Handler) saverBootFor(r *http.Request, d *BaseData) saverBoot {
 		return saverBoot{}
 	}
 	s := h.currentSaverSettings(r.Context())
-	if !s.On {
+	if !saverChoiceOn(s.On, h.ownAreaPrefs(r.Context(), u.ID).Saver) {
 		return saverBoot{}
 	}
 	idle := s.IdleMin * 60

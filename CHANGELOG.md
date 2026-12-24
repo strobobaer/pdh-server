@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.402] – 2026-12-24
+
+### Neu
+- Jede Person kann den Bildschirmschoner im Benutzermenü für sich ein- oder ausschalten; die Einstellung der Firma ist nur noch die Vorgabe.
+
+### Geändert
+- Mit diesem Update steht die Vorgabe der Firma auf „aus“ (nicht, wenn Windows-PCs mit dem Bildschirmschoner gekoppelt sind).
+
+### Sicherheit
+- Neues Recht „Bildschirmschoner für sich selbst ein- oder ausschalten“, alle bisherigen Rollen haben es.
+
 ## [0.82.401] – 2026-12-24
 
 ### Behoben

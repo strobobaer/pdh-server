@@ -124,6 +124,7 @@ var permStandalone = map[string]string{
 	"lab.request":                 "Antrag stellen: schließt nicht ein, alle Prüfaufträge der Abteilung zu sehen",
 	"messenger.use":               "eigene Kanäle koppeln („Meine Kanäle“): betrifft nur die eigene Person, geht an alle Rollen und schließt kein Ansehen fremder Kopplungen ein",
 	"profile.start_choice":        "Startseite und Rücksprung nach Leerlauf selbst wählen (Mein Konto): betrifft nur die eigene Person, geht an alle Rollen und schließt kein Ansehen fremder Daten ein",
+	"profile.saver_choice":        "Bildschirmschoner für sich selbst ein- oder ausschalten: betrifft nur die eigene Person, geht an alle Rollen und schließt kein Ansehen fremder Daten ein",
 	"app.use":                     "Zugang eines Telefons",
 	"app.create":                  "App: keine Lesestufe, eigener Zugang",
 	"app.cockpit":                 "App: eigene Funktion",

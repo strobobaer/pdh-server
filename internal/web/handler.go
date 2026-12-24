@@ -127,6 +127,8 @@ type BaseData struct {
 	CanHostTerminal        bool         // Terminal zum Linux-Host (services.terminal überall, host_terminal.go)
 	CanDataNet             bool         // Nav-Link "Datennetz" anzeigen (datanet.view)
 	CanLogs                bool         // Server-Protokoll ansehen (canViewLogs): „Protokolle“ im Menüband führt dorthin
+	SaverChoice            bool         // Benutzermenü: Bildschirmschoner für sich umstellen (screensaver_choice.go)
+	SaverOwnOn             bool         // für diese Person eingeschaltet (eigene Wahl, sonst Vorgabe der Firma)
 	CanDirectoryEdit       bool         // „+“ am Hersteller-/Lieferanten-Auswahlfeld (directory.edit, directory_picker.gohtml)
 	CanExport              bool         // Nav-Link "Export" anzeigen
 	CanChat                bool         // Chat-Navigation, Ungelesen-Zaehler und "Im Chat teilen"
@@ -827,6 +829,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/ui/raster/{page}/firm", h.RasterFirmWeb)
 	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/start-page", h.StartPageSaveWeb)
+	r.Post("/account/saver", h.SaverChoiceSaveWeb) // Bildschirmschoner für sich ein/aus (screensaver_choice.go)
 	r.Post("/account/sounds", h.SoundsSaveWeb)                   // Willkommens- und Störungsklang (sounds.go)
 	r.Post("/account/devices/forget", h.AccountDevicesForgetWeb) // gemerkte Geräte (remember_device.go)
 	r.Post("/account/pin-default", h.PinDefaultSaveWeb)          // Standard der Kombinationsansicht (nav_areas.go)
@@ -2519,6 +2522,10 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		}
 	}
 	b.Saver = h.saverBootFor(r, &b) // nach Seite, Systembenutzer und Kurzsitzung; Datenbank nur über den Zwischenspeicher
+	if u.ID != "" && !u.IsSystemUser && !b.IsOverrideSession && !b.IsBoardVisit && h.hasPerm(r, permSaverChoice) {
+		b.SaverChoice = true
+		b.SaverOwnOn = saverChoiceOn(h.currentSaverSettings(r.Context()).On, h.ownAreaPrefs(r.Context(), u.ID).Saver)
+	}
 	if u.ID != "" && !u.IsSystemUser {
 		own := h.ownAreaPrefs(r.Context(), u.ID)
 		b.SoundWelcomeOwn, b.SoundFaultOwn = normWelcome(own.SndWelcome), normFault(own.SndFault)

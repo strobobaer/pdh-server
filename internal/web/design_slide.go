@@ -574,7 +574,7 @@ func (h *Handler) SaverSlideAsset(w http.ResponseWriter, r *http.Request) {
 		saverFail(w, http.StatusUnauthorized, "Kein gültiger Ausweis des Bildschirmschoners.")
 		return
 	}
-	if !h.currentSaverSettings(ctx).On {
+	if !h.saverBrowserOn(ctx, pass) {
 		http.NotFound(w, r)
 		return
 	}
