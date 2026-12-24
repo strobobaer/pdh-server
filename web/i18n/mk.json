@@ -6862,5 +6862,8 @@
  "Jetzt aufräumen? Abgelaufene Mails werden dabei verworfen bzw. gelöscht.": "Да се исчисти сега? Истечените е-пораки ќе бидат отфрлени или избришани.",
  "Jetzt aufräumen": "Исчисти сега",
  "Mails gesperrter Adressen oder Domains werden verworfen, ohne dass etwas gespeichert wird. Eine Domain sperren Sie mit „firma.de“.": "Е-пораките од блокирани адреси или домени се отфрлаат без да се зачува ништо. Домен блокирате со „firma.mk“.",
- "Keine Absender gesperrt.": "Нема блокирани испраќачи."
+ "Keine Absender gesperrt.": "Нема блокирани испраќачи.",
+  "Produktionszeit": "Производно време",
+  "Dauer nach Uhrzeit": "Траење по часовник",
+  "Produktionszeit (Minuten)": "Производно време (минути)"
 }

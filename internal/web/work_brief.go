@@ -44,6 +44,7 @@ type workBriefData struct {
 	More    bool // Beschreibung gekürzt
 	Actions []workBriefAction
 	Groups  []ribbonGroup // Menüband für diesen Vorgang (Bearbeiten, Vorgang)
+	Dur     *recordDuration
 }
 
 func (d workBriefData) Language() string { return d.Lang }
@@ -78,6 +79,7 @@ func (h *Handler) WorkBrief(w http.ResponseWriter, r *http.Request) {
 	d.Desc, d.More = h.workBriefDesc(r.Context(), k, id)
 	d.Actions = h.workBriefActions(r.Context(), b.Lang, k, id)
 	d.Groups = h.workBriefRibbon(r, &b, k, peek)
+	d.Dur = h.recordDurationFor(r.Context(), k.Module, id)
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "wa-brief", d)
 }

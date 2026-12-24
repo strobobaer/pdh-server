@@ -158,6 +158,16 @@ func TestTerminalDowntime(t *testing.T) {
 		t.Error("ohne downtime.edit wurde ein Stillstand gespeichert")
 	}
 
+	// Die Folie zählt Produktionszeit: an der Testanlage gestern und heute durchgehend, damit Uhrzeit und Feiertag
+	// das Ergebnis nicht ändern.
+	wt := &Handler{db: e.pool, hasPermHook: func(*http.Request, string) bool { return true }}
+	e.must(workTimesAct(t, wt, plant, "own_on"))
+	for _, n := range []int{-1, 0} {
+		day := time.Now().In(workLocation).AddDate(0, 0, n).Format("2006-01-02")
+		e.must(workTimesAct(t, wt, plant, "exc_add", "day", day, "mode", "times"))
+		e.must(workTimesAct(t, wt, plant, "shift_add", "day", day, "start", "00:00", "end", "12:00"))
+		e.must(workTimesAct(t, wt, plant, "shift_add", "day", day, "start", "12:00", "end", "00:00"))
+	}
 	// Auswertung je Grund: zwei beendete Stillstände (zusammen 90 Min.), einer ohne Grund (gelöschter Grund bzw. ältere Daten)
 	e.exec(`DELETE FROM downtimes WHERE infrastructure_id = $1::uuid`, plant)
 	e.exec(`INSERT INTO downtimes (infrastructure_id, reason_id, reason_name, started_at, ended_at) VALUES
@@ -171,7 +181,7 @@ func TestTerminalDowntime(t *testing.T) {
 	}
 	slide, err := h.slideStats(e.ctx, slideKindStatsDown, 7, []string{plant})
 	e.must(err)
-	if len(slide.Numbers) != 3 || slide.Numbers[1].Value != "3" || len(slide.Labels) != 2 || slide.Series[0].Values[0] != 90 {
+	if len(slide.Numbers) != 4 || slide.Numbers[1].Value != "3" || len(slide.Labels) != 2 || slide.Series[0].Values[0] != 90 {
 		t.Errorf("Statistikfolie: %+v", slide)
 	}
 

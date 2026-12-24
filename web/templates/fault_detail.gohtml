@@ -74,6 +74,7 @@
         <dt>Infrastruktur</dt><dd>{{if $f.InfraName}}{{$f.InfraName}}{{else}}–{{end}}</dd>
         <dt>Kostenstelle</dt><dd>{{if $f.CostCenterNumber}}{{$f.CostCenterNumber}} – {{$f.CostCenterName}}{{else}}–{{end}}</dd>
         <dt>Erkannt</dt><dd>{{$f.DetectedAgo}}</dd>
+        {{with .Dur}}<dt>{{t "Produktionszeit"}}</dt><dd>{{.Production}}</dd><dt>{{t "Dauer nach Uhrzeit"}}</dt><dd>{{.Clock}}</dd>{{end}}
         {{if $f.ReporterName}}<dt>Gemeldet von</dt><dd>{{$f.ReporterName}}</dd>{{end}}
       </dl>
     </div>

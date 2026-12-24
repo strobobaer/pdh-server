@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.397] – 2026-12-24
+
+### Neu
+- Stillstände zeigen die Produktionszeit und daneben die Dauer nach Uhrzeit (Auswertung, Liste, Lesebereich, CSV-Export, Folie „Statistik Stillstände“).
+- Störungen, Tickets und Aufträge zeigen in der Detail- und Kurzansicht Produktionszeit und Dauer nach Uhrzeit von der Meldung bis zur Erledigung.
+
+### Geändert
+- Die Folie „Statistik Stillstände“ und die Startseiten-Liste „Laufende Stillstände“ rechnen in Produktionszeit; Stillstände ganz außerhalb davon zählt die Folie nicht.
+
 ## [0.82.395] – 2026-12-24
 
 ### Neu

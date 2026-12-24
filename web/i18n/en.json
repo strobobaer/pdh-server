@@ -6862,5 +6862,8 @@
  "Jetzt aufräumen? Abgelaufene Mails werden dabei verworfen bzw. gelöscht.": "Clean up now? Expired mails will be discarded or deleted.",
  "Jetzt aufräumen": "Clean up now",
  "Mails gesperrter Adressen oder Domains werden verworfen, ohne dass etwas gespeichert wird. Eine Domain sperren Sie mit „firma.de“.": "Mails from blocked addresses or domains are discarded without anything being stored. Block a domain by entering “company.com”.",
- "Keine Absender gesperrt.": "No senders blocked."
+ "Keine Absender gesperrt.": "No senders blocked.",
+  "Produktionszeit": "Production time",
+  "Dauer nach Uhrzeit": "Clock duration",
+  "Produktionszeit (Minuten)": "Production time (minutes)"
 }
