@@ -20,7 +20,8 @@ func TestSettingsScriptBehaviour(t *testing.T) {
 	}
 	dir := filepath.Join("..", "..", "web", "static", "ui")
 	out, err := exec.Command(node, filepath.Join("testdata", "settings_dom.js"),
-		filepath.Join(dir, "pdh-settings.js"), filepath.Join(dir, "pdh-edit.js")).CombinedOutput()
+		filepath.Join(dir, "pdh-settings.js"), filepath.Join(dir, "pdh-edit.js"),
+		filepath.Join(dir, "pdh-save.js")).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -48,7 +49,7 @@ func TestSettingsScriptTextsInBoot(t *testing.T) {
 	}
 	re := regexp.MustCompile(`\bT\('([^']+)'\)`)
 	n := 0
-	for _, f := range []string{"pdh-settings.js", "pdh-raster.js"} {
+	for _, f := range []string{"pdh-settings.js", "pdh-raster.js", "pdh-save.js"} {
 		for _, m := range re.FindAllStringSubmatch(uiFile(t, f), -1) {
 			k := m[1]
 			n++

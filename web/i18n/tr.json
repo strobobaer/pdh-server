@@ -6886,5 +6886,12 @@
   "Geplant offen (produktionsfrei)": "Açık planlılar (üretim dışı)",
   "Kennzeichen „geplant“ entfernen": "“Planlı” işaretini kaldır",
   "Als geplant (produktionsfrei) kennzeichnen": "Planlı olarak işaretle (üretim dışı)",
-  "%d geplant": "%d planlı"
+  "%d geplant": "%d planlı",
+  "Bitte prüfen: %s": "Lütfen kontrol edin: %s",
+  "‚%s‘ wurde nicht gespeichert: %s": "“%s” kaydedilmedi: %s",
+  "Das Formular ist nicht mehr da – bitte die Seite neu laden.": "Form artık yok – lütfen sayfayı yenileyin.",
+  "Der Knopf „%s“ ist noch gesperrt.": "“%s” düğmesi hâlâ kilitli.",
+  "Siehe Meldung in der Karte.": "Karttaki iletiye bakın.",
+  "Gespeichert": "Kaydedildi",
+  "SSH-Zugang": "SSH erişimi"
 }

@@ -6,6 +6,7 @@ const fs = require('fs');
 const dom = require('./script_dom.js'), tick = dom.tick, Node = dom.Node;
 const settingsJS = fs.readFileSync(process.argv[2], 'utf8');
 const editJS = fs.readFileSync(process.argv[3], 'utf8');
+const saveJS = fs.readFileSync(process.argv[4], 'utf8');
 
 // was die Attrappe nicht kann, hier ergänzt
 const P = Node.prototype;
@@ -28,13 +29,14 @@ const PAGE = '<div class="wt-main">' +
   '<form id="act" method="POST" action="/core/settings/test"><input id="probe" name="probe" value="p"><button id="testen" type="button" hx-post="/t">Testen</button></form>' +
   '<div id="uni" data-settings-watch="UniFi"><form id="w1" hx-post="/admin/server-config/unifi" hx-target="#uni"><input id="u" name="u" value="a" type="text"><button id="wb" type="submit">Speichern</button></form>' +
   '<form id="w2" hx-post="/admin/server-config/unifi/check" hx-target="#uni"><input id="v" name="v" value="1" type="text"></form>' +
-  '<form id="h1" hx-post="/admin/server-config/certs/settings" hx-target="#uni" data-settings-form="Zertifikate"><input id="hm" name="hm" value="e" type="text"></form></div>' +
+  '<form id="h1" hx-post="/admin/server-config/certs/settings" hx-target="#uni" data-settings-form="Zertifikate"><input id="hm" name="hm" value="e" type="text"></form>' +
+  '<form id="k1" hx-post="/admin/server-config/ssh/key/generate" hx-target="#uni" data-band-action><input id="kk" name="kk" value="" type="text"></form></div>' +
   '<a id="lnk" href="/tickets">Weg</a></div>' +
   '<button id="band" type="button" data-ribbon-action="settings-save" title="Änderungen speichern"><span>Speichern</span></button>';
 
 // tweak: Seite vor dem Laden abwandeln (z. B. gesperrte Formulare)
 function load(loc, tweak) {
-  const p = { log: [], sent: [], commits: 0, valid: true, on: {}, asked: [], answer: true }, { body, document } = dom.open(tweak ? tweak(PAGE) : PAGE);
+  const p = { log: [], sent: [], commits: 0, valid: true, on: {}, asked: [], buttons: [], answer: true }, { body, document } = dom.open(tweak ? tweak(PAGE) : PAGE);
   document.addEventListener = (t, f) => body.addEventListener(t, f);
   document.removeEventListener = () => {};
   document.querySelectorAll = s => body.querySelectorAll(s);
@@ -44,12 +46,13 @@ function load(loc, tweak) {
   const run = s => new Function('window', 'document', 'location', 'Event', s)(window, document, p.loc, Event);
   run(editJS);
   const commit = window.pdhEdit.commit; window.pdhEdit.commit = () => { p.commits++; commit(); };
+  run(saveJS);
   run(settingsJS);
   const id = x => document.getElementById(x);
-  ['f1', 'f2', 'act', 'w1', 'w2', 'h1'].forEach(i => {
+  ['f1', 'f2', 'act', 'w1', 'w2', 'h1', 'k1'].forEach(i => {
     const f = id(i);
     if (!f) return; // abgewandelte Seite ohne dieses Formular (Cockpit)
-    f.requestSubmit = () => { p.sent.push(i); };
+    f.requestSubmit = b => { p.sent.push(i); p.buttons.push(b ? b.id : ''); };
     f.reportValidity = () => (i === 'f2' ? p.valid : true);
     f.reset = () => f.querySelectorAll('input').forEach(el => { el._v = undefined; el._c = undefined; });
   });
@@ -180,9 +183,11 @@ const cases = {
     p.click('lnk'); eq('Nachfrage nach Fehler', !!p.dialog(), true);
     p = load(); p.edit('u', 'b'); p.click('lnk'); eq('Blattwechsel fragt', !!p.dialog(), true); eq('noch hier', p.loc.href, '');
     await p.press('Verwerfen'); eq('Verwerfen geht weiter', p.loc.href, '/tickets'); eq('nicht gesendet', p.sent.length, 0);
-    // „Speichern“ in der Nachfrage sendet nie ein Aktionsformular (F1): nichts geht ab, die Nachfrage bleibt
+    // „Speichern“ in der Nachfrage sendet auch ein Formular mit eigenem Knopf (mit diesem Knopf), nie eines mit data-band-action
     p = load(); p.edit('u', 'b'); p.click('lnk'); await p.press('Speichern');
-    eq('Aktionsformular: nichts gesendet', p.sent.length, 0); eq('Aktionsformular: bleibt', p.loc.href, ''); eq('Aktionsformular: Nachfrage bleibt', !!p.dialog(), true);
+    eq('eigener Knopf: gesendet', p.sent.join(), 'w1'); eq('mit seinem Knopf', p.buttons.join(), 'wb'); eq('wartet auf die Antwort', p.loc.href, '');
+    p = load(); p.edit('kk', 'b'); p.click('lnk'); await p.press('Speichern');
+    eq('Befehlsformular: nichts gesendet', p.sent.length, 0); eq('Befehlsformular: bleibt', p.loc.href, ''); eq('Befehlsformular: Nachfrage bleibt', !!p.dialog(), true);
     // ein Einstellformular mit hx-post (h1) wartet auf die Antwort
     const doneH = (q, ok) => q.id('h1').fire('htmx:afterRequest', { detail: { successful: ok, elt: q.id('h1') } });
     p = load(); p.edit('hm', 'x'); p.click('lnk'); await p.press('Speichern');
@@ -226,43 +231,58 @@ const cases = {
     p = load(); p.edit('a', '2'); p.edit('u', 'b'); p.submit('f1'); eq('überwachtes Formular daneben', ask(p), true);
     p = load(); p.edit('a', '2'); p.submit('f1'); p.id('f1').fire('htmx:afterRequest', { detail: { successful: false, elt: p.id('f1') } });
     p.edit('a', '3'); eq('Absenden endete ohne Seitenwechsel', ask(p), true);
-  },  // mit zwei geänderten Formularen sichert das mit dem Fokus; das zuletzt geänderte, wenn der Fokus woanders ist
-  'Ziel bei zwei Formularen': async () => {
-    const p = load();
-    p.edit('a', '2'); p.edit('b', 'y');
-    p.window.pdhSettings.save(); eq('Fokus', p.sent.join(), 'f2');
-    const q = load();
-    q.edit('a', '2'); q.edit('b', 'y'); q.id('a').focus();
-    q.window.pdhSettings.save(); eq('Fokus im ersten', q.sent.join(), 'f1');
-    const r = load();
-    r.edit('b', 'y'); r.edit('a', '2'); r.id('lnk').focus();
-    r.window.pdhSettings.save(); eq('zuletzt geändert', r.sent.join(), 'f1');
+  },
+  // mehrere geänderte Formulare: alle werden gespeichert, das mit dem Fokus (bzw. das zuletzt geänderte) zuletzt
+  'Reihenfolge bei zwei Formularen': async () => {
+    const first = async (prep) => {
+      const p = load(); prep(p);
+      p.window.pdhSettings.save();
+      const a = p.sent[0]; p.id(a)._pdhVia(true, ''); await tick(); await tick();
+      return p.sent.join();
+    };
+    eq('Fokus', await first(p => { p.edit('a', '2'); p.edit('b', 'y'); }), 'f1,f2');
+    eq('Fokus im ersten', await first(p => { p.edit('a', '2'); p.edit('b', 'y'); p.id('a').focus(); }), 'f2,f1');
+    eq('zuletzt geändert', await first(p => { p.edit('b', 'y'); p.edit('a', '2'); p.id('lnk').focus(); }), 'f2,f1');
   },
 };
 
 // Aufgabe 10: Speichern nur im Menüband
 Object.assign(cases, {
-  // (i) zwei geänderte Teile: Hinweis beim zweiten (einmal), Rückfrage beim Speichern, Abbrechen sendet nichts
-  'zwei Teile: Hinweis und Rückfrage': async () => {
+  // (i) zwei geänderte Teile: keine Rückfrage, beide werden nacheinander gesendet; eine Ablehnung hält das andere nicht auf und nennt den Grund
+  'zwei Teile: beide speichern': async () => {
     const warns = p => p.log.filter(x => x.startsWith('warn: '));
     let p = load();
-    p.edit('a', '2'); eq('erster Teil: kein Hinweis', warns(p).length, 0);
-    p.edit('b', 'y');
-    eq('Hinweis beim zweiten', warns(p).join('|'), 'warn: Auch ‚Rüstzeiten‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.');
-    p.edit('b', 'yz'); eq('nicht noch einmal', warns(p).length, 1);
-    p.window.pdhSettings.save();
-    eq('Rückfrage', p.asked.join('|'), '‚Rüstzeiten‘ wird gespeichert. Die Änderungen in ‚Standard-Fälligkeiten‘ gehen dabei verloren. Weiter?');
-    eq('OK sendet das Formular mit dem Fokus', p.sent.join(), 'f2');
-    p = load(); p.answer = false;
     p.edit('a', '2'); p.edit('b', 'y');
-    eq('Abbrechen: Ergebnis', p.window.pdhSettings.save(), false); eq('Abbrechen: nichts gesendet', p.sent.length, 0); eq('Abbrechen: kein commit', p.commits, 0);
-    p = load(); p.edit('a', '2');
-    p.window.pdhSettings.save(); eq('ein Teil: keine Rückfrage', p.asked.length, 0); eq('ein Teil: gesendet', p.sent.join(), 'f1');
-    // ein Einstellformular und ein überwachtes (eigene Knöpfe) zugleich: auch das meldet sich
-    p = load(); p.edit('a', '2'); p.edit('u', 'b');
-    eq('Hinweis mit überwachtem Formular', warns(p).join('|'), 'warn: Auch ‚UniFi‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.');
-    // nach Verwerfen beginnt es von vorn
-    p.window.pdhSettings.reset(); p.edit('a', '3'); p.edit('b', 'q'); eq('nach Verwerfen wieder ein Hinweis', warns(p).length, 2);
+    const r = p.window.pdhSettings.save();
+    eq('erst das eine', p.sent.join(), 'f1'); eq('zweiter Klick wartet', p.window.pdhSettings.save() === r, true);
+    p.id('f1')._pdhVia(true, ''); await tick(); await tick();
+    eq('dann das andere', p.sent.join(), 'f1,f2'); eq('keine Rückfrage', p.asked.length, 0); eq('kein Hinweis', warns(p).length, 0);
+    p = load(); p.edit('a', '2'); p.edit('b', 'y');
+    const r2 = p.window.pdhSettings.save();
+    p.id('f1')._pdhVia(false, 'Server sagt nein'); await tick(); await tick();
+    eq('zweites trotzdem, ohne Seitenwechsel', typeof p.id('f2')._pdhVia, 'function');
+    p.id('f2')._pdhVia(true, '');
+    eq('Ergebnis', await r2, false); eq('beide gesendet', p.sent.join(), 'f1,f2');
+    eq('Grund', p.log.filter(x => x.startsWith('error: ')).pop(), 'error: ‚Standard-Fälligkeiten‘ wurde nicht gespeichert: Server sagt nein');
+    p.window.pdhSettings.save(); eq('danach wieder frei', p.sent.join(), 'f1,f2,f1');
+    // ungültiges Pflichtfeld in einem der beiden: nichts geht ab
+    p = load(); p.valid = false; p.edit('a', '2'); p.edit('b', '');
+    eq('ungültig', p.window.pdhSettings.save(), false); eq('nichts gesendet', p.sent.length, 0);
+  },
+  // Karten mit eigenem Knopf: htmx zuerst, dann die übrigen; die Antwort entscheidet
+  'Karte und Einstellformular': async () => {
+    const p = load(); p.edit('a', '2'); p.edit('u', 'b');
+    const r = p.window.pdhSettings.save();
+    eq('erst htmx', p.sent.join(), 'w1');
+    p.id('w1').fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('w1') } });
+    p.body.fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('w1') } }); await tick(); await tick(); await tick();
+    eq('dann das Einstellformular', p.sent.join(), 'w1,f1'); eq('Versprechen', typeof r.then, 'function');
+  },
+  // ein vom Browser ausgefülltes Kennwort des eigenen Kontos allein ist keine Änderung zum Speichern
+  'ausgefülltes Kennwort': async () => {
+    const p = load({}, s => s.replace('<input id="u" ', '<input id="pw" name="password" type="password" autocomplete="current-password" value=""><input id="u" '));
+    p.window.pdhSettings.save(); p.edit('pw', 'geheim');
+    p.window.pdhSettings.save(); eq('nichts gesendet', p.sent.length, 0);
   },
   // (j) Enter in einem Textfeld eines Einstellformulars = Speichern im Band; nicht in Knöpfen, Haken und überwachten Formularen
   'Enter im Textfeld': async () => {
@@ -276,9 +296,10 @@ Object.assign(cases, {
     e = p.id('a').fire('keydown', { key: 'Tab' }); eq('andere Taste nicht', e.prevented, undefined);
     e = p.id('probe').fire('keydown', { key: 'Enter' }); eq('Aktionsformular: nicht abgefangen', e.prevented, undefined);
     e = p.id('u').fire('keydown', { key: 'Enter' }); eq('überwachtes Formular: nicht abgefangen', e.prevented, undefined); eq('nichts gesendet', p.sent.length, 0);
-    // mit zwei geänderten Teilen läuft derselbe Weg: Rückfrage
+    // mit zwei geänderten Teilen läuft derselbe Weg: beide, das mit dem Fokus zuletzt
     p = load(); p.edit('a', '2'); p.edit('b', 'y'); p.id('b').fire('keydown', { key: 'Enter' });
-    eq('Enter fragt wie Speichern', p.asked.length, 1); eq('Enter sendet das mit dem Fokus', p.sent.join(), 'f2');
+    p.id('f1')._pdhVia(true, ''); await tick(); await tick();
+    eq('Enter speichert beide', p.sent.join(), 'f1,f2');
   },
   // Q3: ein Abruf, der ein Formular mit ungespeicherten Eingaben ersetzen würde, wird nicht ausgeführt
   'Abruf ersetzt geänderte Eingaben': async () => {
@@ -338,12 +359,11 @@ Object.assign(cases, {
   // W2: das bestätigte oder eigene Senden bricht die Abruf-Sperre nie ab, auch wenn im selben Ziel ein zweites Formular geändert ist
   'Sperre bricht das eigene Senden nicht ab': async () => {
     const before = (p, elt) => p.body.fire('htmx:beforeRequest', { detail: { elt, target: p.id('uni') } });
-    // über das Band, nach „OK“ in der Rückfrage
-    let p = load(); p.edit('hm', 'x'); p.edit('v', '2');
+    // über das Band: keine Rückfrage, das eigene Senden bleibt von der Sperre ausgenommen
+    let p = load(); p.edit('hm', 'x'); p.edit('v', '2'); p.id('hm').focus();
     p.window.pdhSettings.save();
-    eq('Rückfrage nennt das zweite Formular', p.asked.join('|'), '‚Zertifikate‘ wird gespeichert. Die Änderungen in ‚UniFi‘ gehen dabei verloren. Weiter?');
-    eq('gesendet', p.sent.join(), 'h1');
-    let e = before(p, p.id('h1')); eq('Band: Anfrage läuft', e.prevented, undefined);
+    eq('keine Rückfrage', p.asked.length, 0); eq('zuerst das andere', p.sent.join(), 'w2');
+    let e = before(p, p.id('w2')); eq('Band: Anfrage läuft', e.prevented, undefined);
     // über den eigenen Knopf (Enter im Textfeld eines Aktionsformulars)
     p = load(); p.edit('u', 'b'); p.edit('v', '2');
     e = p.submit('w1'); eq('eigener Knopf: Absenden nicht gestoppt', e.prevented, undefined);
@@ -418,38 +438,24 @@ Object.assign(cases, {
 // Korrekturrunde der Schlussprüfung (final-fixes.md)
 Object.assign(cases, {
   // F1: „Speichern“ im Band sendet nie ein Aktionsformular; es nennt dessen eigenen Knopf
-  'F1 Band sendet kein Aktionsformular': async () => {
+  'F1 Band sendet nie ein Befehlsformular': async () => {
     const warns = p => p.log.filter(x => x.startsWith('warn: '));
     let p = load();
-    p.edit('u', 'b');
-    eq('nur Aktionsformular: Ergebnis', p.window.pdhSettings.save(), false);
-    eq('nur Aktionsformular: nichts gesendet', p.sent.length, 0); eq('nur Aktionsformular: kein commit', p.commits, 0);
+    p.edit('kk', 'b');
+    eq('nur Befehlsformular: Ergebnis', p.window.pdhSettings.save(), false);
+    eq('nichts gesendet', p.sent.length, 0); eq('kein commit', p.commits, 0);
     eq('Hinweis', warns(p).pop(), 'warn: ‚UniFi‘ hat einen eigenen Knopf.');
     eq('Schritt bleibt', p.window.pdhEdit.dirty(), true);
-    p.click('lnk'); eq('Nachfrage beim Weggehen bleibt', !!p.dialog(), true);
-    // Enter im Aktionsformular löst das Band nicht aus (Bestand), Enter im Einstellformular schon
-    p = load(); p.edit('a', '2'); p.edit('u', 'b'); p.id('a').focus();
-    p.window.pdhSettings.save();
-    eq('Einstell- und Aktionsformular: nur das Einstellformular geht', p.sent.join(), 'f1');
-    eq('Hinweis nennt das andere', warns(p).filter(x => x.indexOf('eigenen Knopf') >= 0).join('|'), 'warn: ‚UniFi‘ hat einen eigenen Knopf.');
-    // htmx-Einstellformular (h1) im selben Bereich wie das Aktionsformular: h1 geht, w1 nicht
-    p = load(); p.edit('v', '2'); p.edit('hm', 'x'); p.id('lnk').focus();
-    p.window.pdhSettings.save();
-    eq('htmx: nur das Einstellformular geht', p.sent.join(), 'h1');
+    p = load(); p.edit('a', '2'); p.edit('kk', 'b'); p.window.pdhSettings.save(); eq('nur das Einstellformular', p.sent.join(), 'f1');
   },
   // F5: zwei Formulare geändert, eines gespeichert – das andere bleibt „geändert“ für die PDH-Nachfrage
   'F5 zweites Formular bleibt geändert': async () => {
     const ok = (p, id) => p.id(id).fire('htmx:afterRequest', { detail: { successful: true, elt: p.id(id) } });
-    // über das Band: h1 (htmx) gespeichert, f1 bleibt geändert
-    let p = load(); p.edit('a', '2'); p.edit('hm', 'x'); p.id('hm').focus();
-    const r = p.window.pdhSettings.save(); eq('Band: gesendet', p.sent.join(), 'h1');
-    ok(p, 'h1'); eq('Band: Ergebnis', await r, true); await tick(); await tick();
-    eq('Band: Bearbeitung aktiv', p.window.pdhEdit.active(), true);
-    eq('Band: noch ungespeichert', p.window.pdhEdit.dirty(), true);
-    p.click('lnk'); eq('Band: Wechsel fragt mit dem PDH-Dialog', !!p.dialog(), true); eq('Band: noch hier', p.loc.href, '');
-    p = load(); p.edit('a', '2'); p.edit('hm', 'x'); p.id('hm').focus();
-    const r1 = p.window.pdhSettings.save(); ok(p, 'h1'); await r1; await tick(); await tick();
-    p.window.pdhEdit.undo(); eq('Rückgängig: Feld wieder wie gespeichert', p.id('a').value, '1'); eq('Rückgängig: sauber', p.window.pdhEdit.dirty(), false);
+    // über das Band: erst h1 (htmx), dann f1
+    let p = load(); p.edit('a', '2'); p.edit('hm', 'x'); p.id('a').focus();
+    p.window.pdhSettings.save(); eq('Band: gesendet', p.sent.join(), 'h1');
+    ok(p, 'h1'); p.body.fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('h1') } }); await tick(); await tick(); await tick();
+    eq('Band: dann f1', p.sent.join(), 'h1,f1');
     // über den eigenen Knopf eines überwachten Formulars (w1): f1 bleibt geändert
     p = load(); p.edit('a', '2'); p.edit('u', 'b');
     p.submit('w1'); ok(p, 'w1'); await tick();

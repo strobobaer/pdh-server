@@ -77,7 +77,7 @@
   function dirty() {
     if (reg.dirty) return !!reg.dirty();
     if (reg.cards && openCard()) return true;
-    if (recFormDirty()) return true;
+    if (units().length) return true;
     return !!(window.pdhEdit && window.pdhEdit.active && window.pdhEdit.active());
   }
   // Stammdatenformular der Detailseite (Leiste .rec-actbar im offenen Reiter): Speichern und Abbrechen des Bands
@@ -90,15 +90,43 @@
     var m = recMark();
     return m ? (m.closest('form') || m.closest('.rec-edit')) : null;
   }
-  function recFormDirty() { var f = recForm(); return !!(f && f.getAttribute('data-rec-dirty') === '1'); }
-  function recSubmit(f) {
-    f.removeAttribute('data-rec-dirty');
-    if (f.tagName === 'FORM') { if (f.requestSubmit) f.requestSubmit(); else f.submit(); } else { var b = $('.rec-actbtn', f) || $('.rec-actbar .btn-primary', f); if (b) b.click(); }
+  // Formulare mit ungespeicherten Eingaben (in jedem Reiter); Zeilen ohne Formular sind .rec-edit
+  function units() { return $$('[data-rec-dirty="1"]'); }
+  // „Speichern“ sendet auch Formulare mit eigenem Knopf: POST bzw. hx-post in der Seite, nicht in Dialog oder
+  // Seitenleiste, mit mindestens einem Text- oder Auswahlfeld (reine Häkchenlisten sind Sammelaktionen), nicht
+  // mit data-band-action und nicht, wenn ihr Knopf löscht
+  function ownForm(f) {
+    if (f.tagName !== 'FORM' || !group() || f.hasAttribute('data-band-action') || f.closest('dialog, aside, nav, .ribbon')) return false;
+    if (!f.hasAttribute('hx-post') && (f.getAttribute('method') || '').toLowerCase() !== 'post') return false;
+    if (f.querySelector('.btn-danger')) return false;
+    return !!f.querySelector('select, textarea, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="search"])');
+  }
+  function recSubmit(list) {
+    var rows = list.filter(function (x) { return x.tagName !== 'FORM'; }), forms = list.filter(function (x) { return x.tagName === 'FORM'; });
+    var clickRows = function () {
+      rows.forEach(function (f) {
+        f.removeAttribute('data-rec-dirty');
+        var b = $('.rec-actbtn', f) || $('.rec-actbar .btn-primary', f); if (b) b.click();
+      });
+      refresh();
+    };
+    if (!forms.length) { clickRows(); return; }
+    var res = window.pdhSave.run(forms, {
+      // Stammdatenformulare senden wie bisher ohne Knopf; Formulare mit eigenem Knopf mit diesem
+      send: function (f, isLast, btn) {
+        f.removeAttribute('data-rec-dirty');
+        var p = window.pdhSave.send(f, isLast && !rows.length, f.querySelector('.rec-actbar, .rec-actbtn') ? null : btn);
+        return p && p.then(function (r) { if (!r.ok) f.setAttribute('data-rec-dirty', '1'); refresh(); return r; });
+      }
+    });
+    if (res && rows.length) res.then(function (ok) { if (ok) clickRows(); });
     refresh();
   }
   function touched(e) {
-    var f = e.target && e.target.closest ? e.target.closest('form, .rec-edit') : null;
-    if (!f || f.getAttribute('data-rec-dirty') === '1' || !f.querySelector('.rec-actbar, .rec-actbtn')) return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var f = t.form || t.closest('form, .rec-edit'); // auch Felder außerhalb mit form="…"
+    if (!f || f.getAttribute('data-rec-dirty') === '1' || !(f.querySelector('.rec-actbar, .rec-actbtn') || ownForm(f))) return;
     f.setAttribute('data-rec-dirty', '1');
     refresh();
   }
@@ -236,25 +264,29 @@
     },
     save: function () {
       if (reg.save) { reg.save(); return; }
-      var card = reg.cards && openCard();
-      if (card) { var f = $('form', card); if (f) { if (f.requestSubmit) f.requestSubmit(); else f.submit(); } return; }
+      var list = units(), card = reg.cards && openCard(), cf = card ? $('form', card) : null;
+      if (list.length) { recSubmit(list); return; }
+      if (cf) { recSubmit([cf]); return; }
       var rf = recForm();
-      if (rf) { recSubmit(rf); return; }
+      if (rf) { recSubmit([rf]); return; }
       if (window.pdhEdit && window.pdhEdit.active && window.pdhEdit.active()) { window.pdhFrame.run('save-edit', ''); return; }
       status('ok', T('Keine Änderung zu speichern.'));
     },
     cancel: function () {
       if (!dirty()) { status('ok', T('Keine Änderung zu verwerfen.')); return; }
-      var edit = window.pdhEdit && window.pdhEdit.dirty && window.pdhEdit.dirty();
-      if ((reg.cards || edit || recFormDirty()) && !window.confirm(T('Änderungen verwerfen?'))) return;
+      var edit = window.pdhEdit && window.pdhEdit.dirty && window.pdhEdit.dirty(), list = units();
+      if ((reg.cards || edit || list.length) && !window.confirm(T('Änderungen verwerfen?'))) return;
       if (reg.cancel) { reg.cancel(); return; }
       var card = reg.cards && openCard();
-      if (card) { card.style.display = 'none'; refresh(); return; }
-      var rf = recForm();
-      if (rf) { // Formular zurücksetzen; die Leiste kennt den Rückweg („Abbrechen“ als Verweis), sonst bleibt man auf der Seite
-        var back = $('.rec-actbar a[href]', rf);
-        rf.removeAttribute('data-rec-dirty');
-        if (rf.tagName === 'FORM') rf.reset(); else { location.reload(); return; } // Zeilen ohne Formular: Seite neu laden
+      if (card) { card.style.display = 'none'; list.forEach(function (f) { if (card.contains(f)) f.removeAttribute('data-rec-dirty'); }); refresh(); return; }
+      if (list.length) { // Formulare zurücksetzen; die Leiste kennt den Rückweg („Abbrechen“ als Verweis), sonst bleibt man auf der Seite
+        var back = null, reload = false;
+        list.forEach(function (f) {
+          back = back || $('.rec-actbar a[href]', f);
+          f.removeAttribute('data-rec-dirty');
+          if (f.tagName === 'FORM') f.reset(); else reload = true; // Zeilen ohne Formular: Seite neu laden
+        });
+        if (reload) { location.reload(); return; }
         refresh();
         if (back) location.href = back.getAttribute('href');
         return;

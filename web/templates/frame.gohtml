@@ -65,6 +65,7 @@
 <script src="{{uiURL "pdh-drop.js"}}"></script>{{/* Dateien auf Zeile, Kachel oder Karte ziehen; Büroklammer im Menüband */}}
 <script src="{{uiURL "pdh-feed.js"}}"></script>{{/* Meldungen des Vorgangs: Lesebereich der Listen und des Boards */}}
 {{with .SideTree}}<script src="{{uiURL "pdh-tree.js"}}"></script>{{if $.Raster.Edit}}<script src="{{uiURL "pdh-stamm.js"}}"></script>{{/* Stammseite: Kopf, Info, Allgemein einzeln anordnen */}}<script src="{{uiURL "pdh-raster.js"}}"></script>{{end}}{{end}}
+<script src="{{uiURL "pdh-save.js"}}"></script>{{/* Speichern über das Menüband: alle geänderten Formulare */}}
 <script src="{{uiURL "pdh-edit.js"}}"></script>
 <script src="{{uiURL "pdh-std.js"}}"></script>{{/* Standardtasten des Menübands und der Formularleiste */}}
 {{with .Settings}}<script src="{{uiURL "pdh-settings.js"}}"></script>{{end}}

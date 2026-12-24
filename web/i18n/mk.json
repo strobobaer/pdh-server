@@ -6886,5 +6886,12 @@
   "Geplant offen (produktionsfrei)": "Отворени планирани (без производство)",
   "Kennzeichen „geplant“ entfernen": "Отстрани ја ознаката „планирано“",
   "Als geplant (produktionsfrei) kennzeichnen": "Означи како планирано (без производство)",
-  "%d geplant": "%d планирани"
+  "%d geplant": "%d планирани",
+  "Bitte prüfen: %s": "Проверете: %s",
+  "‚%s‘ wurde nicht gespeichert: %s": "„%s“ не е зачувано: %s",
+  "Das Formular ist nicht mehr da – bitte die Seite neu laden.": "Формуларот веќе не постои – вчитајте ја страницата повторно.",
+  "Der Knopf „%s“ ist noch gesperrt.": "Копчето „%s“ сè уште е заклучено.",
+  "Siehe Meldung in der Karte.": "Видете ја пораката во картичката.",
+  "Gespeichert": "Зачувано",
+  "SSH-Zugang": "SSH пристап"
 }

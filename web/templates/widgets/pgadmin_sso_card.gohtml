@@ -9,7 +9,7 @@
   {{if .Blocker}}
   <p style="margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-sm);background:var(--warn-soft)"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t .Blocker}}{{if .Exposed}} ({{.Exposed}}){{end}} {{t "Solange das so ist, lässt sich die Anmeldung über das PDH nicht einschalten; ist sie schon an, setzt das PDH die Kopfzeile nicht. Einrichten: scripts/reset-pdh-pgadmin.sh --webserver-auth, siehe Handbuch."}}</p>
   {{end}}
-  <form hx-post="/admin/server-config/pgadmin-sso" hx-target="#pgadmin-sso-card" hx-swap="outerHTML" hx-trigger="change">
+  <form hx-post="/admin/server-config/pgadmin-sso" data-band-action hx-target="#pgadmin-sso-card" hx-swap="outerHTML" hx-trigger="change">
     <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-size:13px">
       <input type="checkbox" name="on" value="1"{{if .On}} checked{{end}}{{if and (not .On) (not .CanSwitch)}} disabled{{end}} style="margin-top:3px">
       <span>{{t "pgAdmin-Anmeldung über das PDH einschalten"}}</span>

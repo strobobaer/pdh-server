@@ -6886,5 +6886,12 @@
   "Geplant offen (produktionsfrei)": "Planificate deschise (fără producție)",
   "Kennzeichen „geplant“ entfernen": "Elimină marcajul „planificat”",
   "Als geplant (produktionsfrei) kennzeichnen": "Marchează ca planificat (fără producție)",
-  "%d geplant": "%d planificate"
+  "%d geplant": "%d planificate",
+  "Bitte prüfen: %s": "Verificați: %s",
+  "‚%s‘ wurde nicht gespeichert: %s": "„%s” nu a fost salvat: %s",
+  "Das Formular ist nicht mehr da – bitte die Seite neu laden.": "Formularul nu mai există – reîncărcați pagina.",
+  "Der Knopf „%s“ ist noch gesperrt.": "Butonul „%s” este încă blocat.",
+  "Siehe Meldung in der Karte.": "Vezi mesajul din card.",
+  "Gespeichert": "Salvat",
+  "SSH-Zugang": "Acces SSH"
 }

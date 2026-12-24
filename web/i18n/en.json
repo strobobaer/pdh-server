@@ -6886,5 +6886,12 @@
   "Geplant offen (produktionsfrei)": "Planned open (non-production time)",
   "Kennzeichen „geplant“ entfernen": "Remove “planned” flag",
   "Als geplant (produktionsfrei) kennzeichnen": "Mark as planned (non-production time)",
-  "%d geplant": "%d planned"
+  "%d geplant": "%d planned",
+  "Bitte prüfen: %s": "Please check: %s",
+  "‚%s‘ wurde nicht gespeichert: %s": "“%s” was not saved: %s",
+  "Das Formular ist nicht mehr da – bitte die Seite neu laden.": "The form is no longer there – please reload the page.",
+  "Der Knopf „%s“ ist noch gesperrt.": "The button “%s” is still disabled.",
+  "Siehe Meldung in der Karte.": "See the message in the card.",
+  "Gespeichert": "Saved",
+  "SSH-Zugang": "SSH access"
 }

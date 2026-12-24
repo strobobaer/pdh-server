@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.408] – 2026-12-24
+
+### Behoben
+
+- **Speichern** im Menüband speichert jetzt auch Eingaben in Karten mit eigenem Knopf, zum Beispiel im Reiter Cloudflare-Tunnel (Ziele im Tunnel, Verschlüsselung der Domain, SSH-Zugang, Zertifikatsnamen).
+- Sind mehrere Formulare geändert, speichert **Speichern** alle nacheinander statt nur eines; die übrigen Eingaben gehen dabei nicht mehr verloren.
+- Fehlt ein Pflichtfeld, klappt das PDH den Bereich auf, springt zum Feld und nennt es. Lehnt der Server ab, steht der Grund in der Statusleiste; die übrigen geänderten Formulare werden trotzdem gespeichert.
+- Auf Seiten, auf denen **Speichern** im Menüband bisher grau war, weil jedes Formular seinen eigenen Knopf hat, speichert die Taste jetzt ebenfalls.
+- Im Reiter **Zwischenspeicher** ist **Speichern** im Menüband nicht mehr grau.
+
 ## [0.82.403] – 2026-12-24
 
 ### Behoben

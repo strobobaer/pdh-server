@@ -1,0 +1,218 @@
+// Speichern über das Menüband (0.82.408): alle geänderten Formulare nacheinander speichern.
+// Benutzt von pdh-settings.js (Einstellseiten) und pdh-std.js (Standardtasten). Jedes Formular geht seinen
+// eigenen Weg wie mit seinem eigenen Knopf (Rückfragen, Prüfungen, Rechte am Server):
+//   – Formulare mit hx-post senden per htmx, die Antwort entscheidet;
+//   – gewöhnliche Formulare werden vor dem letzten per fetch gesendet (das letzte lädt die Seite wie gewohnt).
+// Ersetzt eine Antwort ein noch nicht gespeichertes Formular, bekommt das neue die Eingaben zurück.
+// Wird eines abgelehnt oder ist sein Knopf gesperrt, werden die übrigen trotzdem gespeichert – dann ohne
+// Seitenwechsel, damit die nicht gespeicherten Eingaben stehen bleiben. Nur „Abbrechen“ beendet alles.
+(function () {
+  'use strict';
+  var T = function (k) { return typeof window.pdhT === 'function' ? window.pdhT(k) : k; };
+  function status(kind, msg) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, msg); }
+  function sub(s, vals) { var i = 0; return String(s).replace(/%s/g, function () { return i < vals.length ? vals[i++] : ''; }); }
+  function toArray(l) { return [].slice.call(l || []); }
+  // alle Felder des Formulars, auch die außerhalb mit form="…" (form.elements)
+  function fields(f) {
+    return toArray(f.elements && f.elements.length !== undefined ? f.elements : f.querySelectorAll('input,select,textarea,button'))
+      .filter(function (el) { return /^(input|select|textarea|button)$/i.test(el.tagName || ''); });
+  }
+  function isHtmx(f) { return f.hasAttribute('hx-post'); }
+  function hasFile(f) { return fields(f).some(function (el) { return el.type === 'file' && el.value; }); }
+  // der Knopf, den auch die Eingabetaste nähme
+  function submitter(f) {
+    return fields(f).filter(function (el) {
+      var tag = (el.tagName || '').toLowerCase(), type = (el.getAttribute && el.getAttribute('type') || '').toLowerCase();
+      return (tag === 'button' && (!type || type === 'submit')) || (tag === 'input' && (type === 'submit' || type === 'image'));
+    })[0] || null;
+  }
+
+  // Zugeklapptes öffnen und hinspringen: Reiter, <details>, ausgeblendete Karten
+  function reveal(el) {
+    var pane = el.closest ? el.closest('.rec-pane') : null;
+    if (pane && pane.dataset && pane.dataset.pane && !pane.classList.contains('active') && typeof window.recTab === 'function') window.recTab(pane.dataset.pane);
+    for (var n = el.parentElement || el.parent; n && n.tagName && n.tagName !== 'BODY'; n = n.parentElement || n.parent) {
+      if (n.tagName === 'DETAILS') n.open = true;
+      if (n.hidden) n.hidden = false;
+      if (n.style && n.style.display === 'none') n.style.display = 'block';
+    }
+    var box = el.closest ? el.closest('#md-edit') : null;
+    if (box && box.getClientRects && !box.getClientRects().length && typeof window.mdToggleEdit === 'function') window.mdToggleEdit();
+    try { el.scrollIntoView({ block: 'center' }); } catch (e) { /* ohne Bild */ }
+    try { el.focus(); } catch (e) { /* nicht fokussierbar */ }
+  }
+  function labelOf(el) {
+    var l = el.labels && el.labels[0];
+    if (!l && el.closest) l = el.closest('label');
+    var t = l ? String(l.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    return (t || (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('placeholder'))) || el.name || '').slice(0, 60);
+  }
+  // Pflichtfelder prüfen; bei Fehler das Feld aufklappen, hinspringen und beim Namen nennen
+  function check(f, name) {
+    if (f.noValidate) return true;
+    if (typeof f.checkValidity === 'function' && !f.checkValidity()) {
+      var bad = fields(f).filter(function (el) { return el.willValidate && el.checkValidity && !el.checkValidity(); })[0];
+      if (bad) {
+        reveal(bad);
+        status('error', sub(T('Bitte prüfen: %s'), [(name ? name + ' – ' : '') + labelOf(bad) + ': ' + (bad.validationMessage || '')]));
+      }
+      if (f.reportValidity) f.reportValidity();
+      return false;
+    }
+    return typeof f.reportValidity !== 'function' || f.reportValidity();
+  }
+
+  // ── Eingaben merken und zurückgeben ────────────────────────────
+  function keyOf(f) {
+    var hidden = fields(f).filter(function (el) { return el.type === 'hidden' && el.name; }).map(function (el) { return el.name + '=' + el.value; });
+    return [f.getAttribute('hx-post') || f.getAttribute('action') || '', f.getAttribute('data-settings-form') || ''].concat(hidden).join('|');
+  }
+  function editable(f) {
+    return fields(f).filter(function (el) { return el.name && !/^(hidden|submit|button|reset|image|file)$/.test(el.type || '') && el.tagName !== 'BUTTON'; });
+  }
+  function box(el) { return el.type === 'checkbox' || el.type === 'radio'; }
+  function values(f) { return editable(f).map(function (el) { return { name: el.name, v: box(el) ? el.checked : el.value }; }); }
+  function restore(f, vals) {
+    var seen = {};
+    editable(f).forEach(function (el) {
+      var i = seen[el.name] || 0; seen[el.name] = i + 1;
+      var hit = vals.filter(function (x) { return x.name === el.name; })[i];
+      if (!hit) return;
+      var now = box(el) ? el.checked : el.value;
+      if (now === hit.v) return;
+      if (box(el)) el.checked = hit.v; else el.value = hit.v;
+      try { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { /* ohne Ereignisse */ }
+    });
+  }
+  function live(f) { return f.isConnected !== undefined ? f.isConnected : (!document.body || !document.body.contains || document.body.contains(f)); }
+  function find(key) { return toArray(document.querySelectorAll('form')).filter(function (x) { return keyOf(x) === key; })[0] || null; }
+
+  // ── Senden ─────────────────────────────────────────────────────
+  var waiting = null; // { el, done } – hängende Rückfrage oder Antwort
+  function htmxError(d) {
+    var x = d.xhr;
+    if (!d.successful) return (x && x.getResponseHeader && x.getResponseHeader('X-PDH-Error')) || T('Nicht gespeichert');
+    var head = x && x.getResponseHeader ? x.getResponseHeader('X-PDH-Error') : '';
+    if (head) return head;
+    var m = /data-act-result="err"[^>]*>([\s\S]*?)<\/div>/.exec((x && x.responseText) || '');
+    return m ? m[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || T('Nicht gespeichert') : '';
+  }
+  function request(f, btn) {
+    if (typeof f.requestSubmit === 'function') { if (btn) f.requestSubmit(btn); else f.requestSubmit(); }
+    else f.submit();
+  }
+  // send: Ergebnis-Versprechen { ok, why } oder null, wenn die Seite mit der Antwort wechselt
+  function send(f, isLast, btn) {
+    if (isHtmx(f)) {
+      return new Promise(function (resolve) {
+        var done = function (ok, why, stop) {
+          document.removeEventListener('htmx:afterRequest', after);
+          waiting = null; resolve({ ok: ok, why: why, stop: stop });
+        };
+        var after = function (e) {
+          var d = e.detail || {}, el = (d.requestConfig && d.requestConfig.elt) || d.elt;
+          if (el !== f) return;
+          var why = htmxError(d);
+          done(!why, why);
+        };
+        document.addEventListener('htmx:afterRequest', after);
+        waiting = { el: f, done: done };
+        request(f, btn);
+      });
+    }
+    if (!isLast) {
+      return new Promise(function (resolve) {
+        var done = function (ok, why, stop) { f._pdhVia = null; waiting = null; resolve({ ok: ok, why: why, stop: stop }); };
+        f._pdhVia = done;
+        waiting = { el: f, done: done };
+        request(f, btn);
+      });
+    }
+    request(f, btn);
+    return null;
+  }
+  // Zuletzt am Fenster: Rückfragen und Prüfungen der Seite sind durch – jetzt ohne Seitenwechsel senden
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('submit', function (e) {
+      var f = e.target, done = f && f._pdhVia;
+      if (!done) return;
+      if (e.defaultPrevented) { done(false, ''); return; } // die Seite sendet selbst
+      e.preventDefault();
+      viaFetch(f, e.submitter, done);
+    });
+  }
+  function viaFetch(f, btn, done) {
+    var data = new FormData(f);
+    if (btn && btn.name) data.append(btn.name, btn.value || '');
+    var action = (btn && btn.getAttribute && btn.getAttribute('formaction')) || f.getAttribute('action') || location.href;
+    var body = (f.getAttribute('enctype') || '') === 'multipart/form-data' ? data : new URLSearchParams(data);
+    fetch(action, { method: (f.getAttribute('method') || 'post').toUpperCase(), credentials: 'same-origin', body: body }).then(function (r) {
+      var why = r.headers.get('X-PDH-Error') || '';
+      try {
+        var u = new URL(r.url, location.href);
+        why = why || u.searchParams.get('err') || u.searchParams.get('error') || u.searchParams.get('fehler') || u.searchParams.get('override_error') || '';
+      } catch (e) { /* ohne Adresse */ }
+      if (!why && !r.ok) why = 'HTTP ' + r.status;
+      done(!why, why);
+    }).catch(function (e) { done(false, e && e.message || String(e)); });
+  }
+  // Rückfrage mit „Abbrechen“ beantwortet (pdh-dialog.js): der Vorgang ist beendet
+  document.addEventListener('pdh:confirm-cancel', function (e) {
+    if (waiting && e.target === waiting.el) waiting.done(false, T('Abgebrochen'), true);
+  });
+
+  // run: list der Formulare speichern. o.name(f) Name für Meldungen, o.send(f, isLast, btn) eigener Sendeweg,
+  // o.saved(f) nach Erfolg. Ergebnis: false = nichts gesendet; ein Versprechen (true/false) sonst.
+  // Wechselt die Seite mit dem letzten Formular, wird das Versprechen nie erfüllt.
+  function run(list, o) {
+    o = o || {};
+    var name = o.name || function () { return ''; };
+    var i;
+    for (i = 0; i < list.length; i++) if (!check(list[i], name(list[i]))) return false;
+    // htmx zuerst (die Seite bleibt), dann gewöhnliche; Datei-Formulare ans Ende (sie behalten ihre Datei)
+    var rank = function (f) { return isHtmx(f) ? 0 : hasFile(f) ? 2 : 1; };
+    var order = list.map(function (f, n) { return { f: f, n: n }; }).sort(function (a, b) { return rank(a.f) - rank(b.f) || a.n - b.n; })
+      .map(function (x) { return { f: x.f, key: keyOf(x.f), vals: values(x.f), name: name(x.f) }; });
+    var total = order.length, done = 0, errors = [];
+    // die Eingaben der nicht gespeicherten Formulare zurückgeben, falls eine Antwort sie ersetzt hat
+    function giveBack(list) { list.forEach(function (x) { var g = live(x.f) ? x.f : find(x.key); if (g) restore(g, x.vals); }); }
+    function failed(item, why, stop) {
+      // ohne Grund: die Seite sendet selbst – dann nichts weiter anstoßen
+      if (why !== '') errors.push({ item: item, why: why });
+      done++;
+      if (why === '' || stop || done === total) return finish(order.slice(done));
+      return step();
+    }
+    function finish(open) {
+      giveBack(errors.map(function (e) { return e.item; }).concat(open || []));
+      if (errors.length) status('error', sub(T('‚%s‘ wurde nicht gespeichert: %s'), [errors[0].item.name, errors[0].why]));
+      else if (!open && total > 1) status('ok', T('Gespeichert'));
+      return !errors.length && !open;
+    }
+    function step() {
+      var item = order[done], f = item.f;
+      if (!live(f)) { f = find(item.key); if (!f) return Promise.resolve(failed(item, T('Das Formular ist nicht mehr da – bitte die Seite neu laden.'))); item.f = f; }
+      restore(f, item.vals);
+      var btn = null;
+      if (!f.hasAttribute('data-settings-form')) {
+        btn = submitter(f);
+        if (btn && btn.disabled) {
+          if (total === 1) reveal(btn);
+          return Promise.resolve(failed(item, sub(T('Der Knopf „%s“ ist noch gesperrt.'), [String(btn.textContent || '').replace(/\s+/g, ' ').trim()])));
+        }
+      }
+      var p = (o.send || send)(f, done === total - 1 && !errors.length, btn);
+      if (!p) return new Promise(function () {});
+      return p.then(function (r) {
+        if (!r.ok) return failed(item, r.why, r.stop);
+        if (o.saved) o.saved(item.f);
+        done++;
+        if (done === total) return finish();
+        return step();
+      });
+    }
+    return step();
+  }
+
+  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, fields: fields };
+})();
