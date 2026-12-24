@@ -10,6 +10,11 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.403] – 2026-12-24
+
+### Behoben
+- Der Auto-Logout zählt ab deiner letzten Eingabe in allen PDH-Fenstern und eingebetteten Seiten gemeinsam: Maus, Tippen, Berührung, Wischen, Mausrad und Tastatur. Ein unbedientes zweites Fenster meldet dich nicht mehr ab.
+
 ## [0.82.402] – 2026-12-24
 
 ### Neu

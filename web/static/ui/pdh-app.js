@@ -260,10 +260,48 @@ document.addEventListener('click', function(e){
   // Tab offen sind, nicht abmelden (admin_tool_activity.go).
   var waitForAdminTools = (PDH_BOOT.isAdmin ? !isOverride : false);
 
+  // Eingaben der Person (Maus, Tippen, Berührung, Taste): in der Erfassungsphase, damit auch Bedienelemente zählen,
+  // die das Ereignis nicht weiterreichen; dazu in eingebetteten Rahmen derselben Herkunft. Kein Bildlauf – Chat und
+  // Live-Anzeigen rollen selbst. Skript-Ereignisse (isTrusted false) zählen nicht.
+  function pdhWatchInput(note){
+    var px = -1, py = -1;
+    function on(ev){
+      if(!ev || ev.isTrusted !== true) return;
+      if(ev.type === 'pointermove' || ev.type === 'mousemove'){ // Zittern der Maus zählt nicht
+        if(px >= 0 && Math.abs(ev.clientX - px) <= 10 && Math.abs(ev.clientY - py) <= 10) return;
+        px = ev.clientX; py = ev.clientY;
+      }
+      note(ev);
+    }
+    function listen(doc){
+      ['pointerdown','pointermove','mousemove','click','keydown','wheel','touchstart','touchmove','input','change'].forEach(function(t){
+        doc.addEventListener(t, on, {capture:true, passive:true});
+      });
+    }
+    function hook(fr){ // fremde Herkunft: kein Zugriff, dort zählt nur der Klick hinein (blur unten)
+      try{ var d = fr.contentDocument; if(d && !d.__pdhInput){ d.__pdhInput = true; listen(d); } }catch(e){}
+    }
+    listen(document);
+    if(document.querySelectorAll) Array.prototype.forEach.call(document.querySelectorAll('iframe'), hook);
+    document.addEventListener('load', function(ev){ if(ev.target && ev.target.tagName === 'IFRAME') hook(ev.target); }, true);
+    if(window.addEventListener) window.addEventListener('blur', function(ev){
+      if(!ev || ev.isTrusted !== true) return;
+      setTimeout(function(){ var a = document.activeElement; if(a && a.tagName === 'IFRAME') note(ev); }, 0);
+    });
+  }
+
   // Mit Bildschirmschoner zählt pdh-saver.js den Leerlauf (Wartezeit höchstens so lang wie der Auto-Logout).
+  if(pdhSaverOn() && window.pdhSaverInput) pdhWatchInput(window.pdhSaverInput);
   if(logoutUrl && minutes > 0 && !pdhSaverOn()){
-    var idleTimer;
+    // Alle Fenster desselben Browsers zählen gemeinsam: die letzte Eingabe steht in localStorage. Sonst meldete ein
+    // unbedientes zweites Fenster alle ab, während in einem anderen gearbeitet wird.
+    var idleTimer, armedAt = 0, wrote = 0, limit = minutes * 60 * 1000;
+    function lastElsewhere(){
+      try{ return Number(window.localStorage.getItem('pdh.aktiv')) || 0; }catch(e){ return 0; }
+    }
     function idleExpired(){
+      var other = lastElsewhere(), left = limit - (Date.now() - other);
+      if(other > armedAt && left > 0){ armedAt = other; idleTimer = setTimeout(idleExpired, Math.min(left, limit)); return; }
       if(isJump){ // schon am Ziel: bleiben, Zeitgeber neu starten (kein Neuladen im Kreis)
         if(location.pathname === logoutUrl){ resetIdleTimer(); return; }
         window.location = logoutUrl; return;
@@ -276,10 +314,13 @@ document.addEventListener('click', function(e){
     }
     function resetIdleTimer(){
       clearTimeout(idleTimer);
-      idleTimer = setTimeout(idleExpired, minutes * 60 * 1000);
+      armedAt = Date.now();
+      idleTimer = setTimeout(idleExpired, limit);
     }
-    ['mousemove','keydown','click','touchstart','scroll'].forEach(function(evt){
-      document.addEventListener(evt, resetIdleTimer, {passive:true});
+    pdhWatchInput(function(){
+      var now = Date.now();
+      if(now - wrote >= 2000){ wrote = now; try{ window.localStorage.setItem('pdh.aktiv', String(now)); }catch(e){} }
+      resetIdleTimer();
     });
     resetIdleTimer();
   }
