@@ -1,6 +1,6 @@
 # Entwurf: alle Logs unter „Protokoll ansehen“
 
-Stand 24.12.2026 · **zur Bestätigung**
+Stand 24.12.2026 · **vom Anwender bestätigt** (Weg A, nur angelegte Geräte, 30 Tage / 2 GB)
 
 ## Worum es geht
 
@@ -60,12 +60,11 @@ IT-Asset. Schutz: Grenze je Absender, lange Zeilen gekürzt, Gesamtgröße begre
 - Kennwörter, Schlüssel und Token werden vor der Anzeige unkenntlich gemacht.
 - Datenbank-Logs können Inhalte aus Abfragen enthalten; sie sind deshalb nie Teil der Voreinstellung.
 
-## Zu bestätigen
+## Entschieden (Anwender 24.12.2026)
 
-1. **Weg A** – oder soll alles im PDH aufbewahrt werden (Weg B)?
-2. **Geräte-Meldungen:** nur von Geräten, die als IT-Asset mit Adresse angelegt sind (Empfehlung), oder von
-   allen aus dem Firmennetz?
-3. **Aufbewahrung** der Geräte-Meldungen: 30 Tage und höchstens 2 GB (Empfehlung)?
+1. **Weg A:** Dienst-Logs werden beim Ansehen frisch geholt.
+2. **Geräte-Meldungen** nur von Geräten, die als IT-Asset mit Adresse angelegt sind; alle anderen werden verworfen.
+3. **Aufbewahrung** der Geräte-Meldungen: 30 Tage und höchstens 2 GB.
 
 ## Dem Bau überlassen
 

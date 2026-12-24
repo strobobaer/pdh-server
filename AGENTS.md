@@ -412,8 +412,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
 9. **Knopf „Tailnet-Zugang einrichten“** (Anwender 24.12.2026): führt `tailscale serve` für https über den
    Update-Agenten aus.
-10. **Syslog-Server für die IT-Assets** (Anwender 24.12.2026, „ganz hinten anstellen“): PDH nimmt Syslog-Meldungen
-    der Geräte an und zeigt sie am IT-Asset. Vorher Kurzentwurf (Port, Aufbewahrung, Rechte, Verbund).
+10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
+    bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
+    Bau nach den Produktionszeit-Paketen.
 11. **Produktionszeit – als Nächstes bauen** (Anwender 24.12.2026, Entwurf
     `2026-12-24-produktionszeit-design.md` bestätigt): vier Pakete – Produktionszeit samt Vorgabe und Feiertagen
     mit „Ausnahmen kopieren“, Grafana, Zeitbuchungen mit Faktoren, Kennzeichen „geplant“. **Stand:** 0.82.395 (Feiertage,
