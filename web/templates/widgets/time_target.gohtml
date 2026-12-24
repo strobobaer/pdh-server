@@ -25,6 +25,7 @@
 {{if or .HasData .Rows}}
 <div class="tt-head" role="status">
   <div class="tt-sum"><span class="tt-big">{{.TotalStr}}</span><span class="tt-cap">{{t "Summe gesamt"}}</span></div>
+  {{with .Split}}<div class="tt-meta">{{template "time-split" .}}</div>{{end}}
   {{if not .Limited}}<div class="tt-meta">{{t "%d Buchungen" .Count}} · {{t "%d Personen" .People}}{{with .FirstLast}} · {{.}}{{end}}</div>{{end}}
 </div>
 {{if or .Running .Pending}}<p class="tt-hint">+ {{if .Running}}{{t "%d laufend" .Running}}{{end}}{{if and .Running .Pending}} · {{end}}{{if .Pending}}{{t "%d unbestätigt (nicht in der Summe)" .Pending}}{{end}}</p>{{end}}
@@ -43,7 +44,7 @@
 {{if .PeopleRows}}
 <div class="tt-block">
   <h4 class="tt-h">{{t "Je Person"}}</h4>
-  <ul class="tt-bars">{{range .PeopleRows}}<li><span class="tt-bl">{{.Name}}</span><span class="tt-bar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span><span class="tt-bv">{{.Text}}</span></li>{{end}}
+  <ul class="tt-bars">{{range .PeopleRows}}<li><span class="tt-bl">{{.Name}}</span><span class="tt-bar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span><span class="tt-bv">{{.Text}}</span>{{with .Split}}<span class="tt-path">{{template "time-split" .}}</span>{{end}}</li>{{end}}
   {{if .RestStr}}<li class="tt-rest"><span class="tt-bl">{{t "weitere Personen (nicht einsehbar)"}}</span><span class="tt-bar" aria-hidden="true"></span><span class="tt-bv">{{.RestStr}}</span></li>{{end}}</ul>
 </div>
 {{end}}
@@ -70,11 +71,13 @@
 {{end}}
 {{end}}
 
+{{define "time-split"}}{{t "während der Produktion"}} {{.Prod}} · {{t "produktionsfrei"}} {{.Free}} · {{t "gewertet"}} {{.Weighted}}{{end}}
+
 {{define "time-target-more"}}{{range .Rows}}
   <tr>
     <td class="tt-date">{{.Date}}</td>
     <td class="tt-span">{{.Span}}</td>
-    <td class="tt-dur">{{if .Running}}<span class="badge b-amber">{{t "läuft"}}</span>{{else}}{{.Dur}}{{if .Pending}} <span class="badge b-gray">{{t "unbestätigt"}}</span>{{end}}{{end}}</td>
+    <td class="tt-dur">{{if .Running}}<span class="badge b-amber">{{t "läuft"}}</span>{{else}}{{.Dur}}{{if .Pending}} <span class="badge b-gray">{{t "unbestätigt"}}</span>{{end}}{{with .Free}}<span class="tt-path">{{t "produktionsfrei"}} {{.}}</span>{{end}}{{end}}</td>
     <td class="tt-who">{{.Person}}</td>
     {{if $.ShowTarget}}<td class="tt-tgt">{{if .Kind}}{{if .TargetURL}}<a href="{{.TargetURL}}">{{.Kind}}</a>{{else}}{{.Kind}}{{end}}{{with .Path}}<span class="tt-path">{{.}}</span>{{end}}{{end}}</td>{{end}}
     <td class="tt-text">{{.Text}}</td>

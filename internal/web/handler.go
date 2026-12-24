@@ -1321,6 +1321,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/core/settings/setup-web", h.SetupSettingsWeb)
 	r.Post("/core/settings/downtime-web", h.DowntimeSettingsWeb)
 	r.Post("/core/settings/time-web", h.TimeSettingsWeb)
+	r.Post("/core/settings/time-factors-web", h.TimeFactorsSettingsWeb)
 	// Stillstandsgründe: Katalog und Zuordnung (downtime_catalog.go), Auswertung (downtime_report.go)
 	r.Post("/downtime/reasons-web", h.DowntimeReasonsWeb)
 	r.Post("/downtime/reasons/{id}/move-web", h.DowntimeReasonMoveWeb)
@@ -3301,6 +3302,7 @@ type TimePageData struct {
 	Groups           []listGroup[TimeEntryView]
 	PersonSums       []TimePersonSum
 	TotalStr         string
+	TotalSplit       *TimeSplitView // Summe nach Produktionszeit (nil = keine)
 	Forgotten        []TimeForgottenRow
 	Capped           bool
 	Error            string
@@ -3328,6 +3330,7 @@ type TimeFilterView struct {
 }
 
 type TimeEntryView struct {
+	SplitFree, SplitWeighted string // davon produktionsfrei; gewertet, wenn ein Faktor abweicht
 	ID           string
 	Description  string
 	Title        string // Anzeigetext: „Anlage: …“, „IT-Asset: …“, „Sonstiges: …“ bei Zielen ohne Vorgang, sonst die Beschreibung

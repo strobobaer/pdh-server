@@ -6865,5 +6865,14 @@
  "Keine Absender gesperrt.": "No senders blocked.",
   "Produktionszeit": "Production time",
   "Dauer nach Uhrzeit": "Clock duration",
-  "Produktionszeit (Minuten)": "Production time (minutes)"
+  "Produktionszeit (Minuten)": "Production time (minutes)",
+  "während der Produktion": "during production",
+  "produktionsfrei": "outside production",
+  "gewertet": "weighted",
+  "Zeiterfassung: Faktoren für produktionsfreie Zeit": "Time tracking: factors for time outside production",
+  "Gilt für alle. Die Faktoren wirken auf die gewerteten Stunden in den Auswertungen; 100 % ändert nichts. Zeitkonto und Anwesenheit bleiben unverändert.": "Applies to everyone. The factors affect the weighted hours in evaluations; 100 % changes nothing. Time account and attendance remain unchanged.",
+  "Werktags außerhalb der Produktion (%)": "Weekdays outside production (%)",
+  "Samstag (%)": "Saturday (%)",
+  "Sonntag (%)": "Sunday (%)",
+  "Feiertag und Betriebsruhe (%)": "Public holiday and company closure (%)"
 }
