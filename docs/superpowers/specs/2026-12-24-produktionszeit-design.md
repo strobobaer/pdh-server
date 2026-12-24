@@ -1,6 +1,6 @@
 # Produktionszeit: Dauern, Zeitbuchungen, Ausnahmen kopieren
 
-Stand 24.12.2026 · Entwurf, noch nicht bestätigt
+Stand 24.12.2026 · vom Anwender bestätigt (mit der Änderung zu Punkt 4)
 
 ## Worum es geht
 
@@ -46,9 +46,11 @@ Für eine Anlage gilt an einem Tag, in dieser Reihenfolge:
 
 ## 4. Kennzeichen „geplant in produktionsfreier Zeit“
 
-- Am Vorgang setzbar. Er zählt dann weder in Anzahl noch Dauer der Störungen und Stillstände, sondern wird als
-  „geplant“ getrennt ausgewiesen.
-- Zieht sich die Arbeit in die Produktionszeit, zählt dieser Überzug als Stillstand (Vorschlag).
+- Am Vorgang setzbar. Er zählt dann nicht als Störung, sondern wird als „geplant“ getrennt ausgewiesen.
+- Reicht die Arbeit in die Produktionszeit, ist das **nicht von selbst ein Stillstand** (Anwender 24.12.2026).
+  Als Stillstand zählt nur, was als Stillstand erfasst ist, und davon der Teil in der Produktionszeit.
+- Die Zeitbuchungen der Arbeit werden trotzdem nach Punkt 3 in „während der Produktion“ und „produktionsfrei“
+  geteilt.
 
 ## 5. Ausnahmen kopieren
 
