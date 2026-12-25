@@ -6897,5 +6897,22 @@
  "Verwaltungsbaum ordnen": "Yönetim ağacını sırala",
  "Die Ordnung gilt für alle. Ziehe Zeilen mit der Maus oder nutze die Knöpfe. Rechte und Sicht ändern sich dadurch nicht.": "Sıralama herkes için geçerlidir. Satırları fareyle sürükleyin veya düğmeleri kullanın. Yetkiler ve görünürlük değişmez.",
  "Die Vorgabe wiederherstellen? Die eigene Ordnung geht verloren.": "Varsayılan geri yüklensin mi? Kendi sıralamanız kaybolur.",
- "In Gruppe": "Gruba"
+ "In Gruppe": "Gruba",
+ "Bitte prüfen: %s": "Lütfen kontrol edin: %s",
+ "‚%s‘ wurde nicht gespeichert: %s": "“%s” kaydedilmedi: %s",
+ "Das Formular ist nicht mehr da – bitte die Seite neu laden.": "Form artık yok – lütfen sayfayı yenileyin.",
+ "Der Knopf „%s“ ist noch gesperrt.": "“%s” düğmesi hâlâ kilitli.",
+ "Siehe Meldung in der Karte.": "Karttaki iletiye bakın.",
+ "Gespeichert": "Kaydedildi",
+ "SSH-Zugang": "SSH erişimi",
+ "Speichern-Taste": "Kaydet düğmesi",
+ "Hervorheben, wenn zu speichern ist": "Kaydedilecek bir şey varken vurgula",
+ "Rahmen": "Çerçeve",
+ "Blinken": "Yanıp sönme",
+ "Rahmenfarbe": "Çerçeve rengi",
+ "Hintergrundfarbe": "Arka plan rengi",
+ "Eigene Farbe": "Özel renk",
+ "wie Firmenvorgabe": "firma varsayılanı gibi",
+ "Warnfarbe (Standard)": "Uyarı rengi (varsayılan)",
+ "Akzentfarbe": "Vurgu rengi"
 }

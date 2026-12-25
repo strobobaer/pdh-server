@@ -37,7 +37,7 @@
       <div class="df-t"><b><i class="ti ti-palette"></i> Darstellung</b>
         <small>Jetzt: {{.DesignName}}, {{.DesignStyle}}{{if .DesignInfo}} · gesetzt {{.DesignInfo}}{{end}}</small>
         <small>Einstellen: Benutzermenü → Darstellung (Farbe, Design-Stil, Schrift, Größe). Firmenfarbe und Logos: <a href="/admin/server-config?tab=branding">Server-Einstellungen → Erscheinungsbild</a></small></div>
-      <form method="POST" action="/core/settings/defaults" class="df-f"><input type="hidden" name="what" value="design">
+      <form method="POST" action="/core/settings/defaults" class="df-f"{{if $.NewFrame}} data-band-action{{end}}><input type="hidden" name="what" value="design">
         <label title="Auch wer schon eine eigene Darstellung gespeichert hat, bekommt den Standard"><input type="checkbox" name="reset_users"> auch eigene Einstellungen aller ersetzen</label>
         <button class="btn btn-primary btn-small" name="action" value="set" type="submit" title="Deine aktuelle Darstellung wird Standard für alle"><i class="ti ti-check"></i> Meine als Standard</button>
         <button class="btn btn-small" name="action" value="reset" type="submit" title="Werksvorgabe: PDH-Blau, Fiori, DM Sans, 100 %"><i class="ti ti-restore"></i> Werksvorgabe</button>
@@ -47,7 +47,7 @@
       <div class="df-t"><b><i class="ti ti-menu-2"></i> Menü</b>
         <small>Jetzt: {{if .NavSet}}eigener Standard{{if .NavInfo}} · gesetzt {{.NavInfo}}{{end}}{{else}}Werksvorgabe{{end}}</small>
         <small>Einstellen: Benutzermenü → Navigation anpassen (Gruppen, Reihenfolge, Namen)</small></div>
-      <form method="POST" action="/core/settings/defaults" class="df-f"><input type="hidden" name="what" value="nav">
+      <form method="POST" action="/core/settings/defaults" class="df-f"{{if $.NewFrame}} data-band-action{{end}}><input type="hidden" name="what" value="nav">
         <label title="Auch wer schon ein eigenes Menü gespeichert hat, bekommt den Standard"><input type="checkbox" name="reset_users"> auch eigene Einstellungen aller ersetzen</label>
         <button class="btn btn-primary btn-small" name="action" value="set" type="submit" title="Dein aktuelles Menü wird Standard für alle"><i class="ti ti-check"></i> Meins als Standard</button>
         <button class="btn btn-small" name="action" value="reset" type="submit" title="Werksvorgabe der Menügruppen"><i class="ti ti-restore"></i> Werksvorgabe</button>
@@ -57,7 +57,7 @@
       <div class="df-t"><b><i class="ti ti-layout-dashboard"></i> Dashboard</b>
         <small>Jetzt: {{if .DashboardSet}}eigener Standard{{if .DashboardInfo}} · gesetzt {{.DashboardInfo}}{{end}}{{else}}Werksvorgabe{{end}}</small>
         <small>Einstellen: Benutzermenü → Dashboard anpassen (Widgets wählen und anordnen)</small></div>
-      <form method="POST" action="/core/settings/defaults" class="df-f"><input type="hidden" name="what" value="dashboard">
+      <form method="POST" action="/core/settings/defaults" class="df-f"{{if $.NewFrame}} data-band-action{{end}}><input type="hidden" name="what" value="dashboard">
         <label title="Auch wer schon ein eigenes Dashboard gespeichert hat, bekommt den Standard"><input type="checkbox" name="reset_users"> auch eigene Einstellungen aller ersetzen</label>
         <button class="btn btn-primary btn-small" name="action" value="set" type="submit" title="Dein aktuelles Dashboard wird Standard für alle"><i class="ti ti-check"></i> Meins als Standard</button>
         <button class="btn btn-small" name="action" value="reset" type="submit" title="Werksvorgabe der Widgets"><i class="ti ti-restore"></i> Werksvorgabe</button>

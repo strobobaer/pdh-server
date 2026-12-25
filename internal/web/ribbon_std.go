@@ -68,6 +68,7 @@ var stdDefaults = map[stdKey]struct{ Label, Icon string }{
 
 // standardEditGroup: die Gruppe „Bearbeiten“ – erste Gruppe im Band der Seite.
 func standardEditGroup(b *BaseData, s *stdEdit) ribbonGroup {
+	stdSaveActive(b, s)
 	g := ribbonGroup{Label: tr(b.Lang, "Bearbeiten"), Std: true, Items: stdBar(b, s)}
 	if s != nil {
 		g.StdKind, g.StdSel, g.StdName, g.StdInto, g.StdCan = s.Kind, s.Sel, s.SelName, s.Into, s.Can
@@ -125,7 +126,7 @@ func defaultStd(b *BaseData, tpl pageTemplate) *stdEdit {
 	}
 	s := &stdEdit{Item: map[stdKey]stdItem{
 		stdNew:    {Why: tr(b.Lang, "Hier kann nichts angelegt werden.")},
-		stdSave:   {Why: tr(b.Lang, "Hier gibt es nichts zu speichern.")},
+		stdSave:   {Idle: tr(b.Lang, "Keine Änderung zu speichern.")}, // pdh-std.js gibt die Taste frei, sobald ein Formular geändert ist
 		stdCopy:   {Why: tr(b.Lang, "Hier gibt es nichts zu kopieren.")},
 		stdPaste:  {Why: tr(b.Lang, "Hier gibt es nichts einzufügen.")},
 		stdBulk:   {Why: tr(b.Lang, "Hier gibt es kein Sammelanlegen.")},
@@ -163,6 +164,21 @@ func stdWhyOf(b *BaseData, a workAct) string {
 		return a.Why
 	}
 	return tr(b.Lang, "Dafür fehlt das Recht.")
+}
+
+// stdSaveElsewhere: Begründungen, mit denen Bäume „Speichern“ dauerhaft grau stellen wollen. Das Band speichert
+// das geänderte Formular selbst (pdh-save.js), deshalb ist die Taste nur grau, bis etwas geändert ist.
+var stdSaveElsewhere = []string{"Gespeichert wird im Formular.", "Gespeichert wird in der Zeile der Messstelle."}
+
+func stdSaveActive(b *BaseData, std *stdEdit) {
+	if std == nil {
+		return
+	}
+	for _, why := range stdSaveElsewhere {
+		if it, ok := std.Item[stdSave]; ok && it.Why == tr(b.Lang, why) {
+			std.Item[stdSave] = stdItem{Idle: tr(b.Lang, "Keine Änderung zu speichern.")}
+		}
+	}
 }
 
 // withStd: das Band der offenen Seite = Standardgruppe zuerst, dann die Gruppen der Seite.

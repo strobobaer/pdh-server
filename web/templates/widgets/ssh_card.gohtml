@@ -98,7 +98,7 @@
     {{end}}
     {{if .CanWrite}}
     {{if .CanGenerate}}
-    <form class="ssh-keyform" hx-post="/admin/server-config/ssh/key/generate" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <form class="ssh-keyform" hx-post="/admin/server-config/ssh/key/generate" data-band-action hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button">
       <p class="ssh-h">{{t "Schlüssel vom PDH erzeugen"}}</p>
       <p class="ssh-note"><i class="ti ti-info-circle" aria-hidden="true"></i> <span>{{t "Das PDH erzeugt ein Schlüsselpaar (ed25519), trägt den öffentlichen Teil in die authorized_keys des Kontos ein und zeigt dir den privaten Teil genau einmal."}}</span></p>
       <div class="ssh-grid">
@@ -163,7 +163,7 @@
   </div>
   {{end}}
   {{else if and .CanAct (not .Mirror) (not .Cluster)}}
-  <form class="ssh-sec" data-ssh-form hx-post="/admin/server-config/ssh/enable" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button">
+  <form class="ssh-sec" data-ssh-form data-settings-watch="{{t "SSH-Zugang"}}" hx-post="/admin/server-config/ssh/enable" hx-target="closest .ssh-card" hx-swap="outerHTML" hx-disabled-elt="find button">
     <p class="ssh-h">{{t "Freischalten"}}</p>
     <div class="ssh-grid">
       <label><span>{{t "Name im Internet"}}</span><input class="form-input" type="text" name="host" value="{{.Host}}" autocomplete="off" spellcheck="false"{{if .Zone}} placeholder="ssh.{{.Zone}}"{{end}}></label>

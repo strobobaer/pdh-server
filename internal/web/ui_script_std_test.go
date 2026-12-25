@@ -15,7 +15,7 @@ func TestStdScriptBehaviour(t *testing.T) {
 		t.Skip("node nicht gefunden")
 	}
 	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-std.js")
-	out, err := exec.Command(node, filepath.Join("testdata", "std_dom.js"), js).CombinedOutput()
+	out, err := exec.Command(node, filepath.Join("testdata", "std_dom.js"), js, filepath.Join("..", "..", "web", "static", "ui", "pdh-save.js")).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

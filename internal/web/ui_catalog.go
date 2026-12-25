@@ -54,6 +54,8 @@ type UICatalogData struct {
 	RoleDashErr   bool // Rollen nicht lesbar
 	// Farbton für Erledigtes (done_tint.go)
 	DoneTints []doneTintView
+	Mark      saveMarkView
+	MarkSaved bool
 	DoneSaved bool
 	// Bildschirmschoner (screensaver_settings.go); eigener Name, damit BaseData.Saver (pdh-boot) sichtbar bleibt.
 	SaverCard saverCardData
@@ -136,6 +138,7 @@ func (h *Handler) UICatalogPage(w http.ResponseWriter, r *http.Request) {
 	d.FeedGuestLink, d.FeedSaved = h.feedGuestLinkOn(r.Context()), r.URL.Query().Get("saved") == "lesebereich"
 	d.FeedCanEdit = h.hasPermEverywhere(r, permUIDefaults)
 	d.DoneTints, d.DoneSaved = doneTintViews(), r.URL.Query().Get("saved") == "erledigt"
+	d.Mark, d.MarkSaved = saveMarkFirmView(), r.URL.Query().Get("saved") == "speichertaste"
 	d.SaverCard = h.saverCard(r)
 	d.SoundCard = h.soundCard(r)
 	h.render(w, "ui_catalog", d)

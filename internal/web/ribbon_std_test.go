@@ -49,6 +49,12 @@ func TestStdGroupOrderAndKeys(t *testing.T) {
 func TestStdWhyMakesGrey(t *testing.T) {
 	b := &BaseData{Lang: "de", NewFrame: true}
 	for _, it := range stdBar(b, defaultStd(b, tplListe)) {
+		if it.Std == stdSave { // pdh-std.js gibt „Speichern“ frei, sobald ein Formular geändert ist
+			if it.Idle == "" || it.Why != "" || it.Action == "" {
+				t.Errorf("%s: wartend mit Grund erwartet: %+v", it.Key, it)
+			}
+			continue
+		}
 		if it.Why == "" || it.Action != "" || it.Href != "" {
 			t.Errorf("%s: grau mit Grund erwartet: %+v", it.Key, it)
 		}

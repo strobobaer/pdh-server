@@ -70,6 +70,7 @@ func (h *Handler) loadDefaults(ctx context.Context) {
 	}
 	uiAreas, _ := decodeAreaPrefs([]byte(h.appSetting(ctx, keyDefaultUIAreas, "")))
 	setDoneTint(h.appSetting(ctx, keyDoneTint, ""))
+	setFirmSaveMark(h.appSetting(ctx, keySaveMark, ""))
 	defaultsCache.Lock()
 	defaultsCache.nav, defaultsCache.widgets, defaultsCache.uiFrame, defaultsCache.uiAreas, defaultsCache.loaded = nav, widgets, uiFrame, uiAreas, true
 	defaultsCache.Unlock()

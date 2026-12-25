@@ -85,6 +85,7 @@ function build(opts) {
   };
   ctx.window.location = ctx.location;
   vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(process.argv[3], 'utf8'), ctx); // pdh-save.js
   vm.runInContext(fs.readFileSync(process.argv[2], 'utf8'), ctx);
   return { win, store, status, calls, buttons, group, created, doc, pane, newBtn, span };
 }
@@ -228,13 +229,45 @@ function switchPane(t, name) {
   t.win.pdhStd.run('save');
   assert.strictEqual(t.status[0][1], 'Keine Änderung zu speichern.');
   let submitted = false;
-  const form = el({}, { requestSubmit() { submitted = true; } });
+  const formEl = (extra) => el({}, Object.assign({ tagName: 'FORM', hasAttribute(n) { return n in this.attrs; }, querySelectorAll() { return []; } }, extra));
+  const form = formEl({ requestSubmit() { submitted = true; } });
   const card = el({}, { querySelector(s) { return s === 'form' ? form : null; } });
   t = build({ sel: '', cards: { 'new-card': card } });
   t.win.pdhStd.register({ cards: ['new-card'] });
   assert.ok(!t.buttons.save.attrs['aria-disabled'], 'Speichern frei bei offener Karte');
   t.win.pdhStd.run('save');
   assert.ok(submitted, 'Formular der Karte gesendet');
+
+  // mehrere geänderte Formulare (auch mit Feld außerhalb, form="…"): alle werden gespeichert, das letzte mit Seitenwechsel
+  const sent = [];
+  const rec = (id) => {
+    const f = formEl({ requestSubmit() { sent.push(id); if (this._pdhVia) this._pdhVia(true, ''); }, querySelector(s) { return s === '.rec-actbar, .rec-actbtn' ? {} : null; } });
+    return f;
+  };
+  const a = rec('a'), b = rec('b');
+  t = build({ sel: '' });
+  t.doc.querySelectorAll = ((orig) => (s) => (s === '[data-rec-dirty="1"]' ? [a, b].filter((f) => f.attrs['data-rec-dirty'] === '1') : orig.call(t.doc, s)))(t.doc.querySelectorAll);
+  t.doc.listeners.input.forEach((f) => f({ target: { closest: () => a } }));
+  t.doc.listeners.input.forEach((f) => f({ target: { form: b, closest: () => null } }));
+  assert.strictEqual(b.attrs['data-rec-dirty'], '1', 'Feld außerhalb zählt');
+  t.win.pdhStd.run('save');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepStrictEqual(sent, ['a', 'b'], 'beide Formulare gespeichert');
+
+  // ein abgelehntes oder gesperrtes Formular hält die übrigen nicht auf; danach wechselt die Seite nicht,
+  // damit die abgelehnten Eingaben stehen bleiben
+  const tried = [];
+  const c = formEl({ requestSubmit() { tried.push('c'); if (this._pdhVia) this._pdhVia(false, 'Nein'); }, querySelector(s) { return s === '.rec-actbar, .rec-actbtn' ? {} : null; } });
+  const d = formEl({ requestSubmit() { tried.push('d:' + (this._pdhVia ? 'ohne Wechsel' : 'Wechsel')); if (this._pdhVia) this._pdhVia(true, ''); }, querySelector(s) { return s === '.rec-actbar, .rec-actbtn' ? {} : null; } });
+  t = build({ sel: '' });
+  t.doc.querySelectorAll = ((orig) => (s) => (s === '[data-rec-dirty="1"]' ? [c, d].filter((f) => f.attrs['data-rec-dirty'] === '1') : orig.call(t.doc, s)))(t.doc.querySelectorAll);
+  t.doc.listeners.input.forEach((f) => f({ target: { closest: () => c } }));
+  t.doc.listeners.input.forEach((f) => f({ target: { closest: () => d } }));
+  t.win.pdhStd.run('save');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepStrictEqual(tried, ['c', 'd:ohne Wechsel'], 'auch das zweite Formular gespeichert');
+  assert.strictEqual(t.status[t.status.length - 1][0], 'error');
+  assert.ok(/Nein/.test(t.status[t.status.length - 1][1]), 'Grund genannt');
 
   // „Neu“ je Reiter (M365, Schulungen): Ziel und Beschriftung folgen dem offenen Reiter,
   // ein Reiter ohne Anlegen graut die Taste mit Grund, nach dem Zurückwechseln wieder frei

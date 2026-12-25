@@ -184,7 +184,7 @@
   {{if .Managed}}<div class="sc-sub" style="margin-bottom:8px"><i class="ti ti-user"></i> Konto <b>{{.User}}</b>{{if .Checked}} · zuletzt geprüft: {{.Checked}}{{end}}</div>{{end}}
   {{if .LastError}}<div class="sc-sub" style="margin-bottom:8px;color:var(--red)"><i class="ti ti-alert-circle"></i> Letzter Versuch: {{.LastError}}</div>{{end}}
   {{if not .AgentReady}}<p class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-triangle"></i> Braucht den Update-Agenten und Nextcloud auf demselben Server.</p>{{else if not .Configured}}<p class="sc-sub" style="color:var(--amber)"><i class="ti ti-alert-triangle"></i> Zuerst oben die Nextcloud-Adresse eintragen und speichern.</p>{{end}}
-  <form method="post" action="/admin/server-config/nextcloud/admin" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+  <form method="post" action="/admin/server-config/nextcloud/admin"{{if $.NewFrame}} data-settings-watch="PDH-Administrator in Nextcloud"{{end}} style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
     <div class="form-group" style="margin:0;min-width:200px"><label class="form-label">Benutzername in Nextcloud</label><input name="user" class="form-input" maxlength="64" value="{{if .Managed}}{{.User}}{{else}}{{.DefaultUser}}{{end}}"></div>
     <button class="btn btn-primary btn-small" name="action" value="sync" type="submit" {{if or (not .AgentReady) (not .Configured)}}disabled{{end}}><i class="ti ti-refresh"></i> {{if .Managed}}Jetzt abgleichen{{else}}In Nextcloud einrichten{{end}}</button>
     {{if .Managed}}<button class="btn btn-small" name="action" value="rotate" type="submit" {{if not .AgentReady}}disabled{{end}} data-pdh-confirm="Neues Passwort erzeugen und in Nextcloud setzen? Ablage und Deck übernehmen es nach einem Neustart des PDH."><i class="ti ti-key"></i> Neues Passwort</button>
@@ -454,7 +454,7 @@
 <div class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-home"></i> Theme aus Home Assistant übernehmen</span><span class="sc-sub">z. B. Nordic, Caule, iOS Dark Mode, Metro</span></div>
   <p class="sc-sub" style="margin-bottom:10px">Theme-Datei aus dem Home-Assistant-Ordner <code>themes/</code> hochladen oder ihren Inhalt einfügen. Übernommen werden Akzent-, Hintergrund-, Karten-, Text-, Rahmen- und Statusfarben – getrennt für Hell und Dunkel, wenn das Theme <code>modes: light/dark</code> hat. Schriften, Rundungen und card-mod werden ignoriert. Eine Datei mit mehreren Themes ergibt mehrere Farbschemata.</p>
-  <form method="post" action="/admin/branding/ha-import" enctype="multipart/form-data">
+  <form method="post" action="/admin/branding/ha-import" enctype="multipart/form-data"{{if $.NewFrame}} data-settings-watch="Theme aus Home Assistant"{{end}}>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
       <input type="file" name="file" accept=".yaml,.yml,text/yaml" style="font-size:12px;max-width:100%">
       <span class="sc-sub">oder einfügen:</span>
@@ -536,9 +536,9 @@
     {{if not $.NewFrame}}<div class="sc-actions"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
   <div class="br-grid">
-    {{template "br-slot" (dict "Slot" "app" "Title" "App-Logo" "Help" "Seitenleiste, Anmeldung, Browser-Symbol. Am besten quadratisch, z. B. 256×256 px." "URL" .Brand.AppLogo "Same" false)}}
-    {{template "br-slot" (dict "Slot" "export" "Title" "Logo für Exporte" "Help" "PDF-Exporte (oben rechts) und Excel-Exporte (neben der Tabelle). Querformat eignet sich gut." "URL" .Brand.ExportLogo "Same" .Brand.ExportSame)}}
-    {{template "br-slot" (dict "Slot" "print" "Title" "Logo für Druck" "Help" "Kopfzeile jeder gedruckten Seite, Bestellvorschlag-E-Mail, optional Etiketten. Für Schwarzweißdruck kontrastreich wählen." "URL" .Brand.PrintLogo "Same" .Brand.PrintSame)}}
+    {{template "br-slot" (dict "NewFrame" $.NewFrame "Slot" "app" "Title" "App-Logo" "Help" "Seitenleiste, Anmeldung, Browser-Symbol. Am besten quadratisch, z. B. 256×256 px." "URL" .Brand.AppLogo "Same" false)}}
+    {{template "br-slot" (dict "NewFrame" $.NewFrame "Slot" "export" "Title" "Logo für Exporte" "Help" "PDF-Exporte (oben rechts) und Excel-Exporte (neben der Tabelle). Querformat eignet sich gut." "URL" .Brand.ExportLogo "Same" .Brand.ExportSame)}}
+    {{template "br-slot" (dict "NewFrame" $.NewFrame "Slot" "print" "Title" "Logo für Druck" "Help" "Kopfzeile jeder gedruckten Seite, Bestellvorschlag-E-Mail, optional Etiketten. Für Schwarzweißdruck kontrastreich wählen." "URL" .Brand.PrintLogo "Same" .Brand.PrintSame)}}
   </div>
   <div class="sc-sub" style="margin-top:10px">PNG, JPG oder GIF, höchstens 2 MB. SVG wird aus Sicherheitsgründen nicht angenommen. Transparenter Hintergrund (PNG) sieht in hellem und dunklem Design am besten aus.</div>
 </div>
@@ -566,7 +566,7 @@
   <div class="br-slot">
     <div class="br-prev">{{if .Brand.LoginBG}}<img src="{{.Brand.LoginBG}}" alt="Anmelde-Hintergrund">{{else}}<span class="none">kein Hintergrundbild – die Anmeldeseite zeigt die Grundfarbe</span>{{end}}</div>
     <div class="sc-sub" style="margin-bottom:8px">Empfohlen: 1920×1080 Pixel, unter 1 MB (höchstens 2 MB), PNG, JPG oder WebP. Ruhige Bilder ohne feine Muster lesen sich am besten.</div>
-    <form method="post" action="/admin/branding/login-bg/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
+    <form method="post" action="/admin/branding/login-bg/upload" enctype="multipart/form-data"{{if $.NewFrame}} data-settings-watch="Hintergrundbild"{{end}} style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
       <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
       <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
     </form>
@@ -647,7 +647,7 @@
   <div class="br-prev">{{if .URL}}<img src="{{.URL}}" alt="{{.Title}}">{{else}}<span class="none">kein Logo – es wird „P“ bzw. nur der Name gezeigt</span>{{end}}</div>
   {{if .Same}}<div class="sc-sub" style="margin-bottom:6px"><i class="ti ti-link"></i> wie App-Logo – eigenes Logo hochladen hebt das auf</div>{{end}}
   <div class="sc-sub" style="margin-bottom:8px">{{.Help}}</div>
-  <form method="post" action="/admin/branding/{{.Slot}}/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
+  <form method="post" action="/admin/branding/{{.Slot}}/upload" enctype="multipart/form-data"{{if $.NewFrame}} data-settings-watch="{{.Title}}"{{end}} style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
     <input type="file" name="logo" accept="image/png,image/jpeg,image/gif" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
     <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> Hochladen</button>
   </form>

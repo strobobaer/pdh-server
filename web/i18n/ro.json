@@ -6897,5 +6897,22 @@
  "Verwaltungsbaum ordnen": "Ordonează arborele de administrare",
  "Die Ordnung gilt für alle. Ziehe Zeilen mit der Maus oder nutze die Knöpfe. Rechte und Sicht ändern sich dadurch nicht.": "Ordinea este valabilă pentru toți. Trage rândurile cu mouse-ul sau folosește butoanele. Drepturile și vizibilitatea nu se schimbă.",
  "Die Vorgabe wiederherstellen? Die eigene Ordnung geht verloren.": "Restaurați ordinea implicită? Ordinea proprie se pierde.",
- "In Gruppe": "În grupul"
+ "In Gruppe": "În grupul",
+ "Bitte prüfen: %s": "Verificați: %s",
+ "‚%s‘ wurde nicht gespeichert: %s": "„%s” nu a fost salvat: %s",
+ "Das Formular ist nicht mehr da – bitte die Seite neu laden.": "Formularul nu mai există – reîncărcați pagina.",
+ "Der Knopf „%s“ ist noch gesperrt.": "Butonul „%s” este încă blocat.",
+ "Siehe Meldung in der Karte.": "Vezi mesajul din card.",
+ "Gespeichert": "Salvat",
+ "SSH-Zugang": "Acces SSH",
+ "Speichern-Taste": "Butonul „Salvează”",
+ "Hervorheben, wenn zu speichern ist": "Evidențiază când există ceva de salvat",
+ "Rahmen": "Chenar",
+ "Blinken": "Clipire",
+ "Rahmenfarbe": "Culoarea chenarului",
+ "Hintergrundfarbe": "Culoarea fundalului",
+ "Eigene Farbe": "Culoare proprie",
+ "wie Firmenvorgabe": "ca setarea companiei",
+ "Warnfarbe (Standard)": "Culoare de avertizare (implicit)",
+ "Akzentfarbe": "Culoare de accent"
 }

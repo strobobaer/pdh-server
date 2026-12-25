@@ -116,7 +116,8 @@ func TestSettingsFormRendered(t *testing.T) {
 				}
 			}
 		}
-		if got, want := marked > 0, settingsLeafHasForm(leaf); got != want {
+		// Zwischenspeicher: nur Karten mit eigenem Knopf (überwacht) – das Band sendet sie mit diesem Knopf
+		if got, want := marked > 0 || leaf == "srv:cache", settingsLeafHasForm(leaf); got != want {
 			t.Errorf("%s (%s): Formulare mit data-settings-form: %v, settingsLeafHasForm: %v", leaf, where, got, want)
 		}
 	}

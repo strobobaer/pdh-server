@@ -6897,5 +6897,22 @@
  "Verwaltungsbaum ordnen": "Уредување на административното дрво",
  "Die Ordnung gilt für alle. Ziehe Zeilen mit der Maus oder nutze die Knöpfe. Rechte und Sicht ändern sich dadurch nicht.": "Редоследот важи за сите. Влечете ги редовите со глувчето или користете ги копчињата. Правата и видливоста не се менуваат.",
  "Die Vorgabe wiederherstellen? Die eigene Ordnung geht verloren.": "Да се врати стандардниот редослед? Сопствениот редослед ќе се изгуби.",
- "In Gruppe": "Во група"
+ "In Gruppe": "Во група",
+ "Bitte prüfen: %s": "Проверете: %s",
+ "‚%s‘ wurde nicht gespeichert: %s": "„%s“ не е зачувано: %s",
+ "Das Formular ist nicht mehr da – bitte die Seite neu laden.": "Формуларот веќе не постои – вчитајте ја страницата повторно.",
+ "Der Knopf „%s“ ist noch gesperrt.": "Копчето „%s“ сè уште е заклучено.",
+ "Siehe Meldung in der Karte.": "Видете ја пораката во картичката.",
+ "Gespeichert": "Зачувано",
+ "SSH-Zugang": "SSH пристап",
+ "Speichern-Taste": "Копче „Зачувај“",
+ "Hervorheben, wenn zu speichern ist": "Истакни кога има нешто за зачувување",
+ "Rahmen": "Рамка",
+ "Blinken": "Трепкање",
+ "Rahmenfarbe": "Боја на рамката",
+ "Hintergrundfarbe": "Боја на позадината",
+ "Eigene Farbe": "Сопствена боја",
+ "wie Firmenvorgabe": "како стандардот на фирмата",
+ "Warnfarbe (Standard)": "Боја за предупредување (стандард)",
+ "Akzentfarbe": "Акцентна боја"
 }

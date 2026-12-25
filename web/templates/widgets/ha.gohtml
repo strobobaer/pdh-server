@@ -97,7 +97,7 @@
   {{if .Install.Error}}<div class="vp-msg err"><i class="ti ti-alert-triangle"></i> {{.Install.Error}}</div>{{end}}
   {{if .Install.Log}}<pre class="vp-hint" style="background:var(--bg3);border-radius:8px;padding:8px;overflow:auto;max-height:240px">{{.Install.Log}}</pre>{{end}}
   {{if not .Install.Running}}
-  <form method="post" action="/admin/server-config/ha/setup" class="vp-form">
+  <form method="post" action="/admin/server-config/ha/setup"{{if $.NewFrame}} data-band-action{{end}} class="vp-form">
     <div><label class="form-label">Adressen dieses Servers (LAN, WireGuard)</label><input class="form-input" name="addrs" value="{{.SuggestText}}" placeholder="z. B. 192.168.1.10, 10.66.0.1"></div>
     <div><button class="btn btn-primary" type="submit"><i class="ti ti-shield-plus"></i> Ausfallschutz einrichten</button></div>
   </form>
@@ -128,14 +128,14 @@
     {{if .CanJoinNode}}<form method="post" action="/admin/server-config/ha/join-code"><input type="hidden" name="role" value="node"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-key"></i> Beitrittscode: zweiter Server</button></form>{{end}}
     {{if .CanJoinWitness}}<form method="post" action="/admin/server-config/ha/join-code"><input type="hidden" name="role" value="witness"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-key"></i> Beitrittscode: Zeuge</button></form>{{end}}
     {{if .CanCommand}}<form method="post" action="/admin/server-config/ha/maintenance">{{if .Status.Maint}}<input type="hidden" name="on" value="0"><button class="btn btn-small" type="submit"><i class="ti ti-player-play"></i> Automatik an</button>{{else}}<input type="hidden" name="on" value="1"><button class="btn btn-small" type="submit"><i class="ti ti-player-pause"></i> Automatik aus (Wartung)</button>{{end}}</form>{{end}}
-    {{if .CanSwap}}<form method="post" action="/admin/server-config/ha/command"{{if .HasMirror}} onsubmit="return confirm('Rollen tauschen? Dateien werden erst mit Teil 6 gespiegelt – auf dem anderen Knoten fehlen neue Anhänge.')"{{end}}><input type="hidden" name="cmd" value="swap"><button class="btn btn-small" type="submit"><i class="ti ti-arrows-exchange"></i> Rollen tauschen</button></form>{{end}}
+    {{if .CanSwap}}<form method="post" action="/admin/server-config/ha/command"{{if $.NewFrame}} data-band-action{{end}}{{if .HasMirror}} onsubmit="return confirm('Rollen tauschen? Dateien werden erst mit Teil 6 gespiegelt – auf dem anderen Knoten fehlen neue Anhänge.')"{{end}}><input type="hidden" name="cmd" value="swap"><button class="btn btn-small" type="submit"><i class="ti ti-arrows-exchange"></i> Rollen tauschen</button></form>{{end}}
   </div>
 
   {{if .HasPeers}}
   {{if .CanForce}}
   <div class="card-title" style="margin-top:14px"><span><i class="ti ti-alert-octagon"></i> Übernahme erzwingen</span></div>
   <p class="vp-hint">Nur wenn der aktive Server sicher aus ist. Laufen beide als aktiv, können Daten verloren gehen. Zur Bestätigung <b>ÜBERNEHMEN</b> eintippen.</p>
-  <form method="post" action="/admin/server-config/ha/command" class="vp-form">
+  <form method="post" action="/admin/server-config/ha/command"{{if $.NewFrame}} data-band-action{{end}} class="vp-form">
     <input type="hidden" name="cmd" value="force_takeover">
     <div><label class="form-label">Bestätigung</label><input class="form-input" name="confirm" autocomplete="off" placeholder="ÜBERNEHMEN"></div>
     <div><button class="btn btn-small btn-danger" type="submit"><i class="ti ti-bolt"></i> Übernahme erzwingen</button></div>
@@ -143,7 +143,7 @@
   {{end}}
   {{if .Status.CAHolder}}
   <div class="card-title" style="margin-top:14px"><span><i class="ti ti-trash"></i> Knoten entfernen</span></div>
-  <form method="post" action="/admin/server-config/ha/remove" class="vp-form">
+  <form method="post" action="/admin/server-config/ha/remove"{{if $.NewFrame}} data-band-action{{end}} class="vp-form">
     <div><label class="form-label">Server oder Zeuge</label><select class="form-input" name="id">{{range .Status.Peers}}<option value="{{.ID}}">{{.ID}} ({{.KindText}})</option>{{end}}</select></div>
     <div><label class="form-label"><input type="checkbox" name="gone" value="1"> dauerhaft weg (nicht erreichbar)</label></div>
     <div><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Entfernen</button></div>
@@ -205,7 +205,7 @@
     {{if not .NewFrame}}<div><button class="btn btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
   <p class="vp-hint">IPv6-Ende: Der aktive Server bekommt zusätzlich die IPv6-Adresse aus dem Präfix des Netzes mit diesem Ende. Ohne IPv6 im Netz passiert nichts.</p>
-  <form method="post" action="/admin/server-config/ha/vip-test" class="vp-form" hx-post="/admin/server-config/ha/vip-test" hx-target="#ha-vip-result" hx-indicator="#ha-vip-wait">
+  <form method="post" action="/admin/server-config/ha/vip-test"{{if $.NewFrame}} data-band-action{{end}} class="vp-form" hx-post="/admin/server-config/ha/vip-test" hx-target="#ha-vip-result" hx-indicator="#ha-vip-wait">
     <div><label class="form-label">Testadresse (leer = gespeicherte Adresse)</label><input class="form-input" name="addr" placeholder="{{if .Status.Access.VIP}}{{.Status.Access.VIP}}{{else}}10.77.1.50/24{{end}}"></div>
     <div><button class="btn btn-small" type="submit"><i class="ti ti-plug-connected"></i> Testen</button> <span id="ha-vip-wait" class="htmx-indicator vp-meta">Test läuft, das dauert bis zu 45 s …</span></div>
   </form>
@@ -232,7 +232,7 @@
     <b>{{.TimeText}}</b> · Server <b>{{.Node}}</b> · Amtszeit {{.Term}} · {{.SizeText}}
     <div class="vp-meta">{{range .Tables}}{{.Table}}: {{.Insert}} neu, {{.Update}} geändert, {{.Delete}} gelöscht<br>{{else}}keine Tabellenänderungen erkannt{{end}}</div>
     <div class="vp-meta">Abzug: <code>/var/lib/pdh-ha/abgezweigt/{{.ID}}/dump.sql.gz</code> auf {{.Node}}</div>
-    <form method="post" action="/admin/server-config/ha/diverged-delete" class="vp-form">
+    <form method="post" action="/admin/server-config/ha/diverged-delete"{{if $.NewFrame}} data-band-action{{end}} class="vp-form">
       <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="node" value="{{.Node}}">
       <div><input class="form-input" name="confirm" autocomplete="off" placeholder="GEPRÜFT"></div>
       <div><button class="btn btn-small" type="submit"><i class="ti ti-trash"></i> Geprüft – löschen</button></div>

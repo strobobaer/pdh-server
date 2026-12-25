@@ -6897,5 +6897,22 @@
  "Verwaltungsbaum ordnen": "Arrange administration tree",
  "Die Ordnung gilt für alle. Ziehe Zeilen mit der Maus oder nutze die Knöpfe. Rechte und Sicht ändern sich dadurch nicht.": "The order applies to everyone. Drag rows with the mouse or use the buttons. Permissions and visibility do not change.",
  "Die Vorgabe wiederherstellen? Die eigene Ordnung geht verloren.": "Restore the default? Your own order will be lost.",
- "In Gruppe": "To group"
+ "In Gruppe": "To group",
+ "Bitte prüfen: %s": "Please check: %s",
+ "‚%s‘ wurde nicht gespeichert: %s": "“%s” was not saved: %s",
+ "Das Formular ist nicht mehr da – bitte die Seite neu laden.": "The form is no longer there – please reload the page.",
+ "Der Knopf „%s“ ist noch gesperrt.": "The button “%s” is still disabled.",
+ "Siehe Meldung in der Karte.": "See the message in the card.",
+ "Gespeichert": "Saved",
+ "SSH-Zugang": "SSH access",
+ "Speichern-Taste": "Save button",
+ "Hervorheben, wenn zu speichern ist": "Highlight when there is something to save",
+ "Rahmen": "Border",
+ "Blinken": "Blinking",
+ "Rahmenfarbe": "Border colour",
+ "Hintergrundfarbe": "Background colour",
+ "Eigene Farbe": "Custom colour",
+ "wie Firmenvorgabe": "as company default",
+ "Warnfarbe (Standard)": "Warning colour (default)",
+ "Akzentfarbe": "Accent colour"
 }

@@ -1827,6 +1827,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/gestaltung/baum", h.TreeOrderSaveWeb)
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)  // Firmenvorgabe des Rahmens (ui_frame.go)
 	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)     // Farbton für Erledigtes (done_tint.go)
+	r.Post("/admin/gestaltung/speichertaste", h.SaveMarkFirmWeb) // Hervorhebung „Speichern“ (save_mark.go)
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)  // Firmenvorgabe des Lesebereichs (feed_columns.go)
 	r.Get("/admin/geraeteidentitaeten", h.DeviceIdentitiesPage) // Pipinet: Geraeteidentitaeten (device_identity_page.go)
 	r.Post("/admin/geraeteidentitaeten/{id}/sperren", h.DeviceIdentityRevoke)
