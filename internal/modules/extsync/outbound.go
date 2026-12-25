@@ -45,7 +45,8 @@ import (
 //   - Zeitwerte (Entwurf 4.11, R28): zonenlose Datums-/Zeitspalte → Wanduhr am
 //     Ort des Profils (InstantToForeignWall); reine Datumsspalte → Kalendertag am
 //     Ort des Profils; alles andere (datetimeoffset, Text) → kanonischer Text (UTC).
-//   - Texte werden nach dem Maß des Dialekts gekürzt (Dialect.TruncateText, R33).
+//   - Texte werden nach dem Maß des Dialekts gekürzt (Dialect.TruncateText, R33),
+//     der Lösungsverlauf vorn statt hinten (truncateHistory).
 //   - Im PDH-Verlauf stehen nur Endzustände, Kürzungen, hängende und übergangene
 //     Einträge, keine Routinemeldungen.
 
@@ -360,7 +361,7 @@ func (o *Outbound) update(ctx context.Context, item OutboxItem, link *Link, p *P
 			if tx == strings.TrimSpace(cur[k]) {
 				continue
 			}
-			if c, ok := findColumn(t, out[k].ForeignColumn); ok && len(out[k].Translate) == 0 && truncatedForm(d, *c, cur[k]) == tx {
+			if c, ok := findColumn(t, out[k].ForeignColumn); ok && len(out[k].Translate) == 0 && truncatedForm(d, *c, k, cur[k]) == tx {
 				continue // das Fremdsystem hält die gekürzte Form
 			}
 		}
@@ -469,7 +470,7 @@ func truncateForColumns(t *TableInfo, d Dialect, maps []FieldMap, vals map[strin
 		if !ok || !found {
 			continue
 		}
-		if short := d.TruncateText(*c, s); short != s {
+		if short := truncateField(d, *c, m.PDHField, s); short != s {
 			set[m.ForeignColumn] = short
 			cut[m.PDHField] = *c
 		}
@@ -493,8 +494,8 @@ func (o *Outbound) noteTruncated(ctx context.Context, link *Link, p *Profile, fi
 	sort.Strings(keys)
 	for _, k := range keys {
 		c := cut[k]
-		short := truncatedForm(d, c, vals[k])
-		if prev, ok := link.WrittenValues[k]; ok && truncatedForm(d, c, prev) == short {
+		short := truncatedForm(d, c, k, vals[k])
+		if prev, ok := link.WrittenValues[k]; ok && truncatedForm(d, c, k, prev) == short {
 			continue
 		}
 		msg := fmt.Sprintf("Wert für ‚%s‘ wurde beim Schreiben ins Fremdsystem auf %d Zeichen gekürzt", idx[k].Label, c.MaxLen)
@@ -640,6 +641,10 @@ func commentValues(d Dialect, child *TableInfo, ct *CommentTable, fk, text, auth
 	values := map[string]any{
 		ct.FKColumn:   fk,
 		ct.TextColumn: truncateFor(d, child, ct.TextColumn, text),
+	}
+	// Der Lösungskommentar trägt den Lösungsverlauf: das Neueste bleibt.
+	if c, ok := findColumn(child, ct.TextColumn); ok && resolving {
+		values[ct.TextColumn] = truncateHistory(d, *c, text)
 	}
 	if ct.AuthorColumn != "" {
 		if author == "" {
