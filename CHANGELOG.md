@@ -20,6 +20,7 @@ im Kapitel „Versionen & Updates“ an.
 - Die ausleihende Person wird am Tag vor dem Termin erinnert; bei Überfälligkeit erfahren es die Verantwortlichen ihrer Gruppe oder Abteilung und der Ausgabestelle, danach wöchentlich.
 - Verantwortliche können eine Leihe verlängern oder als Bruch bzw. Schwund ausbuchen, mit oder ohne Kosten für die Person, und eine Ausbuchung wieder aufheben.
 - Jede Ausgabestelle kann eine verantwortliche Person bekommen.
+- Neue Dashboard-Widgets „Geliehen“ (Zahl offener und überfälliger Leihen) und „Offene Leihen“ (Liste).
 - Anlagen zeigen im Reiter „Betriebsmittel“ die darauf und darunter gebuchten Ausgaben, Rückgaben und Schwund mit Kosten.
 
 ### Geändert

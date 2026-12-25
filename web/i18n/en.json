@@ -6955,5 +6955,9 @@
  "zurück": "returned",
  "Bruch/Schwund": "Breakage/loss",
  "Es werden die neuesten 500 Buchungen gezeigt.": "The latest 500 bookings are shown.",
- "Buchungen anderer Personen siehst du einzeln nur mit dem Ausgaberecht an der Ausgabestelle.": "You see other people's individual bookings only with the issue right at the issue point."
+ "Buchungen anderer Personen siehst du einzeln nur mit dem Ausgaberecht an der Ausgabestelle.": "You see other people's individual bookings only with the issue right at the issue point.",
+ "Offene Leihen": "Open loans",
+ "Nichts geliehen.": "Nothing on loan.",
+ "Offene Leihen von Betriebsmitteln, die du sehen darfst, davon überfällig": "Open loans of operating supplies you may see, including overdue ones",
+ "Geliehene Betriebsmittel mit Person, Teil, Menge und Termin, überfällige zuerst": "Loaned operating supplies with person, part, quantity and date, overdue first"
 }

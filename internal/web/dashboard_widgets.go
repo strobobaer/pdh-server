@@ -78,6 +78,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "stat_my_tasks", Name: "Meine Aufgaben", Kind: "task", Category: catStats, Size: 1, Refresh: 120, Desc: "Deine offenen Aufgaben, davon überfällig", load: loadStatMyTasks},
 	{Type: "stat_my_hours", Name: "Meine Stunden", icon: "ti-clock", Category: catStats, Size: 1, Refresh: 120, Desc: "Erfasste Zeit diese Woche und heute", load: loadStatMyHours},
 	{Type: "chart_trend", Name: "Verlauf 14 Tage", icon: "ti-chart-bar", Category: catStats, Size: 2, Refresh: 600, Desc: "Neue Tickets und Störungen pro Tag der letzten zwei Wochen", load: loadChartTrend},
+	{Type: "stat_loans", Name: "Geliehen", icon: "ti-hand-grab", Category: catStats, Size: 1, Refresh: 300, Desc: "Offene Leihen von Betriebsmitteln, die du sehen darfst, davon überfällig", load: loadStatLoans},
 	{Type: "grafana", Name: "Grafana", icon: "ti-chart-line", Category: catStats, Size: 2, Perm: permGrafanaWidget, Config: "grafana", Single: false, Desc: "Ein Grafana-Dashboard oder einzelnes Panel (Diagramm, Kennzahl) eingebettet – Zeitraum, Aktualisierung und eine Variable wählbar; nur mit Recht „Statistik ansehen“", load: loadGrafanaWidget},
 	{Type: "vg_table", Name: "Offene Vorgänge", icon: "ti-table", Category: catLists, Size: 4, Single: true, Desc: "Alle offenen Störungen, Tickets, Wartungen und Aufgaben als Tabelle, Kacheln oder Board – wie im Leitstand nach Art, „nur überfällig“ und „ohne Zuständigen“ filterbar", load: loadOpenView},
 	{Type: "vg_timeline", Name: "Zeitstrahl", icon: "ti-timeline", Category: catLists, Size: 4, Single: true, Desc: "Offene Vorgänge mit Termin im Zeitstrahl – Termin per Ziehen verschieben, Doppelklick öffnet", load: loadNone},
@@ -94,6 +95,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "list_purchases", Name: "Offene Bestellungen", icon: "ti-truck-delivery", Category: catLists, Size: 2, Perm: permPurchaseView, Refresh: 300, Empty: "Keine offenen Bestellungen.", Desc: "Bestellvorgänge, die noch nicht abgeschlossen sind, überfällige zuerst", load: loadListPurchases},
 	{Type: "plant_watch", Name: "Anlagen-Schnellübersicht", icon: "ti-eye", Category: catLists, Size: 2, Perm: "infrastructure.view", Config: "watch", Refresh: 60, Desc: "Ampel einer Schnellübersicht – z. B. alle Trockenkammern mit NOK-Bauteilen und offenen Störungen", load: loadPlantWatch},
 	{Type: "list_gauges", Name: "Fällige Messmittel", icon: "ti-ruler-measure", Category: catLists, Size: 2, Perm: permGaugesView, Refresh: 300, Desc: "Messmittel mit abgelaufener oder bald ablaufender Kalibrierfrist", load: loadListGauges},
+	{Type: "list_loans", Name: "Offene Leihen", icon: "ti-hand-grab", Category: catLists, Size: 2, Refresh: 300, Empty: "Nichts geliehen.", Desc: "Geliehene Betriebsmittel mit Person, Teil, Menge und Termin, überfällige zuerst", load: loadListLoans},
 	{Type: "list_stock", Name: "Bestellliste", icon: "ti-shopping-cart", Category: catLists, Size: 2, Perm: "inventory.view", Refresh: 300, Desc: "Ersatzteile unter Mindestbestand mit Bestand und Lagerort", load: loadListStock},
 	{Type: "my_calendar", Name: "Mein Kalender", icon: "ti-calendar", Category: catPersonal, Size: 2, Perm: "calendar.view", Refresh: 300, Desc: "Deine nächsten 7 Tage: Schicht, Urlaub, fällige Vorgänge und Prüfpflichten", load: loadMyCalendar},
 	{Type: "shift_grid", Name: "Schichtplan", icon: "ti-calendar-week", Category: catLists, Size: 4, Perm: "shifts.view", Refresh: 600, Desc: "Der Schichtplan wie im Planer: Schichten × Tage mit den Namen, darunter Sonderdienste und Bereitschaft (mit Telefon) – Woche, Schichtmodell und Feldhöhe oben wählen", load: loadNone},
@@ -548,15 +550,15 @@ func loadChartTrend(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 // listItem: Zeile in Listen-Widgets.
 type listItem struct {
 	Icon, Kind, Title, Sub, URL, Badge, BadgeClass string
-	Origin                                         string // Herkunft als Schild (record_origin.go; "" = keins)
+	Origin                                         string      // Herkunft als Schild (record_origin.go; "" = keins)
 	OriginLogo                                     *OriginLogo // Logo des Abgleich-Profils vor dem Schild (sync_logo.go; nil = keins)
-	refType, id                                    string // für die Herkunft (ticket/fault)
-	Status                                         string // Rohstatus (Board-Spalten)
-	Who, Last, StatusText, Infra, Due, DueClass    string // Zuständig, letzte Maßnahme, Status, Anlage, Termin (widget_vorgaenge.go)
-	Sev                                            string // Zeilenklassen nach Schweregrad (sevRowClass, Farben aus highrow_style.go)
-	RowDone, RowAssign                             int    // Knöpfe „Fertigstellen“ / „Zuweisen“ wie im Leitstand (rowBtnNone/On/Off, work_row_acts.go)
-	FeedKind, FeedID                               string // Baustein „Meldungen“ (/work/<art>/<id>/feed); leer = keiner
-	Planned                                        bool   // geplant in produktionsfreier Zeit
+	refType, id                                    string      // für die Herkunft (ticket/fault)
+	Status                                         string      // Rohstatus (Board-Spalten)
+	Who, Last, StatusText, Infra, Due, DueClass    string      // Zuständig, letzte Maßnahme, Status, Anlage, Termin (widget_vorgaenge.go)
+	Sev                                            string      // Zeilenklassen nach Schweregrad (sevRowClass, Farben aus highrow_style.go)
+	RowDone, RowAssign                             int         // Knöpfe „Fertigstellen“ / „Zuweisen“ wie im Leitstand (rowBtnNone/On/Off, work_row_acts.go)
+	FeedKind, FeedID                               string      // Baustein „Meldungen“ (/work/<art>/<id>/feed); leer = keiner
+	Planned                                        bool        // geplant in produktionsfreier Zeit
 }
 
 // listOrigins setzt die Herkunft der Tickets und Störungen einer Liste (eine Abfrage je Art).
@@ -614,7 +616,7 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 			it.refType, it.id = k, id
 		}
 		it.Sev = sevRowClass(w.Priority, false) // Zeilenfarbe wie im Leitstand
-			if k != setupRef { // Rüstzeiten haben keinen Baustein
+		if k != setupRef {                      // Rüstzeiten haben keinen Baustein
 			it.FeedKind, it.FeedID = k, id
 		}
 		if until, ok := marks[id]; ok {

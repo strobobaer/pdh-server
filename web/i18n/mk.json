@@ -6955,5 +6955,9 @@
  "zurück": "вратено",
  "Bruch/Schwund": "Кршење/загуба",
  "Es werden die neuesten 500 Buchungen gezeigt.": "Се прикажуваат најновите 500 книжења.",
- "Buchungen anderer Personen siehst du einzeln nur mit dem Ausgaberecht an der Ausgabestelle.": "Книжењата на други лица поединечно ги гледате само со право на издавање на местото за издавање."
+ "Buchungen anderer Personen siehst du einzeln nur mit dem Ausgaberecht an der Ausgabestelle.": "Книжењата на други лица поединечно ги гледате само со право на издавање на местото за издавање.",
+ "Offene Leihen": "Отворени позајмици",
+ "Nichts geliehen.": "Ништо не е позајмено.",
+ "Offene Leihen von Betriebsmitteln, die du sehen darfst, davon überfällig": "Отворени позајмици на работни средства што смеете да ги гледате, од нив задоцнети",
+ "Geliehene Betriebsmittel mit Person, Teil, Menge und Termin, überfällige zuerst": "Позајмени работни средства со лице, дел, количина и термин, задоцнетите прво"
 }

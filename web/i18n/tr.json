@@ -6955,5 +6955,9 @@
  "zurück": "iade",
  "Bruch/Schwund": "Kırılma/kayıp",
  "Es werden die neuesten 500 Buchungen gezeigt.": "En yeni 500 kayıt gösteriliyor.",
- "Buchungen anderer Personen siehst du einzeln nur mit dem Ausgaberecht an der Ausgabestelle.": "Başkalarının tekil kayıtlarını yalnızca dağıtım noktasında verme yetkisiyle görürsünüz."
+ "Buchungen anderer Personen siehst du einzeln nur mit dem Ausgaberecht an der Ausgabestelle.": "Başkalarının tekil kayıtlarını yalnızca dağıtım noktasında verme yetkisiyle görürsünüz.",
+ "Offene Leihen": "Açık ödünçler",
+ "Nichts geliehen.": "Ödünç verilen yok.",
+ "Offene Leihen von Betriebsmitteln, die du sehen darfst, davon überfällig": "Görebileceğiniz açık işletme malzemesi ödünçleri, gecikenlerle birlikte",
+ "Geliehene Betriebsmittel mit Person, Teil, Menge und Termin, überfällige zuerst": "Kişi, parça, miktar ve tarihle ödünç malzemeler, gecikenler önce"
 }
