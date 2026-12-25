@@ -406,7 +406,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
 4. **KI-Zugang**, weitere Schreibzugriffe (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`).
-5. **Projektmodus B2** (braucht Entscheidung: unsichtbar oder „Im Bau“, wird gebaut?).
+5. **Projektmodus B2** (0.82.412): übrige Wege an die Bau-Sperre angeschlossen, Schalter noch verborgen
+   (`PDH_CONSTRUCTION_PREVIEW`). Vor dem Freischalten: offene Wege prüfen (Wartungsprotokoll-PDF, HMI-Liveverbindung,
+   Terminal-Formulare und `/terminal/pdh`, Entwürfe und gespeicherte Störungsanalysen, Werks-Kennzahlen).
 6. **Rückgabedatum** Betriebsmittelausgabe; **Betriebsmittel Teil 2–4** (Kurzentwurf nötig).
 7. **Protokollierung** Stufe 2–4.
 8. Kleinere Ausbaustufen: Meilensteine Paket 3, Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
