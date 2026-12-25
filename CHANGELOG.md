@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.420] – 2026-12-25
+
+### Neu
+
+- Protokoll ansehen: Grafana, n8n, code-server und Gitea sind als Quellen wählbar, als Container oder als Dienst am Server; das Widget „Fehler im Protokoll“ zählt ihre Fehler mit.
+
+### Behoben
+
+- Widget „Fehler im Protokoll“: Ein nicht eingerichtetes Nextcloud, nginx oder PostgreSQL erscheint nicht mehr unter „Nicht gelesen“.
+
+### Sicherheit
+
+- Server-Protokoll: Verschlüsselungsschlüssel (z. B. von n8n) werden vor der Anzeige unkenntlich gemacht.
+
 ## [0.82.419] – 2026-12-25
 
 ### Geändert
