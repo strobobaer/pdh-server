@@ -394,6 +394,9 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst prüfen, was schon gebaut ist.
 
+0a. **Firmenkopf und Fuß, Export Word/Excel** (Entwurf `2026-12-25-firmenkopf-fuss-design.md`, bestätigt 25.12.2026):
+    0.82.422 Kopf/Fuß firmenweit (alle vorhandenen Vorlagen, auch freigegebene, nutzen den freigegebenen Stand; Schichtplan quer),
+    0.82.423 Export nach Word und Excel. Kommt vor D9d.
 0. **Generalüberholung** (Entwurf `2026-12-25-generalueberholung-design.md`, **bestätigt 25.12.2026** samt den vier
    Empfehlungen): drei Versionen – Verbindung Wartung–Projekt, Budget, Ressourcen; Bau nach den laufenden Paketen.
 1. **D9d** Ausfüllformulare: Terminal gebaut. Server-Schnittstelle und App **freigegeben (Anwender 25.12.2026),
