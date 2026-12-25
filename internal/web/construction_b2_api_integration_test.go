@@ -348,3 +348,34 @@ func TestConstructionB2APISimilar(t *testing.T) {
 		t.Errorf("ähnliche Fälle: %s", s)
 	}
 }
+
+// Der Kasten „Stückliste“ eines freien Vorgangs nennt keine Liste einer Anlage im Bau.
+func TestConstructionB2APIBomCard(t *testing.T) {
+	e := newB2Env(t)
+	for _, p := range []string{"inventory.view", "inventory.reserve", "inventory.remove"} {
+		e.grant(e.out.uid, p, "", true)
+		e.grant(e.in.uid, p, "", true)
+	}
+	e.warm()
+	fault := e.id(`INSERT INTO faults (title, description, severity, status, infrastructure_id, created_by)
+		VALUES ('B2 Frei', '', 'low', 'detected', $1::uuid, $2::uuid) RETURNING id::text`, e.halle, e.creator)
+	bom := e.id(`INSERT INTO part_boms (name, infrastructure_id) VALUES ($1, $2::uuid) RETURNING id::text`, "B2 Geheimliste "+e.sfx, e.presse)
+	t.Cleanup(func() {
+		e.exec(`DELETE FROM part_bom_uses WHERE ref_id = $1::uuid`, fault)
+		e.exec(`DELETE FROM faults WHERE id = $1::uuid`, fault)
+		e.exec(`DELETE FROM part_boms WHERE id = $1::uuid`, bom)
+	})
+	e.exec(`INSERT INTO part_bom_uses (kind, ref_id, bom_id, bom_name, factor) VALUES ($1, $2::uuid, $3::uuid, $4, 1)`,
+		b2Kind(t), fault, bom, "B2 Geheimliste "+e.sfx)
+	e.both("Stücklisten-Kasten", "B2 Geheimliste", func(p covPerson) string {
+		return e.a.do(p, http.MethodGet, "/inventory/boms/card/fault/"+fault, "", "").Body.String()
+	})
+}
+
+func b2Kind(t *testing.T) string {
+	k, ok := bomKindOf("fault")
+	if !ok {
+		t.Fatal("Art fault unbekannt")
+	}
+	return string(k)
+}
