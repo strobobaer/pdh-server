@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.409] – 2026-12-25
+
+### Neu
+
+- Solange es etwas zu speichern gibt, ist die Taste **Speichern** im Menüband farbig hinterlegt und umrandet (neue Oberfläche).
+- Rahmen, Farben, Transparenz und ruhiges Blinken stellst du im Benutzermenü unter **Darstellung** → **Speichern-Taste** ein; **wie Firmenvorgabe** stellt die Vorgabe wieder her.
+- Die Firmenvorgabe dafür steht unter Verwaltung → Gestaltung.
+
 ## [0.82.408] – 2026-12-24
 
 ### Behoben

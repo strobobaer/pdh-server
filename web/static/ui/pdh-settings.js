@@ -249,6 +249,7 @@
     return true;
   }
   window.pdhSettings = {
+    dirty: function () { return changed().some(savable); },
     save: function () { return arranging() ? false : doSave(); },
     reset: function () {
       if (arranging()) return;

@@ -493,7 +493,9 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
   // Darstellung: am Benutzerkonto gespeichert (leer/0 = Firmenstandard)
   window.PDH_LOOK_DEFAULT = {palette: {{.Brand.ThemeID}}, font: {{.Brand.FontID}}, style: {{.Brand.StyleID}}, scale: {{.Brand.ScaleValue}}, row: 100};
   window.PDH_LOOK_SAVED = {palette: {{.Look.User.Palette}}, font: {{.Look.User.Font}}, style: {{.Look.User.Style}}, scale: {{.Look.User.Scale}}, row: {{.Look.User.Row}}};
-  window.PDH_LOOK_ALLOW = {{.Look.Allow}};
+  window.PDH_LOOK_ALLOW = {{.Look.Allow}};{{if .NewFrame}}
+  window.PDH_MARK_DEFAULT = {{.Look.MarkFirm}};
+  window.PDH_MARK_SAVED = {{.Look.Mark}};{{end}}
   window.PDH_PALETTES = {{.Brand.PaletteIDs}};
   document.documentElement.dataset.palette = {{.Look.PaletteID}};
   document.documentElement.dataset.style = {{.Look.StyleID}};
@@ -888,7 +890,16 @@ document.addEventListener('submit', function (e) {
               <span class="look-pct" id="look-row">100 %</span>
               <button type="button" class="look-step" onclick="lookRowStep(10)" aria-label="{{t "Zeilen höher"}}">+</button>
             </div>
-            <div class="look-actions">
+            {{if .NewFrame}}<details class="look-mark" data-edit-keep><summary><i class="ti ti-device-floppy"></i> {{t "Speichern-Taste"}}</summary>
+              <label><input type="checkbox" data-mark="on" onchange="lookMark('on', this.checked)"> {{t "Hervorheben, wenn zu speichern ist"}}</label>
+              <label><input type="checkbox" data-mark="line" onchange="lookMark('line', this.checked)"> {{t "Rahmen"}}</label>
+              <label><input type="checkbox" data-mark="blink" onchange="lookMark('blink', this.checked)"> {{t "Blinken"}}</label>
+              <label>{{t "Rahmenfarbe"}} <select data-mark="line_color" onchange="lookMarkColor('line_color', this.value)">{{range .Look.MarkColors}}<option value="{{.Key}}">{{t .Label}}</option>{{end}}<option value="own">{{t "Eigene Farbe"}}</option></select> <input type="color" data-mark-own="line_color" aria-label="{{t "Rahmenfarbe"}}" oninput="lookMark('line_color', this.value)"></label>
+              <label>{{t "Hintergrundfarbe"}} <select data-mark="bg_color" onchange="lookMarkColor('bg_color', this.value)">{{range .Look.MarkColors}}<option value="{{.Key}}">{{t .Label}}</option>{{end}}<option value="own">{{t "Eigene Farbe"}}</option></select> <input type="color" data-mark-own="bg_color" aria-label="{{t "Hintergrundfarbe"}}" oninput="lookMark('bg_color', this.value)"></label>
+              <label>{{t "Transparenz"}} <input type="range" min="0" max="95" data-mark="trans" oninput="lookMark('trans', +this.value)"></label>
+              <button type="button" onclick="lookMarkFirm()">{{t "wie Firmenvorgabe"}}</button>
+            </details>
+            {{end}}<div class="look-actions">
               <button type="button" onclick="lookReset()" title="{{t "Firmenstandard verwenden"}}">{{t "Standard"}}</button>
               <button type="button" class="look-save" id="look-save" onclick="lookSave()" disabled>{{t "Speichern"}}</button>
             </div>

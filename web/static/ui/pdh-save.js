@@ -214,5 +214,30 @@
     return step();
   }
 
-  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, fields: fields };
+  // ── Hervorhebung der Taste „Speichern“ (0.82.409) ──────────────
+  // Farben und Schalter kommen aus der Darstellung (pdh-app.js → mark), das Aussehen aus pdh.css.
+  var markColors = { '': 'var(--warn)', accent: 'var(--accent)', ok: 'var(--ok)', err: 'var(--err)' };
+  function mark(m) {
+    var root = document.documentElement;
+    var color = function (c) { return String(c || '').charAt(0) === '#' ? c : markColors[c || ''] || markColors['']; };
+    root.dataset.savemark = m.on ? 'on' : 'off';
+    root.dataset.savemarkLine = m.line ? 'on' : 'off';
+    root.dataset.savemarkBlink = m.blink ? 'on' : 'off';
+    root.style.setProperty('--savemark-line', color(m.line_color));
+    root.style.setProperty('--savemark-bg', color(m.bg_color));
+    root.style.setProperty('--savemark-alpha', (100 - (m.trans || 0)) + '%');
+  }
+  // gibt es etwas zu speichern? Formulare der Seiten (pdh-std.js) oder Einstellungen (pdh-settings.js)
+  function markCheck() {
+    var s = window.pdhSettings;
+    var dirty = !!document.querySelector('form[data-rec-dirty="1"]') || !!(s && s.dirty && s.dirty());
+    document.documentElement.classList.toggle('pdh-unsaved', dirty);
+  }
+  if (window.PDH_MARK_DEFAULT) {
+    var soon = function () { setTimeout(markCheck, 0); };
+    ['input', 'change', 'click', 'reset', 'submit', 'htmx:afterRequest', 'htmx:afterSwap'].forEach(function (n) { document.addEventListener(n, soon); });
+    setInterval(markCheck, 500); // Speichern und Verwerfen laufen auch ohne eigenes Ereignis
+  }
+
+  window.pdhSave = { run: run, send: send, check: check, reveal: reveal, fields: fields, mark: mark, markCheck: markCheck };
 })();

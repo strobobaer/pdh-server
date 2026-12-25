@@ -97,6 +97,7 @@ type Appearance struct {
 	FontID string
 	Scale  int
 	Row    int
+	Mark   *SaveMark // eigene Hervorhebung der Taste „Speichern“ (save_mark.go); nil = Firma
 }
 
 func (h *Handler) appearance(r *http.Request, b Branding) Appearance {
@@ -108,6 +109,9 @@ func (h *Handler) appearance(r *http.Request, b Branding) Appearance {
 			_ = h.db.QueryRow(r.Context(), `SELECT ui_palette, ui_font, ui_style, ui_scale, ui_row FROM users WHERE id = $1::uuid`, u.ID).
 				Scan(&a.User.Palette, &a.User.Font, &a.User.Style, &a.User.Scale, &a.User.Row)
 		}
+	}
+	if u := getUser(r); u.ID != "" {
+		a.Mark = h.userSaveMark(r.Context(), u.ID)
 	}
 	a.FontID = b.FontID()
 	if _, ok := uiFont(a.User.Font); ok && a.Allow {
@@ -247,7 +251,10 @@ func (h *Handler) AppearanceSaveWeb(w http.ResponseWriter, r *http.Request) {
 			row = 0
 		}
 		_, err := h.db.Exec(r.Context(), `UPDATE users SET ui_palette=$1, ui_font=$2, ui_scale=$3, ui_row=$4, ui_style=$5 WHERE id=$6::uuid`, palette, font, scale, row, style, u.ID)
-		return err
+		if err != nil {
+			return err
+		}
+		return h.storeSaveMark(r.Context(), u.ID, r.FormValue("mark"))
 	}()
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {

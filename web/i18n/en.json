@@ -6893,5 +6893,15 @@
   "Der Knopf „%s“ ist noch gesperrt.": "The button “%s” is still disabled.",
   "Siehe Meldung in der Karte.": "See the message in the card.",
   "Gespeichert": "Saved",
-  "SSH-Zugang": "SSH access"
+  "SSH-Zugang": "SSH access",
+  "Speichern-Taste": "Save button",
+  "Hervorheben, wenn zu speichern ist": "Highlight when there is something to save",
+  "Rahmen": "Border",
+  "Blinken": "Blinking",
+  "Rahmenfarbe": "Border colour",
+  "Hintergrundfarbe": "Background colour",
+  "Eigene Farbe": "Custom colour",
+  "wie Firmenvorgabe": "as company default",
+  "Warnfarbe (Standard)": "Warning colour (default)",
+  "Akzentfarbe": "Accent colour"
 }

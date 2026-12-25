@@ -6893,5 +6893,15 @@
   "Der Knopf „%s“ ist noch gesperrt.": "Копчето „%s“ сè уште е заклучено.",
   "Siehe Meldung in der Karte.": "Видете ја пораката во картичката.",
   "Gespeichert": "Зачувано",
-  "SSH-Zugang": "SSH пристап"
+  "SSH-Zugang": "SSH пристап",
+  "Speichern-Taste": "Копче „Зачувај“",
+  "Hervorheben, wenn zu speichern ist": "Истакни кога има нешто за зачувување",
+  "Rahmen": "Рамка",
+  "Blinken": "Трепкање",
+  "Rahmenfarbe": "Боја на рамката",
+  "Hintergrundfarbe": "Боја на позадината",
+  "Eigene Farbe": "Сопствена боја",
+  "wie Firmenvorgabe": "како стандардот на фирмата",
+  "Warnfarbe (Standard)": "Боја за предупредување (стандард)",
+  "Akzentfarbe": "Акцентна боја"
 }

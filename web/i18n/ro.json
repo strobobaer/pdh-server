@@ -6893,5 +6893,15 @@
   "Der Knopf „%s“ ist noch gesperrt.": "Butonul „%s” este încă blocat.",
   "Siehe Meldung in der Karte.": "Vezi mesajul din card.",
   "Gespeichert": "Salvat",
-  "SSH-Zugang": "Acces SSH"
+  "SSH-Zugang": "Acces SSH",
+  "Speichern-Taste": "Butonul „Salvează”",
+  "Hervorheben, wenn zu speichern ist": "Evidențiază când există ceva de salvat",
+  "Rahmen": "Chenar",
+  "Blinken": "Clipire",
+  "Rahmenfarbe": "Culoarea chenarului",
+  "Hintergrundfarbe": "Culoarea fundalului",
+  "Eigene Farbe": "Culoare proprie",
+  "wie Firmenvorgabe": "ca setarea companiei",
+  "Warnfarbe (Standard)": "Culoare de avertizare (implicit)",
+  "Akzentfarbe": "Culoare de accent"
 }

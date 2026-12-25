@@ -6893,5 +6893,15 @@
   "Der Knopf „%s“ ist noch gesperrt.": "“%s” düğmesi hâlâ kilitli.",
   "Siehe Meldung in der Karte.": "Karttaki iletiye bakın.",
   "Gespeichert": "Kaydedildi",
-  "SSH-Zugang": "SSH erişimi"
+  "SSH-Zugang": "SSH erişimi",
+  "Speichern-Taste": "Kaydet düğmesi",
+  "Hervorheben, wenn zu speichern ist": "Kaydedilecek bir şey varken vurgula",
+  "Rahmen": "Çerçeve",
+  "Blinken": "Yanıp sönme",
+  "Rahmenfarbe": "Çerçeve rengi",
+  "Hintergrundfarbe": "Arka plan rengi",
+  "Eigene Farbe": "Özel renk",
+  "wie Firmenvorgabe": "firma varsayılanı gibi",
+  "Warnfarbe (Standard)": "Uyarı rengi (varsayılan)",
+  "Akzentfarbe": "Vurgu rengi"
 }
