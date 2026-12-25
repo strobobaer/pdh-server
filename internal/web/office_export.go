@@ -87,6 +87,7 @@ func (h *Handler) officeDoc(ctx context.Context, q document.Q, tpl protocol.Temp
 // officeDocFrozen: ein festgeschriebener Ausdruck – mit dem Firmenkopf, der beim Festschreiben (at) freigegeben war. Vor der
 // Einführung des Firmenkopfs festgeschriebene Ausdrucke behalten Kopf und Fuß ihrer Vorlage.
 func (h *Handler) officeDocFrozen(ctx context.Context, tpl protocol.Template, d protocol.Data, st protocol.Stamp, userID string, at time.Time) (*office.Doc, error) {
+	st.AsOf = at // {today} ist der Tag des Festschreibens
 	var since time.Time
 	// 472 = Migration des Firmenkopfs; ihr Zeitpunkt ist der, ab dem an diesem Server damit gedruckt wurde.
 	err := h.db.QueryRow(ctx, `SELECT applied_at FROM schema_migrations WHERE version = 472`).Scan(&since)
@@ -197,5 +198,19 @@ func (h *Handler) formInstOffice(w http.ResponseWriter, r *http.Request, fi *for
 		h.officeFail(w, r, err)
 		return
 	}
+	if fi.State == fiVoid {
+		markVoid(doc, fi.VoidAt)
+	}
 	h.writeOffice(w, r, doc, kind, strings.TrimSuffix(formFileName(fi), ".pdf"))
+}
+
+// markVoid: ein storniertes Formular trägt den Vermerk deutlich in Kopf und Inhalt.
+func markVoid(doc *office.Doc, at *time.Time) {
+	note := "STORNIERT"
+	if at != nil {
+		note += " am " + at.In(time.Local).Format("02.01.2006")
+	}
+	mark := office.P(office.Para{Text: note, Bold: true, Size: 16, Align: "C"})
+	doc.Header = append([]office.Block{mark}, doc.Header...)
+	doc.Body = append([]office.Block{mark}, doc.Body...)
 }

@@ -21,6 +21,7 @@ import (
 	"pdh/internal/core/users"
 	"pdh/internal/modules/document"
 	"pdh/internal/modules/inventory"
+	"pdh/internal/modules/protocol"
 )
 
 // docxText: alle XML-Teile einer Word-Datei nach Namen.
@@ -160,6 +161,22 @@ func TestOfficeExportFormIntegration(t *testing.T) {
 		}
 	}
 	text, f := xlsxText(t, e.do(e.user, http.MethodGet, "/forms/instances/"+iid+"/pdf?datei=excel", nil, ""))
+	if strings.Contains(text, "STORNIERT") || strings.Contains(parts["word/header1.xml"]+parts["word/document.xml"], "STORNIERT") {
+		t.Error("Storno-Vermerk ohne Storno")
+	}
+	// Storniert: deutlicher Vermerk mit Datum in Kopf und Inhalt.
+	e.exec(`UPDATE form_instances SET state = 'void', void_reason = 'Irrtum', void_by = created_by, void_name = 'n', void_at = now() WHERE id = $1::uuid`, iid)
+	note := "STORNIERT am " + time.Now().Format("02.01.2006")
+	void := docxText(t, e.do(e.user, http.MethodGet, "/forms/instances/"+iid+"/pdf?datei=word", nil, ""))
+	for _, part := range []string{"word/header1.xml", "word/document.xml"} {
+		if !strings.Contains(void[part], note) {
+			t.Errorf("%s ohne %q", part, note)
+		}
+	}
+	voidText, vf := xlsxText(t, e.do(e.user, http.MethodGet, "/forms/instances/"+iid+"/pdf?datei=excel", nil, ""))
+	if hf, err := vf.GetHeaderFooter(vf.GetSheetList()[0]); err != nil || !strings.Contains(hf.OddHeader, note) || !strings.Contains(voidText, note) {
+		t.Errorf("Excel ohne Storno-Vermerk: %v %q", err, voidText)
+	}
 	if !strings.Contains(text, "Name *|Anna") {
 		t.Errorf("Excel-Formular: %q", text)
 	}
@@ -246,7 +263,9 @@ func TestOfficeExportShiftPlanIntegration(t *testing.T) {
 		}
 	}
 	e.exec(`INSERT INTO absences (user_id, type, status, start_date, end_date, days) VALUES ($1::uuid, 'sick', 'approved', '2026-12-17', '2026-12-17', 1)`, viewer)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM absences WHERE user_id = $1::uuid`, viewer) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM absences WHERE user_id = $1::uuid`, viewer)
+	})
 	parts := docxText(t, get(viewer, "datei=word&span=2&format=a3"))
 	for _, w := range []string{"Seher" + e.sfx, `w:orient="landscape"`, "pageBreakBefore", `w:w="23811"`} {
 		if !strings.Contains(parts["word/document.xml"], w) {
@@ -259,5 +278,24 @@ func TestOfficeExportShiftPlanIntegration(t *testing.T) {
 	}
 	if got := f.GetSheetList(); len(got) != 2 {
 		t.Errorf("je Woche ein Blatt: %v", got)
+	}
+}
+
+// Festgeschrieben: {today} und das Datum-Element nennen den Tag des Festschreibens, nicht den des Exports.
+func TestOfficeExportFrozenDayIntegration(t *testing.T) {
+	e := newProtoEnv(t)
+	tpl := protocol.Template{Name: "T", HeadMode: protocol.FrameOwn, FootMode: protocol.FrameOwn, Body: []protocol.Element{
+		{Type: protocol.ElText, Text: "Stand {today}", W: 100, H: 5}, {Type: protocol.ElDate, Y: 10, W: 40, H: 5}}}
+	at := time.Date(2020, 3, 4, 12, 0, 0, 0, time.Local)
+	doc, err := e.h.officeDocFrozen(e.ctx, tpl, protocol.Data{}, protocol.Stamp{}, "", at)
+	e.must(err)
+	var got []string
+	for _, b := range doc.Body {
+		if b.Para != nil {
+			got = append(got, b.Para.Text)
+		}
+	}
+	if strings.Join(got, "|") != "Stand 04.03.2020|04.03.2020" {
+		t.Errorf("Tag des Festschreibens fehlt: %q", got)
 	}
 }

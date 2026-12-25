@@ -29,6 +29,9 @@ func officeRenderer(t Template, d Data, s Stamp) *renderer {
 	r.fields["number_line"], r.fields["release_line"] = stampLines(s)
 	r.fields["page"] = office.PageToken
 	r.docFields()
+	if !s.AsOf.IsZero() {
+		r.fields["today"] = dateText(s.AsOf)
+	}
 	return r
 }
 

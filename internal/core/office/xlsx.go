@@ -213,8 +213,29 @@ func (s *xlsxSheet) blocks(list []Block) {
 	}
 }
 
-// columns: Spaltenzahl und -breiten eines Blatts – Spalte i jeder Tabelle steht in Spalte i.
-func columns(body []Block) []float64 {
+// columns: Spaltenzahl und -breiten eines Blatts – Spalte i jeder Tabelle steht in Spalte i. Die Breiten bestimmt der
+// Inhalt; haben Kopf oder Fuß mehr Spalten, kommen diese mit deren Breite dazu.
+func columns(body []Block, frame ...[]Block) []float64 {
+	out := bodyColumns(body)
+	have := len(out)
+	for _, b := range slices.Concat(frame...) {
+		if b.Table == nil {
+			continue
+		}
+		for i, w := range b.Table.Widths {
+			if i < have {
+				continue
+			}
+			if i >= len(out) {
+				out = append(out, 4)
+			}
+			out[i] = max(out[i], min(w/mmPerChar, 60))
+		}
+	}
+	return out
+}
+
+func bodyColumns(body []Block) []float64 {
 	var out []float64
 	total := 0.0
 	// Die Breiten bestimmen die Tabellen mit Rahmen (Daten), sonst alle Tabellen. Kopfangaben zählen nicht.
@@ -254,8 +275,39 @@ func columns(body []Block) []float64 {
 	return out
 }
 
-// margin: Seitenrand in Zoll, der die Druck-Kopf- bzw. Fußzeile samt Abstand zum Blatt aufnimmt.
-func margin(printed string) float64 {
+// printSize: Größe eines Bilds in der Druckzeile in Punkt (höchstens 70 × 25 mm).
+func printSize(img *Image) (w, h float64) {
+	f := min(1, 70/img.W, 25/img.H)
+	return img.W * f * 72 / 25.4, img.H * f * 72 / 25.4
+}
+
+// pictures setzt die Bilder zu den &G der Druckzeile ein.
+func (s *xlsxSheet) pictures(pics [3]*Image, footer bool) {
+	for i, img := range pics {
+		if img == nil || img.W <= 0 || img.H <= 0 {
+			continue
+		}
+		ext := "." + img.Ext
+		if ext == ".jpeg" {
+			ext = ".jpg"
+		}
+		w, h := printSize(img)
+		s.check(s.f.AddHeaderFooterImage(s.name, &excelize.HeaderFooterImageOptions{
+			Position: []excelize.HeaderFooterImagePositionType{excelize.HeaderFooterImagePositionLeft,
+				excelize.HeaderFooterImagePositionCenter, excelize.HeaderFooterImagePositionRight}[i],
+			File: img.Data, IsFooter: footer, Extension: ext, Width: fmt.Sprintf("%.1fpt", w), Height: fmt.Sprintf("%.1fpt", h)}))
+	}
+}
+
+// margin: Seitenrand in Zoll, der die Druck-Kopf- bzw. Fußzeile samt Bild und Abstand zum Blatt aufnimmt.
+func margin(printed string, pics [3]*Image) float64 {
+	picture := 0.0
+	for _, img := range pics {
+		if img != nil && img.W > 0 && img.H > 0 {
+			_, h := printSize(img)
+			picture = max(picture, h/72)
+		}
+	}
 	lines := 0
 	for _, code := range []string{"&C", "&R"} {
 		printed = strings.ReplaceAll(printed, code, "\x00")
@@ -265,15 +317,19 @@ func margin(printed string) float64 {
 			lines = max(lines, strings.Count(part, "\n")+1)
 		}
 	}
-	return max(0.75, 0.3+float64(lines)*0.2+0.1)
+	return max(0.75, 0.3+float64(lines)*0.2+0.1+picture)
 }
 
 // printText: Kopf oder Fuß als Druckzeile von Excel (höchstens 255 Zeichen). Erste Spalte links, letzte rechts,
-// dazwischen mittig. cut = nicht alles hat Platz gefunden.
-func printText(list []Block) (out string, cut bool) {
+// dazwischen mittig. cut = nicht alles hat Platz gefunden. Mit withImages steht je Teil das erste Bild (Logo) als &G
+// davor; pics nennt die dafür einzusetzenden Bilder.
+func printText(list []Block, withImages bool) (out string, cut bool, pics [3]*Image) {
 	var part [3][]string
 	add := func(i int, paras ...Para) {
 		for _, p := range paras {
+			if withImages && p.Image != nil && pics[i] == nil {
+				pics[i] = p.Image
+			}
 			if t := strings.TrimSpace(xmlText(p.Text)); t != "" {
 				t = strings.ReplaceAll(t, "&", "&&")
 				part[i] = append(part[i], strings.NewReplacer(PageToken, "&P", PagesToken, "&N").Replace(t))
@@ -305,6 +361,9 @@ func printText(list []Block) (out string, cut bool) {
 	length := 0
 	var b strings.Builder
 	for i, code := range []string{"&L", "&C", "&R"} {
+		if pics[i] != nil {
+			part[i] = append([]string{"&G"}, part[i]...)
+		}
 		if len(part[i]) == 0 {
 			continue
 		}
@@ -329,7 +388,7 @@ func printText(list []Block) (out string, cut bool) {
 			length += n
 		}
 	}
-	return b.String(), cut
+	return b.String(), cut, pics
 }
 
 var sheetBad = strings.NewReplacer("\\", " ", "/", " ", "?", " ", "*", " ", "[", "(", "]", ")", ":", " ", "'", " ")
@@ -386,21 +445,30 @@ func Xlsx(d *Doc) ([]byte, error) {
 		} else if _, err := f.NewSheet(p.name); err != nil {
 			return nil, err
 		}
-		s := &xlsxSheet{f: f, name: p.name, row: 1, widths: columns(p.body), styles: styles}
+		s := &xlsxSheet{f: f, name: p.name, row: 1, widths: columns(p.body, d.Header, d.Footer), styles: styles}
 		for c, w := range s.widths {
 			col, err := excelize.ColumnNumberToName(c + 1)
 			s.check(err)
 			s.check(f.SetColWidth(p.name, col, col, w))
 		}
-		header, headCut := printText(d.Header)
-		footer, footCut := printText(d.Footer)
+		header, headCut, headPics := printText(d.Header, true)
+		footer, footCut, footPics := printText(d.Footer, true)
 		s.blocks(d.Header)
 		start := s.row
 		s.blocks(p.body)
 		if footCut { // Was nicht in die Druck-Fußzeile passt, steht auch als Zellen da.
 			s.blocks(d.Footer)
+			footer, _, footPics = printText(d.Footer, false) // das Bild steht dann schon in den Zellen
+		}
+		// Die Kopfangaben stehen als Zellen oben; gedruckt werden sie aus der Druck-Kopfzeile, nicht doppelt. Passen sie dort
+		// nicht hin, druckt Excel die Zellen mit (samt Logo).
+		ownArea := header != "" && !headCut && start > 1 && s.row > start
+		if !ownArea {
+			header, _, headPics = printText(d.Header, false)
 		}
 		s.check(f.SetHeaderFooter(p.name, &excelize.HeaderFooterOptions{OddHeader: header, OddFooter: footer}))
+		s.pictures(headPics, false)
+		s.pictures(footPics, true)
 		orient, size, fitW, fitH, yes := "portrait", 9, 1, 0, true
 		if d.Landscape {
 			orient = "landscape"
@@ -409,11 +477,10 @@ func Xlsx(d *Doc) ([]byte, error) {
 			size = 8
 		}
 		s.check(f.SetPageLayout(p.name, &excelize.PageLayoutOptions{Orientation: &orient, Size: &size, FitToWidth: &fitW, FitToHeight: &fitH}))
-		edge, side, top, bottom := 0.3, 0.6, margin(header), margin(footer)
+		edge, side, top, bottom := 0.3, 0.6, margin(header, headPics), margin(footer, footPics)
 		s.check(f.SetPageMargins(p.name, &excelize.PageLayoutMarginsOptions{Left: &side, Right: &side, Header: &edge, Footer: &edge, Top: &top, Bottom: &bottom}))
 		s.check(f.SetSheetProps(p.name, &excelize.SheetPropsOptions{FitToPage: &yes}))
-		// Die Kopfangaben stehen als Zellen oben; gedruckt werden sie aus der Druck-Kopfzeile, nicht doppelt.
-		if header != "" && !headCut && start > 1 && s.row > start {
+		if ownArea {
 			last, err := excelize.ColumnNumberToName(len(s.widths))
 			s.check(err)
 			s.check(f.SetDefinedName(&excelize.DefinedName{Name: "_xlnm.Print_Area", Scope: p.name,

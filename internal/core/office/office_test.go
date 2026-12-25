@@ -3,9 +3,14 @@ package office
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"encoding/xml"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -211,5 +216,93 @@ func TestXlsxPrintMargins(t *testing.T) {
 	m, err := f.GetPageMargins(f.GetSheetList()[0])
 	if err != nil || m.Top == nil || *m.Top < 1.9 {
 		t.Fatalf("oberer Rand fasst acht Kopfzeilen nicht: %v %v", m.Top, err)
+	}
+}
+
+// Kopf und Fuß mit mehr Spalten als der Inhalt: kein Absturz, jede Spalte hat eine Breite.
+func TestXlsxFrameWiderThanBody(t *testing.T) {
+	frame := func(n int) []Block {
+		tb := &Table{}
+		var cells []Cell
+		for i := range n {
+			tb.Widths = append(tb.Widths, 40)
+			cells = append(cells, T(fmt.Sprintf("Rahmenzelle %d-%d", n, i)))
+		}
+		tb.Rows = []Row{{Cells: cells}}
+		return []Block{{Table: tb}}
+	}
+	grid := Block{Table: &Table{Grid: true, Widths: []float64{60, 60}, Rows: []Row{{Cells: []Cell{T("a"), T("b")}}}}}
+	for name, body := range map[string][]Block{"Absatz": {P(Para{Text: "Inhalt"})}, "Tabelle": {grid}} {
+		data, err := Xlsx(&Doc{Title: "T", Header: frame(3), Body: body, Footer: []Block{frame(4)[0], P(Para{Text: strings.Repeat("lang ", 80)})}})
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		f, err := excelize.OpenReader(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		sheet := f.GetSheetList()[0]
+		for _, col := range []string{"A", "B", "C", "D"} {
+			if w, _ := f.GetColWidth(sheet, col); w < 4 {
+				t.Errorf("%s: Spalte %s ist %v breit", name, col, w)
+			}
+		}
+		if h, _ := f.GetRowHeight(sheet, 1); h > 60 {
+			t.Errorf("%s: Kopfzeile ist %v Punkt hoch", name, h)
+		}
+		f.Close()
+	}
+}
+
+// WebP (als Foto erlaubt) kennen Word und Excel nicht: wird als PNG eingebettet.
+func TestLoadImageWebP(t *testing.T) {
+	raw, err := base64.StdEncoding.DecodeString("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "foto.webp")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	img := LoadImage(path, 20, 20)
+	if img == nil || img.Ext != "png" || !bytes.HasPrefix(img.Data, []byte("\x89PNG")) {
+		t.Fatalf("WebP nicht nach PNG gewandelt: %+v", img)
+	}
+	d := &Doc{Title: "T", Body: []Block{P(Para{Image: img})}}
+	if _, err := Xlsx(d); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Docx(d); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Das Logo des Kopfs kommt mit aufs Papier: als Bild in der Druck-Kopfzeile.
+func TestXlsxPrintLogo(t *testing.T) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 40, 20))); err != nil {
+		t.Fatal(err)
+	}
+	logo := &Image{Data: buf.Bytes(), Ext: "png", W: 40, H: 20}
+	head := []Block{{Table: &Table{Widths: []float64{60, 60}, Rows: []Row{{Cells: []Cell{{Paras: []Para{{Image: logo}}}, T("Firma")}}}}}}
+	body := []Block{{Sheet: "a"}, P(Para{Text: "x"}), {Sheet: "b"}, P(Para{Text: "y"})}
+	data, err := Xlsx(&Doc{Title: "T", Header: head, Body: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := unzip(t, data)
+	for _, sheet := range []string{"xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"} {
+		if !strings.Contains(parts[sheet], "legacyDrawingHF") || !strings.Contains(parts[sheet], "&amp;L&amp;G") {
+			t.Errorf("%s: Logo fehlt in der Druck-Kopfzeile", sheet)
+		}
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	// 20 mm Logo ≈ 0,8 Zoll über dem Inhalt.
+	if m, err := f.GetPageMargins("a"); err != nil || m.Top == nil || *m.Top < 1.1 {
+		t.Errorf("oberer Rand fasst das Logo nicht: %v %v", m.Top, err)
 	}
 }
