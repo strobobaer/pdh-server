@@ -376,7 +376,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.409 (Produktionszeit Pakete 1–4, Bäume, Speichern-Taste, Bildschirmschoner-Wahl, Auto-Logout).
+- **`main`:** 0.82.410 (Produktionszeit Pakete 1–4, Bäume, Speichern-Taste, Bildschirmschoner-Wahl, Auto-Logout).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.395. Das Update auf 0.82.384 wurde zurückgesetzt, weil ein falsch
   gespeicherter Server-Port (443) den Start verhinderte; der Port steht wieder auf 8090. Domain ist **pipi.online**
   (`pipi.online`, `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
@@ -390,7 +390,9 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
   den Server-Einstellungen holen, danach im Tunnel „Origin Server Name“ setzen und „No TLS Verify“ ausschalten.
   Solange zeigt das PDH noch auf `cloud.strobl-home.net`, der Nextcloud-Abgleich schlägt fehl.
 - `mqtt.pipi.online`: Tunnelziel muss `http://localhost:8093` sein (nicht https).
-- Gitea unter `/git/` ist von außen nicht erreichbar; `git.pipi.online` hat der Anwender vorerst abgelehnt.
+- Gitea unter `/git/`: Die nginx-Einbindung ging beim Zertifikatslauf verloren (im Programm behoben, 0.82.410);
+  auf `pipi` fehlen bis dahin die Include-Zeile in `pdh.conf` und in `/etc/gitea/app.ini` die neue Adresse
+  (Anwender führt beides aus, danach `https://home.pipi.online/git/` prüfen). `git.pipi.online` abgelehnt.
 - Der MCP-Server „pdh“ zeigt noch auf `pdh.strobl-home.net` (kein DNS mehr).
 - **Gemeldeter Fehler:** Cloudflare-Tunnel, „Speichern“ im Menüband speichert nicht (klassischer Knopf schon).
   Lokal mit 0.82.386 nicht nachstellbar; vom Anwender fehlen Feld und Meldung der Statusleiste.
@@ -416,9 +418,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Bau nach den Produktionszeit-Paketen.
 11. **Grafana: „geplant“ getrennt zählen** (Rest aus Produktionszeit, 0.82.400): Ansichten und Dashboards zählen
     gekennzeichnete Störungen, Tickets und Aufgaben noch als offen; braucht eine neue Migration nach 463.
-12. **Offene Fragen Baum (0.82.404/405):** Knopf „Alle aufklappen“ entfernen? Eigene Übersicht für Rollen,
+12. **Offene Frage Baum (0.82.404/405):** Eigene Übersicht für Rollen,
     Abgleich-Profile und Design-Bibliothek (starten heute direkt bearbeitbar)?
-13. **Meldung bei „Feldsätze“/„Historie“ auf der Benutzerseite** (Anwender 24.12.2026): Wortlaut fehlt.
+13. **Meldung bei „Feldsätze“/„Historie“ auf der Benutzerseite** (Anwender 24.12.2026): Lokal nicht nachstellbar; Bildschirmfoto, Gerät und Browser fehlen.
 
 Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
 `/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).
