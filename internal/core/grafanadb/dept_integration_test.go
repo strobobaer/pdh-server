@@ -103,6 +103,7 @@ func TestDeptReaderSeesOwnDepartment(t *testing.T) {
 		{`SELECT count(*) FROM stat.faults WHERE asset_name LIKE 'abt-%'`, 2, 4},
 		{`SELECT count(*) FROM stat.downtimes WHERE asset_name LIKE 'abt-%'`, 2, 4},
 		{`SELECT round(sum(production_min)) FROM stat.downtimes_production WHERE asset_name LIKE 'abt-%'`, 120, 240},
+		{`SELECT round(sum(production_min)) FROM stat.downtimes_planned WHERE asset_name LIKE 'abt-%'`, 120, 240},
 		{`SELECT count(*) FROM stat.faults_production WHERE asset_name LIKE 'abt-%'`, 2, 4},
 		{`SELECT count(*) FROM stat.tickets_production WHERE asset_name LIKE 'abt-%'`, 2, 4},
 		{`SELECT count(*) FROM stat.faults WHERE department_name IN ('abt-fremd', 'ohne Abteilung')`, 0, -1},

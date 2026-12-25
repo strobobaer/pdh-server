@@ -105,6 +105,7 @@ type terminalPage struct {
 	SetupAgo       []terminalChoice
 	SetupDur       []terminalChoice
 	Down           terminalDown      // Stillstand (Neu: Kachel, Stillstand: Seite; terminal_downtime.go)
+	StopAsk        []plannedStopQuestion // „Steht die Anlage jetzt?“ (planned_stop_terminal.go)
 	Report         terminalReport    // Meldeseiten Störung/Ticket (terminal_report.go)
 	Pick           terminalPick      // Rüsten: Anlagenwahl (Meldeseiten: Report.Pick)
 	SaverSlides    bool              // Schoner spielt die Folien (Gerätesitzung, Einstellung saver_slides)
@@ -155,6 +156,7 @@ func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Get("/terminal/stillstand", h.terminalFnRoute("stillstand", h.TerminalStillstandPage))
 	r.Post("/terminal/stillstand/start", h.terminalFnRoute("stillstand", h.TerminalStillstandStart))
 	r.Post("/terminal/stillstand/finish", h.terminalFnRoute("stillstand", h.TerminalStillstandFinish))
+	r.Post("/terminal/geplanter-stillstand", h.terminalFnRoute("stillstand", h.TerminalPlannedStop))
 	r.Get("/terminal/stoerung", h.terminalFnRoute("stoerung", h.TerminalReportPage("fault")))
 	r.Post("/terminal/stoerung", h.terminalFnRoute("stoerung", h.TerminalReportSubmit("fault")))
 	r.Get("/terminal/ticket", h.terminalFnRoute("ticket", h.TerminalReportPage("ticket")))
@@ -460,6 +462,9 @@ func (h *Handler) terminalGate(w http.ResponseWriter, r *http.Request, mode stri
 	}
 	nb, _ := json.Marshal(notify)
 	p.CardNotify = string(nb)
+	if r.Method == http.MethodGet && mode != "schoner" && p.Fn.Stillstand {
+		p.StopAsk = h.terminalStopQuestions(r, uid, infra, name)
+	}
 	return p, true
 }
 

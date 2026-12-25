@@ -1425,6 +1425,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/records/{refType}/{id}/reopen", h.RecordReopenFormWeb)
 	r.Post("/records/{refType}/{id}/reopen", h.RecordReopenWeb)
 	r.Post("/records/{refType}/{id}/planned", h.RecordPlannedWeb)
+	h.plannedStopRoutes(r) // geplanter Stillstand bei Wartung und Aufgabe (planned_stop.go)
 	r.Post("/records/{refType}/{id}/open-again", h.RecordOpenAgainWeb) // erledigt, nicht archiviert (record_open_again.go)
 	r.Get("/directory", h.DirectoryPage)
 	// Feldsaetze (gemeinsames System fuer alle Module)

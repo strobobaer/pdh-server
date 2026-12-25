@@ -326,7 +326,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(sum(production_min), 0) / 60.0 AS \"Produktionszeit\", COALESCE(sum(duration_min), 0) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at)"
+          "rawSql": "SELECT COALESCE(sum(production_min), 0) / 60.0 AS \"Produktionszeit\", COALESCE(sum(duration_min), 0) / 60.0 AS \"Nach Uhrzeit\", COALESCE(sum(production_min) FILTER (WHERE planned), 0) / 60.0 AS \"davon geplant\", COALESCE(sum(production_min) FILTER (WHERE NOT planned), 0) / 60.0 AS \"davon ungeplant\" FROM stat.downtimes_planned WHERE $__timeFilter(started_at)"
         }
       ],
       "description": "Oben die Produktionszeit, darunter die Dauer nach Uhrzeit."

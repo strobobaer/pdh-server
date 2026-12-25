@@ -1,0 +1,35 @@
+{{/* Geplanter Stillstand (planned_stop.go): Karte „Anlage steht dafür“ der Detailseite von Wartung und Aufgabe.
+     Die Fragen „Steht die Anlage jetzt?“ / „Läuft sie wieder?“ zeigt pdh-planstop.js; data-planstop-ref nennt den
+     Vorgang. Die Knöpfe hier sind der Weg ohne Skript und für später. */}}
+{{define "planned-stop-card"}}{{with .}}
+<div class="card" data-planstop-ref="{{.Ref}}">
+  <div class="card-title"><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{t "Anlage steht dafür"}}</div>
+  {{if .Has}}<p style="font-size:13px;margin:0 0 8px">{{t "Geplanter Stillstand"}}: <b>{{.Range}}</b></p>
+  {{else}}<p style="font-size:13px;color:var(--muted);margin:0 0 8px">{{t "Kein Stillstand geplant."}}</p>{{end}}
+  {{if .Running}}<p style="font-size:13px;margin:0 0 8px;color:var(--err)">{{t "Die Anlage steht seit %s." .Since}}</p>{{end}}
+  {{if .OtherSince}}<p style="font-size:13px;margin:0 0 8px;color:var(--warn)">{{t "An dieser Anlage läuft schon ein Stillstand (seit %s)." .OtherSince}}</p>{{end}}
+  {{if .MayStart}}<form method="post" action="{{.Base}}/start" style="margin:0 0 8px"><input type="hidden" name="answer" value="yes"><button type="submit" class="btn btn-small"><i class="ti ti-player-play" aria-hidden="true"></i> {{t "Stillstand jetzt beginnen"}}</button></form>{{end}}
+  {{if .MayFinish}}<form method="post" action="{{.Base}}/end" style="margin:0 0 8px"><input type="hidden" name="answer" value="yes"><button type="submit" class="btn btn-small btn-primary"><i class="ti ti-check" aria-hidden="true"></i> {{t "Anlage läuft wieder"}}</button></form>{{end}}
+  {{if .MayEdit}}{{if .HasInfra}}
+  <details>
+    <summary style="cursor:pointer;font-size:13px">{{if .Has}}{{t "Zeitraum ändern"}}{{else}}{{t "Stillstand planen"}}{{end}}</summary>
+    <form method="post" action="{{.Base}}/period" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px">
+      <input type="hidden" name="on" value="1">
+      <label class="form-group" style="margin:0"><span class="form-label">{{t "Von"}}</span><input type="datetime-local" name="from" class="form-input" value="{{.FromISO}}" required></label>
+      <label class="form-group" style="margin:0"><span class="form-label">{{t "Bis"}}</span><input type="datetime-local" name="to" class="form-input" value="{{.ToISO}}" required></label>
+      <button type="submit" class="btn btn-primary btn-small">{{t "Speichern"}}</button>
+    </form>
+    {{if .Has}}<form method="post" action="{{.Base}}/period" style="margin-top:8px"><button type="submit" class="btn btn-small">{{t "Planung entfernen"}}</button></form>{{end}}
+  </details>
+  {{else}}<p style="font-size:12px;color:var(--muted);margin:0">{{t "Ohne Anlage gibt es keinen Stillstand – bitte zuerst die Anlage eintragen."}}</p>{{end}}{{end}}
+</div>{{end}}{{end}}
+
+{{/* Anlagenseite: kommende und laufende geplante Stillstände samt Unteranlagen. */}}
+{{define "planned-stop-list"}}{{if .}}
+<div class="card" id="infra-planned-stops">
+  <div class="card-title"><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{t "Geplante Stillstände"}}</div>
+  {{range .}}<div class="li"><div class="li-text">
+    <div class="li-title"><a href="{{.URL}}">{{.Title}}</a></div>
+    <div class="li-sub">{{.Range}} · {{t .Label}} · {{.InfraName}}</div>
+  </div></div>{{end}}
+</div>{{end}}{{end}}

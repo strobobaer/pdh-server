@@ -58,7 +58,7 @@
 
 <div class="md-grid">
   <div>
-    {{if .Task.IsOpen}}
+    {{template "planned-stop-card" .Stop}}{{if .Task.IsOpen}}
     <div class="card md-do">
       <div class="md-do-text">
         <b>Wartung durchführen</b>

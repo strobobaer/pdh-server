@@ -258,14 +258,20 @@ func TestCalendarSavedPrefGetsPlanned(t *testing.T) {
 	if !d.Show["maintenance_planned"] {
 		t.Error("gemerkte Auswahl mit „Wartungen“: „Wartungstermine“ fehlt")
 	}
-	f.h.setUserPref(ctx, f.viewAll, "calendar", "show=maintenance&pv=2")
+	f.h.setUserPref(ctx, f.viewAll, "calendar", "show=maintenance&pv=3")
 	d = f.h.buildCalendar(f.asUser(f.viewAll, f.roleView, "/calendar"), nil)
 	if d.Show["maintenance_planned"] {
 		t.Error("bewusst abgewählte „Wartungstermine“ wieder eingeschaltet")
 	}
 	f.h.buildCalendar(f.asUser(f.viewAll, f.roleView, "/calendar?set=1&show=maintenance"), nil)
-	if p := f.h.userPref(ctx, f.viewAll, "calendar"); !strings.Contains(p, "pv=2") {
-		t.Errorf("Merken ohne pv=2: %q", p)
+	if p := f.h.userPref(ctx, f.viewAll, "calendar"); !strings.Contains(p, "pv="+calPrefVersion) {
+		t.Errorf("Merken ohne pv=%s: %q", calPrefVersion, p)
+	}
+	// Stand „2“ (ohne die Ebene „Geplante Stillstände“): sie kommt einmal dazu
+	f.h.setUserPref(ctx, f.viewAll, "calendar", "show=maintenance&pv=2")
+	d = f.h.buildCalendar(f.asUser(f.viewAll, f.roleView, "/calendar"), nil)
+	if !d.Show["planned_stop"] || d.Show["maintenance_planned"] {
+		t.Errorf("Stand 2: %v", d.Show)
 	}
 }
 

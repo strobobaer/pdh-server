@@ -890,6 +890,9 @@ var gateRules = []gateRule{
 	gr(wPost, "faults.planned", "fault", false, `^/records/fault`+gID+`/planned$`),
 	gr(wPost, "tickets.planned", "ticket", false, `^/records/ticket`+gID+`/planned$`),
 	gr(wPost, "tasks.planned", "task", false, `^/records/task`+gID+`/planned$`),
+	// Zeitraum „Anlage steht dafür“ (planned_stop.go); die Antworten prüft der Handler am Recht der Anlage
+	gr(wPost, "maintenance.edit", "maintenance_task", false, `^/planned-stop/maintenance`+gID+`/period$`),
+	gr(wPost, "tasks.edit", "task", false, `^/planned-stop/task`+gID+`/period$`),
 	// ── Erledigte Störung oder Aufgabe wieder öffnen (record_open_again.go): wie der Status am Ticket ──
 	gr(wPost, "faults.edit", "fault", true, `^/records/fault`+gID+`/open-again$`),
 	gr(wPost, "tasks.edit", "task", true, `^/records/task`+gID+`/open-again$`),

@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.414] – 2026-12-25
+
+### Neu
+
+- Bei Wartungen und Aufgaben planst du mit **Anlage steht dafür** einen Stillstand mit Beginn und Ende.
+- Geplante Stillstände stehen auf der Anlagenseite und im Kalender (Ebene **Geplante Stillstände**).
+- Beim Arbeitsbeginn fragt PDH „Steht die Anlage jetzt?“, nach dem Abschluss „Läuft sie wieder?“ – bei Ja beginnt bzw. endet ein echter Stillstand, auch am Terminal.
+- Stillstandsauswertung, Infobildschirm und Grafana zeigen geplante und ungeplante Stillstände getrennt.
+
 ## [0.82.410] – 2026-12-25
 
 ### Geändert
