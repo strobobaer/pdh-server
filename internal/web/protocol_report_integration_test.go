@@ -290,3 +290,125 @@ func TestProtocolReportWidgetAndPagesIntegration(t *testing.T) {
 		}
 	}
 }
+
+// Trigger mit Abteilung: Berichte nur, wenn ihr Bereich ganz in der Abteilung liegt.
+func TestProtocolReportTriggerDeptIntegration(t *testing.T) {
+	f := newReportFixture(t)
+	parent := f.dept("RepEltern")
+	f.exec(`UPDATE departments SET parent_id = $2::uuid WHERE id = $1::uuid`, f.deptA, parent)
+	t.Cleanup(func() { f.exec(`UPDATE departments SET parent_id = NULL WHERE id = $1::uuid`, f.deptA) })
+	free := f.infra("RepOhneAbteilung ", "", "")
+	report := func(scope, id string) *protocol.Protocol {
+		pid, err := f.h.createReportProtocolBy(f.req(f.boss, "POST", "/", url.Values{}), f.week(scope, id))
+		f.must(err)
+		return f.get(pid)
+	}
+	company := report(scopeCompany, "")
+	for _, c := range []struct {
+		name  string
+		p     *protocol.Protocol
+		dept  string
+		match bool
+	}{
+		{"eigene Abteilung", report(scopeDepartment, f.deptA), f.deptA, true},
+		{"Elternabteilung", report(scopeDepartment, f.deptA), parent, true},
+		{"andere Abteilung", report(scopeDepartment, f.deptA), f.deptB, false},
+		{"Unternehmen", company, f.deptA, false},
+		{"Unternehmen ohne Filter", company, "", true},
+		{"Anlage der Abteilung", report(scopeInfra, f.infraA), f.deptA, true},
+		{"Anlage ohne Abteilung", report(scopeInfra, free), f.deptA, false},
+	} {
+		got, err := f.h.protoTriggerMatches(f.ctx, protoTrigger{DeptID: c.dept}, protoEvent{CreatedAt: time.Now()}, c.p)
+		f.must(err)
+		if got != c.match {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}
+
+func TestProtocolReportSightRulesIntegration(t *testing.T) {
+	f := newReportFixture(t)
+	see := func(r *http.Request, x protocol.Record) bool {
+		v, err := f.h.recordsVisible(r, []protocol.Record{x})
+		f.must(err)
+		return v[0]
+	}
+	req := func(uid string) *http.Request { return f.req(uid, "GET", "/", nil) }
+	const goneID = "00000000-0000-7000-8000-000000000001"
+
+	// gelöschte Cybersecurity-Pflicht nur mit infrastructure.cyber
+	view := f.person("rview", f.deptA, "infrastructure.view")
+	cyber := f.person("rcyber", f.deptA, "infrastructure.view", permInfraCyber)
+	f.warm()
+	ob := protocol.Record{RefType: recObligationCyber, ID: goneID, InfraID: f.infraA}
+	if a, b := see(req(view), ob), see(req(cyber), ob); a || !b {
+		t.Errorf("Cyber-Pflicht: ohne Recht %v, mit Recht %v", a, b)
+	}
+	ob.RefType = recObligation
+	if !see(req(view), ob) {
+		t.Error("gelöschte Pflicht ohne Cyber unsichtbar")
+	}
+	if see(req(f.clerk), ob) {
+		t.Error("gelöschte Pflicht ohne Recht auf Pflichten sichtbar")
+	}
+
+	// Administrator mit Stammabteilung: beteiligt gilt nur innerhalb der Grenze
+	admin := f.user("radm", "admin", false)
+	f.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, admin, f.deptA)
+	f.exec(`UPDATE faults SET assigned_to = $2::uuid WHERE id = ANY($1::uuid[])`, []string{f.faultA, f.faultB}, admin)
+	f.setting("rights.admin_home", "on")
+	f.warm()
+	clear := func() {
+		adminHomeCacheClear()
+		adminHomeModeCache.Lock()
+		adminHomeModeCache.val = ""
+		adminHomeModeCache.Unlock()
+	}
+	clear()
+	t.Cleanup(clear)
+	// wie nach der Anmeldung: die handelnde Person steht im Kontext
+	asAdmin := func() *http.Request {
+		r := req(admin)
+		return r.WithContext(adminActorCtx(r, getUser(r)))
+	}
+	// gelöschter Vorgang: die Anlage muss in der Abteilungssicht liegen
+	aufgabe := protocol.Record{RefType: "task", ID: goneID, InfraID: f.infraB}
+	if see(asAdmin(), aufgabe) {
+		t.Error("gelöschte Aufgabe fremder Abteilung sichtbar")
+	}
+	aufgabe.InfraID = f.infraA
+	if !see(asAdmin(), aufgabe) {
+		t.Error("gelöschte Aufgabe eigener Abteilung unsichtbar")
+	}
+	if see(asAdmin(), protocol.Record{RefType: "fault", ID: f.faultB, InfraID: f.infraB}) {
+		t.Error("Administrator sieht fremde Störung über Beteiligung")
+	}
+	if !see(asAdmin(), protocol.Record{RefType: "fault", ID: f.faultA, InfraID: f.infraA}) {
+		t.Error("Administrator sieht eigene Störung nicht")
+	}
+
+	// innerhalb einer Anfrage wird nur einmal geprüft, eine neue prüft neu
+	eigen := protocol.Record{RefType: "fault", ID: f.faultA, InfraID: f.infraA}
+	cached := f.h.withReportCache(req(f.clerk))
+	before := see(cached, eigen)
+	f.exec(`UPDATE faults SET infrastructure_id = $2::uuid, assigned_to = NULL WHERE id = $1::uuid`, f.faultA, f.infraB)
+	if again, fresh := see(cached, eigen), see(req(f.clerk), eigen); !before || !again || fresh {
+		t.Errorf("Zwischenspeicher je Anfrage: %v %v %v", before, again, fresh)
+	}
+}
+
+// Das Widget zeigt auch ältere Entwürfe, wenn die neuesten nicht sichtbar sind.
+func TestProtocolReportWidgetFiltersBeforeCutIntegration(t *testing.T) {
+	f := newReportFixture(t)
+	own, err := f.h.createReportProtocolBy(f.req(f.clerk, "POST", "/", url.Values{}), f.week(scopeDepartment, f.deptA))
+	f.must(err)
+	for range 65 {
+		_, err := f.h.createReportProtocolBy(f.req(f.boss, "POST", "/", url.Values{}), f.week(scopeDepartment, f.deptB))
+		f.must(err)
+	}
+	v, err := loadListProtocols(f.h, f.req(f.clerk, "GET", "/", nil).Context(), f.clerk, WidgetInstance{}, nil)
+	f.must(err)
+	if !slices.ContainsFunc(v.([]listItem), func(it listItem) bool { return strings.HasSuffix(it.URL, own) }) {
+		t.Errorf("eigener Entwurf fehlt: %d Einträge", len(v.([]listItem)))
+	}
+}

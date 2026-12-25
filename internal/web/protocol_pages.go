@@ -242,6 +242,8 @@ func (h *Handler) protocolList(w http.ResponseWriter, r *http.Request, msg, errM
 	if err != nil {
 		d.Err = h.errText(r, err)
 	}
+	r = h.withReportCache(r)
+	h.reportPrewarm(r, list)
 	for _, p := range list {
 		if len(d.Rows) == protoShowLimit {
 			d.More = true

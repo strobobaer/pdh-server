@@ -400,8 +400,16 @@ func (h *Handler) protoTriggerMatches(ctx context.Context, t protoTrigger, ev pr
 		return false, err
 	}
 	var depts []string
+	// Berichte: nur, wenn ihr Bereich ganz in der Abteilung liegt – sonst bekäme sie
+	// Vorgänge anderer Abteilungen. Das ganze Unternehmen nie.
+	if p != nil && p.Kind.Report() {
+		if depts, err = h.reportScopeDepts(ctx, p.SubjectType, p.SubjectID); err != nil {
+			return false, err
+		}
+		return len(depts) > 0 && !slices.ContainsFunc(depts, func(d string) bool { return !slices.Contains(sub, d) }), nil
+	}
 	switch {
-	case p != nil && (p.Kind == protocol.KindTime || p.Kind.Report()):
+	case p != nil && p.Kind == protocol.KindTime:
 		for _, g := range p.DeptGroups {
 			depts = append(depts, g...)
 		}

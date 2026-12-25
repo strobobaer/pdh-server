@@ -40,6 +40,8 @@ type reportSel struct {
 const (
 	recPlan       = "maintenance_plan" // geplanter Termin aus dem Jahresplan
 	recObligation = "infra_obligation"
+	// Cybersecurity-Pflicht: auch nach dem Löschen nur mit infrastructure.cyber
+	recObligationCyber = "infra_obligation_cyber"
 
 	protoMaxRecords = 2000
 	reportMaxDays     = 92
@@ -129,98 +131,244 @@ var recordTables = map[string]struct {
 	"downtime":         {"downtimes", "downtime", []string{permDowntimeView, permDowntimeEdit}},
 }
 
+// reportCache: Ergebnisse der Sichtprüfung für die Dauer einer lesenden Anfrage (Liste,
+// Widget) – dieselben Vorgänge stehen in vielen Berichten.
+type reportCache struct {
+	seen    map[protocol.Record]bool
+	decided map[string]bool // Art, Anlage und Abteilungen: Recht bzw. Abteilungsgrenze
+	sight   map[string]bool // Protokoll
+}
+
+type reportCacheKey struct{}
+
+func newReportCache() *reportCache {
+	return &reportCache{seen: map[protocol.Record]bool{}, decided: map[string]bool{}, sight: map[string]bool{}}
+}
+
+// withReportCache: nur für lesende Wege – nach einer Änderung muss neu geprüft werden.
+func (h *Handler) withReportCache(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), reportCacheKey{}, newReportCache()))
+}
+
+func reportCacheOf(r *http.Request) *reportCache {
+	if c, ok := r.Context().Value(reportCacheKey{}).(*reportCache); ok {
+		return c
+	}
+	return newReportCache()
+}
+
+// reportPrewarm prüft die Vorgänge vieler Berichte in einem Zug. Ein Fehler zeigt sich
+// bei der Prüfung je Bericht noch einmal und wird dort gemeldet.
+func (h *Handler) reportPrewarm(r *http.Request, list []*protocol.Protocol) {
+	var recs []protocol.Record
+	for _, p := range list {
+		if p.Kind.Report() {
+			recs = append(recs, p.Records...)
+		}
+	}
+	if len(recs) > 0 {
+		_, _ = h.recordsVisible(r, recs)
+	}
+}
+
 // recordsVisible: welche dieser Vorgänge darf die Person sehen? Abteilung und
 // Bau-Sperre (sightCond bzw. obligationSight) und das Ansichtsrecht der Art in den
-// Abteilungen des Vorgangs; Beteiligte brauchen das Recht nicht. Ein gelöschter
-// Vorgang zählt nach seiner festgehaltenen Anlage.
+// Abteilungen des Vorgangs; Beteiligte brauchen das Recht nicht (ein Administrator mit
+// Stammabteilung nur innerhalb dieser). Ein gelöschter Vorgang zählt nach seiner
+// festgehaltenen Anlage.
 func (h *Handler) recordsVisible(r *http.Request, recs []protocol.Record) ([]bool, error) {
-	ctx := r.Context()
-	out := make([]bool, len(recs))
-	byType := map[string][]int{}
-	for i, x := range recs {
-		byType[x.RefType] = append(byType[x.RefType], i)
+	cache := reportCacheOf(r)
+	byType := map[string][]protocol.Record{}
+	queued := map[protocol.Record]bool{}
+	for _, x := range recs {
+		if _, ok := cache.seen[x]; !ok && !queued[x] {
+			queued[x] = true
+			byType[x.RefType] = append(byType[x.RefType], x)
+		}
 	}
-	cs := h.constructionSight(r)
-	scope := h.requestScope(r)
-	uid := getUser(r).ID
-	decided := map[string]bool{}
 	for ref, list := range byType {
-		ids := make([]string, len(list))
-		for n, i := range list {
-			ids[n] = recs[i].ID
+		var err error
+		if ref == recObligation || ref == recObligationCyber {
+			err = h.obligationsVisible(r, cache, ref, list)
+		} else {
+			err = h.workVisible(r, cache, ref, list)
 		}
-		if ref == recObligation {
-			cond, args, ok := h.obligationSight(r, "o", 1)
-			if !ok {
-				continue
-			}
-			seen, err := h.idFlags(ctx, `SELECT o.id::text, COALESCE((`+cond+`), false) FROM infra_obligations o WHERE o.id = ANY($1::uuid[])`,
-				append([]any{ids}, args...)...)
-			if err != nil {
-				return nil, err
-			}
-			for _, i := range list {
-				v, exists := seen[recs[i].ID]
-				out[i] = v || !exists && !cs.Locked(recs[i].InfraID) && (scope == nil || scope.All)
-			}
-			continue
-		}
-		t, known := recordTables[ref]
-		if !known {
-			continue
-		}
-		cond, args := sightCond(scope, t.scope, "r", 1)
-		if cond == "" {
-			cond = "true"
-		}
-		seen, err := h.idFlags(ctx, `SELECT r.id::text, COALESCE((`+cond+`), false) FROM `+t.table+` r WHERE r.id = ANY($1::uuid[])`,
-			append([]any{ids}, args...)...)
 		if err != nil {
 			return nil, err
 		}
-		depts, batched := map[string][]string{}, false
-		if ref != recPlan {
-			depts, batched = h.recordDepartmentsBatch(ctx, t.scope, ids)
-		}
-		for _, i := range list {
-			x := recs[i]
-			visible, exists := seen[x.ID]
-			if exists && !visible {
-				continue
-			}
-			if !exists && (cs.Locked(x.InfraID) || x.InfraID == "" && scope != nil && !scope.All) {
-				continue
-			}
-			if len(t.perms) == 0 {
-				out[i] = true
-				continue
-			}
-			checkType, checkID := t.scope, x.ID
-			if !exists {
-				checkType, checkID = "infrastructure", x.InfraID
-			}
-			// gleiche Anlage und gleiche Abteilungen: dieselbe Antwort
-			key := ref + "|" + x.InfraID + "|" + x.ID
-			if exists && batched && x.InfraID != "" {
-				d := slices.Clone(depts[x.ID])
-				sort.Strings(d)
-				key = ref + "|" + x.InfraID + "|" + strings.Join(d, ",")
-			}
-			ok, done := decided[key]
-			if !done {
-				for _, perm := range t.perms {
-					if checkID == "" {
-						ok = ok || h.stockPermAll(r, perm)
-					} else {
-						ok = ok || h.hasPermRec(r, perm, checkType, checkID)
-					}
-				}
-				decided[key] = ok
-			}
-			out[i] = ok || exists && h.recordInvolved(ctx, uid, t.scope, x.ID)
-		}
+	}
+	out := make([]bool, len(recs))
+	for i, x := range recs {
+		out[i] = cache.seen[x]
 	}
 	return out, nil
+}
+
+func recordIDsOf(list []protocol.Record) []string {
+	out := make([]string, len(list))
+	for i, x := range list {
+		out[i] = x.ID
+	}
+	return out
+}
+
+// obligationsVisible: vorhandene Pflichten nach obligationSight; für gelöschte gilt
+// dieselbe Regel an ihrer Anlage (Cybersecurity steht in der Art des Eintrags).
+func (h *Handler) obligationsVisible(r *http.Request, cache *reportCache, ref string, list []protocol.Record) error {
+	ctx := r.Context()
+	cond, args, ok := h.obligationSight(r, "o", 1)
+	if !ok {
+		return nil
+	}
+	seen, err := h.idFlags(ctx, `SELECT o.id::text, COALESCE((`+cond+`), false) FROM infra_obligations o WHERE o.id = ANY($1::uuid[])`,
+		append([]any{recordIDsOf(list)}, args...)...)
+	if err != nil {
+		return err
+	}
+	var infras []string
+	for _, x := range list {
+		if _, exists := seen[x.ID]; !exists && x.InfraID != "" {
+			infras = append(infras, x.InfraID)
+		}
+	}
+	kind := "inspection"
+	if ref == recObligationCyber {
+		kind = "cybersecurity"
+	}
+	atInfra := map[string]bool{}
+	if len(infras) > 0 {
+		if atInfra, err = h.idFlags(ctx, `SELECT o.infrastructure_id::text, COALESCE((`+cond+`), false)
+			FROM (SELECT id AS infrastructure_id, '`+kind+`'::text AS kind FROM infrastructure WHERE id = ANY($1::uuid[])) o`,
+			append([]any{infras}, args...)...); err != nil {
+			return err
+		}
+	}
+	scope := h.requestScope(r)
+	for _, x := range list {
+		v, exists := seen[x.ID]
+		if !exists {
+			var found bool
+			if v, found = atInfra[x.InfraID]; !found {
+				// auch die Anlage fehlt: nur wer keiner Grenze unterliegt und das Recht überall hat
+				v = !h.constructionSight(r).Locked(x.InfraID) && (scope == nil || scope.All) &&
+					h.stockPermAll(r, "infrastructure.view") && (ref != recObligationCyber || h.stockPermAll(r, permInfraCyber))
+			}
+		}
+		cache.seen[x] = v
+	}
+	return nil
+}
+
+// workVisible: Vorgänge einer Art. Unbekannte Arten bleiben unsichtbar.
+func (h *Handler) workVisible(r *http.Request, cache *reportCache, ref string, list []protocol.Record) error {
+	t, known := recordTables[ref]
+	if !known {
+		return nil
+	}
+	ctx := r.Context()
+	cs := h.constructionSight(r)
+	scope := h.requestScope(r)
+	u := getUser(r)
+	ids := recordIDsOf(list)
+	cond, args := sightCond(scope, t.scope, "r", 1)
+	if cond == "" {
+		cond = "true"
+	}
+	seen, err := h.idFlags(ctx, `SELECT r.id::text, COALESCE((`+cond+`), false) FROM `+t.table+` r WHERE r.id = ANY($1::uuid[])`,
+		append([]any{ids}, args...)...)
+	if err != nil {
+		return err
+	}
+
+	// gelöschte Vorgänge: ihre Anlage muss in der Sicht liegen
+	var gone []string
+	for _, x := range list {
+		if _, exists := seen[x.ID]; !exists && x.InfraID != "" {
+			gone = append(gone, x.InfraID)
+		}
+	}
+	infraCond, infraArgs := sightInfraCond(scope, "r", 1)
+	goneSeen := map[string]bool{}
+	if infraCond != "" && len(gone) > 0 {
+		if goneSeen, err = h.idFlags(ctx, `SELECT r.infrastructure_id::text, COALESCE((`+infraCond+`), false)
+			FROM (SELECT id AS infrastructure_id FROM infrastructure WHERE id = ANY($1::uuid[])) r`,
+			append([]any{gone}, infraArgs...)...); err != nil {
+			return err
+		}
+	}
+
+	depts, batched := h.recordDepartmentsBatch(ctx, t.scope, ids)
+	current, ok := h.recordInfraBatch(ctx, t.scope, ids)
+	batched = batched && ok
+	// gleiche Anlage und gleiche Abteilungen: dieselbe Antwort
+	decide := func(what, id string, check func() bool) bool {
+		if !batched || current[id] == "" {
+			return check()
+		}
+		d := slices.Clone(depts[id])
+		sort.Strings(d)
+		key := what + "|" + ref + "|" + current[id] + "|" + strings.Join(d, ",")
+		v, done := cache.decided[key]
+		if !done {
+			v = check()
+			cache.decided[key] = v
+		}
+		return v
+	}
+	permAt := func(refType, id string) bool {
+		for _, perm := range t.perms {
+			if id == "" && h.stockPermAll(r, perm) || id != "" && h.hasPermRec(r, perm, refType, id) {
+				return true
+			}
+		}
+		return false
+	}
+
+	var others []protocol.Record // ohne Recht: vielleicht beteiligt
+	for _, x := range list {
+		visible, exists := seen[x.ID]
+		switch {
+		case exists && !visible:
+		case !exists && (cs.Locked(x.InfraID) || x.InfraID == "" && scope != nil && !scope.All):
+		case !exists && x.InfraID != "" && infraCond != "" && !goneSeen[x.InfraID]:
+		case len(t.perms) == 0:
+			cache.seen[x] = true
+		case !exists:
+			cache.seen[x] = permAt("infrastructure", x.InfraID)
+		case decide("recht", x.ID, func() bool { return permAt(t.scope, x.ID) }):
+			cache.seen[x] = true
+		default:
+			others = append(others, x)
+		}
+		if _, set := cache.seen[x]; !set {
+			cache.seen[x] = false
+		}
+	}
+	if len(others) == 0 {
+		return nil
+	}
+	st, ok := scopeTables[t.scope]
+	if !ok {
+		return nil
+	}
+	involved, err := h.idFlags(ctx, `SELECT r.id::text, true FROM `+st.table+` r WHERE r.id = ANY($2::uuid[]) AND (`+st.people+`)`,
+		u.ID, recordIDsOf(others))
+	if err != nil {
+		return err
+	}
+	for _, x := range others {
+		// an einer Anlage im Bau nur Mitglieder; Administratoren nur innerhalb ihrer Grenze
+		if !involved[x.ID] || cs.Locked(current[x.ID]) {
+			continue
+		}
+		if string(u.Role) == "admin" && decide("grenze", x.ID, func() bool {
+			return h.adminHomeRecordBlocked(ctx, u.ID, string(u.Role), t.scope, x.ID)
+		}) {
+			continue
+		}
+		cache.seen[x] = true
+	}
+	return nil
 }
 
 func (h *Handler) idFlags(ctx context.Context, sql string, args ...any) (map[string]bool, error) {
@@ -239,7 +387,16 @@ func (h *Handler) idFlags(ctx context.Context, sql string, args ...any) (map[str
 }
 
 // reportSight: darf die Person den ganzen Bericht sehen?
-func (h *Handler) reportSight(r *http.Request, p *protocol.Protocol) bool {
+func (h *Handler) reportSight(r *http.Request, p *protocol.Protocol) (result bool) {
+	cache := reportCacheOf(r)
+	if v, ok := cache.sight[p.ID]; ok {
+		return v
+	}
+	defer func() {
+		if p.ID != "" {
+			cache.sight[p.ID] = result
+		}
+	}()
 	if p.SubjectType == scopeInfra {
 		if h.constructionSight(r).Locked(p.SubjectID) || !h.canViewRec(r, "infrastructure", p.SubjectID) {
 			return false
@@ -407,7 +564,7 @@ func (h *Handler) obligationItems(ctx context.Context, sel reportSel, to time.Ti
 	}
 	rows, err := h.db.Query(ctx, `SELECT o.id::text, o.infrastructure_id::text, o.title, COALESCE(o.responsible_to::text, ''),
 			COALESCE((SELECT TRIM(u.first_name || ' ' || u.last_name) FROM users u WHERE u.id = o.responsible_to), ''),
-			to_char(o.next_due, 'YYYY-MM-DD')
+			to_char(o.next_due, 'YYYY-MM-DD'), o.kind = 'cybersecurity'
 		FROM infra_obligations o JOIN infrastructure i ON i.id = o.infrastructure_id
 		WHERE o.next_due <= $1::date AND i.active AND `+obligationNotSuperseded("o")+scope+`
 		ORDER BY o.next_due, o.title LIMIT `+strconv.Itoa(protoMaxRecords+1), args...)
@@ -418,8 +575,12 @@ func (h *Handler) obligationItems(ctx context.Context, sel reportSel, to time.Ti
 	var out []reportItem
 	for rows.Next() {
 		it := reportItem{typ: "obligation", rec: protocol.Record{RefType: recObligation}}
-		if err := rows.Scan(&it.rec.ID, &it.rec.InfraID, &it.title, &it.person, &it.personName, &it.due); err != nil {
+		var cyber bool
+		if err := rows.Scan(&it.rec.ID, &it.rec.InfraID, &it.title, &it.person, &it.personName, &it.due, &cyber); err != nil {
 			return nil, err
+		}
+		if cyber {
+			it.rec.RefType = recObligationCyber
 		}
 		it.who, it.assigned = it.personName, it.person != ""
 		out = append(out, it)
@@ -926,15 +1087,19 @@ func loadListProtocols(h *Handler, ctx context.Context, uid string, _ WidgetInst
 	if r == nil || err != nil {
 		return []listItem(nil), err
 	}
-	drafts, err := h.protoStore().List(ctx, protocol.Filter{State: protocol.StateDraft, Limit: 60})
+	drafts, err := h.protoStore().List(ctx, protocol.Filter{State: protocol.StateDraft, Limit: protoScanLimit})
 	if err != nil {
 		return nil, err
 	}
 	lang := ctxLang(ctx)
 	var out []listItem
-	for _, p := range drafts {
+	r = h.withReportCache(r)
+	for i, p := range drafts {
 		if len(out) == widgetRows {
 			break
+		}
+		if i%40 == 0 {
+			h.reportPrewarm(r, drafts[i:min(i+40, len(drafts))])
 		}
 		if !h.protoCanView(r, p) || h.protoReleaseDenied(r, p) != "" {
 			continue

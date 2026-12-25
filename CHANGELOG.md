@@ -22,6 +22,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 
 - Ein Wochenbericht oder eine Planung enthält nur Vorgänge, die die erstellende Person sehen darf, und öffnet sich nur für Personen, die alle enthaltenen Vorgänge sehen dürfen.
+- Eine Trigger-Regel mit Abteilung trifft einen Bericht nur, wenn sein Bereich ganz in dieser Abteilung liegt, nie den Bericht für das ganze Unternehmen.
 
 ## [0.82.421] – 2026-12-25
 
