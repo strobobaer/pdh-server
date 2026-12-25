@@ -7120,5 +7120,9 @@
  "Dir fehlt das Recht „Firmenkopf gestalten“ in allen Abteilungen.": "Немате право „Уредување на заглавјето на фирмата“ за сите оддели.",
  "Den Firmenkopf gibt es je Format nur einmal für die ganze Firma; er wird nicht angelegt, abgeleitet oder veröffentlicht.": "За секој формат постои само едно заглавје за целата фирма; не се создава, изведува или објавува.",
  "Die Kopf- und Fußobjekte des Masters werden nur bei „eigener“ gedruckt. „Firmenkopf als Master“ stellt die Wahl auf „Firmenkopf“.": "Објектите за заглавје и подножје на мастерот се печатат само со „свое“. „Заглавје на фирмата како мастер“ го поставува изборот на „Заглавје на фирмата“.",
- "Unbekannte Wahl für Kopf oder Fuß.": "Непознат избор за заглавје или подножје."
+ "Unbekannte Wahl für Kopf oder Fuß.": "Непознат избор за заглавје или подножје.",
+  "Dieses Dateiformat gibt es nicht.": "Овој формат на датотека не постои.",
+  "Die Datei konnte gerade nicht erzeugt werden.": "Датотеката моментално не можеше да се создаде.",
+  "Erst ein Protokoll öffnen.": "Прво отворете протокол.",
+  "Arbeitsschein als Datei zum Bearbeiten": "Работен лист како датотека за уредување"
 }

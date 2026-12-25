@@ -1438,7 +1438,7 @@ li.wt-leaf.is-done:not(.on) > .wt-row,
 .pl-pdf-dlg h3{margin:0 0 var(--sp-3);font-size:var(--fs-lg)}
 .pl-pdf-dlg label{display:block;margin-bottom:var(--sp-2)}
 .pl-pdf-dlg .form-input{display:block;width:100%;margin-top:var(--sp-1)}
-.pl-pdf-foot{display:flex;gap:var(--sp-2);justify-content:flex-end;margin-top:var(--sp-3)}
+.pl-pdf-foot{display:flex;flex-wrap:wrap;gap:var(--sp-2);justify-content:flex-end;margin-top:var(--sp-3)}
 .pl-pdf-depts{border:0;padding:0;margin:0 0 var(--sp-2);max-height:30dvh;overflow:auto}
 .pl-pdf-depts label,.pl-depts-list label{display:flex;gap:var(--sp-2);align-items:center;margin-bottom:var(--sp-1)}
 /* Abteilungswahl im Schichtplan */

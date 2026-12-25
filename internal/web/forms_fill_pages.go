@@ -1369,6 +1369,12 @@ func (h *Handler) FormInstPDFFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if kind, ok := h.officeKind(w, r); !ok {
+		return
+	} else if kind != "" {
+		h.formInstOffice(w, r, fi, kind)
+		return
+	}
 	var pdf []byte
 	if err := h.db.QueryRow(r.Context(), `SELECT pdf_data FROM form_instances WHERE id = $1::uuid`, fi.ID).Scan(&pdf); err != nil || len(pdf) == 0 {
 		http.Error(w, tr(h.requestLang(r), "Das PDF konnte gerade nicht gelesen werden."), http.StatusInternalServerError)

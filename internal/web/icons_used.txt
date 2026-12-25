@@ -231,7 +231,9 @@ ti-file-search
 ti-file-spreadsheet
 ti-file-text
 ti-file-type-doc
+ti-file-type-docx
 ti-file-type-pdf
+ti-file-type-xls
 ti-file-upload
 ti-file-zip
 ti-files

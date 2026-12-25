@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.428] – 2026-12-25
+
+### Neu
+
+- Protokolle, abgegebene Ausfüllformulare, Ausgabeschein, Arbeitsschein, Prüfprotokoll und Schichtplan lassen sich in der neuen Oberfläche neben dem PDF auch als Word- oder Excel-Datei herunterladen – mit denselben Rechten wie beim PDF.
+- In Word stehen Firmenkopf und Fuß in der Kopf- und Fußzeile, in Excel sind Zahlen und Datumswerte echte Werte.
+
 ## [0.82.426] – 2026-12-25
 
 ### Neu

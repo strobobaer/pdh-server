@@ -118,18 +118,38 @@ func (h *Handler) formServe(w http.ResponseWriter, r *http.Request, k document.K
 			st.ReleasedAt = time.Now()
 		}
 	}
+	kind, ok := h.officeKind(w, r)
+	if !ok {
+		return
+	}
+	use := func(output string) {
+		if docID == "" {
+			return
+		}
+		if err := h.docStore().RecordUse(ctx, h.db, document.Use{DocumentID: docID, Revision: revNum, Output: output, By: docActor(r),
+			RefType: refType, RefID: refID}); err != nil {
+			componentLog("formulare").Warn().Err(err).Str("dokument", docID).Msg("verwendungsvermerk nicht gespeichert")
+		}
+	}
+	if kind != "" {
+		doc, err := h.officeDoc(ctx, h.db, tpl, data, st, formsUserID(r))
+		if err != nil {
+			h.officeFail(w, r, err)
+			return
+		}
+		// Word und Excel zählen als „print“: die Verwendungsliste kennt keine eigene Art dafür.
+		if h.writeOffice(w, r, doc, kind, name) {
+			use("print")
+		}
+		return
+	}
 	pdf, err := h.renderPrint(ctx, h.db, tpl, data, st, protocol.RenderOptions{}, formsUserID(r))
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Str("art", string(k)).Msg("pdf nicht erzeugt")
 		http.Error(w, tr(h.requestLang(r), "Das PDF konnte gerade nicht erzeugt werden."), http.StatusInternalServerError)
 		return
 	}
-	if docID != "" {
-		if err := h.docStore().RecordUse(ctx, h.db, document.Use{DocumentID: docID, Revision: revNum, Output: "pdf", By: docActor(r),
-			RefType: refType, RefID: refID}); err != nil {
-			componentLog("formulare").Warn().Err(err).Str("dokument", docID).Msg("verwendungsvermerk nicht gespeichert")
-		}
-	}
+	use("pdf")
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": name + ".pdf"}))
 	w.Header().Set("Cache-Control", "private, no-store")

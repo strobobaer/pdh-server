@@ -7120,5 +7120,9 @@
  "Dir fehlt das Recht „Firmenkopf gestalten“ in allen Abteilungen.": "Tüm bölümlerde “Firma üst bilgisini tasarla” yetkiniz yok.",
  "Den Firmenkopf gibt es je Format nur einmal für die ganze Firma; er wird nicht angelegt, abgeleitet oder veröffentlicht.": "Her biçim için tüm firmada tek bir üst bilgi vardır; oluşturulmaz, türetilmez veya yayımlanmaz.",
  "Die Kopf- und Fußobjekte des Masters werden nur bei „eigener“ gedruckt. „Firmenkopf als Master“ stellt die Wahl auf „Firmenkopf“.": "Ana şablonun üst ve alt bilgi nesneleri yalnızca “kendi” seçiliyken yazdırılır. “Firma antetini ana şablon yap” seçimi “Firma üst bilgisi” olarak ayarlar.",
- "Unbekannte Wahl für Kopf oder Fuß.": "Üst veya alt bilgi için bilinmeyen seçim."
+ "Unbekannte Wahl für Kopf oder Fuß.": "Üst veya alt bilgi için bilinmeyen seçim.",
+  "Dieses Dateiformat gibt es nicht.": "Böyle bir dosya biçimi yok.",
+  "Die Datei konnte gerade nicht erzeugt werden.": "Dosya şu anda oluşturulamadı.",
+  "Erst ein Protokoll öffnen.": "Önce bir protokol açın.",
+  "Arbeitsschein als Datei zum Bearbeiten": "Düzenlenebilir dosya olarak iş fişi"
 }
