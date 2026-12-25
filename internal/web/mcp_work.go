@@ -566,6 +566,9 @@ func (h *Handler) mcpWorkComment(r *http.Request, raw json.RawMessage) (string, 
 	if p.Closed || h.recordArchived(ctx, kind, id) {
 		return "", errors.New("Der Vorgang ist abgeschlossen oder archiviert.")
 	}
+	if cm.Write != nil && !cm.Write(h, r, id) { // wie die Karte „Kommentare“ im Web
+		return "", errors.New("Keine Berechtigung, an diesem Vorgang zu kommentieren.")
+	}
 	text, err := mcpWorkText(a.Str("text"), commentMaxLen, "Kommentar")
 	if err != nil {
 		return "", err
@@ -756,7 +759,7 @@ func init() {
 			"responsible_id": str("ID; leer = niemand"), "asset_id": str("ID der Anlage"), "status": str("offener Status aus work_options"),
 			"wait_until": str("bei Status pending: Wiedervorlage JJJJ-MM-TT"), "wait_reason": str("bei Status pending: Wartegrund")},
 		[]string{"type", "id", "stand"}, (*Handler).mcpWorkUpdate)
-	write("work_comment", "Kommentar an einer offenen Störung oder einem offenen Ticket eintragen.",
+	write("work_comment", "Kommentar an einer offenen Störung, einem offenen Ticket oder einer offenen Aufgabe eintragen.",
 		map[string]any{"type": typ, "id": id, "text": str("Kommentar")}, []string{"type", "id", "text"}, (*Handler).mcpWorkComment)
 	write("work_action", "Maßnahme (was gemacht wurde) an einem offenen Vorgang eintragen.",
 		map[string]any{"type": typ, "id": id, "text": str("Maßnahme")}, []string{"type", "id", "text"}, (*Handler).mcpWorkAction)

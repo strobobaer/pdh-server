@@ -21,6 +21,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -28,6 +29,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/users"
 )
@@ -43,14 +45,15 @@ const (
 	mcpAccessPrefix  = "pdhmca_"
 	mcpRefreshPrefix = "pdhmcr_"
 
-	mcpWindowTTL    = 15 * time.Minute    // „Mit Claude verbinden“
-	mcpAuthReqTTL   = 10 * time.Minute    // offene Freigabeanfrage
-	mcpCodeTTL      = 60 * time.Second    // Einmal-Code
-	mcpAccessTTL    = time.Hour           // Zugriffs-Token
-	mcpRefreshGrace = 60 * time.Second    // voriges Erneuerungs-Token gilt noch
-	mcpConnTTL      = 90 * 24 * time.Hour // Verbindung
-	mcpMaxLivePairs = 3                   // gleichwertige Paare nebeneinander
-	mcpMaxPending   = 200                 // offene Freigabeanfragen insgesamt
+	mcpWindowTTL        = 15 * time.Minute    // „Mit Claude verbinden“
+	mcpAuthReqTTL       = 10 * time.Minute    // offene Freigabeanfrage
+	mcpCodeTTL          = 60 * time.Second    // Einmal-Code
+	mcpAccessTTL        = time.Hour           // Zugriffs-Token
+	mcpRefreshGrace     = 60 * time.Second    // voriges Erneuerungs-Token gilt noch
+	mcpConnTTL          = 90 * 24 * time.Hour // Verbindung
+	mcpMaxLivePairs     = 3                   // gleichwertige Paare nebeneinander
+	mcpMaxPending       = 200                 // offene Freigabeanfragen insgesamt
+	mcpMaxPendingSender = 10                  // davon je Absender (IPv6 je /64)
 )
 
 // mcpClientIDFixed: Kennung für „Eigene Client-ID“, falls Claude danach fragt.
@@ -238,10 +241,16 @@ func (h *Handler) mcpAuthorize(w http.ResponseWriter, r *http.Request, base stri
 		back("temporarily_unavailable")
 		return
 	}
-	if _, err := h.db.Exec(ctx, `INSERT INTO mcp_oauth_requests (ref_hash, cookie_hash, client_id, redirect_uri, state, code_challenge, scope, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(secs => $8))`,
+	// Damit ein einzelner Absender die Plätze nicht für alle belegen kann.
+	sender := mcpSender(h.requestOrigin(r).Addr)
+	if err := h.db.QueryRow(ctx, `SELECT count(*) FROM mcp_oauth_requests WHERE sender = $1`, sender).Scan(&pending); err != nil || pending >= mcpMaxPendingSender {
+		back("temporarily_unavailable")
+		return
+	}
+	if _, err := h.db.Exec(ctx, `INSERT INTO mcp_oauth_requests (ref_hash, cookie_hash, client_id, redirect_uri, state, code_challenge, scope, expires_at, sender)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(secs => $8), $9)`,
 		mcpHash(ref), mcpHash(cookie), client, redirect, state, q.Get("code_challenge"), truncateRunes(q.Get("scope"), 200),
-		mcpAuthReqTTL.Seconds()); err != nil {
+		mcpAuthReqTTL.Seconds(), sender); err != nil {
 		componentLog("mcp").Error().Err(err).Msg("connector: anfrage merken")
 		back("server_error")
 		return
@@ -281,6 +290,9 @@ func (h *Handler) mcpConsentBlock(r *http.Request, u *users.User) string {
 		return "Freigeben kann nur eine Person, kein System- oder Gerätekonto."
 	case !h.hasPerm(r, permMCPUse) || !h.hasPerm(r, permMCPConnect):
 		return "Dir fehlt das Recht „KI-Zugang (MCP): Claude über die Anmeldung verbinden“."
+	}
+	if due, _ := h.passwordChangeDue(r, u); due {
+		return "Dein Kennwort muss erst gewechselt werden – bitte im PDH neu anmelden und ein neues vergeben."
 	}
 	if c, err := r.Cookie("pdh_token"); err == nil && c.Value != "" {
 		s := h.parseSessionToken(c.Value)
@@ -494,6 +506,9 @@ func (h *Handler) mcpGrant(ctx context.Context, uid string, q mcpAuthReq, scope 
 	if tag.RowsAffected() == 0 {
 		return "", errMCPGone
 	}
+	if err := mcpRevokeStale(ctx, tx, uid); err != nil { // tote Verbindungen zählen nicht mit
+		return "", err
+	}
 	var n int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM mcp_tokens WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now()`, uid).Scan(&n); err != nil {
 		return "", err
@@ -540,6 +555,31 @@ func mcpRevokeConn(ctx context.Context, tx pgx.Tx, id string) error {
 		return err
 	}
 	_, err := tx.Exec(ctx, `DELETE FROM mcp_oauth_pairs WHERE token_id = $1::uuid`, id)
+	return err
+}
+
+// mcpSender: Absender für die Obergrenze offener Anfragen; bei IPv6 zählt das ganze /64.
+func mcpSender(a netip.Addr) string {
+	a = a.Unmap()
+	if a.Is6() {
+		if p, err := a.Prefix(64); err == nil {
+			return p.String()
+		}
+	}
+	return a.String()
+}
+
+// mcpRevokeStale führt Verbindungen als zurückgezogen, die nach einem Kennwort-, Rollen- oder
+// Sperrwechsel ohnehin abgelehnt werden (userID leer = alle). Am Spiegel nicht aufrufen.
+func mcpRevokeStale(ctx context.Context, db interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, userID string) error {
+	_, err := db.Exec(ctx, `WITH alt AS (
+			UPDATE mcp_tokens t SET revoked_at = now() FROM users u
+			WHERE u.id = t.user_id AND t.kind = 'connector' AND t.revoked_at IS NULL AND ($1 = '' OR t.user_id::text = $1)
+				AND (NOT u.active OR date_trunc('second', t.created_at) < date_trunc('second', u.tokens_valid_after))
+			RETURNING t.id)
+		DELETE FROM mcp_oauth_pairs WHERE token_id IN (SELECT id FROM alt)`, userID)
 	return err
 }
 
@@ -658,6 +698,9 @@ func (h *Handler) mcpExchangeCode(ctx context.Context, f url.Values) (map[string
 		return nil, errMCPGrant
 	}
 	if _, ok := h.mcpConnUser(ctx, c.UserID, c.Created); !ok {
+		if mcpRevokeStale(ctx, tx, c.UserID) == nil {
+			_ = tx.Commit(ctx)
+		}
 		return nil, errMCPGrant
 	}
 	if _, err := tx.Exec(ctx, `UPDATE mcp_oauth_codes SET used_at = now() WHERE code_hash = $1`, hash); err != nil {
@@ -707,6 +750,9 @@ func (h *Handler) mcpRefresh(ctx context.Context, f url.Values) (map[string]any,
 		return nil, errMCPGrant
 	}
 	if _, ok := h.mcpConnUser(ctx, c.UserID, c.Created); !ok {
+		if mcpRevokeStale(ctx, tx, c.UserID) == nil {
+			_ = tx.Commit(ctx)
+		}
 		return nil, errMCPGrant
 	}
 	if rotated {

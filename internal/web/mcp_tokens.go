@@ -102,9 +102,16 @@ func (h *Handler) mcpAuth(r *http.Request) (mcpToken, *users.User, bool) {
 	if connector {
 		var ok bool
 		if u, ok = h.mcpConnUser(ctx, t.UserID, t.Created); !ok {
+			if !h.Mirror().On {
+				_ = mcpRevokeStale(ctx, h.db, t.UserID)
+			}
 			return mcpToken{}, nil, false
 		}
 	} else if u, err = h.userByID(ctx, t.UserID); err != nil || u == nil || !u.Active || u.IsSystemUser {
+		return mcpToken{}, nil, false
+	}
+	// Fälliger Kennwortwechsel: wie im Web erst wechseln, vorher nutzt kein Zugang.
+	if due, _ := h.passwordChangeDue(r, u); due {
 		return mcpToken{}, nil, false
 	}
 	// Zuletzt genutzt: höchstens einmal je Minute schreiben, am Spiegel nie.
@@ -199,6 +206,11 @@ func (h *Handler) listMCPTokens(ctx context.Context, userID string) ([]mcpToken,
 		t.name, t.prefix, t.scope, t.kind, t.created_at, t.expires_at, t.last_used_at, t.revoked_at
 		FROM mcp_tokens t JOIN users u ON u.id = t.user_id`
 	args := []any{}
+	if !h.Mirror().On {
+		if err := mcpRevokeStale(ctx, h.db, userID); err != nil {
+			return nil, err
+		}
+	}
 	if userID != "" {
 		q += ` WHERE t.user_id = $1::uuid`
 		args = append(args, userID)

@@ -67,7 +67,7 @@
       <dt>{{t "zuletzt genutzt"}}</dt><dd>{{if .LastUsed}}{{.LastUsed.Format "02.01.2006 15:04"}}{{else}}–{{end}}</dd>
       <dt>{{t "Zustand"}}</dt><dd>{{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig"}}{{else}}{{t "abgelaufen"}}{{end}}</dd>
     </dl>
-    {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Zugang zurückziehen? Programme damit verlieren sofort den Zugriff."}}"><input type="hidden" name="zurueck" value="detail"><button type="submit" class="btn"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
+    {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" data-pdh-confirm="{{t "Zugang zurückziehen? Programme damit verlieren sofort den Zugriff."}}"><input type="hidden" name="zurueck" value="detail"><button type="submit" class="btn"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
   </section>
   {{end}}{{end}}
 

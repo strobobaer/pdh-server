@@ -178,6 +178,11 @@ func (h *Handler) mcpPageActs(r *http.Request, d *MCPAccessData) pageActs {
 func loadStatMCP(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	var all, conns, soon int
 	if h.db != nil {
+		if !h.Mirror().On {
+			if err := mcpRevokeStale(ctx, h.db, uid); err != nil {
+				return nil, err
+			}
+		}
 		if err := h.db.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE kind = 'connector'),
 			count(*) FILTER (WHERE expires_at < now() + interval '7 days')
 			FROM mcp_tokens WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now()`, uid).Scan(&all, &conns, &soon); err != nil {

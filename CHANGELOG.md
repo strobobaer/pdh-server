@@ -24,6 +24,10 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Neue Rechte „Claude über die Anmeldung verbinden“ (an Rollen mit dem KI-Zugang) und „Störungen, Tickets und Aufgaben anlegen und ändern“ (an Rollen mit dem Schreibrecht des KI-Zugangs).
 - Vorhandene Schlüssel „lesen und schreiben“ dieser Personen können die neuen Vorgangs-Werkzeuge sofort nutzen.
+- Die Abteilungsgrenze für Administratoren gilt in der App und beim KI-Zugang auch dann, wenn die Person am Vorgang beteiligt ist.
+- Solange ein Kennwortwechsel fällig ist, lässt sich Claude nicht verbinden und kein KI-Zugang nutzen.
+- Nach Kennwort-, Rollenwechsel oder Sperre stehen Verbindungen in der Liste als zurückgezogen.
+- Offene Verbindungsanfragen sind je Absender begrenzt, und Kommentare über den KI-Zugang brauchen dasselbe Recht wie im PDH.
 
 ## [0.82.421] – 2026-12-25
 

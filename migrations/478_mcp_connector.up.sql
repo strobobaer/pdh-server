@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS mcp_oauth_requests (
     state          text NOT NULL DEFAULT '',
     code_challenge text NOT NULL,
     scope          text NOT NULL DEFAULT '',
+    sender         text NOT NULL DEFAULT '', -- Absender (IPv4 bzw. IPv6-/64) für die Obergrenze je Absender
     created_at     timestamptz NOT NULL DEFAULT now(),
     expires_at     timestamptz NOT NULL
 );

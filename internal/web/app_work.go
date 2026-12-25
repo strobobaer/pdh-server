@@ -258,6 +258,11 @@ func (h *Handler) workCan(r *http.Request, kind, id string) (appWorkPerms, error
 	if !h.recordInScope(ctx, h.requestScope(r), ref, id) {
 		return appWorkPerms{Access: appWorkForbidden}, nil
 	}
+	// Stammabteilung eines Administrators: „beteiligt“ gilt erst innerhalb der Grenze. Die Oberfläche
+	// prüft das im Rechte-Tor; App und KI-Zugang gehen daran vorbei.
+	if h.gateSubject(u.ID, string(u.Role)) && h.adminHomeRecordBlocked(ctx, u.ID, string(u.Role), ref, id) {
+		return appWorkPerms{Access: appWorkForbidden}, nil
+	}
 	p := appWorkPerms{Access: appWorkOK, Closed: closedStatus[status] || archived}
 	// Abgeschlossen: nur ansehen. Betrachter schreiben in der App nie (strenger als
 	// die Web-Wege Maßnahme/Kommentar, die Beteiligte ohne Rollenprüfung zulassen).

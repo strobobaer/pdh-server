@@ -39,6 +39,7 @@ var ssoPasswordRules = map[string]bool{
 	ssoReauthMethod:        true,  // Bestätigung vor Verbinden/Lösen (sso_reauth.go): bei „Nur SSO“ nur für Ausnahmen
 	saverUnlockMethod:      false, // Bildschirmschoner entsperren (F1)
 	adminHomeMethod:        false, // Abteilung freigeben (admin_home.go): bestätigt nur die eigene, schon angemeldete Sitzung
+	"connector-freigabe":   true,  // Claude verbinden (mcp_oauth.go): Freigabe mit Kennwort, bei „Nur SSO“ nur für Ausnahmen
 	hostTermPasswordMethod: true,  // Terminal zum Host: Kennwort vor jedem Öffnen; bei „Nur SSO“ nur Ausnahmen, sonst SSO-Neuanmeldung
 }
 
