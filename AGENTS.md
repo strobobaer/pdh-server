@@ -376,7 +376,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.410 (Produktionszeit Pakete 1–4, Bäume, Speichern-Taste, Bildschirmschoner-Wahl, Auto-Logout).
+- **`main`:** 0.82.413 (Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.395. Das Update auf 0.82.384 wurde zurückgesetzt, weil ein falsch
   gespeicherter Server-Port (443) den Start verhinderte; der Port steht wieder auf 8090. Domain ist **pipi.online**
   (`pipi.online`, `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
@@ -401,15 +401,16 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst prüfen, was schon gebaut ist.
 
-1. **D9d** Ausfüllformulare: Terminal-Darstellung und App-Schnittstelle (Entwurf
-   `2026-12-24-d9d-terminal-offline-design.md`, zur Bestätigung). Die App selbst erst nach OK des Anwenders.
+1. **D9d** Ausfüllformulare: Terminal gebaut; offen die App samt Schnittstelle (Entwurf
+   `2026-12-24-d9d-terminal-offline-design.md`), erst nach OK des Anwenders.
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
 4. **KI-Zugang**, weitere Schreibzugriffe (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`).
 5. **Projektmodus B2** (0.82.412): übrige Wege an die Bau-Sperre angeschlossen, Schalter noch verborgen
    (`PDH_CONSTRUCTION_PREVIEW`). Vor dem Freischalten: offene Wege prüfen (Wartungsprotokoll-PDF, HMI-Liveverbindung,
    Terminal-Formulare und `/terminal/pdh`, Entwürfe und gespeicherte Störungsanalysen, Werks-Kennzahlen).
-6. **Rückgabedatum** Betriebsmittelausgabe; **Betriebsmittel Teil 2–4** (Kurzentwurf nötig).
+6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
+   noch nicht im Browser geprüft.
 7. **Protokollierung** Stufe 2–4.
 8. Kleinere Ausbaustufen: Meilensteine Paket 3, Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
    Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
