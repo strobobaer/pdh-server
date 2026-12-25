@@ -73,3 +73,51 @@ func TestDefaultLetterheadsValid(t *testing.T) {
 		}
 	}
 }
+
+// Protokoll-Vorlagen, die vor 0.82.422 gespeichert wurden, kennen doc_header_h nicht: der Dokumentenkopf bleibt trotzdem.
+func TestLetterheadKeepsDocHeaderOfOldTemplates(t *testing.T) {
+	lh := DefaultLetterhead(KindLetterheadPortrait).Letterhead()
+	for _, h := range []float64{24, 8} {
+		for _, mode := range []string{protocol.FrameCompany, protocol.FrameNone} {
+			tpl := lhTemplate()
+			tpl.HeadMode = mode
+			tpl.Header = append([]protocol.Element{{Type: protocol.ElDocHeader, W: 180, H: h}}, tpl.Header...)
+			tpl.HeaderH += h + 2
+			got := tpl.WithLetterhead(lh)
+			want := h + 2
+			if mode == protocol.FrameCompany {
+				want += lh.HeaderH
+			}
+			if len(got.Header) == 0 || got.Header[0].Type != protocol.ElDocHeader || got.HeaderH != want {
+				t.Errorf("Höhe %v, Wahl %q: Kopf %d Objekte, %v mm, erwartet Dokumentenkopf und %v mm", h, mode, len(got.Header), got.HeaderH, want)
+			}
+		}
+	}
+}
+
+// Die Wahl einer Ableitung bleibt erhalten; ohne eigene Wahl gilt die der Firmenvorlage; gesperrte Master sperren sie mit.
+func TestLetterheadModesInDerivations(t *testing.T) {
+	base := DefaultLetterhead(KindLetterheadPortrait)
+	base.FootMode = protocol.FrameNone
+	def := clone(base)
+	def.HeadMode, def.FootMode = protocol.FrameOwn, protocol.FrameCompany
+	got := Resolve(base, Diff(base, def, Open{}), Open{})
+	if got.HeadMode != protocol.FrameOwn || got.FootMode != protocol.FrameCompany {
+		t.Errorf("Ableitung verliert die Wahl: Kopf %q, Fuß %q", got.HeadMode, got.FootMode)
+	}
+	if Diff(base, def, Open{}).Empty() {
+		t.Error("die Abweichung gilt als leer")
+	}
+	if got := Resolve(base, Diff(base, base, Open{}), Open{}); got.FootMode != protocol.FrameNone {
+		t.Errorf("ohne Abweichung gilt die Basis: %q", got.FootMode)
+	}
+	base.Locked = []string{LockMasters}
+	def = clone(base)
+	def.HeadMode = protocol.FrameOwn
+	if len(CheckLocked(base, def, Open{})) == 0 {
+		t.Error("gesperrte Master: geänderte Wahl wird nicht abgelehnt")
+	}
+	if got := Resolve(base, Diff(base, def, Open{}), Open{}); got.HeadMode != protocol.FrameCompany {
+		t.Errorf("gesperrte Master: Wahl %q", got.HeadMode)
+	}
+}

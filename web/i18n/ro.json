@@ -7065,5 +7065,7 @@
  "Gilt nur bei eigenem Kopf bzw. Fuß.": "Se aplică doar la antet sau subsol propriu.",
  "Den Firmenkopf kann man nicht löschen.": "Antetul firmei nu poate fi șters.",
  "Dir fehlt das Recht „Firmenkopf gestalten“ in allen Abteilungen.": "Nu aveți dreptul „Proiectare antet firmă” în toate departamentele.",
- "Den Firmenkopf gibt es je Format nur einmal für die ganze Firma; er wird nicht angelegt, abgeleitet oder veröffentlicht.": "Există un singur antet al firmei pentru fiecare format; nu se creează, nu se derivă și nu se publică."
+ "Den Firmenkopf gibt es je Format nur einmal für die ganze Firma; er wird nicht angelegt, abgeleitet oder veröffentlicht.": "Există un singur antet al firmei pentru fiecare format; nu se creează, nu se derivă și nu se publică.",
+ "Die Kopf- und Fußobjekte des Masters werden nur bei „eigener“ gedruckt. „Firmenkopf als Master“ stellt die Wahl auf „Firmenkopf“.": "Obiectele de antet și subsol ale masterului se tipăresc doar cu „propriu”. „Antetul firmei ca master” setează alegerea la „Antetul firmei”.",
+ "Unbekannte Wahl für Kopf oder Fuß.": "Alegere necunoscută pentru antet sau subsol."
 }

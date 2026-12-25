@@ -126,6 +126,8 @@ type docEditData struct {
 	Tables           []string
 	Problems         []string
 	Note, Kopf       string
+	HeadMode         string // Firmenkopf: "company", "own", "none"
+	FootMode         string
 	Edited           string
 	Msg, Err         string
 	CanDropMaster    bool
@@ -351,6 +353,7 @@ func (h *Handler) DocumentEdit(w http.ResponseWriter, r *http.Request) {
 	m := rev.Def.Masters[mi]
 	d := docEditData{BaseData: h.docBase(r, doc.Number+" "+doc.Name), ID: doc.ID, Number: doc.Number, Name: doc.Name, RevNum: rev.Rev,
 		Teil: teil, Seite: seite, Types: document.ElementsFor(document.Kind(doc.Kind)), Note: rev.ChangeNote, Kopf: rev.Def.Header.Style, Err: errMsg,
+		HeadMode: firstNonEmpty(rev.Def.HeadMode, "company"), FootMode: firstNonEmpty(rev.Def.FootMode, "company"),
 		MasterKey: m.Key, Margin: fmtNum(m.Margin), HeaderH: fmtNum(m.HeaderH), FooterH: fmtNum(m.FooterH),
 		PageW: fmtNum(rev.Def.Format.W), PageH: fmtNum(rev.Def.Format.H)}
 	cwid := rev.Def.Format.W - 2*m.Margin
@@ -570,6 +573,19 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 	if s := r.PostFormValue("kopf"); s != "" && !lk.Header {
 		def.Header.Style = s
 	}
+	// Firmenkopf, eigener oder ohne (gesperrt zusammen mit den Mastern)
+	if !lk.Masters {
+		modes := map[string]string{"company": protocol.FrameCompany, "own": protocol.FrameOwn, "none": protocol.FrameNone}
+		for field, dst := range map[string]*string{"head_mode": &def.HeadMode, "foot_mode": &def.FootMode} {
+			if v := r.PostFormValue(field); v != "" {
+				m, ok := modes[v]
+				if !ok {
+					return bad("Unbekannte Wahl für Kopf oder Fuß.")
+				}
+				*dst = m
+			}
+		}
+	}
 	// Master der Seitenart: Maße
 	pg := &def.Pages[seite]
 	if mk := strings.TrimSpace(r.PostFormValue("master")); mk != "" && !lk.Pages && !lk.Masters {
@@ -623,6 +639,8 @@ func (h *Handler) docEditSave(r *http.Request, doc *document.Document, rev *docu
 			def.Masters = append(def.Masters, fk)
 		}
 		def.Pages[seite].Master = fk.Key
+		// Gedruckt wird der freigegebene Firmenkopf; der Master ist die Kopie, die bei „eigener“ gilt.
+		def.HeadMode, def.FootMode = protocol.FrameCompany, protocol.FrameCompany
 	case "master_weg":
 		if len(def.Masters) < 2 {
 			return bad("Der letzte Master bleibt.")

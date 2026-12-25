@@ -88,17 +88,18 @@ type shiftFrame struct {
 	Number             string              // Nummer des Dokuments „Schichtplan“
 }
 
-// shiftFrame lädt den Firmenkopf im Querformat für den Schichtplan; ohne Dokument (Rückfall) nil.
+// shiftFrame lädt den Firmenkopf im Querformat für den Schichtplan. Ohne Dokument (Rückfall) gilt der Firmenkopf wie bei
+// Protokollen und Scheinen.
 func (h *Handler) shiftFrame(ctx context.Context, def *document.Definition, userID string) (*shiftFrame, error) {
-	if def == nil {
-		return nil, nil
-	}
 	lh, _, err := h.letterheadFor(ctx, h.db, true)
 	if err != nil {
 		return nil, err
 	}
-	f := &shiftFrame{HeadMode: def.HeadMode, FootMode: def.FootMode, Letterhead: lh,
-		Data: h.frameData(ctx, protocol.Data{}, userID, "")}
+	f := &shiftFrame{Letterhead: lh, Data: h.frameData(ctx, protocol.Data{}, userID, "")}
+	if def == nil {
+		return f, nil
+	}
+	f.HeadMode, f.FootMode = def.HeadMode, def.FootMode
 	if d, _, err := h.docStore().Effective(ctx, h.db, document.KindScheduleShift); err == nil {
 		f.Number = d.Number
 	}

@@ -17,30 +17,42 @@ const settingFormsFallbackSpecial = "forms.fallback.special"
 
 // specialDef: die freigegebene Definition des Firmenstandard-Dokuments einer Sonderart, nil bei Rückfall oder Fehler.
 func (h *Handler) specialDef(ctx context.Context, kind document.Kind) *document.Definition {
+	def, err := h.specialDefErr(ctx, kind)
+	if err != nil {
+		componentLog("formulare").Warn().Err(err).Msg("sonderdokument nicht lesbar – eingebauter stand")
+	}
+	return def
+}
+
+// specialDefErr: wie specialDef, meldet aber, wenn das Dokument nicht lesbar ist. nil ohne Fehler: Rückfall oder nichts freigegeben.
+func (h *Handler) specialDefErr(ctx context.Context, kind document.Kind) (*document.Definition, error) {
 	if h == nil || h.db == nil {
-		return nil
+		return nil, nil
 	}
 	if h.appSetting(ctx, settingFormsFallbackSpecial, "0") == "1" {
-		return nil
+		return nil, nil
 	}
 	d, rev, err := h.docStore().Effective(ctx, h.db, kind)
+	if errors.Is(err, document.ErrNoRelease) || errors.Is(err, document.ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
-		if !errors.Is(err, document.ErrNoRelease) {
-			componentLog("formulare").Warn().Err(err).Msg("sonderdokument nicht lesbar – eingebauter stand")
-		}
-		return nil
+		return nil, err
 	}
 	def, err := h.docStore().EffectiveDef(ctx, h.db, d, rev)
 	if err != nil {
-		componentLog("formulare").Warn().Err(err).Msg("sonderdokument nicht auflösbar – eingebauter stand")
-		return nil
+		return nil, err
 	}
-	return &def
+	return &def, nil
 }
 
 // shiftTemplateFor: Vorlage des Schichtplan-PDF und Format laut Dokument (A3 nur, wenn das Dokument es verlangt).
 func (h *Handler) shiftTemplateFor(ctx context.Context) (shiftDocTemplate, bool) {
-	def := h.specialDef(ctx, document.KindScheduleShift)
+	return shiftTemplateOf(h.specialDef(ctx, document.KindScheduleShift))
+}
+
+// shiftTemplateOf: dasselbe zu einer schon geladenen Definition (nil = eingebauter Stand).
+func shiftTemplateOf(def *document.Definition) (shiftDocTemplate, bool) {
 	if def == nil || def.Plan == nil {
 		return shiftDocTemplateDefault, false
 	}

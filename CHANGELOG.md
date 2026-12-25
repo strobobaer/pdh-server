@@ -14,11 +14,11 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 - Du gestaltest Kopf und Fuß einmal für die ganze Firma, getrennt für Hochformat und Querformat, im Designer mit Prüfung und Freigabe.
-- Je Vorlage wählst du für Kopf und Fuß: Firmenkopf, eigener oder ohne.
+- Je Vorlage wählst du für Kopf und Fuß: Firmenkopf, eigener oder ohne – im Designer und im bisherigen Editor.
 - Die neue Startseiten-Kachel „Dokumente mit eigenem Kopf oder Fuß“ zeigt, welche Vorlagen vom Firmenkopf abweichen.
 
 ### Geändert
-- Alle Protokolle, Scheine, Ausfüllformulare und der Schichtplan drucken den freigegebenen Firmenkopf, auch Vorlagen, die schon freigegeben waren; früher angepasste Köpfe bleiben gespeichert und gelten mit der Wahl „eigener“ wieder.
+- Alle Protokolle, Scheine, Ausfüllformulare und der Schichtplan drucken den freigegebenen Firmenkopf, auch Vorlagen, die schon freigegeben waren, und der Schichtplan auch im Rückfall; früher angepasste Köpfe bleiben gespeichert und gelten mit der Wahl „eigener“ wieder.
 - Freigegebene Protokolle und abgegebene Formulare bleiben unverändert.
 - Auf dem Schichtplan steht im Fuß die Dokumentnummer, aber keine Zeile „Freigegeben von“.
 

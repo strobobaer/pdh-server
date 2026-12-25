@@ -333,9 +333,13 @@ func (h *Handler) PlannerShiftPDF(w http.ResponseWriter, r *http.Request) {
 	}
 	var data []byte
 	if err == nil {
-		tpl, docA3 := h.shiftTemplateFor(r.Context())
+		var def *document.Definition
+		def, err = h.specialDefErr(r.Context(), document.KindScheduleShift)
+		tpl, docA3 := shiftTemplateOf(def)
 		doc.A3 = shiftFormatA3(r.URL.Query().Get("format"), docA3)
-		doc.Frame, err = h.shiftFrame(r.Context(), h.specialDef(r.Context(), document.KindScheduleShift), getUser(r).ID)
+		if err == nil {
+			doc.Frame, err = h.shiftFrame(r.Context(), def, getUser(r).ID)
+		}
 		if err == nil {
 			data, err = renderShiftPDFWith(doc, tpl)
 		}

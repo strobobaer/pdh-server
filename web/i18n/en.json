@@ -7065,5 +7065,7 @@
  "Gilt nur bei eigenem Kopf bzw. Fuß.": "Applies only to your own header or footer.",
  "Den Firmenkopf kann man nicht löschen.": "The company header cannot be deleted.",
  "Dir fehlt das Recht „Firmenkopf gestalten“ in allen Abteilungen.": "You lack the permission “Design company header” for all departments.",
- "Den Firmenkopf gibt es je Format nur einmal für die ganze Firma; er wird nicht angelegt, abgeleitet oder veröffentlicht.": "There is only one company header per format for the whole company; it is not created, derived or published."
+ "Den Firmenkopf gibt es je Format nur einmal für die ganze Firma; er wird nicht angelegt, abgeleitet oder veröffentlicht.": "There is only one company header per format for the whole company; it is not created, derived or published.",
+ "Die Kopf- und Fußobjekte des Masters werden nur bei „eigener“ gedruckt. „Firmenkopf als Master“ stellt die Wahl auf „Firmenkopf“.": "The header and footer objects of the master are only printed with “own”. “Company letterhead as master” sets the choice to “Company header”.",
+ "Unbekannte Wahl für Kopf oder Fuß.": "Unknown choice for header or footer."
 }

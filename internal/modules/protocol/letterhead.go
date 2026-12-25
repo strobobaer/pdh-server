@@ -32,10 +32,13 @@ func (t Template) WithLetterhead(l Letterhead) Template {
 	case FrameCompany, FrameNone:
 		var head []Element
 		h := 0.0
-		if t.DocHeaderH > 0 && len(t.Header) > 0 {
-			dh := t.Header[0]
-			dh.W = l.Width
-			head, h = []Element{dh}, t.DocHeaderH+2
+		// Am Element erkannt: vor 0.82.422 gespeicherte Protokoll-Vorlagen kennen DocHeaderH nicht.
+		for _, e := range t.Header {
+			if e.Type == ElDocHeader {
+				e.W = l.Width
+				head, h = []Element{e}, e.H+2
+				break
+			}
 		}
 		if t.HeadMode == FrameCompany {
 			for _, e := range l.Header {

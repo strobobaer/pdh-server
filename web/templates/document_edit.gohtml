@@ -32,6 +32,20 @@
         <option value="compact"{{if eq .Kopf "compact"}} selected{{end}}>{{t "Kompakter Kopf"}}</option>
       </select>
     </label>
+    <label>{{t "Kopf"}}
+      <select name="head_mode" class="form-input"{{if .FixedMasters}} disabled{{end}}>
+        <option value="company"{{if eq .HeadMode "company"}} selected{{end}}>{{t "Firmenkopf"}}</option>
+        <option value="own"{{if eq .HeadMode "own"}} selected{{end}}>{{t "eigener"}}</option>
+        <option value="none"{{if eq .HeadMode "none"}} selected{{end}}>{{t "ohne"}}</option>
+      </select>
+    </label>
+    <label>{{t "Fuß"}}
+      <select name="foot_mode" class="form-input"{{if .FixedMasters}} disabled{{end}}>
+        <option value="company"{{if eq .FootMode "company"}} selected{{end}}>{{t "Firmenkopf"}}</option>
+        <option value="own"{{if eq .FootMode "own"}} selected{{end}}>{{t "eigener"}}</option>
+        <option value="none"{{if eq .FootMode "none"}} selected{{end}}>{{t "ohne"}}</option>
+      </select>
+    </label>
     <label>{{t "Master"}}
       <select name="master" class="form-input">{{$mk := .MasterKey}}{{range .Masters}}<option value="{{.}}"{{if eq . $mk}} selected{{end}}>{{.}}</option>{{end}}</select>
     </label>
@@ -42,6 +56,7 @@
       <select id="de-var" class="form-input"><option value=""></option>{{range .Vars}}<option value="{{.Key}}">{{.Label}} ({{.Key}})</option>{{end}}</select>
     </label>
   </div>
+  <p class="de-hint">{{t "Die Kopf- und Fußobjekte des Masters werden nur bei „eigener“ gedruckt. „Firmenkopf als Master“ stellt die Wahl auf „Firmenkopf“."}}</p>
   {{if .Company}}
   <fieldset class="de-bar"><legend>{{t "Für Ableitungen sperren"}}</legend>
     <input type="hidden" name="lock_form" value="1">
