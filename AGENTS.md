@@ -375,7 +375,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.413 (Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.414 (Geplanter Stillstand, Update-Prüfung; davor Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.395. Das Update auf 0.82.384 wurde zurückgesetzt, weil ein falsch
   gespeicherter Server-Port (443) den Start verhinderte; der Port steht wieder auf 8090. Domain ist **pipi.online**
   (`pipi.online`, `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
