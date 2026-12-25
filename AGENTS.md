@@ -376,9 +376,8 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.384. Lokal fertig, noch nicht gemergt: Zweig `sicherheit-8-rest` mit 0.82.385 (Handbuch-Skizzen)
-  und 0.82.386 (zwei Fehler an der SMTP-TLS-Karte).
-- **`pipi`** (10.10.0.3, produktiv): 0.82.383. Das Update auf 0.82.384 wurde zurückgesetzt, weil ein falsch
+- **`main`:** 0.82.409 (Produktionszeit Pakete 1–4, Bäume, Speichern-Taste, Bildschirmschoner-Wahl, Auto-Logout).
+- **`pipi`** (10.10.0.3, produktiv): 0.82.395. Das Update auf 0.82.384 wurde zurückgesetzt, weil ein falsch
   gespeicherter Server-Port (443) den Start verhinderte; der Port steht wieder auf 8090. Domain ist **pipi.online**
   (`pipi.online`, `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): VMs aus.
@@ -415,11 +414,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
     Bau nach den Produktionszeit-Paketen.
-11. **Produktionszeit – als Nächstes bauen** (Anwender 24.12.2026, Entwurf
-    `2026-12-24-produktionszeit-design.md` bestätigt): vier Pakete – Produktionszeit samt Vorgabe und Feiertagen
-    mit „Ausnahmen kopieren“, Grafana, Zeitbuchungen mit Faktoren, Kennzeichen „geplant“. **Stand:** 0.82.395 (Feiertage,
-    Vorgabe, Ausnahmen kopieren, Stillstandsauswertung) fertig; 0.82.397 zeigt Produktionszeit und Dauer nach Uhrzeit an
-    Stillständen und Vorgängen; als Nächstes Paket 2 (Grafana-Dashboards auf Produktionszeit).
+11. **Grafana: „geplant“ getrennt zählen** (Rest aus Produktionszeit, 0.82.400): Ansichten und Dashboards zählen
+    gekennzeichnete Störungen, Tickets und Aufgaben noch als offen; braucht eine neue Migration nach 463.
+12. **Offene Fragen Baum (0.82.404/405):** Knopf „Alle aufklappen“ entfernen? Eigene Übersicht für Rollen,
+    Abgleich-Profile und Design-Bibliothek (starten heute direkt bearbeitbar)?
+13. **Meldung bei „Feldsätze“/„Historie“ auf der Benutzerseite** (Anwender 24.12.2026): Wortlaut fehlt.
 
 Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
 `/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).
