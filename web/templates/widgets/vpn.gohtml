@@ -100,7 +100,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
   </div>
   {{if and $v.Admin (eq $p.Kind "outbound") (not $p.Revoked)}}
   <details style="flex-basis:100%"><summary class="vp-meta" style="cursor:pointer"><i class="ti ti-file-import"></i> Neue Konfiguration einspielen (z. B. neue Schlüssel am Router)</summary>
-    <form method="post" action="{{$v.Base}}/peers/{{$p.ID}}/import" data-pdh-confirm="Konfiguration von „{{$p.Name}}“ ersetzen? Der Tunnel verbindet sich neu.">
+    <form method="post" action="{{$v.Base}}/peers/{{$p.ID}}/import"{{if $.NewFrame}} data-settings-watch="VPN: {{$p.Name}}"{{end}} data-pdh-confirm="Konfiguration von „{{$p.Name}}“ ersetzen? Der Tunnel verbindet sich neu.">
       <div class="vp-form"><div><label class="form-label">Netze dahinter</label><input class="form-input" name="routes" value="{{$p.Routes}}" placeholder="leer = aus der Konfiguration"></div></div>
       {{template "vpn-import-field" (dict "Base" $v.Base "Target" (printf "vp-check-%s" $p.ID))}}
       <button class="btn btn-primary btn-small" type="submit" style="margin-top:6px"><i class="ti ti-upload"></i> Einspielen</button>
@@ -172,7 +172,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
 <div class="card">
   <div class="card-title"><span><i class="ti ti-device-laptop"></i> Meine Geräte</span></div>
   {{range .Mine}}{{template "vpn-peer" (dict "P" . "V" $v)}}{{else}}<p class="vp-hint" style="margin-bottom:10px">Noch kein Gerät. Lege für jedes Gerät (Laptop, Handy) einen eigenen Zugang an.</p>{{end}}
-  <form method="post" action="{{.Base}}/peers" class="vp-form" style="margin-top:10px">
+  <form method="post" action="{{.Base}}/peers"{{if $.NewFrame}} data-settings-watch="VPN: Neues Gerät"{{end}} class="vp-form" style="margin-top:10px">
     <input type="hidden" name="kind" value="user">
     <div><label class="form-label">Neues Gerät</label><input class="form-input" name="name"{{if .NewFrame}} id="vp-new-name"{{end}} maxlength="80" required placeholder="z. B. Laptop Service, Handy"></div>
     <div><button class="btn btn-primary" type="submit"><i class="ti ti-plus"></i> Zugang anlegen</button></div>
@@ -218,7 +218,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
 <div class="card" id="gateways">
   <div class="card-title"><span><i class="ti ti-router"></i> Standort-Gateways <small class="vp-meta">Router im Maschinennetz wählen sich bei PDH ein</small></span></div>
   {{range .Gateways}}{{template "vpn-peer" (dict "P" . "V" $v)}}{{else}}<p class="vp-hint">Noch kein Gateway.</p>{{end}}
-  <form method="post" action="{{.Base}}/peers" class="vp-form" style="margin-top:10px">
+  <form method="post" action="{{.Base}}/peers"{{if $.NewFrame}} data-settings-watch="VPN: Neues Gerät"{{end}} class="vp-form" style="margin-top:10px">
     <input type="hidden" name="kind" value="gateway">
     <div><label class="form-label">Name</label><input class="form-input" name="name" maxlength="80" required placeholder="z. B. Halle 2 – Teltonika"></div>
     <div><label class="form-label">Netze dahinter</label><input class="form-input" name="routes" required placeholder="192.168.10.0/24, 192.168.11.0/24"></div>
@@ -231,7 +231,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
   {{range .Outbound}}{{template "vpn-peer" (dict "P" . "V" $v)}}{{else}}<p class="vp-hint">Noch kein Tunnel. Am Router im Maschinennetz (mGuard, Teltonika, FRITZ!Box …) einen WireGuard-Zugang für PDH anlegen, dessen <b>.conf</b> exportieren und hier importieren.</p>{{end}}
   <p class="vp-hint">Ein Tunnel braucht das VPN oben <b>nicht</b> eingeschaltet und keinen öffentlichen Namen – wie im WireGuard-Client: Datei importieren, fertig. Nur das Installationsskript muss einmal auf dem Server gelaufen sein.</p>
   <details style="margin-top:10px"{{if not .Outbound}} open{{end}}><summary class="btn btn-small" style="display:inline-flex"><i class="ti ti-file-import"></i> WireGuard-Konfiguration importieren</summary>
-  <form method="post" action="{{.Base}}/peers" style="margin-top:10px" id="vp-import">
+  <form method="post" action="{{.Base}}/peers" style="margin-top:10px" id="vp-import"{{if $.NewFrame}} data-settings-watch="VPN: Konfiguration importieren"{{end}}>
     <input type="hidden" name="kind" value="outbound">
     <div class="vp-form">
       <div><label class="form-label">Name</label><input class="form-input" name="name" maxlength="80" required placeholder="z. B. Werk Süd – mGuard"></div>
@@ -255,7 +255,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
     <a class="btn btn-small btn-primary" href="{{.Base}}/zip?ids={{.ZipIDs}}"><i class="ti ti-download"></i> Alle als ZIP herunterladen</a></div>{{end}}
   {{range .Users}}{{template "vpn-peer" (dict "P" . "V" $v "ShowUser" true)}}{{else}}<p class="vp-hint">Noch keine Geräte.</p>{{end}}
   <details style="margin-top:10px"{{if not .Users}} open{{end}}><summary class="btn btn-small" style="display:inline-flex"><i class="ti ti-users-plus"></i> Konfigurationen für Benutzer erstellen</summary>
-  <form method="post" action="{{.Base}}/bulk" style="margin-top:10px">
+  <form method="post" action="{{.Base}}/bulk"{{if $.NewFrame}} data-band-action{{end}} style="margin-top:10px">
     <p class="vp-hint" style="margin-bottom:6px">Personen auswählen – jede bekommt einen eigenen Zugang mit eigener Adresse und eigenen Schlüsseln. Danach alle Konfigurationen als ZIP laden oder einzeln mit QR-Code anzeigen.</p>
     <div class="vp-form" style="margin-bottom:6px">
       <div><label class="form-label">Gerätename</label><input class="form-input" name="name" maxlength="80" value="VPN" placeholder="z. B. Laptop"></div>

@@ -44,6 +44,35 @@ func TestCertSiteConf(t *testing.T) {
 	}
 }
 
+// Die Gitea-Einbindung (/git/) überlebt jeden Zertifikatslauf: Die Seite bindet das Snippet
+// selbst ein (ein Platzhalter ohne Treffer ist für nginx kein Fehler). Eine ältere Seite ohne
+// die Zeile gilt als veraltet und wird einmal neu geschrieben.
+func TestCertSiteConfKeepsGitSnippet(t *testing.T) {
+	const line = "include /etc/nginx/snippets/pdh-git*.conf;"
+	for _, redirect := range []bool{true, false} {
+		conf := certSiteConf("pdh.firma.de", "http://127.0.0.1:8090", redirect, true)
+		i, j := strings.Index(conf, line), strings.Index(conf, "location / {")
+		if i < strings.Index(conf, "listen 443 ssl;") || i < 0 || i > j {
+			t.Fatalf("Einbindung fehlt im HTTPS-Block (redirect=%v):\n%s", redirect, conf)
+		}
+		if strings.Count(conf, line) != 1 {
+			t.Errorf("genau eine Einbindung erwartet")
+		}
+		old := strings.Replace(conf, "    "+line+"\n\n", "", 1)
+		for _, v6 := range []bool{true, false} {
+			if !certSiteStale(old, v6) {
+				t.Errorf("alte Seite ohne Einbindung nicht als veraltet erkannt (v6=%v)", v6)
+			}
+			if certSiteStale(conf, v6) {
+				t.Errorf("neue Seite gilt als veraltet (v6=%v)", v6)
+			}
+		}
+		if certSiteStale(strings.Replace(old, certSiteHeader, "# von Hand", 1), true) {
+			t.Error("fremde Datei darf nicht als veraltet gelten")
+		}
+	}
+}
+
 const certNextcloudSite = "upstream nextcloud_php {\n    server unix:/run/php/php-fpm.sock;\n}\n\nserver {\n    listen 127.0.0.1:8443 ssl;\n    server_name nc.firma.de localhost;\n\n    ssl_certificate /etc/ssl/pdh-nextcloud/selbst.crt;\n    ssl_certificate_key /etc/ssl/pdh-nextcloud/selbst.key;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    root /var/www/nextcloud;\n}\n"
 
 func TestCertSwapLines(t *testing.T) {
@@ -1093,6 +1122,7 @@ func TestCertSiteConfNoV6(t *testing.T) {
 		"    ssl_certificate /etc/ssl/pdh/pdh.firma.de/fullchain.pem;\n" +
 		"    ssl_certificate_key /etc/ssl/pdh/pdh.firma.de/privkey.pem;\n" +
 		"    ssl_protocols TLSv1.2 TLSv1.3;\n\n    client_max_body_size 0;\n\n" +
+		"    include /etc/nginx/snippets/pdh-git*.conf;\n\n" +
 		"    location / {\n        proxy_pass http://127.0.0.1:8090;\n        proxy_http_version 1.1;\n" +
 		"        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n" +
 		"        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n" +

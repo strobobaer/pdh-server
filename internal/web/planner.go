@@ -288,7 +288,7 @@ func (h *Handler) PlannerPage(w http.ResponseWriter, r *http.Request) {
 	case "models", "settings":
 		d.Setup = h.setupTab(r)
 	}
-	attachAreaBand(&d.BaseData, "planner", tplPlanung, areaStd{New: plannerNew(&d.BaseData, &d), Forms: plannerForms(&d)}, plannerBand(&d.BaseData, &d)...) // nur neuer Rahmen (area_pages.go)
+	attachAreaBand(&d.BaseData, "planner", tplPlanung, areaStd{New: plannerNew(&d.BaseData, &d)}, plannerBand(&d.BaseData, &d)...) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "planner", d)
 }
 

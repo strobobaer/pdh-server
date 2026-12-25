@@ -202,11 +202,11 @@ func TestSettingsFormMarked(t *testing.T) {
 	core := settingsTemplate(t, "core_settings.gohtml")
 	// jedes Einstellformular trägt das Merkmal im <form>-Tag (nur im neuen Rahmen)
 	mark := regexp.MustCompile(`<form [^>\n]*\{\{if \$\.NewFrame\}\} data-settings-form="(?:[^"{]|\{\{[^}]*\}\})+"\{\{end\}\}>`)
-	if n := len(mark.FindAllString(core, -1)); n != 13 { // Tailnet-Namen ziehen mit 0.82.127 auf die Seite Tailnet
-		t.Errorf("core_settings.gohtml: %d markierte Formulare, erwartet 13", n)
+	if n := len(mark.FindAllString(core, -1)); n != 14 { // Tailnet-Namen ziehen mit 0.82.127 auf die Seite Tailnet
+		t.Errorf("core_settings.gohtml: %d markierte Formulare, erwartet 14", n)
 	}
 	for _, action := range []string{"/core/settings/due-dates", "/core/settings/infra-responsible", "/core/settings/setup-web",
-		"/core/settings/downtime-web", "/core/settings/time-web", "/core/settings/easy-mode", "/core/settings/terminal", "/admin/settings",
+		"/core/settings/downtime-web", "/core/settings/time-web", "/core/settings/time-factors-web", "/core/settings/easy-mode", "/core/settings/terminal", "/admin/settings",
 		"/core/settings/push", "/core/settings/board-pick", "/core/settings/completion", "/core/settings/nextcloud/dir", `action="/core/settings"`} {
 		re := regexp.MustCompile(`<form [^>\n]*` + regexp.QuoteMeta(strings.TrimPrefix(action, `action="`)) + `"?[^>\n]*data-settings-form=`)
 		if !re.MatchString(core) {
@@ -229,13 +229,14 @@ func TestSettingsFormMarked(t *testing.T) {
 		`id="hr-form"{{if $.NewFrame}} data-settings-form=`,
 		`action="/admin/branding/settings" style="margin-bottom:14px"{{if $.NewFrame}} data-settings-form="Erscheinungsbild"{{end}}>`,
 		`margin-top:10px"{{if $.NewFrame}} data-settings-form="Anmelde-Hintergrund"{{end}}>`,
+		`margin-top:10px" data-settings-form="Arbeitsflächen-Hintergrund">`,
 	} {
 		if !strings.Contains(srv, want) {
 			t.Errorf("server_config.gohtml: %q fehlt", want)
 		}
 	}
-	if n := strings.Count(srv, "data-settings-form="); n != 7 {
-		t.Errorf("server_config.gohtml: %d Markierungen, erwartet 7", n)
+	if n := strings.Count(srv, "data-settings-form="); n != 8 {
+		t.Errorf("server_config.gohtml: %d Markierungen, erwartet 8", n)
 	}
 }
 

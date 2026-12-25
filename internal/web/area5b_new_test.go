@@ -164,9 +164,9 @@ func TestAreaNewTabsFollowPane(t *testing.T) {
 // der Kalender legt nichts an und hat keine Standardgruppe.
 func TestAttachAreaBandUsesPageNew(t *testing.T) {
 	b := &BaseData{Lang: "de", NewFrame: true}
-	attachAreaBand(b, "datanet", tplListe, areaStd{New: dataNetNew(b, true), Forms: true})
+	attachAreaBand(b, "datanet", tplListe, areaStd{New: dataNetNew(b, true)})
 	s := b.AreaFrame.Acts.Std
-	if s == nil || s.Item[stdNew].Arg != "show:dn-new-name" || s.Item[stdSave].Why == tr("de", "Hier gibt es nichts zu speichern.") {
+	if s == nil || s.Item[stdNew].Arg != "show:dn-new-name" || s.Item[stdSave].Why != "" || s.Item[stdSave].Idle == "" {
 		t.Fatalf("Standardgruppe Datennetz: %+v", s)
 	}
 	c := &BaseData{Lang: "de", NewFrame: true}

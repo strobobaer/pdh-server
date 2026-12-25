@@ -126,6 +126,9 @@ type BaseData struct {
 	CanServicesAdmin       bool         // Dienste verwalten (services.admin)
 	CanHostTerminal        bool         // Terminal zum Linux-Host (services.terminal überall, host_terminal.go)
 	CanDataNet             bool         // Nav-Link "Datennetz" anzeigen (datanet.view)
+	CanLogs                bool         // Server-Protokoll ansehen (canViewLogs): „Protokolle“ im Menüband führt dorthin
+	SaverChoice            bool         // Benutzermenü: Bildschirmschoner für sich umstellen (screensaver_choice.go)
+	SaverOwnOn             bool         // für diese Person eingeschaltet (eigene Wahl, sonst Vorgabe der Firma)
 	CanDirectoryEdit       bool         // „+“ am Hersteller-/Lieferanten-Auswahlfeld (directory.edit, directory_picker.gohtml)
 	CanExport              bool         // Nav-Link "Export" anzeigen
 	CanChat                bool         // Chat-Navigation, Ungelesen-Zaehler und "Im Chat teilen"
@@ -464,9 +467,9 @@ type PartView struct {
 // ── Handler ──────────────────────────────────────────────────
 
 type Handler struct {
-	designMigMu       sync.Mutex      // Stand der Bestandsmigration des Designers, kurz zwischengespeichert (design_migrate.go)
-	designMig         *designMigState // ebenda
-	designMigAt       time.Time       // ebenda
+	designMigMu       sync.Mutex          // Stand der Bestandsmigration des Designers, kurz zwischengespeichert (design_migrate.go)
+	designMig         *designMigState     // ebenda
+	designMigAt       time.Time           // ebenda
 	devSig            *devicesig.Verifier // Geräteidentität (Pipinet, device_identity.go); Nonce-Speicher je Server
 	devSigOnce        sync.Once
 	devDir            *deviceDir                                                  // bekannte Kennungen und Fingerabdrücke im Speicher (device_identity.go)
@@ -632,8 +635,8 @@ type Handler struct {
 	// syncLookupsHook ersetzt in Tests das Laden der Nachschlagetabellen der Vorschau; nil = echt.
 	syncLookupsHook func(ctx context.Context, profileID string) ([]extsync.Lookup, error)
 	// syncForeignHook ersetzt in Tests die Fremddatenbank für Test und Lauf (sync_ops.go); nil = echt.
-	syncForeignHook  func(ctx context.Context, connectionID string) (extsync.Foreign, extsync.Dialect, map[string]string, error)
-	toolAct          toolActivity       // offene Admin-Werkzeuge je Sitzung (admin_tool_activity.go)
+	syncForeignHook func(ctx context.Context, connectionID string) (extsync.Foreign, extsync.Dialect, map[string]string, error)
+	toolAct         toolActivity // offene Admin-Werkzeuge je Sitzung (admin_tool_activity.go)
 	// pgAdmin-Anmeldung über das PDH (pgadmin_sso.go): Tests ersetzen die Sitzung des Proxys und die Prüfung „pgAdmin hört auch woanders“.
 	toolUserHook     func(r *http.Request) *users.User
 	pgadminProbeHook func(port string) string
@@ -782,26 +785,26 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/assignments", h.AssignmentBoardPage)
 	r.Get("/leitstand", h.LeitstandFramePage) // Leitstand im neuen Rahmen (leitstand_frame.go)
 	r.Post("/assignments/{ref}/{id}", h.AssignmentBoardAssign)
-	r.Post("/work/{kind}/settings", h.WorkSettingsWeb) // Standard-Frist im Reiter „Regeln & Einstellungen“
-	r.Get("/work/{kind}/{id}/peek", h.WorkPeek)        // Vorschau rechts in der Liste (Entwurf 5.3)
-	r.Get("/work/{kind}/{id}/brief", h.WorkBrief)      // Kurzansicht unter der Zeile im neuen Rahmen (work_brief.go)
+	r.Post("/work/{kind}/settings", h.WorkSettingsWeb)   // Standard-Frist im Reiter „Regeln & Einstellungen“
+	r.Get("/work/{kind}/{id}/peek", h.WorkPeek)          // Vorschau rechts in der Liste (Entwurf 5.3)
+	r.Get("/work/{kind}/{id}/brief", h.WorkBrief)        // Kurzansicht unter der Zeile im neuen Rahmen (work_brief.go)
 	r.Get("/work/{kind}/{id}/pane/{tab}", h.WorkRowPane) // Flächen „Dokumente“ und „Ersatzteile“ der aufgeklappten Zeile (row_panel.go)
-	r.Get("/work/unseen", h.WorkUnseen)                // „Neu“ auf Kacheln (feed_seen.go)
-	r.Get("/work/{kind}/{id}/feed", h.WorkFeed)        // Meldungen des Vorgangs (work_feed.go)
-	r.Post("/work/{kind}/{id}/feed", h.WorkFeedAdd)    // Meldung ergänzen (work_feed_write.go)
-	r.Post("/work/{kind}/move", h.WorkMoveBulkWeb)     // Board: mehrere verschieben (work_move.go)
-	r.Post("/work/{kind}/{id}/move", h.WorkMoveWeb)    // Board: per Ziehen verschieben (work_move.go)
-	r.Post("/work/{kind}/{id}/wait", h.WorkWaitWeb)    // Warten mit Wiedervorlage (wait.go)
-	r.Get("/work/{kind}/{id}/wait", h.WorkWaitBox)     // Wartet/Wiedervorlage auf der Detailseite
+	r.Get("/work/unseen", h.WorkUnseen)                  // „Neu“ auf Kacheln (feed_seen.go)
+	r.Get("/work/{kind}/{id}/feed", h.WorkFeed)          // Meldungen des Vorgangs (work_feed.go)
+	r.Post("/work/{kind}/{id}/feed", h.WorkFeedAdd)      // Meldung ergänzen (work_feed_write.go)
+	r.Post("/work/{kind}/move", h.WorkMoveBulkWeb)       // Board: mehrere verschieben (work_move.go)
+	r.Post("/work/{kind}/{id}/move", h.WorkMoveWeb)      // Board: per Ziehen verschieben (work_move.go)
+	r.Post("/work/{kind}/{id}/wait", h.WorkWaitWeb)      // Warten mit Wiedervorlage (wait.go)
+	r.Get("/work/{kind}/{id}/wait", h.WorkWaitBox)       // Wartet/Wiedervorlage auf der Detailseite
 	r.Get("/account", h.AccountPage)
-	r.Get("/account/password", h.AccountPasswordPage)  // Benutzermenü „Passwort ändern“: dieselbe Maske wie der Pflichtwechsel (password_policy.go)
-	r.Post("/account/password", h.AccountPasswordPost) // …mit Abfrage des aktuellen Passworts, Sitzung bleibt
-	r.Get("/account/cards", h.AccountCardsPage)        // Benutzermenü „Meine Karten“: nur an einem freigegebenen Terminal (user_cards.go)
-	r.Post("/account/cards", h.AccountCardsEnroll)     // …Karte mit dem Kennwort der Person anlernen
-	r.Get("/cards", h.CardsPage)                       // Seite „Karten“ unter Personal (people.cards.view)
-	r.Post("/cards/{id}/delete", h.CardDeleteWeb)      // …Karte löschen (people.cards.delete)
+	r.Get("/account/password", h.AccountPasswordPage)         // Benutzermenü „Passwort ändern“: dieselbe Maske wie der Pflichtwechsel (password_policy.go)
+	r.Post("/account/password", h.AccountPasswordPost)        // …mit Abfrage des aktuellen Passworts, Sitzung bleibt
+	r.Get("/account/cards", h.AccountCardsPage)               // Benutzermenü „Meine Karten“: nur an einem freigegebenen Terminal (user_cards.go)
+	r.Post("/account/cards", h.AccountCardsEnroll)            // …Karte mit dem Kennwort der Person anlernen
+	r.Get("/cards", h.CardsPage)                              // Seite „Karten“ unter Personal (people.cards.view)
+	r.Post("/cards/{id}/delete", h.CardDeleteWeb)             // …Karte löschen (people.cards.delete)
 	r.Post("/account/cards/{id}/delete", h.AccountCardDelete) // „Meine Karten“: eigene Karte selbst löschen (nur am freigegebenen Terminal)
-	r.Post("/users/{id}/cards", h.CardAddWeb)          // Benutzerseite: Karte für die Person anlernen (people.cards.add)
+	r.Post("/users/{id}/cards", h.CardAddWeb)                 // Benutzerseite: Karte für die Person anlernen (people.cards.add)
 	// Profilbilder (avatar.go); "me" = eigenes
 	r.Get("/avatar/{id}", h.AvatarWeb)
 	r.Post("/users/{id}/avatar", h.AvatarUploadWeb)
@@ -826,10 +829,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/ui/raster/{page}/firm", h.RasterFirmWeb)
 	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/start-page", h.StartPageSaveWeb)
+	r.Post("/account/saver", h.SaverChoiceSaveWeb) // Bildschirmschoner für sich ein/aus (screensaver_choice.go)
 	r.Post("/account/sounds", h.SoundsSaveWeb)                   // Willkommens- und Störungsklang (sounds.go)
 	r.Post("/account/devices/forget", h.AccountDevicesForgetWeb) // gemerkte Geräte (remember_device.go)
 	r.Post("/account/pin-default", h.PinDefaultSaveWeb)          // Standard der Kombinationsansicht (nav_areas.go)
-	r.Post("/account/feed-rows", h.FeedRowsSaveWeb)             // Zeilen im Lesebereich (feed_columns.go)
+	r.Post("/account/feed-rows", h.FeedRowsSaveWeb)              // Zeilen im Lesebereich (feed_columns.go)
 	r.Get("/quickstart", h.QuickstartPage)                       // Schnellstart je Bereich auswählen (quickstart.go)
 	r.Get("/dienste", h.ServicesPage)                            // Dienste im Mittelrahmen (services.go)
 	r.Get("/dienste/{id}", h.ServicePage)
@@ -990,12 +994,12 @@ func (h *Handler) Routes() chi.Router {
 	// Bereich Design (design_workplace.go, design_assets.go): Arbeitsplatz, Prüfseite des Kerns, Bild-Assets der Dokumente
 	r.Get("/design", h.DesignWorkplace)
 	r.Get("/design/check", h.DesignCheck)
-	r.Post("/design/migrate", h.DesignMigrate)          // Bestandsmigration: Vorlagen ins neue Format übernehmen (design_migrate.go)
+	r.Post("/design/migrate", h.DesignMigrate)            // Bestandsmigration: Vorlagen ins neue Format übernehmen (design_migrate.go)
 	r.Post("/design/migrate/force", h.DesignMigrateForce) // Trotzdem umwandeln: nur nach Vorschau der Abweichungen und mit Bestätigung
-	r.Post("/design/migrate/hide", h.DesignMigrateHide) // Schalter „Alte Editoren ausblenden“ (nur wenn alles migriert und aktiv)
+	r.Post("/design/migrate/hide", h.DesignMigrateHide)   // Schalter „Alte Editoren ausblenden“ (nur wenn alles migriert und aktiv)
 	r.Post("/design/d/{id}/assets", h.DesignAssetUpload)
 	r.Get("/design/assets/{id}", h.DesignAssetFile)
-	r.Get("/design/d/{id}/edit", h.DesignEdit)           // Zeichenfläche je Art: Folie (design_slide.go) oder Etikett (design_label.go)
+	r.Get("/design/d/{id}/edit", h.DesignEdit)                   // Zeichenfläche je Art: Folie (design_slide.go) oder Etikett (design_label.go)
 	r.Post("/design/d/{id}/label-save", h.DesignLabelSave)       // Profil Etikett: speichern (neue Revision)
 	r.Post("/design/d/{id}/label-preview", h.DesignLabelPreview) // Profil Etikett: Vorschau je Drucker
 	r.Post("/design/d/{id}/doc-save", h.DesignDocSave)           // Profil Protokoll, Schein, Mail, Plan: Entwurf speichern (design_doc.go)
@@ -1004,12 +1008,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/design/d/{id}/images", h.DesignImages)               // Bildauswahl: Liste (Firmenlogos, Bilder der Dokumente, Anhänge; design_images.go)
 	r.Get("/design/d/{id}/image", h.DesignImageFile)             // Bildauswahl: Vorschau eines Bildes (nur was die Person sehen darf)
 	r.Post("/design/d/{id}/image-use", h.DesignImageUse)         // Bildauswahl: Bild als Bild des Dokuments übernehmen
-	r.Post("/design/d/{id}/insert-ai", h.DesignInsertAI)        // Einfügen-Leiste: KI-Vorschlag aus Katalog und Objektarten (design_insert.go)
-	r.Post("/design/d/{id}/save", h.DesignSlideSave)     // Folie speichern (neue Revision)
+	r.Post("/design/d/{id}/insert-ai", h.DesignInsertAI)         // Einfügen-Leiste: KI-Vorschlag aus Katalog und Objektarten (design_insert.go)
+	r.Post("/design/d/{id}/save", h.DesignSlideSave)             // Folie speichern (neue Revision)
 	r.Post("/design/d/{id}/duplicate", h.DesignSlideDuplicate)
 	r.Get("/design/d/{id}/pick", h.DesignSlidePick)        // Datenobjekte: Auswahl der Quellen (design_slide_data.go)
 	r.Post("/design/d/{id}/preview", h.DesignSlidePreview) // Datenobjekte: echte Werte für die Zeichenfläche
-	r.Post("/design/slides/new", h.DesignSlideNew)       // neue eigene Folie aus einer Vorlage
+	r.Post("/design/slides/new", h.DesignSlideNew)         // neue eigene Folie aus einer Vorlage
 	r.Get("/forms", h.FormFillList)
 	r.Get("/forms/instances", h.FormInstList)
 	r.Get("/forms/instances/{id}", h.FormInstPage)
@@ -1284,7 +1288,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/infrastructure/{id}/history", h.InfraHistoryWeb)
 	r.Get("/infrastructure/{id}/history.csv", h.InfraHistoryCSV)
 	r.Get("/infrastructure/{id}/records", h.InfraRecordsWeb)
-	r.Get("/infrastructure/{id}/parts-tab", h.InfraPartsTab)             // Reiter „Ersatzteile“: Stücklisten und bisher verwendete Teile (infra_parts_tab.go)
+	r.Get("/infrastructure/{id}/parts-tab", h.InfraPartsTab)            // Reiter „Ersatzteile“: Stücklisten und bisher verwendete Teile (infra_parts_tab.go)
 	r.Post("/infrastructure/{id}/parts-confirm", h.InfraPartConfirmWeb) // Teil als Originalteil/Alternativartikel bestätigen
 	r.Get("/infrastructure/{id}/documents", h.InfraDocsWeb)
 	r.Post("/infrastructure/{id}/comments", h.InfraCommentAddWeb)
@@ -1321,6 +1325,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/core/settings/setup-web", h.SetupSettingsWeb)
 	r.Post("/core/settings/downtime-web", h.DowntimeSettingsWeb)
 	r.Post("/core/settings/time-web", h.TimeSettingsWeb)
+	r.Post("/core/settings/time-factors-web", h.TimeFactorsSettingsWeb)
 	// Stillstandsgründe: Katalog und Zuordnung (downtime_catalog.go), Auswertung (downtime_report.go)
 	r.Post("/downtime/reasons-web", h.DowntimeReasonsWeb)
 	r.Post("/downtime/reasons/{id}/move-web", h.DowntimeReasonMoveWeb)
@@ -1371,12 +1376,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/a/labels/print", h.AssetLabelsPrintWeb)
 	r.Get("/a/{id}", h.AssetInfoPage)
 	r.Post("/a/{id}/report", h.AssetReportWeb) // kurze Meldung im eigenen Namen nach „Scannen“ (scan_widget.go)
-	r.Get("/e/{id}", h.EasyPage) // Easy-Mode: öffentlich (authMiddleware)
+	r.Get("/e/{id}", h.EasyPage)               // Easy-Mode: öffentlich (authMiddleware)
 	r.Post("/e/{id}/report", h.EasyReportWeb)
 	r.With(h.guestWriteGate).Post("/e/{id}/comment", h.EasyCommentWeb) // Kommentar ohne Anmeldung (easy_comment.go)
-	r.Post("/e/{id}/setup/start", h.EasySetupStartWeb)   // Rüsten per Easy-Modus (setup_easy.go)
-	r.Post("/e/{id}/setup/finish", h.EasySetupFinishWeb) // öffentlich wie die Meldungen
-	r.Post("/e/{id}/setup/add", h.EasySetupAddWeb)       // Nachtragen einer beendeten Rüstzeit
+	r.Post("/e/{id}/setup/start", h.EasySetupStartWeb)                 // Rüsten per Easy-Modus (setup_easy.go)
+	r.Post("/e/{id}/setup/finish", h.EasySetupFinishWeb)               // öffentlich wie die Meldungen
+	r.Post("/e/{id}/setup/add", h.EasySetupAddWeb)                     // Nachtragen einer beendeten Rüstzeit
 	r.Post("/records/{refType}/{id}/it-asset", h.RecordITAssetWeb)
 	r.Post("/it/{id}/edit-web", h.ITEditWeb)
 	r.Post("/it/{id}/status-web", h.ITStatusWeb) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
@@ -1419,6 +1424,7 @@ func (h *Handler) Routes() chi.Router {
 	// Aus dem Archiv zurückholen (record_reopen.go): Fenster und Ausführung; Recht in gateRules
 	r.Get("/records/{refType}/{id}/reopen", h.RecordReopenFormWeb)
 	r.Post("/records/{refType}/{id}/reopen", h.RecordReopenWeb)
+	r.Post("/records/{refType}/{id}/planned", h.RecordPlannedWeb)
 	r.Post("/records/{refType}/{id}/open-again", h.RecordOpenAgainWeb) // erledigt, nicht archiviert (record_open_again.go)
 	r.Get("/directory", h.DirectoryPage)
 	// Feldsaetze (gemeinsames System fuer alle Module)
@@ -1597,6 +1603,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/branding/login-bg/upload", h.BrandingLoginBGUploadWeb)
 	r.Post("/admin/branding/login-bg/delete", h.BrandingLoginBGDeleteWeb)
 	r.Post("/admin/branding/login-bg/dim", h.BrandingLoginBGDimWeb)
+	r.Post("/admin/branding/work-bg/upload", h.BrandingWorkBGUploadWeb)
+	r.Post("/admin/branding/work-bg/delete", h.BrandingWorkBGDeleteWeb)
+	r.Post("/admin/branding/work-bg/transparency", h.BrandingWorkBGTranspWeb)
 	r.Post("/admin/branding/{slot}/upload", h.BrandingUploadWeb)
 	r.Post("/admin/branding/{slot}/delete", h.BrandingDeleteWeb)
 	r.Get("/admin/server-config/logs", h.ServerLogsPage)
@@ -1814,15 +1823,18 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/icons", h.IconsPage)
 	r.Get("/admin/gestaltung", h.UICatalogPage)                 // Bausteinkatalog (ui_catalog.go)
 	r.Get("/admin/gestaltung/seitenaufbau", h.UILayoutPage)     // Seitenvorlagen und ihre Seiten (ui_layout.go)
+	r.Get("/admin/gestaltung/baum", h.TreeOrderPage)            // Verwaltungsbaum ordnen (settings_order.go)
+	r.Post("/admin/gestaltung/baum", h.TreeOrderSaveWeb)
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)  // Firmenvorgabe des Rahmens (ui_frame.go)
 	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)     // Farbton für Erledigtes (done_tint.go)
+	r.Post("/admin/gestaltung/speichertaste", h.SaveMarkFirmWeb) // Hervorhebung „Speichern“ (save_mark.go)
 	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)  // Firmenvorgabe des Lesebereichs (feed_columns.go)
 	r.Get("/admin/geraeteidentitaeten", h.DeviceIdentitiesPage) // Pipinet: Geraeteidentitaeten (device_identity_page.go)
 	r.Post("/admin/geraeteidentitaeten/{id}/sperren", h.DeviceIdentityRevoke)
 	r.Get("/abteilung/freigeben", h.AdminHomeUnlock) // Kennwort für fremde Abteilung (admin_home.go)
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
 	r.Get("/admin/direktlinks", h.DirectLinksPage)                          // Direktlinks fuer Geraete-Seiten (direktlinks.go)
-	h.messengerRoutes(r) // Messenger: Meine Kanäle, Verwaltung → Messenger (messenger_pages.go)
+	h.messengerRoutes(r)                                                    // Messenger: Meine Kanäle, Verwaltung → Messenger (messenger_pages.go)
 	h.securityRoutes(r)                                                     // Seite Security, Sammelweg fuer CSP-Meldungen (security_page.go)
 	h.supportRoutes(r)                                                      // Supportvertrag (support.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
@@ -1862,7 +1874,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/core/settings/grafana", h.GrafanaSettingsPage)
 	r.Post("/core/settings/grafana", h.GrafanaSaveWeb)
 	r.Post("/core/settings/grafana/base", h.GrafanaBaseSaveWeb)
-	r.Post("/core/settings/grafana/adopt", h.GrafanaAdoptWeb) // „Neu in Grafana“ übernehmen
+	r.Post("/core/settings/grafana/adopt", h.GrafanaAdoptWeb)   // „Neu in Grafana“ übernehmen
 	r.Post("/core/settings/grafana/wall", h.GrafanaWallSaveWeb) // Freigabe für Wandbildschirme
 	r.Post("/core/settings/grafana/{id}", h.GrafanaSaveWeb)
 	r.Post("/core/settings/grafana/{id}/{action}", h.GrafanaActionWeb)
@@ -1988,10 +2000,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/sync/{id}/source-web", h.SyncSourceWeb)
 	r.Post("/sync/{id}/target-web", h.SyncTargetWeb)
 	r.Post("/sync/{id}/maps-web", h.SyncMapsWeb)
-	r.Post("/sync/{id}/comments-web", h.SyncCommentsWeb) // Kommentartabelle und Kommentar-Regeln (sync_comments.go)
-	r.Post("/sync/{id}/feedback-web", h.SyncFeedbackWeb) // Schritt „Rückmeldung“ (sync_feedback.go)
-	r.Post("/sync/{id}/ack-web", h.SyncAckWeb)           // Eingangsbestätigung (sync_ack.go)
-	r.Post("/sync/{id}/logo-web", h.SyncLogoWeb)               // Logo des Profils hochladen (sync_logo.go)
+	r.Post("/sync/{id}/comments-web", h.SyncCommentsWeb)      // Kommentartabelle und Kommentar-Regeln (sync_comments.go)
+	r.Post("/sync/{id}/feedback-web", h.SyncFeedbackWeb)      // Schritt „Rückmeldung“ (sync_feedback.go)
+	r.Post("/sync/{id}/ack-web", h.SyncAckWeb)                // Eingangsbestätigung (sync_ack.go)
+	r.Post("/sync/{id}/logo-web", h.SyncLogoWeb)              // Logo des Profils hochladen (sync_logo.go)
 	r.Post("/sync/{id}/logo-delete-web", h.SyncLogoDeleteWeb) // Logo des Profils entfernen
 	r.Post("/sync/{id}/delete-web", h.SyncDeleteWeb)
 	r.Post("/sync/{id}/template-web", h.SyncTemplateSaveWeb) // „Als Vorlage speichern“ (sync_templates.go)
@@ -2467,6 +2479,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.HasServices = len(b.ServiceList) > 0
 	}
 	b.CanHostTerminal = u.ID != "" && !u.IsSystemUser && h.hasPermEverywhere(r, permHostTerminal)
+	b.CanLogs = u.ID != "" && !u.IsSystemUser && h.canViewLogs(r)
 	if u.ID != "" { // Bereichsrechte: nur Ausblenden, Gäste unverändert
 		h.setAreaVisibility(r.Context(), &b, b.navCan)
 	}
@@ -2515,6 +2528,10 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		}
 	}
 	b.Saver = h.saverBootFor(r, &b) // nach Seite, Systembenutzer und Kurzsitzung; Datenbank nur über den Zwischenspeicher
+	if u.ID != "" && !u.IsSystemUser && !b.IsOverrideSession && !b.IsBoardVisit && h.hasPerm(r, permSaverChoice) {
+		b.SaverChoice = true
+		b.SaverOwnOn = saverChoiceOn(h.currentSaverSettings(r.Context()).On, h.ownAreaPrefs(r.Context(), u.ID).Saver)
+	}
 	if u.ID != "" && !u.IsSystemUser {
 		own := h.ownAreaPrefs(r.Context(), u.ID)
 		b.SoundWelcomeOwn, b.SoundFaultOwn = normWelcome(own.SndWelcome), normFault(own.SndFault)
@@ -3301,6 +3318,7 @@ type TimePageData struct {
 	Groups           []listGroup[TimeEntryView]
 	PersonSums       []TimePersonSum
 	TotalStr         string
+	TotalSplit       *TimeSplitView // Summe nach Produktionszeit (nil = keine)
 	Forgotten        []TimeForgottenRow
 	Capped           bool
 	Error            string
@@ -3328,6 +3346,7 @@ type TimeFilterView struct {
 }
 
 type TimeEntryView struct {
+	SplitFree, SplitWeighted string // davon produktionsfrei; gewertet, wenn ein Faktor abweicht
 	ID           string
 	Description  string
 	Title        string // Anzeigetext: „Anlage: …“, „IT-Asset: …“, „Sonstiges: …“ bei Zielen ohne Vorgang, sonst die Beschreibung
@@ -3522,7 +3541,7 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	markWelcome(w) // Willkommensklang (sounds.go)
 	authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	h.scanJumpMark(w, r, user.ID, loginNext(r.FormValue("next"))) // Sitzung über den Sprung vom QR-Code (scan_jump.go)
-	h.forgetDevice(w, r) // der Haken entscheidet jedes Mal neu
+	h.forgetDevice(w, r)                                          // der Haken entscheidet jedes Mal neu
 	if r.FormValue("merken") == "1" && !user.IsSystemUser {
 		h.rememberDevice(w, r, user.ID)
 	}
@@ -3863,11 +3882,11 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), "user", user)
 		r = withSessionFingerprint(r.WithContext(ctx)) // Sitzung für die Stammabteilung der Administratoren (admin_home.go)
-		if h.scanJumpDue(r) {                            // über den QR-Sprung begonnen, Fertigmeldung länger als X Minuten her: abmelden
+		if h.scanJumpDue(r) {                          // über den QR-Sprung begonnen, Fertigmeldung länger als X Minuten her: abmelden
 			h.logoutSession(w, r, true) // gemerktes Gerät bleibt gemerkt (nur die Sitzung endet)
 			return
 		}
-		if h.mirrorGate(w, r) {                        // Spiegel: Regel C, eingeschränkter Modus (mirror.go)
+		if h.mirrorGate(w, r) { // Spiegel: Regel C, eingeschränkter Modus (mirror.go)
 			return
 		}
 		if h.adminHomeGate(w, r, user) { // Administrator mit Stammabteilung: Kennwort für fremde Abteilung
@@ -3903,6 +3922,8 @@ type FaultDetailData struct {
 	OriginText    string          // übrige Herkunft (record_origin.go); "" = von Hand oder unbekannt
 	OriginLogo    *OriginLogo     // Logo des Abgleich-Profils zum Schild (sync_logo.go)
 	Fault         FaultDetailView
+	Dur           *recordDuration // Produktionszeit und Dauer nach Uhrzeit
+	Planned       *plannedView    // Kennzeichen „geplant in produktionsfreier Zeit“
 	Analysis      *faults.CopilotAnalysis
 	TimeEntries   []*timetracking.TimeEntry // nicht mehr befüllt: Buchungen lädt der Baustein (time_target.go)
 	TimeCount     int                       // Zahl am Reiter Zeit: beendete, bestätigte Buchungen, -1 = nicht ladbar
@@ -3914,7 +3935,7 @@ type FaultDetailData struct {
 type FaultDetailView struct {
 	Assigned      []assignees.Person // Zuständige in Reihenfolge, erste = hauptzuständig
 	ID            string
-	Number        int // fortlaufende Nummer (ST-0001, Migration 447)
+	Number        int  // fortlaufende Nummer (ST-0001, Migration 447)
 	TicketPending bool // automatisches Ticket wartet auf die Zuweisung (migrations/111)
 	Title         string
 	Description   string
@@ -4053,6 +4074,8 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	if len(data.Fault.Assigned) > 1 {
 		data.Fault.AssignedName = assigneeNames(data.Fault.Assigned)
 	}
+	data.Dur = h.recordDurationFor(ctx, "fault", id)
+	data.Planned = h.plannedFor(r, "fault", id, data.RecArchived)
 	h.render(w, "fault_detail", data)
 }
 
@@ -4146,6 +4169,8 @@ func (h *Handler) Shifts(w http.ResponseWriter, r *http.Request) {
 
 type TicketDetailData struct {
 	BaseData
+	Dur            *recordDuration // Produktionszeit und Dauer nach Uhrzeit
+	Planned        *plannedView    // Kennzeichen „geplant in produktionsfreier Zeit“
 	SyncOrigin     *SyncOriginView // Herkunft aus einem Fremdsystem (sync_ops.go); nil = keine oder kein Recht
 	OriginText     string          // übrige Herkunft (record_origin.go); "" = von Hand oder unbekannt
 	OriginLogo     *OriginLogo     // Logo des Abgleich-Profils zum Schild (sync_logo.go)
@@ -4262,6 +4287,8 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 	data.Material = h.materialView(r, "ticket", id)
 	h.attachWorkTree(r, &data.BaseData, "ticket", workSel{ID: id, InfraID: data.Ticket.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Ticket.Status], Archived: data.RecArchived}, nil)
+	data.Dur = h.recordDurationFor(ctx, "ticket", id)
+	data.Planned = h.plannedFor(r, "ticket", id, data.RecArchived)
 	h.render(w, "ticket_detail", data)
 }
 
@@ -4605,6 +4632,8 @@ type ITDetailData struct {
 	Net         *ITNetDetailView
 	NetDetached bool // Quelle getrennt: statt der Karte „Wieder verbinden“
 	CanNetEdit  bool
+	// Editing: neuer Rahmen, der Stift (?edit=1) hat das Formular geöffnet; klassisch steht es immer da.
+	Editing bool
 	// Types: Kategorien fürs Bearbeiten (aktive plus die ausgeblendete des Assets).
 	Types       []ITTypeOption
 	Notice, Err string
@@ -4787,7 +4816,7 @@ func (h *Handler) userView(r *http.Request, u *users.User, roleLabels, userNames
 		HasCard:      cardCount > 0,
 		CardCount:    cardCount, CanDeleteCards: canAccount && h.hasPerm(r, permCardsDelete),
 		CanAddCards: canAccount && h.hasPerm(r, permCardsAdd),
-		Department:   u.Department, Phone: u.Phone, Active: u.Active,
+		Department:  u.Department, Phone: u.Phone, Active: u.Active,
 		CanManage:      canManage,
 		CanAccount:     canAccount,
 		CanEditProfile: canAccount || subordinateIDs[u.ID],
@@ -5047,8 +5076,8 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 			Department:   strings.TrimSpace(r.FormValue("department")),
 			Phone:        strings.TrimSpace(r.FormValue("phone")),
 			IsSystemUser: r.FormValue("is_system_user") == "on",
-			ManagerID:  managerID,
-			OnCallDuty: r.FormValue("on_call_duty") == "on", Sharpening: r.FormValue("sharpening") == "on",
+			ManagerID:    managerID,
+			OnCallDuty:   r.FormValue("on_call_duty") == "on", Sharpening: r.FormValue("sharpening") == "on",
 			HeatingFill: r.FormValue("heating_fill") == "on", ShiftLeader: r.FormValue("shift_leader") == "on",
 			ShiftLocksmith1: r.FormValue("shift_locksmith_1") == "on", ShiftLocksmith2: r.FormValue("shift_locksmith_2") == "on",
 		}
@@ -6823,6 +6852,7 @@ func (h *Handler) ITDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		data.CanNetEdit = h.itNetCan(r, "it.edit", a.ID)
 	}
+	data.Editing = data.NewFrame && r.URL.Query().Get("edit") == "1" && h.itNetCan(r, "it.edit", a.ID)
 	if data.NewFrame { // Baum und Menüband (it_tree.go): dieselbe Sicht wie die Liste
 		in := itFrameIn{cats: cats, asset: a, netOpen: h.itNetOpenCandidates(ctx)} // Zahl an „Netz-Abgleich“ wie auf der Liste
 		if areaTreeWanted(r, &data.BaseData) {

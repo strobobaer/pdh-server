@@ -380,11 +380,13 @@ func count(ctx context.Context, h *Handler, q string, args ...any) int {
 func loadStatTickets(h *Handler, ctx context.Context, uid string, _ WidgetInstance, can func(string) bool) (any, error) {
 	var open, crit int
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "ticket", "r", 0)
-	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE priority = 'critical') FROM tickets r
-		WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL`+cond, args...).Scan(&open, &crit)
-	d := statData{Value: fmt.Sprint(open), Sub: tr(ctxLang(ctx), "%d kritisch", crit), Color: "blue", URL: "/tickets?tab=items&chip=open", Alert: crit > 0}
+	var planned int
+	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE NOT planned_offhours), COUNT(*) FILTER (WHERE priority = 'critical' AND NOT planned_offhours),
+			COUNT(*) FILTER (WHERE planned_offhours) FROM tickets r
+		WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL`+cond, args...).Scan(&open, &crit, &planned)
+	d := statData{Value: fmt.Sprint(open), Sub: withPlanned(ctxLang(ctx), tr(ctxLang(ctx), "%d kritisch", crit), planned), Color: "blue", URL: "/tickets?tab=items&chip=open", Alert: crit > 0}
 	if err == nil {
-		if cs, oerr := h.originCounts(ctx, "ticket", cond, args); oerr == nil {
+		if cs, oerr := h.originCounts(ctx, "ticket", cond+notPlanned("ticket", "r."), args); oerr == nil {
 			d.Origins = originCountLine(cs, h.syncVisibleForUID(ctx, uid))
 		}
 	}
@@ -394,11 +396,13 @@ func loadStatTickets(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 func loadStatFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstance, can func(string) bool) (any, error) {
 	var active, fresh int
 	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "fault", "r", 0)
-	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE status = 'detected') FROM faults r
-		WHERE status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL`+cond, args...).Scan(&active, &fresh)
-	d := statData{Value: fmt.Sprint(active), Sub: tr(ctxLang(ctx), "%d neu gemeldet", fresh), Color: "red", URL: "/faults?tab=items&chip=open", Alert: fresh > 0}
+	var planned int
+	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE NOT planned_offhours), COUNT(*) FILTER (WHERE status = 'detected' AND NOT planned_offhours),
+			COUNT(*) FILTER (WHERE planned_offhours) FROM faults r
+		WHERE status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL`+cond, args...).Scan(&active, &fresh, &planned)
+	d := statData{Value: fmt.Sprint(active), Sub: withPlanned(ctxLang(ctx), tr(ctxLang(ctx), "%d neu gemeldet", fresh), planned), Color: "red", URL: "/faults?tab=items&chip=open", Alert: fresh > 0}
 	if err == nil {
-		if cs, oerr := h.originCounts(ctx, "fault", cond, args); oerr == nil {
+		if cs, oerr := h.originCounts(ctx, "fault", cond+notPlanned("fault", "r."), args); oerr == nil {
 			d.Origins = originCountLine(cs, h.syncVisibleForUID(ctx, uid))
 		}
 	}
@@ -471,6 +475,14 @@ func loadStatMyHours(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 	return statData{Value: fmtHours(week), Sub: tr(ctxLang(ctx), "heute %s", fmtHours(today)), Color: "blue", URL: "/time"}, err
 }
 
+// withPlanned: Zusatz „· n geplant“ für Kennzahlen, die Geplantes nicht mitzählen (record_planned.go).
+func withPlanned(lang, sub string, planned int) string {
+	if planned > 0 {
+		sub += " · " + tr(lang, "%d geplant", planned)
+	}
+	return sub
+}
+
 // trendData: Saeulen je Tag (Tickets/Stoerungen).
 type trendDay struct {
 	Label           string
@@ -480,6 +492,7 @@ type trendDay struct {
 type trendData struct {
 	Days                    []trendDay
 	SumTickets, SumFaults   int
+	SumPlanned              int // geplant in produktionsfreier Zeit: nicht in den Säulen
 	ShowTickets, ShowFaults bool
 }
 
@@ -491,8 +504,10 @@ func loadChartTrend(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 	args = append(args, fArgs...)
 	rows, err := h.db.Query(ctx, `
 		SELECT g::date,
-		       (SELECT COUNT(*) FROM tickets tk WHERE tk.created_at::date = g::date`+tCond+`)::int,
-		       (SELECT COUNT(*) FROM faults fl WHERE COALESCE(fl.detected_at, fl.created_at)::date = g::date`+fCond+`)::int
+		       (SELECT COUNT(*) FROM tickets tk WHERE NOT tk.planned_offhours AND tk.created_at::date = g::date`+tCond+`)::int,
+		       (SELECT COUNT(*) FROM faults fl WHERE NOT fl.planned_offhours AND COALESCE(fl.detected_at, fl.created_at)::date = g::date`+fCond+`)::int,
+		       (SELECT COUNT(*) FROM tickets tk WHERE tk.planned_offhours AND tk.created_at::date = g::date`+tCond+`)::int,
+		       (SELECT COUNT(*) FROM faults fl WHERE fl.planned_offhours AND COALESCE(fl.detected_at, fl.created_at)::date = g::date`+fCond+`)::int
 		FROM generate_series(CURRENT_DATE - 13, CURRENT_DATE, interval '1 day') g ORDER BY 1`, args...)
 	if err != nil {
 		return d, err
@@ -502,16 +517,17 @@ func loadChartTrend(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 	lang := ctxLang(ctx)
 	for rows.Next() {
 		var day time.Time
-		var t, f int
-		if err := rows.Scan(&day, &t, &f); err != nil {
+		var t, f, pt, pf int
+		if err := rows.Scan(&day, &t, &f, &pt, &pf); err != nil {
 			return d, err
 		}
 		if !d.ShowTickets {
-			t = 0
+			t, pt = 0, 0
 		}
 		if !d.ShowFaults {
-			f = 0
+			f, pf = 0, 0
 		}
+		d.SumPlanned += pt + pf
 		d.SumTickets += t
 		d.SumFaults += f
 		if t > max {
@@ -540,6 +556,7 @@ type listItem struct {
 	Sev                                            string // Zeilenklassen nach Schweregrad (sevRowClass, Farben aus highrow_style.go)
 	RowDone, RowAssign                             int    // Knöpfe „Fertigstellen“ / „Zuweisen“ wie im Leitstand (rowBtnNone/On/Off, work_row_acts.go)
 	FeedKind, FeedID                               string // Baustein „Meldungen“ (/work/<art>/<id>/feed); leer = keiner
+	Planned                                        bool   // geplant in produktionsfreier Zeit
 }
 
 // listOrigins setzt die Herkunft der Tickets und Störungen einer Liste (eine Abfrage je Art).

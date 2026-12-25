@@ -91,18 +91,18 @@ func TestTimeMonthExport(t *testing.T) {
 		}
 	}
 	anna := []string{
-		"2025-03;Anna #;0042#;001#;Direkt;1,00",
-		"2025-03;Anna #;0042#;;Summe;1,00",
-		"2025-04;Anna #;0042#;002#;Tätigkeit;0,33",
-		"2025-04;Anna #;0042#;003#;Anlage;1,00",
-		"2025-04;Anna #;0042#;;Summe;1,33",
+		"2025-03;Anna #;0042#;001#;Direkt;1,00;0,00;1,00;1,00",
+		"2025-03;Anna #;0042#;;Summe;1,00;0,00;1,00;1,00",
+		"2025-04;Anna #;0042#;002#;Tätigkeit;0,33;0,33;0,00;0,33",
+		"2025-04;Anna #;0042#;003#;Anlage;1,00;1,00;0,00;1,00",
+		"2025-04;Anna #;0042#;;Summe;1,33;1,33;0,00;1,33",
 	}
-	check("eigene", export(owner, ""), append(append([]string(nil), anna...), ";Gesamtsumme;;;;2,33")...)
+	check("eigene", export(owner, ""), append(append([]string(nil), anna...), ";Gesamtsumme;;;;2,33;1,33;1,00;2,33")...)
 	check("ohne Recht", export(other, ""),
-		"2025-04;Bert #;;003#;Anlage;0,50", "2025-04;Bert #;;;Summe;0,50", ";Gesamtsumme;;;;0,50")
-	check("ohne Recht, fremde Person gewählt", export(other, "person="+owner), ";Gesamtsumme;;;;0,00")
+		"2025-04;Bert #;;003#;Anlage;0,50;0,50;0,00;0,50", "2025-04;Bert #;;;Summe;0,50;0,50;0,00;0,50", ";Gesamtsumme;;;;0,50;0,50;0,00;0,50")
+	check("ohne Recht, fremde Person gewählt", export(other, "person="+owner), ";Gesamtsumme;;;;0,00;0,00;0,00;0,00")
 	// nach Personen gefiltert, damit fremde Buchungen aus anderen Tests nicht mitzählen
-	check("alle: Anna", export(boss, "person="+owner+"&tab=unbestaetigt"), append(append([]string(nil), anna...), ";Gesamtsumme;;;;2,33")...)
+	check("alle: Anna", export(boss, "person="+owner+"&tab=unbestaetigt"), append(append([]string(nil), anna...), ";Gesamtsumme;;;;2,33;1,33;1,00;2,33")...)
 	check("Filter Kostenstelle", export(boss, "person="+owner+"&kostenstelle="+ccInfra),
-		"2025-04;Anna #;0042#;003#;Anlage;1,00", "2025-04;Anna #;0042#;;Summe;1,00", ";Gesamtsumme;;;;1,00")
+		"2025-04;Anna #;0042#;003#;Anlage;1,00;1,00;0,00;1,00", "2025-04;Anna #;0042#;;Summe;1,00;1,00;0,00;1,00", ";Gesamtsumme;;;;1,00;1,00;0,00;1,00")
 }

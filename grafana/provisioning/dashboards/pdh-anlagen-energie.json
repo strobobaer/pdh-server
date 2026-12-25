@@ -157,7 +157,9 @@
           "calcs": [
             "lastNotNull"
           ]
-        }
+        },
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
       },
       "targets": [
         {
@@ -165,9 +167,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(sum(duration_min), 0) / 60.0 AS \"Stunden\" FROM stat.downtimes WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+          "rawSql": "SELECT COALESCE(sum(production_min), 0) / 60.0 AS \"Produktionszeit\", COALESCE(sum(duration_min), 0) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
-      ]
+      ],
+      "description": "Oben die Produktionszeit, darunter die Dauer nach Uhrzeit."
     },
     {
       "id": 3,
@@ -243,7 +246,9 @@
           "calcs": [
             "lastNotNull"
           ]
-        }
+        },
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
       },
       "targets": [
         {
@@ -251,9 +256,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(avg(duration_min), 0) AS \"Minuten\" FROM stat.downtimes WHERE NOT is_running AND $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+          "rawSql": "SELECT COALESCE(avg(production_min), 0) AS \"Produktionszeit\", COALESCE(avg(duration_min), 0) AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE NOT is_running AND $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
-      ]
+      ],
+      "description": "Oben die Produktionszeit, darunter die Dauer nach Uhrzeit."
     },
     {
       "id": 5,
@@ -286,13 +292,14 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(started_at, '1w'), sum(duration_min) / 60.0 AS \"Stunden\" FROM stat.downtimes WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(started_at, '1w'), sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
         }
-      ]
+      ],
+      "description": "Produktionszeit und daneben die Dauer nach Uhrzeit."
     },
     {
       "id": 6,
-      "type": "piechart",
+      "type": "barchart",
       "title": "Stillstandsgründe (Stunden)",
       "gridPos": {
         "x": 12,
@@ -307,25 +314,24 @@
       "fieldConfig": {
         "defaults": {
           "unit": "h",
-          "decimals": 1
+          "decimals": 1,
+          "color": {
+            "mode": "palette-classic"
+          }
         },
         "overrides": []
       },
       "options": {
-        "pieType": "donut",
+        "orientation": "horizontal",
+        "xField": "Grund",
+        "showValue": "auto",
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "values": [
-            "value",
-            "percent"
-          ]
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
         },
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": true
+        "tooltip": {
+          "mode": "multi"
         }
       },
       "targets": [
@@ -334,13 +340,14 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT reason_name AS \"Grund\", sum(duration_min) / 60.0 AS \"Stunden\" FROM stat.downtimes WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC"
+          "rawSql": "SELECT reason_name AS \"Grund\", sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC NULLS LAST"
         }
-      ]
+      ],
+      "description": "Produktionszeit und daneben die Dauer nach Uhrzeit."
     },
     {
       "id": 7,
-      "type": "bargauge",
+      "type": "barchart",
       "title": "Stillstand je Anlage (Top 15, Stunden)",
       "gridPos": {
         "x": 0,
@@ -354,22 +361,25 @@
       },
       "fieldConfig": {
         "defaults": {
-          "color": {
-            "mode": "continuous-GrYlRd"
-          },
           "unit": "h",
-          "decimals": 1
+          "decimals": 1,
+          "color": {
+            "mode": "palette-classic"
+          }
         },
         "overrides": []
       },
       "options": {
         "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": true
+        "xField": "Anlage",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
         }
       },
       "targets": [
@@ -378,9 +388,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT asset_name AS \"Anlage\", sum(duration_min) / 60.0 AS \"Stunden\" FROM stat.downtimes WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC LIMIT 15"
+          "rawSql": "SELECT asset_name AS \"Anlage\", sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC NULLS LAST LIMIT 15"
         }
-      ]
+      ],
+      "description": "Produktionszeit und daneben die Dauer nach Uhrzeit."
     },
     {
       "id": 8,
@@ -427,7 +438,7 @@
     },
     {
       "id": 9,
-      "type": "bargauge",
+      "type": "barchart",
       "title": "Stillstand je Abteilung (Stunden)",
       "gridPos": {
         "x": 0,
@@ -441,22 +452,25 @@
       },
       "fieldConfig": {
         "defaults": {
-          "color": {
-            "mode": "continuous-GrYlRd"
-          },
           "unit": "h",
-          "decimals": 1
+          "decimals": 1,
+          "color": {
+            "mode": "palette-classic"
+          }
         },
         "overrides": []
       },
       "options": {
         "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": true
+        "xField": "Abteilung",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
         }
       },
       "targets": [
@@ -465,9 +479,10 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT department_name AS \"Abteilung\", sum(duration_min) / 60.0 AS \"Stunden\" FROM stat.downtimes WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC"
+          "rawSql": "SELECT department_name AS \"Abteilung\", sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC NULLS LAST"
         }
-      ]
+      ],
+      "description": "Produktionszeit und daneben die Dauer nach Uhrzeit."
     },
     {
       "id": 10,

@@ -188,7 +188,12 @@ func (h *Handler) itPageActs(r *http.Request, b *BaseData, a *it.Asset, netOpen 
 	var items []ribbonItem
 	if a != nil {
 		id := url.PathEscape(a.ID)
-		items = append(items,
+		edit := areaAct(b.Lang, h.itNetCan(r, "it.edit", a.ID), label("it.edit"))
+		pen := ribbonItem{Key: "it-edit", Label: l("Bearbeiten"), Icon: "ti-edit"}
+		if edit.OK {
+			pen.Href = "/it/" + id + "?edit=1"
+		}
+		items = append(items, stockGate(b.Lang, pen, edit),
 			ribbonItem{Key: "it-qr", Label: l("QR & Vorgänge"), Icon: "ti-qrcode", Href: "/a/" + id, Tip: l("Infoseite mit offenen Vorgängen – Ziel des QR-Codes")},
 			ribbonItem{Key: "it-label", Label: l("Etikett drucken"), Icon: "ti-printer", Href: "/a/labels?it=" + id, Blank: true})
 	} else {

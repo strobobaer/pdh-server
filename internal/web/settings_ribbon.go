@@ -40,7 +40,7 @@ func settingsLeafHasForm(leaf string) bool {
 		}
 		switch tab {
 		// unifi, omada und snmp speichern per htmx über das Band (die Seite bleibt stehen); „esppdh“ hat nur Aktionen
-		case "passwords", "branding", "dr", "vpn", "unifi", "omada", "snmp":
+		case "passwords", "branding", "dr", "vpn", "unifi", "omada", "snmp", "cache":
 			return true
 		}
 	}
@@ -107,7 +107,7 @@ func paletteSettings(c settingsCan, lang, q string, max int) []paletteItem {
 		return nil
 	}
 	var out []paletteItem
-	for _, g := range settingsGroups {
+	for _, g := range c.groups() {
 		for _, lf := range g.Leaves {
 			if len(out) >= max {
 				return out

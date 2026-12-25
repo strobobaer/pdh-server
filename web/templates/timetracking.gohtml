@@ -127,8 +127,9 @@
 {{if .GroupSumsPartial}}<p class="lb-note" style="font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--sp-2)">* {{t "Summen der Gruppen nur über die gezeigten Zeilen; „Zusammen“ und die Summen je Person zählen alle."}}</p>{{end}}
 {{if .PersonSums}}<div class="lb-sums" aria-label="{{t "Summe je Person"}}">
   <div class="lb-sumcard"><span>{{t "Zusammen"}}</span><b>{{.TotalStr}}</b></div>
-  {{range .PersonSums}}<div class="lb-sumcard"><span>{{.Name}}</span><b>{{.Sum}}</b><small style="color:var(--muted)">{{.Count}} {{t "Buchungen"}}</small></div>{{end}}
+  {{range .PersonSums}}<div class="lb-sumcard"><span>{{.Name}}</span><b>{{.Sum}}</b><small style="color:var(--muted)">{{.Count}} {{t "Buchungen"}}</small>{{with .Split}}<small style="color:var(--muted)">{{template "time-split" .}}</small>{{end}}</div>{{end}}
 </div>{{end}}
+{{with .TotalSplit}}<p class="lb-note" style="font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--sp-2)">{{t "Zusammen"}} {{$.TotalStr}}: {{template "time-split" .}}</p>{{end}}
 
 {{if eq .Tab "vergessen"}}
 <div class="lb-scroll">
@@ -974,7 +975,7 @@ document.getElementById('edit-modal').addEventListener('click', function(e){
   <td data-col="herkunft" style="color:var(--muted)">{{t $e.Origin}}</td>
   <td style="font-family:monospace">{{$e.StartedStr}}</td>
   <td style="font-family:monospace">{{if $e.Running}}<span style="color:var(--green)">läuft…</span>{{else}}{{$e.EndedStr}}{{end}}</td>
-  <td class="lb-num"><span style="font-weight:500">{{if $e.Running}}<span style="color:var(--green)">aktiv</span>{{else}}{{$e.DurationStr}}{{end}}</span></td>
+  <td class="lb-num"><span style="font-weight:500">{{if $e.Running}}<span style="color:var(--green)">aktiv</span>{{else}}{{$e.DurationStr}}{{end}}</span>{{with $e.SplitFree}}<div style="font-size:11px;color:var(--muted)">{{t "produktionsfrei"}} {{.}}</div>{{end}}{{with $e.SplitWeighted}}<div style="font-size:11px;color:var(--muted)">{{t "gewertet"}} {{.}}</div>{{end}}</td>
   <template class="rx-more">
     {{if and $e.Pending $e.Mine}}<button type="button" class="btn btn-small te-ok" onclick="confirmTimeEntry('{{$e.ID}}')"><i class="ti ti-check"></i> Bestätigen</button>{{end}}
     {{if and (not $e.Running) $e.CanEdit}}

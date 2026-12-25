@@ -99,6 +99,16 @@ func navKeyForPage(page string) string {
 	return ""
 }
 
+// logTab: Wer das Server-Protokoll sehen darf, kommt über „Protokolle“ im Band dorthin – als Verweis,
+// auch auf der Seite /protocols (deren Band trägt „Protokollierung“, die dorthin führt).
+func logTab(b *BaseData, tabs []ribbonTab) {
+	for i, t := range tabs {
+		if t.Key == "protocols" || (t.Key == "seite" && b.Page == "protocols") {
+			tabs[i] = ribbonTab{Key: "protocols", Label: tr(b.Lang, "Protokolle"), Href: "/admin/server-config/logs", Band: true}
+		}
+	}
+}
+
 func ribbonFor(b *BaseData) []ribbonTab {
 	l := func(s string) string { return tr(b.Lang, s) }
 	act := func(key, label, icon, action, arg string) ribbonItem {
@@ -326,6 +336,9 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	// „Protokollierung“ steht in jedem Bereich rechts neben dessen Bändern (protocol_pages.go)
 	if can(permFormsView) {
 		tabs = append(tabs, protocolTab(b))
+	}
+	if b.CanLogs {
+		logTab(b, tabs)
 	}
 	viewGroups := []ribbonGroup{{Label: l("Ansicht"), Items: viewItems}}
 	if g, ok := rasterGroup(b); ok {

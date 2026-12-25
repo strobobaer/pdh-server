@@ -1479,3 +1479,15 @@ html.pdh-embedded .pdh-hist{display:none}
 .pdh-hist-row.on{font-weight:600;color:var(--accent)}
 .pdh-hist-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdh-hist-at{flex:none;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* 0.82.409: Taste „Speichern“ hervorheben, solange es etwas zu speichern gibt (Werte: pdh-save.js mark) */
+html.pdh-unsaved[data-savemark="on"] :is([data-std="save"],[data-ribbon-action="settings-save"],[data-ribbon-action="std-save"]):not([aria-disabled="true"]){background:color-mix(in srgb,var(--savemark-bg,var(--warn)) var(--savemark-alpha,16%),transparent)}
+html.pdh-unsaved[data-savemark="on"][data-savemark-line="on"] :is([data-std="save"],[data-ribbon-action="settings-save"],[data-ribbon-action="std-save"]):not([aria-disabled="true"]){box-shadow:inset 0 0 0 2px var(--savemark-line,var(--warn))}
+html.pdh-unsaved[data-savemark="on"][data-savemark-blink="on"] :is([data-std="save"],[data-ribbon-action="settings-save"],[data-ribbon-action="std-save"]):not([aria-disabled="true"]){animation:pdh-savemark 1.6s ease-in-out infinite}
+@keyframes pdh-savemark{50%{background:transparent;box-shadow:inset 0 0 0 2px transparent}}
+@media (prefers-reduced-motion:reduce){html.pdh-unsaved[data-savemark="on"][data-savemark-blink="on"] :is([data-std="save"],[data-ribbon-action="settings-save"],[data-ribbon-action="std-save"]):not([aria-disabled="true"]){animation:none}}
+html.frame-ui .look-mark{font-size:var(--fs-sm);padding:var(--sp-1) 0}
+html.frame-ui .look-mark summary{cursor:pointer}
+html.frame-ui .look-mark label{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-1)}
+html.frame-ui .look-mark :is(select,button){font:inherit;color:inherit;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-1) var(--sp-2);cursor:pointer}
+html.frame-ui .look-mark button{margin-top:var(--sp-2)}

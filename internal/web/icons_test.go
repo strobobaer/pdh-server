@@ -85,8 +85,8 @@ func TestIconsServedLocally(t *testing.T) {
 	}
 	// Aktionsknöpfe (icon-button) zeigen das Symbol der Tabelle
 	infra := renderPage(t, tmpl, "infrastructure", InfraPageData{})
-	if !strings.Contains(infra, `<i class="ti ti-arrows-maximize" aria-hidden="true"></i>`) {
-		t.Error("Knopf „Alle aufklappen“ ohne Symbol aus der Tabelle")
+	if !strings.Contains(infra, `<i class="ti ti-eye" aria-hidden="true"></i>`) {
+		t.Error("Knopf „QR-Etiketten“ ohne Symbol aus der Tabelle")
 	}
 	// Keine Symbolschrift mehr: die Stildatei zeichnet Masken aus SVG
 	css, _ := (&Handler{}).iconCSS(t.Context())

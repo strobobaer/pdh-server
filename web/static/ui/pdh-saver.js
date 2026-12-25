@@ -321,7 +321,7 @@
     markActive();
     if ((ev.type === 'input' || ev.type === 'change') && saverFieldDirty(ev.target)) { noteDirty(true, Date.now()); }
   };
-  ['pointerdown', 'keydown', 'wheel', 'input', 'change'].forEach(function (t) {
+  ['pointerdown', 'keydown', 'wheel', 'touchstart', 'touchmove', 'input', 'change'].forEach(function (t) {
     window.addEventListener(t, onInput, { capture: true, passive: true });
   });
   // Eigener Editor-Rahmen (pdh-signature.js): dessen Eingaben erreichen dieses Fenster nicht von selbst.

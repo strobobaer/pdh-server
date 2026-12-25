@@ -11,7 +11,7 @@
   </div>
   {{with .Msg}}<div class="alert alert-success" role="status">{{.}}</div>{{end}}
   {{with .Err}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
-  {{if .CanEdit}}
+  {{if and .CanEdit (or .New .Editing (not .NewFrame))}}{{/* neuer Rahmen: erst die Übersicht, der Stift (?edit=1) öffnet das Formular */}}
   <form method="post" action="{{if .New}}/lab/plans{{else}}/lab/plans/{{.P.ID}}/edit{{end}}" style="display:flex;flex-direction:column;gap:var(--sp-3)">
     <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-3);align-items:start">
       <label class="lb-f"><span>{{t "Name"}}</span><input class="form-input" name="name" value="{{.P.Name}}" maxlength="200" required></label>
@@ -57,7 +57,7 @@
         </tr>{{end}}</tbody></table></div>
       <p><button type="button" class="btn btn-small" data-lab-add-row><i class="ti ti-plus" aria-hidden="true"></i> {{t "Zeile hinzufügen"}}</button></p>
     </div>
-    <p><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button></p>
+    <p><button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>{{if and .NewFrame (not .New)}} <a class="btn" href="/lab/plans/{{.P.ID}}">{{t "Abbrechen"}}</a>{{end}}</p>
   </form>
   {{else}}
   <div class="card">

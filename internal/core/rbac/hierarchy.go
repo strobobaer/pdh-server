@@ -62,6 +62,8 @@ var permImplies = map[string][]string{
 	"faults.edit":        {"faults.view"}, "faults.resolve": {"faults.view"}, "faults.reopen": {"faults.view"},
 	"tickets.edit": {"tickets.view"}, "tickets.resolve": {"tickets.view"}, "tickets.reopen": {"tickets.view"},
 	"tasks.edit": {"tasks.view"}, "tasks.reopen": {"tasks.view"},
+	// Kennzeichen „geplant in produktionsfreier Zeit“ (Migration 463)
+	"faults.planned": {"faults.view"}, "tickets.planned": {"tickets.view"}, "tasks.planned": {"tasks.view"},
 	"projects.edit":    {"projects.view"},
 	"maintenance.edit": {"maintenance.view"}, "maintenance.complete": {"maintenance.view"}, "maintenance.reopen": {"maintenance.view"},
 	"setup.edit": {"setup.view"}, "setup.reopen": {"setup.view"},
@@ -115,6 +117,7 @@ var permImplies = map[string][]string{
 var permStandalone = map[string]string{
 	"users.extra_role_admin":      "Zusatzrolle Administrator vergeben: Außenwirkung, nur überall und nur für die Rolle admin ohne Stammabteilung",
 	"users.extra_role_keyuser":    "Zusatzrolle Keyuser vergeben: eigenständig (die Vorgesetzten der Abteilung dürfen es auch ohne dieses Recht)",
+	"system.tree_order":           "Verwaltungsbaum ordnen: gilt für alle, nur überall; verschiebt nur Einträge und gibt keine Sicht",
 	"system.pgadmin_sso":          "pgAdmin-Anmeldung über das PDH: öffnet die Datenbank-Verwaltung ohne zweite Anmeldung, nur überall und nur ausdrücklich",
 	"forms.slides":                "Öffentliche Anzeige ohne Anmeldung: nur ausdrücklich, nur überall",
 	"services.view":               "Dienste: nur Lesestufe, es gibt kein Tätigkeitsrecht darüber",
@@ -122,6 +125,7 @@ var permStandalone = map[string]string{
 	"lab.request":                 "Antrag stellen: schließt nicht ein, alle Prüfaufträge der Abteilung zu sehen",
 	"messenger.use":               "eigene Kanäle koppeln („Meine Kanäle“): betrifft nur die eigene Person, geht an alle Rollen und schließt kein Ansehen fremder Kopplungen ein",
 	"profile.start_choice":        "Startseite und Rücksprung nach Leerlauf selbst wählen (Mein Konto): betrifft nur die eigene Person, geht an alle Rollen und schließt kein Ansehen fremder Daten ein",
+	"profile.saver_choice":        "Bildschirmschoner für sich selbst ein- oder ausschalten: betrifft nur die eigene Person, geht an alle Rollen und schließt kein Ansehen fremder Daten ein",
 	"app.use":                     "Zugang eines Telefons",
 	"app.create":                  "App: keine Lesestufe, eigener Zugang",
 	"app.cockpit":                 "App: eigene Funktion",

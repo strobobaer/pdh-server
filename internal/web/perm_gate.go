@@ -546,6 +546,7 @@ var gateRules = []gateRule{
 	gr(wPost, permMessengerUse, "", false, `^/account/channels(?:/.*)?$`),
 	// Startseite und Rücksprung nach Leerlauf selbst wählen (start_page.go): betrifft nur die eigene Person
 	gr(wPost, permStartChoice, "", false, `^/account/start-page$`),
+	gr(wPost, permSaverChoice, "", false, `^/account/saver$`),
 	gr(wPost, permMessengerSetup, gateEverywhere, false, `^/admin/messenger/telegram/(?:token|check|enable|disable|options)$`),
 	gr(wPost, permMessengerBlock, "", false, `^/admin/messenger/links`+gID+`/(?:block|unblock)$`),
 	// Bereich Design (design_assets.go): Bild-Assets hochladen – design.edit an der Abteilung des Dokuments
@@ -627,7 +628,9 @@ var gateRules = []gateRule{
 	// Seite „Gestaltung“: Firmenvorgaben des neuen Rahmens (ui_frame.go, nav_areas.go)
 	gr(wPost, permUIDefaults, "", false, `^/admin/gestaltung/(?:frame|areas|zuordnen|zuordnen/reset|startseite-rolle)$`),
 	// … Lesebereich (Zeilenvorgabe, Gäste dürfen schreiben): gilt für die ganze Firma, darum nur mit dem Recht überall
-	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/(?:lesebereich|erledigt)$`),
+	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/(?:lesebereich|erledigt|speichertaste)$`),
+	// Verwaltungsbaum ordnen: gilt für alle, darum nur überall (settings_order.go)
+	gr(wPost, permTreeOrder, gateEverywhere, false, `^/admin/gestaltung/baum$`),
 	// Karte „Bildschirmschoner“: Firmeneinstellung, Profile, Geräte – nur mit dem Recht überall (screensaver_settings.go)
 	gr(wPost, permUIDefaults, gateEverywhere, false, `^/admin/gestaltung/schoner(?:/profil(?:`+gID+`/delete)?|/geraet`+gID+`(?:/delete)?)?$`),
 	// Karte „Klänge“: eigene Klangdateien hochladen und entfernen – gelten für die ganze Firma, darum nur überall (sounds.go)
@@ -838,6 +841,7 @@ var gateRules = []gateRule{
 	gr(wPost, permSetupEdit, gateEverywhere, false, `^/core/settings/setup-web$`),       // maximale Rüstzeit und Karenzzeit (firmenweit)
 	gr(wPost, permDowntimeEdit, gateEverywhere, false, `^/core/settings/downtime-web$`), // Stillstände: Tage bis zum Archivieren (firmenweit)
 	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`),        // Zeiterfassung: Regelarbeitszeit (firmenweit)
+	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-factors-web$`), // Zeiterfassung: Faktoren produktionsfrei
 	// Katalog der Gründe und Rüsttasten (Stamm)
 	// (pflegen mit setup.edit, löschen nur setup.admin; Grund löschen = action=delete auf reasons-web, prüft der Handler)
 	gr(wPost, permSetupAdmin, "", false, `^/setup/buttons`+gID+`/delete-web$`),
@@ -882,6 +886,10 @@ var gateRules = []gateRule{
 	gr(wPost, "setup.reopen", setupRef, false, `^/records/setup`+gID+`/reopen$`),
 	gr(wPost, "downtime.reopen", "downtime", false, `^/records/downtime`+gID+`/reopen$`),
 	gr(wPost, permDowntimeEdit, "downtime", false, `^/downtime`+gID+`/end$`), // laufenden Stillstand von Hand beenden
+	// ── Kennzeichen „geplant in produktionsfreier Zeit“ (record_planned.go), je Art ein Recht ──
+	gr(wPost, "faults.planned", "fault", false, `^/records/fault`+gID+`/planned$`),
+	gr(wPost, "tickets.planned", "ticket", false, `^/records/ticket`+gID+`/planned$`),
+	gr(wPost, "tasks.planned", "task", false, `^/records/task`+gID+`/planned$`),
 	// ── Erledigte Störung oder Aufgabe wieder öffnen (record_open_again.go): wie der Status am Ticket ──
 	gr(wPost, "faults.edit", "fault", true, `^/records/fault`+gID+`/open-again$`),
 	gr(wPost, "tasks.edit", "task", true, `^/records/task`+gID+`/open-again$`),

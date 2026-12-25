@@ -40,14 +40,23 @@ type terminalItem struct {
 	Status      string `json:"status"`
 	StatusLabel string `json:"statusLabel"`
 	Age         string `json:"age"`
-	Done        bool   `json:"done,omitempty"` // gerade gelöst: markiert, nicht gezählt (solved_screens.go)
+	Done        bool   `json:"done,omitempty"`    // gerade gelöst: markiert, nicht gezählt (solved_screens.go)
+	Planned     bool   `json:"planned,omitempty"` // geplant in produktionsfreier Zeit: markiert, nicht gezählt
+}
+
+// markItem: Statusbeschriftung; Geplantes trägt den Zusatz (record_planned.go).
+func (it *terminalItem) markItem(done bool) {
+	it.StatusLabel, it.Done = statusLabel(it.Status), done
+	if it.Planned {
+		it.StatusLabel += " · geplant"
+	}
 }
 
 // openItems: wie viele Einträge noch offen sind (ohne gerade Gelöstes).
 func openItems(items []terminalItem) int {
 	n := 0
 	for _, it := range items {
-		if !it.Done {
+		if !it.Done && !it.Planned {
 			n++
 		}
 	}
@@ -319,7 +328,7 @@ func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFault
 
 	now := time.Now()
 	list := func(table, cond, order string, done bool, items []terminalItem) ([]terminalItem, error) {
-		rs, err := h.db.Query(ctx, `SELECT id::text, title, status::text, infrastructure_id::text, created_at
+		rs, err := h.db.Query(ctx, `SELECT id::text, title, status::text, infrastructure_id::text, created_at, planned_offhours
 			FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond+`
 			ORDER BY `+order+` LIMIT $2`, ids, terminalListLimit)
 		if err != nil {
@@ -330,10 +339,10 @@ func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFault
 			var it terminalItem
 			var infra string
 			var at time.Time
-			if err := rs.Scan(&it.ID, &it.Title, &it.Status, &infra, &at); err != nil {
+			if err := rs.Scan(&it.ID, &it.Title, &it.Status, &infra, &at, &it.Planned); err != nil {
 				return nil, err
 			}
-			it.StatusLabel, it.Done = statusLabel(it.Status), done
+			it.markItem(done)
 			it.Path = terminalRelPath(nodes, infra, infraID)
 			it.Age = terminalAge(now, at)
 			items = append(items, it)
@@ -342,7 +351,7 @@ func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFault
 	}
 	load := func(table, cond string) ([]terminalItem, int, error) {
 		var total int
-		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND `+cond, ids).Scan(&total); err != nil {
+		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL AND NOT planned_offhours AND `+cond, ids).Scan(&total); err != nil {
 			return nil, 0, err
 		}
 		items, err := list(table, cond, "created_at DESC", false, []terminalItem{})

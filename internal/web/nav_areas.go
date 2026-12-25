@@ -86,6 +86,8 @@ type uiAreaPrefs struct {
 	// neben dem gewählten Reiter stehen (pdh-pins.js, Menüband „Ansicht“). Eigener Schreibweg
 	// setOwnPinDefault; „Meldungen“ gehört nie dazu (immer sichtbar).
 	PinDefault []string `json:"pindef,omitempty"`
+	// Saver: eigene Wahl zum Bildschirmschoner, "on" | "off"; "" = Vorgabe der Firma (screensaver_choice.go).
+	Saver string `json:"saver,omitempty"`
 }
 
 // pinKeyOK: erlaubter Reitername für den Standard (kurz, ohne Sonderzeichen; die festen
@@ -185,6 +187,9 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 		out.FeedRows = p.FeedRows
 	}
 	out.PinDefault = sanitizePinKeys(p.PinDefault)
+	if p.Saver == "on" || p.Saver == "off" {
+		out.Saver = p.Saver
+	}
 	return out
 }
 
@@ -378,7 +383,7 @@ func readAreaPrefs(r *http.Request) (areaPrefsRequest, bool) {
 func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs) error {
 	p = sanitizeAreaPrefs(p)
 	val := ""
-	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 || p.RibbonText || p.Start != "" || p.Idle != "" || p.OpenView != "" || p.OpenDone || p.SndWelcome != "" || p.SndFault != "" || len(p.PinDefault) > 0 {
+	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" || p.FeedRows != 0 || p.RibbonText || p.Start != "" || p.Idle != "" || p.OpenView != "" || p.OpenDone || p.SndWelcome != "" || p.SndFault != "" || len(p.PinDefault) > 0 || p.Saver != "" {
 		b, _ := json.Marshal(p)
 		val = string(b)
 	}
@@ -390,9 +395,9 @@ func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs
 	// Schreibwege (updateOwnQuick in quickstart.go, setOwnTreeMode). So überschreibt
 	// das Speichern von Favoriten nie eine gleichzeitig gespeicherte Auswahl.
 	p.Quick, p.Tree, p.FeedRows, p.RibbonText, p.Start, p.Idle, p.OpenView, p.OpenDone = nil, "", 0, false, "", "", "", false
-	p.SndWelcome, p.SndFault, p.PinDefault = "", "", nil
+	p.SndWelcome, p.SndFault, p.PinDefault, p.Saver = "", "", nil, ""
 	b, _ := json.Marshal(p)
-	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows', 'ribbontext', ui_areas->'ribbontext', 'start', ui_areas->'start', 'idle', ui_areas->'idle', 'vgview', ui_areas->'vgview', 'vgdone', ui_areas->'vgdone', 'sndw', ui_areas->'sndw', 'sndf', ui_areas->'sndf', 'pindef', ui_areas->'pindef')), '{}'::jsonb)
+	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree', 'feedrows', ui_areas->'feedrows', 'ribbontext', ui_areas->'ribbontext', 'start', ui_areas->'start', 'idle', ui_areas->'idle', 'vgview', ui_areas->'vgview', 'vgdone', ui_areas->'vgdone', 'sndw', ui_areas->'sndw', 'sndf', ui_areas->'sndf', 'pindef', ui_areas->'pindef', 'saver', ui_areas->'saver')), '{}'::jsonb)
 		WHERE id = $1::uuid`, uid, string(b))
 	return err
 }

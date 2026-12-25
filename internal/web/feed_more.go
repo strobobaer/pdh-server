@@ -175,7 +175,10 @@ func (h *Handler) loadMoreFeed(r *http.Request, k workKind, id, all string) (wor
 		if t := e.EndText(); t != "" {
 			d.Props = append(d.Props, feedProp{Label: "Ende", Value: t})
 		}
-		d.Props = append(d.Props, feedProp{Label: "Dauer", Value: e.Duration()})
+		if e.HasProd {
+			d.Props = append(d.Props, feedProp{Label: "Produktionszeit", Value: e.ProdDuration()})
+		}
+		d.Props = append(d.Props, feedProp{Label: "Dauer nach Uhrzeit", Value: e.Duration()})
 		if w := e.Who(); w != "" {
 			d.Props = append(d.Props, feedProp{Label: "Erfasst von", Value: w})
 		}

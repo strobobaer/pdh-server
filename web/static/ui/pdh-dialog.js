@@ -127,6 +127,8 @@
     }
     return d;
   }
+  // „Abbrechen“ melden: ein Speichern über das Menüband (pdh-save.js, pdh-settings.js) wartet sonst weiter
+  function cancelled(el) { try { el.dispatchEvent(new Event('pdh:confirm-cancel', { bubbles: true })); } catch (e) { /* ohne Ereignisse */ } }
   function holder(t) { return t && t.closest ? t.closest('[data-pdh-confirm]') : null; }
 
   document.addEventListener('submit', function (e) {
@@ -135,7 +137,7 @@
     e.preventDefault(); e.stopImmediatePropagation();
     var sub = e.submitter || null;
     ask(optsFor(f, sub)).then(function (ok) {
-      if (!ok) return;
+      if (!ok) { cancelled(f); return; }
       released.add(f);
       try { if (f.requestSubmit) f.requestSubmit(sub || undefined); else f.submit(); } finally { released.delete(f); }
     });
@@ -169,7 +171,7 @@
       var label = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (label && label.length <= 24 && !/^(ok|ja|weiter)$/i.test(label)) d.ok = label;
     }
-    ask(d).then(function (ok) { if (ok) e.detail.issueRequest(true); });
+    ask(d).then(function (ok) { if (ok) e.detail.issueRequest(true); else cancelled(el); });
   });
 
   // ---- window.confirm in alten Inline-Handlern -------------------------------------------------------------------------

@@ -31,7 +31,8 @@ func TestTimeMonthRecords(t *testing.T) {
 		return v
 	}
 	e := func(user, cc, start string, min int) timeMonthEntry {
-		x := timeMonthEntry{userID: user, name: "N" + user, personnel: "P" + user, ccID: cc, started: at(start), minutes: min}
+		x := timeMonthEntry{userID: user, name: "N" + user, personnel: "P" + user, ccID: cc, started: at(start), minutes: min,
+			split: timeSplit{Prod: min / 2, Free: [4]int{min / 2}}}
 		if cc != "" {
 			x.ccNumber, x.ccName = cc, "K"+cc
 		}
@@ -43,20 +44,20 @@ func TestTimeMonthRecords(t *testing.T) {
 		e("a", "100", "2026-01-31T23:00:00Z", 20), // Ortszeit 01.02. 00:00
 		e("a", "", "2026-02-03T08:00:00Z", 20),
 		e("b", "100", "2026-01-05T08:00:00Z", 20),
-	}, loc)
+	}, loc, timeFactors{150, 100, 100, 100})
 	var lines []string
 	for _, r := range got {
 		lines = append(lines, strings.Join(r, ";"))
 	}
 	want := []string{
-		"2026-01;Na;Pa;100;K100;0,33",
-		"2026-01;Na;Pa;;Summe;0,33",
-		"2026-01;Nb;Pb;100;K100;0,33",
-		"2026-01;Nb;Pb;;Summe;0,33",
-		"2026-02;Na;Pa;100;K100;0,67",
-		"2026-02;Na;Pa;;ohne Kostenstelle;0,33",
-		"2026-02;Na;Pa;;Summe;1,00",
-		";Gesamtsumme;;;;1,67",
+		"2026-01;Na;Pa;100;K100;0,33;0,17;0,17;0,42",
+		"2026-01;Na;Pa;;Summe;0,33;0,17;0,17;0,42",
+		"2026-01;Nb;Pb;100;K100;0,33;0,17;0,17;0,42",
+		"2026-01;Nb;Pb;;Summe;0,33;0,17;0,17;0,42",
+		"2026-02;Na;Pa;100;K100;0,67;0,33;0,33;0,83",
+		"2026-02;Na;Pa;;ohne Kostenstelle;0,33;0,17;0,17;0,42",
+		"2026-02;Na;Pa;;Summe;1,00;0,50;0,50;1,25",
+		";Gesamtsumme;;;;1,67;0,83;0,83;2,08",
 	}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got:\n%s", strings.Join(lines, "\n"))

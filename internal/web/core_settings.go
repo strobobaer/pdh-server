@@ -84,6 +84,7 @@ type CoreSettingsPageData struct {
 	CanDowntimeEdit       bool         // Karte „Stillstände“ (downtime.edit)
 	CanTimeAdmin          bool         // Karte „Zeiterfassung“ (timetracking.admin überall)
 	TimeRegularDay        string       // Regelarbeitszeit je Tag, formatiert (z. B. 8:00)
+	TimeFactors           timeFactors  // Faktoren für produktionsfreie Zeit in Prozent
 	DowntimeArchiveDays   int          // Stillstände: Tage bis zum automatischen Archivieren (0 = nie)
 	EasyMode              bool         // QR-Meldung ohne Anmeldung (easy_mode.go)
 	EasyComments          bool         // Kommentare ohne Anmeldung (easy_comment.go)
@@ -321,6 +322,7 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 			n = appsettings.DefaultTimeRegularDayMinutes
 		}
 		data.TimeRegularDay = fmtRegularDay(n)
+		data.TimeFactors = h.timeFactors(r.Context())
 	}
 	if secOK["abschluss"] { // Abteilungsliste nur für den Abschluss-Assistenten
 		data.CompletionDepartments = strings.Join(h.completionDepartments(ctx), ", ")

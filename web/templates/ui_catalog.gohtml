@@ -85,6 +85,29 @@
       <button type="submit" class="btn btn-primary">Speichern</button>
     </form>
   </section>
+  <section class="card" id="speichertaste">
+    <h2>Taste „Speichern“ hervorheben</h2>
+    <p class="rule">Solange es etwas zu speichern gibt, bekommt die Taste <b>Speichern</b> im Menüband Farbe und Rahmen. Diese Vorgabe gilt für die ganze Firma; jede Person kann im Benutzermenü unter „Darstellung“ abweichen.</p>
+    {{if .MarkSaved}}<p class="uc-saved"><i class="ti ti-check"></i> Gespeichert.</p>{{end}}
+    {{if not .FeedCanEdit}}<p class="rule">Die Vorgabe gilt für die ganze Firma und lässt sich nur mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ in allen Abteilungen ändern.</p>{{end}}
+    <form method="post" action="/admin/gestaltung/speichertaste" class="uc-demo"{{if not .FeedCanEdit}} inert{{end}}>
+      {{with .Mark}}
+      <label><input type="checkbox" name="on" value="1"{{if .On}} checked{{end}}> Hervorheben</label>
+      <label><input type="checkbox" name="line" value="1"{{if .Line}} checked{{end}}> Rahmen</label>
+      <label><input type="checkbox" name="blink" value="1"{{if .Blink}} checked{{end}}> Blinken (ruhig)</label>
+      <label for="mark-line">Rahmenfarbe</label>
+      <select id="mark-line" name="line_color" class="form-input">{{$c := .LineColor}}{{range .Colors}}<option value="{{.Key}}"{{if eq .Key $c}} selected{{end}}>{{.Label}}</option>{{end}}<option value="own"{{if .LineOwn}} selected{{end}}>Eigene Farbe</option></select>
+      <input type="color" name="line_own"{{if .LineOwn}} value="{{.LineColor}}"{{end}} aria-label="Eigene Rahmenfarbe">
+      <label for="mark-bg">Hintergrundfarbe</label>
+      <select id="mark-bg" name="bg_color" class="form-input">{{$b := .BgColor}}{{range .Colors}}<option value="{{.Key}}"{{if eq .Key $b}} selected{{end}}>{{.Label}}</option>{{end}}<option value="own"{{if .BgOwn}} selected{{end}}>Eigene Farbe</option></select>
+      <input type="color" name="bg_own"{{if .BgOwn}} value="{{.BgColor}}"{{end}} aria-label="Eigene Hintergrundfarbe">
+      <label for="mark-trans">Transparenz des Hintergrunds (0–95 %)</label>
+      <input id="mark-trans" type="number" name="trans" min="0" max="95" value="{{.Trans}}" class="form-input">
+      {{end}}
+      <button type="submit" class="btn btn-primary">Speichern</button>
+      <button type="submit" class="btn" name="reset" value="1">Vorgabe des PDH</button>
+    </form>
+  </section>
   <section class="card" id="startseite-rollen">
     <h2>Startseite je Rolle</h2>
     <p class="rule">Wer seine Startseite nicht selbst angepasst hat, sieht die Vorgabe seiner Rolle – ohne Vorgabe der Rolle die der Firma (Core-Einstellungen → Standards für alle). „Übernehmen“ macht deine jetzige Startseite zur Vorgabe der Rolle. Wer seine Startseite schon angepasst hat, behält sie, bis er im Band Dashboard „Auf Vorgabe zurücksetzen“ drückt.</p>

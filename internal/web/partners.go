@@ -480,7 +480,7 @@ func (h *Handler) partnerInfra(ctx context.Context, partnerID string) []PartnerI
 		SELECT i.id::text, i.name, i.type::text, COALESCE(i.location, ''),
 		       COALESCE(i.manufacturer_id = $1, false), COALESCE(i.supplier_id = $1, false),
 		       COALESCE(i.service_partner_id = $1, false),
-		       (SELECT COUNT(*) FROM faults f WHERE f.infrastructure_id = i.id AND f.status NOT IN ('resolved', 'closed')`+faultVis+`)
+		       (SELECT COUNT(*) FROM faults f WHERE f.infrastructure_id = i.id AND f.status NOT IN ('resolved', 'closed') AND NOT f.planned_offhours`+faultVis+`)
 		FROM (SELECT *, id AS infrastructure_id FROM infrastructure) i
 		WHERE $1::uuid IN (i.manufacturer_id, i.supplier_id, i.service_partner_id)`+lock+`
 		ORDER BY i.name`, args...)

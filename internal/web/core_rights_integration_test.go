@@ -372,6 +372,7 @@ var coreWriteRoutes = map[string]coreWrite{
 	"POST /core/settings/setup-web":                 {permSetupEdit, "", url.Values{"max_minutes": {"77"}, "grace_minutes": {"3"}, "archive_days": {"33"}}},
 	"POST /core/settings/downtime-web":              {permDowntimeEdit, "", url.Values{"archive_days": {"33"}}},
 	"POST /core/settings/time-web":                  {permTimeAdmin, "", url.Values{"regular_day": {"7:15"}}},
+	"POST /core/settings/time-factors-web":      {permTimeAdmin, "", url.Values{"factor_workday": {"100"}, "factor_saturday": {"100"}, "factor_sunday": {"100"}, "factor_holiday": {"100"}}},
 	"POST /core/settings/os-update/check":           {permOSUpdate, "", url.Values{}},
 	"POST /core/settings/os-update/install":         {permOSUpdate, "", url.Values{}},
 	"POST /core/settings/os-update/config":          {permOSUpdate, "", url.Values{"with_pdh_update": {"on"}}},

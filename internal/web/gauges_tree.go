@@ -261,7 +261,7 @@ func buildGaugeTree(in gaugeTreeInput) treeView {
 			note += " · " + g.Holder
 		}
 		l := treeLeaf{ID: g.ID, Title: g.Name, Icon: "ti-ruler-measure", IconTone: "muted", Note: note,
-			URL: link("ort", node, "open", g.ID), Overdue: g.State == gaugeStBlocked}
+			URL: "/gauges/" + url.PathEscape(g.ID), Direct: true, Overdue: g.State == gaugeStBlocked}
 		if g.State != gaugeStAvailable {
 			l.StatusLabel, l.StatusTone = tr(in.Lang, g.StateLabel), gaugeStateTone[g.State]
 		}

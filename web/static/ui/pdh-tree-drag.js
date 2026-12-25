@@ -292,6 +292,8 @@
     var host = root, wt = root.closest && root.closest('.wt'), main = wt && wt.querySelector('.wt-main');
     if (main && (!root.getClientRects().length || window.getComputedStyle(root).visibility === 'hidden')) host = main;
     host.insertBefore(box, host.firstChild);
-    if (nodeByID(root, last.id) && typeof window.scrollToNode === 'function') window.scrollToNode(last.id);
+    var moved = nodeByID(root, last.id);
+    if (moved && typeof window.pdhTreeReveal === 'function') window.pdhTreeReveal(moved); // Baum links: Weg öffnen
+    if (moved && typeof window.scrollToNode === 'function') window.scrollToNode(last.id);
   });
 })();

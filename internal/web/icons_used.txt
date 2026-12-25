@@ -349,6 +349,7 @@ ti-microphone
 ti-minus
 ti-mood-smile
 ti-moon
+ti-moon-stars
 ti-network
 ti-note
 ti-notes

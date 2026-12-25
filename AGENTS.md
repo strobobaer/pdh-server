@@ -376,9 +376,8 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.384. Lokal fertig, noch nicht gemergt: Zweig `sicherheit-8-rest` mit 0.82.385 (Handbuch-Skizzen)
-  und 0.82.386 (zwei Fehler an der SMTP-TLS-Karte).
-- **`pipi`** (10.10.0.3, produktiv): 0.82.383. Das Update auf 0.82.384 wurde zurückgesetzt, weil ein falsch
+- **`main`:** 0.82.410 (Produktionszeit Pakete 1–4, Bäume, Speichern-Taste, Bildschirmschoner-Wahl, Auto-Logout).
+- **`pipi`** (10.10.0.3, produktiv): 0.82.395. Das Update auf 0.82.384 wurde zurückgesetzt, weil ein falsch
   gespeicherter Server-Port (443) den Start verhinderte; der Port steht wieder auf 8090. Domain ist **pipi.online**
   (`pipi.online`, `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): VMs aus.
@@ -391,7 +390,9 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
   den Server-Einstellungen holen, danach im Tunnel „Origin Server Name“ setzen und „No TLS Verify“ ausschalten.
   Solange zeigt das PDH noch auf `cloud.strobl-home.net`, der Nextcloud-Abgleich schlägt fehl.
 - `mqtt.pipi.online`: Tunnelziel muss `http://localhost:8093` sein (nicht https).
-- Gitea unter `/git/` ist von außen nicht erreichbar; `git.pipi.online` hat der Anwender vorerst abgelehnt.
+- Gitea unter `/git/`: Die nginx-Einbindung ging beim Zertifikatslauf verloren (im Programm behoben, 0.82.410);
+  auf `pipi` fehlen bis dahin die Include-Zeile in `pdh.conf` und in `/etc/gitea/app.ini` die neue Adresse
+  (Anwender führt beides aus, danach `https://home.pipi.online/git/` prüfen). `git.pipi.online` abgelehnt.
 - Der MCP-Server „pdh“ zeigt noch auf `pdh.strobl-home.net` (kein DNS mehr).
 - **Gemeldeter Fehler:** Cloudflare-Tunnel, „Speichern“ im Menüband speichert nicht (klassischer Knopf schon).
   Lokal mit 0.82.386 nicht nachstellbar; vom Anwender fehlen Feld und Meldung der Statusleiste.
@@ -412,13 +413,14 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
 9. **Knopf „Tailnet-Zugang einrichten“** (Anwender 24.12.2026): führt `tailscale serve` für https über den
    Update-Agenten aus.
-10. **Syslog-Server für die IT-Assets** (Anwender 24.12.2026, „ganz hinten anstellen“): PDH nimmt Syslog-Meldungen
-    der Geräte an und zeigt sie am IT-Asset. Vorher Kurzentwurf (Port, Aufbewahrung, Rechte, Verbund).
-11. **Produktionszeit – als Nächstes bauen** (Anwender 24.12.2026, Entwurf
-    `2026-12-24-produktionszeit-design.md` bestätigt): vier Pakete – Produktionszeit samt Vorgabe und Feiertagen
-    mit „Ausnahmen kopieren“, Grafana, Zeitbuchungen mit Faktoren, Kennzeichen „geplant“. **Stand:** 0.82.395 (Feiertage,
-    Vorgabe, Ausnahmen kopieren, Stillstandsauswertung) fertig; als Nächstes Paket 1b (Anzeige „Produktionszeit“ neben
-    der Dauer nach Uhrzeit an Stillständen und Vorgängen).
+10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
+    bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
+    Bau nach den Produktionszeit-Paketen.
+11. **Grafana: „geplant“ getrennt zählen** (Rest aus Produktionszeit, 0.82.400): Ansichten und Dashboards zählen
+    gekennzeichnete Störungen, Tickets und Aufgaben noch als offen; braucht eine neue Migration nach 463.
+12. **Offene Frage Baum (0.82.404/405):** Eigene Übersicht für Rollen,
+    Abgleich-Profile und Design-Bibliothek (starten heute direkt bearbeitbar)?
+13. **Meldung bei „Feldsätze“/„Historie“ auf der Benutzerseite** (Anwender 24.12.2026): Lokal nicht nachstellbar; Bildschirmfoto, Gerät und Browser fehlen.
 
 Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
 `/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).

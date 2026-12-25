@@ -29,5 +29,6 @@ system.snmp
 system.snmp_admin
 system.ssh
 system.sso
+system.tree_order
 system.ui_defaults
 system.unifi

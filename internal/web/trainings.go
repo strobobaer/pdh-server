@@ -589,7 +589,7 @@ func (h *Handler) TrainingsPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	attachAreaBand(&d.BaseData, "trainings", tplListe, areaStd{New: trainingsNew(&d.BaseData, d.CanManage, d.Tab, len(d.Topics)), Forms: d.CanManage}) // nur neuer Rahmen (area_pages.go)
+	attachAreaBand(&d.BaseData, "trainings", tplListe, areaStd{New: trainingsNew(&d.BaseData, d.CanManage, d.Tab, len(d.Topics))}) // nur neuer Rahmen (area_pages.go)
 	h.render(w, "trainings", d)
 }
 

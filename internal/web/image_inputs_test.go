@@ -21,7 +21,7 @@ var (
 		"easy.gohtml":                      2, // Easy-Modus verkleinert selbst (1600 px)
 		"inventory.gohtml":                 1, // Barcode fotografieren: wird ausgelesen, nicht gespeichert
 		"inventory_scan.gohtml":            4, // Lieferschein/Teil fotografieren: eigene Aufbereitung
-		"server_config.gohtml":             2, // Logo und Anmelde-Hintergrund (Server prüft Größe und Bildinhalt selbst)
+		"server_config.gohtml":             3, // Logo, Anmelde- und Arbeitsflächen-Hintergrund (Server prüft Größe und Bildinhalt selbst)
 		"terminal_slide_form.gohtml":       1, // Folie des Terminals (Wandbild, volle Auflösung)
 		"widgets/avatar_edit.gohtml":       1, // Profilbild
 		"widgets/create_wizard.gohtml":     2, // Anlege-Assistent verkleinert selbst (1600 px)

@@ -10,6 +10,12 @@
 .wt-grip:focus-visible{background:var(--fill-hover);box-shadow:inset 0 0 0 2px var(--accent)}
 .wt-main{grid-area:main;min-width:0;min-height:0;overflow:auto;padding:var(--sp-6)}
 
+/* Bild im Bearbeitungsbereich (Erscheinungsbild): nichts gewählt bzw. Liste ohne Inhalt. Als Hintergrund
+   liegt es hinter allem und fängt keine Klicks; die Seitenfarbe darüber ergibt die Transparenz (hell/dunkel). */
+.wt.wt-bg[data-wt-view="tree"]>.wt-main,
+.wt.wt-bg:not([data-wt-view="detail"])>.wt-main:has(.lb-empty,.mt-empty){background:linear-gradient(color-mix(in srgb,var(--bg) var(--wt-bg-t,85%),transparent),color-mix(in srgb,var(--bg) var(--wt-bg-t,85%),transparent)),var(--wt-bg) center/cover no-repeat}
+@media print{.wt.wt-bg>.wt-main{background:none!important}}
+
 /* Kopf des Baums: Ansicht-Auswahl, Zusammenfassung, Suche, Hinweis */
 .wt-head{position:sticky;top:0;z-index:1;background:var(--layer);display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-2);border-bottom:1px solid var(--border)}
 .wt-headrow{display:flex;align-items:center;gap:var(--sp-1)}

@@ -26,6 +26,33 @@ function applyThemeMode(mode) {
 // Darstellung (Farbschema, Schrift, Groesse, Zeilenhoehe): sofort sichtbar, mit
 // „Speichern“ am Konto abgelegt. Leer/0 = Firmenstandard.
 const lookDraft = Object.assign({}, window.PDH_LOOK_SAVED);
+lookDraft.mark = window.PDH_MARK_SAVED || null; // Hervorhebung der Taste „Speichern“; null = Firmenvorgabe
+function lookChanged() {
+  return ['palette','font','style','scale','row'].some(k => (lookDraft[k] || '') !== (window.PDH_LOOK_SAVED[k] || ''))
+    || JSON.stringify(lookDraft.mark) !== JSON.stringify(window.PDH_MARK_SAVED || null);
+}
+function lookMarkShow() {
+  if(!window.PDH_MARK_DEFAULT) return;
+  const m = lookDraft.mark || window.PDH_MARK_DEFAULT;
+  if(window.pdhSave && window.pdhSave.mark) window.pdhSave.mark(m);
+  document.querySelectorAll('[data-mark]').forEach(e => {
+    const v = m[e.dataset.mark];
+    if(e.type === 'checkbox') e.checked = !!v;
+    else e.value = String(v).charAt(0) === '#' ? 'own' : v;
+  });
+  document.querySelectorAll('[data-mark-own]').forEach(e => {
+    const v = String(m[e.dataset.markOwn]), own = v.charAt(0) === '#';
+    e.hidden = !own; if(own) e.value = v;
+  });
+}
+function lookMark(k, v) { lookDraft.mark = Object.assign({}, lookDraft.mark || window.PDH_MARK_DEFAULT); lookDraft.mark[k] = v; lookApply(); }
+// „Eigene Farbe“: mit der sichtbaren Warnfarbe als Start wäre kein fester Wert bekannt – das Farbfeld liefert ihn
+function lookMarkColor(k, v) {
+  if(v !== 'own') { lookMark(k, v); return; }
+  const inp = document.querySelector('[data-mark-own="' + k + '"]');
+  if(inp) { lookMark(k, inp.value); if(inp.showPicker) { try { inp.showPicker(); } catch(e) { /* ohne Klick */ } } }
+}
+function lookMarkFirm() { lookDraft.mark = null; lookApply(); }
 const PDH_FONTS = PDH_BOOT.fonts || {};
 function lookEffective(k) { return lookDraft[k] || window.PDH_LOOK_DEFAULT[k]; }
 function lookApply() {
@@ -52,26 +79,29 @@ function lookApply() {
   document.querySelectorAll('[data-style-pick]').forEach(b => { const on = b.dataset.stylePick === root.dataset.style; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   const sel = document.getElementById('look-font'); if(sel) sel.value = lookDraft.font || '';
   document.querySelectorAll('[data-palette-pick]').forEach(b => b.classList.toggle('on', b.dataset.palettePick === (lookDraft.palette || '')));
-  const dirty = ['palette','font','style','scale','row'].some(k => (lookDraft[k] || '') !== (window.PDH_LOOK_SAVED[k] || ''));
+  lookMarkShow();
+  const dirty = lookChanged();
   const save = document.getElementById('look-save'); if(save) save.disabled = !dirty;
   const msg = document.getElementById('look-msg'); if(msg && dirty) msg.textContent = 'Vorschau – zum Behalten speichern';
 }
 function lookSet(k, v) { lookDraft[k] = v; lookApply(); }
 function lookStep(d) { lookDraft.scale = Math.max(70, Math.min(160, lookEffective('scale') + d)); lookApply(); }
 function lookRowStep(d) { lookDraft.row = Math.max(70, Math.min(150, lookEffective('row') + d)); lookApply(); }
-function lookReset() { lookDraft.palette = ''; lookDraft.font = ''; lookDraft.style = ''; lookDraft.scale = 0; lookDraft.row = 0; lookApply(); }
+function lookReset() { lookDraft.palette = ''; lookDraft.font = ''; lookDraft.style = ''; lookDraft.scale = 0; lookDraft.row = 0; lookDraft.mark = null; lookApply(); }
 // Bildschirmschoner: eine nicht gespeicherte Vorschau der Darstellung zählt als nicht gespeicherte Arbeit
 (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function() {
-  return typeof lookDraft === 'object' && !!window.PDH_LOOK_SAVED && ['palette','font','style','scale','row'].some(k => (lookDraft[k] || '') !== (window.PDH_LOOK_SAVED[k] || ''));
+  return typeof lookDraft === 'object' && !!window.PDH_LOOK_SAVED && lookChanged();
 });
 async function lookSave() {
   const msg = document.getElementById('look-msg');
   const body = new URLSearchParams({palette: lookDraft.palette || '', font: lookDraft.font || '', style: lookDraft.style || '', scale: String(lookDraft.scale || 0), row: String(lookDraft.row || 0)});
+  if(window.PDH_MARK_DEFAULT) body.set('mark', lookDraft.mark ? JSON.stringify(lookDraft.mark) : 'firm');
   try {
     const res = await fetch('/account/appearance', {method: 'POST', body, credentials: 'same-origin'});
     const json = await res.json();
     if(!res.ok || !json.success) throw new Error(json.error || 'Fehler');
     window.PDH_LOOK_SAVED = Object.assign({}, lookDraft);
+    window.PDH_MARK_SAVED = lookDraft.mark;
     lookApply();
     if(msg) msg.textContent = 'Gespeichert – gilt jetzt auf allen Geräten';
   } catch(e) { if(msg) msg.textContent = 'Nicht gespeichert: ' + e.message; }
@@ -260,10 +290,48 @@ document.addEventListener('click', function(e){
   // Tab offen sind, nicht abmelden (admin_tool_activity.go).
   var waitForAdminTools = (PDH_BOOT.isAdmin ? !isOverride : false);
 
+  // Eingaben der Person (Maus, Tippen, Berührung, Taste): in der Erfassungsphase, damit auch Bedienelemente zählen,
+  // die das Ereignis nicht weiterreichen; dazu in eingebetteten Rahmen derselben Herkunft. Kein Bildlauf – Chat und
+  // Live-Anzeigen rollen selbst. Skript-Ereignisse (isTrusted false) zählen nicht.
+  function pdhWatchInput(note){
+    var px = -1, py = -1;
+    function on(ev){
+      if(!ev || ev.isTrusted !== true) return;
+      if(ev.type === 'pointermove' || ev.type === 'mousemove'){ // Zittern der Maus zählt nicht
+        if(px >= 0 && Math.abs(ev.clientX - px) <= 10 && Math.abs(ev.clientY - py) <= 10) return;
+        px = ev.clientX; py = ev.clientY;
+      }
+      note(ev);
+    }
+    function listen(doc){
+      ['pointerdown','pointermove','mousemove','click','keydown','wheel','touchstart','touchmove','input','change'].forEach(function(t){
+        doc.addEventListener(t, on, {capture:true, passive:true});
+      });
+    }
+    function hook(fr){ // fremde Herkunft: kein Zugriff, dort zählt nur der Klick hinein (blur unten)
+      try{ var d = fr.contentDocument; if(d && !d.__pdhInput){ d.__pdhInput = true; listen(d); } }catch(e){}
+    }
+    listen(document);
+    if(document.querySelectorAll) Array.prototype.forEach.call(document.querySelectorAll('iframe'), hook);
+    document.addEventListener('load', function(ev){ if(ev.target && ev.target.tagName === 'IFRAME') hook(ev.target); }, true);
+    if(window.addEventListener) window.addEventListener('blur', function(ev){
+      if(!ev || ev.isTrusted !== true) return;
+      setTimeout(function(){ var a = document.activeElement; if(a && a.tagName === 'IFRAME') note(ev); }, 0);
+    });
+  }
+
   // Mit Bildschirmschoner zählt pdh-saver.js den Leerlauf (Wartezeit höchstens so lang wie der Auto-Logout).
+  if(pdhSaverOn() && window.pdhSaverInput) pdhWatchInput(window.pdhSaverInput);
   if(logoutUrl && minutes > 0 && !pdhSaverOn()){
-    var idleTimer;
+    // Alle Fenster desselben Browsers zählen gemeinsam: die letzte Eingabe steht in localStorage. Sonst meldete ein
+    // unbedientes zweites Fenster alle ab, während in einem anderen gearbeitet wird.
+    var idleTimer, armedAt = 0, wrote = 0, limit = minutes * 60 * 1000;
+    function lastElsewhere(){
+      try{ return Number(window.localStorage.getItem('pdh.aktiv')) || 0; }catch(e){ return 0; }
+    }
     function idleExpired(){
+      var other = lastElsewhere(), left = limit - (Date.now() - other);
+      if(other > armedAt && left > 0){ armedAt = other; idleTimer = setTimeout(idleExpired, Math.min(left, limit)); return; }
       if(isJump){ // schon am Ziel: bleiben, Zeitgeber neu starten (kein Neuladen im Kreis)
         if(location.pathname === logoutUrl){ resetIdleTimer(); return; }
         window.location = logoutUrl; return;
@@ -276,10 +344,13 @@ document.addEventListener('click', function(e){
     }
     function resetIdleTimer(){
       clearTimeout(idleTimer);
-      idleTimer = setTimeout(idleExpired, minutes * 60 * 1000);
+      armedAt = Date.now();
+      idleTimer = setTimeout(idleExpired, limit);
     }
-    ['mousemove','keydown','click','touchstart','scroll'].forEach(function(evt){
-      document.addEventListener(evt, resetIdleTimer, {passive:true});
+    pdhWatchInput(function(){
+      var now = Date.now();
+      if(now - wrote >= 2000){ wrote = now; try{ window.localStorage.setItem('pdh.aktiv', String(now)); }catch(e){} }
+      resetIdleTimer();
     });
     resetIdleTimer();
   }

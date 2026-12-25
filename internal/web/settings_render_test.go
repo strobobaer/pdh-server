@@ -28,6 +28,7 @@ var settingsFormExceptions = map[string]string{
 	"/admin/branding/export/upload":           "Erscheinungsbild: Exportlogo hochladen (Datei, eigener Knopf)",
 	"/admin/branding/print/upload":            "Erscheinungsbild: Druckkopf hochladen (Datei, eigener Knopf)",
 	"/admin/branding/login-bg/upload":         "Erscheinungsbild: Anmelde-Hintergrund hochladen (Datei, eigener Knopf)",
+	"/admin/branding/work-bg/upload":          "Erscheinungsbild: Arbeitsflächen-Hintergrund hochladen (Datei, eigener Knopf)",
 	"/admin/server-config/ha/setup":           "Ausfallschutz: Einrichtung des Verbunds, eigener Knopf",
 	"/admin/server-config/ha/join-code":       "Ausfallschutz: Beitrittscode erzeugen, Aktion",
 	"/admin/server-config/ha/maintenance":     "Ausfallschutz: Automatik an/aus, Aktion ohne Eingaben",
@@ -115,7 +116,8 @@ func TestSettingsFormRendered(t *testing.T) {
 				}
 			}
 		}
-		if got, want := marked > 0, settingsLeafHasForm(leaf); got != want {
+		// Zwischenspeicher: nur Karten mit eigenem Knopf (überwacht) – das Band sendet sie mit diesem Knopf
+		if got, want := marked > 0 || leaf == "srv:cache", settingsLeafHasForm(leaf); got != want {
 			t.Errorf("%s (%s): Formulare mit data-settings-form: %v, settingsLeafHasForm: %v", leaf, where, got, want)
 		}
 	}

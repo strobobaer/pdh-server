@@ -627,7 +627,7 @@ func (h *Handler) timeSums(ctx context.Context, f timeFilter) (total int, people
 		if err := rows.Scan(&id, &p.Name, &p.Count, &p.min); err != nil {
 			return 0, nil, err
 		}
-		p.Sum = durationText(p.min)
+		p.Sum, p.id = durationText(p.min), id
 		total += p.min
 		people = append(people, p)
 	}
@@ -713,6 +713,8 @@ type TimePersonSum struct {
 	Name, Sum string
 	Count     int
 	min       int
+	id        string
+	Split     *TimeSplitView // während der Produktion / produktionsfrei / gewertet
 }
 
 // TimeTracking: GET /time – Zeitbuchungen.
@@ -813,6 +815,13 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		if len(rows) > timeShowLimit {
 			rows, d.Capped = rows[:timeShowLimit], true
 		}
+		// Aufteilung nach Produktionszeit über dieselbe Auswahl wie die Summen; schlägt sie fehl, fehlt nur sie
+		splitArgs := []any{f.from, f.to.AddDate(0, 0, 1)}
+		splits, splitErr := h.loadTimeSplits(ctx, nil, f.listWhere(&splitArgs), splitArgs)
+		if splitErr != nil {
+			componentLog("zeit").Warn().Err(splitErr).Msg("zeitbuchungen nach produktionszeit teilen")
+		}
+		factors := h.timeFactors(ctx)
 		for _, row := range rows {
 			v := timeEntryView(row.e)
 			if d.NewFrame {
@@ -826,6 +835,14 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 			v.InfraPath = firstNonEmpty(infraPaths[v.InfraID], v.InfraName)
 			if row.e.DurationMin != nil && !row.e.Pending { // Unbestätigtes zählt nicht in den Summen
 				v.minutes = *row.e.DurationMin
+			}
+			if s, ok := splits.ByID[v.ID]; ok {
+				if s.FreeMin() > 0 {
+					v.SplitFree = durationText(s.FreeMin())
+				}
+				if w := s.weighted(factors); w != s.Total() {
+					v.SplitWeighted = durationText(w)
+				}
 			}
 			d.Entries = append(d.Entries, v)
 			if v.Running && v.Mine && d.Running == nil {
@@ -846,6 +863,12 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		if d.IsAdmin {
 			d.PersonSums = people
 		}
+		if err == nil && splitErr == nil && total > 0 {
+			d.TotalSplit = splitView(splits.Total, factors)
+			for i := range d.PersonSums {
+				d.PersonSums[i].Split = splitView(splits.ByUser[d.PersonSums[i].id], factors)
+			}
+		}
 		if d.Capped && d.Grouped {
 			d.GroupSumsPartial = true
 		}
@@ -861,10 +884,16 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 			d.Groups = groupRowsByInfra(d.Entries, func(v TimeEntryView) (string, string) { return v.InfraID, v.InfraName }, nodes)
 			for i := range d.Groups {
 				sum := 0
+				var part timeSplit
 				for _, it := range d.Groups[i].Items {
 					sum += it.minutes
+					part.add(splits.ByID[it.ID])
 				}
 				d.Groups[i].Sum = durationText(sum)
+				if part.FreeMin() > 0 {
+					d.Groups[i].Sum += " · " + tr(d.Lang, "produktionsfrei") + " " + durationText(part.FreeMin()) +
+						" · " + tr(d.Lang, "gewertet") + " " + durationText(part.weighted(factors))
+				}
 				if d.Groups[i].Key != "" {
 					d.Groups[i].URL = listURL("/time", q, map[string]string{"anlage": d.Groups[i].Key, "export": ""})
 				}
@@ -996,12 +1025,19 @@ func (h *Handler) timeCSV(w http.ResponseWriter, r *http.Request, f timeFilter, 
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 		return
 	}
+	splits, err := h.loadTimeSplits(r.Context(), nil, []string{"te.id = ANY($1::uuid[])"}, []any{ids})
+	if err != nil {
+		componentLog("zeit").Error().Err(err).Msg("zeitbuchungen nach produktionszeit teilen")
+		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
+	factors := h.timeFactors(r.Context())
 	recs := make([][]string, 0, len(rows))
 	for _, row := range rows {
-		recs = append(recs, timeCSVRecord(row, infraPaths, ccLabels[row.e.ID]))
+		recs = append(recs, append(timeCSVRecord(row, infraPaths, ccLabels[row.e.ID]), timeSplitCSVCells(splits.ByID, row.e.ID, factors)...))
 	}
 	writeListCSV(w, fmt.Sprintf("zeitbuchungen_%s_%s.csv", f.from.Format("2006-01-02"), f.to.Format("2006-01-02")),
-		timeCSVHead, recs)
+		append(append([]string{}, timeCSVHead...), timeSplitCSVHead...), recs)
 }
 
 // timeCSVHead: Spalten des Exports der Zeitbuchungen. „Kostenstelle“ steht als „Nummer Name“ da,

@@ -360,6 +360,8 @@ func pctOf(n, max int) int {
 type timePersonShare struct {
 	Name, Text string
 	Min, Pct   int
+	id         string
+	Split      *TimeSplitView
 }
 
 // loadTimeTargetPeople: Summe je sichtbarer Person (nur mit Einzelrecht – der Aufrufer prüft
@@ -372,7 +374,7 @@ func (h *Handler) loadTimeTargetPeople(ctx context.Context, q timeQuerier, f tim
 	}
 	conds = append(conds, timeTargetRangeConds(rg, &args)...)
 	conds = append(conds, f.conds("te", &args, true)...)
-	rows, err := q.Query(ctx, `SELECT TRIM(u.first_name || ' ' || u.last_name), COALESCE(SUM(te.duration_min), 0)::int
+	rows, err := q.Query(ctx, `SELECT TRIM(u.first_name || ' ' || u.last_name), COALESCE(SUM(te.duration_min), 0)::int, te.user_id::text
 		FROM time_entries te JOIN users u ON u.id = te.user_id LEFT JOIN infrastructure i ON i.id = te.infrastructure_id
 		LEFT JOIN cost_activities a ON a.id = te.activity_id
 		WHERE `+strings.Join(conds, " AND ")+` AND `+timeTargetDoneSQL+` GROUP BY te.user_id, u.first_name, u.last_name`, args...)
@@ -384,7 +386,7 @@ func (h *Handler) loadTimeTargetPeople(ctx context.Context, q timeQuerier, f tim
 	seen, max := 0, 0
 	for rows.Next() {
 		var p timePersonShare
-		if err := rows.Scan(&p.Name, &p.Min); err != nil {
+		if err := rows.Scan(&p.Name, &p.Min, &p.id); err != nil {
 			return nil, 0, err
 		}
 		p.Text = durationText(p.Min)
@@ -479,6 +481,7 @@ type timeTargetRow struct {
 	Date, Span, Dur, Person, Text string
 	Kind, TargetURL, Path         string // Ziel der Buchung (bei Anlagen: Vorgang, Gerät, Anlage)
 	Running, Pending              bool
+	Free                          string // davon produktionsfrei (leer = keine)
 }
 
 // TimeTargetView: Daten der Fragmente „time-target-results“ und „time-target-more“.
@@ -489,6 +492,7 @@ type TimeTargetView struct {
 	Failed bool // Laden gescheitert: nur Meldung
 
 	TotalStr    string
+	Split       *TimeSplitView // Aufteilung der Summe nach Produktionszeit
 	HasData     bool // irgendeine zählende oder sichtbare laufende/unbestätigte Buchung
 	Limited     bool // nur Summe, Monats- und Zielwerte; keine Personenzahl, keine Daten, keine Fremdzähler
 	Count       int
@@ -572,7 +576,7 @@ func timeTargetBase(t timeTarget) string {
 }
 
 // timeTargetRows: Zeilen für die Anzeige (Zeit, Person, Ziel mit Link und Pfad).
-func (h *Handler) timeTargetRows(r *http.Request, lang string, t timeTarget, rows []timeListRow) []timeTargetRow {
+func (h *Handler) timeTargetRows(r *http.Request, lang string, t timeTarget, rows []timeListRow, splits map[string]timeSplit) []timeTargetRow {
 	paths := infraPathByID(h.infraTreeFor(r))
 	out := make([]timeTargetRow, 0, len(rows))
 	for _, row := range rows {
@@ -586,6 +590,9 @@ func (h *Handler) timeTargetRows(r *http.Request, lang string, t timeTarget, row
 		}
 		if e.DurationMin != nil {
 			x.Dur = durationText(*e.DurationMin)
+		}
+		if s := splits[e.ID]; s.FreeMin() > 0 {
+			x.Free = durationText(s.FreeMin())
 		}
 		if t.Kind == "infra" {
 			x.Kind = tr(lang, timeEntryTypeLabel(e))
@@ -640,7 +647,13 @@ func (h *Handler) TimeTargetWeb(w http.ResponseWriter, r *http.Request) {
 	if more {
 		rows = rows[:timeTargetPage]
 	}
-	v.Rows = h.timeTargetRows(r, v.Lang, t, rows)
+	splits, err := h.timeRowSplits(ctx, rows)
+	if err != nil {
+		componentLog("zeit").Error().Err(err).Str("ziel", t.Kind).Str("id", t.ID).Msg("zeitbuchungen am ziel nach produktionszeit teilen")
+		h.timeTargetFail(w, r, t)
+		return
+	}
+	v.Rows = h.timeTargetRows(r, v.Lang, t, rows, splits.ByID)
 	v.Shown += len(v.Rows)
 	if more {
 		last := rows[len(rows)-1].e
@@ -732,6 +745,13 @@ func (h *Handler) TimeTargetCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	paths := infraPathByID(h.infraTreeFor(r))
+	splits, err := h.timeRowSplits(r.Context(), rows)
+	if err != nil {
+		componentLog("zeit").Error().Err(err).Str("ziel", t.Kind).Msg("zeiten am ziel nach produktionszeit teilen")
+		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
+	factors := h.timeFactors(r.Context())
 	recs := make([][]string, 0, len(rows))
 	for _, row := range rows {
 		e := row.e
@@ -751,9 +771,10 @@ func (h *Handler) TimeTargetCSV(w http.ResponseWriter, r *http.Request) {
 			infra = "–"
 		}
 		recs = append(recs, []string{st.Format("2006-01-02"), st.Format("15:04"), end, dur, e.UserName, timeEntryTypeLabel(e), e.DisplayTitle(), infra, pend})
+		recs[len(recs)-1] = append(recs[len(recs)-1], timeSplitCSVCells(splits.ByID, e.ID, factors)...)
 	}
 	writeListCSV(w, fmt.Sprintf("zeitbuchungen_%s_%s.csv", t.Kind, time.Now().In(workLocation).Format("2006-01-02")),
-		[]string{"Datum", "Beginn", "Ende", "Dauer (Min)", "Person", "Art", "Beschreibung", "Anlage", "Unbestätigt"}, recs)
+		append([]string{"Datum", "Beginn", "Ende", "Dauer (Min)", "Person", "Art", "Beschreibung", "Anlage", "Unbestätigt"}, timeSplitCSVHead...), recs)
 }
 
 // timeTargetCount: Zahl am Reiter „Zeit“ einer Vorgangsseite – beendete, bestätigte Buchungen, nicht
@@ -808,6 +829,14 @@ func (h *Handler) timeTargetSummary(ctx context.Context, r *http.Request, f time
 		return err
 	}
 	v.fillSums(s)
+	all, err := h.loadTimeSplits(ctx, tx, conds, args)
+	if err != nil {
+		return err
+	}
+	factors := h.timeFactors(ctx)
+	if s.Min > 0 {
+		v.Split = splitView(all.Total, factors)
+	}
 	v.Limited = !f.others()
 	// HasData hängt nie an der ungefilterten Zahl fremder Buchungen: Summe > 0, sonst eigene Zeilen (.Rows)
 	v.HasData = s.Min > 0
@@ -839,6 +868,16 @@ func (h *Handler) timeTargetSummary(ctx context.Context, r *http.Request, f time
 		}
 		if rest > 0 {
 			v.RestStr = durationText(rest)
+		}
+		// je Person mit demselben Sichtfilter wie die Summe je Person
+		visArgs := append([]any{}, args...)
+		visConds := append(append([]string{}, conds...), f.conds("te", &visArgs, true)...)
+		vis, err := h.loadTimeSplits(ctx, tx, visConds, visArgs)
+		if err != nil {
+			return err
+		}
+		for i := range v.PeopleRows {
+			v.PeopleRows[i].Split = splitView(vis.ByUser[v.PeopleRows[i].id], factors)
 		}
 	}
 	return nil

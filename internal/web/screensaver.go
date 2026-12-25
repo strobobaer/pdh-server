@@ -301,7 +301,7 @@ func (h *Handler) SaverPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if ok {
-		if s := h.currentSaverSettings(ctx); s.On {
+		if s := h.currentSaverSettings(ctx); h.saverBrowserOn(ctx, pass) {
 			d.Pass, d.Wake = true, s.Wake && !d.PC
 			if p, active, err := h.saverPassProfile(ctx, pass); err == nil && active {
 				if e, err := h.saverDoc(ctx, p, h.saverPassZone(r, pass)); err == nil && e.frameCSP != "" {
@@ -514,7 +514,13 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	s := h.currentSaverSettings(ctx)
-	if !s.On {
+	on := false
+	if su := h.sessionUser(r); su != nil {
+		on = saverChoiceOn(s.On, h.ownAreaPrefs(ctx, su.ID).Saver)
+	} else { // Sitzung schon zurückgezogen (zweites Fenster): der erste Start war erlaubt
+		on = h.saverUsable(ctx)
+	}
+	if !on {
 		saverFail(w, http.StatusConflict, "Der Bildschirmschoner ist ausgeschaltet.")
 		return
 	}
@@ -705,7 +711,7 @@ func (h *Handler) SaverSlidesJSON(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if !h.currentSaverSettings(ctx).On {
+	if !h.saverBrowserOn(ctx, pass) {
 		saverFail(w, http.StatusConflict, "Der Bildschirmschoner ist ausgeschaltet.")
 		return
 	}
@@ -760,7 +766,7 @@ func (h *Handler) SaverSlideImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	if !h.currentSaverSettings(ctx).On || h.db == nil || !slideUUIDRe.MatchString(id) {
+	if !h.saverBrowserOn(ctx, pass) || h.db == nil || !slideUUIDRe.MatchString(id) {
 		http.NotFound(w, r)
 		return
 	}

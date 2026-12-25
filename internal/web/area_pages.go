@@ -12,12 +12,11 @@ import (
 
 // areaStd: was eine Seite ohne Baum an Standardtasten meldet. None = keine Standardgruppe (die
 // Seite legt nichts an und speichert nichts, z. B. der Kalender); New = die Taste „Neu“ der Seite
-// (Formular öffnen bzw. Ziel, ohne Recht grau mit dem echten Grund); Forms = die Seite hat
-// Formulare mit eigenem Knopf „Speichern“ – „Speichern“ im Band sagt das statt „nichts zu speichern“.
+// (Formular öffnen bzw. Ziel, ohne Recht grau mit dem echten Grund). „Speichern“ im Band sendet die
+// geänderten Formulare der Seite (pdh-std.js), auch die mit eigenem Knopf.
 type areaStd struct {
 	None  bool
 	New   *stdItem
-	Forms bool
 }
 
 // attachAreaBand: Standardtasten der Vorlage und die Gruppen der Seite (nur neuer Rahmen).
@@ -32,9 +31,6 @@ func attachAreaBand(b *BaseData, key string, tpl pageTemplate, o areaStd, groups
 	if std != nil {
 		if o.New != nil {
 			std.Item[stdNew] = *o.New
-		}
-		if o.Forms {
-			std.Item[stdSave] = stdItem{Why: tr(b.Lang, "Jedes Formular dieser Seite speichert mit seinem eigenen Knopf.")}
 		}
 	}
 	attachAreaFrame(b, &areaFrame{Key: key, Acts: pageActs{Std: std, Band: groups}})
@@ -154,16 +150,6 @@ func plannerNew(b *BaseData, d *PlannerData) *stdItem {
 	return nil
 }
 
-// plannerForms: Reiter, in denen die Person ein Formular mit eigenem Knopf „Speichern“ hat.
-func plannerForms(d *PlannerData) bool {
-	switch d.Tab {
-	case "absences":
-		return d.CanRequest || d.CanApprove
-	case "models", "settings":
-		return d.CanPlan
-	}
-	return false
-}
 
 // plannerTabs: die Reiter des Planers (planner.gohtml) – im neuen Rahmen als Gruppe im Menüband.
 func plannerBand(b *BaseData, d *PlannerData) []ribbonGroup {

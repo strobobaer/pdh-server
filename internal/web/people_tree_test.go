@@ -81,7 +81,7 @@ func TestPeopleTreeBuild(t *testing.T) {
 	if len(d1.Children) != 1 || d1.Children[0].ID != "d2" || d1.Count != 2 || d2.Count != 1 {
 		t.Errorf("Unterabteilung oder Zahlen: d1=%+v", d1)
 	}
-	if len(d1.Leaves) != 1 || d1.Leaves[0].ID != "u1" || d1.Leaves[0].URL != "/users?open=u1" || d1.URL != "/users?abteilung=d1" {
+	if len(d1.Leaves) != 1 || d1.Leaves[0].ID != "u1" || d1.Leaves[0].URL != "/users/u1" || d1.URL != "/users?abteilung=d1" {
 		t.Errorf("Person oder Adressen: %+v / %q", d1.Leaves, d1.URL)
 	}
 	if len(d2.Leaves) != 1 || !d2.Leaves[0].Active || v.Selected != "u2" {
