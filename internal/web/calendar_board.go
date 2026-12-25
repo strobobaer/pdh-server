@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"io"
 	"net/http"
 	"net/url"
@@ -39,6 +40,7 @@ var calKinds = []calKind{
 	{"shift", "Schichten", "ti-calendar-time", "#3B82F6"},
 	{"maintenance", "Wartungen", "", "#C99A3C"},
 	{"maintenance_planned", "Wartungstermine", "ti-calendar-repeat", "#C99A3C"}, // Jahresplan, noch kein Auftrag
+	{"planned_stop", "Geplante Stillstände", "ti-player-stop", "#DC2626"},        // „Anlage steht dafür“ (planned_stop.go)
 	{"obligation", "Prüfpflichten", "ti-clipboard-check", "#6366F1"},
 	{"ticket", "Tickets", "", "#0EA5E9"},
 	{"fault", "Störungen", "", "#F97316"},
@@ -539,6 +541,24 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		}
 		rs.Close()
 	}
+	if d.Show["planned_stop"] && !guest {
+		// „Anlage steht dafür“: ein Chip je Tag des Zeitraums, nur Vorgänge, die die Person sehen darf
+		stops, err := h.plannedStops(ctx, nil, from, to.AddDate(0, 0, 1))
+		if err != nil {
+			componentLog("kalender").Warn().Err(err).Msg("geplante stillstände laden")
+			d.LoadErrors = append(d.LoadErrors, calKindByKey("planned_stop").Label+": "+friendlyDBError(err))
+		}
+		for _, e := range h.plannedStopsVisible(r, stops) {
+			day := plannedStopDay(e.From)
+			if day.Before(from) {
+				day = from
+			}
+			last := plannedStopDay(e.To.Add(-time.Second))
+			for ; !day.After(last) && !day.After(to); day = day.AddDate(0, 0, 1) {
+				addItem("planned_stop", "", e.InfraName+": "+e.Title, e.URL(), "Geplanter Stillstand: "+e.InfraName+" · "+e.Title+" · "+e.Range(), day)
+			}
+		}
+	}
 	if d.Show["maintenance_planned"] && h.maint != nil {
 		// geplante Wartungstermine (Jahresplan): Person des Termins, sonst die
 		// verantwortliche des Plans; beauftragte stehen schon unter „Wartungen“
@@ -718,19 +738,22 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 
 // calPrefVersion: Stand der gemerkten Kalender-Auswahl. Ab „2“ kennt sie die
 // Ebene „Wartungstermine“ – wer sie dann abwählt, bekommt sie nicht zurück.
-const calPrefVersion = "2"
+const calPrefVersion = "3"
 
 // calPrefAddPlanned: ältere gemerkte Auswahl mit „Wartungen“ bekommt die
 // geplanten Wartungstermine dazu.
 func calPrefAddPlanned(sv url.Values) {
-	if sv.Get("pv") == calPrefVersion {
+	pv := sv.Get("pv")
+	if pv == calPrefVersion {
 		return
 	}
-	for _, s := range sv["show"] {
-		if s == "maintenance" {
-			sv.Add("show", "maintenance_planned")
-			return
-		}
+	// ab „3“: Ebene „Geplante Stillstände“ – wer Wartungen oder Aufgaben zeigt, bekommt sie einmal dazu
+	stops := slices.ContainsFunc(sv["show"], func(s string) bool { return s == "maintenance" || s == "task" })
+	if pv != "2" && slices.Contains(sv["show"], "maintenance") {
+		sv.Add("show", "maintenance_planned")
+	}
+	if stops {
+		sv.Add("show", "planned_stop")
 	}
 }
 

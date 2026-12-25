@@ -85,6 +85,10 @@ func (h *Handler) downtimeStats(ctx context.Context, days int, ids []string) (*t
 		terminalStatNum{"Stillstände (" + period + ")", fmt.Sprint(cnt)},
 		terminalStatNum{"Produktionszeit", downtimeDuration(total)},
 		terminalStatNum{"Dauer nach Uhrzeit", downtimeDuration(clock.Minutes)})
+	if planned, _ := splitPlanned(ivs); len(planned) > 0 {
+		p := aggregateDowntime(planned, work, true)
+		st.Numbers = append(st.Numbers, terminalStatNum{"davon geplant", fmt.Sprintf("%d · %s", p.Count, downtimeDuration(p.Minutes))})
+	}
 	// Das Diagramm zeigt nur die erste Reihe (Einheit min): Minuten je Grund; die Anzahl steht an der Beschriftung.
 	st.Series = []terminalStatSeries{{Name: "Minuten je Grund", Values: minutes}, {Name: "Anzahl", Values: counts}}
 	return st, nil
@@ -147,6 +151,9 @@ type DowntimePageData struct {
 	Duration string
 	Running  int
 	Period   string
+
+	PlannedCount, UnplannedCount int    // Stillstände geplant / ungeplant
+	PlannedDur, UnplannedDur     string // Dauer je Art (gleiche Zeitbasis)
 
 	WorkTime     bool               // nur Stillstand innerhalb der Arbeitszeit zählen (sonst Rohsummen)
 	BasisOpts    []downtimeChoice   // Auswahl „Zeitbasis“
@@ -266,6 +273,10 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 			}
 			a := aggregateDowntime(ivs, work, d.WorkTime)
 			d.Total = a.Count
+			planned, unplanned := splitPlanned(ivs)
+			ap, au := aggregateDowntime(planned, work, d.WorkTime), aggregateDowntime(unplanned, work, d.WorkTime)
+			d.PlannedCount, d.PlannedDur = ap.Count, downtimeDuration(ap.Minutes)
+			d.UnplannedCount, d.UnplannedDur = au.Count, downtimeDuration(au.Minutes)
 			if d.WorkTime && (a.OutsideCount > 0 || a.OutsideMinutes > 0) {
 				d.OutsideCount, d.Outside = a.OutsideCount, downtimeDuration(a.OutsideMinutes)
 			}
@@ -537,6 +548,18 @@ func aggregateDowntime(ivs []stillstand.Interval, work map[string]plantWork, wor
 	}
 	a.Reasons, a.Plants = collect(byReason), collect(byPlant)
 	return a
+}
+
+// splitPlanned trennt geplante und ungeplante Stillstände.
+func splitPlanned(ivs []stillstand.Interval) (planned, unplanned []stillstand.Interval) {
+	for _, x := range ivs {
+		if x.Planned {
+			planned = append(planned, x)
+		} else {
+			unplanned = append(unplanned, x)
+		}
+	}
+	return planned, unplanned
 }
 
 // downtimeShare: Anteil in Prozent mit einer Nachkommastelle und Komma, z. B. „2,4 %“.
