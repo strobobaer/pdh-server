@@ -179,8 +179,13 @@ func TestProductionCalendarGrafana(t *testing.T) {
 		}
 	}
 	prod, clock := record("faults_production", "asset_name = $1", "PKImmer"+e.sfx)
-	if d := h.recordDurationFor(e.ctx, "fault", open); d == nil || math.Abs(clock-3*24*60) > 2 || math.Abs(prod-clock) > 0.01 {
-		t.Errorf("offene Störung rund um die Uhr: %v/%v %+v", prod, clock, d)
+	// An Feiertagen läuft auch „rund um die Uhr“ nicht: den Sollwert wie das PDH rechnen, sonst schlägt
+	// der Test rund um Weihnachten, Neujahr usw. fehl.
+	nowOpen := time.Now()
+	want, err := h.productionMinutes(e.ctx, []prodSpan{{round, nowOpen.Add(-72 * time.Hour), nowOpen}})
+	e.must(err)
+	if d := h.recordDurationFor(e.ctx, "fault", open); d == nil || math.Abs(clock-3*24*60) > 2 || math.Abs(prod-want[0]) > 2 {
+		t.Errorf("offene Störung rund um die Uhr: %v/%v, erwartet %v %+v", prod, clock, want[0], d)
 	}
 
 	// Rückdatierter Stillstand vor dem abgedeckten Zeitraum löst einen Neuaufbau aus.

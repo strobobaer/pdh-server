@@ -548,7 +548,7 @@
     <div class="br-prev">{{if .Brand.WorkImage}}<img src="{{.Brand.WorkImage}}" alt="{{t "Arbeitsflächen-Hintergrund"}}">{{else}}<span class="none">{{t "kein Bild – die Arbeitsfläche bleibt leer"}}</span>{{end}}</div>
     {{if and (not .Brand.WorkBG) .Brand.LoginBG}}<div class="sc-sub" style="margin-bottom:6px">{{t "Ohne eigenes Bild gilt das Hintergrundbild der Anmeldeseite."}}</div>{{end}}
     <div class="sc-sub" style="margin-bottom:8px">{{t "PNG, JPG oder WebP, höchstens 2 MB, mindestens 320×240 Pixel."}}</div>
-    <form method="post" action="/admin/branding/work-bg/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))">
+    <form method="post" action="/admin/branding/work-bg/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" onsubmit="if(event.defaultPrevented)return false;return !(window.pdhImage&&pdhImage.submitForm(this,event.submitter))" data-settings-watch="Arbeitsflächen-Hintergrund Bild">
       <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" data-no-shrink data-max-mb="3" required style="font-size:12px;max-width:100%">
       <button class="btn btn-small btn-primary" type="submit"><i class="ti ti-upload"></i> {{t "Hochladen"}}</button>
     </form>
