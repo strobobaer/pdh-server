@@ -375,7 +375,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.415 (Übersichten, im Bearbeiten bleiben; davor Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.419 (Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf; davor Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.413 (25.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): VMs aus.

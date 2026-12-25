@@ -238,7 +238,11 @@ func sentByPDH(d Dialect, textCol *Column, text string, sent []string) bool {
 		if strings.TrimSpace(s) == text {
 			return true
 		}
-		if d != nil && textCol != nil && strings.TrimSpace(d.TruncateText(*textCol, s)) == text {
+		if d == nil || textCol == nil {
+			continue
+		}
+		// Hinten gekürzt wie jeder Kommentar, vorn gekürzt wie der Lösungskommentar.
+		if strings.TrimSpace(d.TruncateText(*textCol, s)) == text || strings.TrimSpace(truncateHistory(d, *textCol, s)) == text {
 			return true
 		}
 	}

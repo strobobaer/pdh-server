@@ -259,7 +259,7 @@ func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow
 	if err != nil {
 		return dec, nil, false, err
 	}
-	mapped = r.foldTruncated(c.mapped, pdhNow, seen)
+	mapped = r.foldTruncated(c.mapped, pdhNow, seen, link.WrittenValues)
 	dec = Decide(r.maps, seen, link.WrittenValues, mapped, pdhNow)
 	// Eine Nummer oder ein Name ohne Zuordnung (resolveRefs nimmt das Feld heraus) ist keine
 	// Angabe: Was im PDH gesetzt wurde, bleibt. Nur wenn das Fremdsystem von einem
