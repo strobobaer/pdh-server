@@ -437,7 +437,9 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if term != nil && d.RefValue == "" {
 		if infra := h.terminalInfraID(r); infra != "" { // am Terminal: dessen Anlage vorbelegen
-			d.Infra, d.InfraLabel, d.Target = infra, h.infraPath(ctx, infra), "infra"
+			if name := h.bookInfraPrefill(h.actingRequest(r), infra, book); name != "" {
+				d.Infra, d.InfraLabel, d.Target = infra, name, "infra"
+			}
 		}
 	}
 	loc := q.Get("loc")

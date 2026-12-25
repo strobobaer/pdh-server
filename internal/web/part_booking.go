@@ -78,6 +78,7 @@ func (h *Handler) partMovements(ctx context.Context, sight movesRefSight, partID
 		mv.Date = at.Local().Format("02.01.2006 15:04")
 		mv.TypeLabel = movementLabel(mv.TypeKey, transfer)
 		mv.Qty, mv.Before, mv.After, mv.Path = formatQty(qty), formatQty(before), formatQty(after), paths[node]
+		sight.mark(&ref)
 		mv.RecordURL, mv.RecordLabel = ref.link(sight.lang)
 		mv.Reference, mv.Notes = ref.texts(mv.Reference, mv.Notes)
 		out = append(out, mv)

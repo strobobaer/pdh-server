@@ -99,8 +99,24 @@ type GaugeDetailData struct {
 func (b gaugeBrief) Language() string { return b.Lang }
 
 // gaugeCan: Recht für genau dieses Messmittel (Abteilung beachtet).
+// Einsatzort im Bau (B2): Wer ihn nicht sieht, ändert das Messmittel nicht (nur ansehen).
 func (h *Handler) gaugeCan(r *http.Request, perm, id string) bool {
-	return h.hasPermRec(r, perm, gaugeRef, id)
+	return h.hasPermRec(r, perm, gaugeRef, id) && (perm == permGaugesView || !h.gaugeInfraLocked(r, id))
+}
+
+// gaugeInfraLocked: liegt der gespeicherte Einsatzort des Messmittels in einer gesperrten Anlage? Fehler: ja.
+func (h *Handler) gaugeInfraLocked(r *http.Request, id string) bool {
+	cs := h.constructionSight(r)
+	if !cs.Active() {
+		return false
+	}
+	var infra string
+	err := h.db.QueryRow(r.Context(), `SELECT COALESCE(infrastructure_id::text, '') FROM gauges WHERE id = $1::uuid`, id).Scan(&infra)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		componentLog("messmittel").Error().Err(err).Msg("einsatzort laden")
+		return true
+	}
+	return cs.Locked(infra)
 }
 
 // gaugeBriefFor: Kurzansicht samt der erlaubten Aktionen für die angemeldete Person.
@@ -123,7 +139,9 @@ func (h *Handler) gaugeBriefBase(r *http.Request, g gaugeRec) *gaugeBrief {
 	b.MayReceive = b.CanIssue && g.Status == "external"
 	b.MayRetire = b.CanEdit && g.Status != "retired"
 	b.MayCalibrate = b.CanCalibrate && g.Status != "retired"
-	if g.TaskID != "" {
+	if u := getUser(r); g.TaskID != "" && h.recordLocked(r.Context(), u.ID, string(u.Role), "task", g.TaskID) {
+		b.G.TaskID = "" // Kalibrieraufgabe an einer Anlage im Bau: weder Titel noch Verweis
+	} else if g.TaskID != "" {
 		_ = h.db.QueryRow(r.Context(), `SELECT title FROM tasks WHERE id = $1::uuid AND status NOT IN ('resolved', 'closed')`, g.TaskID).Scan(&b.TaskTitle)
 	}
 	return b

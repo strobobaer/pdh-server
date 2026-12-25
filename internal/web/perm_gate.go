@@ -250,6 +250,8 @@ func (h *Handler) recordScopeErr(ctx context.Context, refType, id string) (depts
 		iq = `SELECT i.id::text FROM infrastructure i WHERE i.id = $1::uuid`
 	} else if st, ok := scopeTables[refType]; ok {
 		iq = `SELECT r.infrastructure_id::text FROM ` + st.table + ` r WHERE r.id = $1::uuid`
+	} else if refType == partBomRef { // Stückliste einer Anlage (B2)
+		iq = `SELECT b.infrastructure_id::text FROM part_boms b WHERE b.id = $1::uuid`
 	}
 	if id == "" || (dq == "" && iq == "") {
 		return nil, "", nil
@@ -289,7 +291,7 @@ func recordPermDecide(cs constructionSight, infraID, refType string, depts []str
 	if scopeErr != nil || cs.Locked(infraID) {
 		return false
 	}
-	if infraID != "" && cs.Open[infraID] {
+	if infraID != "" && cs.Open[infraID] && refAlias(refType) != partBomRef { // Stücklisten: Recht nach ihrer Abteilung
 		return has(nil)
 	}
 	return has(depts)
@@ -380,6 +382,8 @@ func (h *Handler) recordInfraBatch(ctx context.Context, refType string, ids []st
 		q = `SELECT i.id::text, i.id::text FROM infrastructure i WHERE i.id = ANY($1::uuid[])`
 	} else if st, ok := scopeTables[refType]; ok {
 		q = `SELECT r.id::text, COALESCE(r.infrastructure_id::text, '') FROM ` + st.table + ` r WHERE r.id = ANY($1::uuid[])`
+	} else if refType == partBomRef {
+		q = `SELECT b.id::text, COALESCE(b.infrastructure_id::text, '') FROM part_boms b WHERE b.id = ANY($1::uuid[])`
 	}
 	if q == "" || len(ids) == 0 {
 		return out, true
@@ -421,7 +425,7 @@ func constructionLockable(refType string) bool {
 		return false
 	}
 	_, scoped := scopeTables[refType]
-	return scoped || refType == "infrastructure"
+	return scoped || refType == "infrastructure" || refType == partBomRef
 }
 
 // recordLocked: ist der Datensatz für die Person wegen einer Anlage im Bau gesperrt? Fehler: ja.
