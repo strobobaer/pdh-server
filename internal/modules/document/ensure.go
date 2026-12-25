@@ -21,7 +21,10 @@ func EnsureProtocolDocuments(ctx context.Context, s Store, today time.Time) erro
 			continue
 		}
 		if err := ensureCompanyDoc(ctx, s, "document-ensure-protocols", k, info.Label, ProtocolImportNote, today,
-			func() (protocol.Template, error) { return ps.Template(ctx, info.Protocol) }); err != nil {
+			func() (Definition, error) {
+				t, err := ps.Template(ctx, info.Protocol)
+				return FromProtocolTemplate(t), err
+			}); err != nil {
 			return err
 		}
 	}
@@ -35,7 +38,7 @@ func EnsureFormDocuments(ctx context.Context, s Store, today time.Time) error {
 	for _, k := range formKindOrder {
 		info := kinds[k]
 		if err := ensureCompanyDoc(ctx, s, "document-ensure-forms", k, info.Label, FormImportNote, today,
-			func() (protocol.Template, error) { return info.Builtin(), nil }); err != nil {
+			func() (Definition, error) { return FromProtocolTemplate(info.Builtin()), nil }); err != nil {
 			return err
 		}
 	}
@@ -43,7 +46,7 @@ func EnsureFormDocuments(ctx context.Context, s Store, today time.Time) error {
 }
 
 // ensureCompanyDoc: das Firmenstandard-Dokument einer Art mit Revision 1, falls es fehlt.
-func ensureCompanyDoc(ctx context.Context, s Store, lock string, k Kind, label, note string, today time.Time, tplFn func() (protocol.Template, error)) error {
+func ensureCompanyDoc(ctx context.Context, s Store, lock string, k Kind, label, note string, today time.Time, defFn func() (Definition, error)) error {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -59,11 +62,10 @@ func ensureCompanyDoc(ctx context.Context, s Store, lock string, k Kind, label, 
 	if n > 0 {
 		return nil
 	}
-	tpl, err := tplFn()
+	def, err := defFn()
 	if err != nil {
 		return err
 	}
-	def := FromProtocolTemplate(tpl)
 	fp, err := Fingerprint(def)
 	if err != nil {
 		return err
@@ -92,6 +94,7 @@ func ensureCompanyDoc(ctx context.Context, s Store, lock string, k Kind, label, 
 	}
 	return tx.Commit(ctx)
 }
+
 // ISOHeaderNote: Änderungsvermerk der einmal angelegten Revision 2 mit Dokumentenkopf.
 const ISOHeaderNote = "ISO-Dokumentkopf mit Nummer, Revision und Freigabe"
 

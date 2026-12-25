@@ -186,7 +186,7 @@ func (h *Handler) DocumentList(w http.ResponseWriter, r *http.Request) {
 		if info, ok := document.Info(k); ok {
 			o := docKindOpt{Key: string(k), Label: tr(d.Lang, info.Label)}
 			d.Kinds = append(d.Kinds, o)
-			if !document.IsLabel(k) && (!document.IsFill(k) || h.fillEnabled(r.Context())) {
+			if !document.IsLabel(k) && !document.IsLetterhead(k) && (!document.IsFill(k) || h.fillEnabled(r.Context())) {
 				d.CreateKinds = append(d.CreateKinds, o)
 			}
 		}
@@ -243,6 +243,10 @@ func (h *Handler) DocumentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info, ok := document.Info(kind)
+	if document.IsLetterhead(kind) {
+		http.Error(w, tr(h.requestLang(r), msgLetterheadOnce), http.StatusBadRequest)
+		return
+	}
 	if ok && document.IsLabel(kind) {
 		http.Error(w, tr(h.requestLang(r), msgLabelDesigner), http.StatusBadRequest)
 		return
@@ -760,6 +764,9 @@ func (h *Handler) StartDocuments(ctx context.Context) {
 	}
 	if err := document.EnsureSpecialDocuments(ctx, h.docStore(), time.Now()); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("schichtplan- und mail-dokumente anlegen")
+	}
+	if err := document.EnsureLetterheadDocuments(ctx, h.docStore(), time.Now()); err != nil {
+		componentLog("formulare").Error().Err(err).Msg("firmenkopf anlegen")
 	}
 	if err := h.EnsureSlideDocuments(ctx); err != nil {
 		componentLog("formulare").Error().Err(err).Msg("folien-dokumente anlegen")

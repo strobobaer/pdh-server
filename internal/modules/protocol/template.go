@@ -65,7 +65,6 @@ const (
 	ElInRef    = "in.ref"    // Bezug auf Anlage, Messmittel, Teil, Person oder Lagerort
 )
 
-
 // InputTypes: die Eingabeobjekte in fester Reihenfolge.
 var InputTypes = []string{ElInText, ElInNumber, ElInDate, ElInChoice, ElInCheck, ElInPhoto, ElInSign, ElInRef}
 
@@ -117,6 +116,13 @@ type Template struct {
 	Header  []Element `json:"header"`
 	Body    []Element `json:"body"`
 	Footer  []Element `json:"footer"`
+	// Firmenweiter Kopf und Fuß (letterhead.go). HeadMode/FootMode: Wahl des Dokuments; die übrigen setzt der Aufbau.
+	HeadMode   string  `json:"head_mode,omitempty"`
+	FootMode   string  `json:"foot_mode,omitempty"`
+	HeadMargin float64 `json:"head_margin,omitempty"`  // Rand des Kopfs, wenn er vom Inhalt abweicht
+	FootMargin float64 `json:"foot_margin,omitempty"`  // ebenso für den Fuß
+	DocHeaderH float64 `json:"doc_header_h,omitempty"` // Höhe des Dokumentenkopfs (erstes Element des Kopfs)
+	Landscape  bool    `json:"landscape,omitempty"`    // A4 quer (Vorschau des Firmenkopfs im Querformat)
 }
 
 // Element einer Vorlage. Elemente, deren Höhenbereiche sich überlappen, stehen

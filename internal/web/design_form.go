@@ -278,6 +278,9 @@ type formSaveIn struct {
 	} `json:"pages"`
 	Header []protocol.Element `json:"header"`
 	Footer []protocol.Element `json:"footer"`
+	// Wahl je Dokument: "" = Firmenkopf, "own", "none"; fehlt = unverändert.
+	HeadMode *string `json:"head_mode"`
+	FootMode *string `json:"foot_mode"`
 }
 
 func nzEls(e []protocol.Element) []protocol.Element {
@@ -360,6 +363,9 @@ func mergeFormDefinition(old document.Definition, in formSaveIn, locked map[stri
 		}
 	}
 	def.Pages = pages
+	if err := setFrameModes(&def, in); err != nil {
+		return old, err
+	}
 	m.Header, m.Footer = nzEls(conv(in.Header)), nzEls(conv(in.Footer))
 	if in.Margin != nil {
 		m.Margin = fround(*in.Margin, 2)
@@ -493,6 +499,7 @@ func (h *Handler) DesignFormEdit(w http.ResponseWriter, r *http.Request) {
 		old = "" // Schalter „Alte Editoren ausblenden“ (design_migrate.go): keine Verweise in den alten Editor
 		boot["urls"].(map[string]string)["old"] = ""
 	}
+	h.letterheadBoot(r.Context(), boot, doc, def)
 	d := designFormData{BaseData: h.baseData(r, designFormPage, "Formular gestalten", "Design"), Boot: boot, Name: doc.Name, Number: doc.Number, Rev: rev.Rev, Alt: old, Detail: "/documents/" + doc.ID, Title: tr(lang, "Formular gestalten")}
 	h.attachDesignEditFrame(r, &d.BaseData, designFormPage, doc, designEditKindFor(document.Kind(doc.Kind), ""))
 	h.render(w, "design_form", d)

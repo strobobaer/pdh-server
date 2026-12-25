@@ -26,7 +26,7 @@ func TestFormBuiltinsValidate(t *testing.T) {
 	if IsForm(KindProtocolTime) {
 		t.Error("Zeitprotokoll ist keine Scheinart")
 	}
-	if got, want := len(Kinds()), 8+len(FormKinds())+len(fillKindOrder)+len(LabelKinds); got != want {
+	if got, want := len(Kinds()), 8+len(FormKinds())+len(fillKindOrder)+len(LabelKinds)+len(LetterheadKinds); got != want {
 		t.Errorf("Kinds: %d, erwartet %d", got, want)
 	}
 	if KindOfProtocol(protocol.KindTime) != KindProtocolTime {

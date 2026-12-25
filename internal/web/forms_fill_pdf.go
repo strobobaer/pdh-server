@@ -98,10 +98,13 @@ func (h *Handler) formInstPDF(ctx context.Context, q document.Q, fi *formInst, a
 		return nil, err
 	}
 	st := protocol.Stamp{Number: fi.DocNumber, Version: fi.Rev, Doc: ds}
+	if ds != nil {
+		st.ReleasedBy, st.ReleasedAt = ds.ReleasedBy, ds.ReleasedAt
+	}
 	data := protocol.Data{Answers: out, Fields: map[string]string{
 		"title": fi.DocName, "subject": fi.DocName, "date": at.In(time.Local).Format("02.01.2006"), "ref": fi.RefLabel, "person": byName,
 	}, Tables: map[string]protocol.Table{}}
-	return protocol.RenderWith(tpl, data, st, protocol.RenderOptions{CreationDate: at})
+	return h.renderPrint(ctx, q, tpl, data, st, protocol.RenderOptions{CreationDate: at}, "")
 }
 
 // formInstFile legt die Kopie des PDFs unter „Dokumente“ des Bezugs ab (in der Transaktion). Gibt die Datei zurück,

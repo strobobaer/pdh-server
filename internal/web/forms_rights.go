@@ -27,6 +27,8 @@ const (
 	permFormsAdmin   = "forms.admin"
 	// permFormsSlides: Folien des Infobildschirms gestalten (D6, ersetzt terminal.slides.edit 1:1).
 	permFormsSlides = "forms.slides"
+	// permFormsLetterhead: den firmenweiten Kopf und Fuß gestalten (0.82.422). Gilt nur überall.
+	permFormsLetterhead = "forms.letterhead"
 	// docNoDept: Platzhalter-Abteilung eines Dokuments ohne Abteilung (Firmendokument).
 	docNoDept = "00000000-0000-0000-0000-000000000000"
 )
@@ -87,6 +89,9 @@ func (h *Handler) formsHas(r *http.Request, perm string, d *document.Document) b
 		return false
 	}
 	company := d.DepartmentID == ""
+	if company && perm == permFormsView && document.IsLetterhead(document.Kind(d.Kind)) && h.formsAll(r, permFormsLetterhead) {
+		return true
+	}
 	if company && (perm == permFormsView) {
 		return h.formsAny(r, perm)
 	}
@@ -144,6 +149,17 @@ func (h *Handler) docCan(r *http.Request, d *document.Document, action string) (
 	}
 	if d != nil && document.IsLabel(document.Kind(d.Kind)) && action != dactView && action != dactUse && action != dactPrint && action != dactSettings {
 		return false, msgLabelDesigner
+	}
+	if d != nil && document.IsLetterhead(document.Kind(d.Kind)) {
+		switch action {
+		case dactEdit, dactSubmit:
+			if h.formsAll(r, permFormsLetterhead) {
+				return true, ""
+			}
+			return false, "Dir fehlt das Recht „Firmenkopf gestalten“ in allen Abteilungen."
+		case dactDelete:
+			return false, "Den Firmenkopf kann man nicht löschen."
+		}
 	}
 	var perm, why string
 	switch action {

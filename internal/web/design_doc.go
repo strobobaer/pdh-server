@@ -55,6 +55,11 @@ func (h *Handler) docEditorLegacy(ctx context.Context) bool {
 	return h.appSetting(ctx, settingDocEditorFallback, "0") == "1"
 }
 
+// docEditorLegacyFor: wie docEditorLegacy; den Firmenkopf gibt es nur im neuen Designer.
+func (h *Handler) docEditorLegacyFor(ctx context.Context, kind string) bool {
+	return !document.IsLetterhead(document.Kind(kind)) && h.docEditorLegacy(ctx)
+}
+
 // docDesignable: kann der neue Editor diese Definition verlustfrei bearbeiten? Leer = ja, sonst der Grund (deutsch). Eine Ableitung der
 // Firmenvorlage und Seiten mit verschiedenen Mastern (Kopf und Fuß je Seitenart) bearbeitest du im bisherigen Editor. Eine Firmenvorlage mit
 // gesperrten Teilen geht nur, solange keine Ableitung darauf aufbaut (docLockGuard, braucht die Datenbank).
@@ -126,7 +131,7 @@ func (h *Handler) docDesignableFor(ctx context.Context, q document.Q, doc *docum
 // Definition, die der neue Editor nicht kennt, in den alten Editor.
 func (h *Handler) docEditHref(r *http.Request, doc *document.Document, def *document.Definition) string {
 	old := "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(max(formDraftRev(doc), 1)) + "/edit?alt=1"
-	if document.DesignKind(document.Kind(doc.Kind)) == "" || h.docEditorLegacy(r.Context()) || formDraftRev(doc) == 0 {
+	if document.DesignKind(document.Kind(doc.Kind)) == "" || h.docEditorLegacyFor(r.Context(), doc.Kind) || formDraftRev(doc) == 0 {
 		return old
 	}
 	if ok, _ := h.docCan(r, doc, dactEdit); !ok || !h.designHas(r, permDesignEdit, doc) {
@@ -225,6 +230,9 @@ func mergeDocCanvas(old document.Definition, in docSaveIn) (document.Definition,
 		pages = append(pages, document.Page{Master: master, Body: nzEls(body)})
 	}
 	def.Pages = pages
+	if err := setFrameModes(&def, in.formSaveIn); err != nil {
+		return old, err
+	}
 	m.Header, m.Footer = nzEls(conv(in.Header)), nzEls(conv(in.Footer))
 	if in.Margin != nil {
 		m.Margin = fround(*in.Margin, 2)
@@ -270,6 +278,9 @@ func mergeDocPlan(old document.Definition, in docSaveIn) (document.Definition, e
 	}
 	p.Legend = legend
 	def.Plan = &p
+	if err := setFrameModes(&def, in.formSaveIn); err != nil {
+		return old, err
+	}
 	switch in.Size {
 	case "a3":
 		def.Format = document.FormatA3Landscape
@@ -422,6 +433,9 @@ type designDocData struct {
 
 // docKindTitle: Überschrift der Seite je Gestaltungsweise.
 func docKindTitle(k document.Kind) string {
+	if document.IsLetterhead(k) {
+		return "Firmenkopf gestalten"
+	}
 	switch document.DesignKind(k) {
 	case document.DesignPlan:
 		return "Schichtplan gestalten"
@@ -444,7 +458,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := h.requestLang(r)
 	old := "/documents/" + doc.ID + "/revisions/" + strconv.Itoa(rev.Rev) + "/edit?alt=1"
-	if h.docEditorLegacy(r.Context()) || h.docDesignableFor(r.Context(), h.db, doc, rev.Def) != "" {
+	if h.docEditorLegacyFor(r.Context(), doc.Kind) || h.docDesignableFor(r.Context(), h.db, doc, rev.Def) != "" {
 		http.Redirect(w, r, old, http.StatusSeeOther)
 		return
 	}
@@ -489,6 +503,7 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 			photos = append(photos, map[string]string{"key": k, "label": tr(lang, info.Catalog.Photos[k])})
 		}
 		mst := designMasterOf(def)
+		h.letterheadBoot(r.Context(), boot, doc, def)
 		boot["profile"] = "doc"
 		boot["insert"] = h.designInsertBoot(lang, doc)
 		boot["format"] = map[string]float64{"w": def.Format.W, "h": def.Format.H}
@@ -506,11 +521,15 @@ func (h *Handler) DesignDocEdit(w http.ResponseWriter, r *http.Request) {
 			{"key": document.HeaderISO, "label": tr(lang, "ISO-Kopf")},
 			{"key": document.HeaderCompact, "label": tr(lang, "Kompakter Kopf")},
 		}
+		if document.IsLetterhead(kind) {
+			delete(boot, "docHeaders")
+		}
 		h.attachDesignEditFrame(r, &d.BaseData, page, doc, designEditKindFor(kind, ""))
 	case document.DesignPlan:
 		tmpl = "design_special"
 		d.Plan = true
 		boot["plan"] = def.Plan
+		boot["headMode"], boot["footMode"], boot["letterheadModes"] = def.HeadMode, def.FootMode, true
 		boot["size"] = map[bool]string{true: "a3", false: "a4"}[def.Format.Size == "A3"]
 		var leg []map[string]string
 		for _, k := range document.LegendKeys {

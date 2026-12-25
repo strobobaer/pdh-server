@@ -418,6 +418,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut, Teil 2 (Zusatzdienste) mit 0.82.420; offen Teil 3, Browserprüfung von Teil 1 und 2.
 
+11. **Firmenweite Kopf- und Fußzeile** (Entwurf `2026-12-25-firmenkopf-fuss-design.md`): Kopf und Fuß mit 0.82.422 gebaut;
+    offen Export in Word und Excel (eigene Version) und die Browserabnahme durch den Anwender.
+
 Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
 `/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).
 

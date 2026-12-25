@@ -26,19 +26,22 @@
     return (all || []).filter(function (k) { return (on || []).indexOf(k) >= 0; });
   }
   // Blöcke der Seitenskizze in der Reihenfolge des PDF; nur, was eingeschaltet ist.
-  function planBlocks(plan, title) {
-    var out = [];
-    if (plan.logo) out.push('logo');
+  // head, foot: 'company' (Firmenkopf), 'own' (Vorgabe) oder 'none'. Nur beim eigenen zählen die Kopf- bzw. Fußschalter.
+  function planBlocks(plan, head, foot) {
+    var out = [], ownHead = !head || head === 'own', ownFoot = !foot || foot === 'own';
+    if (head === 'company') out.push('lhead');
+    if (ownHead && plan.logo) out.push('logo');
     out.push('title');
-    if (plan.company) out.push('company');
-    if (plan.address) out.push('address');
+    if (ownHead && plan.company) out.push('company');
+    if (ownHead && plan.address) out.push('address');
     if (plan.filters) out.push('filters');
     if (plan.stand) out.push('stand');
     if (plan.responsible) out.push('responsible');
     out.push('grid');
     if (plan.legend && plan.legend.length) out.push('legend');
-    if (plan.legal) out.push('legal');
-    if (plan.page_numbers) out.push('pages');
+    if (ownFoot && plan.legal) out.push('legal');
+    if (ownFoot && plan.page_numbers) out.push('pages');
+    if (foot === 'company') out.push('lfoot');
     return out;
   }
 
@@ -82,6 +85,7 @@
   var PLAN = B.plan ? copy(B.plan) : null, SIZE = B.size || 'a4';
   var MAIL = B.mail ? copy(B.mail) : null;
   if (PLAN && !PLAN.legend) PLAN.legend = [];
+  var HEAD = B.headMode || 'company', FOOT = B.footMode || 'company';
   var paraText = MAIL ? (MAIL.paragraphs || []).join('\n') : '';
   var subjectIn = null, textIn = null;
 
@@ -97,13 +101,24 @@
     l.appendChild(s); g.appendChild(l);
     form.appendChild(g);
     g = group(T('Kopf und Fuß'));
+    if (B.letterheadModes) [['Kopf', HEAD, function (v) { HEAD = v; }], ['Fuß', FOOT, function (v) { FOOT = v; }]].forEach(function (f) {
+      var ml = el('label', 'df-row'); ml.appendChild(el('span', 'df-lab', T(f[0])));
+      var ms = el('select', 'form-input');
+      [['company', T('Firmenkopf')], ['own', T('eigener')], ['none', T('ohne')]].forEach(function (o) { var x = el('option', null, o[1]); x.value = o[0]; ms.appendChild(x); });
+      ms.value = f[1];
+      ms.addEventListener('change', function () { f[2](ms.value); setDirty(true); form.textContent = ''; buildPlanForm(); draw(); });
+      ml.appendChild(ms); g.appendChild(ml);
+    });
     var tl = el('label', 'df-row'); tl.appendChild(el('span', 'df-lab', T('Überschrift')));
     var ti = el('input', 'form-input'); ti.type = 'text'; ti.maxLength = 80; ti.value = PLAN.title || ''; ti.placeholder = T('Schichtplan');
     ti.addEventListener('input', function () { PLAN.title = ti.value; setDirty(true); draw(); });
     tl.appendChild(ti); g.appendChild(tl);
     [['logo', 'Logo der Firma'], ['company', 'Firmenname'], ['address', 'Anschrift'], ['filters', 'Auswahl (Gruppe, Plan, Schichtmodell)'],
       ['stand', 'Stand mit Datum und Person'], ['responsible', 'Verantwortliche'], ['legal', 'Pflichtangaben im Fuß'], ['page_numbers', 'Seitenzahl']].forEach(function (f) {
-      g.appendChild(check(T(f[1]), PLAN[f[0]], function (v) { PLAN[f[0]] = v; }));
+      var c = check(T(f[1]), PLAN[f[0]], function (v) { PLAN[f[0]] = v; });
+      var off = B.letterheadModes && (/^(logo|company|address)$/.test(f[0]) ? HEAD !== 'own' : /^(legal|page_numbers)$/.test(f[0]) && FOOT !== 'own');
+      if (off) { c.querySelector('input').disabled = true; c.title = T('Gilt nur bei eigenem Kopf bzw. Fuß.'); }
+      g.appendChild(c);
     });
     form.appendChild(g);
     g = group(T('Legende'));
@@ -119,12 +134,12 @@
     form.appendChild(el('p', 'df-hint', T('Das Planraster (Wochen, Schichten, Dienste, Abwesende) zeichnet das PDH selbst und bleibt unverändert.')));
   }
   var BLOCK_TEXT = { logo: 'Logo der Firma', title: 'Überschrift', company: 'Firmenname', address: 'Anschrift', filters: 'Auswahl (Gruppe, Plan, Schichtmodell)',
-    stand: 'Stand mit Datum und Person', responsible: 'Verantwortliche', grid: 'Planraster', legend: 'Legende', legal: 'Pflichtangaben im Fuß', pages: 'Seitenzahl' };
+    stand: 'Stand mit Datum und Person', responsible: 'Verantwortliche', grid: 'Planraster', legend: 'Legende', legal: 'Pflichtangaben im Fuß', pages: 'Seitenzahl', lhead: 'Firmenkopf', lfoot: 'Firmenfuß' };
   function drawPlan() {
     preview.textContent = '';
     var sheet = el('div', 'ds-sheet');
     sheet.style.aspectRatio = SIZE === 'a3' ? '420 / 297' : '297 / 210';
-    planBlocks(PLAN).forEach(function (k) {
+    (B.letterheadModes ? planBlocks(PLAN, HEAD, FOOT) : planBlocks(PLAN)).forEach(function (k) {
       if (k === 'grid') { sheet.appendChild(el('div', 'ds-grid-blk', T(BLOCK_TEXT.grid))); return; }
       var b = el('div', 'ds-blk');
       if (k === 'title') b.appendChild(el('b', null, PLAN.title || T('Schichtplan')));
@@ -195,7 +210,7 @@
     if (saving) return;
     if (B.needNote && !noteIn.value.trim()) { say(T('Bitte einen Änderungsvermerk eintragen.'), true); noteIn.focus(); return; }
     var body = { edited: edited, note: noteIn.value };
-    if (PLAN) { body.plan = PLAN; body.size = SIZE; }
+    if (PLAN) { body.plan = PLAN; body.size = SIZE; if (B.letterheadModes) { body.head_mode = HEAD === 'company' ? '' : HEAD; body.foot_mode = FOOT === 'company' ? '' : FOOT; } }
     else { var m = copy(MAIL); m.paragraphs = paragraphs(paraText); body.mail = m; }
     saving = true; saveBtn.disabled = true; say(T('Speichert …'));
     fetch(B.urls.save, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
