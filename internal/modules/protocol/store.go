@@ -43,6 +43,12 @@ type Entry struct {
 	ID, UserID, InfraID, RefType, RefID string
 }
 
+// Record: ein Vorgang, der in einem Bericht (Wochenbericht, Planung) steckt, für
+// die Sichtprüfung je Betrachter.
+type Record struct {
+	RefType, ID, InfraID string
+}
+
 // Protocol ist ein Eintrag. Kennungen sind leer, wenn nicht gesetzt.
 type Protocol struct {
 	ID, Number, State, Title                string
@@ -55,7 +61,8 @@ type Protocol struct {
 	Partial                                 bool
 	DeptGroups                              [][]string
 	OwnWork, Persons                        []string
-	Entries                                 []Entry // Zeitprotokoll: die Buchungen, im selben Stand gelesen
+	Entries                                 []Entry  // Zeitprotokoll: die Buchungen, im selben Stand gelesen
+	Records                                 []Record // Berichte: die enthaltenen Vorgänge
 	Origin, RuleID                          string
 	DocumentID                              string // Dokument, aus dessen freigegebener Revision die Vorlage stammt (leer = mitgelieferte Vorlage)
 	DocumentRevision                        int
@@ -206,6 +213,15 @@ func writeLinks(ctx context.Context, tx pgx.Tx, p *Protocol) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM protocol_persons WHERE protocol_id = $1::uuid`, p.ID); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM protocol_records WHERE protocol_id = $1::uuid`, p.ID); err != nil {
+		return err
+	}
+	for _, x := range p.Records {
+		if _, err := tx.Exec(ctx, `INSERT INTO protocol_records (protocol_id, ref_type, ref_id, infrastructure_id)
+			VALUES ($1::uuid, $2, $3::uuid, $4::uuid) ON CONFLICT DO NOTHING`, p.ID, x.RefType, x.ID, nul(x.InfraID)); err != nil {
+			return err
+		}
+	}
 	for _, e := range p.Entries {
 		if _, err := tx.Exec(ctx, `INSERT INTO protocol_entries (protocol_id, entry_id, user_id, infrastructure_id, ref_type, ref_id)
 			VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid) ON CONFLICT DO NOTHING`,
@@ -253,16 +269,18 @@ const columns = `p.id::text, p.kind, p.number, p.version, p.state, p.title, p.pe
 	ARRAY(SELECT pp.user_id::text FROM protocol_persons pp WHERE pp.protocol_id = p.id ORDER BY 1),
 	COALESCE((SELECT jsonb_agg(jsonb_build_object('ID', pe.entry_id, 'UserID', pe.user_id, 'InfraID', pe.infrastructure_id,
 		'RefType', pe.ref_type, 'RefID', pe.ref_id)) FROM protocol_entries pe WHERE pe.protocol_id = p.id), '[]'),
-	COALESCE(p.document_id::text, ''), COALESCE(p.document_revision, 0), COALESCE(p.document_base_revision, 0)`
+	COALESCE(p.document_id::text, ''), COALESCE(p.document_revision, 0), COALESCE(p.document_base_revision, 0),
+	COALESCE((SELECT jsonb_agg(jsonb_build_object('RefType', pr.ref_type, 'ID', pr.ref_id, 'InfraID', pr.infrastructure_id))
+		FROM protocol_records pr WHERE pr.protocol_id = p.id), '[]')`
 
 func scan(row pgx.Row, extra ...any) (*Protocol, error) {
 	p := &Protocol{}
 	var kind string
-	var groups, entries []byte
+	var groups, entries, records []byte
 	dest := []any{&p.ID, &kind, &p.Number, &p.Version, &p.State, &p.Title, &p.PeriodFrom, &p.PeriodTo,
 		&p.TaskID, &p.InfraID, &p.SubjectType, &p.SubjectID, &p.Partial, &groups, &p.OwnWork, &p.Origin, &p.RuleID, &p.CreatedBy,
 		&p.CreatedByName, &p.CreatedAt, &p.GeneratedAt, &p.ReleasedAt, &p.ReleasedBy, &p.ReleasedName, &p.PDFName, &p.SelfReleased,
-		&p.TaskAttachmentID, &p.InfraAttachmentID, &p.NewerVersion, &p.SendState, &p.Persons, &entries, &p.DocumentID, &p.DocumentRevision, &p.DocumentBaseRevision}
+		&p.TaskAttachmentID, &p.InfraAttachmentID, &p.NewerVersion, &p.SendState, &p.Persons, &entries, &p.DocumentID, &p.DocumentRevision, &p.DocumentBaseRevision, &records}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -271,6 +289,9 @@ func scan(row pgx.Row, extra ...any) (*Protocol, error) {
 	}
 	p.Kind = Kind(kind)
 	if err := json.Unmarshal(groups, &p.DeptGroups); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(records, &p.Records); err != nil {
 		return nil, err
 	}
 	return p, json.Unmarshal(entries, &p.Entries)

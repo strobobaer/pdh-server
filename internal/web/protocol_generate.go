@@ -31,7 +31,8 @@ const settingFormsFallback = "forms.fallback.protocols"
 // Abteilung, Firma); sc nennt die Person und die Abteilungen des Protokolls.
 func (h *Handler) protoTemplate(ctx context.Context, kind protocol.Kind, sc document.Scope) (protocol.Template, string, int, int, error) {
 	base, err := h.protoStore().Template(ctx, kind)
-	if err != nil || h.appSetting(ctx, settingFormsFallback, "0") == "1" {
+	// Arten ohne Firmendokument (Wochenbericht, Planung) nehmen die mitgelieferte Vorlage
+	if err != nil || document.KindOfProtocol(kind) == "" || h.appSetting(ctx, settingFormsFallback, "0") == "1" {
 		return base, "", 0, 0, err
 	}
 	d, rev, err := h.docStore().EffectiveFor(ctx, h.db, document.KindOfProtocol(kind), sc)

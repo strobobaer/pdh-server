@@ -11,6 +11,11 @@ const (
 	PeriodDay   = "prev_day"
 	PeriodWeek  = "prev_week"
 	PeriodMonth = "prev_month"
+
+	// Vorgangsplanung: der Zeitraum nach dem Termin.
+	PeriodNextWeek   = "next_week"
+	PeriodNext2Weeks = "next_2weeks"
+	PeriodNextMonth  = "next_month"
 )
 
 // DueSlot: der jüngste Termin der Regel, der bei now schon erreicht ist, in der
@@ -60,11 +65,19 @@ func isoWeekday(t time.Time) int {
 	return 7
 }
 
-// Period: erster und letzter Tag (Mitternacht) des Zeitraums vor dem Termin.
+// Period: erster und letzter Tag (Mitternacht) des Zeitraums vor bzw. (next_*)
+// nach dem Termin.
 func Period(p string, slot time.Time) (from, to time.Time) {
 	y, m, d := slot.Date()
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, slot.Location()) }
+	nextMonday := d - (isoWeekday(slot) - 1) + 7
 	switch p {
+	case PeriodNextWeek:
+		return day(y, m, nextMonday), day(y, m, nextMonday+6)
+	case PeriodNext2Weeks:
+		return day(y, m, nextMonday), day(y, m, nextMonday+13)
+	case PeriodNextMonth:
+		return day(y, m+1, 1), day(y, m+2, 0)
 	case PeriodWeek:
 		monday := d - (isoWeekday(slot) - 1)
 		return day(y, m, monday-7), day(y, m, monday-1)

@@ -31,7 +31,17 @@
       <legend>{{t "Zeitprotokoll"}}</legend>
       <label>{{t "Benutzer"}}<select name="users_time" multiple size="6" class="form-input">{{range .TimeUsers}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
       <label>{{t "Weitere E-Mail-Adressen"}}<input type="text" name="emails_time" value="{{.TimeEmails}}" class="form-input"></label>
+    </fieldset>{{if .NewFrame}}
+    <fieldset>
+      <legend>{{t "Wochenbericht Vorgänge"}}</legend>
+      <label>{{t "Benutzer"}}<select name="users_week" multiple size="6" class="form-input">{{range .WeekUsers}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>{{t "Weitere E-Mail-Adressen"}}<input type="text" name="emails_week" value="{{.WeekEmails}}" class="form-input"></label>
     </fieldset>
+    <fieldset>
+      <legend>{{t "Vorgangsplanung"}}</legend>
+      <label>{{t "Benutzer"}}<select name="users_planning" multiple size="6" class="form-input">{{range .PlanUsers}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>{{t "Weitere E-Mail-Adressen"}}<input type="text" name="emails_planning" value="{{.PlanEmails}}" class="form-input"></label>
+    </fieldset>{{end}}
   </div>
   <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
 </form>
@@ -57,14 +67,22 @@
 {{if eq .Mode "zeitplan"}}
 <form class="card proto-form" method="POST" action="/protocols/zeitplan">
   <h2>{{if .Edit.ID}}{{t "Regel ändern"}}{{else}}{{t "Neue Regel"}}{{end}}</h2>
-  <p class="proto-muted">{{t "Der Zeitplan erzeugt Entwürfe von Zeitprotokollen. Vergangene Termine werden nicht nachgeholt."}}</p>
+  <p class="proto-muted">{{if .NewFrame}}{{t "Der Zeitplan erzeugt Entwürfe von Zeitprotokollen, Wochenberichten und Planungen. Vergangene Termine werden nicht nachgeholt."}}{{else}}{{t "Der Zeitplan erzeugt Entwürfe von Zeitprotokollen. Vergangene Termine werden nicht nachgeholt."}}{{end}}</p>
   <input type="hidden" name="id" value="{{.Edit.ID}}">
   <div class="proto-time">
     <label>{{t "Name"}}<input type="text" name="name" value="{{.Edit.Name}}" required maxlength="100" class="form-input"></label>
-    <label>{{t "Wessen Zeiten"}}<select name="subject" class="form-input">
+    {{$report := or .NewFrame (eq .Edit.Kind "week") (eq .Edit.Kind "planning")}}
+    {{if $report}}<label>{{t "Protokollart"}}<select name="art" class="form-input">
+      <option value="time"{{if eq .Edit.Kind "time"}} selected{{end}}>{{t "Zeitprotokoll"}}</option>
+      <option value="week"{{if eq .Edit.Kind "week"}} selected{{end}}>{{t "Wochenbericht Vorgänge"}}</option>
+      <option value="planning"{{if eq .Edit.Kind "planning"}} selected{{end}}>{{t "Vorgangsplanung"}}</option>
+    </select></label>{{end}}
+    <label>{{if $report}}{{t "Wessen Zeiten bzw. welcher Bereich"}}{{else}}{{t "Wessen Zeiten"}}{{end}}<select name="subject" class="form-input">
       <option value="person"{{if eq .Edit.SubjectType "person"}} selected{{end}}>{{t "Person"}}</option>
       <option value="group"{{if eq .Edit.SubjectType "group"}} selected{{end}}>{{t "Gruppe"}}</option>
-      <option value="department"{{if eq .Edit.SubjectType "department"}} selected{{end}}>{{t "Abteilung"}}</option>
+      <option value="department"{{if eq .Edit.SubjectType "department"}} selected{{end}}>{{t "Abteilung"}}</option>{{if $report}}
+      <option value="infra"{{if eq .Edit.SubjectType "infra"}} selected{{end}}>{{t "Anlage mit Unteranlagen (nur Berichte)"}}</option>
+      <option value="company"{{if eq .Edit.SubjectType "company"}} selected{{end}}>{{t "Ganzes Unternehmen (nur Berichte)"}}</option>{{end}}
     </select></label>
     <label>{{t "Person"}}<select name="person" class="form-input">{{range .Persons}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
     <label>{{t "Gruppe"}}<select name="group" class="form-input">{{range .Groups}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
@@ -80,9 +98,22 @@
     <label>{{t "Zeitraum"}}<select name="period" class="form-input">
       <option value="prev_day"{{if eq .Edit.Period "prev_day"}} selected{{end}}>{{t "Vortag"}}</option>
       <option value="prev_week"{{if eq .Edit.Period "prev_week"}} selected{{end}}>{{t "Vorwoche"}}</option>
-      <option value="prev_month"{{if eq .Edit.Period "prev_month"}} selected{{end}}>{{t "Vormonat"}}</option>
+      <option value="prev_month"{{if eq .Edit.Period "prev_month"}} selected{{end}}>{{t "Vormonat"}}</option>{{if $report}}
+      <option value="next_week"{{if eq .Edit.Period "next_week"}} selected{{end}}>{{t "nächste Woche"}}</option>
+      <option value="next_2weeks"{{if eq .Edit.Period "next_2weeks"}} selected{{end}}>{{t "nächste zwei Wochen"}}</option>
+      <option value="next_month"{{if eq .Edit.Period "next_month"}} selected{{end}}>{{t "nächster Monat"}}</option>{{end}}
     </select></label>
+    {{if $report}}<label>{{t "Anlage"}}<select name="infra" class="form-input">{{range .Infras}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
   </div>
+  {{if $report}}<fieldset class="proto-days">
+    <legend>{{t "Vorgangsarten im Wochenbericht"}}</legend>
+    {{range .WeekTypes}}<label class="proto-check"><input type="checkbox" name="week_type" value="{{.ID}}"{{if .Selected}} checked{{end}}> {{.Name}}</label>{{end}}
+  </fieldset>
+  <fieldset class="proto-days">
+    <legend>{{t "Vorgangsarten in der Planung"}}</legend>
+    {{range .PlanTypes}}<label class="proto-check"><input type="checkbox" name="plan_type" value="{{.ID}}"{{if .Selected}} checked{{end}}> {{.Name}}</label>{{end}}
+  </fieldset>
+  <p class="proto-muted">{{t "Wochenbericht: Zeitraum „Vorwoche“ (z. B. montags). Planung: „nächste …“ (z. B. donnerstags)."}}</p>{{end}}
   {{template "proto_window" .}}
   <label class="proto-check"><input type="checkbox" name="active" value="1"{{if .Edit.Active}} checked{{end}}> {{t "Regel ist aktiv"}}</label>
   <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
@@ -105,7 +136,9 @@
     <label>{{t "Art (beim Senden)"}}<select name="kind" class="form-input">
       <option value="">{{t "Alle"}}</option>
       <option value="maintenance"{{if eq .Edit.Kind "maintenance"}} selected{{end}}>{{t "Wartungsprotokoll"}}</option>
-      <option value="time"{{if eq .Edit.Kind "time"}} selected{{end}}>{{t "Zeitprotokoll"}}</option>
+      <option value="time"{{if eq .Edit.Kind "time"}} selected{{end}}>{{t "Zeitprotokoll"}}</option>{{if or .NewFrame (eq .Edit.Kind "week") (eq .Edit.Kind "planning")}}
+      <option value="week"{{if eq .Edit.Kind "week"}} selected{{end}}>{{t "Wochenbericht Vorgänge"}}</option>
+      <option value="planning"{{if eq .Edit.Kind "planning"}} selected{{end}}>{{t "Vorgangsplanung"}}</option>{{end}}
     </select></label>
     <label>{{t "Nur Anlage (mit Unteranlagen)"}}<select name="infrastructure_id" class="form-input"><option value="">{{t "Alle"}}</option>{{range .Infras}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
     <label>{{t "Nur Abteilung"}}<select name="department_id" class="form-input"><option value="">{{t "Alle"}}</option>{{range .Departments}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>

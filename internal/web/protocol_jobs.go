@@ -112,17 +112,18 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var freq, clock, period, subjectType, subjectID, owner, lastError string
+	var freq, clock, period, subjectType, subjectID, owner, lastError, kindText string
+	var recordTypes []string
 	var weekday, monthday int
 	var validFrom, validTo *time.Time
 	var wdays []int32
 	var lastSlot time.Time
 	var lastRun *time.Time
-	err = tx.QueryRow(ctx, `SELECT frequency, weekday, monthday, at_time, period, subject_type, subject_id::text,
-			COALESCE(created_by::text, ''), last_slot, last_run_at, last_error, valid_from, valid_to, weekdays
+	err = tx.QueryRow(ctx, `SELECT frequency, weekday, monthday, at_time, period, subject_type, COALESCE(subject_id::text, ''),
+			COALESCE(created_by::text, ''), last_slot, last_run_at, last_error, valid_from, valid_to, weekdays, kind, record_types
 		FROM doc_schedules WHERE id = $1::uuid AND active FOR UPDATE SKIP LOCKED`, id).
 		Scan(&freq, &weekday, &monthday, &clock, &period, &subjectType, &subjectID, &owner, &lastSlot, &lastRun, &lastError,
-			&validFrom, &validTo, &wdays)
+			&validFrom, &validTo, &wdays, &kindText, &recordTypes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -167,18 +168,30 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 	if !h.hasPerm(r, permFormsAdmin) || !h.mayRuleDepts(r, depts) {
 		return protoRefusal("Die Person, die die Regel angelegt hat, darf sie nicht mehr verwalten. Die Regel ruht.")
 	}
+	kind := protocol.Kind(kindText)
+	if !kind.Report() {
+		kind = protocol.KindTime
+	}
+	if !h.scheduleSubjectSeen(r, subjectType, subjectID) {
+		return protoRefusal("Die Person, die die Regel angelegt hat, darf die Anlage nicht sehen. Die Regel ruht.")
+	}
 	from, to := protocol.Period(period, slot)
 	// z. B. täglich „Vormonat“: je Zeitraum nur ein Protokoll
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM protocols WHERE rule_id = $1::uuid AND subject_type = $2
-			AND subject_id = $3::uuid AND period_from = $4::date AND period_to = $5::date)`,
-		id, subjectType, subjectID, from.Format("2006-01-02"), to.Format("2006-01-02")).Scan(&exists); err != nil {
+			AND subject_id IS NOT DISTINCT FROM NULLIF($3, '')::uuid AND period_from = $4::date AND period_to = $5::date AND kind = $6)`,
+		id, subjectType, subjectID, from.Format("2006-01-02"), to.Format("2006-01-02"), string(kind)).Scan(&exists); err != nil {
 		return err
 	}
 	if exists {
 		return done("Für diesen Zeitraum gibt es schon ein Protokoll.")
 	}
-	p, err := h.timeDraft(r, timeSel{Subject: subjectType, ID: subjectID, From: from, To: to})
+	var p *protocol.Protocol
+	if kind.Report() {
+		p, err = h.reportDraft(r, reportSel{Kind: kind, Scope: subjectType, ID: subjectID, From: from, To: to, Types: recordTypes})
+	} else {
+		p, err = h.timeDraft(r, timeSel{Subject: subjectType, ID: subjectID, From: from, To: to})
+	}
 	if errors.Is(err, errProtoEmpty) {
 		return done("Keine Buchungen – kein Protokoll.")
 	}
@@ -189,6 +202,9 @@ func (h *Handler) runProtocolSchedule(ctx context.Context, id string, now time.T
 		return err
 	}
 	if !h.protoHasPerm(r, p, permFormsCreate) && !protoOwnOnly(p, owner) {
+		if kind.Report() {
+			return protoRefusal("Die Person, die die Regel angelegt hat, darf diesen Bericht nicht erstellen. Die Regel ruht.")
+		}
 		return protoRefusal("Die Person, die die Regel angelegt hat, darf diese Zeiten nicht protokollieren. Die Regel ruht.")
 	}
 	tpl, docID, docRev, baseRev, err := h.protoTemplate(ctx, p.Kind, protoScope(p))
@@ -385,7 +401,7 @@ func (h *Handler) protoTriggerMatches(ctx context.Context, t protoTrigger, ev pr
 	}
 	var depts []string
 	switch {
-	case p != nil && p.Kind == protocol.KindTime:
+	case p != nil && (p.Kind == protocol.KindTime || p.Kind.Report()):
 		for _, g := range p.DeptGroups {
 			depts = append(depts, g...)
 		}
