@@ -178,6 +178,14 @@ func TestConstructionB2APIStation(t *testing.T) {
 	if rec := call(e.in); !strings.Contains(rec.Body.String(), b5Through) {
 		t.Errorf("/api/v1-Schritt Mitglied: HTTP %d %s", rec.Code, rec.Body.String())
 	}
+	// andere Kennung desselben Punkts (Alias): die Sperre gilt genauso
+	alias := e.id(`SELECT gen_random_uuid()::text`)
+	e.exec(`INSERT INTO app_id_aliases (id, target_type, target_id) VALUES ($1::uuid, 'maintenance_step', $2::uuid)`, alias, step)
+	t.Cleanup(func() { e.exec(`DELETE FROM app_id_aliases WHERE id = $1::uuid`, alias) })
+	step = alias
+	if rec := call(e.out); rec.Code != http.StatusForbidden {
+		t.Errorf("/api/v1-Schritt über Alias, Nicht-Mitglied: HTTP %d %s", rec.Code, rec.Body.String())
+	}
 }
 
 func TestConstructionB2APIApp(t *testing.T) {

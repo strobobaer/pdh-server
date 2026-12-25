@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"regexp"
@@ -155,12 +156,30 @@ func (h *Handler) constructionStepLocked(ctx context.Context, cs constructionSig
 	if err != nil {
 		return true
 	}
-	for _, s := range steps {
-		if s != nil && strings.EqualFold(s.ID, ref) {
-			return s.StationInfraID != "" && cs.Locked(s.StationInfraID)
+	find := func(id string) (locked, found bool) {
+		for _, s := range steps {
+			if s != nil && strings.EqualFold(s.ID, id) {
+				return s.StationInfraID != "" && cs.Locked(s.StationInfraID), true
+			}
 		}
+		return false, false
 	}
-	return false
+	if locked, found := find(ref); found {
+		return locked
+	}
+	// Vorschau-, Messwert- und Alias-Kennungen so auflösen wie beim Speichern
+	id, err := h.maint.ResolveStep(ctx, taskID, ref)
+	if errors.Is(err, maintenance.ErrStepNotFound) || errors.Is(err, maintenance.ErrStepGone) {
+		return false // das Speichern lehnt selbst ab
+	}
+	if err != nil {
+		return true
+	}
+	if steps, err = h.maint.Steps(ctx, taskID); err != nil {
+		return true
+	}
+	locked, found := find(id)
+	return locked || !found
 }
 
 // blankStep: Werte einer Station im Bau (Wert, Personen, Zeit, Bilder) nicht ausliefern.

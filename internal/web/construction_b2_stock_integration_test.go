@@ -342,4 +342,12 @@ func TestConstructionB2StockBook(t *testing.T) {
 			t.Errorf("Vorbelegung (%s) = %q", p.key, got)
 		}
 	}
+	// am Terminal ohne Karte: freie Anlage bleibt vorbelegt, Anlage im Bau nicht
+	nobody := withUser(httptest.NewRequest("GET", "/inventory/book", nil), covPerson{}.user())
+	if got := e.a.h.bookTerminalPrefill(nobody, e.halle); got == "" {
+		t.Error("Terminal: freie Anlage nicht mehr vorbelegt")
+	}
+	if got := e.a.h.bookTerminalPrefill(nobody, e.presse); got != "" {
+		t.Errorf("Terminal: Anlage im Bau vorbelegt (%q)", got)
+	}
 }

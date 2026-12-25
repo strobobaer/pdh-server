@@ -494,6 +494,13 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
   Servern nachprüfen; Nextcloud-Testkonten `zz-*` mit `occ user:delete` entfernen (Reste `zz-b1-fremd`, `zz-tz1`, `zz-tz2`
   sind alt und können weg).
 
+## Neues nur im neuen Rahmen, mit Widget (Anwender 25.12.2026)
+
+- Neue Oberfläche nur noch für den neuen Rahmen (Menüband) bauen, prüfen und beschreiben. Der klassische
+  Rahmen bleibt unverändert bestehen; diese Regel ersetzt für Neues die Angaben „beide Rahmen“ oben.
+- Zu allem Neuen gehört ein passendes Dashboard-Widget (`widgetDefs`, `dashboard_widgets.go`), mit
+  derselben Sicht und Abteilungsgrenze wie die Seite.
+
 ## Sprache
 
 Antworten, Handbuch, Änderungsprotokoll, Commit-Nachrichten und
