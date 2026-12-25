@@ -1161,6 +1161,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/projects/{id}/brief", h.ProjectBriefWeb)
 	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
 	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
+	h.overhaulRoutes(r)                                        // Generalüberholung: Wartung–Projekt (overhaul.go)
 	r.Get("/shifts", h.Shifts)                                 // → Planer
 	// Mitgliederliste der Projekte (project_members.go)
 	r.Post("/projects/{id}/members", h.ProjectMemberAddWeb)

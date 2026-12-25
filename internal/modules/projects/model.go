@@ -41,6 +41,9 @@ type Project struct {
 	CostCenterNumber string `json:"cost_center_number,omitempty"`
 	CostCenterName   string `json:"cost_center_name,omitempty"`
 	TaskCount        int    `json:"task_count,omitempty"`
+
+	// OverhaulTaskID: nur beim Anlegen – Wartung, deren Generalüberholung das Projekt ist (Migration 474)
+	OverhaulTaskID *string `json:"-"`
 }
 
 type CreateProjectInput struct {
@@ -52,6 +55,7 @@ type CreateProjectInput struct {
 	AssignedTo       *string `json:"assigned_to,omitempty"`
 	InfrastructureID *string `json:"infrastructure_id,omitempty"`
 	CostCenterID     *string `json:"cost_center_id,omitempty"`
+	OverhaulTaskID   *string `json:"-"` // setzt nur der Server (Generalüberholung)
 }
 
 type UpdateProjectInput struct {
@@ -83,11 +87,11 @@ func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 func (r *Repository) Create(ctx context.Context, p *Project) error {
 	return r.db.QueryRow(ctx, `
 		INSERT INTO projects (id, name, description, start_date, end_date, responsible_to,
-			infrastructure_id, cost_center_id, created_by, assigned_to)
-		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
+			infrastructure_id, cost_center_id, created_by, assigned_to, overhaul_task_id)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING id, number, status, created_at, updated_at`,
 		p.Name, p.Description, p.StartDate, p.EndDate, p.ResponsibleTo,
-		p.InfrastructureID, p.CostCenterID, p.CreatedBy, p.AssignedTo,
+		p.InfrastructureID, p.CostCenterID, p.CreatedBy, p.AssignedTo, p.OverhaulTaskID,
 	).Scan(&p.ID, &p.Number, &p.Status, &p.CreatedAt, &p.UpdatedAt)
 }
 

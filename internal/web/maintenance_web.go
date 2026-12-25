@@ -762,6 +762,7 @@ type maintStepGroup struct {
 type MaintenanceTaskDetailData struct {
 	BaseData
 	CanDelete   bool // Bereichsadministrator Wartung
+	Overhaul    *overhaulView // Generalüberholung (overhaul.go), nur neuer Rahmen
 	Task        MaintenanceTaskDetailView
 	StepGroups  []maintStepGroup
 	StepCount   int
@@ -861,6 +862,9 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 	}
 	h.attachWorkTree(r, &data.BaseData, "maintenance", workSel{ID: id, InfraID: v.InfraID, Open: v.IsOpen, Archived: data.RecArchived}, nil) // nur im neuen Rahmen
 	data.Stop = h.plannedStopFor(r, "maintenance", id, data.RecArchived)
+	if data.NewFrame {
+		data.Overhaul = h.overhaulFor(r, overhaulMaint, id, data.RecArchived)
+	}
 	h.render(w, "maintenance_detail", data)
 }
 
