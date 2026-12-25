@@ -23,7 +23,7 @@ type Stamp struct {
 	ReleasedBy   string
 	ReleasedAt   time.Time
 	SelfReleased bool
-	Partial      bool // „Auszug“: nicht alle Zeiten des Zeitraums waren sichtbar
+	Partial      bool      // „Auszug“: nicht alle Zeiten des Zeitraums waren sichtbar
 	Doc          *DocStamp // Angaben des Dokuments (Kopf, Historie); nil = Protokoll wie bisher
 }
 
@@ -38,6 +38,9 @@ func stampLines(s Stamp) (number, release string) {
 	number = strings.TrimPrefix(number, " · ")
 	if s.Draft {
 		return number, "Entwurf – noch nicht freigegeben"
+	}
+	if s.ReleasedAt.IsZero() {
+		return number, ""
 	}
 	release = "Freigegeben von " + s.ReleasedBy + " am " + s.ReleasedAt.In(time.Local).Format("02.01.2006, 15:04") + " Uhr"
 	if s.SelfReleased {
@@ -116,7 +119,11 @@ func RenderWith(t Template, d Data, s Stamp, o RenderOptions) ([]byte, error) {
 	if t.Margin <= 0 {
 		t.Margin = 15
 	}
-	pdf := fpdf.New("P", "mm", "A4", "")
+	orient, pageH := "P", pageHeight
+	if t.Landscape {
+		orient, pageH = "L", 210.0
+	}
+	pdf := fpdf.New(orient, "mm", "A4", "")
 	pdf.AddUTF8FontFromBytes(font, "", goregular.TTF)
 	pdf.AddUTF8FontFromBytes(font, "B", gobold.TTF)
 	pdf.AddUTF8FontFromBytes(font, "I", goitalic.TTF)
@@ -126,7 +133,7 @@ func RenderWith(t Template, d Data, s Stamp, o RenderOptions) ([]byte, error) {
 	if !o.CreationDate.IsZero() {
 		pdf.SetCreationDate(o.CreationDate)
 	}
-	r := &renderer{pdf: pdf, t: t, d: d, s: s, left: t.Margin, top: 12 + t.HeaderH, footerY: pageHeight - 7 - t.FooterH}
+	r := &renderer{pdf: pdf, t: t, d: d, s: s, left: t.Margin, top: 12 + t.HeaderH, footerY: pageH - 7 - t.FooterH}
 	r.bottom = r.footerY - 2
 	r.fields = make(map[string]string, len(d.Fields)+4)
 	for k, v := range d.Fields {
@@ -152,12 +159,21 @@ func (r *renderer) newPage() {
 		r.watermark()
 	}
 	r.fields["page"], r.fields["pages"] = strconv.Itoa(r.pdf.PageNo()), "{nb}"
+	body := r.left
+	if r.t.HeadMargin > 0 {
+		r.left = r.t.HeadMargin
+	}
 	for _, e := range r.t.Header {
 		r.fixed(e, 12)
+	}
+	r.left = body
+	if r.t.FootMargin > 0 {
+		r.left = r.t.FootMargin
 	}
 	for _, e := range r.t.Footer {
 		r.fixed(e, r.footerY)
 	}
+	r.left = body
 	r.y = r.top
 }
 
@@ -165,9 +181,13 @@ func (r *renderer) watermark() {
 	r.pdf.SetFont(font, "B", 90)
 	r.pdf.SetTextColor(226, 226, 226)
 	r.pdf.TransformBegin()
-	r.pdf.TransformRotate(45, 105, 148)
+	cx, cy := 105.0, 148.0
+	if r.t.Landscape {
+		cx, cy = 148, 105
+	}
+	r.pdf.TransformRotate(45, cx, cy)
 	w := r.pdf.GetStringWidth("Entwurf")
-	r.pdf.Text(105-w/2, 158, "Entwurf")
+	r.pdf.Text(cx-w/2, cy+10, "Entwurf")
 	r.pdf.TransformEnd()
 	r.pdf.SetTextColor(20, 20, 20)
 }

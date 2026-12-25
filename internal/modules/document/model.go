@@ -126,7 +126,7 @@ func Info(k Kind) (KindInfo, bool) { i, ok := kinds[k]; return i, ok }
 
 // Kinds: alle Arten in fester Reihenfolge.
 func Kinds() []Kind {
-	return append(append(append(append([]Kind(nil), kindOrder...), formKindOrder...), fillKindOrder...), LabelKinds...)
+	return append(append(append(append(append([]Kind(nil), kindOrder...), formKindOrder...), fillKindOrder...), LabelKinds...), LetterheadKinds...)
 }
 
 // KindOfProtocol: die Dokumentart zu einer Protokollart.
@@ -189,6 +189,9 @@ type Definition struct {
 	Plan    *PlanSpec  `json:"plan,omitempty"` // nur Schichtplan (Sonderobjekt „Planraster“)
 	Mail    *MailSpec  `json:"mail,omitempty"` // nur Mail-Vorlagen
 	Fill    *FillSpec  `json:"fill,omitempty"` // nur Ausfüllformulare (D9a)
+	// Firmenweiter Kopf und Fuß: leer = Firmenkopf (freigegebener Stand), "own" = der des Dokuments, "none" = ohne.
+	HeadMode string `json:"head_mode,omitempty"`
+	FootMode string `json:"foot_mode,omitempty"`
 }
 
 const standardMaster = "standard"
@@ -197,7 +200,7 @@ const standardMaster = "standard"
 // eine Seite, A4 hoch, Dokumentenkopf aus.
 func FromProtocolTemplate(t protocol.Template) Definition {
 	return Definition{
-		Schema: 1, Format: A4Portrait, Outputs: []string{"pdf"}, Header: HeaderSpec{Style: HeaderOff},
+		Schema: 1, Format: A4Portrait, Outputs: []string{"pdf"}, Header: HeaderSpec{Style: HeaderOff}, HeadMode: t.HeadMode, FootMode: t.FootMode,
 		Masters: []Master{{Key: standardMaster, Margin: t.Margin, HeaderH: t.HeaderH, FooterH: t.FooterH,
 			Header: nz(t.Header), Footer: nz(t.Footer)}},
 		Pages: []Page{{Master: standardMaster, Body: nz(t.Body)}},
@@ -222,7 +225,7 @@ func (d Definition) ProtocolTemplate(key string, k protocol.Kind, name string) (
 			m = mm
 		}
 	}
-	header, headerH := m.Header, m.HeaderH
+	header, headerH, docH := m.Header, m.HeaderH, 0.0
 	if h, ok := docHeaderHeight[d.Header.Style]; ok {
 		// Dokumentenkopf: eigener Block ganz oben, der bisherige Kopf rückt darunter.
 		style := protocol.Style{}
@@ -235,9 +238,11 @@ func (d Definition) ProtocolTemplate(key string, k protocol.Kind, name string) (
 			header = append(header, e)
 		}
 		headerH += h + 2
+		docH = h
 	}
 	return protocol.Template{Key: key, Kind: k, Name: name, Margin: m.Margin, HeaderH: headerH, FooterH: m.FooterH,
-		Header: header, Body: d.Pages[0].Body, Footer: m.Footer}, nil
+		Header: header, Body: d.Pages[0].Body, Footer: m.Footer,
+		HeadMode: d.HeadMode, FootMode: d.FootMode, DocHeaderH: docH, Landscape: d.Format.Orientation == "L"}, nil
 }
 
 // docHeaderHeight: Höhe des Dokumentenkopfs je Stil in mm.

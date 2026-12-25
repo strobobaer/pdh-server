@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"pdh/internal/core/users"
+	"pdh/internal/modules/document"
 )
 
 // Rechte auf Abteilungsebene und Bereichsadministratoren im Web
@@ -973,10 +974,16 @@ func (h *Handler) permissionGate(next http.Handler) http.Handler {
 		}
 		// Dokumente der Art Folie (Infobildschirm): Gestalten, Einreichen, Zurückgeben und Freigeben verlangen allein
 		// forms.slides in allen Abteilungen (docCan prüft es im Handler noch einmal).
-		if refType == docRef && id != "" && (perm == permFormsCreate || perm == permFormsRelease) && h.db != nil {
+		// Ebenso der Firmenkopf: Gestalten und Einreichen verlangen forms.letterhead in allen Abteilungen.
+		if refType == docRef && id != "" && (perm == permFormsCreate || perm == permFormsRelease || perm == permDesignEdit) && h.db != nil {
 			var kind string
-			if h.db.QueryRow(r.Context(), `SELECT kind FROM documents WHERE id = $1::uuid`, id).Scan(&kind) == nil && kind == "slide" {
-				perm, refType, id = permFormsSlides, gateEverywhere, ""
+			if h.db.QueryRow(r.Context(), `SELECT kind FROM documents WHERE id = $1::uuid`, id).Scan(&kind) == nil {
+				switch {
+				case kind == "slide" && perm != permDesignEdit:
+					perm, refType, id = permFormsSlides, gateEverywhere, ""
+				case document.IsLetterhead(document.Kind(kind)) && perm != permFormsRelease:
+					perm, refType, id = permFormsLetterhead, gateEverywhere, ""
+				}
 			}
 		}
 		ok := gatePermOK(perm, func(p string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), p) })

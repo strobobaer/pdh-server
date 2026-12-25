@@ -77,6 +77,7 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	if rev.ReleasedAt != nil {
 		st.Doc.ReleasedAt = *rev.ReleasedAt
+		st.ReleasedBy, st.ReleasedAt = rev.ReleasedName, *rev.ReleasedAt
 	}
 	if hist, err := h.docStore().History(r.Context(), h.db, doc.ID, rev.Rev); err == nil {
 		for _, e := range hist {
@@ -87,7 +88,12 @@ func (h *Handler) DocumentPreview(w http.ResponseWriter, r *http.Request) {
 	if info.Sample != nil {
 		sample = info.Sample(12)
 	}
-	data, err := protocol.RenderWith(tpl, sample, st, protocol.RenderOptions{CreationDate: time.Now()})
+	if document.IsLetterhead(document.Kind(doc.Kind)) {
+		// Vorschau des Firmenkopfs selbst: sein Entwurf, mit Beispielangaben aus den Firmenstammdaten
+		sample = h.frameData(r.Context(), sample, formsUserID(r), "Titel des Dokuments")
+		tpl.HeadMode, tpl.FootMode = protocol.FrameOwn, protocol.FrameOwn
+	}
+	data, err := h.renderPrint(r.Context(), h.db, tpl, sample, st, protocol.RenderOptions{CreationDate: time.Now()}, formsUserID(r))
 	if err != nil {
 		http.Error(w, h.docMsg(r, err), http.StatusInternalServerError)
 		return
