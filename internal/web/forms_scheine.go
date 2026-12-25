@@ -177,7 +177,7 @@ func (h *Handler) FormBMIssueWeb(w http.ResponseWriter, r *http.Request) {
 		  JOIN users cu ON cu.id = b.created_by
 		  JOIN storage_nodes sn ON sn.id = b.storage_node_id
 		  LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
-		 WHERE b.superseded_at IS NULL AND b.storno_movement_id IS NULL
+		 WHERE b.superseded_at IS NULL AND b.storno_movement_id IS NULL AND b.kind <> 'loss'
 		 ORDER BY sp.name, b.id`, id)
 	if err != nil {
 		componentLog("formulare").Warn().Err(err).Msg("ausgabeschein lesen")

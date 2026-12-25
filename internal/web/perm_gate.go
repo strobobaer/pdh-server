@@ -603,7 +603,7 @@ var gateRules = []gateRule{
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/admin/sso(?:/.*)?$`),
 	gr(wPost, permSecurity, gateEverywhere, false, `^/admin/security(/smtp-tls)?$`),
-	gr(wPost, permAdminHomeSwitch, gateEverywhere, false, `^/admin/security/admin-home$`), // Schalter der Abteilungsgrenze (admin_home_switch.go); zusätzlich Kennwort und system.security im Handler
+	gr(wPost, permAdminHomeSwitch, gateEverywhere, false, `^/admin/security/admin-home$`),                                          // Schalter der Abteilungsgrenze (admin_home_switch.go); zusätzlich Kennwort und system.security im Handler
 	gr(wPost, permSSO, gateEverywhere, false, `^/users/[^/]+/sso/expected$`),                                                       // Kennung vormerken (sso_account.go)
 	gr(wPost, permSSH, gateEverywhere, false, `^/admin/server-config/ssh/(?:check|enable|disable|key/(?:generate|adopt|remove))$`), // zusätzlich verlangt der Handler system.cloudflare (ssh_cloudflare_web.go)
 	gr(wPost, permMaintAbort, gateEverywhere, false, `^/admin/server-config/cloudflared/abort$`),
@@ -789,10 +789,11 @@ var gateRules = []gateRule{
 	gr(wPost, "inventory.storno", "", false, `^/inventory/movements`+gID+`/storno/?$`), // Storno (Sonderrecht): je Zeile und Ort prüft der Handler
 	gr(wPost, "inventory.book", "", false, `^/inventory/transfer/?$`),                  // Umbuchen: je Position und Ort prüft der Handler
 	// Betriebsmittelausgabe (bm.go): den Ort bzw. das Teil prüft der Handler (hasPermRec)
-	// /bm/person (bm.issue oder bm.order), /bm/reserve und /bm/reservation/cancel prüft allein der Handler
+	// /bm/person (bm.issue oder bm.order), /bm/reserve, /bm/reservation/cancel und /bm/loan/* (Verantwortliche,
+	// auch ohne Betriebsmittelrecht) prüft allein der Handler
 	gr(wPost, "bm.issue", "", false, `^/bm/(?:issue|return|move)/?$`),
 	gr(wPost, "inventory.correct", "", false, `^/bm/correct/?$`), // Berichtigen: Recht je Zeile und Ort prüft der Handler
-	gr(wPost, "bm.admin", "", false, `^/bm/(?:point|store|store/delete|levels|terminal|part/[0-9a-fA-F-]{36}/returnable)/?$`),
+	gr(wPost, "bm.admin", "", false, `^/bm/(?:point|store|store/delete|levels|terminal|responsible|part/[0-9a-fA-F-]{36}/returnable)/?$`),
 	// Inventur: anlegen, zählen, ergänzen, abbrechen und buchen; Orte, Zeilen und inventory.correct
 	// prüft der Handler (stock_rights.go). Lesen (GET) prüft er ebenso – diese Sperre lässt GET durch.
 	gr(wPost, "inventory.admin", "", false, `^/inventory/stocktake`+gID+`/reverse/?$`), // Inventur stornieren: alle Orte prüft der Handler
@@ -842,9 +843,9 @@ var gateRules = []gateRule{
 	// ── Rüstzeiten: anlegen, bearbeiten und beenden mit setup.edit (für den Datensatz in seiner Abteilung) ──
 	gr(wPost, permSetupEdit, "", false, `^/setup/?$`),
 	gr(wPost, permSetupEdit, setupRef, false, `^/setup`+gID+`/(?:edit|finish)-web$`),
-	gr(wPost, permSetupEdit, gateEverywhere, false, `^/core/settings/setup-web$`),       // maximale Rüstzeit und Karenzzeit (firmenweit)
-	gr(wPost, permDowntimeEdit, gateEverywhere, false, `^/core/settings/downtime-web$`), // Stillstände: Tage bis zum Archivieren (firmenweit)
-	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`),        // Zeiterfassung: Regelarbeitszeit (firmenweit)
+	gr(wPost, permSetupEdit, gateEverywhere, false, `^/core/settings/setup-web$`),        // maximale Rüstzeit und Karenzzeit (firmenweit)
+	gr(wPost, permDowntimeEdit, gateEverywhere, false, `^/core/settings/downtime-web$`),  // Stillstände: Tage bis zum Archivieren (firmenweit)
+	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`),         // Zeiterfassung: Regelarbeitszeit (firmenweit)
 	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-factors-web$`), // Zeiterfassung: Faktoren produktionsfrei
 	// Katalog der Gründe und Rüsttasten (Stamm)
 	// (pflegen mit setup.edit, löschen nur setup.admin; Grund löschen = action=delete auf reasons-web, prüft der Handler)

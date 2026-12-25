@@ -85,7 +85,7 @@ func TestInfraDetailTabsMatchTemplate(t *testing.T) {
 		tpl = append(tpl, m[1])
 	}
 	var got []string
-	for _, x := range infraDetailTabs(infraTabFlags{Type: chamberType, CanEdit: true, HMI: true, ESPPDH: true, Gauge: true, Top: true, Readings: true}) {
+	for _, x := range infraDetailTabs(infraTabFlags{Type: chamberType, CanEdit: true, HMI: true, ESPPDH: true, Gauge: true, Top: true, Readings: true, BM: true}) {
 		got = append(got, x.Key)
 	}
 	if strings.Join(got, ",") != strings.Join(tpl, ",") {

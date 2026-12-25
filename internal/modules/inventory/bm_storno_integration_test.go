@@ -54,6 +54,9 @@ func (e *bmEnv) bm(t *testing.T, kind BMKind, qty float64, kst string) BMResult 
 	if err != nil {
 		t.Fatal(err)
 	}
+	if kind == BMIssue {
+		e.asOld(t)
+	}
 	return res[0]
 }
 
@@ -152,5 +155,19 @@ func TestBMStornoSplitRounding(t *testing.T) {
 		e.wantOpen(t, "nach dem Storno eines Anteils", 1.5, rest)
 		e.bm(t, BMReturn, 1.5, e.kst)
 		e.wantOpen(t, "nach der Rückgabe des Rests", 0, 0)
+	}
+}
+
+// asOld macht aus den Ausgaben des Teils solche von vor dem Rückgabedatum (0.82.413): Kosten bei der
+// Ausgabe, keine Leihe. Alte Ausgaben behalten so ihre Gutschrift – das prüfen diese Tests.
+func (e *bmEnv) asOld(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	if err := testdb.ExecFrozen(ctx, e.pool, `UPDATE bm_issues SET cost = ROUND(qty * unit_price, 2)
+		WHERE part_id = $1::uuid AND kind = 'issue' AND movement_id IN (SELECT movement_id FROM bm_loans)`, e.part); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `DELETE FROM bm_loans WHERE movement_id IN (SELECT movement_id FROM bm_issues WHERE part_id = $1::uuid)`, e.part); err != nil {
+		t.Fatal(err)
 	}
 }
