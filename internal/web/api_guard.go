@@ -31,6 +31,8 @@ func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timet
 	u.LoginLog = h.apiLoginLog     // Erfolg und Passwortwechsel ins Anmeldeprotokoll
 	i.ParentAllowed, i.LockParent = h.apiInfraParent, h.apiInfraLock
 	i.TreeFor = h.InfraAPITree // Anlagen im Bau in der Anlagen-Auswahl (construction_tree.go)
+	i.ListFor, i.StatsFor = h.APIInfraList, h.APIInfraStats
+	t.ExportName = h.constructionExportName
 	t.DeleteOther = h.apiTimeDeleteOther
 	t.DeleteOwnAllowed, t.StartAllowed = h.apiTimeOwnDelete, h.apiTimeStart
 	a.WriteAllowed, a.ListAllowed, a.DeleteAllowed = h.apiAttachmentWrite, h.apiAttachmentList, h.apiAttachmentDelete

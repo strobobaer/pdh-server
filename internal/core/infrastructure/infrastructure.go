@@ -313,6 +313,16 @@ type Handler struct {
 	// TreeFor: Baum für die anfragende Person (Anlagen im Bau, gesetzt von internal/web); ohne
 	// Hook unverändert.
 	TreeFor func(r *http.Request, tree []*Infrastructure) []*Infrastructure
+	// ListFor, StatsFor: dasselbe für Liste, Kinder, Suche und Zählung.
+	ListFor  func(r *http.Request, items []*Infrastructure) []*Infrastructure
+	StatsFor func(r *http.Request, stats map[string]int) map[string]int
+}
+
+func (h *Handler) listFor(r *http.Request, items []*Infrastructure) []*Infrastructure {
+	if h.ListFor != nil {
+		return h.ListFor(r, items)
+	}
+	return items
 }
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
@@ -406,7 +416,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 500, err.Error())
 		return
 	}
-	response.JSON(w, 200, items)
+	response.JSON(w, 200, h.listFor(r, items))
 }
 func (h *Handler) GetTree(w http.ResponseWriter, r *http.Request) {
 	tree, err := h.svc.GetTree(r.Context())
@@ -426,7 +436,7 @@ func (h *Handler) GetChildren(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 500, err.Error())
 		return
 	}
-	response.JSON(w, 200, items)
+	response.JSON(w, 200, h.listFor(r, items))
 }
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	var in UpdateInput
@@ -458,13 +468,16 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 500, err.Error())
 		return
 	}
-	response.JSON(w, 200, items)
+	response.JSON(w, 200, h.listFor(r, items))
 }
 func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.svc.GetStats(r.Context())
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return
+	}
+	if h.StatsFor != nil {
+		stats = h.StatsFor(r, stats)
 	}
 	response.JSON(w, 200, stats)
 }

@@ -160,6 +160,11 @@ func (h *Handler) savePartUses(r *http.Request, partID string, in partUsesInput)
 	// neue Anlagen
 	adds := map[string]partUsesAdd{}
 	for _, a := range in.Adds {
+		if isUUIDString(a.Infra) { // Anlage im Bau: Bau-Hinweis statt „nicht gefunden“
+			if err := locked(a.Infra); err != nil {
+				return false, nil, err
+			}
+		}
 		if !isUUIDString(a.Infra) || !h.syncMayViewAsset(r, a.Infra) {
 			return false, nil, bad(http.StatusNotFound, "Anlage nicht gefunden")
 		}

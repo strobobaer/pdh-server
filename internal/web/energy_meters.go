@@ -245,7 +245,7 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 			bound[strings.ToLower(m.SourceID)] = true
 		}
 	}
-	if sources, err := h.availableExportSources(ctx); err != nil {
+	if sources, err := h.availableExportSourcesAll(ctx); err != nil {
 		componentLog("energiedaten").Error().Err(err).Msg("quellen laden")
 	} else {
 		seen := map[string]bool{}

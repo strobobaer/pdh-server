@@ -830,7 +830,7 @@ func (h *Handler) constructionAPISight(r *http.Request) (constructionSight, bool
 // Prüfung von Aufgabe 7: POST tasks/{id}/checklists), ist so von selbst erfasst. Das Modul liefert nur
 // JSON (keine Dateien); ersetzt wird nur in Paaren aus Kennung und Name (constructionNamePairs). Das
 // Wartungsmodul kennt die Sicht nicht; die Namen werden an der Grenze ersetzt.
-var constructionNamesAPIRe = regexp.MustCompile(`^/maintenance(?:/.*)?$`)
+var constructionNamesAPIRe = regexp.MustCompile(`^/(?:maintenance|it|inventory|projects|time)(?:/.*)?$`)
 
 // constructionNamesAPI: ersetzt in der Antwort den Namen jeder für die Person gesperrten Anlage im
 // Bau (Station oder Bereich) durch „Anlage im Bau“; die Kennung bleibt (Zurückschicken unverändert,
@@ -874,6 +874,18 @@ func constructionNeutralJSON(body []byte, sight constructionSight, neutral strin
 	walk = func(x any) {
 		switch t := x.(type) {
 		case map[string]any:
+			if id, _ := t["station_infra_id"].(string); id != "" && sight.Locked(constructionUUID(id)) {
+				for _, k := range constructionStepKeys { // Werte einer Station im Bau
+					if _, has := t[k]; has {
+						if k == "value" || k == "checked_by" || k == "updated_by" {
+							t[k] = ""
+						} else {
+							t[k] = nil
+						}
+						changed = true
+					}
+				}
+			}
 			for _, p := range constructionNamePairs {
 				id, _ := t[p[0]].(string)
 				if _, has := t[p[1]]; has && sight.Locked(constructionUUID(id)) {

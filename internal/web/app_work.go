@@ -384,6 +384,8 @@ func (h *Handler) loadAppWorkDetail(ctx context.Context, kind, id string) (*appW
 		if err != nil {
 			return nil, err
 		}
+		cs, _ := h.constructionCtxSight(ctx)
+		maintNeutralSteps(ss, cs, constructionNeutralName)
 		d.Steps = []map[string]any{}
 		for _, s := range ss {
 			d.Steps = append(d.Steps, map[string]any{"id": s.ID, "label": s.Label, "kind": s.ItemType, "value": s.Value,

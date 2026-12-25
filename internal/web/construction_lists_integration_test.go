@@ -236,8 +236,9 @@ func TestConstructionTaskStationNames(t *testing.T) {
 		// W1 der Prüfung von Aufgabe 7: Checkliste hinzufügen/entfernen antwortet mit allen Schritten
 		{"Schnittstelle Checkliste entfernen", http.MethodPost, "/api/v1/maintenance/tasks/" + task + "/checklists", `{"template_id":"` + e.tpl + `","remove":true}`, true},
 	}
-	run := func(uid string, w way) string {
+	run := func(uid string, w way) string { // Speichern eines Stationspunkts: für Nicht-Mitglieder 403 (B2)
 		t.Helper()
+		saves := w.method == http.MethodPost && strings.HasSuffix(w.path, "/steps/"+step)
 		req := httptest.NewRequest(w.method, w.path, strings.NewReader(w.body))
 		if w.body != "" {
 			req.Header.Set("Content-Type", "application/json")
@@ -249,7 +250,11 @@ func TestConstructionTaskStationNames(t *testing.T) {
 		} else {
 			web.ServeHTTP(rec, withUser(req, &users.User{ID: uid, Role: users.Role(e.role)}))
 		}
-		if rec.Code != http.StatusOK {
+		want := http.StatusOK
+		if saves && uid == e.x {
+			want = http.StatusForbidden
+		}
+		if rec.Code != want {
 			t.Fatalf("%s: HTTP %d %.300s", w.name, rec.Code, rec.Body.String())
 		}
 		return rec.Body.String()
@@ -259,7 +264,8 @@ func TestConstructionTaskStationNames(t *testing.T) {
 		if strings.Contains(b, presse) {
 			t.Errorf("%s: Nicht-Mitglied liest den Namen der Station im Bau", w.name)
 		}
-		if !strings.Contains(b, "Anlage im Bau") {
+		refused := w.method == http.MethodPost && strings.HasSuffix(w.path, "/steps/"+step)
+		if !refused && !strings.Contains(b, "Anlage im Bau") {
 			t.Errorf("%s: neutraler Text fehlt", w.name)
 		}
 		if b := run(e.m, w); !strings.Contains(b, presse) {

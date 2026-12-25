@@ -234,6 +234,9 @@ const syncMapForeignLabel = "Anlage einer anderen Abteilung – bleibt erhalten"
 // syncMayViewAsset: darf die Person die Anlage sehen („Infrastruktur ansehen“
 // oder „bearbeiten“ in der Abteilung der Anlage)? Sonst bleibt ihr Pfad verborgen.
 func (h *Handler) syncMayViewAsset(r *http.Request, id string) bool {
+	if h.constructionSight(r).Locked(constructionUUID(id)) {
+		return false
+	}
 	switch {
 	case h.assetGuardHook != nil: // nur Tests: Prüfung je Anlage
 		return h.assetGuardHook(r, "infrastructure.view", id) || h.assetGuardHook(r, "infrastructure.edit", id)
@@ -259,6 +262,7 @@ func syncOptionFind(opts []syncOption, value string) (string, bool) {
 // syncMapAssetLabels liest die Pfade der angegebenen Anlagen (auch ausgeblendeter).
 func (h *Handler) syncMapAssetLabels(ctx context.Context, ids []string) map[string]string {
 	out := map[string]string{}
+	cs, locked := h.constructionCtxSight(ctx)
 	if h.db == nil || len(ids) == 0 {
 		return out
 	}
@@ -272,6 +276,9 @@ func (h *Handler) syncMapAssetLabels(ctx context.Context, ids []string) map[stri
 	for rows.Next() {
 		var id, label string
 		if rows.Scan(&id, &label) == nil {
+			if locked && cs.Locked(id) {
+				label = constructionNeutralName
+			}
 			out[id] = label
 		}
 	}
@@ -354,6 +361,7 @@ func (h *Handler) syncMapAssets(ctx context.Context, r *http.Request) []syncOpti
 	// Ohne Rechtedienst (nur in Tests) gibt es nichts zu prüfen.
 	check := h.hasPermHook != nil || h.rbac != nil
 	allowed := map[string]bool{}
+	cs := h.constructionSight(r) // Anlagen im Bau nur für Beteiligte
 	var out []syncOption
 	for rows.Next() {
 		var id, label, depts string
@@ -374,7 +382,7 @@ func (h *Handler) syncMapAssets(ctx context.Context, r *http.Request) []syncOpti
 			}
 			allowed[depts] = ok
 		}
-		if ok {
+		if ok && !cs.Locked(id) {
 			out = append(out, syncOption{Value: id, Label: label})
 		}
 	}

@@ -51,6 +51,7 @@ func silentSinceText(lastReceivedAt string) string {
 }
 
 func (h *Handler) importMappings(ctx context.Context, connectionID string) ([]ImportMappingView, error) {
+	cs, locked := h.constructionCtxSight(ctx) // Anzeige für eine Person: ohne Anlagen im Bau
 	rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE tree AS (
 			SELECT id, name::text AS path FROM infrastructure WHERE parent_id IS NULL
@@ -75,6 +76,9 @@ func (h *Handler) importMappings(ctx context.Context, connectionID string) ([]Im
 		if err := rows.Scan(&v.ID, &v.SourceRef, &v.InfrastructureID, &v.InfrastructureName, &v.Name, &v.Note,
 			&v.LastValue, &v.LastReceivedAt, &v.CreatedAt, &v.HeartbeatSeconds, &v.Silent); err != nil {
 			return nil, err
+		}
+		if locked && cs.Locked(constructionUUID(v.InfrastructureID)) {
+			continue
 		}
 		list = append(list, v)
 	}

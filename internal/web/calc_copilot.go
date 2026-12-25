@@ -211,6 +211,7 @@ func (h *Handler) checkCalcRows(ctx context.Context, p *mappingProposal, allow a
 	if err != nil {
 		return err
 	}
+	cands = h.calcCandidatesFor(ctx, cands)
 	labels := make(map[string]string, len(cands))
 	for _, c := range cands {
 		l := c.Name
@@ -230,7 +231,7 @@ func (h *Handler) checkCalcRows(ctx context.Context, p *mappingProposal, allow a
 			row.Inputs[k].Label = labels[strings.ToLower(row.Inputs[k].MappingID)]
 		}
 		if row.Op == proposalOpDelete || row.Op == proposalOpChange { // Bezeichnung des vorhandenen Werts für die Anzeige
-			if v, err := st.Get(ctx, row.MappingID); err == nil && row.Name == "" {
+			if v, err := st.Get(ctx, row.MappingID); err == nil && row.Name == "" && allow(v.InfraID) {
 				row.Label = v.Name
 			}
 		}
@@ -244,6 +245,10 @@ func (h *Handler) checkCalcRows(ctx context.Context, p *mappingProposal, allow a
 		}
 		if (old != nil && !allow(old.InfraID)) || (uuidInPathRe.MatchString(in.InfraID) && !allow(in.InfraID)) {
 			row.Problem = errAssetDenied
+			continue
+		}
+		if h.constructionInputsLocked(ctx, in.Inputs) {
+			row.Problem = msgConstructionLocked
 			continue
 		}
 		if err := st.Validate(ctx, &in); err != nil {
@@ -300,6 +305,9 @@ func (h *Handler) applyCalcRow(ctx context.Context, row *proposalRow, uid string
 	if err != nil {
 		return false, err
 	}
+	if h.constructionInputsLocked(ctx, in.Inputs) {
+		return false, errors.New(msgConstructionLocked)
+	}
 	res, err := st.Save(ctx, in, uid)
 	return res.Created, err
 }
@@ -320,6 +328,7 @@ func (c *copilotConn) runCalc(ctx context.Context, d *copilotData, name string, 
 		if err != nil {
 			return "", true, err
 		}
+		values = h.calcValuesFor(ctx, values)
 		type input struct {
 			Kurz        string `json:"kurz"`
 			ID          string `json:"id,omitempty"`
@@ -392,6 +401,7 @@ func (c *copilotConn) runCalc(ctx context.Context, d *copilotData, name string, 
 		if err != nil {
 			return "", true, err
 		}
+		cands = h.calcCandidatesFor(ctx, cands)
 		if c.ReadAllow != nil {
 			ids := make([]string, len(cands))
 			for i, x := range cands {

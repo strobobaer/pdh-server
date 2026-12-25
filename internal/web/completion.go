@@ -1087,6 +1087,10 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// stepID: gespeicherte Kennung, Vorschau-Kennung oder Alias (der erste gespeicherte Punkt legt die Liste
 	// an); die Antwort trägt die echte Kennung und die neue Version, der Assistent merkt sich beides
+	if h.constructionStepLocked(r.Context(), h.constructionSight(r), id, chi.URLParam(r, "stepID")) {
+		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": msgConstructionLocked})
+		return
+	}
 	step, err := h.maint.SaveStepWith(h.stepContext(r), maintenance.StepSave{TaskID: id, StepRef: chi.URLParam(r, "stepID"),
 		Value: in.Value, Done: in.Done, UserID: getUser(r).ID, Version: in.Version,
 		MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm, ConfirmPlausible: in.ConfirmPlausible, MayReset: h.mayResetMeter(r),
@@ -1159,6 +1163,10 @@ func (h *Handler) CompletionStepPhotoWeb(w http.ResponseWriter, r *http.Request)
 	// auflösen (legt bei Bedarf die Liste an), Foto speichern. Scheitert das Foto, rollt auch das Anlegen der
 	// Liste zurück. Ein Foto ändert die Version des Punkts nicht.
 	ctx := r.Context()
+	if h.constructionStepLocked(ctx, h.constructionSight(r), id, chi.URLParam(r, "stepID")) {
+		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": msgConstructionLocked})
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
 	parseErr := r.ParseMultipartForm(32 << 20) // gemeldet erst nach der Prüfung des Punkts (unbekannt → 404)
 	tx, err := h.db.Begin(ctx)

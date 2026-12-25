@@ -342,11 +342,18 @@ func (d *copilotData) search(ctx context.Context, q string, types []string, limi
 		cond, args := likeAll("(name || ' ' || coalesce(description,'') || ' ' || coalesce(manufacturer,'') || ' ' || coalesce(model,'') || ' ' || coalesce(serial_no,''))", ws, 0)
 		rows, err := d.h.db.Query(ctx, fmt.Sprintf(`SELECT id::text, name, coalesce(type::text,''), %s FROM infrastructure WHERE hidden_at IS NULL AND %s ORDER BY name LIMIT %d`, assetPathExpr("infrastructure.id"), cond, limit), args...)
 		if err == nil {
+			cs := d.h.constructionSightForUID(ctx, d.userID)
 			for rows.Next() {
 				var x hit
 				var typ string
 				if rows.Scan(&x.ID, &x.Title, &typ, &x.Asset) == nil {
 					x.Type, x.Status, x.URL = "asset", typ, "/infrastructure/"+x.ID
+					if cs.Locked(x.ID) { // Anlage im Bau: nur der oberste Knoten, gekennzeichnet
+						if cs.Broken || cs.Root[x.ID] != x.ID {
+							continue
+						}
+						x.Status = "im Bau"
+					}
 					hits = append(hits, x)
 				}
 			}
@@ -378,6 +385,9 @@ func (d *copilotData) getRecord(ctx context.Context, typ, id string) (string, er
 	}
 	switch typ {
 	case "asset":
+		if d.h.constructionSightForUID(ctx, d.userID).Locked(constructionUUID(id)) {
+			return "", errors.New(msgConstructionLocked)
+		}
 		var name, kind, desc, loc, serial, man, model, path string
 		err := d.h.db.QueryRow(ctx, `SELECT name, coalesce(type::text,''), coalesce(description,''), coalesce(location,''), coalesce(serial_no,''), coalesce(manufacturer,''), coalesce(model,''), `+assetPathExpr("$1::uuid")+`
 			FROM infrastructure WHERE id = $1::uuid`, id).Scan(&name, &kind, &desc, &loc, &serial, &man, &model, &path)
@@ -579,8 +589,12 @@ func (d *copilotData) findAsset(ctx context.Context, q string) (id, name string,
 		err = d.h.db.QueryRow(ctx, `SELECT id::text, name FROM infrastructure WHERE id::text = $1`, q).Scan(&id, &name)
 		return
 	}
-	err = d.h.db.QueryRow(ctx, `SELECT id::text, name FROM infrastructure WHERE hidden_at IS NULL AND name ILIKE $1
-		ORDER BY (lower(name) = lower($2)) DESC, length(name) LIMIT 1`, "%"+q+"%", q).Scan(&id, &name)
+	cs := d.h.constructionSightForUID(ctx, d.userID)
+	if cs.Broken {
+		return "", "", errors.New(msgConstructionLocked)
+	}
+	err = d.h.db.QueryRow(ctx, `SELECT id::text, name FROM infrastructure WHERE hidden_at IS NULL AND name ILIKE $1 AND id <> ALL($3::uuid[])
+		ORDER BY (lower(name) = lower($2)) DESC, length(name) LIMIT 1`, "%"+q+"%", q, cs.blockedIDs()).Scan(&id, &name)
 	if err != nil {
 		err = errors.New("keine Anlage mit diesem Namen gefunden")
 	}
@@ -598,19 +612,31 @@ func (d *copilotData) assetOverview(ctx context.Context, q string) (string, erro
 	}
 	out := map[string]any{}
 	_ = json.Unmarshal([]byte(base), &out)
-	rows, err := d.h.db.Query(ctx, `SELECT name FROM infrastructure WHERE parent_id = $1::uuid AND hidden_at IS NULL ORDER BY name LIMIT 40`, id)
+	cs := d.h.constructionSightForUID(ctx, d.userID)
+	rows, err := d.h.db.Query(ctx, `SELECT id::text, name FROM infrastructure WHERE parent_id = $1::uuid AND hidden_at IS NULL ORDER BY name LIMIT 40`, id)
 	if err == nil {
 		var ch []string
 		for rows.Next() {
-			var n string
-			if rows.Scan(&n) == nil {
+			var cid, n string
+			if rows.Scan(&cid, &n) == nil {
+				if cs.Locked(cid) {
+					if cs.Broken || cs.Root[cid] != cid {
+						continue
+					}
+					n += " (im Bau)"
+				}
 				ch = append(ch, n)
 			}
 		}
 		rows.Close()
 		out["unteranlagen"] = ch
 	}
-	sub := d.assetSubtreeByID(ctx, id)
+	var sub []string
+	for _, x := range d.assetSubtreeByID(ctx, id) {
+		if !cs.Locked(x) { // eingebaute Teile und Messwerte gesperrter Unteranlagen nicht zeigen
+			sub = append(sub, x)
+		}
+	}
 	for _, kk := range []string{"fault", "ticket", "maintenance"} {
 		k, _ := copilotKindByKey(kk)
 		if !d.allowed(k) {
