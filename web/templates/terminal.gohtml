@@ -1,3 +1,7 @@
+{{define "t-planstop"}}{{range .}}<div class="t-rznote t-planstop" role="alert">
+  <div><b>{{.Heading}}</b> {{.Text}}</div>
+  <form method="post" action="/terminal/geplanter-stillstand"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="phase" value="{{.Phase}}"><button type="submit" class="t-btn primary" name="answer" value="yes">{{.Yes}}</button><button type="submit" class="t-btn" name="answer" value="no">{{.No}}</button></form>
+</div>{{end}}{{end}}
 {{define "t-pick"}}<h3>Anlage wählen</h3>
 <nav class="t-crumbs" aria-label="Ebene">{{range .Crumbs}}<a class="t-btn" href="{{$.Self}}?nav={{.Value}}">{{.Label}}</a><span aria-hidden="true">›</span>{{end}}<b>{{.Here.Label}}</b></nav>
 <div class="t-rzgrid t-pickgrid">
@@ -227,6 +231,7 @@ body.has-gear .g-vorg{padding-top:60px}
 .t-rz{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:1.6vh;padding-bottom:1vh;-webkit-overflow-scrolling:touch}
 .t-rz h3{font-size:.8em;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:.6vh}
 .t-rznote{padding:1.2vh 1.6vw;background:var(--bg3);border:2px solid var(--amber);border-radius:18px;font-weight:700}
+.t-planstop{display:flex;gap:1.6vw;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:1vh 1.6vw}.t-planstop form{display:flex;gap:1vw;margin:0}
 .t-rzrun{padding:1.6vh 2vw;background:var(--bg2);border:2px solid var(--border);border-left:10px solid var(--amber);border-radius:22px;display:flex;align-items:center;gap:2vw;flex-wrap:wrap}
 .t-rzrun.fault{border-left-color:var(--red)}.t-rzrun b{flex:1;min-width:12em}.t-rzrun span{color:var(--amber-text);font-weight:700}
 .t-rzrun .t-btn{min-width:10em}
@@ -484,6 +489,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
   <div class="hint"><i class="ti ti-hand-finger" aria-hidden="true"></i> Zum Melden berühren</div>
 </a>
 {{else if eq .Mode "info"}}
+{{template "t-planstop" .StopAsk}}
 <div class="t-head">
   <div class="t-path">{{if .Path}}{{.Path}}{{else}}<b>{{.Name}}</b>{{end}}</div>
   <div class="t-clock" data-clock>&nbsp;</div>

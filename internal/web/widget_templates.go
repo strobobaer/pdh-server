@@ -47,6 +47,7 @@ var widgetTemplates = []widgetTemplate{
 	{Key: "pdh-count-tickets", Name: "Zähler Tickets", Desc: "Anzahl offener Tickets, davon kritisch", Type: "stat_tickets", Group: tplGroupPDH, Span: 3, Height: 2, Config: nil},
 	{Key: "pdh-count-maintenance", Name: "Zähler Wartung fällig", Desc: "Bis heute fällige Wartungen, davon überfällig", Type: "stat_maintenance", Group: tplGroupPDH, Span: 3, Height: 2, Config: nil},
 	{Key: "pdh-downtimes", Name: "Laufende Stillstände", Desc: "Anlagen, die gerade stillstehen, der längste zuerst", Type: "list_downtimes", Group: tplGroupPDH, Span: 6, Height: 3, Config: nil},
+	{Key: "pdh-planned-stops", Name: "Geplante Stillstände", Desc: "Laufende und kommende Stillstände aus Wartungen und Aufgaben, laufende zuerst, dann der nächste", Type: "list_planned_stops", Group: tplGroupPDH, Span: 6, Height: 3, Config: nil},
 	{Key: "pdh-calendar", Name: "Mein Kalender", Desc: "Deine nächsten 7 Tage: Schicht, Urlaub, fällige Vorgänge und Prüfpflichten", Type: "my_calendar", Group: tplGroupPDH, Span: 6, Height: 3, Config: nil},
 	{Key: "pdh-trend", Name: "Verlauf 14 Tage", Desc: "Neue Tickets und Störungen pro Tag der letzten zwei Wochen", Type: "chart_trend", Group: tplGroupPDH, Span: 6, Height: 3, Config: nil},
 	{Key: "pdh-stock", Name: "Bestellliste", Desc: "Ersatzteile unter Mindestbestand mit Bestand und Lagerort", Type: "list_stock", Group: tplGroupPDH, Span: 6, Height: 3, Config: nil},

@@ -167,7 +167,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(sum(production_min), 0) / 60.0 AS \"Produktionszeit\", COALESCE(sum(duration_min), 0) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+          "rawSql": "SELECT COALESCE(sum(production_min), 0) / 60.0 AS \"Produktionszeit\", COALESCE(sum(duration_min), 0) / 60.0 AS \"Nach Uhrzeit\", COALESCE(sum(production_min) FILTER (WHERE planned), 0) / 60.0 AS \"davon geplant\", COALESCE(sum(production_min) FILTER (WHERE NOT planned), 0) / 60.0 AS \"davon ungeplant\" FROM stat.downtimes_planned WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
       ],
       "description": "Oben die Produktionszeit, darunter die Dauer nach Uhrzeit."
@@ -256,7 +256,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT COALESCE(avg(production_min), 0) AS \"Produktionszeit\", COALESCE(avg(duration_min), 0) AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE NOT is_running AND $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+          "rawSql": "SELECT COALESCE(avg(production_min), 0) AS \"Produktionszeit\", COALESCE(avg(duration_min), 0) AS \"Nach Uhrzeit\", COALESCE(avg(production_min) FILTER (WHERE planned), 0) AS \"geplant\", COALESCE(avg(production_min) FILTER (WHERE NOT planned), 0) AS \"ungeplant\" FROM stat.downtimes_planned WHERE NOT is_running AND $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
       ],
       "description": "Oben die Produktionszeit, darunter die Dauer nach Uhrzeit."
@@ -292,7 +292,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(started_at, '1w'), sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(started_at, '1w'), sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\", sum(production_min) FILTER (WHERE planned) / 60.0 AS \"davon geplant\", sum(production_min) FILTER (WHERE NOT planned) / 60.0 AS \"davon ungeplant\" FROM stat.downtimes_planned WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Produktionszeit und daneben die Dauer nach Uhrzeit."
@@ -340,7 +340,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT reason_name AS \"Grund\", sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC NULLS LAST"
+          "rawSql": "SELECT reason_name AS \"Grund\", sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\", sum(production_min) FILTER (WHERE planned) / 60.0 AS \"davon geplant\", sum(production_min) FILTER (WHERE NOT planned) / 60.0 AS \"davon ungeplant\" FROM stat.downtimes_planned WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC NULLS LAST"
         }
       ],
       "description": "Produktionszeit und daneben die Dauer nach Uhrzeit."
@@ -388,7 +388,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT asset_name AS \"Anlage\", sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC NULLS LAST LIMIT 15"
+          "rawSql": "SELECT asset_name AS \"Anlage\", sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\", sum(production_min) FILTER (WHERE planned) / 60.0 AS \"davon geplant\", sum(production_min) FILTER (WHERE NOT planned) / 60.0 AS \"davon ungeplant\" FROM stat.downtimes_planned WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC NULLS LAST LIMIT 15"
         }
       ],
       "description": "Produktionszeit und daneben die Dauer nach Uhrzeit."
@@ -479,7 +479,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT department_name AS \"Abteilung\", sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.downtimes_production WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC NULLS LAST"
+          "rawSql": "SELECT department_name AS \"Abteilung\", sum(production_min) / 60.0 AS \"Produktionszeit\", sum(duration_min) / 60.0 AS \"Nach Uhrzeit\", sum(production_min) FILTER (WHERE planned) / 60.0 AS \"davon geplant\", sum(production_min) FILTER (WHERE NOT planned) / 60.0 AS \"davon ungeplant\" FROM stat.downtimes_planned WHERE $__timeFilter(started_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 2 DESC NULLS LAST"
         }
       ],
       "description": "Produktionszeit und daneben die Dauer nach Uhrzeit."

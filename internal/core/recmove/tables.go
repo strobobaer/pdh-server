@@ -119,6 +119,7 @@ var personLocked = map[string]bool{"time_entries": true, "work_sessions": true}
 // Excluded: Spalten, die keinen Vorgang bezeichnen oder anders mitziehen.
 var Excluded = map[string]string{
 	"legal_proposals.source_id":            "Rechtsquelle eines Vorschlags, kein Vorgang",
+	"planned_stop_answers.record_id":       "Gemerktes „Nein“ zum geplanten Stillstand (Wartung, Aufgabe), kein Verweis",
 	"sync_comment_imports.comment_id":      "Kommentare behalten ihre Kennung (Kommentar bzw. Verlaufseintrag); target wird bei Rüstzeit, Ordnung & Sauberkeit und Stillstand „comment“",
 	"field_sets.module":                    "Feldsatz-Definition, kein Datensatz",
 	"sync_profiles.target_type":            "Grundziel des Profils, kein Datensatz",

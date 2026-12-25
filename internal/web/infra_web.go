@@ -485,6 +485,7 @@ func (h *Handler) infraCreateConstruction(w http.ResponseWriter, r *http.Request
 
 type InfraDetailData struct {
 	BaseData
+	PlannedStops     []plannedStopEntry // geplante Stillstände samt Unteranlagen (planned_stop.go)
 	HideMachineTabs  bool         // Typ ohne Maschinen-Reiter (Rüsten, Meldetexte, Stillstand); Nullwert = sichtbar
 	LinkCount        int          // Zahl am Reiter „Verknüpfungen“
 	Links            assetLinkSet // Standort, „Gehört zu“, „Versorgt“ (Block in den Stammdaten)
@@ -571,6 +572,11 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		Message:        q.Get("msg"), Error: q.Get("err"),
 	}
 	data.HideMachineTabs = infraDetailHideTabs(string(node.Type))
+	var subtree []string
+	for sid := range infraSubtreeIDs(h.infraTreeFor(r), id) {
+		subtree = append(subtree, sid)
+	}
+	data.PlannedStops = h.plannedStopsFor(r, subtree)
 	data.PartnerLinks, data.SupplierID, data.ServiceID = h.infraPartnerLinks(ctx, id)
 	for _, l := range data.PartnerLinks {
 		if l.Role == "service" {

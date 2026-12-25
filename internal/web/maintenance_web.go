@@ -751,6 +751,7 @@ type MaintenanceTaskDetailData struct {
 	NextDay     string // geplanter nächster Termin ohne Auftrag
 	NextOrderOn string // Tag, an dem sein Auftrag entsteht
 	ProtocolURL string
+	Stop        *plannedStopView // „Anlage steht dafür“
 }
 
 type MaintenanceTaskDetailView struct {
@@ -834,6 +835,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		data.RecReopen = h.reopenURLFor(r, "maintenance_task", id)
 	}
 	h.attachWorkTree(r, &data.BaseData, "maintenance", workSel{ID: id, InfraID: v.InfraID, Open: v.IsOpen, Archived: data.RecArchived}, nil) // nur im neuen Rahmen
+	data.Stop = h.plannedStopFor(r, "maintenance", id, data.RecArchived)
 	h.render(w, "maintenance_detail", data)
 }
 

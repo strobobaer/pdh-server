@@ -54,6 +54,7 @@ type downtimeEntry struct {
 	InfraPath                                           string // wie die Person ihn lesen darf
 	ProdMin                                             float64
 	HasProd                                             bool // ProdMin ist berechnet (fillProduction)
+	Planned                                             bool // geplanter Stillstand
 }
 
 func (e downtimeEntry) Running() bool { return e.End == nil && !e.Archived }
@@ -170,12 +171,12 @@ func downtimeStatusParam(v string) string {
 
 const downtimeEntrySelect = `SELECT t.id::text, t.infrastructure_id::text, COALESCE(NULLIF(t.reason_name, ''), 'ohne Grund'),
 		t.actor_name, COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''), t.origin, t.note, t.started_at, t.ended_at, t.archived_at IS NOT NULL,
-		COALESCE(t.fault_id::text, '')
+		COALESCE(t.fault_id::text, ''), t.planned
 	  FROM downtimes t LEFT JOIN users u ON u.id = t.created_by`
 
 func scanDowntimeEntry(row interface{ Scan(...any) error }) (downtimeEntry, error) {
 	var e downtimeEntry
-	err := row.Scan(&e.ID, &e.InfraID, &e.Reason, &e.Actor, &e.CreatedBy, &e.Origin, &e.Note, &e.Start, &e.End, &e.Archived, &e.FaultID)
+	err := row.Scan(&e.ID, &e.InfraID, &e.Reason, &e.Actor, &e.CreatedBy, &e.Origin, &e.Note, &e.Start, &e.End, &e.Archived, &e.FaultID, &e.Planned)
 	return e, err
 }
 
@@ -458,15 +459,19 @@ func downtimeArchiveHref(a workAct) string {
 
 func downtimeCSV(w http.ResponseWriter, entries []downtimeEntry, lang string) {
 	head := []string{tr(lang, "Anlage"), tr(lang, "Grund"), tr(lang, "Beginn"), tr(lang, "Ende"), tr(lang, "Produktionszeit (Minuten)"), tr(lang, "Dauer (Minuten)"),
-		tr(lang, "Status"), tr(lang, "Erfasst von"), tr(lang, "Herkunft"), tr(lang, "Notiz"), tr(lang, "Störung")}
+		tr(lang, "Status"), tr(lang, "Erfasst von"), tr(lang, "Herkunft"), tr(lang, "Notiz"), tr(lang, "Störung"), tr(lang, "Art")}
 	rows := make([][]string, 0, len(entries))
 	for _, e := range entries {
+		art := tr(lang, "ungeplant")
+		if e.Planned {
+			art = tr(lang, "geplant")
+		}
 		prod := ""
 		if e.HasProd {
 			prod = fmt.Sprint(int(e.ProdMin + 0.5))
 		}
 		rows = append(rows, []string{e.InfraPath, e.Reason, e.StartText(), e.EndText(), prod, fmt.Sprint(int(e.Minutes() + 0.5)),
-			tr(lang, e.StateKey()), e.Who(), tr(lang, e.OriginLabel()), e.Note, e.FaultTitle})
+			tr(lang, e.StateKey()), e.Who(), tr(lang, e.OriginLabel()), e.Note, e.FaultTitle, art})
 	}
 	writeListCSV(w, "stillstaende_"+listToday().Format("2006-01-02")+".csv", head, rows)
 }

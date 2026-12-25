@@ -53,24 +53,33 @@ func isoDay(s string) string {
 
 // ── Stillstände ──────────────────────────────────────────────
 
-// loadListDowntimes: laufende Stillstände, der längste zuerst (Sicht wie die Seite Stillstände).
-func loadListDowntimes(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
-	r, err := h.areaRequest(ctx, uid, permDowntimeView+"|"+permDowntimeEdit)
+// downtimeSightIDs: Anlagen, deren Stillstände die Person sieht (Recht je Abteilung, Anlagen im Bau, Grenze des
+// Administrators). r ist nil, wenn sie gar keine sehen darf. Für die beiden Stillstands-Widgets.
+func (h *Handler) downtimeSightIDs(ctx context.Context, uid string) (r *http.Request, ids []string, scope *deptScope, err error) {
+	r, err = h.areaRequest(ctx, uid, permDowntimeView+"|"+permDowntimeEdit)
 	if r == nil || err != nil {
-		return []listItem(nil), err
+		return nil, nil, nil, err
 	}
 	u := getUser(r)
 	gi, err := h.loadGlobalInfra(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	scope := h.requestScope(r)
+	scope = h.requestScope(r)
 	gi.withoutBlocked(scope)
-	var ids []string
 	for id := range gi.infraSet(terminalSlide{}) {
 		if h.downtimeSees(u.ID, string(u.Role), gi.depts[id]) {
 			ids = append(ids, id)
 		}
+	}
+	return r, ids, scope, nil
+}
+
+// loadListDowntimes: laufende Stillstände, der längste zuerst (Sicht wie die Seite Stillstände).
+func loadListDowntimes(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	r, ids, scope, err := h.downtimeSightIDs(ctx, uid)
+	if r == nil || err != nil {
+		return []listItem(nil), err
 	}
 	// „seit morgen“: es bleiben nur die laufenden Einträge
 	entries, err := h.downtimeEntries(ctx, ids, scope, time.Now().Add(24*time.Hour), 500)
@@ -94,7 +103,11 @@ func loadListDowntimes(h *Handler, ctx context.Context, uid string, _ WidgetInst
 		if title == "" {
 			title = tr(lang, "Stillstand")
 		}
-		out = append(out, listItem{Icon: recordIcon("downtime"), Title: title, Sub: joinSub(paths[e.InfraID], e.StartText()),
+		kind := ""
+		if e.Planned {
+			kind = tr(lang, "Geplant")
+		}
+		out = append(out, listItem{Icon: recordIcon("downtime"), Title: title, Sub: joinSub(paths[e.InfraID], e.StartText(), kind),
 			URL: "/downtime?open=" + e.ID, Badge: e.ProdDuration(), BadgeClass: "b-red"})
 	}
 	return out, nil
@@ -451,4 +464,50 @@ func (h *Handler) openPurchasesFor(r *http.Request) ([]*purchaseView, func(*purc
 		return strings.Compare(due(a), due(b))
 	})
 	return open, due, nil
+}
+
+// loadListPlannedStops: laufende und kommende geplante Stillstände aus Wartungen und Aufgaben, laufende zuerst,
+// sonst nach Beginn. Anlagen wie bei „Laufende Stillstände“, dazu die Sicht auf den Vorgang.
+func loadListPlannedStops(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
+	r, ids, _, err := h.downtimeSightIDs(ctx, uid)
+	if r == nil || err != nil || len(ids) == 0 {
+		return []listItem(nil), err
+	}
+	rows, err := h.db.Query(ctx, `SELECT s.kind, s.id::text, s.title, i.id::text, i.name, s.stop_from, s.stop_to, d.id IS NOT NULL
+		  FROM `+plannedStopRows+` s JOIN infrastructure i ON i.id = s.infrastructure_id
+		  LEFT JOIN downtimes d ON d.planned_kind = s.kind AND d.planned_id = s.id AND d.ended_at IS NULL AND d.archived_at IS NULL
+		 WHERE s.stop_from IS NOT NULL AND i.id = ANY($1::uuid[])
+		   AND (d.id IS NOT NULL OR (NOT s.closed AND NOT s.archived AND s.stop_to >= now()))
+		 ORDER BY d.id IS NULL, s.stop_from, s.title LIMIT 200`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []plannedStopEntry
+	running := map[string]bool{}
+	for rows.Next() {
+		var e plannedStopEntry
+		var stands bool
+		if err := rows.Scan(&e.Kind, &e.ID, &e.Title, &e.InfraID, &e.InfraName, &e.From, &e.To, &stands); err != nil {
+			return nil, err
+		}
+		list, running[e.ID] = append(list, e), stands
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	list = h.plannedStopsVisible(r, list)
+	lang := ctxLang(ctx)
+	var out []listItem
+	for _, e := range list[:min(len(list), widgetRows)] {
+		it := listItem{Icon: recordIcon("downtime"), Title: e.Title, Sub: joinSub(e.InfraName, e.Range(), tr(lang, e.Label())), URL: e.URL()}
+		switch {
+		case running[e.ID]:
+			it.Badge, it.BadgeClass = tr(lang, "Steht"), "b-red"
+		case !e.From.After(time.Now()):
+			it.Badge, it.BadgeClass = tr(lang, "Zeitraum läuft"), "b-amber"
+		}
+		out = append(out, it)
+	}
+	return out, nil
 }
