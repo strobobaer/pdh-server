@@ -53,6 +53,15 @@ func lockBMRows(ctx context.Context, tx pgx.Tx, origs []*StockMovement) error {
 func markBMStorno(ctx context.Context, tx pgx.Tx, moves []*StockMovement) error {
 	type group struct{ person, part, point, kst, infra string }
 	var issued []group
+	ids := make([]string, len(moves))
+	for i, m := range moves {
+		ids[i] = m.CancelsID
+	}
+	if has, err := bmHasLoss(ctx, tx, ids); err != nil {
+		return err
+	} else if has {
+		return ErrBMHasLoss
+	}
 	for _, m := range moves {
 		var g group
 		var kind string

@@ -76,9 +76,35 @@
   {{end}}
   <p>{{t "Kosten gesamt"}}: <strong>{{.Total}} €</strong>{{if .Capped}} · {{t "gekürzt, bitte den Zeitraum enger stellen"}}{{end}}</p>
   <table class="table"><thead><tr><th>{{t "Zeitpunkt"}}</th><th>{{t "Art"}}</th><th>{{t "Person"}}</th><th>{{t "Teil"}}</th><th>{{t "Menge"}}</th><th>{{t "Kosten"}}</th><th>{{t "Kostenstelle/Anlage"}}</th><th></th></tr></thead><tbody>
-  {{range .Report}}<tr{{if .Void}} class="bm-void"{{end}}><td>{{.At}}</td><td>{{.Kind}}{{if .Void}} <span class="badge">{{t "storniert"}}</span>{{end}}</td><td>{{.Person}}{{if .Before}}<small class="bm-fixed">{{printf (t "berichtigt: vorher %s") .Before}} · {{.Why}}</small>{{end}}</td><td>{{.Part}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{if .Void}}<s>{{.Cost}} €</s>{{else}}{{.Cost}} €{{end}}</td><td>{{.Target}}</td><td>{{if .FixURL}}<a class="btn btn-small" href="{{.FixURL}}#bm-fix">{{t "Berichtigen"}}</a>{{end}}{{if .FormURL}} <a class="btn btn-small" href="{{.FormURL}}" target="_blank" rel="noopener"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Beleg"}}</a>{{end}}</td></tr>
+  {{range .Report}}<tr{{if .Void}} class="bm-void"{{end}}><td>{{.At}}</td><td>{{.Kind}}{{if .Void}} <span class="badge">{{t "storniert"}}</span>{{end}}</td><td>{{.Person}}{{if .Before}}<small class="bm-fixed">{{printf (t "berichtigt: vorher %s") .Before}} · {{.Why}}</small>{{end}}</td><td>{{.Part}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{if .Void}}<s>{{.Cost}} €</s>{{else}}{{.Cost}} €{{end}}</td><td>{{.Target}}{{if .LossNote}}<small class="bm-fixed">{{.LossNote}}</small>{{end}}</td><td>{{if .FixURL}}<a class="btn btn-small" href="{{.FixURL}}#bm-fix">{{t "Berichtigen"}}</a>{{end}}{{if .FormURL}} <a class="btn btn-small" href="{{.FormURL}}" target="_blank" rel="noopener"><i class="ti ti-file-type-pdf" aria-hidden="true"></i> {{t "Beleg"}}</a>{{end}}</td></tr>
   {{else}}<tr><td colspan="8">{{t "Keine Buchungen im Zeitraum."}}</td></tr>{{end}}
   </tbody></table>
+  {{end}}
+
+  {{if eq .Tab "geliehen"}}
+  <h2>{{t "Geliehen"}}</h2>
+  <table class="table"><thead><tr><th>{{t "Person"}}</th><th>{{t "Artikel"}}</th><th>{{t "Menge"}}</th><th>{{t "seit"}}</th><th>{{t "bis"}}</th><th>{{t "Ausgabestelle"}}</th><th></th></tr></thead><tbody>
+  {{range .Loans}}<tr{{if .Overdue}} class="bm-overdue"{{end}}{{if eq .Movement $.Lot}} aria-current="true"{{end}}><td>{{.Person}}</td><td>{{.Number}} · {{.Name}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{.Since}}</td><td>{{if .Due}}{{.Due}}{{else}}–{{end}}{{if .Overdue}} <span class="badge b-red">{{t "überfällig"}}</span>{{end}}</td><td>{{.Stelle}}</td>
+    <td>{{if .CanDecide}}<details{{if eq .Movement $.Lot}} open{{end}}><summary>{{t "Entscheiden"}}</summary>
+      <form method="post" action="/bm/loan/extend" class="bm-pick"><input type="hidden" name="movement" value="{{.Movement}}">
+        <label>{{t "Neues Rückgabedatum"}} <input class="form-input" type="date" name="due" min="{{$.Today}}" value="{{.DueISO}}" required></label>
+        <button class="btn btn-small" type="submit">{{t "Verlängern"}}</button></form>
+      <form method="post" action="/bm/loan/loss" class="bm-pick"><input type="hidden" name="movement" value="{{.Movement}}"><input type="hidden" name="once" value="{{$.Once}}-{{.Movement}}">
+        <label>{{t "Menge"}} <input class="form-input" name="qty" inputmode="decimal" size="6" value="{{.Qty}}" required></label>
+        <label>{{t "Notiz (freiwillig)"}} <input class="form-input" name="note" maxlength="500"></label>
+        {{/* Enter im Feld nimmt den ersten Knopf: deshalb zuerst „ohne Verrechnung“ */}}
+        <button class="btn btn-small" type="submit" name="charge" value="0">{{t "Bruch/Schwund, ohne Verrechnung"}}</button>
+        <button class="btn btn-small" type="submit" name="charge" value="1">{{t "Bruch/Schwund, Kosten auf die Person"}}</button></form>
+    </details>{{end}}</td></tr>
+  {{else}}<tr><td colspan="7">{{t "Nichts offen."}}</td></tr>{{end}}
+  </tbody></table>
+  {{if .Losses}}
+  <h2>{{t "Ausgebucht (letzte 90 Tage)"}}</h2>
+  <table class="table"><tbody>
+  {{range .Losses}}<tr><td>{{.At}}</td><td>{{.Person}}</td><td>{{.Part}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{if .Charged}}{{.Cost}} €{{else}}{{t "ohne Verrechnung"}}{{end}}</td><td>{{.Note}}</td>
+    <td><form method="post" action="/bm/loan/revoke" class="inline"><input type="hidden" name="id" value="{{.ID}}"><input class="form-input" name="reason" required maxlength="200" placeholder="{{t "Grund"}}" aria-label="{{t "Grund"}}"> <button class="btn btn-small" type="submit">{{t "Aufheben"}}</button></form></td></tr>{{end}}
+  </tbody></table>
+  {{end}}
   {{end}}
 
   {{if eq .Tab "stellen"}}
@@ -94,13 +120,17 @@
   <p class="muted">{{t "Eine Ausgabestelle ist ein Lagerort. Ihr Bestand umfasst alle Regale, Fächer und Plätze darunter."}}</p>
   <table class="table"><tbody>
   {{range .Nodes}}<tr><td>{{.Path}}{{if .NotLocation}} <span class="alert alert-error" role="alert">{{t "kein Lagerort – bitte umstellen"}}</span>{{end}}</td><td>{{if .CanEdit}}<form method="post" action="/bm/point" class="inline"><input type="hidden" name="node" value="{{.ID}}"><input type="hidden" name="on" value="{{if .Issue}}0{{else}}1{{end}}">
-    <button class="btn btn-small" type="submit">{{if .Issue}}{{t "Ausgabestelle aufheben"}}{{else}}{{t "Als Ausgabestelle festlegen"}}{{end}}</button></form>{{end}}</td></tr>{{end}}
+    <button class="btn btn-small" type="submit">{{if .Issue}}{{t "Ausgabestelle aufheben"}}{{else}}{{t "Als Ausgabestelle festlegen"}}{{end}}</button></form>
+    {{if .Issue}}{{$who := .Responsible}}<form method="post" action="/bm/responsible" class="inline"><input type="hidden" name="node" value="{{.ID}}"><label>{{t "verantwortlich"}} <select class="form-input" name="person"><option value="">{{t "Betriebsmittel-Administratoren"}}</option>{{range $.People}}<option value="{{.ID}}"{{if eq .ID $who}} selected{{end}}>{{.Name}}</option>{{end}}</select></label> <button class="btn btn-small" type="submit">{{t "Speichern"}}</button></form>{{end}}{{end}}</td></tr>{{end}}
   </tbody></table>
-  <h2>{{t "Rücknahme-Artikel"}}</h2>
+  <h2>{{t "Art der Artikel"}}</h2>
+  <p class="muted">{{t "Rückgabeartikel werden mit Datum verliehen, Kosten entstehen erst bei Bruch oder Schwund. Hilfsmittel und Hilfsstoffe kosten bei der Ausgabe."}}</p>
   <form method="get" action="/bm" class="bm-pick"><input type="hidden" name="tab" value="stellen"><label>{{t "Teil suchen"}} <input class="form-input" name="teil" value="{{.PartsQ}}" maxlength="60"></label><button class="btn" type="submit">{{t "Suchen"}}</button></form>
   <table class="table"><tbody>
-  {{range .Parts}}<tr><td>{{.Number}} · {{.Name}}</td><td><form method="post" action="/bm/part/{{.ID}}/returnable" class="inline"><input type="hidden" name="teil" value="{{$.PartsQ}}"><input type="hidden" name="on" value="{{if .Returnable}}0{{else}}1{{end}}">
-    <button class="btn btn-small" type="submit">{{if .Returnable}}{{t "Rücknahme aus"}}{{else}}{{t "Rücknahme an"}}{{end}}</button></form></td></tr>{{end}}
+  {{range .Parts}}<tr><td>{{.Number}} · {{.Name}}</td><td><form method="post" action="/bm/part/{{.ID}}/returnable" class="inline"><input type="hidden" name="teil" value="{{$.PartsQ}}">
+    <select class="form-input" name="art" aria-label="{{t "Art"}} {{.Name}}"><option value="loan"{{if eq .Kind "loan"}} selected{{end}}>{{t "Rückgabeartikel"}}</option><option value="aid"{{if eq .Kind "aid"}} selected{{end}}>{{t "Hilfsmittel"}}</option><option value="consumable"{{if eq .Kind "consumable"}} selected{{end}}>{{t "Hilfsstoff"}}</option></select>
+    <label>{{t "Leihdauer (Tage)"}} <input class="form-input" type="number" name="days" min="1" max="730" value="{{if .LoanDays}}{{.LoanDays}}{{end}}"></label>
+    <button class="btn btn-small" type="submit">{{t "Speichern"}}</button></form></td></tr>{{end}}
   </tbody></table>
   {{end}}
 
@@ -200,7 +230,7 @@
         <div class="bmk-grid">
         {{range $i, $t := $k.Held}}<div class="bmk-tile" data-bmk-tile data-name="{{$t.Number}} {{$t.Name}}">
           <label class="bmk-tile-main" for="h-{{$i}}"><span class="bmk-ico"><i class="ti ti-package" aria-hidden="true"></i></span><span class="bmk-name">{{$t.Name}}</span>
-            <span class="bmk-meta">{{t "hat noch"}} {{$t.QtyText}} {{$t.Unit}}{{if $t.Place}} · {{$t.Place}}{{end}}</span></label>
+            <span class="bmk-meta">{{t "hat noch"}} {{$t.QtyText}} {{$t.Unit}}{{if $t.Place}} · {{$t.Place}}{{end}}{{if $t.DueText}} · {{t "bis"}} {{$t.DueText}}{{end}}</span></label>
           <div class="bmk-qty"><button type="button" class="bmk-step" data-bmk-dec hidden aria-label="{{t "weniger"}}">–</button>
             <input id="h-{{$i}}" class="form-input bmk-in" name="{{$t.Key}}" value="{{$t.Value}}" inputmode="decimal" aria-label="{{t "Rückgabe"}} {{$t.Name}}" data-max="{{$t.QtyText}}">
             <button type="button" class="bmk-step" data-bmk-inc hidden aria-label="{{t "mehr"}}">+</button></div>
@@ -238,6 +268,7 @@
     <input type="hidden" name="tab" value="start"><input type="hidden" name="mode" value="ausgabe"><input type="hidden" name="step" value="3"><input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="ziel" value="1">
     {{if .Person}}<input type="hidden" name="person" value="{{.Person}}">{{end}}
     {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    {{range $k.DueHidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
     <label>{{t "Anlage"}} <select class="form-input bmk-in" name="anlage"><option value="">–</option>{{range .Anlagen}}<option value="{{.Value}}"{{if eq .Value $k.Anlage}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
     <label>{{t "oder Kostenstelle"}} <select class="form-input bmk-in" name="kst"><option value="">–</option>{{range .CostCenters}}<option value="{{.Value}}"{{if eq .Value $k.Kst}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
     <button class="btn bmk-btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Kostenstelle übernehmen"}}</button>
@@ -260,6 +291,7 @@
     {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
     {{if eq $k.Mode "ausgabe"}}<input type="hidden" name="anlage" value="{{$k.Anlage}}"><input type="hidden" name="kst" value="{{$k.CostID}}">
       {{if $k.PickReservations}}<h3 class="bmk-h">{{t "Reserviert für diese Person"}}</h3>{{end}}{{range $k.PickReservations}}<label class="bmk-pick"><input type="checkbox" name="res_{{.ID}}" value="1"{{if .Checked}} checked{{end}}> {{t "Abholen"}}: {{.Qty}} {{.Unit}} {{.Part}} <span class="muted">({{t "Abholung am"}} {{.Pickup}})</span></label>{{end}}{{end}}
+    {{range $k.Dues}}<label class="bmk-date">{{t "Rückgabe bis"}} · {{.Name}} <input class="form-input bmk-in" type="date" name="due_{{.Part}}" value="{{.Value}}" min="{{$k.DueMin}}" max="{{$k.DueMax}}"></label>{{end}}
     {{if eq $k.Mode "reservierung"}}<label class="bmk-date">{{t "Abholung am"}} <input class="form-input bmk-in" type="date" name="abholung" value="{{$k.Pickup}}" min="{{$k.PickupMin}}" max="{{$k.PickupMax}}" required></label>
       <p class="muted">{{t "Die Menge wird sofort reserviert. Nicht abgeholte Reservierungen verfallen nach %d Tagen." $k.ExpireDays}}</p>{{end}}
     {{if ne $k.Mode "rueckgabe"}}<label class="bmk-note">{{t "Notiz (freiwillig)"}} <input class="form-input bmk-in" name="notes" maxlength="500"></label>{{end}}
@@ -287,6 +319,7 @@
   <input type="hidden" name="tab" value="start"><input type="hidden" name="mode" value="{{$k.Mode}}"><input type="hidden" name="stelle" value="{{.Stelle}}"><input type="hidden" name="step" value="{{$k.Step}}">
   {{if $k.Kst}}<input type="hidden" name="kst" value="{{$k.Kst}}">{{end}}{{if $k.Anlage}}<input type="hidden" name="anlage" value="{{$k.Anlage}}">{{end}}
   {{range $k.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+  {{range $k.DueHidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
   <label>{{t "Person suchen"}} <input class="form-input bmk-in" name="q" value="{{.Q}}" maxlength="60" placeholder="{{t "Name"}}"></label>
   <label>{{t "oder Karte vorhalten"}} <input class="form-input bmk-in" name="karte" maxlength="60" placeholder="RFID" autocomplete="off"></label>
   <button class="btn bmk-btn" type="submit"><i class="ti ti-search" aria-hidden="true"></i> {{t "Suchen"}}</button>
@@ -307,7 +340,7 @@
   <label class="bmk-tile-main" for="f-{{$t.ID}}">
     {{if $t.Image}}<img class="bmk-img" src="{{$t.Image}}" alt="" loading="lazy">{{else}}<span class="bmk-ico"><i class="ti ti-package" aria-hidden="true"></i></span>{{end}}
     <span class="bmk-name">{{$t.Name}}</span>
-    <span class="bmk-meta">{{$t.Number}} · {{if $t.Out}}{{t "nicht vorrätig"}}{{else}}{{$t.QtyText}} {{$t.Unit}}{{end}}{{if $k.ShowPrice}} · {{$t.Price}} €{{end}}{{if $t.Returnable}} · {{t "Rücknahme"}}{{end}}</span>
+    <span class="bmk-meta">{{$t.Number}} · {{if $t.Out}}{{t "nicht vorrätig"}}{{else}}{{$t.QtyText}} {{$t.Unit}}{{end}}{{if $k.ShowPrice}} · {{$t.Price}} €{{end}}{{if $t.Returnable}} · {{t "Rückgabeartikel"}}{{end}}</span>
   </label>
   <div class="bmk-qty"><button type="button" class="bmk-step" data-bmk-dec hidden aria-label="{{t "weniger"}}">–</button>
     <input id="f-{{$t.ID}}" class="form-input bmk-in" name="{{$t.Key}}" value="{{$t.Value}}" inputmode="decimal"{{if $t.Out}} disabled{{end}} aria-label="{{t "Menge"}} {{$t.Name}}" data-max="{{$t.QtyText}}">

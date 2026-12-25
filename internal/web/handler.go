@@ -954,6 +954,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/bm/correct", h.BMCorrectWeb)                 // Person, Kostenstelle, Anlage berichtigen (bm_correct.go)
 	r.Post("/bm/move", h.BMMoveWeb)                       // Zugang/Abgang ohne Person
 	r.Post("/bm/point", h.BMPointWeb)                     // Ausgabestelle ein/aus
+	r.Post("/bm/loan/extend", h.BMLoanExtendWeb)          // Rückgabedatum verlängern (bm_loan.go)
+	r.Post("/bm/loan/loss", h.BMLoanLossWeb)              // Bruch oder Schwund ausbuchen
+	r.Post("/bm/loan/revoke", h.BMLoanRevokeWeb)          // Ausbuchung aufheben
+	r.Post("/bm/responsible", h.BMResponsibleWeb)         // verantwortliche Person der Ausgabestelle
 	r.Post("/bm/part/{id}/returnable", h.BMReturnableWeb) // Haken „Rücknahme“
 	r.Post("/bm/store", h.BMStoreWeb)                     // Terminal-Lager festlegen (bm_terminal.go)
 	r.Post("/bm/store/delete", h.BMStoreDeleteWeb)        // Terminal-Lager aufheben

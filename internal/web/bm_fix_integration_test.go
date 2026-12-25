@@ -81,13 +81,16 @@ func TestBMReturnPerStoreAtIssuePrice(t *testing.T) {
 	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", issue, b.issueForm(b.pointA, b.partRet, "2"))); er != "" {
 		t.Fatal(er)
 	}
+	b.asOld(t)
 	b.e.exec(`UPDATE spare_parts SET price = 4 WHERE id = $1::uuid`, b.partRet)
 	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", issue, b.issueForm(b.pointA, b.partRet, "2"))); er != "" {
 		t.Fatal(er)
 	}
+	b.asOld(t)
 	if _, er := redirectMsg(t, b.post(b.issuerB, "/bm/issue", issue, b.issueForm(b.pointB, b.partRet, "1"))); er != "" {
 		t.Fatal(er)
 	}
+	b.asOld(t)
 	retForm := func(node, qty string) url.Values {
 		return url.Values{"tab": {"rueckgabe"}, "stelle": {node}, "person": {b.person}, "r_" + b.partRet + "|" + b.kst + "|": {qty}}
 	}
@@ -139,6 +142,7 @@ func TestBMReturnRoundingNetZero(t *testing.T) {
 	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", b.h.BMBookWeb(inventory.BMIssue), b.issueForm(b.pointA, b.partRet, "1"))); er != "" {
 		t.Fatal(er)
 	}
+	b.asOld(t)
 	ret := b.h.BMBookWeb(inventory.BMReturn)
 	for i := 0; i < 4; i++ {
 		f := url.Values{"tab": {"rueckgabe"}, "stelle": {b.pointA}, "person": {b.person}, "r_" + b.partRet + "|" + b.kst + "|": {"0,25"}}
@@ -520,6 +524,7 @@ func TestBMReturnRoundingBoundary(t *testing.T) {
 	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", b.h.BMBookWeb(inventory.BMIssue), b.issueForm(b.pointA, b.partRet, "1"))); er != "" {
 		t.Fatal(er)
 	}
+	b.asOld(t)
 	ret := b.h.BMBookWeb(inventory.BMReturn)
 	for i, q := range []string{"0,009", "0,091", "0,9"} {
 		f := url.Values{"tab": {"rueckgabe"}, "stelle": {b.pointA}, "person": {b.person}, "r_" + b.partRet + "|" + b.kst + "|": {q}}

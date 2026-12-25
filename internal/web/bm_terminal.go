@@ -617,8 +617,11 @@ func (h *Handler) BMPersonWeb(w http.ResponseWriter, r *http.Request) {
 		for k, v := range bmPlaceSel(r.Form) {
 			keep.Set(k, v)
 		}
+		for k, v := range bmDues(r.Form) {
+			keep[k] = []string{v}
+		}
 	}
-	if karte :=truncateRunes(strings.TrimSpace(r.FormValue("karte")), 60); karte != "" {
+	if karte := truncateRunes(strings.TrimSpace(r.FormValue("karte")), 60); karte != "" {
 		// Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go)
 		out := h.checkCard(r, karte, "bm-person")
 		if !out.OK || out.User == nil || out.User.IsSystemUser {

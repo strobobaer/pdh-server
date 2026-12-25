@@ -354,7 +354,7 @@ func TestBMKioskCostCenterFromInfra(t *testing.T) {
 	before = k.stock(k.partCons, k.pointA)
 	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form("", ""))); !strings.Contains(er, "Kostenstelle oder eine Anlage") || k.stock(k.partCons, k.pointA) != before {
 		t.Errorf("ohne alles: %q", er)
-	}	// Handwahl ohne Anlage
+	} // Handwahl ohne Anlage
 	if _, er := redirectMsg(t, k.post(k.issuer, "/bm/issue", issue, form("", k.kst))); er != "" || lastCC() != k.kst {
 		t.Errorf("Handwahl: %q gebucht %s", er, lastCC())
 	}

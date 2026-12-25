@@ -31,6 +31,7 @@ func TestBMStornoReport(t *testing.T) {
 		if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", issue, b.issueForm(b.pointA, b.partRet, q))); er != "" {
 			t.Fatal(er)
 		}
+		b.asOld(t)
 	}
 	var move string
 	b.e.must(b.e.pool.QueryRow(b.e.ctx, `SELECT movement_id::text FROM bm_issues WHERE person_id = $1::uuid AND qty = 2`, b.person).Scan(&move))
@@ -73,6 +74,7 @@ func TestBMCorrectRoute(t *testing.T) {
 	if _, er := redirectMsg(t, b.post(b.issuer, "/bm/issue", b.h.BMBookWeb(inventory.BMIssue), b.issueForm(b.pointA, b.partRet, "2"))); er != "" {
 		t.Fatal(er)
 	}
+	b.asOld(t)
 	current := func() (id, person string) {
 		e.must(e.pool.QueryRow(e.ctx, `SELECT id::text, person_id::text FROM bm_issues_valid WHERE part_id = $1::uuid`, b.partRet).Scan(&id, &person))
 		return

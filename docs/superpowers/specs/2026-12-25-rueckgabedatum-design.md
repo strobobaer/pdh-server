@@ -1,6 +1,6 @@
 # Entwurf: Rückgabedatum bei Betriebsmitteln
 
-Stand 25.12.2026 – **zur Bestätigung**. Grundlage sind deine Entscheidungen vom 14.12.2026.
+Stand 25.12.2026 – **bestätigt 25.12.2026**. Grundlage sind deine Entscheidungen vom 14.12.2026.
 
 ## Worum es geht
 

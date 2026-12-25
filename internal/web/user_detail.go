@@ -16,6 +16,7 @@ import (
 	"pdh/internal/core/rbac"
 	"pdh/internal/core/users"
 	"pdh/internal/integrations/nextcloud"
+	"pdh/internal/modules/inventory"
 )
 
 // Benutzer-Detailseite (/users/{id}) mit Reitern: Uebersicht, Stammdaten,
@@ -31,7 +32,7 @@ type userMaster struct {
 	EntryDate, ExitDate, Notes                          string
 	BrokerTickets, BrokerFaults                         bool
 	BrokerTasks, BrokerMaintenance                      bool
-	BrokerMail                                          bool // Haken „Broker für E-Mail-Eingang“ (mailin.go, Migration 446)
+	BrokerMail                                          bool              // Haken „Broker für E-Mail-Eingang“ (mailin.go, Migration 446)
 	TerminalInfraID, TerminalInfraPath                  string            // Standort des Terminals (Systembenutzer)
 	LeitstandID, LeitstandName                          string            // direkt gewählter Leitstand des Terminals
 	LiveTranslate                                       bool              // Live-Übersetzung (live_translate.go)
@@ -72,6 +73,8 @@ type UserDetailData struct {
 	SSOSelf, SSOFresh                                       bool           // eigenes Konto; Sitzung frisch genug ohne Kennwortabfrage (sso_reauth.go)
 	SSOExpect                                               []ssoExpectRow // Vormerkungen je Anbieter (nur mit system.sso)
 	Tab, Message, Error                                     string
+	LoanSum                                                 string // offene Leihen (Betriebsmittel)
+	Loans                                                   []bmLoanRow
 	User                                                    UserView
 	Master                                                  userMaster
 	Private                                                 userPrivate
@@ -109,8 +112,8 @@ type UserDetailData struct {
 	QualWarn                                                int
 	QualKinds                                               interface{}
 	CanMakeAdmin                                            bool
-	Extra                                                   ExtraCard      // Reiter „Zusatzrolle“ (extra_role.go)
-	HomeDeptReauth                                          bool           // Stammabteilung eines Administrators: Kennwort-Bestätigung nötig (admin_home_gate.go)
+	Extra                                                   ExtraCard // Reiter „Zusatzrolle“ (extra_role.go)
+	HomeDeptReauth                                          bool      // Stammabteilung eines Administrators: Kennwort-Bestätigung nötig (admin_home_gate.go)
 	CanDeactivate                                           bool
 	CanNextcloud                                            bool           // Knopf „Nextcloud-Konto anlegen“ (nextcloud_account.go)
 	NextcloudAdmin                                          bool           // Kennzeichen „Administrator in Nextcloud“ (nextcloud_sync.go)
@@ -267,6 +270,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Departments = h.departmentNames(ctx)
 	d.Extra = h.extraCard(r, id)
+	d.LoanSum, d.Loans = h.bmLoanCard(r, inventory.BMLoanFilter{Person: id})
 	d.Groups = h.userGroups(ctx, d.User.ID)
 	d.User.AvatarURL = h.userAvatarURL(ctx, d.User.ID)
 	if d.CanAccount {

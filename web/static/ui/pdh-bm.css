@@ -83,3 +83,6 @@ nav.tabs .tab.active{border-color:var(--accent);background:var(--info-soft);font
   .bmk-actions>.bmk-btn{flex:1}
   .bmk-mode{min-height:96px;padding:var(--sp-4)}
 }
+/* Reiter „Geliehen“: überfällige Leihen (bm.gohtml) */
+.bm-overdue td{color:var(--err)}
+tr[aria-current="true"] td{background:var(--info-soft)}

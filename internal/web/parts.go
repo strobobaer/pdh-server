@@ -505,6 +505,8 @@ type PartMaster struct {
 	InfraID, InfraName, BuyerID, BuyerName                      string
 	StatusKey, StatusLabel, StatusClass                         string
 	CreatedAt, UpdatedAt                                        string
+	BMKind                                                      string // Betriebsmittel-Art (bm_loan.go)
+	LoanDays                                                    int    // übliche Leihdauer, 0 = keine
 }
 
 // fmt-Helfer fuer Templates (Komma statt Punkt)
@@ -575,6 +577,10 @@ type PartDetailData struct {
 	CanCardActions bool
 	CanBook        bool
 	Contracts      []contractView
+	// Betriebsmittel: Art pflegen; offene Leihen (Summe für alle, Zeilen nach bm_loan.go)
+	CanBMKind bool
+	LoanSum   string
+	Loans     []bmLoanRow
 }
 
 var movementTypeLabels = map[string]string{
@@ -595,6 +601,7 @@ func movementLabel(typ string, transfer bool) string {
 func (h *Handler) loadPartMaster(ctx context.Context, id string) (PartMaster, error) {
 	var p PartMaster
 	var desc string
+	var returnable, consumable bool
 	var created, updated time.Time
 	err := h.db.QueryRow(ctx, `
 		SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.description, ''), COALESCE(sp.category, ''), sp.unit,
@@ -604,7 +611,7 @@ func (h *Handler) loadPartMaster(ctx context.Context, id string) (PartMaster, er
 		       COALESCE((SELECT SUM(rv.qty) FROM spare_part_reservations rv WHERE rv.part_id = sp.id), 0)::float8,
 		       COALESCE(sp.infrastructure_id::text, ''), COALESCE(i.name, ''),
 		       COALESCE(sp.buyer_id::text, ''), COALESCE(TRIM(bu.first_name || ' ' || bu.last_name), ''),
-		       sp.created_at, sp.updated_at
+		       sp.created_at, sp.updated_at, sp.returnable, sp.bm_consumable, COALESCE(sp.loan_days, 0)
 		FROM spare_parts sp
 		LEFT JOIN business_partners mf ON mf.id = sp.manufacturer_id
 		LEFT JOIN infrastructure i ON i.id = sp.infrastructure_id
@@ -612,10 +619,11 @@ func (h *Handler) loadPartMaster(ctx context.Context, id string) (PartMaster, er
 		WHERE sp.id = $1::uuid`, id).Scan(&p.ID, &p.PartNumber, &p.Name, &desc, &p.Category, &p.Unit,
 		&p.ManufacturerID, &p.ManufacturerName, &p.ManufacturerLegacy, &p.ManufacturerPart, &p.EAN,
 		&p.MinQty, &p.CriticalQty, &p.ReorderQty, &p.Price, &p.StockQty, &p.ReservedQty,
-		&p.InfraID, &p.InfraName, &p.BuyerID, &p.BuyerName, &created, &updated)
+		&p.InfraID, &p.InfraName, &p.BuyerID, &p.BuyerName, &created, &updated, &returnable, &consumable, &p.LoanDays)
 	if err != nil {
 		return p, err
 	}
+	p.BMKind = bmKindOf(returnable, consumable)
 	p.Description, p.ImageURL = splitPartImage(desc)
 	p.StatusKey, p.StatusLabel, p.StatusClass = partStatus(p.StockQty, p.MinQty, p.CriticalQty)
 	p.CreatedAt, p.UpdatedAt = created.Local().Format("02.01.2006"), updated.Local().Format("02.01.2006 15:04")
@@ -670,6 +678,8 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 		sc = stockScope{}
 	}
 	data.CanPurchasing = data.CanEdit || data.CanPartners
+	data.CanBMKind = h.hasPermRec(r, "bm.admin", "part", id)
+	data.LoanSum, data.Loans = h.bmLoanCard(r, inventory.BMLoanFilter{Part: id})
 	if data.Tab == "" {
 		data.Tab = "overview"
 	}
@@ -1087,12 +1097,30 @@ func (h *Handler) PartMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Betriebsmittel-Art nur mit „Betriebsmittel verwalten“; ohne Feld bleibt sie, wie sie ist
+	n.BMKind, n.LoanDays = old.BMKind, old.LoanDays
+	var returnable, consumable bool
+	if art := v("bm_art"); art != "" && h.hasPermRec(r, "bm.admin", "part", id) {
+		if returnable, consumable, n.LoanDays, err = bmKindValues(art, v("loan_days")); err != nil {
+			partRedirect(w, r, id, "master", "", err)
+			return
+		}
+		n.BMKind = art
+	}
+
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		partRedirect(w, r, id, "master", "", err)
 		return
 	}
 	defer tx.Rollback(ctx)
+	if n.BMKind != old.BMKind || n.LoanDays != old.LoanDays {
+		if _, err = tx.Exec(ctx, `UPDATE spare_parts SET returnable = $2, bm_consumable = $3, loan_days = NULLIF($4::int, 0) WHERE id = $1::uuid`,
+			id, returnable, consumable, n.LoanDays); err != nil {
+			partRedirect(w, r, id, "master", "", err)
+			return
+		}
+	}
 	if _, err = tx.Exec(ctx, `
 		UPDATE spare_parts SET part_number=$1, name=$2, category=$3, unit=$4, description=$5,
 		       manufacturer_id=NULLIF($6, '')::uuid, manufacturer_part=$7, min_qty=$8, critical_qty=$9, reorder_qty=$10,
@@ -1145,6 +1173,8 @@ func (h *Handler) logPartChanges(ctx context.Context, r *http.Request, id string
 		{"Preis", formatEuro(old.Price), formatEuro(n.Price)},
 		{"Hersteller", old.ManufacturerID, n.ManufacturerID}, {"Anlage", old.InfraID, n.InfraID},
 		{"Einkäufer", old.BuyerID, n.BuyerID},
+		{"Betriebsmittel-Art", bmKindLabel(old.BMKind), bmKindLabel(n.BMKind)},
+		{"Leihdauer (Tage)", strconv.Itoa(old.LoanDays), strconv.Itoa(n.LoanDays)},
 	}
 	u := getUser(r)
 	for _, c := range changes {
