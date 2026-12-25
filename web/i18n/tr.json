@@ -6948,5 +6948,12 @@
  "Zum Aufheben ist ein Grund Pflicht": "Geri almak için gerekçe zorunlu",
  "Bruch/Schwund (verrechnet)": "Kırılma/kayıp (yansıtıldı)",
  "Bruch/Schwund (ohne Verrechnung)": "Kırılma/kayıp (ücretsiz)",
- "Das Teil ist kein Rückgabeartikel": "Parça iade edilecek ürün değil"
+ "Das Teil ist kein Rückgabeartikel": "Parça iade edilecek ürün değil",
+ "Die Buchungen konnten nicht geladen werden. Bitte erneut versuchen.": "Kayıtlar yüklenemedi. Lütfen tekrar deneyin.",
+ "Keine Buchungen.": "Kayıt yok.",
+ "ausgegeben": "verilen",
+ "zurück": "iade",
+ "Bruch/Schwund": "Kırılma/kayıp",
+ "Es werden die neuesten 500 Buchungen gezeigt.": "En yeni 500 kayıt gösteriliyor.",
+ "Buchungen anderer Personen siehst du einzeln nur mit dem Ausgaberecht an der Ausgabestelle.": "Başkalarının tekil kayıtlarını yalnızca dağıtım noktasında verme yetkisiyle görürsünüz."
 }

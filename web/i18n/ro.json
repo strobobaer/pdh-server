@@ -6948,5 +6948,12 @@
  "Zum Aufheben ist ein Grund Pflicht": "Pentru anulare este obligatoriu un motiv",
  "Bruch/Schwund (verrechnet)": "Spargere/pierdere (imputat)",
  "Bruch/Schwund (ohne Verrechnung)": "Spargere/pierdere (fără imputare)",
- "Das Teil ist kein Rückgabeartikel": "Piesa nu este articol returnabil"
+ "Das Teil ist kein Rückgabeartikel": "Piesa nu este articol returnabil",
+ "Die Buchungen konnten nicht geladen werden. Bitte erneut versuchen.": "Înregistrările nu au putut fi încărcate. Încercați din nou.",
+ "Keine Buchungen.": "Nicio înregistrare.",
+ "ausgegeben": "eliberat",
+ "zurück": "returnat",
+ "Bruch/Schwund": "Spargere/pierdere",
+ "Es werden die neuesten 500 Buchungen gezeigt.": "Se afișează cele mai noi 500 de înregistrări.",
+ "Buchungen anderer Personen siehst du einzeln nur mit dem Ausgaberecht an der Ausgabestelle.": "Vedeți individual înregistrările altor persoane doar cu dreptul de eliberare la punctul de eliberare."
 }

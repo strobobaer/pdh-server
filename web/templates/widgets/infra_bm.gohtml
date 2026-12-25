@@ -1,0 +1,15 @@
+{{/* Reiter „Betriebsmittel“ am Anlagenstamm (infra_bm_tab.go) */}}
+{{define "infra-bm"}}{{if .Err}}<p class="ip-err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Err}}</p>{{else if not .Sums}}<p class="rec-sub">{{t "Keine Buchungen."}}</p>{{else}}
+<div style="overflow-x:auto"><table>
+  <thead><tr><th>{{t "Artikel"}}</th><th>{{t "ausgegeben"}}</th><th>{{t "zurück"}}</th><th>{{t "Bruch/Schwund"}}</th><th>{{t "Kosten"}}</th></tr></thead>
+  <tbody>{{range .Sums}}<tr><td>{{.Part}}</td><td>{{.Issued}} {{.Unit}}</td><td>{{.Returned}} {{.Unit}}</td><td>{{.Lost}} {{.Unit}}</td><td>{{.Cost}} €</td></tr>{{end}}
+  <tr><td colspan="4"><b>{{t "Kosten gesamt"}}</b></td><td><b>{{.Total}} €</b></td></tr></tbody>
+</table></div>
+<h4>{{t "Einzelbuchungen"}}</h4>
+{{if .Rows}}<div style="overflow-x:auto"><table>
+  <thead><tr><th>{{t "Datum"}}</th><th>{{t "Art"}}</th><th>{{t "Person"}}</th><th>{{t "Artikel"}}</th><th>{{t "Menge"}}</th><th>{{t "Kosten"}}</th></tr></thead>
+  <tbody>{{range .Rows}}<tr><td>{{.At}}</td><td>{{t .Kind}}</td><td>{{.Person}}</td><td>{{.Part}}{{if .Plant}}<div class="rec-sub">{{.Plant}}</div>{{end}}</td><td>{{.Qty}} {{.Unit}}</td><td>{{.Cost}} €</td></tr>{{end}}</tbody>
+</table></div>{{end}}
+{{if .Capped}}<p class="rec-sub">{{t "Es werden die neuesten 500 Buchungen gezeigt."}}</p>{{end}}
+{{if .Hidden}}<p class="rec-sub">{{t "Buchungen anderer Personen siehst du einzeln nur mit dem Ausgaberecht an der Ausgabestelle."}}</p>{{end}}
+{{end}}{{end}}

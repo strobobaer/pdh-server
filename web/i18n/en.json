@@ -6948,5 +6948,12 @@
  "Zum Aufheben ist ein Grund Pflicht": "A reason is required to reverse",
  "Bruch/Schwund (verrechnet)": "Breakage/loss (charged)",
  "Bruch/Schwund (ohne Verrechnung)": "Breakage/loss (no charge)",
- "Das Teil ist kein Rückgabeartikel": "The part is not a returnable item"
+ "Das Teil ist kein Rückgabeartikel": "The part is not a returnable item",
+ "Die Buchungen konnten nicht geladen werden. Bitte erneut versuchen.": "The bookings could not be loaded. Please try again.",
+ "Keine Buchungen.": "No bookings.",
+ "ausgegeben": "issued",
+ "zurück": "returned",
+ "Bruch/Schwund": "Breakage/loss",
+ "Es werden die neuesten 500 Buchungen gezeigt.": "The latest 500 bookings are shown.",
+ "Buchungen anderer Personen siehst du einzeln nur mit dem Ausgaberecht an der Ausgabestelle.": "You see other people's individual bookings only with the issue right at the issue point."
 }
