@@ -19,25 +19,42 @@ import (
 
 // formInstPDF zeichnet das PDF. answers sind schon auf sichtbare Felder beschränkt.
 func (h *Handler) formInstPDF(ctx context.Context, q document.Q, fi *formInst, answers map[string]any, atts []fiAtt, signs []fiSign, at time.Time, byName string) ([]byte, error) {
-	tmp, err := os.MkdirTemp("", "pdh-form-")
+	tpl, data, st, cleanup, err := h.formInstPrint(ctx, q, fi, answers, atts, signs, at, byName)
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(tmp)
+	defer cleanup()
+	return h.renderPrint(ctx, q, tpl, data, st, protocol.RenderOptions{CreationDate: at}, "")
+}
+
+// formInstPrint stellt Vorlage, Daten und Stempel aus dem gespeicherten Stand zusammen (PDF, Word, Excel). cleanup
+// entfernt die Bilddateien, die dafür angelegt wurden.
+func (h *Handler) formInstPrint(ctx context.Context, q document.Q, fi *formInst, answers map[string]any, atts []fiAtt, signs []fiSign,
+	at time.Time, byName string) (tpl protocol.Template, data protocol.Data, st protocol.Stamp, cleanup func(), err error) {
+	tmp, err := os.MkdirTemp("", "pdh-form-")
+	if err != nil {
+		return
+	}
+	cleanup = func() { os.RemoveAll(tmp) }
+	defer func() {
+		if err != nil {
+			cleanup()
+		}
+	}()
 	paths := map[string]string{}
 	for _, a := range atts {
-		var data []byte
+		var img []byte
 		var ct string
-		if err := q.QueryRow(ctx, `SELECT data, content_type FROM form_attachments WHERE id = $1::uuid AND instance_id = $2::uuid`, a.ID, fi.ID).Scan(&data, &ct); err != nil {
-			return nil, err
+		if err = q.QueryRow(ctx, `SELECT data, content_type FROM form_attachments WHERE id = $1::uuid AND instance_id = $2::uuid`, a.ID, fi.ID).Scan(&img, &ct); err != nil {
+			return
 		}
 		ext := ".jpg"
 		if ct == "image/png" {
 			ext = ".png"
 		}
 		p := filepath.Join(tmp, a.ID+ext)
-		if err := os.WriteFile(p, data, 0o600); err != nil {
-			return nil, err
+		if err = os.WriteFile(p, img, 0o600); err != nil {
+			return
 		}
 		paths[a.ID] = p
 	}
@@ -56,6 +73,7 @@ func (h *Handler) formInstPDF(ctx context.Context, q document.Q, fi *formInst, a
 			}
 		case protocol.ElInNumber:
 			if f, ok := v.(float64); ok {
+				a.Number = &f
 				a.Text = strings.ReplaceAll(fmt.Sprintf("%g", f), ".", ",")
 				if in.Unit != "" {
 					a.Text += " " + in.Unit
@@ -89,22 +107,22 @@ func (h *Handler) formInstPDF(ctx context.Context, q document.Q, fi *formInst, a
 		}
 		out[in.Key] = a
 	}
-	tpl, err := fi.Def.ProtocolTemplate("doc-"+fi.DocNumber, protocol.Kind(document.KindFormFill), fi.DocName)
+	tpl, err = fi.Def.ProtocolTemplate("doc-"+fi.DocNumber, protocol.Kind(document.KindFormFill), fi.DocName)
 	if err != nil {
-		return nil, err
+		return
 	}
 	ds, err := h.docStampFor(ctx, fi.DocID, fi.Rev)
 	if err != nil {
-		return nil, err
+		return
 	}
-	st := protocol.Stamp{Number: fi.DocNumber, Version: fi.Rev, Doc: ds}
+	st = protocol.Stamp{Number: fi.DocNumber, Version: fi.Rev, Doc: ds}
 	if ds != nil {
 		st.ReleasedBy, st.ReleasedAt = ds.ReleasedBy, ds.ReleasedAt
 	}
-	data := protocol.Data{Answers: out, Fields: map[string]string{
+	data = protocol.Data{Answers: out, Fields: map[string]string{
 		"title": fi.DocName, "subject": fi.DocName, "date": at.In(time.Local).Format("02.01.2006"), "ref": fi.RefLabel, "person": byName,
 	}, Tables: map[string]protocol.Table{}}
-	return h.renderPrint(ctx, q, tpl, data, st, protocol.RenderOptions{CreationDate: at}, "")
+	return
 }
 
 // formInstFile legt die Kopie des PDFs unter „Dokumente“ des Bezugs ab (in der Transaktion). Gibt die Datei zurück,

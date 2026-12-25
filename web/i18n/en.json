@@ -7167,5 +7167,9 @@
  "Den Zugang bekommt ein Programm auf diesem Rechner:": "A program on this computer gets the access:",
  "Welches Programm das ist, kann das PDH nicht prüfen. Gib nur frei, wenn du das Verbinden selbst gerade gestartet hast.": "PDH cannot verify which program this is. Only approve if you have just started the connection yourself.",
  "Lesen ist immer dabei: Das Programm sieht, was du im PDH sehen darfst – nie mehr.": "Reading is always included: the program sees what you may see in PDH – never more.",
- "Was das Programm abfragt, kann an den Anbieter seines KI-Dienstes gehen.": "What the program queries may go to the provider of its AI service."
+ "Was das Programm abfragt, kann an den Anbieter seines KI-Dienstes gehen.": "What the program queries may go to the provider of its AI service.",
+  "Dieses Dateiformat gibt es nicht.": "This file format does not exist.",
+  "Die Datei konnte gerade nicht erzeugt werden.": "The file could not be created right now.",
+  "Erst ein Protokoll öffnen.": "Open a protocol first.",
+  "Arbeitsschein als Datei zum Bearbeiten": "Work order slip as an editable file"
 }

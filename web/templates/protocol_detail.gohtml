@@ -56,7 +56,9 @@
 {{end}}
 
 <div class="card proto-preview">
-  <p><a href="/protocols/{{.ID}}/pdf" target="_blank" rel="noopener"><i class="ti ti-file-type-pdf"></i> {{t "PDF öffnen"}}</a></p>
+  <p><a href="/protocols/{{.ID}}/pdf" target="_blank" rel="noopener"><i class="ti ti-file-type-pdf"></i> {{t "PDF öffnen"}}</a>{{if .NewFrame}}
+    · <a href="/protocols/{{.ID}}/pdf?datei=word" download><i class="ti ti-file-type-docx"></i> Word</a>
+    · <a href="/protocols/{{.ID}}/pdf?datei=excel" download><i class="ti ti-file-type-xls"></i> Excel</a>{{end}}</p>
   <iframe src="/protocols/{{.ID}}/pdf" title="{{t "Vorschau"}} {{.Number}}" loading="lazy"></iframe>
 </div>
 {{end}}

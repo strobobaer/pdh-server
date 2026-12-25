@@ -376,6 +376,10 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 	if pf := rec.PrintForm; pf.Arg != "" { // Arbeitsschein (D8): ohne „Formulare drucken“ ausgegraut mit Grund
 		out = append(out, gate(ribbonItem{Key: "rec-workform", Label: tr(b.Lang, "Arbeitsschein"), Icon: "ti-file-type-pdf", Href: pf.Arg, Blank: true,
 			Tip: tr(b.Lang, "Arbeitsschein als PDF")}, pf))
+		for _, x := range officeChoices {
+			out = append(out, gate(ribbonItem{Key: "rec-workform-" + x.Kind, Label: x.Label, Icon: x.Icon, Href: pf.Arg + "?" + officeParam + "=" + x.Kind,
+				Blank: true, Tip: tr(b.Lang, "Arbeitsschein als Datei zum Bearbeiten")}, pf))
+		}
 	}
 	switch k.Key { // endgültig löschen gibt es im Web nur für Wartung und Rüstzeit (Bereichsadministrator)
 	case "maintenance", setupRef:

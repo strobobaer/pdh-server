@@ -375,7 +375,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.426 (Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.428 (Export Word/Excel, KI-Zugang; davor Firmenkopf, Wochenbericht und Vorgangsplanung; davor Generalüberholung Teil 1; davor Logs Zusatzdienste, Projektmodus-Schalter sichtbar, Prüfliste alte Editoren; davor Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf, Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.413 (25.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): VMs aus.
@@ -394,18 +394,16 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst prüfen, was schon gebaut ist.
 
-0a. **Firmenkopf und Fuß, Export Word/Excel** (Entwurf `2026-12-25-firmenkopf-fuss-design.md`, bestätigt 25.12.2026):
-    Kopf/Fuß mit 0.82.426 gebaut (offen: Browserprüfung neuer Rahmen); Export nach Word und Excel folgt, vor D9d.
-0. **Generalüberholung** (Entwurf `2026-12-25-generalueberholung-design.md`, **bestätigt 25.12.2026** samt den vier
-   Empfehlungen): drei Versionen – Verbindung Wartung–Projekt, Budget, Ressourcen; Bau nach den laufenden Paketen.
+0a. **Firmenkopf und Fuß, Export Word/Excel:** mit 0.82.426 und 0.82.428 gebaut; offen Browserprüfung (neuer Rahmen, Fluent, dunkel, Breiten).
+0. **Generalüberholung** (Entwurf `2026-12-25-generalueberholung-design.md`, bestätigt): Teil 1 mit 0.82.424 gebaut; offen Teil 2 Budget und
+    Teil 3 Ressourcen, je eigene Version.
 1. **D9d** Ausfüllformulare: Terminal gebaut. Server-Schnittstelle und App **freigegeben (Anwender 25.12.2026),
    Bau nach der Generalüberholung**, mit den drei Empfehlungen aus `2026-12-24-d9d-terminal-offline-design.md`
    (Terminal-Kachel aus, eigenes App-Recht, Serverzeit bei Offline-Unterschrift).
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
-4. **KI-Zugang** (0.82.426: Verbinden über die Anmeldung und Vorgänge bearbeiten gebaut): offen Sicherheitsprüfung
-   (Claude und Codex) vor dem Merge, Abnahme mit claude.ai, Passkeys, Einrichten (Paket 3), Wartung/Material/Zeiten
-   (Paket 4), Titel und Priorität bei Tickets und Störungen (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`).
+4. **KI-Zugang** (0.82.427): Anmeldung und Vorgänge gebaut. Offen: „Einrichten“, Wartung/Material/Zeiten (eigener Entwurf), Passkeys,
+    Löschen (Entscheidung Anwender), Abnahme mit claude.ai.
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter (offene Wege geschlossen). Offen: Teil C (Übergabe-Assistent,
    Wartungspläne ruhen, Menüband-Gruppe „Projekt“), Handbuch-Skizze, Browserprüfung.
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
