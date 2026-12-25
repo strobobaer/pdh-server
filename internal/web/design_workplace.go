@@ -292,8 +292,8 @@ func (h *Handler) attachDesignFrame(r *http.Request, b *BaseData, d *designPageD
 	attachAreaFrame(b, f)
 }
 
-// buildDesignTree: Dokumentart → Dokument (nur Arten mit sichtbaren Dokumenten; die Zähler stehen im Arbeitsplatz). Ein Eintrag mit
-// Zeichenfläche öffnet sie in der Mitte; „Alter Editor“ sitzt am Eintrag (solange die alten Editoren nicht ausgeblendet sind).
+// buildDesignTree: Dokumentart → Dokument (nur Arten mit sichtbaren Dokumenten; die Zähler stehen im Arbeitsplatz). Ein Eintrag
+// öffnet die Übersicht des Dokuments (0.82.415), die Zeichenfläche erst der Stift; „Alter Editor“ sitzt am Eintrag (solange die alten Editoren nicht ausgeblendet sind).
 func buildDesignTree(lang string, docs []*document.Document, kind, sel string, rows map[string]designDocRow) treeView {
 	byKind := map[string][]*document.Document{}
 	for _, doc := range docs {
@@ -308,10 +308,7 @@ func buildDesignTree(lang string, docs []*document.Document, kind, sel string, r
 		g := areaGroup{ID: "k:" + string(p.Kind), Name: tr(lang, p.Label), Icon: "ti-palette", URL: designLink(string(p.Kind), "")}
 		for _, doc := range list {
 			l := treeLeaf{ID: doc.ID, Title: doc.Number + " " + doc.Name, URL: designLink(string(p.Kind), doc.ID), Icon: "ti-file", IconTone: "muted", Active: doc.ID == sel}
-			if row, ok := rows[doc.ID]; ok {
-				if row.Edit != "" {
-					l.URL = row.Edit
-				}
+			if row, ok := rows[doc.ID]; ok { // der Klick öffnet immer die Übersicht; bearbeitet wird über den Stift
 				if row.Old != "" {
 					l.Alt, l.AltTitle = row.Old, tr(lang, "Alter Editor")
 				}
@@ -356,10 +353,10 @@ func designPageActs(b *BaseData, d *designPageData, detail bool) pageActs {
 		slides = areaGate(b.Lang, ribbonItem{Key: "design-slides", Label: l("Infobildschirm"), Icon: "ti-slideshow"}, workAct{Why: permWhy(b.Lang, l("Folien des Infobildschirms gestalten"), false, nil)})
 	}
 	acts.Band = []ribbonGroup{{Label: l("Design"), Items: []ribbonItem{check}}}
-	if d != nil && d.Sel != nil { // das gewählte Dokument: in der Zeichenfläche (Mitte) oder im bisherigen Editor öffnen
+	if d != nil && d.Sel != nil { // das gewählte Dokument: Stift „Bearbeiten“ (Zeichenfläche, nur mit Recht) oder bisheriger Editor
 		var doc []ribbonItem
 		if d.Sel.Edit != "" {
-			doc = append(doc, ribbonItem{Key: "design-open", Label: l("Im Designer öffnen"), Icon: "ti-pencil", Href: d.Sel.Edit, Primary: true})
+			doc = append(doc, ribbonItem{Key: "design-open", Label: l("Bearbeiten"), Icon: "ti-edit", Href: d.Sel.Edit, Primary: true})
 		}
 		if d.Sel.Old != "" {
 			doc = append(doc, ribbonItem{Key: "design-old", Label: l("Alter Editor"), Icon: "ti-table", Href: d.Sel.Old, Tip: l("Dieses Dokument im bisherigen Editor öffnen")})

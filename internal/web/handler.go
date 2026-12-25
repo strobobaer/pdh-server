@@ -5343,6 +5343,21 @@ type RolesPageData struct {
 	RoleTrainings    map[string][]string // roleKey -> Pflichtschulungen
 	Notice, Error    string
 	Sel              string // gewählte Rolle (?rolle=, nur neuer Rahmen): die Matrix zeigt nur ihre Spalte
+	Editing          bool   // neuer Rahmen: der Stift (?edit=1) hat die Seite zum Bearbeiten geöffnet
+}
+
+// Open: die Eingaben sind bedienbar – klassisch immer, im neuen Rahmen erst nach dem Stift.
+func (d RolesPageData) Open() bool { return !d.NewFrame || d.Editing }
+
+// Defer: Bearbeiten im neuen Rahmen – gespeichert wird erst mit „Speichern“ im Menüband.
+func (d RolesPageData) Defer() bool { return d.NewFrame && d.Editing }
+
+// BackURL: die Übersicht zur Seite (ohne ?edit=1), mit der gewählten Rolle.
+func (d RolesPageData) BackURL() string {
+	if d.Sel == "" {
+		return "/admin/roles"
+	}
+	return "/admin/roles?rolle=" + url.QueryEscape(d.Sel)
 }
 
 // RoleColumn ist eine Rollen-Spalte der Berechtigungs-Matrix, angereichert
@@ -5488,6 +5503,7 @@ func (h *Handler) RolesPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	data.Editing = data.NewFrame && data.People != nil && data.People.Editing
 	h.render(w, "roles", data)
 }
 
@@ -5525,7 +5541,7 @@ func (h *Handler) RoleCreateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	level = h.clampRoleLevel(r, level)
 	if key == "" || label == "" {
-		http.Redirect(w, r, "/admin/roles?error="+url.QueryEscape("Schlüssel und Anzeigename ausfüllen"), http.StatusFound)
+		http.Redirect(w, r, "/admin/roles?edit=1&error="+url.QueryEscape("Schlüssel und Anzeigename ausfüllen"), http.StatusFound)
 		return
 	}
 	// Bereiche sind vorausgewählt, damit niemand versehentlich eine leere Leiste bekommt –
@@ -5537,7 +5553,7 @@ func (h *Handler) RoleCreateWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if _, err := h.rbac.CreateRole(r.Context(), key, label, level, areas...); err != nil {
-		http.Redirect(w, r, "/admin/roles?error="+url.QueryEscape("Rolle „"+label+"“ nicht angelegt – gibt es den Schlüssel „"+key+"“ schon?"), http.StatusFound)
+		http.Redirect(w, r, "/admin/roles?edit=1&error="+url.QueryEscape("Rolle „"+label+"“ nicht angelegt – gibt es den Schlüssel „"+key+"“ schon?"), http.StatusFound)
 		return
 	}
 	http.Redirect(w, r, "/admin/roles?notice="+url.QueryEscape("Rolle „"+label+"“ angelegt – jetzt unten in der Matrix die Rechte setzen"), http.StatusFound)

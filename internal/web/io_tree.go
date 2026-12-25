@@ -217,6 +217,7 @@ func (h *Handler) syncProfileBand(r *http.Request, b *BaseData, id string) ribbo
 	if p, err := h.syncStore().GetProfile(r.Context(), id); err == nil && p != nil {
 		state = p.State
 	}
+	editing := canEdit && r.URL.Query().Get("edit") == "1"
 	gate := func(it ribbonItem, ok bool, perm string) ribbonItem {
 		if !ok {
 			it.Post, it.Href, it.Confirm = "", "", ""
@@ -239,12 +240,21 @@ func (h *Handler) syncProfileBand(r *http.Request, b *BaseData, id string) ribbo
 		items = append(items, gate(ribbonItem{Key: "sync-arm", Label: label, Icon: "ti-bolt", Post: base + "/arm-web", Primary: true,
 			Tip: l("Vor dem ersten Scharfschalten zeigt das PDH, was der erste Lauf anlegen würde")}, canRun, permSyncRun))
 	}
+	// ändernde Tasten: ohne den Stift grau (gate leert Ziel und Rückfrage)
+	change := func(it ribbonItem, ok bool, perm string) ribbonItem {
+		it = gate(it, ok, perm)
+		if ok && !editing {
+			it.Post, it.Href, it.Confirm = "", "", ""
+			it.Why = l("Erst „Bearbeiten“ (Stift) wählen.")
+		}
+		return it
+	}
 	items = append(items,
-		gate(ribbonItem{Key: "sync-interval", Label: l("Takt ändern"), Icon: "ti-clock", Href: base + "?tab=ops#sy-interval",
+		change(ribbonItem{Key: "sync-interval", Label: l("Takt ändern"), Icon: "ti-clock", Href: base + "?tab=ops&edit=1#sy-interval",
 			Tip: l("Wie oft der Abgleich hereinholt (Minuten)")}, canEdit, permSyncEdit),
 		gate(ribbonItem{Key: "sync-ops", Label: l("Betrieb"), Icon: "ti-activity", Href: base + "?tab=ops",
 			Tip: l("Zustand, Warteliste und Läufe des Profils")}, true, ""),
-		gate(ribbonItem{Key: "sync-delete", Label: l("Profil löschen"), Icon: "ti-trash", Post: base + "/delete-web",
+		change(ribbonItem{Key: "sync-delete", Label: l("Profil löschen"), Icon: "ti-trash", Post: base + "/delete-web",
 			Confirm: l("Profil löschen? Zuordnungen, Verknüpfungen, Warteliste und Läufe werden entfernt. Tickets und Störmeldungen im PDH und alle Daten im Fremdsystem bleiben."),
 			Tip:     l("Das Profil mit seinen Zuordnungen und Läufen entfernen")}, canDel, permSyncAdmin))
 	return ribbonGroup{Label: l("Profil"), Items: items}
@@ -262,23 +272,43 @@ func (h *Handler) attachSyncFrame(r *http.Request, b *BaseData, rows []SyncListR
 		tpl = tplDetail
 	}
 	acts := pageActs{Std: defaultStd(b, tpl)}
-	neu := stdItem{Label: l("Neues Profil"), Arg: "show:sy-new-name"}
-	if sel != "" {
-		neu = stdItem{Label: l("Neues Profil"), Href: "/sync#sy-new-name"}
-	}
+	neu := stdItem{Label: l("Neues Profil"), Href: "/sync?neu=1#sy-new-name"}
 	if !canEdit {
 		neu = stdItem{Label: l("Neues Profil"), Why: stdNoRight(b, permSyncEdit)}
 	}
 	acts.Std.Item[stdNew] = neu
+	mayEdit := sel != "" && h.syncCan(r, permSyncEdit, sel)
+	editing := mayEdit && r.URL.Query().Get("edit") == "1"
+	overview := ""
 	if sel != "" {
-		acts.Std.Item[stdSave] = stdItem{Why: l("Gespeichert wird im Formular.")}
-		acts.Std.Item[stdCancel] = stdItem{Why: l("Gespeichert wird im Formular.")}
+		overview = "/sync/" + url.PathEscape(sel)
+		if tab := r.URL.Query().Get("tab"); syncTabs[tab] {
+			overview += "?tab=" + tab
+		}
+		if editing {
+			acts.Std.Item[stdSave] = stdItem{Why: l("Gespeichert wird im Formular.")} // stdSaveActive: frei, sobald geändert
+			acts.Std.Item[stdCancel] = stdItem{Href: overview}
+		} else {
+			why := l("Erst „Bearbeiten“ (Stift) wählen.")
+			acts.Std.Item[stdSave] = stdItem{Why: why}
+			acts.Std.Item[stdCancel] = stdItem{Why: why}
+		}
+	} else if canEdit && r.URL.Query().Get("neu") == "1" {
+		acts.Std.Item[stdCancel] = stdItem{Href: "/sync"}
 	}
 	acts.Band = []ribbonGroup{{Label: l("Abgleich"), Items: []ribbonItem{
 		{Key: "sync-imports", Label: l("Importe verwalten"), Icon: "ti-eraser", Href: "/sync/imports",
 			Tip: l("Importierte Vorgänge nach einem Fehlimport zurücknehmen")}}}}
 	if sel != "" {
 		acts.Band = append([]ribbonGroup{h.syncProfileBand(r, b, sel)}, acts.Band...)
+		if mayEdit && !editing { // ohne Recht kein Stift
+			href := overview + "?edit=1"
+			if strings.Contains(overview, "?") {
+				href = overview + "&edit=1"
+			}
+			g := &acts.Band[0]
+			g.Items = append([]ribbonItem{{Key: "sync-edit", Label: l("Bearbeiten"), Icon: "ti-edit", Href: href}}, g.Items...)
+		}
 	}
 	f := &areaFrame{Key: "sync", Acts: acts}
 	if areaTreeWanted(r, b) {

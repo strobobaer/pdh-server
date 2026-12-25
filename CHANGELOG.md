@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.415] – 2026-12-25
+
+### Geändert
+
+- **Rollen & Rechte**, **Abgleich-Profile** und Dokumente im **Design-Arbeitsplatz** öffnen in der neuen Oberfläche zuerst als Übersicht; bearbeitet wird über den Stift **Bearbeiten** im Menüband. So ändert niemand versehentlich Daten.
+- Bei **Rollen & Rechte** wird im Bearbeiten nichts mehr sofort gespeichert: **Speichern** im Menüband sichert alle Änderungen, **Abbrechen** verwirft sie.
+- Das Formular **Neues Profil** beim Abgleich erscheint erst nach **Neues Profil**.
+
 ## [0.82.411] – 2026-12-25
 
 ### Neu

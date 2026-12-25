@@ -25,7 +25,8 @@ func designEditActs(b *BaseData, k designEditKind, row designDocRow) pageActs {
 	acts := pageActs{Std: defaultStd(b, tplDetail)}
 	acts.Std.Item[stdNew] = stdItem{Why: l("Neue Dokumente legst du im Arbeitsplatz an.")}
 	acts.Std.Item[stdSave] = stdItem{Why: l("Gespeichert wird mit der Taste „Speichern“ in der Gruppe „Datei“.")}
-	acts.Std.Item[stdCancel] = stdItem{Why: l("Gespeichert wird mit der Taste „Speichern“ in der Gruppe „Datei“.")}
+	// zurück zur Übersicht des Dokuments; ungespeicherte Eingaben meldet der Designer selbst (beforeunload)
+	acts.Std.Item[stdCancel] = stdItem{Href: designLink("", row.ID)}
 
 	save := ribbonItem{Key: "design-save", Label: l("Speichern"), Icon: "ti-device-floppy", Action: "design-cmd", Arg: "save", Primary: true, Disabled: true,
 		Tip: l("Speichert das Dokument (frei, sobald etwas geändert ist)")}

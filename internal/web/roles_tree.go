@@ -128,6 +128,8 @@ func (h *Handler) attachRolesTree(r *http.Request, b *BaseData, sel string) {
 	if f.Role == nil && sel != "r:" { // unbekannte Rolle in der Adresse: nichts gewählt
 		f.Sel = "r:"
 	}
+	// ohne Rang an der gewählten Rolle gibt es nichts zu bearbeiten
+	f.Editing = r.URL.Query().Get("edit") == "1" && (f.Role == nil || f.Role.CanManage)
 	b.People = f
 }
 
@@ -137,26 +139,48 @@ func rolesGate(lang string, it ribbonItem, why string) ribbonItem {
 	return it
 }
 
-// rolesBandGroups: die Gruppe „Rolle“ – Neu, Rang ändern, Abteilung, Löschen, Speichern. Jede
-// Taste ist da; die Rangregeln sind die der Schreibwege (Outranks, eingebaut = nicht löschbar).
+// rolesURL: Seite der gewählten Rolle (ohne Auswahl: alle), edit = im Bearbeiten.
+func rolesURL(sel *rolesSel, edit bool) string {
+	q := url.Values{}
+	if sel != nil {
+		q.Set("rolle", sel.Key)
+	}
+	if edit {
+		q.Set("edit", "1")
+	}
+	if len(q) == 0 {
+		return "/admin/roles"
+	}
+	return "/admin/roles?" + q.Encode()
+}
+
+// rolesBandGroups: die Gruppe „Rolle“ – Bearbeiten (Stift), Neu, Rang ändern, Abteilung, Löschen. In der
+// Übersicht sind die ändernden Tasten grau; die Rangregeln sind die der Schreibwege (Outranks, eingebaut =
+// nicht löschbar). Gespeichert wird mit „Speichern“ der Gruppe „Bearbeiten“ (rolesPageActs).
 func rolesBandGroups(b *BaseData) []ribbonGroup {
 	f := b.People
 	l := func(s string) string { return tr(b.Lang, s) }
 	sel := f.Role
-	nu := ribbonItem{Key: "role-new", Label: l("Rolle anlegen"), Icon: "ti-plus", Primary: true, Href: "/admin/roles#rl-new"}
+	var items []ribbonItem
+	if !f.Editing && (sel == nil || sel.CanManage) { // ohne Recht kein Stift
+		items = append(items, ribbonItem{Key: "role-edit", Label: l("Bearbeiten"), Icon: "ti-edit", Primary: true, Href: rolesURL(sel, true)})
+	}
+	nu := ribbonItem{Key: "role-new", Label: l("Rolle anlegen"), Icon: "ti-plus", Href: "/admin/roles?edit=1#rl-new"}
 	lvl := ribbonItem{Key: "role-level", Label: l("Rang ändern"), Icon: "ti-arrows-sort"}
 	dep := ribbonItem{Key: "role-dept", Label: l("Abteilung"), Icon: "ti-building"}
 	del := ribbonItem{Key: "role-delete", Label: l("Löschen"), Icon: "ti-trash"}
-	save := ribbonItem{Key: "role-save", Label: l("Speichern"), Icon: "ti-device-floppy"}
+	gateAll := func(why string) {
+		lvl, dep, del = rolesGate(b.Lang, lvl, why), rolesGate(b.Lang, dep, why), rolesGate(b.Lang, del, why)
+	}
 	switch {
 	case sel == nil:
-		none := l("Erst eine Rolle wählen.")
-		lvl, dep, del = rolesGate(b.Lang, lvl, none), rolesGate(b.Lang, dep, none), rolesGate(b.Lang, del, none)
+		gateAll(l("Erst eine Rolle wählen."))
 	case !sel.CanManage:
-		rank := l("Dafür ist ein höherer Rang nötig.")
-		lvl, dep, del = rolesGate(b.Lang, lvl, rank), rolesGate(b.Lang, dep, rank), rolesGate(b.Lang, del, rank)
+		gateAll(l("Dafür ist ein höherer Rang nötig."))
+	case !f.Editing:
+		gateAll(l("Erst „Bearbeiten“ (Stift) wählen."))
 	default:
-		page := "/admin/roles?rolle=" + url.QueryEscape(sel.Key)
+		page := rolesURL(sel, true)
 		lvl.Href = page + "#role-level-" + sel.ID
 		dep.Href = page + "#role-dept-" + sel.ID
 		if sel.Builtin {
@@ -169,10 +193,14 @@ func rolesBandGroups(b *BaseData) []ribbonGroup {
 			}
 		}
 	}
-	save = rolesGate(b.Lang, save, l("Diese Seite speichert noch über ihre eigenen Knöpfe."))
-	return []ribbonGroup{{Label: l("Rolle"), Items: []ribbonItem{nu, lvl, dep, del, save}}}
+	return []ribbonGroup{{Label: l("Rolle"), Items: append(items, nu, lvl, dep, del)}}
 }
 
 func rolesPageActs(b *BaseData) pageActs {
-	return pageActs{Band: rolesBandGroups(b)}
+	std := defaultStd(b, tplDetail)
+	std.Item[stdNew] = stdItem{Absent: true} // „Rolle anlegen“ steht in der Gruppe „Rolle“
+	if b.People.Editing {
+		std.Item[stdCancel] = stdItem{Href: rolesURL(b.People.Role, false)}
+	}
+	return pageActs{Std: std, Band: rolesBandGroups(b)}
 }

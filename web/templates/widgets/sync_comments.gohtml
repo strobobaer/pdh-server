@@ -4,11 +4,11 @@
 {{define "sync-comments"}}
 {{$p := .P}}
 {{$c := .Comments}}
-{{$edit := and .CanEdit (not .ReadErr)}}
+{{$edit := and .FormOpen (not .ReadErr)}}
 {{if not $p.SourceTable}}
 <div class="card"><div class="rec-sub"><i class="ti ti-info-circle"></i> {{t "Wähle zuerst im Schritt"}} <a href="/sync/{{$p.ID}}?tab=source" style="color:var(--accent)">{{t "Quelle"}}</a> {{t "eine Tabelle. Danach legst du hier die Kommentartabelle fest."}}</div></div>
 {{else}}
-<form method="POST" action="/sync/{{$p.ID}}/comments-web">
+<form method="POST" action="/sync/{{$p.ID}}/comments-web">{{if not .FormOpen}}<fieldset class="sy-ro" disabled>{{end}}
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-message-2"></i> {{t "Kommentartabelle"}}</span></div>
     {{if $c.CommentsOff}}<div class="sy-info"><i class="ti ti-lock"></i> {{$c.CommentsOff}}</div>{{end}}
@@ -46,13 +46,13 @@
   <div class="sy-note" style="margin-bottom:14px"><i class="ti ti-info-circle"></i> {{t "Die Regeln für Maßnahme und Ursache lassen sich festlegen, sobald eine Kommentartabelle gespeichert ist."}}</div>
   {{end}}
 
-  {{if .CanEdit}}
+  {{if .FormOpen}}
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <button class="btn btn-primary" type="submit" {{if $coff}}disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Kommentare speichern"}}</button>
     <span class="sy-note">{{t "Geänderte Kommentar-Einstellungen setzen das Profil auf „Entwurf“; es muss danach neu getestet werden."}}</span>
   </div>
   {{end}}
-</form>
+{{if not .FormOpen}}</fieldset>{{end}}</form>
 {{with .Retro}}{{template "sync-retro" .}}{{end}}
 {{end}}
 {{end}}

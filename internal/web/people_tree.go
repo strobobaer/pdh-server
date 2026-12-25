@@ -34,6 +34,8 @@ type peopleFrame struct {
 	Person string     // gewählte Person: Detailseite oder aufgeklappte Zeile
 	Acts   peopleActs // was die Person an dieser Person darf
 	Role   *rolesSel  // Rollenseite (Art "roles"): gewählte Rolle, nil = keine
+	// Editing: Rollenseite, der Stift (?edit=1) hat sie zum Bearbeiten geöffnet.
+	Editing bool
 }
 
 // peopleRow: eine Person für den Baum.
