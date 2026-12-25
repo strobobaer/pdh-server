@@ -12,6 +12,8 @@
 <p class="proto-actions">
   <a class="btn btn-small{{if eq .Kind "maintenance"}} btn-primary{{end}}" href="/protocols/new?art=maintenance"><i class="ti {{kindIcon "maintenance_task"}}"></i> {{t "Wartungsprotokoll"}}</a>
   <a class="btn btn-small{{if eq .Kind "time"}} btn-primary{{end}}" href="/protocols/new?art=time"><i class="ti ti-clock"></i> {{t "Zeitprotokoll"}}</a>
+  {{if .NewFrame}}<a class="btn btn-small{{if eq .Kind "week"}} btn-primary{{end}}" href="/protocols/new?art=week"><i class="ti ti-calendar-stats"></i> {{t "Wochenbericht Vorgänge"}}</a>
+  <a class="btn btn-small{{if eq .Kind "planning"}} btn-primary{{end}}" href="/protocols/new?art=planning"><i class="ti ti-calendar-event"></i> {{t "Vorgangsplanung"}}</a>{{end}}
 </p>
 
 {{if eq .Kind "maintenance"}}
@@ -49,6 +51,36 @@
   <label>{{t "Von"}}<input type="date" name="von" value="{{.From}}" required class="form-input"></label>
   <label>{{t "Bis"}}<input type="date" name="bis" value="{{.To}}" required class="form-input"></label>
   <p class="proto-muted">{{t "Gilt je nach Wahl die Person, die Gruppe oder die Abteilung darüber."}}</p>
+  <button type="submit" class="btn btn-primary"><i class="ti ti-file-plus"></i> {{t "Entwurf erstellen"}}</button>
+</form>
+{{end}}
+{{if or (eq .Kind "week") (eq .Kind "planning")}}
+<form class="card proto-time" method="POST" action="/protocols">
+  <input type="hidden" name="art" value="{{.Kind}}">
+  {{if eq .Kind "week"}}
+  <label>{{t "Woche (ein Tag daraus)"}}<input type="date" name="woche" value="{{.Week}}" required class="form-input"></label>
+  {{else}}
+  <label>{{t "Zeitraum"}}<select name="range" class="form-input">
+    <option value="next_week"{{if eq .Range "next_week"}} selected{{end}}>{{t "nächste Woche"}}</option>
+    <option value="next_2weeks"{{if eq .Range "next_2weeks"}} selected{{end}}>{{t "nächste zwei Wochen"}}</option>
+    <option value="next_month"{{if eq .Range "next_month"}} selected{{end}}>{{t "nächster Monat"}}</option>
+    <option value="free"{{if eq .Range "free"}} selected{{end}}>{{t "frei (Von – Bis)"}}</option>
+  </select></label>
+  <label>{{t "Von (nur bei „frei“)"}}<input type="date" name="von" value="{{.From}}" class="form-input"></label>
+  <label>{{t "Bis (nur bei „frei“)"}}<input type="date" name="bis" value="{{.To}}" class="form-input"></label>
+  {{end}}
+  <label>{{t "Bereich"}}<select name="scope" class="form-input">
+    <option value="department"{{if eq .Scope "department"}} selected{{end}}>{{t "Abteilung"}}</option>
+    <option value="infra"{{if eq .Scope "infra"}} selected{{end}}>{{t "Anlage mit Unteranlagen"}}</option>
+    <option value="company"{{if eq .Scope "company"}} selected{{end}}>{{t "Ganzes Unternehmen"}}</option>
+  </select></label>
+  <label>{{t "Abteilung"}}<select name="department" class="form-input">{{range .Departments}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label>{{t "Anlage"}}<select name="infra" class="form-input">{{range .Infras}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <fieldset class="proto-days">
+    <legend>{{t "Vorgangsarten"}}</legend>
+    {{range .Types}}<label class="proto-check"><input type="checkbox" name="type" value="{{.ID}}"{{if .Selected}} checked{{end}}> {{.Name}}</label>{{end}}
+  </fieldset>
+  <p class="proto-muted">{{t "Gilt je nach Wahl die Abteilung oder die Anlage darunter. Der Bericht enthält nur, was du sehen darfst; fehlt etwas, steht „Auszug“ daran."}}</p>
   <button type="submit" class="btn btn-primary"><i class="ti ti-file-plus"></i> {{t "Entwurf erstellen"}}</button>
 </form>
 {{end}}

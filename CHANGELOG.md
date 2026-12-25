@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.425] – 2026-12-25
+
+### Neu
+
+- Unter Protokollierung gibt es den Wochenbericht Vorgänge: Kennzahlen, Störungen, Tickets, Aufgaben, Wartungen, Rüstzeiten und Stillstände einer Woche für eine Abteilung, eine Anlage oder das ganze Unternehmen (nur neue Oberfläche).
+- Die Vorgangsplanung zeigt als Protokoll, was in den nächsten Wochen ansteht, die Last je Person, nicht Zugewiesenes und Überfälliges (nur neue Oberfläche).
+- Beide Berichte lassen sich freigeben, senden und über den Zeitplan automatisch als Entwurf anlegen.
+- Das neue Dashboard-Widget „Protokolle zur Freigabe“ zeigt die Entwürfe, die du freigeben darfst.
+
+### Sicherheit
+
+- Ein Wochenbericht oder eine Planung enthält nur Vorgänge, die die erstellende Person sehen darf, und öffnet sich nur für Personen, die alle enthaltenen Vorgänge sehen dürfen.
+- Eine Trigger-Regel mit Abteilung trifft einen Bericht nur, wenn sein Bereich ganz in dieser Abteilung liegt, nie den Bericht für das ganze Unternehmen.
+
 ## [0.82.424] – 2026-12-25
 
 ### Neu

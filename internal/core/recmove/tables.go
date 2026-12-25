@@ -99,6 +99,8 @@ var polyRefs = []polyRef{
 	{"record_change_queue", "module", "record_id", otherQueue, false, "ausstehende Hinweise der alten Kennung werden gelöscht", DelRows},
 	// Zeilen eines Zeitprotokolls: daran hängt, wer es sehen darf. Inhalt und PDF bleiben unverändert.
 	{"protocol_entries", "ref_type", "ref_id", otherAnchor, false, "zieht mit; andere Zielart: hängt an der Anlage des alten Vorgangs (Sicht)", DelBlock},
+	// Vorgänge eines Wochenberichts bzw. einer Planung: die Sicht folgt dem Vorgang
+	{"protocol_records", "ref_type", "ref_id", otherMove, false, "zieht mit (Sicht auf den Bericht)", DelKeep},
 }
 
 // Verhalten eines Bezugs, wenn ein Vorgang endgültig gelöscht wird (DeleteRecord, Importe löschen).
@@ -109,6 +111,7 @@ const (
 	DelNever   = "never"   // gibt es Zeilen, wird der Vorgang nie gelöscht (Zeit, Material – festgeschrieben)
 	DelBlock   = "block"   // Zeilen anderer Module (Alarm, Prüfauftrag, App …): der Vorgang bleibt
 	DelCaller  = "caller"  // der Aufrufer entscheidet (Abgleich-Verknüpfung)
+	DelKeep    = "keep"    // Zeilen bleiben: die Sicht richtet sich dann nach der festgehaltenen Anlage
 )
 
 // personLocked: Tabellen aus polyRefs mit Zeilen je Person, die nur unter der Sperre der Person

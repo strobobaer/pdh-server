@@ -126,7 +126,7 @@ func protocolTab(b *BaseData) ribbonTab {
 
 type protoRow struct {
 	ID, Number, KindLabel, Title, StateLabel, StateClass, Note, Created, Period, Creator string
-	CanRelease, CanSend                                                                 bool
+	CanRelease, CanSend                                                                  bool
 }
 
 type protoOption struct {
@@ -242,6 +242,8 @@ func (h *Handler) protocolList(w http.ResponseWriter, r *http.Request, msg, errM
 	if err != nil {
 		d.Err = h.errText(r, err)
 	}
+	r = h.withReportCache(r)
+	h.reportPrewarm(r, list)
 	for _, p := range list {
 		if len(d.Rows) == protoShowLimit {
 			d.More = true
@@ -576,12 +578,16 @@ type protoTaskRow struct {
 
 type protoNewData struct {
 	BaseData
-	Kind                        string
-	Tasks                       []protoTaskRow
-	Search                      string
+	Kind                         string
+	Tasks                        []protoTaskRow
+	Search                       string
 	Persons, Groups, Departments []protoOption
-	Subject, From, To, Err      string
-	CanCreate                   bool
+	Subject, From, To, Err       string
+	// Wochenbericht und Vorgangsplanung
+	Scope, Range, Week string
+	Infras             []protoOption
+	Types              []protoOption
+	CanCreate          bool
 }
 
 func (h *Handler) ProtocolNew(w http.ResponseWriter, r *http.Request) {
@@ -593,6 +599,10 @@ func (h *Handler) protocolNew(w http.ResponseWriter, r *http.Request, errMsg str
 	d := protoNewData{BaseData: h.protoBase(r, &protoFrame{View: "new"}), Err: errMsg, CanCreate: h.hasPerm(r, permFormsCreate)}
 	d.Kind = r.FormValue("art")
 	if !protocol.Kind(d.Kind).Valid() {
+		d.Kind = string(protocol.KindMaintenance)
+	}
+	// Berichte legt nur der neue Rahmen an; klassisch bleibt die Seite wie bisher
+	if protocol.Kind(d.Kind).Report() && !d.NewFrame {
 		d.Kind = string(protocol.KindMaintenance)
 	}
 	if !d.CanCreate {
@@ -629,6 +639,32 @@ func (h *Handler) protocolNew(w http.ResponseWriter, r *http.Request, errMsg str
 		d.Persons = h.protoUsers(ctx, []string{me})
 		d.Groups = h.protoNamed(ctx, `SELECT id::text, name FROM user_groups WHERE active ORDER BY name`, r.FormValue("group"))
 		d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, r.FormValue("department"))
+	case protocol.KindWeek, protocol.KindPlanning:
+		kind := protocol.Kind(d.Kind)
+		today := listToday()
+		d.Week = today.AddDate(0, 0, -7).Format("2006-01-02")
+		if v := r.FormValue("woche"); dayParam(v) != nil {
+			d.Week = v
+		}
+		d.Range, d.Scope = r.FormValue("range"), r.FormValue("scope")
+		if d.Range == "" {
+			d.Range = protocol.PeriodNextWeek
+		}
+		if d.Scope == "" {
+			d.Scope = scopeDepartment
+		}
+		nextFrom, nextTo := protocol.Period(protocol.PeriodNextWeek, today)
+		d.From, d.To = nextFrom.Format("2006-01-02"), nextTo.Format("2006-01-02")
+		d.Departments = h.protoNamed(ctx, `SELECT id::text, name FROM departments ORDER BY name`, r.FormValue("department"))
+		for id, path := range infraPathByID(h.infraTreeFor(r)) {
+			d.Infras = append(d.Infras, protoOption{ID: id, Name: path, Selected: id == r.FormValue("infra")})
+		}
+		slices.SortFunc(d.Infras, func(a, b protoOption) int { return strings.Compare(a.Name, b.Name) })
+		var chosen []string
+		if r.Method == http.MethodPost {
+			chosen = r.PostForm["type"]
+		}
+		d.Types = typeOptions(d.Lang, reportTypesOf(kind), chosen)
 	}
 	h.render(w, "protocol_new", d)
 }
@@ -717,6 +753,8 @@ func (h *Handler) ProtocolCreate(w http.ResponseWriter, r *http.Request) {
 		sel.From, _ = time.ParseInLocation("2006-01-02", r.PostFormValue("von"), loc)
 		sel.To, _ = time.ParseInLocation("2006-01-02", r.PostFormValue("bis"), loc)
 		id, err = h.createTimeProtocolBy(r, sel)
+	case protocol.KindWeek, protocol.KindPlanning:
+		id, err = h.createReportProtocolBy(r, reportSelForm(r))
 	default:
 		err = protoRefusal("Bitte die Protokollart wählen.")
 	}
@@ -725,4 +763,31 @@ func (h *Handler) ProtocolCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/protocols/"+url.PathEscape(id)+"?ok=created", http.StatusSeeOther)
+}
+
+// reportSelForm: Auswahl aus dem Formular „Erstellen“. Wochenbericht: die Woche
+// (Montag bis Sonntag) um den gewählten Tag.
+func reportSelForm(r *http.Request) reportSel {
+	v := r.PostFormValue
+	sel := reportSel{Kind: protocol.Kind(v("art")), Scope: v("scope"), Types: r.PostForm["type"]}
+	sel.ID = v(map[string]string{scopeDepartment: "department", scopeInfra: "infra"}[sel.Scope])
+	loc := listToday().Location()
+	day := func(name string) time.Time {
+		t, _ := time.ParseInLocation("2006-01-02", v(name), loc)
+		return t
+	}
+	if sel.Kind == protocol.KindWeek {
+		if d := day("woche"); !d.IsZero() {
+			sel.From = d.AddDate(0, 0, -((int(d.Weekday()) + 6) % 7))
+			sel.To = sel.From.AddDate(0, 0, 6)
+		}
+		return sel
+	}
+	switch v("range") {
+	case protocol.PeriodNextWeek, protocol.PeriodNext2Weeks, protocol.PeriodNextMonth:
+		sel.From, sel.To = protocol.Period(v("range"), listToday())
+	default:
+		sel.From, sel.To = day("von"), day("bis")
+	}
+	return sel
 }

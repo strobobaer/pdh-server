@@ -11,7 +11,7 @@ import (
 
 // Jede Referenz hat ein Verhalten beim Löschen; Zeit und Material sind DelNever.
 func TestReferenceListHasDeleteBehaviour(t *testing.T) {
-	valid := map[string]bool{DelCascade: true, DelSetNull: true, DelRows: true, DelNever: true, DelBlock: true, DelCaller: true}
+	valid := map[string]bool{DelCascade: true, DelSetNull: true, DelRows: true, DelNever: true, DelBlock: true, DelCaller: true, DelKeep: true}
 	for _, r := range fkRefs {
 		if !valid[r.OnDelete] {
 			t.Errorf("%s.%s: OnDelete fehlt oder ist unbekannt (%q)", r.Table, r.Column, r.OnDelete)
