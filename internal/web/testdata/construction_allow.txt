@@ -28,14 +28,7 @@ stocktake_list.go	B2	Lager: Übersicht der Inventuren nach Abteilung der Lageror
 mcp_io.go	B2	KI-Zugang: Import/Export-Zuordnungen
 mcp_syncmap.go	B2	KI-Zugang: Vorschlag für die Zuordnungsliste
 sync_mapentries.go	B2	Abgleich: Zuordnungslisten an Anlagen
-terminal_*.go	B2	Terminals: Abteilung, Vorgänge und Kennzahlen am Terminal
-leitstand_boards.go	B2	Leitstand: Tafeln mit Vorgängen
-global_dashboard_actions.go	B2	Leitstand: Zustand eines Vorgangs nach Kennung
-plant_watch.go	B2	Schnellübersicht: der Baum läuft seit W11 über die Bau-Sicht der Person (watchBody, cs); die Kennzahlen zählen offene Störungen und Wartungen nur der dann sichtbaren Anlagen; dieselbe Abfrage speist das Startseiten-Widget loadPlantWatch; Summen, Energiewerte und Handshakes laufen seit R5 ohne die gesperrten Unteranlagen (cs in watchStatsFor, watchEnergyFor, watchSubtrees)
 plant_watch_nok.go	kein Vorgang	sucht nur die Kennung des offenen nOK-Tickets eines Bauteils (Vermerk statt zweitem Ticket); der Meldeweg selbst ist über das Formularfeld infra und die Bau-Sicht (watchBody, cs) gesperrt
-setup_easy.go	B2	Terminal und Easy-Modus: Störung einer Rüstzeit bzw. offene Störung der Anlage; die Web-Wege InfraSetupStartWeb/FinishWeb an der Anlage deckt das Schreibnetz von Aufgabe 5
-esppdh_store.go	B2	Speicherschicht der ESPPDH-Geräte (gesperrter Typ, Festlegung 14): die Web-Liste filtert esppdh.go mit scopeAllowedIDs, ein Gerät prüft hasPermRec; Teilbaum-Wege über Schnellübersicht und Terminal
-infra_esppdh.go	B2	ESPPDH-Geräte an Anlagen: der Web-Reiter fragt nur die eine Anlage ab (geschützt über die Pfad-Sperren, Aufgaben 4 und 5); Teilbäume kommen aus Schnellübersicht (plant_watch_handshake.go) und Terminal (terminal_sensors.go)
 
 # kein Vorgang
 construction_sight.go	kein Vorgang	Stand der Anlagen im Bau selbst (Quelle der Sperre)
@@ -48,7 +41,7 @@ perm_gate.go	kein Vorgang	Quelle der Sperre für einzelne Datensätze: recordDep
 view_rights.go	kein Vorgang	allRecordDepartments/viewDepartments (Zeile 174) liefern nur Kennung und Abteilung für Projekte und IT-Geräte (constructionExempt) und KVP (nicht unter den gesperrten Vorgängen, Entwurf 4.3); canViewRec prüft recordLocked
 handler.go	kein Vorgang	unassignedRecords liefert nur Kennungen; timeEntryDepts/deleteTimeEntry laufen erst nach timeEntryLocked (fremde Buchung an einer Anlage im Bau wie unbekannt)
 completion_obligation.go	kein Vorgang	Pflicht zum Auftrag nach Kennung: nur aus completion.go hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved
-completion.go	kein Vorgang	Fertigstellen-Assistent liest einen Vorgang nach Kennung nur hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved (mit recordLocked); der Leitstand-Weg (boardCompleteFrom) kommt mit B2
+completion.go	kein Vorgang	Fertigstellen-Assistent liest einen Vorgang nach Kennung nur hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved (mit recordLocked); der Leitstand-Weg (boardCompleteFrom) prüft vorher boardSees (recordLocked)
 esppdh_flash.go	kein Vorgang	Firmware eines Geräts nach Kennung hinter esppdhRecordAction (hasPermRec → recordPermFor) und der Pfad-Sperre /import/esppdh/
 infra_web.go	kein Vorgang	Abteilung der Anlage im Bearbeiten-Formular der Detailseite – die liegt hinter ConstructionInfraMiddleware (gesperrt: Hinweisseite); der Baum der Seite und ParentExclude kommen aus infraTreeFor
 construction_switch.go	kein Vorgang	Vorschau beim Einschalten: nur Zahlen offener Vorgänge, Prüfpflichten und Import-Zuordnungen im Teilbaum und Namen beteiligter Personen – nur für wer das Sonderrecht „Anlagen im Bau“ an der Anlage hat (es hebt die Sperre auf); kein Titel, kein Inhalt
@@ -69,3 +62,17 @@ forms_instances.go	kein Vorgang	Ausfüllformulare: Abteilung der Instanz (formIn
 completion_downtime.go	kein Vorgang	Stillstandszeit im Abschluss-Assistenten: liest nur die Anlagenkennung der Störung, die schon completionKind (Recht, Bau-Sperre, Beteiligung) durchlaufen hat; das Recht downtime.edit prüft hasPermRec an der Anlage
 production_calendar.go	kein Vorgang	Produktionskalender (Hintergrundlauf ohne Person): liest nur den frühesten Beginn aller Stillstände, Störungen und Tickets, um den abzudeckenden Zeitraum zu bestimmen
 production_duration.go	kein Vorgang	Produktionszeit eines Vorgangs: liefert nur zwei Dauern; die Aufrufer (Detailseiten, Kurzansicht) haben Recht und Sicht des Datensatzes vorher geprüft
+terminal_card_store.go	kein Vorgang	cardPersonCan prüft selbst die Bau-Sperre der Kartenperson (recordLocked), dann das Recht
+terminal_page.go	kein Vorgang	terminalPerms sperrt Anlagen im Bau über terminalSight; Störungen und Tickets liest loadTerminalInfo nur für nicht gesperrte Anlagen (sight.open)
+terminal_setup.go	kein Vorgang	terminalRoleCan sperrt Anlagen im Bau über terminalSight (nur die Karte eines Mitglieds öffnet)
+terminal_pick.go	kein Vorgang	nur die Personenauswahl des Terminals, keine Angaben zu Anlagen oder Vorgängen
+terminal_departments.go	kein Vorgang	nur die Abteilungen des Terminals, keine Angaben zu Anlagen oder Vorgängen
+terminal_global.go	kein Vorgang	Folien: terminalPermittedInfra und vorgangAllowed lassen Anlagen im Bau weg (Terminal und Schoner sind keine Person)
+terminal_stats.go	kein Vorgang	Kennzahlen nur für die übergebenen Anlagen, vorher gefiltert (terminalPermittedInfra in slide_fill.go)
+terminal_wartung.go	kein Vorgang	Aufträge nur an Anlagen aus terminalPlantTree (lässt Anlagen im Bau weg)
+leitstand_boards.go	kein Vorgang	nur Kennungen der Zuordnung; Kalender, /global/data und der Meldungs-Feed filtern selbst nach der Bau-Sicht
+global_dashboard_actions.go	kein Vorgang	nur ja/nein zum Vorgang nach Kennung; das Ändern steht hinter boardSees (recordLocked)
+plant_watch.go	kein Vorgang	gesperrte Anlagen fallen über die Bau-Sicht der Person weg (watchBody, cs), aus Vorgängen nur Zählwerte
+setup_easy.go	kein Vorgang	nur Zustandsart bzw. Kennung der Störung; die Easy-Wege sperren Anlagen im Bau (easySetupGate, easyLocked)
+esppdh_store.go	kein Vorgang	Speicherschicht: jeder Leseweg filtert selbst (scopeAllowedIDs, hasPermRec, Bau-Sicht in Schnellübersicht und Terminal)
+infra_esppdh.go	kein Vorgang	Geräte nur für die übergebenen Anlagen; Web-Reiter hinter den Pfad-Sperren, Schnellübersicht und Terminal filtern vorher

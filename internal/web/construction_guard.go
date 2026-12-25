@@ -625,7 +625,7 @@ func (b constructionBody) Close() error { return b.orig.Close() }
 func (h *Handler) constructionSightRequest(r *http.Request) constructionSight {
 	ctx := r.Context()
 	if u := getUser(r); u != nil && u.ID != "" {
-		return h.constructionSightFor(ctx, u.ID, string(u.Role))
+		return h.terminalRequestSight(r, u)
 	}
 	uid, _ := h.requestCredentials(r)
 	if uid == "" || h.users == nil {
@@ -635,7 +635,7 @@ func (h *Handler) constructionSightRequest(r *http.Request) constructionSight {
 	if err != nil || u == nil {
 		return h.constructionSightFor(ctx, "", "")
 	}
-	return h.constructionSightFor(ctx, u.ID, string(u.Role))
+	return h.terminalRequestSight(r, u)
 }
 
 // constructionValuesDenied: nennt die Anfrage eine für die Person gesperrte Anlage, die nicht nach

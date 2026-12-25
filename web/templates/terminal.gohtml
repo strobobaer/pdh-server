@@ -471,6 +471,8 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
   <p>Diesem Terminal ist keine Anlage zugeordnet</p>
   <small>Bitte in PDH unter „Benutzer“ eine Anlage für dieses Terminal festlegen.</small>
 </div>
+{{else if and .Construction (ne .Mode "schoner")}}
+<div class="t-none" data-construction><div><i class="ti ti-barrier-block" aria-hidden="true"></i><h1>Im Bau</h1><p>Diese Anlage ist im Bau. Funktionen gibt es hier nur für Mitglieder des Projekts.{{if .CardEvents}} Bitte mit der Karte anmelden.{{end}}</p></div></div>
 {{else if eq .Mode "global"}}
 <div class="g-stage" id="g-stage" data-name="{{.Name}}" data-frame-csp="{{.FrameCSP}}" aria-live="off"><div class="g-empty">{{.Name}}<small>Folien werden geladen …</small></div></div>
 {{else if and (eq .Mode "schoner") .SaverSlides}}
@@ -1018,7 +1020,7 @@ connect();
 </div>
 {{end}}
 {{end}}
-{{if and .CardEvents (ne .Mode "schoner") (ne .Mode "assistent")}}{{template "t-cardbar" .}}{{template "t-cardlogin" .}}{{end}}
+{{if and .CardEvents (ne .Mode "schoner") (or .Construction (ne .Mode "assistent"))}}{{template "t-cardbar" .}}{{template "t-cardlogin" .}}{{end}}
 <script src="{{uiURL "pdh-material.js"}}"></script>
 <script src="{{uiURL "pdh-viewport.js"}}"></script>
 <script src="{{uiURL "pdh-slide-draw.js"}}"></script>

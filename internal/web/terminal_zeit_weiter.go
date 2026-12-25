@@ -491,7 +491,7 @@ func (h *Handler) zeitAskFrom(ctx context.Context, id string) *users.User {
 //   - am Terminal am Vorgang eingetragen (terminal_vorgang_people).
 func (h *Handler) zeitMayWait(ctx context.Context, from *users.User, it zeitAskItem) bool {
 	k, ok := vorgKindOf(it.Type)
-	if !ok || from == nil || h.db == nil {
+	if !ok || from == nil || h.db == nil || h.recordLocked(ctx, from.ID, string(from.Role), it.Type, it.ID) {
 		return false
 	}
 	if h.cardPersonCan(ctx, from, permWorkBoardMove, it.Type, it.ID) && h.cardPersonCan(ctx, from, k.EditPerm, it.Type, it.ID) {
@@ -539,8 +539,13 @@ func (h *Handler) zeitAskFill(r *http.Request, c *zeitCtx, v *terminalZeitPage, 
 	a := open[0].Ask
 	av := &zeitAskView{Jti: a.Jti, Kind: a.Kind, Until: a.Until.Unix()}
 	self := c.Act.Card != nil && c.Act.Card.ID == a.From
+	uid, role := "", ""
+	if c.Act.Card != nil {
+		uid, role = c.Act.Card.ID, string(c.Act.Card.Role)
+	}
 	for _, it := range a.Items {
-		if self || h.zeitAskMaySee(r, c, it) {
+		// Vorgänge an Anlagen im Bau zeigt auch die eigene Nachfrage nur Mitgliedern
+		if !h.recordLocked(r.Context(), uid, role, it.Type, it.ID) && (self || h.zeitAskMaySee(r, c, it)) {
 			av.Items = append(av.Items, it)
 		} else {
 			av.Hidden++
