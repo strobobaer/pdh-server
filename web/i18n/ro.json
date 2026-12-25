@@ -6943,5 +6943,8 @@
  "davon geplant": "din care planificate",
  "ungeplant": "neplanificat",
  "Stillstand gemeldet.": "Oprirea a fost raportată.",
- "An dieser Anlage läuft schon ein Stillstand.": "La această instalație este deja în curs o oprire."
+ "An dieser Anlage läuft schon ein Stillstand.": "La această instalație este deja în curs o oprire.",
+ "Laufende und kommende Stillstände aus Wartungen und Aufgaben, laufende zuerst, dann der nächste": "Opriri în curs și viitoare din mentenanță și sarcini; întâi cele în curs, apoi următoarea",
+ "Steht": "Stă",
+ "Zeitraum läuft": "Intervalul este în curs"
 }

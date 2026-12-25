@@ -6943,5 +6943,8 @@
  "davon geplant": "of which planned",
  "ungeplant": "unplanned",
  "Stillstand gemeldet.": "Downtime reported.",
- "An dieser Anlage läuft schon ein Stillstand.": "A downtime is already running at this plant."
+ "An dieser Anlage läuft schon ein Stillstand.": "A downtime is already running at this plant.",
+ "Laufende und kommende Stillstände aus Wartungen und Aufgaben, laufende zuerst, dann der nächste": "Running and upcoming downtimes from maintenance and tasks, running ones first, then the next one",
+ "Steht": "Standing",
+ "Zeitraum läuft": "Period running"
 }

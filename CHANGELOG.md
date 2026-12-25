@@ -18,6 +18,7 @@ im Kapitel „Versionen & Updates“ an.
 - Geplante Stillstände stehen auf der Anlagenseite und im Kalender (Ebene **Geplante Stillstände**).
 - Beim Arbeitsbeginn fragt PDH „Steht die Anlage jetzt?“, nach dem Abschluss „Läuft sie wieder?“ – bei Ja beginnt bzw. endet ein echter Stillstand, auch am Terminal.
 - Stillstandsauswertung, Infobildschirm und Grafana zeigen geplante und ungeplante Stillstände getrennt.
+- Neues Startseiten-Widget „Geplante Stillstände“ (laufende und kommende); „Laufende Stillstände“ kennzeichnet geplante.
 
 ## [0.82.410] – 2026-12-25
 

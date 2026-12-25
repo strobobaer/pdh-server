@@ -6943,5 +6943,8 @@
  "davon geplant": "bunun planlı olanı",
  "ungeplant": "plansız",
  "Stillstand gemeldet.": "Duruş bildirildi.",
- "An dieser Anlage läuft schon ein Stillstand.": "Bu tesiste zaten devam eden bir duruş var."
+ "An dieser Anlage läuft schon ein Stillstand.": "Bu tesiste zaten devam eden bir duruş var.",
+ "Laufende und kommende Stillstände aus Wartungen und Aufgaben, laufende zuerst, dann der nächste": "Bakım ve görevlerden devam eden ve yaklaşan duruşlar; önce devam edenler, sonra sıradaki",
+ "Steht": "Duruyor",
+ "Zeitraum läuft": "Süre devam ediyor"
 }

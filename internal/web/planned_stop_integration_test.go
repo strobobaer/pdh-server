@@ -337,3 +337,57 @@ func TestPlannedStopTerminal(t *testing.T) {
 		t.Error("Stillstand läuft noch")
 	}
 }
+
+// Widget „Geplante Stillstände“: nur mit Stillstandsrecht an der Anlage UND Sicht auf den Vorgang; laufende
+// sind kenntlich, auch im Widget „Laufende Stillstände“.
+func TestPlannedStopWidget(t *testing.T) {
+	e := newPSEnv(t)
+	k := matKinds[3] // Wartung
+	plant := e.plant("PS-Widget ", e.dA)
+	worker := e.person("pswdg", "maintenance.view@"+e.dA, "maintenance.edit@"+e.dA, "downtime.edit@"+e.dA)
+	noRecord := e.person("pswdn", "downtime.view@"+e.dA)
+	noDowntime := e.person("pswdd", "maintenance.view@"+e.dA)
+	foreign := e.person("pswdf", "maintenance.view@"+e.dB, "downtime.view@"+e.dB)
+	e.warm()
+	id := e.record(k, plant, "")
+	if code := e.period(worker, k.typ, id, 4); code != http.StatusOK {
+		t.Fatalf("Zeitraum setzen: HTTP %d", code)
+	}
+	list := func(load func(*Handler, context.Context, string, WidgetInstance, func(string) bool) (any, error), uid, url string) (out []listItem) {
+		t.Helper()
+		var role string
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(role::text, '') FROM users WHERE id = $1::uuid`, uid).Scan(&role))
+		ctx := context.WithValue(e.ctx, "user", &users.User{ID: uid, Role: users.Role(role), Active: true})
+		v, err := load(e.h, ctx, uid, WidgetInstance{}, nil)
+		e.must(err)
+		items, _ := v.([]listItem)
+		for _, it := range items {
+			if strings.Contains(it.URL, url) {
+				out = append(out, it)
+			}
+		}
+		return out
+	}
+	got := list(loadListPlannedStops, worker, id)
+	if len(got) != 1 || got[0].Badge != "Zeitraum läuft" || !strings.Contains(got[0].Sub, "PS-Widget") {
+		t.Fatalf("geplant: %+v", got)
+	}
+	for name, uid := range map[string]string{"ohne Vorgangsrecht": noRecord, "ohne Stillstandsrecht": noDowntime, "fremde Abteilung": foreign} {
+		if got := list(loadListPlannedStops, uid, id); len(got) != 0 {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	if code := e.answer(worker, k.typ, id, "start", "yes"); code != http.StatusOK {
+		t.Fatalf("Stillstand beginnen: HTTP %d", code)
+	}
+	// überzogen: Zeitraum vorbei, die Anlage steht noch
+	e.exec(`UPDATE maintenance_tasks SET stop_from = now() - interval '3 hours', stop_to = now() - interval '1 hour' WHERE id = $1::uuid`, id)
+	if got := list(loadListPlannedStops, worker, id); len(got) != 1 || got[0].Badge != "Steht" || got[0].BadgeClass != "b-red" {
+		t.Errorf("laufend: %+v", got)
+	}
+	var dt string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM downtimes WHERE planned_id = $1::uuid`, id).Scan(&dt))
+	if got := list(loadListDowntimes, worker, dt); len(got) != 1 || !strings.HasSuffix(got[0].Sub, "Geplant") {
+		t.Errorf("Laufende Stillstände ohne Kennzeichen: %+v", got)
+	}
+}

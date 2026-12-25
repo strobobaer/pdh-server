@@ -6943,5 +6943,8 @@
  "davon geplant": "од тоа планирани",
  "ungeplant": "непланирано",
  "Stillstand gemeldet.": "Застојот е пријавен.",
- "An dieser Anlage läuft schon ein Stillstand.": "На оваа постројка веќе тече застој."
+ "An dieser Anlage läuft schon ein Stillstand.": "На оваа постројка веќе тече застој.",
+ "Laufende und kommende Stillstände aus Wartungen und Aufgaben, laufende zuerst, dann der nächste": "Тековни и идни застои од одржување и задачи; прво тековните, потоа следниот",
+ "Steht": "Стои",
+ "Zeitraum läuft": "Периодот тече"
 }
