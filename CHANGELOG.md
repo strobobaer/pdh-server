@@ -14,7 +14,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 
-- Neue Dashboard-Kachel „Anlagen im Bau“: Beteiligte sehen ihre Anlagen im Projektmodus mit Projekt und Link.
+- Neue Dashboard-Kachel „Anlagen im Bau“: Beteiligte sehen ihre Anlagen im Projektmodus mit Projekt und Link. Sie bleibt leer, bis der Projektmodus freigeschaltet ist.
 
 ### Sicherheit
 
