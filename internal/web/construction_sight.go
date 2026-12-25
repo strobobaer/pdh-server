@@ -222,6 +222,7 @@ func (h *Handler) forgetConstruction() {
 	c.mu.Lock()
 	c.stale, c.failed = true, false
 	c.mu.Unlock()
+	h.saverSlidesChanged() // zwischengespeicherte Folien können die Anlage noch nennen
 	// Der Vorschlagsindex gilt für alle Personen und enthält nur Texte ohne gesperrte Anlagen: neu lernen
 	suggestions.mu.Lock()
 	suggestions.gen++

@@ -548,7 +548,11 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 			d.LoadErrors = append(d.LoadErrors, calKindByKey("maintenance_planned").Label+": "+friendlyDBError(err))
 		}
 		access := h.visitAccess(r)
+		sight := h.constructionSight(r)
 		for _, v := range visits {
+			if guest && sight.Locked(v.InfraID) {
+				continue // Anlage im Bau: weder Plan noch Anlage nennen
+			}
 			if boardIDs != nil && !boardIDs["maintenance_planned"][v.ID] {
 				continue // Gast: nur, was zu Abteilung/Gruppe des Leitstands gehört
 			}
@@ -604,6 +608,12 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		args := []any{from, to}
 		sc, sa := sightSQL(scope, "project", "p", len(args))
 		args = append(args, sa...)
+		if guest { // Projekte sind von der Bau-Sperre ausgenommen; ohne Anmeldung nennt der Name die Anlage
+			if lock, largs := sightLockCond(scope, "p", len(args)); lock != "" {
+				sc += " AND " + lock
+				args = append(args, largs...)
+			}
+		}
 		// Erst filtern, dann begrenzen: höchstens calendarProjectLimit sichtbare Projekte (nicht so
 		// viele vor dem Filter, sonst fielen sichtbare hinter unsichtbaren weg).
 		if rs, err := h.db.Query(ctx, `SELECT p.id::text, p.name, COALESCE(p.start_date, p.created_at::date), COALESCE(p.end_date, p.start_date, p.created_at::date),

@@ -242,8 +242,13 @@ func (h *Handler) terminalPermittedInfra(gi *globalInfra, v slideViewer, perm st
 		return nil
 	}
 	out := make([]string, 0, len(set))
+	// Anlagen im Bau nicht; Messstellen (energy.view) folgen allein ihren eigenen Rechten (constructionExempt)
+	var sight constructionSight
+	if perm != permEnergyView {
+		sight = h.viewerSight(context.Background(), v)
+	}
 	for id := range set {
-		if !v.deptOK(gi.depts[id]) {
+		if !v.deptOK(gi.depts[id]) || sight.Locked(id) {
 			continue
 		}
 		if h.rbac.HasPermissionInDepartment(v.UserID, v.Role, perm, gi.depts[id]) {
@@ -487,7 +492,7 @@ func (d terminalVorgang) LocalPortAttr() string { return localPortAttr(d.LocalPo
 // vorgangAllowed: gehört der Vorgang (Anlage infraID) zu einer aktiven Vorgänge-Folie, die diese Art zeigt,
 // und hat der Terminal-Benutzer das Ansichtsrecht für die Anlage?
 func (h *Handler) vorgangAllowed(ctx context.Context, uid, kind, infraID string) (bool, error) {
-	if infraID == "" || h.rbac == nil {
+	if infraID == "" || h.rbac == nil || h.personSight(ctx, nil).Locked(infraID) {
 		return false, nil
 	}
 	slides, err := h.listTerminalSlides(ctx, true)

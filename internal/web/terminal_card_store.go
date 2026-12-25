@@ -105,7 +105,7 @@ func (h *Handler) cardSessionEnd(ctx context.Context, terminalID string) error {
 // cardPersonCan: darf die Kartenperson (nicht der Terminal-Benutzer) das Recht
 // für den Datensatz? Ohne Rechtedienst: nein.
 func (h *Handler) cardPersonCan(ctx context.Context, person *users.User, perm, refType, id string) bool {
-	if h.rbac == nil || person == nil {
+	if h.rbac == nil || person == nil || h.recordLocked(ctx, person.ID, string(person.Role), refType, id) {
 		return false
 	}
 	return h.rbac.HasPermissionInDepartment(person.ID, string(person.Role), perm, h.recordDepartments(ctx, refType, id))

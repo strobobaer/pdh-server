@@ -176,7 +176,7 @@ func TestPlannedCounting(t *testing.T) {
 	if w.Faults != 1 || w.Tickets != 1 || w.Planned != 2 {
 		t.Errorf("Schnellübersicht: %+v", w)
 	}
-	info, err := e.h.loadTerminalInfo(ctx, plant, true, true)
+	info, err := e.h.loadTerminalInfo(ctx, constructionSight{}, plant, true, true)
 	e.must(err)
 	if info.FaultsTotal != 1 || len(info.Faults) != 2 || openItems(info.Faults) != 1 {
 		t.Errorf("Terminal: %d von %d", info.FaultsTotal, len(info.Faults))

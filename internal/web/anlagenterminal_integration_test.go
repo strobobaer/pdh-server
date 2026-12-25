@@ -313,7 +313,7 @@ func TestAnlagenterminalInfo(t *testing.T) {
 	must(rb.Warm(ctx))
 	h := &Handler{db: pool, rbac: rb, jwtSecret: "test-geheim"}
 
-	info, err := h.loadTerminalInfo(ctx, infraA, true, true)
+	info, err := h.loadTerminalInfo(ctx, constructionSight{}, infraA, true, true)
 	must(err)
 	titles := func(items []terminalItem) string {
 		var s []string
@@ -343,7 +343,7 @@ func TestAnlagenterminalInfo(t *testing.T) {
 	for i := 0; i < 58; i++ {
 		fault("Masse", infraB, "detected", false)
 	}
-	info, err = h.loadTerminalInfo(ctx, infraA, true, true)
+	info, err = h.loadTerminalInfo(ctx, constructionSight{}, infraA, true, true)
 	must(err)
 	if len(info.Faults) != terminalListLimit || info.FaultsTotal != 60 {
 		t.Errorf("Limit: %d Einträge, total %d", len(info.Faults), info.FaultsTotal)
@@ -402,7 +402,7 @@ func TestAnlagenterminalInfo(t *testing.T) {
 	if rec := get("/terminal/info.json"); rec.Code != http.StatusNotFound {
 		t.Errorf("info.json ausgeblendet: %d", rec.Code)
 	}
-	if _, err := h.loadTerminalInfo(ctx, infraA, true, true); err == nil {
+	if _, err := h.loadTerminalInfo(ctx, constructionSight{}, infraA, true, true); err == nil {
 		t.Error("loadTerminalInfo bei ausgeblendeter Anlage ohne Fehler")
 	}
 }
@@ -452,7 +452,7 @@ func TestAnlagenterminalDBError(t *testing.T) {
 	// abgebrochener Kontext: Fehler, nicht errTerminalNoInfra
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := h.loadTerminalInfo(cctx, infra, true, true); err == nil || err == errTerminalNoInfra {
+	if _, err := h.loadTerminalInfo(cctx, constructionSight{}, infra, true, true); err == nil || err == errTerminalNoInfra {
 		t.Errorf("abgebrochener Kontext: %v", err)
 	}
 

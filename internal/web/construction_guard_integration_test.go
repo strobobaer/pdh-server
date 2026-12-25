@@ -380,10 +380,12 @@ func TestConstructionWriteGuard(t *testing.T) {
 		t.Errorf("Halle: %d Störung(en) statt mindestens 2", n)
 	}
 
-	// Mitglied: angelegt (auch das Terminal, sobald sein Benutzer Mitglied ist)
+	// Mitglied: angelegt – am Terminal nur mit der Karte eines Mitglieds (der Terminal-Benutzer zählt nie, B2)
 	expect("M JSON Presse", send(m, "/api/v1/faults", "application/json", faultJSON(e.presse), nil), http.StatusCreated, "")
 	e.member(term)
 	h.forgetConstruction()
+	expect("Terminal (nur sein Benutzer ist Mitglied) Formular Presse", send(term, "/terminal/stoerung", formCT, terminalForm(e.presse), tu), http.StatusForbidden, msgConstructionLocked)
+	e.must(h.cardSessionStart(e.ctx, term, m))
 	expect("Terminal (Mitglied) Formular Presse", send(term, "/terminal/stoerung", formCT, terminalForm(e.presse), tu), http.StatusSeeOther, "done=fault")
 	if n := count(e.presse); n != 2 {
 		t.Errorf("Mitglied: %d Störung(en) an der Presse statt 2", n)

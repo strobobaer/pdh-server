@@ -379,6 +379,12 @@ func (h *Handler) slideFormPage(w http.ResponseWriter, r *http.Request, s termin
 	labels := map[string]string{}
 	if len(s.InfraIDs) > 0 {
 		labels = h.infraPaths(r.Context(), s.InfraIDs)
+		cs := h.constructionSight(r)
+		for id := range labels {
+			if cs.Locked(id) {
+				labels[id] = constructionNeutralName
+			}
+		}
 	}
 	b, _ := json.Marshal(labels)
 	d.InfraLabels = string(b)

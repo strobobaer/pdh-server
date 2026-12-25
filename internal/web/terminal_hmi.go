@@ -212,10 +212,10 @@ func (h *Handler) TerminalHMIWebSocket(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		if person == nil {
-			return true
+			return !h.personSight(rr.Context(), nil).Locked(t.InfraID) // Anlage inzwischen im Bau
 		}
 		p, err := h.screenPerson(rr, uid)
-		return err == nil && p != nil && p.ID == person.ID
+		return err == nil && p != nil && p.ID == person.ID && !h.personSight(rr.Context(), p).Locked(t.InfraID)
 	}
 	h.hmiProxy(w, r, t, hmiMode(r.URL.Query().Get("mode"), hmiPerms{View: true, Control: ctl}, t), actor, valid)
 }
