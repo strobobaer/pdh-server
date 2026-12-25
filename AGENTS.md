@@ -123,7 +123,7 @@ allein in CSS über `html[data-style="fiori"]` bzw. `"fluent"`.
 - **Uhr und Benutzermenü müssen immer ganz sichtbar sein** – auf jedem
   Gerät, bei jeder Vergrößerung. Sie schrumpfen nie.
 - Wird es eng, kürzt sich zuerst der Seitentitel; danach blendet
-  `pdhTopbarFit()` (in `base.gohtml`) Knöpfe nach `data-tb-hide` aus,
+  `pdhTopbarFit()` (in `web/static/ui/pdh-app.js`) Knöpfe nach `data-tb-hide` aus,
   kleinste Zahl zuerst: 1 Im Chat teilen, 2 Copilot, 3 Hell/Dunkel,
   4 Chat, 5 rechte Seitenleiste, 6 Sprache (soll möglichst bleiben),
   7 Verlaufspfeile (gehen als Letzte; Tasten Alt+Umschalt+←/→/↓ bleiben).
@@ -246,9 +246,8 @@ Push, Merge und Einspielen nur mit ausdrücklicher Freigabe des Anwenders –
 mit einer **Dauerfreigabe für `main` und den Testverbund** (Anwender
 24.11.2026): Ist die Schlussprüfung eines Pakets grün (keine offenen
 kritischen oder wichtigen Befunde, auch nicht aus der Codex-Prüfung) und
-laufen `go vet ./...`, `go test ./...` und die Integrationstests bis auf die
-bekannten roten, darf ohne weitere Rückfrage gemergt, gepusht und der
-Testverbund aktualisiert werden. **Nicht davon gedeckt:** 10.10.0.202
+laufen `go vet ./...`, `go test ./...` und die Integrationstests, darf ohne weitere Rückfrage
+gemergt, gepusht und der Testverbund aktualisiert werden. **Nicht davon gedeckt:** 10.10.0.202
 (Einspielen nur mit dem Anwender und mit Sicherung), Force-Push, Löschen
 von Migrationen.
 Ist `gh` nicht verfügbar, wird wie bisher lokal gemergt:
@@ -487,7 +486,8 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Rechte:** Prüfung nach `hasPermRec`; Sicht auf Anlagen im Bau über `constructionSees`/`sightSQL`; neue Rechte in
   `internal/core/rbac` einordnen (ab 0.82.280 in `hierarchy.go`).
 - **Zusammenführen nacheinander:** Nach jedem Merge `main` in den nächsten Zweig einführen. Konflikte nach dem üblichen Muster lösen: `VERSION` = eigene Nummer, `CHANGELOG.md` eigener Eintrag oben, checksums beide Zeilen in Nummernreihenfolge, i18n beide Blöcke mit Komma; danach vollen Lauf.
-- **Neue Wünsche des Anwenders:** erst fragen  startet nach einem Neustart des Windows-Rechners nicht von selbst – ohne ihn fehlen der Zeuge und die
+- **Neue Wünsche des Anwenders:** erst fragen, ob einreihen oder gleich bauen.
+- **Docker Desktop** startet nach einem Neustart des Windows-Rechners nicht von selbst – ohne ihn fehlen der Zeuge und die
   Labor-Datenbank für die Tests. Lastprüfung gegen den Testverbund nur mit `export PDH_LAST_PRODUCTION=10.10.0.202`.
 - **Hauptordner sauber halten:** Agenten schreiben nur in ihren Worktree (`D:\pdh-*`); vor jedem Merge `git status` im
   Hauptordner. Stördateien (leere `model.go` o. Ä.) entfernen – bei Parallelarbeit legen Agenten manchmal leere Dateien im Hauptordner an, deshalb vor jedem Merge `git status --short`; `scripts/import-local-ai-skills.ps1` ist eine fremde Datei.
