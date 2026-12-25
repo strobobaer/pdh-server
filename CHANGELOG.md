@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.413] – 2026-12-25
+
+### Neu
+
+- Betriebsmittel haben jetzt eine Art: Rückgabeartikel, Hilfsmittel oder Hilfsstoff, einstellbar am Teil und unter „Ausgabestellen“.
+- Rückgabeartikel werden mit Rückgabedatum ausgegeben (vorbelegt aus der Leihdauer, änderbar), auch am Terminal.
+- Die Übersicht „Geliehen“ zeigt offene Leihen an der Ausgabestelle, an der Person und am Teil; Überfälliges ist rot.
+- Die ausleihende Person wird am Tag vor dem Termin erinnert; bei Überfälligkeit erfahren es die Verantwortlichen ihrer Gruppe oder Abteilung und der Ausgabestelle, danach wöchentlich.
+- Verantwortliche können eine Leihe verlängern oder als Bruch bzw. Schwund ausbuchen, mit oder ohne Kosten für die Person, und eine Ausbuchung wieder aufheben.
+- Jede Ausgabestelle kann eine verantwortliche Person bekommen.
+- Neue Dashboard-Widgets „Geliehen“ (Zahl offener und überfälliger Leihen) und „Offene Leihen“ (Liste).
+- Anlagen zeigen im Reiter „Betriebsmittel“ die darauf und darunter gebuchten Ausgaben, Rückgaben und Schwund mit Kosten.
+
+### Geändert
+
+- Rückgabeartikel kosten bei der Ausgabe nichts mehr; frühere Ausgaben bleiben unverändert.
+- Der Haken „Rücknahme“ heißt jetzt „Art“; Teile mit Haken sind Rückgabeartikel, alle anderen Hilfsmittel.
+
 ## [0.82.412] – 2026-12-25
 
 ### Neu

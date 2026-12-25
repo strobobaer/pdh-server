@@ -99,6 +99,12 @@
       <div class="rec-row"><div class="grow">{{$m.TypeLabel}}{{if $m.RecordURL}} · <a href="{{$m.RecordURL}}" data-frame data-frame-title="{{$m.RecordLabel}}" style="color:var(--accent)">{{$m.RecordLabel}}</a>{{else if $m.RecordLabel}} · {{$m.RecordLabel}}{{end}}<div class="rec-sub">{{$m.Date}} · {{$m.User}}</div></div><b>{{$m.Qty}}</b></div>
       {{end}}{{else}}<div class="rec-sub">Keine Bewegungen</div>{{end}}
     </div>
+    {{- if .LoanSum}}
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-clock-hour-4"></i> {{t "Geliehen"}} · {{.LoanSum}} {{$p.Unit}}</span></div>
+      {{range .Loans}}<div class="rec-row"><div class="grow"><a href="/bm?tab=geliehen&lot={{.Movement}}">{{.Person}}</a><div class="rec-sub">{{t "seit"}} {{.Since}}{{if .Due}} · {{t "bis"}} {{.Due}}{{end}} · {{.Stelle}}</div></div><b>{{.Qty}} {{.Unit}}</b>{{if .Overdue}} <span class="badge b-red">{{t "überfällig"}}</span>{{end}}</div>
+      {{else}}<div class="rec-sub">{{t "Einzelne Leihen siehst du nur mit dem Recht an der Ausgabestelle."}}</div>{{end}}
+    </div>{{end}}
   </div>
 </div>
 
@@ -149,6 +155,15 @@
       <div class="form-group"><label class="form-label">Nachbestellmenge</label><input name="reorder_qty" class="form-input" inputmode="decimal" value="{{$p.In $p.ReorderQty}}"></div>
       <div class="form-group"><label class="form-label">Standardpreis (€)</label><input name="price" class="form-input" inputmode="decimal" value="{{$p.In $p.Price}}"></div>
     </div>
+
+    {{- if .CanBMKind}}
+
+    <div class="rec-sec">{{t "Betriebsmittel"}}</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label" for="part-bm-art">{{t "Art"}}</label><select id="part-bm-art" name="bm_art" class="form-input">
+        <option value="loan"{{if eq $p.BMKind "loan"}} selected{{end}}>{{t "Rückgabeartikel"}}</option><option value="aid"{{if eq $p.BMKind "aid"}} selected{{end}}>{{t "Hilfsmittel"}}</option><option value="consumable"{{if eq $p.BMKind "consumable"}} selected{{end}}>{{t "Hilfsstoff"}}</option></select></div>
+      <div class="form-group"><label class="form-label" for="part-bm-days">{{t "Leihdauer (Tage)"}}</label><input id="part-bm-days" type="number" min="1" max="730" name="loan_days" class="form-input" value="{{if $p.LoanDays}}{{$p.LoanDays}}{{end}}"></div>
+    </div>{{end}}
 
     <div class="rec-sec">Zuordnung</div>
     <div class="cols">

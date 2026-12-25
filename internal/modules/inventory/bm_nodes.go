@@ -326,7 +326,8 @@ var ErrBMNoReturnNode = errors.New("Diese Rückgabe lässt sich nicht an die Ort
 // zurückgegeben wird, meldet das die Gutschriftsrechnung (hier: Buchung am Lagerort, die dort abgelehnt wird).
 func bmReturnNodes(ctx context.Context, tx pgx.Tx, p bmPick, sub string) ([]bmAlloc, error) {
 	rows, err := tx.Query(ctx, sub+` SELECT b.kind, b.qty::text, sm.storage_node_id::text, (sub.id IS NOT NULL) AS allowed
-		FROM bm_issues_valid b JOIN stock_movements sm ON sm.id = b.movement_id LEFT JOIN sub ON sub.id = sm.storage_node_id
+		FROM bm_issues_valid b JOIN bm_issues x ON x.id = b.id JOIN stock_movements sm ON sm.id = COALESCE(b.movement_id, x.loss_of)
+		LEFT JOIN sub ON sub.id = sm.storage_node_id
 		WHERE b.person_id = $3::uuid AND b.part_id = $2::uuid AND b.storage_node_id = $1::uuid
 		  AND b.cost_center_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid AND b.infrastructure_id IS NOT DISTINCT FROM NULLIF($5, '')::uuid
 		ORDER BY b.created_at, b.id`, p.Point, p.Part, p.Person, normID(p.CostCenter), normID(p.Infra))
