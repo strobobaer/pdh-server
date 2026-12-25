@@ -43,6 +43,9 @@ type updateAgent struct {
 	esppdh    esppdhJob                                                         // ESPHome-Einrichtung (esppdh.go)
 	esppdhRun func(context.Context, string, map[string]string) (string, error)  // nil = hostCommandEnv (esppdh.go)
 
+	tsMu  sync.Mutex                                                             // „tailscale serve“ einrichten (tailscale.go), immer nur einmal
+	tsRun func(ctx context.Context, args ...string) ([]byte, []byte, error) // nil = tailscale am Server; Test-Haken
+
 	netJob      netJob                                                           // Netzwerk dieses Servers (net.go)
 	netStateDir string                                                           // "" = /var/lib/pdh-net
 	netRun      func(context.Context, string, map[string]string) (string, error) // nil = hostCommandEnv
@@ -205,6 +208,8 @@ func main() {
 	mux.Handle("GET /v1/certs/status", agent.authorized(http.HandlerFunc(agent.certStatusHandler)))
 	// Firewall (ufw): Ports des eingebauten MQTT-Brokers nachsehen und öffnen (firewall.go)
 	mux.Handle("POST /v1/firewall/ports", agent.authorized(http.HandlerFunc(agent.firewallHandler)))
+	// Tailnet-Zugang: „tailscale serve“ für https auf das PDH (tailscale.go)
+	mux.Handle("POST /v1/tailscale/serve", agent.authorized(http.HandlerFunc(agent.tailscaleServeHandler)))
 	// ESPPDH: Python-Umgebung mit ESPHome einrichten (esppdh.go)
 	mux.Handle("POST /v1/esppdh/install", agent.authorized(http.HandlerFunc(agent.esppdhInstallHandler)))
 	mux.Handle("GET /v1/esppdh/install", agent.authorized(http.HandlerFunc(agent.esppdhStatusHandler)))

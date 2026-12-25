@@ -35,6 +35,7 @@ type tailnetPageData struct {
 	CanTerms    bool // Terminal-Liste sehen (hmi.manage)
 	Terminals   []pdhTerminalView
 	TermErr     bool
+	Setup       *tailnetSetupView // Karte „Tailnet-Zugang“ (tailnet_setup.go); nur mit system.network, nur neuer Rahmen
 }
 
 // tailnetNotice: Meldung zu einem festen Schlüssel der Adresse (nie Text aus der Adresse).
@@ -46,6 +47,14 @@ func tailnetNotice(lang, key string) string {
 		return tr(lang, "Karten gehen jetzt nur noch über das Tailnet.")
 	case "card-off":
 		return tr(lang, "Karten gehen wieder wie in den Netzen eingestellt.")
+	case "setup":
+		return tr(lang, "Tailnet-Zugang eingerichtet, der Tailnet-Name ist eingetragen.")
+	case "setup-already":
+		return tr(lang, "Der Tailnet-Zugang war schon eingerichtet – nichts geändert.")
+	case "setup-kept":
+		return tr(lang, "Tailnet-Zugang eingerichtet. Der eingetragene Tailnet-Name weicht ab und bleibt stehen.")
+	case "setup-noname":
+		return tr(lang, "Tailnet-Zugang eingerichtet. Der Tailnet-Name wurde nicht eingetragen – bitte unten prüfen und speichern.")
 	}
 	return ""
 }
@@ -73,6 +82,11 @@ func (h *Handler) TailnetPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
+	h.tailnetPageRender(w, r, nil)
+}
+
+// tailnetPageRender baut die Seite; setup = Ergebnis eines Laufs von „Tailnet-Zugang einrichten“.
+func (h *Handler) tailnetPageRender(w http.ResponseWriter, r *http.Request, setup *tailnetSetupView) {
 	q := r.URL.Query()
 	lang := h.requestLang(r)
 	canNet, canNames, canTerms := h.tailnetRights(r)
@@ -94,6 +108,17 @@ func (h *Handler) TailnetPage(w http.ResponseWriter, r *http.Request) {
 		d.Err = tailnetMessage(lang, m) // feste Liste, nie Freitext aus der Adresse
 	}
 	d.Servers, d.NamesHint = h.tailnetCard(r.Context())
+	if d.CanNet {
+		d.Setup = h.tailnetSetupViewFor(r, &d)
+		why := d.Setup.Why
+		d.TailnetSetup = &why
+		if d.NewFrame {
+			d.Ribbon = ribbonFor(&d.BaseData) // baseData hat das Band ohne die Taste gebaut
+		}
+		if setup != nil {
+			d.Setup.Current, d.Setup.Token, d.Setup.EnableURL, d.Setup.Err = setup.Current, setup.Token, setup.EnableURL, setup.Err
+		}
+	}
 	if d.CanTerms {
 		var err error
 		if d.Terminals, err = h.loadPDHTerminals(r.Context()); err != nil {

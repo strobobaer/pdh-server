@@ -125,6 +125,13 @@ func pageActionsByPage(b *BaseData) pageActs {
 	}
 	can := func(p string) bool { return b.navCan != nil && b.navCan(p) }
 	switch b.Page {
+	case "tailnet": // „tailscale serve“ über den Update-Agenten (tailnet_setup.go)
+		if b.TailnetSetup == nil {
+			return pageActs{}
+		}
+		setup := ribbonItem{Key: "tailnet-setup", Label: l("Tailnet-Zugang einrichten"), Icon: "ti-world-share", Post: tailnetSetupPath,
+			Confirm: l(tailnetSetupAsk), Why: *b.TailnetSetup, Tip: l("https über Tailscale auf dieses PDH einrichten")}
+		return pageActs{Band: []ribbonGroup{{Label: l("Tailnet"), Items: []ribbonItem{setup}}}}
 	case "planner": // Planer (planner.go): nur der Reiter Schichtplan hat die PDF-Taste (shift_pdf.go)
 		if tab := b.reqQuery.Get("tab"); tab != "" && tab != "shifts" {
 			return pageActs{}

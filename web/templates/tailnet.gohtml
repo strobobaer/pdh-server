@@ -29,7 +29,7 @@
 <div class="tn-box">
   {{template "origin_hint" .Origin}}
   {{if not .Settings}}<h1 style="font-size:var(--fs-xl);font-weight:600"><i class="ti ti-world-share" aria-hidden="true"></i> {{t "Tailnet"}}</h1>{{end}}
-  <p class="tn-note" style="margin-top:var(--sp-1)">{{t "Alles zum Tailnet an einer Stelle: wie dieser Server im Tailnet steht, unter welchem Namen die Terminals ihn erreichen und welche Terminals über das Tailnet kommen. Das PDH liest hier nur und meldet nichts bei Tailscale an."}} {{t "Das Datennetz (Fremddatenbanken im Werk über das Tailnet) steht unter"}} {{if .CanDataNet}}<a href="/datanet">{{t "Datennetz"}}</a>{{else}}{{t "Datennetz"}}{{end}}.</p>
+  <p class="tn-note" style="margin-top:var(--sp-1)">{{if .NewFrame}}{{t "Alles zum Tailnet an einer Stelle: wie dieser Server im Tailnet steht, unter welchem Namen die Terminals ihn erreichen und welche Terminals über das Tailnet kommen. Das PDH meldet den Server nicht bei Tailscale an; geändert wird an Tailscale nur, was du mit „Tailnet-Zugang einrichten“ auslöst."}}{{else}}{{t "Alles zum Tailnet an einer Stelle: wie dieser Server im Tailnet steht, unter welchem Namen die Terminals ihn erreichen und welche Terminals über das Tailnet kommen. Das PDH liest hier nur und meldet nichts bei Tailscale an."}}{{end}} {{t "Das Datennetz (Fremddatenbanken im Werk über das Tailnet) steht unter"}} {{if .CanDataNet}}<a href="/datanet">{{t "Datennetz"}}</a>{{else}}{{t "Datennetz"}}{{end}}.</p>
 </div>
 
 {{if .Mirror}}<div class="card tn-box" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Dies ist der Spiegelserver: Hier ist alles nur zum Lesen. Am aktiven Server ändern."}}</div>{{end}}
@@ -54,6 +54,27 @@
   {{template "tn_funnel" .Local}}
   {{if and .Local.LoggedIn .Local.ServeKnown (not .Local.ServeHTTPS)}}<p class="tn-note" style="margin:var(--sp-3) 0 0">{{t "Ohne „tailscale serve“ für https erreichen die Terminals den Server nicht über den Tailnet-Namen. Die Einrichtung steht im Handbuch, Kapitel „Tailnet“."}}</p>{{end}}
   {{if and .Local.LoggedIn .Local.ServeHTTPS (not .Local.ServeToPDH)}}<p class="tn-note tn-warn" style="margin:var(--sp-3) 0 0"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{t "„tailscale serve“ zeigt nicht auf dieses PDH. Prüfe das Ziel (Handbuch, Kapitel „Tailnet“)."}}</p>{{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{if and .NewFrame .Setup}}
+<div class="card tn-card" id="tn-setup">
+  <div class="card-title"><span><i class="ti ti-world-share" aria-hidden="true"></i> {{t "Tailnet-Zugang"}}</span></div>
+  {{if .Setup.Err}}<p class="tn-note tn-err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.Setup.Err}}</p>{{end}}
+  {{if .Setup.EnableURL}}<p class="tn-note">{{t "In der Tailscale-Verwaltung einmal freischalten, danach erneut einrichten:"}} <a href="{{.Setup.EnableURL}}" target="_blank" rel="noopener noreferrer">{{.Setup.EnableURL}}</a></p>{{end}}
+  {{if .Setup.Token}}
+  <p class="tn-note tn-warn" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Auf Port 443 ist schon etwas anderes eingerichtet. Es wurde nichts geändert."}}</p>
+  <ul class="tn-bullets">{{range .Setup.Current}}<li>{{.}}</li>{{end}}</ul>
+  <div class="tn-row">
+    <form method="POST" action="/admin/network/tailnet/einrichten"><input type="hidden" name="confirm" value="{{.Setup.Token}}"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-replace" aria-hidden="true"></i> {{t "Ersetzen und auf das PDH zeigen"}}</button></form>
+    <a class="btn btn-small" href="/admin/network/tailnet">{{t "Abbrechen"}}</a>
+  </div>
+  {{else if .Setup.Can}}
+  <p class="tn-note">{{t "Richtet „tailscale serve“ für https (Port 443) auf dieses PDH ein und trägt den Tailnet-Namen ein. Eine vorhandene andere Einstellung wird erst gezeigt und nur nach deiner Bestätigung ersetzt."}}</p>
+  <form method="POST" action="/admin/network/tailnet/einrichten" data-pdh-confirm="{{t "Jetzt „tailscale serve“ für https auf diesem Server einrichten? Das PDH ist danach im Tailnet unter https erreichbar."}}"><button class="btn btn-small btn-primary" type="submit"><i class="ti ti-world-share" aria-hidden="true"></i> {{t "Tailnet-Zugang einrichten"}}</button></form>
+  {{else}}
+  <p class="tn-note" style="margin:0">{{if .Setup.Done}}<i class="ti ti-circle-check tn-ok" aria-hidden="true"></i> {{end}}{{.Setup.Why}}</p>
   {{end}}
 </div>
 {{end}}
