@@ -402,9 +402,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
 4. **KI-Zugang**, weitere Schreibzugriffe (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`).
-5. **Projektmodus B2** (0.82.412): übrige Wege an die Bau-Sperre angeschlossen, Schalter noch verborgen
-   (`PDH_CONSTRUCTION_PREVIEW`). Vor dem Freischalten: offene Wege prüfen (Wartungsprotokoll-PDF, HMI-Liveverbindung,
-   Terminal-Formulare und `/terminal/pdh`, Entwürfe und gespeicherte Störungsanalysen, Werks-Kennzahlen).
+5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter (offene Wege geschlossen). Offen: Teil C (Übergabe-Assistent,
+   Wartungspläne ruhen, Menüband-Gruppe „Projekt“), Handbuch-Skizze, Browserprüfung.
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
    noch nicht im Browser geprüft.
 7. **Protokollierung** Stufe 2–4.

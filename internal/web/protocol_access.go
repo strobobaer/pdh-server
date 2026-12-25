@@ -105,6 +105,10 @@ func (h *Handler) protoSight(r *http.Request, p *protocol.Protocol) bool {
 	switch p.Kind {
 	case protocol.KindMaintenance:
 		if p.TaskID != "" {
+			// Rundgang: Stationen an Anlagen im Bau stehen mit ihren Werten im Protokoll
+			if h.maintStationsLocked(ctx, h.constructionSight(r), p.TaskID) {
+				return false
+			}
 			// wie beim Checklisten-Protokoll des Auftrags: Abteilungssicht und dazu
 			// maintenance.view in dessen Abteilung, beteiligt oder verantwortlich
 			uid := getUser(r).ID
@@ -118,7 +122,8 @@ func (h *Handler) protoSight(r *http.Request, p *protocol.Protocol) bool {
 			// ohne Anlage lässt sich die Bau-Sperre nicht mehr prüfen: nur wer keiner unterliegt
 			return s == nil || (!s.Broken && len(s.Blocked) == 0)
 		}
-		return h.canViewRec(r, "infrastructure", p.InfraID) && h.recordInScope(ctx, s, "infrastructure", p.InfraID)
+		return h.canViewRec(r, "infrastructure", p.InfraID) && h.recordInScope(ctx, s, "infrastructure", p.InfraID) &&
+			!h.constructionBelow(ctx, h.constructionSight(r), p.InfraID) // Stationen des gelöschten Auftrags sind nicht mehr bekannt
 	case protocol.KindTime:
 		return h.timeEntriesVisible(r, p.Entries)
 	}

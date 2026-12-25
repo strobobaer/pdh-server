@@ -102,6 +102,8 @@ func (h *Handler) formMyDrafts(r *http.Request) []fillInstRow {
 		draftSQL += ` AND COALESCE(i.department_id, '` + docNoDept + `'::uuid) = ANY($2::uuid[])`
 		draftArgs = append(draftArgs, h.formViewableDepts(r))
 	}
+	lock, largs := formInstLockCond(h.constructionSight(r), len(draftArgs)+1)
+	draftSQL, draftArgs = draftSQL+lock, append(draftArgs, largs...)
 	var out []fillInstRow
 	rows, err := h.db.Query(r.Context(), draftSQL+` ORDER BY i.updated_at DESC LIMIT 20`, draftArgs...)
 	if err != nil {

@@ -359,7 +359,17 @@ func (h *Handler) HMIWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mode := hmiMode(r.URL.Query().Get("mode"), p, t)
-	h.hmiProxy(w, r, t, mode, getUser(r).ID, func() bool { return h.sessionUser(r) != nil })
+	h.hmiProxy(w, r, t, mode, getUser(r).ID, h.hmiSessionValid(r, t.InfraID))
+}
+
+// hmiSessionValid: gilt die laufende HMI-Verbindung der Oberfläche noch?
+func (h *Handler) hmiSessionValid(r *http.Request, infraID string) func() bool {
+	ctx := context.WithoutCancel(r.Context())
+	return func() bool {
+		u := h.sessionUser(r)
+		// auch während der Verbindung: die Anlage kann in den Bau gehen, die Person aus dem Projekt ausscheiden
+		return u != nil && !h.constructionSightFor(ctx, u.ID, string(u.Role)).Locked(infraID)
+	}
 }
 
 // hmiProxy: WebSocket ↔ TCP zum HMI (gemeinsam für PDH und Anlagenterminal). Die Rechte sind vorher geprüft;

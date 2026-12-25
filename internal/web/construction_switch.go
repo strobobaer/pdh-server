@@ -20,8 +20,8 @@ import (
 
 // Projektmodus schalten (Projektmodus B1, Aufgabe 10; Migration 259): Eine Anlage bekommt ein
 // Projekt als Kennzeichen („im Bau“) – mit Vorschau, was dann nur noch die Personen des Projekts
-// sehen, und mit Beenden. Bis B2 verborgen: Ohne PDH_CONSTRUCTION_PREVIEW=1
-// (Handler.constructionSwitch) antworten alle Wege mit 404, Karte und Haken fehlen.
+// sehen, und mit Beenden. Mit PDH_CONSTRUCTION_PREVIEW=0
+// (Handler.constructionSwitch aus) antworten alle Wege mit 404, Karte und Haken fehlen.
 //
 // Recht: Sonderrecht „Anlagen im Bau“ an der Anlage (hasPermRec, in ihrer Abteilung); dazu das
 // Projekt ansehen dürfen bzw. für ein neues Projekt „Projekte bearbeiten“ (mayCreateProject).

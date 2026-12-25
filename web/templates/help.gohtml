@@ -1909,6 +1909,27 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Der Name führt zur Geräteseite (nur mit „ESPPDH: Geräte und Zustand ansehen“), <b>Webseite des Geräts</b> direkt aufs Gerät (nur im Netz der Geräte).</li>
     </ol></div>
   {{template "hb-shots" (dict "Ref" (index $s "infrastructure") "Can" $can)}}
+  <h3 id="construction"><i class="ti ti-barrier-block"></i> Anlagen im Bau (Projektmodus)</h3>
+  <p>Während Aufbau und Inbetriebnahme kannst du eine Anlage <b>im Bau</b> setzen. Dann sehen die Anlage und alle Unteranlagen nur die Personen eines Projekts und wer das Sonderrecht <b>Anlagen im Bau</b> hat. Alle anderen sehen nur den obersten Eintrag im Baum, ausgegraut mit <b>Im Bau</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-barrier-block"></i> So schaltest du den Projektmodus ein</b>
+    <ol class="hb-steps">
+      <li>Du brauchst das Sonderrecht <b>Anlagen im Bau</b> an der Anlage.</li>
+      <li>Anlage öffnen → Stammdaten → Karte <b>Projektmodus</b>.</li>
+      <li>Ein <b>Projekt</b> wählen oder den Namen für ein neues eintragen.</li>
+      <li><b>Vorschau</b> antippen: Sie zeigt, was für Außenstehende verschwindet. Wer an offenen Vorgängen arbeitet und noch fehlt, ist angehakt und wird Mitglied.</li>
+      <li><b>Projektmodus einschalten</b>. Du selbst wirst Mitglied.</li>
+    </ol>
+    Eine neue Anlage legst du mit dem Haken <b>Als Anlage im Bau anlegen</b> gleich so an.
+  </div>
+  <div class="hb-howto"><b><i class="ti ti-users"></i> So nimmst du Mitglieder auf und beendest den Projektmodus</b>
+    <ol class="hb-steps">
+      <li>Das Projekt öffnen → <b>Projektmitglieder</b> → Person hinzufügen.</li>
+      <li>Ist die Anlage übergeben: Anlage öffnen → Karte <b>Projektmodus</b> → <b>Projektmodus beenden</b>. Danach sehen wieder alle mit Recht die Anlage und ihre Vorgänge.</li>
+    </ol>
+  </div>
+  <p><b>Was für Außenstehende fehlt:</b> Vorgänge, Wartungsprotokolle, Fotos und Formulare zur Anlage, ihre HMI-Verbindung, Messwerte und Vorschläge ähnlicher Störungen. Ein Rundgang mit einer Station im Bau zeigt ihnen weder die Werte dieser Station noch das Protokoll.</p>
+  <p><b>Kennzahlen:</b> Anlagen im Bau zählen für niemanden in den Auswertungen über das ganze Werk (Stillstände, Rüstzeiten, Statistik). Wer Zugang hat, sieht die Zahlen, wenn die Auswertung genau diese Anlage zeigt.</p>
+  <p class="hb-note">Dateien, die in eine Dokumentenablage (Netzlaufwerk, Nextcloud) kopiert werden, liegen dort nach den Rechten dieser Ablage.</p>
 </section>
 
 <section class="hb-ch" id="firma" data-title="Firmenstammdaten" data-pages="infrastructure">

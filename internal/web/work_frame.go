@@ -552,7 +552,7 @@ func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel work
 	in.BookOK = h.systemBookOK(r)
 	in.FormPrintOK = h.db != nil && h.hasPermRec(r, permFormsPrint, k.Module, sel.ID)
 	if k.Key == "maintenance" && !sel.Open && h.db != nil {
-		in.ProtocolURL = h.maintProtocolURLs(ctx, []string{sel.ID})[sel.ID]
+		in.ProtocolURL = h.maintProtocolURLs(r, []string{sel.ID})[sel.ID]
 	}
 	if in.Archived { // Detailseite hat es schon gerechnet (BaseData.RecReopen)
 		if in.ReopenURL = b.RecReopen; in.ReopenURL == "" && !b.RecArchived {

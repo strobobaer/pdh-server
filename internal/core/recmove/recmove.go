@@ -906,7 +906,13 @@ func (m *mover) children(ctx context.Context) error {
 func analysisText(ctx context.Context, tx pgx.Tx, faultID string) (string, error) {
 	var summary string
 	var causes, steps []byte
-	err := tx.QueryRow(ctx, `SELECT summary, possible_causes, steps FROM fault_analyses WHERE fault_id = $1::uuid`, faultID).Scan(&summary, &causes, &steps)
+	// Projektmodus: nennt die Analyse ähnliche Fälle an einer anderen Anlage im Bau, geht sie nicht in den
+	// Verlauf des neuen Vorgangs über – den sehen auch Personen ohne Zugang zu dieser Anlage.
+	err := tx.QueryRow(ctx, `SELECT a.summary, a.possible_causes, a.steps FROM fault_analyses a WHERE a.fault_id = $1::uuid
+		AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(a.similar_faults) = 'array' THEN a.similar_faults ELSE '[]'::jsonb END) s
+			JOIN faults f ON f.id::text = s->>'id'
+			JOIN infrastructure_construction ic ON ic.infrastructure_id = f.infrastructure_id
+			WHERE f.infrastructure_id IS DISTINCT FROM (SELECT o.infrastructure_id FROM faults o WHERE o.id = a.fault_id))`, faultID).Scan(&summary, &causes, &steps)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

@@ -714,7 +714,7 @@ type Handler struct {
 	esppdhNow func() time.Time
 
 	// Projektmodus B1 (construction_sight.go): Schnappschuss der Anlagen im Bau je Server;
-	// der Schalter zum Einschalten wirkt nur mit constructionSwitch (PDH_CONSTRUCTION_PREVIEW=1)
+	// der Schalter zum Einschalten wirkt nur mit constructionSwitch (an, außer PDH_CONSTRUCTION_PREVIEW=0)
 	construction       *constructionCache
 	constructionSwitch bool
 
@@ -758,8 +758,9 @@ func NewHandler(
 	h.stocktakeProtocol = h.storeStocktakeDocument
 	assignees.SetRemovedHook(h.notifyUnassigned)
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
-	// Projektmodus schalten: bis zur Freigabe (B2) nur mit PDH_CONSTRUCTION_PREVIEW=1 (Prüfung am Testverbund)
-	h.constructionSwitch = os.Getenv("PDH_CONSTRUCTION_PREVIEW") == "1"
+	// Projektmodus schalten: freigegeben seit 0.82.421; PDH_CONSTRUCTION_PREVIEW=0 verbirgt den Schalter wieder
+	// (die Sperre bestehender Anlagen im Bau gilt unabhängig davon)
+	h.constructionSwitch = os.Getenv("PDH_CONSTRUCTION_PREVIEW") != "0"
 	h.mirrorActiveURL = func(r *http.Request) string { return mirrorActiveLink(r, h.mirrorPeerState(r.Context())) }
 	if tt != nil { // archivierte Vorgänge nehmen keine neuen Zeitbuchungen an (archive_guard.go)
 		tt.SetRecordGuard(h.recordWritable)
@@ -1313,7 +1314,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/links", h.InfraLinksWeb)             // Standort und Zugehörigkeit (asset_links_web.go)
 	r.Post("/infrastructure/{id}/hoses", h.InfraHosesCreateWeb)       // Schläuche erfassen (hoses.go)
 	r.Post("/infrastructure/{id}/hose-successor", h.InfraHoseSuccessorWeb)
-	// Projektmodus schalten (construction_switch.go): ohne PDH_CONSTRUCTION_PREVIEW=1 alle drei 404
+	// Projektmodus schalten (construction_switch.go): mit PDH_CONSTRUCTION_PREVIEW=0 alle drei 404
 	r.Get("/infrastructure/{id}/construction/preview", h.InfraConstructionPreviewWeb)
 	r.Post("/infrastructure/{id}/construction", h.InfraConstructionOnWeb)
 	r.Post("/infrastructure/{id}/construction/off", h.InfraConstructionOffWeb)
@@ -4048,8 +4049,14 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	// Analyse laden
 	var similar []faults.SimilarFault
 	if a, err := h.faults.GetAnalysis(ctx, id); err == nil {
-		data.Analysis = a
-		similar = a.SimilarFaults
+		var sids []string
+		for _, s := range a.SimilarFaults {
+			sids = append(sids, s.ID)
+		}
+		if !h.analysisHidden(ctx, h.constructionSight(r), sids) {
+			data.Analysis = a
+			similar = a.SimilarFaults
+		}
 	}
 	if len(similar) == 0 { // auch ohne Copilot-Analyse aehnliche geloeste Faelle zeigen
 		similar, _ = h.faults.SimilarFaults(ctx, id, 5)

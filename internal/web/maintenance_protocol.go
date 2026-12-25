@@ -75,7 +75,10 @@ func (h *Handler) notifyMaintenanceDone(ctx context.Context, p *maintProtocol, t
 	if to = h.constructionRecipients(ctx, "maintenance_task", taskID, to); len(to) == 0 {
 		return
 	}
-	h.systemNotify(ctx, to, maintDoneMessage(p, taskID, pdfURL, h.maintNextTerm(ctx, taskID)))
+	next := h.maintNextTerm(ctx, taskID)
+	h.maintDoneSend(ctx, p, to, func(to []string, p *maintProtocol) {
+		h.systemNotify(ctx, to, maintDoneMessage(p, taskID, pdfURL, next))
+	})
 }
 
 // maintDoneMessage: Text der Rueckmeldung.
