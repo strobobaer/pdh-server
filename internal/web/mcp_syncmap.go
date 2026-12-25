@@ -176,6 +176,7 @@ func (h *Handler) syncLoadAssets(ctx context.Context, q syncMapReader, r *http.R
 		}
 	}
 	view, edit := right("infrastructure.view"), right("infrastructure.edit")
+	cs := h.constructionSight(r) // Anlagen im Bau nur für Beteiligte
 	rows, err := q.Query(ctx, `SELECT i.id::text, COALESCE(i.parent_id::text, ''), i.name, i.type::text, i.active AND i.hidden_at IS NULL, COALESCE(d.department_id::text, '')
 		FROM infrastructure i LEFT JOIN infrastructure_department d ON d.infrastructure_id = i.id ORDER BY i.name, i.id`)
 	if err != nil {
@@ -190,8 +191,8 @@ func (h *Handler) syncLoadAssets(ctx context.Context, q syncMapReader, r *http.R
 		if err := rows.Scan(&n.ID, &n.ParentID, &n.Name, &n.Type, &n.Live, &dept); err != nil {
 			return nil, fmt.Errorf("anlagen laden: %w", err)
 		}
-		n.Edit = edit(n.ID, dept)
-		n.View = n.Edit || view(n.ID, dept)
+		n.Edit = !cs.Locked(n.ID) && edit(n.ID, dept)
+		n.View = !cs.Locked(n.ID) && (n.Edit || view(n.ID, dept))
 		t.nodes[n.ID] = n
 		order = append(order, n)
 	}

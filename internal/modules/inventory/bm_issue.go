@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -38,12 +39,18 @@ type BMItem struct {
 	// BookNodeID: Unterort der Ausgabestelle (Regal, Fach, Platz), an dem gebucht wird; leer = automatisch
 	// (Ausgabe: Ort mit dem meisten Bestand, Rückgabe: Ort der letzten Ausgabe, sonst der Lagerort selbst).
 	BookNodeID string
+	// Rückgabedatum (nur Ausgabe eines Rückgabeartikels, „2006-01-02“): DueSet false = Vorgabe aus der
+	// Leihdauer des Teils; DueSet mit leerem DueOn = ohne Datum.
+	DueOn  string
+	DueSet bool
 }
 
 // BMTarget: für wen und worauf ausgegeben wird.
 type BMTarget struct {
 	PersonID, CostCenterID, InfraID string
 	Notes                           string
+	// Today: heutiger Tag für Vorgabe und Prüfung des Rückgabedatums (leer = jetzt).
+	Today time.Time
 }
 
 // MaxBMItems: so viele Positionen nimmt eine Ausgabe höchstens an.
@@ -92,6 +99,22 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 		}
 		if it.Qty = roundQty(it.Qty); it.Qty <= 0 {
 			return nil, fmt.Errorf("Position %d: Menge muss größer als 0 sein", i+1)
+		}
+	}
+	today := tg.Today
+	if today.IsZero() {
+		today = time.Now()
+	}
+	for i, it := range items {
+		if kind != BMIssue || !it.DueSet || it.DueOn == "" {
+			continue
+		}
+		d, err := time.Parse("2006-01-02", it.DueOn)
+		if err != nil {
+			return nil, fmt.Errorf("Position %d: %w", i+1, ErrBMDueDate)
+		}
+		if err := checkDue(d, today); err != nil {
+			return nil, fmt.Errorf("Position %d: %w", i+1, err)
 		}
 	}
 	order := make([]int, len(items))
@@ -154,12 +177,13 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 	res := make([]BMResult, len(items))
 	for _, i := range order {
 		it := items[i]
-		var returnCost float64
+		var returnCost, returnValue float64
+		var loanDays int
 		var isPoint, isLoc, active, returnable bool
 		var price float64
 		var partNo string
-		err := tx.QueryRow(ctx, `SELECT n.issue_point AND n.active, n.type = 'lagerort', sp.active, sp.returnable, sp.price::float8, sp.part_number
-			FROM storage_nodes n, spare_parts sp WHERE n.id = $1 AND sp.id = $2`, it.NodeID, it.PartID).Scan(&isPoint, &isLoc, &active, &returnable, &price, &partNo)
+		err := tx.QueryRow(ctx, `SELECT n.issue_point AND n.active, n.type = 'lagerort', sp.active, sp.returnable, sp.price::float8, sp.part_number, COALESCE(sp.loan_days, 0)
+			FROM storage_nodes n, spare_parts sp WHERE n.id = $1 AND sp.id = $2`, it.NodeID, it.PartID).Scan(&isPoint, &isLoc, &active, &returnable, &price, &partNo, &loanDays)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("Position %d: Teil oder Ausgabestelle nicht gefunden", i+1)
 		}
@@ -221,35 +245,49 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 			m.Type, m.NoNegative = MovementOut, true
 			m.Reference = "Ausgabe an " + personName
 		} else {
-			if !returnable {
-				return nil, fail(errors.New("Das Teil ist kein Rücknahme-Artikel"))
-			}
 			if it.CostCenterID == "" && it.InfraID == "" {
 				return nil, fail(errors.New("Bitte den Verwendungsort der Ausgabe wählen (Kostenstelle oder Anlage)"))
 			}
 			// Offene Menge je Ausgabestelle, Person, Teil und Verwendungsort; die Rückgabe zehrt die
 			// ältesten Ausgaben dieser Stelle und dieses Verwendungsorts auf und kostet deren Preis.
-			c, open, err := bmReturnCost(ctx, tx, tg.PersonID, it)
+			c, value, open, loan, err := bmReturnCost(ctx, tx, tg.PersonID, it)
 			if err != nil {
 				return nil, err
+			}
+			// offene Leihen bleiben rückgebbar, auch wenn das Teil inzwischen Hilfsmittel ist
+			if !returnable && !loan {
+				return nil, fail(errors.New("Das Teil ist kein Rückgabeartikel"))
 			}
 			if it.Qty > roundQty(open) {
 				return nil, fail(fmt.Errorf("%s hat nur noch %s ausgegeben (Rückgabe zu hoch)", personName, fmtQty(roundQty(math.Max(open, 0)))))
 			}
-			returnCost = c
+			returnCost, returnValue = c, value
 			m.Type = MovementIn
 			m.InfrastructureID = it.InfraID
 			m.Reference = "Rückgabe von " + personName
 		}
 		cost, cc, infra, unit := roundMoney(it.Qty*price), tg.CostCenterID, tg.InfraID, price
+		moveUnit := price
+		lend := kind == BMIssue && returnable // Leihe: Kosten erst bei Bruch oder Schwund
+		due := ""
+		if lend {
+			cost = 0
+			switch {
+			case it.DueSet:
+				due = it.DueOn
+			case loanDays > 0:
+				due = today.AddDate(0, 0, loanDays).Format("2006-01-02")
+			}
+		}
 		if kind == BMReturn {
 			// Gutschrift zum Preis der zurückgenommenen Ausgaben, am Verwendungsort der Ausgabe
 			cost, cc, infra = -returnCost, it.CostCenterID, it.InfraID
 			unit = roundMoney(returnCost / it.Qty)
+			moveUnit = roundMoney(returnValue / it.Qty) // Bestandswert: zum Preis der Ausgabe, auch ohne Gutschrift
 		}
 		// Der Preis steht vor dem Buchen fest (FE-22): Preis der Ausgabe bzw. der zurückgenommenen Ausgaben
-		if unit > 0 {
-			p := unit
+		if moveUnit > 0 {
+			p := moveUnit
 			m.UnitPrice, m.PriceSource = &p, "issue"
 		} else {
 			m.PriceSource = "none"
@@ -275,6 +313,11 @@ func (s *Service) BMBook(ctx context.Context, kind BMKind, items []BMItem, tg BM
 				VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid, $8, $9, $10, $11)`,
 				mm.ID, string(kind), it.PartID, it.NodeID, tg.PersonID, cc, infra, a.Qty, unit, part, actor); err != nil {
 				return nil, err
+			}
+			if lend {
+				if _, err := tx.Exec(ctx, `INSERT INTO bm_loans (movement_id, due_on) VALUES ($1, NULLIF($2, '')::date)`, mm.ID, due); err != nil {
+					return nil, err
+				}
 			}
 			if ai == 0 {
 				res[i] = BMResult{Move: &mm, Cost: cost, CostCenterID: cc}
@@ -346,70 +389,44 @@ func (s *Service) BMStockMove(ctx context.Context, in bool, items []BMItem, note
 }
 
 // bmReturnCost: offene Menge einer Person für ein Teil an einem Verwendungsort einer Ausgabestelle und
-// die Kosten der nächsten it.Qty Stück: die ältesten Ausgaben werden zuerst zurückgenommen, jede zu ihrem Preis
-// (gebuchte Kosten durch Menge). Stornierte und berichtigte Zeilen zählen nicht.
+// die Kosten (Gutschrift) sowie der Bestandswert der nächsten it.Qty Stück: die ältesten Ausgaben werden zuerst
+// zurückgenommen, jede zu ihrem Preis (gebuchte Kosten durch Menge; Leihen kosteten nichts). Stornierte und
+// berichtigte Zeilen zählen nicht, Ausbuchungen mindern ihre Ausgabe. loan: unter den offenen ist eine Leihe.
 // Gerechnet wird exakt (big.Rat, Mengen auf Tausendstel normalisiert): die Gutschrift je Ausgabeposten ist
 // round(Preis × (vorher zurück + diese)) − round(Preis × vorher zurück); alle Gutschriften zusammen
 // übersteigen nie die Kosten der Ausgabe.
-func bmReturnCost(ctx context.Context, tx pgx.Tx, person string, it BMItem) (cost, open float64, err error) {
-	rows, err := tx.Query(ctx, `SELECT kind, qty::text, cost::text FROM bm_issues_valid
-		WHERE person_id = $1 AND part_id = $2 AND storage_node_id = $5::uuid
-		  AND cost_center_id IS NOT DISTINCT FROM NULLIF($3, '')::uuid AND infrastructure_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid
-		ORDER BY created_at, id`, person, it.PartID, it.CostCenterID, it.InfraID, it.NodeID)
+func bmReturnCost(ctx context.Context, tx pgx.Tx, person string, it BMItem) (cost, value, open float64, loan bool, err error) {
+	groups, err := bmGroups(ctx, tx, `x.person_id = $1 AND x.part_id = $2 AND x.storage_node_id = $5::uuid
+		  AND x.cost_center_id IS NOT DISTINCT FROM NULLIF($3, '')::uuid AND x.infrastructure_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid`,
+		person, it.PartID, it.CostCenterID, it.InfraID, it.NodeID)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, false, err
 	}
-	defer rows.Close()
-	type lot struct{ qty, price *big.Rat }
-	var lots []lot
-	returned, openR := new(big.Rat), new(big.Rat)
-	for rows.Next() {
-		var k, qs, cs string
-		if err := rows.Scan(&k, &qs, &cs); err != nil {
-			return 0, 0, err
-		}
-		q, ok1 := new(big.Rat).SetString(qs)
-		c, ok2 := new(big.Rat).SetString(cs)
-		if !ok1 || !ok2 {
-			return 0, 0, errors.New("ungültige Menge oder Preis in der Ausgabe")
-		}
-		q = normQtyRat(q)
-		if k == "issue" {
-			// Preis je Stück aus den gebuchten Kosten der Zeile: die volle Rücknahme schreibt genau sie gut
-			p := new(big.Rat)
-			if q.Sign() > 0 {
-				p.Quo(c, q)
-			}
-			lots = append(lots, lot{q, p})
+	need := normQtyRat(new(big.Rat).SetFloat64(it.Qty))
+	total, worth := new(big.Int), new(big.Int)
+	openR := new(big.Rat)
+	for _, g := range groups { // höchstens eine Gruppe
+		over := new(big.Rat).Set(g.returned)
+		for _, l := range g.lots {
+			over.Sub(over, l.used)
+			q := new(big.Rat).Sub(l.rest(), l.used)
 			openR.Add(openR, q)
-		} else {
-			returned.Add(returned, q)
-			openR.Sub(openR, q)
+			if l.loan && q.Sign() > 0 {
+				loan = true
+			}
+			if q.Sign() <= 0 || need.Sign() <= 0 {
+				continue
+			}
+			d := ratMin(need, q)
+			after := new(big.Rat).Add(l.used, d)
+			total.Add(total, new(big.Int).Sub(ratCents(new(big.Rat).Mul(after, l.price)), ratCents(new(big.Rat).Mul(l.used, l.price))))
+			worth.Add(worth, new(big.Int).Sub(ratCents(new(big.Rat).Mul(after, l.value)), ratCents(new(big.Rat).Mul(l.used, l.value))))
+			need = new(big.Rat).Sub(need, d)
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return 0, 0, err
-	}
-	skip, need := returned, normQtyRat(new(big.Rat).SetFloat64(it.Qty))
-	total := new(big.Int)
-	for _, l := range lots {
-		q, before := new(big.Rat).Set(l.qty), new(big.Rat)
-		if skip.Sign() > 0 {
-			d := ratMin(skip, q)
-			skip = new(big.Rat).Sub(skip, d)
-			q = new(big.Rat).Sub(q, d)
-			before = d
-		}
-		if q.Sign() <= 0 || need.Sign() <= 0 {
-			continue
-		}
-		d := ratMin(need, q)
-		after := new(big.Rat).Add(before, d)
-		total.Add(total, new(big.Int).Sub(ratCents(new(big.Rat).Mul(after, l.price)), ratCents(new(big.Rat).Mul(before, l.price))))
-		need = new(big.Rat).Sub(need, d)
+		openR.Sub(openR, over) // mehr zurück als ausgegeben (Altbestand) mindert die offene Menge
 	}
 	o, _ := openR.Float64()
-	return float64(total.Int64()) / 100, o, nil
+	return float64(total.Int64()) / 100, float64(worth.Int64()) / 100, o, loan, nil
 }
 
 // normQtyRat: Menge auf Tausendstel gerundet (wie gespeichert).

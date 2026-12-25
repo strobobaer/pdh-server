@@ -28,13 +28,14 @@ type infraFrame struct {
 	ID, Name string
 	Edit     bool      // Bearbeiten-Recht an genau dieser Anlage
 	Locked   bool      // Hinweisseite „Anlage im Bau“: alle Tasten grau mit Grund
-	Tabs    []workTab // Reiter der Anlagenseite für diese Anlage
+	Tabs     []workTab // Reiter der Anlagenseite für diese Anlage
 }
 
 // infraTabFlags: welche Reiter eine Anlage hat – dieselben Bedingungen wie infra_detail.gohtml.
 type infraTabFlags struct {
-	Type                                          string
+	Type                                                    string
 	CanEdit, HideMachine, HMI, ESPPDH, Gauge, Top, Readings bool
+	BM                                                      bool // Betriebsmittel gebucht
 }
 
 // infraDetailTabs: die Reiter in der Reihenfolge der Vorlage (TestInfraDetailTabsMatchTemplate).
@@ -54,6 +55,7 @@ func infraDetailTabs(f infraTabFlags) []workTab {
 		{true, workTab{"records", "Vorgänge", "ti-list-details"}},
 		{true, workTab{"timebook", "Zeitbuchungen", "ti-clock-hour-4"}},
 		{true, workTab{"parts", "Ersatzteile", "ti-package"}},
+		{f.BM, workTab{"bm", "Betriebsmittel", "ti-hand-grab"}},
 		{true, workTab{"events", "Anlagen-Historie", "ti-timeline"}},
 		{true, workTab{"fields", "Feldsätze", "ti-forms"}},
 		{true, workTab{"docs", "Dokumente", "ti-paperclip"}},
@@ -80,7 +82,7 @@ func (h *Handler) infraTabsFor(r *http.Request, id, typ, parentID string, canEdi
 	hmi.Kiosk = h.kioskPerm(r, permHMIKiosk, id)
 	return infraDetailTabs(infraTabFlags{Type: typ, CanEdit: canEdit, HideMachine: infraDetailHideTabs(typ),
 		HMI: hmi.View || hmi.Manage || hmi.Kiosk, ESPPDH: h.infraESPPDHTab(r, id), Gauge: h.infraGaugeTab(r, id), Readings: h.infraReadingsTab(r, id),
-		Top: companyTabFor(parentID, h.canViewInfra(r))})
+		Top: companyTabFor(parentID, h.canViewInfra(r)), BM: h.infraBMTab(r.Context(), id)})
 }
 
 // infraTreeInput: Eingaben von buildInfraTree. Nodes: der sichtbare Baum (mit Bau-Sperre, ggf.
@@ -187,7 +189,7 @@ func (h *Handler) attachInfraFrame(r *http.Request, b *BaseData, f *infraFrame, 
 	}
 	b.InfraFrame = f
 	b.RecState = h.infraRecState(r, f) // Taste Status (record_status_ribbon.go)
-	b.Settings = nil // nie zwei Bäume (settings_frame.go)
+	b.Settings = nil                   // nie zwei Bäume (settings_frame.go)
 	b.Ribbon = ribbonFor(b)
 }
 
@@ -220,7 +222,7 @@ func infraFramePageActs(b *BaseData) pageActs {
 			std.Item[k] = stdItem{Why: pick}
 		}
 	}
-	base:= "/infrastructure/" + url.PathEscape(f.ID)
+	base := "/infrastructure/" + url.PathEscape(f.ID)
 	link := func(key, label, icon, href string, blank bool) ribbonItem {
 		it := ribbonItem{Key: key, Label: l(label), Icon: icon, Href: href, Blank: blank}
 		if f.ID == "" {

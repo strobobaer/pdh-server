@@ -37,13 +37,15 @@ var bmModes = map[string]string{"ausgabe": "Ausgabe", "rueckgabe": "Rückgabe", 
 // bmKTile: eine Artikel-Kachel (Ausgabe, Reservierung) oder ein Rückgabe-Posten.
 type bmKTile struct {
 	Key, ID, Number, Name, Unit, QtyText, Price, Image, Place, Value string // Key: Feldname der Menge
-	Qty                                                               float64
-	Freq                                                              int
-	Out, Returnable                                                   bool
+	Qty                                                              float64
+	Freq                                                             int
+	Out, Returnable                                                  bool
 	// Places: Orte unter der Ausgabestelle mit Bestand (nur bei mehr als einem Ort); Auto: Rückgabe mit
 	// Wahl „automatisch“ (Ort der letzten Ausgabe).
 	Places []bmKPlace
 	Auto   bool
+	// DueText: nächstes Rückgabedatum (Rückgabe)
+	DueText string
 }
 
 // bmKPlace: ein Unterort (Regal, Fach, Platz) mit Bestand zur Auswahl.
@@ -64,30 +66,54 @@ type bmKRes struct {
 
 type bmKPerson struct{ Name, Href string }
 
+// bmKDue: Rückgabedatum je Rückgabeartikel im Korb (vorbelegt mit heute + Leihdauer).
+type bmKDue struct{ Name, Part, Value string }
+
 // bmKiosk: Daten der Kiosk-Ansicht (BMData.K).
 type bmKiosk struct {
-	Step, Mode, ModeLabel      string
-	CanIssue, CanOrder         bool // an der gewählten Ausgabestelle
-	ShowPrice                  bool
-	Top, All                   []bmKTile
-	Held                       []bmKTile
-	Search                     string
-	Hidden                     []bmKHidden // Korb und Auswahl, die in diesem Schritt kein eigenes Feld haben
-	Lines                      []bmKLine
-	Count                      int
-	PickReservations           []bmKRes // Schritt 3 Ausgabe: offene Reservierungen der Person
-	OpenReservations           []bmKRes // Schritt 1: offene Reservierungen der Ausgabestelle
-	PersonLinks                []bmKPerson
-	CostID, CostName           string
-	CostFromInfra              bool
-	TargetChecked, NoCost      bool
-	Anlage, Kst                string
+	Step, Mode, ModeLabel        string
+	CanIssue, CanOrder           bool // an der gewählten Ausgabestelle
+	ShowPrice                    bool
+	Top, All                     []bmKTile
+	Held                         []bmKTile
+	Search                       string
+	Hidden                       []bmKHidden // Korb und Auswahl, die in diesem Schritt kein eigenes Feld haben
+	Lines                        []bmKLine
+	Count                        int
+	PickReservations             []bmKRes // Schritt 3 Ausgabe: offene Reservierungen der Person
+	OpenReservations             []bmKRes // Schritt 1: offene Reservierungen der Ausgabestelle
+	PersonLinks                  []bmKPerson
+	CostID, CostName             string
+	CostFromInfra                bool
+	TargetChecked, NoCost        bool
+	Anlage, Kst                  string
 	Pickup, PickupMin, PickupMax string
-	ExpireDays                 int
-	BackHref, Done             string
-	Carry                      []bmKHidden
-	Basket                     map[string]string
-	Sel                        map[string]string // gewählte Unterorte „n_<Teil>“ → Lagerort
+	ExpireDays                   int
+	BackHref, Done               string
+	Carry                        []bmKHidden
+	Basket                       map[string]string
+	Sel                          map[string]string // gewählte Unterorte „n_<Teil>“ → Lagerort
+	Dues                         []bmKDue          // Schritt 3 Ausgabe
+	DueHidden                    []bmKHidden       // eingegebene Daten in den anderen Formularen des Schritts
+	DueMin, DueMax               string
+}
+
+// bmDues liest die Rückgabedaten „due_<Teil>“ aus Adresse oder Formular (leer = ohne Datum).
+func bmDues(v url.Values) map[string]string {
+	out := map[string]string{}
+	for k, vs := range v {
+		if len(vs) == 0 || len(k) != 40 || !strings.HasPrefix(k, "due_") || !isUUIDString(k[4:]) {
+			continue
+		}
+		x := strings.TrimSpace(vs[0])
+		if x != "" {
+			if _, err := time.Parse("2006-01-02", x); err != nil {
+				continue
+			}
+		}
+		out[strings.ToLower(k)] = x
+	}
+	return out
 }
 
 // bmPlaceSel liest die gewählten Unterorte „n_<Teil>“ (Wert: Kennung des Lagerorts) aus Adresse oder Formular.
@@ -141,6 +167,9 @@ func bmKioskURL(v url.Values, set map[string]string) string {
 		o.Set(k, x)
 	}
 	for k, x := range bmPlaceSel(v) {
+		o.Set(k, x)
+	}
+	for k, x := range bmDues(v) {
 		o.Set(k, x)
 	}
 	for k, x := range set {
@@ -302,7 +331,7 @@ func (h *Handler) bmKioskStep2(r *http.Request, d *BMData, k *bmKiosk, fail func
 			}
 			for _, x := range held {
 				key := "r_" + x.PartID + "|" + x.CostCenterID + "|" + x.InfraID
-				k.Held = append(k.Held, bmKTile{Key: key, ID: x.PartID, Number: x.Number, Name: x.Name, Unit: x.Unit, QtyText: x.Qty, Qty: x.QtyNum,
+				k.Held = append(k.Held, bmKTile{Key: key, ID: x.PartID, Number: x.Number, Name: x.Name, Unit: x.Unit, QtyText: x.Qty, Qty: x.QtyNum, DueText: h.bmNextDue(ctx, d.Person, d.Stelle, x.PartID, x.CostCenterID, x.InfraID),
 					Place: x.Place, Value: k.Basket[strings.ToLower(key)]})
 			}
 			var tiles []*bmKTile
@@ -375,6 +404,9 @@ func (h *Handler) bmKioskStep2(r *http.Request, d *BMData, k *bmKiosk, fail func
 		if strings.HasPrefix(key, "q_") && !shown[key] {
 			k.Hidden = append(k.Hidden, bmKHidden{key, v})
 		}
+	}
+	for key, v := range bmDues(r.URL.Query()) { // Rückgabedaten aus Schritt 3 bleiben erhalten
+		k.Hidden = append(k.Hidden, bmKHidden{key, v})
 	}
 	for key, v := range k.Sel { // gewählte Orte von Artikeln, deren Auswahl hier nicht erscheint
 		if !placed[key] {
@@ -560,6 +592,7 @@ func (h *Handler) bmKioskStep3(r *http.Request, d *BMData, k *bmKiosk, fail func
 		if d.Person != "" {
 			h.bmKioskPickList(r, d, k, fail)
 		}
+		h.bmKioskDues(r, d, k, ids, fail)
 	}
 	if k.Mode == "reservierung" {
 		today := listToday()
@@ -570,6 +603,62 @@ func (h *Handler) bmKioskStep3(r *http.Request, d *BMData, k *bmKiosk, fail func
 		}
 	}
 	bmPersonLinks(d, k, q)
+}
+
+// bmKioskDues: je Rückgabeartikel im Korb oder unter den Reservierungen ein Datumsfeld.
+func (h *Handler) bmKioskDues(r *http.Request, d *BMData, k *bmKiosk, ids []string, fail func(string, error)) {
+	q := r.URL.Query()
+	entered := bmDues(q)
+	for key, v := range entered {
+		k.DueHidden = append(k.DueHidden, bmKHidden{key, v})
+	}
+	sort.Slice(k.DueHidden, func(i, j int) bool { return k.DueHidden[i].Name < k.DueHidden[j].Name })
+	today := listToday()
+	k.DueMin, k.DueMax = today.Format("2006-01-02"), today.AddDate(0, 0, inventory.MaxLoanDays).Format("2006-01-02")
+	var picks []string
+	for _, p := range k.PickReservations {
+		picks = append(picks, p.ID)
+	}
+	rows, err := h.db.Query(r.Context(), `SELECT id::text, part_number || ' · ' || name, COALESCE(loan_days, 0) FROM spare_parts
+		WHERE returnable AND (id = ANY($1::uuid[]) OR id IN (SELECT part_id FROM bm_reservations WHERE id = ANY($2::uuid[])))
+		ORDER BY name, id`, ids, picks)
+	if err != nil {
+		fail("rückgabedaten laden", err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var x bmKDue
+		var days int
+		if err := rows.Scan(&x.Part, &x.Name, &days); err != nil {
+			fail("rückgabedaten lesen", err)
+			return
+		}
+		if v, ok := entered["due_"+x.Part]; ok {
+			x.Value = v
+		} else if days > 0 {
+			x.Value = today.AddDate(0, 0, days).Format("2006-01-02")
+		}
+		k.Dues = append(k.Dues, x)
+	}
+}
+
+// bmNextDue: nächstes Rückgabedatum der offenen Leihen einer Rückgabe-Kachel ("" = keines).
+func (h *Handler) bmNextDue(ctx context.Context, person, node, part, kst, infra string) string {
+	if h.inv == nil {
+		return ""
+	}
+	lots, err := h.inv.BMOpenLoans(ctx, inventory.BMLoanFilter{Nodes: []string{node}, Person: person, Part: part})
+	if err != nil {
+		componentLog("bm").Warn().Err(err).Msg("rückgabedatum laden")
+		return ""
+	}
+	for _, l := range lots { // nach Datum sortiert
+		if l.DueOn != nil && l.CostCenterID == kst && l.InfraID == infra {
+			return l.DueOn.Format("02.01.2006")
+		}
+	}
+	return ""
 }
 
 // bmPersonLinks: Treffer der Namenssuche mit Adresse (Korb und Auswahl bleiben erhalten); in Schritt 2 der
@@ -627,6 +716,9 @@ func bmCarry(r *http.Request, keep url.Values) {
 	}
 	for k, v := range bmPlaceSel(r.Form) {
 		keep.Set(k, v)
+	}
+	for k, v := range bmDues(r.Form) {
+		keep[k] = []string{v}
 	}
 	for k := range r.Form {
 		if strings.HasPrefix(k, "res_") && len(k) == 4+36 {
@@ -807,7 +899,8 @@ func (h *Handler) BMSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	bmBack(w, r, keep, tr(h.requestLang(r), "Gespeichert."), nil)
 }
 
-// StartBMExpiry: stündlich nicht abgeholte Reservierungen verfallen lassen (Abholtag + Tage < heute).
+// StartBMExpiry: stündlich nicht abgeholte Reservierungen verfallen lassen (Abholtag + Tage < heute) und
+// an Leihen erinnern (bm_loan.go).
 func (h *Handler) StartBMExpiry(ctx context.Context) {
 	if h.db == nil || h.inv == nil {
 		return
@@ -832,6 +925,11 @@ func (h *Handler) StartBMExpiry(ctx context.Context) {
 					componentLog("bm").Info().Int("reservierungen", n).Msg("reservierungen verfallen")
 				}
 				cancel()
+				if time.Now().In(workLocation).Hour() >= 6 { // Erinnerungen an Leihen nicht nachts
+					noteCtx, done := context.WithTimeout(context.Background(), 2*time.Minute)
+					h.runBMLoanNotices(noteCtx)
+					done()
+				}
 				timer.Reset(time.Hour)
 			}
 		}

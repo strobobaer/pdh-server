@@ -65,6 +65,14 @@ func (h *Handler) terminalSetupGate(w http.ResponseWriter, r *http.Request, mode
 		http.NotFound(w, r)
 		return p, "", false
 	}
+	if p.Construction { // Anlage im Bau: Seiten zeigen nur „Im Bau“, alles andere ist gesperrt
+		if r.Method == http.MethodGet && r.Header.Get("Upgrade") == "" {
+			h.renderTerminal(w, p)
+		} else {
+			http.Error(w, msgConstructionLocked, http.StatusForbidden)
+		}
+		return p, "", false
+	}
 	return p, h.terminalUserID(r), true
 }
 
@@ -345,7 +353,7 @@ func (h *Handler) terminalUserCan(r *http.Request, uid, perm, infraID string) bo
 
 // terminalRoleCan: nur das Rollenrecht des Terminal-Benutzers (ohne Flag „Freier Terminal-Benutzer“).
 func (h *Handler) terminalRoleCan(r *http.Request, uid, perm, infraID string) bool {
-	if h.rbac == nil {
+	if h.rbac == nil || h.terminalSight(r).Locked(infraID) {
 		return false
 	}
 	_, role, _ := h.terminalInfraLookup(r.Context(), uid)

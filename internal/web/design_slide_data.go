@@ -350,7 +350,7 @@ func (h *Handler) DesignSlidePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := getUser(r)
-	v := slideViewer{UserID: u.ID, Role: string(u.Role)}
+	v := slideViewer{UserID: u.ID, Role: string(u.Role), Person: true}
 	var gi *globalInfra
 	var sink bytes.Buffer
 	lives, vals, err := h.slideDataObjects(r.Context(), v, &gi, slide, def.DataObjects(), &sink)

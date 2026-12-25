@@ -49,8 +49,8 @@ var overviewDefs = func() []WidgetDef {
 
 // overviewDefaultTypes: Vorgabe im Programm je Bereich (Typ, Breite 1–4, Bereich für Schnellstart).
 var overviewDefaultTypes = map[string][]string{
-	"vorgaenge":  {"stat_faults", "stat_tickets", "stat_maintenance", "stat_my_tasks", "list_faults", "list_mine", "list_downtimes", "list_setups"},
-	"anlagen":    {"stat_faults", "stat_obligations", "list_obligations", "list_it", "list_faults", "list_downtimes"},
+	"vorgaenge":  {"stat_faults", "stat_tickets", "stat_maintenance", "stat_my_tasks", "list_faults", "list_mine", "list_downtimes", "list_planned_stops", "list_setups"},
+	"anlagen":    {"stat_faults", "stat_obligations", "list_obligations", "list_it", "list_faults", "list_downtimes", "list_planned_stops"},
 	"material":   {"stat_stock", "stat_purchases", "list_stock", "list_purchases", "quickstart"},
 	"messmittel": {"stat_gauges", "list_gauges", "quickstart"},
 	"labor":      {"stat_lab", "list_lab", "quickstart"},

@@ -128,6 +128,7 @@ func (h *Handler) formTermPerson(r *http.Request, termID string) (*http.Request,
 		return r, nil, err
 	}
 	ctx := context.WithValue(r.Context(), "user", u)
+	ctx = context.WithValue(ctx, terminalSightKey{}, u) // die Sicht auf Anlagen im Bau bleibt die der Person
 	ctx = withAdminActorWay(ctx, u.ID, "", adminWayCard, "")
 	return r.WithContext(ctx), u, nil
 }

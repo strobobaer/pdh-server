@@ -39,6 +39,22 @@ type ExportMappingView struct {
 // Import-Werte (aus jeder Import-Verbindung, unabhaengig vom Typ) - das
 // sind die moeglichen Quellen fuer einen Export.
 func (h *Handler) availableExportSources(ctx context.Context) ([]ImportMappingView, error) {
+	all, err := h.availableExportSourcesAll(ctx)
+	cs, locked := h.constructionCtxSight(ctx) // Anzeige für eine Person: ohne Anlagen im Bau
+	if err != nil || !locked {
+		return all, err
+	}
+	list := make([]ImportMappingView, 0, len(all))
+	for _, v := range all {
+		if !cs.Locked(constructionUUID(v.InfrastructureID)) {
+			list = append(list, v)
+		}
+	}
+	return list, nil
+}
+
+// availableExportSourcesAll: ungefiltert – nur für Aufrufer, die selbst neutralisieren.
+func (h *Handler) availableExportSourcesAll(ctx context.Context) ([]ImportMappingView, error) {
 	rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE tree AS (
 			SELECT id, name::text AS path FROM infrastructure WHERE parent_id IS NULL
@@ -80,6 +96,22 @@ func (h *Handler) availableExportSources(ctx context.Context) ([]ImportMappingVi
 }
 
 func (h *Handler) exportMappings(ctx context.Context, connectionID string) ([]ExportMappingView, error) {
+	all, err := h.exportMappingsAll(ctx, connectionID)
+	cs, locked := h.constructionCtxSight(ctx) // Anzeige für eine Person: ohne Anlagen im Bau
+	if err != nil || !locked {
+		return all, err
+	}
+	list := make([]ExportMappingView, 0, len(all))
+	for _, v := range all {
+		if !cs.Locked(constructionUUID(v.InfrastructureID)) {
+			list = append(list, v)
+		}
+	}
+	return list, nil
+}
+
+// exportMappingsAll: ungefiltert – für den Exportlauf selbst (die Zieldatei bleibt vollständig).
+func (h *Handler) exportMappingsAll(ctx context.Context, connectionID string) ([]ExportMappingView, error) {
 	rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE tree AS (
 			SELECT id, name::text AS path FROM infrastructure WHERE parent_id IS NULL

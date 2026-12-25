@@ -680,6 +680,11 @@ func (h *Handler) APIDepartmentScope(inner http.Handler) http.Handler {
 			apiDenyJSON(w, msgConstructionLocked)
 			return
 		}
+		// Zeit auf einen Vorgang, Wert an einer Station im Bau (construction_api.go)
+		if h.constructionAPIWriteDenied(r, path) {
+			apiDenyJSON(w, msgConstructionLocked)
+			return
+		}
 		// Stationen im Bau in Antworten des Wartungsmoduls: Name neutral (construction_guard.go)
 		if constructionNamesAPIRe.MatchString(path) {
 			next = named

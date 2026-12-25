@@ -244,6 +244,11 @@ func (s *Service) Steps(ctx context.Context, taskID string) ([]*TaskStep, error)
 	return s.repo.StepsView(ctx, taskID)
 }
 
+// ResolveStep: Kennung eines Punkts (auch Vorschau, Messwert, Alias) wie beim Speichern auflösen.
+func (s *Service) ResolveStep(ctx context.Context, taskID, ref string) (string, error) {
+	return s.repo.ResolveStep(ctx, taskID, ref)
+}
+
 // SaveStep: ohne Stand (Version nil) – stepID ist eine gespeicherte Kennung, eine Vorschau-Kennung (StepRef)
 // oder ein Alias. Siehe SaveStepWith.
 func (s *Service) SaveStep(ctx context.Context, taskID, stepID, value string, done bool, userID string) (*TaskStep, error) {

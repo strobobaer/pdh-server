@@ -313,6 +313,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       </div><div class="dw-cat-item" data-type="chart_trend" data-name="Verlauf 14 Tage" data-icon="ti-chart-bar" data-size="2" data-refresh="600" data-config="" data-dev="">
         <i class="ti ti-chart-bar"></i><div><b>Verlauf 14 Tage</b><small>Neue Tickets und Störungen pro Tag der letzten zwei Wochen</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Verlauf 14 Tage hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="stat_loans" data-name="Geliehen" data-icon="ti-hand-grab" data-size="1" data-refresh="300" data-config="" data-dev="">
+        <i class="ti ti-hand-grab"></i><div><b>Geliehen</b><small>Offene Leihen von Betriebsmitteln, die du sehen darfst, davon überfällig</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Geliehen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>
     </div>
     
@@ -327,6 +330,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       </div><div class="dw-cat-item" data-type="list_mine" data-name="Mir zugewiesen" data-icon="ti-user-check" data-size="2" data-refresh="60" data-config="" data-dev="">
         <i class="ti ti-user-check"></i><div><b>Mir zugewiesen</b><small>Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Mir zugewiesen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="list_loans" data-name="Offene Leihen" data-icon="ti-hand-grab" data-size="2" data-refresh="300" data-config="" data-dev="">
+        <i class="ti ti-hand-grab"></i><div><b>Offene Leihen</b><small>Geliehene Betriebsmittel mit Person, Teil, Menge und Termin, überfällige zuerst</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Offene Leihen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div><div class="dw-cat-item" data-type="documents" data-name="Dokumente" data-icon="ti-files" data-size="2" data-refresh="0" data-config="docs" data-dev="">
         <i class="ti ti-files"></i><div><b>Dokumente</b><small>Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Dokumente hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
@@ -1246,6 +1252,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       </div><div class="dw-cat-item" data-type="chart_trend" data-name="Verlauf 14 Tage" data-icon="ti-chart-bar" data-size="2" data-refresh="600" data-config="" data-dev="">
         <i class="ti ti-chart-bar"></i><div><b>Verlauf 14 Tage</b><small>Neue Tickets und Störungen pro Tag der letzten zwei Wochen</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Verlauf 14 Tage hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="stat_loans" data-name="Geliehen" data-icon="ti-hand-grab" data-size="1" data-refresh="300" data-config="" data-dev="">
+        <i class="ti ti-hand-grab"></i><div><b>Geliehen</b><small>Offene Leihen von Betriebsmitteln, die du sehen darfst, davon überfällig</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Geliehen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div>
     </div>
     
@@ -1260,6 +1269,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       </div><div class="dw-cat-item" data-type="list_mine" data-name="Mir zugewiesen" data-icon="ti-user-check" data-size="2" data-refresh="60" data-config="" data-dev="">
         <i class="ti ti-user-check"></i><div><b>Mir zugewiesen</b><small>Deine offenen Tickets, Störungen, Aufgaben und Wartungen – das Dringendste zuerst</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Mir zugewiesen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
+      </div><div class="dw-cat-item" data-type="list_loans" data-name="Offene Leihen" data-icon="ti-hand-grab" data-size="2" data-refresh="300" data-config="" data-dev="">
+        <i class="ti ti-hand-grab"></i><div><b>Offene Leihen</b><small>Geliehene Betriebsmittel mit Person, Teil, Menge und Termin, überfällige zuerst</small></div>
+        <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Offene Leihen hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>
       </div><div class="dw-cat-item" data-type="documents" data-name="Dokumente" data-icon="ti-files" data-size="2" data-refresh="0" data-config="docs" data-dev="">
         <i class="ti ti-files"></i><div><b>Dokumente</b><small>Bilder, PDF, Word- und Excel-Dateien anzeigen – mehrere wechseln sich ab</small></div>
         <button type="button" class="add" onclick="dwAddFromCatalog(this.closest('.dw-cat-item'))" title="Hinzufügen" aria-label="Dokumente hinzufügen"><i class="ti ti-plus" style="font-size:15px;margin:0"></i></button>

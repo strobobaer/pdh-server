@@ -89,6 +89,8 @@
   <a class="rec-tab" data-tab="records" href="?tab=records"><i class="ti ti-list-details"></i> Vorgänge</a>
   <a class="rec-tab" data-tab="timebook" href="?tab=timebook"><i class="ti ti-clock-hour-4"></i> {{t "Zeitbuchungen"}}</a>
   <a class="rec-tab" data-tab="parts" href="?tab=parts"><i class="ti ti-package"></i> {{t "Ersatzteile"}}</a>
+  {{- if .BMTab}}
+  <a class="rec-tab" data-tab="bm" href="?tab=bm"><i class="ti ti-hand-grab"></i> {{t "Betriebsmittel"}}</a>{{end}}
   <a class="rec-tab" data-tab="events" href="?tab=events"><i class="ti ti-timeline"></i> Anlagen-Historie</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
@@ -126,6 +128,8 @@
     </form>
   </div>
   {{end}}
+
+  {{template "planned-stop-list" .PlannedStops}}
 
   <div class="rec-grid">
     <div class="card" style="margin:0">
@@ -380,7 +384,15 @@
     <div class="card-title"><span><i class="ti ti-package"></i> {{t "Ersatzteile"}}</span></div>
     <div hx-get="/infrastructure/{{.Node.ID}}/parts-tab" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div>
   </div>
-</div>
+</div>{{- if .BMTab}}
+
+<!-- ── Betriebsmittel: Ausgaben, Rückgaben, Bruch/Schwund (infra_bm_tab.go) ── -->
+<div class="rec-pane" data-pane="bm">
+  <div class="card" id="infra-bm">
+    <div class="card-title"><span><i class="ti ti-hand-grab"></i> {{t "Betriebsmittel"}}</span></div>
+    <div hx-get="/infrastructure/{{.Node.ID}}/bm-tab" hx-trigger="load" hx-swap="innerHTML"><p class="rec-sub">{{t "Wird geladen …"}}</p></div>
+  </div>
+</div>{{end}}
 
 <!-- ── Anlagen-Historie (Vorgänge, Kommentare, Ersatzteile) ── -->
 <div class="rec-pane" data-pane="events">

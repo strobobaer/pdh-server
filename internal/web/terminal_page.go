@@ -80,6 +80,7 @@ type terminalPage struct {
 	Mode           string // schoner | info | neu | global (Folienschau des Infobildschirms)
 	Idle           int    // Rückkehrzeit in Sekunden (0 = kein Timer)
 	NoInfra        bool
+	Construction bool // Anlage des Terminals im Bau, kein Mitglied angemeldet (terminal_sight.go)
 	NoPerm         bool // dem Terminal-Benutzer fehlen faults.view und tickets.view für diese Anlage
 	CanFaults      bool
 	CanTickets     bool
@@ -105,6 +106,7 @@ type terminalPage struct {
 	SetupAgo       []terminalChoice
 	SetupDur       []terminalChoice
 	Down           terminalDown      // Stillstand (Neu: Kachel, Stillstand: Seite; terminal_downtime.go)
+	StopAsk        []plannedStopQuestion // „Steht die Anlage jetzt?“ (planned_stop_terminal.go)
 	Report         terminalReport    // Meldeseiten Störung/Ticket (terminal_report.go)
 	Pick           terminalPick      // Rüsten: Anlagenwahl (Meldeseiten: Report.Pick)
 	SaverSlides    bool              // Schoner spielt die Folien (Gerätesitzung, Einstellung saver_slides)
@@ -155,6 +157,7 @@ func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Get("/terminal/stillstand", h.terminalFnRoute("stillstand", h.TerminalStillstandPage))
 	r.Post("/terminal/stillstand/start", h.terminalFnRoute("stillstand", h.TerminalStillstandStart))
 	r.Post("/terminal/stillstand/finish", h.terminalFnRoute("stillstand", h.TerminalStillstandFinish))
+	r.Post("/terminal/geplanter-stillstand", h.terminalFnRoute("stillstand", h.TerminalPlannedStop))
 	r.Get("/terminal/stoerung", h.terminalFnRoute("stoerung", h.TerminalReportPage("fault")))
 	r.Post("/terminal/stoerung", h.terminalFnRoute("stoerung", h.TerminalReportSubmit("fault")))
 	r.Get("/terminal/ticket", h.terminalFnRoute("ticket", h.TerminalReportPage("ticket")))
@@ -261,7 +264,7 @@ func (h *Handler) terminalInfraLookup(ctx context.Context, uid string) (infra, r
 // Das Recht gilt mit Abteilungsbezug der Anlage.
 func (h *Handler) terminalPerms(r *http.Request, uid, role, infraID string) (faults, tickets bool) {
 	ctx := r.Context()
-	if h.rbac == nil || uid == "" {
+	if h.rbac == nil || uid == "" || h.terminalSight(r).Locked(infraID) {
 		return false, false
 	}
 	depts := h.recordDepartments(ctx, "infrastructure", infraID)
@@ -292,7 +295,7 @@ func (h *Handler) terminalSubtree(ctx context.Context, id string) ([]string, err
 
 // loadTerminalInfo: offene Störungen und Tickets im Teilbaum der Anlage
 // (je höchstens terminalListLimit neueste, dazu die Gesamtzahl), dahinter die gerade gelösten.
-func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFaults, canTickets bool) (terminalInfo, error) {
+func (h *Handler) loadTerminalInfo(ctx context.Context, sight constructionSight, infraID string, canFaults, canTickets bool) (terminalInfo, error) {
 	info := terminalInfo{InfraID: infraID, Faults: []terminalItem{}, Tickets: []terminalItem{}, CanFaults: canFaults, CanTickets: canTickets}
 	_, ok, err := h.terminalRoot(ctx, infraID)
 	if err != nil {
@@ -301,11 +304,16 @@ func (h *Handler) loadTerminalInfo(ctx context.Context, infraID string, canFault
 	if !ok {
 		return info, errTerminalNoInfra
 	}
+	if sight.Locked(infraID) {
+		info.InfraPath, info.CanFaults, info.CanTickets = constructionNeutralName, false, false
+		return info, nil
+	}
 	info.InfraPath = h.infraPath(ctx, infraID)
 	ids, err := h.terminalSubtree(ctx, infraID)
 	if err != nil {
 		return info, err
 	}
+	ids = sight.open(ids)
 
 	nodes := map[string]terminalNode{}
 	rows, err := h.db.Query(ctx, `SELECT id::text, name, COALESCE(parent_id::text, '') FROM infrastructure WHERE id = ANY($1::uuid[])`, ids)
@@ -438,10 +446,17 @@ func (h *Handler) terminalGate(w http.ResponseWriter, r *http.Request, mode stri
 		p.NoInfra = true
 		return p, true
 	}
-	p.InfraID, p.Name, p.Path = infra, name, h.infraPath(r.Context(), infra)
-	p.CanFaults, p.CanTickets = h.terminalPerms(r, uid, role, infra)
-	p.NoPerm = !p.CanFaults && !p.CanTickets
-	if mode == "neu" {
+	p.InfraID = infra
+	if h.terminalSight(r).Locked(infra) {
+		// Anlage im Bau ohne angemeldetes Mitglied: kein Name, keine Werte, keine Funktionen –
+		// Karten-Anmeldung und Leerlauf bleiben (die Werte dafür folgen unten)
+		p.Construction, p.Name = true, constructionNeutralName
+	} else {
+		p.Name, p.Path = name, h.infraPath(r.Context(), infra)
+		p.CanFaults, p.CanTickets = h.terminalPerms(r, uid, role, infra)
+		p.NoPerm = !p.CanFaults && !p.CanTickets
+	}
+	if mode == "neu" && !p.Construction {
 		p.EasyMode = h.easyModeEnabled(r.Context())
 	}
 	if mode != "schoner" {
@@ -460,6 +475,9 @@ func (h *Handler) terminalGate(w http.ResponseWriter, r *http.Request, mode stri
 	}
 	nb, _ := json.Marshal(notify)
 	p.CardNotify = string(nb)
+	if r.Method == http.MethodGet && mode != "schoner" && p.Fn.Stillstand {
+		p.StopAsk = h.terminalStopQuestions(r, uid, infra, name)
+	}
 	return p, true
 }
 
@@ -516,8 +534,8 @@ func (h *Handler) TerminalInfoPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !p.NoInfra && !p.NoPerm && p.Mode != "global" {
-		info, err := h.loadTerminalInfo(r.Context(), p.InfraID, p.CanFaults, p.CanTickets)
+	if !p.NoInfra && !p.NoPerm && !p.Construction && p.Mode != "global" {
+		info, err := h.loadTerminalInfo(r.Context(), h.terminalSight(r), p.InfraID, p.CanFaults, p.CanTickets)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("störungsinfo")
 			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
@@ -525,7 +543,7 @@ func (h *Handler) TerminalInfoPage(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Info = info
 	}
-	if !p.NoInfra && p.Mode != "global" {
+	if !p.NoInfra && !p.Construction && p.Mode != "global" {
 		h.terminalLeisteFill(r, &p, h.terminalUserID(r))
 	}
 	if r.URL.Query().Get("fragment") == "bar" { // nur die Leiste (Aktualisierung im Hintergrund)
@@ -542,7 +560,7 @@ func (h *Handler) TerminalInfoPage(w http.ResponseWriter, r *http.Request) {
 // TerminalNeuPage: GET /terminal/neu
 func (h *Handler) TerminalNeuPage(w http.ResponseWriter, r *http.Request) {
 	if p, ok := h.terminalGate(w, r, "neu"); ok {
-		if !p.NoInfra && p.Mode != "global" {
+		if !p.NoInfra && !p.Construction && p.Mode != "global" {
 			uid := h.terminalUserID(r)
 			if p.Fn.Ruesten {
 				h.terminalSetupFill(r, &p, uid)
@@ -592,11 +610,15 @@ func (h *Handler) TerminalInfoJSON(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Diesem Terminal ist keine Anlage zugeordnet", http.StatusNotFound)
 		return
 	}
+	if p.Construction {
+		http.Error(w, msgConstructionLocked, http.StatusForbidden)
+		return
+	}
 	if p.NoPerm {
 		http.Error(w, "Keine Berechtigung für Störungen und Tickets dieser Anlage", http.StatusForbidden)
 		return
 	}
-	info, err := h.loadTerminalInfo(r.Context(), p.InfraID, p.CanFaults, p.CanTickets)
+	info, err := h.loadTerminalInfo(r.Context(), h.terminalSight(r), p.InfraID, p.CanFaults, p.CanTickets)
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("info.json")
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)

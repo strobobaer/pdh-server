@@ -706,12 +706,10 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 		}
 		return err
 	}
-	requestCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
 	var latest struct {
 		SHA string `json:"sha"`
 	}
-	if err := fetchGitHubJSON(requestCtx, "https://api.github.com/repos/"+updateRepository+"/commits/"+url.PathEscape(updateBranch()), &latest); err != nil {
+	if err := fetchGitHubJSON(ctx, "https://api.github.com/repos/"+updateRepository+"/commits/"+url.PathEscape(updateBranch()), &latest); err != nil {
 		var rl *githubRateLimitError
 		if errors.As(err, &rl) {
 			return h.handleGitHubLimit(ctx, rl)
@@ -729,7 +727,7 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 	var result githubComparisonResponse
 	if h.buildCommit != "" && h.buildCommit != "unknown" {
 		endpoint := "https://api.github.com/repos/" + updateRepository + "/compare/" + url.PathEscape(h.buildCommit) + "..." + url.PathEscape(latestCommit)
-		if err := fetchGitHubJSON(requestCtx, endpoint, &result); err != nil {
+		if err := fetchGitHubJSON(ctx, endpoint, &result); err != nil {
 			var rl *githubRateLimitError
 			if errors.As(err, &rl) {
 				return h.handleGitHubLimit(ctx, rl)
@@ -795,7 +793,7 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 	if err := h.setUpdateSetting(ctx, "update_comparison_commit_count", strconv.Itoa(commitCount)); err != nil {
 		return err
 	}
-	_ = h.checkGitHubVersion(requestCtx)
+	_ = h.checkGitHubVersion(ctx)
 	_ = h.setUpdateSetting(ctx, "update_last_check_error", "")
 	// Sperre nur löschen, wenn sie seit dem Start dieser Prüfung nicht neu gesetzt wurde
 	if h.getUpdateSetting(ctx, githubRetryKey, "") == startRetry {
@@ -806,7 +804,12 @@ func (h *Handler) checkGitHubUpdate(ctx context.Context) error {
 	return h.setUpdateSetting(ctx, "update_last_checked_at", time.Now().UTC().Format(time.RFC3339))
 }
 
+// githubRequestTimeout begrenzt jede einzelne Abfrage bei GitHub.
+var githubRequestTimeout = 30 * time.Second // der Vergleich ist groß, GitHub rechnet ihn teils erst aus
+
 func fetchGitHubJSON(ctx context.Context, endpoint string, target interface{}) error {
+	ctx, cancel := context.WithTimeout(ctx, githubRequestTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return err

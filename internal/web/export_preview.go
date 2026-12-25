@@ -218,7 +218,7 @@ func (h *Handler) runExport(ctx context.Context, id string) (int, string, error)
 		return res.Rows, efficioTargetLabel(config), err
 	}
 
-	mappings, err := h.exportMappings(ctx, id)
+	mappings, err := h.exportMappingsAll(ctx, id)
 	if err != nil {
 		return 0, "", fmt.Errorf("Zuordnungen konnten nicht geladen werden")
 	}

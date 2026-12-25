@@ -830,7 +830,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/ui/raster/{page}/firm", h.RasterFirmWeb)
 	r.Post("/account/ribbon-text", h.RibbonTextSaveWeb)
 	r.Post("/account/start-page", h.StartPageSaveWeb)
-	r.Post("/account/saver", h.SaverChoiceSaveWeb) // Bildschirmschoner für sich ein/aus (screensaver_choice.go)
+	r.Post("/account/saver", h.SaverChoiceSaveWeb)               // Bildschirmschoner für sich ein/aus (screensaver_choice.go)
 	r.Post("/account/sounds", h.SoundsSaveWeb)                   // Willkommens- und Störungsklang (sounds.go)
 	r.Post("/account/devices/forget", h.AccountDevicesForgetWeb) // gemerkte Geräte (remember_device.go)
 	r.Post("/account/pin-default", h.PinDefaultSaveWeb)          // Standard der Kombinationsansicht (nav_areas.go)
@@ -955,6 +955,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/bm/correct", h.BMCorrectWeb)                 // Person, Kostenstelle, Anlage berichtigen (bm_correct.go)
 	r.Post("/bm/move", h.BMMoveWeb)                       // Zugang/Abgang ohne Person
 	r.Post("/bm/point", h.BMPointWeb)                     // Ausgabestelle ein/aus
+	r.Post("/bm/loan/extend", h.BMLoanExtendWeb)          // Rückgabedatum verlängern (bm_loan.go)
+	r.Post("/bm/loan/loss", h.BMLoanLossWeb)              // Bruch oder Schwund ausbuchen
+	r.Post("/bm/loan/revoke", h.BMLoanRevokeWeb)          // Ausbuchung aufheben
+	r.Post("/bm/responsible", h.BMResponsibleWeb)         // verantwortliche Person der Ausgabestelle
 	r.Post("/bm/part/{id}/returnable", h.BMReturnableWeb) // Haken „Rücknahme“
 	r.Post("/bm/store", h.BMStoreWeb)                     // Terminal-Lager festlegen (bm_terminal.go)
 	r.Post("/bm/store/delete", h.BMStoreDeleteWeb)        // Terminal-Lager aufheben
@@ -1291,6 +1295,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/infrastructure/{id}/records", h.InfraRecordsWeb)
 	r.Get("/infrastructure/{id}/parts-tab", h.InfraPartsTab)            // Reiter „Ersatzteile“: Stücklisten und bisher verwendete Teile (infra_parts_tab.go)
 	r.Post("/infrastructure/{id}/parts-confirm", h.InfraPartConfirmWeb) // Teil als Originalteil/Alternativartikel bestätigen
+	r.Get("/infrastructure/{id}/bm-tab", h.InfraBMTab)                  // Reiter „Betriebsmittel“: Ausgaben, Rückgaben, Schwund (infra_bm_tab.go)
 	r.Get("/infrastructure/{id}/documents", h.InfraDocsWeb)
 	r.Post("/infrastructure/{id}/comments", h.InfraCommentAddWeb)
 	r.Post("/infrastructure/{id}/comments/{commentId}/edit", h.InfraCommentEditWeb)
@@ -1426,6 +1431,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/records/{refType}/{id}/reopen", h.RecordReopenFormWeb)
 	r.Post("/records/{refType}/{id}/reopen", h.RecordReopenWeb)
 	r.Post("/records/{refType}/{id}/planned", h.RecordPlannedWeb)
+	h.plannedStopRoutes(r) // geplanter Stillstand bei Wartung und Aufgabe (planned_stop.go)
 	r.Post("/records/{refType}/{id}/open-again", h.RecordOpenAgainWeb) // erledigt, nicht archiviert (record_open_again.go)
 	r.Get("/directory", h.DirectoryPage)
 	// Feldsaetze (gemeinsames System fuer alle Module)
@@ -1822,15 +1828,15 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/dashboards/{did}/delete", h.DeptDashDeleteWeb)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
-	r.Get("/admin/gestaltung", h.UICatalogPage)                 // Bausteinkatalog (ui_catalog.go)
-	r.Get("/admin/gestaltung/seitenaufbau", h.UILayoutPage)     // Seitenvorlagen und ihre Seiten (ui_layout.go)
-	r.Get("/admin/gestaltung/baum", h.TreeOrderPage)            // Verwaltungsbaum ordnen (settings_order.go)
+	r.Get("/admin/gestaltung", h.UICatalogPage)             // Bausteinkatalog (ui_catalog.go)
+	r.Get("/admin/gestaltung/seitenaufbau", h.UILayoutPage) // Seitenvorlagen und ihre Seiten (ui_layout.go)
+	r.Get("/admin/gestaltung/baum", h.TreeOrderPage)        // Verwaltungsbaum ordnen (settings_order.go)
 	r.Post("/admin/gestaltung/baum", h.TreeOrderSaveWeb)
-	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)  // Firmenvorgabe des Rahmens (ui_frame.go)
-	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)     // Farbton für Erledigtes (done_tint.go)
+	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)   // Firmenvorgabe des Rahmens (ui_frame.go)
+	r.Post("/admin/gestaltung/erledigt", h.DoneTintSaveWeb)      // Farbton für Erledigtes (done_tint.go)
 	r.Post("/admin/gestaltung/speichertaste", h.SaveMarkFirmWeb) // Hervorhebung „Speichern“ (save_mark.go)
-	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)  // Firmenvorgabe des Lesebereichs (feed_columns.go)
-	r.Get("/admin/geraeteidentitaeten", h.DeviceIdentitiesPage) // Pipinet: Geraeteidentitaeten (device_identity_page.go)
+	r.Post("/admin/gestaltung/lesebereich", h.FeedFirmSaveWeb)   // Firmenvorgabe des Lesebereichs (feed_columns.go)
+	r.Get("/admin/geraeteidentitaeten", h.DeviceIdentitiesPage)  // Pipinet: Geraeteidentitaeten (device_identity_page.go)
 	r.Post("/admin/geraeteidentitaeten/{id}/sperren", h.DeviceIdentityRevoke)
 	r.Get("/abteilung/freigeben", h.AdminHomeUnlock) // Kennwort für fremde Abteilung (admin_home.go)
 	r.Post("/abteilung/freigeben", h.AdminHomeUnlock)
@@ -3348,34 +3354,34 @@ type TimeFilterView struct {
 
 type TimeEntryView struct {
 	SplitFree, SplitWeighted string // davon produktionsfrei; gewertet, wenn ein Faktor abweicht
-	ID           string
-	Description  string
-	Title        string // Anzeigetext: „Anlage: …“, „IT-Asset: …“, „Sonstiges: …“ bei Zielen ohne Vorgang, sonst die Beschreibung
-	TargetKind   string // plant, it_asset, other oder leer
-	RefTypeLabel string
-	RefTypeDot   string
-	StartedStr   string
-	EndedStr     string
-	StartedISO   string
-	StartedMs    int64 // Beginn als Unix-Millisekunden (Live-Timer)
-	EndedISO     string
-	DurationStr  string
-	Running      bool
-	InfraName    string
-	InfraID      string // Anlage/Kostenstelle der Buchung (Fenster „Eintrag bearbeiten“)
-	ActivityID   string // Tätigkeit (cost_activities)
-	ActivityName string
-	UserName     string
-	CanEdit      bool
-	RecArchived  bool   // Vorgang archiviert: Ändern und Löschen nur mit Grund (archive_guard.go)
-	Pending      bool   // unbestaetigt (gelb)
-	PendingFrom  string // eingetragen von
-	Mine         bool   // eigener Eintrag (darf bestaetigt werden)
-	Origin       string // Herkunft: PDH oder Terminal
-	InfraPath    string // Pfad der Anlage/Kostenstelle
-	KindIcon     string // Art-Symbol des Vorgangs (nur neuer Rahmen, nur Buchungen mit Vorgang)
-	userID       string
-	minutes      int // Dauer für Summen (laufend = 0)
+	ID                       string
+	Description              string
+	Title                    string // Anzeigetext: „Anlage: …“, „IT-Asset: …“, „Sonstiges: …“ bei Zielen ohne Vorgang, sonst die Beschreibung
+	TargetKind               string // plant, it_asset, other oder leer
+	RefTypeLabel             string
+	RefTypeDot               string
+	StartedStr               string
+	EndedStr                 string
+	StartedISO               string
+	StartedMs                int64 // Beginn als Unix-Millisekunden (Live-Timer)
+	EndedISO                 string
+	DurationStr              string
+	Running                  bool
+	InfraName                string
+	InfraID                  string // Anlage/Kostenstelle der Buchung (Fenster „Eintrag bearbeiten“)
+	ActivityID               string // Tätigkeit (cost_activities)
+	ActivityName             string
+	UserName                 string
+	CanEdit                  bool
+	RecArchived              bool   // Vorgang archiviert: Ändern und Löschen nur mit Grund (archive_guard.go)
+	Pending                  bool   // unbestaetigt (gelb)
+	PendingFrom              string // eingetragen von
+	Mine                     bool   // eigener Eintrag (darf bestaetigt werden)
+	Origin                   string // Herkunft: PDH oder Terminal
+	InfraPath                string // Pfad der Anlage/Kostenstelle
+	KindIcon                 string // Art-Symbol des Vorgangs (nur neuer Rahmen, nur Buchungen mit Vorgang)
+	userID                   string
+	minutes                  int // Dauer für Summen (laufend = 0)
 }
 
 func timeRefLabel(t timetracking.RefType) string {
@@ -5960,6 +5966,12 @@ func (h *Handler) TimeStartWeb(w http.ResponseWriter, r *http.Request) {
 // timeTargetInput liest und prüft Ziel und Bezug einer Buchung aus dem Formular (Start und manuell). Bei Ablehnung
 // ist die Antwort schon geschrieben (false).
 func (h *Handler) timeTargetInput(w http.ResponseWriter, r *http.Request, in *timetracking.CreateEntryInput) bool {
+	if ref := r.FormValue("ref_id"); ref != "" { // Vorgang an einer Anlage im Bau: nur Beteiligte
+		if u := getUser(r); h.recordLocked(r.Context(), u.ID, string(u.Role), refAlias(r.FormValue("ref_type")), ref) {
+			gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+			return false
+		}
+	}
 	if a := r.FormValue("activity_id"); a != "" && !h.activityExists(r.Context(), a) {
 		http.Error(w, "Tätigkeit nicht gefunden", http.StatusBadRequest)
 		return false

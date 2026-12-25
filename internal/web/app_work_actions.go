@@ -315,6 +315,9 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 			if h.maint == nil {
 				return errNoService
 			}
+			if h.constructionStepLocked(ctx, h.constructionSight(r), id, stepID) {
+				return appForbiddenErr{msgConstructionLocked}
+			}
 			_, err := h.maint.SaveStepWith(maintenance.WithPrevHidden(ctx, h.prevHidden(r)), maintenance.StepSave{TaskID: id, StepRef: stepID, Value: in.Value, Done: in.Done,
 				UserID: uid, Version: in.Version, MeterReset: in.Reset, Note: in.Note, ConfirmRise: in.Confirm,
 				PlausMarkOnly: true, // die App kann die Rückfrage „Wert stimmt“ noch nicht: nur kennzeichnen

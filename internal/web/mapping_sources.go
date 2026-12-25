@@ -252,6 +252,7 @@ func (h *Handler) mappingSources(ctx context.Context, connID, kind string, confi
 // assetList: alle sichtbaren Anlagen (ausgeblendete und was darunter hängt
 // fehlen) mit Pfad („Werk › Halle 2 › Presse 3“).
 func (h *Handler) assetList(ctx context.Context) ([]mapsuggest.Asset, error) {
+	cs, locked := h.constructionCtxSight(ctx)
 	rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE tree AS (
 			SELECT id, name::text AS name, name::text AS path FROM infrastructure WHERE parent_id IS NULL AND hidden_at IS NULL
@@ -269,6 +270,12 @@ func (h *Handler) assetList(ctx context.Context) ([]mapsuggest.Asset, error) {
 		var a mapsuggest.Asset
 		if err := rows.Scan(&a.ID, &a.Name, &a.Path); err != nil {
 			return nil, err
+		}
+		if locked && cs.Locked(a.ID) { // Anlage im Bau: nur der oberste Knoten, gekennzeichnet
+			if cs.Broken || cs.Root[a.ID] != a.ID {
+				continue
+			}
+			a.Path += " – Im Bau"
 		}
 		out = append(out, a)
 	}

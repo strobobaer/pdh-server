@@ -36,6 +36,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/timecheck"
+	"pdh/internal/core/users"
 	"pdh/internal/modules/timetracking"
 	"pdh/pkg/database"
 )
@@ -837,22 +838,28 @@ func (h *Handler) zeitFill(r *http.Request, c *zeitCtx, v *terminalZeitPage) err
 	}
 	sort.Strings(v.Present)
 	sort.Strings(v.Pause)
-	wr, err := h.db.Query(ctx, `SELECT user_id::text, ref_type, title, COALESCE(infrastructure_id::text, '') FROM work_sessions
+	viewer := h.terminalSightPerson(r)
+	var running []zeitRunningRow
+	wr, err := h.db.Query(ctx, `SELECT user_id::text, ref_type, ref_id::text, title, COALESCE(infrastructure_id::text, '') FROM work_sessions
 		WHERE ended_at IS NULL AND user_id = ANY($1::uuid[]) AND started_at > $2 ORDER BY started_at`, ids, now.Add(-attStaleAfter))
 	if err != nil {
 		return err
 	}
 	for wr.Next() {
-		var id, rt, title, infra string
-		if err := wr.Scan(&id, &rt, &title, &infra); err != nil {
+		var id, rt, ref, title, infra string
+		if err := wr.Scan(&id, &rt, &ref, &title, &infra); err != nil {
 			wr.Close()
 			return err
 		}
-		v.Working = append(v.Working, zeitWorkRow{Name: names[id], What: zeitWhat(c.Tree, rt, title, infra)})
+		running = append(running, zeitRunningRow{user: id, rt: rt, ref: ref, title: title, infra: infra})
 	}
 	wr.Close()
 	if err := wr.Err(); err != nil {
 		return err
+	}
+	// erst nach dem Lesen: die Sperrprüfung fragt selbst die Datenbank
+	for _, x := range running {
+		v.Working = append(v.Working, zeitWorkRow{Name: names[x.user], What: h.zeitWhatFor(ctx, viewer, c.Tree, x.rt, x.ref, x.title, x.infra)})
 	}
 	sort.SliceStable(v.Working, func(i, j int) bool { return v.Working[i].Name < v.Working[j].Name })
 
@@ -880,10 +887,11 @@ func (h *Handler) zeitFill(r *http.Request, c *zeitCtx, v *terminalZeitPage) err
 			return err
 		}
 		v.StateLabel, v.Can = zeitStateLabel(v.State), zeitCan(v.State)
-		var rt, title, infra string
-		err := h.db.QueryRow(ctx, `SELECT ref_type, title, COALESCE(infrastructure_id::text, '') FROM work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL`, who.ID).Scan(&rt, &title, &infra)
+		var rt, ref, title, infra string
+		err := h.db.QueryRow(ctx, `SELECT ref_type, ref_id::text, title, COALESCE(infrastructure_id::text, '') FROM work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL`, who.ID).Scan(&rt, &ref, &title, &infra)
 		if err == nil {
-			v.Running = zeitWhat(c.Tree, rt, title, infra)
+			// Anlagen im Bau nach der Karte; die ohne Karte gewählte Person zählt nicht als Anmeldung
+			v.Running = h.zeitWhatFor(ctx, viewer, c.Tree, rt, ref, title, infra)
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -909,6 +917,23 @@ func (h *Handler) zeitFill(r *http.Request, c *zeitCtx, v *terminalZeitPage) err
 		}
 	}
 	return nil
+}
+
+// zeitRunningRow: eine laufende Arbeit.
+type zeitRunningRow struct{ user, rt, ref, title, infra string }
+
+// zeitWhatFor: zeitWhat, aber Arbeit an Anlagen und Vorgängen im Bau nennt nur „Im Bau“, außer die
+// Person an der Karte darf sie sehen (viewer nil = niemand).
+func (h *Handler) zeitWhatFor(ctx context.Context, viewer *users.User, t terminalPlantTree, rt, ref, title, infra string) string {
+	uid, role := "", ""
+	if viewer != nil {
+		uid, role = viewer.ID, string(viewer.Role)
+	}
+	sight := h.constructionSightFor(ctx, uid, role)
+	if (infra != "" && sight.Locked(infra)) || h.recordLocked(ctx, uid, role, rt, ref) {
+		return constructionNeutralName
+	}
+	return zeitWhat(t, rt, title, infra)
 }
 
 func zeitWhat(t terminalPlantTree, rt, title, infra string) string {

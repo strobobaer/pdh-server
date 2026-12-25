@@ -437,7 +437,9 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if term != nil && d.RefValue == "" {
 		if infra := h.terminalInfraID(r); infra != "" { // am Terminal: dessen Anlage vorbelegen
-			d.Infra, d.InfraLabel, d.Target = infra, h.infraPath(ctx, infra), "infra"
+			if name := h.bookTerminalPrefill(h.actingRequest(r), infra); name != "" {
+				d.Infra, d.InfraLabel, d.Target = infra, name, "infra"
+			}
 		}
 	}
 	loc := q.Get("loc")
@@ -466,6 +468,15 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 // (still weglassen), damit die Adresse keine Anlagenpfade fremder Abteilungen verrät.
 func (h *Handler) bookInfraPrefill(r *http.Request, id string, book bool) string {
 	if !book || !isUUIDString(id) || !h.hasPermRec(r, "inventory.book", "infrastructure", id) {
+		return ""
+	}
+	return h.infraPath(r.Context(), id)
+}
+
+// bookTerminalPrefill: die Anlage des Terminals vorbelegen – unabhängig vom Buchungsrecht (ohne Karte gibt es
+// keine Person), nur nicht, wenn sie für die handelnde Person im Bau gesperrt ist.
+func (h *Handler) bookTerminalPrefill(r *http.Request, id string) string {
+	if h.constructionSight(r).Locked(id) {
 		return ""
 	}
 	return h.infraPath(r.Context(), id)

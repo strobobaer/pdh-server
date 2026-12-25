@@ -88,6 +88,14 @@ func (s *Service) BMCorrect(ctx context.Context, issueID string, c BMCorrection,
 	if err != nil {
 		return err
 	}
+	var lossed bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bm_issues b JOIN bm_issues l ON l.loss_of = b.movement_id AND l.superseded_at IS NULL
+		WHERE b.id = $1::uuid)`, issueID).Scan(&lossed); err != nil {
+		return err
+	}
+	if lossed {
+		return ErrBMHasLoss
+	}
 	if check != nil {
 		if err := check(part, moveNode); err != nil {
 			return err

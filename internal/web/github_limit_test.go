@@ -284,3 +284,27 @@ func TestParseGitHubRetryOneValue(t *testing.T) {
 		t.Fatal("leerer Wert muss keine Sperre sein")
 	}
 }
+
+// Jede Abfrage bei GitHub hat ihr eigenes Zeitlimit: ein langsamer Vergleich
+// darf nicht daran scheitern, dass die Abfrage davor Zeit verbraucht hat.
+func TestCheckGitHubUpdateTimeoutPerRequest(t *testing.T) {
+	old := githubRequestTimeout
+	githubRequestTimeout = 600 * time.Millisecond
+	t.Cleanup(func() { githubRequestTimeout = old })
+	var api, raw atomic.Int32
+	ghTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(400 * time.Millisecond)
+		if strings.Contains(r.URL.Path, "/compare/") {
+			_, _ = w.Write([]byte(`{"status":"ahead","ahead_by":1}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"sha":"def"}`))
+	}, &api, &raw)
+	h := &Handler{buildCommit: "abc"}
+	if err := h.checkGitHubUpdate(context.Background()); err != nil {
+		t.Fatalf("Update-Prüfung: %v", err)
+	}
+	if got := api.Load(); got != 2 {
+		t.Errorf("API-Abfragen: %d, erwartet 2", got)
+	}
+}

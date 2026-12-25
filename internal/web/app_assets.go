@@ -16,13 +16,14 @@ var appAssetsMax = 5000
 // Eine einzige Abfrage: der Pfad wird von der Wurzel her aufgebaut, der Bereich über die
 // wirksame Abteilung (infrastructure_department) einmal für alle Zeilen geprüft.
 func (h *Handler) AppAssetsAPI(w http.ResponseWriter, r *http.Request) {
-	items := []map[string]string{}
+	items := []map[string]any{}
 	truncated := false
 	if h.appMayReport(r) {
 		scopeAll, deps := true, []string{}
-		if d := h.requestScope(r).deptList(); d != nil { // Bau-Sperre der App folgt mit B2
+		if d := h.requestScope(r).deptList(); d != nil {
 			scopeAll, deps = false, d
 		}
+		cs := h.constructionSight(r)
 		rows, err := h.db.Query(r.Context(), `
 			WITH RECURSIVE tree AS (
 				SELECT id, name::text AS name, name::text AS path FROM infrastructure WHERE parent_id IS NULL AND hidden_at IS NULL
@@ -48,7 +49,17 @@ func (h *Handler) AppAssetsAPI(w http.ResponseWriter, r *http.Request) {
 				appUnavailable(w, err, "assets", "", "anlagenliste lesen")
 				return
 			}
-			items = append(items, map[string]string{"id": id, "name": name, "path": path})
+			// im Bau: Beteiligte sehen alles; sonst nur der oberste Knoten mit Kennzeichen
+			item := map[string]any{"id": id, "name": name, "path": path}
+			if cs.Locked(id) {
+				if cs.Broken || cs.Root[id] != id {
+					continue
+				}
+				item["construction"] = true
+			} else if cs.Root[id] != "" {
+				item["construction"] = true
+			}
+			items = append(items, item)
 		}
 		if err := rows.Err(); err != nil {
 			appUnavailable(w, err, "assets", "", "anlagenliste lesen")

@@ -47,6 +47,7 @@ func (h *Handler) PartBrief(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := h.requestLang(r)
+	h.partMaskInfra(r, &p)
 	d := partBriefData{ID: p.ID, Name: p.Name, Number: p.PartNumber, Unit: p.Unit, Category: p.Category,
 		StatusLabel: tr(lang, p.StatusLabel), StatusClass: p.StatusClass, InfraName: p.InfraName,
 		Stock: formatQty(p.StockQty), Min: formatQty(p.MinQty), Crit: formatQty(p.CriticalQty), Lang: lang}

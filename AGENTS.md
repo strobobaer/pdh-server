@@ -123,7 +123,7 @@ allein in CSS über `html[data-style="fiori"]` bzw. `"fluent"`.
 - **Uhr und Benutzermenü müssen immer ganz sichtbar sein** – auf jedem
   Gerät, bei jeder Vergrößerung. Sie schrumpfen nie.
 - Wird es eng, kürzt sich zuerst der Seitentitel; danach blendet
-  `pdhTopbarFit()` (in `base.gohtml`) Knöpfe nach `data-tb-hide` aus,
+  `pdhTopbarFit()` (in `web/static/ui/pdh-app.js`) Knöpfe nach `data-tb-hide` aus,
   kleinste Zahl zuerst: 1 Im Chat teilen, 2 Copilot, 3 Hell/Dunkel,
   4 Chat, 5 rechte Seitenleiste, 6 Sprache (soll möglichst bleiben),
   7 Verlaufspfeile (gehen als Letzte; Tasten Alt+Umschalt+←/→/↓ bleiben).
@@ -246,9 +246,8 @@ Push, Merge und Einspielen nur mit ausdrücklicher Freigabe des Anwenders –
 mit einer **Dauerfreigabe für `main` und den Testverbund** (Anwender
 24.11.2026): Ist die Schlussprüfung eines Pakets grün (keine offenen
 kritischen oder wichtigen Befunde, auch nicht aus der Codex-Prüfung) und
-laufen `go vet ./...`, `go test ./...` und die Integrationstests bis auf die
-bekannten roten, darf ohne weitere Rückfrage gemergt, gepusht und der
-Testverbund aktualisiert werden. **Nicht davon gedeckt:** 10.10.0.202
+laufen `go vet ./...`, `go test ./...` und die Integrationstests, darf ohne weitere Rückfrage
+gemergt, gepusht und der Testverbund aktualisiert werden. **Nicht davon gedeckt:** 10.10.0.202
 (Einspielen nur mit dem Anwender und mit Sicherung), Force-Push, Löschen
 von Migrationen.
 Ist `gh` nicht verfügbar, wird wie bisher lokal gemergt:
@@ -376,7 +375,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.410 (Produktionszeit Pakete 1–4, Bäume, Speichern-Taste, Bildschirmschoner-Wahl, Auto-Logout).
+- **`main`:** 0.82.415 (Übersichten, im Bearbeiten bleiben; davor Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.395. Das Update auf 0.82.384 wurde zurückgesetzt, weil ein falsch
   gespeicherter Server-Port (443) den Start verhinderte; der Port steht wieder auf 8090. Domain ist **pipi.online**
   (`pipi.online`, `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
@@ -401,13 +400,16 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst prüfen, was schon gebaut ist.
 
-1. **D9d** Ausfüllformulare: Terminal-Darstellung und App-Schnittstelle (Entwurf
-   `2026-12-24-d9d-terminal-offline-design.md`, zur Bestätigung). Die App selbst erst nach OK des Anwenders.
+1. **D9d** Ausfüllformulare: Terminal gebaut; offen die App samt Schnittstelle (Entwurf
+   `2026-12-24-d9d-terminal-offline-design.md`), erst nach OK des Anwenders.
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
 4. **KI-Zugang**, weitere Schreibzugriffe (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`).
-5. **Projektmodus B2** (braucht Entscheidung: unsichtbar oder „Im Bau“, wird gebaut?).
-6. **Rückgabedatum** Betriebsmittelausgabe; **Betriebsmittel Teil 2–4** (Kurzentwurf nötig).
+5. **Projektmodus B2** (0.82.412): übrige Wege an die Bau-Sperre angeschlossen, Schalter noch verborgen
+   (`PDH_CONSTRUCTION_PREVIEW`). Vor dem Freischalten: offene Wege prüfen (Wartungsprotokoll-PDF, HMI-Liveverbindung,
+   Terminal-Formulare und `/terminal/pdh`, Entwürfe und gespeicherte Störungsanalysen, Werks-Kennzahlen).
+6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal
+   noch nicht im Browser geprüft.
 7. **Protokollierung** Stufe 2–4.
 8. Kleinere Ausbaustufen: Meilensteine Paket 3, Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
    Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
@@ -418,9 +420,7 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut; offen Teil 2 und 3, Browserprüfung von Teil 1.
 11. **Grafana: „geplant“ getrennt zählen** (Rest aus Produktionszeit, 0.82.400): Ansichten und Dashboards zählen
     gekennzeichnete Störungen, Tickets und Aufgaben noch als offen; braucht eine neue Migration nach 463.
-12. **Offene Frage Baum (0.82.404/405):** Eigene Übersicht für Rollen,
-    Abgleich-Profile und Design-Bibliothek (starten heute direkt bearbeitbar)?
-13. **Meldung bei „Feldsätze“/„Historie“ auf der Benutzerseite** (Anwender 24.12.2026): Lokal nicht nachstellbar; Bildschirmfoto, Gerät und Browser fehlen.
+12. **Meldung bei „Feldsätze“/„Historie“ auf der Benutzerseite** (Anwender 24.12.2026): Lokal nicht nachstellbar; Bildschirmfoto, Gerät und Browser fehlen.
 
 Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
 `/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).
@@ -484,13 +484,21 @@ Tailnet; TIA-Baustein in PLCSIM; SNMP an echten Geräten; Handscanner, Handy, To
 - **Rechte:** Prüfung nach `hasPermRec`; Sicht auf Anlagen im Bau über `constructionSees`/`sightSQL`; neue Rechte in
   `internal/core/rbac` einordnen (ab 0.82.280 in `hierarchy.go`).
 - **Zusammenführen nacheinander:** Nach jedem Merge `main` in den nächsten Zweig einführen. Konflikte nach dem üblichen Muster lösen: `VERSION` = eigene Nummer, `CHANGELOG.md` eigener Eintrag oben, checksums beide Zeilen in Nummernreihenfolge, i18n beide Blöcke mit Komma; danach vollen Lauf.
-- **Neue Wünsche des Anwenders:** erst fragen  startet nach einem Neustart des Windows-Rechners nicht von selbst – ohne ihn fehlen der Zeuge und die
+- **Neue Wünsche des Anwenders:** erst fragen, ob einreihen oder gleich bauen.
+- **Docker Desktop** startet nach einem Neustart des Windows-Rechners nicht von selbst – ohne ihn fehlen der Zeuge und die
   Labor-Datenbank für die Tests. Lastprüfung gegen den Testverbund nur mit `export PDH_LAST_PRODUCTION=10.10.0.202`.
 - **Hauptordner sauber halten:** Agenten schreiben nur in ihren Worktree (`D:\pdh-*`); vor jedem Merge `git status` im
   Hauptordner. Stördateien (leere `model.go` o. Ä.) entfernen – bei Parallelarbeit legen Agenten manchmal leere Dateien im Hauptordner an, deshalb vor jedem Merge `git status --short`; `scripts/import-local-ai-skills.ps1` ist eine fremde Datei.
 - **Prüfkonto** `abnahme-abgleich` nach jeder Abnahme sperren (`password_hash='!gesperrt'`, `active=false`) und an beiden
   Servern nachprüfen; Nextcloud-Testkonten `zz-*` mit `occ user:delete` entfernen (Reste `zz-b1-fremd`, `zz-tz1`, `zz-tz2`
   sind alt und können weg).
+
+## Neues nur im neuen Rahmen, mit Widget (Anwender 25.12.2026)
+
+- Neue Oberfläche nur noch für den neuen Rahmen (Menüband) bauen, prüfen und beschreiben. Der klassische
+  Rahmen bleibt unverändert bestehen; diese Regel ersetzt für Neues die Angaben „beide Rahmen“ oben.
+- Zu allem Neuen gehört ein passendes Dashboard-Widget (`widgetDefs`, `dashboard_widgets.go`), mit
+  derselben Sicht und Abteilungsgrenze wie die Seite.
 
 ## Sprache
 

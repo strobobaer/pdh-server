@@ -27,6 +27,48 @@ im Kapitel „Versionen & Updates“ an.
 
 - IT-Assets: „Speichern“ im Menüband sichert jetzt auch das Bearbeiten-Formular eines Geräts.
 
+## [0.82.414] – 2026-12-25
+
+### Neu
+
+- Bei Wartungen und Aufgaben planst du mit **Anlage steht dafür** einen Stillstand mit Beginn und Ende.
+- Geplante Stillstände stehen auf der Anlagenseite und im Kalender (Ebene **Geplante Stillstände**).
+- Beim Arbeitsbeginn fragt PDH „Steht die Anlage jetzt?“, nach dem Abschluss „Läuft sie wieder?“ – bei Ja beginnt bzw. endet ein echter Stillstand, auch am Terminal.
+- Stillstandsauswertung, Infobildschirm und Grafana zeigen geplante und ungeplante Stillstände getrennt.
+- Neues Startseiten-Widget „Geplante Stillstände“ (laufende und kommende); „Laufende Stillstände“ kennzeichnet geplante.
+
+### Behoben
+
+- Die Update-Prüfung bricht nicht mehr mit „context deadline exceeded“ ab, wenn GitHub für den Vergleich länger braucht; jede Abfrage hat jetzt ihr eigenes Zeitlimit.
+
+## [0.82.413] – 2026-12-25
+
+### Neu
+
+- Betriebsmittel haben jetzt eine Art: Rückgabeartikel, Hilfsmittel oder Hilfsstoff, einstellbar am Teil und unter „Ausgabestellen“.
+- Rückgabeartikel werden mit Rückgabedatum ausgegeben (vorbelegt aus der Leihdauer, änderbar), auch am Terminal.
+- Die Übersicht „Geliehen“ zeigt offene Leihen an der Ausgabestelle, an der Person und am Teil; Überfälliges ist rot.
+- Die ausleihende Person wird am Tag vor dem Termin erinnert; bei Überfälligkeit erfahren es die Verantwortlichen ihrer Gruppe oder Abteilung und der Ausgabestelle, danach wöchentlich.
+- Verantwortliche können eine Leihe verlängern oder als Bruch bzw. Schwund ausbuchen, mit oder ohne Kosten für die Person, und eine Ausbuchung wieder aufheben.
+- Jede Ausgabestelle kann eine verantwortliche Person bekommen.
+- Neue Dashboard-Widgets „Geliehen“ (Zahl offener und überfälliger Leihen) und „Offene Leihen“ (Liste).
+- Anlagen zeigen im Reiter „Betriebsmittel“ die darauf und darunter gebuchten Ausgaben, Rückgaben und Schwund mit Kosten.
+
+### Geändert
+
+- Rückgabeartikel kosten bei der Ausgabe nichts mehr; frühere Ausgaben bleiben unverändert.
+- Der Haken „Rücknahme“ heißt jetzt „Art“; Teile mit Haken sind Rückgabeartikel, alle anderen Hilfsmittel.
+
+## [0.82.412] – 2026-12-25
+
+### Neu
+
+- Neue Dashboard-Kachel „Anlagen im Bau“: Beteiligte sehen ihre Anlagen im Projektmodus mit Projekt und Link. Sie bleibt leer, bis der Projektmodus freigeschaltet ist.
+
+### Sicherheit
+
+- Vorbereitung Projektmodus (noch nicht einschaltbar): Anlagen im Bau bleiben für Nicht-Beteiligte auch in Schnittstelle, App, Copilot und KI-Zugang, Terminals, Lager und Stücklisten, Abgleich, Import und Export sowie bei berechneten Werten verborgen oder gesperrt.
+
 ## [0.82.411] – 2026-12-25
 
 ### Neu

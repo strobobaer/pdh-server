@@ -313,6 +313,11 @@ func (h *Handler) easySetupGate(w http.ResponseWriter, r *http.Request) (id stri
 		http.NotFound(w, r)
 		return "", false, false
 	}
+	// Anlage im Bau: öffentlich gesperrt, auch in der Testansicht (wie die Easy-Seite)
+	if h.easyLocked(r.Context(), id) {
+		h.easyUnavailable(w, r)
+		return "", false, false
+	}
 	return id, test, true
 }
 

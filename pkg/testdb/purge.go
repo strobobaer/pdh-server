@@ -112,7 +112,7 @@ SELECT id::text FROM stock_movements
 		sql  string
 		args []any
 	}{
-		{`DELETE FROM bm_issues WHERE movement_id = ANY($1::uuid[]) OR storno_movement_id = ANY($1::uuid[])`, []any{u(mv)}},
+		{`DELETE FROM bm_issues WHERE movement_id = ANY($1::uuid[]) OR loss_of = ANY($1::uuid[]) OR storno_movement_id = ANY($1::uuid[])`, []any{u(mv)}},
 		{`DELETE FROM stock_movement_relinks WHERE movement_id = ANY($1::uuid[])`, []any{u(mv)}},
 		{`DELETE FROM stock_movements WHERE id = ANY($1::uuid[])`, []any{u(mv)}},
 		{`UPDATE spare_part_stock SET last_counted_session_id = NULL WHERE last_counted_session_id = ANY($1::uuid[])`, []any{u(sess)}},

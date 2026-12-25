@@ -250,6 +250,8 @@ func (h *Handler) recordScopeErr(ctx context.Context, refType, id string) (depts
 		iq = `SELECT i.id::text FROM infrastructure i WHERE i.id = $1::uuid`
 	} else if st, ok := scopeTables[refType]; ok {
 		iq = `SELECT r.infrastructure_id::text FROM ` + st.table + ` r WHERE r.id = $1::uuid`
+	} else if refType == partBomRef { // Stückliste einer Anlage (B2)
+		iq = `SELECT b.infrastructure_id::text FROM part_boms b WHERE b.id = $1::uuid`
 	}
 	if id == "" || (dq == "" && iq == "") {
 		return nil, "", nil
@@ -289,7 +291,7 @@ func recordPermDecide(cs constructionSight, infraID, refType string, depts []str
 	if scopeErr != nil || cs.Locked(infraID) {
 		return false
 	}
-	if infraID != "" && cs.Open[infraID] {
+	if infraID != "" && cs.Open[infraID] && refAlias(refType) != partBomRef { // Stücklisten: Recht nach ihrer Abteilung
 		return has(nil)
 	}
 	return has(depts)
@@ -380,6 +382,8 @@ func (h *Handler) recordInfraBatch(ctx context.Context, refType string, ids []st
 		q = `SELECT i.id::text, i.id::text FROM infrastructure i WHERE i.id = ANY($1::uuid[])`
 	} else if st, ok := scopeTables[refType]; ok {
 		q = `SELECT r.id::text, COALESCE(r.infrastructure_id::text, '') FROM ` + st.table + ` r WHERE r.id = ANY($1::uuid[])`
+	} else if refType == partBomRef {
+		q = `SELECT b.id::text, COALESCE(b.infrastructure_id::text, '') FROM part_boms b WHERE b.id = ANY($1::uuid[])`
 	}
 	if q == "" || len(ids) == 0 {
 		return out, true
@@ -421,7 +425,7 @@ func constructionLockable(refType string) bool {
 		return false
 	}
 	_, scoped := scopeTables[refType]
-	return scoped || refType == "infrastructure"
+	return scoped || refType == "infrastructure" || refType == partBomRef
 }
 
 // recordLocked: ist der Datensatz für die Person wegen einer Anlage im Bau gesperrt? Fehler: ja.
@@ -599,7 +603,7 @@ var gateRules = []gateRule{
 	gr(wPost, permCloudflare, gateEverywhere, false, `^/admin/server-config/cloudflared/(?:check|install|rollback|restart|ask-cancel)$`),
 	gr(wPost, permSSO, gateEverywhere, false, `^/admin/sso(?:/.*)?$`),
 	gr(wPost, permSecurity, gateEverywhere, false, `^/admin/security(/smtp-tls)?$`),
-	gr(wPost, permAdminHomeSwitch, gateEverywhere, false, `^/admin/security/admin-home$`), // Schalter der Abteilungsgrenze (admin_home_switch.go); zusätzlich Kennwort und system.security im Handler
+	gr(wPost, permAdminHomeSwitch, gateEverywhere, false, `^/admin/security/admin-home$`),                                          // Schalter der Abteilungsgrenze (admin_home_switch.go); zusätzlich Kennwort und system.security im Handler
 	gr(wPost, permSSO, gateEverywhere, false, `^/users/[^/]+/sso/expected$`),                                                       // Kennung vormerken (sso_account.go)
 	gr(wPost, permSSH, gateEverywhere, false, `^/admin/server-config/ssh/(?:check|enable|disable|key/(?:generate|adopt|remove))$`), // zusätzlich verlangt der Handler system.cloudflare (ssh_cloudflare_web.go)
 	gr(wPost, permMaintAbort, gateEverywhere, false, `^/admin/server-config/cloudflared/abort$`),
@@ -785,10 +789,11 @@ var gateRules = []gateRule{
 	gr(wPost, "inventory.storno", "", false, `^/inventory/movements`+gID+`/storno/?$`), // Storno (Sonderrecht): je Zeile und Ort prüft der Handler
 	gr(wPost, "inventory.book", "", false, `^/inventory/transfer/?$`),                  // Umbuchen: je Position und Ort prüft der Handler
 	// Betriebsmittelausgabe (bm.go): den Ort bzw. das Teil prüft der Handler (hasPermRec)
-	// /bm/person (bm.issue oder bm.order), /bm/reserve und /bm/reservation/cancel prüft allein der Handler
+	// /bm/person (bm.issue oder bm.order), /bm/reserve, /bm/reservation/cancel und /bm/loan/* (Verantwortliche,
+	// auch ohne Betriebsmittelrecht) prüft allein der Handler
 	gr(wPost, "bm.issue", "", false, `^/bm/(?:issue|return|move)/?$`),
 	gr(wPost, "inventory.correct", "", false, `^/bm/correct/?$`), // Berichtigen: Recht je Zeile und Ort prüft der Handler
-	gr(wPost, "bm.admin", "", false, `^/bm/(?:point|store|store/delete|levels|terminal|part/[0-9a-fA-F-]{36}/returnable)/?$`),
+	gr(wPost, "bm.admin", "", false, `^/bm/(?:point|store|store/delete|levels|terminal|responsible|part/[0-9a-fA-F-]{36}/returnable)/?$`),
 	// Inventur: anlegen, zählen, ergänzen, abbrechen und buchen; Orte, Zeilen und inventory.correct
 	// prüft der Handler (stock_rights.go). Lesen (GET) prüft er ebenso – diese Sperre lässt GET durch.
 	gr(wPost, "inventory.admin", "", false, `^/inventory/stocktake`+gID+`/reverse/?$`), // Inventur stornieren: alle Orte prüft der Handler
@@ -838,9 +843,9 @@ var gateRules = []gateRule{
 	// ── Rüstzeiten: anlegen, bearbeiten und beenden mit setup.edit (für den Datensatz in seiner Abteilung) ──
 	gr(wPost, permSetupEdit, "", false, `^/setup/?$`),
 	gr(wPost, permSetupEdit, setupRef, false, `^/setup`+gID+`/(?:edit|finish)-web$`),
-	gr(wPost, permSetupEdit, gateEverywhere, false, `^/core/settings/setup-web$`),       // maximale Rüstzeit und Karenzzeit (firmenweit)
-	gr(wPost, permDowntimeEdit, gateEverywhere, false, `^/core/settings/downtime-web$`), // Stillstände: Tage bis zum Archivieren (firmenweit)
-	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`),        // Zeiterfassung: Regelarbeitszeit (firmenweit)
+	gr(wPost, permSetupEdit, gateEverywhere, false, `^/core/settings/setup-web$`),        // maximale Rüstzeit und Karenzzeit (firmenweit)
+	gr(wPost, permDowntimeEdit, gateEverywhere, false, `^/core/settings/downtime-web$`),  // Stillstände: Tage bis zum Archivieren (firmenweit)
+	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`),         // Zeiterfassung: Regelarbeitszeit (firmenweit)
 	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-factors-web$`), // Zeiterfassung: Faktoren produktionsfrei
 	// Katalog der Gründe und Rüsttasten (Stamm)
 	// (pflegen mit setup.edit, löschen nur setup.admin; Grund löschen = action=delete auf reasons-web, prüft der Handler)
@@ -890,6 +895,9 @@ var gateRules = []gateRule{
 	gr(wPost, "faults.planned", "fault", false, `^/records/fault`+gID+`/planned$`),
 	gr(wPost, "tickets.planned", "ticket", false, `^/records/ticket`+gID+`/planned$`),
 	gr(wPost, "tasks.planned", "task", false, `^/records/task`+gID+`/planned$`),
+	// Zeitraum „Anlage steht dafür“ (planned_stop.go); die Antworten prüft der Handler am Recht der Anlage
+	gr(wPost, "maintenance.edit", "maintenance_task", false, `^/planned-stop/maintenance`+gID+`/period$`),
+	gr(wPost, "tasks.edit", "task", false, `^/planned-stop/task`+gID+`/period$`),
 	// ── Erledigte Störung oder Aufgabe wieder öffnen (record_open_again.go): wie der Status am Ticket ──
 	gr(wPost, "faults.edit", "fault", true, `^/records/fault`+gID+`/open-again$`),
 	gr(wPost, "tasks.edit", "task", true, `^/records/task`+gID+`/open-again$`),

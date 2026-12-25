@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -41,6 +42,8 @@ type bmStockRow struct {
 	Qty                           float64
 	QtyText                       string
 	Returnable                    bool
+	Kind                          string // Art: loan, aid, consumable (bm_loan.go)
+	LoanDays                      int
 }
 
 // bmHeldRow: was eine Person noch hat (Rückgabe) bzw. Übersicht „hat noch“.
@@ -54,6 +57,7 @@ type bmHeldRow struct {
 type bmReportRow struct {
 	At, Kind, Person, Part, Qty, Unit, Cost, Target, Stelle string
 	Void                                                    bool // storniert: sichtbar, zählt aber nicht
+	LossNote                                                string
 	// berichtigt: Person vor der Berichtigung und Grund; FixURL nur mit dem Recht zum Korrigieren
 	Before, Why, FixURL string
 	// FormURL: Ausgabe-/Übergabeschein (PDF) – nur mit „Formulare drucken“ und bm.issue/bm.admin an der Ausgabestelle
@@ -65,6 +69,8 @@ type bmNodeRow struct {
 	ID, Path string
 	Issue    bool
 	CanEdit  bool
+	// Responsible: verantwortliche Person der Ausgabestelle (leer: die Betriebsmittel-Administratoren)
+	Responsible string
 	// NotLocation: Altbestand – die Ausgabestelle hängt an einem Regal, Fach oder Platz (kein Lagerort).
 	NotLocation bool
 }
@@ -100,6 +106,11 @@ type BMData struct {
 	K                    *bmKiosk // Kiosk-Ansicht (Reiter „start“, bm_kiosk.go)
 	ReserveDays          int      // Reiter „Ausgabestellen“: Tage bis zum Verfall
 	Fix                  *bmFix   // Reiter „Auswertung“: Zeile berichtigen (bm_correct.go)
+	// Reiter „Geliehen“ (bm_loan.go): offene Leihen und Ausbuchungen; Lot: aus der Benachrichtigung
+	Loans      []bmLoanRow
+	Losses     []bmLossRow
+	Lot, Today string
+	People     []UserOption // Reiter „Ausgabestellen“: Auswahl der verantwortlichen Person
 }
 
 // bmActor: wer bucht? Personen mit ihrem Konto; ein Systembenutzer (Terminal) nur dort, wo der
@@ -182,7 +193,17 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 	canAdmin := h.hasPerm(r, "bm.admin")
 	canOrder := h.hasPerm(r, "bm.order")
 	extra, extraOK := h.bmExtraTabs(r)
-	if !canIssue && !canOrder && !canAdmin && !extraOK {
+	// „Geliehen“: mit Ausgabe-, Verwaltungs- oder Freigaberecht; sonst nur, wer eigene Leihen hat oder
+	// als verantwortliche Person über welche entscheidet
+	showLoans := !h.bmIsTerminal(r) && (canIssue || canAdmin || h.hasPerm(r, "bm.approve"))
+	if !showLoans && !h.bmIsTerminal(r) {
+		rows, err := h.bmLoanRows(r, inventory.BMLoanFilter{})
+		if err != nil {
+			componentLog("bm").Error().Err(err).Msg("leihen laden")
+		}
+		showLoans = len(rows) > 0
+	}
+	if !canIssue && !canOrder && !canAdmin && !extraOK && !showLoans {
 		http.Error(w, "Keine Berechtigung für die Betriebsmittelausgabe.", http.StatusForbidden)
 		return
 	}
@@ -196,6 +217,9 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 		CanIssue: canIssue, CanAdmin: canAdmin, CanOrder: canOrder, Once: newBookOnce(),
 		Message: q.Get("msg"), Error: q.Get("err"), Q: truncateRunes(q.Get("q"), 60),
 		PartsQ: truncateRunes(q.Get("teil"), 60),
+	}
+	if showLoans {
+		extra = append([]bmTab{{"geliehen", "Geliehen", "ti-clock-hour-4"}}, extra...)
 	}
 	d.Tabs = bmTabsFor(canIssue, canOrder, canAdmin, extra)
 	if h.bmIsTerminal(r) { // Terminal: nur der Kiosk-Ablauf (Ausgabe, Rückgabe, Reservierung)
@@ -301,6 +325,15 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 		if w.Header().Get("Content-Disposition") != "" {
 			return
 		}
+	case "geliehen":
+		rows, err := h.bmLoanRows(r, inventory.BMLoanFilter{})
+		if err != nil {
+			fail("leihen laden", err)
+		}
+		d.Loans, d.Lot, d.Today = rows, q.Get("lot"), listToday().Format("2006-01-02")
+		if d.Losses, err = h.bmLossRows(r); err != nil {
+			fail("ausbuchungen laden", err)
+		}
 	case "stellen":
 		if !canAdmin {
 			http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
@@ -311,6 +344,7 @@ func (h *Handler) BMPage(w http.ResponseWriter, r *http.Request) {
 			fail("lagerorte laden", err)
 		}
 		d.Nodes = nodes
+		d.People = h.userOptions(ctx)
 		d.ReserveDays = h.bmReserveDays(ctx)
 		parts, err := h.bmPartSearch(ctx, d.PartsQ)
 		if err != nil {
@@ -360,9 +394,14 @@ func (h *Handler) bmCostCenters(ctx context.Context) []partnerOption {
 }
 
 func (h *Handler) bmAnlagen(r *http.Request) []partnerOption {
-	paths := infraPathByID(h.infraTreeFor(r))
+	ar := h.actingRequest(r)
+	paths := infraPathByID(h.infraTreeFor(ar))
+	cs := h.constructionSight(ar)
 	out := make([]partnerOption, 0, len(paths))
 	for id, p := range paths {
+		if cs.Locked(id) { // Anlage im Bau: nicht wählbar
+			continue
+		}
 		out = append(out, partnerOption{Value: id, Label: p})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
@@ -410,7 +449,7 @@ func (h *Handler) bmPartSearch(ctx context.Context, q string) ([]bmStockRow, err
 	if strings.TrimSpace(q) == "" {
 		return nil, nil
 	}
-	rows, err := h.db.Query(ctx, `SELECT id::text, part_number, name, COALESCE(unit, ''), price::float8, returnable FROM spare_parts
+	rows, err := h.db.Query(ctx, `SELECT id::text, part_number, name, COALESCE(unit, ''), price::float8, returnable, bm_consumable, COALESCE(loan_days, 0) FROM spare_parts
 		WHERE active AND (part_number ILIKE $1 OR name ILIKE $1) ORDER BY name LIMIT 30`, "%"+escapeLike(q)+"%")
 	if err != nil {
 		return nil, err
@@ -420,10 +459,11 @@ func (h *Handler) bmPartSearch(ctx context.Context, q string) ([]bmStockRow, err
 	for rows.Next() {
 		var p bmStockRow
 		var price float64
-		if err := rows.Scan(&p.ID, &p.Number, &p.Name, &p.Unit, &price, &p.Returnable); err != nil {
+		var consumable bool
+		if err := rows.Scan(&p.ID, &p.Number, &p.Name, &p.Unit, &price, &p.Returnable, &consumable, &p.LoanDays); err != nil {
 			return nil, err
 		}
-		p.Price = formatMoney(price)
+		p.Price, p.Kind = formatMoney(price), bmKindOf(p.Returnable, consumable)
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -475,9 +515,10 @@ func (h *Handler) bmHeld(r *http.Request, person, node string, nodes []string) (
 		COALESCE(b.cost_center_id::text, ''), COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, '')
 		FROM bm_issues_valid b JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
 		LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
-		WHERE sp.returnable`+where+`
+		WHERE TRUE`+where+`
 		GROUP BY b.storage_node_id, b.person_id, u.first_name, u.last_name, sp.id, sp.part_number, sp.name, sp.unit, b.cost_center_id, cc.number, cc.name, b.infrastructure_id
 		HAVING SUM(CASE b.kind WHEN 'issue' THEN b.qty ELSE -b.qty END) > 0
+			AND (bool_or(sp.returnable) OR bool_or(EXISTS (SELECT 1 FROM bm_loans l WHERE l.movement_id = b.movement_id)))
 		ORDER BY u.last_name, u.first_name, sp.name, cc.number LIMIT 1000`, args...)
 	if err != nil {
 		return nil, err
@@ -485,6 +526,7 @@ func (h *Handler) bmHeld(r *http.Request, person, node string, nodes []string) (
 	defer rows.Close()
 	var out []bmHeldRow
 	var infra map[string]string // erst laden, wenn eine Zeile eine Anlage nennt
+	var cs constructionSight
 	for rows.Next() {
 		var x bmHeldRow
 		if err := rows.Scan(&x.PersonID, &x.Person, &x.PartID, &x.Number, &x.Name, &x.Unit, &x.QtyNum, &x.CostCenterID, &x.Place, &x.InfraID); err != nil {
@@ -493,9 +535,14 @@ func (h *Handler) bmHeld(r *http.Request, person, node string, nodes []string) (
 		x.Qty = formatQty(x.QtyNum)
 		if x.InfraID != "" {
 			if infra == nil {
-				infra = infraPathByID(h.infraTreeFor(r))
+				ar := h.actingRequest(r)
+				infra, cs = infraPathByID(h.infraTreeFor(ar)), h.constructionSight(ar)
 			}
-			x.Place = strings.TrimSpace(x.Place + " " + infra[x.InfraID])
+			name := infra[x.InfraID]
+			if cs.Locked(x.InfraID) {
+				name = tr(h.requestLang(r), constructionNeutralName)
+			}
+			x.Place = strings.TrimSpace(x.Place + " " + name)
 		}
 		out = append(out, x)
 	}
@@ -534,12 +581,12 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 	}
 	rows, err := h.db.Query(ctx, `SELECT b.created_at, b.kind, TRIM(u.first_name || ' ' || u.last_name), sp.part_number || ' · ' || sp.name, b.qty::float8, COALESCE(sp.unit, ''),
 		b.cost::float8, COALESCE(cc.number || ' · ' || cc.name, ''), COALESCE(b.infrastructure_id::text, ''), b.storage_node_id::text,
-		b.storno_movement_id IS NOT NULL, b.id::text, b.part_id::text, m.storage_node_id::text,
-		COALESCE(TRIM(ou.first_name || ' ' || ou.last_name), ''), COALESCE(o.superseded_reason, '')
-		FROM bm_issues b JOIN stock_movements m ON m.id = b.movement_id
+		b.storno_movement_id IS NOT NULL OR b.superseded_at IS NOT NULL, b.id::text, b.part_id::text, m.storage_node_id::text,
+		COALESCE(TRIM(ou.first_name || ' ' || ou.last_name), ''), COALESCE(o.superseded_reason, ''), b.loss_charged, COALESCE(b.loss_note, '')
+		FROM bm_issues b JOIN stock_movements m ON m.id = COALESCE(b.movement_id, b.loss_of)
 		LEFT JOIN bm_issues o ON o.id = b.replaces_id LEFT JOIN users ou ON ou.id = o.person_id JOIN spare_parts sp ON sp.id = b.part_id JOIN users u ON u.id = b.person_id
 		LEFT JOIN cost_centers cc ON cc.id = b.cost_center_id
-		WHERE b.created_at >= $1 AND b.created_at < $2 AND b.storage_node_id = ANY($3::uuid[]) AND b.superseded_at IS NULL`+cond+`
+		WHERE b.created_at >= $1 AND b.created_at < $2 AND b.storage_node_id = ANY($3::uuid[]) AND (b.superseded_at IS NULL OR b.kind = 'loss')`+cond+`
 		ORDER BY b.created_at DESC LIMIT `+fmt.Sprint(bmReportCap+1), args...)
 	if err != nil {
 		fail("auswertung laden", err)
@@ -547,6 +594,7 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 	}
 	defer rows.Close()
 	var infra map[string]string // erst laden, wenn eine Zeile eine Anlage nennt
+	var cs constructionSight
 	var total float64
 	type bmFixable struct {
 		row            int
@@ -563,8 +611,9 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		var kind, person, part, unit, kst, infraID, node string
 		var qty, cost float64
 		var void bool
-		var id, partID, moveNode, before, why string
-		if err := rows.Scan(&at, &kind, &person, &part, &qty, &unit, &cost, &kst, &infraID, &node, &void, &id, &partID, &moveNode, &before, &why); err != nil {
+		var id, partID, moveNode, before, why, lossNote string
+		var charged bool
+		if err := rows.Scan(&at, &kind, &person, &part, &qty, &unit, &cost, &kst, &infraID, &node, &void, &id, &partID, &moveNode, &before, &why, &charged, &lossNote); err != nil {
 			fail("auswertung lesen", err)
 			return
 		}
@@ -575,9 +624,14 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		target := kst
 		if infraID != "" {
 			if infra == nil {
-				infra = infraPathByID(h.infraTreeFor(r))
+				ar := h.actingRequest(r)
+				infra, cs = infraPathByID(h.infraTreeFor(ar)), h.constructionSight(ar)
 			}
-			if p := infra[infraID]; p != "" {
+			p := infra[infraID]
+			if cs.Locked(infraID) {
+				p = tr(d.Lang, constructionNeutralName)
+			}
+			if p != "" {
 				target = strings.TrimSpace(target + " " + p)
 			}
 		}
@@ -585,13 +639,23 @@ func (h *Handler) bmReport(w http.ResponseWriter, r *http.Request, d *BMData, fa
 		if kind == "return" {
 			label = "Rückgabe"
 		}
+		if kind == "loss" {
+			label = "Bruch/Schwund (ohne Verrechnung)"
+			if charged {
+				label = "Bruch/Schwund (verrechnet)"
+			}
+		}
 		if !void {
 			total += cost
 		}
 		d.Report = append(d.Report, bmReportRow{At: at.In(workLocation).Format("02.01.2006 15:04"), Kind: label, Person: person, Part: part,
 			Qty: formatQty(qty), Unit: unit, Cost: formatMoney(cost), Target: target, Stelle: paths[node], Void: void,
-			Before: before, Why: why})
-		if !void { // das Recht wird nach dem Lesen geprüft (die Abfrage belegt noch eine Verbindung)
+			Before: before, Why: why, LossNote: lossNote})
+		locked := infraID != "" && cs.Locked(infraID)
+		if locked { // Anlage im Bau: auch die Notiz zum Schwund bleibt verborgen
+			d.Report[len(d.Report)-1].LossNote = ""
+		}
+		if !void && kind != "loss" && !locked { // das Recht wird nach dem Lesen geprüft (die Abfrage belegt noch eine Verbindung)
 			fixable = append(fixable, bmFixable{len(d.Report) - 1, id, partID, moveNode})
 			formIDs = append(formIDs, bmFormRef{len(d.Report) - 1, id, node, at.Format(time.RFC3339Nano) + "|" + kind + "|" + person})
 		}
@@ -675,19 +739,20 @@ func (h *Handler) bmNodes(r *http.Request) ([]bmNodeRow, error) {
 	for _, o := range list {
 		ids = append(ids, o.Value)
 	}
-	rows, err := h.db.Query(ctx, `SELECT id::text, issue_point, type = 'lagerort' FROM storage_nodes WHERE id = ANY($1::uuid[])`, ids)
+	rows, err := h.db.Query(ctx, `SELECT id::text, issue_point, type = 'lagerort', COALESCE(bm_responsible_id::text, '') FROM storage_nodes WHERE id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	on, loc := map[string]bool{}, map[string]bool{}
+	on, loc, resp := map[string]bool{}, map[string]bool{}, map[string]string{}
 	for rows.Next() {
 		var id string
 		var ip, lo bool
-		if err := rows.Scan(&id, &ip, &lo); err != nil {
+		var who string
+		if err := rows.Scan(&id, &ip, &lo, &who); err != nil {
 			return nil, err
 		}
-		on[id], loc[id] = ip, lo
+		on[id], loc[id], resp[id] = ip, lo, who
 	}
 	// Nur Lagerorte (Regal, Fach und Platz können keine Ausgabestelle sein); ein Altbestand, der noch an einem
 	// Unterort hängt, bleibt mit dem Hinweis „kein Lagerort“ sichtbar und kann nur aufgehoben werden.
@@ -696,7 +761,7 @@ func (h *Handler) bmNodes(r *http.Request) ([]bmNodeRow, error) {
 		if !loc[o.Value] && !on[o.Value] {
 			continue
 		}
-		out = append(out, bmNodeRow{ID: o.Value, Path: o.Label, Issue: on[o.Value], NotLocation: !loc[o.Value], CanEdit: h.hasPermRec(r, "bm.admin", "storage", o.Value)})
+		out = append(out, bmNodeRow{ID: o.Value, Path: o.Label, Issue: on[o.Value], NotLocation: !loc[o.Value], Responsible: resp[o.Value], CanEdit: h.hasPermRec(r, "bm.admin", "storage", o.Value)})
 	}
 	return out, rows.Err()
 }
@@ -850,7 +915,19 @@ func (h *Handler) BMBookWeb(kind inventory.BMKind) http.HandlerFunc {
 			fail(errors.New(tr(lang, "Bitte mindestens eine Menge eingeben.")))
 			return
 		}
-		tg := inventory.BMTarget{PersonID: person, Notes: truncateRunes(r.FormValue("notes"), 500)}
+		// Anlage im Bau (B2): weder ausgeben noch zurücknehmen
+		cs := h.constructionSight(h.actingRequest(r))
+		if cs.Locked(anlage) || slices.ContainsFunc(items, func(it inventory.BMItem) bool { return cs.Locked(it.InfraID) }) {
+			fail(errors.New(msgConstructionLocked))
+			return
+		}
+				tg := inventory.BMTarget{PersonID: person, Notes: truncateRunes(r.FormValue("notes"), 500), Today: listToday()}
+		if kind == inventory.BMIssue {
+			dues := bmDues(r.Form)
+			for i := range items {
+				items[i].DueOn, items[i].DueSet = dues["due_"+items[i].PartID]
+			}
+		}
 		if kind == inventory.BMIssue {
 			if isUUIDString(anlage) {
 				if _, seen := infraPathByID(h.infraTreeFor(r))[anlage]; !seen {
@@ -1014,8 +1091,8 @@ func (h *Handler) BMPointWeb(w http.ResponseWriter, r *http.Request) {
 	bmBack(w, r, keep, tr(h.requestLang(r), "Gespeichert."), nil)
 }
 
-// BMReturnableWeb: POST /bm/part/{id}/returnable – Haken „Rücknahme“ am Teil (bm.admin überall: das Teil
-// gehört keinem Lagerort allein).
+// BMReturnableWeb: POST /bm/part/{id}/returnable – Art und Leihdauer am Teil (bm.admin überall: das Teil
+// gehört keinem Lagerort allein). Felder art (loan|aid|consumable) und days; on=1/0 wie bisher.
 func (h *Handler) BMReturnableWeb(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
 	if err := r.ParseForm(); err != nil {
@@ -1027,9 +1104,20 @@ func (h *Handler) BMReturnableWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Berechtigung.", http.StatusForbidden)
 		return
 	}
-	on := r.FormValue("on") == "1"
-	tag, err := h.db.Exec(r.Context(), `UPDATE spare_parts SET returnable = $2 WHERE id = $1::uuid`, id, on)
 	keep := url.Values{"tab": {"stellen"}, "teil": {truncateRunes(r.FormValue("teil"), 60)}}
+	kind := r.FormValue("art")
+	if kind == "" {
+		kind = bmKindAid
+		if r.FormValue("on") == "1" {
+			kind = bmKindLoan
+		}
+	}
+	returnable, consumable, days, err := bmKindValues(kind, r.FormValue("days"))
+	if err != nil {
+		bmBack(w, r, keep, "", err)
+		return
+	}
+	tag, err := h.db.Exec(r.Context(), `UPDATE spare_parts SET returnable = $2, bm_consumable = $3, loan_days = NULLIF($4::int, 0) WHERE id = $1::uuid`, id, returnable, consumable, days)
 	if err != nil || tag.RowsAffected() == 0 {
 		bmBack(w, r, keep, "", errors.New("Das Teil gibt es nicht."))
 		return

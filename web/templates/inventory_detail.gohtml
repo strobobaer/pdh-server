@@ -89,7 +89,7 @@
       <div class="card-title"><span><i class="ti ti-info-circle"></i> Allgemein</span></div>
       <div class="rec-f"><div class="rec-l">Kategorie</div><div class="rec-v">{{if $p.Category}}{{$p.Category}}{{else}}—{{end}}</div></div>
       <div class="rec-f"><div class="rec-l">Einheit</div><div class="rec-v">{{$p.Unit}}</div></div>
-      <div class="rec-f"><div class="rec-l">Anlage</div><div class="rec-v">{{if $p.InfraID}}<a href="/infrastructure/{{$p.InfraID}}" data-frame data-frame-title="{{$p.InfraName}}">{{$p.InfraName}}</a>{{else}}—{{end}}</div></div>
+      <div class="rec-f"><div class="rec-l">Anlage</div><div class="rec-v">{{if $p.InfraID}}<a href="/infrastructure/{{$p.InfraID}}" data-frame data-frame-title="{{$p.InfraName}}">{{$p.InfraName}}</a>{{else if $p.InfraName}}{{$p.InfraName}}{{else}}—{{end}}</div></div>
       <div class="rec-f"><div class="rec-l">Beschreibung</div><div class="rec-v">{{if $p.Description}}{{$p.Description}}{{else}}—{{end}}</div></div>
       <div class="rec-f"><div class="rec-l">Angelegt / geändert</div><div class="rec-v">{{$p.CreatedAt}} / {{$p.UpdatedAt}}</div></div>
     </div>
@@ -99,6 +99,12 @@
       <div class="rec-row"><div class="grow">{{$m.TypeLabel}}{{if $m.RecordURL}} · <a href="{{$m.RecordURL}}" data-frame data-frame-title="{{$m.RecordLabel}}" style="color:var(--accent)">{{$m.RecordLabel}}</a>{{else if $m.RecordLabel}} · {{$m.RecordLabel}}{{end}}<div class="rec-sub">{{$m.Date}} · {{$m.User}}</div></div><b>{{$m.Qty}}</b></div>
       {{end}}{{else}}<div class="rec-sub">Keine Bewegungen</div>{{end}}
     </div>
+    {{- if .LoanSum}}
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-clock-hour-4"></i> {{t "Geliehen"}} · {{.LoanSum}} {{$p.Unit}}</span></div>
+      {{range .Loans}}<div class="rec-row"><div class="grow"><a href="/bm?tab=geliehen&lot={{.Movement}}">{{.Person}}</a><div class="rec-sub">{{t "seit"}} {{.Since}}{{if .Due}} · {{t "bis"}} {{.Due}}{{end}} · {{.Stelle}}</div></div><b>{{.Qty}} {{.Unit}}</b>{{if .Overdue}} <span class="badge b-red">{{t "überfällig"}}</span>{{end}}</div>
+      {{else}}<div class="rec-sub">{{t "Einzelne Leihen siehst du nur mit dem Recht an der Ausgabestelle."}}</div>{{end}}
+    </div>{{end}}
   </div>
 </div>
 
@@ -150,12 +156,22 @@
       <div class="form-group"><label class="form-label">Standardpreis (€)</label><input name="price" class="form-input" inputmode="decimal" value="{{$p.In $p.Price}}"></div>
     </div>
 
+    {{- if .CanBMKind}}
+
+    <div class="rec-sec">{{t "Betriebsmittel"}}</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label" for="part-bm-art">{{t "Art"}}</label><select id="part-bm-art" name="bm_art" class="form-input">
+        <option value="loan"{{if eq $p.BMKind "loan"}} selected{{end}}>{{t "Rückgabeartikel"}}</option><option value="aid"{{if eq $p.BMKind "aid"}} selected{{end}}>{{t "Hilfsmittel"}}</option><option value="consumable"{{if eq $p.BMKind "consumable"}} selected{{end}}>{{t "Hilfsstoff"}}</option></select></div>
+      <div class="form-group"><label class="form-label" for="part-bm-days">{{t "Leihdauer (Tage)"}}</label><input id="part-bm-days" type="number" min="1" max="730" name="loan_days" class="form-input" value="{{if $p.LoanDays}}{{$p.LoanDays}}{{end}}"></div>
+    </div>{{end}}
+
     <div class="rec-sec">Zuordnung</div>
     <div class="cols">
       <div class="form-group"><label class="form-label">Verantwortlicher Einkäufer</label>
         <select name="buyer_id" class="form-input"><option value="">– Standard-Einkäufer –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $p.BuyerID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
     </div>
-    {{template "infra-tree-picker" (dict "TargetID" "part-infra-id" "SelectedLabelID" "part-infra-selected" "Label" "Anlage (Einbauort)" "Value" $p.InfraID "SelectedLabel" $p.InfraName)}}
+    {{if .InfraLocked}}<div class="rec-sub">Anlage (Einbauort): {{$p.InfraName}} – nicht änderbar.</div>
+    {{else}}{{template "infra-tree-picker" (dict "TargetID" "part-infra-id" "SelectedLabelID" "part-infra-selected" "Label" "Anlage (Einbauort)" "Value" $p.InfraID "SelectedLabel" $p.InfraName)}}{{end}}
 
     <div{{if $.NewFrame}} class="rec-actbar"{{end}} style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
       <a class="btn" href="?tab=overview">Abbrechen</a>
@@ -357,7 +373,7 @@
 <div class="rec-pane" data-pane="usage">
   <div class="card">
     <div class="card-title"><span><i class="ti ti-hierarchy-2"></i> Einbauort</span></div>
-    {{if $p.InfraID}}<a href="/infrastructure/{{$p.InfraID}}" data-frame data-frame-title="{{$p.InfraName}}" style="color:var(--accent)"><i class="ti ti-hierarchy-2"></i> {{$p.InfraName}}</a>{{else}}<div class="rec-sub">Keiner Anlage zugeordnet{{if .CanEdit}} – in den Stammdaten festlegen{{end}}.</div>{{end}}
+    {{if $p.InfraID}}<a href="/infrastructure/{{$p.InfraID}}" data-frame data-frame-title="{{$p.InfraName}}" style="color:var(--accent)"><i class="ti ti-hierarchy-2"></i> {{$p.InfraName}}</a>{{else if $p.InfraName}}<div class="rec-sub"><i class="ti ti-hierarchy-2"></i> {{$p.InfraName}}</div>{{else}}<div class="rec-sub">Keiner Anlage zugeordnet{{if .CanEdit}} – in den Stammdaten festlegen{{end}}.</div>{{end}}
   </div>
   <div class="card" style="padding:0;overflow-x:auto">
     <table>

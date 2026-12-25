@@ -30,7 +30,7 @@
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
 {{template "work-do" (dict "Kind" "task" "ID" $t.ID "Open" $t.CanResolve "Title" "Aufgabe erledigen" "Label" "Erledigen" "Icon" "ti-circle-check" "Due" $t.DueDate "DoneTitle" $t.StatusLabel "Base" "/tasks" "Archived" .RecArchived "OpenAgain" .RecOpenAgain)}}
-<div class="rec-ov-grid">
+{{template "planned-stop-card" .Stop}}<div class="rec-ov-grid">
   <div>
     <div class="card">
       <div class="card-title">Beschreibung</div>

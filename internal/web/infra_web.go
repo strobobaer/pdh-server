@@ -485,6 +485,7 @@ func (h *Handler) infraCreateConstruction(w http.ResponseWriter, r *http.Request
 
 type InfraDetailData struct {
 	BaseData
+	PlannedStops     []plannedStopEntry // geplante Stillstände samt Unteranlagen (planned_stop.go)
 	HideMachineTabs  bool         // Typ ohne Maschinen-Reiter (Rüsten, Meldetexte, Stillstand); Nullwert = sichtbar
 	LinkCount        int          // Zahl am Reiter „Verknüpfungen“
 	Links            assetLinkSet // Standort, „Gehört zu“, „Versorgt“ (Block in den Stammdaten)
@@ -544,6 +545,7 @@ type InfraDetailData struct {
 	CompanyTab       bool                 // Reiter „Firma“: oberster Knoten (company_web.go)
 	ReadingsTab      bool                 // Reiter „Messwerte“: Anlage hat Messgrößen (readings_web.go)
 	GaugeTab         bool                 // Reiter „Messmittel“: gauges.view für diese Anlage (gauges_detail.go)
+	BMTab            bool                 // Reiter „Betriebsmittel“: etwas darauf gebucht (infra_bm_tab.go)
 }
 
 func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
@@ -570,6 +572,11 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		Message:        q.Get("msg"), Error: q.Get("err"),
 	}
 	data.HideMachineTabs = infraDetailHideTabs(string(node.Type))
+	var subtree []string
+	for sid := range infraSubtreeIDs(h.infraTreeFor(r), id) {
+		subtree = append(subtree, sid)
+	}
+	data.PlannedStops = h.plannedStopsFor(r, subtree)
 	data.PartnerLinks, data.SupplierID, data.ServiceID = h.infraPartnerLinks(ctx, id)
 	for _, l := range data.PartnerLinks {
 		if l.Role == "service" {
@@ -593,6 +600,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	data.ESPPDHTab = h.infraESPPDHTab(r, id)
 	data.GaugeTab = h.infraGaugeTab(r, id)
 	data.ReadingsTab = h.infraReadingsTab(r, id)
+	data.BMTab = h.infraBMTab(ctx, id)
 	data.ConstructionCard = h.constructionCardFor(r, id)
 	data.CompanyTab = companyTabFor(data.Node.ParentID, h.canViewInfra(r))
 	data.Today = time.Now().Format("2006-01-02")
@@ -682,7 +690,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		h.attachInfraFrame(r, &data.BaseData, &infraFrame{Page: "detail", ID: id, Name: data.Node.Name,
 			Edit: data.CanEditInfra && h.hasPermRec(r, "infrastructure.edit", "infrastructure", id),
 			Tabs: infraDetailTabs(infraTabFlags{Type: data.Node.Type, CanEdit: data.CanEditInfra, HideMachine: data.HideMachineTabs,
-				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Top: data.CompanyTab})}, nodes, id)
+				HMI: data.HMI.View || data.HMI.Manage || data.HMI.Kiosk, ESPPDH: data.ESPPDHTab, Gauge: data.GaugeTab, Readings: data.ReadingsTab, Top: data.CompanyTab, BM: data.BMTab})}, nodes, id)
 	}
 	t, _ := h.tmpl.Clone()
 	t = bindLang(t, data.Lang)
