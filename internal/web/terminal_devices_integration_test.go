@@ -51,13 +51,16 @@ func TestTerminalPairCode(t *testing.T) {
 		return n
 	}
 	pat := regexp.MustCompile(`\b[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}\b`)
+	// Benutzer-IDs (Link "Zurück") können wie ein Code aussehen, wenn zwei Blöcke nur aus 2–9 bestehen.
+	ids := regexp.MustCompile(`[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
+	noIDs := func(page string) string { return ids.ReplaceAllString(page, "") }
 
 	rec := post(term, admin, "admin")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("Code erzeugen: %d %.300s", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	code := pat.FindString(body)
+	code := pat.FindString(noIDs(body))
 	if code == "" || !strings.Contains(body, "10 Minuten") {
 		t.Errorf("Seite ohne Code-Muster oder Gültigkeit: %.500s", body)
 	}
@@ -77,7 +80,7 @@ func TestTerminalPairCode(t *testing.T) {
 	if n := open(); n != 1 {
 		t.Errorf("offene Codes nach zweitem Aufruf: %d", n)
 	}
-	if code2 := pat.FindString(rec.Body.String()); code2 == code {
+	if code2 := pat.FindString(noIDs(rec.Body.String())); code2 == code {
 		t.Error("zweiter Code ist gleich dem ersten")
 	}
 
@@ -85,7 +88,7 @@ func TestTerminalPairCode(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Nur für Terminal-Benutzer") {
 		t.Errorf("Nicht-System-Benutzer: %d %.300s", rec.Code, rec.Body.String())
 	}
-	if pat.MatchString(rec.Body.String()) {
+	if pat.MatchString(noIDs(rec.Body.String())) {
 		t.Error("Fehlerseite enthält einen Code")
 	}
 
