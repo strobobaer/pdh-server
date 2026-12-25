@@ -56,6 +56,9 @@ func (t tailnetTerminal) SeenText() string {
 // tailnetTerminals: die aktiv gekoppelten Terminals, getrennt in solche, die über das Tailnet
 // kommen (letzte Meldung höchstens 10 min alt), und alle übrigen (auch ohne Meldung).
 func (h *Handler) tailnetTerminals(ctx context.Context) (via []tailnetTerminal, other []tailnetTerminal, err error) {
+	if h.db == nil { // nur Tests ohne Datenbank
+		return
+	}
 	rows, err := h.db.Query(ctx, `SELECT d.name, COALESCE(d.last_origin, ''), d.last_origin_at,
 			COALESCE(d.last_origin_at > NOW() - make_interval(secs => $1), false)
 		FROM terminal_devices d JOIN users u ON u.id = d.user_id

@@ -408,8 +408,8 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 7. **Protokollierung** Stufe 2–4.
 8. Kleinere Ausbaustufen: Meilensteine Paket 3, Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
    Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
-9. **Knopf „Tailnet-Zugang einrichten“** (Anwender 24.12.2026): führt `tailscale serve` für https über den
-   Update-Agenten aus.
+9. **Knopf „Tailnet-Zugang einrichten“:** mit 0.82.418 gebaut; offen Browserabnahme und Probe an einem echten
+   Server mit Tailscale.
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut; offen Teil 2 und 3, Browserprüfung von Teil 1.

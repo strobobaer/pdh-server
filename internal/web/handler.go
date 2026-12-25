@@ -233,6 +233,9 @@ type BaseData struct {
 
 	// Bereichsrechte (area_rights.go): ausgeblendete Bereiche und die Menüeinträge, die nur dort stehen
 	areaOff, navOff map[string]bool
+
+	// TailnetSetup: Taste „Tailnet-Zugang einrichten“ im Menüband der Seite Tailnet (nil = keine; "" = drückbar, sonst der Grund)
+	TailnetSetup *string
 }
 
 // Language: Sprache fuer die Template-Funktion t (siehe bindLang).
@@ -1521,6 +1524,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/network/segments/{id}/esppdh-fw", h.NetworkESPPDHFwWeb) // Freigabe für ESPPDH-Updates in UniFi, sonst Ticket (esppdh_fw.go)
 	r.Get("/admin/network/tailnet", h.TailnetPage)                         // Seite „Tailnet“ (tailnet_page.go)
 	r.Post("/admin/network/auto-nets", h.NetworkAutoNetsWeb)               // eigenes Netz des Servers automatisch innen (auth_autonets.go)
+	r.Post(tailnetSetupPath, h.TailnetSetupWeb)                            // „tailscale serve“ über den Agenten (tailnet_setup.go)
 	r.Post("/admin/network/card-mode", h.NetworkCardModeWeb)               // Karten nur über das Tailnet (auth_card_mode.go)
 	r.Post("/admin/network/wlans", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}", h.NetworkWLANSaveWeb)
