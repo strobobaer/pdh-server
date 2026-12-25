@@ -12,23 +12,6 @@
 <div class="widget-icon-toolbar end" style="" aria-label="Lager-Aktionen">
   
 
-<button type="button"  class="btn btn-icon btn-icon-labeled " style="" aria-label="Alle aufklappen" title="Alle aufklappen"
-   
-   onclick="expandStorageTree()"
-   
-   
-   
-   
-   
-   
-   
-   
-   
-   >
-  <i class="ti ti-arrows-maximize" aria-hidden="true"></i><span class="btn-icon-label">Alle aufklappen</span>
-</button>
-
-
 <button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Neuer Lagerort" title="Neuer Lagerort"
    
    onclick="document.getElementById(&#39;new-root&#39;).style.display=&#39;block&#39;"
@@ -684,23 +667,6 @@
 <div class="widget-icon-toolbar end" style="" aria-label="Lager-Aktionen">
   
 
-<button type="button"  class="btn btn-icon btn-icon-labeled " style="" aria-label="Alle aufklappen" title="Alle aufklappen"
-   
-   onclick="expandStorageTree()"
-   
-   
-   
-   
-   
-   
-   
-   
-   
-   >
-  <i class="ti ti-arrows-maximize" aria-hidden="true"></i><span class="btn-icon-label">Alle aufklappen</span>
-</button>
-
-
 <button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Neuer Lagerort" title="Neuer Lagerort"
    
    onclick="document.getElementById(&#39;new-root&#39;).style.display=&#39;block&#39;"
@@ -1355,23 +1321,6 @@
 
 <div class="widget-icon-toolbar end" style="" aria-label="Lager-Aktionen">
   
-
-<button type="button"  class="btn btn-icon btn-icon-labeled " style="" aria-label="Alle aufklappen" title="Alle aufklappen"
-   
-   onclick="expandStorageTree()"
-   
-   
-   
-   
-   
-   
-   
-   
-   
-   >
-  <i class="ti ti-arrows-maximize" aria-hidden="true"></i><span class="btn-icon-label">Alle aufklappen</span>
-</button>
-
 
 <button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Neuer Lagerort" title="Neuer Lagerort"
    

@@ -77,11 +77,10 @@
     var row = open && li.querySelector(':scope > .wt-row');
     if (row && row.scrollIntoView) { try { row.scrollIntoView({ block: 'nearest' }); } catch (e) { /* nur Komfort */ } }
   }
-  // Alle Knoten auf- bzw. zuklappen („Alle aufklappen“/„Alle zuklappen“ im Kopf); der Fokus bleibt
-  // im Baum. Das nächste Aufklappen lässt wieder nur einen Ast offen.
-  function setAll(open) {
+  // Alle Knoten zuklappen („Alle zuklappen“ im Kopf); der Fokus bleibt im Baum.
+  function collapseAll() {
     if (!tree) return;
-    items().forEach(function (li) { if (expandable(li)) li.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+    items().forEach(function (li) { if (expandable(li)) li.setAttribute('aria-expanded', 'false'); });
     var cur = tree.querySelector('[role="treeitem"][tabindex="0"]') || selected();
     while (cur && !visible(cur)) cur = parentItem(cur);
     setCurrent(cur || visItems()[0], true);
@@ -182,7 +181,7 @@
   }
 
   arr(wt.querySelectorAll('[data-wt-expand]')).forEach(function (b) {
-    b.addEventListener('click', function () { setAll(b.getAttribute('data-wt-expand') === 'all'); });
+    b.addEventListener('click', collapseAll);
   });
 
   // ── Ansicht-Auswahl und Filter beim Tippen ──────────────

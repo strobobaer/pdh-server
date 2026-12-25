@@ -90,7 +90,7 @@ type treeView struct {
 }
 
 // Expandable: gibt es einen Knoten mit Kindern, Blättern oder „weitere N“? Nur dann zeigt der
-// Kopf „Alle aufklappen“ und „Alle zuklappen“ (widgets/work_tree.gohtml).
+// Kopf „Alle zuklappen“ (widgets/work_tree.gohtml).
 func (v treeView) Expandable() bool {
 	var any func(ns []treeNode) bool
 	any = func(ns []treeNode) bool {

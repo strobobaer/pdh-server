@@ -279,48 +279,38 @@ func TestWorkTreeLeafNameSeparated(t *testing.T) {
 	}
 }
 
-// Aufgabe 1.7: Kopf des Baums – „Alle aufklappen“ und „Alle zuklappen“ (nur Symbol).
-func TestTreeHeadExpandCollapse(t *testing.T) {
+// Kopf des Baums – nur noch „Alle zuklappen“ (Symbol). „Alle aufklappen“ ist entfallen
+// (Anwender 24.12.2026): es gibt nur einen offenen Ast.
+func TestTreeHeadCollapseOnly(t *testing.T) {
 	out := renderWorkTreeOnly(t, workTreeRenderView())
-	for _, want := range []string{
-		`data-wt-expand="all"`, `ti-chevrons-down`, `title="Alle aufklappen"`, `aria-label="Alle aufklappen"`,
-		`data-wt-expand="none"`, `ti-chevrons-up`, `title="Alle zuklappen"`, `aria-label="Alle zuklappen"`} {
+	for _, want := range []string{`data-wt-expand="none"`, `ti-chevrons-up`, `title="Alle zuklappen"`, `aria-label="Alle zuklappen"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Kopf ohne %q", want)
 		}
 	}
+	if strings.Contains(out, `data-wt-expand="all"`) || strings.Contains(out, "Alle aufklappen") {
+		t.Error("Kopf bietet noch „Alle aufklappen“ an")
+	}
 	// vor dem Knopf zum Einklappen, beides in der Kopfzeile
 	head := out[strings.Index(out, `class="wt-headrow"`):strings.Index(out, `class="wt-sum"`)]
-	if i, j, k := strings.Index(head, `data-wt-expand="all"`), strings.Index(head, `data-wt-expand="none"`), strings.Index(head, `data-wt-collapse`); !(i > 0 && i < j && j < k) {
-		t.Errorf("Reihenfolge in der Kopfzeile: %d %d %d", i, j, k)
-	}
-	// Knöpfe nur mit Symbol: kein Text neben dem Symbol
-	if m := regexp.MustCompile(`(?s)<button[^>]*data-wt-expand[^>]*>(.*?)</button>`).FindAllStringSubmatch(out, -1); len(m) != 2 {
-		t.Errorf("zwei Knöpfe erwartet, %d", len(m))
-	} else {
-		for _, x := range m {
-			if strings.TrimSpace(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(x[1], "")) != "" {
-				t.Errorf("Knopf mit Text: %q", x[1])
-			}
-		}
-	}
-	// ohne Knoten mit Kindern: keine Knöpfe
-	v := workTreeRenderView()
-	v.Nodes = []workTreeNode{{ID: "i2", Name: "Leere Linie", Path: "Leere Linie", Level: 1, URL: "/faults?tab=items&infra=i2"}}
-	v.NoInfra = nil
-	if strings.Contains(renderWorkTreeOnly(t, v), "data-wt-expand") {
-		t.Error("Knöpfe ohne aufklappbaren Knoten")
-	}
-	// auch „Ohne Anlage“ allein ist aufklappbar
-	v2 := workTreeRenderView()
-	v2.Nodes = nil
-	if !strings.Contains(renderWorkTreeOnly(t, v2), `data-wt-expand="all"`) {
-		t.Error("Knöpfe fehlen bei aufklappbarem „Ohne Anlage“")
+	if j, k := strings.Index(head, `data-wt-expand="none"`), strings.Index(head, `data-wt-collapse`); !(j > 0 && j < k) {
+		t.Errorf("Reihenfolge in der Kopfzeile: %d %d", j, k)
 	}
 }
 
-// runTreeDom: pdh-tree.js gegen die Attrappe des DOM (testdata/tree_dom.js) mit dem HTML der
-// echten Baum-Vorlage; which = Fall des Skripts.
+// Auch die Knopfleisten der Anlagen- und der Lagerortseite bieten „Alle aufklappen“ nicht mehr an.
+func TestNoExpandAllButton(t *testing.T) {
+	for _, f := range []string{"infrastructure.gohtml", "storage.gohtml", "widgets/work_tree.gohtml"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "Alle aufklappen") {
+			t.Errorf("%s: „Alle aufklappen“ noch vorhanden", f)
+		}
+	}
+}
+
 func runTreeDom(t *testing.T, which string) {
 	t.Helper()
 	v := workTreeRenderView()

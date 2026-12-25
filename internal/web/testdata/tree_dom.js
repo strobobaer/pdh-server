@@ -106,11 +106,10 @@ const eq = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(wan
 
 const cases = {
   expand() {
-    name = 'alles auf- und zuklappen';
+    name = 'alles zuklappen';
     const p = load();
     const exp = () => p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('aria-expanded'));
     eq('beim Einstieg nur der Pfad zur Auswahl offen', exp(), ['true', 'true', 'false']);
-    p.$('[data-wt-expand="all"]').click();
     p.$('[data-wt-expand="none"]').click();
     const ids = p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('data-wt-node')).sort();
     eq('alle zugeklappt', p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('aria-expanded')), ids.map(() => 'false'));
@@ -118,10 +117,8 @@ const cases = {
     eq('Fokus bleibt im Baum', !!act && !!p.$('.wt-root').contains(act) && act.matches('[role="treeitem"]'), true);
     eq('Fokus auf sichtbarer Zeile (oberste Ebene)', act && act.getAttribute('aria-level'), '1');
     eq('genau ein Tabstopp', p.all('[role="treeitem"][tabindex="0"]').length, 1);
-    p.$('[data-wt-expand="all"]').click();
-    eq('alle aufgeklappt', p.all('[role="treeitem"][aria-expanded]').map(li => li.getAttribute('aria-expanded')), ids.map(() => 'true'));
     eq('neu geladen: wieder nur der Pfad zur Auswahl', load(p.store).all('[role="treeitem"][aria-expanded="true"]').length, 2);
-    eq('Fokus bleibt im Baum nach Aufklappen', !!p.$('.wt-root').contains(p.document.activeElement), true);
+    eq('Fokus bleibt im Baum', !!p.$('.wt-root').contains(p.document.activeElement), true);
   },
   branch() {
     name = 'nur ein Ast';
@@ -135,8 +132,8 @@ const cases = {
     toggle(p, 'h2'); eq('anderer Ast schließt ganz', open(p), ['h2']);
     toggle(p, 'h2'); eq('zuklappen', open(p), []);
     toggle(p, 'h1'); toggle(p, 'i1'); toggle(p, 'h1'); eq('Zuklappen schließt auch darunter', open(p), []);
-    p.$('[data-wt-expand="all"]').click(); eq('Alle aufklappen', open(p), ['h1', 'h2', 'i1', 'i2', 'i3']);
-    toggle(p, 'i3'); toggle(p, 'i3'); eq('danach gilt wieder die Regel', open(p), ['h2', 'i3']);
+    toggle(p, 'h1'); toggle(p, 'i1'); p.$('[data-wt-expand="none"]').click(); eq('Alle zuklappen', open(p), []);
+    toggle(p, 'h2'); toggle(p, 'i3'); eq('danach gilt wieder die Regel', open(p), ['h2', 'i3']);
 
     eq('gewähltes Blatt: sein Weg', open(load({}, 'leaf')), ['h1', 'i2']);
     eq('gewählter Knoten: sein Weg', open(load({}, 'node')), ['h1', 'i1']);
