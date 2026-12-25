@@ -163,7 +163,15 @@ func (h *Handler) WorkRowPane(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, plainErr(err), http.StatusInternalServerError)
 		return
 	}
+	hidden, err := h.hiddenProtocolFiles(ctx, h.constructionSight(r))
+	if err != nil {
+		http.Error(w, plainErr(err), http.StatusInternalServerError)
+		return
+	}
 	for _, a := range list {
+		if hidden[a.ID] {
+			continue
+		}
 		d.Docs = append(d.Docs, feedDoc{Name: strings.TrimSpace(a.Filename), URL: a.URL, Image: a.IsImage, When: a.CreatedAt.Local().Format("02.01.2006")})
 	}
 	h.renderFragment(w, "wa-row-docs", d)

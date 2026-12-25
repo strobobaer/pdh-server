@@ -252,6 +252,13 @@ func (h *Handler) recordScopeErr(ctx context.Context, refType, id string) (depts
 		iq = `SELECT r.infrastructure_id::text FROM ` + st.table + ` r WHERE r.id = $1::uuid`
 	} else if refType == partBomRef { // Stückliste einer Anlage (B2)
 		iq = `SELECT b.infrastructure_id::text FROM part_boms b WHERE b.id = $1::uuid`
+	} else if refType == formInstRef { // ausgefülltes Formular: Anlage seines Bezugs
+		iq = `SELECT COALESCE(CASE WHEN i.ref_kind = 'asset' THEN i.ref_id END,
+				(SELECT x.infrastructure_id FROM tickets x WHERE i.ref_kind = 'record' AND x.id = i.ref_id),
+				(SELECT x.infrastructure_id FROM faults x WHERE i.ref_kind = 'record' AND x.id = i.ref_id),
+				(SELECT x.infrastructure_id FROM tasks x WHERE i.ref_kind = 'record' AND x.id = i.ref_id),
+				(SELECT x.infrastructure_id FROM maintenance_tasks x WHERE i.ref_kind = 'record' AND x.id = i.ref_id))::text
+			FROM form_instances i WHERE i.id = $1::uuid`
 	}
 	if id == "" || (dq == "" && iq == "") {
 		return nil, "", nil
@@ -291,7 +298,7 @@ func recordPermDecide(cs constructionSight, infraID, refType string, depts []str
 	if scopeErr != nil || cs.Locked(infraID) {
 		return false
 	}
-	if infraID != "" && cs.Open[infraID] && refAlias(refType) != partBomRef { // Stücklisten: Recht nach ihrer Abteilung
+	if infraID != "" && cs.Open[infraID] && refAlias(refType) != partBomRef && refAlias(refType) != formInstRef { // Stücklisten, Formulare: Recht nach ihrer Abteilung
 		return has(nil)
 	}
 	return has(depts)
@@ -425,7 +432,7 @@ func constructionLockable(refType string) bool {
 		return false
 	}
 	_, scoped := scopeTables[refType]
-	return scoped || refType == "infrastructure" || refType == partBomRef
+	return scoped || refType == "infrastructure" || refType == partBomRef || refType == formInstRef
 }
 
 // recordLocked: ist der Datensatz für die Person wegen einer Anlage im Bau gesperrt? Fehler: ja.

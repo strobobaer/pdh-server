@@ -1,7 +1,7 @@
 package web
 
 // Quellen von „Server-Protokoll ansehen“: neben dem PDH-Protokoll die Dienste am Server (samt
-// Nextcloud). Deren Zeilen holt der Update-Agent beim Ansehen frisch (GET /v1/logs).
+// Nextcloud und den Zusatzdiensten). Deren Zeilen holt der Update-Agent beim Ansehen frisch (GET /v1/logs).
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,10 +23,26 @@ var logSourceList = []struct{ ID, Name string }{
 	{"pdh", "PDH"}, {"update-agent", "Update-Agent"}, {"nginx", "nginx"}, {"postgresql", "PostgreSQL"},
 	{"cloudflared", "Cloudflare-Tunnel"}, {"tailscale", "Tailscale"}, {"wireguard", "WireGuard"},
 	{"valkey", "Valkey"}, {"ha", "Ausfallschutz"}, {"nextcloud", "Nextcloud"},
+	{"grafana", "Grafana"}, {"n8n", "n8n"}, {"code-server", "code-server"}, {"gitea", "Gitea"},
 }
 
 // logMoreNote: Hinweis „abgeschnitten“ (kein Fehlschlag – widget_logerrors.go unterscheidet das).
 const logMoreNote = ": es gibt mehr Zeilen als angezeigt – Zeitraum kürzen oder suchen"
+
+// logAbsentNote: Dienst gibt es auf diesem Server nicht – ein Hinweis, kein Fehlschlag.
+const logAbsentNote = ": auf diesem Server nicht eingerichtet"
+
+// splitLogNotes trennt Fehlendes (errs) von nicht eingerichteten Diensten (hints).
+func splitLogNotes(notes []string) (errs, hints []string) {
+	for _, n := range notes {
+		if strings.HasSuffix(n, logAbsentNote) {
+			hints = append(hints, n)
+		} else {
+			errs = append(errs, n)
+		}
+	}
+	return errs, hints
+}
 
 type logSourceView struct {
 	ID, Name, Reason string // Reason: warum nicht wählbar
@@ -110,6 +127,7 @@ func (h *Handler) agentLogs(ctx context.Context, id string, f logger.Filter) (en
 		OK      bool   `json:"ok"`
 		Error   string `json:"error"`
 		More    bool   `json:"more"`
+		Absent  bool   `json:"absent"`
 		Entries []struct {
 			T     time.Time `json:"t"`
 			Level string    `json:"level"`
@@ -124,7 +142,12 @@ func (h *Handler) agentLogs(ctx context.Context, id string, f logger.Filter) (en
 		raw, _ := json.Marshal(map[string]string{"time": e.T.Format(time.RFC3339Nano), "level": e.Level, "bereich": name, "message": e.Msg})
 		entries = append(entries, logger.Entry{Time: e.T, Level: e.Level, Msg: e.Msg, Fields: map[string]interface{}{"bereich": name}, Raw: string(raw)})
 	}
-	if !d.OK {
+	switch {
+	case d.Absent:
+		note = strings.TrimPrefix(logAbsentNote, ": ")
+	case resp.StatusCode == http.StatusBadRequest && strings.HasPrefix(d.Error, "unbekannte Quelle"):
+		note = "Der Update-Agent ist zu alt – zuerst das PDH aktualisieren"
+	case !d.OK:
 		note = d.Error
 	}
 	return entries, d.More, note

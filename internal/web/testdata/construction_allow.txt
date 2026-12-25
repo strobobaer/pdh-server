@@ -58,7 +58,7 @@ live_stamp.go	kein Vorgang	Merkmal für die Selbstauffrischung: nur eine Prüfsu
 protocol_build.go	kein Vorgang	Protokollierung: Daten eines einzelnen Wartungsauftrags – von Hand erst nach canViewRec und recordInScope (Bau-Sperre), selbsttätig ohne Person; Anzeige nur über protoSight
 stocktake_campaign.go	kein Vorgang	Lager: Gesamtinventur nach Abteilung der Lagerorte, ohne Anlagenbezug
 milestones.go	kein Vorgang	Meilensteine: nur Zählung der Aufgaben je Meilenstein (Sperre über projectTaskLock) und Ja/Nein „Automatik aktiv“
-forms_instances.go	kein Vorgang	Ausfüllformulare: Abteilung der Instanz (formInstDept) und Recht dort (hasPermDept über hasPermIn, damit die Stammabteilung eines Administrators gilt); die Instanz ist kein Vorgang mit Anlage, die Bau-Sperre trifft sie nicht
+forms_instances.go	kein Vorgang	Ausfüllformulare: Abteilung der Instanz (formInstDept) und Recht dort (hasPermDept über hasPermIn, damit die Stammabteilung eines Administrators gilt); Bau-Sperre über den Bezug: formInstCanView (recordLocked), hasPermRec(formInstRef) und formInstLockCond für die Listen
 completion_downtime.go	kein Vorgang	Stillstandszeit im Abschluss-Assistenten: liest nur die Anlagenkennung der Störung, die schon completionKind (Recht, Bau-Sperre, Beteiligung) durchlaufen hat; das Recht downtime.edit prüft hasPermRec an der Anlage
 production_calendar.go	kein Vorgang	Produktionskalender (Hintergrundlauf ohne Person): liest nur den frühesten Beginn aller Stillstände, Störungen und Tickets, um den abzudeckenden Zeitraum zu bestimmen
 production_duration.go	kein Vorgang	Produktionszeit eines Vorgangs: liefert nur zwei Dauern; die Aufrufer (Detailseiten, Kurzansicht) haben Recht und Sicht des Datensatzes vorher geprüft
@@ -76,3 +76,4 @@ plant_watch.go	kein Vorgang	gesperrte Anlagen fallen über die Bau-Sicht der Per
 setup_easy.go	kein Vorgang	nur Zustandsart bzw. Kennung der Störung; die Easy-Wege sperren Anlagen im Bau (easySetupGate, easyLocked)
 esppdh_store.go	kein Vorgang	Speicherschicht: jeder Leseweg filtert selbst (scopeAllowedIDs, hasPermRec, Bau-Sicht in Schnellübersicht und Terminal)
 infra_esppdh.go	kein Vorgang	Geräte nur für die übergebenen Anlagen; Web-Reiter hinter den Pfad-Sperren, Schnellübersicht und Terminal filtern vorher
+construction_wege.go	kein Vorgang	Sperre selbst: faults nur als Bedingung mit den gesperrten Anlagen (analysisHidden, formInstLockCond)

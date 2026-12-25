@@ -253,6 +253,13 @@ func (h *Handler) DowntimePage(w http.ResponseWriter, r *http.Request) {
 			}
 			label = func(id string) string { return paths[id] }
 		}
+		if report { // Anlagen im Bau zählen nicht in die Auswertung über das Werk
+			if ids, err = h.kennzahlPlants(ctx, ids, d.Infra); err != nil {
+				componentLog("stillstand").Error().Err(err).Msg("anlagen im bau prüfen")
+				http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+				return
+			}
+		}
 		if ds := h.downtimeStore(); report && ds != nil && len(ids) > 0 {
 			now := time.Now()
 			since := downtimeSince(d.Days, now)

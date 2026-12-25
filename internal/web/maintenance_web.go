@@ -336,6 +336,20 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 			}
 		}
 	}
+	cs := h.constructionSight(r)
+	// „nur mit Abweichungen“: Rundgänge mit gesperrter Station fehlen, sonst verriete die Trefferliste deren Ergebnis
+	if f.Deviations && cs.Active() {
+		ids, lerr := h.lockedRounds(ctx, cs)
+		if lerr != nil {
+			componentLog("wartung").Error().Err(lerr).Msg("rundgänge mit anlagen im bau")
+			f.OnlyIDs = []string{}
+		}
+		f.ExceptIDs = append(f.ExceptIDs, ids...)
+	}
+	// Filter auf eine für die Person gesperrte Anlage im Bau: nichts (sonst verriete der Treffer die Station eines Rundgangs)
+	if a.Infra != "" && cs.Locked(a.Infra) {
+		f.OnlyIDs = []string{}
+	}
 	entries, total, err := h.maint.Repo().ArchiveTasks(ctx, f)
 	if err != nil {
 		componentLog("wartung").Warn().Err(err).Msg("archiv nicht ladbar")
@@ -359,7 +373,7 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 	for _, e := range entries {
 		ids = append(ids, e.Task.ID)
 	}
-	pdfs := h.maintProtocolURLs(ctx, ids)
+	pdfs := h.maintProtocolURLs(r, ids)
 	for _, e := range entries {
 		t := e.Task
 		row := doneRow{Task: t, ProtocolURL: pdfs[t.ID], Executors: e.Executors, Photos: e.Photos, Archived: e.Archived,
@@ -368,6 +382,9 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 			row.Duration = durationText(*t.DurationMin)
 		}
 		row.Points, row.OutOfRange, row.Unchecked = e.Summary.Total, e.Summary.OutOfRange, e.Summary.Unchecked
+		if h.maintStationsLocked(ctx, cs, t.ID) { // Zahlen eines Rundgangs schließen gesperrte Stationen ein
+			row.Points, row.OutOfRange, row.Unchecked, row.Photos = 0, 0, 0, 0
+		}
 		data.Done = append(data.Done, row)
 	}
 	// Auswahllisten: Anlagen (mit Pfad) und Plaene
@@ -499,7 +516,8 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 }
 
 // maintProtocolURLs: Protokoll-PDF je Auftrag (am Auftrag abgelegt).
-func (h *Handler) maintProtocolURLs(ctx context.Context, taskIDs []string) map[string]string {
+func (h *Handler) maintProtocolURLs(r *http.Request, taskIDs []string) map[string]string {
+	ctx := r.Context()
 	out := map[string]string{}
 	if len(taskIDs) == 0 {
 		return out
@@ -515,6 +533,13 @@ func (h *Handler) maintProtocolURLs(ctx context.Context, taskIDs []string) map[s
 		var id, path string
 		if rows.Scan(&id, &path) == nil {
 			out[id] = "/uploads/" + strings.ReplaceAll(path, `\`, "/")
+		}
+	}
+	rows.Close()
+	cs := h.constructionSight(r)
+	for id := range out {
+		if h.maintStationsLocked(ctx, cs, id) {
+			delete(out, id)
 		}
 	}
 	return out
@@ -828,7 +853,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 	if !v.IsOpen && t.PlanID != nil {
 		h.maintDetailNext(ctx, &data, id)
 	}
-	data.ProtocolURL = h.maintProtocolURLs(ctx, []string{id})[id]
+	data.ProtocolURL = h.maintProtocolURLs(r, []string{id})[id]
 	data.CanDelete = h.isAreaAdmin(r, "maintenance_task", id)
 	if data.RecArchived = h.recordArchived(ctx, "maintenance_task", id); data.RecArchived { // nur lesen (archive_guard.go)
 		data.CanDelete = false

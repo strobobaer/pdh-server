@@ -31,6 +31,17 @@ func (h *Handler) feedDocs(r *http.Request, d *workFeedData, rows int) {
 	if err != nil {
 		return
 	}
+	hidden, err := h.hiddenProtocolFiles(r.Context(), h.constructionSight(r))
+	if err != nil {
+		return
+	}
+	shown := list[:0]
+	for _, a := range list {
+		if !hidden[a.ID] {
+			shown = append(shown, a)
+		}
+	}
+	list = shown
 	d.DocsOn = true
 	d.DocsTotal = len(list)
 	for i, a := range list {

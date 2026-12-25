@@ -326,6 +326,10 @@ func (h *Handler) formInstCanView(r *http.Request, fi *formInst) bool {
 	if u == nil || fi == nil {
 		return false
 	}
+	// Bezug an einer Anlage im Bau: auch die eigene Person und die Verwaltung nur mit Sicht darauf
+	if h.recordLocked(r.Context(), u.ID, string(u.Role), formInstRef, fi.ID) {
+		return false
+	}
 	if fi.State == fiDraft {
 		return (fi.CreatedBy == u.ID && h.formInstMayFill(r, fi)) || h.formsAll(r, permFormsAdmin)
 	}

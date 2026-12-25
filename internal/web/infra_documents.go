@@ -196,14 +196,25 @@ func (h *Handler) loadInfraDocs(ctx context.Context, r *http.Request, infraID st
 	args := append([]any{infraID, true, "", (*time.Time)(nil), (*time.Time)(nil), kindList, ""}, sargs...)
 	n := len(args)
 	args = append(args, f.Search, f.From, f.To, f.Kind)
-	where := infraDocsWhere(n)
+	hidden, err := h.hiddenProtocolFiles(ctx, h.constructionSight(r))
+	if err != nil {
+		return nil, err
+	}
+	hiddenIDs := []string{}
+	for k := range hidden {
+		if bareUUIDRe.MatchString(k) {
+			hiddenIDs = append(hiddenIDs, k)
+		}
+	}
+	args = append(args, hiddenIDs)
+	where := infraDocsWhere(n) + fmt.Sprintf(" AND NOT (id = ANY($%d::uuid[]))", n+5)
 	mark := parseInfraDocsMark(r.URL.Query().Get("after"))
 	res := &InfraDocsResult{Lang: h.requestLang(r), Next: mark.At != nil && f.Kind != ""}
 	cmp, dir := infraDocsSQLOrder(f.Oldest)
 	var rows []InfraDocRow
 	counts := map[string]int{}
 	byKind := map[string][]InfraDocRow{}
-	err := h.queryWithoutJIT(ctx, func(tx pgx.Tx) error {
+	err = h.queryWithoutJIT(ctx, func(tx pgx.Tx) error {
 		if !res.Next {
 			cr, err := tx.Query(ctx, cte+` SELECT dkind, count(*)::int FROM docs WHERE `+where+` GROUP BY dkind`, args...)
 			if err != nil {
@@ -229,7 +240,7 @@ func (h *Handler) loadInfraDocs(ctx context.Context, r *http.Request, infraID st
 			markID = mark.ID
 		}
 		qargs := append(append([]any{}, args...), mark.At, markID, infraDocsLimit+1)
-		m := n + 5
+		m := n + 6
 		sqlText := cte + fmt.Sprintf(`
 SELECT dkind, id::text, filename, caption, mimetype, filepath, size_bytes, created_at, infra::text, okind, otitle, ourl FROM (
 	SELECT *, row_number() OVER (PARTITION BY dkind ORDER BY created_at %[1]s, id %[1]s) AS rn
