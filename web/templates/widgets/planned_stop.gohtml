@@ -3,7 +3,7 @@
      Vorgang. Die Knöpfe hier sind der Weg ohne Skript und für später. */}}
 {{define "planned-stop-card"}}{{with .}}
 <div class="card" data-planstop-ref="{{.Ref}}">
-  <div class="card-title"><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{t "Anlage steht dafür"}}</div>
+  <div class="card-title"><span><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{t "Anlage steht dafür"}}</span></div>
   {{if .Has}}<p style="font-size:13px;margin:0 0 8px">{{t "Geplanter Stillstand"}}: <b>{{.Range}}</b></p>
   {{else}}<p style="font-size:13px;color:var(--muted);margin:0 0 8px">{{t "Kein Stillstand geplant."}}</p>{{end}}
   {{if .Running}}<p style="font-size:13px;margin:0 0 8px;color:var(--err)">{{t "Die Anlage steht seit %s." .Since}}</p>{{end}}
@@ -27,7 +27,7 @@
 {{/* Anlagenseite: kommende und laufende geplante Stillstände samt Unteranlagen. */}}
 {{define "planned-stop-list"}}{{if .}}
 <div class="card" id="infra-planned-stops">
-  <div class="card-title"><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{t "Geplante Stillstände"}}</div>
+  <div class="card-title"><span><i class="ti {{kindIcon "downtime"}}" aria-hidden="true"></i> {{t "Geplante Stillstände"}}</span></div>
   {{range .}}<div class="li"><div class="li-text">
     <div class="li-title"><a href="{{.URL}}">{{.Title}}</a></div>
     <div class="li-sub">{{.Range}} · {{t .Label}} · {{.InfraName}}</div>
