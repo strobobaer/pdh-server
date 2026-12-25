@@ -121,7 +121,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) AS \"Störungen\" FROM stat.faults WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
+          "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Störungen\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM stat.faults_planned WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
       ]
     },
@@ -163,7 +163,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) AS \"Tickets\" FROM stat.tickets WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
+          "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Tickets\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM stat.tickets_planned WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
       ]
     },
@@ -205,7 +205,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) AS \"Aufgaben\" FROM stat.tasks WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
+          "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Aufgaben\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM stat.tasks_planned WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
       ]
     },
@@ -289,7 +289,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT count(*) AS \"Überfällig\" FROM (SELECT is_open, due_date, department_name, asset_name FROM stat.faults UNION ALL SELECT is_open, due_date, department_name, asset_name FROM stat.tickets UNION ALL SELECT is_open, due_date, department_name, asset_name FROM stat.tasks UNION ALL SELECT is_open, due_date, department_name, asset_name FROM stat.maintenance) x WHERE is_open AND due_date < now() AND department_name IN ($dept) AND asset_name IN ($asset)"
+          "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Überfällig\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM (SELECT is_open, due_date, department_name, asset_name, planned FROM stat.faults_planned UNION ALL SELECT is_open, due_date, department_name, asset_name, planned FROM stat.tickets_planned UNION ALL SELECT is_open, due_date, department_name, asset_name, planned FROM stat.tasks_planned UNION ALL SELECT is_open, due_date, department_name, asset_name, false AS planned FROM stat.maintenance) x WHERE is_open AND due_date < now() AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
       ]
     },
@@ -335,7 +335,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT avg(production_min) / 60.0 AS \"Produktionszeit\", avg(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.faults_production WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
+          "rawSql": "SELECT avg(production_min) / 60.0 AS \"Produktionszeit\", avg(duration_min) / 60.0 AS \"Nach Uhrzeit\" FROM stat.faults_planned WHERE NOT planned AND resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset)"
         }
       ],
       "description": "Oben die Produktionszeit, darunter die Dauer nach Uhrzeit (Störung ab der Meldung)."
@@ -383,7 +383,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT CASE severity WHEN 'low' THEN 'niedrig' WHEN 'medium' THEN 'mittel' WHEN 'high' THEN 'hoch' WHEN 'critical' THEN 'kritisch' ELSE severity END AS \"Schweregrad\", count(*) AS \"Anzahl\" FROM stat.faults WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY severity ORDER BY 2 DESC"
+          "rawSql": "SELECT CASE severity WHEN 'low' THEN 'niedrig' WHEN 'medium' THEN 'mittel' WHEN 'high' THEN 'hoch' WHEN 'critical' THEN 'kritisch' ELSE severity END AS \"Schweregrad\", count(*) AS \"Anzahl\" FROM stat.faults_planned WHERE NOT planned AND is_open AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY severity ORDER BY 2 DESC"
         }
       ]
     },
@@ -430,7 +430,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT CASE priority WHEN 'low' THEN 'niedrig' WHEN 'medium' THEN 'mittel' WHEN 'high' THEN 'hoch' WHEN 'critical' THEN 'kritisch' ELSE priority END AS \"Priorität\", count(*) AS \"Anzahl\" FROM stat.tickets WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY priority ORDER BY 2 DESC"
+          "rawSql": "SELECT CASE priority WHEN 'low' THEN 'niedrig' WHEN 'medium' THEN 'mittel' WHEN 'high' THEN 'hoch' WHEN 'critical' THEN 'kritisch' ELSE priority END AS \"Priorität\", count(*) AS \"Anzahl\" FROM stat.tickets_planned WHERE NOT planned AND is_open AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY priority ORDER BY 2 DESC"
         }
       ]
     },
@@ -473,7 +473,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT bucket AS \"Alter\", count(*) AS \"Anzahl\" FROM (SELECT CASE WHEN now() - created_at < interval '1 day' THEN 1 WHEN now() - created_at < interval '8 days' THEN 2 WHEN now() - created_at < interval '31 days' THEN 3 ELSE 4 END AS sort, CASE WHEN now() - created_at < interval '1 day' THEN 'unter 1 Tag' WHEN now() - created_at < interval '8 days' THEN '1 bis 7 Tage' WHEN now() - created_at < interval '31 days' THEN '8 bis 30 Tage' ELSE 'über 30 Tage' END AS bucket FROM (SELECT 'Störungen' AS art, is_open, due_date, created_at, department_name, asset_name FROM stat.faults UNION ALL SELECT 'Tickets', is_open, due_date, created_at, department_name, asset_name FROM stat.tickets UNION ALL SELECT 'Aufgaben', is_open, due_date, created_at, department_name, asset_name FROM stat.tasks UNION ALL SELECT 'Wartung', is_open, due_date, created_at, department_name, asset_name FROM stat.maintenance) x WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)) y GROUP BY sort, bucket ORDER BY sort"
+          "rawSql": "SELECT bucket AS \"Alter\", count(*) FILTER (WHERE NOT planned) AS \"Anzahl\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM (SELECT CASE WHEN now() - created_at < interval '1 day' THEN 1 WHEN now() - created_at < interval '8 days' THEN 2 WHEN now() - created_at < interval '31 days' THEN 3 ELSE 4 END AS sort, CASE WHEN now() - created_at < interval '1 day' THEN 'unter 1 Tag' WHEN now() - created_at < interval '8 days' THEN '1 bis 7 Tage' WHEN now() - created_at < interval '31 days' THEN '8 bis 30 Tage' ELSE 'über 30 Tage' END AS bucket, planned FROM (SELECT 'Störungen' AS art, is_open, due_date, created_at, department_name, asset_name, planned FROM stat.faults_planned UNION ALL SELECT 'Tickets' AS art, is_open, due_date, created_at, department_name, asset_name, planned FROM stat.tickets_planned UNION ALL SELECT 'Aufgaben' AS art, is_open, due_date, created_at, department_name, asset_name, planned FROM stat.tasks_planned UNION ALL SELECT 'Wartung', is_open, due_date, created_at, department_name, asset_name, false AS planned FROM stat.maintenance) x WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset)) y GROUP BY sort, bucket ORDER BY sort"
         }
       ]
     },
@@ -501,7 +501,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT art AS \"Art\", count(*) AS \"Offen\", count(*) FILTER (WHERE due_date < now()) AS \"Überfällig\", count(*) FILTER (WHERE due_date >= now() AND due_date < now() + interval '7 days') AS \"Fällig in 7 Tagen\", count(*) FILTER (WHERE due_date IS NULL) AS \"Ohne Termin\" FROM (SELECT 'Störungen' AS art, is_open, due_date, created_at, department_name, asset_name FROM stat.faults UNION ALL SELECT 'Tickets', is_open, due_date, created_at, department_name, asset_name FROM stat.tickets UNION ALL SELECT 'Aufgaben', is_open, due_date, created_at, department_name, asset_name FROM stat.tasks UNION ALL SELECT 'Wartung', is_open, due_date, created_at, department_name, asset_name FROM stat.maintenance) x WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY art ORDER BY art"
+          "rawSql": "SELECT art AS \"Art\", count(*) FILTER (WHERE NOT planned) AS \"Offen\", count(*) FILTER (WHERE NOT planned AND due_date < now()) AS \"Überfällig\", count(*) FILTER (WHERE NOT planned AND due_date >= now() AND due_date < now() + interval '7 days') AS \"Fällig in 7 Tagen\", count(*) FILTER (WHERE NOT planned AND due_date IS NULL) AS \"Ohne Termin\", count(*) FILTER (WHERE planned) AS \"Geplant offen\" FROM (SELECT 'Störungen' AS art, is_open, due_date, created_at, department_name, asset_name, planned FROM stat.faults_planned UNION ALL SELECT 'Tickets' AS art, is_open, due_date, created_at, department_name, asset_name, planned FROM stat.tickets_planned UNION ALL SELECT 'Aufgaben' AS art, is_open, due_date, created_at, department_name, asset_name, planned FROM stat.tasks_planned UNION ALL SELECT 'Wartung', is_open, due_date, created_at, department_name, asset_name, false AS planned FROM stat.maintenance) x WHERE is_open AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY art ORDER BY art"
         }
       ]
     },
@@ -536,14 +536,14 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), avg(production_min) / 60.0 AS \"Störungen (Produktionszeit)\", avg(duration_min) / 60.0 AS \"Störungen (nach Uhrzeit)\" FROM stat.faults_production WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), avg(production_min) / 60.0 AS \"Störungen (Produktionszeit)\", avg(duration_min) / 60.0 AS \"Störungen (nach Uhrzeit)\" FROM stat.faults_planned WHERE NOT planned AND resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
         },
         {
           "refId": "B",
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), avg(production_min) / 60.0 AS \"Tickets (Produktionszeit)\", avg(duration_min) / 60.0 AS \"Tickets (nach Uhrzeit)\" FROM stat.tickets_production WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), avg(production_min) / 60.0 AS \"Tickets (Produktionszeit)\", avg(duration_min) / 60.0 AS \"Tickets (nach Uhrzeit)\" FROM stat.tickets_planned WHERE NOT planned AND resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
         }
       ],
       "description": "Produktionszeit und daneben die Dauer nach Uhrzeit."
@@ -578,14 +578,14 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), count(*) AS \"Neu\" FROM stat.faults WHERE $__timeFilter(created_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), count(*) FILTER (WHERE NOT planned) AS \"Neu\", count(*) FILTER (WHERE planned) AS \"Neu geplant\" FROM stat.faults_planned WHERE $__timeFilter(created_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
         },
         {
           "refId": "B",
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), count(*) AS \"Erledigt\" FROM stat.faults WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), count(*) FILTER (WHERE NOT planned) AS \"Erledigt\", count(*) FILTER (WHERE planned) AS \"Erledigt geplant\" FROM stat.faults_planned WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
         }
       ]
     },
@@ -619,14 +619,14 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), count(*) AS \"Neu\" FROM stat.tickets WHERE $__timeFilter(created_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), count(*) FILTER (WHERE NOT planned) AS \"Neu\", count(*) FILTER (WHERE planned) AS \"Neu geplant\" FROM stat.tickets_planned WHERE $__timeFilter(created_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
         },
         {
           "refId": "B",
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), count(*) AS \"Erledigt\" FROM stat.tickets WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(resolved_at, '1w'), count(*) FILTER (WHERE NOT planned) AS \"Erledigt\", count(*) FILTER (WHERE planned) AS \"Erledigt geplant\" FROM stat.tickets_planned WHERE resolved_at IS NOT NULL AND $__timeFilter(resolved_at) AND department_name IN ($dept) AND asset_name IN ($asset) GROUP BY 1 ORDER BY 1"
         }
       ]
     }

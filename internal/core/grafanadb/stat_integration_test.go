@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -45,7 +46,7 @@ func TestStatMigrationTwice(t *testing.T) {
 	ctx := context.Background()
 	for i := 1; i <= 2; i++ {
 		for _, f := range []string{"453_statistics_views", "457_statistics_time_daily", "458_statistics_department_sight",
-			"461_production_calendar", "461_production_calendar"} {
+			"461_production_calendar", "461_production_calendar", "468_planned_stop", "469_statistics_planned_records"} {
 			b, err := os.ReadFile(migrationsDir + "/" + f + ".up.sql")
 			if err != nil {
 				t.Fatal(err)
@@ -53,6 +54,140 @@ func TestStatMigrationTwice(t *testing.T) {
 			if _, err := pool.Exec(ctx, string(b)); err != nil {
 				t.Fatalf("%s, Lauf %d: %v", f, i, err)
 			}
+		}
+	}
+}
+
+// Jede Abfrage der mitgelieferten Dashboards läuft, und gekennzeichnete Störungen, Tickets und Aufgaben zählen getrennt
+// als „geplant“ statt als offen (gemessen als Zuwachs, die Datenbank darf schon Daten haben; Rollback am Ende).
+func TestStatDashboardsPlannedIntegration(t *testing.T) {
+	pool := statPool(t)
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+
+	queries := map[string][]string{} // „Dashboard/Panel“ → Abfragen
+	macros := strings.NewReplacer("$__timeFilter(created_at)", "created_at > now() - interval '30 days'",
+		"$__timeFilter(resolved_at)", "resolved_at > now() - interval '30 days'",
+		"$__timeFilter(started_at)", "started_at > now() - interval '30 days'",
+		"$__timeFilter(week)", "week > now() - interval '30 days'", "$__timeFilter(day)", "day > now() - interval '30 days'",
+		"$__timeFilter(hour)", "hour > now() - interval '30 days'",
+		"IN ($dept)", "IN ('P469-Abteilung')", "IN ($asset)", "IN ('P469-Presse')")
+	group := regexp.MustCompile(`\$__timeGroupAlias\((\w+), '1\w'\)`)
+	files, _ := filepath.Glob("../../../grafana/provisioning/dashboards/*.json")
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var d struct {
+			UID    string
+			Panels []struct {
+				ID      int
+				Targets []struct{ RawSQL string }
+			}
+		}
+		if err := json.Unmarshal(raw, &d); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range d.Panels {
+			for _, tg := range p.Targets {
+				key := d.UID + "/" + strconv.Itoa(p.ID)
+				queries[key] = append(queries[key], group.ReplaceAllString(macros.Replace(tg.RawSQL), `date_trunc('week', $1) AS "time"`))
+			}
+		}
+	}
+	// Summe je Spaltenname über alle Zeilen und Abfragen eines Panels
+	sums := func(key string) map[string]float64 {
+		t.Helper()
+		out := map[string]float64{}
+		if len(queries[key]) == 0 {
+			t.Fatalf("Panel %s fehlt", key)
+		}
+		for _, q := range queries[key] {
+			rows, err := tx.Query(ctx, q)
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", key, err, q)
+			}
+			for rows.Next() {
+				vals, err := rows.Values()
+				if err != nil {
+					t.Fatal(err)
+				}
+				for i, v := range vals {
+					name := rows.FieldDescriptions()[i].Name
+					switch n := v.(type) {
+					case int64:
+						out[name] += float64(n)
+					case float64:
+						out[name] += n
+					}
+				}
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				t.Fatalf("%s: %v\n%s", key, err, q)
+			}
+		}
+		return out
+	}
+	before := map[string]map[string]float64{}
+	for key := range queries {
+		before[key] = sums(key)
+	}
+
+	one := func(sql string, args ...any) (id string) {
+		t.Helper()
+		if err := tx.QueryRow(ctx, sql, args...).Scan(&id); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return id
+	}
+	dept := one(`INSERT INTO departments (name) VALUES ('P469-Abteilung') RETURNING id::text`)
+	usr := one(`INSERT INTO users (username, password_hash, first_name, last_name) VALUES ('p469-user', 'x', 'P', 'Test') RETURNING id::text`)
+	a := one(`INSERT INTO infrastructure (name, type, department_id) VALUES ('P469-Presse', 'device', $1::uuid) RETURNING id::text`, dept)
+	// je Art: ein offener Vorgang und zwei offene gekennzeichnete, alle überfällig
+	for _, planned := range []bool{false, true, true} {
+		one(`INSERT INTO faults (title, created_by, infrastructure_id, severity, status, due_date, planned_offhours)
+			VALUES ('p469', $1::uuid, $2::uuid, 'low', 'detected', now() - interval '1 day', $3) RETURNING id::text`, usr, a, planned)
+		one(`INSERT INTO tickets (title, created_by, infrastructure_id, priority, status, due_date, planned_offhours)
+			VALUES ('p469', $1::uuid, $2::uuid, 'low', 'open', now() - interval '1 day', $3) RETURNING id::text`, usr, a, planned)
+		one(`INSERT INTO tasks (title, created_by, infrastructure_id, priority, status, due_date, planned_offhours)
+			VALUES ('p469', $1::uuid, $2::uuid, 'low', 'open', current_date - 1, $3) RETURNING id::text`, usr, a, planned)
+	}
+
+	for _, c := range []struct {
+		panel, column string
+		want          float64
+	}{
+		{"pdh-betrieb/1", "Störungen", 1}, {"pdh-betrieb/1", "geplant", 2},
+		{"pdh-betrieb/2", "Tickets", 1}, {"pdh-betrieb/2", "geplant", 2},
+		{"pdh-betrieb/3", "Aufgaben", 1}, {"pdh-betrieb/3", "geplant", 2},
+		{"pdh-betrieb/5", "Überfällig", 3}, {"pdh-betrieb/5", "geplant", 6},
+		{"pdh-betrieb/9", "Störungen", 1}, {"pdh-betrieb/9", "Tickets", 1}, {"pdh-betrieb/9", "Aufgaben", 1}, {"pdh-betrieb/9", "geplant", 6},
+		{"pdh-betrieb/10", "Offen", 3}, {"pdh-betrieb/10", "geplant", 6},
+		{"pdh-overview/1", "Störungen", 1}, {"pdh-overview/1", "geplant", 2},
+		{"pdh-overview/2", "Tickets", 1}, {"pdh-overview/2", "geplant", 2},
+		{"pdh-overview/3", "Störungen", 1}, {"pdh-overview/3", "geplant", 2},
+		{"pdh-overview/5", "Störungen", 1}, {"pdh-overview/5", "Tickets", 1}, {"pdh-overview/5", "Störungen geplant", 2}, {"pdh-overview/5", "Tickets geplant", 2},
+		{"pdh-overview/7", "Störungen", 1}, {"pdh-overview/7", "geplant", 2},
+		{"pdh-vorgaenge/1", "Störungen", 1}, {"pdh-vorgaenge/1", "geplant", 2},
+		{"pdh-vorgaenge/2", "Tickets", 1}, {"pdh-vorgaenge/2", "geplant", 2},
+		{"pdh-vorgaenge/3", "Aufgaben", 1}, {"pdh-vorgaenge/3", "geplant", 2},
+		{"pdh-vorgaenge/5", "Überfällig", 3}, {"pdh-vorgaenge/5", "geplant", 6},
+		{"pdh-vorgaenge/7", "Anzahl", 1}, {"pdh-vorgaenge/8", "Anzahl", 1},
+		{"pdh-vorgaenge/9", "Anzahl", 3}, {"pdh-vorgaenge/9", "geplant", 6},
+		{"pdh-vorgaenge/10", "Offen", 3}, {"pdh-vorgaenge/10", "Überfällig", 3}, {"pdh-vorgaenge/10", "Geplant offen", 6},
+		{"pdh-vorgaenge/12", "Neu", 1}, {"pdh-vorgaenge/12", "Neu geplant", 2},
+		{"pdh-vorgaenge/13", "Neu", 1}, {"pdh-vorgaenge/13", "Neu geplant", 2},
+		{"pdh-anlagen-energie/3", "Störungen", 1}, {"pdh-anlagen-energie/3", "geplant", 2},
+		{"pdh-anlagen-energie/8", "Störungen", 1}, {"pdh-anlagen-energie/8", "geplant", 2},
+	} {
+		if got := sums(c.panel)[c.column] - before[c.panel][c.column]; got != c.want {
+			t.Errorf("%s „%s“: Zuwachs %v (%v)", c.panel, c.column, got, c.want)
 		}
 	}
 }

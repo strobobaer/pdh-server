@@ -88,7 +88,7 @@ func loadStatDashboards(t *testing.T) []statDash {
 func statViewsOfMigration(t *testing.T) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
-	for _, f := range []string{"453_statistics_views.up.sql", "457_statistics_time_daily.up.sql", "461_production_calendar.up.sql", "468_planned_stop.up.sql"} {
+	for _, f := range []string{"453_statistics_views.up.sql", "457_statistics_time_daily.up.sql", "461_production_calendar.up.sql", "468_planned_stop.up.sql", "469_statistics_planned_records.up.sql"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "migrations", f))
 		if err != nil {
 			t.Fatal(err)
@@ -207,6 +207,33 @@ func TestGrafanaStatDashboards(t *testing.T) {
 		if !uids[uid] {
 			t.Errorf("grafanaPersonDashboards nennt %s, das es nicht gibt", uid)
 		}
+	}
+}
+
+// Störungen, Tickets und Aufgaben mit dem Kennzeichen „geplant in produktionsfreier Zeit“ zählen wie im PDH nicht mit,
+// sondern getrennt: Die Dashboards lesen diese Arten nur über die Sichten mit der Spalte planned und werten sie aus.
+func TestGrafanaStatPlannedRecords(t *testing.T) {
+	old := regexp.MustCompile(`\bstat\.(faults|tickets|tasks)(_production)?\b`)
+	flagged := regexp.MustCompile(`\bstat\.(faults|tickets|tasks)_planned\b`)
+	n := 0
+	for _, d := range loadStatDashboards(t) {
+		for _, p := range d.Panels {
+			for _, tg := range p.Targets {
+				if old.MatchString(tg.RawSQL) {
+					t.Errorf("%s Panel %d (%s): Sicht ohne Kennzeichen „geplant“: %s", filepath.Base(d.File), p.ID, p.Title, tg.RawSQL)
+				}
+				if !flagged.MatchString(tg.RawSQL) {
+					continue
+				}
+				n++
+				if !regexp.MustCompile(`\bNOT planned\b|WHERE planned\b`).MatchString(tg.RawSQL) {
+					t.Errorf("%s Panel %d (%s): planned wird nicht ausgewertet: %s", filepath.Base(d.File), p.ID, p.Title, tg.RawSQL)
+				}
+			}
+		}
+	}
+	if n < 20 {
+		t.Errorf("nur %d Abfragen auf die Sichten mit Kennzeichen", n)
 	}
 }
 

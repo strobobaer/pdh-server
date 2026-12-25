@@ -413,8 +413,6 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut; offen Teil 2 und 3, Browserprüfung von Teil 1.
-11. **Grafana: „geplant“ getrennt zählen** (Rest aus Produktionszeit, 0.82.400): Ansichten und Dashboards zählen
-    gekennzeichnete Störungen, Tickets und Aufgaben noch als offen; braucht eine neue Migration nach 463.
 
 Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
 `/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).

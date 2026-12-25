@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.417] – 2026-12-25
+
+### Geändert
+
+- Grafana: Die mitgelieferten Dashboards zählen Störungen, Tickets und Aufgaben mit dem Kennzeichen „geplant in produktionsfreier Zeit“ wie das PDH nicht mehr als offen, neu, erledigt oder überfällig, sondern getrennt als „geplant“; in Durchlaufzeit, Schweregrad und Priorität bleiben sie außen vor. Eigene Dashboards nutzen dafür die neuen Sichten `stat.faults_planned`, `stat.tickets_planned` und `stat.tasks_planned` (Spalte `planned`).
+
 ## [0.82.415] – 2026-12-25
 
 ### Neu
