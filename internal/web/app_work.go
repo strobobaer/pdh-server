@@ -215,13 +215,24 @@ func (p appWorkPerms) See() bool { return p.Access == appWorkOK }
 // bestimmt die erlaubten Aktionen nach den Regeln des Webs. r muss durch AppAuth
 // gelaufen sein. Ein Fehler heißt: Datenbank nicht erreichbar (nichts freigeben).
 func (h *Handler) appWorkCan(r *http.Request, kind, id string) (appWorkPerms, error) {
-	k, ok := completionKinds[kind]
+	_, ok := completionKinds[kind]
 	if !ok { // „setup“ und alles Unbekannte gibt es in der App-Einzelansicht nicht
 		return appWorkPerms{Access: appWorkNotFound}, nil
 	}
 	dev := appDevice(r)
 	if dev == nil || !h.hasPerm(r, permAppUse) || !appKindAllowed(dev, kind) {
 		return appWorkPerms{Access: appWorkForbidden}, nil
+	}
+	return h.workCan(r, kind, id)
+}
+
+// workCan: der gemeinsame Prüfkern von App und KI-Zugang (mcp_work.go) – Ansichtsrecht bzw.
+// Beteiligung, Abteilungssicht, Bau-Sperre, Archiv und die erlaubten Aktionen wie im Web.
+// Nur für die Arten aus completionKinds; der Aufrufer prüft seine eigenen Zugangsrechte vorher.
+func (h *Handler) workCan(r *http.Request, kind, id string) (appWorkPerms, error) {
+	k, ok := completionKinds[kind]
+	if !ok {
+		return appWorkPerms{Access: appWorkNotFound}, nil
 	}
 	if !bareUUIDRe.MatchString(id) || h.db == nil {
 		return appWorkPerms{Access: appWorkNotFound}, nil

@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.426] – 2026-12-25
+
+### Neu
+- Claude lässt sich mit der eigenen PDH-Anmeldung verbinden, ohne Schlüssel zu kopieren: „Mit Claude verbinden“ auf der Seite KI-Zugang, Freigabe mit Kennwort, 90 Tage gültig, jederzeit zurückziehbar. Die Verwaltung schaltet die Verbindung von außen erst ein (Standard: aus).
+- Die KI kann Störungen, Tickets und Aufgaben anlegen, ändern, kommentieren, abschließen und wieder öffnen – nur mit den eigenen Rechten, sichtbar im Verlauf als „über den KI-Zugang“; gelöscht wird nie.
+- Dashboard-Kachel „KI-Zugang“ mit den eigenen gültigen Zugängen und Hinweis vor dem Ablauf.
+
+### Geändert
+- Die Seite KI-Zugang ist im neuen Rahmen wie die anderen Seiten aufgebaut: Baum links, ein Bereich in der Mitte, Aktionen im Menüband.
+- Sehr lange Antworten an die KI werden gekürzt und als gekürzt gekennzeichnet.
+
+### Sicherheit
+- Neue Rechte „Claude über die Anmeldung verbinden“ (an Rollen mit dem KI-Zugang) und „Störungen, Tickets und Aufgaben anlegen und ändern“ (an Rollen mit dem Schreibrecht des KI-Zugangs).
+- Vorhandene Schlüssel „lesen und schreiben“ dieser Personen können die neuen Vorgangs-Werkzeuge sofort nutzen.
+
 ## [0.82.421] – 2026-12-25
 
 ### Neu

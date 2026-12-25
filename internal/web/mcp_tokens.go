@@ -31,12 +31,16 @@ const (
 type mcpToken struct {
 	ID, UserID, UserName, Name, Prefix string
 	Scope                              string // "read" (nur lesen) oder "write" (lesen und schreiben)
+	Kind                               string // "key" (Zugangsschlüssel) oder "connector" (Verbindung, mcp_oauth.go)
 	Created, Expires                   time.Time
 	LastUsed, Revoked                  *time.Time
 }
 
 // Active: weder abgelaufen noch zurückgezogen.
 func (t mcpToken) Active() bool { return t.Revoked == nil && time.Now().Before(t.Expires) }
+
+// Connector: Verbindung über die Anmeldung statt Schlüssel.
+func (t mcpToken) Connector() bool { return t.Kind == mcpKindConnector }
 
 // CanWrite: Schlüssel „lesen und schreiben“.
 func (t mcpToken) CanWrite() bool { return t.Scope == mcpScopeWrite }
@@ -62,7 +66,7 @@ func mcpBearer(r *http.Request) string {
 		return ""
 	}
 	raw := strings.TrimSpace(hd[7:])
-	if !strings.HasPrefix(raw, mcpTokenPrefix) || len(raw) > 200 {
+	if !(strings.HasPrefix(raw, mcpTokenPrefix) || strings.HasPrefix(raw, mcpAccessPrefix)) || len(raw) > 200 {
 		return ""
 	}
 	return raw
@@ -78,15 +82,29 @@ func (h *Handler) mcpAuth(r *http.Request) (mcpToken, *users.User, bool) {
 	ctx := r.Context()
 	var t mcpToken
 	var last *time.Time
-	err := h.db.QueryRow(ctx, `SELECT id::text, user_id::text, name, prefix, scope, created_at, expires_at, last_used_at
-		FROM mcp_tokens WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`, mcpHash(raw)).
-		Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.Scope, &t.Created, &t.Expires, &last)
+	connector := strings.HasPrefix(raw, mcpAccessPrefix)
+	q := `SELECT id::text, user_id::text, name, prefix, scope, kind, created_at, expires_at, last_used_at
+		FROM mcp_tokens WHERE token_hash = $1 AND kind = 'key' AND revoked_at IS NULL AND expires_at > now()`
+	if connector { // Zugriffs-Token einer Verbindung: nur, solange die Verbindung von außen erlaubt ist
+		if h.mcpConnectorOn(ctx) == "" {
+			return mcpToken{}, nil, false
+		}
+		q = `SELECT t.id::text, t.user_id::text, t.name, t.prefix, t.scope, t.kind, t.created_at, t.expires_at, t.last_used_at
+			FROM mcp_oauth_pairs p JOIN mcp_tokens t ON t.id = p.token_id
+			WHERE p.access_hash = $1 AND p.access_expires > now() AND t.kind = 'connector' AND t.revoked_at IS NULL AND t.expires_at > now()`
+	}
+	err := h.db.QueryRow(ctx, q, mcpHash(raw)).Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.Scope, &t.Kind, &t.Created, &t.Expires, &last)
 	if err != nil {
 		return mcpToken{}, nil, false
 	}
 	t.LastUsed = last
-	u, err := h.userByID(ctx, t.UserID)
-	if err != nil || u == nil || !u.Active || u.IsSystemUser {
+	var u *users.User
+	if connector {
+		var ok bool
+		if u, ok = h.mcpConnUser(ctx, t.UserID, t.Created); !ok {
+			return mcpToken{}, nil, false
+		}
+	} else if u, err = h.userByID(ctx, t.UserID); err != nil || u == nil || !u.Active || u.IsSystemUser {
 		return mcpToken{}, nil, false
 	}
 	// Zuletzt genutzt: höchstens einmal je Minute schreiben, am Spiegel nie.
@@ -120,6 +138,10 @@ type MCPAccessData struct {
 	LogUser   string // Filter: Person (ID)
 	LogTool   string // Filter: Werkzeug
 	LogFilter bool
+	// Neuer Rahmen (mcp_page.go): gezeigter Abschnitt, gewählter Zugang, Karte „Verbinden“.
+	Section string
+	Sel     *mcpToken
+	Conn    mcpConnView
 }
 
 // mcpCallRow: eine Zeile des Protokolls. Argumente und Ergebnis zeigt die Seite bewusst
@@ -157,6 +179,10 @@ var mcpMsgs = map[string]string{
 	"revoked": "Zugangsschlüssel zurückgezogen.",
 	"unknown": "Diesen Zugangsschlüssel gibt es nicht (mehr).",
 	"error":   "Nicht gespeichert – bitte noch einmal versuchen.",
+	"window":  "Freigabe ist 15 Minuten offen. Starte jetzt das Verbinden in Claude.",
+	"off":     "Verbinden ist nicht eingeschaltet.",
+	"saved":   "Gespeichert.",
+	"nohttps": "Dafür braucht das PDH eine öffentliche https-Adresse (Einstellungen → E-Mail, „Adresse des PDH“).",
 }
 
 // mcpEndpoint: Adresse des Endpunkts, wie der Browser das PDH gerade erreicht.
@@ -170,7 +196,7 @@ func mcpEndpoint(r *http.Request) string {
 
 func (h *Handler) listMCPTokens(ctx context.Context, userID string) ([]mcpToken, error) {
 	q := `SELECT t.id::text, t.user_id::text, COALESCE(NULLIF(trim(u.first_name || ' ' || u.last_name), ''), u.username),
-		t.name, t.prefix, t.scope, t.created_at, t.expires_at, t.last_used_at, t.revoked_at
+		t.name, t.prefix, t.scope, t.kind, t.created_at, t.expires_at, t.last_used_at, t.revoked_at
 		FROM mcp_tokens t JOIN users u ON u.id = t.user_id`
 	args := []any{}
 	if userID != "" {
@@ -186,7 +212,7 @@ func (h *Handler) listMCPTokens(ctx context.Context, userID string) ([]mcpToken,
 	var out []mcpToken
 	for rows.Next() {
 		var t mcpToken
-		if err := rows.Scan(&t.ID, &t.UserID, &t.UserName, &t.Name, &t.Prefix, &t.Scope, &t.Created, &t.Expires, &t.LastUsed, &t.Revoked); err != nil {
+		if err := rows.Scan(&t.ID, &t.UserID, &t.UserName, &t.Name, &t.Prefix, &t.Scope, &t.Kind, &t.Created, &t.Expires, &t.LastUsed, &t.Revoked); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -280,6 +306,28 @@ func mcpLogRow(c mcpCallRow, now time.Time) mcpCallRow {
 	return c
 }
 
+// mcpShowPage: Abschnitt bestimmen (section erzwingt ihn, z. B. nach dem Anlegen), Rahmen
+// anhängen und zeigen.
+func (h *Handler) mcpShowPage(w http.ResponseWriter, r *http.Request, d *MCPAccessData, section string) {
+	h.mcpPageState(r, d)
+	if section != "" {
+		d.Section, d.Sel = section, nil
+	}
+	h.attachMCPFrame(r, d)
+	h.render(w, "mcp_access", *d)
+}
+
+// mcpBack: nach dem Zurückziehen an derselben Stelle bleiben (nur neuer Rahmen schickt „zurueck“).
+func mcpBack(r *http.Request, id, msg string) string {
+	switch z := r.FormValue("zurueck"); z {
+	case "alle", "zugaenge":
+		return "/mcp-zugang?bereich=" + z + "&msg=" + msg
+	case "detail":
+		return "/mcp-zugang?zugang=" + id + "&msg=" + msg
+	}
+	return "/mcp-zugang?msg=" + msg
+}
+
 // MCPAccessPage: GET /mcp-zugang.
 func (h *Handler) MCPAccessPage(w http.ResponseWriter, r *http.Request) {
 	if !h.canOpenMCPAccess(r) {
@@ -288,7 +336,7 @@ func (h *Handler) MCPAccessPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d := h.mcpAccessData(r)
 	d.Msg = mcpMsgs[r.URL.Query().Get("msg")]
-	h.render(w, "mcp_access", d)
+	h.mcpShowPage(w, r, &d, "")
 }
 
 // MCPTokenCreateWeb: POST /mcp-zugang – neuen eigenen Schlüssel anlegen. Die Seite wird
@@ -330,7 +378,7 @@ func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
 	fail := func(msg string) {
 		d := h.mcpAccessData(r)
 		d.Msg = msg
-		h.render(w, "mcp_access", d)
+		h.mcpShowPage(w, r, &d, "schluessel")
 	}
 	secret, err := mcpNewSecret()
 	if err != nil {
@@ -353,7 +401,7 @@ func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
 	d := h.mcpAccessData(r)
 	d.NewToken, d.NewName, d.NewScope = secret, name, scope
 	w.Header().Set("Cache-Control", "no-store")
-	h.render(w, "mcp_access", d)
+	h.mcpShowPage(w, r, &d, "schluessel")
 }
 
 func (h *Handler) mcpInsertToken(ctx context.Context, userID, name, secret, scope string, days int) (bool, error) {
@@ -402,11 +450,11 @@ func (h *Handler) MCPTokenRevokeWeb(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err != nil:
 		componentLog("mcp").Error().Err(err).Msg("zugangsschlüssel zurückziehen")
-		http.Redirect(w, r, "/mcp-zugang?msg=error", http.StatusSeeOther)
+		http.Redirect(w, r, mcpBack(r, id, "error"), http.StatusSeeOther)
 	case tag.RowsAffected() == 0:
-		http.Redirect(w, r, "/mcp-zugang?msg=unknown", http.StatusSeeOther)
+		http.Redirect(w, r, mcpBack(r, id, "unknown"), http.StatusSeeOther)
 	default:
 		componentLog("mcp").Info().Str("user", getUser(r).ID).Str("schluessel", id).Msg("zugangsschlüssel zurückgezogen")
-		http.Redirect(w, r, "/mcp-zugang?msg=revoked", http.StatusSeeOther)
+		http.Redirect(w, r, mcpBack(r, id, "revoked"), http.StatusSeeOther)
 	}
 }

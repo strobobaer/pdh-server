@@ -856,6 +856,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/mcp-zugang", h.MCPAccessPage) // KI-Zugang (MCP): Zugangsschlüssel (mcp_tokens.go)
 	r.Post("/mcp-zugang", h.MCPTokenCreateWeb)
 	r.Post("/mcp-zugang/{id}/revoke", h.MCPTokenRevokeWeb)
+	r.Post("/mcp-zugang/verbinden", h.MCPConnectWeb)         // „Mit Claude verbinden“ (mcp_oauth.go)
+	r.Post("/mcp-zugang/connector", h.MCPConnectorSwitchWeb) // Schalter „Verbindung von außen erlauben“
+	r.Get("/oauth/consent", h.MCPConsentPage)
+	r.Post("/oauth/consent", h.MCPConsentWeb)
 	r.Get("/ki-vorschlaege", h.MCPProposalsPage)                    // Liste der Vorschläge, die die Person ansehen darf (mcp_proposals.go)
 	r.Get("/ki-vorschlag/{id}", h.MCPProposalPage)                  // Vorschlag des KI-Zugangs bestätigen (mcp_fieldsets.go)
 	r.Post("/ki-vorschlag/{id}", h.MCPProposalApplyWeb)             // anlegen: fieldsets.manage (auch gateRules)
@@ -3828,6 +3832,11 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 			h.MCPServe(w, r)
 			return
 		}
+		// KI-Zugang über die Anmeldung: Metadaten, Anfrage und Token ohne Sitzung (mcp_oauth.go)
+		if mcpPublicPath(r.URL.Path) {
+			h.MCPOAuthPublic(w, r)
+			return
+		}
 		// Ereigniskanal der Terminal-Software: Geräte-Geheimnis statt Sitzung (terminal_functions.go)
 		if r.URL.Path == "/terminal/events" && r.Method == http.MethodGet && hasBearer(r) {
 			h.TerminalEventsBearer(w, r)
@@ -3886,7 +3895,7 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 				return
 			}
 			// … sonst erst anmelden, dann zurueck auf die Infoseite bzw. zum Terminal (Direktlink zum Ausprobieren)
-			if r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/a/") || strings.HasPrefix(r.URL.Path, "/terminal/test/")) {
+			if r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/a/") || strings.HasPrefix(r.URL.Path, "/terminal/test/") || r.URL.Path == "/oauth/consent") {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 				return
 			}
