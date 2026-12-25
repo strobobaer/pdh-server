@@ -59,6 +59,8 @@ type updateAgent struct {
 	status  jobStatus
 	token   string
 	repoDir string
+	logDir  string                                                                                                // "" = /var/log; Test-Haken
+	logRun  func(ctx context.Context, name string, args ...string) (io.ReadCloser, func() error, error) // nil = exec; Test-Haken
 	mode    string
 	project string
 	envOwn  bool // der Agent hat seine eigene Umgebungsdatei (agentenv.go): die .env des PDH liefert nur noch agentEnvKeysFromPDH
@@ -184,6 +186,7 @@ func main() {
 	})
 	mux.Handle("GET /v1/status", agent.authorized(http.HandlerFunc(agent.statusHandler)))
 	mux.Handle("POST /v1/update", agent.authorized(http.HandlerFunc(agent.updateHandler)))
+	mux.Handle("GET /v1/logs", agent.authorized(http.HandlerFunc(agent.logsHandler)))
 	mux.Handle("GET /v1/mounts", agent.authorized(http.HandlerFunc(agent.mountsHandler)))
 	mux.Handle("POST /v1/mounts/mount", agent.authorized(http.HandlerFunc(agent.mountHandler)))
 	mux.Handle("POST /v1/mounts/unmount", agent.authorized(http.HandlerFunc(agent.unmountHandler)))
