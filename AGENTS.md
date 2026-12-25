@@ -403,7 +403,9 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
    (Terminal-Kachel aus, eigenes App-Recht, Serverzeit bei Offline-Unterschrift).
 2. **D2-Rest:** Wiederholbereiche, mehrere Seitenarten im Druck.
 3. **Ansichtsrechte mit Abteilungsebene** (Entwurf bestätigt).
-4. **KI-Zugang**, weitere Schreibzugriffe (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`).
+4. **KI-Zugang** (0.82.426: Verbinden über die Anmeldung und Vorgänge bearbeiten gebaut): offen Sicherheitsprüfung
+   (Claude und Codex) vor dem Merge, Abnahme mit claude.ai, Passkeys, Einrichten (Paket 3), Wartung/Material/Zeiten
+   (Paket 4), Titel und Priorität bei Tickets und Störungen (Entwurf `2026-12-05-mcp-connector-schreiben-design.md`).
 5. **Projektmodus:** seit 0.82.421 mit sichtbarem Schalter (offene Wege geschlossen). Offen: Teil C (Übergabe-Assistent,
    Wartungspläne ruhen, Menüband-Gruppe „Projekt“), Handbuch-Skizze, Browserprüfung.
 6. **Betriebsmittel Teil 2–4** (Kurzentwurf nötig); Rückgabedatum ist mit 0.82.413 gebaut, am Kiosk-Terminal

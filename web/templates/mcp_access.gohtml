@@ -28,13 +28,18 @@
 .mcp-log-st.error{color:var(--err)}
 .mcp-log-st.running,.mcp-log-st.aborted{color:var(--muted)}
 .mcp-log-err{color:var(--err);overflow-wrap:anywhere}
+.mcp-dl{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:var(--sp-1) var(--sp-3);margin:0 0 var(--sp-3)}
+.mcp-dl dt{color:var(--muted)}
+.mcp-dl dd{margin:0;overflow-wrap:anywhere}
 </style>
 <div class="mcp">
+  {{if or (not .Sectioned) (.Show "verbinden") (.Show "schluessel")}}
   <h1><i class="ti ti-plug-connected"></i> {{t "KI-Zugang (MCP)"}}</h1>
   <p class="mcp-note">{{t "KI-Werkzeuge wie Claude Desktop oder Claude Code können das PDH über das Model Context Protocol (MCP) abfragen – Störungen, Tickets, Aufgaben, Wartung, Anlagen, Ersatzteile und Messwerte. Sie sehen genau das, was du im PDH sehen darfst. Mit einem Schlüssel „nur lesen“ können sie nichts ändern."}}</p>
   {{if .CanWrite}}<p class="mcp-note">{{t "Mit einem Schlüssel „lesen und schreiben“ dürfen sie zusätzlich Zuordnungen und Abgleich-Entwürfe anlegen und testen – mit deinen Rechten. Scharf schaltet und bestätigt immer ein Mensch im PDH. Jeder schreibende Aufruf wird protokolliert."}}</p>{{end}}
-  <p class="mcp-prop"><a class="btn" href="/ki-vorschlaege"><i class="ti ti-sparkles"></i> {{t "KI-Vorschläge"}}</a>
-    <span class="mcp-note">{{if .ProposalsErr}}{{t "Die Zahl der offenen Vorschläge ist gerade nicht lesbar."}}{{else}}{{t "Offene Vorschläge, die du ansehen darfst"}}: <b data-ki-open>{{.Proposals}}</b>{{end}}</span></p>
+  {{end}}
+  {{if not .Sectioned}}<p class="mcp-prop"><a class="btn" href="/ki-vorschlaege"><i class="ti ti-sparkles"></i> {{t "KI-Vorschläge"}}</a>
+    <span class="mcp-note">{{if .ProposalsErr}}{{t "Die Zahl der offenen Vorschläge ist gerade nicht lesbar."}}{{else}}{{t "Offene Vorschläge, die du ansehen darfst"}}: <b data-ki-open>{{.Proposals}}</b>{{end}}</span></p>{{end}}
   {{if .Msg}}<div class="mcp-msg" role="status">{{.Msg}}</div>{{end}}
   {{if .ReadErr}}<div class="mcp-msg" role="status"><i class="ti ti-alert-circle"></i> {{t "Zugangsschlüssel sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>{{end}}
 
@@ -47,6 +52,26 @@
   </div>
   {{end}}
 
+  {{if .Show "verbinden"}}{{template "mcp-connect" .}}{{end}}
+
+  {{if .Show "detail"}}{{with .Sel}}
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-{{if .Connector}}plug-connected{{else}}key{{end}}"></i> {{.Name}}</span></div>
+    <dl class="mcp-dl">
+      <dt>{{t "Art"}}</dt><dd>{{if .Connector}}{{t "Verbindung über die Anmeldung"}}{{else}}{{t "Zugangsschlüssel"}}{{end}}</dd>
+      <dt>{{t "Stufe"}}</dt><dd>{{if .CanWrite}}{{t "lesen und schreiben"}}{{else}}{{t "nur lesen"}}{{end}}</dd>
+      <dt>{{t "Person"}}</dt><dd>{{.UserName}}</dd>
+      {{if not .Connector}}<dt>{{t "Kennung"}}</dt><dd><code>{{.Prefix}}…</code></dd>{{end}}
+      <dt>{{t "angelegt"}}</dt><dd>{{.Created.Format "02.01.2006 15:04"}}</dd>
+      <dt>{{t "gültig bis"}}</dt><dd>{{.Expires.Format "02.01.2006"}}</dd>
+      <dt>{{t "zuletzt genutzt"}}</dt><dd>{{if .LastUsed}}{{.LastUsed.Format "02.01.2006 15:04"}}{{else}}–{{end}}</dd>
+      <dt>{{t "Zustand"}}</dt><dd>{{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig"}}{{else}}{{t "abgelaufen"}}{{end}}</dd>
+    </dl>
+    {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" data-pdh-confirm="{{t "Zugang zurückziehen? Programme damit verlieren sofort den Zugriff."}}"><input type="hidden" name="zurueck" value="detail"><button type="submit" class="btn"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
+  </section>
+  {{end}}{{end}}
+
+  {{if .Show "schluessel"}}
   <section class="card">
     <div class="card-title"><span><i class="ti ti-settings"></i> {{t "So richtest du den Zugang ein"}}</span></div>
     <ol class="hb-steps">
@@ -59,7 +84,7 @@
     {{if .Plain}}<p class="mcp-note"><i class="ti ti-alert-triangle"></i> {{t "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH."}}</p>{{end}}
   </section>
 
-  <form method="post" action="/mcp-zugang" class="card">
+  <form method="post" action="/mcp-zugang{{if .Sectioned}}?bereich=schluessel{{end}}" class="card">
     <div class="card-title"><span><i class="ti ti-plus"></i> {{t "Zugangsschlüssel anlegen"}}</span></div>
     <div class="mcp-grid">
       <div class="form-group"><label class="form-label" for="mcp-name">{{t "Name"}}</label><input id="mcp-name" class="form-input" name="name" maxlength="80" placeholder="{{t "z. B. Claude Desktop Büro"}}"></div>
@@ -74,18 +99,24 @@
     </div>
     <div style="margin-top:var(--sp-3)"><button type="submit" class="btn btn-primary"><i class="ti ti-key"></i> {{t "Anlegen"}}</button></div>
   </form>
+  {{end}}
 
+  {{if .Show "zugaenge"}}
   <section class="card">
     <div class="card-title"><span><i class="ti ti-list"></i> {{t "Meine Zugangsschlüssel"}}</span></div>
-    {{range .Tokens}}{{template "mcp-token-row" .}}{{else}}<p class="mcp-note">{{t "Noch kein Zugangsschlüssel angelegt."}}</p>{{end}}
+    {{range .Tokens}}{{template "mcp-token-row" (dict "T" . "Neu" $.NewFrame "Zurueck" "zugaenge")}}{{else}}<p class="mcp-note">{{t "Noch kein Zugangsschlüssel angelegt."}}</p>{{end}}
   </section>
+  {{end}}
 
   {{if .IsAdmin}}
+  {{if .Show "alle"}}
   <section class="card">
     <div class="card-title"><span><i class="ti ti-users"></i> {{t "Alle Zugangsschlüssel"}}</span></div>
-    {{range .All}}{{template "mcp-token-row" .}}{{else}}<p class="mcp-note">{{t "Noch kein Zugangsschlüssel angelegt."}}</p>{{end}}
+    {{range .All}}{{template "mcp-token-row" (dict "T" . "Neu" $.NewFrame "Zurueck" "alle")}}{{else}}<p class="mcp-note">{{t "Noch kein Zugangsschlüssel angelegt."}}</p>{{end}}
   </section>
+  {{end}}
 
+  {{if .Show "protokoll"}}
   <section class="card" id="mcp-log">
     <div class="card-title"><span><i class="ti ti-history"></i> {{t "Protokoll"}}</span>{{if .LogFilter}}<a class="btn btn-small" href="/mcp-zugang#mcp-log"><i class="ti ti-filter-off"></i> {{t "Filter aufheben"}}</a>{{end}}</div>
     <p class="mcp-note">{{t "Schreibende Aufrufe und Abfragen an Fremddatenbanken, neueste zuerst (höchstens 200, aufbewahrt 90 Tage). Angaben und Ergebnisse der Aufrufe zeigt das PDH hier nicht."}}</p>
@@ -103,14 +134,49 @@
     {{else}}{{if not .CallsErr}}<p class="mcp-note">{{t "Noch keine Einträge."}}</p>{{end}}{{end}}
   </section>
   {{end}}
+  {{end}}
 </div>
 {{end}}
 
-{{define "mcp-token-row"}}
+{{define "mcp-token-row"}}{{$neu := .Neu}}{{$zurueck := .Zurueck}}{{with .T}}
 <div class="mcp-row{{if not .Active}} mcp-off{{end}}">
-  <i class="ti ti-key" aria-hidden="true"></i>
-  <div class="mcp-name"><b>{{.Name}}</b>
-    <span>{{.UserName}} · {{.Prefix}}… · {{if .CanWrite}}<b>{{t "lesen und schreiben"}}</b>{{else}}{{t "nur lesen"}}{{end}} · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
-  {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}"><button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
+  <i class="ti ti-{{if .Connector}}plug-connected{{else}}key{{end}}" aria-hidden="true"></i>
+  <div class="mcp-name"><b>{{if $neu}}<a href="/mcp-zugang?zugang={{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</b>
+    <span>{{.UserName}} · {{if .Connector}}{{t "Verbindung"}}{{else}}{{.Prefix}}…{{end}} · {{if .CanWrite}}<b>{{t "lesen und schreiben"}}</b>{{else}}{{t "nur lesen"}}{{end}} · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
+  {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}">{{if $neu}}<input type="hidden" name="zurueck" value="{{$zurueck}}">{{end}}<button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
 </div>
+{{end}}{{end}}
+
+{{define "mcp-connect"}}
+<section class="card">
+  <div class="card-title"><span><i class="ti ti-plug-connected"></i> {{t "Mit Claude verbinden"}}</span></div>
+  <p class="mcp-note">{{t "Claude im Browser, als Programm oder am Handy meldet sich selbst am PDH an – ohne Schlüssel zu kopieren. Claude sieht und tut nie mehr als du."}}</p>
+  {{if .Conn.On}}
+    <ol class="hb-steps">
+      <li>{{t "Hier auf „Verbinden“ drücken – das öffnet die Freigabe für 15 Minuten."}}</li>
+      <li>{{t "In Claude einen eigenen Konnektor hinzufügen und diese Adresse eintragen:"}}<code class="mcp-code">{{.Conn.URL}}</code>{{t "Fragt Claude nach einer Client-ID:"}} <code>pdh-claude</code></li>
+      <li>{{t "Im PDH anmelden, die Freigabe prüfen und mit dem Kennwort bestätigen."}}</li>
+    </ol>
+  {{else}}
+    <div class="mcp-msg"><i class="ti ti-info-circle"></i> {{if not .Conn.HTTPS}}{{t "Dafür braucht das PDH eine öffentliche https-Adresse (Einstellungen → E-Mail, „Adresse des PDH“)."}}{{else}}{{t "Verbinden ist nicht eingeschaltet – das macht die Verwaltung des KI-Zugangs auf dieser Seite."}}{{end}}</div>
+  {{end}}
+  {{if .Conn.WindowUntil}}<p class="mcp-note" role="status"><i class="ti ti-clock"></i> {{t "Freigabe offen bis"}} {{.Conn.WindowUntil}}</p>{{end}}
+  {{if .Conn.CanConnect}}
+    <form method="post" action="/mcp-zugang/verbinden"><button type="submit" class="btn btn-primary"{{if not .Conn.On}} disabled{{end}}><i class="ti ti-plug-connected"></i> {{t "Verbinden"}}</button></form>
+  {{else}}
+    <button type="button" class="btn" disabled>{{t "Verbinden"}}</button>
+    <p class="mcp-note">{{t "Dir fehlt das Recht „KI-Zugang (MCP): Claude über die Anmeldung verbinden“."}}</p>
+  {{end}}
+</section>
+{{if .IsAdmin}}
+<section class="card">
+  <div class="card-title"><span><i class="ti ti-world"></i> {{t "Verbindung von außen erlauben"}}</span></div>
+  <p class="mcp-note">{{t "Gilt für das ganze PDH. Ausschalten sperrt sofort alle Verbindungen; Zugangsschlüssel bleiben."}} {{if .Conn.Switch}}<b>{{t "Eingeschaltet"}}</b>{{else}}<b>{{t "Ausgeschaltet"}}</b>{{end}}</p>
+  <form method="post" action="/mcp-zugang/connector">
+    {{if .Conn.Switch}}<button type="submit" class="btn"><i class="ti ti-player-stop"></i> {{t "Ausschalten"}}</button>
+    {{else}}<input type="hidden" name="on" value="1"><button type="submit" class="btn btn-primary"{{if not .Conn.HTTPS}} disabled{{end}}><i class="ti ti-player-play"></i> {{t "Einschalten"}}</button>
+    {{if not .Conn.HTTPS}}<span class="mcp-note">{{t "Erst möglich mit einer öffentlichen https-Adresse."}}</span>{{end}}{{end}}
+  </form>
+</section>
+{{end}}
 {{end}}

@@ -23,6 +23,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Service
@@ -692,20 +693,40 @@ func (s *Service) SimilarForText(ctx context.Context, title, description string,
 // changed = false: inzwischen geändert, nichts geschrieben. Danach Verlauf und
 // Abgleich verknüpfter Vorgänge wie UpdateStatus.
 func (s *Service) UpdateStatusFrom(ctx context.Context, id, from string, status FaultStatus, userID string) (bool, error) {
+	changed, err := s.UpdateStatusIn(ctx, s.repo.db, id, from, status, userID)
+	if changed {
+		s.StatusChanged(ctx, id, status, userID)
+	}
+	return changed, err
+}
+
+// UpdateStatusIn schreibt den Wechsel wie UpdateStatusFrom über db – auch in einer Transaktion des
+// Aufrufers. Nach dem Commit StatusChanged aufrufen.
+func (s *Service) UpdateStatusIn(ctx context.Context, db statusExec, id, from string, status FaultStatus, userID string) (bool, error) {
 	switch status {
 	case StatusDetected, StatusAnalyzing, StatusInProgress, StatusPending:
 	default:
 		return false, fmt.Errorf(`bitte die Störung über "Beheben" abschließen, nicht über die Status-Auswahl`)
 	}
-	tag, err := s.repo.db.Exec(ctx, `UPDATE faults SET status=$1, updated_at=NOW()
+	tag, err := db.Exec(ctx, `UPDATE faults SET status=$1, updated_at=NOW()
 		WHERE id=$2::uuid AND status::text=$3 AND archived_at IS NULL`, status, id, from)
 	if err != nil || tag.RowsAffected() != 1 {
 		return false, err
 	}
 	if userID != "" {
-		_, _ = s.repo.db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, created_by, message)
+		_, _ = db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, created_by, message)
 			VALUES ('fault', $1, 'status', 'status', $2, $3, $4, 'Status geändert')`, id, from, string(status), userID)
-		notifyFaultLinkerStatus(ctx, id, string(status), userID)
 	}
 	return true, nil
+}
+
+type statusExec interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+// StatusChanged: Abgleich verknüpfter Vorgänge nach einem Statuswechsel.
+func (s *Service) StatusChanged(ctx context.Context, id string, status FaultStatus, userID string) {
+	if userID != "" {
+		notifyFaultLinkerStatus(ctx, id, string(status), userID)
+	}
 }

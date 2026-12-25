@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"pdh/internal/core/synclink"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/database"
@@ -539,16 +540,34 @@ func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, roo
 // changed = false: inzwischen geändert, nichts geschrieben. Danach Abgleich
 // verknüpfter Vorgänge wie UpdateStatus (den Verlauf schreibt der Aufrufer).
 func (s *Service) UpdateStatusFrom(ctx context.Context, id, from string, status Status, userID string) (bool, error) {
+	changed, err := s.UpdateStatusIn(ctx, s.repo.db, id, from, status)
+	if changed {
+		s.StatusChanged(ctx, id, status, userID)
+	}
+	return changed, err
+}
+
+// UpdateStatusIn schreibt den Wechsel wie UpdateStatusFrom über db – auch in einer Transaktion des
+// Aufrufers. Nach dem Commit StatusChanged aufrufen.
+func (s *Service) UpdateStatusIn(ctx context.Context, db statusExec, id, from string, status Status) (bool, error) {
 	if status == StatusResolved || status == StatusClosed {
 		return false, fmt.Errorf(`bitte die Aufgabe über "Aufgabe lösen" abschließen, nicht über die Status-Auswahl`)
 	}
-	tag, err := s.repo.db.Exec(ctx, `UPDATE tasks SET status=$1, updated_at=NOW()
+	tag, err := db.Exec(ctx, `UPDATE tasks SET status=$1, updated_at=NOW()
 		WHERE id=$2::uuid AND status::text=$3 AND archived_at IS NULL`, status, id, from)
-	if err != nil || tag.RowsAffected() != 1 {
+	if err != nil {
 		return false, err
 	}
+	return tag.RowsAffected() == 1, nil
+}
+
+type statusExec interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+// StatusChanged: Abgleich verknüpfter Vorgänge nach einem Statuswechsel.
+func (s *Service) StatusChanged(ctx context.Context, id string, status Status, userID string) {
 	if taskLinker != nil && userID != "" {
 		taskLinker.OnTaskStatusChanged(ctx, id, string(status), userID)
 	}
-	return true, nil
 }
