@@ -149,6 +149,7 @@ type overhaulView struct {
 	NoInfra                                 bool // Projekt ohne Anlage
 	Options                                 []overhaulOption
 	ProjectOpen                             bool // Wartung abgeschlossen, Projekt noch offen
+	InfraDiffers                            bool // nach dem Verbinden wurde auf einer Seite die Anlage geändert
 }
 
 // PeerIsProject: die Karte steht an der Wartung.
@@ -183,6 +184,7 @@ func (h *Handler) overhaulFor(r *http.Request, side, id string, archived bool) *
 			}
 			v.Visible, v.PeerID, v.URL = true, peer, overhaulSides[other].URL+peer
 			v.Title = overhaulLabel(other, rec)
+			v.InfraDiffers = own.InfraID != rec.InfraID
 			if other == overhaulProject {
 				v.Status, v.StatusClass = projectStatusLabel(rec.Status), projectStatusClass(rec.Status)
 				v.ProjectOpen = own.closed(side) && !rec.closed(other)
@@ -339,8 +341,9 @@ func (h *Handler) overhaulWeb(side string) http.HandlerFunc {
 		// Lösen: nur die Verbindung, und nur die, die die Seite gezeigt hat
 		if r.FormValue("on") != "1" {
 			switch was := r.FormValue("was"); {
-			case was == "" && peer == "":
-				fail(http.StatusBadRequest, "Zum Verbinden bitte den Haken „Generalüberholung“ setzen.")
+			case was == "": // unverbundene Karte ohne Haken (etwa „Speichern“ im Menüband): nichts zu tun
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				fmt.Fprintf(w, `<div style="color:var(--muted);font-size:var(--fs-xs)">%s</div>`, html.EscapeString(tr(lang, "Zum Verbinden bitte den Haken „Generalüberholung“ setzen.")))
 			case peer == "" || was != peer:
 				fail(http.StatusConflict, "Inzwischen geändert – bitte neu laden")
 			case !h.overhaulMay(r, other, peer):
@@ -507,12 +510,19 @@ func (h *Handler) overhaulNewMaintenance(ctx context.Context, projectID, userID 
 		err = h.overhaulConnect(ctx, projectID, t.ID)
 	}
 	if err != nil {
-		if _, derr := h.db.Exec(context.WithoutCancel(ctx), `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, t.ID); derr != nil {
-			componentLog("generalueberholung").Error().Err(derr).Str("wartung", t.ID).Msg("unverbundene wartung entfernen")
-		}
+		h.overhaulDropNew(context.WithoutCancel(ctx), t.ID)
 		return "", err
 	}
 	return t.ID, nil
+}
+
+// overhaulDropNew: eben angelegte Wartung wieder entfernen – nur, wenn kein Projekt auf sie zeigt (die
+// Verbindung kann trotz Fehlermeldung zustande gekommen oder inzwischen gesetzt worden sein).
+func (h *Handler) overhaulDropNew(ctx context.Context, taskID string) {
+	if _, err := h.db.Exec(ctx, `DELETE FROM maintenance_tasks WHERE id = $1::uuid
+		AND NOT EXISTS (SELECT 1 FROM projects WHERE overhaul_task_id = $1::uuid)`, taskID); err != nil {
+		componentLog("generalueberholung").Error().Err(err).Str("wartung", taskID).Msg("unverbundene wartung entfernen")
+	}
 }
 
 // cmpDate: der erste gesetzte Termin.
@@ -544,8 +554,8 @@ func loadListOverhauls(h *Handler, ctx context.Context, uid string, _ WidgetInst
 		JOIN maintenance_tasks m ON m.id = p.overhaul_task_id
 		LEFT JOIN infrastructure pi ON pi.id = p.infrastructure_id
 		LEFT JOIN infrastructure mi ON mi.id = m.infrastructure_id
-		WHERE m.archived_at IS NULL AND NOT (p.status = 'completed' AND m.status::text IN ('done', 'skipped'))
-		ORDER BY COALESCE(m.stop_from::date, p.start_date, m.due_date::date), p.number LIMIT 200`)
+		WHERE NOT (p.status = 'completed' AND (m.status::text IN ('done', 'skipped') OR m.archived_at IS NOT NULL))
+		ORDER BY COALESCE(m.stop_from::date, p.start_date, m.due_date::date), p.number`) // ohne LIMIT: erst die Rechte, dann kürzen
 	if err != nil {
 		return nil, err
 	}

@@ -7061,5 +7061,7 @@
  "Projekt verbunden": "Поврзан проект",
  "Wartung verbunden": "Поврзано одржување",
  "Keine Generalüberholung läuft oder steht an.": "Нема тековен или претстоен генерален ремонт.",
- "Laufende und kommende Generalüberholungen (Wartung mit Projekt) mit Termin, laufende zuerst": "Тековни и претстојни генерални ремонти (одржување со проект) со термин, тековните први"
+ "Laufende und kommende Generalüberholungen (Wartung mit Projekt) mit Termin, laufende zuerst": "Тековни и претстојни генерални ремонти (одржување со проект) со термин, тековните први",
+ "Die Wartung ist abgeschlossen, das Projekt noch offen – bitte das Projekt von Hand abschließen.": "Одржувањето е завршено, проектот е сè уште отворен – затворете го проектот рачно.",
+ "Wartung und Projekt haben nicht mehr dieselbe Anlage.": "Одржувањето и проектот веќе немаат иста постројка."
 }
