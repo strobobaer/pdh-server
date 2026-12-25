@@ -16,6 +16,7 @@ im Kapitel „Versionen & Updates“ an.
 
 - Generalüberholung: Im neuen Rahmen lässt sich an einer Wartung oben der Haken „Generalüberholung“ setzen und dabei ein Projekt anlegen oder ein vorhandenes Projekt derselben Anlage verbinden – am Projekt ebenso mit einer Wartung.
 - Haken entfernen löst nur die Verbindung, gelöscht wird nichts.
+- Haben Wartung und Projekt nachträglich verschiedene Anlagen, weist die Karte darauf hin.
 - Wer beim Abschließen der Wartung das verbundene Projekt noch offen hat, bekommt einen Hinweis; das Projekt wird von Hand abgeschlossen.
 - Neues Widget „Generalüberholungen“ mit laufenden und kommenden Generalüberholungen und ihrem Termin.
 

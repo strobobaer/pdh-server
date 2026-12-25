@@ -7061,5 +7061,7 @@
  "Projekt verbunden": "Project linked",
  "Wartung verbunden": "Maintenance linked",
  "Keine Generalüberholung läuft oder steht an.": "No general overhaul is running or upcoming.",
- "Laufende und kommende Generalüberholungen (Wartung mit Projekt) mit Termin, laufende zuerst": "Running and upcoming general overhauls (maintenance with project) with date, running first"
+ "Laufende und kommende Generalüberholungen (Wartung mit Projekt) mit Termin, laufende zuerst": "Running and upcoming general overhauls (maintenance with project) with date, running first",
+ "Die Wartung ist abgeschlossen, das Projekt noch offen – bitte das Projekt von Hand abschließen.": "The maintenance order is completed, the project is still open – please close the project manually.",
+ "Wartung und Projekt haben nicht mehr dieselbe Anlage.": "Maintenance order and project no longer have the same asset."
 }

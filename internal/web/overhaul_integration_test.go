@@ -309,3 +309,93 @@ func TestOverhaulCardAndWidgetSight(t *testing.T) {
 		t.Error("Hinweis trotz abgeschlossenem Projekt")
 	}
 }
+
+// Prüfbefunde: Speichern im Menüband, abweichende Anlage, Hinweistext je Seite, Widget und Aufräumen.
+func TestOverhaulReviewFindings(t *testing.T) {
+	e := newOVEnv(t)
+	plant, other := e.plant("GUE-F ", e.dA), e.plant("GUE-G ", e.dA)
+	far := e.plant("GUE-H ", e.dB)
+	both := e.person("guer", e.rights(e.dA)...)
+	e.warm()
+	task := e.record(matKinds[3], plant, "")
+	p := e.proj("GUE Befunde", plant)
+	path := "/maintenance/tasks/" + task + "/overhaul"
+
+	// unverbunden: kein Pflichthaken; Speichern ohne Haken (nur Auswahl geändert) ist kein Fehler
+	if _, html := e.card(both, "maintenance", task); strings.Contains(html, "required") || strings.Contains(html, "data-band-save") {
+		t.Errorf("unverbunden:\n%s", html)
+	}
+	if w := e.post(both, path, url.Values{"target": {p}}); w.Code != http.StatusOK || strings.Contains(w.Body.String(), `data-act-result="err"`) || e.linked(p) != "" {
+		t.Errorf("ohne Haken: %d %s", w.Code, w.Body.String())
+	}
+	e.exec(`UPDATE projects SET overhaul_task_id = $2::uuid WHERE id = $1::uuid`, p, task)
+	// ohne Haken von einer veralteten, unverbundenen Seite: nichts lösen
+	if w := e.post(both, path, url.Values{"target": {"new"}}); w.Code != http.StatusOK || e.linked(p) != task {
+		t.Errorf("veraltet unverbunden: %d", w.Code)
+	}
+	v, html := e.card(both, "maintenance", task)
+	if !strings.Contains(html, "data-band-save") || v.InfraDiffers || strings.Contains(html, "nicht mehr dieselbe Anlage") {
+		t.Errorf("verbunden:\n%s", html)
+	}
+
+	// abweichende Anlage: Hinweis auf beiden Seiten
+	e.exec(`UPDATE projects SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, p, other)
+	for side, id := range map[string]string{"maintenance": task, "project": p} {
+		if _, html := e.card(both, side, id); !strings.Contains(html, "nicht mehr dieselbe Anlage") {
+			t.Errorf("%s: ohne Hinweis zur Anlage:\n%s", side, html)
+		}
+	}
+
+	// Hinweis zum offenen Projekt passt zur Seite
+	e.exec(`UPDATE maintenance_tasks SET status = 'done' WHERE id = $1::uuid`, task)
+	if _, html := e.card(both, "maintenance", task); !strings.Contains(html, "bitte dort von Hand abschließen") {
+		t.Errorf("Wartungsseite:\n%s", html)
+	}
+	if _, html := e.card(both, "project", p); strings.Contains(html, "bitte dort") || !strings.Contains(html, "bitte das Projekt von Hand abschließen") {
+		t.Errorf("Projektseite:\n%s", html)
+	}
+
+	// Widget: archivierte, erledigte Wartung mit offenem Projekt bleibt; viele fremde davor schneiden nichts ab
+	e.exec(`UPDATE maintenance_tasks SET archived_at = now() WHERE id = $1::uuid`, task)
+	e.t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE name = 'GUE fremd'`)
+		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_tasks WHERE title = 'GUE fremd'`)
+	})
+	e.exec(`WITH m AS (INSERT INTO maintenance_tasks (title, type, priority, status, due_date, infrastructure_id, created_by)
+			SELECT 'GUE fremd', 'preventive', 'medium', 'open', '2000-01-01', $1::uuid, $2::uuid FROM generate_series(1, 205) RETURNING id)
+		INSERT INTO projects (name, infrastructure_id, created_by, overhaul_task_id) SELECT 'GUE fremd', $1::uuid, $2::uuid, id FROM m`, far, e.admin)
+	shown := func() bool {
+		var role string
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(role::text, '') FROM users WHERE id = $1::uuid`, both).Scan(&role))
+		ctx := context.WithValue(e.ctx, "user", &users.User{ID: both, Role: users.Role(role), Active: true})
+		got, err := loadListOverhauls(e.h, ctx, both, WidgetInstance{}, nil)
+		e.must(err)
+		items, _ := got.([]listItem)
+		for _, it := range items {
+			if it.URL == "/projects/"+p {
+				return true
+			}
+		}
+		return false
+	}
+	if !shown() {
+		t.Error("Widget: archivierte Wartung mit offenem Projekt fehlt")
+	}
+	e.exec(`UPDATE projects SET status = 'completed' WHERE id = $1::uuid`, p)
+	if shown() {
+		t.Error("Widget: abgeschlossen und archiviert noch sichtbar")
+	}
+
+	// Aufräumen nach gescheitertem Anlegen: nur eine Wartung ohne Projekt wird gelöscht
+	loose := e.record(matKinds[3], plant, "")
+	count := func(id string) (n int) {
+		e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM maintenance_tasks WHERE id = $1::uuid`, id).Scan(&n))
+		return
+	}
+	e.h.overhaulDropNew(e.ctx, task)
+	e.h.overhaulDropNew(e.ctx, loose)
+	if count(task) != 1 || e.linked(p) != task || count(loose) != 0 {
+		t.Errorf("Aufräumen: verbunden %d, lose %d", count(task), count(loose))
+	}
+}

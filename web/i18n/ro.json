@@ -7061,5 +7061,7 @@
  "Projekt verbunden": "Proiect legat",
  "Wartung verbunden": "Mentenanță legată",
  "Keine Generalüberholung läuft oder steht an.": "Nicio revizie generală în curs sau planificată.",
- "Laufende und kommende Generalüberholungen (Wartung mit Projekt) mit Termin, laufende zuerst": "Revizii generale în curs și viitoare (mentenanță cu proiect) cu termen, cele în curs primele"
+ "Laufende und kommende Generalüberholungen (Wartung mit Projekt) mit Termin, laufende zuerst": "Revizii generale în curs și viitoare (mentenanță cu proiect) cu termen, cele în curs primele",
+ "Die Wartung ist abgeschlossen, das Projekt noch offen – bitte das Projekt von Hand abschließen.": "Lucrarea de mentenanță este finalizată, proiectul este încă deschis – vă rugăm să închideți manual proiectul.",
+ "Wartung und Projekt haben nicht mehr dieselbe Anlage.": "Lucrarea și proiectul nu mai au aceeași instalație."
 }

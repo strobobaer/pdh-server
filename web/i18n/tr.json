@@ -7061,5 +7061,7 @@
  "Projekt verbunden": "Proje bağlı",
  "Wartung verbunden": "Bakım bağlı",
  "Keine Generalüberholung läuft oder steht an.": "Süren veya yaklaşan genel revizyon yok.",
- "Laufende und kommende Generalüberholungen (Wartung mit Projekt) mit Termin, laufende zuerst": "Süren ve yaklaşan genel revizyonlar (projeli bakım) tarihiyle, sürenler önce"
+ "Laufende und kommende Generalüberholungen (Wartung mit Projekt) mit Termin, laufende zuerst": "Süren ve yaklaşan genel revizyonlar (projeli bakım) tarihiyle, sürenler önce",
+ "Die Wartung ist abgeschlossen, das Projekt noch offen – bitte das Projekt von Hand abschließen.": "Bakım işi tamamlandı, proje hâlâ açık – lütfen projeyi elle kapatın.",
+ "Wartung und Projekt haben nicht mehr dieselbe Anlage.": "Bakım işi ve proje artık aynı tesiste değil."
 }

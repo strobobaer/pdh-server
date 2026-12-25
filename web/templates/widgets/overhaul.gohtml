@@ -10,12 +10,13 @@
       <a href="{{.URL}}" style="min-width:0;overflow-wrap:anywhere">{{.Title}}</a>
       <span class="badge {{.StatusClass}}">{{t .Status}}</span>
     </p>
-    {{if .ProjectOpen}}<p style="margin:0 0 var(--sp-2);color:var(--warn);font-size:var(--fs-xs)">{{t "Das Projekt der Generalüberholung ist noch offen – bitte dort von Hand abschließen."}}</p>{{end}}
+    {{if .ProjectOpen}}<p style="margin:0 0 var(--sp-2);color:var(--warn);font-size:var(--fs-xs)">{{if .PeerIsProject}}{{t "Das Projekt der Generalüberholung ist noch offen – bitte dort von Hand abschließen."}}{{else}}{{t "Die Wartung ist abgeschlossen, das Projekt noch offen – bitte das Projekt von Hand abschließen."}}{{end}}</p>{{end}}
+    {{if .InfraDiffers}}<p style="margin:0 0 var(--sp-2);color:var(--warn);font-size:var(--fs-xs)"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Wartung und Projekt haben nicht mehr dieselbe Anlage."}}</p>{{end}}
     {{else}}
     <p style="margin:0;color:var(--muted)"><i class="ti ti-link" aria-hidden="true"></i> {{if .PeerIsProject}}{{t "Mit einem Projekt verbunden."}}{{else}}{{t "Mit einer Wartung verbunden."}}{{end}}</p>
     {{end}}
     {{if .MayEdit}}
-    <form hx-post="{{.Action}}" hx-target="#overhaul-result" hx-swap="innerHTML" style="display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:center">
+    <form hx-post="{{.Action}}" hx-target="#overhaul-result" hx-swap="innerHTML" data-band-save style="display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:center">
       <input type="hidden" name="was" value="{{.PeerID}}">
       <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" name="on" value="1" checked> {{t "Generalüberholung"}}</label>
       <button type="submit" class="btn btn-small">{{t "Speichern"}}</button>
@@ -26,7 +27,7 @@
     <p style="margin:0;color:var(--muted);font-size:var(--fs-xs)">{{t "Für eine Generalüberholung bitte zuerst die Anlage eintragen."}}</p>
   {{else}}
     <form hx-post="{{.Action}}" hx-target="#overhaul-result" hx-swap="innerHTML" style="display:flex;gap:var(--sp-3);flex-wrap:wrap;align-items:flex-end">
-      <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" name="on" value="1" required> {{t "Generalüberholung"}}</label>
+      <label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" name="on" value="1"> {{t "Generalüberholung"}}</label>
       <label class="form-group" style="margin:0;flex:1;min-width:0">
         <span class="form-label">{{if .PeerIsProject}}{{t "Projekt"}}{{else}}{{t "Wartung"}}{{end}}</span>
         <select name="target" class="form-input">
