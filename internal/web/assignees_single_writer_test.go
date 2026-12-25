@@ -92,6 +92,7 @@ func TestAssignedToConditionsKnown(t *testing.T) {
 		"internal/web/dept_scope.go":                 {2, "IT-Gerät und Rüstzeit"},
 		"internal/web/handler.go":                    {1, "Personen-Formular ohne Liste (Schreiben)"},
 		"internal/web/microsoft_calendar.go":         {2, "Wartung und Wartungstermine"},
+		"internal/web/planned_stop.go":               {1, "Wartung und Aufgabe in einer Abfrage; record_assignees und task_assignees stehen direkt daneben"},
 		"internal/web/planner_maint.go":              {1, "Planer Wartung (Schreiben)"},
 		"internal/web/terminal_vorgaenge.go":         {1, "Terminal Wartung (Schreiben)"},
 		"internal/web/work_board.go":                 {1, "assignees.Cond folgt nach der Fallunterscheidung"},
