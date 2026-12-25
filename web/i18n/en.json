@@ -7014,5 +7014,12 @@
  "An dieser Anlage läuft schon ein Stillstand.": "A downtime is already running at this plant.",
  "Laufende und kommende Stillstände aus Wartungen und Aufgaben, laufende zuerst, dann der nächste": "Running and upcoming downtimes from maintenance and tasks, running ones first, then the next one",
  "Steht": "Standing",
- "Zeitraum läuft": "Period running"
+ "Zeitraum läuft": "Period running",
+  "%d Fehler in den letzten 24 Stunden": "%d errors in the last 24 hours",
+  "Mindestens %d Fehler in den letzten 24 Stunden": "At least %d errors in the last 24 hours",
+  "Keine Fehler in den letzten 24 Stunden.": "No errors in the last 24 hours.",
+  "Nicht gelesen": "Not read",
+  "Im Protokoll ansehen": "View in log",
+  "Fehler im Protokoll": "Errors in the log",
+  "Anzahl und neueste Fehler der letzten 24 Stunden aus PDH und den Diensten am Server – nur für Administratoren mit dem Recht „Server-Protokoll ansehen“": "Number and latest errors of the last 24 hours from PDH and the server services – only for administrators with the right “View server log”"
 }
