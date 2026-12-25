@@ -51,6 +51,9 @@ func newB5Env(t *testing.T) *b5Env {
 		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, e.linie)
 		_, _ = e.pool.Exec(bg, `DELETE FROM project_members WHERE project_id = $1::uuid`, e.project)
 		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE id = $1::uuid`, e.project)
+		// an den Anlagen hängen Daten, sie bleiben stehen: unter anderem Namen ausblenden, damit sie spätere Tests nicht stören
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET name = 'Testrest ' || id::text, active = false, hidden_at = now()
+			WHERE id = ANY($1::uuid[])`, []string{e.halle, e.linie, e.presse})
 	})
 	return e
 }

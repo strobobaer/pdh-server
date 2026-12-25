@@ -81,7 +81,9 @@ func (e *atEnv) user(name, role string, system bool) string {
 		_, _ = e.pool.Exec(bg, `DELETE FROM terminal_settings WHERE user_id = $1::uuid`, uid)
 		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE created_by = $1::uuid`, uid)
 		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE created_by = $1::uuid`, uid)
-		_, _ = e.pool.Exec(bg, `DELETE FROM users WHERE id = $1::uuid`, uid)
+		if _, err := e.pool.Exec(bg, `DELETE FROM users WHERE id = $1::uuid`, uid); err != nil { // hängt noch an Daten: stilllegen
+			_, _ = e.pool.Exec(bg, `UPDATE users SET active = false WHERE id = $1::uuid`, uid)
+		}
 	})
 	return uid
 }

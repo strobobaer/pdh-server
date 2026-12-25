@@ -234,7 +234,8 @@ const syncMapForeignLabel = "Anlage einer anderen Abteilung – bleibt erhalten"
 // syncMayViewAsset: darf die Person die Anlage sehen („Infrastruktur ansehen“
 // oder „bearbeiten“ in der Abteilung der Anlage)? Sonst bleibt ihr Pfad verborgen.
 func (h *Handler) syncMayViewAsset(r *http.Request, id string) bool {
-	if h.constructionSight(r).Locked(constructionUUID(id)) {
+	// hasPermRec sperrt Anlagen im Bau selbst; die übrigen Wege prüfen es hier
+	if h.assetGuardHook == nil && h.constructionSight(r).Locked(constructionUUID(id)) {
 		return false
 	}
 	switch {

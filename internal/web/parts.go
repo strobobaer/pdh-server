@@ -1009,7 +1009,11 @@ func (h *Handler) mayClearPartInfra(r *http.Request, id string) bool {
 // code 0 = erlaubt, sonst Code und Text (deutsch, für tr). Nicht lesbare Abteilungen heißen 500.
 func (h *Handler) partInfraChange(r *http.Request, perm, id, oldInfra, newInfra string) (code int, why string) {
 	if newInfra != oldInfra {
-		if cs := h.constructionSight(r); cs.Locked(oldInfra) || cs.Locked(newInfra) {
+		cs := h.constructionSight(r)
+		if cs.Broken { // Sperre nicht lesbar: nichts erlauben, aber als Ladefehler melden
+			return http.StatusInternalServerError, "Die Daten konnten nicht geladen werden."
+		}
+		if cs.Locked(oldInfra) || cs.Locked(newInfra) {
 			return http.StatusForbidden, msgConstructionLocked
 		}
 	}
