@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.416] – 2026-12-25
+
+### Neu
+
+- Widget „Fehler im Protokoll“: zeigt Anzahl und neueste Fehler der letzten 24 Stunden aus dem PDH und den Diensten am Server, mit Sprung in die gefilterte Liste; nur für Administratoren mit dem Recht „Server-Protokoll ansehen“.
+
 ## [0.82.415] – 2026-12-25
 
 ### Neu

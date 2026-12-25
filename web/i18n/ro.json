@@ -7014,5 +7014,12 @@
  "An dieser Anlage läuft schon ein Stillstand.": "La această instalație este deja în curs o oprire.",
  "Laufende und kommende Stillstände aus Wartungen und Aufgaben, laufende zuerst, dann der nächste": "Opriri în curs și viitoare din mentenanță și sarcini; întâi cele în curs, apoi următoarea",
  "Steht": "Stă",
- "Zeitraum läuft": "Intervalul este în curs"
+ "Zeitraum läuft": "Intervalul este în curs",
+  "%d Fehler in den letzten 24 Stunden": "%d erori în ultimele 24 de ore",
+  "Mindestens %d Fehler in den letzten 24 Stunden": "Cel puțin %d erori în ultimele 24 de ore",
+  "Keine Fehler in den letzten 24 Stunden.": "Nicio eroare în ultimele 24 de ore.",
+  "Nicht gelesen": "Necitite",
+  "Im Protokoll ansehen": "Vezi în jurnal",
+  "Fehler im Protokoll": "Erori în jurnal",
+  "Anzahl und neueste Fehler der letzten 24 Stunden aus PDH und den Diensten am Server – nur für Administratoren mit dem Recht „Server-Protokoll ansehen“": "Numărul și cele mai noi erori din ultimele 24 de ore din PDH și serviciile de pe server – doar pentru administratori cu dreptul „Vizualizare jurnal server”"
 }

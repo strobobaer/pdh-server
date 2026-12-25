@@ -4123,6 +4123,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Filtern</b> klicken.</li>
     </ol></div>
   <p>Die Zeilen der Dienste werden beim Ansehen frisch vom Server geholt, höchstens 5000 je Quelle; gibt es mehr, steht ein Hinweis darüber. Sie reichen so weit zurück, wie der Server sie aufhebt (bei nginx und PostgreSQL bis zur vorletzten Datei). Kennwörter, Schlüssel und Token werden unkenntlich gemacht. Ohne Update-Agent sind die zusätzlichen Quellen grau. Datenbank-Meldungen können Inhalte aus Abfragen enthalten.</p>
+  <div class="hb-howto"><b><i class="ti ti-layout-dashboard"></i> Widget „Fehler im Protokoll“</b>
+    <ol class="hb-steps">
+      <li>Auf der Startseite (oder einer Übersicht) <b>Bearbeiten</b> wählen und unter <b>Listen</b> das Widget <b>Fehler im Protokoll</b> hinzufügen. Es steht nur Administratoren mit dem Recht <i>Server-Protokoll ansehen</i> zur Auswahl.</li>
+      <li>Die Kachel zeigt die Zahl der Fehler der letzten 24 Stunden und die neuesten acht – aus dem PDH und allen Diensten am Server.</li>
+      <li>Ein Klick auf eine Zeile öffnet die gefilterte Liste dieser Quelle, <b>Im Protokoll ansehen</b> die Liste aller Quellen.</li>
+      <li>Steht <b>Nicht gelesen</b> in der Kachel, fehlt die genannte Quelle (z. B. Update-Agent nicht erreichbar oder kein Nextcloud auf diesem Server). Dann heißt wenig oder nichts nicht, dass alles in Ordnung ist.</li>
+      <li>Die Kachel merkt sich das Ergebnis eine Minute lang und lädt sich alle fünf Minuten neu.</li>
+    </ol></div>
   <p><b>Gespeichert wird in der Datenbank</b> – Passwörter, Schlüssel und Tokens verschlüsselt. In der <code>.env</code> bleiben nur der <b>Datenbank-Zugang</b> und der Schlüssel <code>PDH_SETTINGS_KEY</code>, ohne die das PDH die Datenbank nicht erreichen bzw. die Geheimnisse nicht entschlüsseln kann. <b>Diese Datei deshalb unbedingt mitsichern</b> – eine Datenbank-Sicherung allein genügt für die verschlüsselten Werte nicht.</p>
   <div class="hb-howto"><b><i class="ti ti-database-import"></i> Übernahme einer bestehenden .env</b>
     Beim Start überträgt das PDH alle Werte der <code>.env</code>, die noch nicht in der Datenbank stehen, automatisch dorthin und kommentiert sie in der Datei aus (daneben liegt eine Sicherungskopie <code>.env.bak-…</code>, die die alten Werte im Klartext enthält – nach Prüfung löschen). Trägt jemand später wieder einen Wert in die <code>.env</code> ein, zeigt die Seite einen Hinweis mit <b>jetzt übernehmen</b>. Werte, die Docker (<code>.env.docker</code>) oder systemd von außen setzen, haben Vorrang, bis du sie übernimmst (siehe unten).</div>

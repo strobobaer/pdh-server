@@ -7014,5 +7014,12 @@
  "An dieser Anlage läuft schon ein Stillstand.": "На оваа постројка веќе тече застој.",
  "Laufende und kommende Stillstände aus Wartungen und Aufgaben, laufende zuerst, dann der nächste": "Тековни и идни застои од одржување и задачи; прво тековните, потоа следниот",
  "Steht": "Стои",
- "Zeitraum läuft": "Периодот тече"
+ "Zeitraum läuft": "Периодот тече",
+  "%d Fehler in den letzten 24 Stunden": "%d грешки во последните 24 часа",
+  "Mindestens %d Fehler in den letzten 24 Stunden": "Најмалку %d грешки во последните 24 часа",
+  "Keine Fehler in den letzten 24 Stunden.": "Нема грешки во последните 24 часа.",
+  "Nicht gelesen": "Не се прочитани",
+  "Im Protokoll ansehen": "Прикажи во дневникот",
+  "Fehler im Protokoll": "Грешки во дневникот",
+  "Anzahl und neueste Fehler der letzten 24 Stunden aus PDH und den Diensten am Server – nur für Administratoren mit dem Recht „Server-Protokoll ansehen“": "Број и најнови грешки од последните 24 часа од PDH и услугите на серверот – само за администратори со правото „Преглед на дневникот на серверот“"
 }

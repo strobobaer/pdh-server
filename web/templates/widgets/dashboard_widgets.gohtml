@@ -763,7 +763,14 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       </div></div>
     {{else}}<div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{with $.Def.Empty}}{{t .}}{{else}}{{t "Nichts offen – alles erledigt."}}{{end}}</div>{{end}}</div>    {{if listRows .Data}}<div class="wv-tiles">{{range listRows .Data}}<a class="wv-card{{with .Sev}} {{.}}{{end}}" href="{{.URL}}"><span class="wv-ct"><i class="ti {{.Icon}}"></i>{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</span><span class="t">{{.Title}}</span>{{if or .Sub .Origin}}<span class="s">{{$oi := .}}{{with .Origin}}<span class="dw-org">{{template "origin-logo" $oi.OriginLogo}}{{.}}</span> {{end}}{{.Sub}}</span>{{end}}</a>{{end}}</div>
     <div class="wv-board">{{range listCols .Data}}<div class="wv-col"><div class="wv-colh">{{.Title}} <span class="wv-n">{{len .Items}}</span></div>{{range .Items}}<a class="wv-card{{with .Sev}} {{.}}{{end}}" href="{{.URL}}"><span class="wv-ct"><i class="ti {{.Icon}}"></i>{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</span><span class="t">{{.Title}}</span>{{if .Sub}}<span class="s">{{.Sub}}</span>{{end}}</a>{{end}}</div>{{end}}</div>{{end}}
-  </div>{{else if hasPrefix .Def.Type "list_"}}
+  </div>{{else if eq .Def.Type "list_log_errors"}}
+  {{with .Data}}<div class="dw-list">{{if .Missing}}
+    <a class="dw-li" href="{{.URL}}"><i class="ti ti-plug-off"></i><span class="tx"><span class="t">{{t "Nicht gelesen"}}</span><span class="s">{{range $i, $m := .Missing}}{{if $i}} · {{end}}{{$m}}{{end}}</span></span></a>{{end}}{{range .Rows}}
+    <a class="dw-li" href="{{.URL}}"><i class="ti {{.Icon}}"></i><span class="tx"><span class="t">{{.Title}}</span><span class="s">{{.Sub}}</span></span></a>{{end}}{{if and (not .Rows) (not .Missing)}}
+    <div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{t "Keine Fehler in den letzten 24 Stunden."}}</div>{{end}}</div>
+  {{if .Rows}}<div class="dw-cnt" role="status">{{if .More}}{{t "Mindestens %d Fehler in den letzten 24 Stunden" .Count}}{{else}}{{t "%d Fehler in den letzten 24 Stunden" .Count}}{{end}}</div>{{end}}
+  <a class="dw-more" href="{{.URL}}">{{t "Im Protokoll ansehen"}} →</a>{{end}}
+{{else if hasPrefix .Def.Type "list_"}}
   <div class="dw-list">{{range listRows .Data}}
     <a class="dw-li{{with .Sev}} {{.}}{{end}}" href="{{.URL}}"{{if and $.Feed .FeedKind}} data-feed-kind="{{.FeedKind}}" data-feed-id="{{.FeedID}}"{{end}}><i class="ti {{.Icon}}"></i><span class="tx"><span class="t">{{.Title}}</span>{{if or .Sub .Origin}}<span class="s">{{$oi := .}}{{with .Origin}}<span class="dw-org">{{template "origin-logo" $oi.OriginLogo}}{{.}}</span> {{end}}{{.Sub}}</span>{{end}}</span>{{if .Badge}}<span class="badge {{.BadgeClass}}">{{.Badge}}</span>{{end}}</a>
   {{else}}<div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{with $.Def.Empty}}{{t .}}{{else}}{{t "Nichts offen – alles erledigt."}}{{end}}</div>{{end}}</div>{{with listCounter .Data}}<div class="dw-cnt" role="status">{{.}}</div>{{end}}

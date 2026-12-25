@@ -96,6 +96,7 @@ var widgetDefs = []WidgetDef{
 	{Type: "list_users_dept", Name: "Benutzer nach Abteilung", icon: "ti-users-group", Category: catLists, Size: 1, Perm: permUsersManage, Refresh: 600, Empty: "Keine Benutzer.", Desc: "Aktive Konten je Abteilung", load: loadListUsersDept},
 	{Type: "list_users_role", Name: "Benutzer nach Rolle", icon: "ti-shield-lock", Category: catLists, Size: 1, Perm: permUsersManage, Refresh: 600, Empty: "Keine Benutzer.", Desc: "Aktive Konten je Rolle", load: loadListUsersRole},
 	{Type: "list_users_recent", Name: "Zuletzt angemeldet", icon: "ti-user-check", Category: catLists, Size: 2, Perm: permUsersManage, Refresh: 120, Empty: "Noch niemand angemeldet.", Desc: "Die Personen, die zuletzt im PDH angemeldet waren", load: loadListUsersRecent},
+	{Type: "list_log_errors", Name: "Fehler im Protokoll", icon: "ti-file-analytics", Category: catLists, Size: 2, Perm: permSystemLogs, Refresh: 300, Single: true, Desc: "Anzahl und neueste Fehler der letzten 24 Stunden aus PDH und den Diensten am Server – nur für Administratoren mit dem Recht „Server-Protokoll ansehen“", load: loadListLogErrors},
 	{Type: "list_lab", Name: "Offene Prüfaufträge", icon: "ti-flask", Category: catLists, Size: 2, Perm: permLabView, Refresh: 300, Empty: "Keine offenen Prüfaufträge.", Desc: "Prüfaufträge im Labor, die noch nicht bewertet sind, der nächste Termin zuerst", load: loadListLab},
 	{Type: "list_obligations", Name: "Fällige Prüfpflichten", icon: "ti-clipboard-check", Category: catLists, Size: 2, Perm: "infrastructure.view|infrastructure.edit|infrastructure.obligations", Refresh: 600, Empty: "Keine Prüfung fällig.", Desc: "Prüfungen und Nachweise an Anlagen, die überfällig sind oder bald fällig werden", load: loadListObligations},
 	{Type: "list_it", Name: "IT: offline und in Wartung", icon: "ti-server", Category: catLists, Size: 2, Perm: "it.view|it.edit", Refresh: 120, Empty: "Kein Gerät offline oder in Wartung.", Desc: "IT-Geräte, die nicht erreichbar sind, danach die in Wartung", load: loadListIT},
@@ -286,6 +287,9 @@ type WidgetCatalogGroup struct {
 func (h *Handler) canFn(r *http.Request) func(string) bool {
 	u := getUser(r)
 	return func(perm string) bool {
+		if perm == permSystemLogs { // wie die Protokollseite: zusätzlich Administrator
+			return h.canViewLogs(r)
+		}
 		return widgetPermOK(perm, func(p string) bool {
 			return h.rbac != nil && h.rbac.HasPermissionForUser(u.ID, string(u.Role), p)
 		})

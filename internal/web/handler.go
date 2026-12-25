@@ -609,6 +609,7 @@ type Handler struct {
 	chatHubRef         *chatHub
 	updateAgentURL     string
 	updateAgentToken   string
+	logErrCache        logErrorsCache // Widget „Fehler im Protokoll“ (widget_logerrors.go)
 	buildCommit        string
 	restartFn          func() // Neustart nach Aenderung der Server-Einstellungen (main.go)
 	restartPending     []string

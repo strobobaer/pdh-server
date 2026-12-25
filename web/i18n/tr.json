@@ -7014,5 +7014,12 @@
  "An dieser Anlage läuft schon ein Stillstand.": "Bu tesiste zaten devam eden bir duruş var.",
  "Laufende und kommende Stillstände aus Wartungen und Aufgaben, laufende zuerst, dann der nächste": "Bakım ve görevlerden devam eden ve yaklaşan duruşlar; önce devam edenler, sonra sıradaki",
  "Steht": "Duruyor",
- "Zeitraum läuft": "Süre devam ediyor"
+ "Zeitraum läuft": "Süre devam ediyor",
+  "%d Fehler in den letzten 24 Stunden": "Son 24 saatte %d hata",
+  "Mindestens %d Fehler in den letzten 24 Stunden": "Son 24 saatte en az %d hata",
+  "Keine Fehler in den letzten 24 Stunden.": "Son 24 saatte hata yok.",
+  "Nicht gelesen": "Okunamadı",
+  "Im Protokoll ansehen": "Günlükte görüntüle",
+  "Fehler im Protokoll": "Günlükteki hatalar",
+  "Anzahl und neueste Fehler der letzten 24 Stunden aus PDH und den Diensten am Server – nur für Administratoren mit dem Recht „Server-Protokoll ansehen“": "PDH ve sunucu hizmetlerinden son 24 saatin hata sayısı ve en yeni hataları – yalnızca “Sunucu günlüğünü görüntüle” yetkisine sahip yöneticiler için"
 }

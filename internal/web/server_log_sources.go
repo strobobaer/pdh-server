@@ -24,6 +24,9 @@ var logSourceList = []struct{ ID, Name string }{
 	{"valkey", "Valkey"}, {"ha", "Ausfallschutz"}, {"nextcloud", "Nextcloud"},
 }
 
+// logMoreNote: Hinweis „abgeschnitten“ (kein Fehlschlag – widget_logerrors.go unterscheidet das).
+const logMoreNote = ": es gibt mehr Zeilen als angezeigt – Zeitraum kürzen oder suchen"
+
 type logSourceView struct {
 	ID, Name, Reason string // Reason: warum nicht wählbar
 	Checked          bool
@@ -161,7 +164,7 @@ func (h *Handler) collectLogs(ctx context.Context, ids []string, f logger.Filter
 			notes = append(notes, logSourceName(id)+": "+res[i].note)
 		}
 		if res[i].more {
-			notes = append(notes, logSourceName(id)+": es gibt mehr Zeilen als angezeigt – Zeitraum kürzen oder suchen")
+			notes = append(notes, logSourceName(id)+logMoreNote)
 		}
 		for _, e := range res[i].entries {
 			if f.Match(e) {
