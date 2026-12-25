@@ -375,7 +375,7 @@ wenn ein Thema bearbeitet wird. Neue Pakete erhalten hier nur einen kurzen Eintr
 
 ### Stand der Umgebungen
 
-- **`main`:** 0.82.415 (Übersichten, im Bearbeiten bleiben; davor Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
+- **`main`:** 0.82.419 (Widget Protokollfehler, Grafana „geplant“, Tailnet-Knopf, Lösungsverlauf; davor Übersichten, Geplanter Stillstand, Update-Prüfung, Logs „Dienste am Server“, Projektmodus B2, Rückgabedatum).
 - **`pipi`** (10.10.0.3, produktiv): 0.82.413 (25.12.2026). Domain ist **pipi.online** (`pipi.online`,
   `muss.pipi.online`, `home.pipi.online` zeigen das PDH).
 - **Testverbund** (`pdh`, `pdh-server`, Zeuge): VMs aus.
@@ -408,13 +408,11 @@ Nur Sicherheitspaket 8 ist am Code abgeglichen; vor jedem anderen Paket erst pr�
 7. **Protokollierung** Stufe 2–4.
 8. Kleinere Ausbaustufen: Meilensteine Paket 3, Zuständige Paket 2, Rechtskataster, ESPPDH-Vorlagen für
    Messaufgaben, SSH im Verbund, Energie-Vorschläge im Copilot, Messwert-Import, Folien wie PowerPoint.
-9. **Knopf „Tailnet-Zugang einrichten“** (Anwender 24.12.2026): führt `tailscale serve` für https über den
-   Update-Agenten aus.
+9. **Knopf „Tailnet-Zugang einrichten“:** mit 0.82.418 gebaut; offen Browserabnahme und Probe an einem echten
+   Server mit Tailscale.
 10. **Alle Logs unter „Protokoll ansehen“** (Anwender 24.12.2026, Entwurf `2026-12-24-protokoll-alle-quellen-design.md`
     bestätigt): drei Pakete – Dienste am Server, Zusatzdienste, Geräte im Netz (Syslog, auch am IT-Asset).
     Teil 1 (Dienste am Server samt Nextcloud) mit 0.82.411 gebaut; offen Teil 2 und 3, Browserprüfung von Teil 1.
-11. **Grafana: „geplant“ getrennt zählen** (Rest aus Produktionszeit, 0.82.400): Ansichten und Dashboards zählen
-    gekennzeichnete Störungen, Tickets und Aufgaben noch als offen; braucht eine neue Migration nach 463.
 
 Fertig, aber noch nicht scharf: Rechte-Hierarchie und Abteilungssicht des Administrators (beide „nur melden“),
 `/uploads` („nur melden“), strenge Skript-Regel (nur melden; Durchsetzen braucht Nonce in den Vorlagen).

@@ -17,7 +17,7 @@
       "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "red" } }, "overrides": [] },
       "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
       "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
-        "rawSql": "SELECT COUNT(*) AS \"Störungen\" FROM stat.faults WHERE is_open" }]
+        "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Störungen\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM stat.faults_planned WHERE is_open" }]
     },
     {
       "id": 2, "type": "stat", "title": "Offene Tickets",
@@ -26,7 +26,7 @@
       "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
       "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
       "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
-        "rawSql": "SELECT COUNT(*) AS \"Tickets\" FROM stat.tickets WHERE is_open" }]
+        "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Tickets\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM stat.tickets_planned WHERE is_open" }]
     },
     {
       "id": 3, "type": "stat", "title": "Neue Störungen im Zeitraum",
@@ -35,7 +35,7 @@
       "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "orange" } }, "overrides": [] },
       "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
       "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
-        "rawSql": "SELECT COUNT(*) AS \"Störungen\" FROM stat.faults WHERE $__timeFilter(created_at)" }]
+        "rawSql": "SELECT count(*) FILTER (WHERE NOT planned) AS \"Störungen\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM stat.faults_planned WHERE $__timeFilter(created_at)" }]
     },
     {
       "id": 4, "type": "stat", "title": "Gebuchte Stunden im Zeitraum",
@@ -53,9 +53,9 @@
       "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars", "fillOpacity": 70, "barAlignment": 0 } }, "overrides": [] },
       "targets": [
         { "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), COUNT(*) AS \"Störungen\" FROM stat.faults WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1" },
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), COUNT(*) FILTER (WHERE NOT planned) AS \"Störungen\", COUNT(*) FILTER (WHERE planned) AS \"Störungen geplant\" FROM stat.faults_planned WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1" },
         { "refId": "B", "format": "time_series", "rawQuery": true, "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), COUNT(*) AS \"Tickets\" FROM stat.tickets WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1" }
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '1w'), COUNT(*) FILTER (WHERE NOT planned) AS \"Tickets\", COUNT(*) FILTER (WHERE planned) AS \"Tickets geplant\" FROM stat.tickets_planned WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1" }
       ]
     },
     {
@@ -74,7 +74,7 @@
       "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "red" } }, "overrides": [] },
       "options": { "orientation": "horizontal", "displayMode": "basic", "reduceOptions": { "calcs": ["lastNotNull"], "values": true } },
       "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
-        "rawSql": "SELECT asset_name AS \"Anlage\", COUNT(*) AS \"Störungen\" FROM stat.faults WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 2 DESC LIMIT 15" }]
+        "rawSql": "SELECT asset_name AS \"Anlage\", count(*) FILTER (WHERE NOT planned) AS \"Störungen\", count(*) FILTER (WHERE planned) AS \"geplant\" FROM stat.faults_planned WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 2 DESC, 3 DESC LIMIT 15" }]
     },
     {
       "id": 8, "type": "bargauge", "title": "Stunden je Tätigkeit",

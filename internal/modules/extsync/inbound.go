@@ -1457,8 +1457,8 @@ func truncatableFields(t *TableInfo, maps []FieldMap, fields []PDHField) map[str
 // getrimmt wie ToForeign, gekürzt nach dem Maß des Dialekts, gelesen wieder
 // getrimmt wie ToPDH. Hinaus (truncateForColumns), herein (foldTruncated) und
 // beim Lesen vor dem Ändern (R32) wird damit verglichen.
-func truncatedForm(d Dialect, c Column, pdh string) string {
-	return strings.TrimSpace(d.TruncateText(c, strings.TrimSpace(pdh)))
+func truncatedForm(d Dialect, c Column, field, pdh string) string {
+	return strings.TrimSpace(truncateField(d, c, field, strings.TrimSpace(pdh)))
 }
 
 // foldTruncated: Hält das Fremdsystem genau die gekürzte Form des aktuellen
@@ -1467,7 +1467,11 @@ func truncatedForm(d Dialect, c Column, pdh string) string {
 // ist das Zurücklesen eines gekürzten Werts ein Echo, gesehen wird der volle
 // Wert, ein später geänderter PDH-Wert erzeugt keinen erfundenen Widerspruch,
 // und eine echte Änderung im Fremdsystem entscheidet Decide wie sonst.
-func (r *inboundRun) foldTruncated(mapped, pdhNow, seen map[string]string) map[string]string {
+//
+// Beim Lösungsverlauf (truncateHistory) ändert jeder neue Eintrag die gekürzte Form:
+// Deshalb zählt auch der zuletzt geschriebene Wert (written), falls er noch nicht
+// gesehen wurde. Ebenso gilt die hinten gekürzte Form (vor 0.82.419 geschrieben).
+func (r *inboundRun) foldTruncated(mapped, pdhNow, seen, written map[string]string) map[string]string {
 	if len(r.truncCols) == 0 {
 		return mapped
 	}
@@ -1481,12 +1485,16 @@ func (r *inboundRun) foldTruncated(mapped, pdhNow, seen map[string]string) map[s
 			continue
 		}
 		tf := strings.TrimSpace(f)
-		for _, full := range []string{pdhNow[k], seen[k]} {
+		fulls := []string{pdhNow[k], seen[k]}
+		if k == "resolution" {
+			fulls = append(fulls, written[k])
+		}
+		for _, full := range fulls {
 			tfull := strings.TrimSpace(full)
 			if full == "" || tf == tfull {
 				continue
 			}
-			if cut := truncatedForm(r.d, c, full); cut != tfull && cut == tf {
+			if truncatedForm(r.d, c, k, full) == tf || k == "resolution" && strings.TrimSpace(r.d.TruncateText(c, tfull)) == tf {
 				out[k] = full
 				break
 			}

@@ -10,6 +10,35 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.419] – 2026-12-25
+
+### Geändert
+
+- Abgleich: Ist der Lösungsverlauf länger als die Spalte im Fremdsystem, fallen jetzt die ältesten Einträge weg statt der neuesten; ein Hinweis am Anfang zeigt, dass Älteres gekürzt ist.
+
+## [0.82.418] – 2026-12-25
+
+### Neu
+
+- Tailnet: Die Taste „Tailnet-Zugang einrichten“ (Menüband und Karte, neuer Rahmen) richtet „tailscale serve“ für https über den Update-Agenten ein und trägt den Tailnet-Namen des Servers ein.
+- Widget „Tailnet-Zugang“ für die Startseite: zeigt, ob der Server über Tailscale mit https erreichbar ist.
+
+### Sicherheit
+
+- Den Tailnet-Zugang richtet nur ein Administrator mit dem Recht „Server-Einstellungen“ ein. Eine vorhandene andere Einstellung auf Port 443 wird erst gezeigt und nur nach Bestätigung ersetzt.
+
+## [0.82.417] – 2026-12-25
+
+### Geändert
+
+- Grafana: Die mitgelieferten Dashboards zählen Störungen, Tickets und Aufgaben mit dem Kennzeichen „geplant in produktionsfreier Zeit“ wie das PDH nicht mehr als offen, neu, erledigt oder überfällig, sondern getrennt als „geplant“; in Durchlaufzeit, Schweregrad und Priorität bleiben sie außen vor. Eigene Dashboards nutzen dafür die neuen Sichten `stat.faults_planned`, `stat.tickets_planned` und `stat.tasks_planned` (Spalte `planned`).
+
+## [0.82.416] – 2026-12-25
+
+### Neu
+
+- Widget „Fehler im Protokoll“: zeigt Anzahl und neueste Fehler der letzten 24 Stunden aus dem PDH und den Diensten am Server, mit Sprung in die gefilterte Liste; nur für Administratoren mit dem Recht „Server-Protokoll ansehen“.
+
 ## [0.82.415] – 2026-12-25
 
 ### Neu

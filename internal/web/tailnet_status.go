@@ -17,8 +17,9 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// Seite „Tailnet“ (0.82.127): Zustand dieses Servers im Tailnet – nur lesend.
-// Das PDH ruft ausschließlich `tailscale status --json` und `tailscale serve status --json` auf,
+// Seite „Tailnet“ (0.82.127): Zustand dieses Servers im Tailnet – hier nur lesend
+// (eingerichtet wird allein über den Update-Agenten, tailnet_setup.go).
+// Das PDH selbst ruft ausschließlich `tailscale status --json` und `tailscale serve status --json` auf,
 // ändert nichts und meldet nichts an. Die Ausgabe wird nie ganz gezeigt: nur Name, Anmeldung,
 // Adressen, ob „tailscale serve“ https auf Port 443 bedient, wohin es zeigt und ob Funnel an ist.
 // Der Prozess bekommt eine schlanke feste Umgebung (nie die des PDH mit ihren Geheimnissen).
